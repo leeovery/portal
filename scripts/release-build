@@ -8,8 +8,9 @@
 # the Homebrew formula reads, and keeps them, with the commit built, in
 # ~/Library/Caches/portal/release/<version>/, in place of any other
 # version's, for scripts/release-upload once the release is made. Any failure
-# exits non-zero, so mint stops before the tag. It runs each binary to check
-# its version, so it needs an Apple-silicon Mac with Rosetta. Nothing is
+# exits non-zero, so mint stops before the tag. It runs the binary for this
+# Mac's chip to check its version; the other is checked by its build info
+# alone, so a release needs no Rosetta (Lee, 28 Nov). Nothing is
 # signed beyond the ad-hoc signature Go's linker gives a darwin/arm64 binary:
 # Homebrew installs portal, and nothing quarantines it.
 #
@@ -53,6 +54,14 @@ commit_of() {
 	git rev-parse -q --verify "$1^{commit}" || release_fail "$1 names no commit to build."
 }
 
+# native_arch is Go's name for this Mac's chip, read from the hardware, so a
+# shell under Rosetta still says arm64.
+native_arch() {
+	local silicon
+	silicon=$(sysctl -in hw.optional.arm64) || release_fail "sysctl can't say whether this Mac is Apple silicon."
+	if [[ $silicon == 1 ]]; then echo arm64; else echo amd64; fi
+}
+
 # arch_flag is arch(1)'s name for Go's arch $1.
 arch_flag() {
 	case $1 in
@@ -72,38 +81,35 @@ build() {
 }
 
 # check_build_info checks from the build info Go stamps in the binary $1 that
-# it was built with no build tags, from the commit $2, with nothing modified.
+# it was built for darwin/$3 with no build tags, from the commit $2, with
+# nothing modified.
 check_build_info() {
 	local info
 	info=$(go version -m "$1") || release_fail "go version -m can't read $1's build info."
 	if grep -q $'^\tbuild\t-tags=' <<<"$info" ||
+		! grep -qx $'\tbuild\tGOOS=darwin' <<<"$info" ||
+		! grep -qx $'\tbuild\tGOARCH='"$3" <<<"$info" ||
 		! grep -qx $'\tbuild\tvcs.revision='"$2" <<<"$info" ||
 		! grep -qx $'\tbuild\tvcs.modified=false' <<<"$info"; then
 		echo "$info"
-		release_fail "$1 isn't built from $2 alone with no build tags, as its build info above says."
+		release_fail "$1 isn't built for darwin/$3 from $2 alone with no build tags, as its build info above says."
 	fi
-	echo "$1 is built from $2, unmodified, with no build tags"
-}
-
-# cant_run says why the binary $1, built for arch $2, doesn't run here, and
-# what puts that right, and stops.
-cant_run() {
-	if [[ $(sysctl -in hw.optional.arm64) != 1 ]]; then
-		release_fail "$1 doesn't run on this Intel Mac, so its version can't be checked: a release needs an Apple-silicon Mac with Rosetta."
-	fi
-	if [[ $2 == amd64 ]] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
-		release_fail "$1 needs Rosetta to run, so its version can't be checked: install it with softwareupdate --install-rosetta --agree-to-license."
-	fi
-	release_fail "$1 doesn't run here, so its version can't be checked."
+	echo "$1 is built for darwin/$3 from $2, unmodified, with no build tags"
 }
 
 # check_binary checks that the binary $1, built for arch $2, reports version
 # $3, run with a HOME of its own in $4: every portal logs to its state dir as
-# it starts, and the check must leave the developer's untouched.
+# it starts, and the check must leave the developer's untouched. Only the
+# binary for this Mac's chip is run: the other would need Rosetta, and its
+# build info has vouched for it.
 check_binary() {
 	local reported
+	if [[ $2 != "$(native_arch)" ]]; then
+		echo "$1 is for $2, not this Mac's chip, so it isn't run"
+		return
+	fi
 	mkdir -p "$4"
-	reported=$(env -i HOME="$4" PATH=/usr/bin:/bin /usr/bin/arch "-$(arch_flag "$2")" "$1" version) || cant_run "$1" "$2"
+	reported=$(env -i HOME="$4" PATH=/usr/bin:/bin /usr/bin/arch "-$(arch_flag "$2")" "$1" version) || release_fail "$1 doesn't run here, so its version can't be checked."
 	[[ $reported == "portal version $3" ]] || release_fail "$1 reports \"$reported\", not portal version $3."
 	echo "$1 reports $reported"
 }
@@ -175,7 +181,7 @@ main() {
 	for arch in "${release_arches[@]}"; do
 		bin=$work/bin/darwin_$arch/portal
 		build "$work/tree" "$version" "$arch" "$bin"
-		check_build_info "$bin" "$commit"
+		check_build_info "$bin" "$commit" "$arch"
 		check_binary "$bin" "$arch" "$version" "$work/home"
 	done
 	for arch in "${release_arches[@]}"; do
