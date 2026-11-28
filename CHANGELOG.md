@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.3] - 2026-11-28
+
+Leaving Portal through `x` now leaves your shell in the directory of the last session you left.
+
+✨ Added
+
+- Leaving Portal through `x` changes your shell to the directory the last session's work was running in — your home directory if that is gone, and no change if you attached nothing; run `portal init` again in a new shell to pick it up.
+- Each attach now tells the session which directory its work runs in, so every attached client, and later restores, start from where the work actually ran, such as a Claude worktree.
+
+🔧 Changed
+
+- `portal init --cmd portal` is now refused, since a function of that name would hide the portal binary.
+
 ## [1.1.2] - 2026-11-22
 
 🔧 Changed
