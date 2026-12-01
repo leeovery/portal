@@ -80,13 +80,14 @@ func (b *Backend) candidateArgs(ctx context.Context, p proctable.Process) (args 
 // mayHold reports whether a process exec'd with args, starting the session
 // started after its prefix, may hold the entry: its environment's prefix and
 // directory make the entry its session in the Backend's directory. One whose
-// environment the kernel doesn't show, as macOS hides a platform or hardened
-// binary's, may hold any entry that ends with started, its prefix and
-// directory unknown, and no other: a hardened program of that argv shape on
-// another name, such as tart run on a VM's, keeps no refusing socket from
-// being proved stale. With started empty, naming the prefix alone, it holds
-// none, since every entry ends with it: zmx as Portal runs it shows its
-// environment, so such a process is no zmx.
+// environment the kernel doesn't show, as macOS hides a restricted
+// (CS_RESTRICT) process's, a platform binary's or tart's, though the hardened
+// runtime alone hides nothing, may hold any entry that ends with started, its
+// prefix and directory unknown, and no other: a restricted program of that
+// argv shape on another name, such as tart run on a VM's, keeps no refusing
+// socket from being proved stale. With started empty, naming the prefix
+// alone, it holds none, since every entry ends with it: zmx as Portal runs it
+// shows its environment, so such a process is no zmx.
 func (b *Backend) mayHold(args proctable.Args, started, entry string) bool {
 	if len(args.Env) == 0 {
 		return started != "" && strings.HasSuffix(entry, started)
