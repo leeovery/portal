@@ -21,15 +21,20 @@ diff_exclude = [
 
 [release.hooks]
 # No CI job builds a release: it happens on this Mac, before the irreversible
-# tag + push. scripts/release-build builds the binaries and keeps them, so a
-# failure about the build or the binary stops the release before its tag,
+# tag + push. press check (preflight) fails in seconds where the signing
+# keychain won't open, the notary login has lapsed, or the config, checkout,
+# GitHub or tap won't do for this version, before mint writes notes. press run
+# prepare builds what .press.toml names, portal for arm64 and amd64, in a
+# fresh worktree, signed with this Mac's Developer ID and notarised, and keeps
+# it, so a failure building or checking it stops the release before its tag,
 # with nothing public yet.
-pre_tag = ['scripts/release-build']
-# Once the tag and the release are up: scripts/release-upload uploads the
-# kept binaries to the release and moves the Homebrew formula on to them.
-# mint only warns when it fails, so scripts/release-upload <version>, run by
-# hand, finishes the release.
-post_release = ['scripts/release-upload']
+preflight = ['press check "$MINT_NEW_VERSION"']
+pre_tag = ['press run prepare "$MINT_NEW_VERSION"']
+# Once the tag and the release are up: press run publish uploads the kept
+# archives to the release and fills the Homebrew formula from
+# packaging/homebrew/portal.rb. mint only warns when it fails, so press run
+# publish <version>, run by hand, finishes the release.
+post_release = ['press run publish "$MINT_NEW_VERSION"']
 
 [release]
-diff_exclude = ["internal/capture/fixtures.go", ".github/workflows/", "CLAUDE.md", "docs/design/", "internal/backend/zmx/testdata/", "internal/backendtest/", "internal/capture/", "cmd/capturetool/", "internal/commitlock/commitlocktest.go", "internal/devversion/testdata/", "internal/fileutil/synctest.go", "internal/harnesstest/", "internal/hookstest/", "internal/portalbintest/", "internal/portaltest/", "internal/proctest/", "internal/sourceguardtest/", "internal/spawntest/", "internal/zmxtest/", "main_test.go", "scripts/release-build", "scripts/release-common", "scripts/release-upload", "scripts/zmx-build", "scripts/zmx-commit", ".gitignore", "go.sum", ".worktreeinclude"]
+diff_exclude = ["internal/capture/fixtures.go", ".github/workflows/", "CLAUDE.md", "docs/design/", "internal/backend/zmx/testdata/", "internal/backendtest/", "internal/capture/", "cmd/capturetool/", "internal/commitlock/commitlocktest.go", "internal/devversion/testdata/", "internal/fileutil/synctest.go", "internal/harnesstest/", "internal/hookstest/", "internal/portalbintest/", "internal/portaltest/", "internal/proctest/", "internal/sourceguardtest/", "internal/spawntest/", "internal/zmxtest/", "main_test.go", "scripts/release-build", "scripts/release-common", "scripts/release-upload", "scripts/zmx-build", "scripts/zmx-commit", ".gitignore", "go.sum", ".worktreeinclude", ".press.toml", "packaging/homebrew/"]
