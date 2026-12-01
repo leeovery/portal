@@ -1,0 +1,28 @@
+# How press builds, signs and ships portal: press run prepare before mint
+# tags a release, press run publish after (.mint.toml's hooks), the go-tool
+# process's workflows.
+schema = 2
+name = "portal"
+process = "go-tool"
+# What mint commits between prepare and the tag: the changelog, and its
+# answers in .mint.toml.
+bookkeeping = ["CHANGELOG.md", ".mint.toml"]
+
+# darwin alone, as Portal runs on macOS. No build tags: the integration tag
+# would compile the test sandboxes into the release, and press refuses a
+# binary whose build info names a tag not listed here.
+[binary]
+kind = "go"
+identifier = "io.github.leeovery.portal"
+targets = ["darwin/arm64", "darwin/amd64"]
+build = 'go build -trimpath -ldflags "-s -w -X github.com/leeovery/portal/cmd.version={version}" -o {out} .'
+version = "portal version {version}"
+version_flags = "version"
+
+[package]
+name = "portal_{version}_{os}_{arch}.tar.gz"
+checksums = "portal_{version}_checksums.txt"
+
+# The formula in the tap, filled from packaging/homebrew/portal.rb for each
+# release that is no pre-release.
+[output.formula]
