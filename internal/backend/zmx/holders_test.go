@@ -105,10 +105,10 @@ func TestRefusingSocket_IsStaleWhenTheTableProvesNoProcessHoldsIt(t *testing.T) 
 	exiting.Err = fmt.Errorf("read arguments of process 40: %w", proctable.ErrGone)
 	otherVerb := zmxProcess([]string{"tmux", "new-session", "dev"}, inDir)
 	otherVerb.Command = "tmux"
-	hardenedOnAnotherName := zmxProcess([]string{"/opt/homebrew/bin/tart", "run", "kit-vm"})
-	hardenedOnAnotherName.Command = "tart"
-	hardenedOnNoName := zmxProcess([]string{"/opt/homebrew/bin/tart", "run"})
-	hardenedOnNoName.Command = "tart"
+	restrictedOnAnotherName := zmxProcess([]string{"/opt/homebrew/bin/tart", "run", "kit-vm"})
+	restrictedOnAnotherName.Command = "tart"
+	restrictedOnNoName := zmxProcess([]string{"/opt/homebrew/bin/tart", "run"})
+	restrictedOnNoName.Command = "tart"
 	goneAsItIsRead := zmxProcess([]string{"zmx", "attach", "dev"}, inDir)
 	goneAsItIsRead.Reads = zmx.FailReads(caught(syscall.EIO), fmt.Errorf("read arguments of process 40: %w", proctable.ErrGone))
 	unreadableOther := zmxProcess(nil)
@@ -130,8 +130,8 @@ func TestRefusingSocket_IsStaleWhenTheTableProvesNoProcessHoldsIt(t *testing.T) 
 		{"zmx run answered with help", []zmx.Process{zmxProcess([]string{"zmx", "run", "--help"}, inDir)}},
 		{"a zmx exiting as it is read", []zmx.Process{exiting}},
 		{"another program naming it after a verb that starts nothing", []zmx.Process{otherVerb}},
-		{"a program of that argv shape on a name it can't end with, whose environment the kernel doesn't show", []zmx.Process{hardenedOnAnotherName}},
-		{"a program of that argv shape naming no session, whose environment the kernel doesn't show", []zmx.Process{hardenedOnNoName}},
+		{"a program of that argv shape on a name it can't end with, whose environment the kernel doesn't show", []zmx.Process{restrictedOnAnotherName}},
+		{"a program of that argv shape naming no session, whose environment the kernel doesn't show", []zmx.Process{restrictedOnNoName}},
 		{"zmx attach on its name, its first ZMX_DIR another directory", []zmx.Process{zmxProcess([]string{"zmx", "attach", "dev"}, "ZMX_DIR=/tmp/zx-other", inDir)}},
 		{"zmx attach on its name under its first prefix", []zmx.Process{zmxProcess([]string{"zmx", "attach", "dev"}, inDir, "ZMX_SESSION_PREFIX=p-", "ZMX_SESSION_PREFIX=")}},
 		{"a process whose reads fail a while, then show it holds nothing", []zmx.Process{settling(zmxProcess([]string{"zmx", "kill", "dev"}, inDir))}},
