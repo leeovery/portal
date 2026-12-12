@@ -237,7 +237,7 @@
   "environment": {
     "prepare": [
       {
-        "name": "From before Ledger",
+        "name": "From before the reshape",
         "when": "first",
         "note": "## Prerequisites\n\n- Go must be available for development"
       }
@@ -270,8 +270,5 @@
         "closed": "2026-11-25T23:51:06.445Z"
       }
     }
-  },
-  "github_rule": {
-    "status": "set"
   }
 }
