@@ -2,22 +2,9 @@
 # every other key uses mint's compiled defaults. Run `mint setup` for the full
 # key reference.
 
-# Tooling/workflow artifacts and test/doc assets (not shipped product behaviour),
-# kept out of the AI notes/commit diff so release notes and commit messages
-# describe the CLI, not workflow specs, agent definitions, task-tracking state,
-# test scaffolding, or visual fixtures. The test exclusion is load-bearing: for a
-# large feature, *_test.go (especially byte-exact golden fixtures) can be the bulk
-# of the diff and overflow the notes-AI context ("Prompt is too long").
-diff_exclude = [
-    '.workflows/**',  # workflow specs/plans/knowledge (1.5k markdown files)
-    '.claude/**',     # Claude Code agents, skills, settings
-    '.agntc/**',      # agent tooling manifest
-    '.tick/**',       # task-tracking state (multi-MB jsonl)
-    '**/*_test.go',   # Go tests, incl. large byte-exact golden fixtures (the dominant diff-size contributor); notes describe behaviour, not test scaffolding
-    'testdata/**',    # vhs capture tapes + reference/capture PNGs (visual-test fixtures)
-    'art/**',         # README screenshot + demo-clip assets (docs, not source)
-    'demo/**',        # demo tapes and their recording scripts: vhs runs capturetool, which plays each scenario in-process
-]
+# Kept out of every AI diff, release notes and commit messages alike: lockfile
+# churn says nothing about what Portal does.
+diff_exclude = ['go.sum']
 
 [release.hooks]
 # No CI job builds a release: it happens on this Mac, before the irreversible
@@ -37,4 +24,8 @@ pre_tag = ['press run prepare "$MINT_NEW_VERSION"']
 post_release = ['press run publish "$MINT_NEW_VERSION"']
 
 [release]
-diff_exclude = ["internal/capture/fixtures.go", ".github/workflows/", "CLAUDE.md", "docs/design/", "internal/backend/zmx/testdata/", "internal/backendtest/", "internal/capture/", "cmd/capturetool/", "internal/commitlock/commitlocktest.go", "internal/devversion/testdata/", "internal/fileutil/synctest.go", "internal/harnesstest/", "internal/hookstest/", "internal/portalbintest/", "internal/portaltest/", "internal/proctest/", "internal/sourceguardtest/", "internal/spawntest/", "internal/zmxtest/", "main_test.go", "scripts/release-build", "scripts/release-common", "scripts/release-upload", "scripts/zmx-build", "scripts/zmx-commit", ".gitignore", "go.sum", ".worktreeinclude", ".press.toml", "packaging/homebrew/"]
+# Kept out of the release notes only, so commit messages still read them: CI,
+# the agent files and docs, the release's own config, tests and their
+# scaffolding, test data, and the README's art and demo. A release's exclusion
+# check appends its answers here.
+diff_exclude = ["internal/capture/fixtures.go", ".github/workflows/", "CLAUDE.md", "docs/", "internal/backend/zmx/testdata/", "internal/backendtest/", "internal/capture/", "cmd/capturetool/", "internal/commitlock/commitlocktest.go", "internal/devversion/testdata/", "internal/fileutil/synctest.go", "internal/harnesstest/", "internal/hookstest/", "internal/portalbintest/", "internal/portaltest/", "internal/proctest/", "internal/sourceguardtest/", "internal/spawntest/", "internal/zmxtest/", "main_test.go", "scripts/release-build", "scripts/release-common", "scripts/release-upload", "scripts/zmx-build", "scripts/zmx-commit", ".gitignore", ".worktreeinclude", ".press.toml", "packaging/homebrew/", ".claude/**", ".agntc/**", "**/*_test.go", "testdata/**", "art/**", "demo/**"]
