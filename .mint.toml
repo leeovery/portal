@@ -3,8 +3,8 @@
 # key reference.
 
 # Kept out of every AI diff, release notes and commit messages alike: lockfile
-# churn says nothing about what Portal does.
-diff_exclude = ['go.sum']
+# churn, the design record and Tick's tasks say nothing about what Portal does.
+diff_exclude = ['go.sum', '.ledger', '.ledger.toml', '.tick']
 
 [release.hooks]
 # No CI job builds a release: it happens on this Mac, before the irreversible
