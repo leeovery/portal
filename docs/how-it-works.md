@@ -22,7 +22,7 @@ This page explains how Portal sits on zmx: how it opens sessions, how it saves t
 - [What comes back, and what doesn't](#what-comes-back-and-what-doesnt)
 - [The zmx directory](#the-zmx-directory)
 
-[The design](design/zmx-backend.md) has how it is built, and why.
+[The design](../.ledger/specs/built/zmx-backend.md) has how it is built, and why.
 
 ## zmx
 
