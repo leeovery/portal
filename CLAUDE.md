@@ -66,7 +66,7 @@ For load generators, match the exact command (`ps -eo ppid,command | awk '$1==1 
 
 ## Architecture
 
-Cobra CLI + Bubble Tea v2 TUI + Lipgloss v2, over zmx (see `docs/design/zmx-backend.md`). `main.go` → `cmd/root.go` → subcommands. `PersistentPreRunE` runs:
+Cobra CLI + Bubble Tea v2 TUI + Lipgloss v2, over zmx (see `.ledger/specs/built/zmx-backend.md`). `main.go` → `cmd/root.go` → subcommands. `PersistentPreRunE` runs:
 1. the `sessions.json` stop, refusing a version 1 (the tmux version's, pointing at README's "Coming from the tmux version"), corrupt or newer index, which the daemon refuses to start on too (every command but `version`, `init`, `doctor`, `current` and the `state` tree);
 2. for the exempt commands that write state (`exemptStateWriters`: `hook set`, `hook rm`, `rename`), the bootstrap gate's `zmx-dir` check, recording nothing (`refuseOtherZmxDir`, the fatal `ZmxDirOwner.Refusal` names; doctor's `--fix` makes the same check after its diagnosis);
 3. the `bootstrapExempt` check (`__complete`, `alias`, `current`, `doctor`, `help`, `hook`, `init`, `rename`, `state`, `theme`, `uninstall`, `version`; a match anywhere in the parent chain exempts);
@@ -239,3 +239,40 @@ release, and `mint agent` for mint's other guides.
 
 The person releases this repo. When changes worth releasing have landed, say so and hand over
 the release command. Release only when the person asks you to.
+
+## The design record
+
+The design record is kept with Ledger, in `.ledger/`: the decisions, questions and findings Portal is shaped by, a session file for each day of talk, and the current picture of the product. It moved there from Agentic Workflows on 13 Dec 2026, replayed from Workflows' event stream, and was brought up to date with the code. The design Portal moved to zmx by, made outside Workflows, is a built spec in `.ledger/specs/built/zmx-backend.md`.
+
+- `ledger agent` prints how to keep it; the session-start hook prints the same at each start and after each compaction.
+- Only `ledger add` writes the record. Never edit `.ledger/record.jsonl`.
+
+### Where things are
+
+- **`.ledger/product.md`**: Portal as it stands, by area. Each point names the decisions behind it, and an open point names its question. Rewritten in place whenever a decision changes what it says.
+- **`.ledger/glossary.md`**: Portal's own words, one meaning each.
+- **`.ledger/now.md`**: Portal's phase, then one line per thread under way, deleted when done.
+- **`.ledger/roadmap.md`**: Next, decided work queued; Later, what's possible, such as the ideas and bugs from Workflows' inbox.
+- **`.ledger/specs/`**: a spec for a piece of work too big to build from its decisions alone, citing them. Once built it moves to `specs/built/`, frozen. Each completed Workflows unit's spec is there already, with the zmx design.
+- **`.ledger/record.jsonl`**: the record. Each entry from Workflows keeps its old id in `origin.was`.
+- **`.ledger/sessions/<date>.md`**: one file per day Portal's design is talked about.
+- **`.ledger/history/`**: Workflows' discussion and investigation logs, discovery sessions, the two epics still in talk, the product session and the inbox, frozen. `history/README.md` says what's where. The record, not history, is what holds.
+- **`.tick/tasks.jsonl`**: the Tick tasks each unit was built from, brought across from Workflows' state branch.
+- **The git hooks** are Ledger's own, in `.git/hooks`, written by `ledger init` once per clone.
+
+### The areas
+
+**what-portal-is** (what Portal is for, and how it is released), **backend** (zmx and the driver), **sessions** (opening a session, names and labels, the attach runner and its keys, taking and switching), **commands** (the CLI, the shell functions and the config paths), **picker** (the TUI: its pages, rows, keys, preview and look), **themes**, **projects** (projects, aliases, tags, grouping and filtering), **restore** (saving sessions and bringing them back: the state, the saver, the bootstrap, restore and kills), **resume** (resume hooks and the resume panel), **windows** (opening sessions in new terminal windows), **diagnostics** (the log and doctor), **agents** (the agent-first epic) and **code** (how Portal's code is organised and tested). A new area forms when the talk keeps returning to ground no area covers. Moving entries is one `retag` entry, never an edit.
+
+### What to read when
+
+- **At the start of a day, or after a compaction:** what `ledger agent` prints, then what it says to read first.
+- **Before deciding anything about Portal's design:** the area's section of `product.md`, and `ledger area <name>`. Read the decision itself (`ledger show <id>`) before relying on it.
+- **When the reasons matter:** the decision's `why`, then its `said` and `cites` in `history/` or `specs/built/`.
+- **Looking for something:** this file, then `product.md`, then `ledger search`, `show` or `area`, then a search of `.ledger/`.
+
+### Recording
+
+`ledger agent` holds the practice. Beyond it, for Portal:
+
+- **The decisions from Workflows** keep who it said made them. Most were carried from the discussions before Workflows' record, their maker unknown (`origin.given` says `carried`). Almost all were made while Portal ran on tmux. On 13 Dec 2026 decisions of Lee's restated the zmx design in place of those it overtook, and Claude's said what was built outside any settled doc; today's session file lists them. Where a decision disagrees with the code, the code wins, and a new decision replaces it when the ground comes up.
