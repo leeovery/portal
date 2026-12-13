@@ -239,3 +239,10 @@ release, and `mint agent` for mint's other guides.
 
 The person releases this repo. When changes worth releasing have landed, say so and hand over
 the release command. Release only when the person asks you to.
+
+## The design record
+
+The design record is kept with Ledger, in `.ledger/`.
+
+- `ledger agent` prints how to keep it; the session-start hook prints the same at each start and after each compaction.
+- Only `ledger add` writes the record. Never edit `.ledger/record.jsonl`.
