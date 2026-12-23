@@ -1558,8 +1558,8 @@ func TestOpenCommand_ResolveLog_ZoxideMint(t *testing.T) {
 	withOpenDeps(t, OpenDeps{
 		SessionLister: &testSessionLister{},
 		AliasLookup:   &testAliasLookup{aliases: map[string]string{}},
-		Zoxide:        &testZoxideQuerier{result: "/Users/lee/Code/blog"},
-		DirValidator:  &testDirValidator{existing: map[string]bool{"/Users/lee/Code/blog": true}},
+		Zoxide:        &testZoxideQuerier{result: "/Users/leo/Code/blog"},
+		DirValidator:  &testDirValidator{existing: map[string]bool{"/Users/leo/Code/blog": true}},
 	})
 
 	withFuncSeam(t, &openPathFunc, func(_ *cobra.Command, _ string, _ []string) error { return nil })
@@ -1578,7 +1578,7 @@ func TestOpenCommand_ResolveLog_ZoxideMint(t *testing.T) {
 	}
 	assertResolveAttr(t, r, "target", "blog")
 	assertResolveAttr(t, r, "domain", "zoxide")
-	assertResolveAttr(t, r, "resolved_path", "/Users/lee/Code/blog")
+	assertResolveAttr(t, r, "resolved_path", "/Users/leo/Code/blog")
 }
 
 func TestOpenCommand_ResolveLog_Miss(t *testing.T) {
@@ -1671,9 +1671,9 @@ func TestOpenCommand_BareProjectName_MintsNeverAttaches(t *testing.T) {
 
 	withOpenDeps(t, OpenDeps{
 		SessionLister: &testSessionLister{names: []string{"api-x7Kd9a"}},
-		AliasLookup:   &testAliasLookup{aliases: map[string]string{"api": "/Users/lee/Code/api"}},
+		AliasLookup:   &testAliasLookup{aliases: map[string]string{"api": "/Users/leo/Code/api"}},
 		Zoxide:        &testZoxideQuerier{err: resolver.ErrNoMatch},
-		DirValidator:  &testDirValidator{existing: map[string]bool{"/Users/lee/Code/api": true}},
+		DirValidator:  &testDirValidator{existing: map[string]bool{"/Users/leo/Code/api": true}},
 	})
 
 	var mintedPath string
@@ -1694,8 +1694,8 @@ func TestOpenCommand_BareProjectName_MintsNeverAttaches(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if mintedPath != "/Users/lee/Code/api" {
-		t.Errorf("openPathFunc minted %q, want %q", mintedPath, "/Users/lee/Code/api")
+	if mintedPath != "/Users/leo/Code/api" {
+		t.Errorf("openPathFunc minted %q, want %q", mintedPath, "/Users/leo/Code/api")
 	}
 	if sessionCalled {
 		t.Error("openSessionFunc must not be called for a bare project name (no reattach)")
@@ -1707,9 +1707,9 @@ func TestOpenCommand_CommandThreadsIntoMintedTarget(t *testing.T) {
 
 	withOpenDeps(t, OpenDeps{
 		SessionLister: &testSessionLister{},
-		AliasLookup:   &testAliasLookup{aliases: map[string]string{"api": "/Users/lee/Code/api"}},
+		AliasLookup:   &testAliasLookup{aliases: map[string]string{"api": "/Users/leo/Code/api"}},
 		Zoxide:        &testZoxideQuerier{err: resolver.ErrNoMatch},
-		DirValidator:  &testDirValidator{existing: map[string]bool{"/Users/lee/Code/api": true}},
+		DirValidator:  &testDirValidator{existing: map[string]bool{"/Users/leo/Code/api": true}},
 	})
 
 	var gotPath string
@@ -1726,8 +1726,8 @@ func TestOpenCommand_CommandThreadsIntoMintedTarget(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if gotPath != "/Users/lee/Code/api" {
-		t.Errorf("minted path = %q, want %q", gotPath, "/Users/lee/Code/api")
+	if gotPath != "/Users/leo/Code/api" {
+		t.Errorf("minted path = %q, want %q", gotPath, "/Users/leo/Code/api")
 	}
 	wantCmd := []string{"vim", "."}
 	if !slices.Equal(gotCommand, wantCmd) {

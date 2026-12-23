@@ -50,7 +50,7 @@ func TestProjectsFilterInput_ColourlessBranchBare(t *testing.T) {
 		orange := tokenFgSeq(t, th.AccentAttention)
 		runs := map[string]string{
 			"Focused.Prompt": styles.Focused.Prompt.Render(filterPromptPrefix),
-			"Focused.Text":   styles.Focused.Text.Render("fab"),
+			"Focused.Text":   styles.Focused.Text.Render("fen"),
 			"Cursor.Color":   lipgloss.NewStyle().Foreground(styles.Cursor.Color).Render("x"),
 		}
 		for name, run := range runs {

@@ -384,7 +384,7 @@ func TestAttachCommand(t *testing.T) {
 		dir := socketDir(t)
 		serve(t, dir, "work", answering(infoFrame(t)))
 		b := newBackendRunning(t, "/opt/zmx/bin/zmx", dir,
-			"PATH=/usr/bin:/bin", "ZMX_DIR=/Users/lee/.local/state/zmx", "ZMX_SESSION_PREFIX=pre-", "TERM=xterm-ghostty",
+			"PATH=/usr/bin:/bin", "ZMX_DIR=/Users/leo/.local/state/zmx", "ZMX_SESSION_PREFIX=pre-", "TERM=xterm-ghostty",
 			"TMUX=/tmp/tmux-501/default,1,0", "TMUX_PANE=%1", "ZMX_NO_DETACH_KEY=1")
 
 		cmd, err := b.AttachCommand(t.Context(), "work")
@@ -426,7 +426,7 @@ func TestAttachCommand(t *testing.T) {
 			{"home", []string{"ZMX_DIR=" + dir, "ZMX_SESSION=home"}, true},
 			{"home, its directory given with a trailing slash", []string{"ZMX_DIR=" + dir + "/", "ZMX_SESSION=home"}, true},
 			{"home with no ZMX_DIR, in zmx's default directory, the Backend's", []string{"XDG_RUNTIME_DIR=" + runtimeDir, "ZMX_SESSION=home"}, true},
-			{"home in another directory", []string{"ZMX_DIR=/Users/lee/.local/state/zmx", "ZMX_SESSION=home"}, false},
+			{"home in another directory", []string{"ZMX_DIR=/Users/leo/.local/state/zmx", "ZMX_SESSION=home"}, false},
 			{"home with no ZMX_DIR, in zmx's default directory, another", []string{"TMPDIR=/tmp", "ZMX_SESSION=home"}, false},
 			{"home in another case", []string{"ZMX_DIR=" + dir, "ZMX_SESSION=HOME"}, false},
 		} {

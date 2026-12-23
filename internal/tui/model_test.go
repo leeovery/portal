@@ -2549,9 +2549,9 @@ func TestBuiltInFiltering(t *testing.T) {
 	})
 
 	t.Run("it narrows -f to a session found by its directory", func(t *testing.T) {
-		t.Setenv("HOME", "/Users/leeovery")
+		t.Setenv("HOME", "/Users/lucygray")
 		sessions := []tui.Session{
-			{Name: "api-work", Dir: "/Users/leeovery/Code/portal"},
+			{Name: "api-work", Dir: "/Users/lucygray/Code/portal"},
 			{Name: "other"},
 		}
 		m := tui.New(&mockSessionLister{sessions: sessions}).WithInitialFilter("portal")
@@ -2570,9 +2570,9 @@ func TestBuiltInFiltering(t *testing.T) {
 	})
 
 	t.Run("it narrows a hand-typed filter to a session found by its directory", func(t *testing.T) {
-		t.Setenv("HOME", "/Users/leeovery")
+		t.Setenv("HOME", "/Users/lucygray")
 		sessions := []tui.Session{
-			{Name: "api-work", Dir: "/Users/leeovery/Code/portal"},
+			{Name: "api-work", Dir: "/Users/lucygray/Code/portal"},
 			{Name: "other"},
 		}
 		var model tea.Model = tui.NewModelWithSessions(sessions)
@@ -2597,11 +2597,11 @@ func TestBuiltInFiltering(t *testing.T) {
 	})
 
 	t.Run("it does not match a session on the user's account name", func(t *testing.T) {
-		t.Setenv("HOME", "/Users/leeovery")
+		t.Setenv("HOME", "/Users/lucygray")
 		sessions := []tui.Session{
-			{Name: "api-work", Dir: "/Users/leeovery/Code/portal"},
+			{Name: "api-work", Dir: "/Users/lucygray/Code/portal"},
 		}
-		m := tui.New(&mockSessionLister{sessions: sessions}).WithInitialFilter("leeovery")
+		m := tui.New(&mockSessionLister{sessions: sessions}).WithInitialFilter("lucygray")
 
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})

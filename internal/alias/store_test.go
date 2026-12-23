@@ -153,7 +153,7 @@ func TestLoad(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "aliases")
 
-		content := "m2api=/Users/lee/Code/mac2/api\naa=/Users/lee/Code/aerobid/api\n"
+		content := "m2api=/Users/leo/Code/mod2/api\naa=/Users/leo/Code/airlift/api\n"
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -168,11 +168,11 @@ func TestLoad(t *testing.T) {
 			t.Fatalf("got %d aliases, want 2", len(aliases))
 		}
 
-		if aliases["m2api"] != "/Users/lee/Code/mac2/api" {
-			t.Errorf("m2api = %q, want %q", aliases["m2api"], "/Users/lee/Code/mac2/api")
+		if aliases["m2api"] != "/Users/leo/Code/mod2/api" {
+			t.Errorf("m2api = %q, want %q", aliases["m2api"], "/Users/leo/Code/mod2/api")
 		}
-		if aliases["aa"] != "/Users/lee/Code/aerobid/api" {
-			t.Errorf("aa = %q, want %q", aliases["aa"], "/Users/lee/Code/aerobid/api")
+		if aliases["aa"] != "/Users/leo/Code/airlift/api" {
+			t.Errorf("aa = %q, want %q", aliases["aa"], "/Users/leo/Code/airlift/api")
 		}
 	})
 
@@ -255,14 +255,14 @@ func TestSetAndSave_Get(t *testing.T) {
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		mustSet(t, store, "proj", "/Users/lee/Code/project")
+		mustSet(t, store, "proj", "/Users/leo/Code/project")
 
 		got, ok := store.Get("proj")
 		if !ok {
 			t.Fatal("expected alias to exist")
 		}
-		if got != "/Users/lee/Code/project" {
-			t.Errorf("got %q, want %q", got, "/Users/lee/Code/project")
+		if got != "/Users/leo/Code/project" {
+			t.Errorf("got %q, want %q", got, "/Users/leo/Code/project")
 		}
 	})
 
@@ -290,14 +290,14 @@ func TestGet(t *testing.T) {
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		mustSet(t, store, "proj", "/Users/lee/Code/project")
+		mustSet(t, store, "proj", "/Users/leo/Code/project")
 
 		got, ok := store.Get("proj")
 		if !ok {
 			t.Fatal("expected alias to exist")
 		}
-		if got != "/Users/lee/Code/project" {
-			t.Errorf("got %q, want %q", got, "/Users/lee/Code/project")
+		if got != "/Users/leo/Code/project" {
+			t.Errorf("got %q, want %q", got, "/Users/leo/Code/project")
 		}
 	})
 
@@ -400,8 +400,8 @@ func TestFileFormat(t *testing.T) {
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		mustSet(t, store, "aa", "/Users/lee/Code/aerobid/api")
-		mustSet(t, store, "m2api", "/Users/lee/Code/mac2/api")
+		mustSet(t, store, "aa", "/Users/leo/Code/airlift/api")
+		mustSet(t, store, "m2api", "/Users/leo/Code/mod2/api")
 
 		data, err := os.ReadFile(filePath)
 		if err != nil {
@@ -409,7 +409,7 @@ func TestFileFormat(t *testing.T) {
 		}
 
 		content := string(data)
-		want := "aa=/Users/lee/Code/aerobid/api\nm2api=/Users/lee/Code/mac2/api\n"
+		want := "aa=/Users/leo/Code/airlift/api\nm2api=/Users/leo/Code/mod2/api\n"
 		if content != want {
 			t.Errorf("file content = %q, want %q", content, want)
 		}
@@ -422,8 +422,8 @@ func TestRoundTrip(t *testing.T) {
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		mustSet(t, store, "proj", "/Users/lee/Code/project")
-		mustSet(t, store, "work", "/Users/lee/Code/work")
+		mustSet(t, store, "proj", "/Users/leo/Code/project")
+		mustSet(t, store, "work", "/Users/leo/Code/work")
 
 		store2 := alias.NewStore(filePath)
 		aliases, err := store2.Load()
@@ -435,11 +435,11 @@ func TestRoundTrip(t *testing.T) {
 			t.Fatalf("got %d aliases, want 2", len(aliases))
 		}
 
-		if aliases["proj"] != "/Users/lee/Code/project" {
-			t.Errorf("proj = %q, want %q", aliases["proj"], "/Users/lee/Code/project")
+		if aliases["proj"] != "/Users/leo/Code/project" {
+			t.Errorf("proj = %q, want %q", aliases["proj"], "/Users/leo/Code/project")
 		}
-		if aliases["work"] != "/Users/lee/Code/work" {
-			t.Errorf("work = %q, want %q", aliases["work"], "/Users/lee/Code/work")
+		if aliases["work"] != "/Users/leo/Code/work" {
+			t.Errorf("work = %q, want %q", aliases["work"], "/Users/leo/Code/work")
 		}
 	})
 }

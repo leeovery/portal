@@ -490,7 +490,7 @@ func TestCompleteOpenPositional(t *testing.T) {
 			toComplete string
 			want       []string
 		}{
-			{name: "absolute path with a second segment", toComplete: "/Users/lee"},
+			{name: "absolute path with a second segment", toComplete: "/Users/leo"},
 			{name: "single segment with a trailing slash", toComplete: "/tmp/"},
 			{name: "tilde path", toComplete: "~/Code/pro"},
 			{name: "dot-relative path", toComplete: "."},

@@ -470,7 +470,7 @@ func TestNoticeBand_WrappedFrameHeightStaysTermH(t *testing.T) {
 // Neither reproduces at today's copy: they stand in for the first band message
 // to quote a path or a bundle id.
 const (
-	bandPathMessage   = "couldn't read /Users/leeovery/Code/portal/internal/tui/testdata/vhs/reference/sessions-multi-select-active.png"
+	bandPathMessage   = "couldn't read /Users/lucygray/Code/portal/internal/tui/testdata/vhs/reference/sessions-multi-select-active.png"
 	bandBundleMessage = "can't open new windows in Warp · dev.warp.Warp-Stable-x86_64 — nothing opened"
 )
 

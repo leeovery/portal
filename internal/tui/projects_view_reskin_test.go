@@ -23,10 +23,10 @@ func newProjectsPageTestModel(t *testing.T, w, h int, th theme.Theme, projects [
 
 func sampleProjects() []project.Project {
 	return []project.Project{
-		{Name: "flow-v1-api", Path: "/Users/leeovery/Code/fabric/flowv1/flow-v1-api"},
-		{Name: "portal", Path: "/Users/leeovery/Code/portal"},
-		{Name: "mint", Path: "/Users/leeovery/Code/mint"},
-		{Name: "agntc", Path: "/Users/leeovery/Code/agntc"},
+		{Name: "fern-v1-api", Path: "/Users/lucygray/Code/fennel/fernv1/fern-v1-api"},
+		{Name: "portal", Path: "/Users/lucygray/Code/portal"},
+		{Name: "mesa", Path: "/Users/lucygray/Code/mesa"},
+		{Name: "amber", Path: "/Users/lucygray/Code/amber"},
 	}
 }
 

@@ -15,7 +15,7 @@ func TestKillByCLI(t *testing.T) {
 		binary, log := fakeZmx(t, "")
 		zmxDir := socketDir(t)
 		b := newBackendRunning(t, binary, zmxDir,
-			"PATH=/usr/bin:/bin", "ZMX_DIR=/Users/lee/.local/state/zmx", "ZMX_SESSION=live", "ZMX_SESSION_PREFIX=pre-",
+			"PATH=/usr/bin:/bin", "ZMX_DIR=/Users/leo/.local/state/zmx", "ZMX_SESSION=live", "ZMX_SESSION_PREFIX=pre-",
 			"TMUX=/tmp/tmux-501/default,1,0", "TMUX_PANE=%1")
 		zmx.ShortenCeilings(b, zmx.CreateCeiling)
 

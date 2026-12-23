@@ -66,7 +66,7 @@ func TestIsPathArgument(t *testing.T) {
 		},
 		{
 			name: "true for a multi-segment absolute path",
-			arg:  "/Users/leeovery/Code/portal",
+			arg:  "/Users/lucygray/Code/portal",
 			want: true,
 		},
 		{
@@ -126,7 +126,7 @@ func TestIsSearchSigil(t *testing.T) {
 		},
 		{
 			name: "it rejects a multi-segment absolute path",
-			arg:  "/Users/leeovery/Code/portal",
+			arg:  "/Users/lucygray/Code/portal",
 			want: false,
 		},
 		{
@@ -300,9 +300,9 @@ func TestResolvePath(t *testing.T) {
 
 func TestNormalisePath(t *testing.T) {
 	t.Run("returns absolute path unchanged", func(t *testing.T) {
-		got := resolver.NormalisePath("/Users/lee/Code/mac2/api")
-		if got != "/Users/lee/Code/mac2/api" {
-			t.Errorf("NormalisePath(%q) = %q, want %q", "/Users/lee/Code/mac2/api", got, "/Users/lee/Code/mac2/api")
+		got := resolver.NormalisePath("/Users/leo/Code/mod2/api")
+		if got != "/Users/leo/Code/mod2/api" {
+			t.Errorf("NormalisePath(%q) = %q, want %q", "/Users/leo/Code/mod2/api", got, "/Users/leo/Code/mod2/api")
 		}
 	})
 
@@ -312,10 +312,10 @@ func TestNormalisePath(t *testing.T) {
 			t.Fatalf("failed to get home dir: %v", err)
 		}
 
-		got := resolver.NormalisePath("~/Code/mac2/api")
-		want := filepath.Join(home, "Code/mac2/api")
+		got := resolver.NormalisePath("~/Code/mod2/api")
+		want := filepath.Join(home, "Code/mod2/api")
 		if got != want {
-			t.Errorf("NormalisePath(%q) = %q, want %q", "~/Code/mac2/api", got, want)
+			t.Errorf("NormalisePath(%q) = %q, want %q", "~/Code/mod2/api", got, want)
 		}
 	})
 

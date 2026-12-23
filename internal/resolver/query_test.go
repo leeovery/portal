@@ -71,21 +71,21 @@ func TestQueryResolver_Resolve(t *testing.T) {
 		{
 			name:         "non-path argument resolved via alias",
 			query:        "myapp",
-			aliases:      map[string]string{"myapp": "/Users/lee/Code/myapp"},
+			aliases:      map[string]string{"myapp": "/Users/leo/Code/myapp"},
 			zoxideResult: "/some/other/path",
 			zoxideErr:    nil,
-			existingDirs: map[string]bool{"/Users/lee/Code/myapp": true},
-			wantPath:     "/Users/lee/Code/myapp",
+			existingDirs: map[string]bool{"/Users/leo/Code/myapp": true},
+			wantPath:     "/Users/leo/Code/myapp",
 			wantDomain:   "alias",
 		},
 		{
 			name:         "alias miss falls through to zoxide",
 			query:        "proj",
 			aliases:      map[string]string{},
-			zoxideResult: "/Users/lee/Code/proj",
+			zoxideResult: "/Users/leo/Code/proj",
 			zoxideErr:    nil,
-			existingDirs: map[string]bool{"/Users/lee/Code/proj": true},
-			wantPath:     "/Users/lee/Code/proj",
+			existingDirs: map[string]bool{"/Users/leo/Code/proj": true},
+			wantPath:     "/Users/leo/Code/proj",
 			wantDomain:   "zoxide",
 		},
 		{
@@ -483,9 +483,9 @@ func TestQueryResolver_Resolve_SessionDomain(t *testing.T) {
 
 	t.Run("session-domain checked before path/alias/zoxide", func(t *testing.T) {
 		sessions := &mockSessionLister{names: []string{"myapp"}}
-		aliasLookup := &mockAliasLookup{aliases: map[string]string{"myapp": "/Users/lee/Code/myapp"}}
-		zoxide := &mockZoxideQuerier{result: "/Users/lee/Code/myapp"}
-		dirValidator := &mockDirValidator{existing: map[string]bool{"/Users/lee/Code/myapp": true}}
+		aliasLookup := &mockAliasLookup{aliases: map[string]string{"myapp": "/Users/leo/Code/myapp"}}
+		zoxide := &mockZoxideQuerier{result: "/Users/leo/Code/myapp"}
+		dirValidator := &mockDirValidator{existing: map[string]bool{"/Users/leo/Code/myapp": true}}
 
 		qr := resolver.NewQueryResolver(sessions, aliasLookup, zoxide, dirValidator)
 		result, err := qr.Resolve("myapp")
@@ -528,9 +528,9 @@ func TestQueryResolver_Resolve_SessionDomain(t *testing.T) {
 
 	t.Run("no session match falls through to directory chain", func(t *testing.T) {
 		sessions := &mockSessionLister{names: []string{"api-x7Kd9a"}}
-		aliasLookup := &mockAliasLookup{aliases: map[string]string{"myapp": "/Users/lee/Code/myapp"}}
+		aliasLookup := &mockAliasLookup{aliases: map[string]string{"myapp": "/Users/leo/Code/myapp"}}
 		zoxide := &mockZoxideQuerier{err: resolver.ErrNoMatch}
-		dirValidator := &mockDirValidator{existing: map[string]bool{"/Users/lee/Code/myapp": true}}
+		dirValidator := &mockDirValidator{existing: map[string]bool{"/Users/leo/Code/myapp": true}}
 
 		qr := resolver.NewQueryResolver(sessions, aliasLookup, zoxide, dirValidator)
 		result, err := qr.Resolve("myapp")
@@ -542,8 +542,8 @@ func TestQueryResolver_Resolve_SessionDomain(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected *PathResult, got %T", result)
 		}
-		if pr.Path != "/Users/lee/Code/myapp" {
-			t.Errorf("PathResult.Path = %q, want %q", pr.Path, "/Users/lee/Code/myapp")
+		if pr.Path != "/Users/leo/Code/myapp" {
+			t.Errorf("PathResult.Path = %q, want %q", pr.Path, "/Users/leo/Code/myapp")
 		}
 	})
 
@@ -986,8 +986,8 @@ func TestQueryResolver_ResolveAliasPin(t *testing.T) {
 
 	t.Run("known key returns PathResult domain alias with the validated dir", func(t *testing.T) {
 		qr := newAliasPinResolver(t,
-			map[string]string{"myapp": "/Users/lee/Code/myapp"},
-			map[string]bool{"/Users/lee/Code/myapp": true},
+			map[string]string{"myapp": "/Users/leo/Code/myapp"},
+			map[string]bool{"/Users/leo/Code/myapp": true},
 		)
 
 		result, err := qr.ResolveAliasPin("myapp")
@@ -999,8 +999,8 @@ func TestQueryResolver_ResolveAliasPin(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected *PathResult, got %T", result)
 		}
-		if pr.Path != "/Users/lee/Code/myapp" {
-			t.Errorf("PathResult.Path = %q, want %q", pr.Path, "/Users/lee/Code/myapp")
+		if pr.Path != "/Users/leo/Code/myapp" {
+			t.Errorf("PathResult.Path = %q, want %q", pr.Path, "/Users/leo/Code/myapp")
 		}
 		if pr.Domain != "alias" {
 			t.Errorf("PathResult.Domain = %q, want %q", pr.Domain, "alias")

@@ -41,14 +41,14 @@ func typeFilter(t *testing.T, m Model, s string) Model {
 
 func TestSpaceDuringSettingFilterInsertsLiteralSpaceIntoFilterValue(t *testing.T) {
 	sessions := []Session{
-		{Name: "pigeon-fly", Attached: false},
+		{Name: "parrot-fly", Attached: false},
 		{Name: "alpha", Attached: false},
 	}
 	history := historyFor(t, "hi", sessions)
 	m := modelWithSeams(t, sessions, history)
 
 	m = startFiltering(t, m)
-	m = typeFilter(t, m, "pigeon")
+	m = typeFilter(t, m, "parrot")
 
 	updated, _ := m.Update(keySpaceRune())
 	got, ok := updated.(Model)
@@ -56,7 +56,7 @@ func TestSpaceDuringSettingFilterInsertsLiteralSpaceIntoFilterValue(t *testing.T
 		t.Fatalf("expected Model, got %T", updated)
 	}
 
-	if want, have := "pigeon ", got.sessionList.FilterValue(); have != want {
+	if want, have := "parrot ", got.sessionList.FilterValue(); have != want {
 		t.Errorf("FilterValue after Space: want %q, got %q", want, have)
 	}
 	if got.activePage == pagePreview {
@@ -69,12 +69,12 @@ func TestSpaceDuringSettingFilterInsertsLiteralSpaceIntoFilterValue(t *testing.T
 
 func TestSpaceDuringSettingFilterDoesNotChangeActivePage(t *testing.T) {
 	sessions := []Session{
-		{Name: "pigeon-fly", Attached: false},
+		{Name: "parrot-fly", Attached: false},
 	}
 	m := modelWithSeams(t, sessions, historyFor(t, "hi", sessions))
 
 	m = startFiltering(t, m)
-	m = typeFilter(t, m, "pigeon")
+	m = typeFilter(t, m, "parrot")
 
 	updated, _ := m.Update(keySpaceRune())
 	got, ok := updated.(Model)
@@ -115,14 +115,14 @@ func TestSpaceAtStartOfFilterInputPassesThroughAsLiteralSpace(t *testing.T) {
 
 func TestSpaceAfterEnterCommitOpensPreviewOnHighlightedMatch(t *testing.T) {
 	sessions := []Session{
-		{Name: "pigeon-fly", Attached: false},
+		{Name: "parrot-fly", Attached: false},
 		{Name: "alpha", Attached: false},
 	}
 	history := historyFor(t, "hi", sessions)
 	m := modelWithSeams(t, sessions, history)
 
 	m = startFiltering(t, m)
-	m = typeFilter(t, m, "pigeon")
+	m = typeFilter(t, m, "parrot")
 
 	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	got, ok := updated.(Model)
@@ -137,8 +137,8 @@ func TestSpaceAfterEnterCommitOpensPreviewOnHighlightedMatch(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected a highlighted item after committed filter")
 	}
-	if si.Session.Name != "pigeon-fly" {
-		t.Fatalf("expected highlighted match to be %q, got %q", "pigeon-fly", si.Session.Name)
+	if si.Session.Name != "parrot-fly" {
+		t.Fatalf("expected highlighted match to be %q, got %q", "parrot-fly", si.Session.Name)
 	}
 
 	updated, read := got.Update(keySpaceRune())
@@ -149,8 +149,8 @@ func TestSpaceAfterEnterCommitOpensPreviewOnHighlightedMatch(t *testing.T) {
 	if len(historyCalls(history)) != 1 {
 		t.Errorf("expected one History read after Enter-commit + Space, got %d", len(historyCalls(history)))
 	}
-	if historyCalls(history)[0] != "pigeon-fly" {
-		t.Errorf("expected History read for highlighted match %q, got %q", "pigeon-fly", historyCalls(history)[0])
+	if historyCalls(history)[0] != "parrot-fly" {
+		t.Errorf("expected History read for highlighted match %q, got %q", "parrot-fly", historyCalls(history)[0])
 	}
 }
 

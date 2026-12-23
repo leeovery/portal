@@ -22,15 +22,15 @@ func newRenameInput(value string) textinput.Model {
 }
 
 func TestRenameModal_ByteExact(t *testing.T) {
-	got := ansi.Strip(renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", testDarkTheme(t), false))
+	got := ansi.Strip(renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", testDarkTheme(t), false))
 	want := "╭──────────────────────────────────────────────────╮\n" +
 		"│  Rename session                     ◉ EDIT MODE  │\n" +
 		"├──────────────────────────────────────────────────┤\n" +
 		"│  NEW NAME                                        │\n" +
 		"│  ╭──────────────────────────────────────────╮    │\n" +
-		"│  │ aviva-proxy                              │    │\n" +
+		"│  │ aster-proxy                              │    │\n" +
 		"│  ╰──────────────────────────────────────────╯    │\n" +
-		"│  was: aviva-proxy-qNyfEO                         │\n" +
+		"│  was: aster-proxy-qNyfEO                         │\n" +
 		"├──────────────────────────────────────────────────┤\n" +
 		"│  ⏎ rename   esc cancel                           │\n" +
 		"╰──────────────────────────────────────────────────╯"
@@ -41,7 +41,7 @@ func TestRenameModal_ByteExact(t *testing.T) {
 
 func TestRenameModal_Header(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", th, false)
+		content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", th, false)
 		if !renameModalContains(content, "Rename session") {
 			t.Errorf("[%v] header must read 'Rename session'; got:\n%s", themeLabel(th), content)
 		}
@@ -53,7 +53,7 @@ func TestRenameModal_Header(t *testing.T) {
 
 func TestRenameModal_EditModeBadge(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", th, false)
+		content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", th, false)
 		if !renameModalContains(content, "◉ EDIT MODE") {
 			t.Errorf("[%v] header must show the `◉ EDIT MODE` badge; got:\n%s", themeLabel(th), content)
 		}
@@ -66,7 +66,7 @@ func TestRenameModal_EditModeBadge(t *testing.T) {
 
 func TestRenameModal_EditModeBadgeRightAligned(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", th, false)
+		content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", th, false)
 		var headerLine string
 		for line := range strings.SplitSeq(ansi.Strip(content), "\n") {
 			if strings.Contains(line, "Rename session") {
@@ -98,7 +98,7 @@ func TestRenameModal_EditModeBadgeRightAligned(t *testing.T) {
 
 func TestRenameModal_NewNameLabel(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", th, false)
+		content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", th, false)
 		if !renameModalContains(content, "NEW NAME") {
 			t.Errorf("[%v] body must contain the 'NEW NAME' label; got:\n%s", themeLabel(th), content)
 		}
@@ -110,9 +110,9 @@ func TestRenameModal_NewNameLabel(t *testing.T) {
 
 func TestRenameModal_InputValue(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", th, false)
-		if !renameModalContains(content, "aviva-proxy") {
-			t.Errorf("[%v] input must contain the typed value 'aviva-proxy'; got:\n%s", themeLabel(th), content)
+		content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", th, false)
+		if !renameModalContains(content, "aster-proxy") {
+			t.Errorf("[%v] input must contain the typed value 'aster-proxy'; got:\n%s", themeLabel(th), content)
 		}
 		if seq := tokenFgSeq(t, th.TextPrimary); !strings.Contains(content, seq) {
 			t.Errorf("[%v] input value must render in text.primary SGR core %q; missing in:\n%s", themeLabel(th), seq, content)
@@ -122,7 +122,7 @@ func TestRenameModal_InputValue(t *testing.T) {
 
 func TestRenameModal_OrangeBlockCursor(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", th, false)
+		content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", th, false)
 		if !strings.Contains(content, "\x1b[7m") && !strings.Contains(content, ";7m") && !strings.Contains(content, "[7;") {
 			t.Errorf("[%v] input cursor must be a reverse block (SGR 7); got:\n%s", themeLabel(th), content)
 		}
@@ -134,12 +134,12 @@ func TestRenameModal_OrangeBlockCursor(t *testing.T) {
 
 func TestRenameModal_OrangeInputBoxOutline(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", th, false)
+		content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", th, false)
 		lines := strings.Split(content, "\n")
 		valueIdx := -1
 		for i, raw := range lines {
 			line := ansi.Strip(raw)
-			if strings.Contains(line, "aviva-proxy") && !strings.Contains(line, "was:") {
+			if strings.Contains(line, "aster-proxy") && !strings.Contains(line, "was:") {
 				valueIdx = i
 				break
 			}
@@ -163,9 +163,9 @@ func TestRenameModal_OrangeInputBoxOutline(t *testing.T) {
 
 func TestRenameModal_WasLine(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", th, false)
-		if !renameModalContains(content, "was: aviva-proxy-qNyfEO") {
-			t.Errorf("[%v] body must contain 'was: aviva-proxy-qNyfEO'; got:\n%s", themeLabel(th), content)
+		content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", th, false)
+		if !renameModalContains(content, "was: aster-proxy-qNyfEO") {
+			t.Errorf("[%v] body must contain 'was: aster-proxy-qNyfEO'; got:\n%s", themeLabel(th), content)
 		}
 		if seq := tokenFgSeq(t, th.TextMuted); !strings.Contains(content, seq) {
 			t.Errorf("[%v] 'was:' line must render in text.muted SGR core %q; missing in:\n%s", themeLabel(th), seq, content)
@@ -175,7 +175,7 @@ func TestRenameModal_WasLine(t *testing.T) {
 
 func TestRenameModal_Footer(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", th, false)
+		content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", th, false)
 		for _, frag := range []string{"⏎ rename", "esc cancel"} {
 			if !renameModalContains(content, frag) {
 				t.Errorf("[%v] footer must contain %q; got:\n%s", themeLabel(th), frag, content)
@@ -191,14 +191,14 @@ func TestRenameModal_Footer(t *testing.T) {
 }
 
 func TestRenameModal_NoLitralEnterArrow(t *testing.T) {
-	content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", testDarkTheme(t), false)
+	content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", testDarkTheme(t), false)
 	if renameModalContains(content, "↵") {
 		t.Errorf("footer must use ⏎ not the legacy ↵; got:\n%s", content)
 	}
 }
 
 func TestRenameModal_SingleToneJoinedPanel(t *testing.T) {
-	content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", testDarkTheme(t), false)
+	content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", testDarkTheme(t), false)
 
 	dividerCount := 0
 	for raw := range strings.SplitSeq(content, "\n") {
@@ -220,7 +220,7 @@ func TestRenameModal_SingleToneJoinedPanel(t *testing.T) {
 }
 
 func TestRenameModal_BodyLayout(t *testing.T) {
-	content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", testDarkTheme(t), false)
+	content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", testDarkTheme(t), false)
 	lines := strings.Split(content, "\n")
 
 	labelIdx, valueIdx, wasIdx := -1, -1, -1
@@ -229,7 +229,7 @@ func TestRenameModal_BodyLayout(t *testing.T) {
 		if labelIdx < 0 && strings.Contains(line, "NEW NAME") {
 			labelIdx = i
 		}
-		if valueIdx < 0 && strings.Contains(line, "aviva-proxy") && !strings.Contains(line, "was:") && !strings.Contains(line, "NEW NAME") {
+		if valueIdx < 0 && strings.Contains(line, "aster-proxy") && !strings.Contains(line, "was:") && !strings.Contains(line, "NEW NAME") {
 			valueIdx = i
 		}
 		if wasIdx < 0 && strings.Contains(line, "was:") {
@@ -251,8 +251,8 @@ func TestRenameModal_BodyLayout(t *testing.T) {
 }
 
 func TestRenameModal_Colourless(t *testing.T) {
-	content := renderRenameModalContent(newRenameInput("aviva-proxy"), "aviva-proxy-qNyfEO", testDarkTheme(t), true)
-	for _, frag := range []string{"Rename session", "◉ EDIT MODE", "NEW NAME", "aviva-proxy", "was: aviva-proxy-qNyfEO", "⏎ rename", "esc cancel"} {
+	content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", testDarkTheme(t), true)
+	for _, frag := range []string{"Rename session", "◉ EDIT MODE", "NEW NAME", "aster-proxy", "was: aster-proxy-qNyfEO", "⏎ rename", "esc cancel"} {
 		if !renameModalContains(content, frag) {
 			t.Errorf("colourless rename modal must keep %q; got:\n%s", frag, content)
 		}
@@ -301,9 +301,9 @@ func TestRenameModal_LongOldNameTruncates(t *testing.T) {
 }
 
 func TestUpdateRenameModal_EnterLabelsWithTheTextAsTyped(t *testing.T) {
-	for _, value := range []string{"  aviva proxy  ", "", "aviva-proxy-qNyfEO"} {
+	for _, value := range []string{"  aster proxy  ", "", "aster-proxy-qNyfEO"} {
 		rec := &recordingLabeller{}
-		m := newRenameTestModel(rec, "aviva-proxy-qNyfEO", value)
+		m := newRenameTestModel(rec, "aster-proxy-qNyfEO", value)
 
 		updated, cmd := m.updateRenameModal(tea.KeyPressMsg{Code: tea.KeyEnter})
 		um := updated.(Model)
@@ -316,15 +316,15 @@ func TestUpdateRenameModal_EnterLabelsWithTheTextAsTyped(t *testing.T) {
 		cmd()
 		// Empty text and the name itself reset the label: the labeller's rule,
 		// so the modal hands both over rather than deciding for it.
-		if rec.name != "aviva-proxy-qNyfEO" || rec.label != value {
-			t.Errorf("Enter must label %q as %q; got %q as %q", "aviva-proxy-qNyfEO", value, rec.name, rec.label)
+		if rec.name != "aster-proxy-qNyfEO" || rec.label != value {
+			t.Errorf("Enter must label %q as %q; got %q as %q", "aster-proxy-qNyfEO", value, rec.name, rec.label)
 		}
 	}
 }
 
 func TestUpdateRenameModal_EscCancels(t *testing.T) {
 	rec := &recordingLabeller{}
-	m := newRenameTestModel(rec, "aviva-proxy-qNyfEO", "aviva-proxy")
+	m := newRenameTestModel(rec, "aster-proxy-qNyfEO", "aster-proxy")
 
 	updated, cmd := m.updateRenameModal(tea.KeyPressMsg{Code: tea.KeyEscape})
 	um := updated.(Model)

@@ -192,7 +192,7 @@ func TestSessionRow_NeverOverflowsAtNarrowWidths(t *testing.T) {
 	for _, w := range []int{1, 5, 10, 20, 25, 26, 29, 40, 80} {
 		for _, sess := range []Session{
 			{Name: "x", Attached: false},
-			{Name: "agentic-workflows-code-based-that-is-quite-long", Attached: true},
+			{Name: "account-workflows-code-based-that-is-quite-long", Attached: true},
 		} {
 			items := flatItems(sess)
 			for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
@@ -517,7 +517,7 @@ func TestSessionRow_DirColumnNeverOverflowsAtNarrowWidths(t *testing.T) {
 	for _, w := range []int{1, 5, 10, 20, 25, 26, 29, 40, 80} {
 		for _, sess := range []Session{
 			{Name: "x", Dir: home + "/Code/portal/internal/tui/deeply/nested"},
-			{Name: "agentic-workflows-code-based-that-is-quite-long", Attached: true, Dir: home + "/Code/portal/internal/tui/deeply/nested"},
+			{Name: "account-workflows-code-based-that-is-quite-long", Attached: true, Dir: home + "/Code/portal/internal/tui/deeply/nested"},
 		} {
 			items := flatItems(sess)
 			for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
@@ -645,21 +645,21 @@ func TestSessionRow_ReclaimedCellsGoToTheName(t *testing.T) {
 func TestSessionRow_GoneBadgeReplacesTheWholeTrailingRegion(t *testing.T) {
 	const w = 60
 	items := flatItems(
-		Session{Name: "fab-flowx-explore", Attached: true},
-		Session{Name: "designlab-web-r8suyU", Attached: false},
+		Session{Name: "fen-flint-explore", Attached: true},
+		Session{Name: "driftwood-web-r8suyU", Attached: false},
 	)
 	goldens := map[bool][2]string{
 		false: {
-			"\x1b[48;2;40;36;58m\x1b[m\x1b[38;2;247;118;142;48;2;40;36;58m⚠\x1b[m\x1b[48;2;40;36;58m \x1b[m\x1b[1;38;2;255;255;255;48;2;40;36;58mfab-flowx-explore\x1b[m\x1b[48;2;40;36;58m                           \x1b[m\x1b[48;2;40;36;58m  \x1b[m\x1b[38;2;247;118;142;48;2;40;36;58msession gone\x1b[m",
-			"\x1b[48;2;11;12;20m\x1b[m\x1b[38;2;247;118;142;48;2;11;12;20m⚠\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[1;38;2;192;202;245;48;2;11;12;20mdesignlab-web-r8suyU\x1b[m\x1b[48;2;11;12;20m                        \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;247;118;142;48;2;11;12;20msession gone\x1b[m",
+			"\x1b[48;2;40;36;58m\x1b[m\x1b[38;2;247;118;142;48;2;40;36;58m⚠\x1b[m\x1b[48;2;40;36;58m \x1b[m\x1b[1;38;2;255;255;255;48;2;40;36;58mfen-flint-explore\x1b[m\x1b[48;2;40;36;58m                           \x1b[m\x1b[48;2;40;36;58m  \x1b[m\x1b[38;2;247;118;142;48;2;40;36;58msession gone\x1b[m",
+			"\x1b[48;2;11;12;20m\x1b[m\x1b[38;2;247;118;142;48;2;11;12;20m⚠\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[1;38;2;192;202;245;48;2;11;12;20mdriftwood-web-r8suyU\x1b[m\x1b[48;2;11;12;20m                        \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;247;118;142;48;2;11;12;20msession gone\x1b[m",
 		},
 		true: {
-			"⚠ \x1b[1mfab-flowx-explore\x1b[m                             session gone",
-			"⚠ \x1b[1mdesignlab-web-r8suyU\x1b[m                          session gone",
+			"⚠ \x1b[1mfen-flint-explore\x1b[m                             session gone",
+			"⚠ \x1b[1mdriftwood-web-r8suyU\x1b[m                          session gone",
 		},
 	}
 	for colourless, want := range goldens {
-		d := SessionDelegate{Theme: testDarkTheme(t), Colourless: colourless, MultiSelect: true, GoneFlagged: markedSet("fab-flowx-explore", "designlab-web-r8suyU")}
+		d := SessionDelegate{Theme: testDarkTheme(t), Colourless: colourless, MultiSelect: true, GoneFlagged: markedSet("fen-flint-explore", "driftwood-web-r8suyU")}
 		for i := range items {
 			got := renderRow(d, w, items, i, 0)
 			if got != want[i] {

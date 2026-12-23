@@ -14,7 +14,7 @@ func killModalContains(content, s string) bool {
 
 func TestKillModal_Header(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderKillModalContent("aviva-proxy-qNyfEO", false, th, false)
+		content := renderKillModalContent("aster-proxy-qNyfEO", false, th, false)
 		if !killModalContains(content, "▲ Kill session?") {
 			t.Errorf("[%v] header must read '▲ Kill session?'; got:\n%s", themeLabel(th), content)
 		}
@@ -25,7 +25,7 @@ func TestKillModal_Header(t *testing.T) {
 }
 
 func TestKillModal_BodyNameStandsAlone(t *testing.T) {
-	const name = "folio-Jiz4el"
+	const name = "forge-Jiz4el"
 	content := renderKillModalContent(name, false, testDarkTheme(t), false)
 	for raw := range strings.SplitSeq(content, "\n") {
 		line := ansi.Strip(raw)
@@ -43,7 +43,7 @@ func TestKillModal_BodyNameStandsAlone(t *testing.T) {
 
 func TestKillModal_BodyColourRoles(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderKillModalContent("aviva-proxy-qNyfEO", false, th, false)
+		content := renderKillModalContent("aster-proxy-qNyfEO", false, th, false)
 		if seq := tokenFgSeq(t, th.StateDestructive); !strings.Contains(content, seq) {
 			t.Errorf("[%v] session name must render in state.destructive SGR core %q; missing in:\n%s", themeLabel(th), seq, content)
 		}
@@ -54,7 +54,7 @@ func TestKillModal_BodyColourRoles(t *testing.T) {
 }
 
 func TestKillModal_ConsequenceLine(t *testing.T) {
-	content := renderKillModalContent("aviva-proxy-qNyfEO", false, testDarkTheme(t), false)
+	content := renderKillModalContent("aster-proxy-qNyfEO", false, testDarkTheme(t), false)
 	for _, fragment := range []string{"Ends the session.", "Can't be undone."} {
 		if !killModalContains(content, fragment) {
 			t.Errorf("consequence line must contain %q; got:\n%s", fragment, content)
@@ -64,7 +64,7 @@ func TestKillModal_ConsequenceLine(t *testing.T) {
 
 func TestKillModal_Footer(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderKillModalContent("aviva-proxy-qNyfEO", false, th, false)
+		content := renderKillModalContent("aster-proxy-qNyfEO", false, th, false)
 		for _, frag := range []string{"y kill", "esc cancel"} {
 			if !killModalContains(content, frag) {
 				t.Errorf("[%v] footer must contain %q; got:\n%s", themeLabel(th), frag, content)
@@ -77,7 +77,7 @@ func TestKillModal_Footer(t *testing.T) {
 }
 
 func TestKillModal_SingleToneJoinedPanel(t *testing.T) {
-	content := renderKillModalContent("aviva-proxy-qNyfEO", false, testDarkTheme(t), false)
+	content := renderKillModalContent("aster-proxy-qNyfEO", false, testDarkTheme(t), false)
 
 	dividerCount := 0
 	for raw := range strings.SplitSeq(content, "\n") {
@@ -99,13 +99,13 @@ func TestKillModal_SingleToneJoinedPanel(t *testing.T) {
 }
 
 func TestKillModal_BodyRowLayout(t *testing.T) {
-	content := renderKillModalContent("aviva-proxy-qNyfEO", false, testDarkTheme(t), false)
+	content := renderKillModalContent("aster-proxy-qNyfEO", false, testDarkTheme(t), false)
 	lines := strings.Split(content, "\n")
 
 	nameIdx, consequenceIdx := -1, -1
 	for i, raw := range lines {
 		line := ansi.Strip(raw)
-		if nameIdx < 0 && strings.Contains(line, "aviva-proxy-qNyfEO") {
+		if nameIdx < 0 && strings.Contains(line, "aster-proxy-qNyfEO") {
 			nameIdx = i
 		}
 		if consequenceIdx < 0 && strings.Contains(line, "Ends the session") {
@@ -121,7 +121,7 @@ func TestKillModal_BodyRowLayout(t *testing.T) {
 }
 
 func TestKillModal_Colourless(t *testing.T) {
-	content := renderKillModalContent("aviva-proxy-qNyfEO", false, testDarkTheme(t), true)
+	content := renderKillModalContent("aster-proxy-qNyfEO", false, testDarkTheme(t), true)
 	if !killModalContains(content, "▲ Kill session?") {
 		t.Errorf("colourless kill modal must keep the ▲ destructive glyph + title; got:\n%s", content)
 	}
@@ -147,7 +147,7 @@ func TestKillModal_AskOffersDetach(t *testing.T) {
 	}
 
 	t.Run("its footer offers d between the kill and the cancel", func(t *testing.T) {
-		footer := ansi.Strip(footerOf(t, renderKillModalContent("aviva-proxy-qNyfEO", true, testDarkTheme(t), false)))
+		footer := ansi.Strip(footerOf(t, renderKillModalContent("aster-proxy-qNyfEO", true, testDarkTheme(t), false)))
 
 		kill, detach, cancel := strings.Index(footer, "y kill"), strings.Index(footer, "d detach"), strings.Index(footer, "esc cancel")
 		if kill < 0 || detach < kill || cancel < detach {
@@ -157,7 +157,7 @@ func TestKillModal_AskOffersDetach(t *testing.T) {
 
 	t.Run("d reads as a key like the others, never as destructive", func(t *testing.T) {
 		for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-			footer := footerOf(t, renderKillModalContent("aviva-proxy-qNyfEO", true, th, false))
+			footer := footerOf(t, renderKillModalContent("aster-proxy-qNyfEO", true, th, false))
 			if want := headerStyle(th.AccentKey, th, false).Render(killKeyDetach); !strings.Contains(footer, want) {
 				t.Errorf("[%v] d is not drawn as accent.key draws a key:\n%q", themeLabel(th), footer)
 			}
@@ -168,7 +168,7 @@ func TestKillModal_AskOffersDetach(t *testing.T) {
 	})
 
 	t.Run("colourless, d keeps its key and its word", func(t *testing.T) {
-		content := renderKillModalContent("aviva-proxy-qNyfEO", true, testDarkTheme(t), true)
+		content := renderKillModalContent("aster-proxy-qNyfEO", true, testDarkTheme(t), true)
 
 		if !killModalContains(content, "d detach") {
 			t.Errorf("the colourless footer lost d detach:\n%s", content)
@@ -179,7 +179,7 @@ func TestKillModal_AskOffersDetach(t *testing.T) {
 	})
 
 	t.Run("k's own prompt offers no d", func(t *testing.T) {
-		if content := renderKillModalContent("aviva-proxy-qNyfEO", false, testDarkTheme(t), false); killModalContains(content, "detach") {
+		if content := renderKillModalContent("aster-proxy-qNyfEO", false, testDarkTheme(t), false); killModalContains(content, "detach") {
 			t.Errorf("k's prompt offers to detach:\n%s", content)
 		}
 	})

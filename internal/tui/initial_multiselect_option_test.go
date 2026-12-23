@@ -8,24 +8,24 @@ import (
 
 func multiSelectFixtureSessions() []Session {
 	return []Session{
-		{Name: "agentic-workflows-code-based", Attached: true},
-		{Name: "agentic-workflows-codify"},
-		{Name: "fab-flowx-explore"},
-		{Name: "evvi webhooks and watchers"},
-		{Name: "aviva-proxy-qNyfEO"},
-		{Name: "designlab-web-r8suyU"},
-		{Name: "evvi-sync-engine"},
-		{Name: "fab-aws-migration"},
-		{Name: "flow-v1-api-XkkhTN"},
-		{Name: "flowx-7UKPZH"},
-		{Name: "fabric-lk26UG"},
-		{Name: "folio-Jiz4el"},
+		{Name: "account-workflows-code-based", Attached: true},
+		{Name: "account-workflows-codify"},
+		{Name: "fen-flint-explore"},
+		{Name: "echo webhooks and watchers"},
+		{Name: "aster-proxy-qNyfEO"},
+		{Name: "driftwood-web-r8suyU"},
+		{Name: "echo-sync-engine"},
+		{Name: "fen-aws-migration"},
+		{Name: "fern-v1-api-XkkhTN"},
+		{Name: "flint-7UKPZH"},
+		{Name: "fennel-lk26UG"},
+		{Name: "forge-Jiz4el"},
 	}
 }
 
 func TestWithInitialMultiSelect(t *testing.T) {
 	t.Run("seeds multi-select mode and the marked set at construction", func(t *testing.T) {
-		names := []string{"agentic-workflows-codify", "fab-flowx-explore", "designlab-web-r8suyU"}
+		names := []string{"account-workflows-codify", "fen-flint-explore", "driftwood-web-r8suyU"}
 		m := New(fakeLister{}, WithInitialMultiSelect(names))
 
 		if !m.multiSelectMode {
@@ -43,8 +43,8 @@ func TestWithInitialMultiSelect(t *testing.T) {
 		if !d.MultiSelect {
 			t.Error("sessionDelegate().MultiSelect = false, want true")
 		}
-		if !isSelected(d.Selected, "fab-flowx-explore") {
-			t.Error("sessionDelegate().Selected missing fab-flowx-explore")
+		if !isSelected(d.Selected, "fen-flint-explore") {
+			t.Error("sessionDelegate().Selected missing fen-flint-explore")
 		}
 	})
 
@@ -68,7 +68,7 @@ func TestWithInitialMultiSelect(t *testing.T) {
 
 func TestWithInitialCursor(t *testing.T) {
 	t.Run("positions the cursor on the named row after items load", func(t *testing.T) {
-		m := New(fakeLister{}, WithInitialMode(prefs.ModeFlat), WithInitialCursor("fab-flowx-explore"))
+		m := New(fakeLister{}, WithInitialMode(prefs.ModeFlat), WithInitialCursor("fen-flint-explore"))
 		m.applySessionListSize(80, 24)
 
 		u, _ := m.Update(SessionsMsg{Sessions: multiSelectFixtureSessions()})
@@ -80,8 +80,8 @@ func TestWithInitialCursor(t *testing.T) {
 		if !ok {
 			t.Fatal("no session selected after load")
 		}
-		if si.Session.Name != "fab-flowx-explore" {
-			t.Errorf("selected session = %q, want fab-flowx-explore (cursor anchor)", si.Session.Name)
+		if si.Session.Name != "fen-flint-explore" {
+			t.Errorf("selected session = %q, want fen-flint-explore (cursor anchor)", si.Session.Name)
 		}
 	})
 
@@ -95,8 +95,8 @@ func TestWithInitialCursor(t *testing.T) {
 		mm = u2.(Model)
 
 		si, ok := mm.selectedSessionItem()
-		if !ok || si.Session.Name != "agentic-workflows-code-based" {
-			t.Errorf("default selection = (%v, %q), want index-0 agentic-workflows-code-based", ok, si.Session.Name)
+		if !ok || si.Session.Name != "account-workflows-code-based" {
+			t.Errorf("default selection = (%v, %q), want index-0 account-workflows-code-based", ok, si.Session.Name)
 		}
 	})
 }

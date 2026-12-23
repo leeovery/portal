@@ -45,7 +45,7 @@ func populateRestyleProbe(t *testing.T, m Model) Model {
 	for i := range 40 {
 		projects = append(projects, project.Project{
 			Name: nameN(i),
-			Path: "/Users/leeovery/Code/" + nameN(i),
+			Path: "/Users/lucygray/Code/" + nameN(i),
 		})
 	}
 

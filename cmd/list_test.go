@@ -40,7 +40,7 @@ func TestListCommand(t *testing.T) {
 	twoSessions := func() *backendtest.Fake {
 		return backendtest.New(
 			backend.Session{Name: "claude-lab", Dir: "/work/lab", Created: joinCreated},
-			backend.Session{Name: "flowx-dev", Dir: "/work/flowx", Clients: 2, Created: joinCreated},
+			backend.Session{Name: "flint-dev", Dir: "/work/flint", Clients: 2, Created: joinCreated},
 		)
 	}
 
@@ -48,7 +48,7 @@ func TestListCommand(t *testing.T) {
 		fake := twoSessions()
 		stageList(t, fake, false)
 
-		if got, want := runList(t), "claude-lab\nflowx-dev\n"; got != want {
+		if got, want := runList(t), "claude-lab\nflint-dev\n"; got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}
 		assertListed(t, fake)
@@ -57,11 +57,11 @@ func TestListCommand(t *testing.T) {
 	t.Run("it prints label, attached state and dir on a terminal", func(t *testing.T) {
 		fake := twoSessions()
 		stateDir := stageList(t, fake, true)
-		flowx, _ := fake.Held("flowx-dev")
-		labelSession(t, stateDir, flowx, "flowx · api work")
+		flint, _ := fake.Held("flint-dev")
+		labelSession(t, stateDir, flint, "flint · api work")
 
 		want := "claude-lab    claude-lab    detached    /work/lab\n" +
-			"flowx-dev    flowx · api work    attached    /work/flowx\n"
+			"flint-dev    flint · api work    attached    /work/flint\n"
 		if got := runList(t); got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}
@@ -70,7 +70,7 @@ func TestListCommand(t *testing.T) {
 	t.Run("it prints names only with --short on a terminal", func(t *testing.T) {
 		stageList(t, twoSessions(), true)
 
-		if got, want := runList(t, "--short"), "claude-lab\nflowx-dev\n"; got != want {
+		if got, want := runList(t, "--short"), "claude-lab\nflint-dev\n"; got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}
 	})
@@ -79,7 +79,7 @@ func TestListCommand(t *testing.T) {
 		stageList(t, twoSessions(), false)
 
 		want := "claude-lab    claude-lab    detached    /work/lab\n" +
-			"flowx-dev    flowx-dev    attached    /work/flowx\n"
+			"flint-dev    flint-dev    attached    /work/flint\n"
 		if got := runList(t, "--long"); got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}
@@ -105,10 +105,10 @@ func TestListCommand(t *testing.T) {
 		stateDir := stageList(t, fake, false)
 		labelSession(t, stateDir, lab, "lab")
 
-		if got, want := runList(t, "--short"), "claude-lab\nflowx-dev\n"; got != want {
+		if got, want := runList(t, "--short"), "claude-lab\nflint-dev\n"; got != want {
 			t.Errorf("--short output = %q, want %q", got, want)
 		}
-		want := "claude-lab    not answering\nflowx-dev    flowx-dev    attached    /work/flowx\n"
+		want := "claude-lab    not answering\nflint-dev    flint-dev    attached    /work/flint\n"
 		if got := runList(t, "--long"); got != want {
 			t.Errorf("--long output = %q, want %q", got, want)
 		}
@@ -119,7 +119,7 @@ func TestListCommand(t *testing.T) {
 		blockStateDir(t)
 
 		want := "claude-lab    claude-lab    detached    /work/lab\n" +
-			"flowx-dev    flowx-dev    attached    /work/flowx\n"
+			"flint-dev    flint-dev    attached    /work/flint\n"
 		if got := runList(t); got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}

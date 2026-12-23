@@ -271,8 +271,8 @@ func newSwapFrameModel(t *testing.T, before theme.Theme, colourless bool) Model 
 	sessions := make([]Session, 0, swapProbeSessions)
 	projects := make([]project.Project, 0, swapProbeSessions)
 	for i := range swapProbeSessions {
-		sessions = append(sessions, Session{Name: nameN(i), Dir: "/Users/leeovery/Code/" + nameN(i)})
-		projects = append(projects, project.Project{Name: nameN(i), Path: "/Users/leeovery/Code/" + nameN(i)})
+		sessions = append(sessions, Session{Name: nameN(i), Dir: "/Users/lucygray/Code/" + nameN(i)})
+		projects = append(projects, project.Project{Name: nameN(i), Path: "/Users/lucygray/Code/" + nameN(i)})
 	}
 
 	m := Build(Deps{

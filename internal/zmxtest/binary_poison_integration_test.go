@@ -31,7 +31,7 @@ func TestBinaryPoisonProcess(t *testing.T) {
 }
 
 func TestBinary_RefusesAnUnpoisonedEnvironment(t *testing.T) {
-	const name, value = "ZMX_DIR", "/Users/lee/.local/state/zmx"
+	const name, value = "ZMX_DIR", "/Users/leo/.local/state/zmx"
 	child := exec.Command(os.Args[0], "-test.run=^"+binaryPoisonProcessName+"$")
 	child.Env = append(os.Environ(), binaryPoisonEnv+"="+name+"="+value)
 

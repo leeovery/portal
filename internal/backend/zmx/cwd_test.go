@@ -8,11 +8,11 @@ import (
 func TestOSC7ReadsBackAsItsDirectory(t *testing.T) {
 	for _, dir := range []string{"/", "/srv/app", "/srv/a dir·x", "/tmp/100%", "/srv/a;b#c?d", "/srv/tab\there", "/srv/\x1b\\x", "/srv/a:b@c~d", "//srv"} {
 		t.Run(dir, func(t *testing.T) {
-			uri, ok := oscURI(osc7("lees-mac.local", dir))
+			uri, ok := oscURI(osc7("leos-mac.local", dir))
 			if !ok {
-				t.Fatalf("osc7(%q) = %q, want one OSC 7 with no control byte inside", dir, osc7("lees-mac.local", dir))
+				t.Fatalf("osc7(%q) = %q, want one OSC 7 with no control byte inside", dir, osc7("leos-mac.local", dir))
 			}
-			if got := localDir(uri, "lees-mac.local"); got != dir {
+			if got := localDir(uri, "leos-mac.local"); got != dir {
 				t.Errorf("localDir(osc7(%q)) = %q, want it back", dir, got)
 			}
 		})
@@ -42,25 +42,25 @@ func oscURI(osc []byte) (string, bool) {
 }
 
 func TestLocalDir(t *testing.T) {
-	const host = "lees-mac.local"
+	const host = "leos-mac.local"
 	for _, tt := range []struct {
 		name string
 		cwd  string
 		want string
 	}{
 		{"a plain path", "/srv/app", "/srv/app"},
-		{"a file URI on this host, as zmx writes it", "file://lees-mac.local/srv/my%20app", "/srv/my app"},
+		{"a file URI on this host, as zmx writes it", "file://leos-mac.local/srv/my%20app", "/srv/my app"},
 		{"a file URI with no host", "file:///srv/app", "/srv/app"},
 		{"a file URI on localhost", "file://localhost/srv/app", "/srv/app"},
-		{"the host's short name where gethostname gives the full one", "file://lees-mac/srv/app", "/srv/app"},
-		{"the host's name in another case", "file://LEES-MAC.LOCAL/srv/app", "/srv/app"},
-		{"the host's full name under another domain", "file://lees-mac.lan/srv/app", "/srv/app"},
-		{"kitty's scheme", "kitty-shell-cwd://lees-mac.local/srv/app", "/srv/app"},
-		{"a percent-encoded percent", "file://lees-mac.local/tmp/100%25", "/tmp/100%"},
+		{"the host's short name where gethostname gives the full one", "file://leos-mac/srv/app", "/srv/app"},
+		{"the host's name in another case", "file://LEOS-MAC.LOCAL/srv/app", "/srv/app"},
+		{"the host's full name under another domain", "file://leos-mac.lan/srv/app", "/srv/app"},
+		{"kitty's scheme", "kitty-shell-cwd://leos-mac.local/srv/app", "/srv/app"},
+		{"a percent-encoded percent", "file://leos-mac.local/tmp/100%25", "/tmp/100%"},
 		{"another host", "file://build-box/srv/app", ""},
-		{"another host sharing a prefix", "file://lees-mac-2.local/srv/app", ""},
-		{"an unsupported scheme", "http://lees-mac.local/srv/app", ""},
-		{"a URI with no path", "file://lees-mac.local", ""},
+		{"another host sharing a prefix", "file://leos-mac-2.local/srv/app", ""},
+		{"an unsupported scheme", "http://leos-mac.local/srv/app", ""},
+		{"a URI with no path", "file://leos-mac.local", ""},
 		{"a relative path", "srv/app", ""},
 		{"nothing", "", ""},
 	} {
@@ -75,7 +75,7 @@ func TestLocalDir(t *testing.T) {
 		for cwd, want := range map[string]string{
 			"file:///srv/app":          "/srv/app",
 			"file://localhost/srv/app": "/srv/app",
-			"file://lees-mac/srv/app":  "",
+			"file://leos-mac/srv/app":  "",
 		} {
 			if got := localDir(cwd, ""); got != want {
 				t.Errorf("localDir(%q, \"\") = %q, want %q", cwd, got, want)

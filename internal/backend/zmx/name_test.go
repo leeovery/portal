@@ -41,7 +41,7 @@ func TestValidateName(t *testing.T) {
 	})
 
 	t.Run("it refuses a name whose socket path would pass the platform limit", func(t *testing.T) {
-		for _, dir := range []string{"/tmp/zx-unit", "/Users/lee/.local/state/zmx"} {
+		for _, dir := range []string{"/tmp/zx-unit", "/Users/leo/.local/state/zmx"} {
 			b := mustNew(t, zmx.Config{Dir: dir})
 			limit := b.MaxNameLen()
 
@@ -140,7 +140,7 @@ func TestMaxNameLen(t *testing.T) {
 		if !ok {
 			t.Skipf("no socket path limit pinned for %s", runtime.GOOS)
 		}
-		for _, dir := range []string{"/tmp/zx-unit", "/Users/lee/.local/state/zmx"} {
+		for _, dir := range []string{"/tmp/zx-unit", "/Users/leo/.local/state/zmx"} {
 			b := mustNew(t, zmx.Config{Dir: dir})
 			if got := len(dir) + 1 + b.MaxNameLen(); got != limit {
 				t.Errorf("socket path for the longest name in %s = %d bytes, want %d", dir, got, limit)
