@@ -202,10 +202,11 @@ var resumeDrawRunFunc = runResumeDraw
 // stateResumeDrawCmd paints one screen of a waiting session and hands the
 // session to the waiter.
 var stateResumeDrawCmd = &cobra.Command{
-	Use:    resumeDrawSubcommand,
-	Short:  "Draw the resume panel into a waiting session (internal)",
-	Args:   cobra.NoArgs,
-	Hidden: true,
+	Use:                resumeDrawSubcommand,
+	Short:              "Draw the resume panel into a waiting session (internal)",
+	Args:               cobra.NoArgs,
+	Hidden:             true,
+	FParseErrWhitelist: tolerateForeignFlags,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		command, _ := cmd.Flags().GetString(resumeFlagCommand)
 		report, _ := cmd.Flags().GetString(resumeFlagReport)
@@ -243,9 +244,8 @@ func init() {
 	stateResumeDrawCmd.Flags().String(resumeFlagCommand, "", "The registered on-resume command the panel states")
 	stateResumeDrawCmd.Flags().String(resumeFlagReport, "", "What an answer that could not be carried out reported")
 	stateResumeDrawCmd.Flags().String(resumeFlagSession, "", "The waiting session: its resume hook's key and its resume-pending flag")
-	// Width and height are registered but not read: a draw measures its own tty,
-	// and a flag the waiter hands back that this command did not register would
-	// fail its parse.
+	// Width and height are registered but not read: the waiter hands them back,
+	// and a draw measures its own tty.
 	stateResumeDrawCmd.Flags().Int(resumeFlagWidth, 0, "Width the previous screen was drawn at")
 	stateResumeDrawCmd.Flags().Int(resumeFlagHeight, 0, "Height the previous screen was drawn at")
 	stateResumeDrawCmd.Flags().String(resumeFlagScreen, resumeScreenPanel, "Which screen to draw: discard for the confirmation, else the panel")

@@ -2,6 +2,7 @@ package runnerreg_test
 
 import (
 	"errors"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/creack/pty"
+	"github.com/leeovery/portal/internal/attachkeys"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/logtest"
@@ -190,7 +193,7 @@ func TestListing(t *testing.T) {
 		}
 	})
 
-	t.Run("a request the attach never takes is refused once it ends", func(t *testing.T) {
+	t.Run("a request the attach never takes is refused once it decides to end", func(t *testing.T) {
 		r := runnerreg.New(stateDir(t))
 		l := listing(t, r)
 		a := begun(l, "api-x7Kd9a")
@@ -198,10 +201,55 @@ func TestListing(t *testing.T) {
 		switched := switchVia(t, r, a.token(), "api-x7Kd9a", "blog-c3d4")
 		// The request waits on the attach, which never takes it.
 		time.Sleep(100 * time.Millisecond)
-		l.Ended()
+		a.cfg.Ending()
 
 		if err := <-switched; !errors.Is(err, runnertoken.ErrRefused) || !strings.Contains(err.Error(), "not attached") {
 			t.Errorf("Switch = %v, want a refusal: the attach ended", err)
+		}
+	})
+
+	t.Run("an attach still tearing down refuses every later ask at once", func(t *testing.T) {
+		// A terminal, and a child that reads nothing and ends only once told
+		// to, so the attach's teardown waits.
+		user, tty, err := pty.Open()
+		if err != nil {
+			t.Fatalf("open a terminal: %v", err)
+		}
+		t.Cleanup(func() { _, _ = user.Close(), tty.Close() })
+		go func() { _, _ = io.Copy(io.Discard, user) }()
+		end := filepath.Join(t.TempDir(), "end")
+		endChild := func() { _ = os.WriteFile(end, nil, 0o600) }
+		r := runnerreg.New(stateDir(t))
+		cfg := runner.Config{
+			Session: "api-x7Kd9a",
+			Command: backend.Command{Argv: []string{"/bin/sh", "-c", `until [ -e "$0" ]; do sleep 0.05; done`, end}, Env: os.Environ()},
+			In:      tty,
+			Out:     tty,
+			Scanner: attachkeys.NewMatcher(attachkeys.Defaults()),
+		}
+		listing(t, r).Attach(&cfg)
+		begun, listed := make(chan struct{}), cfg.Began
+		cfg.Began = func() { listed(); close(begun) }
+		ended := make(chan error, 1)
+		go func() {
+			_, err := runner.Run(t.Context(), cfg)
+			ended <- err
+		}()
+		t.Cleanup(func() {
+			endChild()
+			if err := <-ended; err != nil {
+				t.Errorf("Run: %v", err)
+			}
+		})
+		<-begun
+
+		if n, err := r.DetachToPicker(t.Context(), "api-x7Kd9a"); n != 1 || err != nil {
+			t.Fatalf("the first ask = %d, %v; want it accepted", n, err)
+		}
+		n, err := r.DetachToPicker(t.Context(), "api-x7Kd9a")
+
+		if n != 0 || !errors.Is(err, runnertoken.ErrRefused) || !strings.Contains(err.Error(), "not attached") {
+			t.Errorf("a later ask = %d, %v; want it refused at once, not left to its deadline", n, err)
 		}
 	})
 
@@ -227,7 +275,7 @@ func TestListing(t *testing.T) {
 		r := runnerreg.New(stateDir(t))
 		l := listing(t, r)
 		a := begun(l, "api-x7Kd9a")
-		l.Ended()
+		a.cfg.Ending()
 
 		if !exists(t, r.EntryPath(a.token())) {
 			t.Fatal("the entry went between attaches")
@@ -241,7 +289,7 @@ func TestListing(t *testing.T) {
 		r := runnerreg.New(stateDir(t))
 		l := listing(t, r)
 		a := begun(l, "api-x7Kd9a")
-		l.Ended()
+		a.cfg.Ending()
 
 		b := begun(l, "blog-c3d4")
 
@@ -267,7 +315,7 @@ func TestListing(t *testing.T) {
 		r := runnerreg.New(stateDir(t))
 		l := listing(t, r)
 		a := begun(l, "api-x7Kd9a")
-		l.Ended()
+		a.cfg.Ending()
 
 		l.Close()
 		if names := files(t, r.Dir()); len(names) != 0 {
@@ -312,7 +360,7 @@ func TestListing(t *testing.T) {
 		r := runnerreg.New(stateDir(t))
 		l := listing(t, r)
 		a := begun(l, "api-x7Kd9a")
-		l.Ended()
+		a.cfg.Ending()
 		// An entry whose path is a directory can't be written over.
 		if err := os.Remove(r.EntryPath(a.token())); err != nil {
 			t.Fatal(err)
@@ -355,7 +403,7 @@ func TestListing_Confirm(t *testing.T) {
 		b := sessions()
 		l := listingOn(t, runnerreg.New(stateDir(t)), b)
 		a := begun(l, "api-x7Kd9a")
-		l.Ended()
+		a.cfg.Ending()
 		next := begun(l, "blog-c3d4")
 		leading(b, "blog-c3d4", a.token())
 

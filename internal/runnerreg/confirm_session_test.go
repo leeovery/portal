@@ -128,7 +128,7 @@ func TestListing_ConfirmSession(t *testing.T) {
 		l := listing(t, r)
 		a := begun(l, "api-x7Kd9a")
 
-		l.Ended()
+		a.cfg.Ending()
 
 		if _, err := r.ConfirmSession(t.Context(), a.token(), "api-x7Kd9a"); !errors.Is(err, runnertoken.ErrRefused) {
 			t.Errorf("ConfirmSession = %v, want the ended attach's refusal", err)
