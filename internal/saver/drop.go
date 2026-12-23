@@ -15,7 +15,12 @@ const (
 	// way, by 8 s in one measured, with the saver still running: a drop in
 	// that time deletes a session the reboot should bring back.
 	dropAfter = 2 * time.Minute
-	// vanishFloor is the fewest entries missing at once that can be a mass
+	// vanishWithin is how close together sessions must go missing to count as
+	// going at once. It is far shorter than dropAfter, which a shutdown's
+	// stalls set: a crash ends every session together, while a user may well
+	// close several within two minutes, and none of those must come back.
+	vanishWithin = 10 * time.Second
+	// vanishFloor is the fewest sessions going at once that can be a mass
 	// vanish.
 	vanishFloor = 3
 )
@@ -56,36 +61,36 @@ func (d *drops) seen(l listing) {
 // judge returns the names of the entries of idx, the index as read under the
 // commit lock, due to be dropped: those whose names have stayed missing since
 // a listing at least d.after before this one. It judges only the entries a
-// drop may remove, and not those held: when so many of them are missing at
-// once that it is a mass vanish, whether they went in this poll or in earlier
-// ones still waiting, it holds every one of them instead.
+// drop may remove, and not those held, and holds a mass vanish's instead.
 func (d *drops) judge(idx *sessionindex.Index, l listing, rule sessionindex.Rule) []string {
 	judged := d.judged(idx, l, rule)
-	var gone []sessionindex.Entry
-	for _, e := range judged {
-		if !l.names[e.Name] {
-			gone = append(gone, e)
-		}
+	d.wait(judged, l)
+	if gone, of := d.vanished(judged, l.at); len(gone) > 0 {
+		d.hold(gone, of)
 	}
-	if vanished(len(gone), len(judged)) {
-		d.hold(gone, len(judged))
-		d.missing = map[string]time.Time{}
-		return nil
-	}
-	missing := map[string]time.Time{}
 	var due []string
-	for _, e := range gone {
-		since, waiting := d.missing[e.Name]
-		if !waiting {
-			since = l.at
-		}
-		missing[e.Name] = since
-		if l.at.Sub(since) >= d.after {
+	for _, e := range judged {
+		if since, waiting := d.missing[e.Name]; waiting && l.at.Sub(since) >= d.after {
 			due = append(due, e.Name)
 		}
 	}
-	d.missing = missing
 	return due
+}
+
+// wait records when each of judged that l doesn't show first went missing,
+// and forgets every other name.
+func (d *drops) wait(judged []sessionindex.Entry, l listing) {
+	missing := map[string]time.Time{}
+	for _, e := range judged {
+		if l.names[e.Name] {
+			continue
+		}
+		missing[e.Name] = l.at
+		if since, waiting := d.missing[e.Name]; waiting {
+			missing[e.Name] = since
+		}
+	}
+	d.missing = missing
 }
 
 // judged is every entry of idx a drop may remove that is not held: one
@@ -111,20 +116,38 @@ func (d *drops) judged(idx *sessionindex.Index, l listing, rule sessionindex.Rul
 	return judged
 }
 
-// vanished reports whether gone entries missing, of the of judged, are a mass
-// vanish rather than sessions ending one by one: at least vanishFloor of them,
-// and at least half. A zmx upgrade or a crash ends every session at once, and
-// the next bootstrap restores them.
-func vanished(gone, of int) bool {
-	return gone >= vanishFloor && 2*gone >= of
+// vanished returns the entries of judged whose sessions went in a mass vanish,
+// as of the listing at at, and none when there was none: at least vanishFloor,
+// gone missing within vanishWithin of each other, and at least half of the of
+// sessions there until then. One gone earlier, still waiting to be dropped,
+// counts in neither. A zmx upgrade or a crash ends every session at once, and
+// the next bootstrap restores them. Every poll asks, so looking back
+// vanishWithin from at misses none.
+func (d *drops) vanished(judged []sessionindex.Entry, at time.Time) (gone []sessionindex.Entry, of int) {
+	of = len(judged)
+	for _, e := range judged {
+		switch since, missing := d.missing[e.Name]; {
+		case missing && at.Sub(since) > vanishWithin:
+			of--
+		case missing:
+			gone = append(gone, e)
+		}
+	}
+	if len(gone) < vanishFloor || 2*len(gone) < of {
+		return nil, of
+	}
+	return gone, of
 }
 
+// hold keeps each of gone, a mass vanish judged among of entries, until it is
+// listed again.
 func (d *drops) hold(gone []sessionindex.Entry, of int) {
 	for _, e := range gone {
 		d.held[e.Name] = e
+		delete(d.missing, e.Name)
 	}
 	logger.Warn("drops-held", "op", "drops-held", "sessions", len(gone),
-		"detail", fmt.Sprintf("%d of the %d sessions this saver may drop are missing at once, so it drops none of them until each is listed again", len(gone), of),
+		"detail", fmt.Sprintf("%d of %d sessions went missing within %s of each other, so this saver drops none of them until each is listed again", len(gone), of, vanishWithin),
 		"via", via)
 }
 

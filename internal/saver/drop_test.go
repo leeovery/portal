@@ -241,8 +241,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 		}
 	})
 
-	// A shutdown that stalls part way ends the sessions so.
-	t.Run("a vanish in two parts, the second just inside the first's wait, is held whole", func(t *testing.T) {
+	t.Run("a vanish split across polls 10 s apart is held whole", func(t *testing.T) {
 		w := newWorld(t)
 		names := stageLive(w, 10)
 		w.poll()
@@ -255,7 +254,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 		for _, name := range names[2:6] {
 			w.fake.Remove(name)
 		}
-		w.after(dropWait - time.Second)
+		w.after(10 * time.Second)
 		w.after(dropWait)
 		w.after(time.Minute)
 
@@ -265,6 +264,78 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 		rec := sink.Records().Matching("sessions", "drops-held").Only(t, "the one hold")
 		if got := rec.IntAttr(t, "sessions"); got != 6 {
 			t.Errorf("the hold counts %d sessions, want all 6 missing", got)
+		}
+	})
+
+	t.Run("three of six going within 10 s of each other are held", func(t *testing.T) {
+		w := newWorld(t)
+		names := stageLive(w, 6)
+		w.poll()
+
+		for _, name := range names[:3] {
+			w.fake.Remove(name)
+			w.after(5 * time.Second)
+		}
+		w.after(dropWait)
+		w.after(dropWait)
+
+		if got := w.names(); !slices.Equal(got, names) {
+			t.Errorf("entries = %v, want every one held", got)
+		}
+	})
+
+	// A user closing one session after another, as at the end of a day.
+	t.Run("three of six going one at a time, 20 s apart, are each dropped at their 2 minutes", func(t *testing.T) {
+		w := newWorld(t)
+		names := stageLive(w, 6)
+		w.poll()
+		sink := logtest.Install(t)
+
+		const apart = 20 * time.Second
+		for _, name := range names[:3] {
+			w.fake.Remove(name)
+			w.after(apart)
+		}
+		// The last was found missing just now, the first two spans before it.
+		w.after(dropWait - 2*apart - time.Second)
+		for i := range 3 {
+			if got, want := w.names(), names[i:]; !slices.Equal(got, want) {
+				t.Fatalf("entries = %v a second short of %s's 2 minutes, want %v", got, names[i], want)
+			}
+			w.after(time.Second)
+			if got, want := w.names(), names[i+1:]; !slices.Equal(got, want) {
+				t.Fatalf("entries = %v at %s's 2 minutes, want %v", got, names[i], want)
+			}
+			w.after(apart - time.Second)
+		}
+		if held := sink.Records().Matching("sessions", "drops-held"); len(held) != 0 {
+			t.Errorf("logged %d holds, want none", len(held))
+		}
+	})
+
+	// The one that went earlier counts neither among the missing nor among
+	// those that could have gone with them: three of the six left are half.
+	t.Run("three going together a minute after another are held, and the other dropped", func(t *testing.T) {
+		w := newWorld(t)
+		names := stageLive(w, 7)
+		w.poll()
+		w.fake.Remove(names[0])
+		w.after(5 * time.Second)
+		sink := logtest.Install(t)
+
+		for _, name := range names[1:4] {
+			w.fake.Remove(name)
+		}
+		w.after(time.Minute)
+		w.after(time.Minute)
+		w.after(dropWait)
+
+		if got, want := w.names(), names[1:]; !slices.Equal(got, want) {
+			t.Errorf("entries = %v, want %v: %s dropped, the three held", got, want, names[0])
+		}
+		rec := sink.Records().Matching("sessions", "drops-held").Only(t, "the one hold")
+		if got := rec.IntAttr(t, "sessions"); got != 3 {
+			t.Errorf("the hold counts %d sessions, want the 3 that went together", got)
 		}
 	})
 

@@ -63,7 +63,7 @@ A kill in Portal is final at once. Killing a session with `k` in the picker, `Al
 A session ended outside Portal, by `zmx kill` or by exiting its program, goes the same way once the save daemon has seen it gone for about two minutes. It waits that long because a shutdown can take a while to end every session, and none of those is one you ended. Five exceptions err towards keeping it:
 
 - **Ended just before a shutdown.** A session that ends within about two minutes of the save daemon stopping, as at a shutdown, a reboot or a logout, comes back once.
-- **Three or more sessions ending together,** within about two minutes of each other, when they are at least half of those running. The daemon keeps them all, as it would after a crash, and they come back after a reboot or the next time the save daemon has to be started.
+- **Three or more sessions ending at once,** when they are at least half of those running. The daemon keeps them all, as it would after a crash, and they come back after a reboot or the next time the save daemon has to be started.
 - **No save daemon running.** A session that ends then comes back with the next command.
 - **Closed mid-restore.** A restored session closed before Portal finished restoring it comes back within the same start, or failing that at the next restore.
 - **Scrollback that can't be replayed.** A restored session whose saved scrollback Portal couldn't replay (it says where the file is kept) is kept even once it ends, and comes back at every restore for as long as that file can't be replayed.
