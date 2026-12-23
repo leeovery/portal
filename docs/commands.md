@@ -2,7 +2,7 @@
 
 This page describes every Portal command: what it does, its flags, and what it prints.
 
-The examples use the default `x` / `xctl` function names that [`portal init`](#portal-init) defines. `x` runs `portal open`, and `xctl <command>` runs `portal <command>`. If you used `--cmd p`, substitute `p` and `pctl`. You can also call the `portal` binary directly. `portal` with no command prints its help; the picker is `portal open`.
+The examples use the default `x` / `xctl` function names that [`portal init`](#portal-init) defines. `x` runs `portal open`, and `xctl <command>` runs `portal <command>`. If you used `--cmd p`, substitute `p` and `pctl`. You can also call the `portal` binary directly. `portal` with no command prints its help; the picker is `portal open`. A line Portal refuses for its command, flags or arguments exits 2.
 
 | Group | Command | What it does |
 |---|---|---|

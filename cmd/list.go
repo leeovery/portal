@@ -56,7 +56,7 @@ var listCmd = &cobra.Command{
 		longFlag, _ := cmd.Flags().GetBool("long")
 
 		if shortFlag && longFlag {
-			return fmt.Errorf("--short and --long are mutually exclusive")
+			return NewUsageError("--short and --long are mutually exclusive")
 		}
 
 		b, err := sessionBackend()

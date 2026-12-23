@@ -92,11 +92,14 @@ func TestFatalError_AsExtractsType(t *testing.T) {
 	}
 }
 
+// testLogPath is a log outside the default state directory.
+const testLogPath = "/scratch/state/portal.log"
+
 func TestCorruptSessionsJSONWarning_returnsExactSpecCopy(t *testing.T) {
-	got := CorruptSessionsJSONWarning()
+	got := CorruptSessionsJSONWarning(testLogPath)
 	want := []string{
 		"Portal state file unusable — restoration skipped; it will try again on the next command.",
-		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+		"Check `portal doctor` or /scratch/state/portal.log.",
 	}
 	if len(got.Lines) != len(want) {
 		t.Fatalf("Lines len = %d, want %d; got %#v", len(got.Lines), len(want), got.Lines)
@@ -150,17 +153,17 @@ func TestWarnings_returnExactCopy(t *testing.T) {
 			"Portal couldn't tell which protocol zmx speaks — restoration skipped; it will try again on the next command.",
 			"Run `portal doctor` for details.",
 		}},
-		"the sessions owed unmarked": {OwedUnmarkedWarning(), []string{
+		"the sessions owed unmarked": {OwedUnmarkedWarning(testLogPath), []string{
 			"Portal couldn't record which sessions to restore — restoration skipped; it will try again on the next command.",
-			"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+			"Check `portal doctor` or /scratch/state/portal.log.",
 		}},
-		"this boot's id unread": {BootIDUnreadWarning(), []string{
+		"this boot's id unread": {BootIDUnreadWarning(testLogPath), []string{
 			"Portal couldn't read this boot's id — it will start in full on every command.",
-			"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+			"Check `portal doctor` or /scratch/state/portal.log.",
 		}},
-		"the latch unwritten": {LatchUnwrittenWarning(), []string{
+		"the latch unwritten": {LatchUnwrittenWarning(testLogPath), []string{
 			"Portal couldn't record that it has started — it will start in full again on the next command.",
-			"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+			"Check `portal doctor` or /scratch/state/portal.log.",
 		}},
 	} {
 		t.Run(name, func(t *testing.T) { assertLines(t, tc.got, tc.want) })
@@ -168,13 +171,13 @@ func TestWarnings_returnExactCopy(t *testing.T) {
 }
 
 func TestUnrestoredWarning_countsTheSessions(t *testing.T) {
-	assertLines(t, UnrestoredWarning(1), []string{
+	assertLines(t, UnrestoredWarning(1, testLogPath), []string{
 		"Portal couldn't restore 1 saved session — kept for the next restore.",
-		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+		"Check `portal doctor` or /scratch/state/portal.log.",
 	})
-	assertLines(t, UnrestoredWarning(3), []string{
+	assertLines(t, UnrestoredWarning(3, testLogPath), []string{
 		"Portal couldn't restore 3 saved sessions — kept for the next restore.",
-		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+		"Check `portal doctor` or /scratch/state/portal.log.",
 	})
 }
 

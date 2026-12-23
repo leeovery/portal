@@ -44,6 +44,20 @@ func TestPortalBinaryZmxMissing(t *testing.T) {
 			wantCode: 1,
 		},
 		{
+			name:     "a flag Cobra refuses exits 2, before zmx is looked for",
+			args:     []string{"list", "--nosuch"},
+			wantErr:  true,
+			wantMsg:  "unknown flag: --nosuch",
+			wantCode: 2,
+		},
+		{
+			name:     "a required flag missing exits 2",
+			args:     []string{"hook", "rm"},
+			wantErr:  true,
+			wantMsg:  `required flag(s) "on-resume" not set`,
+			wantCode: 2,
+		},
+		{
 			name:    "version works without zmx",
 			args:    []string{"version"},
 			wantErr: false,

@@ -204,6 +204,17 @@ func TestResolveAll_KeptSavedSession(t *testing.T) {
 			assertKept(t, got[0], nil, "a?b")
 		})
 
+		t.Run("a "+name+" target that is a live name with glob characters is that session, not expanded", func(t *testing.T) {
+			for _, target := range []string{"a?b", "a*b", "a[x]b"} {
+				got, _ := resolve(keptResolver([]string{"axb", target}, &mockKeptLookup{}), target)
+
+				if len(got) != 1 {
+					t.Fatalf("%s target %s = %#v, want the live session alone", name, target, got)
+				}
+				assertSession(t, got[0], nil, target)
+			}
+		})
+
 		t.Run("a "+name+" glob matching only kept names misses", func(t *testing.T) {
 			got, _ := resolve(keptResolver(nil, &mockKeptLookup{kept: []string{"web", "work"}}), "w*")
 
