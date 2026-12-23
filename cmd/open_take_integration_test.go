@@ -247,8 +247,10 @@ func TestPortalOpenTakesTheSessionAgainstZmx(t *testing.T) {
 			t.Errorf("portal exited %d, want 1", code)
 		}
 		p.awaitAfter(t, 0, "No session found: alpha")
-		if asked, err := ending.asked.Load(), ending.err; !asked || err != nil {
-			t.Errorf("the runner was asked: %v, and ended alpha with %v; want the session ended by the take's ask", asked, err)
+		if !ending.asked.Load() {
+			t.Error("the take never asked the runner, so nothing ended the session during it")
+		} else if ending.err != nil {
+			t.Errorf("end alpha as the take asks for it: %v", ending.err)
 		}
 		if w.alive(t, "alpha") {
 			t.Error("a session named alpha is running, want none made in the ended one's place")
