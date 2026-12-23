@@ -13,16 +13,13 @@ func QuoteJoin(names []string) string {
 	return strings.Join(quoted, ", ")
 }
 
-func GoneVerb(n int) string {
-	if n == 1 {
-		return "is"
+// namesAre is names said to be state, such as "'a', 'b' are gone".
+func namesAre(names []string, state string) string {
+	verb := "are"
+	if len(names) == 1 {
+		verb = "is"
 	}
-	return "are"
-}
-
-// GoneMessage carries no component prefix and no glyph; callers add those.
-func GoneMessage(names []string) string {
-	return fmt.Sprintf("%s %s gone — nothing opened", QuoteJoin(names), GoneVerb(len(names)))
+	return QuoteJoin(names) + " " + verb + " " + state
 }
 
 // PartialFailureMessage's othersOpened selects the genuine-partial wording over

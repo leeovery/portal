@@ -12,7 +12,7 @@ import (
 )
 
 // pickerSpawnSeams are the tuiConfig fields multi-select bursts through.
-var pickerSpawnSeams = []string{"detector", "resolve", "sessionExists", "ackChannel", "spawnExe", "spawnEnv", "spawnLogger"}
+var pickerSpawnSeams = []string{"detector", "resolve", "presence", "ackChannel", "spawnExe", "spawnEnv", "spawnLogger"}
 
 // runPicker wires every spawn seam from the buildProductionSpawnSeams bundle
 // the CLI burst and doctor read, rather than hand-building one: the compiler
@@ -62,7 +62,7 @@ func TestBuildTUIModel_MultiSelectEntersWithTheSpawnSeams(t *testing.T) {
 	cfg.resolve = func(spawn.Identity) (spawn.Adapter, spawn.Resolution) {
 		return &spawntest.FakeAdapter{}, spawn.ResolutionNative
 	}
-	cfg.sessionExists = func(string) bool { return true }
+	cfg.presence = func(string) spawn.Presence { return spawn.Present }
 	cfg.ackChannel = &spawntest.FakeAckChannel{}
 
 	var model tea.Model = buildTUIModel(cfg, pickerLanding{}, nil)

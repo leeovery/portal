@@ -360,21 +360,22 @@ func recheckTaken(t *testing.T, m Model) (Model, tea.Cmd) {
 	return updated.(Model), next
 }
 
-// landRefresh runs cmd, which must read the list again re-anchoring on
-// preserve, and delivers what it reads.
-func landRefresh(t *testing.T, m Model, cmd tea.Cmd, preserve string) Model {
+// landRefresh runs cmd, which must read the list again, and delivers what it
+// reads, the cursor then on the session want.
+func landRefresh(t *testing.T, m Model, cmd tea.Cmd, want string) Model {
 	t.Helper()
 	if cmd == nil {
 		t.Fatal("want the list read again, got no command")
 	}
-	msg, ok := cmd().(sessionsRefreshedMsg)
+	msg, ok := cmd().(SessionsMsg)
 	if !ok {
 		t.Fatalf("the command read %T, want the list read again", msg)
 	}
-	if msg.PreserveName != preserve {
-		t.Errorf("the read re-anchors on %q, want %q", msg.PreserveName, preserve)
+	m = deliver(t, m, msg)
+	if si, _ := m.selectedSessionItem(); want != "" && si.Session.Name != want {
+		t.Errorf("the cursor is on %q, want %q", si.Session.Name, want)
 	}
-	return deliver(t, m, msg)
+	return m
 }
 
 // endedTakenModel is the taken modal turned to say its session has ended,

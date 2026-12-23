@@ -107,8 +107,8 @@ func TestSearchDecision_OpensPickerWhenNoSession(t *testing.T) {
 		t.Error("SearchAttached() = true on a picker decision, want false")
 	}
 	role, _, ok := m.activeNoticeBand()
-	if !ok || role != bandWarning {
-		t.Errorf("post-transition band role = %v ok = %v, want bandWarning true", role, ok)
+	if !ok || role != bandStartup {
+		t.Errorf("post-transition band role = %v ok = %v, want bandStartup true", role, ok)
 	}
 }
 
@@ -270,8 +270,8 @@ func TestSearchDecision_AbsentClosureLeavesTransitionUnchanged(t *testing.T) {
 		t.Errorf("SearchError() = %v, want nil", m.SearchError())
 	}
 	role, _, ok := m.activeNoticeBand()
-	if !ok || role != bandWarning {
-		t.Errorf("band role = %v ok = %v, want bandWarning true", role, ok)
+	if !ok || role != bandStartup {
+		t.Errorf("band role = %v ok = %v, want bandStartup true", role, ok)
 	}
 }
 

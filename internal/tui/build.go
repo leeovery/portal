@@ -52,11 +52,12 @@ type Deps struct {
 	Resolve            spawn.AdapterResolver
 
 	// The picker burst reuses Resolve above rather than taking a second resolver.
-	SessionExists func(string) bool
-	AckChannel    spawn.AckChannelFull
-	SpawnExe      spawn.ExecutableResolver
-	SpawnEnv      spawn.WindowEnv
-	SpawnLogger   *slog.Logger
+	// Presence asks a marked session whether it is there to open.
+	Presence    func(string) spawn.Presence
+	AckChannel  spawn.AckChannelFull
+	SpawnExe    spawn.ExecutableResolver
+	SpawnEnv    spawn.WindowEnv
+	SpawnLogger *slog.Logger
 	// Flash is a warning the picker opens on, such as why the attach before it
 	// failed to do what was asked.
 	Flash string
@@ -140,6 +141,8 @@ type CaptureSeeds struct {
 	// TakenEnded lands the taken modal as it shows once its session has
 	// ended.
 	TakenEnded bool
+	// StartupWarnings are those a bootstrap behind the loading page left.
+	StartupWarnings []BootstrapWarning
 }
 
 func Build(deps Deps) Model {
@@ -201,7 +204,7 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithTerminalDetector(deps.Detector))
 	opts = append(opts, WithResolve(deps.Resolve))
 
-	opts = append(opts, WithSessionExists(deps.SessionExists))
+	opts = append(opts, WithPresence(deps.Presence))
 	opts = append(opts, WithAckChannel(deps.AckChannel))
 	opts = append(opts, WithSpawnExe(deps.SpawnExe))
 	opts = append(opts, WithSpawnEnv(deps.SpawnEnv))
@@ -227,6 +230,7 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithInitialGoneFlagged(deps.Capture.GoneFlagged))
 	opts = append(opts, WithInitialBurstOpening(deps.Capture.BurstOpening[0], deps.Capture.BurstOpening[1]))
 	opts = append(opts, WithInitialTakenEnded(deps.Capture.TakenEnded))
+	opts = append(opts, WithInitialStartupWarnings(deps.Capture.StartupWarnings))
 
 	m := New(deps.Lister, opts...)
 	if len(deps.Command) > 0 {

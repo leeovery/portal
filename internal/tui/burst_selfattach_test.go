@@ -208,14 +208,11 @@ func TestBurst_NotAllConfirmed_ClearsPendingWithoutQuit(t *testing.T) {
 		t.Fatalf("precondition: the failed external window must classify AckFailed, got %q", complete.Results[0].Ack)
 	}
 
-	updated, follow := mBefore.Update(complete)
+	updated, _ := mBefore.Update(complete)
 	rm := updated.(Model)
 
 	if rm.Selected() != "" {
 		t.Errorf("a non-all-confirmed burst must NOT self-attach; Selected() = %q, want empty", rm.Selected())
-	}
-	if follow != nil {
-		t.Error("the non-all-confirmed path returns a nil cmd (unchanged), got non-nil (no tea.Quit)")
 	}
 	if rm.BurstPending() {
 		t.Error("the non-all-confirmed path must still clear burst-pending")

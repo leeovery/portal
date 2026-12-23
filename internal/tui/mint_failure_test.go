@@ -142,11 +142,11 @@ func TestMintFailure(t *testing.T) {
 	})
 
 	t.Run("any other failure flashes, and the picker stays open", func(t *testing.T) {
-		model, cmd := mint(t, warmProjectsModel(t, errors.New("boom")))
+		model, _ := mint(t, warmProjectsModel(t, errors.New("boom")))
 
 		got := model.(tui.Model)
-		if got.FatalError() != nil || got.ActivePage() != tui.PageProjects || cmd != nil {
-			t.Fatalf("FatalError %v, page %d, cmd %v; want no fatal, the Projects page, nothing issued", got.FatalError(), got.ActivePage(), cmd)
+		if got.FatalError() != nil || got.ActivePage() != tui.PageProjects || got.Selected() != "" {
+			t.Fatalf("FatalError %v, page %d, selected %q; want no fatal, the Projects page, nothing attached", got.FatalError(), got.ActivePage(), got.Selected())
 		}
 		if want := "Portal couldn't start that session: boom"; !strings.Contains(visible(model), want) {
 			t.Errorf("view lacks the flash %q:\n%s", want, visible(model))

@@ -433,7 +433,7 @@ type tuiConfig struct {
 	themePersister   tui.ThemePersister
 	detector         tui.TerminalDetector
 	resolve          spawn.AdapterResolver
-	sessionExists    func(string) bool
+	presence         func(string) spawn.Presence
 	ackChannel       spawn.AckChannelFull
 	spawnExe         spawn.ExecutableResolver
 	spawnEnv         spawn.WindowEnv
@@ -520,7 +520,7 @@ func buildTUIModel(cfg tuiConfig, landing pickerLanding, command []string) tui.M
 		ProgressReceiver: cfg.progressReceiver,
 		Detector:         cfg.detector,
 		Resolve:          cfg.resolve,
-		SessionExists:    cfg.sessionExists,
+		Presence:         cfg.presence,
 		AckChannel:       cfg.ackChannel,
 		SpawnExe:         cfg.spawnExe,
 		SpawnEnv:         cfg.spawnEnv,
@@ -661,7 +661,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		cwd:            cwd,
 		detector:       spawnSeams.Detector,
 		resolve:        spawnSeams.Resolve,
-		sessionExists:  spawnSeams.Exists,
+		presence:       spawnSeams.Presence,
 		ackChannel:     spawnSeams.Ack,
 		spawnExe:       spawnSeams.Exe,
 		spawnEnv:       spawnSeams.Env,

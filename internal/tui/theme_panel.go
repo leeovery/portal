@@ -117,8 +117,8 @@ func (m Model) handleThemePanelKey() (tea.Model, tea.Cmd) {
 // The flash is the whole of a refused entry's output, and it is raised through
 // setThemeFlash so it carries the theme precedence tier.
 func (m Model) blockThemePanel(flash string) (tea.Model, tea.Cmd) {
-	(&m).setThemeFlash(flash)
-	return m, flashTickCmd(m.flashGen)
+	cmd := m.setThemeFlash(flash)
+	return m, cmd
 }
 
 // Re-read per open, so a drop-in edit shows without relaunching. The floor is
@@ -246,9 +246,8 @@ func (m *Model) reportOutstandingCommitFailure() tea.Cmd {
 	if !m.themeState.commitFailed {
 		return nil
 	}
-	m.setThemeFlash(themeNotSavedFlash)
 	m.themeState.commitFailed = false
-	return flashTickCmd(m.flashGen)
+	return m.setThemeFlash(themeNotSavedFlash)
 }
 
 // Degrading must re-run applyThemePanelListStyles: a stale PerPage makes page
@@ -265,10 +264,7 @@ func (m *Model) resizeThemePanel() tea.Cmd {
 		willReport := m.themeState.commitFailed
 		cmd := m.closeThemePanel()
 		if !willReport {
-			// The generation is read after the raise bumps it, so the tick the
-			// guard admits is this flash's.
-			m.setThemeFlash(themePanelForcedCloseFlash(dim))
-			cmd = tea.Batch(cmd, flashTickCmd(m.flashGen))
+			cmd = tea.Batch(cmd, m.setThemeFlash(themePanelForcedCloseFlash(dim)))
 		}
 		return cmd
 	}

@@ -89,6 +89,49 @@ func (s *Store) RemoveTag(path, rawTag string) error {
 	return s.saveTagMutation(projects, projects[idx].Name, path, tag)
 }
 
+// ReplaceTag puts the canonical form of rawNew where rawOld is in the tag set of
+// the project matched by exact path, in one write, so one that fails leaves
+// rawOld as it was. The set holds the new tag once, whether or not it held it
+// before, or rawOld at all. A blank new tag, or one that changes nothing, writes
+// nothing; an unmatched path returns ErrProjectNotFound.
+func (s *Store) ReplaceTag(path, rawOld, rawNew string) error {
+	projects, err := s.loadForMutation("modify", path, "cli")
+	if err != nil {
+		return err
+	}
+
+	idx, ok := findByPath(projects, path)
+	if !ok {
+		return ErrProjectNotFound
+	}
+
+	tag, ok := NormaliseTag(rawNew)
+	if !ok {
+		return nil
+	}
+
+	old, _ := NormaliseTag(rawOld)
+	tags := replaceTag(projects[idx].Tags, old, tag)
+	if slices.Equal(tags, projects[idx].Tags) {
+		return nil
+	}
+
+	projects[idx].Tags = tags
+	return s.saveTagMutation(projects, projects[idx].Name, path, tag)
+}
+
+func replaceTag(tags []string, old, tag string) []string {
+	if !slices.Contains(tags, old) {
+		if slices.Contains(tags, tag) {
+			return tags
+		}
+		return append(slices.Clone(tags), tag)
+	}
+	kept := slices.DeleteFunc(slices.Clone(tags), func(t string) bool { return t == tag && t != old })
+	kept[slices.Index(kept, old)] = tag
+	return kept
+}
+
 func (s *Store) saveTagMutation(projects []Project, name, path, tag string) error {
 	if err := s.Save(projects); err != nil {
 		logger.Warn("modify", "op", "modify", "project", name, "path", path, "value", tag, "via", "cli",

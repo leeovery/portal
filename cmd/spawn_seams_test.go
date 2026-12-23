@@ -34,15 +34,19 @@ func TestBuildProductionSpawnSeams(t *testing.T) {
 	t.Setenv("PORTAL_STATE_DIR", t.TempDir())
 	sink := logtest.Install(t)
 
-	fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"})
+	fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"}, backend.Session{Name: "wedged-Lp4s"})
+	fake.StopAnswering("wedged-Lp4s")
 	seams := buildProductionSpawnSeams(context.Background(), fake, stateRunners{})
 
-	t.Run("Exists asks the backend, and reads a session it can't find as gone", func(t *testing.T) {
-		if !seams.Exists("api-x7Kd9a") {
-			t.Error("Exists(api-x7Kd9a) = false for a live session")
-		}
-		if seams.Exists("gone-c3d4") {
-			t.Error("Exists(gone-c3d4) = true for a session the backend lacks")
+	t.Run("Presence tells a live session from one gone and one not answering", func(t *testing.T) {
+		for name, want := range map[string]spawn.Presence{
+			"api-x7Kd9a":  spawn.Present,
+			"gone-c3d4":   spawn.Gone,
+			"wedged-Lp4s": spawn.NotAnswering,
+		} {
+			if got := seams.Presence(name); got != want {
+				t.Errorf("Presence(%s) = %v, want %v", name, got, want)
+			}
 		}
 	})
 

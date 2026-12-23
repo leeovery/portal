@@ -29,6 +29,6 @@ func (m Model) emitUnsupportedNoop(id spawn.Identity) {
 	spawn.LogUnsupported(m.spawnLogger, id)
 }
 
-func (m Model) emitPreflightAbort(gone []string) {
-	spawn.LogGone(m.spawnLogger, gone)
+func (m Model) emitPreflightAbort(refused spawn.PreflightResult) {
+	spawn.LogPreflightRefused(m.spawnLogger, refused)
 }

@@ -245,18 +245,14 @@ func TestProjectsFlash_ColdBootWarningsLandOnASizedProjectsFrame(t *testing.T) {
 	if interim.ActivePage() != PageSessions {
 		t.Fatalf("route invariant: expected PageSessions after both loading gates, got %v", interim.ActivePage())
 	}
-	if interim.flashText == "" {
-		t.Fatal("route invariant: expected the post-load warnings flash to be live on Sessions")
-	}
+	assertBand(t, interim, warningLine)
 
-	model, _ = interim.Update(SessionsMsg{})
+	model, _ = interim.Update(SessionsMsg{afterRestore: true})
 	final := model.(Model)
 	if final.ActivePage() != PageProjects {
 		t.Fatalf("route invariant: a zero-session cold boot must land on PageProjects, got %v", final.ActivePage())
 	}
-	if final.flashText == "" {
-		t.Fatal("route invariant: a SessionsMsg is not a keypress — the flash must still be live on the Projects landing")
-	}
+	assertBand(t, final, warningLine)
 
 	if got, want := lipgloss.Height(final.viewProjectList()), final.contentHeight(); got > want {
 		t.Errorf("composed Projects view is %d rows, want <= %d (the content region fillCanvas clamps to): the list was not sized for the flash band it renders\n%s",
@@ -318,7 +314,7 @@ func TestProjectsFlash_OnlyTheFlashContender(t *testing.T) {
 func TestProjectsFlash_Colourless(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		set   func(*Model, string)
+		set   func(*Model, string) tea.Cmd
 		glyph string
 	}{
 		{"warning", (*Model).setFlash, flashWarningGlyph},

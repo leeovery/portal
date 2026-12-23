@@ -23,7 +23,7 @@ func TestBurstPreflightAbort_AbortsAtomicallyNoAdapterNoSelfAttach(t *testing.T)
 	ack := &spawntest.FakeAckChannel{}
 	adapter := &spawntest.FakeAdapter{Ack: ack}
 	m := NewModelWithSessions(sessions)
-	exists := func(name string) bool { return name != "fab-flowx-explore" }
+	exists := allBut("fab-flowx-explore")
 	wireBurstSeams(&m, adapter, spawn.ResolutionNative, exists, ack)
 	m = resolveDetection(t, m, ghosttyIdentity())
 
@@ -42,8 +42,8 @@ func TestBurstPreflightAbort_AbortsAtomicallyNoAdapterNoSelfAttach(t *testing.T)
 	if !ok {
 		t.Fatalf("terminal burst message = %T, want spawnAbortMsg", term)
 	}
-	if !slices.Equal(abort.Gone, []string{"fab-flowx-explore"}) {
-		t.Fatalf("abort.Gone = %v, want [fab-flowx-explore]", abort.Gone)
+	if !slices.Equal(abort.Refused.Gone, []string{"fab-flowx-explore"}) {
+		t.Fatalf("abort.Refused.Gone = %v, want [fab-flowx-explore]", abort.Refused.Gone)
 	}
 	if len(adapter.Calls) != 0 {
 		t.Errorf("pre-flight abort must open NOTHING; adapter OpenWindow calls = %d, want 0", len(adapter.Calls))
@@ -77,7 +77,7 @@ func TestBurstPreflightAbort_AbortsAtomicallyNoAdapterNoSelfAttach(t *testing.T)
 
 func TestBurstPreflightAbort_BannerNamesGoneSessionWithEscDismiss(t *testing.T) {
 	m := newPendingBurstModel(t, []string{"fab-flowx-explore", "agentic-workflows-codify"})
-	updated, _ := m.Update(spawnAbortMsg{Gone: []string{"fab-flowx-explore"}})
+	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"fab-flowx-explore"}}})
 	rm := updated.(Model)
 
 	if want := "'fab-flowx-explore' is gone — nothing opened"; rm.abortBannerText != want {
@@ -253,7 +253,7 @@ func TestSessionRow_HeaderNeverGoneFlagged(t *testing.T) {
 
 func TestBurstPreflightAbort_PrunesGoneKeepsSurvivorsMarked(t *testing.T) {
 	m := newPendingBurstModel(t, []string{"fab-flowx-explore", "agentic-workflows-codify", "designlab-web-r8suyU"})
-	updated, _ := m.Update(spawnAbortMsg{Gone: []string{"fab-flowx-explore"}})
+	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"fab-flowx-explore"}}})
 	rm := updated.(Model)
 
 	if rm.IsSessionSelected("fab-flowx-explore") {
@@ -278,7 +278,7 @@ func TestBurstPreflightAbort_PrunesGoneKeepsSurvivorsMarked(t *testing.T) {
 
 func TestBurstPreflightAbort_MultipleGoneAllNamed(t *testing.T) {
 	m := newPendingBurstModel(t, []string{"s1", "s2", "s3", "s4"})
-	updated, _ := m.Update(spawnAbortMsg{Gone: []string{"s2", "s4"}})
+	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"s2", "s4"}}})
 	rm := updated.(Model)
 
 	if want := "'s2', 's4' are gone — nothing opened"; rm.abortBannerText != want {
@@ -301,7 +301,7 @@ func TestBurstPreflightAbort_MultipleGoneAllNamed(t *testing.T) {
 
 func TestBurstPreflightAbort_EscDismissesWithoutExitingMode(t *testing.T) {
 	m := newPendingBurstModel(t, []string{"fab-flowx-explore", "agentic-workflows-codify"})
-	updated, _ := m.Update(spawnAbortMsg{Gone: []string{"fab-flowx-explore"}})
+	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"fab-flowx-explore"}}})
 	rm := updated.(Model)
 	if rm.abortBannerText == "" || len(rm.goneFlagged) == 0 {
 		t.Fatal("precondition: the abort banner + gone flags must be set")
@@ -332,4 +332,55 @@ func TestBurstPreflightAbort_EscDismissesWithoutExitingMode(t *testing.T) {
 	if am2.MultiSelectActive() {
 		t.Error("a second Esc (no abort banner) must exit multi-select mode")
 	}
+}
+
+func TestBurstPreflight_ASessionNotAnsweringIsNeverCalledGone(t *testing.T) {
+	presence := func(found map[string]spawn.Presence) func(string) spawn.Presence {
+		return func(name string) spawn.Presence { return found[name] }
+	}
+	marked := func(t *testing.T, resolution spawn.Resolution, found map[string]spawn.Presence) (Model, *spawntest.FakeAdapter) {
+		t.Helper()
+		ack := &spawntest.FakeAckChannel{}
+		adapter := &spawntest.FakeAdapter{Ack: ack}
+		m := NewModelWithSessions(sessionsFromNames([]string{"alpha", "bravo", "charlie"}))
+		wireBurstSeams(&m, adapter, resolution, presence(found), ack)
+		m = enterMultiSelectEmpty(t, m)
+		for i := range 3 {
+			m = markRow(t, m, i)
+		}
+		return resolveDetection(t, m, ghosttyIdentity()), adapter
+	}
+
+	for name, resolution := range map[string]spawn.Resolution{
+		"where windows open":  spawn.ResolutionNative,
+		"where none can open": spawn.ResolutionUnsupported,
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, adapter := marked(t, resolution, map[string]spawn.Presence{"alpha": spawn.Gone, "bravo": spawn.NotAnswering})
+			m, cmd := pressEnter(t, m)
+			m = deliver(t, m, cmd())
+
+			if want := "'alpha' is gone, 'bravo' is not answering — nothing opened"; m.abortBannerText != want {
+				t.Errorf("the banner says %q, want %q", m.abortBannerText, want)
+			}
+			if m.IsSessionSelected("alpha") || !m.IsSessionSelected("bravo") || !m.IsSessionSelected("charlie") {
+				t.Errorf("marked %v, want bravo and charlie: a second Enter asks bravo again", m.selectedSessions)
+			}
+			if _, badged := m.goneFlagged["bravo"]; badged || len(m.goneFlagged) != 1 {
+				t.Errorf("badged gone %v, want alpha alone", m.goneFlagged)
+			}
+			if len(adapter.Calls) != 0 || m.BurstPending() || m.Selected() != "" {
+				t.Errorf("%d windows opened, pending %v, selected %q; want nothing opened", len(adapter.Calls), m.BurstPending(), m.Selected())
+			}
+		})
+	}
+
+	t.Run("Esc while the pre-flight waits on one says nothing of the terminal", func(t *testing.T) {
+		m, _ := marked(t, spawn.ResolutionUnsupported, nil)
+		m, cmd := pressEnter(t, m)
+		m, _ = pressKeys(m, keyEsc)
+		if m = deliver(t, m, cmd()); m.flashText != "" || m.BurstPending() || !m.MultiSelectActive() {
+			t.Errorf("flash %q, pending %v, multi-select %v; want the marks back, nothing said", m.flashText, m.BurstPending(), m.MultiSelectActive())
+		}
+	})
 }

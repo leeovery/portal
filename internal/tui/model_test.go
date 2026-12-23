@@ -2459,8 +2459,8 @@ func TestBuiltInFiltering(t *testing.T) {
 
 		updatedModel := model.(tui.Model)
 
-		if updatedModel.SessionListFilterState() != list.FilterApplied {
-			t.Errorf("filter state = %v, want FilterApplied", updatedModel.SessionListFilterState())
+		if updatedModel.SessionListFilterState() != list.Filtering {
+			t.Errorf("filter state = %v, want Filtering, the box ready to type in", updatedModel.SessionListFilterState())
 		}
 
 		visible := updatedModel.SessionListVisibleItems()
@@ -3446,49 +3446,6 @@ func TestDeleteProject(t *testing.T) {
 		}
 	})
 
-	t.Run("delete error propagated via ProjectsLoadedMsg", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-			removeErr: fmt.Errorf("permission denied"),
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-
-		if cmd == nil {
-			t.Fatal("expected command from delete confirmation, got nil")
-		}
-
-		msg := cmd()
-		loadedMsg, ok := msg.(tui.ProjectsLoadedMsg)
-		if !ok {
-			t.Fatalf("expected ProjectsLoadedMsg, got %T", msg)
-		}
-		if loadedMsg.Err == nil {
-			t.Fatal("expected error in ProjectsLoadedMsg when Remove fails, got nil")
-		}
-		if !strings.Contains(loadedMsg.Err.Error(), "permission denied") {
-			t.Errorf("expected error to contain 'permission denied', got: %q", loadedMsg.Err.Error())
-		}
-	})
-
 	t.Run("delete while filter active removes the correct project", func(t *testing.T) {
 		store := &mockProjectStore{
 			projects: []project.Project{
@@ -3950,10 +3907,13 @@ type mockProjectEditor struct {
 	renamedVia  string
 	err         error
 
-	addedTags   []tagCall
-	removedTags []tagCall
-	tagErr      error
+	addedTags    []tagCall
+	removedTags  []tagCall
+	replacedTags []tagReplaceCall
+	tagErr       error
 }
+
+type tagReplaceCall struct{ path, rawOld, rawNew string }
 
 type tagCall struct {
 	path   string
@@ -3974,6 +3934,11 @@ func (m *mockProjectEditor) AddTag(path, rawTag string) error {
 
 func (m *mockProjectEditor) RemoveTag(path, rawTag string) error {
 	m.removedTags = append(m.removedTags, tagCall{path: path, rawTag: rawTag})
+	return m.tagErr
+}
+
+func (m *mockProjectEditor) ReplaceTag(path, rawOld, rawNew string) error {
+	m.replacedTags = append(m.replacedTags, tagReplaceCall{path: path, rawOld: rawOld, rawNew: rawNew})
 	return m.tagErr
 }
 
@@ -5364,11 +5329,7 @@ func TestCommandPendingEnterCreatesSession(t *testing.T) {
 			t.Fatal("expected error msg, got SessionCreatedMsg")
 		}
 
-		model, cmd = model.Update(msg)
-
-		if cmd != nil {
-			t.Errorf("expected nil command after error, got non-nil")
-		}
+		model, _ = model.Update(msg)
 
 		updated := model.(tui.Model)
 		if updated.ActivePage() != tui.PageProjects {
@@ -5983,8 +5944,8 @@ func TestInitialFilterAppliedToDefaultPage(t *testing.T) {
 			t.Fatalf("expected PageSessions, got %d", updated.ActivePage())
 		}
 
-		if updated.SessionListFilterState() != list.FilterApplied {
-			t.Errorf("filter state = %v, want FilterApplied", updated.SessionListFilterState())
+		if updated.SessionListFilterState() != list.Filtering {
+			t.Errorf("filter state = %v, want Filtering, the box ready to type in", updated.SessionListFilterState())
 		}
 
 		visible := updated.SessionListVisibleItems()
@@ -6663,9 +6624,6 @@ func TestBootstrapWarningBuffering(t *testing.T) {
 				t.Errorf("view lacks the warning line %q:\n%s", line, view)
 			}
 		}
-		if len(updated.BufferedWarnings()) != 0 {
-			t.Errorf("bufferedWarnings not cleared once surfaced; got %d", len(updated.BufferedWarnings()))
-		}
 	})
 
 	t.Run("transition surfaces warnings as a band (bootstrap first, then minElapsed)", func(t *testing.T) {
@@ -6681,9 +6639,6 @@ func TestBootstrapWarningBuffering(t *testing.T) {
 		updated := model.(tui.Model)
 		if view := ansi.Strip(updated.View().Content); !strings.Contains(view, "warn") {
 			t.Errorf("view lacks the warning line:\n%s", view)
-		}
-		if len(updated.BufferedWarnings()) != 0 {
-			t.Errorf("bufferedWarnings not cleared once surfaced; got %d", len(updated.BufferedWarnings()))
 		}
 	})
 

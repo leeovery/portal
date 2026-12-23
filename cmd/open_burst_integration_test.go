@@ -14,6 +14,7 @@ import (
 	"github.com/leeovery/portal/internal/portaltest"
 	"github.com/leeovery/portal/internal/shellquote"
 	"github.com/leeovery/portal/internal/spawn"
+	"github.com/leeovery/portal/internal/zmxtest"
 )
 
 // recipeTerminal is the identity of a terminal of the test's own: a
@@ -192,5 +193,30 @@ func TestPickerMultiSelect_OpensTheOthersInWindowsAndAttachesTheLastAgainstZmx(t
 	w.awaitClients(t, "blog-c3d4", 1)
 	if log := portaltest.ReadPortalLogSafe(w.stateDir); !strings.Contains(log, "spawn: opened 2/2 ") {
 		t.Errorf("the picker did not count the window's ack; portal.log:\n%s", log)
+	}
+}
+
+func TestOpenSeveral_ASessionNotAnsweringOpensNothingAgainstZmx(t *testing.T) {
+	binary := buildPortalBinary(t)
+	w := newPortalWorld(t, binary)
+	requests := w.withRecipeTerminal(t)
+	w.create(t, "api-x7Kd9a")
+	w.create(t, "blog-c3d4")
+	const refusal = "'api-x7Kd9a' is not answering — nothing opened"
+
+	picker := w.portal(t, "open")
+	picker.awaitAfter(t, 0, "blog-c3d4")
+	picker.typeIn(t, "m")
+	picker.typeIn(t, "\x1b[B")
+	picker.typeIn(t, "m")
+	picker.awaitAfter(t, 0, "m toggle")
+	zmxtest.StopDaemon(t, w.b, "api-x7Kd9a")
+	picker.typeIn(t, "\r")
+	picker.awaitAfter(t, 0, refusal)
+
+	w.portal(t, "open", "-s", "blog-c3d4", "-s", "api-x7Kd9a").awaitAfter(t, 0, refusal)
+
+	if asked, _ := filepath.Glob(filepath.Join(requests, "*")); len(asked) != 0 {
+		t.Errorf("the terminal was asked for windows %q, want none", asked)
 	}
 }

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/project"
 )
 
 type postloadStubLister struct{ sessions []Session }
@@ -43,8 +45,8 @@ func TestColdTUIWarnings_SurfaceAsPostLoadNoticeBand(t *testing.T) {
 	if !ok {
 		t.Fatal("expected a notice band to own the slot post-transition; got none")
 	}
-	if role != bandWarning {
-		t.Errorf("post-load warning band role = %v, want bandWarning (orange/warning)", role)
+	if role != bandStartup {
+		t.Errorf("post-load warning band role = %v, want bandStartup (orange/warning)", role)
 	}
 	if !strings.Contains(message, "saver is down") {
 		t.Errorf("band message = %q, want it to carry the warning line", message)
@@ -66,8 +68,8 @@ func TestColdTUIWarnings_SurfaceWhenMinElapsedArmTransitions(t *testing.T) {
 		t.Fatalf("expected transition to PageSessions; got page %d", m.ActivePage())
 	}
 	role, _, ok := m.activeNoticeBand()
-	if !ok || role != bandWarning {
-		t.Errorf("min-elapsed-arm transition band role = %v ok = %v, want bandWarning true", role, ok)
+	if !ok || role != bandStartup {
+		t.Errorf("min-elapsed-arm transition band role = %v ok = %v, want bandStartup true", role, ok)
 	}
 }
 
@@ -110,22 +112,75 @@ func TestColdTUIWarnings_ZeroWarningsNoNotice(t *testing.T) {
 	}
 }
 
-func TestColdTUIWarnings_TransientAutoClearsOnKeypress(t *testing.T) {
+func TestColdTUIWarnings_StayUntilEsc(t *testing.T) {
 	warnings := []BootstrapWarning{{Lines: []string{"saver is down"}}}
-	model, _ := transitionWithWarnings(coldTUIModel(t, nil), warnings)
-
-	if _, _, ok := model.(Model).activeNoticeBand(); !ok {
-		t.Fatal("setup invariant: expected the notice band before the keypress")
+	warned := func(t *testing.T) Model {
+		t.Helper()
+		model, _ := transitionWithWarnings(coldTUIModel(t, nil), warnings)
+		m := ingestLanding(t, model.(Model), []Session{{Name: "alpha"}, {Name: "bravo"}}, nil)
+		assertBand(t, m, "saver is down")
+		return m
 	}
 
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	t.Run("no other key, and no clear, takes them down", func(t *testing.T) {
+		m := warned(t)
+		for _, key := range []tea.KeyPressMsg{{Code: tea.KeyDown}, keyRune('s'), keyRune('x'), keyRune('x')} {
+			m, _ = pressKeys(m, key)
+			assertBand(t, m, "saver is down")
+		}
+		m = deliver(t, m, flashTickMsg{Gen: m.flashGen})
+		assertBand(t, m, "saver is down")
+		if got := m.WarningsOwedAtTeardown(); len(got) != 1 {
+			t.Errorf("owed at teardown %+v, want the warning no one dismissed", got)
+		}
+	})
 
-	m := model.(Model)
-	if m.flashText != "" {
-		t.Errorf("actionable key must clear the transient warning band: flashText = %q", m.flashText)
+	for _, page := range []string{"sessions", "projects"} {
+		t.Run("Esc dismisses them and does nothing more, on the "+page+" page", func(t *testing.T) {
+			m := warned(t)
+			if page == "projects" {
+				m, _ = pressKeys(m, keyRune('x'))
+			}
+			m, cmd := pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+			assertBand(t, m, "")
+			if cmd != nil {
+				t.Errorf("the Esc that dismissed them ran %T too", cmd())
+			}
+			if got := m.WarningsOwedAtTeardown(); len(got) != 0 {
+				t.Errorf("owed at teardown %+v, want nothing once dismissed", got)
+			}
+			if _, cmd = pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEscape}); !isQuitCmd(cmd) {
+				t.Error("a second Esc must quit, as with no warning")
+			}
+		})
 	}
-	if _, _, ok := m.activeNoticeBand(); ok {
-		t.Error("notice band must be cleared after the actionable keypress (transient, not persistent)")
+
+	t.Run("a flash shows over them, and they show again once it goes", func(t *testing.T) {
+		for name, clear := range map[string]tea.Msg{"its clear": nil, "Esc": tea.KeyPressMsg{Code: tea.KeyEscape}} {
+			m := warned(t)
+			m.setFlash("no such session")
+			assertBand(t, m, "no such session")
+			if clear == nil {
+				clear = flashTickMsg{Gen: m.flashGen}
+			}
+			updated, cmd := m.Update(clear)
+			assertBand(t, updated.(Model), "saver is down")
+			if cmd != nil {
+				t.Errorf("%s left the picker with %T", name, cmd())
+			}
+		}
+	})
+}
+
+// assertBand checks what the page on show has in its notice band, "" for none.
+func assertBand(t *testing.T, m Model, want string) {
+	t.Helper()
+	band := m.activeNoticeBand
+	if m.activePage == PageProjects {
+		band = m.activeProjectNoticeBand
+	}
+	if _, message, _ := band(); message != want {
+		t.Errorf("the notice band says %q, want %q", message, want)
 	}
 }
 
@@ -170,23 +225,74 @@ func TestColdTUIWarnings_BestEffortStepDoesNotAbortBoot(t *testing.T) {
 	}
 }
 
-func TestFormatWarningsFlash(t *testing.T) {
-	if got := formatWarningsFlash(nil); got != "" {
-		t.Errorf("formatWarningsFlash(nil) = %q, want empty", got)
+func twoLongWarnings() []BootstrapWarning {
+	return []BootstrapWarning{
+		{Lines: []string{"the saver is down, so nothing is saved.", "Run `portal doctor` for details."}},
+		{Lines: []string{"2 sessions weren't restored.", "Check the log."}},
 	}
-	if got := formatWarningsFlash([]BootstrapWarning{}); got != "" {
-		t.Errorf("formatWarningsFlash(empty) = %q, want empty", got)
-	}
-	if got := formatWarningsFlash([]BootstrapWarning{{Lines: nil}}); got != "" {
-		t.Errorf("formatWarningsFlash(warning with no lines) = %q, want empty", got)
+}
+
+func warnedAt(t *testing.T, w, h int) Model {
+	t.Helper()
+	sessions := []Session{{Name: "alpha"}, {Name: "bravo"}, {Name: "carol"}}
+	model, _ := transitionWithWarnings(coldTUIModel(t, sessions), twoLongWarnings())
+	projects := []project.Project{{Path: "/code/api", Name: "api"}, {Path: "/code/web", Name: "web"}}
+	return resizedTo(t, ingestLanding(t, model.(Model), sessions, projects), w, h)
+}
+
+func TestColdTUIWarnings_FitThePageAndSayHowToDismissThem(t *testing.T) {
+	for _, page := range []string{"sessions", "projects"} {
+		t.Run("cut on a short "+page+" page, saying how many more there are", func(t *testing.T) {
+			m := warnedAt(t, 138, 15)
+			rows, footer := []string{"alpha", "bravo"}, "attach"
+			if page == "projects" {
+				m, _ = pressKeys(m, keyRune('x'))
+				rows, footer = []string{"api"}, "new session"
+			}
+			view := ansi.Strip(m.View().Content)
+			for _, want := range append(rows, footer, "the saver is down", "+1 more · esc dismiss") {
+				if !strings.Contains(view, want) {
+					t.Errorf("the page lacks %q:\n%s", want, view)
+				}
+			}
+			if got := strings.Count(view, "\n") + 1; got != 15 {
+				t.Errorf("the page draws %d rows, want 15", got)
+			}
+		})
 	}
 
-	warnings := []BootstrapWarning{
-		{Lines: []string{"a1", "a2"}},
-		{Lines: []string{"b1"}},
+	t.Run("whole where there is room", func(t *testing.T) {
+		view := ansi.Strip(warnedAt(t, 100, 30).View().Content)
+		if !strings.Contains(view, "Check the log.") || !strings.Contains(view, "esc dismiss") || strings.Contains(view, "more ·") {
+			t.Errorf("want both warnings whole, and Esc named:\n%s", view)
+		}
+	})
+
+	t.Run("one too long for its row ends in an ellipsis", func(t *testing.T) {
+		m := warnedAt(t, 60, 15)
+		if view := ansi.Strip(m.View().Content); !strings.Contains(view, "…") || !strings.Contains(view, "esc") {
+			t.Errorf("want the cut marked, and Esc named:\n%s", view)
+		}
+	})
+}
+
+func TestColdTUIWarnings_DismissedOnesAreOwedUnlessTheyShowedWhole(t *testing.T) {
+	for name, tt := range map[string]struct{ h, owed int }{"shown whole": {30, 0}, "shown cut": {15, 2}} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := pressKeys(warnedAt(t, 138, tt.h), keyEsc)
+			assertBand(t, m, "")
+			if got := len(m.WarningsOwedAtTeardown()); got != tt.owed {
+				t.Errorf("%d warnings owed at teardown, want %d", got, tt.owed)
+			}
+		})
 	}
-	want := "a1\na2\nb1"
-	if got := formatWarningsFlash(warnings); got != want {
-		t.Errorf("formatWarningsFlash = %q, want %q", got, want)
-	}
+
+	t.Run("with no room to show any, Esc is the page's own and they are owed", func(t *testing.T) {
+		m := warnedAt(t, 138, 10)
+		assertBand(t, m, "")
+		m, cmd := pressKeys(m, keyEsc)
+		if !quits(cmd) || len(m.WarningsOwedAtTeardown()) != 2 {
+			t.Errorf("quit %v, %d owed; want Esc to quit and both owed", quits(cmd), len(m.WarningsOwedAtTeardown()))
+		}
+	})
 }

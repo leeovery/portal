@@ -99,16 +99,15 @@ func (m *Model) applyTakenRead(msg takenReadMsg) tea.Cmd {
 	if msg.gen != m.takenWatch.gen || !m.takenLive() {
 		return nil
 	}
-	var row tea.Cmd
 	switch {
 	case msg.err != nil:
 	case !msg.found:
 		return m.endTaken()
 	default:
 		m.takenSession = msg.session
-		row = m.takeInRead(msg.session)
+		m.takeInRead(msg.session)
 	}
-	return tea.Batch(row, m.takenTick())
+	return m.takenTick()
 }
 
 // reconcileTaken holds the taken screen to the listing just taken in: a
@@ -132,5 +131,5 @@ func (m *Model) endTaken() tea.Cmd {
 	if !m.watchingTaken {
 		return nil
 	}
-	return m.exitPreviewToSessions("")
+	return m.exitPreviewToSessions()
 }

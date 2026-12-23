@@ -102,6 +102,8 @@ func designedBreaks() []knownBreak {
 		},
 		{fixture: "sessions-flat", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p8…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
 		{fixture: "sessions-flat", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-U…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
+		{fixture: "sessions-startup-warnings", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p8…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
+		{fixture: "sessions-startup-warnings", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-U…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
 		{fixture: "sessions-paged", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"session…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
 		{fixture: "sessions-by-project", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"lumen webhooks and watche…"}, sizes: sizesOf([]int{40}, sweptHeights[4:]...)},
 		{fixture: "sessions-by-tag", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"lumen webhooks and watche…"}, sizes: sizesOf([]int{40}, sweptHeights[5:]...)},

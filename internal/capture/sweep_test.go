@@ -41,6 +41,7 @@ var sweptFully = map[string]string{
 	"sessions-by-tag":           "the list by tag",
 	"sessions-paged":            "the paged list",
 	"sessions-search-results":   "a session search",
+	"sessions-startup-warnings": "a page under the start-up warnings",
 	"projects":                  "the Projects page",
 	"preview-screen":            "the preview",
 	"loading-screen":            "the loading page",
@@ -406,7 +407,7 @@ func TestEveryListPagesExactlyWhenItsItemsOutgrowItsRows(t *testing.T) {
 			if !ok {
 				continue
 			}
-			problem, read := pagingMisdrawn(r.rows, tall, at.Height, d.names)
+			problem, read := pagingMisdrawn(r.rows, tall, at.Height, d.names, d.name == cutsItsBand)
 			if read {
 				judged++
 			}
@@ -421,14 +422,19 @@ func TestEveryListPagesExactlyWhenItsItemsOutgrowItsRows(t *testing.T) {
 	}
 }
 
+// cutsItsBand is the one drawing whose notice band takes fewer rows on a short
+// terminal, by design.
+const cutsItsBand = "sessions-startup-warnings"
+
 // pagingMisdrawn is how a page h rows tall, as rows reads it, draws its
 // pagination dots other than exactly when the items the tall draw shows
 // outgrow the rows its list has: the rows from the items' first to the
 // footer's rule, but the one bubbles/list keeps under them. read is whether
 // the page has a list the rule can read: a footer's rule in both draws, and
 // in the tall one a block of rows over the rule showing a known name, with no
-// dots under it.
-func pagingMisdrawn(rows, tall []string, h int, names []string) (problem string, read bool) {
+// dots under it. A notice band takes the rows it takes in the tall draw, unless
+// bandCut allows it fewer, starting the list that much higher.
+func pagingMisdrawn(rows, tall []string, h int, names []string, bandCut bool) (problem string, read bool) {
 	tallRule, rule := tallest-2-tui.Vinset, h-2-tui.Vinset
 	if !isFooterRule(pageOf(tall[tallRule])) || !isFooterRule(pageOf(rows[rule])) {
 		return "", false
@@ -437,11 +443,31 @@ func pagingMisdrawn(rows, tall []string, h int, names []string) (problem string,
 	if !ok || slices.ContainsFunc(tall[first:tallRule], isDotsRow) {
 		return "", false
 	}
-	items, room := last-first+1, rule-1-first
-	if dots := slices.ContainsFunc(rows[first:rule], isDotsRow); dots != (items > room) {
+	band, tallBand := bandRows(rows), bandRows(tall)
+	if band != tallBand && !bandCut {
+		return fmt.Sprintf("its notice band takes %d rows, want %d", band, tallBand), true
+	}
+	start := first - tallBand + band
+	items, room := last-first+1, rule-1-start
+	if dots := slices.ContainsFunc(rows[start:rule], isDotsRow); dots != (items > room) {
 		return fmt.Sprintf("%d rows of items, %d rows for them, draws dots %t", items, room, dots), true
 	}
 	return "", true
+}
+
+// bandRows is how many rows the page's notice band takes under the header, its
+// blank among them.
+func bandRows(rows []string) int {
+	const header = 3
+	under := rows[tui.Vinset+header:]
+	band := 0
+	for band < len(under) && strings.HasPrefix(pageOf(under[band]), "▌") {
+		band++
+	}
+	if band == 0 {
+		return 0
+	}
+	return band + 1
 }
 
 // itemBlock is the first and last of the last run of rows that aren't blank,

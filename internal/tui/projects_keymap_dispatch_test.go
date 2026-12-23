@@ -25,9 +25,10 @@ func (stubTagsAliasEditor) DeleteAndSave(_, _ string) (bool, error) { return fal
 
 type stubTagsProjectEditor struct{}
 
-func (stubTagsProjectEditor) Rename(_, _, _ string) error { return nil }
-func (stubTagsProjectEditor) AddTag(_, _ string) error    { return nil }
-func (stubTagsProjectEditor) RemoveTag(_, _ string) error { return nil }
+func (stubTagsProjectEditor) Rename(_, _, _ string) error     { return nil }
+func (stubTagsProjectEditor) AddTag(_, _ string) error        { return nil }
+func (stubTagsProjectEditor) RemoveTag(_, _ string) error     { return nil }
+func (stubTagsProjectEditor) ReplaceTag(_, _, _ string) error { return nil }
 
 func projectsDispatchModel(t *testing.T) Model {
 	t.Helper()
