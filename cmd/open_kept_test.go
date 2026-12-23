@@ -383,7 +383,7 @@ func TestOpen_LiveNameWithGlobCharacters(t *testing.T) {
 		stageKeptOpen(t, append(live, "blog"), nil, nil, answer(restore.BroughtBack, nil))
 		withFuncSeam(t, &openRawArgs, func() []string { return []string{"portal", "open", name, "blog", "-s", name} })
 		var surfaces []spawn.Surface
-		withFuncSeam(t, &runOpenBurstFunc, func(_ *cobra.Command, s []spawn.Surface, _ resolver.QueryResult, _ []string) error {
+		withFuncSeam(t, &runOpenBurstFunc, func(_ *cobra.Command, s []spawn.Surface, _ []resolver.QueryResult, _ []string) error {
 			surfaces = s
 			return nil
 		})
