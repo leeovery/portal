@@ -11,5 +11,3 @@ The user's guide, a page for each subject:
 - [Themes](theming.md): the colour roles, the `.theme` format, and the light/dark pair
 - [Custom terminals](custom-terminals.md): `terminals.json` recipes for opening windows on terminals other than Ghostty
 - [Troubleshooting](troubleshooting.md): `doctor`, `doctor --fix`, and the logs
-
-[The design](../.ledger/specs/built/zmx-backend.md) is how Portal is built on zmx and why.

@@ -22,8 +22,6 @@ This page explains how Portal sits on zmx: how it opens sessions, how it saves t
 - [What comes back, and what doesn't](#what-comes-back-and-what-doesnt)
 - [The zmx directory](#the-zmx-directory)
 
-[The design](../.ledger/specs/built/zmx-backend.md) has how it is built, and why.
-
 ## zmx
 
 [zmx](https://github.com/neurosnap/zmx) keeps the sessions; Portal finds, opens, saves and restores them. It talks to zmx through zmx's socket protocol 1, and needs zmx 1.0.1 or later. 1.0.0 was the first release to speak protocol 1, but its macOS downloads don't resize a session.

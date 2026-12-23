@@ -161,8 +161,6 @@ Every command and flag is in [Commands](docs/commands.md).
 - [Custom terminals](docs/custom-terminals.md): `terminals.json` recipes for opening windows on terminals other than Ghostty
 - [Troubleshooting](docs/troubleshooting.md): `doctor`, `doctor --fix`, and the logs
 
-[The design](.ledger/specs/built/zmx-backend.md) is how Portal is built on zmx and why.
-
 ## Coming from the tmux version
 
 Coming from the tmux version? This version is incompatible with its saved state: ask your agent to migrate it.
