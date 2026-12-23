@@ -95,7 +95,7 @@ func TestFatalError_AsExtractsType(t *testing.T) {
 func TestCorruptSessionsJSONWarning_returnsExactSpecCopy(t *testing.T) {
 	got := CorruptSessionsJSONWarning()
 	want := []string{
-		"Portal state file unusable — restoration skipped.",
+		"Portal state file unusable — restoration skipped; it will try again on the next command.",
 		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
 	}
 	if len(got.Lines) != len(want) {

@@ -20,10 +20,10 @@ import (
 	"github.com/leeovery/portal/internal/state"
 )
 
-// stageWork leaves a poll something of every kind to do, a minute on from a
-// first poll: an entry whose session ended 61 s ago to drop, a session the
-// index lacks to claim, a changed history to capture, and a file no entry
-// names to remove. It returns that file.
+// stageWork leaves a poll something of every kind to do, past the drop's wait
+// from a first poll: an entry whose session ended to drop, a session the index
+// lacks to claim, a changed history to capture, and a file no entry names to
+// remove. It returns that file.
 func stageWork(w *world) string {
 	w.t.Helper()
 	kept := w.live("kept", 1)
@@ -35,7 +35,7 @@ func stageWork(w *world) string {
 	w.live("newcomer", 3)
 	stray := scrollbackFile(w.t, backend.Session{Name: "stray", Created: w.thisBoot(4), PID: 4004})
 	w.write(stray, "nobody's")
-	w.clock.at = w.clock.at.Add(time.Minute + time.Second)
+	w.clock.at = w.clock.at.Add(dropWait + time.Second)
 	return stray
 }
 
@@ -305,7 +305,7 @@ func TestPoll_LeavesSessionsThatDontAnswerAndPortalsOwnAlone(t *testing.T) {
 		w.seed(held)
 
 		for range 4 {
-			w.after(10 * time.Second)
+			w.after(dropWait)
 		}
 
 		if got, ok := w.entry("wedged"); !ok || !sameEntry(got, held) {
@@ -324,7 +324,7 @@ func TestPoll_LeavesSessionsThatDontAnswerAndPortalsOwnAlone(t *testing.T) {
 		w.seed(own)
 
 		for range 4 {
-			w.after(10 * time.Second)
+			w.after(dropWait)
 		}
 
 		if got := w.names(); !slices.Equal(got, []string{"_old"}) {
@@ -411,7 +411,7 @@ func TestPoll_BoundsItsConfirmationsTogetherInsideTheCommitLocksBound(t *testing
 	w.live("api", 1)
 	w.live("web", 2)
 	var deadlines []time.Time
-	w.race.onSession = func(ctx context.Context) {
+	w.race.onSession = func(ctx context.Context, _ string) {
 		deadline, ok := ctx.Deadline()
 		if !ok {
 			t.Error("a confirmation ran with no deadline")
@@ -434,7 +434,7 @@ func TestPoll_LeavesAClaimItsConfirmationsRanOutOfTimeForToTheNextPoll(t *testin
 	w := newWorld(t)
 	w.live("api", 1)
 	w.live("web", 2)
-	w.race.onSession = func(ctx context.Context) { <-ctx.Done() }
+	w.race.onSession = func(ctx context.Context, _ string) { <-ctx.Done() }
 	sink := logtest.Install(t)
 
 	w.poll()

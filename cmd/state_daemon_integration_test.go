@@ -20,6 +20,7 @@ import (
 	"github.com/leeovery/portal/internal/saver"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/zmxtest"
 )
 
 // daemonSettle bounds the waits on a daemon's polls, a poll every pollEvery,
@@ -111,9 +112,10 @@ func TestDaemonSelfEjectsOutsideTheSaverAgainstZmx(t *testing.T) {
 	})
 }
 
-func TestDaemonSIGTERMFlushesScrollbackAgainstZmx(t *testing.T) {
-	d := portaltest.StartSaverDaemon(t, portalbintest.Build(t))
-
+// stageUnsaved makes work, a session the daemon has claimed and which has
+// since printed second-screen, which no poll has saved, so the flush alone can.
+func stageUnsaved(t *testing.T, d *portaltest.SaverDaemon) backend.Session {
+	t.Helper()
 	// The session prints its second screen once the test makes go.
 	goAhead := filepath.Join(t.TempDir(), "go")
 	script := `echo first-screen; while [ ! -e "$1" ]; do sleep 0.1; done; echo second-screen; exec sleep 600`
@@ -140,14 +142,16 @@ func TestDaemonSIGTERMFlushesScrollbackAgainstZmx(t *testing.T) {
 	if got := scrollbackOf(d.StateDir, entry); strings.Contains(got, "second-screen") {
 		t.Fatalf("the saved scrollback already holds the second screen:\n%q", got)
 	}
+	return made
+}
 
-	if err := d.Signal(syscall.SIGTERM); err != nil {
-		t.Fatalf("SIGTERM the daemon %d: %v", d.PID, err)
-	}
+// assertFlushed waits for the daemon to end, and fails unless the scrollback
+// the index names for work, made, then holds its second screen.
+func assertFlushed(t *testing.T, d *portaltest.SaverDaemon, made backend.Session) {
+	t.Helper()
 	if !d.Exited(t, daemonSettle) {
 		t.Fatalf("the daemon %d still ran %s after its SIGTERM", d.PID, daemonSettle)
 	}
-
 	idx, err := sessionindex.Read(d.StateDir)
 	if err != nil {
 		t.Fatalf("read index: %v", err)
@@ -157,13 +161,52 @@ func TestDaemonSIGTERMFlushesScrollbackAgainstZmx(t *testing.T) {
 		t.Fatalf("work's entry = %+v, %v; want it kept", flushed, ok)
 	}
 	if got := scrollbackOf(d.StateDir, flushed); !strings.Contains(got, "second-screen") {
-		t.Errorf("the scrollback the index names at exit:\n%q\nwant the second screen, flushed", got)
+		t.Errorf("the scrollback the index names at exit:\n%q\nwant the second screen, flushed\n--- portal.log ---\n%s", got, portaltest.ReadPortalLogSafe(d.StateDir))
 	}
+}
+
+func TestDaemonSIGTERMFlushesScrollbackAgainstZmx(t *testing.T) {
+	d := portaltest.StartSaverDaemon(t, portalbintest.Build(t))
+	made := stageUnsaved(t, d)
+
+	if err := d.Signal(syscall.SIGTERM); err != nil {
+		t.Fatalf("SIGTERM the daemon %d: %v", d.PID, err)
+	}
+
+	assertFlushed(t, d, made)
 	logged := portaltest.ReadPortalLogSafe(d.StateDir)
 	for _, want := range []string{"capture: flush complete captured=1", "daemon: shutdown reason=signal flush_completed=true"} {
 		if !strings.Contains(logged, want) {
 			t.Errorf("portal.log:\n%s\nwant %q", logged, want)
 		}
+	}
+}
+
+// A shutdown SIGTERMs the daemon and the zmx daemon hosting it alike. zmx
+// answers its own by hanging the saver session up, a second signal, and kills
+// what is left of it about half a second on: here with the flush still waiting
+// on a session that doesn't answer.
+func TestDaemonFlushesThroughAShutdownAgainstZmx(t *testing.T) {
+	d := portaltest.StartSaverDaemon(t, portalbintest.Build(t))
+	mute, err := d.Backend.Create(t.Context(), "mute", t.TempDir(), []string{"/bin/sh", "-c", "exec sleep 600"})
+	if err != nil {
+		t.Fatalf("create mute: %v", err)
+	}
+	awaitClaim(t, d, mute)
+	made := stageUnsaved(t, d)
+	host := zmxtest.Daemon(t, d.Backend, saver.SessionName)
+	zmxtest.StopDaemon(t, d.Backend, mute.Name)
+
+	if err := d.Signal(syscall.SIGTERM); err != nil {
+		t.Fatalf("SIGTERM the daemon %d: %v", d.PID, err)
+	}
+	if err := zmxtest.Signal(d.Backend, host, syscall.SIGTERM); err != nil {
+		t.Fatalf("SIGTERM the saver's zmx daemon %d: %v", host, err)
+	}
+
+	assertFlushed(t, d, made)
+	if logged := portaltest.ReadPortalLogSafe(d.StateDir); strings.Contains(logged, "daemon: shutdown") {
+		t.Errorf("portal.log:\n%s\nwant no shutdown: zmx kills the daemon with its flush under way", logged)
 	}
 }
 

@@ -200,7 +200,7 @@ func TestPersistentPreRunE_EmitsWarningsToStderrOnCLIPath(t *testing.T) {
 	wantLines := []string{
 		"Portal save daemon failed to start — sessions won't be captured.",
 		"Run `portal doctor` for details.",
-		"Portal state file unusable — restoration skipped.",
+		"Portal state file unusable — restoration skipped; it will try again on the next command.",
 		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
 	}
 	for _, want := range wantLines {
