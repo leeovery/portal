@@ -1,17 +1,20 @@
 # Troubleshooting
 
-This page shows where to look when Portal doesn't do what you expect: what each line of `xctl doctor` means, what `--fix` repairs, and how to read the logs. The command's flag and exit code are in [Commands](commands.md#xctl-doctor).
+This page shows where to look when Portal doesn't do what you expect: what each line of `xctl doctor` means, what `--fix` repairs, what Portal's messages as it starts mean, and how to read the logs. The command's flag and exit code are in [Commands](commands.md#xctl-doctor).
 
 - [Where to start](#where-to-start)
 - [`doctor`](#doctor)
 - [`doctor --fix`](#doctor---fix)
+- [Messages as Portal starts](#messages-as-portal-starts)
 - [The logs](#the-logs)
 
 ## Where to start
 
 - **How things stand:** run `xctl doctor`. It reads everything and changes nothing; see [`doctor`](#doctor).
-- **Stale hooks or projects, or old logs:** run `xctl doctor --fix`; see [`doctor --fix`](#doctor---fix).
-- **Sessions missing after a reboot:** run `grep -E 'session dropped|drops-held' portal.log`; see [After a reboot](#after-a-reboot). [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt) has the rules.
+- **A message as Portal starts, a warning or a stop:** see [Messages as Portal starts](#messages-as-portal-starts).
+- **Sessions missing after a reboot:** search the logs; see [After a reboot](#after-a-reboot). [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt) has the rules.
+- **A resume command gone:** the log holds it; see [Getting a removed command back](#getting-a-removed-command-back).
+- **Stale hooks or projects:** run `xctl doctor --fix`; see [`doctor --fix`](#doctor---fix). It deletes every log from before today, so search the logs for anything you've lost first.
 - **Portal stops, naming two directories:** a state directory belongs to one zmx directory. See [The zmx directory](how-it-works.md#the-zmx-directory).
 - **`Alt+D` types `∂` on macOS:** the terminal must send Option as Alt; see [macOS](sessions.md#macos).
 - **A key you bound does nothing:** a refused or unparseable binding keeps its default, and doctor's `key config` line says why. See [Rebinding the attach keys](configuration.md#rebinding-the-attach-keys).
@@ -45,7 +48,7 @@ It prints one line per check, marked `✓` when it passes, `✗` when it fails, 
 
 A missing `_portal-saver` fails both lines while there is anything to save: a live session, or an entry in `sessions.json`. On an install with nothing to save yet, such as a fresh one, both lines state it instead (`nothing to save yet`) and the report stays healthy. If doctor can't list the sessions or read `sessions.json`, it can't show there is nothing to save, so a missing saver still fails rather than reading not evaluable.
 
-A daemon still starting, not yet recorded in `daemon.pid`, is given the time Portal gives it to come up before it is judged. A daemon recording another version still saves; its line reports it rather than failing, and the next `x` after an upgrade, or any other command that runs Portal's bootstrap, replaces it.
+A daemon still starting, not yet recorded in `daemon.pid`, is given the time Portal gives it to come up before it is judged. When this Portal's own build has no version to compare, the line informs rather than passes. A daemon recording another version still saves; its line reports it rather than failing, and the next `x` after an upgrade, or any other command that runs Portal's bootstrap, replaces it.
 
 A `_portal-saver` that saves another state directory fails both lines, naming that state directory; see [The zmx directory](how-it-works.md#the-zmx-directory). A saver, `daemon.pid` or daemon process doctor can't read reads not evaluable, and says why.
 
@@ -69,7 +72,7 @@ While the stale hooks can't be counted, the line reads not evaluable, never fail
 - `could not list sessions`
 - `could not read sessions.json` (unreadable, corrupt, or written by an older or newer Portal)
 - `no sessions listed or saved (not evaluable)`
-- `half or more of hooks.json's keys name no session listed or saved (not evaluable)`
+- `half or more of hooks.json's keys name no session listed or saved (not evaluable)`, only when that is three keys or more
 
 ### Stale projects
 
@@ -77,7 +80,13 @@ While the stale hooks can't be counted, the line reads not evaluable, never fail
 
 ### Key config
 
-**`key config`** reads the bindings of the [attach keys](configuration.md#rebinding-the-attach-keys) as an attach reads them. It passes, marked `✓`, when every binding holds. When one falls back to its default it only informs, naming each that does and why, and so it does when `prefs.json` isn't valid JSON or a JSON object, so every key keeps its default. It reads not evaluable when `prefs.json` can't be read. It never fails.
+**`key config`** reads the bindings of the [attach keys](configuration.md#rebinding-the-attach-keys) as an attach reads them. It passes, marked `✓`, when every binding holds. It only informs, saying which and why, when:
+
+- a binding falls back to its default;
+- `keys` names an action Portal doesn't have, which it ignores;
+- `keys` isn't an object, or `prefs.json` isn't valid JSON or a JSON object, so every key keeps its default.
+
+It reads not evaluable when `prefs.json` can't be read. It never fails.
 
 ### Lines that inform
 
@@ -94,13 +103,15 @@ After the checks, a `⚠` line names each theme file Portal can't use and why, a
 
 ## `doctor --fix`
 
-`--fix` prints the report, performs the reversible-by-reconstruction repairs, then runs the diagnosis again and prints a second report:
+`--fix` prints the report, does the three things below, then runs the diagnosis again and prints a second report:
 
 - prune stale hooks;
 - prune stale projects, naming each: `Pruned stale project: <name> (<path>)`;
-- sweep old logs.
+- delete every log from before today, whatever `PORTAL_LOG_RETENTION_DAYS` says.
 
-The daemon already runs these prunes automatically on a slow cadence, so `doctor` usually reads healthy without you doing anything; `--fix` is the manual trigger.
+**The logs don't come back.** They hold the resume commands Portal has removed and the sessions it has dropped. If you're looking for either, [search the logs](#the-logs) before you run `--fix`.
+
+The daemon prunes stale hooks and projects once an hour, so `doctor` usually reads healthy without you doing anything; `--fix` does it now. Left alone, the logs are kept for as many days as `PORTAL_LOG_RETENTION_DAYS` says, 30 unless you set it; see [Logging](configuration.md#logging). `--fix` ignores that setting.
 
 When it prunes stale hooks, it names each hook it removed, one to a line:
 
@@ -124,18 +135,122 @@ It repairs nothing at all in two cases. It prints the line below and stops, with
 
 A state directory that can't be resolved also fails the `state's zmx dir` line, but refuses nothing: the repairs run, and each that needs the state directory skips, the hook prune saying `could not resolve the state directory`.
 
+## Messages as Portal starts
+
+The first command after a reboot, or any that finds the saver gone, starts the saver and restores your sessions. A problem on the way is either a warning, and Portal carries on, or a stop. A command prints both on stderr. The picker shows a warning in a band above its list, and a stop on its loading page, or on stderr if it hadn't opened yet.
+
+A command that says `Waiting for another Portal to finish starting…` needs nothing from you: two started at once, and it takes its turn.
+
+### Warnings
+
+Each has a second line, sending you to `portal doctor` or the log. In the log, the `bootstrap:` lines saying `step failed` give the reason for most of them:
+
+```bash
+grep -h 'bootstrap: step failed' \
+  ~/.config/portal/state/portal.log.*
+```
+
+Some of the remedies below end in restarting your computer. That ends everything running in your sessions, and Portal brings back only what it had saved, so save your work first.
+
+**Your sessions weren't restored.** What was saved is still there.
+
+- **`Portal state file unusable — restoration skipped.`** Portal couldn't read `sessions.json`. Take these steps in order:
+  1. Run `portal uninstall`, before you touch the file. A saver left running can read the file as soon as you fix it. About ten seconds later it drops sessions that aren't running, with their scrollback and resume hooks.
+  2. Go on only once it says the save daemon stopped, or isn't running. Run no other Portal command but `xctl doctor` until the file is fixed, since most of them can start the saver again.
+  3. Fix the file. Doctor's `sessions.json` line says what is wrong with it.
+  4. Run `x`. A start that finds no saver restores everything saved.
+- **`Portal couldn't restore <n> saved sessions — kept for the next restore.`** The log's `restore:` lines say which and why. Bring one back with `x <name>`, or all of them with `portal uninstall`, then `x`.
+- **`Portal couldn't list zmx's sessions — restoration skipped; it will try again on the next command.`** Run `x` again. If it repeats, look at doctor's `zmx dir` and `sessions` lines.
+- **`Portal couldn't tell which protocol zmx speaks — restoration skipped; it will try again on the next command.`** The saver gave Portal no answer. If it repeats after you've upgraded zmx, the saver is still running on the old one. Run `zmx kill _portal-saver`, which ends the saver and none of your sessions, then `x`. If that doesn't end it, restart your computer.
+- **`Portal couldn't record which sessions to restore — restoration skipped; it will try again on the next command.`** The log's `bootstrap:` line says why: zmx's sessions couldn't be listed, another Portal process held `sessions.json` too long, or Portal couldn't write to its [state directory](configuration.md#state). For the last, check the directory's permissions, and that the disk isn't full.
+
+**The saver isn't right.** Your sessions run on, but may not be saved.
+
+- **`Portal save daemon failed to start — sessions won't be captured.`** The next command tries again. If it repeats, look at doctor's `daemon` line and the log's `bootstrap:` and `daemon:` lines. Only `bootstrap:` has the reason when no daemon ran at all.
+- **`Portal couldn't read its save daemon — sessions may not be captured.`** Doctor's `saver` and `daemon` lines say what it can't read.
+- **`Portal couldn't replace its save daemon — the old one is still saving.`** This follows an upgrade of Portal. The next command tries again. If it repeats, run `zmx kill _portal-saver`, which ends the saver and none of your sessions, then `x`. If that doesn't end it, restart your computer.
+
+**Portal will start in full again.** Nothing is lost, but each command is slower.
+
+- **`Portal couldn't read this boot's id — it will start in full on every command.`** The log's `bootstrap:` line says why.
+- **`Portal couldn't record that it has started — it will start in full again on the next command.`** Portal couldn't write to its state directory. Check its permissions, and that the disk isn't full.
+
+### Stops
+
+**zmx is missing, or one Portal can't use.** [zmx](how-it-works.md#zmx) says which it needs.
+
+- **`zmx not found on PATH; Portal needs zmx 1.0.1 or later`:** install zmx, or put it on `PATH`.
+- **`Portal can't use zmx <release> at <path>: it needs zmx 1.0.0 or later, the first release that speaks the protocol Portal uses. Upgrade zmx.`** If you have upgraded it, an older one is first on `PATH`, at the path it names.
+- **`zmx at <path> doesn't run:`** and why. Install zmx again.
+- **`Portal can't use this zmx: its sessions speak protocol <n>, and Portal speaks 1. Upgrade Portal, or install the zmx release it supports.`** The same stop can read `the sessions it makes speak a protocol Portal doesn't`.
+- **`Portal can't use the _portal-saver session left running on another zmx, and couldn't end it. End it with that zmx (zmx kill _portal-saver), or restart your computer.`** If the other zmx has gone, restarting is the way left. It ends everything running in your sessions, so save your work first.
+
+**The state and zmx directories don't go together.** [The zmx directory](how-it-works.md#the-zmx-directory) explains both.
+
+- **`Portal's state in <dir> belongs to the zmx sessions in <zmx dir>, but this Portal is using <other>. Run it with ZMX_DIR=<zmx dir>, or give it a state of its own with PORTAL_STATE_DIR.`** Usually `ZMX_DIR` has changed, or isn't set in this shell.
+- **`The _portal-saver running in this zmx directory saves Portal's state in <other>, not this Portal's state in <this>.`** The message goes on to say what to do.
+- **`Portal can't read <file>, which records the zmx directory its state belongs to: <why>. Delete it, and Portal records the directory in use at its next start.`** If it's only the file's permissions, mend those and keep it. Before you delete it, check that `ZMX_DIR` names the directory your sessions are in. With the wrong one recorded, Portal restores every saved session a second time there, and can then lose the scrollback and hooks of the first.
+- **`Portal failed to record the zmx directory its state belongs to in <file>: <why>`:** Portal couldn't write to its state directory.
+
+**The saved state can't be used.**
+
+- **`<file> holds the tmux version of Portal's saved sessions, which this version can't use; see "Coming from the tmux version" in Portal's README`:** see [that section](../README.md#coming-from-the-tmux-version).
+- **`state directory <dir>:`** and a fault in `sessions.json`. `unsupported sessions.json version` means a newer Portal wrote it: upgrade this one, and leave the file alone. Otherwise the file is damaged. First copy everything Portal keeps:
+
+  ```bash
+  cp -RL ~/.config/portal ~/portal-backup
+  ```
+
+  `-L` copies the files your links point to, not the links. It can't copy the sockets in `state/runners/`, and may say so; nothing needs them. With `XDG_CONFIG_HOME` set, copy `$XDG_CONFIG_HOME/portal` instead. If you've moved any of it with a [`PORTAL_*` variable](configuration.md#where-portal-keeps-its-files), copy that too.
+
+  Then mend the file, if you can. Moving it away is the last resort. It starts Portal afresh, and loses for good all but what is running now: every other saved session, with its scrollback and resume hook, and every label. A session waiting on its resume panel loses its saved scrollback too. Portal deletes the scrollback within a minute or so, so without the copy there is no going back.
+
+**Portal can't start.**
+
+- **`Portal gave up waiting for another Portal to finish starting:`** and the lock's path. Another Portal has been starting for too long. Run the command again. If it repeats, ask which process has the lock, giving the path the message ends with:
+
+  ```bash
+  lsof ~/.config/portal/state/bootstrap.lock
+  ```
+
+  Any Portal still waiting its turn is listed too, so quit those first. End the one left with `kill <pid>`; the next start finishes what it had begun. Leave every other `portal` process alone. A healthy Portal runs many: the saver, one for each window attached to a session, and one for each resume panel.
+- **`Portal failed to take bootstrap.lock:`**, **`Portal failed to remove the bootstrapped latch:`**, **`Portal failed to raise the restoring flag:`** or **`Portal failed to lower the restoring flag:`**, each saying why. Portal couldn't write to its state directory. Check its permissions, and that the disk isn't full.
+
 ## The logs
 
-Portal's log is `state/portal.log`; [Logging](configuration.md#logging) covers where it lives, rotation, retention and the level, `debug` among them for full detail while you investigate. Every line carries a `subsystem:` prefix, so `grep "daemon:" portal.log` (or `restore:`, `saver:`, `hydrate:`, `spawn:`, `resolve:`, …) reconstructs what any subsystem did.
+Portal's logs are in `~/.config/portal/state/`, a file for each day; with `PORTAL_STATE_DIR` set, look in that directory instead. `portal.log` is today's alone. To search every day Portal has kept, name them all:
+
+```bash
+grep -h 'daemon:' \
+  ~/.config/portal/state/portal.log.*
+```
+
+Every line carries a `subsystem:` prefix, so that shows what the daemon did; `restore:`, `saver:`, `hydrate:`, `spawn:` and `resolve:` are others. [Logging](configuration.md#logging) covers rotation, retention and the level, `debug` among them for full detail while you investigate.
 
 ### After a reboot
 
-`grep -E 'session dropped|drops-held' portal.log` shows what the saver did to your saved state.
+This shows what the saver did to your saved state:
 
-- `session dropped session=<name>` names each session removed from it (a relabel is not a drop).
-- `drops-held` means many sessions went missing at once, as in a crash or a zmx upgrade, and the saver kept every one of them for the next restore.
+```bash
+grep -hE 'session dropped|drops-held' \
+  ~/.config/portal/state/portal.log.*
+```
+
+- `session dropped session=<name>` names each session the saver removed because it had ended (a relabel is not a drop).
+- `drops-held` means many sessions went missing at once, as in a crash or a zmx upgrade, and the saver kept every one of them for the next restore. That takes three or more, and at least half of those running.
 
 ### Getting a removed command back
 
-- Each stale hook removed is written with its command: `grep 'op=clean-stale' portal.log`.
-- Each resume command discarded from the resume panel is too: `grep 'op=discard' portal.log`.
+When a resume command goes for any reason but `xctl hook rm`, Portal writes it to the log. Search for it before you run `doctor --fix`, which deletes every log from before today:
+
+```bash
+grep -hE 'op=(discard|clean-stale)' \
+  ~/.config/portal/state/portal.log.*
+```
+
+On each line, `hook_key` is the session's name and `value` the command.
+
+- `op=discard` is a command that went because you discarded it from the resume panel, or because its session was killed or ended.
+- `op=clean-stale` is a stale hook the hourly sweep or `doctor --fix` removed.
+
+A command you removed with `xctl hook rm` is on the line from when you registered it: search for `op=(set|modify)`.

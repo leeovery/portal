@@ -13,11 +13,11 @@ This page covers the TUI that `x` opens: its keys, filtering, killing a session,
 - [Multi-select and new windows](#multi-select-and-new-windows)
 - [Themes](#themes)
 
-The TUI has three views: the session list, the Projects page, and the scrollback preview. It paints its own canvas in the colours of the active theme.
+The TUI has three views: the session list, the Projects page, and the scrollback preview. It paints its own canvas in the colours of the active theme. It opens on the session list, or on Projects when there are no sessions to list. Inside a session, the list leaves out the one you're in.
 
 ## Keys
 
-The lists move with the **arrows only**, with no vim or page-jump aliases; the [preview](#scrollback-preview) scrolls its history with `j` / `k`. Press **`?`** on any page for a help modal listing that page's complete keymap.
+The lists move with the **arrows only**, with no vim or page-jump aliases; the [preview](#scrollback-preview) scrolls its history with `j` / `k`. Press **`?`** on any page for a help modal listing that page's keys.
 
 | Key | Action |
 |---|---|
@@ -30,12 +30,12 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 | `m` | Multi-select mode: enter marks the highlighted session, then toggle any row's mark (sessions list only) |
 | `x` | Toggle between Sessions and Projects |
 | `t` | Open the theme picker |
-| `r` | Rename session (sets its [label](sessions.md#labels)) |
-| `k` | Kill session, after a confirmation |
+| `r` | Rename session (sets its [label](sessions.md#labels)) (sessions list only) |
+| `k` | Kill session, after a confirmation (sessions list only) |
 | `e` | Edit the highlighted project: name, aliases, tags (Projects only) |
 | `d` | Delete the highlighted project, after a confirmation (Projects only) |
-| `n` | New session in the current directory |
-| `?` | Show the full keymap for the current page |
+| `n` | New session at the current directory's git root |
+| `?` | Show the current page's keys |
 | `q` / `Esc` | Quit (`Esc` clears an active filter first) |
 
 ## Mouse and touch
@@ -46,7 +46,7 @@ Tapping a session or project row opens it, as `Enter` would; in multi-select a t
 
 ## Filtering
 
-`/` opens the filter on the sessions list or the Projects page. It is fuzzy: the letters you type match scattered anywhere in a row, and the list narrows as you type. `Esc` clears an active filter before it quits. In a grouped view the list flattens while the filter is active; see [Grouping and tags](#grouping-and-tags). [`x /term`](sessions.md#searching-your-sessions) is the stricter search from the command line.
+`/` opens the filter on the sessions list or the Projects page. It is fuzzy: the letters you type can match scattered, and the list narrows as you type. A session matches on its label, its name and its recorded directory, though its row shows only the label. A project matches on its name, not its path. `Esc` clears an active filter before it quits. In a grouped view the list flattens while the filter is active; see [Grouping and tags](#grouping-and-tags). [`x /term`](sessions.md#searching-your-sessions) is the stricter search from the command line.
 
 ## Killing a session
 
@@ -61,9 +61,11 @@ A session row ends in up to two status dots, packed to the right:
 
 Under `NO_COLOR` they render as `A` and `P` in the same cells. The `?` help on the sessions list carries the legend.
 
+A session that doesn't answer Portal shows `not answering` instead. Opening one asks it again. If it still doesn't answer, nothing opens, and the picker says so.
+
 ## Projects
 
-`x` switches between the sessions list and the Projects page, which lists the directories Portal remembers, most recently used first. Projects are remembered as you create sessions, and a project whose directory is gone is dropped as the page loads; see [`projects.json`](configuration.md#projectsjson).
+`x` switches between the sessions list and the Projects page, which lists the directories Portal remembers, most recently used first. Projects are remembered as you create sessions, and a project whose directory is gone is dropped as the picker opens; see [`projects.json`](configuration.md#projectsjson).
 
 | Key | Action |
 |---|---|
@@ -75,18 +77,20 @@ Under `NO_COLOR` they render as `A` and `P` in the same cells. The `?` help on t
 | `/` | Filter projects |
 | `t` | Theme picker |
 | `d` | Delete the project, after a confirmation |
-| `n` | New session in the current directory |
+| `n` | New session at the current directory's git root |
 | `q` | Quit |
 | `Esc` | Clear an applied filter; with none, quit |
-| `?` | Show the full keymap for this page |
+| `?` | Show this page's keys |
+
+A command with no target, `x -e "make dev"` or `x -- make dev`, opens this page to ask where to run it. `Enter` runs it in a new session at the highlighted project, and `n` at the current directory's git root. `x`, `e` and `d` do nothing there.
 
 ## Grouping and tags
 
 By default the session list is flat and alphabetical. Press **`s`** on the sessions list to cycle the view through three modes:
 
 - **Flat**: a single alphabetical list.
-- **By Project**: a heading per directory, with each session listed once under its project name. Useful with no setup at all.
-- **By Tag**: a heading per tag, with a session appearing under *each* tag its directory carries. Untagged sessions collect under a pinned **Untagged** group.
+- **By Project**: a heading per directory, with each session listed once under its project name. Useful with no setup at all. Sessions Portal can't place collect under a pinned **Unknown** group.
+- **By Tag**: a heading per tag, with a session appearing under *each* tag its directory carries. Untagged sessions collect under a pinned **Untagged** group. With no tags at all, the list stays flat, with a hint on adding one.
 
 Portal remembers the last-used mode across launches in [`prefs.json`](configuration.md#prefsjson). Group headers are dimmed, non-selectable, and show a count, and the cursor only ever lands on sessions. While the `/` filter is active the list flattens to matching sessions and the headers step aside, returning when the filter clears.
 
@@ -105,6 +109,7 @@ On the [Projects page](#projects), highlight a project and press `e` to edit it.
 - `Tab` (or `↑`/`↓`) moves between fields, and `←`/`→` moves between chips and the trailing `+ add` slot.
 - To add a tag, land on `+ add`, press `Enter` (or `+`), type the tag, and press `Enter` to save.
 - Press `x` on a chip to remove it.
+- An alias that already names another directory isn't taken: the field goes back, with no message.
 - Every edit saves immediately, with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the modal.
 
 ## Scrollback preview
@@ -118,19 +123,21 @@ On the [Projects page](#projects), highlight a project and press `e` to edit it.
 | `Enter` | Attach to this session |
 | `Space` / `Esc` | Return to the sessions list |
 
-The preview shows the session's screen with up to 10,000 lines of history above it, drawn as the terminal would draw it. The frame shows the session name and a footer of key hints, styled in a cyan "peek mode" so a preview never looks like the session itself.
+The preview shows the session's screen with up to 10,000 lines of history above it, all that zmx keeps, drawn as the terminal would draw it. The frame shows the session's label and a footer of key hints. It has a colour of its own, so a preview never looks like the session itself.
 
 A session waiting on its [resume panel](resume.md#the-resume-panel) shows what was saved for it before the reboot, never the panel. For a full-screen program, such as an editor, that is its last screen: one screen, with no history above it. For anything else it is the saved scrollback.
 
 - A waiting session with nothing saved renders `(nothing saved to preview)`.
+- A session still being read renders `(reading history…)`.
 - A session that doesn't answer in time renders `(session not answering)`.
 - One whose history can't be read renders `(history unavailable)`.
+- One that has ended renders `(session gone)`.
 
-Each stays only until there is something to show: the preview keeps reading, so a session that comes back to life shows in it, and a read that fails once the preview shows the session leaves what it shows as it was.
+Each stays only until there is something to show: the preview keeps reading, so a session that comes back to life shows in it, and a read that fails once the preview shows the session leaves what it shows as it was. Only a session that has ended is replaced, by `(session gone)`.
 
 ## Multi-select and new windows
 
-Press **`m`** on the sessions list to enter multi-select mode, which marks the highlighted session as your first selection. Press `m` again on any row to mark or unmark it. You can also sit in the mode with nothing selected: toggle the auto-marked row off, or enter while the cursor is on a group header.
+Press **`m`** on the sessions list to enter multi-select mode, which marks the highlighted session as your first selection. Press `m` again on any row to mark or unmark it. You can also sit in the mode with nothing selected: toggle the auto-marked row off, or enter while a filter matches no session.
 
 Press **`Enter`** to open every marked session at once, each attached in its own host-terminal window. The picker reuses its own window for one of them, so there is never a leftover empty picker window. `Esc` cancels and clears the selection.
 
@@ -140,14 +147,19 @@ Press **`Enter`** to open every marked session at once, each attached in its own
 | `↑` / `↓` | Move between sessions (marks persist) |
 | `Space` | Preview the highlighted session's scrollback |
 | `/` | Filter (marks persist underneath) |
-| `Enter` | Open every marked session (one marked → a plain attach in place) |
+| `Enter` | Open every marked session (one marked → a plain attach in place; none → leave the mode) |
 | `Esc` | Cancel and clear the selection |
+| `k`, `r`, `n`, `x` | Nothing, until you leave the mode |
 
-Marks are sticky across filtering, paging, regrouping, and the `Space`-preview round-trip; a session killed elsewhere while you were in the mode drops out of the selection. If a burst only partly succeeds, Portal leaves the windows that did open in place and keeps the failed sessions marked, so pressing `Enter` again retries only those. The command line's [several targets](sessions.md#several-sessions-at-once) work the same way.
+Marks are sticky across filtering, paging, regrouping, and the `Space`-preview round-trip; a session killed elsewhere while you were in the mode drops out of the selection. While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
+
+Each window has 8 seconds to start attaching before Portal counts it as failed. If one fails, the windows that did open stay, and so does the picker. Only the sessions that opened lose their marks. The failed ones stay marked, as does the one meant for the picker's own window, so pressing `Enter` again opens what's left. The command line's [several targets](sessions.md#several-sessions-at-once) treat a failure differently.
 
 ### Which terminals
 
 Opening host windows needs a supported terminal. **Ghostty** works out of the box; other terminals are configured through [`terminals.json`](custom-terminals.md).
+
+macOS must allow windows to be opened in Ghostty, under System Settings → Privacy & Security → Automation. Without that, the burst stops at the first window and Portal says `Ghostty needs permission to open new windows`, and where to grant it.
 
 - On an unsupported terminal, Portal shows a banner naming the detected terminal and its bundle id, the key to copy into `terminals.json`.
 - A remote or mosh client has no local window to name, and nor does a session when Portal can't tell which terminal it is shown in (several raw `zmx attach` windows on it, say), so the header stays as normal, with no banner.

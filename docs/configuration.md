@@ -26,6 +26,7 @@ Portal resolves its config directory using XDG: `$XDG_CONFIG_HOME/portal/` if se
 - Two of those overrides end in `_DIR` rather than `_FILE`: `themes/` and `state/` resolve a directory, not a single file.
 - A relative path in any of these variables, `XDG_CONFIG_HOME` included, is read against the directory Portal was run from.
 - Any of the files may be a symlink, such as one into a dotfiles repository. Portal writes through the link to the file it names, so the link survives Portal's own writes.
+- An older Portal kept these files in `~/Library/Application Support/portal/`. Any command that reads one, `xctl doctor` included, moves it to its place here first. It never replaces a file already here, and a file whose own variable is set isn't moved.
 
 ## The files
 
@@ -35,7 +36,7 @@ Path aliases, `key=value`, one per line. `xctl alias` writes it; see [Aliases](s
 
 ### `projects.json`
 
-Remembered project directories, with their names and tags. Projects are added automatically when you create new sessions, pruned automatically by the daemon, and cleanable on demand with `xctl doctor --fix`. Edit a project in the picker; see [Managing tags](picker.md#managing-tags).
+Remembered project directories, with their names and tags. Projects are added automatically when you create new sessions, and those whose directory is gone are pruned hourly by the daemon, as the picker opens, and by `xctl doctor --fix`. Edit a project in the picker; see [Managing tags](picker.md#managing-tags).
 
 ### `hooks.json`
 
@@ -55,6 +56,7 @@ UI preferences:
 | `theme`, or `theme_light` / `theme_dark` | a pinned theme, or the light/dark pair; see [Theme](#theme) |
 | `resume_mode` | `eager` or `lazy`: the install-wide default a resume hook that names no mode of its own inherits; see [Lazy or eager](resume.md#lazy-or-eager) |
 | `keys` | the attach keys; see [Rebinding the attach keys](#rebinding-the-attach-keys) |
+| `appearance`, `theme_migrated` | Portal's own: an older version's theme setting, and whether it has been carried over. Leave them be |
 
 ### `terminals.json`
 
@@ -80,7 +82,7 @@ Saved sessions and scrollback for automatic restoration on reboot. It holds:
 | `*.lock` | lock files |
 | `runners/` | an entry and a control socket per attached Portal, for switching and new windows, and `takes/`, each session's last take's record and the lock its takes hold; see [One terminal at a time](sessions.md#one-terminal-at-a-time) |
 | `spawn-acks/` | each new window's receipt, cleaned once its burst counts it |
-| `portal.log` | structured, rotating diagnostics; see [Logging](#logging) |
+| `portal.log`, `portal.log.*` | structured, rotating diagnostics; see [Logging](#logging) |
 
 See [Privacy](#privacy) for what the saved state can hold.
 
@@ -96,16 +98,17 @@ Set `keys` in `prefs.json` to rebind the keys Portal watches while you're attach
 }
 ```
 
-A key is `ctrl`, `alt` or `shift` plus a letter, digit, punctuation mark or `f1`–`f12`, and needs `ctrl` or `alt`, so a binding never swallows plain typing. Refused:
+A key is one or more of `ctrl`, `alt` and `shift`, then a letter, a digit, a punctuation mark or `f1`–`f12`. It needs `ctrl` or `alt`, so a binding never swallows plain typing. Write the letter in lower case, with `shift` for the shifted key: `alt+d` and `alt+shift+d`, never `alt+D`. Refused:
 
+- `ctrl` with a digit or punctuation mark, whose bytes other keys send too, `ctrl+\` (zmx's own detach key) among them;
 - `ctrl+shift+<letter>`, which sends the same bytes as `ctrl+<letter>`;
-- `ctrl+\`, zmx's;
 - shift on a digit or punctuation mark, or a mark typed with Shift such as `!`, whose bytes depend on the keyboard layout;
 - `f3` with any modifiers, which reads as a cursor-position report;
 - `ctrl+g` (BEL) and `alt+\` (ST), which end a terminal's replies;
-- the few keys that send another key's bytes or begin an escape sequence (`ctrl+i` is Tab, `alt+[` begins one).
+- the few letters whose `ctrl` is another key (`ctrl+h`, `ctrl+i`, `ctrl+j` and `ctrl+m` are Backspace, Tab, Linefeed and Enter);
+- the few keys that begin an escape sequence, such as `alt+[`.
 
-A refused or unparseable binding, or a key bound to two actions, keeps that action's default, and the log and `xctl doctor` say why. Changes apply from the next attach.
+A refused or unparseable key, or one bound to two actions, puts the whole action back to its default, any other keys in its list included. The log and `xctl doctor` say why. Changes apply from the next attach.
 
 ## Theme
 
@@ -121,17 +124,20 @@ Every colour Portal draws comes from the active theme, painted onto its own canv
 
 ## Logging
 
-Portal writes a structured diagnostic log to `state/portal.log` (under `PORTAL_STATE_DIR`). It is human-readable text. `portal.log` is a symlink to a calendar-daily file (`portal.log.<date>`), so `tail -f portal.log` always follows today's log. [Troubleshooting](troubleshooting.md#the-logs) says how to read it.
+Portal writes a structured diagnostic log to `state/portal.log` (under `PORTAL_STATE_DIR`). It is human-readable text. `portal.log` is a symlink to a calendar-daily file (`portal.log.<date>`), so `tail -f portal.log` always follows today's log, and only today's: an earlier day is in its own `portal.log.<date>`. [Troubleshooting](troubleshooting.md#the-logs) says how to search them all.
 
 - **Rotation:** a new file each local day; older files are kept read-only. A size-cap safety valve rolls over to `portal.log.<date>.N` if a single day ever grows huge.
-- **Retention:** rotated files older than 30 days are deleted automatically (one breadcrumb logged per deletion). `xctl doctor --fix` forces a sweep on demand.
+- **Retention:** files older than 30 days are deleted by the first Portal process to log each day, which logs each deletion.
+- **`xctl doctor --fix` deletes every log from before today,** whatever `PORTAL_LOG_RETENTION_DAYS` says. If you're after something in an earlier day's log, look for it first.
 - **Level:** defaults to `info` (a few lines per meaningful event). Set `PORTAL_LOG_LEVEL=debug` to capture full reconstruction detail when investigating an issue.
 
 | Env var | Purpose | Default |
 |---|---|---|
 | `PORTAL_LOG_LEVEL` | Verbosity: `debug` / `info` / `warn` / `error` | `info` |
 | `PORTAL_LOG_ROTATE_SIZE` | Per-day size cap before overflow (`K`/`M`/`G` suffix, e.g. `500M`, `1G`) | `500M` |
-| `PORTAL_LOG_RETENTION_DAYS` | Days of rotated logs to keep | `30` |
+| `PORTAL_LOG_RETENTION_DAYS` | Days of rotated logs to keep, `0` to `365`; `0` keeps today's alone | `30` |
+
+A value Portal can't read, such as `warning` for the level or `500MB` for the size, falls back to the default.
 
 ## Privacy
 
@@ -139,5 +145,8 @@ Portal persists session scrollback to `~/.config/portal/state/` (override with `
 
 - Same local-filesystem trust model as your shell history: anything visible in your terminal can end up in the saved state.
 - **No encryption at rest.** If a session displays secrets (tokens, credentials, diffs of sensitive files), they will be captured.
-- **`portal.log` records config changes verbatim.** It does not contain session scrollback, but config-mutation breadcrumbs and exec handoffs are logged as-is: a `xctl hook set --on-resume "<cmd>"` command string, a resume command discarded from the resume panel, alias values, and project paths appear in the log. Redact manually if you share it in a bug report.
+- **The log records commands and config changes verbatim.** It holds no session scrollback, but redact it before you share it in a bug report. It holds:
+  - every Portal command you run, with all its arguments;
+  - each resume command you register, and each one removed: discarded from the panel, gone with its session, or swept as stale;
+  - alias values and project paths.
 - There is no per-session opt-out: a session's scrollback, or its full-screen program's screen, is saved whenever it changes, at most once a minute.

@@ -21,6 +21,9 @@ var hookCmd = &cobra.Command{
 	Short:   "Manage resume hooks",
 }
 
+// hooksListCmd's output is a machine interface: a line per hook, its key,
+// event, command, location and mode tab-separated. A new column goes last, and
+// there is never a header or footer line.
 var hooksListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List all registered hooks",

@@ -44,23 +44,25 @@ A daemon in a hidden `_portal-saver` session reads zmx's sessions every 5 second
 
 A session running a full-screen program, such as an editor, has no scrollback to read while the program is up. The daemon saves the program's last screen instead, beside the scrollback it already has. That screen is only for the picker's [preview](picker.md#scrollback-preview) of the session while it waits to resume, and goes once the program is seen closed.
 
+A session whose screen and history come to more than 64 MB is too large to read. The scrollback already saved for it is kept but no longer updated, and the log says `capture too large`.
+
 `_portal-saver` is a session you didn't make. It hosts the daemon, and shows in a raw `zmx list`; the picker and `xctl list` hide it.
 
 ## Bootstrap and restoration
 
 Whenever you run a command that needs your sessions, Portal checks that its save daemon is running and brings it back if it is not. In the same step it re-creates the saved sessions that are not live: after a reboot every one, and after a logout or crash that ended your sessions along with the saver, those too.
 
-- Each comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed. A full-screen program's saved last screen isn't put back in the session.
+- Each comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed. A full-screen program's saved last screen isn't put back in the session. If the last working directory has gone, the session starts in the one it was made in, or failing that your home directory.
 - Each carrying a [resume hook](resume.md) comes back holding the resume panel, which runs the command when you answer it, or, when the hook's mode resolves `eager`, fires the command outright; see [Lazy or eager](resume.md#lazy-or-eager).
 - While that runs, the picker shows its loading page.
 
 ## What comes back, and what doesn't
 
-Only a kill is final. Killing a session in Portal, with `k` in the picker or `xctl kill`, removes its saved state, scrollback and resume hook for good, and `xctl kill` on a saved session that isn't running discards it the same way.
+A kill in Portal is final at once. Killing a session with `k` in the picker, `Alt+Q` inside it or `xctl kill` removes its saved state, scrollback and resume hook for good, and `xctl kill` on a saved session that isn't running discards it the same way.
 
 A session ended outside Portal, by `zmx kill` or by exiting its program, goes the same way once the save daemon sees it gone, about ten seconds later, with four exceptions that err towards keeping it:
 
-- **Several sessions ending at once.** The daemon keeps them all, as it would after a crash, and they come back after a reboot or the next time the save daemon has to be started.
+- **Three or more sessions ending at once,** when they are at least half of those running. The daemon keeps them all, as it would after a crash, and they come back after a reboot or the next time the save daemon has to be started.
 - **No save daemon running.** A session that ends then comes back with the next command.
 - **Closed mid-restore.** A restored session closed before Portal finished restoring it comes back within the same start, or failing that at the next restore.
 - **Scrollback that can't be replayed.** A restored session whose saved scrollback Portal couldn't replay (it says where the file is kept) is kept even once it ends, and comes back at every restore for as long as that file can't be replayed.
@@ -69,7 +71,7 @@ Detaching, logging out and shutting down or rebooting the machine all leave your
 
 ## The zmx directory
 
-zmx keeps its sessions in the directory `ZMX_DIR` names (unset, `$XDG_RUNTIME_DIR/zmx`, else `zmx-<uid>` under `$TMPDIR`), and Portal uses the same one.
+zmx keeps its sessions in the directory `ZMX_DIR` names (unset, `$XDG_RUNTIME_DIR/zmx`, else `zmx-<uid>` under `$TMPDIR`, or under `/tmp` with that unset too), and Portal uses the same one.
 
 A state directory belongs to one zmx directory: the first time Portal starts against it, it records the zmx directory in use in `state/zmx-dir`. A Portal run with another `ZMX_DIR` against that state stops before it records, saves or restores anything, naming both directories: run it with the recorded `ZMX_DIR`, or give it a state of its own with `PORTAL_STATE_DIR`.
 

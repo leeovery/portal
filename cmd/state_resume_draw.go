@@ -141,8 +141,9 @@ const resumeAttachedBound = 250 * time.Millisecond
 
 // sessionAttached reports whether a terminal shows session to answer a
 // question, as backend.Held judges it, so a reader connected to the session
-// asks none. A session that can't be judged is taken to have one, so a reply
-// that may come is still owed.
+// asks none, and nor does the first draw after a boot, which runs as restore
+// makes the session, before any terminal attaches. A session that can't be
+// judged is taken to have one, so a reply that may come is still owed.
 func sessionAttached(session string) bool {
 	b, err := sessionBackend()
 	if err != nil {

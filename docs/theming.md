@@ -48,12 +48,12 @@ against the selection tint rather than for a weight of its own.
 | Token | Role |
 |---|---|
 | `text.primary` | The brightest text. Session and project names, the `PORTAL` wordmark, active labels, modal titles, chip text. |
-| `text.secondary` | One step down. The meta line on the selected row, help-modal actions, banner and signpost copy. |
+| `text.secondary` | One step down. The meta line on the selected row, help-modal actions. |
 | `text.tertiary` | Mid-ramp. Completed loading steps, the path on the selected row. |
 | `text.muted` | Supporting detail, read at a glance rather than studied. Paths, counts, footer labels, subtitles, group headings. |
 | `text.subtle` | De-emphasised but still readable. The `··· N` count beside a group heading, loading steps not yet reached. |
-| `text.faint` | Decorative only. Inactive dots, the `+ add` slot, the mode indicator, hints. Never carries content a user must read. |
-| `text.on-selection` | The session name on the selected row. Choose it to read against `bg.selection`, the tint it sits on. |
+| `text.faint` | Decorative only. Inactive dots, the `+ add` slot, hints. Never carries content a user must read. |
+| `text.on-selection` | The name on the selected row, and the copy of the banners drawn on the same tint. Choose it to read against `bg.selection`, the tint it sits on. |
 
 `text.faint` is the floor of the ramp and is **decorative only** — it never
 carries content a user must read. Pick something visible but plainly receding:
@@ -522,8 +522,9 @@ same kind of `#` comment beside each value, so
 `nord-wave`, `gitlab-dark-grey` and `horizon` come from sixteen-colour terminal
 schemes: a foreground, a background and sixteen ANSI colours. Their accents carry
 over as published, but a terminal scheme has no selected-row tint, no warning band,
-and too few greys for Portal's text ramp, so those values are invented on each
-scheme's own hues and measured against the same floors as every other built-in.
+and too few greys for Portal's text ramp. Those values are taken from the palette
+the scheme is built on, or invented on the scheme's own hues, and measured against the
+same floors as every other built-in.
 
 - **`nord-wave`** is Nord on the scheme's `#212121` canvas. The darker canvas
   moves the surfaces one step down Nord's own dark greys, and leaves Nord's

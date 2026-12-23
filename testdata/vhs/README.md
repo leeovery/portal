@@ -1,21 +1,22 @@
 # Portal TUI — visual capture harness (`vhs`)
 
 This directory is where the TUI is checked against its frames. `frames/` keeps them: what every
-fixture draws, as text and as 24-bit ANSI, which the capture tests hold the code to cell for cell,
+fixture draws, as text and in colour, which the capture tests hold the code to cell for cell,
 so every screen change shows up as a frame diff. And by eye, for what a test can't judge, how a page
 reads against its design: a task that changes what the picker draws can write a `vhs` tape here,
-screenshot a fixture through it, and judge the frame against a committed design reference where one
-exists.
+screenshot a fixture through it, and judge the frame against the design's export where the work has
+one.
 
 The TUI is drawn by `cmd/capturetool`, a program of its own, not a `portal` subcommand. It builds
 the production model through the shared `tui.Build` constructor, as `cmd/open.go` does, with the
 backend and every other seam faked by `internal/capture`: the session lister and its pending set,
-the history reader, the killer, labeller and creator, the project and alias stores, the theme
-enumeration, and the loading page's progress. It never runs zmx, never starts a daemon, never runs
-the bootstrap, and never reads or writes `~/.config/portal`, so it's safe to run beside a live
-Portal. The `portal` binary never links `internal/capture`: `internal/capture` is listed in
-`TestOnlyPackages`, and `internal/sourceguardtest/testonly_linkage_guard_test.go` fails if anything
-the `portal` binary builds ever imports it.
+the history and saved-transcript readers, the killer, labeller and creator, the project store and
+its editor, the alias editor, the theme enumeration, and the loading page's progress. It never runs
+zmx, never starts a daemon, never runs the bootstrap, and never reads or writes `~/.config/portal`,
+so it's safe to run beside a live Portal. The `portal` binary never links `internal/capture`:
+`internal/capture` is listed in `TestOnlyPackages`, and
+`internal/sourceguardtest/testonly_linkage_guard_test.go` fails if anything the `portal` binary
+builds ever imports it.
 
 This matters more than it looks: Portal can't be run from a scratch build to check a visual change,
 since a scratch build disturbs the running daemon and its bootstrap touches real state. The harness
@@ -42,45 +43,41 @@ when the work lands.
 | `<fixture>.tape` | The `vhs` tape that drives one fixture and screenshots it | Scaffolding: cleared at sign-off |
 | `<fixture>.png` | The captured frame | Scaffolding: cleared at sign-off |
 | `frames/<stem>.txt` | A fixture's golden frame as its character grid: a line a row, trailing blanks trimmed | **Kept**: regenerated, never hand-edited |
-| `frames/<stem>.ansi` | The same frame in 24-bit colour, with no newline after the last row, so `cat` in a terminal of its size doesn't scroll it | **Kept**: regenerated, never hand-edited |
-| `reference/*.png` | Committed design exports: the frames the code was built *against* | **Kept** |
-| `LOCK-IN.md` | The light-tint lock-in record: pinned hexes, derivations, contrast ratios and the eyeball decision that settled them. A historical record; the captures it names were cleared long ago | **Kept** |
+| `frames/<stem>.ansi` | The same frame in colour, with no newline after the last row, so `cat` in a terminal of its size doesn't scroll it | **Kept**: regenerated, never hand-edited |
+| `reference/*.png` | The design's exports: the frames the code is being built *against* | **Moved out, never deleted**, once the work lands: `CLAUDE.md` says where |
 | `.gifcache/*.gif` | Transient `vhs` byproduct of a tape's `Output`; tapes write it into the hidden subdir so the listing stays clean | **git-ignored**, never committed |
 
-**Why `reference/` is exempt.** A capture is a render *of the code*, which is why it rots and why
-the rule above exists. A reference frame is the **design** the code was built against, exported and
-committed *before* implementation so the implementer and the reviewer could self-check against it.
-It doesn't go stale the way a capture does; it is a record of what was specified, and for some
-screens it is the only reference that exists. Keep them, and note that no Go source cites them by
-path, so their retention rests on this table rather than on an inbound reference.
+A capture is a render *of the code*; a reference frame is the **design** the code is built against.
+Both leave here once the work lands, as `frames/` then holds the screen: the capture is deleted, the
+reference moved out. See [The design reference](#the-design-reference).
 
 **The fixtures and the harness are permanent.** The Go fixture definitions in `internal/capture`,
-`cmd/capturetool` and the `vhs` route all stay. Only the images and tapes here are transient.
-Deleting a fixture is a different act entirely, with a consequence: see Adding (or removing) a
-fixture.
+`cmd/capturetool` and the `vhs` route all stay. Only the images and tapes here come and go.
+Deleting a fixture is a different act entirely, with a consequence: see
+[Adding (or removing) a fixture](#adding-or-removing-a-fixture).
 
 The README's art is made elsewhere, by the tapes in `demo/`, and kept in `art/`: see
 [demo/README.md](../../demo/README.md).
 
 ## The frames
 
-49 of them, each by its stem: the fixture's name and the terminal size it's drawn at, as in
-`sessions-flat-120x40`. 42 are picker fixtures (23 `sessions-*`, 11 `theme-panel-*`, 3
-`projects*`, 3 `preview-*` and 2 `loading-*`), one is the contrast swatch, and 6 are the resume
-panel's standalone surfaces. All are drawn in `tokyo-night` (`capture.FramesThemeSlug`, pinned as a
-literal so moving the shipped default rewrites nothing), in colour whatever `NO_COLOR` says: the
-`sessions-pending-resume-colourless` fixture is colourless by its own declaration.
+One for each name `capture.FixtureNames()` lists: the picker fixtures, the contrast swatch and the
+resume panel's standalone surfaces. Each is kept by its stem, the fixture's name and the terminal
+size it's drawn at, as in `sessions-flat-120x40`. All are drawn in `tokyo-night`
+(`capture.FramesThemeSlug`, pinned as a literal so moving the shipped default rewrites nothing), in
+colour whatever `NO_COLOR` says: the `sessions-pending-resume-colourless` fixture is colourless by
+its own declaration.
 
 The size is the one the screen is designed for:
 
-| Frames | Count | Size | Why |
-|---|---|---|---|
-| Every picker fixture and the contrast swatch, unless below | 39 | `120x40` | the harness size the package's tests have always drawn at |
-| `theme-panel-narrow` | 1 | `63x40` | the panel's minimum-width terminal (`tui.ThemePanelMinWidthTerminal`), which the fixture declares |
-| `theme-panel-min-height-message` | 1 | `63x10` | its declared size: the minimum width on the panel's height floor |
-| `theme-panel-dir-unreadable` | 1 | `120x18` | short enough that the panel's list spans two pages, which is where the warning shows |
-| `resume-panel-*` (card) | 4 | `80x24` | the surface's pinned size |
-| `resume-panel-*-degraded` | 2 | `40x10` | the surface's pinned size, below the card |
+| Frames | Size | Why |
+|---|---|---|
+| Every picker fixture and the contrast swatch, unless below | `120x40` | the harness size the package's tests have always drawn at |
+| `theme-panel-narrow` | `63x40` | the panel's minimum-width terminal (`tui.ThemePanelMinWidthTerminal`), which the fixture declares |
+| `theme-panel-min-height-message` | `63x10` | its declared size: the minimum width on the panel's height floor |
+| `theme-panel-dir-unreadable` | `120x18` | short enough that the panel's list spans two pages, which is where the warning shows |
+| `resume-panel-*` (card) | `80x24` | the surface's pinned size |
+| `resume-panel-*-degraded` | `40x10` | the surface's pinned size, below the card |
 
 A fixture whose frame is a geometry declares its render size on the fixture; one designed for a
 size it doesn't pin sets its frame size there. Either way the stem names the size the frame is truly
@@ -92,10 +89,11 @@ drawn at.
 `cells_test.go` reads and compares:
 
 - **The fixture is drawn** at its frame's size in `tokyo-night` and read into cells as a terminal
-  reads it: a glyph a cell, each with its foreground, background, bold and OSC 8 hyperlink, the SGR
-  state carried from cell to cell until reset. What it can't read as a terminal would is a failure,
-  not a guess: an escape that is neither SGR nor a hyperlink, an attribute but bold, a colour not in
-  24 bits, a control character, or a glyph not one cell wide.
+  reads it: a glyph a cell, or a wide glyph over two, each with its foreground, background, bold,
+  reversed and OSC 8 hyperlink, the SGR state carried from cell to cell until reset. What it can't
+  read as a terminal would is a failure, not a guess: an escape that is neither SGR nor a hyperlink,
+  an attribute but bold or reversed, a colour neither in 24 bits nor a palette index, a control
+  character, a glyph neither one cell wide nor two, or one made of several code points.
 - **Cell for cell,** it's compared with the frame's `.ansi`, passing nothing but what a terminal
   shows alike:
   - **the terminal's background:** a cell whose background isn't painted shows whatever the screen
@@ -104,8 +102,9 @@ drawn at.
     are drawn into a session and set none, and a colourless fixture sets none, so there an
     unpainted cell matches only an unpainted cell: a surface losing its painted canvas, or a
     colourless screen gaining one, fails;
-  - **a blank's foreground and bold,** which nothing shows. A link is compared on every cell, blank
-    or not, since a linked space is clickable.
+  - **a blank's foreground and bold,** which nothing shows, but for a reversed blank's foreground,
+    which shows as a block. Reversed and the link are compared on every cell, blank or not, since a
+    linked space is clickable.
 
   A drawn row shorter than its frame's is read as blank and unpainted to the frame's width; a wider
   row, or a row more or fewer, fails. A failure names the stem and lists the first 20 differing
@@ -135,15 +134,17 @@ drawn at.
 The frames hold each fixture at one size. The sweeps, in `internal/capture`'s `sweep_test.go` and
 `sweep_breaks_test.go`, draw every fixture but the contrast swatch at many more, and hold each draw
 to rules rather than to a frame. A fixture is drawn as captured, then its terminal resized to each
-size, past any size it declares, so a geometry fixture is swept like any other. A resume surface is
-drawn by its renderer at each size, past its pin.
+size, past any size it declares, so a geometry fixture is swept like any other. One whose list is
+filtered as it's built (`sweptFresh`) is also built afresh at each size, for the paging rule, since
+a filter's matches are paged on a path a resize doesn't take. A resume surface is drawn by its
+renderer at each size, past its pin.
 
-**The grid.** Every drawing is swept at the owner's eight terminals: 73x61 and 73x36 (a phone
-upright), 138x30 and 138x15 (a phone on its side), 108x44 and 108x24 (an iPad), 173x53 (a desktop)
-and 109x53 (a MacBook's side screen). One drawing for each kind of page, and each resume renderer,
-is swept across the whole grid as well: the flat, by-project, by-tag and paged lists, a session
-search, Projects, the preview, the loading page, the theme panel, the resume panel and its discard
-confirmation (`sweptFully`). The grid is every pairing of these:
+**The grid.** Every drawing is swept at the owner's terminals (`ownersSizes`): 73x61 and 73x36 (a
+phone upright), 138x30 and 138x15 (a phone on its side), 108x44 and 108x24 (an iPad), 173x53 (a
+desktop) and 109x53 (a MacBook's side screen). One drawing for each kind of page, and each resume
+renderer, is swept across the whole grid as well: the flat, by-project, by-tag and paged lists, a
+session search, Projects, the preview, the loading page, the theme panel, the resume panel and its
+discard confirmation (`sweptFully`). The grid is every pairing of these:
 
 | | |
 |---|---|
@@ -165,12 +166,15 @@ confirmation (`sweptFully`). The grid is every pairing of these:
 - **R5, no panic:** each drawing swept fully is resized through every width from 1 to 240 at its
   frame's height, then takes a key at every fourth width (↑ ↓ ^↑ ^↓ ⏎ / ␣ s n r k q x t m ? e d l y
   esc); every other drawing takes each of those keys at its frame's size. None may panic.
+- **R6, paging exactly when its items outgrow its rows:** from 12 rows up, a picker page whose list
+  fits on one page at 60 rows draws its pagination dots exactly when its items outgrow the rows its
+  list has.
 
 **The known breaks.** A break the sweep finds is fixed, or listed in `knownBreaks` with why, by
 class:
 
 - **owed a fix:** a break at one of the owner's sizes or at an ordinary size, 80x24 or larger,
-  listed only until the fix lands. The list holds none today.
+  listed only until the fix lands.
 - **by design:** what the design draws that a rule reads as a break, such as the loading page's
   centred block reaching the header's row on a short terminal, the Projects page below 13 rows
   (a project row is two lines, so it can't hold one row, its pagination dots and its footer), or a
@@ -240,7 +244,7 @@ it for you. A fixture declares that sequence in `captureKeys`, which is what the
 ### `--theme`, and `NO_COLOR`
 
 ```bash
---theme nord                      # a built-in slug (all six are listed in docs/theming.md)
+--theme nord                      # a built-in slug (docs/theming.md lists them)
 --theme ./mytheme.theme           # a file: the only way to eyeball a drop-in
 --theme ~/themes/mytheme.txt      # any extension; a separator makes it a path
 NO_COLOR=1 go run ./cmd/capturetool --fixture sessions-flat
@@ -259,7 +263,8 @@ author can see their theme before renaming the file.
 
 There is no `--appearance` flag: a theme is light or dark, so there is no mode left to pin. With
 `NO_COLOR` set, the fixture renders the colourless path on the terminal's native background,
-whatever `--theme` named, live or printed.
+whatever `--theme` named, live or printed. The contrast swatch alone ignores it, as it exists to
+judge a theme's tints.
 
 ### `--print`
 
@@ -329,9 +334,9 @@ shasum -a 256 testdata/vhs/<name>.png     # must differ
 
 ### Gotcha 4: settings come first
 
-A `Set` after any other command is ignored, and `LetterSpacing` takes no negative value. A tape that
-shows no frame fails with `no frames`, so `Show` before the `Screenshot`, and sleep a little either
-side of it.
+A `Set` after any other command is ignored, but for `TypingSpeed`, and `LetterSpacing` takes no
+negative value. A tape that shows no frame fails with `no frames`, so `Show` before the
+`Screenshot`, and sleep a little either side of it.
 
 ## The calibrated settings
 
@@ -349,6 +354,7 @@ Set Padding 16
 Set CursorBlink false
 Set Framerate 30
 Set Theme { "name": "tokyo-night", "background": "#0B0C14", ... }
+Set WaitTimeout 2m
 ```
 
 JetBrains Mono at 17px makes a cell 10 × 22 px. So the picker's 120 × 40 is `Width 1260`,
@@ -363,20 +369,23 @@ fixture or scenario is drawn at.
   palette colours show as the theme has them.
 - **The launch**: a tape types `go run ./cmd/capturetool --fixture <name> --theme <slug>` while
   hidden, waits for the first screen with `Wait+Screen` rather than sleeping a guess (the first run
-  waits on a build), types the fixture's `captureKeys`, then shows the screen and screenshots it.
+  waits on a build, which `WaitTimeout 2m` leaves time for), types the fixture's `captureKeys`, then
+  shows the screen and screenshots it.
 
 ## Determinism
 
-The same tape gives the same PNG, run after run. The fixture data is injected in memory: the harness
-reads no real config and reaches no zmx session. `--theme` pins a single palette with no light or
-dark detection and no first-paint wait, so there is no gate to race.
+The same tape gives the same PNG, run after run. The fixture data is fixed, built in memory but for
+`preview-zmx-history`, which reads a committed recording of zmx's own
+(`internal/backend/zmx/testdata/history.vt`): the harness reads no real config and reaches no zmx
+session. `--theme` pins a single palette with no light or dark detection and no first-paint wait, so
+there is no gate to race.
 
 ## The capture tool and its fixtures
 
 ```
 cmd/capturetool/main.go     # the separate harness binary (package main; NOT a portal subcommand)
 internal/capture/           # fakes, fixtures and scenarios (test-only: the portal binary never links it)
-  fakes.go                  #   every seam, faked: read seams return canned data; mutators are no-ops
+  fakes.go                  #   every seam, faked: read seams return canned data; mutators change nothing
   fixtures.go               #   FixtureByName / FixtureNames + the deterministic fixture data
   frames.go                 #   Drawing (a fixture or surface at its frame size), WriteFrame, Plain
   theme_fake.go             #   the faked theme enumeration a panel fixture declares its rows through
@@ -385,6 +394,7 @@ internal/capture/           # fakes, fixtures and scenarios (test-only: the port
   resume_surfaces.go        #   the resume panel's standalone surfaces + StandaloneNames (NOT tui.Build)
   scenario.go, scenarios.go #   the README's demo scenarios: portal-cold, portal-tour and themes
   live.go                   #   a scenario played in real time, its keys drawn as keycaps
+  widths.go                 #   RunNarrow, which refuses to run tests where ambiguous-width glyphs draw wide
 ```
 
 `cmd/capturetool` takes `--fixture`, `--scenario`, `--theme`, `--print`, `--size`, `--ansi` and
@@ -402,7 +412,10 @@ Fixtures are deliberately shallow: they do just enough to visualise what is mean
 
 **The deliberate exceptions are the standalone surfaces**, which don't route through `tui.Build`.
 `capture.StandaloneNames()` is the one list of them, and the guards that enumerate fixtures consult
-it by name, so a new surface joins them all with one edit there:
+it by name. A new resume surface joins it, and the frames, by its entry in `surfaceRegistry()`
+(`resume_surfaces.go`), and `TestResumeSurfaces_SkipSet` holds that set to the test's own list
+(`surfaceWants`). A new kind of surface is added to `StandaloneNames()`, to `drawings()`
+(`frames.go`) and to capturetool's `resolveProgram`. The kinds:
 
 - the `contrast-validation` swatch: a labelled set of tint bands on the theme's own canvas. It is
   how a new light theme's pinned surface tints get settled by eye.
@@ -420,11 +433,13 @@ of them take a `--theme` like everything else.
 1. **Add the fixture** in `internal/capture/fixtures.go`: write a `*Fixture`-returning builder with
    the canned seam data (sessions, projects, theme rows, cursor position, …), the builder naming its
    own fixture, and add it to the `fixtureBuilders()` list. Both `FixtureByName` and `FixtureNames`
-   derive from that one list, so there is no second registry to keep in step. Keep the data fixed and
-   invented: determinism is the gate, and nothing personal or naming a tool belongs in it. If the
-   frame is reached by a keystroke, declare it in `captureKeys` rather than only in a tape, so the
-   tape and the offline driver can't drift. If the frame *is* a geometry, declare the terminal size
-   on the fixture.
+   derive from that one list. The tests keep lists of their own, and fail until the new fixture is
+   in them: `capturedStates()` for every picker fixture, which says what its frame shows, and for a
+   `theme-panel-*` one the names behind `allPanelFixtureNames()`. Keep the data fixed and invented:
+   determinism is the gate, and nothing personal or naming a tool belongs in it. If the frame is
+   reached by a keystroke, declare it in `captureKeys` rather than only in a tape, so the tape and
+   the offline driver can't drift. If the frame *is* a geometry, declare the terminal size on the
+   fixture, and name the fixture it derives from in the tests' `geometryFixtureBases`.
 2. **Write its frame** with `go run ./cmd/capturetool --frames testdata/vhs/frames <name>`, once
    `--print` shows it right, and commit it with the fixture; the tests fail until every fixture keeps
    one. Set its frame size on the fixture if it's designed for one other than `120x40`. The sweeps
@@ -435,21 +450,23 @@ of them take a `--theme` like everything else.
    a `Screenshot "testdata/vhs/<name>.png"` with its `Output` in `.gifcache/`.
 4. **Clear the tape and the PNG at sign-off.** Leave the fixture and its frame.
 
-**Don't delete a fixture to tidy up.** The swap-and-diff completeness guard renders *every* fixture
-the harness declares and never names one, so the fixture list **is** the coverage list: removing a
-fixture silently shrinks the guard rather than failing it, and the screen it covered goes quietly
-unchecked.
+**Don't delete a fixture to tidy up.** The swap-and-diff completeness guard renders every picker
+fixture that has colour and never names one, so the fixture list **is** the coverage list: removing
+a fixture shrinks the guard rather than failing it. The tests that do name a fixture, or keep its
+frame, fail until its entries and frame go too; after that, nothing says its screen is unchecked.
 
 ## The design reference
 
-`reference/` holds committed PNG exports of the named design frames, kept in-repo so neither
-implementation nor review needs a live design-tool connection. Export and commit the frame
-**before** implementing against it. Sub-agents have no design-tool access, so re-exporting a changed
-frame is the orchestrator's job; there is no agent-runnable command for it.
+While a design is being built, `testdata/vhs/reference/` holds PNG exports of its frames, committed
+so neither implementation nor review needs a live design-tool connection. Export and commit the
+frame **before** implementing against it, with invented names in it, as a fixture has: no real
+project, person or path. Once the work lands, move its exports out, to where `CLAUDE.md` says they
+go, and never delete them: they are the only copy. Sub-agents have no design-tool access, so
+re-exporting a changed frame is the orchestrator's job; there is no agent-runnable command for it.
 
 A capture is compared to its reference for **layout, structure and colour-role match**, judged by
 eye, **not a pixel-diff gate**: the golden frames are the cell-for-cell gate, and the reference is
-the design they began from. The design export is an HTML approximation (the real terminal uses the
+the design they begin from. The design export is an HTML approximation (the real terminal uses the
 user's font and the theme's own hexes), so an exact pixel diff would always fail. The implementer
 self-checks, the reviewer gates, and the human opens both images side by side. Don't read colour
 values off a reference frame: the tokens are the contract, the frame is an illustration of them.
