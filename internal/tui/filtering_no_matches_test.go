@@ -87,16 +87,16 @@ func TestNoMatches_FooterStaysInputActiveForm(t *testing.T) {
 func TestNoMatches_DoesNotRenderWhenResultsExist(t *testing.T) {
 	m := filteringTestModel(t, testDarkTheme(t))
 	m = pressSlash(t, m)
-	m = typeKeys(t, m, "fab")
+	m = typeKeys(t, m, "fen")
 	if got := len(m.sessionList.VisibleItems()); got == 0 {
-		t.Fatalf("precondition: query %q matched zero sessions, want >0", "fab")
+		t.Fatalf("precondition: query %q matched zero sessions, want >0", "fen")
 	}
 	vis := ansi.Strip(m.View().Content)
 
 	if strings.Contains(vis, noMatchesGlyph) || strings.Contains(vis, "No sessions match") {
 		t.Errorf("no-matches state rendered while results exist:\n%s", vis)
 	}
-	if !strings.Contains(vis, "fab") {
+	if !strings.Contains(vis, "fen") {
 		t.Errorf("expected matching session rows in the body:\n%s", vis)
 	}
 }
@@ -122,7 +122,7 @@ func TestNoMatches_OnlyRendersWithActiveNonEmptyQueryAndZeroItems(t *testing.T) 
 
 	withResults := filteringTestModel(t, testDarkTheme(t))
 	withResults = pressSlash(t, withResults)
-	withResults = typeKeys(t, withResults, "fab")
+	withResults = typeKeys(t, withResults, "fen")
 	if withResults.sessionListNoMatches() {
 		t.Errorf("expected sessionListNoMatches()=false when the query matches results")
 	}

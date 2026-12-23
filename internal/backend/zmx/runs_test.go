@@ -17,7 +17,7 @@ func TestRuns(t *testing.T) {
 		binary, log := fakeZmx(t, `printf 'zmx\t\t1.0.1\n'`)
 		zmxDir := socketDir(t)
 		b := newBackendRunning(t, binary, zmxDir,
-			"PATH=/usr/bin:/bin", "ZMX_DIR=/Users/lee/.local/state/zmx", "ZMX_SESSION=live", "ZMX_SESSION_PREFIX=pre-",
+			"PATH=/usr/bin:/bin", "ZMX_DIR=/Users/leo/.local/state/zmx", "ZMX_SESSION=live", "ZMX_SESSION_PREFIX=pre-",
 			"TMUX=/tmp/tmux-501/default,1,0", "TMUX_PANE=%1")
 
 		if err := b.Runs(t.Context()); err != nil {

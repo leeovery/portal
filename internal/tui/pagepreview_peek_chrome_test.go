@@ -16,11 +16,11 @@ func newPeekPreviewModel(t *testing.T, session, vt string, width, height int) pr
 }
 
 func TestPreviewPeekChrome_HeaderAndFooterRenderMarkerSessionAndHints(t *testing.T) {
-	m := newPeekPreviewModel(t, "aviva-proxy-qNyfEO", "hello\n", 120, 24)
+	m := newPeekPreviewModel(t, "aster-proxy-qNyfEO", "hello\n", 120, 24)
 
 	view := m.View()
 	header := stripANSI(headerLine(view))
-	for _, want := range []string{"◉ preview", "aviva-proxy-qNyfEO"} {
+	for _, want := range []string{"◉ preview", "aster-proxy-qNyfEO"} {
 		if !strings.Contains(header, want) {
 			t.Errorf("header = %q; want substring %q", header, want)
 		}
@@ -42,10 +42,10 @@ func TestPreviewPeekChrome_MarkerStyledAccentCyan(t *testing.T) {
 }
 
 func TestPreviewPeekChrome_SessionStyledTextPrimary(t *testing.T) {
-	m := newPeekPreviewModel(t, "aviva-proxy", "x\n", 120, 24)
+	m := newPeekPreviewModel(t, "aster-proxy", "x\n", 120, 24)
 
 	top := headerLine(m.View())
-	if !segmentCarriesForeground(top, "aviva-proxy", testDarkTheme(t).TextPrimary.Color()) {
+	if !segmentCarriesForeground(top, "aster-proxy", testDarkTheme(t).TextPrimary.Color()) {
 		t.Errorf("session name is not styled with text.primary; top=%q", top)
 	}
 }
@@ -140,14 +140,14 @@ func TestPreviewPeekChrome_NarrowWidthDegradesGracefully(t *testing.T) {
 }
 
 func TestPreviewPeekChrome_ColourlessKeepsStructureDropsHue(t *testing.T) {
-	m := openedPreview(t, "aviva-proxy", historyFake(t, "hello", "aviva-proxy"), 120, 24)
+	m := openedPreview(t, "aster-proxy", historyFake(t, "hello", "aster-proxy"), 120, 24)
 	m.colourless = true
 
 	out := m.View()
 	header := stripANSI(headerLine(out))
 	for _, want := range []string{
 		"◉ preview",
-		"aviva-proxy",
+		"aster-proxy",
 	} {
 		if !strings.Contains(header, want) {
 			t.Errorf("colourless header = %q; want substring %q (structure must survive)", header, want)

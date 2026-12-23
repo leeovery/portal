@@ -391,7 +391,7 @@ func TestResolveOpenSurfaces_ResolveLog_BareNonGlobOnly(t *testing.T) {
 func TestResolveOpenSurfaces_DegenerateSingle_ThreadsTrueResultDomain(t *testing.T) {
 	// results[i] produced surfaces[i], and dispatchOpenBurst forwards results[0]
 	// verbatim into openResolved, so it must carry the true resolver provenance
-	// rather than a fabricated domain.
+	// rather than an invented domain.
 
 	t.Run("session glob to one attach carries DomainGlob", func(t *testing.T) {
 		qr := newSurfaceResolver([]string{"api-1"}, map[string]string{}, "", resolver.ErrNoMatch, map[string]bool{})
@@ -411,7 +411,7 @@ func TestResolveOpenSurfaces_DegenerateSingle_ThreadsTrueResultDomain(t *testing
 			t.Fatalf("results[0] = %T, want *resolver.SessionResult", results[0])
 		}
 		if sr.Domain != resolver.DomainGlob {
-			t.Errorf("results[0].Domain = %q, want %q (true provenance, not fabricated DomainSession)", sr.Domain, resolver.DomainGlob)
+			t.Errorf("results[0].Domain = %q, want %q (true provenance, not invented DomainSession)", sr.Domain, resolver.DomainGlob)
 		}
 	})
 
@@ -439,7 +439,7 @@ func TestResolveOpenSurfaces_DegenerateSingle_ThreadsTrueResultDomain(t *testing
 			t.Fatalf("results[0] = %T, want *resolver.PathResult", results[0])
 		}
 		if pr.Domain != resolver.DomainAlias {
-			t.Errorf("results[0].Domain = %q, want %q (true provenance, not fabricated DomainPath)", pr.Domain, resolver.DomainAlias)
+			t.Errorf("results[0].Domain = %q, want %q (true provenance, not invented DomainPath)", pr.Domain, resolver.DomainAlias)
 		}
 	})
 }

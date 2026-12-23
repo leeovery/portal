@@ -405,22 +405,22 @@ func TestRenderHeaderWithBadge_ModalHeadersByteIdentical(t *testing.T) {
 			{
 				"edit navigate",
 				navigate.editModalHeaderRow(dark, false),
-				"\x1b[1;38;2;192;202;245;48;2;11;12;20mEdit Project \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mflow-v1-api\x1b[m\x1b[48;2;11;12;20m                       \x1b[m\x1b[48;2;11;12;20m           \x1b[m",
+				"\x1b[1;38;2;192;202;245;48;2;11;12;20mEdit Project \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mfern-v1-api\x1b[m\x1b[48;2;11;12;20m                       \x1b[m\x1b[48;2;11;12;20m           \x1b[m",
 			},
 			{
 				"edit navigate colourless",
 				navigate.editModalHeaderRow(dark, true),
-				"\x1b[1mEdit Project \x1b[mflow-v1-api                                  ",
+				"\x1b[1mEdit Project \x1b[mfern-v1-api                                  ",
 			},
 			{
 				"edit editing",
 				editing.editModalHeaderRow(light, false),
-				"\x1b[1;38;2;46;60;100;48;2;225;226;231mEdit Project \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mflow-v1-api\x1b[m\x1b[48;2;225;226;231m                       \x1b[m\x1b[1;38;2;154;82;0;48;2;225;226;231m◉ EDIT MODE\x1b[m",
+				"\x1b[1;38;2;46;60;100;48;2;225;226;231mEdit Project \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mfern-v1-api\x1b[m\x1b[48;2;225;226;231m                       \x1b[m\x1b[1;38;2;154;82;0;48;2;225;226;231m◉ EDIT MODE\x1b[m",
 			},
 			{
 				"edit editing colourless",
 				editing.editModalHeaderRow(light, true),
-				"\x1b[1mEdit Project \x1b[mflow-v1-api                       \x1b[1m◉ EDIT MODE\x1b[m",
+				"\x1b[1mEdit Project \x1b[mfern-v1-api                       \x1b[1m◉ EDIT MODE\x1b[m",
 			},
 		} {
 			t.Run(tc.name, func(t *testing.T) {

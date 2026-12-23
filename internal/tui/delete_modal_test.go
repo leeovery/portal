@@ -14,7 +14,7 @@ func deleteModalContains(content, s string) bool {
 
 func TestDeleteModal_Header(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderDeleteModalContent("flow-v1-api", "/Users/leeovery/Code/fabric", th, false)
+		content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", th, false)
 		if !deleteModalContains(content, "▲ Delete project?") {
 			t.Errorf("[%v] header must read '▲ Delete project?'; got:\n%s", themeLabel(th), content)
 		}
@@ -25,8 +25,8 @@ func TestDeleteModal_Header(t *testing.T) {
 }
 
 func TestDeleteModal_BodyNameAndPath(t *testing.T) {
-	const name = "flow-v1-api"
-	const path = "/Users/leeovery/Code/fabric/flowv1/flow-v1-api"
+	const name = "fern-v1-api"
+	const path = "/Users/lucygray/Code/fennel/fernv1/fern-v1-api"
 	content := renderDeleteModalContent(name, path, testDarkTheme(t), false)
 
 	if !deleteModalContains(content, name) {
@@ -55,7 +55,7 @@ func TestDeleteModal_BodyNameAndPath(t *testing.T) {
 
 func TestDeleteModal_BodyColourRoles(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderDeleteModalContent("flow-v1-api", "/Users/leeovery/Code/fabric", th, false)
+		content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", th, false)
 		if seq := tokenFgSeq(t, th.StateDestructive); !strings.Contains(content, seq) {
 			t.Errorf("[%v] project name must render in state.destructive SGR core %q; missing in:\n%s", themeLabel(th), seq, content)
 		}
@@ -66,7 +66,7 @@ func TestDeleteModal_BodyColourRoles(t *testing.T) {
 }
 
 func TestDeleteModal_ConsequenceLine(t *testing.T) {
-	content := renderDeleteModalContent("flow-v1-api", "/Users/leeovery/Code/fabric", testDarkTheme(t), false)
+	content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", testDarkTheme(t), false)
 
 	if deleteModalContains(content, killConsequence) {
 		t.Errorf("delete consequence must NOT read as kill's, ending the session (record-only); got:\n%s", content)
@@ -80,7 +80,7 @@ func TestDeleteModal_ConsequenceLine(t *testing.T) {
 
 func TestDeleteModal_Footer(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderDeleteModalContent("flow-v1-api", "/Users/leeovery/Code/fabric", th, false)
+		content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", th, false)
 		for _, frag := range []string{"y delete", "esc cancel"} {
 			if !deleteModalContains(content, frag) {
 				t.Errorf("[%v] footer must contain %q; got:\n%s", themeLabel(th), frag, content)
@@ -93,7 +93,7 @@ func TestDeleteModal_Footer(t *testing.T) {
 }
 
 func TestDeleteModal_SingleToneJoinedPanel(t *testing.T) {
-	content := renderDeleteModalContent("flow-v1-api", "/Users/leeovery/Code/fabric", testDarkTheme(t), false)
+	content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", testDarkTheme(t), false)
 
 	dividerCount := 0
 	for raw := range strings.SplitSeq(content, "\n") {
@@ -115,7 +115,7 @@ func TestDeleteModal_SingleToneJoinedPanel(t *testing.T) {
 }
 
 func TestDeleteModal_Colourless(t *testing.T) {
-	content := renderDeleteModalContent("flow-v1-api", "/Users/leeovery/Code/fabric", testDarkTheme(t), true)
+	content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", testDarkTheme(t), true)
 	if !deleteModalContains(content, "▲ Delete project?") {
 		t.Errorf("colourless delete modal must keep the ▲ destructive glyph + title; got:\n%s", content)
 	}
@@ -131,8 +131,8 @@ func TestDeleteModal_Colourless(t *testing.T) {
 }
 
 func TestDeleteModal_LongPathTruncates(t *testing.T) {
-	longPath := "/Users/leeovery/" + strings.Repeat("really-long-directory-segment/", 8) + "end"
-	content := renderDeleteModalContent("flow-v1-api", longPath, testDarkTheme(t), false)
+	longPath := "/Users/lucygray/" + strings.Repeat("really-long-directory-segment/", 8) + "end"
+	content := renderDeleteModalContent("fern-v1-api", longPath, testDarkTheme(t), false)
 	lines := strings.Split(content, "\n")
 
 	var pathLine string

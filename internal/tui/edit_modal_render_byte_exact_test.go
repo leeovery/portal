@@ -17,11 +17,11 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 			name:  "navigate-name-focused",
 			setup: func(m *Model) {},
 			want: "╭──────────────────────────────────────────────────────────────╮\n" +
-				"│  Edit Project flow-v1-api                                    │\n" +
+				"│  Edit Project fern-v1-api                                    │\n" +
 				"├──────────────────────────────────────────────────────────────┤\n" +
 				"│  NAME                                                        │\n" +
 				"│  ╭──────────────────────────────────────────────────────╮    │\n" +
-				"│  │ flow-v1-api                                          │    │\n" +
+				"│  │ fern-v1-api                                          │    │\n" +
 				"│  ╰──────────────────────────────────────────────────────╯    │\n" +
 				"│                                                              │\n" +
 				"│  ALIASES                                                     │\n" +
@@ -31,7 +31,7 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 				"│                                                              │\n" +
 				"│  TAGS                                                        │\n" +
 				"│  ┌────────┐ ┌─────┐                                          │\n" +
-				"│  │ Fabric │ │ api │ + add                                    │\n" +
+				"│  │ Fennel │ │ api │ + add                                    │\n" +
 				"│  └────────┘ └─────┘                                          │\n" +
 				"├──────────────────────────────────────────────────────────────┤\n" +
 				"│  ⏎/e edit · ⇥ next field · esc close                         │\n" +
@@ -44,11 +44,11 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 				m.editTagCursor = 0
 			},
 			want: "╭──────────────────────────────────────────────────────────────╮\n" +
-				"│  Edit Project flow-v1-api                                    │\n" +
+				"│  Edit Project fern-v1-api                                    │\n" +
 				"├──────────────────────────────────────────────────────────────┤\n" +
 				"│  NAME                                                        │\n" +
 				"│  ╭──────────────────────────────────────────────────────╮    │\n" +
-				"│  │ flow-v1-api                                          │    │\n" +
+				"│  │ fern-v1-api                                          │    │\n" +
 				"│  ╰──────────────────────────────────────────────────────╯    │\n" +
 				"│                                                              │\n" +
 				"│  ALIASES                                                     │\n" +
@@ -58,7 +58,7 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 				"│                                                              │\n" +
 				"│  TAGS                                                        │\n" +
 				"│  ┌────────┐ ┌─────┐                                          │\n" +
-				"│  │ Fabric │ │ api │ + add                                    │\n" +
+				"│  │ Fennel │ │ api │ + add                                    │\n" +
 				"│  └────────┘ └─────┘                                          │\n" +
 				"├──────────────────────────────────────────────────────────────┤\n" +
 				"│  ⏎/e edit · x remove · ←→ move · ⇥ next field · esc close    │\n" +
@@ -70,15 +70,15 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 				m.editFocus = editFieldTags
 				m.editMode = editModeEdit
 				m.editTagCursor = 0
-				m.editBuffer = "Fabric"
-				m.editCursor = len([]rune("Fabric"))
+				m.editBuffer = "Fennel"
+				m.editCursor = len([]rune("Fennel"))
 			},
 			want: "╭──────────────────────────────────────────────────────────────╮\n" +
-				"│  Edit Project flow-v1-api                       ◉ EDIT MODE  │\n" +
+				"│  Edit Project fern-v1-api                       ◉ EDIT MODE  │\n" +
 				"├──────────────────────────────────────────────────────────────┤\n" +
 				"│  NAME                                                        │\n" +
 				"│  ╭──────────────────────────────────────────────────────╮    │\n" +
-				"│  │ flow-v1-api                                          │    │\n" +
+				"│  │ fern-v1-api                                          │    │\n" +
 				"│  ╰──────────────────────────────────────────────────────╯    │\n" +
 				"│                                                              │\n" +
 				"│  ALIASES                                                     │\n" +
@@ -88,7 +88,7 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 				"│                                                              │\n" +
 				"│  TAGS                                                        │\n" +
 				"│  ┌─────────┐ ┌─────┐                                         │\n" +
-				"│  │ Fabric  │ │ api │ + add                                   │\n" +
+				"│  │ Fennel  │ │ api │ + add                                   │\n" +
 				"│  └─────────┘ └─────┘                                         │\n" +
 				"├──────────────────────────────────────────────────────────────┤\n" +
 				"│  ⏎ save · esc discard · ←→ cursor    empty on save = delete  │\n" +
@@ -101,12 +101,12 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 			m := Model{
 				themeState:  themeState{active: testDarkTheme(t)},
 				modal:       modalEditProject,
-				editProject: project.Project{Name: "flow-v1-api"},
+				editProject: project.Project{Name: "fern-v1-api"},
 				editMode:    editModeNavigate,
 				editFocus:   editFieldName,
-				editName:    "flow-v1-api",
+				editName:    "fern-v1-api",
 				editAliases: []string{"fapi", "v1"},
-				editTags:    []string{"Fabric", "api"},
+				editTags:    []string{"Fennel", "api"},
 			}
 			tc.setup(&m)
 			got := ansi.Strip(m.renderEditProjectContent())

@@ -41,7 +41,7 @@ func TestCreate(t *testing.T) {
 		binary, log := fakeZmx(t, createdLine)
 		zmxDir, workDir := socketDir(t), t.TempDir()
 		b := newBackendRunning(t, binary, zmxDir,
-			"PATH=/usr/bin:/bin", "ZMX_DIR=/Users/lee/.local/state/zmx", "ZMX_SESSION=live", "ZMX_SESSION_PREFIX=pre-",
+			"PATH=/usr/bin:/bin", "ZMX_DIR=/Users/leo/.local/state/zmx", "ZMX_SESSION=live", "ZMX_SESSION_PREFIX=pre-",
 			"TMUX=/tmp/tmux-501/default,1,0", "TMUX_PANE=%1", "LANG=en_GB.UTF-8")
 
 		if _, err := b.Create(t.Context(), "work", workDir, []string{"sh", "-c", "echo hi"}); err != nil {
@@ -75,7 +75,7 @@ func TestCreate(t *testing.T) {
 
 	t.Run("it sets the entries it is given in zmx's environment, over those it inherits", func(t *testing.T) {
 		binary, log := fakeZmx(t, createdLine)
-		b := newBackendRunning(t, binary, socketDir(t), "PATH=/usr/bin:/bin", "PORTAL_STATE_DIR=/Users/lee/.config/portal/state")
+		b := newBackendRunning(t, binary, socketDir(t), "PATH=/usr/bin:/bin", "PORTAL_STATE_DIR=/Users/leo/.config/portal/state")
 
 		if _, err := b.Create(t.Context(), "work", t.TempDir(), nil, "PORTAL_STATE_DIR=/tmp/ps-scratch", "PORTAL_MARK=1"); err != nil {
 			t.Fatalf("Create: %v", err)

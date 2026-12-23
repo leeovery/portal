@@ -361,7 +361,7 @@ func TestEveryDemoTapeRunsOnlyTheCaptureTool(t *testing.T) {
 	}
 }
 
-// Every tape has Switchboard's header: the font and its spacing, the padding,
+// Every tape has the same header: the font and its spacing, the padding,
 // no blinking cursor, 30 frames a second; a grid of whole cells the size its
 // program plays at; a terminal theme of the one it's drawn in, the cursor the
 // canvas, so it's never seen; and its frames written to its own directory in

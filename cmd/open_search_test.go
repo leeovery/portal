@@ -51,7 +51,7 @@ func TestSearchFormPositionals(t *testing.T) {
 		{name: "third positional", argv: []string{"api", "~/Code/api", "/port"}, want: []string{"/port"}},
 		{name: "several in argv order", argv: []string{"/port", "api", "/blog"}, want: []string{"/port", "/blog"}},
 		{name: "bare slash", argv: []string{"/"}, want: []string{"/"}},
-		{name: "multi-segment path is not a search form", argv: []string{"/Users/lee/Code/api"}, want: nil},
+		{name: "multi-segment path is not a search form", argv: []string{"/Users/leo/Code/api"}, want: nil},
 		{name: "trailing slash is not a search form", argv: []string{"/tmp/"}, want: nil},
 		{name: "no positionals", argv: nil, want: nil},
 		{name: "no search form among targets", argv: []string{"api", "~/Code/api"}, want: nil},
