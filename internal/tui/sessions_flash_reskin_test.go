@@ -32,7 +32,7 @@ func flashBandLine(t *testing.T, m Model, substr string) string {
 
 func TestWarningFlash_OrangeBarWarningGlyphOnWarningTint(t *testing.T) {
 	m := reskinFlashModel("alpha-row")
-	const msg = "folio-Jiz4el closed externally — list updated"
+	const msg = "forge-Jiz4el closed externally — list updated"
 	m.setFlash(msg)
 
 	line := flashBandLine(t, m, msg)
@@ -218,7 +218,7 @@ func (l reskinStubLister) ListSessions() ([]Session, error) { return l.sessions,
 
 func TestBuild_InitialFlashSeedsWarningFlash(t *testing.T) {
 	lister := reskinStubLister{sessions: []Session{{Name: "dev"}}}
-	const msg = "folio-Jiz4el closed externally — list updated"
+	const msg = "forge-Jiz4el closed externally — list updated"
 	m := Build(Deps{
 		Lister:  lister,
 		Capture: CaptureSeeds{Flash: msg},
@@ -236,10 +236,10 @@ func TestBuild_InitialFlashSeedsWarningFlash(t *testing.T) {
 }
 
 func TestBuild_InitialFlash_RendersWarningBand(t *testing.T) {
-	const msg = "folio-Jiz4el closed externally — list updated"
+	const msg = "forge-Jiz4el closed externally — list updated"
 	sessions := []Session{
-		{Name: "fab-flowx-explore", Attached: true},
-		{Name: "agentic-workflows-codify"},
+		{Name: "fen-flint-explore", Attached: true},
+		{Name: "account-workflows-codify"},
 	}
 	m := Build(Deps{
 		Lister:  reskinStubLister{sessions: sessions},

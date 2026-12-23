@@ -17,9 +17,9 @@ const filteringReskinHeight = 40
 func filteringTestModel(t *testing.T, th theme.Theme) Model {
 	t.Helper()
 	sessions := []Session{
-		{Name: "fab-flowx-explore", Attached: true},
-		{Name: "fab-aws-migration", Attached: false},
-		{Name: "fabric-lk26UG", Attached: false},
+		{Name: "fen-flint-explore", Attached: true},
+		{Name: "fen-aws-migration", Attached: false},
+		{Name: "fennel-lk26UG", Attached: false},
 		{Name: "other-session", Attached: false},
 	}
 	m := Build(Deps{Lister: fakeLister{}, Theme: theme.ConstantNomination(th)})
@@ -62,7 +62,7 @@ func enterInputActive(t *testing.T, th theme.Theme) Model {
 	t.Helper()
 	m := filteringTestModel(t, th)
 	m = pressSlash(t, m)
-	m = typeKeys(t, m, "fab")
+	m = typeKeys(t, m, "fen")
 	if m.sessionList.FilterState() != list.Filtering {
 		t.Fatalf("precondition: filter state = %v, want Filtering (input-active)", m.sessionList.FilterState())
 	}
@@ -94,8 +94,8 @@ func TestFiltering_InputActiveQueryOrange(t *testing.T) {
 		if !strings.Contains(vis, "/") {
 			t.Errorf("[%v] input-active view missing the `/` prefix:\n%s", themeLabel(th), vis)
 		}
-		if !strings.Contains(vis, "fab") {
-			t.Errorf("[%v] input-active view missing the live query %q:\n%s", themeLabel(th), "fab", vis)
+		if !strings.Contains(vis, "fen") {
+			t.Errorf("[%v] input-active view missing the live query %q:\n%s", themeLabel(th), "fen", vis)
 		}
 	}
 }
@@ -110,7 +110,7 @@ func TestFiltering_InputActiveNoRowSelected(t *testing.T) {
 			t.Errorf("[%v] input-active frame must NOT paint a selected row (bg.selection %q present):\n%s", themeLabel(th), selBg, escSeq(view))
 		}
 		for line := range strings.SplitSeq(ansi.Strip(view), "\n") {
-			if strings.Contains(line, "fab") && strings.Contains(line, selectorBar) {
+			if strings.Contains(line, "fen") && strings.Contains(line, selectorBar) {
 				t.Errorf("[%v] input-active session row must NOT render the selector bar %q while typing:\n%s", themeLabel(th), selectorBar, line)
 			}
 		}
@@ -157,8 +157,8 @@ func TestFiltering_ListActiveLockedQueryOrange(t *testing.T) {
 			t.Errorf("[%v] list-active locked query missing accent.attention SGR %q:\n%s", themeLabel(th), orange, ansi.Strip(header))
 		}
 		vis := ansi.Strip(header)
-		if !strings.Contains(vis, "/ fab") {
-			t.Errorf("[%v] list-active locked query = %q, want it to contain %q", themeLabel(th), vis, "/ fab")
+		if !strings.Contains(vis, "/ fen") {
+			t.Errorf("[%v] list-active locked query = %q, want it to contain %q", themeLabel(th), vis, "/ fen")
 		}
 	}
 }
@@ -256,7 +256,7 @@ func TestFiltering_TypingFlattensGroupedView(t *testing.T) {
 	}
 
 	m = pressSlash(t, m)
-	m = typeKeys(t, m, "fab")
+	m = typeKeys(t, m, "fen")
 
 	for _, it := range m.sessionList.VisibleItems() {
 		if _, ok := it.(HeaderItem); ok {

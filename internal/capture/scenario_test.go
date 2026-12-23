@@ -12,6 +12,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/sourceguardtest"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/tui"
 	"github.com/leeovery/portal/internal/xdg"
@@ -364,9 +365,6 @@ func TestNoScenarioWritesOrReachesTheSystem(t *testing.T) {
 // toolNames are the tools no demo may name: Portal's resume is generic.
 var toolNames = []string{"claude", "fable", "brewed", "codex", "cursor", "aider"}
 
-// personalNames are names of the developer's own, which no demo may show.
-var personalNames = []string{"leeovery", "lee overy", "folio", "switchboard", "/users/"}
-
 func TestNoScenarioNamesAToolOrAnythingPersonal(t *testing.T) {
 	for _, s := range everyScenario(t) {
 		fx := s.world()
@@ -383,10 +381,14 @@ func TestNoScenarioNamesAToolOrAnythingPersonal(t *testing.T) {
 			said = append(said, p.Tags...)
 		}
 		for _, text := range said {
-			for _, name := range slices.Concat(toolNames, personalNames) {
-				if strings.Contains(strings.ToLower(text), name) {
+			lower := strings.ToLower(text)
+			for _, name := range append([]string{"/users/"}, toolNames...) {
+				if strings.Contains(lower, name) {
 					t.Errorf("%s says %q, which names %s", s.Name, text, name)
 				}
+			}
+			for _, at := range sourceguardtest.FindPersonalNames(text) {
+				t.Errorf("%s shows a name of the developer's own straight after %q", s.Name, text[:at])
 			}
 		}
 	}

@@ -30,7 +30,7 @@ func TestLoad(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 
 		lastUsed := time.Date(2026, 1, 22, 10, 30, 0, 0, time.UTC)
-		content := `{"projects":[{"path":"/Users/lee/Code/myapp","name":"myapp","last_used":"2026-01-22T10:30:00Z"}]}`
+		content := `{"projects":[{"path":"/Users/leo/Code/myapp","name":"myapp","last_used":"2026-01-22T10:30:00Z"}]}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -46,8 +46,8 @@ func TestLoad(t *testing.T) {
 		}
 
 		p := projects[0]
-		if p.Path != "/Users/lee/Code/myapp" {
-			t.Errorf("Path = %q, want %q", p.Path, "/Users/lee/Code/myapp")
+		if p.Path != "/Users/leo/Code/myapp" {
+			t.Errorf("Path = %q, want %q", p.Path, "/Users/leo/Code/myapp")
 		}
 		if p.Name != "myapp" {
 			t.Errorf("Name = %q, want %q", p.Name, "myapp")
@@ -135,7 +135,7 @@ func TestTagsField(t *testing.T) {
 
 		projects := []project.Project{
 			{
-				Path:     "/Users/lee/Code/myapp",
+				Path:     "/Users/leo/Code/myapp",
 				Name:     "myapp",
 				LastUsed: time.Date(2026, 1, 22, 10, 30, 0, 0, time.UTC),
 				Tags:     []string{"work", "personal"},
@@ -172,7 +172,7 @@ func TestTagsField(t *testing.T) {
 
 		seeded := []project.Project{
 			{
-				Path:     "/Users/lee/Code/myapp",
+				Path:     "/Users/leo/Code/myapp",
 				Name:     "myapp",
 				LastUsed: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 				Tags:     []string{"work", "personal"},
@@ -182,7 +182,7 @@ func TestTagsField(t *testing.T) {
 			t.Fatalf("failed to seed: %v", err)
 		}
 
-		if _, err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal"); err != nil {
+		if _, err := store.Upsert("/Users/leo/Code/myapp", "myapp", "internal"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -218,7 +218,7 @@ func TestSave(t *testing.T) {
 
 		projects := []project.Project{
 			{
-				Path:     "/Users/lee/Code/myapp",
+				Path:     "/Users/leo/Code/myapp",
 				Name:     "myapp",
 				LastUsed: time.Date(2026, 1, 22, 10, 30, 0, 0, time.UTC),
 			},
@@ -243,8 +243,8 @@ func TestSave(t *testing.T) {
 		if len(loaded) != 1 {
 			t.Fatalf("got %d projects, want 1", len(loaded))
 		}
-		if loaded[0].Path != "/Users/lee/Code/myapp" {
-			t.Errorf("Path = %q, want %q", loaded[0].Path, "/Users/lee/Code/myapp")
+		if loaded[0].Path != "/Users/leo/Code/myapp" {
+			t.Errorf("Path = %q, want %q", loaded[0].Path, "/Users/leo/Code/myapp")
 		}
 		if loaded[0].Name != "myapp" {
 			t.Errorf("Name = %q, want %q", loaded[0].Name, "myapp")
@@ -261,7 +261,7 @@ func TestUpsert(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if _, err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal"); err != nil {
+		if _, err := store.Upsert("/Users/leo/Code/myapp", "myapp", "internal"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -274,8 +274,8 @@ func TestUpsert(t *testing.T) {
 			t.Fatalf("got %d projects, want 1", len(projects))
 		}
 
-		if projects[0].Path != "/Users/lee/Code/myapp" {
-			t.Errorf("Path = %q, want %q", projects[0].Path, "/Users/lee/Code/myapp")
+		if projects[0].Path != "/Users/leo/Code/myapp" {
+			t.Errorf("Path = %q, want %q", projects[0].Path, "/Users/leo/Code/myapp")
 		}
 		if projects[0].Name != "myapp" {
 			t.Errorf("Name = %q, want %q", projects[0].Name, "myapp")
@@ -290,7 +290,7 @@ func TestUpsert(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if _, err := store.Upsert("/Users/lee/Code/myapp", "My App", "internal"); err != nil {
+		if _, err := store.Upsert("/Users/leo/Code/myapp", "My App", "internal"); err != nil {
 			t.Fatalf("unexpected error on first upsert: %v", err)
 		}
 
@@ -302,7 +302,7 @@ func TestUpsert(t *testing.T) {
 
 		time.Sleep(10 * time.Millisecond)
 
-		name, err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal")
+		name, err := store.Upsert("/Users/leo/Code/myapp", "myapp", "internal")
 		if err != nil {
 			t.Fatalf("unexpected error on second upsert: %v", err)
 		}
@@ -332,10 +332,10 @@ func TestUpsert(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if _, err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal"); err != nil {
+		if _, err := store.Upsert("/Users/leo/Code/myapp", "myapp", "internal"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if _, err := store.Upsert("/Users/lee/Code/other", "other", "internal"); err != nil {
+		if _, err := store.Upsert("/Users/leo/Code/other", "other", "internal"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -462,14 +462,14 @@ func TestRename(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 
 		lastUsed := time.Date(2026, 1, 22, 10, 30, 0, 0, time.UTC)
-		content := `{"projects":[{"path":"/Users/lee/Code/myapp","name":"myapp","last_used":"2026-01-22T10:30:00Z"}]}`
+		content := `{"projects":[{"path":"/Users/leo/Code/myapp","name":"myapp","last_used":"2026-01-22T10:30:00Z"}]}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
 
 		store := project.NewStore(filePath)
 
-		if err := store.Rename("/Users/lee/Code/myapp", "renamed-app", "cli"); err != nil {
+		if err := store.Rename("/Users/leo/Code/myapp", "renamed-app", "cli"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 

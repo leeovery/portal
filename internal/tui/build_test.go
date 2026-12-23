@@ -137,14 +137,14 @@ func TestBuild(t *testing.T) {
 	t.Run("initial gone-flagged seeds the abort banner over a multi-select model", func(t *testing.T) {
 		m := tui.Build(tui.Deps{
 			Lister: &mockSessionLister{sessions: []tui.Session{
-				{Name: "agentic-workflows-codify"},
-				{Name: "fab-flowx-explore"},
-				{Name: "designlab-web-r8suyU"},
+				{Name: "account-workflows-codify"},
+				{Name: "fen-flint-explore"},
+				{Name: "driftwood-web-r8suyU"},
 			}},
 			InitialMode: prefs.ModeFlat,
 			Capture: tui.CaptureSeeds{
-				MultiSelect: []string{"agentic-workflows-codify", "fab-flowx-explore", "designlab-web-r8suyU"},
-				GoneFlagged: []string{"fab-flowx-explore"},
+				MultiSelect: []string{"account-workflows-codify", "fen-flint-explore", "driftwood-web-r8suyU"},
+				GoneFlagged: []string{"fen-flint-explore"},
 			},
 		})
 
@@ -155,14 +155,14 @@ func TestBuild(t *testing.T) {
 		var model tea.Model = m
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{
-			{Name: "agentic-workflows-codify"},
-			{Name: "fab-flowx-explore"},
-			{Name: "designlab-web-r8suyU"},
+			{Name: "account-workflows-codify"},
+			{Name: "fen-flint-explore"},
+			{Name: "driftwood-web-r8suyU"},
 		}})
 		model, _ = model.Update(tui.ProjectsLoadedMsg{})
 
 		visible := ansi.Strip(model.(tui.Model).View().Content)
-		if !strings.Contains(visible, "'fab-flowx-explore' is gone — nothing opened") {
+		if !strings.Contains(visible, "'fen-flint-explore' is gone — nothing opened") {
 			t.Errorf("view missing the abort banner:\n%s", visible)
 		}
 		if !strings.Contains(visible, "session gone") {

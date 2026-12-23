@@ -61,7 +61,7 @@ func TestKeypadEnter_ActsAsReturn(t *testing.T) {
 
 	t.Run("in the rename prompt it labels the session", func(t *testing.T) {
 		rec := &recordingLabeller{}
-		m := newRenameTestModel(rec, "aviva-proxy-qNyfEO", "aviva proxy")
+		m := newRenameTestModel(rec, "aster-proxy-qNyfEO", "aster proxy")
 
 		m, cmd := pressKeys(m, keypadEnter)
 
@@ -69,8 +69,8 @@ func TestKeypadEnter_ActsAsReturn(t *testing.T) {
 			t.Fatalf("modal %v, cmd %v; want the prompt closed with a label command", m.modal, cmd != nil)
 		}
 		cmd()
-		if rec.name != "aviva-proxy-qNyfEO" || rec.label != "aviva proxy" {
-			t.Errorf("labelled %q as %q, want %q as %q", rec.name, rec.label, "aviva-proxy-qNyfEO", "aviva proxy")
+		if rec.name != "aster-proxy-qNyfEO" || rec.label != "aster proxy" {
+			t.Errorf("labelled %q as %q, want %q as %q", rec.name, rec.label, "aster-proxy-qNyfEO", "aster proxy")
 		}
 	})
 

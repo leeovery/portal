@@ -33,7 +33,7 @@ func TestAliasSetCommand(t *testing.T) {
 		t.Setenv("PORTAL_ALIASES_FILE", aliasFile)
 
 		resetRootCmd()
-		rootCmd.SetArgs([]string{"alias", "set", "myproject", "/Users/lee/Code/project"})
+		rootCmd.SetArgs([]string{"alias", "set", "myproject", "/Users/leo/Code/project"})
 		err := rootCmd.Execute()
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -45,7 +45,7 @@ func TestAliasSetCommand(t *testing.T) {
 		}
 
 		got := string(data)
-		want := "myproject=/Users/lee/Code/project\n"
+		want := "myproject=/Users/leo/Code/project\n"
 		if got != want {
 			t.Errorf("aliases file content = %q, want %q", got, want)
 		}
@@ -62,7 +62,7 @@ func TestAliasSetCommand(t *testing.T) {
 		}
 
 		resetRootCmd()
-		rootCmd.SetArgs([]string{"alias", "set", "m2api", "~/Code/mac2/api"})
+		rootCmd.SetArgs([]string{"alias", "set", "m2api", "~/Code/mod2/api"})
 		err = rootCmd.Execute()
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -74,7 +74,7 @@ func TestAliasSetCommand(t *testing.T) {
 		}
 
 		got := string(data)
-		want := "m2api=" + filepath.Join(home, "Code/mac2/api") + "\n"
+		want := "m2api=" + filepath.Join(home, "Code/mod2/api") + "\n"
 		if got != want {
 			t.Errorf("aliases file content = %q, want %q", got, want)
 		}
@@ -208,7 +208,7 @@ func TestAliasRmCommand(t *testing.T) {
 		aliasFile := filepath.Join(dir, "aliases")
 		t.Setenv("PORTAL_ALIASES_FILE", aliasFile)
 
-		if err := os.WriteFile(aliasFile, []byte("proj=/Users/lee/Code/project\nwork=/Users/lee/Code/work\n"), 0o644); err != nil {
+		if err := os.WriteFile(aliasFile, []byte("proj=/Users/leo/Code/project\nwork=/Users/leo/Code/work\n"), 0o644); err != nil {
 			t.Fatalf("failed to write seed file: %v", err)
 		}
 
@@ -225,7 +225,7 @@ func TestAliasRmCommand(t *testing.T) {
 		}
 
 		got := string(data)
-		want := "work=/Users/lee/Code/work\n"
+		want := "work=/Users/leo/Code/work\n"
 		if got != want {
 			t.Errorf("aliases file content = %q, want %q", got, want)
 		}

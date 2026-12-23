@@ -178,8 +178,8 @@ func TestProjectRow_OverLongNameAndPathTruncate(t *testing.T) {
 func TestProjectRow_NeverOverflowsAtNarrowWidths(t *testing.T) {
 	for _, w := range []int{1, 4, 8, 20, 40, 80} {
 		items := projectItems(project.Project{
-			Name: "agentic-workflows-codify",
-			Path: "/home/user/leeovery/Code/agentic-workflows",
+			Name: "account-workflows-codify",
+			Path: "/home/user/lucygray/Code/account-workflows",
 		})
 		for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
 			out := renderProjectRow(ProjectDelegate{Theme: th}, w, items, 0, 0)

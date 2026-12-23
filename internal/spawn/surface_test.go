@@ -42,12 +42,12 @@ func TestSurfaceStruct(t *testing.T) {
 	})
 
 	t.Run("mint carries the literal dir in Value", func(t *testing.T) {
-		s := Surface{Kind: SurfaceMint, Value: "/Users/lee/Code/blog"}
+		s := Surface{Kind: SurfaceMint, Value: "/Users/leo/Code/blog"}
 		if s.Kind != SurfaceMint {
 			t.Errorf("Kind = %v, want SurfaceMint", s.Kind)
 		}
-		if s.Value != "/Users/lee/Code/blog" {
-			t.Errorf("Value = %q, want %q", s.Value, "/Users/lee/Code/blog")
+		if s.Value != "/Users/leo/Code/blog" {
+			t.Errorf("Value = %q, want %q", s.Value, "/Users/leo/Code/blog")
 		}
 	})
 }

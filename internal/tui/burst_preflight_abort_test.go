@@ -16,14 +16,14 @@ import (
 
 func TestBurstPreflightAbort_AbortsAtomicallyNoAdapterNoSelfAttach(t *testing.T) {
 	sessions := []Session{
-		{Name: "fab-flowx-explore"},
-		{Name: "agentic-workflows-codify"},
-		{Name: "designlab-web-r8suyU"},
+		{Name: "fen-flint-explore"},
+		{Name: "account-workflows-codify"},
+		{Name: "driftwood-web-r8suyU"},
 	}
 	ack := &spawntest.FakeAckChannel{}
 	adapter := &spawntest.FakeAdapter{Ack: ack}
 	m := NewModelWithSessions(sessions)
-	exists := allBut("fab-flowx-explore")
+	exists := allBut("fen-flint-explore")
 	wireBurstSeams(&m, adapter, spawn.ResolutionNative, exists, ack)
 	m = resolveDetection(t, m, ghosttyIdentity())
 
@@ -42,8 +42,8 @@ func TestBurstPreflightAbort_AbortsAtomicallyNoAdapterNoSelfAttach(t *testing.T)
 	if !ok {
 		t.Fatalf("terminal burst message = %T, want spawnAbortMsg", term)
 	}
-	if !slices.Equal(abort.Refused.Gone, []string{"fab-flowx-explore"}) {
-		t.Fatalf("abort.Refused.Gone = %v, want [fab-flowx-explore]", abort.Refused.Gone)
+	if !slices.Equal(abort.Refused.Gone, []string{"fen-flint-explore"}) {
+		t.Fatalf("abort.Refused.Gone = %v, want [fen-flint-explore]", abort.Refused.Gone)
 	}
 	if len(adapter.Calls) != 0 {
 		t.Errorf("pre-flight abort must open NOTHING; adapter OpenWindow calls = %d, want 0", len(adapter.Calls))
@@ -70,22 +70,22 @@ func TestBurstPreflightAbort_AbortsAtomicallyNoAdapterNoSelfAttach(t *testing.T)
 	if rm.abortBannerText == "" {
 		t.Error("pre-flight abort must set the abort banner text")
 	}
-	if _, ok := rm.goneFlagged["fab-flowx-explore"]; !ok {
+	if _, ok := rm.goneFlagged["fen-flint-explore"]; !ok {
 		t.Errorf("pre-flight abort must flag the gone session; goneFlagged = %v", rm.goneFlagged)
 	}
 }
 
 func TestBurstPreflightAbort_BannerNamesGoneSessionWithEscDismiss(t *testing.T) {
-	m := newPendingBurstModel(t, []string{"fab-flowx-explore", "agentic-workflows-codify"})
-	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"fab-flowx-explore"}}})
+	m := newPendingBurstModel(t, []string{"fen-flint-explore", "account-workflows-codify"})
+	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"fen-flint-explore"}}})
 	rm := updated.(Model)
 
-	if want := "'fab-flowx-explore' is gone — nothing opened"; rm.abortBannerText != want {
+	if want := "'fen-flint-explore' is gone — nothing opened"; rm.abortBannerText != want {
 		t.Errorf("abortBannerText = %q, want %q (byte-match the design copy)", rm.abortBannerText, want)
 	}
 
 	first := ansi.Strip(bannerFirstLine(rm))
-	wantLeft := flashWarningGlyph + " 'fab-flowx-explore' is gone — nothing opened"
+	wantLeft := flashWarningGlyph + " 'fen-flint-explore' is gone — nothing opened"
 	if !strings.Contains(first, wantLeft) {
 		t.Errorf("section-header row must read %q:\n%s", wantLeft, first)
 	}
@@ -98,7 +98,7 @@ func TestBurstPreflightAbort_BannerNamesGoneSessionWithEscDismiss(t *testing.T) 
 }
 
 func TestPreflightAbortHeader_RedGlyphMessageDimHint(t *testing.T) {
-	const msg = "'fab-flowx-explore' is gone — nothing opened"
+	const msg = "'fen-flint-explore' is gone — nothing opened"
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
 		header := renderPreflightAbortHeader(msg, sectionHeaderWidth, th, false)
 		wantLeft := flashWarningGlyph + " " + msg
@@ -160,13 +160,13 @@ func TestSessionRow_GoneFlaggedShowsRedWarningAndBadge(t *testing.T) {
 	d := SessionDelegate{
 		Theme:       testDarkTheme(t),
 		MultiSelect: true,
-		Selected:    markedSet("agentic-workflows-codify", "designlab-web-r8suyU"),
-		GoneFlagged: markedSet("fab-flowx-explore"),
+		Selected:    markedSet("account-workflows-codify", "driftwood-web-r8suyU"),
+		GoneFlagged: markedSet("fen-flint-explore"),
 	}
 	items := flatItems(
-		Session{Name: "agentic-workflows-codify", Attached: true},
-		Session{Name: "fab-flowx-explore", Attached: false},
-		Session{Name: "designlab-web-r8suyU", Attached: true},
+		Session{Name: "account-workflows-codify", Attached: true},
+		Session{Name: "fen-flint-explore", Attached: false},
+		Session{Name: "driftwood-web-r8suyU", Attached: true},
 	)
 
 	gone := renderRow(d, 80, items, 1, 1)
@@ -203,16 +203,16 @@ func TestSessionRow_GoneFlaggedShowsRedWarningAndBadge(t *testing.T) {
 func TestSessionRow_GoneFlaggedWidthByteUnchanged(t *testing.T) {
 	const w = 80
 	items := flatItems(
-		Session{Name: "fab-flowx-explore", Attached: false},
-		Session{Name: "designlab-web-r8suyU", Attached: true},
+		Session{Name: "fen-flint-explore", Attached: false},
+		Session{Name: "driftwood-web-r8suyU", Attached: true},
 	)
-	gone := renderRow(SessionDelegate{Theme: testDarkTheme(t), MultiSelect: true, GoneFlagged: markedSet("fab-flowx-explore")}, w, items, 0, 1)
+	gone := renderRow(SessionDelegate{Theme: testDarkTheme(t), MultiSelect: true, GoneFlagged: markedSet("fen-flint-explore")}, w, items, 0, 1)
 	normal := renderRow(SessionDelegate{Theme: testDarkTheme(t), MultiSelect: true}, w, items, 0, 1)
 
 	if gw, nw := lipgloss.Width(gone), lipgloss.Width(normal); gw != nw || gw != w {
 		t.Errorf("gone row width changed by the flag: gone=%d normal=%d, want %d", gw, nw, w)
 	}
-	const name = "fab-flowx-explore"
+	const name = "fen-flint-explore"
 	gc, nc := visibleColOf(gone, name), visibleColOf(normal, name)
 	if gc < 0 || nc < 0 {
 		t.Fatalf("name missing: gone=%q normal=%q", ansi.Strip(gone), ansi.Strip(normal))
@@ -223,8 +223,8 @@ func TestSessionRow_GoneFlaggedWidthByteUnchanged(t *testing.T) {
 }
 
 func TestSessionRow_GoneFlaggedColourlessSurvives(t *testing.T) {
-	d := SessionDelegate{Theme: testDarkTheme(t), Colourless: true, MultiSelect: true, GoneFlagged: markedSet("fab-flowx-explore")}
-	items := flatItems(Session{Name: "fab-flowx-explore", Attached: false})
+	d := SessionDelegate{Theme: testDarkTheme(t), Colourless: true, MultiSelect: true, GoneFlagged: markedSet("fen-flint-explore")}
+	items := flatItems(Session{Name: "fen-flint-explore", Attached: false})
 	out := renderRow(d, 80, items, 0, 0)
 	stripped := ansi.Strip(out)
 
@@ -252,14 +252,14 @@ func TestSessionRow_HeaderNeverGoneFlagged(t *testing.T) {
 }
 
 func TestBurstPreflightAbort_PrunesGoneKeepsSurvivorsMarked(t *testing.T) {
-	m := newPendingBurstModel(t, []string{"fab-flowx-explore", "agentic-workflows-codify", "designlab-web-r8suyU"})
-	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"fab-flowx-explore"}}})
+	m := newPendingBurstModel(t, []string{"fen-flint-explore", "account-workflows-codify", "driftwood-web-r8suyU"})
+	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"fen-flint-explore"}}})
 	rm := updated.(Model)
 
-	if rm.IsSessionSelected("fab-flowx-explore") {
+	if rm.IsSessionSelected("fen-flint-explore") {
 		t.Error("the gone session must be pruned from the selection")
 	}
-	for _, s := range []string{"agentic-workflows-codify", "designlab-web-r8suyU"} {
+	for _, s := range []string{"account-workflows-codify", "driftwood-web-r8suyU"} {
 		if !rm.IsSessionSelected(s) {
 			t.Errorf("the survivor %q must stay marked (a second Enter proceeds with survivors)", s)
 		}
@@ -300,8 +300,8 @@ func TestBurstPreflightAbort_MultipleGoneAllNamed(t *testing.T) {
 }
 
 func TestBurstPreflightAbort_EscDismissesWithoutExitingMode(t *testing.T) {
-	m := newPendingBurstModel(t, []string{"fab-flowx-explore", "agentic-workflows-codify"})
-	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"fab-flowx-explore"}}})
+	m := newPendingBurstModel(t, []string{"fen-flint-explore", "account-workflows-codify"})
+	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"fen-flint-explore"}}})
 	rm := updated.(Model)
 	if rm.abortBannerText == "" || len(rm.goneFlagged) == 0 {
 		t.Fatal("precondition: the abort banner + gone flags must be set")
@@ -319,7 +319,7 @@ func TestBurstPreflightAbort_EscDismissesWithoutExitingMode(t *testing.T) {
 	if !am.MultiSelectActive() {
 		t.Error("Esc dismissing the abort banner must STAY in multi-select mode")
 	}
-	if !am.IsSessionSelected("agentic-workflows-codify") {
+	if !am.IsSessionSelected("account-workflows-codify") {
 		t.Error("the survivor must stay marked after dismissal")
 	}
 	am.termWidth = 120

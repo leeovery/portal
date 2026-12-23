@@ -39,19 +39,19 @@ func TestWithInitialDetection(t *testing.T) {
 func TestWithInitialGoneFlagged(t *testing.T) {
 	t.Run("seeds the gone set + banner text over a multi-select model (single, is-verb)", func(t *testing.T) {
 		m := New(fakeLister{},
-			WithInitialMultiSelect([]string{"agentic-workflows-codify", "fab-flowx-explore", "designlab-web-r8suyU"}),
-			WithInitialGoneFlagged([]string{"fab-flowx-explore"}),
+			WithInitialMultiSelect([]string{"account-workflows-codify", "fen-flint-explore", "driftwood-web-r8suyU"}),
+			WithInitialGoneFlagged([]string{"fen-flint-explore"}),
 		)
 
-		if _, ok := m.goneFlagged["fab-flowx-explore"]; !ok {
-			t.Error("goneFlagged missing fab-flowx-explore")
+		if _, ok := m.goneFlagged["fen-flint-explore"]; !ok {
+			t.Error("goneFlagged missing fen-flint-explore")
 		}
-		const want = "'fab-flowx-explore' is gone — nothing opened"
+		const want = "'fen-flint-explore' is gone — nothing opened"
 		if m.abortBannerText != want {
 			t.Errorf("abortBannerText = %q, want %q", m.abortBannerText, want)
 		}
-		if !isSelected(m.sessionDelegate().GoneFlagged, "fab-flowx-explore") {
-			t.Error("sessionDelegate().GoneFlagged missing fab-flowx-explore")
+		if !isSelected(m.sessionDelegate().GoneFlagged, "fen-flint-explore") {
+			t.Error("sessionDelegate().GoneFlagged missing fen-flint-explore")
 		}
 		if !m.multiSelectMode {
 			t.Error("multiSelectMode = false, want true (the abort seed keeps the mode)")

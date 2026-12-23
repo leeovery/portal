@@ -13,7 +13,7 @@ import (
 
 const (
 	resumePartsNarrowWidth   = 24
-	resumePartsLongCommand   = "claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7 --cwd /Users/leeovery/Code/portal/internal/tui --output-format stream-json"
+	resumePartsLongCommand   = "claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7 --cwd /Users/lucygray/Code/portal/internal/tui --output-format stream-json"
 	resumePartsHyphenCommand = "a-b-c-d-e-f -- --port=3000 --resume"
 
 	// The wrap consumes the space after the standalone --, leaving it on neither line.
@@ -129,18 +129,18 @@ func TestResumeCommandRows_Geometry(t *testing.T) {
 			assertRowsAtWidth(t, rows, resumeCardContentWidth)
 			assertRowsRead(t, rows, []string{
 				"claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7",
-				"--cwd /Users/leeovery/Code/portal/internal/tui",
+				"--cwd /Users/lucygray/Code/portal/internal/tui",
 				"--output-format stream-json",
 			})
 		})
 
 		t.Run("it wraps a command that fills three rows without marking it cut", func(t *testing.T) {
-			const command = "claude --resume 4f2c9a1e-7b33-4d01 --cwd /Users/leeovery/Code/portal/internal/tui --output stream"
+			const command = "claude --resume 4f2c9a1e-7b33-4d01 --cwd /Users/lucygray/Code/portal/internal/tui --output stream"
 			rows := resumeCommandRows(command, resumeCardContentWidth, r.th.TextPrimary, false, r.th, r.colourless)
 			assertRowsAtWidth(t, rows, resumeCardContentWidth)
 			assertRowsRead(t, rows, []string{
 				"claude --resume 4f2c9a1e-7b33-4d01 --cwd",
-				"/Users/leeovery/Code/portal/internal/tui --output",
+				"/Users/lucygray/Code/portal/internal/tui --output",
 				"stream",
 			})
 		})
@@ -167,7 +167,7 @@ func TestResumeCommandRows_Geometry(t *testing.T) {
 			assertRowsAtWidth(t, rows, resumeCardContentWidth)
 			assertRowsRead(t, rows, []string{
 				"claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7",
-				"--cwd /Users/leeovery/Code/portal/internal/tui",
+				"--cwd /Users/lucygray/Code/portal/internal/tui",
 				"--output-format stream-json claude --resume 4f2c9a1…",
 			})
 		})
@@ -181,20 +181,20 @@ func TestResumeCommandRows_Geometry(t *testing.T) {
 			}{
 				{
 					"the card's pinned width",
-					"--permission-mode run /Users/leeovery/Code/portal/internal/tui 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7 --permission-mode stream-json",
+					"--permission-mode run /Users/lucygray/Code/portal/internal/tui 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7 --permission-mode stream-json",
 					resumeCardContentWidth,
 					[]string{
 						"--permission-mode run",
-						"/Users/leeovery/Code/portal/internal/tui",
+						"/Users/lucygray/Code/portal/internal/tui",
 						"4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7 --permission-m…",
 					},
 				},
 				{
 					"a narrower pane's",
-					"/Users/leeovery/Code/portal/internal/tui npm src/main.go npm 4f2c9a1e-7b33-4d01",
+					"/Users/lucygray/Code/portal/internal/tui npm src/main.go npm 4f2c9a1e-7b33-4d01",
 					resumePartsNarrowWidth,
 					[]string{
-						"/Users/leeovery/Code/por",
+						"/Users/lucygray/Code/por",
 						"tal/internal/tui npm",
 						"src/main.go npm 4f2c9a1…",
 					},
@@ -256,7 +256,7 @@ func TestResumeCommandRows_Geometry(t *testing.T) {
 		t.Run("it neutralises control characters without changing the geometry", func(t *testing.T) {
 			const (
 				prefix = "claude --resume "
-				suffix = " --cwd /Users/leeovery/Code/portal"
+				suffix = " --cwd /Users/lucygray/Code/portal"
 			)
 			for _, tc := range []struct {
 				name    string
@@ -264,15 +264,15 @@ func TestResumeCommandRows_Geometry(t *testing.T) {
 				spaced  string
 				want    []string
 			}{
-				{"newline", "\n", " ", []string{"claude --resume   --cwd /Users/leeovery/Code/portal"}},
-				{"tab", "\t", " ", []string{"claude --resume   --cwd /Users/leeovery/Code/portal"}},
+				{"newline", "\n", " ", []string{"claude --resume   --cwd /Users/lucygray/Code/portal"}},
+				{"tab", "\t", " ", []string{"claude --resume   --cwd /Users/lucygray/Code/portal"}},
 				{
 					"escape sequence", "\x1b[31m", " [31m",
-					[]string{"claude --resume  [31m --cwd", "/Users/leeovery/Code/portal"},
+					[]string{"claude --resume  [31m --cwd", "/Users/lucygray/Code/portal"},
 				},
-				{"bell", "\x07", " ", []string{"claude --resume   --cwd /Users/leeovery/Code/portal"}},
-				{"delete", "\x7f", " ", []string{"claude --resume   --cwd /Users/leeovery/Code/portal"}},
-				{"unit separator", "\x1f", " ", []string{"claude --resume   --cwd /Users/leeovery/Code/portal"}},
+				{"bell", "\x07", " ", []string{"claude --resume   --cwd /Users/lucygray/Code/portal"}},
+				{"delete", "\x7f", " ", []string{"claude --resume   --cwd /Users/lucygray/Code/portal"}},
+				{"unit separator", "\x1f", " ", []string{"claude --resume   --cwd /Users/lucygray/Code/portal"}},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					rows := resumeCommandRows(prefix+tc.control+suffix, resumeCardContentWidth, r.th.TextPrimary, false, r.th, r.colourless)
@@ -291,7 +291,7 @@ func TestResumeCommandRows_Geometry(t *testing.T) {
 		})
 
 		t.Run("it carries the command's text across the rows it wraps to", func(t *testing.T) {
-			const command = "claude --resume 4f2c9a1e --cwd /Users/leeovery/Code/portal"
+			const command = "claude --resume 4f2c9a1e --cwd /Users/lucygray/Code/portal"
 			for _, tc := range []struct {
 				name  string
 				width int
@@ -300,12 +300,12 @@ func TestResumeCommandRows_Geometry(t *testing.T) {
 				{
 					"the card's pinned width",
 					resumeCardContentWidth,
-					[]string{"claude --resume 4f2c9a1e --cwd", "/Users/leeovery/Code/portal"},
+					[]string{"claude --resume 4f2c9a1e --cwd", "/Users/lucygray/Code/portal"},
 				},
 				{
 					"a narrower pane's",
 					resumePartsNarrowWidth,
-					[]string{"claude --resume 4f2c9a1e", "--cwd", "/Users/leeovery/Code/po…"},
+					[]string{"claude --resume 4f2c9a1e", "--cwd", "/Users/lucygray/Code/po…"},
 				},
 			} {
 				t.Run(tc.name, func(t *testing.T) {
@@ -432,7 +432,7 @@ func TestResumePanelParts_CallerChoices(t *testing.T) {
 					"the card's pinned width", resumeCardContentWidth,
 					[]string{
 						"claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7",
-						"--cwd /Users/leeovery/Code/portal/internal/tui",
+						"--cwd /Users/lucygray/Code/portal/internal/tui",
 						"--output-format stream-json --permission-mode accep…",
 					},
 					"claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a…",
@@ -617,19 +617,19 @@ var resumePartsCommands = []struct {
 	{"hyphen run", resumePartsHyphenCommand},
 	{"separator on the wrap's break", resumePartsBreakSeparatorCommand},
 	{"a separator then a hyphen run", "claude --resume 4f2c9a1e-7b33-4d01 -- --port=3000"},
-	{"a pipeline", "tail -f /Users/leeovery/Code/portal/portal.log | grep resume"},
+	{"a pipeline", "tail -f /Users/lucygray/Code/portal/portal.log | grep resume"},
 	{"short flagged", "claude --resume abc"},
 	{"double width word", "再開 --resume"},
-	{"flags and a path", "claude --resume 4f2c9a1e --cwd /Users/leeovery/Code/portal"},
-	{"three rows at the card's width", "claude --resume 4f2c9a1e-7b33-4d01 --cwd /Users/leeovery/Code/portal/internal/tui --output stream"},
-	{"opening on a flag", "--permission-mode run /Users/leeovery/Code/portal/internal/tui 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7 --permission-mode stream-json"},
-	{"opening on a path", "/Users/leeovery/Code/portal/internal/tui npm src/main.go npm 4f2c9a1e-7b33-4d01"},
-	{"carrying an escape sequence", "claude --resume \x1b[31m --cwd /Users/leeovery/Code/portal"},
+	{"flags and a path", "claude --resume 4f2c9a1e --cwd /Users/lucygray/Code/portal"},
+	{"three rows at the card's width", "claude --resume 4f2c9a1e-7b33-4d01 --cwd /Users/lucygray/Code/portal/internal/tui --output stream"},
+	{"opening on a flag", "--permission-mode run /Users/lucygray/Code/portal/internal/tui 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7 --permission-mode stream-json"},
+	{"opening on a path", "/Users/lucygray/Code/portal/internal/tui npm src/main.go npm 4f2c9a1e-7b33-4d01"},
+	{"carrying an escape sequence", "claude --resume \x1b[31m --cwd /Users/lucygray/Code/portal"},
 	{"opening on a space", " " + strings.Repeat("a", 60)},
 	{"one unbroken token", strings.Repeat("a", 500)},
 	{"double width", strings.Repeat("再開するセッション ", 12)},
 	{"combining marks", strings.Repeat("résumé ", 40)},
-	{"non-ASCII whitespace at a break", "cd '/Users/lee/My\u202fProjects/app' && claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7\u3000--cwd /Users/leeovery/Code/portal/internal/tui --output-format stream-json"},
+	{"non-ASCII whitespace at a break", "cd '/Users/leo/My\u202fProjects/app' && claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7\u3000--cwd /Users/lucygray/Code/portal/internal/tui --output-format stream-json"},
 }
 
 const resumePartsMaxProbedWidth = 80
@@ -683,7 +683,7 @@ func TestResumeCommandLines_Invariants(t *testing.T) {
 			{"a hyphen run", resumePartsHyphenCommand, 14},
 			{"a hyphen run at a degraded width", "a-b-c-d-e-f -- --x", 6},
 			{"a command wrapped at the card's width", resumePartsLongCommand, resumeCardContentWidth},
-			{"a command broken mid-token", "claude --resume 4f2c9a1e --cwd /Users/leeovery/Code/portal", resumePartsNarrowWidth + 12},
+			{"a command broken mid-token", "claude --resume 4f2c9a1e --cwd /Users/lucygray/Code/portal", resumePartsNarrowWidth + 12},
 			{"a separator the wrap's break lands on", resumePartsBreakSeparatorCommand, resumeCardContentWidth},
 			{"a command ending on a space", "claude --resume abc ", 6},
 		} {
@@ -700,15 +700,15 @@ func TestResumeCommandLines_Invariants(t *testing.T) {
 	t.Run("it shows the source's own text up to the ellipsis on the capped row", func(t *testing.T) {
 		const id = "claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7"
 		got := resumeCommandLines(id+" "+resumePartsLongCommand, resumeCardContentWidth)
-		want := []string{id, id, "--cwd /Users/leeovery/Code/portal/internal/tui --ou…"}
+		want := []string{id, id, "--cwd /Users/lucygray/Code/portal/internal/tui --ou…"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("the lines read\n got: %q\nwant: %q", got, want)
 		}
 	})
 
 	t.Run("it keeps the source's spaces on the capped row past a non-ASCII break", func(t *testing.T) {
-		got := resumeCommandLines("cd '/Users/lee/My\u202fProjects/app' && claude --resume 4f2c9a1e --cwd /x", 17)
-		want := []string{"cd '/Users/lee/My", "Projects/app' &&", "claude --resume …"}
+		got := resumeCommandLines("cd '/Users/leo/My\u202fProjects/app' && claude --resume 4f2c9a1e --cwd /x", 17)
+		want := []string{"cd '/Users/leo/My", "Projects/app' &&", "claude --resume …"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("the lines read\n got: %q\nwant: %q", got, want)
 		}
@@ -722,7 +722,7 @@ func TestResumeCommandLines_Invariants(t *testing.T) {
 	})
 
 	t.Run("it keeps a flag's -- with its name at every width the flag fits", func(t *testing.T) {
-		const command = "cd /Users/leeovery/Code/portal && claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7"
+		const command = "cd /Users/lucygray/Code/portal && claude --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7"
 		proseSplits := 0
 		for width := len("--resume"); width <= resumePartsMaxProbedWidth; width++ {
 			if splitsFlag(wrappedLines(command, width)) {

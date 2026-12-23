@@ -19,7 +19,7 @@ func IsPathArgument(arg string) bool {
 
 // IsSearchSigil reports whether arg carries the search form: a leading slash and
 // no further slash, so `/port` and a bare `/` are search forms while every other
-// path shape — `/Users/leeovery/Code/portal`, `/tmp/`, `./port`, `~/port` — is
+// path shape — `/Users/lucygray/Code/portal`, `/tmp/`, `./port`, `~/port` — is
 // not. It is a pure test of the argument's shape and never touches the
 // filesystem, so the same command line reads the same way on every machine.
 func IsSearchSigil(arg string) bool {

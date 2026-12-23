@@ -296,7 +296,7 @@ func TestCheckPoisoned(t *testing.T) {
 			t.Errorf("checkPoisoned = %v, want ok", err)
 		}
 	})
-	for _, value := range []string{"", "/Users/lee/.local/state/zmx", "/private/tmp"} {
+	for _, value := range []string{"", "/Users/leo/.local/state/zmx", "/private/tmp"} {
 		t.Run("ZMX_DIR="+value, func(t *testing.T) {
 			err := checkPoisoned(func(string) string { return value })
 			if err == nil || !strings.Contains(err.Error(), "ZMX_DIR") {
@@ -310,14 +310,14 @@ func TestSessionEnv(t *testing.T) {
 	t.Run("it passes only PATH, USER, TMPDIR and the locale, with its own HOME, SHELL and TERM", func(t *testing.T) {
 		environ := []string{
 			"PATH=/usr/bin", "TERM=xterm-ghostty", "TERMINFO=/Applications/Ghostty.app/Contents/Resources/terminfo",
-			"USER=lee", "TMPDIR=/var/t", "TMUX_TMPDIR=/var/tmux", "LANG=en_GB.UTF-8", "LC_ALL=C",
-			"HOME=/Users/lee", "SHELL=/bin/zsh", "ZMX_DIR=/Users/lee/.local/state/zmx", "ZMX_SESSION=live",
+			"USER=leo", "TMPDIR=/var/t", "TMUX_TMPDIR=/var/tmux", "LANG=en_GB.UTF-8", "LC_ALL=C",
+			"HOME=/Users/leo", "SHELL=/bin/zsh", "ZMX_DIR=/Users/leo/.local/state/zmx", "ZMX_SESSION=live",
 			"ZMX_SESSION_PREFIX=pre-", "TMUX=/tmp/tmux", "SSH_AUTH_SOCK=/agent", "LCX=no",
 		}
 
 		got := sessionEnv(environ, "/tmp/home")
 
-		want := []string{"PATH=/usr/bin", "USER=lee", "TMPDIR=/var/t", "LANG=en_GB.UTF-8", "LC_ALL=C", "HOME=/tmp/home", "SHELL=/bin/sh", "TERM=xterm-256color"}
+		want := []string{"PATH=/usr/bin", "USER=leo", "TMPDIR=/var/t", "LANG=en_GB.UTF-8", "LC_ALL=C", "HOME=/tmp/home", "SHELL=/bin/sh", "TERM=xterm-256color"}
 		if !slices.Equal(got, want) {
 			t.Errorf("sessionEnv = %q, want %q", got, want)
 		}

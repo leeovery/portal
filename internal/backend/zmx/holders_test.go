@@ -105,7 +105,7 @@ func TestRefusingSocket_IsStaleWhenTheTableProvesNoProcessHoldsIt(t *testing.T) 
 	exiting.Err = fmt.Errorf("read arguments of process 40: %w", proctable.ErrGone)
 	otherVerb := zmxProcess([]string{"tmux", "new-session", "dev"}, inDir)
 	otherVerb.Command = "tmux"
-	restrictedOnAnotherName := zmxProcess([]string{"/opt/homebrew/bin/tart", "run", "kit-vm"})
+	restrictedOnAnotherName := zmxProcess([]string{"/opt/homebrew/bin/tart", "run", "dev-vm"})
 	restrictedOnAnotherName.Command = "tart"
 	restrictedOnNoName := zmxProcess([]string{"/opt/homebrew/bin/tart", "run"})
 	restrictedOnNoName.Command = "tart"
