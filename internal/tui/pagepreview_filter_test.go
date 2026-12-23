@@ -1,11 +1,12 @@
 package tui
 
 import (
-	"os"
-	"strings"
+	"go/ast"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/leeovery/portal/internal/sourceguardtest"
 )
 
 func keyRune(r rune) tea.KeyPressMsg {
@@ -154,45 +155,27 @@ func TestSpaceAfterEnterCommitOpensPreviewOnHighlightedMatch(t *testing.T) {
 	}
 }
 
+// Space is bound once on the Sessions page, so no second binding can shadow the
+// preview's.
 func TestExactlyOneSpaceBranchInUpdateSessionList(t *testing.T) {
-	src, err := os.ReadFile("model.go")
-	if err != nil {
-		t.Fatalf("read model.go: %v", err)
-	}
-
-	body := extractFuncBody(string(src), "updateSessionList")
-	if body == "" {
-		t.Fatalf("could not locate updateSessionList in model.go")
-	}
-
-	count := strings.Count(body, "tea.KeySpace")
-	if count != 1 {
-		t.Errorf("expected exactly 1 occurrence of tea.KeySpace in updateSessionList (single Space binding invariant), got %d", count)
-	}
-}
-
-func extractFuncBody(src, name string) string {
-	signature := "func (m Model) " + name + "("
-	idx := strings.Index(src, signature)
-	if idx < 0 {
-		return ""
-	}
-	openBrace := strings.Index(src[idx:], "{")
-	if openBrace < 0 {
-		return ""
-	}
-	start := idx + openBrace
-	depth := 0
-	for i := start; i < len(src); i++ {
-		switch src[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				return src[start : i+1]
+	const handler = "updateSessionList"
+	var keys, spaces int
+	for _, source := range sourceguardtest.ParsePackageSources(t, ".", false) {
+		sourceguardtest.ForEachFuncCall(source.File, func(funcName string, call *ast.CallExpr) bool {
+			if funcName != handler || sourceguardtest.CalleeName(call) != "keyIsCode" {
+				return true
 			}
-		}
+			keys++
+			if isSelector(call.Args[1], "tea", "KeySpace") {
+				spaces++
+			}
+			return true
+		})
 	}
-	return ""
+	if keys == 0 {
+		t.Fatalf("%s asks for no key by its code; the scan read nothing", handler)
+	}
+	if spaces != 1 {
+		t.Errorf("%s asks for tea.KeySpace %d times, want exactly one", handler, spaces)
+	}
 }
