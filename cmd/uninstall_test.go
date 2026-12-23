@@ -146,8 +146,8 @@ func TestUninstall(t *testing.T) {
 		})
 	}
 
-	// Decision 68: a saver whose daemon speaks a zmx protocol Portal can't
-	// use can't be read to stop, and is ended as the bootstrap ends one.
+	// A saver whose daemon speaks a zmx protocol Portal can't use can't be
+	// read to stop, and is ended as the bootstrap ends one.
 	t.Run("a saver it can't read for its daemon's protocol is ended, and reported stopped", func(t *testing.T) {
 		daemon := &daemonFake{isUnusable: true}
 		withUninstallDeps(t, UninstallDeps{Saver: &stopperFake{err: refused}, Daemon: daemon})
@@ -223,8 +223,8 @@ func TestUninstall(t *testing.T) {
 		}
 	})
 
-	// Decision 68: the judgement and the end hold saver.lock as the stop
-	// does, so neither can reach a saver a bootstrap makes meanwhile.
+	// The judgement and the end hold saver.lock as the stop does, so neither
+	// can reach a saver a bootstrap makes meanwhile.
 	t.Run("unstaged, it judges and ends a saver it can't stop under saver.lock", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Setenv("PORTAL_STATE_DIR", dir)

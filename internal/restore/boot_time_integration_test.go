@@ -11,8 +11,9 @@ import (
 	"github.com/leeovery/portal/internal/state"
 )
 
-// decisions 55 and 58, through state's boot-time seam, which an integration
-// build reads from BootTimeEnv.
+// Whether restore makes an entry again turns on the boot it was made in, read
+// through state's boot-time seam, which an integration build takes from
+// BootTimeEnv.
 func TestRestore_JudgesEachEntryByTheBoot(t *testing.T) {
 	before, since := entry(t, "before"), entry(t, "since")
 	before.CreatedAt, since.CreatedAt = booted.Add(-time.Hour), booted.Add(time.Hour)

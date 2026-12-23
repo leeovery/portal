@@ -275,9 +275,8 @@ func TestClaim(t *testing.T) {
 		}
 	})
 
-	// decisions 32 and 74: a mint, rename, hook set or saver claim never
-	// records an entry no restore could make again, nor one no drop could
-	// remove.
+	// A mint, rename, hook set or saver claim never records an entry no
+	// restore could make again, nor one no drop could remove.
 	for name, c := range map[string]struct {
 		name    string
 		created time.Time
@@ -444,9 +443,9 @@ func TestLookupLive(t *testing.T) {
 func TestRestored(t *testing.T) {
 	saved := keeping(beforeBoot, 1717)
 
-	// decision 72: an entry recording a creation of this boot no longer may
-	// predate it, so the mark alone keeps it from a drop until the session's
-	// helper finishes the restore.
+	// An entry recording a creation of this boot no longer may predate it, so
+	// the mark alone keeps it from a drop until the session's helper finishes
+	// the restore.
 	t.Run("it records the new creation, owed until its helper finishes, and keeps everything else", func(t *testing.T) {
 		idx := sessionindex.IndexOf([]sessionindex.Entry{saved, {Name: "b", Label: "Beta"}})
 
@@ -598,7 +597,7 @@ func TestRestored(t *testing.T) {
 	})
 }
 
-// decision 72: a restore completes at its helper's claim, and only there.
+// A restore completes at its helper's claim, and only there.
 func TestHydrated(t *testing.T) {
 	t.Run("the owed entry recording the creation is owed no more", func(t *testing.T) {
 		dir := t.TempDir()

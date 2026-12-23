@@ -94,8 +94,8 @@ func runOpen(args ...string) error {
 	return rootCmd.Execute()
 }
 
-// decision 78: x <name> brings back a saved session that isn't live, and
-// -s/--session reaches it too.
+// x <name> brings back a saved session that isn't live, and -s/--session
+// reaches it too.
 func TestOpen_KeptSession(t *testing.T) {
 	for form, target := range map[string][]string{"bare": {"work"}, "pinned": {"-s", "work"}} {
 		t.Run(form+": it is brought back, then attached", func(t *testing.T) {
@@ -292,8 +292,8 @@ func TestOpen_KeptSession(t *testing.T) {
 	})
 }
 
-// decision 78: a kept name among several targets opens in a window of its
-// own, whose open --session brings it back, as the trigger's connect does.
+// A kept name among several targets opens in a window of its own, whose open
+// --session brings it back, as the trigger's connect does.
 func TestOpenBurst_KeptSession(t *testing.T) {
 	t.Run("pre-flight brings nothing back, giving a kept name an attach surface, and the trigger's verdict", func(t *testing.T) {
 		o := stageKeptOpen(t, []string{"api"}, []string{"work"}, nil, answer(restore.BroughtBack, nil))

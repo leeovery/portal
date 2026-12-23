@@ -58,7 +58,7 @@ func assertNoKeptLine(t *testing.T, deps *DoctorDeps) {
 	}
 }
 
-// decision 78: doctor names the saved sessions x <name> can bring back.
+// Doctor names the saved sessions x <name> can bring back.
 func TestDoctorKeptSessions(t *testing.T) {
 	t.Run("it names each kept session, in the index's order, saying what they are and how to bring one back", func(t *testing.T) {
 		deps := keptDoctorDeps(t, []string{"api"},
@@ -86,8 +86,8 @@ func TestDoctorKeptSessions(t *testing.T) {
 		assertCheck(t, got, checkInfo, "work — saved but not running, back at the next restore; x <name> brings one back now")
 	})
 
-	// decision 58: with no saver running, the next bootstrap marks every saved
-	// session not live owed.
+	// With no saver running, the next bootstrap marks every saved session not
+	// live owed.
 	t.Run("with no saver running it names every saved session not live, Portal's own aside", func(t *testing.T) {
 		deps := keptDoctorDeps(t, []string{"api"},
 			sessionindex.Entry{Name: "notes", CreatedAt: savedBeforeBoot},

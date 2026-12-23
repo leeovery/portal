@@ -29,8 +29,8 @@ func recordBytes(t *testing.T, o ZmxDirOwner) []byte {
 	return data
 }
 
-// decision 76: a state directory belongs to the one zmx directory the first
-// bootstrap that finds no record ran against.
+// A state directory belongs to the one zmx directory the first bootstrap that
+// finds no record ran against.
 func TestZmxDirOwner(t *testing.T) {
 	t.Run("the first claim records the zmx directory, canonical", func(t *testing.T) {
 		zmxDir := t.TempDir()

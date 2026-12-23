@@ -322,7 +322,7 @@ func TestHydrate_EndsTheSessionsRestore(t *testing.T) {
 		}
 	})
 
-	// decision 72: a restore completes at its helper's claim, and at no other.
+	// A restore completes at its helper's claim, and at no other.
 	t.Run("its claim repays the entry restore left owed, once it has replayed", func(t *testing.T) {
 		w := newHydrateWorld(t)
 		w.seedIndex(t, w.restored())

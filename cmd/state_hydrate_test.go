@@ -404,8 +404,8 @@ func (w *hydrateWorld) assertRestoreUnfinished(t *testing.T, exec *stubExecShell
 	}
 }
 
-// decision 73: a transcript that can't be replayed is kept for the next
-// restore, and the session says so in one line.
+// A transcript that can't be replayed is kept for the next restore, and the
+// session says so in one line.
 func TestHydrate_TranscriptUnreadable(t *testing.T) {
 	t.Run("a missing transcript writes nothing, keeps nothing and ends the restore as any other", func(t *testing.T) {
 		w := newHydrateWorld(t)

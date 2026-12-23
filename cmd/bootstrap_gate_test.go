@@ -105,8 +105,8 @@ func TestProductionGate_ASaverDaemonPIDDoesntNameOwesTheBootstrap(t *testing.T) 
 	}
 }
 
-// Decision 67: the restoring flag covers restore's creates alone. The latch,
-// removed before a bootstrap's first change, records one unfinished.
+// The restoring flag covers restore's creates alone. The latch, removed before
+// a bootstrap's first change, records one unfinished.
 func TestProductionGate_RaisedRestoringFlagOwesNoBootstrap(t *testing.T) {
 	_, dir := productionGate(t, true, true)
 	if err := state.Restoring.Set(dir); err != nil {

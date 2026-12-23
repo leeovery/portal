@@ -64,8 +64,8 @@ func TestGateOwed(t *testing.T) {
 		})
 	}
 
-	// Decision 67: restoring covers restore's creates alone. The latch, removed
-	// before a bootstrap's first change, is what records one unfinished.
+	// Restoring covers restore's creates alone. The latch, removed before a
+	// bootstrap's first change, is what records one unfinished.
 	t.Run("the restoring flag raised owes none, with the latch current", func(t *testing.T) {
 		dir := latched(t, running)
 		if err := state.Restoring.Set(dir); err != nil {
@@ -88,8 +88,8 @@ func TestGateOwed(t *testing.T) {
 		}
 	})
 
-	// decision 76: a warm command against another zmx directory's state would
-	// record its mints in that state's index.
+	// A warm command against another zmx directory's state would record its
+	// mints in that state's index.
 	for name, check := range map[string]func() error{
 		"a state directory of another zmx directory": func() error { return &OtherZmxDirError{StateDir: "/s", Recorded: "/z", Using: "/y"} },
 		"a zmx directory record it can't read":       func() error { return errBoom },
