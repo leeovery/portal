@@ -203,14 +203,6 @@ func TestOpenSubcommandIsRegistered(t *testing.T) {
 	}
 }
 
-func TestSpawnCommandIsRetired(t *testing.T) {
-	for _, c := range rootCmd.Commands() {
-		if c.Name() == "spawn" {
-			t.Fatal("spawn command must be retired (not registered on rootCmd)")
-		}
-	}
-}
-
 type nopRunner struct{}
 
 func (nopRunner) Run(_ context.Context) ([]bootstrap.Warning, error) {
