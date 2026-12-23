@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.5] - 2026-12-23
+
+🔧 Changed
+
+- The picker uses no CPU while idle and draws changes sooner.
+- Start-up warnings stay in the picker until you press Esc, instead of clearing on their own.
+- Logs are easier to read — frequently run commands such as `current` and `hook list` log their start and exit only on failure, failed commands record their error, and removed hooks record their command.
+- Mistyped commands, flags and arguments now exit with code 2 as usage errors, before anything runs.
+
+🗑️ Removed
+
+- The `scripts/install.sh` installer is gone — install with `brew install leeovery/tools/portal`.
+
+🐛 Fixed
+
+- Sessions are no longer lost when a shutdown stalls or signals the background saver twice — it now waits two minutes before forgetting a missing session and keeps what it has saved.
+- After a crash takes many sessions down at once, the next start restores them without needing a reboot.
+- An unreadable `sessions.json` no longer risks your saved sessions — Portal warns you and tries the restore again on the next command.
+- Saved scrollback that loses its session record is now kept for 30 days rather than deleted right away, unless you closed the session or a newer save replaced it.
+- A `projects.json` or aliases file that Portal can't read is no longer overwritten, and `doctor` and the picker tell you what's wrong with your projects.
+- Renamed projects keep their name when you start a new session in them.
+- Attaching to a session that has just ended no longer creates an empty one in its place.
+- A terminal that stalls while detaching no longer delays later attaches.
+- The picker's cursor stays with its session through refreshes, kills and filtering, and late-loading data no longer moves you once you've started using it.
+- Failed project, alias and tag edits now say why, and a failed tag or alias change no longer loses the old value.
+- Dead sessions are no longer listed as running.
+- Opening several sessions at once now tells a session that isn't answering apart from one that's gone, and opens nothing in either case.
+- Session names and alias keys containing pattern characters such as `*` or `[` now match exactly before being treated as patterns.
+- A session restored on demand is no longer left unsaved because it was once waiting at its resume panel.
+- Previews no longer crash on unusually long text styling.
+- Prompts, warnings, empty screens and `doctor` are more accurate, including the right log path, the zmx version you need, and what deleting a project keeps.
+
 ## [1.1.4] - 2026-12-23
 
 Previewing a session that's waiting to resume now shows what was saved from it, never the resume panel.
