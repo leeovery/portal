@@ -77,8 +77,10 @@ func (d *drops) judge(idx *sessionindex.Index, l listing, rule sessionindex.Rule
 // recording a creation of this boot, older than the listing, of a session not
 // Portal's own, and owed no restore. One that may predate the boot, or is
 // owed a restore, is kept for the next bootstrap to restore, and one created
-// since the listing was taken is newer than it. A held entry the index no
-// longer records with the creation it was held at is let go.
+// since the listing was taken is newer than it. The hydrating flag plays no
+// part: the owed mark and the boot already keep every unfinished restore, and
+// a flag stuck up must not bring back a session the user closed. A held entry
+// the index no longer records with the creation it was held at is let go.
 func (d *drops) judged(idx *sessionindex.Index, l listing, rule sessionindex.Rule) []sessionindex.Entry {
 	held := map[string]sessionindex.Entry{}
 	var judged []sessionindex.Entry

@@ -9,7 +9,8 @@ type ExecutableResolver func() (string, error)
 // WindowEnvironment is what every window's portal is started with: whatever
 // the opener resolved its sessions, state, config and logging by. A window's
 // shell starts from the terminal's own environment, which need not match the
-// opener's, so whatever is not carried can resolve elsewhere.
+// opener's (Ghostty's bash -lc reads no zsh rc), so whatever is not carried
+// can resolve elsewhere.
 type WindowEnvironment struct {
 	// Unset are the variables the opener doesn't have set.
 	Unset []string
@@ -28,8 +29,13 @@ type WindowEnv func() (WindowEnvironment, error)
 var windowStripped = []string{"ZMX_SESSION", "TMUX", "TMUX_PANE"}
 
 // composeOpenArgv unsets windowStripped and env's Unset, and sets env's Set,
-// before running the window's portal. exePath is the running binary rather than a PATH lookup, so
-// each window runs the same version of Portal as its opener.
+// before running the window's portal. exePath is the path the opener was
+// exec'd by, as os.Executable gives it, rather than a PATH lookup, so a window
+// runs the opener's install of Portal. Darwin leaves a symlink there
+// unresolved: on a Homebrew install it is /opt/homebrew/bin/portal, so a
+// picker still running after an upgrade spawns the new binary, which is
+// harmless, where the versioned path behind the link would be gone after a
+// brew cleanup.
 func composeOpenArgv(exePath string, env WindowEnvironment, surface Surface, batch, token string, command []string) []string {
 	targetFlag := "--session"
 	if surface.Kind == SurfaceMint {
