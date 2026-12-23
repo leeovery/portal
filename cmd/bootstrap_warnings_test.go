@@ -139,7 +139,7 @@ func TestStageBootstrapWarningsOnModel(t *testing.T) {
 	t.Run("non-empty sink stages converted warnings on model", func(t *testing.T) {
 		bootstrapWarnings = &BootstrapWarningsSink{}
 		bootstrapWarnings.Add(bootstrap.SaverDownWarning())
-		bootstrapWarnings.Add(bootstrap.CorruptSessionsJSONWarning())
+		bootstrapWarnings.Add(bootstrap.CorruptSessionsJSONWarning("/scratch/state/portal.log"))
 		m := tui.New(fakePickerLister())
 
 		stageBootstrapWarningsOnModel(&m)
@@ -149,7 +149,7 @@ func TestStageBootstrapWarningsOnModel(t *testing.T) {
 			t.Fatalf("PendingBootstrapWarnings len = %d, want 2", len(got))
 		}
 		wantFirst := bootstrap.SaverDownWarning().Lines
-		wantSecond := bootstrap.CorruptSessionsJSONWarning().Lines
+		wantSecond := bootstrap.CorruptSessionsJSONWarning("/scratch/state/portal.log").Lines
 		if !equalStringSlices(got[0].Lines, wantFirst) {
 			t.Errorf("got[0].Lines = %v, want %v", got[0].Lines, wantFirst)
 		}
@@ -181,7 +181,7 @@ func TestPersistentPreRunE_EmitsWarningsToStderrOnCLIPath(t *testing.T) {
 	runner := &recordingRunner{
 		warnings: []bootstrap.Warning{
 			bootstrap.SaverDownWarning(),
-			bootstrap.CorruptSessionsJSONWarning(),
+			bootstrap.CorruptSessionsJSONWarning("/scratch/state/portal.log"),
 		},
 	}
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: runner})
@@ -201,7 +201,7 @@ func TestPersistentPreRunE_EmitsWarningsToStderrOnCLIPath(t *testing.T) {
 		"Portal save daemon failed to start — sessions won't be captured.",
 		"Run `portal doctor` for details.",
 		"Portal state file unusable — restoration skipped; it will try again on the next command.",
-		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+		"Check `portal doctor` or /scratch/state/portal.log.",
 	}
 	for _, want := range wantLines {
 		if !strings.Contains(got, want+"\n") {

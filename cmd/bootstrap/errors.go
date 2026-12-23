@@ -68,12 +68,18 @@ func UnsupportedCreate(err error) *FatalError {
 // one canonical shape across the import boundary.
 type Warning = warning.Warning
 
+// checkLog sends the user to doctor or the log at logPath, for a cause only
+// the log may hold.
+func checkLog(logPath string) string {
+	return "Check `portal doctor` or " + logPath + "."
+}
+
 // CorruptSessionsJSONWarning covers an unreadable sessions.json as well as an
 // unparseable one: restore is left for the next command.
-func CorruptSessionsJSONWarning() Warning {
+func CorruptSessionsJSONWarning(logPath string) Warning {
 	return Warning{Lines: []string{
 		"Portal state file unusable — restoration skipped; it will try again on the next command.",
-		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+		checkLog(logPath),
 	}}
 }
 
@@ -97,23 +103,23 @@ func UnjudgedWarning() Warning {
 
 // OwedUnmarkedWarning is a bootstrap that found no saver and couldn't record
 // the sessions owed a restore, so restore is left for the next command.
-func OwedUnmarkedWarning() Warning {
+func OwedUnmarkedWarning(logPath string) Warning {
 	return Warning{Lines: []string{
 		"Portal couldn't record which sessions to restore — restoration skipped; it will try again on the next command.",
-		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+		checkLog(logPath),
 	}}
 }
 
 // UnrestoredWarning counts the saved sessions a restore couldn't make again,
 // whose entries it keeps for the next to retry.
-func UnrestoredWarning(n int) Warning {
+func UnrestoredWarning(n int, logPath string) Warning {
 	sessions := "sessions"
 	if n == 1 {
 		sessions = "session"
 	}
 	return Warning{Lines: []string{
 		"Portal couldn't restore " + strconv.Itoa(n) + " saved " + sessions + " — kept for the next restore.",
-		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+		checkLog(logPath),
 	}}
 }
 
@@ -145,18 +151,18 @@ func SaverNotReplacedWarning() Warning {
 
 // BootIDUnreadWarning is a latch that can't be written for want of this
 // boot's id, so every command bootstraps.
-func BootIDUnreadWarning() Warning {
+func BootIDUnreadWarning(logPath string) Warning {
 	return Warning{Lines: []string{
 		"Portal couldn't read this boot's id — it will start in full on every command.",
-		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+		checkLog(logPath),
 	}}
 }
 
 // LatchUnwrittenWarning is a latch that couldn't be written, so the next
 // command bootstraps again.
-func LatchUnwrittenWarning() Warning {
+func LatchUnwrittenWarning(logPath string) Warning {
 	return Warning{Lines: []string{
 		"Portal couldn't record that it has started — it will start in full again on the next command.",
-		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
+		checkLog(logPath),
 	}}
 }

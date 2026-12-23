@@ -39,12 +39,12 @@ func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 		{
 			name:  "a slot names the invalid file",
 			prefs: `{"theme_dark":"nord-frost"}`,
-			want:  "⚠ theme nord-frost (dark) does not resolve: bad colour",
+			want:  "⚠ theme nord-frost (dark) does not resolve: bad colour — canvas = blue",
 		},
 		{
 			name:  "a constant names the invalid file",
 			prefs: `{"theme":"nord-frost"}`,
-			want:  "⚠ theme nord-frost does not resolve: bad colour",
+			want:  "⚠ theme nord-frost does not resolve: bad colour — canvas = blue",
 		},
 	}
 
@@ -79,7 +79,7 @@ func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 
 		out := outBuf.String()
 		want := "" +
-			"  ⚠ theme nord-frost (dark) does not resolve: bad colour\n" +
+			"  ⚠ theme nord-frost (dark) does not resolve: bad colour — canvas = blue\n" +
 			"  11 checks passed · 1 advisory\n"
 		if !strings.HasSuffix(out, want) {
 			t.Errorf("report does not close with the single union line and its summary:\n%s", out)
@@ -93,7 +93,7 @@ func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 		// Only a hand-built value can separate rank-by-field from
 		// rank-by-argument-position: the real producer always sets fromPrefs.
 		file := themeAdvisory{line: "⚠ theme nord-frost: bad colour — canvas = blue", slug: "nord-frost"}
-		unranked := themeAdvisory{line: "⚠ theme nord-frost does not resolve: bad colour", slug: "nord-frost"}
+		unranked := themeAdvisory{line: "⚠ theme nord-frost does not resolve: bad colour — canvas = blue", slug: "nord-frost"}
 
 		requireAdvisoryLines(t, assembleThemeAdvisories([]themeAdvisory{file}, []themeAdvisory{unranked}), file.line, unranked.line)
 	})
@@ -102,7 +102,7 @@ func TestThemeAdvisoryUnion_PersistedLineWins(t *testing.T) {
 func TestThemeAdvisoryUnion_OneParseBehindBothProducers(t *testing.T) {
 	requireDropInSlug(t, "nord-frost")
 
-	const want = "⚠ theme nord-frost does not resolve: bad colour"
+	const want = "⚠ theme nord-frost does not resolve: bad colour — canvas = blue"
 
 	assemble := func(t *testing.T, dir string, disturb func(*testing.T, string)) []themeAdvisory {
 		t.Helper()
@@ -196,7 +196,7 @@ func TestThemeAdvisoryUnion_BothSlotsStayOneLine(t *testing.T) {
 
 	got := requireOneAdvisory(t, unionAdvisoriesFor(t, `{"theme_light":"nord-frost","theme_dark":"nord-frost"}`, dir))
 
-	if want := "⚠ theme nord-frost (both) does not resolve: bad colour"; got.line != want {
+	if want := "⚠ theme nord-frost (both) does not resolve: bad colour — canvas = blue"; got.line != want {
 		t.Errorf("advisory line = %q; want %q", got.line, want)
 	}
 }
@@ -220,7 +220,7 @@ func TestThemeAdvisoryUnion_HandsTheRendererLinesOnly(t *testing.T) {
 	deps := persistedThemeDeps(t, `{"theme_dark":"nord-frost"}`, dir)
 
 	themeBlock := collectThemeAdvisories(deps)
-	if want := []advisory{{line: "⚠ theme nord-frost (dark) does not resolve: bad colour"}}; !slices.Equal(themeBlock, want) {
+	if want := []advisory{{line: "⚠ theme nord-frost (dark) does not resolve: bad colour — canvas = blue"}}; !slices.Equal(themeBlock, want) {
 		t.Fatalf("collected block = %+v; want %+v", themeBlock, want)
 	}
 
@@ -256,7 +256,7 @@ func everyRegionFixture(t *testing.T) (*DoctorDeps, []string) {
 		"⚠ theme file Nord.theme: slug must be lowercase letters, digits and hyphens",
 		"⚠ theme a-missing: missing tokens — missing text.primary",
 		"⚠ theme c-syntax: bad syntax — line 12: duplicate key text.primary",
-		"⚠ theme b-colour (light) does not resolve: bad colour",
+		"⚠ theme b-colour (light) does not resolve: bad colour — canvas = blue",
 		"⚠ theme gone (dark) does not resolve: not found",
 	}
 }
@@ -365,7 +365,7 @@ func TestThemeAdvisoryUnion_CountMatchesRenderedLines(t *testing.T) {
 			name:  "a persisted line covering a file line",
 			prefs: `{"theme_dark":"nord-frost"}`,
 			files: map[string][]byte{"nord-frost.theme": sourceBadColours(t, themeOverride{"canvas", "blue"})},
-			want:  []string{"⚠ theme nord-frost (dark) does not resolve: bad colour"},
+			want:  []string{"⚠ theme nord-frost (dark) does not resolve: bad colour — canvas = blue"},
 		},
 		{
 			name:  "two lines sharing the empty slug",

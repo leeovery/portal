@@ -290,8 +290,8 @@ func TestDiscard(t *testing.T) {
 		if got := rm.AttrString(t, "hook_key"); got != hookstest.SubjectSeedB {
 			t.Errorf("rm hook_key = %q, want %q", got, hookstest.SubjectSeedB)
 		}
-		if rm.HasAttr("value") {
-			t.Errorf("rm record carries value: %+v", rm.Attrs)
+		if got := rm.AttrString(t, "value"); got != "npm start" {
+			t.Errorf("rm value = %q, want the removed command %q", got, "npm start")
 		}
 	})
 

@@ -53,7 +53,7 @@ func themeAdvisoryUnion(deps *DoctorDeps) []themeAdvisory {
 
 // Region order is pinned (directory, files, persisted) and nothing here sorts or
 // iterates a map, so two runs over unchanged inputs render byte-identically. A
-// persisted line drops the same slug's file line: it carries reason and slot too.
+// persisted line drops the same slug's file line: it says the same and the slot too.
 func assembleThemeAdvisories(scanned, persisted []themeAdvisory) []themeAdvisory {
 	covered := persistedSlugs(persisted)
 
@@ -139,8 +139,12 @@ func persistedThemeAdvisory(loader theme.Loader, enumeration theme.Enumeration, 
 		return themeAdvisory{}, false
 	}
 
+	line := fmt.Sprintf(persistedThemeAdvisoryFormat, nomination.slug, persistedThemeSlotSuffix(nomination.slot), rejection.Reason)
+	if detail := rejectionDetail(rejection); detail != "" {
+		line += " — " + detail
+	}
 	return themeAdvisory{
-		line:      fmt.Sprintf(persistedThemeAdvisoryFormat, nomination.slug, persistedThemeSlotSuffix(nomination.slot), rejection.Reason),
+		line:      line,
 		slug:      nomination.slug,
 		fromPrefs: true,
 	}, true

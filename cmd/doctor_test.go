@@ -284,7 +284,7 @@ func TestDoctorZmxBinaryCheck(t *testing.T) {
 
 		got := findCheck(t, diagnose(t, withHealthyRuntime(t, &DoctorDeps{StateDir: t.TempDir(), Zmx: findZmxReadOnly})), "zmx")
 
-		assertCheck(t, got, checkFail, "Portal can't use zmx 0.9.2 at "+binary+": it needs zmx 1.0.0 or later, the first release that speaks the protocol Portal uses. Upgrade zmx.")
+		assertCheck(t, got, checkFail, "Portal can't use zmx 0.9.2 at "+binary+": it needs zmx 1.0.1 or later. Upgrade zmx.")
 	})
 
 	// zmx version makes the directory it is bound to, as the fake does.

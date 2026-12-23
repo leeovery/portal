@@ -265,9 +265,7 @@ func (s *Store) Remove(key string, event Event, via Via) (bool, error) {
 // command the panel put in front of the user or the forget read; an entry
 // holding any other command, whatever its resume mode, is nothing to remove
 // and answers as an absent one does. Otherwise it
-// keeps Remove's contract, but its breadcrumb is filed under op=discard and
-// carries the removed command as value, so the destroyed registration can be
-// copied back out of the log.
+// keeps Remove's contract, but its breadcrumb is filed under op=discard.
 func (s *Store) Discard(key string, event Event, shown string, via Via) (bool, error) {
 	removed, err := s.DiscardEach(event, map[string]string{key: shown}, via)
 	return len(removed) == 1, err
@@ -281,23 +279,22 @@ func (s *Store) Discard(key string, event Event, shown string, via Via) (bool, e
 // WARN.
 func (s *Store) DiscardEach(event Event, shown map[string]string, via Via) ([]string, error) {
 	return s.removeEntries(slices.Sorted(maps.Keys(shown)), event, via, removal{
-		op:         "discard",
-		carryValue: true,
-		matches:    func(key string, r Registration) bool { return r.Command == shown[key] },
+		op:      "discard",
+		matches: func(key string, r Registration) bool { return r.Command == shown[key] },
 	})
 }
 
-// removal is how one route removes an entry: the op its breadcrumbs carry,
-// whether they carry the removed command, and which stored registrations it may
-// remove at all — any, when matches is nil.
+// removal is how one route removes an entry: the op its breadcrumbs carry, and
+// which stored registrations it may remove at all — any, when matches is nil.
 type removal struct {
-	op         string
-	carryValue bool
-	matches    func(key string, r Registration) bool
+	op      string
+	matches func(key string, r Registration) bool
 }
 
 // removeEntries removes the entry for event of each of keys that r allows,
-// under one hold, and reports the keys it removed.
+// under one hold, and reports the keys it removed. Each one's breadcrumb
+// carries the command removed as value, so it can be copied back out of the
+// log.
 func (s *Store) removeEntries(keys []string, event Event, via Via, r removal) ([]string, error) {
 	keys = slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return key == "" })
 	if len(keys) == 0 {
@@ -343,11 +340,7 @@ func (s *Store) removeEntries(keys []string, event Event, via Via, r removal) ([
 	}
 
 	for _, key := range removed {
-		attrs := []any{"op", r.op, "hook_key", key, "via", via.String()}
-		if r.carryValue {
-			attrs = append(attrs, "value", commands[key])
-		}
-		logger.Info(r.op, attrs...)
+		logger.Info(r.op, "op", r.op, "hook_key", key, "value", commands[key], "via", via.String())
 	}
 	return removed, nil
 }
