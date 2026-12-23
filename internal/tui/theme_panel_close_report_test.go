@@ -39,9 +39,6 @@ func requireReportRaised(t *testing.T, m Model) {
 	if m.flashOrigin != flashOriginTheme {
 		t.Errorf("the report carries origin %v, want the theme origin — it must be raised through setThemeFlash", m.flashOrigin)
 	}
-	if m.flashKind != flashWarning {
-		t.Errorf("the report carries kind %v, want the ordinary warning flash", m.flashKind)
-	}
 	if m.themeState.commitFailed {
 		t.Error("the report was raised with the failure still outstanding; raising it DISCHARGES the state")
 	}

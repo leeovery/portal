@@ -123,3 +123,31 @@ func (m *Model) moveSessionCursor(name string) {
 		m.sessionList.Select(i)
 	}
 }
+
+// sizeList sizes l so its page count, and with it whether the pagination row
+// shows, follows from its items and size alone, as a fresh draw's does.
+// bubbles/list budgets that row by the page count it had before the size: one
+// page budgets none, so a resize into paging would keep a row too many and
+// push whatever is under the list off the foot. Sized as one page, then again
+// by the page count that gives, the budget holds the row exactly when it shows.
+func sizeList(l *list.Model, width, height int) {
+	l.Paginator.TotalPages = 1
+	l.SetSize(width, height)
+	l.SetSize(width, height)
+}
+
+// syncPagination re-runs l's pagination at the size it has, so it follows
+// the items l now shows, as a fresh sizeList's would. bubbles/list counts a
+// change of items against the page count it had before, and takes a
+// filter's matches without counting them at all.
+func syncPagination(l *list.Model) {
+	sizeList(l, l.Width(), l.Height())
+}
+
+// filterList filters l to text in the state given, its pagination following
+// the matches.
+func filterList(l *list.Model, text string, state list.FilterState) {
+	l.SetFilterText(text)
+	l.SetFilterState(state)
+	syncPagination(l)
+}

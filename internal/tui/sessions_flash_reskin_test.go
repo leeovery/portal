@@ -59,107 +59,30 @@ func TestWarningFlash_OrangeBarWarningGlyphOnWarningTint(t *testing.T) {
 	}
 }
 
-func TestSuccessFlash_GreenBarSuccessGlyph(t *testing.T) {
-	m := reskinFlashModel("alpha-row")
-	const msg = "session restored"
-	m.setSuccessFlash(msg)
-
-	line := flashBandLine(t, m, msg)
-	stripped := ansi.Strip(line)
-
-	if !strings.HasPrefix(strings.TrimLeft(stripped, " "), noticeBarGlyph) {
-		t.Errorf("success flash must start with the %q left-bar: %q", noticeBarGlyph, stripped)
-	}
-	if !strings.Contains(stripped, flashSuccessGlyph) {
-		t.Errorf("success flash must carry the %q glyph: %q", flashSuccessGlyph, stripped)
-	}
-	if !strings.Contains(stripped, msg) {
-		t.Errorf("success flash must carry the message %q: %q", msg, stripped)
-	}
-
-	if barSeq := tokenFgSeq(t, testDarkTheme(t).StatePositive); !strings.Contains(line, barSeq) {
-		t.Errorf("success flash missing state.positive bar foreground %q:\n%s", barSeq, line)
-	}
-}
-
-func TestFlash_WarningVsSuccessGlyphDistinct(t *testing.T) {
-	if flashWarningGlyph == flashSuccessGlyph {
-		t.Fatalf("warning and success glyphs must differ: both = %q", flashWarningGlyph)
-	}
-
-	warnM := reskinFlashModel("alpha-row")
-	warnM.setFlash("a warning")
-	warn := ansi.Strip(flashBandLine(t, warnM, "a warning"))
-	if !strings.Contains(warn, flashWarningGlyph) || strings.Contains(warn, flashSuccessGlyph) {
-		t.Errorf("warning band must carry only %q (not %q): %q", flashWarningGlyph, flashSuccessGlyph, warn)
-	}
-
-	okM := reskinFlashModel("alpha-row")
-	okM.setSuccessFlash("a success")
-	ok := ansi.Strip(flashBandLine(t, okM, "a success"))
-	if !strings.Contains(ok, flashSuccessGlyph) || strings.Contains(ok, flashWarningGlyph) {
-		t.Errorf("success band must carry only %q (not %q): %q", flashSuccessGlyph, flashWarningGlyph, ok)
-	}
-}
-
-func TestFlashKind_DefaultsToWarning(t *testing.T) {
-	var m Model
-	m.setFlash("default kind")
-	if m.flashKind != flashWarning {
-		t.Errorf("setFlash kind = %v, want flashWarning (default)", m.flashKind)
-	}
-	m.setSuccessFlash("ok")
-	if m.flashKind != flashSuccess {
-		t.Fatalf("setup invariant: setSuccessFlash kind = %v, want flashSuccess", m.flashKind)
-	}
-	m.setFlash("back to warning")
-	if m.flashKind != flashWarning {
-		t.Errorf("setFlash after setSuccessFlash kind = %v, want flashWarning (resets to default)", m.flashKind)
-	}
-}
-
-func TestActiveNoticeBand_FlashKindSelectsRole(t *testing.T) {
+func TestActiveNoticeBand_FlashIsAWarning(t *testing.T) {
 	var m Model
 	m.setFlash("warn")
 	if role, _, ok := m.activeNoticeBand(); !ok || role != bandWarning {
 		t.Errorf("warning flash role = %v ok=%v, want bandWarning true", role, ok)
 	}
-	m.setSuccessFlash("done")
-	if role, _, ok := m.activeNoticeBand(); !ok || role != bandSuccess {
-		t.Errorf("success flash role = %v ok=%v, want bandSuccess true", role, ok)
-	}
 }
 
 func TestFlashReskin_NoColor(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		set   func(*Model)
-		glyph string
-	}{
-		{"warning", func(m *Model) { m.setFlash("nocolor warning") }, flashWarningGlyph},
-		{"success", func(m *Model) { m.setSuccessFlash("nocolor success") }, flashSuccessGlyph},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			sessions := []Session{{Name: "alpha-row"}}
-			m := NewModelWithSessions(sessions)
-			m.termWidth = 80
-			m.termHeight = 24
-			m.colourless = true
-			m.applyCanvasMode()
-			tc.set(&m)
+	m := reskinFlashModel("alpha-row")
+	m.colourless = true
+	m.applyCanvasMode()
+	m.setFlash("nocolor warning")
 
-			band := m.renderActiveNoticeBand()
-			stripped := ansi.Strip(band)
-			if !strings.HasPrefix(strings.TrimLeft(stripped, " "), noticeBarGlyph) {
-				t.Errorf("NO_COLOR %s flash must keep the %q bar: %q", tc.name, noticeBarGlyph, stripped)
-			}
-			if !strings.Contains(stripped, tc.glyph) {
-				t.Errorf("NO_COLOR %s flash must keep the %q glyph: %q", tc.name, tc.glyph, stripped)
-			}
-			if band != stripped {
-				t.Errorf("NO_COLOR %s flash must carry no SGR colour sequences; got raw %q", tc.name, band)
-			}
-		})
+	band := m.renderActiveNoticeBand()
+	stripped := ansi.Strip(band)
+	if !strings.HasPrefix(strings.TrimLeft(stripped, " "), noticeBarGlyph) {
+		t.Errorf("NO_COLOR flash must keep the %q bar: %q", noticeBarGlyph, stripped)
+	}
+	if !strings.Contains(stripped, flashWarningGlyph) {
+		t.Errorf("NO_COLOR flash must keep the %q glyph: %q", flashWarningGlyph, stripped)
+	}
+	if band != stripped {
+		t.Errorf("NO_COLOR flash must carry no SGR colour sequences; got raw %q", band)
 	}
 }
 
@@ -167,10 +90,10 @@ func TestFlashReskin_RecomputesListHeight(t *testing.T) {
 	m := reskinFlashModel("alpha-row")
 	_, base := m.SessionListSize()
 
-	m.setSuccessFlash("appear")
+	m.setFlash("appear")
 	_, withBand := m.SessionListSize()
 	if withBand != base-2 {
-		t.Errorf("list height with success band = %d, want %d (band + blank, two rows consumed)", withBand, base-2)
+		t.Errorf("list height with the band = %d, want %d (band + blank, two rows consumed)", withBand, base-2)
 	}
 
 	m.clearFlash()
@@ -181,33 +104,30 @@ func TestFlashReskin_RecomputesListHeight(t *testing.T) {
 }
 
 func TestFlashReskin_AutoClearLifecyclePreserved(t *testing.T) {
-	t.Run("actionable key clears success flash", func(t *testing.T) {
+	t.Run("actionable key clears the flash", func(t *testing.T) {
 		m := reskinFlashModel("alpha-row")
-		m.setSuccessFlash("clear-me")
+		m.setFlash("clear-me")
 		updated, _ := m.updateSessionList(tea.KeyPressMsg{Code: tea.KeyDown})
 		if mm := updated.(Model); mm.flashText != "" {
-			t.Errorf("actionable key must clear the success flash: flashText = %q", mm.flashText)
+			t.Errorf("actionable key must clear the flash: flashText = %q", mm.flashText)
 		}
 	})
-	t.Run("matching tick clears success flash", func(t *testing.T) {
+	t.Run("matching tick clears the flash", func(t *testing.T) {
 		m := reskinFlashModel("alpha-row")
-		m.setSuccessFlash("timeout-me")
+		m.setFlash("timeout-me")
 		updated, _ := m.Update(flashTickMsg{Gen: 1})
 		if mm := updated.(Model); mm.flashText != "" {
-			t.Errorf("matching tick must clear the success flash: flashText = %q", mm.flashText)
+			t.Errorf("matching tick must clear the flash: flashText = %q", mm.flashText)
 		}
 	})
 	t.Run("generation guard drops superseded tick", func(t *testing.T) {
 		m := reskinFlashModel("alpha-row")
 		m.setFlash("first")
-		m.setSuccessFlash("second")
+		m.setFlash("second")
 		updated, _ := m.Update(flashTickMsg{Gen: 1})
 		mm := updated.(Model)
 		if mm.flashText != "second" {
 			t.Errorf("superseded tick must not early-clear: flashText = %q, want %q", mm.flashText, "second")
-		}
-		if mm.flashKind != flashSuccess {
-			t.Errorf("superseded tick must not perturb kind: flashKind = %v, want flashSuccess", mm.flashKind)
 		}
 	})
 }
@@ -225,9 +145,6 @@ func TestBuild_InitialFlashSeedsWarningFlash(t *testing.T) {
 	})
 	if m.flashText != msg {
 		t.Errorf("Build InitialFlash flashText = %q, want %q", m.flashText, msg)
-	}
-	if m.flashKind != flashWarning {
-		t.Errorf("Build InitialFlash flashKind = %v, want flashWarning", m.flashKind)
 	}
 	none := Build(Deps{Lister: lister})
 	if none.flashText != "" {

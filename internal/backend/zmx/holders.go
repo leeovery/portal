@@ -34,12 +34,12 @@ var startingVerbs = map[string]bool{"attach": true, "a": true, "run": true, "r":
 // client whose daemon has died exits on the closed socket. A table that can't
 // be read proves nothing, nor does a process it can't read once args gives up
 // on it whose kernel name contains zmx. Any other process it can't read is
-// skipped (decision 70): under load a scan often catches one mid-exec, and
-// some stay unreadable for seconds, so only a renamed zmx, unreadable that
-// long while its daemon's backlog is full, is miscounted. A scan ctx ends
-// before it is done proves nothing either: a probe's ceiling bounds a whole
-// listing, and a table of many unreadable processes, each read again for a
-// while, would outlast it.
+// skipped: under load a scan often catches one mid-exec, and some stay
+// unreadable for seconds, so only a renamed zmx, unreadable that long while
+// its daemon's backlog is full, is miscounted. A scan ctx ends before it is
+// done proves nothing either: a probe's ceiling bounds a whole listing, and a
+// table of many unreadable processes, each read again for a while, would
+// outlast it.
 func (b *Backend) holders(ctx context.Context, entries []string) (held map[string]error, unread error) {
 	held = map[string]error{}
 	left := slices.Clone(entries)
@@ -111,8 +111,8 @@ func (b *Backend) starters(ctx context.Context) iter.Seq2[starter, error] {
 // candidateArgs reads the listed process p's arguments for a proof, through
 // args: read, once they are; unread, with no error, for a process gone
 // meanwhile, or for one still unreadable whose kernel name has no zmx in it,
-// which is skipped (decision 70); and the read's failure for one whose name
-// has, as a zmx renamed or wrapped may be.
+// which is skipped; and the read's failure for one whose name has, as a zmx
+// renamed or wrapped may be.
 func (b *Backend) candidateArgs(ctx context.Context, p proctable.Process) (args proctable.Args, read bool, err error) {
 	args, err = b.processes.args(ctx, p.PID)
 	switch {
@@ -291,8 +291,8 @@ type daemon struct {
 // of the session name in the Backend's directory: detached, and running it as
 // runsDaemonOf reads its arguments. A detached process it can't read is
 // judged as candidateArgs judges it: one whose kernel name contains zmx
-// proves nothing, and any other is skipped (decision 70), so the proof
-// signals only a process it read whole.
+// proves nothing, and any other is skipped, so the proof signals only a
+// process it read whole.
 func (b *Backend) sessionDaemon(ctx context.Context, name string) (daemon, error) {
 	procs, err := b.processes.list()
 	if err != nil {

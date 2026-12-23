@@ -217,8 +217,8 @@ func TestSaveTranslation_NoOpEvaluatedAtReRead(t *testing.T) {
 		path := seedPrefsFile(t, `{"session_list_mode":"flat","appearance":"dark"}`)
 
 		instance := NewStore(path)
-		if err := NewStore(path).SaveMigrationMarker(); err != nil {
-			t.Fatalf("unexpected SaveMigrationMarker error from the other writer: %v", err)
+		if _, err := NewStore(path).SaveTranslation(""); err != nil {
+			t.Fatalf("unexpected SaveTranslation error from the other writer: %v", err)
 		}
 		before := readRaw(t, path)
 

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -122,4 +123,62 @@ func takenEndedSpec(rows []string, by string, th theme.Theme, colourless bool) d
 
 func renderTakenModalOnClearedCanvas(name, by string, ended bool, width, height int, th theme.Theme, colourless bool) string {
 	return placeModal(destructiveConfirmLayout(takenModalSpec(name, by, ended, th, colourless), th, colourless), 0, width, height, th, colourless)
+}
+
+// Enter takes the session back, attaching it here; Space watches it in the
+// preview, attaching nothing; Esc leaves it where it went, going to the
+// picker, re-read, the cursor still on its row. Every other key is ignored.
+func (m Model) updateTakenModal(msg tea.Msg) (tea.Model, tea.Cmd) {
+	keyMsg, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return m, nil
+	}
+	if m.takenEnded {
+		return m.updateTakenEnded(keyMsg)
+	}
+	switch {
+	case keyIsCode(keyMsg, tea.KeyEnter):
+		name := m.takenSession.Name
+		return m.closeTaken().openSession(name)
+	case keyIsCode(keyMsg, tea.KeySpace):
+		return m.watchTaken()
+	case keyIsCode(keyMsg, tea.KeyEscape):
+		m = m.closeTaken()
+		return m, m.fetchSessionsCmd()
+	}
+	return m, nil
+}
+
+// Once the taken session has ended, Enter and Esc go to the picker, re-read
+// so the session's row is gone, Esc as it does before; q quits, to the shell.
+// Every other key is ignored, so one pressed as the modal turns does nothing
+// it didn't mean.
+func (m Model) updateTakenEnded(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case keyIsCode(keyMsg, tea.KeyEnter), keyIsCode(keyMsg, tea.KeyEscape):
+		m = m.closeTaken()
+		return m, m.fetchSessionsCmd()
+	case isRuneKey(keyMsg, takenKeyQuit):
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+// watchTaken opens the preview on the taken session, which closes back to
+// the modal. With no preview to open, the modal stays.
+func (m Model) watchTaken() (tea.Model, tea.Cmd) {
+	cmd, ok := m.openSessionPreview(m.takenSession)
+	if !ok {
+		return m, nil
+	}
+	m.modal, m.watchingTaken = modalNone, true
+	m.activePage = pagePreview
+	return m, cmd
+}
+
+// closeTaken closes the taken modal, and the watch of it with the modal.
+func (m Model) closeTaken() Model {
+	m.modal, m.watchingTaken, m.takenEnded = modalNone, false, false
+	m.takenSession, m.takenBy = Session{}, ""
+	return m
 }

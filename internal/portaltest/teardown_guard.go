@@ -15,10 +15,6 @@ const teardownGuardBudget = 3 * time.Second
 
 const teardownGuardPollTick = 50 * time.Millisecond
 
-// SaverPIDSource yields the pid of the process the teardown wait must outlive,
-// or ok=false when there is none to wait on.
-type SaverPIDSource func() (pid int, ok bool)
-
 // cleanupT narrows *testing.T to the one method the guard registers through, so
 // the wait itself can be driven without ending a test.
 type cleanupT interface {
@@ -40,17 +36,10 @@ func RegisterStateDirTeardownGuard(t *testing.T, stateDir string) {
 	})
 }
 
-// RegisterStateDirTeardownGuardWithPIDSource is RegisterStateDirTeardownGuard
-// for a fixture whose <stateDir>/daemon.pid does not name the daemon the wait
-// must outlive — one that overwrites the file, or hosts a saver that never
-// wrote it — taking that pid from saverPID instead. The same call-order rule
-// applies, and saverPID is read during cleanup, after the sessions are killed.
-func RegisterStateDirTeardownGuardWithPIDSource(t *testing.T, stateDir string, saverPID SaverPIDSource) {
-	t.Helper()
-	registerTeardownGuard(t, stateDir, saverPID)
-}
-
-func registerTeardownGuard(t cleanupT, stateDir string, saverPID SaverPIDSource) {
+// registerTeardownGuard asks saverPID for the process the wait must outlive
+// during cleanup, once the sessions are killed. Its ok is false when there is
+// none to wait on.
+func registerTeardownGuard(t cleanupT, stateDir string, saverPID func() (pid int, ok bool)) {
 	t.Cleanup(func() {
 		deadline := time.Now().Add(teardownGuardBudget)
 

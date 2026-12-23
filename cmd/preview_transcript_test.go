@@ -148,11 +148,11 @@ func previewedBody(t *testing.T, s backend.Session, history string) string {
 	t.Helper()
 	b := backendtest.New(s)
 	b.SetHistory(s.Name, []byte(history))
-	cfg := defaultTestTUIConfig()
-	cfg.lister = pickerLister{ctx: t.Context(), b: b}
-	cfg.history = b
-	cfg.wireStateReads()
-	m := update(t, buildTUIModel(cfg, pickerLanding{}, nil), tea.WindowSizeMsg{Width: 80, Height: 24})
+	deps := testPickerDeps()
+	deps.Lister = pickerLister{ctx: t.Context(), b: b}
+	deps.History = b
+	wireStateReads(&deps)
+	m := update(t, buildTUIModel(deps, pickerLanding{}, nil), tea.WindowSizeMsg{Width: 80, Height: 24})
 	for _, msg := range drainCmd(t, m.Init()) {
 		m = update(t, m, msg)
 	}

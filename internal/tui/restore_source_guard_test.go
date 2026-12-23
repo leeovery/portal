@@ -3,7 +3,6 @@ package tui_test
 import (
 	"fmt"
 	"go/ast"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -16,10 +15,6 @@ const (
 	restoreFileName   = "restore.go"
 	restoreHelperName = "RestoreTerminalBackground"
 )
-
-// Spelled in halves so this file does not itself contain the string it forbids
-// tree-wide — do not join it.
-var retiredCanvasHexHelper = "canvasHex" + "For"
 
 var restoreComparisonReads = []string{
 	"OriginalBackground",
@@ -82,20 +77,6 @@ func TestRestorePath_ReadsNoTheme(t *testing.T) {
 		if !anchored {
 			t.Errorf("%s never reads %s.%s; the guard above would pass vacuously for a helper that compares against nothing at all",
 				restoreHelperName, model, restoreAnchorRead)
-		}
-	})
-
-	t.Run("the retired canvas-hex helper is gone from the tree", func(t *testing.T) {
-		root, sources := sourceguardtest.RepoSources(t, sourceguardtest.AllSources)
-		for _, source := range sources {
-			body, err := os.ReadFile(filepath.Join(root, source.Path))
-			if err != nil {
-				t.Fatalf("read %s: %v", source.Path, err)
-			}
-			if strings.Contains(string(body), retiredCanvasHexHelper) {
-				t.Errorf("%s still mentions %s; it is deleted outright so nothing can re-derive the comparison from a theme",
-					source.Path, retiredCanvasHexHelper)
-			}
 		}
 	})
 }

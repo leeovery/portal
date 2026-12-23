@@ -46,8 +46,8 @@ func stateWriters() map[string]stateWriter {
 	}
 }
 
-// decision 76: a command that skips the bootstrap yet writes state makes the
-// bootstrap gate's zmx dir check itself, recording nothing.
+// A command that skips the bootstrap yet writes state makes the bootstrap
+// gate's zmx dir check itself, recording nothing.
 func TestExemptStateWritersJudgeTheZmxDir(t *testing.T) {
 	for name, writer := range stateWriters() {
 		t.Run(name+" refuses a state dir of another zmx dir, writing nothing", func(t *testing.T) {

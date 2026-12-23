@@ -43,7 +43,6 @@ func TestPickerQuitFromItsLoadingPage_UnwindsTheBootstrap(t *testing.T) {
 // stageGate stages runner as the bootstrap, owed as the gate answers.
 func stageGate(t *testing.T, runner *recordingRunner, owed bool) {
 	t.Helper()
-	resetBootstrapOnce(t)
 	withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
 	withBootstrapDeps(t, BootstrapDeps{
 		Owed:         func(context.Context) bool { return owed },

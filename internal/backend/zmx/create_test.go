@@ -507,10 +507,10 @@ func TestCreateRefusesASessionOfAnotherProtocol(t *testing.T) {
 		}
 	})
 
-	// decision 80: zmx kill is the refusal's only end. A signal's proof of
-	// which daemon this Create made can be fooled into reaching a session
-	// Portal didn't make, so one the kill can't end is left, and no process
-	// is even looked for.
+	// zmx kill is the refusal's only end. A signal's proof of which daemon
+	// this Create made can be fooled into reaching a session Portal didn't
+	// make, so one the kill can't end is left, and no process is even looked
+	// for.
 	t.Run("one zmx kill can't end is left, nothing signalled, the refusal saying so", func(t *testing.T) {
 		dir := socketDir(t)
 		killed := filepath.Join(t.TempDir(), "killed")

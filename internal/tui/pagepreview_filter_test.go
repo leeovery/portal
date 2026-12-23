@@ -1,11 +1,12 @@
 package tui
 
 import (
-	"os"
-	"strings"
+	"go/ast"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/leeovery/portal/internal/sourceguardtest"
 )
 
 func keyRune(r rune) tea.KeyPressMsg {
@@ -154,45 +155,31 @@ func TestSpaceAfterEnterCommitOpensPreviewOnHighlightedMatch(t *testing.T) {
 	}
 }
 
+// Space is bound once on the Sessions page, so no second binding can shadow the
+// preview's.
 func TestExactlyOneSpaceBranchInUpdateSessionList(t *testing.T) {
-	src, err := os.ReadFile("model.go")
-	if err != nil {
-		t.Fatalf("read model.go: %v", err)
-	}
-
-	body := extractFuncBody(string(src), "updateSessionList")
-	if body == "" {
-		t.Fatalf("could not locate updateSessionList in model.go")
-	}
-
-	count := strings.Count(body, "tea.KeySpace")
-	if count != 1 {
-		t.Errorf("expected exactly 1 occurrence of tea.KeySpace in updateSessionList (single Space binding invariant), got %d", count)
-	}
-}
-
-func extractFuncBody(src, name string) string {
-	signature := "func (m Model) " + name + "("
-	idx := strings.Index(src, signature)
-	if idx < 0 {
-		return ""
-	}
-	openBrace := strings.Index(src[idx:], "{")
-	if openBrace < 0 {
-		return ""
-	}
-	start := idx + openBrace
-	depth := 0
-	for i := start; i < len(src); i++ {
-		switch src[i] {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth == 0 {
-				return src[start : i+1]
+	const handler = "updateSessionList"
+	var found bool
+	var spaces int
+	for _, source := range sourceguardtest.ParsePackageSources(t, ".", false) {
+		for _, decl := range source.File.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Name.Name != handler {
+				continue
 			}
+			found = true
+			ast.Inspect(fn, func(n ast.Node) bool {
+				if sel, ok := n.(*ast.SelectorExpr); ok && isSelector(sel, "tea", "KeySpace") {
+					spaces++
+				}
+				return true
+			})
 		}
 	}
-	return ""
+	if !found {
+		t.Fatalf("no %s in the package; the scan read nothing", handler)
+	}
+	if spaces != 1 {
+		t.Errorf("%s names tea.KeySpace %d times, want exactly one", handler, spaces)
+	}
 }

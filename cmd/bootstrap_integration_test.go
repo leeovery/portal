@@ -481,8 +481,8 @@ func TestConcurrentColdBootstrapsRestoreOnceAgainstZmx(t *testing.T) {
 	}
 }
 
-// Decision 58: the bootstrap brings back every session of this boot when no
-// saver ran to see them end, and none a running saver saw end.
+// The bootstrap brings back every session of this boot when no saver ran to
+// see them end, and none a running saver saw end.
 func TestBootstrapAfterTheSaverEndedAgainstZmx(t *testing.T) {
 	t.Run("a logout ending the saver and the sessions brings this boot's back", func(t *testing.T) {
 		w, ended := loggedOut(t, 1)
@@ -519,10 +519,9 @@ func TestBootstrapAfterTheSaverEndedAgainstZmx(t *testing.T) {
 	})
 }
 
-// Decision 76: a state dir belongs to the zmx dir its first bootstrap ran
-// against. A run against another finds no saver there, and would mark every
-// saved session owed and restore it into that dir, so it is refused with
-// nothing changed.
+// A state dir belongs to the zmx dir its first bootstrap ran against. A run
+// against another finds no saver there, and would mark every saved session
+// owed and restore it into that dir, so it is refused with nothing changed.
 func TestBootstrapRefusesAnotherZmxDirAgainstZmx(t *testing.T) {
 	w := newBootWorld(t)
 	w.save(t, "proj-saved")
@@ -584,9 +583,9 @@ func TestBootstrapRecordsAMissingZmxDirAgainstZmx(t *testing.T) {
 	w.awaitNoFlags(t)
 }
 
-// Decision 62: a session a restore after a logout can't make again stays
-// owed, which no saver drops, until a bootstrap brings it back. Restore's
-// retries run their real budget out here.
+// A session a restore after a logout can't make again stays owed, which no
+// saver drops, until a bootstrap brings it back. Restore's retries run their
+// real budget out here.
 func TestBootstrapKeepsWhatItCouldNotRestoreAgainstZmx(t *testing.T) {
 	w, ended := loggedOut(t, 1)
 	made := ended[0]
@@ -628,10 +627,10 @@ func TestBootstrapKeepsWhatItCouldNotRestoreAgainstZmx(t *testing.T) {
 	}
 }
 
-// Decisions 72 and 73: a restored session whose helper can't replay its
-// transcript keeps its hydrating flag, so its entry stays owed and its
-// transcript named. Closed by the user, it is never dropped, its transcript
-// and hook are kept, and the next bootstrap brings it back.
+// A restored session whose helper can't replay its transcript keeps its
+// hydrating flag, so its entry stays owed and its transcript named. Closed by
+// the user, it is never dropped, its transcript and hook are kept, and the
+// next bootstrap brings it back.
 func TestRestoreWhoseReplayFailedAgainstZmx(t *testing.T) {
 	w, ended := loggedOut(t, 1)
 	made := ended[0]
@@ -788,10 +787,9 @@ func holdSaverLock(t *testing.T, dir string) (release func()) {
 	return func() { _ = f.Close() }
 }
 
-// Decision 67: a bootstrap removes the latch before its first change and
-// writes it only once it has finished, so an interrupt anywhere leaves the
-// next command to finish the work; the restoring flag covers restore's
-// creates alone.
+// A bootstrap removes the latch before its first change and writes it only
+// once it has finished, so an interrupt anywhere leaves the next command to
+// finish the work; the restoring flag covers restore's creates alone.
 func TestInterruptedBootstrapAgainstZmx(t *testing.T) {
 	t.Run("interrupted before the owed marks, the next command marks them and restores", func(t *testing.T) {
 		w, ended := loggedOut(t, 1)
@@ -1018,9 +1016,9 @@ func TestBootstrapAfterZmxDaemonsDiedAgainstZmx(t *testing.T) {
 	})
 }
 
-// Decision 67: a bootstrap that can't judge the saver, as when its probes
-// time out under load, leaves the saver saving, the missing latch alone owing
-// the next command the bootstrap.
+// A bootstrap that can't judge the saver, as when its probes time out under
+// load, leaves the saver saving, the missing latch alone owing the next
+// command the bootstrap.
 func TestSlowProbesLeaveTheSaverSavingAgainstZmx(t *testing.T) {
 	w := newBootWorld(t)
 	w.portal(t, "list")

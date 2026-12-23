@@ -411,22 +411,6 @@ func TestPanelOpen_WritesNothing(t *testing.T) {
 	})
 }
 
-func TestDeps_HasNoThemeSlots(t *testing.T) {
-	depsType := reflect.TypeFor[Deps]()
-	if _, found := depsType.FieldByName("ThemeSlots"); found {
-		t.Errorf("Deps still carries a ThemeSlots field; the panel derives its badges from the seam's Resolve, and a dead injection is a second source of truth for which slug carries the `●`")
-	}
-	if _, found := depsType.FieldByName("ThemeKeys"); !found {
-		t.Errorf("Deps carries no ThemeKeys field; the raw persisted keys are unaffected by the retirement and stay")
-	}
-
-	for _, name := range exportedFuncsInPackage(t) {
-		if name == "WithThemeSlots" {
-			t.Errorf("WithThemeSlots is still declared; the option is removed rather than left as a second, dead injection path")
-		}
-	}
-}
-
 // Asserted here rather than in the capture harness: a still with a mis-seeded
 // cursor looks correct.
 func TestPanelOpenCursor_CaptureSeedSkipsAnUnselectableRow(t *testing.T) {

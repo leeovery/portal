@@ -56,12 +56,6 @@ const (
 	multiSelectCancelLabel  = "cancel"
 )
 
-const multiSelectFooterText = multiSelectNavGlyph + footerKeyLabelGap + multiSelectNavLabel +
-	footerEntrySeparator + multiSelectToggleGlyph + footerKeyLabelGap + multiSelectToggleLabel +
-	footerEntrySeparator + multiSelectPreviewGlyph + footerKeyLabelGap + multiSelectPreviewLabel +
-	footerEntrySeparator + multiSelectOpenGlyph + footerKeyLabelGap + multiSelectOpenLabel +
-	footerEntrySeparator + multiSelectCancelGlyph + footerKeyLabelGap + multiSelectCancelLabel
-
 func multiSelectFooterEntries(th theme.Theme) []filterFooterEntry {
 	return []filterFooterEntry{
 		{Key: []keyGlyph{{multiSelectNavGlyph, th.AccentKey}}, Label: multiSelectNavLabel},

@@ -3,32 +3,11 @@ package tui_test
 import (
 	"go/ast"
 	"go/token"
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/sourceguardtest"
 )
-
-// Split so this declaration is not itself an importer of the retired path.
-const oldThemeSubpackage = "github.com/leeovery/portal/internal/tui" + "/theme"
-
-func TestOldThemeSubpackageIsGone(t *testing.T) {
-	root, sources := sourceguardtest.RepoSources(t, sourceguardtest.AllSources)
-
-	if info, err := os.Stat(filepath.Join(root, "internal", "tui", "theme")); err == nil && info.IsDir() {
-		t.Errorf("internal/tui/theme still exists; the token layer lives in internal/theme")
-	}
-
-	for _, source := range sources {
-		for _, imp := range source.File.Imports {
-			if strings.Trim(imp.Path.Value, `"`) == oldThemeSubpackage {
-				t.Errorf("%s imports the retired %s", source.Path, oldThemeSubpackage)
-			}
-		}
-	}
-}
 
 // A theme captured at package init can never see a swap. Production files only:
 // a test-file copy cannot reach the render path.

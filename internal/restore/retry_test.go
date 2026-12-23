@@ -18,9 +18,9 @@ import (
 	"github.com/leeovery/portal/internal/state"
 )
 
-// decision 72: zmx reports a session made before its daemon has the session's
-// pty, so a Create that returns no creation may have made nothing. Restore
-// asks again a probe's ceiling on before it counts the session.
+// zmx reports a session made before its daemon has the session's pty, so a
+// Create that returns no creation may have made nothing. Restore asks again a
+// probe's ceiling on before it counts the session.
 func TestRestore_UnconfirmedCreate(t *testing.T) {
 	// unconfirmed is a Create that reports the session made, by its name
 	// alone, having done make, if given, to the backend.
@@ -159,8 +159,8 @@ func TestRestore_UnconfirmedCreate(t *testing.T) {
 	})
 }
 
-// decision 73: restore tries again, within one fixed budget, each session its
-// first pass failed for a reason that may pass.
+// Restore tries again, within one fixed budget, each session its first pass
+// failed for a reason that may pass.
 func TestRestore_Retries(t *testing.T) {
 	t.Run("a failure that clears is restored on a retry, after every session's first try, warned of once", func(t *testing.T) {
 		w := newWorld(t)
@@ -232,8 +232,8 @@ func TestRestore_Retries(t *testing.T) {
 		}
 	})
 
-	// decision 72, amended: restore never raises a flag on a name unless a
-	// lookup has just found no session there.
+	// Restore never raises a flag on a name unless a lookup has just found no
+	// session there.
 	t.Run("a retry whose lookup can't tell raises nothing, so a flag the helper lowered stays down", func(t *testing.T) {
 		w := newWorld(t)
 		saved := entry(t, "work")
@@ -728,10 +728,9 @@ func TestRestore_CountsWhatTheListingsShow(t *testing.T) {
 	})
 }
 
-// decision 75: a Create the backend refuses as a session of a protocol Portal
-// doesn't support stops the retries as it stops the first pass, since every
-// Create after it would make another, and the refused name is never looked up
-// again.
+// A Create the backend refuses as a session of a protocol Portal doesn't
+// support stops the retries as it stops the first pass, since every Create
+// after it would make another, and the refused name is never looked up again.
 func TestRestore_RetriesStopOnASessionOfAnUnsupportedProtocol(t *testing.T) {
 	second := time.Second
 	for name, tc := range map[string]struct {

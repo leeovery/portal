@@ -488,7 +488,7 @@ func TestEndDaemon_WaitsForADaemonGoneByItsSecondRead(t *testing.T) {
 
 // Under load the proof's scan catches processes unreadable, such as helpd, as
 // it does the holder proof's: an unreadable child of launchd on no terminal
-// keeps the signal back only when the kernel names it zmx (decision 70).
+// keeps the signal back only when the kernel names it zmx.
 func TestEndDaemon_IsKeptFromTheSignalByAnUnreadableProcessOnlyWhenTheKernelNamesItZmx(t *testing.T) {
 	for _, tt := range []struct {
 		command string

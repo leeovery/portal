@@ -124,10 +124,7 @@ func TestAdvisories_NeverInterleave(t *testing.T) {
 
 func TestAdvisories_HostTerminalStaysInCatalog(t *testing.T) {
 	deps := healthyDoctorDeps(t)
-	results, err := runDoctorDiagnosis(t.Context(), deps)
-	if err != nil {
-		t.Fatalf("runDoctorDiagnosis: %v", err)
-	}
+	results := runDoctorDiagnosis(t.Context(), deps)
 	if len(results) < 2 {
 		t.Fatalf("catalog = %+v; want at least the two informational lines", results)
 	}
@@ -223,10 +220,7 @@ func TestAdvisories_NeverDriveExitCode(t *testing.T) {
 		t.Fatalf("Execute err = %v; want nil over an all-passing catalog", err)
 	}
 
-	results, err := runDoctorDiagnosis(t.Context(), deps)
-	if err != nil {
-		t.Fatalf("runDoctorDiagnosis: %v", err)
-	}
+	results := runDoctorDiagnosis(t.Context(), deps)
 	if doctorUnhealthy(results) {
 		t.Fatalf("precondition: the catalog must be all-passing, got %+v", results)
 	}
@@ -249,10 +243,7 @@ func TestAdvisories_FailingCheckAndAdvisoriesShareOneSummary(t *testing.T) {
 		t.Fatalf("Execute err = %v; want ErrDoctorUnhealthy with zmx missing", err)
 	}
 
-	results, err := runDoctorDiagnosis(t.Context(), deps)
-	if err != nil {
-		t.Fatalf("runDoctorDiagnosis: %v", err)
-	}
+	results := runDoctorDiagnosis(t.Context(), deps)
 
 	lines := renderedLines(t, results, themeAdvisories(2))
 

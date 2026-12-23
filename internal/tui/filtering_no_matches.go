@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 
 	"charm.land/bubbles/v2/list"
 	"github.com/leeovery/portal/internal/theme"
@@ -38,4 +39,17 @@ func noMatchesFooterEntries(th theme.Theme) []filterFooterEntry {
 
 func renderNoMatchesFooter(width int, th theme.Theme, colourless bool) string {
 	return renderFilterFooter(noMatchesFooterEntries(th), width, th, colourless)
+}
+
+// Preserves the title row byte-for-byte and renders at the body's existing
+// height, so the composed view height is unchanged.
+func (m Model) replaceListBodyWithNoMatches(listView string) string {
+	bodyHeight := max(
+		m.sessionList.Height()-1, 1)
+	body := renderNoMatchesBody(m.sessionList.FilterValue(), m.contentWidth(), bodyHeight, m.themeState.active, m.colourless)
+	idx := strings.IndexByte(listView, '\n')
+	if idx < 0 {
+		return listView + "\n" + body
+	}
+	return listView[:idx+1] + body
 }

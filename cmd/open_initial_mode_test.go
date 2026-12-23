@@ -25,10 +25,10 @@ var keyS = tea.KeyPressMsg{Code: 's', Text: "s"}
 
 func TestBuildTUIModel_InjectsInitialMode(t *testing.T) {
 	t.Run("Flat initial mode paints the plain Sessions title", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
-		cfg.initialMode = prefs.ModeFlat
+		deps := testPickerDeps()
+		deps.InitialMode = prefs.ModeFlat
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if got := m.SessionListTitle(); got != "Sessions" {
 			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions")
@@ -36,10 +36,10 @@ func TestBuildTUIModel_InjectsInitialMode(t *testing.T) {
 	})
 
 	t.Run("By Tag initial mode paints the by-tag title on the first frame", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
-		cfg.initialMode = prefs.ModeByTag
+		deps := testPickerDeps()
+		deps.InitialMode = prefs.ModeByTag
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if got := m.SessionListTitle(); got != "Sessions — by tag" {
 			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions — by tag")
@@ -47,10 +47,10 @@ func TestBuildTUIModel_InjectsInitialMode(t *testing.T) {
 	})
 
 	t.Run("By Project initial mode paints the by-project title", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
-		cfg.initialMode = prefs.ModeByProject
+		deps := testPickerDeps()
+		deps.InitialMode = prefs.ModeByProject
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if got := m.SessionListTitle(); got != "Sessions — by project" {
 			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions — by project")
@@ -61,11 +61,11 @@ func TestBuildTUIModel_InjectsInitialMode(t *testing.T) {
 func TestBuildTUIModel_InjectsPersister(t *testing.T) {
 	t.Run("pressing s persists the advanced mode through the injected persister", func(t *testing.T) {
 		persister := &fakeModePersister{}
-		cfg := defaultTestTUIConfig()
-		cfg.initialMode = prefs.ModeFlat
-		cfg.modePersister = persister
+		deps := testPickerDeps()
+		deps.InitialMode = prefs.ModeFlat
+		deps.ModePersister = persister
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		updated, _ := m.Update(keyS)
 		_ = updated
@@ -78,11 +78,11 @@ func TestBuildTUIModel_InjectsPersister(t *testing.T) {
 	})
 
 	t.Run("tolerates a nil persister without panicking on s", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
-		cfg.initialMode = prefs.ModeFlat
-		cfg.modePersister = nil
+		deps := testPickerDeps()
+		deps.InitialMode = prefs.ModeFlat
+		deps.ModePersister = nil
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		// Must not panic; the toggle still advances in-memory.
 		updated, _ := m.Update(keyS)
@@ -150,11 +150,11 @@ func TestOpenTUI_InitialModeFromPrefs(t *testing.T) {
 		if err != nil {
 			t.Fatalf("loadPrefsStore: %v", err)
 		}
-		cfg := defaultTestTUIConfig()
-		cfg.initialMode = loadInitialModeForTest(t)
-		cfg.modePersister = load.Store
+		deps := testPickerDeps()
+		deps.InitialMode = loadInitialModeForTest(t)
+		deps.ModePersister = load.Store
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 		m.Update(keyS)
 
 		if got := loadInitialModeForTest(t); got != prefs.ModeByProject {

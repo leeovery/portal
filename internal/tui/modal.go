@@ -2,6 +2,7 @@ package tui
 
 import (
 	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -62,4 +63,27 @@ func renderRenameModalOnClearedCanvas(input textinput.Model, oldName string, wid
 func renderEditModalOnClearedCanvas(m Model, width, height int, th theme.Theme, colourless bool) string {
 	layout := m.editModalLayout()
 	return placeModal(layout, m.editModalOffset(layout.room(modalRoom(height))), width, height, th, colourless)
+}
+
+func (m Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if keyMsg, ok := msg.(tea.KeyPressMsg); ok && keyIsCtrlC(keyMsg) {
+		return m, tea.Quit
+	}
+
+	switch m.modal {
+	case modalKillConfirm:
+		return m.updateKillConfirmModal(msg)
+	case modalTaken:
+		return m.updateTakenModal(msg)
+	case modalRename:
+		return m.updateRenameModal(msg)
+	case modalDeleteProject:
+		return m.updateDeleteProjectModal(msg)
+	case modalEditProject:
+		return m.updateEditProjectModal(msg)
+	case modalHelp:
+		return m.updateHelpModal(msg)
+	default:
+		return m, nil
+	}
 }

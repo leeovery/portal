@@ -142,3 +142,12 @@ func renderFilterQueryHeader(query string, width int, th theme.Theme, colourless
 	runWidth := lipgloss.Width(run)
 	return headerPadRight(run, runWidth, w, th, colourless)
 }
+
+// A no-newline listView has no tail, so header is returned bare.
+func replaceHeaderLine(listView, header string) string {
+	idx := strings.IndexByte(listView, '\n')
+	if idx < 0 {
+		return header
+	}
+	return header + listView[idx:]
+}

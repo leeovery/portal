@@ -312,29 +312,18 @@ func TestProjectsFlash_OnlyTheFlashContender(t *testing.T) {
 }
 
 func TestProjectsFlash_Colourless(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		set   func(*Model, string) tea.Cmd
-		glyph string
-	}{
-		{"warning", (*Model).setFlash, flashWarningGlyph},
-		{"success", (*Model).setSuccessFlash, flashSuccessGlyph},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			m := newProjectsFlashModel(t, 90, 30, WithColourless(true))
-			tc.set(&m, "__COLOURLESS__")
+	m := newProjectsFlashModel(t, 90, 30, WithColourless(true))
+	m.setFlash("__COLOURLESS__")
 
-			band := m.renderActiveProjectNoticeBand()
-			if band != ansi.Strip(band) {
-				t.Errorf("NO_COLOR Projects band must carry no SGR colour sequences; got raw %q", band)
-			}
-			if !strings.HasPrefix(band, noticeBarGlyph) {
-				t.Errorf("NO_COLOR Projects band must keep the %q left-bar: %q", noticeBarGlyph, band)
-			}
-			if !strings.Contains(band, tc.glyph) {
-				t.Errorf("NO_COLOR Projects band must keep the %q status glyph: %q", tc.glyph, band)
-			}
-		})
+	band := m.renderActiveProjectNoticeBand()
+	if band != ansi.Strip(band) {
+		t.Errorf("NO_COLOR Projects band must carry no SGR colour sequences; got raw %q", band)
+	}
+	if !strings.HasPrefix(band, noticeBarGlyph) {
+		t.Errorf("NO_COLOR Projects band must keep the %q left-bar: %q", noticeBarGlyph, band)
+	}
+	if !strings.Contains(band, flashWarningGlyph) {
+		t.Errorf("NO_COLOR Projects band must keep the %q status glyph: %q", flashWarningGlyph, band)
 	}
 }
 

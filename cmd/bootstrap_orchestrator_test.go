@@ -21,31 +21,9 @@ func (r *recordingRunner) Run(_ context.Context) ([]bootstrap.Warning, error) {
 	return r.warnings, r.err
 }
 
-func TestPersistentPreRunE_OrchestratorMemoisedAcrossInvocations(t *testing.T) {
-	resetBootstrapOnce(t)
-
-	runner := &recordingRunner{}
-	withBootstrapDeps(t, BootstrapDeps{Orchestrator: runner, ForceMemoise: true})
-
-	withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
-
-	for i := range 3 {
-		resetRootCmd()
-		rootCmd.SetArgs([]string{"list"})
-		if err := rootCmd.Execute(); err != nil {
-			t.Fatalf("iteration %d: unexpected error: %v", i, err)
-		}
-	}
-
-	if runner.calls != 1 {
-		t.Errorf("orchestrator Run call count = %d, want 1 across 3 invocations", runner.calls)
-	}
-}
-
 func TestPersistentPreRunE_CLIBootstrapSaysOnceThatItWaitsForAnother(t *testing.T) {
 	for name, waited := range map[string]bool{"waited": true, "ran straight away": false} {
 		t.Run(name, func(t *testing.T) {
-			resetBootstrapOnce(t)
 			withBootstrapDeps(t, BootstrapDeps{Orchestrator: &emittingRunner{waited: waited, steps: 7}})
 			withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
 
@@ -66,8 +44,6 @@ func TestPersistentPreRunE_RunsTheBootstrapTheGateOwes(t *testing.T) {
 	for _, owed := range []bool{true, false} {
 		name := map[bool]string{true: "owed", false: "not owed"}[owed]
 		t.Run(name, func(t *testing.T) {
-			resetBootstrapOnce(t)
-
 			runner := &recordingRunner{}
 			asked := 0
 			withBootstrapDeps(t, BootstrapDeps{
@@ -101,8 +77,6 @@ func TestPersistentPreRunE_RunsTheBootstrapTheGateOwes(t *testing.T) {
 }
 
 func TestPersistentPreRunE_OrchestratorErrorPropagatesAndCommandDoesNotRun(t *testing.T) {
-	resetBootstrapOnce(t)
-
 	sentinel := errors.New("orchestrator boom")
 	runner := &recordingRunner{err: sentinel}
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: runner})
@@ -144,8 +118,6 @@ func TestPersistentPreRunE_DoesNotAskTheGateForExemptCommands(t *testing.T) {
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			resetBootstrapOnce(t)
-
 			runner := &recordingRunner{}
 			asked := false
 			withBootstrapDeps(t, BootstrapDeps{

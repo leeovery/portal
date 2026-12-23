@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/exec"
 	"syscall"
@@ -410,40 +409,6 @@ func (r *resolverAdapter) Resolve(dir string) (string, error) {
 	return resolver.ResolveGitRoot(dir, &resolver.RealCommandRunner{})
 }
 
-type tuiConfig struct {
-	lister           tui.SessionLister
-	sessionReader    tui.SessionReader
-	killer           tui.SessionKiller
-	askedKiller      tui.SessionKiller
-	labeller         tui.SessionLabeller
-	projectStore     tui.ProjectStore
-	projectEditor    tui.ProjectEditor
-	aliasEditor      tui.AliasEditor
-	sessionCreator   tui.SessionCreator
-	history          tui.HistoryReader
-	transcripts      tui.TranscriptReader
-	dirRunner        resolver.CommandRunner
-	pendingReader    tui.PendingResumeReader
-	hydrating        tui.HydratingReader
-	initialMode      prefs.SessionListMode
-	theme            theme.Nomination
-	themeKeys        theme.RawKeys
-	themeSource      tui.ThemeSource
-	modePersister    tui.ModePersister
-	themePersister   tui.ThemePersister
-	detector         tui.TerminalDetector
-	resolve          spawn.AdapterResolver
-	presence         func(string) spawn.Presence
-	ackChannel       spawn.AckChannelFull
-	spawnExe         spawn.ExecutableResolver
-	spawnEnv         spawn.WindowEnv
-	spawnLogger      *slog.Logger
-	cwd              string
-	currentSession   string
-	progressReceiver tea.Cmd
-	noColor          bool
-}
-
 // noColorEnabled honours the NO_COLOR convention: the variable must be present
 // and non-empty, so a set-but-empty value does not enable it.
 func noColorEnabled() bool {
@@ -485,53 +450,20 @@ func themeResolution(keys prefs.ThemeKeys, loader theme.Loader) (theme.Resolutio
 // wireStateReads wires the picker's reads of the state dir: the sessions
 // waiting on their resume panel, the settle after a restore, and a waiting
 // session's transcript, which its preview shows.
-func (cfg *tuiConfig) wireStateReads() {
-	cfg.pendingReader, cfg.hydrating = pickerFlagReaders()
-	cfg.transcripts = pickerTranscripts()
+func wireStateReads(deps *tui.Deps) {
+	deps.PendingReader, deps.Hydrating = pickerFlagReaders()
+	deps.Transcripts = pickerTranscripts()
 }
 
-func buildTUIModel(cfg tuiConfig, landing pickerLanding, command []string) tui.Model {
-	deps := tui.Deps{
-		Lister:           cfg.lister,
-		SessionReader:    cfg.sessionReader,
-		Killer:           cfg.killer,
-		AskedKiller:      cfg.askedKiller,
-		Labeller:         cfg.labeller,
-		Creator:          cfg.sessionCreator,
-		CreateFatal:      createFatal,
-		ProjectStore:     cfg.projectStore,
-		ProjectEditor:    cfg.projectEditor,
-		AliasEditor:      cfg.aliasEditor,
-		History:          cfg.history,
-		Transcripts:      cfg.transcripts,
-		DirRunner:        cfg.dirRunner,
-		PendingReader:    cfg.pendingReader,
-		Hydrating:        cfg.hydrating,
-		ModePersister:    cfg.modePersister,
-		ThemePersister:   cfg.themePersister,
-		CWD:              cfg.cwd,
-		InitialMode:      cfg.initialMode,
-		Theme:            cfg.theme,
-		ThemeKeys:        cfg.themeKeys,
-		ThemeSource:      cfg.themeSource,
-		Command:          command,
-		CurrentSession:   cfg.currentSession,
-		NoColor:          cfg.noColor,
-		ProgressReceiver: cfg.progressReceiver,
-		Detector:         cfg.detector,
-		Resolve:          cfg.resolve,
-		Presence:         cfg.presence,
-		AckChannel:       cfg.ackChannel,
-		SpawnExe:         cfg.spawnExe,
-		SpawnEnv:         cfg.spawnEnv,
-		SpawnLogger:      cfg.spawnLogger,
-		Flash:            landing.flash,
-		KillAsk:          landing.kill,
-		Taken:            landing.taken,
-	}
+// buildTUIModel builds the picker from the seams given, what it lands on and
+// the command it runs, with what every picker of Portal's own takes.
+func buildTUIModel(deps tui.Deps, landing pickerLanding, command []string) tui.Model {
+	deps.CreateFatal = createFatal
 	deps.PendingSettleBound = pendingSettleBound
 	deps.PreviewRefresh = tui.PreviewRefreshEvery
 	deps.TakenRecheck = tui.TakenRecheckEvery
+	deps.Command = command
+	deps.Flash, deps.KillAsk, deps.Taken = landing.flash, landing.kill, landing.taken
 	if landing.search != nil {
 		deps.Search = landing.search
 	} else {
@@ -642,53 +574,49 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	spawnSeams := buildProductionSpawnSeams(cmd.Context(), b, stateRunners{})
 
 	lister := pickerLister{ctx: cmd.Context(), b: b}
-	cfg := tuiConfig{
-		lister:         lister,
-		sessionReader:  lister,
-		killer:         pickerKiller{ctx: cmd.Context(), b: b},
-		askedKiller:    askedKiller(cmd.Context(), b),
-		labeller:       pickerLabeller{ctx: cmd.Context(), b: b},
-		projectStore:   store,
-		projectEditor:  store,
-		aliasEditor:    aliasStore,
-		sessionCreator: newIndexingCreator(cmd.Context(), store, b, "tui"),
-		history:        b,
-		dirRunner:      &resolver.RealCommandRunner{},
-		initialMode:    initialMode,
-		theme:          resolution.Nomination,
-		themeKeys:      themeKeys,
-		themeSource:    newThemeSource(themeLoader),
-		cwd:            cwd,
-		detector:       spawnSeams.Detector,
-		resolve:        spawnSeams.Resolve,
-		presence:       spawnSeams.Presence,
-		ackChannel:     spawnSeams.Ack,
-		spawnExe:       spawnSeams.Exe,
-		spawnEnv:       spawnSeams.Env,
-		spawnLogger:    spawnSeams.Logger,
-		noColor:        noColorEnabled(),
+	deps := tui.Deps{
+		Lister:        lister,
+		SessionReader: lister,
+		Killer:        pickerKiller{ctx: cmd.Context(), b: b},
+		AskedKiller:   askedKiller(cmd.Context(), b),
+		Labeller:      pickerLabeller{ctx: cmd.Context(), b: b},
+		ProjectStore:  store,
+		ProjectEditor: store,
+		AliasEditor:   aliasStore,
+		Creator:       newIndexingCreator(cmd.Context(), store, b, "tui"),
+		History:       b,
+		DirRunner:     &resolver.RealCommandRunner{},
+		InitialMode:   initialMode,
+		Theme:         resolution.Nomination,
+		ThemeKeys:     themeKeys,
+		ThemeSource:   newThemeSource(themeLoader),
+		CWD:           cwd,
+		Detector:      spawnSeams.Detector,
+		Resolve:       spawnSeams.Resolve,
+		Presence:      spawnSeams.Presence,
+		AckChannel:    spawnSeams.Ack,
+		SpawnExe:      spawnSeams.Exe,
+		SpawnEnv:      spawnSeams.Env,
+		SpawnLogger:   spawnSeams.Logger,
+		NoColor:       noColorEnabled(),
 	}
 	// The concurrent route: the picker opens on its loading page, and the
 	// channel owns the terminal BootstrapCompleteMsg.
 	if pipe != nil {
-		cfg.progressReceiver = pipe.receiver()
+		deps.ProgressReceiver = pipe.receiver()
 	}
 	// A typed-nil *prefs.Store boxed into the interface reads as non-nil, defeating
-	// buildTUIModel's nil check, and the theme persister wrapping it would panic on
+	// tui.Build's nil check, and the theme persister wrapping it would panic on
 	// every write. Wire only when the store actually loaded.
 	if prefsStore != nil {
-		cfg.modePersister = prefsStore
-		cfg.themePersister = newThemePersister(prefsStore)
+		deps.ModePersister = prefsStore
+		deps.ThemePersister = newThemePersister(prefsStore)
 	}
 
-	cfg.currentSession = b.Current()
-	cfg.wireStateReads()
+	deps.CurrentSession = b.Current()
+	wireStateReads(&deps)
 
-	m := buildTUIModel(cfg, launch.landing, launch.command)
-	// Staged rather than written: a direct write while the TUI holds the screen
-	// corrupts the rendered frame.
-	stageBootstrapWarningsOnModel(&m)
-
+	m := buildTUIModel(deps, launch.landing, launch.command)
 	finalModel, err := runProgramFunc(m)
 	if err != nil {
 		return err

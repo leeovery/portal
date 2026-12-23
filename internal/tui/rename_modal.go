@@ -2,6 +2,7 @@ package tui
 
 import (
 	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
@@ -21,10 +22,6 @@ const (
 	renameKeyCancel    = "esc"
 	renameLabelCancel  = "cancel"
 )
-
-func renderRenameModalContent(input textinput.Model, oldName string, th theme.Theme, colourless bool) string {
-	return renderJoinedPanel(renameModalLayout(input, oldName, th, colourless).compartments, th.Border, th, colourless)
-}
 
 // renameModalLayout is the modal's panel: its title and key hints hold still,
 // and its body scrolls.
@@ -91,4 +88,45 @@ func renameModalWasRow(oldName string, th theme.Theme, colourless bool) string {
 
 func renameModalFooterRow(th theme.Theme, colourless bool) string {
 	return renderConfirmCancelFooter(renameKeyConfirm, renameLabelConfirm, renameKeyCancel, renameLabelCancel, th, colourless)
+}
+
+func (m Model) handleRenameKey() (tea.Model, tea.Cmd) {
+	si, ok := m.selectedSessionItem()
+	if !ok {
+		return m, nil
+	}
+	if m.sessionLabeller == nil {
+		return m, nil
+	}
+	m.modal = modalRename
+	m.renameTarget = si.Session
+	ti := textinput.New()
+	// No inline prompt: the modal renders its own labelled input box, so a
+	// prompt here would double up inside it.
+	ti.Prompt = ""
+	ti.SetValue(m.renameTarget.DisplayName())
+	ti.Focus()
+	m.renameInput = ti
+	return m, nil
+}
+
+func (m Model) updateRenameModal(msg tea.Msg) (tea.Model, tea.Cmd) {
+	keyMsg, ok := msg.(tea.KeyPressMsg)
+	if ok {
+		switch keyMsg.Code {
+		case tea.KeyEnter:
+			name, label := m.renameTarget.Name, m.renameInput.Value()
+			m.modal = modalNone
+			m.renameTarget = Session{}
+			return m, m.actAndRefresh(func() error { return m.sessionLabeller.SetLabel(name, label) })
+		case tea.KeyEscape:
+			m.modal = modalNone
+			m.renameTarget = Session{}
+			return m, nil
+		}
+	}
+
+	var cmd tea.Cmd
+	m.renameInput, cmd = m.renameInput.Update(msg)
+	return m, cmd
 }

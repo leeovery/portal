@@ -42,10 +42,10 @@ func TestNoColorEnabled(t *testing.T) {
 
 func TestBuildTUIModel_NoColorSuppressesCanvas(t *testing.T) {
 	t.Run("noColor suppresses the canvas background", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
-		cfg.noColor = true
+		deps := testPickerDeps()
+		deps.NoColor = true
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if v := m.View(); v.BackgroundColor != nil {
 			t.Errorf("noColor View.BackgroundColor = %v, want nil (canvas suppressed)", v.BackgroundColor)
@@ -53,14 +53,14 @@ func TestBuildTUIModel_NoColorSuppressesCanvas(t *testing.T) {
 	})
 
 	t.Run("coloured path still paints the canvas background", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
-		cfg.noColor = false
+		deps := testPickerDeps()
+		deps.NoColor = false
 		// A constant nomination resolves the gate at construction; an adaptive pair
 		// would hold the blank frame waiting on an OSC 11 reply that never comes in
 		// a non-program test.
-		cfg.theme = theme.ConstantNomination(themetest.Builtin(t, theme.DefaultDarkSlug))
+		deps.Theme = theme.ConstantNomination(themetest.Builtin(t, theme.DefaultDarkSlug))
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if v := m.View(); v.BackgroundColor == nil {
 			t.Errorf("coloured View.BackgroundColor = nil, want the canvas colour set")

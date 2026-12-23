@@ -67,7 +67,7 @@ func seedRoundTripThemes(t *testing.T) {
 // The persister is wired only where the store actually loaded: a typed-nil
 // *prefs.Store wrapped in a persister boxes into a non-nil seam whose every
 // write panics, so the slot is left empty instead.
-func themeRoundTripConfig(t *testing.T) tuiConfig {
+func themeRoundTripDeps(t *testing.T) tui.Deps {
 	t.Helper()
 
 	logtest.Install(t)
@@ -82,23 +82,23 @@ func themeRoundTripConfig(t *testing.T) tuiConfig {
 		t.Fatalf("resolve the persisted theme setting: %v", err)
 	}
 
-	cfg := defaultTestTUIConfig()
-	cfg.theme = resolution.Nomination
-	cfg.themeKeys = keys
-	cfg.themeSource = newThemeSource(loader)
+	deps := testPickerDeps()
+	deps.Theme = resolution.Nomination
+	deps.ThemeKeys = keys
+	deps.ThemeSource = newThemeSource(loader)
 	if load.Store != nil {
-		cfg.themePersister = newThemePersister(load.Store)
+		deps.ThemePersister = newThemePersister(load.Store)
 	}
-	return cfg
+	return deps
 }
 
 // An adaptive nomination paints nothing until the gate resolves, so the reply is
 // delivered before anything is read off the frame; under a constant the gate is
 // skipped and the reply is inert.
-func startRoundTripPicker(t *testing.T, cfg tuiConfig) tui.Model {
+func startRoundTripPicker(t *testing.T, deps tui.Deps) tui.Model {
 	t.Helper()
 
-	m := buildTUIModel(cfg, pickerLanding{}, nil)
+	m := buildTUIModel(deps, pickerLanding{}, nil)
 	m = update(t, m, tea.WindowSizeMsg{Width: roundTripTermWidth, Height: roundTripTermHeight})
 	return update(t, m, darkBackgroundReply)
 }
@@ -238,7 +238,7 @@ func TestThemePanelCommit_EnterRoundTripsAConstantToPrefs(t *testing.T) {
 	seedRoundTripThemes(t)
 	path := setPrefsFile(t, `{"session_list_mode":"by-tag","theme_dark":"`+roundTripStandingSlug+`"}`)
 
-	m := startRoundTripPicker(t, themeRoundTripConfig(t))
+	m := startRoundTripPicker(t, themeRoundTripDeps(t))
 	m = openRoundTripPanel(t, m)
 	assertPaintedCanvas(t, m, canvasColour(roundTripStandingCanvas))
 	m = arrowToPreviewedCanvas(t, m, roundTripChosenCanvas)
@@ -259,7 +259,7 @@ func TestThemePanelCommit_DarkKeyOverAConstantRoundTripsThePairToPrefs(t *testin
 	seedRoundTripThemes(t)
 	path := setPrefsFile(t, `{"theme":"`+roundTripStandingSlug+`"}`)
 
-	m := startRoundTripPicker(t, themeRoundTripConfig(t))
+	m := startRoundTripPicker(t, themeRoundTripDeps(t))
 	m = openRoundTripPanel(t, m)
 	assertPaintedCanvas(t, m, canvasColour(roundTripStandingCanvas))
 	m = arrowToPreviewedCanvas(t, m, roundTripChosenCanvas)
@@ -284,7 +284,7 @@ func TestThemePanelCommit_ConsecutiveCommitsStayBoundToPrefs(t *testing.T) {
 	seedRoundTripThemes(t)
 	path := setPrefsFile(t, `{"theme_light":"`+roundTripStandingSlug+`","theme_dark":"`+nordSlug+`"}`)
 
-	m := startRoundTripPicker(t, themeRoundTripConfig(t))
+	m := startRoundTripPicker(t, themeRoundTripDeps(t))
 	m = openRoundTripPanel(t, m)
 	assertPaintedCanvas(t, m, themetest.Builtin(t, nordSlug).Canvas.Color())
 	m = arrowToPreviewedCanvas(t, m, roundTripChosenCanvas)
@@ -304,7 +304,7 @@ func TestThemePanelCommit_DarkKeyRoundTripsOneSlotToPrefs(t *testing.T) {
 	seedRoundTripThemes(t)
 	path := setPrefsFile(t, `{"theme_light":"`+roundTripStandingSlug+`","theme_dark":"`+nordSlug+`"}`)
 
-	m := startRoundTripPicker(t, themeRoundTripConfig(t))
+	m := startRoundTripPicker(t, themeRoundTripDeps(t))
 	m = openRoundTripPanel(t, m)
 	// A dark terminal renders the pair's dark member, so the panel opens on the
 	// built-in the dark slot names rather than on either drop-in.
@@ -329,10 +329,10 @@ func TestThemePanelCommit_NoPrefsStoreWritesNothing(t *testing.T) {
 	const seeded = `{"session_list_mode":"by-tag","theme_dark":"` + roundTripStandingSlug + `"}`
 	path := setPrefsFile(t, seeded)
 
-	cfg := themeRoundTripConfig(t)
-	cfg.themePersister = nil
+	deps := themeRoundTripDeps(t)
+	deps.ThemePersister = nil
 
-	m := startRoundTripPicker(t, cfg)
+	m := startRoundTripPicker(t, deps)
 	m = openRoundTripPanel(t, m)
 	assertPaintedCanvas(t, m, canvasColour(roundTripStandingCanvas))
 	m = arrowToPreviewedCanvas(t, m, roundTripChosenCanvas)

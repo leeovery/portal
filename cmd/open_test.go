@@ -1256,22 +1256,22 @@ func (s *stubAliasEditor) DeleteAndSave(name, _ string) (bool, error) {
 	return true, nil
 }
 
-func defaultTestTUIConfig() tuiConfig {
-	return tuiConfig{
-		lister:         fakePickerLister(),
-		killer:         &stubSessionKiller{},
-		labeller:       &stubSessionLabeller{},
-		projectStore:   &stubProjectStore{},
-		sessionCreator: &stubTUISessionCreator{},
-		cwd:            "/home/user",
+func testPickerDeps() tui.Deps {
+	return tui.Deps{
+		Lister:       fakePickerLister(),
+		Killer:       &stubSessionKiller{},
+		Labeller:     &stubSessionLabeller{},
+		ProjectStore: &stubProjectStore{},
+		Creator:      &stubTUISessionCreator{},
+		CWD:          "/home/user",
 	}
 }
 
 func TestBuildTUIModel(t *testing.T) {
 	t.Run("no command and no filter creates default model", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
+		deps := testPickerDeps()
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if m.Selected() != "" {
 			t.Errorf("Selected() = %q, want empty", m.Selected())
@@ -1291,9 +1291,9 @@ func TestBuildTUIModel(t *testing.T) {
 	})
 
 	t.Run("command creates model in command-pending mode", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
+		deps := testPickerDeps()
 
-		m := buildTUIModel(cfg, pickerLanding{}, []string{"claude"})
+		m := buildTUIModel(deps, pickerLanding{}, []string{"claude"})
 
 		if !m.CommandPending() {
 			t.Error("CommandPending() = false, want true")
@@ -1314,9 +1314,9 @@ func TestBuildTUIModel(t *testing.T) {
 	})
 
 	t.Run("filter creates model with initial filter", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
+		deps := testPickerDeps()
 
-		m := buildTUIModel(cfg, pickerLanding{filter: "myapp"}, nil)
+		m := buildTUIModel(deps, pickerLanding{filter: "myapp"}, nil)
 
 		if m.InitialFilter() != "myapp" {
 			t.Errorf("InitialFilter() = %q, want %q", m.InitialFilter(), "myapp")
@@ -1327,9 +1327,9 @@ func TestBuildTUIModel(t *testing.T) {
 	})
 
 	t.Run("command and filter combines both", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
+		deps := testPickerDeps()
 
-		m := buildTUIModel(cfg, pickerLanding{filter: "myapp"}, []string{"claude"})
+		m := buildTUIModel(deps, pickerLanding{filter: "myapp"}, []string{"claude"})
 
 		if m.InitialFilter() != "myapp" {
 			t.Errorf("InitialFilter() = %q, want %q", m.InitialFilter(), "myapp")
@@ -1343,10 +1343,10 @@ func TestBuildTUIModel(t *testing.T) {
 	})
 
 	t.Run("the current session name passes to the model", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
-		cfg.currentSession = "my-session"
+		deps := testPickerDeps()
+		deps.CurrentSession = "my-session"
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if m.CurrentSession() != "my-session" {
 			t.Errorf("CurrentSession() = %q, want %q", m.CurrentSession(), "my-session")
@@ -1357,10 +1357,10 @@ func TestBuildTUIModel(t *testing.T) {
 	})
 
 	t.Run("cwd wired correctly", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
-		cfg.cwd = "/home/user/projects"
+		deps := testPickerDeps()
+		deps.CWD = "/home/user/projects"
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if m.CWD() != "/home/user/projects" {
 			t.Errorf("CWD() = %q, want %q", m.CWD(), "/home/user/projects")
@@ -1371,12 +1371,12 @@ func TestBuildTUIModel(t *testing.T) {
 		projects := []project.Project{
 			{Path: "/code/portal", Name: "portal"},
 		}
-		cfg := defaultTestTUIConfig()
-		cfg.projectStore = &stubProjectStore{projects: projects}
-		cfg.projectEditor = &stubProjectEditor{}
-		cfg.aliasEditor = &stubAliasEditor{aliases: map[string]string{}}
+		deps := testPickerDeps()
+		deps.ProjectStore = &stubProjectStore{projects: projects}
+		deps.ProjectEditor = &stubProjectEditor{}
+		deps.AliasEditor = &stubAliasEditor{aliases: map[string]string{}}
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		var model tea.Model = m
 		// Build arms the first-paint gate, so View renders a blank frame until OSC
@@ -1398,10 +1398,10 @@ func TestBuildTUIModel(t *testing.T) {
 
 func TestBuildTUIModel_Bootstrapping(t *testing.T) {
 	t.Run("bootstrapping starts on loading page", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
-		cfg.progressReceiver = idleBootstrap
+		deps := testPickerDeps()
+		deps.ProgressReceiver = idleBootstrap
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if m.ActivePage() != tui.PageLoading {
 			t.Errorf("ActivePage() = %d, want PageLoading (%d)", m.ActivePage(), tui.PageLoading)
@@ -1412,9 +1412,9 @@ func TestBuildTUIModel_Bootstrapping(t *testing.T) {
 	})
 
 	t.Run("not bootstrapping starts on sessions page", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
+		deps := testPickerDeps()
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if m.ActivePage() != tui.PageSessions {
 			t.Errorf("ActivePage() = %d, want PageSessions (%d)", m.ActivePage(), tui.PageSessions)
@@ -1425,9 +1425,9 @@ func TestBuildTUIModel_Bootstrapping(t *testing.T) {
 	})
 
 	t.Run("by default starts on sessions page", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
+		deps := testPickerDeps()
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if m.ActivePage() != tui.PageSessions {
 			t.Errorf("ActivePage() = %d, want PageSessions (%d)", m.ActivePage(), tui.PageSessions)
@@ -1435,11 +1435,11 @@ func TestBuildTUIModel_Bootstrapping(t *testing.T) {
 	})
 
 	t.Run("bootstrapping preserves other options", func(t *testing.T) {
-		cfg := defaultTestTUIConfig()
-		cfg.currentSession = "dev"
-		cfg.progressReceiver = idleBootstrap
+		deps := testPickerDeps()
+		deps.CurrentSession = "dev"
+		deps.ProgressReceiver = idleBootstrap
 
-		m := buildTUIModel(cfg, pickerLanding{}, nil)
+		m := buildTUIModel(deps, pickerLanding{}, nil)
 
 		if !m.Bootstrapping() {
 			t.Error("Bootstrapping() = false, want true")

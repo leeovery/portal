@@ -52,8 +52,7 @@ type spawnUnsupportedMsg struct{}
 type burstChannelClosedMsg struct{}
 
 type burstProgressPipe struct {
-	ch     chan burstProgress
-	cancel context.CancelFunc
+	ch chan burstProgress
 }
 
 func newBurstProgressPipe() *burstProgressPipe {
@@ -296,7 +295,6 @@ func (m Model) dispatchBurst(ordered []string) (Model, tea.Cmd) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	pipe := newBurstProgressPipe()
-	pipe.cancel = cancel
 
 	m.burstPipe = pipe
 	m.burstCancel = cancel

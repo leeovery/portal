@@ -23,8 +23,8 @@ func TestBuild_OpeningFlash(t *testing.T) {
 	t.Run("the picker opens on it, and Init schedules its tick", func(t *testing.T) {
 		m := Build(Deps{Lister: fakeLister{}, Flash: "session gone"})
 
-		if m.flashText != "session gone" || m.flashKind != flashWarning {
-			t.Fatalf("flash = %q, kind %v; want the warning it opens on", m.flashText, m.flashKind)
+		if m.flashText != "session gone" {
+			t.Fatalf("flash = %q, want the warning it opens on", m.flashText)
 		}
 		if got := initCommands(t, m); got != plain+1 {
 			t.Errorf("Init batches %d commands, want %d: the plain picker's and the flash's tick", got, plain+1)

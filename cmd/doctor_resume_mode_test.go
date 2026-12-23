@@ -169,10 +169,7 @@ func TestDoctorResumeMode(t *testing.T) {
 		}
 
 		setPrefsFile(t, `{"resume_mode":"eager"}`)
-		results, err := runDoctorDiagnosis(t.Context(), resolveDepsFor(t, healthyDoctorDeps(t)))
-		if err != nil {
-			t.Fatalf("runDoctorDiagnosis: %v", err)
-		}
+		results := runDoctorDiagnosis(t.Context(), resolveDepsFor(t, healthyDoctorDeps(t)))
 		catalog := withoutCheck(results, resumeModeCheckName)
 		if len(catalog) != len(results)-1 {
 			t.Fatalf("diagnosis carries %d resume-mode results; want exactly 1", len(results)-len(catalog))
