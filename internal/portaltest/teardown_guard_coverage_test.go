@@ -14,10 +14,9 @@ import (
 
 // The calls and the env var the rule is expressed in.
 const (
-	isolateCall  = "portaltest.IsolateStateForTest"
-	guardCall    = "portaltest.RegisterStateDirTeardownGuard"
-	stateDirEnv  = "PORTAL_STATE_DIR"
-	guardPIDCall = "portaltest.RegisterStateDirTeardownGuardWithPIDSource"
+	isolateCall = "portaltest.IsolateStateForTest"
+	guardCall   = "portaltest.RegisterStateDirTeardownGuard"
+	stateDirEnv = "PORTAL_STATE_DIR"
 )
 
 // zmxServerCall starts a session server whose cleanup ends its sessions: a
@@ -256,7 +255,7 @@ func scopesIn(fset *token.FileSet, body *ast.BlockStmt) []fixtureCalls {
 				record(&calls.ServerLine, node.Pos())
 			case isolateCall:
 				record(&calls.IsolateLine, node.Pos())
-			case guardCall, guardPIDCall:
+			case guardCall:
 				record(&calls.GuardLine, node.Pos())
 			case "":
 				if name := localCallName(node); name != "" {

@@ -9,8 +9,8 @@ import (
 
 const noticeBarGlyph = "▌"
 
-// What tells a warning band from the info band under NO_COLOR, which carries
-// none.
+// What tells the two bands apart under NO_COLOR: a warning carries it, and the
+// info band no glyph.
 const flashWarningGlyph = "⚠"
 
 // bandInfo and bandCommand are the same element at the base — same bar, same

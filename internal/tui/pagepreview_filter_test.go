@@ -159,23 +159,27 @@ func TestSpaceAfterEnterCommitOpensPreviewOnHighlightedMatch(t *testing.T) {
 // preview's.
 func TestExactlyOneSpaceBranchInUpdateSessionList(t *testing.T) {
 	const handler = "updateSessionList"
-	var keys, spaces int
+	var found bool
+	var spaces int
 	for _, source := range sourceguardtest.ParsePackageSources(t, ".", false) {
-		sourceguardtest.ForEachFuncCall(source.File, func(funcName string, call *ast.CallExpr) bool {
-			if funcName != handler || sourceguardtest.CalleeName(call) != "keyIsCode" {
+		for _, decl := range source.File.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Name.Name != handler {
+				continue
+			}
+			found = true
+			ast.Inspect(fn, func(n ast.Node) bool {
+				if sel, ok := n.(*ast.SelectorExpr); ok && isSelector(sel, "tea", "KeySpace") {
+					spaces++
+				}
 				return true
-			}
-			keys++
-			if isSelector(call.Args[1], "tea", "KeySpace") {
-				spaces++
-			}
-			return true
-		})
+			})
+		}
 	}
-	if keys == 0 {
-		t.Fatalf("%s asks for no key by its code; the scan read nothing", handler)
+	if !found {
+		t.Fatalf("no %s in the package; the scan read nothing", handler)
 	}
 	if spaces != 1 {
-		t.Errorf("%s asks for tea.KeySpace %d times, want exactly one", handler, spaces)
+		t.Errorf("%s names tea.KeySpace %d times, want exactly one", handler, spaces)
 	}
 }

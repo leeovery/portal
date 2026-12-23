@@ -274,7 +274,7 @@ func TestEveryKnownBreakSaysWhy(t *testing.T) {
 func (k knownBreak) misclassed() string {
 	switch {
 	case !slices.Contains([]breakClass{owedAFix, byDesign, extreme}, k.class):
-		return "its class is none there is"
+		return fmt.Sprintf("its class is %q, which must be %q, %q or %q", k.class, owedAFix, byDesign, extreme)
 	case len(k.cuts) > 0 && (k.class != byDesign || k.rule != ruleCutWithRoom):
 		return "a cut the design draws is by design, of the rule of a cut name with room"
 	case k.class == extreme && !slices.ContainsFunc(k.sizes, isExtreme):
