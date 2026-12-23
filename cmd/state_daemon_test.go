@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -537,16 +538,42 @@ func TestDaemonPoll_Logs(t *testing.T) {
 		sink.Records().Matching("capture", "poll complete").Only(t, "the next poll's summary")
 	})
 
-	t.Run("a poll the shutdown cut short logs nothing", func(t *testing.T) {
-		deps, _ := newTestDaemon(t, &fakeSaver{pollErr: context.Canceled})
+	// cutShort runs a poll the shutdown cut short, answered as s has it.
+	cutShort := func(t *testing.T, s *fakeSaver) *logtest.Sink {
+		t.Helper()
+		deps, _ := newTestDaemon(t, s)
 		sink := logtest.Install(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-
 		deps.poll(ctx)
+		return sink
+	}
+
+	t.Run("a poll the shutdown cut short with nothing saved logs nothing", func(t *testing.T) {
+		sink := cutShort(t, &fakeSaver{pollErr: fmt.Errorf("list sessions: %w", context.Canceled)})
 
 		if got := sink.Records().AtOrAboveLevel(slog.LevelInfo); len(got) != 0 {
 			t.Errorf("logged %+v, want nothing for a poll the shutdown cut", got)
+		}
+	})
+
+	t.Run("a poll the shutdown cut short counts what it saved, and is no WARN", func(t *testing.T) {
+		sink := cutShort(t, &fakeSaver{pollResult: saver.Result{Captured: 2}, pollErr: context.Canceled})
+
+		rec := sink.Records().AtOrAboveLevel(slog.LevelInfo).Only(t, "the cut poll's summary")
+		if rec.Level != slog.LevelInfo || rec.IntAttr(t, "captured") != 2 {
+			t.Errorf("logged %+v, want one INFO counting 2 captured", rec)
+		}
+		rec.RequireDuration(t, "took")
+	})
+
+	t.Run("a poll the shutdown cut short that couldn't name what it saved is a WARN saying why", func(t *testing.T) {
+		held := errors.New("commit lock held")
+		sink := cutShort(t, &fakeSaver{pollErr: held})
+
+		rec := sink.Records().Matching("daemon", "poll failed").AtExactLevel(slog.LevelWarn).Only(t, "the cut poll's WARN")
+		if err := rec.ErrorAttr(t, "error"); !errors.Is(err, held) {
+			t.Errorf("poll failed error = %v, want why it couldn't name them", err)
 		}
 	})
 }

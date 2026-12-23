@@ -95,7 +95,9 @@ func (d *drops) absences(judged []sessionindex.Entry, l listing) []absence {
 	return missing
 }
 
-// forget drops the sighting of each missing name idx holds no entry for.
+// forget drops the sighting of each missing name idx holds no entry for. It
+// decides nothing, and only keeps sightings from growing for as long as the
+// saver runs.
 func (d *drops) forget(idx *sessionindex.Index) {
 	maps.DeleteFunc(d.sightings, func(name string, s sighting) bool {
 		_, recorded := idx.Lookup(name)

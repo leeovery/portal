@@ -646,6 +646,29 @@ func TestPoll_HoldsSessionsThatCouldHaveGoneTogether(t *testing.T) {
 		})
 	}
 
+	t.Run("one a slow listing showed may have gone as soon as it began", func(t *testing.T) {
+		w := newWorld(t)
+		names := stageLive(w, 6)
+		w.poll()
+
+		w.fake.Remove(names[0])
+		w.after(5 * time.Second)
+		w.race.afterList = func() {
+			for _, name := range names[1:3] {
+				w.fake.Remove(name)
+			}
+			w.clock.at = w.clock.at.Add(12 * time.Second)
+		}
+		w.after(5 * time.Second)
+		w.after(3 * time.Second)
+		w.after(dropWait)
+		w.after(time.Minute)
+
+		if got := w.names(); !slices.Equal(got, names) {
+			t.Errorf("entries = %v, want every one held", got)
+		}
+	})
+
 	t.Run("one a slow listing missed may have gone as late as it ended", func(t *testing.T) {
 		w := newWorld(t)
 		names := stageLive(w, 6)

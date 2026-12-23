@@ -270,17 +270,20 @@ func (d *daemonDeps) tick(ctx context.Context, at time.Time) {
 }
 
 // poll runs one of the saver's polls, summarising in one INFO line one that
-// claimed, dropped, captured or removed anything: a quiet poll, every five
-// seconds, logs nothing at INFO.
+// claimed, dropped, captured or removed anything, or that the shutdown cut
+// short with captures saved: a quiet poll, every five seconds, logs nothing at
+// INFO.
 func (d *daemonDeps) poll(ctx context.Context) {
 	start := time.Now()
 	result, err := d.Saver.Poll(ctx)
 	switch {
 	case errors.Is(err, saver.ErrRestoring):
 		daemonLogger.Debug("poll stood down", "error", err)
-	case err != nil && ctx.Err() != nil:
-		// Cut short by the shutdown, whose final flush follows, and meets and
-		// logs whatever kept the poll from naming what it saved.
+	case ctx.Err() != nil && errors.Is(err, context.Cause(ctx)):
+		// Cut short by the shutdown, whose final flush follows.
+		if result.Captured > 0 {
+			captureLogger.Info("poll cut short", "captured", result.Captured, log.Took(start))
+		}
 	case err != nil:
 		daemonLogger.Warn("poll failed", "error", err)
 	case !result.Quiet():

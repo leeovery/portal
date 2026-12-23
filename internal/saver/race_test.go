@@ -311,10 +311,12 @@ func TestPoll_CutShortNamesWhatItSaved(t *testing.T) {
 		assertSaved(w, api, "api's work", "")
 	})
 
-	t.Run("a poll whose context ends while it waits for commit.lock names its captures, and drops nothing", func(t *testing.T) {
+	t.Run("a poll whose context ends while it waits for commit.lock names its captures, and claims, drops and clears nothing", func(t *testing.T) {
 		w := newWorld(t)
 		stageGone(w)
+		w.fake.SetHistory("api", []byte(inVim))
 		w.poll()
+		w.live("fresh", 3)
 		w.fake.SetHistory("api", []byte("api's work"))
 		held := commitlock.HoldForTest(t, w.dir)
 		captured := make(chan struct{})
@@ -337,9 +339,26 @@ func TestPoll_CutShortNamesWhatItSaved(t *testing.T) {
 		if err := <-polled; !errors.Is(err, context.Canceled) {
 			t.Errorf("Poll = %v, want its context's end", err)
 		}
-		assertSaved(w, w.held("api"), "api's work", "")
-		if _, ok := w.entry("gone"); !ok {
-			t.Error("gone was dropped, want a poll cut short to drop nothing")
+		assertSaved(w, w.held("api"), "api's work", inVim)
+		if got, want := w.names(), []string{"api", "gone", "web"}; !slices.Equal(got, want) {
+			t.Errorf("entries = %v, want %v: fresh not claimed, gone not dropped", got, want)
+		}
+	})
+
+	t.Run("a poll cut short that can't name what it saved says why", func(t *testing.T) {
+		w := newWorld(t)
+		w.seed(entryOf(w.live("api", 1)))
+		w.fake.SetHistory("api", []byte("api's work"))
+		ctx, cancel := context.WithCancel(t.Context())
+		w.race.afterHistory = func(string) {
+			w.write("sessions.json", "not an index")
+			cancel()
+		}
+
+		result, err := w.saver.Poll(ctx)
+
+		if err == nil || errors.Is(err, context.Canceled) || result.Captured != 0 {
+			t.Errorf("Poll = %+v, %v; want nothing counted, and the unreadable index's failure", result, err)
 		}
 	})
 }
@@ -347,7 +366,7 @@ func TestPoll_CutShortNamesWhatItSaved(t *testing.T) {
 // A shutdown cancels a poll's context, and the daemon ends a bounded time
 // later: a drop must never land without the forgetting that goes with it.
 func TestPoll_AShutdownNeverSplitsADropFromItsForgetting(t *testing.T) {
-	t.Run("a poll whose context ends while it waits for commit.lock writes nothing", func(t *testing.T) {
+	t.Run("a poll with nothing saved, whose context ends while it waits for commit.lock, writes nothing", func(t *testing.T) {
 		w := newWorld(t)
 		gone := stageGone(w)
 		w.poll()

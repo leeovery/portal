@@ -97,8 +97,9 @@ func New(cfg Config) *Saver {
 // screen for a session found back on its main one.
 // What a drop or a replace dropped is forgotten before the lock goes. It
 // returns what it did, nothing when it fails. One ctx's end cuts short names
-// what it had saved, as a flush does, and does nothing more, returning ctx's
-// cause: by the time a flush asks for it again, the session may have gone.
+// what it had saved and does nothing more, since the session may have gone by
+// the time a flush asks for it again. It returns ctx's cause with what it
+// named, or why it couldn't name it.
 func (s *Saver) Poll(ctx context.Context) (Result, error) {
 	l, err := s.begin(ctx)
 	if err != nil {
@@ -106,18 +107,11 @@ func (s *Saver) Poll(ctx context.Context) (Result, error) {
 	}
 	s.drops.seen(l)
 	captures := s.scrollback.capture(ctx, l)
-	if ctx.Err() == nil {
-		if result, err := s.commit(ctx, l, captures); !errors.Is(err, errCutShort) {
-			return result, err
-		}
+	if ctx.Err() != nil && !slices.ContainsFunc(captures, func(c capture) bool { return c.file != "" }) {
+		return Result{}, context.Cause(ctx)
 	}
-	named, err := s.name(captures...)
-	s.scrollback.saved(named)
-	return Result{Captured: len(named)}, errors.Join(context.Cause(ctx), err)
+	return s.commit(ctx, l, captures)
 }
-
-// errCutShort is a commit whose context ended before it held the lock.
-var errCutShort = errors.New("the poll was cut short")
 
 // Flush saves, once, the scrollback or screen of each session of the index
 // that answers and differs from the one its entry last named, for a daemon
@@ -141,7 +135,9 @@ func (s *Saver) Flush(ctx context.Context) (Result, error) {
 	var failed error
 	s.scrollback.flush(ctx, entries, func(c capture) {
 		done, err := s.name(c)
-		named = append(named, done...)
+		if done {
+			named = append(named, c)
+		}
 		if failed == nil {
 			failed = err
 		}
@@ -209,18 +205,21 @@ func (s *Saver) list(ctx context.Context) (listing, error) {
 // files no entry names, are removed before the lock goes, against the index as
 // written.
 //
-// A commit whose ctx ended while it waited for the lock writes nothing, failing
-// with errCutShort: the daemon's shutdown bound could otherwise end the process
-// between a drop's write and the forgetting that goes with it. One that held
-// the lock first finishes, within the bound.
+// A commit whose ctx has ended by the time it holds the lock names captures and
+// does nothing more, returning ctx's cause: the daemon's shutdown bound could
+// otherwise end the process between a drop's write and the forgetting that goes
+// with it, and a program the shutdown ended looks like one that left its screen
+// by itself. One that held the lock first finishes, within the bound.
 func (s *Saver) commit(ctx context.Context, l listing, captures []capture) (Result, error) {
 	rule := state.ClaimRule(s.dir, s.backend.ValidateName)
 	var result Result
 	var written *sessionindex.Index
 	var named, back []capture
+	var cut error
 	_, err := sessionindex.UpdateThen(s.dir, via, func(idx *sessionindex.Index) error {
-		if ctx.Err() != nil {
-			return errCutShort
+		if cut = context.Cause(ctx); cut != nil {
+			named = s.scrollback.name(idx, captures)
+			return nil
 		}
 		result.Claimed = s.claim(ctx, idx, l, rule)
 		drop(idx, s.drops.judge(idx, l, rule))
@@ -235,29 +234,28 @@ func (s *Saver) commit(ctx context.Context, l listing, captures []capture) (Resu
 		s.scrollback.saved(named)
 		s.scrollback.screensCleared(back)
 		result.Dropped, result.Captured = len(outcome.Removed), len(named)
-		result.Removed = s.scrollback.clean(written, l.at)
+		if cut == nil {
+			result.Removed = s.scrollback.clean(written, l.at)
+		}
 		return nil
 	})
 	if err != nil {
 		return Result{}, fmt.Errorf("update the session index: %w", err)
 	}
-	return result, nil
+	return result, cut
 }
 
-// name names, in one hold of the commit lock, the file of each of captures
-// written, and returns those it named: not one whose session's entry no longer
-// records the creation captured, nor one Portal is restoring.
-func (s *Saver) name(captures ...capture) ([]capture, error) {
-	if !slices.ContainsFunc(captures, func(c capture) bool { return c.file != "" }) {
-		return nil, nil
-	}
-	var named []capture
+// name names, under the commit lock, the file of a flush's capture, reporting
+// false when its session's entry no longer records the creation captured or
+// Portal is restoring it.
+func (s *Saver) name(c capture) (bool, error) {
+	named := false
 	_, err := sessionindex.Update(s.dir, via, func(idx *sessionindex.Index) error {
-		named = s.scrollback.name(idx, captures)
+		named = len(s.scrollback.name(idx, []capture{c})) > 0
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("update the session index: %w", err)
+		return false, fmt.Errorf("update the session index: %w", err)
 	}
 	return named, nil
 }
