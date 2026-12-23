@@ -1,11 +1,11 @@
 //go:build integration
 
 // The measurement behind selfSupervisionHysteresisTicks: against real zmx and
-// a daemon in _portal-saver, it measures the longest run of ticks a healthy
-// daemon's self-check could read the saver session as lost, and holds N at no
-// less than twice that, within [3, 9]. The probe is written here rather than
-// borrowed from the daemon, so it measures the condition apart from the code
-// it validates.
+// a daemon in _portal-saver, it reads the session far more often than a tick,
+// turns the longest loss it sees into the ticks running a healthy daemon's
+// self-check could have read as lost, and holds N at no less than twice that,
+// within [3, 9]. The probe is written here rather than borrowed from the
+// daemon, so it measures the condition apart from the code it validates.
 
 package cmd
 
@@ -23,10 +23,13 @@ import (
 )
 
 const (
-	hysteresisRuns   = 3
-	hysteresisWindow = 10 * time.Second
+	// hysteresisWindow is how long each scenario is read for.
+	hysteresisWindow = 3 * time.Second
+	// hysteresisEvery is how far apart the reads are: a loss far shorter than
+	// a tick is seen.
+	hysteresisEvery = 20 * time.Millisecond
 	// hysteresisPause spaces out a disturbance's steps.
-	hysteresisPause = 200 * time.Millisecond
+	hysteresisPause = 50 * time.Millisecond
 )
 
 func TestDaemonSelfSupervisionHysteresisAgainstZmx(t *testing.T) {
@@ -44,11 +47,9 @@ func TestDaemonSelfSupervisionHysteresisAgainstZmx(t *testing.T) {
 	for _, sc := range scenarios {
 		t.Run(sc.name, func(t *testing.T) {
 			d := portaltest.StartSaverDaemon(t, binary)
-			for run := range hysteresisRuns {
-				lost := longestLostRun(t, d, sc.disturb)
-				t.Logf("run %d: the saver session read as lost for at most %d ticks running", run+1, lost)
-				longest = max(longest, lost)
-			}
+			lost := mostLostTicks(t, d, sc.disturb)
+			t.Logf("the saver session read as lost for at most %d ticks running", lost)
+			longest = max(longest, lost)
 			if err := d.Signal(0); err != nil {
 				t.Errorf("the daemon %d ended under the disturbance: %v\n--- portal.log ---\n%s",
 					d.PID, err, portaltest.ReadPortalLogSafe(d.StateDir))
@@ -66,11 +67,11 @@ func TestDaemonSelfSupervisionHysteresisAgainstZmx(t *testing.T) {
 	}
 }
 
-// longestLostRun reads the saver session once a daemon tick for
-// hysteresisWindow, while disturb runs, and returns the longest run of reads
-// that found it lost. A read that fails for any reason counts as lost, more
-// strictly than the daemon counts one.
-func longestLostRun(t *testing.T, d *portaltest.SaverDaemon, disturb func(context.Context, *testing.T, *portaltest.SaverDaemon)) int {
+// mostLostTicks reads the saver session every hysteresisEvery for
+// hysteresisWindow, while disturb runs, and returns the most of the daemon's
+// ticks running that its longest loss could have taken in. A read that fails
+// for any reason counts as lost, more strictly than the daemon counts one.
+func mostLostTicks(t *testing.T, d *portaltest.SaverDaemon, disturb func(context.Context, *testing.T, *portaltest.SaverDaemon)) int {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	var wg sync.WaitGroup
@@ -82,19 +83,29 @@ func longestLostRun(t *testing.T, d *portaltest.SaverDaemon, disturb func(contex
 		wg.Go(func() { disturb(ctx, t, d) })
 	}
 
-	ticker := time.NewTicker(daemonTick)
+	ticker := time.NewTicker(hysteresisEvery)
 	defer ticker.Stop()
-	longest, run := 0, 0
-	for deadline := time.Now().Add(hysteresisWindow); time.Now().Before(deadline); {
-		<-ticker.C
+	most := 0
+	var lostSince time.Time
+	for start := time.Now(); time.Since(start) < hysteresisWindow; <-ticker.C {
+		asked := time.Now()
 		if s, err := d.Backend.Session(ctx, saver.SessionName); err == nil && s.PID == d.PID {
-			run = 0
+			lostSince = time.Time{}
 			continue
 		}
-		run++
-		longest = max(longest, run)
+		if lostSince.IsZero() {
+			lostSince = asked
+		}
+		most = max(most, ticksWithin(asked.Sub(lostSince)))
 	}
-	return longest
+	return most
+}
+
+// ticksWithin is the most ticks of the daemon's a loss could take in, given
+// how far apart its first and last lost reads were asked: one lost read may
+// have been a tick's, and each whole daemonTick after it takes in another.
+func ticksWithin(loss time.Duration) int {
+	return int(loss/daemonTick) + 1
 }
 
 // attachToTheSaver attaches a client to the saver session and detaches it,

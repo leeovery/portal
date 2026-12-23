@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/portalbintest"
 	"github.com/leeovery/portal/internal/portaltest"
@@ -26,6 +27,14 @@ import (
 // daemonSettle bounds the waits on a daemon's polls, a poll every pollEvery,
 // and on its exit.
 const daemonSettle = 20 * time.Second
+
+func TestTheDaemonPollsAsOftenAsATestNames(t *testing.T) {
+	t.Setenv(saver.PollEveryEnv, "250ms")
+
+	if got := newDaemonDeps(t.TempDir(), backendtest.New(), nil, nil).PollEvery; got != 250*time.Millisecond {
+		t.Errorf("PollEvery = %s, want the 250ms named", got)
+	}
+}
 
 func TestDaemonClaimsSessionsAgainstZmx(t *testing.T) {
 	d := portaltest.StartSaverDaemon(t, portalbintest.Build(t))
@@ -185,7 +194,8 @@ func TestDaemonSIGTERMFlushesScrollbackAgainstZmx(t *testing.T) {
 // A shutdown SIGTERMs the daemon and the zmx daemon hosting it alike. zmx
 // answers its own by hanging the saver session up, a second signal, and kills
 // what is left of it about half a second on: here with the flush still waiting
-// on a session that doesn't answer.
+// on a session that doesn't answer. The daemon polls at its real pace, one poll
+// claiming mute and the next work.
 func TestDaemonFlushesThroughAShutdownAgainstZmx(t *testing.T) {
 	d := portaltest.StartSaverDaemon(t, portalbintest.Build(t))
 	mute, err := d.Backend.Create(t.Context(), "mute", t.TempDir(), []string{"/bin/sh", "-c", "exec sleep 600"})

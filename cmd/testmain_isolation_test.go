@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/portalbintest"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/spawn"
@@ -166,7 +167,7 @@ func TestMain(m *testing.M) {
 	}
 	spawn.PoisonAdaptersForTest()
 
-	code := m.Run()
+	code := portalbintest.Run(m.Run)
 	if err := os.RemoveAll(homeDir); err != nil {
 		fmt.Fprintf(os.Stderr, "cmd tests: removing the package-wide temp HOME: %v\n", err)
 	}

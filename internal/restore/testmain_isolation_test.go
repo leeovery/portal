@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/leeovery/portal/internal/portalbintest"
 	"github.com/leeovery/portal/internal/xdg"
 	"github.com/leeovery/portal/internal/zmxtest"
 )
@@ -27,5 +28,5 @@ func TestMain(m *testing.M) {
 			panic(err)
 		}
 	}
-	os.Exit(m.Run())
+	os.Exit(portalbintest.Run(m.Run))
 }

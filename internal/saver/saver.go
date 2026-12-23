@@ -28,6 +28,15 @@ var logger = log.For("sessions")
 // own.
 const SessionName = "_portal-saver"
 
+// PollEvery is how far apart the daemon's polls are.
+const PollEvery = 5 * time.Second
+
+// PollEveryEnv names how far apart, as state.SandboxDuration reads it, an
+// integration build's daemon polls in place of PollEvery, so a test of what a
+// poll does need not wait for one. It polls on its tick, never more often.
+// Nothing in a production build reads it.
+const PollEveryEnv = "PORTAL_TEST_POLL_EVERY"
+
 // ErrRestoring is the stand-down of a poll or a flush that found a bootstrap
 // restoring sessions.
 var ErrRestoring = errors.New("a restore is in progress")

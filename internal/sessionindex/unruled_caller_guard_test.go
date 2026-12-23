@@ -65,12 +65,7 @@ func TestUnruledChanges_ComeOnlyFromTheirNamedCallers(t *testing.T) {
 	methods := unruledMethods(t)
 	for _, lane := range guardLanes {
 		t.Run(lane.name, func(t *testing.T) {
-			var scanned []scannedPackage
-			for _, listed := range sessionindexDependents(t, lane) {
-				typed := sourceguardtest.NewTypeChecker(t, listed.Dir, lane.opts...).Package(t)
-				scanned = append(scanned, scannedPackage{path: listed.ImportPath, typed: typed})
-			}
-			runUnruledCallerGuard(t, methods, scanned)
+			runUnruledCallerGuard(t, methods, sessionindexDependents(t, lane))
 		})
 	}
 }
@@ -319,9 +314,10 @@ func elsewhere(s store, r remover) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			typed := checker.Sources(t, map[string]string{"fixture.go": tc.src, "at.go": "package fixture\n\nimport \"time\"\n\nvar at time.Time\n"})
+			fixture := checker.Sources(t, map[string]string{"fixture.go": tc.src, "at.go": "package fixture\n\nimport \"time\"\n\nvar at time.Time\n"})
+			fixture.Path = tc.pkg
 
-			if got := unruledReaches(methods, scannedPackage{path: tc.pkg, typed: typed}); !slices.Equal(got, tc.want) {
+			if got := unruledReaches(methods, fixture); !slices.Equal(got, tc.want) {
 				t.Errorf("reaches = %v\nwant %v", got, tc.want)
 			}
 		})
@@ -338,12 +334,7 @@ func TestUnruledCallerGuard_FatalsWhenItScansNothing(t *testing.T) {
 	}
 }
 
-type scannedPackage struct {
-	path  string
-	typed sourceguardtest.TypedPackage
-}
-
-func runUnruledCallerGuard(t harnesstest.TestingT, methods map[string]string, scanned []scannedPackage) {
+func runUnruledCallerGuard(t harnesstest.TestingT, methods map[string]string, scanned []sourceguardtest.TypedPackage) {
 	t.Helper()
 	if len(scanned) == 0 {
 		t.Fatalf("no package depending on %s was scanned, so the guard would pass by having stopped looking", sessionindexPkgPath)
@@ -351,7 +342,7 @@ func runUnruledCallerGuard(t harnesstest.TestingT, methods map[string]string, sc
 	}
 	for _, pkg := range scanned {
 		for _, reach := range unruledReaches(methods, pkg) {
-			t.Errorf("%s: %s; only its named callers may change an entry the claim rule never judges", pkg.path, reach)
+			t.Errorf("%s: %s; only its named callers may change an entry the claim rule never judges", pkg.Path, reach)
 		}
 	}
 }
@@ -386,9 +377,9 @@ func unruledMethods(t harnesstest.TestingT) map[string]string {
 // constraint whose method of the name has the Index method's signature. Each
 // is judged by the object an identifier uses rather than by how the source
 // spelled it.
-func unruledReaches(methods map[string]string, pkg scannedPackage) []string {
+func unruledReaches(methods map[string]string, pkg sourceguardtest.TypedPackage) []string {
 	var found []string
-	for _, source := range pkg.typed.Sources {
+	for _, source := range pkg.Sources {
 		for _, decl := range source.File.Decls {
 			fn := funcName(decl)
 			ast.Inspect(decl, func(n ast.Node) bool {
@@ -396,8 +387,8 @@ func unruledReaches(methods map[string]string, pkg scannedPackage) []string {
 				if !ok {
 					return true
 				}
-				method, how := unruledMethod(methods, pkg.typed.Info.Uses[ident])
-				if method == "" || callerAllowed(method, pkg.path, fn) {
+				method, how := unruledMethod(methods, pkg.Info.Uses[ident])
+				if method == "" || callerAllowed(method, pkg.Path, fn) {
 					return true
 				}
 				where := "at package level"
@@ -485,13 +476,20 @@ func callerAllowed(method, pkg, fn string) bool {
 	})
 }
 
-// sessionindexDependents lists every package of the module whose build in
-// lane depends on sessionindex, directly or not: a method is reached through
+// sessionindexDependents type-checks every package of the module whose build
+// in lane depends on sessionindex, directly or not: a method is reached through
 // any value of the type, imported or handed over.
-func sessionindexDependents(t *testing.T, lane guardLane) []sourceguardtest.ListedPackage {
+func sessionindexDependents(t *testing.T, lane guardLane) []sourceguardtest.TypedPackage {
 	t.Helper()
-	listed := sourceguardtest.ModulePackages(t, sourceguardtest.ProjectRoot(t), lane.opts...)
-	return slices.DeleteFunc(listed, func(pkg sourceguardtest.ListedPackage) bool {
-		return !slices.Contains(pkg.Deps, sessionindexPkgPath)
-	})
+	root := sourceguardtest.ProjectRoot(t)
+	var paths []string
+	for _, listed := range sourceguardtest.ModulePackages(t, root, lane.opts...) {
+		if slices.Contains(listed.Deps, sessionindexPkgPath) {
+			paths = append(paths, listed.ImportPath)
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	return sourceguardtest.NewPackagesTypeChecker(t, root, paths, lane.opts...).Packages(t)
 }

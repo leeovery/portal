@@ -88,6 +88,12 @@ const exeName = "portal"
 // within it. A retry started inside it runs to its end.
 const RetryBudget = 15 * time.Second
 
+// RetryBudgetEnv names the budget, as state.SandboxDuration reads it, that an
+// integration build's restore keeps in place of RetryBudget, so a test of a
+// session restore can't make need not wait it out. Nothing in a production
+// build reads it.
+const RetryBudgetEnv = "PORTAL_TEST_RETRY_BUDGET"
+
 // Listings is the most times a Restore lists the sessions: before its first
 // session, after its first pass, and once its retries end.
 const Listings = 3
@@ -436,7 +442,7 @@ func (r *run) firstTry(ctx context.Context, e sessionindex.Entry) bool {
 // saying so when it leaves sessions unrestored, and tries nothing once the
 // backend has refused a session as unsupported, the first pass's or its own.
 func (r *run) retry(ctx context.Context, left []sessionindex.Entry) []sessionindex.Entry {
-	deadline := r.now().Add(RetryBudget)
+	deadline := r.now().Add(state.SandboxDuration(RetryBudgetEnv, RetryBudget))
 	for round := 0; len(left) > 0 && r.res.Unsupported == nil; round++ {
 		backoff := retryBackoff[min(round, len(retryBackoff)-1)]
 		if !r.now().Add(backoff).Before(deadline) {

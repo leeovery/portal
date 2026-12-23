@@ -23,8 +23,6 @@ import (
 
 const (
 	daemonTick = time.Second
-	// pollEvery is how far apart, on the tick, the saver's polls are.
-	pollEvery = 5 * time.Second
 	// selfSupervisionHysteresisTicks is the run of ticks the saver session
 	// must read as gone, or as running another process, before the daemon
 	// self-ejects. TestDaemonSelfSupervisionHysteresisAgainstZmx holds it at
@@ -68,6 +66,8 @@ type daemonDeps struct {
 	Hooks *hooks.Store
 	// Ticks drives the loop, each tick carrying the time it fired.
 	Ticks <-chan time.Time
+	// PollEvery is how far apart, on the tick, the saver's polls are.
+	PollEvery time.Duration
 	// Signals carries the SIGTERMs and SIGHUPs, the first of which ends the
 	// daemon.
 	Signals <-chan os.Signal
@@ -257,10 +257,10 @@ func selfEject(ticks int) {
 	osExit(0)
 }
 
-// tick polls every pollEvery, the first tick included, and on the ticks
+// tick polls every PollEvery, the first tick included, and on the ticks
 // between runs the idle work.
 func (d *daemonDeps) tick(ctx context.Context, at time.Time) {
-	if d.lastPoll.IsZero() || at.Sub(d.lastPoll) >= pollEvery {
+	if d.lastPoll.IsZero() || at.Sub(d.lastPoll) >= d.PollEvery {
 		d.lastPoll = at
 		d.poll(ctx)
 		return
@@ -378,6 +378,7 @@ func newDaemonDeps(dir string, b backend.Backend, ticks <-chan time.Time, signal
 		Projects:      projectStore,
 		Hooks:         hookStore,
 		Ticks:         ticks,
+		PollEvery:     state.SandboxDuration(saver.PollEveryEnv, saver.PollEvery),
 		Signals:       signals,
 		ShutdownBound: shutdownBound,
 		FlushNaming:   flushNaming,

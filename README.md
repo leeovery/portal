@@ -172,7 +172,7 @@ Coming from the tmux version? This version is incompatible with its saved state:
 ```bash
 go build -o portal .                                 # build
 go test ./...                                        # unit lane
-go test -tags integration -p 1 -timeout 30m ./...    # integration lane: real zmx and built binaries
+scripts/integration-lane                             # integration lane: real zmx and built binaries
 golangci-lint run                                    # lint
 ```
 

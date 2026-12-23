@@ -14,7 +14,6 @@ import (
 
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/proctable"
-	"github.com/leeovery/portal/internal/shellquote"
 )
 
 // hostname is the machine name the unit tests' Backends report.
@@ -303,9 +302,11 @@ func withCwd(f []byte, cwd string) []byte {
 	return f
 }
 
-// fakeZmx writes a stand-in for the zmx binary. It records its arguments,
-// working directory, environment and stdin into the returned log directory,
-// then runs body.
+// fakeZmx makes a stand-in for the zmx binary, a link to testdata/fake-zmx,
+// which records its arguments, working directory, environment and stdin into
+// the returned log directory, then runs body. macOS checks a program with new
+// contents before its first run, so every test links the one script and only
+// its body, which that reads, is a file of its own.
 func fakeZmx(t *testing.T, body string) (binary, log string) {
 	t.Helper()
 	dir := t.TempDir()
@@ -313,15 +314,15 @@ func fakeZmx(t *testing.T, body string) (binary, log string) {
 	if err := os.Mkdir(log, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	at := func(file string) string { return shellquote.Single(filepath.Join(log, file)) }
-	script := "#!/bin/sh\n" +
-		`for a in "$@"; do printf '%s\0' "$a"; done > ` + at("args") + "\n" +
-		"pwd -P > " + at("cwd") + "\n" +
-		"env -0 > " + at("env") + "\n" +
-		"cat > " + at("stdin") + "\n" +
-		body + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "body"), []byte(body+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script, err := filepath.Abs(filepath.Join("testdata", "fake-zmx"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	binary = filepath.Join(dir, "zmx")
-	if err := os.WriteFile(binary, []byte(script), 0o700); err != nil {
+	if err := os.Symlink(script, binary); err != nil {
 		t.Fatal(err)
 	}
 	return binary, log

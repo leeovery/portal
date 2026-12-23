@@ -1,0 +1,8 @@
+#!/bin/sh
+# The stand-in fakeZmx links as a test's zmx: it records its run in the log
+# directory beside the link, then runs the body beside it.
+for a in "$@"; do printf '%s\0' "$a"; done > "${0%/*}/log/args"
+pwd -P > "${0%/*}/log/cwd"
+env -0 > "${0%/*}/log/env"
+cat > "${0%/*}/log/stdin"
+. "${0%/*}/body"

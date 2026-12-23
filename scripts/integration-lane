@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs the integration lane, real zmx with daemons and built binaries, in the
+# packages holding an integration-tagged test: the rest would only run the unit
+# lane over again. internal/portalbintest's tests hold the list to that. Flags
+# given go to go test: scripts/integration-lane -count=1. -p 1 is required, and
+# so is the timeout: CLAUDE.md says why.
+set -eu
+
+cd "$(dirname "$0")/.."
+
+exec go test -tags integration -p 1 -timeout 30m "$@" \
+    ./cmd \
+    ./cmd/bootstrap \
+    ./internal/backend/zmx \
+    ./internal/devversion \
+    ./internal/portalbintest \
+    ./internal/portaltest \
+    ./internal/restore \
+    ./internal/runner \
+    ./internal/saver \
+    ./internal/saverhost \
+    ./internal/spawn \
+    ./internal/state \
+    ./internal/vtcapture \
+    ./internal/zmxtest

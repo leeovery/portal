@@ -13,6 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/hookstest"
+	"github.com/leeovery/portal/internal/restore"
 )
 
 // keptLine is the row the kept session's saved transcript ends on.
@@ -25,7 +26,9 @@ func TestOpenBringsBackAKeptSessionAgainstZmx(t *testing.T) {
 	w, ended := loggedOut(t, 1)
 	name := ended[0]
 	// zmx refuses to make a session whose socket path holds anything but a
-	// socket, so the bootstrap's restore fails and keeps the entry, owed.
+	// socket, so the bootstrap's restore fails, its one retry too, and keeps
+	// the entry, owed.
+	w.env = append(w.env, restore.RetryBudgetEnv+"=2s")
 	blocker := filepath.Join(w.dir.Backend.Dir(), name)
 	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 		t.Fatal(err)
