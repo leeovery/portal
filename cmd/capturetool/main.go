@@ -291,7 +291,7 @@ func live(o options, out, warnings io.Writer, colourless bool) (tea.Model, error
 
 	// The alt screen is declared through tea.View.AltScreen in tui.Model.View,
 	// not a program option — Bubble Tea v2 removed tea.WithAltScreen.
-	p := tea.NewProgram(m, tea.WithOutput(out), tea.WithFilter(renderSizeFilter(o.fixture)))
+	p := tui.NewProgram(m, tea.WithOutput(out), tea.WithFilter(renderSizeFilter(o.fixture)))
 	return p.Run()
 }
 

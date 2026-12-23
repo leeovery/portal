@@ -41,7 +41,7 @@ var runProgramFunc = runProgram
 
 // runProgram runs the picker on the terminal until it quits.
 func runProgram(m tui.Model) (tea.Model, error) {
-	return tea.NewProgram(m).Run()
+	return tui.NewProgram(m).Run()
 }
 
 var openDeps *OpenDeps
