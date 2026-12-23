@@ -9,6 +9,8 @@ import (
 
 // Answering terminals reply to OSC 11 in single-digit ms; staying under the
 // ~100ms perception threshold keeps a silent terminal's wait from reading as a flash.
+// The picker's wait starts as its question is queued, since Bubble Tea doesn't say
+// when it's sent: up to a frame later, which leaves a terminal about 41ms to answer.
 const appearanceDetectTimeout = 50 * time.Millisecond
 
 type appearanceTimeoutMsg struct{}
