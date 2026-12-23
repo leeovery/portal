@@ -167,7 +167,8 @@ func (b *Backend) connect(ctx context.Context, entry string) (*conn, error) {
 	}
 	marked, judged := b.dialFailure(entry, err)
 	if !judged {
-		return nil, refused(err, b.holders(ctx, []string{entry})[entry])
+		held, _ := b.holders(ctx, []string{entry})
+		return nil, refused(err, held[entry])
 	}
 	return nil, marked
 }

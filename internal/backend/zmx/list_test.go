@@ -363,6 +363,23 @@ func TestList(t *testing.T) {
 		}
 	})
 
+	for name, cause := range map[string]error{"cancelled": context.Canceled, "ended with a cause of its own": errors.New("caller gave up")} {
+		t.Run("it fails with the caller's cause when the caller's context, "+name+", ends with a refusing socket unjudged", func(t *testing.T) {
+			dir := socketDir(t)
+			refusing(t, dir, "crashed")
+			ctx, cancel := context.WithCancelCause(t.Context())
+			b := newBackend(t, dir)
+			zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+				cancel(cause)
+				return []zmx.Process{daemonOf(100, dir, "another")}, nil
+			})
+
+			if got, err := b.List(ctx); !errors.Is(err, cause) {
+				t.Errorf("List = %+v, %v; want its cause: the scan never told whether a process holds crashed", got, err)
+			}
+		})
+	}
+
 	t.Run("it fails with the caller's cause once the caller's context ends", func(t *testing.T) {
 		dir := socketDir(t)
 		serve(t, dir, "wedged", silent)

@@ -100,16 +100,19 @@ func TestSessionScrollbackFile(t *testing.T) {
 	}
 }
 
-func TestCaptureFileSession(t *testing.T) {
-	for what, tc := range map[string]struct{ base, session string }{
-		"a creation's file":                    {path.Base(scrollbackFile(t, "api-x7Kd9a", apiCreated, 4242)), "api-x7Kd9a"},
-		"a creation's screen file":             {path.Base(screenFile(t, "api-x7Kd9a", apiCreated, 4242)), "api-x7Kd9a"},
-		"a creation's file to the nanosecond":  {path.Base(scrollbackFile(t, "api-x7Kd9a", apiCreated.Add(500*time.Millisecond), 4242)), "api-x7Kd9a"},
-		"a name holding the stem's separators": {path.Base(scrollbackFile(t, "a-b-20261104T100000Z-1", apiCreated, 0)), "a-b-20261104T100000Z-1"},
+func TestParseCaptureFile(t *testing.T) {
+	for what, tc := range map[string]struct {
+		base string
+		want state.CaptureFile
+	}{
+		"a creation's file":                    {path.Base(scrollbackFile(t, "api-x7Kd9a", apiCreated, 4242)), state.CaptureFile{Session: "api-x7Kd9a"}},
+		"a creation's screen file":             {path.Base(screenFile(t, "api-x7Kd9a", apiCreated, 4242)), state.CaptureFile{Session: "api-x7Kd9a", Screen: true}},
+		"a creation's file to the nanosecond":  {path.Base(scrollbackFile(t, "api-x7Kd9a", apiCreated.Add(500*time.Millisecond), 4242)), state.CaptureFile{Session: "api-x7Kd9a"}},
+		"a name holding the stem's separators": {path.Base(scrollbackFile(t, "a-b-20261104T100000Z-1", apiCreated, 0)), state.CaptureFile{Session: "a-b-20261104T100000Z-1"}},
 	} {
-		t.Run("it names the session of "+what, func(t *testing.T) {
-			if session, ok := state.CaptureFileSession(tc.base); !ok || session != tc.session {
-				t.Errorf("CaptureFileSession(%q) = %q, %v; want %q", tc.base, session, ok, tc.session)
+		t.Run("it names the session and the kind of "+what, func(t *testing.T) {
+			if got, ok := state.ParseCaptureFile(tc.base); !ok || got != tc.want {
+				t.Errorf("ParseCaptureFile(%q) = %+v, %v; want %+v", tc.base, got, ok, tc.want)
 			}
 		})
 	}
@@ -128,8 +131,8 @@ func TestCaptureFileSession(t *testing.T) {
 		"no name at all":                        "",
 	} {
 		t.Run("it refuses "+what, func(t *testing.T) {
-			if session, ok := state.CaptureFileSession(base); ok {
-				t.Errorf("CaptureFileSession(%q) = %q, want none", base, session)
+			if got, ok := state.ParseCaptureFile(base); ok {
+				t.Errorf("ParseCaptureFile(%q) = %+v, want none", base, got)
 			}
 		})
 	}

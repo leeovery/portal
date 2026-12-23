@@ -46,6 +46,8 @@ A session running a full-screen program, such as an editor, has no scrollback to
 
 A session whose screen and history come to more than 64 MB is too large to read. The scrollback already saved for it is kept but no longer updated, and the log says `capture too large`.
 
+Saved scrollback goes with its session. Portal keeps what it has lost track of, as when a damaged `sessions.json` is moved away, for 30 days.
+
 `_portal-saver` is a session you didn't make. It hosts the daemon, and shows in a raw `zmx list`; the picker and `xctl list` hide it.
 
 ## Bootstrap and restoration

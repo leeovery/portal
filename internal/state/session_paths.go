@@ -138,21 +138,28 @@ func creationPath(dir, name, file, suffix string, foreign error) (string, error)
 	return filepath.Join(dir, scrollbackSubdir, base), nil
 }
 
-// CaptureFileSession is the session base, a file name in the scrollback
-// directory, is a file of: one SessionScrollbackFile or SessionScreenFile names
-// for some creation of it. It is false for any other, a legacy <name>.bin among
-// them.
-func CaptureFileSession(base string) (string, bool) {
+// CaptureFile is a file of a session's in the scrollback directory: its
+// transcript, or its full-screen program's last screen.
+type CaptureFile struct {
+	Session string
+	Screen  bool
+}
+
+// ParseCaptureFile is what base, a file name in the scrollback directory, is:
+// one SessionScrollbackFile or SessionScreenFile names for some creation of a
+// session. It is false for any other, a legacy <name>.bin among them.
+func ParseCaptureFile(base string) (CaptureFile, bool) {
 	for i := range len(base) {
 		if base[i] != '-' {
 			continue
 		}
 		stem := base[:i]
-		if name, ok := nameOfStem(stem); ok && (namesCreation(base, stem, scrollbackSuffix) || namesCreation(base, stem, screenSuffix)) {
-			return name, true
+		name, ok := nameOfStem(stem)
+		if screen := namesCreation(base, stem, screenSuffix); ok && (screen || namesCreation(base, stem, scrollbackSuffix)) {
+			return CaptureFile{Session: name, Screen: screen}, true
 		}
 	}
-	return "", false
+	return CaptureFile{}, false
 }
 
 // namesCreation reports whether base is the file name creationFile gives, with

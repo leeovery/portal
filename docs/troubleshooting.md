@@ -199,9 +199,9 @@ Some of the remedies below end in restarting your computer. That ends everything
 
   `-L` copies the files your links point to, not the links. It can't copy the sockets in `state/runners/`, and may say so; nothing needs them. With `XDG_CONFIG_HOME` set, copy `$XDG_CONFIG_HOME/portal` instead. If you've moved any of it with a [`PORTAL_*` variable](configuration.md#where-portal-keeps-its-files), copy that too.
 
-  Then mend the file, if you can. Moving it away is the last resort. It starts Portal afresh, with what is running now and nothing else: Portal forgets every label and every other saved session, and within an hour or so can remove those sessions' resume hooks. A session waiting on its resume panel comes back without its saved scrollback if it ends before you answer it.
+  Then mend the file, if you can. Moving it away is the last resort. It starts Portal afresh, with what is running now and nothing else: Portal forgets every label and every other saved session, and within an hour or so can remove those sessions' resume hooks. A session that has saved no scrollback since it was restored, having waited on its resume panel or run a full-screen program ever since, comes back without any if it ends first.
 
-  You have 30 days to go back, which is how long Portal keeps the scrollback of sessions it has lost. Run `portal uninstall` to stop the saver, put the mended file back in place of the new one, and run `x`. Register again any resume hook that went; your copy's `hooks.json` has them.
+  You have 30 days to go back, counted from when Portal last ran with the old file: that is how long it keeps the scrollback of sessions it has lost. Run `portal uninstall` to stop the saver, put the mended file back in place of the new one, and run `x`. Register again any resume hook that went; your copy's `hooks.json` has them.
 
 **Portal can't start.**
 

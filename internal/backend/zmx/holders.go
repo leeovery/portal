@@ -21,7 +21,8 @@ var startingVerbs = map[string]bool{"attach": true, "a": true, "run": true, "r":
 // holders is why each of entries, directory entries whose sockets have refused,
 // may be held, one it gives nothing for proved held by no process. It scans the
 // process table once for them all, and proves only what was so as the scan
-// began, so every refusal must come before it.
+// began, so every refusal must come before it. One that proves nothing of an
+// entry gives unread, why, for it, and returns it beside them.
 //
 // A process may hold the session whose socket is an entry when it was exec'd as
 // one of startingVerbs on the entry's name, after its environment's
@@ -39,15 +40,18 @@ var startingVerbs = map[string]bool{"attach": true, "a": true, "run": true, "r":
 // before it is done proves nothing either: a probe's ceiling bounds a whole
 // listing, and a table of many unreadable processes, each read again for a
 // while, would outlast it.
-func (b *Backend) holders(ctx context.Context, entries []string) map[string]error {
-	held := map[string]error{}
+func (b *Backend) holders(ctx context.Context, entries []string) (held map[string]error, unread error) {
+	held = map[string]error{}
 	left := slices.Clone(entries)
 	for s, err := range b.starters(ctx) {
-		left = slices.DeleteFunc(left, func(entry string) bool {
-			switch {
-			case err != nil:
+		if err != nil {
+			for _, entry := range left {
 				held[entry] = err
-			case b.mayHold(s.args, s.session, entry):
+			}
+			return held, err
+		}
+		left = slices.DeleteFunc(left, func(entry string) bool {
+			if b.mayHold(s.args, s.session, entry) {
 				held[entry] = s.holding()
 			}
 			return held[entry] != nil
@@ -56,7 +60,7 @@ func (b *Backend) holders(ctx context.Context, entries []string) map[string]erro
 			break
 		}
 	}
-	return held
+	return held, nil
 }
 
 // starter is a process exec'd with args, a zmx command that starts a session's

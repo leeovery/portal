@@ -20,11 +20,11 @@ const maxProbes = 64
 // listing, so sessions that do not answer cost one ceiling between them, not
 // one each, however many wait for a slot. A session not answered by then is
 // listed with only its name. The listing fails with the caller's cause only
-// when the caller's context ends before every probe is done. A stale socket is
-// left out, and left in place: zmx replaces it, and Portal never deletes a
-// socket. One scan of the process table judges every refusal it takes the table
-// to judge, begun once the last socket is dialled, and not waiting for those
-// that connected to answer.
+// when the caller's context ends before every probe is done, and every refusal
+// judged. A stale socket is left out, and left in place: zmx replaces it, and
+// Portal never deletes a socket. One scan of the process table judges every
+// refusal it takes the table to judge, begun once the last socket is dialled,
+// and not waiting for those that connected to answer.
 func (b *Backend) List(ctx context.Context) ([]backend.Session, error) {
 	names, err := b.sockets()
 	if err != nil {
@@ -42,8 +42,11 @@ func (b *Backend) List(ctx context.Context) ([]backend.Session, error) {
 	for i, name := range names {
 		wg.Go(func() { probes[i] = l.probe(name) })
 	}
-	held := l.judgeRefusals()
+	held, unread := l.judgeRefusals()
 	wg.Wait()
+	if unread != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("list zmx sessions: %w", context.Cause(ctx))
+	}
 	sessions := []backend.Session{}
 	for _, p := range probes {
 		if p.cut {
@@ -148,10 +151,10 @@ func (l *listing) undialled(name string, err error) probed {
 
 // judgeRefusals waits for every socket to be dialled, and is what holders says
 // of those whose refusals the process table is to judge.
-func (l *listing) judgeRefusals() map[string]error {
+func (l *listing) judgeRefusals() (held map[string]error, unread error) {
 	l.dials.Wait()
 	if len(l.refused) == 0 {
-		return nil
+		return nil, nil
 	}
 	return l.holders(l.ctx, l.refused)
 }
