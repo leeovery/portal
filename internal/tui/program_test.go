@@ -18,19 +18,41 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
+// idleWakes is the most wakes an idle hour may count: an idle picker counts
+// none, and leaves this few for the runtime's own goroutines.
+const idleWakes = 5
+
 func TestAnIdlePickerWakesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		quit := startPicker(t, func() string { return lightReply })
 		time.Sleep(time.Minute)
 
-		before := goroutineWakes(t)
-		time.Sleep(time.Hour)
-		woke := goroutineWakes(t) - before
-
-		if perHour := uint64(time.Hour / time.Second); woke >= perHour {
-			t.Errorf("an hour idle woke goroutines %d times, want fewer than one a second (%d): something ticks while nothing changes", woke, perHour)
+		if woke := wakesInAnHour(t); woke > idleWakes {
+			t.Errorf("an idle hour counted %d wakes, want no more than %d: something ticks while nothing changes", woke, idleWakes)
 		}
 		quit()
+	})
+}
+
+// The count is the runtime's own sample, so without this a runtime that counted
+// nothing would pass the picker above whatever it did.
+func TestTheWakeCountSeesATimerOfOneASecond(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		go func() {
+			for {
+				select {
+				case <-ticker.C:
+				case <-t.Context().Done():
+					return
+				}
+			}
+		}()
+
+		if woke := wakesInAnHour(t); woke <= idleWakes {
+			t.Errorf("an hour of a one-second timer counted %d wakes, want more than the %d an idle picker is allowed", woke, idleWakes)
+		}
 	})
 }
 
@@ -68,10 +90,22 @@ func TestKeysTypedAsAPickQuitsReachTheSession(t *testing.T) {
 	}
 }
 
-// terminalTraffic is what a slow terminal acts on: a query, whose answer it
-// owes, or the alternate screen being left.
-var terminalTraffic = regexp.MustCompile(`\x1b\]11;\?\x07|\x1b\[\?u|\x1b\[c|\x1b\[\?(?:2026|2027)\$p|\x1b\[\?1049l`)
+// terminalTraffic is what the terminal acts on: the alternate screen being
+// left, or anything a terminal would answer. In order: a colour or clipboard
+// query, the kitty keyboard's, device attributes, a status or cursor report, a
+// mode's setting, the terminal's version, a size report and a termcap query.
+var terminalTraffic = regexp.MustCompile(`\x1b\[\?1049l` +
+	`|\x1b\]\d+;(?:[^\x07\x1b]*;)?\?(?:\x07|\x1b\\)` +
+	`|\x1b\[\?u` +
+	`|\x1b\[[>=]?\d*c` +
+	`|\x1b\[\??\d+n` +
+	`|\x1b\[\??\d+\$p` +
+	`|\x1b\[>\d*q` +
+	`|\x1b\[1[45689]t` +
+	`|\x1bP\+q[^\x1b]*\x1b\\`)
 
+// terminalAnswers are the queries a picker may ask as it opens. Any other, the
+// device attributes that end a drain of the input among them, fails the test.
 var terminalAnswers = map[string]string{
 	ansi.RequestBackgroundColor:        lightReply,
 	ansi.RequestKittyKeyboard:          "\x1b[?0u",
@@ -83,8 +117,8 @@ var terminalAnswers = map[string]string{
 // picker while it's open, and its user, who presses Enter once row is drawn. As
 // the picker leaves the screen, the user types keys, and the answers owed
 // arrive behind them: sent gives the whole, what the terminal's next reader is
-// due. A query sent after that fails the test, since its answer would be typed
-// into the session.
+// due. A query sent once Enter is pressed fails the test: its answer would be
+// typed into the session, or waited for by something reading the user's keys.
 func typeAheadTerminal(t *testing.T, row, keys string) (tty *os.File, sent <-chan string) {
 	t.Helper()
 	user, tty, err := pty.Open()
@@ -103,7 +137,7 @@ func typeAheadTerminal(t *testing.T, row, keys string) (tty *os.File, sent <-cha
 	go func() {
 		defer close(closed)
 		var unread, owed string
-		var entered, left bool
+		var entered bool
 		buf := make([]byte, 64<<10)
 		for {
 			n, err := user.Read(buf)
@@ -111,23 +145,27 @@ func typeAheadTerminal(t *testing.T, row, keys string) (tty *os.File, sent <-cha
 				return
 			}
 			unread += string(buf[:n])
-			if !entered && strings.Contains(unread, row) {
-				entered = true
-				_, _ = io.WriteString(user, "\r")
-			}
+			drawn := strings.Contains(unread, row)
 			for at := terminalTraffic.FindStringIndex(unread); at != nil; at = terminalTraffic.FindStringIndex(unread) {
 				seen := unread[at[0]:at[1]]
 				unread = unread[at[1]:]
-				switch {
-				case left:
-					t.Errorf("the picker asked the terminal %q after leaving the screen", seen)
-				case seen == ansi.ResetModeAltScreenSaveCursor:
-					left = true
+				if seen == ansi.ResetModeAltScreenSaveCursor {
 					_, _ = io.WriteString(user, keys+owed)
 					due <- keys + owed
-				default:
-					owed += terminalAnswers[seen]
+					continue
 				}
+				answer, known := terminalAnswers[seen]
+				switch {
+				case entered:
+					t.Errorf("the picker asked the terminal %q after Enter", seen)
+				case !known:
+					t.Errorf("the picker asked the terminal %q as it opened, which terminalAnswers doesn't hold", seen)
+				}
+				owed += answer
+			}
+			if drawn && !entered {
+				entered = true
+				_, _ = io.WriteString(user, "\r")
 			}
 		}
 	}()
@@ -192,9 +230,17 @@ func (s *askedScreen) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// wakesInAnHour is the wakes counted over an hour of the bubble's clock.
+func wakesInAnHour(t *testing.T) uint64 {
+	t.Helper()
+	before := goroutineWakes(t)
+	time.Sleep(time.Hour)
+	return goroutineWakes(t) - before
+}
+
 // goroutineWakes counts the times a goroutine of this process was made ready
-// and then run, as every tick of a timer does. The runtime samples them, so it
-// is an estimate.
+// and then run, as every tick of a timer does. The runtime samples about one in
+// eight, so it counts fewer than there are.
 func goroutineWakes(t *testing.T) uint64 {
 	t.Helper()
 	sample := []metrics.Sample{{Name: "/sched/latencies:seconds"}}
