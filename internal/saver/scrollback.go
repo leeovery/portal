@@ -9,7 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
+	"sync"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -37,6 +37,10 @@ const (
 	// still saved, and a poll's captures take at most the budget and one
 	// call.
 	captureBudget = 3 * time.Second
+	// flushAsks is how many sessions a flush asks at once: enough that a few
+	// that don't answer hold up none of the rest, and few enough to bound the
+	// histories, of up to 64 MB each, held at once.
+	flushAsks = 8
 )
 
 var captureLogger = log.For("capture")
@@ -53,9 +57,9 @@ type scrollback struct {
 	creations map[string]creation
 	// cleaned is when the files no entry names were last removed.
 	cleaned time.Time
-	// tooLarge holds each session whose history was too large to read, once
-	// the saver has warned of it.
-	tooLarge map[string]bool
+	// tooLarge holds the name of each session whose history was too large to
+	// read, once the saver has warned of it. A flush's asks share it.
+	tooLarge sync.Map
 }
 
 type creation struct {
@@ -130,52 +134,112 @@ type capture struct {
 // as each says which screen its session is on.
 func (sb *scrollback) capture(ctx context.Context, l listing) []capture {
 	until := sb.now().Add(captureBudget)
-	return sb.each(ctx, l, func(memo creation) bool {
-		return sb.now().Before(until) && memo.due(l.at)
-	})
+	due := func(memo creation) bool { return sb.now().Before(until) && memo.due(l.at) }
+	remembered := map[string]creation{}
+	var captures []capture
+	for _, live := range l.answered {
+		t, ok := sb.take(ctx, live, l.at, due)
+		if !ok {
+			continue
+		}
+		remembered[t.creation] = t.memo
+		if t.landed {
+			captures = append(captures, t.capture)
+		}
+	}
+	sb.creations = remembered
+	return captures
 }
 
-// flush saves, for a flush, the history of every session the listing shows
-// answering, however recently it was asked, and returns what it wrote.
-func (sb *scrollback) flush(ctx context.Context, l listing) []capture {
-	captures := sb.each(ctx, l, func(creation) bool { return true })
-	return slices.DeleteFunc(captures, func(c capture) bool { return c.file == "" })
+// flush saves, for a flush, the history of the session of each of entries that
+// still answers as the creation its entry records, however recently it was
+// asked. It asks flushAsks of them at a time, each on its own rather than
+// through one listing of them all, which waits for a session that doesn't
+// answer. It hands wrote each capture it wrote, one at a time, as it lands.
+func (sb *scrollback) flush(ctx context.Context, entries []sessionindex.Entry, wrote func(capture)) {
+	at := sb.now()
+	takes := make(chan taken, len(entries))
+	go func() {
+		defer close(takes)
+		slots := make(chan struct{}, flushAsks)
+		var asks sync.WaitGroup
+		defer asks.Wait()
+		for _, e := range entries {
+			slots <- struct{}{}
+			asks.Go(func() {
+				defer func() { <-slots }()
+				if t, ok := sb.ask(ctx, e, at); ok {
+					takes <- t
+				}
+			})
+		}
+	}()
+	remembered := map[string]creation{}
+	for t := range takes {
+		remembered[t.creation] = t.memo
+		if t.landed && t.capture.file != "" {
+			wrote(t.capture)
+		}
+	}
+	sb.creations = remembered
 }
 
-// each saves the history of each session the listing shows answering whose
-// creation ask takes, by what the saver last did with it, outside the commit
-// lock, as History can take seconds: never once ctx ends, never while Portal
-// is restoring the session, and writing only a history that differs from the
-// one the index last named. It returns the captures that didn't fail.
+// errOtherCreation is a session made again since its entry was recorded, whose
+// history belongs in no file the entry names.
+var errOtherCreation = errors.New("it answers as another creation than its entry records")
+
+// ask takes e's session for a flush at at, and reports false when it doesn't
+// answer as the creation e records.
+func (sb *scrollback) ask(ctx context.Context, e sessionindex.Entry, at time.Time) (taken, bool) {
+	live, err := sb.backend.Session(ctx, e.Name)
+	if err == nil && !e.SameCreation(live.Created, live.PID) {
+		err = errOtherCreation
+	}
+	if err != nil {
+		captureLogger.Debug("capture skipped", "session", e.Name, "error", err)
+		return taken{}, false
+	}
+	return sb.take(ctx, live, at, func(creation) bool { return true })
+}
+
+// taken is one look at a session: what the saver is to remember of its
+// creation, and its capture, if one landed.
+type taken struct {
+	// creation is the key of the creation looked at.
+	creation string
+	memo     creation
+	capture  capture
+	landed   bool
+}
+
+// take saves the history of a session that answers when ask takes its
+// creation, by what the saver last did with it, outside the commit lock, as
+// History can take seconds: never once ctx ends, never while Portal is
+// restoring the session, and writing only a history that differs from the one
+// the index last named. It reports false for a session whose creation names no
+// file. It only reads what the saver remembers, so a flush's asks run at once.
 //
 // A session whose flag has come down since the last listing waits for the next:
 // answering the resume panel lowers it straight after writing the sequence that
 // leaves the panel's screen, so a history asked for now could still be the
 // panel.
-func (sb *scrollback) each(ctx context.Context, l listing, ask func(creation) bool) []capture {
-	listed := map[string]creation{}
-	var captures []capture
-	for _, live := range l.answered {
-		own, err := filesOf(live)
-		if err != nil {
-			continue
-		}
-		memo := sb.creations[own.transcript]
-		wasFlagged := memo.flagged
-		memo.flagged = state.Flagged(sb.dir, live.Name)
-		if ctx.Err() == nil && !wasFlagged && !memo.flagged && ask(memo) {
-			memo.asked = l.at
-			if c, ok := sb.save(ctx, live, own, memo); ok {
-				captures = append(captures, c)
-				if c.file != "" {
-					*memo.of(c.screen) = content{}
-				}
-			}
-		}
-		listed[own.transcript] = memo
+func (sb *scrollback) take(ctx context.Context, live backend.Session, at time.Time, ask func(creation) bool) (taken, bool) {
+	own, err := filesOf(live)
+	if err != nil {
+		return taken{}, false
 	}
-	sb.creations = listed
-	return captures
+	t := taken{creation: own.transcript, memo: sb.creations[own.transcript]}
+	wasFlagged := t.memo.flagged
+	t.memo.flagged = state.Flagged(sb.dir, live.Name)
+	if ctx.Err() != nil || wasFlagged || t.memo.flagged || !ask(t.memo) {
+		return t, true
+	}
+	t.memo.asked = at
+	t.capture, t.landed = sb.save(ctx, live, own, t.memo)
+	if t.landed && t.capture.file != "" {
+		*t.memo.of(t.capture.screen) = content{}
+	}
+	return t, true
 }
 
 // save asks for the session's history and writes it to own, its creation's
@@ -220,10 +284,11 @@ var errBlank = errors.New("its screen is blank")
 // saved transcript growing stale: the saver warns of it once for each session
 // in its run, and logs it at DEBUG after.
 func (sb *scrollback) skipped(session string, err error) {
-	if errors.Is(err, backend.ErrHistoryTooLarge) && !sb.tooLarge[session] {
-		sb.tooLarge[session] = true
-		captureLogger.Warn("capture too large", "session", session, "error", err)
-		return
+	if errors.Is(err, backend.ErrHistoryTooLarge) {
+		if _, warned := sb.tooLarge.LoadOrStore(session, true); !warned {
+			captureLogger.Warn("capture too large", "session", session, "error", err)
+			return
+		}
 	}
 	for _, skip := range []error{backend.ErrHistoryUnavailable, backend.ErrHistoryTooLarge, backend.ErrTimeout, backend.ErrNoSuchSession, errBlank} {
 		if errors.Is(err, skip) {

@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -375,32 +377,36 @@ func TestRunLoop_BoundsTheShutdownFromItsSignal(t *testing.T) {
 		assertShutdown(t, sink, "signal", "false")
 	})
 
-	t.Run("a second signal ends the daemon at once", func(t *testing.T) {
-		flushing, release := make(chan struct{}), make(chan struct{})
-		s := &fakeSaver{onFlush: func(context.Context) (saver.Result, error) {
-			close(flushing)
-			<-release
-			return saver.Result{}, nil
-		}}
-		deps, _ := newTestDaemon(t, s)
-		deps.ShutdownBound = time.Minute
-		signals := make(chan os.Signal, 1)
-		deps.Signals = signals
-		sink := logtest.Install(t)
-		loop := startLoop(t, deps)
+	// The system SIGTERMs the daemon and its zmx daemon at a shutdown, and zmx
+	// answers its own by hanging the session up.
+	t.Run("a second signal ends nothing: the flush runs on to its end", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			s := &fakeSaver{onFlush: func(context.Context) (saver.Result, error) {
+				<-release
+				return saver.Result{Captured: 1}, nil
+			}}
+			deps, _ := newTestDaemon(t, s)
+			signals := make(chan os.Signal, 2)
+			deps.Signals = signals
+			sink := logtest.Install(t)
+			loop := startLoop(t, deps)
 
-		signals <- syscall.SIGHUP
-		<-flushing
-		signals <- syscall.SIGTERM
+			signals <- syscall.SIGTERM
+			signals <- syscall.SIGHUP
+			synctest.Wait()
 
-		if err := loop.awaitReturn(t, time.Second); err != nil {
-			t.Errorf("runLoop = %v, want nil", err)
-		}
-		assertShutdown(t, sink, "sighup", "false")
-
-		close(release)
-		<-loop.ended
-		assertShutdown(t, sink, "sighup", "false")
+			select {
+			case err := <-loop.returned:
+				t.Fatalf("runLoop = %v at the second signal, want its flush waited for", err)
+			default:
+			}
+			close(release)
+			if err := <-loop.returned; err != nil {
+				t.Errorf("runLoop = %v, want nil", err)
+			}
+			assertShutdown(t, sink, "signal", "true")
+		})
 	})
 
 	t.Run("a flush that finishes within the bound completes, asking until FlushNaming before it", func(t *testing.T) {
@@ -532,16 +538,42 @@ func TestDaemonPoll_Logs(t *testing.T) {
 		sink.Records().Matching("capture", "poll complete").Only(t, "the next poll's summary")
 	})
 
-	t.Run("a poll the shutdown cut short logs nothing", func(t *testing.T) {
-		deps, _ := newTestDaemon(t, &fakeSaver{pollErr: context.Canceled})
+	// cutShort runs a poll the shutdown cut short, answered as s has it.
+	cutShort := func(t *testing.T, s *fakeSaver) *logtest.Sink {
+		t.Helper()
+		deps, _ := newTestDaemon(t, s)
 		sink := logtest.Install(t)
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-
 		deps.poll(ctx)
+		return sink
+	}
+
+	t.Run("a poll the shutdown cut short with nothing saved logs nothing", func(t *testing.T) {
+		sink := cutShort(t, &fakeSaver{pollErr: fmt.Errorf("list sessions: %w", context.Canceled)})
 
 		if got := sink.Records().AtOrAboveLevel(slog.LevelInfo); len(got) != 0 {
 			t.Errorf("logged %+v, want nothing for a poll the shutdown cut", got)
+		}
+	})
+
+	t.Run("a poll the shutdown cut short counts what it saved, and is no WARN", func(t *testing.T) {
+		sink := cutShort(t, &fakeSaver{pollResult: saver.Result{Captured: 2}, pollErr: context.Canceled})
+
+		rec := sink.Records().AtOrAboveLevel(slog.LevelInfo).Only(t, "the cut poll's summary")
+		if rec.Level != slog.LevelInfo || rec.IntAttr(t, "captured") != 2 {
+			t.Errorf("logged %+v, want one INFO counting 2 captured", rec)
+		}
+		rec.RequireDuration(t, "took")
+	})
+
+	t.Run("a poll the shutdown cut short that couldn't name what it saved is a WARN saying why", func(t *testing.T) {
+		held := errors.New("commit lock held")
+		sink := cutShort(t, &fakeSaver{pollErr: held})
+
+		rec := sink.Records().Matching("daemon", "poll failed").AtExactLevel(slog.LevelWarn).Only(t, "the cut poll's WARN")
+		if err := rec.ErrorAttr(t, "error"); !errors.Is(err, held) {
+			t.Errorf("poll failed error = %v, want why it couldn't name them", err)
 		}
 	})
 }
@@ -585,13 +617,16 @@ func TestDaemonShutdown(t *testing.T) {
 		rec.RequireDuration(t, "took")
 	})
 
-	t.Run("a flush that failed is a WARN, and the shutdown says it did not complete", func(t *testing.T) {
-		deps, _ := newTestDaemon(t, &fakeSaver{flushErr: errors.New("commit lock held")})
+	t.Run("a flush that failed is a WARN counting what it saved, and the shutdown says it did not complete", func(t *testing.T) {
+		deps, _ := newTestDaemon(t, &fakeSaver{flushResult: saver.Result{Captured: 2}, flushErr: errors.New("commit lock held")})
 		sink := logtest.Install(t)
 
 		_ = deps.shutdown()
 
-		sink.Records().Matching("daemon", "final flush failed").AtExactLevel(slog.LevelWarn).Only(t, "the failed flush's WARN")
+		rec := sink.Records().Matching("daemon", "final flush failed").AtExactLevel(slog.LevelWarn).Only(t, "the failed flush's WARN")
+		if got := rec.IntAttr(t, "captured"); got != 2 {
+			t.Errorf("the WARN counts %d saved, want 2", got)
+		}
 		assertShutdown(t, sink, "exit", "false")
 	})
 

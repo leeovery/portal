@@ -40,10 +40,10 @@ const (
 	// shutdownBound is how long, from the first SIGTERM or SIGHUP, the work
 	// in flight and the final flush have before the daemon exits without
 	// them: a poll held on commit.lock must not keep a successor meeting a
-	// live daemon.pid. A zmx kill grants far less, sending its uncatchable
-	// signal about 0.5 s after the SIGHUP, so Portal's own stops
-	// SIGTERM the daemon and wait saverhost.TermWait, longer than this, for
-	// it to exit, rather than rely on a kill of _portal-saver.
+	// live daemon.pid. A zmx kill and a shutdown grant far less, zmx sending
+	// its uncatchable signal about 0.5 s after the SIGHUP, so Portal's own
+	// stops SIGTERM the daemon and wait saverhost.TermWait, longer than this,
+	// for it to exit, rather than rely on a kill of _portal-saver.
 	shutdownBound = 6 * time.Second
 	// flushNaming is the end of the bound the final flush keeps for naming
 	// what it wrote: it stops asking for histories that long before.
@@ -68,7 +68,8 @@ type daemonDeps struct {
 	Hooks *hooks.Store
 	// Ticks drives the loop, each tick carrying the time it fired.
 	Ticks <-chan time.Time
-	// Signals carries the SIGTERMs and SIGHUPs that end the daemon.
+	// Signals carries the SIGTERMs and SIGHUPs, the first of which ends the
+	// daemon.
 	Signals <-chan os.Signal
 	// ShutdownBound and FlushNaming bound the shutdown, as shutdownBound and
 	// flushNaming do in production.
@@ -148,9 +149,10 @@ func defaultDaemonRun(ctx context.Context, deps *daemonDeps) error {
 
 // runLoop runs loop until it returns, or until a SIGTERM or SIGHUP ends the
 // daemon. The first cancels the loop, whose work in flight and final flush
-// then have ShutdownBound; past it, or at a second signal, the daemon ends
-// without them, which their atomic writes and the lock's release at exit
-// make safe.
+// then have ShutdownBound; past it the daemon ends without them, which their
+// atomic writes and the lock's release at exit make safe. A second signal ends
+// nothing: every shutdown sends one, zmx hanging its session up on the SIGTERM
+// the system sends them both.
 func (d *daemonDeps) runLoop(ctx context.Context, loop func(context.Context, *daemonDeps) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -170,10 +172,9 @@ func (d *daemonDeps) runLoop(ctx context.Context, loop func(context.Context, *da
 	case err := <-done:
 		return err
 	case <-bound.C:
-	case <-d.Signals:
+		d.logShutdown(false)
+		return nil
 	}
-	d.logShutdown(false)
-	return nil
 }
 
 // The self-check runs on every tick, ahead of the poll, which stands down
@@ -269,16 +270,20 @@ func (d *daemonDeps) tick(ctx context.Context, at time.Time) {
 }
 
 // poll runs one of the saver's polls, summarising in one INFO line one that
-// claimed, dropped, captured or removed anything: a quiet poll, every five
-// seconds, logs nothing at INFO.
+// claimed, dropped, captured or removed anything, or that the shutdown cut
+// short with captures saved: a quiet poll, every five seconds, logs nothing at
+// INFO.
 func (d *daemonDeps) poll(ctx context.Context) {
 	start := time.Now()
 	result, err := d.Saver.Poll(ctx)
 	switch {
 	case errors.Is(err, saver.ErrRestoring):
 		daemonLogger.Debug("poll stood down", "error", err)
-	case err != nil && ctx.Err() != nil:
+	case ctx.Err() != nil && errors.Is(err, context.Cause(ctx)):
 		// Cut short by the shutdown, whose final flush follows.
+		if result.Captured > 0 {
+			captureLogger.Info("poll cut short", "captured", result.Captured, log.Took(start))
+		}
 	case err != nil:
 		daemonLogger.Warn("poll failed", "error", err)
 	case !result.Quiet():
@@ -329,7 +334,7 @@ func (d *daemonDeps) shutdown() error {
 	case errors.Is(err, saver.ErrRestoring):
 		daemonLogger.Debug("final flush stood down", "error", err)
 	case err != nil:
-		daemonLogger.Warn("final flush failed", "error", err)
+		daemonLogger.Warn("final flush failed", "captured", result.Captured, "error", err)
 	case !result.Quiet():
 		captureLogger.Info("flush complete", "captured", result.Captured, log.Took(start))
 	}
