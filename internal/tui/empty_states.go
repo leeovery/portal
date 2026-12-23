@@ -15,13 +15,13 @@ const emptySessionsGlyph = "▌ ▌ ▌"
 
 const emptySessionsMessage = "No sessions yet"
 
-const emptySessionsHint = "Press n to start one in the current directory · x for projects"
+const emptySessionsHint = "Press n to start one here · x for projects"
 
 const emptyProjectsGlyph = "▌ ▌ ▌"
 
 const emptyProjectsMessage = "No projects yet"
 
-const emptyProjectsHint = "Press n to start one in the current directory · x for sessions"
+const emptyProjectsHint = "Press n to start one here · x for sessions"
 
 const projectsUnreadMessage = "Portal can't read projects.json"
 

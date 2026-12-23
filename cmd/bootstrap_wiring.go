@@ -13,6 +13,7 @@ import (
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/bootid"
 	"github.com/leeovery/portal/internal/log"
+	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/saver"
 	"github.com/leeovery/portal/internal/saverhost"
@@ -112,6 +113,7 @@ func (p *productionBootstrap) runner() (bootstrap.Runner, error) {
 		Saver:       bootSaver{Ensurer: ensurer, host: p.host, saverDaemon: newSaverDaemon(p.dir)},
 		Protocol:    zmx.ProtocolVersion,
 		Restore:     restorer,
+		LogPath:     resolver.AbbreviateHome(resolver.ProcessHome(), state.PortalLog(p.dir)),
 		Logger:      bootstrapLogger,
 	}
 	return bootstrap.Locked{Lock: bootstrapLock(p.dir), Owed: p.gate.Owed, Bootstrap: steps, Logger: bootstrapLogger}, nil
@@ -193,8 +195,8 @@ type olderZmxError struct {
 }
 
 func (e *olderZmxError) Error() string {
-	return fmt.Sprintf("Portal can't use zmx %s at %s: it needs zmx %s or later, the first release that speaks the protocol Portal uses. Upgrade zmx.",
-		e.older.Release, e.binary, zmx.FirstRelease)
+	return fmt.Sprintf("Portal can't use zmx %s at %s: it needs zmx %s or later. Upgrade zmx.",
+		e.older.Release, e.binary, neededZmx)
 }
 
 func (e *olderZmxError) Unwrap() error { return e.older }

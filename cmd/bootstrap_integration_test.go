@@ -1071,7 +1071,7 @@ func TestBootstrapRefusesAZmxReleaseTooOldAgainstZmx(t *testing.T) {
 	w := newBootWorld(t)
 	w.save(t, "proj-saved")
 	env, binary := w.zmxFirst(t, `if [ "$1" = version ]; then printf 'zmx\t\t0.9.2\n'; exit 0; fi; echo "zmx $* run past the refusal" >&2; exit 1`)
-	fatal := "Portal can't use zmx 0.9.2 at " + binary + ": it needs zmx 1.0.0 or later, the first release that speaks the protocol Portal uses. Upgrade zmx."
+	fatal := "Portal can't use zmx 0.9.2 at " + binary + ": it needs zmx 1.0.1 or later. Upgrade zmx."
 
 	for i := range 2 {
 		list := w.command("list", "--short")

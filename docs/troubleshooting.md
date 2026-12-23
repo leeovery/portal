@@ -99,7 +99,7 @@ These state rather than judge, and none of them fails:
 
 ### Theme advisories
 
-After the checks, a `⚠` line names each theme file Portal can't use and why, a themes directory it can't read, and a theme `prefs.json` names that doesn't resolve. Advisories are counted on the last line, apart from the checks. [Themes](theming.md) has the rules they name.
+After the checks, a `⚠` line names each theme file Portal can't use and why, a themes directory it can't read, and a theme `prefs.json` names that doesn't resolve, with what's wrong in its file. Advisories are counted on the last line, apart from the checks. [Themes](theming.md) has the rules they name.
 
 ## `doctor --fix`
 
@@ -176,7 +176,7 @@ Some of the remedies below end in restarting your computer. That ends everything
 **zmx is missing, or one Portal can't use.** [zmx](how-it-works.md#zmx) says which it needs.
 
 - **`zmx not found on PATH; Portal needs zmx 1.0.1 or later`:** install zmx, or put it on `PATH`.
-- **`Portal can't use zmx <release> at <path>: it needs zmx 1.0.0 or later, the first release that speaks the protocol Portal uses. Upgrade zmx.`** If you have upgraded it, an older one is first on `PATH`, at the path it names.
+- **`Portal can't use zmx <release> at <path>: it needs zmx 1.0.1 or later. Upgrade zmx.`** If you have upgraded it, an older one is first on `PATH`, at the path it names.
 - **`zmx at <path> doesn't run:`** and why. Install zmx again.
 - **`Portal can't use this zmx: its sessions speak protocol <n>, and Portal speaks 1. Upgrade Portal, or install the zmx release it supports.`** The same stop can read `the sessions it makes speak a protocol Portal doesn't`.
 - **`Portal can't use the _portal-saver session left running on another zmx, and couldn't end it. End it with that zmx (zmx kill _portal-saver), or restart your computer.`** If the other zmx has gone, restarting is the way left. It ends everything running in your sessions, so save your work first.
@@ -239,16 +239,17 @@ grep -hE 'session dropped|drops-held' \
 
 ### Getting a removed command back
 
-When a resume command goes for any reason but `xctl hook rm`, Portal writes it to the log. Search for it before you run `doctor --fix`, which deletes every log from before today:
+Whenever a resume command is removed, Portal writes it to the log. Search for it before you run `doctor --fix`, which deletes every log from before today:
 
 ```bash
-grep -hE 'op=(discard|clean-stale)' \
+grep -hE 'op=(rm|discard|clean-stale) hook_key=' \
   ~/.config/portal/state/portal.log.*
 ```
 
 On each line, `hook_key` is the session's name and `value` the command.
 
-- `op=discard` is a command that went because you discarded it from the resume panel, or because its session was killed or ended.
+- `op=discard` is a command removed because you discarded it from the resume panel, or because its session was killed or ended.
+- `op=rm` is one you removed with `xctl hook rm`.
 - `op=clean-stale` is a stale hook the hourly sweep or `doctor --fix` removed.
 
-A command you removed with `xctl hook rm` is on the line from when you registered it: search for `op=(set|modify)`.
+A command replaced by a later `xctl hook set` is on the line from when it was set: search for `op=(set|modify) hook_key=`.

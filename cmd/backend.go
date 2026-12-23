@@ -21,7 +21,12 @@ type BackendDeps struct {
 
 const zmxProgram = "zmx"
 
-var errZmxMissing = errors.New("zmx not found on PATH; Portal needs zmx 1.0.1 or later")
+var errZmxMissing = errors.New("zmx not found on PATH; Portal needs zmx " + neededZmx + " or later")
+
+// neededZmx is the oldest zmx release Portal asks the user for. It is past
+// zmx.FirstRelease, the oldest Portal doesn't refuse, whose macOS downloads
+// don't resize a session.
+const neededZmx = "1.0.1"
 
 // sessionBackend is the backend for everything but creating and attaching:
 // listing, kill, detach, history and the current session reach zmx over its

@@ -191,6 +191,7 @@ func newOrchestrator(r *stepRecorder, logger *slog.Logger) *Orchestrator {
 		Saver:         r,
 		Protocol:      portalProtocol,
 		Restore:       r,
+		LogPath:       testLogPath,
 		Logger:        logger,
 	}
 }
@@ -742,13 +743,13 @@ func TestOrchestratorRun_LeavesAnUnfinishedRestoreForTheNextCommand(t *testing.T
 		warnings []Warning
 		restored bool
 	}{
-		{"sessions it can't mark owed", func(r *stepRecorder, _ context.CancelFunc) { r.SaverUp, r.MarkErr = false, errBoom }, []Warning{OwedUnmarkedWarning()}, false},
+		{"sessions it can't mark owed", func(r *stepRecorder, _ context.CancelFunc) { r.SaverUp, r.MarkErr = false, errBoom }, []Warning{OwedUnmarkedWarning(testLogPath)}, false},
 		{"an index it can't read, with no saver running", func(r *stepRecorder, _ context.CancelFunc) {
 			r.SaverUp, r.MarkErr = false, fmt.Errorf("%w: %w", restore.ErrIndexUnread, errBoom)
-		}, []Warning{CorruptSessionsJSONWarning()}, false},
+		}, []Warning{CorruptSessionsJSONWarning(testLogPath)}, false},
 		{"an index restore can't read", func(r *stepRecorder, _ context.CancelFunc) {
 			r.Result = restore.Result{IndexErr: errBoom}
-		}, []Warning{CorruptSessionsJSONWarning()}, true},
+		}, []Warning{CorruptSessionsJSONWarning(testLogPath)}, true},
 		{"a listing restore can't read", func(r *stepRecorder, _ context.CancelFunc) {
 			r.Result = restore.Result{ListErr: errBoom}
 		}, []Warning{SessionsUnlistedWarning()}, true},
@@ -793,8 +794,8 @@ func TestOrchestratorRun_SoftFailuresStillFinish(t *testing.T) {
 		// A saver unread whose daemon.version names this version is this
 		// version's, so the latch is written.
 		{"the saver unread, its version proved", func(r *stepRecorder) { r.EnsureErr = fmt.Errorf("%w: %w", saverhost.ErrUnread, errBoom) }, []Warning{SaverUnreadWarning()}},
-		{"the latch unwritten", func(r *stepRecorder) { r.LatchErr = errBoom }, []Warning{LatchUnwrittenWarning()}},
-		{"this boot's id unread", func(r *stepRecorder) { r.LatchErr = fmt.Errorf("%w: %w", ErrNoBootID, errBoom) }, []Warning{BootIDUnreadWarning()}},
+		{"the latch unwritten", func(r *stepRecorder) { r.LatchErr = errBoom }, []Warning{LatchUnwrittenWarning(testLogPath)}},
+		{"this boot's id unread", func(r *stepRecorder) { r.LatchErr = fmt.Errorf("%w: %w", ErrNoBootID, errBoom) }, []Warning{BootIDUnreadWarning(testLogPath)}},
 	} {
 		t.Run(tc.name+" logs a WARN, and every step runs", func(t *testing.T) {
 			r := newRecorder()
@@ -857,7 +858,7 @@ func TestOrchestratorRun_SessionsRestoreCouldNotMakeAreWarnedOfAndKeptOwed(t *te
 
 	warnings := runPass(t, r, &logtest.Sink{})
 
-	if want := []Warning{UnrestoredWarning(2)}; !equalWarnings(warnings, want) {
+	if want := []Warning{UnrestoredWarning(2, testLogPath)}; !equalWarnings(warnings, want) {
 		t.Errorf("warnings = %v, want %v", warnings, want)
 	}
 	if !slices.Equal(r.calls, wantAllCalls) {

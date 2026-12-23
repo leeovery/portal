@@ -339,6 +339,26 @@ func TestQueryResolver_ResolveAliasPinAll(t *testing.T) {
 		}
 	})
 
+	t.Run("a key holding glob characters is that key, not expanded", func(t *testing.T) {
+		for _, key := range []string{"api[1]", "api*", "api?"} {
+			qr := resolver.NewQueryResolver(
+				&mockSessionLister{},
+				&mockAliasLookup{aliases: map[string]string{key: "/code/exact", "api1": "/code/other"}},
+				&mockZoxideQuerier{err: resolver.ErrNoMatch},
+				&mockDirValidator{existing: map[string]bool{"/code/exact": true, "/code/other": true}},
+			)
+
+			results, err := qr.ResolveAliasPinAll(key)
+
+			if err != nil || len(results) != 1 {
+				t.Fatalf("ResolveAliasPinAll(%q) = %#v, %v; want the exact key alone", key, results, err)
+			}
+			if got, ok := results[0].(*resolver.PathResult); !ok || got.Path != "/code/exact" || got.Domain != resolver.DomainAlias {
+				t.Errorf("ResolveAliasPinAll(%q) = %#v, want the exact key's directory", key, results[0])
+			}
+		}
+	})
+
 	t.Run("gone dir for one matched key becomes a miss for that key, others survive", func(t *testing.T) {
 		qr := resolver.NewQueryResolver(
 			&mockSessionLister{},

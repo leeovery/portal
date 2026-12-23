@@ -274,7 +274,7 @@ func TestZmxCheck(t *testing.T) {
 
 		err := productionZmxCheck(t.TempDir()).CheckZmx(t.Context())
 
-		want := "Portal can't use zmx 0.9.2 at " + binary + ": it needs zmx 1.0.0 or later, the first release that speaks the protocol Portal uses. Upgrade zmx."
+		want := "Portal can't use zmx 0.9.2 at " + binary + ": it needs zmx 1.0.1 or later. Upgrade zmx."
 		if err == nil || err.Error() != want {
 			t.Errorf("CheckZmx = %v, want %q", err, want)
 		}
