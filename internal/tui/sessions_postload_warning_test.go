@@ -110,22 +110,75 @@ func TestColdTUIWarnings_ZeroWarningsNoNotice(t *testing.T) {
 	}
 }
 
-func TestColdTUIWarnings_TransientAutoClearsOnKeypress(t *testing.T) {
+func TestColdTUIWarnings_StayUntilEsc(t *testing.T) {
 	warnings := []BootstrapWarning{{Lines: []string{"saver is down"}}}
-	model, _ := transitionWithWarnings(coldTUIModel(t, nil), warnings)
-
-	if _, _, ok := model.(Model).activeNoticeBand(); !ok {
-		t.Fatal("setup invariant: expected the notice band before the keypress")
+	warned := func(t *testing.T) Model {
+		t.Helper()
+		model, _ := transitionWithWarnings(coldTUIModel(t, nil), warnings)
+		m := ingestLanding(t, model.(Model), []Session{{Name: "alpha"}, {Name: "bravo"}}, nil)
+		assertBand(t, m, "saver is down")
+		return m
 	}
 
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	t.Run("no other key, and no clear, takes them down", func(t *testing.T) {
+		m := warned(t)
+		for _, key := range []tea.KeyPressMsg{{Code: tea.KeyDown}, keyRune('s'), keyRune('x'), keyRune('x')} {
+			m, _ = pressKeys(m, key)
+			assertBand(t, m, "saver is down")
+		}
+		m = deliver(t, m, flashTickMsg{Gen: m.flashGen})
+		assertBand(t, m, "saver is down")
+		if got := m.WarningsOwedAtTeardown(); len(got) != 1 {
+			t.Errorf("owed at teardown %+v, want the warning no one dismissed", got)
+		}
+	})
 
-	m := model.(Model)
-	if m.flashText != "" {
-		t.Errorf("actionable key must clear the transient warning band: flashText = %q", m.flashText)
+	for _, page := range []string{"sessions", "projects"} {
+		t.Run("Esc dismisses them and does nothing more, on the "+page+" page", func(t *testing.T) {
+			m := warned(t)
+			if page == "projects" {
+				m, _ = pressKeys(m, keyRune('x'))
+			}
+			m, cmd := pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+			assertBand(t, m, "")
+			if cmd != nil {
+				t.Errorf("the Esc that dismissed them ran %T too", cmd())
+			}
+			if got := m.WarningsOwedAtTeardown(); len(got) != 0 {
+				t.Errorf("owed at teardown %+v, want nothing once dismissed", got)
+			}
+			if _, cmd = pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEscape}); !isQuitCmd(cmd) {
+				t.Error("a second Esc must quit, as with no warning")
+			}
+		})
 	}
-	if _, _, ok := m.activeNoticeBand(); ok {
-		t.Error("notice band must be cleared after the actionable keypress (transient, not persistent)")
+
+	t.Run("a flash shows over them, and they show again once it goes", func(t *testing.T) {
+		for name, clear := range map[string]tea.Msg{"its clear": nil, "Esc": tea.KeyPressMsg{Code: tea.KeyEscape}} {
+			m := warned(t)
+			m.setFlash("no such session")
+			assertBand(t, m, "no such session")
+			if clear == nil {
+				clear = flashTickMsg{Gen: m.flashGen}
+			}
+			updated, cmd := m.Update(clear)
+			assertBand(t, updated.(Model), "saver is down")
+			if cmd != nil {
+				t.Errorf("%s left the picker with %T", name, cmd())
+			}
+		}
+	})
+}
+
+// assertBand checks what the page on show has in its notice band, "" for none.
+func assertBand(t *testing.T, m Model, want string) {
+	t.Helper()
+	band := m.activeNoticeBand
+	if m.activePage == PageProjects {
+		band = m.activeProjectNoticeBand
+	}
+	if _, message, _ := band(); message != want {
+		t.Errorf("the notice band says %q, want %q", message, want)
 	}
 }
 
@@ -167,26 +220,5 @@ func TestColdTUIWarnings_BestEffortStepDoesNotAbortBoot(t *testing.T) {
 	}
 	if _, _, ok := m.activeNoticeBand(); !ok {
 		t.Error("the soft warning must surface as a post-load notice band")
-	}
-}
-
-func TestFormatWarningsFlash(t *testing.T) {
-	if got := formatWarningsFlash(nil); got != "" {
-		t.Errorf("formatWarningsFlash(nil) = %q, want empty", got)
-	}
-	if got := formatWarningsFlash([]BootstrapWarning{}); got != "" {
-		t.Errorf("formatWarningsFlash(empty) = %q, want empty", got)
-	}
-	if got := formatWarningsFlash([]BootstrapWarning{{Lines: nil}}); got != "" {
-		t.Errorf("formatWarningsFlash(warning with no lines) = %q, want empty", got)
-	}
-
-	warnings := []BootstrapWarning{
-		{Lines: []string{"a1", "a2"}},
-		{Lines: []string{"b1"}},
-	}
-	want := "a1\na2\nb1"
-	if got := formatWarningsFlash(warnings); got != want {
-		t.Errorf("formatWarningsFlash = %q, want %q", got, want)
 	}
 }

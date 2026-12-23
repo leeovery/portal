@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -11,14 +12,31 @@ import (
 
 var runOpenBurstFunc = runOpenBurst
 
-// runOpenBurst opens surfaces, trigger being what the pre-flight resolved the
-// first of them, the trigger, to.
-func runOpenBurst(cmd *cobra.Command, surfaces []spawn.Surface, trigger resolver.QueryResult, command []string) error {
-	deps, err := buildOpenBurstDeps(cmd, trigger)
+// runOpenBurst opens surfaces, each being what the same place in results
+// resolved to, the trigger first. A session gone or not answering refuses the
+// whole set, as a target that resolves to nothing does.
+func runOpenBurst(cmd *cobra.Command, surfaces []spawn.Surface, results []resolver.QueryResult, command []string) error {
+	deps, err := buildOpenBurstDeps(cmd, results[0])
 	if err != nil {
 		return err
 	}
+	if preflight := spawn.Preflight(liveSessions(results), deps.Presence); preflight.Refused() {
+		spawn.LogPreflightRefused(deps.Logger, preflight)
+		return errors.New(preflight.Message())
+	}
 	return runOpenBurstWithDeps(cmd, surfaces, command, deps)
+}
+
+// liveSessions are the sessions results resolved to off the live listing. A
+// kept one isn't running yet, so there is nothing to ask.
+func liveSessions(results []resolver.QueryResult) []string {
+	var names []string
+	for _, r := range results {
+		if s, ok := r.(*resolver.SessionResult); ok {
+			names = append(names, s.Name)
+		}
+	}
+	return names
 }
 
 var openRawArgs = func() []string { return os.Args }
@@ -107,5 +125,5 @@ func openBurstBy(cmd *cobra.Command, qr *resolver.QueryResolver, ordered []Targe
 		})
 	}
 
-	return runOpenBurstFunc(cmd, surfaces, results[0], command)
+	return runOpenBurstFunc(cmd, surfaces, results, command)
 }

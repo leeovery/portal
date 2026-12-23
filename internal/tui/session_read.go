@@ -89,22 +89,15 @@ func (m Model) answering(name string) bool {
 }
 
 // takeInRead puts a fresh read of one session into its row, so the row shows
-// what the read found rather than what the last listing did, the cursor kept
-// on the session it was on. A session the listing doesn't hold gets no row:
-// only a listing adds one.
-func (m *Model) takeInRead(s Session) tea.Cmd {
+// what the read found rather than what the last listing did. A session the
+// listing doesn't hold gets no row: only a listing adds one.
+func (m *Model) takeInRead(s Session) {
 	i := slices.IndexFunc(m.sessions, func(r Session) bool { return r.Name == s.Name })
 	if i < 0 || m.sessions[i] == s {
-		return nil
-	}
-	var held string
-	if si, ok := m.selectedSessionItem(); ok {
-		held = si.Session.Name
+		return
 	}
 	// A copy, since earlier values of the model share the listing's array.
 	m.sessions = slices.Clone(m.sessions)
 	m.sessions[i] = s
-	cmd := m.rebuildSessionList()
-	m.reanchorSessionCursor(held)
-	return cmd
+	m.rebuildSessionList()
 }

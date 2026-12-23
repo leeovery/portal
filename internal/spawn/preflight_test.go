@@ -1,41 +1,75 @@
 package spawn
 
 import (
+	"reflect"
 	"slices"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
 )
 
-func TestPreflightMissing(t *testing.T) {
-	t.Run("it returns nil when every session is present", func(t *testing.T) {
-		exists := func(string) bool { return true }
-		if got := PreflightMissing([]string{"s1", "s2", "s3"}, exists); got != nil {
-			t.Errorf("PreflightMissing = %#v, want nil when all present", got)
+func presenceOf(found map[string]Presence) func(string) Presence {
+	return func(name string) Presence { return found[name] }
+}
+
+func TestPreflight(t *testing.T) {
+	t.Run("it refuses nothing when every session answers", func(t *testing.T) {
+		got := Preflight([]string{"s1", "s2"}, presenceOf(nil))
+		if got.Refused() || !reflect.DeepEqual(got, PreflightResult{}) {
+			t.Errorf("Preflight = %+v, want nothing refused", got)
 		}
 	})
 
-	t.Run("it collects the single gone session", func(t *testing.T) {
-		exists := func(name string) bool { return name != "s2" }
-		got := PreflightMissing([]string{"s1", "s2", "s3"}, exists)
-		if !slices.Equal(got, []string{"s2"}) {
-			t.Errorf("PreflightMissing = %#v, want [s2]", got)
+	t.Run("it tells a session gone from one not answering, each in the order asked", func(t *testing.T) {
+		got := Preflight([]string{"s4", "s3", "s2", "s1", "s0"}, presenceOf(map[string]Presence{
+			"s4": NotAnswering, "s3": Gone, "s1": Gone, "s0": NotAnswering,
+		}))
+		want := PreflightResult{Gone: []string{"s3", "s1"}, NotAnswering: []string{"s4", "s0"}}
+		if !got.Refused() || !reflect.DeepEqual(got, want) {
+			t.Errorf("Preflight = %+v, want %+v", got, want)
 		}
 	})
 
-	t.Run("it collects every gone session preserving input order", func(t *testing.T) {
-		gone := map[string]bool{"s3": true, "s1": true}
-		exists := func(name string) bool { return !gone[name] }
-		got := PreflightMissing([]string{"s3", "s2", "s1", "s0"}, exists)
-		if !slices.Equal(got, []string{"s3", "s1"}) {
-			t.Errorf("PreflightMissing = %#v, want [s3 s1] in list order", got)
+	t.Run("it asks a session named twice once", func(t *testing.T) {
+		var mu sync.Mutex
+		var asked []string
+		got := Preflight([]string{"a", "b", "a"}, func(name string) Presence {
+			mu.Lock()
+			defer mu.Unlock()
+			asked = append(asked, name)
+			return Gone
+		})
+		slices.Sort(asked)
+		if !slices.Equal(asked, []string{"a", "b"}) || !slices.Equal(got.Gone, []string{"a", "b"}) {
+			t.Errorf("asked %q, gone %q; want each once", asked, got.Gone)
 		}
 	})
 
-	t.Run("it is pure — it probes each session exactly once, in order, via the injected exists", func(t *testing.T) {
-		var probed []string
-		exists := func(name string) bool { probed = append(probed, name); return true }
-		PreflightMissing([]string{"a", "b", "c"}, exists)
-		if !slices.Equal(probed, []string{"a", "b", "c"}) {
-			t.Errorf("probed = %#v, want each session probed once in order", probed)
-		}
+	t.Run("several sessions not answering cost one wait between them", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			start := time.Now()
+			Preflight([]string{"a", "b", "c"}, func(string) Presence {
+				time.Sleep(time.Second)
+				return NotAnswering
+			})
+			if took := time.Since(start); took != time.Second {
+				t.Errorf("took %v, want one session's wait", took)
+			}
+		})
 	})
+}
+
+func TestPreflightResult_Message(t *testing.T) {
+	for want, r := range map[string]PreflightResult{
+		"'s2' is gone — nothing opened":                               {Gone: []string{"s2"}},
+		"'s2', 's4' are gone — nothing opened":                        {Gone: []string{"s2", "s4"}},
+		"'s3' is not answering — nothing opened":                      {NotAnswering: []string{"s3"}},
+		"'s3', 's5' are not answering — nothing opened":               {NotAnswering: []string{"s3", "s5"}},
+		"'s2' is gone, 's3', 's5' are not answering — nothing opened": {Gone: []string{"s2"}, NotAnswering: []string{"s3", "s5"}},
+	} {
+		if got := r.Message(); got != want {
+			t.Errorf("Message of %+v = %q, want %q", r, got, want)
+		}
+	}
 }

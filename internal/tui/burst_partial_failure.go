@@ -16,9 +16,9 @@ func (m Model) handleBurstPartialFailure(msg spawnCompleteMsg) (Model, tea.Cmd) 
 		// Pre-spawn abort: nothing opened, so there is no summary and the
 		// selection is left unchanged.
 		m.emitNotStarted(msg.Err)
-		m.setFlash(burstPreSpawnErrorFlash)
 		(&m).resetBurstState()
-		return m, nil
+		cmd := m.setFlash(burstPreSpawnErrorFlash)
+		return m, cmd
 	}
 
 	if perm, ok := spawn.FirstPermission(msg.Results); ok {
@@ -30,13 +30,12 @@ func (m Model) handleBurstPartialFailure(msg spawnCompleteMsg) (Model, tea.Cmd) 
 	confirmed, _ := spawn.PartitionResults(msg.Results)
 
 	(&m).applyBurstSelectionMutation(confirmed)
-	if !m.burstCancelled {
-		if text := burstPartialFailureFlash(msg.Results); text != "" {
-			m.setFlash(text)
-		}
+	var cmd tea.Cmd
+	if text := burstPartialFailureFlash(msg.Results); text != "" && !m.burstCancelled {
+		cmd = m.setFlash(text)
 	}
 	(&m).resetBurstState()
-	return m, nil
+	return m, cmd
 }
 
 // Confirmed sessions unmark so a second Enter retries exactly the

@@ -191,7 +191,7 @@ func TestOpen_KeptSession(t *testing.T) {
 		args := []string{"--session", "a?b", "--ack", "b1:t1"}
 		o := stageKeptOpen(t, []string{"a?b", "axb"}, nil, nil, answer(restore.BroughtBack, nil))
 		withFuncSeam(t, &openRawArgs, func() []string { return append([]string{"portal", "open"}, args...) })
-		withFuncSeam(t, &runOpenBurstFunc, func(*cobra.Command, []spawn.Surface, resolver.QueryResult, []string) error {
+		withFuncSeam(t, &runOpenBurstFunc, func(*cobra.Command, []spawn.Surface, []resolver.QueryResult, []string) error {
 			t.Error("a spawned window burst again")
 			return nil
 		})
@@ -300,8 +300,8 @@ func TestOpenBurst_KeptSession(t *testing.T) {
 		withFuncSeam(t, &openRawArgs, func() []string { return []string{"portal", "open", "work", "-s", "api"} })
 		var surfaces []spawn.Surface
 		var trigger resolver.QueryResult
-		withFuncSeam(t, &runOpenBurstFunc, func(_ *cobra.Command, s []spawn.Surface, tr resolver.QueryResult, _ []string) error {
-			surfaces, trigger = s, tr
+		withFuncSeam(t, &runOpenBurstFunc, func(_ *cobra.Command, s []spawn.Surface, results []resolver.QueryResult, _ []string) error {
+			surfaces, trigger = s, results[0]
 			return nil
 		})
 
@@ -324,7 +324,7 @@ func TestOpenBurst_KeptSession(t *testing.T) {
 		stageKeptOpen(t, []string{"api"}, []string{"work"}, nil, answer(restore.BroughtBack, nil))
 		withFuncSeam(t, &openRawArgs, func() []string { return []string{"portal", "open", "-s", "work", "api"} })
 		var surfaces []spawn.Surface
-		withFuncSeam(t, &runOpenBurstFunc, func(_ *cobra.Command, s []spawn.Surface, _ resolver.QueryResult, _ []string) error {
+		withFuncSeam(t, &runOpenBurstFunc, func(_ *cobra.Command, s []spawn.Surface, _ []resolver.QueryResult, _ []string) error {
 			surfaces = s
 			return nil
 		})

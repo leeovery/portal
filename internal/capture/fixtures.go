@@ -205,6 +205,7 @@ func fixtureBuilders() []func() *Fixture {
 		projectsUnreadableFixture,
 		projectsCommandPendingFixture,
 		projectsEditFixture,
+		projectsEditRefusedFixture,
 		themePanelAdaptivePairFixture,
 		themePanelConstantPreviewingFixture,
 		themePanelOpenFixture,
@@ -960,6 +961,7 @@ func projectsFixture() *Fixture {
 		aliasEditor: fakeAliasEditor{aliases: map[string]string{
 			"rapi": relayPath,
 			"v1":   relayPath,
+			"loom": "/home/user/code/loom",
 		}},
 		initialMode: prefs.ModeFlat,
 		captureKeys: []tea.KeyPressMsg{keyRune('x')},
@@ -990,6 +992,19 @@ func projectsEditFixture() *Fixture {
 	fx := projectsFixture()
 	fx.name = "projects-edit"
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('x'), keyRune('e')}
+	return fx
+}
+
+// Saving an alias that already names another project's directory, which the
+// modal refuses, saying why.
+func projectsEditRefusedFixture() *Fixture {
+	fx := projectsEditFixture()
+	fx.name = "projects-edit-refused"
+	fx.captureKeys = append(fx.captureKeys, tea.KeyPressMsg{Code: tea.KeyTab}, keyEnter())
+	for _, r := range "loom" {
+		fx.captureKeys = append(fx.captureKeys, keyRune(r))
+	}
+	fx.captureKeys = append(fx.captureKeys, keyEnter())
 	return fx
 }
 

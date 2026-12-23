@@ -250,25 +250,11 @@ func TestSessionListLoad_RendersTheListWithNoDotsWhenThePendingReadFails(t *test
 	assertDots(t, m, map[string]bool{"alpha": true})
 
 	reader.err = errors.New("list-panes: server exited")
-	for _, route := range []string{"list load", "preview dismissal"} {
-		t.Run(route, func(t *testing.T) {
-			var got Model
-			if route == "list load" {
-				got, _ = loadSessions(t, m, m.fetchSessionsCmd())
-			} else {
-				msg := m.refreshSessionsCmd("")().(sessionsRefreshedMsg)
-				if msg.Pending != nil {
-					t.Errorf("failed read carried a set onto the preview refresh: %v", msg.Pending)
-				}
-				updated, _ := m.Update(msg)
-				got = updated.(Model)
-			}
-			if !got.sessionsLoaded || !slices.Equal(visibleSessionNames(got), []string{"alpha", "bravo"}) {
-				t.Errorf("list not rendered normally: loaded=%v rows=%v", got.sessionsLoaded, visibleSessionNames(got))
-			}
-			assertDots(t, got, map[string]bool{"alpha": false, "bravo": false})
-		})
+	got, _ := loadSessions(t, m, m.fetchSessionsCmd())
+	if !got.sessionsLoaded || !slices.Equal(visibleSessionNames(got), []string{"alpha", "bravo"}) {
+		t.Errorf("list not rendered normally: loaded=%v rows=%v", got.sessionsLoaded, visibleSessionNames(got))
 	}
+	assertDots(t, got, map[string]bool{"alpha": false, "bravo": false})
 }
 
 func TestSessionListLoad_NeverCarriesAPendingErrorIntoTheSessionListError(t *testing.T) {
@@ -297,10 +283,6 @@ func TestSessionListLoad_NeverCarriesAPendingErrorIntoTheSessionListError(t *tes
 					t.Errorf("[%s] SessionsMsg.Err = %v, want %v", route, msg.Err, tt.wantErr)
 				}
 			}
-			preview := m.refreshSessionsCmd("")().(sessionsRefreshedMsg)
-			if !errors.Is(preview.Err, tt.wantErr) || (tt.wantErr == nil && preview.Err != nil) {
-				t.Errorf("[preview] Err = %v, want %v", preview.Err, tt.wantErr)
-			}
 		})
 	}
 }
@@ -317,9 +299,6 @@ func TestSessionListLoad_MarksNothingWhenTheSeamIsUnwired(t *testing.T) {
 		if msg.Pending != nil || msg.Err != nil {
 			t.Errorf("[%s] unwired seam: Pending = %v, Err = %v; want nil, nil", route, msg.Pending, msg.Err)
 		}
-	}
-	if msg := m.refreshSessionsCmd("")().(sessionsRefreshedMsg); msg.Pending != nil {
-		t.Errorf("[preview] unwired seam: Pending = %v, want nil", msg.Pending)
 	}
 
 	got, _ := loadSessions(t, m, m.fetchSessionsCmd())

@@ -84,7 +84,8 @@ func LogAckCleanFailed(logger *slog.Logger, batch string, err error) {
 	log.OrDiscard(logger).Warn("spawn ack clean failed", "batch", batch, "error", err)
 }
 
-// LogGone carries no resolution or count attrs: detection never ran.
-func LogGone(logger *slog.Logger, gone []string) {
-	log.OrDiscard(logger).Info(GoneMessage(gone))
+// LogPreflightRefused carries no resolution or count attrs: nothing was opened
+// to count.
+func LogPreflightRefused(logger *slog.Logger, r PreflightResult) {
+	log.OrDiscard(logger).Info(r.Message())
 }

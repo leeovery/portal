@@ -181,8 +181,8 @@ func TestCommandPendingBootstrapDelivery(t *testing.T) {
 		if updated.ActivePage() == tui.PageLoading {
 			t.Error("the loading page did not dismiss on the terminal event")
 		}
-		if got := updated.BufferedWarnings(); len(got) != 0 {
-			t.Errorf("BufferedWarnings() = %#v, want none — the dismissal surfaced them", got)
+		if got := updated.BufferedWarnings(); len(got) != 1 {
+			t.Errorf("BufferedWarnings() = %#v, want the warning, no one having dismissed it", got)
 		}
 		if got := updated.PendingBootstrapWarnings(); len(got) != 0 {
 			t.Errorf("PendingBootstrapWarnings() = %#v, want none — the gate owned them", got)

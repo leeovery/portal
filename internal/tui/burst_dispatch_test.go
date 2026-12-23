@@ -11,12 +11,22 @@ import (
 	"github.com/leeovery/portal/internal/spawntest"
 )
 
-func allPresent(string) bool { return true }
+func allPresent(string) spawn.Presence { return spawn.Present }
 
-func wireBurstSeams(m *Model, adapter spawn.Adapter, resolution spawn.Resolution, exists func(string) bool, ack spawn.AckChannelFull) {
+// allBut finds every session there but the one gone.
+func allBut(gone string) func(string) spawn.Presence {
+	return func(name string) spawn.Presence {
+		if name == gone {
+			return spawn.Gone
+		}
+		return spawn.Present
+	}
+}
+
+func wireBurstSeams(m *Model, adapter spawn.Adapter, resolution spawn.Resolution, presence func(string) spawn.Presence, ack spawn.AckChannelFull) {
 	m.detector = &fakeDetector{identity: ghosttyIdentity()}
 	m.resolve = func(spawn.Identity) (spawn.Adapter, spawn.Resolution) { return adapter, resolution }
-	m.sessionExists = exists
+	m.presence = presence
 	m.ackChannel = ack
 	m.spawnExe = func() (string, error) { return "/abs/portal", nil }
 	m.spawnEnv = func() (spawn.WindowEnvironment, error) {

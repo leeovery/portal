@@ -251,13 +251,16 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 		assertOwed(t, model.WarningsOwedAtTeardown(), warnings, "a warm picker has no loading gate to consume them")
 	})
 
-	t.Run("it owes nothing once a loading gate has surfaced the buffer", func(t *testing.T) {
+	t.Run("it owes what the notice band shows until Esc dismisses it", func(t *testing.T) {
 		model := searchTeardownModel(t, func() (string, error) { return "", nil }, warnings)
 		if model.SearchAttached() || model.SearchError() != nil {
 			t.Fatal("a picker decision records neither an attach nor an error")
 		}
 
-		assertOwed(t, model.WarningsOwedAtTeardown(), nil, "the notice band owns a picker's warnings")
+		assertOwed(t, model.WarningsOwedAtTeardown(), warnings, "no one has dismissed them")
+
+		dismissed, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+		assertOwed(t, dismissed.(tui.Model).WarningsOwedAtTeardown(), nil, "the user has read them")
 	})
 
 	t.Run("it owes nothing when no warnings accumulated", func(t *testing.T) {
@@ -447,7 +450,7 @@ func TestFinishTUI_StagedBootstrapWarnings(t *testing.T) {
 		}
 	})
 
-	t.Run("it writes nothing at teardown when the loading gate already surfaced them", func(t *testing.T) {
+	t.Run("it writes the warnings a picker still showed at teardown", func(t *testing.T) {
 		warnings := soakedWarnings()
 		m := tui.Build(tui.Deps{Lister: fakePickerLister(), ProgressReceiver: idleBootstrap})
 		m.SetPendingBootstrapWarnings(warnings)
@@ -467,8 +470,8 @@ func TestFinishTUI_StagedBootstrapWarnings(t *testing.T) {
 			t.Fatalf("finishTUI: %v", err)
 		}
 
-		if stderr.Len() != 0 {
-			t.Errorf("stderr = %q, want nothing — the gate surfaced them already", stderr.String())
+		if want := wantWarningOutput(warnings); stderr.String() != want {
+			t.Errorf("stderr = %q, want %q — no one dismissed them", stderr.String(), want)
 		}
 	})
 

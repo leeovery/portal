@@ -115,14 +115,14 @@ func (m Model) renderEditProjectContent() string {
 	return renderJoinedPanel(m.editModalLayout().compartments, th.Border, th, m.colourless)
 }
 
-// editModalLayout is the modal's panel: its title and key hints hold still,
-// and its fields scroll.
+// editModalLayout is the modal's panel: its title, and why the last edit wasn't
+// kept above its key hints, hold still, and its fields scroll.
 func (m Model) editModalLayout() panelLayout {
 	th, colourless := m.themeState.active, m.colourless
 
 	header := []string{m.editModalHeaderRow(th, colourless)}
 	body := m.editModalBodyRows(th, colourless)
-	footer := []string{m.editModalFooterRow(th, colourless)}
+	footer := append(m.editFaultRows(th, colourless), m.editModalFooterRow(th, colourless))
 
 	return panelLayout{compartments: [][]string{header, body, footer}, head: 1, foot: 1}
 }
@@ -306,6 +306,27 @@ func joinChipRowBands(segments [][]string, th theme.Theme, colourless bool) []st
 		bands[band] = lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 	}
 	return bands
+}
+
+// The most rows a fault takes, so the fields under it keep room on a short
+// terminal. A longer one is cut, and the log has the whole of a store's.
+const editFaultMaxRows = 4
+
+// editFaultRows is why the last edit wasn't kept, wrapped to the panel's own
+// width so it never resizes it; none when it was.
+func (m Model) editFaultRows(th theme.Theme, colourless bool) []string {
+	if m.editFault == "" {
+		return nil
+	}
+	lead := flashWarningGlyph + " "
+	indent := lipgloss.Width(lead)
+	style := headerStyle(th.AccentAttention, th, colourless)
+	rows := wrapCappedAtSpaces(m.editFault, m.editPanelContentWidth()-indent, editFaultMaxRows, footerEllipsis)
+	for i, row := range rows {
+		rows[i] = style.Render(lead + row)
+		lead = strings.Repeat(" ", indent)
+	}
+	return rows
 }
 
 func (m Model) editModalFooterRow(th theme.Theme, colourless bool) string {

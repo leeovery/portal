@@ -248,19 +248,22 @@ func (m Model) themeFlashClaim() (role noticeBandRole, message string, ok bool) 
 	return m.flashClaim()
 }
 
-// A forward guard rather than today's mechanism: the model holds one flashText,
-// so both arms return the same claim and this ordering changes no rendered
-// outcome. A theme signal reaches the band under any filter state because the
-// filter line claims the section-header row instead of contending here. The tier
-// is kept rather than folded away because it is granted at set time by
-// setThemeFlash: should the slot gain a contender that can stay live for a whole
-// panel session, it belongs below this arm, and without the tier it would rank
-// above a theme signal unnoticed.
+// The model holds one flashText, so the first two arms return the same claim and
+// their order changes no rendered outcome. The tier is kept rather than folded
+// away because it is granted at set time by setThemeFlash: a contender that can
+// stay live for a whole panel session belongs below it, as the start-up
+// warnings do. They come last of all: they stay, so a flash shown over them
+// passes and they show again. A theme signal reaches the band under any filter
+// state because the filter line claims the section-header row instead of
+// contending here.
 func (m Model) flashSlotClaim() (role noticeBandRole, message string, ok bool) {
 	if role, message, live := m.themeFlashClaim(); live {
 		return role, message, true
 	}
-	return m.flashClaim()
+	if role, message, live := m.flashClaim(); live {
+		return role, message, true
+	}
+	return m.startupWarningsClaim()
 }
 
 // text.on-selection is co-tuned for the info band's tint.

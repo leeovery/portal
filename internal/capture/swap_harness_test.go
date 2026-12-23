@@ -75,6 +75,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "projects-unreadable", page: tui.PageProjects, present: []string{"Portal can't make sense of projects.json", "portal doctor"}, absent: []string{"No projects yet"}},
 		{fixture: "projects-command-pending", page: tui.PageProjects, present: []string{"relay-v1-api", "Pick a project to run", "npm run dev"}},
 		{fixture: "projects-edit", page: tui.PageProjects, present: []string{"Edit Project", "relay-v1-api", "rapi", "Loom"}},
+		{fixture: "projects-edit-refused", page: tui.PageProjects, present: []string{"Edit Project", "⚠ alias loom already names ~/code/loom"}},
 		{fixture: "preview-screen", present: []string{"tessera-proxy-Vb3kQw", "kubectl rollout"}},
 		// The preview opens at the bottom of the buffer, so the top of it is off the frame.
 		{fixture: "preview-long-scrollback", present: []string{"tessera-proxy-Vb3kQw", "300  build step 300 complete"}, absent: []string{"  1  build step 1 complete"}},

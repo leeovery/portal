@@ -22,6 +22,7 @@ type OpenBurstDeps struct {
 	ExePath    spawn.ExecutableResolver
 	Env        spawn.WindowEnv
 	Ack        spawn.AckChannelFull
+	Presence   func(string) spawn.Presence
 	NewBurster func(adapter spawn.Adapter) *spawn.Burster
 	Logger     *slog.Logger
 	// LocalMint self-connects a mint trigger in the invoking terminal.
@@ -74,7 +75,7 @@ func triggerConnector(cmd *cobra.Command, trigger resolver.QueryResult) SessionC
 
 // missesSharedSeam reports whether a seam the shared bundle fills is unset.
 func (d *OpenBurstDeps) missesSharedSeam() bool {
-	return d.Detector == nil || d.Resolve == nil || d.ExePath == nil || d.Env == nil || d.Ack == nil || d.Logger == nil
+	return d.Detector == nil || d.Resolve == nil || d.ExePath == nil || d.Env == nil || d.Ack == nil || d.Presence == nil || d.Logger == nil
 }
 
 // fillOpenBurstSeams fills each of deps' bundle-backed seams left unset.
@@ -93,6 +94,9 @@ func fillOpenBurstSeams(deps *OpenBurstDeps, seams productionSpawnSeams) {
 	}
 	if deps.Ack == nil {
 		deps.Ack = seams.Ack
+	}
+	if deps.Presence == nil {
+		deps.Presence = seams.Presence
 	}
 	if deps.Logger == nil {
 		deps.Logger = seams.Logger

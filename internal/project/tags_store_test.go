@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/leeovery/portal/internal/project"
@@ -281,6 +282,90 @@ func TestRemoveTag(t *testing.T) {
 
 		if _, statErr := os.Stat(filePath); !errors.Is(statErr, os.ErrNotExist) {
 			t.Errorf("projects.json was created on an unknown-path RemoveTag: stat err = %v", statErr)
+		}
+	})
+}
+
+func TestReplaceTag(t *testing.T) {
+	const path = "/code/portal"
+	// tagged is a store whose one project holds tags, and its file's path.
+	tagged := func(t *testing.T, tags ...string) (*project.Store, string) {
+		t.Helper()
+		filePath := filepath.Join(t.TempDir(), "projects.json")
+		store := project.NewStore(filePath)
+		if err := store.Save([]project.Project{{Path: path, Name: "portal", Tags: tags}}); err != nil {
+			t.Fatal(err)
+		}
+		return store, filePath
+	}
+	stored := func(t *testing.T, store *project.Store) []string {
+		t.Helper()
+		projects, err := store.Load()
+		if err != nil || len(projects) != 1 {
+			t.Fatalf("Load = %+v, %v; want the one project", projects, err)
+		}
+		return projects[0].Tags
+	}
+
+	for name, tt := range map[string]struct {
+		tags     []string
+		old, new string
+		want     []string
+	}{
+		"it takes the old tag's place, trimmed":      {[]string{"api", "work", "go"}, " work ", " play ", []string{"api", "play", "go"}},
+		"it holds a tag the set had already once":    {[]string{"play", "work", "go"}, "work", "play", []string{"play", "go"}},
+		"it adds the tag when the old one is absent": {[]string{"api"}, "work", "play", []string{"api", "play"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, _ := tagged(t, tt.tags...)
+			if err := store.ReplaceTag(path, tt.old, tt.new); err != nil {
+				t.Fatalf("ReplaceTag: %v", err)
+			}
+			if got := stored(t, store); !slices.Equal(got, tt.want) {
+				t.Errorf("Tags = %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	for name, new := range map[string]string{"the same tag": "work", "a blank tag": "  "} {
+		t.Run("it writes nothing for "+name, func(t *testing.T) {
+			store, filePath := tagged(t, "work")
+			before, err := os.Stat(filePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.ReplaceTag(path, "work", new); err != nil {
+				t.Fatalf("ReplaceTag: %v", err)
+			}
+			after, err := os.Stat(filePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !os.SameFile(before, after) {
+				t.Error("the file was written")
+			}
+		})
+	}
+
+	t.Run("a write that fails leaves the old tag stored", func(t *testing.T) {
+		store, filePath := tagged(t, "work")
+		dir := filepath.Dir(filePath)
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		if err := store.ReplaceTag(path, "work", "play"); err == nil {
+			t.Fatal("ReplaceTag = nil, want the write's failure")
+		}
+		if got := stored(t, store); !slices.Equal(got, []string{"work"}) {
+			t.Errorf("Tags = %q, want the old tag kept", got)
+		}
+	})
+
+	t.Run("it returns ErrProjectNotFound for an unknown path", func(t *testing.T) {
+		store, _ := tagged(t, "work")
+		if err := store.ReplaceTag("/code/absent", "work", "play"); !errors.Is(err, project.ErrProjectNotFound) {
+			t.Errorf("err = %v, want ErrProjectNotFound", err)
 		}
 	})
 }

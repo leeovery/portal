@@ -25,42 +25,6 @@ func TestQuoteJoin(t *testing.T) {
 	})
 }
 
-func TestGoneVerb(t *testing.T) {
-	t.Run("it is 'is' for a single name", func(t *testing.T) {
-		if got := GoneVerb(1); got != "is" {
-			t.Errorf("GoneVerb(1) = %q, want %q", got, "is")
-		}
-	})
-
-	t.Run("it is 'are' for several names", func(t *testing.T) {
-		if got := GoneVerb(2); got != "are" {
-			t.Errorf("GoneVerb(2) = %q, want %q", got, "are")
-		}
-	})
-
-	t.Run("it is 'are' for zero (plural default)", func(t *testing.T) {
-		if got := GoneVerb(0); got != "are" {
-			t.Errorf("GoneVerb(0) = %q, want %q", got, "are")
-		}
-	})
-}
-
-func TestGoneMessage(t *testing.T) {
-	t.Run("it renders the singular gone body for one name", func(t *testing.T) {
-		const want = "'s2' is gone — nothing opened"
-		if got := GoneMessage([]string{"s2"}); got != want {
-			t.Errorf("GoneMessage([s2]) = %q, want %q", got, want)
-		}
-	})
-
-	t.Run("it renders the plural gone body for several names", func(t *testing.T) {
-		const want = "'s2', 's4' are gone — nothing opened"
-		if got := GoneMessage([]string{"s2", "s4"}); got != want {
-			t.Errorf("GoneMessage([s2 s4]) = %q, want %q", got, want)
-		}
-	})
-}
-
 func TestPartialFailureMessage(t *testing.T) {
 	t.Run("it renders the leave-what-opened body for one failed name when others opened", func(t *testing.T) {
 		const want = "'s2' failed to open — others left open"

@@ -267,17 +267,6 @@ type previewOpenMsg struct {
 	Session string
 }
 
-// sessionsRefreshedMsg is the listing read again as the preview or the taken
-// modal closes. PreserveName is the session to re-anchor the cursor on by name,
-// empty to leave it where it is. Err is surfaced rather than swallowed so the
-// handler can keep the pre-refresh list intact.
-type sessionsRefreshedMsg struct {
-	Sessions     []Session
-	Pending      map[string]struct{}
-	Err          error
-	PreserveName string
-}
-
 // Preview-owned keys are intercepted before the viewport, whose own keymap
 // would otherwise claim them. Everything else delegates, so its native keymap
 // and resize clamping survive.

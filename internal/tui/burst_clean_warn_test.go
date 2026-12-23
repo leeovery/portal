@@ -19,12 +19,12 @@ func TestBurstRunner_ACleanThatFailsWarns(t *testing.T) {
 		return spawn.WindowEnvironment{Set: []string{"PATH=/usr/bin"}}, nil
 	})
 	runner := burstRunner{
-		burster:       burster,
-		ackChannel:    ack,
-		sessionExists: func(string) bool { return true },
-		external:      []string{"alpha"},
-		trigger:       "bravo",
-		logger:        logger,
+		burster:    burster,
+		ackChannel: ack,
+		presence:   allPresent,
+		external:   []string{"alpha"},
+		trigger:    "bravo",
+		logger:     logger,
 	}
 
 	runner.run(context.Background(), func(burstProgress) {})

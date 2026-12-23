@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
 	"log/slog"
@@ -75,12 +76,13 @@ type ThemePersister interface {
 	CommitThemeSlot(slug string, member theme.Member) error
 }
 
-// AddTag/RemoveTag take the raw tag value and delegate canonicalisation and
-// dedup to the store; the modal never re-normalises.
+// The tag methods take raw values and delegate canonicalisation and dedup to the
+// store; the modal never re-normalises.
 type ProjectEditor interface {
 	Rename(path, newName, via string) error
 	AddTag(path, rawTag string) error
 	RemoveTag(path, rawTag string) error
+	ReplaceTag(path, rawOld, rawNew string) error
 }
 
 // Mutations go through the audited combined methods, not raw Set/Delete/Save, so
@@ -163,6 +165,9 @@ type sessionCreateErrMsg struct {
 type ProjectsLoadedMsg struct {
 	Projects []project.Project
 	Err      error
+
+	// actionErr is the failure of the row action this load follows.
+	actionErr error
 }
 
 type Model struct {
@@ -374,15 +379,16 @@ type Model struct {
 	detectDispatched bool
 
 	// The resolve seam is reused from the detection block above, never re-injected.
-	sessionExists func(string) bool
-	ackChannel    spawn.AckChannelFull
-	spawnExe      spawn.ExecutableResolver
-	spawnEnv      spawn.WindowEnv
+	presence   func(string) spawn.Presence
+	ackChannel spawn.AckChannelFull
+	spawnExe   spawn.ExecutableResolver
+	spawnEnv   spawn.WindowEnv
 	// Wrapped in log.OrDiscard at emit time, so nil never panics.
 	spawnLogger *slog.Logger
 
 	// burstTrigger/burstExternal are the net-N split (trigger = self-attach target)
 	// and burstTotal includes the trigger. The outcome travels on spawnCompleteMsg.
+	// burstTotal stays zero while a burst no window can open for is pre-flighted.
 	burstPending  bool
 	burstPipe     *burstProgressPipe
 	burstCancel   context.CancelFunc
@@ -420,6 +426,8 @@ type Model struct {
 	// editChanged records that at least one field persisted, so Esc refreshes the
 	// cached records + grouping index. Not a dirty flag — it is already on disk.
 	editChanged bool
+	// editFault is why the last edit wasn't kept, shown until the next key.
+	editFault string
 
 	// Live-edit buffer (only meaningful while editMode == editModeEdit).
 	editBuffer    string
@@ -547,10 +555,10 @@ func (m Model) PendingBootstrapWarnings() []BootstrapWarning {
 }
 
 // WarningsOwedAtTeardown is the set the teardown still owes the terminal:
-// everything no surface put on screen, whichever exit this was. Each field is
-// emptied by whoever consumes it — the buffer by the picker's notice band or
-// stderr flush, the staged set by a loading gate folding it into the buffer —
-// so a set still sitting in either field is one nobody surfaced.
+// everything the user hasn't dismissed, whichever exit this was. Each field is
+// emptied by whoever is done with it — the buffer by the Esc that dismisses the
+// notice band showing it, the staged set by a loading gate folding it into the
+// buffer.
 func (m Model) WarningsOwedAtTeardown() []BootstrapWarning {
 	return slices.Concat(m.bufferedWarnings, m.pendingBootstrapWarnings)
 }
@@ -603,8 +611,7 @@ func (m Model) WithCommand(command []string) Model {
 // leaves out and the title names; empty, outside a session, does neither.
 func (m Model) WithCurrentSession(currentSession string) Model {
 	m.currentSession = currentSession
-	// Routed through rebuildSessionList so exclusion composes with grouping. The
-	// cmd is discarded: m.sessions is empty here, so SetItems yields no real cmd.
+	// Routed through rebuildSessionList so exclusion composes with grouping.
 	(&m).rebuildSessionList()
 	return m
 }
@@ -1215,6 +1222,7 @@ func NewModelWithSessions(sessions []Session) Model {
 	pl := newProjectList()
 	m := Model{
 		sessions:    sessions,
+		listed:      true,
 		sessionList: l,
 		projectList: pl,
 		activePage:  PageSessions,
@@ -1268,11 +1276,16 @@ func filterList(l *list.Model, text string, state list.FilterState) {
 	syncPagination(l)
 }
 
-// updateList hands msg to l, its pagination following the items it shows
-// after: a filter keystroke, a filter's matches or a cleared filter.
+// updateList hands msg to l, its matches and pagination following a filter it
+// changed there and then.
 func updateList(l *list.Model, msg tea.Msg) tea.Cmd {
+	query := l.FilterValue()
 	updated, cmd := l.Update(msg)
 	*l = updated
+	if l.FilterState() == list.Filtering && l.FilterValue() != query {
+		setFiltered(l, l.Items())
+		return cmd
+	}
 	syncPagination(l)
 	return cmd
 }
@@ -1347,8 +1360,8 @@ func (m *Model) applySessions(sessions []Session, pending map[string]struct{}) t
 	m.applyPendingSessions(pending)
 	// Prune before the rebuild so the refreshed set feeds the delegate's ●.
 	m.pruneSelectionToLiveSessions()
-	rebuild := m.rebuildSessionList()
-	return tea.Batch(rebuild, m.reconcileTaken())
+	m.rebuildSessionList()
+	return m.reconcileTaken()
 }
 
 // Leaves the items alone, so rows, order, cursor and filter stay put.
@@ -1432,7 +1445,7 @@ func (m *Model) resolveDerivedDirs(sessions []Session) map[string]string {
 	return m.derivedDirs
 }
 
-func (m *Model) rebuildSessionList() tea.Cmd {
+func (m *Model) rebuildSessionList() {
 	filtered := m.filteredSessions()
 
 	// By Tag with no tags degrades to flat plus a signpost, not a silent flatten.
@@ -1449,12 +1462,12 @@ func (m *Model) rebuildSessionList() tea.Cmd {
 	}
 	items = withHome(items, m.home)
 
-	// Recorded before the items are handed over, so the filter pass SetItems
-	// defers into a tea.Cmd can resolve the targets it is given.
+	// Recorded before the items are handed over, so the filter pass over them can
+	// resolve the targets it is given.
 	if m.searchItems != nil {
 		m.searchItems.set(items)
 	}
-	cmd := m.sessionList.SetItems(items)
+	relist(&m.sessionList, items, isSessionRow(m.heldSession()))
 
 	m.setSessionListTitle()
 
@@ -1465,7 +1478,6 @@ func (m *Model) rebuildSessionList() tea.Cmd {
 	}
 
 	m.ensureSessionRowSelected()
-	return cmd
 }
 
 // A single step suffices: no two headers are ever adjacent.
@@ -1524,16 +1536,20 @@ func (m *Model) applySearchLanding() {
 	if !m.searchForm {
 		return
 	}
-	// A term-less form opens the input focused and empty, ready to type.
-	state := list.FilterApplied
 	if m.searchTerm == "" {
-		state = list.Filtering
+		// A term-less form opens the input focused and empty, ready to type.
+		filterList(&m.sessionList, "", list.Filtering)
+	} else {
+		landFilter(&m.sessionList, m.searchTerm)
 	}
-	// Setting the text is what runs the filter pass, so it must precede the state
-	// flip: the list serves its filtered set in every state but Unfiltered, and an
-	// unpopulated one would hide every session.
-	filterList(&m.sessionList, m.searchTerm, state)
 	m.ensureSessionRowSelected()
+}
+
+// landFilter opens the picker on l filtered to text: applied, the cursor on
+// the first match, or still being typed where nothing matches.
+func landFilter(l *list.Model, text string) {
+	filterList(l, text, list.FilterApplied)
+	focusUnmatchedFilter(l)
 }
 
 func (m *Model) applyInitialFilter() {
@@ -1541,21 +1557,21 @@ func (m *Model) applyInitialFilter() {
 		return
 	}
 	if m.activePage == PageSessions && !m.commandPending {
-		filterList(&m.sessionList, m.initialFilter, list.FilterApplied)
+		landFilter(&m.sessionList, m.initialFilter)
 	} else {
-		filterList(&m.projectList, m.initialFilter, list.FilterApplied)
+		landFilter(&m.projectList, m.initialFilter)
 	}
 	m.initialFilter = ""
 }
 
-// Runs after applyInitialFilter so the re-anchor operates on the post-filter
+// Runs after applyInitialFilter so the cursor moves on the post-filter
 // visible set.
 func (m *Model) applyInitialCursor() {
 	if m.initialCursor == "" {
 		return
 	}
 	if m.activePage == PageSessions {
-		m.reanchorSessionCursor(m.initialCursor)
+		m.moveSessionCursor(m.initialCursor)
 	}
 	m.initialCursor = ""
 }
@@ -1611,26 +1627,8 @@ func (m *Model) landingRow(name string) (Session, bool) {
 	if i < 0 || m.activePage != PageSessions {
 		return Session{}, false
 	}
-	m.reanchorSessionCursor(name)
+	m.moveSessionCursor(name)
 	return m.sessions[i], true
-}
-
-// Re-fetched as the preview or the taken modal closes, so a session killed
-// elsewhere meanwhile disappears. Returns nil when no SessionLister is wired —
-// callers must tolerate that.
-func (m Model) refreshSessionsCmd(preserveName string) tea.Cmd {
-	if m.sessionLister == nil {
-		return nil
-	}
-	return func() tea.Msg {
-		sessions, pending, err := m.readSessionList()
-		return sessionsRefreshedMsg{
-			Sessions:     sessions,
-			Pending:      pending,
-			Err:          err,
-			PreserveName: preserveName,
-		}
-	}
 }
 
 // openSessionPreview opens the preview on s with its body still to come, and
@@ -1688,25 +1686,25 @@ func (m *Model) stepPreviewSession(delta int) tea.Cmd {
 	return nil
 }
 
-// Capture preserveName before calling: m.preview is zeroed in place, so reading
-// m.preview.session afterwards yields an empty string. A preview watched from
-// the taken modal goes back to it, the cursor on the taken session's row; once
-// that session has ended, the cursor stays where the watch left it, the
-// ended session's row being on its way out of the list.
-func (m *Model) exitPreviewToSessions(preserveName string) tea.Cmd {
+// exitPreviewToSessions closes the preview onto the list, read again so a
+// session killed elsewhere meanwhile goes, the cursor on the session previewed.
+// A preview watched from the taken modal goes back to it, the cursor on the
+// taken session's row; once that session has ended, the cursor stays where the
+// watch left it, the ended session's row being on its way out of the list.
+func (m *Model) exitPreviewToSessions() tea.Cmd {
 	m.endRead()
 	m.activePage = PageSessions
+	land := m.preview.session
 	m.preview = previewModel{}
 	if m.watchingTaken {
 		m.watchingTaken = false
 		m.modal = modalTaken
-		preserveName = ""
-		if !m.takenEnded {
-			preserveName = m.takenSession.Name
-			m.reanchorSessionCursor(preserveName)
-		}
+		land = m.takenSession.Name
 	}
-	return m.refreshSessionsCmd(preserveName)
+	if !m.takenEnded {
+		m.moveSessionCursor(land)
+	}
+	return m.fetchSessionsCmd()
 }
 
 // endRead ends the preview's reads, if any are under way.
@@ -1717,33 +1715,10 @@ func (m *Model) endRead() {
 	}
 }
 
-// Clamps to the last index when the name is gone, and operates on filtered
-// (visible) order so it lands correctly under a committed filter.
-func (m *Model) reanchorSessionCursor(name string) {
-	if name == "" {
-		return
-	}
-	visible := m.sessionList.VisibleItems()
-	if len(visible) == 0 {
-		return
-	}
-	for i, it := range visible {
-		si, ok := it.(SessionItem)
-		if !ok {
-			continue
-		}
-		if si.Session.Name == name {
-			m.sessionList.Select(i)
-			return
-		}
-	}
-	m.sessionList.Select(len(visible) - 1)
-}
-
-// Callers scheduling a delayed clear must capture the post-bump generation and
-// compare it on fire, so a stale tick cannot early-clear the current flash.
-// setFlash("") still bumps the generation.
-func (m *Model) setFlash(text string) {
+// setFlash raises text as a warning flash and returns the clear that takes it
+// down again, which every caller owes the program. The generation is bumped, for
+// an empty text too, so a clear of the flash before can't take down this one.
+func (m *Model) setFlash(text string) tea.Cmd {
 	m.flashGen++
 	m.flashText = text
 	// Reset both defaults here so a success flash or a theme flash cannot be
@@ -1751,19 +1726,22 @@ func (m *Model) setFlash(text string) {
 	m.flashKind = flashWarning
 	m.flashOrigin = flashOriginDefault
 	m.resyncPageLayouts()
+	return flashTickCmd(m.flashGen)
 }
 
 // Raise every theme signal through it: the tier is granted by the setter, not the
 // wording, so a copy edit cannot move a signal out of the tier.
-func (m *Model) setThemeFlash(text string) {
-	m.setFlash(text)
+func (m *Model) setThemeFlash(text string) tea.Cmd {
+	expiry := m.setFlash(text)
 	m.flashOrigin = flashOriginTheme
+	return expiry
 }
 
 // The success kind is glyph-backed (✓), never colour-only.
-func (m *Model) setSuccessFlash(text string) {
-	m.setFlash(text)
+func (m *Model) setSuccessFlash(text string) tea.Cmd {
+	expiry := m.setFlash(text)
 	m.flashKind = flashSuccess
+	return expiry
 }
 
 // Deliberately leaves flashGen untouched so in-flight ticks keep comparing
@@ -1795,15 +1773,56 @@ func (m Model) loadProjects() tea.Cmd {
 	if m.projectStore == nil {
 		return nil
 	}
-	return func() tea.Msg {
-		_, _ = m.projectStore.CleanStale()
-		projects, err := m.projectStore.List()
-		return ProjectsLoadedMsg{Projects: projects, Err: err}
-	}
+	return func() tea.Msg { return m.readProjects(nil) }
 }
 
-// A pure read — it never mutates state.
+// readProjects is the projects as stored now, with the failure of the row
+// action the read follows, nil for none.
+func (m Model) readProjects(actionErr error) ProjectsLoadedMsg {
+	_, _ = m.projectStore.CleanStale()
+	projects, err := m.projectStore.List()
+	return ProjectsLoadedMsg{Projects: projects, Err: err, actionErr: actionErr}
+}
+
+// applyProjectsLoaded takes in a load of the projects. A failed one keeps the
+// rows it gave, and flashes only over rows, since a page with none says it in
+// their place. A row action's failure flashes over the load's, being the more
+// useful of the two.
+func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (tea.Model, tea.Cmd) {
+	m.projectsErr = msg.Err
+	failure := msg.actionErr
+	switch {
+	case msg.Err == nil:
+		m.setProjects(msg.Projects)
+		relist(&m.projectList, ProjectsToListItems(msg.Projects), isProjectRow(m.heldProject()))
+		if m.termWidth > 0 || m.termHeight > 0 {
+			m.applyProjectListSize(m.contentWidth(), m.contentHeight())
+		}
+		// Sessions and projects load concurrently, so a SessionsMsg that arrived
+		// first grouped every session against empty projects and dumped them in
+		// the catch-all. Re-group now the records are cached.
+		grouped := m.sessionListMode == prefs.ModeByProject || m.sessionListMode == prefs.ModeByTag
+		if grouped && len(m.sessions) > 0 {
+			(&m).rebuildSessionList()
+		}
+	case failure == nil && len(m.projectList.Items()) > 0:
+		message, _ := projectsFault(msg.Err)
+		failure = errors.New(message)
+	}
+	var cmd tea.Cmd
+	if failure != nil {
+		cmd = m.setFlash(failure.Error())
+	}
+	m.projectsLoaded = true
+	m.evaluateDefaultPage()
+	return m, cmd
+}
+
+// A pure read — it never mutates state. Nil when no SessionLister is wired.
 func (m Model) fetchSessionsCmd() tea.Cmd {
+	if m.sessionLister == nil {
+		return nil
+	}
 	return func() tea.Msg {
 		sessions, pending, err := m.readSessionList()
 		return SessionsMsg{Sessions: sessions, Pending: pending, Err: err}
@@ -1832,8 +1851,7 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (tea.Model, tea.Cmd) {
 		cmd = m.applySessions(msg.Sessions, msg.Pending)
 	}
 	if failure := cmp.Or(msg.actionErr, msg.Err); failure != nil {
-		(&m).setFlash(failure.Error())
-		cmd = tea.Batch(cmd, flashTickCmd(m.flashGen))
+		cmd = tea.Batch(cmd, m.setFlash(failure.Error()))
 	}
 
 	// While loading, ingest but leave sessionsLoaded alone —
@@ -1874,9 +1892,8 @@ func (m *Model) transitionFromLoading() {
 // Both loading gates dismiss through here, so the sequence holds whichever of
 // them lands second. An outstanding search decision is a third condition on the
 // gate rather than a step within it: the page stays on PageLoading until the
-// dispatched command answers, which is what keeps the decision ahead of
-// surfaceBufferedWarnings — that helper empties the buffer, and an attach leaves
-// the TUI with the warnings still owed to the caller.
+// dispatched command answers, so an attach leaves the TUI with no page shown and
+// the warnings still owed to the caller.
 func (m Model) dismissLoadingGate() (Model, tea.Cmd) {
 	if m.searchDecideInFlight {
 		// A repeat of either gate message while the decision is out: hold the
@@ -1892,18 +1909,21 @@ func (m Model) dismissLoadingGate() (Model, tea.Cmd) {
 
 func (m Model) completeLoadingDismissal() (Model, tea.Cmd) {
 	m.transitionFromLoading()
-	cmd := tea.Batch(m.surfaceBufferedWarnings(), m.refetchSessionsAfterRestore(), m.maybeDispatchDetectionCmd())
+	// The start-up warnings now show in the page's band, which its budget counts.
+	(&m).resyncPageLayouts()
+	cmd := tea.Batch(m.refetchSessionsAfterRestore(), m.maybeDispatchDetectionCmd())
 	return m, cmd
 }
 
-func (m Model) deleteAndRefreshProjects(path string) tea.Cmd {
+// deleteAndRefreshProjects deletes the project at path, then reads the projects
+// again whatever its outcome.
+func (m Model) deleteAndRefreshProjects(path, name string) tea.Cmd {
 	return func() tea.Msg {
-		if err := m.projectStore.Remove(path, "cli"); err != nil {
-			return ProjectsLoadedMsg{Err: fmt.Errorf("failed to delete project '%s': %w", path, err)}
+		err := m.projectStore.Remove(path, "cli")
+		if err != nil {
+			err = fmt.Errorf("couldn't delete project %s: %w", name, err)
 		}
-		_, _ = m.projectStore.CleanStale()
-		projects, err := m.projectStore.List()
-		return ProjectsLoadedMsg{Projects: projects, Err: err}
+		return m.readProjects(err)
 	}
 }
 
@@ -1979,6 +1999,10 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if m.themeState.gate.resolveDark() {
 			m.syncResolvedMode()
 		}
+		return m, nil
+	case list.FilterMatchesMsg:
+		// updateList has run this pass already. Coming late, its matches could be
+		// of rows a re-list has since replaced, or of the other list's.
 		return m, nil
 	case SessionsMsg:
 		return m.applySessionsMsg(msg)
@@ -2063,37 +2087,15 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// — and this is a terminal event, so the receiver is not re-issued.
 		return m.enterFatal(msg.FailedStep, msg.Message, msg.Err)
 	case ProjectsLoadedMsg:
-		var setItemsCmd tea.Cmd
-		m.projectsErr = msg.Err
-		if msg.Err == nil {
-			m.setProjects(msg.Projects)
-			items := ProjectsToListItems(msg.Projects)
-			setItemsCmd = m.projectList.SetItems(items)
-			if m.termWidth > 0 || m.termHeight > 0 {
-				m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-			}
-			// Sessions and projects load concurrently, so a SessionsMsg that arrived
-			// first grouped every session against empty projects and dumped them in
-			// the catch-all. Re-group now the records are cached.
-			grouped := m.sessionListMode == prefs.ModeByProject || m.sessionListMode == prefs.ModeByTag
-			if grouped && len(m.sessions) > 0 {
-				setItemsCmd = tea.Batch(setItemsCmd, (&m).rebuildSessionList())
-			}
-		}
-		m.projectsLoaded = true
-		m.evaluateDefaultPage()
-		return m, setItemsCmd
+		return m.applyProjectsLoaded(msg)
 	case SessionCreatedMsg:
 		m.selected = msg.SessionName
 		return m, tea.Quit
 	case sessionCreateErrMsg:
 		return m.mintFailed(msg.Err)
 	case previewDismissedMsg:
-		// The sessionList is deliberately not mutated: cursor position and filter
-		// state must round-trip byte-identically.
-		captured := m.preview.session
-		refreshCmd := m.exitPreviewToSessions(captured)
-		return m, refreshCmd
+		cmd := m.exitPreviewToSessions()
+		return m, cmd
 	case previewStepSessionMsg:
 		// A dismiss can land between the key and this message.
 		if m.activePage != pagePreview {
@@ -2118,20 +2120,11 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m = m.closeTaken()
 		if !m.answering(msg.Session) {
 			// The refusal flashes on the list, where it can be read.
-			refresh := m.exitPreviewToSessions(msg.Session)
+			refresh := m.exitPreviewToSessions()
 			updated, flash := m.openSession(msg.Session)
 			return updated, tea.Batch(refresh, flash)
 		}
 		return m.openSession(msg.Session)
-	case sessionsRefreshedMsg:
-		// Lister errors are non-fatal: the pre-refresh snapshot is the best
-		// information left, and the user expects to land on the list.
-		if msg.Err != nil {
-			return m, nil
-		}
-		cmd := m.applySessions(msg.Sessions, msg.Pending)
-		m.reanchorSessionCursor(msg.PreserveName)
-		return m, cmd
 	case flashTickMsg:
 		if msg.Gen == m.flashGen {
 			m.clearFlash()
@@ -2168,6 +2161,8 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m.handleBurstPartialFailure(msg)
 	case spawnAbortMsg:
 		return m.handlePreflightAbort(msg), nil
+	case spawnUnsupportedMsg:
+		return m.handleUnsupportedBurst()
 	case burstChannelClosedMsg:
 		// Post-terminal sentinel; the terminal event already cleared pending.
 		return m, nil
@@ -2282,8 +2277,8 @@ func (m Model) mintFailed(err error) (Model, tea.Cmd) {
 			return m.enterFatal(0, fatal.Error(), fatal)
 		}
 	}
-	m.setFlash(fmt.Sprintf(MintFailedFlash, err))
-	return m, nil
+	cmd := m.setFlash(fmt.Sprintf(MintFailedFlash, err))
+	return m, cmd
 }
 
 // MintFailedFlash is the flash of a mint that failed for a reason that is no
@@ -2319,10 +2314,11 @@ func (m Model) updateProjectsPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		// One key, one intent: an actionable key clears the flash as a side effect
-		// and deliberately falls through to its normal handler. Keep this in the
-		// same position as updateSessionList's clear or the rule forks per page.
-		if m.flashText != "" && isActionableKey(msg) {
-			m.clearFlash()
+		// and deliberately falls through to its normal handler, but for the Esc that
+		// answers the start-up warnings. Keep this in the same position as
+		// updateSessionList's clear or the rule forks per page.
+		if m.clearNotice(msg) {
+			return m, nil
 		}
 		if keyIsCtrlC(msg) {
 			return m, tea.Quit
@@ -2349,9 +2345,8 @@ func (m Model) updateProjectsPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.activePage = PageSessions
-			// Re-group refresh so tag edits in the projects modal show on return.
-			// Empty preserveName: no anchored cursor on a page switch.
-			return m, m.refreshSessionsCmd("")
+			// Read again so tag edits in the projects modal show on return.
+			return m, m.fetchSessionsCmd()
 		case isRuneKey(msg, "n"):
 			return m.handleNewInCWD()
 		case isRuneKey(msg, "d"):
@@ -2410,11 +2405,11 @@ func (m Model) updateDeleteProjectModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch {
 	case isRuneKey(keyMsg, "y"):
-		path := m.pendingDeletePath
+		path, name := m.pendingDeletePath, m.pendingDeleteName
 		m.modal = modalNone
 		m.pendingDeletePath = ""
 		m.pendingDeleteName = ""
-		return m, m.deleteAndRefreshProjects(path)
+		return m, m.deleteAndRefreshProjects(path, name)
 	case keyIsCode(keyMsg, tea.KeyEscape):
 		m.modal = modalNone
 		m.pendingDeletePath = ""
@@ -2439,6 +2434,7 @@ func (m Model) handleEditProjectKey() (tea.Model, tea.Cmd) {
 	m.editMode = editModeNavigate
 	m.editFocus = editFieldName
 	m.editChanged = false
+	m.editFault = ""
 	m.editAliasCursor = 0
 	m.editTagCursor = 0
 	m.resetEditBuffer()
@@ -2450,6 +2446,7 @@ func (m Model) handleEditProjectKey() (tea.Model, tea.Cmd) {
 	allAliases, err := m.aliasEditor.Load()
 	if err != nil {
 		m.editAliases = nil
+		m.faultEdit("couldn't read the aliases", err)
 	} else {
 		var matching []string
 		for name, path := range allAliases {
@@ -2475,6 +2472,7 @@ func (m Model) updateEditProjectModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
+	m.editFault = ""
 	if m.editMode == editModeEdit {
 		return m.updateEditModeKey(keyMsg)
 	}
@@ -2642,26 +2640,16 @@ func (m Model) deleteFocusedChip() (tea.Model, tea.Cmd) {
 	}
 	switch m.editFocus {
 	case editFieldAliases:
-		removed := m.editAliases[m.editAliasCursor]
-		if m.aliasEditor != nil {
-			if _, err := m.aliasEditor.DeleteAndSave(removed, "cli"); err != nil {
-				return m, nil
-			}
-		}
-		m.editAliases = slices.Delete(m.editAliases, m.editAliasCursor, m.editAliasCursor+1)
-		m.editAliasCursor = clampInt(m.editAliasCursor, 0, len(m.editAliases))
+		m.removeAlias(m.editAliasCursor)
 	case editFieldTags:
-		removed := m.editTags[m.editTagCursor]
-		if m.projectEditor != nil {
-			if err := m.projectEditor.RemoveTag(m.editProject.Path, removed); err != nil {
-				return m, nil
-			}
-		}
-		m.editTags = slices.Delete(m.editTags, m.editTagCursor, m.editTagCursor+1)
-		m.editTagCursor = clampInt(m.editTagCursor, 0, len(m.editTags))
+		m.removeTag(m.editTagCursor)
 	}
-	m.editChanged = true
 	return m, nil
+}
+
+// faultEdit says in the modal why an edit wasn't kept.
+func (m *Model) faultEdit(what string, err error) {
+	m.editFault = fmt.Sprintf("%s: %v", what, err)
 }
 
 func (m Model) enterEditFromNavigate() (tea.Model, tea.Cmd) {
@@ -2733,8 +2721,8 @@ func (m Model) discardEdit() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// Always exits edit mode — there is no blocking error modal, so every
-// falling-out rule below degrades silently.
+// Always exits edit mode. A value that can't be kept leaves the field as it was,
+// the modal saying why.
 func (m Model) commitEdit() (tea.Model, tea.Cmd) {
 	value := strings.TrimSpace(m.editBuffer)
 	field := m.editFocus
@@ -2763,6 +2751,7 @@ func (m *Model) commitName(value string) {
 	}
 	if m.projectEditor != nil {
 		if err := m.projectEditor.Rename(m.editProject.Path, value, "cli"); err != nil {
+			m.faultEdit("couldn't rename the project", err)
 			return
 		}
 	}
@@ -2770,147 +2759,132 @@ func (m *Model) commitName(value string) {
 	m.editChanged = true
 }
 
-// Empty deletes the chip, a duplicate dedupes silently, and an alias mapping to a
-// different project is a silent revert.
+// Empty deletes the chip, and a duplicate dedupes silently: an edited chip goes,
+// the one it repeats staying.
 func (m *Model) commitAlias(value string) {
 	idx := m.editAliasCursor
-	existing := idx < len(m.editAliases)
+	switch at := slices.Index(m.editAliases, value); {
+	case value == "" || at >= 0 && at != idx:
+		m.dropAlias(idx)
+	case at < 0:
+		m.saveAlias(idx, value)
+	}
+}
 
-	if value == "" {
-		m.deleteAliasAt(idx)
+// saveAlias stores value for the chip at idx, or for a new one past the last.
+// The old alias goes only once the new one is stored, so a failure between the
+// two leaves both, as the modal then shows.
+func (m *Model) saveAlias(idx int, value string) {
+	if err := m.storeAlias(value); err != nil {
+		m.editFault = err.Error()
 		return
 	}
-
-	for i, a := range m.editAliases {
-		if a == value && i != idx {
-			if existing {
-				// Renamed onto a duplicate: drop the edited chip, leave the original.
-				m.deleteAliasAt(idx)
-			}
-			return
-		}
-	}
-
-	if m.aliasEditor != nil {
-		if all, err := m.aliasEditor.Load(); err == nil {
-			if path, ok := all[value]; ok && path != m.editProject.Path {
-				if !existing {
-					m.dropNewChip()
-				}
-				return
-			}
-		}
-		if err := m.aliasEditor.SetAndSave(value, m.editProject.Path, "cli"); err != nil {
-			if !existing {
-				m.dropNewChip()
-			}
-			return
-		}
-	}
-
-	if existing {
-		old := m.editAliases[idx]
-		if old != value && m.aliasEditor != nil {
-			_, _ = m.aliasEditor.DeleteAndSave(old, "cli")
-		}
-		m.editAliases[idx] = value
-	} else {
-		m.editAliases = append(m.editAliases, value)
-		m.editAliasCursor = len(m.editAliases)
-	}
 	m.editChanged = true
+	m.editAliases = slices.Insert(m.editAliases, idx, value)
+	if idx+1 < len(m.editAliases) {
+		m.removeAlias(idx + 1)
+		return
+	}
+	m.editAliasCursor = len(m.editAliases)
+}
+
+// storeAlias points the alias name at the project, unless it already names
+// another directory. Its error is the user's to read.
+func (m *Model) storeAlias(name string) error {
+	if m.aliasEditor == nil {
+		return nil
+	}
+	all, err := m.aliasEditor.Load()
+	if err != nil {
+		return fmt.Errorf("couldn't save alias %s: %w", name, err)
+	}
+	if path, held := all[name]; held && path != m.editProject.Path {
+		return fmt.Errorf("alias %s already names %s", name, resolver.AbbreviateHome(m.home, path))
+	}
+	if err := m.aliasEditor.SetAndSave(name, m.editProject.Path, "cli"); err != nil {
+		return fmt.Errorf("couldn't save alias %s: %w", name, err)
+	}
+	return nil
 }
 
 // Empty deletes; a duplicate dedupes silently (tags are case-sensitive).
 func (m *Model) commitTag(value string) {
 	idx := m.editTagCursor
-	existing := idx < len(m.editTags)
-
-	if value == "" {
-		m.deleteTagAt(idx)
-		return
-	}
-
 	tag, ok := project.NormaliseTag(value)
-	if !ok {
-		if existing {
-			m.deleteTagAt(idx)
-		} else {
-			m.dropNewChip()
-		}
+	switch at := slices.Index(m.editTags, tag); {
+	case !ok || at >= 0 && at != idx:
+		m.dropTag(idx)
+	case at < 0:
+		m.saveTag(idx, tag)
+	}
+}
+
+// saveTag stores tag in place of the chip at idx, or as a new one past the last.
+func (m *Model) saveTag(idx int, tag string) {
+	added := idx == len(m.editTags)
+	if err := m.storeTag(idx, tag); err != nil {
+		m.faultEdit("couldn't save tag "+tag, err)
 		return
-	}
-
-	for i, existingTag := range m.editTags {
-		if existingTag == tag && i != idx {
-			if existing {
-				m.deleteTagAt(idx)
-			} else {
-				m.dropNewChip()
-			}
-			return
-		}
-	}
-
-	if existing {
-		old := m.editTags[idx]
-		if old != tag && m.projectEditor != nil {
-			_ = m.projectEditor.RemoveTag(m.editProject.Path, old)
-		}
-		if m.projectEditor != nil {
-			if err := m.projectEditor.AddTag(m.editProject.Path, tag); err != nil {
-				return
-			}
-		}
-		m.editTags[idx] = tag
-	} else {
-		if m.projectEditor != nil {
-			if err := m.projectEditor.AddTag(m.editProject.Path, tag); err != nil {
-				m.dropNewChip()
-				return
-			}
-		}
-		m.editTags = append(m.editTags, tag)
-		m.editTagCursor = len(m.editTags)
 	}
 	m.editChanged = true
-}
-
-// Persists the delete when idx addresses an existing chip; an out-of-range index
-// (a just-spawned new chip) simply vanishes.
-func (m *Model) deleteAliasAt(idx int) {
-	if idx < len(m.editAliases) {
-		removed := m.editAliases[idx]
-		if m.aliasEditor != nil {
-			_, _ = m.aliasEditor.DeleteAndSave(removed, "cli")
-		}
-		m.editAliases = slices.Delete(m.editAliases, idx, idx+1)
-		m.editChanged = true
+	if added {
+		m.editTags = append(m.editTags, tag)
+		m.editTagCursor = len(m.editTags)
+		return
 	}
-	m.editAliasCursor = len(m.editAliases)
+	m.editTags[idx] = tag
 }
 
-func (m *Model) deleteTagAt(idx int) {
-	if idx < len(m.editTags) {
-		removed := m.editTags[idx]
-		if m.projectEditor != nil {
-			_ = m.projectEditor.RemoveTag(m.editProject.Path, removed)
-		}
-		m.editTags = slices.Delete(m.editTags, idx, idx+1)
-		m.editChanged = true
+func (m *Model) storeTag(idx int, tag string) error {
+	switch {
+	case m.projectEditor == nil:
+		return nil
+	case idx < len(m.editTags):
+		return m.projectEditor.ReplaceTag(m.editProject.Path, m.editTags[idx], tag)
 	}
-	m.editTagCursor = len(m.editTags)
+	return m.projectEditor.AddTag(m.editProject.Path, tag)
 }
 
-// Re-clamps the index after a brand-new chip fails to commit and so never
-// enters the slice.
-func (m *Model) dropNewChip() {
-	switch m.editFocus {
-	case editFieldAliases:
+// dropAlias takes the chip at idx away, a new one past the last having nothing
+// to take, and moves on to the + add slot.
+func (m *Model) dropAlias(idx int) {
+	if idx == len(m.editAliases) || m.removeAlias(idx) {
 		m.editAliasCursor = len(m.editAliases)
-	case editFieldTags:
+	}
+}
+
+func (m *Model) dropTag(idx int) {
+	if idx == len(m.editTags) || m.removeTag(idx) {
 		m.editTagCursor = len(m.editTags)
 	}
+}
+
+// removeAlias deletes the alias at idx from the store and the modal. One the
+// store keeps keeps its chip.
+func (m *Model) removeAlias(idx int) bool {
+	name := m.editAliases[idx]
+	if m.aliasEditor != nil {
+		if _, err := m.aliasEditor.DeleteAndSave(name, "cli"); err != nil {
+			m.faultEdit("couldn't remove alias "+name, err)
+			return false
+		}
+	}
+	m.editAliases = slices.Delete(m.editAliases, idx, idx+1)
+	m.editChanged = true
+	return true
+}
+
+func (m *Model) removeTag(idx int) bool {
+	tag := m.editTags[idx]
+	if m.projectEditor != nil {
+		if err := m.projectEditor.RemoveTag(m.editProject.Path, tag); err != nil {
+			m.faultEdit("couldn't remove tag "+tag, err)
+			return false
+		}
+	}
+	m.editTags = slices.Delete(m.editTags, idx, idx+1)
+	m.editChanged = true
+	return true
 }
 
 func clampInt(v, lo, hi int) int {
@@ -2959,9 +2933,10 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		// One key, one intent: clear the flash as a side effect and fall through to
-		// the keystroke's normal handler.
-		if m.flashText != "" && isActionableKey(msg) {
-			m.clearFlash()
+		// the keystroke's normal handler, but for the Esc that answers the start-up
+		// warnings.
+		if m.clearNotice(msg) {
+			return m, nil
 		}
 		if keyIsCtrlC(msg) {
 			return m, tea.Quit
@@ -3057,14 +3032,14 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 // Persistence is best-effort: a write failure must not abort the toggle.
 func (m Model) handleSwitchViewKey() (tea.Model, tea.Cmd) {
 	m.sessionListMode = nextSessionListMode(m.sessionListMode)
-	cmd := (&m).rebuildSessionList()
+	(&m).rebuildSessionList()
 	// The previous page offset and cursor are meaningless under the new grouping.
 	m.sessionList.ResetSelected()
 	(&m).ensureSessionRowSelected()
 	if m.modePersister != nil {
 		_ = m.modePersister.Save(m.sessionListMode)
 	}
-	return m, cmd
+	return m, nil
 }
 
 // No ⚠ glyph (the band prepends it) and no "nothing opened" suffix — a pre-emptive
@@ -3094,8 +3069,8 @@ func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
 		// walkable dead-end mode whose Enter can never fire a burst. Detection
 		// unwired reports false here, so `m` still enters the mode.
 		if m.DetectUnsupported() {
-			(&m).setFlash(multiSelectBlockedFlashText(m.detectIdentity))
-			return m, flashTickCmd(m.flashGen)
+			cmd := m.setFlash(multiSelectBlockedFlashText(m.detectIdentity))
+			return m, cmd
 		}
 		m.multiSelectMode = true
 		m.selectedSessions = map[string]struct{}{}
@@ -3275,9 +3250,8 @@ func (m Model) updateTakenModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case keyIsCode(keyMsg, tea.KeySpace):
 		return m.watchTaken()
 	case keyIsCode(keyMsg, tea.KeyEscape):
-		name := m.takenSession.Name
 		m = m.closeTaken()
-		return m, m.refreshSessionsCmd(name)
+		return m, m.fetchSessionsCmd()
 	}
 	return m, nil
 }
@@ -3290,7 +3264,7 @@ func (m Model) updateTakenEnded(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case keyIsCode(keyMsg, tea.KeyEnter), keyIsCode(keyMsg, tea.KeyEscape):
 		m = m.closeTaken()
-		return m, m.refreshSessionsCmd("")
+		return m, m.fetchSessionsCmd()
 	case isRuneKey(keyMsg, takenKeyQuit):
 		return m, tea.Quit
 	}
@@ -3328,8 +3302,8 @@ func (m Model) actAndRefresh(action func() error) tea.Cmd {
 
 // flashError flashes err's own words, which are the user's to read.
 func (m Model) flashError(err error) (tea.Model, tea.Cmd) {
-	(&m).setFlash(err.Error())
-	return m, flashTickCmd(m.flashGen)
+	cmd := m.setFlash(err.Error())
+	return m, cmd
 }
 
 func (m Model) handleRenameKey() (tea.Model, tea.Cmd) {
@@ -4029,7 +4003,7 @@ func (m Model) applySectionHeader(listView string) string {
 	if m.sessionList.FilterState() == list.Filtering {
 		return listView
 	}
-	if m.burstPending {
+	if m.burstPending && m.burstTotal > 0 {
 		return replaceHeaderLine(listView, renderOpeningBand(
 			m.burstDone,
 			m.burstTotal,
