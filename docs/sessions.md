@@ -21,8 +21,9 @@ This page covers getting into a session: how `x` resolves what you type, the sea
 - **An exact session name** attaches that existing session.
 - **A kept saved session**, the name of a saved session that isn't running and that the next restore would bring back, is brought back and attached. See [Kept sessions](#kept-sessions).
 - **A glob**, a target holding `*`, `?` or `[` (quote it from the shell, as in `x 'api-*'`), matches the names of your live sessions, shell-style; Portal's own sessions are never among them. One match attaches it; several open [one window each](#several-sessions-at-once); none is a miss. A glob never goes on to the path, alias or zoxide steps, and never matches a kept session: a kept session whose name holds glob characters is that session.
-- **A path, alias or zoxide match** mints a brand-new session there. New sessions resolve to the git repository root when there is one.
-- **Nothing:** a target that resolves to nothing is a hard failure. There is no fallback to the picker on a miss; the error points you at `-f`.
+- **A path, alias or zoxide match** mints a brand-new session there. New sessions start at the root of the git repository the directory is in, or in the directory itself outside one.
+- **A target is read as a path** when it holds a `/` or starts with `.` or `~`. So `x src` doesn't look for a folder `src` here: type `x ./src`. A [search](#searching-your-sessions), such as `x /port`, is the exception.
+- **Nothing:** a target that resolves to nothing is a hard failure. There is no fallback to the picker on a miss. A single target's error points you at `-f`, and several targets' error names each one that missed. A path that isn't there says `Directory not found`, as does an alias or zoxide match whose directory has gone.
 
 ### Kept sessions
 
@@ -35,6 +36,8 @@ While another Portal is starting, bringing a kept session back waits for it as a
 
 ### Minting, and pinning a domain
 
+A new session is named after its directory, with a short random ending, such as `api-Rf4TmZ`.
+
 Directory targets always create. There is no find-or-create, so `x api` mints even while an `api-*` session runs; reach the existing one with the name, a glob, or `-s`.
 
 A domain pin (`-s`, `-p`, `-a`, `-z`) skips the chain and forces one domain, and a pin that misses hard-fails without popping the picker. A command given with `-e` or after `--` runs only in a freshly minted session, never in one attached. The table is in [Commands](commands.md#x-open).
@@ -43,7 +46,7 @@ A domain pin (`-s`, `-p`, `-a`, `-z`) skips the chain and forces one domain, and
 
 A positional beginning with `/` and containing no further `/` is a search across your live sessions rather than a target to resolve: `x /port`. The rule tests the shape of the argument alone and never asks the filesystem anything, so the same command line means the same thing on every machine. Any other argument holding a slash resolves as a target: `x ./port`, `x ~/port`, `x /Users/me/Code/portal` and `x /tmp/` are paths (in the last, the trailing slash is the second one).
 
-The term is matched **case-folded, as a contiguous run**, against each live session's label, name and directory, home-abbreviated (`~/Code/portal`) exactly as the picker's row displays it. What happens depends on how many sessions match:
+The term is matched **case-folded, as a contiguous run**, against the label, name and directory of each live session but the one you're in. The directory is the one Portal recorded when it made the session, so a session made outside Portal has none. It is matched home-abbreviated, as `~/Code/portal`. What happens depends on how many sessions match:
 
 | Matches | Outcome |
 |---|---|
@@ -51,7 +54,7 @@ The term is matched **case-folded, as a contiguous run**, against each live sess
 | several | the picker opens pre-filtered by the term, cursor on the first match |
 | none | the picker opens on the term with nothing surviving it: a filter result, not an error, so `Esc` shows your sessions |
 
-In a picker a search opened, every row shows its recorded directory beside the session name, so a row that matched on its directory says why it is there. The column stays for that picker's life, however you edit the filter afterwards. A session list zmx can't give is not a zero match: the search reports the error and exits non-zero rather than opening an empty picker that would suggest your sessions are gone.
+In a picker a search opened, each row shows its recorded directory beside its label, so a row that matched on its directory says why it is there. A narrow terminal cuts the directory from its start, or leaves it out. The column stays for that picker's life, however you edit the filter afterwards. A session list zmx can't give is not a zero match: the search reports the error and exits non-zero rather than opening an empty picker that would suggest your sessions are gone.
 
 `x /`, the slash with no term, opens the picker with the filter empty, focused and ready to type. It is not an error, and it does not mean "mint at root".
 
@@ -82,7 +85,11 @@ The last step of the chain asks [zoxide](https://github.com/ajeetdsouza/zoxide) 
 
 ## Several sessions at once
 
-Two or more targets, or one glob expanding to several sessions, open a portal to each: this terminal becomes the first and the rest open in their own host-terminal windows, **N windows for N targets**. Pins and bare targets mix freely (`x -s api -p ~/Code/new blog`), and a command rides only the minted sessions. The extra windows need a supported terminal; see [Which terminals](picker.md#which-terminals). The picker's [multi-select](picker.md#multi-select-and-new-windows) does the same from the list.
+Two or more targets, or one glob expanding to several sessions, open a portal to each: this terminal becomes the first and the rest open in their own host-terminal windows, **N windows for N targets**. Pins and bare targets mix freely (`x -s api -p ~/Code/new blog`), and a command rides only the minted sessions. The extra windows need a supported terminal; see [Which terminals](picker.md#which-terminals).
+
+If any target resolves to nothing, none opens. If a window fails to open, an error names what failed, and nothing is retried. The windows that did open stay, and this terminal still opens the first target.
+
+The picker's [multi-select](picker.md#multi-select-and-new-windows) opens several from the list. When a window fails there, the picker stays open for you to try again.
 
 ## Inside a session
 
@@ -92,7 +99,7 @@ Portal runs `zmx attach` itself and stays running while you're attached, watchin
 
 A session's name is zmx's and never changes. What the picker shows is its label, which starts as the name. Set it from the picker's `r` modal, or with [`xctl rename`](commands.md#xctl-rename) inside the session. A relabelled session keeps its [resume hook](resume.md), which is keyed by the name.
 
-A label takes any printable text. Only a label holding a control or formatting character, such as a newline, tab or escape, is refused, by the picker's `r` modal and `xctl rename` alike: `label refused: it holds a control or formatting character, such as a newline, tab or escape`. The picker says exactly that and the session keeps its label; a hook registered against it is untouched. Empty text, or the session's own name, resets the label to the name.
+A label takes any printable text, less any space around it. Only a label holding a control or formatting character, such as a newline, tab or escape, is refused, by the picker's `r` modal and `xctl rename` alike: `label refused: it holds a control or formatting character, such as a newline, tab or escape`. The picker says exactly that and the session keeps its label; a hook registered against it is untouched. Empty text, or the session's own name, resets the label to the name.
 
 ## Keys in a session
 

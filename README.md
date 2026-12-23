@@ -141,7 +141,7 @@ The examples use the default `x` / `xctl` names; with `--cmd p`, use `p` and `pc
 | [`xctl current`](docs/commands.md#xctl-current) | Prints the current session's label |
 | [`xctl alias`](docs/commands.md#xctl-alias) | Sets, removes and lists path aliases |
 | [`xctl hook`](docs/commands.md#xctl-hook) | Registers, removes and lists resume hooks |
-| [`xctl doctor`](docs/commands.md#xctl-doctor) | Reports Portal's health; `--fix` makes the low-stakes repairs |
+| [`xctl doctor`](docs/commands.md#xctl-doctor) | Reports Portal's health; `--fix` makes the low-stakes repairs, and deletes every log from before today |
 | [`xctl version`](docs/commands.md#xctl-version) | Prints Portal's version |
 | [`xctl theme export`](docs/commands.md#xctl-theme-export) | Prints a theme's file, to start your own from |
 | [`portal init`](docs/commands.md#portal-init) | Prints the shell integration |
@@ -159,7 +159,7 @@ Every command and flag is in [Commands](docs/commands.md).
 - [Configuration](docs/configuration.md): the config files and their paths, `prefs.json`, the attach keys, logging and privacy
 - [Themes](docs/theming.md): the colour roles, the `.theme` format, and the light/dark pair
 - [Custom terminals](docs/custom-terminals.md): `terminals.json` recipes for opening windows on terminals other than Ghostty
-- [Troubleshooting](docs/troubleshooting.md): `doctor`, `doctor --fix`, and the logs
+- [Troubleshooting](docs/troubleshooting.md): `doctor`, `doctor --fix`, the messages Portal gives as it starts, and the logs
 
 ## Coming from the tmux version
 

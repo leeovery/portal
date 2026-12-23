@@ -1,7 +1,8 @@
 # Custom terminals (`terminals.json`)
 
-Portal opens a fresh host-terminal window per target when you open more than one
-session at once — the multi-target `x` burst (`x work api db`) and the picker's
+When you open more than one session at once, Portal opens a host-terminal window for
+each but one, which takes the window you're in. That is the multi-target `x` burst
+(`x work api db`) and the picker's
 [multi-select mode](picker.md#multi-select-and-new-windows). It drives **Ghostty** out of
 the box. For any other terminal you teach Portal how to open a window with a
 `terminals.json` recipe.
@@ -28,21 +29,28 @@ Each recipe is keyed by your terminal's identity. Two ways to read it:
 
 - **The picker banner.** On an unsupported terminal the sessions picker shows
   `⚠ unsupported terminal — <name> · <bundleID>`. The right-hand value is the raw
-  macOS bundle id (e.g. `dev.warp.Warp-Stable`); the left is the friendly `.app`
-  name (e.g. `Warp`).
+  macOS bundle id (e.g. `dev.warp.Warp-Stable`); the left is a friendly name
+  (e.g. `Warp`).
 - **`portal doctor`.** The report includes a `host terminal` line — after the
   health checks, ahead of the `resume mode` line — naming the detected terminal and
   whether Portal can drive it
-  — e.g. `Warp (unsupported)`, `Ghostty (supported)`, or
-  `unsupported (remote session)`.
+  — e.g. `Warp (unsupported)`, `ghostty (supported)`,
+  `unsupported (remote session)`, or
+  `unsupported (can't tell which terminal Portal is running in)`.
 
 You can key a recipe by any of three forms:
 
 | Form | Example | Notes |
 |---|---|---|
 | Raw bundle id | `dev.warp.Warp-Stable` | Exact match; the most specific form. |
-| `.app` name / alias | `Warp`, `ghostty` | The friendly display name, or a built-in Portal alias (`ghostty`, `warp`). |
+| Friendly name / alias | `Warp`, `ghostty` | The friendly name, matched exactly, or a built-in Portal alias (`ghostty`, `warp`). |
 | Family glob | `dev.warp.Warp-*`, `*` | `*` matches any run of characters; `*` alone is a catch-all. |
+
+**Prefer the bundle id.** The friendly name can differ for one terminal. At a bare
+shell it is usually the last part of the bundle id, so iTerm2
+(`com.googlecode.iterm2`) is `iterm2`. Inside a session it is the name the app gives
+itself. A key on one of those misses the other, where a bundle id, a glob or an alias
+matches both.
 
 ### Key-matching precedence
 
@@ -51,12 +59,14 @@ Several keys can match the same terminal (say both `dev.warp.Warp-Stable` and
 this order:
 
 1. Exact raw bundle id
-2. `.app` name / friendly alias
+2. Friendly name / alias
 3. Longer glob (more literal, non-`*` characters wins between two globs)
 4. Bare `*`
 
 A remote/mosh session resolves to unsupported *before* the config is consulted, so
 a `*` catch-all never hijacks it onto the wrong machine.
+
+A recipe that matches Ghostty is used in place of Portal's built-in support for it.
 
 ## Recipe shape
 
@@ -155,8 +165,9 @@ unsupported when no native adapter matches:
 |---|---|
 | File absent | Normal unconfigured state — no warning. |
 | File unreadable | File ignored; one `spawn:` WARN logged. |
-| Malformed JSON | Whole file ignored; one `spawn:` WARN logged. |
-| One invalid entry | That entry skipped; one `spawn:` WARN; other entries still load. |
+| Malformed JSON, or a value of the wrong type (`"argv": "open"`) | Whole file ignored; one `spawn:` WARN logged. |
+| The entry that matches your terminal is invalid | That entry skipped; one `spawn:` WARN logged. |
+| Another entry is invalid | Nothing: an entry is checked only when it matches the terminal you're in. |
 | JSON `null` | Treated as an empty config. |
 
 An entry is invalid when it declares both `argv` and `script` (or neither), an
@@ -168,7 +179,7 @@ Every rejection is a `spawn:` breadcrumb in the log (see
 [Logging](configuration.md#logging)) naming the entry and the reason:
 
 ```sh
-grep "spawn:" ~/.config/portal/state/portal.log
+grep -h "spawn:" ~/.config/portal/state/portal.log.*
 ```
 
 `portal doctor`'s `host terminal` line confirms the outcome: once your recipe is
@@ -178,7 +189,8 @@ valid it flips from `<name> (unsupported)` to `<name> (supported)`.
 
 - Default: `~/.config/portal/terminals.json` (or
   `$XDG_CONFIG_HOME/portal/terminals.json` when `XDG_CONFIG_HOME` is set).
-- Override: set `PORTAL_TERMINALS_FILE` to an absolute path.
+- Override: set `PORTAL_TERMINALS_FILE` to a path. A relative one is read against the
+  directory Portal was run from.
 
 The file is user-authored and read-only to Portal — it is loaded once per picker
 session and never written.

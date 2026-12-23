@@ -10,4 +10,4 @@ The user's guide, a page for each subject:
 - [Configuration](configuration.md): the config files and their paths, `prefs.json`, the attach keys, logging and privacy
 - [Themes](theming.md): the colour roles, the `.theme` format, and the light/dark pair
 - [Custom terminals](custom-terminals.md): `terminals.json` recipes for opening windows on terminals other than Ghostty
-- [Troubleshooting](troubleshooting.md): `doctor`, `doctor --fix`, and the logs
+- [Troubleshooting](troubleshooting.md): `doctor`, `doctor --fix`, the messages Portal gives as it starts, and the logs

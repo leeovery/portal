@@ -46,9 +46,9 @@ Both leave every hook alone:
 - while the session list, `sessions.json` or the restoring flag can't be read;
 - when one sweep would remove three hooks or more that are at least half of `hooks.json`.
 
-Since a hook goes with its session, that last case only happens when `hooks.json` is judged against another state or zmx directory, such as a scratch `PORTAL_STATE_DIR` or `ZMX_DIR` beside the real file, and `portal.log` says so with a warning.
+Since a hook goes with its session, that last case only happens when `hooks.json` is judged against another state or zmx directory, such as a scratch `PORTAL_STATE_DIR` or `ZMX_DIR` beside the real file, and the log says so with a warning.
 
-Each removed command is written to `portal.log` (`grep 'op=clean-stale' portal.log`), so it can be copied back out. [Troubleshooting](troubleshooting.md#doctor---fix) lists what `doctor --fix` reports when it removes nothing.
+Each removed command is written to the log, so it can be copied back out; see [Getting a removed command back](troubleshooting.md#getting-a-removed-command-back). Look before you run `doctor --fix`, which deletes every log from before today. [Troubleshooting](troubleshooting.md#doctor---fix) lists what `doctor --fix` reports when it removes nothing.
 
 ## The resume panel
 
@@ -64,13 +64,13 @@ A restored session whose resume hook resolves **lazy** comes back with its scrol
 ### Answering it
 
 - **Enter runs what is registered when you press it**, not what was registered when the panel was drawn. A hook removed or rewritten while the session waited is honoured; one that has gone drops the session to a plain shell.
-- **A discard is permanent.** It removes that session's resume command from `hooks.json`, so the panel never returns, not on this boot and not after the next reboot. The session and its scrollback are untouched; the session drops to a plain shell. Only the command the confirmation showed is removed: if the hook was registered again with a different command while the session waited, that one is left in place. The removed command is written to `portal.log` (`grep 'op=discard' portal.log`), so it can be copied back out.
+- **A discard is permanent.** It removes that session's resume command from `hooks.json`, so the panel never returns, not on this boot and not after the next reboot. The session and its scrollback are untouched; the session drops to a plain shell. Only the command the confirmation showed is removed: if the hook was registered again with a different command while the session waited, that one is left in place. The removed command is written to the log, so it can be [copied back out](troubleshooting.md#getting-a-removed-command-back).
 - **Esc backs out without answering.** Every terminal showing the session through Portal goes back to the session picker. A terminal attached with a plain `zmx attach` is detached to its shell only when no Portal terminal shows the session; beside one, it stays attached, still showing the panel. The session keeps waiting: nothing about its resume changes, and the panel is there the next time you open it.
 - **A failed answer says so.** If an answer can't be carried out (`hooks.json` unreadable or locked on a discard, say), the panel states the reason on its own row and the session keeps waiting, so the key can be pressed again.
 
 ### What doesn't answer it
 
-- **Every other key is swallowed**, including `Ctrl-C`, `Ctrl-Z` and `Ctrl-D`. `Ctrl-\` never reaches the panel: zmx takes it as its detach key, so it detaches, as it does in any session.
+- **Every other key is swallowed**, including `Ctrl-C`, `Ctrl-Z` and `Ctrl-D`. `Ctrl-\` never reaches the panel: zmx takes it as its detach key, so it detaches, as it does in any session. [Portal's own keys](sessions.md#keys-in-a-session) work as they do anywhere too.
 - **A key counts only when it arrives on its own**, so a stray paste can't answer the panel, and input already in flight when the confirmation opens can't confirm it.
 - **Keys typed before it appears don't count.** Anything typed while a restored session is still replaying its scrollback, before its panel is first drawn, is dropped, so a stray `Enter` or `d` can't answer a panel you haven't seen.
 - **Ignoring it is fine.** Detaching, closing the window and rebooting are not answers: the panel stays until you press a key that means something, and a reboot draws it again. Your other sessions stay fully live, and while it waits Portal holds the session's saved scrollback at what it was when the session was restored.
@@ -78,7 +78,7 @@ A restored session whose resume hook resolves **lazy** comes back with its scrol
 ### How it draws
 
 - **It repaints when you arrive.** Opening a waiting session, or switching to it, redraws its panel, so a panel drawn days ago at restore shows the theme, and the light or dark half of a pair, that is in force now. A key you press as it repaints still counts, so `Enter` the moment the session opens resumes it.
-- **Over a slow link it may wait a moment.** Under a light/dark pair the panel asks your terminal its background each time it draws while a terminal holds the session, and over a slow link, such as SSH from a phone, the answer can arrive after you have already pressed `Enter`. Portal then waits for it, at most a second after the panel was drawn, before the command (or, after a discard, the shell) starts, so the answer never lands there as stray text; a key typed in that moment is dropped.
+- **Over a slow link it may wait a moment.** Under a light/dark pair the panel asks your terminal its background each time it draws while a terminal holds the session, and over a slow link, such as SSH from a phone, the answer can arrive after you have already pressed `Enter`. Portal then waits for it, for a second at most, before the command (or, after a discard, the shell) starts, so the answer never lands there as stray text; a key typed in that moment is dropped.
 - **A small terminal** too small for the card still shows the title, command and key hints, stacked plainly; the keys act at every size.
 
 Waiting sessions show as a pending dot on their row in the [picker](picker.md#session-rows), and `xctl doctor` counts them. [Themes](theming.md) covers how the panel picks its theme.
