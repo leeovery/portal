@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/attachkeys"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/harnesstest"
@@ -71,6 +72,15 @@ func takingConnector(b backend.Backend, runners *runnersFake, wait time.Duration
 	return attachConnector{cmd: contextCommand(), backend: b, runners: runners, takeWait: wait}
 }
 
+// takeThenAttach has c take name, failing the test unless the attach goes
+// ahead.
+func takeThenAttach(t *testing.T, c attachConnector, name string) {
+	t.Helper()
+	if _, err := c.take(context.Background(), name); err != nil {
+		t.Errorf("take = %v, want the attach going ahead", err)
+	}
+}
+
 // pinWhere pins the environment a take reads where the session went from.
 func pinWhere(t *testing.T) {
 	t.Helper()
@@ -88,7 +98,7 @@ func TestTake(t *testing.T) {
 			return 1, nil
 		}}
 
-		takingConnector(fake, runners, takeWait).take(context.Background(), takenSession)
+		takeThenAttach(t, takingConnector(fake, runners, takeWait), takenSession)
 
 		if want := []takeCall{{takenSession, takeAt}}; !slices.Equal(runners.takes, want) {
 			t.Errorf("takes = %v, want %v", runners.takes, want)
@@ -114,7 +124,7 @@ func TestTake(t *testing.T) {
 			detachedAtRecord := -1
 			runners := &runnersFake{onTake: tc.onTake, onRecord: func() { detachedAtRecord = detaches(fake) }}
 
-			takingConnector(fake, runners, takeWait).take(context.Background(), takenSession)
+			takeThenAttach(t, takingConnector(fake, runners, takeWait), takenSession)
 
 			if want := []takeCall{{takenSession, takeAt}}; !slices.Equal(runners.records, want) {
 				t.Errorf("recorded %v, want %v", runners.records, want)
@@ -143,7 +153,7 @@ func TestTake(t *testing.T) {
 			fake := tc.fake()
 			runners := &runnersFake{}
 
-			takingConnector(fake, runners, takeWait).take(context.Background(), takenSession)
+			takeThenAttach(t, takingConnector(fake, runners, takeWait), takenSession)
 
 			if n := detaches(fake); n != 0 || len(runners.records) != 0 {
 				t.Errorf("detached %d times, recorded %v; want nothing done", n, runners.records)
@@ -160,12 +170,12 @@ func TestTake(t *testing.T) {
 		runners := &runnersFake{}
 		c := takingConnector(fake, runners, takeWait)
 
-		c.take(context.Background(), left)
+		takeThenAttach(t, c, left)
 		if n := detaches(fake); n != 0 || len(runners.records) != 0 {
 			t.Errorf("taking %s, the session it left: detached %d times, recorded %v; want nothing done", left, n, runners.records)
 		}
 
-		c.take(context.Background(), takenSession)
+		takeThenAttach(t, c, takenSession)
 		if want := []takeCall{{takenSession, takeAt}}; !slices.Equal(runners.records, want) || detaches(fake) != 1 {
 			t.Errorf("taking %s, which it leads: recorded %v, detached %d times; want %v and one detach", takenSession, runners.records, detaches(fake), want)
 		}
@@ -175,7 +185,7 @@ func TestTake(t *testing.T) {
 		fake := terminalOn(takenSession)
 		fake.Fail(backendtest.OpLeaderEnv, backend.ErrTimeout)
 
-		takingConnector(fake, &runnersFake{}, takeWait).take(context.Background(), takenSession)
+		takeThenAttach(t, takingConnector(fake, &runnersFake{}, takeWait), takenSession)
 
 		if n := detaches(fake); n != 1 {
 			t.Errorf("detached %d times, want once for the terminal the table shows", n)
@@ -187,7 +197,7 @@ func TestTake(t *testing.T) {
 		fake := backendtest.New(backend.Session{Name: takenSession, Clients: 1})
 		fake.Fail(backendtest.OpLeaderEnv, backend.ErrTimeout)
 
-		takingConnector(fake, &runnersFake{}, takeWait).take(context.Background(), takenSession)
+		takeThenAttach(t, takingConnector(fake, &runnersFake{}, takeWait), takenSession)
 
 		if n := detaches(fake); n != 0 {
 			t.Errorf("detached %d times, want nothing done on what it can't tell", n)
@@ -202,7 +212,7 @@ func TestTake(t *testing.T) {
 		fake := terminalOn("_portal-saver")
 		runners := &runnersFake{}
 
-		takingConnector(fake, runners, takeWait).take(context.Background(), "_portal-saver")
+		takeThenAttach(t, takingConnector(fake, runners, takeWait), "_portal-saver")
 
 		if len(runners.takes) != 0 || len(runners.locked) != 0 || len(fake.Calls()) != 0 {
 			t.Errorf("takes %v, locked %v, backend calls %v; want the session untouched", runners.takes, runners.locked, fake.Calls())
@@ -212,7 +222,7 @@ func TestTake(t *testing.T) {
 	t.Run("a terminal that connects after the detach is detached again before the wait ends", func(t *testing.T) {
 		b := &reconnecting{Fake: terminalOn(takenSession), again: 1}
 
-		takingConnector(b, &runnersFake{}, takeWait).take(context.Background(), takenSession)
+		takeThenAttach(t, takingConnector(b, &runnersFake{}, takeWait), takenSession)
 
 		if n := detaches(b.Fake); n != 2 {
 			t.Errorf("detached %d times, want again for the terminal that came back", n)
@@ -228,7 +238,7 @@ func TestTake(t *testing.T) {
 		const wait = 30 * time.Millisecond
 
 		start := time.Now()
-		takingConnector(b, &runnersFake{}, wait).take(context.Background(), takenSession)
+		takeThenAttach(t, takingConnector(b, &runnersFake{}, wait), takenSession)
 
 		if took := time.Since(start); took < wait || took > time.Second {
 			t.Errorf("the take took %s, want it giving up once %s had passed", took, wait)
@@ -260,7 +270,7 @@ func TestTake(t *testing.T) {
 			runners := &runnersFake{}
 			tc.fail(fake, runners)
 
-			takingConnector(fake, runners, 30*time.Millisecond).take(context.Background(), takenSession)
+			takeThenAttach(t, takingConnector(fake, runners, 30*time.Millisecond), takenSession)
 
 			got := sink.Records().Matching("attach", "take failed").AtExactLevel(slog.LevelWarn)
 			if len(got) == 0 || got[0].AttrString(t, "detail") != tc.detail {
@@ -274,7 +284,7 @@ func TestTake(t *testing.T) {
 		fake.Fail(backendtest.OpAttachClients, backend.ErrUnreadableClient)
 		runners := &runnersFake{}
 
-		takingConnector(fake, runners, takeWait).take(context.Background(), takenSession)
+		takeThenAttach(t, takingConnector(fake, runners, takeWait), takenSession)
 
 		if n := detaches(fake); n != 0 || len(runners.records) != 0 {
 			t.Errorf("detached %d times, recorded %v; want nothing done on what it can't see", n, runners.records)
@@ -290,6 +300,65 @@ func TestTake(t *testing.T) {
 			t.Fatalf("openSession: %v", err)
 		}
 		rec.onlyRun(t)
+	})
+}
+
+// zmx attach makes a session of a name it doesn't hold, so an attach must not
+// follow a take that learns its session has ended.
+func TestTake_ASessionGoneIsNotAttached(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// ends has the session end part-way through its take.
+		ends func(*backendtest.Fake, *runnersFake)
+	}{
+		{"as the runners on it are asked", func(f *backendtest.Fake, r *runnersFake) {
+			r.onTake = func(string) (int, error) { f.Remove(takenSession); return 0, nil }
+		}},
+		{"before its clients are detached", func(f *backendtest.Fake, r *runnersFake) {
+			f.SetLeaderEnv(takenSession, aLeader)
+			r.onRecord = func() { f.Remove(takenSession) }
+		}},
+		{"while the take waits to have it alone", func(f *backendtest.Fake, r *runnersFake) {
+			f.SetLeaderEnv(takenSession, aLeader)
+			f.Fail(backendtest.OpDetach, backend.ErrTimeout)
+			r.onRecord = func() { f.Remove(takenSession) }
+		}},
+	} {
+		t.Run("ended "+tc.name+", it ends the command that named it, saying so", func(t *testing.T) {
+			fake, rec := stageAttach(t, takenSession)
+			tc.ends(fake, &rec.runners)
+
+			if err := openSession(contextCommand(), takenSession); err == nil || err.Error() != "No session found: "+takenSession {
+				t.Errorf("openSession = %v, want the session gone, worded as kill words it", err)
+			}
+			rec.assertNone(t)
+			if n := rec.runners.unlocks.Load(); len(rec.runners.locked) != 1 || n != 1 {
+				t.Errorf("held %v, released %d; want the take lock let go", rec.runners.locked, n)
+			}
+		})
+	}
+
+	t.Run("ended before a pick is attached, it brings the picker back, saying so", func(t *testing.T) {
+		const picked = "blog-c3d4"
+		fake, rec := stageAttach(t, takenSession, picked)
+		rec.answer(outcome(attachkeys.Detach))
+		rec.runners.onTake = func(session string) (int, error) {
+			if session == picked {
+				fake.Remove(picked)
+			}
+			return 0, nil
+		}
+		picker := stagePicker(t, picked)
+
+		if err := openSession(contextCommand(), takenSession); err != nil {
+			t.Fatalf("openSession = %v, want the picker", err)
+		}
+		if want := []string{"", "No session found: " + picked}; !slices.Equal(picker.flashes, want) {
+			t.Errorf("the picker's flashes = %q, want %q", picker.flashes, want)
+		}
+		if want := []string{takenSession}; !slices.Equal(ranSessions(rec), want) {
+			t.Errorf("attached %q, want %q alone", ranSessions(rec), want)
+		}
 	})
 }
 

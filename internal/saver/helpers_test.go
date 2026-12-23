@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -148,6 +149,31 @@ func (w *world) after(d time.Duration) saver.Result {
 	return w.poll()
 }
 
+// pollFor polls as the daemon does, every 5 s, until d has passed.
+func (w *world) pollFor(d time.Duration) {
+	w.t.Helper()
+	const every = 5 * time.Second
+	for range d / every {
+		w.after(every)
+	}
+}
+
+// play ends names[i] at ends[i] and polls at each of polls, both counted from
+// now.
+func (w *world) play(names []string, ends, polls []time.Duration) {
+	w.t.Helper()
+	start := w.clock.at
+	for _, at := range polls {
+		for i, end := range ends {
+			if end <= at {
+				w.fake.Remove(names[i])
+			}
+		}
+		w.clock.at = start.Add(at)
+		w.poll()
+	}
+}
+
 // flush runs a flush that must succeed, and returns what it did.
 func (w *world) flush(ctx context.Context) saver.Result {
 	w.t.Helper()
@@ -257,24 +283,31 @@ func (w *world) calls(op backendtest.Op, mark int) []backendtest.Call {
 
 func (w *world) mark() int { return len(w.fake.Calls()) }
 
+// dropWait is how long a session must stay missing before its entry is
+// dropped.
+const dropWait = 2 * time.Minute
+
 type clock struct{ at time.Time }
 
 func (c *clock) now() time.Time { return c.at }
 
 // racing is the Fake, running what a test stages at the exact points a poll
 // reaches, once each: as List has answered, and as History has. onSession and
-// onHistory see every Session and History call as it is made.
+// onHistory see every Session and History call as it is made, a flush making
+// several at once.
 type racing struct {
 	*backendtest.Fake
-	afterList    func()
+	afterList func()
+	onSession func(ctx context.Context, name string)
+	onHistory func(ctx context.Context, name string)
+
+	mu           sync.Mutex
 	afterHistory func(name string)
-	onSession    func(ctx context.Context)
-	onHistory    func(ctx context.Context, name string)
 }
 
 func (r *racing) Session(ctx context.Context, name string) (backend.Session, error) {
 	if r.onSession != nil {
-		r.onSession(ctx)
+		r.onSession(ctx, name)
 	}
 	return r.Fake.Session(ctx, name)
 }
@@ -293,8 +326,11 @@ func (r *racing) History(ctx context.Context, name string, rows int) ([]byte, er
 		r.onHistory(ctx, name)
 	}
 	vt, err := r.Fake.History(ctx, name, rows)
-	if run := r.afterHistory; run != nil {
-		r.afterHistory = nil
+	r.mu.Lock()
+	run := r.afterHistory
+	r.afterHistory = nil
+	r.mu.Unlock()
+	if run != nil {
 		run(name)
 	}
 	return vt, err

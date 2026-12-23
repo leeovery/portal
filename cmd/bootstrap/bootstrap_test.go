@@ -743,6 +743,12 @@ func TestOrchestratorRun_LeavesAnUnfinishedRestoreForTheNextCommand(t *testing.T
 		restored bool
 	}{
 		{"sessions it can't mark owed", func(r *stepRecorder, _ context.CancelFunc) { r.SaverUp, r.MarkErr = false, errBoom }, []Warning{OwedUnmarkedWarning()}, false},
+		{"an index it can't read, with no saver running", func(r *stepRecorder, _ context.CancelFunc) {
+			r.SaverUp, r.MarkErr = false, fmt.Errorf("%w: %w", restore.ErrIndexUnread, errBoom)
+		}, []Warning{CorruptSessionsJSONWarning()}, false},
+		{"an index restore can't read", func(r *stepRecorder, _ context.CancelFunc) {
+			r.Result = restore.Result{IndexErr: errBoom}
+		}, []Warning{CorruptSessionsJSONWarning()}, true},
 		{"a listing restore can't read", func(r *stepRecorder, _ context.CancelFunc) {
 			r.Result = restore.Result{ListErr: errBoom}
 		}, []Warning{SessionsUnlistedWarning()}, true},
@@ -845,28 +851,17 @@ func TestOrchestratorRun_ASaverThatMayRunAnotherVersionRestoresButWritesNoLatch(
 	}
 }
 
-func TestOrchestratorRun_RestoreWarnings(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		result restore.Result
-		want   []Warning
-	}{
-		{"an index it can't read, which waits on the user, finishes", restore.Result{IndexErr: errBoom}, []Warning{CorruptSessionsJSONWarning()}},
-		{"sessions it couldn't make, kept owed, finish", restore.Result{Restored: 1, Failed: 2}, []Warning{UnrestoredWarning(2)}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			r := newRecorder()
-			r.Result = tc.result
+func TestOrchestratorRun_SessionsRestoreCouldNotMakeAreWarnedOfAndKeptOwed(t *testing.T) {
+	r := newRecorder()
+	r.Result = restore.Result{Restored: 1, Failed: 2}
 
-			warnings := runPass(t, r, &logtest.Sink{})
+	warnings := runPass(t, r, &logtest.Sink{})
 
-			if !equalWarnings(warnings, tc.want) {
-				t.Errorf("warnings = %v, want %v", warnings, tc.want)
-			}
-			if !slices.Equal(r.calls, wantAllCalls) {
-				t.Errorf("calls = %v, want every step run, the flag lowered and the latch written", r.calls)
-			}
-		})
+	if want := []Warning{UnrestoredWarning(2)}; !equalWarnings(warnings, want) {
+		t.Errorf("warnings = %v, want %v", warnings, want)
+	}
+	if !slices.Equal(r.calls, wantAllCalls) {
+		t.Errorf("calls = %v, want every step run, the flag lowered and the latch written", r.calls)
 	}
 }
 

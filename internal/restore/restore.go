@@ -119,19 +119,22 @@ func New(cfg Config) (*Restorer, error) {
 // it restores.
 func (r *Restorer) SetProgress(fn func(n, m int)) { r.progress = fn }
 
+// ErrIndexUnread is a MarkOwed that couldn't read sessions.json.
+var ErrIndexUnread = errors.New("the saved sessions can't be read")
+
 // MarkOwed marks owed, under the commit lock, every saved entry whose session
 // the backend doesn't list, Portal's own aside. A bootstrap that finds no
 // saver running calls it before any saver can commit: the saver's world ended
 // with those sessions, by a logout, every zmx daemon dying or a crash, so no
 // saver saw them end, and each restore brings them back, this boot's
 // included, until the helper of one restore makes finishes, or a claim finds
-// one live with no restore of it unfinished. It fails, marking nothing,
-// when the backend can't be listed or the marks can't be written. An index it
-// can't read holds nothing a saver could drop, so it marks nothing there and
-// leaves the failure for Restore to report.
+// one live with no restore of it unfinished. It fails, marking nothing, when
+// the index can't be read, wrapping ErrIndexUnread: a saver started over
+// entries it never marked would drop them once the file could be read again.
+// It fails too when the backend can't be listed or the marks can't be written.
 func (r *Restorer) MarkOwed(ctx context.Context) error {
 	if _, err := sessionindex.Read(r.dir); err != nil {
-		return nil
+		return fmt.Errorf("%w: %w", ErrIndexUnread, err)
 	}
 	live, err := r.backend.List(ctx)
 	if err != nil {

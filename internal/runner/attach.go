@@ -44,6 +44,8 @@ type attach struct {
 	// forced is set once the runner signals the child, and detached once it
 	// detaches it.
 	forced, detached bool
+	// announced is set once Ending has been called.
+	announced bool
 	// drained is set once the child's output has ended with all of it on the
 	// terminal.
 	drained bool
@@ -71,6 +73,9 @@ type attach struct {
 func newAttach(cfg Config) *attach {
 	if cfg.Began == nil {
 		cfg.Began = func() {}
+	}
+	if cfg.Ending == nil {
+		cfg.Ending = func() {}
 	}
 	if cfg.Confirm == nil {
 		cfg.Confirm = func(context.Context) error { return errNothingConfirms }

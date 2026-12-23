@@ -157,9 +157,9 @@ type Orchestrator struct {
 // refused as one Portal can't talk to; every other failure is logged, and
 // those a user can act on are warned of. The latch goes before the first
 // change and is written only by a pass that ran to the end, so a pass cut
-// short leaves none, and so does one that leaves the
-// restore unfinished: its context's end, a saver it can't judge, sessions it
-// can't mark owed or a listing it can't read. One whose saver may still run a
+// short leaves none, and so does one that leaves the restore unfinished: its
+// context's end, a saver it can't judge, sessions it can't mark owed, or a
+// sessions.json or a listing it can't read. One whose saver may still run a
 // daemon of another version, one it couldn't replace or one it couldn't read,
 // restores, but writes no latch either. The next command then owes the
 // bootstrap again.
@@ -330,7 +330,7 @@ func (p *pass) ensureSaver(ctx context.Context) *FatalError {
 		return fatal
 	case !kept:
 		if err := p.Restore.MarkOwed(ctx); err != nil {
-			p.leaveUnfinished(stepEnsureSaver, OwedUnmarkedWarning(), fmt.Errorf("mark owed the sessions no saver saw end: %w", err))
+			p.leaveUnfinished(stepEnsureSaver, unmarkedWarning(err), fmt.Errorf("mark owed the sessions no saver saw end: %w", err))
 			return nil
 		}
 	}
@@ -453,6 +453,14 @@ func (p *pass) endWith(ctx context.Context, unusable *FatalError, end func(conte
 	unusable.Cause = fmt.Errorf("%w; Portal ended the saver it made on it", unusable.Cause)
 }
 
+// unmarkedWarning words the cause of owed sessions left unmarked.
+func unmarkedWarning(err error) Warning {
+	if errors.Is(err, restore.ErrIndexUnread) {
+		return CorruptSessionsJSONWarning()
+	}
+	return OwedUnmarkedWarning()
+}
+
 // saverWarning words the cause of a saver that isn't running this binary's
 // daemon.
 func saverWarning(err error) Warning {
@@ -468,8 +476,9 @@ func saverWarning(err error) Warning {
 // restore raises the restoring flag just before restore's first create, the
 // saver judged and the owed marks written, and lowers it once restore
 // returns, finished or cut short, when none of its creates is in flight. It
-// leaves the restore unfinished when the backend can't be listed or ctx ends
-// while it runs: the sessions it didn't make are still owed.
+// leaves the restore unfinished when sessions.json can't be read, the backend
+// can't be listed or ctx ends while it runs: the sessions it didn't make are
+// still to be restored.
 func (p *pass) restore(ctx context.Context) *FatalError {
 	if err := p.Restoring.Raise(); err != nil {
 		return NewFatal("Portal failed to raise the restoring flag: "+err.Error(), err)
@@ -483,6 +492,7 @@ func (p *pass) restore(ctx context.Context) *FatalError {
 	switch {
 	case res.IndexErr != nil:
 		p.warnings = append(p.warnings, CorruptSessionsJSONWarning())
+		p.unfinished = true
 	case res.ListErr != nil:
 		p.warnings = append(p.warnings, SessionsUnlistedWarning())
 		p.unfinished = true

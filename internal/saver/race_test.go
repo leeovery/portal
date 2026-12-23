@@ -117,7 +117,7 @@ func TestPoll_MintRaces(t *testing.T) {
 
 		w.after(5 * time.Second)
 		for range 3 {
-			w.after(5 * time.Second)
+			w.after(dropWait)
 		}
 
 		for _, s := range minted {
@@ -205,7 +205,7 @@ func TestPoll_RestoreRaces(t *testing.T) {
 
 		w.poll()
 		for range 3 {
-			w.after(5 * time.Second)
+			w.after(dropWait)
 		}
 
 		want := e
@@ -285,10 +285,88 @@ func TestPoll_CreationChangedUnderTheLockLeavesTheCaptureUnnamed(t *testing.T) {
 	}
 }
 
+// A shutdown ends a poll's context, and sessions with it: one whose scrollback
+// that poll saved may be gone when the flush asks for it again.
+func TestPoll_CutShortNamesWhatItSaved(t *testing.T) {
+	t.Run("a poll whose context ends between two sessions' captures names the first's", func(t *testing.T) {
+		w := newWorld(t)
+		api := w.live("api", 1)
+		w.seed(entryOf(api), entryOf(w.live("web", 2)))
+		w.fake.SetHistory("api", []byte("api's work"))
+		w.fake.SetHistory("web", []byte("web's work"))
+		ctx, cancel := context.WithCancel(t.Context())
+		w.race.onHistory = func(_ context.Context, name string) {
+			if name == "web" {
+				cancel()
+			}
+		}
+
+		result, err := w.saver.Poll(ctx)
+
+		if !errors.Is(err, context.Canceled) || result.Captured != 1 {
+			t.Errorf("Poll = %+v, %v; want api's capture counted, and the context's end", result, err)
+		}
+		w.fake.Remove("api")
+		w.flush(t.Context())
+		assertSaved(w, api, "api's work", "")
+	})
+
+	t.Run("a poll whose context ends while it waits for commit.lock names its captures, and claims, drops and clears nothing", func(t *testing.T) {
+		w := newWorld(t)
+		stageGone(w)
+		w.fake.SetHistory("api", []byte(inVim))
+		w.poll()
+		w.live("fresh", 3)
+		w.fake.SetHistory("api", []byte("api's work"))
+		held := commitlock.HoldForTest(t, w.dir)
+		captured := make(chan struct{})
+		w.race.afterHistory = func(string) { close(captured) }
+		ctx, cancel := context.WithCancel(t.Context())
+		w.clock.at = w.clock.at.Add(dropWait)
+		polled := make(chan error, 1)
+		go func() {
+			_, err := w.saver.Poll(ctx)
+			polled <- err
+		}()
+
+		<-captured
+		// As below, the pause makes it all but certain the cancel finds the poll
+		// waiting for the lock. One it finds sooner names them all the same.
+		time.Sleep(50 * time.Millisecond)
+		cancel()
+		_ = held.Close()
+
+		if err := <-polled; !errors.Is(err, context.Canceled) {
+			t.Errorf("Poll = %v, want its context's end", err)
+		}
+		assertSaved(w, w.held("api"), "api's work", inVim)
+		if got, want := w.names(), []string{"api", "gone", "web"}; !slices.Equal(got, want) {
+			t.Errorf("entries = %v, want %v: fresh not claimed, gone not dropped", got, want)
+		}
+	})
+
+	t.Run("a poll cut short that can't name what it saved says why", func(t *testing.T) {
+		w := newWorld(t)
+		w.seed(entryOf(w.live("api", 1)))
+		w.fake.SetHistory("api", []byte("api's work"))
+		ctx, cancel := context.WithCancel(t.Context())
+		w.race.afterHistory = func(string) {
+			w.write("sessions.json", "not an index")
+			cancel()
+		}
+
+		result, err := w.saver.Poll(ctx)
+
+		if err == nil || errors.Is(err, context.Canceled) || result.Captured != 0 {
+			t.Errorf("Poll = %+v, %v; want nothing counted, and the unreadable index's failure", result, err)
+		}
+	})
+}
+
 // A shutdown cancels a poll's context, and the daemon ends a bounded time
 // later: a drop must never land without the forgetting that goes with it.
 func TestPoll_AShutdownNeverSplitsADropFromItsForgetting(t *testing.T) {
-	t.Run("a poll whose context ends while it waits for commit.lock writes nothing", func(t *testing.T) {
+	t.Run("a poll with nothing saved, whose context ends while it waits for commit.lock, writes nothing", func(t *testing.T) {
 		w := newWorld(t)
 		gone := stageGone(w)
 		w.poll()
@@ -300,7 +378,7 @@ func TestPoll_AShutdownNeverSplitsADropFromItsForgetting(t *testing.T) {
 		listed := make(chan struct{})
 		w.race.afterList = func() { close(listed) }
 		ctx, cancel := context.WithCancel(t.Context())
-		w.clock.at = w.clock.at.Add(10 * time.Second)
+		w.clock.at = w.clock.at.Add(dropWait)
 		polled := make(chan error, 1)
 		go func() {
 			_, err := w.saver.Poll(ctx)
@@ -336,8 +414,8 @@ func TestPoll_AShutdownNeverSplitsADropFromItsForgetting(t *testing.T) {
 		// A session to claim, whose confirmation runs under the lock.
 		w.live("fresh", 3)
 		ctx, cancel := context.WithCancel(t.Context())
-		w.race.onSession = func(context.Context) { cancel() }
-		w.clock.at = w.clock.at.Add(10 * time.Second)
+		w.race.onSession = func(context.Context, string) { cancel() }
+		w.clock.at = w.clock.at.Add(dropWait)
 
 		if _, err := w.saver.Poll(ctx); err != nil {
 			t.Fatalf("Poll = %v, want the commit it began finished", err)

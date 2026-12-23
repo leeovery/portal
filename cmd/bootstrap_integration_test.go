@@ -35,7 +35,7 @@ import (
 const bootSettle = 15 * time.Second
 
 // dropSettle bounds a wait on a running saver dropping an ended session: two
-// of its polls at least dropAfter apart, and the poll after.
+// of its polls, 5 s apart, as newBootWorld's savers wait no longer.
 const dropSettle = 30 * time.Second
 
 // savedBefore is a creation before this boot, so restore brings back an entry
@@ -58,6 +58,7 @@ func newBootWorld(t *testing.T) *bootWorld {
 		"PATH=" + filepath.Dir(zmxtest.Binary(t)) + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"PORTAL_PROJECTS_FILE=" + filepath.Join(t.TempDir(), "projects.json"),
 		"SHELL=/bin/sh",
+		saver.DropAfterEnv + "=1s",
 	})
 	return &bootWorld{binary: buildPortalBinary(t), dir: dir, env: env}
 }
@@ -688,6 +689,37 @@ func TestRestoreWhoseReplayFailedAgainstZmx(t *testing.T) {
 	if !strings.Contains(w.log(), "hydrate: scrollback replayed ") {
 		t.Errorf("portal.log records no replay of the kept transcript\n--- portal.log ---\n%s", w.log())
 	}
+}
+
+// A start that can't read sessions.json starts no saver, which would drop this
+// boot's sessions, never marked owed, once the file could be read again, and
+// writes no latch, so the next command restores them.
+func TestBootstrapOverAnUnreadableIndexAgainstZmx(t *testing.T) {
+	w, ended := loggedOut(t, 1)
+	made := ended[0]
+	index := sessionindex.Path(w.dir.StateDir)
+	if err := os.Chmod(index, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(index, 0o600) })
+
+	// The command's own read of the index may fail too, so only the
+	// bootstrap's warning is checked.
+	_, stderr, _ := w.start(t, "list", "--short").wait(t)
+
+	if want := "Portal state file unusable — restoration skipped; it will try again on the next command."; !strings.Contains(stderr, want) {
+		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+	w.assertGone(t, saver.SessionName)
+	w.assertLatchGone(t)
+
+	if err := os.Chmod(index, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := w.portal(t, "list", "--short"), made+"\n"; got != want {
+		t.Errorf("portal list = %q, want %q, the session back once the file can be read", got, want)
+	}
+	w.awaitNoFlags(t)
 }
 
 // interrupt kills run once until holds, and waits out its end.

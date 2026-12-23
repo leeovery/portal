@@ -65,36 +65,58 @@ var (
 // of the wait that finds one still there, until none holds it, within
 // takeWait. It never kills and sends the session's program nothing. Portal's
 // own sessions are never taken. A take that fails is logged and the attach
-// goes ahead, drawn for another terminal at worst.
-func (c attachConnector) take(ctx context.Context, name string) (release func()) {
+// goes ahead, drawn for another terminal at worst, but for one that finds the
+// session gone, which fails with an error wrapping backend.ErrNoSuchSession,
+// the lock released: the attach would make a new session of that name.
+func (c attachConnector) take(ctx context.Context, name string) (release func(), err error) {
 	if backend.IsPortalOwned(name) {
-		return func() {}
+		return func() {}, nil
 	}
 	release = c.lockTake(ctx, name)
 	by := tui.WhereFrom(os.LookupEnv)
 	// The registry logs each runner's answer; one that didn't let go is left
 	// to the backend's detach.
 	_, _ = c.runners.Take(ctx, name, by)
+	if err := c.detachOthers(ctx, name, by); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+
+// detachOthers detaches every client from the session while a terminal holds
+// it, recording that it went to by, until none does. It logs what fails, and
+// returns only the error that found the session gone.
+func (c attachConnector) detachOthers(ctx context.Context, name, by string) error {
 	held, err := backend.Held(ctx, c.backend, name)
 	if err != nil {
-		attachLogger.Warn("take failed", "session", name, "detail", "read", "error", err)
-		return release
+		return takeFailed(name, "read", err)
 	}
 	if !held {
-		return release
+		return nil
 	}
 	if err := c.runners.RecordTake(name, by); err != nil {
 		attachLogger.Warn("take failed", "session", name, "detail", "record", "error", err)
 	}
-	if err := c.backend.Detach(ctx, name); err != nil {
-		attachLogger.Warn("take failed", "session", name, "detail", "detach", "error", err)
-	} else {
+	if err := c.backend.Detach(ctx, name); err == nil {
 		attachLogger.Info("clients detached", "session", name)
+	} else if gone := takeFailed(name, "detach", err); gone != nil {
+		return gone
 	}
 	if err := c.awaitAlone(ctx, name); err != nil {
-		attachLogger.Warn("take failed", "session", name, "detail", "wait", "error", err)
+		return takeFailed(name, "wait", err)
 	}
-	return release
+	return nil
+}
+
+// takeFailed logs err, a failure of the take of name at step, and returns it
+// when it is one no attach may follow: the session is gone.
+func takeFailed(name, step string, err error) error {
+	attachLogger.Warn("take failed", "session", name, "detail", step, "error", err)
+	if errors.Is(err, backend.ErrNoSuchSession) {
+		return err
+	}
+	return nil
 }
 
 // lockTake takes name's take lock, within takeLockWait. A lock that can't be

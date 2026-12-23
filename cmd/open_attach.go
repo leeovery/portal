@@ -62,9 +62,15 @@ func newSessionConnector(cmd *cobra.Command, b backend.Backend) attachConnector 
 }
 
 // Connect attaches name, a session the command line named: one that can't be
-// attached ends Portal with why.
+// attached ends Portal with why, one that has ended worded as kill words it.
 func (c attachConnector) Connect(name string) error {
-	return c.connect(name, c.attach)
+	return c.connect(name, func(name string, listing runnerListing) (runner.Outcome, error) {
+		out, err := c.attach(name, listing)
+		if gone, ok := sessionGoneError(name, err); ok {
+			err = gone
+		}
+		return out, err
+	})
 }
 
 // ConnectPick attaches name, a session picked in the picker, as every later
@@ -125,8 +131,9 @@ func (c attachConnector) next(name string, out runner.Outcome, listing runnerLis
 // attach runs one attach, once the session has been told the directory its
 // work runs in and the take has left no other terminal on it, holding the
 // session's take lock until the attach leads it, and records the session
-// left once an attach that began ends. An exec returns only if it fails, so
-// beside its error the outcome is the zero one.
+// left once an attach that began ends. A session the take finds gone is not
+// attached. An exec returns only if it fails, so beside its error the outcome
+// is the zero one.
 func (c attachConnector) attach(name string, listing runnerListing) (runner.Outcome, error) {
 	ctx := c.cmd.Context()
 	command, err := c.backend.AttachCommand(ctx, name)
@@ -150,7 +157,10 @@ func (c attachConnector) attach(name string, listing runnerListing) (runner.Outc
 		Scanner: attachkeys.NewMatcher(attachBindings(name)),
 	}
 	listing.Attach(&cfg)
-	release := c.take(ctx, name)
+	release, err := c.take(ctx, name)
+	if err != nil {
+		return runner.Outcome{}, err
+	}
 	defer release()
 	attached, ended := context.WithCancel(ctx)
 	defer ended()
@@ -163,7 +173,6 @@ func (c attachConnector) attach(name string, listing runnerListing) (runner.Outc
 		c.acked()
 		go c.awaitLead(attached, name, cfg.Confirm, release)
 	}
-	defer listing.Ended()
 	began := time.Now()
 	out, err := c.run(ctx, cfg)
 	if errors.Is(err, runner.ErrNoTerminal) {
