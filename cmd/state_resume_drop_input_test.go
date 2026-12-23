@@ -434,15 +434,19 @@ func TestStateResumeDrawCommand_DropInput(t *testing.T) {
 		}
 	})
 
-	t.Run("it refuses the drop flag on the waiter", func(t *testing.T) {
-		withFuncSeam(t, &resumeWaitRunFunc, func(resumeWaitConfig) error { return nil })
+	t.Run("the waiter, which drops nothing, ignores the drop flag and still waits", func(t *testing.T) {
+		want := openingPayload()
+		var got resumeChainPayload
+		withFuncSeam(t, &resumeWaitRunFunc, func(cfg resumeWaitConfig) error {
+			got = cfg.resumeChainPayload
+			return nil
+		})
 
-		resetRootCmd()
-		rootCmd.SetOut(new(bytes.Buffer))
-		rootCmd.SetErr(new(bytes.Buffer))
-		rootCmd.SetArgs(resumeChainArgv("portal", resumeWaitSubcommand, openingPayload())[1:])
-		if err := rootCmd.Execute(); err == nil {
-			t.Error("resume-wait accepted --drop-input; a flag the waiter does not honour must fail its parse")
+		if _, _, err := runRootCmd(t, resumeChainArgv("portal", resumeWaitSubcommand, want)[1:]...); err != nil {
+			t.Fatalf("resume-wait refused --drop-input: %v", err)
+		}
+		if want.DropInput = false; got != want {
+			t.Errorf("payload = %+v, want %+v", got, want)
 		}
 	})
 }

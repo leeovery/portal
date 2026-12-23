@@ -71,6 +71,11 @@ type Config struct {
 	// Began, when set, is called once the attach has begun, before Run reads
 	// any request.
 	Began func()
+	// Ending, when set, is called once Run has decided the attach ends,
+	// whatever ended it, and before it waits on anything the end takes: Run
+	// reads no request from then on, and on a terminal or a child that stalls
+	// it may be a long time returning. An attach that never began never ends.
+	Ending func()
 	// Confirm confirms through the backend that the terminal still shows
 	// Session, returning why not otherwise. Once the child's output shows a
 	// switch, zmx's reset then its screen clear, Run is unsure for the rest of
@@ -207,6 +212,7 @@ func (a *attach) interrupted(r any) *ending {
 		end = a.panicked(r)
 		end.panicked = r
 	}
+	a.announceEnd()
 	a.detach()
 	return &end
 }
@@ -264,31 +270,46 @@ func (e ending) report(session string) {
 	logger.Info("outcome", attrs...)
 }
 
-// await is the one place an attach ends.
+// await waits for the end of the attach, announces it, and only then carries
+// it out.
 func (a *attach) await(ctx context.Context) ending {
+	carryOut := a.awaitEnd(ctx)
+	a.announceEnd()
+	return carryOut()
+}
+
+// announceEnd calls Ending, once however the attach ends.
+func (a *attach) announceEnd() {
+	if a.announced {
+		return
+	}
+	a.announced = true
+	a.cfg.Ending()
+}
+
+// awaitEnd is the one place an attach ends, and returns what carries out the
+// end it came to.
+func (a *attach) awaitEnd(ctx context.Context) func() ending {
 	for {
 		select {
 		case <-a.winch:
 			a.resize()
 		case action := <-a.keys:
-			return a.act(ctx, action)
+			return func() ending { return a.act(ctx, action) }
 		case req := <-a.cfg.Requests:
 			err := a.admit(ctx, req)
 			answer(req, err)
 			if err == nil && req.Confirm == "" {
-				return a.request(ctx, req)
+				return func() ending { return a.request(ctx, req) }
 			}
 		case <-a.exited:
-			return a.exit()
+			return a.exit
 		case sig := <-a.signals:
-			a.detach()
-			return signalled(sig)
+			return func() ending { a.detach(); return signalled(sig) }
 		case end := <-a.broken:
-			a.detach()
-			return end
+			return func() ending { a.detach(); return end }
 		case <-ctx.Done():
-			a.detach()
-			return cancelled(ctx)
+			return func() ending { a.detach(); return cancelled(ctx) }
 		}
 	}
 }

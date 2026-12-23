@@ -37,7 +37,6 @@ type runnerRegistry interface {
 // runnerListing is runnerreg.Listing's surface.
 type runnerListing interface {
 	Attach(cfg *runner.Config)
-	Ended()
 	Close()
 }
 
@@ -142,5 +141,4 @@ func (readOnlyRunners) ConfirmSession(ctx context.Context, token, session string
 type unlisted struct{}
 
 func (unlisted) Attach(*runner.Config) {}
-func (unlisted) Ended()                {}
 func (unlisted) Close()                {}
