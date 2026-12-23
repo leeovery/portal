@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 )
 
 func recordsByMessage(captured *[]capturedRecord, msg string) []capturedRecord {
@@ -125,7 +126,7 @@ func TestRunRetentionSweep_FallsBackTo30WithWarnOnInvalidEnv(t *testing.T) {
 	}
 }
 
-func TestRunRetentionSweep_NeverDeletesSymlinkTmpOrSweptSentinel(t *testing.T) {
+func TestRunRetentionSweep_NeverDeletesFreshSymlinkTmpOrSweptSentinel(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PORTAL_LOG_RETENTION_DAYS", "0")
 
@@ -269,4 +270,39 @@ func TestRotatingSink_RunsRetentionSweepOnRealDayRoll(t *testing.T) {
 	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("aged file still present after day roll; sink must wire runRetentionSweep into dayRoll")
 	}
+}
+
+func TestRunRetentionSweep_RemovesOnlySymlinkTempsLeakedLongAgo(t *testing.T) {
+	seedTemp := func(t *testing.T, dir string) string {
+		t.Helper()
+		tmp := pidSymlinkTmp(dir, 4242)
+		if err := os.Symlink("portal.log.2026-01-01", tmp); err != nil {
+			t.Fatalf("seed temp: %v", err)
+		}
+		return tmp
+	}
+
+	t.Run("one left by a killed process goes, its target gone", func(t *testing.T) {
+		dir := t.TempDir()
+		tmp := seedTemp(t, dir)
+		fixedClock(t, time.Now().Add(2*time.Hour))
+
+		runRetentionSweep(dir, "2026-05-30", true)
+
+		if _, err := os.Lstat(tmp); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("leaked temp still present (lstat err = %v)", err)
+		}
+	})
+
+	t.Run("one a process may be swinging stays", func(t *testing.T) {
+		dir := t.TempDir()
+		tmp := seedTemp(t, dir)
+		fixedClock(t, time.Now())
+
+		runRetentionSweep(dir, "2026-05-30", true)
+
+		if _, err := os.Lstat(tmp); err != nil {
+			t.Errorf("live temp removed: %v", err)
+		}
+	})
 }

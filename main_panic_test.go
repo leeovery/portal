@@ -2,138 +2,56 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"testing"
 
-	"github.com/leeovery/portal/internal/log"
+	"github.com/leeovery/portal/cmd"
 	"github.com/leeovery/portal/internal/logtest"
 )
 
-func TestRunPanicEmission(t *testing.T) {
-	t.Run("it emits ERROR process: panic with reason on a recovered panic", func(t *testing.T) {
-		rec := logtest.Install(t)
-		withSeams(t, func() error { panic("kaboom") })
+func TestRun_WritesOneTerminalMarker(t *testing.T) {
+	tests := []struct {
+		name      string
+		execute   func() error
+		marker    string
+		level     slog.Level
+		code      int
+		attr      string
+		wantValue string
+	}{
+		{name: "a clean run", execute: func() error { return nil },
+			marker: "exit", level: slog.LevelInfo, code: 0, attr: "error"},
+		{name: "a failed command", execute: func() error { return errors.New("no session found: api") },
+			marker: "exit", level: slog.LevelInfo, code: 1, attr: "error", wantValue: "no session found: api"},
+		{name: "a refused command", execute: func() error { return cmd.NewUsageError("bad usage") },
+			marker: "exit", level: slog.LevelInfo, code: 2, attr: "error", wantValue: "bad usage"},
+		{name: "an exit code that answers alone", execute: func() error { return fmt.Errorf("open: %w", &cmd.ExitCodeError{Code: 130}) },
+			marker: "exit", level: slog.LevelInfo, code: 130, attr: "error"},
+		{name: "a panic", execute: func() error { panic("kaboom") },
+			marker: "panic", level: slog.LevelError, code: 2, attr: "reason", wantValue: "kaboom"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			withSeams(t, tt.execute)
+			sink := logtest.Install(t)
 
-		code, panicked := run()
+			if code := run(); code != tt.code {
+				t.Errorf("code = %d, want %d", code, tt.code)
+			}
 
-		if code != 2 {
-			t.Errorf("code = %d, want 2", code)
-		}
-		if !panicked {
-			t.Error("panicked = false, want true")
-		}
-
-		r := rec.Records().WithMessage("panic").Only(t, "process: panic record")
-		if r.Level != slog.LevelError {
-			t.Errorf("process: panic level = %v, want ERROR", r.Level)
-		}
-		if got := r.AttrString(t, "reason"); got != "kaboom" {
-			t.Errorf("reason attr = %q, want %q", got, "kaboom")
-		}
-	})
-
-	t.Run("it skips Close on the panic path so no process: exit fires", func(t *testing.T) {
-		rec := logtest.Install(t)
-		withSeams(t, func() error { panic("boom") })
-
-		_, panicked := run()
-
-		if !panicked {
-			t.Fatal("panicked = false, want true (so main skips Close)")
-		}
-		mainEmitClose(2, panicked)
-
-		if exits := rec.Records().WithMessage("exit"); len(exits) != 0 {
-			t.Errorf("expected no process: exit on the panic path, got %d", len(exits))
-		}
-	})
-
-	t.Run("it emits process: exit (not panic) on a clean run", func(t *testing.T) {
-		rec := logtest.Install(t)
-		withSeams(t, func() error { return nil })
-
-		code, panicked := run()
-		if code != 0 {
-			t.Errorf("code = %d, want 0", code)
-		}
-		if panicked {
-			t.Error("panicked = true, want false")
-		}
-		mainEmitClose(code, panicked)
-
-		if panics := rec.Records().WithMessage("panic"); len(panics) != 0 {
-			t.Errorf("expected no process: panic on a clean run, got %d", len(panics))
-		}
-		exit := rec.Records().WithMessage("exit").Only(t, "exit record")
-		if got := exit.IntAttr(t, "code"); got != 0 {
-			t.Errorf("exit code attr = %d, want 0", got)
-		}
-	})
-
-	t.Run("it emits process: exit code=N on an error run", func(t *testing.T) {
-		rec := logtest.Install(t)
-		withSeams(t, func() error { return errors.New("boom") })
-
-		code, panicked := run()
-		if code != 1 {
-			t.Errorf("code = %d, want 1", code)
-		}
-		if panicked {
-			t.Error("panicked = true, want false")
-		}
-		mainEmitClose(code, panicked)
-
-		if panics := rec.Records().WithMessage("panic"); len(panics) != 0 {
-			t.Errorf("expected no process: panic on an error run, got %d", len(panics))
-		}
-		exit := rec.Records().WithMessage("exit").Only(t, "exit record")
-		if got := exit.IntAttr(t, "code"); got != 1 {
-			t.Errorf("exit code attr = %d, want 1", got)
-		}
-	})
-
-	t.Run("the four-way classification stays mutually exclusive (panic XOR exit)", func(t *testing.T) {
-		cases := []struct {
-			name      string
-			execute   func() error
-			wantPanic bool
-		}{
-			{"clean", func() error { return nil }, false},
-			{"error", func() error { return errors.New("boom") }, false},
-			{"panic", func() error { panic("x") }, true},
-		}
-		for _, tc := range cases {
-			t.Run(tc.name, func(t *testing.T) {
-				rec := logtest.Install(t)
-				withSeams(t, tc.execute)
-
-				code, panicked := run()
-				mainEmitClose(code, panicked)
-
-				panics := len(rec.Records().WithMessage("panic"))
-				exits := len(rec.Records().WithMessage("exit"))
-				if panicked != tc.wantPanic {
-					t.Fatalf("panicked = %v, want %v", panicked, tc.wantPanic)
+			r := sink.Records().Only(t, "terminal marker")
+			if !r.Matches("process", tt.marker) || r.Level != tt.level {
+				t.Fatalf("terminal marker = %v %+v, want %v process: %s", r.Level, r, tt.level, tt.marker)
+			}
+			if tt.marker == "exit" {
+				if got := r.IntAttr(t, "code"); got != int64(tt.code) {
+					t.Errorf("exit code = %d, want %d", got, tt.code)
 				}
-				if panics+exits != 1 {
-					t.Fatalf("terminal markers panic=%d exit=%d, want exactly one total", panics, exits)
-				}
-				if tc.wantPanic && panics != 1 {
-					t.Errorf("panic path: panic markers = %d, want 1 (exit must be skipped)", panics)
-				}
-				if !tc.wantPanic && exits != 1 {
-					t.Errorf("non-panic path: exit markers = %d, want 1", exits)
-				}
-			})
-		}
-	})
-}
-
-// mainEmitClose models main()'s post-run !panicked gate, so the panic/exit
-// mutual exclusivity can be asserted without invoking the real main, which
-// calls os.Exit.
-func mainEmitClose(code int, panicked bool) {
-	if !panicked {
-		log.Close(code)
+			}
+			if got := r.AttrOrEmpty(tt.attr); got != tt.wantValue {
+				t.Errorf("%s = %q, want %q", tt.attr, got, tt.wantValue)
+			}
+		})
 	}
 }

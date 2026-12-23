@@ -1,10 +1,12 @@
 package log
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/leeovery/portal/internal/shellquote"
@@ -32,25 +34,34 @@ func Init(stateDir, version, processRole string) error {
 	writer, openErr := openLogWriter(stateDir)
 	setHandler(newTextHandler(writer, level, pid, version, processRole))
 
-	emitLifecycleMarkers(level, source, raw)
+	emitStart(level, source, raw)
 
 	return openErr
 }
 
-// Must run after the handler is swapped in, and "start" must be the first
-// record: its post-write day-roll drains the first-of-day sweeps the probe
-// queued, so those breadcrumbs land in portal.log rather than on stderr.
-func emitLifecycleMarkers(level slog.Level, source, raw string) {
-	process := For(processComponent)
-	process.Info("start",
+// heldStart is the start marker of a command whose markers are held, until its
+// failure or its panic writes it.
+var heldStart *slog.Record
+
+// Must run after the handler is swapped in, and a "start" that isn't held must
+// be the first record: its post-write day-roll drains the first-of-day sweeps
+// the probe queued, so those breadcrumbs land in portal.log rather than on
+// stderr. A held one leaves them to the next process to write.
+func emitStart(level slog.Level, source, raw string) {
+	start := slog.NewRecord(startTime, slog.LevelInfo, "start", 0)
+	start.Add(
 		"cmd", filepath.Base(os.Args[0]),
 		"args", shellquote.Readable(os.Args[1:]),
-	)
-	process.Info("log-level resolved",
 		"resolved", levelString(level),
 		"source", source,
 		"raw", raw,
 	)
+
+	heldStart = &start
+	if !holdsMarkers(os.Args[1:]) {
+		releaseStart()
+	}
+
 	if source == sourceFallback {
 		For(bootstrapComponent).Warn("invalid PORTAL_LOG_LEVEL",
 			"raw", raw,
@@ -68,11 +79,45 @@ func openLogWriter(stateDir string) (io.Writer, error) {
 	return sink, nil
 }
 
-// Close does not call os.Exit and owns no control flow, so it can run on an
-// error-return path a deferred call would miss. Safe to call before Init, and
-// must be skipped on the panic path so exit and panic never both fire.
-func Close(exitCode int) {
-	For(processComponent).Info("exit", "code", exitCode, "took", computeTook())
+// releaseStart writes the start marker if it is still unwritten. The record
+// keeps the time the process started.
+func releaseStart() {
+	if heldStart == nil {
+		return
+	}
+	start := *heldStart
+	heldStart = nil
+	_ = For(processComponent).Handler().Handle(context.Background(), start)
+}
+
+// Close writes the exit marker, with failure as its error when the command
+// failed; a nil failure is a command whose exit code says it all. It does not
+// call os.Exit and owns no control flow, so it can run on an error-return path a
+// deferred call would miss. Safe to call before Init, and must be skipped on the
+// panic path, whose marker is Panicked, so exit and panic never both fire.
+func Close(exitCode int, failure error) {
+	if heldStart != nil && failure == nil {
+		return
+	}
+	releaseStart()
+
+	attrs := []any{"code", exitCode}
+	if failure != nil {
+		attrs = append(attrs, "error", oneLine(failure))
+	}
+	For(processComponent).Info("exit", append(attrs, "took", computeTook())...)
+}
+
+// Panicked writes the panic marker, the terminal one of a process that panicked.
+func Panicked(reason any) {
+	releaseStart()
+	For(processComponent).Error("panic", "reason", reason)
+}
+
+// Cobra's errors and the bootstrap's fatals can run to several lines, where a
+// log record is one.
+func oneLine(err error) string {
+	return strings.Join(strings.Fields(err.Error()), " ")
 }
 
 func computeTook() time.Duration {

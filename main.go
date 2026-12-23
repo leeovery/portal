@@ -33,34 +33,35 @@ func main() {
 	processRole := log.ResolveProcessRole(os.Args[1:])
 	_ = log.Init(stateDir, cmd.Version(), processRole)
 
-	code, panicked := run()
-
-	// Close emits the terminal exit marker, so the panic path must skip it —
-	// run() already emitted that path's sole marker.
-	if !panicked {
-		log.Close(code)
-	}
-	os.Exit(code)
+	os.Exit(run())
 }
 
-// run executes the CLI inside a panic-recovering closure. It deliberately never
-// exits, leaving main to own process termination.
-func run() (code int, panicked bool) {
-	func() {
-		defer func() {
-			if r := recover(); r != nil {
-				// The sole terminal marker on this path; main skips Close.
-				log.For("process").Error("panic", "reason", r)
-				code = 2
-				panicked = true
-			}
-		}()
-
-		if err := executeFunc(); err != nil {
-			code = classify(err)
+// run executes the CLI, recovering a panic, and writes the process's one
+// terminal marker: exit or panic. It deliberately never exits, leaving main to
+// own process termination.
+func run() (code int) {
+	defer func() {
+		if r := recover(); r != nil {
+			log.Panicked(r)
+			code = 2
 		}
 	}()
-	return code, panicked
+
+	err := executeFunc()
+	if err != nil {
+		code = classify(err)
+	}
+	log.Close(code, loggedFailure(err))
+	return code
+}
+
+// loggedFailure is err as the exit marker carries it: nothing for one whose exit
+// code alone answers, as current's outside a session is.
+func loggedFailure(err error) error {
+	if cmd.IsSilentExitError(err) {
+		return nil
+	}
+	return err
 }
 
 // classify maps an Execute error to a process exit code, printing it to stderr

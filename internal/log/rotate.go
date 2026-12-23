@@ -25,7 +25,7 @@ func sealPastDayFiles(stateDir, today string) {
 	}
 
 	for _, path := range matches {
-		date, ok := pastDayLogDate(filepath.Base(path))
+		date, ok := logFileDate(filepath.Base(path))
 		if !ok || date == today {
 			continue
 		}
@@ -44,9 +44,9 @@ func sealPastDayFiles(stateDir, today string) {
 	}
 }
 
-// pastDayLogDate accepts only the strict portal.log.<YYYY-MM-DD>[.<N>] shape, so
-// the swing temp and the swept sentinel are never sealed or deleted.
-func pastDayLogDate(base string) (date string, ok bool) {
+// logFileDate accepts only the strict portal.log.<YYYY-MM-DD>[.<N>] shape, so
+// the swing temp and the swept sentinel are never sealed, nor deleted by date.
+func logFileDate(base string) (date string, ok bool) {
 	const prefix = portalLogName + "."
 	rest, found := strings.CutPrefix(base, prefix)
 	if !found || rest == "" {

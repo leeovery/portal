@@ -2158,11 +2158,10 @@ func assertResolveAttr(t *testing.T, rec logtest.Record, key, want string) {
 
 // Mirrors the production handler's closed process-lifecycle message set.
 var lifecycleBypassMessages = map[string]bool{
-	"start":              true,
-	"exit":               true,
-	"exec":               true,
-	"panic":              true,
-	"log-level resolved": true,
+	"start": true,
+	"exit":  true,
+	"exec":  true,
+	"panic": true,
 }
 
 // Models the production WARN gate plus the lifecycle bypass, without exporting
