@@ -148,6 +148,7 @@ Opening a session takes it from every other terminal showing it, before Portal a
 - Portal's own `_` sessions are never taken.
 - Only terminals are taken. What reads a session without one, such as Portal's saver or a preview, never makes Portal take it, though a take does close a read under way at that moment, which then reads again (a preview keeps what it shows meanwhile).
 - Two terminals opening one session at once end with the later one attached.
+- A session that ends while it's being taken isn't opened, and no empty one is made in its place: Portal says `No session found: <name>`, in the picker when you came from there.
 
 ### The taken screen
 

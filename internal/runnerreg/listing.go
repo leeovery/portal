@@ -27,8 +27,8 @@ var errNotLeading = errors.New("the session's leader is not this runner's client
 // Listing keeps one runner process in the registry while it is attached, its
 // attaches coming one at a time. Each attach's command carries the runner's
 // token, tracked. The runner registers once an attach has begun, moves to the
-// next session as a switch attaches it, and takes the requests sent it while
-// an attach lasts.
+// next session as a switch attaches it, and takes the requests sent it until
+// the attach decides to end, refusing them from then until the next begins.
 type Listing struct {
 	registry Registry
 	backend  Backend
@@ -46,10 +46,10 @@ func (r Registry) Listing(b Backend) *Listing {
 // Attach readies cfg's attach to be listed: its command's client carries the
 // runner's token in runnertoken.Var, tracked. Once the attach begins, the
 // runner is registered on cfg.Session, or moved there from the session a
-// switch left, and hands the attach the requests sent it until Ended. The
-// attach is confirmed to show cfg.Session while its client leads it, carrying
-// the token. A token that can't be minted leaves the attach unlisted and
-// unconfirmed.
+// switch left, and hands the attach the requests sent it until it decides to
+// end, so none waits on a runner still tearing down. The attach is confirmed
+// to show cfg.Session while its client leads it, carrying the token. A token
+// that can't be minted leaves the attach unlisted and unconfirmed.
 func (l *Listing) Attach(cfg *runner.Config) {
 	session := cfg.Session
 	if l.token == "" {
@@ -69,6 +69,7 @@ func (l *Listing) Attach(cfg *runner.Config) {
 			l.relay.open(&gate{requests: requests})
 		}
 	}
+	cfg.Ending = l.relay.close
 	cfg.Confirm = func(ctx context.Context) error { return l.leads(ctx, session, token) }
 }
 
@@ -84,12 +85,6 @@ func (l *Listing) leads(ctx context.Context, session, token string) error {
 		return errNotLeading
 	}
 	return nil
-}
-
-// Ended refuses every request from now until the next attach begins, one
-// already waiting for the attach included. Call it once Run returns.
-func (l *Listing) Ended() {
-	l.relay.close()
 }
 
 // Close removes the runner from the registry, as an attach ends other than by
@@ -153,6 +148,8 @@ func (r *relay) current() *gate {
 	return r.attach
 }
 
+// close refuses every request until the next attach opens the relay, one
+// already waiting for the attach under way included.
 func (r *relay) close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()

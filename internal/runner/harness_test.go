@@ -242,6 +242,15 @@ func (tm *terminal) awaitBacklog(t *testing.T) {
 	}
 }
 
+// awaitTaken waits for the runner to take all the input typed.
+func (tm *terminal) awaitTaken(t *testing.T) {
+	t.Helper()
+	tty := fdOf(t, tm.tty)
+	if !harnesstest.PollUntil(t, settle, 5*time.Millisecond, func() bool { return !unread(tty) }) {
+		t.Fatal("the runner never took the terminal's input")
+	}
+}
+
 // next reads what typed input waits on the terminal for its next reader.
 func (tm *terminal) next(t *testing.T) string {
 	t.Helper()
