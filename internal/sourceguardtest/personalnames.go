@@ -1,19 +1,18 @@
 package sourceguardtest
 
-const (
-	fnvOffset64 = 14695981039346656037
-	fnvPrime64  = 1099511628211
-)
+import "hash/fnv"
 
 type nameDigest struct {
 	length int
 	digest uint64
 }
 
-// personalNames are the developer's own name and those of the projects and
-// companies they work with, which the public source mustn't show: each a length
-// and an fnv.New64a sum of the name in lower case, so that this list doesn't
-// show them either. A name that is also an everyday word can't join it.
+// personalNames are the developer's own names, and those of projects and
+// companies, that this public source has shown and mustn't again: each a length
+// and an fnv.New64a sum of the name in lower case. A digest can be guessed, so a
+// name the source has never shown doesn't belong here. Nor does an everyday
+// word. One entry takes in the slash after its name, which without it turns up
+// inside a common identifier.
 var personalNames = []nameDigest{
 	{4, 0xd5c712608440560f},
 	{5, 0x11eef7a52aa51533},
@@ -22,10 +21,10 @@ var personalNames = []nameDigest{
 	{5, 0xd50ca0afa949a742},
 	{5, 0xd990f3929d554158},
 	{6, 0x62fc879cc10f6558},
-	{6, 0xc0ac850139a85172},
 	{6, 0xc81438939cff13dc},
 	{7, 0xe1b12b5c6e9aebf7},
 	{8, 0x1b87178202c0baaa},
+	{8, 0xe307ef621677ec08},
 	{9, 0x93170a9f678440be},
 	{9, 0xde98612c4489ed6c},
 	{11, 0x0ba516b28af98dac},
@@ -50,11 +49,11 @@ func FindPersonalNames(text string) []int {
 }
 
 func startsPersonalName(text string) bool {
-	sum := uint64(fnvOffset64)
+	sum := fnv.New64a()
 	for i := range len(text) {
-		sum = (sum ^ uint64(asciiLower(text[i]))) * fnvPrime64
+		_, _ = sum.Write([]byte{asciiLower(text[i])})
 		for _, name := range personalNames {
-			if name.digest == sum && name.length == i+1 {
+			if name.length == i+1 && name.digest == sum.Sum64() {
 				return true
 			}
 		}

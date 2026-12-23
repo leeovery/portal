@@ -12,14 +12,17 @@ import (
 	"github.com/leeovery/portal/internal/sourceguardtest"
 )
 
-// repoHost comes before the one use of the developer's handle the source can't
-// do without: the module's own path.
-const repoHost = "github.com/"
+const (
+	// modulePath is the one use of a personal name the source can't do without.
+	modulePath = "github.com/leeovery/portal"
+	moduleHost = "github.com/"
+)
 
 var (
-	userPath = regexp.MustCompile(`/Users/([A-Za-z0-9._-]+)`)
+	homePath    = regexp.MustCompile(`(?i)/(?:Users|home)/([a-z0-9._-]+)`)
+	pathSegment = regexp.MustCompile(`^[A-Za-z0-9._-]`)
 
-	inventedUsers = []string{"dev", "leo", "lucygray", "me", "someone", "someone-with-a-long-name", "x"}
+	inventedUsers = []string{"dev", "leo", "lucygray", "me", "process", "someone", "someone-with-a-long-name", "u", "user", "userX", "x"}
 )
 
 func TestNoGoSourceShowsAPersonalName(t *testing.T) {
@@ -53,19 +56,26 @@ func runPersonalNameGuard(t harnesstest.TestingT, root string) {
 func checkPersonalNames(t harnesstest.TestingT, path, src string) {
 	t.Helper()
 	for _, at := range sourceguardtest.FindPersonalNames(src) {
-		if strings.HasSuffix(src[:at], repoHost) {
+		if inModulePath(src, at) {
 			continue
 		}
 		line, column := lineAndColumn(src, at)
-		t.Errorf("%s:%d:%d shows a name of the developer's own: use an invented one", path, line, column)
+		t.Errorf("%s:%d:%d shows a personal name, on its own or inside a longer word: use an invented name, or another word", path, line, column)
 	}
-	for _, match := range userPath.FindAllStringSubmatchIndex(src, -1) {
+	for _, match := range homePath.FindAllStringSubmatchIndex(src, -1) {
 		if slices.Contains(inventedUsers, src[match[2]:match[3]]) {
 			continue
 		}
 		line, column := lineAndColumn(src, match[0])
 		t.Errorf("%s:%d:%d is in the home of a user this guard doesn't know: use one of %s", path, line, column, strings.Join(inventedUsers, ", "))
 	}
+}
+
+// inModulePath reports whether the name at offset at is the module path's own:
+// that path whole, and not the start of a longer repository's name.
+func inModulePath(src string, at int) bool {
+	rest, ok := strings.CutPrefix(src[max(at-len(moduleHost), 0):], modulePath)
+	return ok && !pathSegment.MatchString(rest)
 }
 
 func lineAndColumn(src string, at int) (line, column int) {
@@ -76,7 +86,8 @@ func lineAndColumn(src string, at int) (line, column int) {
 func TestPersonalNameGuard_Rule(t *testing.T) {
 	// Built up, so that this file shows none of what it stages.
 	handle := "lee" + "overy"
-	users := "/Users" + "/"
+	company := "avi" + "va"
+	users, home := "/Users"+"/", "/home"+"/"
 
 	tests := []struct {
 		name string
@@ -84,7 +95,12 @@ func TestPersonalNameGuard_Rule(t *testing.T) {
 		want []string
 	}{
 		{"passes an invented user's path", `const dir = "` + users + `lucygray/Code/portal"`, nil},
-		{"passes the module's path", `import _ "` + repoHost + handle + `/portal/internal/log"`, nil},
+		{"passes the module's path", `import _ "` + modulePath + `/internal/log"`, nil},
+		{"passes the module's path ending a string", `const module = "` + modulePath + `"`, nil},
+		{"reports the handle with another repository", `const repo = "` + moduleHost + handle + `/tools"`, []string{"a.go:2:26"}},
+		{"reports the handle with a repository whose name starts as the module's", `const repo = "` + modulePath + `-tools"`, []string{"a.go:2:26"}},
+		{"reports the handle with no repository", `const repo = "` + moduleHost + handle + `"`, []string{"a.go:2:26"}},
+		{"reports an organisation of a listed name", `const repo = "` + moduleHost + company + `/portal"`, []string{"a.go:2:26"}},
 		{"reports a name on its own", `const who = "` + handle + `"`, []string{"a.go:2:14"}},
 		{"reports a name in another case", `const who = "` + strings.ToUpper(handle) + `"`, []string{"a.go:2:14"}},
 		{"reports a name inside a longer word", `var x` + handle + `s int`, []string{"a.go:2:6"}},
@@ -92,6 +108,9 @@ func TestPersonalNameGuard_Rule(t *testing.T) {
 		{"counts the column past a letter whose lower case is longer", `// Ⱥ ` + handle, []string{"a.go:2:7"}},
 		{"reports each name on a line", `// ` + handle + ` ` + handle, []string{"a.go:2:4", "a.go:2:13"}},
 		{"reports the home of a user it doesn't know", `const dir = "` + users + `sarah/Code"`, []string{"a.go:2:14"}},
+		{"reports one under /home", `const dir = "` + home + `sarah/Code"`, []string{"a.go:2:14"}},
+		{"reports one whose path is in another case", `const dir = "` + strings.ToLower(users) + `sarah/Code"`, []string{"a.go:2:14"}},
+		{"passes an invented user's path under /home", `const dir = "` + home + `user/code"`, nil},
 		{"reports a user whose name only starts as an invented one's", `const dir = "` + users + `leon/Code"`, []string{"a.go:2:14"}},
 	}
 	for _, tt := range tests {
