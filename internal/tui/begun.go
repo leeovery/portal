@@ -19,6 +19,7 @@ type posture struct {
 	mode        prefs.SessionListMode
 	multiSelect bool
 	warnings    int
+	flash       string
 	sessions    listPosture
 	projects    listPosture
 }
@@ -37,6 +38,7 @@ func (m Model) posture() posture {
 		mode:        m.sessionListMode,
 		multiSelect: m.multiSelectMode,
 		warnings:    len(m.bufferedWarnings),
+		flash:       m.flashText,
 		sessions:    postureOf(m.sessionList),
 		projects:    postureOf(m.projectList),
 	}
@@ -58,4 +60,19 @@ func begunBy(msg tea.Msg, before posture, model tea.Model, cmd tea.Cmd) tea.Mode
 	m := model.(Model)
 	m.begun = m.begun || cmd != nil || m.posture() != before
 	return m
+}
+
+// noteRowSeen notes, ahead of each message, the row the page on screen has under
+// its cursor. Taken before the message that settles the picker, it leaves out a
+// row that message itself brings, which no one has seen.
+func (m *Model) noteRowSeen() {
+	if m.defaultPageEvaluated || m.modal != modalNone {
+		return
+	}
+	switch m.activePage {
+	case PageSessions:
+		m.sessionsSeen = m.sessionsSeen || m.sessionList.SelectedItem() != nil
+	case PageProjects:
+		m.projectsSeen = m.projectsSeen || m.projectList.SelectedItem() != nil
+	}
 }

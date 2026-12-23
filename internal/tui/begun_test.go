@@ -3,6 +3,7 @@ package tui
 import (
 	"slices"
 	"testing"
+	"testing/synctest"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
@@ -88,6 +89,10 @@ var projectsUp = map[string]opening{
 	},
 }
 
+func pressing(keys ...tea.KeyPressMsg) func(*testing.T, *runningPicker) {
+	return func(_ *testing.T, p *runningPicker) { p.press(keys...) }
+}
+
 func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 	down, up := tea.KeyPressMsg{Code: tea.KeyDown}, tea.KeyPressMsg{Code: tea.KeyUp}
 	for start, o := range openings {
@@ -99,21 +104,45 @@ func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 			}
 		})
 
-		for act, do := range map[string]func(t *testing.T, p *runningPicker){
-			"a tap refused, the session not answering": func(t *testing.T, p *runningPicker) {
+		for act, tt := range map[string]struct {
+			deps Deps
+			do   func(t *testing.T, p *runningPicker)
+		}{
+			"a tap refused, the session not answering": {do: func(t *testing.T, p *runningPicker) {
 				p.Model, _ = tapAt(t, p.Model, screenRowOf(t, p.Model, o.shown))
 				if p.flashText == "" || p.Selected() != "" {
 					t.Fatalf("setup: flash %q, selected %q; want the tap refused", p.flashText, p.Selected())
 				}
+			}},
+			"Enter refused":        {do: pressing(keyEnter)},
+			"help opened and shut": {do: pressing(keyRune('?'), keyEsc)},
+			"a mark":               {do: pressing(keyRune('m'))},
+			"to Projects and back": {do: pressing(keyRune('x'), keyRune('x'))},
+			// From By Tag with no tags, flat already, only the view's name changes.
+			"another view": {deps: Deps{InitialMode: prefs.ModeByTag}, do: pressing(keyRune('s'))},
+			"the theme panel opened": {deps: Deps{ThemeSource: newOpenThemeSource(themeOpenTestUnion())}, do: func(t *testing.T, p *runningPicker) {
+				if p.press(keyRune('t')); !p.themePanel.open {
+					t.Fatal("setup: the theme panel didn't open")
+				}
+			}},
+			"Esc on the start-up warnings": {do: func(t *testing.T, p *runningPicker) {
+				p.bufferedWarnings = twoLongWarnings()
+				if p.press(keyEsc); len(p.bufferedWarnings) != 0 {
+					t.Fatal("setup: the warnings are still up")
+				}
+			}},
+			"a key that only takes a flash down": {
+				deps: Deps{Capture: CaptureSeeds{Flash: "that session has ended"}},
+				do: func(t *testing.T, p *runningPicker) {
+					if p.press(keyRune('z')); p.flashText != "" {
+						t.Fatal("setup: the flash is still up")
+					}
+				},
 			},
-			"Enter refused":        func(t *testing.T, p *runningPicker) { p.press(keyEnter) },
-			"help opened and shut": func(t *testing.T, p *runningPicker) { p.press(keyRune('?'), keyEsc) },
-			"a mark":               func(t *testing.T, p *runningPicker) { p.press(keyRune('m')) },
-			"to Projects and back": func(t *testing.T, p *runningPicker) { p.press(keyRune('x'), keyRune('x')) },
 		} {
 			t.Run(start+"/"+act, func(t *testing.T) {
-				p := o.open(t, Deps{})
-				do(t, p)
+				p := o.open(t, tt.deps)
+				tt.do(t, p)
 				o.settle(p)
 				if got := p.cursorOn(); got != o.shown || p.activePage != PageSessions {
 					t.Errorf("on page %v, the cursor on %q; want it kept on %q", p.activePage, got, o.shown)
@@ -178,13 +207,34 @@ func TestSettling_AKeyThatDoesNothingIsNoBeginning(t *testing.T) {
 	}
 }
 
+// listingFromInit runs the picker's opening commands and returns the listing
+// among what they answer. Its timers run on the bubble's clock.
+func listingFromInit(t *testing.T, p *runningPicker) SessionsMsg {
+	t.Helper()
+	var listings []SessionsMsg
+	synctest.Test(t, func(t *testing.T) {
+		for _, cmd := range p.Init()().(tea.BatchMsg) {
+			if cmd == nil {
+				continue
+			}
+			if msg, ok := cmd().(SessionsMsg); ok {
+				listings = append(listings, msg)
+			}
+		}
+	})
+	if len(listings) != 1 {
+		t.Fatalf("the picker opens with %d listings, want one", len(listings))
+	}
+	return listings[0]
+}
+
 func TestSettling_WaitsForTheListingTakenAfterTheRestore(t *testing.T) {
 	for name, early := range map[string][]Session{"some running": {{Name: "bravo"}}, "none running": nil} {
 		for order, late := range map[string]bool{"before the restore's": false, "after it": true} {
 			t.Run(name+", the first listing landing "+order, func(t *testing.T) {
 				p := openedWith(Deps{}, true)
 				p.sessions = early
-				first := p.listBeforeRestore()()
+				first := listingFromInit(t, p)
 				p.send(ProjectsLoadedMsg{Projects: bothProjects})
 				p.dismissLoading()
 
@@ -278,4 +328,65 @@ func TestSettling_ATermlessSearchTypesFromTheStart(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A launch filter leaving out the first row still lands where the user acted
+// before that row, or its page, had shown.
+func TestSettling_ALaunchFilterLandsOverRowsNoOneSaw(t *testing.T) {
+	acts := map[string][]tea.KeyPressMsg{"help opened and shut": {keyRune('?'), keyEsc}, "to Projects": {keyRune('x')}}
+	for start, cold := range map[string]bool{"warm": false, "cold": true} {
+		open := func(deps Deps) *runningPicker {
+			p := openedWith(deps, cold)
+			if cold {
+				p.dismissLoading()
+			}
+			return p
+		}
+		list := func(p *runningPicker, sessions []Session) {
+			p.send(SessionsMsg{Sessions: sessions, afterRestore: cold})
+		}
+		for act, keys := range acts {
+			for form, deps := range map[string]Deps{"-f": {InitialFilter: "bravo"}, "x /term": {Search: &SearchForm{Term: "bravo"}}} {
+				t.Run(start+"/"+act+"/"+form+" on the sessions", func(t *testing.T) {
+					p := open(deps)
+					p.send(ProjectsLoadedMsg{Projects: bothProjects})
+					p.press(keys...)
+					list(p, bothSessions)
+					if got := visibleSessionNames(p.Model); !p.begun || !slices.Equal(got, []string{"bravo"}) || p.cursorOn() != "bravo" {
+						t.Errorf("begun %v, rows %q; want bravo alone", p.begun, got)
+					}
+				})
+			}
+
+			for order, projectsFirst := range map[string]bool{"the projects landing last": false, "the listing last": true} {
+				if projectsFirst && act == "to Projects" {
+					continue // The projects' rows were on screen.
+				}
+				t.Run(start+"/"+act+"/-f on the projects, "+order, func(t *testing.T) {
+					p := open(Deps{InitialFilter: "web"})
+					p.press(keys...)
+					if projectsFirst {
+						p.send(ProjectsLoadedMsg{Projects: bothProjects})
+						list(p, nil)
+					} else {
+						list(p, nil)
+						p.send(ProjectsLoadedMsg{Projects: bothProjects})
+					}
+					if pi, _ := p.selectedProjectItem(); len(p.projectList.VisibleItems()) != 1 || pi.Project.Name != "web" {
+						t.Errorf("%d rows, the cursor on %q; want web alone", len(p.projectList.VisibleItems()), pi.Project.Name)
+					}
+				})
+			}
+		}
+	}
+
+	t.Run("but not over a row shown since, before the picker settled", func(t *testing.T) {
+		p := openedWith(Deps{InitialFilter: "bravo"}, false)
+		p.press(keyRune('?'), keyEsc)
+		p.send(SessionsMsg{Sessions: bothSessions})
+		p.send(ProjectsLoadedMsg{Projects: bothProjects})
+		if got := p.cursorOn(); got != "alpha" || p.sessionList.IsFiltered() {
+			t.Errorf("the cursor on %q, filter %v; want alpha kept, unfiltered", got, p.sessionList.FilterState())
+		}
+	})
 }

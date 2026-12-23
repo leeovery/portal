@@ -415,6 +415,8 @@ type Model struct {
 	// begun is that the user has done something in the picker, so the page and
 	// the cursor are theirs, and settling moves neither (begun.go).
 	begun bool
+	// Which page's cursor has had a row under it on screen, before settling.
+	sessionsSeen, projectsSeen bool
 
 	// The two-mode (navigate/edit) immediate-persist state machine: no batch
 	// buffer and no dirty state, every element persists on exit-edit.
@@ -1536,7 +1538,7 @@ func (m Model) openingPage() page {
 // two applies. A term-less form's box is focused from the start.
 func (m *Model) applySearchLanding() {
 	if m.searchForm && m.searchTerm != "" {
-		m.landFilter(&m.sessionList, m.searchTerm)
+		m.landFilter(&m.sessionList, m.sessionsSeen, m.searchTerm)
 	}
 }
 
@@ -1544,26 +1546,26 @@ func (m *Model) applyInitialFilter(opening page) {
 	if m.initialFilter == "" {
 		return
 	}
-	l := &m.sessionList
 	if opening == PageProjects {
-		l = &m.projectList
+		m.landFilter(&m.projectList, m.projectsSeen, m.initialFilter)
+	} else {
+		m.landFilter(&m.sessionList, m.sessionsSeen, m.initialFilter)
 	}
-	m.landFilter(l, m.initialFilter)
 	m.initialFilter = ""
 }
 
 // landFilter opens the picker on l filtered to text: applied, the cursor on
 // the first match, or still being typed where nothing matches. Once the user
 // has begun, it gives way to a filter of theirs, and to a cursor on a row it
-// would hide.
-func (m *Model) landFilter(l *list.Model, text string) {
+// would hide, where seen says the row was on screen before the picker settled.
+func (m *Model) landFilter(l *list.Model, seen bool, text string) {
 	if m.begun && l.FilterState() != list.Unfiltered {
 		return
 	}
 	held, row := l.SelectedItem(), l.Index()
 	filterList(l, text, list.FilterApplied)
 	switch at := rowOf(held, l.VisibleItems()); {
-	case !m.begun || held == nil:
+	case !m.begun || !seen || held == nil:
 		focusUnmatchedFilter(l)
 	case at >= 0:
 		l.Select(at)
@@ -1993,6 +1995,7 @@ func (m Model) Init() tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
+	m.noteRowSeen()
 	msg = keypadEnterAsReturn(msg)
 	if wsm, ok := msg.(tea.WindowSizeMsg); ok {
 		m.termWidth = wsm.Width
