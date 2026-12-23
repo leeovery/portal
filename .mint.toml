@@ -20,8 +20,12 @@ pre_tag = ['press run prepare "$MINT_NEW_VERSION"']
 # Once the tag and the release are up: press run publish uploads the kept
 # archives to the release and fills the Homebrew formula from
 # packaging/homebrew/portal.rb. mint only warns when it fails, so press run
-# publish <version>, run by hand, finishes the release.
-post_release = ['press run publish "$MINT_NEW_VERSION"']
+# publish <version>, run by hand, finishes the release, and the brew line
+# after it, which upgrades this Mac to the release.
+post_release = [
+    'press run publish "$MINT_NEW_VERSION"',
+    'brew update && brew upgrade leeovery/tools/portal',
+]
 
 [release]
 # Kept out of the release notes only, so commit messages still read them: CI,
