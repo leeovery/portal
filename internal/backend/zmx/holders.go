@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,9 +18,14 @@ import (
 // daemon when its socket is missing or refuses: attach, run and write.
 var startingVerbs = map[string]bool{"attach": true, "a": true, "run": true, "r": true, "write": true, "wr": true}
 
-// unheld proves that no process holds the session whose socket is the
-// directory entry, or says why it can't. A process may hold it when it was
-// exec'd as one of startingVerbs on the entry's name, after its environment's
+// holders is why each of entries, directory entries whose sockets have refused,
+// may be held, one it gives nothing for proved held by no process. It scans the
+// process table once for them all, and proves only what was so as the scan
+// began, so every refusal must come before it. One that proves nothing of an
+// entry gives unread, why, for it, and returns it beside them.
+//
+// A process may hold the session whose socket is an entry when it was exec'd as
+// one of startingVerbs on the entry's name, after its environment's
 // ZMX_SESSION_PREFIX, in the Backend's directory as its environment resolves
 // it, whatever the kernel names its executable: a zmx renamed or wrapped is
 // zmx still, and a process miscounted errs towards a holder, the safe side. A
@@ -34,31 +40,72 @@ var startingVerbs = map[string]bool{"attach": true, "a": true, "run": true, "r":
 // before it is done proves nothing either: a probe's ceiling bounds a whole
 // listing, and a table of many unreadable processes, each read again for a
 // while, would outlast it.
-func (b *Backend) unheld(ctx context.Context, entry string) error {
-	procs, err := b.processes.list()
-	if err != nil {
-		return fmt.Errorf("list the processes that may hold it: %w", err)
-	}
-	for _, p := range procs {
-		if ctx.Err() != nil {
-			return fmt.Errorf("the scan for a process that may hold it was cut short: %w", context.Cause(ctx))
+func (b *Backend) holders(ctx context.Context, entries []string) (held map[string]error, unread error) {
+	held = map[string]error{}
+	left := slices.Clone(entries)
+	for s, err := range b.starters(ctx) {
+		if err != nil {
+			for _, entry := range left {
+				held[entry] = err
+			}
+			return held, err
 		}
-		args, read, err := b.candidateArgs(ctx, p)
-		switch {
-		case err != nil:
-			return fmt.Errorf("read process %d, which may hold it: %w", p.PID, err)
-		case !read:
-			continue
-		}
-		switch started, ok := startedName(args.Argv); {
-		case !ok || !b.mayHold(args, started, entry):
-		case len(args.Env) == 0:
-			return fmt.Errorf("process %d, which may hold it, runs %q with no environment the kernel shows", p.PID, args.Argv)
-		default:
-			return fmt.Errorf("process %d may hold it: it runs %q", p.PID, args.Argv)
+		left = slices.DeleteFunc(left, func(entry string) bool {
+			if b.mayHold(s.args, s.session, entry) {
+				held[entry] = s.holding()
+			}
+			return held[entry] != nil
+		})
+		if len(left) == 0 {
+			break
 		}
 	}
-	return nil
+	return held, nil
+}
+
+// starter is a process exec'd with args, a zmx command that starts a session's
+// daemon when none answers, and the session, before any prefix, it names.
+type starter struct {
+	pid     int
+	args    proctable.Args
+	session string
+}
+
+// holding says that s may hold a session.
+func (s starter) holding() error {
+	if len(s.args.Env) == 0 {
+		return fmt.Errorf("process %d, which may hold it, runs %q with no environment the kernel shows", s.pid, s.args.Argv)
+	}
+	return fmt.Errorf("process %d may hold it: it runs %q", s.pid, s.args.Argv)
+}
+
+// starters is every starter one scan of the process table reads, ending with
+// why the scan can't prove there are no more, unless it can.
+func (b *Backend) starters(ctx context.Context) iter.Seq2[starter, error] {
+	return func(yield func(starter, error) bool) {
+		procs, err := b.processes.list()
+		if err != nil {
+			yield(starter{}, fmt.Errorf("list the processes that may hold it: %w", err))
+			return
+		}
+		for _, p := range procs {
+			args, read, err := b.candidateArgs(ctx, p)
+			if err != nil {
+				yield(starter{}, fmt.Errorf("read process %d, which may hold it: %w", p.PID, err))
+				return
+			}
+			session, starts := startedName(args.Argv)
+			if read && starts && !yield(starter{pid: p.PID, args: args, session: session}, nil) {
+				return
+			}
+			// After each read, the last among them: ctx's end cuts a read short,
+			// and leaves the process unread.
+			if ctx.Err() != nil {
+				yield(starter{}, fmt.Errorf("the scan for a process that may hold it was cut short: %w", context.Cause(ctx)))
+				return
+			}
+		}
+	}
 }
 
 // candidateArgs reads the listed process p's arguments for a proof, through

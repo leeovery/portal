@@ -132,6 +132,34 @@ func (w *world) names() []string {
 	return names
 }
 
+// owed is the name of each entry owed a restore, in name order.
+func (w *world) owed() []string {
+	w.t.Helper()
+	var names []string
+	for _, e := range w.entries() {
+		if e.Owed {
+			names = append(names, e.Name)
+		}
+	}
+	slices.Sort(names)
+	return names
+}
+
+// unwritable runs run with the index readable and its lock free, but no write
+// of it able to land.
+func (w *world) unwritable(run func()) {
+	w.t.Helper()
+	if err := os.Chmod(w.dir, 0o500); err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Chmod(w.dir, 0o700); err != nil {
+			w.t.Fatal(err)
+		}
+	}()
+	run()
+}
+
 // poll runs a poll that must succeed, and returns what it did.
 func (w *world) poll() saver.Result {
 	w.t.Helper()
@@ -254,6 +282,17 @@ func (w *world) write(rel, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		w.t.Fatal(err)
 	}
+}
+
+// age sets the file at rel in the state directory as last written age before
+// the saver's clock, and returns its path.
+func (w *world) age(rel string, age time.Duration) string {
+	w.t.Helper()
+	path, at := w.path(rel), w.clock.at.Add(-age)
+	if err := os.Chtimes(path, at, at); err != nil {
+		w.t.Fatal(err)
+	}
+	return path
 }
 
 func (w *world) raise(flag state.SessionFlag, name string) {

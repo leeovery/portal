@@ -22,8 +22,8 @@ import (
 
 // stageWork leaves a poll something of every kind to do, past the drop's wait
 // from a first poll: an entry whose session ended to drop, a session the index
-// lacks to claim, a changed history to capture, and a file no entry names to
-// remove. It returns that file.
+// lacks to claim, a changed history to capture, and a file no entry has named
+// for 30 days to remove. It returns that file.
 func stageWork(w *world) string {
 	w.t.Helper()
 	kept := w.live("kept", 1)
@@ -33,9 +33,10 @@ func stageWork(w *world) string {
 
 	w.fake.SetHistory("kept", []byte("second screen"))
 	w.live("newcomer", 3)
+	w.clock.at = w.clock.at.Add(dropWait + time.Second)
 	stray := scrollbackFile(w.t, backend.Session{Name: "stray", Created: w.thisBoot(4), PID: 4004})
 	w.write(stray, "nobody's")
-	w.clock.at = w.clock.at.Add(dropWait + time.Second)
+	w.age(stray, 60*24*time.Hour)
 	return stray
 }
 

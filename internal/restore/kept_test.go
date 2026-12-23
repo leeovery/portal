@@ -170,6 +170,22 @@ func TestBringBack(t *testing.T) {
 		}
 	})
 
+	t.Run("a session that ended on its resume panel waits no more until its helper says so", func(t *testing.T) {
+		w := newWorld(t)
+		w.save(t, owing(thisBoot(t, "work")))
+		if err := state.ResumePending.Set(w.dir, "work"); err != nil {
+			t.Fatal(err)
+		}
+
+		if brought, err := w.r.BringBack(t.Context(), "work"); brought != restore.BroughtBack || err != nil {
+			t.Fatalf("BringBack = %v, %v; want it brought back", brought, err)
+		}
+
+		if up, err := state.ResumePending.Exists(w.dir, "work"); up || err != nil {
+			t.Errorf("resume-pending flag raised = %v, %v; want it lowered, or the saver would never capture a session that doesn't wait", up, err)
+		}
+	})
+
 	t.Run("a session live by now is attached as it is, with no flag raised and nothing made", func(t *testing.T) {
 		w := newWorld(t, backend.Session{Name: "work"})
 		w.save(t, entry(t, "work"))

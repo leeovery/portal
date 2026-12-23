@@ -158,46 +158,54 @@ func (c *conn) hangupAfter(t tag) error {
 	return err
 }
 
-// connect dials the socket of a directory entry.
+// connect dials the socket of a directory entry. A refusal that takes the
+// process table to judge gets a scan of its own.
 func (b *Backend) connect(ctx context.Context, entry string) (*conn, error) {
 	c, err := dial(ctx, b.path(entry))
-	if err != nil {
-		return nil, b.dialFailure(ctx, entry, err)
+	if err == nil {
+		return c, nil
 	}
-	return c, nil
+	marked, judged := b.dialFailure(entry, err)
+	if !judged {
+		held, _ := b.holders(ctx, []string{entry})
+		return nil, refused(err, held[entry])
+	}
+	return nil, marked
 }
 
 // dialFailure marks a failed connect as a stale socket or a daemon not
 // accepting. On Linux a connect to a unix socket whose listen backlog is full
-// fails with EAGAIN, which proves a listener, so it is never stale; on macOS
-// a full backlog refuses.
-func (b *Backend) dialFailure(ctx context.Context, entry string, err error) error {
+// fails with EAGAIN, which proves a listener, so it is never stale, and a
+// refusal proves none. On macOS a daemon whose listen backlog is full refuses
+// as a dead one's socket does, so a refusal alone is no proof the session has
+// gone. A socket made before this boot, whose daemon cannot be running now, is
+// stale; one made since is not judged, err returned as it is: only the process
+// table can judge it, a read paid for on such a refusal alone.
+func (b *Backend) dialFailure(entry string, err error) (marked error, judged bool) {
 	switch {
 	case errors.Is(err, syscall.EAGAIN):
-		return fmt.Errorf("%w: %w", err, errNotAccepting)
-	case errors.Is(err, syscall.ECONNREFUSED):
-		return b.refused(ctx, entry, err)
+		return fmt.Errorf("%w: %w", err, errNotAccepting), true
+	case !errors.Is(err, syscall.ECONNREFUSED):
+		return err, true
+	case refusalProvesNoListener || b.predatesBoot(entry):
+		return fmt.Errorf("%w: %w", err, errStale), true
 	}
-	return err
+	return err, false
 }
 
-// refused tells a stale socket from a session not answering. On Linux a
-// refusal proves no listener, a full backlog failing with EAGAIN instead, so
-// the socket is stale. On macOS a daemon whose listen backlog is full refuses
-// as a dead one does, so a refusal alone is no proof the session has gone. A
-// socket made before this boot, whose daemon cannot be running now, is stale;
-// one made since is stale only once the process table proves no process holds
-// it, a read paid for on a refusal alone.
-func (b *Backend) refused(ctx context.Context, entry string, err error) error {
-	if refusalProvesNoListener {
-		return fmt.Errorf("%w: %w", err, errStale)
-	}
+// predatesBoot reports whether the entry's socket is known to have been made
+// before this boot.
+func (b *Backend) predatesBoot(entry string) bool {
 	info, statErr := os.Stat(b.path(entry))
 	boot, bootErr := b.booted()
-	if statErr == nil && bootErr == nil && info.ModTime().Before(boot) {
-		return fmt.Errorf("%w: %w", err, errStale)
-	}
-	if held := b.unheld(ctx, entry); held != nil {
+	return statErr == nil && bootErr == nil && info.ModTime().Before(boot)
+}
+
+// refused marks err, a refusal the process table has judged: as a session not
+// answering, for held, why a process may hold it, or, held nil, as a stale
+// socket.
+func refused(err, held error) error {
+	if held != nil {
 		return fmt.Errorf("%w: %w: %w", err, ErrRefusing, held)
 	}
 	return fmt.Errorf("%w: %w", err, errStale)

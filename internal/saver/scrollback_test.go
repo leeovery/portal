@@ -17,6 +17,7 @@ import (
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/saver"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 )
@@ -716,22 +717,22 @@ func failHistory(err error) func(w *world) {
 }
 
 func TestPoll_RemovesScrollbackNoEntryNames(t *testing.T) {
-	t.Run("it removes only Portal's per-creation files no entry names", func(t *testing.T) {
+	t.Run("of the files no entry has named for 30 days, it removes only Portal's own", func(t *testing.T) {
 		w := newWorld(t)
 		api := w.live("api", 1)
 		named := scrollbackFile(t, api)
 		w.seed(sessionindex.Entry{Name: "api", CreatedAt: api.Created, PID: api.PID, ScrollbackFile: named, ScreenFile: screenFile(t, api)})
 		w.write(named, "api's")
 		w.write(screenFile(t, api), "api's")
-		gone := backend.Session{Name: "stray", Created: w.thisBoot(5), PID: 4005}
-		strays := []string{scrollbackFile(t, gone), screenFile(t, gone)}
+		earlier := backend.Session{Name: "api", Created: w.beforeBoot(), PID: 4005}
+		strays := []string{scrollbackFile(t, earlier), screenFile(t, earlier)}
 		for _, stray := range strays {
 			w.write(stray, "nobody's")
 		}
 		left := []string{
 			"scrollback/api.bin",
 			"scrollback/notes.txt",
-			scrollbackFile(t, backend.Session{Name: "linked", Created: w.thisBoot(6), PID: 4006}),
+			scrollbackFile(t, backend.Session{Name: "api", Created: w.beforeBoot(), PID: 4006}),
 		}
 		for _, rel := range left[:2] {
 			w.write(rel, "not the saver's")
@@ -739,12 +740,18 @@ func TestPoll_RemovesScrollbackNoEntryNames(t *testing.T) {
 		if err := os.Symlink(filepath.Join(w.dir, named), filepath.Join(w.dir, filepath.FromSlash(left[2]))); err != nil {
 			t.Fatal(err)
 		}
-		folder := scrollbackFile(t, backend.Session{Name: "folder", Created: w.thisBoot(7), PID: 4007})
+		folder := scrollbackFile(t, backend.Session{Name: "api", Created: w.beforeBoot(), PID: 4007})
 		if err := os.Mkdir(filepath.Join(w.dir, filepath.FromSlash(folder)), 0o700); err != nil {
 			t.Fatal(err)
 		}
 
 		w.poll()
+		for _, stray := range strays {
+			if _, ok := w.read(stray); !ok {
+				t.Errorf("%s went at once, want it to wait: nothing tells it from the only one there is", stray)
+			}
+		}
+		w.after(60 * 24 * time.Hour)
 
 		for _, stray := range strays {
 			if _, ok := w.read(stray); ok {
@@ -764,27 +771,20 @@ func TestPoll_RemovesScrollbackNoEntryNames(t *testing.T) {
 	t.Run("it removes the temp files a write left there an hour ago or more, and no other", func(t *testing.T) {
 		w := newWorld(t)
 		w.live("api", 1)
-		aged := func(rel string, age time.Duration) string {
-			target := filepath.Join(w.dir, filepath.FromSlash(rel))
-			if err := os.Chtimes(target, w.clock.at.Add(-age), w.clock.at.Add(-age)); err != nil {
-				t.Fatal(err)
-			}
-			return target
-		}
 		var abandoned, kept []string
 		for rel, age := range map[string]time.Duration{"scrollback/.atomic-123.tmp": time.Hour, "scrollback/.atomic-9.tmp": 25 * time.Hour} {
 			w.write(rel, "half a transcript")
-			abandoned = append(abandoned, aged(rel, age))
+			abandoned = append(abandoned, w.age(rel, age))
 		}
 		for rel, age := range map[string]time.Duration{"scrollback/.atomic-456.tmp": 59 * time.Minute, "scrollback/.atomic-x.tmp": 2 * time.Hour, ".atomic-789.tmp": 2 * time.Hour} {
 			w.write(rel, "not the saver's")
-			kept = append(kept, aged(rel, age))
+			kept = append(kept, w.age(rel, age))
 		}
 		folder := "scrollback/.atomic-5.tmp"
 		if err := os.Mkdir(filepath.Join(w.dir, filepath.FromSlash(folder)), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		kept = append(kept, aged(folder, 2*time.Hour))
+		kept = append(kept, w.age(folder, 2*time.Hour))
 		sink := logtest.Install(t)
 
 		w.poll()
@@ -807,10 +807,10 @@ func TestPoll_RemovesScrollbackNoEntryNames(t *testing.T) {
 
 	t.Run("it removes at most once a minute", func(t *testing.T) {
 		w := newWorld(t)
-		w.live("api", 1)
-		w.poll()
-		stray := scrollbackFile(t, backend.Session{Name: "stray", Created: w.thisBoot(5), PID: 4005})
+		stageCaptured(w, "the screen")
+		stray := scrollbackFile(t, backend.Session{Name: "api", Created: w.beforeBoot(), PID: 4005})
 		w.write(stray, "nobody's")
+		w.age(stray, 60*24*time.Hour)
 
 		w.after(59 * time.Second)
 		if _, ok := w.read(stray); !ok {
@@ -823,7 +823,7 @@ func TestPoll_RemovesScrollbackNoEntryNames(t *testing.T) {
 		}
 	})
 
-	t.Run("an adopted entry's earlier file, once the entry names the later creation's, goes at the next removal due", func(t *testing.T) {
+	t.Run("an adopted entry's earlier file goes as the entry names the later creation's", func(t *testing.T) {
 		w := newWorld(t)
 		saved := labelled(w.beforeBoot(), 1717)
 		w.seed(saved)
@@ -839,20 +839,284 @@ func TestPoll_RemovesScrollbackNoEntryNames(t *testing.T) {
 
 		w.lower(state.Hydrating, "api")
 		w.after(5 * time.Second)
+		if _, ok := w.read(saved.ScrollbackFile); !ok {
+			t.Fatal("the saved transcript went with the entry naming it still")
+		}
 		w.after(5 * time.Second)
 		if got, _ := w.entry("api"); got.ScrollbackFile != scrollbackFile(t, api) {
 			t.Errorf("ScrollbackFile = %q, want the live creation's own", got.ScrollbackFile)
 		}
-		if _, ok := w.read(saved.ScrollbackFile); !ok {
-			t.Error("the saved transcript went before the next removal was due")
-		}
-
-		w.after(time.Minute)
 		if _, ok := w.read(saved.ScrollbackFile); ok {
 			t.Error("the saved transcript no entry names is kept, want it removed")
 		}
 		if got := w.names(); !slices.Equal(got, []string{"api"}) {
 			t.Errorf("entries = %v, want api alone", got)
+		}
+	})
+}
+
+// A sessions.json moved aside loses every entry, and an older copy put back what
+// each has named since: neither takes what was saved.
+func TestPoll_KeepsWhatItSavedOnceTheIndexNoLongerNamesIt(t *testing.T) {
+	aside := func(w *world) {
+		w.t.Helper()
+		if err := os.Remove(sessionindex.Path(w.dir)); err != nil {
+			w.t.Fatal(err)
+		}
+	}
+	for _, index := range []struct {
+		name  string
+		older func(w *world, api backend.Session)
+	}{
+		{"moved aside", func(w *world, _ backend.Session) { aside(w) }},
+		{"an older copy put back, from before anything was saved", func(w *world, api backend.Session) { w.seed(entryOf(api)) }},
+		{"an older copy put back, from before the restore that made the session", func(w *world, _ backend.Session) {
+			w.seed(labelled(w.beforeBoot(), 1717))
+		}},
+	} {
+		for _, running := range []struct {
+			name  string
+			saver func(w *world, lose func())
+		}{
+			{"the saver that saved them", func(_ *world, lose func()) { lose() }},
+			{"a saver started since", func(w *world, lose func()) { lose(); w.restart() }},
+			{"a saver that has only ever seen the session full-screen", func(w *world, lose func()) {
+				w.restart()
+				w.pollFor(2 * time.Minute)
+				lose()
+			}},
+			{"a saver started since that can read no history", func(w *world, lose func()) {
+				lose()
+				w.restart()
+				w.fake.Fail(backendtest.OpHistory, fmt.Errorf("history: %w", backend.ErrHistoryTooLarge))
+			}},
+		} {
+			t.Run("sessions.json "+index.name+", under "+running.name+": a running session's transcript and screen are named by the next poll", func(t *testing.T) {
+				w := newWorld(t)
+				api := stageInVim(w)
+
+				running.saver(w, func() { index.older(w, api) })
+				w.after(5 * time.Second)
+
+				assertSaved(w, api, "the main screen", inVim)
+				w.pollFor(2 * time.Minute)
+				assertSaved(w, api, "the main screen", inVim)
+			})
+		}
+	}
+
+	t.Run("sessions.json moved aside: a screen the session has left since goes with the poll that finds it back", func(t *testing.T) {
+		w := newWorld(t)
+		api := stageInVim(w)
+		w.fake.SetHistory("api", []byte("the main screen"))
+		aside(w)
+
+		w.after(time.Minute)
+
+		assertSaved(w, api, "the main screen", "")
+		if _, ok := w.read(screenFile(t, api)); ok {
+			t.Error("the screen left is still there, want it removed as it is cleared")
+		}
+	})
+
+	// The entry made since names nothing of the earlier creation's, so no write
+	// of the index can tell its transcript from one replaced.
+	for _, restored := range []struct {
+		name    string
+		waiting bool
+	}{{"waits on its resume panel", true}, {"has been full-screen since", false}} {
+		for _, then := range []struct {
+			name string
+			come func(w *world)
+		}{
+			{"has saved a transcript of its own", func(*world) {}},
+			{"has ended and been restored with none to replay", func(w *world) {
+				w.fake.Remove("api")
+				again := w.live("api", 20)
+				w.update(func(idx *sessionindex.Index) {
+					e, _ := idx.Lookup("api")
+					idx.Restored(e, again.Created, again.PID)
+				})
+			}},
+		} {
+			t.Run("sessions.json moved aside as a restored session "+restored.name+": the transcript it was restored with is kept once it "+then.name, func(t *testing.T) {
+				w := newWorld(t)
+				saved := labelled(w.beforeBoot(), 1717)
+				w.seed(saved)
+				w.write(saved.ScrollbackFile, "the transcript restore replayed")
+				w.live("api", 1)
+				if restored.waiting {
+					w.raise(state.ResumePending, "api")
+				}
+				w.fake.SetHistory("api", []byte(inVim))
+				w.poll()
+
+				aside(w)
+				w.pollFor(5 * time.Minute)
+				w.lower(state.ResumePending, "api")
+				then.come(w)
+				w.fake.SetHistory("api", []byte("a fresh prompt"))
+				w.pollFor(5 * time.Minute)
+
+				assertSaved(w, w.held("api"), "a fresh prompt", "")
+				if _, ok := w.read(saved.ScrollbackFile); !ok {
+					t.Error("the transcript is gone, want it there for the index to be put back")
+				}
+			})
+		}
+	}
+
+	t.Run("a capture of a session whose claim over an earlier entry can't be confirmed in time is kept, and named once it is", func(t *testing.T) {
+		w := newWorld(t)
+		saved := labelled(w.beforeBoot(), 1717)
+		saved.ScreenFile = ""
+		w.seed(saved)
+		w.write(saved.ScrollbackFile, "the earlier creation's")
+		api := w.live("api", 1)
+		w.fake.SetHistory("api", []byte("the screen since"))
+		saver.SetConfirmBudget(t, 20*time.Millisecond)
+		w.race.onSession = func(ctx context.Context, _ string) { <-ctx.Done() }
+
+		w.poll()
+		if e, _ := w.entry("api"); e.ScrollbackFile != saved.ScrollbackFile {
+			t.Fatalf("api = %+v, want the earlier entry left, the claim unconfirmed", e)
+		}
+		w.race.onSession = nil
+		w.fake.Fail(backendtest.OpHistory, fmt.Errorf("history: %w", backend.ErrTimeout))
+		w.after(5 * time.Second)
+
+		assertSaved(w, api, "the screen since", "")
+	})
+
+	t.Run("sessions.json moved aside: a capture whose session can't be confirmed in time is kept, and named once it is", func(t *testing.T) {
+		w := newWorld(t)
+		api := stageCaptured(w, "the screen")
+		w.fake.SetHistory("api", []byte("the screen since"))
+		aside(w)
+		saver.SetConfirmBudget(t, 20*time.Millisecond)
+		w.race.onSession = func(ctx context.Context, _ string) { <-ctx.Done() }
+
+		w.after(time.Minute)
+		if got := w.names(); len(got) != 0 {
+			t.Fatalf("entries = %v, want none claimed unconfirmed", got)
+		}
+		w.race.onSession = nil
+		w.after(5 * time.Second)
+
+		assertSaved(w, api, "the screen since", "")
+	})
+
+	t.Run("a file gone from the disk too is written again, not named", func(t *testing.T) {
+		w := newWorld(t)
+		api := stageCaptured(w, "the screen")
+		for _, file := range []string{sessionindex.Path(w.dir), w.path(scrollbackFile(t, api))} {
+			if err := os.Remove(file); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		w.after(5 * time.Second)
+		if got, _ := w.entry("api"); got.ScrollbackFile != "" {
+			t.Errorf("ScrollbackFile = %q, want no name for a file that isn't there", got.ScrollbackFile)
+		}
+
+		w.after(time.Minute)
+		assertSaved(w, api, "the screen", "")
+	})
+
+	t.Run("a session flagged by then is named nothing", func(t *testing.T) {
+		w := newWorld(t)
+		api := stageCaptured(w, "the screen")
+		w.seed(entryOf(api))
+		w.raise(state.ResumePending, "api")
+
+		w.after(5 * time.Second)
+
+		if got, _ := w.entry("api"); got.ScrollbackFile != "" {
+			t.Errorf("ScrollbackFile = %q, want nothing named for a flagged session", got.ScrollbackFile)
+		}
+	})
+}
+
+func TestPoll_KeepsTheFilesOfASessionTheIndexLostFor30Days(t *testing.T) {
+	const day = 24 * time.Hour
+	// lost is a transcript of a session no entry is left for, written age ago.
+	lost := func(w *world, age time.Duration) string {
+		file := scrollbackFile(w.t, backend.Session{Name: "lost", Created: w.beforeBoot(), PID: 4005})
+		w.write(file, "lost's transcript")
+		w.age(file, age)
+		return file
+	}
+
+	t.Run("one written a minute short of 30 days ago is kept, and goes at 30", func(t *testing.T) {
+		w := newWorld(t)
+		file := lost(w, 30*day-time.Minute)
+
+		w.poll()
+		if _, ok := w.read(file); !ok {
+			t.Fatal("the transcript went a minute short of 30 days")
+		}
+
+		w.after(time.Minute)
+		if _, ok := w.read(file); ok {
+			t.Error("the transcript is kept at 30 days, want it removed")
+		}
+	})
+
+	// Only a running saver keeps a named file's time to within a day.
+	t.Run("one a new saver finds past its 30 days already is kept 30 more, from then", func(t *testing.T) {
+		w := newWorld(t)
+		file := lost(w, 90*day)
+
+		w.poll()
+		w.after(30*day - time.Minute)
+		if _, ok := w.read(file); !ok {
+			t.Fatal("the transcript went within 30 days of a saver first finding it")
+		}
+
+		w.after(time.Minute)
+		if _, ok := w.read(file); ok {
+			t.Error("the transcript is kept 30 days after a saver first found it, want it removed")
+		}
+	})
+
+	t.Run("one is kept as well when the new saver's first look failed", func(t *testing.T) {
+		w := newWorld(t)
+		file := lost(w, 90*day)
+		unreadable := state.ScrollbackDir(w.dir)
+		if err := os.Chmod(unreadable, 0o300); err != nil {
+			t.Fatal(err)
+		}
+		w.poll()
+		if err := os.Chmod(unreadable, 0o700); err != nil {
+			t.Fatal(err)
+		}
+
+		w.after(time.Minute)
+
+		if _, ok := w.read(file); !ok {
+			t.Error("the transcript went the first time a saver found it")
+		}
+	})
+
+	t.Run("one written longer ago, but named within the last day, is kept 29 more", func(t *testing.T) {
+		w := newWorld(t)
+		file := lost(w, 90*day)
+		w.seed(sessionindex.Entry{Name: "lost", CreatedAt: w.beforeBoot(), PID: 4005, ScrollbackFile: file})
+		w.poll()
+
+		w.after(day - time.Minute)
+		if err := os.Remove(sessionindex.Path(w.dir)); err != nil {
+			t.Fatal(err)
+		}
+		w.after(29 * day)
+		if _, ok := w.read(file); !ok {
+			t.Fatal("the transcript went within 30 days of an entry naming it")
+		}
+
+		w.after(day)
+		if _, ok := w.read(file); ok {
+			t.Error("the transcript is kept 30 days after an entry last named it, want it removed")
 		}
 	})
 }

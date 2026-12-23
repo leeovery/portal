@@ -76,6 +76,98 @@ func TestPoll_KillRaces(t *testing.T) {
 	})
 }
 
+// A kill removes only what the entry names as it lands, and a file with no
+// entry left for its session waits 30 days: so nothing a session saved may be
+// left unnamed for a kill to miss.
+func TestPoll_AKillLeavesNothingSaved(t *testing.T) {
+	saved := func(w *world) []string {
+		w.t.Helper()
+		files, err := os.ReadDir(state.ScrollbackDir(w.dir))
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		var names []string
+		for _, f := range files {
+			names = append(names, f.Name())
+		}
+		return names
+	}
+
+	// The polls run 5 s apart from an empty first one, so a session captured
+	// each minute is captured between two looks through the scrollback
+	// directory, a minute apart too.
+	t.Run("a session killed soon after its own transcript took the place of the one it was restored with", func(t *testing.T) {
+		w := newWorld(t)
+		restored := labelled(w.beforeBoot(), 1717)
+		w.seed(restored)
+		w.write(restored.ScrollbackFile, "the transcript restore replayed")
+		w.poll()
+		api := w.live("api", 1)
+		w.fake.SetHistory("api", []byte("the screen since"))
+		w.after(5 * time.Second)
+		if e, _ := w.entry("api"); e.ScrollbackFile != scrollbackFile(t, api) {
+			t.Fatalf("api = %+v, want its own transcript named", e)
+		}
+
+		w.kill("api")
+
+		if got := saved(w); len(got) != 0 {
+			t.Errorf("scrollback holds %v, want nothing of a session killed", got)
+		}
+	})
+
+	t.Run("a session killed soon after its program closed", func(t *testing.T) {
+		w := newWorld(t)
+		w.poll()
+		api := w.live("api", 1)
+		for _, screen := range []string{"the main screen", inVim} {
+			w.fake.SetHistory("api", []byte(screen))
+			w.pollFor(time.Minute)
+		}
+		w.fake.SetHistory("api", []byte("the main screen"))
+		w.after(5 * time.Second)
+		assertSaved(w, api, "the main screen", "")
+
+		w.kill("api")
+
+		if got := saved(w); len(got) != 0 {
+			t.Errorf("scrollback holds %v, want nothing of a session killed", got)
+		}
+	})
+
+	t.Run("a session killed as a poll the shutdown cuts short captures it", func(t *testing.T) {
+		w := newWorld(t)
+		stageCaptured(w, "the screen")
+		w.fake.SetHistory("api", []byte("the last screen"))
+		ctx, cancel := context.WithCancel(t.Context())
+		w.race.afterHistory = func(string) { w.kill("api"); cancel() }
+		w.clock.at = w.clock.at.Add(time.Minute)
+
+		if _, err := w.saver.Poll(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Poll = %v, want its context's end", err)
+		}
+
+		if got := saved(w); len(got) != 0 {
+			t.Errorf("scrollback holds %v, want nothing of a session killed", got)
+		}
+	})
+
+	t.Run("a session killed as a flush captures it", func(t *testing.T) {
+		w := newWorld(t)
+		stageCaptured(w, "the screen")
+		w.fake.SetHistory("api", []byte("the last screen"))
+		w.race.afterHistory = func(string) { w.kill("api") }
+
+		if got := w.flush(t.Context()); !got.Quiet() {
+			t.Errorf("Flush = %+v, want nothing named", got)
+		}
+
+		if got := saved(w); len(got) != 0 {
+			t.Errorf("scrollback holds %v, want nothing of a session killed", got)
+		}
+	})
+}
+
 func TestPoll_RenameDuringCaptureKeepsItsLabel(t *testing.T) {
 	w := newWorld(t)
 	api := stageCaptured(w, "first")
@@ -343,6 +435,53 @@ func TestPoll_CutShortNamesWhatItSaved(t *testing.T) {
 		if got, want := w.names(), []string{"api", "gone", "web"}; !slices.Equal(got, want) {
 			t.Errorf("entries = %v, want %v: fresh not claimed, gone not dropped", got, want)
 		}
+	})
+
+	t.Run("a poll cut short that names a restored session's own transcript removes the one it was restored with", func(t *testing.T) {
+		w := newWorld(t)
+		saved := labelled(w.beforeBoot(), 1717)
+		w.write(saved.ScrollbackFile, "the transcript restore replayed")
+		api := w.live("api", 1)
+		restored := entryOf(api)
+		restored.ScrollbackFile = saved.ScrollbackFile
+		w.seed(restored)
+		w.fake.SetHistory("api", []byte("the screen since"))
+		ctx, cancel := context.WithCancel(t.Context())
+		w.race.afterHistory = func(string) { cancel() }
+
+		result, err := w.saver.Poll(ctx)
+
+		if !errors.Is(err, context.Canceled) || result.Removed != 1 {
+			t.Errorf("Poll = %+v, %v; want one file removed, and the context's end", result, err)
+		}
+		assertSaved(w, api, "the screen since", "")
+		if _, ok := w.read(saved.ScrollbackFile); ok {
+			t.Error("the transcript replaced is still there, want it removed")
+		}
+	})
+
+	// The entry isn't one a kill removed: there was none as the poll began.
+	t.Run("a poll cut short with sessions.json moved aside keeps what it saved", func(t *testing.T) {
+		w := newWorld(t)
+		api := stageCaptured(w, "the screen")
+		index, err := os.ReadFile(sessionindex.Path(w.dir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(sessionindex.Path(w.dir)); err != nil {
+			t.Fatal(err)
+		}
+		w.fake.SetHistory("api", []byte("the screen since"))
+		ctx, cancel := context.WithCancel(t.Context())
+		w.race.afterHistory = func(string) { cancel() }
+		w.clock.at = w.clock.at.Add(time.Minute)
+
+		if _, err := w.saver.Poll(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Poll = %v, want its context's end", err)
+		}
+
+		w.write("sessions.json", string(index))
+		assertSaved(w, api, "the screen since", "")
 	})
 
 	t.Run("a poll cut short that can't name what it saved says why", func(t *testing.T) {

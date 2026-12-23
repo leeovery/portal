@@ -228,6 +228,13 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 			if got := w.names(); !slices.Equal(got, want) {
 				t.Errorf("entries = %v, want %v", got, want)
 			}
+			var owed []string
+			if tc.held {
+				owed = names[:tc.vanish]
+			}
+			if got := w.owed(); !slices.Equal(got, owed) {
+				t.Errorf("owed a restore = %v, want %v", got, owed)
+			}
 			warned := sink.Records().Matching("sessions", "drops-held")
 			if !tc.held {
 				if len(warned) != 0 {
@@ -241,6 +248,44 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("those held are owed a restore from the poll that finds them gone", func(t *testing.T) {
+		w := newWorld(t)
+		names := stageLive(w, 6)
+		w.poll()
+		for _, name := range names[:3] {
+			w.fake.Remove(name)
+		}
+
+		w.after(5 * time.Second)
+
+		if got := w.owed(); !slices.Equal(got, names[:3]) {
+			t.Errorf("owed a restore = %v, want %v", got, names[:3])
+		}
+	})
+
+	t.Run("a saver started since drops none of those held, though they are under half by then", func(t *testing.T) {
+		w := newWorld(t)
+		names := stageLive(w, 10)
+		w.poll()
+		for _, name := range names[:6] {
+			w.fake.Remove(name)
+		}
+		w.after(5 * time.Second)
+		for i := range 5 {
+			w.live(fmt.Sprintf("t%d", i), 20+i)
+		}
+		w.after(5 * time.Second)
+
+		w.restart()
+		w.poll()
+		w.after(dropWait)
+		w.after(time.Minute)
+
+		if got := w.names(); len(got) != 15 {
+			t.Errorf("entries = %v, want all 15 kept, the six held among them", got)
+		}
+	})
 
 	t.Run("a held entry listed again goes back to being dropped when it goes", func(t *testing.T) {
 		w := newWorld(t)
@@ -487,6 +532,37 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 		}
 	})
 
+	t.Run("a vanish whose marks couldn't be written is marked by the next poll that can, and warned of once", func(t *testing.T) {
+		w := newWorld(t)
+		names := stageLive(w, 6)
+		w.poll()
+		for _, name := range names[:3] {
+			w.fake.Remove(name)
+		}
+		sink := logtest.Install(t)
+
+		w.unwritable(func() {
+			for range 3 {
+				w.clock.at = w.clock.at.Add(5 * time.Second)
+				if _, err := w.saver.Poll(t.Context()); err == nil {
+					t.Fatal("Poll = nil, want the write's failure")
+				}
+			}
+		})
+		if got := w.owed(); len(got) != 0 {
+			t.Fatalf("owed a restore = %v, want none while the index can't be written", got)
+		}
+		w.after(5 * time.Second)
+
+		if got := w.owed(); !slices.Equal(got, names[:3]) {
+			t.Errorf("owed a restore = %v, want %v once it can", got, names[:3])
+		}
+		rec := sink.Records().Matching("sessions", "drops-held").Only(t, "the one hold")
+		if got := rec.IntAttr(t, "sessions"); got != 3 {
+			t.Errorf("the hold counts %d sessions, want 3", got)
+		}
+	})
+
 	t.Run("a fresh saver counts what is missing on its first poll", func(t *testing.T) {
 		w := newWorld(t)
 		names := stageLive(w, 4)
@@ -635,6 +711,9 @@ func TestPoll_HoldsSessionsThatCouldHaveGoneTogether(t *testing.T) {
 
 			if got := w.names(); !slices.Equal(got, names) {
 				t.Errorf("entries = %v, want every one held", got)
+			}
+			if got, want := w.owed(), names[:len(tc.ends)]; !slices.Equal(got, want) {
+				t.Errorf("owed a restore = %v, want %v", got, want)
 			}
 			var holds []int64
 			for _, rec := range sink.Records().Matching("sessions", "drops-held") {
