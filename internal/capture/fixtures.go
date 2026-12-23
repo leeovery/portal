@@ -202,6 +202,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsPendingResumeColourlessFixture,
 		sessionsNotAnsweringFixture,
 		projectsFixture,
+		projectsUnreadableFixture,
 		projectsCommandPendingFixture,
 		projectsEditFixture,
 		themePanelAdaptivePairFixture,
@@ -962,6 +963,16 @@ func projectsFixture() *Fixture {
 		}},
 		initialMode: prefs.ModeFlat,
 		captureKeys: []tea.KeyPressMsg{keyRune('x')},
+	}
+}
+
+// With zero sessions the default-page rule lands on Projects by itself.
+func projectsUnreadableFixture() *Fixture {
+	return &Fixture{
+		name:         "projects-unreadable",
+		Lister:       &fakeLister{sessions: nil},
+		projectStore: &fakeProjectStore{err: project.ErrMalformed},
+		initialMode:  prefs.ModeFlat,
 	}
 }
 

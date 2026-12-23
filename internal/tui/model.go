@@ -401,6 +401,7 @@ type Model struct {
 
 	sessionsLoaded       bool
 	projectsLoaded       bool
+	projectsErr          error // why the last load of the projects failed, nil once one succeeds
 	defaultPageEvaluated bool
 
 	// The two-mode (navigate/edit) immediate-persist state machine: no batch
@@ -2063,6 +2064,7 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m.enterFatal(msg.FailedStep, msg.Message, msg.Err)
 	case ProjectsLoadedMsg:
 		var setItemsCmd tea.Cmd
+		m.projectsErr = msg.Err
 		if msg.Err == nil {
 			m.setProjects(msg.Projects)
 			items := ProjectsToListItems(msg.Projects)
@@ -3823,10 +3825,8 @@ func (m Model) viewProjectList() string {
 	}
 	listView := m.projectList.View()
 	listView = m.applyProjectsSectionHeader(listView)
-	// Suppressed while a command is pending: the user is being asked to pick a
-	// project to run, so the empty-state guidance would be wrong.
-	if m.projectListEmpty() && !m.commandPending {
-		listView = m.replaceListBodyWithEmptyState(listView, m.projectList.Height(), emptyProjectsGlyph, emptyProjectsMessage, emptyProjectsHint)
+	if message, hint, ok := m.emptyProjectsText(); ok {
+		listView = m.replaceListBodyWithEmptyState(listView, m.projectList.Height(), emptyProjectsGlyph, message, hint)
 	}
 	footer := m.renderProjectsFooterForFilterState()
 	header := m.renderHeader()

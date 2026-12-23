@@ -2,6 +2,7 @@ package session_test
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -138,14 +139,16 @@ type mockProjectStore struct {
 	upsertVia   string
 	upsertCount int
 	upsertErr   error
+	// storedName is the name the project is stored under, "" for a new one.
+	storedName string
 }
 
-func (m *mockProjectStore) Upsert(path, name, via string) error {
+func (m *mockProjectStore) Upsert(path, name, via string) (string, error) {
 	m.upsertPath = path
 	m.upsertName = name
 	m.upsertVia = via
 	m.upsertCount++
-	return m.upsertErr
+	return cmp.Or(m.storedName, name), m.upsertErr
 }
 
 // ids hands out each id in turn, failing once they run out.
@@ -395,16 +398,29 @@ func TestSessionCreator_Create(t *testing.T) {
 		}
 	})
 
-	t.Run("a failed project upsert creates nothing", func(t *testing.T) {
-		fake := backendtest.New()
-		store := &mockProjectStore{upsertErr: errors.New("disk full")}
-		creator := session.NewSessionCreator(&mockGitResolver{}, store, fake, fixedID("abc123"))
+	t.Run("a failed project upsert stops no session", func(t *testing.T) {
+		creator, store := newCreator(t, "/code/api", backendtest.New(), fixedID("abc123"))
+		store.upsertErr = errors.New("disk full")
 
-		if _, err := creator.Create(ctx, t.TempDir(), nil); err == nil {
-			t.Fatal("Create = nil, want the upsert error")
+		created, err := creator.Create(ctx, "/code/api", nil)
+		if err != nil {
+			t.Fatalf("Create = %v, want a session", err)
 		}
-		if n := len(fake.Calls()); n != 0 {
-			t.Errorf("backend calls = %d, want none", n)
+		if created.Name != "api-abc123" {
+			t.Errorf("Name = %q, want api-abc123", created.Name)
+		}
+	})
+
+	t.Run("a saved project's session is named from its stored name, sanitised", func(t *testing.T) {
+		creator, store := newCreator(t, "/code/api", backendtest.New(), fixedID("abc123"))
+		store.storedName = "-Billing/API"
+
+		created, err := creator.Create(ctx, "/code/api", nil)
+		if err != nil {
+			t.Fatalf("Create = %v, want a session", err)
+		}
+		if created.Name != "Billing-API-abc123" {
+			t.Errorf("Name = %q, want Billing-API-abc123", created.Name)
 		}
 	})
 }
