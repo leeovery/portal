@@ -617,10 +617,6 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	wireStateReads(&deps)
 
 	m := buildTUIModel(deps, launch.landing, launch.command)
-	// Staged rather than written: a direct write while the TUI holds the screen
-	// corrupts the rendered frame.
-	stageBootstrapWarningsOnModel(&m)
-
 	finalModel, err := runProgramFunc(m)
 	if err != nil {
 		return err

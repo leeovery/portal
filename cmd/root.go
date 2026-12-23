@@ -8,11 +8,11 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/warning"
 	"github.com/spf13/cobra"
 )
 
@@ -93,17 +93,7 @@ type BootstrapDeps struct {
 
 	// Orchestrator is the bootstrap a command owed one runs.
 	Orchestrator bootstrap.Runner
-
-	// ForceMemoise opts back into the production sync.Once gate, which tests
-	// bypass by default so subtests can swap mocks without resetting it.
-	ForceMemoise bool
 }
-
-var (
-	bootstrapOnce          sync.Once
-	bootstrapWarningsSlice []bootstrap.Warning
-	bootstrapErr           error
-)
 
 // owedBootstrap is the bootstrap this command owes, nil when it owes none:
 // the warm path, which asks the gate alone.
@@ -126,16 +116,6 @@ func (d BootstrapDeps) owed(ctx context.Context) bootstrap.Runner {
 		return nil
 	}
 	return d.Orchestrator
-}
-
-func runBootstrap(ctx context.Context, runner bootstrap.Runner) ([]bootstrap.Warning, error) {
-	if bootstrapDeps != nil && !bootstrapDeps.ForceMemoise {
-		return runner.Run(ctx)
-	}
-	bootstrapOnce.Do(func() {
-		bootstrapWarningsSlice, bootstrapErr = runner.Run(ctx)
-	})
-	return bootstrapWarningsSlice, bootstrapErr
 }
 
 var rootCmd = &cobra.Command{
@@ -190,16 +170,13 @@ func bootstrapFor(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	warnings, err := runBootstrap(bootstrap.WithProgressEmitter(cmd.Context(), waitNotice(cmd.ErrOrStderr())), runner)
+	warnings, err := runner.Run(bootstrap.WithProgressEmitter(cmd.Context(), waitNotice(cmd.ErrOrStderr())))
 	if err != nil {
 		return err
 	}
 	// Every picker launch took the deferred route above, so warnings precede
 	// the command's own output here.
-	for _, w := range warnings {
-		bootstrapWarnings.Add(w)
-	}
-	bootstrapWarnings.EmitTo(cmd.ErrOrStderr())
+	warning.WriteLines(cmd.ErrOrStderr(), warnings)
 	return nil
 }
 

@@ -3,7 +3,6 @@ package tui
 import (
 	"context"
 	"log/slog"
-	"slices"
 	"time"
 
 	"charm.land/bubbles/v2/list"
@@ -199,9 +198,9 @@ type Model struct {
 	// Zero value renders the all-pending loading screen.
 	loadingProgress LoadingProgress
 
-	// pending is staged before Init and, with no loading page, added to by the
-	// terminal bootstrap event; a loading page moves it into bufferedWarnings
-	// instead. What is still pending at the end is written at teardown.
+	// The warnings of the bootstrap behind the picker: buffered are the notice
+	// band's, handed over by a loading page, and pending those with no band to
+	// show them, or that it cut. Both are written at teardown.
 	pendingBootstrapWarnings []BootstrapWarning
 	bufferedWarnings         []BootstrapWarning
 
@@ -551,18 +550,10 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// Warnings arriving after dismissal are dropped so they cannot
 		// accumulate dead state on the model.
 		if m.activePage == PageLoading {
-			// A disjoint union into a fresh slice, so the buffer never shares a
-			// backing array with the staged set it just took.
-			m.bufferedWarnings = slices.Concat(m.pendingBootstrapWarnings, msg.Warnings)
-			// The gate owns them from here, so what stays pending is exactly what
-			// no gate ever consumed.
-			m.pendingBootstrapWarnings = nil
+			m.bufferedWarnings = msg.Warnings
 		} else if m.commandPending {
 			// No loading gate to hand these to, and this page's band is the
-			// pending-command banner's, so the teardown write is the route — the
-			// same one a warm picker takes. Appended rather than assigned: what was
-			// staged before the run is a disjoint set the terminal is owed just as
-			// much.
+			// pending-command banner's, so the teardown write is the route.
 			m.pendingBootstrapWarnings = append(m.pendingBootstrapWarnings, msg.Warnings...)
 		}
 		// Sequenced after the warnings append so what this event carried is staged

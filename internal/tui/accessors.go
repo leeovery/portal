@@ -106,8 +106,8 @@ func (m Model) BufferedWarnings() []BootstrapWarning {
 	return m.bufferedWarnings
 }
 
-// PendingBootstrapWarnings returns the staged warnings no loading gate
-// consumed, which the teardown still owes the terminal.
+// PendingBootstrapWarnings returns the warnings no notice band holds, which the
+// teardown still owes the terminal.
 func (m Model) PendingBootstrapWarnings() []BootstrapWarning {
 	return m.pendingBootstrapWarnings
 }
@@ -115,17 +115,9 @@ func (m Model) PendingBootstrapWarnings() []BootstrapWarning {
 // WarningsOwedAtTeardown is the set the teardown still owes the terminal:
 // everything the user hasn't seen whole and dismissed, whichever exit this was.
 // The buffer is emptied by the Esc that dismisses the notice band showing it,
-// into the staged set where the band had cut it, and the staged set by a loading
-// gate folding it into the buffer.
+// into the pending set where the band had cut it.
 func (m Model) WarningsOwedAtTeardown() []BootstrapWarning {
 	return slices.Concat(m.bufferedWarnings, m.pendingBootstrapWarnings)
-}
-
-// A loading page takes them off the model when the bootstrap completes and
-// surfaces them when it dismisses; with no loading page they stay staged for
-// the teardown to write.
-func (m *Model) SetPendingBootstrapWarnings(warnings []BootstrapWarning) {
-	m.pendingBootstrapWarnings = warnings
 }
 
 func (m Model) CommandPending() bool {

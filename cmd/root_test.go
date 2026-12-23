@@ -326,8 +326,6 @@ func (r *fatalRunner) Run(_ context.Context) ([]bootstrap.Warning, error) {
 }
 
 func TestPersistentPreRunE_OrchestratorFatalErrorPropagatesUnwrapped(t *testing.T) {
-	resetBootstrapOnce(t)
-
 	cause := errors.New("permission denied")
 	want := "Portal failed to raise the restoring flag: permission denied"
 	runner := &fatalRunner{fatal: bootstrap.NewFatal(want, cause)}
@@ -353,8 +351,6 @@ func TestPersistentPreRunE_OrchestratorFatalErrorPropagatesUnwrapped(t *testing.
 }
 
 func TestExecute_EmitsFatalUserMessageToStderr(t *testing.T) {
-	resetBootstrapOnce(t)
-
 	want := "Portal failed to raise the restoring flag: synthetic"
 	runner := &fatalRunner{fatal: bootstrap.NewFatal(want, errors.New("synthetic"))}
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: runner})
@@ -440,8 +436,6 @@ func TestExecute_ALineCobraRefusesIsAUsageError(t *testing.T) {
 }
 
 func TestExecute_NonFatalErrorWritesNothingToFatalStream(t *testing.T) {
-	resetBootstrapOnce(t)
-
 	// errRunner returns its error unwrapped, so nothing here is a FatalError.
 	runner := &errRunner{err: errors.New("transient")}
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: runner})

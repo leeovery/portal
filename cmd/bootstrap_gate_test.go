@@ -26,7 +26,6 @@ const gateSaverPID = 4242
 // staged: the bootstrap's exe seam panics under cmd's TestMain.
 func productionGate(t *testing.T, latched, saverUp bool) (*backendtest.Fake, string) {
 	t.Helper()
-	resetBootstrapOnce(t)
 	dir := t.TempDir()
 	t.Setenv("PORTAL_STATE_DIR", dir)
 	if latched {

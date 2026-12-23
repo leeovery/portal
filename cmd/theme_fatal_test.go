@@ -12,8 +12,6 @@ import (
 )
 
 func TestThemeFatal_TravelsExecuteUnaltered(t *testing.T) {
-	resetBootstrapOnce(t)
-
 	fatal := theme.BrokenBuiltinError(theme.DefaultDarkSlug)
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: &errRunner{err: fatal}})
 
