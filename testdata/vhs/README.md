@@ -44,15 +44,15 @@ when the work lands.
 | `<fixture>.png` | The captured frame | Scaffolding: cleared at sign-off |
 | `frames/<stem>.txt` | A fixture's golden frame as its character grid: a line a row, trailing blanks trimmed | **Kept**: regenerated, never hand-edited |
 | `frames/<stem>.ansi` | The same frame in colour, with no newline after the last row, so `cat` in a terminal of its size doesn't scroll it | **Kept**: regenerated, never hand-edited |
-| `reference/*.png` | The design's exports: the frames the code is being built *against* | Scaffolding: cleared from here once the work lands |
+| `reference/*.png` | The design's exports: the frames the code is being built *against* | **Moved out, never deleted**, once the work lands: `CLAUDE.md` says where |
 | `.gifcache/*.gif` | Transient `vhs` byproduct of a tape's `Output`; tapes write it into the hidden subdir so the listing stays clean | **git-ignored**, never committed |
 
 A capture is a render *of the code*; a reference frame is the **design** the code is built against.
-Both go once the work lands, as `frames/` then holds the screen: see
-[The design reference](#the-design-reference).
+Both leave here once the work lands, as `frames/` then holds the screen: the capture is deleted, the
+reference moved out. See [The design reference](#the-design-reference).
 
 **The fixtures and the harness are permanent.** The Go fixture definitions in `internal/capture`,
-`cmd/capturetool` and the `vhs` route all stay. Only the images and tapes here are transient.
+`cmd/capturetool` and the `vhs` route all stay. Only the images and tapes here come and go.
 Deleting a fixture is a different act entirely, with a consequence: see
 [Adding (or removing) a fixture](#adding-or-removing-a-fixture).
 
@@ -460,9 +460,9 @@ frame, fail until its entries and frame go too; after that, nothing says its scr
 While a design is being built, `testdata/vhs/reference/` holds PNG exports of its frames, committed
 so neither implementation nor review needs a live design-tool connection. Export and commit the
 frame **before** implementing against it, with invented names in it, as a fixture has: no real
-project, person or path. Once the work lands, clear its exports from there. Sub-agents have no
-design-tool access, so re-exporting a changed frame is the orchestrator's job; there is no
-agent-runnable command for it.
+project, person or path. Once the work lands, move its exports out, to where `CLAUDE.md` says they
+go, and never delete them: they are the only copy. Sub-agents have no design-tool access, so
+re-exporting a changed frame is the orchestrator's job; there is no agent-runnable command for it.
 
 A capture is compared to its reference for **layout, structure and colour-role match**, judged by
 eye, **not a pixel-diff gate**: the golden frames are the cell-for-cell gate, and the reference is
