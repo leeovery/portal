@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
@@ -43,7 +44,8 @@ func requireReportRaised(t *testing.T, m Model) {
 	}
 }
 
-// Every tick is evaluated, so the walk costs flashAutoClearDuration per command.
+// Every tick is evaluated, so the walk waits out flashAutoClearDuration per
+// command: call it in a synctest bubble that raised the flash.
 func collectFlashTicks(cmd tea.Cmd) []flashTickMsg {
 	if cmd == nil {
 		return nil
@@ -84,32 +86,34 @@ func requireTickClears(t *testing.T, m Model, tick flashTickMsg) {
 }
 
 func TestCloseReport_RaisesTheFlash(t *testing.T) {
-	m, _ := newCloseReportModel(t)
-	gen := m.flashGen
+	synctest.Test(t, func(t *testing.T) {
+		m, _ := newCloseReportModel(t)
+		gen := m.flashGen
 
-	m, cmd := closePanelForTest(t, m)
+		m, cmd := closePanelForTest(t, m)
 
-	if m.themePanel.open {
-		t.Fatal("Esc left the panel open")
-	}
-	requireReportRaised(t, m)
-	requireFlashBandVisible(t, m, wantThemeNotSavedFlash)
-	if got := themeNotSavedFlash; got != wantThemeNotSavedFlash {
-		t.Errorf("the pinned constant is %q, want %q", got, wantThemeNotSavedFlash)
-	}
-	if got, want := m.flashGen, gen+1; got != want {
-		t.Errorf("the report left the flash generation at %d, want %d — it rides the shared counter", got, want)
-	}
-	requireSingleFlashTick(t, m, cmd)
+		if m.themePanel.open {
+			t.Fatal("Esc left the panel open")
+		}
+		requireReportRaised(t, m)
+		requireFlashBandVisible(t, m, wantThemeNotSavedFlash)
+		if got := themeNotSavedFlash; got != wantThemeNotSavedFlash {
+			t.Errorf("the pinned constant is %q, want %q", got, wantThemeNotSavedFlash)
+		}
+		if got, want := m.flashGen, gen+1; got != want {
+			t.Errorf("the report left the flash generation at %d, want %d — it rides the shared counter", got, want)
+		}
+		requireSingleFlashTick(t, m, cmd)
 
-	superseded, _ := m.Update(flashTickMsg{Gen: m.flashGen - 1})
-	if got := superseded.(Model).flashText; got != wantThemeNotSavedFlash {
-		t.Errorf("a superseded tick left the report %q, want it standing", got)
-	}
-	cleared, _ := m.Update(flashTickMsg{Gen: m.flashGen})
-	if got := cleared.(Model).flashText; got != "" {
-		t.Errorf("the matching tick left the report %q, want it cleared", got)
-	}
+		superseded, _ := m.Update(flashTickMsg{Gen: m.flashGen - 1})
+		if got := superseded.(Model).flashText; got != wantThemeNotSavedFlash {
+			t.Errorf("a superseded tick left the report %q, want it standing", got)
+		}
+		cleared, _ := m.Update(flashTickMsg{Gen: m.flashGen})
+		if got := cleared.(Model).flashText; got != "" {
+			t.Errorf("the matching tick left the report %q, want it cleared", got)
+		}
+	})
 }
 
 var closeReportFloorCrossings = []struct {
@@ -124,17 +128,19 @@ var closeReportFloorCrossings = []struct {
 func TestCloseReport_ForcedCloseCommitFlashWins(t *testing.T) {
 	for _, tc := range closeReportFloorCrossings {
 		t.Run(tc.name, func(t *testing.T) {
-			m, _ := newCloseReportModel(t)
-			contentW, contentH := tc.region()
+			synctest.Test(t, func(t *testing.T) {
+				m, _ := newCloseReportModel(t)
+				contentW, contentH := tc.region()
 
-			m, cmd := resizeForTestCmd(t, m, contentW, contentH)
+				m, cmd := resizeForTestCmd(t, m, contentW, contentH)
 
-			requireForcedClose(t, m, wantThemeNotSavedFlash)
-			requireReportRaised(t, m)
-			requireSingleFlashTick(t, m, cmd)
-			if got := m.flashText; got == tc.wantGeometry {
-				t.Errorf("the forced close raised the geometry copy %q, want the report — the band has ONE slot and the report is the one the user must act on", got)
-			}
+				requireForcedClose(t, m, wantThemeNotSavedFlash)
+				requireReportRaised(t, m)
+				requireSingleFlashTick(t, m, cmd)
+				if got := m.flashText; got == tc.wantGeometry {
+					t.Errorf("the forced close raised the geometry copy %q, want the report — the band has ONE slot and the report is the one the user must act on", got)
+				}
+			})
 		})
 	}
 }
@@ -142,27 +148,29 @@ func TestCloseReport_ForcedCloseCommitFlashWins(t *testing.T) {
 func TestCloseReport_ForcedCloseGeometryFlashSelfClears(t *testing.T) {
 	for _, tc := range closeReportFloorCrossings {
 		t.Run(tc.name, func(t *testing.T) {
-			m, _ := newCommitFailureFixture(t)
-			if m.themeState.commitFailed {
-				t.Fatal("fixture: the model already carries an outstanding failure")
-			}
-			contentW, contentH := tc.region()
+			synctest.Test(t, func(t *testing.T) {
+				m, _ := newCommitFailureFixture(t)
+				if m.themeState.commitFailed {
+					t.Fatal("fixture: the model already carries an outstanding failure")
+				}
+				contentW, contentH := tc.region()
 
-			m, cmd := resizeForTestCmd(t, m, contentW, contentH)
+				m, cmd := resizeForTestCmd(t, m, contentW, contentH)
 
-			requireForcedClose(t, m, tc.wantGeometry)
-			if m.themeState.commitFailed {
-				t.Error("the forced close left a failure outstanding where none was")
-			}
-			tick := requireSingleFlashTick(t, m, cmd)
-			requireTickClears(t, m, tick)
+				requireForcedClose(t, m, tc.wantGeometry)
+				if m.themeState.commitFailed {
+					t.Error("the forced close left a failure outstanding where none was")
+				}
+				tick := requireSingleFlashTick(t, m, cmd)
+				requireTickClears(t, m, tick)
 
-			superseding := m
-			(&superseding).setThemeFlash(wantThemeNotSavedFlash)
-			stood, _ := superseding.Update(tick)
-			if got := stood.(Model).flashText; got != wantThemeNotSavedFlash {
-				t.Errorf("the forced close's in-flight tick left the later flash %q, want %q standing — the generation guard drops a superseded tick", got, wantThemeNotSavedFlash)
-			}
+				superseding := m
+				(&superseding).setThemeFlash(wantThemeNotSavedFlash)
+				stood, _ := superseding.Update(tick)
+				if got := stood.(Model).flashText; got != wantThemeNotSavedFlash {
+					t.Errorf("the forced close's in-flight tick left the later flash %q, want %q standing — the generation guard drops a superseded tick", got, wantThemeNotSavedFlash)
+				}
+			})
 		})
 	}
 }
@@ -315,32 +323,34 @@ func TestCloseReport_RevertStands(t *testing.T) {
 }
 
 func TestCloseReport_ProjectsFlashSlot(t *testing.T) {
-	rows := arrowValidRows(t, 4)
-	persister := &fakeThemePersister{err: errThemeCommitFailed}
-	deps := commitPairPanelDeps(t, rows)
-	deps.ThemePersister = persister
-	m := openCommitPanel(t, deps, PageProjects, rows[1].Slug)
-	m = arrowToThemeRow(t, m, rows[2].Slug)
+	synctest.Test(t, func(t *testing.T) {
+		rows := arrowValidRows(t, 4)
+		persister := &fakeThemePersister{err: errThemeCommitFailed}
+		deps := commitPairPanelDeps(t, rows)
+		deps.ThemePersister = persister
+		m := openCommitPanel(t, deps, PageProjects, rows[1].Slug)
+		m = arrowToThemeRow(t, m, rows[2].Slug)
 
-	m, _ = pressSlotKey(t, m, slotDarkPress)
-	if !m.themeState.commitFailed {
-		t.Fatal("fixture: the commit did not fail, so the close reports nothing")
-	}
+		m, _ = pressSlotKey(t, m, slotDarkPress)
+		if !m.themeState.commitFailed {
+			t.Fatal("fixture: the commit did not fail, so the close reports nothing")
+		}
 
-	m, cmd := closePanelForTest(t, m)
+		m, cmd := closePanelForTest(t, m)
 
-	requireReportRaised(t, m)
-	requireSingleFlashTick(t, m, cmd)
-	if m.activePage != PageProjects {
-		t.Fatalf("the close moved the active page to %d, want it left on Projects", m.activePage)
-	}
-	role, message, ok := m.activeProjectNoticeBand()
-	if !ok || role != bandWarning || message != wantThemeNotSavedFlash {
-		t.Errorf("the Projects band is (role %v, message %q, ok %v), want (bandWarning, %q, true)", role, message, ok, wantThemeNotSavedFlash)
-	}
-	if got := ansi.Strip(m.viewProjectList()); !strings.Contains(got, wantThemeNotSavedFlash) {
-		t.Errorf("the composed Projects frame carries no %q band:\n%s", wantThemeNotSavedFlash, got)
-	}
+		requireReportRaised(t, m)
+		requireSingleFlashTick(t, m, cmd)
+		if m.activePage != PageProjects {
+			t.Fatalf("the close moved the active page to %d, want it left on Projects", m.activePage)
+		}
+		role, message, ok := m.activeProjectNoticeBand()
+		if !ok || role != bandWarning || message != wantThemeNotSavedFlash {
+			t.Errorf("the Projects band is (role %v, message %q, ok %v), want (bandWarning, %q, true)", role, message, ok, wantThemeNotSavedFlash)
+		}
+		if got := ansi.Strip(m.viewProjectList()); !strings.Contains(got, wantThemeNotSavedFlash) {
+			t.Errorf("the composed Projects frame carries no %q band:\n%s", wantThemeNotSavedFlash, got)
+		}
+	})
 }
 
 func TestCloseReport_ReachesBandUnderAppliedFilter(t *testing.T) {

@@ -75,6 +75,7 @@ func newTestDaemon(t *testing.T, s daemonSaver) (*daemonDeps, *backendtest.Fake)
 		Version:       "test",
 		Backend:       fake,
 		Saver:         s,
+		PollEvery:     saver.PollEvery,
 		ShutdownBound: 2 * time.Second,
 		FlushNaming:   500 * time.Millisecond,
 	}, fake
@@ -178,8 +179,8 @@ func TestStateDaemon_StartsHoldingItsLockThenWritingItsPIDAndVersion(t *testing.
 	if got := rec.AttrString(t, "session"); got != saver.SessionName {
 		t.Errorf("lock acquired session = %q, want the session the daemon runs in", got)
 	}
-	if ran.Saver == nil || ran.Ticks == nil || ran.Signals == nil || ran.ShutdownBound != shutdownBound || ran.FlushNaming != flushNaming {
-		t.Errorf("the loop ran with %+v, want a saver, a ticker, the shutdown signals and the production shutdown bounds", ran)
+	if ran.Saver == nil || ran.Ticks == nil || ran.Signals == nil || ran.PollEvery != saver.PollEvery || ran.ShutdownBound != shutdownBound || ran.FlushNaming != flushNaming {
+		t.Errorf("the loop ran with %+v, want a saver, a ticker, the shutdown signals and the production poll and shutdown bounds", ran)
 	}
 	// Held until the process exits: daemon.pid must never name a live
 	// process that holds no lock.

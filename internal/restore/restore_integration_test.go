@@ -43,9 +43,6 @@ const (
 	// helperSettle bounds each wait on the hydrate helper and what it hands
 	// the session to.
 	helperSettle = 15 * time.Second
-	// dropSettle outlasts the drop of an entry missing from two listings by a
-	// saver bootEnv has wait no longer: its first three polls, 5 s apart.
-	dropSettle = 12 * time.Second
 	// heldSettle bounds this process's wait for a commit lock the test holds.
 	heldSettle = 30 * time.Second
 )
@@ -184,10 +181,11 @@ func staleSocketFoldingCase(t *testing.T, dir, spelling, name string) {
 }
 
 // bootEnv is what the processes of the boot run with: the saver's
-// environment, a drop's wait of less than a poll, and the boot a reboot moved,
-// if one did.
+// environment, a poll on every second tick, leaving the others to the daemon's
+// idle work, an entry dropped by the second poll to miss it, and the boot a
+// reboot moved, if one did.
 func (w *rebootWorld) bootEnv() []string {
-	env := append(slices.Clone(w.saver.Env), saver.DropAfterEnv+"=1s")
+	env := append(slices.Clone(w.saver.Env), saver.PollEveryEnv+"=1500ms", saver.DropAfterEnv+"=1ms")
 	if w.booted != "" {
 		env = append(env, w.booted)
 	}
@@ -292,6 +290,30 @@ func (w *rebootWorld) history(t *testing.T, b *zmx.Backend, what string, shows f
 	}) {
 		t.Fatalf("the session never showed %s; it shows %q", what, shown)
 	}
+}
+
+// awaitPoll makes a session name in b and waits for the saver to claim it,
+// which one of its polls taken since does.
+func (w *rebootWorld) awaitPoll(t *testing.T, b *zmx.Backend, name string) {
+	t.Helper()
+	if _, err := b.Create(t.Context(), name, t.TempDir(), []string{"/bin/sh", "-c", "exec sleep 600"}); err != nil {
+		t.Fatalf("create %s: %v", name, err)
+	}
+	if !harnesstest.PollUntil(t, saveSettle, 20*time.Millisecond, func() bool {
+		_, held := w.entry(name)
+		return held
+	}) {
+		t.Fatalf("the saver never claimed %s\n--- portal.log ---\n%s", name, portaltest.ReadPortalLogSafe(w.saver.StateDir))
+	}
+}
+
+// entry is name's entry in sessions.json, as it reads now.
+func (w *rebootWorld) entry(name string) (sessionindex.Entry, bool) {
+	idx, err := sessionindex.Read(w.saver.StateDir)
+	if err != nil {
+		return sessionindex.Entry{}, false
+	}
+	return idx.Lookup(name)
 }
 
 // awaitLive waits for the session to be back, and returns it as it answers.
@@ -484,21 +506,18 @@ func TestRestoreAgainstZmx(t *testing.T) {
 	// of the session's screen while the helper replays the transcript onto
 	// it. The restore runs behind a commit this process holds, as one landing
 	// beside it would, which keeps the helper from recording the creation, and
-	// so from lowering the flag, for the helper's 5 s lock bound: a poll's
-	// span, so one of the saver's polls finds the session hydrating, unless it
-	// listed in the moment before restore made the session.
+	// so from lowering the flag, for the helper's 5 s lock bound. The saver's
+	// commit waits on the same lock, so about one of its polls finds the
+	// session hydrating, and none does if it listed in the moment before
+	// restore made the session.
 	t.Run("a saver running across the reboot keeps the session and saves it once hydrated", func(t *testing.T) {
 		w := saveSession(t, binary, "eager")
 		b := w.reboot(t)
 		portaltest.StartSaverDaemonIn(t, w.binary, portaltest.SaverDir{Backend: b, Env: w.bootEnv(), StateDir: w.saver.StateDir})
-		if harnesstest.PollUntil(t, dropSettle, 100*time.Millisecond, func() bool {
-			idx, err := sessionindex.Read(w.saver.StateDir)
-			if err != nil {
-				return false
-			}
-			_, saved := idx.Lookup(restoredSession)
-			return !saved
-		}) {
+		// Two polls missing it would drop it.
+		w.awaitPoll(t, b, "first-poll")
+		w.awaitPoll(t, b, "second-poll")
+		if _, held := w.entry(restoredSession); !held {
 			t.Fatalf("the saver dropped the saved entry before restore\n--- portal.log ---\n%s", portaltest.ReadPortalLogSafe(w.saver.StateDir))
 		}
 

@@ -24,6 +24,19 @@ func TestTypeChecker_ChecksThePackagesOwnSources(t *testing.T) {
 	}
 }
 
+func TestPackagesTypeChecker_ChecksEachPackageNamedByItsPath(t *testing.T) {
+	const module = "github.com/leeovery/portal/internal/"
+	tc := sourceguardtest.NewPackagesTypeChecker(t, sourceguardtest.ProjectRoot(t), []string{module + "nanoid", module + "shellquote"})
+	checked := map[string]string{}
+	for _, pkg := range tc.Packages(t) {
+		checked[pkg.Path] = pkg.Sources[0].File.Name.Name
+	}
+
+	if want := map[string]string{module + "nanoid": "nanoid", module + "shellquote": "shellquote"}; !maps.Equal(checked, want) {
+		t.Errorf("checked %v, want %v", checked, want)
+	}
+}
+
 func TestTestTypeChecker_ChecksThePackageAsItsTestsCompileIt(t *testing.T) {
 	tc := sourceguardtest.NewTestTypeChecker(t, ".", []string{"."})
 	files := map[string][]string{}

@@ -25,6 +25,10 @@ import (
 // for a rule a name alone cannot decide: a method, judged by the object it is
 // rather than by how a source spelled the reach for it.
 type TypedPackage struct {
+	// Path is the import path go list names the package by, one its tests
+	// recompile carrying the test binary's, empty for sources checked on their
+	// own.
+	Path    string
 	Sources []ParsedSource
 	Info    *types.Info
 }
@@ -39,6 +43,7 @@ type TypeChecker struct {
 // checkUnit is one package the checker type-checks: its sources, and how its
 // imports name the packages its build compiled for it.
 type checkUnit struct {
+	path      string
 	dir       string
 	goFiles   []string
 	importMap map[string]string
@@ -60,11 +65,18 @@ func NewTypeChecker(t harnesstest.TestingT, dir string, opts ...DepsOption) *Typ
 	return newTypeChecker(t, dir, []string{"."}, false, opts)
 }
 
+// NewPackagesTypeChecker resolves the packages patterns name, from dir, as
+// NewTypeChecker resolves one, all checked by Packages. One go list serves
+// every pattern, so a guard reading many packages pays for one.
+func NewPackagesTypeChecker(t harnesstest.TestingT, dir string, patterns []string, opts ...DepsOption) *TypeChecker {
+	t.Helper()
+	return newTypeChecker(t, dir, patterns, false, opts)
+}
+
 // NewTestTypeChecker resolves the packages patterns name, from dir, as go test
 // builds them under the build the options name: each package with its
 // in-package test files, and its external test package where it has one, all
-// checked by Packages. One go list serves every pattern, so a guard reading
-// many packages pays for one.
+// checked by Packages.
 func NewTestTypeChecker(t harnesstest.TestingT, dir string, patterns []string, opts ...DepsOption) *TypeChecker {
 	t.Helper()
 	return newTypeChecker(t, dir, patterns, true, opts)
@@ -123,7 +135,7 @@ func checkUnits(own []listedPackage) []checkUnit {
 		if testMain || replaced || len(pkg.GoFiles) == 0 {
 			continue
 		}
-		units = append(units, checkUnit{dir: pkg.Dir, goFiles: pkg.GoFiles, importMap: pkg.ImportMap})
+		units = append(units, checkUnit{path: pkg.ImportPath, dir: pkg.Dir, goFiles: pkg.GoFiles, importMap: pkg.ImportMap})
 	}
 	return units
 }
@@ -141,6 +153,7 @@ func (tc *TypeChecker) Package(t harnesstest.TestingT) TypedPackage {
 }
 
 // Packages type-checks each package the checker holds: for one
+// NewPackagesTypeChecker made, each package its patterns name; for one
 // NewTestTypeChecker made, each package as its tests compile it and its
 // external test package. A source that does not type-check is fatal.
 func (tc *TypeChecker) Packages(t harnesstest.TestingT) []TypedPackage {
@@ -167,7 +180,9 @@ func (tc *TypeChecker) checkUnit(t harnesstest.TestingT, unit checkUnit) TypedPa
 		}
 		sources = append(sources, ParsedSource{Path: path, Fset: fset, File: file})
 	}
-	return tc.check(t, fset, sources, unit.importMap)
+	pkg := tc.check(t, fset, sources, unit.importMap)
+	pkg.Path = unit.path
+	return pkg
 }
 
 // Sources type-checks src, a file name to its body, on its own, importing

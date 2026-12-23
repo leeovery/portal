@@ -8,6 +8,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/state"
 )
 
 // dropAfter is how far apart two listings missing an entry's name must be,
@@ -17,7 +18,7 @@ import (
 // session the reboot should bring back.
 const dropAfter = 2 * time.Minute
 
-// DropAfterEnv names the wait, as time.ParseDuration reads it, that an
+// DropAfterEnv names the wait, as state.SandboxDuration reads it, that an
 // integration build's saver drops an entry after in place of dropAfter, so a
 // test of a drop by a real saver need not wait it out. Nothing in a production
 // build reads it.
@@ -42,7 +43,7 @@ type verdict struct {
 }
 
 func newDrops() *drops {
-	return &drops{after: sandboxDropAfter(dropAfter), sightings: map[string]sighting{}}
+	return &drops{after: state.SandboxDuration(DropAfterEnv, dropAfter), sightings: map[string]sighting{}}
 }
 
 // seen records what the listing says of each name, even when the poll goes no

@@ -9,51 +9,29 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/portalbintest"
 )
 
-func TestStagePortalBinary(t *testing.T) {
-	priorPATH := os.Getenv("PATH")
+func TestBuild(t *testing.T) {
+	first, second := portalbintest.Build(t), portalbintest.Build(t)
 
-	binDir := portalbintest.StagePortalBinary(t)
-
-	if binDir == "" {
-		t.Fatalf("StagePortalBinary returned empty binDir")
+	if first == second || filepath.Base(first) != "portal" || !filepath.IsAbs(first) {
+		t.Errorf("Build = %q, then %q; want a portal in a directory of each call's own", first, second)
 	}
-
-	binary := filepath.Join(binDir, "portal")
-	if _, err := os.Stat(binary); err != nil {
-		t.Fatalf("expected portal binary at %s: %v", binary, err)
-	}
-
-	// The prepend order matters: a system-installed portal must not shadow the
-	// freshly built one.
-	gotPATH := os.Getenv("PATH")
-	wantPrefix := binDir + string(os.PathListSeparator)
-	if !strings.HasPrefix(gotPATH, wantPrefix) {
-		t.Fatalf("PATH not prepended with binDir; got %q, want prefix %q", gotPATH, wantPrefix)
-	}
-	if !strings.HasSuffix(gotPATH, priorPATH) {
-		t.Fatalf("PATH does not retain prior PATH as suffix; got %q, want suffix %q", gotPATH, priorPATH)
-	}
-
-	resolved, err := exec.LookPath("portal")
+	a, err := os.Stat(first)
 	if err != nil {
-		t.Fatalf("exec.LookPath(\"portal\") after StagePortalBinary: %v", err)
+		t.Fatal(err)
 	}
-	// EvalSymlinks both sides: a symlinked $TMPDIR would otherwise false-negative.
-	resolvedReal, err := filepath.EvalSymlinks(resolved)
+	b, err := os.Stat(second)
 	if err != nil {
-		t.Fatalf("EvalSymlinks(%q): %v", resolved, err)
+		t.Fatal(err)
 	}
-	binDirReal, err := filepath.EvalSymlinks(binDir)
-	if err != nil {
-		t.Fatalf("EvalSymlinks(%q): %v", binDir, err)
+	if !os.SameFile(a, b) {
+		t.Error("the second Build compiled a binary of its own, want the first's linked")
 	}
-	if filepath.Dir(resolvedReal) != binDirReal {
-		t.Fatalf("portal resolved outside staged binDir; got %s, want under %s", resolvedReal, binDirReal)
+	if out, err := exec.Command(second, "version").CombinedOutput(); err != nil {
+		t.Errorf("portal version = %v\n%s", err, out)
 	}
 }

@@ -158,10 +158,7 @@ func awaitUncertain(t *testing.T, d *Detector, route string) error {
 }
 
 func TestDetectInsideSession_OverZmx(t *testing.T) {
-	binary := filepath.Join(t.TempDir(), "portal")
-	if err := portalbintest.BuildPortalBinary(filepath.Dir(binary)); err != nil {
-		t.Fatalf("build portal: %v", err)
-	}
+	binary := portalbintest.Build(t)
 
 	t.Run("it walks from the runner whose client leads the session", func(t *testing.T) {
 		w := newZmxWorld(t)

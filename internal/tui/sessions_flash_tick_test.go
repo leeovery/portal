@@ -2,9 +2,8 @@ package tui
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
-
-	tea "charm.land/bubbletea/v2"
 )
 
 func TestFlashTickMsg_ClearsFlashWhenGenMatches(t *testing.T) {
@@ -98,30 +97,27 @@ func TestFlashTickCmd_ReturnsNonNilCmd(t *testing.T) {
 }
 
 func TestFlashTickCmd_InvokeProducesFlashTickMsgWithCapturedGen(t *testing.T) {
-	const wantGen uint64 = 42
-	cmd := flashTickCmd(wantGen)
-	if cmd == nil {
-		t.Fatal("flashTickCmd returned nil tea.Cmd")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		const wantGen uint64 = 42
+		cmd := flashTickCmd(wantGen)
+		if cmd == nil {
+			t.Fatal("flashTickCmd returned nil tea.Cmd")
+		}
 
-	type result struct {
-		msg tea.Msg
-	}
-	ch := make(chan result, 1)
-	go func() { ch <- result{msg: cmd()} }()
+		raised := time.Now()
+		msg := cmd()
 
-	select {
-	case r := <-ch:
-		ftm, ok := r.msg.(flashTickMsg)
+		if took := time.Since(raised); took != flashAutoClearDuration {
+			t.Errorf("flashTickCmd fired after %v, want %v", took, flashAutoClearDuration)
+		}
+		ftm, ok := msg.(flashTickMsg)
 		if !ok {
-			t.Fatalf("flashTickCmd produced %T, want flashTickMsg", r.msg)
+			t.Fatalf("flashTickCmd produced %T, want flashTickMsg", msg)
 		}
 		if ftm.Gen != wantGen {
 			t.Fatalf("flashTickMsg.Gen: want %d, got %d", wantGen, ftm.Gen)
 		}
-	case <-time.After(flashAutoClearDuration + 2*time.Second):
-		t.Fatalf("flashTickCmd did not fire within %v", flashAutoClearDuration+2*time.Second)
-	}
+	})
 }
 
 func TestFlashAutoClearDuration_InSanityRange(t *testing.T) {

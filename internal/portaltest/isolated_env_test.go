@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leeovery/portal/internal/portalbintest"
 	"github.com/leeovery/portal/internal/portaltest"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/xdg"
@@ -34,7 +35,7 @@ func TestMain(m *testing.M) {
 			panic(err)
 		}
 	}
-	os.Exit(runInSelfSandbox(m.Run))
+	os.Exit(portalbintest.Run(func() int { return runInSelfSandbox(m.Run) }))
 }
 
 // portalPathVars is every variable a Portal file or directory resolves from,

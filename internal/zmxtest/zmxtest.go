@@ -98,7 +98,7 @@ func New(t *testing.T, opts ...Option) *zmx.Backend {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		teardown(context.WithoutCancel(t.Context()), t, b)
+		teardown(context.WithoutCancel(t.Context()), t, b, settle)
 		if err := os.RemoveAll(dir); err != nil {
 			t.Errorf("remove zmx dir %s: %v", dir, err)
 		}
@@ -196,12 +196,12 @@ func sessionEnv(environ []string, home string) []string {
 // teardown kills every session in the Backend's directory and waits for the
 // directory's processes to exit: daemons, attach clients and what the
 // sessions run, found by their own environment, so one zmx cannot list or
-// reach is not orphaned. A process still running after that fails t and is
-// sent SIGKILL.
-func teardown(ctx context.Context, t harnesstest.TestingT, b *zmx.Backend) {
+// reach is not orphaned. A process still running once that wait has lasted
+// within fails t and is sent SIGKILL, and is waited for as long again.
+func teardown(ctx context.Context, t harnesstest.TestingT, b *zmx.Backend, within time.Duration) {
 	t.Helper()
 	killSessions(ctx, t, b)
-	survivors, err := awaitExit(t, b.Dir())
+	survivors, err := awaitExit(t, b.Dir(), within)
 	if err != nil {
 		t.Errorf("zmxtest teardown: %v", err)
 		return
@@ -213,7 +213,7 @@ func teardown(ctx context.Context, t harnesstest.TestingT, b *zmx.Backend) {
 	for _, pid := range survivors {
 		_ = signalOwned(pid, b.Dir(), syscall.SIGKILL)
 	}
-	if survivors, err := awaitExit(t, b.Dir()); err != nil || len(survivors) > 0 {
+	if survivors, err := awaitExit(t, b.Dir(), within); err != nil || len(survivors) > 0 {
 		t.Errorf("zmxtest teardown: processes %v of %s survived SIGKILL: %v", survivors, b.Dir(), err)
 	}
 }
@@ -235,13 +235,13 @@ func killSessions(ctx context.Context, t harnesstest.TestingT, b *zmx.Backend) {
 	}
 }
 
-// awaitExit waits for every process of dir to exit, and returns those that
-// have not.
-func awaitExit(t harnesstest.TestingT, dir string) ([]int, error) {
+// awaitExit waits up to within for every process of dir to exit, and returns
+// those that have not.
+func awaitExit(t harnesstest.TestingT, dir string, within time.Duration) ([]int, error) {
 	t.Helper()
 	var pids []int
 	var err error
-	harnesstest.PollUntil(t, settle, 20*time.Millisecond, func() bool {
+	harnesstest.PollUntil(t, within, 20*time.Millisecond, func() bool {
 		pids, err = owned(dir)
 		return err != nil || len(pids) == 0
 	})

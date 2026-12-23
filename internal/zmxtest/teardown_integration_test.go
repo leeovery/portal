@@ -28,6 +28,10 @@ func mustCreateRunning(t *testing.T, b *zmx.Backend, name string, command ...str
 
 func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
 
+// hiddenSettle is the wait of the case whose daemon was never told to go: it
+// is waited out whole. The case of a daemon that will not die waits settle's.
+const hiddenSettle = time.Second
+
 // Each case drives teardown directly while the session's daemon is out of
 // zmx's reach; New's own cleanup then finds nothing left.
 func TestTeardown(t *testing.T) {
@@ -41,7 +45,7 @@ func TestTeardown(t *testing.T) {
 		rec := &harnesstest.Recorder{}
 		start := time.Now()
 
-		teardown(t.Context(), rec, b)
+		teardown(t.Context(), rec, b, settle)
 
 		if took := time.Since(start); took > 20*time.Second {
 			t.Errorf("teardown took %s", took)
@@ -65,7 +69,7 @@ func TestTeardown(t *testing.T) {
 		t.Cleanup(func() { _ = os.Chmod(b.Dir(), 0o750) })
 		rec := &harnesstest.Recorder{}
 
-		teardown(t.Context(), rec, b)
+		teardown(t.Context(), rec, b, hiddenSettle)
 
 		if !rec.Failed() {
 			t.Error("teardown reported nothing for a directory it could not list")
@@ -88,7 +92,7 @@ func TestTeardown(t *testing.T) {
 		}
 		rec := &harnesstest.Recorder{}
 
-		teardown(t.Context(), rec, b)
+		teardown(t.Context(), rec, b, settle)
 
 		if rec.Failed() {
 			t.Errorf("teardown reported %s for a session that cannot answer and has no process left", rec.Report())
@@ -101,7 +105,7 @@ func TestTeardown(t *testing.T) {
 		daemon := Daemon(t, b, "plain")
 		rec := &harnesstest.Recorder{}
 
-		teardown(t.Context(), rec, b)
+		teardown(t.Context(), rec, b, settle)
 
 		if rec.Failed() {
 			t.Errorf("teardown reported %s", rec.Report())

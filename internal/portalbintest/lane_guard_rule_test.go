@@ -1,6 +1,7 @@
 package portalbintest_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -9,11 +10,14 @@ import (
 const (
 	fixtureUntaggedBuilder = `package cmd
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/leeovery/portal/internal/portalbintest"
+)
 
 func TestX(t *testing.T) {
-	binDir := portalbintest.StagePortalBinary(t)
-	_ = binDir
+	_ = portalbintest.Build(t)
 }
 `
 
@@ -21,21 +25,55 @@ func TestX(t *testing.T) {
 
 package cmd
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/leeovery/portal/internal/portalbintest"
+)
 
 func TestX(t *testing.T) {
-	binDir := portalbintest.StagePortalBinary(t)
-	_ = binDir
+	_ = portalbintest.Build(t)
 }
 `
 
 	fixtureUntaggedNoBuilder = `package cmd
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/leeovery/portal/internal/portalbintest"
+	"github.com/leeovery/portal/internal/tui"
+)
 
 func TestX(t *testing.T) {
-	root, err := portalbintest.ProjectRoot()
-	_, _ = root, err
+	_, _ = portalbintest.ProjectRoot()
+	_ = tui.Build(tui.Deps{})
+}
+`
+
+	fixtureRenamedBuilder = `package cmd
+
+import bin "github.com/leeovery/portal/internal/portalbintest"
+
+var build = bin.Build
+`
+
+	fixtureDotImportedBuilder = `package cmd
+
+import . "github.com/leeovery/portal/internal/portalbintest"
+
+func TestX(t *testing.T) {
+	_ = Build(t)
+}
+`
+
+	fixtureInPackageBuilder = `package portalbintest
+
+import "github.com/leeovery/portal/internal/tui"
+
+func TestX(t *testing.T) {
+	_ = tui.Build(tui.Deps{})
+	_ = Build(t)
 }
 `
 )
@@ -43,22 +81,22 @@ func TestX(t *testing.T) {
 func TestLaneRuleFlagsABuildHelperReferencedFromAnUntaggedTest(t *testing.T) {
 	files := []scannedTestFile{
 		stageTestFile(t, "cmd/rogue_test.go", fixtureUntaggedBuilder),
+		stageTestFile(t, "cmd/renamed_test.go", fixtureRenamedBuilder),
+		stageTestFile(t, "cmd/dotted_test.go", fixtureDotImportedBuilder),
+		stageTestFile(t, "internal/portalbintest/own_test.go", fixtureInPackageBuilder),
 		stageTestFile(t, "cmd/tagged_test.go", fixtureIntegrationTaggedBuilder),
 	}
 
 	scanned, referenced, defects := auditBuildHelperLane(files)
 
-	if scanned != 1 {
-		t.Fatalf("scanned = %d, want 1 — one of the two fixtures is in the unit lane", scanned)
+	if scanned != 4 {
+		t.Fatalf("scanned = %d, want 4 — the tagged fixture is out of the unit lane", scanned)
 	}
-	if referenced != 2 {
-		t.Fatalf("referenced = %d, want 2", referenced)
+	if referenced != 5 {
+		t.Fatalf("referenced = %d, want 5", referenced)
 	}
-	if len(defects) != 1 || !strings.Contains(defects[0], "cmd/rogue_test.go") {
-		t.Fatalf("defects = %v, want one naming cmd/rogue_test.go", defects)
-	}
-	if !strings.Contains(defects[0], "StagePortalBinary") {
-		t.Errorf("defect %q does not name the build helper it caught", defects[0])
+	if want := []string{"cmd/dotted_test.go:6", "cmd/renamed_test.go:5", "cmd/rogue_test.go:10", "internal/portalbintest/own_test.go:7"}; !slices.Equal(defects, want) {
+		t.Fatalf("defects = %v, want %v", defects, want)
 	}
 }
 
@@ -105,9 +143,9 @@ func TestLaneRuleFailsWhenNoTestReferencesABuildHelperAtAll(t *testing.T) {
 	}
 	msg := laneGuardFailure(scanned, referenced, defects)
 	if msg == "" {
-		t.Fatal("laneGuardFailure = empty when nothing references a build helper; the vocabulary has drifted off the tree")
+		t.Fatal("laneGuardFailure = empty when nothing references a build helper; the name has drifted off the tree")
 	}
 	if !strings.Contains(msg, "drifted") {
-		t.Errorf("laneGuardFailure = %q; want it to say the helper vocabulary has drifted", msg)
+		t.Errorf("laneGuardFailure = %q; want it to say the helper's name has drifted", msg)
 	}
 }

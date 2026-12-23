@@ -5,29 +5,30 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/sourceguardtest"
 )
 
-// buildHelperNames is the vocabulary the rule is expressed in: every helper that
-// compiles the portal binary, matched on the callee's own name so a qualified
-// call and a call from inside the declaring package read alike.
-var buildHelperNames = []string{
-	"BuildPortalBinary",
-	"StagePortalBinary",
-}
+// The rule is expressed in the one helper that compiles the portal binary,
+// matched as a file names it, by its package's name there or bare in the
+// package itself or under a dot import: other packages have a Build of their
+// own.
+const (
+	buildHelperPkg  = "github.com/leeovery/portal/internal/portalbintest"
+	buildHelperName = "Build"
+)
 
-// helperRef is one reference to a build helper: which one, and where.
+// helperRef is where a file reaches for the build helper.
 type helperRef struct {
-	File   string
-	Func   string
-	Helper string
-	Line   int
+	File string
+	Line int
 }
 
 // scannedTestFile is one _test.go file, carrying whether the unit lane compiles
@@ -39,12 +40,12 @@ type scannedTestFile struct {
 }
 
 // TestBuildHelpersStayInTheIntegrationLane polices the rule that a test which
-// builds the portal binary carries //go:build integration, whichever helper it
-// builds through. The lane is meant to be pure: `go test ./...` compiles no
-// portal binary, so every test that does one belongs behind the tag alongside
-// those that run one. The rule is awkward to verify by hand — a PATH shim on the
-// go command does not intercept the build, because the toolchain directory is
-// prepended for test binaries — which is the other half of why it is a guard.
+// builds the portal binary carries //go:build integration. The lane is meant to
+// be pure: `go test ./...` compiles no portal binary, so every test that does
+// one belongs behind the tag alongside those that run one. The rule is awkward
+// to verify by hand — a PATH shim on the go command does not intercept the
+// build, because the toolchain directory is prepended for test binaries — which
+// is the other half of why it is a guard.
 func TestBuildHelpersStayInTheIntegrationLane(t *testing.T) {
 	_, sources := sourceguardtest.RepoSources(t, sourceguardtest.TestSources)
 
@@ -62,22 +63,53 @@ func TestBuildHelpersStayInTheIntegrationLane(t *testing.T) {
 	}
 }
 
-// buildHelperRefsIn records every build-helper call one parsed file makes.
+// buildHelperRefsIn records every reach one parsed file makes for the build
+// helper, called or taken as a value.
 func buildHelperRefsIn(source sourceguardtest.ParsedSource) []helperRef {
+	qualifiers, bare := buildHelperNames(source.File)
 	var refs []helperRef
-	sourceguardtest.ForEachFuncCall(source.File, func(funcName string, call *ast.CallExpr) bool {
-		callee := sourceguardtest.CalleeName(call)
-		if slices.Contains(buildHelperNames, callee) {
-			refs = append(refs, helperRef{
-				File:   source.Path,
-				Func:   funcName,
-				Helper: callee,
-				Line:   source.Fset.Position(call.Pos()).Line,
-			})
+	reached := func(at token.Pos) {
+		refs = append(refs, helperRef{File: source.Path, Line: source.Fset.Position(at).Line})
+	}
+	var visit func(n ast.Node) bool
+	visit = func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			if pkg, ok := n.X.(*ast.Ident); ok && n.Sel.Name == buildHelperName && slices.Contains(qualifiers, pkg.Name) {
+				reached(n.Pos())
+			}
+			// What it selects is another's Build, never a bare one.
+			ast.Inspect(n.X, visit)
+			return false
+		case *ast.Ident:
+			if bare && n.Name == buildHelperName {
+				reached(n.Pos())
+			}
 		}
 		return true
-	})
+	}
+	ast.Inspect(source.File, visit)
 	return refs
+}
+
+// buildHelperNames is how file may name the build helper: qualified by each
+// name it imports the helper's package under, and bare, when it sits in that
+// package or imports it with a dot.
+func buildHelperNames(file *ast.File) (qualifiers []string, bare bool) {
+	own := path.Base(buildHelperPkg)
+	bare = file.Name.Name == own
+	for _, imported := range file.Imports {
+		switch {
+		case imported.Path.Value != strconv.Quote(buildHelperPkg):
+		case imported.Name == nil:
+			qualifiers = append(qualifiers, own)
+		case imported.Name.Name == ".":
+			bare = true
+		default:
+			qualifiers = append(qualifiers, imported.Name.Name)
+		}
+	}
+	return qualifiers, bare
 }
 
 // compiledInUnitLane reports whether the unit lane compiles the file — that is,
@@ -100,7 +132,7 @@ func auditBuildHelperLane(files []scannedTestFile) (scanned, referenced int, def
 		}
 		scanned++
 		for _, ref := range file.Refs {
-			defects = append(defects, fmt.Sprintf("%s:%d %s calls %s", ref.File, ref.Line, ref.Func, ref.Helper))
+			defects = append(defects, fmt.Sprintf("%s:%d", ref.File, ref.Line))
 		}
 	}
 	sort.Strings(defects)
@@ -113,11 +145,11 @@ func laneGuardFailure(scanned, referenced int, defects []string) string {
 	case scanned == 0:
 		return "no untagged _test.go file was scanned; the guard has stopped looking rather than passed"
 	case referenced == 0:
-		return fmt.Sprintf("no test in either lane calls any of %v; the helper vocabulary has drifted off the tree, so this guard proves nothing", buildHelperNames)
+		return fmt.Sprintf("no test in either lane reaches for %s.%s; the helper's name has drifted off the tree, so this guard proves nothing", buildHelperPkg, buildHelperName)
 	case len(defects) == 0:
 		return ""
 	}
-	return fmt.Sprintf("%d unit-lane test file(s) build the portal binary:\n  %s\n"+
+	return fmt.Sprintf("%d place(s) in the unit lane build the portal binary:\n  %s\n"+
 		"  a test that builds the binary carries //go:build %s, which keeps `go test ./...` free of portal builds",
 		len(defects), strings.Join(defects, "\n  "), sourceguardtest.IntegrationTag)
 }
@@ -126,15 +158,21 @@ func laneGuardFailure(scanned, referenced int, defects []string) string {
 // audited over, under the path it is judged by.
 func stageTestFile(t *testing.T, rel, src string) scannedTestFile {
 	t.Helper()
+	source := stageSource(t, rel, src)
+	return scannedTestFile{
+		Rel:      rel,
+		UnitLane: compiledInUnitLane(source.File),
+		Refs:     buildHelperRefsIn(source),
+	}
+}
+
+// stageSource parses src as the repository's file at rel.
+func stageSource(t *testing.T, rel, src string) sourceguardtest.ParsedSource {
+	t.Helper()
 	fset := token.NewFileSet()
 	parsed, err := parser.ParseFile(fset, filepath.Base(rel), src, sourceguardtest.ParseMode)
 	if err != nil {
 		t.Fatalf("parse fixture source: %v", err)
 	}
-	source := sourceguardtest.ParsedSource{Path: rel, Fset: fset, File: parsed}
-	return scannedTestFile{
-		Rel:      rel,
-		UnitLane: compiledInUnitLane(parsed),
-		Refs:     buildHelperRefsIn(source),
-	}
+	return sourceguardtest.ParsedSource{Path: rel, Fset: fset, File: parsed}
 }

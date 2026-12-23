@@ -35,7 +35,7 @@ import (
 const bootSettle = 15 * time.Second
 
 // dropSettle bounds a wait on a running saver dropping an ended session: two
-// of its polls, 5 s apart, as newBootWorld's savers wait no longer.
+// of its polls, two ticks apart in newBootWorld's savers, which wait no longer.
 const dropSettle = 30 * time.Second
 
 // savedBefore is a creation before this boot, so restore brings back an entry
@@ -58,9 +58,17 @@ func newBootWorld(t *testing.T) *bootWorld {
 		"PATH=" + filepath.Dir(zmxtest.Binary(t)) + string(os.PathListSeparator) + os.Getenv("PATH"),
 		"PORTAL_PROJECTS_FILE=" + filepath.Join(t.TempDir(), "projects.json"),
 		"SHELL=/bin/sh",
+		// Every second tick polls, leaving the others to the idle work.
+		saver.PollEveryEnv + "=1500ms",
 		saver.DropAfterEnv + "=1s",
 	})
 	return &bootWorld{binary: buildPortalBinary(t), dir: dir, env: env}
+}
+
+// keepEnded has the savers w starts from here on wait a drop's real 2 minutes
+// out, for a test of what comes before one.
+func (w *bootWorld) keepEnded() {
+	w.env = append(w.env, saver.DropAfterEnv+"=")
 }
 
 func (w *bootWorld) command(args ...string) *exec.Cmd {
@@ -498,6 +506,7 @@ func TestBootstrapAfterTheSaverEndedAgainstZmx(t *testing.T) {
 
 	t.Run("a session ending under a running saver stays ended", func(t *testing.T) {
 		w := newBootWorld(t)
+		w.keepEnded()
 		w.portal(t, "list")
 		made := w.open(t)
 
@@ -583,7 +592,8 @@ func TestBootstrapRecordsAMissingZmxDirAgainstZmx(t *testing.T) {
 }
 
 // A session a restore after a logout can't make again stays owed, which no
-// saver drops, until a bootstrap brings it back.
+// saver drops, until a bootstrap brings it back. Restore's retries run their
+// real budget out here.
 func TestBootstrapKeepsWhatItCouldNotRestoreAgainstZmx(t *testing.T) {
 	w, ended := loggedOut(t, 1)
 	made := ended[0]
@@ -952,6 +962,7 @@ func TestBootstrapAfterZmxDaemonsDiedAgainstZmx(t *testing.T) {
 
 	t.Run("most sessions' daemons SIGKILLed at once under a running saver are kept: doctor names them, open brings one back, and an upgrade the rest", func(t *testing.T) {
 		w := newBootWorld(t)
+		w.keepEnded()
 		w.portal(t, "list")
 		var made []string
 		for range 4 {

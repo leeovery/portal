@@ -13,6 +13,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/leeovery/portal/internal/portalbintest"
 	"github.com/leeovery/portal/internal/zmxtest"
 )
 
@@ -31,7 +32,7 @@ func TestMain(m *testing.M) {
 		}
 	}
 	PoisonAdaptersForTest()
-	os.Exit(m.Run())
+	os.Exit(portalbintest.Run(m.Run))
 }
 
 // realAdapterExec lets the adapter boundary run for the rest of t, for a test
