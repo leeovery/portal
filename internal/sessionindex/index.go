@@ -104,6 +104,20 @@ func (idx *Index) SetScrollback(name, file string) {
 	idx.setField(name, "set-scrollback", file, slog.LevelInfo, func(e *Entry) *string { return &e.ScrollbackFile })
 }
 
+// SetScreen names the file, relative to the state directory, holding the last
+// screen of the full-screen program the session is running. It changes only an
+// entry the session has.
+func (idx *Index) SetScreen(name, file string) {
+	idx.setField(name, "set-screen", file, slog.LevelInfo, screenFile)
+}
+
+// ClearScreen names no screen for the session, which is back on its main one.
+func (idx *Index) ClearScreen(name string) {
+	idx.setField(name, "clear-screen", "", slog.LevelInfo, screenFile)
+}
+
+func screenFile(e *Entry) *string { return &e.ScreenFile }
+
 // RecordCwd records the session's working directory. It changes only an
 // entry the session has, and logs at DEBUG: the saver records it on most
 // polls.

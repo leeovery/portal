@@ -38,7 +38,7 @@ func claimFor(t *testing.T, idx *sessionindex.Index, name, dir string, created t
 func keeping(at time.Time, pid int) sessionindex.Entry {
 	return sessionindex.Entry{
 		Name: "a", Label: "Old", Dir: "/kept", Cwd: "/was/here",
-		CreatedAt: at, PID: pid, ScrollbackFile: "scrollback/a-1793000000-1717.bin",
+		CreatedAt: at, PID: pid, ScrollbackFile: "scrollback/a-1793000000-1717.bin", ScreenFile: "scrollback/a-1793000000-1717.screen",
 	}
 }
 

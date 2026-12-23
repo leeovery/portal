@@ -9,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -40,8 +41,9 @@ const (
 
 var captureLogger = log.For("capture")
 
-// scrollback saves the sessions' scrollback, each creation's to a file of its
-// own in the state directory dir.
+// scrollback saves what the sessions show, each creation's scrollback and its
+// full-screen program's last screen to files of its own in the state directory
+// dir.
 type scrollback struct {
 	backend backend.Backend
 	dir     string
@@ -58,28 +60,72 @@ type scrollback struct {
 
 type creation struct {
 	asked time.Time
-	// named and sum are the history the index last named the file with, not
-	// the last written: a write the index didn't name is made again.
+	// transcript and screen are what the index last named each of its files
+	// with, not what was last written: a write the index didn't name is made
+	// again.
+	transcript, screen content
+}
+
+// of is what the index last named the creation's file for a capture of screen,
+// or of its transcript, with.
+func (c *creation) of(screen bool) *content {
+	if screen {
+		return &c.screen
+	}
+	return &c.transcript
+}
+
+// content is what a file holds, by its hash; the zero content is none.
+type content struct {
 	named bool
 	sum   [sha256.Size]byte
+}
+
+// files are a creation's own, relative to the state directory. Its transcript's
+// is the key the saver remembers the creation by.
+type files struct {
+	transcript, screen string
+}
+
+func filesOf(s backend.Session) (files, error) {
+	transcript, err := state.SessionScrollbackFile(s.Name, s.Created, s.PID)
+	if err != nil {
+		return files{}, err
+	}
+	screen, err := state.SessionScreenFile(s.Name, s.Created, s.PID)
+	return files{transcript: transcript, screen: screen}, err
+}
+
+// of is the file a capture of screen, or of the transcript, is written to.
+func (f files) of(screen bool) string {
+	if screen {
+		return f.screen
+	}
+	return f.transcript
 }
 
 func (c creation) due(at time.Time) bool {
 	return c.asked.IsZero() || at.Sub(c.asked) >= captureEvery
 }
 
-// capture is a session's history, written to its creation's file, waiting for
-// the index to name it.
+// capture is what one History of a session gave: its transcript or, with the
+// session on the alternate screen, the one screen of its full-screen program.
 type capture struct {
 	session backend.Session
+	// creation is the key of the creation captured.
+	creation string
+	screen   bool
+	// file is the file it was written to, waiting for the index to name it:
+	// empty when it is what the index last named the creation's with.
 	file    string
-	sum     [sha256.Size]byte
+	content content
 }
 
 // capture saves, for a poll, the history of each session the listing shows
 // answering that is due a capture: at most once every captureEvery per
 // creation. A session the poll's captureBudget runs out before is not asked,
-// so stays due.
+// so stays due. It returns every capture that landed, one unchanged among them,
+// as each says which screen its session is on.
 func (sb *scrollback) capture(ctx context.Context, l listing) []capture {
 	until := sb.now().Add(captureBudget)
 	return sb.each(ctx, l, func(memo creation) bool {
@@ -88,80 +134,86 @@ func (sb *scrollback) capture(ctx context.Context, l listing) []capture {
 }
 
 // flush saves, for a flush, the history of every session the listing shows
-// answering, however recently it was asked.
+// answering, however recently it was asked, and returns what it wrote.
 func (sb *scrollback) flush(ctx context.Context, l listing) []capture {
-	return sb.each(ctx, l, func(creation) bool { return true })
+	captures := sb.each(ctx, l, func(creation) bool { return true })
+	return slices.DeleteFunc(captures, func(c capture) bool { return c.file == "" })
 }
 
 // each saves the history of each session the listing shows answering whose
 // creation ask takes, by what the saver last did with it, outside the commit
 // lock, as History can take seconds: never once ctx ends, never while Portal
 // is restoring the session, and writing only a history that differs from the
-// one the index last named. It returns what it wrote, for the index to name.
+// one the index last named. It returns the captures that didn't fail.
 func (sb *scrollback) each(ctx context.Context, l listing, ask func(creation) bool) []capture {
 	listed := map[string]creation{}
-	var written []capture
+	var captures []capture
 	for _, live := range l.answered {
-		file, err := state.SessionScrollbackFile(live.Name, live.Created, live.PID)
+		own, err := filesOf(live)
 		if err != nil {
 			continue
 		}
-		memo := sb.creations[file]
+		memo := sb.creations[own.transcript]
 		if ctx.Err() == nil && ask(memo) && !state.Flagged(sb.dir, live.Name) {
 			memo.asked = l.at
-			if c, ok := sb.save(ctx, live, file, memo); ok {
-				written = append(written, c)
+			if c, ok := sb.save(ctx, live, own, memo); ok {
+				captures = append(captures, c)
 			}
 		}
-		listed[file] = memo
+		listed[own.transcript] = memo
 	}
 	sb.creations = listed
-	return written
+	return captures
 }
 
-// save asks for the session's history and writes it to file, unless it is
-// the history the index last named the file with, reporting what it wrote. A
-// history of the alternate screen holds none of the main screen and its
-// scrollback, so it is never written over a saved transcript: like any other
-// ask it waits out captureEvery, and records no hash, so the main screen is
-// saved once the session is back on it.
-func (sb *scrollback) save(ctx context.Context, live backend.Session, file string, memo creation) (capture, bool) {
+// save asks for the session's history and writes it to own, its creation's
+// files, unless it is what the index last named that file with, reporting the
+// capture, and false when there is none. A history of the alternate screen
+// holds none of the main screen and its scrollback, so it goes to the
+// creation's screen file, never over a saved transcript. A blank one, as a
+// program that has yet to draw gives, is no capture at all: it would replace
+// what was saved with nothing, and says nothing of which screen the session is
+// on.
+func (sb *scrollback) save(ctx context.Context, live backend.Session, own files, memo creation) (capture, bool) {
 	vt, err := sb.backend.History(ctx, live.Name, 0)
-	if err == nil && vtcapture.AlternateScreen(vt) {
-		err = errAlternateScreen
+	if err == nil && vtcapture.Blank(vt) {
+		err = errBlank
 	}
 	if err != nil {
 		sb.skipped(live.Name, err)
 		return capture{}, false
 	}
-	sum := sha256.Sum256(vt)
-	if memo.named && memo.sum == sum {
-		return capture{}, false
+	c := capture{
+		session: live, creation: own.transcript, screen: vtcapture.AlternateScreen(vt),
+		content: content{named: true, sum: sha256.Sum256(vt)},
 	}
-	target := filepath.Join(sb.dir, filepath.FromSlash(file))
+	if *memo.of(c.screen) == c.content {
+		return c, true
+	}
+	c.file = own.of(c.screen)
+	target := filepath.Join(sb.dir, filepath.FromSlash(c.file))
 	if err := sb.write(target, vt, live.Name); err != nil {
 		captureLogger.Warn("write failed", "session", live.Name, "path", target, "error", err, "error_class", fileutil.ClassifyWriteError(err))
 		return capture{}, false
 	}
-	return capture{session: live, file: file, sum: sum}, true
+	return c, true
 }
 
-// errAlternateScreen skips the history of a session on the alternate screen.
-var errAlternateScreen = errors.New("the session is on the alternate screen, whose history holds none of its main screen")
+var errBlank = errors.New("its screen is blank")
 
 // skipped logs a history the saver didn't save: at DEBUG when the session had
-// no screen to give, didn't answer in time, has ended or is on the alternate
-// screen, as the next poll it is due asks again, and at WARN for any other
-// failure. A history too large to read is asked for again too, but will
-// likely stay too large, its saved transcript growing stale: the saver warns
-// of it once for each session in its run, and logs it at DEBUG after.
+// no screen to give or a blank one, didn't answer in time or has ended, as the
+// next poll it is due asks again, and at WARN for any other failure. A history
+// too large to read is asked for again too, but will likely stay too large, its
+// saved transcript growing stale: the saver warns of it once for each session
+// in its run, and logs it at DEBUG after.
 func (sb *scrollback) skipped(session string, err error) {
 	if errors.Is(err, backend.ErrHistoryTooLarge) && !sb.tooLarge[session] {
 		sb.tooLarge[session] = true
 		captureLogger.Warn("capture too large", "session", session, "error", err)
 		return
 	}
-	for _, skip := range []error{backend.ErrHistoryUnavailable, backend.ErrHistoryTooLarge, backend.ErrTimeout, backend.ErrNoSuchSession, errAlternateScreen} {
+	for _, skip := range []error{backend.ErrHistoryUnavailable, backend.ErrHistoryTooLarge, backend.ErrTimeout, backend.ErrNoSuchSession, errBlank} {
 		if errors.Is(err, skip) {
 			captureLogger.Debug("capture skipped", "session", session, "error", err)
 			return
@@ -182,30 +234,66 @@ func (sb *scrollback) write(target string, vt []byte, session string) error {
 	}))
 }
 
-// name names each capture's file in its session's entry of idx, the index as
-// read under the commit lock, while the entry still records the creation
-// captured and Portal is still not restoring the session, and returns those
-// it named. Any other is left unnamed, for clean to remove.
+// name names the file of each capture written in its session's entry of idx,
+// the index as read under the commit lock, and returns those it named. One of
+// an entry that is no longer the capture's is left unnamed, for clean to
+// remove.
 func (sb *scrollback) name(idx *sessionindex.Index, captures []capture) []capture {
 	var named []capture
 	for _, c := range captures {
-		e, ok := idx.Lookup(c.session.Name)
-		if !ok || !e.SameCreation(c.session.Created, c.session.PID) || state.Flagged(sb.dir, c.session.Name) {
+		if c.file == "" || !sb.current(idx, c) {
 			continue
 		}
-		idx.SetScrollback(c.session.Name, c.file)
+		if c.screen {
+			idx.SetScreen(c.session.Name, c.file)
+		} else {
+			idx.SetScrollback(c.session.Name, c.file)
+		}
 		named = append(named, c)
 	}
 	return named
 }
 
-// saved remembers the history the index now names each named capture's file
-// with, so the same history is not written again.
+// clearScreens names no screen in idx for each session a poll's captures found
+// back on its main screen, changed since it was last saved or not, and returns
+// those captures. A flush never clears one: at a shutdown a program gets a
+// SIGTERM of its own, and may leave the alternate screen before the flush
+// looks, when its last screen is the one to keep.
+func (sb *scrollback) clearScreens(idx *sessionindex.Index, captures []capture) []capture {
+	var back []capture
+	for _, c := range captures {
+		if !c.screen && sb.current(idx, c) {
+			idx.ClearScreen(c.session.Name)
+			back = append(back, c)
+		}
+	}
+	return back
+}
+
+// current reports whether the capture's session's entry of idx still records
+// the creation captured, with Portal still not restoring the session.
+func (sb *scrollback) current(idx *sessionindex.Index, c capture) bool {
+	e, ok := idx.Lookup(c.session.Name)
+	return ok && e.SameCreation(c.session.Created, c.session.PID) && !state.Flagged(sb.dir, c.session.Name)
+}
+
+// saved remembers what the index now names each named capture's file with, so
+// the same is not written again.
 func (sb *scrollback) saved(named []capture) {
 	for _, c := range named {
-		memo := sb.creations[c.file]
-		memo.named, memo.sum = true, c.sum
-		sb.creations[c.file] = memo
+		memo := sb.creations[c.creation]
+		*memo.of(c.screen) = c.content
+		sb.creations[c.creation] = memo
+	}
+}
+
+// screensCleared forgets the screen of each session the index names none for
+// any more, so the same screen is written again should its program return.
+func (sb *scrollback) screensCleared(back []capture) {
+	for _, c := range back {
+		memo := sb.creations[c.creation]
+		memo.screen = content{}
+		sb.creations[c.creation] = memo
 	}
 }
 
@@ -251,7 +339,7 @@ func reapable(f fs.DirEntry, named map[string]bool, at time.Time) bool {
 		info, err := f.Info()
 		return err == nil && at.Sub(info.ModTime()) >= abandonedAfter
 	}
-	return !named[f.Name()] && state.IsSessionScrollbackFile(f.Name())
+	return !named[f.Name()] && state.IsSessionCaptureFile(f.Name())
 }
 
 func removed(target string) bool {
@@ -269,8 +357,10 @@ func removed(target string) bool {
 func namedFiles(idx *sessionindex.Index) map[string]bool {
 	named := map[string]bool{}
 	for _, e := range idx.Entries() {
-		if e.ScrollbackFile != "" {
-			named[path.Base(e.ScrollbackFile)] = true
+		for _, file := range []string{e.ScrollbackFile, e.ScreenFile} {
+			if file != "" {
+				named[path.Base(file)] = true
+			}
 		}
 	}
 	return named

@@ -16,14 +16,15 @@ import (
 )
 
 // stageGone seeds an index of two live sessions and gone, whose session of
-// this boot has ended, with the flags and scrollback Portal keeps beside it.
+// this boot has ended, with the flags, scrollback and screen Portal keeps beside it.
 func stageGone(w *world) sessionindex.Entry {
 	w.t.Helper()
 	gone := backend.Session{Name: "gone", Created: w.thisBoot(0), PID: 4000}
 	entry := entryOf(gone)
-	entry.Label, entry.ScrollbackFile = "Gone", scrollbackFile(w.t, gone)
+	entry.Label, entry.ScrollbackFile, entry.ScreenFile = "Gone", scrollbackFile(w.t, gone), screenFile(w.t, gone)
 	w.seed(entryOf(w.live("api", 1)), entryOf(w.live("web", 2)), entry)
 	w.write(entry.ScrollbackFile, "gone's transcript")
+	w.write(entry.ScreenFile, "gone's screen")
 	w.raise(state.ResumePending, "gone")
 	return entry
 }
@@ -50,6 +51,9 @@ func TestPoll_DropsAnEntryMissingFromTwoPollsTenSecondsApart(t *testing.T) {
 		}
 		if _, ok := w.read(gone.ScrollbackFile); ok {
 			t.Error("gone's scrollback is kept, want it forgotten")
+		}
+		if _, ok := w.read(gone.ScreenFile); ok {
+			t.Error("gone's screen is kept, want it forgotten")
 		}
 		if up, _ := state.ResumePending.Exists(w.dir, "gone"); up {
 			t.Error("gone's resume-pending flag is raised still, want it forgotten")

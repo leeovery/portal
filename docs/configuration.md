@@ -72,6 +72,7 @@ Saved sessions and scrollback for automatic restoration on reboot. It holds:
 |---|---|
 | `sessions.json` | the session index: each session's label, directories and creation |
 | `scrollback/*.bin` | each session's saved scrollback, a file per creation |
+| `scrollback/*.screen` | the last screen of a full-screen program a session was running, for its [preview](picker.md#scrollback-preview), a file per creation |
 | `daemon.pid`, `daemon.version` | liveness markers |
 | `bootstrapped` | the record that the last bootstrap finished |
 | `zmx-dir` | the zmx directory this state belongs to; see [The zmx directory](how-it-works.md#the-zmx-directory) |
@@ -134,9 +135,9 @@ Portal writes a structured diagnostic log to `state/portal.log` (under `PORTAL_S
 
 ## Privacy
 
-Portal persists session scrollback to `~/.config/portal/state/` (override with `PORTAL_STATE_DIR`) so it can rehydrate sessions after a reboot. Files are written mode `0600`, directories `0700`.
+Portal persists session scrollback to `~/.config/portal/state/` (override with `PORTAL_STATE_DIR`) so it can rehydrate sessions after a reboot. A full-screen program's last screen is saved too, so the picker can preview it. Files are written mode `0600`, directories `0700`.
 
 - Same local-filesystem trust model as your shell history: anything visible in your terminal can end up in the saved state.
 - **No encryption at rest.** If a session displays secrets (tokens, credentials, diffs of sensitive files), they will be captured.
 - **`portal.log` records config changes verbatim.** It does not contain session scrollback, but config-mutation breadcrumbs and exec handoffs are logged as-is: a `xctl hook set --on-resume "<cmd>"` command string, a resume command discarded from the resume panel, alias values, and project paths appear in the log. Redact manually if you share it in a bug report.
-- There is no per-session opt-out: a session's scrollback is saved whenever it changes, at most once a minute.
+- There is no per-session opt-out: a session's scrollback, or its full-screen program's screen, is saved whenever it changes, at most once a minute.

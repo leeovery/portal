@@ -17,6 +17,8 @@ const (
 	pendingResumeFixture           = "sessions-pending-resume"
 	pendingResumeColourlessFixture = "sessions-pending-resume-colourless"
 	waitingTranscriptFixture       = "preview-waiting-transcript"
+	waitingScreenFixture           = "preview-waiting-screen"
+	waitingNothingSavedFixture     = "preview-waiting-nothing-saved"
 )
 
 // One session per attached × pending combination the fixture seeds.
@@ -251,7 +253,7 @@ func TestPendingResumeFixtures_SeedNoToolName(t *testing.T) {
 }
 
 func TestFixtures_WithoutPendingSessionsWireNoReader(t *testing.T) {
-	pendingBearing := []string{pendingResumeFixture, pendingResumeColourlessFixture, waitingTranscriptFixture}
+	pendingBearing := []string{pendingResumeFixture, pendingResumeColourlessFixture, waitingTranscriptFixture, waitingScreenFixture, waitingNothingSavedFixture}
 	for _, name := range buildBackedFixtureNames() {
 		if slices.Contains(pendingBearing, name) {
 			continue

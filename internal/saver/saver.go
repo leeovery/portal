@@ -1,6 +1,7 @@
 // Package saver is one poll of the saver's cycle: it keeps sessions.json in
 // step with the backend's live sessions, dropping the entries of sessions that
-// ended, and saves each session's scrollback beside its entry. Nothing here
+// ended, and saves each session's scrollback, or the last screen of the
+// full-screen program it runs, beside its entry. Nothing here
 // runs a poll; `portal state daemon` does, on a tick, and flushes once as it
 // shuts down.
 package saver
@@ -33,8 +34,9 @@ var ErrRestoring = errors.New("a restore is in progress")
 
 // Result is what a poll or a flush did, once its write to the index landed:
 // the entries it claimed, making, adopting, replacing or filling one in; the
-// entries of ended sessions it dropped; the sessions whose scrollback it saved
-// and named; and the scrollback files no entry names it removed.
+// entries of ended sessions it dropped; the sessions whose scrollback or screen
+// it saved and named; and the files in the scrollback directory no entry names
+// it removed.
 type Result struct {
 	Claimed, Dropped, Captured, Removed int
 }
@@ -91,7 +93,8 @@ func New(cfg Config) *Saver {
 // returning ErrRestoring, or can't be read, nor when the listing fails.
 // Otherwise it saves the listed sessions' scrollback, outside the commit lock,
 // then under it claims each session that answers, records where it works,
-// drops the entries of sessions that ended and names the scrollback saved.
+// drops the entries of sessions that ended, names what was saved, and names no
+// screen for a session found back on its main one.
 // What a drop or a replace dropped is forgotten before the lock goes. It
 // returns what it did, nothing when it fails.
 func (s *Saver) Poll(ctx context.Context) (Result, error) {
@@ -107,12 +110,12 @@ func (s *Saver) Poll(ctx context.Context) (Result, error) {
 	return s.commit(ctx, l, captures)
 }
 
-// Flush saves, once, the scrollback of each session the listing shows
-// answering whose history differs from the one its entry last named, for a
+// Flush saves, once, the scrollback or screen of each session the listing
+// shows answering that differs from the one its entry last named, for a
 // daemon shutting down. It asks every such session, with no limit but ctx's
 // and none of a poll's spacing, then names what it saved in one hold of the
 // commit lock whatever ctx says by then, under the rules a poll names by. It
-// claims, drops and removes nothing. It stands down as a poll does, and
+// claims, drops and removes nothing, a saved screen included. It stands down as a poll does, and
 // returns what it did, nothing when it fails.
 func (s *Saver) Flush(ctx context.Context) (Result, error) {
 	l, err := s.begin(ctx)
@@ -174,14 +177,14 @@ func (s *Saver) commit(ctx context.Context, l listing, captures []capture) (Resu
 	rule := state.ClaimRule(s.dir, s.backend.ValidateName)
 	var result Result
 	var written *sessionindex.Index
-	var named []capture
+	var named, back []capture
 	_, err := sessionindex.UpdateThen(s.dir, via, func(idx *sessionindex.Index) error {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
 		result.Claimed = s.claim(ctx, idx, l, rule)
 		drop(idx, s.drops.judge(idx, l, rule))
-		named = s.scrollback.name(idx, captures)
+		named, back = s.scrollback.name(idx, captures), s.scrollback.clearScreens(idx, captures)
 		written = idx
 		return nil
 	}, func(outcome sessionindex.Outcome) error {
@@ -190,6 +193,7 @@ func (s *Saver) commit(ctx context.Context, l listing, captures []capture) (Resu
 		}
 		s.drops.dropped(outcome.Removed, l.at)
 		s.scrollback.saved(named)
+		s.scrollback.screensCleared(back)
 		result.Dropped, result.Captured = len(outcome.Removed), len(named)
 		result.Removed = s.scrollback.clean(written, l.at)
 		return nil

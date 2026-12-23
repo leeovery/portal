@@ -69,7 +69,9 @@ func (idx *Index) Len() int { return len(idx.sessions) }
 // Entry is one session. Label is empty while the session shows its name. Dir
 // is where Portal minted the session; Cwd is where the saver last saw it. A
 // creation is CreatedAt, with PID, the process the session runs, zero where
-// none was recorded. ScrollbackFile is relative to the state directory. Owed
+// none was recorded. ScrollbackFile holds the session's saved scrollback, and
+// ScreenFile the last screen saved of a full-screen program it was running,
+// for its preview alone; each is relative to the state directory. Owed
 // marks an entry whose session ended with no saver to see it end, or whose
 // restore its helper hasn't finished, which every restore brings back and no
 // saver drops until the helper of a restore that made it has finished, or a
@@ -83,6 +85,7 @@ type Entry struct {
 	CreatedAt      time.Time `json:"created_at,omitzero"`
 	PID            int       `json:"pid,omitempty"`
 	ScrollbackFile string    `json:"scrollback_file,omitempty"`
+	ScreenFile     string    `json:"screen_file,omitempty"`
 	Owed           bool      `json:"owed,omitempty"`
 
 	// unknown holds the members this version does not model, as a JSON

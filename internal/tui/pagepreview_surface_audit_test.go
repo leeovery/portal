@@ -71,8 +71,8 @@ func TestSurfaceAudit_PreviewReadsTheWholeHistoryThroughTheSeam(t *testing.T) {
 			return true
 		})
 	}
-	if len(calls) != 1 || calls[0] != "preview_history.go:body" {
-		t.Errorf("History is called from %v, want exactly once, from previewHistory.body in preview_history.go", calls)
+	if len(calls) != 1 || calls[0] != "preview_history.go:read" {
+		t.Errorf("History is called from %v, want exactly once, from previewHistory.read in preview_history.go", calls)
 	}
 }
 

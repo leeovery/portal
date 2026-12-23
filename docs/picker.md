@@ -109,7 +109,7 @@ On the [Projects page](#projects), highlight a project and press `e` to edit it.
 
 ## Scrollback preview
 
-`Space` on the highlighted session opens a Quick Look-style preview of that session's screen and scrollback, read live from the session, so you can tell similarly-named sessions apart without attaching. While it is open it reads the session again about once a second, so it follows the session as it changes, holding the place you scrolled to. A session waiting on its [resume panel](resume.md#the-resume-panel) shows the transcript it was restored from instead, since its own screen holds only the panel. The preview is read-only: opening and closing it changes nothing about the session.
+`Space` on the highlighted session opens a Quick Look-style preview of that session's screen and scrollback, read live from the session, so you can tell similarly-named sessions apart without attaching. While it is open it reads the session again about once a second, so it follows the session as it changes, holding the place you scrolled to. The preview is read-only: opening and closing it changes nothing about the session.
 
 | Key | Action |
 |---|---|
@@ -120,10 +120,13 @@ On the [Projects page](#projects), highlight a project and press `e` to edit it.
 
 The preview shows the session's screen with up to 10,000 lines of history above it, drawn as the terminal would draw it. The frame shows the session name and a footer of key hints, styled in a cyan "peek mode" so a preview never looks like the session itself.
 
+A session waiting on its [resume panel](resume.md#the-resume-panel) shows what was saved for it before the reboot, never the panel. For a full-screen program, such as an editor, that is its last screen: one screen, with no history above it. For anything else it is the saved scrollback.
+
+- A waiting session with nothing saved renders `(nothing saved to preview)`.
 - A session that doesn't answer in time renders `(session not answering)`.
 - One whose history can't be read renders `(history unavailable)`.
 
-Each stays only until the session gives a read: the preview keeps reading, so a session that comes back to life shows in it, and a read that fails once the preview shows the session leaves what it shows as it was.
+Each stays only until there is something to show: the preview keeps reading, so a session that comes back to life shows in it, and a read that fails once the preview shows the session leaves what it shows as it was.
 
 ## Multi-select and new windows
 

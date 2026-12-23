@@ -1,6 +1,7 @@
 package sessionindex
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"strconv"
@@ -48,7 +49,7 @@ func (e nameRefusal) Unwrap() []error { return []error{ErrNameRefused, e.reason}
 // recreated under a name outside Portal is a new session and starts clean, so
 // an entry left by an earlier session of this boot is replaced. Any other
 // belongs to a session Portal created or restored, whose label, dirs,
-// scrollback and hook it must keep: one whose creation was never recorded,
+// scrollback, screen and hook it must keep: one whose creation was never recorded,
 // one saved before this boot or owed a restore and so awaiting one, and one
 // whose session Portal is restoring now. NewRule builds the rule; the zero
 // Rule can judge nothing, so a claim under it replaces no entry and can lose
@@ -306,14 +307,8 @@ func dropped(earlier Entry) string {
 	if !earlier.CreatedAt.IsZero() {
 		what += " (created " + earlier.CreatedAt.UTC().Format(time.RFC3339) + ")"
 	}
-	label, scrollback := earlier.Label, earlier.ScrollbackFile
-	if label == "" {
-		label = "none"
-	}
-	if scrollback == "" {
-		scrollback = "none"
-	}
-	return fmt.Sprintf("dropped %s, its label %q and its scrollback %q", what, label, scrollback)
+	return fmt.Sprintf("dropped %s, its label %q, its scrollback %q and its screen %q", what,
+		cmp.Or(earlier.Label, "none"), cmp.Or(earlier.ScrollbackFile, "none"), cmp.Or(earlier.ScreenFile, "none"))
 }
 
 // SameCreation reports whether the entry records the session created at

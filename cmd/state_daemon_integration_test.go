@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/portalbintest"
 	"github.com/leeovery/portal/internal/portaltest"
@@ -33,13 +34,7 @@ func TestDaemonClaimsSessionsAgainstZmx(t *testing.T) {
 		t.Fatalf("create work: %v", err)
 	}
 
-	entry, ok := awaitEntry(t, d.StateDir, "work", func(e sessionindex.Entry) bool {
-		return e.SameCreation(made.Created, made.PID)
-	})
-	if !ok {
-		t.Fatalf("the daemon never claimed work (%+v) into %s, holding %+v\n--- portal.log ---\n%s",
-			made, sessionindex.Path(d.StateDir), entry, portaltest.ReadPortalLogSafe(d.StateDir))
-	}
+	entry := awaitClaim(t, d, made)
 	if entry.PID != made.PID || entry.PID <= 0 {
 		t.Errorf("entry = %+v, want the session's pid %d", entry, made.PID)
 	}
@@ -127,14 +122,9 @@ func TestDaemonSIGTERMFlushesScrollbackAgainstZmx(t *testing.T) {
 		t.Fatalf("create work: %v", err)
 	}
 
-	// Whatever screen the first poll caught, the shell's echo or none yet.
-	entry, ok := awaitEntry(t, d.StateDir, "work", func(e sessionindex.Entry) bool {
-		return e.SameCreation(made.Created, made.PID) && e.ScrollbackFile != ""
-	})
-	if !ok {
-		t.Fatalf("the daemon never claimed work and named its scrollback, holding %+v\n--- portal.log ---\n%s",
-			entry, portaltest.ReadPortalLogSafe(d.StateDir))
-	}
+	// The poll that claims work asks for its history first, whatever screen it
+	// catches: the shell's echo, saved, or none yet, which names nothing.
+	entry := awaitClaim(t, d, made)
 
 	if err := os.WriteFile(goAhead, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -163,8 +153,8 @@ func TestDaemonSIGTERMFlushesScrollbackAgainstZmx(t *testing.T) {
 		t.Fatalf("read index: %v", err)
 	}
 	flushed, ok := idx.Lookup("work")
-	if !ok || flushed.ScrollbackFile != entry.ScrollbackFile {
-		t.Fatalf("work's entry = %+v, %v; want it still naming %s", flushed, ok, entry.ScrollbackFile)
+	if !ok || !flushed.SameCreation(made.Created, made.PID) {
+		t.Fatalf("work's entry = %+v, %v; want it kept", flushed, ok)
 	}
 	if got := scrollbackOf(d.StateDir, flushed); !strings.Contains(got, "second-screen") {
 		t.Errorf("the scrollback the index names at exit:\n%q\nwant the second screen, flushed", got)
@@ -175,6 +165,61 @@ func TestDaemonSIGTERMFlushesScrollbackAgainstZmx(t *testing.T) {
 			t.Errorf("portal.log:\n%s\nwant %q", logged, want)
 		}
 	}
+}
+
+// Whether the daemon's first poll or its shutdown flush saves the screen, it is
+// saved apart: work never drew on its main screen, so it has no transcript.
+func TestDaemonSavesAFullScreenProgramsScreenAgainstZmx(t *testing.T) {
+	d := portaltest.StartSaverDaemon(t, portalbintest.Build(t))
+	script := `printf '\033[?1049h\033[H\033[2Jfull-screen text'; while :; do sleep 1; done`
+	made, err := d.Backend.Create(t.Context(), "work", t.TempDir(), []string{"/bin/sh", "-c", script})
+	if err != nil {
+		t.Fatalf("create work: %v", err)
+	}
+	awaitClaim(t, d, made)
+	if !harnesstest.PollUntil(t, daemonSettle, 50*time.Millisecond, func() bool {
+		vt, err := d.Backend.History(t.Context(), "work", 0)
+		return err == nil && strings.Contains(string(vt), "full-screen text")
+	}) {
+		t.Fatal("work never drew its screen")
+	}
+
+	if err := d.Signal(syscall.SIGTERM); err != nil {
+		t.Fatalf("SIGTERM the daemon %d: %v", d.PID, err)
+	}
+	if !d.Exited(t, daemonSettle) {
+		t.Fatalf("the daemon %d still ran %s after its SIGTERM", d.PID, daemonSettle)
+	}
+
+	idx, err := sessionindex.Read(d.StateDir)
+	if err != nil {
+		t.Fatalf("read index: %v", err)
+	}
+	entry, _ := idx.Lookup("work")
+	path, err := state.ScreenPath(d.StateDir, entry)
+	if err != nil {
+		t.Fatalf("work's entry = %+v names no screen: %v\n--- portal.log ---\n%s", entry, err, portaltest.ReadPortalLogSafe(d.StateDir))
+	}
+	if screen, err := os.ReadFile(path); err != nil || !strings.Contains(string(screen), "full-screen text") {
+		t.Errorf("the screen the index names = %q, %v; want what work drew", screen, err)
+	}
+	if entry.ScrollbackFile != "" {
+		t.Errorf("work's entry names the scrollback %q, holding %q; want none", entry.ScrollbackFile, scrollbackOf(d.StateDir, entry))
+	}
+}
+
+// awaitClaim waits for the daemon to claim work's creation, made, and returns
+// its entry.
+func awaitClaim(t *testing.T, d *portaltest.SaverDaemon, made backend.Session) sessionindex.Entry {
+	t.Helper()
+	entry, ok := awaitEntry(t, d.StateDir, made.Name, func(e sessionindex.Entry) bool {
+		return e.SameCreation(made.Created, made.PID)
+	})
+	if !ok {
+		t.Fatalf("the daemon never claimed %s (%+v) into %s, holding %+v\n--- portal.log ---\n%s",
+			made.Name, made, sessionindex.Path(d.StateDir), entry, portaltest.ReadPortalLogSafe(d.StateDir))
+	}
+	return entry
 }
 
 // awaitEntry waits for the index in stateDir to hold an entry for name that

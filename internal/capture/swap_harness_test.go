@@ -83,6 +83,8 @@ func capturedStates() []capturedStateWant {
 		// A waiting session previews the transcript it was restored from, never
 		// its History, which holds only the resume panel's screen.
 		{fixture: "preview-waiting-transcript", present: []string{"tessera-proxy-Vb3kQw", "seeding 14 orchards", "ledger balanced at 48,310 entries"}, absent: []string{"resume panel's screen", "kubectl rollout"}},
+		{fixture: "preview-waiting-screen", present: []string{"tessera-proxy-Vb3kQw", "tidewatch", "Saltmarsh Queen"}, absent: []string{"resume panel's screen", "kubectl rollout", "seeding 14 orchards"}},
+		{fixture: "preview-waiting-nothing-saved", present: []string{"tessera-proxy-Vb3kQw", "(nothing saved to preview)"}, absent: []string{"resume panel's screen", "kubectl rollout"}},
 		{fixture: "loading-screen", page: tui.PageLoading, present: []string{"Restoring sessions", "8", "12"}},
 		{fixture: "loading-error", page: tui.PageLoading, present: []string{"✗", "Portal failed to remove the bootstrapped latch"}},
 	}

@@ -18,6 +18,7 @@ func TestCodec(t *testing.T) {
 		in := sessionindex.IndexOf([]sessionindex.Entry{
 			{Name: "dotfiles-PpaTER", Label: "dots", Dir: "/code/dotfiles", CreatedAt: time.Unix(1793000000, 0).UTC(), ScrollbackFile: "scrollback/dotfiles-PpaTER.bin"},
 			{Name: "bare"},
+			{Name: "editing-Qm2pLs", ScrollbackFile: "scrollback/editing.bin", ScreenFile: "scrollback/editing.screen"},
 			{Name: "owed-Lp4s9a", CreatedAt: time.Unix(1793001000, 0).UTC(), Owed: true},
 		})
 		in.Version, in.SavedAt = sessionindex.SchemaVersion, time.Date(2026, 11, 2, 9, 30, 0, 0, time.UTC)
@@ -35,7 +36,7 @@ func TestCodec(t *testing.T) {
 	})
 
 	t.Run("it writes the version 2 shape with RFC3339 timestamps", func(t *testing.T) {
-		idx := sessionindex.IndexOf([]sessionindex.Entry{{Name: "a", Label: "A", Dir: "/d", CreatedAt: time.Unix(1793000000, 0).UTC(), ScrollbackFile: "scrollback/a.bin"}})
+		idx := sessionindex.IndexOf([]sessionindex.Entry{{Name: "a", Label: "A", Dir: "/d", CreatedAt: time.Unix(1793000000, 0).UTC(), ScrollbackFile: "scrollback/a.bin", ScreenFile: "scrollback/a.screen"}})
 		idx.SavedAt = time.Date(2026, 11, 2, 9, 30, 0, 0, time.UTC)
 		data, err := sessionindex.Encode(idx)
 		if err != nil {
@@ -52,7 +53,7 @@ func TestCodec(t *testing.T) {
 			t.Errorf("saved_at = %v, want RFC3339", raw["saved_at"])
 		}
 		entry := raw["sessions"].([]any)[0].(map[string]any)
-		want := map[string]any{"name": "a", "label": "A", "dir": "/d", "created_at": "2026-10-26T07:33:20Z", "scrollback_file": "scrollback/a.bin"}
+		want := map[string]any{"name": "a", "label": "A", "dir": "/d", "created_at": "2026-10-26T07:33:20Z", "scrollback_file": "scrollback/a.bin", "screen_file": "scrollback/a.screen"}
 		if !reflect.DeepEqual(entry, want) {
 			t.Errorf("entry = %v, want %v", entry, want)
 		}
@@ -106,7 +107,7 @@ func TestCodec(t *testing.T) {
 		}
 	})
 
-	t.Run("an entry written before cwd and pid decodes with neither", func(t *testing.T) {
+	t.Run("an entry written before cwd, pid and screen_file decodes with none of them", func(t *testing.T) {
 		idx, err := sessionindex.Decode([]byte(`{"version":2,"sessions":[` +
 			`{"name":"a","label":"A","dir":"/d","created_at":"2026-10-26T07:33:20Z","scrollback_file":"scrollback/a.bin"}]}`))
 		if err != nil {

@@ -26,6 +26,7 @@ import (
 	"github.com/leeovery/portal/internal/saverhost"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/vtcapture"
 	"github.com/leeovery/portal/internal/zmxtest"
 )
 
@@ -229,8 +230,20 @@ func (w *bootWorld) oweBootstrap(t *testing.T) {
 	}
 }
 
+// awaitDrawn waits for name to show something, as the saver saves no blank
+// screen.
+func (w *bootWorld) awaitDrawn(t *testing.T, name string) {
+	t.Helper()
+	if !harnesstest.PollUntil(t, bootSettle, 20*time.Millisecond, func() bool {
+		vt, err := w.dir.Backend.History(t.Context(), name, 0)
+		return err == nil && !vtcapture.Blank(vt)
+	}) {
+		t.Fatalf("%s never drew anything", name)
+	}
+}
+
 // loggedOut is a world whose latch is current and whose saver, then n
-// sessions of this boot, ended, as at a logout. It returns the sessions'
+// sessions of this boot, their prompts drawn, ended, as at a logout. It returns the sessions'
 // names, in the order they were made.
 func loggedOut(t *testing.T, n int) (*bootWorld, []string) {
 	t.Helper()
@@ -239,6 +252,7 @@ func loggedOut(t *testing.T, n int) (*bootWorld, []string) {
 	var made []string
 	for range n {
 		made = append(made, w.open(t))
+		w.awaitDrawn(t, made[len(made)-1])
 	}
 	w.endSaver(t)
 	for _, name := range made {

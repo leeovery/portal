@@ -30,14 +30,11 @@ func openedPreview(t *testing.T, session string, history HistoryReader, width, h
 	return NewPreviewModel(Session{Name: session}, bodyOf(t, newPreviewHistory(history), session), width, height)
 }
 
-// bodyOf is h's body for session, read for an open that never ends.
+// bodyOf is the body h gives session, whose flags are unread, for an open that
+// never ends.
 func bodyOf(t *testing.T, h previewHistory, session string) string {
 	t.Helper()
-	body, _, ok := h.body(context.Background(), session)
-	if !ok {
-		t.Fatalf("body(%q) ok=false for an open that never ended", session)
-	}
-	return body
+	return previewSource{history: h}.body(t.Context(), session).body
 }
 
 // newTestPreview is the opened preview of session "work" whose history is vt.
@@ -145,7 +142,7 @@ func TestPreviewHistoryBody_AWedgedSessionHoldsTheReadOnlyToTheCeiling(t *testin
 }
 
 func TestPreviewHistoryRead_CarriesItsGeneration(t *testing.T) {
-	msg := newPreviewHistory(historyFake(t, "x", "work")).read(context.Background(), "work", 7)()
+	msg := New(nil, WithHistory(historyFake(t, "x", "work"))).previewRead(t.Context(), "work", 7)()
 
 	got, ok := msg.(previewBodyMsg)
 	if !ok || got.gen != 7 || got.body != "x" {
@@ -158,7 +155,7 @@ func TestPreviewHistoryRead_OfAnEndedOpenNeitherDialsNorDraws(t *testing.T) {
 	open, end := context.WithCancel(context.Background())
 	end()
 
-	msg := newPreviewHistory(fake).read(open, "work", 1)()
+	msg := New(nil, WithHistory(fake)).previewRead(open, "work", 1)()
 
 	if msg != nil {
 		t.Errorf("read of an ended open returned %#v, want no message", msg)
@@ -182,7 +179,7 @@ func (h endingHistory) History(context.Context, string, int) ([]byte, error) {
 func TestPreviewHistoryRead_AnOpenEndedDuringTheReadDrawsNothing(t *testing.T) {
 	open, end := context.WithCancel(context.Background())
 
-	if msg := newPreviewHistory(endingHistory{end: end}).read(open, "work", 1)(); msg != nil {
+	if msg := New(nil, WithHistory(endingHistory{end: end})).previewRead(open, "work", 1)(); msg != nil {
 		t.Errorf("read whose open ended mid-read returned %#v, want no message", msg)
 	}
 }

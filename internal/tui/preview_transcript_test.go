@@ -121,41 +121,121 @@ func TestPreviewOfASessionWaitingSinceTheListingShowsItsTranscript(t *testing.T)
 	}
 }
 
-func TestPreviewOfAWaitingSessionFallsBackToItsHistory(t *testing.T) {
-	cases := []struct {
-		name        string
-		transcripts TranscriptReader
-	}{
-		{"no transcript", fakeTranscripts{}},
-		{"an unreadable transcript", fakeTranscripts{err: errors.New("permission denied")}},
-		{"an empty transcript", fakeTranscripts{by: map[string]string{"alpha": ""}}},
-		{"no transcript reader", nil},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := openPreviewOn(t, waitingModel(t, tc.transcripts, "alpha"))
+// panelScreen is the History of a session drawing its resume panel, as zmx
+// gives it: the alternate screen, led by its mode.
+const panelScreen = "\x1b[?1049h\x1b[?25lresume panel\x1b[1;1H\x1b[0m"
 
-			if body := lastBodyRow(got.preview); body != "resume panel" {
+// onPanel is waitingModel with alpha's History the panel's screen as zmx gives
+// it.
+func onPanel(t *testing.T, transcripts TranscriptReader, pending PendingResumeReader) Model {
+	t.Helper()
+	sessions := []Session{{Name: "alpha"}}
+	m := modelWithSeams(t, sessions, historyFor(t, panelScreen, sessions))
+	m.transcripts, m.pendingReader = transcripts, pending
+	return m
+}
+
+func TestPreviewOfAWaitingSessionWithNothingSavedSaysSo(t *testing.T) {
+	for name, transcripts := range map[string]TranscriptReader{
+		"nothing saved":        fakeTranscripts{},
+		"an unreadable save":   fakeTranscripts{err: errors.New("permission denied")},
+		"an empty save":        fakeTranscripts{by: map[string]string{"alpha": ""}},
+		"a blank save":         fakeTranscripts{by: map[string]string{"alpha": "\x1b[1;1H\x1b[0m\x1b]7;file://example-host/srv/demo\x1b\\"}},
+		"no transcript reader": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := onPanel(t, transcripts, &pendingReaderStub{steps: [][]string{{"alpha"}}})
+
+			if body := previewBody(openPreviewOn(t, m).preview); !slices.Equal(body, []string{previewNothingSaved}) {
+				t.Errorf("body = %q, want %q", body, previewNothingSaved)
+			}
+		})
+	}
+}
+
+// The panel is raised and drawn between the read of the flag and the read of
+// the History, which is the panel.
+func TestPreviewOfASessionThatStartsWaitingDuringTheReadDropsItsHistory(t *testing.T) {
+	raisedSince := func() *pendingReaderStub { return &pendingReaderStub{steps: [][]string{{}, {"alpha"}}} }
+
+	t.Run("showing what was saved for it", func(t *testing.T) {
+		m := onPanel(t, fakeTranscripts{by: map[string]string{"alpha": "saved"}}, raisedSince())
+
+		if body := previewBody(openPreviewOn(t, m).preview); !slices.Equal(body, []string{"saved"}) {
+			t.Errorf("body = %q, want what was saved", body)
+		}
+	})
+	t.Run("or saying nothing was", func(t *testing.T) {
+		m := onPanel(t, fakeTranscripts{}, raisedSince())
+
+		if body := previewBody(openPreviewOn(t, m).preview); !slices.Equal(body, []string{previewNothingSaved}) {
+			t.Errorf("body = %q, want %q", body, previewNothingSaved)
+		}
+	})
+}
+
+// failingPending fails the reads of the flags numbered in fails, from 1, and
+// finds none raised in the others.
+type failingPending struct {
+	fails []int
+	calls int
+}
+
+func (f *failingPending) ListPendingResumeSessions() (map[string]struct{}, error) {
+	f.calls++
+	if slices.Contains(f.fails, f.calls) {
+		return nil, errors.New("permission denied")
+	}
+	return nil, nil
+}
+
+func TestPreviewOfASessionThatMayBeWaiting(t *testing.T) {
+	for name, pending := range map[string]func() PendingResumeReader{
+		"flags that can't be read":            func() PendingResumeReader { return &failingPending{fails: []int{1, 2}} },
+		"flags unreadable before the history": func() PendingResumeReader { return &failingPending{fails: []int{1}} },
+		"flags unreadable after the history":  func() PendingResumeReader { return &failingPending{fails: []int{2}} },
+		"no flag reader":                      func() PendingResumeReader { return nil },
+	} {
+		t.Run(name+": it shows no alternate screen, which may be the panel", func(t *testing.T) {
+			m := onPanel(t, fakeTranscripts{by: map[string]string{"alpha": "saved"}}, pending())
+
+			if body := previewBody(openPreviewOn(t, m).preview); !slices.Equal(body, []string{previewHistoryUnavailable}) {
+				t.Errorf("body = %q, want %q", body, previewHistoryUnavailable)
+			}
+		})
+		t.Run(name+": it shows a main screen, where the panel is never drawn", func(t *testing.T) {
+			sessions := []Session{{Name: "alpha"}}
+			m := modelWithSeams(t, sessions, historyFor(t, "\x1b[?2004h$ make", sessions))
+			m.pendingReader = pending()
+
+			if body := previewBody(openPreviewOn(t, m).preview); !slices.Equal(body, []string{"$ make"}) {
 				t.Errorf("body = %q, want the History", body)
 			}
 		})
 	}
-	t.Run("flags that can't be read", func(t *testing.T) {
-		m := waitingModel(t, fakeTranscripts{by: map[string]string{"alpha": "saved"}}, "alpha")
-		m.pendingReader = &pendingReaderStub{err: errors.New("permission denied")}
+}
 
-		if body := lastBodyRow(openPreviewOn(t, m).preview); body != "resume panel" {
-			t.Errorf("body = %q, want the History", body)
-		}
-	})
-	t.Run("no flag reader", func(t *testing.T) {
-		m := waitingModel(t, fakeTranscripts{by: map[string]string{"alpha": "saved"}}, "alpha")
-		m.pendingReader = nil
+func TestPreviewOfASessionNotWaitingShowsItsFullScreenProgram(t *testing.T) {
+	sessions := []Session{{Name: "alpha"}}
+	m := modelWithSeams(t, sessions, historyFor(t, "\x1b[?1049h\x1b[?25llive editor\x1b[1;1H\x1b[0m", sessions))
+	m.transcripts = fakeTranscripts{by: map[string]string{"alpha": "saved"}}
+	m.pendingReader = &pendingReaderStub{steps: [][]string{{}}}
 
-		if body := lastBodyRow(openPreviewOn(t, m).preview); body != "resume panel" {
-			t.Errorf("body = %q, want the History", body)
-		}
-	})
+	if body := previewBody(openPreviewOn(t, m).preview); !slices.Equal(body, []string{"live editor"}) {
+		t.Errorf("body = %q, want the program's live screen", body)
+	}
+}
+
+func TestPreviewReadFindingNothingSavedKeepsTheBodyShown(t *testing.T) {
+	m := onPanel(t, fakeTranscripts{by: map[string]string{"alpha": "saved"}}, &pendingReaderStub{steps: [][]string{{"alpha"}}})
+	m = openPreviewOn(t, m)
+	m.transcripts = fakeTranscripts{err: errors.New("the index is being replaced")}
+
+	m = landRead(t, m, m.previewRead(t.Context(), "alpha", m.previewGen))
+
+	if body := previewBody(m.preview); !slices.Equal(body, []string{"saved"}) {
+		t.Errorf("body = %q, want the body shown before the read that failed", body)
+	}
 }
 
 // endingTranscripts answers with a transcript, but ends the open it is read

@@ -190,6 +190,17 @@ func scrollbackFile(t *testing.T, s backend.Session) string {
 	return file
 }
 
+// screenFile is scrollbackFile for the last screen of a full-screen program
+// s's creation ran.
+func screenFile(t *testing.T, s backend.Session) string {
+	t.Helper()
+	file, err := state.SessionScreenFile(s.Name, s.Created, s.PID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
 // path is the file at rel in the state directory.
 func (w *world) path(rel string) string { return filepath.Join(w.dir, filepath.FromSlash(rel)) }
 

@@ -56,12 +56,13 @@ func stageForgettable(t *testing.T) (dir string, entry sessionindex.Entry, store
 	entry = sessionindex.Entry{
 		Name: forgotten, Label: "api work", CreatedAt: apiCreated, PID: 4242,
 		ScrollbackFile: scrollbackFile(t, forgotten, apiCreated, 4242),
+		ScreenFile:     screenFile(t, forgotten, apiCreated, 4242),
 	}
 	return dir, entry, store, hooksPath
 }
 
-// stageKept raises both of name's flags and writes the scrollback of its
-// creation at apiCreated.
+// stageKept raises both of name's flags and writes the scrollback and the
+// screen of its creation at apiCreated.
 func stageKept(t *testing.T, dir, name string) {
 	t.Helper()
 	for _, flag := range []state.SessionFlag{state.Hydrating, state.ResumePending} {
@@ -69,8 +70,9 @@ func stageKept(t *testing.T, dir, name string) {
 			t.Fatal(err)
 		}
 	}
-	file := scrollbackFile(t, name, apiCreated, 4242)
-	writeFile(t, filepath.Join(dir, filepath.FromSlash(file)), "transcript of "+name)
+	for _, file := range []string{scrollbackFile(t, name, apiCreated, 4242), screenFile(t, name, apiCreated, 4242)} {
+		writeFile(t, filepath.Join(dir, filepath.FromSlash(file)), "saved of "+name)
+	}
 }
 
 func writeFile(t *testing.T, path, body string) {
@@ -140,13 +142,13 @@ func assertTree(t *testing.T, dir string, want map[string]string) {
 }
 
 func TestForget(t *testing.T) {
-	t.Run("it removes the session's two flags, the scrollback its entry names, and its hook, and nothing else", func(t *testing.T) {
+	t.Run("it removes the session's two flags, the scrollback and the screen its entry names, and its hook, and nothing else", func(t *testing.T) {
 		dir, entry, store, _ := stageForgettable(t)
 		before := tree(t, dir)
 
 		state.Forget(dir, store, "cli", entry)
 
-		assertTree(t, dir, without(t, before, "hydrating/"+apiStem, "resume-pending/"+apiStem, filepath.FromSlash(entry.ScrollbackFile)))
+		assertTree(t, dir, without(t, before, "hydrating/"+apiStem, "resume-pending/"+apiStem, filepath.FromSlash(entry.ScrollbackFile), filepath.FromSlash(entry.ScreenFile)))
 		if got := hookKeys(t, store); !slices.Equal(got, []string{neighbour}) {
 			t.Errorf("hooks = %v, want %s's alone", got, neighbour)
 		}
@@ -163,7 +165,7 @@ func TestForget(t *testing.T) {
 		if got := rec.AttrString(t, "session"); got != forgotten {
 			t.Errorf("session = %q, want %q", got, forgotten)
 		}
-		if got, want := rec.AttrString(t, "detail"), "removed its hydrating flag, resume-pending flag, scrollback, resume hook"; got != want {
+		if got, want := rec.AttrString(t, "detail"), "removed its hydrating flag, resume-pending flag, scrollback, screen, resume hook"; got != want {
 			t.Errorf("detail = %q, want %q", got, want)
 		}
 		discard := sink.Records().Matching("hooks", "discard").Only(t, "the hooks store's own removal record")
@@ -211,9 +213,9 @@ func TestForget(t *testing.T) {
 		}
 	})
 
-	t.Run("an entry naming no scrollback removes no scrollback, the rest still going", func(t *testing.T) {
+	t.Run("an entry naming neither scrollback nor screen removes neither, the rest still going", func(t *testing.T) {
 		dir, entry, store, _ := stageForgettable(t)
-		entry.ScrollbackFile = ""
+		entry.ScrollbackFile, entry.ScreenFile = "", ""
 		before := tree(t, dir)
 
 		state.Forget(dir, store, "cli", entry)
@@ -224,23 +226,39 @@ func TestForget(t *testing.T) {
 		}
 	})
 
-	t.Run("an entry naming another session's scrollback keeps it, and warns", func(t *testing.T) {
-		dir, entry, store, _ := stageForgettable(t)
-		entry.ScrollbackFile = scrollbackFile(t, neighbour, apiCreated, 4242)
-		before := tree(t, dir)
-		sink := logtest.Install(t)
+	for _, tc := range []struct {
+		what string
+		// name makes entry name another session's file as its what, and returns
+		// it and the file of its own that still goes.
+		name func(t *testing.T, entry *sessionindex.Entry) (foreign, own string)
+	}{
+		{"scrollback", func(t *testing.T, entry *sessionindex.Entry) (string, string) {
+			entry.ScrollbackFile = scrollbackFile(t, neighbour, apiCreated, 4242)
+			return entry.ScrollbackFile, entry.ScreenFile
+		}},
+		{"screen", func(t *testing.T, entry *sessionindex.Entry) (string, string) {
+			entry.ScreenFile = screenFile(t, neighbour, apiCreated, 4242)
+			return entry.ScreenFile, entry.ScrollbackFile
+		}},
+	} {
+		t.Run("an entry naming another session's "+tc.what+" keeps it, and warns", func(t *testing.T) {
+			dir, entry, store, _ := stageForgettable(t)
+			foreign, own := tc.name(t, &entry)
+			before := tree(t, dir)
+			sink := logtest.Install(t)
 
-		state.Forget(dir, store, "cli", entry)
+			state.Forget(dir, store, "cli", entry)
 
-		assertTree(t, dir, without(t, before, "hydrating/"+apiStem, "resume-pending/"+apiStem))
-		rec := sink.Records().Matching("sessions", "forget").AtExactLevel(slog.LevelWarn).Only(t, "the kept scrollback's warning")
-		if got := rec.AttrString(t, "detail"); got != "kept its scrollback" {
-			t.Errorf("detail = %q, want it to name the scrollback", got)
-		}
-		if got := rec.AttrString(t, "path"); got != entry.ScrollbackFile {
-			t.Errorf("path = %q, want the file the entry named, %q", got, entry.ScrollbackFile)
-		}
-	})
+			assertTree(t, dir, without(t, before, "hydrating/"+apiStem, "resume-pending/"+apiStem, filepath.FromSlash(own)))
+			rec := sink.Records().Matching("sessions", "forget").AtExactLevel(slog.LevelWarn).Only(t, "the kept file's warning")
+			if got := rec.AttrString(t, "detail"); got != "kept its "+tc.what {
+				t.Errorf("detail = %q, want it to name the %s", got, tc.what)
+			}
+			if got := rec.AttrString(t, "path"); got != foreign {
+				t.Errorf("path = %q, want the file the entry named, %q", got, foreign)
+			}
+		})
+	}
 
 	t.Run("forgetting a name keeps everything of a name differing only in case", func(t *testing.T) {
 		dir := t.TempDir()
@@ -287,6 +305,7 @@ func TestForget(t *testing.T) {
 
 	t.Run("a removal that fails is logged and the rest still go", func(t *testing.T) {
 		dir, entry, store, _ := stageForgettable(t)
+		entry.ScreenFile = ""
 		scrollback := filepath.Join(dir, "scrollback")
 		if err := os.Chmod(scrollback, 0o500); err != nil {
 			t.Fatal(err)

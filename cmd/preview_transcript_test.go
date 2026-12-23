@@ -55,6 +55,51 @@ func TestIndexTranscripts_ReadsTheScrollbackFileTheEntryNames(t *testing.T) {
 	}
 }
 
+// blankSave is a save of a screen nothing was drawn on, as older versions
+// left.
+const blankSave = "\x1b[1;1H\x1b[0m\x1b]7;file://example-host/srv/api\x1b\\"
+
+func TestIndexTranscripts_PicksWhatToPreview(t *testing.T) {
+	const name = "api-x7Kd9a"
+	const transcript, screen = "$ make\r\nbuilt\r\n", "\x1b[?1049hthe editor's last screen"
+	foreign, err := state.SessionScreenFile("web-Qm2pLs", transcriptCreated, 4242)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, err := state.SessionScreenFile(name, transcriptCreated, 4242)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// saved holds what each file holds; a file it doesn't hold isn't there.
+	for desc, tc := range map[string]struct {
+		screenFile string
+		saved      map[string]string
+		want       string
+	}{
+		"the screen, alone, over the transcript":       {own, map[string]string{transcriptFile(t, name): transcript, own: screen}, screen},
+		"the transcript, naming no screen":             {"", map[string]string{transcriptFile(t, name): transcript, own: screen}, transcript},
+		"the transcript, the screen not there":         {own, map[string]string{transcriptFile(t, name): transcript}, transcript},
+		"the transcript, the screen blank":             {own, map[string]string{transcriptFile(t, name): transcript, own: blankSave}, transcript},
+		"the transcript, the screen another session's": {foreign, map[string]string{transcriptFile(t, name): transcript, foreign: screen}, transcript},
+		"the screen, the transcript not there":         {own, map[string]string{own: screen}, screen},
+		"nothing, neither there":                       {own, nil, ""},
+		"nothing, both blank":                          {own, map[string]string{transcriptFile(t, name): blankSave, own: blankSave}, ""},
+	} {
+		t.Run(desc, func(t *testing.T) {
+			dir := seedIndex(t, sessionindex.Entry{Name: name, CreatedAt: transcriptCreated, PID: 4242, ScrollbackFile: transcriptFile(t, name), ScreenFile: tc.screenFile})
+			for file, content := range tc.saved {
+				writeTranscript(t, dir, file, content)
+			}
+
+			got, err := indexTranscripts{dir: dir}.Transcript(name)
+
+			if string(got) != tc.want || (err != nil) != (tc.want == "") {
+				t.Errorf("Transcript = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestIndexTranscripts_HasNoneToRead(t *testing.T) {
 	file := transcriptFile(t, "api-x7Kd9a")
 	foreign := transcriptFile(t, "web-Qm2pLs")

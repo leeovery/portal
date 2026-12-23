@@ -112,13 +112,14 @@ func TestSetLabel(t *testing.T) {
 		}
 	})
 }
-func TestSetScrollbackAndRecordCwd(t *testing.T) {
+func TestSettersOfOneField(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		set   func(*sessionindex.Index, string, string)
 		field func(sessionindex.Entry) string
 	}{
 		{"SetScrollback", (*sessionindex.Index).SetScrollback, func(e sessionindex.Entry) string { return e.ScrollbackFile }},
+		{"SetScreen", (*sessionindex.Index).SetScreen, func(e sessionindex.Entry) string { return e.ScreenFile }},
 		{"RecordCwd", (*sessionindex.Index).RecordCwd, func(e sessionindex.Entry) string { return e.Cwd }},
 	} {
 		t.Run(tc.name+" sets the field of an existing entry and nothing else", func(t *testing.T) {
@@ -131,7 +132,7 @@ func TestSetScrollbackAndRecordCwd(t *testing.T) {
 			if tc.field(got) != "value" {
 				t.Errorf("entry = %+v, want the field set", got)
 			}
-			got.ScrollbackFile, got.Cwd = "", ""
+			got.ScrollbackFile, got.ScreenFile, got.Cwd = "", "", ""
 			if !sameEntry(got, kept) {
 				t.Errorf("entry = %+v, want the rest of %+v kept", got, kept)
 			}
@@ -146,6 +147,19 @@ func TestSetScrollbackAndRecordCwd(t *testing.T) {
 				t.Errorf("sessions = %+v, want only b, untouched", idx.Entries())
 			}
 		})
+	}
+}
+
+func TestClearScreen(t *testing.T) {
+	kept := sessionindex.Entry{Name: "a", Label: "Alpha", ScrollbackFile: "scrollback/a.bin"}
+	screened := kept
+	screened.ScreenFile = "scrollback/a.screen"
+	idx := sessionindex.IndexOf([]sessionindex.Entry{screened})
+
+	idx.ClearScreen("a")
+
+	if got, _ := idx.Lookup("a"); got != kept {
+		t.Errorf("entry = %+v, want %+v, its screen alone gone", got, kept)
 	}
 }
 

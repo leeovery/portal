@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Mode is a mode a capture's lead sets or resets.
@@ -71,6 +73,34 @@ func AlternateScreen(capture []byte) bool {
 	return slices.ContainsFunc(modes, func(m Mode) bool {
 		return m.Private && m.Set && slices.Contains(alternateScreenModes, m.Param)
 	})
+}
+
+// sequence is an escape sequence at the start of what is left of a capture: an
+// OSC, DCS, SOS, PM or APC string with its body and terminator, a control
+// sequence, or any other escape. One cut short runs to the capture's end.
+var sequence = regexp.MustCompile(`^\x1b(?:` +
+	`\][^\x07\x1b]*(?:\x07|\x1b\\)?` +
+	`|[PX^_][^\x1b]*(?:\x1b\\)?` +
+	`|\[[0-?]*[ -/]*[@-~]?` +
+	`|[ -/]*[0-~]?)`)
+
+// Blank reports whether capture draws no visible cell: it holds only escape
+// sequences, controls and spaces. A pen shows nothing by itself, so a row of
+// spaces is blank whatever its background. zmx gives such a capture for a
+// screen its program hasn't drawn on yet, and it counts as none.
+func Blank(capture []byte) bool {
+	for len(capture) > 0 {
+		if n := len(sequence.Find(capture)); n > 0 {
+			capture = capture[n:]
+			continue
+		}
+		r, n := utf8.DecodeRune(capture)
+		if !unicode.IsSpace(r) && !unicode.IsControl(r) {
+			return false
+		}
+		capture = capture[n:]
+	}
+	return true
 }
 
 // The parts of the closing state below that recur: a pen (SGR) and a
