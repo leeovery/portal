@@ -106,18 +106,11 @@ func rowIDOf(row list.Item) (rowID, bool) {
 }
 
 // cursorHeld reports whether a re-list keeps the sessions' cursor on its
-// session. Until the picker has settled on its opening page, a cursor on the
-// first row was put there by no one, so it stays on the first row whatever that
-// comes to show, unless a key has been pressed over it, the preview's among
-// them, or a prompt has opened on its session.
+// session. Until the picker has settled on its opening page, a cursor was put on
+// the first row by no one, so it stays there whatever that comes to show, unless
+// the user has begun or a prompt has opened on its session.
 func (m Model) cursorHeld() bool {
-	return m.defaultPageEvaluated || m.rowChosen || m.modal != modalNone || !m.cursorOnFirstSession()
-}
-
-func (m Model) cursorOnFirstSession() bool {
-	rows := m.sessionList.VisibleItems()
-	above := rows[:min(m.sessionList.Index(), len(rows))]
-	return !slices.ContainsFunc(above, func(row list.Item) bool { _, ok := row.(SessionItem); return ok })
+	return m.defaultPageEvaluated || m.begun || m.modal != modalNone
 }
 
 // moveSessionCursor puts the cursor on the session name, leaving it where it is

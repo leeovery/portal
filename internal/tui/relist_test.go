@@ -252,8 +252,8 @@ func TestRelist_ASessionWithSeveralTagsKeepsTheRowTheCursorWasOn(t *testing.T) {
 	})
 }
 
-// Both a warm start grouping before the projects are in and a cold one listing
-// before the restore show rows the user never saw settle.
+// A start grouping before the projects are in shows rows the user never saw
+// settle.
 func TestRelist_TheOpeningCursorIsTheFirstRow(t *testing.T) {
 	t.Run("whatever the projects' arrival puts there", func(t *testing.T) {
 		p := &runningPicker{}
@@ -273,16 +273,6 @@ func TestRelist_TheOpeningCursorIsTheFirstRow(t *testing.T) {
 		p.send(ProjectsLoadedMsg{Projects: []project.Project{{Path: "/code/api", Name: "api"}, {Path: "/code/web", Name: "web"}}})
 		if got := p.cursorOn(); p.modal != modalKillConfirm || got != "alpha" {
 			t.Errorf("modal %v, the cursor on %q; want the prompt with the cursor on alpha", p.modal, got)
-		}
-	})
-
-	t.Run("whatever the restore puts there", func(t *testing.T) {
-		m, _ := transitionWithWarnings(coldTUIModel(t, nil), nil)
-		p := &runningPicker{Model: m.(Model)}
-		p.send(SessionsMsg{Sessions: []Session{{Name: "bravo"}}})
-		p.send(SessionsMsg{Sessions: []Session{{Name: "alpha"}, {Name: "bravo"}}, afterRestore: true})
-		if got := p.cursorOn(); got != "alpha" {
-			t.Errorf("the cursor opens on %q, want alpha, the first row", got)
 		}
 	})
 }

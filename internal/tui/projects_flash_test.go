@@ -247,7 +247,7 @@ func TestProjectsFlash_ColdBootWarningsLandOnASizedProjectsFrame(t *testing.T) {
 	}
 	assertBand(t, interim, warningLine)
 
-	model, _ = interim.Update(SessionsMsg{})
+	model, _ = interim.Update(SessionsMsg{afterRestore: true})
 	final := model.(Model)
 	if final.ActivePage() != PageProjects {
 		t.Fatalf("route invariant: a zero-session cold boot must land on PageProjects, got %v", final.ActivePage())

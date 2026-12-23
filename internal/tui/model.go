@@ -116,6 +116,9 @@ type SessionsMsg struct {
 	Err      error
 
 	afterRestore bool
+	// beforeRestore marks the listing the loading page opened with, which
+	// nothing but that page may take.
+	beforeRestore bool
 	// actionErr is the failure of the row action this listing follows.
 	actionErr error
 }
@@ -199,9 +202,8 @@ type Model struct {
 	activePage    page
 	projectList   list.Model
 	initialFilter string
-	// initialCursor is the session the cursor lands on as the opening page
-	// settles, once its rows are in: a capture's, or the one the user has chosen
-	// meanwhile. Empty is a no-op.
+	// initialCursor is the capture-only cursor anchor, applied and cleared in
+	// evaluateDefaultPage after items ingest. Empty is a no-op.
 	initialCursor string
 	// searchForm and searchTerm describe the invocation rather than a pending
 	// action, so the landing never clears them.
@@ -410,9 +412,9 @@ type Model struct {
 	projectsLoaded       bool
 	projectsErr          error // why the last load of the projects failed, nil once one succeeds
 	defaultPageEvaluated bool
-	// rowChosen is a key pressed over the sessions' rows, so the cursor is where
-	// the user left it.
-	rowChosen bool
+	// begun is that the user has done something in the picker, so the page and
+	// the cursor are theirs, and settling moves neither (begun.go).
+	begun bool
 
 	// The two-mode (navigate/edit) immediate-persist state machine: no batch
 	// buffer and no dirty state, every element persists on exit-edit.
@@ -1050,6 +1052,10 @@ func New(lister SessionLister, opts ...Option) Model {
 	}
 	m.syncResolvedMode()
 	m.installSearchFilter()
+	if m.searchForm && m.searchTerm == "" {
+		// A term-less form opens on the filter's box, whose every key is typed.
+		filterList(&m.sessionList, "", list.Filtering)
+	}
 	m.wheel.startLost()
 	return m
 }
@@ -1503,15 +1509,12 @@ func (m *Model) evaluateDefaultPage() {
 		return
 	}
 	m.defaultPageEvaluated = true
-	if chosen, ok := m.selectedSessionItem(); ok && m.rowChosen {
-		m.initialCursor = chosen.Session.Name
-	}
-	// A preview opened meanwhile stays open: closing it is the user's.
-	if m.activePage != pagePreview {
-		m.activePage = m.openingPage()
+	opening := m.openingPage()
+	if !m.begun {
+		m.activePage = opening
 	}
 
-	m.applyInitialFilter()
+	m.applyInitialFilter(opening)
 	m.applySearchLanding()
 	m.applyInitialCursor()
 }
@@ -1530,46 +1533,51 @@ func (m Model) openingPage() page {
 }
 
 // Build wires no initial filter alongside a search form, so exactly one of the
-// two applies.
+// two applies. A term-less form's box is focused from the start.
 func (m *Model) applySearchLanding() {
-	if !m.searchForm {
-		return
+	if m.searchForm && m.searchTerm != "" {
+		m.landFilter(&m.sessionList, m.searchTerm)
 	}
-	if m.searchTerm == "" {
-		// A term-less form opens the input focused and empty, ready to type.
-		filterList(&m.sessionList, "", list.Filtering)
-	} else {
-		landFilter(&m.sessionList, m.searchTerm)
-	}
-	m.ensureSessionRowSelected()
 }
 
-// landFilter opens the picker on l filtered to text: applied, the cursor on
-// the first match, or still being typed where nothing matches.
-func landFilter(l *list.Model, text string) {
-	filterList(l, text, list.FilterApplied)
-	focusUnmatchedFilter(l)
-}
-
-func (m *Model) applyInitialFilter() {
+func (m *Model) applyInitialFilter(opening page) {
 	if m.initialFilter == "" {
 		return
 	}
-	if m.activePage != PageProjects {
-		landFilter(&m.sessionList, m.initialFilter)
-	} else {
-		landFilter(&m.projectList, m.initialFilter)
+	l := &m.sessionList
+	if opening == PageProjects {
+		l = &m.projectList
 	}
+	m.landFilter(l, m.initialFilter)
 	m.initialFilter = ""
+}
+
+// landFilter opens the picker on l filtered to text: applied, the cursor on
+// the first match, or still being typed where nothing matches. Once the user
+// has begun, it gives way to a filter of theirs, and to a cursor on a row it
+// would hide.
+func (m *Model) landFilter(l *list.Model, text string) {
+	if m.begun && l.FilterState() != list.Unfiltered {
+		return
+	}
+	held, row := l.SelectedItem(), l.Index()
+	filterList(l, text, list.FilterApplied)
+	switch at := rowOf(held, l.VisibleItems()); {
+	case !m.begun || held == nil:
+		focusUnmatchedFilter(l)
+	case at >= 0:
+		l.Select(at)
+	default:
+		l.ResetFilter()
+		syncPagination(l)
+		l.Select(row)
+	}
 }
 
 // Runs after applyInitialFilter so the cursor moves on the post-filter
 // visible set.
 func (m *Model) applyInitialCursor() {
-	if m.initialCursor == "" {
-		return
-	}
-	if m.activePage != PageProjects {
+	if m.initialCursor != "" && !m.begun {
 		m.moveSessionCursor(m.initialCursor)
 	}
 	m.initialCursor = ""
@@ -1822,10 +1830,7 @@ func (m Model) fetchSessionsCmd() tea.Cmd {
 	if m.sessionLister == nil {
 		return nil
 	}
-	return func() tea.Msg {
-		sessions, pending, err := m.readSessionList()
-		return SessionsMsg{Sessions: sessions, Pending: pending, Err: err}
-	}
+	return func() tea.Msg { return m.readListing() }
 }
 
 // ListError is the failed session listing that ended the picker before any
@@ -1840,6 +1845,9 @@ func (m Model) ListError() error {
 // page as a success would. A row action's failure flashes over the listing's,
 // being the more useful of the two.
 func (m Model) applySessionsMsg(msg SessionsMsg) (tea.Model, tea.Cmd) {
+	if msg.beforeRestore && m.activePage != PageLoading {
+		return m, nil
+	}
 	if msg.Err != nil && !m.listed {
 		m.listErr = msg.Err
 		return m, tea.Quit
@@ -1853,9 +1861,9 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, m.setFlash(failure.Error()))
 	}
 
-	// While loading, ingest but leave sessionsLoaded alone —
-	// transitionFromLoading owns the flip.
-	if m.activePage == PageLoading {
+	// Behind a loading page only the listing taken after the restore settles the
+	// picker; any before it gives rows alone.
+	if m.activePage == PageLoading || m.restoreUnlisted() && !msg.afterRestore {
 		return m, cmd
 	}
 
@@ -1870,12 +1878,35 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmd, landingCmd, detectCmd, settleCmd)
 }
 
+// restoreUnlisted reports whether the picker opened on a loading page and the
+// listing taken after its restore is still to come.
+func (m Model) restoreUnlisted() bool {
+	return m.progressReceiver != nil && !m.commandPending && !m.sessionsLoaded
+}
+
+func (m Model) readListing() SessionsMsg {
+	sessions, pending, err := m.readSessionList()
+	return SessionsMsg{Sessions: sessions, Pending: pending, Err: err}
+}
+
+func (m Model) listBeforeRestore() tea.Cmd {
+	if m.sessionLister == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		msg := m.readListing()
+		msg.beforeRestore = true
+		return msg
+	}
+}
+
 // The loading page's listing is stale: the bootstrap runs in a goroutine, so
 // Init's frame-one enumeration happened before restore created the sessions.
 func (m Model) refetchSessionsAfterRestore() tea.Cmd {
 	return func() tea.Msg {
-		sessions, pending, err := m.readSessionList()
-		return SessionsMsg{Sessions: sessions, Pending: pending, Err: err, afterRestore: true}
+		msg := m.readListing()
+		msg.afterRestore = true
+		return msg
 	}
 }
 
@@ -1948,7 +1979,7 @@ func (m Model) Init() tea.Cmd {
 		loadingPadTick := tea.Tick(LoadingMinDuration, func(time.Time) tea.Msg {
 			return LoadingMinElapsedMsg{}
 		})
-		cmds = append(cmds, m.fetchSessionsCmd(), loadingPadTick, m.loadProjects())
+		cmds = append(cmds, m.listBeforeRestore(), loadingPadTick, m.loadProjects())
 	default:
 		cmds = append(cmds, m.fetchSessionsCmd(), m.loadProjects())
 	}
@@ -2167,6 +2198,14 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 	}
 
+	before := m.posture()
+	model, cmd = m.dispatchInput(msg)
+	return begunBy(msg, before, model, cmd), cmd
+}
+
+// dispatchInput hands a message no one arm of Update takes to whatever owns the
+// keyboard and the pointer.
+func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Until the first listing opens the kill key's prompt or a taken session's
 	// modal, or finds its session gone, a key would act on rows the user hasn't
 	// seen, Enter on the wrong one: typed ahead of the modal, it is dropped.
@@ -2906,9 +2945,6 @@ func (m Model) selectedSessionItem() (SessionItem, bool) {
 }
 
 func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if _, isKey := msg.(tea.KeyPressMsg); isKey && m.sessionList.SelectedItem() != nil {
-		m.rowChosen = true
-	}
 	if m.modal != modalNone {
 		return m.updateModal(msg)
 	}
