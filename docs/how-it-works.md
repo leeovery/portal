@@ -46,6 +46,8 @@ A session running a full-screen program, such as an editor, has no scrollback to
 
 A session whose screen and history come to more than 64 MB is too large to read. The scrollback already saved for it is kept but no longer updated, and the log says `capture too large`.
 
+Saved scrollback goes with its session. Portal keeps what it has lost track of, as when a damaged `sessions.json` is moved away, for 30 days.
+
 `_portal-saver` is a session you didn't make. It hosts the daemon, and shows in a raw `zmx list`; the picker and `xctl list` hide it.
 
 ## Bootstrap and restoration
@@ -63,7 +65,7 @@ A kill in Portal is final at once. Killing a session with `k` in the picker, `Al
 A session ended outside Portal, by `zmx kill` or by exiting its program, goes the same way once the save daemon has seen it gone for about two minutes. It waits that long because a shutdown can take a while to end every session, and none of those is one you ended. Five exceptions err towards keeping it:
 
 - **Ended just before a shutdown.** A session that ends within about two minutes of the save daemon stopping, as at a shutdown, a reboot or a logout, comes back once.
-- **Three or more sessions ending within seconds of each other,** when they are at least half of those running. The daemon keeps them all, and any that ends within seconds of one it kept, as it would after a crash, and they come back after a reboot or the next time the save daemon has to be started.
+- **Three or more sessions ending within seconds of each other,** when they are at least half of those running. The daemon takes that for a crash and keeps them all, with any that ends within seconds of one it kept. `xctl doctor` lists them as [kept sessions](sessions.md#kept-sessions), `x <name>` brings one back, and the next restore brings back the rest: after a reboot or an upgrade of Portal, or the next time the save daemon has to be started. `xctl kill <name>` ends one for good.
 - **No save daemon running.** A session that ends then comes back with the next command.
 - **Closed mid-restore.** A restored session closed before Portal finished restoring it comes back within the same start, or failing that at the next restore.
 - **Scrollback that can't be replayed.** A restored session whose saved scrollback Portal couldn't replay (it says where the file is kept) is kept even once it ends, and comes back at every restore for as long as that file can't be replayed.

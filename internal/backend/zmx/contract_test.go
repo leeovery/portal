@@ -31,8 +31,8 @@ type daemonSubject struct {
 	working  []zmx.Process
 }
 
-// Backend reads a process table in which a daemon holds each refusing socket
-// held so far, so a refusal is a full backlog, never a crash, and in which
+// Backend reads a process table in which a daemon holds the socket of each
+// session held refusing so far, and none holds a crashed one's, and in which
 // each session held working runs a process of its own.
 func (s *daemonSubject) Backend() backend.Backend {
 	b := newBackend(s.t, s.dir, "PATH=/usr/bin:/bin", "ZMX_DIR="+s.dir, "ZMX_SESSION="+s.current)
@@ -65,6 +65,9 @@ func (s *daemonSubject) Hold(t *testing.T, name string, state backendtest.State)
 		s.refusing = append(s.refusing, daemonOf(100+len(s.refusing), s.dir, name))
 		s.mu.Unlock()
 		return backend.Session{Name: name}
+	case backendtest.Crashed:
+		refusing(t, s.dir, name)
+		return backend.Session{}
 	case backendtest.HangingUp:
 		serve(t, s.dir, name, hangingUp())
 		return backend.Session{Name: name}

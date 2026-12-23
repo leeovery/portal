@@ -10,11 +10,13 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
+	"github.com/leeovery/portal/internal/proctable"
 )
 
 func list(t *testing.T, b *zmx.Backend) []backend.Session {
@@ -113,6 +115,47 @@ func TestList(t *testing.T) {
 		}
 		if _, err := os.Lstat(filepath.Join(dir, "crashed")); err != nil {
 			t.Errorf("the stale socket after List: %v; only zmx removes it", err)
+		}
+	})
+
+	t.Run("it reads the process table once for every socket that refuses, and only after the last has", func(t *testing.T) {
+		dir := socketDir(t)
+		// More than it probes at once, so some are dialled only once others
+		// have refused.
+		const crashed = 100
+		for i := range crashed {
+			refusing(t, dir, fmt.Sprintf("crashed-%03d", i))
+		}
+		refusing(t, dir, "busy")
+		// The boot time is asked for once each socket has refused.
+		var refused, reads atomic.Int32
+		b := mustNew(t, zmx.Config{
+			Dir:      dir,
+			BootTime: func() (time.Time, error) { refused.Add(1); return time.Unix(0, 0), nil },
+		})
+		zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+			reads.Add(1)
+			if got := refused.Load(); got != crashed+1 {
+				t.Errorf("the process table was read once %d sockets had refused, want all %d", got, crashed+1)
+			}
+			return []zmx.Process{daemonOf(100, dir, "busy")}, nil
+		})
+
+		if got := list(t, b); len(got) != 1 || got[0] != (backend.Session{Name: "busy"}) {
+			t.Errorf("List = %+v, want busy alone, with only its name", got)
+		}
+		if got := reads.Load(); got != 1 {
+			t.Errorf("the process table was read %d times, want once", got)
+		}
+	})
+
+	t.Run("a session that doesn't answer keeps no refusing socket from being judged", func(t *testing.T) {
+		dir := socketDir(t)
+		serve(t, dir, "wedged", silent)
+		refusing(t, dir, "crashed")
+
+		if got := list(t, newBackend(t, dir)); len(got) != 1 || got[0] != (backend.Session{Name: "wedged"}) {
+			t.Errorf("List = %+v, want wedged alone, crashed left out", got)
 		}
 	})
 
@@ -319,6 +362,54 @@ func TestList(t *testing.T) {
 		}
 		if took := time.Since(start); took >= ceiling {
 			t.Errorf("List took %s, past the caller's %s deadline to its own %s ceiling", took, ceiling/4, ceiling)
+		}
+	})
+
+	for name, cause := range map[string]error{"cancelled": context.Canceled, "ended with a cause of its own": errors.New("caller gave up")} {
+		t.Run("it fails with the caller's cause when the caller's context, "+name+", ends with a refusing socket unjudged", func(t *testing.T) {
+			dir := socketDir(t)
+			refusing(t, dir, "crashed")
+			ctx, cancel := context.WithCancelCause(t.Context())
+			b := newBackend(t, dir)
+			zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+				cancel(cause)
+				return []zmx.Process{daemonOf(100, dir, "another")}, nil
+			})
+
+			if got, err := b.List(ctx); !errors.Is(err, cause) {
+				t.Errorf("List = %+v, %v; want its cause: the scan never told whether a process holds crashed", got, err)
+			}
+		})
+	}
+
+	// The scan's last process is one it can't read, so is reading again as the
+	// context ends.
+	rereading := func(t *testing.T, end func()) *zmx.Backend {
+		dir := socketDir(t)
+		refusing(t, dir, "dev")
+		b := newBackend(t, dir)
+		zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+			time.AfterFunc(20*time.Millisecond, end)
+			return []zmx.Process{{Process: proctable.Process{PID: 1000, PPID: 1, Command: "launchd-helper"}, Err: syscall.EINVAL}}, nil
+		})
+		return b
+	}
+
+	t.Run("it fails with the caller's cause when the caller's context ends with the last process being read again", func(t *testing.T) {
+		cause := errors.New("caller gave up")
+		ctx, cancel := context.WithCancelCause(t.Context())
+
+		if got, err := rereading(t, func() { cancel(cause) }).List(ctx); !errors.Is(err, cause) {
+			t.Errorf("List = %+v, %v; want its cause: the scan never told whether a process holds dev", got, err)
+		}
+	})
+
+	t.Run("it keeps a refusing socket when its ceiling comes with the last process being read again", func(t *testing.T) {
+		b := rereading(t, func() {})
+		zmx.ShortenCeilings(b, 40*time.Millisecond)
+
+		if got, err := b.List(t.Context()); err != nil || len(got) != 1 || got[0].Name != "dev" {
+			t.Errorf("List = %+v, %v; want dev, which no scan proved gone", got, err)
 		}
 	})
 

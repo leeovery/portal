@@ -139,8 +139,9 @@ func (idx *Index) setField(name, op, value string, level slog.Level, field func(
 }
 
 // Owe marks the session's entry owed a restore, reporting whether that
-// changed it. It changes only an entry the session has. Its caller is
-// restore, which a guard holds to.
+// changed it. It changes only an entry the session has. Its callers are
+// restore, with no saver running to see a session end, and the saver, with a
+// mass of them going at once, which a guard holds to.
 func (idx *Index) Owe(name string) bool {
 	i := idx.indexOf(name)
 	return i >= 0 && idx.owe(i, "")

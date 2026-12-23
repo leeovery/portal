@@ -67,6 +67,9 @@ const (
 	// Refusing turns every call away, as a daemon with a full listen backlog
 	// does.
 	Refusing
+	// Crashed is no session, only what its daemon left behind as it died: on
+	// macOS a socket that refuses, as Refusing's does.
+	Crashed
 	// HangingUp takes every call and hangs up on it without a well-formed
 	// answer.
 	HangingUp
@@ -279,6 +282,27 @@ func goneContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 			t.Errorf("List = %v, want only other", got)
 		}
 		assertGone(t, ctx, b, "gone")
+	})
+
+	t.Run("one listing tells every session whose daemon died from those not answering", func(t *testing.T) {
+		s := newSubject(t)
+		for _, held := range []struct {
+			name  string
+			state State
+		}{
+			{"a-crashed", Crashed}, {"b-refusing", Refusing}, {"c-crashed", Crashed},
+			{"d-silent", Silent}, {"e-refusing", Refusing}, {"f-working", Answering}, {"g-crashed", Crashed},
+		} {
+			s.Hold(t, held.name, held.state)
+		}
+		b, ctx := s.Backend(), t.Context()
+
+		if got, want := names(t, b), []string{"b-refusing", "d-silent", "e-refusing", "f-working"}; !slices.Equal(got, want) {
+			t.Errorf("List = %v, want %v", got, want)
+		}
+		for _, name := range []string{"a-crashed", "c-crashed", "g-crashed"} {
+			assertGone(t, ctx, b, name)
+		}
 	})
 }
 

@@ -79,7 +79,7 @@ type Backend struct {
 	hostname func() (string, error)
 	booted   func() (time.Time, error)
 	limits   ceilings
-	// processes is the process table AttachClients, unheld and EndDaemon
+	// processes is the process table AttachClients, holders and EndDaemon
 	// read.
 	processes processTable
 	// stat reads a directory WorkDir compares.

@@ -950,6 +950,45 @@ func TestBootstrapAfterZmxDaemonsDiedAgainstZmx(t *testing.T) {
 		}
 	})
 
+	t.Run("most sessions' daemons SIGKILLed at once under a running saver are kept: doctor names them, open brings one back, and an upgrade the rest", func(t *testing.T) {
+		w := newBootWorld(t)
+		w.portal(t, "list")
+		var made []string
+		for range 4 {
+			made = append(made, w.open(t))
+		}
+
+		died := made[:3]
+		for _, name := range died {
+			w.crash(t, name, syscall.SIGKILL)
+		}
+		if !harnesstest.PollUntil(t, dropSettle, 100*time.Millisecond, func() bool {
+			return !slices.ContainsFunc(died, func(name string) bool { e, held := w.entry(name); return !held || !e.Owed })
+		}) {
+			t.Fatalf("the saver never marked %v owed a restore\n--- portal.log ---\n%s", died, w.log())
+		}
+
+		// Doctor's exit code is its other checks' too.
+		diagnosis, _ := w.command("doctor").Output()
+		kept := strings.Split(string(diagnosis), "\n")
+		kept = slices.DeleteFunc(kept, func(line string) bool { return !strings.Contains(line, "kept sessions") })
+		if len(kept) != 1 || slices.ContainsFunc(died, func(name string) bool { return !strings.Contains(kept[0], name) }) {
+			t.Errorf("doctor's kept sessions = %q, want the one line naming %v\n%s", kept, died, diagnosis)
+		}
+		if out, err := w.command("open", died[0]).CombinedOutput(); err != nil {
+			t.Fatalf("portal open %s: %v\n%s\n--- portal.log ---\n%s", died[0], err, out, w.log())
+		}
+		if got, want := w.userSessions(t), slices.Sorted(slices.Values([]string{died[0], made[3]})); !slices.Equal(got, want) {
+			t.Errorf("sessions = %v, want %v, the one opened back beside the one that never died", got, want)
+		}
+
+		w.oweBootstrap(t)
+		if got, want := sortedNames(w.portal(t, "list", "--short")), slices.Sorted(slices.Values(made)); !slices.Equal(got, want) {
+			t.Errorf("portal list = %v, want %v, every session back", got, want)
+		}
+		w.awaitNoFlags(t)
+	})
+
 	// zmx kill asks the daemon over its socket, and the daemon unlinks the
 	// socket before it hangs up the session's program and exits.
 	t.Run("a zmx kill from outside Portal leaves no socket, is dropped and stays ended", func(t *testing.T) {

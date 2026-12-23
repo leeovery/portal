@@ -30,7 +30,8 @@ type unruledCaller struct{ pkg, fn string }
 // never judged, Owe would bring back a session the saver saw end, and
 // Hydrated would let a session whose helper never finished its replay be
 // dropped as a kill. Remove's callers are kill and the saver's drop of a
-// session that ended. Restored's and Owe's are restore. Hydrated's is the
+// session that ended. Restored's is restore. Owe's are restore and the saver's
+// marking of a mass vanish, which it takes for a crash. Hydrated's is the
 // hydrate helper's claim.
 var unruledCallers = map[string][]unruledCaller{
 	"Remove": {
@@ -38,7 +39,10 @@ var unruledCallers = map[string][]unruledCaller{
 		{pkg: modulePath + "/internal/saver", fn: "drop"},
 	},
 	"Restored": {{pkg: modulePath + "/internal/restore"}},
-	"Owe":      {{pkg: modulePath + "/internal/restore"}},
+	"Owe": {
+		{pkg: modulePath + "/internal/restore"},
+		{pkg: modulePath + "/internal/saver", fn: "owe"},
+	},
 	"Hydrated": {{pkg: modulePath + "/cmd", fn: "claimCreation"}},
 }
 
@@ -163,6 +167,12 @@ func claim(idx *sessionindex.Index) {
 
 import "github.com/leeovery/portal/internal/sessionindex"
 
+func owe(idx *sessionindex.Index, names []string) {
+	for _, name := range names {
+		idx.Owe(name)
+	}
+}
+
 func mark(idx *sessionindex.Index) {
 	idx.Owe("a")
 }
@@ -258,9 +268,14 @@ func elsewhere(s store, r remover) {
 			},
 		},
 		{
-			name: "it reports Owe from a package not named, the saver's among them",
+			name: "it reports Owe from a package not named",
+			pkg:  modulePath + "/cmd", src: owes,
+			want: []string{"fixture.go:7: Owe in owe", "fixture.go:12: Owe in mark"},
+		},
+		{
+			name: "it allows Owe from the saver's owe alone in internal/saver",
 			pkg:  modulePath + "/internal/saver", src: owes,
-			want: []string{"fixture.go:6: Owe in mark"},
+			want: []string{"fixture.go:12: Owe in mark"},
 		},
 		{
 			name: "it allows Owe anywhere in internal/restore",

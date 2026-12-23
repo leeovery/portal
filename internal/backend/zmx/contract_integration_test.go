@@ -61,6 +61,9 @@ func (s *zmxSubject) Hold(t *testing.T, name string, state backendtest.State) ba
 		zmxtest.StopDaemon(t, s.b, name)
 		fillBacklog(t, filepath.Join(s.b.Dir(), name))
 		return backend.Session{Name: name}
+	case backendtest.Crashed:
+		crash(t, s.b, name)
+		return backend.Session{}
 	}
 	return backend.Session{Name: name, Answered: true, Dir: realDir(t, dir)}
 }

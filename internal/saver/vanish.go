@@ -1,8 +1,6 @@
 package saver
 
 import (
-	"maps"
-	"slices"
 	"time"
 
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -26,6 +24,16 @@ const (
 // lists while a restore runs.
 type sighting struct {
 	shown, gone time.Time
+	// vanished is that it went in a mass vanish, its entry marked owed: a
+	// session found gone later may have gone with it.
+	vanished bool
+}
+
+// together reports whether the sessions of s and o could have gone within
+// vanishWithin of each other: nearer than the later was last shown after the
+// earlier was found gone, they can't have.
+func (s sighting) together(o sighting) bool {
+	return s.shown.Sub(o.gone) <= vanishWithin && o.shown.Sub(s.gone) <= vanishWithin
 }
 
 // absence is an entry whose session is missing, and the sighting it went in.
@@ -34,52 +42,48 @@ type absence struct {
 	sighting
 }
 
-// together reports whether the sessions of a and b could have gone within
-// vanishWithin of each other: nearer than the later was last shown after the
-// earlier was found gone, they can't have.
-func (a absence) together(b absence) bool {
-	return a.shown.Sub(b.gone) <= vanishWithin && b.shown.Sub(a.gone) <= vanishWithin
-}
-
-// vanished returns each of missing, the absences among sessions entries a drop
-// may remove, that belongs to a mass vanish: one of missing's own, or the one
-// held. A session that went together with one that belongs does too, since a
-// crash's sessions can be found gone over several polls. A zmx upgrade or a
-// crash ends every session at once, and the next bootstrap restores them.
-func (d *drops) vanished(missing []absence, sessions int) []absence {
-	belong := slices.Concat(slices.Collect(maps.Values(d.held)), d.masses(missing, sessions))
+// vanished names each of missing, the absences among sessions entries a drop
+// may remove, that belongs to a mass vanish: one of missing's own, or one
+// already marked owed. A session that went together with one that belongs does
+// too, since a crash's sessions can be found gone over several polls.
+func (d *drops) vanished(missing []absence, sessions int) map[string]bool {
+	belong := d.masses(missing, sessions)
+	for _, s := range d.sightings {
+		if s.vanished {
+			belong = append(belong, s)
+		}
+	}
 	in := map[string]bool{}
-	var gone []absence
 	for len(belong) > 0 {
 		one := belong[0]
 		belong = belong[1:]
 		for _, a := range missing {
 			if !in[a.entry.Name] && a.together(one) {
 				in[a.entry.Name] = true
-				gone, belong = append(gone, a), append(belong, a)
+				belong = append(belong, a.sighting)
 			}
 		}
 	}
-	return gone
+	return in
 }
 
-// masses returns the sessions of each mass vanish in missing: vanishFloor of
-// them or more, that could all have gone within vanishWithin, and at least half
-// of the sessions there until then, one gone earlier counting in neither. A
-// vanish is judged once, on the poll that finds the last of it gone: judged
-// again, sessions that went too few would become half of those left as others
-// ended.
-func (d *drops) masses(missing []absence, sessions int) []absence {
-	var all []absence
+// masses returns the sighting of each session of each mass vanish in missing:
+// vanishFloor of them or more, that could all have gone within vanishWithin,
+// and at least half of the sessions there until then, one gone earlier
+// counting in neither. A vanish is judged once, on the poll that finds the last
+// of it gone: judged again, sessions that went too few would become half of
+// those left as others ended.
+func (d *drops) masses(missing []absence, sessions int) []sighting {
+	var all []sighting
 	for _, first := range missing {
-		var gone []absence
+		var gone []sighting
 		there, news := sessions, false
 		for _, a := range missing {
 			switch {
 			case a.gone.Before(first.gone):
 				there--
 			case a.shown.Sub(first.gone) <= vanishWithin:
-				gone = append(gone, a)
+				gone = append(gone, a.sighting)
 				news = news || a.gone.After(d.lastJudged)
 			}
 		}
