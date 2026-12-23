@@ -53,6 +53,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-unsupported-null", page: tui.PageSessions, present: []string{sessionRow}, absent: []string{"No sessions yet", "unsupported terminal"}},
 		{fixture: "sessions-multi-select-preflight-abort", page: tui.PageSessions, present: []string{sessionRow, "is gone", "nothing opened"}, absent: []string{"No sessions yet"}},
 		{fixture: "sessions-burst-opening", page: tui.PageSessions, present: []string{sessionRow, "Opening 2/3"}, absent: []string{"No sessions yet"}},
+		{fixture: "sessions-startup-warnings", page: tui.PageSessions, present: []string{sessionRow, "⚠ Portal couldn't replace its save daemon", "esc dismiss", "couldn't restore 2 saved sessions"}, absent: []string{"more"}},
 		{fixture: "sessions-no-tags-signpost", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "No tags yet"}, absent: []string{"No sessions yet"}},
 		{fixture: "theme-panel-adaptive-pair", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● light", "● dark"}, absent: []string{"No sessions yet"}},
 		{fixture: "theme-panel-constant-previewing", page: tui.PageSessions, present: []string{sessionRow, "Themes", "●"}, absent: []string{"No sessions yet", "● light", "● dark"}},

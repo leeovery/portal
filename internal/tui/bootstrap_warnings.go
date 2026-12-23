@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/leeovery/portal/internal/warning"
 )
@@ -19,23 +22,114 @@ func WriteBootstrapWarnings(w io.Writer, warnings []BootstrapWarning) {
 
 // The loading page hands its warnings to the picker's notice band rather than to
 // stderr, which a live alt-screen would lose. They stay there until Esc
-// dismisses them, any flash shown over them meanwhile, and one never dismissed
-// is still owed at teardown.
+// dismisses them, any flash shown over them meanwhile, and are still owed at
+// teardown unless that Esc came with the whole of them on screen.
 func (m *Model) dismissStartupWarnings() {
+	if fitted, _ := m.fittedStartupWarnings(); fitted.cut {
+		m.pendingBootstrapWarnings = slices.Concat(m.bufferedWarnings, m.pendingBootstrapWarnings)
+	}
 	m.bufferedWarnings = nil
 	m.resyncPageLayouts()
 }
 
+// WithInitialStartupWarnings seeds what a bootstrap behind the loading page
+// left for the notice band.
+func WithInitialStartupWarnings(warnings []BootstrapWarning) Option {
+	return func(m *Model) { m.bufferedWarnings = warnings }
+}
+
 func (m Model) startupWarningsClaim() (role noticeBandRole, message string, ok bool) {
-	if m.activePage == PageLoading {
-		return bandWarning, "", false
+	if _, ok := m.fittedStartupWarnings(); !ok {
+		return bandStartup, "", false
 	}
-	var lines []string
+	var texts []string
 	for _, w := range m.bufferedWarnings {
-		lines = append(lines, w.Lines...)
+		texts = append(texts, warningText(w))
 	}
-	message = strings.Join(lines, "\n")
-	return bandWarning, message, message != ""
+	return bandStartup, strings.Join(texts, "\n"), true
+}
+
+func warningText(w BootstrapWarning) string { return strings.Join(w.Lines, "\n") }
+
+// fittedWarnings is the start-up warnings as the notice band draws them.
+type fittedWarnings struct {
+	rows []string
+	hint string
+	// cut is that some of the warnings' text is not among rows.
+	cut bool
+}
+
+// fittedStartupWarnings fits the warnings to the rows a band that stays may
+// take, false where there are none to show or no room to read one, which leaves
+// them to the teardown.
+func (m Model) fittedStartupWarnings() (fittedWarnings, bool) {
+	warnings := m.bufferedWarnings
+	if m.activePage == PageLoading || len(warnings) == 0 {
+		return fittedWarnings{}, false
+	}
+	rows, width := m.stayingBandRows()-1, noticeBandTextWidth(bandStartup, m.contentWidth())
+	if rows < 1 || width-hintColumn(len(warnings)-1, width) < readableWarning {
+		return fittedWarnings{}, false
+	}
+	return fitWarnings(warnings, width, rows), true
+}
+
+// readableWarning is the least width a warning's words can be read at.
+const readableWarning = 16
+
+// fitWarnings shows as many of warnings as fit rows of width whole, and says
+// how many more there are; a first that doesn't fit alone is cut, marked "…".
+func fitWarnings(warnings []BootstrapWarning, width, rows int) fittedWarnings {
+	shown, cut := wholeWarnings(warnings, width-hintColumn(0, width), rows)
+	if len(shown) == len(warnings) {
+		return fittedWarnings{rows: slices.Concat(shown...), hint: startupHint(0, width), cut: cut}
+	}
+	// The hint grows by its count, so the text is wrapped again beside it.
+	shown, _ = wholeWarnings(warnings, width-hintColumn(len(warnings)-1, width), rows)
+	return fittedWarnings{rows: slices.Concat(shown...), hint: startupHint(len(warnings)-len(shown), width), cut: true}
+}
+
+// wholeWarnings wraps the warnings that fit rows of width, one after the other.
+// The first always shows: its lines run together where that fits them, and cut
+// to rows where it doesn't, which cut reports.
+func wholeWarnings(warnings []BootstrapWarning, width, rows int) (shown [][]string, cut bool) {
+	for i, w := range warnings {
+		wrapped := wrappedRows(warningText(w), width)
+		if i == 0 && len(wrapped) > rows {
+			wrapped = wrappedRows(strings.Join(w.Lines, " "), width)
+			cut = len(wrapped) > rows
+		}
+		if i > 0 && len(wrapped) > rows {
+			break
+		}
+		texts := capRows(wrapped, width, rows, "…")
+		shown = append(shown, texts)
+		rows -= len(texts)
+	}
+	return shown, cut
+}
+
+// startupHint names the key that dismisses the warnings, and how many more
+// there are than show, in as few words as a narrow band has room for.
+func startupHint(more, width int) string {
+	dismiss, others := "esc dismiss", " more"
+	if width < narrowStartupBand {
+		dismiss, others = "esc", ""
+	}
+	if more == 0 {
+		return dismiss
+	}
+	return fmt.Sprintf("+%d%s%s%s", more, others, footerEntrySeparator, dismiss)
+}
+
+// narrowStartupBand is the text width under which the long hint would leave the
+// warnings less than about half the band.
+const narrowStartupBand = 48
+
+// hintColumn is the width the hint takes from the text beside it, their gap
+// included.
+func hintColumn(more, width int) int {
+	return ansi.StringWidth(startupHint(more, width)) + 2
 }
 
 // clearNotice takes down what the notice band shows, as key asks: any

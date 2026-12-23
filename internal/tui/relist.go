@@ -1,19 +1,45 @@
 package tui
 
 import (
+	"slices"
+
 	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
 )
 
-// relist gives l its items again, any filter applied to them at once, and
-// keeps the cursor on the row held picks out, wherever it now is. With no such
-// row the cursor keeps its place, or takes the last row where there are fewer.
-func relist(l *list.Model, items []list.Item, held func(list.Item) bool) {
-	was := l.Index()
+// relist gives l its items again, any filter applied to them at once. hold
+// keeps the cursor on the row it was on, wherever that now is, or, with that
+// row gone, on the nearest after it still there, else the last. Without hold,
+// or with the filter still being typed, no one has chosen a row, so the cursor
+// goes to the first.
+func relist(l *list.Model, items []list.Item, hold bool) {
+	var held []list.Item
+	if hold && !l.SettingFilter() {
+		rows := l.VisibleItems()
+		held = rows[min(l.Index(), len(rows)):]
+	}
 	setFiltered(l, items)
 	focusUnmatchedFilter(l)
-	if row := rowToHold(l.VisibleItems(), was, held); row >= 0 {
-		l.Select(row)
+	l.Select(max(rowToHold(held, l.VisibleItems()), 0))
+}
+
+// updateList hands msg to l. Where that changes the filter's text, l's matches
+// follow there and then, the cursor on the first; but an applied filter cleared
+// leaves the cursor on the row it was on.
+func updateList(l *list.Model, msg tea.Msg) tea.Cmd {
+	query, typing, row := l.FilterValue(), l.SettingFilter(), l.GlobalIndex()
+	updated, cmd := l.Update(msg)
+	*l = updated
+	if l.FilterValue() == query {
+		syncPagination(l)
+		return cmd
 	}
+	setFiltered(l, l.Items())
+	if typing {
+		row = 0
+	}
+	l.Select(row)
+	return cmd
 }
 
 // setFiltered gives l items and runs its filter over them there and then.
@@ -37,74 +63,70 @@ func focusUnmatchedFilter(l *list.Model) {
 	}
 }
 
-// rowToHold is the row held picks out nearest the row was, since a session with
-// several tags has a row under each; with none, was itself or the last row; -1
-// where there are no rows.
-func rowToHold(rows []list.Item, was int, held func(list.Item) bool) int {
-	nearest := -1
-	for i, row := range rows {
-		if held(row) && (nearest < 0 || distance(i, was) < distance(nearest, was)) {
-			nearest = i
+// rowToHold is where the first of held still among rows is, else the last of
+// rows; -1 with nothing held, or no rows.
+func rowToHold(held, rows []list.Item) int {
+	if len(held) == 0 {
+		return -1
+	}
+	for _, row := range held {
+		if i := rowOf(row, rows); i >= 0 {
+			return i
 		}
 	}
-	if nearest >= 0 {
-		return nearest
-	}
-	return min(was, len(rows)-1)
+	return len(rows) - 1
 }
 
-func distance(a, b int) int {
-	return max(a-b, b-a)
-}
-
-func isSessionRow(name string) func(list.Item) bool {
-	return func(row list.Item) bool {
-		si, ok := row.(SessionItem)
-		return ok && si.Session.Name == name
-	}
-}
-
-func isProjectRow(path string) func(list.Item) bool {
-	return func(row list.Item) bool {
-		pi, ok := row.(ProjectItem)
-		return ok && pi.Project.Path == path
-	}
-}
-
-// heldSession is the session a re-list keeps the cursor on, "" for none. Until
-// the picker has settled on its opening page, a cursor on the first row was put
-// there by no one, so it stays on the first row whatever that comes to show,
-// unless a prompt opened on its session.
-func (m Model) heldSession() string {
-	si, ok := m.selectedSessionItem()
+// rowOf is where row is among rows, -1 where it isn't. A session with several
+// tags has a row under each, so its own row comes before its others.
+func rowOf(row list.Item, rows []list.Item) int {
+	id, ok := rowIDOf(row)
 	if !ok {
-		return ""
+		return -1
 	}
-	if !m.defaultPageEvaluated && m.modal == modalNone && m.cursorOnFirstSession() {
-		return ""
+	if i := slices.IndexFunc(rows, func(r list.Item) bool { rid, _ := rowIDOf(r); return rid == id }); i >= 0 {
+		return i
 	}
-	return si.Session.Name
+	return slices.IndexFunc(rows, func(r list.Item) bool { rid, _ := rowIDOf(r); return rid.subject == id.subject })
+}
+
+// rowID is what a row stands for across re-lists: a session, by name, under
+// its group, or a project, by path.
+type rowID struct{ subject, group string }
+
+// rowIDOf reports false for a group's heading, which the cursor never rests on.
+func rowIDOf(row list.Item) (rowID, bool) {
+	switch row := row.(type) {
+	case SessionItem:
+		return rowID{subject: row.Session.Name, group: row.GroupKey}, true
+	case ProjectItem:
+		return rowID{subject: row.Project.Path}, true
+	}
+	return rowID{}, false
+}
+
+// cursorHeld reports whether a re-list keeps the sessions' cursor on its
+// session. Until the picker has settled on its opening page, a cursor on the
+// first row was put there by no one, so it stays on the first row whatever that
+// comes to show, unless a key has been pressed over it, the preview's among
+// them, or a prompt has opened on its session.
+func (m Model) cursorHeld() bool {
+	return m.defaultPageEvaluated || m.rowChosen || m.modal != modalNone || !m.cursorOnFirstSession()
 }
 
 func (m Model) cursorOnFirstSession() bool {
-	for _, row := range m.sessionList.VisibleItems()[:m.sessionList.Index()] {
-		if _, ok := row.(SessionItem); ok {
-			return false
-		}
-	}
-	return true
-}
-
-func (m Model) heldProject() string {
-	pi, _ := m.selectedProjectItem()
-	return pi.Project.Path
+	rows := m.sessionList.VisibleItems()
+	above := rows[:min(m.sessionList.Index(), len(rows))]
+	return !slices.ContainsFunc(above, func(row list.Item) bool { _, ok := row.(SessionItem); return ok })
 }
 
 // moveSessionCursor puts the cursor on the session name, leaving it where it is
-// when no row shows it.
+// when it is there already, on whichever of its rows, or no row shows it.
 func (m *Model) moveSessionCursor(name string) {
-	rows := m.sessionList.VisibleItems()
-	if i := rowToHold(rows, m.sessionList.Index(), isSessionRow(name)); i >= 0 {
+	if si, ok := m.selectedSessionItem(); ok && si.Session.Name == name {
+		return
+	}
+	if i := rowOf(SessionItem{Session: Session{Name: name}}, m.sessionList.VisibleItems()); i >= 0 {
 		m.sessionList.Select(i)
 	}
 }

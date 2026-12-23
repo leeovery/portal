@@ -137,7 +137,7 @@ A state directory that can't be resolved also fails the `state's zmx dir` line, 
 
 ## Messages as Portal starts
 
-The first command after a reboot, or any that finds the saver gone, starts the saver and restores your sessions. A problem on the way is either a warning, and Portal carries on, or a stop. A command prints both on stderr. The picker shows a warning in a band above its list until you press `Esc`, or prints it on stderr as it closes if you never do. It shows a stop on its loading page, or on stderr if it hadn't opened yet.
+The first command after a reboot, or any that finds the saver gone, starts the saver and restores your sessions. A problem on the way is either a warning, and Portal carries on, or a stop. A command prints both on stderr. The picker shows a warning in a band above its list until you press `Esc`. On a short screen the band shows what fits and counts the rest. As the picker closes, it prints on stderr whatever you hadn't seen whole and dismissed. It shows a stop on its loading page, or on stderr if it hadn't opened yet.
 
 A command that says `Waiting for another Portal to finish starting…` needs nothing from you: two started at once, and it takes its turn.
 

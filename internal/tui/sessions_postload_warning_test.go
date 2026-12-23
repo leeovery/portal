@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/project"
 )
 
 type postloadStubLister struct{ sessions []Session }
@@ -43,8 +45,8 @@ func TestColdTUIWarnings_SurfaceAsPostLoadNoticeBand(t *testing.T) {
 	if !ok {
 		t.Fatal("expected a notice band to own the slot post-transition; got none")
 	}
-	if role != bandWarning {
-		t.Errorf("post-load warning band role = %v, want bandWarning (orange/warning)", role)
+	if role != bandStartup {
+		t.Errorf("post-load warning band role = %v, want bandStartup (orange/warning)", role)
 	}
 	if !strings.Contains(message, "saver is down") {
 		t.Errorf("band message = %q, want it to carry the warning line", message)
@@ -66,8 +68,8 @@ func TestColdTUIWarnings_SurfaceWhenMinElapsedArmTransitions(t *testing.T) {
 		t.Fatalf("expected transition to PageSessions; got page %d", m.ActivePage())
 	}
 	role, _, ok := m.activeNoticeBand()
-	if !ok || role != bandWarning {
-		t.Errorf("min-elapsed-arm transition band role = %v ok = %v, want bandWarning true", role, ok)
+	if !ok || role != bandStartup {
+		t.Errorf("min-elapsed-arm transition band role = %v ok = %v, want bandStartup true", role, ok)
 	}
 }
 
@@ -221,4 +223,76 @@ func TestColdTUIWarnings_BestEffortStepDoesNotAbortBoot(t *testing.T) {
 	if _, _, ok := m.activeNoticeBand(); !ok {
 		t.Error("the soft warning must surface as a post-load notice band")
 	}
+}
+
+func twoLongWarnings() []BootstrapWarning {
+	return []BootstrapWarning{
+		{Lines: []string{"the saver is down, so nothing is saved.", "Run `portal doctor` for details."}},
+		{Lines: []string{"2 sessions weren't restored.", "Check the log."}},
+	}
+}
+
+func warnedAt(t *testing.T, w, h int) Model {
+	t.Helper()
+	sessions := []Session{{Name: "alpha"}, {Name: "bravo"}, {Name: "carol"}}
+	model, _ := transitionWithWarnings(coldTUIModel(t, sessions), twoLongWarnings())
+	projects := []project.Project{{Path: "/code/api", Name: "api"}, {Path: "/code/web", Name: "web"}}
+	return resizedTo(t, ingestLanding(t, model.(Model), sessions, projects), w, h)
+}
+
+func TestColdTUIWarnings_FitThePageAndSayHowToDismissThem(t *testing.T) {
+	for _, page := range []string{"sessions", "projects"} {
+		t.Run("cut on a short "+page+" page, saying how many more there are", func(t *testing.T) {
+			m := warnedAt(t, 138, 15)
+			rows, footer := []string{"alpha", "bravo"}, "attach"
+			if page == "projects" {
+				m, _ = pressKeys(m, keyRune('x'))
+				rows, footer = []string{"api"}, "new session"
+			}
+			view := ansi.Strip(m.View().Content)
+			for _, want := range append(rows, footer, "the saver is down", "+1 more · esc dismiss") {
+				if !strings.Contains(view, want) {
+					t.Errorf("the page lacks %q:\n%s", want, view)
+				}
+			}
+			if got := strings.Count(view, "\n") + 1; got != 15 {
+				t.Errorf("the page draws %d rows, want 15", got)
+			}
+		})
+	}
+
+	t.Run("whole where there is room", func(t *testing.T) {
+		view := ansi.Strip(warnedAt(t, 100, 30).View().Content)
+		if !strings.Contains(view, "Check the log.") || !strings.Contains(view, "esc dismiss") || strings.Contains(view, "more ·") {
+			t.Errorf("want both warnings whole, and Esc named:\n%s", view)
+		}
+	})
+
+	t.Run("one too long for its row ends in an ellipsis", func(t *testing.T) {
+		m := warnedAt(t, 60, 15)
+		if view := ansi.Strip(m.View().Content); !strings.Contains(view, "…") || !strings.Contains(view, "esc") {
+			t.Errorf("want the cut marked, and Esc named:\n%s", view)
+		}
+	})
+}
+
+func TestColdTUIWarnings_DismissedOnesAreOwedUnlessTheyShowedWhole(t *testing.T) {
+	for name, tt := range map[string]struct{ h, owed int }{"shown whole": {30, 0}, "shown cut": {15, 2}} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := pressKeys(warnedAt(t, 138, tt.h), keyEsc)
+			assertBand(t, m, "")
+			if got := len(m.WarningsOwedAtTeardown()); got != tt.owed {
+				t.Errorf("%d warnings owed at teardown, want %d", got, tt.owed)
+			}
+		})
+	}
+
+	t.Run("with no room to show any, Esc is the page's own and they are owed", func(t *testing.T) {
+		m := warnedAt(t, 138, 10)
+		assertBand(t, m, "")
+		m, cmd := pressKeys(m, keyEsc)
+		if !quits(cmd) || len(m.WarningsOwedAtTeardown()) != 2 {
+			t.Errorf("quit %v, %d owed; want Esc to quit and both owed", quits(cmd), len(m.WarningsOwedAtTeardown()))
+		}
+	})
 }

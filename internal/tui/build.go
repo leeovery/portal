@@ -141,6 +141,8 @@ type CaptureSeeds struct {
 	// TakenEnded lands the taken modal as it shows once its session has
 	// ended.
 	TakenEnded bool
+	// StartupWarnings are those a bootstrap behind the loading page left.
+	StartupWarnings []BootstrapWarning
 }
 
 func Build(deps Deps) Model {
@@ -228,6 +230,7 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithInitialGoneFlagged(deps.Capture.GoneFlagged))
 	opts = append(opts, WithInitialBurstOpening(deps.Capture.BurstOpening[0], deps.Capture.BurstOpening[1]))
 	opts = append(opts, WithInitialTakenEnded(deps.Capture.TakenEnded))
+	opts = append(opts, WithInitialStartupWarnings(deps.Capture.StartupWarnings))
 
 	m := New(deps.Lister, opts...)
 	if len(deps.Command) > 0 {

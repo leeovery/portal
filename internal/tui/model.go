@@ -199,8 +199,9 @@ type Model struct {
 	activePage    page
 	projectList   list.Model
 	initialFilter string
-	// initialCursor is the capture-only cursor anchor, applied and cleared in
-	// evaluateDefaultPage after items ingest. Empty is a no-op.
+	// initialCursor is the session the cursor lands on as the opening page
+	// settles, once its rows are in: a capture's, or the one the user has chosen
+	// meanwhile. Empty is a no-op.
 	initialCursor string
 	// searchForm and searchTerm describe the invocation rather than a pending
 	// action, so the landing never clears them.
@@ -409,6 +410,9 @@ type Model struct {
 	projectsLoaded       bool
 	projectsErr          error // why the last load of the projects failed, nil once one succeeds
 	defaultPageEvaluated bool
+	// rowChosen is a key pressed over the sessions' rows, so the cursor is where
+	// the user left it.
+	rowChosen bool
 
 	// The two-mode (navigate/edit) immediate-persist state machine: no batch
 	// buffer and no dirty state, every element persists on exit-edit.
@@ -555,10 +559,10 @@ func (m Model) PendingBootstrapWarnings() []BootstrapWarning {
 }
 
 // WarningsOwedAtTeardown is the set the teardown still owes the terminal:
-// everything the user hasn't dismissed, whichever exit this was. Each field is
-// emptied by whoever is done with it — the buffer by the Esc that dismisses the
-// notice band showing it, the staged set by a loading gate folding it into the
-// buffer.
+// everything the user hasn't seen whole and dismissed, whichever exit this was.
+// The buffer is emptied by the Esc that dismisses the notice band showing it,
+// into the staged set where the band had cut it, and the staged set by a loading
+// gate folding it into the buffer.
 func (m Model) WarningsOwedAtTeardown() []BootstrapWarning {
 	return slices.Concat(m.bufferedWarnings, m.pendingBootstrapWarnings)
 }
@@ -1276,20 +1280,6 @@ func filterList(l *list.Model, text string, state list.FilterState) {
 	syncPagination(l)
 }
 
-// updateList hands msg to l, its matches and pagination following a filter it
-// changed there and then.
-func updateList(l *list.Model, msg tea.Msg) tea.Cmd {
-	query := l.FilterValue()
-	updated, cmd := l.Update(msg)
-	*l = updated
-	if l.FilterState() == list.Filtering && l.FilterValue() != query {
-		setFiltered(l, l.Items())
-		return cmd
-	}
-	syncPagination(l)
-	return cmd
-}
-
 // Owns the Sessions height budget: header, footer and any active notice band are
 // reserved here as counted rows, so the composed view never overflows termH.
 // Each reserve resolves against the same width as this size-apply.
@@ -1467,7 +1457,7 @@ func (m *Model) rebuildSessionList() {
 	if m.searchItems != nil {
 		m.searchItems.set(items)
 	}
-	relist(&m.sessionList, items, isSessionRow(m.heldSession()))
+	relist(&m.sessionList, items, m.cursorHeld())
 
 	m.setSessionListTitle()
 
@@ -1513,21 +1503,30 @@ func (m *Model) evaluateDefaultPage() {
 		return
 	}
 	m.defaultPageEvaluated = true
-	if m.commandPending {
-		m.activePage = PageProjects
-	} else if m.searchForm {
-		// A search is session-domain by declaration: a term matching nothing,
-		// and a machine with no live sessions, still land on Sessions.
-		m.activePage = PageSessions
-	} else if len(m.sessionList.Items()) > 0 {
-		m.activePage = PageSessions
-	} else {
-		m.activePage = PageProjects
+	if chosen, ok := m.selectedSessionItem(); ok && m.rowChosen {
+		m.initialCursor = chosen.Session.Name
+	}
+	// A preview opened meanwhile stays open: closing it is the user's.
+	if m.activePage != pagePreview {
+		m.activePage = m.openingPage()
 	}
 
 	m.applyInitialFilter()
 	m.applySearchLanding()
 	m.applyInitialCursor()
+}
+
+func (m Model) openingPage() page {
+	switch {
+	case m.commandPending:
+		return PageProjects
+	// A search is session-domain by declaration: a term matching nothing, and a
+	// machine with no live sessions, still land on Sessions.
+	case m.searchForm || len(m.sessionList.Items()) > 0:
+		return PageSessions
+	default:
+		return PageProjects
+	}
 }
 
 // Build wires no initial filter alongside a search form, so exactly one of the
@@ -1556,7 +1555,7 @@ func (m *Model) applyInitialFilter() {
 	if m.initialFilter == "" {
 		return
 	}
-	if m.activePage == PageSessions && !m.commandPending {
+	if m.activePage != PageProjects {
 		landFilter(&m.sessionList, m.initialFilter)
 	} else {
 		landFilter(&m.projectList, m.initialFilter)
@@ -1570,7 +1569,7 @@ func (m *Model) applyInitialCursor() {
 	if m.initialCursor == "" {
 		return
 	}
-	if m.activePage == PageSessions {
+	if m.activePage != PageProjects {
 		m.moveSessionCursor(m.initialCursor)
 	}
 	m.initialCursor = ""
@@ -1794,7 +1793,7 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case msg.Err == nil:
 		m.setProjects(msg.Projects)
-		relist(&m.projectList, ProjectsToListItems(msg.Projects), isProjectRow(m.heldProject()))
+		relist(&m.projectList, ProjectsToListItems(msg.Projects), true)
 		if m.termWidth > 0 || m.termHeight > 0 {
 			m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 		}
@@ -2907,6 +2906,9 @@ func (m Model) selectedSessionItem() (SessionItem, bool) {
 }
 
 func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, isKey := msg.(tea.KeyPressMsg); isKey && m.sessionList.SelectedItem() != nil {
+		m.rowChosen = true
+	}
 	if m.modal != modalNone {
 		return m.updateModal(msg)
 	}
@@ -3466,6 +3468,21 @@ func insetWindowSizeMsg(msg tea.Msg, contentW, contentH int) tea.Msg {
 func (m Model) contentHeight() int {
 	_, h := m.termDims()
 	return insetRegion(h, Vinset)
+}
+
+// listFloor is the least height a page's list is worth drawing at: its title
+// and a blank, a group's heading over a session or a project's two lines, and a
+// blank over the pagination dots.
+const listFloor = 6
+
+// stayingBandRows is how many rows a band that stays may take, its own blank
+// among them, so either page keeps its footer, its list's floor, and at least
+// half of the rows the two share.
+func (m Model) stayingBandRows() int {
+	width := m.contentWidth()
+	footer := max(m.sessionFooterHeight(width), m.projectFooterHeight(width))
+	shared := m.contentHeight() - m.headerHeight(width) - footer
+	return min(shared-listFloor, shared/2)
 }
 
 // The last layer over the composed page, bar the theme slide-over, which is

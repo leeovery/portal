@@ -25,6 +25,9 @@ const (
 	bandSuccess
 	bandInfo
 	bandCommand
+	// bandStartup is bandWarning cut to the page's height and naming the key
+	// that dismisses it, since it stays until then.
+	bandStartup
 )
 
 const commandBandCaret = "▸"
@@ -37,7 +40,7 @@ const stagedMintBandText = "Finishing startup — your pick will run when it's d
 
 func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
 	switch r {
-	case bandWarning:
+	case bandWarning, bandStartup:
 		return th.AccentAttention
 	case bandSuccess:
 		return th.StatePositive
@@ -58,7 +61,7 @@ func (r noticeBandRole) tintToken(th theme.Theme) theme.Token {
 
 func (r noticeBandRole) statusGlyph() string {
 	switch r {
-	case bandWarning:
+	case bandWarning, bandStartup:
 		return flashWarningGlyph
 	case bandSuccess:
 		return flashSuccessGlyph
@@ -104,6 +107,27 @@ func newBandBase(role noticeBandRole, th theme.Theme, colourless bool) bandBase 
 // The result is multi-line when the message does not fit the width left after
 // the prefix, so a caller budgeting rows must measure the rendered height.
 func renderNoticeBand(role noticeBandRole, message string, onBandText theme.Token, width int, th theme.Theme, colourless bool) string {
+	rows := wrappedLines(message, noticeBandTextWidth(role, width))
+	return renderNoticeBandRows(role, rows, "", onBandText, width, th, colourless)
+}
+
+// noticeBandTextWidth is the width a band's text wraps to, after its prefix. A
+// pathologically narrow band degrades to a 1-cell column so the bar still
+// renders.
+func noticeBandTextWidth(role noticeBandRole, width int) int {
+	return max(headerWidthOrFallback(width)-noticeBandPrefixWidth(role), 1)
+}
+
+func noticeBandPrefixWidth(role noticeBandRole) int {
+	width := lipgloss.Width(noticeBarGlyph) + 1
+	if glyph := role.statusGlyph(); glyph != "" {
+		width += lipgloss.Width(glyph) + 1
+	}
+	return width
+}
+
+// hint sits at the right end of the first row, whose text leaves it room.
+func renderNoticeBandRows(role noticeBandRole, rows []string, hint string, onBandText theme.Token, width int, th theme.Theme, colourless bool) string {
 	w := headerWidthOrFallback(width)
 	base := newBandBase(role, th, colourless)
 	tint := base.tint
@@ -112,14 +136,7 @@ func renderNoticeBand(role noticeBandRole, message string, onBandText theme.Toke
 	fg := noticeBandFgStyle(onBandText, tint, th, colourless)
 
 	glyph := role.statusGlyph()
-	prefixWidth := lipgloss.Width(noticeBarGlyph) + 1
-	if glyph != "" {
-		prefixWidth += lipgloss.Width(glyph) + 1
-	}
-
-	// A pathologically narrow band degrades to a 1-cell column so the bar still renders.
-	avail := max(w-prefixWidth, 1)
-	wrapped := wrappedLines(message, avail)
+	prefixWidth := noticeBandPrefixWidth(role)
 
 	barGapWidth := lipgloss.Width(noticeBarGlyph) + 1
 	var contIndent string
@@ -127,8 +144,8 @@ func renderNoticeBand(role noticeBandRole, message string, onBandText theme.Toke
 		contIndent = noticeBandTintStyle(tint, th, colourless).Render(strings.Repeat(" ", prefixWidth-barGapWidth))
 	}
 
-	lines := make([]string, 0, len(wrapped))
-	for i, text := range wrapped {
+	lines := make([]string, 0, len(rows))
+	for i, text := range rows {
 		segs := []string{bar, gap}
 		if i == 0 {
 			if glyph != "" {
@@ -138,6 +155,10 @@ func renderNoticeBand(role noticeBandRole, message string, onBandText theme.Toke
 			segs = append(segs, contIndent)
 		}
 		segs = append(segs, fg.Render(text))
+		if i == 0 && hint != "" {
+			space := max(w-prefixWidth-lipgloss.Width(text)-lipgloss.Width(hint), 0)
+			segs = append(segs, noticeBandTintStyle(tint, th, colourless).Render(strings.Repeat(" ", space)), fg.Render(hint))
+		}
 
 		row := lipgloss.JoinHorizontal(lipgloss.Top, segs...)
 		lines = append(lines, noticeBandPadRight(row, lipgloss.Width(row), w, tint, th, colourless))
@@ -212,17 +233,27 @@ func (m Model) activeProjectNoticeBand() (role noticeBandRole, message string, o
 	return bandWarning, "", false
 }
 
-// The bandCommand arm composes its own caret + chip from the model's pending
-// command, so it does not consume the returned message.
 func (m Model) renderActiveProjectNoticeBand() string {
 	role, message, ok := m.activeProjectNoticeBand()
 	if !ok {
 		return ""
 	}
-	if role == bandCommand {
-		return renderCommandBand(m.command, m.contentWidth(), m.themeState.active, m.colourless)
+	return m.renderBand(role, message)
+}
+
+// Two roles compose their own band from the model, so neither consumes the
+// message.
+func (m Model) renderBand(role noticeBandRole, message string) string {
+	th, width := m.themeState.active, m.contentWidth()
+	switch role {
+	case bandCommand:
+		return renderCommandBand(m.command, width, th, m.colourless)
+	case bandStartup:
+		fitted, _ := m.fittedStartupWarnings()
+		return renderNoticeBandRows(role, fitted.rows, fitted.hint, noticeBandOnBandText(role, th), width, th, m.colourless)
+	default:
+		return renderNoticeBand(role, message, noticeBandOnBandText(role, th), width, th, m.colourless)
 	}
-	return renderNoticeBand(role, message, noticeBandOnBandText(role, m.themeState.active), m.contentWidth(), m.themeState.active, m.colourless)
 }
 
 func flashBandRole(kind flashKind) noticeBandRole {
@@ -279,7 +310,7 @@ func (m Model) renderActiveNoticeBand() string {
 	if !ok {
 		return ""
 	}
-	return renderNoticeBand(role, message, noticeBandOnBandText(role, m.themeState.active), m.contentWidth(), m.themeState.active, m.colourless)
+	return m.renderBand(role, message)
 }
 
 // Composition and height reserve both consume this, so the reserved row count is

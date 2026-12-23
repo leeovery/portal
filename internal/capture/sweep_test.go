@@ -41,6 +41,7 @@ var sweptFully = map[string]string{
 	"sessions-by-tag":           "the list by tag",
 	"sessions-paged":            "the paged list",
 	"sessions-search-results":   "a session search",
+	"sessions-startup-warnings": "a page under the start-up warnings",
 	"projects":                  "the Projects page",
 	"preview-screen":            "the preview",
 	"loading-screen":            "the loading page",
@@ -437,11 +438,29 @@ func pagingMisdrawn(rows, tall []string, h int, names []string) (problem string,
 	if !ok || slices.ContainsFunc(tall[first:tallRule], isDotsRow) {
 		return "", false
 	}
-	items, room := last-first+1, rule-1-first
-	if dots := slices.ContainsFunc(rows[first:rule], isDotsRow); dots != (items > room) {
+	// A band cut to the page's height starts the list higher than the tall
+	// draw's does.
+	start := first - bandRows(tall) + bandRows(rows)
+	items, room := last-first+1, rule-1-start
+	if dots := slices.ContainsFunc(rows[start:rule], isDotsRow); dots != (items > room) {
 		return fmt.Sprintf("%d rows of items, %d rows for them, draws dots %t", items, room, dots), true
 	}
 	return "", true
+}
+
+// bandRows is how many rows the page's notice band takes under the header, its
+// blank among them.
+func bandRows(rows []string) int {
+	const header = 3
+	under := rows[tui.Vinset+header:]
+	band := 0
+	for band < len(under) && strings.HasPrefix(pageOf(under[band]), "▌") {
+		band++
+	}
+	if band == 0 {
+		return 0
+	}
+	return band + 1
 }
 
 // itemBlock is the first and last of the last run of rows that aren't blank,
