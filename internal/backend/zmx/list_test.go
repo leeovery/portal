@@ -10,11 +10,13 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
+	"github.com/leeovery/portal/internal/proctable"
 )
 
 func list(t *testing.T, b *zmx.Backend) []backend.Session {
@@ -379,6 +381,37 @@ func TestList(t *testing.T) {
 			}
 		})
 	}
+
+	// The scan's last process is one it can't read, so is reading again as the
+	// context ends.
+	rereading := func(t *testing.T, end func()) *zmx.Backend {
+		dir := socketDir(t)
+		refusing(t, dir, "dev")
+		b := newBackend(t, dir)
+		zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+			time.AfterFunc(20*time.Millisecond, end)
+			return []zmx.Process{{Process: proctable.Process{PID: 1000, PPID: 1, Command: "launchd-helper"}, Err: syscall.EINVAL}}, nil
+		})
+		return b
+	}
+
+	t.Run("it fails with the caller's cause when the caller's context ends with the last process being read again", func(t *testing.T) {
+		cause := errors.New("caller gave up")
+		ctx, cancel := context.WithCancelCause(t.Context())
+
+		if got, err := rereading(t, func() { cancel(cause) }).List(ctx); !errors.Is(err, cause) {
+			t.Errorf("List = %+v, %v; want its cause: the scan never told whether a process holds dev", got, err)
+		}
+	})
+
+	t.Run("it keeps a refusing socket when its ceiling comes with the last process being read again", func(t *testing.T) {
+		b := rereading(t, func() {})
+		zmx.ShortenCeilings(b, 40*time.Millisecond)
+
+		if got, err := b.List(t.Context()); err != nil || len(got) != 1 || got[0].Name != "dev" {
+			t.Errorf("List = %+v, %v; want dev, which no scan proved gone", got, err)
+		}
+	})
 
 	t.Run("it fails with the caller's cause once the caller's context ends", func(t *testing.T) {
 		dir := socketDir(t)

@@ -89,10 +89,6 @@ func (b *Backend) starters(ctx context.Context) iter.Seq2[starter, error] {
 			return
 		}
 		for _, p := range procs {
-			if ctx.Err() != nil {
-				yield(starter{}, fmt.Errorf("the scan for a process that may hold it was cut short: %w", context.Cause(ctx)))
-				return
-			}
 			args, read, err := b.candidateArgs(ctx, p)
 			if err != nil {
 				yield(starter{}, fmt.Errorf("read process %d, which may hold it: %w", p.PID, err))
@@ -100,6 +96,12 @@ func (b *Backend) starters(ctx context.Context) iter.Seq2[starter, error] {
 			}
 			session, starts := startedName(args.Argv)
 			if read && starts && !yield(starter{pid: p.PID, args: args, session: session}, nil) {
+				return
+			}
+			// After each read, the last among them: ctx's end cuts a read short,
+			// and leaves the process unread.
+			if ctx.Err() != nil {
+				yield(starter{}, fmt.Errorf("the scan for a process that may hold it was cut short: %w", context.Cause(ctx)))
 				return
 			}
 		}
