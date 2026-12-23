@@ -694,10 +694,11 @@ var resumeWaitRunFunc = runResumeWait
 
 // stateResumeWaitCmd holds a session between the screens of its resume panel.
 var stateResumeWaitCmd = &cobra.Command{
-	Use:    resumeWaitSubcommand,
-	Short:  "Hold a session showing the resume panel until it is answered (internal)",
-	Args:   cobra.NoArgs,
-	Hidden: true,
+	Use:                resumeWaitSubcommand,
+	Short:              "Hold a session showing the resume panel until it is answered (internal)",
+	Args:               cobra.NoArgs,
+	Hidden:             true,
+	FParseErrWhitelist: tolerateForeignFlags,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		command, _ := cmd.Flags().GetString(resumeFlagCommand)
 		report, _ := cmd.Flags().GetString(resumeFlagReport)

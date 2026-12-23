@@ -515,15 +515,3 @@ func TestStateResumeRecoverCommand_ForeignArgv(t *testing.T) {
 		})
 	}
 }
-
-func TestStateResumeDrawCommand_RefusesAFlagItDoesNotRegister(t *testing.T) {
-	withFuncSeam(t, &resumeDrawRunFunc, func(resumeDrawConfig) error { return nil })
-
-	resetRootCmd()
-	rootCmd.SetOut(new(bytes.Buffer))
-	rootCmd.SetErr(new(bytes.Buffer))
-	rootCmd.SetArgs(append(resumeChainArgv("portal", resumeDrawSubcommand, samplePayload())[1:], "--resume-attempt=3"))
-	if err := rootCmd.Execute(); err == nil {
-		t.Error("resume-draw accepted a flag it does not register; only the chain's tail tolerates one")
-	}
-}

@@ -71,11 +71,10 @@ var stateResumeRecoverCmd = &cobra.Command{
 	Use:    resumeRecoverSubcommand,
 	Short:  "Recover a session whose resume waiter ended without answering (internal)",
 	Hidden: true,
-	// Chains parked under another build call this subcommand by name, so it
-	// tolerates flags and arguments it does not register: a parse it refuses
+	// The chain's last step tolerates arguments as well: a parse it refuses
 	// ends the session it exists to keep open.
 	Args:               cobra.ArbitraryArgs,
-	FParseErrWhitelist: cobra.FParseErrWhitelist{UnknownFlags: true},
+	FParseErrWhitelist: tolerateForeignFlags,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		session, _ := cmd.Flags().GetString(resumeFlagSession)
 

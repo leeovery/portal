@@ -289,8 +289,8 @@ func TestAttach_ASwitchAttachesTheSessionItNames(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if want := []string{"ended"}; !slices.Equal(rec.runners.events, want) {
-			t.Errorf("listing = %q, want %q", rec.runners.events, want)
+		if len(rec.runners.events) != 0 {
+			t.Errorf("listing = %q, want none", rec.runners.events)
 		}
 	})
 }
@@ -320,7 +320,7 @@ func TestStateRunners_LivesInTheStateDirectory(t *testing.T) {
 	if data, err := os.ReadFile(entry); token == "" || err != nil || !strings.Contains(string(data), `"session":"api-x7Kd9a"`) {
 		t.Fatalf("the entry of the token %q the attach carries, %s = %s, %v; want it on api-x7Kd9a", token, entry, data, err)
 	}
-	listing.Ended()
+	cfg.Ending()
 	if err := (stateRunners{}).Switch(t.Context(), token, "api-x7Kd9a", "blog-c3d4"); !errors.Is(err, runnertoken.ErrRefused) {
 		t.Errorf("Switch = %v, want the refusal of the runner listed there, its attach ended", err)
 	}

@@ -3,14 +3,18 @@
 package cmd_test
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/zmxtest"
 )
 
@@ -73,6 +77,20 @@ func (p *portalTerm) awaitTaken(t *testing.T, mark int, session, by string) {
 	if by != "" {
 		p.awaitAfter(t, mark, takenBy+by+".")
 	}
+}
+
+// endingRunner is a listed runner whose session ends as a take asks for it.
+type endingRunner struct {
+	runnerreg.Handler
+	end   func() error
+	err   error
+	asked atomic.Bool
+}
+
+func (r *endingRunner) Take(context.Context, string, string) error {
+	r.err = r.end()
+	r.asked.Store(true)
+	return errors.New("the session has ended")
 }
 
 // opener is a Portal opening a session, the size its terminal is and where
@@ -211,6 +229,30 @@ func TestPortalOpenTakesTheSessionAgainstZmx(t *testing.T) {
 		first.awaitTaken(t, mark, name, "SSH from 192.0.2.20")
 		w.awaitClients(t, name, 1)
 		second.echoes(t, 6, 7)
+	})
+
+	t.Run("a session that ends while it is being taken is not opened, and zmx makes no new one of its name", func(t *testing.T) {
+		w := newPortalWorld(t, binary)
+		w.create(t, "alpha")
+		ending := &endingRunner{end: func() error { return w.b.Kill(t.Context(), "alpha") }}
+		listed, err := runnerreg.New(w.stateDir).Register("ending01", "alpha", ending)
+		if err != nil {
+			t.Fatalf("register a runner on alpha: %v", err)
+		}
+		t.Cleanup(func() { _ = listed.Close() })
+
+		p := w.portal(t, "open", "alpha")
+
+		if code := p.exitCode(t); code != 1 {
+			t.Errorf("portal exited %d, want 1", code)
+		}
+		p.awaitAfter(t, 0, "No session found: alpha")
+		if asked, err := ending.asked.Load(), ending.err; !asked || err != nil {
+			t.Errorf("the runner was asked: %v, and ended alpha with %v; want the session ended by the take's ask", asked, err)
+		}
+		if w.alive(t, "alpha") {
+			t.Error("a session named alpha is running, want none made in the ended one's place")
+		}
 	})
 
 	t.Run("a detach from elsewhere with no take, leaving no terminal on the session, exits to the shell", func(t *testing.T) {

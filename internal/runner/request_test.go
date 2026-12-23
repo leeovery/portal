@@ -375,3 +375,151 @@ func TestRun_Began(t *testing.T) {
 		assertPanicLogged(t, sink, "began exploded")
 	})
 }
+
+func TestRun_Ending(t *testing.T) {
+	const explodes = "!"
+	for _, tc := range []struct {
+		name string
+		opt  option
+		// end ends the attach, given what cancels its context and its requests.
+		end func(t *testing.T, h *harness, cancel func(), requests chan<- runner.Request)
+	}{
+		{name: "the detach key", end: func(t *testing.T, h *harness, _ func(), _ chan<- runner.Request) {
+			h.term.typeIn(t, keyDetach)
+		}},
+		{name: "the detach to the shell", end: func(t *testing.T, h *harness, _ func(), _ chan<- runner.Request) {
+			h.term.typeIn(t, keyDetachToShell)
+		}},
+		{name: "the kill key", end: func(t *testing.T, h *harness, _ func(), _ chan<- runner.Request) {
+			h.term.typeIn(t, keyKill)
+		}},
+		{name: "a request", end: func(t *testing.T, _ *harness, _ func(), requests chan<- runner.Request) {
+			send(t, requests, runner.Request{Switch: "blog-c3d4"})
+		}},
+		{name: "the context's end", end: func(_ *testing.T, _ *harness, cancel func(), _ chan<- runner.Request) {
+			cancel()
+		}},
+		{name: "a signal to Portal", end: func(t *testing.T, _ *harness, _ func(), _ chan<- runner.Request) {
+			if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+				t.Fatalf("signal Portal: %v", err)
+			}
+		}},
+		{
+			name: "a panic in a copy loop",
+			opt:  func(_ *harness, cfg *runner.Config) { cfg.Scanner = panicsOn(explodes) },
+			end: func(t *testing.T, h *harness, _ func(), _ chan<- runner.Request) {
+				h.term.typeIn(t, explodes)
+			},
+		},
+		{
+			name: "a panic on Run's own goroutine",
+			opt: func(_ *harness, cfg *runner.Config) {
+				cfg.Confirm = func(context.Context) error { panic("confirm exploded") }
+			},
+			end: func(t *testing.T, _ *harness, _ func(), requests chan<- runner.Request) {
+				requests <- runner.Request{}
+			},
+		},
+	} {
+		t.Run(tc.name+" calls it before the child is waited for", func(t *testing.T) {
+			// The frozen child leaves its input unread, so the detach waits out
+			// a grace longer than the test does.
+			runner.SetGrace(t, settle)
+			ctx, cancel := context.WithCancel(t.Context())
+			ending, requests := make(chan struct{}, 2), make(chan runner.Request)
+			opts := []option{withRequests(requests), func(_ *harness, cfg *runner.Config) {
+				cfg.Ending = func() { ending <- struct{}{} }
+			}}
+			if tc.opt != nil {
+				opts = append(opts, tc.opt)
+			}
+			h := attachWithin(t, ctx, modeFrozenSwitched, opts...)
+			h.ready(t)
+			h.term.await(t, switchSignature+switchSignature)
+			h.term.typeIn(t, "abc")
+			h.term.awaitTaken(t)
+
+			tc.end(t, h, cancel, requests)
+
+			select {
+			case <-ending:
+			case <-time.After(settle / 2):
+				t.Error("Ending was not called while the end was still being carried out")
+			}
+			if err := syscall.Kill(h.child(), syscall.SIGHUP); err != nil {
+				t.Fatalf("free the child: %v", err)
+			}
+			h.end(t)
+			if len(ending) != 0 {
+				t.Error("Ending was called again")
+			}
+		})
+	}
+
+	t.Run("the kill key calls it before the backend is asked who leads", func(t *testing.T) {
+		var asked atomic.Bool
+		askedAtEnding := make(chan bool, 1)
+		h := unsure(t, func(_ *harness, cfg *runner.Config) {
+			cfg.Confirm = func(context.Context) error { asked.Store(true); return nil }
+			cfg.Ending = func() { askedAtEnding <- asked.Load() }
+		})
+
+		h.term.typeIn(t, keyKill)
+		if _, err := h.finish(t); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+
+		if <-askedAtEnding || !asked.Load() {
+			t.Error("Confirm was asked before Ending, or never; want it asked after")
+		}
+	})
+
+	t.Run("the child's own exit calls it while the terminal takes none of its output", func(t *testing.T) {
+		runner.SetGrace(t, shortGrace)
+		sink := logtest.Install(t)
+		ending := make(chan struct{}, 2)
+		tm := openTerminal(t)
+		h := attachOn(t, t.Context(), tm, fakeChildCommand(t, modeSpill), func(_ *harness, cfg *runner.Config) {
+			cfg.Ending = func() { ending <- struct{}{} }
+		})
+		h.readyUnrecorded(t)
+		tm.fill(t)
+		tm.typeIn(t, "x")
+
+		waitForReset(t, sink) // which waits for the terminal, with no bound
+		if len(ending) != 1 {
+			t.Errorf("Ending was called %d times with the terminal stalled, want once", len(ending))
+		}
+		tm.record()
+		if _, err := h.finish(t); err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	})
+
+	t.Run("an attach that fails to begin never calls it", func(t *testing.T) {
+		tm := newTerminal(t)
+
+		_, err := runner.Run(t.Context(), runner.Config{
+			Session: "fake",
+			Command: backend.Command{Argv: []string{"/nonexistent/zmx", "attach", "fake"}},
+			In:      tm.tty,
+			Out:     tm.tty,
+			Scanner: keys,
+			Ending:  func() { t.Error("Ending was called for an attach that never began") },
+		})
+
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("Run error = %v, want the failed start", err)
+		}
+	})
+}
+
+// panicsOn is a Scanner finding no key, which panics on a read holding it.
+type panicsOn string
+
+func (s panicsOn) Scan(read []byte) ([]byte, attachkeys.Action, bool) {
+	if strings.Contains(string(read), string(s)) {
+		panic("scanner exploded")
+	}
+	return read, 0, false
+}

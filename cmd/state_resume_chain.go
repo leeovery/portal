@@ -16,6 +16,7 @@ import (
 
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/shellquote"
+	"github.com/spf13/cobra"
 )
 
 // The flags the resume chain's subcommands are addressed by. --session names
@@ -33,6 +34,12 @@ const (
 	resumeFlagTyped         = "typed"
 	resumeFlagRepliesOwed   = "replies-owed"
 )
+
+// tolerateForeignFlags has each step of the chain ignore a flag it doesn't
+// register. A waiting session runs whatever Portal is installed at its next
+// screen, so a step may be handed the argv of another build, and one that
+// refused it would leave the session at a bare shell, its hook never run.
+var tolerateForeignFlags = cobra.FParseErrWhitelist{UnknownFlags: true}
 
 // The screens one draw of the waiting session can put up. The panel is the
 // chain's default and names no flag; any value the selector does not recognise
@@ -256,8 +263,7 @@ func resumeChainArgv(exe, subcommand string, p resumeChainPayload) []string {
 	if p.RepliesOwed.owing() {
 		argv = append(argv, flagArg(resumeFlagRepliesOwed), p.RepliesOwed.flagValue())
 	}
-	// Only the waiter takes a key: a draw handed one would refuse its argv,
-	// and the session would lose its panel to the chain's recovery.
+	// Only the waiter takes a key: a draw would ignore it, and it would be lost.
 	if p.Typed != "" && subcommand == resumeWaitSubcommand {
 		argv = append(argv, flagArg(resumeFlagTyped), hex.EncodeToString([]byte(p.Typed)))
 	}

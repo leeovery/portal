@@ -67,7 +67,8 @@ type execCall struct {
 	argv, env []string
 }
 
-// Run begins the attach, as runner.Run does, unless it answers with an error.
+// Run begins the attach, and ends it, as runner.Run does, unless it answers
+// with an error.
 func (r *attachRecorder) Run(_ context.Context, cfg runner.Config) (runner.Outcome, error) {
 	r.runs = append(r.runs, cfg)
 	defer func() { r.returned++ }()
@@ -76,11 +77,15 @@ func (r *attachRecorder) Run(_ context.Context, cfg runner.Config) (runner.Outco
 		res = r.results[0]
 		r.results = r.results[1:]
 	}
-	if (res.err == nil || res.began) && cfg.Began != nil {
+	begins := res.err == nil || res.began
+	if begins && cfg.Began != nil {
 		cfg.Began()
 	}
 	if res.ended != nil {
 		res.ended()
+	}
+	if begins && cfg.Ending != nil {
+		cfg.Ending()
 	}
 	return res.out, res.err
 }
@@ -256,9 +261,8 @@ func (f *runnersFake) Attach(cfg *runner.Config) {
 		}
 		f.listed = true
 	}
+	cfg.Ending = func() { f.events = append(f.events, "ended") }
 }
-
-func (f *runnersFake) Ended() { f.events = append(f.events, "ended") }
 
 func (f *runnersFake) Close() {
 	if f.listed {
@@ -359,12 +363,12 @@ func TestOpenSession_AttachesThroughTheRunner(t *testing.T) {
 		rec.assertNone(t)
 	})
 
-	t.Run("an attach the backend refuses attaches nothing", func(t *testing.T) {
+	t.Run("a session gone by its attach attaches nothing, worded as kill words it", func(t *testing.T) {
 		_, rec := stageAttach(t)
 
 		err := openSession(contextCommand(), "gone-a1b2c3")
-		if !errors.Is(err, backend.ErrNoSuchSession) {
-			t.Errorf("openSession = %v, want ErrNoSuchSession", err)
+		if want := "No session found: gone-a1b2c3"; err == nil || err.Error() != want {
+			t.Errorf("openSession = %v, want %q", err, want)
 		}
 		rec.assertNone(t)
 	})
