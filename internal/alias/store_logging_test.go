@@ -61,10 +61,7 @@ func TestSetAndSave(t *testing.T) {
 	t.Run("emits INFO op=modify when the alias exists with a different path", func(t *testing.T) {
 		dir := t.TempDir()
 		store := alias.NewStore(filepath.Join(dir, "aliases"))
-		store.Set("p", "/code/old")
-		if err := store.Save(); err != nil {
-			t.Fatalf("seed save failed: %v", err)
-		}
+		mustSet(t, store, "p", "/code/old")
 		sink := logtest.Install(t)
 
 		if err := store.SetAndSave("p", "/code/new", "cli"); err != nil {
@@ -91,10 +88,7 @@ func TestSetAndSave(t *testing.T) {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "aliases")
 		store := alias.NewStore(path)
-		store.Set("p", "/code/portal")
-		if err := store.Save(); err != nil {
-			t.Fatalf("seed save failed: %v", err)
-		}
+		mustSet(t, store, "p", "/code/portal")
 
 		info, err := os.Stat(path)
 		if err != nil {
@@ -129,7 +123,7 @@ func TestSetAndSave(t *testing.T) {
 		}
 	})
 
-	t.Run("emits WARN with write-failed-write error_class when persist fails", func(t *testing.T) {
+	t.Run("emits WARN with write-failed-temp-create error_class when persist fails", func(t *testing.T) {
 		path := readOnlyDirAliasPath(t)
 		store := alias.NewStore(path)
 		sink := logtest.Install(t)
@@ -147,7 +141,7 @@ func TestSetAndSave(t *testing.T) {
 			Op:        "set",
 			Via:       "cli",
 		})
-		logtest.AssertWriteFailure(t, rec, "write-failed-write", fileutil.ErrWriteWrite)
+		logtest.AssertWriteFailure(t, rec, "write-failed-temp-create", fileutil.ErrWriteTempCreate)
 	})
 }
 
@@ -155,10 +149,7 @@ func TestDeleteAndSave(t *testing.T) {
 	t.Run("emits INFO op=rm without a value attr for a successful delete", func(t *testing.T) {
 		dir := t.TempDir()
 		store := alias.NewStore(filepath.Join(dir, "aliases"))
-		store.Set("p", "/code/portal")
-		if err := store.Save(); err != nil {
-			t.Fatalf("seed save failed: %v", err)
-		}
+		mustSet(t, store, "p", "/code/portal")
 		sink := logtest.Install(t)
 
 		existed, err := store.DeleteAndSave("p", "cli")
@@ -203,10 +194,17 @@ func TestDeleteAndSave(t *testing.T) {
 		}
 	})
 
-	t.Run("emits WARN with write-failed-write error_class when persist fails", func(t *testing.T) {
+	t.Run("emits WARN with write-failed-temp-create error_class when persist fails", func(t *testing.T) {
 		path := readOnlyDirAliasPath(t)
+		dir := filepath.Dir(path)
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Fatalf("chmod: %v", err)
+		}
 		store := alias.NewStore(path)
-		store.Set("p", "/code/portal")
+		mustSet(t, store, "p", "/code/portal")
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatalf("chmod: %v", err)
+		}
 		sink := logtest.Install(t)
 
 		existed, err := store.DeleteAndSave("p", "cli")
@@ -214,7 +212,7 @@ func TestDeleteAndSave(t *testing.T) {
 			t.Fatal("expected error from persist into read-only dir, got nil")
 		}
 		if !existed {
-			t.Error("expected existed=true (the entry was present in memory)")
+			t.Error("expected existed=true (the alias was in the file)")
 		}
 
 		rec := sink.Records().Only(t, "log record")
@@ -225,6 +223,6 @@ func TestDeleteAndSave(t *testing.T) {
 			Op:        "rm",
 			Via:       "cli",
 		})
-		logtest.AssertWriteFailure(t, rec, "write-failed-write", fileutil.ErrWriteWrite)
+		logtest.AssertWriteFailure(t, rec, "write-failed-temp-create", fileutil.ErrWriteTempCreate)
 	})
 }

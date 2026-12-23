@@ -36,7 +36,7 @@ func findByPath(projects []Project, path string) (int, bool) {
 // by exact path. A blank tag or one already present is a silent no-op that
 // writes nothing; an unmatched path returns ErrProjectNotFound.
 func (s *Store) AddTag(path, rawTag string) error {
-	projects, err := s.Load()
+	projects, err := s.loadForMutation("modify", path, "cli")
 	if err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func (s *Store) AddTag(path, rawTag string) error {
 // matched by exact path. A blank or absent tag is a silent no-op that writes
 // nothing; an unmatched path returns ErrProjectNotFound.
 func (s *Store) RemoveTag(path, rawTag string) error {
-	projects, err := s.Load()
+	projects, err := s.loadForMutation("modify", path, "cli")
 	if err != nil {
 		return err
 	}

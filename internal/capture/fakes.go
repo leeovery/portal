@@ -146,9 +146,13 @@ func (fakeCreator) CreateFromDir(string, []string) (string, error) { return "", 
 
 type fakeProjectStore struct {
 	projects []project.Project
+	err      error
 }
 
 func (f *fakeProjectStore) List() ([]project.Project, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
 	out := make([]project.Project, len(f.projects))
 	copy(out, f.projects)
 	return out, nil

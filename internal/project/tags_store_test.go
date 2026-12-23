@@ -15,7 +15,7 @@ func TestAddTag(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 
@@ -44,7 +44,7 @@ func TestAddTag(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 
@@ -69,7 +69,7 @@ func TestAddTag(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 		if err := store.AddTag("/code/portal", "work"); err != nil {
@@ -108,7 +108,7 @@ func TestAddTag(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 		if err := store.AddTag("/code/portal", "work"); err != nil {
@@ -133,7 +133,7 @@ func TestAddTag(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 
@@ -185,7 +185,7 @@ func TestRemoveTag(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 		if err := store.AddTag("/code/portal", "work"); err != nil {
@@ -210,7 +210,7 @@ func TestRemoveTag(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 		if err := store.AddTag("/code/portal", "work"); err != nil {
@@ -235,7 +235,7 @@ func TestRemoveTag(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 		if err := store.AddTag("/code/portal", "work"); err != nil {

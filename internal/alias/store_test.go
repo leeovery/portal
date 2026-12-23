@@ -1,12 +1,138 @@
 package alias_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/leeovery/portal/internal/alias"
 )
+
+func mustSet(t *testing.T, store *alias.Store, name, path string) {
+	t.Helper()
+	if err := store.SetAndSave(name, path, "cli"); err != nil {
+		t.Fatalf("SetAndSave(%q, %q): %v", name, path, err)
+	}
+}
+
+// stageAliases is a store over a file holding content, and that file's path.
+func stageAliases(t *testing.T, content string) (*alias.Store, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "aliases")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("stage aliases: %v", err)
+	}
+	return alias.NewStore(path), path
+}
+
+func assertAliasesFile(t *testing.T, path, want string) {
+	t.Helper()
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read aliases: %v", err)
+	}
+	if string(got) != want {
+		t.Errorf("aliases file = %q, want %q", got, want)
+	}
+}
+
+func TestMutationsKeepEveryOtherLine(t *testing.T) {
+	const before = "# work\r\nzed=/z\n\nnot an alias\n  api=/old\napi=/now"
+
+	t.Run("a new alias goes at the end", func(t *testing.T) {
+		store, path := stageAliases(t, before)
+		mustSet(t, store, "blog", "/blog")
+		assertAliasesFile(t, path, before+"\nblog=/blog\n")
+	})
+
+	t.Run("a changed alias changes the line that holds, in place", func(t *testing.T) {
+		store, path := stageAliases(t, "api=/old\napi=/now\n# after\n")
+		mustSet(t, store, "api", "/new")
+		assertAliasesFile(t, path, "api=/old\napi=/new\n# after\n")
+		if got, _ := store.Get("api"); got != "/new" {
+			t.Errorf("api = %q, want /new", got)
+		}
+	})
+
+	t.Run("a removed alias takes every line naming it", func(t *testing.T) {
+		store, path := stageAliases(t, before)
+		if existed, err := store.DeleteAndSave("api", "cli"); !existed || err != nil {
+			t.Fatalf("DeleteAndSave = %v, %v, want true, nil", existed, err)
+		}
+		assertAliasesFile(t, path, "# work\r\nzed=/z\n\nnot an alias\n")
+		if _, ok := store.Get("api"); ok {
+			t.Error("api is still there")
+		}
+	})
+}
+
+func TestMutationsReadTheFileAgain(t *testing.T) {
+	first, path := stageAliases(t, "a=/a\n")
+	second := alias.NewStore(path)
+	for _, s := range []*alias.Store{first, second} {
+		if _, err := s.Load(); err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+	}
+
+	mustSet(t, first, "b", "/b")
+	mustSet(t, second, "c", "/c")
+	assertAliasesFile(t, path, "a=/a\nb=/b\nc=/c\n")
+
+	if existed, err := first.DeleteAndSave("c", "cli"); !existed || err != nil {
+		t.Errorf("DeleteAndSave of the other store's alias = %v, %v, want true, nil", existed, err)
+	}
+	assertAliasesFile(t, path, "a=/a\nb=/b\n")
+}
+
+func TestSetAndSaveRefusesWhatItCouldNotReadBack(t *testing.T) {
+	const before = "a=/a\n"
+	for _, tc := range []struct{ name, path string }{
+		{"a=b", "/x"},
+		{"a\nb", "/x"},
+		{"a\rb", "/x"},
+		{" a", "/x"},
+		{"b", "/x\nc=/y"},
+		{"b", "/x "},
+	} {
+		store, path := stageAliases(t, before)
+		if err := store.SetAndSave(tc.name, tc.path, "cli"); !errors.Is(err, alias.ErrUnstorable) {
+			t.Errorf("SetAndSave(%q, %q) = %v, want ErrUnstorable", tc.name, tc.path, err)
+		}
+		assertAliasesFile(t, path, before)
+	}
+
+	store, _ := stageAliases(t, before)
+	mustSet(t, store, "my api", "/code/a=b")
+	if got, _ := store.Get("my api"); got != "/code/a=b" {
+		t.Errorf("my api = %q, want /code/a=b", got)
+	}
+}
+
+func TestSetAndSaveReplacesTheFileWhole(t *testing.T) {
+	store, path := stageAliases(t, "a=/a\n")
+	// A second name for the old file keeps what it held, which a write in
+	// place would change under it.
+	old := path + ".old"
+	if err := os.Link(path, old); err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	mustSet(t, store, "b", "/b")
+	assertAliasesFile(t, old, "a=/a\n")
+}
+
+func TestMutationsOfAnUnreadableFile(t *testing.T) {
+	// A directory at the file's path reads as neither absent nor a file.
+	path := t.TempDir()
+	store := alias.NewStore(path)
+	if err := store.SetAndSave("a", "/a", "cli"); err == nil {
+		t.Error("SetAndSave = nil, want the read's error")
+	}
+	if existed, err := store.DeleteAndSave("a", "cli"); existed || err == nil {
+		t.Errorf("DeleteAndSave = %v, %v, want false and the read's error", existed, err)
+	}
+}
 
 func TestLoad(t *testing.T) {
 	t.Run("returns empty map when file does not exist", func(t *testing.T) {
@@ -94,18 +220,14 @@ func TestLoad(t *testing.T) {
 	})
 }
 
-func TestSave(t *testing.T) {
-	t.Run("creates config directory on save", func(t *testing.T) {
+func TestSetAndSave_File(t *testing.T) {
+	t.Run("creates the config directory", func(t *testing.T) {
 		dir := t.TempDir()
 		nested := filepath.Join(dir, "portal", "sub")
 		filePath := filepath.Join(nested, "aliases")
 		store := alias.NewStore(filePath)
 
-		store.Set("myalias", "/some/path")
-
-		if err := store.Save(); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
+		mustSet(t, store, "myalias", "/some/path")
 
 		info, err := os.Stat(nested)
 		if err != nil {
@@ -127,13 +249,13 @@ func TestSave(t *testing.T) {
 	})
 }
 
-func TestSet(t *testing.T) {
+func TestSetAndSave_Get(t *testing.T) {
 	t.Run("adds new alias", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		store.Set("proj", "/Users/lee/Code/project")
+		mustSet(t, store, "proj", "/Users/lee/Code/project")
 
 		got, ok := store.Get("proj")
 		if !ok {
@@ -149,8 +271,8 @@ func TestSet(t *testing.T) {
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		store.Set("proj", "/first/path")
-		store.Set("proj", "/second/path")
+		mustSet(t, store, "proj", "/first/path")
+		mustSet(t, store, "proj", "/second/path")
 
 		got, ok := store.Get("proj")
 		if !ok {
@@ -168,7 +290,7 @@ func TestGet(t *testing.T) {
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		store.Set("proj", "/Users/lee/Code/project")
+		mustSet(t, store, "proj", "/Users/lee/Code/project")
 
 		got, ok := store.Get("proj")
 		if !ok {
@@ -194,46 +316,15 @@ func TestGet(t *testing.T) {
 	})
 }
 
-func TestDelete(t *testing.T) {
-	t.Run("removes existing alias", func(t *testing.T) {
-		dir := t.TempDir()
-		filePath := filepath.Join(dir, "aliases")
-		store := alias.NewStore(filePath)
-
-		store.Set("proj", "/Users/lee/Code/project")
-
-		removed := store.Delete("proj")
-		if !removed {
-			t.Error("expected Delete to return true for existing alias")
-		}
-
-		_, ok := store.Get("proj")
-		if ok {
-			t.Error("expected alias to be removed")
-		}
-	})
-
-	t.Run("returns false for non-existent alias", func(t *testing.T) {
-		dir := t.TempDir()
-		filePath := filepath.Join(dir, "aliases")
-		store := alias.NewStore(filePath)
-
-		removed := store.Delete("nonexistent")
-		if removed {
-			t.Error("expected Delete to return false for non-existent alias")
-		}
-	})
-}
-
 func TestList(t *testing.T) {
 	t.Run("returns sorted aliases", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		store.Set("zebra", "/z/path")
-		store.Set("apple", "/a/path")
-		store.Set("mango", "/m/path")
+		mustSet(t, store, "zebra", "/z/path")
+		mustSet(t, store, "apple", "/a/path")
+		mustSet(t, store, "mango", "/m/path")
 
 		list := store.List()
 
@@ -273,9 +364,9 @@ func TestKeys(t *testing.T) {
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		store.Set("zebra", "/z/path")
-		store.Set("apple", "/a/path")
-		store.Set("mango", "/m/path")
+		mustSet(t, store, "zebra", "/z/path")
+		mustSet(t, store, "apple", "/a/path")
+		mustSet(t, store, "mango", "/m/path")
 
 		keys := store.Keys()
 
@@ -309,12 +400,8 @@ func TestFileFormat(t *testing.T) {
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		store.Set("aa", "/Users/lee/Code/aerobid/api")
-		store.Set("m2api", "/Users/lee/Code/mac2/api")
-
-		if err := store.Save(); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
+		mustSet(t, store, "aa", "/Users/lee/Code/aerobid/api")
+		mustSet(t, store, "m2api", "/Users/lee/Code/mac2/api")
 
 		data, err := os.ReadFile(filePath)
 		if err != nil {
@@ -330,17 +417,13 @@ func TestFileFormat(t *testing.T) {
 }
 
 func TestRoundTrip(t *testing.T) {
-	t.Run("load after save preserves aliases", func(t *testing.T) {
+	t.Run("another store loads the saved aliases", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "aliases")
 		store := alias.NewStore(filePath)
 
-		store.Set("proj", "/Users/lee/Code/project")
-		store.Set("work", "/Users/lee/Code/work")
-
-		if err := store.Save(); err != nil {
-			t.Fatalf("save error: %v", err)
-		}
+		mustSet(t, store, "proj", "/Users/lee/Code/project")
+		mustSet(t, store, "work", "/Users/lee/Code/work")
 
 		store2 := alias.NewStore(filePath)
 		aliases, err := store2.Load()
