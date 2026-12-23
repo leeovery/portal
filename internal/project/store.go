@@ -18,9 +18,10 @@ import (
 // `projects: <verb>` grep idiom and `grep op=set` filtering both work.
 var logger = log.For("projects")
 
-// ErrMalformed reports a projects.json that exists but does not parse. Every
+// ErrMalformed reports a projects.json that exists but does not decode: broken
+// JSON, or JSON of another shape. It wraps the decoder's own reason. Every
 // read reports it, so no write replaces a file Portal couldn't read.
-var ErrMalformed = errors.New("projects.json holds malformed JSON")
+var ErrMalformed = errors.New("can't make sense of projects.json")
 
 type Project struct {
 	Path     string    `json:"path"`
@@ -42,7 +43,7 @@ func NewStore(path string) *Store {
 }
 
 // Load reads projects from the JSON file, returning an empty slice when the
-// file is missing, and ErrMalformed when it does not parse.
+// file is missing, and ErrMalformed when it does not decode.
 func (s *Store) Load() ([]Project, error) {
 	data, err := os.ReadFile(s.path)
 	if err != nil {
@@ -54,14 +55,23 @@ func (s *Store) Load() ([]Project, error) {
 
 	var f projectsFile
 	if err := json.Unmarshal(data, &f); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
+		return nil, malformed(err)
 	}
 
 	return f.Projects, nil
 }
 
+// malformed is ErrMalformed with the decoder's reason. A syntax error's own text
+// says what it met and not where, so its offset is added.
+func malformed(err error) error {
+	if syntax, ok := errors.AsType[*json.SyntaxError](err); ok {
+		return fmt.Errorf("%w: %w (at byte %d)", ErrMalformed, err, syntax.Offset)
+	}
+	return fmt.Errorf("%w: %w", ErrMalformed, err)
+}
+
 // loadForMutation is a mutation's load. One it cannot complete, for an
-// unreadable file or one that does not parse, is written as the mutation's WARN
+// unreadable file or one that does not decode, is written as the mutation's WARN
 // under op, with no error_class: nothing reached the write phases it classifies.
 func (s *Store) loadForMutation(op, path, via string) ([]Project, error) {
 	projects, err := s.Load()

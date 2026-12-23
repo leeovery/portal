@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/project"
@@ -22,11 +23,11 @@ func unreadableProjectStore(t *testing.T) *project.Store {
 	return project.NewStore(filepath.Join(dir, "projects.json"))
 }
 
-func malformedProjectStore(t *testing.T) *project.Store {
+func projectStoreHolding(t *testing.T, content string) *project.Store {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), "projects.json")
-	if err := os.WriteFile(path, []byte(`{"projects":[],}`), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatalf("write projects.json: %v", err)
 	}
 	return project.NewStore(path)
@@ -40,7 +41,6 @@ func TestStaleProjectsCheckFailsOnAFileItCannotUse(t *testing.T) {
 		want  string
 	}{
 		{name: "a file it can't read", store: unreadableProjectStore(t), want: "could not read projects.json"},
-		{name: "a file that doesn't parse", store: malformedProjectStore(t), want: "projects.json holds malformed JSON"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -51,4 +51,29 @@ func TestStaleProjectsCheckFailsOnAFileItCannotUse(t *testing.T) {
 
 func TestStaleProjectsCheckWithNoStoreIsNotEvaluable(t *testing.T) {
 	assertCheck(t, checkStaleProjects(nil), checkNotEvaluable, "could not read projects.json")
+}
+
+// A file of the wrong shape is no syntax error, so the line says what holds for
+// both and leaves the fault to the decoder's reason.
+func TestStaleProjectsCheckSaysWhyAFileDoesNotDecode(t *testing.T) {
+	for name, tc := range map[string]struct{ content, reason string }{
+		"broken JSON":     {`{"projects":[],}`, "(at byte 16)"},
+		"a string tags":   {`{"projects":[{"path":"/code/api","tags":"work"}]}`, "tags"},
+		"a date-only use": {`{"projects":[{"path":"/code/api","last_used":"2026-01-22"}]}`, "2026-01-22"},
+		"a list on top":   {"[\n]\n", "array"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := checkStaleProjects(projectStoreHolding(t, tc.content))
+			t.Log(got.detail)
+			if got.status != checkFail {
+				t.Errorf("status = %v, want fail", got.status)
+			}
+			if !strings.HasPrefix(got.detail, "can't make sense of projects.json: ") || !strings.Contains(got.detail, tc.reason) {
+				t.Errorf("detail = %q, want the fault, then a reason naming %q", got.detail, tc.reason)
+			}
+			if strings.Contains(got.detail, "\n") {
+				t.Errorf("detail = %q, want one line", got.detail)
+			}
+		})
+	}
 }

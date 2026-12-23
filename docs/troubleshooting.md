@@ -76,7 +76,7 @@ While the stale hooks can't be counted, the line reads not evaluable, never fail
 
 ### Stale projects
 
-**`stale projects`** counts the remembered projects whose directory no longer exists. A directory that can't be read is not counted stale. It fails with the count, which `--fix` prunes, or when `projects.json` can't be read or doesn't parse. It reads not evaluable when doctor can't work out where `projects.json` is. Portal never writes over a `projects.json` it can't read: until it is mended, sessions open as usual, but no new project is remembered and no edit to one is kept.
+**`stale projects`** counts the remembered projects whose directory no longer exists. A directory that can't be read is not counted stale. It fails with the count, which `--fix` prunes, or when Portal can't read `projects.json` or can't make sense of it: broken JSON, or a field that isn't what Portal expects there, such as a `tags` that isn't a list. The line then gives the reason. It reads not evaluable when doctor can't work out where `projects.json` is. Portal never writes over a `projects.json` it can't read: until it is mended, sessions open as usual, but no new project is remembered and no edit to one is kept.
 
 ### Key config
 

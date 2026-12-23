@@ -138,11 +138,12 @@ func TestEmptyProjects_SayWhyTheProjectsCouldNotBeRead(t *testing.T) {
 	malformed := fmt.Errorf("%w: unexpected end of JSON input", project.ErrMalformed)
 	denied := &fs.PathError{Op: "open", Path: "/home/user/.config/portal/projects.json", Err: fs.ErrPermission}
 	for name, tc := range map[string]struct {
-		err  error
-		hint string
+		err     error
+		message string
+		hint    string
 	}{
-		"a file that doesn't parse": {malformed, projectsMalformedHint},
-		"a file it can't open":      {denied, "permission denied"},
+		"a file that doesn't decode": {malformed, projectsMalformedMessage, projectsMalformedHint},
+		"a file it can't open":       {denied, projectsUnreadMessage, "permission denied"},
 	} {
 		for _, command := range [][]string{nil, {"make", "dev"}} {
 			t.Run(fmt.Sprintf("%s, command %v", name, command), func(t *testing.T) {
@@ -150,16 +151,16 @@ func TestEmptyProjects_SayWhyTheProjectsCouldNotBeRead(t *testing.T) {
 				model, _ := m.Update(ProjectsLoadedMsg{Err: tc.err})
 
 				vis := ansi.Strip(model.View().Content)
-				if !strings.Contains(vis, projectsUnreadMessage) || !strings.Contains(vis, tc.hint) {
-					t.Errorf("page doesn't say %q and %q:\n%s", projectsUnreadMessage, tc.hint, vis)
+				if !strings.Contains(vis, tc.message) || !strings.Contains(vis, tc.hint) {
+					t.Errorf("page doesn't say %q and %q:\n%s", tc.message, tc.hint, vis)
 				}
 				if strings.Contains(vis, emptyProjectsMessage) {
 					t.Errorf("page says %q of a file it couldn't read", emptyProjectsMessage)
 				}
 
 				model, _ = model.Update(ProjectsLoadedMsg{})
-				if vis := ansi.Strip(model.View().Content); strings.Contains(vis, projectsUnreadMessage) {
-					t.Errorf("page still says %q after a load that worked", projectsUnreadMessage)
+				if vis := ansi.Strip(model.View().Content); strings.Contains(vis, tc.message) {
+					t.Errorf("page still says %q after a load that worked", tc.message)
 				}
 			})
 		}

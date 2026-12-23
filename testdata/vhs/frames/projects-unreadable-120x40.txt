@@ -17,10 +17,10 @@
 
 
 
-                                                         ▌ ▌ ▌
+                                                          ▌ ▌ ▌
 
-                                            Portal can't read projects.json
-                              It isn't valid JSON, and Portal leaves it alone until it is
+                                        Portal can't make sense of projects.json
+                            Run portal doctor to see why · it's left alone until it's mended
 
 
 

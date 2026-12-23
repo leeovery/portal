@@ -25,18 +25,21 @@ const emptyProjectsHint = "Press n to start one in the current directory · x fo
 
 const projectsUnreadMessage = "Portal can't read projects.json"
 
-const projectsMalformedHint = "It isn't valid JSON, and Portal leaves it alone until it is"
+const projectsMalformedMessage = "Portal can't make sense of projects.json"
 
-// projectsFaultHint is why the projects could not be read. A path error's own
-// text leads with a path that can outrun the page, so only its cause is said.
-func projectsFaultHint(err error) string {
+const projectsMalformedHint = "Run portal doctor to see why · it's left alone until it's mended"
+
+// projectsFault words why the projects could not be read. Neither a decoder's
+// reason nor a path error's own text, which leads with the path, is sure to fit
+// the page: doctor gives the first, and only the second's cause is said.
+func projectsFault(err error) (message, hint string) {
 	if errors.Is(err, project.ErrMalformed) {
-		return projectsMalformedHint
+		return projectsMalformedMessage, projectsMalformedHint
 	}
 	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
-		return pathErr.Err.Error()
+		return projectsUnreadMessage, pathErr.Err.Error()
 	}
-	return err.Error()
+	return projectsUnreadMessage, err.Error()
 }
 
 func renderEmptyStateBody(glyph, message, hint string, width, height int, th theme.Theme, colourless bool) string {
@@ -76,7 +79,8 @@ func (m Model) emptyProjectsText() (message, hint string, ok bool) {
 	case !m.projectListEmpty():
 		return "", "", false
 	case m.projectsErr != nil:
-		return projectsUnreadMessage, projectsFaultHint(m.projectsErr), true
+		message, hint = projectsFault(m.projectsErr)
+		return message, hint, true
 	case m.commandPending:
 		return "", "", false
 	default:

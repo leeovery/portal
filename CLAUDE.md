@@ -129,7 +129,7 @@ What each holds, and what a caller must know. The mechanics are in each package'
 | `spawn` | Multi-window spawn: terminal detection, adapters, argv composition, the `state/spawn-acks/` ack channel, the burster. |
 | `tui` | Bubble Tea model, Modern Vivid rendering, grouping, theme slide-over, resume panel renderers. |
 | `theme` | The closed 19-token colour vocabulary and the `.theme` loader; built-ins are embedded `.theme` files parsed by the same loader as drop-ins. |
-| `project` | `projects.json` store, directory-anchored tags, `CanonicalDirKey` / `Index`. A file that doesn't parse is `ErrMalformed` to every read, so no write replaces it, and a mint goes on without it. |
+| `project` | `projects.json` store, directory-anchored tags, `CanonicalDirKey` / `Index`. A file that doesn't decode is `ErrMalformed` to every read, so no write replaces it, and a mint goes on without it. |
 | `prefs` | `prefs.json` leaf store (grouping mode, theme keys, `resume_mode`, `keys`). |
 | `hooks` | `hooks.json` store with its `hooks.json.lock` sidecar and the staleness rule, `StaleKeys`. |
 | `hooksweep` | The hook-staleness cycle the daemon runs hourly on idle ticks and doctor counts, with its closed stand-down reasons. |

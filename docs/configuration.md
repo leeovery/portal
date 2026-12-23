@@ -38,7 +38,7 @@ Path aliases, `key=value`, one per line. `xctl alias` writes it, changing only t
 
 Remembered project directories, with their names and tags. Projects are added automatically when you create new sessions, and those whose directory is gone are pruned hourly by the daemon, as the picker opens, and by `xctl doctor --fix`. Edit a project in the picker; see [Managing tags](picker.md#managing-tags).
 
-A new session in a remembered project is named from the project's name, and never changes it. Portal won't write to a `projects.json` that isn't valid JSON: sessions still open, the Projects page and [`xctl doctor`](troubleshooting.md#stale-projects) say what's wrong, and nothing is remembered until you mend it.
+A new session in a remembered project is named from the project's name, and never changes it. Portal won't write to a `projects.json` it can't make sense of, whether the JSON is broken or a field isn't what it expects: sessions still open, the Projects page says so, [`xctl doctor`](troubleshooting.md#stale-projects) says why, and nothing is remembered until you mend it.
 
 ### `hooks.json`
 

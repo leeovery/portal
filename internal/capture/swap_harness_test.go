@@ -72,7 +72,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-pending-resume-colourless", page: tui.PageSessions, present: []string{"orchard-pipeline-codify", "quill-Ue9fLr"}, absent: []string{"No sessions yet", "●"}},
 		{fixture: "sessions-not-answering", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "not answering", "orchard-pipeline-codify"}, absent: []string{"No sessions yet"}},
 		{fixture: "projects", page: tui.PageProjects, present: []string{"relay-v1-api", "Projects"}},
-		{fixture: "projects-unreadable", page: tui.PageProjects, present: []string{"Portal can't read projects.json", "It isn't valid JSON"}, absent: []string{"No projects yet"}},
+		{fixture: "projects-unreadable", page: tui.PageProjects, present: []string{"Portal can't make sense of projects.json", "portal doctor"}, absent: []string{"No projects yet"}},
 		{fixture: "projects-command-pending", page: tui.PageProjects, present: []string{"relay-v1-api", "Pick a project to run", "npm run dev"}},
 		{fixture: "projects-edit", page: tui.PageProjects, present: []string{"Edit Project", "relay-v1-api", "rapi", "Loom"}},
 		{fixture: "preview-screen", present: []string{"tessera-proxy-Vb3kQw", "kubectl rollout"}},
