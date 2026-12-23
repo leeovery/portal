@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -166,4 +167,45 @@ func helpKeyGlyph(e keymapEntry) string {
 // non-destructive `d`/`k` binding cannot render red.
 func isDestructiveHelpKey(e keymapEntry) bool {
 	return e.Destructive
+}
+
+// Key-exclusive: Esc must not fall through to the page's clear-filter/quit —
+// help opened over an applied filter dismisses the help only.
+func (m Model) updateHelpModal(msg tea.Msg) (tea.Model, tea.Cmd) {
+	keyMsg, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return m, nil
+	}
+	switch {
+	case isRuneKey(keyMsg, "?") || keyIsCode(keyMsg, tea.KeyEscape):
+		m.modal = modalNone
+	case keyIsCode(keyMsg, tea.KeyUp):
+		m.helpScroll = m.helpScrolledBy(-1)
+	case keyIsCode(keyMsg, tea.KeyDown):
+		m.helpScroll = m.helpScrolledBy(+1)
+	}
+	return m, nil
+}
+
+// helpScrolledBy is the help modal's scroll moved delta rows, held within
+// what the room the modal has lets it scroll, from where it's drawn.
+func (m Model) helpScrolledBy(delta int) int {
+	entries, legend := m.helpModalEntries()
+	furthest := helpModalLayout(entries, legend, false, m.themeState.active, m.colourless).maxOffset(modalRoom(m.contentHeight()))
+	return min(max(min(m.helpScroll, furthest)+delta, 0), furthest)
+}
+
+// helpModalEntries are the keys and legend the help modal lists over the
+// active page: filtered through the same slice the footer renders from, so a
+// blocked key leaves both surfaces in lockstep.
+func (m Model) helpModalEntries() ([]keymapEntry, []helpLegendEntry) {
+	if m.activePage == PageProjects {
+		return m.projectsHelpKeymap(), nil
+	}
+	return m.sessionsHelpKeymap(), sessionsIndicatorLegend(m.themeState.active, m.colourless)
+}
+
+func (m Model) viewHelpModal() string {
+	entries, legend := m.helpModalEntries()
+	return renderHelpModalOnClearedCanvas(entries, legend, m.helpScroll, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
 }

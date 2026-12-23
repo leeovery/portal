@@ -38,6 +38,8 @@ const commandBandText = "Pick a project to run"
 // announces: the keypress was taken, and the mint follows the bootstrap.
 const stagedMintBandText = "Finishing startup — your pick will run when it's done"
 
+const byTagSignpostText = "No tags yet — add tags in a project's editor: press x for projects, then e to edit"
+
 func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
 	switch r {
 	case bandWarning, bandStartup:

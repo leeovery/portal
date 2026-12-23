@@ -5,7 +5,9 @@ import (
 	"slices"
 
 	"charm.land/bubbles/v2/list"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/session"
 )
 
 // effectiveDir is the directory grouping matches on: the index's recorded dir
@@ -168,4 +170,56 @@ func sessionItemsToList(items []SessionItem) []list.Item {
 
 func assembleGroups(resolved []SessionItem, catchAll []SessionItem, heading string) []list.Item {
 	return injectGroupHeaders(orderedSessionItems(resolved, catchAll, heading))
+}
+
+// An out-of-range value collapses to Flat so the cycle cannot get stuck.
+func nextSessionListMode(mode prefs.SessionListMode) prefs.SessionListMode {
+	switch mode {
+	case prefs.ModeFlat:
+		return prefs.ModeByProject
+	case prefs.ModeByProject:
+		return prefs.ModeByTag
+	case prefs.ModeByTag:
+		return prefs.ModeFlat
+	default:
+		return prefs.ModeFlat
+	}
+}
+
+// anyTagsExist is directory-tag presence, independent of which sessions are
+// live — so tags existing on no live session still keeps the signpost away.
+func anyTagsExist(projects []project.Project) bool {
+	for _, p := range projects {
+		if len(p.Tags) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Best-effort: an unresolvable session is not negative-cached — nothing is
+// stored and the next grouped rebuild tries again. Call it only from the grouped
+// arms — Flat must pay zero git-root resolutions.
+func (m *Model) resolveDerivedDirs(sessions []Session) map[string]string {
+	if m.dirRunner == nil {
+		return m.derivedDirs
+	}
+
+	for _, s := range sessions {
+		if s.Dir != "" {
+			continue
+		}
+		if _, cached := m.derivedDirs[s.Name]; cached {
+			continue
+		}
+		dir, ok := session.GroupingDir(s.Cwd, m.dirRunner)
+		if !ok {
+			continue
+		}
+		if m.derivedDirs == nil {
+			m.derivedDirs = make(map[string]string, len(sessions))
+		}
+		m.derivedDirs[s.Name] = dir
+	}
+	return m.derivedDirs
 }
