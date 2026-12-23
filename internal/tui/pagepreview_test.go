@@ -212,3 +212,13 @@ func TestPreviewSetBody_ReplacesTheBodyAnchoredAtTheBottom(t *testing.T) {
 		t.Errorf("viewport.AtBottom() = false after the body landed, want true")
 	}
 }
+
+// x/ansi before 0.11.10 panicked on a sequence of more than 32 parameters,
+// taking the picker with it.
+func TestAPreviewDrawsAStyleOfMoreParametersThanTheParserKeeps(t *testing.T) {
+	m := newTestPreview(t, "\x1b["+strings.Repeat("1;", 40)+"1mdeploy finished", 80, 24)
+
+	if !strings.Contains(stripANSI(m.View()), "deploy finished") {
+		t.Errorf("the preview drew %q, want the session's text", previewBody(m))
+	}
+}
