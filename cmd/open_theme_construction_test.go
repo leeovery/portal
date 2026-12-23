@@ -45,9 +45,9 @@ func themeNominationForTest(t *testing.T) theme.Nomination {
 }
 
 func modelForNomination(n theme.Nomination) tui.Model {
-	cfg := defaultTestTUIConfig()
-	cfg.theme = n
-	return buildTUIModel(cfg, pickerLanding{}, nil)
+	deps := testPickerDeps()
+	deps.Theme = n
+	return buildTUIModel(deps, pickerLanding{}, nil)
 }
 
 func assertPaintedCanvas(t *testing.T, m tui.Model, want color.Color) {
@@ -299,10 +299,10 @@ func TestConstruction_NoColorLoadsBothSelectsDark(t *testing.T) {
 		"INFO loaded slug="+nordSlug+" slot=dark",
 	)
 
-	cfg := defaultTestTUIConfig()
-	cfg.theme = nomination
-	cfg.noColor = true
-	m := buildTUIModel(cfg, pickerLanding{}, nil)
+	deps := testPickerDeps()
+	deps.Theme = nomination
+	deps.NoColor = true
+	m := buildTUIModel(deps, pickerLanding{}, nil)
 
 	assertPaintedCanvas(t, m, nil)
 	if content := m.View().Content; !strings.Contains(content, "Sessions") {

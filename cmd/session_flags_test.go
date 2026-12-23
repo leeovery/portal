@@ -90,11 +90,11 @@ func TestPickerFlagReaders(t *testing.T) {
 // through pickerFlagReaders.
 func waitingRows(t *testing.T, noColor bool, sessions ...backend.Session) string {
 	t.Helper()
-	cfg := defaultTestTUIConfig()
-	cfg.lister = fakePickerLister(sessions...)
-	cfg.noColor = noColor
-	cfg.wireStateReads()
-	m := update(t, buildTUIModel(cfg, pickerLanding{}, nil), tea.WindowSizeMsg{Width: 80, Height: 24})
+	deps := testPickerDeps()
+	deps.Lister = fakePickerLister(sessions...)
+	deps.NoColor = noColor
+	wireStateReads(&deps)
+	m := update(t, buildTUIModel(deps, pickerLanding{}, nil), tea.WindowSizeMsg{Width: 80, Height: 24})
 	for _, msg := range drainCmd(t, m.Init()) {
 		m = update(t, m, msg)
 	}

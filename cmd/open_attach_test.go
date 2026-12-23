@@ -771,7 +771,7 @@ func TestAttach_KeyConfig(t *testing.T) {
 
 func TestBuildTUIModel_OpensOnTheLandingsFlash(t *testing.T) {
 	const why = "session api-x7Kd9a is not answering; the kill may still land"
-	m := landPicker(t, buildTUIModel(defaultTestTUIConfig(), pickerLanding{flash: why}, nil))
+	m := landPicker(t, buildTUIModel(testPickerDeps(), pickerLanding{flash: why}, nil))
 
 	if view := ansi.Strip(m.View().Content); !strings.Contains(view, why) {
 		t.Errorf("the picker shows no %q:\n%s", why, view)
