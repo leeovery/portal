@@ -140,12 +140,6 @@ func (qr *QueryResolver) exactName(query string) QueryResult {
 	return nil
 }
 
-// keptAll is the one result of a target read as a kept saved session's exact
-// name.
-func keptAll(name string) []QueryResult {
-	return []QueryResult{&KeptResult{Name: name}}
-}
-
 // Resolve applies the single-target chain: exact session name → kept saved
 // session → path → alias → zoxide → miss. It does not expand globs — a glob
 // matches nothing in the chain and falls through to a miss rather than
@@ -176,7 +170,15 @@ func (qr *QueryResolver) Resolve(query string) (QueryResult, error) {
 	return &MissResult{Target: query}, nil
 }
 
-func expandSessionGlobAll(pattern string, names []string) []QueryResult {
+// expandSessions resolves pattern, a target holding glob characters, to one
+// result per live session it matches, or a miss. A session's name can hold
+// those characters too, so a pattern that is itself an exact name, live or
+// kept, is that session alone. A glob never expands over kept names.
+func (qr *QueryResolver) expandSessions(pattern string) []QueryResult {
+	if r := qr.exactName(pattern); r != nil {
+		return []QueryResult{r}
+	}
+	names, _ := qr.sessions.ListSessionNames()
 	matches := MatchGlob(pattern, names)
 	if len(matches) == 0 {
 		return []QueryResult{&MissResult{Target: pattern}}
@@ -188,18 +190,12 @@ func expandSessionGlobAll(pattern string, names []string) []QueryResult {
 	return results
 }
 
-// ResolveBareAll is the multi-target Resolve: a glob expands to one result per
-// matching live session and every failure is collected as a *MissResult so
-// pre-flight reports all of them at once. A glob that is itself a kept saved
-// session's exact name, which Create accepts, is that session: a glob never
-// expands over kept names. The returned error is always nil.
+// ResolveBareAll is the multi-target Resolve: a glob expands as
+// expandSessions has it, and every failure is collected as a *MissResult so
+// pre-flight reports all of them at once. The returned error is always nil.
 func (qr *QueryResolver) ResolveBareAll(query string) ([]QueryResult, error) {
 	if HasGlobMeta(query) {
-		if qr.isKept(query) {
-			return keptAll(query), nil
-		}
-		names, _ := qr.sessions.ListSessionNames()
-		return expandSessionGlobAll(query, names), nil
+		return qr.expandSessions(query), nil
 	}
 
 	r, err := qr.Resolve(query)
@@ -209,17 +205,12 @@ func (qr *QueryResolver) ResolveBareAll(query string) ([]QueryResult, error) {
 	return []QueryResult{r}, nil
 }
 
-// ResolveSessionPinAll is the multi-target ResolveSessionPin: a glob expands over
-// the live session set alone and a miss is collected as a *MissResult instead of
-// erroring. A glob that is itself a kept saved session's exact name is that
-// session, as in ResolveBareAll. The returned error is always nil.
+// ResolveSessionPinAll is the multi-target ResolveSessionPin: a glob expands as
+// in ResolveBareAll, and a miss is collected as a *MissResult instead of
+// erroring. The returned error is always nil.
 func (qr *QueryResolver) ResolveSessionPinAll(query string) ([]QueryResult, error) {
 	if HasGlobMeta(query) {
-		if qr.isKept(query) {
-			return keptAll(query), nil
-		}
-		names, _ := qr.sessions.ListSessionNames()
-		return expandSessionGlobAll(query, names), nil
+		return qr.expandSessions(query), nil
 	}
 
 	if r := qr.exactName(query); r != nil {

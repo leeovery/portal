@@ -107,7 +107,7 @@ func TestValidRecipeForEntry(t *testing.T) {
 		}
 	})
 
-	t.Run("it skips an entry with no open capability without warning (forward-compat)", func(t *testing.T) {
+	t.Run("it warns once and skips an entry with no open command", func(t *testing.T) {
 		sink := logtest.Install(t)
 		entry := TerminalEntry{Commands: Capabilities{Open: nil}}
 
@@ -122,8 +122,9 @@ func TestValidRecipeForEntry(t *testing.T) {
 		if recipe.Argv != nil || recipe.Script != "" {
 			t.Errorf("recipe = %+v, want the zero Recipe for a no-open entry", recipe)
 		}
-		if warns := sink.Records().AtExactLevel(slog.LevelWarn); len(warns) != 0 {
-			t.Errorf("emitted %d WARN records for a no-open entry, want 0 (forward-compat): %+v", len(warns), warns)
+		rec := sink.Records().AtExactLevel(slog.LevelWarn).Only(t, "no-open WARN")
+		if got, want := rec.AttrString(t, "detail"), `"com.example.MyTerm": no open command`; got != want {
+			t.Errorf("WARN detail = %q, want %q", got, want)
 		}
 	})
 

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/backendtest"
@@ -163,6 +164,41 @@ func TestProductionGate_ColdCommandReachesTheBootstrap(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestProductionBootstrap_WarningsNameTheLogOfTheStateDirectoryInUse(t *testing.T) {
+	logPathOf := func(t *testing.T) string {
+		t.Helper()
+		withFuncSeam(t, &bootstrapExe, func() (string, error) { return keptExe, nil })
+		p, err := newProductionBootstrap()
+		if err != nil {
+			t.Fatalf("newProductionBootstrap: %v", err)
+		}
+		runner, err := p.runner()
+		if err != nil {
+			t.Fatalf("runner: %v", err)
+		}
+		return runner.(bootstrap.Locked).Bootstrap.(*bootstrap.Orchestrator).LogPath
+	}
+
+	t.Run("one moved with PORTAL_STATE_DIR is named whole", func(t *testing.T) {
+		_, dir := productionGate(t, false, false)
+
+		if got, want := logPathOf(t), filepath.Join(dir, "portal.log"); got != want {
+			t.Errorf("log path = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("one under the home directory is named from ~", func(t *testing.T) {
+		productionGate(t, false, false)
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		t.Setenv("PORTAL_STATE_DIR", filepath.Join(home, ".config", "portal", "state"))
+
+		if got, want := logPathOf(t), "~/.config/portal/state/portal.log"; got != want {
+			t.Errorf("log path = %q, want %q", got, want)
+		}
+	})
 }
 
 func TestBootstrapExe_PanicsInCmdTests(t *testing.T) {

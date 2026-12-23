@@ -182,6 +182,16 @@ func TestListCommand(t *testing.T) {
 
 // The bootstrap's first step needs the binary; once it is owed none, list
 // itself reads zmx's sockets alone.
+func TestListCommand_ShortBesideLongIsAUsageError(t *testing.T) {
+	stageList(t, backendtest.New(), false)
+
+	_, _, err := runRootCmd(t, "list", "--short", "--long")
+
+	if _, ok := errors.AsType[*UsageError](err); !ok || err.Error() != "--short and --long are mutually exclusive" {
+		t.Errorf("error = %T (%v), want the *UsageError naming both flags", err, err)
+	}
+}
+
 func TestListCommand_DoesNotNeedTheZmxBinary(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("ZMX_DIR", t.TempDir())

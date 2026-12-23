@@ -20,7 +20,7 @@ This page covers getting into a session: how `x` resolves what you type, the sea
 
 - **An exact session name** attaches that existing session.
 - **A kept saved session**, the name of a saved session that isn't running and that the next restore would bring back, is brought back and attached. See [Kept sessions](#kept-sessions).
-- **A glob**, a target holding `*`, `?` or `[` (quote it from the shell, as in `x 'api-*'`), matches the names of your live sessions, shell-style; Portal's own sessions are never among them. One match attaches it; several open [one window each](#several-sessions-at-once); none is a miss. A glob never goes on to the path, alias or zoxide steps, and never matches a kept session: a kept session whose name holds glob characters is that session.
+- **A glob**, a target holding `*`, `?` or `[` (quote it from the shell, as in `x 'api-*'`), matches the names of your live sessions, shell-style; Portal's own sessions are never among them. One match attaches it; several open [one window each](#several-sessions-at-once); none is a miss. A glob never goes on to the path, alias or zoxide steps, and never matches a kept session. A target that is itself a session's exact name, live or kept, is that session, not a glob.
 - **A path, alias or zoxide match** mints a brand-new session there. New sessions start at the root of the git repository the directory is in, or in the directory itself outside one.
 - **A target is read as a path** when it holds a `/` or starts with `.` or `~`. So `x src` doesn't look for a folder `src` here: type `x ./src`. A [search](#searching-your-sessions), such as `x /port`, is the exception.
 - **Nothing:** a target that resolves to nothing is a hard failure. There is no fallback to the picker on a miss. A single target's error points you at `-f`, and several targets' error names each one that missed. A path that isn't there says `Directory not found`, as does an alias or zoxide match whose directory has gone.
@@ -29,7 +29,7 @@ This page covers getting into a session: how `x` resolves what you type, the sea
 
 A kept session is brought back under its own name, with its scrollback and resume hook, then attached. `xctl doctor` lists such sessions.
 
-- `-s` reaches it too, and so does a name with glob characters in it, read as that name rather than a glob. A glob never matches one.
+- `-s` reaches it too. A glob never matches one.
 - If it can't be brought back, one line says why and the session stays saved for the next restore.
 
 While another Portal is starting, bringing a kept session back waits for it as a start does, and a wait that runs out fails with the same error a start gives.

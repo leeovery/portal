@@ -20,7 +20,7 @@
                                                           ▌ ▌ ▌
 
                                                      No sessions yet
-                             Press n to start one in the current directory · x for projects
+                           Press n to start one at this directory's git root · x for projects
 
 
 
