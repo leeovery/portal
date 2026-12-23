@@ -198,10 +198,7 @@ var doctorCmd = &cobra.Command{
 	SilenceUsage:  true,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		deps := resolveDoctorDeps()
-		results, err := runDoctorDiagnosis(cmd.Context(), deps)
-		if err != nil {
-			return err
-		}
+		results := runDoctorDiagnosis(cmd.Context(), deps)
 		renderDoctorReport(cmd.OutOrStdout(), results, collectThemeAdvisories(deps))
 
 		fix, _ := cmd.Flags().GetBool("fix")
@@ -219,10 +216,7 @@ var doctorCmd = &cobra.Command{
 		// The exit is driven solely by the post-repair re-diagnosis below; the
 		// repairs never touch it directly.
 		runDoctorFix(cmd, deps)
-		postResults, err := runDoctorDiagnosis(cmd.Context(), deps)
-		if err != nil {
-			return err
-		}
+		postResults := runDoctorDiagnosis(cmd.Context(), deps)
 		// Re-collected, not carried down from the first pass: the whole second
 		// report must describe one moment.
 		renderDoctorReport(cmd.OutOrStdout(), postResults, collectThemeAdvisories(deps))
@@ -426,7 +420,7 @@ func doctorStateDir(deps *DoctorDeps) (string, error) {
 	return dir, nil
 }
 
-func runDoctorDiagnosis(ctx context.Context, deps *DoctorDeps) ([]checkResult, error) {
+func runDoctorDiagnosis(ctx context.Context, deps *DoctorDeps) []checkResult {
 	dir, dirErr := doctorStateDir(deps)
 	// Listed once for every check that judges the sessions, so a session that
 	// doesn't answer costs one listing's bound, not one per check.
@@ -460,7 +454,7 @@ func runDoctorDiagnosis(ctx context.Context, deps *DoctorDeps) ([]checkResult, e
 		results = append(results, checkHostTerminal(deps.Detector, deps.Resolve))
 	}
 	results = append(results, checkResumeMode(deps.PrefsStore))
-	return results, nil
+	return results
 }
 
 // checkZmxBinary shows the zmx find finds, or why Portal can't use it.

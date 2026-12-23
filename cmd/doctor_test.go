@@ -121,11 +121,7 @@ func withHealthyRuntime(t *testing.T, deps *DoctorDeps) *DoctorDeps {
 
 func diagnose(t *testing.T, deps *DoctorDeps) []checkResult {
 	t.Helper()
-	results, err := runDoctorDiagnosis(t.Context(), deps)
-	if err != nil {
-		t.Fatalf("runDoctorDiagnosis: %v", err)
-	}
-	return results
+	return runDoctorDiagnosis(t.Context(), deps)
 }
 
 func findCheck(t *testing.T, results []checkResult, name string) checkResult {
