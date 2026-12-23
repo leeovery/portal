@@ -24,8 +24,12 @@ import (
 var restoreLogger = log.For("restore")
 
 // bootstrapExe is the portal binary the saver and restore run, as an absolute
-// path. cmd's TestMain makes it panic: under go test it is the test binary,
-// which a saver or a restored session would run as the whole suite.
+// path. It is the path this process was exec'd by, its symlink left
+// unresolved, as darwin leaves it: on a Homebrew install that is
+// /opt/homebrew/bin/portal, which a session restored today, and the resume
+// chain it runs days later, still find after an upgrade and a brew cleanup.
+// cmd's TestMain makes it panic: under go test it is the test binary, which a
+// saver or a restored session would run as the whole suite.
 var bootstrapExe = os.Executable
 
 // productionBootstrap is the gate every command asks over the state
@@ -142,7 +146,9 @@ func savedEntries(dir string) int {
 
 // zmxCheck is the bootstrap's first step over the zmx directory dir, and
 // doctor's zmx line: zmx is on PATH, as lookPath finds it, runs, and is no
-// release older than the first that speaks Portal's protocol.
+// release older than the first that speaks Portal's protocol. A warm command
+// makes no such check, so a zmx too old, put first on PATH since this boot's
+// bootstrap, goes unrefused until the next.
 type zmxCheck struct {
 	dir      string
 	lookPath func(file string) (string, error)

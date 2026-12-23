@@ -19,7 +19,8 @@ const reportDirWait = 300 * time.Millisecond
 
 // reportWorkDir finds the directory the session name's work runs in and
 // tells the session it, so every client attached to it, and every one that
-// attaches later, learns it; and returns the directory found, "" for none.
+// attaches later, learns it, by the OSC 7 a program under Portal's wrappers
+// never sends; and returns the directory found, "" for none.
 // It is best effort, within reportDirWait: a failure is logged at DEBUG and
 // changes nothing else.
 func reportWorkDir(ctx context.Context, b backend.Backend, name string) string {

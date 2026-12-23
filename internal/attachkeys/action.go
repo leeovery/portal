@@ -13,7 +13,8 @@ const (
 	Detach Action = iota + 1
 	// DetachToShell detaches from the session and exits to the shell.
 	DetachToShell
-	// Kill kills the session and returns to the picker.
+	// Kill detaches from the session and returns to the picker, which asks
+	// whether to kill it.
 	Kill
 )
 
