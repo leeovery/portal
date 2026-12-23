@@ -249,10 +249,8 @@ type Model struct {
 	// stale tick from a replaced flash cannot early-clear the current message.
 	flashText string
 	flashGen  uint64
-	flashKind flashKind
-	// flashOrigin is the precedence tier: reset by setFlash — which
-	// setSuccessFlash delegates to — and stamped only by setThemeFlash, so an
-	// unrelated message cannot inherit it.
+	// flashOrigin is the precedence tier: reset by setFlash and stamped only by
+	// setThemeFlash, so an unrelated message cannot inherit it.
 	flashOrigin flashOrigin
 	// openingFlashTicks arms the opening flash's clear in Init, where its tick
 	// can first be scheduled.

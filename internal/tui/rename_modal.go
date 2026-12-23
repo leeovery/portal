@@ -23,10 +23,6 @@ const (
 	renameLabelCancel  = "cancel"
 )
 
-func renderRenameModalContent(input textinput.Model, oldName string, th theme.Theme, colourless bool) string {
-	return renderJoinedPanel(renameModalLayout(input, oldName, th, colourless).compartments, th.Border, th, colourless)
-}
-
 // renameModalLayout is the modal's panel: its title and key hints hold still,
 // and its body scrolls.
 func renameModalLayout(input textinput.Model, oldName string, th theme.Theme, colourless bool) panelLayout {

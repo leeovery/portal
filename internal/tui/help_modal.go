@@ -120,10 +120,6 @@ func modalTitle(glyph, title string, th theme.Theme, colourless bool) string {
 	return lipgloss.JoinHorizontal(lipgloss.Top, glyphSeg, gap, titleSeg)
 }
 
-func helpModalBody(entries []keymapEntry, th theme.Theme, colourless bool) string {
-	return lipgloss.JoinVertical(lipgloss.Left, helpModalBodyRows(entries, th, colourless)...)
-}
-
 func helpModalBodyRows(entries []keymapEntry, th theme.Theme, colourless bool) []string {
 	rows := make([]string, 0, len(entries))
 	for _, e := range entries {

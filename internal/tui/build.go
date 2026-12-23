@@ -126,7 +126,6 @@ type SearchForm struct {
 // value. Seeds declare state, never text, so a fixture cannot put a
 // paraphrase on a captured frame.
 type CaptureSeeds struct {
-	// Flash is the warning variant only; the success variant is not seedable.
 	Flash       string
 	MultiSelect []string
 	Cursor      string

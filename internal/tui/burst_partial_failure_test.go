@@ -86,9 +86,6 @@ func TestBurstPartialFailure_LeavesOpenedWindowsAndSkipsSelfAttach(t *testing.T)
 	if want := spawn.PartialFailureMessage([]string{"alpha"}, true); rm.flashText != want {
 		t.Errorf("flashText = %q, want %q (names the failed window; ⚠ added by the warning band)", rm.flashText, want)
 	}
-	if rm.flashKind != flashWarning {
-		t.Error("the failed-window flash must be the warning variant")
-	}
 }
 
 func TestBurstPartialFailure_PreSpawnError_GenericFlashSelectionUnchanged(t *testing.T) {
@@ -99,9 +96,6 @@ func TestBurstPartialFailure_PreSpawnError_GenericFlashSelectionUnchanged(t *tes
 
 	if rm.flashText != burstPreSpawnErrorFlash {
 		t.Errorf("flashText = %q, want the generic %q (opaque err rides only to the DEBUG log)", rm.flashText, burstPreSpawnErrorFlash)
-	}
-	if rm.flashKind != flashWarning {
-		t.Error("the pre-spawn error flash must be the warning variant")
 	}
 	if strings.Contains(rm.flashText, "failed to open") {
 		t.Errorf("a pre-spawn error must NOT surface the degenerate empty-named failed-to-open copy: %q", rm.flashText)

@@ -131,11 +131,6 @@ func renderEditableValue(value string, cursor int, th theme.Theme, colourless bo
 	return b.String()
 }
 
-func (m Model) renderEditProjectContent() string {
-	th := m.themeState.active
-	return renderJoinedPanel(m.editModalLayout().compartments, th.Border, th, m.colourless)
-}
-
 // editModalLayout is the modal's panel: its title, and why the last edit wasn't
 // kept above its key hints, hold still, and its fields scroll.
 func (m Model) editModalLayout() panelLayout {

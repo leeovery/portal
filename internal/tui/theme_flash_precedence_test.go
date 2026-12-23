@@ -36,9 +36,6 @@ func TestThemeFlash_OriginDiscriminator(t *testing.T) {
 		if m.flashOrigin != flashOriginTheme {
 			t.Errorf("flash origin = %v, want the theme origin", m.flashOrigin)
 		}
-		if m.flashKind != flashWarning {
-			t.Errorf("flash kind = %v, want flashWarning — a theme flash is an ordinary warning band", m.flashKind)
-		}
 		if got, want := m.flashGen, gen+1; got != want {
 			t.Errorf("flashGen = %d, want %d — a theme flash bumps the shared generation counter", got, want)
 		}
@@ -67,20 +64,6 @@ func TestThemeFlash_OriginDiscriminator(t *testing.T) {
 
 		if m.flashOrigin != flashOriginDefault {
 			t.Errorf("flash origin after setFlash = %v, want the default — an ordinary flash never inherits the theme tier", m.flashOrigin)
-		}
-	})
-
-	t.Run("setSuccessFlash resets the origin to default", func(t *testing.T) {
-		m := noticeBandModel("alpha-row")
-		(&m).setThemeFlash(themePanelNoColorFlash)
-
-		m.setSuccessFlash("__ORDINARY__")
-
-		if m.flashOrigin != flashOriginDefault {
-			t.Errorf("flash origin after setSuccessFlash = %v, want the default — an ordinary flash never inherits the theme tier", m.flashOrigin)
-		}
-		if m.flashKind != flashSuccess {
-			t.Errorf("flash kind after setSuccessFlash = %v, want flashSuccess", m.flashKind)
 		}
 	})
 
@@ -205,7 +188,7 @@ func TestThemeFlash_AllSixUseSetThemeFlash(t *testing.T) {
 					return true
 				}
 				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok || (sel.Sel.Name != "setFlash" && sel.Sel.Name != "setSuccessFlash") {
+				if !ok || sel.Sel.Name != "setFlash" {
 					return true
 				}
 				for _, arg := range call.Args {

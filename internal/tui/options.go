@@ -230,7 +230,6 @@ func WithInitialFlash(text string) Option {
 			return
 		}
 		m.flashText = text
-		m.flashKind = flashWarning
 	}
 }
 

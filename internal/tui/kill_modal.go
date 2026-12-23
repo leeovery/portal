@@ -2,7 +2,6 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/internal/theme"
 )
 
 const (
@@ -15,10 +14,6 @@ const (
 	killKeyDetach   = "d"
 	killLabelDetach = "detach"
 )
-
-func renderKillModalContent(name string, fromInside bool, th theme.Theme, colourless bool) string {
-	return renderDestructiveConfirm(killModalSpec(name, fromInside), th, colourless)
-}
 
 // fromInside is the prompt the kill key asked for from inside the session,
 // whose cancel goes back into it: d's choice is added, keeping it and staying

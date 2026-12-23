@@ -16,10 +16,6 @@ const (
 	deleteLabelConfirm = "delete"
 )
 
-func renderDeleteModalContent(name, path string, th theme.Theme, colourless bool) string {
-	return renderDestructiveConfirm(deleteModalSpec(name, path, th, colourless), th, colourless)
-}
-
 func deleteModalSpec(name, path string, th theme.Theme, colourless bool) destructiveConfirmSpec {
 	return destructiveConfirmSpec{
 		title:         deleteTitle,

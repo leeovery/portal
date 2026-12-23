@@ -6,14 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// The zero value is flashWarning, so an unparameterised setFlash stays a warning.
-type flashKind int
-
-const (
-	flashWarning flashKind = iota
-	flashSuccess
-)
-
 // Carried by the flash so a theme signal's precedence tier is granted at set time
 // rather than inferred from message text, which a copy edit would silently move a
 // signal out of. What the tier does and does not arbitrate is on flashSlotClaim.
@@ -50,9 +42,8 @@ func isActionableKey(msg tea.KeyPressMsg) bool {
 func (m *Model) setFlash(text string) tea.Cmd {
 	m.flashGen++
 	m.flashText = text
-	// Reset both defaults here so a success flash or a theme flash cannot be
-	// inherited by an unrelated message raised after it.
-	m.flashKind = flashWarning
+	// Reset here so an unrelated message raised after a theme flash can't
+	// inherit its tier.
 	m.flashOrigin = flashOriginDefault
 	m.resyncPageLayouts()
 	return flashTickCmd(m.flashGen)
@@ -63,13 +54,6 @@ func (m *Model) setFlash(text string) tea.Cmd {
 func (m *Model) setThemeFlash(text string) tea.Cmd {
 	expiry := m.setFlash(text)
 	m.flashOrigin = flashOriginTheme
-	return expiry
-}
-
-// The success kind is glyph-backed (✓), never colour-only.
-func (m *Model) setSuccessFlash(text string) tea.Cmd {
-	expiry := m.setFlash(text)
-	m.flashKind = flashSuccess
 	return expiry
 }
 
