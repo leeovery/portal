@@ -2,28 +2,19 @@ package saver
 
 import (
 	"fmt"
+	"maps"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
 
-const (
-	// dropAfter is how far apart two listings missing an entry's name must
-	// be, with none showing it between them, before the entry is dropped. It
-	// is long because a shutdown ends sessions one by one and can stall part
-	// way, by 8 s in one measured, with the saver still running: a drop in
-	// that time deletes a session the reboot should bring back.
-	dropAfter = 2 * time.Minute
-	// vanishWithin is how close together sessions must go missing to count as
-	// going at once. It is far shorter than dropAfter, which a shutdown's
-	// stalls set: a crash ends every session together, while a user may well
-	// close several within two minutes, and none of those must come back.
-	vanishWithin = 10 * time.Second
-	// vanishFloor is the fewest sessions going at once that can be a mass
-	// vanish.
-	vanishFloor = 3
-)
+// dropAfter is how far apart two listings missing an entry's name must be,
+// with none showing it between them, before the entry is dropped. It is long
+// because a shutdown ends sessions one by one and can stall part way, by 8 s in
+// one measured, with the saver still running: a drop in that time deletes a
+// session the reboot should bring back.
+const dropAfter = 2 * time.Minute
 
 // DropAfterEnv names the wait, as time.ParseDuration reads it, that an
 // integration build's saver drops an entry after in place of dropAfter, so a
@@ -36,24 +27,32 @@ const DropAfterEnv = "PORTAL_TEST_DROP_AFTER"
 type drops struct {
 	// after is dropAfter but in a test.
 	after time.Duration
-	// missing is when a listing first showed each judged entry's name
-	// missing.
-	missing map[string]time.Time
+	// sightings is what the listings last said of each name.
+	sightings map[string]sighting
+	// lastJudged is when the last listing judged ended, zero for none yet.
+	lastJudged time.Time
 	// held is each entry a mass vanish keeps until it is listed again, by
 	// name, as the index recorded it when held.
-	held map[string]sessionindex.Entry
+	held map[string]absence
 }
 
 func newDrops() *drops {
-	return &drops{after: sandboxDropAfter(dropAfter), missing: map[string]time.Time{}, held: map[string]sessionindex.Entry{}}
+	return &drops{after: sandboxDropAfter(dropAfter), sightings: map[string]sighting{}, held: map[string]absence{}}
 }
 
-// seen takes each name the listing shows out of missing and held, even when
-// the poll goes no further: a name listed is not missing, and an entry held
-// that is listed again is judged as any other.
+// seen records what the listing says of each name, even when the poll goes no
+// further: a name listed is not missing, an entry held that is listed again is
+// judged as any other, and a name no longer listed went between the two
+// listings, whenever its entry is judged.
 func (d *drops) seen(l listing) {
+	for name, s := range d.sightings {
+		if !l.names[name] && s.gone.IsZero() {
+			s.gone = l.ended
+			d.sightings[name] = s
+		}
+	}
 	for name := range l.names {
-		delete(d.missing, name)
+		d.sightings[name] = sighting{shown: l.at}
 		delete(d.held, name)
 	}
 }
@@ -64,33 +63,44 @@ func (d *drops) seen(l listing) {
 // drop may remove, and not those held, and holds a mass vanish's instead.
 func (d *drops) judge(idx *sessionindex.Index, l listing, rule sessionindex.Rule) []string {
 	judged := d.judged(idx, l, rule)
-	d.wait(judged, l)
-	if gone, of := d.vanished(judged, l.at); len(gone) > 0 {
-		d.hold(gone, of)
-	}
+	missing := d.absences(judged, l)
+	d.hold(d.vanished(missing, len(judged)))
+	d.lastJudged = l.ended
+	d.forget(idx)
 	var due []string
-	for _, e := range judged {
-		if since, waiting := d.missing[e.Name]; waiting && l.at.Sub(since) >= d.after {
-			due = append(due, e.Name)
+	for _, a := range missing {
+		if _, held := d.held[a.entry.Name]; !held && l.at.Sub(a.gone) >= d.after {
+			due = append(due, a.entry.Name)
 		}
 	}
 	return due
 }
 
-// wait records when each of judged that l doesn't show first went missing,
-// and forgets every other name.
-func (d *drops) wait(judged []sessionindex.Entry, l listing) {
-	missing := map[string]time.Time{}
+// absences is each of judged that l doesn't show. One whose creation no
+// listing has shown went since the last listing judged, when the index held no
+// entry for it.
+func (d *drops) absences(judged []sessionindex.Entry, l listing) []absence {
+	var missing []absence
 	for _, e := range judged {
 		if l.names[e.Name] {
 			continue
 		}
-		missing[e.Name] = l.at
-		if since, waiting := d.missing[e.Name]; waiting {
-			missing[e.Name] = since
+		s, sighted := d.sightings[e.Name]
+		if !sighted || !s.gone.After(e.CreatedAt) {
+			s = sighting{shown: d.lastJudged, gone: l.ended}
+			d.sightings[e.Name] = s
 		}
+		missing = append(missing, absence{entry: e, sighting: s})
 	}
-	d.missing = missing
+	return missing
+}
+
+// forget drops the sighting of each missing name idx holds no entry for.
+func (d *drops) forget(idx *sessionindex.Index) {
+	maps.DeleteFunc(d.sightings, func(name string, s sighting) bool {
+		_, recorded := idx.Lookup(name)
+		return !recorded && !s.gone.IsZero()
+	})
 }
 
 // judged is every entry of idx a drop may remove that is not held: one
@@ -102,13 +112,19 @@ func (d *drops) wait(judged []sessionindex.Entry, l listing) {
 // a flag stuck up must not bring back a session the user closed. A held entry
 // the index no longer records with the creation it was held at is let go.
 func (d *drops) judged(idx *sessionindex.Index, l listing, rule sessionindex.Rule) []sessionindex.Entry {
-	held := map[string]sessionindex.Entry{}
+	held := map[string]absence{}
 	var judged []sessionindex.Entry
 	for _, e := range idx.Entries() {
-		switch h, ok := d.held[e.Name]; {
-		case ok && e.SameCreation(h.CreatedAt, h.PID):
+		h, ok := d.held[e.Name]
+		if ok && e.SameCreation(h.entry.CreatedAt, h.entry.PID) {
 			held[e.Name] = h
-		case !backend.IsPortalOwned(e.Name) && !e.Owed && !rule.MayPredateBoot(e) && e.CreatedAt.Before(l.at.Truncate(time.Second)):
+			continue
+		}
+		if ok {
+			// What the listings said was of the creation held.
+			delete(d.sightings, e.Name)
+		}
+		if !backend.IsPortalOwned(e.Name) && !e.Owed && !rule.MayPredateBoot(e) && e.CreatedAt.Before(l.at.Truncate(time.Second)) {
 			judged = append(judged, e)
 		}
 	}
@@ -116,38 +132,16 @@ func (d *drops) judged(idx *sessionindex.Index, l listing, rule sessionindex.Rul
 	return judged
 }
 
-// vanished returns the entries of judged whose sessions went in a mass vanish,
-// as of the listing at at, and none when there was none: at least vanishFloor,
-// gone missing within vanishWithin of each other, and at least half of the of
-// sessions there until then. One gone earlier, still waiting to be dropped,
-// counts in neither. A zmx upgrade or a crash ends every session at once, and
-// the next bootstrap restores them. Every poll asks, so looking back
-// vanishWithin from at misses none.
-func (d *drops) vanished(judged []sessionindex.Entry, at time.Time) (gone []sessionindex.Entry, of int) {
-	of = len(judged)
-	for _, e := range judged {
-		switch since, missing := d.missing[e.Name]; {
-		case missing && at.Sub(since) > vanishWithin:
-			of--
-		case missing:
-			gone = append(gone, e)
-		}
+// hold keeps each of gone, a mass vanish's, until it is listed again.
+func (d *drops) hold(gone []absence) {
+	if len(gone) == 0 {
+		return
 	}
-	if len(gone) < vanishFloor || 2*len(gone) < of {
-		return nil, of
-	}
-	return gone, of
-}
-
-// hold keeps each of gone, a mass vanish judged among of entries, until it is
-// listed again.
-func (d *drops) hold(gone []sessionindex.Entry, of int) {
-	for _, e := range gone {
-		d.held[e.Name] = e
-		delete(d.missing, e.Name)
+	for _, a := range gone {
+		d.held[a.entry.Name] = a
 	}
 	logger.Warn("drops-held", "op", "drops-held", "sessions", len(gone),
-		"detail", fmt.Sprintf("%d of %d sessions went missing within %s of each other, so this saver drops none of them until each is listed again", len(gone), of, vanishWithin),
+		"detail", fmt.Sprintf("they went missing within %s of each other, or of one already held, so this saver drops none of them until each is listed again", vanishWithin),
 		"via", via)
 }
 
@@ -155,8 +149,8 @@ func (d *drops) hold(gone []sessionindex.Entry, of int) {
 // and ends its wait.
 func (d *drops) dropped(removed []sessionindex.Entry, at time.Time) {
 	for _, e := range removed {
-		logger.Info("session dropped", "session", e.Name, "detail", fmt.Sprintf("missing from every listing for %s", at.Sub(d.missing[e.Name])), "via", via)
-		delete(d.missing, e.Name)
+		logger.Info("session dropped", "session", e.Name, "detail", fmt.Sprintf("missing from every listing for %s", at.Sub(d.sightings[e.Name].gone)), "via", via)
+		delete(d.sightings, e.Name)
 	}
 }
 

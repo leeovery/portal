@@ -233,7 +233,7 @@ grep -hE 'session dropped|drops-held' \
 ```
 
 - `session dropped session=<name>` names each session the saver removed because it had ended (a relabel is not a drop).
-- `drops-held` means many sessions went missing at once, as in a crash or a zmx upgrade, and the saver kept every one of them for the next restore. That takes three or more, and at least half of those running.
+- `drops-held` means many sessions went missing within seconds of each other, as in a crash or a zmx upgrade, and the saver kept every one of them for the next restore. That takes three or more, and at least half of those running. Any that went missing within seconds of one kept is kept too, on a line of its own if it was found later.
 
 ### Getting a removed command back
 

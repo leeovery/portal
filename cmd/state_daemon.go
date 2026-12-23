@@ -279,7 +279,8 @@ func (d *daemonDeps) poll(ctx context.Context) {
 	case errors.Is(err, saver.ErrRestoring):
 		daemonLogger.Debug("poll stood down", "error", err)
 	case err != nil && ctx.Err() != nil:
-		// Cut short by the shutdown, whose final flush follows.
+		// Cut short by the shutdown, whose final flush follows, and meets and
+		// logs whatever kept the poll from naming what it saved.
 	case err != nil:
 		daemonLogger.Warn("poll failed", "error", err)
 	case !result.Quiet():
@@ -330,7 +331,7 @@ func (d *daemonDeps) shutdown() error {
 	case errors.Is(err, saver.ErrRestoring):
 		daemonLogger.Debug("final flush stood down", "error", err)
 	case err != nil:
-		daemonLogger.Warn("final flush failed", "error", err)
+		daemonLogger.Warn("final flush failed", "captured", result.Captured, "error", err)
 	case !result.Quiet():
 		captureLogger.Info("flush complete", "captured", result.Captured, log.Took(start))
 	}

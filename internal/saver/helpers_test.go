@@ -149,6 +149,31 @@ func (w *world) after(d time.Duration) saver.Result {
 	return w.poll()
 }
 
+// pollFor polls as the daemon does, every 5 s, until d has passed.
+func (w *world) pollFor(d time.Duration) {
+	w.t.Helper()
+	const every = 5 * time.Second
+	for range d / every {
+		w.after(every)
+	}
+}
+
+// play ends names[i] at ends[i] and polls at each of polls, both counted from
+// now.
+func (w *world) play(names []string, ends, polls []time.Duration) {
+	w.t.Helper()
+	start := w.clock.at
+	for _, at := range polls {
+		for i, end := range ends {
+			if end <= at {
+				w.fake.Remove(names[i])
+			}
+		}
+		w.clock.at = start.Add(at)
+		w.poll()
+	}
+}
+
 // flush runs a flush that must succeed, and returns what it did.
 func (w *world) flush(ctx context.Context) saver.Result {
 	w.t.Helper()

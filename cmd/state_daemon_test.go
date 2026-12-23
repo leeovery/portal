@@ -590,13 +590,16 @@ func TestDaemonShutdown(t *testing.T) {
 		rec.RequireDuration(t, "took")
 	})
 
-	t.Run("a flush that failed is a WARN, and the shutdown says it did not complete", func(t *testing.T) {
-		deps, _ := newTestDaemon(t, &fakeSaver{flushErr: errors.New("commit lock held")})
+	t.Run("a flush that failed is a WARN counting what it saved, and the shutdown says it did not complete", func(t *testing.T) {
+		deps, _ := newTestDaemon(t, &fakeSaver{flushResult: saver.Result{Captured: 2}, flushErr: errors.New("commit lock held")})
 		sink := logtest.Install(t)
 
 		_ = deps.shutdown()
 
-		sink.Records().Matching("daemon", "final flush failed").AtExactLevel(slog.LevelWarn).Only(t, "the failed flush's WARN")
+		rec := sink.Records().Matching("daemon", "final flush failed").AtExactLevel(slog.LevelWarn).Only(t, "the failed flush's WARN")
+		if got := rec.IntAttr(t, "captured"); got != 2 {
+			t.Errorf("the WARN counts %d saved, want 2", got)
+		}
 		assertShutdown(t, sink, "exit", "false")
 	})
 
