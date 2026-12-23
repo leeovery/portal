@@ -43,9 +43,9 @@ const (
 	// helperSettle bounds each wait on the hydrate helper and what it hands
 	// the session to.
 	helperSettle = 15 * time.Second
-	// dropSettle outlasts the saver's drop of an entry missing from its
-	// listings, 10 s apart, and a poll.
-	dropSettle = 16 * time.Second
+	// dropSettle outlasts the drop of an entry missing from two listings by a
+	// saver bootEnv has wait no longer: its first three polls, 5 s apart.
+	dropSettle = 12 * time.Second
 	// heldSettle bounds this process's wait for a commit lock the test holds.
 	heldSettle = 30 * time.Second
 )
@@ -184,9 +184,10 @@ func staleSocketFoldingCase(t *testing.T, dir, spelling, name string) {
 }
 
 // bootEnv is what the processes of the boot run with: the saver's
-// environment, and the boot a reboot moved, if one did.
+// environment, a drop's wait of less than a poll, and the boot a reboot moved,
+// if one did.
 func (w *rebootWorld) bootEnv() []string {
-	env := slices.Clone(w.saver.Env)
+	env := append(slices.Clone(w.saver.Env), saver.DropAfterEnv+"=1s")
 	if w.booted != "" {
 		env = append(env, w.booted)
 	}

@@ -47,11 +47,11 @@ func stageRestored(t *testing.T) *restored {
 	return &restored{w: w, store: store, entry: entry, made: made}
 }
 
-// pollFor polls every 10 s for a minute: long past the wait a drop takes.
+// pollFor polls long past the wait a drop takes.
 func (r *restored) pollFor() {
 	r.w.poll()
-	for range 6 {
-		r.w.after(10 * time.Second)
+	for range 3 {
+		r.w.after(dropWait)
 	}
 }
 
@@ -105,8 +105,8 @@ func TestPoll_JudgesAFlaggedSessionForADropByItsEntryAlone(t *testing.T) {
 			w.raise(state.Hydrating, "gone")
 
 			w.poll()
-			for range 6 {
-				w.after(10 * time.Second)
+			for range 3 {
+				w.after(dropWait)
 			}
 
 			if _, held := w.entry("gone"); held == tc.dropped {
@@ -154,7 +154,7 @@ func TestPoll_DropsASessionClosedOnceItsRestoreFinished(t *testing.T) {
 	r.w.lower(state.Hydrating, "api")
 	r.w.fake.Remove("api")
 	r.w.after(5 * time.Second)
-	r.w.after(10 * time.Second)
+	r.w.after(dropWait)
 
 	if _, ok := r.w.entry("api"); ok {
 		t.Error("api is kept, want it dropped as any session of this boot that ends under a saver")

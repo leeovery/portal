@@ -10,22 +10,37 @@ import (
 
 const (
 	// dropAfter is how far apart two listings missing an entry's name must
-	// be, with none showing it between them, before the entry is dropped.
-	dropAfter = 10 * time.Second
+	// be, with none showing it between them, before the entry is dropped. It
+	// is long because a shutdown ends sessions one by one and can stall part
+	// way, by 8 s in one measured, with the saver still running: a drop in
+	// that time deletes a session the reboot should bring back.
+	dropAfter = 2 * time.Minute
 	// vanishFloor is the fewest entries missing at once that can be a mass
 	// vanish.
 	vanishFloor = 3
 )
 
+// DropAfterEnv names the wait, as time.ParseDuration reads it, that an
+// integration build's saver drops an entry after in place of dropAfter, so a
+// test of a drop by a real saver need not wait it out. Nothing in a production
+// build reads it.
+const DropAfterEnv = "PORTAL_TEST_DROP_AFTER"
+
 // drops judges when the entry of a session missing from the listings is
 // dropped.
 type drops struct {
+	// after is dropAfter but in a test.
+	after time.Duration
 	// missing is when a listing first showed each judged entry's name
 	// missing.
 	missing map[string]time.Time
 	// held is each entry a mass vanish keeps until it is listed again, by
 	// name, as the index recorded it when held.
 	held map[string]sessionindex.Entry
+}
+
+func newDrops() *drops {
+	return &drops{after: sandboxDropAfter(dropAfter), missing: map[string]time.Time{}, held: map[string]sessionindex.Entry{}}
 }
 
 // seen takes each name the listing shows out of missing and held, even when
@@ -40,7 +55,7 @@ func (d *drops) seen(l listing) {
 
 // judge returns the names of the entries of idx, the index as read under the
 // commit lock, due to be dropped: those whose names have stayed missing since
-// a listing at least dropAfter before this one. It judges only the entries a
+// a listing at least d.after before this one. It judges only the entries a
 // drop may remove, and not those held: when so many of them are missing at
 // once that it is a mass vanish, whether they went in this poll or in earlier
 // ones still waiting, it holds every one of them instead.
@@ -65,7 +80,7 @@ func (d *drops) judge(idx *sessionindex.Index, l listing, rule sessionindex.Rule
 			since = l.at
 		}
 		missing[e.Name] = since
-		if l.at.Sub(since) >= dropAfter {
+		if l.at.Sub(since) >= d.after {
 			due = append(due, e.Name)
 		}
 	}

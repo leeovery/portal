@@ -154,11 +154,7 @@ Some of the remedies below end in restarting your computer. That ends everything
 
 **Your sessions weren't restored.** What was saved is still there.
 
-- **`Portal state file unusable — restoration skipped.`** Portal couldn't read `sessions.json`. Take these steps in order:
-  1. Run `portal uninstall`, before you touch the file. A saver left running can read the file as soon as you fix it. About ten seconds later it drops sessions that aren't running, with their scrollback and resume hooks.
-  2. Go on only once it says the save daemon stopped, or isn't running. Run no other Portal command but `xctl doctor` until the file is fixed, since most of them can start the saver again.
-  3. Fix the file. Doctor's `sessions.json` line says what is wrong with it.
-  4. Run `x`. A start that finds no saver restores everything saved.
+- **`Portal state file unusable — restoration skipped; it will try again on the next command.`** Portal couldn't read `sessions.json`. Fix the file: doctor's `sessions.json` line says what is wrong with it. Then run `x`. Until you do, nothing is saved, and Portal starts no saver if none is running.
 - **`Portal couldn't restore <n> saved sessions — kept for the next restore.`** The log's `restore:` lines say which and why. Bring one back with `x <name>`, or all of them with `portal uninstall`, then `x`.
 - **`Portal couldn't list zmx's sessions — restoration skipped; it will try again on the next command.`** Run `x` again. If it repeats, look at doctor's `zmx dir` and `sessions` lines.
 - **`Portal couldn't tell which protocol zmx speaks — restoration skipped; it will try again on the next command.`** The saver gave Portal no answer. If it repeats after you've upgraded zmx, the saver is still running on the old one. Run `zmx kill _portal-saver`, which ends the saver and none of your sessions, then `x`. If that doesn't end it, restart your computer.
@@ -237,7 +233,7 @@ grep -hE 'session dropped|drops-held' \
 ```
 
 - `session dropped session=<name>` names each session the saver removed because it had ended (a relabel is not a drop).
-- `drops-held` means many sessions went missing at once, as in a crash or a zmx upgrade, and the saver kept every one of them for the next restore. That takes three or more, and at least half of those running.
+- `drops-held` means many sessions went missing within about two minutes, as in a crash or a zmx upgrade, and the saver kept every one of them for the next restore. That takes three or more, and at least half of those running.
 
 ### Getting a removed command back
 

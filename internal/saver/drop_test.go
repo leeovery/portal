@@ -29,14 +29,14 @@ func stageGone(w *world) sessionindex.Entry {
 	return entry
 }
 
-func TestPoll_DropsAnEntryMissingFromTwoPollsTenSecondsApart(t *testing.T) {
-	t.Run("missing 9 s it is kept, missing 10 s it is dropped, logged, and what it kept forgotten", func(t *testing.T) {
+func TestPoll_DropsAnEntryMissingFromTwoPollsTwoMinutesApart(t *testing.T) {
+	t.Run("missing a second short of 2 minutes it is kept, missing 2 minutes it is dropped, logged, and what it kept forgotten", func(t *testing.T) {
 		w := newWorld(t)
 		gone := stageGone(w)
 		w.poll()
-		w.after(9 * time.Second)
+		w.after(dropWait - time.Second)
 		if _, ok := w.entry("gone"); !ok {
-			t.Fatal("gone was dropped missing 9 s, want it kept")
+			t.Fatal("gone was dropped missing 1m59s, want it kept")
 		}
 		sink := logtest.Install(t)
 
@@ -66,18 +66,18 @@ func TestPoll_DropsAnEntryMissingFromTwoPollsTenSecondsApart(t *testing.T) {
 		w.poll()
 
 		w.fake.Add(backend.Session{Name: "gone", Created: w.thisBoot(0), PID: 4000})
-		w.after(5 * time.Second)
+		w.after(time.Minute)
 		w.fake.Remove("gone")
-		w.after(4 * time.Second)
-		w.after(6 * time.Second)
+		w.after(time.Minute)
+		w.after(time.Minute)
 		if _, ok := w.entry("gone"); !ok {
-			t.Fatal("gone was dropped 15 s after it first went missing, 6 s after it went again, want it kept")
+			t.Fatal("gone was dropped 3 minutes after it first went missing, a minute after it went again, want it kept")
 		}
 
-		w.after(4 * time.Second)
+		w.after(time.Minute)
 
 		if _, ok := w.entry("gone"); ok {
-			t.Error("gone is kept missing 10 s since it was last listed, want it dropped")
+			t.Error("gone is kept missing 2 minutes since it went again, want it dropped")
 		}
 	})
 
@@ -92,16 +92,16 @@ func TestPoll_DropsAnEntryMissingFromTwoPollsTenSecondsApart(t *testing.T) {
 
 		w.fake.Add(backend.Session{Name: "gone", Created: w.thisBoot(0), PID: 4000})
 		w.write("sessions.json", "not an index")
-		w.clock.at = w.clock.at.Add(5 * time.Second)
+		w.clock.at = w.clock.at.Add(time.Minute)
 		if _, err := w.saver.Poll(t.Context()); err == nil {
 			t.Fatal("Poll = nil, want the unreadable index's failure")
 		}
 		w.write("sessions.json", string(index))
 		w.fake.Remove("gone")
-		w.after(5 * time.Second)
+		w.after(time.Minute)
 
 		if _, ok := w.entry("gone"); !ok {
-			t.Error("gone was dropped 5 s after a listing showed it, want its wait started over")
+			t.Error("gone was dropped a minute after a listing showed it, want its wait started over")
 		}
 	})
 
@@ -111,15 +111,15 @@ func TestPoll_DropsAnEntryMissingFromTwoPollsTenSecondsApart(t *testing.T) {
 		w.poll()
 
 		w.fake.Fail(backendtest.OpList, fmt.Errorf("zmx dir unreadable"))
-		w.clock.at = w.clock.at.Add(5 * time.Second)
+		w.clock.at = w.clock.at.Add(time.Minute)
 		if _, err := w.saver.Poll(t.Context()); err == nil {
 			t.Fatal("Poll = nil, want the listing's failure")
 		}
 		w.fake.Fail(backendtest.OpList, nil)
-		w.after(5 * time.Second)
+		w.after(time.Minute)
 
 		if _, ok := w.entry("gone"); ok {
-			t.Error("gone is kept missing from listings 10 s apart, want it dropped")
+			t.Error("gone is kept missing from listings 2 minutes apart, want it dropped")
 		}
 	})
 }
@@ -145,8 +145,8 @@ func TestPoll_NeverDrops(t *testing.T) {
 			w.seed(entryOf(w.live("api", 1)), kept)
 
 			w.poll()
-			for range 6 {
-				w.after(10 * time.Second)
+			for range 3 {
+				w.after(dropWait)
 			}
 
 			if got, ok := w.entry("kept"); !ok || !sameEntry(got, kept) {
@@ -170,7 +170,7 @@ func TestPoll_RepaysAnOwedEntryItFindsLive(t *testing.T) {
 	}
 	w.fake.Remove("api")
 	w.after(5 * time.Second)
-	w.after(10 * time.Second)
+	w.after(dropWait)
 	if _, ok := w.entry("api"); ok {
 		t.Error("api is kept, want it dropped as any session of this boot that ends under a saver")
 	}
@@ -197,7 +197,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 				w.fake.Remove(name)
 			}
 			w.after(5 * time.Second)
-			w.after(10 * time.Second)
+			w.after(dropWait)
 			w.after(time.Minute)
 
 			want := names
@@ -234,14 +234,15 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 		w.after(5 * time.Second)
 		w.fake.Remove(names[0])
 		w.after(5 * time.Second)
-		w.after(10 * time.Second)
+		w.after(dropWait)
 
 		if got, want := w.names(), names[1:]; !slices.Equal(got, want) {
 			t.Errorf("entries = %v, want %v: %s dropped, the others still held", got, want, names[0])
 		}
 	})
 
-	t.Run("a vanish split across polls is held whole, those still waiting among it", func(t *testing.T) {
+	// A shutdown that stalls part way ends the sessions so.
+	t.Run("a vanish in two parts, the second just inside the first's wait, is held whole", func(t *testing.T) {
 		w := newWorld(t)
 		names := stageLive(w, 10)
 		w.poll()
@@ -254,8 +255,8 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 		for _, name := range names[2:6] {
 			w.fake.Remove(name)
 		}
-		w.after(5 * time.Second)
-		w.after(10 * time.Second)
+		w.after(dropWait - time.Second)
+		w.after(dropWait)
 		w.after(time.Minute)
 
 		if got := w.names(); !slices.Equal(got, names) {
@@ -278,7 +279,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 
 		w.fake.Remove(names[3])
 		w.after(5 * time.Second)
-		w.after(10 * time.Second)
+		w.after(dropWait)
 
 		if got, want := w.names(), slices.Concat(names[:3], names[4:]); !slices.Equal(got, want) {
 			t.Errorf("entries = %v, want %v: %s dropped, the three held kept", got, want, names[3])
@@ -299,7 +300,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 			w.fake.Remove(name)
 		}
 		w.after(5 * time.Second)
-		w.after(10 * time.Second)
+		w.after(dropWait)
 		w.after(time.Minute)
 
 		if got := w.names(); !slices.Equal(got, names) {
@@ -322,7 +323,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 
 		w.claim(backend.Session{Name: names[0], Created: w.thisBoot(0), PID: 5000}, "/proj/"+names[0])
 		w.after(5 * time.Second)
-		w.after(10 * time.Second)
+		w.after(dropWait)
 
 		if got, want := w.names(), names[1:]; !slices.Equal(got, want) {
 			t.Errorf("entries = %v, want %v: %s's later creation, never listed, dropped", got, want, names[0])
@@ -345,7 +346,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 		if _, ok := w.entry(names[0]); !ok {
 			t.Fatalf("%s's later creation was dropped on its first poll missing, want its wait begun anew", names[0])
 		}
-		w.after(10 * time.Second)
+		w.after(dropWait)
 
 		if got, want := w.names(), names[1:]; !slices.Equal(got, want) {
 			t.Errorf("entries = %v, want %v: %s's later creation, never listed, dropped", got, want, names[0])
@@ -360,7 +361,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 		}
 
 		w.poll()
-		w.after(10 * time.Second)
+		w.after(dropWait)
 		w.after(time.Minute)
 
 		if got := w.names(); !slices.Equal(got, names) {
@@ -382,7 +383,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 			w.fake.Remove(name)
 		}
 		w.after(5 * time.Second)
-		w.after(10 * time.Second)
+		w.after(dropWait)
 
 		if got, want := w.names(), append([]string{"_one", "_three", "_two"}, names...); !slices.Equal(got, want) {
 			t.Errorf("entries = %v, want %v: three of six missing is a mass vanish", got, want)
@@ -404,7 +405,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 			w.fake.Remove(name)
 		}
 		w.after(5 * time.Second)
-		w.after(10 * time.Second)
+		w.after(dropWait)
 
 		if got, want := w.names(), append([]string{"_one", "_three", "_two"}, names[2:]...); !slices.Equal(got, want) {
 			t.Errorf("entries = %v, want %v: two of six missing is no mass vanish", got, want)
@@ -425,7 +426,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 			w.fake.Remove(name)
 		}
 		w.after(5 * time.Second)
-		w.after(10 * time.Second)
+		w.after(dropWait)
 		w.after(time.Minute)
 
 		if got := w.names(); len(got) != 10 {
@@ -445,7 +446,7 @@ func TestPoll_HoldsAMassVanish(t *testing.T) {
 		w.fake.Remove(names[0])
 
 		w.poll()
-		w.after(10 * time.Second)
+		w.after(dropWait)
 
 		if _, ok := w.entry(names[0]); ok {
 			t.Errorf("%s is kept, want it dropped: one entry of this boot missing is no mass vanish", names[0])

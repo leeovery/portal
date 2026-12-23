@@ -10,6 +10,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -375,32 +376,36 @@ func TestRunLoop_BoundsTheShutdownFromItsSignal(t *testing.T) {
 		assertShutdown(t, sink, "signal", "false")
 	})
 
-	t.Run("a second signal ends the daemon at once", func(t *testing.T) {
-		flushing, release := make(chan struct{}), make(chan struct{})
-		s := &fakeSaver{onFlush: func(context.Context) (saver.Result, error) {
-			close(flushing)
-			<-release
-			return saver.Result{}, nil
-		}}
-		deps, _ := newTestDaemon(t, s)
-		deps.ShutdownBound = time.Minute
-		signals := make(chan os.Signal, 1)
-		deps.Signals = signals
-		sink := logtest.Install(t)
-		loop := startLoop(t, deps)
+	// The system SIGTERMs the daemon and its zmx daemon at a shutdown, and zmx
+	// answers its own by hanging the session up.
+	t.Run("a second signal ends nothing: the flush runs on to its end", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			release := make(chan struct{})
+			s := &fakeSaver{onFlush: func(context.Context) (saver.Result, error) {
+				<-release
+				return saver.Result{Captured: 1}, nil
+			}}
+			deps, _ := newTestDaemon(t, s)
+			signals := make(chan os.Signal, 2)
+			deps.Signals = signals
+			sink := logtest.Install(t)
+			loop := startLoop(t, deps)
 
-		signals <- syscall.SIGHUP
-		<-flushing
-		signals <- syscall.SIGTERM
+			signals <- syscall.SIGTERM
+			signals <- syscall.SIGHUP
+			synctest.Wait()
 
-		if err := loop.awaitReturn(t, time.Second); err != nil {
-			t.Errorf("runLoop = %v, want nil", err)
-		}
-		assertShutdown(t, sink, "sighup", "false")
-
-		close(release)
-		<-loop.ended
-		assertShutdown(t, sink, "sighup", "false")
+			select {
+			case err := <-loop.returned:
+				t.Fatalf("runLoop = %v at the second signal, want its flush waited for", err)
+			default:
+			}
+			close(release)
+			if err := <-loop.returned; err != nil {
+				t.Errorf("runLoop = %v, want nil", err)
+			}
+			assertShutdown(t, sink, "signal", "true")
+		})
 	})
 
 	t.Run("a flush that finishes within the bound completes, asking until FlushNaming before it", func(t *testing.T) {

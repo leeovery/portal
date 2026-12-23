@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -83,8 +84,8 @@ func New(cfg Config) *Saver {
 		dir:        cfg.StateDir,
 		hooks:      cfg.Hooks,
 		now:        now,
-		drops:      &drops{missing: map[string]time.Time{}, held: map[string]sessionindex.Entry{}},
-		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}, tooLarge: map[string]bool{}},
+		drops:      newDrops(),
+		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}},
 	}
 }
 
@@ -109,37 +110,69 @@ func (s *Saver) Poll(ctx context.Context) (Result, error) {
 	return s.commit(ctx, l, captures)
 }
 
-// Flush saves, once, the scrollback or screen of each session the listing
-// shows answering that differs from the one its entry last named, for a
-// daemon shutting down. It asks every such session, with no limit but ctx's
-// and none of a poll's spacing, then names what it saved in one hold of the
-// commit lock whatever ctx says by then, under the rules a poll names by. It
-// claims, drops and removes nothing, a saved screen included. It stands down
-// as a poll does, and returns what it did, nothing when it fails.
+// Flush saves, once, the scrollback or screen of each session of the index
+// that answers and differs from the one its entry last named, for a daemon
+// shutting down, which may be killed at any moment: it names each file in the
+// index as it writes it, under the rules a poll names by, so what it saved
+// before then is kept. It asks them a few at a time, with no limit but ctx's
+// and none of a poll's spacing, so one that doesn't answer holds up only
+// itself, and names what it saved whatever ctx says by then. It claims, drops
+// and removes nothing, a saved screen included. It stands down as a poll does,
+// and returns what it named, with the first failure to name one.
 func (s *Saver) Flush(ctx context.Context) (Result, error) {
-	l, err := s.begin(ctx)
-	if err != nil {
+	if err := s.standDown(); err != nil {
 		return Result{}, err
 	}
-	return s.name(s.scrollback.flush(ctx, l))
+	idx, err := sessionindex.Read(s.dir)
+	if err != nil {
+		return Result{}, fmt.Errorf("read the session index: %w", err)
+	}
+	entries := slices.DeleteFunc(idx.Entries(), func(e sessionindex.Entry) bool { return !s.keeps(e.Name) })
+	var named []capture
+	var failed error
+	s.scrollback.flush(ctx, entries, func(c capture) {
+		done, err := s.name(c)
+		if done {
+			named = append(named, c)
+		}
+		if failed == nil {
+			failed = err
+		}
+	})
+	s.scrollback.saved(named)
+	return Result{Captured: len(named)}, failed
 }
 
-// begin lists the sessions for a poll or a flush, unless the restoring flag
-// is raised or can't be read.
+// begin lists the sessions for a poll, unless it stands down.
 func (s *Saver) begin(ctx context.Context) (listing, error) {
-	switch restoring, err := state.Restoring.Exists(s.dir); {
-	case err != nil:
-		return listing{}, fmt.Errorf("read the restoring flag: %w", err)
-	case restoring:
-		return listing{}, ErrRestoring
+	if err := s.standDown(); err != nil {
+		return listing{}, err
 	}
 	return s.list(ctx)
 }
 
+// standDown is why a poll or a flush does nothing: the restoring flag is
+// raised or can't be read.
+func (s *Saver) standDown() error {
+	switch restoring, err := state.Restoring.Exists(s.dir); {
+	case err != nil:
+		return fmt.Errorf("read the restoring flag: %w", err)
+	case restoring:
+		return ErrRestoring
+	}
+	return nil
+}
+
+// keeps reports whether the saver keeps the session named name: none of
+// Portal's own, nor one made outside Portal under a name Create refuses, which
+// could never be restored.
+func (s *Saver) keeps(name string) bool {
+	return !backend.IsPortalOwned(name) && s.backend.ValidateName(name) == nil
+}
+
 // listing is one successful List, taken at at: every name it shows, and the
-// sessions among them a poll claims and captures, those that answered, are not
-// Portal's own, and have a name Create accepts. A session made outside Portal
-// under any other name could never be restored, so it is never saved.
+// sessions among them a poll claims and captures, those the saver keeps that
+// answered.
 type listing struct {
 	at       time.Time
 	names    map[string]bool
@@ -155,7 +188,7 @@ func (s *Saver) list(ctx context.Context) (listing, error) {
 	l.names = make(map[string]bool, len(sessions))
 	for _, live := range sessions {
 		l.names[live.Name] = true
-		if live.Answered && !live.PortalOwned() && s.backend.ValidateName(live.Name) == nil {
+		if live.Answered && s.keeps(live.Name) {
 			l.answered = append(l.answered, live)
 		}
 	}
@@ -203,22 +236,17 @@ func (s *Saver) commit(ctx context.Context, l listing, captures []capture) (Resu
 	return result, nil
 }
 
-// name names, under the commit lock, the file of each of a flush's captures
-// whose entry still records the creation captured and is not restoring.
-func (s *Saver) name(captures []capture) (Result, error) {
-	if len(captures) == 0 {
-		return Result{}, nil
-	}
-	var named []capture
-	_, err := sessionindex.UpdateThen(s.dir, via, func(idx *sessionindex.Index) error {
-		named = s.scrollback.name(idx, captures)
-		return nil
-	}, func(sessionindex.Outcome) error {
-		s.scrollback.saved(named)
+// name names, under the commit lock, the file of a flush's capture, reporting
+// false when its session's entry no longer records the creation captured or
+// Portal is restoring it.
+func (s *Saver) name(c capture) (bool, error) {
+	named := false
+	_, err := sessionindex.Update(s.dir, via, func(idx *sessionindex.Index) error {
+		named = len(s.scrollback.name(idx, []capture{c})) > 0
 		return nil
 	})
 	if err != nil {
-		return Result{}, fmt.Errorf("update the session index: %w", err)
+		return false, fmt.Errorf("update the session index: %w", err)
 	}
-	return Result{Captured: len(named)}, nil
+	return named, nil
 }

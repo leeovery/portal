@@ -117,7 +117,7 @@ func TestPoll_MintRaces(t *testing.T) {
 
 		w.after(5 * time.Second)
 		for range 3 {
-			w.after(5 * time.Second)
+			w.after(dropWait)
 		}
 
 		for _, s := range minted {
@@ -205,7 +205,7 @@ func TestPoll_RestoreRaces(t *testing.T) {
 
 		w.poll()
 		for range 3 {
-			w.after(5 * time.Second)
+			w.after(dropWait)
 		}
 
 		want := e
@@ -300,7 +300,7 @@ func TestPoll_AShutdownNeverSplitsADropFromItsForgetting(t *testing.T) {
 		listed := make(chan struct{})
 		w.race.afterList = func() { close(listed) }
 		ctx, cancel := context.WithCancel(t.Context())
-		w.clock.at = w.clock.at.Add(10 * time.Second)
+		w.clock.at = w.clock.at.Add(dropWait)
 		polled := make(chan error, 1)
 		go func() {
 			_, err := w.saver.Poll(ctx)
@@ -336,8 +336,8 @@ func TestPoll_AShutdownNeverSplitsADropFromItsForgetting(t *testing.T) {
 		// A session to claim, whose confirmation runs under the lock.
 		w.live("fresh", 3)
 		ctx, cancel := context.WithCancel(t.Context())
-		w.race.onSession = func(context.Context) { cancel() }
-		w.clock.at = w.clock.at.Add(10 * time.Second)
+		w.race.onSession = func(context.Context, string) { cancel() }
+		w.clock.at = w.clock.at.Add(dropWait)
 
 		if _, err := w.saver.Poll(ctx); err != nil {
 			t.Fatalf("Poll = %v, want the commit it began finished", err)

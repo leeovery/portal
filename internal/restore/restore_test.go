@@ -311,17 +311,20 @@ func TestMarkOwed(t *testing.T) {
 		}
 	})
 
-	t.Run("it marks nothing in an index it can't read, and leaves that for Restore to report", func(t *testing.T) {
+	// Reported as success, it would let the bootstrap start a saver, which
+	// drops this boot's entries, never marked, once the file can be read again.
+	t.Run("it fails, asking the backend nothing, over an index it can't read", func(t *testing.T) {
 		w := newWorld(t)
-		if err := os.WriteFile(sessionindex.Path(w.dir), []byte("{"), 0o600); err != nil {
+		w.save(t, thisBoot(t, "since"))
+		if err := os.Chmod(sessionindex.Path(w.dir), 0o000); err != nil {
 			t.Fatal(err)
 		}
 
-		if err := w.r.MarkOwed(t.Context()); err != nil {
-			t.Errorf("MarkOwed = %v, want nil", err)
+		if err := w.r.MarkOwed(t.Context()); !errors.Is(err, restore.ErrIndexUnread) || !errors.Is(err, os.ErrPermission) {
+			t.Errorf("MarkOwed = %v, want ErrIndexUnread, carrying why", err)
 		}
-		if calls := w.fake.CallsTo(backendtest.OpList); len(calls) != 0 {
-			t.Errorf("listed %d times, want none for an index with nothing to mark", len(calls))
+		if calls := w.fake.Calls(); len(calls) != 0 {
+			t.Errorf("backend calls %+v, want none", calls)
 		}
 	})
 }

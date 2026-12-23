@@ -69,10 +69,10 @@ func UnsupportedCreate(err error) *FatalError {
 type Warning = warning.Warning
 
 // CorruptSessionsJSONWarning covers an unreadable sessions.json as well as an
-// unparseable one.
+// unparseable one: restore is left for the next command.
 func CorruptSessionsJSONWarning() Warning {
 	return Warning{Lines: []string{
-		"Portal state file unusable — restoration skipped.",
+		"Portal state file unusable — restoration skipped; it will try again on the next command.",
 		"Check `portal doctor` or ~/.config/portal/state/portal.log.",
 	}}
 }
