@@ -23,14 +23,15 @@ func daySegmentFile(stateDir, date string, n int) string {
 }
 
 // liveFileName is the file today's records go to: the one portal.log names when
-// it is today's, an overflow segment included, else the day's first.
-func liveFileName(stateDir, today string) string {
+// it is today's, an overflow segment included, else the day's first, which the
+// link must then be swung to.
+func liveFileName(stateDir, today string) (name string, linked bool) {
 	if target, err := os.Readlink(symlinkPath(stateDir)); err == nil {
 		if date, ok := logFileDate(target); ok && date == today {
-			return target
+			return target, true
 		}
 	}
-	return filepath.Base(dayFile(stateDir, today))
+	return filepath.Base(dayFile(stateDir, today)), false
 }
 
 func symlinkPath(stateDir string) string {

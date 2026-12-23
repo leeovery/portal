@@ -605,7 +605,7 @@ func parkedResumeChain(parked parkedChain, payload resumeChainPayload) string {
 }
 
 // syscall.Exec returns only on failure, and that path must end through
-// log.Close(1) + osExit(1), or the just-emitted exec marker stands as a phantom
+// log.Close(1, err) + osExit(1), or the just-emitted exec marker stands as a phantom
 // handoff.
 func defaultExecShell(prog string, args []string) {
 	err := syscall.Exec(prog, args, os.Environ())

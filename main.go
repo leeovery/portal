@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/leeovery/portal/cmd"
 	"github.com/leeovery/portal/cmd/bootstrap"
@@ -56,12 +57,17 @@ func run() (code int) {
 }
 
 // loggedFailure is err as the exit marker carries it: nothing for one whose exit
-// code alone answers, as current's outside a session is.
+// code alone answers, as current's outside a session is, and a fatal with the
+// cause its message leaves out.
 func loggedFailure(err error) error {
 	if cmd.IsSilentExitError(err) {
 		return nil
 	}
-	return err
+	fatal, ok := errors.AsType[*bootstrap.FatalError](err)
+	if !ok || fatal.Cause == nil || strings.Contains(err.Error(), fatal.Cause.Error()) {
+		return err
+	}
+	return fmt.Errorf("%w (%w)", err, fatal.Cause)
 }
 
 // classify maps an Execute error to a process exit code, printing it to stderr

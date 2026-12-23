@@ -17,7 +17,7 @@ const dateLayout = "2006-01-02"
 
 var nowFunc = time.Now
 
-var openSegmentFunc = os.OpenFile
+var openFileFunc = os.OpenFile
 
 // rotatingSink surfaces open/write errors to its caller; the best-effort swallow
 // policy lives in textHandler.Handle.
@@ -130,7 +130,7 @@ func (s *rotatingSink) rotateSameDay(today string) error {
 
 func (s *rotatingSink) claimNextSegment(today string) (*os.File, int, error) {
 	for n := s.nextSegmentN(today); ; n++ {
-		f, err := openSegmentFunc(daySegmentFile(s.stateDir, today, n), os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, logFileMode)
+		f, err := openFileFunc(daySegmentFile(s.stateDir, today, n), os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, logFileMode)
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
@@ -215,15 +215,18 @@ func (s *rotatingSink) reopen(today string, dateChanged bool) error {
 	// the symlink can claim that name. Best-effort, like the swing itself.
 	_ = migrationGuard(s.stateDir)
 
-	name := liveFileName(s.stateDir, today)
+	name, linked := liveFileName(s.stateDir, today)
 	f, dev, ino, err := openLogFile(s.stateDir, name)
 	if err != nil {
 		return err
 	}
 
-	// Best-effort: a failed swing leaves the prior symlink in place and writes
-	// continue on the fresh fd; the next Write's inode check forces a retry.
-	_ = swingSymlink(s.stateDir, name)
+	// Never to a name the link gave: a peer that has rotated since would be swung
+	// back. Best-effort: a failed swing leaves the prior symlink in place and
+	// writes continue on the fresh fd; the next Write's inode check forces a retry.
+	if !linked {
+		_ = swingSymlink(s.stateDir, name)
+	}
 
 	if s.file != nil {
 		_ = s.file.Close()
@@ -248,9 +251,9 @@ func openLogFile(stateDir, name string) (*os.File, uint64, uint64, error) {
 
 	path := filepath.Join(stateDir, name)
 
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, logFileMode)
+	f, err := openFileFunc(path, os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, logFileMode)
 	if errors.Is(err, os.ErrExist) {
-		f, err = os.OpenFile(path, os.O_APPEND|os.O_WRONLY, logFileMode)
+		f, err = openFileFunc(path, os.O_APPEND|os.O_WRONLY, logFileMode)
 	}
 	if err != nil {
 		return nil, 0, 0, err

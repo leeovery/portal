@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/leeovery/portal/cmd"
+	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/logtest"
 )
 
@@ -26,6 +27,18 @@ func TestRun_WritesOneTerminalMarker(t *testing.T) {
 			marker: "exit", level: slog.LevelInfo, code: 1, attr: "error", wantValue: "no session found: api"},
 		{name: "a refused command", execute: func() error { return cmd.NewUsageError("bad usage") },
 			marker: "exit", level: slog.LevelInfo, code: 2, attr: "error", wantValue: "bad usage"},
+		{name: "a fatal whose message leaves out its cause",
+			execute: func() error {
+				return bootstrap.NewFatal("Portal can't use this zmx.", errors.New("session api-x1 speaks protocol 2, and is left running"))
+			},
+			marker: "exit", level: slog.LevelInfo, code: 1, attr: "error",
+			wantValue: "Portal can't use this zmx. (session api-x1 speaks protocol 2, and is left running)"},
+		{name: "a fatal whose message holds its cause",
+			execute: func() error {
+				return bootstrap.NewFatal("Portal failed to take bootstrap.lock: disk full", errors.New("disk full"))
+			},
+			marker: "exit", level: slog.LevelInfo, code: 1, attr: "error",
+			wantValue: "Portal failed to take bootstrap.lock: disk full"},
 		{name: "an exit code that answers alone", execute: func() error { return fmt.Errorf("open: %w", &cmd.ExitCodeError{Code: 130}) },
 			marker: "exit", level: slog.LevelInfo, code: 130, attr: "error"},
 		{name: "a panic", execute: func() error { panic("kaboom") },

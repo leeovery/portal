@@ -9,8 +9,8 @@ import (
 
 func forceSegmentEEXIST(t *testing.T, taken map[int]bool) {
 	t.Helper()
-	prev := openSegmentFunc
-	openSegmentFunc = func(path string, flag int, perm os.FileMode) (*os.File, error) {
+	prev := openFileFunc
+	openFileFunc = func(path string, flag int, perm os.FileMode) (*os.File, error) {
 		base := filepath.Base(path)
 		idx := lastDot(base)
 		if idx >= 0 {
@@ -20,7 +20,7 @@ func forceSegmentEEXIST(t *testing.T, taken map[int]bool) {
 		}
 		return os.OpenFile(path, flag, perm)
 	}
-	t.Cleanup(func() { openSegmentFunc = prev })
+	t.Cleanup(func() { openFileFunc = prev })
 }
 
 func lastDot(s string) int {
@@ -308,5 +308,34 @@ func TestRotatingSink_ALinkNotNamingTodaysFileIsPutRight(t *testing.T) {
 				t.Errorf("symlink = %q (%v), want portal.log.2026-05-29", got, err)
 			}
 		})
+	}
+}
+
+func TestRotatingSink_AReopenNeverSwingsBackAPeersRotation(t *testing.T) {
+	sizeCapDay(t)
+	dir := t.TempDir()
+	if err := swingSymlink(dir, "portal.log.2026-05-29.1"); err != nil {
+		t.Fatalf("seed link: %v", err)
+	}
+
+	// The peer rotates once this sink has read the link, before it is done
+	// reopening.
+	prev := openFileFunc
+	t.Cleanup(func() { openFileFunc = prev })
+	openFileFunc = func(path string, flag int, perm os.FileMode) (*os.File, error) {
+		if err := swingSymlink(dir, "portal.log.2026-05-29.2"); err != nil {
+			t.Errorf("peer's swing: %v", err)
+		}
+		return prev(path, flag, perm)
+	}
+	s := newRotatingSink(dir, defaultRotateSize)
+	t.Cleanup(func() { _ = s.close() })
+
+	if err := s.probe(); err != nil {
+		t.Fatalf("probe: %v", err)
+	}
+
+	if got := segmentTarget(t, dir); got != "portal.log.2026-05-29.2" {
+		t.Errorf("symlink = %q, want the peer's portal.log.2026-05-29.2", got)
 	}
 }
