@@ -57,24 +57,45 @@ import bin "github.com/leeovery/portal/internal/portalbintest"
 
 var build = bin.Build
 `
+
+	fixtureDotImportedBuilder = `package cmd
+
+import . "github.com/leeovery/portal/internal/portalbintest"
+
+func TestX(t *testing.T) {
+	_ = Build(t)
+}
+`
+
+	fixtureInPackageBuilder = `package portalbintest
+
+import "github.com/leeovery/portal/internal/tui"
+
+func TestX(t *testing.T) {
+	_ = tui.Build(tui.Deps{})
+	_ = Build(t)
+}
+`
 )
 
 func TestLaneRuleFlagsABuildHelperReferencedFromAnUntaggedTest(t *testing.T) {
 	files := []scannedTestFile{
 		stageTestFile(t, "cmd/rogue_test.go", fixtureUntaggedBuilder),
 		stageTestFile(t, "cmd/renamed_test.go", fixtureRenamedBuilder),
+		stageTestFile(t, "cmd/dotted_test.go", fixtureDotImportedBuilder),
+		stageTestFile(t, "internal/portalbintest/own_test.go", fixtureInPackageBuilder),
 		stageTestFile(t, "cmd/tagged_test.go", fixtureIntegrationTaggedBuilder),
 	}
 
 	scanned, referenced, defects := auditBuildHelperLane(files)
 
-	if scanned != 2 {
-		t.Fatalf("scanned = %d, want 2 — the tagged fixture is out of the unit lane", scanned)
+	if scanned != 4 {
+		t.Fatalf("scanned = %d, want 4 — the tagged fixture is out of the unit lane", scanned)
 	}
-	if referenced != 3 {
-		t.Fatalf("referenced = %d, want 3", referenced)
+	if referenced != 5 {
+		t.Fatalf("referenced = %d, want 5", referenced)
 	}
-	if want := []string{"cmd/renamed_test.go:5", "cmd/rogue_test.go:10"}; !slices.Equal(defects, want) {
+	if want := []string{"cmd/dotted_test.go:6", "cmd/renamed_test.go:5", "cmd/rogue_test.go:10", "internal/portalbintest/own_test.go:7"}; !slices.Equal(defects, want) {
 		t.Fatalf("defects = %v, want %v", defects, want)
 	}
 }

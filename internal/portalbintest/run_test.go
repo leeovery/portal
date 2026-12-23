@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/leeovery/portal/internal/portalbintest"
@@ -27,4 +28,16 @@ func TestRun_RemovesTheBinarysDirectoryOnceTheTestsEnd(t *testing.T) {
 	if _, err := os.Stat(dir); dir == "" || !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("stat the binary's directory once they ended = %v, want it gone", err)
 	}
+}
+
+func TestRun_KeepsTheBinaryWhereTempDirsGo(t *testing.T) {
+	tmp := t.TempDir()
+	t.Setenv("GOTMPDIR", tmp)
+
+	portalbintest.Run(func() int {
+		if dir, err := portalbintest.MakeDir(); err != nil || filepath.Dir(dir) != tmp {
+			t.Errorf("the binary's directory = %q, %v; want it in GOTMPDIR, %s", dir, err, tmp)
+		}
+		return 0
+	})
 }

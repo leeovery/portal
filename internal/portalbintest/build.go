@@ -61,7 +61,9 @@ func makeDir() (string, error) {
 	if current == nil {
 		return "", errors.New("the package's TestMain must run its tests through portalbintest.Run")
 	}
-	dir, err := os.MkdirTemp("", "portal-test-binary")
+	// Under GOTMPDIR when it is set, as t.TempDir is: a hard link can't cross
+	// from one volume to another.
+	dir, err := os.MkdirTemp(os.Getenv("GOTMPDIR"), "portal-test-binary")
 	if err != nil {
 		return "", err
 	}

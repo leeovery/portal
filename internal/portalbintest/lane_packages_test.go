@@ -34,20 +34,12 @@ func TestTheIntegrationLaneNamesEveryPackageHoldingAnIntegrationTest(t *testing.
 	}
 }
 
-// judgeLanePackages compares the ./ packages script names, its comments aside,
-// with those holding one of sources only the integration lane compiles:
-// unnamed are the holders it leaves out, idle those it names for nothing, a
-// pattern among them.
+// judgeLanePackages compares the ./ packages script's go test runs with those
+// holding one of sources only the integration lane compiles: unnamed are the
+// holders it leaves out, idle those it names for nothing, a pattern among them.
 func judgeLanePackages(script string, sources []sourceguardtest.ParsedSource) (unnamed, idle []string) {
-	var named, holders []string
-	for line := range strings.Lines(script) {
-		line, _, _ = strings.Cut(line, "#")
-		for field := range strings.FieldsSeq(line) {
-			if strings.HasPrefix(field, "./") {
-				named = append(named, field)
-			}
-		}
-	}
+	named := lanePackages(script)
+	var holders []string
 	for _, source := range sources {
 		pkg := "./" + path.Dir(filepath.ToSlash(source.Path))
 		if onlyInIntegrationLane(source) && !slices.Contains(holders, pkg) {
@@ -55,6 +47,33 @@ func judgeLanePackages(script string, sources []sourceguardtest.ParsedSource) (u
 		}
 	}
 	return without(holders, named), without(named, holders)
+}
+
+// lanePackages is the ./ packages script's go test command names, read as far
+// as a shell reads it: over each line that ends in a backslash, up to the first
+// that doesn't, or that holds a comment, whose backslash continues nothing.
+func lanePackages(script string) []string {
+	var named []string
+	reading := false
+	for line := range strings.Lines(script) {
+		line = strings.TrimSuffix(line, "\n")
+		reading = reading || strings.HasPrefix(line, "exec go test ")
+		if !reading {
+			continue
+		}
+		for word := range strings.FieldsSeq(line) {
+			if strings.HasPrefix(word, "#") {
+				return named
+			}
+			if strings.HasPrefix(word, "./") {
+				named = append(named, word)
+			}
+		}
+		if !strings.HasSuffix(line, `\`) {
+			return named
+		}
+	}
+	return named
 }
 
 func without(all, drop []string) []string {
@@ -80,10 +99,14 @@ func TestLanePackages(t *testing.T) {
 		name, script  string
 		unnamed, idle []string
 	}{
-		{name: "it passes a script naming the packages that hold one", script: "go test ./cmd # ./internal/tui"},
-		{name: "it reports a package that holds one, unnamed", script: "go test ./internal", unnamed: []string{"./cmd"}, idle: []string{"./internal"}},
-		{name: "it reports a package named that holds none", script: "go test ./cmd ./internal/state", idle: []string{"./internal/state"}},
-		{name: "it takes no pattern for the packages it covers", script: "go test ./...", unnamed: []string{"./cmd"}, idle: []string{"./..."}},
+		{name: "it passes a script naming the packages that hold one", script: "exec go test ./cmd # ./internal/tui"},
+		{name: "it reports a package that holds one, unnamed", script: "exec go test ./internal", unnamed: []string{"./cmd"}, idle: []string{"./internal"}},
+		{name: "it reads the command over its continued lines", script: "cd ..\nexec go test -p 1 \"$@\" \\\n    ./cmd\n"},
+		{name: "it reports a package a comment in the list cuts off", script: "exec go test \\\n    # the rest \\\n    ./cmd\n", unnamed: []string{"./cmd"}},
+		{name: "it reports a package past a line that ends the command", script: "exec go test -p 1\n    ./cmd\n", unnamed: []string{"./cmd"}},
+		{name: "it reports a package only a comment names", script: "# exec go test ./cmd\n", unnamed: []string{"./cmd"}},
+		{name: "it reports a package named that holds none", script: "exec go test ./cmd ./internal/state", idle: []string{"./internal/state"}},
+		{name: "it takes no pattern for the packages it covers", script: "exec go test ./...", unnamed: []string{"./cmd"}, idle: []string{"./..."}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			unnamed, idle := judgeLanePackages(tc.script, sources)

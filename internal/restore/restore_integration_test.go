@@ -181,10 +181,11 @@ func staleSocketFoldingCase(t *testing.T, dir, spelling, name string) {
 }
 
 // bootEnv is what the processes of the boot run with: the saver's
-// environment, a poll on every tick, an entry dropped by the second to miss it,
-// and the boot a reboot moved, if one did.
+// environment, a poll on every second tick, leaving the others to the daemon's
+// idle work, an entry dropped by the second poll to miss it, and the boot a
+// reboot moved, if one did.
 func (w *rebootWorld) bootEnv() []string {
-	env := append(slices.Clone(w.saver.Env), saver.PollEveryEnv+"=1ms", saver.DropAfterEnv+"=1ms")
+	env := append(slices.Clone(w.saver.Env), saver.PollEveryEnv+"=1500ms", saver.DropAfterEnv+"=1ms")
 	if w.booted != "" {
 		env = append(env, w.booted)
 	}
@@ -505,8 +506,10 @@ func TestRestoreAgainstZmx(t *testing.T) {
 	// of the session's screen while the helper replays the transcript onto
 	// it. The restore runs behind a commit this process holds, as one landing
 	// beside it would, which keeps the helper from recording the creation, and
-	// so from lowering the flag, for the helper's 5 s lock bound: several of
-	// the saver's polls find the session hydrating.
+	// so from lowering the flag, for the helper's 5 s lock bound. The saver's
+	// commit waits on the same lock, so about one of its polls finds the
+	// session hydrating, and none does if it listed in the moment before
+	// restore made the session.
 	t.Run("a saver running across the reboot keeps the session and saves it once hydrated", func(t *testing.T) {
 		w := saveSession(t, binary, "eager")
 		b := w.reboot(t)

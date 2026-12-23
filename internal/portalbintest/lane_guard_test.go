@@ -5,7 +5,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -15,8 +17,9 @@ import (
 )
 
 // The rule is expressed in the one helper that compiles the portal binary,
-// matched as a file importing its package names it: other packages export a
-// Build of their own.
+// matched as a file names it, by its package's name there or bare in the
+// package itself or under a dot import: other packages have a Build of their
+// own.
 const (
 	buildHelperPkg  = "github.com/leeovery/portal/internal/portalbintest"
 	buildHelperName = "Build"
@@ -39,9 +42,10 @@ type scannedTestFile struct {
 // TestBuildHelpersStayInTheIntegrationLane polices the rule that a test which
 // builds the portal binary carries //go:build integration. The lane is meant to
 // be pure: `go test ./...` compiles no portal binary, so every test that does
-// one belongs behind the tag alongside those that run one. The rule is awkward to verify by hand — a PATH shim on the
-// go command does not intercept the build, because the toolchain directory is
-// prepended for test binaries — which is the other half of why it is a guard.
+// one belongs behind the tag alongside those that run one. The rule is awkward
+// to verify by hand — a PATH shim on the go command does not intercept the
+// build, because the toolchain directory is prepended for test binaries — which
+// is the other half of why it is a guard.
 func TestBuildHelpersStayInTheIntegrationLane(t *testing.T) {
 	_, sources := sourceguardtest.RepoSources(t, sourceguardtest.TestSources)
 
@@ -62,37 +66,50 @@ func TestBuildHelpersStayInTheIntegrationLane(t *testing.T) {
 // buildHelperRefsIn records every reach one parsed file makes for the build
 // helper, called or taken as a value.
 func buildHelperRefsIn(source sourceguardtest.ParsedSource) []helperRef {
-	name := importName(source.File, buildHelperPkg)
-	if name == "" {
-		return nil
-	}
+	qualifiers, bare := buildHelperNames(source.File)
 	var refs []helperRef
-	ast.Inspect(source.File, func(n ast.Node) bool {
-		sel, ok := n.(*ast.SelectorExpr)
-		if !ok || sel.Sel.Name != buildHelperName {
-			return true
-		}
-		if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == name {
-			refs = append(refs, helperRef{File: source.Path, Line: source.Fset.Position(sel.Pos()).Line})
+	reached := func(at token.Pos) {
+		refs = append(refs, helperRef{File: source.Path, Line: source.Fset.Position(at).Line})
+	}
+	var visit func(n ast.Node) bool
+	visit = func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			if pkg, ok := n.X.(*ast.Ident); ok && n.Sel.Name == buildHelperName && slices.Contains(qualifiers, pkg.Name) {
+				reached(n.Pos())
+			}
+			// What it selects is another's Build, never a bare one.
+			ast.Inspect(n.X, visit)
+			return false
+		case *ast.Ident:
+			if bare && n.Name == buildHelperName {
+				reached(n.Pos())
+			}
 		}
 		return true
-	})
+	}
+	ast.Inspect(source.File, visit)
 	return refs
 }
 
-// importName is the name file imports the package at path under, empty when it
-// doesn't.
-func importName(file *ast.File, path string) string {
+// buildHelperNames is how file may name the build helper: qualified by each
+// name it imports the helper's package under, and bare, when it sits in that
+// package or imports it with a dot.
+func buildHelperNames(file *ast.File) (qualifiers []string, bare bool) {
+	own := path.Base(buildHelperPkg)
+	bare = file.Name.Name == own
 	for _, imported := range file.Imports {
-		if imported.Path.Value != strconv.Quote(path) {
-			continue
+		switch {
+		case imported.Path.Value != strconv.Quote(buildHelperPkg):
+		case imported.Name == nil:
+			qualifiers = append(qualifiers, own)
+		case imported.Name.Name == ".":
+			bare = true
+		default:
+			qualifiers = append(qualifiers, imported.Name.Name)
 		}
-		if imported.Name != nil {
-			return imported.Name.Name
-		}
-		return path[strings.LastIndex(path, "/")+1:]
 	}
-	return ""
+	return qualifiers, bare
 }
 
 // compiledInUnitLane reports whether the unit lane compiles the file — that is,
