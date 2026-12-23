@@ -22,7 +22,7 @@ Set Theme { "name": "tokyo-night", "background": "#0B0C14", "foreground": "#C0CA
 Set WaitTimeout 2m
 
 Hide
-# In UTC, as the frames are drawn, whatever the recording machine's zone.
+# In UTC, so the art never depends on the recording machine's zone.
 Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture projects-edit"
 Enter
 Wait+Screen /P O R T A L/

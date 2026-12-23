@@ -2,11 +2,10 @@
 
 Records the animated clips and stills in the project README, `art/*.webp`, by playing scripted
 scenarios through the real picker, or running the fixtures the golden frames draw:
-`cmd/capturetool --scenario` and `--fixture`, the visual capture harness's tool (see
-[testdata/vhs/README.md](../testdata/vhs/README.md)), build the picker through `tui.Build`, as
-`portal open` does, in-process, with the backend and every other seam faked. Nothing runs the
-`portal` binary: no zmx, no daemon, no bootstrap, and nothing read or written under
-`~/.config/portal`. So nothing needs a container, and it's safe to record beside a live Portal.
+`cmd/capturetool --scenario` and `--fixture`, the visual capture harness's tool. It draws the real
+picker with every seam faked and never runs the `portal` binary, so nothing needs a container, and
+it's safe to record beside a live Portal: [testdata/vhs/README.md](../testdata/vhs/README.md) says
+what's faked.
 
 Every tape draws the picker in `tokyo-night`, capturetool's `--theme`, in a terminal of Tokyo
 Night's own colours, its `Set Theme`; the themes clip previews the other built-ins as it goes.
@@ -43,7 +42,7 @@ draws.
 
 A scenario, in `internal/capture/scenarios.go`, is a fixture's world and its cues: what the
 bootstrap streams to the loading page, each step at its offset in seconds from the start, and the
-moment the restore lands. There are three:
+moment the restore lands:
 
 - **`portal-cold`**, the flat page's twelve sessions as a reboot leaves them, three waiting to
   resume. zmx is checked at 0.25s; the saver's steps come at 0.5, 0.65 and 0.8; the sessions are
@@ -84,8 +83,8 @@ names keys (`⏎ ␣ ↑ ↓ ← → ^↑ ^↓ shift-tab`), bold, in the canvas 
 They follow the theme the screen shows, the theme panel's previews included, and are drawn in
 reverse video under `NO_COLOR`. They never widen the row or touch the footer above it.
 
-Each tape runs the capture tool under `TZ=UTC`, as capture's tests draw the frames, so the art
-never depends on the recording machine's zone.
+Each tape runs the capture tool under `TZ=UTC`, so the art never depends on the recording machine's
+zone.
 
 The keys are the tape's, timed to the cues: each tape's comment says which, and each scenario's
 comment names the keys its cues are timed against. The themes walk, for one: `t` at 1s opens the
@@ -107,7 +106,8 @@ hands them to `finalize.sh`, which makes the art:
   canvas, read from each frame's top-right pixel so it follows the theme panel's previews. A clip
   becomes a lossless animated WebP, which GitHub shows inline, at the tapes' 30 frames a second, and
   an H.264 MP4 of the same frames; a still becomes a lossless WebP of its last frame.
-- **The size.** JetBrains Mono at 17px makes a cell 10 × 22 px, so a 120 × 40 tape is 1248 × 928
+- **The size.** A cell is 10 × 22 px
+  ([the calibrated settings](../testdata/vhs/README.md#the-calibrated-settings)), so a 120 × 40 tape is 1248 × 928
   with its margin, and the resume panel's 80 × 24 is 848 × 576. The README shows the clips at 840 px
   and the stills at 430, so a high-density screen draws them sharp.
 - **The colours** are the themes' own: nothing is graded.
@@ -149,18 +149,17 @@ Change a cue's moment and the tape's sleeps follow it, or the tape test fails.
 
 ## Setting up
 
-```bash
-brew install vhs ffmpeg webp
-ls ~/Library/Fonts /Library/Fonts | grep JetBrainsMono-Regular
-```
+Set vhs up, JetBrains Mono with it, as
+[testdata/vhs/README.md](../testdata/vhs/README.md#setting-up) says. The art also needs `webp`:
 
-The tapes need JetBrains Mono installed, as the size above depends on its cell.
+```bash
+brew install webp
+```
 
 vhs records a tape's frames into a directory of its own under `$TMPDIR`, then moves it to the tape's
 `Output`. Where `$TMPDIR` is on another volume than the repository, the move fails without a word,
 and no frames come: `record.sh` gives vhs a `TMPDIR` in `demo/out` for that, and fails a tape that
 leaves no frames newer than its start.
 
-vhs drives a headless browser that connects to `ttyd` over loopback, which an agent's sandbox
-refuses: run `record.sh` with the sandbox off, as
-[testdata/vhs/README.md](../testdata/vhs/README.md) says.
+An agent runs `record.sh` with the sandbox off, as it runs vhs:
+[Gotcha 1](../testdata/vhs/README.md#gotcha-1-the-sandbox) says why.
