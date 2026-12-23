@@ -156,14 +156,34 @@ func (w *world) saveTranscript(t *testing.T, e sessionindex.Entry) (sessionindex
 		t.Fatal(err)
 	}
 	e.ScrollbackFile = file
+	return e, w.writeSaved(t, file, "$ make\r\nok\r\n")
+}
+
+// saveScreen gives e the saved last screen of a full-screen program, written
+// where its entry names it.
+func (w *world) saveScreen(t *testing.T, e sessionindex.Entry) sessionindex.Entry {
+	t.Helper()
+	file, err := state.SessionScreenFile(e.Name, e.CreatedAt, e.PID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.ScreenFile = file
+	w.writeSaved(t, file, "\x1b[?1049han editor")
+	return e
+}
+
+// writeSaved writes content to file, relative to the state directory, and
+// returns its path.
+func (w *world) writeSaved(t *testing.T, file, content string) string {
+	t.Helper()
 	path := filepath.Join(w.dir, filepath.FromSlash(file))
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("$ make\r\nok\r\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return e, path
+	return path
 }
 
 func (w *world) lookup(t *testing.T, name string) (sessionindex.Entry, bool) {

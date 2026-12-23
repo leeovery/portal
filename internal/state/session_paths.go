@@ -19,9 +19,9 @@ import (
 // or "..", or one holding a "/" or NUL.
 var ErrUnsafeName = errors.New("session name can't name a state file")
 
-// ErrNoCreation refuses a scrollback or screen file for a session whose creation is not
-// known: the file is named by its creation, so another creation's never
-// stands for it.
+// ErrNoCreation refuses a scrollback or screen file for a session whose
+// creation is not known: the file is named by its creation, so another
+// creation's never stands for it.
 var ErrNoCreation = errors.New("session has no recorded creation to name its scrollback or screen by")
 
 // ErrForeignScrollback refuses a scrollback file an index entry names that is

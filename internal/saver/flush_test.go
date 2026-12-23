@@ -137,6 +137,23 @@ func TestFlush(t *testing.T) {
 		}
 	})
 
+	t.Run("it skips a session the last poll found flagged, whose panel may still be on the screen", func(t *testing.T) {
+		w := newWorld(t)
+		api := w.live("api", 1)
+		w.fake.SetHistory("api", []byte(panel))
+		w.raise(state.ResumePending, "api")
+		w.poll()
+		w.lower(state.ResumePending, "api")
+
+		mark := w.mark()
+		got := w.flush(t.Context())
+
+		if asked := historyAsked(w, mark); len(asked) != 0 || !got.Quiet() {
+			t.Errorf("Flush = %+v asking %v, want nothing asked", got, asked)
+		}
+		assertSaved(w, api, "", "")
+	})
+
 	t.Run("it names nothing for a session flagged since its capture, so the next writes the same history again", func(t *testing.T) {
 		w := newWorld(t)
 		stageCaptured(w, "first")

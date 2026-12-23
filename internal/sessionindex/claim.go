@@ -49,11 +49,11 @@ func (e nameRefusal) Unwrap() []error { return []error{ErrNameRefused, e.reason}
 // recreated under a name outside Portal is a new session and starts clean, so
 // an entry left by an earlier session of this boot is replaced. Any other
 // belongs to a session Portal created or restored, whose label, dirs,
-// scrollback, screen and hook it must keep: one whose creation was never recorded,
-// one saved before this boot or owed a restore and so awaiting one, and one
-// whose session Portal is restoring now. NewRule builds the rule; the zero
-// Rule can judge nothing, so a claim under it replaces no entry and can lose
-// none.
+// scrollback, screen and hook it must keep: one whose creation was never
+// recorded, one saved before this boot or owed a restore and so awaiting one,
+// and one whose session Portal is restoring now. NewRule builds the rule; the
+// zero Rule can judge nothing, so a claim under it replaces no entry and can
+// lose none.
 type Rule struct {
 	judges    bool
 	booted    time.Time

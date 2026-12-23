@@ -60,9 +60,11 @@ type scrollback struct {
 
 type creation struct {
 	asked time.Time
+	// flagged is that the last listing to show it answering found it flagged.
+	flagged bool
 	// transcript and screen are what the index last named each of its files
-	// with, not what was last written: a write the index didn't name is made
-	// again.
+	// with, none once the file is written again until the index names it: a
+	// write the index didn't name is made again.
 	transcript, screen content
 }
 
@@ -145,6 +147,11 @@ func (sb *scrollback) flush(ctx context.Context, l listing) []capture {
 // lock, as History can take seconds: never once ctx ends, never while Portal
 // is restoring the session, and writing only a history that differs from the
 // one the index last named. It returns the captures that didn't fail.
+//
+// A session whose flag has come down since the last listing waits for the next:
+// answering the resume panel lowers it straight after writing the sequence that
+// leaves the panel's screen, so a history asked for now could still be the
+// panel.
 func (sb *scrollback) each(ctx context.Context, l listing, ask func(creation) bool) []capture {
 	listed := map[string]creation{}
 	var captures []capture
@@ -154,10 +161,15 @@ func (sb *scrollback) each(ctx context.Context, l listing, ask func(creation) bo
 			continue
 		}
 		memo := sb.creations[own.transcript]
-		if ctx.Err() == nil && ask(memo) && !state.Flagged(sb.dir, live.Name) {
+		wasFlagged := memo.flagged
+		memo.flagged = state.Flagged(sb.dir, live.Name)
+		if ctx.Err() == nil && !wasFlagged && !memo.flagged && ask(memo) {
 			memo.asked = l.at
 			if c, ok := sb.save(ctx, live, own, memo); ok {
 				captures = append(captures, c)
+				if c.file != "" {
+					*memo.of(c.screen) = content{}
+				}
 			}
 		}
 		listed[own.transcript] = memo

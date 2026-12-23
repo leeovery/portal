@@ -1,9 +1,8 @@
 // Package saver is one poll of the saver's cycle: it keeps sessions.json in
 // step with the backend's live sessions, dropping the entries of sessions that
 // ended, and saves each session's scrollback, or the last screen of the
-// full-screen program it runs, beside its entry. Nothing here
-// runs a poll; `portal state daemon` does, on a tick, and flushes once as it
-// shuts down.
+// full-screen program it runs, beside its entry. Nothing here runs a poll;
+// `portal state daemon` does, on a tick, and flushes once as it shuts down.
 package saver
 
 import (
@@ -115,8 +114,8 @@ func (s *Saver) Poll(ctx context.Context) (Result, error) {
 // daemon shutting down. It asks every such session, with no limit but ctx's
 // and none of a poll's spacing, then names what it saved in one hold of the
 // commit lock whatever ctx says by then, under the rules a poll names by. It
-// claims, drops and removes nothing, a saved screen included. It stands down as a poll does, and
-// returns what it did, nothing when it fails.
+// claims, drops and removes nothing, a saved screen included. It stands down
+// as a poll does, and returns what it did, nothing when it fails.
 func (s *Saver) Flush(ctx context.Context) (Result, error) {
 	l, err := s.begin(ctx)
 	if err != nil {

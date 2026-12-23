@@ -1079,6 +1079,29 @@ func TestRestore_HelperArgv(t *testing.T) {
 		}
 	})
 
+	t.Run("it names the transcript alone of an entry naming a screen too", func(t *testing.T) {
+		w := newWorld(t)
+		e, path := w.saveTranscript(t, w.saveScreen(t, entry(t, "work")))
+		w.save(t, e)
+
+		w.r.Restore(t.Context())
+
+		if got, want := w.onlyCreate(t).Command, append(slices.Clone(bare), "--file", path); !slices.Equal(got, want) {
+			t.Errorf("command = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("it names none for an entry naming only a screen", func(t *testing.T) {
+		w := newWorld(t)
+		w.save(t, w.saveScreen(t, entry(t, "work")))
+
+		w.r.Restore(t.Context())
+
+		if got := w.onlyCreate(t).Command; !slices.Equal(got, bare) {
+			t.Errorf("command = %q, want %q", got, bare)
+		}
+	})
+
 	t.Run("it names one it can't look for, for the helper to say why", func(t *testing.T) {
 		w := newWorld(t)
 		e, path := w.saveTranscript(t, entry(t, "work"))
