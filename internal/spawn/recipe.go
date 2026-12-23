@@ -48,16 +48,20 @@ func argvHasCommandPlaceholder(argv []string) bool {
 	return false
 }
 
-// An entry with no `open` capability is forward-compat rather than a typo, so it
-// is rejected silently; only a configured-but-invalid recipe warns.
-func validRecipeForEntry(key string, e TerminalEntry) (Recipe, RecipeKind, bool) {
+func openRecipe(e TerminalEntry) (Recipe, RecipeKind, error) {
 	if e.Commands.Open == nil {
-		return Recipe{}, 0, false
+		return Recipe{}, 0, errors.New("no open command")
 	}
 	kind, err := validateRecipe(*e.Commands.Open)
+	return *e.Commands.Open, kind, err
+}
+
+// validRecipeForEntry warns of an entry it rejects.
+func validRecipeForEntry(key string, e TerminalEntry) (Recipe, RecipeKind, bool) {
+	recipe, kind, err := openRecipe(e)
 	if err != nil {
 		spawnLogger.Warn("terminals.json entry rejected", "detail", fmt.Sprintf("%q: %v", key, err))
 		return Recipe{}, 0, false
 	}
-	return *e.Commands.Open, kind, true
+	return recipe, kind, true
 }

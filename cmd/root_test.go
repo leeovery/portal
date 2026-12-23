@@ -411,6 +411,34 @@ func TestExecute_UnsupportedCreateIsItsFatal(t *testing.T) {
 	}
 }
 
+// A line Cobra refuses exits 2, as Portal's own usage errors do, and is
+// refused before any bootstrap.
+func TestExecute_ALineCobraRefusesIsAUsageError(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"an unknown command":          {[]string{"nosuch"}, `unknown command "nosuch" for "portal"`},
+		"an unknown flag":             {[]string{"list", "--nosuch"}, "unknown flag: --nosuch"},
+		"a flag with no value":        {[]string{"open", "--path"}, "flag needs an argument: --path"},
+		"too few arguments":           {[]string{"kill"}, "accepts 1 arg(s), received 0"},
+		"an argument it doesn't take": {[]string{"current", "extra"}, `unknown command "extra" for "portal current"`},
+		"a required flag missing":     {[]string{"hook", "rm"}, `required flag(s) "on-resume" not set`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			withBootstrapDeps(t, BootstrapDeps{Orchestrator: &errRunner{err: errors.New("the bootstrap ran")}})
+			resetRootCmd()
+			rootCmd.SetArgs(tc.args)
+
+			err := Execute()
+
+			if _, ok := errors.AsType[*UsageError](err); !ok || err.Error() != tc.want {
+				t.Errorf("Execute = %T (%v), want the *UsageError %q", err, err, tc.want)
+			}
+		})
+	}
+}
+
 func TestExecute_NonFatalErrorWritesNothingToFatalStream(t *testing.T) {
 	resetBootstrapOnce(t)
 
@@ -432,6 +460,9 @@ func TestExecute_NonFatalErrorWritesNothingToFatalStream(t *testing.T) {
 	}
 	if _, ok := errors.AsType[*bootstrap.FatalError](err); ok {
 		t.Fatalf("non-fatal error must not be *FatalError; got %v", err)
+	}
+	if _, ok := errors.AsType[*UsageError](err); ok {
+		t.Errorf("a command's own failure is a *UsageError: %v", err)
 	}
 	if stderr.Len() != 0 {
 		t.Errorf("fatalErrorStderr unexpectedly written: %q", stderr.String())

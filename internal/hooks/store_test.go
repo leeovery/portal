@@ -1452,7 +1452,7 @@ func TestSetEmitsOpAsJSONField(t *testing.T) {
 }
 
 func TestRemoveLogging(t *testing.T) {
-	t.Run("it still emits INFO op=rm for a real removal", func(t *testing.T) {
+	t.Run("it emits INFO op=rm carrying the removed command for a real removal", func(t *testing.T) {
 		dir := t.TempDir()
 		store := hooks.NewStore(hookstest.HooksPath(t, dir))
 
@@ -1480,8 +1480,8 @@ func TestRemoveLogging(t *testing.T) {
 		if got := rec.AttrString(t, "hook_key"); got != "my-session" {
 			t.Errorf("hook_key = %q, want %q", got, "my-session")
 		}
-		if rec.HasAttr("value") {
-			t.Errorf("rm record should not carry a value attr: %+v", rec.Attrs)
+		if got, want := rec.AttrString(t, "value"), "claude --resume abc123"; got != want {
+			t.Errorf("value = %q, want the removed command %q", got, want)
 		}
 	})
 

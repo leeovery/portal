@@ -146,7 +146,10 @@ type Orchestrator struct {
 	// another is ended before restore creates anything.
 	Protocol int
 	Restore  Restorer
-	Logger   *slog.Logger
+	// LogPath is the state directory's log, as the warnings that send the user
+	// to it show it.
+	LogPath string
+	Logger  *slog.Logger
 }
 
 // Run executes the steps in order and returns the soft warnings in step order.
@@ -330,7 +333,7 @@ func (p *pass) ensureSaver(ctx context.Context) *FatalError {
 		return fatal
 	case !kept:
 		if err := p.Restore.MarkOwed(ctx); err != nil {
-			p.leaveUnfinished(stepEnsureSaver, unmarkedWarning(err), fmt.Errorf("mark owed the sessions no saver saw end: %w", err))
+			p.leaveUnfinished(stepEnsureSaver, p.unmarkedWarning(err), fmt.Errorf("mark owed the sessions no saver saw end: %w", err))
 			return nil
 		}
 	}
@@ -454,11 +457,11 @@ func (p *pass) endWith(ctx context.Context, unusable *FatalError, end func(conte
 }
 
 // unmarkedWarning words the cause of owed sessions left unmarked.
-func unmarkedWarning(err error) Warning {
+func (p *pass) unmarkedWarning(err error) Warning {
 	if errors.Is(err, restore.ErrIndexUnread) {
-		return CorruptSessionsJSONWarning()
+		return CorruptSessionsJSONWarning(p.LogPath)
 	}
-	return OwedUnmarkedWarning()
+	return OwedUnmarkedWarning(p.LogPath)
 }
 
 // saverWarning words the cause of a saver that isn't running this binary's
@@ -491,14 +494,14 @@ func (p *pass) restore(ctx context.Context) *FatalError {
 	res := p.Restore.Restore(ctx)
 	switch {
 	case res.IndexErr != nil:
-		p.warnings = append(p.warnings, CorruptSessionsJSONWarning())
+		p.warnings = append(p.warnings, CorruptSessionsJSONWarning(p.LogPath))
 		p.unfinished = true
 	case res.ListErr != nil:
 		p.warnings = append(p.warnings, SessionsUnlistedWarning())
 		p.unfinished = true
 	}
 	if res.Failed > 0 {
-		p.warnings = append(p.warnings, UnrestoredWarning(res.Failed))
+		p.warnings = append(p.warnings, UnrestoredWarning(res.Failed, p.LogPath))
 	}
 	if ctx.Err() != nil {
 		p.unfinished = true
@@ -521,9 +524,9 @@ func (p *pass) writeLatch(context.Context) *FatalError {
 	err := p.Latch.WriteLatch()
 	switch {
 	case errors.Is(err, ErrNoBootID):
-		p.warn(stepWriteLatch, BootIDUnreadWarning(), err)
+		p.warn(stepWriteLatch, BootIDUnreadWarning(p.LogPath), err)
 	case err != nil:
-		p.warn(stepWriteLatch, LatchUnwrittenWarning(), err)
+		p.warn(stepWriteLatch, LatchUnwrittenWarning(p.LogPath), err)
 	}
 	return nil
 }

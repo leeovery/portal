@@ -142,6 +142,12 @@ var rootCmd = &cobra.Command{
 	Use:   "portal",
 	Short: "An interactive session picker for zmx",
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		// Cobra's own check of these comes only after this hook, which may
+		// bootstrap.
+		if err := cmd.ValidateRequiredFlags(); err != nil {
+			return err
+		}
+		commandLineAccepted = true
 		if !inChain(cmd, stateCheckExempt) {
 			if err := refuseUnusableState(); err != nil {
 				return err
@@ -245,6 +251,11 @@ func shouldRunConcurrentBootstrap(cmd *cobra.Command, args []string, runner boot
 
 var fatalErrorStderr io.Writer = os.Stderr
 
+// commandLineAccepted is whether Cobra has taken the command line: its
+// command, arguments and flags. An error before then is the command line's
+// own.
+var commandLineAccepted bool
+
 // createFatal is the fatal a create's failure is, nil for one that is none:
 // the one mapping Execute and the picker's mints share.
 func createFatal(err error) error {
@@ -256,13 +267,17 @@ func createFatal(err error) error {
 
 // Execute writes a *bootstrap.FatalError's UserMessage to stderr before
 // returning it, and never calls os.Exit — the caller maps the returned error to
-// the process exit code. A create's refusal of a session made by a zmx Portal
-// can't talk to, from any command, is the fatal a bootstrap meeting that zmx
-// gives.
+// the process exit code. A command line Cobra refuses is a *UsageError. A
+// create's refusal of a session made by a zmx Portal can't talk to, from any
+// command, is the fatal a bootstrap meeting that zmx gives.
 func Execute() error {
+	commandLineAccepted = false
 	err := rootCmd.Execute()
 	if err == nil {
 		return nil
+	}
+	if !commandLineAccepted {
+		return NewUsageError(err.Error())
 	}
 	if _, ok := errors.AsType[*bootstrap.FatalError](err); !ok {
 		if refused := createFatal(err); refused != nil {

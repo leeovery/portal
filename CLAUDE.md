@@ -73,7 +73,7 @@ For load generators, match the exact command (`ps -eo ppid,command | awk '$1==1 
 
 ## Architecture
 
-Cobra CLI + Bubble Tea v2 TUI + Lipgloss v2, over zmx (see `.ledger/specs/built/zmx-backend.md`). `main.go` → `cmd/root.go` → subcommands. `PersistentPreRunE` runs:
+Cobra CLI + Bubble Tea v2 TUI + Lipgloss v2, over zmx (see `.ledger/specs/built/zmx-backend.md`). `main.go` → `cmd/root.go` → subcommands. A line Cobra refuses, which is any error before `PersistentPreRunE` has checked the required flags, is a `*UsageError` (`Execute`) and exits 2. Past that check, `PersistentPreRunE` runs:
 1. the `sessions.json` stop, refusing a version 1 (the tmux version's, pointing at README's "Coming from the tmux version"), corrupt or newer index, which the daemon refuses to start on too (every command but those in `stateCheckExempt`);
 2. for the exempt commands that write state (`exemptStateWriters`: `hook set`, `hook rm`, `rename`), the check that the state dir belongs to this zmx dir (`refuseOtherZmxDir`), recording nothing;
 3. the `bootstrapExempt` check, where a match anywhere in the parent chain exempts;
@@ -82,7 +82,7 @@ Cobra CLI + Bubble Tea v2 TUI + Lipgloss v2, over zmx (see `.ledger/specs/built/
 
 Commands reach zmx through `cmd/backend.go` (`withBackendDeps` in tests; `userSessions` hides `_` names). Across the module, only `cmd/state_daemon.go` (the idle-tick sweep) and `cmd/doctor.go` (the count, and `--fix`'s prune) may reach `hooksweep` or `(*hooks.Store).CleanStale` (guarded).
 
-**zmx versions.** Portal supports zmx's releases alone, and judges one by the protocol its daemons speak (`zmx.ProtocolVersion`). `zmx.FirstRelease`, 1.0.0, is only the floor below which a zmx is refused by its version line. Users are told 1.0.1 or later (`errZmxMissing`, README, docs), since 1.0.0's macOS downloads don't resize a session.
+**zmx versions.** Portal supports zmx's releases alone, and judges one by the protocol its daemons speak (`zmx.ProtocolVersion`). `zmx.FirstRelease`, 1.0.0, is only the floor below which a zmx is refused by its version line. Users are told 1.0.1 or later (`neededZmx`, README, docs), since 1.0.0's macOS downloads don't resize a session.
 
 ### Commands
 

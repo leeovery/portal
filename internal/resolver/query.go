@@ -140,12 +140,6 @@ func (qr *QueryResolver) exactName(query string) QueryResult {
 	return nil
 }
 
-// keptAll is the one result of a target read as a kept saved session's exact
-// name.
-func keptAll(name string) []QueryResult {
-	return []QueryResult{&KeptResult{Name: name}}
-}
-
 // Resolve applies the single-target chain: exact session name → kept saved
 // session → path → alias → zoxide → miss. It does not expand globs — a glob
 // matches nothing in the chain and falls through to a miss rather than
@@ -176,7 +170,15 @@ func (qr *QueryResolver) Resolve(query string) (QueryResult, error) {
 	return &MissResult{Target: query}, nil
 }
 
-func expandSessionGlobAll(pattern string, names []string) []QueryResult {
+// expandSessions resolves pattern, a target holding glob characters, to one
+// result per live session it matches, or a miss. A session's name can hold
+// those characters too, so a pattern that is itself an exact name, live or
+// kept, is that session alone. A glob never expands over kept names.
+func (qr *QueryResolver) expandSessions(pattern string) []QueryResult {
+	if r := qr.exactName(pattern); r != nil {
+		return []QueryResult{r}
+	}
+	names, _ := qr.sessions.ListSessionNames()
 	matches := MatchGlob(pattern, names)
 	if len(matches) == 0 {
 		return []QueryResult{&MissResult{Target: pattern}}
@@ -188,18 +190,12 @@ func expandSessionGlobAll(pattern string, names []string) []QueryResult {
 	return results
 }
 
-// ResolveBareAll is the multi-target Resolve: a glob expands to one result per
-// matching live session and every failure is collected as a *MissResult so
-// pre-flight reports all of them at once. A glob that is itself a kept saved
-// session's exact name, which Create accepts, is that session: a glob never
-// expands over kept names. The returned error is always nil.
+// ResolveBareAll is the multi-target Resolve: a glob expands as
+// expandSessions has it, and every failure is collected as a *MissResult so
+// pre-flight reports all of them at once. The returned error is always nil.
 func (qr *QueryResolver) ResolveBareAll(query string) ([]QueryResult, error) {
 	if HasGlobMeta(query) {
-		if qr.isKept(query) {
-			return keptAll(query), nil
-		}
-		names, _ := qr.sessions.ListSessionNames()
-		return expandSessionGlobAll(query, names), nil
+		return qr.expandSessions(query), nil
 	}
 
 	r, err := qr.Resolve(query)
@@ -209,17 +205,12 @@ func (qr *QueryResolver) ResolveBareAll(query string) ([]QueryResult, error) {
 	return []QueryResult{r}, nil
 }
 
-// ResolveSessionPinAll is the multi-target ResolveSessionPin: a glob expands over
-// the live session set alone and a miss is collected as a *MissResult instead of
-// erroring. A glob that is itself a kept saved session's exact name is that
-// session, as in ResolveBareAll. The returned error is always nil.
+// ResolveSessionPinAll is the multi-target ResolveSessionPin: a glob expands as
+// in ResolveBareAll, and a miss is collected as a *MissResult instead of
+// erroring. The returned error is always nil.
 func (qr *QueryResolver) ResolveSessionPinAll(query string) ([]QueryResult, error) {
 	if HasGlobMeta(query) {
-		if qr.isKept(query) {
-			return keptAll(query), nil
-		}
-		names, _ := qr.sessions.ListSessionNames()
-		return expandSessionGlobAll(query, names), nil
+		return qr.expandSessions(query), nil
 	}
 
 	if r := qr.exactName(query); r != nil {
@@ -229,37 +220,26 @@ func (qr *QueryResolver) ResolveSessionPinAll(query string) ([]QueryResult, erro
 }
 
 // ResolveAliasPinAll is the multi-target ResolveAliasPin: a glob expands over the
-// alias-key namespace, and a failure is collected as a *MissResult under the
-// matched key so surviving keys still resolve. The returned error is always nil.
+// alias-key namespace, one that is itself an exact key being that key alone, and
+// a failure is collected as a *MissResult under the matched key so surviving keys
+// still resolve. The returned error is always nil.
 func (qr *QueryResolver) ResolveAliasPinAll(value string) ([]QueryResult, error) {
-	if HasGlobMeta(value) {
-		matches := MatchGlob(value, qr.aliases.Keys())
-		if len(matches) == 0 {
-			return []QueryResult{&MissResult{Target: value}}, nil
-		}
-		results := make([]QueryResult, 0, len(matches))
-		for _, k := range matches {
-			// matches are drawn from Keys(), so Get always finds the key.
-			path, _ := qr.aliases.Get(k)
-			r, err := qr.validatedPath(path, DomainAlias)
-			if err != nil {
-				results = append(results, &MissResult{Target: k})
-				continue
-			}
-			results = append(results, r)
-		}
-		return results, nil
+	keys := []string{value}
+	if _, exact := qr.aliases.Get(value); !exact && HasGlobMeta(value) {
+		keys = MatchGlob(value, qr.aliases.Keys())
 	}
-
-	path, ok := qr.aliases.Get(value)
-	if !ok {
+	if len(keys) == 0 {
 		return []QueryResult{&MissResult{Target: value}}, nil
 	}
-	r, err := qr.validatedPath(path, DomainAlias)
-	if err != nil {
-		return []QueryResult{&MissResult{Target: value}}, nil
+	results := make([]QueryResult, 0, len(keys))
+	for _, key := range keys {
+		r, err := qr.ResolveAliasPin(key)
+		if err != nil {
+			r = &MissResult{Target: key}
+		}
+		results = append(results, r)
 	}
-	return []QueryResult{r}, nil
+	return results, nil
 }
 
 // ResolveSessionPin resolves query by exact session name only, a live session's

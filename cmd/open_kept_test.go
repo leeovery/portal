@@ -359,6 +359,45 @@ func TestOpenBurst_KeptSession(t *testing.T) {
 	})
 }
 
+// A live session's name can hold glob characters, as a kept one's can: a target
+// that is exactly such a name is that session, whatever else it matches.
+func TestOpen_LiveNameWithGlobCharacters(t *testing.T) {
+	const name = "api-[1]*"
+	live := []string{"api-1x", name}
+
+	for form, target := range map[string][]string{"bare": {name}, "pinned": {"-s", name}} {
+		t.Run(form+": it is attached alone", func(t *testing.T) {
+			o := stageKeptOpen(t, live, nil, nil, answer(restore.BroughtBack, nil))
+			withFuncSeam(t, &openRawArgs, func() []string { return append([]string{"portal", "open"}, target...) })
+
+			if err := runOpen(target...); err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			if !slices.Equal(o.attached, []string{name}) {
+				t.Errorf("attached %q, want %s alone", o.attached, name)
+			}
+		})
+	}
+
+	t.Run("among several targets it is one attach surface", func(t *testing.T) {
+		stageKeptOpen(t, append(live, "blog"), nil, nil, answer(restore.BroughtBack, nil))
+		withFuncSeam(t, &openRawArgs, func() []string { return []string{"portal", "open", name, "blog", "-s", name} })
+		var surfaces []spawn.Surface
+		withFuncSeam(t, &runOpenBurstFunc, func(_ *cobra.Command, s []spawn.Surface, _ []resolver.QueryResult, _ []string) error {
+			surfaces = s
+			return nil
+		})
+
+		if err := runOpen(name, "blog", "-s", name); err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		attach := func(name string) spawn.Surface { return spawn.Surface{Kind: spawn.SurfaceAttach, Value: name} }
+		if want := []spawn.Surface{attach(name), attach("blog"), attach(name)}; !slices.Equal(surfaces, want) {
+			t.Errorf("surfaces = %+v, want %+v", surfaces, want)
+		}
+	})
+}
+
 // connectTriggerJudged connects the burst's trigger, name, as the pre-flight
 // judged it, trigger.
 func connectTriggerJudged(t *testing.T, trigger resolver.QueryResult, name string) {
