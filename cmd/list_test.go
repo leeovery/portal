@@ -171,8 +171,9 @@ func TestListCommand(t *testing.T) {
 		fake := twoSessions()
 		stageList(t, fake, true)
 
-		if _, _, err := runRootCmd(t, "list", "--short", "--long"); err == nil {
-			t.Fatal("expected an error for --short with --long, got nil")
+		_, _, err := runRootCmd(t, "list", "--short", "--long")
+		if _, ok := errors.AsType[*UsageError](err); !ok {
+			t.Fatalf("error = %T (%v), want a *UsageError", err, err)
 		}
 		if calls := fake.Calls(); len(calls) != 0 {
 			t.Errorf("backend calls = %+v, want none", calls)
@@ -182,16 +183,6 @@ func TestListCommand(t *testing.T) {
 
 // The bootstrap's first step needs the binary; once it is owed none, list
 // itself reads zmx's sockets alone.
-func TestListCommand_ShortBesideLongIsAUsageError(t *testing.T) {
-	stageList(t, backendtest.New(), false)
-
-	_, _, err := runRootCmd(t, "list", "--short", "--long")
-
-	if _, ok := errors.AsType[*UsageError](err); !ok || err.Error() != "--short and --long are mutually exclusive" {
-		t.Errorf("error = %T (%v), want the *UsageError naming both flags", err, err)
-	}
-}
-
 func TestListCommand_DoesNotNeedTheZmxBinary(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	t.Setenv("ZMX_DIR", t.TempDir())

@@ -268,9 +268,8 @@ func createFatal(err error) error {
 // Execute writes a *bootstrap.FatalError's UserMessage to stderr before
 // returning it, and never calls os.Exit — the caller maps the returned error to
 // the process exit code. A command line Cobra refuses is a *UsageError. A
-// create's refusal of a session made by a zmx Portal
-// can't talk to, from any command, is the fatal a bootstrap meeting that zmx
-// gives.
+// create's refusal of a session made by a zmx Portal can't talk to, from any
+// command, is the fatal a bootstrap meeting that zmx gives.
 func Execute() error {
 	commandLineAccepted = false
 	err := rootCmd.Execute()

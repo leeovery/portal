@@ -220,37 +220,26 @@ func (qr *QueryResolver) ResolveSessionPinAll(query string) ([]QueryResult, erro
 }
 
 // ResolveAliasPinAll is the multi-target ResolveAliasPin: a glob expands over the
-// alias-key namespace, and a failure is collected as a *MissResult under the
-// matched key so surviving keys still resolve. The returned error is always nil.
+// alias-key namespace, one that is itself an exact key being that key alone, and
+// a failure is collected as a *MissResult under the matched key so surviving keys
+// still resolve. The returned error is always nil.
 func (qr *QueryResolver) ResolveAliasPinAll(value string) ([]QueryResult, error) {
-	if HasGlobMeta(value) {
-		matches := MatchGlob(value, qr.aliases.Keys())
-		if len(matches) == 0 {
-			return []QueryResult{&MissResult{Target: value}}, nil
-		}
-		results := make([]QueryResult, 0, len(matches))
-		for _, k := range matches {
-			// matches are drawn from Keys(), so Get always finds the key.
-			path, _ := qr.aliases.Get(k)
-			r, err := qr.validatedPath(path, DomainAlias)
-			if err != nil {
-				results = append(results, &MissResult{Target: k})
-				continue
-			}
-			results = append(results, r)
-		}
-		return results, nil
+	keys := []string{value}
+	if _, exact := qr.aliases.Get(value); !exact && HasGlobMeta(value) {
+		keys = MatchGlob(value, qr.aliases.Keys())
 	}
-
-	path, ok := qr.aliases.Get(value)
-	if !ok {
+	if len(keys) == 0 {
 		return []QueryResult{&MissResult{Target: value}}, nil
 	}
-	r, err := qr.validatedPath(path, DomainAlias)
-	if err != nil {
-		return []QueryResult{&MissResult{Target: value}}, nil
+	results := make([]QueryResult, 0, len(keys))
+	for _, key := range keys {
+		r, err := qr.ResolveAliasPin(key)
+		if err != nil {
+			r = &MissResult{Target: key}
+		}
+		results = append(results, r)
 	}
-	return []QueryResult{r}, nil
+	return results, nil
 }
 
 // ResolveSessionPin resolves query by exact session name only, a live session's

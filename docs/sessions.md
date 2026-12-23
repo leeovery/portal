@@ -68,7 +68,7 @@ In a picker a search opened, each row shows its recorded directory beside its la
 
 ## Aliases
 
-An alias names a directory, so `x work` mints a session there. Aliases come after paths in the chain, and `-a <key>` pins the alias domain, taking a key or a key glob.
+An alias names a directory, so `x work` mints a session there. Aliases come after paths in the chain, and `-a <key>` pins the alias domain, taking a key or a key glob. A key that itself holds glob characters is that key, not a glob.
 
 ```bash
 xctl alias set work ~/Code/work      # create alias

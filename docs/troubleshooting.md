@@ -237,15 +237,17 @@ grep -hE 'session dropped|drops-held' \
 
 ### Getting a removed command back
 
-Whenever a resume command goes, Portal writes it to the log. Search for it before you run `doctor --fix`, which deletes every log from before today:
+Whenever a resume command is removed, Portal writes it to the log. Search for it before you run `doctor --fix`, which deletes every log from before today:
 
 ```bash
-grep -hE 'op=(rm|discard|clean-stale)' \
+grep -hE 'op=(rm|discard|clean-stale) hook_key=' \
   ~/.config/portal/state/portal.log.*
 ```
 
 On each line, `hook_key` is the session's name and `value` the command.
 
-- `op=discard` is a command that went because you discarded it from the resume panel, or because its session was killed or ended.
+- `op=discard` is a command removed because you discarded it from the resume panel, or because its session was killed or ended.
 - `op=rm` is one you removed with `xctl hook rm`.
 - `op=clean-stale` is a stale hook the hourly sweep or `doctor --fix` removed.
+
+A command replaced by a later `xctl hook set` is on the line from when it was set: search for `op=(set|modify) hook_key=`.

@@ -170,10 +170,10 @@ unsupported when no native adapter matches:
 | Another entry is invalid | Nothing: an entry is checked only when it matches the terminal you're in. |
 | JSON `null` | Treated as an empty config. |
 
-An entry is invalid when it has no `open`, or when it declares both `argv` and `script` (or neither), an
-`argv` with no `{command}` element, or a `script` path that doesn't exist or isn't
-executable. A skipped entry falls through to the native adapter — never to a
-less-specific config key.
+An entry is invalid when it has no `open`, when its `open` declares both `argv` and
+`script` or neither, when its `argv` has no `{command}` element, or when its `script`
+path doesn't exist or isn't executable. A skipped entry falls through to the native
+adapter — never to a less-specific config key.
 
 Every rejection is a `spawn:` breadcrumb in the log (see
 [Logging](configuration.md#logging)) naming the entry and the reason:
