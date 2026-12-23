@@ -38,7 +38,7 @@ func TestClose_EmitsProcessExitWithCodeAndTook(t *testing.T) {
 
 	startTime = time.Now().Add(-2 * time.Second)
 
-	Close(0)
+	Close(0, nil)
 
 	exits := exitRecords(rec)
 	if len(exits) != 1 {
@@ -85,7 +85,7 @@ func TestClose_RendersPassedExitCode(t *testing.T) {
 
 			startTime = time.Now()
 
-			Close(code)
+			Close(code, nil)
 
 			exits := exitRecords(rec)
 			if len(exits) != 1 {
@@ -111,7 +111,7 @@ func TestClose_EmitsProcessComponent(t *testing.T) {
 
 	startTime = time.Now()
 
-	Close(0)
+	Close(0, nil)
 
 	exits := exitRecords(rec)
 	if len(exits) != 1 {
@@ -134,7 +134,7 @@ func TestClose_NonNegativeTookForNormalInitThenClose(t *testing.T) {
 	rec := &recordingHandler{}
 	SetTestHandler(t, rec)
 
-	Close(0)
+	Close(0, nil)
 
 	exits := exitRecords(rec)
 	if len(exits) != 1 {
@@ -158,7 +158,7 @@ func TestClose_SafeBeforeInitEmitsBoundedTook(t *testing.T) {
 
 	startTime = time.Time{}
 
-	Close(0)
+	Close(0, nil)
 
 	exits := exitRecords(rec)
 	if len(exits) != 1 {
@@ -182,8 +182,8 @@ func TestClose_EmitsExactlyOneExitLinePerCall(t *testing.T) {
 
 	startTime = time.Now()
 
-	Close(0)
-	Close(1)
+	Close(0, nil)
+	Close(1, nil)
 
 	exits := exitRecords(rec)
 	if len(exits) != 2 {
@@ -205,7 +205,7 @@ func TestClose_ExitLineVisibleAtConfiguredWarn(t *testing.T) {
 
 	startTime = time.Now().Add(-2100 * time.Millisecond)
 
-	Close(0)
+	Close(0, nil)
 
 	line := buf.String()
 	if !strings.Contains(line, " INFO process: exit ") {

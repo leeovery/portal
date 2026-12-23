@@ -126,10 +126,11 @@ Every colour Portal draws comes from the active theme, painted onto its own canv
 
 Portal writes a structured diagnostic log to `state/portal.log` (under `PORTAL_STATE_DIR`). It is human-readable text. `portal.log` is a symlink to a calendar-daily file (`portal.log.<date>`), so `tail -f portal.log` always follows today's log, and only today's: an earlier day is in its own `portal.log.<date>`. [Troubleshooting](troubleshooting.md#the-logs) says how to search them all.
 
-- **Rotation:** a new file each local day; older files are kept read-only. A size-cap safety valve rolls over to `portal.log.<date>.N` if a single day ever grows huge.
+- **Rotation:** a new file each local day; older files are kept read-only. A day whose file reaches the size cap goes on in `portal.log.<date>.1`, then `.2`, and `portal.log` follows it.
 - **Retention:** files older than 30 days are deleted by the first Portal process to log each day, which logs each deletion.
 - **`xctl doctor --fix` deletes every log from before today,** whatever `PORTAL_LOG_RETENTION_DAYS` says. If you're after something in an earlier day's log, look for it first.
 - **Level:** defaults to `info` (a few lines per meaningful event). Set `PORTAL_LOG_LEVEL=debug` to capture full reconstruction detail when investigating an issue.
+- **Commands:** at any level, a command logs `process: start`, with its arguments and the level in use, and `process: exit`, with its exit code and, if it failed, the error. `xctl current`, `xctl hook list`, `xctl init` and shell completion, which status lines and shells run constantly, log theirs only when they fail. A command whose exit code is its answer, as `xctl current`'s is outside a session and `xctl doctor`'s is when a check fails, hasn't failed, so it logs no error.
 
 | Env var | Purpose | Default |
 |---|---|---|
@@ -137,7 +138,7 @@ Portal writes a structured diagnostic log to `state/portal.log` (under `PORTAL_S
 | `PORTAL_LOG_ROTATE_SIZE` | Per-day size cap before overflow (`K`/`M`/`G` suffix, e.g. `500M`, `1G`) | `500M` |
 | `PORTAL_LOG_RETENTION_DAYS` | Days of rotated logs to keep, `0` to `365`; `0` keeps today's alone | `30` |
 
-A value Portal can't read, such as `warning` for the level or `500MB` for the size, falls back to the default.
+A value Portal can't read, such as `warning` for the level or `500MB` for the size, falls back to the default. The log warns of a level or a retention it couldn't read, but not of a size.
 
 ## Privacy
 
@@ -146,7 +147,7 @@ Portal persists session scrollback to `~/.config/portal/state/` (override with `
 - Same local-filesystem trust model as your shell history: anything visible in your terminal can end up in the saved state.
 - **No encryption at rest.** If a session displays secrets (tokens, credentials, diffs of sensitive files), they will be captured.
 - **The log records commands and config changes verbatim.** It holds no session scrollback, but redact it before you share it in a bug report. It holds:
-  - every Portal command you run, with all its arguments;
+  - each Portal command you run, with all its arguments, but for the few logged only [when they fail](#logging);
   - each resume command you register, and each one removed: discarded from the panel, gone with its session, or swept as stale;
   - alias values and project paths.
 - There is no per-session opt-out: a session's scrollback, or its full-screen program's screen, is saved whenever it changes, at most once a minute.

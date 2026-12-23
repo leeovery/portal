@@ -48,6 +48,23 @@ func ResolveProcessRole(args []string) string {
 	return roleBootstrap
 }
 
+// holdsMarkers reports whether args name a command that status lines, shells and
+// completion run thousands of times a day, whose lifecycle markers would bury
+// the rest of the log: they are written only when it fails or panics.
+func holdsMarkers(args []string) bool {
+	path := subcommandPath(args)
+	if len(path) == 0 {
+		return false
+	}
+	switch path[0] {
+	case "current", "init", "__complete", "__completeNoDesc":
+		return true
+	case "hook", "hooks":
+		return len(path) > 1 && path[1] == "list"
+	}
+	return false
+}
+
 func subcommandPath(args []string) []string {
 	path := make([]string, 0, len(args))
 	for _, tok := range args {

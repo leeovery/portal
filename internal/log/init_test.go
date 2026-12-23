@@ -16,10 +16,10 @@ import (
 func snapshotInitState(t *testing.T) {
 	t.Helper()
 	restoreHandler := snapshotHandler()
-	prevStart := startTime
+	prevStart, prevHeld := startTime, heldStart
 	t.Cleanup(func() {
 		restoreHandler()
-		startTime = prevStart
+		startTime, heldStart = prevStart, prevHeld
 	})
 }
 
@@ -151,7 +151,7 @@ func TestClose_ReturnsWithoutTerminatingProcess(t *testing.T) {
 		t.Fatalf("Init returned error: %v", err)
 	}
 
-	Close(0)
+	Close(0, nil)
 }
 
 func TestClose_SafeBeforeAnyInit(t *testing.T) {
@@ -161,7 +161,7 @@ func TestClose_SafeBeforeAnyInit(t *testing.T) {
 
 	startTime = time.Time{}
 
-	Close(0)
+	Close(0, nil)
 }
 
 func TestInit_WritesThroughDateAwareSinkToDatedFileAndSymlink(t *testing.T) {
@@ -246,61 +246,37 @@ func TestInit_ProcessStartQuotesAnArgumentHoldingASpace(t *testing.T) {
 	}
 }
 
-func TestInit_EmitsProcessStartThenLogLevelResolvedInOrder(t *testing.T) {
+func TestInit_StartCarriesTheCommandAndTheResolvedLevel(t *testing.T) {
 	snapshotInitState(t)
-	t.Setenv("PORTAL_LOG_LEVEL", "debug")
-	fixedClock(t, time.Date(2026, 5, 30, 14, 0, 0, 0, time.UTC))
+	t.Setenv("PORTAL_LOG_LEVEL", "DEBUG")
 
 	dir := t.TempDir()
 	if err := Init(dir, "0.5.0", "daemon"); err != nil {
 		t.Fatalf("Init returned error: %v", err)
 	}
 
-	lines := parseProcessLines(t, readPortalLog(t, dir))
-
-	starts := processLinesByMessage(lines, "start")
-	if len(starts) != 1 {
-		t.Fatalf("got %d process:start lines, want exactly 1", len(starts))
+	raw := readPortalLog(t, dir)
+	if got := len(parseProcessLines(t, raw)); got != 1 {
+		t.Fatalf("Init wrote %d process lines, want start alone:\n%s", got, raw)
 	}
-	resolved := processLinesByMessage(lines, "log-level resolved")
-	if len(resolved) != 1 {
-		t.Fatalf("got %d process:log-level resolved lines, want exactly 1", len(resolved))
-	}
-
-	if lines[0].message != "start" {
-		t.Errorf("first process line message = %q, want start", lines[0].message)
-	}
-	if len(lines) < 2 || lines[1].message != "log-level resolved" {
-		t.Errorf("second process line message = %q, want log-level resolved (immediately after start)", lines[1].message)
-	}
-
-	start := starts[0]
+	start := singleProcessLine(t, raw, "start")
 	if start.level != "INFO" {
 		t.Errorf("start level = %q, want INFO", start.level)
 	}
-	if got := start.attrs["cmd"]; got != filepath.Base(os.Args[0]) {
-		t.Errorf("start cmd = %q, want %q", got, filepath.Base(os.Args[0]))
-	}
-	if got, want := start.attrs["args"], shellquote.Readable(os.Args[1:]); got != want {
-		t.Errorf("start args = %q, want %q", got, want)
-	}
-
-	r := resolved[0]
-	if r.level != "INFO" {
-		t.Errorf("log-level resolved level = %q, want INFO", r.level)
-	}
-	if got := r.attrs["resolved"]; got != "debug" {
-		t.Errorf("resolved = %q, want debug", got)
-	}
-	if got := r.attrs["source"]; got != "env" {
-		t.Errorf("source = %q, want env", got)
-	}
-	if got := r.attrs["raw"]; got != "debug" {
-		t.Errorf("raw = %q, want debug (verbatim env value)", got)
+	for key, want := range map[string]string{
+		"cmd":      filepath.Base(os.Args[0]),
+		"args":     shellquote.Readable(os.Args[1:]),
+		"resolved": "debug",
+		"source":   "env",
+		"raw":      "DEBUG",
+	} {
+		if got := start.attrs[key]; got != want {
+			t.Errorf("start %s = %q, want %q", key, got, want)
+		}
 	}
 }
 
-func TestInit_LogLevelResolvedSourceDefaultWhenUnset(t *testing.T) {
+func TestInit_StartLevelSourceDefaultWhenUnset(t *testing.T) {
 	snapshotInitState(t)
 	t.Setenv("PORTAL_LOG_LEVEL", "")
 
@@ -309,7 +285,7 @@ func TestInit_LogLevelResolvedSourceDefaultWhenUnset(t *testing.T) {
 		t.Fatalf("Init returned error: %v", err)
 	}
 
-	r := singleProcessLine(t, readPortalLog(t, dir), "log-level resolved")
+	r := singleProcessLine(t, readPortalLog(t, dir), "start")
 	if got := r.attrs["resolved"]; got != "info" {
 		t.Errorf("resolved = %q, want info (unset default)", got)
 	}
@@ -321,7 +297,7 @@ func TestInit_LogLevelResolvedSourceDefaultWhenUnset(t *testing.T) {
 	}
 }
 
-func TestInit_LogLevelResolvedSourceFallbackEmitsBootstrapWarn(t *testing.T) {
+func TestInit_StartLevelSourceFallbackEmitsBootstrapWarn(t *testing.T) {
 	snapshotInitState(t)
 	t.Setenv("PORTAL_LOG_LEVEL", "trace")
 
@@ -332,7 +308,7 @@ func TestInit_LogLevelResolvedSourceFallbackEmitsBootstrapWarn(t *testing.T) {
 
 	raw := readPortalLog(t, dir)
 
-	r := singleProcessLine(t, raw, "log-level resolved")
+	r := singleProcessLine(t, raw, "start")
 	if got := r.attrs["resolved"]; got != "info" {
 		t.Errorf("resolved = %q, want info (invalid value falls back)", got)
 	}
@@ -368,13 +344,13 @@ func TestInit_NoBootstrapWarnWhenSourceNotFallback(t *testing.T) {
 	if strings.Contains(raw, "invalid PORTAL_LOG_LEVEL") {
 		t.Errorf("valid env value must NOT emit the invalid-value WARN, got:\n%s", raw)
 	}
-	r := singleProcessLine(t, raw, "log-level resolved")
+	r := singleProcessLine(t, raw, "start")
 	if got := r.attrs["source"]; got != "env" {
 		t.Errorf("source = %q, want env for a valid value", got)
 	}
 }
 
-func TestInit_BothProcessLinesVisibleAtWarnLevel(t *testing.T) {
+func TestInit_StartVisibleAtWarnLevel(t *testing.T) {
 	snapshotInitState(t)
 	t.Setenv("PORTAL_LOG_LEVEL", "warn")
 
@@ -383,20 +359,16 @@ func TestInit_BothProcessLinesVisibleAtWarnLevel(t *testing.T) {
 		t.Fatalf("Init returned error: %v", err)
 	}
 
-	lines := parseProcessLines(t, readPortalLog(t, dir))
-	if len(processLinesByMessage(lines, "start")) != 1 {
-		t.Errorf("process:start must be visible at PORTAL_LOG_LEVEL=warn (level-filter bypass)")
+	start := singleProcessLine(t, readPortalLog(t, dir), "start")
+	if start.level != "INFO" {
+		t.Errorf("start level = %q, want INFO (semantically INFO, bypass is the mechanism)", start.level)
 	}
-	resolved := processLinesByMessage(lines, "log-level resolved")
-	if len(resolved) != 1 {
-		t.Errorf("process:log-level resolved must be visible at PORTAL_LOG_LEVEL=warn (level-filter bypass)")
-	}
-	if len(resolved) == 1 && resolved[0].level != "INFO" {
-		t.Errorf("log-level resolved level = %q, want INFO (semantically INFO, bypass is the mechanism)", resolved[0].level)
+	if got := start.attrs["resolved"]; got != "warn" {
+		t.Errorf("start resolved = %q, want warn", got)
 	}
 }
 
-func TestInit_ProcessLinesCarryAutoInjectedBaselinesNotDoubleEmitted(t *testing.T) {
+func TestInit_StartCarriesAutoInjectedBaselinesNotDoubleEmitted(t *testing.T) {
 	snapshotInitState(t)
 	t.Setenv("PORTAL_LOG_LEVEL", "info")
 
@@ -406,21 +378,15 @@ func TestInit_ProcessLinesCarryAutoInjectedBaselinesNotDoubleEmitted(t *testing.
 	}
 
 	raw := readPortalLog(t, dir)
-	for _, msg := range []string{"start", "log-level resolved"} {
-		line := singleProcessLineRaw(t, raw, msg)
-		wantPID := "pid=" + strconv.Itoa(os.Getpid())
-		for _, want := range []string{wantPID, "version=0.5.0", "process_role=daemon"} {
-			if !strings.Contains(line, want) {
-				t.Errorf("%q line missing auto-injected baseline %q: %q", msg, want, line)
-			}
-			if n := strings.Count(line, want); n != 1 {
-				t.Errorf("%q line carries baseline %q %d times, want exactly 1 (call site must NOT pass baselines)", msg, want, n)
-			}
+	line := singleProcessLineRaw(t, raw, "start")
+	for _, want := range []string{"pid=" + strconv.Itoa(os.Getpid()), "version=0.5.0", "process_role=daemon"} {
+		if n := strings.Count(line, want); n != 1 {
+			t.Errorf("start line carries baseline %q %d times, want exactly 1 (call site must NOT pass baselines): %q", want, n, line)
 		}
 	}
 }
 
-func TestInit_SecondInitReEmitsBothProcessLines(t *testing.T) {
+func TestInit_SecondInitReEmitsStart(t *testing.T) {
 	snapshotInitState(t)
 	t.Setenv("PORTAL_LOG_LEVEL", "info")
 
@@ -437,9 +403,6 @@ func TestInit_SecondInitReEmitsBothProcessLines(t *testing.T) {
 	lines := parseProcessLines(t, readPortalLog(t, dir2))
 	if len(processLinesByMessage(lines, "start")) != 1 {
 		t.Errorf("second Init must re-emit exactly one process:start into the new dir")
-	}
-	if len(processLinesByMessage(lines, "log-level resolved")) != 1 {
-		t.Errorf("second Init must re-emit exactly one process:log-level resolved into the new dir")
 	}
 }
 
@@ -602,25 +565,17 @@ func parseProcessLines(t *testing.T, raw string) []logLine {
 			continue
 		}
 		rest := fields[3:]
-		msg, attrStart := matchProcessMessage(rest)
+		if len(rest) == 0 {
+			continue
+		}
 		out = append(out, logLine{
 			level:     fields[1],
 			component: comp,
-			message:   msg,
-			attrs:     parseAttrs(t, line, rest[attrStart:]),
+			message:   rest[0],
+			attrs:     parseAttrs(t, line, rest[1:]),
 		})
 	}
 	return out
-}
-
-func matchProcessMessage(tokens []string) (msg string, attrStart int) {
-	if len(tokens) >= 2 && tokens[0] == "log-level" && tokens[1] == "resolved" {
-		return "log-level resolved", 2
-	}
-	if len(tokens) >= 1 {
-		return tokens[0], 1
-	}
-	return "", 0
 }
 
 func parseAttrs(t *testing.T, line string, tokens []string) map[string]string {

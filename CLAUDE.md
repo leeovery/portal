@@ -167,11 +167,12 @@ Files (`projects.json`, `aliases`, `hooks.json`, `prefs.json`, `terminals.json`)
 All logging goes through `internal/log`. Bind once per package (`var logger = log.For("<component>")`) and log with slog attrs.
 
 - **Closed taxonomy.** Component names, attr keys and levels are spec-governed. Never invent a component or attr key at a call site. Production default level is INFO.
-- `main.go` calls `log.Init` first, after only `xdg.AbsoluteEnv` (see Config paths), and owns the single `os.Exit`. Bare `os.Exit` elsewhere in the `portal` binary is prohibited (capturetool, a binary of its own, has one). `cmd`'s `osExit` seam is the one sanctioned exception, serving the hydrate helper's exec-failure path and the daemon's self-eject, and each call pairs itself with `log.Close`. The `process:` lifecycle markers bypass the level filter.
+- `main.go` calls `log.Init` first, after only `xdg.AbsoluteEnv` (see Config paths), and owns the single `os.Exit`. Bare `os.Exit` elsewhere in the `portal` binary is prohibited (capturetool, a binary of its own, has one). `cmd`'s `osExit` seam is the one sanctioned exception, serving the hydrate helper's exec-failure path and the daemon's self-eject, and each call pairs itself with `log.Close`.
+- **Lifecycle markers.** The `process:` markers (`start`, `exit`, `exec`, `panic`) bypass the level filter. `start` carries the resolved level (`resolved`, `source`, `raw`), and `exit` a failed command's `error`. `current`, `hook list`, `init` and `__complete` hold theirs (`holdsMarkers`), since status lines and shells run them thousands of times a day: they write them only on a panic or a failure that says something, so never for an exit code that answers alone (`cmd.IsSilentExitError`), as `current`'s outside a session does.
 - No discard-backed `*slog.Logger` outside `internal/log` — use `log.Discard`/`log.OrDiscard`. A guard enforces this in test files too. `internal/log` must not import `internal/state`; `internal/prefs` must not import `internal/log`.
 - Store mutations log from the store method (the chokepoint), not the caller. A cycle emits one INFO summary, with per-item detail at DEBUG.
 - The `theme` component records where a theme is *used*, never where one is diagnosed: `doctor`, `theme export` and `capturetool` load through `theme.NewSilentLoader()`.
-- Env: `PORTAL_LOG_LEVEL`, `PORTAL_LOG_ROTATE_SIZE`, `PORTAL_LOG_RETENTION_DAYS`. `portal.log` is a symlink to the current day's file.
+- Env: `PORTAL_LOG_LEVEL`, `PORTAL_LOG_ROTATE_SIZE`, `PORTAL_LOG_RETENTION_DAYS`. `portal.log` is a symlink to the current day's live file, an overflow segment (`portal.log.<date>.N`) once the day passes the size cap, and every writer goes on with the file it names.
 
 ### Server bootstrap
 

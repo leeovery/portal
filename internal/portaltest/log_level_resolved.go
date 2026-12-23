@@ -8,7 +8,7 @@ import (
 )
 
 // AssertLogLevelResolved fails the test unless the log at logPath carries a
-// `process: log-level resolved` line for pid with the expected level and source
+// `process: start` line for pid with the expected resolved level and source
 // "env" — i.e. unless PORTAL_LOG_LEVEL reached the spawned process. Only
 // text-mode logs are parsed.
 func AssertLogLevelResolved(t *testing.T, logPath string, pid int, expected string) {
@@ -23,7 +23,7 @@ func AssertLogLevelResolved(t *testing.T, logPath string, pid int, expected stri
 
 	resolved, source, found := findLogLevelResolved(content, pid)
 	if !found {
-		t.Errorf("PORTAL_LOG_LEVEL did not propagate: no process: log-level resolved line for pid=%d\n--- %s ---\n%s",
+		t.Errorf("PORTAL_LOG_LEVEL did not propagate: no process: start line for pid=%d\n--- %s ---\n%s",
 			pid, logPath, content)
 		return
 	}
@@ -40,7 +40,7 @@ func AssertLogLevelResolved(t *testing.T, logPath string, pid int, expected stri
 func findLogLevelResolved(content string, pid int) (resolved, source string, found bool) {
 	wantPID := strconv.Itoa(pid)
 	for line := range strings.SplitSeq(content, "\n") {
-		if !isLogLevelResolvedLine(line) {
+		if !isStartLine(line) {
 			continue
 		}
 		attrs := parseLogAttrs(line)
@@ -52,13 +52,13 @@ func findLogLevelResolved(content string, pid int) (resolved, source string, fou
 	return "", "", false
 }
 
-func isLogLevelResolvedLine(line string) bool {
-	return strings.Contains(line, "process:") &&
-		strings.Contains(line, "log-level resolved")
+func isStartLine(line string) bool {
+	return strings.Contains(line, " process: start ")
 }
 
 // parseLogAttrs does not reconstruct a quoted value containing spaces; the attrs
-// read here are all single-token.
+// read here are all single-token, and follow args, so a token inside args never
+// wins over them.
 func parseLogAttrs(line string) map[string]string {
 	attrs := make(map[string]string)
 	for tok := range strings.FieldsSeq(line) {

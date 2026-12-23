@@ -252,7 +252,7 @@ func (d *daemonDeps) supervise(ctx context.Context) bool {
 func selfEject(ticks int) {
 	daemonLogger.Info("self-eject", "ticks", ticks, "threshold", selfSupervisionHysteresisTicks)
 	// Emits the paired "process: exit code=0" marker without itself exiting.
-	log.Close(0)
+	log.Close(0, nil)
 	osExit(0)
 }
 

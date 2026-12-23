@@ -23,11 +23,10 @@ const bootstrapComponent = "bootstrap"
 // A process-component record with one of these messages writes regardless of the
 // configured level: forensic tripwires that must survive PORTAL_LOG_LEVEL=error.
 var lifecycleBypassMsgs = map[string]bool{
-	"start":              true,
-	"exit":               true,
-	"exec":               true,
-	"panic":              true,
-	"log-level resolved": true,
+	"start": true,
+	"exit":  true,
+	"exec":  true,
+	"panic": true,
 }
 
 // textHandler injects the pid/version/process_role baselines per record rather

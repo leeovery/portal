@@ -147,7 +147,7 @@ func TestTextHandler_DropsDebugWhenConfiguredLevelIsInfo(t *testing.T) {
 }
 
 func TestTextHandler_EmitsProcessLifecycleMarkersAtWarn(t *testing.T) {
-	for _, msg := range []string{"start", "exit", "exec", "panic", "log-level resolved"} {
+	for _, msg := range []string{"start", "exit", "exec", "panic"} {
 		t.Run(msg, func(t *testing.T) {
 			var buf bytes.Buffer
 			h := newTextHandler(&buf, slog.LevelWarn, 1, "v", "daemon")
@@ -168,7 +168,7 @@ func TestTextHandler_EmitsProcessLifecycleMarkersAtWarn(t *testing.T) {
 }
 
 func TestTextHandler_EmitsProcessLifecycleMarkersAtError(t *testing.T) {
-	for _, msg := range []string{"start", "exit", "exec", "panic", "log-level resolved"} {
+	for _, msg := range []string{"start", "exit", "exec", "panic"} {
 		t.Run(msg, func(t *testing.T) {
 			var buf bytes.Buffer
 			h := newTextHandler(&buf, slog.LevelError, 1, "v", "daemon")

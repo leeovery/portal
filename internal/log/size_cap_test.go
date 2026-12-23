@@ -9,8 +9,8 @@ import (
 
 func forceSegmentEEXIST(t *testing.T, taken map[int]bool) {
 	t.Helper()
-	prev := openSegmentFunc
-	openSegmentFunc = func(path string, flag int, perm os.FileMode) (*os.File, error) {
+	prev := openFileFunc
+	openFileFunc = func(path string, flag int, perm os.FileMode) (*os.File, error) {
 		base := filepath.Base(path)
 		idx := lastDot(base)
 		if idx >= 0 {
@@ -20,7 +20,7 @@ func forceSegmentEEXIST(t *testing.T, taken map[int]bool) {
 		}
 		return os.OpenFile(path, flag, perm)
 	}
-	t.Cleanup(func() { openSegmentFunc = prev })
+	t.Cleanup(func() { openFileFunc = prev })
 }
 
 func lastDot(s string) int {
@@ -227,5 +227,115 @@ func TestRotatingSink_NeverRotatesInSteadyStateBelowCap(t *testing.T) {
 	}
 	if got := segmentTarget(t, dir); got != "portal.log.2026-05-29" {
 		t.Errorf("symlink = %q, want portal.log.2026-05-29 (no rotation in steady state)", got)
+	}
+}
+
+func todaysFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	matches, err := filepath.Glob(filepath.Join(dir, "portal.log.2026-05-29*"))
+	if err != nil {
+		t.Fatalf("glob: %v", err)
+	}
+	return matches
+}
+
+// A cap of 60 bytes and lines of 10 fill a file every 5 lines.
+const (
+	smallCap = 60
+	tenBytes = "123456789\n"
+)
+
+func TestRotatingSink_WritersTakingTurnsPastTheCapShareTheLiveFile(t *testing.T) {
+	sizeCapDay(t)
+	dir := t.TempDir()
+	a, b := newRotatingSink(dir, smallCap), newRotatingSink(dir, smallCap)
+	t.Cleanup(func() { _ = a.close(); _ = b.close() })
+
+	for range 50 {
+		for _, s := range []*rotatingSink{a, b} {
+			if _, err := s.Write([]byte(tenBytes)); err != nil {
+				t.Fatalf("Write: %v", err)
+			}
+		}
+	}
+
+	if got := len(todaysFiles(t, dir)); got != 20 {
+		t.Errorf("100 lines made %d files, want the 20 they fill", got)
+	}
+}
+
+func TestRotatingSink_ProcessesStartingPastTheCapGoOnWithTheLiveFile(t *testing.T) {
+	sizeCapDay(t)
+	dir := t.TempDir()
+
+	for range 50 {
+		s := newRotatingSink(dir, smallCap)
+		if err := s.probe(); err != nil {
+			t.Fatalf("probe: %v", err)
+		}
+		if _, err := s.Write([]byte(tenBytes)); err != nil {
+			t.Fatalf("Write: %v", err)
+		}
+		_ = s.close()
+	}
+
+	if got := len(todaysFiles(t, dir)); got != 10 {
+		t.Errorf("50 processes' lines made %d files, want the 10 they fill", got)
+	}
+	if got := segmentTarget(t, dir); got != "portal.log.2026-05-29.9" {
+		t.Errorf("symlink = %q, want the last file, portal.log.2026-05-29.9", got)
+	}
+}
+
+func TestRotatingSink_ALinkNotNamingTodaysFileIsPutRight(t *testing.T) {
+	for _, target := range []string{
+		"portal.log.2026-05-28.3", "portal.log.notes", "elsewhere/portal.log.2026-05-29",
+	} {
+		t.Run(target, func(t *testing.T) {
+			sizeCapDay(t)
+			dir := t.TempDir()
+			if err := os.Symlink(target, symlinkPath(dir)); err != nil {
+				t.Fatalf("seed link: %v", err)
+			}
+			s := newRotatingSink(dir, defaultRotateSize)
+			t.Cleanup(func() { _ = s.close() })
+
+			if _, err := s.Write([]byte(tenBytes)); err != nil {
+				t.Fatalf("Write: %v", err)
+			}
+
+			if got, err := os.Readlink(symlinkPath(dir)); err != nil || got != "portal.log.2026-05-29" {
+				t.Errorf("symlink = %q (%v), want portal.log.2026-05-29", got, err)
+			}
+		})
+	}
+}
+
+func TestRotatingSink_AReopenNeverSwingsBackAPeersRotation(t *testing.T) {
+	sizeCapDay(t)
+	dir := t.TempDir()
+	if err := swingSymlink(dir, "portal.log.2026-05-29.1"); err != nil {
+		t.Fatalf("seed link: %v", err)
+	}
+
+	// The peer rotates once this sink has read the link, before it is done
+	// reopening.
+	prev := openFileFunc
+	t.Cleanup(func() { openFileFunc = prev })
+	openFileFunc = func(path string, flag int, perm os.FileMode) (*os.File, error) {
+		if err := swingSymlink(dir, "portal.log.2026-05-29.2"); err != nil {
+			t.Errorf("peer's swing: %v", err)
+		}
+		return prev(path, flag, perm)
+	}
+	s := newRotatingSink(dir, defaultRotateSize)
+	t.Cleanup(func() { _ = s.close() })
+
+	if err := s.probe(); err != nil {
+		t.Fatalf("probe: %v", err)
+	}
+
+	if got := segmentTarget(t, dir); got != "portal.log.2026-05-29.2" {
+		t.Errorf("symlink = %q, want the peer's portal.log.2026-05-29.2", got)
 	}
 }
