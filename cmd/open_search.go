@@ -214,16 +214,9 @@ func runSearchForm(cmd *cobra.Command, term string) error {
 
 	name, err := decide()
 	if err != nil {
-		// This route paints no picker, so the buffered warnings go to the
-		// terminal.
-		bootstrapWarnings.EmitTo(cmd.ErrOrStderr())
 		return err
 	}
 	if name != "" {
-		// No picker is painted on this route, so the notice band never surfaces
-		// what the bootstrap accumulated: it goes to the terminal instead, before
-		// the attach hands that terminal to the session.
-		bootstrapWarnings.EmitTo(cmd.ErrOrStderr())
 		return openSessionFunc(cmd, name)
 	}
 	return openTUIFunc(cmd, landing, nil)

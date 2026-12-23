@@ -18,9 +18,9 @@ import (
 // keptLine is the row the kept session's saved transcript ends on.
 const keptLine = "kept for the next restore"
 
-// Decision 78: x <name> brings back a kept session, one the next restore
-// would, under bootstrap.lock and through restore's own path: its transcript
-// replayed and its eager hook run, with no bootstrap.
+// x <name> brings back a kept session, one the next restore would, under
+// bootstrap.lock and through restore's own path: its transcript replayed and
+// its eager hook run, with no bootstrap.
 func TestOpenBringsBackAKeptSessionAgainstZmx(t *testing.T) {
 	w, ended := loggedOut(t, 1)
 	name := ended[0]

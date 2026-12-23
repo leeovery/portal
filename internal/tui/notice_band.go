@@ -9,12 +9,9 @@ import (
 
 const noticeBarGlyph = "▌"
 
-// Distinguishable by glyph alone, which is what survives NO_COLOR. The
-// persistent info band carries none.
-const (
-	flashWarningGlyph = "⚠"
-	flashSuccessGlyph = "✓"
-)
+// What tells the two bands apart under NO_COLOR: a warning carries it, and the
+// info band no glyph.
+const flashWarningGlyph = "⚠"
 
 // bandInfo and bandCommand are the same element at the base — same bar, same
 // tint — with bandCommand only layering a caret + chip on top.
@@ -22,7 +19,6 @@ type noticeBandRole int
 
 const (
 	bandWarning noticeBandRole = iota
-	bandSuccess
 	bandInfo
 	bandCommand
 	// bandStartup is bandWarning cut to the page's height and naming the key
@@ -38,18 +34,17 @@ const commandBandText = "Pick a project to run"
 // announces: the keypress was taken, and the mint follows the bootstrap.
 const stagedMintBandText = "Finishing startup — your pick will run when it's done"
 
+const byTagSignpostText = "No tags yet — add tags in a project's editor: press x for projects, then e to edit"
+
 func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
 	switch r {
 	case bandWarning, bandStartup:
 		return th.AccentAttention
-	case bandSuccess:
-		return th.StatePositive
 	default:
 		return th.AccentPrimary
 	}
 }
 
-// Both flashes share one tint; the bar colour and ✓/⚠ glyph carry the distinction.
 func (r noticeBandRole) tintToken(th theme.Theme) theme.Token {
 	switch r {
 	case bandInfo, bandCommand:
@@ -63,8 +58,6 @@ func (r noticeBandRole) statusGlyph() string {
 	switch r {
 	case bandWarning, bandStartup:
 		return flashWarningGlyph
-	case bandSuccess:
-		return flashSuccessGlyph
 	default:
 		return ""
 	}
@@ -256,18 +249,11 @@ func (m Model) renderBand(role noticeBandRole, message string) string {
 	}
 }
 
-func flashBandRole(kind flashKind) noticeBandRole {
-	if kind == flashSuccess {
-		return bandSuccess
-	}
-	return bandWarning
-}
-
 func (m Model) flashClaim() (role noticeBandRole, message string, ok bool) {
 	if m.flashText == "" {
 		return bandWarning, "", false
 	}
-	return flashBandRole(m.flashKind), m.flashText, true
+	return bandWarning, m.flashText, true
 }
 
 // Reads the origin the flash carries and never the message text: precedence

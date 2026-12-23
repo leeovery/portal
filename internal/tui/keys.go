@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -33,4 +34,16 @@ func keypadEnterAsReturn(msg tea.Msg) tea.Msg {
 	key.Code = tea.KeyEnter
 	key.Mod &^= lockMods
 	return key
+}
+
+// The v2 defaults re-introduce vim aliases and page-jump keys this codebase
+// drops, and bind k to CursorUp, which would shadow the Sessions k=kill verb.
+// Rebinding here means a banned key never reaches the list's own Update.
+func pinArrowOnlyNav(km *list.KeyMap) {
+	km.CursorUp.SetKeys("up")
+	km.CursorDown.SetKeys("down")
+	km.PrevPage.SetKeys("ctrl+up")
+	km.NextPage.SetKeys("ctrl+down")
+	km.GoToStart.SetKeys()
+	km.GoToEnd.SetKeys()
 }

@@ -94,3 +94,59 @@ func (s *themeState) adoptGateAnswer() {
 func (s *themeState) adoptRetainedReply() {
 	s.canvasMode = s.reply.answer()
 }
+
+func (m *Model) armAppearanceDetection() {
+	m.themeState.gate.arm()
+	m.syncResolvedMode()
+}
+
+func (m Model) modeResolved() bool {
+	return m.themeState.gate.resolved()
+}
+
+func (m Model) hasNomination() bool {
+	return !m.themeState.nomination.IsZero()
+}
+
+// With no nomination injected the active palette is left at New's dark seed —
+// selecting from an empty nomination would hand back the zero Theme.
+func (m *Model) syncResolvedMode() {
+	m.themeState.adoptGateAnswer()
+	if m.hasNomination() {
+		m.themeState.active = m.themeState.nomination.Select(m.themeState.inForceMode())
+	}
+	m.captureStartupCanvasHex()
+	m.applyCanvasMode()
+}
+
+// Retains the canvas of the theme the gate selected, for the exit-time
+// canvas-echo guard. While the window is open nothing has painted, so it is empty.
+func (m *Model) captureStartupCanvasHex() {
+	if !m.themeState.gate.resolved() {
+		m.themeState.startupCanvasHex = ""
+		return
+	}
+	m.themeState.startupCanvasHex = m.themeState.active.Canvas.Value
+}
+
+// The restyle and nothing else: it must not rebuild the session list (too heavy
+// for the arrow-preview path), read a file, or write startupCanvasHex, which is
+// frozen at gate resolution — moving it would stick the wrong colour in the
+// user's terminal on exit.
+func (m *Model) ApplyTheme(th theme.Theme) {
+	m.themeState.active = th
+	m.applyCanvasMode()
+}
+
+// Re-points every colour-bearing value assigned once rather than re-derived per
+// frame; anything caching a colour needs a line here or it silently keeps the
+// previous theme's. Deliberately excluded: startupCanvasHex (see ApplyTheme).
+func (m *Model) applyCanvasMode() {
+	m.styleFilterInput()
+	// The preview caches a whole palette at open; re-point it or its chrome
+	// keeps the theme that happened to be live when it was opened.
+	m.preview.th = m.themeState.active
+	applyPageListCanvasMode(&m.sessionList, m.sessionDelegate(), m.themeState.active, m.colourless)
+	m.applyProjectCanvasMode()
+	m.applyThemePanelCanvasMode()
+}

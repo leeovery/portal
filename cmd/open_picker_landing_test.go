@@ -29,7 +29,7 @@ func landPicker(t *testing.T, m tui.Model) tui.Model {
 
 func TestBuildTUIModel_PickerLanding(t *testing.T) {
 	t.Run("it hands the picker a search form carrying the term", func(t *testing.T) {
-		m := buildTUIModel(defaultTestTUIConfig(), pickerLanding{search: &tui.SearchForm{Term: "port"}}, nil)
+		m := buildTUIModel(testPickerDeps(), pickerLanding{search: &tui.SearchForm{Term: "port"}}, nil)
 
 		if got := m.InitialFilter(); got != "" {
 			t.Errorf("InitialFilter() = %q, want empty: a search term is not -f's text", got)
@@ -46,7 +46,7 @@ func TestBuildTUIModel_PickerLanding(t *testing.T) {
 	})
 
 	t.Run("it hands the picker a term-less search form for a bare sigil", func(t *testing.T) {
-		m := landPicker(t, buildTUIModel(defaultTestTUIConfig(), pickerLanding{search: &tui.SearchForm{}}, nil))
+		m := landPicker(t, buildTUIModel(testPickerDeps(), pickerLanding{search: &tui.SearchForm{}}, nil))
 
 		if got := m.SessionListFilterState(); got != list.Filtering {
 			t.Errorf("SessionListFilterState() = %v, want Filtering: a term-less form opens the input focused", got)
@@ -62,10 +62,10 @@ func TestBuildTUIModel_PickerLanding(t *testing.T) {
 			Decide: func() (string, error) { return "portal-a1b2", nil },
 		}}
 
-		cfg := defaultTestTUIConfig()
-		cfg.progressReceiver = func() tea.Msg { return tui.BootstrapProgressMsg{Index: 1} }
+		deps := testPickerDeps()
+		deps.ProgressReceiver = func() tea.Msg { return tui.BootstrapProgressMsg{Index: 1} }
 
-		var model tea.Model = buildTUIModel(cfg, landing, nil)
+		var model tea.Model = buildTUIModel(deps, landing, nil)
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		model = driveLoadingGates(t, model, nil)
 
@@ -82,7 +82,7 @@ func TestBuildTUIModel_PickerLanding(t *testing.T) {
 	})
 
 	t.Run("it hands the picker -f's text as the initial filter with no search form", func(t *testing.T) {
-		m := buildTUIModel(defaultTestTUIConfig(), pickerLanding{filter: "blog"}, nil)
+		m := buildTUIModel(testPickerDeps(), pickerLanding{filter: "blog"}, nil)
 
 		if got := m.InitialFilter(); got != "blog" {
 			t.Errorf("InitialFilter() = %q, want %q", got, "blog")
@@ -99,7 +99,7 @@ func TestBuildTUIModel_PickerLanding(t *testing.T) {
 	})
 
 	t.Run("it hands the picker neither for a bare open", func(t *testing.T) {
-		m := buildTUIModel(defaultTestTUIConfig(), pickerLanding{}, nil)
+		m := buildTUIModel(testPickerDeps(), pickerLanding{}, nil)
 
 		if got := m.InitialFilter(); got != "" {
 			t.Errorf("InitialFilter() = %q, want empty", got)

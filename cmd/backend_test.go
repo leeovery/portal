@@ -160,7 +160,6 @@ func TestBackend_UnusableZmxDirIsFatalEverywhere(t *testing.T) {
 func TestOpen_ZmxMissingIsFatal(t *testing.T) {
 	for _, args := range [][]string{{"open"}, {"open", "dotfiles"}} {
 		t.Run("it stops "+strings.Join(args, " ")+" before anything runs", func(t *testing.T) {
-			resetBootstrapOnce(t)
 			pathWithoutZmx(t)
 			runner := &recordingRunner{}
 			withBootstrapDeps(t, BootstrapDeps{Orchestrator: runner})

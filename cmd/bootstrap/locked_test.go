@@ -170,8 +170,8 @@ func TestLocked(t *testing.T) {
 	})
 }
 
-// decision 78: x <name> brings a kept session back under bootstrap.lock, so
-// it never races a bootstrap's restore; it takes the lock as a bootstrap does.
+// x <name> brings a kept session back under bootstrap.lock, so it never races
+// a bootstrap's restore; it takes the lock as a bootstrap does.
 func TestLocked_Hold(t *testing.T) {
 	t.Run("it holds the lock until its release, reading nothing but the lock", func(t *testing.T) {
 		dir := t.TempDir()

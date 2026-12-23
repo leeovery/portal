@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"slices"
 	"strings"
 
@@ -364,4 +365,88 @@ func overlayHelpOnPreview(preview string, entries []keymapEntry, th theme.Theme,
 	background := lipgloss.NewLayer(preview).X(0).Y(0).Z(0)
 	foreground := lipgloss.NewLayer(panel).X(x).Y(y).Z(1)
 	return lipgloss.NewCompositor(background, foreground).Render()
+}
+
+// openSessionPreview opens the preview on s with its body still to come, and
+// returns the read that brings it. A session the listing already found not
+// answering says so at once, with nothing dialled until the refresh's first
+// tick, so the preview comes alive once it answers. ok is false, and nothing
+// opens, when no history is wired.
+func (m *Model) openSessionPreview(s Session) (cmd tea.Cmd, ok bool) {
+	if m.history.reader == nil {
+		return nil, false
+	}
+	m.endRead()
+	m.previewGen++
+	m.previewOpen, m.endPreviewRead = context.WithCancel(context.Background())
+	body := previewLoading
+	if s.NotAnswering {
+		body = previewNotAnswering
+		cmd = previewTick(m.previewGen, m.previewRefresh)
+	} else {
+		cmd = m.previewRead(m.previewOpen, s.Name, m.previewGen)
+	}
+	m.preview = NewPreviewModel(s, body, m.contentWidth(), m.contentHeight())
+	m.preview.th = m.themeState.active
+	m.preview.colourless = m.colourless
+	return cmd, true
+}
+
+// Steps the preview to the next session in the list's visible order, wrapping as
+// the list's arrows do and skipping group headings. The list cursor moves with
+// it, so a dismiss lands on the session last previewed and the filter is never
+// touched. With no other session to open, the preview stays where it is.
+func (m *Model) stepPreviewSession(delta int) tea.Cmd {
+	visible := m.sessionList.VisibleItems()
+	n := len(visible)
+	start := m.sessionList.Index()
+	// A late refresh can re-anchor the cursor away from the previewed session.
+	if cur, ok := m.selectedSessionItem(); !ok || cur.Session.Name != m.preview.session {
+		for i, it := range visible {
+			if si, ok := it.(SessionItem); ok && si.Session.Name == m.preview.session {
+				start = i
+				break
+			}
+		}
+	}
+	for step := 1; step < n; step++ {
+		i := ((start+delta*step)%n + n) % n
+		si, ok := visible[i].(SessionItem)
+		if !ok {
+			continue
+		}
+		m.sessionList.Select(i)
+		cmd, _ := m.openSessionPreview(si.Session)
+		return cmd
+	}
+	return nil
+}
+
+// exitPreviewToSessions closes the preview onto the list, read again so a
+// session killed elsewhere meanwhile goes, the cursor on the session previewed.
+// A preview watched from the taken modal goes back to it, the cursor on the
+// taken session's row; once that session has ended, the cursor stays where the
+// watch left it, the ended session's row being on its way out of the list.
+func (m *Model) exitPreviewToSessions() tea.Cmd {
+	m.endRead()
+	m.activePage = PageSessions
+	land := m.preview.session
+	m.preview = previewModel{}
+	if m.watchingTaken {
+		m.watchingTaken = false
+		m.modal = modalTaken
+		land = m.takenSession.Name
+	}
+	if !m.takenEnded {
+		m.moveSessionCursor(land)
+	}
+	return m.fetchSessionsCmd()
+}
+
+// endRead ends the preview's reads, if any are under way.
+func (m *Model) endRead() {
+	if m.endPreviewRead != nil {
+		m.endPreviewRead()
+		m.previewOpen, m.endPreviewRead = nil, nil
+	}
 }

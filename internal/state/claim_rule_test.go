@@ -162,7 +162,7 @@ func TestClaimRule(t *testing.T) {
 	})
 }
 
-// decision 78: doctor reads the claim rule only to report what it finds.
+// Doctor reads the claim rule only to report what it finds.
 func TestSilentClaimRule(t *testing.T) {
 	saved, since := ruleBooted.Add(-time.Hour), ruleBooted.Add(time.Hour)
 	entry := func(at time.Time) sessionindex.Entry { return sessionindex.Entry{Name: forgotten, CreatedAt: at} }
@@ -194,8 +194,8 @@ func TestSilentClaimRule(t *testing.T) {
 	})
 }
 
-// decision 72: a restore completes at its helper's claim, so a session whose
-// hydrating flag is up has a restore no claim but the helper's finishes.
+// A restore completes at its helper's claim, so a session whose hydrating flag
+// is up has a restore no claim but the helper's finishes.
 func TestClaimRule_ReadsTheHydratingFlag(t *testing.T) {
 	blocked := func(t *testing.T) string {
 		blocker := filepath.Join(t.TempDir(), "file")
@@ -237,8 +237,8 @@ func TestClaimRule_ReadsTheHydratingFlag(t *testing.T) {
 	}
 }
 
-// decision 74: no writer of sessions.json keeps an entry under a name restore
-// could never make again.
+// No writer of sessions.json keeps an entry under a name restore could never
+// make again.
 func TestClaimRule_RefusesNamesCreateRefuses(t *testing.T) {
 	refused := errors.New("invalid session name: ends with '*'")
 	refuse := func(name string) error {

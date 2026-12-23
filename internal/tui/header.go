@@ -135,3 +135,15 @@ func headerPadLeft(seg string, segWidth, w int, th theme.Theme, colourless bool)
 	pad := headerCanvasBg(th, colourless).Render(strings.Repeat(" ", w-segWidth))
 	return lipgloss.JoinHorizontal(lipgloss.Top, pad, seg)
 }
+
+// The composed view and the height budget must resolve the header here, against
+// the same width and mode.
+func (m Model) renderHeader() string {
+	return renderHeaderBlock(m.contentWidth(), m.themeState.active, m.colourless)
+}
+
+// Measured against the same width and mode the render uses, so the reserved
+// budget and the render agree exactly.
+func (m Model) headerHeight(width int) int {
+	return lipgloss.Height(renderHeaderBlock(width, m.themeState.active, m.colourless))
+}

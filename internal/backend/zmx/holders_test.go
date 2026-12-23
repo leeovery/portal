@@ -136,8 +136,8 @@ func TestRefusingSocket_IsStaleWhenTheTableProvesNoProcessHoldsIt(t *testing.T) 
 		{"zmx attach on its name under its first prefix", []zmx.Process{zmxProcess([]string{"zmx", "attach", "dev"}, inDir, "ZMX_SESSION_PREFIX=p-", "ZMX_SESSION_PREFIX=")}},
 		{"a process whose reads fail a while, then show it holds nothing", []zmx.Process{settling(zmxProcess([]string{"zmx", "kill", "dev"}, inDir))}},
 		{"a zmx gone between reads that fail", []zmx.Process{goneAsItIsRead}},
-		// Decision 70: under load a scan often catches a process mid-exec,
-		// some for seconds; only one the kernel names zmx may be one.
+		// Under load a scan often catches a process mid-exec, some for
+		// seconds; only one the kernel names zmx may be one.
 		{"a process the kernel names otherwise that it can't read, even once it has read it again a while", []zmx.Process{unreadableOther}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

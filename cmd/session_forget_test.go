@@ -418,9 +418,9 @@ func endingFirst(cancel context.CancelFunc, wait func(context.Context, time.Dura
 	}
 }
 
-// decision 74: a mint never records an entry without a creation. A session
-// minted with none read back, twice, is warned of and left unrecorded, for a
-// claim to record once it reports one: a hook set on it survives a rename.
+// A mint never records an entry without a creation. A session minted with none
+// read back, twice, is warned of and left unrecorded, for a claim to record
+// once it reports one: a hook set on it survives a rename.
 func TestMint_RecordsNoEntryForASessionReportingNoCreation(t *testing.T) {
 	sink := logtest.Install(t)
 	fake := backendtest.New()

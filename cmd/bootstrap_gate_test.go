@@ -26,7 +26,6 @@ const gateSaverPID = 4242
 // staged: the bootstrap's exe seam panics under cmd's TestMain.
 func productionGate(t *testing.T, latched, saverUp bool) (*backendtest.Fake, string) {
 	t.Helper()
-	resetBootstrapOnce(t)
 	dir := t.TempDir()
 	t.Setenv("PORTAL_STATE_DIR", dir)
 	if latched {
@@ -106,8 +105,8 @@ func TestProductionGate_ASaverDaemonPIDDoesntNameOwesTheBootstrap(t *testing.T) 
 	}
 }
 
-// Decision 67: the restoring flag covers restore's creates alone. The latch,
-// removed before a bootstrap's first change, records one unfinished.
+// The restoring flag covers restore's creates alone. The latch, removed before
+// a bootstrap's first change, records one unfinished.
 func TestProductionGate_RaisedRestoringFlagOwesNoBootstrap(t *testing.T) {
 	_, dir := productionGate(t, true, true)
 	if err := state.Restoring.Set(dir); err != nil {

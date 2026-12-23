@@ -28,10 +28,10 @@ const (
 	rulePaging sweepRuleName = "paging exactly when its items outgrow its rows"
 )
 
-// breakClass is what decision 3 owes a break: a fix, where it falls at one
-// of the owner's sizes or an ordinary size, 80x24 or larger; nothing, where
-// the design draws it so; or nothing yet, where it falls only at an extreme
-// size, under extremeWidth wide or extremeHeight tall.
+// breakClass is what a break is owed: a fix, where it falls at one of the
+// owner's sizes or an ordinary size, 80x24 or larger; nothing, where the
+// design draws it so; or nothing yet, where it falls only at an extreme size,
+// under extremeWidth wide or extremeHeight tall.
 type breakClass string
 
 const (
@@ -49,9 +49,9 @@ const (
 
 // knownBreak is a break the sweep finds that the list holds: the drawing
 // named breaks the rule at each size, as "73x61", for the reason why, of the
-// class decision 3 gives it. A cut the design draws names its cuts, as
-// "kiln-rel…", the only cuts it passes over; any other break passes over
-// the rule at those sizes.
+// class it falls in. A cut the design draws names its cuts, as "kiln-rel…",
+// the only cuts it passes over; any other break passes over the rule at those
+// sizes.
 type knownBreak struct {
 	fixture string
 	sizes   []string
@@ -66,8 +66,8 @@ type knownBreak struct {
 // list holds only what's drawn.
 var knownBreaks = slices.Concat(owedBreaks(), designedBreaks(), extremeBreaks())
 
-// owedBreaks are the breaks decision 3 owes a fix, each falling at one of
-// the owner's sizes, listed until the fix lands.
+// owedBreaks are the breaks owed a fix, each falling at one of the owner's
+// sizes, listed until the fix lands.
 func owedBreaks() []knownBreak {
 	return nil
 }
@@ -256,9 +256,9 @@ func TestEveryKnownBreakNamesAFixtureAndSizeTheSweepDraws(t *testing.T) {
 	}
 }
 
-// Each known break says why, and is of one of decision 3's classes: an
-// extreme one only at extreme sizes, and a cut the design draws only as by
-// design, of the rule of a cut name with room.
+// Each known break says why, and is of one of the classes: an extreme one only
+// at extreme sizes, and a cut the design draws only as by design, of the rule
+// of a cut name with room.
 func TestEveryKnownBreakSaysWhy(t *testing.T) {
 	for _, k := range knownBreaks {
 		if k.why == "" {
@@ -270,12 +270,11 @@ func TestEveryKnownBreakSaysWhy(t *testing.T) {
 	}
 }
 
-// misclassed is what's wrong with the break's class under decision 3, ""
-// where nothing is.
+// misclassed is what's wrong with the break's class, "" where nothing is.
 func (k knownBreak) misclassed() string {
 	switch {
 	case !slices.Contains([]breakClass{owedAFix, byDesign, extreme}, k.class):
-		return "its class is none of decision 3's"
+		return fmt.Sprintf("its class is %q, which must be %q, %q or %q", k.class, owedAFix, byDesign, extreme)
 	case len(k.cuts) > 0 && (k.class != byDesign || k.rule != ruleCutWithRoom):
 		return "a cut the design draws is by design, of the rule of a cut name with room"
 	case k.class == extreme && !slices.ContainsFunc(k.sizes, isExtreme):

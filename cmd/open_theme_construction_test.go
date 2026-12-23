@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/prefs"
@@ -45,9 +44,9 @@ func themeNominationForTest(t *testing.T) theme.Nomination {
 }
 
 func modelForNomination(n theme.Nomination) tui.Model {
-	cfg := defaultTestTUIConfig()
-	cfg.theme = n
-	return buildTUIModel(cfg, pickerLanding{}, nil)
+	deps := testPickerDeps()
+	deps.Theme = n
+	return buildTUIModel(deps, pickerLanding{}, nil)
 }
 
 func assertPaintedCanvas(t *testing.T, m tui.Model, want color.Color) {
@@ -299,10 +298,10 @@ func TestConstruction_NoColorLoadsBothSelectsDark(t *testing.T) {
 		"INFO loaded slug="+nordSlug+" slot=dark",
 	)
 
-	cfg := defaultTestTUIConfig()
-	cfg.theme = nomination
-	cfg.noColor = true
-	m := buildTUIModel(cfg, pickerLanding{}, nil)
+	deps := testPickerDeps()
+	deps.Theme = nomination
+	deps.NoColor = true
+	m := buildTUIModel(deps, pickerLanding{}, nil)
 
 	assertPaintedCanvas(t, m, nil)
 	if content := m.View().Content; !strings.Contains(content, "Sessions") {
@@ -351,10 +350,10 @@ func TestOpenTUI_FatalBeforeModelConstruction(t *testing.T) {
 	withOpenDeps(t, OpenDeps{ThemeLoader: brokenBuiltinLoader(theme.DefaultDarkSlug)})
 	withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
 
-	bootstrapWarnings.Drain()
-	staged := bootstrap.Warning{Lines: []string{"staged: must survive the fatal"}}
-	bootstrapWarnings.Add(staged)
-	t.Cleanup(func() { bootstrapWarnings.Drain() })
+	withFuncSeam(t, &runProgramFunc, func(tui.Model) (tea.Model, error) {
+		t.Error("the picker ran; the fatal must stop the launch before a model is made")
+		return nil, nil
+	})
 
 	err := openTUI(contextCommand(), pickerLanding{}, nil)
 
@@ -363,9 +362,6 @@ func TestOpenTUI_FatalBeforeModelConstruction(t *testing.T) {
 	}
 	if want := theme.BrokenBuiltinError(theme.DefaultDarkSlug).Error(); err.Error() != want {
 		t.Errorf("openTUI error = %q, want %q", err.Error(), want)
-	}
-	if pending := bootstrapWarnings.Drain(); len(pending) != 1 || !slices.Equal(pending[0].Lines, staged.Lines) {
-		t.Errorf("bootstrap warnings after the fatal = %+v, want the seeded one still pending — a drained sink means a model was constructed on the fatal path", pending)
 	}
 }
 

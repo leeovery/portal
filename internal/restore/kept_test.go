@@ -43,8 +43,8 @@ func (w *world) keptJudging(t *testing.T, noSaver bool) []string {
 	return names
 }
 
-// decision 78: a kept entry is exactly what the next restore makes again, so
-// x <name> and doctor see what a bootstrap would bring back.
+// A kept entry is exactly what the next restore makes again, so x <name> and
+// doctor see what a bootstrap would bring back.
 func TestKept_IsWhatRestoreMakes(t *testing.T) {
 	w := newWorld(t, backend.Session{Name: "live"}, backend.Session{Name: "silent"}, backend.Session{Name: "Spelt"})
 	w.fake.StopAnswering("silent")
@@ -109,8 +109,8 @@ func TestKept_AnotherSpelling(t *testing.T) {
 	})
 }
 
-// decision 58: with no saver running, the next bootstrap marks owed every
-// saved session no session holds, so all of them are kept.
+// With no saver running, the next bootstrap marks owed every saved session no
+// session holds, so all of them are kept.
 func TestKept_WithNoSaverIsWhatTheBootstrapMakes(t *testing.T) {
 	w := newWorld(t, backend.Session{Name: "live"}, backend.Session{Name: "Spelt"})
 	w.save(t,

@@ -238,7 +238,7 @@ var doctorSaverReads = []string{"Present", "SaverPID", "Prove", "CheckStateDir"}
 var doctorSignallers = []string{
 	"signalProcess",
 	"newSaverHost", "saverHostSignalling", "newSaverDaemon", "saverDaemon",
-	"newProductionBootstrap", "owedBootstrap", "bootstrapFor", "runBootstrap",
+	"newProductionBootstrap", "owedBootstrap", "bootstrapFor",
 }
 
 // rawSignals are the package functions that send a signal: a doctor source
@@ -380,12 +380,10 @@ func owedBootstrap(context.Context) (any, error) { return nil, nil }
 
 func bootstrapFor() error { return nil }
 
-func runBootstrap() error { return nil }
-
-func checkIt(ctx context.Context) { _, _ = owedBootstrap(ctx); _ = bootstrapFor(); _ = runBootstrap() }`,
+func checkIt(ctx context.Context) { _, _ = owedBootstrap(ctx); _ = bootstrapFor() }`,
 			[]string{
-				"doctor.go:5: owedBootstrap", "doctor.go:7: bootstrapFor", "doctor.go:9: runBootstrap",
-				"doctor.go:11: owedBootstrap", "doctor.go:11: bootstrapFor", "doctor.go:11: runBootstrap",
+				"doctor.go:5: owedBootstrap", "doctor.go:7: bootstrapFor",
+				"doctor.go:9: owedBootstrap", "doctor.go:9: bootstrapFor",
 			}},
 		{"a raw signal through syscall or unix", `import (
 	"syscall"

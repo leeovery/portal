@@ -1,6 +1,8 @@
 package tui
 
-import "slices"
+import (
+	"slices"
+)
 
 // Descriptors drive display only, not dispatch — a binding change must also be
 // made in the per-page Update switch.
@@ -105,4 +107,51 @@ func previewKeymap() []keymapEntry {
 		{Key: "⏎", Action: "attach", HelpAction: "Attach this session", Core: true},
 		{Key: "␣", Action: "back", HelpAction: "Back to sessions", Core: true},
 	}
+}
+
+// Filters the copy only, so the footer cannot advertise a key that can only flash.
+// A narrow or short terminal is deliberately not filtered: that is a space
+// shortage the panel degrades for, not a capability absence.
+func (m Model) sessionsHelpKeymap() []keymapEntry {
+	entries := sessionsKeymap()
+	if m.multiKeyBlocked() {
+		entries = dropKeymapKey(entries, "m")
+	}
+	if m.themeKeyBlocked() {
+		entries = dropKeymapKey(entries, "t")
+	}
+	return entries
+}
+
+// Filters `t` alone — `m` is a Sessions binding this page never lists.
+func (m Model) projectsHelpKeymap() []keymapEntry {
+	entries := projectsKeymap()
+	if m.themeKeyBlocked() {
+		entries = dropKeymapKey(entries, "t")
+	}
+	return entries
+}
+
+// Detection resolving unsupported while the mode is open still leaves `m` a live
+// row-toggle, hence the second leg.
+func (m Model) multiKeyBlocked() bool {
+	return m.DetectUnsupported() && !m.multiSelectMode
+}
+
+// Under NO_COLOR the panel previews nothing and a commit would persist a choice
+// with no visible feedback.
+func (m Model) themeKeyBlocked() bool {
+	return m.colourless
+}
+
+// Preserves order; only the blocked path pays the allocation.
+func dropKeymapKey(entries []keymapEntry, key string) []keymapEntry {
+	filtered := make([]keymapEntry, 0, len(entries))
+	for _, e := range entries {
+		if e.Key == key {
+			continue
+		}
+		filtered = append(filtered, e)
+	}
+	return filtered
 }

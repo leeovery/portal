@@ -12,9 +12,9 @@ import (
 	"github.com/leeovery/portal/internal/state"
 )
 
-// decision 72: a restore completes at its helper's claim. Until then the
-// session's hydrating flag is up and its entry owed: the saver doesn't repay
-// it, and being owed keeps it from every drop.
+// A restore completes at its helper's claim. Until then the session's
+// hydrating flag is up and its entry owed: the saver doesn't repay it, and
+// being owed keeps it from every drop.
 
 // restored is api as restore leaves it: saved before this boot, made again by
 // Create and recorded as that creation, owed, its hydrating flag raised, with
@@ -85,9 +85,8 @@ func TestPoll_RepaysNoEntryOfASessionHydrating(t *testing.T) {
 	}
 }
 
-// decision 72, amended: owed keeps an unfinished restore from a drop, and the
-// flag adds nothing, so one stuck up never turns the user's close into a
-// resurrection.
+// Owed keeps an unfinished restore from a drop, and the flag adds nothing, so
+// one stuck up never turns the user's close into a resurrection.
 func TestPoll_JudgesAFlaggedSessionForADropByItsEntryAlone(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

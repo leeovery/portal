@@ -57,24 +57,6 @@ func TestFinishTUI_ColdCommandPendingRoute(t *testing.T) {
 		}
 	})
 
-	t.Run("it writes the same lines as the CLI path", func(t *testing.T) {
-		warnings := soakedWarnings()
-		accumulateWarnings(t, warnings)
-		var cli bytes.Buffer
-		bootstrapWarnings.EmitTo(&cli)
-
-		model := coldCommandPendingModel(t, tui.BootstrapCompleteMsg{Warnings: warnings})
-
-		var canvas, stderr bytes.Buffer
-		if err := finishTUI(model, &observingConnector{onConnect: func() {}}, &canvas, &stderr); err != nil {
-			t.Fatalf("finishTUI: %v", err)
-		}
-
-		if stderr.String() != cli.String() {
-			t.Errorf("teardown stderr = %q, want the CLI path's %q", stderr.String(), cli.String())
-		}
-	})
-
 	t.Run("it writes nothing at teardown when the bootstrap warned about nothing", func(t *testing.T) {
 		model := coldCommandPendingModel(t, tui.BootstrapCompleteMsg{Warnings: []warning.Warning{}})
 

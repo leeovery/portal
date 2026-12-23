@@ -3,7 +3,6 @@ package prefs
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -41,9 +40,8 @@ func assertMarkerValue(t *testing.T, decoded map[string]any, want bool) {
 // SaveTranslation is deliberately absent: it declines to write at all once the
 // marker is already true, so enrolling it here would assert nothing.
 type markerWriterCase struct {
-	name       string
-	setsMarker bool
-	write      func(store *Store) error
+	name  string
+	write func(store *Store) error
 }
 
 func markerWriterCases() []markerWriterCase {
@@ -52,7 +50,6 @@ func markerWriterCases() []markerWriterCase {
 		{name: "SaveTheme", write: func(s *Store) error { return s.SaveTheme("nord") }},
 		{name: "SaveThemeSlot light", write: func(s *Store) error { return s.SaveThemeSlot("nord", SlotLight) }},
 		{name: "SaveThemeSlot dark", write: func(s *Store) error { return s.SaveThemeSlot("nord", SlotDark) }},
-		{name: "SaveMigrationMarker", setsMarker: true, write: func(s *Store) error { return s.SaveMigrationMarker() }},
 	}
 }
 
@@ -268,88 +265,7 @@ func TestMigrationMarker_NotTouchedByThemeSavers(t *testing.T) {
 	})
 }
 
-// The seed deliberately holds both a constant and the pair: the marker save is
-// not a theme write, so it prunes nothing.
-func TestSaveMigrationMarker_PreservesEveryOtherField(t *testing.T) {
-	const seeded = `{"session_list_mode":"by-tag","appearance":"sepia","theme":"gruvbox","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`
-	path := seedPrefsFile(t, seeded)
-
-	if err := NewStore(path).SaveMigrationMarker(); err != nil {
-		t.Fatalf("unexpected SaveMigrationMarker error: %v", err)
-	}
-
-	decoded := decodeWritten(t, path)
-	assertWrittenValue(t, decoded, "session_list_mode", "by-tag")
-	assertWrittenValue(t, decoded, "appearance", "sepia")
-	assertWrittenValue(t, decoded, "theme", "gruvbox")
-	assertWrittenValue(t, decoded, "theme_light", "tokyo-night-day")
-	assertWrittenValue(t, decoded, "theme_dark", "tokyo-night")
-	assertMarkerOnDisk(t, path, true)
-
-	got, err := NewStore(path).LoadMigrationState()
-	if err != nil {
-		t.Fatalf("unexpected LoadMigrationState error: %v", err)
-	}
-	want := MigrationState{Appearance: "sepia", Migrated: true}
-	if got != want {
-		t.Errorf("migration state = %+v, want %+v", got, want)
-	}
-}
-
-func TestSaveMigrationMarker_DoesNotCreateAbsentFile(t *testing.T) {
-	for _, c := range absentPathCases() {
-		t.Run(c.name, func(t *testing.T) {
-			dir := t.TempDir()
-			path := c.path(dir)
-
-			if err := NewStore(path).SaveMigrationMarker(); err != nil {
-				t.Fatalf("unexpected SaveMigrationMarker error: %v — declining to write is not a failure", err)
-			}
-
-			assertNothingCreated(t, dir, path)
-		})
-	}
-}
-
-func TestSaveMigrationMarker_AbortsOnUndecodable(t *testing.T) {
-	for _, c := range undecodablePrefsCases() {
-		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, c.content)
-			before := readRaw(t, path)
-
-			err := NewStore(path).SaveMigrationMarker()
-			if err == nil {
-				t.Fatalf("SaveMigrationMarker returned nil, want an abort error")
-			}
-			c.assertErr(t, err)
-
-			assertUntouched(t, path, before)
-		})
-	}
-}
-
-func TestSaveMigrationMarker_AbsenceJudgedAtReRead(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "prefs.json")
-
-	store := NewStore(path)
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("os.Stat error = %v, want the file absent before the other writer commits", err)
-	}
-
-	if err := NewStore(path).Save(ModeByTag); err != nil {
-		t.Fatalf("unexpected Save error from the other writer: %v", err)
-	}
-
-	if err := store.SaveMigrationMarker(); err != nil {
-		t.Fatalf("unexpected SaveMigrationMarker error: %v", err)
-	}
-
-	decoded := decodeWritten(t, path)
-	assertWrittenValue(t, decoded, "session_list_mode", "by-tag")
-	assertMarkerOnDisk(t, path, true)
-}
-
-func TestLoadMigrationState_ReturnsRawAppearanceUnparsed(t *testing.T) {
+func TestLoadThemeState_ReturnsRawAppearanceUnparsed(t *testing.T) {
 	raws := []struct {
 		name string
 		raw  string
@@ -380,9 +296,9 @@ func TestLoadMigrationState_ReturnsRawAppearanceUnparsed(t *testing.T) {
 					t.Fatalf("failed to marshal test content: %v", err)
 				}
 
-				got, err := NewStore(seedPrefsFile(t, string(content))).LoadMigrationState()
+				_, got, err := NewStore(seedPrefsFile(t, string(content))).LoadThemeState()
 				if err != nil {
-					t.Fatalf("unexpected LoadMigrationState error: %v", err)
+					t.Fatalf("unexpected LoadThemeState error: %v", err)
 				}
 
 				want := MigrationState{Appearance: r.raw, Migrated: migrated}
@@ -394,7 +310,7 @@ func TestLoadMigrationState_ReturnsRawAppearanceUnparsed(t *testing.T) {
 	}
 }
 
-func TestLoadMigrationState_TolerantDecode(t *testing.T) {
+func TestLoadThemeState_TolerantDecode(t *testing.T) {
 	cases := []struct {
 		name    string
 		missing bool
@@ -417,9 +333,9 @@ func TestLoadMigrationState_TolerantDecode(t *testing.T) {
 				path = seedPrefsFile(t, c.content)
 			}
 
-			got, err := NewStore(path).LoadMigrationState()
+			_, got, err := NewStore(path).LoadThemeState()
 			if err != nil {
-				t.Fatalf("unexpected LoadMigrationState error: %v", err)
+				t.Fatalf("unexpected LoadThemeState error: %v", err)
 			}
 			if got != (MigrationState{}) {
 				t.Errorf("migration state = %+v, want a zero MigrationState", got)
@@ -434,7 +350,7 @@ func TestLoadMigrationState_TolerantDecode(t *testing.T) {
 			t.Fatalf("failed to create dir at prefs path: %v", err)
 		}
 
-		got, err := NewStore(path).LoadMigrationState()
+		_, got, err := NewStore(path).LoadThemeState()
 		if err == nil {
 			t.Fatalf("expected a read error, got nil")
 		}

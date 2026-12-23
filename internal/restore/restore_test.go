@@ -130,9 +130,9 @@ func TestRestore_Skips(t *testing.T) {
 		w.assertSkipped(t, w.r.Restore(t.Context()), "_portal-saver", "it is one of Portal's own")
 	})
 
-	// decision 55: a session of this boot that is gone ended this boot while
-	// a saver watched, by the user or otherwise. A bootstrap again within the
-	// boot, as a version change runs, must not bring it back.
+	// A session of this boot that is gone ended this boot while a saver
+	// watched, by the user or otherwise. A bootstrap again within the boot, as
+	// a version change runs, must not bring it back.
 	t.Run("an entry created this boot", func(t *testing.T) {
 		w := newWorld(t)
 		e := thisBoot(t, "work")
@@ -268,8 +268,8 @@ func owing(e sessionindex.Entry) sessionindex.Entry {
 	return e
 }
 
-// decisions 58 and 62: with no saver running, none saw the sessions end, so
-// the bootstrap marks this boot's owed, and they come back with the rest.
+// With no saver running, none saw the sessions end, so the bootstrap marks
+// this boot's owed, and they come back with the rest.
 func TestMarkOwed(t *testing.T) {
 	t.Run("it marks owed every entry not live but Portal's own, under the commit lock", func(t *testing.T) {
 		w := newWorld(t, backend.Session{Name: "live"})
@@ -330,10 +330,10 @@ func TestMarkOwed(t *testing.T) {
 }
 
 func TestRestore_OwedEntries(t *testing.T) {
-	// decision 72: a restore completes at its helper's claim, so until then
-	// the mark keeps the entry from a drop and brings it back should the
-	// helper die. An entry from before the boot records a creation of this
-	// boot once restore has made it, so it is marked too.
+	// A restore completes at its helper's claim, so until then the mark keeps
+	// the entry from a drop and brings it back should the helper die. An entry
+	// from before the boot records a creation of this boot once restore has
+	// made it, so it is marked too.
 	t.Run("it restores an owed entry of this boot with the rest, each owed until its helper finishes", func(t *testing.T) {
 		w := newWorld(t)
 		w.save(t, owing(thisBoot(t, "since")), entry(t, "before"))
@@ -424,8 +424,8 @@ func (w *world) assertSkipped(t *testing.T, res restore.Result, name, reason str
 	}
 }
 
-// decision 56: Create's name rules are zmx's, and the saver saves no session
-// under a name they refuse, but an index from before that rule may hold one.
+// Create's name rules are zmx's, and the saver saves no session under a name
+// they refuse, but an index from before that rule may hold one.
 func TestRestore_NameCreateRefuses(t *testing.T) {
 	w := newWorld(t)
 	w.save(t, entry(t, "logs"), entry(t, "-x"), entry(t, "foo*"), entry(t, "work"))
@@ -1389,9 +1389,9 @@ func TestRestore_Progress(t *testing.T) {
 	}
 }
 
-// decision 75: a Create the backend refuses because the session it made speaks
-// a protocol Portal doesn't support stops the restore there, since every
-// Create after it would make another; the entries it didn't reach stay.
+// A Create the backend refuses because the session it made speaks a protocol
+// Portal doesn't support stops the restore there, since every Create after it
+// would make another; the entries it didn't reach stay.
 func TestRestore_StopsOnASessionOfAnUnsupportedProtocol(t *testing.T) {
 	w := newWorld(t)
 	w.fake.Fail(backendtest.OpCreate, fmt.Errorf("create session %q: %w", "work", backend.ErrUnsupportedProtocol))

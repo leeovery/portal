@@ -426,9 +426,9 @@ func (p *pass) judgeMade(ctx context.Context) *FatalError {
 	return nil
 }
 
-// judge is decision 63's judgement of the saver session's daemon: nil for
-// one that speaks Portal's protocol; the fatal for one Portal can't use, that
-// speaks another; and an error for one that answers no protocol.
+// judge is whether Portal can use the saver session's daemon: nil for one that
+// speaks Portal's protocol; the fatal for one it can't use, that speaks
+// another; and an error for one that answers no protocol.
 func (p *pass) judge(ctx context.Context) (*FatalError, error) {
 	speaks, err := p.Saver.Protocol(ctx)
 	switch {

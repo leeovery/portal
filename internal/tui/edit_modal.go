@@ -1,9 +1,15 @@
 package tui
 
 import (
+	"fmt"
+	"slices"
+	"sort"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -32,6 +38,21 @@ const (
 	inputBoxIdle inputBoxState = iota
 	inputBoxFocused
 	inputBoxEditing
+)
+
+type editField int
+
+const (
+	editFieldName editField = iota
+	editFieldAliases
+	editFieldTags
+)
+
+type editMode int
+
+const (
+	editModeNavigate editMode = iota
+	editModeEdit
 )
 
 func inputBoxBorderToken(state inputBoxState, th theme.Theme) theme.Token {
@@ -108,11 +129,6 @@ func renderEditableValue(value string, cursor int, th theme.Theme, colourless bo
 		b.WriteString(headerCanvasBg(th, colourless).Render(trailing))
 	}
 	return b.String()
-}
-
-func (m Model) renderEditProjectContent() string {
-	th := m.themeState.active
-	return renderJoinedPanel(m.editModalLayout().compartments, th.Border, th, m.colourless)
 }
 
 // editModalLayout is the modal's panel: its title, and why the last edit wasn't
@@ -400,4 +416,482 @@ func (m Model) editFooterGroups() []footerHintGroup {
 		{"⇥", "next field"},
 		{"esc", "close"},
 	}
+}
+
+func (m Model) handleEditProjectKey() (tea.Model, tea.Cmd) {
+	pi, ok := m.selectedProjectItem()
+	if !ok {
+		return m, nil
+	}
+	if m.projectEditor == nil || m.aliasEditor == nil {
+		return m, nil
+	}
+
+	m.modal = modalEditProject
+	m.editProject = pi.Project
+	m.editName = pi.Project.Name
+	m.editMode = editModeNavigate
+	m.editFocus = editFieldName
+	m.editChanged = false
+	m.editFault = ""
+	m.editAliasCursor = 0
+	m.editTagCursor = 0
+	m.resetEditBuffer()
+
+	// Clone so mutating the buffer never aliases the stored project slice.
+	m.editTags = slices.Clone(pi.Project.Tags)
+
+	// Load() returns a map, so sort the matches for a stable chip order.
+	allAliases, err := m.aliasEditor.Load()
+	if err != nil {
+		m.editAliases = nil
+		m.faultEdit("couldn't read the aliases", err)
+	} else {
+		var matching []string
+		for name, path := range allAliases {
+			if path == pi.Project.Path {
+				matching = append(matching, name)
+			}
+		}
+		sort.Strings(matching)
+		m.editAliases = matching
+	}
+
+	return m, nil
+}
+
+func (m *Model) resetEditBuffer() {
+	m.editBuffer = ""
+	m.editCursor = 0
+	m.editIsNewChip = false
+}
+
+func (m Model) updateEditProjectModal(msg tea.Msg) (tea.Model, tea.Cmd) {
+	keyMsg, ok := msg.(tea.KeyPressMsg)
+	if !ok {
+		return m, nil
+	}
+	m.editFault = ""
+	if m.editMode == editModeEdit {
+		return m.updateEditModeKey(keyMsg)
+	}
+	return m.updateNavigateModeKey(keyMsg)
+}
+
+func (m Model) updateNavigateModeKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch keyMsg.Code {
+	case tea.KeyEscape:
+		return m.closeEditModal()
+
+	case tea.KeyTab:
+		if keyMsg.Mod&tea.ModShift != 0 {
+			m.focusField(m.prevField())
+		} else {
+			m.focusField(m.nextField())
+		}
+		return m, nil
+
+	case tea.KeyDown:
+		m.focusField(m.nextField())
+		return m, nil
+
+	case tea.KeyUp:
+		m.focusField(m.prevField())
+		return m, nil
+
+	case tea.KeyLeft:
+		m.moveElement(-1)
+		return m, nil
+
+	case tea.KeyRight:
+		m.moveElement(+1)
+		return m, nil
+
+	case tea.KeyEnter:
+		return m.enterEditFromNavigate()
+
+	default:
+		if keyMsg.Mod != 0 || keyMsg.Text == "" {
+			return m, nil
+		}
+		switch keyMsg.Text {
+		case "x":
+			return m.deleteFocusedChip()
+		case "e":
+			// The + add slot uses `+`/Enter, not `e`.
+			if m.editFocus == editFieldName || m.focusedOnChip() {
+				return m.enterEditFromNavigate()
+			}
+			return m, nil
+		case "+":
+			if m.focusedOnAddSlot() {
+				return m.enterEditFromNavigate()
+			}
+			return m, nil
+		}
+		return m, nil
+	}
+}
+
+func (m Model) updateEditModeKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch keyMsg.Code {
+	case tea.KeyEscape:
+		return m.discardEdit()
+
+	case tea.KeyEnter:
+		return m.commitEdit()
+
+	case tea.KeyLeft:
+		if m.editCursor > 0 {
+			m.editCursor--
+		}
+		return m, nil
+
+	case tea.KeyRight:
+		if m.editCursor < len([]rune(m.editBuffer)) {
+			m.editCursor++
+		}
+		return m, nil
+
+	case tea.KeyBackspace:
+		m.backspaceEditBuffer()
+		return m, nil
+
+	default:
+		// In edit mode x is a literal character, not a delete.
+		if keyMsg.Mod != 0 || keyMsg.Text == "" {
+			return m, nil
+		}
+		m.insertEditRunes(keyMsg.Text)
+		return m, nil
+	}
+}
+
+func (m Model) nextField() editField {
+	switch m.editFocus {
+	case editFieldName:
+		return editFieldAliases
+	case editFieldAliases:
+		return editFieldTags
+	default:
+		return editFieldName
+	}
+}
+
+func (m Model) prevField() editField {
+	switch m.editFocus {
+	case editFieldName:
+		return editFieldTags
+	case editFieldTags:
+		return editFieldAliases
+	default:
+		return editFieldName
+	}
+}
+
+// focusField lands a chip field on its trailing + add slot — the common
+// action; ← then reaches the existing chips.
+func (m *Model) focusField(field editField) {
+	m.editFocus = field
+	switch field {
+	case editFieldAliases:
+		m.editAliasCursor = len(m.editAliases)
+	case editFieldTags:
+		m.editTagCursor = len(m.editTags)
+	}
+}
+
+// Bounded to [0, len] — index len is the + add slot. A no-op on Name.
+func (m *Model) moveElement(delta int) {
+	switch m.editFocus {
+	case editFieldAliases:
+		m.editAliasCursor = clampInt(m.editAliasCursor+delta, 0, len(m.editAliases))
+	case editFieldTags:
+		m.editTagCursor = clampInt(m.editTagCursor+delta, 0, len(m.editTags))
+	}
+}
+
+func (m Model) focusedChips() (chips []string, idx int, ok bool) {
+	switch m.editFocus {
+	case editFieldAliases:
+		return m.editAliases, m.editAliasCursor, true
+	case editFieldTags:
+		return m.editTags, m.editTagCursor, true
+	default:
+		return nil, 0, false
+	}
+}
+
+func (m Model) focusedOnChip() bool {
+	chips, idx, ok := m.focusedChips()
+	return ok && idx < len(chips)
+}
+
+func (m Model) focusedOnAddSlot() bool {
+	chips, idx, ok := m.focusedChips()
+	return ok && idx == len(chips)
+}
+
+// Persists the delete immediately; a no-op on the + add slot or Name.
+func (m Model) deleteFocusedChip() (tea.Model, tea.Cmd) {
+	if !m.focusedOnChip() {
+		return m, nil
+	}
+	switch m.editFocus {
+	case editFieldAliases:
+		m.removeAlias(m.editAliasCursor)
+	case editFieldTags:
+		m.removeTag(m.editTagCursor)
+	}
+	return m, nil
+}
+
+// faultEdit says in the modal why an edit wasn't kept.
+func (m *Model) faultEdit(what string, err error) {
+	m.editFault = fmt.Sprintf("%s: %v", what, err)
+}
+
+func (m Model) enterEditFromNavigate() (tea.Model, tea.Cmd) {
+	m.editMode = editModeEdit
+	switch m.editFocus {
+	case editFieldName:
+		m.editBuffer = m.editName
+		m.editIsNewChip = false
+	default:
+		chips, idx, _ := m.focusedChips()
+		if idx < len(chips) {
+			m.editBuffer = chips[idx]
+			m.editIsNewChip = false
+		} else {
+			m.editBuffer = ""
+			m.editIsNewChip = true
+		}
+	}
+	m.editCursor = len([]rune(m.editBuffer))
+	return m, nil
+}
+
+// Never discards — all work is already persisted; it only refreshes the cached
+// records when something changed this session.
+func (m Model) closeEditModal() (tea.Model, tea.Cmd) {
+	m.modal = modalNone
+	if m.editChanged {
+		m.editChanged = false
+		return m, m.loadProjects()
+	}
+	return m, nil
+}
+
+func (m *Model) insertEditRunes(text string) {
+	runes := []rune(m.editBuffer)
+	pos := clampInt(m.editCursor, 0, len(runes))
+	inserted := []rune(text)
+	out := make([]rune, 0, len(runes)+len(inserted))
+	out = append(out, runes[:pos]...)
+	out = append(out, inserted...)
+	out = append(out, runes[pos:]...)
+	m.editBuffer = string(out)
+	m.editCursor = pos + len(inserted)
+}
+
+func (m *Model) backspaceEditBuffer() {
+	if m.editCursor == 0 {
+		return
+	}
+	runes := []rune(m.editBuffer)
+	pos := clampInt(m.editCursor, 0, len(runes))
+	m.editBuffer = string(runes[:pos-1]) + string(runes[pos:])
+	m.editCursor = pos - 1
+}
+
+// A brand-new chip vanishes, an existing chip or Name keeps its prior value.
+// Nothing persists.
+func (m Model) discardEdit() (tea.Model, tea.Cmd) {
+	m.editMode = editModeNavigate
+	m.resetEditBuffer()
+	// No slice mutation is needed either way — the buffer was never written
+	// through — but the index must be re-clamped back into bounds.
+	switch m.editFocus {
+	case editFieldAliases:
+		m.editAliasCursor = clampInt(m.editAliasCursor, 0, len(m.editAliases))
+	case editFieldTags:
+		m.editTagCursor = clampInt(m.editTagCursor, 0, len(m.editTags))
+	}
+	return m, nil
+}
+
+// Always exits edit mode. A value that can't be kept leaves the field as it was,
+// the modal saying why.
+func (m Model) commitEdit() (tea.Model, tea.Cmd) {
+	value := strings.TrimSpace(m.editBuffer)
+	field := m.editFocus
+	m.editMode = editModeNavigate
+
+	switch field {
+	case editFieldName:
+		m.commitName(value)
+	case editFieldAliases:
+		m.commitAlias(value)
+	case editFieldTags:
+		m.commitTag(value)
+	}
+
+	m.resetEditBuffer()
+	return m, nil
+}
+
+// An empty Name reverts to the prior value — no Rename call, no error.
+func (m *Model) commitName(value string) {
+	if value == "" {
+		return
+	}
+	if value == m.editName {
+		return
+	}
+	if m.projectEditor != nil {
+		if err := m.projectEditor.Rename(m.editProject.Path, value, "cli"); err != nil {
+			m.faultEdit("couldn't rename the project", err)
+			return
+		}
+	}
+	m.editName = value
+	m.editChanged = true
+}
+
+// Empty deletes the chip, and a duplicate dedupes silently: an edited chip goes,
+// the one it repeats staying.
+func (m *Model) commitAlias(value string) {
+	idx := m.editAliasCursor
+	switch at := slices.Index(m.editAliases, value); {
+	case value == "" || at >= 0 && at != idx:
+		m.dropAlias(idx)
+	case at < 0:
+		m.saveAlias(idx, value)
+	}
+}
+
+// saveAlias stores value for the chip at idx, or for a new one past the last.
+// The old alias goes only once the new one is stored, so a failure between the
+// two leaves both, as the modal then shows.
+func (m *Model) saveAlias(idx int, value string) {
+	if err := m.storeAlias(value); err != nil {
+		m.editFault = err.Error()
+		return
+	}
+	m.editChanged = true
+	m.editAliases = slices.Insert(m.editAliases, idx, value)
+	if idx+1 < len(m.editAliases) {
+		m.removeAlias(idx + 1)
+		return
+	}
+	m.editAliasCursor = len(m.editAliases)
+}
+
+// storeAlias points the alias name at the project, unless it already names
+// another directory. Its error is the user's to read.
+func (m *Model) storeAlias(name string) error {
+	if m.aliasEditor == nil {
+		return nil
+	}
+	all, err := m.aliasEditor.Load()
+	if err != nil {
+		return fmt.Errorf("couldn't save alias %s: %w", name, err)
+	}
+	if path, held := all[name]; held && path != m.editProject.Path {
+		return fmt.Errorf("alias %s already names %s", name, resolver.AbbreviateHome(m.home, path))
+	}
+	if err := m.aliasEditor.SetAndSave(name, m.editProject.Path, "cli"); err != nil {
+		return fmt.Errorf("couldn't save alias %s: %w", name, err)
+	}
+	return nil
+}
+
+// Empty deletes; a duplicate dedupes silently (tags are case-sensitive).
+func (m *Model) commitTag(value string) {
+	idx := m.editTagCursor
+	tag, ok := project.NormaliseTag(value)
+	switch at := slices.Index(m.editTags, tag); {
+	case !ok || at >= 0 && at != idx:
+		m.dropTag(idx)
+	case at < 0:
+		m.saveTag(idx, tag)
+	}
+}
+
+// saveTag stores tag in place of the chip at idx, or as a new one past the last.
+func (m *Model) saveTag(idx int, tag string) {
+	added := idx == len(m.editTags)
+	if err := m.storeTag(idx, tag); err != nil {
+		m.faultEdit("couldn't save tag "+tag, err)
+		return
+	}
+	m.editChanged = true
+	if added {
+		m.editTags = append(m.editTags, tag)
+		m.editTagCursor = len(m.editTags)
+		return
+	}
+	m.editTags[idx] = tag
+}
+
+func (m *Model) storeTag(idx int, tag string) error {
+	switch {
+	case m.projectEditor == nil:
+		return nil
+	case idx < len(m.editTags):
+		return m.projectEditor.ReplaceTag(m.editProject.Path, m.editTags[idx], tag)
+	}
+	return m.projectEditor.AddTag(m.editProject.Path, tag)
+}
+
+// dropAlias takes the chip at idx away, a new one past the last having nothing
+// to take, and moves on to the + add slot.
+func (m *Model) dropAlias(idx int) {
+	if idx == len(m.editAliases) || m.removeAlias(idx) {
+		m.editAliasCursor = len(m.editAliases)
+	}
+}
+
+func (m *Model) dropTag(idx int) {
+	if idx == len(m.editTags) || m.removeTag(idx) {
+		m.editTagCursor = len(m.editTags)
+	}
+}
+
+// removeAlias deletes the alias at idx from the store and the modal. One the
+// store keeps keeps its chip.
+func (m *Model) removeAlias(idx int) bool {
+	name := m.editAliases[idx]
+	if m.aliasEditor != nil {
+		if _, err := m.aliasEditor.DeleteAndSave(name, "cli"); err != nil {
+			m.faultEdit("couldn't remove alias "+name, err)
+			return false
+		}
+	}
+	m.editAliases = slices.Delete(m.editAliases, idx, idx+1)
+	m.editChanged = true
+	return true
+}
+
+func (m *Model) removeTag(idx int) bool {
+	tag := m.editTags[idx]
+	if m.projectEditor != nil {
+		if err := m.projectEditor.RemoveTag(m.editProject.Path, tag); err != nil {
+			m.faultEdit("couldn't remove tag "+tag, err)
+			return false
+		}
+	}
+	m.editTags = slices.Delete(m.editTags, idx, idx+1)
+	m.editChanged = true
+	return true
+}
+
+func clampInt(v, lo, hi int) int {
+	if v < lo {
+		return lo
+	}
+	if v > hi {
+		return hi
+	}
+	return v
 }

@@ -331,7 +331,6 @@ func TestDoctorFix_RemainsBootstrapExempt(t *testing.T) {
 	}
 
 	t.Run("a --fix run with a full theme surface runs no bootstrap", func(t *testing.T) {
-		resetBootstrapOnce(t)
 		runner := &recordingRunner{}
 		withBootstrapDeps(t, BootstrapDeps{Orchestrator: runner})
 
@@ -356,7 +355,6 @@ func TestDoctorFix_RemainsBootstrapExempt(t *testing.T) {
 	})
 
 	t.Run("the orchestrator seam runs for a non-exempt command", func(t *testing.T) {
-		resetBootstrapOnce(t)
 		runner := &recordingRunner{}
 		withBootstrapDeps(t, BootstrapDeps{Orchestrator: runner})
 

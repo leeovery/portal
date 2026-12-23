@@ -24,22 +24,6 @@ func memberForSlot(slot theme.Slot) theme.Member {
 	return theme.MemberDark
 }
 
-func TestDeps_HasNoAppearanceField(t *testing.T) {
-	depsType := reflect.TypeFor[Deps]()
-	if _, found := depsType.FieldByName("Appearance"); found {
-		t.Errorf("Deps still carries an Appearance field; the appearance injection is removed, not kept alongside Deps.Theme")
-	}
-	if _, found := depsType.FieldByName("Theme"); !found {
-		t.Errorf("Deps carries no Theme field; the loaded nomination is what replaces the appearance injection")
-	}
-
-	for _, name := range exportedFuncsInPackage(t) {
-		if name == "WithAppearance" {
-			t.Errorf("WithAppearance is still declared; the option is removed rather than left as a second, dead injection path")
-		}
-	}
-}
-
 // An empty Theme renders silently through lipgloss.Color("")'s no-colour
 // sentinel, so the render half is asserted too.
 func TestNew_SeedsTheDarkBuiltinWhenNoNominationIsGiven(t *testing.T) {
@@ -207,20 +191,6 @@ func assertBackgroundQueryIssued(t *testing.T, m Model) {
 		}
 	}
 	t.Errorf("Init issued no OSC 11 background query (no %v produced); restore-on-exit and the adaptive conversion both need the reply", wantType)
-}
-
-func exportedFuncsInPackage(t *testing.T) []string {
-	t.Helper()
-	var names []string
-	for _, file := range parsePackageFilesByName(t) {
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if ok && fn.Recv == nil && fn.Name.IsExported() {
-				names = append(names, fn.Name.Name)
-			}
-		}
-	}
-	return names
 }
 
 func packageCalls(t *testing.T) map[string][]string {

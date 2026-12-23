@@ -66,7 +66,6 @@ func TestRenderNoticeBand_LeftBarInRoleColour(t *testing.T) {
 		onBandTok theme.Token
 	}{
 		{"warning/orange", bandWarning, testDarkTheme(t).AccentAttention, testDarkTheme(t).TextOnAttention},
-		{"success/green", bandSuccess, testDarkTheme(t).StatePositive, testDarkTheme(t).TextSecondary},
 		{"info/violet", bandInfo, testDarkTheme(t).AccentPrimary, testDarkTheme(t).TextOnSelection},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

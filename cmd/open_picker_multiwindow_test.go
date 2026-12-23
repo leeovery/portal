@@ -11,8 +11,8 @@ import (
 	"github.com/leeovery/portal/internal/tui"
 )
 
-// pickerSpawnSeams are the tuiConfig fields multi-select bursts through.
-var pickerSpawnSeams = []string{"detector", "resolve", "presence", "ackChannel", "spawnExe", "spawnEnv", "spawnLogger"}
+// pickerSpawnSeams are the tui.Deps fields multi-select bursts through.
+var pickerSpawnSeams = []string{"Detector", "Resolve", "Presence", "AckChannel", "SpawnExe", "SpawnEnv", "SpawnLogger"}
 
 // runPicker wires every spawn seam from the buildProductionSpawnSeams bundle
 // the CLI burst and doctor read, rather than hand-building one: the compiler
@@ -57,15 +57,15 @@ func TestRunPickerWiresTheSharedSpawnSeams(t *testing.T) {
 }
 
 func TestBuildTUIModel_MultiSelectEntersWithTheSpawnSeams(t *testing.T) {
-	cfg := defaultTestTUIConfig()
-	cfg.detector = fakeTerminalDetector{id: ghosttyIdentity()}
-	cfg.resolve = func(spawn.Identity) (spawn.Adapter, spawn.Resolution) {
+	deps := testPickerDeps()
+	deps.Detector = fakeTerminalDetector{id: ghosttyIdentity()}
+	deps.Resolve = func(spawn.Identity) (spawn.Adapter, spawn.Resolution) {
 		return &spawntest.FakeAdapter{}, spawn.ResolutionNative
 	}
-	cfg.presence = func(string) spawn.Presence { return spawn.Present }
-	cfg.ackChannel = &spawntest.FakeAckChannel{}
+	deps.Presence = func(string) spawn.Presence { return spawn.Present }
+	deps.AckChannel = &spawntest.FakeAckChannel{}
 
-	var model tea.Model = buildTUIModel(cfg, pickerLanding{}, nil)
+	var model tea.Model = buildTUIModel(deps, pickerLanding{}, nil)
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{{Name: "alpha"}, {Name: "bravo"}}})
 	model, _ = model.Update(tea.KeyPressMsg{Code: 'm', Text: "m"})

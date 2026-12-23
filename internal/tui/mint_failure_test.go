@@ -64,8 +64,8 @@ func mint(t *testing.T, model tea.Model) (tea.Model, tea.Cmd) {
 
 func visible(model tea.Model) string { return ansi.Strip(model.(tui.Model).View().Content) }
 
-// decision 75: a mint a zmx Portal can't talk to refused ends the run on the
-// error frame, as a bootstrap's fatal does; any other failure is flashed.
+// A mint a zmx Portal can't talk to refused ends the run on the error frame,
+// as a bootstrap's fatal does; any other failure is flashed.
 func TestMintFailure(t *testing.T) {
 	// No loading step ran in a warm picker's process, so none is shown.
 	t.Run("a refused create in a warm picker shows the fatal alone, and ends the run with it", func(t *testing.T) {

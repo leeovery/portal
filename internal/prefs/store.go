@@ -260,16 +260,6 @@ func (s *Store) LoadThemeKeys() (ThemeKeys, error) {
 	return ThemeKeys{Theme: f.Theme, Light: f.ThemeLight, Dark: f.ThemeDark}, nil
 }
 
-// LoadMigrationState reads the raw appearance value and the marker under the
-// same tolerant policy as Load.
-func (s *Store) LoadMigrationState() (MigrationState, error) {
-	f, _, err := s.readFile()
-	if err != nil {
-		return MigrationState{}, err
-	}
-	return MigrationState{Appearance: f.Appearance, Migrated: bool(f.ThemeMigrated)}, nil
-}
-
 // LoadThemeState reads the theme keys and the migration state from one file
 // read, so the two cannot describe different moments: between two separate
 // reads another instance's translation can land, yielding empty keys beside a
@@ -321,19 +311,6 @@ func (s *Store) SaveThemeSlot(slug string, slot ThemeSlot) error {
 			f.ThemeDark = slug
 		}
 		f.Theme = ""
-		return true
-	})
-}
-
-// SaveMigrationMarker records that the appearance translation has run. It never
-// creates an absent prefs.json — a fresh install has nothing to translate — and
-// declining returns nil rather than an error.
-func (s *Store) SaveMigrationMarker() error {
-	return s.mutate(func(f *prefsFile, existed bool) bool {
-		if !existed {
-			return false
-		}
-		f.ThemeMigrated = true
 		return true
 	})
 }

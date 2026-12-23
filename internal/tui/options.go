@@ -1,0 +1,295 @@
+package tui
+
+import (
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/resolver"
+	"github.com/leeovery/portal/internal/theme"
+)
+
+// The filter is applied to the session list after items load.
+func (m Model) WithInitialFilter(filter string) Model {
+	m.initialFilter = filter
+	return m
+}
+
+func (m Model) WithCommand(command []string) Model {
+	m.command = command
+	if len(command) > 0 {
+		m.commandPending = true
+		m.activePage = PageProjects
+	}
+	return m
+}
+
+// WithCurrentSession names the session the picker runs inside, which the list
+// leaves out and the title names; empty, outside a session, does neither.
+func (m Model) WithCurrentSession(currentSession string) Model {
+	m.currentSession = currentSession
+	// Routed through rebuildSessionList so exclusion composes with grouping.
+	(&m).rebuildSessionList()
+	return m
+}
+
+type Option func(*Model)
+
+// WithClock replaces the wall clock the model reads.
+func WithClock(now func() time.Time) Option {
+	return func(m *Model) {
+		m.wheel.now = now
+	}
+}
+
+func WithKiller(k SessionKiller) Option {
+	return func(m *Model) {
+		m.sessionKiller = k
+	}
+}
+
+// WithAskedKiller kills the session the kill key asked about, on y at its
+// prompt.
+func WithAskedKiller(k SessionKiller) Option {
+	return func(m *Model) {
+		m.askedKiller = k
+	}
+}
+
+func WithLabeller(l SessionLabeller) Option {
+	return func(m *Model) {
+		m.sessionLabeller = l
+	}
+}
+
+// WithSearchForm declares that a session search opened the picker with term,
+// which lands on the Sessions page as the committed sessions filter — or, for
+// an empty term, as that filter opened focused and empty.
+func WithSearchForm(term string) Option {
+	return func(m *Model) {
+		m.searchForm = true
+		m.searchTerm = term
+	}
+}
+
+// Flat is a valid explicit value, so callers always pass the option. The mode is
+// re-applied on every session ingestion.
+func WithInitialMode(mode prefs.SessionListMode) Option {
+	return func(m *Model) {
+		m.sessionListMode = mode
+	}
+}
+
+func WithModePersister(p ModePersister) Option {
+	return func(m *Model) {
+		m.modePersister = p
+	}
+}
+
+func WithThemePersister(p ThemePersister) Option {
+	return func(m *Model) {
+		m.themeState.persister = p
+	}
+}
+
+// The zero value is meaningful (no keys is the shipped adaptive pair), so the
+// option is always applied.
+func WithThemeKeys(keys theme.RawKeys) Option {
+	return func(m *Model) {
+		m.themeState.keys = keys
+	}
+}
+
+func WithThemeSource(e ThemeSource) Option {
+	return func(m *Model) {
+		m.themeState.source = e
+	}
+}
+
+// Omitting the option leaves the zero nomination — the model keeps New's dark
+// built-in seed and paints immediately.
+func WithThemeNomination(n theme.Nomination) Option {
+	return func(m *Model) {
+		m.themeState.nomination = n
+	}
+}
+
+// Pins the gate's answer, not the palette: paired with a constant nomination it
+// changes nothing, since a constant ignores the answer by design.
+func WithCanvasMode(appearance theme.Member) Option {
+	return func(m *Model) {
+		// pinned=true so New's gate-init guard preserves this override
+		// instead of rebuilding an auto gate over it.
+		m.themeState.gate = appearanceGate{appearance: appearance, pinned: true}
+		m.themeState.adoptGateAnswer()
+	}
+}
+
+func WithColourless(colourless bool) Option {
+	return func(m *Model) {
+		m.colourless = colourless
+	}
+}
+
+func WithProjectStore(s ProjectStore) Option {
+	return func(m *Model) {
+		m.projectStore = s
+	}
+}
+
+func WithSessionCreator(c SessionCreator) Option {
+	return func(m *Model) {
+		m.sessionCreator = c
+	}
+}
+
+// WithCreateFatal maps a mint's failure to the fatal it is, nil for one that
+// is none; nil maps none, so every failure flashes.
+func WithCreateFatal(fatal func(error) error) Option {
+	return func(m *Model) {
+		m.createFatal = fatal
+	}
+}
+
+func WithCWD(path string) Option {
+	return func(m *Model) {
+		m.cwd = path
+	}
+}
+
+// WithHome sets the home directory session directories are abbreviated against
+// in place of the process's; empty abbreviates nothing.
+func WithHome(home string) Option {
+	return func(m *Model) {
+		m.home = home
+	}
+}
+
+func WithProjectEditor(e ProjectEditor) Option {
+	return func(m *Model) {
+		m.projectEditor = e
+	}
+}
+
+func WithAliasEditor(a AliasEditor) Option {
+	return func(m *Model) {
+		m.aliasEditor = a
+	}
+}
+
+// WithBootstrapping opens the picker on its loading page while the bootstrap
+// whose events receiver delivers runs behind it. A nil receiver is no
+// bootstrap, so the loading page never runs without one to dismiss it.
+func WithBootstrapping(receiver tea.Cmd) Option {
+	return func(m *Model) {
+		if receiver == nil {
+			return
+		}
+		m.progressReceiver = receiver
+		m.activePage = PageLoading
+	}
+}
+
+// WithHistory is where the preview reads a session's screen and scrollback.
+// Without it, Space opens no preview.
+func WithHistory(r HistoryReader) Option {
+	return func(m *Model) {
+		m.history = newPreviewHistory(r)
+	}
+}
+
+// WithPreviewRefresh has an open preview read its session again every on,
+// so it shows the session live.
+func WithPreviewRefresh(every time.Duration) Option {
+	return func(m *Model) {
+		m.previewRefresh = every
+	}
+}
+
+// WithDirRunner resolves the git root of a session's cwd, which grouping falls
+// back to for a session with no recorded directory.
+func WithDirRunner(runner resolver.CommandRunner) Option {
+	return func(m *Model) {
+		m.dirRunner = runner
+	}
+}
+
+// WithDirKey reduces directories to the key sessions are matched to projects by,
+// in place of project.CanonicalDirKey.
+func WithDirKey(key func(string) string) Option {
+	return func(m *Model) {
+		m.dirKey = key
+	}
+}
+
+// Sets the state fields directly — no flashGen bump, no layout resync, since
+// dimensions are still zero at construction.
+func WithInitialFlash(text string) Option {
+	return func(m *Model) {
+		if text == "" {
+			return
+		}
+		m.flashText = text
+	}
+}
+
+// WithKillAsk opens the picker on the kill prompt for the session the kill
+// key asked to kill from inside it, once its row is listed.
+func WithKillAsk(name string) Option {
+	return func(m *Model) {
+		m.killAsk = name
+	}
+}
+
+// WithTaken opens the picker on the modal for the session another terminal
+// took from this one, once its row is listed.
+func WithTaken(taken Taken) Option {
+	return func(m *Model) {
+		m.takenAsk = taken
+	}
+}
+
+// WithOpeningFlash opens the picker on a warning flash, which clears as a
+// raised one does: on its tick, or on the next actionable key.
+func WithOpeningFlash(text string) Option {
+	return func(m *Model) {
+		WithInitialFlash(text)(m)
+		m.openingFlashTicks = text != ""
+	}
+}
+
+// The names need not resolve to a loaded session yet — the delegate matches on
+// name as rows ingest.
+func WithInitialMultiSelect(names []string) Option {
+	return func(m *Model) {
+		if len(names) == 0 {
+			return
+		}
+		m.multiSelectMode = true
+		m.selectedSessions = make(map[string]struct{}, len(names))
+		for _, n := range names {
+			m.selectedSessions[n] = struct{}{}
+		}
+		m.refreshSessionDelegate()
+	}
+}
+
+// Only stores the name — positioning happens after items ingest, so it survives
+// the SetItems that would otherwise reset the cursor to index 0.
+func WithInitialCursor(name string) Option {
+	return func(m *Model) {
+		m.initialCursor = name
+	}
+}
+
+func WithInitialThemeCursor(slug string) Option {
+	return func(m *Model) {
+		m.themeState.initialCursor = slug
+	}
+}
+
+func WithInitialThemeCommitFailed(on bool) Option {
+	return func(m *Model) {
+		m.themeState.initialCommitFailed = on
+	}
+}

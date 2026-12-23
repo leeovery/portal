@@ -23,19 +23,6 @@ func TestMultiSelectFooter_ExactCopy(t *testing.T) {
 	}
 }
 
-func TestMultiSelectFooter_CopyConstant(t *testing.T) {
-	const want = "↑↓ navigate · m toggle · ␣ preview · ⏎ open · esc cancel"
-	if multiSelectFooterText != want {
-		t.Errorf("multiSelectFooterText = %q, want the spec-exact wording %q", multiSelectFooterText, want)
-	}
-	footer := renderMultiSelectFooter(referenceFooterWidth, testDarkTheme(t), false)
-	lines := strings.Split(footer, "\n")
-	got := strings.TrimRight(footerVisible(lines[len(lines)-1]), " ")
-	if got != multiSelectFooterText {
-		t.Errorf("rendered entry row = %q, want the constant %q", got, multiSelectFooterText)
-	}
-}
-
 func TestMultiSelectFooter_NoHelpAnchor(t *testing.T) {
 	footer := renderMultiSelectFooter(referenceFooterWidth, testDarkTheme(t), false)
 	vis := footerVisible(footer)

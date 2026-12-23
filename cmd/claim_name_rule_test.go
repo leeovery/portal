@@ -16,8 +16,8 @@ import (
 // so restore could never make it again.
 const unrestorable = "notes*"
 
-// decision 74: no writer of sessions.json records an entry under a name Create
-// refuses, and each says why.
+// No writer of sessions.json records an entry under a name Create refuses, and
+// each says why.
 func TestClaim_RefusesANameCreateRefuses(t *testing.T) {
 	assertRefused := func(t *testing.T, err error) {
 		t.Helper()

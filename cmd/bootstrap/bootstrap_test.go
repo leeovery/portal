@@ -243,9 +243,8 @@ func TestOrchestratorRun_RunsTheSixStepsInOrder(t *testing.T) {
 		}
 	})
 
-	// decision 62: none saw the sessions end, so they are marked owed before
-	// any saver can commit, and decision 63: the saver made is judged before
-	// restore creates anything.
+	// None saw the sessions end, so they are marked owed before any saver can
+	// commit, and the saver made is judged before restore creates anything.
 	t.Run("finding no saver, it marks the sessions owed before it makes one, and judges the one it makes", func(t *testing.T) {
 		r := newRecorder()
 		r.SaverUp = false
@@ -273,8 +272,8 @@ func TestOrchestratorRun_RunsTheSixStepsInOrder(t *testing.T) {
 	})
 }
 
-// Decision 67: the latch is the record of a finished bootstrap, and the
-// restoring flag covers restore's creates alone.
+// The latch is the record of a finished bootstrap, and the restoring flag
+// covers restore's creates alone.
 func TestOrchestratorRun_LatchAndRestoringFlag(t *testing.T) {
 	t.Run("it removes the latch before its first change", func(t *testing.T) {
 		r := newRecorder()
@@ -331,8 +330,8 @@ func TestOrchestratorRun_LatchAndRestoringFlag(t *testing.T) {
 	})
 }
 
-// decision 62: only a saver's absence proves none saw the sessions end, and
-// decision 68: a saver Portal can't use, ended, is as none.
+// Only a saver's absence proves none saw the sessions end, and a saver Portal
+// can't use, ended, is as none.
 func TestOrchestratorRun_MarksOwedOnlyWhenNoSaverRuns(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -484,8 +483,8 @@ var (
 	portals = answer{speaks: portalProtocol}
 )
 
-// decision 68: a saver found that Portal can't use is ended, and the pass
-// goes on as if no saver ran.
+// A saver found that Portal can't use is ended, and the pass goes on as if no
+// saver ran.
 func TestOrchestratorRun_EndsASaverFoundThatPortalCantUse(t *testing.T) {
 	t.Run("one that speaks another protocol is ended, then sessions are marked owed, a saver made and judged, and restored", func(t *testing.T) {
 		r := newRecorder()
@@ -570,7 +569,7 @@ func TestOrchestratorRun_EndsASaverFoundThatPortalCantUse(t *testing.T) {
 	})
 }
 
-// decision 63: the saver made is judged before restore creates anything.
+// The saver made is judged before restore creates anything.
 func TestOrchestratorRun_JudgesTheSaverItMakes(t *testing.T) {
 	t.Run("one that speaks another protocol is ended, and fatal before restore creates anything", func(t *testing.T) {
 		r := newRecorder()
@@ -600,9 +599,9 @@ func TestOrchestratorRun_JudgesTheSaverItMakes(t *testing.T) {
 		}
 	})
 
-	// decision 75: the backend's create judges what it made, ending a session
-	// of another protocol with that zmx's kill before it refuses it, so the
-	// pass ends nothing again.
+	// The backend's create judges what it made, ending a session of another
+	// protocol with that zmx's kill before it refuses it, so the pass ends
+	// nothing again.
 	t.Run("one the create refuses as speaking another protocol is fatal, nothing ended again, and nothing restored", func(t *testing.T) {
 		r := newRecorder()
 		r.SaverUp = false
@@ -734,8 +733,8 @@ func assertUnfinished(t *testing.T, r *stepRecorder, sink *logtest.Sink) {
 	}
 }
 
-// decision 67: only a bootstrap that finished its restore writes the latch,
-// so the next command finishes one cut short.
+// Only a bootstrap that finished its restore writes the latch, so the next
+// command finishes one cut short.
 func TestOrchestratorRun_LeavesAnUnfinishedRestoreForTheNextCommand(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -866,9 +865,8 @@ func TestOrchestratorRun_SessionsRestoreCouldNotMakeAreWarnedOfAndKeptOwed(t *te
 	}
 }
 
-// decision 75: a zmx of another protocol first on PATH makes every create
-// fail alike, so a restore the backend refused a session to stops there, with
-// the fatal.
+// A zmx of another protocol first on PATH makes every create fail alike, so a
+// restore the backend refused a session to stops there, with the fatal.
 func TestOrchestratorRun_RestoreStoppedByAnUnsupportedCreateIsFatal(t *testing.T) {
 	r := newRecorder()
 	r.Result = restore.Result{Failed: 1, Unsupported: fmt.Errorf("create session %q: %w", "work", backend.ErrUnsupportedProtocol)}

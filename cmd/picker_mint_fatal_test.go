@@ -20,9 +20,9 @@ func (c failingCreator) CreateFromDir(string, []string) (string, error) { return
 // The picker cmd builds maps a mint's refusal through createFatal, so the
 // refusal is the unsupported-create fatal, never a flash and a zero exit.
 func TestBuildTUIModelMapsAMintRefusalToTheFatal(t *testing.T) {
-	cfg := defaultTestTUIConfig()
-	cfg.sessionCreator = failingCreator{err: fmt.Errorf("create session %q: %w", "alpha-x", backend.ErrUnsupportedProtocol)}
-	var model tea.Model = buildTUIModel(cfg, pickerLanding{}, nil)
+	deps := testPickerDeps()
+	deps.Creator = failingCreator{err: fmt.Errorf("create session %q: %w", "alpha-x", backend.ErrUnsupportedProtocol)}
+	var model tea.Model = buildTUIModel(deps, pickerLanding{}, nil)
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: []project.Project{{Name: "alpha", Path: "/srv/alpha"}}})
 	model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})

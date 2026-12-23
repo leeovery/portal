@@ -121,11 +121,7 @@ func withHealthyRuntime(t *testing.T, deps *DoctorDeps) *DoctorDeps {
 
 func diagnose(t *testing.T, deps *DoctorDeps) []checkResult {
 	t.Helper()
-	results, err := runDoctorDiagnosis(t.Context(), deps)
-	if err != nil {
-		t.Fatalf("runDoctorDiagnosis: %v", err)
-	}
-	return results
+	return runDoctorDiagnosis(t.Context(), deps)
 }
 
 func findCheck(t *testing.T, results []checkResult, name string) checkResult {
@@ -585,8 +581,8 @@ func TestDoctorStateDirCheck(t *testing.T) {
 	})
 }
 
-// decision 76: doctor reads which zmx dir the state dir belongs to, as the
-// bootstrap does, and records nothing.
+// Doctor reads which zmx dir the state dir belongs to, as the bootstrap does,
+// and records nothing.
 func TestDoctorStateZmxDirCheck(t *testing.T) {
 	check := func(t *testing.T, stateDir, zmxDir string) checkResult {
 		t.Helper()
