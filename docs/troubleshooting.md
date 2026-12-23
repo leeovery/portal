@@ -111,7 +111,7 @@ After the checks, a `⚠` line names each theme file Portal can't use and why, a
 
 **The logs don't come back.** They hold the resume commands Portal has removed and the sessions it has dropped. If you're looking for either, [search the logs](#the-logs) before you run `--fix`.
 
-The daemon prunes stale hooks and projects once an hour, so `doctor` usually reads healthy without you doing anything; `--fix` does it now. The daemon deletes no logs: those go after 30 days, as [Logging](configuration.md#logging) says.
+The daemon prunes stale hooks and projects once an hour, so `doctor` usually reads healthy without you doing anything; `--fix` does it now. Left alone, the logs are kept for as many days as `PORTAL_LOG_RETENTION_DAYS` says, 30 unless you set it; see [Logging](configuration.md#logging). `--fix` ignores that setting.
 
 When it prunes stale hooks, it names each hook it removed, one to a line:
 
@@ -143,25 +143,36 @@ A command that says `Waiting for another Portal to finish starting…` needs not
 
 ### Warnings
 
-Each has a second line, sending you to `portal doctor` or the log.
+Each has a second line, sending you to `portal doctor` or the log. In the log, the `bootstrap:` lines saying `step failed` give the reason for most of them:
 
-**Your sessions weren't restored.** They stay saved.
+```bash
+grep -h 'bootstrap: step failed' \
+  ~/.config/portal/state/portal.log.*
+```
 
-- **`Portal state file unusable — restoration skipped.`** Portal couldn't read `sessions.json`. Doctor's `sessions.json` line says why. Fix that, then run `portal uninstall` and `x`: a start that finds no saver restores everything saved.
+Some of the remedies below end in restarting your computer. That ends everything running in your sessions, and Portal brings back only what it had saved, so save your work first.
+
+**Your sessions weren't restored.** What was saved is still there.
+
+- **`Portal state file unusable — restoration skipped.`** Portal couldn't read `sessions.json`. Take these steps in order:
+  1. Run `portal uninstall`, before you touch the file. A saver left running can read the file as soon as you fix it. About ten seconds later it drops sessions that aren't running, with their scrollback and resume hooks.
+  2. Go on only once it says the save daemon stopped, or isn't running. Run no other Portal command but `xctl doctor` until the file is fixed, since most of them can start the saver again.
+  3. Fix the file. Doctor's `sessions.json` line says what is wrong with it.
+  4. Run `x`. A start that finds no saver restores everything saved.
 - **`Portal couldn't restore <n> saved sessions — kept for the next restore.`** The log's `restore:` lines say which and why. Bring one back with `x <name>`, or all of them with `portal uninstall`, then `x`.
 - **`Portal couldn't list zmx's sessions — restoration skipped; it will try again on the next command.`** Run `x` again. If it repeats, look at doctor's `zmx dir` and `sessions` lines.
-- **`Portal couldn't tell which protocol zmx speaks — restoration skipped; it will try again on the next command.`** The saver gave Portal no answer. If it repeats after you've upgraded zmx, the saver is still running on the old one: restart your computer.
-- **`Portal couldn't record which sessions to restore — restoration skipped; it will try again on the next command.`** Portal couldn't write to its [state directory](configuration.md#state). Check its permissions, and that the disk isn't full.
+- **`Portal couldn't tell which protocol zmx speaks — restoration skipped; it will try again on the next command.`** The saver gave Portal no answer. If it repeats after you've upgraded zmx, the saver is still running on the old one. Run `zmx kill _portal-saver`, which ends the saver and none of your sessions, then `x`. If that doesn't end it, restart your computer.
+- **`Portal couldn't record which sessions to restore — restoration skipped; it will try again on the next command.`** The log's `bootstrap:` line says why: zmx's sessions couldn't be listed, another Portal process held `sessions.json` too long, or Portal couldn't write to its [state directory](configuration.md#state). For the last, check the directory's permissions, and that the disk isn't full.
 
 **The saver isn't right.** Your sessions run on, but may not be saved.
 
-- **`Portal save daemon failed to start — sessions won't be captured.`** The next command tries again. If it repeats, doctor's `daemon` line and the log's `daemon:` lines say why.
+- **`Portal save daemon failed to start — sessions won't be captured.`** The next command tries again. If it repeats, look at doctor's `daemon` line and the log's `bootstrap:` and `daemon:` lines. Only `bootstrap:` has the reason when no daemon ran at all.
 - **`Portal couldn't read its save daemon — sessions may not be captured.`** Doctor's `saver` and `daemon` lines say what it can't read.
-- **`Portal couldn't replace its save daemon — the old one is still saving.`** This follows an upgrade of Portal. The next command tries again. If it repeats, restart your computer.
+- **`Portal couldn't replace its save daemon — the old one is still saving.`** This follows an upgrade of Portal. The next command tries again. If it repeats, run `zmx kill _portal-saver`, which ends the saver and none of your sessions, then `x`. If that doesn't end it, restart your computer.
 
 **Portal will start in full again.** Nothing is lost, but each command is slower.
 
-- **`Portal couldn't read this boot's id — it will start in full on every command.`** The log says why.
+- **`Portal couldn't read this boot's id — it will start in full on every command.`** The log's `bootstrap:` line says why.
 - **`Portal couldn't record that it has started — it will start in full again on the next command.`** Portal couldn't write to its state directory. Check its permissions, and that the disk isn't full.
 
 ### Stops
@@ -172,23 +183,37 @@ Each has a second line, sending you to `portal doctor` or the log.
 - **`Portal can't use zmx <release> at <path>: it needs zmx 1.0.0 or later, the first release that speaks the protocol Portal uses. Upgrade zmx.`** If you have upgraded it, an older one is first on `PATH`, at the path it names.
 - **`zmx at <path> doesn't run:`** and why. Install zmx again.
 - **`Portal can't use this zmx: its sessions speak protocol <n>, and Portal speaks 1. Upgrade Portal, or install the zmx release it supports.`** The same stop can read `the sessions it makes speak a protocol Portal doesn't`.
-- **`Portal can't use the _portal-saver session left running on another zmx, and couldn't end it. End it with that zmx (zmx kill _portal-saver), or restart your computer.`** Restarting is the simpler way if the other zmx has gone.
+- **`Portal can't use the _portal-saver session left running on another zmx, and couldn't end it. End it with that zmx (zmx kill _portal-saver), or restart your computer.`** If the other zmx has gone, restarting is the way left. It ends everything running in your sessions, so save your work first.
 
 **The state and zmx directories don't go together.** [The zmx directory](how-it-works.md#the-zmx-directory) explains both.
 
 - **`Portal's state in <dir> belongs to the zmx sessions in <zmx dir>, but this Portal is using <other>. Run it with ZMX_DIR=<zmx dir>, or give it a state of its own with PORTAL_STATE_DIR.`** Usually `ZMX_DIR` has changed, or isn't set in this shell.
 - **`The _portal-saver running in this zmx directory saves Portal's state in <other>, not this Portal's state in <this>.`** The message goes on to say what to do.
-- **`Portal can't read <file>, which records the zmx directory its state belongs to: <why>. Delete it, and Portal records the directory in use at its next start.`** Before you delete it, check that `ZMX_DIR` is the one you want.
+- **`Portal can't read <file>, which records the zmx directory its state belongs to: <why>. Delete it, and Portal records the directory in use at its next start.`** If it's only the file's permissions, mend those and keep it. Before you delete it, check that `ZMX_DIR` names the directory your sessions are in. With the wrong one recorded, Portal restores every saved session a second time there, and can then lose the scrollback and hooks of the first.
 - **`Portal failed to record the zmx directory its state belongs to in <file>: <why>`:** Portal couldn't write to its state directory.
 
 **The saved state can't be used.**
 
 - **`<file> holds the tmux version of Portal's saved sessions, which this version can't use; see "Coming from the tmux version" in Portal's README`:** see [that section](../README.md#coming-from-the-tmux-version).
-- **`state directory <dir>:`** and a fault in `sessions.json`. `unsupported sessions.json version` means a newer Portal wrote it: upgrade this one. Otherwise the file is damaged. Mend it, or move it away to start afresh without the sessions it saved.
+- **`state directory <dir>:`** and a fault in `sessions.json`. `unsupported sessions.json version` means a newer Portal wrote it: upgrade this one, and leave the file alone. Otherwise the file is damaged. First copy everything Portal keeps:
+
+  ```bash
+  cp -R ~/.config/portal ~/portal-backup
+  ```
+
+  It can't copy the sockets in `state/runners/`, and says so; nothing needs them. If you've moved any of it with a [`PORTAL_*` variable](configuration.md#where-portal-keeps-its-files), copy that too.
+
+  Then mend the file, if you can. Moving it away is the last resort. It starts Portal afresh, and loses for good all but what is running now: every other saved session, with its scrollback and resume hook, and every label. Portal deletes the scrollback within a minute or so, so without the copy there is no going back.
 
 **Portal can't start.**
 
-- **`Portal gave up waiting for another Portal to finish starting:`** and the lock's path. Another Portal has been starting for too long. Run the command again; if it repeats, find the stuck `portal` process and end it.
+- **`Portal gave up waiting for another Portal to finish starting:`** and the lock's path. Another Portal has been starting for too long. Run the command again. If it repeats, ask which process has the lock, giving the path the message ends with:
+
+  ```bash
+  lsof ~/.config/portal/state/bootstrap.lock
+  ```
+
+  Any Portal still waiting its turn is listed too, so quit those first. End the one left with `kill <pid>`; the next start finishes what it had begun. Leave every other `portal` process alone. A healthy Portal runs many: the saver, one for each window attached to a session, and one for each resume panel.
 - **`Portal failed to take bootstrap.lock:`**, **`Portal failed to remove the bootstrapped latch:`**, **`Portal failed to raise the restoring flag:`** or **`Portal failed to lower the restoring flag:`**, each saying why. Portal couldn't write to its state directory. Check its permissions, and that the disk isn't full.
 
 ## The logs
