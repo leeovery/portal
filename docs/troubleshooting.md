@@ -198,12 +198,12 @@ Some of the remedies below end in restarting your computer. That ends everything
 - **`state directory <dir>:`** and a fault in `sessions.json`. `unsupported sessions.json version` means a newer Portal wrote it: upgrade this one, and leave the file alone. Otherwise the file is damaged. First copy everything Portal keeps:
 
   ```bash
-  cp -R ~/.config/portal ~/portal-backup
+  cp -RL ~/.config/portal ~/portal-backup
   ```
 
-  It can't copy the sockets in `state/runners/`, and says so; nothing needs them. If you've moved any of it with a [`PORTAL_*` variable](configuration.md#where-portal-keeps-its-files), copy that too.
+  `-L` copies the files your links point to, not the links. It can't copy the sockets in `state/runners/`, and may say so; nothing needs them. With `XDG_CONFIG_HOME` set, copy `$XDG_CONFIG_HOME/portal` instead. If you've moved any of it with a [`PORTAL_*` variable](configuration.md#where-portal-keeps-its-files), copy that too.
 
-  Then mend the file, if you can. Moving it away is the last resort. It starts Portal afresh, and loses for good all but what is running now: every other saved session, with its scrollback and resume hook, and every label. Portal deletes the scrollback within a minute or so, so without the copy there is no going back.
+  Then mend the file, if you can. Moving it away is the last resort. It starts Portal afresh, and loses for good all but what is running now: every other saved session, with its scrollback and resume hook, and every label. A session waiting on its resume panel loses its saved scrollback too. Portal deletes the scrollback within a minute or so, so without the copy there is no going back.
 
 **Portal can't start.**
 
