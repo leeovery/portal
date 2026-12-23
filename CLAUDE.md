@@ -255,10 +255,10 @@ The design record is kept with Ledger, in `.ledger/`: the decisions, questions a
 - **`.ledger/roadmap.md`**: Next, decided work queued; Later, what's possible, such as the ideas and bugs from Workflows' inbox.
 - **`.ledger/specs/`**: a spec for a piece of work too big to build from its decisions alone, citing them. Once built it moves to `specs/built/`, frozen. Each completed Workflows unit's spec is there already, with the zmx design.
 - **`.ledger/record.jsonl`**: the record. Each entry from Workflows keeps its old id in `origin.was`.
-- **`.ledger/sessions/<date>.md`**: one file per day Portal's design is talked about.
+- **`.ledger/sessions/<year>/<month>/<day>-<person id>.md`**: one file per person for each day Portal's design is talked about; `.ledger/people.toml` names the people.
 - **`.ledger/history/`**: Workflows' discussion and investigation logs, discovery sessions, the two epics still in talk, the product session and the inbox, frozen. `history/README.md` says what's where. The record, not history, is what holds.
 - **`.tick/tasks.jsonl`**: the Tick tasks each unit was built from, brought across from Workflows' state branch.
-- **The git hooks** are Ledger's own, in `.git/hooks`, written by `ledger init` once per clone.
+- **The git hooks** are Ledger's own, entries in the clone's git config, written by `ledger init` once per clone.
 
 ### The areas
 
@@ -275,4 +275,4 @@ The design record is kept with Ledger, in `.ledger/`: the decisions, questions a
 
 `ledger agent` holds the practice. Beyond it, for Portal:
 
-- **The decisions from Workflows** keep who it said made them. Most were carried from the discussions before Workflows' record, their maker unknown (`origin.given` says `carried`). Almost all were made while Portal ran on tmux. On 13 Dec 2026 decisions of Lee's restated the zmx design in place of those it overtook, and Claude's said what was built outside any settled doc; today's session file lists them. Where a decision disagrees with the code, the code wins, and a new decision replaces it when the ground comes up.
+- **The decisions from Workflows** keep who it said made them. Most were carried from the discussions before Workflows' record, their maker unknown (`origin.given` says `carried`). Almost all were made while Portal ran on tmux. On 13 Dec 2026 decisions of Lee's restated the zmx design in place of those it overtook, and Claude's said what was built outside any settled doc; `.ledger/sessions/2026/12/13-p938es.md` lists them. Where a decision disagrees with the code, the code wins, and a new decision replaces it when the ground comes up.
