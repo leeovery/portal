@@ -2,7 +2,7 @@
 
 This page describes every Portal command: what it does, its flags, and what it prints.
 
-The examples use the default `x` / `xctl` function names that [`portal init`](#portal-init) defines. `x` runs `portal open`, and `xctl <command>` runs `portal <command>`. If you used `--cmd p`, substitute `p` and `pctl`. You can also call the `portal` binary directly.
+The examples use the default `x` / `xctl` function names that [`portal init`](#portal-init) defines. `x` runs `portal open`, and `xctl <command>` runs `portal <command>`. If you used `--cmd p`, substitute `p` and `pctl`. You can also call the `portal` binary directly. `portal` with no command prints its help; the picker is `portal open`.
 
 | Group | Command | What it does |
 |---|---|---|
@@ -13,7 +13,7 @@ The examples use the default `x` / `xctl` function names that [`portal init`](#p
 | | [`xctl current`](#xctl-current) | Prints the current session's label. |
 | [Paths](#paths) | [`xctl alias`](#xctl-alias) | Sets, removes and lists path aliases. |
 | [Resume hooks](#resume-hooks) | [`xctl hook`](#xctl-hook) | Registers, removes and lists resume hooks. |
-| [Health](#health) | [`xctl doctor`](#xctl-doctor) | Reports Portal's health, and makes the low-stakes repairs. |
+| [Health](#health) | [`xctl doctor`](#xctl-doctor) | Reports Portal's health. `--fix` makes the low-stakes repairs, and deletes every log from before today. |
 | | [`xctl version`](#xctl-version) | Prints Portal's version. |
 | [Themes](#themes) | [`xctl theme export`](#xctl-theme-export) | Prints a theme's file. |
 | [Setting up and taking down](#setting-up-and-taking-down) | [`portal init`](#portal-init) | Prints the shell integration. |
@@ -38,21 +38,21 @@ x ~/Code/app -- npm start            # alternative command syntax
 x work api ~/Code/new                # open three surfaces at once (see below)
 ```
 
-**Resolution.** A bare target runs the precedence chain, first match wins: **exact session name → kept saved session → glob → path → alias → zoxide query.** A session name attaches; a kept saved session is brought back and attached; a glob attaches the live sessions it matches, one window each; a path, alias or zoxide match mints a new session there, at the git root when there is one. A target that resolves to nothing fails, pointing you at `-f`. [Opening a session](sessions.md#opening-a-session) has each step in full.
+**Resolution.** A bare target runs the precedence chain, first match wins: **exact session name → kept saved session → glob → path → alias → zoxide query.** A session name attaches; a kept saved session is brought back and attached; a glob attaches the live sessions it matches, one window each; a path, alias or zoxide match mints a new session there, at the git root when there is one. A target that resolves to nothing fails; there is no fallback to the picker. [Opening a session](sessions.md#opening-a-session) has each step in full.
 
-**Session search.** A positional beginning with `/` and containing no further `/`, such as `x /port`, searches your live sessions rather than resolving a target: one match attaches, several or none open the picker filtered by the term, and `x /` opens the picker with the filter ready to type. A single-segment absolute directory typed without a trailing slash, such as `x /tmp`, searches too; mint there with `x -p /tmp`. A search composes with nothing else on its line. See [Searching your sessions](sessions.md#searching-your-sessions).
+**Session search.** A positional beginning with `/` and containing no further `/`, such as `x /port`, searches your live sessions, bar the one you're in, rather than resolving a target: one match attaches, several or none open the picker filtered by the term, and `x /` opens the picker with the filter ready to type. A single-segment absolute directory typed without a trailing slash, such as `x /tmp`, searches too; mint there with `x -p /tmp`. A search composes with nothing else on its line. See [Searching your sessions](sessions.md#searching-your-sessions).
 
 **Domain pins** skip the chain and force one domain. A pin that misses hard-fails without popping the picker. `-f`, `/<term>` and `-e`/`--` are not pins:
 
 | Flag / form | Pins to | Behaviour |
 |---|---|---|
 | `-s, --session <name/glob>` | session | attach; never mints |
-| `-p, --path <dir>` | path | mint at the directory (must exist) |
-| `-a, --alias <key/glob>` | alias | mint at the aliased directory |
-| `-z, --zoxide <query>` | zoxide | mint at zoxide's best match (errors if zoxide isn't installed) |
+| `-p, --path <dir>` | path | mint at the directory's git root (the directory must exist) |
+| `-a, --alias <key/glob>` | alias | mint at the aliased directory's git root |
+| `-z, --zoxide <query>` | zoxide | mint at the git root of zoxide's best match (errors if zoxide isn't installed) |
 | `-f, --filter <text>` | — | skip resolution, open the picker pre-filtered (mutually exclusive with any target or pin) |
 | `/<term>` *(positional, not a flag)* | — | open the picker pre-filtered by the term, or attach outright when exactly one live session matches |
-| `-e, --exec <cmd>` / `-- <cmd>` | — | command to run in a **freshly minted** session (never an attach target) |
+| `-e, --exec <cmd>` / `-- <cmd>` | — | command to run in a **freshly minted** session (never an attach target); with no target, the picker's [Projects page](picker.md#projects) asks where |
 
 **Where you land.** Leaving Portal leaves your shell in the directory of the last session you left, where its work runs as you leave Portal: your home directory if that has gone, and where you were if you attached nothing, such as a picker quit at once or a switch from inside a session. `x` does the `cd`, since Portal can't change its shell's directory, so calling `portal open` directly leaves you where you were.
 
@@ -137,9 +137,9 @@ xctl hook list                                             # list hooks
 
 | Subcommand | Flag | Description |
 |---|---|---|
-| `hook set` | `--on-resume <cmd>` | The command to bring back when the session is restored |
+| `hook set` | `--on-resume <cmd>` | Required. The command to bring back when the session is restored |
 | | `--resume-mode <mode>` | `eager` or `lazy`: the resume mode this registration is pinned to |
-| `hook rm` | `--on-resume` | Remove the on-resume hook |
+| `hook rm` | `--on-resume` | Required. Remove the on-resume hook |
 | | `--key <key>` | The hook key of the entry to remove, taken verbatim; defaults to the current session's name |
 
 - **`hook set`** must be run from inside a session. `--resume-mode` takes `eager` or `lazy` and nothing else; any other value is refused and nothing is written. A registration carries eager, lazy or nothing, and one carrying nothing follows the install-wide `resume_mode` in [`prefs.json`](configuration.md#prefsjson). Leaving `--resume-mode` out writes a registration that names no mode, whatever its predecessor carried, so pass the mode again alongside the command to keep a pin.
@@ -156,12 +156,12 @@ A read-only health report across Portal's resurrection machinery, from zmx and t
 
 ```bash
 xctl doctor              # health report
-xctl doctor --fix        # apply low-stakes repairs, then re-diagnose
+xctl doctor --fix        # repair, delete old logs, then re-diagnose
 ```
 
 | Flag | Description |
 |---|---|
-| `--fix` | Make the low-stakes repairs, then run the diagnosis again; see [`doctor --fix`](troubleshooting.md#doctor---fix) |
+| `--fix` | Make the low-stakes repairs, delete every log from before today, then run the diagnosis again; see [`doctor --fix`](troubleshooting.md#doctor---fix) |
 
 It exits `0` unless a check fails, non-zero when one does, so it serves as a scriptable health gate. Lines that can't be judged, lines that only inform, and theme advisories never affect the exit code. With `--fix`, the exit code reflects the state after the repairs, and a `--fix` that refuses every repair exits non-zero.
 
@@ -217,4 +217,4 @@ portal uninstall
 Two paths, depending on whether you want to keep your saved state:
 
 - **Remove the binary:** `brew uninstall portal` or `rm $(which portal)`. `brew uninstall portal` leaves zmx installed, as Homebrew leaves a dependency. Either way your sessions keep running in zmx, and a save daemon already running keeps running until its `_portal-saver` session ends. Your saved state is preserved, and reinstalling picks up where it left off.
-- **Explicit teardown:** run `portal uninstall`, which stops the save daemon once it has saved. It touches **none of your files**: saved sessions and all config are left in place, and running `x` again brings the daemon back. To remove Portal completely, run `portal uninstall`, then uninstall the binary and delete `~/.config/portal/` (which holds both state and config) yourself.
+- **Explicit teardown:** run `portal uninstall`, which stops the save daemon once it has saved. It touches **none of your files**: saved sessions and all config are left in place, and running `x` again brings the daemon back. To remove Portal completely, run `portal uninstall`, then uninstall the binary and delete the directory `portal uninstall` names, which holds both state and config. It is `~/.config/portal/` unless `XDG_CONFIG_HOME` is set. Anything you moved with a [`PORTAL_*` variable](configuration.md#where-portal-keeps-its-files) is elsewhere.
