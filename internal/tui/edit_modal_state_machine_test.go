@@ -17,10 +17,14 @@ type smProjectEditor struct {
 	renameErr error
 	addErr    error
 	removeErr error
+
+	replaced   []smTagReplace
+	replaceErr error
 }
 
 type smRename struct{ path, name, via string }
 type smTagCall struct{ path, tag string }
+type smTagReplace struct{ path, old, tag string }
 
 func (e *smProjectEditor) Rename(path, name, via string) error {
 	if e.renameErr != nil {
@@ -43,6 +47,14 @@ func (e *smProjectEditor) RemoveTag(path, tag string) error {
 		return e.removeErr
 	}
 	e.removed = append(e.removed, smTagCall{path, tag})
+	return nil
+}
+
+func (e *smProjectEditor) ReplaceTag(path, old, tag string) error {
+	if e.replaceErr != nil {
+		return e.replaceErr
+	}
+	e.replaced = append(e.replaced, smTagReplace{path, old, tag})
 	return nil
 }
 
@@ -650,7 +662,7 @@ func TestSM_EditExistingAliasCommitsViaDeleteThenSet(t *testing.T) {
 	}
 }
 
-func TestSM_EditExistingTagCommitsViaRemoveThenAdd(t *testing.T) {
+func TestSM_EditExistingTagIsReplacedInOneWrite(t *testing.T) {
 	ed := &smProjectEditor{}
 	m := smModel(t, ed, &smAliasEditor{}, nil, []string{"work"})
 	m.editFocus = editFieldTags
@@ -666,13 +678,9 @@ func TestSM_EditExistingTagCommitsViaRemoveThenAdd(t *testing.T) {
 	if !reflect.DeepEqual(m.editTags, []string{"home"}) {
 		t.Errorf("editTags = %v, want [home]", m.editTags)
 	}
-	wantRm := []smTagCall{{"/p/one", "work"}}
-	if !reflect.DeepEqual(ed.removed, wantRm) {
-		t.Errorf("RemoveTag calls = %v, want %v", ed.removed, wantRm)
-	}
-	wantAdd := []smTagCall{{"/p/one", "home"}}
-	if !reflect.DeepEqual(ed.added, wantAdd) {
-		t.Errorf("AddTag calls = %v, want %v", ed.added, wantAdd)
+	want := []smTagReplace{{"/p/one", "work", "home"}}
+	if !reflect.DeepEqual(ed.replaced, want) || len(ed.removed)+len(ed.added) != 0 {
+		t.Errorf("replaced %v, removed %v, added %v; want %v alone", ed.replaced, ed.removed, ed.added, want)
 	}
 }
 

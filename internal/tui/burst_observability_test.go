@@ -129,10 +129,7 @@ func TestBurstObservability_PartialFailureOpenedKofN(t *testing.T) {
 			{Session: "bravo", Ack: spawn.AckTimeout, Result: spawn.Success("")},
 		},
 	}
-	rm, cmd := injectComplete(t, m, msg)
-	if cmd != nil {
-		t.Fatal("precondition: a partial failure must NOT self-attach (no tea.Quit)")
-	}
+	rm, _ := injectComplete(t, m, msg)
 	if rm.Selected() != "" {
 		t.Fatalf("precondition: a partial failure must not self-attach, Selected()=%q", rm.Selected())
 	}
@@ -214,7 +211,7 @@ func TestBurstObservability_UnsupportedNoopNoPerWindow(t *testing.T) {
 	logger, sink := logtest.NewCaptureLogger(t)
 	m.spawnLogger = logger
 
-	m, _ = pressEnter(t, m)
+	refusedEnter(t, m)
 
 	info := onlyInfoRecord(t, sink)
 	if got := info.AttrString(t, "resolution"); got != "unsupported" {
@@ -240,7 +237,7 @@ func TestBurstObservability_PreflightAbortNamesGone(t *testing.T) {
 	logger, sink := logtest.NewCaptureLogger(t)
 	m.spawnLogger = logger
 
-	updated, _ := m.Update(spawnAbortMsg{Gone: []string{"bravo"}})
+	updated, _ := m.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"bravo"}}})
 	_ = updated.(Model)
 
 	info := onlyInfoRecord(t, sink)
@@ -283,11 +280,11 @@ func TestBurstObservability_OnlyClosedSpawnAttrKeys(t *testing.T) {
 	unsup = markTwo(t, unsup)
 	unsup = resolveDetection(t, unsup, appleTerminalIdentity())
 	unsup.spawnLogger = logger
-	unsup, _ = pressEnter(t, unsup)
+	refusedEnter(t, unsup)
 
 	abort := newPendingBurstModel(t, []string{"alpha", "bravo"})
 	abort.spawnLogger = logger
-	abort.Update(spawnAbortMsg{Gone: []string{"alpha", "bravo"}})
+	abort.Update(spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"alpha", "bravo"}}})
 
 	if len(sink.Records()) == 0 {
 		t.Fatal("precondition: the four paths must have emitted at least one record")

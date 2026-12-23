@@ -46,7 +46,7 @@ Tapping a session or project row opens it, as `Enter` would; in multi-select a t
 
 ## Filtering
 
-`/` opens the filter on the sessions list or the Projects page. It is fuzzy: the letters you type can match scattered, and the list narrows as you type. A session matches on its label, its name and its recorded directory, though its row shows only the label. A project matches on its name, not its path. `Esc` clears an active filter before it quits. In a grouped view the list flattens while the filter is active; see [Grouping and tags](#grouping-and-tags). [`x /term`](sessions.md#searching-your-sessions) is the stricter search from the command line.
+`/` opens the filter on the sessions list or the Projects page. It is fuzzy: the letters you type can match scattered, and the list narrows as you type. A session matches on its label, its name and its recorded directory, though its row shows only the label. A project matches on its name, not its path. `Esc` clears an active filter before it quits. While nothing matches, the keys go on typing into the filter, however you came to it. In a grouped view the list flattens while the filter is active; see [Grouping and tags](#grouping-and-tags). [`x /term`](sessions.md#searching-your-sessions) is the stricter search from the command line.
 
 ## Killing a session
 
@@ -76,7 +76,7 @@ A session that doesn't answer Portal shows `not answering` instead. Opening one 
 | `e` | Edit the project: its name, aliases and tags; see [Managing tags](#managing-tags) |
 | `/` | Filter projects |
 | `t` | Theme picker |
-| `d` | Delete the project, after a confirmation |
+| `d` | Delete the project, after a confirmation; one that fails says why above the list |
 | `n` | New session at the current directory's git root |
 | `q` | Quit |
 | `Esc` | Clear an applied filter; with none, quit |
@@ -109,7 +109,7 @@ On the [Projects page](#projects), highlight a project and press `e` to edit it.
 - `Tab` (or `↑`/`↓`) moves between fields, and `←`/`→` moves between chips and the trailing `+ add` slot.
 - To add a tag, land on `+ add`, press `Enter` (or `+`), type the tag, and press `Enter` to save.
 - Press `x` on a chip to remove it.
-- An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken: the field goes back, with no message.
+- An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken. Nor is any edit that can't be saved. The field goes back, and a line above the modal's keys says why until your next key.
 - Every edit saves immediately, with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the modal.
 
 ## Scrollback preview
@@ -152,6 +152,8 @@ Press **`Enter`** to open every marked session at once, each attached in its own
 | `k`, `r`, `n`, `x` | Nothing, until you leave the mode |
 
 Marks are sticky across filtering, paging, regrouping, and the `Space`-preview round-trip; a session killed elsewhere while you were in the mode drops out of the selection. While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
+
+Before any window opens, Portal asks each marked session whether it is there. If one has gone or isn't answering, nothing opens, and the line above the list names it. One that has gone loses its mark; one not answering keeps it, so `Enter` asks it again.
 
 Each window has 8 seconds to start attaching before Portal counts it as failed. If one fails, the windows that did open stay, and so does the picker. Only the sessions that opened lose their marks. The failed ones stay marked, as does the one meant for the picker's own window, so pressing `Enter` again opens what's left. The command line's [several targets](sessions.md#several-sessions-at-once) treat a failure differently.
 

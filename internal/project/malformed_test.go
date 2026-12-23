@@ -35,6 +35,7 @@ func TestMutationsRefuseAFileThatDoesNotParse(t *testing.T) {
 		{"Remove", "rm", func(s *project.Store) error { return s.Remove("/code/portal", "cli") }},
 		{"AddTag", "modify", func(s *project.Store) error { return s.AddTag("/code/portal", "home") }},
 		{"RemoveTag", "modify", func(s *project.Store) error { return s.RemoveTag("/code/portal", "work") }},
+		{"ReplaceTag", "modify", func(s *project.Store) error { return s.ReplaceTag("/code/portal", "work", "play") }},
 	}
 	for _, content := range []string{trailingComma, "", `["not", "an", "object"]`} {
 		for _, tc := range cases {

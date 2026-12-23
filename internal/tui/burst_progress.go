@@ -14,7 +14,7 @@ import (
 const burstProgressBufferSize = 64
 
 // Exactly one terminal event (Done=true) is sent, last, before the channel
-// closes, carrying either Gone (pre-flight abort — nothing spawned) or the outcome.
+// closes, carrying either Refused (pre-flight abort — nothing spawned) or the outcome.
 type burstProgress struct {
 	DoneCount int
 	Total     int
@@ -24,7 +24,7 @@ type burstProgress struct {
 	Results    []spawn.WindowResult
 	Identity   spawn.Identity
 	Resolution spawn.Resolution
-	Gone       []string
+	Refused    spawn.PreflightResult
 	Err        error
 }
 
@@ -42,8 +42,12 @@ type spawnCompleteMsg struct {
 }
 
 type spawnAbortMsg struct {
-	Gone []string
+	Refused spawn.PreflightResult
 }
+
+// spawnUnsupportedMsg is a burst whose sessions all answer, on a terminal Portal
+// can't open windows in.
+type spawnUnsupportedMsg struct{}
 
 type burstChannelClosedMsg struct{}
 
@@ -84,8 +88,8 @@ func (p *burstProgressPipe) receiver() tea.Cmd {
 			return burstChannelClosedMsg{}
 		}
 		if ev.Done {
-			if len(ev.Gone) > 0 {
-				return spawnAbortMsg{Gone: ev.Gone}
+			if ev.Refused.Refused() {
+				return spawnAbortMsg{Refused: ev.Refused}
 			}
 			return spawnCompleteMsg{
 				Batch:      ev.Batch,
@@ -100,20 +104,20 @@ func (p *burstProgressPipe) receiver() tea.Cmd {
 }
 
 type burstRunner struct {
-	burster       *spawn.Burster
-	ackChannel    spawn.AckChannelFull
-	sessionExists func(string) bool
-	external      []string
-	trigger       string
-	identity      spawn.Identity
-	resolution    spawn.Resolution
-	logger        *slog.Logger
+	burster    *spawn.Burster
+	ackChannel spawn.AckChannelFull
+	presence   func(string) spawn.Presence
+	external   []string
+	trigger    string
+	identity   spawn.Identity
+	resolution spawn.Resolution
+	logger     *slog.Logger
 }
 
 func (r burstRunner) run(ctx context.Context, emit func(burstProgress)) {
 	all := append(slices.Clone(r.external), r.trigger)
-	if gone := spawn.PreflightMissing(all, r.sessionExists); len(gone) > 0 {
-		emit(burstProgress{Done: true, Gone: gone})
+	if refused := spawn.Preflight(all, r.presence); refused.Refused() {
+		emit(burstProgress{Done: true, Refused: refused})
 		return
 	}
 	batch, results, err := r.burster.Run(ctx, spawn.AttachSurfaces(r.external), nil, func(done, total int) {
@@ -132,8 +136,10 @@ func (r burstRunner) run(ctx context.Context, emit func(burstProgress)) {
 	})
 }
 
-func WithSessionExists(fn func(string) bool) Option {
-	return func(m *Model) { m.sessionExists = fn }
+// WithPresence asks a marked session, as a burst's pre-flight does, whether it
+// is there to open.
+func WithPresence(fn func(string) spawn.Presence) Option {
+	return func(m *Model) { m.presence = fn }
 }
 
 func WithAckChannel(ack spawn.AckChannelFull) Option {
@@ -192,7 +198,8 @@ func (m Model) cancelBurst() (tea.Model, tea.Cmd) {
 		m.burstCancel()
 	}
 	m.burstCancelled = true
-	// A seeded capture frame has pending set without a pipe.
+	// A burst nothing can open for, and a seeded capture frame, are pending
+	// without a pipe.
 	if m.burstPipe == nil {
 		return m, nil
 	}
@@ -237,25 +244,42 @@ func (m Model) beginBurst(ordered []string) (Model, tea.Cmd) {
 }
 
 // Branches on the cached resolution, not IsNull(): a recognised-but-undriven
-// terminal is non-NULL yet unsupported. The unsupported arm pre-flights first
-// so a gone session surfaces and is pruned rather than the banner masking it.
+// terminal is non-NULL yet unsupported.
 func (m Model) decideBurst(ordered []string) (Model, tea.Cmd) {
 	m.pendingBurstEnter = false
 	// Empty set: no-op — dispatchBurst would panic indexing the trigger.
 	if len(ordered) == 0 {
 		return m, nil
 	}
-	if m.DetectUnsupported() {
-		if m.sessionExists != nil {
-			if gone := spawn.PreflightMissing(ordered, m.sessionExists); len(gone) > 0 {
-				return m.handlePreflightAbort(spawnAbortMsg{Gone: gone}), nil
-			}
-		}
-		m.emitUnsupportedNoop(m.detectIdentity)
-		m.setFlash(unsupportedFlashText(m.detectIdentity))
-		return m, nil
+	if m.DetectUnsupported() || m.detectAdapter == nil {
+		return m.preflightUnsupported(ordered)
 	}
 	return m.dispatchBurst(ordered)
+}
+
+// preflightUnsupported pre-flights a burst that can open nothing, so a session
+// gone or not answering is said, and one gone unmarked, rather than hidden by
+// the terminal's refusal. It runs off the update loop, which a session slow to
+// answer would hold, the picker input-locked as it is for any burst.
+func (m Model) preflightUnsupported(ordered []string) (Model, tea.Cmd) {
+	m.burstPending = true
+	presence := m.presence
+	return m, func() tea.Msg {
+		if refused := spawn.Preflight(ordered, presence); refused.Refused() {
+			return spawnAbortMsg{Refused: refused}
+		}
+		return spawnUnsupportedMsg{}
+	}
+}
+
+func (m Model) handleUnsupportedBurst() (Model, tea.Cmd) {
+	m.emitUnsupportedNoop(m.detectIdentity)
+	var cmd tea.Cmd
+	if !m.burstCancelled {
+		cmd = m.setFlash(unsupportedFlashText(m.detectIdentity))
+	}
+	(&m).resetBurstState()
+	return m, cmd
 }
 
 func unsupportedFlashText(id spawn.Identity) string {
@@ -268,13 +292,7 @@ func unsupportedFlashText(id spawn.Identity) string {
 func (m Model) dispatchBurst(ordered []string) (Model, tea.Cmd) {
 	external, trigger := spawn.SplitNetN(ordered)
 
-	adapter, resolution := m.detectAdapter, m.detectResolution
-	if adapter == nil {
-		m.emitUnsupportedNoop(m.detectIdentity)
-		m.setFlash(unsupportedFlashText(m.detectIdentity))
-		return m, nil
-	}
-	burster := spawn.NewBurster(adapter, m.ackChannel, m.spawnExe, m.spawnEnv)
+	burster := spawn.NewBurster(m.detectAdapter, m.ackChannel, m.spawnExe, m.spawnEnv)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	pipe := newBurstProgressPipe()
@@ -289,14 +307,14 @@ func (m Model) dispatchBurst(ordered []string) (Model, tea.Cmd) {
 	m.burstDone = 0
 
 	runner := burstRunner{
-		burster:       burster,
-		ackChannel:    m.ackChannel,
-		sessionExists: m.sessionExists,
-		external:      external,
-		trigger:       trigger,
-		identity:      m.detectIdentity,
-		resolution:    resolution,
-		logger:        m.spawnLogger,
+		burster:    burster,
+		ackChannel: m.ackChannel,
+		presence:   m.presence,
+		external:   external,
+		trigger:    trigger,
+		identity:   m.detectIdentity,
+		resolution: m.detectResolution,
+		logger:     m.spawnLogger,
 	}
 	pipe.start(ctx, runner.run)
 	return m, pipe.receiver()

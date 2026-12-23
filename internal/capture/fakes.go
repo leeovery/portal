@@ -170,6 +170,8 @@ func (fakeProjectEditor) AddTag(string, string) error { return nil }
 
 func (fakeProjectEditor) RemoveTag(string, string) error { return nil }
 
+func (fakeProjectEditor) ReplaceTag(string, string, string) error { return nil }
+
 type fakeAliasEditor struct {
 	aliases map[string]string
 }

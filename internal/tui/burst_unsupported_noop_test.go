@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/spawntest"
 )
@@ -13,7 +15,7 @@ func wireUnsupportedBurstSeams(m *Model, adapter spawn.Adapter, ack spawn.AckCha
 	m.resolve = func(spawn.Identity) (spawn.Adapter, spawn.Resolution) {
 		return adapter, spawn.ResolutionUnsupported
 	}
-	m.sessionExists = allPresent
+	m.presence = allPresent
 	m.ackChannel = ack
 	m.spawnExe = func() (string, error) { return "/abs/portal", nil }
 	m.spawnEnv = func() (spawn.WindowEnvironment, error) {
@@ -30,6 +32,27 @@ func markTwo(t *testing.T, m Model) Model {
 		t.Fatalf("precondition: 2 marked, got %d", m.SelectedSessionCount())
 	}
 	return m
+}
+
+// refusedEnter presses Enter on a burst no window can open for, and lands what
+// its pre-flight found.
+func refusedEnter(t *testing.T, m Model) Model {
+	t.Helper()
+	m, cmd := pressEnter(t, m)
+	return landPreflight(t, m, cmd)
+}
+
+// landPreflight runs cmd, the pre-flight of a burst no window can open for: the
+// picker is held for it, with no count of windows on show.
+func landPreflight(t *testing.T, m Model, cmd tea.Cmd) Model {
+	t.Helper()
+	if !m.BurstPending() || cmd == nil {
+		t.Fatalf("burst pending %v, pre-flight started %v; want the picker held for it", m.BurstPending(), cmd != nil)
+	}
+	if view := ansi.Strip(m.viewSessionList()); strings.Contains(view, "Opening") {
+		t.Errorf("the picker says it is opening windows it can't:\n%s", view)
+	}
+	return deliver(t, m, cmd())
 }
 
 func assertAtomicNoOp(t *testing.T, m Model, adapter *spawntest.FakeAdapter) {
@@ -108,12 +131,9 @@ func TestBurstUnsupported_NonNullAtomicNoOp(t *testing.T) {
 		t.Fatal("precondition: com.apple.Terminal must resolve unsupported")
 	}
 
-	m, cmd := pressEnter(t, m)
+	m = refusedEnter(t, m)
 
 	assertAtomicNoOp(t, m, adapter)
-	if isQuitCmd(cmd) {
-		t.Error("unsupported N≥2 Enter must NOT tea.Quit")
-	}
 	const want = "can't open new windows in Apple Terminal · com.apple.Terminal — nothing opened"
 	if m.flashText != want {
 		t.Errorf("flashText = %q, want %q (named identity, ⚠ added by the warning band)", m.flashText, want)
@@ -135,12 +155,9 @@ func TestBurstUnsupported_NullFlash(t *testing.T) {
 		t.Fatal("precondition: a NULL identity must resolve unsupported")
 	}
 
-	m, cmd := pressEnter(t, m)
+	m = refusedEnter(t, m)
 
 	assertAtomicNoOp(t, m, adapter)
-	if isQuitCmd(cmd) {
-		t.Error("NULL N≥2 Enter must NOT tea.Quit")
-	}
 	const want = "can't open new windows over a remote connection — nothing opened"
 	if m.flashText != want {
 		t.Errorf("flashText = %q, want %q (NULL identity plain remote-connection line)", m.flashText, want)
@@ -175,12 +192,9 @@ func TestBurstUnsupported_DeferredThenUnsupported(t *testing.T) {
 	}
 
 	updated, cmd2 := m.Update(terminalDetectedMsg{identity: appleTerminalIdentity()})
-	m = updated.(Model)
+	m = landPreflight(t, updated.(Model), cmd2)
 
 	assertAtomicNoOp(t, m, adapter)
-	if isQuitCmd(cmd2) {
-		t.Error("deferred unsupported resolution must NOT tea.Quit")
-	}
 	const want = "can't open new windows in Apple Terminal · com.apple.Terminal — nothing opened"
 	if m.flashText != want {
 		t.Errorf("flashText = %q, want %q (deferred → unsupported re-asserts the named flash)", m.flashText, want)

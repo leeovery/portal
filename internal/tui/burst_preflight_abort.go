@@ -4,21 +4,16 @@ import (
 	"github.com/leeovery/portal/internal/spawn"
 )
 
-// Prunes the gone set so survivors stay marked and a second Enter proceeds
-// with them rather than re-aborting; stays in multi-select mode.
+// handlePreflightAbort says why nothing opened and stays in multi-select mode.
+// A session gone loses its mark, so a second Enter proceeds without it; one not
+// answering keeps its own, so a second Enter asks it again.
 func (m Model) handlePreflightAbort(msg spawnAbortMsg) Model {
-	m.emitPreflightAbort(msg.Gone)
-
-	m.abortBannerText = spawn.GoneMessage(msg.Gone)
-
-	m.goneFlagged = make(map[string]struct{}, len(msg.Gone))
-	for _, name := range msg.Gone {
-		m.goneFlagged[name] = struct{}{}
+	m.emitPreflightAbort(msg.Refused)
+	for _, name := range msg.Refused.Gone {
 		delete(m.selectedSessions, name)
 	}
-
 	(&m).resetBurstState()
-	(&m).refreshSessionDelegate()
+	(&m).raiseAbortBanner(msg.Refused)
 	return m
 }
 
@@ -27,13 +22,17 @@ func WithInitialGoneFlagged(names []string) Option {
 		if len(names) == 0 {
 			return
 		}
-		m.abortBannerText = spawn.GoneMessage(names)
-		m.goneFlagged = make(map[string]struct{}, len(names))
-		for _, name := range names {
-			m.goneFlagged[name] = struct{}{}
-		}
-		m.refreshSessionDelegate()
+		m.raiseAbortBanner(spawn.PreflightResult{Gone: names})
 	}
+}
+
+func (m *Model) raiseAbortBanner(refused spawn.PreflightResult) {
+	m.abortBannerText = refused.Message()
+	m.goneFlagged = make(map[string]struct{}, len(refused.Gone))
+	for _, name := range refused.Gone {
+		m.goneFlagged[name] = struct{}{}
+	}
+	m.refreshSessionDelegate()
 }
 
 func (m *Model) clearAbortBanner() {

@@ -1229,6 +1229,8 @@ func (s *stubProjectEditor) AddTag(_, _ string) error { return nil }
 
 func (s *stubProjectEditor) RemoveTag(_, _ string) error { return nil }
 
+func (s *stubProjectEditor) ReplaceTag(_, _, _ string) error { return nil }
+
 type stubAliasEditor struct {
 	aliases map[string]string
 }
@@ -1621,7 +1623,7 @@ func TestOpenCommand_ResolveLog_GlobEmitsNoLine(t *testing.T) {
 		DirValidator:  &testDirValidator{existing: map[string]bool{}},
 	})
 
-	withFuncSeam(t, &runOpenBurstFunc, func(_ *cobra.Command, _ []spawn.Surface, _ resolver.QueryResult, _ []string) error { return nil })
+	withFuncSeam(t, &runOpenBurstFunc, func(_ *cobra.Command, _ []spawn.Surface, _ []resolver.QueryResult, _ []string) error { return nil })
 
 	withFuncSeam(t, &openRawArgs, func() []string { return []string{"portal", "open", "dev*"} })
 
@@ -2310,7 +2312,7 @@ func TestOpenCommand_Ack_BesideMoreThanOneTargetIsAUsageError(t *testing.T) {
 				t.Error("open attached a session for --ack beside more than one target")
 				return nil
 			})
-			withFuncSeam(t, &runOpenBurstFunc, func(*cobra.Command, []spawn.Surface, resolver.QueryResult, []string) error {
+			withFuncSeam(t, &runOpenBurstFunc, func(*cobra.Command, []spawn.Surface, []resolver.QueryResult, []string) error {
 				t.Error("open burst for --ack beside more than one target")
 				return nil
 			})

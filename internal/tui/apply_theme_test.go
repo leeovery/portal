@@ -151,9 +151,10 @@ func (c *countingProjectStore) Remove(string, string) error {
 
 type countingProjectEditor struct{ calls int }
 
-func (c *countingProjectEditor) Rename(string, string, string) error { c.calls++; return nil }
-func (c *countingProjectEditor) AddTag(string, string) error         { c.calls++; return nil }
-func (c *countingProjectEditor) RemoveTag(string, string) error      { c.calls++; return nil }
+func (c *countingProjectEditor) Rename(string, string, string) error     { c.calls++; return nil }
+func (c *countingProjectEditor) AddTag(string, string) error             { c.calls++; return nil }
+func (c *countingProjectEditor) RemoveTag(string, string) error          { c.calls++; return nil }
+func (c *countingProjectEditor) ReplaceTag(string, string, string) error { c.calls++; return nil }
 
 type countingAliasEditor struct{ calls int }
 

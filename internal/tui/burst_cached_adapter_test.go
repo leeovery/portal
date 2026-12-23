@@ -17,7 +17,7 @@ func wireTOCTOUResolveSeams(m *Model, detectAdapter spawn.Adapter, ack spawn.Ack
 		}
 		return nil, spawn.ResolutionUnsupported
 	}
-	m.sessionExists = allPresent
+	m.presence = allPresent
 	m.ackChannel = ack
 	m.spawnExe = func() (string, error) { return "/abs/portal", nil }
 	m.spawnEnv = func() (spawn.WindowEnvironment, error) {
@@ -108,7 +108,7 @@ func TestBurstDispatch_NilCachedAdapter_RoutesToUnsupportedNoOp(t *testing.T) {
 	m.resolve = func(spawn.Identity) (spawn.Adapter, spawn.Resolution) {
 		return nil, spawn.ResolutionNative
 	}
-	m.sessionExists = allPresent
+	m.presence = allPresent
 	m.ackChannel = ack
 	m.spawnExe = func() (string, error) { return "/abs/portal", nil }
 	m.spawnEnv = func() (spawn.WindowEnvironment, error) {
@@ -121,16 +121,13 @@ func TestBurstDispatch_NilCachedAdapter_RoutesToUnsupportedNoOp(t *testing.T) {
 	}
 
 	m = markTwo(t, m)
-	m, cmd := pressEnter(t, m)
+	m = refusedEnter(t, m)
 
 	if m.BurstPending() {
 		t.Error("a nil cached adapter must NOT enter burst-pending (routes to the unsupported no-op)")
 	}
 	if m.burstPipe != nil {
 		t.Error("a nil cached adapter must construct NO burst pipe")
-	}
-	if isQuitCmd(cmd) {
-		t.Error("the nil-adapter no-op must NOT tea.Quit")
 	}
 	if m.Selected() != "" {
 		t.Errorf("the nil-adapter no-op must NOT self-attach; Selected() = %q", m.Selected())

@@ -9,7 +9,7 @@ import (
 
 func assertUnsupportedPreflightAbort(t *testing.T, m Model, adapter *spawntest.FakeAdapter) {
 	t.Helper()
-	if want := spawn.GoneMessage([]string{"bravo"}); m.abortBannerText != want {
+	if want := (spawn.PreflightResult{Gone: []string{"bravo"}}).Message(); m.abortBannerText != want {
 		t.Errorf("abortBannerText = %q, want %q (pre-flight abort banner, not the unsupported no-op)", m.abortBannerText, want)
 	}
 	if m.flashText != "" {
@@ -47,19 +47,16 @@ func TestBurstUnsupported_PreflightAbortBeforeNoop(t *testing.T) {
 	adapter := &spawntest.FakeAdapter{Ack: ack}
 	m := NewModelWithSessions(sessions)
 	wireUnsupportedBurstSeams(&m, adapter, ack)
-	m.sessionExists = func(name string) bool { return name != "bravo" }
+	m.presence = allBut("bravo")
 	m = markTwo(t, m)
 	m = resolveDetection(t, m, appleTerminalIdentity())
 	if !m.DetectUnsupported() {
 		t.Fatal("precondition: com.apple.Terminal must resolve unsupported")
 	}
 
-	m, cmd := pressEnter(t, m)
+	m = refusedEnter(t, m)
 
 	assertUnsupportedPreflightAbort(t, m, adapter)
-	if isQuitCmd(cmd) {
-		t.Error("pre-flight abort must NOT tea.Quit")
-	}
 }
 
 func TestBurstUnsupported_DeferredPreflightAbortBeforeNoop(t *testing.T) {
@@ -71,7 +68,7 @@ func TestBurstUnsupported_DeferredPreflightAbortBeforeNoop(t *testing.T) {
 	adapter := &spawntest.FakeAdapter{Ack: ack}
 	m := NewModelWithSessions(sessions)
 	wireUnsupportedBurstSeams(&m, adapter, ack)
-	m.sessionExists = func(name string) bool { return name != "bravo" }
+	m.presence = allBut("bravo")
 	m.detectDispatched = true
 
 	m = markTwo(t, m)
@@ -81,10 +78,7 @@ func TestBurstUnsupported_DeferredPreflightAbortBeforeNoop(t *testing.T) {
 	}
 
 	updated, cmd2 := m.Update(terminalDetectedMsg{identity: appleTerminalIdentity()})
-	m = updated.(Model)
+	m = landPreflight(t, updated.(Model), cmd2)
 
 	assertUnsupportedPreflightAbort(t, m, adapter)
-	if isQuitCmd(cmd2) {
-		t.Error("deferred pre-flight abort must NOT tea.Quit")
-	}
 }

@@ -233,24 +233,15 @@ func TestLogUnsupported_Body(t *testing.T) {
 	assertClosedKeys(t, sink)
 }
 
-func TestLogGone_Body(t *testing.T) {
-	t.Run("single", func(t *testing.T) {
-		logger, sink := logtest.NewCaptureLogger(t)
-		LogGone(logger, []string{"bravo"})
-		if got := sink.Body(); got != "INFO 'bravo' is gone — nothing opened" {
-			t.Errorf("LogGone body = %q, want %q", got, "INFO 'bravo' is gone — nothing opened")
-		}
-		if r := sink.Records().Only(t, "log record"); len(r.Keys) != 0 {
-			t.Errorf("gone event must carry no attrs, got keys=%v", r.Keys)
-		}
-	})
-	t.Run("plural", func(t *testing.T) {
-		logger, sink := logtest.NewCaptureLogger(t)
-		LogGone(logger, []string{"s2", "s4"})
-		if got := sink.Body(); got != "INFO 's2', 's4' are gone — nothing opened" {
-			t.Errorf("LogGone body = %q, want %q", got, "INFO 's2', 's4' are gone — nothing opened")
-		}
-	})
+func TestLogPreflightRefused_Body(t *testing.T) {
+	logger, sink := logtest.NewCaptureLogger(t)
+	LogPreflightRefused(logger, PreflightResult{Gone: []string{"bravo"}, NotAnswering: []string{"delta"}})
+	if got, want := sink.Body(), "INFO 'bravo' is gone, 'delta' is not answering — nothing opened"; got != want {
+		t.Errorf("LogPreflightRefused body = %q, want %q", got, want)
+	}
+	if r := sink.Records().Only(t, "log record"); len(r.Keys) != 0 {
+		t.Errorf("a refusal must carry no attrs, got keys=%v", r.Keys)
+	}
 }
 
 func TestLogEmit_NilLoggerDoesNotPanic(t *testing.T) {
@@ -259,5 +250,5 @@ func TestLogEmit_NilLoggerDoesNotPanic(t *testing.T) {
 	LogBatchSummary(nil, ghosttyID(), ResolutionNative, results, 2, true, "b")
 	LogPermission(nil, ghosttyID(), ResolutionNative, "evt")
 	LogUnsupported(nil, appleTerminalID())
-	LogGone(nil, []string{"s2"})
+	LogPreflightRefused(nil, PreflightResult{Gone: []string{"s2"}})
 }

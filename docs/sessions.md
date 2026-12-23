@@ -52,7 +52,7 @@ The term is matched **case-folded, as a contiguous run**, against the label, nam
 |---|---|
 | exactly one | that session is attached outright, no picker |
 | several | the picker opens pre-filtered by the term, cursor on the first match |
-| none | the picker opens on the term with nothing surviving it: a filter result, not an error, so `Esc` shows your sessions |
+| none | the picker opens on the term with nothing surviving it, the filter still yours to edit: a filter result, not an error, so `Esc` shows your sessions |
 
 In a picker a search opened, each row shows its recorded directory beside its label, so a row that matched on its directory says why it is there. A narrow terminal cuts the directory from its start, or leaves it out. The column stays for that picker's life, however you edit the filter afterwards. A session list zmx can't give is not a zero match: the search reports the error and exits non-zero rather than opening an empty picker that would suggest your sessions are gone.
 
@@ -87,7 +87,7 @@ The last step of the chain asks [zoxide](https://github.com/ajeetdsouza/zoxide) 
 
 Two or more targets, or one glob expanding to several sessions, open a portal to each: this terminal becomes the first and the rest open in their own host-terminal windows, **N windows for N targets**. Pins and bare targets mix freely (`x -s api -p ~/Code/new blog`), and a command rides only the minted sessions. The extra windows need a supported terminal; see [Which terminals](picker.md#which-terminals).
 
-If any target resolves to nothing, none opens. If a window fails to open, an error names what failed, and nothing is retried. The windows that did open stay, and this terminal still opens the first target.
+If any target resolves to nothing, or is a session that has gone or isn't answering, none opens, and the error names it. If a window fails to open, an error names what failed, and nothing is retried. The windows that did open stay, and this terminal still opens the first target.
 
 The picker's [multi-select](picker.md#multi-select-and-new-windows) opens several from the list. When a window fails there, the picker stays open for you to try again.
 

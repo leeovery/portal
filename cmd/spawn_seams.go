@@ -28,7 +28,7 @@ type productionSpawnSeams struct {
 	Ack      spawn.AckChannelFull
 	Exe      spawn.ExecutableResolver
 	Env      spawn.WindowEnv
-	Exists   func(string) bool
+	Presence func(string) spawn.Presence
 	Logger   *slog.Logger
 }
 
@@ -41,11 +41,23 @@ func buildProductionSpawnSeams(ctx context.Context, b backend.Backend, runners s
 		Ack:      stateAcks{},
 		Exe:      os.Executable,
 		Env:      windowEnv(b),
-		Exists: func(name string) bool {
-			exists, err := b.Exists(ctx, name)
-			return err == nil && exists
-		},
-		Logger: spawnLogger,
+		Presence: sessionPresence(ctx, b),
+		Logger:   spawnLogger,
+	}
+}
+
+// sessionPresence asks b for a session. One b can tell neither live nor gone
+// is not answering, never gone.
+func sessionPresence(ctx context.Context, b backend.Backend) func(string) spawn.Presence {
+	return func(name string) spawn.Presence {
+		exists, err := b.Exists(ctx, name)
+		switch {
+		case err != nil:
+			return spawn.NotAnswering
+		case !exists:
+			return spawn.Gone
+		}
+		return spawn.Present
 	}
 }
 

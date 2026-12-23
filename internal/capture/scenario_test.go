@@ -335,7 +335,7 @@ func TestNoScenarioWritesOrReachesTheSystem(t *testing.T) {
 			deps := s.deps(s.world(), func() time.Duration { return 0 })
 			seams := map[string]any{
 				"Detector": deps.Detector, "Resolve": deps.Resolve, "SpawnExe": deps.SpawnExe, "AckChannel": deps.AckChannel,
-				"SpawnEnv": deps.SpawnEnv, "SessionExists": deps.SessionExists, "DirRunner": deps.DirRunner,
+				"SpawnEnv": deps.SpawnEnv, "Presence": deps.Presence, "DirRunner": deps.DirRunner,
 				"ModePersister": deps.ModePersister, "ThemePersister": deps.ThemePersister, "Hydrating": deps.Hydrating,
 				"CreateFatal": deps.CreateFatal,
 			}

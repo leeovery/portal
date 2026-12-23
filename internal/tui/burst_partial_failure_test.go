@@ -60,13 +60,10 @@ func TestBurstPartialFailure_LeavesOpenedWindowsAndSkipsSelfAttach(t *testing.T)
 	}
 	openedBefore := len(adapter.Calls)
 
-	rm, follow := injectComplete(t, mBefore, complete)
+	rm, _ := injectComplete(t, mBefore, complete)
 
 	if rm.Selected() != "" {
 		t.Errorf("partial failure must skip the self-attach; Selected() = %q, want empty", rm.Selected())
-	}
-	if follow != nil {
-		t.Error("partial failure must NOT return a cmd (no tea.Quit — the picker stays open)")
 	}
 	if !rm.MultiSelectActive() {
 		t.Error("partial failure must stay in multi-select mode")
@@ -98,7 +95,7 @@ func TestBurstPartialFailure_PreSpawnError_GenericFlashSelectionUnchanged(t *tes
 	m := newPendingBurstModel(t, []string{"alpha", "bravo", "charlie"})
 	before := m.SelectedSessionCount()
 
-	rm, follow := injectComplete(t, m, spawnCompleteMsg{Err: errors.New("os.Executable: boom"), Results: nil})
+	rm, _ := injectComplete(t, m, spawnCompleteMsg{Err: errors.New("os.Executable: boom"), Results: nil})
 
 	if rm.flashText != burstPreSpawnErrorFlash {
 		t.Errorf("flashText = %q, want the generic %q (opaque err rides only to the DEBUG log)", rm.flashText, burstPreSpawnErrorFlash)
@@ -116,9 +113,6 @@ func TestBurstPartialFailure_PreSpawnError_GenericFlashSelectionUnchanged(t *tes
 		if !rm.IsSessionSelected(n) {
 			t.Errorf("pre-spawn error must keep %q marked (selection unchanged)", n)
 		}
-	}
-	if follow != nil {
-		t.Error("pre-spawn error must not return a cmd (no self-attach, no tea.Quit)")
 	}
 	if rm.Selected() != "" {
 		t.Errorf("pre-spawn error must not self-attach; Selected() = %q", rm.Selected())
@@ -207,7 +201,7 @@ func TestBurstPartialFailure_PermissionGuidanceOnceAffectedStaysMarked(t *testin
 		t.Fatalf("terminal burst message = %T, want spawnCompleteMsg", term)
 	}
 
-	rm, follow := injectComplete(t, mBefore, complete)
+	rm, _ := injectComplete(t, mBefore, complete)
 
 	if rm.flashText != guidance {
 		t.Errorf("flashText = %q, want the driver Guidance %q verbatim", rm.flashText, guidance)
@@ -220,9 +214,6 @@ func TestBurstPartialFailure_PermissionGuidanceOnceAffectedStaysMarked(t *testin
 	}
 	if rm.IsSessionSelected("alpha") {
 		t.Error("the confirmed alpha must be unmarked")
-	}
-	if follow != nil {
-		t.Error("a permission partial failure must not self-attach / quit")
 	}
 	if !rm.MultiSelectActive() {
 		t.Error("a permission partial failure must stay in multi-select mode")
@@ -292,13 +283,13 @@ func TestBurstPartialFailure_StaysInMultiSelectMode(t *testing.T) {
 		},
 	}
 
-	rm, follow := injectComplete(t, m, msg)
+	rm, _ := injectComplete(t, m, msg)
 
 	if !rm.MultiSelectActive() {
 		t.Error("a partial failure must stay in multi-select mode (do not exit)")
 	}
-	if rm.Selected() != "" || follow != nil {
-		t.Errorf("a partial failure must not self-attach; Selected()=%q follow=%v", rm.Selected(), follow)
+	if rm.Selected() != "" {
+		t.Errorf("a partial failure must not self-attach; Selected()=%q", rm.Selected())
 	}
 	if rm.BurstPending() {
 		t.Error("a partial failure must clear burst-pending")

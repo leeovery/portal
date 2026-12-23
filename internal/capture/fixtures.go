@@ -68,9 +68,11 @@ type Fixture struct {
 	// The in-burst Opening band as (done, total).
 	initialBurstOpening [2]int
 	initialFlash        string
-	command             []string
-	history             string
-	historyFile         string
+	// startupWarnings are what a bootstrap behind the loading page left.
+	startupWarnings []tui.BootstrapWarning
+	command         []string
+	history         string
+	historyFile     string
 	// transcripts are what was saved for a session, by its name, which a
 	// waiting session's preview shows in place of its History.
 	transcripts   map[string]string
@@ -129,6 +131,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 			BurstOpening:      f.initialBurstOpening,
 			Flash:             f.initialFlash,
 			TakenEnded:        f.initialTakenEnded,
+			StartupWarnings:   f.startupWarnings,
 		},
 		ProgressReceiver: loadingReceiverOrNil(f.loadingEvents, f.fatalEvent),
 	}
@@ -183,6 +186,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsByTagFixture,
 		sessionsPagedFixture,
 		sessionsInlineFlashFixture,
+		sessionsStartupWarningsFixture,
 		sessionsRenameRefusedLabelFixture,
 		sessionsHelpFixture,
 		sessionsFilteringFixture,
@@ -205,6 +209,7 @@ func fixtureBuilders() []func() *Fixture {
 		projectsUnreadableFixture,
 		projectsCommandPendingFixture,
 		projectsEditFixture,
+		projectsEditRefusedFixture,
 		themePanelAdaptivePairFixture,
 		themePanelConstantPreviewingFixture,
 		themePanelOpenFixture,
@@ -555,6 +560,19 @@ func sessionsBurstOpeningFixture() *Fixture {
 		"atelier-web-m4TzpD",
 	}
 	fx.initialBurstOpening = [2]int{2, 3}
+	return fx
+}
+
+// Two lines to a warning, as bootstrap words them, and more warnings than a
+// short terminal has room for.
+func sessionsStartupWarningsFixture() *Fixture {
+	fx := sessionsFlatFixture()
+	fx.name = "sessions-startup-warnings"
+	fx.startupWarnings = []tui.BootstrapWarning{
+		{Lines: []string{"Portal couldn't replace its save daemon — the old one is still saving.", "Run `portal doctor` for details."}},
+		{Lines: []string{"Portal couldn't restore 2 saved sessions — kept for the next restore.", "Check `portal doctor` or ~/.config/portal/state/portal.log."}},
+		{Lines: []string{"Portal couldn't record that it has started — it will start in full again on the next command.", "Check `portal doctor` or ~/.config/portal/state/portal.log."}},
+	}
 	return fx
 }
 
@@ -960,6 +978,7 @@ func projectsFixture() *Fixture {
 		aliasEditor: fakeAliasEditor{aliases: map[string]string{
 			"rapi": relayPath,
 			"v1":   relayPath,
+			"loom": "/home/user/code/loom",
 		}},
 		initialMode: prefs.ModeFlat,
 		captureKeys: []tea.KeyPressMsg{keyRune('x')},
@@ -990,6 +1009,19 @@ func projectsEditFixture() *Fixture {
 	fx := projectsFixture()
 	fx.name = "projects-edit"
 	fx.captureKeys = []tea.KeyPressMsg{keyRune('x'), keyRune('e')}
+	return fx
+}
+
+// Saving an alias that already names another project's directory, which the
+// modal refuses, saying why.
+func projectsEditRefusedFixture() *Fixture {
+	fx := projectsEditFixture()
+	fx.name = "projects-edit-refused"
+	fx.captureKeys = append(fx.captureKeys, tea.KeyPressMsg{Code: tea.KeyTab}, keyEnter())
+	for _, r := range "loom" {
+		fx.captureKeys = append(fx.captureKeys, keyRune(r))
+	}
+	fx.captureKeys = append(fx.captureKeys, keyEnter())
 	return fx
 }
 
