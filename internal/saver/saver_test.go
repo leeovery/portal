@@ -33,7 +33,7 @@ func stageWork(w *world) string {
 
 	w.fake.SetHistory("kept", []byte("second screen"))
 	w.live("newcomer", 3)
-	stray := scrollbackFile(w.t, backend.Session{Name: "stray", Created: w.thisBoot(4), PID: 4004})
+	stray := scrollbackFile(w.t, backend.Session{Name: "kept", Created: w.beforeBoot(), PID: 4004})
 	w.write(stray, "nobody's")
 	w.clock.at = w.clock.at.Add(dropWait + time.Second)
 	return stray

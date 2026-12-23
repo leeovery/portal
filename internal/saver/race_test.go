@@ -76,6 +76,81 @@ func TestPoll_KillRaces(t *testing.T) {
 	})
 }
 
+// A kill removes only what the entry names as it lands, and a file with no
+// entry left for its session waits 30 days: so nothing a session saved may be
+// left unnamed for a kill to miss.
+func TestPoll_AKillLeavesNothingSaved(t *testing.T) {
+	saved := func(w *world) []string {
+		w.t.Helper()
+		files, err := os.ReadDir(state.ScrollbackDir(w.dir))
+		if err != nil {
+			w.t.Fatal(err)
+		}
+		var names []string
+		for _, f := range files {
+			names = append(names, f.Name())
+		}
+		return names
+	}
+
+	// The polls run 5 s apart from an empty first one, so a session captured
+	// each minute is captured between two looks through the scrollback
+	// directory, a minute apart too.
+	t.Run("a session killed soon after its own transcript took the place of the one it was restored with", func(t *testing.T) {
+		w := newWorld(t)
+		restored := labelled(w.beforeBoot(), 1717)
+		w.seed(restored)
+		w.write(restored.ScrollbackFile, "the transcript restore replayed")
+		w.poll()
+		api := w.live("api", 1)
+		w.fake.SetHistory("api", []byte("the screen since"))
+		w.after(5 * time.Second)
+		if e, _ := w.entry("api"); e.ScrollbackFile != scrollbackFile(t, api) {
+			t.Fatalf("api = %+v, want its own transcript named", e)
+		}
+
+		w.kill("api")
+
+		if got := saved(w); len(got) != 0 {
+			t.Errorf("scrollback holds %v, want nothing of a session killed", got)
+		}
+	})
+
+	t.Run("a session killed soon after its program closed", func(t *testing.T) {
+		w := newWorld(t)
+		w.poll()
+		api := w.live("api", 1)
+		for _, screen := range []string{"the main screen", inVim} {
+			w.fake.SetHistory("api", []byte(screen))
+			w.pollFor(time.Minute)
+		}
+		w.fake.SetHistory("api", []byte("the main screen"))
+		w.after(5 * time.Second)
+		assertSaved(w, api, "the main screen", "")
+
+		w.kill("api")
+
+		if got := saved(w); len(got) != 0 {
+			t.Errorf("scrollback holds %v, want nothing of a session killed", got)
+		}
+	})
+
+	t.Run("a session killed as a flush captures it", func(t *testing.T) {
+		w := newWorld(t)
+		stageCaptured(w, "the screen")
+		w.fake.SetHistory("api", []byte("the last screen"))
+		w.race.afterHistory = func(string) { w.kill("api") }
+
+		if got := w.flush(t.Context()); !got.Quiet() {
+			t.Errorf("Flush = %+v, want nothing named", got)
+		}
+
+		if got := saved(w); len(got) != 0 {
+			t.Errorf("scrollback holds %v, want nothing of a session killed", got)
+		}
+	})
+}
+
 func TestPoll_RenameDuringCaptureKeepsItsLabel(t *testing.T) {
 	w := newWorld(t)
 	api := stageCaptured(w, "first")

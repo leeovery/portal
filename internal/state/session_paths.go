@@ -138,21 +138,21 @@ func creationPath(dir, name, file, suffix string, foreign error) (string, error)
 	return filepath.Join(dir, scrollbackSubdir, base), nil
 }
 
-// IsSessionCaptureFile reports whether base, a file name in the scrollback
-// directory, is one SessionScrollbackFile or SessionScreenFile names for some
-// creation of some session. A legacy <name>.bin is not one, nor is anything
-// else.
-func IsSessionCaptureFile(base string) bool {
+// CaptureFileSession is the session base, a file name in the scrollback
+// directory, is a file of: one SessionScrollbackFile or SessionScreenFile names
+// for some creation of it. It is false for any other, a legacy <name>.bin among
+// them.
+func CaptureFileSession(base string) (string, bool) {
 	for i := range len(base) {
 		if base[i] != '-' {
 			continue
 		}
 		stem := base[:i]
-		if _, ok := nameOfStem(stem); ok && (namesCreation(base, stem, scrollbackSuffix) || namesCreation(base, stem, screenSuffix)) {
-			return true
+		if name, ok := nameOfStem(stem); ok && (namesCreation(base, stem, scrollbackSuffix) || namesCreation(base, stem, screenSuffix)) {
+			return name, true
 		}
 	}
-	return false
+	return "", false
 }
 
 // namesCreation reports whether base is the file name creationFile gives, with

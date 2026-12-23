@@ -116,6 +116,47 @@ func TestList(t *testing.T) {
 		}
 	})
 
+	t.Run("it reads the process table once for every socket that refuses, and only after the last has", func(t *testing.T) {
+		dir := socketDir(t)
+		// More than it probes at once, so some are dialled only once others
+		// have refused.
+		const crashed = 100
+		for i := range crashed {
+			refusing(t, dir, fmt.Sprintf("crashed-%03d", i))
+		}
+		refusing(t, dir, "busy")
+		// The boot time is asked for once each socket has refused.
+		var refused, reads atomic.Int32
+		b := mustNew(t, zmx.Config{
+			Dir:      dir,
+			BootTime: func() (time.Time, error) { refused.Add(1); return time.Unix(0, 0), nil },
+		})
+		zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+			reads.Add(1)
+			if got := refused.Load(); got != crashed+1 {
+				t.Errorf("the process table was read once %d sockets had refused, want all %d", got, crashed+1)
+			}
+			return []zmx.Process{daemonOf(100, dir, "busy")}, nil
+		})
+
+		if got := list(t, b); len(got) != 1 || got[0] != (backend.Session{Name: "busy"}) {
+			t.Errorf("List = %+v, want busy alone, with only its name", got)
+		}
+		if got := reads.Load(); got != 1 {
+			t.Errorf("the process table was read %d times, want once", got)
+		}
+	})
+
+	t.Run("a session that doesn't answer keeps no refusing socket from being judged", func(t *testing.T) {
+		dir := socketDir(t)
+		serve(t, dir, "wedged", silent)
+		refusing(t, dir, "crashed")
+
+		if got := list(t, newBackend(t, dir)); len(got) != 1 || got[0] != (backend.Session{Name: "wedged"}) {
+			t.Errorf("List = %+v, want wedged alone, crashed left out", got)
+		}
+	})
+
 	t.Run("it lists a session that answers from a socket made before this boot", func(t *testing.T) {
 		dir := socketDir(t)
 		d := serve(t, dir, "work", answering(infoFrame(t)))

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -31,6 +32,14 @@ const (
 	// directory must be to be one a crash left, not one a write has under
 	// way.
 	abandonedAfter = time.Hour
+	// lostAfter is how old a file must be to be removed once the index has lost
+	// what named it: a sessions.json moved aside and put back in that time finds
+	// every file it names.
+	lostAfter = 30 * 24 * time.Hour
+	// renewEvery is how old a file an entry names may grow before its time is
+	// set again, so lostAfter counts from when it was last named, to a day, and
+	// not from when a session long idle last changed.
+	renewEvery = 24 * time.Hour
 	// captureBudget is how long into a poll's captures it may start another
 	// History. One under way is never cut short, keeping the backend's own
 	// ceiling, so a session whose history takes longer than the budget is
@@ -267,7 +276,7 @@ func (sb *scrollback) save(ctx context.Context, live backend.Session, own files,
 		return c, true
 	}
 	c.file = own.of(c.screen)
-	target := filepath.Join(sb.dir, filepath.FromSlash(c.file))
+	target := sb.path(c.file)
 	if err := sb.write(target, vt, live.Name); err != nil {
 		captureLogger.Warn("write failed", "session", live.Name, "path", target, "error", err, "error_class", fileutil.ClassifyWriteError(err))
 		return capture{}, false
@@ -313,22 +322,63 @@ func (sb *scrollback) write(target string, vt []byte, session string) error {
 
 // name names the file of each capture written in its session's entry of idx,
 // the index as read under the commit lock, and returns those it named. One of
-// an entry that is no longer the capture's is left unnamed, for clean to
+// an entry that is no longer the capture's is left unnamed, for discard to
 // remove.
 func (sb *scrollback) name(idx *sessionindex.Index, captures []capture) []capture {
 	var named []capture
 	for _, c := range captures {
-		if c.file == "" || !sb.current(idx, c) {
+		if c.file == "" || !sb.current(idx, c.session) {
 			continue
 		}
-		if c.screen {
-			idx.SetScreen(c.session.Name, c.file)
-		} else {
-			idx.SetScrollback(c.session.Name, c.file)
-		}
+		setFile(idx, c.session.Name, c.screen, c.file)
 		named = append(named, c)
 	}
 	return named
+}
+
+func setFile(idx *sessionindex.Index, session string, screen bool, file string) {
+	if screen {
+		idx.SetScreen(session, file)
+	} else {
+		idx.SetScrollback(session, file)
+	}
+}
+
+// nameAgain names in idx, the index as read under the commit lock, each file the
+// index last named for the creation of one of live that the session's entry
+// names no more, as once sessions.json is moved aside or an older copy of it
+// put back: a capture that finds the session unchanged writes nothing for name
+// to name. A file gone as well is forgotten instead, so the next capture writes
+// it again.
+func (sb *scrollback) nameAgain(idx *sessionindex.Index, live []backend.Session) {
+	for _, s := range live {
+		own, err := filesOf(s)
+		if err != nil {
+			continue
+		}
+		for _, screen := range []bool{false, true} {
+			memo, file := sb.creations[own.transcript], own.of(screen)
+			if !memo.of(screen).named || namesFile(idx, s.Name, file) || !sb.current(idx, s) {
+				continue
+			}
+			if _, err := os.Stat(sb.path(file)); err != nil {
+				*memo.of(screen) = content{}
+				sb.creations[own.transcript] = memo
+				continue
+			}
+			setFile(idx, s.Name, screen, file)
+		}
+	}
+}
+
+func namesFile(idx *sessionindex.Index, session, file string) bool {
+	e, _ := idx.Lookup(session)
+	return e.ScrollbackFile == file || e.ScreenFile == file
+}
+
+// path is where file, as an entry names it, is.
+func (sb *scrollback) path(file string) string {
+	return filepath.Join(sb.dir, filepath.FromSlash(file))
 }
 
 // clearScreens names no screen in idx for each session a poll's captures found
@@ -339,7 +389,7 @@ func (sb *scrollback) name(idx *sessionindex.Index, captures []capture) []captur
 func (sb *scrollback) clearScreens(idx *sessionindex.Index, captures []capture) []capture {
 	var back []capture
 	for _, c := range captures {
-		if !c.screen && sb.current(idx, c) {
+		if !c.screen && sb.current(idx, c.session) {
 			idx.ClearScreen(c.session.Name)
 			back = append(back, c)
 		}
@@ -347,11 +397,11 @@ func (sb *scrollback) clearScreens(idx *sessionindex.Index, captures []capture) 
 	return back
 }
 
-// current reports whether the capture's session's entry of idx still records
-// the creation captured, with Portal still not restoring the session.
-func (sb *scrollback) current(idx *sessionindex.Index, c capture) bool {
-	e, ok := idx.Lookup(c.session.Name)
-	return ok && e.SameCreation(c.session.Created, c.session.PID) && !state.Flagged(sb.dir, c.session.Name)
+// current reports whether the entry of idx for live, a session as the saver last
+// saw it, still records its creation, with Portal still not restoring it.
+func (sb *scrollback) current(idx *sessionindex.Index, live backend.Session) bool {
+	e, ok := idx.Lookup(live.Name)
+	return ok && e.SameCreation(live.Created, live.PID) && !state.Flagged(sb.dir, live.Name)
 }
 
 // saved remembers what the index now names each named capture's file with, so
@@ -374,13 +424,40 @@ func (sb *scrollback) screensCleared(back []capture) {
 	}
 }
 
-// clean removes, at most once every cleanEvery, each file in the scrollback
-// directory that Portal names for a creation of a session and no entry of idx,
-// the index as written, names: a capture the index didn't name, or a file an
-// entry left for a later creation's. It removes too each temp file a write
-// left there abandonedAfter ago or more. Anything else there, a legacy
-// <name>.bin among it, is not the saver's to remove. It returns how many
-// files it removed.
+// naming is an index under one write of it, and the files its entries named
+// before that write, each by its name in the scrollback directory.
+type naming struct {
+	idx    *sessionindex.Index
+	before map[string]bool
+}
+
+func namingIn(idx *sessionindex.Index) naming { return naming{idx: idx, before: namedFiles(idx)} }
+
+// discard removes, once n's write has landed, each file it left no entry
+// naming: one an entry named until then, and one of captures no entry took. It
+// waits for no clean, since a kill removes only what the entry names, and by
+// then clean would keep the file as one the index has lost. It returns how many
+// it removed.
+func (sb *scrollback) discard(n naming, captures []capture) int {
+	named, unnamed := namedFiles(n.idx), maps.Clone(n.before)
+	for _, c := range captures {
+		if c.file != "" {
+			unnamed[path.Base(c.file)] = true
+		}
+	}
+	discarded := 0
+	for name := range unnamed {
+		if _, ours := state.CaptureFileSession(name); ours && !named[name] && removed(filepath.Join(state.ScrollbackDir(sb.dir), name)) {
+			discarded++
+		}
+	}
+	return discarded
+}
+
+// clean looks through the scrollback directory, at most once every cleanEvery,
+// for what discard never met, as a poll that failed leaves. It removes each
+// file there that no entry of idx, the index as written, names and that is
+// reapable, returning how many, and renews each one named.
 func (sb *scrollback) clean(idx *sessionindex.Index, at time.Time) int {
 	if !sb.cleaned.IsZero() && at.Sub(sb.cleaned) < cleanEvery {
 		return 0
@@ -398,7 +475,15 @@ func (sb *scrollback) clean(idx *sessionindex.Index, at time.Time) int {
 	named := namedFiles(idx)
 	reaped := 0
 	for _, f := range files {
-		if reapable(f, named, at) && removed(filepath.Join(dir, f.Name())) {
+		info, err := f.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		target, age := filepath.Join(dir, f.Name()), at.Sub(info.ModTime())
+		switch {
+		case named[f.Name()]:
+			renew(target, age, at)
+		case sb.reapable(f.Name(), age, idx) && removed(target):
 			reaped++
 		}
 	}
@@ -408,15 +493,36 @@ func (sb *scrollback) clean(idx *sessionindex.Index, at time.Time) int {
 	return reaped
 }
 
-func reapable(f fs.DirEntry, named map[string]bool, at time.Time) bool {
-	switch {
-	case !f.Type().IsRegular():
-		return false
-	case fileutil.IsAtomicTemp(f.Name()):
-		info, err := f.Info()
-		return err == nil && at.Sub(info.ModTime()) >= abandonedAfter
+// renew sets the time of target, a file an entry names, to at, once it is
+// renewEvery old.
+func renew(target string, age time.Duration, at time.Time) {
+	if age < renewEvery {
+		return
 	}
-	return !named[f.Name()] && state.IsSessionCaptureFile(f.Name())
+	if err := os.Chtimes(target, at, at); err != nil {
+		captureLogger.Debug("renew failed", "path", target, "error", err)
+	}
+}
+
+// reapable reports whether the file name in the scrollback directory, age old
+// and named by no entry of idx, is the saver's to remove: one Portal names for
+// a creation of a session, or a temp file a write left there, once abandoned.
+// Anything else there, a legacy <name>.bin among it, is not.
+//
+// A session's file goes at once while idx holds an entry for it, which names a
+// later creation's or none, and lostAfter on when idx holds none. One of a
+// session Portal is restoring waits as long: nothing is captured of it, so its
+// one transcript is the earlier creation's, which only the lost entry named.
+func (sb *scrollback) reapable(name string, age time.Duration, idx *sessionindex.Index) bool {
+	if fileutil.IsAtomicTemp(name) {
+		return age >= abandonedAfter
+	}
+	session, ours := state.CaptureFileSession(name)
+	if !ours {
+		return false
+	}
+	_, held := idx.Lookup(session)
+	return age >= lostAfter || held && !state.Flagged(sb.dir, session)
 }
 
 func removed(target string) bool {

@@ -199,7 +199,9 @@ Some of the remedies below end in restarting your computer. That ends everything
 
   `-L` copies the files your links point to, not the links. It can't copy the sockets in `state/runners/`, and may say so; nothing needs them. With `XDG_CONFIG_HOME` set, copy `$XDG_CONFIG_HOME/portal` instead. If you've moved any of it with a [`PORTAL_*` variable](configuration.md#where-portal-keeps-its-files), copy that too.
 
-  Then mend the file, if you can. Moving it away is the last resort. It starts Portal afresh, and loses for good all but what is running now: every other saved session, with its scrollback and resume hook, and every label. A session waiting on its resume panel loses its saved scrollback too. Portal deletes the scrollback within a minute or so, so without the copy there is no going back.
+  Then mend the file, if you can. Moving it away is the last resort. It starts Portal afresh, with what is running now and nothing else: Portal forgets every label and every other saved session, and within an hour or so can remove those sessions' resume hooks. A session waiting on its resume panel comes back without its saved scrollback if it ends before you answer it.
+
+  You have 30 days to go back, which is how long Portal keeps the scrollback of sessions it has lost. Run `portal uninstall` to stop the saver, put the mended file back in place of the new one, and run `x`. Register again any resume hook that went; your copy's `hooks.json` has them.
 
 **Portal can't start.**
 
@@ -233,7 +235,7 @@ grep -hE 'session dropped|drops-held' \
 ```
 
 - `session dropped session=<name>` names each session the saver removed because it had ended (a relabel is not a drop).
-- `drops-held` means many sessions went missing within seconds of each other, as in a crash or a zmx upgrade, and the saver kept every one of them for the next restore. That takes three or more, and at least half of those running. Any that went missing within seconds of one kept is kept too, on a line of its own if it was found later.
+- `drops-held` means many sessions went missing within seconds of each other, as in a crash or a zmx upgrade, and the saver kept every one of them for the next restore. `x <name>` brings one back now. That takes three or more, and at least half of those running. Any that went missing within seconds of one kept is kept too, on a line of its own if it was found later.
 
 ### Getting a removed command back
 

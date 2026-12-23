@@ -717,7 +717,9 @@ func Kept(ctx context.Context, entries []sessionindex.Entry, live []backend.Sess
 // marked forGood when no retry can help. A name Create refuses is never
 // tried. The session's hydrating flag goes up first, keeping the saver off it
 // until the helper has replayed its transcript, and a session whose flag can't
-// be looked for or raised is not made.
+// be looked for or raised is not made. Then the resume-pending flag it ended
+// with comes down: no bootstrap's sweep has run since for one brought back on
+// demand, and left up it would keep the saver off a session that never waits.
 func (r *run) restoreOne(ctx context.Context, e sessionindex.Entry) error {
 	if err := unmakeable(e, r.backend.ValidateName); err != nil {
 		return err
@@ -725,6 +727,7 @@ func (r *run) restoreOne(ctx context.Context, e sessionindex.Entry) error {
 	if err := r.raise(e.Name); err != nil {
 		return fmt.Errorf("raise its hydrating flag: %w", err)
 	}
+	r.lower(state.ResumePending, e.Name)
 	dir, argv := startDir(e), r.command(e)
 	s, err := r.backend.Create(ctx, e.Name, dir, argv)
 	switch {
@@ -867,9 +870,11 @@ func (r *run) restored(e sessionindex.Entry, s backend.Session, dir string) {
 	r.logger.Debug("session restored", "session", e.Name, "path", dir)
 }
 
-func (r *run) lowerHydrating(name string) {
-	if _, err := state.Hydrating.Clear(r.dir, name); err != nil {
-		r.warn("clear hydrating flag failed", name, "error", err)
+func (r *run) lowerHydrating(name string) { r.lower(state.Hydrating, name) }
+
+func (r *run) lower(flag state.SessionFlag, name string) {
+	if _, err := flag.Clear(r.dir, name); err != nil {
+		r.warn("clear "+string(flag)+" flag failed", name, "error", err)
 	}
 }
 

@@ -3,6 +3,7 @@ package saver
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -23,27 +24,30 @@ const dropAfter = 2 * time.Minute
 const DropAfterEnv = "PORTAL_TEST_DROP_AFTER"
 
 // drops judges when the entry of a session missing from the listings is
-// dropped.
+// dropped, and when it is owed a restore instead.
 type drops struct {
 	// after is dropAfter but in a test.
 	after time.Duration
 	// sightings is what the listings last said of each name.
 	sightings map[string]sighting
-	// lastJudged is when the last listing judged ended, zero for none yet.
+	// lastJudged is when the last listing judged ended, zero for none yet. One
+	// whose verdict couldn't be written is judged again.
 	lastJudged time.Time
-	// held is each entry a mass vanish keeps until it is listed again, by
-	// name, as the index recorded it when held.
-	held map[string]absence
+}
+
+// verdict names the entries one poll drops, and those of a mass vanish, which
+// it marks owed a restore.
+type verdict struct {
+	due, vanished []string
 }
 
 func newDrops() *drops {
-	return &drops{after: sandboxDropAfter(dropAfter), sightings: map[string]sighting{}, held: map[string]absence{}}
+	return &drops{after: sandboxDropAfter(dropAfter), sightings: map[string]sighting{}}
 }
 
 // seen records what the listing says of each name, even when the poll goes no
-// further: a name listed is not missing, an entry held that is listed again is
-// judged as any other, and a name no longer listed went between the two
-// listings, whenever its entry is judged.
+// further: a name listed is not missing, and one no longer listed went between
+// the two listings, whenever its entry is judged.
 func (d *drops) seen(l listing) {
 	for name, s := range d.sightings {
 		if !l.names[name] && s.gone.IsZero() {
@@ -53,27 +57,28 @@ func (d *drops) seen(l listing) {
 	}
 	for name := range l.names {
 		d.sightings[name] = sighting{shown: l.at}
-		delete(d.held, name)
 	}
 }
 
-// judge returns the names of the entries of idx, the index as read under the
-// commit lock, due to be dropped: those whose names have stayed missing since
-// a listing at least d.after before this one. It judges only the entries a
-// drop may remove, and not those held, and holds a mass vanish's instead.
-func (d *drops) judge(idx *sessionindex.Index, l listing, rule sessionindex.Rule) []string {
-	judged := d.judged(idx, l, rule)
-	missing := d.absences(judged, l)
-	d.hold(d.vanished(missing, len(judged)))
-	d.lastJudged = l.ended
+// judge gives the verdict on idx, the index as read under the commit lock: due
+// are the entries whose names have stayed missing since a listing at least
+// d.after before this one, but for a mass vanish's. It judges only the entries
+// a drop may remove.
+func (d *drops) judge(idx *sessionindex.Index, l listing, rule sessionindex.Rule) verdict {
 	d.forget(idx)
-	var due []string
+	judged := droppable(idx, l, rule)
+	missing := d.absences(judged, l)
+	vanished := d.vanished(missing, len(judged))
+	var v verdict
 	for _, a := range missing {
-		if _, held := d.held[a.entry.Name]; !held && l.at.Sub(a.gone) >= d.after {
-			due = append(due, a.entry.Name)
+		switch {
+		case vanished[a.entry.Name]:
+			v.vanished = append(v.vanished, a.entry.Name)
+		case l.at.Sub(a.gone) >= d.after:
+			v.due = append(v.due, a.entry.Name)
 		}
 	}
-	return due
+	return v
 }
 
 // absences is each of judged that l doesn't show. One whose creation no
@@ -95,63 +100,45 @@ func (d *drops) absences(judged []sessionindex.Entry, l listing) []absence {
 	return missing
 }
 
-// forget drops the sighting of each missing name idx holds no entry for. It
-// decides nothing, and only keeps sightings from growing for as long as the
-// saver runs.
+// forget drops the sighting of each missing name that says nothing of its
+// entry in idx: there is none, or it was marked owed and is no more, so its
+// session has been live since.
 func (d *drops) forget(idx *sessionindex.Index) {
 	maps.DeleteFunc(d.sightings, func(name string, s sighting) bool {
-		_, recorded := idx.Lookup(name)
-		return !recorded && !s.gone.IsZero()
+		e, recorded := idx.Lookup(name)
+		return !recorded && !s.gone.IsZero() || s.vanished && !e.Owed
 	})
 }
 
-// judged is every entry of idx a drop may remove that is not held: one
-// recording a creation of this boot, older than the listing, of a session not
-// Portal's own, and owed no restore. One that may predate the boot, or is
-// owed a restore, is kept for the next bootstrap to restore, and one created
-// since the listing was taken is newer than it. The hydrating flag plays no
-// part: the owed mark and the boot already keep every unfinished restore, and
-// a flag stuck up must not bring back a session the user closed. A held entry
-// the index no longer records with the creation it was held at is let go.
-func (d *drops) judged(idx *sessionindex.Index, l listing, rule sessionindex.Rule) []sessionindex.Entry {
-	held := map[string]absence{}
-	var judged []sessionindex.Entry
-	for _, e := range idx.Entries() {
-		h, ok := d.held[e.Name]
-		if ok && e.SameCreation(h.entry.CreatedAt, h.entry.PID) {
-			held[e.Name] = h
-			continue
-		}
-		if ok {
-			// What the listings said was of the creation held.
-			delete(d.sightings, e.Name)
-		}
-		if !backend.IsPortalOwned(e.Name) && !e.Owed && !rule.MayPredateBoot(e) && e.CreatedAt.Before(l.at.Truncate(time.Second)) {
-			judged = append(judged, e)
-		}
-	}
-	d.held = held
-	return judged
+// droppable is every entry of idx a drop may remove: one recording a creation
+// of this boot, older than the listing, of a session not Portal's own, and
+// owed no restore. One that may predate the boot, or is owed a restore, is
+// kept for a restore to bring back, and one created since the listing was
+// taken is newer than it. The hydrating flag plays no part: the owed mark and
+// the boot already keep every unfinished restore, and a flag stuck up must not
+// bring back a session the user closed.
+func droppable(idx *sessionindex.Index, l listing, rule sessionindex.Rule) []sessionindex.Entry {
+	return slices.DeleteFunc(idx.Entries(), func(e sessionindex.Entry) bool {
+		return backend.IsPortalOwned(e.Name) || e.Owed || rule.MayPredateBoot(e) || !e.CreatedAt.Before(l.at.Truncate(time.Second))
+	})
 }
 
-// hold keeps each of gone, a mass vanish's, until it is listed again.
-func (d *drops) hold(gone []absence) {
-	if len(gone) == 0 {
-		return
+// landed records that v, the verdict on l, was written, having removed
+// removed, and logs what it did.
+func (d *drops) landed(v verdict, removed []sessionindex.Entry, l listing) {
+	d.lastJudged = l.ended
+	for _, name := range v.vanished {
+		s := d.sightings[name]
+		s.vanished = true
+		d.sightings[name] = s
 	}
-	for _, a := range gone {
-		d.held[a.entry.Name] = a
+	if len(v.vanished) > 0 {
+		logger.Warn("drops-held", "op", "drops-held", "sessions", len(v.vanished),
+			"detail", fmt.Sprintf("they went missing within %s of each other, or of one kept so before, so each is owed a restore rather than dropped", vanishWithin),
+			"via", via)
 	}
-	logger.Warn("drops-held", "op", "drops-held", "sessions", len(gone),
-		"detail", fmt.Sprintf("they went missing within %s of each other, or of one already held, so this saver drops none of them until each is listed again", vanishWithin),
-		"via", via)
-}
-
-// dropped logs each entry a landed write dropped, as of the listing at at,
-// and ends its wait.
-func (d *drops) dropped(removed []sessionindex.Entry, at time.Time) {
 	for _, e := range removed {
-		logger.Info("session dropped", "session", e.Name, "detail", fmt.Sprintf("missing from every listing for %s", at.Sub(d.sightings[e.Name].gone)), "via", via)
+		logger.Info("session dropped", "session", e.Name, "detail", fmt.Sprintf("missing from every listing for %s", l.at.Sub(d.sightings[e.Name].gone)), "via", via)
 		delete(d.sightings, e.Name)
 	}
 }
@@ -159,5 +146,14 @@ func (d *drops) dropped(removed []sessionindex.Entry, at time.Time) {
 func drop(idx *sessionindex.Index, names []string) {
 	for _, name := range names {
 		idx.Remove(name)
+	}
+}
+
+// owe marks each of names, a mass vanish's, owed a restore, as a bootstrap
+// marks the sessions that ended with their saver: Portal lists it as kept, any
+// restore brings it back, and no saver drops it, this one or a later.
+func owe(idx *sessionindex.Index, names []string) {
+	for _, name := range names {
+		idx.Owe(name)
 	}
 }

@@ -100,16 +100,16 @@ func TestSessionScrollbackFile(t *testing.T) {
 	}
 }
 
-func TestIsSessionCaptureFile(t *testing.T) {
-	for what, base := range map[string]string{
-		"a creation's file":                    path.Base(scrollbackFile(t, "api-x7Kd9a", apiCreated, 4242)),
-		"a creation's screen file":             path.Base(screenFile(t, "api-x7Kd9a", apiCreated, 4242)),
-		"a creation's file to the nanosecond":  path.Base(scrollbackFile(t, "api-x7Kd9a", apiCreated.Add(500*time.Millisecond), 4242)),
-		"a name holding the stem's separators": path.Base(scrollbackFile(t, "a-b-20261104T100000Z-1", apiCreated, 0)),
+func TestCaptureFileSession(t *testing.T) {
+	for what, tc := range map[string]struct{ base, session string }{
+		"a creation's file":                    {path.Base(scrollbackFile(t, "api-x7Kd9a", apiCreated, 4242)), "api-x7Kd9a"},
+		"a creation's screen file":             {path.Base(screenFile(t, "api-x7Kd9a", apiCreated, 4242)), "api-x7Kd9a"},
+		"a creation's file to the nanosecond":  {path.Base(scrollbackFile(t, "api-x7Kd9a", apiCreated.Add(500*time.Millisecond), 4242)), "api-x7Kd9a"},
+		"a name holding the stem's separators": {path.Base(scrollbackFile(t, "a-b-20261104T100000Z-1", apiCreated, 0)), "a-b-20261104T100000Z-1"},
 	} {
-		t.Run("it recognises "+what, func(t *testing.T) {
-			if !state.IsSessionCaptureFile(base) {
-				t.Errorf("IsSessionCaptureFile(%q) = false, want true", base)
+		t.Run("it names the session of "+what, func(t *testing.T) {
+			if session, ok := state.CaptureFileSession(tc.base); !ok || session != tc.session {
+				t.Errorf("CaptureFileSession(%q) = %q, %v; want %q", tc.base, session, ok, tc.session)
 			}
 		})
 	}
@@ -128,8 +128,8 @@ func TestIsSessionCaptureFile(t *testing.T) {
 		"no name at all":                        "",
 	} {
 		t.Run("it refuses "+what, func(t *testing.T) {
-			if state.IsSessionCaptureFile(base) {
-				t.Errorf("IsSessionCaptureFile(%q) = true, want false", base)
+			if session, ok := state.CaptureFileSession(base); ok {
+				t.Errorf("CaptureFileSession(%q) = %q, want none", base, session)
 			}
 		})
 	}
