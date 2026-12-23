@@ -71,8 +71,8 @@ type Fixture struct {
 	command             []string
 	history             string
 	historyFile         string
-	// transcripts are saved transcripts by session name, which a waiting
-	// session's preview shows in place of its History.
+	// transcripts are what was saved for a session, by its name, which a
+	// waiting session's preview shows in place of its History.
 	transcripts   map[string]string
 	loadingEvents []tui.BootstrapProgressMsg
 	fatalEvent    tui.BootstrapFatalMsg
@@ -218,6 +218,8 @@ func fixtureBuilders() []func() *Fixture {
 		previewLongScrollbackFixture,
 		previewZmxHistoryFixture,
 		previewWaitingTranscriptFixture,
+		previewWaitingScreenFixture,
+		previewWaitingNothingSavedFixture,
 		loadingScreenFixture,
 		loadingErrorFixture,
 	}
@@ -1049,6 +1051,38 @@ func previewWaitingTranscriptFixture() *Fixture {
 			"ledger balanced at 48,310 entries\r\n" +
 			"$ ",
 	}
+	return fx
+}
+
+// tessera waits on its resume panel, and ran a full-screen program before the
+// reboot, so its preview is that program's last screen.
+func previewWaitingScreenFixture() *Fixture {
+	fx := previewWaitingTranscriptFixture()
+	fx.name = "preview-waiting-screen"
+	fx.transcripts = map[string]string{
+		"tessera-proxy-Vb3kQw": "\x1b[?1049h\x1b[?25l" +
+			"\x1b[7m tidewatch · harbour north                      auto 5s \x1b[0m\r\n" +
+			"\r\n" +
+			"  \x1b[1mBERTH    VESSEL            DRAUGHT   STATUS\x1b[0m\r\n" +
+			"  ├ 01     Morning Lark      4.2 m     \x1b[38;5;2mmoored\x1b[0m\r\n" +
+			"  ├ 02     Copper Finch      3.8 m     \x1b[38;5;2mmoored\x1b[0m\r\n" +
+			"  ├ 03     —                 —         free\r\n" +
+			"  └ 04     Saltmarsh Queen   6.1 m     \x1b[38;5;3mdue 18:40\x1b[0m\r\n" +
+			"\r\n" +
+			"  high water 19:12 · 5.4 m    wind SW 14 kn\r\n" +
+			"\r\n" +
+			"\x1b[7m ↑↓ berth   enter details   q quit                       \x1b[0m" +
+			"\x1b[4;3H\x1b[0m",
+	}
+	return fx
+}
+
+// tessera waits on its resume panel and nothing was saved for it, so its
+// preview says so, and never shows the panel.
+func previewWaitingNothingSavedFixture() *Fixture {
+	fx := previewWaitingTranscriptFixture()
+	fx.name = "preview-waiting-nothing-saved"
+	fx.transcripts = nil
 	return fx
 }
 

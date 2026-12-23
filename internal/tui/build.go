@@ -27,8 +27,8 @@ type Deps struct {
 	ProjectEditor ProjectEditor
 	AliasEditor   AliasEditor
 	History       HistoryReader
-	// Transcripts reads the transcript a waiting session was restored from,
-	// which its preview shows. Nil previews its History.
+	// Transcripts reads what was saved for a waiting session, which its preview
+	// shows. Nil leaves it nothing to preview.
 	Transcripts TranscriptReader
 	// PreviewRefresh is how long an open preview shows a body before it reads
 	// its session again, so it shows the session live; zero reads it once.

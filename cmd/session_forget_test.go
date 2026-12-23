@@ -39,9 +39,19 @@ func keptScrollback(t *testing.T, name string) string {
 	return file
 }
 
+// keptScreen is keptScrollback for the screen stageKept writes.
+func keptScreen(t *testing.T, name string) string {
+	t.Helper()
+	file, err := state.SessionScreenFile(name, keptCreated, 1717)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return file
+}
+
 // stageKept gives each named session everything Portal keeps beside its index
-// entry in the state directory dir: both flags, and a scrollback file, which
-// the session's entry, where it has one, records.
+// entry in the state directory dir: both flags, and a scrollback and a screen
+// file, which the session's entry, where it has one, records.
 func stageKept(t *testing.T, dir string, names ...string) {
 	t.Helper()
 	for _, name := range names {
@@ -50,16 +60,18 @@ func stageKept(t *testing.T, dir string, names ...string) {
 				t.Fatal(err)
 			}
 		}
-		file := keptScrollback(t, name)
-		path := filepath.Join(dir, filepath.FromSlash(file))
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte("transcript"), 0o600); err != nil {
-			t.Fatal(err)
+		for _, file := range []string{keptScrollback(t, name), keptScreen(t, name)} {
+			path := filepath.Join(dir, filepath.FromSlash(file))
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte("saved"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if _, err := sessionindex.Update(dir, "cli", func(idx *sessionindex.Index) error {
-			idx.SetScrollback(name, file)
+			idx.SetScrollback(name, keptScrollback(t, name))
+			idx.SetScreen(name, keptScreen(t, name))
 			return nil
 		}); err != nil {
 			t.Fatal(err)
@@ -89,8 +101,10 @@ func keptFor(t *testing.T, dir string, store *hooks.Store, name string) []string
 			kept = append(kept, string(flag))
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(keptScrollback(t, name)))); !errors.Is(err, os.ErrNotExist) {
-		kept = append(kept, "scrollback")
+	for _, saved := range []struct{ what, file string }{{"scrollback", keptScrollback(t, name)}, {"screen", keptScreen(t, name)}} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(saved.file))); !errors.Is(err, os.ErrNotExist) {
+			kept = append(kept, saved.what)
+		}
 	}
 	held, err := store.Load(hooks.ViaInternal)
 	if err != nil {
@@ -102,7 +116,7 @@ func keptFor(t *testing.T, dir string, store *hooks.Store, name string) []string
 	return kept
 }
 
-var everythingKept = []string{"hydrating", "resume-pending", "scrollback", "hook"}
+var everythingKept = []string{"hydrating", "resume-pending", "scrollback", "screen", "hook"}
 
 func assertKept(t *testing.T, dir string, store *hooks.Store, name string, want []string) {
 	t.Helper()
@@ -137,7 +151,7 @@ func TestKill_Forgets(t *testing.T) {
 		assertKept(t, dir, store, "api-x7Kd9a", nil)
 	})
 
-	t.Run("it forgets the flags and hook of a session the index holds no entry for, keeping a scrollback no entry names", func(t *testing.T) {
+	t.Run("it forgets the flags and hook of a session the index holds no entry for, keeping a scrollback and a screen no entry names", func(t *testing.T) {
 		fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"})
 		dir := stageKill(t, fake)
 		stageKept(t, dir, "api-x7Kd9a")
@@ -148,7 +162,7 @@ func TestKill_Forgets(t *testing.T) {
 			t.Fatalf("kill: %v\nstderr: %s", err, stderr)
 		}
 
-		assertKept(t, dir, store, "api-x7Kd9a", []string{"scrollback"})
+		assertKept(t, dir, store, "api-x7Kd9a", []string{"scrollback", "screen"})
 		r := sink.Records().Matching("sessions", "forget").Only(t, "forget record")
 		logtest.AssertRecord(t, r, logtest.RecordWant{Level: slog.LevelInfo, Msg: "forget", Component: "sessions", Op: "forget", Via: "cli"})
 	})
@@ -284,7 +298,8 @@ func TestClaim_KeepsAnEntryRestoreRecordedNoCreationFor(t *testing.T) {
 	assertAdopted := func(t *testing.T, dir, label string) {
 		t.Helper()
 		want := saved
-		want.Label, want.CreatedAt, want.PID, want.ScrollbackFile = label, renameCreated, renamePID, keptScrollback(t, currentSessionName)
+		want.Label, want.CreatedAt, want.PID = label, renameCreated, renamePID
+		want.ScrollbackFile, want.ScreenFile = keptScrollback(t, currentSessionName), keptScreen(t, currentSessionName)
 		want.Owed = true // its hydrating flag is up: its restore is unfinished until its helper's claim
 		if got := entryOf(t, dir, currentSessionName); !got.CreatedAt.Equal(want.CreatedAt) || !sameButCreation(got, want) {
 			t.Errorf("entry = %+v\nwant %+v", got, want)

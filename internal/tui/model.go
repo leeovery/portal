@@ -298,8 +298,8 @@ type Model struct {
 	originalBg string
 
 	history previewHistory
-	// transcripts reads the transcript a waiting session was restored from,
-	// which its preview shows; nil previews its History.
+	// transcripts reads what was saved for a waiting session, which its preview
+	// shows; nil leaves it nothing to preview.
 	transcripts TranscriptReader
 	preview     previewModel
 	// previewGen counts preview opens, so a read that lands after its preview

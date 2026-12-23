@@ -283,3 +283,52 @@ func TestAlternateScreen(t *testing.T) {
 		})
 	}
 }
+
+func TestBlank(t *testing.T) {
+	const esc = "\x1b"
+	for name, tc := range map[string]struct {
+		vt   string
+		want bool
+	}{
+		"nothing": {"", true},
+		"a screen its program has yet to draw on": {esc + "[1;1H" + esc + "[0m" + esc + "]7;file://example-host/srv/demo" + esc + "\\", true},
+		"its cwd alone, closed by BEL":            {esc + "]7;file://example-host/srv/demo\x07", true},
+		"the alternate screen, not yet drawn on":  {esc + "[?1h" + esc + "[?66h" + esc + "[?1049h" + esc + "[?25l" + esc + "[1;1H" + esc + "[0m", true},
+		"empty rows":                              {"\r\n\r\n\r\n" + esc + "[4;1H" + esc + "[0m", true},
+		"spaces and tabs":                         {"  \t \r\n  " + esc + "[2;3H" + esc + "[0m", true},
+		"spaces on a background":                  {esc + "[48;5;4m   " + esc + "[0m\r\n" + esc + "[1;1H", true},
+		"cells erased to a background":            {esc + "[44m" + esc + "[80X" + esc + "[80C" + esc + "[0m\r\n", true},
+		"a pen of direct colours":                 {esc + "[38;2;10;200;30m" + esc + "[48:2::1:2:3m", true},
+		"character sets, shifts, a saved cursor":  {esc + "(0" + esc + ")A\x0e" + esc + "~" + esc + "7" + esc + "8", true},
+		"modes, margins and keyboard flags":       {esc + "[3;20r" + esc + "[>4;2m" + esc + "[=1;1u" + esc + "[1\"q", true},
+		"a window title":                          {esc + "]2;building the 中文 docs" + esc + "\\", true},
+		"a device control string":                 {esc + "P+q544e" + esc + "\\", true},
+		"a sequence cut short":                    {esc + "[1;1", true},
+		"a string cut short":                      {esc + "]7;file://example-host/srv", true},
+		"an escape cut short":                     {esc, true},
+
+		"a single letter":                  {"x" + esc + "[1;2H" + esc + "[0m", false},
+		"a letter on the last row":         {"\r\n\r\n\r\n  x" + esc + "[4;4H" + esc + "[0m", false},
+		"a letter on the alternate screen": {esc + "[?1049h" + esc + "[31mx", false},
+		"a wide character":                 {"中", false},
+		"a combining character":            {" \u0301", false},
+		"a box-drawing character":          {esc + "[38;5;8m╭" + esc + "[0m", false},
+		"a line-drawing character set's":   {esc + "(0q" + esc + "(B", false},
+		"a hyperlink's text":               {esc + "]8;;https://example.com" + esc + "\\x" + esc + "]8;;" + esc + "\\", false},
+		"a byte that isn't UTF-8":          {"\xff", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := vtcapture.Blank([]byte(tc.vt)); got != tc.want {
+				t.Errorf("Blank(%q) = %v, want %v", tc.vt, got, tc.want)
+			}
+		})
+	}
+
+	for _, form := range captureForms {
+		t.Run("a capture with "+form.name, func(t *testing.T) {
+			if got, want := vtcapture.Blank([]byte(form.lead+form.rows+form.closer)), form.rows == ""; got != want {
+				t.Errorf("Blank = %v, want %v", got, want)
+			}
+		})
+	}
+}

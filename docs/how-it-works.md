@@ -8,7 +8,7 @@ This page explains how Portal sits on zmx: how it opens sessions, how it saves t
           x <session | glob>      ──▶  attach, or switch inside a session
           x <path | alias | zox>  ──▶  new session at the git root
 
-  SAVE    _portal-saver ──▶ save daemon ──▶ state/sessions.json + scrollback/*.bin
+  SAVE    _portal-saver ──▶ save daemon ──▶ state/sessions.json + scrollback/
                             every 5 seconds, whatever changed
 
   REBOOT  first x ──▶ start the saver ──▶ rebuild sessions ─┬─▶ cwd · scrollback
@@ -42,13 +42,15 @@ How `x` decides what to open is in [Opening a session](sessions.md#opening-a-ses
 
 A daemon in a hidden `_portal-saver` session reads zmx's sessions every 5 seconds and writes what changed under `state/`: the sessions there are, each one's working directory and, at most once a minute, its ANSI scrollback. What `state/` holds is in [Configuration](configuration.md#state).
 
+A session running a full-screen program, such as an editor, has no scrollback to read while the program is up. The daemon saves the program's last screen instead, beside the scrollback it already has. That screen is only for the picker's [preview](picker.md#scrollback-preview) of the session while it waits to resume, and goes once the program is seen closed.
+
 `_portal-saver` is a session you didn't make. It hosts the daemon, and shows in a raw `zmx list`; the picker and `xctl list` hide it.
 
 ## Bootstrap and restoration
 
 Whenever you run a command that needs your sessions, Portal checks that its save daemon is running and brings it back if it is not. In the same step it re-creates the saved sessions that are not live: after a reboot every one, and after a logout or crash that ended your sessions along with the saver, those too.
 
-- Each comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed.
+- Each comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed. A full-screen program's saved last screen isn't put back in the session.
 - Each carrying a [resume hook](resume.md) comes back holding the resume panel, which runs the command when you answer it, or, when the hook's mode resolves `eager`, fires the command outright; see [Lazy or eager](resume.md#lazy-or-eager).
 - While that runs, the picker shows its loading page.
 

@@ -15,10 +15,11 @@ var sessionsLogger = log.For("sessions")
 
 // Forget removes what Portal keeps beside each of entries, index entries as
 // they were before a write dropped them, in the state directory dir: its
-// session's hydrating and resume-pending flags, the scrollback file the entry
-// names, and the session's resume hook. Run it under the commit lock the write
-// that removed the entries, or replaced them with another creation's, held, so
-// no claim, and so no hook set, lands between the write and the forgetting.
+// session's hydrating and resume-pending flags, the scrollback and screen files
+// the entry names, and the session's resume hook. Run it under the commit lock
+// the write that removed the entries, or replaced them with another creation's,
+// held, so no claim, and so no hook set, lands between the write and the
+// forgetting.
 //
 // It takes the hooks lock but never commit.lock, so the order is commit.lock,
 // then the hooks lock. However many the entries, it waits on the hooks lock
@@ -42,7 +43,8 @@ func Forget(dir string, hookStore *hooks.Store, via string, entries ...sessionin
 		} else {
 			f.file("hydrating flag", Hydrating.path(dir, entry.Name))
 			f.file("resume-pending flag", ResumePending.path(dir, entry.Name))
-			f.scrollback(dir, entry)
+			f.named("scrollback", entry.ScrollbackFile, dir, entry, ScrollbackPath)
+			f.named("screen", entry.ScreenFile, dir, entry, ScreenPath)
 		}
 		forgets = append(forgets, f)
 	}
@@ -122,16 +124,17 @@ func (f *forgetting) file(what, path string) {
 	}
 }
 
-func (f *forgetting) scrollback(dir string, e sessionindex.Entry) {
-	if e.ScrollbackFile == "" {
+// named removes file, which e names as its what, found in dir by locate.
+func (f *forgetting) named(what, file, dir string, e sessionindex.Entry, locate func(string, sessionindex.Entry) (string, error)) {
+	if file == "" {
 		return
 	}
-	path, err := ScrollbackPath(dir, e)
+	path, err := locate(dir, e)
 	if err != nil {
-		f.kept("scrollback", err, "path", e.ScrollbackFile)
+		f.kept(what, err, "path", file)
 		return
 	}
-	f.file("scrollback", path)
+	f.file(what, path)
 }
 
 func (f *forgetting) kept(what string, err error, attrs ...any) {

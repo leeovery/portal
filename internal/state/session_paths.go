@@ -19,15 +19,25 @@ import (
 // or "..", or one holding a "/" or NUL.
 var ErrUnsafeName = errors.New("session name can't name a state file")
 
-// ErrNoCreation refuses a scrollback file for a session whose creation is not
-// known: the file is named by its creation, so another creation's never
-// stands for it.
-var ErrNoCreation = errors.New("session has no recorded creation to name its scrollback by")
+// ErrNoCreation refuses a scrollback or screen file for a session whose
+// creation is not known: the file is named by its creation, so another
+// creation's never stands for it.
+var ErrNoCreation = errors.New("session has no recorded creation to name its scrollback or screen by")
 
 // ErrForeignScrollback refuses a scrollback file an index entry names that is
 // not one SessionScrollbackFile names for the entry's session, which only a
 // hand edit makes. Nothing removes or reads it on the entry's behalf.
 var ErrForeignScrollback = errors.New("scrollback file is not one Portal names for the session")
+
+// ErrForeignScreen is ErrForeignScrollback for the screen file an entry names,
+// one SessionScreenFile doesn't name for its session.
+var ErrForeignScreen = errors.New("screen file is not one Portal names for the session")
+
+// What the names of a creation's two files in the scrollback directory end in.
+const (
+	scrollbackSuffix = ".bin"
+	screenSuffix     = ".screen"
+)
 
 // stemHashLen is how many hex digits of the name's hash a file stem carries.
 const stemHashLen = 12
@@ -79,6 +89,17 @@ func nameOfStem(stem string) (string, bool) {
 // is not a single path element is refused with ErrUnsafeName, and a zero
 // creation with ErrNoCreation.
 func SessionScrollbackFile(name string, created time.Time, pid int) (string, error) {
+	return creationFile(name, created, pid, scrollbackSuffix)
+}
+
+// SessionScreenFile is the file an index entry records for the last screen of
+// a full-screen program the session's creation ran: SessionScrollbackFile's
+// name for that creation, ending .screen, refused as it is.
+func SessionScreenFile(name string, created time.Time, pid int) (string, error) {
+	return creationFile(name, created, pid, screenSuffix)
+}
+
+func creationFile(name string, created time.Time, pid int, suffix string) (string, error) {
 	if err := checkFileName(name); err != nil {
 		return "", err
 	}
@@ -86,7 +107,7 @@ func SessionScrollbackFile(name string, created time.Time, pid int) (string, err
 		return "", fmt.Errorf("%w: %q", ErrNoCreation, name)
 	}
 	creation := created.UTC().Format(creationLayout) + "-" + strconv.Itoa(pid)
-	return path.Join(scrollbackSubdir, fileStem(name)+"-"+creation+".bin"), nil
+	return path.Join(scrollbackSubdir, fileStem(name)+"-"+creation+suffix), nil
 }
 
 const creationLayout = "20060102T150405.999999999Z"
@@ -96,39 +117,52 @@ const creationLayout = "20060102T150405.999999999Z"
 // SessionScrollbackFile names for no creation of e's session, and an entry
 // recording none.
 func ScrollbackPath(dir string, e sessionindex.Entry) (string, error) {
-	if err := checkFileName(e.Name); err != nil {
+	return creationPath(dir, e.Name, e.ScrollbackFile, scrollbackSuffix, ErrForeignScrollback)
+}
+
+// ScreenPath is ScrollbackPath for the screen e records, refusing, with
+// ErrForeignScreen, a file SessionScreenFile names for no creation of e's
+// session, and an entry recording none.
+func ScreenPath(dir string, e sessionindex.Entry) (string, error) {
+	return creationPath(dir, e.Name, e.ScreenFile, screenSuffix, ErrForeignScreen)
+}
+
+func creationPath(dir, name, file, suffix string, foreign error) (string, error) {
+	if err := checkFileName(name); err != nil {
 		return "", err
 	}
-	base, ok := strings.CutPrefix(e.ScrollbackFile, scrollbackSubdir+"/")
-	if !ok || checkFileName(base) != nil || !namesCreation(base, fileStem(e.Name)) {
-		return "", fmt.Errorf("%w: %q for %q", ErrForeignScrollback, e.ScrollbackFile, e.Name)
+	base, ok := strings.CutPrefix(file, scrollbackSubdir+"/")
+	if !ok || checkFileName(base) != nil || !namesCreation(base, fileStem(name), suffix) {
+		return "", fmt.Errorf("%w: %q for %q", foreign, file, name)
 	}
 	return filepath.Join(dir, scrollbackSubdir, base), nil
 }
 
-// IsSessionScrollbackFile reports whether base, a file name in the scrollback
-// directory, is one SessionScrollbackFile names for some creation of some
-// session. A legacy <name>.bin is not one, nor is anything else.
-func IsSessionScrollbackFile(base string) bool {
+// IsSessionCaptureFile reports whether base, a file name in the scrollback
+// directory, is one SessionScrollbackFile or SessionScreenFile names for some
+// creation of some session. A legacy <name>.bin is not one, nor is anything
+// else.
+func IsSessionCaptureFile(base string) bool {
 	for i := range len(base) {
 		if base[i] != '-' {
 			continue
 		}
-		if _, ok := nameOfStem(base[:i]); ok && namesCreation(base, base[:i]) {
+		stem := base[:i]
+		if _, ok := nameOfStem(stem); ok && (namesCreation(base, stem, scrollbackSuffix) || namesCreation(base, stem, screenSuffix)) {
 			return true
 		}
 	}
 	return false
 }
 
-// namesCreation reports whether base is the scrollback file name
-// SessionScrollbackFile gives some creation of the session whose stem is stem.
-func namesCreation(base, stem string) bool {
+// namesCreation reports whether base is the file name creationFile gives, with
+// suffix, some creation of the session whose stem is stem.
+func namesCreation(base, stem, suffix string) bool {
 	rest, ok := strings.CutPrefix(base, stem+"-")
 	if !ok {
 		return false
 	}
-	rest, ok = strings.CutSuffix(rest, ".bin")
+	rest, ok = strings.CutSuffix(rest, suffix)
 	at, pid, cut := strings.Cut(rest, "-")
 	if !ok || !cut {
 		return false

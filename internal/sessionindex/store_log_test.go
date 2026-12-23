@@ -49,7 +49,7 @@ func unwritableStateDir(t *testing.T) string {
 func TestUpdate_Logging(t *testing.T) {
 	t.Run("each landed change logs at INFO under its own op with via", func(t *testing.T) {
 		dir := t.TempDir()
-		writeIndex(t, dir, `{"version":2,"sessions":[{"name":"a","label":"Old"},{"name":"b"},{"name":"e","created_at":"2026-11-02T08:00:00Z"},{"name":"f","label":"F"},{"name":"g"}]}`)
+		writeIndex(t, dir, `{"version":2,"sessions":[{"name":"a","label":"Old"},{"name":"b"},{"name":"e","created_at":"2026-11-02T08:00:00Z"},{"name":"f","label":"F"},{"name":"g","screen_file":"scrollback/g.screen"}]}`)
 		sink := logtest.Install(t)
 
 		_, err := sessionindex.Update(dir, "tui", func(idx *sessionindex.Index) error {
@@ -60,6 +60,8 @@ func TestUpdate_Logging(t *testing.T) {
 			claimFor(t, idx, "f", "/f", liveCreation, 4242)
 			idx.Restored(sessionindex.Entry{Name: "e", CreatedAt: time.Date(2026, 11, 2, 8, 0, 0, 0, time.UTC)}, time.Date(2026, 11, 4, 9, 0, 0, 0, time.UTC), 4242)
 			idx.SetScrollback("e", "scrollback/e.bin")
+			idx.SetScreen("e", "scrollback/e.screen")
+			idx.ClearScreen("g")
 			idx.RecordCwd("e", "/work/e")
 			idx.Owe("g")
 			return nil
@@ -78,6 +80,8 @@ func TestUpdate_Logging(t *testing.T) {
 			{"adopt", "f", "2026-11-04T10:00:00Z", slog.LevelInfo},
 			{"restored", "e", "2026-11-04T09:00:00Z", slog.LevelInfo},
 			{"set-scrollback", "e", "scrollback/e.bin", slog.LevelInfo},
+			{"set-screen", "e", "scrollback/e.screen", slog.LevelInfo},
+			{"clear-screen", "g", "", slog.LevelInfo},
 			{"record-cwd", "e", "/work/e", slog.LevelDebug},
 			{"set-owed", "g", "", slog.LevelInfo},
 		} {
@@ -216,9 +220,9 @@ func TestUpdate_Logging(t *testing.T) {
 		})
 	}
 
-	t.Run("a claim replacing an earlier creation's entry logs replace, naming the label and scrollback it dropped", func(t *testing.T) {
+	t.Run("a claim replacing an earlier creation's entry logs replace, naming the label, scrollback and screen it dropped", func(t *testing.T) {
 		dir := t.TempDir()
-		writeIndex(t, dir, `{"version":2,"sessions":[{"name":"a","label":"Old work","dir":"/old","created_at":"2026-11-04T09:00:00Z","scrollback_file":"scrollback/a.bin"}]}`)
+		writeIndex(t, dir, `{"version":2,"sessions":[{"name":"a","label":"Old work","dir":"/old","created_at":"2026-11-04T09:00:00Z","scrollback_file":"scrollback/a.bin","screen_file":"scrollback/a.screen"}]}`)
 		sink := logtest.Install(t)
 
 		if _, err := sessionindex.Update(dir, "cli", func(idx *sessionindex.Index) error {
@@ -230,7 +234,7 @@ func TestUpdate_Logging(t *testing.T) {
 		rec := sink.Records().Matching("sessions", "replace").Only(t, "replace record")
 		logtest.AssertRecord(t, rec, logtest.RecordWant{Level: slog.LevelInfo, Msg: "replace", Component: "sessions", Op: "replace", Via: "cli"})
 		detail := rec.AttrString(t, "detail")
-		for _, want := range []string{"earlier creation", "2026-11-04T09:00:00Z", `"Old work"`, `"scrollback/a.bin"`} {
+		for _, want := range []string{"earlier creation", "2026-11-04T09:00:00Z", `"Old work"`, `"scrollback/a.bin"`, `"scrollback/a.screen"`} {
 			if !strings.Contains(detail, want) {
 				t.Errorf("detail = %q, want it to name %s", detail, want)
 			}

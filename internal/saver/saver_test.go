@@ -235,7 +235,7 @@ func TestPoll_ClaimsAnsweringSessions(t *testing.T) {
 			stage: func(w *world) { w.raise(state.ResumePending, "api") },
 		},
 	} {
-		t.Run(tc.name+" is adopted, keeping its label and dirs", func(t *testing.T) {
+		t.Run(tc.name+" is adopted, keeping its label, dirs, scrollback and screen", func(t *testing.T) {
 			w := newWorld(t)
 			api := w.live("api", 1)
 			held := tc.held(w)
@@ -262,6 +262,7 @@ func TestPoll_ClaimsAnsweringSessions(t *testing.T) {
 		earlier := labelled(w.thisBoot(0), 1717)
 		w.seed(earlier)
 		w.write(earlier.ScrollbackFile, "the earlier creation's")
+		w.write(earlier.ScreenFile, "the earlier creation's")
 
 		w.poll()
 
@@ -272,6 +273,9 @@ func TestPoll_ClaimsAnsweringSessions(t *testing.T) {
 		}
 		if _, ok := w.read(earlier.ScrollbackFile); ok {
 			t.Error("the earlier creation's scrollback is kept, want it forgotten")
+		}
+		if _, ok := w.read(earlier.ScreenFile); ok {
+			t.Error("the earlier creation's screen is kept, want it forgotten")
 		}
 		if keys := hookKeys(t, store); len(keys) != 0 {
 			t.Errorf("hooks = %v, want the earlier creation's forgotten", keys)
@@ -507,6 +511,7 @@ func labelled(at time.Time, pid int) sessionindex.Entry {
 	e := sessionindex.Entry{Name: "api", Label: "API work", Dir: "/minted", Cwd: "/was/here", CreatedAt: at, PID: pid}
 	if !at.IsZero() {
 		e.ScrollbackFile, _ = state.SessionScrollbackFile("api", at, pid)
+		e.ScreenFile, _ = state.SessionScreenFile("api", at, pid)
 	}
 	return e
 }

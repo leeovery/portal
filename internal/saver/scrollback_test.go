@@ -128,10 +128,10 @@ func TestPoll_CapturesScrollback(t *testing.T) {
 	})
 
 	for _, flag := range []state.SessionFlag{state.Hydrating, state.ResumePending} {
-		t.Run("a session flagged "+string(flag)+" is not captured until the flag goes", func(t *testing.T) {
+		t.Run("a session flagged "+string(flag)+" is not captured until the poll after the one that finds the flag gone", func(t *testing.T) {
 			w := newWorld(t)
 			api := w.live("api", 1)
-			w.fake.SetHistory("api", []byte("the panel"))
+			w.fake.SetHistory("api", []byte(panel))
 			w.raise(flag, "api")
 
 			w.poll()
@@ -142,11 +142,21 @@ func TestPoll_CapturesScrollback(t *testing.T) {
 				t.Errorf("ScrollbackFile = %q, want none", got.ScrollbackFile)
 			}
 
+			// The flag goes with the panel still on the screen.
 			w.lower(flag, "api")
+			mark := w.mark()
 			w.after(5 * time.Second)
-			if _, ok := w.read(scrollbackFile(t, api)); !ok {
-				t.Error("no scrollback once the flag went, want it captured")
+			if calls := w.calls(backendtest.OpHistory, mark); len(calls) != 0 {
+				t.Errorf("History asked %+v by the first poll to find the flag gone, want nothing", calls)
 			}
+			assertSaved(w, api, "", "")
+			if _, ok := w.read(screenFile(t, api)); ok {
+				t.Error("the panel was written, want nothing")
+			}
+
+			w.fake.SetHistory("api", []byte("the session's own"))
+			w.after(5 * time.Second)
+			assertSaved(w, api, "the session's own", "")
 		})
 	}
 
@@ -271,83 +281,315 @@ func TestPoll_CapturesScrollback(t *testing.T) {
 // vim set, the alternate screen among them, then that screen alone.
 const inVim = "\x1b[?1h\x1b[?66h\x1b[?1049halt line\r\n\x1b[0m\x1b[38;5;12m~\x1b[0m\x1b[2;1H\x1b[0m"
 
-func TestPoll_NeverSavesTheAlternateScreen(t *testing.T) {
-	t.Run("a history of the alternate screen keeps the transcript the index names, skipped at DEBUG", func(t *testing.T) {
+// panel is a history as zmx gives it for a session on its resume panel.
+const panel = "\x1b[?1049h\x1b[?25lresume panel\x1b[1;1H\x1b[0m"
+
+// undrawn is a history as zmx gives it for a session whose program has yet to
+// draw anything.
+const undrawn = "\x1b[1;1H\x1b[0m\x1b]7;file://example-host/srv/api\x1b\\"
+
+// stageInVim is stageCaptured's api on its main screen, then in vim a minute
+// later, so its entry names a transcript and a screen.
+func stageInVim(w *world) backend.Session {
+	w.t.Helper()
+	api := stageCaptured(w, "the main screen")
+	w.fake.SetHistory("api", []byte(inVim))
+	w.after(time.Minute)
+	assertSaved(w, api, "the main screen", inVim)
+	return api
+}
+
+// assertSaved fails unless s's entry names its creation's transcript, holding
+// transcript, and its screen, holding screen: none of either when it is empty.
+func assertSaved(w *world, s backend.Session, transcript, screen string) {
+	w.t.Helper()
+	e, _ := w.entry(s.Name)
+	for _, saved := range []struct{ what, named, file, want string }{
+		{"scrollback", e.ScrollbackFile, scrollbackFile(w.t, s), transcript},
+		{"screen", e.ScreenFile, screenFile(w.t, s), screen},
+	} {
+		if saved.want == "" {
+			if saved.named != "" {
+				w.t.Errorf("%s names the %s %q, want none", s.Name, saved.what, saved.named)
+			}
+			continue
+		}
+		if saved.named != saved.file {
+			w.t.Errorf("%s names the %s %q, want %q", s.Name, saved.what, saved.named, saved.file)
+		}
+		if got, _ := w.read(saved.file); got != saved.want {
+			w.t.Errorf("%s's %s = %q, want %q", s.Name, saved.what, got, saved.want)
+		}
+	}
+}
+
+func TestPoll_SavesTheAlternateScreenApart(t *testing.T) {
+	t.Run("it goes to the creation's screen file, 0600, the transcript untouched", func(t *testing.T) {
 		w := newWorld(t)
 		api := stageCaptured(w, "the main screen")
-		file := scrollbackFile(t, api)
 		w.fake.SetHistory("api", []byte(inVim))
-		sink := logtest.Install(t)
 
 		got := w.after(time.Minute)
 
-		if text, _ := w.read(file); text != "the main screen" {
-			t.Errorf("scrollback = %q, want the main screen's transcript kept", text)
+		assertSaved(w, api, "the main screen", inVim)
+		if got.Captured != 1 {
+			t.Errorf("Captured = %d, want the screen", got.Captured)
 		}
-		if e, _ := w.entry("api"); e.ScrollbackFile != file {
-			t.Errorf("ScrollbackFile = %q, want it still naming %q", e.ScrollbackFile, file)
-		}
-		if got.Captured != 0 {
-			t.Errorf("Captured = %d, want none", got.Captured)
-		}
-		rec := sink.Records().Matching("capture", "capture skipped").AtExactLevel(slog.LevelDebug).Only(t, "the alternate screen's skip")
-		if name := rec.AttrString(t, "session"); name != "api" {
-			t.Errorf("capture skipped session = %q, want api", name)
-		}
-		if err := rec.AttrString(t, "error"); !strings.Contains(err, "alternate screen") {
-			t.Errorf("capture skipped error = %q, want it saying the session is on the alternate screen", err)
+		if info, err := os.Stat(w.path(screenFile(t, api))); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("screen file = %v, %v; want it 0600", info, err)
 		}
 	})
 
-	t.Run("the skip waits a minute like any other ask, then the main screen is saved once the session is back on it", func(t *testing.T) {
+	t.Run("a session never seen on its main screen names a screen and no scrollback", func(t *testing.T) {
 		w := newWorld(t)
-		api := stageCaptured(w, "the main screen")
-		w.fake.SetHistory("api", []byte(inVim))
-		w.after(time.Minute)
-		w.fake.SetHistory("api", []byte("back on the main screen"))
+
+		api := stageCaptured(w, inVim)
+
+		assertSaved(w, api, "", inVim)
+	})
+
+	t.Run("it is asked for once a minute, by the one History, and written only when changed", func(t *testing.T) {
+		w := newWorld(t)
+		api := stageInVim(w)
+		w.write(screenFile(t, api), "marker")
 
 		mark := w.mark()
 		w.after(59 * time.Second)
 		if calls := w.calls(backendtest.OpHistory, mark); len(calls) != 0 {
-			t.Errorf("History asked %+v within a minute of the skip, want nothing", calls)
+			t.Errorf("History asked %+v within a minute, want nothing", calls)
 		}
+		if got := w.after(time.Second); got.Captured != 0 {
+			t.Errorf("Captured = %d, want none for a screen unchanged", got.Captured)
+		}
+		if calls := w.calls(backendtest.OpHistory, mark); len(calls) != 1 {
+			t.Errorf("History asked %d times a minute on, want once", len(calls))
+		}
+		assertSaved(w, api, "the main screen", "marker")
 
-		w.after(time.Second)
-		if text, _ := w.read(scrollbackFile(t, api)); text != "back on the main screen" {
-			t.Errorf("scrollback a minute on = %q, want the main screen saved", text)
+		w.fake.SetHistory("api", []byte(inVim+"later"))
+		w.after(time.Minute)
+		assertSaved(w, api, "the main screen", inVim+"later")
+	})
+
+	t.Run("a flag raised since the capture leaves it unnamed, and removed", func(t *testing.T) {
+		w := newWorld(t)
+		api := w.live("api", 1)
+		w.fake.SetHistory("api", []byte(inVim))
+		w.race.afterHistory = func(string) { w.raise(state.ResumePending, "api") }
+
+		w.poll()
+
+		assertSaved(w, api, "", "")
+		if _, ok := w.read(screenFile(t, api)); ok {
+			t.Error("the screen no entry names is kept, want it removed")
 		}
 	})
 
-	t.Run("the skip records no hash: back on the screen the index named, nothing is written", func(t *testing.T) {
+	t.Run("a creation changed since the capture leaves it unnamed", func(t *testing.T) {
 		w := newWorld(t)
-		api := stageCaptured(w, "the main screen")
-		file := scrollbackFile(t, api)
+		stageCaptured(w, "first")
 		w.fake.SetHistory("api", []byte(inVim))
+		var minted backend.Session
+		w.race.afterHistory = func(string) {
+			w.fake.Remove("api")
+			minted = w.mint("api")
+		}
+
 		w.after(time.Minute)
-		w.write(file, "marker")
+
+		assertSaved(w, minted, "", "")
+	})
+}
+
+// A write the index didn't name leaves the file holding what the index never
+// named, so what it held before is written again, not taken as saved.
+func TestPoll_WritesAgainWhatAnUnnamedWriteReplaced(t *testing.T) {
+	for name, screens := range map[string][2]string{
+		"a transcript": {"the main screen", "a later main screen"},
+		"a screen":     {inVim, inVim + "later"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			api := stageCaptured(w, screens[0])
+			index, err := os.ReadFile(sessionindex.Path(w.dir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			w.fake.SetHistory("api", []byte(screens[1]))
+			w.write("sessions.json", "not an index")
+			w.clock.at = w.clock.at.Add(time.Minute)
+			if _, err := w.saver.Poll(t.Context()); err == nil {
+				t.Fatal("Poll succeeded, want the unreadable index's failure")
+			}
+			w.write("sessions.json", string(index))
+			w.fake.SetHistory("api", []byte(screens[0]))
+
+			w.after(time.Minute)
+
+			if screens[0] == inVim {
+				assertSaved(w, api, "", screens[0])
+			} else {
+				assertSaved(w, api, screens[0], "")
+			}
+		})
+	}
+}
+
+// api is saved before this boot in a full-screen program, then restored: its
+// entry keeps the earlier creation's screen until the live one gives its own.
+func TestPoll_KeepsTheSavedScreenAcrossARestore(t *testing.T) {
+	restored := func(t *testing.T) (w *world, saved sessionindex.Entry, api backend.Session) {
+		w = newWorld(t)
+		saved = labelled(w.beforeBoot(), 1717)
+		w.seed(saved)
+		w.write(saved.ScrollbackFile, "the main screen")
+		w.write(saved.ScreenFile, inVim)
+		api = w.live("api", 1)
+		w.fake.SetHistory("api", []byte(panel))
+		w.raise(state.ResumePending, "api")
+
+		w.poll()
+		w.after(time.Minute)
+
+		got, _ := w.entry("api")
+		if !got.CreatedAt.Equal(api.Created) || got.ScreenFile != saved.ScreenFile || got.ScrollbackFile != saved.ScrollbackFile {
+			t.Fatalf("api = %+v, want the live creation adopted, naming what was saved", got)
+		}
+		if screen, _ := w.read(saved.ScreenFile); screen != inVim {
+			t.Fatalf("the saved screen = %q while the session waits, want it kept", screen)
+		}
+		w.lower(state.ResumePending, "api")
+		w.after(5 * time.Second)
+		return w, saved, api
+	}
+	assertGone := func(t *testing.T, w *world, file string) {
+		t.Helper()
+		w.after(time.Minute)
+		if _, ok := w.read(file); ok {
+			t.Error("the earlier creation's screen, which no entry names, is kept, want it removed")
+		}
+	}
+
+	t.Run("the live creation's first screen takes its place", func(t *testing.T) {
+		w, saved, api := restored(t)
+		w.fake.SetHistory("api", []byte(inVim+"since"))
+
+		w.after(5 * time.Second)
+
+		if got, _ := w.entry("api"); got.ScreenFile != screenFile(t, api) || got.ScrollbackFile != saved.ScrollbackFile {
+			t.Errorf("api = %+v, want its own screen named beside the saved transcript", got)
+		}
+		if screen, _ := w.read(screenFile(t, api)); screen != inVim+"since" {
+			t.Errorf("screen = %q, want the live creation's", screen)
+		}
+		assertGone(t, w, saved.ScreenFile)
+	})
+
+	t.Run("its main screen clears it", func(t *testing.T) {
+		w, saved, api := restored(t)
+		w.fake.SetHistory("api", []byte("a shell"))
+
+		w.after(5 * time.Second)
+
+		assertSaved(w, api, "a shell", "")
+		assertGone(t, w, saved.ScreenFile)
+	})
+}
+
+func TestPoll_ClearsTheScreenOfASessionBackOnItsMainScreen(t *testing.T) {
+	for name, main := range map[string]string{
+		"its history unchanged since it was saved, and so not written again": "the main screen",
+		"its history changed": "back on the main screen",
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			api := stageInVim(w)
+			w.fake.SetHistory("api", []byte(main))
+
+			w.after(time.Minute)
+
+			assertSaved(w, api, main, "")
+			if _, ok := w.read(screenFile(t, api)); ok {
+				t.Error("the screen no entry names is kept, want it removed")
+			}
+		})
+	}
+
+	t.Run("a transcript already saved is not written again", func(t *testing.T) {
+		w := newWorld(t)
+		api := stageInVim(w)
+		w.write(scrollbackFile(t, api), "marker")
 		w.fake.SetHistory("api", []byte("the main screen"))
 
-		w.after(time.Minute)
-
-		if text, _ := w.read(file); text != "marker" {
-			t.Errorf("scrollback = %q, want the named transcript not written again", text)
-		}
-	})
-
-	t.Run("the final flush skips it too", func(t *testing.T) {
-		w := newWorld(t)
-		api := stageCaptured(w, "the main screen")
-		w.fake.SetHistory("api", []byte(inVim))
-
-		got := w.flush(t.Context())
-
-		if text, _ := w.read(scrollbackFile(t, api)); text != "the main screen" {
-			t.Errorf("scrollback = %q, want the main screen's transcript kept", text)
-		}
-		if got.Captured != 0 {
+		if got := w.after(time.Minute); got.Captured != 0 {
 			t.Errorf("Captured = %d, want none", got.Captured)
 		}
+
+		assertSaved(w, api, "marker", "")
 	})
+
+	t.Run("the same screen is saved again once the program is back", func(t *testing.T) {
+		w := newWorld(t)
+		api := stageInVim(w)
+		w.fake.SetHistory("api", []byte("the main screen"))
+		w.after(time.Minute)
+		w.fake.SetHistory("api", []byte(inVim))
+
+		w.after(time.Minute)
+
+		assertSaved(w, api, "the main screen", inVim)
+	})
+
+	t.Run("a session flagged since the capture keeps its screen", func(t *testing.T) {
+		w := newWorld(t)
+		api := stageInVim(w)
+		w.fake.SetHistory("api", []byte("the main screen"))
+		w.race.afterHistory = func(string) { w.raise(state.ResumePending, "api") }
+
+		w.after(time.Minute)
+
+		assertSaved(w, api, "the main screen", inVim)
+	})
+
+	t.Run("a capture that fails changes neither", func(t *testing.T) {
+		w := newWorld(t)
+		api := stageInVim(w)
+		w.fake.Fail(backendtest.OpHistory, errors.New("socket closed"))
+
+		w.after(time.Minute)
+
+		assertSaved(w, api, "the main screen", inVim)
+	})
+}
+
+func TestPoll_SavesNoBlankCapture(t *testing.T) {
+	for name, blank := range map[string]string{
+		"a blank main screen":      undrawn,
+		"a blank alternate screen": "\x1b[?1049h" + undrawn,
+	} {
+		t.Run(name+" is skipped at DEBUG, saving nothing", func(t *testing.T) {
+			w := newWorld(t)
+			sink := logtest.Install(t)
+
+			api := stageCaptured(w, blank)
+
+			assertSaved(w, api, "", "")
+			rec := sink.Records().Matching("capture", "capture skipped").AtExactLevel(slog.LevelDebug).Only(t, "the blank screen's skip")
+			if err := rec.AttrString(t, "error"); !strings.Contains(err, "blank") {
+				t.Errorf("capture skipped error = %q, want it saying the screen is blank", err)
+			}
+		})
+
+		t.Run(name+" replaces neither the transcript nor the screen saved, nor clears the screen", func(t *testing.T) {
+			w := newWorld(t)
+			api := stageInVim(w)
+			w.fake.SetHistory("api", []byte(blank))
+
+			w.after(time.Minute)
+
+			assertSaved(w, api, "the main screen", inVim)
+		})
+	}
 }
 
 func TestPoll_StartsNoCaptureOnceItsBudgetIsSpent(t *testing.T) {
@@ -478,10 +720,14 @@ func TestPoll_RemovesScrollbackNoEntryNames(t *testing.T) {
 		w := newWorld(t)
 		api := w.live("api", 1)
 		named := scrollbackFile(t, api)
-		w.seed(sessionindex.Entry{Name: "api", CreatedAt: api.Created, PID: api.PID, ScrollbackFile: named})
+		w.seed(sessionindex.Entry{Name: "api", CreatedAt: api.Created, PID: api.PID, ScrollbackFile: named, ScreenFile: screenFile(t, api)})
 		w.write(named, "api's")
-		stray := scrollbackFile(t, backend.Session{Name: "stray", Created: w.thisBoot(5), PID: 4005})
-		w.write(stray, "nobody's")
+		w.write(screenFile(t, api), "api's")
+		gone := backend.Session{Name: "stray", Created: w.thisBoot(5), PID: 4005}
+		strays := []string{scrollbackFile(t, gone), screenFile(t, gone)}
+		for _, stray := range strays {
+			w.write(stray, "nobody's")
+		}
 		left := []string{
 			"scrollback/api.bin",
 			"scrollback/notes.txt",
@@ -500,10 +746,12 @@ func TestPoll_RemovesScrollbackNoEntryNames(t *testing.T) {
 
 		w.poll()
 
-		if _, ok := w.read(stray); ok {
-			t.Error("the file no entry names is kept, want it removed")
+		for _, stray := range strays {
+			if _, ok := w.read(stray); ok {
+				t.Errorf("%s, which no entry names, is kept, want it removed", stray)
+			}
 		}
-		for _, rel := range append([]string{named}, left...) {
+		for _, rel := range append([]string{named, screenFile(t, api)}, left...) {
 			if _, err := os.Lstat(filepath.Join(w.dir, filepath.FromSlash(rel))); err != nil {
 				t.Errorf("%s: %v, want it left", rel, err)
 			}
@@ -590,6 +838,7 @@ func TestPoll_RemovesScrollbackNoEntryNames(t *testing.T) {
 		}
 
 		w.lower(state.Hydrating, "api")
+		w.after(5 * time.Second)
 		w.after(5 * time.Second)
 		if got, _ := w.entry("api"); got.ScrollbackFile != scrollbackFile(t, api) {
 			t.Errorf("ScrollbackFile = %q, want the live creation's own", got.ScrollbackFile)
