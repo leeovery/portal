@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"errors"
+	"io/fs"
 	"strings"
 
 	"charm.land/bubbles/v2/list"
 	"charm.land/lipgloss/v2"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -19,6 +22,22 @@ const emptyProjectsGlyph = "▌ ▌ ▌"
 const emptyProjectsMessage = "No projects yet"
 
 const emptyProjectsHint = "Press n to start one in the current directory · x for sessions"
+
+const projectsUnreadMessage = "Portal can't read projects.json"
+
+const projectsMalformedHint = "It isn't valid JSON, and Portal leaves it alone until it is"
+
+// projectsFaultHint is why the projects could not be read. A path error's own
+// text leads with a path that can outrun the page, so only its cause is said.
+func projectsFaultHint(err error) string {
+	if errors.Is(err, project.ErrMalformed) {
+		return projectsMalformedHint
+	}
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return pathErr.Err.Error()
+	}
+	return err.Error()
+}
 
 func renderEmptyStateBody(glyph, message, hint string, width, height int, th theme.Theme, colourless bool) string {
 	w := headerWidthOrFallback(width)
@@ -47,6 +66,22 @@ func (m Model) projectListEmpty() bool {
 		return false
 	}
 	return len(m.projectList.VisibleItems()) == 0
+}
+
+// emptyProjectsText is what a Projects page with no rows says in their place,
+// ok false when it says nothing. The guidance is left out while a command is
+// pending, when the user is being asked to pick a project; a fault never is.
+func (m Model) emptyProjectsText() (message, hint string, ok bool) {
+	switch {
+	case !m.projectListEmpty():
+		return "", "", false
+	case m.projectsErr != nil:
+		return projectsUnreadMessage, projectsFaultHint(m.projectsErr), true
+	case m.commandPending:
+		return "", "", false
+	default:
+		return emptyProjectsMessage, emptyProjectsHint, true
+	}
 }
 
 // The body renders at the list body's own height, so the composed view height

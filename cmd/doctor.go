@@ -665,19 +665,31 @@ func staleHooksNotEvaluable(name string, reason hooksweep.Reason) checkResult {
 	return checkResult{name: name, status: checkNotEvaluable, detail: notEvaluableDetails[reason]}
 }
 
-// projectStoreReadStandDownPhrase words a projects.json the check could not
-// read. It is declared rather than written at each branch that renders it, so
-// a re-wording moves them together.
-const projectStoreReadStandDownPhrase = "could not read projects.json"
+// The phrases of a projects.json that could not be read or parsed.
+const (
+	projectsReadPhrase      = "could not read projects.json"
+	projectsMalformedPhrase = "projects.json holds malformed JSON"
+)
 
+func projectsFailurePhrase(err error) string {
+	if errors.Is(err, project.ErrMalformed) {
+		return projectsMalformedPhrase
+	}
+	return projectsReadPhrase
+}
+
+// checkStaleProjects counts the projects a prune would remove, removing none. A
+// projects.json that can't be read or doesn't parse is a defect, so it fails
+// here as itself, as hooks.json does: until it is mended Portal records no
+// project. With no store the file could not be located, so nothing was judged.
 func checkStaleProjects(store *project.Store) checkResult {
 	const name = "stale projects"
 	if store == nil {
-		return checkResult{name: name, status: checkNotEvaluable, detail: projectStoreReadStandDownPhrase}
+		return checkResult{name: name, status: checkNotEvaluable, detail: projectsReadPhrase}
 	}
 	stale, err := store.StaleEntries()
 	if err != nil {
-		return checkResult{name: name, status: checkNotEvaluable, detail: projectStoreReadStandDownPhrase}
+		return checkResult{name: name, status: checkFail, detail: projectsFailurePhrase(err)}
 	}
 	if len(stale) > 0 {
 		return checkResult{name: name, status: checkFail, detail: pluralCount(len(stale), "stale project", "stale projects")}

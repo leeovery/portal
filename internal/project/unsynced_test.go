@@ -17,7 +17,7 @@ func TestMutationLandsThoughTheDirectorySyncFails(t *testing.T) {
 	fileutil.FailDirSyncForTest(t, syscall.EIO)
 	sink := logtest.Install(t)
 
-	if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+	if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 		t.Fatalf("Upsert = %v, want the landed write to succeed", err)
 	}
 

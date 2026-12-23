@@ -42,8 +42,10 @@ type GitResolver interface {
 	Resolve(dir string) (string, error)
 }
 
+// ProjectStore remembers the projects sessions are made in. Upsert returns the
+// name the project goes by, valid whatever its error, and logs its own failure.
 type ProjectStore interface {
-	Upsert(path, name, via string) error
+	Upsert(path, name, via string) (string, error)
 }
 
 // Backend is what minting needs of the session backend.
@@ -85,16 +87,15 @@ func NewSessionCreator(git GitResolver, store ProjectStore, b Backend, gen IDGen
 }
 
 // Create makes a detached session at dir's git root, registered as a project,
-// named {project}-{nanoid}. A non-empty command runs in the session's shell.
+// named {project}-{nanoid} after the project's stored name, or the directory's
+// for a new project. A project the store cannot record stops no session. A
+// non-empty command runs in the session's shell.
 func (sc *SessionCreator) Create(ctx context.Context, dir string, command []string) (Created, error) {
 	root, err := sc.git.Resolve(dir)
 	if err != nil {
 		return Created{}, fmt.Errorf("failed to resolve directory: %w", err)
 	}
-	project := filepath.Base(root)
-	if err := sc.store.Upsert(root, project, "internal"); err != nil {
-		return Created{}, fmt.Errorf("failed to upsert project: %w", err)
-	}
+	project, _ := sc.store.Upsert(root, filepath.Base(root), "internal")
 	made, err := sc.mint(ctx, project, root, ShellCommand(command, sc.shell))
 	if err != nil {
 		return Created{}, err

@@ -1,6 +1,7 @@
 package project
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,10 @@ import (
 // The op verb is both the slog message and a required "op" attr, so the
 // `projects: <verb>` grep idiom and `grep op=set` filtering both work.
 var logger = log.For("projects")
+
+// ErrMalformed reports a projects.json that exists but does not parse. Every
+// read reports it, so no write replaces a file Portal couldn't read.
+var ErrMalformed = errors.New("projects.json holds malformed JSON")
 
 type Project struct {
 	Path     string    `json:"path"`
@@ -37,7 +42,7 @@ func NewStore(path string) *Store {
 }
 
 // Load reads projects from the JSON file, returning an empty slice when the
-// file is missing or holds malformed JSON.
+// file is missing, and ErrMalformed when it does not parse.
 func (s *Store) Load() ([]Project, error) {
 	data, err := os.ReadFile(s.path)
 	if err != nil {
@@ -49,10 +54,22 @@ func (s *Store) Load() ([]Project, error) {
 
 	var f projectsFile
 	if err := json.Unmarshal(data, &f); err != nil {
-		return []Project{}, nil
+		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
 
 	return f.Projects, nil
+}
+
+// loadForMutation is a mutation's load. One it cannot complete, for an
+// unreadable file or one that does not parse, is written as the mutation's WARN
+// under op, with no error_class: nothing reached the write phases it classifies.
+func (s *Store) loadForMutation(op, path, via string) ([]Project, error) {
+	projects, err := s.Load()
+	if err != nil {
+		logger.Warn(op, "op", op, "path", path, "via", via, "error", err)
+		return nil, fmt.Errorf("failed to load projects: %w", err)
+	}
+	return projects, nil
 }
 
 // Save atomically writes projects to the JSON file, creating the parent
@@ -73,49 +90,38 @@ func warnUnsynced(err error) {
 	logger.Warn("unsynced", "op", "unsynced", "error", err, "error_class", fileutil.ClassifyWriteError(err))
 }
 
-// Upsert adds a new project or updates the one matched by path, always bumping
-// LastUsed to now — List orders on that timestamp, so the bump must not be
-// skipped for an unchanged name. via records the mutation origin for the audit
-// breadcrumb: cli, internal or migrate.
-func (s *Store) Upsert(path, name, via string) error {
-	projects, err := s.Load()
+// Upsert adds the project at path under name, or, for one stored already, bumps
+// its LastUsed and leaves its name as it is. List orders on that timestamp, so
+// the bump must not be skipped. It returns the name the project goes by, which
+// holds even when err is not nil: name itself when the store could not say.
+// via records the mutation origin for the audit breadcrumb: cli, internal or
+// migrate.
+func (s *Store) Upsert(path, name, via string) (string, error) {
+	projects, err := s.loadForMutation("set", path, via)
 	if err != nil {
-		return fmt.Errorf("failed to load projects: %w", err)
+		return name, err
 	}
 
-	now := time.Now().UTC()
-	found := false
-
-	for i := range projects {
-		if projects[i].Path == path {
-			projects[i].Name = name
-			projects[i].LastUsed = now
-			found = true
-			break
-		}
-	}
-
-	op := "set"
-	if found {
-		op = "modify"
-	}
-
+	op := "modify"
+	idx, found := findByPath(projects, path)
 	if !found {
-		projects = append(projects, Project{
-			Path:     path,
-			Name:     name,
-			LastUsed: now,
-		})
+		op = "set"
+		idx = len(projects)
+		projects = append(projects, Project{Path: path})
 	}
+
+	p := &projects[idx]
+	p.Name = cmp.Or(p.Name, name)
+	p.LastUsed = time.Now().UTC()
 
 	if err := s.Save(projects); err != nil {
-		logger.Warn(op, "op", op, "project", name, "path", path, "value", name, "via", via,
+		logger.Warn(op, "op", op, "project", p.Name, "path", path, "value", p.Name, "via", via,
 			"error", err, "error_class", fileutil.ClassifyWriteError(err))
-		return err
+		return p.Name, err
 	}
 
-	logger.Info(op, "op", op, "project", name, "path", path, "value", name, "via", via)
-	return nil
+	logger.Info(op, "op", op, "project", p.Name, "path", path, "value", p.Name, "via", via)
+	return p.Name, nil
 }
 
 // List returns all projects sorted by LastUsed, most recent first.
@@ -193,9 +199,9 @@ func (s *Store) CleanStale() ([]Project, error) {
 // Rename updates the display name of the project matched by path, leaving
 // LastUsed untouched. An absent path is a silent no-op: no write, no breadcrumb.
 func (s *Store) Rename(path, newName, via string) error {
-	projects, err := s.Load()
+	projects, err := s.loadForMutation("modify", path, via)
 	if err != nil {
-		return fmt.Errorf("failed to load projects: %w", err)
+		return err
 	}
 
 	for i := range projects {
@@ -217,9 +223,9 @@ func (s *Store) Rename(path, newName, via string) error {
 // Remove deletes the project with the given path. It rewrites the file even when
 // the path is absent, so the breadcrumb is emitted either way.
 func (s *Store) Remove(path, via string) error {
-	projects, err := s.Load()
+	projects, err := s.loadForMutation("rm", path, via)
 	if err != nil {
-		return fmt.Errorf("failed to load projects: %w", err)
+		return err
 	}
 
 	// Read the name before the delete; afterwards the entry is gone.

@@ -56,25 +56,6 @@ func TestLoad(t *testing.T) {
 			t.Errorf("LastUsed = %v, want %v", p.LastUsed, lastUsed)
 		}
 	})
-
-	t.Run("handles malformed JSON", func(t *testing.T) {
-		dir := t.TempDir()
-		filePath := filepath.Join(dir, "projects.json")
-
-		if err := os.WriteFile(filePath, []byte("{invalid json!!!"), 0o644); err != nil {
-			t.Fatalf("failed to write test file: %v", err)
-		}
-
-		store := project.NewStore(filePath)
-		projects, err := store.Load()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if len(projects) != 0 {
-			t.Errorf("got %d projects, want 0", len(projects))
-		}
-	})
 }
 
 func TestTagsField(t *testing.T) {
@@ -184,7 +165,7 @@ func TestTagsField(t *testing.T) {
 		}
 	})
 
-	t.Run("preserves Tags when Upsert updates an existing project's name and last_used", func(t *testing.T) {
+	t.Run("preserves Tags when Upsert bumps an existing project's last_used", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
@@ -201,7 +182,7 @@ func TestTagsField(t *testing.T) {
 			t.Fatalf("failed to seed: %v", err)
 		}
 
-		if err := store.Upsert("/Users/lee/Code/myapp", "renamed-app", "internal"); err != nil {
+		if _, err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -211,9 +192,6 @@ func TestTagsField(t *testing.T) {
 		}
 		if len(projects) != 1 {
 			t.Fatalf("got %d projects, want 1", len(projects))
-		}
-		if projects[0].Name != "renamed-app" {
-			t.Errorf("Name = %q, want %q", projects[0].Name, "renamed-app")
 		}
 		if projects[0].LastUsed.Equal(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) {
 			t.Errorf("LastUsed should have been bumped, got %v", projects[0].LastUsed)
@@ -283,7 +261,7 @@ func TestUpsert(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal"); err != nil {
+		if _, err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -307,12 +285,12 @@ func TestUpsert(t *testing.T) {
 		}
 	})
 
-	t.Run("updates existing project by path", func(t *testing.T) {
+	t.Run("keeps an existing project's name and bumps its last_used", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal"); err != nil {
+		if _, err := store.Upsert("/Users/lee/Code/myapp", "My App", "internal"); err != nil {
 			t.Fatalf("unexpected error on first upsert: %v", err)
 		}
 
@@ -324,8 +302,12 @@ func TestUpsert(t *testing.T) {
 
 		time.Sleep(10 * time.Millisecond)
 
-		if err := store.Upsert("/Users/lee/Code/myapp", "renamed-app", "internal"); err != nil {
+		name, err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal")
+		if err != nil {
 			t.Fatalf("unexpected error on second upsert: %v", err)
+		}
+		if name != "My App" {
+			t.Errorf("Upsert returned %q, want the stored name %q", name, "My App")
 		}
 
 		projects, err := store.Load()
@@ -337,8 +319,8 @@ func TestUpsert(t *testing.T) {
 			t.Fatalf("got %d projects, want 1 (should update, not add)", len(projects))
 		}
 
-		if projects[0].Name != "renamed-app" {
-			t.Errorf("Name = %q, want %q", projects[0].Name, "renamed-app")
+		if projects[0].Name != "My App" {
+			t.Errorf("Name = %q, want %q", projects[0].Name, "My App")
 		}
 		if !projects[0].LastUsed.After(firstLastUsed) {
 			t.Errorf("LastUsed should be updated: got %v, first was %v", projects[0].LastUsed, firstLastUsed)
@@ -350,10 +332,10 @@ func TestUpsert(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal"); err != nil {
+		if _, err := store.Upsert("/Users/lee/Code/myapp", "myapp", "internal"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if err := store.Upsert("/Users/lee/Code/other", "other", "internal"); err != nil {
+		if _, err := store.Upsert("/Users/lee/Code/other", "other", "internal"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
