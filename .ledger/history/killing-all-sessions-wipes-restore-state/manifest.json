@@ -1,29 +1,29 @@
-{
-  "name": "killing-all-sessions-wipes-restore-state",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-10-02",
-  "description": "Rebooting the Mac or killing the tmux server while Portal is running must not empty the saved restore state or delete saved scrollback or resume hooks — only a session the user kills is gone for good, and no special Portal shutdown step should be needed first",
-  "phases": {
-    "investigation": {
-      "items": {
-        "killing-all-sessions-wipes-restore-state": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-08-16-killing-all-sessions-wipes-restore-state.md",
-      "source": "inbox:bug",
-      "seeded_at": "2026-10-02T13:02:01Z"
-    }
-  ],
-  "completed_at": "2026-10-07",
-  "spec": {
-    "joined": [
-      "killing-all-sessions-wipes-restore-state"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:y5Evxcaq4EA8KJUKBNvDxoySgQcUC3-5rpPobbxvQL0epRIr4jJmLwe1tOQbNa9BMfXr0urE3vuRxCCvAt4DMQmCqfPW
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:fD-5gaM4e-xCbSxzzYCxgzvUhC29_p8atu05akcv6Fd4a3HQHhYS3oGX
+L1:a80f3874:LBaKUASzXSag-VHxhD93W8-YCRgRhtFP4yAgpRu7s98jKTWuD1vBxsB71NqD26XXJF3CEKbE5IR1y4VrceNP1goGQ-kcC63ggdB4h8Tx5r8l2QnCTzaGStLMJy9wJCSWuDgj00bqMtmmandSEUOptvTNDIQu2OOWAfnSdYAv_d0NDRtxnfKSkzWD2H8bhRVmPt_IdistvpD1jHurJJMKLrisFC8pYMm75EErFg5E9fCztbBzYhVJZswp1Ijoaf1RdMIdsnTJmqnxReLBWrL6xgLKB-gNqbjBrpJCX_B_mZD8G-yicr_6yeuvI_9flp9AatxNu-JhUGFSnpEnqoFBrFGDjqGcclVudz8hjnIyTvOdIEwRuIbTL7PJWsBDIksrt-3tMBRrcLqq
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:7okdY7RaSbKWkn9GB1JWl35gKgRGqPLtcH_dEcWC5WnRCrHNFvvtH4v9DsLc2wcZuWMTpjqdLIzUAEi-juHQdnk-ZnCV
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:bIMEUPlj5MuIxQtWSf94plPx68QNSHoiYyrLE10MVa3ov3eNZoC7WElgx_GeZqKCaSZi8iueQ-IoGncMEbUMLKnfEkXwS17aheDX0KNcf7v4ZYVZn7UbRqM60QbN
+L1:a80f3874:muEFMB3XQPpxIccVbLJtPA-fv8HUQ2uLk3RM-3IZarW0GdLxZ5j0R1y6fks
+L1:a80f3874:WaNRgCYSvMXyefFlrUt_4QC9Q2FO1Iiqn31_cMprXWeErl93aJ97P8Nr8B9cpEYeebLtFvBfr-qo
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:2UIMPmL44IPLE-erXBPG-X19QP6rMD3xNRyOdSfagP_a6MWfMmZnbCaAoTqmXFc
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:D0RVvGo_TA-OvkQSbl6nLrn36BPVuYuoWt40v9g72igrp44dMakmgkUbD0yscsHK6dWCgSRjd2pc2fWt2ksEoA
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

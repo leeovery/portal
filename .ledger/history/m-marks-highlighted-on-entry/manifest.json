@@ -1,16 +1,16 @@
-{
-  "name": "m-marks-highlighted-on-entry",
-  "work_type": "quick-fix",
-  "status": "completed",
-  "created": "2026-07-15",
-  "description": "Pressing m on a highlighted session marks it as the first multi-select selection on entry, instead of entering multi-select mode with an empty set",
-  "phases": {},
-  "seeds": [
-    {
-      "path": "seeds/2026-07-14-m-marks-highlighted-on-entry.md",
-      "source": "inbox:quickfix",
-      "seeded_at": "2026-07-15T06:49:46Z"
-    }
-  ],
-  "completed_at": "2026-07-15"
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:0HgwWLlca_OTVQXqdpGqE4FTLyzyEf0lfzoEBLNos-g0ZVEOSWeOVYfKxpzi5Xa2tiGxwRFZmNfe
+L1:a80f3874:wmpJsh3_wwl7rViXPJcydcV4iIOWDZsDikp36pdHQoCE8vYe8dRMNGt63w
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:vICY6LnHyLa-Q_eGOLygNBxnz3XZ5NpY9knPbsUVFk_NPyMtK0jpkVT7
+L1:a80f3874:1PFG__b_tN4bYCKAtqujsi5qZG0vb9nXoZ4JVTd9VBl9OsUhT1eycPnz0t3WcEwG4BcjUKIAjsC9aQHeW1WNrTlvfKvUAHSPLV0CBy8J-pDgMpKnOMRKpmHl8tsBx2jTSRWcoeSOSNctbD3rB96ZFgr1PjOfOHXaNFnw3F4I2JNFX2bwxnqxzmUinraBST7i-N05qpQ4smUd2z8mYg4boHbPRNqjG80wgGqRD9OxvKPHoyh9vSg
+L1:a80f3874:eis7plHrgu8bcyOwVC8Agsrm6ZYFvpbL2xrlthSsag
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:nHX3qgcdMDrAq-4vQf74YPXhwUyTq2TvOMR6BQe65I8QU-eWHfBUOASGmnq5126vVB4n64Mkg2FNOwyMFsRBHWw8Scu0R5Pr_nfRpKEAEeQz
+L1:a80f3874:eMK2Als7Cffl6pKbTm8lgs1rMj7Ge6S0Ifs4uzqp7-fHPX-NPpIJ0xftJ1sohI8BiA
+L1:a80f3874:wSQN3qORTjrnf44XKV3-Cp7r883iWau7B1Qzdim6_j94Y-hFwkS9xu4VOhc3ZmVYrHwiJ8cSbx8k
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:-0827ly2mf5O_BjMHJmPDCl_qVEzZLkpcZNhdP4ptkdryPsakg5F-FkV5t8gZQ
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

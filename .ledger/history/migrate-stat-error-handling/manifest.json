@@ -1,9 +1,9 @@
-{
-  "name": "migrate-stat-error-handling",
-  "work_type": "quick-fix",
-  "status": "completed",
-  "created": "2026-03-30",
-  "description": "Use os.IsNotExist explicitly in migrateConfigFile stat check instead of treating any error as file-not-found",
-  "phases": {},
-  "completed_at": "2026-03-30"
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:oSADrHGz3WEcg8v0cgHB5u0XcrmmpD2nh63rB4ZA9P6dsrD12iDoQCUBu0RNo9zAd4u-xfFpHlo
+L1:a80f3874:wmpJsh3_wwl7rViXPJcydcV4iIOWDZsDikp36pdHQoCE8vYe8dRMNGt63w
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:SKkjfrvOTVEHL-ZZHTvz7ZV7mLcwEU11E34wRiVIOwWrDym8WO88mhXZ
+L1:a80f3874:xYgyzpxbxBjToG7YBhHHq91BR6c3lWdMc-O0RXuiL0ekZ6INHfYJCBKJvWa1oNf83ZZO7GdvaMjrcnVyfLMGNkWQZKfMA8qEnKgdIWyCPhw80mlbCQHZy29zhsVuoNYLYvx5YuFEG0oFCsjbPNm6wu2Tmvz97srjacyAnwGCBc3fPSH8j8B56Owc-3Lva5hu
+L1:a80f3874:eis7plHrgu8bcyOwVC8Agsrm6ZYFvpbL2xrlthSsag
+L1:a80f3874:G0qAYh6ggi7xuC7ZK2GYoQrxBYnkDvofEVmZBHQU_DhUq6FfrS3FVf8dGFAyNA
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

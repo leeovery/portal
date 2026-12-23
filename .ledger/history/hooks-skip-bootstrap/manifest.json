@@ -1,9 +1,9 @@
-{
-  "name": "hooks-skip-bootstrap",
-  "work_type": "quick-fix",
-  "status": "completed",
-  "created": "2026-05-26",
-  "description": "Add 'hooks' to skipTmuxCheck allowlist in cmd/root.go to prevent bootstrap cascade from SessionStart-triggered hooks set invocations",
-  "phases": {},
-  "completed_at": "2026-05-26"
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:kd26cf6H9s0tDhxgCtWctg_Ofk3ZQOdH2NgouuX0OQr91Wa4ZZ6ymoR42MmhhPFR6w
+L1:a80f3874:wmpJsh3_wwl7rViXPJcydcV4iIOWDZsDikp36pdHQoCE8vYe8dRMNGt63w
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:Fy3Wp9fJqjH8sy7C5slZ-htI-Q_FbxCgd-6L02ruLG2fvoA0sKLye6bX
+L1:a80f3874:Yf3PhQd7BK-CldiDOGkI3rpFM3aMmpzDoJm-oeOseTijNAsLB69kTvukhzX0-4hzkprqe4hWv9ZYGacUcx5uxQWbzhsdYItXRbwseIk78fu7pRsdUV7NkR9KJM38ytpCzbjM0b3zHKdrCQDSYcjnDD5Kyp2bsttm6CYhR633zInsaZFqccEESPJQqQVDCF7mhtXejGLDA1nfpFR4rd9AWfD-Ap6c4Xql
+L1:a80f3874:eis7plHrgu8bcyOwVC8Agsrm6ZYFvpbL2xrlthSsag
+L1:a80f3874:IJ9-aqVurY35w5tu0n9Z1cgWXZ1odYFlOhpKIorIIixw9Pp6G4LOC4cbAHqlXQ
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

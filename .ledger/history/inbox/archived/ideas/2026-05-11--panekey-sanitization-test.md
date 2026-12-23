@@ -1,9 +1,9 @@
-# Pin sanitization invariant in panekey_test.go
-
-`buildHydrateCommand` in `internal/restore/session.go:408-436` emits a bare `portal state hydrate ...` string with raw `%s` value-arg interpolation (no shell quoting — `shellQuoteSingle` was deleted in task 8-1). The docstring documents that this is safe because Portal's `sanitizeSessionName` (in `internal/state/panekey.go`) filters `/`, `\`, and `\0` from session names, and pane keys derive from the sanitized session name plus integer indices — so apostrophes never reach the interpolation point.
-
-If a future change to `sanitizeSessionName` ever relaxes that filter (e.g., to support quoted session names), the docstring becomes the only signpost that hydrate-command interpolation depends on the invariant. The bare form would silently break shell parsing in `tmux respawn-pane -k` for any pane whose key contains a literal `'`.
-
-Add a test assertion in `internal/state/panekey_test.go` pinning the filtered character set so the invariant is enforceable by CI rather than load-bearing comment.
-
-Source: review of killed-sessions-resurrect-on-restart/killed-sessions-resurrect-on-restart
+L1:a80f3874:gCEuP2AS1nWR-E0epaaD8cDe2jgEAW2qzb7nQB7SNWWSBjPzUCBU3xVmo70UdfgadmuywegnOTJynU7nCNvP
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mYLHJ8pULq-EHkaKbjIKXBezmkTu8XesV5B7ACg_nuXs2nINDfW4AbfxY2E6YdP6SC1k4Ae-zC5-SU7OUuiQ32RTliRKQ6k91e-ojyFGKIkzsJRspBGQ8IrgDwYkwknhxYlVwMkA9qNresXemsIT40BoXszn9Vn0f8uN2BkIKv5hMBPV2U8RQBhT-wJFtX69fRoHn97tvJMhO_gNQvIr_mbIhF1-sxMRs_r14yzb4yhJ93x5Az-m-YWY3EIWBpKzka7DRpcm7jSfNNHtFPSbwJgml-gf5JsyBoYYEfuxKHeWzdphx4w9UUFE3ULh0TpWpA2T4BzoEx6z1DGWecApMeiQL_1I_XSsGxkxuoxXmau8uhl5gyfNlLnCqd2Q8hmwGnhoOojZgY6MEhyc2EzKOqy9dLT-eijPY6Y2BKsnIFhDgWQadr4sb2JCaPyuM0k6dAocUdkOvDH8w1KcOtuAYJxS5IOhXzP6TjV24UuQwm2whWshyTmRYkAJHbD6Ln-yFFJuIb_WJfBvMlokjUKVVOC5vsZ_Jz5GgPwiFwc8uSvp--7kNdQ6kOBg6KVgoa_YHHJFUDhq7yK1AHZPeoV6mSnDt5L1J-rYrlE3nwDyN1qv9-JhbSPri2aRpSUGhvrpY2dqDdAuizVPiZAxcdlLbUjPNGdLSVWfBWRbqDznwcFXSoUGKLWWxwg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FHf3RdTJBEZWN-teYUhF54JHi3UNneKQmDJa91gAV0RYOLKyQu4pK1B3USPYC-kTN3E1zVvVXmm3iz7bl8hTvYOLYmiop5xItEkxJbJ02rgRS3crmC6m0zAbk9uPIMx5hNNkMIaFBtxHmMJz4dOBjnOBwVKexY4H7hzcqgMou_kX9vAHBJvkFfQG93mstoQ55QdHOD432KMld-JE38eqODImRA8hv8qPeqyYV6PMzYIHQP4YEXtHnq9WjlSwXUpbD2Ds-6HXDdwklg9MSxWzzuyBNtlkIsl36Fua1wzXI9nVRu3FZAvjn1puZnRjfEitAuD_O-0CtuxwurYuLxztTqy7F2lqzjEwgZuojxlPNOARTSaWBu6NyxB7SRyEz4y8tKGZU1hNvBiuzsM2bkcoE0bMV-Ett5XyOdZ4j84jyoVdXFgwes_Fp0mjD6d9KEVoq0iKsraudFFkr588
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NNZOMUT7BsT8GZ8dvhDZlpGemd6uzhpO9QWZQ82hlKKpoolRnjonOWwUMeZbh7vHMzohg98jPjKyRHQ7HMLxRaZoYInBFr-wYnP1n_IIpnCT2hr-1PNdFWa2SnFxzHhiXAwE6ClfTP1uUBX8bjA7rxO8KlQRgX0zYeHDR4W48WD8PQWhD717JsiQajPWyI9MuO_gdDGz3oshVoHsffCWhUAT3bkdKsKpia0MuBXZg9_kU7s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-l3gR6MshVMHO31ZkGde7VDwXJZsAnFPaE9a4SibNXhD-CtgLbzYw1FTaAniLjJCHWc0PIHQJR-kDj4Qh3i9UzQcneMjAnqT1WM9z2eOeLM9QoQa6v852fx4vzl6gLVO6VpJ55Xzquh1CA8

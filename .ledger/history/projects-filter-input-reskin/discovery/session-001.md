@@ -1,42 +1,42 @@
-## Discovery Session 001
-
-Date: 2026-07-27
-Work unit: projects-filter-input-reskin
-
-### Description (as of session)
-
-Reskin the Projects page live filter input to Modern Vivid (orange prompt/query/cursor), mirroring the Sessions filter-input restyle.
-
-### Seed
-
-- seeds/2026-06-25-projects-filter-input-reskin.md (inbox:quickfix)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Surfaced from the inbox during a triage pass over stale/ambiguous items. Before selecting it we confirmed provenance: the item belongs to the *current* skin, not a superseded one — "spectrum-tui-design" (the completed feature) and "Modern Vivid" (the design it delivered) are the same reskin, so this is a genuine unfinished edge of the live design rather than obsolete polish.
-
-The defect: the Projects page's live `/` filter input never received the Modern Vivid reskin. Pressing `/` on Projects shows the default `bubbles/list` `Filter:` prompt and query/cursor colours, whereas the Sessions filter carries the §7 MV treatment — accent.orange `/ ` prompt, orange query text, orange block cursor. Root cause confirmed while shaping: `styleFilterInput()` in `internal/tui/model.go` (~line 1398) only restyles `m.sessionList.FilterInput` and never touches `m.projectList.FilterInput`.
-
-Scope was pinned to the input-active state only: mirror the existing session-list restyle onto the project list's `FilterInput` — set the prompt to `filterPromptPrefix`, set `Focused.Prompt`/`Focused.Text` foreground to accent.orange, set `Cursor.Color` to orange with blink off — covering both the coloured and NO_COLOR branches exactly as the session list does. The rest of the Projects filter path is already reskinned (locked-query header via `renderFilterQueryHeader`, contextual footers via `renderFilteringFooter` / `renderProjectsFilterAppliedFooter`) and is out of scope. No test currently asserts the project filter input prompt, so coverage for the restyle would be net-new.
-
-The user confirmed nothing else rides along. This is a small, known, mechanical styling change with no behaviour to debate and nothing to diagnose — a clean quick-fix, routing to scoping.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to scoping.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kln1HDQQNbhbyGbOVcktLCsdOAt9CNh5HcLTuiq3qXA
+L1:a80f3874:Yf_0imcByRBkPjEWee_xsOBdInq5ztidbKoot-TL7mrLaotL0qlSixHZEF3gNdJ08fvzdsGXBQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aCjkwvGxb_y4ref128L5lVYYSYNhcurZygakGPHVyuECsxt7nBoq4Ac216BuGsPxI6hpB4B32Mgavp0HS79R4q93_abA8RxAPEcQFXOXtieoKuBklgDFPIgQOyZMdWgKFtIp2GrBnN5E7_TOLRA1GE9ncHdPaqSCZ6ttwQNUH3qkqVFjZ1VjQAhBqaNlUd4qhWF5_Pc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uytHWGQWkohZb6BuOL4RhjfviGcXHHIzwtkget_aq4boLzjk4QxRFT9fK-j19VS-mmtaNHKp8QpBftfGxj5orJegLhIiRpw9iPtlszKZqlm_BI4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6pPs5jDwZOxVFIRtZJGlg0z_6pQP3iuzbRN6s19qLGMcS-TkIX-wlpkFxpHGrR6l3bBFcPYnFyKxUSRtSZMfWvAOfjY_DM29bHJjzH0MWr-z2gTUJZbx6d1o3UpfwShd6H4aPedurgLT7eIcAfq86NJFRAOsIw8WFp3AVw4nP_Qu5sE9w1bzDU-wuS-TKWb8a8JpBi6uH7D7GXmmZl2hBW3MWYKImuNVKE3T3pbHzw8lFEGHu-uIRwQlpS14PNXjK0Z6QaTpUX_x_WMfQaUCG3YesSdvAjSkE-vjm8VIHo-eUq3CkReQMe54dSVxH4ZcPhkQUY_6-HrZzq8dtbLLKBYk2n89zVaL_Jq58i6pC1LBAAVgmEVLPvw5laR9dlympg6mp1O1b8XLh0glpzWbF5f754NfN35w41FivZUKMLPWL_4JdVsLxvk1oY7zAU6hLhrzuMG9cSk43P1LjNrKrV5_vZSepz7oeHLFwXvJPk47_pNRGi_wu_4j5hl64vq3Gny6kUkPQ_w6gGY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pOpRUbkcEVbWXpnPRfoZJvsAffO-xhZ1_kUsyArY_ZthpOTz3PZVFnF2CbbY0rW2m5fd9KQpyLuY3m5I91mQUoJ6JI7c9HfsAhiFG018_Bscncj1xtFtbOWHRIFhbYZ97d94dZcKr7QzytHkjTl-EQ8IfR7ehnJe9Jo-FCLnpa19rbiXya3wLM1X6K786lJcPa39dziNQfS_bz7OmMi7anJ_esVFyNLCX_aGwbSbK-AAhonbiUjsq2GJoGhWjSRtLqw0TLm8vOrF_GO1s1YrY0QFuTzinNjpZOzMkL6XIUyazC2tXrM3NLhxYyaOZ0i-zhmHG-O0Fj4CQHJrj5UnZ08r-uvufdt55EL56vDquAzCNnm_Sn0qvhTWLpggC2Lr3awhlEZoUFkB3LuFO9CFgeHB1wlzbQbBxnG0f3hEfYxdgRLfnYOZdsCh4GFIjcMxhfigfBG0JX-Ls65XAIc_UK_fpcjD1kpSg6YED0IATD8PShWiJHR9iHxnejSJJFJgXIXZlXAO7w3FhseF9TpmxgbUVv6MFq3wyzHZEM2zg81-DQYxSmaqFf8k4-Qc3JEVTFq437P-PyaErsxHFHR4_j_sm-ErmXyOpOpEOanq4E4-ul2MuFx-CT5U_JCvtU4dbXordZH5ZvWCW2N5eH-gTQoi6Mk138S7YlJBwt8xgoTiliQBLHdJ8rh8ZNA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GxoOtAU39hoCR8Avw1oQsOkJAtv4HAlioMuJ9OI2maKZ_51RRtgmmno5DezNAaE53Jiju-Fuhm9dBmc9Qhp0mmyITRX_roKVsaAqE3WB4szHCLKbLHOcl3saat72vjqAOW_F-6BCofBQqK7Gh5Lo6ADKPYNO5Tg-Gr_EmMhrmUNzny7qh21iTh3Q0YuyGcmoSwITqVzhg1L-UodrldXZpkMNymqeI6gnD-X9_Fmz9tBmv0fifZDN_1UC9jq6gO7_nzkEo4swRTiFJK2LOoPiu6v4hela7sj1MKDwZAP2mTP2Rakjul3jY_JUif306MI-2pNuFQgVKuZitKrNmP5g1dI6T-lwWnlW5oj2SLqD6FwA7AfTdrBfC-rqMcWMksLQQXF6sPM0cgUzIIQnv6FI8RRlosZJiJMPTdXbwLoYiXmLscnA6rrJWik07YumClWwzCtSDpt3FRwNXxA26QJq9D22bjtaFt_HCIxF9sKGFg_-kfJcc-lRV7VOsUeFtlcFZYv1RIwxbqg9KYwsJTM3OxRydoMaCPIjKGtCsSMBEfPE-0L7no94tSCSS39Q0g5DA1ekzf2wlb3-DQaPl_S-0t6v1KEWC5b6fjJEg7UCO-wIhN3D3SmHgRPU5eg2B8o2uv-Nd78UTPsfLGwjXosHYD2NUCPkR0kNE9XUTaZRPM3ZUdxuykVgCIxSwFHWLMzgJ4O7wEZ5dx60LD76dbnFK7W_YDbQN64BF5Wp0KxZyrOVSCNZzqy0nZqm5O77OyMPsOgyr01dZBs-8t9qLUDJSl6m7vDNXGbzh61dxV4qAwE_2B0YggV5Y79ktVNNwdLPh0CxxZqqWzrwo5M6FZ9FZ4R0yZcE7Ed2VED2TvDLcTFpnI672pfj1LZ333T0KeJYQNMUl7Bj7blQIqYIirqpujWInOOSsgiK9XmS0dhw-ga0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YQ73KBY7ciPWLJb1oL53xUrJ_iErIRJZG-DxUIZ07iRHBgZxI-Tmf4sDS8iRh06Uee5CCwVs6BotfxrgMVJJFALMMqEt35RoOd4pkDU6i9CJ1eITVdRAXdKsdvqPi6nB4dL5xcIcn0GC1fKUj0ikbValTVIxjLFIrTM2iPQ2Ma5gh6QmvGLoOG2Ilm57XcNIiNyL-3s_TdV-tD6ou_HU7J7LOGrxSeO1wAU7Iwynwwkk0WN8PtdQAq0Pj6D3hzLBTcWQmBkNwKp1Jk4Nmg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ko057SoKeXs4mshASCcDvmlTVfr136AjMgM0L3QRzdWQAg

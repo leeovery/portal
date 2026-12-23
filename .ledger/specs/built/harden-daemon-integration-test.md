@@ -1,25 +1,25 @@
-# Specification: Harden Daemon Integration Test
-
-## Change Description
-
-`cmd/state_daemon_integration_test.go` currently guards two daemon-responsiveness contracts in ways that can silently degrade. First, it mirrors the production kill-barrier timeout (5s) as a local `killBarrierTimeoutCeiling` constant; a future drop in the production value would silently desync the mirror, leaving the "exit within 5s" assertion checking a stale ceiling. Second, `TestDaemon_MidTickSIGHUP_ExitsWithinBoundedWindow` emits a `t.Logf` warning and proceeds when a fast host's aggregate per-tick wall time falls below the 2s heuristic, passing trivially without exercising the "tick spans the kill barrier" cancellation path. This change closes both gaps — making the production timeout a single source of truth that the test imports, and converting the no-op-pass warning into an explicit `t.Skip` — with zero change to production behaviour.
-
-## Scope
-
-- **`internal/tmux/portal_saver.go`** — Introduce an exported `KillBarrierTimeoutCeiling` constant (value `5 * time.Second`) and reference it from the `SaverBarrierSeams.Timeout` default (currently the bare literal `5 * time.Second` at ~line 240), so production becomes the single source of truth.
-- **`cmd/state_daemon_integration_test.go`** —
-  - Remove the local `killBarrierTimeoutCeiling` const (~line 89) and replace all usages with `tmux.KillBarrierTimeoutCeiling`; update the now-stale mirror-justification comment.
-  - Replace the `t.Logf("WARNING: …")` block (~lines 252-257) with `t.Skip(...)` when aggregate per-tick wall time is below the 2s heuristic.
-
-## Exclusions
-
-- No change to the production kill-barrier timeout **value** (stays 5s). This work unit only hardens the test; the separate question of whether 5s is empirically adequate (raised in the `saver-kill-respawn-loop-leaks-daemons` investigation) is out of scope.
-- No change to the measurement-anchored threshold derivation, the retry/halving loop, or any other assertion logic.
-
-## Verification
-
-- `go build ./...` succeeds.
-- `go test ./internal/tmux/...` passes (production constant introduction is behaviour-preserving).
-- `go test ./cmd -run TestDaemon` (and the integration build tag, where applicable) compiles and passes; on a fast host the mid-tick SIGHUP test now reports `--- SKIP` rather than passing with a warning.
-- No `killBarrierTimeoutCeiling` local constant remains in `cmd/state_daemon_integration_test.go`; the test references `tmux.KillBarrierTimeoutCeiling`.
-- No `t.Logf("WARNING…` no-op-pass branch remains in `TestDaemon_MidTickSIGHUP_ExitsWithinBoundedWindow`.
+L1:a80f3874:XwwmuIZYyL8Ab-tHmTLn-rESfQs8Yad-opV-PGr1JFiC1RE1RZc5sJpvaFJGedh2hSJ6E03IDPylB_2NpUAl
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_Rp49VQkNpEjv_wy6vsgGmxuBvFOedUZI-0mXaFpFXXoRXnjyg6sxWxxvS6kdEwCP6MjAmDaPeCdldbga79ysob1kTNUnXoNvuwSsBHUz8On04sRmZdthio6KjujRJ1n2R_-U96FUvV3Xs61_i0J3jm3qEVvjASB0K8ug77y8fLFYFvev2Va9C4z9qLowQmsRToS98_9Ut8GzMzobWQTWb3IRk5W46FfTLoO9r2dx2Nww7MYu5tnIJQToIOT_y-zwiVxVilUFTfNdNLeAUCrxHZxQK4LnRtcaxuTrx7BkcaMBMJp6uHc0YdQGwylESjJJCsHY8h2RBXzydlLIz9QZACciundcWmA066p29bUpSB4FGWx-JaYjkRXEIh1kQ-LLn_2BMNGlJlsDzd2uWgeZnS_J0T55UQrR9-1PZ6EURYbdEhwX36KMriW6ZUMBBnmnqKPwVF63PVKUFtV56g7Cpz0jRW7FXTxds5rwpQmregOpfAsb2JhBBbtWXQJjeTWoOa1Xw-FnvZuvdCO_2DV3eos4dyMmArLEyonNOrfS9y1zpQ7YC7H1Addw82Tq9cNcWPvV2Uebd7QrxuFnHUbEzDh_k4DFb18H57H24cuCBFBsrGJc-00LuysAxgJwCj3j-Le4v9-dfuJAfG6Dc_uCV2YC_O6RlIIEm-_q77Q74bZ5hNMIrftnI4yq2D2R_J-iN2hcIS4lPEOwuIjevmI_EbUDFiNrx1s6DSpgOkFuoS2rz3ABne7fEECCwYNz6QizckGFJIElpjDBld2PveCquLm4By3WnAi8-fR7oPp0PDxGg17q1ICZEzOU1F7XkYRIRb_cisGz3cI23-xRFfYjvY604U60TH7_qSA5bNasnE3L138l9EMiGE3bM7U0q4Ei2rjCHPFoBAJdXe6EPG63Xjt37Gqg7maTiin4BmWEa3sJLb5aZ0JMHFWIXfkBMimDIuKwTyf4uNt0EH_7AcFoB3Ecll-gnctdXOOyHqDUkVN0VqHcj95E9duXLRQu9UXDlZVIbgUSf9JpOKA2hUryod9NI5b6GIqstpZzPxBQTQLgC4LKCr7NRJHYLPIBNXVb_TT9M2mVzKGZFykWiL1NrW7G4qEcriZvhmeAIG7OkaZdl-e0A-ESG9pjPOSYf9kGAjTd-tOoKB8IQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UIV3Dz8UiTbP4fjhIBzrWMqYRojyYOn4qruA80FKNdMF-2OzoFIK6aPIX-VZWRa0edkwXDLnke7wL0HDUpuC7UN5V97HOSd5171yEEZIGlIilBiX9WAkw4hgfMbHtC7Era8qRQna1yTr7HrRGtonoq3EEkRo3FllGjx-u5skjikEFA_ouQ2GsRh1KoQQBxGBk3CyJ8kZKRwj1qIpgohPiKPBx-EucTGZCGjwss5ZftvB5j8bSENaM0GxYuQniNmomwYyfADjQaVJRkWtLlIzpAc5nz3Q6wD1lPIAeblMeAZ2MqvMkxhQ-gwRMIQtf9k3OlEbeuCSk1rl1rSuVgMQQAb8VTqvh-KcBBST5j9JyMNqxhuKZUaUUlDMzc38aSMRTwHsFiHGW2qQY1eav9J7kiUJCKiukdCkr9Sz
+L1:a80f3874:5jwNITT3lsXhst2MyTNtDtJj2UVyRZSRzWXwDzt5JLSdnO4ipwWQmKdQN2SeY7QhGhOBRWQa9lCHtSFRZLV9Zw
+L1:a80f3874:keBJoQCRkMI_Ck7iw7VYa9QBJSzXd_obXyhnywCM5LtPuZgHvn8Snwz1sI9u9BnQR4vGa_Lpde7e3yuby2ZivBn6ewggiBC1GEZqYjH9GQUBpMLxYVj0g194VFZM_c7cO6lliNt6hVu1n8zWJGeBu8oZdQMOG7UOefOvU0m4BnrGogzvU_HHIlURIxoyOYBrxZ2FppyaiVk8hfRfmVxojWW0WDwvQ_zBvSRxO23AfdTUO-lULZZIO1S8WaHqDx89icI
+L1:a80f3874:LTNJ9gbcMVNKaH1GRia5k_Mguu_Zc3iD1ayPXiGTfZ90QrBszgVEeAYFWCmlHgP6Z_J3NqlTV1mqG9GF1P318YHX72T9z4bXUZZkS59tJeV66aex1LeufDj9iMioEywpF13mHuABxd4brqCaQrOUR0CcKMVDysoAlW9GLYAbPsvopjhtBRbuZ0fPX8hUKDTwt7dz7Z6j6jGSqdfiMy2f
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9dYFvOiqbUiW0HjK1gcnCgMl0kx0NMhOeqJewbbGHy7v66SpryL3sl_2gVvpDAtbZ-m9yeV8Gc2zOdt0nCtWzlMlMRbob95-MfR1eMSc8MzvaAI0nc73CHQd6x78F84kZDjURoTEwa41ix48CXUnjsm_MmqIJGp2R9J9kXVlSRiIKEuPRBp-IThentVz5F3ILdzq38BrO0rSrukaZVEvY693NJ7jqbX1Oz3soxxVdi1rh1k9CZ7qbHxqACWSfeMiUWkOdbt3H8wOqa7Ba4QjZ6K_on5guU-w5gIPV-BS4q2Iid8ZZaoNq68NEXg-sFu2-DlYGNDc-r63rsOaQVypp-nPSAC-J2wKvkfNO72lty_4
+L1:a80f3874:XSoKNzXbV4AS0I_jD5VfV1r4a0_7vHboJNQ_f5ks6ykncSWVPTevZXqAyNf-MSD0N-vMZVw-8NS9-K_YyAclFLxtWN2Yen48S0ahRXPnTq8PCw-OH5eRNu81-9g_P7iDH1tskKMARxwcl6V-ctBi3tO7qoOyXfagxSZtphn7tJfdWj8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2fNyOSwGoPHMivY9D_InQH-hFPupxFSk6S1a4ND-UnIhRRcog9xY4MffnC4
+L1:a80f3874:I_z29LTptebmXQVEt4bIm99f5nxRVjK-gr3xq-zjIce2bqKjKl7Z93mCN4k8npwf7t0ISOJRlj4XaTmmtP06b2wlkQkNSQUH077C49MDCI15YCly08PCWBkyxNxmFIN5JS2UhJJY6Dqgdlr1l-Nhg77K
+L1:a80f3874:wPDIAiRQ6IBUi7WoX5lkLNpuh7gDl5cpfmbCeF_eUW0P1nFW76wEJJMLHxgFIAp6mTo6dnc7D0FyEDpxovihNAkBG-WF_YIhygilnQoUVIXENBM22C3Be48wjPKnlkkrrVS8vNsDXrXZMpLEcKeu9lPj6Y3Xj4FYs-eOayzD1ARszWhQE2kGooSf0iJP7tF_2URUGV3wAC5G4u-_i4_TZcdsKWTY02hj--n1IF3W4188TnAPEH4Wnl2byEst2QGY8poAXE5GZFh06skwNxjUYxJKFhJF0sp4u51j
+L1:a80f3874:mZstPtRaGbH4gRvDfiHbQ508tA4iMZpZzX_mB-BrEd3VsI4tAC3682IQq0ha2FbRHL0u1JEQVzF5hgpZTafGRpq3PJtxTEXKj7Ic7DY7SA8OD1DRbsy7IJDgXpaecZbIugKptS-Wxdj8Z52-IiPNBpE_4J6HDivaqblZm1fNCZGpUASygmLrywtUzykSd020qYqJqKzS9ZE8KCYqT4af5kVp0Bx7EucD
+L1:a80f3874:yzJ2iZYnE2VVZDcyo7ATjBFoyi_6lSpXO2nKePVCLDP4i9uOh_EfzSjmFGl4Xapi_qwY-gDVqz7cW7Y7TLjn7fibeC0Mg5Yzdxju1rqHGbFpo-d1_WUqhqzb70PlSxYzoWC4a72PnOaIV96RjvAbmxLCt0K5QqYvRX3y

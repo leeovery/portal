@@ -1,14 +1,14 @@
-# Some sessions don't resume their work after a reboot
-
-After a machine crash with 32 Claude sessions running under Portal/tmux, the user rebooted and Portal's resurrection layer kicked in: the loading screen showed sessions resuming, the tmux sessions were restored, and on reattach roughly 28 of the 32 came back fully — their Claude sessions resumed correctly. However, around 4 of the 32 did **not** resume their work; the session itself was present but the on-resume behaviour (resuming the Claude session in the pane) did not happen.
-
-The failure was a small minority and there was no obvious shared characteristic — no specific projects were identified and no common pattern was spotted across the four. The user's own hunch is that the non-resuming ones may have been **older sessions**, which raises the possibility that something about how older sessions were created or recorded leaves them missing whatever the resume path depends on. The other framings the user offered: there may be a gap in the on-resume **hook** firing for those panes, or the issue may sit in Portal's restore/resume logic rather than the hook.
-
-Impact: low frequency but real — in a large working set (32 sessions here), a handful silently come back without their work resumed, so the user has to notice which ones didn't and restart that work manually. It undercuts the "everything comes back" confidence that the resurrection feature otherwise delivers.
-
-Conditions observed:
-- Triggered by a full reboot (crash recovery), not an in-server detach/reattach.
-- ~28/32 succeeded, ~4/32 failed to resume — so it is intermittent / subset, not a total failure.
-- Suspected correlation with session age ("old sessions"), unconfirmed.
-
-This was noticed in passing during the `restore-host-terminal-windows` discovery and parked here so it gets its own investigation. Relevant areas to look at when picked up (per the project's resume mechanism): the per-pane on-resume hooks (`hooks.json`, the hydrate helper exec chain that fires hooks on reboot recovery), the structural pane-key resolution that hook lookups depend on, and whether older/legacy sessions carry the markers the restore path expects. No reproduction has been attempted and no root cause assumed.
+L1:a80f3874:nbO8hvcl6dn4RN3rH99lWc3YBMgafHvG-N91L7MQQfi0qiZSwMtZZ3cx3BexJIo1CXivhGyAUp04mixfYX8gyj_bjzlkEw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_zGYuak5wR-D63_Q0ZyQAC0j_ruSgmes9VZy2coeIUCV9j8tVj_QAIsVrEWyxoMKhSdOy5Dm7QtNzsgy52Q4AhAD74hv1BKDuSWg9E8ZhuxBB8UXnIlgGjAGCaF4uoV87fFAZxAtjBJ7ZRUAZheTleF0qWSoviB-jyQJaNmuWNEfabQpnaaP8yjcuFDyCFloShaNo_YuApDSdn2WsgxJvQkKQTXPOMvRJ6XDC8fQHSRiU93P8hMkK9Yj2YwurqhXbWrxJOu2cwBZ4yoEwRAzhQpO5Ehqqg6h7tlGxd9IXPMMfTzWooh4KONQnMgDotWN-4GO10qVma77Cylo_AXVCqPxydid0kEV6loyicRk_LiEP5fZL7OILh_ykcqBn9ioJCzg0g684cpP3-I3Qky-jBINgeUZPOPkTCNK_-fwh5fPduMLXtavbu5Kw-7JqYqG9nh8mvJQQEZ67YlS0B0YMGTxIn8Cu1DGmId0aL2zOXzS9ySlp6CuZnbAue4J-EDWvmsEajF9tk8IW1O33GQyQN0VSfXIc4xC-vThGEARZbnh0FqVxPcPlqgqSt3a9_ZxlpulfvtoVtL4aaCDFU6l0iwsHDa0xWqS5ljVtC2mgBciBybF7HngbdLpZKasjRFUeUZQsSpqRmbToR55k5Hy835kxng3
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ob7MP0Fz-5GZDZeSI0CNOOJiKAXfdTQBXHfHjTZvaql9rdnkXK4sLXSvJJrpYLXPiay8jJDnLwWXgdzZ8h3zzSrUsiyWsYL2QnpZ1CRGBc2B3Q5beamwd1LTPK0C3hmZI6ZiuaFysakSgyk_uB-bC7xtv79Ty8MSCA-HcbtjJ9zCi7JU7m0-9DeqP9Kp0g3D_HlSpxFddBYp0Z1iRxVo6dFyx_0V_nmOrZyFebmlsA2bspst1p0_d39fXdxHoPIpL0UTVB7NMiD-LzJz4d1Adrp6tZQNxxKYjwXB6fQAvyE-mzyhHLcpS5os7Tepz8-am6xHlQyH5Ebku37wO84Z9qieGYyjt1taLQFXZLj8LGYtzVQRov9LWOJZna3eOEv_Y4cwka5Cv4rXUBPS117149UmihW4Z66-R6b7phnaD0pleLVB3zCeO-q7vySBq92g3UJVAi5H2YuOuFGdq2yN4byAH6J4RQ278B5voVcXxisijy7vmCjqVKU7Mm_MJkBlDyJB-aEJT_Y5-MoZAK9adGDndKPJsT5SvtRbd41DB568Ccm_gloobQ9gXxMdz2Kpcygxmw2gj5U9502L5PqmkYnFldO712DeCXYpFh2p_IW5qjBJplX_CkoqqCMo7S_-1Ie2ps_SFH4O-KtxEhz3OjbSzu2SeAZ3mDhquhbIwjCeFvYMufAykatrsV1uwm7xckIXsMSX5-YdIQC5cqsa9bMG92QiYN3vOJmqkz5c7wYceex4N9QnNE5e9oAS9UVWyacsSs1jvjARGrDe9afE6xzerwmvpUOhGfrOEhg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:77CvI5Ce8bUTqL4jwyb3DlHLOywzI12uszR2YzycYPnsn05AqhISvAcxLCdu-R1yjG6y7E0z_vOG7QB0XFh6l5hlparfZRR7jR3AwmBnjkq3nCmQX_FSy8M_vnJIpSGuWP67pG8WcU4Qb-QArp2vla4lrFMkB-ixUGmsawmtNB2KTBiYGVrWSpQQGf0bs1-y_Kp7N2aD3lfCwsNXgfQpYzFQrE9DgUnF0DaJXiMqZODvDTn5U7_MMiLE8fAKLHcX18IkDeFZLACOmNLQY46jFZAPIU9Ve0mc576sMZB37dH617iin92od046zw8GN6jkqw6mxkEmwXX4rhTEFgIewhC4DhVhiBSXAU8Mg3M0K4XSKaJfm7GFRuqDGoltehmrRlGXwPH6pAGHn4GY7wGxGTbSlH46-gVumC8vUZLm7m_rSHD55k4ZHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:W3mRaP4HWUQiS8hmhEbGQTyf03fbPJvmCAwwa_hdxzI_4gAY
+L1:a80f3874:x1V_QA8w-LlZis0lXZtb8WRSQiAhC4tRatLj43V9R0WvDxxJcZeYUIKXwM_E7XU8WkvZNOPO-ogx8BT2FnNuRRZNMF1zCVJYeG-YbCKg9GoAlbZU1XwE1JV_k7kLBP0m
+L1:a80f3874:X0EQBfuMpygkhadY6BEE2VQui4RJTl7zX-c7fKyjyHTv5Dbeh0tO5ATA7O6A5fTt0vScDEknKSalj3L5R5DKuezXtTQGdLCZD5eLEgxO9HkpY0KB46p6KLsxn35BrfvUQA6qhL61qOva1Na1C2hXjU09xg
+L1:a80f3874:iNcvLIB6hXdQASeRtWhP-oFTWN914e39WLGI3HOUoyj7PO_m5Gmi4-RizV02FDIMPjEcPe0SvXm9M4FNa1GvzqKn2nk12hiYdW4kD55lPDoO0iWBPLkw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZMdiB6gfs5YG20MZBdPpw-uIjaIPwQFMfIVr-80uZRX_NxjUJ_iK_gnh3YaeIh-eXOB-r79GCZsIGKkhgMAgPMxnKpnHpLolhKJsx3WbPXBDdiIjrZnDRp7G_6-yrPWXE9D0S8xtK4jFr8Nn7xBeVk-FL_R5TsiS8xbb19VGnjlo5sUVPlwZvQoBNS69QABNtWCgJ79dJqeXxWaHrkGa6ATGhtvIG1E2NgRib-NovOedjA43oygP8IlhXRWCz7BtFJr30tY_FpOdp7g4u7mj0J2M9XAWeT2AP-2bM0ZevrdwKWXy1i6nuoAZkSvy4lW0FWp3etDKXHU1eAENIpyqmdy6v3-KSSH17RDJbzNwLjJnfxK0pTewdS2oHrzFd2wGCgPZzZ2AYtK8a2ujTXveNOSzwh1v2Mp79FWfFwDaeuCyy13GD-zvhylMxRY4daf6S0zw-jtCJPSZhCk1NbLRrgRkeC35Dv_PVe6fXKSSKJguM7Mrrcc8LAKxVIXOcNgvm4wCMetyMnRlE0XEbXojVS-031BNJyVz5610fwRfdjG-ZE5x7Y3VuZAQ_ZwSAZEALxAWRDjMYe-X2dp9I3OylFrJAfevzJ-XCJ6fIzN84Ds-OcoTsE-YHaDuu0foR9V2CKoS2PseS33oOS3xSK3VUkVnByKHX15gVGNudMFDWlj-y1jOpDunqiSCcs0B8HI3AcZJg92VIDyHKmg11Q

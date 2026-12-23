@@ -1,43 +1,43 @@
-## Discovery Session 001
-
-Date: 2026-06-03
-Work unit: harden-daemon-integration-test
-
-### Description (as of session)
-
-Harden cmd/state_daemon_integration_test.go against silent passes: export tmux.KillBarrierTimeoutCeiling and reuse it instead of a local mirror, and swap a t.Logf warning for t.Skip when a fast host cannot exercise the mid-tick SIGHUP cancellation path.
-
-### Seed
-
-- seeds/2026-05-20-export-kill-barrier-timeout-ceiling.md (inbox:quickfix)
-- seeds/2026-05-20-skip-instead-of-warn-on-fast-capture-pane-host.md (inbox:quickfix)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Two inbox quick-fixes, both originating from the review of saver-kill-respawn-loop-leaks-daemons (Task 2-5 non-blocking notes #12 and #13), were promoted together and bundled into a single quick-fix. Both target the same file, `cmd/state_daemon_integration_test.go`, and share one intent: stop the integration test from silently passing under conditions it is meant to guard.
-
-First change: the test currently mirrors the production `killBarrierTimeout` (5s) as a local `killBarrierTimeoutCeiling` constant for its "exit within 5s" regression assertion. A future drop in the production value would silently desync the mirror. Export the constant from `internal/tmux` (e.g. `tmux.KillBarrierTimeoutCeiling`) and import it in the test, closing the desync gap with zero behaviour change.
-
-Second change: `TestDaemon_MidTickSIGHUP_ExitsWithinBoundedWindow` derives an anchor threshold from measured `capture-pane` wall time; on a fast host the aggregate falls below 2s, and the test emits a `t.Logf` warning and proceeds — passing trivially without exercising the "tick spans the kill barrier" cancellation path. Swap the warning for `t.Skip(...)` so the test explicitly skips rather than degrading to a no-op pass.
-
-The user confirmed quick-fix shape (small, mechanical, test-only edits, no behaviour debate, nothing to diagnose) and elected to run both as one bundled quick-fix.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to scoping.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:boMbVxnQDAm1zsX-C51Bo9qTfFqhKiNFqDQLpYJUDxY
+L1:a80f3874:AI-ax-H5WdTdwug5QwjWXcVJLL2N0VS4oVVxDxhcPLJDRDG-h3W9z5fYtp1_-wplUFToq0KAJ43z
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:axlMeYftim7KRz-QW_VTopzoVra6pZYZSy1zAtRTplRvT98SLI1yDpa0bchUuyOWsqhXqqnhWsN73WQcykyKu3_J3lIJ4fQyuVrolKFnPKExdHTTwdx8lDtCj-YBhdBaSxsle4qbIlwVz-l6xGm0Yczvs24Oh6xVjLJF4B6eMIAwhqSJRx-pG2oIVtPgO48YtvaSMRzQjF7V_LDpw3KiIPGt-turuUrbIZxCz8DR5OxfX7oqQKa3THFUU_-2Siiuf6F7fYBNYYVS_88zp8sVkeaDNnmW9_Rr4SymNnWWZeI93U4ihqBoLmw6o4IjtUMQKy9TOhxnMtFw8RkSFtqIk_EkXZ4C9_CibIdw9bg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1pLBj6pD8HQSNw8QAy19vp8mWSIFsVGQFmMgUzdVhMXgmZEdixPgkhMB0lddn61mb37692gfJ7a7Bx_3_tuHbyV93bBdANMC4Uevf4j8UwrTW1JgotW3snKB
+L1:a80f3874:bmBKgKBxYcBD2FSxjw_HBHEwprZ1Dm5Xd94AXMg7ONG0E-eN_vy-NrWmGnqtsDAQ-emNvCk1u2BMTHZgqNFTvw1FZNMc60T0DPjUNiORfCdDh5sOmFoVU9OkqO7_RKo61TZkXqM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:S0wA4Zv-AYVvEZbaYLIW8XrWf3aCbnMb7XnIFdTz7HWnMYdbBSXqkZyfe9eLfK30zA3PaULsveSZOCOVf9taa0rdLhFsaT2siLf3hrfr24AhCM-K4uo0JyOsYedpWLj4_E_us2vyWE3vSw07xqcLi1e0fUyRV9kbuJ08EZp_OCOy0bYi0MQyrlFxWMcgdhYv6JpOnHaNSqF5S1PWVX7Y4dfSmA2C0y7O7fA6UAqQOImfFUpH-lFY1g1nQLSzgLJhTgYiT1nt3jk6HEmBM7iRTcYMAW_xe-GIiP_48aY-Bn8y1W9deCMkN5mk1aFSXODxpiWU5KdG4EspKzLcTOvAbN8K7ZJjxaNWvmS-fKKP1b-tuvrim1-PeyE_jns3O5LZWYVxgWiH8LfOXoLq7nTuv39M3lm8gZ5_ff4AYkqUoxXX9SQbA8pODGCc2EMzkigXcNAgz7-H0WxCSV0yhxKY2NrhT1u9M05oy3K7kIl93PdtxRte42qOXN6DVP9P9_sxEJtmRj5V_w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MwUoYGc9ccMQW8qP-VK1uYGYrB4z4CsI1VSflgWwMhMpKikqG4ynrpFZPjgwI_JMYPucKvMR377GpKyy1LSyW7twgHYwRlYx4G2wGl4rgGQ9CDVcQE5Wfk4VSaPfdjP0IkhIuMNVHmFZlD7RuOrWyWH0LmkrYOKqEX6ynKAMdqnyt5zgKow2HOA0Y_Lna0Bn2TqaOfTLKPwt5r3u0Oh0DsEyaIj0tlK_F_55BurJtKRe0nCIl-ojZQrXZDRz9B_OYV7fAJC_fDTQDtYErZuazExJ63xDu-0eVfh0heOkzBbGtpdNb6elWXSwsFQcMOyR9xGcNghcEpJcy_-auWfrs1YyQjumR_OBacFKtLxYN1OhRsnjpEP9OMfS7c9nK3wNPhng6xjvrln6IpgT5vvu4IuSmLexBtjZpvOkwlooPnf8oZqWBGoiDg1KKrrajRAWpqHALSHa7rXZjajOOPqV9CIohGNIVJIp81DkYmwRL4d2xnMaeISoVmmUYvS2j408EgzuKi7kodS1gMKZ-rEKekPIEAcEOnc6jsoxc37QRUYVc26VberE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X1xog9yD0zjrcGqj35TcM4OrgTATV17zOtjn5yf10pUGUUTE2rvriyYBDTk-MKqwzJjvVAc9HpJuRmoH-hRaiwmqisdSE_Ns3DMvPwlZGPGxBoPxDMBC4AD7RBFForrkCx-afV1ovP2xdUhVxHUyF0BGLocc-x9QfHBLDG3EhsDh1Mfj-S1NBW8XyxM24b1_hw6K9eqwDxLgjYz0Qu3X4K9sehRPciC5NSusNa5-7RhjuXf91vPJ2Nb5Bsljrquy_H0peTfaqG5j-pxRwZ_uFANB5tlUsHVi6poPR11kAeW8EoRX4rRCNO4n4IZeXKJ-ZeuA-ZEfCsmpeMh0kATi4Rhu323RCBBbvB_PZVmmjeyPsShPxLLgVyO73MMzI2j7uxt5caNVzMC5N2nBsXGwm-okoQbObV-FwCnDmUUN_3QGVPKJfhJ_DLK7ohz_X9Si7AVjOSzRCl-yFavntZfcBTpl3PS6cyck1Boc40qe-soE_l86vDd0DoIqpR2zLta4oXfu0PTA4HRsPnSGuUWZZ4-j0ayFrB8tm2AhR9jADIIUWCwhRuk8EEE_GL53mPDoHRNhGy0EzNZ6QW4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:34HYfKkHda8sWutqcc-_EENdF1yIczWLxH3BEcl66BuRCZguP7RNfDVqxl3R-vJlkawjQGAZS_5TvqKHjNUjcOQgn4_AetwaJa_Er473AtYNi6C7wbr1lYEBnfPWB6d0wHfouNpY_-Y0HanivGqhGV7JfGpCF-hgLWYNfMh9Yz6Are66cInAGfpazY_XTX5EI9XegOy1OwK58fyJLhWHWe2TLuDHWrg6V-YZK09u-YbfYEE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ko057SoKeXs4mshASCcDvmlTVfr136AjMgM0L3QRzdWQAg

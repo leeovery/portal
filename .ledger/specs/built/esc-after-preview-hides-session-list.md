@@ -1,156 +1,156 @@
-# Esc After Preview Hides Session List
-
-## 1. Esc After Preview Hides Session List
-
-#### Specification
-
-##### Problem Statement
-
-When a user filters the Sessions page, commits the filter, opens the scrollback preview, and dismisses it with `Esc`, the session list visibly disappears and the committed filter text is silently discarded. A second `Esc` is required to restore the list, which then appears unfiltered.
-
-**Expected behaviour:** After `Esc` dismisses the preview, the Sessions page renders the previously filtered list intact — committed filter still applied, matching rows visible, highlighted row preserved.
-
-**Reproduction:**
-
-1. Launch the TUI (`portal open` / `x`) — Sessions page visible.
-2. Press `/` to enter filter mode; type until the list narrows.
-3. Press `Enter` to commit the filter.
-4. Press `Space` to open the scrollback preview for the highlighted session.
-5. Press `Esc` — **bug**: list appears empty, filter text gone.
-6. Press `Esc` again — list reappears, unfiltered.
-
-**Severity:** Low — UX friction only. No tmux state affected; no data destroyed. User must re-type the filter to recover.
-
-##### Scope
-
-**In scope:**
-
-- The blank-list / lost-filter symptom on the preview-dismiss path.
-- The same latent symptom on every other code path that routes through `applySessions` — kill-refresh, rename-refresh, externally-killed-during-preview bail.
-- Sweep of the remaining `SetItems` discard sites in `internal/tui/model.go` (`Model.WithInsideTmux`, `ProjectsLoadedMsg` handler), plus an audit of sibling `bubbles/list` mutator APIs (`SetItem`, `InsertItem`, `RemoveItem`) against `m.sessionList` and `m.projectList`. The sibling APIs share the same "returns a cmd you must propagate" contract — any call site that discards the cmd against a filtered list would blank-render the same way. Propagate the cmd at any sites found; if none exist, record the audit outcome (sites checked + result) in the PR description.
-
-**Out of scope:**
-
-- Cursor reanchoring under an applied filter on the externally-killed-during-preview branch. `reanchorSessionCursor` runs synchronously in the `previewSessionsRefreshedMsg` handler before the bubbles list's deferred `FilterMatchesMsg` repopulates `filteredItems`, so `VisibleItems()` is empty at reanchor time and the call silently no-ops. After this bugfix, the refilter still completes asynchronously — making reanchor land on a filtered row needs a different mechanism (e.g. stash the target name and reanchor on the refilter-completion tick). Filed as a separate follow-up; narrow surface (only the kill-during-preview-while-filtered path).
-
-##### Root Cause
-
-`applySessions` (`internal/tui/model.go:660-668`) calls `m.sessionList.SetItems(ToListItems(filtered))` and discards the `tea.Cmd` that `bubbles/list` returns.
-
-`bubbles/list.SetItems` (`bubbles@v1.0.0/list.go:385-397`) has a two-phase contract when the list's `filterState != Unfiltered`:
-
-1. **Synchronously** nils `m.filteredItems` — the next render shows zero visible items.
-2. **Returns a `filterItems` cmd** that asynchronously runs the filter against the new items and emits `FilterMatchesMsg` (`bubbles@v1.0.0/list.go:1260-1284`). The list's own `Update` consumes this message (`bubbles@v1.0.0/list.go:833-835`) to repopulate `filteredItems`.
-
-When `applySessions` drops the returned cmd, the `FilterMatchesMsg` never fires; `filteredItems` stays nil; the list renders empty while `filterState` is still `FilterApplied`. A second `Esc` is then routed by the list's `handleBrowsing` path to `KeyMap.ClearFilter` (`bubbles@v1.0.0/list.go:864-867`), which calls `resetFiltering()` — clearing the committed filter text and flipping back to `Unfiltered`. The list re-renders with all items; the committed filter is permanently lost.
-
-**Execution path on the buggy Esc:**
-
-1. `internal/tui/pagepreview.go:467-468` — `tea.KeyEsc` in `previewModel.Update` returns `previewDismissedMsg{}`.
-2. `internal/tui/model.go:954-974` — top-level Update receives `previewDismissedMsg`, captures `m.preview.session`, calls `m.exitPreviewToSessions(captured)`.
-3. `internal/tui/model.go:743-747` — `exitPreviewToSessions` sets `m.activePage = PageSessions`, zeros `m.preview`, returns the `refreshSessionsAfterPreviewCmd` `tea.Cmd`.
-4. Refresh cmd resolves → emits `previewSessionsRefreshedMsg`.
-5. `internal/tui/model.go:1011-1023` — handler calls `m.applySessions(msg.Sessions)`, then `m.reanchorSessionCursor(msg.PreserveName)`, returns `(m, nil)`.
-6. `internal/tui/model.go:660-668` — `applySessions` calls `m.sessionList.SetItems(...)` and **discards the returned cmd**.
-
-The preview-dismiss path is the most prominently affected because `previewSessionsRefreshedMsg` always fires after a `Space` keystroke on the Sessions page, where a filter may be applied. The same `applySessions` call site is reached from `killAndRefresh` (`model.go:1517-1525`), `renameAndRefresh` (`model.go:1571-1579`), and the `previewAttachBailMsg` handler (`model.go:975-993`) — all of which can run while a filter is applied. The `x` (kill) and `r` (rename) keystrokes are accepted on the Sessions page even when a committed filter is active, which is what makes `killAndRefresh` and `renameAndRefresh` legitimately reachable from a filtered list. Those paths share the same blank-list / lost-filter outcome.
-
-`Model.WithInsideTmux` (`model.go:403-411`) and the `ProjectsLoadedMsg` handler (`model.go:936-947`) also call `SetItems` and discard the cmd. They are currently safe because they run before any filter is applied, but the lossy plumbing shape is identical.
-
-##### Why It Wasn't Caught
-
-- `TestPreviewEscFilterStatePreservedAcrossDismissWithRefresh` (`internal/tui/pagepreview_refetch_test.go:270-301`) exercises the exact buggy sequence (filter + Space + Esc with a wired `SessionLister` driving the refresh) but only asserts `FilterState`, `FilterValue`, and `IsFiltered`. None of those probe `filteredItems`. A single `VisibleItems()` assertion would have caught the bug — wrong axis was checked, not a missing test.
-- `TestPreviewEscPreservesCommittedFilter` (`internal/tui/pagepreview_dismiss_test.go:121-151`) uses `pressSpaceThenEsc` which discards the refresh cmd (`updated3, _ := got2.Update(msg)` at line 41), and `modelWithSeams` does not wire a `SessionLister` — so the test never reaches `previewSessionsRefreshedMsg` / `applySessions`. False sense of coverage.
-- Bubble Tea's "returns a cmd you must forward" pattern is easy to miss for void-returning helpers — no compile-time signal.
-- **Regression provenance:** the preview-dismiss refresh path that exposes the bug was added by `enter-attaches-from-preview` (to handle the externally-killed-session case). That work introduced the first realistic scenario in which `applySessions` is called against a filtered list — the original `SessionsMsg`-only usage was filter-naive, so the lossy plumbing in `applySessions` had no live consequence until then. The wrong-axis assertion in the new test was added in the same surrounding preview-pathway work, which is why the regression and the test gap landed together.
-
-##### Fix Approach
-
-Forward the `tea.Cmd` returned by `m.sessionList.SetItems(...)` out of every call site in `internal/tui/model.go` that currently discards it.
-
-**Primary change — `applySessions`:**
-
-- Change the signature from `func (m *Model) applySessions(sessions []tmux.Session)` to `func (m *Model) applySessions(sessions []tmux.Session) tea.Cmd`.
-- Return whatever `m.sessionList.SetItems(...)` returns.
-- Update both call sites to propagate the cmd:
-  - **`SessionsMsg` handler** (`internal/tui/model.go:893-918`) — batch the returned cmd into whatever the handler already returns. The cmd is `nil` at boot time, so the boot path is functionally unchanged. On `killAndRefresh` / `renameAndRefresh` round-trips, the cmd carries the deferred refilter.
-  - **`previewSessionsRefreshedMsg` handler** (`internal/tui/model.go:1011-1023`) — return the cmd directly (handler currently returns `nil`).
-
-**Secondary sweep — other `SetItems` discard sites:**
-
-- **`Model.WithInsideTmux`** (`internal/tui/model.go:403-411`) — `WithInsideTmux` is called before `tea.NewProgram(m).Run()` at TUI construction time (`cmd/open.go:360`), so there is no `tea.Cmd` dispatcher available to batch into. At this point the session list is empty and no filter can be applied, so `SetItems` returns `nil` unconditionally. Keep the chained `*Model` return shape, but capture the returned cmd locally and assert/comment that it is always `nil` at this site (e.g. `if cmd := m.sessionList.SetItems(...); cmd != nil { panic("unreachable: WithInsideTmux runs before any filter can be applied") }`, or a quieter discard-with-comment variant). The intent is to lock in the safe invariant without rewiring the constructor signature; if the call site ever moves to a point where a filter can be applied, the panic surfaces the breakage immediately.
-- **`ProjectsLoadedMsg` handler** (`internal/tui/model.go:936-947`) — call site updates the *projects* list, not the sessions list. Apply the same propagation: capture the cmd from the `SetItems` call and batch/return it from the handler. Currently safe (handler runs before any project filter can be committed), but treated the same way.
-
-**Mechanism:** When `SetItems` is called against a `FilterApplied` list, the propagated `filterItems` cmd actually fires; the list's `FilterMatchesMsg` consumer repopulates `filteredItems`; the Sessions (or Projects) page renders the filtered list intact with the previously-highlighted row still visible. When the list is `Unfiltered`, `SetItems` returns `nil` and behaviour is unchanged.
-
-Result: the preview-dismiss path, the kill-refresh path, the rename-refresh path, and the externally-killed-during-preview bail path all preserve their committed filter across the round-trip via a single point change in `applySessions`. The secondary sweep eliminates the same lossy shape from the remaining call sites.
-
-**Implementation notes for the implementer:**
-
-- The current `SessionsMsg` handler (`internal/tui/model.go:893-915`) returns `nil` on both branches it can reach after `applySessions`. After the change, return the propagated cmd directly on the post-applySessions branches — no `tea.Batch` is needed at this site (a Batch is only required if the same return expression also carries another cmd; presently it does not).
-- The `previewAttachBailMsg` handler (`internal/tui/model.go:975-993`) reaches `applySessions` transitively via `exitPreviewToSessions` → `refreshSessionsAfterPreviewCmd` → `previewSessionsRefreshedMsg`. The bail path is therefore covered by the `previewSessionsRefreshedMsg` call-site fix — no separate change is required at the bail handler itself.
-- The `ProjectsLoadedMsg` handler propagation is shape-consistency only: it is not reachable today with a committed projects filter (the handler fires before the page transitions to `pageProjects`, and the projects list filter is never applied at this point). No production-reachable failure exists to test against, and no test is added for this site — a contrived test would have to construct a state that cannot occur in production. Acceptance criterion #5 is satisfied by the code change and the diff review.
-- The current `ProjectsLoadedMsg` handler (`internal/tui/model.go:936-947`) returns `m, nil`. After the change, capture the cmd from the `SetItems` call and return it directly — no `tea.Batch` is needed at this site (the handler does not currently combine multiple cmds at the return point).
-
-##### Alternatives Considered (Rejected)
-
-1. **Clear the committed filter on preview-dismiss.** Defeats the existing documented intent (`TestPreviewEscPreservesCommittedFilter` and the `previewDismissedMsg` handler explicitly preserve filter state byte-identically). Users committed for a reason.
-2. **Intercept `FilterMatchesMsg` / re-route the filter pipeline.** Overbuilt. The library already does the right thing if its cmd is propagated.
-
-##### Risk
-
-- **Fix complexity:** Low — signature change in one helper, plus mechanical cmd propagation at the call sites.
-- **Regression risk:** Low — `SetItems` returns `nil` when filter state is `Unfiltered`, so all currently-unfiltered call paths are functionally unchanged. The change is strictly more correct, never less.
-- **Release:** Regular release, single PR. No feature flag, no hotfix urgency (UX friction only).
-
-##### Test Coverage
-
-**Lock in the fix at the wrong-axis miss site:**
-
-- `TestPreviewEscFilterStatePreservedAcrossDismissWithRefresh` (`internal/tui/pagepreview_refetch_test.go:270-301`) already exercises the exact buggy sequence (filter applied + `Space` + `Esc` with a wired `SessionLister` driving the refresh) but only asserts `FilterState`, `FilterValue`, and `IsFiltered`. **Add two assertions:**
-  - A `VisibleItems()` assertion — use `visibleSessionNames(got)` (or equivalent helper already in the test package) and assert equality with the expected filtered slice. This is the single assertion that would have caught the original bug and is what prevents the same wrong-axis miss recurring.
-  - A cursor-index assertion — assert the bubbles list's selected index (`got.sessionList.Index()` or via an existing helper) points at the previously-highlighted row. This locks in AC #1's cursor-preservation clause; without it, a future handler reordering or library behaviour shift could regress cursor preservation silently.
-
-**Cover the latent variant:**
-
-- Add a test in the kill-refresh flow that:
-  1. Applies a committed filter to the Sessions page (mirror the filter-commit drive used by `TestPreviewEscFilterStatePreservedAcrossDismissWithRefresh`).
-  2. Drives the full `x` kill-confirm modal flow via real keystrokes (`x` to open the confirm modal, then the confirm key as used elsewhere in the package's kill tests) — do **not** shortcut by hand-crafting a `SessionsMsg`. The point is to exercise the production message path through `killAndRefresh` → `SessionsMsg` → `applySessions`.
-  3. Wire a `SessionKiller` seam that succeeds and a `SessionLister` seam that returns the post-kill session slice (sans the killed row), following the same mock/seam wiring pattern used by the existing kill tests in the package.
-  4. Asserts post-refresh state with `visibleSessionNames(got)` against the expected filtered slice (the same helper used by the augmented preview test). Slice-equality is the assertion; length-only is insufficient.
-
-  Codifies the latent-variant coverage; ensures `killAndRefresh` going through `applySessions` retains the filter.
-
-**Test scope — one representative latent-variant test is sufficient:**
-
-The kill-refresh test above is the canonical regression test for the latent variants. The rename-refresh variant (`renameAndRefresh`), the externally-killed-during-preview bail (`previewAttachBailMsg`), and the `ProjectsLoadedMsg` Projects-page propagation all route through the same `applySessions` (or analogous propagation) and are covered by mechanical inspection of the diff plus the kill-refresh test. **Do not add separate tests for each latent variant** — the spec deliberately scopes test work to the single representative case; reviewers verify the rest by reading the diff.
-
-**Test harness must drain the propagated refilter cmd:**
-
-The fix mechanism is asynchronous: when `SetItems` runs against a `FilterApplied` list it synchronously nils `filteredItems` and returns a `filterItems` `tea.Cmd`; that cmd asynchronously emits `FilterMatchesMsg`, which the bubbles list's own `Update` consumes to repopulate `filteredItems`. Only after this round-trip does `VisibleItems()` return the filtered slice.
-
-The existing helper `pressSpaceThenEscWithRefresh` (`internal/tui/pagepreview_refetch_test.go:76-112`) discards the cmd returned by the refresh-message `Update` call (`updated4, _ := got3.Update(refreshMsg)` at line 106). After the fix, that discarded cmd is the propagated `filterItems` cmd. **Extend the helper** (and any analogous helper used by the new kill-refresh test) to:
-
-1. Capture the cmd returned by the `Update` call that processes `previewSessionsRefreshedMsg` / `SessionsMsg`.
-2. Invoke the cmd to obtain its `tea.Msg` (the `FilterMatchesMsg` emitted by `filterItems`).
-3. Feed that message back through the model's `Update`. After this second `Update` call, `VisibleItems()` returns the refiltered slice and the `visibleSessionNames` / cursor-index assertions can run as prescribed.
-
-Without this harness adjustment the prescribed `visibleSessionNames` assertion will fail on a correctly-fixed implementation. The cursor-index assertion is less directly impacted (the pre-existing cursor index remains intact while `filteredItems` is nil because `reanchorSessionCursor` early-returns on empty `VisibleItems()`), but the helper extension is required regardless to validate the visibility assertion. Update the helper at the test-package level — do not duplicate the drain logic per-test.
-
-**Existing test left unchanged:**
-
-- `TestPreviewEscPreservesCommittedFilter` (`internal/tui/pagepreview_dismiss_test.go:121-151`) correctly asserts filter retention; it just never reached `applySessions` (no wired `SessionLister`, and `pressSpaceThenEsc` discards the refresh cmd). Its assertions are still correct — no change needed. The new `VisibleItems()` assertion in `TestPreviewEscFilterStatePreservedAcrossDismissWithRefresh` is the one that exercises the fix end-to-end.
-
-##### Acceptance Criteria
-
-1. **Primary symptom resolved:** On the documented reproduction path (filter → commit → Space → Esc), the Sessions page renders the filtered list intact after the single `Esc` keystroke. The committed filter text is preserved; matching rows remain visible; the previously-highlighted row remains the cursor.
-2. **Latent variants resolved:** Killing a session via `x` while a filter is applied leaves the filtered list rendered after the refresh. Renaming a session via `r` while a filter is applied leaves the filtered list rendered after the refresh. Externally-killed-during-preview bail (`previewAttachBailMsg`) leaves the filtered list rendered after the refresh.
-3. **Boot path unchanged:** Initial Sessions/Projects load (no filter applied) renders identically to before — `SetItems` returns `nil` in the unfiltered case, so the propagated cmd is a no-op.
-4. **`applySessions` returns the `SetItems` cmd:** Signature is `func (m *Model) applySessions(sessions []tmux.Session) tea.Cmd`; both call sites batch/return the returned cmd.
-5. **Secondary sweep applied:** `Model.WithInsideTmux` and the `ProjectsLoadedMsg` handler no longer discard the cmd returned by `SetItems`. Sibling mutators (`SetItem`, `InsertItem`, `RemoveItem`) on `m.sessionList`/`m.projectList` are audited; any discard sites found are fixed the same way; the audit outcome is recorded.
-6. **Test additions:** `TestPreviewEscFilterStatePreservedAcrossDismissWithRefresh` includes a `VisibleItems()` assertion. A new test covers the kill-refresh-under-filter scenario.
-7. **No regressions in existing TUI tests:** `go test ./internal/tui/...` passes.
-
----
-
-#### Working Notes
+L1:a80f3874:6CLMLkUv_S3OEJnm3vD-n7v9lcnljaekfG0tD3bKh-feK4KNpx5ScQVifMWYJzDa1hrjARU8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0cC-tI2f5BTloISkXlNy9ZNXj-ybV_glEZIOY3soaqeQpgiwItJohIdCSAwXKbK5VLtLY-WIz3hALQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:djbcnK4YIh5kbNU5lpS6YBOe13TTlG42cyaxir0StU2w9A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iIVb7AwAnzhxN8VDDTd3CTT0TLBDM1bO77IqiF-aBZYhOz1OSDQ5
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rkVrCmQ9W_PD11surcIBTCmkafAUtTSNnsnIASEpEhQcMvKKs269UUEV3eV6Z82OIHMri3Ztc4OSyU6KQzFM2KcrnjFbU0EJGvKK-W-_IVoGPgZlEgzP8M4cdihhQoTsNolS7EnNOs5oatfGz9Pt9tApPWeZt3HSPGC7qfV6u5NTpWdQyXq1Pz2LZ5cwbBR36jiwb3NgUDO0NukgbdcszM-uFRj9eFffsPApmGpUbNkiBPdVyab4XnXiFxd46ainmUsLUP-6EvElf8i1U5zfXi2xVY_q30G0BNHxaHtq3i57zDPRYayqkgvS5sYO0C9gmX4hVE7xqcFtZNKX8XMgaUjTEsCfl9sAVTl6uMiHb7qYz5n_jXAxxEyeC8ATMz1emmduLzJ6DzBfeTNjFA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jBzOI8rgcTyrWo7BUZrUsMpDqSb0pwPVO5tHi9_VYdbHoSck1Tl3KtdCPKBt87uLwFm3oBa-49mGpZ1hM97rItNOeRaH87fCd_Q1z5lLnsctfZ6bYHdNPtSKg9UyAbgw9QJn-NdKJfLoRLdxQk5e8GAPFAbWwJvVv1wKKqsckx53sg2X_kOJgd_dQv8T6bgMLdd6_m2iZvagxZKX3PU8boy015DPvbDAPg4beymOh0mXrP3x_OscuXvwSVbSYesmOM7HC6Dn93rwCXF_7zuDe9pyF_MoGDJK2o5tdacR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eymvh0yHecS5n_aRdOABL-c6c05r4erIwNUlsFyYMldE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_0NmzA9qnxMepFtZ2SEfKIrXRx5hOl30mF7PiKapeLlV5rfb09YDIrqXMI1_xCo9H2ZwPtf6rUGtIzNBecdt8wUxndGVuw7YLtd1aRXra7_QjA
+L1:a80f3874:kqHNfKGZ3LNUlweqyUX7_ifD4dX9TS-Y4psgFJM3ugg1NIU4a9BMNiGCogKOTtIWW6dPsNxZ-OeGBr_h_-GN4wbN7iT5P6RrxGB_vK1xpw
+L1:a80f3874:eQwWNTYnpm2x57ywrx9ZW4X5I0jxxnAjC9t6tmJNC2nf_KNVycz2XJNCNh2XQQ9xsQk5CkVs
+L1:a80f3874:_QLfNBbo4JdJUFH43L-4vc5VgIscIK3aXA5quYAO31IPWSSD7f3BZZNszc-_x2czeqp1Kk7d9sNticcVOOdO1JgsDK90eEIjtmrRD6YD_0zFbgl9Iq-7RKbRYso
+L1:a80f3874:NmjwNp4tcPbpu3-UuZRlePMFyuP8hyPxkeL-TRPgHOw8actFe4zBj3QFMqtOt9CO_RIiMF22yRWGbmgzAFmpqjku-kKZDAEsQoEUnc3NPdwA
+L1:a80f3874:MkrbuGVUU_8msKeKpn48a_98rodVdTgyp1ri-yxIQrPHj5a7QLVWV-6ibd1jcRn9BTboVwJrrtFKZTgsPMPZacKOz2I
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:EVlGx2polPCnCP1Dbxn0ZfwCPHQzBQy3ZOsm2lQ1Bkb1-U2_igwL4apAGwo2geXMduvn9i2B2KxhYSG78SdktONpHsQWq6QN4HdfMpojvE_eMrhAuZDgxHXk-f-FigGlShBniMj1uV8h_WwTFpHNlhxmCgGtrV535fS3PPtuqtFRXrRBmcfZBuDJmg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:z05wmudn8zW7F9UEpyu64-oT7fuMH3IgDgbi
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VOEQSSgv37Z8721Xco_4JIxDzv_Ghqw_xk15iDs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wdrPhGLJjsooZ9B4VjSgPR5_bMa9H4O235gkgKUl7giE70WUJ2s-MqiWGeXZ9iJmSWYVQsBleb8XQhljDNvpKHXvLk_1h7mnY_1EvXRiju1qN_U
+L1:a80f3874:tYh3hTWKhrZJaVfRLGthgq_lsrXcmhKezvlG3a59Fgcp3u38bTpKECeDwpPg-7JMkyEzlfhbywciy3u6d1yUJqSxgMtYpA6H_KnGbI7daRQ3GbcKwQL0gSeVZVdMO-zSfCJ9ijJF7lHEoaDROdWG6VIe-KSv0jSNJdvXghzAHlEJqZLRcyOsKSJfkGRICiU9_Aih4Gb7jN6p0fqtu3Vatyx3i5EXoFa1_cERyhG63g
+L1:a80f3874:2H3xKiotytEkeJA2F1F-CiKMh5WtDRTqK4Gw3wPAw1oP0Lrg7RK9g0YO5elWBeqfjiwFogcsRaQSL0zVDXxAmaSLRC53GmAI2RS7REIpkifu9Zi4pcoRutj_5BD2t9OFpdt3kpNydG8FowLSNaitAHWharH9oLTUjjjOo0vzAkkW1dFceESOPWVyXz9VjT8CWtHANQA_jmV8kWZQJL8iMuP1Jmy1oe1nalaJyYg-odz03iXF1TnDPElTBTym_HZtSG2YUUYc3RiETtvuaBKgUz6_z0PBQbhHwyGsy10pWZ8Eu9N7Qe_DCbh08wc6toXJoDVuiqpk2aGV8GE_womfOXMK6YtEUrmSWK7PBhuEOFT5aMrhmYnp1eoQndZEzEBCNuuNV5p3LJvI5Db5rUDJUUdNsS9yPMaQDLEb-6cYkSjAlYiaRcNbcvKay13tBwSu8QIsmdVAIp-SAX_exekmeftY0kAIeiVYY4es4F1Z9-sFvYPrbpjJWb9eWzTliw8AE1AIfQt1tJGAtfs3Qsbv2caCOmVrQy0I7AqB9AWcBaamvJH0uoCCrTmIt3IETL-QX4hvwNTKJT5UI_QnbkvFQwQGuhP-U7e7C1Nn3N92KD6qo0El7SWqYmVfeSp7MrCJE6aOqbemiqhFLvxTnYA3rzsqMLgJnOTtJiH_6ohZ4GJWTtiRH6I4FjFL4KH-eXq79Rkgs-yBgkerFup1Ll1f8pdcp0Lj6mdEo82HJWjnTIpi-k5wPnuT7km74sVI6X4AaMaJdo_wgeo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4puYUo9ObGUTHR5IIQ3CfdS0uLBkm_p8tdCFseoD0syS
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DNtxpnLJpexLKCJiaDP0gdppUle3meYva6AyyVJiYP1mXYe_JmGEM7IPpwAHAa0ox-6ij1onpb_3TiYkHKqgcPQASut-lNPvWix9AWYoVDmci6xq05g0TtN_WbQ5mfKeBF3wUeztWZTYLhYPhvsASGdwI1c4AsGFlyltKVj2x-KTEFuJuK7reZJYjMTNxEyAomGmy2PrIiz9z3WoFY-5iJc_00w11aykPiYKDJdygBP9xoltgP5nQ_LHa2ZKRVNmAnLfWOrpZx2w6NOq3X5WatINtAxhktJK8ACTGNTWnozy1-9FJJjVg1_Pb8YzJBJgexicZh3Gq0Isqd-Jnf1pLPC_3GQX9gJjGcbbk5CTNa1ttSCkiPjmx5nXimB4R9HQjVE9_nNtLo2XnUZdPNlryfLHqSEfDVysHwai_CqZrrlmHOpPbLE1IfH0LAA0fYcaGaNo7vJwET3EKTVsXCbq8TqwKcSO8HYljZT4KakMfmGFjHKIW8K_GHZqfXJa5RUMPNllxsWLeJOexgVzHrq3JVIJT3yn8w5g8HIMdXz3m5vW5u9FWARFSmoeNwM7i-p2VhSok1cSVOsOZG2UK308AEaMpf_lMIKej29zB6melpEstkif1jGZNkJT3V1-_xcMjZ0-6Uc7ngVmWoIFtApHxUjedAxyhDUF5PfhQWn7gZ_wu6dqaEDBummB1BnH7urtpM1xI5v7LxTUPCh0ClLPU1bpP35rAOxYZYENhZ4noQ6tXcN7OO_Eg0Qq5Rdvg0P-9bWqeHPjBAEDYDQZY1tIJdOlZvEfK0dFr9LOQkvpEXYDircDHvfM9HLVzJfg2qfWD71aUmVagUs5YEOsTcMlo4y7uXkmTaPLWs7ewkGNk9nNIwsPE9U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XJt-ojgpITbrqsO8Mj0Kf1AIH4WRv-igQh3GUwFijFA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tMTn2LlePiPHUrTQx3ZjUuUkHDIpXt0iiSeeU4LAzjXDONWTMEzKoTpHOjgDtypU5TSf-L7r47VSWok3b_cByW9p-T3jly1o1oVmU1CI1B5rotxQ1KOcWdVHiXyacVH5RZVGhkQ6nT4gK6swnI8ibieaau349sZcW_BJnwnY2Dtec7DC66bnaTKSm1eHXdYlSOXLeSWXsJ5iPgBfECo8Xtut0aToQiPjf9txO5hr3A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BPQI4cqluxMsIBACA_NPizBHpoD6c3aDl5x9i3rvFVL9G0IzvRD-vBpQG2Ya5nh7S1V_tavOCU1oMwSt5H4mLUbXgtcLKXgtxc_26EUJJj4kQ1j7qmqMwtptgDW-rDfkVjXOW2wCsJrliy6mQ7khCmPcZeGjKwGKVWYYC9nicxFmNGhgUc6v1egN5-x5g2Ti
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rhszBLPVfqdtaotmz_9BVEgte_HVW4g39IcNwLvPkRMTQRgY4PfMegdMkREDNTLKaBm4P2XtY0lvRBw6uPIGVceZW9evWQJfuaYyWLHDUxDnn81jhFvFHfk7oZH8mF3TqbrNe6-LSx-9
+L1:a80f3874:fOOF46KpJ70U9NJO8MV7xmiHm7yGlW5K_NdM6s2_VQQpswKnO3YMzYf_fFzx533slD-xbfEHo4ff4W9ZeD3EueIw0KrN6RTg47ZkcrG59S-huVkpOmfRmBoGCXyviybdgAxGa7nxTOnn0uhuwKRdUaZ6Ny-dg3VhpLtShTgJKBqrs6cXV2pIR2my_0-g6j59f6iyKb92t2seTv9Nuqf1KH2y31dIb9RnRHvYCPvuxRTJ5mNxocwyiRAtUotbV1nu0UPWMi2iioPVwaNASSXA-UNCJYHAhEnt16oOdYhh4PCtvLi3_AunXo26VsyA_mXRxO8ccfEG9uDN14hyxtSSRlyvrxu5CapuOdiGB2aR_ZEb05kY85f4HB5bibf8ckY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iQatJ9GVfrsW0xqJObcAjyu1S19ZSr4xs6EYDHwuXr_7wEaFUsaM8eROKb0pzyUPfxaypPb-06JYEsxNPiTcWPJmYs7fUFiDXBfctaTu-WxM2Em6EQfK5P49TdxWV2DwV5-4luB-HpM1AMctyJ6PuZhCSEqYdddi6YJ8e1fhsE-R3DDK8I6iGxSSLE3i3Mu_sCt85pY3e6WpSNqE-btIOJNwlYSEw5MUpA-PlPz5L6Z07gPJNldAigHomawUIGFCpShaliRX5i1zOwsiOj70uv7GP-p4IOSmpBB4dLfMPRB7393wCX3ECYeamkWH3bfnrGALDJJd-ESObXqD23QzeeA6ZKn4BoTehu5i5zLtFrrF5FEBq7W_GLUD1UcQZXwp79WC_G8Wns1hEmwEZywYuxjnqivlAUGfflIl2ctJnkiTTcBcNvxRvAVs0zCuHF3ta1RfwmIAly94IYecaFdiUFxc5hZXo7J7iGrjmUcRSho7oGyY2DscpyNxvBZGtTvCMANPnBQv2Af25zeVe_-BJ-_JSI5cbMaLufCiP25OdcwnjSSDs7w-fxmDsYpKQWoZYszPZ2Ti5EBxKGuY3s9DMq1ffXF9hzfiLVLGif1zD4UIxqzyjTv_w5scQhlnOWJO3O-GQtyc2WpJGzdPj_qtIjD9mWpi
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2TIq1CDr1ybyflXA3K3DZlyWBIJMPbL5GXfrYdCOpnGKvt69-ui_d3LrCDWaIBoMOZYGww
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-mXEg4YuqWvwuc-uvsfAn98U5oByTosx3Cgp8qvL95hqf8t4QZp4dW7ZXj_ee4RsE69dORBbTe_uw4tCQy4tUnrZtdPrNqNRIopYDc1UoROHjYOWL7qKty674hDg_Y17vgqezfQDcyQQHIWenPZ_UpnRUM6F8tErmR5ZGTW4cJJiX2E
+L1:a80f3874:NuB2hzrxWOa8zduw5hvLStsYvuveHpjC4F_vN158RQQLOUFxVhh4RGQAhxe9x4G1zPRPGQTOvnWz-0lJW4oSU4OEQCpRfyso5V8Yu59ajssN8PUd9vT_59IMYGCUx5qVtTpxQ2zmdOi8oSdN49J6d5X5c5bbIqhPRILo27ON81ZN-HL_tgiYfpm4T6AP85aoGcoOuLMrvT6FleS53DI4Q9qcohT5gFn3EeYIt1sG4O4
+L1:a80f3874:nHpC_MyS3Ili7Or4DrfEjyulR_YCQZU8augL9fo93lP9dbs11E7ep0qwOFRn4IZEY5hQZ_jHqcykJMr1lknegkA1PfhS606ApPICqyimX3D6pZAxyLXqj8eKc6aaYNgOJG1mERaNR3FLUWbwlxS_94wj0n9eA54-E6XaEq7BD5gWQfS7MeEAdSAjTXuyY62uCfc_6cbXo9pu6luGOp28PoTVfcVM7xXB3qMuja75ncFzjqlwNO8v13rEUcHA
+L1:a80f3874:4TWhB4qs0I20t2eqYG3fishEg_DBJGzspenNyXuT1r571sbZ4Ce-sEY9m2kmijzeouxKdqUaawtHqPNOxZ-9B1m-LBT98Prv2Zed7rKbyz8
+L1:a80f3874:xrAfcVjvanZsBdOuafxgXd2xNbo7COm-BzrBM0EkTiEyHXLMCJj2vffu_bjZR3zwFFN2oo7lfaRNCN7tZ5UF9bvbBb5pFaODCj0yDqjiokxAXN0K1PUnZLkray4YBQiqvAkQoJRWIhqd05kLuhnQELKZJSQTpExAdpsMpC2ek_XF2hKt7ZrrvTyOF9ckwsJ2N6WhgPxWXgsGtLN-TKPbsmJdvKcPhUVI2t64mQ0
+L1:a80f3874:Gvivj9zp3VK_MXPtZpzOIsYrLRwTIghMVqufo4b0q3cyKFl4vV9Ez5IsiL7PiUnOKAL3CDUgZqX7tP_ZPjK5yJMd4R0la6GQVUXSlVVAsoXBepjVH_BM4bNvxnPrtocGc2AG-GNssQVO21Gi2YfzriKzNiTdo4W7kEeUgJu6PQ59weg7hGOQ02hYbrO4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:b6IExEUwzWpt7rh6mnFS9qW45UdBT9-IHa23L26eVR1aXbf1348wDhAjRDrubRcGhQFbnBV7Wl5gpsv_oouBbuJC5Cy-UFpOrepJF6nj-jO1GiWYch7dJdZAMfzBaVdvP97HgWXOGnPw8GSfHQ2dg4Mph7StihxxKm3G_-fjS_RkX2GQhrDAOifP898UrIJKI3BGnjFhEnvX9zqPh0xV6bTvJc1uYQRDyz7FOCgiQmMsF2_vNCbcvnuTt56jxSu1AE6hXM_gFYs2Awpe8TOIr0PcoTFAJ2JMuV1eouHADdVtsZUJQotfMYgNhhbWs6uqyN-frZzjsq6d_9YG5j2JbSs_b3eeiw2hzCnlifgOWTiI4J9WUov-cyTxWNdqqiuhBgXqoUcxNYEu0nwTSMcXQamAmZiu9Ge_PzjSmSdb2NCH3lfpXu950QiZMiD-90IiKqJP03Vbt3AKvaveBd1HDT6rmIYGezbf82EM3BjESkj72JQY1UKW0371PXezjRXtXVnGHTRFId9jD0pfDSmcWWtk_kmbZwCfE7zn6GfICkUqwMl6vUbUymHTQNOfdf7xH9U6V98tqAe-w7yYKGDkx0sG2k4U4thk6KgF_fAUsd6ou3oAOkmh6sAJAEezaPGpJiCpz6d-XwQJqieCdgW9RLuys9QGAalh1Zw-45B7h4HsXnDkEV3hVApDGCTP5BY7rUaqPQkNHUGzpSwfQ9eTOzByIQkAfDon-b6AQXdFawWBC8MF_SU23CKB-Mc8eHJ-VFBACZKQKVn90mgWFxSLQd8tyjxGuBrU0tIQvAM5RPfo5blG3k_HBIQD87paLBYjGeSzvZzzidUNGfLX8e2gWJrX4gQ7jjXmElmm9rfrEHS4cYOrr_FSwdcioMYbmXI1aIuXY_WYXwmT9SGqXk-Uy_YoHRgdVCVzlXZir9DfJu34dsrVW7FOyjKdDn2XgGo1J86VBhFW_zd12TyQnA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:y6MkPNTVxCd-NrGaDL3_CnyKmFr96veJGsoYCN7ztO54Pz-uR7Iijv9fAGyOx3g1NxIaooEiZH4HQPMHllrZhh_ZNkG0IYm58VXK24vO0rYSunPqKwwSntZviJM45PNivIXDVENetZdspIiwKdCphaomS6KkznpFzFahxsHO-o8ZpDWPpojeoUJ184l2vfxGgNlIHKnM3CPHW52-Uqr8hsTGUAX8HpRVbwD9JdI43gP6euqyzzpJpWIJ7fBzq24mSWATAhs9izTnlfmwMQel8MOXX1LAi5vZeaRUZuKDPQFo41j93c_Cx9ckPpnUAbjRib50oUoaIpbC0uEaJ0xFzRkvYBwb5vNbTFtxhb1fuA0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YpnHvvMpB6nOqAk6Zw7N2JQOy0SHKj1LQWlFkLxVGTWzj6z1f5dJx7oX
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9nTUzXQfbGrwaZdY_-COZmiNb23EFX7OVyXfcLzWbBId27N8tO1FxMp1LMqbYbn1tXDM1J7m5rinRGi0A2j-YAWuvhJBl4dRX1uokJKkM_7p9h357Zm1vUiPIQWbM-C9Uq6rT4uGU3kZzdhrTzjtJaokSbOyttmEWqnfv1wUGYJhAYvM9mgMeCNuVSz5FalSjWRsQtYw07PZ7UYKm13nmeVACxpjRqWPOmP-uInD_3_N-OUezXNp6Q86p4Mwz4kkvKUt0YLVvCF4CWdyrnHjh18phuUtmvJ0N-FhtFIMPecDaBJAh0_4oTtHo4vcUN0-nIWittcdQmn-AFNmkFogZtutpQIsGAc7a7Tb4wiHe1kDq9n4DNNsZ55v2SRsKlxi17rPh_g578B3U4n7bByZSpMmepM5s-exGgHt7JNu5bhRJp921BnbB9jQke6t9dzghumurbaSkeQdshCzpxMav9amx4RodX2lIyBdXeff7VrXVABxYOgv9se6iSSBGTUGtCAocHO6YW8ylezq9IhCaPQjdyClEy-uNQp8EljIEnnb0xapPVIUMZiFzuYd9EoSWbErrfsCggEMrxRFXXm4b_n8
+L1:a80f3874:BfGRBgyntHOjp_wxooSs7O9fBqnrThcym2j_nb7_YY0IWEQF_GrI6NRlhZmQRG41x8cLWzuYmr7HzxFJAtt6OhXd__hbsfJ7vWB_WHUHrN9KLpXlbK0hKnN_WE76RY-ZroyR8v0sf7NwijViVC_jaZnZ_glVwiR2EHxgUENgre5Kzm4abTjkAxIN3c174xysToZK2vG4JPli-TaGF7KmwlSgdUUKngxoddKfMWkMuNxitGnO6aGy5QjHol8y8vtHkwJEZQk5bQvu97jzmKuJgGAVY1K_Ns4tUnYuZwGgDCbQJ1Ewr6YqepPYZlCMTHz5tnEO_BIYcFTeb4Iiw47P1_W840WyTjSrNMaR059_rikVW7vWKsAc8FPV6Kpeai963A1lLBn7AnTC7x6R-z7N7a0k1WET4ZSIRucxiBihYLBB5QXqPuur9B7cqWvVPlULqecAhhotMK0NqnDzxqE2gzATsn4uWrH68LRiU1T90P1E4Pba
+L1:a80f3874:c1etqvVmML7jK_A1NMKwmcF408INqlKJDwhvAreLYKN8I8efZJ6RINesrlvnxjn6_oscZOk6WDFrFFGP4udHJvfvrK8IC9lpwJhY_rRNkjRDPzh5DAVWF0f2SfsPjp0OZZ4xKnnfAwQfWMBXR2P-YoltEwWpuU_NC8IpAlaHddH2sLYdgivHeBP8rTw9sw
+L1:a80f3874:901kU8pYbgTwunId0u7Dj6FrP5L_1W_M3FmSKQqa_K4L-tnpZ5oxbwOAPzCDUj7I1uke7uXfjdXmErOQoTpV5bAY9rQRhJ2nx7FmZI4JcYD8EBRJSBnQmp27vmF7HjA7RN5obex9m0PFGimAMnxdzkU2EQu0qYfiDPkwTYwLxQfNEBjnORSbegLn4jur_IdfzGvuCbVVdFzDfZDjLAj2UBWRhkvIy0u-P3bJcFlQ0cOF0mwofLCRogRp9EPwoJ_0egZOAU3kJS9IxIcwjcFTgUc-fUNv2jeZFvv7yViCmPBqIDgxQRNB_OofdVwBhT_C8cKDgLQUOHfZBwv7sCKYy01d6L8GXdbWRZl-Hj-qJeO0fyJ5iZHzDrne_lVd4dUPbJtjen5YOniiuBcSkFR4WTe9BFC0jagAESvJxGn162ksbKAv3imxizmV3B7jYoafaKywE90m8Sp41DZeNG3P2N_iOSVuhBQ7qK-JP2d_zVI5a6orfMd8RQlySZT9sAcztEaBotlirOp6lcX4ZUsafYBiY09S08UtziLvJ4v1njpo0N4wh5OYkHWLiwKZ7v2xl6XC_eiWP8xFoIb7TEfVkjQiqjUc9OKo7TrY6ae-yu7wKI4sOSJhMEpDuqK32AvEVHYYbkPgjt3wC30U6gylYM4aTSF_bTgLpj75HyKnXPn1CWycUm8Pel7sWvbUKhrHHBzDM9XlXcXlmJ32yyqfNZXnEnuw7rm0SeFTNG7BVK2clIuX-3XnsSMJv2_HZlc11_xSp3Nc2wtzfWlWWA-xTtvj
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KVt_t9NEE0u4ES762GCXg3npUJQGbvfBjwfzVlGaA1-pww
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FyAqIOHz3l9UBdGEHrolLRhR6MZh6EUQ8viDkn5dsxWwDme6lxHBO40WZZy0zZD4w9pBnGw0Y6rIwXNTOoe-r2yuOFN0llES5NiSltGSOWq6J7lkNwnpSSYv7hVEYbBF_cHpNJBfxt5RTWl7onmrU7SQfQA4YIsAIG2YINvCDKbpYWsiE1ojHWvC7CfTLX6DR64yx2tEt4HD9_jm_w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OXK3s1p3YsZqyQxdgwn79eLteE9bN0Ws9SV6wAMQWkiiHxTNY7RJ8rZwileV8RcZt-L2mmhDWA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Tn4iZSMH_izo6hGi9BWsKOJsHVmRucVyE4BvsDMVEKCtFMPkXnYmMKMKyJ2HtMS5QAU12OiI48nVBgN_Kwft1Dv3bA1A5nb1qluGgoGGOlmBoSn54lxzQU1tXnWyCaef3wlvp6iiBv8dT1A6KFGHLjX8esgx_z6IxHsTtFTrWBHZHvlb0DKd8kQPM3CNIZSA2rpbxH4EyYbrW424cxBIz8ZKCqbW7Qu9Eg
+L1:a80f3874:XnSndo2yXZOsQlkk3t8QuPC6sAtCAwQVbBZ-PUFE5jSI4HDE4af1uFTpBQOcYPEFKPLdUd_oHnmgHEOO2B78V9SJM7ppl541
+L1:a80f3874:mLHJ-ztrrcJveZ-CNC5quhaxEhqc9qDUZXOD5ZTxnC69ZJAVhPRvmPa08kXrl9NqZrFChoR6oDbaJsv3iGQ
+L1:a80f3874:rSEmHZlXn6BkUTYvj1TCpGMUbZc5zyVf98oAd2We0GuK-7A3rcvQrcAXRDyEeo1wM9UIRWl2-qa5Tc_wlu0U20cZXZYr3TASjkDreGop8d8vvHP8N68DX86HOkvhzdMsZ77TBpuTcoHmhKzTcyRJ5PenFYWPGXqWeaDyL6Zvnv8rdEEV7A-o2b9RDEjcx2GsRSo5lCK4jZ71rwVV4X3AM5Sd71lDCWWslGhFyIcZLfJ3U15kET8buUbu8eNrxKguzbCCRgrpNwXaBi6SdD1G1FYmO4g2uHeIpq7jSguP7xxCPvBV5Tht4pqo5yeOAwL2YziOg3LFsVUtkf8u-iXoqFwo0P4jgAJtXgvQTaudar-QegZMd_y7SiSg9X1ExfYa48mbigf4kzy4cQ98A_TPypU2bAj1u-ji5vQU-5I
+L1:a80f3874:saxhPSoalBiqxBPmHTpP1XkOsY7v8fT_v8F5RvjeR3zI77lUHhlJwNEWCuKzxxeSChvVpaQFL9qTkg4MiigF6E9xN4EsOxnNB1aIfTNK_LnoV0WmwrAt4WkvM0sOeiy6SZhGFZr0pSCcQKS_-K5J8e3XJQPMqgMlqjEMkpPJgV640jOmUmQr25AZ-a5D3jYSYq-nxVORfZV1uEBVmwXx_A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4syDs7MxNLdFJZ4yg4UeoP0HxU84kvhw07n-CNTODFh-6OwYEsMK_y2315r2U_h-PGmlKMhaSwNQ9XSJUYh3GARFEjJyjCY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gL4zUCX8ECCL5wPW-4z42UpXNZhP3l_JrD2s4Hn5gytXQGU1qVZNTZg09rgIwJ4pDeHoaSlLveIHsKdeBAt6JaaMkGOC15Hgt4-JlLA6Nq_R3UfrUR7O97ADvGcBEff6mdqdIG1KDCVJxQSLbrDLSRIXLAuYd1C0n53Wn64ftkXbRBo7rCSLTDbh7mSdCJ3Vxv-7eKq7h1wvZo9zwoSdVLfrN3nwJPSQB3Ewl5-U3qLZQ6KhOtSYM-qbMXEYyPNERqffpWjSZju9aaMMqnGrNCDt5Fy9uRTqgcTttRYqNsOSLxuOZaSCgfyytPldKJs2IST_2x5aYQjFuli1djBSRMbZWSzmjpyzjsZ3vRTnvVU5rK6dNMj-9Y0p5QyRFYEi38DedNLTL2kWv7cyB6BRgPcJEs2IgydSOddN5rGEQ3QdjtPA_bSkXYrhSILQQ7sFmpSguYehEvjWs3oWlpgQTXF5jxtShBbnVY1RFyzRdkqI3dcD4ud0jQ2GsO6V9epsaVE1FD7YBSHGOvbFIo6N0NEIaNJqiyip4c0Gkp6q_0PqIn0VEhQgbltQOa9QDXPMujAuc_m4A99qa84LqJZYGSRpIP1TzzPo0KwcwfVzZ9xCQPJlXarXaXiogEkPdC51ndaYzfs1jBCXiUqZQZhhqcWAIjnKzVhWY8LIH0GtGT8EBkDJ_UweMY5zsZf-mf9fZ-iEfB0hAMixjbirGswB60YLYjnN2ww0M5qFYXskHZO9NvQU84dMeaqIX9FKhd7npz01FebYIhb7Duj550He63QX8x2Vx5cB2coyHc531fQpr8Ivq9fkeG4y-AEsiTGrbAAzyoU1hToFralgVktHKp1DaWtf8snYLqvwYG6hC_SujIPYvGVeEHqvT1pG4xBx2goPWlV5UljfTeY_OfceCnXyO1TUyy6Hp_ym846rWtPf9iOuQpYnTwxjpGw562TnYwEbzrWrEtw32Wz-wj-JIV1Z3wD9inFB8-HTVYZMgEXIx5LfQhvNf3bsL_OYj5gBs9bGs7mxME1E1t2otrECmqxcM-3vvBPfUwA7jhq5l1YZGKIixXQg7Xr4x8opNr-SLq1P0iXtvzhAwc9JIcGLlPLqt6G8hYXbpbjUkqpvk5haNwaxWEZl4QJl1x-DPQcScw8JkH6q02OL1MeaTtIZa7I4
+L1:a80f3874:jjvJ4_rS62ixmZVkGLxaWwsNr3TR20TVtCkwCtwwv1nhZFtYCVPqBiqY5xP0Q67WgGc1SEpkCav5qUR20IZalOalDIsVIB41QVk_fOfujxZtUCO0a5LcSp8WXJp0kMj_DMl2vhoGqx1xWzbVVsg5HQyBOoHRXhkRj63h1Ruu9y9Nm1a1l3h8riA3LXXR7Tl79hZWNfngIXsNK6immk1kQ8j0oCdWtWHaYCGh9at2j_CTVuFHPCusbrxB6MQJJKJScqMHv0aqu6UeHQfdAG2loslFhEL20HaYlQzqC2UzC0I7x3uC9jx6DpN_ZWfH5deuUfKwgHyVn7JLSvqQdCm-BwDZWw0vUvEhA1ZzKwBNmw8n7uo4NKdKmwHaV74wdd9O2k2y6ua0RD8cwvb_8ibeYx_LuHxq07nm-RPlnzndAJkIDKulFdOLwr8wgcH80z8ZzBNzAkCcQOw_cLtuh_rGrLHL4ug
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aIizlSz_RbEfGmJ7FKDl4nf2whMJSN5Kc47iWfY2oMplTHE8i8CQ-8wMHRUge3_-ipDbObEVeJFtVTqQIU_L4tG-1zJRXuMoAerLWpqvgLKySkzxTJOmChB7Lho87jJ494HkvIxvtNxJFe118ub1kRqxubbXCS3kIzwfEDpK_uyUgESNYgHsQKuMcADrkDtunMjV4rVeNKfKEfJ9ctuuzCV4sIcZM4gF2WnlXbIaozcoW-TCwU9lMNkJANYWv9LQhuO6DZfa9Te-vpEA4LUF-Vhp_Hh81CpFqW79jQ_uppn5RCLbgvzjvLLCIvVKniiN-VECqKQ7rkQ-gaC8XAZY4EOJalIxQghNSMEPrLik6K3kgp0Kc8srAKzCO4_CR6VTwdfwB9hpaMuyhXk7TS5YiZYqtNHyN4yFylx6ypWOzlt6B1UZDwtHzYtV-vAXp-Smv5JsIvN4AiafnZuTY-TTPnCK3hQ76myB9E_M12mfHcUSfjggmfBw6C-sJxtHoat3xqM1vSgwklk67lQIh0ZkyTwCPHqF
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Z47rNv8z4hh81NDPqZ48ZvGd2cLLXJ0KrL0cy3MaDqBCJ_NBZmGLIj0-VddkEakin5XeMf83S57itNtcB98-gLljXwjETq0SVBgp3_jHPsJ1aIqsMyjBO-vGKLitw2M1jzjTrapokIO-VzBqEUjDwZ1LVSGlUdHGUGJThW0Y2_tuS_emdUPzbSvJnh1VbmaShUlYiYiLG2B3yc_4Mcy7EvpysQNErmj0MdNkHGWuKYNPKFnfw1SgoZwi6Ya3buF7LhdamZa3_1TNy9L5ab4ba0aht_XOYhY2nUuyPTcfYNKlxf5IUVvNa6kUpz5D34TR65pRWfVTxc_ET_e2zGfAf7GHI8nJNq1hradb6k92Rj47J5BTwu6-u32GxEHGSovLfWjx_fg4a6t4_N9C2S7P-Y1Z33wqyagD3IL8QKkumnqS1gCd6O1rivf9vGP4TtI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:h3GArmFZrLJzonJfhvRaiuI0i78f3yNjK-T1k-6Oq7uzCege-TDGAuA_6W7GW5f0igF0jO0oJlof6OnP4A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MbetHbweq2oy-m7KzZ1o8XRs8ThanY2VyF84cp4MdHn6rxoYGvPouKJpm60Nwy3kWH4cs2j-_b_BvxDiyuTQzelz3iK9hdnoZbM1xeuv7OvbiW9d3bw6FEkLBK2dOvXh5JIrvbYLdxV0Mgfu39ilweogQq7vV_FTTGEubf3HpGR-hFih3oiCe7xUmTAxXRtBtj9V75GugwEnrPddNfobQB-UnyPFYEUydsqWA7tx6SHn9d_zgr9Ys4QfPJzFXwQsP9nke44BLx9rkBictqIlCaDuYReQVMqqp_bkC_zVx0kBDqCU0qyS_hzQiUusO-AimsAHj8-vStlyAu1Srk9wfYcjNg2_meHO4NgzJyw1X3VAKbg4bSx9UgQM8tIlmeJ73ElRKi00ujuGNP24iWV66H5iUIXVmLT9ZmIybzNyEE9M4_XZrwYmZbo_QNnjXFJURHba65J8FVsPpq0-h9Yvz49ZjJZ9P8P1A9WvCPeAcmXsPGEoS5UC7gagjUkTb8OMJA-Ozw
+L1:a80f3874:gkE-KbkKP3UvdYK6AYDWHENtDqCtAjYwKiqyBYmV8nkskgMRC1Jjwp0ci4gdY-7mMx9_cfBTDGXJU3HHAhA4nuBlRxljnKHMJ7Qzbv7zdDaU12SYvOwRyQm8PdscxT5NDesU9zwe6fsGEZbwOyCy6A3wdysnKoMkE8vKb8vL_2VQgVR24WyeJRx_tezezo_1guEMygYf5_eBn3iv0PCb86TicKS_V5NrMIFGPGOJO8zebgo5eShw8tb-RYlLuFanNwyX-C1qC0SSrLHK6iHU_N85Nm8xQ4hVlzzZt0S3wK4hjvMjIqb7K8pTEIa383hYIHAP74XPSpPo0ATzLIP3jBXjkpbdV0DYN8aYj9g0asCtxHFP1zUQtTpp0A8kt1uI4v5DrUC9u5vH-4EkPsB7X-Hyq7QHbXu0qoWMpFReThlnEdejS1h6E9vjjQlUWSxMhWn7wNlG7l70crm0F624tWbqxt7m3cRY15JrAoUOu5fL8ggc
+L1:a80f3874:pTaygyPAjDpgnDQ87R-d8e9eUo8Ybn6pzxLDZQ93Km-V_yn3KPezP22011fd5J0nlTKS-8eG1QUt7a5KxJbEY28WAoonHPYGFqSIZL-bBuxZPTjc8v8ri72VvJJBsw8KuX7iLbE7-CDoIznmLhY9i2QOIvkPwKmtxmtf2T9afZiTQNTzuOuFAQPBNct7JNGt5xeS2pEua-LKADFnOUmr5ayuDurW7PeGJdUOlqpJxUV4LNoBVeoor7Wb54DZ5ZU2P0pzeC59-fgaUMrZ-KMpar_jp2ZN2JGia6dJbGpHvioCpkAvReySonYwfNT_VCs9NE7kKKjxZy99doULE47lWokzT2-bA_MJrkVS8EBr8n-mCqoPizqDTwBDLqqLEdsTgrZH3dwlK-gAmthEejEEqimxEUX_PqCGHhb4mGBmI_9JHk9QNAqPT-IAPlAglhMZX8jjOG19XRzF1Nue6DsfVhkZjitkmJV-B2p_0khfvnuC5y_ODNuRbolGh1HFfVKHbZqp1VqyUpzIHfuZoOW0SABs0XPSvbndvCYTPu9IaQXmazTKQt4mxI9kaYeSKLX2KY73u2uV5RhhOeTuakRNfRokeiRUcRVMAUXoczn77tSynNuHmzvxHOM5T3voS0FgVMBj5JafesPidOl_-FW7RGZA5ungqpgDSqk2sndA99vDGTcvbQBKofRsRMcSxtSa_w
+L1:a80f3874:havUr-LUqMJ-IXPRs02cOdFotK32VLEVdURC8sd_dx9IHf8b-iDN6cgyKYHdV_UWxDsCVNJBYqgWaMJLmvwl7vh1fMeh1pc-Ua5TEgGPY8SjZv2NhHaO2SB3akoigpPNvR_JQQSrlNvw35JO6oIAzmrd8ryR7uen0LcZUZKmsfVaVdwUBBxcV8YvRqSLR5ItyUm1OJZwQaXOVPaRi6j179v97ITfkmryBBSmSDvAzG3LZ3Uh-4QO5W8RruLdEKsMhVNZPxYRWi0m5vDtvo2vJ1rXh8eOifqZVkSE2tsSbVpR9gQOFpAcI5Mx_Wc0GxgzScKWcjuCcXINzwjWQUkGWmxPdCVe_xBu4PycUzWMKYlvfuRpwfmbqM73UbTljooqX9amkbXRDInFTWabOKkg8iAIRMYe
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-p1dDbwTC-eu14tATQh_JSzQAiroJraCNcjvuEx-1vy68qmPtTk-NA5-_mRJ94JLRqdAG2rkKr4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XVTTbh8Ukhb1tKFLI-wPaMkfBltLg1ymZqy4D3PAJ-qwomGuzfpPlGZk7OWhzmckTXOxDLK8VMvO_JZjw0ZEhL503fyipZIvwmasaRZ7HpQIs_CD_7kBfNs2wsXP-9WfzW1iC_Ij9N3JstJ4f-kn6YrM1btR4vznqk66orssx7wq557Mu-rzRytyZTwx5VfRAJJVRQOqZhAJHiuncstjFDoiTWc969EeqAt7DvyHDhmCGfDPkUi7HwOEBWgUqAD6s8BIpCTf3bNWqv6MyUn_joCo8a4KIpmb-IzfXZLN2bPOctxD5etf1Fjb3MEs607oE3YVAFQ8zyTRa0dK0vvq9gvmbtgK4Yi0XyLEQ17j
+L1:a80f3874:nBw0lUtPhIfKtSLGeKars_bJpLh8h1hbY-2w5Dds0UBYb9A5-mgxzoPQVYrZ3VGbo1Dy4_l7UIo6O7Ago-a3suuEW42H9XCZXK83wzKAZx7N6hBvQAbovc2wNjx2wTRbh4V6b8JInjBL0W4lHcQuHSwJG2aWRpoVNoEsSnOB6TD0NNdb1X_jPRRC5Pobzusf6kv3tSnnlsso0JXDhS60Y30
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XDIO-MUVaqgvs6LeoWtG4Q_DSMxKX7_rf_s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KwE1e6PzMo44FSIF4kojCNUrMUOwhjsiAaNuRqNlgE3btXOpvVMEut1KTmY5sWYodGn4YpbzXwKDBVScO1PVNWtDPQTlUdyTaYUlwJpS0moGD7D3InAdESbCHcmnYnqdEkSa2M4o3jat1bWfKIywaZk1aU-R9oBCeMhGlOCQAwg
+L1:a80f3874:9OCyKc4KRPRpaLBye5v2XKT3xeqNouKM9rv2WyB01tgBJF-gqbFYXvsCyQjYyriUE8KXXi668lu_6Z5E0jJBHV0SyxF8x-IKT6iqv6kXDzTQcT8bYuibx8YJneQeT6nStd5mdSI6uxGEQNv8yGyHm3Oo-NSjvGiGHLiaRtwtYV84NiV-5yYE69JnSBHzzZI3lOc-bhMdlDBQyhkk4TKYzPjKBRmN0md4r_OUDul4QVHP4XU3BEwfKpJ8-b6rDssJsp2hF1ihtg4rON_uTn2w7rWaasdMGYMC2BI5lQO4
+L1:a80f3874:0aQ0j_XgN_jpct513ioltzhYMD41VHz9lEaTXSuQLUHQvmXa8sS0DmIFBe6v6SRaZ3qndGX7u9SsiPZingbkiJuTLgLydQ1aZX-d4NePOfXfDLHKN_2-vPDkkE6w0Zd4t3IuNPcWmFBoYsMbHG1_Tw4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:448uXrfJqdS_QbuirLfk0ER38UmfFKyAIg2aCSzEdxG8VAA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wsyNvQGDBLovrpCsAmdCrvIG4uGSKAm_NYHr3zqbhkG1hi2EEcyOF-NmiKbnyxLW6RFDr1BRTxVXfz4UP-tVsg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:F1i-gDCz5VRE8Uf_gX1uZV2CfzXyzl_0IG8DBSuCoxXPXy8De17e22cge2-VWu3_Y-ac9OHTuueCme047IqV0NGLOFmijeiyTMNt4rTzb1z-tEaKWs-4JVx82fsWvCcezMb0duKwvht7tP6fX8Mh0eqwjzH8csp7q_5CTM38s7I4NH8k0n1hE2z6yOeoLqahoY_Rm7w5-AIslPD3a4gqDqmDUFPnsm_a48N8HU9zvnccGFjbjoR6xk95rvrnzW-yPsv5T15khKIkIWaaJIydBB8Mc84b_4IOrDYkMPSmLQPKOTh_jvflvYxYME10a3vloe9sjTNMbiLLOdLIIrrCQKRGUCyrCvSdeaijBoQ59YsNs2sMh8cM6m14dnFjB3zJ32oJ4d9IQav40u0K47Vocd5S4u8ajRCu-E7EscOjNa6azr_x4qy1uf7iPil61qjI6k8cme_oCJs-7Qo
+L1:a80f3874:VWDrKWsfuqoNMtqoCF7apZAnDd-om7Tmxc5cAH3rqh_Nrx4VLYWloMy-7H_DsSJBDtBVZSX6J1-9aMAsCUGvg_AYej-2X5PHvwHFpZtzWV3hwiaiREaEh6n5ECQrldZZBw4WNTtGRoG321uuZAgA5kVq4CwuLCF_xFGnRhvNcd4gTPp_qk0MwpJchV-U3sM-yJAnPmXB1Rcz9sjE_LLEpmwpEjNGHFx4bizD1p-wc7WWT9-nBtadu8UJppmy5S8hH4tj37mWUT-cIwgLw2zYcbIcXygquxs-8AUMJBVm4qOUKLDYbGn-1ce1LOSP3M2x_Fw6kxIw8ysYfcJAnpI12DVZncmBEFn64Ef-3RDTAIDcbd64nOFa2sYurHJBmxZfjKg8lnonnLqVAlNSXy-F3rL_UeyLjTc2opU
+L1:a80f3874:BJ8xLyeB1GRAFNXTk2x9-CVC0ymnQ37Nv_64xrSJT5giQX5KffUJqGuQn-G8r80cWyzDvOpsz3P7vSUwDTNjWcaNKwMfxi0uXA2E_mXu11TjaY5a0wgTaKoYr2WsCK7K2DfUJAxL1OuvwZe1KZq_k2bJ16hD66DRSgZsfGYPUMghFKSnSG-BIsGjyd6lFodQkTPE4ts6-URpGXur-Y3tjxY1iLrQRu4pXMIZOVW8lIMnhwrgigD5oIgwRm53BipxYcZGhOIdr8sEi_bdXODVxs5sL3GJnYdcA2HMiqihvnyauK_3Wg2xhqi01uQI4vL2Lx4zlyUa-ddmYM-h7U45jjxBVNKv7UCDDlMIOSfDHlryFmDi2NWq9rxVS6NqFZXNru3HzoOoTr05xReleurXkq_AdClMyGTjfv-6FrlApxbufB4GTz3oUCiRnjTj7On3ZzUBDRGgIfjC1w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SLPDhswW99hvUjYDig0d0WBJMd08LL7I1nTRRlqcWjdBzYWt60N5Xu3k8RJl
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:M0JIWIEOPMSSzYc7HzRv-UpoAFgYg6wZ3TBpP_Z374uvGEKBZPUQTxpH9KOUeFxxomeP7s2fmnwBcJk
+L1:a80f3874:lFxOStUb1ITOFPGFMmH4z5NQFTssQ_PBU3nWQW-apZEs2RE-YNRmXlxMCDda0fg-13rtxF0aK-wqU9sbRHMUAU_DKoSoVHKcQA2Xq8XdPqJ_rMnlgCTTCCq8UppGd_5j25V7CzuSAaW0F2J3zK9DvP4YxjCo__jZHn3jCnkcU_0VTk8woI2KSYgUPpz_wJ40LXovc4AkY5w5RMra0-l1F8a8EhKALFnoQEER
+L1:a80f3874:n51plzjY9dTneFZsCIssBIARVNLY54pNATzhenJRiCTfu4-5GIrbZdIvu-f11-oAgql0JrmGoWnSbOkrXll96X4riPD3TwL_yTQK19dgc2xyhULtz4a6uMusgI7JJed_UPHmiSNYS3ruvD19TppaOyy6-yt98u6Lx7ivwA9k0tGQxkDVJQq2ruzQAiontSBLv19_EHToDuhy2V5AMtTdUite6LwMIBwC9leC80rdALtFXlYyOrkIClTk0knQAZNbP4JHP5MN3TrwTuGx7PLWN7LHS2HfhfOz-gd85oeJ4ks9fuCuxGEeeWFolWuIOf1MAAVyCVY-R5bs9L81gwMQj2sANtwH3K1CT8GbGXpT0JnSe_0HhMS15B_wVNzu4D1uJU1dfg5XkvjwIaqhg0O7BZV-YCqOI47UzgpCUzoLf7rcQ7AjyDLCDDGL23n5y9isMAE2HRXNQ0HkduYM2ERS5Mv1j27CsO4
+L1:a80f3874:X4YP4jmInQ9giksywaSzdu5CbcWl8R-21kj8gBS5YWLe2ae23XrwUOg5iGvDU1s3-jTgD7GTWZpdEKPHSM0iLKQhb3pH-rkH5aZITKDaYdDXm5ljLOfqI61XuydI97OaWOnW2nZvGwB6wNBvQbC-l3q-yKUM3A5Xfd5h1XyDL0uAJOUwLRuip85zsS-W_FdyaWBsmyiVqMSFvMnSzNRJZO3zPPit9BGVRQHAPktUnVh5Iyuw11iOhKQcAn7jdHoOm9t89MSq9CSeucxjFrdumR6gTTMXgiKH8WX0GqGKXX6WXLldb_RnRN_vFUZkbhx4LUG9Jzg
+L1:a80f3874:fBAMdmFK-nUasWmExwme3Tqiso_EvqlJZG1YgKTUDde8wDyffOSSuJjSkhscodnTP18sOaSdP0eLy5veSY2CxruXsvucCeyiShssz6IpQxRqQ2YkyUH9qvSIE6okyWGDB9E2iofJqC6_TfZIubJDVSnzsPa6aGqvLcLyegrx4gUbFX0BPvt3R0_Y176VQVp-DgTv9f3_E08FkRor7Y568LVpKmBpWCqrpgqbuxVwiHx1tN_Kn9AyGhjWawoDJZG1W7o0bkuiF1gF5eBxbrfxsJmqAxFZCa2Us2NutTqzSN6uBgxwOSK0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tiTux17yCawqhSAqvHpI_n7-NzBeyScJkAHAsd3c_Hwwbeav2PY_tTz9ge7hZNJWr3ITd6I1Bo4BFDKXexUbsxhEshdG34VlQmBaeXZBV6pGVoFdxKEtP2PBQoHpu4RbuIuQJgyMh6jLQLRg6Xele0ZJRLyG-mjPgE5tMtwxMu7qwQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eHHACqEAubzpSnzB1XtfWhCptkuFIEyVWMCN2RyeAQUrOuqmOrp6ALppW6Qf68H_TjLBYrtDHAPoLjTl3j9wAUa11rXnjc3g-faEZMKDMccyc7kebSQ_cQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Z6hF7dZkxcGOVfTMgjPseq14458WVMyGw0AftB_h4NwbimjXMc7-_7Kdi_I9WF79281qdTYo9OntN8rqYdjg4KuuSuqgQx72TedD5MDFzzJHrpWyRg-GfAlO2rWtwFEfeTmmooum8htygq9L4g0CI8yPuMysVRnW-kVx1t93cptmp1oLazcqxu2oCBvAGljaH0MRg3DFrQ6iT1q_Yp_gls2DiWyeUKWEgAn0pOL4sEkp208OingBJAU_K7RPMjuJxS2EDJCururTH-CwP6ebpkImOBnUIJOlvnTcl9LssJZp6e1YEcwQBaUqzOYjs7NmV1JYg6Th4ajp8w6wHUIMuLxpXQrNTE3Kzqg7Kszx0JQl9IB0fSKpoYqLc046KTWoaqlHcvftfqeufk0kkrcRqPikUr1ZoQMTLBpqcw9IDGs7ALeUhBjwtFTH2QijFbEsQCNtzAX3W5L5aHObvvSeimLNZQdIIhOeMptEGr3vELwPY7zwBHuMnhBifK0kkoY1zjwRtF2U5SS5U7E3Lx1kqlgn3ShACThDaOIqVKhLoG8gyRwHAlV15WHQp7Bzx6Lv6ZhJ_V4JDrIWUpvsRje8x5t2-v2knMtAV6EZsAH_pyHWy7idtexVnsqeoL4mSzmx9QAXbK6SyptIIY_-I7xfMRvcMqrrHwPYsbH9n19NHxdhkN3eBEu8nj_9Ty4vdyWhM-m0HeK-Ey77Q67MvCLW5raI1R0pPmN1AlIi2UjeFNERx3U0r9zgXRUAWMQ4j5M6kn50gT-5eA2zc_T73_V0sSbikL9BKuyWeu4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UsAD633KX9XXlmjq2Aw-1aOxzkQe0iUkpuHVFpXGpLgZH4XxoUQEsxzydbe3eulWNU196MA40XBTyA0gXu8HE8YeV2dP4HHt
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TsFe2i-kV27Ivs7h4ReuVhSp6c0RZoYW9GHyfe6GG9tStXXpC598bPMj5k6D56q3_uxLHLfhbPeaE14cowApZGn-qONHf9XE26HH_xAAzXGRk3jEwOKq9jJ05O41WfzMSUnG2g4s94-OkIBJ5WNX-TQfj--BaC5Lg-UtGXGSMgtd_LqxrAbrhVyfkYmAf13PJbo09JjiFjE5aZB14qCwqw-NnNBfXUZwtoBylQDoqfBzIZh4Q4uCjHQp7lJ8QETM6HU4BjFnjh1cMXSUD8G1kYfknft0WKAP9BHANaD2JDvLNIMsCdJs0iXSfBPuG8zQyAuiwq_BQNtNbtxjQDzL4fg3awnWjKdFtQWjW7vvOxEhnDFXW-vDZCSNDmn5bH9X9mjXiltFbGPCGMcZ9iI7TuauvdAMKkYLP5qgj92P6s6V-UwbTuneixVTwERP8XECh2dsuAAaRn9wA1H67ZoOtatTUXJmZbvQCLrElmT9McGm5XjONAYH84r4Yggb3so
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:bL1mKmL4if9qR_eJN0rGPVryd6F7bKyr3nU0-G3iS7PwoYu1tpfR2j6XDslPNKPhsk_OKbVGAINiv3Sy644jQFO2kDvJ4gAvLn0SxxiNxMVrY1kMOVoPeXfZBCo-FhE9-lI-qgoyhGquZ51N1PcHsLFt4kmzgooSH57j3TvF-_o39Bcqjrdn9bF72OnV-EPamMRPLevbT3va0bbkYOEFJN8wVZSX0HwgwA8RKIMwWygC9fARLD_kSa9-Of6fy1zzlw155fF9cZKZDn91ZOE0gKir-Dgd9lAkknV9tGgHykTnUORplQxcuZ3mSVRep3VgBibKoqYfTqVElxE26A2MdmfACQeIbHhGUVe7FM_--2Btdz7G6Og4QNkdXX_Gr9SCEYR13i4OaxN6DYUCzTpVz7ioCoXtz5RJkaakABHYuRDwnHLCKjgJ7CQ6T3q8qa3Bz4o_N78bqrOjd_3nHOojeUDgH-8AW0plTInGEniK61eXzZ8rV4ypxFuWyRlniB2mUce9YJNRKhqTIl0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:isZURwDIPvX9qeOAwOoLWznInjziKCoz-qLqYpfuErLKZgz-b0mUBJiLWXANCmC-PH1acgk43edYuOnfdUURP5YvXNdAwD5oxWUWqWcsGtsNYZ0CWRMZdEVKcafClKZ5azueDBuVZQMsa9w3ZXTNSVwrl7sdeMVLpg053uIn
+L1:a80f3874:44uU2lljkNNrX11V0acI9wOMghwncDcQTDs1Rns7zTPJLtTsqcwG2_PfUPoQ3GVIvgAbXVFr3YA2lc_H9aQFFaUUhUrGWtG_bIzNA_TnEQHsPxrhaVX3eh2BUNMJmSq0v3mFtedCSdEhmUZH
+L1:a80f3874:9SN-2E-emDy_EVQg06HRSw-pa0vUnA8q9qSyjPpfvQW-zoADNSIQrERLidtMlbTPwb2kHXAFC9eVoVQPbAJ3tF-26u2gvHUHGIa3MkxK5zchFhnjRqxb43-79Ay5W47FXaUhb2YQNQYuMP6d44aaBO6zJCMWlvNoPEYwMD2LJ37N57SHNd4ToAh-b2vob-1m7MXzENwJvsAC3Wf2ZVtOwIcCZWOcC6Ip5B-S1IvSZfkrHQiWour6dgO96dNBr2d0lilsGP0tPbamqLZE3-EgrQoevzF48rDPAirT0t_XoW3b_XMGpA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Bw5DsYYr-bgp5XSsSHDykkNknct4FvI2Ls3-jjZSpvgK-PXa3Oc_b_oACX492ygQPD3pXEiqsK2Ege54jye5ZlLJ9AZnpfdUpgueICiOT0ESPiYpogRw2mxWzggU7Dv6MmDtfnKdYdwvN-l3PIw23Mjji6dgpUODnQR_j3nV1p-7NpVCxXw0xYqcKYJo7UlqgQdWCH6BWsZLlUcFYE1XkB4Kjb4H8HAlOqAsOJThWAMRjvQQZnEUiWeEpx2j5UQwzuaAKLDw7CNn1bn6-hdNIg4pGBc401VNRDZpUs_qjjWirp5BHMcyVCRJPPYmcw_MiJOI10C_a7n-R9fNOAIdTkHTOLIZM2zI9WEC_fcdrr_JQORFP04FJESixkIiUJvsMllc28RtJP3bUoDFjnffCG37naoNSoZyW8i0dPR_ilwnp0u3mSlaVD96cGS_RVM1lYwVYSorh8WjbkcO34EdmpkHLTGH7Djc4mcvwqCuaaELhdx7g2HQ_3Wcmg57LZVE0tIyfnV5FKncnhXgw3MvLPpuDHhXCsn1n1wZz1-wR4ZR9jmdv0IANWq4RnaiP5amvWDBt2kilH3LU1fUkORBAaOHuy6demnZ8p574UdNdoajPsMBLgnmTSuPD62Jjy833_Ze7iGE-M_q5rf_Ya7kTUla6yNIuDQ0osggCF9yKFeiwVraMkT3PA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VfURIwK8Dc-T7MkuVky89dsxC6nRFi4-98-m139mUuj3ltV6z5naYV7K6U22Cmacaw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YpelrqRiY9w8DFdHKTWAkJe1ukCEkbyYFJv1kiZQAIVj5JhYzmsACFqBEonHLOQUYFQUN4SCbw72IHed5hx-cpKxAsiQqvxJEc8c-v_y2c50yV4DTeLFgc16NHIM4Jtf1WNpC5uez0n1AfEzftge3VWZC_gPDt-q-KSwV6qhEakdFXx9yoB1yvrqOuZ2KTi0D0JiWTQJnCuwgQXBEVlqCnlZHP20-FfIA_emf2o-2d41ZTb6Rl8rVc7DzVjBwA2RQRC_IjMYz2VWkA9eCoNHIwIeR7NjeVvPRK6JzNNqhabT2KqEUeoGg-f3GLvAu0gka4j46kZCaXTrJEwR10LkWOxHRe7BTD40A85leTybqVER1TkFR_YvwSED-KRc6wCJTjbYZ0mMHYLEcQTbtxkVZOIh8e_UTSqNUJiihwx9AvLCHIvyQjE_RsSf45pQA_lFO-xmYAFu5NdJpqfzFcBj9Dpb13AoSwjM8JluJP6GoiH7VULyne8HeE9zs57jykpOjL0onkXRhMYgH0A7PVf43lRG3D6nwc6N3RCFiSC8Dbmnpk3itYfv8DCwOzsH0s7OmLfABa8OWa73tjpW-PeCxDft4A6S1FlrMOfoMBDHBg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BAdIpGGlKgOU__N-4RH0tQ98rwspkaCykvwfznLlIYBJexoweWgpcg4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2JDc-hcDw7MBTax5IiT16QkcIj_j9dfTXnxvgeQMwPqc2wJoyhxMHm4J0Ob6BbyvcznMeEPVJMSgJb8RE4D0PPdm1MIP6miv_gtpe-HClKuYI3skdk-aVYwKbCVgDDgoWEHouVnezM1SHaoNkiGmQMl2lq1AL0FDh10m01X3XfhQ_IuW71qBSILSr7NONFW2W_BYsWjKpw33V3SQlE4c3N2yeHOg3SpK43zw_rLxuQk1TN8ppIBxdYewPbEdhTgjvxsEzrUaSgkpYoANj1T5Di1P5D0Hv4bmzxNErD1ZmT8e2NRaZh18-cm5POBHACk3t38uU_7hEoh6t8Twwzd5lxajZKRBKd8o7FBOgqvg42Plb8bhA3qA65RZngZokkN6cyqWnvQuVzt8nyrUm-p6L_YLLXZ9FIJ2sQPt4rk-JbYDqZuokM8uEJ0
+L1:a80f3874:V3hizVZtVwRCFW35wANpNd8y_Q-JqYO9lNM2TSU-3B3_eJpc-O0Ja9-n25Rz8hgzYSvXht0K7oRiXNptueDA7TWNVcPpcvWt0I5fAzFdFK-BA5sA4MRqoZM9nUDEEyeD-MMjyeDFBGaepzMqOnqIEP36HlNslEKcPJnrDvDDVPdIHrKz77FMOV9tP0pZhP_Sm4_zItd_Q9Su2v68ZOyeL4e64r_RuhyW2rX-CvBDV5EZ7c3I-Iq90oxBhS5cEalBmBwDASdMcgmCksBe5SaXs8jfNJTbslfGzeiVi7quEOj7LYwMG1bfWP2z6uW6ypVT0uDYKSZeO6WUuxTnCOvNN83FSDEO0WY4EvER_5BADIP5B9Vy-dKkBz8Q9fMTQf1T0Pnxz7IaYAjt5VQEWAtEhTD8Ox9FZZJqKkLg291iSxPjwPQHhY1U9unP7x-JQmpUJFvPDo-FKCgJ5TLQZGln9ePMXW8h24Csklo_gTpCmtwZ6g34H53v
+L1:a80f3874:6W6f9bGg7RtYwkH408t1tRF7pLHwkT9Ix4dsV-SrwMR9jQ6r94hekKANTWkJuUjFrt9Int-hRwN5tKnY4fKPJm_gISYhlovBl5OCaswQJzdUooniYEwy3t1jSF1wI7xAcJ2puImUxqwn8T1ppPZM9tuAo_cduyu7jOrKfeFHbKnLRup5qtLgjlMueH2cVed0KzM98zfsJ4b3sb3xTGQQ4Cu079uJG9AuouqNn9ujmgQMX18R3o8jM1aqJThogSoUTwqLtgc2NQx5JEmKLNaLlEY-kg
+L1:a80f3874:RdUnmsEnTuhvT6OMOhrOhzjx-DSM5fiLv7MgVnSQEQEUG9SOzLPZfqVairJKRkmSHOQGA10ZfOfuEAZOjfbIysgG5StGqGdNFjwbh8vtNCu9QGXFGq7gAqr56De7lOqktqUwxh2Wj3q3a2X4FjhSrLb1KXzISs7rlDcrEe70d17IYsWzOKOWro4MR_hBi9nONMhOOf3_RfCj0NbVfVUNmQbvZGqXetl18Zokwzc-14WApAN-CE1m7G5kIZpa-oBV
+L1:a80f3874:HugllCZZVsmRm_UPVO6JBEpyqELFVAeVxh5g-1bJHThwolSnjCRnuXIaVRKuragZrEtrq7fLvDpCZJV8Xh-AxsHygiU6HL3huPotB5ECu_g-JuUSeU8fgRnGCZnYrzn7jdt3Aj54Vd7MIGAgWanY6xy9mlcesci7_ECtAk6VeDnZ4VBU0abqn7yq_2qZNR32kNXJLbGTa9HS4eEuxwBnSMJZTHb7tJvUI3twNsJqyHOJ6yusQXA5UmwudMfwr2VPfLimlkzya084mhAoVjU5PnSsiT5xuJUcSRsYzKxSyObd1ONbzoPS3GkCUTh2IeRAJdTJDl_6UCdUvw0SXSoc5qBk5y84_vyK8XvPGuO0POCAiQ4apPGdYjB56Luk1RO5NCL0B77QYvB1_Br-L1pK_wKjgnua4u7d0cMh1HRrp4xlsP_rp7hY4F9ygmorkyM-H4-Otw
+L1:a80f3874:5F_VbjtmmTKutj4unGIdq7ywBiGZk-r1zhR5C0JxA_lgf43xCRhN1aTdsDDzk2MYp8n4q7Wlu9zt7IhKt_jJqcZ1bH_2BMkliibWGlCZ4fsh_j9cCK7frGnkB415kk--qe2bwrdxIJY5Xy-ddnj128UZK28kj6y90OVnWtv2-r_tqjrPQHH6EBEMRn7Fe60_xp165l3otB_M_Kw-02j83FRRJI9oKyOE8zFyBrgnWkqeSnE0rpYwAqxu-n42ZXdC_eqfLA
+L1:a80f3874:V91MKmvKpFY78e_qtQ5hhCm7L17M10nqqCzI-QtI6HgMqLVEhe1iFZCz2gLoFKq19d6yE2dkM80GhbS63ZciT-bMccxh9mk1e4sZQBVLBRZxTKlpU8AcxFMcu68coVjeIg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5C-Q9tdXhBlXA_slgpWmYtcVyNyaRBn3RUYEvChSUwt_Ig

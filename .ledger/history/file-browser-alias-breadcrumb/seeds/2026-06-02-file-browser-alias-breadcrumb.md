@@ -1,7 +1,7 @@
-# File-browser alias creation emits no audit breadcrumb
-
-`internal/ui/browser.go` `handleAliasSave` (the shared file-browser "save alias for highlighted dir" `a`-key flow, wired into `cmd/open.go`) is a *third* production alias-mutation site that still uses the un-audited two-step `store.Set(...)` + `store.Save()`; its `AliasSaver` interface exposes only `Load`/`Set`/`Save`. Aliases created this way leave no `aliases: set` breadcrumb in `portal.log`, defeating the spec's "single place per file where the breadcrumb can't be forgotten" guarantee (State-mutation audit trail).
-
-Task 3-5 correctly instrumented the two callers its "Do" list named (`cmd/alias.go`, `internal/tui/model.go`), so this site is outside its literal scope. Recommend a follow-up threading this caller onto the audited `SetAndSave(name, path, "cli")` seam (extend the `AliasSaver` interface + the file-browser mock accordingly).
-
-Source: review of portal-observability-layer/portal-observability-layer
+L1:a80f3874:xBjnPp30kpbRYKAGyKCBVguS-Z0tE9i2iL5ZS99Kh6J7hqAPK6mIdkN2S15_RpgC8GKSCEd1Q2gKP0ZkJ2uYAD0cxhcSWqw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lrErlxVFAChsfi1WQ8LYj3cKwqids9h_MNPiaYNU2kEEYKSogHZ4hpIt44gPtJKf9emUj1hR_gF73zBXtSKxzhOa3761I000QcKdblrUhATuJpCf-GMq8IszJYTLA5a2Pdf3f9XzsflASfQkX4z_Ot2ANnzxAoBdoaIH0m5RVWGkQolmBkl5_uM4BaM51hIjHnZVQIBUIEnwxsT0xGNyCg0MepiVNeyfTMXFuw80fE1XD7HFxgnQac9g9zcvIKXpmhzCmsuoIXrsO0dRnYw_1mi4VZ2O_rhbWkl56KYYhs2sNcY9OR7NwRPCCYTOiNhENwJTgCIdjhpLAYpolD6dHB2R1xGOkPAw5JL6DFOYb4s7dSbBhEdFyoOdmP11jEIN6f4vjlt9THdAzEl2vaUz3G0L8yKnij_dGC5mnBDWyCXoI8BAk5fCljF0obMsEV9PLiVy8B7nlo5tgSCYpafltEtAqk8zXwj8VY-jn98H72Y0EM2nraWkAr5dJnANsq1rph092qiCZL_nBhLZn3IO20rNgUoA3noa3EcPYLZIo2uieLF9nU7aYcyp-3t-t78z1P1VykA9728722mC4KlRoRAnCte8OkXMnlwQAxD6MK3yWwYvLCQbjkFIPEADh_do-rR1Ls81ZzUw7m-Cu_uTejeZ9FmqE12ShJg2oii-Ky8OitOfEQJjsjFWl6QM5aDyPIZxib4pzsHeyg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GL0M332oKsSIWilqnf9CuWagkB8AcQPXXHFJ3jnFh1BjDMBrQe6anjIEZhesvtneA4Nud-MwM8j9GXnzIq6POpCOUJ-Yq4lD981Vk38DiR720sfKYj8TqlqEtt4nvTo4sPUdDCu--rGrjXKX9yuNEpQFm3pOFpUDhCiD3m9e6ylpRCbNvfUxO9xvUXVpuTFvnz83FE2WGgFxl-3NjRImDUIMGeZ4jURrC8UXcQUOIHSNXYmQQ_bFicf0LvLcGD2JFMFq6QXjUqggWuiwtgcvWbNMHdqh-VrBti-yppURZhP6q4Ul3Bd4W3bSAudozwKSo2IbAKZ7nR73Fk1S67AiEsjPTLdhJdffc0qrjEKZrcfw2-cL03Rf9xWH4b7GR7KRZ4d43ogKOIM30jxOMpgadL5no_zOTht7h4XbKGXW5oUW-45Nb-mVxTUqGH9aMYReWQv_KQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:R9mg4kjL7IRAdh2HW1MyMU4Jswc07ozHXfId2j53lhpKhC2GOWBDRPdwp2ZR_6BAZQ8hiHO2l0zvFHhVk-m37rErfFtZO-a8vdVIrlIVJ_-hHjPfq7d7

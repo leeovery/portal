@@ -1,72 +1,72 @@
-## Discussion
-
----
-topic: tui-redesign
-status: in-progress
-work_type: feature
-date: 2026-02-27
----
-
-## Discussion: TUI Redesign
-
-### Context
-
-The Portal TUI is functional but visually basic. All three views (session list, project picker, file browser) use raw `strings.Builder` concatenation with minimal lipgloss styling. The specification calls for a full-screen, bordered, centered layout built with Bubble Tea and lipgloss.
-
-#### Current State
-
-- Three views: session list (`internal/tui/model.go`), project picker (`internal/ui/projectpicker.go`), file browser (`internal/ui/browser.go`)
-- Manual `strings.Builder` concatenation with basic cursor prefix (`> ` / `  `)
-- 5 lipgloss styles defined (cursor, name, detail, attached, divider colors)
-- No borders, centering, padding, or terminal size adaptation
-- Hardcoded divider strings instead of dynamic borders
-- Kill/rename/filter prompts rendered as inline text
-
-#### Spec Expectation
-
-Full-screen framed layout per the specification mockups — bordered, centered, padded, responsive to terminal size.
-
-#### References
-
-- [Portal Specification — TUI Design section](.workflows/specification/portal/specification.md#tui-design)
-- [tui-redesign.md](log.md#discussion) — initial notes
-
-### Questions
-
-- [x] Should all three views share a common frame/layout component, or be styled independently?
-- [ ] How should prompts (kill confirm, rename, filter) be rendered — modal overlays or styled inline?
-- [ ] What border style and color scheme should be used?
-- [ ] Should terminal size tracking be handled at the top-level Model or within each sub-view?
-- [ ] How should the "SESSIONS" / "PROJECTS" title be rendered?
-
----
-
-*Each question above gets its own section below. Check off as concluded.*
-
----
-
-### Should all three views share a common frame/layout component?
-
-#### Context
-
-All three spec mockups (sessions, projects/command-pending, empty states) show the same bordered frame pattern. The question is whether to build one shared layout component or have each view manage its own frame.
-
-#### Options Considered
-
-**Option A — Shared frame component**
-- A single function like `Frame(content, title string, width, height int) string` that wraps any view's inner content with border, padding, and centering
-- Top-level Model owns terminal dimensions via `tea.WindowSizeMsg`, passes them down
-- Each view just returns its inner content as a plain string
-- Pros: No duplication of border/centering/sizing logic; consistent frame across all views; single place to change border style
-- Cons: Slight coupling — views must know they'll be framed (content sizing)
-
-**Option B — Each view styles independently**
-- Each view handles its own `WindowSizeMsg`, border, padding, centering
-- Pros: Views are fully self-contained
-- Cons: Triple duplication of identical frame logic; risk of visual inconsistency
-
-#### Decision
-
-**Shared frame component.** All spec mockups use the same visual frame, so duplicating it is pure waste. Lipgloss handles this cleanly — `lipgloss.NewStyle().Border(...).Width(w).Padding(...)` plus `lipgloss.Place()` for centering. The top-level Model tracks terminal size and the frame function wraps each view's content.
-
----
+L1:a80f3874:QpmmjgtPjHaymtS16vXa4KHIxgdzHeomY10MRnc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:-dB02SM7CL5itMgUiOrdWKyyxNjyV29jDfwxTPrC9jMNS3c
+L1:a80f3874:LCEk2YRRj4bKVuPiat8RrUOuU5hIFVLH35new-u7y7NUCO0
+L1:a80f3874:Q-sfieZIQfyWFi4nuiI_ESyd5K2cWHr7vyz8Z6yPXP8SCA
+L1:a80f3874:IiOKoeFBfH3tw7si_roMc2RyWqJaZ8DVywqyHv6yaRU
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-M0SoM9dPw7lJWNmL2T9nj0HRs4NwqlFmUolJPhvp-3GIWwQ4KfxYWrZ-w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AGHdzdtl3Pc5ElefAmm1_XAAP1P8z_z7DGdc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uMkbIAKjRTiHoKOhE3BdIPSmKKP7oEc6CQzwQ2IWmt6UlMap-D0SyWouS2Ut8foeg4GXrZtG74vL-pbhedfj_QAJQVG58WwX1mMnzPc3I5TBgGdUAR0Trn1jKMzmZNLFFUlq9XNGb_x7acIfec-TloqTGV4hOX1605MloWnEiM-vyQTWuBVla5IxNcAdGYBFo-QdvbxOWobjtS-2uWimea5l7YRnQ0rBMVB_LWkCIcrOvxFZuYOLpjtZwdrmgS5HiQxjF5LKe4iI6q2x5CSs-YR4N7weRoR5t4N4k81PU5WdoPO4U6Wh7c2ZzABcx6tm0LTzYVZ2B3M0PE3nFkpDzMXnfqwqEI87raNH94QvhiJRPYrHDqxECN7Dj4KysbnorZqiqJbJFXTMJhiIDw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WbnW-uGvwVrIXeBlymL1oKgeLl1siDFnyp3f1SLrSit2Hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1GKow2BvE8sKX3VHLnkGidcXJuPNgNxeuk55Ktjo8pU8cwVvXhQjUvlH_Kd3TxfpztXh-An13Ay-i_NFN-xvwpTGqwGRMOBJ61__Eq6An0yslGrKjWNnVXD76ATeJNjwkOOd9owo_hDB0bs2Mj7ZSkjoBvfUAlFJeLC07S4cVtAff3jJ9ffAJAI87EQlfyFKW6QQNXxM03g6TJxLlAZ-
+L1:a80f3874:yAoHFBpQjoDXZmlhdcLS6D_tDd3YIu7wG-ABVZhBMh7PCyd5J9RlVNeQaJ3sl_WAssoduaH4g8rRHuenCmu3Xrx9uGg-tqeNE6F0yJaegkfKREE_B8jpvTOFcl9UlsM
+L1:a80f3874:wchuLwnZdYMioSYHXJcQh0ZcPCynZFr-EGFR1Xbh3PpwP83Z8GXPtw28Q_jimNCaUXsYZFbPpOpmAy4yRRXavyY2KpOF6tH5DQltmrtyYdV0jH2wA23no2tvdCk
+L1:a80f3874:Pv3MAQO_sGCe2kOVHwnZCl-NHoBlmCg_B2VUvX9t8oZS3I7u_DiyIRxq-XLxWspkk16Hekxs9mrV3ueUq7XR08Q8AonYSH573yKfLGs
+L1:a80f3874:Vs9msFmJKjjf0ffccsSyJNS6IKWdFLHEBb9z42jkmtusXfcYz5Mt5BrA2wzTrdaGEo2QSgmhNnRjn7M4ypdjv-7oMt0N7A
+L1:a80f3874:4a35ZzgFrooflEpAD5k_BuQhpErwSfMYVxHzezLTvH9LowslpX8C64yxqMylp8UC8038xPhT5vmh1wRsw3Ectd_eUZY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IDrEBLdcX9qBIdotNVtPenk2qC0ufeApGXPxrbpCVIIqoRDwgg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NUB9fmh6jfT-5oByz5DjqA5UNQe8UvJuJLM6LcDszfh7L59h1LCwcw_UUwDcnlvW2jYpEA7h9FF625Mlbq40CgAzj7qXEhQ93tB1CHmCA_Qd2NyD7IGuw-ekyzscBK7oJEF41LL9OwzCuHahxS6-m2jgjLsqgAgVaTPUoLdH3YsUSesu
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_CPkTLlVEAUe_lJUTMobj9k3KCaihycNQNO6uqH8Ag
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YAuSbmooXBS7S0_k_qANwenMPYEtqamyaJbP4xNHs1c36ssUXQ6Z2BNKYimQNk7E9xrYkqXp6ynHEsTWa4xPJtR5Lw1d989nutdOdqYvpjBvuDzXOpWeRKhrb6jJPm47j60z6i8Bux0oCTshujB7n2-9Y07N_T0nlXezxw
+L1:a80f3874:0CAKmyxh2wbIoqaeGTUJoNcK9oezqoooWE0osvhSku0z-jX0Fzo_4vo9zTus5PPl8rLc8UVlg_hjM2fV96w_APcEq7Ng_vv0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dNh-ggospIAN9r4Ry9oXukYJGqVnCBH_XEcwzSQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X1i5s_9W9C7MaxOG7cZ1tfhcjLmee8_9XbuElK1HVqAoKnjgGFzEBlpBnPil_vaLpQpPu1VjFZQJ2u12tDsYdxspalGvfsZur02vgjERx8wAynjCimhqxuzO8MH43mnJSRntStG2qAxZkj92U3VW
+L1:a80f3874:L8D__84_RbsJBKJpCga-twZSGAKb8ciwVCxwdd3cUFJZKlEzXAB0_e4NqbsNAto66luG2UYeVO44DR9RWG-tATfi3EZF7H9x_3OF6Hfd2lsLotQEmHxl6Srtj38ey3Cqw4w_3UgoRFMdbiJoHjsO8OxyC7MOtqIb
+L1:a80f3874:aBdnX8PAQxsdhWoB-8FYtzqAY6-FhbVcPX_UlzUQtryGwg_8szzfifKGUiXK52pyi5pDmvymsqeXY6MXvT2b8JHo_PKevETm
+L1:a80f3874:-1mBu2ECPNMcrC4W8_T6rpbTbRvEPePnxRXbjHGKA6IJ60XqUQz6t0Lx9fxwksP-9zsd6ixfk_ltLc_mLKL1jDXwx7fzW2oLfsGwg8LgqGO_2XNaspTcryJhOyd8Js2OkeovMx7aUzmO7GOysUs
+L1:a80f3874:nH3ZoEnywhSsRx0k7Xi8mvtpKOZ5dDp_1XbAfxXae2kSFnKPLxMGJIQf-NCbWRnHDYYvYinO3FQmpsCNl9kZ_nrNRxjxhA2X2LP4Zps8uA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RQY9H4ZF3UQpWlVsvaCD6aJ9DTJoKGFml8niRRMhjEOu2OHh7WOwCVZyQpwIXbTeZL4PJRL9HiTFzIh9dHp8NW0eJ-cZT_0dDdsLPK7bgXPXxAbTKFkQ5mI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:n5_TsbNbPt7i-8YE17ssXi5h0bCQkULmEDK5ZuxQQo_DuEtxIOZWyslkzm7SgXEgS-7a8FncJs4VNouqc6o_tcK-TJcuNEJFfte-EHljxFHX
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2vaKI1A9VKYspr4cG2__9njwyZDILxUw8LwTwg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rc0paqWchXratIvzvDk4HONVOHIJ1yY3eEDpB1iBgt5053M7VJBrEqcw2pajXTYFCI3hK5vmPj09mkm4gvHzQj-YRpHN6B9scKhdyd82qBZOopLyFopXKxX6thvZhiMS75o1hYmwyYG2Sx7rVBfvnAHLlOqtzJFiNi6eJULlYS6-tD0GmtV-XbkTKISnUbvplK-f_VTWD8yWiclUsItt6tyj97Yj6tsXJvqN-MQ6cAVSouNC4wEnAOhcdkViwwvFw-Xkov4bpgTQeiqjyFuiV4irzzFTiTIi3aHmfjKd-JvJrn6d
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:emoIkgPnw72dyTO6L4rSb_fREF1TCzOsJRGb8ylzas8rqHKsQ5We
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:B3KISWJBYfdbHGEt4coS_POWRp_iKYBzrrdlh3W9Z7QWnix7Q2PJg6blZDj4ViA42aNTZPjbrQ
+L1:a80f3874:tPhE7eyQJVFPcU5T-KRta0ujTmYdY8RYWcgJWOJUXkLwU4cdKmf629NqggrP5jUU6JM4lwnA8y4K_wKKOn6rYLeBZJfSS_Ws_ENgR4UkWtYJUydMxEA9Kj7LE4XKt3hLmla2nRXCPUaNrhJX8tOhnrzuNVAajnCK0_OQVC9TM7hzOsyjKUJY4EYkekqBaKwabXnPk41uwQKdxAQhVxl810j6NC6vYWG4Tw
+L1:a80f3874:HQwVAXprGYeV9SXl2mU0diRD5DFVCvPaQssRV5K-XuoENF5yQA3d7ctAvSSOf6JEiKXKxQp0UxaeB4Nn3XKxfyWOUptOwNKCYGx3seqR38gx4CagFvCEhswbb0Z0UlZk29_Zhg
+L1:a80f3874:oufN-5v3bSoGsYkTBwZhmOJNAQ_d6IDt_cm24FENrBdfYi5OqjFbqmkddLk4bHQZw3YXwJn1sGItjDOwjeQiUhmlD6Oy4BobSyW8_g
+L1:a80f3874:oE5JwIVrilSe1kkAB9-T9nMTpskIDJvlg1qEa0rJK9qc2XtcI98D4YyNyW4sfE8kljjNjmpcKlIlWgPDnTrVj3w6Qo3uVTimwDn0IZYUQyWoujl9-vfemz2fF5g14fQwhMR2j-mKGEFbjkHcSEnae0Eb7ZZ9-ZLlHqx8zCYPEWsK4-c4ifiFVmbq17ylbrA
+L1:a80f3874:M0eMkRJonO-9EeASjboYgW__0eLIElxRlq3AmCW1qIeGV7c82_lIwzftyUKq0Teiy5E18zLvt62pT9pAaKMdwgEl9cJ7l3RJFPsmWGWwanDMyt_t2TI8JtmIem44BQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QEJlSJIz93B5PDXfZ9RE9Zha37lu5UvKheesNZuFvKnBGmELh_v2IyXV1hfBnU4ISLd0GdksK1SUryTMAehP
+L1:a80f3874:dzM11DRRb-gZ4_Ok1syZ_kcv7ofAXyfDKkkX4giVEwLx2YMw11kUg0HivP-V8VfNDeLJfoD4iIYhi7KzBrtpS3GIEI265j9ccJ_30aZLZe4fMAB239ia
+L1:a80f3874:mCL5Mi61bJTKNTmLYuv6h9BRj8ycWoQb5P1Hay9XkgSe8iKbEV4tra4oQgyvQWeJH-lZaq2J
+L1:a80f3874:6FeuVKTb8jNhWQRoE-_9Lj3ZxPpDouP9MyzFhQd5IQtamDqgDxH5LOyJeWfHoVkpmGWnMgzED7ZHy42IWS8tA3xQxwMG_bG_wDSWKkltuY38wGFBxjNYAmnZH3KXQHmZew
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BBWCR5qdV1wZqBE5r1mRWWbYF33MKGdFFN6yO0M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YgyNy2n5v7YuOvFgJ94wNAwyrPWGw1pPPhVhUoUfDZdkPM2C5me6RfVL3MPWtT3fAAtakwXwyDXQ43dO5J85c8ziQILibUkePs14jiDLskmNwLS2Mbqd4HphKHcullWxGCqcrQYov-DpyMCYr_7DyENnalGwgBQIr4JGs4jPH7tYgl-0DgPqTDGiVidAQwrm2zDDJ2p40buiEUkzwznbylw8CvIl4PdSHpMzuXRhHDpLi_3PEiVAoAlIiDSRfcgmJqwYk6cU_WIY2IgtT1LXS5B5szBqHr7Alh36FE3DWPF0N3U7AF2AfVDEY6ZxQLy7dyTm4IGa7R67-k6G6lvmV3hpgT1etuwNmPM0jZB91d8xorwLUdSLVYxie5FgFa5uMQrL9Uj24xnxdw0vkhpqxi38RVaUHHCpOySTVtBfRstrljr90jDghcDYeh7Kh8PIv-I3zA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw

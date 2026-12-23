@@ -1,46 +1,46 @@
-## Discovery Session 001
-
-Date: 2026-07-22
-Work unit: remote-trigger-spawns-on-local-terminal
-
-### Description (as of session)
-
-Remote-triggered multi-window spawn burst opens its windows on a host-local terminal instead of taking the honest unsupported no-op, so windows land on a machine the triggering user isn't at; fix covers both the TUI multi-select and the CLI multi-target `open` burst surfaces.
-
-### Seed
-
-- seeds/2026-07-15-remote-trigger-spawns-on-local-terminal.md (inbox:bug)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Originated from an inbox bug capture. The symptom: firing a multi-window spawn burst from a **remote** tmux client (e.g. Blink on iPhone/iPad connected to the Mac over SSH/mosh) while a **host-local** terminal client (e.g. Ghostty on the Mac itself) is also attached to the same server opens the N−1 spawned windows on the Mac's local terminal — a screen the triggering user isn't looking at. The trigger window does self-attach to the Nth session, so from the remote side it reads as a partial/confusing success while host windows silently accumulate on the desk.
-
-The condition is specific and mixed: it needs a remote triggering client *plus* at least one host-local client attached at detection time. The pure-remote case (no local client) already resolves NULL and correctly takes the honest unsupported no-op, so that path is fine — the mixed case is the defect.
-
-Hypothesised mechanism (surfaced in the capture, not yet validated): inside-tmux detection in `internal/spawn/detect_inside.go` enumerates `list-clients`, filters to host-local clients (remote/mosh clients walk to a NULL identity and are excluded), and uses `client_activity` only as a tiebreak among locals. So detection answers "does any host-local terminal exist on this server?" rather than "is the client that *triggered* this burst local?" — the trigger's own locality never gates the decision.
-
-Expected behaviour: when the triggering client is remote, the burst should resolve unsupported and take the same atomic no-op as the pure-remote case, even when local clients are attached. Windows should never open on a machine/display the triggering user isn't at.
-
-Scope confirmed with the user: cover **both** burst trigger surfaces — the TUI multi-select picker burst and the CLI multi-target `portal open <a> <b> …` (N≥2) burst — since the CLI-verb redesign re-homed the burst under `open`, sharing the identical `detect_inside.go` gate. The broader question of ever supporting mobile terminals as spawn targets was judged infeasible elsewhere (no host→device control channel) and is independent of this — this is about the detection locality gate, not adding a Blink adapter.
-
-The user is unsure whether the bug still reproduces after recent spawn-related bugfixes but believes it does. That current-reproduction check is the first thing the investigation phase should settle — confirm the wrong-machine spawn still reproduces against current code before tracing/changing the locality logic. (Note: `spawn --detect` retired into `portal doctor`'s host-terminal line under the redesign, so the diagnostic surface for this is now `doctor`.)
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to investigation.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eWlctHIXlj1j2DNZi3c0CKZBrt_3SZ3mkW1uTs3sA4Y
+L1:a80f3874:lRrGYnNX9TA3DMMnjhMfyLcK54-NroosfDi2UACnh-vv5rnRpexGG4MqYpUl5buCv072_Z5hZbHWdCLff1ledbFV
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qQ8bEtFkSPh9K14QkRr1znihxzIqH1qhgBExb-mURSOTnApycMoFL8Aks901nMrscPhBptFGmKIr-Umnmwta_9iZISwuMeZVeCDDtwIkFTbHz9rpki9w-X9-IJdjNnam14Sv7exlb-9Dss2m4q75oaiLV0dFGAF3o0_rWIuoT8E5tPu_mlKDu6eawBSXlRc_2w5zElmswxroq51d3PP1_nI4I1m4KcD1sh80geBOTzjNZgz8jrG4auajHk7oekccXamXjSd19e_K2ES-4wUkhHVk5Nw_4fE6b-guP1TsjlrRn5OPy2agVKMyXqx1HbqlESQhU7iDyuCFtDX2TI3ALL8P-tGN-irpbEcmyPgJll5f-wgCZEifgyRAv1a-8w8OWSGFAg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RpgSli-BkVwU6bStoETYOrQVD1KNjRXWHwuHEm8YUNVysOjdIqZP6RkbMr8jb3I4i3psRBTY6KEfgWyJd8OQgVxppa5QxxroMOf7YHvte_FlQYqxNO0Gar8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aJJuWepS3K9c-6sxwZvH6M0_q5zjeHQpSd2ueuuMSO6VTjNzg9DbPSmxBjmMrGNUQt_1FcbNniwXPbhUNYFZFBj2PhLqf9Pa-EG9NlYRjn-MtoVjYxGgIzUSTa8tSD0VQRcUeTZo3eM1RqkMugYHfk_hB07cJfRgPW44m_2S8kJ9F0EfC3TtlmQA2GkspUGsxrnQceFRj8U73KjMH2GHfgAHJPfLXZVxI5t-1ETIpY2osj7VVtLzx9OC_0yIXDiqhlEO2qNYRHGIg0rzZlCpYGDCW3NPTwX393Jwa7DhQz4hfxlQKoP0h67IAzsvX-8wWIQgxuRLCGQIzLNwRaxc_-hBmhXxDDHJBYrn_RhCB9BbEMvfv4P2A6vjoaNGBEkIoOGxynH2u88pYAbJaeT2WPzF_DzOeYN1mcWZ7dOFFlCF4lqu3rsugObJQSIRLPeREGwWqG702GqoNkWq6uMOZJsTg7uSBzSheCuGh5SE0hw59l6QoFyz4eNCtGad-3LaIO1oEtbUrXy4d4B3Et-daG8rrcwsU6ViN6cVN2zNhtLsrGLV2Sy1TPUwOp2PH8jNGNg6crbL_iNfXBuVo__P59guRJrJDky_PEGV03jIYwCT2zEDvzw8Wixv5YcNJJn6PK_tkfwwhD8Cwl9kMFpofg0f8ozDyXDRXm-BIOGkLsYBHIhB6qI3Fx_3BjatPyWx-oALPWyQoPGYENzQRJCeM1a-Nvc5VWw6q1l-trzNNnmhPHQ63u_Qsni54NmuFxBy64dG75iDa7s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3PyCcX4jZbj12Vbl2yUNnG4-swzgSpp1YR5dBkK0b4zoIk1wYv73mFvoJNqY_xfsjvIurfe1eoqkyZmZTjWAfANXz1ZzRUK3l9DMQS3bZ9Mb_ZtIR8dFdqOs1cZwB07pEXk0o9leq7P8gP1hlCqrW4URb9wxlz_fuEgDOy8HyWa1FYkVKhMN68hbe6GWquEmlhBHWL2WIf01h-bUCCh9djJacxJaEt3dqDisCyd64gf0vBOdIL8IC3LReOZGk9VbhLkMQV6z4iGQYZugUxY-4MAExnM2jNHXddSQE9cEZjKEbId2aNb7lemRQ-L9jYJK0uked11NW23zNbS2O98BX7FyyC3kpJCORzEYmAU_zrLWKKQ3D52qbn04BYRZlP0Dybq4_cep_rBqx3LzrUO7dj9vy59ASmDHMChvBr3Y0fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:J4PvuHCbY0a33vryAliV6e3Nd4hJjrrmFO3pX_JgPHbAifz-3RPv-9j9apu0nlu34Nh5rwiW23fZBwmQyLKLDPDxjfFhSkTfnpzF8WZHMnHerb7ENquraWdmSucLJsUT6Rlhpsv1tyhta3STq_fkjZ1L8J_2T70lGVw1r9A-TEmID21kCOTXAlOBedP31QTDVXY3jHGwkLtlOQXfG_HhpYoQxiq0AUtpEjYhhz14EM3SLtKpVMqEZhmOWuWXUy06rhkIIP0MwPYSJ348Dchh-4ddP79PRMtRryX_d6xNyr7KcPboH_yuAz2wQ2lddJf4d2NIpeBlEYOyJ1LXQd5rTLVZ0aPE5BHwid9TiRc95JLpVxovIBHMA1AGfK1hjQwaRfPHhzl5jpc1-mcbovxi6xkY0qu0xX62aXB6zUrklF2oei6wpb2iYj-vvEBh36gSxNz33h2x3pBLJMimYQVIS61y6U1u9Sp5R1XBpmS1jFdJZ15SP4VnR-rVg3G18aPi7VUf8JaNNJQ_v9b3SaIyLl1jxpLqoBkUDoIWEojAHMc37aDm7lDTa654E9KrHL2WT61xAzJMv90CKClwFs-J6bCUOAO9yv6OMg2utSycW4YGv-wTc83UL6uhxjNBPC7e00X6ZyFKBGY9SSGYhgvqOyDugIEcD2IGy2I6De2vvEenz7ayIxo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GjQukzlPA7p48drmdiTvB2P73NidEc1J5vUojTDPC4LJ5SJcoM4onXQHmOYNsQeI2NRJNzK-FS4wsbyjlyxjX4MrEECSg7OToaoKE0EpvFryqXoW5EJ5rriWcjrQAEr_xaA2DiJHzkAdsBVOsGytGGlioZe1_pN5cfrfjZQBCA3U_MPe7x4_TN3tleW1FhEai7cC4GaQJ_whioWcH9d5CuU7MLGgI3foDJMu1aOzRnPjS2cvndJqgke1H5yLuuIYATOfOvNkNHy2OY3aDsIwgEunJ_sRv4FSfIzu8KnJ00VLObU01dy9BNBJiTOr1cB5Mo8cIRfG2BRiW50mbMIIBCoEdjY69yyuAjD2AC86Ht-Om3HiC5akq8Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eTqWA-Sz6rWJNEXxFM8i3Ala_Que9loPiARY32VyPOO3KgIfI45XYPJVJx5Bx1YSTjba97byBiaBXTBcVKW26jkZaRE66jAUWIAN5CtXDeBLRH6sSSUUhcRzPHV40fJDbRs44bAbMnLFbtxH6TiwFFEe6ufISIPRcg0JzN-GewjZLJAQce663R7t51BCjDRSQj6SDKHGV2jq7LcSzG-xP7wsIFvgmutqMZdZlvXFDOJYGo-BBNq0JftYy9AMXQMUOPU38CXq86vpp5v4rZKG3RvxoRvPqVbFg9mpnuSt5GNn8DxYRwJStA7loSjS_rAFhLAwdiSmchikZGj9lbUd1MrL2y5_zlCrwmDro-OzqN6aHpucjCK3Mq_2gb1kl89n6LyWb15Lc67rKfEvHmfFuspG_KU9W32rKhMEOx6EJ0WufHeErMtfzlWShlif0WZjAqxCDK5uBFDEQP9b9HPyjlI_ROXffyr4u-BALRDYkAiCwTtCQPYXlw6p8bCALa71XpfQU50TM2zdHCCoFFSlQj95WWLzFvCRkycj88Nm1NG3G9Gzrzc-nErOYR0sW4J4UEM9P8aGYu9dKI77McthJacV5nWVUv4BRoYf-hILnvTeg6W6Q-aLv4uil9sbLmOjMKc4NFdnQpBKLA1NOK8DM9_1D3aaY56zbgatjNDefIy2Kq509wWlnStxtD7uEWAFwQuMzytp9jFhFt5M5YM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ms-Eu79D3qYc33cyR7MQD36qA4Rj6ecK8kfzGL1fbIK9JqId-glMhfIHql9MumxVSsElyiy3EvhbW8UkonX9jo537zO9YB04fLW9PIVTriwCT5mwmY4tYg1mi75d18_E1m_CDMF3btWUj1b7rCgpCRyyo59idAvU5cbHtXeUx88CC0AmogzJJQnAC6tCuTiCBMCvh6o17Hpx7uez81s9fNlReIm2OZvmft_yy_0BT1cPKHXU1QERL_9LUiupNXobE9wpxTIyaYMtTLvbXSwJw-KIIBvqQLQ6Wbr8dpSJZ2x_s0IqxpGLWqnyA5oTxxN6tO6oXO0E68CwLD_voD8kzHvPNjrroHfRRCDvSxaTi09ibVLQIB2WZ5eFPSdRb1aYpbrtQGWKlZEADs60O5EgsgeJivmmbrAWN456lsvRAbOGNq1XOz8ceC21tkGsvk3oXXd-rQUMV3OryErs1SBvkWmTZ0n_EVKr8VtsjVrJuBosPhJdu1rQ8LI20R2ISCGNta_EuHD8W4aPs-rma1Rbg2vhnXGgrVHkSNQBB0QZ6kHP9uuhsJZrrHgIWoRtGdlrJGQff4o9_qut_ZN3e7Vk2inoWajtl_cHgQhrDwHqxTV7bjxa6DmPORyA0so_5yI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2PToA1QDyjIEyae7UUtLNYMLTw7oe-4_ytx1x7sILA0zHMYlnJwRRg

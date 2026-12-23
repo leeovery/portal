@@ -1,22 +1,22 @@
-{
-  "name": "scrollback-not-restored-with-non-zero-base-index",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-04-30",
-  "description": "Restore predicts pane keys from default tmux indices, so scrollback hydration silently times out when users set non-zero base-index/pane-base-index.",
-  "phases": {
-    "investigation": {
-      "items": {
-        "scrollback-not-restored-with-non-zero-base-index": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-05-01",
-  "spec": {
-    "joined": [
-      "scrollback-not-restored-with-non-zero-base-index"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:0iwC9FP77QAR0-uCi6B_IPusriLzVe7dbavYAVdy8N81nVzmbnAOMoDXFGnM0m0jbk-JNS3yyb4I0rJyXxn8OK79B-AheaZCk2QuMGA
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:ppZf0VzBrDQby0KLpThnK2Y03AZocQKzr7HzIFmMqOF3rPAyxh0ARV8e
+L1:a80f3874:8c4oXdCvCLgMR9whrOh_-nnObzS0d7OoO-wfeLMWcCkGaXuLB03tYEOp7IhnnvKJt_R5bSKoVpZMcSpnGCMKsxfLFVQ4VgTijeKAZBdhUNys1QCvWLtFM3DO1lbZuqDNUZ7UNsCezE32DaFXjbEVlufnZ2p9qMlbkRFegcxQ4IFDlIWPHRnFqJ-tQGypXp4juGGwjq8xqNYNouW_EDnyvpQBriV0KNjbpSlfvMYdHtYdDR4bSfZdFg
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:gZzfRZgyx6mSKG1jbIAtBC1nT1tCm-qMZe7_2GdK_LvsPEO4-kx55XXwjxiBlJ-PPIhvgFwoYReINE4WAv6vbH3WiekYjwfyyuyVM9Y
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:HKisUjikQJFvwMEoDQmDqI9aDbgP83srYY5BhKWkDHYkeVxECEL6_Vk7Sjisgc4
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:D4d4fDun-za-D2Cm9zr74V4masx9JoEDuW0JYgjAkoXPzqaGTZ8N-r9_4Ga2PKvhR-TqNz189v5dxmGSICqLYafGpLoIKWjy
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

@@ -1,83 +1,83 @@
-## Discussion
-
-## Discussion: Agent State
-
-### Context
-
-Agent-state is the host-side spine of the agent-first-portal epic. It defines and
-captures a per-session agent-state model (Working, Waiting, Idle, Unknown) on the
-host, and is the single source of truth that every downstream surface reads from —
-the picker glyph, the needs-attention view, the tmux status-line segment,
-desktop/mobile notifications, and the mobile control tower.
-
-The shape sketched in discovery:
-
-- Per-agent hooks report events to the daemon over a unix IPC socket.
-- Events are correlated to panes via `$TMUX_PANE`.
-- Events are normalised through an **adapter interface** — Claude Code first, with
-  Codex, OpenCode and others added later as additive adapters.
-- A concurrency-safe **agent store** in the daemon is the single source of truth,
-  with a persisted snapshot so state survives a daemon blip.
-
-Open threads carried in from discovery:
-
-- Verifying the Claude hook-event → state mapping against current Claude Code
-  behaviour.
-- How non-Claude agents signal state.
-
-This is the foundational topic of the epic (suggested execution order 1):
-agent-state-surfacing, transport, and mobile-client all consume what is decided
-here.
-
-#### References
-
-- Discovery map item: `agent-first-portal.discovery.agent-state`
-- Sibling topics: agent-state-surfacing (consumer), mobile-client (consumer),
-  resume-hook-internalisation (shares hook-install machinery)
-
-### Discussion Map
-
-A living index of subtopics tracked during the discussion.
-
-#### States
-
-- **pending** (`○`) — identified but not yet explored
-- **exploring** (`◐`) — actively being discussed
-- **converging** (`→`) — narrowing toward a decision
-- **decided** (`✓`) — decision reached with rationale documented
-
-#### Map
-
-  Discussion Map — Agent State (7 subtopics · 7 pending)
-
-  ├─ ○ State model & semantics [pending]
-  ├─ ○ Event capture & hook→state mapping [pending]
-  ├─ ○ Hook-to-daemon IPC transport [pending]
-  ├─ ○ Pane / session correlation [pending]
-  ├─ ○ Adapter interface (multi-agent normalisation) [pending]
-  ├─ ○ Agent store & persistence [pending]
-  └─ ○ Consumer read contract [pending]
-
----
-
-*Subtopics are documented below as they reach `decided` or accumulate enough
-exploration to capture.*
-
----
-
-### Summary
-
-#### Key Insights
-
-*(to be populated as the discussion progresses)*
-
-#### Open Threads
-
-- Verifying the Claude hook-event → state mapping against current Claude Code
-  behaviour.
-- How non-Claude agents signal state.
-
-#### Current State
-
-- Nothing decided yet — discussion just initialised from the discovery seed.
-
+L1:a80f3874:QpmmjgtPjHaymtS16vXa4KHIxgdzHeomY10MRnc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8aeWl6ttCFPIOIxZpN7frqAsiYO6MqlmkJgnU3yiR5qePxUgxfu91-pS
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AGHdzdtl3Pc5ElefAmm1_XAAP1P8z_z7DGdc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1Um8Oo7ZGrQt4PoVvxH-wMR_4V7pitcoGKWDSmeyN01Tcfu-QNWXrmrUmzeLU3oV51OGCB5pXlq0hsfiTBajBJiwIqKyks8n5Oqkn4lQ5GzY_-9icaVOIUPo4PlUQZihLQ
+L1:a80f3874:LDdzfwN1LugOx6eWHNdnhTQVjErYCCrlfOw4NlL8QVeye2pmvhAmb9quNXAkSZFbOXSTLEb2OBwqogUFuKUSzbqZKt8M29tMVUUy4UPY2JYa67S8G6UtbgSgVyQFqYDAvw
+L1:a80f3874:oX7foqo12UCcn4zSURnuCRh_atycjCw3y1Ux-Ckd7KBlbeD5MmMjF-YxE_kk8q9aR0J4NBwgbV0kxrtBKhX3SMhBUxeluxrO9vK4U15wt6hreD4pitDOXj-SYvSIIyUETQ-j9w
+L1:a80f3874:Tx9s9ni5Ws__q-7ms8J8oa6wP90jGUKTmY7LQzJepveeYVhxQ08Ax-Fn3Q85H28kzeDKXGYvS_Z35hdqG9jFi5zXjLXvV_eM0eu_LkDn4hQJTWjPHhuPoLM
+L1:a80f3874:MUW8jLq4BxVOvp0iq3HJelwT7LpporqEEDlzrQJvI2YUeHV-cHLQ5skWWz9rwHV8dAL7yhdogQyU0_B-Z0n9gfXEi-nNH0ai9m73
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iiGiBcvbhDdSD4LNzp4D8mvFyCswBB9r464cOYZBR7rMo7V9keIcpeuFXuJA1OEl
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Jj1R5uYmXlqh95Tuyra_1g7w6hkMAuvyvRFX5YKaprPeL5FPcIj5iqvnwCNtNgI8tWOzchfbK1c-JnCjE0XLJO6YiAKcVs1JxAcTDu5S1W1AICWFSA
+L1:a80f3874:UTIdoHYEYlamNS8wrSzddIz0BthYrr_PfqDFlyLxo_I0IguIF3JwStY4G2lXE1qbVoqOOFZ3drTsiSPkjyzIIfkj
+L1:a80f3874:vYz084JGqKzRsiOgMLSXT-QCbTV03RUmCo0YCbsWh_B1hUPSeUSKvvgmc3lwT5BuN8xhuq_hjheDUpKvOmvPvNf_A0rPUAUT3MduPbquCCBuqCATUhWIXnhhsBkwiffnlUM7GQ
+L1:a80f3874:0qeJIxseptIjt9wqKgeC3jQTNA5UNlD5VgR-vfgPNe1t0XzMbQrr5_bI2-HSULfu57R_aD47UzRQrnIC-s1tl2qLY38SdQrFyBufUQGy
+L1:a80f3874:QsWV4xnsDC4wKHYY8Df9VjYkTQD369yALC1g4iwuFBctu52ahu7ubGvIYyHStkbx4vaUCFVE5l9vFcxCWC95zA_s3gkgxZze9JiBOAUez0IHHub3X207HmEhRLNpU60twQ
+L1:a80f3874:UQyT1qP7I2p5qgfCBIJ2fgp32rPX5ixtcdQ3IXuDQWrlsrbN-Q5i2Cnm7VL2F517UIzam8DMHu4lItkLZDijIaDdIV7R_BAdgvp2eg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wBgfg6NlMHDrOm5RmEfWTPNwkjMd-hPHF-DwMJp0IUB8v_UU7abn4x5XVbk_tf3C4zZ6awkebA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XEh7BXSJPriC3oZGADdMXPwHo0egVB5kHmxVEfM7LEcaVOsN1n_revVgcO3t4kcd-FMsgyPe-1j0CC2zi-5rB7xmHkw3uMn26ViuTJleWXYAmBhAFdJZv6AUj9ZqHs0
+L1:a80f3874:TJMoJP-sm4aEl0T7dUF6vfos_8OW2kfrI_PfhA
+L1:a80f3874:5gA1M2ZTBJh77ivZ4mdFlxFa7A_qkpr2kpNNAspg_EXiqlo6OCMUaz0QCk0n4xHKp95SXis
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:bZzZMp-RBkIsAGRJvWNkf4aBR1yd2bjmSdtjm3ZABPxW41cU37xFzXGKQp5oKwIAg4IfwQwHxjreDeUL78xU5VF9ltO2RCTz6n4oVKG75dHkmW3YSKdWFA4
+L1:a80f3874:ihRJmKoOsp7opGU1HHwgusDrm1DQ_Xb3VdphhEi9tzXj6X5jjEa4_t5g2EeceXPJhzFq96VEIBriHfCLLCRI_S_Pqrq4vfNaUI0TAQnGO9JhBfLKWxXOT_GZw0AQKwg
+L1:a80f3874:Yab86B8_y7FNpK8C3WOfW-KZ9vpJ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_CPkTLlVEAUe_lJUTMobj9k3KCaihycNQNO6uqH8Ag
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JN55CYTmpVXbipKYdSO3ratDWVdaXj1bWP0CBBdQtLPMOPLJdMc9wc-5kyLErFH5BtjpGf93Rl-kjdZwf_yKllH3yAnDzQaMSystuse-sw8
+L1:a80f3874:Plpiy-HB9zUzrNILqZS-uklXfr8-Yl5fR0wRdeUgygb6FJRxgWe_PD4r0i2Nr8JQokA5vJF_KI8W1tU88i-1-mnBbPBzy15v94he87L7yqM59XjIZEH-jsmmJo6S
+L1:a80f3874:0OrqhcyjIH0pHkzhcDYz6pl8-knkrZi2PM0iJyH28hVkl3cYliBnQDfmQcGdt5P5oX1C387bE0hNzl-L2ShtuwsN3Qf69_IT-oZLsno
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ps5OLxO5T-SEj_sfKwmDFXrj7Q9mI826frap0mKEszswWQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rxeBh8TWmM99j-FkBcm-8fwxUtsysAgmvST4aqXzClUaUtdkonPYC2dMG-sbXDST9twrgJ3iREotiO9c_XLGR-zYVjgoG9iDk5U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:egHZTcXmNmv7m3TinjFmxh0j-6v3davFn9xT
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wSEP7K90P_TXQyhMKmcRmNyBPn7KhNjS4BOrjHNlmB2-DDifnBLZLvPOPmILvj_xQetidyG7POV5IicdjtBwDiFe-xdefkl58g
+L1:a80f3874:kl4zx3Z5e9Nxo3DsJ6-hxuHIOPr4o_yTHbUYyomEBQlaEtuy8Zr0gUDgyds__hSWoxY4TqU7MIzQi4negMt-Ru-jjsA
+L1:a80f3874:QblwTZVvdilNMroZ4Rl5rzhoUqpKeJ_q5ghZUNvngXEuWSzvxESMsEPygDUFvUwX7LXUf7qRzoRKd6R_NvSBiMwR9e59ld2N
+L1:a80f3874:oFzw14xVigdRq8ZbSh-kiK08BA2s1F6Woqqt1AJi85IMY_kgKBCK_WQKnB35pyJAB8fDDc_85X3DJwIrBlTnj4NbFRHP-sI1ysl_gEiOg1ys9jx1
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:joSEKIoJiGBAtZ_VPQRQ_GGZdl8qhPan
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:C9Z9zp8nWG0vbf1hhEMofp8QyE9_prDFvBlIdE5nt7bLvK9UF2p9xmWpGALa8D6WYkUVfTzOH3DXo5yleLhDXVR4ivw9Exhfw865
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FOaae834yxhtUDhqtENFwIOTSI9C0IW4xCBgrzGyZP0tXAg6IHxgY53mqMU9sH0OmeDrH1loZ9NLepFgKn4
+L1:a80f3874:x0e6hNP63DSLTKor5ixMzBEkXmlZN4xAD-pMhpXf1CSQrp1IknMUpVeophoUaWi9xJHvb0a0hMr5uMS7vyr7mKhb-JJ4eEml7EpO
+L1:a80f3874:EFQiR91x0Sz7QVt8YIC6I--BTd5QmVB6zf_RDnNP4wgHS0mCX3XuiR3lO0lN4B-kL2fHiSVwH5gFydn1siaoWJ8PgQ
+L1:a80f3874:il5rzkYZKG8SGLMMKpFiUCgXoYWvn57ebxWFC6K4G7UI0pIVkIHjuBL5-0zVAEAh7VdIy1hXl84_Ls531SfBc8Y
+L1:a80f3874:16W1TgJxkBLPNzmdAvDejDqrPH83abxnLrVrxeM5G9UOTho8Iz5PmrNz3adNZ67fOh6B76oFckoVkIwm6mPJ3Rq0ntP_IoxJb84Ghq5oqKMbHlh1
+L1:a80f3874:wMoHyfyjdfAdrImvpfh1rygiAM9Nz6RSRuTBEZBndVVJcnd84mxg-ckonLax9hGFOhcPEq1JRM3PAL02zZexMg
+L1:a80f3874:ID_MuYEyCTOjTdgG-QPDhzdB8N7JOdfgJgpsP9efmlN7NpPkkcU8wl8cJseOpBMijnhiJetLvCoruH9hNg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vehxt6aPYkLmTAQTHB7-h5FZfqAYJ-9-CX3qperh1Se5j-FMuOaTTupfJijPRV50jLg4ubu8ERr_QSw7HSbOZMc-6aqPNFYmy1T9qntEOgwDNJLYGgKzwI8kA_4
+L1:a80f3874:TOOiUHYbKKOvcbpTdFQ_UpI_ADHJffH9JDcDr3iQxU_NDY96YZZTOg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kT_Mtfjmpyw8NT3iMr1IVo_j8MJg7xkBVn8T
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SgRf9EF4EO-s5qCsZlnC9rEbdPbogAIoyCbkm631Yfhe
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:srVQ1l_BDU4MRhWQi9H1Bmh5bMW8e_f8jhXLfSKp1hY9bQH2O0NcxAzdiWM-Pd10DQvHRBFVi_CHJnd_-fgsGQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ksvDa-OxPoizw6192QSbkxi-Rt-ABwaAECJTJiq6IyqQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XEh7BXSJPriC3oZGADdMXPwHo0egVB5kHmxVEfM7LEcaVOsN1n_revVgcO3t4kcd-FMsgyPe-1j0CC2zi-5rB7xmHkw3uMn26ViuTJleWXYAmBhAFdJZv6AUj9ZqHs0
+L1:a80f3874:TJMoJP-sm4aEl0T7dUF6vfos_8OW2kfrI_PfhA
+L1:a80f3874:5gA1M2ZTBJh77ivZ4mdFlxFa7A_qkpr2kpNNAspg_EXiqlo6OCMUaz0QCk0n4xHKp95SXis
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WbnW-uGvwVrIXeBlymL1oKgeLl1siDFnyp3f1SLrSit2Hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:EEq51nzFMb-Rpdi6nEr9VW82F3OrmeiLnGDF7Yg5gj0DHxeoxhyyHEQVigmv8sGFPijwGaIvdBzvB54zCZJ-8wFvg-B7gv1O_ldDUHL0NcRvgYjeG9O-mdQevp1G3g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA

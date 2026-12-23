@@ -1,90 +1,90 @@
-# Specification: Custom-Terminal Docs And Clickable See-Docs
-
-## Change Description
-
-The sessions-picker's named-unsupported-terminal banner renders a blue `see docs`
-hint that resolves to nothing — there is no dedicated `terminals.json` setup guide
-in the repo (only a brief subsection in the README's Configuration section). This
-change (1) creates a dedicated custom-terminal setup docs page and (2) turns the
-banner's `see docs` hint into a clickable OSC 8 hyperlink pointing at that page. The
-change is additive: where a terminal renders OSC 8, `see docs` becomes clickable;
-where it does not (or under `NO_COLOR`), it degrades to today's exact bare `see docs`
-word. **The banner never prints a URL or a path** — there is no horizontal room, and
-this degradation rule (from the manifest description) supersedes the seed's earlier
-"fall back to a concrete URL/path" wording.
-
-## Scope
-
-**New docs page — `docs/custom-terminals.md`:** a complete setup guide for configuring
-host-terminal window recipes via `terminals.json` (used by picker multi-select and the
-multi-target `x` open burst). Content is sourced from the existing README §Configuration
-"Custom terminals" subsection plus `internal/spawn/` (`terminalsconfig.go`,
-`resolver.go`, `configadapter.go`, `configmatch.go`). It covers:
-- What it is for and when it applies (non-Ghostty terminals; Ghostty is built in).
-- How to find your terminal's identity key (read the unsupported banner's bundle id, or
-  run `xctl doctor` — the copy-paste key: friendly `.app` name, raw bundle id, or `*`-glob).
-- Key-matching precedence (exact bundle id → `.app`/alias → longer glob → bare `*`;
-  most-specific wins).
-- The two recipe forms, exactly one per entry: `argv` (Portal substitutes `{command}`
-  into one element) and `script` (Portal execs the file with the command as `$1`; needs
-  its own shebang + exec bit; `~` is expanded).
-- `{command}` self-sufficiency (carries its own `PATH`/environment; `TMUX`/`TMUX_PANE`
-  stripped so the spawned window runs outside tmux) — recipes never need env plumbing.
-- At least one worked `argv` example and one `script` example.
-- Tolerant-decode behaviour and troubleshooting via the `spawn:` log breadcrumbs; the
-  `xctl doctor` host-terminal check line.
-- File location + `PORTAL_TERMINALS_FILE` env override.
-
-**README trim — `README.md` §Configuration:** replace the existing "Custom terminals
-(`terminals.json`)" subsection (the prose + JSON example + recipe explanation, currently
-~lines 387–401) with a one-line pointer to `docs/custom-terminals.md`. The
-`terminals.json` row in the Configuration table stays.
-
-**Banner link — `internal/tui/section_header.go`:** add a package-level
-`unsupportedDocsURL` constant next to `unsupportedDocsHint`, set to
-`https://github.com/leeovery/portal/blob/main/docs/custom-terminals.md`. In
-`renderUnsupportedHeader`, wrap the `see docs` hint's style with lipgloss's native
-`.Hyperlink(unsupportedDocsURL)` (chained on the existing `headerStyle(theme.MV.AccentBlue, …)`
-result). Emit the hyperlink **unconditionally** (OSC 8 is orthogonal to colour, so it
-rides through the `NO_COLOR`/`colourless` carve-out unchanged and still degrades to plain
-text where unsupported). No change to detection, gating, layout geometry, or the copy.
-
-**Test update — `internal/tui/unsupported_banner_test.go`:** update the `blueRun`
-assertion in `TestUnsupportedHeader_NamedIdentityAmberDimSeeDocs` to expect the
-hyperlinked run (`headerStyle(theme.MV.AccentBlue, …).Hyperlink(unsupportedDocsURL).Render("see docs")`).
-The other banner tests are unaffected by construction: OSC 8 escapes are zero-width
-(`lipgloss.Width`), so the right-alignment, exactly-one-row, narrow-degrade, and
-canvas-paint tests hold; `ansi.Strip` removes OSC 8, so the colourless glyph-backed test
-holds.
-
-**Capture fixtures — `testdata/vhs/sessions-unsupported-terminal{,-nocolor}.tape` +
-reference PNGs:** re-verify at the visual gate and re-capture the reference PNGs if the
-OSC 8 escape alters the rendered frame.
-
-## Exclusions
-
-- **No change to the CLI reactive/no-op copy** (`spawn.UnsupportedNoopMessage`) or the
-  blocked-entry flash — those are plain-language and separately owned; the OSC 8 link is
-  the picker banner's only site.
-- **No change to detection, banner gating (`unsupportedBannerActive`), the NULL/remote
-  path, layout, or the banner copy text.**
-- **No re-pointing of other intra-README `[terminals.json](#configuration)` links** — they
-  continue to resolve to §Configuration, which now forwards to the docs page. (Accepted.)
-- **No printed URL/path fallback in the banner** — link-or-bare-word only.
-- **No shared/exported docs-URL constant** — it is used at a single call site and stays
-  local to `section_header.go`.
-
-## Verification
-
-- `go build -o portal .` succeeds.
-- `go test ./...` (unit lane) passes — notably `internal/tui` (the updated
-  `unsupported_banner_test.go` and the full banner test set).
-- Visual check of the banner fixture: `go run ./cmd/capturetool --fixture sessions-unsupported-terminal`
-  (and `--appearance light`); the row still reads `⚠ unsupported terminal — <name> · <bundleID>`
-  with a right-anchored `see docs`, and no URL/path is printed. Re-capture the reference
-  PNGs via `vhs testdata/vhs/sessions-unsupported-terminal.tape` (+ the `-nocolor` tape)
-  only if the frame changed; confirm a fresh write (hash changed) per the flaky-write caution.
-- `docs/custom-terminals.md` renders correctly on GitHub and the banner's OSC 8 target URL
-  resolves to it.
-- The rendered `see docs` hint carries the OSC 8 hyperlink wrapper (asserted by the updated
-  test) and remains readable as plain text after `ansi.Strip`.
+L1:a80f3874:jUbLbEnbFCvt1JDdM5POjy62xiwsknKEj4wcNfwqZ6ysIDOEXJwt4pyJUr4ZrvKeMAlyKk2tHJgNdNX91v1RIe_w1pGhn2EjsiVVAQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rvoAXC4uyet-WMR7n3x33cze-eQ1u9xsl7k_XRjS1qve6p4KOqEoeLeA_xkUAw1nj3Hu0Tz6OjlZ9z-CPEQmZfx0V3ZcQggaLxsVPs1G2BA-MjhLeNUofDnxjcaOcnxnfg
+L1:a80f3874:IUufDFwqEuX-y0vmNbvYo4h-Iy8HAyylMGlTI8Lw7rXwqUz97WfgjtA1ytIycd0evPgr-XgAwSfkxFXdqQKjP2to4MRQIfriMQl6RmOnOlWlhDk3W9Pb8z9bYbUfQ7-zC9m76A
+L1:a80f3874:yUIT5yZ5YiDXui1HILcPs4S0Ap5q7g02A3gS0s10ZuK64o98Z94XL4m0nbYohaDarEqYQfw4n7CvBroWdMgMUIds91F9YPW6d6WinOFM4xvTDKuGWERrXIsuIm3epdDLEQ
+L1:a80f3874:8NJWztog00j7BousKO2h3puwHnvSt0Vc56QkBE7BqyaJHUhM-aQ0C_027UAU45XO_vYhLf15uDHZkhO2B3nd7NLpT-WfNWVIOD8ykWC0feV1Qcsz6uaxlzo27Jjf7QpF
+L1:a80f3874:jKlP7a1627M71uGJruFJ0NLc2_jhhYJVsi6Ev9SwSmMPAc7xHRmu0mPAlqdSXX2MgxM2T5e75QvpTw50g94YqTJfsWxCWKV0SQ0-WFMG9TZSdoVEI-vkxXlKpBMfrQaBWDBRag
+L1:a80f3874:5QNYOdoNzwq9eeG0FW89fyHCPBgS0F4D5mxjcLMPjZll72c7RC9ByIKY2NCOHaWkEFOQ9QIZyhYxKPvPwfqigJAApb_YaE-LBH6q5Gir_AruKZFDNMLeIyF_filWRJkhgg
+L1:a80f3874:niW4m0kPs5KbVT78gEhHLGHW24kXZmr-auGHJylWJP-klDEz_VO1vrxmWwVYjm1qNwrMRrX2-7ZyB_bgbqmV720ZuqaMtU8gxeXmrHnCtOt6IgYQxC4lzgxGGrfuqbolPrYPHT4
+L1:a80f3874:jjQVIrw8oFGjIyJfKIFue8pwmgdp2DgYkGLv2nWoqADvgewGZk6t8bTC0tHhnwp7_T4E1PSc8JeUI3u0eYixsgs_EwkYSepekkMZdOJHNH3jLBQIpRajitWyZ7wGtmlXUL2Ei7Ln
+L1:a80f3874:kwAZ0ESs6VwoYbQBIUznmc8qsH2WdqVGqk-dX8xYz2t-4oCmHlf5PIk3vqclXd3JeFFoTwRr7asGdZ2rs0KyLJX2Cmf1nvMAMG60uTs-2jL-hh0WnNje1I79crhDUtl2njlx
+L1:a80f3874:89BNF44YBUhdvHsBlgnMnFvRwx2bpEPP4L3M2E3uaW9eNKNRNddjFPM289d7rLVGA-IJeFvm3ocLvFo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0kT76r8QtFqDrE6G_GO0yzek2Xv0rw8u3h6muPGBPk0ov_dAdKyMDJNjtXqj06cye8vFYbCjhY0aYaWO-BJGgPHHtcN4GYgLDxL5y9PT-ke07bEKu_trFjWLwL0iA6ak6axx_ZRZ5Mc
+L1:a80f3874:E4VkwFZwJp3PKWtTum0nJ1xFd_o_8bmvbHSUEIePxiVNPhOqt_tMv7mASO1IkrpNPx9MHnTA8pcj63JRjHf2NSloQu2mlppSc6yNvsNBP9L56w5gxYToZ8D7t2jGhce4dedtTfxD
+L1:a80f3874:a6ZEUlTqNjXz9EB_H56TKMCR-gAyNpAsNGlOFEIT9ELRkfi0vn06kE3miL1ZFypxGZxZnnXZ0WlJai8yBoJ7W015GqeGQLbylsTZyUvGMMfFm2i_Rd7VZiMWcCFwdkV5rnWcq4y78xpr
+L1:a80f3874:_hQ8pIl2TVz2FbkHR3UmsNC7dsCj2g-tNRpEQAQ25i2DY9ElqratpEYTfhffQgswg0IHinuFO7j-6tLkB-YlTSwBvkmDMsqsZsLR8TXQkjZ_XJSiL4oE2kE6og
+L1:a80f3874:-w56K4soXNCR5QZC5AI-YQMdRtqqs5zCgW9EI2pvmvSJYOwmEMTy5BjR9zezp_HIfC9l_CCGAoBgsIGwDDPwyAVjIApscnGpDqh_dZXnsrc
+L1:a80f3874:a9Dd75mO-dA5BQdN2GaBl7LWWE-x3pDgHsZzdvKJibht1VDw29cnp7AXBnP4tnSgD1AjWxYhUxw8fNrVPyQvtrP89tMKsQbLd1x_eHcbpUNdmX2K-rQWlBKBAEMom9K7h9E
+L1:a80f3874:pgopnOkpPV-zsGe4Wesm17JOoznf3xzBZKhedNdBRXg5J344ztfxFdBVmWE4TF819SrC-xp05nkGAePHWY_DzdBMBIzP0r47YoAx7wgIgotADoMYwRHfXfUDKnmGi-piX9WCmE-n3Q
+L1:a80f3874:ohcanSrmOUrEq3FgSyaRap9g5CJ-khnzuogkkhrlnzI6O2D5Iv8pxdggYtpvbridXx6eEx2xl5rkpRWPLvrRwYuNTv4HKGFp7zyzD8_WtKteTTiSe55eCqXImiSpCDVRsqWy5m9hIewAy5fKIkI
+L1:a80f3874:wljji4vj9Zj9dX5Ap7TvHF8ROrYuVq_45R7nTPV-lFX623CCAbfCg_BiwWZaW7l1vm5eKPUUVPNbpESoP-P3hYHT5jKbOUL1KYcgrqf_2jZRSFKzXtNN4D3C6zk_z4YrSbGvdVgMcBgj
+L1:a80f3874:5jGl1GT91uOB8CnM1T7ALvVDelX1G2oLIfVn-klwMfFwainA4Ws
+L1:a80f3874:wZkhUcbmcm7ymYS8xp1fr2zfFSGx-4mVmFVu_gmRp-yhjPO_o-RM8NzQeB1IbVo5mfOmQq-52KRUFm6sV7Z_4O0psaG4Wvvp9xjA7an7mJTv_-KNGJho4cdwCaVoa9NjjonHJ-c
+L1:a80f3874:erQxV0NXib_Ej9VXI6-jqP8kY7tgPv9z8ICzneTK81Yz6a8IwfiUQJHnTWfglxSnY1-CW_eVk0Glrkv7b2QNcKqdF9SlnT816udHYQwARjzozqckc_o1cLulRzU6Cea8KQOj3UFQww
+L1:a80f3874:ij7mKWIul-SXFCz7XQBmKlXs8bLsSYJhVsnd129dd1uAnezeW2sqAXK3jYPLnMDcy5mUr24RvyLMTOZXae1q
+L1:a80f3874:izdFIu8A3iEli8JjaGH504iovAczYblsKOSbzZdWP6FqQq94s6yLsIIR_DERt_Ma4Ujgq60YyPSOUf5CFxp86C82wCj-SN2gyamzCMt-T6Yn0AtwzQOH1XJdlAthgXehugXBQhik
+L1:a80f3874:3lJkO68AGVMZVArvwoFGvf3rdL2geylAhNwemByqXtyZ4Jh0Te5GtZxivBiaZILSWazFu5QhZ39akJjAykUOLeVMi3v0x5HfP3rXRxQFw0vLK9X3qj6eqlXDEhyBHMb-MgbybMedLJM
+L1:a80f3874:sV_hLjvreKtzPnx1Q88LuXGFm3cy0nDbxNZBh03yzHdylvF-duVuY5B-mlNvJZTGKVIOFDwfXvQVSwFYaILVEe_jfqgMh8B8hEquR9yH
+L1:a80f3874:4d5W2biB8so_tzw73PNeViOEQ0_GNC2vAHO2-_iVM1ruuqhCeir2o_aCXzI5b2Bj__wz05we5x3txzQIOZtshEF9ds_1PflX1GRYFc6QnogYi2CP_8MUNIRR9VLf4gvRZozMM3g
+L1:a80f3874:Sf-JZJ39cXR5jm9vd2t0-DOWX6dMuvgMMShPtJuoGEaE0DzzzFIDgBb5MX64ljltMzxwL1m6QoaP
+L1:a80f3874:xCk2V7FY9EHrc-a-qjQpg2P8ZTKd_JazP6Zu5LebLOhRdkjdkf9HlUUuoSWhconupv8K9FrVF1XQlixWUttk6uUB0dqooE0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:w3N3Sn4XhZbWQZx3HyydR3GrD1Pq5jdq0-J-KURwZaKvhDo_uEw8s3D2d5hWIRZ2I2xtcdklfqeFpuTUOUlFZxFSbUlhEWX9eQmH6x1Z8f2DIsrwcdIWbpuw84HC1L20azFN_MrcxQ
+L1:a80f3874:z-gCU3l3iKmWhUYLBgHEmec6qswVAqYG1n3HWQ9JjGJ4DYm3i1uZDaQIp7Y5Y2cjQFdHgCRGtFexPXTPZA-ilk0fqzlnVxtmdO11esNgd8FqYQpFpZQ3noBUH43gxx1QtHgRqqbDgsI
+L1:a80f3874:aCeQ7wen8kKD3mbw_eaRFekySZspQ2uQ2FEApqR_JLQWkdJA_pdTdlzwLHVcrQseq5w1Rlcipt0AS6E-GNtWJ21HGGzeP9zjWuG7_jOf9y1gC5P1spPnpLy5AEs
+L1:a80f3874:ye1Fsmd0W3rDLKMVW7_BVEZB9zo0aMPPeGC-RUk8XnlnlF2IiibjI3kR2nFZ_J_6k2RMvzcm70Am-8ARtemoPQsS7w5lag
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:sGn2VLOtB_a2HG1COHrQWesdBUvOShve-HqfVvq1dRLa8bIqamqBDRhSEDa9R_ZKUwuaCd77etgYl-gXNOKCCDA5_WFFWlutBNakEEnRxoP2T1_BT_BSwf4
+L1:a80f3874:F7Q7-PN92YLOjPErUwhxrI9yb1QXfF-31vMee_kMoTg_t9PGZSSjJck3JM4UedesTsnhBlFTBYgn4zfETzVLBO9v0ckEtkU8tPdh8FPoKXjzbjM
+L1:a80f3874:zBEZI3N1MbKZBmm2smtVJTfHZ1mjBqNdSSh9mqJjcR5ykib1d0YtHP-1wOtsERxwEhxHteBcAop6buFZdao77_AbcPuSvPkGe4z6dQGdZp5oh2TO3EK15zMSWw
+L1:a80f3874:i_OWCBZ5HXYtUBrEfj8AF9wxHW2HRA6u-lmJI7F_lZJPwiKcrAfh3oruHi0Xa158hm8IdcqsfNVdDn-Fj3rJCvVWP_VoNQDOq9DpnklQ2pQ2q7_XqC4VcyhTbNsmc9VcEEM
+L1:a80f3874:g0BHu657KGE-Og-NbqaGtjDXrrHdcgqyBz45RufoY_Y5oWrTX-l00tHn-qdtF7m0yTKCksfZuPJu4q8bhfMB5j6jGZnz74DTXvzp_VhPwJG-u-lSTqB1agzBrqY-ElPnxqZEiv3OjbGv6KdLWisJLlc
+L1:a80f3874:xQ-gx-cgzJPG2ZPMQGEv_gZPheTvnezXfoNXl4YJ0q1TZm-FVQKVKC3B1qZp1GlSZd0Wkvycfh5MiiYQ7K73xfVpcK8zJoGxWyctinTyFg5G6AAGWcId12tCSIWD1EE51ZWyIsI
+L1:a80f3874:6lLg6NApxsVsdyTkE4A35g4GuCDHcOujSXw-Kc4M1TAH9aDCAr1rAcIqwl97L_J8d3bnOFWeSCAHxr1m_ho00suSi-bc_7fgy9OzrCZeV0X-eX_PT-yteuH8JIytjFwkdBr8pyJqF7Hw
+L1:a80f3874:q7JOUmeBfUQc12LHoNnC0YAKA8NKmJLVqAxZAmUbsURURaNTqoodOcPsu0SByJzAnNJ1CRfTWJ6YZwNP8Btw6gWj7_Iad_9_5Lk3Ii_Dg2o-C1u8ZXRS8agH4uhEIA1542Xgqtnt
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0dwnD7ZAqKtcKcnGlYTk0_r5ep1WH1o62PyY6i3iqgGHebQ5Ted410sP15WiziZRXwad6DDOqImKBiwleLdP-9RC_ezLivilXf4klqOyjEZxosRzV2I1cvv-sTbalgagJKHD
+L1:a80f3874:os9N_JB6I2-ib9d-o_MJFg3dIzJRCM7ZmOkQp38YF09nLvsplkaCmLZ1-Uzs7Qyr1BsR-dpic7ndHoGxJ_lBwWDXmKbnELotnr9nCctgeJLH76ZQxM-GwtxprjbmtuQ
+L1:a80f3874:kBqrASNmIXio1n5bDfN9F39HRPayv8Ty0hwOb0cBC-bDhbARJ3HHPrBFwG5m7DiHkKNRr7DfTnZ_wIpAtqnCJ_L-itrOGOiSC1eEVtUzp6F6HFMOkykfLU8Y96b8Jj6O_XlmlhwOqydKVANvqsLDktpkgnT6w6eWoDBD
+L1:a80f3874:23yO0T0wTNXxAZbvC5eh9f5LluclHS3pPfcgbgof_dZbYm0luHzcB0ovUoEQ9jkpMt3iNhnXkXRs5PJj38L5YTPRSSf00WRW4ZxurkBe_cawLAivI2rQX0aaVUjD5AwQ2LtX
+L1:a80f3874:vhAwwvTpceCptCSmYZkKvBSSEyStJePrKcBRm16urf4Gq123zyxqE31G7A6eA4BS-wEmL7gkwPfmFSy50Oxz9gC08pkHVm8vY04IvAj4_M0QQRor_wJ3iuBpXhOm9TkC
+L1:a80f3874:JCxN9WmYfbwZaWP5ysmervYFJhWhcfLgZNdCY4i2yIN-bPiGvM3zM3VuRdx82lieqxfj-by7rL63JNJiOFlU1nj6stAC7jqrsY1adEWF-sMgJvXTx-55fGAAcm60nXI5nnnNtfxTWVA
+L1:a80f3874:cNkKdoBf8OnWj5XANOff79cHlmY-TQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZrMRpX7GnuEw_Ssa69oBHYA_YGjUX5TSk2Z1fdregKuvLwTB9vUBszR3kwy7pqsUtExerBWpmwf1VnC7d1GiDlnFbkJ-CM4Yp2lI23DXC6ciwG5CVHDdfkU8bQKDEeSn-TEBa2s
+L1:a80f3874:d9LifAmGitR_dUEMV2wGbdQKfYoE1JUpaE8F2zNQhyMfWmbcTYlqOy7QR38BIgkiY8hdtO0kST7zQ0zB8wEyk4omfnrLOlt5apJiEsEfYbTwK1pzFc4hepZzofJC1rlEJenYcsyRDw
+L1:a80f3874:ErYjdu4p2vjYtR7DUjJ-Guxrpc7Loj_PnkDWKG5y7AZJ5ygkrBtN1tjNY5V8gCEuAflVBIFK4A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:U-f2xymHy76Whqj3ZH63caypGZ-qjO8V60_Kppxl78H-A2K278qEaqnPIPppRXN8HNUWHHViV8_Z2K-8-VFqhBkVXF8-L9LBXP1El98oANpFuFaV5yPBzQ6lS8QjOIzqyBPfcUJp
+L1:a80f3874:pPmD4mZyV4JBFTUv49ETsLlBO_fYJBPHX4hFfqSwFH4DSZMyEYqKgoTNuAgrzsw0JDkFW5Z6Gejb1Iz9Rf9VkqquPni8jg29bjifOgEgUSROKmHr0YqlO7Xri-RltKnYFzTY_cxg2qqLrw
+L1:a80f3874:BMfQyJY-2mwJ5CfvY9Q2x_UA1V9esQMI9w6R9QmlTZu7LkkHf2KR8VWKZ-ZtJkfb
+L1:a80f3874:RcxbwPhbMnv225p4mstTMl7pEFp-vv7Phrx0XnUIV1X_rKHtEU7wK9bLwS0s6zTCOKERO60DXe4BE4TAnt3Mwqk4w8AKz0ZXvLkED2P7TMoZ3QCAZZLhiIprjTzJ7sFdzj3hCqQU
+L1:a80f3874:uFfsH0b5GbOJvz3D1MQQhP1QEprIld6VgTlnzZqGUH1eoYHIFPp2xToUTXuqwNVd2dMUxKWFVixxKg
+L1:a80f3874:PTwe2s9I7ea25YBCZZb490kTUHfBpiw8uMS3CcqAKFTCevvmYGyn5-vZzFENbtvt5bjnfYInwz15BiD-D88cl1NeVT-D89YHrwrFC-1WwNphLt9Sm9sG6M40tmQYdOuK8hqszHyLtrbfYAhh
+L1:a80f3874:dT7geo9wRntaQRatfx5qUcUTR6x2M9dtUlCqKDwRWUfy8Wf7JcgMhv-yrQTPy30FbgSmcCOebsOiAxhOcs-t7ScRBvwdtGoH7f4_cQTzr0z_YMG2UEzep_nw-fkBtViNpYM7u8UEb8B9KA
+L1:a80f3874:7C3OxU80HpXF9L63kMFzlv7IhGb-gz-5ZFxQ_TBMLsL4ucvfNk3bGsKaYMpcA212AY_iBG4ZgKQp2dFP0k2fZcJSpBpDoTq5jHDe52ralb03hL_RqQTZBiqQodU
+L1:a80f3874:eO1zW4lbqkPuEuUfTuit1DG-o_Bo7MK0QLmnCQ9TkW2MBsLB5j0m_3nutl7maqiNC6HZRl-KXMMXN6dfqb8hWj6FD3lLGpjQGIWhKQhC8yy4dNjaVK-nKvfek4OI7ik99sl5xghlPQ2d
+L1:a80f3874:692lp0VZLeHpv5oxUntCMqpEMjzC_yOMR7VilFYfe1oLtNoDXEzSvMZIkjshHd8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GjRtdG8w0tj1uSbdQdLE0fTUMLH6bzljAzXBhWb4QT1iBXZFnEo9LhrczRaX176QPlY
+L1:a80f3874:ZRBl8rGFWtJjZTvhxJzKNMcMGtlvR_qSEhUaC7Iiq35kvTAz91eY1nbjgk_9Aaq8JZQg9A7hriNCdQixT-X7dy6lb1MCk-MD-JhTZdPqRFfh8PSXBp-Oqx05imk
+L1:a80f3874:X9rBacesWwIuEJ-Y2XPGioRdHwNnx9fnfo6isc5o0FiAyYi-csjHfR2YZVxnQK8GX2QavEmFZc39GMdvVuYrIyjQk34sX-70TsaeNSc
+L1:a80f3874:D6Y_NPxQsEQn-R_9ZyzxSNvDhB1fb7PoU2u16ZL3y258I4qH_I5aLTsM47N9qpkhOvHD0ZMTjQjQhcVJ4OMYX6tsX6SI-RUM3Mqtc08cXGQnyGuqlLAS2Czs1U1UsnhAxWkW-eT0xA8v402yZa7c4YK-r49dXBW8
+L1:a80f3874:z2ThTZ2yTZanTua7kLQRJVD5RG4unkJ1A-JSLV-uCijUOEckDLLjjaDtCkuCVGk-MXbrLK0Z86WHekYIYSWe8c-b5qm-gyUTfvSGQWaOrWpBlxvRY7EZV0kVVSMXoquyvPhnFXGa58eMYR719q2_gdDSnR7r
+L1:a80f3874:C-e031WVJIB0LlW8aryLVmQK9mmgqsneCtRiwWRkuS5onSxZjhfe_-YORHdRkmZa1hu2bvPQeVyL40e0L9k_lAl7QweYv_Lct22bLMvRPFZCIuU2baKBaT-qZjo8j-SUh7AWAxK7K9Y
+L1:a80f3874:n8Ggl3qlCjykCOWVnrilxPoF924PSvumot5qLTgPngjJq6GCGtgGOSnrLojaaTTuFLiQthQiWC4ADdQc_Fmrjdr4LnDg1vrNIDyJpiATxlmIPY3rRahhXhp2-i2PTDGcZsJ0QldCkq8
+L1:a80f3874:qisGPdfjoOB20qh4cfxm5rNNy0fzzx_oXuLGRcZ10LiePvuK-CrVVmgyHCn30zBZ5-ylRiD3wEjRHrrn61bHtwUIxLKfF9UFtqZ7qwarAS2cH-0E8aLfd4ssC-eWfa4jhWfBLQgIYe2mxjuilRs
+L1:a80f3874:AnhhgIGfyfLuzEdZhbrS-lqsLXjwfGy5kiu7MoM9zYtv-MqzmNpnD5sEcE8xxPIbkiBjIfQLPsl7HgZUZx5ClCkXArwdCu4WBdg4YrLoTJTQl7J5OHZdvEJz6GsZpf-d4IS_4wQVlgfIFw
+L1:a80f3874:NdYf9gOaXQRCVbR9BHsHm12oixVH2xkB2BJLsjctbk3S
+L1:a80f3874:OXmIi2KFgviWK56W_r58Q17DWHUK6IkMTVX_1YYHtQz7euWhwLLztqHZZjF9VwoEIE8PIjUMh560tZNnAhDdLbaf04OrPHmiQhywRZDnXfi1YV5yO2lwjcE4f0E9-c8kdxlMSGSzQ2xUYdk
+L1:a80f3874:awoj-QdiiAdkjEQq8poDOzHcYfLIuKey_B13nJ2lO92RJqV9xX-9j-KLhk5z7OvSX4bF52Ej2FOjwHu-cQeWAIKTfHGuJ1CW7JZogwpQ

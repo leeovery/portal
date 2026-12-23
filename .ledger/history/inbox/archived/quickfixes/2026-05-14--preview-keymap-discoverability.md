@@ -1,15 +1,15 @@
-# Preview keymap discoverability — two small TUI polish gaps
-
-Two related UX polish gaps surfaced while reviewing the session-scrollback-preview feature's keymap after a user could not figure out the bindings from the visible chrome.
-
-**Gap 1: Space is missing from the Sessions-page help bar.** `sessionHelpKeys()` in `internal/tui/model.go:476-485` returns bindings for enter/r/k/p/n/q but does not include the Space-opens-preview binding. The binding itself is live and works (`model.go:1273` — `tea.KeySpace` flips `activePage` to `pagePreview`), it is simply not advertised in the help footer alongside the other Sessions-page keys. Result: a user reading the help bar has no signal that preview exists. Add an entry to the returned slice: `key.NewBinding(key.WithKeys(" "), key.WithHelp("space", "preview"))`.
-
-**Gap 2: The preview chrome bar is cryptic.** `chromeLine()` in `internal/tui/pagepreview.go:163-172` hardcodes the format `"Window %d of %d · Pane %d of %d · %s    ] [ Tab Esc"`. Two issues compound:
-
-(a) `] [ Tab Esc` appear as bare key tokens with no action labels, unlike the bottom help bar's `enter attach · r rename · …` style. Users have no way to discover that `]`/`[` cycle windows, `Tab` cycles panes, and `Esc` dismisses — they look like incidental punctuation.
-
-(b) The `%s` token is the tmux window name. tmux defaults window names to the basename of the running command, and Claude renames its `argv[0]` to its version string (e.g. `2.1.138`), so the chrome ends up displaying what looks like a version number with no context.
-
-Annotate the key tokens (e.g. `] next win · [ prev win · tab next pane · esc back`) and either drop the windowName when it is a basename echo or prefix it (`win: %s`) so it is recognisable as a window label.
-
-Both gaps are pure UX polish — no behavior change, no spec amendment required. Single file each, mechanical edits.
+L1:a80f3874:Xh0UdjIyT-U1OU4KebcX_URPQdehG9d6B0BsTnDrnCQJQn-REryz1uzEemDQJ8bts8-INgjXLg9C84AlfkHA1mxtmzllyPyWCjXuT59S
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TpDSLUt1oNF1GcLVACcJLLumKy0r0r2mQMFaqrEKAwoXw6HjImYkf8E2LwxQyoySt2B8bY9o1xVm7d7jbqJ4wNHUEjhSeHkmfQNObZcpslWncoN4lutANvi3uFmqXKd_wip2rhIviv1jmfxX-ODUgqqiGH04M50xu6ipsO42wcwJfGgs_OFVrMr-0c9Ggmn0hWoYIKNuq2fuBZ2H0xyl6K059FCG5m-WnppbL3qL_1OYKa-wNpspjeSDCg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kGytmHFzMuzRJrbQrKkdXW35KRnh9NkoBmmoxJyymAp9I0JsMbC4DK8DI8tFKIAVBJfhJSz3TmRgCSzV7L-C3UiHUjGr5WDmI9URj4MkwN3RKKr9Rmfc9cpY8CrXSuTQFhZi-oHZbkiTuDBdhCzNU7zEv-beDESjpL7hFgVM2fxevI21FUsbl71cSA2gorfWu26VrIj8T4n4YZzoSJmKaQLP5_0RxSlWx7yUOjJJSmboPhLFoFxoSA9_bX8OgSo11FHj-qqXj9Bm2lTGPLj5xFr_-erjDrlE3lxWxlMyvsLMmn1Vp2SlrYr9fkTz6jPTgrNFU11w8v6VbbChYaQR6W-2VrpUrglnjqplpzpy1REky96CtdGPT64A1alFb5_42KKmYEu9R9Oypjdq4LEZb99sgkdvI9RNwjEepBeBHi61_Jqljt_JhbL4DfK5eKDtszuPbnpAqHWGBWZoKc1AZ0KERBF0rAasjaOvkKC3qZLugIs2bqejnellTnwIlMCFwKUfe9T9KOKLiljkX-OCELILoaOEHyxGsUWTrpjaI9yDclOsQGcAd1Rw2eenrtfVPPuvHrxCDK0_-eZiIJAeZk2v3Rwo2MNmJt6wG1oulZKDUsUaacPpIHwPQsIW9pFBjMaZuxt8I90WnOqe3FYTZYKTCkwTghXACKh7A6jsgeF4v1zgAu1Ro4fbBgt1tRWBFakjauIEThskKOaoINCCVvX5hs6_F0sboeGRQsM4vpp8zy-prIQCuXXlROfPN6iSuxiIk2dL_7MOiuEgRc2xQpIzcB0vKw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:p-C9RmuPl4UuHjgfTpByjseaePvod4tKxOjm5P-AJ3O_YAjk_bxFQepVNoNSzkw52zwwhYOC0kfSl-oD9fLROdlTWvfyVkQxL28wYrv75XCNgMc7IACDjnlc4Ua0QHMcbHAffnGXJ3yVAdBKnh19VMPR_6I4EdQFA4XIHrX9o5IK6mR-nNSfq_mGp2gTLJZc2FB09yJa8H49qlYlXE1JhLgC7bmbl-7aRwUy7q5VGe74VPV2trcU526tLXne2sVE9ceB0P-l_Sirr6V9K0UetMfMudchSg3zkLA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kzNLbW6alzl8P6LC9tEYxijkZQq7Yt4ukDcau13ELRXfS75y97YuEAbh_Z5th4U_iaqAt2afRlWFjtjMaBXE1w3X3rNLaRNUF--JTtremIJkeaAivswkieNDFkqcJ78E-2oRleQpecEUxnKlhjjdmZvOHYrQUSz8f2MrisEw02HFggZBcM-r8WLeWhNH_AhRh2gs4al_8Um_QkqQl800n40-Mfty64JeSpZufM4P1oLph8cJSEFYzhAWTkGTDRJg-k04pnOOYB4ckckM5vuZpBz3kIobPvfRIVQilyqCuwIWOeflBfs-ojVz7HvKF5vA9cxNxPXp0WmpUFM0RwGffGbBIuxdX4XKDebVIC1zo-UT-AVnNTF334tN10xeFpy9dNTBXFw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4uThExzx28hwqjj5kwBO6MIPSh9djnZ-n7LLLqKljvYlr-PmcNuGrbtPeEA6ECn5fBViwp9PF7QKVAnq5E1tEw8Mk7WamSBYvR8RqaYq6KQ9mhRlTct-Ni0kerEbwHLkCn0VzlJkbVtFhBYcGnDflYkyl2mprP8MCkwLavQZIVxBZ0MVeuphU2rRBl8GB7ZejpnYUkkiYBAHYa8ENx258ovAMX9iTBm7eW-7WmqhX3X_K7j3M5aLB7I7oEeK2ELxooUIa8FVxPuQYK3RRCHDNDM8a3ucA4PVBd4eQc-ia40XBz5CZLsfZnlJkMxRRFsJjhAZdUugHUEWOULTwOX8QMUxZuumm6YsRlB9zcJOSYKocy1FkSFmAahw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4PgmEkPfu2Gt_-MQ_YNpfCSQ4YSmzZJ5WZASXX1h7z1wTkbk-Y4jF_GCJG1wvD0vYtqTc3yrYfnpZn5RqzyUZIQ86OzeakMo1lY_fkSWTAyBbPnNqIJ2H2l6Y0OKs0FnYlOUR__tlGnxMilM4DUMB09yKZGQylKNO5lUKbm59A2f-CC5Gl8qcz47n6tbmWduYn_ib8FAEYtkEuxsi382bJO8Dvrs0FBZvXr7P84x51bip7tDQyiBZElJf9GfFubMacGljNEUiDMHvnu5GxnugaYqLCA1VXJtdvVBmOc9CF29Eg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wtsA5piAIDpmyxZDSpE-gHI6h8t6ojeqPiwAXs3M3GLHoc-XxanGrp_wCEoLqb6ku6XawMOxtEVOwxfxzgYgQ9rCawRkncYFJ8wvMvSsRMeGUAiUmw3kBx1gKlegzQoBu5eBRLmwmdXnHuF0yg0ilMHgSnvBMsg9rglKcKK7KXSk0bqv

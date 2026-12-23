@@ -1,13 +1,13 @@
-# Strengthen `TestCommitNowSymptom` sub-test 2 (saver self-kill marker-clear)
-
-Sub-test 2 of `TestCommitNowSymptom` (`cmd/state_commit_now_symptom_integration_test.go`) kills `_portal-saver` with `@portal-restoring` clear and asserts `sessions.json` contains `A`+`B` and omits `_portal-saver`. That shape is **identical to the pre-kill baseline** — the saver was never in `sessions.json` to begin with (filtered out by `keepSessionNames`'s underscore-prefix rule), and `A`+`B` were already present. Two consecutive consistent reads after the kill can pass even if `commit-now` never executed at all.
-
-The underscore-prefix filter is well-covered by unit tests on `keepSessionNames`, so the integration coverage gap is small — but the assertion in this sub-test is materially weaker than its siblings. Options to tighten:
-
-1. **`sessions.json` mtime delta** — record mtime before the kill, assert it advances within the budget. Cheapest mechanical change.
-2. **`portal.log` scan** — grep for a `commit-now` log entry matching the saver session name. More involved but pins the actual code path.
-3. **`save.requested` mtime assertion** — per spec § `save.requested` Discipline, a successful sync commit does **not** touch `save.requested`. Asserting `save.requested` is absent (or its mtime unchanged) confirms commit-now ran and took the success path.
-
-Option 1 is the lightest. Risk of flakiness on systems with low mtime resolution can be addressed with a 2s tolerance window (consistent with the existing `TestTouchSaveRequested` mtime bracket).
-
-Source: review of killed-session-resurrects-within-tick-window/killed-session-resurrects-within-tick-window
+L1:a80f3874:U3o61LFlTeqIxIcl8QSNVb4-gAr4Qso1XwItX8J7d5EoSI0kDsGcoeqv-I-o_5o1zXvKJ8Z3wI2d5JOE6E3fwpXpzDFP_tjs-kXJJQ9eV0FX4YmxjKk92lXaf2df
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zWpkq7AsQXgELjSev4LBhc_GcBHRdobRlFuF7LZ7wXpGpO793MU5sP1mnLiTPq1d2P7ybr3JDdTUlNhsHKDUzBwKyjDLlCo01Pr0jFFZQYqbxAZZVD1xDXFJ0nmt9kaftSXINT0W8rZNhulfigO2CyO3cLnKdZN0KISfTnnPWdlZG0cjJtljsm48zot9JtiJwpMeusrsiOsLAPfewnr8Z8lQkaj3RWdPucyouTVfvFiYU6LC6n69V_HSEy1cMCbieX17AiNf-6-TWmzar6-4gPKToD3_uwq_FLxKpkEXXJh1NmsOPoS6xxiW9bAakpLfqrVuqfMakXGhFTxQwaVA4tXtndk31QtRqgpDimBUUcfqEUcfqPwRf8VE9emFtnu216DbXYFkSVaRv7EriXd1GP9dRHG9aVshowDabp43c8QelcM1cOiGrSU-c7Ch3jIX4gP6ZryMi4q9JNMtDAe4gcRuZCA2Wat0IiOp1ctpCz-xQYD-230toyM3G44Zz--qSDcMVo9mz2a7D8bvmFta8_f-oYm7WbX0gtHNu2DRRrYH3c0XTsi3Ut8u48zLP9sTWIfsOfmm7q_f08NlvCiFnRIJCdIxTPMCpJSK6OTZIbpSHd_KpxwRVRC13R61jjvoTNnJohLloYO1ALFvaEEGhM5i7UD1xypfme80AYUHq1PZQ5h4DBOURQEah_QuLa8XB5D1vHC1-7gctw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lwhQg3DPPawjlN2Llin6lDFxiLHQtZsuRs8no5Da9OHQeGqc64bAAycdCAT-gX6Y6Ab6nHuihzI3IC2BQ7bX-NWed7Esa82xTNzBN2JIXhxKLyWRnuNbPuEK2gUgxlf2FNrW8ujlNuAMu8SmlDSj-yuuJUqRfslHpJnIxWm-yb9r54doLwzQE0GuGWzHXSelkK92AUBudInhvUIOdHLxHQmOyqzXYyE_dp3PROtP4rowUGkbhiZw37fetaEtmJgWF9E7d-nV-HpYAeCPiIhlmUsHeYr9mxqUD4mn-NzjlSub0R_H6yFJAjNYVpdv
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Q0jnkphUKGlX6Hn6O9IloAaOlPOxLIRxxUOUUhuJR5W3TiBVkd4fC1VGLXgfBkONE4IGwfWDgXO3bR-FYuknIXxQodOk3OM6Hed0LWL1-YichcCVCHMn5jHpnft-NFGvwp3axheoS__vfUAWOcZuaR48xAKeCZfZkuuoJgIhVeM8JW78UFT3P8Zhp_66Cipv7bKF73Wy
+L1:a80f3874:1Sw8XymFotVNfY8wx4yVAGuexCIUPpm_yDPxwnGGE-USd7VgSzGziQewu35ple0z0Wsfz3Wf2wkVJws_kNPVuietx4aL_LpW_HetPCFIBeMO5GW3b551Z5Uyns-CHKC3FeCm7dC4ZSm7ion_ps5UzHYb-iTlyOl5AaOy_iKbtCBUhAsINjw7LPRdjbZfTf2-VTSWJtn_Hz7In2U5
+L1:a80f3874:o1aGhDxvJEZuCK0axYx7eHwHMCcxahD8B4ZmT6YQPpOCLU5hfobw6CjH_5SF7sR3Wwq-GBiakD0CR_Yj70j2WY776kvjC0VvvbuJgb-da8dW68tjHrLhbrUYHvWo8E4Ec5jQy-chZVpHGxPRbW1iqZWx72DYi66h5we7l6R54borEaYPs5ITDQcfZz_fukptiDp2OG706OEg8JBDjIgSGAv_5Z0KWpfkXefm4C9Bvh7ZwMvXnW3nZUZlpEIJDpLjKwEFIfxQLYxU00TeARaT_J5ASHo2HBUtu_EjOxdrlhvMUUuzO5yUJX_esqSmFC0fH0-3vXKCc9f6_cwZA_x48Au1VGqR9MxV_Zb-4GNXkBHiEYg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:C113zV9ypfelSosc87IuHvLS0aP36jQRGfS3MyJ76hRNu3HIuuKzEZ-FDoxahGcyHQMXbQ9i5Uz7qcvOrt6Y9tDdXBYZe98qmkbpO1B6XHtZihoCKaOyV1CY0WOn4uXQr4y4WIMYtd3mZMp4LQsiMDC7NyG1JAJGGVu8OBafbrReT4HWfpriGVLDwKROIO_0UP0VWAxzvFe_KtsaZlHVQTxq1QA6aU0lodWYTnWRwpodTpWv6Fq6TzQ47HVLVYkS1Sm_FnNyT2B_kBu45NTzydLHcw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:d0hFZ78WkvKFwxJszJM-fcNNrwIrbchTCrsCKFpUhKCuSmYdwb8B8GXTQRD115S8xUoAGXwq3WvTy9Q3eTwl9j21Nzj-TdHbrElyyh9pCP4XWL96hfjIBqMx5stZzmCvtCuHUBNKvqL6iXxEsNlNdShy-_TSQpWcdXsr

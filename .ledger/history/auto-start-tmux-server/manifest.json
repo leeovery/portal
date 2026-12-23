@@ -1,22 +1,22 @@
-{
-  "name": "auto-start-tmux-server",
-  "work_type": "feature",
-  "status": "completed",
-  "created": "2026-03-17",
-  "description": "Auto-bootstrap tmux server on Portal launch when no server is running, removing dependency on LaunchAgent",
-  "phases": {
-    "discussion": {
-      "items": {
-        "auto-start-tmux-server": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-03-21",
-  "spec": {
-    "joined": [
-      "auto-start-tmux-server"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:Kdjnm4_37SXPn5ocGXKwsNa1YyhcR0wXoBXTsVfx6si2ZIplD3HgmnY7aK6dJePbpmOa
+L1:a80f3874:r9jlCGXiEfu8JwSpWKOYdBSG8QM0M7Z5W8EzkFMoxGMBibPRFUeIs3o
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:V0fOExrkVVmUWM3eUMNjQSn2tPVvyO4G4WKVgvcFvv_xlT_J0bpuvM-m
+L1:a80f3874:zDjGknI9gLeDF2Jw2pynWNxtzLX3LpDLehDssik5rLAtdXGK7leRYgSMGkYH1ktGfmBbGpOCxIAUrZQnP5wYn7YAPO089zi3U0s3Jt1wRRFRhD-Kw3sW6OxGnaln3myr23pMeTGP2WoYh3aaYtNfmi6vf7myW6Rz8m0BF9wjFz97X2uLc2B7x6uvanX2
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:OZqxQxiXFFs0_Oz8sBmJzzXMREc35OY9NlqKSOivap2uT38
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:md2hBqPlBKDsAST3s6J3xaEO6ne-0q4v30kN9fMgJWt3V0lXADOT-a5y66oUJIp7NwEU
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:d75yZMVFDY8IbXZSQ39m2W-mJKM_-Jz_deVvX-S0w5t30FB5RUGVcz7IyCqjw3Y
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:Kha626t57do9vYtzjY8to1djyD-Nb25YjaZ_Q7LC6kVvPIxm4xHqYFJ6DoR_bQ
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

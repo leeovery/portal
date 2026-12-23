@@ -1,3 +1,7 @@
 record.jsonl merge=union
 sessions/** merge=union
 people.toml merge=union
+* filter=ledger diff=ledger -text
+.gitattributes -filter -diff
+access/** -filter -diff
+people.toml -filter -diff

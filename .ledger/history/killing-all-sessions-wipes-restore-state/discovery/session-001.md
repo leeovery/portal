@@ -1,42 +1,42 @@
-## Discovery Session 001
-
-Date: 2026-10-02
-Work unit: killing-all-sessions-wipes-restore-state
-
-### Description (as of session)
-
-Rebooting the Mac, killing the tmux server, or killing every session while Portal is running must not empty the saved restore state or delete saved scrollback — the user should be able to do any of these normally without a special Portal shutdown step first.
-
-### Seed
-
-- seeds/2026-08-16-killing-all-sessions-wipes-restore-state.md (inbox:bug)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-The work originates from the inbox bug of the same name, which before promotion was enriched from a project memory recording the tested safe-reboot procedure. The seed describes two routes to the same loss: (1) the daemon's capture tick, once the user's sessions are gone but the server survives hosting Portal's internal sessions, reads "no sessions" as authoritative, commits an empty index over sessions.json and its housekeeping pass deletes every saved scrollback file; (2) the session-closed hook commits synchronously on every session close, so a teardown that ends sessions in sequence would commit a progressively shrinking index and delete each closed session's scrollback as it goes. Route 2 is from a code read only — whether a real reboot or `tmux kill-server` actually ends sessions in sequence while hooks still run is unverified. The only verified-safe reboot today is backup → `portal uninstall` → confirm the final flush → reboot without running `x` → `x` after login.
-
-The user set the target in their own words: a normal reboot of the computer must be safe, and killing tmux directly must be safe — they need to work normally without having to think about safely shutting Portal down before killing tmux or rebooting the Mac. That target spans all three triggers (reboot, kill-server, killing every session) and both routes, rather than only the empty-capture case.
-
-The central tension surfaced for investigation, not resolved here: the per-session save exists so a session the user deliberately kills does not come back on the next restore, so the fix has to distinguish "the user closed this session on purpose" from "tmux itself is going away" — while legitimately closing every session must still eventually persist as empty. The scrollback deletion is the irreversible half and the part to guard most carefully.
-
-Confirmed as a bugfix: restore across a reboot is meant to work already and silently fails under ordinary actions.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to investigation.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:icrEiBSqmAQTBqg_3K7HVcVTDLBO-v_QRNLxmbXuxSU
+L1:a80f3874:8Mq1hIqVRV-ksX8H-HWfJ2kAg74UHaj-xkQ69IUMJcowQK7oPi1t2mOtIXoe9oPWCUrvJJZ6ulWWrezpb9zIZ9czZg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mUXl8ldVp04UrEHBXiqT5ByrSbnzHybprs838_xOIbAuPCpdWPLrKXyMwIB0C7SrEH8E2wB2qwZr_JeDUeZbXS2u8-Nt1aH7qMQPLnAFUUredHGTrUdCDUY8B4WicyOIt7qE8nDgK3bKfsJj1O_GHURiQdhvjC7QLGpjL51_bPsBBVQZFGiBhPHw_zjiMByS1MHoHG3hO5DL9bhjWby15QMf093Gej_jIV8yOQaDnYO2A15tkIsvGOweOpkvRK1CMI0T69R_iHrRFjOdh_YfV_iq8x3my_IJCBwtEPSeXp1B-1FAFluTzppIT7QTnMKbkStIDxhAV1FOG1zHuO_pTksG4KX6hxt_bAnEjMZheGfTNy8D
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xO0quaw3NteVo7pD-uL--AwRr6Y86reUJL66b59jaoeex0p5gvKpPbh8AgmsGCN2ZaL5rB02g8dgjfCmsZarA_906rtZLVkguY0On4AtPK3VDc5xDbCxgRB3
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pKk3mVnSr1BssWp09Ux7XE5onTMkrefq2zn1M-V4PtcbxDbmyMtkh25VdaSsDyuG1OZCHhQOSbmxdXO32ZRJNpxjufcUMfJieW9LCmcnBvkVfIhpVM7e6GIHLqfq3lCJ6VW33LF8LCOAJHYY_4yPXmQWqLTI0Do6H-wpyxHGnldMikzLdrWMqjkr7TCKpKw-L8xWkJR0sb9b7wKm3jMnf4yN3oZDFTeEF7DPSqHfvlJGmVAD5VhjZ5cmjmUBPAnuqUHJlnHqaNofKLcVkGyqnnmFnZrz5IZzBD7mkIMOR6XbBbNzDKkd8atizWkiN81q7XnkEn60AXBYH-yHq_vR27CTCz9XzFAA66tq-2_iNFkr6TGZUCObzETv49gG6s2FoyUcqM9T8yliLmgQuSaskQPsnuDru1JYu_j_s0P5fATakZzqQPWgY_FNe0WaCqoQv2_7_eHionOPktI9vEjrCEtPOUWLsfTS8LGkYYSrWBnjaRUTnVrLu7yhsQ2i-GzEBnPmt3dDjXvF62C2G67nLnD39GUwXTNAaLKda4q38oYOwI0SW1oRqpnbk9rhOP56G8L4V_bfSnpUDzFRRDhKG3f4jv4EEJANUEwF0i0Cf7B2YPBOSNw-Ni_IuN4ISkKhfe59gTEKLSNvL_GXC0402Tm0YAOA5s_G6Cpw-nWcmbwIcwLGCDq9g0EbPdhw2oOkI6lqQ_F0Ch-hxoCfMCPJHkH7nOXWRVhmOlqH7WhZW2Cjy5qsxcbCmI8bDPw11tBPUtqaY3BNF55I6N7Hm8SPz02SDoJNwyz6ewoLUhnhyjC3PdKAMENPArColbKdXFwVfIrZD6dnl3LQCxqRfjrKYXr6AfDIdlqkJmxOVDt-I1NnCk0dnITew1LDjGlqqawWlEtpHzQWKx8bz8mrHLEB_6qZSvEKs9N7BVq9fMiXp1NtYYOMOg-Y9FVuCR2D4VpHZWCE6WKvKre2uG3AsxhZ5L2hZFS87hJB-MGzrodt71ejPx2s4xdo-yFLzlXl4BUP0KE75cJWcWProw88CjUcsq_yvWB1CoR4ZSLIF_FvEf7sJBPJLf7-uu6k-DKGOTsbRW4Xza_oionuM0ypkCTCHQl60SiK0SLUOp8Itt6IxKA3Hj21PDaiLvsV_FM-jn8YbxOYjYd9nvaj8QgA9898-eTGUS6Y9UZwAZQInbUN9YHWw-fZfPvRND-8cvbqSYUaGVFDU5GXGgoustdavtHD0p5TYQb4vKPqksgnRx0Ma1xZc6jLlQAKVbav6lK6DM625ATGGLC9-y1XHTT1P1DRzn8NYDTxVjGTn2ieNRIMrsPCqmW8Ry0BvQ_OtOvsQh7cNWkMdQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:01oIGTVMpil3wfOiSEV_cOWUEIk2y8iXzM2FuWvdiTOJYB2sYuMUS73Ck59NoAkokA7ErVZNil-Mgfwh0uoDaOAsU8vkX8DHIPPyHR3X3G25gs_bFEiT8IhghqIktyrKqsdH3aKMK384OloYW38fIDCHmLpJ7SwFjgAe-DVF7p7BYdAoU9_yMchE-nrCed1iGY8P2DRxY4yrj1WkaSX4vcP50inCjrDqtsgYCwRIfjpx43O-l2-mK5m4g2UKnmddbfOpBFlqHdnSaScr2f-VmMRvw4xA2BcS_u2j0HyKWwtVgKo1Ag97fSO5AbrOFANx55vPzR9yl80PwEPiexAkw7VE52RX754HRuveAaS8q2x9ayR5UTKHVFIXRznnhcv6Gh4DKKpJpFe9rcHSyc217UW9AIfnqBYJk0nUyeW36Va1S3gxOJrIFJUNqJi3KlxpnOw2HsV7Dtc8EDb7U0rRnAxsFMQWsLd-J0gA4YsYMRm5MyJsGvsVKOvt2sqzymmmXKbXPomL2ZQn4olIbUjwrsxqhq8HTdZDRFshCcoJ5A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kgX7peuyIi3AhOPpXkNU0viVpII1E5JZu9ai0VlfG_pP0xcQfMq8NxSQMgdpt0Y06vP7oRqEBUMMBmPFbJ_C2Xbf4ymJIKkg666hAA-wPFJh7htz2kCZGTOnoJTheOQXVpFVz7aQvfn5fJfY22Gmdxx9dcZdIiQNlSH7WWFmT9HhNOiv-wHwZ54uNwdhHYpjNM__MuFfo9pEQG6oTYI5AtQJE300hbt9GRgQrnsIqWW7KYVEGL7Q2qusmP_RKEEMh973Yc4K1QRAskvl_vfsHCeCxZc21tIyQsWgBR1IRShBdQgZNjE0AXOMeG6W7nE4vbnQtt4d2euMRbVd4wGmgeRdud2n15uMBay7HbqVVbAQyQtLJI7qNmEKk5lMaHc5UYw8ZLSaSg1tJJgbZD_gzCo0p74e0F5Jw-fB00leCnvHzmU4JmBs4oF5XVpUYUqZtUTNH3fLPdRASAeVOujFThaI5_uTwDPngh82GD6zMTvsa9iT8mpMlhopV61AMbm76Zg6LadwJNyXKBuoGLlJb3yb5c2NeyWehYCxefSKZ_WjtiDFxMIzZaZKVRT8T3vEmHQH2wUBlNtTAnhN4iza9s1CkieIDArrMoy-36EsrxMqYvhz
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OUukoScCziahmMTVoPnbDfep5KtG5jsh6HAZzFhZdAA7MypTRcWkFJKbiQoC9OM-HBMD9eiRRhPA_NZ-XlLMgtQoPvuUGNmCa08Q_QBCnbVciUoL7xuNidQrC4Hll-MguxHtP_JvywEqgM8sk0n7IQWt9YbAC06psTGHjWcI3heJbw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2PToA1QDyjIEyae7UUtLNYMLTw7oe-4_ytx1x7sILA0zHMYlnJwRRg

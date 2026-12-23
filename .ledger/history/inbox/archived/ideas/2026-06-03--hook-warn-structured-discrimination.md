@@ -1,20 +1,20 @@
-# Structured discrimination for the convergence/teardown hook WARNs (+ optional DEBUG eviction detail)
-
-Two observations on the hook-convergence logging, both enhancements (no current
-gap):
-
-1. The two convergence/teardown WARNs — `"show-hooks failed"` and
-   `"failed to evict portal hook"` — are distinguished only by free-form message
-   text. If a future log-grep / log-analysis consumer needs to discriminate them
-   programmatically, a structured attr would be cleaner than message matching.
-   NOTE: this is constrained today by the intentionally **closed** log attr
-   taxonomy — adding an attr requires amending the spec's closed vocabulary, not
-   a call-site invention. Treat as a taxonomy-amendment discussion, not a quick
-   edit.
-
-2. Per-event eviction detail is not emitted at DEBUG on the successful-eviction
-   path (only the aggregate `reaped` INFO fires). The spec marks per-event DEBUG
-   detail as optional ("may be emitted at DEBUG"), so this is purely an
-   observability enhancement.
-
-Source: review of state-notify-cascade-on-binary-upgrade/state-notify-cascade-on-binary-upgrade (recommendation #6)
+L1:a80f3874:2C1MgWXQFhrrlzOaO2DLe0dQmqkSHEwImQnMaeXVayVTHNLqGfMb5WpzOC4TXKytVJK6MytenNNiEWhYKhjjXpH9K2iEQ-deJQJHElkaGuHmrXUnBvZViTICNU9TI6DK9XLuJeyMqT8jTmEzhmWOIKTiaUWqiw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Z9lgkFq5jhAVL6xEmgaNYArT0BjqUcWs9uIoYas4LOfGtJ7AHr7fQWz3nBuwuzgFezzGTFeoUUnXOYKzI5p8yZmNEjZ25u9fCcOtfZe8Q2SNrBlJq42os8X37owUVfc
+L1:a80f3874:4-Y8niZ9EdNH9IIAknR-2v4u3SU_
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Dv5VzOMenHGI-LTcv5rIGuc8a1vuihCMg_OnZtsbg-F9F3xyF5QsGAxp7HSvZwirHZHU2xTDU7cZ5n9XCLNZvaa6-pGfrHr0wE7byr9fjWCmoiU
+L1:a80f3874:cjp7FotTXi0gBrN9a3SVJfVs1mQNGQGY887X_L_y_XgrWMSgcvxagnm2s7uw1D9rf836XTKZnRVslVbvySCxiPIzHKZFwTrCZy2YDnp9eJBcZfLVZgvyglZxvXwdUF1BtGM
+L1:a80f3874:nn3w1-8end_j4bBR_MBIAauvLvt-R7vyEEp9YqtuTz-cqgp_aVrRnDKTYETevy-xVwc8WtJCbM4qwbXfaQwWEu0JZ5FIoUUJMIltmLzqBWfZr1dYLLmevXR1OY8YeTQi
+L1:a80f3874:DWfWfT_dV0QV7uvI7upCTPe25KQHSbgcqQdhrZ7nE7UAzidsBbrV9-kYexSC0G-Aa7Gl5xnRukdeFvafqCWVGijC4AiMPuDP-uxC7fC9kNCPG0cjFObjHAXA4bfP6g
+L1:a80f3874:MymObWsCgS8CiveA_rhyYGb9ZgBkUhTLlyAMU36JtlGRIuqIoB_1lyDvd4ohOz3LRTHWGELjc8mhOWTvzg_EK3_xp0qjB-o9OfxE7CQeNPzRbAmNTefn-Qm09A
+L1:a80f3874:972cQhcHRFw2oR7w81PsfgJxg065iRx3FlXKfrNFiMmTswG5Al4xZPg0nqj1nV6gvH6rYmSD6aAoDrTqHqYl_7PgYDPC4Lf5LYZ4k0y4pc4VIRUY4Grz7Uv4FXz3N5d2Itc
+L1:a80f3874:w27SS_nnAMtaAYiF_SbN0iLbCO52qH8aNIDil2nGUTAvKBTtaM066KDubI3IbmonKvAApSaUQdrqYPBtKjngC5wrCEI288ops1HLa2Ern3YIbkduoYL7QV54tfpPJkY
+L1:a80f3874:qDdf-5uaLVxL-ple0PB8EsYecohMOffl
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:akbjLlqY97a-ABYp9AZ4KWTK8F7gg-oGy6Ruk0irQU5XBEvpmbqvhMFOhcQAoXsrFZHSvx571wMWL2xcKyZfsE4RaANnK6UK6TluE9455y6HOzdSmDjjb_wck1OXQec
+L1:a80f3874:lTb8q42-PSoou8WRLDv5-QcYi0prailwiHmiyZo_jZi57v0-_gWm_jrIBLJUJX3BOjUB84X9TwnuddUilq67XeYjQkUkM2JUIyijaBHkPKV4YRWc7ICvgQ_UDtxjttfn
+L1:a80f3874:GVz_IYqSWTz-LUVclHXAe0fvteargARBNG_xhItLfs3-DuAtgEwZJZiHjCYA7BiFAbLdGK3sh6BwPhDiXZXhcJQ_bIzJuYckz_FM20NLA52qFYfw8us4
+L1:a80f3874:Qr5wgbFGwAXakswUGqNNzR4aBVr1bR2sTCeO5zLPWoz-cUf7W5vGVjW9XJ3C
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vj_SpvS59Ry1f8XPy1GY2fqZg0l7Jdlb7slmoHJkFOG-brrgqX27K1PNtD9lX7uAt__F_W7nHQJsDqsbPUMHfxQfcaL7EW1Ozz8_d_VGfp3ffaiLckym9ezSLB3qEjfoUW2alcSn9CUdc9qDN_Bh-VGyqfjfiM0W6cka2p4SfbetHEA

@@ -1,27 +1,27 @@
-# Specification: Space Dismisses Preview
-
-## Change Description
-
-In the TUI session list, `Space` opens the scrollback preview page for the highlighted session. Today the only way back is `Esc`. Make `Space` act as a second toggle: pressing it while the preview page is active dismisses the preview and returns to the session list, mirroring the existing `Esc` behaviour exactly. Motivation is ergonomic symmetry — `Space` is the open gesture, so it should also be a close gesture.
-
-## Scope
-
-- `internal/tui/pagepreview.go` — inside `previewModel.Update`'s `tea.KeyMsg` switch (around line 467), add a `case tea.KeySpace:` arm that returns `previewDismissedMsg{}` exactly like the sibling `tea.KeyEsc` arm. `tea.KeySpace` matches the project convention (the opener in `internal/tui/model.go:1413` uses the same type).
-- `internal/tui/pagepreview_test.go` (or a peer test file in the same package) — add a focused unit test asserting that a `tea.KeyMsg{Type: tea.KeySpace}` delivered to `previewModel.Update` produces a command whose realised message is `previewDismissedMsg{}`. Pattern can mirror existing Esc-dismiss tests if any, or the test helpers used in `pagepreview_entry_test.go` / `pagepreview_filter_test.go`.
-
-The existing dismiss pathway already handles the `pagePreview → pageSessions` transition (including the sessions-list refresh dispatched on dismissal documented in `CLAUDE.md`), so no other wiring needs touching.
-
-## Exclusions
-
-- No changes to the **open** binding in `internal/tui/model.go` — that lives in `updateSessionList` and remains the single Space-open site (the `pagepreview_filter_test.go:228` single-binding invariant continues to count occurrences only inside `updateSessionList`, unaffected by the new occurrence in `previewModel.Update`).
-- No changes to filter-mode behaviour. The preview page is reached only after the filter has been committed and the user has pressed Space; filter-mode `Space` semantics (literal space inserted into the filter input) are unchanged because filter input lives on the Sessions page, not the Preview page.
-- No changes to `Esc` handling, the dismiss message type, the post-dismiss sessions refresh, or any other key bindings (`Home`, `End`, `Enter`, `Tab`, `]`, `[`).
-- No documentation/keymap-footer surface updates in this work unit — those are tracked separately under the `surface-x-toggle-in-keymap-hints` and `three-column-keymap-footer` inbox items.
-
-## Verification
-
-- `go build -o portal .` succeeds.
-- `go test ./internal/tui/...` passes — covers existing preview behaviour plus the new Space-dismiss assertion.
-- `go test ./...` passes — no cross-package regressions.
-- Manual smoke (covered by the verify step at review time, not blocking implementation): launch portal, open the session list, press `Space` on a session → preview opens; press `Space` again → returns to session list identical to pressing `Esc`.
-- Single-Space-open binding invariant (`pagepreview_filter_test.go`) still passes — the new `tea.KeySpace` case is in `previewModel.Update`, not in `updateSessionList`, so the count check is unaffected.
+L1:a80f3874:peOzA6qePsAnXUA9I-ORJ5y9kl1EQoFZtT84e7YGcjy6_I2EA4QRfoXXyhwRnC8F6oanBTgqFZo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AtzABDFZrgw8LIz6FmY_QA3VFGjCxQhs7clexEgPG-acI5QjWEKCoBYbwL6Jp4u92_kd_lNv14fc4UDKHv0B_JSQKCCHe9DzKO4qV5gqDwME4871Ff4l3gKUSsbSxj-TtBvxTUIgCZIg8cJ8nvc6jXuQv9IWfXyZUMdAKJhOITznpEh20lFWjH_j0JmrlVdYDQ_Gc0EG_F0SiqaVe0prHQnAF9UEbNYidLHhCIpaWE_zoztO1MUZDgXfxpnvVpiIV57naBNjI_ZaEL5vaUoS4ED5Y2hCsjwbObNLhlojQA2jzA2wKPImXLpdmfLnMkvK28_KNDLhXi9oBWp_TjmoC6rwU9mDoJCaDnrOAB4mmEf42WyVCqvrMosjf71gEi9AS2HUFj3Z27zNtmK991nuzizIiWnjrU5M00WtouoM8mAE01JZoc8aFhY35Wg4LN0eyVegP2aU74i_raJMeJnrfA3OSad0qW68043aqXTwWEF3anC_OgigEGftdq8OGW_qQdFcY4nUGv5WmYgWtHYxse7ltUyps6hAFYAQXK4I5qXsyBtZuATXHWm_kMIVFCj9uUM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CZm-RX54MLfeAU8uzvyplc1SjfLVkZ1G90au_zWiV633_-IxFGo3i6cSVCzvr3duICBGb2dauxo0P9d3Z9x5BkCgxQOXVP8bSyX8aACD6CYNLvz5Z_otiBF7uATowiWtl3_LouXvByzs0A07UYHgVNAZINsMGfw2hyWIs9uePE1G2JzZasAEODe7w4JC0Mt4obZj_4FYN8tkWFcFFcBvNdrMzd7EnqznNO3YOUgje--WgNs5EiE_UAR4iWRQ75B6QpAsjZCmozSdAedXLwJiiJ-Nveu79GqOnI7xwE9bbN3f0pt_hXow_hV9_o4fwfGd8b7jz_Dm5Oe1B-7Gos7wluAFhIW6brVJDXL9fG8-vgobYAzAJWHj5OoGcfFXAqDdFizT53LPWNXNTkNGShYnMFiFhlsKjLrGfmHWUTKk24vIVvXIzkuY6CA8GotJmd6ykG8d1FqkRA
+L1:a80f3874:RNjFiZPHPixeKM9apvT9gc-k4-HX93vtnn5Tsdyuqzn3S9v96fFcQFX3d639QhEUCQLXsaY-DrB3DMWF6L7KTSHUQBp_q2YqhiU4TEQzT1ABC_mlNSdIWWXJY1UBAzbJvrgqyHqtNTOdvdK5DXLKZ_MWm7UaY_R8mq3EVEzo4nih0pcSCXEmEn-aUZ9eN6OO1QMmHrZuLncPJvNiPJYP9Ip45dLmdTtFzuRs9aAuQHD6VyseNzDzaIABRH7X3fsbsAow9A60BYKoqrVnBs2WfucRF-2TYFL0BeiNXz07Y3Zk4z4_vRKNuV6XeibqmsAwYkn1byJ-LVuIXlD1dQhi_9a9uMshxmdwC6HvspvA7pwvdJqqdPcYJux-oY88BFxhnt6FZ8FXgV5Qmod9oOUKKxGAnx5pLjJi2t8qo5zCFl2vbiWbvSqbOqYDWU_SFoSJCd1F3Q0PUjIONp8nUIkcth7QKTMwgyhkgvr0reHGj_ufHo7wgwjXlV20wZEgWm3rbOTM2elr4kX76VZn3eWbyeQ-LuYuTzKcLHRgMd3Kb_Y2K2M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4Cl1G1DbmuU-nAVQOvs9YVzaP9ZBRN3zmqJNwWqzaPdAI-8MhYcQT5Ctn_6MbXgzg5K4rjzhTKJJ5oKwg4wVRKCFkFN5ygzZUUWwVM9qx1RX95oNgEyJW_7C7fzqYr1aEj8l9m4M8Z4joSlo34EjyJft6-64FiYsi5uEDMdh8Q9hF3abcBXZl7F7fAlqo5hfEY_NVTLFSWnRwGdelZPadV9qkz5qGcq69WDB1BzsQ7IDlGI6CmSdSj8HOIPeb9V0gOXu32Hc4dh3Di-33Kn_tWbMSSO8_2VpEMLsh2ID2OVwoRCTR_c
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3VO8xdaaOdV2-mfW3yuTCJ6i9brh8DRwpVM9THtcWW7obkPnN9jsVYYIbrqxFdWX5SauAzi-oF5DZlnweqznGEqtaqQKA8I29r75YoyPBvaeKxaEbGkmLPfz4DlzoJlPWA6aslWlTkfj4PWVRrJkwZH0hLueGWY-sA6f6DIayQcUwVzuzi7MffqB-dBJDFyGFy93LI-R_kfyEQefI3IxlHqsqnu352rk8skmLAnrk9jhXkRp30qze4S4PUNy4BAXG60havAljTgLrgLdBNhDcnYvWSe0eNjcDNQrg1FvrImrzVwS-EQqzDCnh5cB7721Q19Pn3BOrjGjb2FFkEf69du0dmYybbMuI7w6h9FbyYzEJB9NaOYNIMyy8V7UL_nkViVZmrH86qHf9eR65p1M16Hz8iXKEOetYyTcVv_yIZysyhni9UgSR1Y5MS4tQKLVYxcaXYHwxw
+L1:a80f3874:iyD4m-ZJsdInOGNDQyLNw5xlQ23mcPf8lWZMffIfxCRpFCZ-bJmBcrHmCKmfI_-d0oJuF9KHzhtX4qgZUWPQLFBiqHBwDEEvZbWxKyxT0dnPkUs9EKnudTk0YuIc7yTD_X08W2Ir8Q4zGmz1UwjNsDnWLaln3yJT1GAHPq7xLQYniaOVWbnwjlp9KjWsSjTZM9_Lpv0thN9PT-Q5cVytN0bD5Gi2QbTOMKwEmbP3azVBBTpa4AjRLqgQHp6zmhLoYEHb7dqXUgKL7oUmlZYMhwhvPBYW3oYRPa9gcldCAK3SMBgtswqqBJC-yrtFrbhLL88hwRKmCtVEdMRg_V8YD4S6XcpaXBFKnrM9FCD0HucoVn-f-HCspHDqsjLPlS_n3RN63u1hbWf2GRcoSIP6vGLkOG3Z4mzEdPDX7as
+L1:a80f3874:2vteDHFeDGh72CnYv1akwBZoqcpYuimji0vvogJWZryyOFvhrQ9shVcXZhDlRNaugPuqPmisLFtd3IpZnogNAY9DxvsnT2cNKHj7yaPc9nY7OPYh6Xt5wEMtQI6cEZ5DiL5kzFe5XUB6cOkCgaxQYAc9tQchMp6sPtgW7dGNkqNq_3Ni6ZZMU29dxLeu50p-qRwSvCtHGQky26qWDHJp15I4Pj6triFAcBRva1vw4wkh
+L1:a80f3874:gwy8dYBCSj_J4xrvOcCim0JrZihB29tz2WGXK1pFcKlun-d4Xhf26kfJnki35PK8KWSPBxvOsBOLDOvLp1DJY0De-VLbGSgkR1NY460T6CezO9qS2GN-MYqyMt2slahoRKvmvhsi3oF6Yvvjex_FONnIg7yL7MN-G5tfA6Vl-3ZXvuAg5_-A68pxSQVX0ko3p_PZwaWuXp9wOzTyM3Vr04Igd0xsScvaJhuHZZudztLF20QlV4VNy0D3oqmFrdvi3pnNTuznZnGNEkF4LW4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GjRtdG8w0tj1uSbdQdLE0fTUMLH6bzljAzXBhWb4QT1iBXZFnEo9LhrczRaX176QPlY
+L1:a80f3874:EqEICBGlllgcJ-HpfgRgzkbST24dS4fBfzbklUoDciKVNws0FsQXRiudNN4xI3-O8OSAvP-Sybcv1snOfd9cXn2s6wtuwNdP4CJhh4KwDcsuo5HaPh4Dfm_-B7TmqTIM1O4qeMnUstACpqmsJcZybiaF6KqQ9mDdFCPJM2LeCzAl
+L1:a80f3874:4pnHz04mCVG5uibUCFrJO7Agu3Xs4fZ4-j4zW6nn9Fk0kHtqy3LB2oEOdT_HOxsq7eBkLr_tR2N8ZwiyBHvdx72z2wHg-HDIEPA
+L1:a80f3874:XKUKW0Cewjm8OudyDvYzNuUxckCnrE4ICaOVvvvY4T6Md8o_9FzfO-P1kV4URZdQaZ70xJhHN_EMHB0fmuxbIsUBQJgne3OFCGg3Q0QcqmdUJ8QgLnB5ByK0_CcR3ufFnwz6Zf0gzGpWh2dyj-_tuv42wkLe77s3H_Vqim1__5tF2QiE-2vpfEbsaT-PyjiZIYYfvR1OkhNybcKqMBvUkNbFNTBcQyjrm9GBt54_xGLXbV9KPsbfg_RW3mWd9UCCLZD2gBTj68KF0ybj6NwNKaEdLSfnHPNYNc3Bpo8xlQZ8op02BoLuCLXHCwwwCAntTYZkanLOWq6h63XmIzsLH8O__8H_Jz88lg
+L1:a80f3874:zBk4JBYxxDUi55uJ-kGTgRP0bz_uf2F6v8CK-RII9cH70UeXrLqEHT4dH9gq7_tNZgmucpsMhfBEkZk7xug6gitrVRxQkgjvAIWYFeP1i50c9G2rdLblebmLvOrWhhLx9Ynp2I16duMNHRjtU8AdOxR24wMRAOUaBZjHY69KF5UCZ6W6KPBue_bqaTeDVKlkCn3xqGwK_v5DUXiVG2Jyhj3IBseyEMsxJ5SmIru6lQRXA-juUbRb4T4Tt9RpoFMUCq1p3d-2kSDuwFCpe5iIdQimfuFy8c7KR6Iyiw

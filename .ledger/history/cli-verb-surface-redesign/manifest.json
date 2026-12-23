@@ -1,29 +1,29 @@
-{
-  "name": "cli-verb-surface-redesign",
-  "work_type": "feature",
-  "status": "completed",
-  "created": "2026-07-15",
-  "description": "Intentional one-pass redesign of Portal's full CLI verb surface — reconciling open/attach/spawn and auditing every command, with a back-compat/deprecation story",
-  "phases": {
-    "discussion": {
-      "items": {
-        "cli-verb-surface-redesign": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-07-09-cli-verb-surface-redesign.md",
-      "source": "inbox:idea",
-      "seeded_at": "2026-07-15T17:49:50Z"
-    }
-  ],
-  "completed_at": "2026-07-20",
-  "spec": {
-    "joined": [
-      "cli-verb-surface-redesign"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:P4pYIBZQPu5yCqlS5FwVeNr_6qac3agOR5N5N8GqO5c6SlqzkHO6QD9kop7yVewhGB-Z1nNO
+L1:a80f3874:r9jlCGXiEfu8JwSpWKOYdBSG8QM0M7Z5W8EzkFMoxGMBibPRFUeIs3o
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:vICY6LnHyLa-Q_eGOLygNBxnz3XZ5NpY9knPbsUVFk_NPyMtK0jpkVT7
+L1:a80f3874:xw7FEspifthnqFjhQZcCyGwMH_WKGvZa7ByAXvhP2t5Mk2fM1ZL274bL46wo2KHuX9c99NoJgfM2DhLVdhzTq8KLnI5nbAp-jWXc-Gj2QUAnTVjGDlklPox1dzBfI3JC3JBuXL39Hj5I1GKvLnJazPJeLjU4HU1fEqj710xazcIqiyJ2dbIwmPg-FkZ5kv5dXpID2FWy-Y5kSOyKZhGsRRNrl2ry_7ygr6gDTEux9fQsj7s7Sdcm0fjqXf4DKbQ57kFBFlWW
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:OZqxQxiXFFs0_Oz8sBmJzzXMREc35OY9NlqKSOivap2uT38
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:nXn4VN4fMePhkK0guNlLwtQjvZT63teWQbinw2I7ZmiYCL69psTiOxVxx5YcPeJsxw5ysKyk
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:3_INQk-KbLnbZ2svHsGgI1OZRzvEs3g-81KqwZ639rO9l2XzFVRV-bjwsbAXzTh4u6dBcy3iEFSFzIrxYfY3C-di3jLWS45PAnAScvv-
+L1:a80f3874:mxSkcBSV1PUSvJMrG4yCaoWavc2wb1_i_UYwwH5PsFnnE1B7BvkPOIwsWR6x
+L1:a80f3874:soX8KYqgDXgbBIoOMkbMAbJsoiWZgQuW4XoeW0k41KeJAYiuP8N8F5phyVQ_GBxiQMjh3Ji5aX3W
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:WvcIuOpIlJKrRXHoEJDFEBfUFCP50Qw1asHu2BbDP6pWgI29MUR6g2E6UoAymdU
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:P0cXf_2nOcREGzYZHIKwA9fQxRrtrctVhyyldxiri-3jSGeMm3JErJSHvh2AQTzGiA
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

@@ -1,27 +1,27 @@
-# Specification: Clean Test Isolation Hooks File
-
-## Change Description
-
-The older project-only clean tests in `cmd/clean_test.go` do not set the `PORTAL_HOOKS_FILE` environment variable. If a developer has a real `~/.config/portal/hooks.json` on disk, those tests could interact with it. Adding `t.Setenv("PORTAL_HOOKS_FILE", filepath.Join(t.TempDir(), "hooks.json"))` to these tests closes the isolation gap, matching the pattern already used by the newer hook-specific tests.
-
-## Scope
-
-- File: `cmd/clean_test.go`
-- Affected test functions (7 — those that set `PORTAL_PROJECTS_FILE` but not `PORTAL_HOOKS_FILE`):
-  - "removes stale project and prints removal message" (line 12)
-  - "keeps project with existing directory and produces no output for it" (line 49)
-  - "keeps project with permission error" (line 85)
-  - "no stale projects produces no output" (line 134)
-  - "all projects stale removes all and prints each" (line 165)
-  - "multiple stale projects each printed" (line 209)
-  - "exit code 0 in all cases" (line 258)
-
-## Exclusions
-
-- Hook-specific clean tests (lines 276+) — already set `PORTAL_HOOKS_FILE`
-- Test helpers (`writeCleanHooksJSON`, `readCleanHooksJSON`, `mockCleanPaneLister`) — unchanged
-
-## Verification
-
-- All existing tests pass after the change (`go test ./cmd -run TestCleanCommand`)
-- Every subtest within `TestCleanCommand` sets `PORTAL_HOOKS_FILE`
+L1:a80f3874:i9ZphJ7qi5F_wl8hj-VmvEHLOzek-A0S-oXxXP2vvhNRWw7CeoWZlgDENXjEDAQPb5WLkjVvQAiUfu0SywYi5w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QmQZ0mT8b6O_zHioMUM9c71znL8mTScsEvm9L-nKxtssxmHg1ZH0wwEgqa-vMlRza2WZt6lAZ7_Cz_zbjGaWY5HwM-lnBr6qF_NyiC4ZrNhPYaLto8VinrVrVR_8KDOg8yNSFKPQgOy5RC3DUcnHwF9sgurIvFjpKtb-uAKGzWWg6fhoRzF8-qeVVBDnh5bwXGeR4QdZIwoLhDTX1atwrTh-CW8Bk7_O5CXNrxoDIv3VcJnk-vVVLsN6ZDcGcvibeHkjrfzOWCuwUr8XfnxeY6DSPSB_gTi8AhegrttLkq6RgbM7KNtvBb8x0NqVHWpnBc1W7DsVocnxR95sXHXsyL1SnuV3tUANP2sEGeZDf6RRuL3zb3hxCUkRsHcDJy5ZohsydjApFis3Yw6KVMJtcZGQIVsRNH5UHZ_-MHxt7aaWZOjBqBOAVhR6ZSZ-sE8dlbwSWy2jGZIpLuRUVBqmmmJU4At6MiodnGhOu-2i1S-fGcs9INIqGtugyv7-545H2lQtegQrh0xPGVWecPZdQqygzbacK0vCv0yUuZzAtoZn0tQMcw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7CPkfY2lIZ3_AgVq6lKsDLwAZU77Ox0xOy5UePOyG2XMNQP1mY38xKp_dw
+L1:a80f3874:eZbZoXn9UHN2Kc54FfOE5s8RVvSqSll_zZtu-yzMYtTZfhUUIeT60zbLIHPGiOQWwpu9mUJyMFtJl-6klyQx8I_z1okbk7EEP0IbYZ7PdBtzF9BrosM6YFyVYNgmrQSFY-CM3Xp4W7RnHvYOrOW6_qX8lBs
+L1:a80f3874:F80wsRz9yIJ14yzmaBr5nv7gcaGdv-DKGJKsjrNBytHb8XK-nY_coZWp_la5Yc-325urgbxWO_bOd-VYlnWPMf6CXOK9s6LNA4RK11PA1Uk
+L1:a80f3874:5T6tRKYr8wik6j3ix2WsxtafxaWbV6PfnkM_MeQt548YFkzdr60AS3GvyjT7_BoQAMad9zPSIks3fC278GbCzTe3IeMsDgT-g5GXhfiMs9fAUtSmr_IxJgec_qwgkYs_Vv9h
+L1:a80f3874:ICjCkPADNLbXlP4mCSVnVL5iUUibzQ4YC1SoX5F8Fn0yl_bjk6Y3mq46kGQkmzKUU44FpKJYVAk-_qxUS3W8UvnFFw
+L1:a80f3874:W7CqCIOelKN9NCReLxW0sg6pM8rzGYaSAbsEfq3wMb2_7L2-TTHg0BJdrfaNqqGKWX1Zx81l7sltSI5agNQu4n9ZDvGg
+L1:a80f3874:URbiCjNGyKfFO6e2KLmPRPiHyo5D1ns4hVnv3SOGu53b3PZfDYedBqgzknnQjyJmqz8dS9I8pmqodVVi2hC8un2D60tm004DtcbCTPHeBw
+L1:a80f3874:oQ6Ziow3mLKcJEco832d3OyKpUmKHd4brLRuJIjxhp54UPeHUnMcRmqd2w7Jcfh7gtKa9sQjWSfBe5oWBVsDG82p_V1v
+L1:a80f3874:sXzmyp4M1y1kqytfLBHRzzhWNzA1QHa9h5nFIOux22WW_6M7ue_cOry-hZ9Ah_NNgxrxaFJjSJdh
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:n0owC9HCTuoP6C7VHGxOtgyXp7f-WVJKxfv1-1qY_TIvltVqQK7_as-Pf8H8pg2AScov-tHRwX6NsGTdXcODtids0yjPB6EQvQ54h2ESfdE9rEOOg6LUhhqD_P4
+L1:a80f3874:QCuXTiS3GnUAKxPQuYwpbK5ItFYej0DGHH2E4vNXeOuWzyJ-sOfXkQEypOyIhMyWjjIaahKQ8B8HE5n7t6Ku0bhfKC2IjFoK3ogbv_oqX4_UF0dDqthCkZValZ7jVgivnVuAxItx8h_P8tvqjZeGZHM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6QUxswSj9SValIfkS3nWVA8_EC-_tEly8ZXnA4azuHb6Cb6PDpukT-GmTMyAfZdN_bW9U1DTRQ0WVKaK2X3An1TfKH05fQAeTnP7HNpU1-T8UP-SeO638uX4YTxQQBoKivM
+L1:a80f3874:jbJLTlPqGFMqZIpQqQ1K1jh7f9ENwuZY2xCGQp3HHuc7Wd2vahniVSe2hRgBxm9gNwxjZ3qhRRvi5g2zdvAl43XjWa58sjLnuJQ0tcEQgQRC8w

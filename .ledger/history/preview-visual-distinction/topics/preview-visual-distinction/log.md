@@ -1,561 +1,561 @@
-## Discussion
-
-## Discussion: Preview Visual Distinction
-
-### Context
-
-When the quick preview opens (Space on a session in the TUI), it visually looks indistinguishable from a fully-attached session. The scrollback body fills the screen and reads identically to the attached state — there is no signal that this is a read-only, transient preview. Users need to be able to tell instantly that they are in preview mode and not actually inside the session.
-
-#### What already exists
-
-Preview already has a **single-line chrome strip** at the top of the page (`internal/tui/pagepreview.go` → `chromeLine()`), rendered above the embedded `bubbles/viewport`. Today it reads:
-
-`window M of N · pane X of Y · win:{name} · ] next win · [ prev win · tab next pane · enter attach · esc back`
-
-This was iterated up by two completed pieces of work:
-
-- `preview-keymap-discoverability` (quick-fix, 2026-05-14) — annotated bare key tokens with short action labels and added the `win:` prefix on the window name so it is not mistaken for a stray number.
-- `enter-attaches-from-preview` (feature, 2026-05-15) — added the `enter attach` token to the chrome and the `Enter` binding behind it.
-
-So discoverability of the *keymap* is already handled. The remaining gap — what this discussion is about — is the **body** of the preview: the scrollback content underneath the chrome line still looks identical to an attached session.
-
-#### The seed proposals
-
-Two directions were sketched in the inbox:
-
-1. **Dim the preview body** — render the scrollback text at reduced contrast / lower opacity so it reads as inactive. Cheap, minimal layout change, no screen real estate cost beyond the existing chrome line.
-2. **Bordered chrome around the preview body** — wrap the viewport content in a visible frame, with the existing chrome line living inside the frame's header. More explicit; takes screen real estate.
-
-A combination is also possible (subtle border + slightly dimmed body). The goal is "obviously a preview" — not maximally decorated.
-
-#### Relevant code surface
-
-- `internal/tui/pagepreview.go` — `pagePreview` arm of the page state machine, peer of `pageFileBrowser`. Owns a `bubbles/viewport` and the chrome line.
-- `internal/tui/previewmodel` (constructor-injected with `TmuxEnumerator` + `ScrollbackReader` seams).
-- Dimming would live in the lipgloss styling layer applied to the viewport content (or via the viewport's `Style` field).
-- Chrome wrapping would mean introducing an outer layout wrapper around the viewport (likely via `lipgloss.NewStyle().Border(...).Render(...)` around the composed top-chrome + viewport block).
-
-#### Related work not in scope
-
-- `general-tui-flash-infrastructure` (inbox idea, 2026-05-14) — a project-wide flash/toast primitive deferred from `enter-attaches-from-preview`. Orthogonal — not about visual identity of the preview surface.
-- `tui-redesign` (cancelled feature) — earlier broader visual reskin of the TUI; orthogonal, intentionally not revived.
-
-#### References
-
-- Inbox seed: `.workflows/.inbox/.archived/ideas/2026-05-15--preview-visual-distinction.md`
-- Completed quick-fix: `.workflows/preview-keymap-discoverability/`
-- Completed feature: `.workflows/session-scrollback-preview/` (the feature this builds on)
-- Completed feature: `.workflows/enter-attaches-from-preview/`
-
-### Discussion Map
-
-#### States
-
-- **pending** — identified but not yet explored
-- **exploring** — actively being discussed
-- **converging** — narrowing toward a decision
-- **decided** — decision reached with rationale documented
-
-#### Map
-
-  Visual treatment approach [decided] → border-only
-  ├─ Dim-only [decided] → rejected
-  ├─ Border-only [decided] → chosen
-  └─ Combination [decided] → rejected
-
-  Border composition [decided]
-  ├─ Chrome line: inside header vs above frame [decided] → top header
-  ├─ Width cascade / truncation [decided] → cascading degradation
-  ├─ Border style [decided] → RoundedBorder (matches modal)
-  └─ Border color [decided] → AdaptiveColor deeper saturated blue, single unified
-
-  Session name visibility [decided] → not surfaced
-
-  Rendering integrity [decided] (surfaced in review-001)
-  ├─ Resize repaint [decided] → repaint every tick, no debounce
-  ├─ ANSI bleed protection [decided] → inject SGR reset per row
-  ├─ Scroll redraw [decided] → no special handling
-  └─ Integration with page state (bootstrap, filter-then-preview) [decided] → no special handling
-
-  Test strategy [decided] → pure-function unit + Update/View integration; no snapshots
-
----
-
-*Subtopics are documented below as they reach `decided` or accumulate enough exploration to capture.*
-
----
-
-### Visual treatment approach
-
-#### Context
-
-Preview's chrome line is a single row at the top. Underneath, the embedded `bubbles/viewport` renders raw scrollback bytes (ANSI passthrough). The body has no styling of our own — whatever colors and SGR sequences the session emitted are rendered verbatim. The question is what signal we add on top of that to make the page unambiguously read as "preview, not attached."
-
-#### Options Considered
-
-**Dim-only — render the scrollback at reduced contrast.**
-- Pros: zero screen-real-estate cost beyond the existing chrome line; minimal change to the layout; subtle.
-- Cons: ANSI scrollback is already colored (vim, bat, git diffs, prompts). Reliably dimming a colored payload is harder than dimming plain text — naïve wrapper styles (e.g. lipgloss `Faint(true)` applied around the viewport) interact unpredictably with the embedded SGR sequences the viewport prints verbatim. Failure mode shows up months later on a specific user colorscheme. The fade is content-dependent rather than chrome-defined.
-
-**Border-only — wrap the viewport in a visible frame.**
-- Pros: the visual cue is *enclosure*, painted by Portal rather than by the session's own bytes, so it is reliable regardless of scrollback content. The existing chrome line tucks naturally into the frame's header region. Costs ~2 rows + 2 cols (≈4–8% of vertical space on typical 50/24-row terminals — negligible).
-- Cons: takes screen real estate; the body of the preview still *renders* identically to attached — distinction comes purely from the surround.
-
-**Combination (border + subtle dim).**
-- Pros: maximally unambiguous.
-- Cons: pays both costs (real estate + ANSI-interaction risk) for a signal one of them already provides.
-
-#### Decision
-
-**Border-only.** Wrap the viewport in a visible frame; do not touch the body's rendering.
-
-Decisive factor: the dim approach's failure mode is *content-dependent* — it works on a plain prompt and breaks on a tmux session full of `bat`, `vim`, or a colorful prompt — which is precisely the scrollback content preview is most useful for. The border approach is content-independent: it is Portal's paint over Portal's layout, and its appearance does not vary with what the session was doing. Real estate cost is modest and predictable; ANSI-interaction risk for dim is unbounded and only surfaces in the wild.
-
-Confidence: high.
-
----
-
-### Chrome line composition and width cascade
-
-#### Context
-
-With the border-only direction locked, two layout questions follow immediately: (a) where the existing chrome line sits relative to the new frame, and (b) how the chrome behaves when terminal width can't accommodate it. The chrome today (`internal/tui/pagepreview.go:165-175` → `chromeLine()`) is `Window M of M · Pane X of X · win: {name}    ] next win · [ prev win · tab next pane · enter attach · esc back` — roughly 110 chars of fixed overhead plus a variable-length window name. There is no width-awareness today; long window names or narrow terminals already wrap to a second visual row in option A's structure, just silently.
-
-#### Options Considered
-
-**Layout — chrome above the frame (A) vs chrome as the frame's top header (B).**
-
-- **A — chrome above frame**: structurally simpler in lipgloss. Chrome `Render()`s independently; frame surrounds only the viewport. Overhead: chrome row + top border row = 2 rows. Overflow failure mode: chrome wraps to a second visual row, pushing the viewport down.
-- **B — chrome in top header**: the metadata strip becomes part of the frame edge (e.g. `┌─ window 1 of 3 · pane 1 of 1 · win:nvim · ] next win · … esc back ─┐`). Overhead: 1 row. Reinforces "this is one contained preview surface." Overflow failure mode: the corner character clips or wraps, breaking the entire border integrity — strictly worse than A's wrap, *unless* width-handling exists.
-- Lipgloss has no first-class label-in-border primitive; B requires assembling the top edge manually (corner + chrome chars + corner). One-time, bounded work.
-
-**Width handling — none vs cascading truncation.**
-
-- **No width handling**: existing behaviour. A wraps silently; B breaks.
-- **Cascading truncation**: a pure function `composeChromeLine(width int, …) string` that applies degradation in order until the line fits.
-
-#### Journey
-
-Initial lean was B for the visual gestalt — single bounded preview surface, the metadata strip reads as a *label of* the thing rather than a *line above* the thing. Concern raised: B's overflow failure is worse than A's, so it's only viable if width can be respected.
-
-This pivoted the conversation: width handling isn't a B-specific safety net — A also benefits today (long window names wrap and push the viewport down silently). So the truncation cascade is a real robustness improvement either way, and adopting B just makes it load-bearing rather than nice-to-have. Implementation is bounded: pure function, no I/O, exhaustively unit-testable at width thresholds. The previewModel already receives terminal width via `tea.WindowSizeMsg` (needed to size the viewport), so the data is available; no new model surface.
-
-False path: briefly considered "drop chrome above some narrow-terminal threshold and let viewport fill the frame." Rejected as a primary strategy — the chrome is the only navigational discoverability inside preview; dropping it should be the absolute last-resort fallback, not the first response to narrowing.
-
-#### Decision
-
-**Layout: B — chrome line as the frame's top header.** Implemented by composing the top edge manually (`┌─ … ─┐`) rather than reaching for a lipgloss primitive that doesn't exist. Frame surrounds the viewport; bottom edge is the standard lipgloss border.
-
-**Width handling: cascading degradation**, applied in order until the assembled line fits the available width (measured with `lipgloss.Width`):
-
-1. **Truncate window name with `…` suffix** when the budget for the name segment is positive but smaller than the name.
-2. **Drop the `· win: {name}` segment** entirely if budget for it is below a sensible minimum (target: ~8 chars; below that the truncation reads as garbage).
-3. **Swap full keymap for compact form** — `] [ ⇥ ⏎ ⎋` (9 cells) instead of the verbose `] next win · [ prev win · ⇥ next pane · ⏎ attach · ⎋ back` (82 cells). Saves ~73 cells. Action labels are not lost from the product — once the user has seen the verbose chrome at wider widths, the keys-only form reads as a recognised compression rather than a fresh-eyes puzzle. (See *Keymap glyphs* below for the chosen glyph set and the scope note on why the verbose form is also touched.)
-4. **Drop chrome entirely** — render the frame with no header label. Strictly a degenerate-terminal fallback; almost no real user terminal hits this.
-
-`composeChromeLine` is a pure function in `internal/tui/pagepreview.go`. Tested at each cascade threshold with table-driven cases.
-
-Side benefit: defends against pathological window names regardless of terminal width — e.g. a long file path as a vim session's window name no longer breaks rendering today.
-
-#### Truncation semantics
-
-Step 1 of the cascade ("truncate window name with `…` suffix") and the "target: ~8 chars" minimum in step 2 are specified in **display cells**, not bytes or runes. Window names are arbitrary UTF-8 — tmux allows CJK, emoji, combining marks, and double-width glyphs.
-
-Implementation: iterate codepoint-by-codepoint accumulating `runewidth.RuneWidth(r)` (or equivalently `lipgloss.Width` of single-rune strings — lipgloss uses `go-runewidth` underneath). Stop when adding the next rune would exceed `budget - 1` (reserving 1 cell for the `…` suffix). Append `…` (1 cell wide).
-
-Naïve byte-slicing (`s[:n]`) is forbidden — it can land mid-rune and produce invalid UTF-8 in the top border. Naïve rune-counting overcounts: a string of CJK glyphs is 1 rune per 2 cells, so "n runes" can be 2× the visual budget. The same display-cell-aware primitive applies wherever the cascade truncates anything.
-
-Tested with table-driven cases including ASCII, CJK, emoji, and combining marks.
-
-#### Resize repaint behaviour
-
-Bubble Tea emits one `tea.WindowSizeMsg` per terminal-resize signal. Dragging a terminal corner produces a stream of them. Each `tea.WindowSizeMsg` goes through Update → View.
-
-**Decision: repaint every tick, no debounce.** Preview's resize handler in `pagepreview.go`'s `Update` does three things on each `tea.WindowSizeMsg`:
-
-1. Call `m.viewport.SetSize(msg.Width - 2, msg.Height - 2)` to adjust the viewport's visible window for the new inner dimensions (subtracting 2 for left+right border columns and top+bottom border rows).
-2. Recompute the chrome line via `composeChromeLine(msg.Width - 2, …)` for the new inner width.
-3. Allow `View()` to re-render the frame.
-
-Rationale: `composeChromeLine` is a pure function with no I/O. `viewport.SetSize` doesn't reallocate content — it adjusts the visible window over an immutable buffer. Preview's structural enumeration was captured at preview-open and is not re-fetched on resize. The per-tick cost is small enough that debouncing would only hurt: dropping frames would make chrome visibly lag resize, and maintaining a timer adds state for a problem that doesn't exist. Bubble Tea's runtime already coalesces redundant `View()` calls at the framerate level.
-
-Build phase has one explicit obligation: implement the `tea.WindowSizeMsg` case in preview's `Update`. No special-casing for rapid resize streams.
-
-#### ANSI bleed protection
-
-The embedded viewport renders raw ANSI bytes from scrollback as straight passthrough (per the prior `session-scrollback-preview` spec). A scrollback line can legitimately end with an unterminated SGR sequence — for example, a `bat`-rendered file whose last visible line set a background color and the buffer ended before issuing a reset. With the new frame, an unterminated SGR sits in the cell adjacent to the right border on its row.
-
-Concrete risk: terminal is in "set bg=red" state when lipgloss emits the right border character. Lipgloss's `BorderForeground` emits its own SGR for the border foreground colour but does not reliably reset background state. The border character could render with the design blue foreground over an unwanted red background — coloured squares where the border should be.
-
-**Decision: inject `\x1b[0m` (SGR reset) at the end of every viewport row before composing with the frame.** Per-line, not just at end-of-buffer — each line carries unterminated SGR independently.
-
-Implementation: when wrapping `viewport.View()` output, split on `\n`, append `\x1b[0m` to each non-empty line, then pass the joined string into lipgloss's frame rendering. Five-line function, pure, unit-testable with fixture lines ending in unterminated SGR.
-
-Cost: trivial. Upside: border integrity is bulletproof regardless of scrollback content. Removes the "depends on lipgloss internal SGR handling" uncertainty entirely.
-
-#### Scroll redraw
-
-Bubble Tea has no partial-screen redraw mechanism — every Update tick re-renders the full View(). Viewport scroll is a model-state change inside `bubbles/viewport` (its visible-window offset), routed through Update and re-rendered via `viewport.View()` on the same tick.
-
-**Decision: no special handling.** The frame is composed in `pagepreview.go`'s `View()` once per tick around whatever `viewport.View()` currently shows. Scroll is owned entirely by viewport's existing behaviour; the frame wraps the latest rendered output. The SGR-reset injection covers every render, so rows scrolling into view are also protected.
-
-#### Integration with existing page state
-
-Two adjacent integration questions, both about whether the frame introduces new interaction with the rest of the TUI.
-
-**Bootstrap warning flush.** Preview is unreachable from the Loading page. Bootstrap's warning flush happens at loading-page dismiss with alt-screen toggling (per CLAUDE.md) to avoid corrupting the rendered UI. The Sessions page renders only after bootstrap completes and any warnings are flushed. Preview is reached via Space on the Sessions page. By the time the user can press Space, bootstrap is fully done.
-
-**Decision: no interaction, no special handling.**
-
-**Filter-then-preview transition.** The frame lives only in `pagePreview`'s `View()`. `pageSessions`'s `View()` has no frame.
-
-- Entry transition (Sessions → Preview via Space): preview's View() renders the frame for the first time on that tick. Bubble Tea repaints the full screen on every tick anyway, so there is no flicker — the frame's appearance is the visual signature of the page change.
-- Exit transition (Preview → Sessions via Esc): the existing dismiss-refresh path from `enter-attaches-from-preview` is unchanged — pageSessions's View() just doesn't render a frame. The sessions-list refresh on dismiss continues to be dispatched as before.
-
-**Decision: no new flicker, no special transition handling.** The frame's existence in pagePreview's View() and absence in pageSessions's View() is the natural shape of the page state machine and needs no further plumbing.
-
-#### Test strategy
-
-Five testable surfaces emerged across this discussion. **Decision: all five are pure-function unit tests or `Update + View` integration tests with the existing `previewModel` mocks. No golden / snapshot files, no real-tmux integration test.**
-
-1. **`composeChromeLine(width, …)`** — pure function. Table-driven cases at each cascade threshold: window name fits, window name truncates, window name dropped (segment removed), keymap compacted, chrome dropped entirely.
-2. **Display-cell truncation primitive** — pure function. Table-driven cases with ASCII, CJK glyphs, emoji, and combining marks. Asserts no mid-rune cuts and correct cell-budget arithmetic.
-3. **SGR reset injection** — pure function. Fixture lines containing unterminated SGR sequences; assert each non-empty line in the output ends with `\x1b[0m`.
-4. **Resize handling** — `Update(tea.WindowSizeMsg{Width, Height})` on a `previewModel` constructed with mock `TmuxEnumerator` / `ScrollbackReader`. Assert viewport `SetSize` was called with `Width-2, Height-2` and that the chrome line was recomputed for the new inner width.
-5. **Frame composition end-to-end** — `Update + View` on `previewModel` with mocks. Assert `View()` output contains the rounded corner glyphs (`╭`, `╮`, `╰`, `╯`), the chrome line on the top edge, and the SGR-reset bytes.
-
-Rationale: pure-function tests cover the substantive logic exhaustively at minimal cost. The `Update + View` shape with mocked seams is the existing project convention (per `session-scrollback-preview`'s test-seam architecture) — no `tmuxtest` import, runs without a real tmux server, `t.Parallel()` would be safe (preview's seams are constructor-injected, not package-level). Snapshot tests would couple to lipgloss's specific border-rendering output, locking us to upstream behaviour we should not test against.
-
-#### Vertical degeneracy
-
-The cascade addresses horizontal width. Vertical is intentionally not handled. The frame costs 2 rows (top chrome edge + bottom border). On an 8-row terminal the viewport gets 5 rows; on a 5-row terminal it gets 2; below that, effectively nothing.
-
-**Decision: render anyway. No vertical threshold, no row-budget-aware degradation, no refusal-to-open flash.**
-
-Rationale: unlike narrow terminals and long window names (which are realistic and common — multi-pane tmux splits, side-by-side terminal layouts), terminals tall enough to break preview but short enough to not be obviously unusable are a degenerate case nobody hits accidentally. Either the user has deliberately squashed the window (in which case the recovery is press Esc, resize, retry) or the terminal is broken in ways preview's chrome wouldn't fix anyway. Inventing a row-budget cascade or a "preview unavailable" flash would be speculative complexity for a case that doesn't bite.
-
-Confidence: high.
-
----
-
-### Border style
-
-#### Context
-
-`lipgloss` ships several border presets (`NormalBorder`, `RoundedBorder`, `ThickBorder`, `DoubleBorder`, `BlockBorder`, `HiddenBorder`). Portal currently uses borders in exactly one place: `internal/tui/modal.go:24` uses `RoundedBorder()` for kill/rename/edit modal overlays. No other styles are in use.
-
-#### Decision
-
-**`lipgloss.RoundedBorder()`** — matches the existing modal precedent.
-
-**Rationale**:
-
-1. Introducing a second border style would silently establish a new design rule in Portal ("each contextual surface has its own border style"). The current implicit rule is simpler: rounded border = contextual surface, no border = main page. Preview is a contextual surface, so it fits.
-2. Geometry already differentiates preview from modals — modals are small centered overlays, preview is a full-width framed page. They will never be visually confused even with identical border characters.
-3. Rounded corners read more cleanly at small column widths than `ThickBorder`'s heavier glyphs.
-
-A coupling worth naming for the build phase: the manually-composed top edge (chrome-in-header) must use the same character set as `RoundedBorder`'s left/right/bottom edges so the corners align. Implementation must source corner/edge characters from the chosen lipgloss border value rather than hardcoding them — that way a future style switch would be a one-line change.
-
-Confidence: high.
-
----
-
-### Session name visibility in chrome
-
-#### Context
-
-Today's chrome shows `win:{name}` — the *window* name within the session. Whether to additionally surface the *session* name was open. The session name is available to the previewModel at construction time (it is what triggered preview-open from the Sessions list).
-
-#### Journey
-
-Initial framing surfaced as a review flag — the width cascade had been decided assuming chrome contains window name only; if session name was added, the ~110-char fixed-overhead figure would have been invalidated and the cascade re-opened to address how truncation chooses between session and window name when budget runs out.
-
-The deeper question landed cleanly: does the chrome describe *identity* (what session you're previewing) or *dynamic context* (what's changing as you cycle within preview)? Window name has genuine dynamic value — pressing `]` / `[` cycles to a new window and the name changes. Session name has no such surface: there's no key inside preview that changes which session you're on; identity is fixed at preview-open by the act of selecting from the Sessions list.
-
-Side observation from the user during this thread: even window name is borderline-useful — tmux window names are often noisy echoes of argv[0] (the `preview-keymap-discoverability` quick-fix added the `win:` prefix specifically because raw window names were being misread as stray numbers). Window name stays because (a) it does change within preview when cycling, and (b) it's already shipped. But its borderline value reinforces a cascade-ordering point: dropping the `· win: {name}` segment is step 2 of the truncation cascade, which means we're cutting something acknowledged as low-value early — a healthy alignment between budget-pressure relief and what the user actually relies on.
-
-#### Decision
-
-**Session name is not surfaced in the preview chrome.**
-
-The chrome stays *dynamic-only*: it describes what changes as the user navigates within preview, not what is already established by the act of opening preview. Identity is anchored by the Sessions-page selection that triggered preview; chrome's job is navigation context, not re-asserting identity.
-
-Consequence: the previously-decided width cascade stands as-is. No change to the ~110-char fixed-overhead math, no new truncation tier needed, no decision required about whether to drop session or window name first under width pressure.
-
-Confidence: high.
-
----
-
-### Border color
-
-#### Context
-
-Portal's existing TUI palette (`internal/tui/session_item.go`, `internal/tui/project_item.go`, `internal/tui/model.go`) is grays + two saturated accents — ANSI `212` (pink-magenta) for the list cursor and ANSI `76` (green) for the attached badge. Grays cluster at `#555555` / `#777777` / `#888888` / `#999999`. The modal (`internal/tui/modal.go:24`) uses `RoundedBorder` with no explicit `BorderForeground` — it inherits terminal default foreground (uncoloured).
-
-Adding any colored border on the preview frame is therefore (a) a new accent in Portal's palette, and (b) automatically a differentiation from the modal even at identical border *shape*.
-
-#### Journey
-
-First sub-question that came up: should the color differ between inside-tmux and bare-shell contexts (review F11)? Inside tmux the preview frame nests inside whatever tmux pane the user is running Portal in (potentially next to tmux's own `pane-border-style` colors); bare shell, the frame is alone on screen.
-
-Decided: **single unified color**, not context-aware. Reasoning — context-aware styling would be Portal's first instance of "we render differently inside vs outside tmux," which is a pattern worth not introducing for a chrome accent. A single mid-luminance color reads acceptably in both contexts.
-
-Then four candidates were compared visually on Paper:
-
-- **Steel slate** (AdaptiveColor: `#5B6B7B` light / `#8B9CAE` dark) — sits in Portal's gray family with a slight blue tint; reads as chrome.
-- **Deeper saturated blue** (AdaptiveColor: `#3B5577` light / `#7B95BD` dark) — recognisably blue, slightly more deliberate.
-- **ANSI bright blue (Color("12"))** — bold, terminal-palette-inherited; reads as an active surface rather than chrome.
-- **ANSI dim blue (Color("4"))** — fails the contrast test on dark terminals.
-
-User preferred the deeper saturated blue — it reads more like "Portal painted this surface" than the steel slate's "Portal hinted at a frame," which fits the intent of *making preview visually unmistakable*.
-
-#### Decision
-
-**`lipgloss.AdaptiveColor{Light: "#3B5577", Dark: "#7B95BD"}`** — single unified color across inside-tmux and bare-shell contexts.
-
-Both variants sit at mid-luminance with a recognisable blue saturation. The light variant (`#3B5577`) is dark enough to be visible against pale terminal backgrounds; the dark variant (`#7B95BD`) is light enough to be visible against dark backgrounds. Neither competes with the existing accents — pink-magenta cursor (`212`) and green attached badge (`76`) are saturated in different hue families.
-
-This introduces a third accent color to Portal's palette, owned by preview chrome.
-
-#### Color robustness: NO_COLOR, low-color terminals
-
-Explicitly captured so the spec phase does not treat the hex tones as hard requirements:
-
-**The frame's *enclosure* is the load-bearing distinction signal. The blue tint is enhancement.**
-
-- **`NO_COLOR=1`**: lipgloss/termenv respects the convention and renders the border in default foreground. The blue is dropped; the frame remains visible. Distinction signal is preserved.
-- **8/16-color terminals or `TERM=dumb`**: lipgloss/termenv automatically downgrades hex to the nearest palette color. Result is whatever the terminal's nearest-blue happens to be — design intent is approximated, not lost.
-- **Truecolor terminals**: rendered as specified.
-
-No explicit Portal handling is needed beyond what lipgloss/termenv provides out of the box.
-
-Confidence: high.
-
----
-
-### Implementation form specifics
-
-These decisions fell out of review-002's findings — they are not after-the-fact build details, they are decisions the discussion locks now. Each pins a specific implementation form so spec digests a complete artifact and the build phase has no remaining design degrees of freedom in these areas.
-
-#### Replace `chromeLine()` with `composeChromeLine`
-
-The existing `chromeLine()` method on `previewModel` at `internal/tui/pagepreview.go:165-175` is **deleted**. Callers in `View()` invoke the new pure function `composeChromeLine(width int, …) string` directly with the current width and the relevant model fields. The pure-function signature is the testable boundary; a thin method wrapper would add an indirection without value.
-
-#### Cascade algorithm (predicate-over-output)
-
-The four-step cascade is **not** a stack of incremental transformations. Each tier produces a *candidate output*, measures it via `lipgloss.Width`, and returns if it fits. Otherwise falls through to the next tier.
-
-Algorithm:
-
-```
-tier 1: compose with name truncated to fit + full keymap     → measure → if fits, return
-tier 2: compose with name segment dropped  + full keymap     → measure → if fits, return
-tier 3: compose with name segment dropped  + compact keymap  → measure → if fits, return
-tier 4: corners + filler `─` (no chrome content)             → always fits any width ≥ 2 → return
-```
-
-Tier interactions:
-
-- Tiers 1 and 2 are mutually exclusive — if tier 1's truncated name fits, tier 2 isn't reached; if tier 2 drops the segment, tier 1's work is discarded.
-- Tiers 2 and 3 differ only in keymap form — tier 3 strictly compresses tier 2 further by swapping the verbose keymap for the compact one.
-- Tier 4 supersedes whatever was attempted before.
-
-Step 4 is load-bearing: it guarantees the top edge always renders cleanly down to width 2 (the two corner glyphs). Without it, terminal widths narrow enough to fail tier 3 would either clip the chrome or wrap it to a second visual row — wrapping in particular breaks the frame because the bottom corner shifts down by one row, destroying the visual integrity the cascade exists to protect. Even though tier 4 is rarely reached in practice (sub-40-col terminals are degenerate), its existence is what lets the cascade make a strong guarantee.
-
-#### Top edge composition
-
-The top edge is `╭─{chrome content}{filler ─}─╮`. By column:
-
-- Column 0: `╭` (left corner)
-- Column 1: `─` (one-cell padding after left corner)
-- Columns 2 through (2 + chromeWidth − 1): chrome content, display-cell width = `chromeWidth`
-- Columns (2 + chromeWidth) through (width − 3): `─` filler (any remaining cells)
-- Column (width − 2): `─` (one-cell padding before right corner)
-- Column (width − 1): `╮` (right corner)
-
-This pins the right corner at `width − 1` regardless of chrome length. At tier 4 the entire middle range `[2, width − 3]` is `─` filler — the top edge becomes `╭{─ × (width − 2)}╮`.
-
-Degenerate widths:
-- width 2: `╭╮` (corners only, no padding, no filler)
-- width 3: `╭─╮`
-- width 4: `╭──╮`
-
-All such tiny widths fall into tier 4 behaviour automatically because there is no room for chrome content under any tier.
-
-#### Color application on the top edge
-
-Lipgloss's `BorderForeground(color)` colors only the border characters lipgloss renders (left edge, right edge, bottom edge). The hand-composed top edge needs the same color applied — otherwise three edges would render in the design blue and the top edge in default foreground.
-
-Decision: the top edge is composed in `View()` as **two stylings concatenated**:
-
-- **Border parts** (corner glyphs + `─` padding + `─` filler) — wrapped in `lipgloss.NewStyle().Foreground(adaptiveBlue).Render(…)` so they pick up the design color.
-- **Chrome content** — rendered with no explicit foreground, inheriting terminal default. This matches how the bottom help bar text renders today (`model.go:531-533` uses an explicit description color for sub-elements, but the chrome strip is conceptually a label, not a styled description). Chrome reads as legible terminal text against the blue-bordered surround.
-
-Final assembly at the View() call site:
-
-```
-styledBorder("╭─") + chromeContent + styledBorder(filler + "─╮")
-```
-
-where `styledBorder := lipgloss.NewStyle().Foreground(adaptiveBlue).Render`.
-
-Build-phase implication: the `composeChromeLine` pure function returns the *unstyled* chrome content string. Top-edge styling — border parts colored, chrome parts default — happens at the call site in `View()` where the final composition assembles. This keeps `composeChromeLine` pure and testable purely on content output, independent of color rendering.
-
-#### Keymap glyphs (verbose and compact forms)
-
-The verbose form's word tokens `tab`, `enter`, `esc` are replaced with macOS-convention keyboard glyphs. The bracket keys `]` / `[` stay as ASCII because they are literally the characters the user presses — no glyph is more accurate.
-
-**Glyph set:**
-
-| Key   | Glyph | Codepoint |
-|-------|-------|-----------|
-| `]`   | `]`   | ASCII     |
-| `[`   | `[`   | ASCII     |
-| Tab   | `⇥`   | U+21E5    |
-| Enter | `⏎`   | U+23CE    |
-| Esc   | `⎋`   | U+238B    |
-
-**Verbose form** (default at typical widths):
-
-```
-] next win · [ prev win · ⇥ next pane · ⏎ attach · ⎋ back
-```
-
-**Compact form** (cascade tier 3):
-
-```
-] [ ⇥ ⏎ ⎋
-```
-
-Compact uses single-space separators (no interpunct) — the entire point of tier 3 is character compression, and 4 separators × 2 cells saved = 8 cells back into the budget. Display-cell width of the compact form is 9 cells, comfortably below any realistic terminal floor above tier 4.
-
-**Token order matches across forms** — `] [ tab enter esc` left-to-right in both — so a user resizing the terminal sees the same sequence of keys, just with action labels added or removed.
-
-**Font fallback.** `⇥` and `⏎` are present in essentially every modern monospace font. `⎋` (U+238B) is the weakest link — present in SF Mono, Menlo, JetBrains Mono, Fira Code, Cascadia, and most modern terminal-targeted fonts, but a user on an old terminal with a font lacking that codepoint sees a fallback box. Acceptable degradation: the bracket keys `]` / `[` still render, the message "this is preview" still lands via the frame, and the keys still work.
-
-**Bake into constants** in `pagepreview.go`:
-
-```go
-const (
-    verboseKeymap = "] next win · [ prev win · ⇥ next pane · ⏎ attach · ⎋ back"
-    compactKeymap = "] [ ⇥ ⏎ ⎋"
-)
-```
-
-Tests assert against these exact bytes.
-
-**Scope note.** Touching the verbose form means changing what `preview-keymap-discoverability` (the quick-fix that added the word tokens) and `enter-attaches-from-preview` (which added the `enter attach` token) shipped. Those specs are frozen historical records — not edited. This feature's spec captures the new glyph form as its own decision; the prior specs remain accurate as records of what they shipped at the time.
-
-#### SGR reset injection — edge cases
-
-The "split on `\n`, append `\x1b[0m` to each non-empty line, then join" rule needs three edge cases pinned:
-
-1. **Trailing newline.** If `viewport.View()` ends with `\n`, splitting yields an empty trailing element. The empty element is **ignored** — no reset appended. The bottom border is rendered by lipgloss with its own SGR; a trailing empty line carrying or not carrying a reset is immaterial.
-2. **"Non-empty" definition.** Byte-length > 0. A line of literal spaces with an embedded SGR is non-empty and gets a reset; we do not try to distinguish whitespace-only from visible content.
-3. **Idempotency.** Terminals treat `\x1b[0m\x1b[0m` as a single reset. No deduplication logic — if the content already ended with a reset, double-resetting is harmless. Tests include a fixture line that already ends in `\x1b[0m` to confirm rendering does not degrade.
-
-Reference implementation:
-
-```go
-func injectSGRResets(s string) string {
-    lines := strings.Split(s, "\n")
-    for i, line := range lines {
-        if len(line) > 0 {
-            lines[i] = line + "\x1b[0m"
-        }
-    }
-    return strings.Join(lines, "\n")
-}
-```
-
-#### SGR reset placement vs lipgloss border emission
-
-The injected reset goes at end-of-row of viewport content, *before* lipgloss composes the border. On a composed row the byte sequence is:
-
-```
-[lipgloss left-border SGR][│][reset][content with injected reset at row-end][lipgloss right-border SGR][│][reset]
-```
-
-Lipgloss uses `go-runewidth` + `termenv` for ANSI-aware measurement — both preserve SGR codes when measuring width (they count cells, not bytes). The injected reset survives into the final composed string. No special placement consideration is needed beyond what *SGR reset injection — edge cases* specifies; the *Cascade-tier end-to-end test coverage* section below confirms the boundary in practice.
-
-#### Degenerate width below corners
-
-Cascade tier 4 produces `╭─...─╮` at any width ≥ 2. Below width 2 there is no valid frame top edge.
-
-Decision: `composeChromeLine` returns the empty string for `width < 2`. The frame composition in `View()` calls lipgloss bordering with whatever width the model holds; lipgloss handles widths it cannot render by clipping (its own behaviour). Consistent with the "no special vertical handling" stance — width 0 or 1 is degenerate, render whatever falls out, no error path.
-
-#### Chrome-row invariant for resize math
-
-`m.viewport.SetSize(msg.Width - 2, msg.Height - 2)` assumes top edge = 1 row, bottom edge = 1 row. The cascade guarantees a one-row top edge at any width ≥ 2 (tier 4 produces `╭{─ × (width-2)}╮`, all on one row). Below width 2 the system is degenerate anyway.
-
-Capture the invariant explicitly:
-
-- `composeChromeLine`'s doc comment: *"Returns a single-line string with no embedded newlines. The cascade guarantees one-row output for all widths ≥ 2; below that, returns the empty string."*
-- `previewFrameOverhead = 2` comment: *"top border (1 row, carrying chrome via cascade) + bottom border (1 row) = 2 rows of frame overhead."*
-- Test: `strings.Count(composeChromeLine(w, …), "\n") == 0` across the cascade-tier width thresholds.
-
-#### Initial WindowSizeMsg / preview-open ordering
-
-The parent Bubble Tea model holds current terminal dimensions from program-start (it has been receiving `tea.WindowSizeMsg` events since startup). When the user presses Space on the Sessions page, `NewPreviewModel` is constructed in the Sessions page's `Update` handler, which has access to the parent's tracked dimensions.
-
-Decision: `NewPreviewModel(…, width, height int)` accepts width and height as constructor parameters. The Sessions page's `Update` handler passes its current width / height into the constructor. Inside the constructor:
-
-- `viewport.SetSize(width - 2, height - 2)` is called once with initial dimensions.
-- The initial chrome string is pre-computed for the inner width.
-
-The first `View()` call on the freshly-constructed previewModel renders with correct dimensions — no race between preview-open and first WindowSizeMsg, no "first frame at zero width" edge case. Subsequent `tea.WindowSizeMsg` updates apply via the resize handler.
-
-#### Cascade-tier end-to-end test coverage
-
-Test surface 5 is extended with a table-driven sub-test that drives the full `Update → View` pipeline across the cascade tiers, not just the pure-function thresholds.
-
-Procedure:
-
-- Construct `previewModel` with mock `TmuxEnumerator` + `ScrollbackReader` and a fixed window-name fixture.
-- For each width in the cascade-threshold table (e.g. 200, 60, 40, 25, 15), dispatch `Update(tea.WindowSizeMsg{Width: w, Height: 30})`, then call `View()`.
-- Assert the rendered output contains the expected tier signature:
-
-| Width | Expected signature                                                    |
-|-------|-----------------------------------------------------------------------|
-| 200   | Full window name + verbose keymap (`⇥ next pane`)                     |
-| 60    | Window name truncated with `…` suffix; verbose keymap                 |
-| 40    | No `win:` segment (tier 2 dropped); verbose keymap                    |
-| 25    | No `win:`; compact keymap `] [ ⇥ ⏎ ⎋`                                 |
-| 15    | Top edge is `╭{─ × 13}╮` (tier 4: corners + filler, no chrome)        |
-
-- Assert SGR reset bytes are present on each viewport content row in every case.
-
-This ties the pure-function cascade thresholds (surface 1) to the actual rendered frame, catching regressions where `composeChromeLine`'s output and the `View()` composition could drift apart.
-
-#### Rename `previewChromeHeight` to `previewFrameOverhead = 2`
-
-The existing `const previewChromeHeight = 1` becomes outdated under the new model (chrome no longer sits above the viewport — it shares the top border row). Rename to `previewFrameOverhead = 2` with the comment "top border (carrying chrome) + bottom border." This names the magic 2 used in the resize math (`SetSize(msg.Width - 2, msg.Height - 2)`), preserves the file-local convention of naming chrome dimensions, and gives a single edit point if the frame's vertical geometry ever changes.
-
----
-
-### Summary
-
-#### Key Insights
-
-1. **Enclosure is the load-bearing distinction signal; everything else is enhancement.** The frame's presence makes preview unmistakable from an attached session; the AdaptiveColor blue and the glyph chrome are additive polish that degrade gracefully when not supported (NO_COLOR, low-color terminals, fonts missing `⎋`).
-2. **The chrome is dynamic-only.** It describes what changes as the user navigates within preview (window/pane cycle), not what is established by the act of opening preview (session identity). This framing pre-empts a class of "should we surface X" questions by giving them a clear rule.
-3. **Frame integrity demands width-awareness as a first-class concern.** Chrome wrapping to a second visual row breaks the bottom corner alignment — i.e. the *whole frame* — so a robust cascade with a guaranteed tier-4 floor is what licenses the chrome-in-header layout choice. Without the cascade, B (chrome inside the top border) would be too fragile.
-4. **Discussion decides; spec digests.** The user's mid-session correction reshaped the second half of the discussion: review-002's mechanical findings were treated as decisions to lock here, not as "spec-phase verification items." This is now captured in cross-session memory.
-5. **Visual decisions benefit from Paper-rendered side-by-side comparisons.** Picking the border color via four candidate swatches on the Paper canvas was faster and more confident than picking from descriptions; worth repeating for any future colour / glyph / layout decision in this codebase.
-
-#### Open Threads
-
-None deliberately deferred. All map subtopics and all 26 review findings (13 across each of review-001 and review-002) are decided.
-
-#### Current State
-
-- Visual treatment: border-only.
-- Frame: `lipgloss.RoundedBorder()` matching modal precedent, with `BorderForeground` = `AdaptiveColor{Light: "#3B5577", Dark: "#7B95BD"}`.
-- Chrome line: rides on the manually-composed top edge of the frame (B), keys glyphified (`⇥`, `⏎`, `⎋`), bracket keys (`]`, `[`) preserved as ASCII.
-- Width handling: four-tier predicate-over-output cascade with display-cell-aware truncation, tier 4 guaranteeing top-edge integrity down to width 2.
-- Render integrity: per-row SGR reset injection on viewport output; resize repaint every tick with no debounce; no special handling for scroll, bootstrap interaction, or page-state transitions.
-- Code shape: new `composeChromeLine(width int, …) string` pure function replaces existing `chromeLine()` method; `previewChromeHeight = 1` constant renamed to `previewFrameOverhead = 2`; `NewPreviewModel` takes `width, height` as constructor parameters.
-- Tests: pure-function unit tests + `Update + View` integration with existing mock seams; cascade-tier table-driven sub-test covering widths 200, 60, 40, 25, 15.
-- Robustness: chrome stays 1 row at all widths ≥ 2 (cascade invariant); degenerate widths below 2 return empty chrome and rely on lipgloss's own clipping.
-
-Confidence to proceed to specification: high. The discussion has produced a decision-grade artifact; spec digests rather than designs.
+L1:a80f3874:QpmmjgtPjHaymtS16vXa4KHIxgdzHeomY10MRnc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:bECeQxiCAPbafUf_Hw_76zg9HR2wsJzdVAgSP6eR_M_CrrggGa3AfBAbh_CoXl6BYhAYL5nJH6vJ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AGHdzdtl3Pc5ElefAmm1_XAAP1P8z_z7DGdc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dAvFp7sPGLjaX3oZ8AuGt5utOGGcNldZBF75m82VRZfaY9PRR6oUkgHToVbds0Qgx5HyHbxoXnTuUQOeNJVeRoYtEahquGQh2fjbCeAOu44sm3iP9mwA8cvnUL3n2nOkfkhL9NiYCmhLIJvAh7uHeA4ezWzFUE5zf5hIs-Nf7t6OC8LqZdLv31lvzIItmtb6Y4uBuVcwJZZctE9ctWno8q6wnZqBaLxBYE24uvEm_i-OTpXZJXiMVxdvCdvHXRn7_a87192vxOO7jntth266SjflZQ0apCyPVgcgZGz5BVvlQEsv0-2Zjv18SSf0dLq2ibDy4e4LmVasVYX00tvqoatBKUfH2va9IDLKqr_7UhMiKrEltZo2e7VtjZt2bI25Z6RjQYAfmPiXZLZxnAiD4g0UOW6H3V0m9DDFDkXor3OELDgo4GRc_Jc26rpqy5SexyS3N0zVNDbCbTGTXNZNI7yBHKHiBiNsM5I76G9YdA8HH85lC-y2rxMbHf8-1yv0413QV8Quf_wFVzCTVLbv4Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cedwQy4kVzLNIQrF-dj1oDjveRVBTQH283T67uPjLK3Vs5YWRzWjdQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1xuJZ7IWorIJVHPOztcWN1T_gv-LiaStZzRW3MYhhQouzuStOV0PhWWMhG-PupqFrJrRA_Muz-Q21HWKuziKO9bzUDuBeY6-Pde2Nvx1-RcAj2e4Izmdyre4EWG6eoBbp6LSRe2fFOR_gMitTFsWJTEujdvo6jEIpHsErEhIZI_X0Sme2xgiII1L-G--dQs2L1L6PXAbQ7t7OXoNRRPWP8YnbV6qjx5btD405_OZQvk_XbEiCeU592PftxOKT7EH7CiT2IEfKImrRlU67A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9m7UTM8gSQ502TSlKgLTTDwun0A2FDvwsQHqposMuYi1ZV7TD9WxT4vUuFayFf6K3AhIrRzh8-3MCmHXp-HeWqjO4ji3AbMq9Vqn_cHPrm_dpaHPFRRrKWWSfZmA68HNZx8eLjNkCES3ku6lag9DTem7bAoC9A1rPFOUPaYY6RUP5K-_WQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UWauqIb51OUX4j8YHqgNSAdzex09nBsVOtivn_a1LAiIKBQYp8b-kXFWeYKn0yOyONXC0F0axdfmYpqyjwy0adkKMPHH
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZttaC4ByjH2PieGfsd8mLnwbfRVN_LBue_FKkAlS63BemEW4mP353lK35LSVq4XHAG_lLxG7q7YqF84nQZYNFXaVUfV4-RVBwTKZbw5jzytWfzCKdbeAW5uCspvDIuDkWuC3mv6oTNs1Bww3YWU9ga6tzfgB77veQgmf-bl_1EQZtTlWdvGSwZd6UvaRe6-4OYWTb2WI2z5sKBCXn0Mwbw-BWVIcT_IY2R0WnEF_ffavO0M5sgl0XpRj9_g_5cmlHVPybSvCfr__emz_ugojBP8KtWukS8YfYoM
+L1:a80f3874:yJS5jJ64eamiaIWeDSNUwVZs3vjwlZWnczaUj4aINgC8a7md4kjICSszux_d_zesSECEullXsobjSy3haTLJvqLgdEVeUsziqADwwO8IGf7FvGAGeZnOn_boXfAoTZoopUCdxJb4M8qt-4Rp574zmtGqCSOHtoF35rIP66PyOXbAVklC6OBweQxBCJoWp8RVniB1F8yTQf_B
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qFgl1pNL9ChpZ17IQWHPYuP5vTtebAqaJ2-PLz38pT7j4OLOjNXCIcpVfj9c4ESNHcWYGj6-jvJ4QP9prNuE-uf0CK8Wm0yYUCZm0PInY2voDj59nnsIVuvyn2ofzMvjL-VVupVfPLG9Cp__18V4KkDVQimg_VPFeg31D5Uvw8nstEqQt0DstWM_y_QZWUih8PUtW8OippDBZUMXS4XRYow0jvtcDZBl_JDGqqw3jXZUJ23hdiVqlZ1GbEny7mNJON4fwY6QYkVW5dEuMWrLklWaFDMz0gu4T1TxWgMYm5pAXZEHVhy_Ry5U7aDbPJOehVFxQzytfNf2M4YCJmo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SEO1rC6EHdk2wdxGxNHll2a7aLqRggpYx9Mx7xi7S-_PNg0Z3cqn
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZMFbuk3NHhrw8qFi2y7ztVipz3KAblhBxhfVtsj9b6RvwhgVlizUCHqbkOjOUH-LTI87hbk5A30cgg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:sVQkMGO4zf_lPKBbwIdg18w0Bei5X7DjS9hMnGIVnnBxmYrEb8jZrGPa1ouGGjlQ6NvP2jw08uWqDe5iDYdsImcwNa2cBfnJSVaxiytohQluI5G0mrv7X4Gm3WAvxCBIosAFiPEsWSy-IP4Y6rNd0QWXbfmZk9Dj3ht7tD1nFg_KDVzM4D-pnxm_bGDcJdwSjEmPg431U7BsrL53e32DL_Z1_TeQxCB98Y_ZAsX3vqopGYqGhXdGE4sbb03FaMzlxiO5-9KV4YCMyNDZzNNSZl24XsqWXU6N2H-63y78rkZh
+L1:a80f3874:G8fUMLm3aEAaRx2RCnIGbCGF1j2Fuhkb_F8LcfMV_QBQB2bNB96fr9HGnZD8iWGNUHL_U2ENtoG32kdAutYnrprqvUi0YAimUAaKXCnB8vSw7Fwl7lqjUz3Rw9E3GW6iHiGklRRYd5lIeiNrmh5oXDfz35gP3vcrxq-PBIkC595AKRFkfWXS3xEAuMXLKWiXoew4vHkfOZKEas0-a8iMHa484b7fliYzkAJiSNnQhwOHfX7kNqDwrSYjx6w_Bd1jvOvGB3BCCOlHavKl7UbFvNXgK5UPQYTPaA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kkZpn_H6dq2aIndJ6g8qRFQBRIfWM1iQXY2fksZTO7IqabH_kb4lKp8CsUwiQrHEkpQoonSeRpoZLWky0DB_i6p3qLsM9LLqj3jj2ExWOctA9Sw2SfkQ1T0SIa2Y9UMYwtyydNrKa8xIejalkl8B2Wk7d0D7oqn8z6bJ1jxaZT4uCGZQY5Kgqlhz3gbRW0hg8RxXNp0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8iVj02MlohqLXd3iu7VcdVU3r2RNNAr8yyOMk5RS1uOHu4rKDpmkyyKc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:PVWKMki0eMYKV_fU50YoFZgoxd5v_2CgXAgar3kyljiOabCWnWiWsBsszmXZ-8lZ3k3wVoL7rGi7K7EkR3yzZAM1yATNr2GYT_5XnhGMGa50pB90O5v2XrmBDBxpYIPmF9_l8RgZ_FpehMmiNZN5FImf2DhcEwXzcIneUSzYBhfrWEIN-DM5-xJujq6ipAnRuF_Wyw9MFSEsPESemRIMQ4-qa29GcK8tLJc
+L1:a80f3874:I_e7BvEr2x7j7lR0XHmwU7o_JwgmA0OEqfR7MxCk5N-5enwUchHdMCp8jj758rvh2JKKV_eKRFzMUVc77iqF64rFQujhpaEOe3A4bkYdI8fRsjetfUDX3Ia6_RXcgYPQypUaaxpyrYW1WqrFrRRrTZFRA0bW1A
+L1:a80f3874:mDloVjfUaaXlv9BeH03q3rrC99ABmDncARBY0Wq7NaOXh50RUGtnAV5J432DeVfuGAjQ91040yeqHE33SA7TEXy-JAt7TJwN-xwgOQ8p9n15IREIvjVj8IVHAKlxiYXlqnC9byB_EerKWTx6AqLvFOHDyrVQ9DzxV6x-ItHRdaPiG3Pib7_DlPs
+L1:a80f3874:drQTSD31ttqoojiexNyF3baXutvnUeDBXh8cg1tVNb3DFQbGC0C8jscvRuq_95C8x9Eli76mPyhky4rUUuViYN7_X9wY2HGvUngBfT-De2lsFTWt526UPEaz6mQ-Oa2DUMEbFfm1YJxGhmY6jLaT64NYqOzdRkcB76kMEs9TlYk408C9zkQLTNSon7mYTsuJSbD64M3R5mpfKANhbF8oLFxTCxFQZYtwaBBkw16YDlq77y3gjqXEC3ihokxM8pHTbC9v6Y-6oOyY1Inspwxx-w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UXUxXb45HwRFqF98WFipd3-40tXmFuufw1cJCBUEtl2FCRE9I0VW0aYdTCY9Xg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:90WgtNVBTvpJoUtKHSU70AigIDZfkxLX1ny0fPh3DB24kmHFEEWXu2PmB09JXIYpfMJQKwaVmQj2-GJWaq34dALm7CFEop8PLwfctVNH8PCGEAgvfMT88FfmPQJmnWgcB2nm_sekKFo6hvqpP_qDGm4CYMCrfy0onYxHJsYGupDn4oexr579umomhe8vs9lK_DKTXV0b0jWrU0Jv0XGUO0LhPMP9Hjqd1fw3HqWQUji5aCuMWKSkpd8cfTV7Arl8z5KdTpM8r-jfNKlNjitJ73us98ermv3r5lEvdVyzlccsEoay
+L1:a80f3874:wJVc47mUHVmbJHvhxCm1y_HMgdh1b7fYCiog-VG2j6TOl3__yZ5zE17c9UpHdl4tNxnxLib-zmt8SYacTBST7tuAS0K-t7ru-5IAmxTfkj30ENuFnAT0CdgXvSIYe9lhST15aaxPFQgdw7XAEHrAfbiJPRM7I-FN0Vck-1blb0DdsOmM2x4u55M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_CPkTLlVEAUe_lJUTMobj9k3KCaihycNQNO6uqH8Ag
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:W5aYj75osZxbCrmGAuzflCY2MdXRY_zdMmlJyonDAuuC3OfeEbLEUnF1VZl31dk62wjYgXk_3011rKPv_WmtV8bLJudjdkCi2jeC_1bE20HbGJSjIAoVj1_DZM9cfNkUTlyT3xX-sVlzbFk
+L1:a80f3874:QkePXVaJcrnMdDVJMB7EulNXzLsRAm3CsT-mMVv7Izew8dSQ_Kc_q4w1chaFoA2nDd3fr4ZtC0ioAU3tFQZIWkunzafg0cFdc5cd5jGjiKkpqzY
+L1:a80f3874:41q-Cjik-aCl5yazR8XZOrPSNGCSGVA7sG3V7ii88090tEtlenhk84jCHLGDiK-bQ92UnabCouPr1tWhnIdEbzZIvkAf07v7DNqkxtOETkP8Sf-t_V-fp-j6-q1Sqv8Ud89FSGBWeOQrRg
+L1:a80f3874:RjJSkBanP9nOMAGRIMx7qjn4aoW_Ore9YJbwGrZbXDUzGybLaxzlXhef8mJn-MN_ajRB6z_Rc1ywKVpkr8apMOL8RDIBQwCfluCoCl9n
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ps5OLxO5T-SEj_sfKwmDFXrj7Q9mI826frap0mKEszswWQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:egHZTcXmNmv7m3TinjFmxh0j-6v3davFn9xT
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SNEvCZmbnei9Y9pRDY4YATb3bFGdKA6SAMMPRtEmI6igWVutQ5B9mWUhp6y48GHC4WOns0l3bj8UZbW5yBrTtow
+L1:a80f3874:VJbqaT2B1dGEQHbiyVj6IprMuza_gmtKnRvK-yrA5KyMY3wOTDJtOlHlXzNB6C97WTp3ba9IYuLD6MZI
+L1:a80f3874:mGQGu237ECvfZV01d6XazaGZHDc4-siZT4b292DhVd_696hN8p8eKflI5zVl9xKDvatkCbl24elR5pLCPDEGIQ
+L1:a80f3874:HBOav79F0ZKTBqD36zXJ6AObHK2gMAy0BCPpSEXj6ZLb4V-WBpuIpxwQ7LUEv5HJeXidbzko4T7QRBSEagUYZEi3STKdeLrtDoQh8g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:joSEKIoJiGBAtZ_VPQRQ_GGZdl8qhPan
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HfreNmncSNQFc5gakd-obdLPifnSm1j72V7UlTNKbUAsh_uAT_cARaYFlyfRBca3v3v5pecRFoEFtcDueLpMgkLpaKpd
+L1:a80f3874:6sshT2aMJW8UCPa40Mr_ysgLaQLfCWq2uZYegUjTrkxxWpG3I9VU0a_ei08EawmVQ8B2IWI9HuA
+L1:a80f3874:Y9rbPPd2NBSi_tCZLpik0Vle_ILnMtiK9hZWxq4UjjhsdRi-AL5N0XN_PBVCr9IXVKgwNaS0-wtU
+L1:a80f3874:pqtc5M0-jGIuMEUfz_2SfW4spo8TMW9mKDRCkwzkj_wI2dDzwFXPEJbPoqRbLCEvufhylxHlWMXbh1I
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4ar3O7mmvaKlI09Gkycruc3gpbdAC3ChTOqH_pBWOhw0i8hU5oTcQFqW-YJSpw
+L1:a80f3874:EJIb3X7TQZX_C4r0YStZRsfhB1yrg_wxWe8Y543BrLqXIgv1w90RzO2WlnmXiWROy5JUdTjE07NTIfcM3LWzIR2MLTSAvIhxhjNB7v-64KoxEpBE3PeVpNITEA
+L1:a80f3874:eltk-_xXfKb_QEThzNzCckYTUOS7mZgb3NeX3JRPWu9ZNujs8Msenv_kn4mEMsnddzt7ltsQXS1UYztoyy2hxEQimzcAE4LismeLi-6RR8M9qXBreOj1
+L1:a80f3874:zpNy9Gh9DcojWvK0YWvi9jQnkNF94THM_UQloHnaSk0c9pzaKs2wFd8IRnVLbM2hiVGvoL6BPwWEHjF6aLVCdohpkSExBe_NVEI9UmzxjPfj
+L1:a80f3874:_Pj8IxmkWZnZJoXKAQlRNlBL2jkUH0yJah36mI6P0vTegK47i_uznxkISJW2FuUmb_HGYWewBtcJHQ-0usaJA58mCHmfuYxhdCH7D5VKVaIfdE8AoFxr9GODb16V-PscCNRBGHjiMQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eqRNvp92099cazyweQ_mpju_xENaaNKkcUf6azaKqerr3Mg3J75IfsnXlYelLdGXCSnuiKmoeuDHoOTX1nyUYOUbr4E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1uuUORYtr8_VXiLyt0zf_BXvItSARqQOyXBmlUdfUe7sUBzkLERjxm-zUuUeQ9BtC6pngleSm0Hs6J_o9N6IoHnOW-87w2JE
+L1:a80f3874:ednPmDrdXtFYLOLp6YcDj13yevBNFc5RdG5G8tgj-OSddpSn3DOdblH941VdJUYOaRkOTPiYpWE8sVG4jAQVLB2r7ShmV6DQO7T5rrh_YZiExLQ6Bw
+L1:a80f3874:4AOfUP2uhGv4hHqfNAnKeo3_3u-qyxRBL0_KcVmBlngsI3-XpCArvYAOWOnLS1OFx34dEv_8GDc8tO6x3dXBYBiwhiDaaHf5S0N2tpi_JV1ydCFraw
+L1:a80f3874:h1mbvx88tHoUPnPEswYzDZPLr7J41x4WXnPTgjA5Objaxui0X6RkrzB8b6pwY-7A33JO5raceOkpA3eq-4Mwa85TicAHuLRt
+L1:a80f3874:LNdmyaVodbT9FHW2mANWh6Pk0Xmi1QTYXtfQ5ITR9kAfABNwyLn9BQWujKhN6qosrSFGVkCF6COAdDewciKybkTeaBDDmHDraswXXqUVP0k9mBjlNa3HjxkgjBOvEl_76DfVpUPp77v1882_A5G-h4t9OJxeFLM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lz1Qqt8zJJdQf29htPn3Xs2HlzGuh4QDnZ8rDYvapQWIDUhM0gmLhvILwnJkYAw4XNvHG62dhNA07G4tQ6Kujy-OYuMRrZLmBbvw8-vWF7WZkDqdkAXY7Z-f2DwqG9EUrpmTnZLeTME
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6FFLnbW7r6sWEaD9okkZGk8OJjlAwZXva1_3S5p3Qoj2YEJFkQEuMBRA9jqkf25ZPQfaTrHmgkBYsDxWg-0iow5m4Xb_T7OV_VNbgE8OHw44KqdRl3SxAEJxjsbuVBvdrVwq13uUSxM22P7eKhyq95duzk-x
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:opEq_FqZgJdAu-wARLo0K_Yl8aLZTYf7RXQaVmjwKbZpEQ3oaJLOITBBjeuD
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2vaKI1A9VKYspr4cG2__9njwyZDILxUw8LwTwg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:E7OH1em4CA_A9lxJD9K1BI-j9OM6W0fLfKuQ0b24VYVAZnsqMCcnno_UyZMFyvxLvQ3NpZaLxRRAQFlvXuvSLBQdMm5Lj5T-i1mi3oK-ZpzKKLY41-ig8GIDjXaynVQRlkBUfVQEFugvOUvA45qvvLkAVO7UWw-9vw6oG8vHvZAyiZPZFrgpUjOg54QxyjzikO2zXEh6cnL-yUQe3s4191-ZxAoUB9wKo4W8Othio19-vYWoQfP4tpAlB50TvuQnByrRCQsGLZcLKg-MVyM3e-icRx59O4k1Nuzatrkx6ujrx24vbZutjftRozAdclpKYjsfqJ2C2EDAKYIOtt23oSZqEnXBtbT8YBBv41-1Evgp0IVLHW5Teq1OKfhD5CfsNSEO1RudqPjcIw4vtL50FCPPz5TtHKCgZAKlOZAn9gsuBf8lM05HgjXuTm7mkOlwZ3AKhxbyxqrOb4FfhgrvTQv434UWdmv1SNdP0W74D7OkGnM3aUayPamjD6AWcOYUZKWhFg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:emoIkgPnw72dyTO6L4rSb_fREF1TCzOsJRGb8ylzas8rqHKsQ5We
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xMTzbbRFMtnFGABczEO_eKylJ-uzP5U9GF_QnQvSkQHZU0mYzQJU1EhzmeC4eXc8DYNY0YYHz1lH4VaLn47t-N98Cwwt8pS5EKn5
+L1:a80f3874:BwBsC3RhJC_YGWgzOSxfxpsbdwmAFsxOHsASkgM6sFigcfQafekI2bgBf2nQcEOxRfPIh76QV26a2bwhc-XFElqAvjEP1zp3N3BzX-shpnuQWRGq1gYHdHdJ7ct88q9y1dFwg0eU49CP_NHJYnWrzeNG3iPvDNhN3-jw
+L1:a80f3874:AAG64TKzqts4Nhyyi35y3s2dKVJ5Q7aba8U3TF8guUG4wQpqwfmeZZEmNpm_NJtzcD76S88vVOSzCu4Dhe2iuJQ6oOl6rGBenctRNyx7Xx7fWKu-YkKWJxUgZT73n4LRjAElg_vqHpMOfyZzCpBEEIq-k0IixNPb4cA7b833H8hQAmhyYeBWbjz4iR3m19iVLavikjkSJgHzwiVnEACdCvdY3jRnNAHGs-K2yGlOpmzn9tCyNASLP_XxIgUFXaUqVEVuRuv27O_FloR2GEKuW0tiwbcq6BUJRPeANa8bUA3TDf5YxkiYx8gxkPevyaYWlYjYfv8gVO91E6mWqyYdJlYQSsI77j8lqtNGRhyr98ZC7vAQdPOtMsjIIyePVkelnJMLfR-DfeEscl9nCyIfvR0QbLvrZIAeJHJDauAjLs8h9UJv3xWLpV0qu75XZiK_VvyiysL4T-1NpCO2q-0qWkoC4ryUVm2NgbFD1Ho-lbL0IEOE5YJSCTXAm3BD9cT9MUuPte0kqcdz4bl4RQ4OdSfJm81wBx0sHGkKByi0SIUHqYqMcUraqy4OHVtBRJi3c77YyhAUuS3_hhBBUr05zwX7scF9
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tro3I1XdZJcZW6YdkybdO-ocDNBjXCgZIH1P_Fw3QnXH1njT5sRHbAIlKeDM9lr4MHEssJ_VfvqMXJu1MzI8GqMuIaFcdSKYFQ
+L1:a80f3874:WXF9truvOARgVYAoI7nvuYtVNBzQiV2CG618wwH06fPvJvqJVX7F7vYrxs8ZQrPFptgepGmz3H2LFIGdCxuD-9B_G4XhHyCKYcQSBoXN7_cSdQ5lKyjQqlIaJHEuqlleaF3m4yen9EaJbH_zhhvt5dsqzV2lbZmQx6xv2ZvQYlPHdv04ObwGuurViXPZqZQVnPNtJdT_Ig-6qwMPNQjIODt7_22sD9HKe8F8FEcxVSAVlVHzjPta4adjFo03FwerKx__BMMyQsAXfVk2HqNVcgvxAnyg8Ow1FXY54dqWmy6FxrgELakJHrikpuAaWe7T_HcxpzAhOpOsgZHZ0X59Zj2yWk200y0K4ETBXPQqrSYlAZQeqgeW9PmJWVYu-V7LAZ090ZK-rLzeu3IgLAG2cAqANWegxyI2uQx0p1vr9NrA2WcA8sXkr7OcFUTg1kiJKQ
+L1:a80f3874:ehYswp4dw4_T62UIzsf3bsZrCsRYH3LY0oyOKvQe9B3b28r7cITmhfMmbkibSE91eIAA8rqOA0Q38pU8TWhqBDceA724dzRXO1p0iX77asWDRuAWh_zWajc-jsHs9CjEVfzU8VVI3rzs7ZA5V1IJz7RMlZFry9RznnwbamI7IjQXAz4wZ0vf0ACdudeHTsfwUebfT-uy6mYXrgUSAY-kP0M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4g8XOJLlibLC5VmpuSW_JDQYuqn4sodIJBNpVForktsI0EUkBK7Xn4FCkWkjPi3L-UNAyI7n
+L1:a80f3874:w4VvYdL9dsiuasCRGBi9HmkhJkhH3LJdgiujM9tzNKS357Tbimz8NJo644dDFA
+L1:a80f3874:tc5Nk-vg3JriIm4rS0TeEKwcjsqfBfpSqiy6-qa5IdOIU15YG_2q9cBBgpVNGGG6pBlIXS9hhMN1y9_cZ0mWJTkJMhp7dljgNzzigxBnFExVCS5RLvxEZkOm4edCD5IpFeBOY3Zy6UYi-G3IACaRFqyI8JXUb_BZ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BBWCR5qdV1wZqBE5r1mRWWbYF33MKGdFFN6yO0M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:w7lwUHXKgHXFJfYjEDIEosQed7ZYSLtDOieTzKV6QfbJGHwNQRLeSdXkcGz9m03y12mpTcliy-WyLJzitTcMbKiTMR5Shz67Kiq5s46dpzeRiJkd5Q0BV225LAPDR9LBtPtqGtN3Swaf
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_NNcAxCA0gaZtQt94VstUPLzqk9BdwZMfLKXOz9V3c9ufpC87m_IX5xBatzGSbhwSN4n75reUIrYmHN06lasT7VzMILMC5-UoGcUNcVbtOgQCWaddOyYnbi_7YpY4t85TZti3sO67dIOyR8p_20_hosKYncAF64fc54QaWwSSc-Lf8D4rbsafMGytDO6yVkJvkU3pMcL4g77FYWi6LI7fG7cbZkh_NTmXiiTlXz3Zj1qgE0Jk-y-FjcKC6GNv0iPYiM4ofmjnzecckh-UiTR5bT96DugXMuS81DivT1ganvbIbcluHSZ7ayuMEC0ARFKpR4FjEM4VjqfJ6j6wR7HqCMGWOQX2jg5xBdEls9ATuDGFf6Z5l5c3G5IV_kXJDtK0u-X88_Xb2EGM2yHd9v8DbZZIfMDTdax4ZHCROBsU0oyx0Otm1Un0HolGFM5GWdseqS3yiJVLY-VVdeNok5tsMdjfbXiQGbNLR5fTx_nZjBgjhOgEOng__z9pGCBel96ZEXkfdpMC5VscGeE0BdfJ54Aa3AETfn73xYpwEUZAiE11MVuujN-V5ccS63hpaQG8you1YWPnhKdPLh9ln55jRMykJtin5mfEGpnSUrrJ2eLz0lCFgz7DAO3gB9qZfZtjANT9iaVWABGTcjFk4VJjlnzJiBdencSBVsbuS1HUErJbg_uuebL4diDOYhigWaDhDOEu7BiYw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uhwd84AcJkfmUKHMScH1M9ayJb4PlvqOZXPGv2aBylXx
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:df3ZOCugmtyXWpLwF8iexR5-0teosgGOW41TmBNmSCXHyAPhop_cZVlKFWTxgQ9cArROOi5dMKepbyKilA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2vaKI1A9VKYspr4cG2__9njwyZDILxUw8LwTwg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GvHS_e_ZL1BmelPWg34hOfAhR7R2UZepxpAzno9atHWDp2Q97Co85PvctdhXpONaMerdQMU1zmA2-usEIja9JKHxFJ3MGaQXKekTDhwbwUY6434AFbsRmJNOb6tmwsPyAIuMQxrEvccFJJogEE6f4UESTUMtuCRuTRNhFgJE6CuGQupntg0yKqRYN7rx7w0OJ6zHWGtA1vWliPV98lI_8n6rISbe88GfLiL6rLwGJZNdrroKl6Mwv-Ul8jjIIFox-vnSo-fGrXh1-COotRVRcl3x9ekWtqDV79r0RBOIGf6iNnzIqOBivA3gAVdZpImnqjyPp-3J6McUEZKtju-lrThoKR9k64kAshUbSTmM4SWX288gmTCaKRaaqocdLIvMV_5XKAMHwGM5wx1umPfWdyI2ec06jPKNqGL3Ab9r8MXBiiGJKl4jGOK5QVAk3jsXSSvFXG7aik5S98ZdDbvoOSBiG9NPy3x-KnODuBhciXwjAJSZxPmEZgTYvJ2vpbPXR_ZrXN9PDy2TYOKBJPMXc8vbXgv1sYWwQyjugUb1mCn1ryVUS01ivHoMxIiKeznIzfvS33u_B5PhH7kfJstq1gzNTzr4outxtCxri2IZHy9i1IsUqswcALjynhBp6wrbhGKmwuvEjoVmj8wqtsCurpNwrZygkv98xZnfSzIYnpyzoIFZOyiuy2cF0sibUZ-aqLpV-y1A2jvVRCjnQfHk_S7go7-SrGVdzZfVXVOgHsUNY9EtTrUaJsRX1BV0LhgURwIEDEkfD6avTsxeFg9sbG_YVjd7fraqoreUGUwZeDrXAxZqQVZ8r5XCJfot97aj7_d-wzMV_VH7w1FpTayp4Qvg7CF28OoREseTt_Uss3HknQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:emoIkgPnw72dyTO6L4rSb_fREF1TCzOsJRGb8ylzas8rqHKsQ5We
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:T7QCzHjN-OhSdvhPcLY8bKkn4ye22NFsyS8ksb6B00AqjaCoNPc-al19dUNycKreNRgF8JJ6kDanhRCxinkYnb22rAQTpHv6d3g4KuPpH5R33dEoKVa9fh4RNURVzjM5cBA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hzQF74QuQ0gzLuG5lby6OHXaNRDs56ERiznNsC5Yul88aiyyFdYrCIRZ3CjrL7WsJwa4haETAyip9Kq1O09ErfSJM87OfWlQkUhNM5j_qLOG2PNXP7olIkOogjpq0PB91wjARMeIOIFwhmyCdk5F46bkNPNMa4XNJryppBMvxAdxYMSHHPrRP91EyUXOFLL7XgkhzACgP5w3dSOKytFZqmjQylxKzOnRLaqWsU8_gfLZ9hEaVoC7r637zzl-dT2no4BCnJCNAOxbuzscE0KzEry-gWksdwUg0CV52CqV-O47inWn5ohSdWh6pZDnahVW7iV3VwO3xB-amXXpy9gMqI8p6YRaANOVH8H9ISlr2fGtB5S6H_2UZ7j2nIos
+L1:a80f3874:NmXs9xBQiMneNOtx8y5HVzWrrTI3guLnHedVD_nUeiGeMnQztjLnf4LGjva8Doa63_7LDeQKUWTIBP62xCp040zroavK20zc2zYjk34AH4gdw2_JOeq8MxbsitVjZ8Tc095NjiCfGzjbmJmGP1dyu_EUfWBGevYvVZ8GMpDdWVJltYzYTZKd9wViW0eDaiGOOjTpHKYUGWo4pC4ZZzjX3qvm4muFB5WV4Pc7PBc3ProHsX-Tj5zboLO5SDb3fZFQ1pqNU8Ab3Uj1vFAAoodsS2w0I7Nf70dd7H_52FpsN75PjF7H6HIgta9JsQ7CViY32qiprAqM9-EaqqWOo0CWo9YjQFJVOc37n9I8u1aAXgyEnFQzu_pnqRInzRacOl0Q-L7gRQI8u9_gUSqyxe-Hy6rOod730JuN9nlkQGd0yJttJ-OCrxSiedeKXbSFc14aAn9wwLiX3o8E3Om9LoN1EJ_g-3ZRSfeiHJ8yvocd6oEH0K3ExxJIDIsaLAWmf7684HhkNZA4SxAUwHSPVGbpAbBfBFloz9fU582anLAbo9tHXkvSpEUI3g6S
+L1:a80f3874:mCPwC54ebfq3aQU7hZQuwIdp2LW3f2dim8sEXPuG-kucChnx0pFsRghJ6ria4fglYLlunfT4ogUScKq-UG5XBsA_aA-jinV43ehD0uOvXnOrsQhXbJ31Taf6VfUIdoZ7YKkvIWIeax7P_Vac1Bw8bXHHwRZhn-GkJjCdi0z0hf7KktMZZxMQ0eUJodj6iDFH8E3iVmT6E4u1VC9DCx77Dy5YzpsMZMLQllIi0XaZ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DN8V2yoC3jiVAKuiG0FUSGfbI-sa9X4F025qPzNryrngnAXyRrf90_L_wbktaZa5EtVvHpAvo18U2il3KOoGt8_H7MQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WBoGVy3FgPl9nIfr27y1AXJxVXFQVGqDIcVrsMSMid_Mo2DP-mFvFw8VZ6zmYDhlvdhILa1ZOWPP9umTOkoovE5F8pHihFr4RA74OpSSj4K9y8LC5UspPg
+L1:a80f3874:_JQ8i65pd8Yx-9Oa2Me0xvz2xXn6LgDRwP1Y7f4Lh5ilSQf2sppLxj1astZNKWy87U1ZHMd7GJBUtC7pv-ZVTRkHq9omZmCykwnMP_uxIdHZs6h3zraWHKA4H7TxHDiYshgfq94UHKZk975jFmb2HR8b_x3VKA-7enRfRUHkWjrcTIAkGgmXzcTnoF2VyKXGNO8GybyeShMmAhVcPA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:sRgNl5MI16N4Aadyw3KdLSGDoR6aIss2NQWB3A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0Rv_Em_biY3toLt0IICemPi3wKaiU8PncZ79QIziSZWvFyGxOEoPtSnTzLwWq3JRsfxvvejL1KZ5SXgDnEpB9gF2FuMtuhy8YfzTNEb4ngd0aS-Fg290Xsqk4_6XnPvKpiwVLDo9tvDBeuQcE0cMS6a5IuyQyH5gxIkLbzTzjbvIwMz7LMHGi4-ZLcVQe5QZ9F4_49GM1S4EIh1cCxMCKJD4eT2RJnHHs5vP5s6Sh-nddiAMiM1jrbLIREUK3Lr8pUpRYR5pz382F_jfcCp6-CAWG0xM11COoZ__wPnbHEBcDFoOKndzQL-N-uSa2pCm1PMzabgVutSDAJucIYRqWI8aKeZG1a_PtFqYkRN9G_1_4yXWCW-kGqRTRBmI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZEI-g9VurK2zFuzoavNLAV3DDbC76gSFQpysq0shPhFZbLUG6JIDiGQpCJJtCDZiNJDBmggFOkRVBz6vrCFYtAA_vPBvy_SuZRKJs8E8u1rOiqi7sdtNu4S_YKpI4FI0CcrpHHaycYe3pBs94oIceGduU1WdqBHjE1d0zs5oRt3c4zouUgHfDT5SCPAj0tXGeHfQy474Kl2pRShDGFGpJtvNwAPH2Pm7Sk5-_53yQg9I34TcT4T0TGJ-A23gbvo8hICfwiK6-d4J-kIErh3ZHeEaNZEiu-zycKx9PU-fEBYF7yAPCNvGFts2Dtf-0Jch3zHh9w6RoQZHsTyDgJzlVC9PZR6y4xDCVXLQVFmGX6iRArq1kLlfucD4CAM6N2xx5ekpR7VB1gRmL7sUzgBq9uvrrTtzDTbuwNnaz3ID1RRyC6hA9RoF2v1fQPrlenWGsqi7Dwv5mgcxw4jJHKoOeWhPtl3vnmAKEl43D43nCk8oG6ts8YO9jCmmLQCA4bo2hND9bGZ1LWYpKUcoufua6Uy-l9_yLIt34UKAw4VAT_DgWy2V5Ns8iSHa65gQj9-NOwWe2DNEo6EIaFaIIAFA7qSe2gBb16Qh0TmdLuC4HQL8Yj9mWwmz-x4i3RWXOuSHgF5s0pjL239yEunNOhHizWNaU1HaTp4MGJD0eRH-LNw0EsWKfZ_5ei6xEQQgK6Kgsgu4JCtz_m5B2_nn48LpSOIcabc6GzDAraWm6ljyU79G4eeVOhSL-A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KbszpaHpkDJgLoXsUFGMEV-R-MVMY9kq7C1iTs9OJqTqBOfGbJqkKAYCmgJtd6tqPk0KrKHoi_Ps6tDyAQM3k514AuU3C4q5RN-ONzPjNCcVc3I69zbSdZy8Q8h0HM8UOArZHk10aV8tfwlJM8XjO2iaNoyaZtAQOsArYCGD29xdpM1N67YBfc0eWZ33OHr7SEw1uU5b5yJY17P6F06--2BrdLyD4bSlu_FVk9m-TNYdA9aln8cz9ZYX1kNAWKHPTLUzCi7uGkbJ4uFwwP2D7GzdHTP0fLnDkAJ1KC6b4GDPyps_DcGSrj9yDCVIXoJSfYTX4TSR9jQMx8kXoHxBhhyP9K8_lVswml-UUBbvO0X2waj7yxoK5wJGBYdiiEVTQaqV1OlRzAGZi7GooKVF01ywr-ApbWTirTA0GNNzPo4d3SqORzbu
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BBWCR5qdV1wZqBE5r1mRWWbYF33MKGdFFN6yO0M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BD4wjxqKxRnq5_KMtZhJZKf8tYLxii0_noiiGrP5paIwgr3rDsWOdkncrRiDMpWF5B_oTCm27ABCMIe6O0_VGhfREZWVXRDOa92S-C9k_f-QYUr6foh3Bbh7o0QMOLSqosxxA6-53XK44iCqwxvUH1a4AzaYqhVQ65U0qp_2waE8w0qogS6odPpuDmMDfTPwdTSrnMAcvG7JfxNZuLF8NUUZprcv8DHq6xweet05XQnQiFifaAJ6vxImtRhpI5fwM8c5v_awcg6NhYbiHYl3HdQi_2ym0S91xLd3JQrNqae8a3POpY92ShW5zp1UeJR7ORejao_M_3UsZ9tHr590LfWc4e9k7ysPknT0NnVsoPUNudd4jZdkeMe7
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4-BYNLy4ngxXjYZTczcp0fPAMAwceN70twz9k1B7MNeqRfUVNrtryap1LzKQ49IuVOSVyRK-RVGmKA3ykBynOdccJZqiOK8x6QpD3ZE1IFwoIqs2Sz___WVg-oyXQxDoWckINF8ABAx3CWLZajYU_30dAUKx09w1fkbvBKZKNrrrpZuH1AtxmxqqkgIZxLGzQNZ1WGWpA6IHA2Qdn3Pn
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MIdmTtPmgPY2h_mE__GIGIWylhHBVJ5CP3s_byFZAeXGTkJWfc0J93M9vp3w1jBl4TCF6Kxma6wfMGbJOmVjB8_9NYasYegRprDJevsWZ-ncKB7wo7VpO4QkjwykNWDEryKzoCuQ_K1REqe0mmSyImzq5OOag7-VW9CYk7mb0e6ym808VWdt8eE
+L1:a80f3874:YvV9l0Lmf1MAv49vf2qR4pei-MTLjnfs5eHapkKbr7LlB3rHRV1x7US1hw4DlfjKeUONMi_smZpaZabQbiqfudiBorFEkXCkMQKDuvr1qgl85B9SXJGjCsLZvwyAj6yFzNR6n0_bnc7PgRCTO06zzC2yHsQ2JhLp8YyaU360HES708mwpAnbta-7BTSjzFrQzKXWpLE_CLbpDjeyVwuxfUyGwKETmYVX8DZyLoMf
+L1:a80f3874:9ifyM0-tcysaZ_VXbPD2M9d6P4hwoFfckfHBhOKwDovW1lnmcQJFsYnEOYFgvSD8ucNmpvalQ6slV2inlxIoNbNN9Yd0ePjTE6MguGcoJQ2KPJe4i-NZt8f5Qz1XSvpC1tA9Q7wbNuEBUOvz0Fkg_Vdnva9YsnW4V6IG-0ecDY3q8vcrKlN6ZW_N1q9c0502HkWJitQUiiQxZQKd9T6rewrU2lCly_fJ2H38KklqMUBpWk5-AChfeAzXMfOVGH4BpWkfLCnGbSBxnCoFZMxT2CQg_JPCCufnYiim33E6YY2f_-8dOOnUU7lCYqEGHpOaUKOJ5vqLpztU333oUxlHEp_Gkq7BZ84zjDvOQS4-mAUoQfUZhFfuZkCvSoD4ZmXns0B3I-AXuTc9d79MT7sAqrVhgRVgxSC2lf_PNgJ-YLTfl-FTg4mxd_mmIDan2KWwgYbEaAi8zXszjjRVdDfB3YyU6EKP_KLKUc0FfFPyWztEaSP7BdWy9jLuQRyLtWurwKlV3an2naFnEoQAYg_YKpySUuqc4ktMBuc9nihjauzqXbU-41cdgUVVsaDw7MDpXHDPZ9XZJH19f6PanzsHpQ81GP2U5lZXTHBjZc8O-7tyCHEcjYrjBeo2b2sWrFDy2kxrIb9CxiZWs-LKxVTUiAYQ-484XiuTdxwQVe8CR1NR16A0
+L1:a80f3874:W55_t3_ycjgHIdvjrffJTa1UsE_XHGReS5vqWTKTXeTxA0HE0gO2_nSzQ9ehqbeJr8nsPfeD-ilqKlSwy2Hkupj47hC_DZNQBUy9AwGf3SgCZ_FggutV-59ALdwTLKV9rF_ur8GFVpacP44hYE3aks1DOwFYwz_rz7y1Lk2jJEyHCqKwjP7g0h2U6XAHKU6zH1ZKRFEx1krfDBvY0ht0b5nMTiBT6gE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:B97O6smUAsBD_hgQLGQjoQ9ANyri24QcEkmYuG3EhokMbIS9160mBio5Quolgmj5eApGfQmQsWPzt7ZFAIe3baj-Cdq0t-ABxzLq2kUgxxY2HTsv8y6MP78UjLzgb69yGdlrh1aUWOuWq0IyuYnBlISfhlcdqP1W_6PV_aD8IrdtneowVOVebFR-4eGU89ks-f4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wFU5KlwNzbLwnQEWbhZzardIYde0zXvyAPrDlcc-IZ9ibM319sejqKTdUejl4og-OC3EUqJRHmE6rwdv_UwRB2uqueMrtifexPQWQwifRVmxIvYWEfNbcWLLwlkHig_PiMImXoDN_ipbj2Q1TuTWVF8h_O9P942KA5asBHXa6NbQuOmxbW_JWdG0gKOZvhX8pN4qPhcH3pY1T6E04243qgHGiGz7NF4_WcRKwYAhvIcmM6k9zuKHq-_w1-vlFYY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nYxQcqxXSAEcdGpK-g8Stv4jfZZDD5psAd2s7rebLe470731D4ktXZ4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:O2TMPKg6hEc9aYakrpVzeIX4s0-wHzeHJv7JhooYuSkVfXDS1-xX_MXX4gFEp7PFwr5CaJTWSylpKUd3RVm7tunqgMpI_SGOwnt3bO_vLhHFcId_RyPura2418eBIDMV0jORmbOpzUXZIkeTOMfSknQQ5d-JiKHeHufOjNlsuLfMj0YPEUneXvpMUY_NHa9-vs41Jdq90ZbZ2r_IFCN83kQkq33m13wyl9jNGLv6xVrF3duoyxS3JWXPCodP9Mo9wkEH4jO1-OqyDK6yLDkYwtKpPKofMsSyGXzzaDQcwApZEHc-LdLj3C9uU8V9aRM_CdwV-XhQ05kzM76Qi4QC2JRLjq8E56KPfz8a3FH4-9Y_pqXgXRxAay3y-DU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-XQ2rR96frBO4AUGfCgzF-Qyr97nvw8PKXzKwGvjOU6Ye5PbUA7zbU3f6mz_-mx6i-0bIACtMd9mju7cN_fInkBGbYvkp9k5l4l2YqT10ypsX494mqL-VgjQ1ntbJMO5aQV-u5nhnQ_vDt9Ig2ITt2GnihfFjmi_0-PKesl8p1f9nox2HtPTfJTz55Luy27R0TJ5Q_5bBSfQFYYij4Sc0ib1xiPl5ZpL9VEJWWumoOZZH3DfcnUYRbOMRXs1GRWNjeeuAXoDEIhRikyebmOGzGYdtq-zepj7PfnvXLXhT6D4Rf3-ic6lNdeA538zboFoVim3c3EZuLNMWOmF8pz9BIvwcd9nywTAqsWZlVvg0_faxrR7-ZQ4bvKHbr1__rIH4gXpjCMjM_LfQsKL1rAGQRSur61bHnnANqi-ePp_ryRpOA5zwpv1RBM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CrM1Jg6X41ByUz4a-4Qh5E4ceqEKaZPB89ZXXBSY9-DcGolSD2Uh1gEh2EiFtLVozSe7MNp4raD-_fl5ZoTj8WHTzaFMT3g-yGkGIIgxigRxKGdL5nyehSlTUnjCXnu2tw05UpUM2ZLpouXuEuSS3FF12LNIwt9mtw91ARu3cdgyU4VoNuyTi7KGkMh2-olFZ8elhMKnEyQUY9Wc6A_BCtPFqPtYUjxPINrneiScCzLUFPzpvXBQqi85FW8uNVCSPrtYXKkD4a45MwY7F2iP8i4LYtUBLZgEQ-Oyt3rfgsaJ0ZEmT2Pvr-2P-RG_koMpuOaTNfTytmc_Hheopf-tJUjW1hCmgZ_A7rNGSNSOOsEPi1cwps7wkwm_ZLAdsZ_TpwuTVy_XtX9Krx3fXmrjFBEsmJ7H2oxWqXvmBd-9d0YIx8KT-rB1Sg9BEIiXsJJ9ug
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZZbmunh-rbiEtHrbbmPHb6CEFCP_nmYYF4OQHRMBEvzlShHMSVXE9dLBL5DOkC6GLXezSl0-61OxbJT1xcyNkM0iAH4gwVaeIvVHALjext2D61E4UFlCKwRkPZvZO1bu
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dEGEx88lAilJ_qsQCzfut5HkDRcbYo21u7X3fZBTqXdkqmjicCTJvHvyJmWL
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SvKwqPUfME1SIvEUk27cxsRp7TbTqSJ73y6UgMz_37CK73w52c9QS_epcdIB7zBGuVUPKd1ie3CWhbxboFhku0ME9JzXGP0pnOsciw5cWHSgyIFo7x1ZQWf2uLStyl6Y6UDMLCJarr6X1p8M-4YxlBPsth7mLeyrqr7aRnwGXFjJd_XU1ohomIOUCc5y_j5ixWp2DJAEF4pPnjHlv99Nisu-XAYwsXzwtO104AMc30wLLWAlCUHCHfDuYGpxMMtwPA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zEp_n66VyYQI2wscV4R-vgEw9dt-8xwy5dUB8kL9F-n5oKEkavMykIO9c0Oc0jAPaKYfvyxyBbdKn5olUAhKPGpnrJxTp4A3XemcKrDx0qidBo1VMdNeAdXyeKzSXTIbEKFbBizP44PPLOcg16AruOqI93pkBkM6N56hR56vOF3ed_GcMJvV5o5TnJ6UhjhYylksdOOdRCqLiEWUpmSAp8qLVZFb
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qmVem0VpbwBhWfKo5kq0OpJ-LDlIUMTJxL8hCyFqB-_3PX3frMqFuTClKynQz4rqZL3s64814jT2RcXSilW0HUFDHW1fJwyPqRjLmj5kLBPiRMLXpoFf80yo9CfLHZYFZuu3K8eFHIQAondZh5PxPQw9FXaLRsjt8IF38iDpV0j_uqRAIifI-GNn-QCpJW65afTb-pa_2ZB85dWdAH3bu-6cPw2LzIrrIGl0lQXrfoTbr__pljaCR0Vv6zBmEyoUM0vXPRty9_k-PJlGziNFI7lXcm7sZf3WhDI
+L1:a80f3874:n_sp4B9y_A-c2aTV0ZruwlCk9ue6qPy-1ng8x_CeXe-8dQPh2Jg27Jk7jJE-r2xrD24D1SC3ctlwVyeXESFH84R_6oMiI-bkJm_Xb5T_CLoZnawDFvfWPGERTO5aGGhqFHrXyOhBWtqJ1smmiNj1_gg
+L1:a80f3874:ss4Tbi9jzAxzghZtllEug7rM10cFIZZ9r_ngPHQHqGkEXNRGZfYwRzYk4Y0R2proQoArrvc4GhF5
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qpYJYqWXn9H-8f4rZyiRI3Go5H03Gb6oxtot4Y1Og9cmsVmeA8KZ13uanNnKR3y3aJO4w7m5NXRltmWlO5s8zIllWrxe5_nDfkTz8TOzZjkVLMAYljsXukybFXWrX9RcRPJQhqk4LDRYpkNa0HrlTpFXtO0qvJdnXSu-eRtjRHxMr1XdywcSGeOvUfmbBIbRjwa3Q719_9f-X2bybcgmhCX_9txY48g0BQ_INk9cWc_krojP4OZDGm_HvvPSh__CAzr04A_tlXUfOeeMj96dkXI9a_56WqXIq9wjlDm_hF1cQv0SI7SGc_pNOeo18Jd_30Rt8rQqZmB0wkFOXHvG5M3_23lRT31GrwSUfd_nkTh4iZarI2I4x4O1kwB03iSjepLFpJ7eYOOdzoSnPm13EWx3Kbuzn3I0taq6GUM5fIfNzHgK0g9R_Nklia6hu8MUo0Y-GDjBLfQYTmcU2g_Hnv7fIGM18FIkibCDXIKDTO8uaM5pNso8wmOB96XRsAAqiBLgs0hmd1CkHZn31_QRzL9YDCiAuoAb3nC-6aohPXZxYLk8SjIs6o1ucH-3fBCupCYYkiiynWp1dM0TnMV-BMQPtNCwX2RQzkiZ8zyCar0YLCHfHqgWdsHgmnd5THtm522tFSl2hgIYZIObE-owjpKjy5iu8Pm8MVi3PHTZOJBdyGbjtAfuNqXUaxSMCkCGQTFjUqRDgufC5RmDVxHeSnin7v3YZn9GeNytOqg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JIJUjphUsck3QUZhluPxP0yuv-xtPkJ3BONioeFLTE0RUbAaImbousiieM0_Gq8xG3Sg6-ODeYQELKKr1rT6OyGPo85wBwuUTdciolSreCgyunNw5J-zV8p06H4tus9kJ8DKzAaFTC8aTHrMkz5Rk9jUEpbYfpcv27GWEkYra_XTpHooj6psxhWPvCKZKLMmz_ewStboMnSGwqqZQSnwk7PF
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ERRFJE773YUbRPZvfAd-fd3foEGkdCw7681qKdtpcKAvFS3ioAdJs1Tr
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IP_xuFu89uWDSkIh7q3QUVNjRGy7JKEBl9Lw_9jc2BWCTt-tGoFhOVxvLw14F_sG4nfaSpzYB3DnrDIQIIhRlRCDJT845DIgkrB4LM1NE-fGemAwK-TjZ9YvpoFhB4b42x77F0XroidkVYwpCvBqomrYkRQ2HUhv7laNACVKAkNUFzPwalz3hHRXOmq9wKyb447Wvis_E9cZpM_o6Yqnk0x-xHDdkMigIe0CGleX1IFWqfwXTxMy2Rej3hxS_jfvKZX11SHTtgIpNYPN8kok0ZGqwRG3aiqPNc1GorKX_bqa6KRYkipTeX3bpFjB1s0leJxebV4ANggslLr_UEkO2Qny_O6MRnZhuIQec_pEWuiD8k33FCgXZdMiCpRYx9-oJVn4iEs6yv8sIpTsmVpyP5M4iboKvtFfpkz5neS8bVM1U7ZMAX9LPEoCOthsQGOYFNAgkiaAnQrlcKqP6PvgSiloQtCi2FQiV6S8YynbUOR1kntAoB63hisQHSd_sqgLELNoqlZSigzc5IESFPgc_7A-XmnKDqS7QtCdhRqkq-Lq9C6YXKZcvTu-A_gUH9hzyKu1B6banZ8OsnbWnqubLCwVx79A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wO9S8Woep8WIVols07L9szC7HOE5A5WhO53L4_BRaIiig2aW-_sg7IeXYB7a3ON1dz9MMbyp-WsRBUAh8rBEIKMDyU8BD7qUgYMLLusDzerk0AZDcGrKBkuaCT6f2tpCkou0NJ2pQwY7OOJEzU5F3cwyGoSufk1KzPQKLKuNVAXstMIwwngSCbNKaft0EucuyAw2dfp5IojwZfAYrT2OxOtrJn9QHilj7drw9cpzgLUJrrxeCIVVEcJbMf5nTLlGO1FABlhQDKhiZ1SZUeBYOdlRw2D-bDP4iHfvwvACBHExXWIBUyMZKGt5ewYgKzwHlZ3xNRLRqu5y3nCj1CLbUGPAul_y0b-ccu-mXztlyoe2eNGgRnBRdpFrhQ0miQrvp7EU5xmVFd_ZtNz1kkA4pphVLHCoU5ERGprzHzeJ58ICiZawJ23Ony6ekxidkU52koSvKdduC3gqaU-mhJYQdd69ro8AIbgITmndXQSQZB-kbpWqly7vyU-BSOEHV6gly9U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0tmGiLRgrXqHnOr0PO9H9D1IPohsPSxLGBFbG6W3tvSAvDt3MgiKKc36OxL5du4iQeHBdv5xrNAobjvHJoyWzrY-HehXSstQ4ZChsVKCeojAeXUvkruXrOVOCvhmi-iuQ7Wbq4dyNBY8-5LZzNrPzuj7NtGnABg6xy51QA8eorhsDeeGwaDdYz_kMnUNqIb_-UDIaV7uSCBS3ySxWwje3_LqNzsnsXtpv7kCnT0hkBTYC-Ne3HOsrs32sJqgHLK40eLSoSFWEw_OlYiiTBuUldYaYZtClg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:shkyG9UNpY5OoY57XZ18O8bfMU4ZtQybYfLA84kamewxNdJTLQ5DxsbC-7LuK9f4dfbYgOaBGCXv0c8OQ9XJ7uIeKo-yltxHVU0rbF4v69d96_Dt8Hf_tRNoO5AflEhsWQOMjTJDVng_NTPkOm0cBTNVxIXhChtKWWnyryENKnXVY5cPB4AQGpa1JP-toF-RE8QsOYT0u0shKbo3BN5pU9Zd-q2BjeO-oUw-oTd_ymj9uKb3NVbFhLErKfrYBXoDPH8AC5mN5Wv9F9QzpRjQS9mhrFOGkl4mmg9dELmjMwToKpA-cp1SEb-psj5GU_vu-i1jdRl3nfE7wJ3AdHLTgCcOAbXl8_ZOHljKKTwpjCexAZg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:znoAHQ6EjX95htLJcrhRjAB0MmCSWuuBj-H1ShuT5wGMPBgmOwXHJ4o6Sj5um50vGwswKq8u8F7gRYV1HSweOAB22DygfEh4P37yKVYptxJgHb3VC3Y8UHiaZ9iSXX8CNoAHrhgp6nF1-gCWUeNprlS_sBI_V95f9C1D1LbmRfubE6fScUTS4cZXFx4rXRPgsSJZT9Qt6sfhK5nzJBi7S94mos_0__2N7itIZLZtV54rqgClQkU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-qkdNKXjY3VYXx72Jdc-iiv0CmoqWTQy-WR2QH1Reaznsw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KRKePSuNjxVq_Iq45xIaMm3ykc0tcxFTWDHKqQlkHHaa5Wo1bsNbo1mUkTrUIvmBk7REpStRLaH6XWCLpTy05ohI0Hf6qnrlzW1XAFDtjffOn8L92vIY691BuavBliG9wK2je9bfFfWATaiw1j35DE193jWNudswSP8bt6rgTN248h0AA4bjDMam2gY5aahuv29WcCW0ozt4csmuO8XJt4qhgc8-JSK2VWdaqVmkqnb9oXSyP-fp9leYvxLLJ9K0Kq92jM7m_tOfUVb5DJSVeNs3FJlqumvkVTOHXnpNcWD94iDjzn4l8q6RkdZBTWkh39noGCkMWtC2G_GfyoGjfCxY5X35L-D-bt6oOdLV0qlTjS-_FdYMAo1uqIF2ngBG
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_neWeb0DrTr-qLMJSPWEXfhVZbo1qyQZow3a7BWKLmsNhmketBCOVzyZMpqbSdlrVGmJYMaOMIqqIN5a_hJh0dm1iNrU41TpfQZOrSHS9w5msJ05yEau6xKeV1UzM4RtlRB1Yqw8AJjJ6yMt9uVW4SSMPVl0BUqZ0MrkueVwD-XCUOKEwjWWvJJEHz0tXQytorO26U98CtbJyjFuvmpLh4d0f68Nj1K3H0HiaEs1ZQMqjjQ1ONKRvUcElaZAxrDKnYYUr-SoWGQVF0rCnnN4KF2slTnTvGY83ycdK7SWLs9eFDj4wdkyQO2LyYjCD8JahE_kY4Cwa_xzA2srbm8WiJDhPEF5bV8e8pYZwOP3WM1ZMk-0IAXu3JAmf1uGXuD9TEijPyGzyqzpj3fbkT8dRAuemZMokIa7GgB-9D-N1WUEuPS8Npj1WFJZLtlMTOyjleW2xdWTD7agC16r0Qf7ip1ut8dkZCI1DuV1Ow
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ApufQInjKLe5FeIFRbdC7lZkJiXdoF_XwBI0OazHl9vQzZJ-zb7l-goJ8UWM6G4V2aMYjdNIht45
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QPv-uUBmKCPTCwnBm6UaHji7too_GrjHKRXtl9BlrTARrhPQNQVZRN_wTdhAJ9Nfu8JgjXZ4ugtCBF5-sSK2EzWSNf2TZGRqtA4AsXI-ddiE5-EacQPR50PlaFcoFMSM1q99ej9yWG3qriyEL0P05Ldz6C7IjbbTZHpmYFUNWSroxp1wKw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Wlcdo-lXWKYnF4kR5sfWt_75GiFXPPqUwbPMp2eoS3tVcBgd-cJuO6lWw8VCtnAeLTtjZNaDyOXo7U0p75umI7LfY6EaAGRuyg1ViTksYLi9aysM06nYK3MTpQwK5RKyug7AWGmxx-qllIQiIPQQDNkzYGa36o9h7GuMDtDRpHVEqVC6YyFygOWhUUrENqOfm1KhpGFvD_ATHNWXH9z9qDSax-A94MRQPdU6K67IzIhIght2NQPAjc6JB-9eKvACvwIt99CU_p_l4FCC13nybtfN-bRKWgMd65VwW9Zrs0Sb5HDy1VRxHuqRMmbJbR7ipyC-nyM0psuY36knkNOrxh0QQUWuUfQ00KYYi_QAYunwdUXVXm5pc6QnO_O1bzELBuRimWVhM1bGxo0uDZZCTGWWw_nu8r3VejZtM2si37TcGb5cPFw0VVp-5EGF5xeWxQhYaNLoxSLpZtTfi26yS7qGDL4LeCRUY-n2JmFTuid68T3N7E4SvgvbYNC4F3al_1WnQO3aJglLtKMM0bTiq-GhZVVsdNIp4xCjQ84HmWNTCCjS0k4JT7H7Sg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jZ5h8R-A5bAYAymtu4vmHUGn5gH9iFaX6BnwuAurkuDJuiweOu35PSHFMZI-Y8NveuAeFaF6St37ikKPnUBQ3VPR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:L2bzjZiokjUTbJyTJwJN21D85lsgeOcCFOKzIPqJ9As82WJYtQbe__qrQbcIiJOqZqO8m4mLF2KSxTvXsa7ieV-heceyPR9izb3VB7HFLvnI3Jckg7t1Za4-jj70mJFalgZkf82ouBWf3-MieHAKKFMnFNLyEjwmqMFBUOMkgOa5Fl04nnJIIkcui9mW
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-C6ZDiWF-mgeQ5fV3PhnFdDX2qbqDHR5ZSKtFQxOGXkldKzWlbXjO3VgJgQZ8kyiIORkJqqx-DeC4XOnxLRDSPzqt58mb3dUf0h0hYRdrklfomF_0wtIkt2ah5f4Gy1kF6IGUjXzHKtYNcIJ_CD_1Bq6oNwB1wShaE--8xrqxlIej0dDWcIRgw30xmEOT11Bj--Ar0H5_6W7twm_UrNLpNyuljEostQkwfWUyy5ZMou0_eBL3IDv7fTAodaSxbgt7EDUuEHgbONMIKcGIdRm6dVTGZfx03ABI0zFYTi9LD-yxQI5ow1ePc1iW74dTrfblqXA6JoEeuxCNxvD3rtY0SftOvj2Fd7DeP-dDtE1E-m40jMlRaaz1WHZcLYSBJ1C
+L1:a80f3874:rsucRfBydl9FNuwEApcdye0uuUkdA12sF7LXrCMX4It1fLnE21bO13bEDEjzZvbbItqxx0-9iSv7JF_G1a0jpDgN_t9shMY6l94ixI9_xK_WBqAyKg7TtnOhRCH3BfAiEh2MWUg0TItfgGicV9LfbjCewtCX6EK0qQ0KdJePcKFpLWdF-Cqa2HZorspGqAe89O01LU7BCbfPyrAUOd2z_yBvFv2cXTCvpgXhJARED7J-CDXynxe_ZvevtqnQGobG8UwpMTNczPOp_N2yT1_r6vaPSJbWJZz36ZBI28SiGcGwNuw1q9U8eFVZlECubm1efoRjvIGqCqn3A5FyhWKuXT82OCSU0A6LhfDq5pBihQjUTuha6w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ps8EBH6T24lY3WQV1npqMeHjWaxmkEGrhQeFDQHkSZ2SXAlZQbEiq_4jFiOLm5VtObjnU7Gte8_bWsCHowk9a22_FfA4WL_C2VK759LR6PNqhodcj1kQAHphb1bAmIkv2sGlv2a7c4o9vUh0D1xRNbK0cALKeVzPypMiQi0QnbnH-EbKQYVbid7kaF7svQ9AtcoxXlunF7-YAAbLFL73hyn3TRVnH6cjFtVBZLb_vTC98oaOIrXudTIw672mGOXgCOH2cNpat1EOA2KtMLhRsanZL27_UwiftngHzL6xHo6Ldua43VYaz_Y-2OPd3w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6BXBh7OU1Ud8oTTR4NRIgliINAx6tKLHVVV_T92JBsQsHw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UiASXOkl8blsxyoyLFd74W_Eb4O_lozcPkI3eHhXVciL-vqNf42hsU0kCyRHS0US6l5jatiMsf7lnWLBkp1F2da73e4EU43oCMafwYSa-uEpwa1WAE4F4k1rvKNCg6nAohoVlNv7RVJsBeLH07GPB48MoyXDkWp9bk7jFDpZeXz6txps_oD6-m7Sw8Upd8RlconWJ8wpgjLiWcbv89_a4mrEPYo3lgtGE355Fy66Zjo8fDik_5iSru-LelV1c7MWG0fkpy7n9D06hcTF6oCQAdGJw9FeOGJnUb0v-J9yl1XCYd3R8RP1OWoAT9q0xbLdbZNoZMl-r1Dpvrk1W2HKwj9M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oCSPU6cJjberdCnRYLb_oFK6AupZbkOYHSyS1l6o7f6_CWBo_rPLiLwM42ypQq1CfovAJhOJxLBWMxYHQjauIK34yatqIz8R8CqVpcg1lA-XMG3YV648glzItHWIPwJQzrCLOJ4ng2G-qv8UTAY1H1BRDyt9dc60nrjyYYEHEZwO3xWyCsQsXmk9jSlBUnCkojrKtWIiNQ9AF_KIojEtzJvHez8fcGseJ3tVldumDAH2ziEl7Llboqe5Cm8G_36RT7j1somD18GG4Y1Cp-kmUMdehbUGVr214tP5XzYrHDTRqGxY_QKMi1YsleCyU1BsPls
+L1:a80f3874:v-4O3vxHYhgCRcD9vIQj0AImAwenzLkPSmIlP03Qx9Um0Q-HH3e0fe4F6omnhFDnhZtBmSrSUOmtCOeqLwTKQv93KOUaKEII07Cvj5wgVm-F-HFDkJgXVzcO-dU0E69jNskTx7VvOImxJCpeeR1tnimo-L7KTyk9XTaunERhiFFksFB8ybOLAFdh9J5xNwO5fvHnry39af76fDdxrpxVoUvslGQMCa4uMfwbutuTO9RT8HYhuooVvmIFvdSNJLi0m6Uq0Y9wncjYNhMUhrCe
+L1:a80f3874:84fDdd88IDQ3_PbHhlcME5K39Tz0UWIY_HUE8RkzxW1xCOkC4316Bb6hggtVkmzz64nPovZMUcDHWQaDG1097aRJhpOXd8Siuu-MViR7ZlEyVQhDqo-aqLdoKf9a0NFkBRLa49cH7kBCkv-U7z8Lbd4Aj2Gt1MdX8V4Lsz5I4SdOwQYf4Wr01cHm1RwObgBjNUCA4RYOJmUkNEu-GEiIk_5LB0DN1GIyoAs7cGZwtMA
+L1:a80f3874:Riiy55VJBVcUz_-9j2jLRQLb4jc2mX_d8icQ74dK5gJ-MkDVDzTaNDg2Ez_dani2UJq31nt4s0ZYkf66rJFrDi8HKmZ2Hxz4-2gjD8Srye7qfs1ieZTfKB4aKxZUxQcBXwg7o-l2U-NS9kOXi0_nTcVoEKu_kBTbXoHYmPO-46Sv5LNfnX-JYuomjmTMsCYMykbehwRGgNYO5DOZTj6eXoprWoYzMAhTPgMcdRbgOBXUyPVx8nM4sfU1prCUezHguIFLl_StAX7cDC7oPyQPq1lEvLxgFlsNjz4CSjP7k-do6ZkqMQCvuS4MQjXCs7wcuj-qsvUFTHK2OimpHWyKTpfIObl8y56-K0-hzaXo4bzwGZo8kfN5gDz00UinjXwe5de3vkc
+L1:a80f3874:ILsSs9xHRTtWodH_ysAMJ59TewCQ7wZLj73oGRdity_u4n4Ihwc_qvUSQq_VBrM7OaEWEJDqwrsweISkH4KSurB_lha1xKv3Xp0HUqL4a7XrXsE959Rh-kG8dZmXpONKgGHb-E1SKhcmVHqtWt3HKtf957JPX-L0i0utI8Y7ukt7uJOaHwirF6uRkuRpgxcIoPJa7xfVEiCg7HJ_fmuGZJ0gYZ4QbVF1cRKjJ85XhbMyasYoU9z_Owno_dCztXV2L04OBTxTNqKRywvXAXCEVuFqYrWwRQbs-ktVXKx0CnGKX-jrlN5paZTZTzoYMquqw1Myzn5uWQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YrWqUY-1LcBZ3k_eDltmi8hDmAJGEXzy8pWK8guOszAiNGXM7xr3bpYAtn4ixWxISjvIwrnC4fAhg2HiRvT9iFwTsn-08LY9guFxsWaTO_KKeM491UqAzy6m2VHh9p6ExgHv_OIpm9GZjZEQbO_75N3tFGx7boOXhQULcklFUt9JoplFNTz7PKjDkdiYw-8206ADYrMoDgiUc8biryK4gBU0vLduHDgQLf7YH1ek42gc0FW5IXEg6uwpAMfva2GepGA48EKrTkoXCTZholMI0075rXc72xr-mrSRyB7G0_PIJW6VjJe5ne5LH6roYSjzNoBd3bBYVcnUmVb4v8l519D8G9T1c-0gy5dnG7AcGleTZRjOtMEGGnmTPmKu93YD-7zVfKyITWdpMZ8RWaiAxkJdKriUlpWilnVVChHvnSzTAGsTDk_f_sotE1fvm0Bz_EVehDtEUMVM_Jew9tsYlvYc63pufK_Npvf3njWxUsPdKfkqPCrM4128yboNd_O0vvdfeZy3QlGHACKR4h55r5qqp2c1AMTUeDRqTFhNmHH1BsSsjv--LEskvDuYLT4ayBJL9uClgIG3zy6n5F08Khn9wPMwImnqiSUdh5TCv_15aPxtWVDnf5vFtlFbvtdvTBt1tlbEGE8bxx_BMqktbquj90zgpzPmKxGJ013_g-pO7350tB83C62R7tDyhaMg63AN
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8kFv39H0wo3vOcuKK6clbIqG_Da7zmxyfEJxlxryPtJgDMVtlVu1PQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KKnk-DuQ5ZTUXk64yBHaIfn4ujbOo4BS424p7AnY-UKBOrsWVj1HagqsmvboZTYttG8CJ3g3YkcApQSgMEDVogYBtXekexDSlO_ecTl3eJikaWq4CDtBwzEToW_FcI7cBg_QIJZ_Pd-Zf6L5HgsB-vWHLg3Ga37AgWf_J-_pVjfl2s0wof3ANloc4TLYFb1M53VVZ-Dx2K7VONp36-EII7e08Pt4O7bfMPieTPNp1m0oe3ae_jTMM7J5Axl3QebAJdPChkjItW7_MFIvnG3NWXdq6HqTZjUqrY8XOROlOQdQcMxWbZ9bOssQkgfRnuguCCNaTjsCKx-47aAPiUk7Vd2xrB1oEvw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:C9RAG3aU0bf2nP8QaJRrCRTwOKH_p3CSOm7hxxz5fYxp2n2lYf5ZffvvPGOtqUoK5ZBdd36_UrF5JuFcEGFoyewgJ5lBb99Kfn19GKDuTGUnNaEvINrmlqeXPTScj6WZoxuStphifX443lHf-K30kjyZfM7B8xuEoB0HSIvr
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2g7CFudZKk_gJsfi8VfdOreQmq8ECjRA7G1nWG5CvB2P0-_F5W47c2VV5HU-XoXMnKxCJPZTLuFVNfPF9DmeOkl1vO2J2Sl6vd-QkYZ5R13V-T41UBGDlYCINYLLexCsr2efWad-MkP4VCjPsX4ukHrgBd_AbVCKkTPC95TSaBlPQXlTnM97ZRIHGcuhztMb_TEvwksiwyyvX5GRqYWGAHaj3RXBWtwaHgYZhbmUqKgD1qRmK9SFbAc6BdHK57rCGS-fVqAKgU7hPc1ywXaV-o6mBtjdRrAvJmo93ZUSZaS6g85UE491wToXa41NdUaWKLUObqkoBoVO32O1789wcAM2YCOsi4UgyzcUmFX5k27Na31GKsl3Iyxu_U2fl47a-Tkml_OHE58AceSDljDhPXt-wKIil_y-iKK6FLzBTJMeyi8eMbVmzKoCwzrvEUfd-K5oJtKG5zQ_Hd_ehZPCy36v3X3xb_i7hpV5x0KV-3gLZNZfuXTcYDbc1FXdYOTZZhBjg3lkfKs0bl19lHpac2r6lWrASwUU0VGwDvYiO6KjivvHGhB20CKwtasvc9itl-cvyLNUjzVgSRawH3OOR_MdI2S-f0fPXULC1Zzum6JQvw6-MZznCoj3Yq_60zF8-cAUJtsIAU6d5GAtQCCj35OddaQg_DtzbMmyMzKj5P2wKfzy4XHqDpxSDXbZQwnyjR1a9BoR75qltzRghfJa7_O9oM2dqyepQrHmjXqfw7jAeNZ7bzXT4deRG3GsUW9RVOuy_MdMR5fCYNlsiKHZAEULPvXX9rdHWw-GwK4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uhwd84AcJkfmUKHMScH1M9ayJb4PlvqOZXPGv2aBylXx
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:L6Q-rK3UtT41TVbJASPNCCQMeNFzyq0iMLNtX1KZgMI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2vaKI1A9VKYspr4cG2__9njwyZDILxUw8LwTwg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SgKEQcNWCwG6WVxZey8-zzHh7JpuAkUSA0l5ajkkReZx-IRy_jXDRTtZ-8FBas2jOJAU7P9yTU5G3ayYQYq0RvCR-PVRTKWCEUtQAvsk4blr7HtMMjnGUB540U6Yf7NtsxmMr0oYLvM-utSkVXlScG5ZScLKvJ-tDS3N8ZI1a_Bre_2Rv3SEocDQDSqhtAypbvk_fJmTvWeyD0gsJD-BK38qZbC1OoZ-rZriiIKiWL63ILgyFTyA3tInjcJtmQvtbZI2HUuctdGval2Y7DVJWsIAGXR7ZUYScEzCeiNCOkDdjuhZJ57GwM0g_dziQppWyTUHoDyOA87KIV435SEex0rIRZSNq1UzAbhgfbbx6K2XAsa1sVDALwJSQNOzWXsj_2nvcSDSG5LB1ElcCHMahv-TdyKi2UaYU-yf3xP52A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BBWCR5qdV1wZqBE5r1mRWWbYF33MKGdFFN6yO0M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:w8E-10i4MUG4ObhLjmEzxv1IHVIK8z0q0_zCEdw2TX7CD9UiLA7JkSv5fgdrVLYwOdgoAPYDfKpzPUwe24CfhM4gDgGH7hjXMeSklTGamChxgVXe41SoEw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6_mixTeJgvGAUPuuieIEtwiKmj68XUVOTsxBlWHH
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Srx7v6YCo1Sa8nAyP75Qt0ETSDQgwSPWjGrn9fH8ADbnMk2QWwHawXZ3H-gC3HOLKNVC2k1jCrMzLopNdH3jwormOQZ_WfjyAUp_0e0dtaQK_4d9RFuQFMT1f1nY7XvHLF26L3ojVunTA_bvpA2ICDkuMtSzlesvOnj3_KKAoKmi6h4wG-ldtUqcS5E3fINOKDQrMkNTxmwYG0CNv2UwGn5xRECzcz9f3KXOs40Lbt8vlGWopi9Ukq77L9HKEATftlUKZ22eGoplM7CQvRkNqzRbcmZM5fV4qqfg9F3PR6AhcsNHReHqhoWzmeCqiJMbocqPrNnSK0_tbYXIriu6q8soYitg_jU_-5s_AMBRrVAqWKKrlST_A_r_j6e0FMwwXnzDBcjPSRDhdLAx5TA
+L1:a80f3874:8wdet75wthRYrZH7xofMzFXelKYek1QSfh6hNilHAsQ2g9lNY1KnrzDZBdS-RJnf51MQDREEqUbpg_joEWg4xJ3pUFWQsX9uUgZYq0yK__u1MC0ZFb4S_yDkbaUo-bvgCJvw2PmuGBs9vHnzlP1sDPvZunfXhqUO5dTkJ7kii2NbAdLGUnBuT7_W0a6HmMBDRjb6Q5Rgn5CKq77AIp60C45bu0H0Dp-0dkmuo3xJeSXeybY6kE6FKRqOTLtPpbGZcWpS-2YjP-q9oHvu1z8suEIbWU4Q-1N0yqGE3qZ9Bw
+L1:a80f3874:od6-BTa2mnmgNhP3hZgco87WhaMdABOdoYzSxGMNjXYAs6CmC3G52xHum2D92I4NsP6JVvo7cabJfalie7qQ7WMtWuQ2pbluLiJNjzUjbrcDDZv-HmQwbo5ynFv8C9DTySjkY1Z8obF4LPFZxhdr7w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jia6f55G9fB4poq44x6yTS24147X0aYW-N9lxv3TkjNuASwphHau8ZNbCniUArjQfUyW7733pgubsmjDI3akk3KGCpZRRJKfwgj5nomhNq47_hk7stFThgOWRIY1PflAchtq4xMgXPT4DsA7K3dy7y9CHvGIH8g-LfWWP9l2zV5ZxT82jCFMiccJ_QUf5h3xpDSw3xW2JQ2fsH4LSO2DQOSeb_jt388TXv5-NJFV0ULiRMX8gkrkykqLZOXOUt6FPdgHi5Pfv8YOOQuCENNOWkfdFi20y79KzFLTUFdIjmS54L7HlNNmfLbNSsb9wh7_umhrbZXnsp-J3320aIYafBje1n-AnVsAPk8lPCpu1FbZiRIjbaeCOkRnhp5PhXcJo2E5M5xtvO3gKA7xX04PYtnlZ6uS4JNMxyrSA6rh1kxva8f0DNAR1v9FIWTHZbZlHCY_otM1wTXpdhjePD7b1tQtJfWD61L8nQrvoE8HfxNaw9OeB8CGxR2mPOUvR8Pevy5wuA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uhwd84AcJkfmUKHMScH1M9ayJb4PlvqOZXPGv2aBylXx
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HHM-FpAed-g6xrpqzhC9rMKkAf9kqyYC1SuHm8EkDBpV80vwhLrXJE8PVPd29L2ryZwpu1k
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2vaKI1A9VKYspr4cG2__9njwyZDILxUw8LwTwg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FTpUxBZ8AIwYrU9sxridU-zUdOQEAa25ymKynWyGWkoQu9wUuPm9XxQwwDQx2QlKJHYYemtx0sR4X3KqSHsoB8ncJmpDOoF7ntcMG86GazLTICBVKrXzWPjPI2nvrs6P4naW1XdYE03D0e-RYuA4v15UZOdrd5EpBlY8pyKxtAR1z5tLlj8HOXFpJRKbuc3p2zznzVnZ0q1NDxYQkRTZTk-cEA92cKH7PilQ153kiH38rGBenL0YtL_w5st3w00IAamcXxa8haiU0D2l-nXYnZmkaf4euxJoJkEzfUpToGkX95qnctOlbJgSok14k0BYbV4xIO8IEKvtuKe6dSEboqfSXlHptumoUVGKk755A7ctm2NDcuFl50pAmQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:sRgNl5MI16N4Aadyw3KdLSGDoR6aIss2NQWB3A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H9ULV23AwhW3z2usZJpI0xQuufJV_eW3RSuqD_OOdNbEoiiUfBOTyAa7UuuwG5mFXPNM-Ztx05rdKN4VnWu0N51FjPn4UtG91wN-XeHR2RumvFvfo8FJ828J3sOq-DN34gniSpEbd1oB84VA1TxP0JS2tDNAiMcoY8_MCwhCsNymQHqp3_zlabaVA0mXDysIf9IHjmxJUcoliqohl-YXLmpVWzwCpw-6HaO8vhgo1yGv3h2VqAKwEnjN53vaofEml74eFFE6i-al679IZaRAh_5OXOFwk8t0xydV7OPONK2JBcoGVP75LohF2YX7ExRGO_QKwL7O8IaXeC1-QCSYaOIY8b0wCcVTYJZu6C62HXufCP_FrKSVeYN0rjHmqcGc65_Sba6gmi9Rthkt1RSfxljLYpJVErtSGPQ6vVZ8GrdWyTH_OokR_s8FqxgcCRrSqs4T6fpo4jM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mUyHPmwZinXyx5jrvWKSef8y1vCLSZ7ewhJoPD7El8Q7XO9vTdnh-8pT0HIEw36ShcSuac5FKxYO_IcOx7KM0ytDSn7A1AFp_rnswFEdKRx3NTyWMEYGOfJOV2m7n7meN_FKuqKbbjVEF_Kuu-uR5FLU0MZ6gsNIqREJifh3LOs5eLYXp7SKZzsnySJdny0vrj7aV7T0aChnDmQlUbt4PAgWZ2MTg3QMvnpI96T9Qmi93dUfwpfLU2C2EsFr1rP5LtsqpGKVuLuRkSZx7PqR9bXgyUW8_6yyTdOlQbaQVdp6iyHUfoNIxwOyoPirOf7ZI4nE7nFIoBFw0tpxNsbAio0dWtYQuSWmoGzxAGGoPEvXFsW2Is_Kg-d-U18WgLuXsV00kmdTPyAtRX14zzHq4OIOnB_qgL6vqpClCPAB5zaLEI0ix98st6RKhLEaYCsaTQHxjwUZIF8EXJPIlngz1LX1HSbXIJZXca0vYF8uGc04hH-y0ZH4t2-pRaAonotIts1jHBjyeqJS2JPxS3Di8oOLxEPGEH40IqASzE7c1oSOCjXzm0XODZjGnuzNURO_NaVLTa6OtJA8VNcn46rfZSh1USb0VKVX0Y5KQntfEmDkqNfiXmHbItFrD6Pkgw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zotLVYEyvC8NfRoShg134xh4gvpY4mTB7zoCuNM11NX-B4-zBP7uZxtwkVq5dH5j5wnefrSgwEg9s9CKKYC24XgHZCMzPfAVYZHhRHfE_0JtKofw-iB3mqm7V3Ph4W1ONkmiV2yhqXZnfZKxR6tT-FRTttBGpBVin_x9DB-LKMpcA8z_G27lM9YiSfiL7gP0bsbsAXGqiKCq8-J_0irm8hfEywWfo92u38eIBLaVoct6h-wUuINHzmFbIBCxTJN97isyjzrCoEHPvoVN0fIAWb50VZI1symwm6tWE_oEyssh4vQoQmFl9AyUqrQcc9iWpaMpfrEf46BdZM7DN7jQ5_4eFglUM3FqxpnUbbGPYVrdVT0Aa6EjWoWyTRfW4DuxZ7U1x7EibvnRw9TAHYVeBz8MOloWCV2ifNhQS27SzlYCrODVUJrzJSWoPYEuxjX4a6tIR-2ABjAE3Mmr_wWtfNwm5SxodhIThM3u180Y6OSc_zpWpdJaaeZEwMSAVfKPfD3uwNLYOcqQhxCx8mA2ZpBV2uZZv1ghx5VbSYuH-VawKQGHLyqMnT5N3pphL8uXCYpt0fv2eaqckq4UHkI0QURF3NGQXkcpJ5ev74PqP4hm1aLTZvR6rHm04EQry5aApbDM504Zq9Hds4vFvX0q2M-1lbvYJRDB_Zfbu2Uyp2EDsj4dyI7L0K_f5y6E-AcjbRy_uHcpxf4k0YuQrqZHLx3hc-qjZvu78DsXB66-9cS-WdzmEBW0u03z-S7DoRhhpGbMPgTjvL-eInWfYoFTOhBNa6jqLND2bl4-ifPAzUIuZ484yOmg3HQA3eFqH979WH0IGacCHWhioO7jj-WvTug3h8RzdEYtTBS_lkcxJ01glkvAw5puj_pq7ZMowwV5Za524wQqkKNpraVjv19HCmesWPQgmpKdViMskgkOGqKZHos0k58
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BBWCR5qdV1wZqBE5r1mRWWbYF33MKGdFFN6yO0M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VfojcoTF4WRuw2Y-dau9bL6DCNpt2UFjPaz_qK3DEFdfo1dVAOCUmDoNktP6UmXru3mDlQlxuJifz2ax0GOJPuWKVVr6T1A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:E4BMeOVoKxfLTZaqhbGF1wUGblmWNt7b9B8J0Qc_IcqB687YRkMUZV8uZCzTSMSmnJyVbw1tN9FQ8I8S73rYX1ujDv1mR8-Sr1sgcr3bBAOVds9RH_ZtN9JULg1T1NM0M1tf8OdDI7VUHs-UZrBFlwcBys5AHgvGnQPxWHUkAsHzRB-6JFXvlt2UmTxN1nSf07ckTl_4tEsVGM43F42K8xNHB3pDhC3cBVg7t08-gm7qeZD4QWJ1upY0JzsqvFZGJOczL3pAZeUdsUa9BVkYkBUDwYWsxHu3B6fu1hceCac8wo2lwK_4Ey475MPYEoA2DsXtnElsLVUh18cMSaDdZfH-IVwZfVSj1EvmtJgr00eYjKKrwqxDqGbwvpbtD3OysHuUWbeIxFhD3k9UjLUNqkSbpghBnVKnE0E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1hTDc_TuVKbppke-iel5X96FoQ-Gk7_BjfnTJz9yOpa5gKvLbKZ7H-cXP0Z2qLLsIpPBaz3AIerspSExd8x3AQ7bbYEu72mmuj94zGeMCSFU4sVVVdjE2HeO8Gch10QPswkTO6fiffax2hO2r_ca_U0uQIg9C83DO2o-3VpI1YE4Ax-l357Ph_7XvXLyemRaayILc3yCrX852ESDacdVCey5jmHpme2h2s3o-kGyEqtAEoJAqZRaI9H4qyJb-11Rc1afqAVBKOXlBSsrQhahdNZZ0HI_p1-eZ_trA9nr2wttHQblCVhP91a7QCwI9vRJTWDLM3-jwzD-jrxw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uhwd84AcJkfmUKHMScH1M9ayJb4PlvqOZXPGv2aBylXx
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HaeKAHao4V3l9xqmvHLA3TdSxSKrWWB706JjOZSB6UA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2vaKI1A9VKYspr4cG2__9njwyZDILxUw8LwTwg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hXXpurDdxsX_47z6SvMI5o9ZbLSex08KQNS4QjtOeQJwNqagjSsvXIFXblCA0-CO8_5Yje75TZ_QGzGZhvPMV6uHHAww1P3TIqDGRMOQnwOZ5HFHp2Ie6PYQ_TYqqdtCMu8oXDNz5_Hvi6HM5Syl9DG7KscuWUDmHc3bV0gg2qU7lFA-VJ7VohtLIi6PfLVGmZTlnK5LA0_8rOfNfSUH5I_mNzeLVL1TthAKZNoyNCfp7-feiAWEB78P6U_8Mp2e1uadoEY88ZnHiG4d9_296hBpM3q1vgqsh28Of1tPNtZpjnediRPRh0PzI960tYuH41qUn3CJn7QxiC69eNuOb0dy9VrAmLkyFQMSSLDsEvVL5AzDS20LjeaIy5V7_4Ts4RnGZZ6FGwEPLJ4mMAGfbMWZsf93wZNVjVv-QmxiTmS5k19WkaTx3CxUhovtYd9veLMZVlUHkJxmbFpk55DN0kFPNgYKX21OCSjwgKwwqkKGAw9CyUKTnFnP-wflt7xVwC0K38weCXXYhIvv1ZfHF6RKM1YjJvzyyS5nbNpsiinExAq5lNplmpzAqw95Jjosq0cej1KUSUvBGMPdEWaSE8-SSLMTSft3gwz5iL8fCsc96_G8NDuzuc1kmTrzRK3NkjI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RHcc_kdaG-pCmXg3_0GQwJdP5VRoorA11bN7cYRYU9Um3xAKMLyyRfApIJr2IR1SWwGNNSDhMU6rnU2I9InpdA4M5cvwyVOYHSVLxnk3y_6HeGpHas0m9rTdilleu0VHhT9yiqcBTdfCjdbxxBBHiEN_RHgF28CTeSd6vqr4djiJFXXVx266y8GQIoy2v7yXsT68l--mp6SnkVRgL5L-t3PFlI5zincxvjOi_u1_WUgwt71xy3VOzIKvhdm5qkNab7e2vgPszqbkXA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:sRgNl5MI16N4Aadyw3KdLSGDoR6aIss2NQWB3A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Cnm_MXCyD9MbGrUT9tEihNleqJR7MIJfO6z6oYmqc70eDvVTWAOkMIZ66MxngQzrB9rRfpxC9tOI-TR44LKikyo-cQ1Pn5D0UbEBybUfRfjLIA6Q4eGtZQa-81q3lFodYa9oT4FyrQWyjS_PJGnYU9NLHVQuWfnPCP1X6IjYNilRI3TbDhp63WL5-_bCTPbHrJJZ4wzkfKro9ky77fIwNuNzTaW46Qs_U8gcrb9-3-BVpHCD6uLWpXO4sfT6T8mzWiT7wPh31KdY7ihh5eIhNN8wtckY8EO_izVUorDt5BynE_UcsRM9cFsKEssYLDz3tp8DVCWYMzKP0eENB5wYwi1ht-vLjNqcDo5ppjWq5xnPC9O4lKPr4uyXz7cF7tD8uPnZmNXX10LDYrK9p3NSj9rqgunNPK-UHcRcjH1K0VpGJmcJSw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Nba-xuSfAzDUwBL-OF-E_LbaZ-pDfw-2cImv0cBfipFhkLRPVuUYc4CfP3BExfdtgL3kO7mlBHTB5I_KUfh-hbapZeoBgXPuaknD1xaGHMM7ar0rJWFFOBwmQPpB1FkfBVTBhA6VD4WTaaUfjKyuQ4j81MTvfYQ6N139OidNgVV4OUuThJykulTb7aFj80-hqkPPoVm2DW7dfML7HAarhkExUEz4mnwMXqmxJ46maRpfDjdoouHiHfZEe4af1b_mb-9m49pSLiWy0kCIcywF8d90FiDEIq4Bs9U6LHlJBFzxW0T_6B11SUzptbQe91jHsUcDHE3JcXIXr0qnjFr99z7rP1ijzDg5WvikO0EJDFerXiY5qXFRZMGki3Te9n4BMA0r5TGznoG-tsAp8pDobyeIfmcrRzl8Je4A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3PDFcnytg80MmaR80nYXnMxFUpCox6vsEIKuzkt1R5TAWASmg7y9ehpBNvGqi2D4rrUykvq6y7oTTGcvHmNmqGecdi9j
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dmCenZGloZWzjNVgYC6TsqX2JquuDcZ2fpT5qFntCMF3JTffNFKZC7TeW3KS7WmuNxEdnYdp3E5GfGjCoZsXj9AfuVcH7HBNo1_HT0IQa-oMJxYPUBMBZdae1xK7wHS-SVzX4AW--g9OBgWyZqnOQv0jZUskhw9fyfXe9LcS0X_Fkjihp3lpArC5mN0zCeYclKlTcUTCRefOIt6p37s
+L1:a80f3874:EWaGKGGjFleqReWk8cAx_3vrxfnFPySHnjoZ--ZuML8N8KhAfy8DP-f8TWndu5HaPsoTr_j2RwrYPb_tS6zLXk1dTMJvyQ-wYmX27x3rkJ7aRO75-pO8-yROTLbBsylyLPxpEgPfLUDbjbUkzmngkO27pMQWnI73g-o8cAT1jFjNszUbXrFY5DCZ7Q3NVw
+L1:a80f3874:KKt06TZXXBxL2rBCYvn_WIkDPZAFOB8ZC8IVlZMi1yxKsKVPJAwmY_JXHvPQszInFmpU-xgPaUhxra7zrE2otjZB65b_Vf6Ssyh5eH9cnMCih3oPflyfV2kV2WGuvuVmnfUdtWIWUQz0yFWZJy2gTr7TDxoKFURWW3b1R0fS4k9fj27HsVs_gm4
+L1:a80f3874:iEym-ZWb2FfxUswdHYqdSL1lW3aXMMJcHih2qRH6OwhrUnb0-mlEsD8yCGoYQaeM8ZafrUitIE9LL7-krOBNpxfuDt5FM4O4xv5KqkbRZ8aV_Kgz-SfRHUgmP3UyzTY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:S9n0jsNyzaOQgump-bkC9FAd_7Mqcd6zM7eHmfPrsg6QXYa88KpaTwyZMVheyIco5alDVs55QMHwMKtDsKbuQBQpPDdU7-1v1wjjt9F6BsK68vtbgPrVwnC4rB0eds7s-guPho8w5JgjN3SepRLy3XDbm0LgQKkMXx0XBY59rV8tIX2kwrYviqHU1cPjiptzp9sB3fqDh7QcnVTDFZYLQZ6C19tqqsBCinIrp1zDqm40VkvHN4lsIZVhhDsLH9oGqzn4vq1gVTtVssMGuG4vGp236yhSGlkSN_8DmFONSfC4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BBWCR5qdV1wZqBE5r1mRWWbYF33MKGdFFN6yO0M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lm29s11qZVgQUoLJvJBfl_swmxZKR9OKGV1qujTW9p5i6NrFVCvtGamL_ikYLEMv3jihlov4pM-imEApmQkbVm-iIsi_Ys6DnULPMGEIjPg63zVqtZ5No9XqS4CbAZoWvxGxo6eLAR1kuAsFFa0DWEryAF9er5T9rbZV1x1bBjtSpZmggRC0dTwob8TtBkNJ_Zn3CA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:W-CzQtlufpJUQykWbUVL-06ESpW7aXbmLhzLnweNxmwgBglxaONaD8OAYQUWfEig9Z3YRx-FOAJt2mXiDH65GIP1o92hfosg0VJKOcc9CMDRPraYTslVTsKC5aev9xzvETh3XQh2NBJkCZvdMKNBkY0E6TFXsY2CEnr0j2c1RXbnlR0LnYpzOVeLllbMqf0lZL552XyUNeK9CW8mxrjBBVucnsT-3IiBXQJ44yAVYeVj799DFfSGdjsbVMvmAvYF--ajjP9FUwU6ys2KIablrI3NfRalI8YOkR6JBzc9HAUrTacH43gP8TOQ4O7M-sszkU6YeVoRGP_mANN8ei8Gwf8VrOVTv97u8ZVG-jEAS0K8aNVtzAu1y6lOPVhNClfQvVbDVTOMpGz2kpxlW80DAk8jXvPH7-yFmjGqNrkZaK-B0UiY-5tBGzd0zGHleq3JknXnOIyQearHQGNLkggR-z4yP4fow1bqHlY8jnWgpO6YqxnXCu3dlPk8sYFGPbF1zFpU6C0m8Lv1qAVbAQliUQQzHvF7p7Nh3JmhZLK4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6Tne0W7Fvt5wo5zPP-t6r376K3Cz67TF8IHh6EeguiBdc6pilshoc-gm3VhGeonv0lTl4qQzcbo_1UY2-cSRoysqFcv6mmxmpTGGVs32GnSc0b5KZ8R9lhCd4mZwIym6LJ4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XVSFt7HMTwU0KnWogtzuhrq9Rm2-xAtbCg6XIlSYIIglCk3218lTehsmd4fTr2hoVNzGau-csEKafnKULIN0BHAUlaM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DCT_rLIak8NBKEFu5CAPt1SIs1UL8Aj_jnAadc5CSctZ-RQmy-nWCyffKl0QWuiji1M_5kn9m1OXAG98vtJ_2RyWJTu1eHdhDBY-WSs-8HT98IETFS216-9I9eFQscBCFfjRH63ZxBY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yDrUjX6eDs9ysWdw0HL8C61-9unl-PplN1lmw_6Yu_3ARvlg2uNY3RQgmPq7OC_uFhZ6P4V9LZx26mzg25Lyg3aMdG6t2tNONtd4vI_lP60ebJ9GnFEQlovXW4JcnHW7HEpNiXDKOg6Os8V1s3VKR64
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Evocksa624fEx-CuCWhSXdcsYCIOymuVxWhC3yYMtbWPVZeA9qmCNrtO_VrV92B84Emje_nB_T1bVUY9-ivkNkjMtziSKHhnEszLWmRzn2JLamDrDpQuFLMMuIIl8TdxeQpM5l_p6ywtjQmuTnUpLeCSg4LnQhBnGZKcQB3Y_7MiJnhUf5474Kqbc2TDFbvxMUFLAw6yQtkukbM2_l1F4egee8Ih1YKRuYE64FqG2KcoLTdM7Le2wxIOKfcFn2g_H5RmQN3YhzingV0
+L1:a80f3874:Ut3mtCoYAqYzmHFxtRClovUHEdrgxPCHoDqih9ey3APd_dLpmBmYt3ADkSZc1lxHsFo4TdQv2IRhXbR-R-BVd_mHBQtNkbqIcyK7xE3dOhPElpq4eeyO7BO-Kz5fDlqEXw5FwqZWnOYKzFw8Vj9Wj4XuFSDWrHrbwlFeOzMfWYQkM70DHevhtydgjHyBGVzvGJRI0vehfgpGS3NhCwP5m_TOjANIHKnYeeciBhnT69M-1Qv78MxOX3BvcRqsNmU7Y5wFFfI5qhW0hFaCq0pNHHHmFE-zm2ly0q8BIIkrlfzMIVxmKxyNoUMB5SJxOpLf
+L1:a80f3874:IEB_DtN2KB5-Tyt6B8E8AJi1TBcisLfXh8-RZh0WfPLcgiI2LrUmvtOQwRJ9qTNKgRxUn-xeFXl1qfJE8_akPjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:LykeJkMKyd65aEU8-q28CULj6MTQ6Taum_26V4c7dbFcwlsXbQ3GT_6WGh0NdU6B2TYFXI3RMeYerC1iBH9FJbPH1tFr5swprV5sovji9_wyAQtyOtSDQB8cRL3luLPS_8FrO7eH4vpFS40
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uhwd84AcJkfmUKHMScH1M9ayJb4PlvqOZXPGv2aBylXx
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VlY2TJXnd-RdTHO8oOx6u2F1coZ4aC1ic9PVMW_FI0c5_zSmM5lbeWLuW4fMO17-Gw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:sKYKjAqwpdyHq21txVvz9wHMTlXYtHt2ygBry5uTSdxTuwFyvGB7sXqz6dExmXhAkL6idKHpq9yZ3ilWEFvzsEPMQ_UPim6i0Lx1jvjnW9AoDEic64Fr90CtE45fl1a6k3pA_-4egShllVaq3unCI8ICDJsTING3w5OMpGcY-uBaqvtPcUzfFhuMWMKj8-3OG7Zk00om6beXhzwpi8wp6V12aEWD-dqpdrISgexvxcZ_nzgHl9sOHGL91yNQx1eeA8215nfnc-VYGBlmp6PAeVus_ajjyqN5kDSsQaUbM9jFrDstnUhjg5qVzIyS3rK_aR41E3DcdJDm5a_OWPIOMcxtmxFhWACwtEp_JR_kZp-k8Gc4qExPmHAbXgGUXAqAsj_XxW0j0UMrF4ye8WSiDhw3CahsKtANdA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Mc-VWgM5Fqt-vBV-WaJmtG_dx6TXhNo6TBOHTJID2ip5AcP8pY_8HgacAWLBLne2ieXDGxKx8r8mBA2NnOdHhUh8htw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XN3BOTA-CK9hwLyDM_UPL16YgdGTe9cmg2FWmAYy-9xm-kkQfmB15wy-cwgr6xiOX40Ep_7asX5GFXen8IPolZ1-cy6tlj9de030nUC2WorgB5fAF8TBdlBy1cUdBaVjPfvzSlvJqf0YKtNMgC7kLANnzLsVSuN-zu8Onj4XzZP4ovSPJoH4QC8tu4n69700WMZiXI-_Ono9MPapzrhFa6nA7e5ahx6wss-CKTWyer8tMI1fBCkelBEfgDqZ6s-tv6YeIUMrxg2xcSUe6HarCIoPmEzsKr3JUJEyKJd_e_njo5FOz4101xVu3xLmDxT2mk6OdTa848JCxSg1wJeW9l7VH4uHdKI7_5zMeb_YvCGp5AIJKLFOn1A3yXBFOa91H8OdmGSWR2qJvFBqw9HfVirwkACzWAScysWWqlrpajH6js5KyTgH2oOW4VUa-9H8vFtEAsqSqiw_yQlqNvcUEz1bdLG3gIFSPD8hKeupcd9i720Q9XLdnJcIpSR3UYcL4mvIUA_LSwvUw0wF
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:y7Cd1GLQRwkKS1PexiZobUAaSF6TpgWhaoyWGwsgjyBlttogrpSWpHKX6TEiXVx9wbU-HUWh0i-g2Rb1wg4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UBVTKPGdc1fGUIFyDmRX6vbMIm-1_8aeNHuT2A3Yjl8LQ6sZiho544h9SaKnmzo8cS0IfNRrjhYQ2SLiwDZzJ100Kiya0L2GgHdIAg0OqES6y0AHPXRPcAvZPJBtmT-mHV1Z9oFiVxAEDH_awj4ljncA1tSg_3oCv2xJXF_uQ6j0Iv-lqGemKjfqELX__EfXRI826HH8Q3wd_Feuo9WPxCR7U4EvoI-yJKsQQCwzA7zDG4JlSRVAXN8iFr29MzN-Hez2i5sHSEOvV9fKDOULtzLycQ0EQoMDJzanpLySWENaqB8UpQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rAXgJ_W0Auwg9ToL-ZRH4-l58PZ6bh_W74o
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:mBXbD-snGMA-70Jn7GFNwU_nzR0-foGZcdY3QqF65pjb5UHd9MN52Gca5KoI2OI1-tp1OUeGd5uissh7keGnsxlRp_SIY4pAio-I4n3Vi7HwFWq0Omy9FQD4D3CTQSztrpGUkfBfX2KpXI8g
+L1:a80f3874:kdAhDZzhQ_4YD8wSxHJqA1YVk9Lilv_gLxcRZuqHULfRRaGXtvknlttaORMz_snH83Cx2M5D2-PBnYNPgg9IHJ0whUiwTDyth0PtXlWuJoeFqE-FL49x-KbIlH01xlNdJMy14Qh3WQkLo_eP
+L1:a80f3874:ILkE-WiH6GV4W3f3PQ0FZfr-e4toTHMJR2hU-qmxZr_MWx5Zu7OgqvFcGa69ob0U8zC19nqOh717EACoElcVpPYYW0B5_MOLr_BGWjdTjKWn6xL3Oj41s1rj18toQNjvbMloiS5GOT7YMCts
+L1:a80f3874:dHL_nQhhBwlnvzZ5yxQeQ_sRzjKQ2bG88EZNyG9FMZO-rMtksVThZ9aKsLqLAScnk3GAGyB3ulKZqK1E8J55J6Ylx93OkOnrlDkpvExIDQ0jNk2BW4UyjAgOsTDd0LzWHwCvOvTNUKwObe0DYp-M1IKwM6ppD_QWBQ
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7T6K5fjSnrZZrdNh4zHkiOssEVM4O1kb4LknWWG9RpfKnw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5oNGHkC62Quo2B6979tU89ot1XOWjBgo3P-mClL4-CbMbIUJNEoL_Uj66CHeZBJ3PeF7wN6EkvrWB5Nvu5hOJBGPE_F1k6LPN1-p9OvMRdML88dCH64YobW5a4ffOC-PjDlU5vACgdPbeN1RgPQtVbQ7XQRzIDCDCliFEMkHmvoiPSu1IrB0oaWyLDUAXdC94eBkz19EPkxAR79HSVw2dISOEoavCeKIsUk
+L1:a80f3874:5bIZARK_WZa_-XGqL9L9mUiPf3PANd3cVB7RzShTXP9u6FjP0gTlFqzPSUbTG4iTqMPpWDAnrMFIz3eMHP7Su4vZQUTbkEz9HzWrNDci3srU8qd0Bf-czcRqlsSSv2_DW8R_GH_EboNraZBN1ZqlnWSCQPhfvUEIVTY3Da04YHVsLFYTuXoX8stPrELQzVxdzxD4CY4b_g_72F40
+L1:a80f3874:1z-QCBMxGuq0bJhiQ4jqL45nT2nnmt6yqWSOBo4dCUocpzJOR8fd2UzTlpC5ylc-SSPpL5A1kpwxD5QTRo4u3Gkc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6J89oQDgXYYblo2YxeX0wvVogc-fg4aq1Z3sZdWcpGAPkBWR-oHsmBOaAJiKkvKCT_cHjfrZMqy4SV7cLixNekHn6uE9KkLhu7kidsmaX6kFPn1WC5fft1n7l2ua95rpIpjg0PuqXrjeYhw9ho8w1fMJ0RPxABrSwMDrHEnyEYcYjnUPeCMpMcIqVxUjZvcrrkBaLfEzFN9nvH-6AQnSNO1_C5FQEKYH8nPi59XgSJvgefAvN-a6Ba0gGFRYkhIysco2TjxLVfD_8JohRX6gSTZ6HBGE1qOlQXohZ_6dM4SVdwhCRypzN3440Vxw0XRnQdKgMJ9bNX5GFTkSlPL8eailCHphbZrU81AgYAgwwQ0LayDbn5M_-lBg8T0XpRE1bvtObxz6GT7hFPk8oqSCpQ4QBexz8FbFLYDGLyM_4gI2SWOpfgdRkO2Ux2wxaxv2a_tpiVQvcPKhXCZ-u-oya6AoNOOx15e90Wp1FjMcgirnc1zHgnDZZn9htVizLp230WAIhFej9eBiqYCEmgYY0XyuqNOXfdW559OoJ4lSOECCLO8-b46eirJst07eG_kb3xCyDvnTxOHOGCqqDYEE17LoH4--6mAjgXHvDNyzQWxPNcifCsyImEksGw20B8mqnrc2jn_-6iq2iWp4tCtFtbrtGwajj2TH3_n4jxLcxmE5YmBSVa1lejgDESDLCJlIPY-2tHScmmv631dUckWOGmMtTPj50t8A_dc9cpkT0A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Lrj9YKWiFj-3UB0CHJHClAwqnjnKCpVRSGfL9t62G9HDrhqIJ_lLoII
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2qbzhDPaSHLtqCKxwmYRzhyKbXfBMV4jF-re9wvHldz1VGxd8hF1OAb3OaAZcVeN2OMPXoSTayESrUyksLsjDZmjgd8FtxRcV9Qb-4PtZiQUZy-hwok
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ki6aIIbEWPLG3dURkZ6kA1nHl91UtwwdCOqdiRaa03qbaI0lVtue1h86vTsrXhg
+L1:a80f3874:asoQqsH_7xPqOVbxF4kvCINRRPP7_1nCDlYtQHZ0o2_2rUG1AibAyOTJkY_MVLUCsrmU-DnD6lVeF-3-4YKznkvv9qjEeQ
+L1:a80f3874:TJs1bzI58ebLDumDvoxvQpAE0rJftr9F2s7UPCHcZPNveIdfnvi4H7Qur-0m2wDvBx7fC4Ssm7XrwnF5AddbxQ5auGlnmOZhnqIAmyhYby-eJ8QOm2OxK62Ew1zYfioN7qplGMtX1jcwso2foF3v
+L1:a80f3874:K9WgCubcBlBuiE0kf4uo_uDrzLq8j0nc10AqvpwDG1kuopuhx10jd4adUEfiXX1-0PAd2Mw-0ZKSjcHqO1PXO06cN9hZiBPhtzz-LXjubpDReeGSxuf7P2mg6DedINxrKr747k8
+L1:a80f3874:4CnNuQCwtnQkud2T6-ezKXs7uTll_CgSixKXF-RGmeKDPa2V_1cnWTmdrD5slbD1Hpxet1-4_FvlqI2DKneVIjCeC_LqF8gjS4JZ5-6wtz8LlpHb
+L1:a80f3874:a-SVaY4mAodebIj04jsuj76XTmWTPAa4kJ4Sr6FOMpg50dNPaH8VMVQeozcZWYxtVgE9R92yge_tS5Od
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8_U8lp0UPijIPvOIYA-6wnzYd9i6ETglrH7So667pIzMpEKi9ytaq3iMqnJdh9QZ3Pe7Nh31WVCaxT2AFdqgFpJtj5wRGFXuQ3AiHaLiunlsP5zkrvB1Zi1KmjRgXKH4KLIrHZZowJPOK8w-Q37MI1HLEDD1dw4UIthTO3gbn3McWigpnOk7amYfm4XjDebxREFNVT6vkrMZLvbqDAJSW-eDH8ddYw06dLGtxMvfqKXgBcmFmWHNAyQlQYga8gYruKKtKjaFDCGGrT0qgo_Gzngsjd67nA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:V-tEAxKJ6vhuc2wypmmgO8Fzu0rTIK36q_A_rfdUV_hKsA
+L1:a80f3874:-vYTqR2gOFLn-Nu9NhwJMEXCm8xYYMZ8Eo5aF_FmF665v6lBnRkrmRPVGLnpgsp1gu_eNL0DJ1rwYJqM8jPGfWLPAxJRH7-t-Q
+L1:a80f3874:H3yVQtQb3UF2xuTOaQaU26VqriroyfwNot3cD8sHzsPfocGvdwA
+L1:a80f3874:2A5APlkSmJNXkxkz7PHIy5F2bhjvIF4dUX6cv1m7r0YbGoecEzSHNeM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uJyesCdLZyQ81n6oWv8962zken4TZDxF_YXv_DV3RKPDDXlCsaIJcA2rj1tmMUe_iB6FjeC88AMz0RpSFv9LaGMqDYVxdqI3HqpF-wEloyALqwLGSle3jg1cHPpYTHUZiLMjlDKDRxmenQv5QCCRk9DdXfebzi99DW6Cv1HMJjwkmL9nPIIb2LM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZnPCNnQC8hR-clAnF0rA6Pm69KslKi2MAkvdevLaesbDu9q5RF-_Oi2crzUuElBgONjht8xg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:evfHICvnRsonYhTWkcXzaaZqXz2tIQnJO37IzJueNsXzAYvJqUUIWFIQzF7yAioOxB-Y7Qm5zG_DyAk9Oc2TWZgXlZcI7b0X1PQ7wPMAITyh1lT3Ik5lesMT-mcb7L0CVYNMBHmhttw-Jw-0_tA2OPm5A2oFA7zcjaBYCTM5HrjL0fnYM9i77_yPo930eKFsxab-hLVQYoLwCoPKUaphBs6S3i2E0BG56FqyT2BDnW8sen96McRYj1mPqt6GL62aweu_9TJZZiamxkHYkdlZrvsdDUk6xLmwWbIuVHJ-FUgn4npUSLg3y4RR5CYuRao6vOEOeqiWObsPDfOg1zb_3eJ9eKEwA9MMsolJ-9aIoHR6qwZJTH4P1fyzaLVT_IbNpQ4kt_veNQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RvhadKQKZCZ2gpvwMklmIfv_5YULMEZ7UKOEQx-fDNiLTAMhIRAytacVh8a13ps14XW4zS4MfyDJFyzghNq4_CyeR5iDmmEXdv8jddhCgK17uQ-IETObbGJn6dU5A8ss
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UWXzcTwuLsN2m8uztQJu4YYMW5adavscsQmQdYRScdobaQb668sqnC-ip7INNrYhESWrFSPhCMfWnzmvkGJr07HZmjP-nYc0gj3ZU7WR_a77qh9B9F8igMFwqQfq-0pFFie11YC5rGqBVHpxTWBNSOI3BqPZH-wJrpBBmrBvnJ54Quiz2tIJVLoYJEVMKrdt5P7gpj41Kd38gBvqeaPPk96uwZFcQW0MbKcZilaVGqlGkk0sxJ12C2h37blX
+L1:a80f3874:AhV2vmbyA0yxZFopcPXyBtZHINGmnNeAEqJvybV2ko43S9-OZtILKuX7safzSjVrxUhxTntUp4lJdfpvfW5Q99wQFtRuN57hX7sEjSyLp8AVxrAdiH6o4BvfmZBegpDHMjnbY8U9D1MwSWLS6fnw8GFdY4fplRpDL6OD-ydVW7pgVmTMq-9ME3I4OdWOKnB8HD86AG_gQ4J2Pyo8UfI63fOr6xPpAxR1_-gNP4iXfmvr-QX85mykjmwJPyfqUittYY6tYzY1fV-sktn2X2gFjH6XrlvZI0d9t_tBT6hgNkyJmF3I7b280o2G4rQ_8N99ab0MAkPR6MKfk5jD6OXug28-kfhi9vTthm98vl1U0GzoFDcx70-0Dhm67-Yy3tvx-ggy0i7pHtpRmrZwnCInFrIjmcY3WZM3L158UpNZ35Lc1lLRxFxhysuEG_l2WP4GBtrGyBtRgMd1DMNl8iK4NSW3_YgBTpTfrKCBHSzcVbfoGw-8f2BT2YLs68LE1lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YlF5WmmUbRj0cchPlJrzV4m5xvUScubDQn6HckPIiq502xcSMlVqZWDtr_R83O0uar0QQTQs6g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:MQrc4eZTPblWO4cf_DxcUALx-WD3Cgw05moCgt8m6h22jmHs2SLk7lUmSgyQKhNQUnXq3C6p2TPqgr65vV4YeYpesh5cMFUL1o2CSTOhtoEtF41gV3pCxQ
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GbAoHHjxQ04xfhpDPHMz1WQshPCQuHxhWVwntPLx7THOpdI8v-lYeffmX40Bvcm--6dOtkMqs2kATX2M5d5fLJWWoyJXsk-Tyj6zOlipeQDBgR0U9pDGkinCDQA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cBJomNQDgEDWl_fZe6fkcW9vfcREB-gtxRZ4rK3um_EPqaY4Hgs8oEepl635yFEzBiLu4Lsl2VfQNHlyTuK9uwmMbYguSmJDRLsTrMupZ-z9QdeQKqltS9qnIVV33aOnkqkaAT7N4a78J3LhxEi0YwAifiW8ef14-pw2XkVG87A1FrgKR2mX5Y1hYAndH7nCbExeVsu4eWICbQJkjH1w_yk5-kslFRI_Aoiwftj2KgsM9miKnAEQ-WH0gXCuiEmYLQh5Pr_sZ2W-Ow4ZhlcqeXxCHMt_HZ6ibHC1B8RkzBJOkJxuYPo6anu-U6L2SAa_F8xFpm1o9JahtefmenQz32EP2P6IXvyCFDxkjAh_ff7jY3Gxy3TAhMfXfqGryS89aQSrrlz0M22OVqBm5wbVYirV-sxxZC-vg79gBsegVoOLpoGIeUt0w7_3dpBnBs8UbZXCa0I9ZQfUzadhjZRhF8DPJDWssNKusPhNmsvKIFZfkaDRWsOn
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hPmhKBDQoqCqCnn68gNzTbrxv5MjjdooxgsMcCXfKCkk_PlSAOHmL0HW1dXBAkcQtVmIzNSYnHs9L01owQ8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wz0m5_NVy1PEyBgElyIhQMiRctx46VswvdKZS8j6XTgkkCy_59JqMmLd9C0wSj4-XRhm5tmhxLrp9Q-JgM4fo5mrWFoE9BeeBQl2nxHgN-YQ1Ek8KZC_sJXTXAzO5zXB5Cwmn38vcwCej6P98dV2VWA95hSgrasuXIxQvEIciTkyuc3PCkpS6oYmWLozkjPzL0dBUgGITTA92m6MtB4iwrDybe4nt4yhOwgCvtjd0hd4BH-MAbbIQ1U-dWVVTYGf9HmSiOy-gDz8tiDx04SCXSqQX8C1Thdi_FS7qGibGpqQlhX6Rgoaq497tLseK6Z6SWFtEEhdALFbrnk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FfxLWFy2PxwLLTz5yNvqKOn6IgXX8p-511ENUAYl
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:voIO-3Nr1Mang-ctRhRui2yxzhx2hITLhI0RGGrLJGUlcgvsmF6cI6a9qtHr
+L1:a80f3874:zx34S95b0agVkoiIZGjF2wBGWjouBQAvrUiDsbNUM-_YRweyZQ4f90PVDaKE
+L1:a80f3874:N20N_xbLDvB21dsWrtm5jdiU3x3lI-MNU2zSdyrHAa_PAAIf0-4OuQA26vMj
+L1:a80f3874:8Y8AEez2DYzkuBRsgqRgrDhDVqP90A4rhWxIV86JLiMuTbYgs77yt8UyAdKA
+L1:a80f3874:wRB8dk32LQB4OS4GDxnlnrKaa28iO7J7CYgfQw5TA--REpk8LT6yRqMCVP1nUCw
+L1:a80f3874:L_RQkl8Ron85lEfgUtnvo5ItQ2bURp4Bg5cLilY5rH4QUckBgFAaasLzvFPaPks
+L1:a80f3874:w9uSWmROr6ybql4634zBCSXNoMSbTkGuegWYc1HCtlBivcas0g1_S403YfRFJZk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7m05tYDjhjpcNTDH7CUOOfZoFCWWFSWpBwP7_JTTp7ddDaXyVYeyzJ_xh61P_zxD1N5AnlOFPXsW0ha_Pg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:9yi8A6AohUvuGDrxDfXPdaac3d8A2tGRCe_OgIxqX4Uvs_vEgDrW4HUN4y2bZ_52-gS_SzTCDlSqpue74T_kJuTiY-OLKUvoGZgY9yoUAG_lnaw
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5bsm-WAuvUwxAUvEzSZ7oVhi0mQU_nNwdqqjwio-yZVYaSyTUvCklyet9MiNyut-NS0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:H5puAHF1VaYr1LFvvu8MQhHc2Pl-yKbUS3Fr_C43DQ
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aYIzwZxhUMiBpZBoz5Yds9ePFrR2S0bS6KY-BXESQouqHgAF2ME7n03D3zxxwquChfgDDM78Ohe0-Kyu7NOUrU_c143J9SntfvQFD8KNVFsGU_sSgY6VDDPus7iU1_QXSuHG8aDvCDjdz5G_ou9udXGaRShqMT881LpIFUgyZQQE3V5KaQqMVK66Pjop1DmhADrF_1hQeD1NePXv2p7gF9tEuPAv4Eu5bV-Zm4aYncx-5hIANmEwppi9nz2JGWaz4AG_QCDECfRKytSFJAW2At1HifSAU9_CeMuNJj2bBNB72NijoFOC0B4rEngPtfgjWgEvUh4PDSzn34Ct9MdnKAT10biEy8pBEdC6ard_gxQLL9ufKMf_LlSGsZYR6roKAl5lJn8iUuj2POR_Ky9U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3_tr5Ro_c1ZtF-5pFo8KgOgdwIMD91vVLozm6RIielsFGjNmQwnrsrrxzS90IiRB0coJR65zfM14QqQQWTUttNtwATCoqhdLS5-5mNrsxKOMiirgmpBCEF_9yYoZmJrIGa_X0FTqQmrbIJiHaQaMtEviHLomfHZ3I6gpbZzD4qJutUYaMKxHOARci3mdgXe36L4rTls8YxWH05QEU6HQ36CxBDwwagTJLMgtAG1_XUrCJH9xBnl8s8YQ8X4kOC9J8qDAP_v4qXStdew2Rvj3Bg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qMc3D6qsseQ4oIgq2XyVOOwa2G9QK4FHl0SD2qjnNSA-yXnSHPfeKl7_QTNYPQaQ7E6XfJdMT1XkpXp-oSjq7i2-obklb8iLDza0fPA_0Pf2AWemzgejpItxRpfpaHXU9x5qaSmNxBdHM0FzGB5M_Kqi2mEK9TkcsGyOdIaxIuu_7LuEDLNXP12oSEUDjYNuc4pcVByrNXtPgSFpL31dxvhrqfHiR6b1hcUDf3kxjN7Ffcca0jEFEnVpntcWzjiDzQXrhFy16vm3gA_GZaNs-cWgXucP12jEuMPGDam-u__VXpl4pxYb0Y7HHklEQwZ0MieRm8w51zD8iB9zZxkkn0ABPrj7YWHDh8KLfyZILngjJ24m8tsN6yyYi-sPu43TMNV06SWI6WCgtzH4_ZpZ6LV4ZW3oH5DNf6wB0UzsZ3NdLkp1o2VSRPaV9ikvop-shpB41I2MHr5MecgFEXlvsJdVXWVgxt2Gmd-E-ADmri-GWGepdLdUoMSn4Zeuz6s2dXDnWzo_yKZGIETKAx362rxzS4F5M_OQhOAetUd98mDGo3ZHQYYc7WVhYes0x1IOn5Nsr3hbBN7P4QA7pmAL-vJOOEqjQAanjzbjPkRATxFEnlr0cQLmNuBH88dvlsKFTiEm
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_9gS3ogX7tRKg-mfetdspaWylOckrWF0hF8O6bChqXOVMuqZpAU4EJSYAnFLn6ICUtI6MwFzAssL2WIL
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RSoC5xCkc2vwYdlCMQo9iHHyUUrZ
+L1:a80f3874:r3au_OqAs8qUagvWGoI3KWYlCLB0p8o
+L1:a80f3874:B786Ip4zkOm5IVIwy3I2zJMMgZCiLvKfFnxK4yMU0pS1u5BbzOMNNFwiqQPFk9RJ5e7LRuJ8acMcZaAi9qkhcF5XMxg6DKk9ssBPFKDSd-WhoByAKJT-MMjHKr1tGDhwffaI9pflEajM
+L1:a80f3874:Y-vsZiT2GgbuFRhZtd3oVWhQrtg-eCXP2xzQyjOsnPevIWqOv8t6wyIGPevokgfF_iHGsTM
+L1:a80f3874:CVWyqDO_hTRjZnEFbnDXnHI
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JnwzqLP-YusdTYQeCTnOdvHP3uDB_0o7RQ1ynHcLbpfBGjO-NoRGWBiAMmLSxPXQZzDy1BgFWw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8J1D6GfKrTYBZpT29EVWh7a6SZiNcIjjmoiOyJr8VS4k_HciV4c0SkSLAHmmN2ZDhIoapETd6YapcQU5ubT0owg3iX1D52nco2gfMs_9jxeW02lEo6wvu6NKyHz6EkKEPKF7i2k0lBC0bQgrKyxhGkHTAimYEM1uqz6nLmtlTSJP2ekGg4UjTLdM2XIquhemU4OL1Q1M3L0LnLbrldL5owKeIm3PsFm38oujuxV_KJIUmwgWtvjy1q05y_UIu2QIsEbz8m8I-AlFIsK-UpUnHRyLeN4D6Qg2seoa9MWcMn9Rv4bVDp11GVHhkec_guiaAdBp2F4P7Uy3k6ETsGXzt1wTdt0bf_njl0H9x1sL6mXKjEHoWs3g_OXdWxbjdXw2R2vIDUGrubo1KLDlBtKFH8Us03OONU4nmXjvDZ2_6067PdSIKDuKMrGrJThahNa7KcEJAS1GnpxDQETc7AZZ551DtHftuTll88pYVLZN7MHGSPO2KOUh6HPRVI6mVbItSo4k9k3pVDqiYAsin7xehpZLfEJHAgV0kaqDpyN4K3Y_tGAqbyLWO2so6LMRDHjemncH73odmw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:p4NY0Zaz9LangUrO8KUyfGcsmiONPLhE9LXX8yFC-Rgpn8M37u6XQxiVCaWyjtwaSK6kZehCEg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cXKIAfEYBx9VIGTa4FPCWtYb_-xgD5uN9xctDEyqqi4IYaycEYt8OG_HQtQs6OjKICIr7ZiBOmSaKyOivyNF9wI9Ay9fOnkPRIfkoIdnKTFoBrpORbH7Xo4wqddNsfyZr9OqZaBop9Bk2pduoj9X1_V88EssSW2XQePQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CjqSa5G5PwJEPfTWGVNXhAFBcYKfY2LH6RTD3_s-ZNbji1fi0oK1HvQAG-kOxXExEzKGAcPkXpmP-zKIQoqP0_rCRfdd4TGqMcFjgywed6_HpjmE9aJ4fHQIP21hyaWPx06tgq6MC7mcfbt6Hy8bKZwXYcNpxyCcQvHTqZx681MXYjId6grfclfcPDn8KgaLVgIYbC3Vz-AkAOwfvSBTKy2jD4R1dPI4ynjWAAY4pi5TqytMbgQDWA6LdeKLP0Z6E87QQupgEg3qGiB9A41O0Iadml5VrZsw7-BWa-naBNTfKE-_CzsEt7U6VlBHjrURpG6SzJFq88s9mAlOYrp_OL6XqNe6MhZAL_gSs6vUblEwu_pQ1nsSoSxMnnA2C8OELTgvm5_Xqr0-9wufosnJ4qrnTQ
+L1:a80f3874:IHMaH5dVR8ABaTxDKwdSkosLHKDalJPCtvglaBETAwdEFofyFnD3AtxcX4PzS36msLIW9Nbdq14ywLg8IJ8zBu237-69p3heHb4JmhYD-z8zelrmsRl5Q-eH9uVfFyYioFEDq2L7ZWYlQqkuhAwoxqjN9ymI-FpOD6ycNTLBWfYejsKH9c5t3L3XetV5cg5PbjP8Q-QEkUGmW0rS_oJCaMX7qnvIKvuMWf9K9CB0zrbw7nCoS9GDI_g_YHGCCgcoYV3FhAxssS9wc0yTkb-F
+L1:a80f3874:aiWyKkw4jLGjp4J7lxijiKr4b8CXnisz9jtGYJfybqgsA98zbd8tJwQ_1pVqmpfhbSleDxEuXgi0OpusvAZkoAvgFhqKLyUtk_MiY759GADE0t7oMeP75P0Fdczjt2WJZjqyN6Z_QjowWvGOwsZdrMmcGryA1YvwTWg8XzNiWtTK8k3UBB7W4RHZTuwlxt7HMHjj3I3YmZyZ8vhfVtaBKSwzqZZX-VCB0GrlOwoyztnDE4qLmP9USmMRnGpES0J9VSwspW39Eu20XYWO_RNDpnufGtKa6bUZws_SeoZFa4gfO8FTY_4SS6FJajiciyh6zOThwLQFhhWdk3aFk4EoHd-u4UguyUlZg4NlYmx2denzeckD7VdCcvuC60xavw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:o30lAYlKAwICQVjuK4uJH7kZSBPv7C_54USmCDnt7NaWVdypHQBjWnw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RSoC5xCkc2vwYdlCMQo9iHHyUUrZ
+L1:a80f3874:Mb64QeNnyAFJasfVpmZJlsEjPad9nTTHWSh2MVhBkj0TU5qxOtd16Tvdj3NCHUwA2qpb9k3VOw
+L1:a80f3874:Xm3jZHc_e9hCo31yAOQME1E-evXw8QEigFeV5Jv5mxt3Jr3L8A9NR4xzrUPlhk1ZxpoI
+L1:a80f3874:kSaBAK4BnilTW1p34SWwRVMRE9ymK5NyBD8W3bqmEQImS0qGudO0KDaef_m3Ueem
+L1:a80f3874:-4Q8F_kWsT1Yf5GCP7a_HTbp_phGR6enIHTaTZr_HNr1m_XS0eJQwSLb
+L1:a80f3874:1Q-Ug-E04Mwa1yg4ZPvQc9_d4F-8mhoYAIGe7PiNV85TVss_agH1C8sD-4519u-XEcR83vMGeg
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:Fv6ut9cQIiUpSf0w02H67LooS7of_h7uhGt_SBsEw6Raf3PibwuyaQQ4eXPNRl_E-vzIXA
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XgCwZwgDfvFEI8SqGmsP3v7nbKU4sps_DsI5tm9NjpHAMsRwEkPr1LM2X4TYmCwUPMXLsljALlNGQGZrTjbXIAGdx8o
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9Y2BijLSpbcYYcKKhYaYTRvw22V2h5tux-49DI9elR9AA3xeL8lxZo5JmJj0SNZtpSqZUg8YEjNBxRSjTidbObYuSr5gYbh4yx4ggfVKkDiPgjHek9u_G6VRMtz06kebqG49EcextxaUnJ8PbRugkR7gPXJ2LmHbYvvFhnv9ElQg-kKfMNOH9ycXVRiGN2_hz0QNv-5UtHjQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:xbW4DJmxlvKw9i0iwzD8zvC_YKeJtr0bYDeeOM-UOHwfzszDZgpd48IxzQC_ohmt7GUGQ5dZFFuFjisHEoAnovThUszLvOb9EQY3zTAzdmD0bBYtkV0CzveFDXclrTwd1pVDuVe9hOwR6a8sTXlGb6eCmJhVqstaz5hpLKtlH-NHmc8QDg
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N1Pg6Wp10ufy0Z5OrUdQVHpHD_IsM2gbBfo25bNE0IRHvBUY2dq8YK2xa1zAyl4ptSiQWkTddV9YNzP6RLGIRJhbKq3QvnJP5gx9xfnB2gaykikeJ9a9GG03RCQLBjyrXjZu92LCTWQxFOKnWaAZhtAa7KX-mFURnb-pH-YgySUligZYUHCHJWRWF2gMFhu_SVeDj1hkkOXMUMZqJshg--nyNjCYyacsB-n332wGyZIoA43tbsYDYZGLNYrltC_ZOfdhTFBdG7mDDleYacuSm60VsrtB5kbjj_5KVoBzZ2xcH8t42lUUaDY7T8Lb4SvS5Ozbsh69R1R-e4YklBFkBeOCVlLTjHFs7eXnKLTjfOv9mPX7Phz2SaSj985mUdGWiB_6haxv8LKkhV2DystCk55q32XhJTgNai-LHqrAAxgfd5bBFTeRJv0yrw9MFhEcOky_QciPoxAPehG5fGL8hiI-ulKw8na4FU-EkoSLR_rNUPTdTmu56z4vrXEiOofQoG6qYbsasOWH8Mcg5ykDrxSOjlgDRrHasxjcgXJwEfUxpkyG6g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:d5G0BvXvOonFry0jqoiECqHlBfX6l-tdrVg8s4CTnx3cadFNWmCma5oiVRlijwidFi4g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3mPk_1dP_6VQs6brwokNEoDFG5hQY8rnlobP0QkW7DvYCE6IhzG6JZ_2vUEFZdyKtU3fXrW6BlmZWHvGPKOIj9FFKGiMaQGedk06MOb7IWhpCr2Y0j0MBpOWbdP28YWuoSWtTygVE9nvE2fCqlCxUf3nguAtwynabBWkpOQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tm4St7KCsZ80Z9djrEd3yJTI1xGnqSY1xSfKDFZEozeuliPv9wD3Mt7KJ-UkWYOeRgRcQeINzxT2O9C5byCqMQA0USZaYBclMn90rBaWpH3urK8fvZQ9PkF0Yk32qONXVNLEqJimDrXgTR3PbvM5YKasOqT4UQ4rEzryu0-Czr-uaPFQ_EdY9tpmHCFgKTW2lYNlyh4wl85TFC3mEwkIVCQ29MaHNXx9yruxd2LJja4QuD_zBxddXS40Bcs1jtG3j8K3v5p9W2JHrViPGXN7bE2sCB8dsmZYeE7yajWKoKx5tMY_QrYdwMN1H95ebSMPc40PFRPEVD_WsSKknjQnd_Y9f9iHU0mtGT0ksv4igCJk_PkyPQEjVFNxxlqynefc6gXyHrjL_5mLuc3B6jIT6WYdqdhnG5NoOPsfBIu0GYmZa4NgV2d6VFJCtKa3zpz0EjvbcHfXwuvf1Kc5-g4RjoYw5HFzzS2FcVqhw2O7ELJZ8tojWYA5tYn5uQKBu6tcHKCVsuE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pQfnWkm9VlDEF5JPiEs6ejndfHTXKSN4qcFApxyAB14yHCrYHi_Fo9xMGOJJaeYBuTJXqUwu0Nwx
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:n_8EkwcdJfwHwHurqbMJfy1hxdArkbpGjmSfr2cVkVKZEsQxE1q3c_whUxFKK_MinNEEcvufVZYbhfhkAaBOw4W56C3TDuich5KVGxt113qhwhUIR8xuFcRRfHT4E17Lh0SPZIkBxWaUasHwTcaWFiV3gbh-whpXJ7n1B8X9JZE3dwizn5ZuBceQBszC9JmTJMElEqSMMacfdJd3FkTMEDZMwX9j_DrTO5AGrVWKo8ZG41psflpVGqTCZEGeTq_UDMtto5oDS8nzfuUJalUkuda1H9ZrhOGgGW5BcHwNRpB8ag0qBiqGO2BrNEbGxG9rFEyIwhrQd83oSOh-kacZ8AVd7pgeRObQGe-JesQ-gVWv8N7gzxiyn0C0mIM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ImtNdI034IPIczkprZ8FpBlSJ2XA_Z8F60XAVqVECPsk4TZ0J9KArTrS7NSpMvjj9A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3L1XBJFbzkr1zNm4J1EP5Xxb8O7WSUr-aG_RcewPcH2-GadGUbqbsqlQmMMpSyOBtfDIsq_G7XAclyNRm5UoRb8usuGMnWgUUM61n76Vlpm8h2I84heHszPnYWp1kpwCZE-R_PgRDvthi7SkeKgeeCgimHzOWd9VGSjQjQPJucoH1Ino0blSbiMrYpdgvkn531EiwH0uPOaFk0KPIF3w4BHPHnKoszJruCJiNE07KXZRMmjCMvbC8FhEY8wdvdd0kT8T4T-c7I5bI2uBuK8qw_sH
+L1:a80f3874:IhhkOmQ0vERBSQ30HEdjO6rdQBTIAhjOpkXc6aChYBhOBri4ZnzObUBHOTnI3TZEOqfNmWxDTGiYrUP1j-6UAeI9-OoOroDHmlL-mqtTtTJUSxJ8_hjyL1ifJ6qtC7afJaD4L77jDfOd5_L4sdtB9LROFMj5oxe_Kr7zU_07mS1ULhhjwROM4acWxMzHsebyWCo1mXvTVT4laDqOjQ
+L1:a80f3874:gDTSxEk8ZDy2OvKOHpBQhBHdBTUr992_i_6-7-u6FZlmbAuNeO_BdPGRg_QBBQ9IyFZogCo9C7vg26xDoicnkaEuslIZieSbXjHf4YHMqZ_n01NkrGdup5Tg_WV6XT6Cl9RPJbA33VReyRwI4qITzr3UeNPe1y0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HZv0MqQ_vjB7sTDtvxIJXooN1lhobSrg0SlLiBy1I7D-enxMe6-QcI7aS6kbixj2JiE9qBbbGzlyNTb1s6tx-PsD
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NI8KrN2p4DxZxQgscWTVHOP2mNBsPQpSAF1omH1NXhvTL1bG5XXkl7umuuj8P6-SuI2V7orv9TL5kfgSw-UiGnS5WRcpdUq-1BeKy-TOguCVqJV8xDuQTdSEVLNoAdnoamjPDUQHG07LanjIjlWKAiUNh8CTDsxrdIB2UmDf2nHdaknw-9orIGQPGjkTZCdLLAoAwa0T0CMGV-STpdL1_jCtfFuNZV1s9bHKewLwPgj3vnfn_HldNzxSN1q7swjMS1D6SbR4AIemg2HLGyFLkx2iJuPHip8I5gBhTK58v8gUkKSI3EIPih-cNgkzww6n4iF27YAil9H8nrPrclXTC31Z-59okAKC_V1ecvCaWxfYulXaKl_5wsG4YcR8sOEsvjJ61VC87RpI5b7ndqWhTqhUNUn5aCcX4lxDFv1_aZJDR4KvOzhgIEUZkm0fkzkN3XRg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:EX2Nd8weKTpEgho_L3PMA-aVW3V2x1kdWBgWmSnX49Q8JP3p4KWal56YNRZQYOzX8gyyb-BflWpu86EhOAI0rTyMPM7lSBUOvJ8kNIhoFqmtFXlTTE0jfkHaOrTzN1yZwiS0p40pUx3SAVbhvAW2se2qU4NX-769bDJqBdTeeRGBZ-Cnl-vwblmdQuHXEunwlHgbV2XXGVflILMCHqZZNYNAd5IRtMOpkslYCRZqo3zDLX5_ZhaXz9hYw4lLlRoyLfVT-F_Q_JA3yhs0bYA9UDRLfFD3RGUDlwddm68WSj6ypFxQvTutVexlzuE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Do8cBiQnzq-fqO_Wj1XPeEj6UlKE8GShZ3h900I1Ot7sEreKuwa3dJEX4svYjPsi1eKJx9hyeI39SqNxEp-hBeI0JTXgsjZJrM2UJJ4X2jik6VKmVJBRfwDK8UkVzJ2qMZAh
+L1:a80f3874:k-E6U1QTop1zxVMA6ZygnXlHkzEXNXJoaJcEw52LGQ_s_s_5NRLAIP3yLQoBWoL7Z5RVt3rZPA3zHFnXr_2Hxn72pkPHNA-xIntS0T1rHFU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TNhJQMypBBUW0TQ4WtX9OCEaGkxsbPGpu9g3JnKY90X-syHBCTxWxo61hW01yi-GIcRiasKyG8_aifQ7h3DXKY0oaArVJY8hl50TaMGZoVwXI9g2qHtrPNTRf8gL5wBuhQX5OS_7LvciOzACsWMoV1pFO3OXPNuvcIQ53y2JLirnt-q3mWzeNn_3-jMeNDhf0kkZzlYQc9CCzP5KpR8wQNiT0irOjdX7ciqjF_OZkzZDfd6SkOeYYcHe3MAeLAhgxHYUHnzuIslxgyE57Ex4yxYkpxAM9Km7ImnLyBaJAVZRRxYe1vuRTld5wbQJwiGq7W-Ugsd5Tfb3Yle-84ks7kWE5I31gdNko_cN9rNE_q2zKGQngJOuNw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nQVzKqE0QXG572FoA-wE2LhIgUZ9ePkeOXS52sYGBuwt2zuORGH1A-KZqRtO-Qne4fTX_IqXQvKPtg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iIjKQ38jntThK1SUWB5BSfZKillPY-rxR5im_MMGeWo-BZbcQ9yF6P7LqeFEYhNlAD-12YX7MS2lN55wOEtZtFOqRGNwYIrYrS-MNODgTptOZ_ExffPqL1FR2PHRgU9U8_emoYQxLNI-khOapJW5dIn4d47hygjSBRS9gowZZwuYiuF45LfgpLp8wXzv_YLpQNRAZO2AVOna-_whFqDJdoU2iOc5BemBXMdDtmJYEAEqK6X3C2yWVQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:o5r7miv-gcnyULMzZ4_pnOpkJTvzg0Qix_o
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vH9naVbPly-C_HAhNEeMfmB-xYS5BHaOsOXSpa7RWT2dNy9o4U8EX2gVToo1v06GCyzHSkssdgLGtXhoiW7nllwaE9bRszEDORHjljIQTEIeRQ8m77d1poAhYttgMW1EyGpD0D9o9VGeYeiOn2SYMh_wOpy-_Uj04i9l
+L1:a80f3874:_OHNmdjUNdk-s6bpFSTkYpM8DtuLddVqtNAr3dPAuAmhfwDs1DVxtnYCHyXIuxJoYma_oI5d6q-oufipe6aZlKbBACFGWD6TeV8_m8Lgg9bg9WuNB_BBxFG1VHQzJTT4bgQmvkDTB6jCeCXiUpnUjnZA3XrzZeDisieDZygExNDKbCqi9PltfZDZgHUD2_8XWyhmAdQowj9dQzb3tVPWoRjc0NVOUP9mU7J5
+L1:a80f3874:bfAmg3H79H6H3Tv5sWwiKcdidF7OL3AubUuKnFMUfIAtNadGh_FnOI6UYhLs3aiY57AwD60pmpgIqrJtq9YPD4VToTA4iej1JcgLZ5_wgD3PTg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FhR_bHuEhoxDR-yzz2O1RbFPEN7vLfDshClhKy_JUgfKMBBtdVV-caapQ-ygenrZ67Q71H8DY8juMXpLwL628qV8tMadiJmw4ix0V3_Hq2MxcCBxan6q6NoiU0WDmw9cOQ
+L1:a80f3874:0UyjV49tqZFD1ybA2lkpZhG-68f3hC1x1eCQ1XB20NZ9BevvqPvjh3moJEgPm986sGZeZJL9dqouLtBsXiUWMqWTovI9FCQBRXlxXjwY8kdtejtCUi1cH9emeg7k08B7Dg
+L1:a80f3874:XxvxVO7LH3WxhOlKo86FnZbvpM_GjwetUfoh3AkvaDRn2tfpH5kUd49yPSHTcIMuKbtEcEtSO4gl_9WYgpEB_yX53aCKR4pInqrurIw9RNZwni0Pz0AvOTL_KjMxuT2ukFaj
+L1:a80f3874:PEFAkUg7HZzT7LLrVxN2RopOjkr1KFZmCQr6mVkktPnXsxcWxU9vTzYo46GljYEFQ9tKEX6FhROU0KCZBIwSGUKydUPA74J7W49sL-1EwQKJ42P5pk67M0a3OiMPxMdcQ3vv
+L1:a80f3874:mB_IIyh8YhQaGwI4jKQpy47QZADJcJHG5UORerSK10Ifmrrvj-7Nfmw-f8aNnjczUvLPVUoxpQjQUeg4awufQe3hqA-654VTjJLh904SWgpZYlUbg6Dk7ryiJ9FRounEKA
+L1:a80f3874:n17-JOZFJcgdJkvti05OVH4IN_NvmkQPbSWHnsdznQNwRtCu2TUXIa5EuL8XGZq5sIEow5TWZQK-NfFIMWR3gUudN7PdUXsRP1OytfTWLgRQtZVtXywqzhU73im0_W91Pa0RrpQNCg
+L1:a80f3874:p0N9evx8UM7CS32afxxOM9XBY9N_35SKDPdyY84rda6uZJs8YP0jnOP9vps6TkBSQqFlSrUDt1RlX4-eBIKjuRza7Hfza0f-lttyMAYlGyM3IC9t8W486PyJ5zgxuFi59fjidUVyRJc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:43WWdvhzQ_r7jRPLvoQnvNlG4SoaATlJ9rxjPCJtYNCEGSjlzly2Zs3RqD4wpy_Mma-jQ5UDSneGw8gSHUtAepyxPtN9vgUQGJ_CjLcp76EcoCkuyZORT3DAYPxJZhTX
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:URSZvgFIUxhK8tfL5bcGJYJkw7jsIFnIkPcOCnWFTmFvptb4W18F5Q7vYH9RczhCVLO25jRjtNKf-KXvbNkOsa1dADZoHvcA-srF87zmdV_hX7-7WrTd17cz6YfdgKbm-2epPLAfOhbwFiemjWO9-0XzpbEN8qjLGOdua38U8FmLe_4XBeNnxo6Kv62SX9X0j27E3oarS3HaHUJmLJ6jISGv-_KNnXgylFLGVit2mJSCBWD0Cft1jNOLnESrVf57hLpV0prEOwd9Il5-4u5XlA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ltap-8jBXs6VQtJP-SYs0H3AfI6hm1zZX23hTJw9AAx7fbc25Y53zILaLxi16t9GjRsvkUpkP4VdO8eW-jwFnUcrbLPL_VZW8ScUywTSlQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Fp6uPirmuZiW3zoYZSCYj4HSANMcUQUS4kXrW7Kxoh-d10Ks0sR0Iw2JmI1xs5aMTs1jfAzKp9ZIQ6fWoAcMkV7IjtoIxa3I3BmMSwT-DntAubGIyyMfAAzIwMpZIqC_oIfO8fmvesSJKEc4gYfkJ0Fx8fvy_ZiN4k-z3y16GpIOd3zppw-X53vBks8AgM0YiqxfWeLnBrAeSIv9drfX1MNuklHwmlQhlOmDrtWS1o61u3qEWDRMKGQGWdug4OSuppEIT-1bYzknd4l5MSY4JvGQaVJfgU1CFH2xAMpd61RFQ9wmf_lEKnY-rL_KYUED3C5TyyO8qtN2iWx2QGA6HHkP0Zt_3bFR1vGlpBlMZnn1XH6neSuxosoXZ6rcZLl1u6QHGloduiR3fi4yh-ttKSgYez2-69FbeI3r_F2-MxrFu_wbhMVAk326-nb1scvkU-rqSMtHD79ypsSFLpD2CjNYU3FZdNaiEbGNEkj6UsHBfDLdEdrRtHKhW-9_QBuoqJ6MD-hZnwgMk9egEPapm7LY9qrr93jmtm2SBJI7G2yr5xldInXlfoAtactypnx79niTCAGnbO3wF7EGOheWkVT1to6Pa7GnGbjTW595nrsUoHILaQlzuNAG2CJEc9Dd4xn3pAkqP8-ttIw7NWxrGZW3DttigpawFnkZCyk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kT_Mtfjmpyw8NT3iMr1IVo_j8MJg7xkBVn8T
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SgRf9EF4EO-s5qCsZlnC9rEbdPbogAIoyCbkm631Yfhe
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:O5ep1N0XSv5r3837qyYzvbUrCineMr_vDUpY1sHzbTQqbTByX6jZoDHG6iwCTWpL7hCWxpUHdAxR1eQDnmzz2NYIh_45-zMBJtEEWbTMtQ3McLMxXXyOfogvV-XVXBQLLN_o4scT27zoqn6eRWzgmo0irYlV5JSAChzW3DROJhBcOELQTpkVNKO63jO-2IzsW_m6D_M3LGET4EHZp6lDAEtLbmENoqPvinIQl_58lQ5B0rum7Um54BKVWYKzPUoW3N_XXs8dICpjwRtDuTtho9sPaJMW_R7YRQkwzdGLfXW5HmD0Hg_axRywWAkwEYeBpc8WoIKRUdP902kqBH9Im9-aRIIX9Ze00vReOzXYIC0NmXgG3uecStiVhYwoSQmxoQRfyzUsd83rpH88xToxaiBeU_lL_bm2_8UyxYwHaDbBjcPC7TcAddlcElgsbdhrg1Bp
+L1:a80f3874:3FFHPf-IuTGc4ZnIhK3LmNbRaGVV_L0kOczCYwsLcNYJpWBCmIYjW8qxeEFREQjCpwH6QpP_tJrsEpRTdoGOGE9zVYruNd8R2mU7QFkgGPkt8CKfg5uN3karhcnq_ntn_nbAFIbzqsxrouvSB0XV4_kXPo-pF6Hw2dS1bwd__K0v2ccVg8IPvKLJe-dDTK4Nww3nyJzMv6AneE2fUR-zn9rG_nI6XVmgKE2iNh5vnP37RLXCbC7zS5SmJy9Ys1m1n94JKkF-5d_kvvx2T9s2XiJ6DKL_jHdA7euzJH_BMh2makkRQXUo4nwPSB0PV-9sqTj2gKjSk6t2WhSJz7owZPoQBFQ_s4xZW7Wc45ETSN_eIdNqf-7gVC7mGUBoYyG4FvX6_JhbaQE2pl-3QyWe
+L1:a80f3874:dIH-RtN2IAuUXmJp8sa7TWAS8BykaC0BPTmfDZxiqa4JwpQeYSdXRoSgeqXQVSdRm8aQjOgqb4-Jeg11rHdmNNTStbmd3fSzpdz1UqI9c4YfHVK3yKMwi5wLYTzxiyLE9jFeIWKcJISFGIwxFV8k7wTR8PWiQEtB3Me4VsMDZeUgqrHphWFsMByEU--ul_cVdaEoZcBHRAbp5oL6Hpn6Qq4iKIJg1XTBGHJNHzmqIfKT8NucsibflAeAVSwBR9GjWBdnMqgIOLt6xaTYJaeDlFlHuVuaSEvQes6_xO5iCNjXHd9pmA7b2V-RDbD3v4joC20qBCrqAxMzaSd6_uTEyH9l_lopEqBtkSdFoOO4bUDfoW2gHdbcccTu_Uypwxisb-nYPOaOBdIwRkdn9Iu8ZUj2Y10tY6NdoZoO68Qzo4OYdyWselDjtX1RECxIInlv9P33vFtXKsTuHTsP4FjAyJp1uzaF-xTFfPal2VfUCQp2qhKk-w
+L1:a80f3874:HsBe0XD58ZJlwgEdPjJr-XmmRIaaj2Jqv4HR67GJ5xVlQ-NbIit3u5XwLMZJAE68Det618MAJZpBbIyBGh1LD0ToMi-TF9Op4MBeuClyT_M4HWf-lGHUnN8W1pYJDFQ9-wgsEQo928gAcygfiGdowDobz39DTimJcre0hhqn53BY7JkaXUhsseXc03I-bLcYuAFxn-Kfsl3lbBlHsrLoMKN_f5yBwX9RwrGDukQIDURj-eVLi0Yd5O3soJu9uYu9LodXVybBnNRtPjzsKt_MjGRwrZX8BEvpbRXgHWevsfXGBENvAupgwAV0B1Yk_5Aow6KoTQNA2xTlUyLjfI2Kgm9L6PHQ3KF2mo9prQLYBZUytxYz7sst4bRaZ9NWcRHR3Ys2ciI
+L1:a80f3874:2IvYxhaIo5GHi0xVMa60Bt0Af4CbsKPGGJ-Qty4A5X-SmvVQYeie2lkGjcoremGXRCJQ_Wj49RUEgXedj86bt-27yhyT07l7Yx47Cl599I8PzJ7n_bo2rw_pGEybkuq7mbcxxkn43vi3m4vksDKZfLKJV19qN_58rJ-_AGnaQ_haFQq_z0nuRNxVifg_tK5wBFIbO_Muuzt2MkTzhZVehedq_83vShfHhIiDtbj0n1XaT4mUXDAHH-Dp9Js3arOfZsjVepeJQ-54WRHT1Qgg8Fw0z94IZo0bl22LtjiWJ3dA6s5BVUu8d5mQeFK1CQpVd7Jt9gXqa8W1Nv1A-Z81jIb-lAQPmjxKKzMk9seKlKGcGPGv0CB-pOZDENzwOwN04C_tbHt6jTuCGIShCDUrjo0g_U0pxw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ksvDa-OxPoizw6192QSbkxi-Rt-ABwaAECJTJiq6IyqQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:du0flJn9IjLVY_tyutn-Od3x1DqXyz8CEOGhqPJ_dLDuxhXrFUBfJee0pZ8Pg1Ly-nKsB8gohF_OMmnG7TfYhdKtyfhsmSnnAxmnAlBGcUrb6NmSh4N9-Z6eQbJl632WkHfM0BKry0MnslYam-cO795chRfdCQAjSJ2udLMceiAL7gaXCFb5-i9wdLQxlJ0IcHs6
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WbnW-uGvwVrIXeBlymL1oKgeLl1siDFnyp3f1SLrSit2Hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:PMIR90yd1JwKntBEAHxbqcdyPGAyCrZg6c2kDgfX6cK8ocDAlBAroLNdtT1YJWST
+L1:a80f3874:N5SUCnD-GKazJdw7qD5ytqUQTljKpBZP5vpn4ybBjoa-WQh930Se3VMc9-MWlGAqjYKj4VORWUTvEoxd9Is7J4F468ZASm118rfc1EeaN1BS7JD2Ktb3yLpR2e24GGvdkzIyt_nOOWGSAkj8m6gxEbKydE3zdYw2WRHhxo0DY0sDciq9l3Vn4BCPKbX5EpqHlaMN95b5mPWY1VU
+L1:a80f3874:6RnNe00TTlfkXxvMIMhglglv2j4FtYXjVDxEW7X0Otfo1qvH7PWEdi5h76GgXauT4sjY_nuGLc-beN3vh5urHfhCKDNHeD7rlZzcLYGe1gqnH7lgU4LHeQZh8NNi4D7cQPqhclIO4CJ625M5gPCtnHg0NnRjHm_e_pK6TBHacwBDgsTuwaGMUaNrwgxd0zkpAAz_wC6vzJp3s8UlpYJdoPWOlof4BtRyBSj2
+L1:a80f3874:nLZoMmDzCXrnlRjD4GQvRaZuGHX9z5yZbfE2gJ6CLonzn2Uht3f25tnKs2WTW-kV35sXh83mQFryEeLkYOqq1U07RhGnz1Z-SBsE6p9VfQrsShnN9J9C3LKiRbfvl3A5TYKyktexXI5gtZractcinvFshcPLxSq4HyjqbbK6S9cyVlDPUWjKHKK7jQ2mM22Ju7FQDen-rWNj0ZedXglCshpNBImT
+L1:a80f3874:Nl-ZGK0cd69H0xNlkHAKr0gKjLNJEDkEULsphDeR37Rg5i-eXYeWNe_RnfrW7rFRa0o78ODDqp-5J-0EPK8hZw9TEbtMbaomsRpYBgkqhHL4wgA-ZLHpNYMJClSaq1r7IfNoAdVzlJEiILHmgMTW87dJan7sj6EwZK34f0CWxYkTW--vbmE5867nLqqmu6WhjHXeV1xqxYRw89_Z_zxB2XgRig1KVH7vijn6-SOPimIwS3RtoaqhOZ0j0X40F9Ksz83nUPaHQhJX_bE0yVls9lk
+L1:a80f3874:ZnbzQF1otiGc921rfK44Kr0U7RBKhmDIUETtCHtI5_xaSL78EhA4c0FaTsuzSxuPcKfZjCC2xusrClRUJyIEf9IVhFSjH6Gg08a0gn6OWtWE0YEk0_ayfMpC5OtMsaKvLFPek2hPnBYC_cn4oubrgEbqxMygJ0hunsq3-pFA1U8M6lM_98fwM2FOgEhZsi3hA8Zz7nARL4F0hY26I-PwkTNesOg1PN0scCWEQ11vog4F4DwS6n8MykbQ7uF7swU0HXovJ7QKCwq-_3DXW4NZN1UgMK5IqDjUMZyX3dGasBuo85SzhTvf7Yj9boLfjWYvIB1hZg8nWcAjiQvUWyPOJiSNXTDHJ10zR2b4cs_LKa4
+L1:a80f3874:bsCUEywGy4TJKloXAywPPG_E9ocRVzjgbp0iy2_4lv5CmrDMAfDq6ESEY9ZAvMp8Djlb00wR6-_voPQBE0ngH74ww02JkuXUvWL5KpHDEpj3CaLtNbrBFR7bxll5JtHWOx8E4QcEYDLrU274b9D_lbyKNSUs_VR8vRioXxkJay6CYwBko6-9_kECIgxQXDtzdWMaOmA5E0WEXWiZ2AiczDTeBDN6o693CknBZtPnXamn
+L1:a80f3874:QVuAEBRIK8zaydVjcVnMqBAwk-U-OLAhcMEBnisfwO_7aIeLnvVbG-h_0QhMkZHFX_fWreWu4RC_jhbkR_K9pkIRFch7GjTj1FVKQLSS-3UtGalPaePdO2akdu-QlS9SL7ANFn_wJHgfts7GcVGhdlJ26XnG5sIDIXgzAw4ih01SYOfe6WkD0P0_xXxv02hl81yYzBixLC1IpyIMfgURp1nnZu_Tt6R6V2vfLA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:taU9ZdNqPR643B7FzIQAeGeUIY5jK-nmZJ_GpQeTWm3YYru1Dpm1zITZYke5wSeEuUOyLnX0pL_TYmupLFr4mzUmeO3pkotXj34uQMvkK73JAsG0Tq-3Lz8e7BKc7qmDMiXPFW8NIS0hVx7dH-5rWjXZucbwY7P2b5YEGuP1jNp-NEU1XSGe__dG2M6Wl6md4j2q63uH

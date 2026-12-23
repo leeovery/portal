@@ -1,26 +1,26 @@
-# Specification: Drop Invalid A Flag From Attach Session Argv
-
-## Change Description
-
-`cmd/open.go:101` passes `-A` to `tmux attach-session`, but `attach-session` does not accept `-A` — that flag belongs to `new-session`. Every outside-tmux attach from the Sessions list now fails with tmux's `command attach-session: unknown flag -A`, leaving Portal fully broken for bare-shell users on v0.5.1 and v0.5.2. The fix is to remove `-A` from the argv while keeping the `=` exact-match target prefix, and to correct the now-falsified justification in the surrounding docstring, the matching unit-test expectation, and the upstream specification lines that re-derive the same wrong shape.
-
-## Scope
-
-- **`cmd/open.go:101`** — production argv for `AttachConnector.Connect`. Drop `"-A"` token; keep `"="+name`. Final argv: `[]string{"tmux", "attach-session", "-t", "=" + name}`.
-- **`cmd/open.go:79-83`** — docstring on `AttachConnector.Connect` that justifies `-A` as "atomic create-or-attach" and "TOCTOU residual fallback". The claim is false (the flag is invalid) and must be removed. Retain only the `=`-prefix rationale.
-- **`cmd/open_test.go:1122`** — unit-test argv assertion `[]string{"tmux", "attach-session", "-A", "-t", "=foo"}`. Update to `[]string{"tmux", "attach-session", "-t", "=foo"}`. Adjust the surrounding comment at `cmd/open_test.go:1101` if it references the `-A` semantics.
-- **`.workflows/enter-attaches-from-preview/specification/enter-attaches-from-preview/specification.md`** — §88 ("Connector handoff") and §166 ("Other edge cases → session-killed-externally bail path") both assert `tmux attach-session -A -t '=<session>'` as canonical argv; §166 additionally attributes fictional "auto-create on absent session" behaviour to `-A`. Both lines must be corrected so future re-derivation does not reintroduce the same bug. Add a short corrigendum note at the top of the spec linking to this quick-fix.
-
-## Exclusions
-
-- `internal/session/quickstart.go:52` — uses `new-session -A`, which is the valid form of `-A`. Out of scope.
-- `SwitchConnector` / `switch-client` path — does not use `attach-session`. Unaffected.
-- The bail flash / pre-select / `=` exact-match prefix behaviours — those are correct and stay as-is.
-
-## Verification
-
-- `cmd/open_test.go` passes (the updated argv expectation matches the production change).
-- `go test ./...` passes — no other test references the `-A` token on `attach-session`.
-- `grep -rn 'attach-session.*-A\|"-A".*attach-session' cmd/ internal/` returns no production references; only `new-session -A` matches.
-- Manual smoke: from a bare shell (outside tmux), run `portal` and Enter on an existing session — process exec's into tmux and attaches; no `unknown flag -A` error.
-- The spec corrigendum line is present at the top of `enter-attaches-from-preview/specification.md`; §88 and §166 show the corrected argv `tmux attach-session -t '=<session>'`.
+L1:a80f3874:n5TivFcBbp2m5DKXD1gCdEyoZyAzEfc4WgplrJ0MdlBIAkbOY_AY90lM_w2zB2_LEXE-6uFpMSSfECQU_lckYUrxtJ0Byqapf5oQghY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VcpQjYouxTVRM7PshlNRLFlYw9PHYolmlGzdFOIX9WJc-VZBuQWdzZWjv-BUlu_Vl0xoz93Hm326knvOT-ybKbSDXXF1zWL8_ML50t0nTLUAdmsyu6aEh7LIwP3WR76FAVCT72iBP84WCAuS0BOxUztXiJ2wBgZleR5ZI4n3vU9jpTrQL5-pvSPhBHkxHaMfAa6Gn_S_pjVPNCFeBZ_BsWpASV945cc4mQOrMCEJmq2ELDjuPy6W6rRTWnJ2EgFKN9pdfyipPzQnPZE413TWo-_CBmfuuh8IJvRVpW3B68pFNz79Fp82vYbGxThdooqq5V2CBg2yAcfjOf2YO4uXrzmiOlhtwVm9_zBfq3W46fyPfH4tXZKlbQvV5hApOYty-BLozL2XWfFDV8nz8aM1hjNJCJVMSz_aJ7q4yNM5nG0mLAPBbtCFfvd5AlkWVjjJ82p51M3TSErUbcIoBJlCXhGx_VQwAVsBtGbQnvdSdBKwDsoL47s4QGEKXW3R5hwB1RwBJdy91q3EWoG62vYL_v2ctbAs2_7F5oKtGlnrzxBkCJFwBRrP16niBC9fMWF1lz7u42Gsfrg9QyAoNZjFqiv-iPz8GdtHirOzz-nnGgiCU7fUsHZkFmbOlQW5YlIvqAfkrF0vgQ2qU7cLNXwf6L3CqXqEsk4mtXE_HXrvF6qJ2rnrLpSfnIgp3GcxuRotblLmB-ozBqSGaGByloXf0qX6yS9pYzAVYgW9S5KeipQo7UgNDbF6kO1b_2admCaaT1gTMdPe2r_qDG0mpUpP7NKYrAbbHF5-W3Fav3TBw7-IuV5sEHs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CIJWGGgw8oGnkSsPycSzx8SO0aeyJaIyNKZ6vHG_Gd3iN7ipkqTyEKQTjU9iFC_n3rM8l-d0zFLwvw6gIXYJb-zusOs8F5LmJjN3P_zyoaHCaXIqWzsfS-2AliN2uei1uQOWOV7_mtCb4gI1jK74ZVniZzX4I8K8nN-jThsH6JlXVEBf13JBX1lSZVXcqXLNNcPGuNqp_x0Sl38_lF0-Yz8X4VqI9Syc0Q59X8ZJJLhG6YYMI74sh47d99ugJRFj6y0
+L1:a80f3874:G13JvjDjk9STHA3EzH89rOmtRwcvOQbTjzKwhyQxN89VQm3j6sA1d06nMegSeTR9Uiyq0nnUGCmFMyhDwYqi1MxGbIjPiYpdqnVKptylln6pw3zH1X3xmiG4inh7-Bc9i2I_p3_u-7nR6-gir7RNH3uqcBPv8nVKmDedQeyMfcUrJzlbTYN90r0SgoLew7vdEBSYTZK3DA5a0QvlczbkjICwhkADmuxoibSPvP0xgjrm2MjlGbtKJ8PtW1rvTa6--zLdyD9IjWdmzCDg9ND9RJIytA45SyxmmtYF25uyF4EsaKPLtnpy7Gu2a0WzA38Fl71oqCEOH7mgTN7PB_ohFbgeQJy-j4OnUw
+L1:a80f3874:2i4eB8qf0bRZNgoC7LujIORj04NY0b-mKWuj0_Cr_m9uJ-Ga1Utf-_255mP37MEBjcfaDJrGePyEhIebuZ40OVgCsd29IbYEEUReWkN4Sj90kdYSj1BVKQl_jJVJ7y9Iaw0HKe1jTC7-jbvQcUkTASrNj6lrJVvSoSq8bxXBTI8HLrrnpXFKqJ5GWkvFac0orun-rsjBbkox32-EMkju4zozWHhOO8sywW45rafweg2e_4oJpC3FJA6Guv607E0nRUtbCok0fRAvzrLKroF1pGT7WtYHpLoyT-YGWGAQARm9pZKWKjxN7cBBQNSLdoaxY-4noCq5ms4vXkcSFLgnDTuju7hoecF10ZVwlAgJk0yxbaaatwqmBZ24q21kdl759g
+L1:a80f3874:gm3d3EKyMY7gxpBo3qZKLsx2zQIEaH5mjFq66CUDpuMoQ5AhPfgkqHElvUjP210pHGAa3OsbRCbLHQpQoP6rufSRF3uP19M-RJXM-CETLGKwg_o4Rg1QW5RtHZHZcscjXCl-91CCumChdsbFd3i_JwpXMlj9osmkU39V_ii2nM588YZBRiszpiiBh2DCGA5p29g3TqSEre1OigpIHOHu8RqXjpjzyAXWy4givebgwzRzus1LZ6pVcNzzxkO7VEB0hM2q_x5Fv8Okmu4K9wIHkIe3PKvGudPyE8w1Pp7rveUjdAHeHKNwlAWDaJAB-G2_ytYIiEUfHVOuhp-LTmhvfVUuG0-pH3IhJU2iqR4Pqo-Y14wJRAftpKEJ33_2OqPT7n72XGlHId02ZHhIGhzmAE8nVW7LRhIoyJELmaiRtqj4cNPUQ4JxAxAgI86xGSF87pDiBqfUSyAR-TK2he59v9AKeFvS0RfE6CzEz_0Q8YqyOWNbZPv_lxW6hZVa_Vs0U0R5QMgtiBAuX04AqSg3uo2KhP3fQ--lRRTHXuLEnJoRHh7wAmYzeKjakejG-JSwEP-ObIYa4x02R9VaR26CF09Jv0oCIhO3KZR5gkB1UDjU6XBLJ-A1QvGPk-Czjt2x51M_-UW2RmbahI9rbeSKowVzFAx_lRbZirteIFm591TzHbZx9Q6qtctQgsPWeHACMs46NgAW_3XHax2rOhYr0_vfVE3S3FTfuQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JSzE_6sQx7QbA9l8jG5Hu9KHVksfUa6lLg7zJeaqU9o5eA4SeDe0HGYPI-4psALOXG15DEqGBag5q2X40AHyFub0QzFCUqvJySvDdxEfHJ2zb5-LgD4DqN4xSl8PmMZYeTcRWHh-b7gho8scU5NLXOCiSQWJZ7HD1haiUVdlbw
+L1:a80f3874:B1uIASB4G1UEo8KvTiUwC27ilNEI6IEZUJPb1BiJ9bKYq5X5_Qqp_ND3V7KAgqbloNZ4n_GPCIMBp4Tk3fUmArZ7O5hA_j0jL7__AIRpSMddZu-QCT-d5KBmWXO5LLUy3VbVBZsC91xi
+L1:a80f3874:WnFj5TtaW7zeYyErdnEzKOFFeWz9DZUh1g2VOvCEevFnD-XxL7KXAa0is2sGUPhMN9RtGONv8jX1P4GJIYNGQpbzvMK6cdF_PvAXD78LGjCyxOikYfe7xwk-rpHJztzlMA-SdlSvcWyGNnSu2YXU8WeGxoss3p4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HejyQDsEZZaYM0oBGDbo4o_YIPAzeOCLGQmsAKPDDfRQQuenv7cIeBbnLhqbhZOIFm04whFTxrFzkSxXSDuZatY0bkFsfjDUdxMt6HXKgqS2MSHYqyfq-vkaoGS_F8iF9b__qMyWS1rv
+L1:a80f3874:rHAeGqjpvEE9CkQ9533E5jmiHy0KuRq90UEjm9CuMVF2Z_9pvLd7DCLmLG9ONc2CcilZ1P52sUXBTP_tvGzgqej0KZW52I0ulrihCJjJdxZTYBZsHXJSdqoO8ZEKx65bxlAvmbAUua7m
+L1:a80f3874:XSnSAnBZwXjuPsDJw3ELFfIglWRJXmX_FCF68j2a8ysRgWbzRbFA97FLxjbCOMJKCHozhF6i2NZunGI46VM14ea9p58Q_-XGT_gQ6PJQYVKWpq5lL9Nk7cDifA0PBAmG4-m_WLoQu0ZwhDxsKnoKKxrzxE3LYdOJ1HaRhfoZVl-uxMta9v26x8ZpzwsKALj-UrPbKbdomg
+L1:a80f3874:tDoCWln0_aakEPB3KpudJzkAt8gu9lFCZhwve228Hp_P4dYnYzktlPfFkiu5WyNZ95KOnOqbEvpUO7K0YzGEojYfadAc7q65stKwH1e7K6lZk1cW_SqFGMJ9-cczIicQosJhN61px45sSF9VTQKH5TRGiTPaw1xZFooUp4UmXe06TrwG0wXNc1n34l2huoDCyiDxTMBKn6MlybELxeqAXNGTwe_lWeK10MsZWHkGrPmyk3pO6yo
+L1:a80f3874:HbtS8nD7jGNepF_2mUqBDac48v3VSSAMztyIMdnql7prpb1eJrPWFQF9yndfv55eEKu3pX1BVavFc7nzEpbSrx77damzDnfgMSzwhMcV3Dn-K3nCdj3wL-p5kNXiWYyy5cDTKo0MDqUTNQYhRDdabkywU5xrWI5Q7bTZu6fAMbfkv-34sU5x8AFyMB0l0as2Am2iU8rmSj4giYtkEf5VNK4l4U0k7mjU8gEnfZa5Wb6cp4ekj7M3zEqjqifspIKQSJU

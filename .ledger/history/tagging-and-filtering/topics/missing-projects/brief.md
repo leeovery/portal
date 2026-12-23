@@ -1,22 +1,22 @@
-# Discovery Brief — Missing Projects
-
-Drawn from the discovery-gap analysis, read out of project-link.md, tagging.md.
-
-## The gap
-
-Project-link decided that a tagged project whose folder disappears — renamed, moved or deleted — is kept and marked missing on the projects page, where the user points it at a new folder or deletes it; re-pointing carries its tags and sessions, merges it with a project already at that folder, renames it when its name still follows the old folder, and rewrites the recorded folder of every session started under it. Tagging then counts missing projects toward their tags and marks them in a tag's checklist. Neither discussion decided the surface the repair happens on: Portal has no way today to enter or choose a folder — projects are only ever saved by starting a session — so how the user gives the new folder is open (typing a path, or picking from the folders the project's own sessions now sit in, the way the link chooser already offers a session pane's current folder after a rename). Also open: which key re-points on the projects page (tagging's key decisions cover `t`, `c` and `l` only), how a missing project is marked there and wherever else projects are listed (the link chooser reuses the projects list), what Enter — start a session — and edit do on a project whose folder is gone, and whether merging into a project already at the chosen folder asks first, as renaming one tag into another does.
-
-Without this, the keep-tagged rule protects the user's tags from silent deletion but leaves no way to get them back onto the renamed folder, so the goosemates case discovery started from would still end with sessions under a missing project and nothing to do but delete it. The surface needs designing in Paper alongside tagging's new surfaces, under the same no-colour rule.
-
-## Why it matters
-
-An emergent gap: project-link's keep-tagged rule introduced a repair that no topic gives a surface, keys or design to. Without it, a renamed folder's project keeps its tags but can only be deleted, so the rule protects the tags without ever returning them to use.
-
-## Open questions
-
-- How the user gives a missing project its new folder — a typed path, a pick from the folders the project's sessions now sit in, or both.
-- Which key re-points a project on the projects page, and whether it shows in the footer or only in help.
-- How a missing project is marked on the projects page, in the link chooser (which reuses the projects list), and consistently with a tag checklist's missing marker, including under no-colour.
-- What starting a session (Enter) and edit do on a project whose folder is gone.
-- Whether re-pointing onto a folder that is already a project asks before merging, and what it shows.
-- What re-pointing does when the chosen folder is itself inside a worktree, another project, or a bare repository.
+L1:a80f3874:vNnkHUWm-SMjZBx3PVFIq9H4SQ-KLtNY9zyYR6qgm_5qWLo3hg0uyA87E_on_oyRjTl28h4d
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1XG1UZULuIc-LMz-x4sTceWRsU-yz6FC2HXZ7hQTkKzXaLg4x34AdkIDN-7d5JBGZfkDi2JUR58In9S51aO26Mg8y50UgmMeFTcEhrtT1Ckv9KZwJK-9Mz92Q-FrcOI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xO8RHi4pQIbFexH01RdmSQk960XEtCE6tTA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WCp44Vd-JewhRK4eBpIi32MRQVfJrhfbVXMtQNxeY8APUjqtD2ygDh_U6A5WLOevpU197q_8nzhQ9RRuKp76Vy5xaADZ9gfbSxR-K64EEHqq2DZfQPdUnpqt0UPeYMfgSBeipT-KyupqGhINiO6Dgua0dT8E6qQEALo1ppR18fCLazTuzUUSwn1lwjYm-UvVPGvD1nE9avEBwA5jTHDlWJEf1L5mx7i_Psp_ygzw_IycOxbsLeugFzFenS9ewwOB1e9pxWYykdFUlFnTnGl_K5z1YTzQNkHAX_BXHTgKH_lwP6Rj0X_-q5YAZOMvi0I4hCTKynGoVC_FEc99Tj_mVEIFvw8Xh5L_vxtfy0uJIFSEVFoMTbooiBUeihH0DuYXoAd38ue4XFaiiGX9-4gvwqm5i6F2C6oKeuVZSo2bXHsLbSdvmmz1PZbEHRZpx5VWNDAxv_fSSOf1630kN--8aHn92lMiNzNUUPwsZpuNhfER7PM9otpXboYxF2wH3CFAhU9fobJHuOm9ng3aHAe1q8RJQLgXZFEbsvlTN3U7dD-O_ysFK8Pu6AEgmH7Sg-o0Dmsk1UE5zPLbIugjLHUyebNY6-PiDCH8wWDczHR58LgSNJHNoiIKzIJ2w705zSHCCWj724yeE5yUNJga1Vu6cgwc9m2_RTAD_rLK8zC0iERXC9HCIo6_Dt9LtCQ1YqoaFpC1XovPzH5eX0WPLOjBrsWl4OotD_GlQ3bKRk9rgM_WS1ktuvUHH_4sP6hR58WUdGs3tlWoqF8Z8Zpq1b8wuuqbA-lsRph3_Etjfm7OwOLiOBQl6O16vFKYg0-msfeSJz-NRgSOGhqUXb0lCkckbWw7buzyjVi4OjRfrlms9uDDigg1SeapNqCsiLsUpALKzrWFZO3aNUShispRkIPNnr9Sl_gtDmf3Xfz5eXYHi__ke5Eryd9GbAjxbb0Y4-mTdA7yJquOF_gdKO2EWXjdqh6wm5Y6b2hVSdJSTBV_mgnhr6VLHG7X0FYJGgM4MUKWYzWW-VTYuJlyTmXqQ9H6JW-L_WOJB_6vgdjpwWG_A4ebiWOH4qjq1LqrZsjiVhY7sF08NwjtVXlYMc1PQdCTVt66iqacDv9DgzSjRydCAbkvgVQMpqGBSHyOGekJE1AlDqijvkeBEaZAL8zmB5hF0t47yakXcJXqurQmqwdFuustGmInnvRGk7Jvs-AYGonE0pDHGhvm_n3VCWirudxrdrdng_4eCEss-9v3s20QXwoc7TPVOshY8jYUCEaIYsqlXq9W0owOHkHHe45tZcgh5ZHyFN0r_ToV9Evyt7uxXnEpFEJXtUGJP87T_0I9m-KlJlSOqeRiCXUtO_hiS8B2vdKSQXlVy69z8YRwpVWeojYmvvvbpm6uyczit6U0C-onX82FHe3nrCeejpYohsMHs7-rjUs5aFTYcmSY3aXWPWIbPoO4gBggY4HYG-EekZXcRj9q1icOI-bvfXtOMb18b_dfyd2JDe7F8BxuQV1wIxGQw3Ww86YNtTRptIU4CWqH3iqbu2qzAS7JKRK6aAc2hrVbiyQnkwb5k6aurzlhsNsUb5yO9uO_0L3wY7GVYP59wFEs9-Nn2Ly_svLzMc0TVoZVnR312vC4DcnQj7VwgpIreJAqk5YvsrDj26YpTCCxYunchaZS6dRXABkjwdnsCKSeP6Zgb5FGeqdcl4bKwqO_ApPmb64xPMEWatoqgO8RhSk2WkpvEItDiE9h8h0qHmRSz6XiNUAi5zEbIawFu-bqeZkJSY8MlaRocyxbmC0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:E81HHxediC4YB6sMJDjSjkC74CDQ-q3SaMjX13DmkPRy_CBY0mMc8ZQGFmztvZs-bYsKQD_pXD26Tut8fh1JeHnmOfTUqPi2k1vdmqbRLxqXjQUbfFgonXkB_hY-dq2lbpCXBeR0DojX6EZ9Qv6gqsIPdvaY14v3Slt2rJzAppBx7z3qNRCj17uF6uP5Q1fw7b3I21i2P_WLft0VYbhHXPzNZg79Ipc9FUNdhPyyLDJp8kN-SHDDnWFKsFq10arsyF_bwoXU2LcIcgAn4fxmCK48E99Q5OK7ZRiCOV3Lij3B0levKoTeLexQcKTcbry8RiWUWlLRnSODtEP4yhCo_zINsZ-VSrASFsneWxwHGUY-4v7ry5B00o4xcReJX3KoUEuUF8smCNfoPbLempD0ddYw8EEW4kvkY1pF1zVim6v32kBUdrmLJ1tMrOnzmDXUFN1D6S_CkS-ly3tBA4-QEHnCf6AiBnV6OqL9uaUqx7bM_rgy6aBALtlcDtWfz_00D6NXgvQdTA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SITjlEaxXLj-Dek61WkQuGl5Q7rGcVvPG9ydyAKIkrcS
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hur3W0fmnL1JCFgm40ckpFJRb8Rvw8fuZMLUIW2wS-6wYclGPbmS0C1scJlVuhaaZWbaNShPIPuJO3UqtZ7lKlMsuyqDS2u7yYgMasNfzI1I6CGffYxW8tgfnkJJzfNvXuJyhi93B8hwR0rcOn9Mb9dznL4i_JqK93on1phjPVPJp1GSvGbfzwBPSonPcKI5qZp2jdZ1vXYPW85v7CeffDnveDZIoxVURnB8Go37z-OHCQIIDJFoH7RthRW9yB03ay-NtFkg-1n-vSKcvP1VcUsfUn5SDTEjcZBMbs18GJ80rATBiWZC8OeiJrXkupx2oC-vnl-XlPNmlsaR35eoHAVLI7gkBKdHWFPhhv5aK-TugojnJkhp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:g2O-1xUOvsUUKB77jtX5fi9G8FPMxzOazcjB6aeFLM7t
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:K9qcmQrkIOBsCMW_eIGDFoP3l6fG3x-uqPTKV7Ozepg7MVLK4zSJaTKSZTJa0FoRBv0VJAMOvrOaGxNxN4LuXJ2BGgKEPMIQstckYEufmALzt4IPLRfOht1orYteLL_0yg4LytPmhLFITzGFn6aNw4hiJFJ4aAqJeWxvVa79XifX9joilSnLR_zYgvsLj9WhLNBnyyEIS4uQyt8
+L1:a80f3874:3_e-hVfbQz_cBhXGFOagh-PbClafr4htifdnaP6P_bmIM9BaxvsGjPnEYbwn8Bsl-UJLDvhfVwW5rMV2teciuhvN8tKWGulb-xrMGyg1F6ceJYHETv1fihF3Ka65TTpBv3kaRpVOyOVwEU95qaUp6rC6qrb10T-y9A
+L1:a80f3874:o4aIxYJ3cTtdPE0_P3CRnRyAJEnxbXJ_pCtryZY6E5aiFE27bx9Sfrsla7cQ8rBOel_erTiaH3BfHHDsxZ7M3Ti6C_eJTJQWcYrV7gTpGFeyJPtwssrsVj580fJ1VXHthoVFyLytS6Qi6_I6yaA4ptZSy1VHiRp5QUKMil-656BtJxdaCzBMfrpW-0XhTFx0U-_m7OxXSipqLsh7-9Ulunyg5cdv8eOLu0ERlabE9g6Uz-2oHWgWNplMBcl35SroSFTWNfQtJoTwHnrJyLXLLw
+L1:a80f3874:7abyeVMqkcMMcYdOHGZ6UdIKpzNw_MAM5k0b5YV5WZSQdTB4ke-iAB2EX-JUj9MoPtwkaJtck_Ni15FSVRiMB2mdX9ojSl-GYr2qyCZrihdbRCGGvVu440PODIZQ5ZrG
+L1:a80f3874:i_OYwBXovcyfEsbc5xURWxvweKt3ZdOh6En_rq949rZeWRb6MsPFiTrLaJRkJrS5Sssb8ekSAzlSE5yJBzkwFq_CQL_DkxbqMHdEUmR2YvnmWj-WtJCIcGJ--989P5gLw9NOhEGS05Pw4155AwBPdFuxLA6C
+L1:a80f3874:nLwQQYWXllbq00lTCTYYe1Zc5qZlxybUsbkVhFCVo2ackqJuANfzzubRCmKBVFzh0aObDtvSAHp5BeKvXZyGvW-JVyqXV2AaNGO5UPxhi3QvA7CEuTgDsTCuU9ltEXRqdkRZwJAN4qaCe7F02Hd9bGbbEJ1zr2WRyPuOhJNAM0PhrA

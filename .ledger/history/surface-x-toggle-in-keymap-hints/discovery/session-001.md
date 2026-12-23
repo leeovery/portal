@@ -1,40 +1,40 @@
-## Discovery Session 001
-
-Date: 2026-06-03
-Work unit: surface-x-toggle-in-keymap-hints
-
-### Description (as of session)
-
-Surface the existing X page-toggle binding in the sessions and projects keymap footers (P/X, S/X) — display-only, no behaviour change.
-
-### Seed
-
-- seeds/2026-05-19-surface-x-toggle-in-keymap-hints.md (inbox:quickfix)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Origin is an inbox quick-fix. The TUI sessions page footer currently shows `P` as the hint for jumping to the projects page, and the projects page shows `S` for jumping back to sessions. A separate, undocumented `X` binding already toggles between the two pages from either side — functionally identical to the contextual `P` / `S` keys — but it has never been shown in the keymap footer, so it is effectively invisible to users.
-
-The intent is purely a keymap-hint display change: on the sessions page, surface the projects-jump hint as both keys (`P/X` or the footer's existing grouped-binding rendering), and on the projects page surface the sessions-jump hint as both keys (`S/X`). The `X` bindings stay wired exactly as they are today — no behaviour change, nothing to diagnose, no design debate. User confirmed this framing.
-
-Relevant code lives in the key-hint footer rendering for the sessions and projects pages under `internal/tui/`.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to scoping.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:boMbVxnQDAm1zsX-C51Bo9qTfFqhKiNFqDQLpYJUDxY
+L1:a80f3874:b_qUNPPqMJ5THGrQPowNumLx69EITW038hUf0LUN-2pXVlo08vhVdYzkBm5dmMtTimw23j16H_BBcLI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:96hpunst61yXMYQXRZXMRRZfA1qjuC7H1Z5i9eV6U3xLs6qWblIrz3UumH_Yb3dPTr9_9UG1aqxdusKQNVSlQnSBtG8zglei3QQMyhh70hq68JNittPrNHm_mXSryHn-EnTVryvz0OFGvDAL5XV5Qtd9h1mmOYX_oNgfP_FRLm2of43uJE6CLmI3K4W5HYJkJZec7Ks2dYU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4bKrqI8_H-pq-E9e9E46DLYUn5FTgXHyj4u5lVC76pR9xZTVrYa2HG1bwNOVST4xjlkTLlr61kb5jBLWjIVN5B2HMYX3DwyoVRkNgs39-M12vJzToP6P
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2C9EGmZ0WktzQZe-V-wvXKWZFfNId01WFwr6ZLFGa_cB_QebkzfyHQPUSMAY1g19RoQX2J4umO3_0TgYSiYZKOb1oKuCEKPyH7tjl_sCAnsudqmcO0ahdS6Qx0UqaZyn2ZbRlc4rB0cu05GuVhnL9_Y2DHfl0zuUXN8LzC4QQamfozhLmMqTBBvVqg6gIlFbfj7uLdPkhOi6SOIWZRRyYs2otCU8QAEhmXVe2SLSJYYnKpWGjZiJMjs4zEEtWEUiFBWc4PE3Lop5ln0JhAKdIiIUzZgD4w-CkqWlm_PDwqS0zBsxP-SuoY_dSbrIk24l3guAEbBCnfIYyCGjdEKtYn9xi5z-eOJOeTfnBetSAWZtrdOa87xGHx1czru_wqpQ24O1EkPx_f3ExInT6IGv_vESGPV0ArxbFh4NN9y-IhIOb-BkilFe9tG3LCBbEsfuSonZCIfi8yZGr73MljvdqVdvoHJ0zXESfY9HugQDB5gA9jwntEUO8YG85dDDsHED_fJR49cjCB53xmbN5zIrmJ07qWXBGB6CixJ1ZBsgJwbi7YCQaNrubkxJ8T4TanIRcTh49TVSJM2lJZP7QCKDPEA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cN2owOgxxKZ4_2f3QwOu2m1CCVjiG1S82xuzIzlj4vb9vIu1iiwCgOdjgMqQdBzLKX8ljUlKdhOvjFDVna4ijAadHBqvCBITV6Jl-_xBh0qoup1osDPRwgldwYRfBYyPqrHC9L1COn_tlFvXqNE9LLWHCxfBy71OdSv7Mgwzh6P35qkyhlQPFEaR1faC8C4dQuDn5lTm970IM5e8AzMYkbwUm0-M_l_aYYLVS__szGwOIsouCFTi1vI193rMoPWMW3N7Wdmo7KBHPlroh46LgL34U4VD4L-utEE-rmlnFfPzEw7k2_jy9mpUOBMtDrtUgDvL3FdRXXJZg2-JO9OW0V7e39zirphy_LrTdICGL-htQAvZO9gmQLK7i8MNNuoKazYXGcIo5-1zkAH5jJeQUqshNF34NPe8E3wOqmWlT4JaPR_d0Dqg-tHlT0mF_Ghh0K2bke17IrucX18fgZE_8gNAEuosQZJRgaZlce8bThCZLhf8chLW41v2ZMk_QoL6SzK0rj2FBPTeAq6p6jv69MBhn1t8otsDEnxTsFHer6wC
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:j6zteCrk7vlAOpsfZePAYBfYaXyztY1quDgzd3FazdWUQNvRGsDQlIDKC94Tz21SAg-8HC5Oy-LWYML6ES6mDege-UvH2ur88pqZjw7CdyJM1RKIYtdUkOuL7uaU579P-l-vZu8DQ8XkRTG7Az6sq_eIjeOml9wBlhku8JoNxQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ko057SoKeXs4mshASCcDvmlTVfr136AjMgM0L3QRzdWQAg

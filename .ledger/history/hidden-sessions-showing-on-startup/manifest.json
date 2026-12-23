@@ -1,22 +1,22 @@
-{
-  "name": "hidden-sessions-showing-on-startup",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-04-30",
-  "description": "Sessions prefixed with underscore (e.g. _portal-saver) and a stray '0' session are visible in the session list on startup; underscore-prefixed sessions were intended to be hidden by default.",
-  "phases": {
-    "investigation": {
-      "items": {
-        "hidden-sessions-showing-on-startup": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-04-30",
-  "spec": {
-    "joined": [
-      "hidden-sessions-showing-on-startup"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:XQHbMgW0RMir_WsJLmQJgRmuO3kwBZ9dRLntFRYY0pb1lbdnsZbgFeFINcj4kxwLZbHQAUIRoqW43fT6ej31
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:ppZf0VzBrDQby0KLpThnK2Y03AZocQKzr7HzIFmMqOF3rPAyxh0ARV8e
+L1:a80f3874:P4Cz7HrRqrZe4vQeMtpJXnSCakYy_iQYYWPL3XgNb9ttYtPrExW84R5pQwM6naVJQnIFoeBEJWu_MTGvuU7KsRFdo6pX37oYJI8FwDfVdJAhtkCyXXJf9lHMTP3DAm2ifIwvAmVWEjlfqPQ_yV2t5hIAztR9P3ClkDPGgBsJrwyRGQ-6Jw_PpU55RPu4qERQdrBIXxlAYZ_xs-D6V1df_KDhhI1mrSMh23QmC5p0kUo-AZV5h9sy4Q8XdqDgiYgJvADeQXKNwcDMkqPlHZYHJoB9usUCo6lpl8JPUXSxDXz0fg
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:KRG_MhWuh6GHGVt1Ah3UCaULBy-Td2jsSCBjo6Z1bVfOChVSW0T729azmNSWEkvNj3FKNm_xh7dmrw-rzwA-
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:7c7T_GTyJ-l4yaO4xQzSYBUx2G9cgvezLHvYJw2M1hIbDGQOzQtOo4yZcGlkwiY
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:b503c2g-5k7eLxxGKPHiWJbeKeMEZiVCbLfWLbv_3kMhc6_VumGoAN1DAFNSIwEtYHVU8xeJlFNFlQ
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

@@ -1,9 +1,9 @@
-# Test Volatile Marker Set Even When SendKeys Fails
-
-The hook executor's fire-and-forget semantics mean that when a restart command is delivered to a pane via `send-keys`, the volatile marker (`@portal-active-{paneID}`) must be set regardless of whether `send-keys` succeeded or failed. This prevents re-execution on subsequent `portal open` calls even if the initial delivery hit a transient error.
-
-The implementation in `internal/hooks/executor.go` correctly does this — `SetServerOption` is called after `SendKeys` regardless of the `SendKeys` error — but there's no dedicated test in `internal/hooks/executor_test.go` that proves it. The existing tests cover the happy path (marker set after successful execution) and the error-silencing behavior (SendKeys failure doesn't block other panes), but none specifically assert that the marker is set *when* SendKeys fails for a given pane.
-
-This is worth having as regression coverage because the spec explicitly calls out fire-and-forget semantics, and a future refactor that accidentally gates `SetServerOption` on `SendKeys` success would silently break the two-condition execution check — hooks would re-fire on every `portal open` for panes where delivery failed once.
-
-A test named something like `"sets volatile marker even when send-keys fails"` would configure a mock where `SendKeys` returns an error for a specific pane, then assert that `SetServerOption` was still called with the correct marker name for that pane.
+L1:a80f3874:oafxsv5eAZ_MnT_9kZ5TGfqUi8RY7eD_VBWHfDF5-NmMEiGObd984zJf9ZmuNJVBwPkVx-Ka0MTujZLlbTWV51kyEw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pq_CA-RbrOmisLF1f3fyL59dgP-Fqmll1J0A6sJNYOSz-6ywITnBLYcjOFQ4b1OEsk-9AEuUl8fniYSZSMN8OQq06pY5GxbPy2bpbNh0tRZx6VXIJipn30Ao-qvlspqsSVm1boDmseVHclWoVCgD5RmM_ESRhUnZKU071UYL5QErViCO8oW8RM5ssmJCc0KA8-Xmx00B8wjOOsWBI57Rg4SAoRt66x6YKdg4KyMezEdVJ2sxLPjmYvxX5v_3gK1r2KsSMAeQsjL7CodXmVIcU7E78EiXZfXahQi9oehbYzsKGYTP7HfrfxqLsWGq3mwBvbcFypRJ_hDhytjIn5kR3zBg8qUDTFaFaQ5UPo3GvyYtcsYSNo6oQNVXEikHGFw7oJ7EoBsUUrfWHuYhu9waSvC-qIgnFG8jTvvdIrNjXJGEtYs2dbIZ_uemkcEKuat2M5-52L806wj-ZQWeZ3rPZutdCaMpI6J_VQE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1pSuyUCjfElO5Ixou2YZY3GbpoqABPzMMZzDmLfPAGCJrr5hFZWzk396_nVbUr3cZ-9Q_m4s3jrxrWNVotLcRChvpRkzW89_E1ZREPlB7w72X5cvZlYdc5CC1yUIvw2QZi7P4W4SbGs-lMGkgQdBaxGLgPb0zeNBdSf8u7K-2BEFIBcWI1pRaCd2YkPcXeVfwf559VwzuGZiRQxMH4fHBbu-MIdoC8L9AcqldjLlpMAhnojtrY_aMyd48i_8irv7gHb2CUKfEWDqrkFKOWl2BsW6cBOvfDD3bwhPHLymysWqyZbyOcsrLDzQh5d0vUvohVCcpuIFcGM124u3izxCLmts2mkYqUldIDiND9iy37_NLom7lEve6F63qxJyVJvIFwYQKU0c81v5ptHU2vuoWNUHXqrb-w82pm8rLALVKtgOSKQE_F5IZfIGVAWC_DOFN3S2BSFn1WMvcK2wyl6HqQqSJKUBRWbrnIcRj48ij3JgVtg20M58M9pE7-JN5eJDgytK2GklV5eSwkifqXjWpfPD_ws-xnmHS18DwvGn5OVg3gmDfo8SqKvumGNIMKzUpKC8QE3ZQtJYArCqAmo_98GGiuCXNWOtUTcIJVLFJUZHbJGO-nEUKiCOrhirs9vCLjE2Olfg2cNMQUPjD48LeJylXgAFzwWPnBCH_A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rrCy2zbcqBew5VyqVq-rQSk-Jcz-ow1yJ8C2RrGc4KYzjs58O7TclCZFKVstfMn_0QxsouMxkw1C8rRCgfSKJahmYsOIbr4QBOclob7nAhInYZVoACdxSlpBBLqcwrUmR-YXmC7Wj--DkvnxXoFvX0o6QJRXnZj0wWq30mIGz-Qd7W2T_bg0R_jB7g9GoFAq1clktX7TPUhsfCJ97SNe7kfQ18kj3KlaiKYgE6Ckbi7v7kyc5b0TeRwB_VH0mFR44UnSbbKHIanLy16ZNHHbevIamwxcgSVCwSmP7icXqy5piiTQl2XgSYrMRyla9_AX2BkMPDf1kWJmtyiFlXdheehqX_sZUhZMmKMt-jQeTEppp9iYVIQJr6GFXClaZ0Gfo1OY-TDp6HoS-jzbhofAklqVBfY4flRagEDPrTsDujfELFi-sOcHtq6xNLtIXsGQ18WmCcQZh9vKzK8QRcE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dE6avplV4JhbfPUJHrDDMCSaFd14CkaChau6BqKBxiFOk7egtmUs2iPfRoYniOoJqrW3VzB10yLEj62iNXMoLjyaVtOd__We9zWm5TYFivgohfMaUnERv0XF1_54BsOJ9YgqX_hGZOYlv--uuntJ9cG9J4q3ZNlEGSw4ife6KqY7Me8EOQJBT-GS-AMCGwFPoq9LZVa49I6DOuNqfqdr0P_I_xdzJn4Sbir9CtBdTJS_Aw_sIlpyIbh07pLKocN-4D0oehe-jKwZM85uRnVZHlYLQPT64bCA37Bq3C2GRlXEBcx4kfMdpuvW7iLEomEoUjk1PFW1SA6_2sXNsc6AXwa1HEOSJ0Q1nsl0UQ

@@ -1,22 +1,22 @@
-{
-  "name": "distinguish-transport-errors-in-getserveroption",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-05-12",
-  "description": "GetServerOption conflates transport errors with missing-option, and the TryGetServerOption wrapper has a misleading docstring and dead-code branch that propagate the conflation to markers.go",
-  "phases": {
-    "investigation": {
-      "items": {
-        "distinguish-transport-errors-in-getserveroption": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-05-14",
-  "spec": {
-    "joined": [
-      "distinguish-transport-errors-in-getserveroption"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:deOV7aH7ZkX-G7DJ90Ib52uM_OBD91fQ8ge--pMJ5WUb3HEb266ctLQENb08XBN-_11YLMidi7DX-Xf1wAasO-vWMQAErYGSDcLO8w
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:g5AUHA9NpyoTVx69uZ33J4LqOYB_HGFBx-xLeg0ri5TOQ1VwGNxT56mg
+L1:a80f3874:Z2FBEdAF_v_Pn_a2YkD-Zt2JaPwGcBEY3EK09MgLEXc8aMwyIUIlOh6mJUlOmHJHwhe6g5t1RzUbT1rYtEFMywpejO2ckyMWJGZ_R3tAU9xbU6lZkv6bRxzInvHFw4s405P8msQZw8m6zknqxS6_M4ryYh6FNwNukjaiSd5WR0I2QyE4ym32JZRukUo_ahzMZ_QDZabMXTYnR69wfOCmotqD_vGFlGgz2ZCVyJx4QynxHWYKE94m2EZy4FsaIt7EQHIg5FjttytvlwObt655pJO9RTNUVkFkeZUqpqsHkYqn4g
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:mJ3phPZ_yB71yERAiOQ_bJCQ-YRmRR077qq269n0kGSkMc7gc5feLbw3zDbHr56weXpDPrhmdauXLUCBdZRdZBp6JkGcFTxlzGrStA
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:U-_oaP6s8M4LMosNBcH9uD7oqt9YNM7zKf1UTSUpZHrIz9papMHWDgBcxDh8SnM
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:2gs3B7SzymAwDfZrKgm92f7kd7aTotue5iDuBC8j2fsw3wmhiOZrkNTXCWiTdQ1Bc7ycWk5Yll-PyqKAQGnEcTTNeUKiNPo
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

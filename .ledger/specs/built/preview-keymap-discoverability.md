@@ -1,25 +1,25 @@
-# Specification: Preview Keymap Discoverability
-
-## Change Description
-
-Two UX polish gaps in the session-scrollback-preview keymap surface — the `Space` binding that opens preview from the Sessions page is not advertised in the page's help bar, and the preview's chrome bar renders `]`, `[`, `Tab`, `Esc` as bare key tokens with no action labels (unlike the bottom help bar's `enter attach · r rename · …` style). Compounding the second issue, the chrome's `%s` slot prints the raw tmux window name, which is often a basename echo (e.g. Claude's renamed argv[0] `2.1.138`) so the chrome reads like a stray version number with no context. Pure display polish: no spec amendment, no behaviour change, no new bindings.
-
-## Scope
-
-Two single-file mechanical edits in `internal/tui`:
-
-- `internal/tui/model.go:476-485` — `sessionHelpKeys()`: append one `key.NewBinding(key.WithKeys(" "), key.WithHelp("space", "preview"))` entry to the returned slice so the Sessions-page help bar advertises Space alongside enter/r/k/p/n/q.
-- `internal/tui/pagepreview.go:163-172` — `chromeLine()`: replace the hardcoded `"Window %d of %d · Pane %d of %d · %s    ] [ Tab Esc"` format with one that (a) annotates each key token with a short action label in the bottom-help-bar style (e.g. `] next win · [ prev win · tab next pane · esc back`) and (b) prefixes the window name with `win:` so it is recognisable as a window label rather than mistaken for an unrelated number/identifier. Wording is implementation-time detail — final phrasing is decided in the task, not pinned here.
-
-## Exclusions
-
-- No changes to the live keymap behaviour in either page — bindings already work; only their advertisement changes.
-- No changes to the preview's `Update` handler or any other file in `internal/tui`.
-- No new keybindings (e.g. attaching from preview via Enter) — out of scope; tracked separately as `enter-attaches-from-preview` in the inbox.
-- No changes to the windowName source (`m.currentGroup().WindowName`) or the underlying tmux enumeration — only the chrome's rendering of it.
-
-## Verification
-
-- `go build -o portal .` succeeds.
-- `go test ./internal/tui/...` passes — existing chromeLine and help-bar test coverage continues to hold (the chromeLine test, if it asserts substring matches, will need updating to match the new format; treat that as part of the same task).
-- Manual smoke check: launch `./portal`, observe `space preview` in the Sessions help bar, press Space to open preview, observe annotated key tokens (`] next win · [ prev win · tab next pane · esc back`) and `win:` prefix on the chrome line.
+L1:a80f3874:h8vLR__bk9WSG17Qu_HwYJOCOI5SeCuJD9P55nAsiHCmazLap45TN5GqwA2_hUoR5F0Yn-wbW-XZtawZfU6f
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2I5q1OJGzUrgZbJ69Z6FUWiZ6dubrMHPWg-N7G04y_TK69nmm2rbnyWqm3sZvYPyIzFCgtNG-sgIYB8vnVNZsAg6uCLXJc3a0Td26ZvvrmGjrkQ1Ci4wfp339xE_h_QeO6_EKXVGa0enrvEhYNNakGQmFvXY32bq_-ts_jPgMACGF8XHycRjqCEI8YfOkdDUZXubu9W7Hyq1X1vxx_uk-bjTopWeDtSuVAKQQ0_fwG-cygJdliSyYQQFbFSbYJ3wRytkRH_ahuRp0fwaWr0OoTuZHm6pNrZ5pAhRaq6Pd05sIcJeE7ZR3Z_jFt0b3z020-L5d0y9AxfwsvgzBgxDf3mBIv-f3keqpjpS9LeDDpaIWlgiwy0bqe9j-KjU1JuhXY6myP6IpS4k3-3bbu9oLoSJJpXlyc0A_bOt_5W_nW7G03I7HrjwCRvWTeSeYQyKV1BVQO8lAwMZ56sIqLIDSaGMKeUL4xAAsh51rIkeKuxl5HNt1eMtU5wlgAMakwNn-m3Fhdz9Oz8jwjpzwhY4nJioAKPSBjx4DYBPBT2K5mBWDymt8zLqE4RuI6KtMRRzkKv6Xewd_jua98LIQ-kc06rCS9vD-iMrXQom2Gla-pkqn1m_kmvsraQ8rWMkuuG58T2uShf-pac_ToHojur9bgVi0cnflZq148iz2Y0txFm3ldCFSgZiqFQl8pgRAR3rU0njljL9Kq2-cRGldf-ThAj4E9JKM0lBFEBUapsC3m8xaljjBs6aViKooqw3YDTHrMmrAKQQgeI5OsiNjvsRl0pYjdMCgZ_N4CBYFnFa4cmwAekwxwoRZ1E8Guqlus43czgKL1FRIQKscR5T8bxx4X5zPrH4AFdW9I_DAa6lb-WKU4CsUSD-8yYn
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rAQ7xqMzuMNzDFHT-ZggyDXXn9u1DEfKydtXaTjLkVGTD8F8WqslndnUaN0yttpsLAc-RGE8i8th-i5oB-_REOtwtg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-yg7p8I7ZIyzgbUdYO-lE0Zajg-lmQcAvXg8-Z52Atw1nScPIEp-pWWjwWUITBMg5pWGy_u_9ngsnLJ-pYV5HJPo9qIwyZ9iDQE41Eql9_1zb37nAPIW0fNNrrq122oUfZfp33dkdwWl1x8B6P7q1rJBohkmHR5CUkujWJaUYFxGLUlvoLm04X1kWr5O_1joKh5D_lTdxQ_60Wg8AwwgHJrb0h4u7-XreaEJTfbRFH8D0nO49fZM66glti35ib7lCstCJpxLDGwo7HIPj5SC8iaRYleVrqB8WAqOwHVsAwgMf6VnvEIsyijoCIBTPsR7jO7cpKNDEAd86JMRfV4wgLI
+L1:a80f3874:05dPB1MaugyiVrE9UjhPtzMDPIA52HaWRe6Tky7eFoGIgo7nk0ZdBDJK9pf_ya4PmvGrEKc6aBN1y59a_NzGPo5Ass13MGLB38uFzh1WYuMDOPuHlhlHyVXHXilOXi9WejPGCIHbeOCW9k2K6hV57yTiGsZDDao2w2OQWxGye3vxq6cNU4Td9Sc2xNYV-9FRPhsYEUcScfDGPKWQPIK07PPM-1HFfTsicvAl_6su5iaVJFaOjXgZbb1AofdofpJMIPqcRuDHgBn4FT5kYqZ0-0i62c77_1pkUkxXqnBP0wbUpj75Z_Nhs9yYG2V22ly-BUt_QqyMK8o7WH0Wu-LuH0RNki_kStNR5AoVCNt6HRfu4sC9EOYg82rxKLpH5kKvC5ujS1DO0HS_Zb9WktsbZH2hMB0mBoKe4l2sh5wTR6uJ8FJnDaOAUqOB6x7DUL0MczWO9z0AlyUq8oNt_UESv3xVA0k5e3B27s6vlmz_Y4rX7B3ho9uQc-g7kcSw6bMrT_uYEBdnmFBG6c8EE2H1x8nsTN4W9AWRCGyD-Wt2HeNE1Mta__J6EUhYUaDdPFMvRY62XLGJ7wjmRCb6H4Wp_0dwESZAshqaMmuJA9_vGAMZSqtnJzr-MZR0RMwWepXNURgU2Gzt5ArrpQJUlLUg7CFmi0aMKhDa9pEoF-DKoUZh4tFtRC23lTaMXTQrXkFdGR7V4FgjFibJuiHQkW0QmFx8d_GiZz7ShidmA-uHi_KO1BM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fV1zSicVr0RU1i0DYl6gn_qUY37LCTL0xkfcqnZX-c2HOORsP5sv3iGYDfJ9WLBfdkkOKvrLf8lB9MTnc2sTaHfXRHMjSIweAR62q7RIOVpEF1sNFLpX6mRnTFVffh1BvbQQneTC9-cg83j6P_oHtYCBeWtYVqcTDN23ykrjZ_Ux_1lPEw
+L1:a80f3874:l6nkH47TeGp-zvyBH15N55tNPChgQox3S-Pg3yP0E5aauP4Snhk3Rf0jSaCC8_faT48R9LfKOfRPHRz6AkiN0EQ2iB7JKsO5OMeAfzTnR9gwnIQvzsmgWSr3iCcN20wHQYCd
+L1:a80f3874:g011TPQcW3KHfqWFgcxmZv93nuSdPa9K1QnjL2VmBD4YqL8svWVLF9hkBBNKuxeSL8ugJS_8C76DH4sIOM0gcLiyBXwK4nUdP2c6FfD45g6IgUb_cIXThpopjGrFcPo--YnT6zBNzJ0vMmI55Dbg1QqwHbuhLK797du-GrWwMSmtXQ4-wieW_3D_66wgriFq5hEdsh3c0qCabKKJcpCjmA
+L1:a80f3874:1HPVtX9KjJTEKWUIFZtl6N2s5E-eERsnfBiX6h7VGSbrk9T-x15Htbwpi9lLmr2s4NuiKE11aKoK4KVqaeLoOcWHnXlZPmOdPIBvpPFk79Zq3vMACYGwFBysJcMj81mgQWj2TEkHDddxW2tUvEnw1OZK9OcqfaRx7yR70WWe999oc0brtGw3sjPY8KukpYizv2AYYcH3cbPdHGzAS3xO
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GjRtdG8w0tj1uSbdQdLE0fTUMLH6bzljAzXBhWb4QT1iBXZFnEo9LhrczRaX176QPlY
+L1:a80f3874:x1SEnP3YgSQTxaagOkMPH3nKepZsWKFVcJEDvJCt5uZPULPVscCsDjn0kX8i4gXxpZEiFPbVxQxJtBJPeAEjmUoMBDddow906XkK_bJFHHFq6ORJLpdbL74PPgdsWc65t-fEY6LCTORRj_WM9u31K7ZqxeXuADJJeUBVRD9i4SD4PunZO39VcJQGAuyGr6-VwGKsPh6zYpdkLShAPzHSLvxQRwy4TD4Behz-CJ_eIfq63G4WKkjEg6qaJ9DN_x71DeGM05fsDV5Mo38s9nZjLJLXhpVE89PPVmB6CBJyKqm1BcLNXA5ffDWv5p1O6wC80oT3_Pt8aiJ_xqC6LFBCvBfsGA
+L1:a80f3874:egrutGVrfTFg3bjwRlFeAlzTqvXDfsLUpScAQYVey46xvLz0XveNrB-RhM3afREuy41r3PsGxxaJuTH5nqNtNuPO_dWL42mPo-EcjQXwNHakHjYXe_zzdNpuSkEwDkCNHYytRxGi74ysq_Jt4dRhVdEEZEQs62kQ6qe5j268SAfbeDV00uW-ifZInAKMtqzFMyGp75XpoalUsHI69SY18joDIEEtMSKRwnu8YpqiXWOEiSWE21fj7FpVGFt33wL_HpPpiADfgr7AMtyyR5BjaqRhqlTbseatLyn8OXbJJNI-BFx0nDFkpk125b8olz0lkbCJYcJs9zbXalGl3OsbCSSj8QQ

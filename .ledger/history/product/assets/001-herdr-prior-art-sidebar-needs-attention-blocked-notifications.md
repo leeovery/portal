@@ -1,37 +1,37 @@
-### herdr prior art — sidebar, needs-attention, blocked notifications
-*From: ad-hoc herdr research (outside workflow) · external · 2026-07-15*
-
-herdr (herdr.dev, github.com/ogulcancelik/herdr) is a Rust agent-multiplexer —
-a tmux replacement with agent-state awareness as its headline feature; ~15k
-GitHub stars in ~105 days, pre-1.0. Researched 2026-07-15 as prior art. Its
-host-side capture design is landed in [agent-state](agent-state.md)'s triage;
-this entry carries the *surfacing* choices relevant to this topic.
-
-**Persistent state sidebar.** herdr's core surface is a sidebar showing
-semantic state (blocked / working / done / idle) across every pane — the
-whole product pitch is at-a-glance herd state. Validation for this topic's
-seed: the picker glyph + needs-attention view is Portal's equivalent, and
-herdr's UX confirms blocked/Waiting-first ordering is the right default.
-Notably, herdr had to build an entire multiplexer to own that chrome; Portal
-gets the same lens through the picker and status line without owning the
-screen.
-
-**Blocked-agent notifications.** herdr detects when an agent waits for input
-and notifies. Reviews treat this as the single highest-value signal — it is
-what turns a multiplexer into a herd manager. Matches this topic's
-macOS + OSC 9 plan; prioritise Waiting notifications over any other state
-transition.
-
-**Real panes, state as chrome.** herdr renders true terminal views with state
-displayed *around* them ("real terminal views, not a wrapped
-interpretation"). Portal parallel: state lives in picker rows, the status-line
-segment, and notifications — never re-interpreting or wrapping pane content.
-
-**Aggregate summary at narrow widths.** herdr's TUI is responsive down to
-phone-over-SSH widths, switching to a touch-optimised menu; the compact
-aggregate ("N waiting") is what survives narrowing. Supports the seed's
-status-line segment shape ("2 waiting") and is adjacent prior art for the
-mobile-client topic's control-tower home screen (routed there separately if
-needed — not this topic's scope).
-
-Sources: herdr.dev · herdr.dev/compare · bitdoze.com/herdr-agent-multiplexer.
+L1:a80f3874:DBhwKj4LWaWpTGiQfzFEVek66blrYr2qaBGhtoFffmjAhWLmsTQ_EgN_rZnqLfVwEQCYcnh2dBX_-IVz0b5wQRI-Rsx4snhbn6pJuC-S3CiE5F3eWJK7
+L1:a80f3874:pXt-tfNfytGwLjHAxFgD2khfVx4sl_UxO9CpcfxN_6lnB5grpA663Tz59XNXTuKmKAE0BUvHEcvPMSiticKBbnh6Xpb9TmIUm6A7YkRbE2oP3I-iLhlSbLtF
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1aLUW4qe-GGgAXVksroUn3XzYN-Gf6wOIv7AJeziMxnSryZXQHT4l_X5kYO12iGD1-irApemn4VBlQ6DEKQM5uH2_6XKM_AzG4jwjh6fgoLU8aBfIf-Zov7SLyYGHysL
+L1:a80f3874:If6H2ij2g7Hz5WPvHqF21bugdvWfjK9DaIRzVR1SzUoml-PYwqZExqTDvikJ-J8i__nVPuLJCpszOqxPtExjcetAThfjpInEY0k2650sVVSSJNcbSK3Q6SdIyw
+L1:a80f3874:dcylmLiABlGt4UvJoCZn16fat8IsdV7gQMYpFFnXRdVA0vBQMR4TUohgaQsKx3wPhhLWtxXSI8b3CS9Zxgl9qDZAEHbUT0_lpHDNOcD5ZwcrTy8xf1ugFavqZg
+L1:a80f3874:bpuaSowl6MGs7yES9dx-mmYuXHLMyD27GahoYmxq4Ibt0FMMAsYEqxmZGn7ACOpLInUiV9mQ0ZteYJqI2BoPrtU8Z9NKoOBeYwLh0zGZcP0lf-DFaE1vd3heoATr
+L1:a80f3874:Lz7d_eA6Mumotdk3K9JAWqd1Z2QRHXFAc1r3MwCnlCQXtMtV2dfTUkRYLdOnBUYChGqWMaTSp4ECXgl4dPHjPlsADU82FdnlWlR37l2cxNfXiA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_fpetHw6_PoFIVv0wuHVxKnGGRicGqKc2PCjeg3KDX0CgWN-pNCNAug7C9O1JbIYuH1phw4ud7kiK2WmfEFPB8MBbfCHS1Vx7nIWmKxLH_mOa-4WBYZL
+L1:a80f3874:b3lV9s7gYZuLqKsOEH6HgZkwyDgxSyvY2PMorSY7yr5OK3cazOXcHvtcPZfgByKH_Uj8MYdPJXlmyS3ZqPsSXxd-2nRmxqGIjXAn3rR8atrwO3Ob0ss_BIEB
+L1:a80f3874:YMVfCrL43ox05gznVdMtp9ioT_qLVtoHzDECES1PBO5O7v8v8qmUmoDGOYBXZjmXNBD6WpFdShf0tEuGvVK28xBLNJJOCgCo9S6pPIl2NwqoaTthFGVtWASK
+L1:a80f3874:xs5hT-Ao8oAq_Yjlalhxq4xeIuFWnmoSFMjAPNMJp7rUuk7DjAQXcBU_dDtzUXv-ryjTTqs8rf5bgmEjqLSKS47bFTcMy2UzVH00i6bH240dL6tOEuVgIsM
+L1:a80f3874:x-T2u0cRA6y30pQbmgz82R95m9trqE449p4A00JdxnMwpTtKyZLbOgv0c8nLtXtTY0zCLjM5MW8g9kmQW0POs-9BhzNwHv2G_dDxZ5goCv3OcHWv5V-amg
+L1:a80f3874:MpbJNEphnGtyGpx3o1aX_ZhycuK9Rmwoqj-6MmAoV-L_1j_pZljQ4ajriAX1V-INID86J6Jc0E9v3BM9M8wre52FJ5CIetDunCMc4hvZgmnSU4oP_QSJ2goZEIQ
+L1:a80f3874:W3llg_l0Wn_i2ij82DnvLjsNj3IYTQNricx96qlYUOGUlH2HoHr65C7PN14H7hhQA6wI4yfM0AZRo7K9sxQ-dYXrS22WgHPH7OHSkuWHHuTCCFmnhNrcOg
+L1:a80f3874:bjk0yfySSHK8J_AdQZZQWqDrOvl4xYY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:isy2CQ8xidAT0Fx66oJ1u8rlroahnRM-mPiqJj159VtnI_VwaNDZB3ZKkncvnKWGRT8v5wuuPFTU3rMHZimAFYPEh4JFCCyde3gx4vJ2os_Na4jkiEySFSlttRI
+L1:a80f3874:JTGSUThtL1U2c01qJOnFPJRuhTHnuP9nVFjjO1JrwLw7jzmHbr34zQZPPZzuM-Z1n9iaJW_dVClikkp4fyjigXLfUhs-Z32oPTnM1z1TtoAf_o4vfNJFAcyFTaMs
+L1:a80f3874:PfWtnaK9sN3WzRTiDyda4_o1nWuCp6VfzvGBTVNmkWSj4TytRnmVM6ONTEIM5jEByh7BnVpPfaoCcPSyyMNeWH5QO3tJ5_tC7R5loGxjvPkMaw
+L1:a80f3874:lzskiv-k7qLliI3Pd3B3OWL_tqNj4FrO7AnsFrVZHy3IoH12-XOAZChT4s95aGx3ESlzSSP6I2XmWv6Q4G-UHIK2_aX1HJxTRVfU2ZzbpYkstNZgEPCLv7w
+L1:a80f3874:c90n44OctTf2wL6Cdmj5nCFDSmdL7ASC-3G1
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CT5zX-oUDel5r_z-cWbupWkLLxIedv9TQJ9kZFIFwbomYYWc0uAuZ889Zh4B90CL7KvHFpHK-pBQ-oheNLPg-iJEiqy7Jh0f78s5MK9B7P18fKfVixQleiWri6MY
+L1:a80f3874:d63SKya4AMWiXNDoy0NBSfkhxSpjfZpkoEHH3I9LfVatmLaQCtJC1kpNQa_vs5KuKzVVI4cdjaNRRYLXdmFKJDnOOJ_GbwlkJgWAKQ
+L1:a80f3874:vUCVzrV2Fe0sKE_Pxv9E2IiTtHNbijntrd1xEgzN6tvUfdDj9H2TNBY9pFAOGrWJFW4_tug17JH91684IbXCK3BstxSRAk5cbxcII4eGwUxELJhYP-FwfkpB6Y6tYQ
+L1:a80f3874:iI4epW_ezK9QVMTvUKug5kDLexinPCFp6mCCDlV-qI-Zt4ygY0PHV36elKZYOvAPg8crTthkv0bVD-ribu0GHD7o7BXa76Mg3OKR0z-5SV9eEVuQAicb3LrU1iaCNg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aQA7JIHiPJ1q1QT6_FjSZJz9nIC97nb_3IgEFnnbA3QnNlAXi2y-EOpfkMd3qoeQKmcNtQ8oF0-xfu1fC2m0lzTr1FoOoLcQuxsgM2om3HlkC0jFoDYigc4
+L1:a80f3874:9vPKIzw5Ouq46KlqCcpSJJjcXjD_NcK4SQPxK0R5fV9rQHaVMp9e6d52_sRAAAZvmFqH0oBM0WUyy8Aj4GOKfX6hnxfdSGGrwRxp7ouYqWHOxnwgZQDg
+L1:a80f3874:v7IGp2yJU_uSeSjmeQy51k96uSG0V83AYakKW1VUtHDOB9kUJlLcJGtV44nyV4jkTG_H_dHXrvcRbbWPjvFVkiBmOBmUOipIaaE5gFehgn-MfSCVk2to
+L1:a80f3874:HIRNEwcnKGFkMgf7sZWcnIlzBkJAu0-g5k3WZUgEJ-FnwXDasHgoyU52_fHVNax2TA3hWJHySBy7SjDjU68yj86DX6hYbM3RZ46BneP5tZdYAU1tBDoWMOc
+L1:a80f3874:O1KLmNsNEkg4UgptfOCur4AAyIirHv99bvW2_AGtda-3PYTf5ZzAQceiUiW3gICIfSEni4HkBs9nZReQWb1f1PI296NbBEukuOE90bmD79RPSLMdeaKfCc5inQ
+L1:a80f3874:yGUBDLcKSmEEv64ZTWyg1musEnm7AhxGljqZl-Qn35AsXZjog8P-aJjd2oiSHCBpi88n
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wrZYH_6v98-EY-nHZlxifZL1W6ate0YXP21fxjdaECCjEkscOqZ0Ohc-kVMLtrvv022oT62AH_NeO1z-RJOKr9GOidcn7wbxqM4T70aM2Prv9NmOKMH4TJikO7AnEK4

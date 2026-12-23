@@ -1,29 +1,29 @@
-{
-  "name": "spawned-window-dead-ends-on-session-exit",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-07-21",
-  "description": "Spawned multi-select burst windows dead-end on 'Process exited. Press any key to close' when their session exits, because portal attach execs into tmux with no fallback interactive shell; land them in a real shell like the trigger window",
-  "phases": {
-    "investigation": {
-      "items": {
-        "spawned-window-dead-ends-on-session-exit": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-07-17-spawned-window-dead-ends-on-session-exit.md",
-      "source": "inbox:bug",
-      "seeded_at": "2026-07-21T08:37:24Z"
-    }
-  ],
-  "completed_at": "2026-07-21",
-  "spec": {
-    "joined": [
-      "spawned-window-dead-ends-on-session-exit"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:Z1USRz6MRVdjHqOL4WSlwxQUhz7cm-w_qR3NsOkjGGQ3ZizWN6CbDdSbiRah8UpRD9mzfb5xxVW2HsJREdBnLrL0IPz8
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:qeMNkhMW6Gb_3f8kDB0nLZPvKJrKFGEElFK1Wv7m-of_k1BXFkcUNp0n
+L1:a80f3874:y1Je_ISESngb5M6o4ZPu7DxzWggEb4ki7bjcUIFhq3VMBHbYFnx-6RmnKmohSjFTI5SOzyGV_qxhrYdkgo3Vw_WEynFKQ8vd-k8pQJ4UJIUvgSdOUKNTeHmsJKO3m_GHoZS7fGj8_b85DP_QavUIpwWFGUoXv1W2fXf4MreutTwQqXFIXPEz7yjHYW0xO9iY8aqXSxLgYJ5EyIIRLk70NjMrqVBkBYqlblQK1CBUrlCqkS1n8ZArGX_A4-ue2VLMznfrLR80YD7vbXYSnTSyggCTF3dcXsnjnFpR8_wvnR0IyL-t8d3zw9MuoFMCdie10t1R_nlmY4uueQCA8MaRtCkIyGeU28D5lyp2OrOrzZZ9
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:t5ZFjZ0oKfyOUE2s_a8B6Vbo7ESHVHSXfJdITV6rubpOSzlT5GjesumDtOy1oEX0adma8h2ntFejH0aXm0jcmcubFqhx
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:SB7YhUDLhLA6vnLUbILOCp0N2wutO7LuX_mmQiEAvW1UgtrAJbUUQ6CcsvQ0zeHJ5J7OECKuBSiiz201JI6AYFSXKxSFiQUFq4zd6RxXv-1tmLyWOQhG0YdCj8lK
+L1:a80f3874:muEFMB3XQPpxIccVbLJtPA-fv8HUQ2uLk3RM-3IZarW0GdLxZ5j0R1y6fks
+L1:a80f3874:khtdBPkF7ivZOkOWfyflZbj6ojI5vc91UpHJOjktlCFavSovfcby3t7a9Vf2oHS1P_bkk4hwr4sx
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:H0hOKS0hGCfmZtEvTzvtgfS20eJmhn1ulhRZrfkJf_GjpbW90tmT5FZFNJe7NbY
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:P5diwCY4RkoZfn-Dh79KGUmwkMnqC8wtl1F8TFodTA7xpm_n1byJTw6dPB7tywHokuVOemxIHT1NoDK1VPs74g
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

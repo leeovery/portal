@@ -1,62 +1,62 @@
-## Discovery Session 001
-
-Date: 2026-06-30
-Work unit: session-rename-orphans-resume-hook
-
-### Description (as of session)
-
-Renaming a tmux session silently orphans its Portal resume hook, so the
-session reboots as a bare shell instead of resuming after reboot.
-
-### Seed
-
-- seeds/2026-06-30-session-rename-orphans-resume-hook.md (inbox:bug)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Shaping opened from a single inbox bug. The symptom: renaming a tmux
-session with `tmux rename-session` silently breaks its Portal reboot
-resume — the session keeps running fine, but after the next restart it
-comes back as a bare shell instead of resuming what was running. The
-seed already traces a clean mechanism: resume hooks in `hooks.json` are
-keyed by the structural key `session_name:window.pane`, so a rename
-changes the session name, the stored hook key no longer matches the live
-pane, stale-hook cleanup deletes the now-unmatched key, and because the
-inner process never restarted nothing re-registers under the new name.
-Live evidence from 2026-06-30 backs this: of 24 live sessions exactly
-two lacked a resume hook, and both were the two that had been renamed.
-
-The user raised the one genuine shape question: is this a bug or a
-feature change? Resolved toward **bugfix**. The symptom is a malfunction
-of an encouraged workflow (rename breaks behaviour that otherwise works),
-not a missing-by-design capability — it "used to work" right up until the
-rename. What made it feel feature-ish is that the fix direction ("a
-stable, rename-immune session identity") is an architectural change to
-how sessions are keyed, carrying design choices (what the stable id is,
-how existing `hooks.json` entries migrate, how it sits against the
-structural-key scheme used elsewhere). But that is the means, not the
-deliverable; the deliverable is restoring correctness, and the root cause
-is already established with a crisp correctness target rather than a wide
-open design space. The fix's design choice still gets a home in the spec
-phase. Validation of the suspected mechanism and shaping of the fix were
-explicitly left to the downstream phases (investigation → specification).
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to investigation.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cEBodprNM1LvZEe-O3JShQ4YxhXoJdLMmsdGvVxHbq0
+L1:a80f3874:cTE96ZuzCDuPGMnTEaNEunKUSjHf7Tj8dgEvOS_0lomUYLxVBaYf_PwVA4_yT3VSRtRX8EBDUHuSTTEjqA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aC50bK2BrRHRptRnzvMJhjHfocQk9839qysektm6cEjw6fTjsNxEcZKTcMAtIUlQyOh-14pouyxCqpzYHKR9KzdxzeaPTQs_UDHH10JJ4odgejQViQu-
+L1:a80f3874:1gGix-2zcb-B_NR1leCohzJc1ppfMNVpTVoDj_HrJ8yQ-Dg7p2rkaHGfUYqvUkyV_wjOmv2WAYOOGYEz30cPrJYHDt9I26tqTxExTTAcknk0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0NefhbSoCXspK6ZLtgN8DSCIQD6QzvLdD2W1cWuU8Feb2kZLECtJPa8YVeyQ5Pzv3pPLzwADf5pH0nDrq-rGxaeBzK3hj_aGjREmB-YqSON9-OOE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lUF_6rhI_a1PhUk1N5Pf5vOPTwCjeleejuC8fzaPWwZfileGceorsUZmyF5UbVkdPwWqnESlQBK9sdQFIVSR0HG7ymVDGgncZxkl66Iuz5Bxl_KK
+L1:a80f3874:JyJRG2jYbNM2yKIH9PzhT2nF4BekG4hJKb7QcxjvOCyFVtvdNNQE8XCoib6ndSaKuT2Eh5hwQ8m2OjuD9HAmu5g50AR55Qc2A6YMn744uLoQUtK5
+L1:a80f3874:tfkTJT2LNcF69bkRxphes6wp9GBVafGqu02S3zWCx-MGK3-y54eLa7JdcXnjx2X_XMaqY86B8H9vSxwHG7zwbYU7j8xgglFSjUy9POyI1ynaMrVzcaK-SQ
+L1:a80f3874:obTmpxQtFzEwSk9bLqu_4d_Y9oCg3H26i_WA5dSo9hgR44y5DvSB3PzN4LfxNiAI2q1SINYay7azlI2QTIv1heNxaLIn8nXn8_cLzBGyn8I8WCy3
+L1:a80f3874:Xq9OYBfY2n4Y12BpXZNfCMKTeuthUIzWb9rE1523CHT4FZwct4ns_AjiOHNZIBQboTblb6824Soea51pXNn5blXfPufpSrbHpecQ_hN4Odc_phR2bwHI
+L1:a80f3874:-6HrwEtxozGp82PQRYJyq5LI8S6Fm9MFzXeZwlVAXWZaJEy6Htd0nUXv7NLRoHPxyi02U85x0ri-2adMe-ePJSxQGLDIyEqYvu6i85LwmQYXDGo
+L1:a80f3874:i1bwl_jzDRXBkW6FP7rvijjPGAczPxXg1iES_sNBoIO3v_PfH9cGjIeVfuFAyc2nxUAwnjnCRyLSQZBcCXhgApQZB4YQzNwHacvR60kvLKQH3MYKcnyVuQ
+L1:a80f3874:yDCTlj6axQDq746u7WzfyDLJXRFLLaWF2GUK3uufTi1M7NmLVlsOIGOu1lNVyj1eCic78beErnHQWxn4LPprsD0B4b9DsFcr9CUznIU-xHo96_1SDFMd
+L1:a80f3874:qtM3DjIEuYJSBTJ5bwb7RB_DeQj3G4mZmAvdYhdXg2167KrcgvU_KwRjNPOVFv2H6NKgofC4SDGcAkDmiUzo9tV63wakUss1b1l7ebm8YoNU0oxeWhA
+L1:a80f3874:qmM22Kh46zRg-Ed4Y366x_7D794MmyQz09-a4vTN3MxpX9tftHK978zeikJALwGlG3JYubXTlir_u3GpvGQQSYIBHgHjqTVszkizTJ5XiytOQ8bDvA
+L1:a80f3874:WEDpWcNE-FWZj-QrVhKRLaUXd2YjhgSufFmYwqeMFD658Ife2KMmDv-0UqlchDuiKxHnL62G1ShmO3tX2SwIpqvKNwwsThVi0L1RA99u3K5MKIAlBVQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:emyg_NwucedYqKzT2JrPGFlh9SlLYcI4CUeIoJSskZAIGIErb3uFutFtoavFvYOmqfBDA8CqwlzlE9h8pmerP38NHFWb9ufLXzHtUat6WzhJdw
+L1:a80f3874:Ij8pDQnfh1X4FeMlkRVVjXZJ2jb_E-vbc2m18TXUMieOsKJFj9pNPbZoTN2NM0KHw2-MkSQK9XhHRshrss95scNzYLM9HQY68AmUe3RabJrOzt5q43EYVg
+L1:a80f3874:eJLlPINeb8OBOyK6p8MImVvcgBhEat_dYyHLGXAr71ebhC2UXAADyB3uGR6FHpa3SQ2ridjWSbQHBbBg2Jx3EW_9UV-cky-90ivAm7CqdrPQ_tiGguGBilw
+L1:a80f3874:MEktbLTaHoSCebcs2x5DT2ljtMb1S25emp5tY5yJG6Z2Wf7Sy52O5jfX6l50u4IZ_Dn-gNy75GSkwhjled-Kl_D2faR-PvS5WVKEyjKBI-fv-xlEqWQrdoDYUA
+L1:a80f3874:bQVFwVFuqpuBBMZN20OtvopAAaCK8pv_RvXMcnwtS8nwrrvfq7sPltDM2egDUnr4zCwH1Vn9CHnJeb_w1pzDnunnglnvW5giIRVbSfcQ7nTGFGs
+L1:a80f3874:3HBBO0aIu_ch06how8W95Tklko3Rj-I3WNibNXMszZOSWCjribDzJ4pn-y6WQbd2jxxgA93Ap48hcwH_TuYjh_P-KXdxmc1LEkxhlV2V5UVB_nJiPGY
+L1:a80f3874:6mt-LQRXXCJxa109Jk9FT8iYuupmRL8GO-ZHep0aIPpfKyIY0S4GZTLuxfec6XXpQH6zjiV8IaSUtog6yYFMWaOFv_SECXVj-EMFU5K9zldVlSy_11yB
+L1:a80f3874:sGNyNPOFDXCeYrNI1gWc2F2ZuOEAq93cj1wpd9a1ihmkGlV65JmVD82WMWaLHJxrH7RLVf7tPiS85227mxOdHlIVyt1lw0r9qVmvveHUqEegfw
+L1:a80f3874:wQr43M-KlEx_xI4ttPJOQtNbpBrG8XV8bc-U2GttX_X5_78uPeBYvW1WOG6BA_PDqRhKnzHYUdkQOOBw0_SZP0FnJScgq6axRvnTxZ4kr2JtH1_K-g
+L1:a80f3874:p0vbLYQ9umKNViA-fZyPHmyM3GAGuL65AhU4K0oLBSEJUFyezxtf7A9ZlEjzecF3DYXpDQhzuwOdn0yPnuuigno6ilRsB8-YaHDM7eg4c5d3BR_4u-9fkug
+L1:a80f3874:4WO3FoMSOCW5X7CvugiIlfRWFR1VE3DgS1NrA7V3HEKTHga9vO04YgXmAJX044jjf27SjPKCpREMig1Ygj-fBpskthNfoN4GkADWvg365eQrIq7ilF-4rJw
+L1:a80f3874:yVcZkO_nq6adktYUVnHlQaQUV1CSPe9V7V7o3qm_bdsIi0J1fZecuOfTZgB36FaaywYGRAzdCiy4ow3akobz3HU1Mj6Wi8GmRva7uM93PSfNTnitCGMJgQ
+L1:a80f3874:xGoZTMU9PH0RCu8q4otyrExX8-8UQBN5skTlBQE27DMKEoj86eSvWAPy8hT5X7aFcjLcmTJDcZRRUsZjyYASLZ-99d40adUXO8XkBc8wGk8HUDx8vH4NsQ
+L1:a80f3874:TWpJ1so0EqS375CSoJLHcdwo0Wzc-Whd-Pp76xLNQe2PeT1V8tNzkiRsC64od806LhU7LXn764_LIuoliJ6ezRooKKtA_xIUA24S5S8jz8PiL7qMQt-tZOrhWA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2PToA1QDyjIEyae7UUtLNYMLTw7oe-4_ytx1x7sILA0zHMYlnJwRRg

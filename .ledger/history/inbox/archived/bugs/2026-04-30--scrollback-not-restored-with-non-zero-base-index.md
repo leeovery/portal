@@ -1,20 +1,20 @@
-# Scrollback hydration silently fails when tmux uses non-zero base-index / pane-base-index
-
-On a tmux setup that sets `base-index 1` and `pane-base-index 1` in `tmux.conf` (so windows and panes start numbering at 1 instead of the tmux default 0), Portal's restore step recreates sessions and panes at the right cwd and layout, but the saved scrollback is never replayed into the new pane. The pane comes up with only a fresh prompt; the session looks restored but feels empty.
-
-The save side is fine — `~/.config/portal/state/sessions.json` lists the session and points at a per-pane scrollback file, and the binary scrollback file on disk contains the expected ANSI-coloured terminal history (verified by stripping escape codes and reading the tail). The break is purely on restore.
-
-Portal v0.3.0 logs make the cause clear. After `tmux kill-server` and a reattach, `~/.config/portal/state/portal.log` contains:
-
-```
-WARN | restore | session "-dotfiles-HM9Zhw": pane 0 predicted=-dotfiles-HM9Zhw__0.0 live=-dotfiles-HM9Zhw__1.1
-WARN | hydrate | timeout waiting for signal on --hook-key=-dotfiles-HM9Zhw:1.1 --fifo=/Users/lee/.config/portal/state/hydrate--dotfiles-HM9Zhw__1.1.fifo
-```
-
-Restore predicts the pane id as `__0.0` (window 0, pane 0) but tmux actually places it at `__1.1` because of the user's base-index / pane-base-index settings. The mismatch is logged but treated as non-fatal, and restore continues. The follow-up "hydrate" step (the bit that replays scrollback into the live pane) waits for a tmux hook signal via a FIFO whose hook-key is built from the predicted pane id. That hook never fires for a pane id tmux doesn't know about, the FIFO wait hits its timeout, hydration is abandoned, and no scrollback ends up in the pane.
-
-Repro: tmux.conf with `set -g base-index 1` and `setw -g pane-base-index 1`, run a session that produces some scrollback, let Portal save, then `tmux kill-server` and reattach. Layout/cwd come back; scrollback does not. Removing the two base-index settings — or matching Portal's predicted indices — makes the symptom go away, which confirms the diagnosis.
-
-Two reasonable fix directions: either read the `base-index` and `pane-base-index` server options when computing the predicted pane key on restore, or stop predicting altogether and look up the actual session/window/pane indices after `new-session` / `split-window` before arming the hydrate hook. The second is more robust against any other indexing-affecting options users might set.
-
-Impact: anyone with a non-default tmux base-index loses scrollback persistence entirely. Save daemon reports success ("Sessions captured", "Panes captured") so the failure isn't visible until you actually try to restore — making it easy to assume Portal is working when it's silently dropping the most user-facing part of restore.
+L1:a80f3874:UtMAYXgRVuDiCz6C_uA__N56zdACy3GVXagTIR_sGEJQCXz5sE_a4CIz8y0mJ46is6JNicSMfuNw7DpVsk1y1yOvnAaUoFPGF6FR0WhgcXMVQTTiBwY7yhoX4zfUDTayillTT7SiWN125g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WuKUhheS4rYqr0_OMbWMlpEZmmFEbsYcyMkNVd5g7JydJ_ZWXFVDZTRPcvoR_H8lcvJ3ipKsx2Znk7rzhy5jGqznUgfx-qaSQq1UWgrGAZMt3g0GL8M1czPViMjjvbbVIDRowLbegX-WkbU90hDdnF5UazPh0Z9uQiJrT3dyDZ5gCaUL2Cveuya-qcRhdUxoCYAuFBiYjhblSJjUBQ0Xn0lJXo3duelGQZ0lH9yZMDezf0ZVAofnfGTTotCYT4j_EFYirSn4L8rsQXYeUm3i-jWtq6frIXwkACXh9jrvCoe2-XaCGgEyXmxDAmaZXo-W_Nttm5AAYQIHeDuk_jrqiyBZbJUSo1hGgICpzWosBPUJsQRB_HGt10bSmMzgK99okXArXJ1YX4Rd-GeCkWaDiJVFHa9wcGdPJnBWAP_lU4Wu8Y83cs6eqInWEzp-KKTT7JhMfdOKHBeJsHePLzPVfrwM2qrIWsFrS004wWK_1tiJbVzJ2-UIWmvl2bcOlzvFd5C-CUuG6xwL4wZ4H9ccrw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vahgSBzFyeCv-WHVOr0R5Gvr6tj7BczMaxoZbQZSxK8n8Tcs0tgVg_VgQPeMt4Eldofv-TeaWDD2mqYphiot5u45Ivpd2GPX4cAe_pevuNydo-j5AlIRmm73grjiCNbu6tb12CR-WYqhFWfLOP9-oxTTX3v5Prw6zaZiWJrSoFXXv1G4I-2BDjejH_ghowI22nCPtVtt_QPcV_zE6jGi-IVcGkM4ZULTKudF9U2BxiS6drzpf4esAK9xf6uy23jNjUQ5reeo6aE2DAhkBTNYYx0iVieToitXHuV2PRd4FT-gvCepVLo2AA0qpcoK5wNcdM3-vd-fVY5ENgQ6LtI8-bvO_MGlpLFg8ZJ5XcIRMY3LNsmIqD8byMRiR20bT3PKLd6ScvHg39GBoG0N7n8jv4HVp9cBoFeif5qpdCfMxKEDSxc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WKgiNae4K2CW_Gv_9Ao-ZFCuHMVpsZYBpti7aMGRmrTHTP4IXY_o4sCYyoxuJ7tiEEppzSuoiKOPqJN1Z7EMuvgaiaRJBO3Gc91mzaSj-iuio7ivq4ACp2sMMX-qLim_M7k9bQP-RZQwnD-NF2MOC7AzKVK3AchmWQSWLYHxIFXaXcc005IFEzbzOAYw82E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:yQabFSxjIJuYXGa-_ZemlM9zRttsloijL8pV1qIelYxm2YzKpetm9ea1ZB-eWg0TbhC2ufMhAWE7x11YTRskStUrxxxqNxRQX1C2J2QVWjwj0WinJFBgdhIe36N44b_eXSzfIi9qIB5wKGjW8XGlSbppNVvtRrU1Mm89zsI1
+L1:a80f3874:TMlx8HEopQ1qvaNHgpkjwecjGn-qh3tFL3Pzvm1Gttw7_Wp-9_mpIuQ8mrdQcSa_o-5oc4fb86KJH8LFMC6Yg-UtaR1j0vugd-FWO8Q7PE0pgzgSJRXlwdjqPe931G8480oj1-YwD4MjkFx1bHjvJ1vWdTMIS7QsXeTI6rI-RC1a_qqCb9HAH_N4I4L8QK81YocJHUysBWf7CZThclEtLaCJ6FP3hGOG
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:l0Omb6u-3IfhYoxM_276GHhKHqTMD1-5y45XPEuPmLG2setIPeAa12C35q3hl-pu2YDr3bJHsKGZPXAJd4NPRv9qdgAFgj9qZLrrCH4F8bKeavfr_mIY9TfUeQopWwxiRsr7517agg-tRuLMboniUduboRobGruxO_mwZj5ueb4xAzIfZ2ToeptwX-OFIKt4w2uiy4TmJgroI_JXcN9F8X7hJeEAmsjxbBFNNFM7hF-wqfu7DxPLC35BXy2uPeCf6sG8WqY_x2D2q-HSQeNAVKDTl6y2_u07efyAXRKnr1w2FDx8YahBm_XAPvR4EedYCRaN0JIvf1VftoMyxbhfH2HGJh6xSMUNBH958p2dV5hHVc9500QCNg7K1V5_1poEbkoy2thBDgpPIdQx_C9prGBm-UwbgkzyrNSnuWUSYmlXWrvZyOiFDyEHgIG-pS4rLQkd4XsU6y_3_t4TKESeqkUq-0ImADQU02HDXUYobI5VJHzq2udjskUJBJdqsxW75IAU1qzv8OjgtOhyMhSSd7Gfq-yij3iS_-2IuCT4pdXA3-WjZrkO83-11qV6OwupBfBgt8AC_lH7aP7pKPYprP2fm85dUHf10JLIcEjQrK-fWSNjUpKx-GAeNEVg2LJc9v63Usn8Z6wx_EGOCxZMAQfbMBOJf2rnP-Fz4tdyaH0yTyIy5aY1jlwboOcceX3-WYKgH9xEUVwcO5xjRHx21Ixuq4eS7x_l-tuFGl0O5si8t8tsWj4Pznj-pMzdjwOW
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1fXtlzGYG5HZFBc6tQj-iIiepqWTkDboKFs-ONTsCnYO781_a-C4WcZdh9n-GtGs0hamkPnzeNZrPevGZqy0DUNe2SFmGgCqEHusCXxdVxvEIfQF7ltKAmZUxaVxUgglRBGkL4Q-ZLuMt1-n0Q5q2hIEM6Tv7baoagro_35bfQ8tb-xarjJ6DVRZgaLPudtgoN6c21DxosYoynGxYCyroAQySYSLbZGM_QvTEksFI0Sd9pVgV_IW6_bf5eOgxQErB7w-sm3L_GAdLM2Cv_OcxNfkDkOP28pbMfj3o3rkSePJ8LTKAoGVPuuNMvhMa9O473sS9exbpDoZub18h4mi127Hv8a90wAPPvbWO7iIP5DvFEzBkRboLLdOWd2EZUyD8fc7xfWUonAk60LXh721ae1qq5b1En1rn8g3YMDHOB579domO0hnQcMV9Mjjye5RG6aAMAP1yU3d48qa48UpEAcr9oGkpC9-aKHKcHz3SLhjkOb3qp39qQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:LhfccQAKjlTam_7PIcNS2-K5TybLHjasq2GoctTy6MTiK56_le9VJQgE8aUNbDjj_2mXjTZL697j6ksF5iAjlBFtclw9UbsbwmLRXZkuYSm3a2c88elDTtGIu3bxPc2t8Ci_m_p3wm-xWlnfzF6h3C3fPFjN7sY55DnrYu_y7uKeNjQlMIojoP6Lecm1MTennWLcvxZEx997WgP3IETKNmc8DpPSx2Y-3d1drrBavz_BWtLvE2eMlswzM_-JHqcW3VvWf4C3PAKTfm7cKL6_GhuKSaV4WdhPituAVfnmqVYxSM2rkk8Di0miwuOvshHlOXKkLM0Ew8CTQiNGJZ3h3rR_cJc1gHM6yytBv_yctU1YvzCPR-meIF-LWW7ro1b6lgWEoh5ppqo0I-y51jW2tdwD5UqdB8ofF29zvaOghBcXmXnvhcC1Tou5vMH2UooXirzstBJM5RS_3G5hZ2TLKDs6dsL8m99d_Vk6rrOAL2-QzNzPAhuf-Evilx438DdadEEBiVxCYNRJSJbLhZ8emQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:c4NIUKHpGmHsP35mKVZM5w9mdirPxFepoclPq3YY5BLEWENkCn3g-LQi70wXFuUq7uXYhBZgdqdhVRagf51Y5kSIrAcXg2iYErZgJYgAYYPmEvbluGVSkqxdE_zlFI_VjR0osq0uRrSELxDvwZRrfzf0E_wO2qTM98yejqJpiEeK9rpgFGSsak36FOx45J-BVP0-cpE9Q2GIg6pzxce7Ia9McEXklus0jlyvpclkTLN37s0-_wXnR6jUfiIasT26cxKKRnm86R5gL0s6DOFmsPb8_ql7tEzqme3QI6jEUkBWC5wo7iaE-I8aNVY72AHAFbbGBieIIAXzRxH2349TkLd9dFrnEDNSQOSZKytXZVz71NzsE8A_X5VQMgHnL981FviIhO5Y-dV1HS-01FfMcEaR8V84TfvYw6qJj0e24cg2a29JXHQZ_w3cR_4dwQnVikikEz-2u2aHRChG

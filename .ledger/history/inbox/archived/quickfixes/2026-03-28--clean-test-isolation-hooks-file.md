@@ -1,7 +1,7 @@
-# Improve Test Isolation for Clean Command's Hook File Path
-
-The existing project-only clean tests in `cmd/clean_test.go` don't set the `PORTAL_HOOKS_FILE` environment variable. This means if a developer happens to have a real `~/.config/portal/hooks.json` on disk, those tests could interact with it — reading real hook data or potentially modifying it during cleanup.
-
-The newer hook-specific clean tests do set `PORTAL_HOOKS_FILE` to a temp path, so the gap is only in the older project-only tests that predate the hooks feature. Adding `t.Setenv("PORTAL_HOOKS_FILE", filepath.Join(t.TempDir(), "hooks.json"))` to those tests would close the isolation gap and prevent any accidental interaction with real hook data.
-
-Relevant file: `cmd/clean_test.go`, the pre-existing clean tests that only exercise project cleanup.
+L1:a80f3874:g4RqexWbYH-qCTsuXtZyVjHJ1P5zfUelPiOnhg6yh9CJdKXZRgHZuTYKUDlaRRCBfL0YbCwFFUpXlmEl82YZHSmNfEIlTUiIUPMv
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Sp67BaqAEo8dPWf_d4bdl6bU6giJ0Ik7-ANf0j46l_B2MD4M5GDlP6ME3lxJy4s4LGYEEqMdfsGo9aLF7qpvF13IL_C11iEZ4cVUdWSYJvHT6NIED9yzkWC80kuo2fIgiT7g22_Nqmu4pQYQbgf6mLIRNLiAd0RTnK9gG3IdQtfmmst9XsAQfwN_g5AulqupqnxMwHQIrtsOeLebuKgqDuAGIiJyWaZXMHbkxlP6BF_Oiu7-rmK2kJabfioeia8jKdf96_d8BTewI3YO8x8BpuSBG2WQFKyTYifY95-y3hpd87YGFgyXb1vRtz0VLCYh2mX0rWI10AAbJKRtyEPUxG4yFf9r_Yy_biy3_gHoWct4QB_-29Xbknehi7LYyzrPEudQKEys5869ZaTp9_MZwOL1E7_fDrlX4BPmAS1i8l8zJJGdc5A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:b7zFxv_Jry8ls-hvrlm-WbRfB8Qm5fDaHwOyPhrvOqcYORp6kN3jRmSKlhRm2dyyuma4FqCYFa4-xjCriK6I_nW3dCjp0_oN4SRuWzEjCwu29zXjUYUY9CRG6Ync_y96OlYhJFha-JpIlcwvd4wuwVyw90mAWoW_qNAyajge0AGRRErUODPtPcAYk3Dp3kICB-8roHH6iU42CiLs8nTPvb8RuHvQ_Z4ondrbJna-Ux0BcHoRyR3FheSPA3YaUDW9L4uGRtdm8s2X8LCYJY5VBnPLCR9t2TO6Xq_p1zvCNDyKVb1p5pxlp7pjrpC9DIeBCBShOVDkVrOvXR2xTPDCP5Dbp6qqcEkifY_tv4em_m8Z0gzZPKX14SrO-Vpveqs4dc61zGd-uV8SQs1EixVSm0mf_asKyKlEROZzCyYkeZqNVgAOgWivJ6bNlYU95sgV3T1Opn8rfq4b2HHN8u6sbbT9gXA29rvNSzVT
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DlGHWinddOfEtHsibG0UVhxJLQE9og0WMpC5AUrc_ZfbqY2drI94uGibDO7VS47_jJyUb_5QctMbkLGaXLN0G3lFZc7Sq3QxwD87cV0RN8huz6_dR-yzkS2oyxBsd37o7ZN9Cjlv0HpKHL-dTcEL5tKvo4A

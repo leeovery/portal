@@ -1,7 +1,7 @@
-# `portal state status` reads zero "Recent warnings" against real logs
-
-`internal/state/status.go` (`scanRecentWarnings` / `logEntryQualifies`, `logFieldSeparator = " | "`) still parses the **legacy pipe-delimited** log format, and `cmd/state_status_test.go` + `internal/state/status_test.go` still seed pipe-format lines. Production now writes slog **text** format to `portal.log` (the portal-observability-layer feature), so the health check's warning scan silently matches nothing — `portal state status` reports zero recent warnings regardless of what the daemon actually logged.
-
-This is a latent functional regression in the status command. It is **out of scope for every plan task** of the observability feature (the status *reader* is not the deleted logger and appears in no task's file list) and is **not tracked by any other task**. Recommend a dedicated follow-up to migrate the status reader to parse the slog text format (`<RFC3339Nano> <LEVEL> <component>: <msg> <attrs>`), and update its tests to seed the new format.
-
-Source: review of portal-observability-layer/portal-observability-layer
+L1:a80f3874:zWq7gagFLBANCXm-g6Fuq5hg4FI8mqZ5whr3OQT9IDip9VnZ22Uoslois2NLu1spwVhn1Ye_F62dEcPc-4yLNVZQjOrRNtClyPMmbJIGDeuBRpTSzdk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xt8zoOV-m1R0FRM9oC_p2WLbEgKVC3nhsxp1XVevgxD4taP2l61Cj_n4R0V-Qz5zmfVk2YJF1bIjVznMmdS_9UikKzaBwtSm8FEh7lblrwq0M_kMbwfXyVHoA9558cjIM2YeYXFAYJ6ejXL8FadohltZv-Pa2meo82GGXKv8alg71tF93V1ce88TnRCuBP8_cQNrc5f8mWTn2fbn8eBvR75rFw52-hgzH3jDrscS44Faql8RaeU1UOFRlNGHbPjnqlo6AYTMxLyTSC4iRjORG85koYQz82aixPlCCkVlMkzMlOlsJW_claJVnpWwOffAvYKQghKffApvHxMlIkmX1eYbUGUcNkTHPX4bYQ7mRC72zmu0-AO1syXWD2nNZmOe2YvL_7zteHXUX-OYZ_5OkoVCnTFOJ74m8yhV928OoGJg-069swRxAdB3SiuO33bjZnzMD0V0r0tP2XcC5tX90vEBFD8g7GfAvPopoWyRcFQuaK8J2LWaNlxK3ooDLANwx8OeXxOYTqwdNWCK_j0ZlZHmmECRh9EeJzTs2p57XhZbUMqfch7Ul-Vrx_cLpNhEJ1hMN56JSof1rhujCBGT_FSIyUAXUWvBAPisnHsGhx-HmcK_x8j6Rtwbq6gUfLVd_ENKb_BDXTyP5fGzIhqOrLmKwxXtK0gTepTTYAQ9tERw-dqekoWa9GqzNf1kp_XK0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Xp7z3j9k5DyUjum-nmcj9rap_kL6r9Ew9jDPi8mXgDYIpczrxt2qcOH_l_JJryzdJfLNfbH3fSF_yQhVmKgkgbW8r7NI_p_HerByiZ0Llq9f8epcxCN6yYuIVGvWNrlFXEGMdJwWU9cxgW2qZC5GW6JG2DeCwMwv0yvs-5Nj-_w80P7FbiozYPtWygeO2UeK71qGnsatqoaVMLIzySk0y4o4-P4Zr7zZwwDe6P8kOP_vQ5HEdccBewxZy2gJtzPcHxW9FC5dr6-tDHlU6T05S17eG0xcGnJ_Pj0bIQ7cgYVlXagknCgbyQv3atu_zuKGPQ4d2mPIDKx90bS1i8bIU_eFEb8qqGrpuOpuwY0wiQRJDH5hOMvYBayfqholcByhhhS7bReBTtT77J47sCIy-bAGKCWIeTUVbryyU7ehShUw_D_dfzZ_H_oXOtQwrKAv1M0OLTF78PDyh3LmNQcFcXdJPr46Mg0Obw95SIL00xTBKeT3iC3w3khAHtTH1D35vLLatOGT29APPLZ4ijl5nhJXatvuZoKe5ApaBOTx-iQU7ETDyAkgXWafEc6xfInLR8-VviEvy6KLukM56rFfmOxXBf6W_lrOitXqqqXYp3I
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:R9mg4kjL7IRAdh2HW1MyMU4Jswc07ozHXfId2j53lhpKhC2GOWBDRPdwp2ZR_6BAZQ8hiHO2l0zvFHhVk-m37rErfFtZO-a8vdVIrlIVJ_-hHjPfq7d7

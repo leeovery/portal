@@ -1,13 +1,13 @@
-# Custom-terminal setup docs page + clickable "see docs" banner link
-
-The sessions-picker unsupported-terminal banner (named-unsupported case) renders a blue `see docs` hint, but it points nowhere: no URL or path is shown, and there is no `terminals.json` setup documentation anywhere in the repo. The hint is a promise pointing at nothing. This surfaced while specifying the `persistent-no-host-terminal-banner` bugfix, which deliberately keeps the named banner as-is.
-
-Two parts:
-
-1. **Create a docs page** explaining how to set up a custom or unknown terminal via `terminals.json` — using the bundle id shown in the banner as the copy-paste key for the config entry.
-
-2. **Make `see docs` actually actionable.** If terminal hyperlinks are feasible (OSC 8 escape sequences — known possible; Claude Code renders clickable links this way), turn the banner's `see docs` into a clickable link to that specific page. If OSC 8 isn't viable across the supported terminals, fall back to rendering a concrete URL or path so the hint resolves to something the user can follow.
-
-The banner copy lives in `internal/tui/section_header.go` (`unsupportedDocsHint = "see docs"`, rendered in `renderUnsupportedHeader`). The docs page location is TBD.
-
-This is an additive docs + link improvement and is out of scope for the `persistent-no-host-terminal-banner` bugfix (that fix leaves the named banner unchanged). Pick it up separately.
+L1:a80f3874:dT5LdBoHkSDWkz4dgiN0epifmZEk3WuS_n1IbU0JoeGHN75kSnLdVhATXN9p6i2aSg2uX9XNsMeWmujPz65JlyxfBCbZi53ZKhhcl7PdToZWtWeD
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YfDLj_nXD5AX-pnPjrNq8BC63wFHHETkCNe6gP_ERjLrQolkVlL_eg5eSedwXqOu3kKS0MI6rvJLJ1VWepX5SdU7y0mpWS1J2jNXIc0i_w8e3y_NAUSqoJ_xFHn5612KBK9lDMh0kO4RYA3j1hhfYFoPjKIPlDk5OA8U0oK9pQNZsHTaO5EV-OCi6UPqCxdWc60Yt3xeOlQRXd6dISgKtw6emmYdC3GmfH9_htIxRhZ98We_-SHGj88s11MJPh1ojXEFNd3LofDDdvU_N3eAC5DTarzMTyas31CWzxboZ1uBuUZYn9RIA5sXJ6v69Kxp3gfyfmvSIFxm5TLqmgXoQVnax0439sT9nwBJOCHvU1-RCeFzcwC_T1DmNEX8L3FLE-Ph-xXgezd9qLhZJymmo1oWOpRY29btI3usrhL9G9fMFOWNjGXynBkEEeCIeinZI94lERnYA5-z4QmODDw9CdfwznZ6hU755ZCP79s6g36iUJ5L2VmhG1Tis49SCL6WxZFerjepBjO4K0EHwlpGH734Bqqs_x6iPPb58cyiFQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IaVD89_C8Gdi0CVOU87W2t0RL0ZNL6T-Bg4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ywc2p8hk6LjJVyR1ws3M71PG0a9MIq9YaBugIhKm6Zlkv8jWJU7E38zJiLUPgs7OGMrnfTOW7yGRKyPToNl9GiVZ77vhfIdWN8z1TJg8MlntKq19YVKXyRPErMKVTtgUkQJJOtLU0vnsrHygU00cLk2662BVgn6B8pK3OJVyoCkeeDeJxPUI92NSfH2MtX8FfW7lDIZKlQXAsg8j_GheRgm_Dl-kQ3mTRhRUQ-heMmmH0RgM7t_Rr-me98d4S63n0k4yB65Hei0i2cb3
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:o1vnW2GdtNz1ADo0lXjwG1ON9_t8jB6Gtby6E33IZ4YPCHP_AaLRCv29fn6ug-BPNKiQWcuvYavJGKA6qMLhnUryoH1cIXK02QvJzX7eGHcHbmDcMce1C7KxQUhlOPL_QYNlK3TxtzZBu_Yv1Fwd9rAuI4CzCr0KszLUPRxUNNnsF7Q350tKmghwW1GN5ciCxfExGdcnlvzqECDYb5Dq2WMWYF4hGvhJGouW8Su-55FITbxvy-a9eU4ArszhRBbVcCI4v0QBxZ9crR2c-JQA3biBSQ2iuZJkjtvdJ5axMPzZ2qAquW6awJ-ChROYHHDPwpJ1K4LQ5Dm4GdIaBFcJuP83o_Rf_FloMpQGxOVtYn8YKfvkiqcEJ7VQCZOPq1RF0q6IgY0Rl0v8HKgRB0daK_au14RobzO87ZiXblDejyx0r0MfxZHX9WGXODwYGnT_ka89QA1eOVcRcJmBddJEAwNH1JlZiaENwr9IoOtFf-CD73j31tQKN-97cg7xgat_LgBRK9-OGpW6vhd8V5yljCMgaGe-74zvappPFRz81g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5DjzWBV4i9Wxnu5X773VFSUqHTi4FhpQT8JMHhW3TEojhtQzh9gIvHHHmZktTJ0vIkgQq6tGCwZXm9a8w8OgirSaOxkbmJW6hH8fTqxJn2P5PaxJF72ZRThUI9el3sd20J3_lqhtYNK2KfqhMOnzjzyQEvNN9ylnFwrzx9POYaqv6uSF_YxdY7lTupz1ibx1CL5hBt5mrrN3fgYRCWu4lvfjYi054RsI0Noc8bitZ5dFiX9dnw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ceJ6IA6NLvBXgRB2SzJi8CXtzg97oXF1Gct0gorr6ykaWQEBsk0pzCK9gj1Oxlw_-v7ceMhy4P9_DS6n2ON8KxH2jepZlOYBVHlx5Ocpi3CS7NQwv1rFDLOfolD5eowNoh9ABZ9rOlT9vyOAftx0Gdx-qj6YJoZohwflnakwBJnKVQNFqreSItQRuI1XedER49wev3lwVq4JQevbBLHKgmUii7OLYbyFdhHCeaNQk6xLKpadLfgC7LuE7EaO39M2JYTmwyzKZdk

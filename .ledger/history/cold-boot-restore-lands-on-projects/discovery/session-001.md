@@ -1,40 +1,40 @@
-## Discovery Session 001
-
-Date: 2026-06-25
-Work unit: cold-boot-restore-lands-on-projects
-
-### Description (as of session)
-
-Cold-boot TUI restore lands on the Projects page instead of Sessions despite N sessions being restored.
-
-### Seed
-
-- seeds/2026-06-25-cold-boot-restore-lands-on-projects.md (inbox:bug)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Originated from an inbox bug captured 2026-06-25 while building the cold-boot resurrection demo (`demo/`, a sandboxed Linux container with a baked 12-session restore seed). On a **cold** start (no tmux server yet) through the TUI picker, the concurrent bootstrap restores every saved session correctly — the loading screen reports `Restoring sessions N/N` accurately — but when the picker appears it opens on the **Projects** page rather than **Sessions**, so the user must press `x` to reach the sessions they just resurrected. The **warm** path (tmux server already running) opens on Sessions as expected, so the defect is specific to the cold concurrent-bootstrap landing decision; restore itself is fully correct, only the initial page selection is wrong.
-
-The user has not reproduced it personally — an agent running portal + tmux in a container environment observed it — and wants the bugfix to start by exploring the code to confirm it's a real, recognisable defect (the investigation phase is free to conclude it is not). The seed's own (unverified) hypothesis points at the Loading → page transition choosing Sessions-vs-Projects from a session count captured before the restored sessions are visible to `ListSessions` — an ordering/race between restore completion on the `BootstrapCompleteMsg` path and the "no sessions yet → fall back to Projects" landing rule — and suggests checking the cold-path landing decision in `internal/tui/model.go` against the warm path. Treated as a hypothesis to verify in investigation, not an asserted cause.
-
-Shape settled quickly: a concrete reproducible symptom, a clear violated expectation (warm path lands on Sessions), an isolated suspect, no new behaviour to build — a bugfix routing to investigation. No tangential concerns surfaced for the inbox.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to investigation.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7fVuCcE7XX3lJRtWT2hFK90yZXq5-tWBo3V4s5Had-s
+L1:a80f3874:ZhEeIgMTuRyMF13G4P2thChmmYAtB0EqRmXPp44mxCgZwzvvUdpVpxp23VMXUIYD-CzhuX3nCTsADPUX-nk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BHiF_G0hcEqU4Lbc2dacbr8Px7G4hnQ9xZYm0wihq7TNKgj5Py8PRp1aW1sRvHnxV50rJ7QLiE1CkdXgYJAZcj79kxhRS3uJKgEFFuyG3flCZraIUm0TvRB7MaOtZop7vYn7Ctksn5i7nneyD_k1IefGil_Pb74
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mf5tETvJQ7-CYWaSjs08TVobrJY6SUaD_zlh3pKxOjgqUiPNB03CjjjvZRYda5LCVmN5uXMkXGSX1ZBIa7q7AVpeahvko0boPXwo0GIoPB-9aRlHLQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:LR8lAZo47NJkcvEe8EdZnJ9E2mql-mpzvVav0rr3DbE0C9_Dmprkfe3WFtDCg73Wgz5pRX2xa1Vw_npoVyxLgghsvowcpOU9Sm6TN0jEF4uT2gDun4XLC16JQiAADBSAzRW48EuwlzsF9hKcJ4r1nw2Z3aRy4qE36iwGy8zSR-qPcXOa9gI4awXsOxyGMT5JSvdnKdg9nFBHzDibcsvoU-MsHQ7Oy-FmCZ1NKP6Ydkhc3NGzdKhmvg_oQDBM-g140uCSpLhi9bC0TFzMFSG0QHe1PTeDl0iVA5sIevxhoZrSAZ9T1mCTdWihC2xnoq31sFciJCfP9NlttYrauZa23p4wWa1YgLU10cBvA0F_AmUj_17L7j6784aCjBq5hutrfqhmu-Z_Sb63n2U1AHD_golEJnbPO5oIcL4pgG_xaMhPqrTQv7uQGiZDsBm5O0Zx1YTiFyvecN6-rjh2vIsDu3u0DSez-JkoBStoWAa37zowKFF5XUt0mm5QcFIO_Q5mzpbjq9Mekdim9sIJ3-LkD7S76gEvLD02-ES9_XREh5BppfqGJlzU8IEm34NaR7X-sA0ad5CC_xe15LcQv7bc4ZMGC3fFyT_mxtcFWylzEWymnP7iQUjwyzaJ55bTKWmyxdAL90gTI_oDauT_VYFMa2kUiP-xGOuWUn_LZDMp6f9wYIORoZHyfI2ruUQoNuHf08RjdmmfMTPEnexfLx0U20VAJWJTf-lJshU0wHI8jH3rpmuBaBZnsfnFV7yBLOpmdpy8Krqcu3e-riAJQcLWwqLyGgZKoqHbo6n8XcYpIcjelBcJj7IHmaFRbknjic0GSCZpl0hK0uBckItovTmPneoHyw2P6mcGNsTJonlGo6OSfUMWRh5oDpZhXraTNGHYccCrTxQioMou9AAHkkXAzRlzKp_kYid-LLTbjENFD35wwZMkyyH49afjHZRk8ji4ZdHThYt7EQSW6y-AVhuWmj0JqOQUzG5uP8zqulO0f57lFSWIkLPYSp90x-BeB0_iE6XPPXNtR_52v1c
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-aM4FI1EQDiJNR-6qeGw8GguYJ-6cXWAcffUU2gBHfaKUMaYqBDgBkGmlsnVs-KIyVCgnIfmVZ5TFUBs6z3hm5KweB3iFIxUGL8radlCv7Ji1EZ6Wf2-rrL7wAsklrrsUg0Pol0GTPoe1KyU0x7d4fZRENaCJPQ6fjblaavUNVZtGeD1NIFrsb73KQ5qWBv2IxuuDAjBQf9w86kHC4fofcVeGGSf0M9fjxXgbAwCElnXIv1zSHVhRfe8n95DqcwwUA7lhK2hcWJtyOlXcEe2HmlK7lTapcWchBP6LuDeUdgp1cKguSZrUP8Ah1beVrHrk7Avbt2zdCmGSP5YKKZkwblzGZpiAUgft7bG7PYb-MJeizcxKuM-6gT1_w7p6ozLokYaBBs3vof_HNH9GzWBhlTnEaZpnboAWrjXKZGHaghfxQy9HPH4d7VHZoTgQJlfPXxbwKNkdN0FV6aYzuzwb_MAHlZ8NFdM4NiXiPmzsMKJoOFLC73G1hwZBffZsiEVE5RVPOKy_JphK1j8rz8fMm7jJrfB_ThhWMrk_EogGpDygiAb-f90OAXPFXWfgvMZJHxbm84wZFrcKKfuPkeRJM-ChNBBAKUSujUlxC_5ywOZCZUiml-713RZFcjFVZMrt1ORBeJ_rRH3iRvil6S-6DKvPILriI8J3yv6NWbZGP4DaG2jKcTLJ8aSBs8i258SMiiir3s26leUDVX3CIDJhO6OHFXLo9wJMOdjPqeQiXBazRLScs69d3_VjWx144SxOcQxl4A6-Kv6TAss9i8AB6drqTYlVu-1M-_zZpYyljxyztcymERGWQ2xJg3xYCRj5kdvBMNJiW3hJr7L4CHnASxTTWyKGOMp9HnTpTF9fF8cw9LhkRv1InYFIIRhXHjoM-B1zskb6Zd5QXXGKigPCIF1U6z-tHmODWGdKD3cx3yFXzbUI8_X68cJircKUHhLD-l98oyg8BgtWlaqydeAZ1KXRVxFbyqrKCvk3oOUlUR7HqqcOT2Ma94TKCbKhpthDFLiMOyGTqNRAGZ2d8shA1jRMuzgszaRDc-QPiCCL-s_WZyZYuhBqsqaK1-YJGIfRaI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N-aWfcesnbdyqU561IkRBOl-86tRDo3ZqGyPI6dGsZx2PSlrzDrir_BHpZlRIKx4AAqQoHf8FBl4Puo-IbseMPAlRv6UJEA4pX6SzWj99bhKw9xhnla7tocH61IcXwxwSPDJeufzY9eRahKqyCmx7c844w1jTaweoVaiR0abGaFAcg-IzbrqFJ-Joze9wA7pqumcdsK4OEMpuPKRZwE8gSRPLOYvnp5svTKdoq1J93CSUG3IrwYSllHjB6xjsrbo7FUdTbWaeIsRSYQdnmVp7j-VsJ3AMVljkNP5l-F7Ps7kiohmmOEbFheJ1nqgsdkslpC_Xrfo7l2T7YaoJHr8tmjnlIPj9kXf
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2PToA1QDyjIEyae7UUtLNYMLTw7oe-4_ytx1x7sILA0zHMYlnJwRRg

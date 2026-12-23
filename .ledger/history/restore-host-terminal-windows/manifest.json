@@ -1,22 +1,22 @@
-{
-  "name": "restore-host-terminal-windows",
-  "work_type": "feature",
-  "status": "completed",
-  "created": "2026-06-29",
-  "description": "Portal restores the host-local terminal layer after reboot: track which terminal windows were attached to which sessions on this machine, then re-spawn and re-attach them on demand. macOS Spaces placement is out of scope.",
-  "phases": {
-    "discussion": {
-      "items": {
-        "restore-host-terminal-windows": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-07-14",
-  "spec": {
-    "joined": [
-      "restore-host-terminal-windows"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:ZGOEswQgwJEcfZP40DO-BPBFwNwd2vZAoYuls10FiwXZ5fSTRExwsVRirFOrsDYuOdKG2E9vhZNyJQ
+L1:a80f3874:r9jlCGXiEfu8JwSpWKOYdBSG8QM0M7Z5W8EzkFMoxGMBibPRFUeIs3o
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:DvhHoKpkyJ1vr85oa7HTbcDd9TgEDfygP6GGaNIyFLf_jmFy7o5652NU
+L1:a80f3874:jDyarL2hwpTpxjKNB4cg4V9W_ea3mhjf7SRY1goOjglAGJ-TfpCjNast3_BnOdpxUDtcYWHYDyuT5FMoQkmn6qjc58Rb9kytOvt-uUrDROX7AysfEiBwbo4ZLExzqTZ_6Z-aKtTUMJXAvsspIqEHoY3rtGySYlpfFUCx5pBAquJ8whaj-Wxu11cutKbotCYiWYJ76JmeTkmZZ-2D-nJTv98lhHC5bPUylR0eV16_QzRLekPfSl_T1go4srLDo2uq2fusEIDb62-swX-WTwkcMZSvYU_8BidrBWG5ub_JsvMcfQG8Q586ghckS4jhh_NzyPWqUUyfRRqaGONz3dudvog
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:OZqxQxiXFFs0_Oz8sBmJzzXMREc35OY9NlqKSOivap2uT38
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:AQAQezlT2px2Ppk1vHZqImFb8jz3reWcJnboMfFs85qUIts4Jj9ICiFKu34nPSfJbhIcIp7DeFdsgw
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:gfLopSC0380kEVnX8QNyRm5MZiANFsibXQKWk6_wRTIM5GVzEsvq7WHhiaV03rY
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:4fGkJWLuKANOdowqVA6LW2TKMrn2YutmgO0t6sjdR-J7gp1CrVn3S-2uSYkZ6fgRPRM_pPY
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

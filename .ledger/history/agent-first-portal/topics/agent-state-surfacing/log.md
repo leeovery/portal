@@ -1,62 +1,62 @@
-## Discussion
-
-## Discussion: Agent State Surfacing
-
-### Context
-
-How agent state surfaces on the desktop and in the terminal, distinct from
-host capture (the [agent-state](../agent-state/log.md#discussion) topic). From the discovery
-seed: an inline agent-state glyph on every session row in every picker view,
-distinct from the existing attached dot; a by-status / needs-attention view
-mode alongside flat, by-project and by-tag, sorted so Waiting floats to the
-top; a Portal-owned tmux status-line segment showing the aggregate (e.g.
-"2 waiting") with a keybind to jump to waiting sessions; notifications —
-macOS at the desk, OSC 9 banner through Blink on mobile until the client
-exists. No separate dashboard page; the dashboard is a lens, not a page.
-
-*Stub created by a triage landing on 2026-07-15 — working sections fill in
-when this topic is picked up.*
-
-#### References
-
-- [Discovery seed](../../manifest.json) — `discovery.items.agent-state-surfacing`
-- [Agent state discussion](../agent-state/log.md#discussion) — the host-side spine this topic reads from
-
-### Discussion Map
-
-A living index of subtopics tracked during the discussion.
-
-#### States
-
-- **pending** (`○`) — identified but not yet explored
-- **exploring** (`◐`) — actively being discussed
-- **converging** (`→`) — narrowing toward a decision
-- **decided** (`✓`) — decision reached with rationale documented
-
-#### Map
-
-  Discussion Map — Agent State Surfacing (0 subtopics)
-
-  (seeded when the discussion session first runs)
-
----
-
-*Subtopics are documented below as they reach `decided` or accumulate enough
-exploration to capture.*
-
----
-
-### Summary
-
-#### Key Insights
-
-*(to be populated as the discussion progresses)*
-
-#### Open Threads
-
-*(none yet)*
-
-#### Current State
-
-- Nothing decided yet — stub created by a triage landing; discussion not yet run.
-
+L1:a80f3874:QpmmjgtPjHaymtS16vXa4KHIxgdzHeomY10MRnc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cKLMssOTykiQQ7BVRq9tERYnfvOuORRvBuRsXpFP4rZJVZg9GLTnMtws65LlVc6-KZowfg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AGHdzdtl3Pc5ElefAmm1_XAAP1P8z_z7DGdc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H3EEP1jO0t1PujTArH7QeEceRqWNt9WzJOVLAao6qMGgIqCMdTrl_fDNw9MEszL8xo82y7GiQGxakgc-Tv89BqajHa0pTZUWMD_wjzgVAHPdzdPH5sVj0LpN
+L1:a80f3874:vSlKV4lSg63dJGtnWolgGaz5zWLvjH338fhwXTiikHa_P_KOm60DlW4qwicyolAaOP-fIjSzhvWDLxqQcXZyGmeu6sKpc2PCGYlpyHjErt3htIXINi7UKo4qydAqrvjfpuVPX9iDk_Ws18NK
+L1:a80f3874:JJL3hlb_I9l-tqDPqB1x286VErAq7zBTycrPYDvParJ61jyVarcUqCrUpW45CqZQSwJzVCQ5zyjqAUUH5eAumWBLHrof7O7Hru-okKGubHKXOk8ijc0leMsrvb8
+L1:a80f3874:I3KjnreRsaToxaPWuemdQq35vUOKvHNNxbHJNSqolNMdUEHj5LJwMzeFktfykZtZ-R-m7S5RiTbu8yDq2G8E8YERX3Ny1W6QgabwlbDmKLUs60CU-UhO7mEF6Q
+L1:a80f3874:-OqFLWKi_EqBT4F0JAw1IYHqnDpy4wM8NLcOq0dXTn7UXLegOLMOZI2icnixeMHM3qwF25ZHCcPkiIV-BNW3dfekmjawZ9b-ziLtCBlMBpLnr7Co8cAOTbMbmQ
+L1:a80f3874:KSi96zTlIle2L1EcjIdPrCD6KRZhs_0QYcnKnvA_SgqcHbgujwhYh8PL5few5od0W4_CMhrWmL4YfBuSS-5aZzq2gGD3aKgAlmJi7jjXISTGh8SFaqfU7Q
+L1:a80f3874:MoQwxaNSuPxmTF2R2gQaLqhjW3sVX14Gw02OJz2wNQ3AIF5H6U1Gbu_BGyqBhYZdGxJmHbYo0s2qB2lcHP9FxutjKYSnLIF2MoXWmMZ5Ck9H9pxVvfCRserD
+L1:a80f3874:O1aiKD0ldFmYKaNF9RAqvmRmS_IJlUA769BGNPdlDgy08Ld6sqV2o8vOtOUb4iuldo5yB63J15rtLWjLhHlV8RHoKZEP17nv4D5gVtOCQ7amaeVQAQeVBQ
+L1:a80f3874:60IRXXQao_a2y0lHvC6GwW84Qs5QC8J2qwTKmvGfhV-eQr9SyUKpvFBjL7Yj2Z8AwzH5dlJxiXuhVLY5AggWzYVCGLU3GTiAZMrDjUGmi6iiYSMkA0MgbA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DOQXu-O3C1WoWGPUMPLz1IOEtpApkm48seqPfGj-TLYH6-V-He45QmJ1RGu8veFlkpxRmrQhENJnFbO5lVq_6cn0NZxgH_jHfPzS7LUjWBV4PYuFbxsKC6GHyb0
+L1:a80f3874:kFBCJ9TD_mp0dm0AXj3CpWgll48L2MTXzEsiTWY-SB1nzXjtSDpJmmPqOJ8wZw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_CPkTLlVEAUe_lJUTMobj9k3KCaihycNQNO6uqH8Ag
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GjOn-8LfDjUfX7Y9KLrnVG6sxGHMjfGA6yU6UpBu0yrTz9zU4Y87PHjrock8whm1E5vHW3rifuHF1s8zt75PhhMgVvRmHplKLnYOoM800M8Ab6c3bHeYSxVGBIMSdSN6TU3_
+L1:a80f3874:10WBimRGVEra3MRLu6vj_PycN17PW_NimDq1_F3ly40LyuUWYAcL3hWQrlMW6aPI7RaALKvv1RewMXMbZUHIRcU3QPE-LORrffEhiKztxscnRpCHuzIoqECXee9xcw1tBlSNWEvRktvlbZHKKrYCCWM4u-wZ1umdFOE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ps5OLxO5T-SEj_sfKwmDFXrj7Q9mI826frap0mKEszswWQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rxeBh8TWmM99j-FkBcm-8fwxUtsysAgmvST4aqXzClUaUtdkonPYC2dMG-sbXDST9twrgJ3iREotiO9c_XLGR-zYVjgoG9iDk5U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:egHZTcXmNmv7m3TinjFmxh0j-6v3davFn9xT
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wSEP7K90P_TXQyhMKmcRmNyBPn7KhNjS4BOrjHNlmB2-DDifnBLZLvPOPmILvj_xQetidyG7POV5IicdjtBwDiFe-xdefkl58g
+L1:a80f3874:kl4zx3Z5e9Nxo3DsJ6-hxuHIOPr4o_yTHbUYyomEBQlaEtuy8Zr0gUDgyds__hSWoxY4TqU7MIzQi4negMt-Ru-jjsA
+L1:a80f3874:QblwTZVvdilNMroZ4Rl5rzhoUqpKeJ_q5ghZUNvngXEuWSzvxESMsEPygDUFvUwX7LXUf7qRzoRKd6R_NvSBiMwR9e59ld2N
+L1:a80f3874:oFzw14xVigdRq8ZbSh-kiK08BA2s1F6Woqqt1AJi85IMY_kgKBCK_WQKnB35pyJAB8fDDc_85X3DJwIrBlTnj4NbFRHP-sI1ysl_gEiOg1ys9jx1
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:joSEKIoJiGBAtZ_VPQRQ_GGZdl8qhPan
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IzyT8GO54nuGabwhzMFw8epDbXm2iZmxy-s4Pe3Cg2dHBxteBKb7BgPULOkeg5L69mPgS3oeZbSuvU0vgqkEYJu2VXshFdfG
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Op0VPJM10HA0pHYWyvovpXPUodTRpF7r2AcpcmomUBjfx4pGIaMZycEmSUd8GwQAEgbAFJimIOVA-iYRcnJQ57s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vehxt6aPYkLmTAQTHB7-h5FZfqAYJ-9-CX3qperh1Se5j-FMuOaTTupfJijPRV50jLg4ubu8ERr_QSw7HSbOZMc-6aqPNFYmy1T9qntEOgwDNJLYGgKzwI8kA_4
+L1:a80f3874:TOOiUHYbKKOvcbpTdFQ_UpI_ADHJffH9JDcDr3iQxU_NDY96YZZTOg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kT_Mtfjmpyw8NT3iMr1IVo_j8MJg7xkBVn8T
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SgRf9EF4EO-s5qCsZlnC9rEbdPbogAIoyCbkm631Yfhe
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:srVQ1l_BDU4MRhWQi9H1Bmh5bMW8e_f8jhXLfSKp1hY9bQH2O0NcxAzdiWM-Pd10DQvHRBFVi_CHJnd_-fgsGQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ksvDa-OxPoizw6192QSbkxi-Rt-ABwaAECJTJiq6IyqQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:u5rK7dZCKjjFnegOnydrhZkfZk3A7ub5Ea7uug
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WbnW-uGvwVrIXeBlymL1oKgeLl1siDFnyp3f1SLrSit2Hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:f3UHmGEfS9pYUYVtEEoTIy_eZU7l_S1tWiYbV1iSdVftCAhy58V3eLo6OecO3TCyrTIPLMBnETZXpAEBUyWrz8U7J28drjA7dNpAQBtONp94e0ryeHJ9i3gFXKPgaVXyb8dg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA

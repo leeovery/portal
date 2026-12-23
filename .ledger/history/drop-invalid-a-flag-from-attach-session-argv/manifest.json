@@ -1,9 +1,9 @@
-{
-  "name": "drop-invalid-a-flag-from-attach-session-argv",
-  "work_type": "quick-fix",
-  "status": "completed",
-  "created": "2026-05-19",
-  "description": "Remove invalid -A flag from tmux attach-session argv in cmd/open.go that breaks every outside-tmux attach on v0.5.1/v0.5.2",
-  "phases": {},
-  "completed_at": "2026-05-19"
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:ArgXoq6sAr3zciE28aMEIBwrpizRBtpnhrND_ocnnoRiwLXPWkzz14V0z-i_VAkWd8G35s3078Fu9MdE7nKlJKy7hGH4R0iDrQ
+L1:a80f3874:wmpJsh3_wwl7rViXPJcydcV4iIOWDZsDikp36pdHQoCE8vYe8dRMNGt63w
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:g5peR7awJ7uqUhh8BRqlvmXWScvrx3t-WD6-Xpwbo0SG50ygU2dckbkE
+L1:a80f3874:ILFhWkyaex9F3fVjBBfEOL8SPh5ZwMAZ1rJvNaUJby8GZq92YBF8mMPpY3AZ3fVdm0M1nY4pSiiiTexM4YT1PNjkYFLtdkK5wmLJ92QKfC6LUxp8Cvgr3zfS9ObABj_VzNSRv0JinrMH_Xl6xRJxWdUl85K9mNJjFo6_k-b8IvGUCSZOdzC8n6eW4ZQIGFgyXZu5iTbFfmfVSzou8Ek
+L1:a80f3874:eis7plHrgu8bcyOwVC8Agsrm6ZYFvpbL2xrlthSsag
+L1:a80f3874:veG7paVCM6yVJQX8XeczOjCd_B8I_xwhh1J_lWVvM6cEo7joJTkghVFKyqsdsw
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

@@ -1,73 +1,73 @@
-{
-  "name": "v1",
-  "work_type": "epic",
-  "status": "completed",
-  "created": "2026-03-17",
-  "description": "v1 work unit",
-  "phases": {
-    "discussion": {
-      "items": {
-        "cx-design": {
-          "status": "completed"
-        },
-        "fzf-output-mode": {
-          "status": "completed"
-        },
-        "git-root-and-completions": {
-          "status": "completed"
-        },
-        "session-launch-command": {
-          "status": "completed"
-        },
-        "x-xctl-split": {
-          "status": "completed"
-        },
-        "zellij-multi-directory": {
-          "status": "completed"
-        },
-        "zellij-to-tmux-migration": {
-          "status": "completed"
-        }
-      }
-    },
-    "discovery": {
-      "items": {
-        "cx-design": {
-          "source": "migration-seeded",
-          "order": 1
-        },
-        "fzf-output-mode": {
-          "source": "migration-seeded",
-          "order": 2
-        },
-        "git-root-and-completions": {
-          "source": "migration-seeded",
-          "order": 3
-        },
-        "session-launch-command": {
-          "source": "migration-seeded",
-          "order": 4
-        },
-        "x-xctl-split": {
-          "source": "migration-seeded",
-          "order": 5
-        },
-        "zellij-multi-directory": {
-          "source": "migration-seeded",
-          "order": 6
-        },
-        "zellij-to-tmux-migration": {
-          "source": "migration-seeded",
-          "order": 7
-        }
-      },
-      "approved_at": "2026-03-17T00:00:00.000Z"
-    }
-  },
-  "completed_at": "2026-03-17",
-  "spec": {
-    "joined": [
-      "portal"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:tsH_GswrEWqMYs-obM6L0N4_GUSMiFnxkhZoUte34g
+L1:a80f3874:Ex-_9g461m6c04mr2rM176KGLACCBTmD1YGJ0wtzjazyfUvbLgc
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:V0fOExrkVVmUWM3eUMNjQSn2tPVvyO4G4WKVgvcFvv_xlT_J0bpuvM-m
+L1:a80f3874:E3WUitWBAicv3RGTG1yuKxuOycAfGxK39fWDclBzWBD2PFit9lu2pebFj5UjtxsD
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:OZqxQxiXFFs0_Oz8sBmJzzXMREc35OY9NlqKSOivap2uT38
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:tCH1ItT995pk17AP9FyCuus4h6bsMZ0ov_wIFxDY7Nx8o89BY2g
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:BsbnZTfaBM0OBvR8LL7u131eriEM2cYnRgDwphsGSjf7y11Sq5aI8163yWQ
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:JJ41bxvp2jZDO-oo-toQ6J2H6hO-ibi3TUOnoxYSLqYKIV7dbJDhzBvZAxW-n1JwKokcvb4
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:-PwJGgkrhxxcQFAj0Zt9nxSA3GBfYamTLK-3QNSl37k1wa_AeaJp8IEwFYpxSqPJ2D3_
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:5up7EzxU1S3nqnv2PAB5itGOu299-joN5Xx572AYgAiAj80Dike8MlA
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:-3UPVZRnIREF6PhATvoVKMK61rXW7Pp0CV_reiGHOZkLsG-qp2nH_jlUDOhSzo7zb9HU
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:3B-yfOO2rnQq6httsB8VorKGdUer8p0HjLJSFH49FY-hdvJ_R74JnhscJ8EXLOm19dUiPFY
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:YiniHGfBVtooTwjPEO4ei2v2uSNvzg
+L1:a80f3874:lBWFLWsj6vDsvXl21V-akggBDYHFEpGQvk40G8DymiR_Mg
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:tCH1ItT995pk17AP9FyCuus4h6bsMZ0ov_wIFxDY7Nx8o89BY2g
+L1:a80f3874:e8yCJJ-hpsyWU-eL320VfDLu9IBJWN-ei_YBlEN8GCHaxgBZ9E-kE9-7e4ko3LqCx1h9cnN-FA
+L1:a80f3874:Q4UGp6b5Xyq5OHy_z4mXqMJEAg7JOOlNFoH2CvokAW0Jyigj
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:BsbnZTfaBM0OBvR8LL7u131eriEM2cYnRgDwphsGSjf7y11Sq5aI8163yWQ
+L1:a80f3874:e8yCJJ-hpsyWU-eL320VfDLu9IBJWN-ei_YBlEN8GCHaxgBZ9E-kE9-7e4ko3LqCx1h9cnN-FA
+L1:a80f3874:ComsutyxAkk1mmW1ektVk2_V3W90441kcQw4BlarL7CJIG8S
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:JJ41bxvp2jZDO-oo-toQ6J2H6hO-ibi3TUOnoxYSLqYKIV7dbJDhzBvZAxW-n1JwKokcvb4
+L1:a80f3874:e8yCJJ-hpsyWU-eL320VfDLu9IBJWN-ei_YBlEN8GCHaxgBZ9E-kE9-7e4ko3LqCx1h9cnN-FA
+L1:a80f3874:g_IQto6qk1A6t4sKQXDWFpDWrlQqVUxZBCLuBHya-OfUBxNk
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:-PwJGgkrhxxcQFAj0Zt9nxSA3GBfYamTLK-3QNSl37k1wa_AeaJp8IEwFYpxSqPJ2D3_
+L1:a80f3874:e8yCJJ-hpsyWU-eL320VfDLu9IBJWN-ei_YBlEN8GCHaxgBZ9E-kE9-7e4ko3LqCx1h9cnN-FA
+L1:a80f3874:9PkkXWMJ4WtbLtTYZZrXQ-cJX5UnrwCxiFNpG1lDHHzEMO3i
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:5up7EzxU1S3nqnv2PAB5itGOu299-joN5Xx572AYgAiAj80Dike8MlA
+L1:a80f3874:e8yCJJ-hpsyWU-eL320VfDLu9IBJWN-ei_YBlEN8GCHaxgBZ9E-kE9-7e4ko3LqCx1h9cnN-FA
+L1:a80f3874:k8hNjZtdWjfkeg9dOSfd-PV2AWeB8s11IdhLXj7eJXr-9swW
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:-3UPVZRnIREF6PhATvoVKMK61rXW7Pp0CV_reiGHOZkLsG-qp2nH_jlUDOhSzo7zb9HU
+L1:a80f3874:e8yCJJ-hpsyWU-eL320VfDLu9IBJWN-ei_YBlEN8GCHaxgBZ9E-kE9-7e4ko3LqCx1h9cnN-FA
+L1:a80f3874:E_TCBVIz1YKGafm5n3ULM2vc5_f-heIjlzoP8UuQWntUvsJQ
+L1:a80f3874:a_J2vHkBi5YtHubBWJUCnoWa8krCP0WEhks
+L1:a80f3874:3B-yfOO2rnQq6httsB8VorKGdUer8p0HjLJSFH49FY-hdvJ_R74JnhscJ8EXLOm19dUiPFY
+L1:a80f3874:e8yCJJ-hpsyWU-eL320VfDLu9IBJWN-ei_YBlEN8GCHaxgBZ9E-kE9-7e4ko3LqCx1h9cnN-FA
+L1:a80f3874:5lkCEneLJBqA8AlE94MCq9n0l1hiYv3kmH-r2cv566zV9JhR
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:A-JwQjHsxg1cxg85-3-001x0-NO-RhSZ
+L1:a80f3874:Gr73BSkK241RR0IbS5rzwpA5KCH_m_9wDuTlecrJr3uWp9JbSD0QFVm4cyY23kL9mAZf3JbIssywAsFSMHrY
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:_2Z3fN5I-0EeRmKLxO0Dlu7IRkscwZblf6oUtA3C5jTZlftFOxtW826TSnc0oiM
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:s0KrBI-havOvpx1nBp05h3i_Zz6819BeGo1D8icO
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

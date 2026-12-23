@@ -1,61 +1,61 @@
-# Specification: Hydrate Command Shell Safety
-
-## Change Description
-
-Harden the `portal state hydrate` invocation produced by `buildHydrateCommand` against whitespace and shell-meta characters in tmux session names, and broaden the session-name sanitizer from a blocklist to an allowlist so it actually matches what downstream consumers (filesystem paths, tmux option names, shell command interpolation) implicitly assume.
-
-Today the helper invocation is interpolated unquoted into a string handed to `respawn-pane -k`. tmux passes that string to a shell which word-splits it. For any session whose name contains whitespace or shell-meta bytes (e.g. the live example `evvi webhooks and watchers`, created externally via `tmux new-session -s`), the helper receives bad argv, exits without opening its FIFO, and the pane is left with no scrollback hydration and no resume-hook firing — a complete resume failure for that session. The change has two composed atoms: (1) restore the deleted `shellQuoteSingle` helper and apply it to all three interpolated values inside `buildHydrateCommand`; (2) broaden `sanitizeSessionName` to an allowlist (`[A-Za-z0-9._-]`, all other bytes become `_`) so the sanitized stem is uniformly path/option/shell-safe. The existing collision-suffix mechanism in `SanitizePaneKey` already disambiguates distinct names that collapse to the same stem.
-
-## Scope
-
-**Production code (two files):**
-
-- `internal/restore/session.go` — `buildHydrateCommand` (~line 434):
-  - Restore the `shellQuoteSingle` helper that was deleted in commit `98086bd9` ("T8-1 — delete shellQuoteSingle and emit bare hydrate invocation"). Single-quote wrap each input using the standard `'\''` close-escape-reopen idiom for embedded single quotes.
-  - Apply `shellQuoteSingle` to all three interpolated values: `fifo`, `file`, `hookKey`.
-  - Update the function's docstring: remove the incorrect "safe in practice" claim about sanitization filtering dangerous bytes (which was the root cause of this defect); describe the actual quoting contract.
-
-- `internal/state/panekey.go` — `sanitizeSessionName` (~line 41):
-  - Replace the blocklist (`isUnsafeByte` returning true for `/`, `\`, `\0`) with an allowlist: any byte not in `[A-Za-z0-9._-]` becomes `_`. Implemented as a per-byte check; behaviour is byte-wise so it remains identical regardless of UTF-8 validity of input.
-  - Update the function docstring to describe the allowlist contract.
-  - `isUnsafeByte` becomes unused after the switch and is deleted.
-  - `SanitizePaneKey` and `collisionSuffix` are unchanged. Step 2 in the `SanitizePaneKey` algorithm (leading `.` → `_`) becomes redundant under the allowlist (`.` is allowed and a leading dot still survives sanitization) — but since the only behavioural relevance of "leading dot" was filesystem hiddenness, keep the explicit leading-dot replacement so the stem remains visible by default. The algorithm comment in the `SanitizePaneKey` docstring is updated to describe the allowlist in step 1.
-
-**Tests (two files):**
-
-- `internal/restore/session_build_hydrate_test.go`:
-  - Three existing sub-tests pin the bare-form output of `buildHydrateCommand`; two need their expected strings updated to the quoted form. The third (the canonical `dump-portal-session-XYZ__0.1.fifo` shape, currently `--fifo /tmp/.../hydrate-... --file ...`) reflects today's bare-form pin — update its expected to the quoted form.
-  - Add new sub-tests for whitespace and embedded-single-quote inputs to demonstrate the `'\''` escape idiom round-trips correctly. Use clearly-shaped inputs (e.g. a session-name-derived hookKey containing a space, and a hookKey containing a literal `'`).
-
-- `internal/state/panekey_test.go`:
-  - Add new sub-tests for whitespace, shell-meta (`$`, backtick, `"`, `;`), and other non-allowlist inputs.
-  - The existing five sub-tests for `work`, `foo/bar`, `.hidden`, `foo\x00bar`, and the hash-collision case continue to pass unchanged — the broaden is additive over the cases they cover (`/` and `\0` were already replaced; `\` is also non-allowlist and remains replaced; leading `.` remains explicitly replaced; collision case unchanged).
-
-## Exclusions
-
-- **No schema changes.** `hooks.json`, `sessions.json`, marker name format, and FIFO path format are untouched. `PaneKeyFromFIFOPath` in `internal/state/paths.go` extracts whatever bytes appear between `hydrate-` and `.fifo` in a basename and is unaffected.
-- **No per-caller updates.** The eleven production callers of `SanitizePaneKey` across `cmd/`, `internal/state/`, `internal/restore/`, `internal/bootstrap/`, `internal/tui/`, and `internal/restoretest/` consume it as the single source of truth; the output change propagates transparently.
-- **No change to `cmd/state_hydrate.go`** or the helper's argv parsing. The receiving side already parses `--fifo`, `--file`, `--hook-key` via flag-based parsing, so quoted single-token values arrive correctly.
-- **No change to `hookKey` sanitization.** `hookKey` is preserved-raw by design — it's the round-tripping key for `hooks.json` and cannot be sanitized without breaking lookup. Quoting is the right defense for it.
-- **No daemon, bootstrap, or TUI changes.**
-- **No deprecation or removal of `SanitizePaneKey`'s leading-`.` step.** Keep the explicit leading-dot replacement so sanitized stems do not start with a `.` (filesystem-hidden by default on Unix).
-
-## Migration
-
-A one-time event per affected session, no operator action required:
-
-- Sessions whose name newly sanitizes to a different stem (i.e. names containing bytes outside `[A-Za-z0-9._-]` other than `/`, `\`, `\0`, leading `.`) will see their previous `.bin` scrollback files become orphans on first daemon tick after the change ships. Concrete example: `evvi webhooks and watchers` currently sanitizes to `evvi webhooks and watchers` (spaces preserved); after the change it sanitizes to `evvi_webhooks_and_watchers` (+collision suffix), so `evvi webhooks and watchers__1.1.bin` becomes orphan.
-- Existing daemon scrollback GC sweeps orphan `.bin` files within a tick or two; no additional cleanup logic required.
-- Sessions named with only `[A-Za-z0-9._-]` are unaffected — sanitized stem unchanged.
-- Net cost: at most one tick's worth of pre-change scrollback lost on the first reboot after the fix ships, only for sessions whose names contain non-allowlist bytes. Full operation resumes from then on.
-
-## Verification
-
-- All existing tests pass — `go test ./...`.
-- `internal/restore/session_build_hydrate_test.go` and `internal/state/panekey_test.go` cover the new behaviour explicitly:
-  - Whitespace and shell-meta inputs produce quoted argv in `buildHydrateCommand` output.
-  - Embedded single quotes round-trip via the `'\''` idiom.
-  - Whitespace and shell-meta inputs to `sanitizeSessionName` collapse to `_`; the collision suffix is applied when the sanitized stem differs from the input.
-- Manual smoke check on the live example: create a session named `evvi webhooks and watchers` (or equivalent), kill and restart the tmux server, and confirm restore hydrates the pane (FIFO opened, scrollback replayed, hook fires if registered). This is the canonical end-to-end verification of the fix.
-- No occurrences of the old bare-form `fmt.Sprintf("portal state hydrate --fifo %s --file %s --hook-key %s", ...)` remain in scope.
-- The `isUnsafeByte` symbol is removed cleanly (no references).
+L1:a80f3874:n2oQmSGOLB5ZaWITiVAVXr1_MAZX2Uf9jqCVK3AggrW6qP5bzqfgz7sv-4JvWvbc4BsKuYpxkXBtsKGrkQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:PVi24qP0CB1zphZDsxHGW1B3Y_9lML0-Gl3HmBJ8f3ZTaE28-zzS9pumwX5IEt7OGbCiA9Pwu6iL9giJxOwxQRUCgcGUFP03mE5IDZMM0FDS0BD2Bq7LjrHAZlxdMy99uNtnMbcrqiwig0-We4KVITJ28F7vxNi8ozbZvlWS0WIfT-cv-e3e14YCnDwqs1xK1_uDhXaBbk_SMiZJVjzjgP3B0SgMSvARqZ6idoj1PhbaRLD-A0izZ5PXjyR2SwETSmgOK4fNFR8q_hRFjdF4d0D0DCBLfd5YnUSIsMhmuFFFzBKMbrGRfMsZ180GgKPm2FThe_eKe2GKu-m34yburIbmmMcYrrCygNSB8jKu8UQp9b86ktZunkeypewJz4_AKWMsLov0mQw8KKndByZGbDmKgjP9773Zs5r1CNj8BdlBcaC6lEV8eL1oayOQ0lC3vni63VTKuVXLRhdK0qoRVPkabKl6pjTJWSoCDAJGWY82
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4bGc9g5MFm4C4KGtIwMti9__RAGw8eD-COWZC24Kh-TFhUi76TJsSQo26khSaQM4NfE_8EVjKrk7w-eYOO8HbP4DNbkpFdxbrTqo9FPvkhoJiM4fjClxR21Or-iahy0fk8ruKh8RJi0I-AN6SdvogTimOMzFyumXeFRiSb6g51GCx1wSHGZUsLaTQQFWc2OEFEY-ACivypLtk2GVDP4_KTMry3152c5zufUaGATvnbZzOhBd_5Aeyow2RnWK1WpYAWs-hlXfCXFAAT7UA9csxIi4muWINDJHK-vtMgWapR8s4lKWv0Ot0ZwOOQgQPrh-S8DykUT0W5HsrGg4pzQyGY_HHWyJAooioGHU2B5dNgDKXKitPvOWEA70hs5dKXz6yOw42N5KJSYA2WgaSeKDr5tPXD20A-ury6A4l8X61bcEVMMmr9P_pMV0G5RNcPZmdV0qTaUi4Pa6uJXkWMLqjoGh5YrNE3gbFKSBEYx47vrxTea0ygpiyjwfpDZaEVSr-MXTYPpxjcynmnBQnOWa21K8TAqypRulOYu24cvxmjSrs4VbOiUX363vgpUP53FG7dAN1DqDoeWGqotHApqAH3iGrb1XGr-cibERCAuvG43Z6J09cypIYb48FI8XVOXoVLn39tb6UGeaqXT-8el4WRbleB-oOIzJsQyuQgpNE6O-tp8QU4UxyOhOZjM4-um4bapABKaYOpRL2k_UprW3NuppVy-o-jLg7QuksPkf7M_Z2Leymvw55R2nz0efa7x5IKwurBaCErX1F_bD7aFqybNFeHVKpv5XOvlIdm--5rixs2dnb6tVxvKIoji2lLgGVuXSumygweSxfTHuWRo_0xhsNsMOS9H8MJNQ35j7CsHqg-TPdnqeraIuVaQGRz1G3vRKeIQ4KPslpp_2sEH8sarTfxPEbEeRwwN7V5bIb1lNowQJ23AvnlFwNVwjXfbKnga3dvQ84fbYHGcqRelvLaxmUUYQjOGleMawztKMgbONO8icy0vvNrMRcOxiZDI-7rz3Lj_1BfohQw4u1dv3fs2CfYS9lOT-eUqZUKK6GSpl1XkWEg4L3L17u__xgQQeKmJ7GLEketyzkSCI9HhCclmw5Bw-tQTJx7fSENDgazVyaOWNo089idYDMLZxhTJrq1VdOIZCdfV4PC19rnprnnTUF2NaFEsTkuf8ctu5YLkg-fnU0tmGCUqHltO3PLgs_qni-dk1g5jY1nxpaPmYMuPHZK1YbC7A_UVHv-g3cjgDGcpFDDaV-TR99qqs02_x1OF0dpadpiY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Nedx_PGAwn1h5a-3iuoEfJX99fcibpXlWZI48DPFvABtsWagGxAd0JmatYqv5lKq
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4wJlLGVFcStpU5IZQc7iZpCWYQCCZBt_VAjjyt20IDzy5Gi-WCmZSunxp354Fu9gHq0yeL0iKeStneJuhJqWceqbXnsPI7FNr2Ua---RIIqkKIwlEeI
+L1:a80f3874:tDxcQjS_4ogbF9KwSK9rc1sQwJEpkWD386fBAfXD3_xvLI3peiy9crYh8hCTcro2DtGzaHTUzXRfCpeFi2kvCmyHXkqwLOe83Xp0aAdmwjqooG6Q37uVxMvO72sLax_6UEj4atEBb_SMSSqtGyiidqJKAK9Z1SSoEU-nvOxYAPl1CUlz36rIxvFnjQJmZoex82LzGD7DGKiVUJRFrsa0H4_RCjEwAFrpuB-iinPPR_eUmdglbz05eahHJ_GMKZVvY8iYxqVCB0rOAXfoZSkduqdqJSEEWFRpx9g-OdxPCUnBPXQagQ79YRqVKqx89-yrrm3id6QAlyV6TLIHi07B9n_lyKe1cQCNOOHEiNXYlkpEASQ
+L1:a80f3874:Q5Elg7VsOXLSfegkj9hWYPrlny5ES7qyiLhz8_crgtfWLJ57tQCeNz75DQ8eJOksGfy1lQcJ2Uqm12uRAojOUVsL94RbELTx4GYJaiIHaIahXHcu9_sX3-fueLTjVb9ociDdddUCyPOF
+L1:a80f3874:dQYPb6YuNK_Jzuv-rK_doicPy5oH84RD4daj6V3zYJKI7pNCn8WPHRuPWh5SR1dvP5PQXcQViq_7LnnWzFd_CW6fObeZB5yybu0zCtNhcgJVQweB1PT97KoZFGuyQM4J7oV54AnYl8sPe3bdtHA2oGZ5I66YDItXqAafr-d_nRXipN_l24ykBgTIMDQ2Y77KftK146cqQVpgzHDvfaxY8DsvUhjeishgxnfgRA0aQ78BZEyxdkcuRZplF8M_vXJyMdNR1PJW0yrPRv0GBzOgQ6lZ6tlpjJ0arc6tuoUYoyk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:z1uvb1fk1NhxNl4yBczMBd3eLXy1N760janmbhR8id1DYFvNV265xX_tDro3cu-sQ5d82_Hpk63Ap5cgQssauqfeNxvUX_4LQkInVdEjw_deE7M
+L1:a80f3874:UnEOs5_CA054BSPEC8ecXsk3_KBusfPI_DOIlDfg8rq-U7bDI-Jkz0OokkF-xD4RyH_907I_GWNw-CBaKvIZYe0R6ehisoHZIOON0elHfW_FCaaQgnYKbqtLVb6J4gwSAUixPmXIICua9j4qRoOhh6fwoiCEpignM-n25izUzE6iAcQzfWjJDbTqi6m2BCpT_yDlaZdm2NDGR3jtmM0B3RSuluz_HB3uxYqEZ1_W2XaBQ4y6qnwIM1yp8A3YmN_eHz8qQHl1k3EZrCv_jAnwuuvHp3m23yWEc5Go8iF-JAbf7h2TVzu6HqZsDXlTR_AaZs2B_uot2kCawsEMbbsOy4qMXrjF2BettUvxdGAVylA0i-pW
+L1:a80f3874:yK38Mqs4AJPjUvuEUR_4YmwnfaDP1GBYDwJqhejuFrMeDIUPAPq8nTqxprQ6gglmmOiLZ_KYNvNaZb4bBe7sq8rfknBRBr5V9VEpIHO74WQWdc0Cvg
+L1:a80f3874:1sk9VqFxd99HyIqlbQU4mBq3CFPXFUSHj-bOyFQy-tL7vy6x_EbiGYjz7vHeGrI8VT3WmZyuzerIiCMeUIGYZ8SCMyVMIOuEcwkRFmf2xeUigg
+L1:a80f3874:NTqYK1IQukdykN8cRvYUaDm4sDeMdF1gPaglrHczr6p8kMT1aTrueK9XW3hjTA6lTSxVwLTFttz6cQwuTFAXEiduD9_tVEp38J7Fm263Kv3ZJl-jghbxLCNm-MbEGQv0qLayuGn3t_T5U4oyZsCS_QcZ8hJ4WDK0cM8mPDXmhXLxtekMHrHal6cnK9dTQqaLjJibX5xDAIr0JOg12JJTa_Xhv7PGgobT1OHCNOb7jmjzK3v_oEoRxikT9G6xwQCii2bRuRZ9dM7_PAakbI8TQRjpzbnZPT4LrunNHA_3GQVqhXMCJlYz5Jtr0qTsRjrhld0cwrOQI7hOSmkruC4CKniFzgzfvSI1OTTZkq2NnpR0u9ooaRMjdNlwMOmN0o2hPmZndZfWfIhwED5zXcoenJY5SraaJPn4GgghONY2DyPWECunKDGQ5zLp0TEH6tRVOdjBzGenul69MSBKuGMnWn_m6fCFSaxtHYbyMmXvdtI6InffwKetNOJ8cX2LwKHPm5Bv51SGTyoCWrVkmYbj4Rj6LG3TbfZgcWKaUiBzCuZCSt32AZVYN_ZBtsOqreA6mY05cnkEloKoQHW5-aqgXAVfSvDoC3dOesJYg3E05C9b_-qDN0Kp4hdPrUVnbaNgJMYDGZD-DSCNFibibViZd2BiJmOyI6lMTCpBq8vibFAz5nU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:30Hj3jDFDE3uMDOf7et5dB2n93NhT7xgLZ7psaR04ljv50bte2I
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eNZVTDbvJigOKwEzZxacFN5ZQ65aPfJW_Y7Q9AwecZjMMA2Cb4X4CSHAdkzTxC8WBXFNg9yUxqtPl3v9acYi7nRkVw
+L1:a80f3874:Uf2KsdQpNg1dwPGm-IQYUfRlM4J-W0inBq_vaU1JxHOt_DXa7t53kcljtfTzoB_CnPRtlBTR5iUU1i5XLOBGhJBCEC0xAVZFLp_lSvQai8xA2bDHThEfjZaIhlGu8MZz1W9p8w3BeecsENYZBSlAH95QIs73sMi-eoBLpeTOsf7iXBBUvY2s2ys6c2qSzP8BuvDaUzWD_cTB_afB5grYZ1nhOxa3nWIobDMOB3lZqS6DSdhO0F0_ta9xZ2mo0Fnxccokoshxd5gUD9H8vTuqHHwdg4XUTlaydq0F3CCPz1SsxMfuq8WTTAhhsViT4pvvsKMKUaJh5rqWcm2yyCRTzQI-QvNJLClM_hbx-buykueWGjoN8TREbfiSc24nRy5Qc-yp7CX4UEI9MW8Ku9YxpJdEWIu7Lu7jGtvqkWrJB_3vX8Xqf_jhaL0PHH_6EU0a7JBJKxx0IU_eXUKfHS4
+L1:a80f3874:oYxJIY35AeDNJuNpUBeXna7m6ZltDAZdp0HKpdSycvk5Pj2lEn0YOpUfz1lny-avUq8q1AiEQoWGKmXRH7Pem5dAOMViL4-9JmC1kqGoBtaBKxVXQaNeQ7nf0WhVkVLVHgRwiGv8UwFBws5I9eKXiaoAQQMRUg4_SucH2YVfkyjw5-9fV2hITJZFnfkmX9TnAZAJyzaxq_VJEkc1oUWvgvySVW7-CWoT5vpJ1DbTtZckKcJoRWWNEBh_2_4ni7Eor_xMBaHsMF5o7BwMWlR6Rgg2nCNj3esI-shZQiGvUG8wGpWDKT1Ush09zVBD1KOmdPpTk4Qc101LK18RDkduzUIj0f0aHtYgPE7yNZCwQg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hhIpXN9yC-20Q7QjL0zRJQVLn5XheBvGavpf7H-N5p5WmgQijcBRXuPW2lqIvOPgSqqG
+L1:a80f3874:ox6FMde5zE2Czlw5_2VC9wyOWbPLTQbd_QJFeH2FJrqO8xiASKOktYWXv5MDSAke7NkkIPMj7HoYJaTMgY_MMm4xXrNYcLlx88NCkVILl5ImffJ0019b9ZzItQ5kgTAmOd11_EVKkiRJ2PwQNwINsutnVEiAfpbGGPnP
+L1:a80f3874:w19ACFVRJrNvF2FUE2mLZWFZ4MsqMLR64WMl0k4DEJoariEjZhWgLgI8GJDhs5OYhCYsjGtgRD1O4Q9WK-7fMxmOkuXqA4417UjCaAAChJXw14pE8FTmtgSwOlHejEtyaVPg2gyyXZYKDHp6quHKY9AL8a4dLyEjb-C3hIjNPk9PTtGR9runT9Vl6mZWdakpQJZbZQAba8YSihIEkdQOpYm4vJmYMqyqySsiXnY2vJPh0gktpAiz4xICrbwdqJAfjajFMHnxGLdknoJSFA6t1VxuuVNbRw05fosPW8O7qSyh219z-z2ahAPAvnkgaQKBv8JU0cieWQGVzXSNRnv4wg1Y74CPzED2hCUDf7UGQAtcfINMnbb0O2T8PJW71Zm-VhR2kMjwElrypr35rcISZ9Wuj7iEAD_hGQcefXU8h7SPMjAMemUcP96ZtE0hZfLlo3hUh5BdqaNfH7ahFQvGqE3D0ynx
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wr9ch1JwFwdX9A2lc-OwtYV6dP3emgaBnI5AwhYt0XJKtkUP3D-X_hQqVEkUj5OJge7pDpzstU-FKgfOpQj7R07EvGFNa5BmKiez5sExetTOSzZEv-woJ784ofdkbwvgrOTxh6bED0AtsZ7-bNbGq1GVsTVDFupIoXHf1Gyshs-Vea3QYf-kyxqdsVoa6yHYIvQ6GdiIjlU2Aa6lQ-aIFvKAj_v--iEnZnLfy8yTQPcf9rBbMd-iuX11Nemf1qS90Vskm84HFiWkjnAQlmbP72hUqzeosNqKIZJpgad2OExwdeFszJo3x93Zsox4K2Bf19zn-YGSmu_kfBjuPVuG45GtevxO30VbN9Ong9AIbhu2
+L1:a80f3874:Q1AE3kvtR-z4OrdnUWFgoTZnyziPbIwZsUcNePqefo7fVAoZvi0yVmI8IKJJX6qul4k5b7NNJKnmHKMPsnJdzZdUJtIiU0dL8MEjv6aTQu-5buvW3Uf3UAGiOZZ4Z1AVuBj1gOG103IdPZ4mRVC7f9MokmGvPxQIx15ZmjmJFw-0jtnXBWLzUxe9bAoulzP4BV4p6ZqiYYsLXlbAIui3GaRRt1HA2s1MZlk669gANh2XmOe8oUuvfxRFGbW0GFkD9EriD0_VExcpEMepQZD-e2Yi4grrATnvCYdsgVyV_LnHCHIA-VV4tNgN2Lqj8OeneHqkAiC1oU7j2IzShW37p63mqPnCtqdFIJEQnwyjAmkg58LD5VkbTUw73hM1S-BYv6Bs6zvwpqj1xamwL_qw3g
+L1:a80f3874:FGCuRP4a9Fae8sdXSYhiL7gpZgSIJUQRVIkBqGKT3cAhnPQsJHa5n-o0Y_76xr3I_FQGhM4ELavx2ydAecZxZ1kWcWeh7JnxQ1O_H_h9vXgkfa3udyxQOESkONkera7VcblfL0kGmGKZZo9k6GQZyMbQloqebD2oOOG2q6T3upzSVw5dxWXdOHukbI8mEEzkd1KSl86m9W6ISrs_QvQxuWGol-8Pq4dGZyto2ES4viSP_PnEyjQ_nt5NsRZ1W4hY8qbDGNxAeAbjBmJNdDY6rLKNxxvE1l1_INgmrSt4u5j6_g
+L1:a80f3874:MuSMFZ5v1b8Qr33479SGBJx4FPrL93Dh-kTU-bRKh2ZurrlbDprz05ml_2jkRFjNb1jps5qu3RxRxt-dVDCYhy4PR5fpHXIABNy-piSp94bB4UFnc01fdWSbx0Yr92-sKF9hvEbds-1f_-SOaC57UuSOXXrl3Da_t1e7LkhqBYQq9aJEeGQvlswweALtm0Bj1TBkMHVEP_zuMWY3iz6MmNOkNk2RP5HpbWz-ZZmAD-yWB5LFICxHpYvMo91SOuDQldcVb4UJYREEmGLl0jkNYZ4hGGl_iHfnczVSXxKIkihAZ1yZ634
+L1:a80f3874:zzzf5_qRhzhB3j1yd3Tl9zK_kzwrKIzD-B3EYYZBhYVs3r7nN7MmB-3bKqzr6ZyZ_x_oTmNQc7wVaVY
+L1:a80f3874:VdzaSdrIGDOt8WGD_JzdbiU2hgNtq5A0r2xCxEmyTAFl-ex6Scv7FxVgZ2YdYDWEPp-APpJDBzF-1ZTEmSoG-Y7Us2MRmJelHX2RtaXTI8aiEVJhmfxOZsEjvlZgCPN1Spn4i2JdbZN83vwGYE1tykkeXyMWWZcuC9FM0u0KISBZmE205IdWTMOS1nZeXwN_CJNkqY2KPwloLytw4qWJYWHj08xdopRFHwrHnQmzCb34doI2h1_BrlsKTys9J4Z0XokNrrhKdVMKTxRDybrSk3OCSljY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BNl3hXoMVjmKxmCLZn8ZDG1tlAU7k6zLKya6xA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VUxwIH4h2jukUKzfQUaNY4yagpNv8Tg4MrrnBX8mIvScTbp4d0bgfxkHrvzSFcJ2BMZhkMTDDHLGQUYwBiPSqYEmuZS875XHmKn4Ac_XETHB3MU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Rxq6anef-eyRHEjmL0-PcT2LBTsgt6pevpwl2YagLoYkSRQ0hxvlQZV9uutcWG2plvS-2HnGSNDC0ramT8qOL32pHye48xP48Gqkctg31QnuO8niKaKbYv0GRVk2OtrdNdIGLGP_tyknWLTSmF_km_N9fGZwDiCEEJ5ZclPlr13QcX2YzW5bEcUrVpDGClgTI6-vbvKQ3DAbZSLrwV__iIIer6rKLODatVh2yYTtBy4e9pCSe7iFqwGJYkCa0gJK1wUqHglMWuWSwrJGFYIqJIk8Xir-li6QlUaJqc3HLK2kfPwBrRcZT-CnrXg7csJR0ViT5AW_GHSaUmjicsg9Eysgl9fEKvbPijxlWAOMy5qYd6YYb8qKRwrJwvdhUO_BjXsefkO-ApvNIKl6uR72WTQgegiO0AL6cyqugnPAqz5ConawbasDD483SLEfGLNB_bALB46ohxOn1GpRg0Cl1OkwmKYEXmi0-fIB942I-RNXR3sij2tzPBztd__GkCMWdcPK7NE2qdO1xoqb1f-_3JlgSwFGSBbE11UGHlF-ObdXaMAj5_hxwJFO8yYVsZkMS_WxpZd3MVuLggrrH4pOY-d0QSts9ww9YbUGTylCjSdlXQL5ByyPFjDbw-R_fR3_LxRm3ReGp8r3zkKeZycwOH2tN3NQHLOx4ytRa8PkBdgVDHpEmUI62UqwrXE3_EExv-CctVNK
+L1:a80f3874:X_1hpHBdPVL3vk_p_l5506Puvp9RCW_lBCujmHUk_Fnwn3Hvj0qrSO_RabTEH7bj8O_ugjZBUhZzurXjnnl6JRZbK8k4FjAM_h425ogkHsMme2fkvQtgiFfzi2KvJixNUV1HBPIgPmmqsvhfREBS4X6N4dafKfOb1ZqIXjgXibs9E1ZqhpA
+L1:a80f3874:eZA2cRy6DJSRZxL_4HbD_6hIKE844XiWuPKSEHL46WWYhC43XziJeHd7suOpZsDlk0CE0KlHmrp1GY_BpBB3r0FDOKYXRiR5V8HqzFVbyA3StEzufjLHc-dAi6pI4W3zHq1zDinTROo
+L1:a80f3874:8RE7lRZ3IHJu_XEMD0nEP2pbp9BfSHMNGHuyPojDsRLqqUaLlTKHNfbBnsM9Gp9EZpDxsU0U9pChyFsVHGUhFMenbGLa8NBMJYbwjKt4X8fRkOrcx8aFYkHsgcbNIZ4EuJcdwABN50m9KqBaYDqtic09Ypo8zjr10PdPzjW7zhYbKoCd-4wrQGT30x1xoXGwqmoHvE4T5UD_Sej2Xkh85kn2lSsaOwuudN8B7kS2YFA-6m2kOprZStq6253cEp4RUJSkDvEQWx3m5GoYe-_9oM0BYSa6fYPI0gm9
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:h-5qw3qKTvnIWtl71t7SavAFlkeHSs210t2iRWTXI7xC2Rf__S5RLT4B5zLvGb20q4ja01ZvDgtnKDoCDJQ
+L1:a80f3874:FVVXOfhhdq2oik3X8QjQ231FpRjdD2LzdAzaH4EX1UjzpzpN3aIteLF8T7wV-jgxKQdKKXK8zUYpb8MR1dHSPp2sC_AgiG3_iB9DaFEW3jBBi-Bq7rYQgwWAd-mYlpBEQtx-MWHghJkpmtc17826sFTc-i3bJkSDQk5nSEZ4hUQnPrE3qpd9XGceBw
+L1:a80f3874:v87wyzGJtYi0Sn8GjajT0UqRVOtQFpNOvQ2hL5fHK1Xq1muyMykxGrRGu3BrEkxC8h-H9V4kuVAUezLThcg13zPcqT7ATCIsclrLDTuUW7iPIwkYG9qxqeGrQCept3E_pmxR2jlGgcoE
+L1:a80f3874:F32bq_55y7a8Jma9Edx96DN_iU5dPdlMSCcX6s26GEAYr0bBeDCEYqDrkl8WkG-nL_0SjQ1M--iKz9D7GLUKa_3bvnV6YkVJkm77
+L1:a80f3874:CyJig4wVqqshTf4bae3WSr36XJ8Mfbmo3SYRco4ZAYudlnVdXmFePDdljMKiDe-Z69b4Xuis4d8hoxC64ER1rxu5Bt9s67XoHghkEaq_SArx6BHf1S0TA16epBJbjEK0QDEgaAp_v66epRQCzDbW4kPSDw5NBwDd1O-xE1GSJS0ZxI5BriSf1gn0xtvyorYgvDN-PV3jWRbexAYuTx6TtXZacK51Pm_dkI3XBaYB
+L1:a80f3874:h5NWuQK-ysC8xdEKLfcgSuuUjlaCxJSGV__bpLxs_WJnciwuELqAN0WIIupF_K1j-PJiax8kiv8WvaLbAfGP6XvM2Kgc39G4MQnPA1ZVu5Zugx5-FmUWLzwPnpc52NixEto6v1Z48J5b6f1Ao-aVhPidKkLeF0X9Dn8mMYfA-BePXv5diovZH8wpPUDZwyCsIYvha1I5A_m8amXQkrOdbMyfzj_QrcjU88CM5bBZyRBSRl8KiTULlCtTcRQhMjMLxGfOBDrlMpyfwgSMIvZ95Fycgp0tMUS4a2rBhIE6xzeHVFRlHqp-QvHB0B_sMpbxKUiMT4J4zFDEDW5HC55Qh8TYl_ZvsPQju8khyq-RTgmDKrv30WUvFJZgs9YKgz_Gf5QpIreVh052XxlE5sJgsHIZMcUaMaOGoD_CnK9Y
+L1:a80f3874:KqnHdtcqUUOFS4q6GXp-KoBHmXx3PLkfMp1PGiHAd7-JFZC7c4ENic1mRhqdQ1RBvtZqrLrkXpdANNexTLhuqZfMCFmIhXAnm5QrMFd81g7CyFGUoYBAGgRbOc28fs_Wz8jLFJ9JoapkjBXZcDlj678eFS-T-MdqB3nQ329hCFXsUJ-lRv7VyGuC1KtDlagPBrmj
+L1:a80f3874:RzQQ7IjJfEjz2IWvvpiOotHkMW2mFwSW6EYXIqJfUSvyoAnQX7OjcdjD_S28jOdhVtfVV3YEkiINIjH_2hr9vLyw-8xQqrQO8270ibBuxg

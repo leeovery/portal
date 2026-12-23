@@ -1,29 +1,29 @@
-{
-  "name": "open-with-forced-filter",
-  "work_type": "feature",
-  "status": "completed",
-  "created": "2026-09-10",
-  "description": "Rethink what an argument to portal open means — the bare-positional resolution grammar plus a /text shortcut that forces the picker open pre-filtered",
-  "phases": {
-    "discussion": {
-      "items": {
-        "open-with-forced-filter": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-08-17-open-with-forced-filter.md",
-      "source": "inbox:idea",
-      "seeded_at": "2026-09-10T07:03:23Z"
-    }
-  ],
-  "completed_at": "2026-09-16",
-  "spec": {
-    "joined": [
-      "open-with-forced-filter"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:qCRs4UopbpW5RhrPX0gRkRoPnFr3EkQ-nFmh8qYGCBLvvTzzKi5wrOzoMt8D480GIf1Ckw
+L1:a80f3874:r9jlCGXiEfu8JwSpWKOYdBSG8QM0M7Z5W8EzkFMoxGMBibPRFUeIs3o
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:BtzOV78VR_Shiq0vjpce-RENUwWCno9SNlD_T7fdHs5EYhuXu1dZDFY-
+L1:a80f3874:1ldrAwa0I2JMSphZZG7yCdMbtVHJAiiFr8d_AOjrVRnd3eWH3xkJ-I9n7zEJDAaUrm8Ruy6DM85h7asTNBkVWFl47IRnVPdNADlt2fkFEyb29wHKAjJMT2GF9FuHi3GfZVKVXa4G3LNnV__RBNC6CnvZ2HaxHq0X0F0elNN4yfyvprF5wVXHv2bcl1ARkAnoQvd9PW0RSGQh3FrGhmjPqhX2jKXTBTZeXTe8ygmmsBlKCdxko_PJzGyxlw
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:OZqxQxiXFFs0_Oz8sBmJzzXMREc35OY9NlqKSOivap2uT38
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:6ATATFPrm6dNdfrBu3iHofogQYWVfEPrsYq_e4-OcqP7dZ_8ifhNnzGIQHK3CbHoZpbPrw
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:QPsBiych3CLAcqUMG8K_aq33VQhM9GCuDXdfsqTulwPYwRzWEKc6czBvxpqqnHvcRnmXb4FgsAB-Jqy3YHg1ge6BJT1OUALGVPXBOQ
+L1:a80f3874:mxSkcBSV1PUSvJMrG4yCaoWavc2wb1_i_UYwwH5PsFnnE1B7BvkPOIwsWR6x
+L1:a80f3874:Hga3TJOCAHqwIWDUQNnD0igMKmKfeLR5em7lmf8Aj0uRcfZ7b98m7BKaH-9eQCb36YZtuWcJ4Myv
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:Qz7h5WSpWm-B7Z-BolXR2dSIg6gm3zFfbk_WlLjB6aGsIdz1gJZdZ3PQDZxHZFk
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:_-xq9gUQpNedHhxvL4uTvsv6DcFqNnWRcsVD0oDCRuhcSa4fPwBFTf7ayDWN0aw
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

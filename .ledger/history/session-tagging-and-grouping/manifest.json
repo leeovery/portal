@@ -1,22 +1,22 @@
-{
-  "name": "session-tagging-and-grouping",
-  "work_type": "feature",
-  "status": "completed",
-  "created": "2026-06-06",
-  "description": "Tag-based organization for the session list: projects carry tags inherited by their sessions, with optional per-session tags, and the picker can group/aggregate sessions by tag via a toggle",
-  "phases": {
-    "discussion": {
-      "items": {
-        "session-tagging-and-grouping": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-06-08",
-  "spec": {
-    "joined": [
-      "session-tagging-and-grouping"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:7i4QegledUJQKQZj7Jn8frrQ8_NGQ6aF3iH8MGahOgjZ5QLp7PPPoJKWn-Ecx2bkGE0zjJo1byQb
+L1:a80f3874:r9jlCGXiEfu8JwSpWKOYdBSG8QM0M7Z5W8EzkFMoxGMBibPRFUeIs3o
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:yeW1DpzduziMzEdH0A8FqZfgNYYY6BPEAQlvdSzDIVU2WUwXaHetzzy4
+L1:a80f3874:FZJ_nQWcTTpyhGsjHr0bdM3_Axir-sgeCPxapbX1aDtYBKkA7jOrORmWGvHAlmAAiHVpNtCBjxk67hucg1dWdV1zLVvb2Oosr29Dae4kCCNYR3q33Gq4krAGxTrBaZQlqZKFZR9RkGuu9M1EB_I29-ZGSrSu-zVy4RAVpyX1WghmpYZrUsrLNrGBjNyided4CZY_9Bo20FvTcgZYNWU9DbxRU7FBN33votgJ9q47vtdB_UBZLlsoHeVkp1sBA6ZfIszIw3f3lfOGeFSp2WQaTh8TT8ohY9N8i1xLyzHatU9Y
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:OZqxQxiXFFs0_Oz8sBmJzzXMREc35OY9NlqKSOivap2uT38
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:W_3Tx0C-a9yw5wa96eEGcskqohF3rQ-ZPcfjbBC78L-z904lETSQaHgy6mIg6VwgB4LlxW9BZ0Ok
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:EbLVzWOpmkZWwtgx-s7b_FLwJWbM4b49kyQbFj09PtVTJLp93LDpdzrZ4I-C6S8
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:TOsXX86DrcI_e3aHBA_DEhkNJ97x2LNLJBy5clXFRg9N5wQhSOCMXjKN_Y6oqVop-hAaPg
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

@@ -1,22 +1,22 @@
-{
-  "name": "saver-kill-respawn-loop-leaks-daemons",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-05-18",
-  "description": "Bootstrap kill-respawn loop on _portal-saver leaks daemon processes and adds ~520ms to every portal startup; chain involves version-mismatch misfire, SIGHUP-unresponsive capture loop, and lock-contention session destruction.",
-  "phases": {
-    "investigation": {
-      "items": {
-        "saver-kill-respawn-loop-leaks-daemons": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-05-20",
-  "spec": {
-    "joined": [
-      "saver-kill-respawn-loop-leaks-daemons"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:y2qcdB65f9G7clXmvhnjiK_2n-GsKMrA1z6N3qyA_PWABqRlYiQIFwQx64inmq886SvgpflYpXFtEssX19KQtcgS
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:4zTNkwHakjPYH7ipRdF9uv2vXODu85jQGw2-LezUbTaJE2VtQaxhoEMb
+L1:a80f3874:0VOTVRTT62yK2sAKyuau7lazR3caU9ItLR9yiJEOh5RO2qNSMvvVB7h4SucddVbh7BsVOUbi28ExDO1T1tnl-aqvPPg9Ho1fVk7uEdo6_0ir_lGrA555PyV9ZaDO7HRseEVadL8TT9Fiw3N_b9TdcU59fUCAHp_tIPIfwynsNgIr9_Oyb1C5PZsfPnemSZQP3Yx-SIArMA2NnRftI-rTQWRNTl455iPKHxDjdk28ytvuyzEpsjDd_s3-k87zDS1TOB4_X3v6bXgk143CtTTxs4OCPD9Hpj-hvFFyx7CLzJVZmOUbCIv8OvuP9dzXjL_IFKcFSMlEjl3XgN8tudTUMshcANU
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:j7HLHFc_1a2G6ey8WB3tvuvFOxjn0aDODVqKC2fORhV6BfRjMQKJ4-XNxUSnnAqWGQxVf_-Ata2nJKxcEdND2Lp8
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:481tocObCWsuk_JQ6FhiltUsLCLuPSyuDrCaphrFPaf7iuitBXP47eNFt97-8DQ
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:QaX9wJEDM4C141ggdf853gFxw8yU37TiG6gq5LDCP1ZCwsq64aLSegJhnz9aZBfoLj6nJ8ybq6z8_8VijQ
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

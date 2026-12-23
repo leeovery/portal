@@ -1,475 +1,475 @@
-# Specification: Split Oversized Go Files
-
-## Specification
-
-### 1. The File-Organisation Standard
-
-Portal sets its own file-organisation standard for Go source, recorded in `CLAUDE.md`. It is a **cohesion rule** — one concern per file within a package — carrying **two detectors** that work at different scales.
-
-**Rationale.** The cost a large file imposes is context cost: a file too large to read in one pass forces chunked reads and burns the reader's context. Line count is the visible symptom, never the thing being measured.
-
-#### 1.1 Detector one — the name-exclusion test
-
-The operative form of the cohesion rule:
-
-> A file's name must be specific enough to exclude things. If material that plausibly belongs in the package could be dropped into the file without contradicting its name, the name is a bucket label and the file will grow without bound.
-
-- It bites at **any** size, including below the tripwire, and covers the whole range the tripwire is blind to.
-- A name is judged on whether its concern has a **natural boundary**. Bounded by an external contract (an interface, a struct, a protocol) passes; an open-ended subject area — "everything about X" — does not, because it can accrete indefinitely.
-- The test is evaluated against **what a file holds**, not against its name in the abstract: a name can only exclude things relative to a concern.
-- **Mirror-naming is a correlate of failure, never the test itself.** A test file named after a production file is usually a bucket because a production filename is the broadest label available — but 217 of 595 test files are mirror-named and most are well-bounded.
-- It is a **judgment call**, accepted as such: sharper than "one concern per file", not mechanical, and two readers may differ on a borderline name. The tripwire is the mechanical half; this is the half that needs a person.
-
-#### 1.2 Detector two — the line tripwire
-
-**One tripwire, 1,000 lines, every Go file. The rule names no categories** — no production/test classification, no exemption class.
-
-- A file over 1,000 lines is **presumed** to hold more than one concern and must justify itself. Tripping is never itself a violation.
-- The number is a **procedural attention device, not a quality metric**. Its job is to make someone stop and check, because cohesion is hard to judge and otherwise nobody does. A file under 1,000 lines is not thereby well-organised.
-- Calibration: 1,000 sits just above the band Portal's own well-named files already occupy — production tops at 775, behaviour-named test files at 997 — so a properly-organised file essentially never trips, and a trip means something.
-- **Raw line count.** No blank-or-comment refinement: subtlety buys nothing for an attention device.
-- The read-cost asymmetry between file kinds lives in the **strength of the written claim**, not in a file category. A repetitive-by-construction file justifies itself in a sentence; a file holding several concerns cannot. Same detector, different burden of proof, adjudicated on the claim rather than on the `_test.go` suffix.
-
-#### 1.3 Test-file organisation
-
-Test files are organised **per behaviour area, one purpose-named file each** — finer-grained than a 1:1 production mirror (`cmd/open_targets.go` is 75 lines and carries two test files, `open_targets_test.go` and `open_targets_guard_test.go`). Naming a test file after the behaviour it covers is **how it passes the exclusion test**, not a separate prohibition.
-
-#### 1.4 File count is cheap
-
-Many small files beat one large one. There is **no lower bound**, and no "that's too many files" objection to a proposed split.
-
----
-
-### 2. The `// portal:oversized` Marker
-
-A file that trips the tripwire rebuts the presumption **in the file**, with a marker of this form:
-
-```go
-// portal:oversized 2026-08-16 @ f238265 — Fixture definitions only; each TUI
-// screen contributes one. No logic lives here.
-```
-
-#### 2.1 Why in the file
-
-A rebuttal stored anywhere else — an allow-list, a doc, a commit message — forces a second read to answer a question raised by the first. In the file, the answer rides the read already being made. This follows from the standard's own rationale and fits the surviving convention in the tree: 90 of 870 Go files still carry a leading doc comment.
-
-The rebuttal must be **durable**, not re-derived. Without a recorded rebuttal a tripping file is re-adjudicated by every agent that opens it, which is precisely the context cost the standard exists to remove.
-
-#### 2.2 What the claim must say
-
-The claim **states the single concern the file owns**, so a later reader can falsify it by reading. A bare "large on purpose" rots silently — the file gains a second concern and the note keeps vouching for it.
-
-#### 2.3 What the marker records, and what it must not
-
-Only fields **true at tagging time that never need updating**: the **date** and the **commit verified against**.
-
-- **No content hash** — self-invalidates on every edit, including a typo in the marker itself, and cannot include itself without excluding its own line.
-- **No line count** — a poor proxy in both directions: a file can absorb a whole new concern at net-zero line change, or grow 200 lines of the same table and look drifted when nothing changed.
-- **No mtime** — not committed, and reset by checkout.
-
-All three must be maintained on every edit, and across a handful of files over years they will not be. **A stale marker that lies is worse than no marker.** A date and a commit simply age: they assert "this claim was checked against this state", so going stale is information rather than error. The commit reference is strictly better than a hash — it does not self-invalidate, and it yields the actual diff on demand (`git diff <sha>..HEAD -- <file>`). The date is nearly redundant against the commit and is kept because it reads at a glance with no tooling.
-
-#### 2.4 The commit field's semantics
-
-The commit recorded is the one the claim was **verified against** — the parent of the commit that introduces the marker, not the commit that introduces it. This must be stated wherever the form is written down, or the first author will think the field is wrong.
-
-#### 2.5 Placement
-
-**Decision required — the discussion left this open.** The marker must sit in the file's **leading comment block**, above the `package` clause.
-
-**Derivation:** §2.1 places the rebuttal in the file so it rides the read already being made — which only holds if the reader meets it first. A marker buried at line 900 of a 1,200-line file is discovered by grep, not by reading, and grep is the property §2.6 needs, not the property §2.1 asked for. The leading position is also the one the tree's surviving doc-comment convention already occupies.
-
-**Accepted cost:** a file whose leading comment block already carries a doc comment gains a second paragraph there.
-
-#### 2.6 The prefix is a namespace
-
-`portal:` is free — no comment pragma of that form exists in the tree today. The `// portal:oversized` prefix is greppable, and grep over it is the enumeration of every rebutted file: **the marker is its own allow-list**, so no separate exemption list exists to rot.
-
----
-
-### 3. The Tripwire Source Guard
-
-A repo-wide source guard mechanically enforces the tripwire.
-
-#### 3.1 Behaviour
-
-It walks every `.go` file in the repository and **fails on any file over 1,000 lines that does not carry a `// portal:oversized` marker**. Raw line count, per §1.2.
-
-#### 3.2 Why a guard exists at all
-
-A number whose stated job is to make someone stop only delivers that if something fires when the 1,001st line is written, rather than at an audit nobody schedules. The no-guard alternative — standard in `CLAUDE.md`, agents read `CLAUDE.md`, the sweep proves intent — relies on precisely the discipline that produced a 3,448-line `model.go` in a package already demonstrating the sibling pattern.
-
-The sweep leaves **zero files tripping** at release, which makes this the cheapest moment a guard will ever be introduced: a guard born with a fifteen-entry exemption list protects nothing.
-
-#### 3.3 Construction
-
-It follows the repo's established source-guard idiom, ~25 guards deep:
-
-- `internal/log/discard_guard_test.go` is the precedent for a repo-wide source guard — `portalbintest.ProjectRoot()`, walk the source, fail on a forbidden construction.
-- `sourceguardtest.GoSourceFiles(root)` already performs the tree walk with its dot-dir, `vendor` and `node_modules` exclusions, and is the walk this guard uses.
-- The root package already carries test files (`main_test.go`, `main_panic_test.go`, `main_theme_fatal_test.go`), so a repo-wide structural guard has a home without inventing a package for it.
-
-**Unit lane.** It is a hermetic source walk — no tmux, no daemon, no built binary.
-
-#### 3.4 No exemption list
-
-Unlike the discard guard, which carries a hardcoded allow-list map naming the single file permitted to construct a discard logger — remote from the code it exempts, and exactly the kind of list that rots — this guard needs none. The marker in the file **is** the allow-list, so the exemption lives at the site it exempts and can only rot if the file itself does.
-
-#### 3.5 What the guard checks in the marker
-
-**Decision required — the discussion left this open.** The guard **greps the `// portal:oversized` prefix only**. It does not validate the date's or commit's shape, and it does not read the claim.
-
-**Derivation:** every field the guard could validate is one the marker deliberately does not maintain (§2.3) — a shape check on a date or a SHA confirms only that characters were typed in the right pattern, never that the claim was verified or is still true. The thing that makes a marker honest is the claim, which is unvalidatable by construction and is deliberately left to a reviewer (§1.1, §3.6). A validator that checks the two fields it can and skips the one that matters converts a human obligation into a passed test.
-
-**Accepted cost:** `// portal:oversized` with no fields and no claim silences the guard. That is the same escape hatch §3.6 already accepts, not a new one.
-
-#### 3.6 Accepted risk — exemption inflation
-
-An easy escape hatch can teach a marker-adding reflex and degrade the guard into ceremony. The only mitigation is the marker's own contract: silencing the guard requires naming the single concern the file owns, which is a claim a reviewer can read and falsify — the same deterrent a `//nolint` with a required reason relies on. Soft, and accepted as the residual.
-
-#### 3.7 Concern-pinning guards are not a general obligation
-
-A guard encoding "this file does not own that concern" — as `applyThemeCallSitesIn(…) == 0` already does in `internal/tui/theme_panel_commit_test.go` — remains an available tool where a boundary is load-bearing. It is **not** a requirement per split. The exclusion test is settled as a human check; mandating a mechanical shadow of it would contradict that and multiply guards across every split file.
-
----
-
-### 4. Sweep Scope
-
-#### 4.1 Posture
-
-The release makes the mechanical detector **true on day one**. The alternative — ship the standard as forward-looking with a backlog — is closed off by the marker's own contract: a monster cannot claim to own one concern, and "this is a bucket and we have not got to it yet" is an admission rather than a rebuttal. There is no honest way to ship the standard while leaving known violators marked-and-standing.
-
-The mechanical half can be made true and then held by a guard. The exclusion test is the human half by construction, so it applies to work as it happens.
-
-#### 4.2 The in-scope set — 17 files, 35,880 lines, 8 packages
-
-Everything over the 1,000-line tripwire, plus the two below-the-line exclusion-test failures this work has already adjudicated.
-
-| File | Lines | Package clause | In scope because |
-|---|---|---|---|
-| `internal/tui/model_test.go` | 7,116 | `tui_test` | over the line |
-| `internal/tmux/portal_saver_test.go` | 3,772 | `tmux_test` | over the line |
-| `cmd/open_test.go` | 3,581 | `cmd` | over the line |
-| `internal/tui/model.go` | 3,448 | `tui` | over the line |
-| `internal/tmux/tmux_test.go` | 3,211 | `tmux_test` | over the line |
-| `cmd/state_hydrate_test.go` | 1,849 | `cmd` | over the line |
-| `internal/state/capture_test.go` | 1,626 | `state_test` | over the line |
-| `cmd/doctor_test.go` | 1,495 | `cmd` | over the line |
-| `internal/hooks/store_test.go` | 1,425 | `hooks_test` | over the line |
-| `cmd/bootstrap/bootstrap_test.go` | 1,287 | `bootstrap` | over the line |
-| `cmd/state_daemon_run_test.go` | 1,217 | `cmd` | over the line |
-| `cmd/state_commit_now_test.go` | 1,163 | `cmd` | over the line |
-| `internal/resolver/query_test.go` | 1,129 | `resolver_test` | over the line |
-| `cmd/theme_test.go` | 1,035 | `cmd` | over the line |
-| `internal/theme/resolution_test.go` | 1,016 | `theme_test` | over the line |
-| `internal/tmux/tmux.go` | 775 | `tmux` | adjudicated exclusion-test failure |
-| `cmd/open.go` | 735 | `cmd` | adjudicated exclusion-test failure |
-
-Over-the-line subtotal: 15 files, 34,370 lines. The two adjudicated failures add 1,510.
-
-Packages touched: `internal/tui`, `internal/tmux`, `cmd`, `cmd/bootstrap`, `internal/state`, `internal/hooks`, `internal/resolver`, `internal/theme`.
-
-`cmd` alone holds seven of the seventeen.
-
-#### 4.3 Why the two below-the-line files are in
-
-`internal/tmux/tmux.go` (775) wraps sessions, windows and panes, hook-key derivation, environment, server lifecycle, options and global hooks — comfortably more than five concerns, and permanently invisible to any line detector. `cmd/open.go` (735) fails the same way.
-
-Both were **already adjudicated** in this work. Excluding them would discard work already done and would ship a standard true on the mechanical detector and knowingly false on the human one, for files someone has actually examined. They cost 1,510 lines against a 34,370-line sweep.
-
-Neither can carry a `// portal:oversized` marker to defer — they are under the line, and the marker's contract rules out "not got to it yet" regardless.
-
-#### 4.4 Unadjudicated exclusion-test failures stay out, explicitly
-
-The human detector applies to work as it happens. Hand-auditing 275 production files before release is not practical, and the two above are in *because* they were already adjudicated — a set bounded by construction at two, not the start of an audit.
-
-**No second marker.** A `// portal:split-pending` (or similar) declaring a known-but-deferred failure was rejected on two grounds. First, the two detectors are not symmetric: the tripwire presumes guilt and demands an answer, so 1,150 lines obliges a decision; the exclusion test carries no presumption — it is the question asked when deciding where to put code. Nobody is required to adjudicate `tmux.go`, so there is no standing verdict to record, and the derivation happens only when someone is about to act on it, which is when it is cheapest because they are already reading. Second, having declined the 275-file audit, only the failures someone happened to notice would ever be marked, which is arbitrary.
-
-#### 4.5 `cmd/open.go` is the sweep's highest-risk file
-
-It is the product's main entry path — resolution grammar, domain pinning, TUI construction, burst dispatch — and **the only file in scope where a bad seam changes behaviour rather than merely relocating it**. Everything else in scope is a test file, `model.go` (clean panel-shaped seams), or `tmux.go` (a method-bag wrapper that splits by method group). It is taken anyway, understood as such.
-
-#### 4.6 `cmd` is not deferred
-
-Dropping `cmd` from the sweep would cut the scope from seventeen files to ten, but `cmd` holds six of the fourteen over-the-line test files plus `open.go`. Leaving them standing breaks the day-one posture, and the marker cannot honestly paper over it — so deferring `cmd` reinstates the forward-looking posture by the back door. The deciding factor: dropping `cmd` costs the posture that makes a guard possible at all, whereas the order-dependency leak it carries (§7.1) is a real bug that will bite regardless of this work.
-
----
-
-### 5. Seam Selection
-
-Go makes the mechanical half of a split free within a package — files split with no import, caller or test changes — so seam choice is the judgment half of the work. A proposed seam is judged against the exclusion test (§1.1).
-
-#### 5.1 Completion condition
-
-**Every in-scope file's completion condition is the exclusion test, not the tripwire.** For the two below-the-line files the tripwire was never the reason they are in scope and cannot signal that their split is done.
-
-#### 5.2 A package-named file is dissolved, not reduced
-
-A residual keeps its name only if the split can make that name exclude things. A **package-named file can never reach that state** — "could any material in this package go in?" is permanently yes. There is therefore no legitimate residual, and the file ceases to exist.
-
-Three in-scope files are package-named and all three dissolve:
-
-| File | Lines | Clause | Stem |
-|---|---|---|---|
-| `internal/tmux/tmux.go` | 775 | `tmux` | `tmux` |
-| `internal/tmux/tmux_test.go` | 3,211 | `tmux_test` | `tmux` |
-| `cmd/bootstrap/bootstrap_test.go` | 1,287 | `bootstrap` | `bootstrap` |
-
-`internal/resolver/query_test.go` is **not** package-named — its clause is `resolver_test` and its stem is `query`, so it splits under the ordinary rules.
-
-The stem is what is judged, so an external-clause test file named after the package (`tmux_test.go` in `package tmux_test`) dissolves on the same footing as the production file. There is no test-file exemption to invoke: the rule names no categories (§1.2).
-
-`tmux.go`'s 53 functions fall into method groups already visible in its outline — the `Commander` seam and command execution; the `Client` type and its constructors; server lifecycle; session operations; window and pane operations; pane-target formatting; hook-key and structural-key derivation primitives; server and session options; the raw global-hook operations (which join the package's existing `hooks_*` family, distinct from the registration logic in `hooks_register.go`); and environment. Roughly ten files averaging under eighty lines, which §1.4 settles without argument. **This grouping is indicative, not binding** — the decision is the criterion each file must meet, not the particular grouping that satisfies it.
-
-#### 5.3 A residual keeps its name, and the split has to earn it
-
-Draining a bucket-named file does not require renaming the file that remains — but the remainder must be reduced until the name **genuinely excludes things, judged against contents rather than against the name alone** (§1.1).
-
-Keeping the name is also what preserves the filename-pinned guards and `CLAUDE.md` entries that point at the file — they stay valid because the file still exists and still holds the concern it names.
-
-#### 5.4 `internal/tui/model.go` — acceptance criterion
-
-Post-split `model.go` holds:
-
-- the `Model` type,
-- its construction,
-- the three `tea.Model` methods (`Init`, `Update`, `View`),
-- the `page` enum the router switches on,
-- the accessors that expose **model-level** rather than page-level state,
-
-**and nothing else.** If `rebuildSessionList` or the canvas-fill machinery is still there, the split is not finished. Any 400–600 line figure is indicative and never a target: the completion condition is the exclusion test, not an arithmetic one.
-
-Today the file fails because it holds ten concerns — the model type, the option constructors, list styling, sizing arithmetic, the grouping glue, the update router, the projects page and its edit modal, the sessions-page key arms, view composition, and roughly 160 lines of ANSI SGR rewriting. Stripped to the above, the name does exclude things: edit-modal chip logic, canvas backfill and projects-page arms all contradict it.
-
-What makes that legitimate rather than special pleading is §1.1's natural-boundary property. `model.go` holding the type and its interface methods is bounded by an **external contract** — `tea.Model` has exactly three methods and a struct is a struct, so nothing can accrete. `cmd/theme_test.go` is "everything about the theme command", bounded by nothing, which is why it reached 1,035 lines.
-
-#### 5.5 `cmd/open.go` — acceptance criterion
-
-`open.go` **keeps its name** and survives as a residual, because it holds an `init()` and is therefore governed by the absolute no-move rule (§6.1).
-
-Its residual is the `openCmd` declaration, flag registration, `init()`, and the package-level vars. That earns the name: new resolution behaviour, TUI construction or path-opening logic all contradict "the open command's declaration and wiring" and belong in siblings. The package already establishes that family — `open_targets.go`, `open_surfaces.go`, `open_burst.go`, `open_burst_run.go` — so the split extends a convention rather than inventing one.
-
-What leaves, indicatively: the two connectors and TUI-result handling; `openSession`; the path-opening chain (`PathOpener.Open`, `openPath`, the quick-start and execer adapters); the resolution chain (`resolvePinAndOpen`, `openResolved`, `buildQueryResolver`, `emitResolveDecision`, `resolveDecision`); ack-marker writing; command-argument parsing; theme loading and resolution; and TUI construction (`buildTUIModel`, `openTUI`).
-
-#### 5.6 The package clause is a boundary seam selection respects, never crosses
-
-**All eight in-scope directories are dual-clause** — `tui`/`tui_test`, `tmux`/`tmux_test`, `cmd`/`cmd_test`, `bootstrap`/`bootstrap_test`, `state`/`state_test`, `hooks`/`hooks_test`, `resolver`/`resolver_test`, `theme`/`theme_test`.
-
-A sibling **inherits its source file's clause by default** — splitting `model_test.go` yields `package tui_test` siblings. A sibling declaring the internal clause sees none of the external clause's helpers and cannot reach an unexported identifier, and vice versa.
-
-Getting this wrong is a **compile error**, so it is a constraint on seam choice rather than a runtime hazard, and no verification gate needs to catch it.
-
-#### 5.7 `<behaviour>_internal_test.go` — the established paired form
-
-A behaviour area may be a **pair** of files where the clause forces one, and `<behaviour>_internal_test.go` is the established form for the internal half. The behaviour part of the name does the excluding and satisfies the exclusion test; `_internal` is a clause qualifier riding along.
-
-The tree already runs this convention in seven files: `internal/state/capture_internal_test.go`, `internal/state/daemon_state_internal_test.go`, `internal/theme/load_internal_test.go`, `internal/theme/union_internal_test.go`, `internal/tmux/exact_target_internal_test.go`, `internal/tmux/option_discriminator_internal_test.go`, `internal/tui/loading_fatal_internal_test.go`.
-
-This is the one point where §1.4 meets a language constraint rather than a preference, and the constraint wins because it is not negotiable.
-
-#### 5.8 Declaration-only material distributes to the behaviour file that owns it
-
-**No exemption from the exclusion test.** `model.go` holds roughly 290 lines of declarations: thirteen exported DI seam interfaces (`SessionLister`, `PreviewAttacher`, `ProjectStore`, `SessionKiller`, `SessionCreator`, `SessionRenamer`, `ModePersister`, `ThemePersister`, `ProjectEditor`, `AliasEditor` and the theme/preview seams), eight exported message types plus `LoadingMinDuration` and the `page`/`editField`/`editMode` enums, and around thirty-five one-line accessor methods that exist because `model_test.go` is an external `package tui_test`.
-
-The obvious destinations are the ones the standard forbids: a bare `seams.go`, `messages.go` or `accessors.go` in package `tui` excludes nothing and is a bucket label by the same reasoning that dissolves `tmux.go`. Exempting declarations from the test was also rejected — declarations accumulating unchecked is part of how `model.go` reached 3,448 lines, and a `messages.go` would grow without bound for exactly the reason the test exists to catch.
-
-**Each declaration goes where its behaviour went**: the session seams and `SessionsMsg`/`SessionCreatedMsg` with the sessions code, the project seams and `ProjectsLoadedMsg` with the projects code, the bootstrap and loading messages with the loading page, `editField`/`editMode` with the edit modal, the `With…` options with the concern each configures. `theme_seams.go` is the in-tree proof that this produces bounded names — it excludes every seam that is not a theme seam.
-
-Nothing blocks it mechanically: every file in package `tui` can declare methods on `Model`, so distributing accessors costs nothing and the external test package is unaffected.
-
----
-
-### 6. Refactor Safety
-
-The sweep is a large mechanical move: code changes files without changing behaviour. That is true for the compiler, but not for anything in the repo keyed to a **filename** rather than to a symbol, nor for anything keyed to **file order**.
-
-#### 6.1 `init()` functions never move — absolute
-
-A file containing an `init()` **keeps it, and keeps its package-level declarations with it.**
-
-Go presents a package's files to the compiler in sorted filename order. `init()` functions run in that order, and package-level variables initialise in dependency order first, then declaration order across that same file sequence — so splitting a production file changes both, and nothing catches it.
-
-`cmd` is where this concentrates: **seventeen `init()` functions**, every one registering onto the same root command, with `open.go` carrying one at line 712 plus nine package-level vars (`openCmd`, `pinResolvers`, `openDeps`, `openTUIFunc`, `openPathFunc`, `openSessionFunc`, `resolveLogger`, `themeLogger`, `openDomainPinFlags`).
-
-The rule makes such a split **init-order-neutral by construction** rather than by argument — nothing to prove, nothing for the next person to re-prove, and a reviewer can verify it by looking. Proving each case order-insensitive (cobra sorts commands for display, `log.For` is cached at package init) was rejected as the resolution: the proof would have to be redone by whoever next chooses a seam, and it is the kind of reasoning that is right until it quietly is not.
-
-**Accepted cost:** a residual may hold a variable whose only consumer now lives elsewhere. Untidy and safe, taken over tidy and argued.
-
-#### 6.2 Package-level variables may move only under both conditions
-
-A package-level variable may move with its concern **only when the file has no `init()` and its initialiser is side-effect-free** — a sentinel `errors.New`, a literal, a const.
-
-Where a file has an `init()`, §6.1 governs absolutely and no inspection is needed.
-
-This exists for `tmux.go`, which dissolves entirely (§5.2) and so has no residual to hold declarations back: it has no `init()`, and its package-level state is `ErrOptionNotFound`, a literal string slice, and type/const declarations — order-independent by inspection.
-
-#### 6.3 Filename-pinned source guards — the audit obligation
-
-**46 test files hardcode a `.go` filename.** Some are temp-dir fixtures (`alpha.go`, `kept.go`, `thing.go`) and are irrelevant; the rest pin real source files — `model.go`, `tmux.go`, `theme.go`, `open.go`, `doctor.go`, `theme_panel.go`, `theme_panel_commit.go`, `restore.go`, `pagepreview.go`, `setting.go`, `state_daemon.go`, `harness.go`, `modal.go`.
-
-They fail in **opposite** ways, and that distinction scopes the audit:
-
-- **Assert-presence self-destructs, safely.** `internal/tui/pagepreview_filter_test.go` reads `model.go`, extracts `updateSessionList`'s body and counts `tea.KeySpace` occurrences. Move that function to a new sibling and the extraction returns empty, and the test does `t.Fatalf("could not locate updateSessionList in model.go")`. It fails loudly — the desired behaviour.
-- **Assert-absence goes vacuous, silently.** `internal/tui/theme_panel_commit_test.go` asserts `theme_panel_commit.go` contains *zero* `ApplyTheme` call sites. Move the commit path to a new file and the assertion still passes: it now proves that a file which no longer holds the code does not call the thing. Green suite, dead guard.
-
-**The obligation.** For every filename-pinned guard whose target file loses code, either **repoint it at the file the code moved to**, or **give it the anti-vacuity companion the tree already demonstrates**.
-
-The tree already contains that countermeasure, applied to one side of a pair: immediately after the hollow assertion sits a companion asserting `theme_panel.go` holds *at least one* `ApplyTheme` site, commented *"it would pass over the commit path whatever that file held."* The pattern was invented here; it was simply not applied to the absence-assertion beside it.
-
-**The audit is scoped by the presence/absence distinction, not by the raw count of 46.** Assert-presence guards announce their own breakage and need only repointing when they fire. **Assert-absence guards are the silent class and must be checked deliberately.**
-
-**A green suite after the sweep is not evidence the guards still cover anything.** This is the same failure `sourceguardtest.PackageGoFiles` was built to prevent — erroring on an empty match so a guard cannot pass by having stopped looking — one level up.
-
-#### 6.4 Pure relocation, and what carries to production files
-
-**The split is a pure relocation of whole top-level functions.** Helpers stay where they are and stay visible **within a package clause** (§5.6); nothing is re-derived or duplicated; no function is cut mid-body. Verified against the four largest test files:
-
-- Go test files sharing a clause share a single scope, so a helper defined in `model_test.go` stays visible to a relocated test provided the sibling declares the same clause. This matters given the density: `cmd/open_test.go` carries 47 non-test top-level funcs and 23 package-level vars, `portal_saver_test.go` 42 helpers.
-- **No mid-function splitting is required.** Largest test function per file: `portal_saver_test.go` 77 lines, `open_test.go` 234, `tmux_test.go` 274. `model_test.go` is the outlier — `TestCommandPendingMode` 479, `TestProjectsPage` 443, `TestLoadingPage` 415 — but each is already a behaviour area and moves whole. The unit of movement is the entire `func TestX`.
-
-The pure-relocation evidence **carries to production files**: it rests on one-package-one-scope, which is identical for production and test code. Ordering was the only production-specific hazard, and §6.1 removes it.
-
-#### 6.5 Build tags
-
-**None of the seventeen in-scope files carries a build tag**, `internal/tmux/tmux.go` and `cmd/open.go` included. Tree-wide there are **47 integration-tagged test files and the largest is 710 lines**, so no tagged file is in scope at all.
-
-That is not luck: the repo already segregates integration tests by *filename*, and `*_integration_test.go` is a name that excludes things — new integration material cannot drift into a unit-lane file without contradicting its name.
-
-`cmd/state_commit_now_test.go` (1,163) is plain **unit-lane** despite `CLAUDE.md` naming "the commit-now suite"; the commit-now integration tests live in separate files (`state_commit_now_symptom_integration_test.go` 365, `_reentrancy_` 176, `_daemon_merge_` 129).
-
-**Build tags bind on later splits only.** Any future split that does touch a tagged file must carry `//go:build integration` to every new sibling; the inventory gate (§7.4) is what detects a failure to.
-
-#### 6.6 Behaviour-preservation evidence for the three production files
-
-For `internal/tui/model.go`, `internal/tmux/tmux.go` and `cmd/open.go`, the evidence is **the full suite green in both lanes, plus the no-move rule of §6.1**. The shuffle and inventory gates stay test-lane instruments and are not asked to cover what they cannot see.
-
-#### 6.7 `git blame` continuity — accepted cost
-
-A 35,880-line relocation degrades line-level history. `git blame -C` recovers most of it. Accepted; no mitigation is built.
-
----
-
-### 7. Verification Gates
-
-#### 7.1 The `cmd` order-dependency leak is fixed first, as a precondition
-
-Go runs tests in source order, and files in lexical filename order, so **splitting changes execution order**. The `cmd` package injects mocks through package-level mutable state (`openDeps`, `bootstrapDeps`, `doctorDeps`) cleaned via `t.Cleanup()`; a leaked cleanup makes a test order-dependent, and reordering exposes it — arriving mid-refactor looking exactly like sweep damage.
-
-Measured across the tree: **every package passes shuffled except `cmd`**, including `internal/tui` and `internal/tmux`, the two largest sweep targets. `cmd` fails intermittently, on roughly **one shuffle order in three**. Reproduced: `TestCompletionHidesInternalSurface/top-level completion excludes the hidden state namespace` fails with `candidates=[]` — top-level completion offering nothing at all, meaning an earlier test mutated the root command and did not restore it. Five `cmd` test files mutate the root command, `open_test.go` among them.
-
-This is a **pre-existing latent bug**, present today and independent of any split. It is fixed **as its own change, independently verifiable, not folded into a split commit**. Shuffle-clean is a precondition of splitting a package, and `cmd` does not currently meet it.
-
-#### 7.2 Gate one — the seeded shuffle run
-
-**A fixed seed set, `go test -shuffle=N` over seeds `1`–`10`, per package, before and after each split.**
-
-**Never `-shuffle=on`.** Reproducibility is the whole of the advantage: a red run must be replayable from the seed that produced it. `-shuffle=on` reseeds randomly per invocation, so a red run cannot be reproduced from the command that produced it. The measurement that located the `cmd` leak is the evidence — run 1 passed, run 2 passed, run 3 failed. A one-run gate would have declared `cmd` clean twice before anyone got unlucky, and catching that failure is the entire reason the gate is trusted.
-
-Ten is a **working figure, not a derived one** — overwhelming against a 1-in-3 dependency, thin against a 1-in-50. Accepted on the reasoning that a rarer order-dependency survives the sweep unchanged rather than being caused by it.
-
-**What the gate does not prove.** In `$(go env GOROOT)/src/testing/testing.go`, `-shuffle=N` seeds a PRNG that shuffles `m.tests` **in place**, and `m.tests` arrives in source order — so a split changes the input and the same seed yields a *different* run order afterwards. The gate does **not** put the same permutations on both sides, and it does not prove a split "introduced no order coupling". It samples ten orderings before and ten different orderings after. **Accepted residual:** an order-dependency the sampled seeds miss was equally present before the split, so it is an undiscovered latent flake rather than damage the sweep caused. `cmd` is where that difference will be felt.
-
-**A weakened gate for `cmd` was rejected on the record** — splitting under a red-before/red-after run on the argument that it proves nothing either way. A gate that cannot fail is not a gate, and it would put the leak inside the sweep's blast radius instead of ahead of it.
-
-#### 7.3 Lane split for the shuffle gate
-
-**The full seed set runs in the unit lane; a single fixed seed runs in the integration lane**, and only for packages that carry integration tests — `cmd` (15 tagged test files), `cmd/bootstrap` (18), `internal/tmux` (3), `internal/state` (1). The other four in-scope packages have none, `internal/tui` among them, so splits there cannot disturb an integration lane at all.
-
-The two lanes are asked different questions. The unit lane is asked *is this package order-independent* — a property, which sampling ten orderings probes, and which is cheap enough to run. The integration lane is asked *did this split change anything under a fixed ordering* — a comparison, which one ordering answers. Ten seeded integration runs per package per split, at `-p 1`, with no CI and on the repo's most timing-coupled tests, would buy a stronger claim about a property nobody asserted, at a cost high enough that the gate would stop being run — and a gate nobody runs is worse than a cheaper one they do.
-
-**Accepted residual:** an integration test order-dependent in a way the fixed seed misses was equally order-dependent before the split.
-
-#### 7.4 Gate two — the test-inventory diff
-
-```
-go test -list '.*' ./...          # sorted, before and after — must be identical
-```
-
-**This is a before/after identity check on the same tree, not a comparison against a recorded constant.** For orientation, measured at specification time: **3,707 tests in the unit lane, 3,792 with the integration tag** (85 integration-only).
-
-It catches two failures in one command:
-
-- **Silent test loss** — the most dangerous failure mode of a large relocation. A test function dropped during a 35,880-line move leaves the suite **green**: no compiler error, no failing test, and no signal from the shuffle gate. The list *shrinks*.
-- **A dropped `//go:build integration` tag** — which moves a test from integration-only into both lanes, so the unit list *grows*.
-
-It is stronger than a tag check because it asserts **identity** rather than a property.
-
-**Accepted limit:** the inventory cannot see a test moved *and* quietly altered — it checks identity, not content. A pure relocation does not alter bodies (§6.4), and the suite passing covers the rest.
-
-#### 7.5 If the `cmd` leak proves deeper
-
-**Decision required — the discussion named this an open thread and closed nothing around it.**
-
-**The obligation is unbounded: the leak is fixed however deep it goes.** Five `cmd` test files mutate the root command and only one unrestored mutation has been reproduced, so the true size is the one piece of in-scope work whose extent is not yet known.
-
-**Derivation:** the two alternatives are already closed on the record — dropping `cmd` was rejected because it breaks the day-one posture that makes the guard possible, and weakening the gate was rejected because a gate that cannot fail is not a gate. The deciding argument for taking `cmd` on survives the leak being larger: it is a real test-isolation bug that will bite regardless of this work, in the package that already holds the repo's most fragile mock-injection state.
-
-**Sequencing hedge: `cmd` is split last**, after the other seven packages are complete and verified. This is ordering only — not the rejected exclusion — and it is free: it keeps a deeper-than-expected leak from holding seven finished package splits hostage, and it means the decision to cut, if it is ever taken, is taken with the leak's real size known rather than guessed.
-
-**Accepted cost:** the highest-risk file in the sweep (`cmd/open.go`, §4.5) is also the last touched, so the sweep's riskiest work lands when release pressure is highest. Taken because the alternative — leading with `cmd` — puts the unbounded item first and blocks everything behind it.
-
----
-
-### 8. `CLAUDE.md` Changes
-
-`CLAUDE.md` is the standard's destination — the discipline only holds for future contributors and agents if it is written where they read. It is also the one document loaded into **every** session's context unconditionally, which makes its size a permanent cost rather than a per-read one.
-
-#### 8.1 The document is also the sweep's collateral
-
-It names **68 distinct `.go` files across 83 mentions**, and several are claims the sweep falsifies directly:
-
-- `model.go`'s `rebuildSessionList` is described as "the single mode-aware re-render chokepoint" in **two separate sections** — line 67 (the `tui` package-table row) and line 185 (the session-grouping section). A third mention at line 191 constrains its behaviour rather than locating it.
-- The outer canvas fill is described as "the last layer in `model.go`'s `View`" at line 174.
-
-**Stale file-level claims are corrected as part of the sweep**, not left to fall out silently. A map an agent trusts and that is wrong costs more than the read the standard saves: the agent goes to `model.go` for `rebuildSessionList` and does not find it. Leaving it stale contradicts the rationale every other decision here rests on.
-
-#### 8.2 The restructure — direction
-
-`CLAUDE.md` is restructured **away from file-indexing**. It describes **concerns and invariants**, naming a file only where the file itself is load-bearing:
-
-- a guard that must not be dropped,
-- a chokepoint everything routes through,
-- an explicit "do not touch this".
-
-Filenames stop being the organising key.
-
-**The naming standard is what makes that affordable.** Once files are named for the behaviour they own, the filename is *predictable* — the notice-band code is in `notice_band.go` — so an index is redundant rather than merely expensive.
-
-**What is lost:** "where does X live?" lookup from the document. Grep and gopls answer that better, and without rotting.
-
-#### 8.3 The restructure — scope
-
-**Narrow, with a stated rule. Not a rewrite.**
-
-The document is closer to the target than it first appears. The package table is indexed **by package**, not by file, and names files selectively within a row — the `tui` row names four (`grouping.go`, `session_item.go`, `model.go`, `restore.go`) out of roughly thirty in the package. There is no "document every file" convention to dismantle; the wanted convention is largely already the practice.
-
-A broad reading would mean rewriting **31% of the document** (the table is 3,419 of 10,969 words, 26 rows at lines 58–85) in the same release as a 35,880-line sweep.
-
-**The scope is therefore: correct the claims the sweep falsifies, applying the rule *name a file only where the file itself is load-bearing*.** In practice a broken reference is **re-pointed at the concern**, never replaced by an enumeration of the new siblings implementing it.
-
-**The anti-pattern to not repeat.** The theming feature's entry enumerates **ten files for one concern** — `theme_panel.go`, `theme_panel_geometry.go`, `theme_panel_render.go`, `theme_panel_commit.go`, `theme_panel_confirm.go`, `theme_panel_message.go`, `theme_panel_footer.go`, `theme_row.go`, `theme_seams.go`, `theme_state.go`. That is what happened the last time a concern was split into siblings: each new file got documented. Repeated across a 17-file sweep it produces exactly the bloat the restructure exists to prevent.
-
-#### 8.4 Stopping condition — the word budget
-
-**`CLAUDE.md`'s word count must not increase**, measured over the document **excluding the new standard section**. Baseline: **10,969 words**.
-
-Checkable in one command, targets the actual harm (the unconditional per-session cost), and demands no shrink that would drag unrelated sections into scope. A sweep that adds files and leaves the document no larger is the intended outcome; a shrink from applying the load-bearing rule is better.
-
-**The budget excludes the standard's own section.** The new standard text is the deliverable and is not funded by shrinking anything: a gate that forbids the deliverable is incoherent, and the only other way to pay for it is broadening the restructure past the narrow scope just chosen — the scope creep the narrow reading exists to prevent. The standard section is nonetheless **written tight**; it is read every session like everything else in the file.
-
-#### 8.5 What the standard section must say
-
-The exact prose is not fixed here. Its **required content** is:
-
-1. The cohesion rule — one concern per file within a package (§1).
-2. The name-exclusion test as the rule's operative form, stated in full (§1.1).
-3. The 1,000-line tripwire, **and what it is not** — a procedural attention device, never a quality metric or a bar to clear (§1.2).
-4. The `// portal:oversized {date} @ {commit} — {claim}` marker: its form, its placement in the leading comment block, what the claim must state, and that the commit is the one **verified against** (§2).
-5. The behaviour-area naming rule for test files (§1.3).
-6. The source guard that enforces the tripwire, and that the marker is its own allow-list (§3).
-
-**Optional, and explicitly not part of the rule:** a line of guidance that a repetitive-by-construction file (a table-driven test, a fixture table) will justify itself easily. The rule names no categories (§1.2), so nothing in it tells a contributor that — someone may argue harder for such a file than needed. If that reassurance is wanted it belongs here as guidance, **never as a category in the rule**.
-
----
-
-## Working Notes
+L1:a80f3874:vFvZ0SzkqaPbodXqZufr_elAcf-F5DVnnhs5KH2c3ybGuhu6BW4EIdak8FGzdsG8isgBz9UGNqKY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zWchOz01H5UUBA2RmsqTmzW4nMcs5j3braXnh-SDok8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FCTzo25t6TsYb-ehjqJO_jPuaNcihwmTNRLdrkBilUipzuYBjyeOfxdDFTxvFRDboowUUxs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gvyz09uK91frel1K8a3MOD55H5_1nJkrM9_b5SrrHeW-b-bWQJ67fWYKyXhSJXESzklAr97RnPnrk4JrrLr41S6XWiL-fIJ1G1L4PdPpgJ3NCBQ7OG-qEEbnJDnR5aeEpKk8Bdxmh4QW3V82Bau0tbo_ILNsLNk6ls2DddGzFm_n_dlmc5fOYIG6fYr25V04wPpYtYlN7iAY1IyaDvGhaJcF8IM83fZQm3ZMaoPBxsZxZdMEDbRj2V-417mb5Y0lee0bTu_kawoHMXr9l6_MJElkS-CkzQtpKqLebtNC2_MThQIu2XLxig
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eK_1NGnd_2Bv2a5cecyeefzklV-X6u7B2neryyZlaPPEYhsDJgt50GqRzOEz-egeIR8HXuXHVMFcUkhDLB4xEcwpx_LoDqR4k5h3JoCbkgjDyvaXOjq8IGo33Y9rNUmtSAnG_EDlveu5kSqKM3eofGS7g10xqMagmOq1CFGh5fEI6pZQN-94SkTsqpoldPjrWj8NCJow52dx9YP7gR-0uO8xb5Do22sF_D06iNMwjLftUiCQO8lbs4n3dS47eIWhD3B1HcWc63Ldig2yxLQSC0V1RFBW0T_-9XUq_J0DMjXRo4ype2SytzGs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jCGMCSxMFRFHaji3K-zw1rlqWc_EpEqMz7uvrCllgAz5Se7K3ruInqG7WWJH_2sM6slVnZthSuyd8hoh4xvzAt8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:B5ddGRJCuU2XM6NsYZdukPFCEqvJnv3N6OshVcuIB9NZ1DKGlqbiq2waYiMztC81yQYMoLmi5bA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:B762M1L_O0DXsW364DgKQfx-TnTSYCK42qJY1xxkmgAhiakcWK_09S22qkQbStAjFHacbPr6bY63qaVth6fyTq62KpPzqfyVzU8QKpABtVcpgYMuSmORgfZxgOemnfyyZsvoJoygoWFDWOCGRpw6tnS-HbX1aOJQOeBNeG8Ic8y0ww1exVvhs-WqcycU1jPkscv-och745KERaExMLpVLxJBTeAUWSj4Kz4M_7RAem4tez9UyYtVr_7nGlBnCbExBWJ2pFGsrIZ5k2bYMxzj-oWcDTyQGbuX8y_Svqz2iHGIFhjigtSioCXLBoEfCqTD-0YGcUzdEFSR0u9l
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cWJzkoR1_qO0soJsun7GqXfWbNBNAfF8-GYnXDi7HeJaNSiaOUrrSvg51vk9S_7T-AhoVPQa61rxEsOJt-QgDr0CvLAUcvfU7tM9zaO--UZPlIr3CDXhfbxYdMjj77lk2MEICQkwmfNw0d-_7QA79phMXnmvnjq01N1C6N-a
+L1:a80f3874:5YCZul_XCXFLpQZ9z_kxTyzyPbOQ5H77YzqvjitUyTvymV9UHzvrHp9kzGisEg_h5jLEUFry1AkIRYcxLkZc6mprm0_AyidBbXZW1ySpVAP8l-lyL2vG0K4vl_ssobPAC9VjW72F-drHdNKJ8bMJNB8H8YDWOdbTyFRPydLQpPyXh7QZ6Lv-Py-TWpx82JifJx6zROGKWfKQgPKfY28o6KukJCSvO_VWIeV8l_rd5iBBUTDbDFsCu1ndvQjIHMmXWx4I7O81QH09bpsGnrOKFLMuA4PzrO3bSS2P34_jy43pm7w63PBwzMhtOBz5TLTpsqbNRC5mY9ovHR-KgD8QI5i2bNkWYk4nOw
+L1:a80f3874:f3oCNO7iyqloPvC4tHbU4clzYxWQpFlGHIn21AU96NobRP_m2GKZQiGks2qtcN45TR-8DML-ueYFWcAEaee_DGYmwFJyEGLrSATg1d0jBFGOFINCMGJ9OdsK8oz1B4uAvYPabL52GyS5CPs7O7M7aVuL_l4nGTUHntvGBzooGaATANTlTBDtaJdAl2OIlj7sfrA2zbInf3_tNvnyrVWNrrqP
+L1:a80f3874:GOD1kRRnR4Bc7RxvcKmrG-3skoBx1PZPOXgjCe3L6f-x5kkKCdWC65hZFIOrIcnSV6gKgt7VobyiX113uzNrJ8Idw_fpeNlcQiAPzEO1cVqKG1VolbT7853NMprw2c0iL3BxTzYSBSrmtz1GZ5hY7uofy663fNG30tMh3jtABregEWzHcMGnUFkQU0xq8aG8HmpnDKbGkU__MesI6CtjfXokqQkA5XQSGMgP5sd1meGTX5Ej_rWUrroVB8T1Zt1OJYXwd9RLGmOcMC-9wJCASfd8cDta8M8Ux9mKEKTDU5oTVrUe9XFK0qZ7hcWkfxV2FBNnUQgmxL9jCSLO51NpFaFthtH11wdjlcOKHxfYiKvg939bx4BED1DImA
+L1:a80f3874:HIYyk5_SHUvNWCNxcJARXxx_Du9QVvXNgAkbbco2gyt-L4Tpq75_lfFWzUQMAQyH5YT2UgtN-DbdeM-DQeYWp1r6nNglEqqvfpHrtzb5f1OnmWkd9oYcxWxdMIo9Ad8jufY87OgnJB565OvLqLqYlQ-ryt9gc88ffn7dFhagtx8kTVtO7xNSGQ0moGyDCKmbUVQR7ya-0bcDGakU0RrLF5Pee1_LOONMzWxT_sj54NyMxpB5WbSkv3XclPDreystRHjqSJSkITO0Z0NAf_TbsEQ0HB2DPZZEIWjfupwnVn1W6RZ4R0g3NgvTBn1pEdY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wWxUA2Kt5zcJpCGkreGljdgX5dXORr3Juhbh8jm-XPiTFrCLmhkuoVC4Mhgqd0e2pyj03thEa18TZ9o
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vHzTxg9tSpagr9FCvVYHW6BYk4aALuuYrWQ47O0PwdQ0u4TopzbOYbwtCzF_4uQES2FCpB3-KdfmDJ9O-LbQ_gUxJm_SrZYyWx-6B4u4wQFvN3-72Zv56FMsXIoTuJPW0DvV7Vh5Z27yyqTqWwLRUFYhJbJF5wrOMUhxc4gE-FrnkeiBLvfF_HmD8CFE6hemEPQMTDM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:B6FP4r5E1lVs3-n0rB5fzce2dJuxb6xYcT1_9_xFp0MDuNeVnmT3fgXXtVsDmWLMTGk8Ng6CDSWWX9Gb3m-75f3UzDxax6Lvr_ELWRnxBBcC5t1xOjsD0GEogetLykXrq-H3RwYNM7Buy5JWPC492LfxpD4clsg0SWRnueXAf81YCcZLHkHJ5UVxlBk3lrc1cOpL53vd
+L1:a80f3874:0M7JbLSl481iobf6M0MOlhwj35mf6fo11j_uJfiv57qiOzBPboZSJSIqjus7W9Bxi-3lN2-gWPSwHMO9x2nw-W0b6LfqV7YeuBJUE-mhQu7aRWBCDO2S8N_-KLw2435MuYJVDJfjXGTopqlN_4GXOxhw2x6Rw5hotMf57aYHEIn8IW4227R7vFyeXkUi6XvCtDe8PdCY8c4sisXA2Y7voEIYzgIhyrXbBPvw7tmVnQIcSIBY-p-OGCfs_XFd58Hl7fnSQubbA1_6Pbvk5CSVS6KYDqZSgUVMPwadoS93uGSPUC-CaupxEInrm_5tqKvqgnyn22UYhEQ
+L1:a80f3874:dbt5K5okqCKxEfi0AcVdsTBci2mqVwkrIbV6K_gpLP29Y88phxWSZefdWOj4voia0SNs9LFm7ULsXHhODoK92MGWAucJXi4HYe3W6t7Hni-jv39QeRMRAac7cZ4XXNexVBoHJqiu5PbeQId0e9n2Cl9jSSKmilbRy4OGkRGKz40g36K_beE2Gj3LjNKVK79tCP4ZTOWNW5lMvBloZLIVkqNs_IF0rA5MCRfoZHvinT9kqKdF9VLTsCUbOinGOiysFoVAQeth3n-60dG0I39XoxS83wFQtxK0kKyED5PsqksB-ENid_8_cmp0TViKHjwvzRvrIMxEKrTS5Ij5VEQ
+L1:a80f3874:HjQrP8ijQtICtq03ZIlok56CzUvxjTdKSwu3rmKSY8OFiJkht5uYGKQR8e3JPny-JmJorRaZrwS-m_RqqoiNU-O8ttS_9QGv1IKmQF5uzbnl_o3ya_lPpYuyjiJ7kV9gHc69g8iwGqTIDZlDqszQvYdFh5I
+L1:a80f3874:oUGRP8N7p_ZRzRi3F1_JUsT0Fv9Dmg0fqo1Yy6ufwI06kUcqQP1kYUTS_PESR1ROvYNbi79lgLwNv8lkUjf2DvhGBRaKTNTy_t7e7y4gIS_w7pqGU5qf2Vv7hGlaqg4JYlffTjsiFRoWXugzHWBektsZpQYke7bJnmcPiMnNs4TaG_CHI5p59PsCJ0j933v7abym0-M9c7ZEI3H_5qoVTlFZ7peKewu54JiPVjbE1KdlU3wjL7g8TpzgC0G6LbHrbGPZacol3UiDEdkvqAiZ-SFCjUc3jpHhJYK48TJqCpMm0T-Up2YZd3478RxhmZ-5sSwncUs5uIq_8r1_W20EOd04YeLR99v7aC2O9XXWICeaA8imGh4U8kEttgtvpfBcpotL7sgMVSTxmsOrDYSDzzaIX8seI7wUftclypKyfAtGpkYZNu4eEBmZVQfZD4HgAJDS503sRw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-K9gk5ATOA5Fivr19SJZOz8SJz5ictKE1bCv7hKxa7V6x3WIEu4Y7yHOZS36gSY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rGfreOS51-Sk-GvF5RXQQ9J5Z_yeACg96GDQZy2DVBdXvb1-Fo70o6JpFp9tlpuTU7x4qNMkQ3qVD8eWtOAuDinumUMEBp2dewc5gZJ30UAbh96btgcC68ImF516S4XXJFoYBAbW_cRi8ijdM4GK2yh8IOwozmaBDprrIIC_u0BQgOfOJ4VOyWKCVbuNNEFGgvVBt7vfV0KN12-iFsRlBf-dVhGIq01vix4pNu-b4PPPiiLj3xaiLRm6oRRaxzzvonfoI93Rvx0t6GvkmozFL6yPnWA-PTuiFRH3QdmKA8XDENVp9eVuiZPeNSBm0_19vwv4yvIHJncfyN5-JMk8r4cUmgqMP_0vYseY4SAXRKp2w6Y4yLsPk7umckEcQzeyPqK3CsjYih0doFCQ3LQigv7MvVphB40YGf5xcuGnAQombKAGa_lqsZBumHJRF4SbiX0V1eRJiWehCekW7uV7KMCwe0iKpcjFEcf_kgxgzvE-hv0_FytRhT4F
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:90rjWLCGXXHloND4p6_Ol5J5o_GOLeYY8RLT8LcKLYU__db6f58u40JeUQA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0s10hRQ5X4M1nSri_dij9FF1iI6ZzN3gv5yOyMA4ud56DJ9Px-VqNRLSz9SrF76rK42-a984Q30irnaxsal3n053OSB8lHPrYZrf1QKWMXs3zjk9b9yKSal_bxeDIux2-QHNzsCQvZk9aTOON1PRTS8cgG2htlQthgtNPnu0UXy-ULjLcMmVwnrDBOak0B0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JCZQy1Q4hhDNglVpdYvC1O56UUL4W4zTVMoWDCvRsExXy-bWGQx1NE_vgUxmOkCCHUkBFF5F7A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-TlH47dlG4SKcX_DnaTw6eIDudyLV6j83sMleRG30nUbiJFJmVN35TFH56p4S9vEu2a5E-VqyokQxHPpGEOSkm3OtotQsRn36Dda0IKVntw3G0WrefYqL3oxbE0eZaFm-K_g62yh6rQ6ymQx16zFK7uJ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RSoC5xCkc2vwYdlCMQo9iHHyUUrZ
+L1:a80f3874:00mOcvWk-XztoHBJ9gN36rmAkFhyfRF-IBw8_wapiSsOPjZ9Xdx3waEhOdekX4RN9bRvjavFLj9ka3VYw6PyJ6QVqg-ySQqNzKyUQ_F1lzpkz_w8BM4pllTtfiKrT3s
+L1:a80f3874:wdxDygeXjOQBThBWco1Z_jzaebHXqhdKp4xlfP5Ys8xhEW5VkNJ_4KJhS8xMdlIznPIFzSgZAybZIJpaTrPb
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1kwS5i3feWxszLH9Kn7RQGWS4eCW-cJIpR-VryyCfQepDkzGMl-Wew
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X9N-pcdwcUvKIcG1ONjF7G_qaSbu6-GxDuDz_S0vikra97YBKJiHxDg3cMRLjqHAZOGsZq_T4hJk0IpXXdlVqIY-frseC3MCOrpBwjsHjO6rGMYGqPEFNCErw7x_36XjqEnPR3wTV4gEKhMAdyykijcbwoUc3KPq1vZ1E0t1JZi4NBqZbH2D5obd1qEJvMEBx0gBvcfMlK2ou5doNNM9Wf2nC-SViNZI5ewU9z3dB-xWFtJUg7oy72mGj6gQXXitx3D1jji8Y8sd5b5m3zOQtbrlL-grrppfRkwgBhliLAX2K18vGwWVnUGnGsL30MvG5n4xgc3kXPiTwMCSU-ZI_B1mPX8D6KRiLI_u7sAXukyOhNGSFba_Yzc6qjY1VH3AZoGQYyqm6MXesenR6R_H3TBiW3sQAUnpz3Vd6blKzFBKV7xuieDqZ_GGMyzyXHoOHsTa2ThULz_JnM0B2z2RaTbTmrK2K3OOzygd-w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:n580eSZDJ-mNMqq5TaTxyhW26vQwyNjnuQ0AaarGxs0hJVjdrr0SN39GTYyLJ8aQWyUXDJkUWT4WRgnM3GELo6iiFugSqKLCb_GY3jFIbUYNCHOP1ij9Tqu23sZU_YSPFDB7-Qo9ha8S0Zg3v4cI3kMypZsp4gJWdJnXOQpZ6LnrI2sUfCaM9U6xFkpDUzj4sRickrQvQjGGMBJ61_AwB348NRHWt-WFTQg5poE-Wnq5nKR1_m7rzBvTKqOROgonI3wryQPZUz7u651-S7Tdz6HcT3nvz9lBW95rHXxCm84
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5_3BQWr5Y7NtP-T9jcyHT86qFSH8rMX-Lcr_2ccRlb5QyUrdqvn6WjyVeRJAnJ9R
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:bs8vbkmRnHh6ZsODmBj9sSRKUMEbBow01hhoH3PWa8Uh08oba2gWvBfb_ZpBdPJp6mGL9SXV4BpcordeM3oRL8qGRJC3wL_P2z6OV5io7ME6miHSC-eNAI0IyxUZQT2t4zGcIsy0mxcI7mMOYTJlt-YJCyHWvmGI7-Ku0HKjAm7Ydbr_GSSSv4TqnODxdMbUhNq6GeJB8hoMfTp1T5PNs5vfgseC5WHix230UvJU24cQ1Y09wvW3k3qQoVklOaficVyiu8mSiZaYs2Y_YXxQpPuuYIB5B0c9vXW-XzIzOPS0UrU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Awk83kzao1-SIvMHBq9PkKJQpurnmmT7S3YkRZpH3kpOiym08zpPu2gG3N7n_MehgzHx5ezSw4kDNPZQteAbTEPpNOdrbQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9f46C-37hyB20Zx_Tlmk2eF4GcgZt-fIINw0wxIX8HzhTeim9AAJcoV5GJSCvqqXs3XvYYmMbM-8YNS0HVINJ-ltpPw-Mcv-muhNnRrsmbqiYShqbKMMOVBUUxuJXCZ4oAdT7QNDmLe8XtzCav31tzWElyyTJtdbONraZxwRMRA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aYpJNDJ9aYISpxS0k-dz5_A_C8bYFnlqRuwSQg_n4pYkp_W07zg29FwUcjHqkK0HlukWQKttR7EfKwhlI-HCR9PFCMoW-d2sm3xUq2p7p3MDB7kF2gikwb5X0fFbE70kPTIGV-5_sG4DYi-_hmzMEaXsgmpaACqafde3DtpuzM22UYZ3rWnGkqYI2noqMd1v7qzj455RqrrEUuxaoaeoNnVXfTzTiCgs6C4
+L1:a80f3874:vrbDyNymSuVARMyVKLgbIySMgxqwaWKIq5mWENRFs9nVijj3Fg8ijjYgLoftN7_tILcv7FWvfLU54K0VM2ev1iqhKJ4E_1OYqgg8VgtssBiRbBx0OqNtLwpSjyOyYWkVDdaodzvmo64x0C4DKnwNr6Sg1pSz7fNE4kfq1xpsS0wD9FjSOtVqBjw_zdbi5acs-s9A10HE7uFKAGJC7-Am36YxF2FoumnpHJr8VbAkbzulg0lOH6sZpzanIybwKGwOPYT_AIuqUn4gdsDjJ0jgiL4l
+L1:a80f3874:2lIQHs9F-lvrxQUXBw2eEz0KFYbRv2GNP6yBTLpDi8w5LJ5EXundYo6KyMUpxNmEtDC9kdFmaBCCo0_fSdS9MjxKoELeKeuh
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:M2G4qFgAQ-tHUzqO7TEMcXhkKR_KzoKRnqQqXqwLzoz21bAim1L8EG_j1EDAiqzcE4WfPjMEW2Zp2QyWwDWxGRPMDUX-ODsKAto8ufFAZ_gJwboQwgch5q1Rg8wjLzWZFBpVkPIp4Oeft44wtOollxjb6dXrpkKRsiGJGKohC18IsF0SkrVoOKlMyK1k5ptS3EV0EVTHDNIwMnqkdONVCnoZwSMRDTncVj_Ejkn27PeAoVbUsQhnE5ezRfWxnUAHhKtJjF7YCBOQAYeNyid8h-u9rOgyGn2_PIIcTNJi-nSP4di-FywGaB8ha9x4Yv00GMZiSAwPYpK9dpozy5P1dbD5MoyEQ8Ps2zhifD0Mgqigm4hGRNuZ2Qe4onGnHDD8-OdwZlWLBQG1RAx11S9Ryqqa3xrcBmUUaKFqtHxvDT8c7CWGQJbdn4wRjcXzZJDIBjIwuN8_ftARofFIOABnlGQlatNmjcygGo6-asDeEy4zVm1_tG74xGJF5LwKcmGcgF8BDtXkIIyW2V0Lsk6F5JWM7pFfqTd_W050D4yRTznwyz40Enix3cNPU6K6LbCmH3BcpcWfepOWhjpXvosLwBWVtCHtkWm5AKWNfz1rwYCtqingwaDR2_EoRbo4RNLPL_BtYohmsIRWfbY0iTqlNDEYo80ugJ2ilvEzCXd7LfXXsygm-ArGXRHCQTiJVoSS67MO02KxCVj_N8JV2K5JTUYn4Yp2GRtrj4sxDOJlG_3f0GIqjJ0LwlGu91AxC0L5Cg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OfLv1YxikfbMwA87zeWD29s1EwK31R43wsSZxIa_OZp0D6ir9bUIhocNoq1AOLfw9thBAfE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7UmkCkfhRgI_LjkwFhuyiMvsqI3SybQmonb1i1BYBpI6CCJyY0sv79FJFvPsU_53UV8wetxQQNdgPi0TwdQwrl1tmQgzEzuyxHeWzF23E6O8jHUfWebdqIvQ7mzBrsC20OBRzi4rDO56wBzW14S8NDIGf7PJzUVJ8RZMpLcmrqJcs0OPlJvh-K8AsE3rtBUoSQBs6xHcUqKIpvjpbZG3ZaQMBCaAaLrg6UySG31wb1gUewhwPO89W0Es7OWXI5jiuCytEWqw5o6aHZRtIrujZ_g--spBgB7jjuac5X0gaqWV8nXhXPSwZ5gkWvZGMVrL7cItChHD0koup1CnvmvtUdbCdyQ0q9_L3LrhaYJr5PAA8bZKBh9R
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wgFLUW8QMLu3vGnOH8N8aXfe_mr0Tk9o6nsJGCyoKJRRFg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N5bjn4Hu_8bVjEQC8jDMdgaqhuDbj_phcdwyBjAuTp7G5pggCApEX0uMvPe2foArTUBmSWw-8ky3hKF3GQ_bC3ylJURK9vzlClbuVGEU1Q7j8B5l62Y41F_EqwDCYA21WO9De4UFE3WK09YpsuIigfwJfSyshZ9rx_3CUB7MARHTP1IAVTmf1QRzFYbJkBi_uwLZOxifCSKhMoubX_Ps5fI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kYsCLxq6xQet1Ai4joJBpwbXqe3XZ6co14FZoNz9Rfy6nzAwDhiRyFB_S0MtR3C9oVAZ5kCUiWVMoH13LYaNp996wKZYkV3A3tRCUhCVgw_SPodb8Ngg1Sr87TrpEgwEtg_7MPV1U0ZfBQ6kBMUofMimKQ3alh7QhyvN4nEZjCCy6L497ZTBXlkQr2drlxRB-Va4OP0l8TefNqVieBtS-qlY7g4gKpAI-RlfmZ-Zq05JigzsNI4K9fLFnmVQiD1eFx6_-oeDHX-rsCUp_VIcIOPeUvP_JLVGyEal9VM0m4teDwQz5MrF3ptWTZjCzKOqED0TMNw9EINu_mMQqGG6-KHTKHdWD1vYhTnVs5BGaWpiNP2SJzZYQHWywwUkatE6XRUt72fcQlOFaVj0vFSj-PEIwxPZJpR3LhcN2o8mQO639_VifcfOZ7EimKxnVHmnTSQoRN5En_h5XdOxeXbNKkUcsLgkcttgqT9flkpvKi9aQd2uXSM6Bwhm1gmCK0Czeayst6joh8HstDxnVQVq02Y61RlT-A40dTct6NWqwEFGLXs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iqxAU1fZlF6QK7SXhXPG9yC3JpJUDhdRi57sZwnioVvOAEiuRxr9cjYD39c95-y1S1a3_-IPQ5-ldsAgQ6m3kKa6_qG5-NQx4xmPhffQWwJbnN-49JdhVrRRbQelcQFLeOZp7nQ5K1nXUfvFFQgxTiaBUfMTfK646b_BkK0XOCF4eWk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:glGs5OXhA4S3NJauy5U-QWjNhS04jQ2TRtX434jleE957XTIRQ23fEen8w6_KOFmdgM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QB2E8pkYLC2CYHVQrNQudl3X2CJDEc8Mz7qBgs2cNkMFDFOnldx5JHGVFy7Z2d74zXIWN8kDEKrLRC0V9iYYyyuTe4iuW2aXqeUO_NYy8pdncNlqOEg_vT9OiWO9xm9EfB4aZWhTU-ZB56wTIyNGOp40P7YC4nodmzodRqGDsw3HHsMOeQ9XvRYMQzsW9hoZltyH2FhqAiiys15MScAojisCC-RHo1mAJbU0eYLKaB_Bjp-0zEjFOC1falY-jYAch1izyD3Biscdg7Jm23WoVBSdqoYWLsnQ9aUw--dr_Q5qupCGz4-uaghpyfgvoRMCdL4x1OBUZhOuvRPU8adW2WvG3qHRlBX14qVZuryH6oYQWlUgCW5uWIJBIcs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VCNOiGNj0FpH230pa3LAccWqQwk3KWj8ofA0ev0J_6aYblTsnqTigvesdNoRgsjR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QmlMfhDDh4cLer8-C3_u8HsovqGFQl06qBCBWu4_AdnAvtZyAz1ZVMF1BTmlXmt_JExP4jDVzUAz8WE-IfC9Q7-JGBRzPLOhnEc8pA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tt8IAvMncb6-hV42_B_qdPWKaHeF7uH_zKV5o2jmtlCP8g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:udwOSRFuQvSedmA8s4wQGm8YsStbmiWUyybTlBz7hZw26SmhRzcp2i3btPKqp33-Cz8l1pdJkcGRx3rHHaRErgYEg5RpLfmrGbOiR7UwEq7IGJWfn2Q0YRgJtsoORJ-o3EBJqQAENmmgMANn0IXQIcBG4aFdsthUmsyIeOEmTt8Nv8hktgEkIQGcF5mJAlOnh0Nw60KWyeQXZmSckSLMEbYK8vl2yHupuMzSIk-8GmNL1lW6UQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:E3ILpXmc20RdcCEprdh7iAjzQ0xJIbgaoFvyCsZMfNJJ837AdLPFhjW28Vvl_NgnK7k
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3l3I3fkOYhS95oNKZDvTI6xGLaHuzrwpgNMG-hArAgp0GtMM132H8jItxckWOfxI5vjd1sNPuGc-lFFcM8Az6sa6hzndps2voTa2ujnNiQnx77ktX3h24N14Nmcyd0WqKe_RQNwvaJ1RmvwkRkX28TFcojvX8a6aTVU-4dRE-8EOknP4LwBqCsZCt3VZVXNXbwqNZAYdllgIfFgEJeAhos7mQxgOwVu0KQKbvrBK08R4V-jhfJacf-Xp_hWtYBXnwonUG4m641xP5CrfuHWrcuJp1zyyfHpdPDCBtElGW7xpOJX6ZdrVm4vS9ll19XxjjYlIwBUml5infgR63U8TiLSPk-_88M0FJ21IO0AmxBIK2x7XsO5Nht55bLS3BnzFGOEJ4kESqmj9OO6_mUYzlAXEIqJn4torsLqTPJQHV617nK40n1xZRWw-OCFLAgUWErZLJ-PrlYG_Pz_nLn1oSDXbnmO_ijwss-vfJkwAc5unW2atKQEwv6yq1nyHVFO-YVw-vcAHZFL4ou9CBYLYh7PBuIjIAtPk376NGdL8qg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XMXUXK5j5enjrv10YPOrmozmw-eXhF5C4WkkKTGHwkAYSOzV34s2rufBNvpZGQ_jkEpjNRaZ5v7eWYg6hbBiN57jJUBpJzLP5mVlEgXiEDHdMMOLGM3XMd4yy38Sb0TwFly0t1fOl5Cu0DBzXiELEBPriGbiareQvlzEJOFesnT0WXTfUf2FC-xfE2yfrqpXMp6D6wuLyMHsxwHiYwkPLPL-KkD84yp3linepts6m_TRVFg88l8crnoQpdkIPQ5rSN7eavlqAxsx5m2NWg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eNScKsmOBGqUMcH_iaHSK_oRRN4S921sBQ2DL9ze__Rn0pjTCw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TpBGVZZrlsSyyT8UcWHRvcAQ98qRDGG8Yy5opiOaWatkFHHXLcnQXVBKehGejCQcXASitOLFxjmCYAQ8MA1eZ_mLyFTB4Fv50M0WEIxfr1iY1Rp-FE8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:M5gf5XwT1IbBZ4GbNM9i02bQjYkrs-b6PtClDPl6BW7lClnkeGymb5eQNeTQsyP7jAdLCirhVZRtvS1wQ7cvHZUPn3GjwNqZosuV3sdbnnNpRH9ubt_9xjzT9rIcEDOe6dEL5r9aN_LySUaiLUEwZ1Sjcm5CmOJNTuziKA7GRd83Z9tlhsP5k1Mb95NWI0oaMFGs1UW-IK0vI4fxmQ1jS_X3DztiZvsdCk0FW34-0OGa3z0LOhDZWqY5
+L1:a80f3874:Tv0vAShd5DCW0tMVaHpJ7LMXNDHuYqYBCCyPpst21pwfUT90ICVokjM97NfpE1z5EF5M2vm6Fh_jXQTasHxQqbV9TuFsin5y5yoaRe5z7N_iEd64LQzDPk_rp6gZ0vkL_bszOJtEAEfj3UDltEB23-DsEuNyhuj1zPviG9Aybou0-SuUVkWSt4otK1pMf6sN-c2iLXeQL9fLf6EUPCdTcnumHquGii1Ak83TtUmb0-nU
+L1:a80f3874:VkkChzzBnt6vOYAbEV6auiv41oTvM_yNx6_72pwt1lo-fIPUz0Xqnxz9IsudsrWaoMU4UfNmZamJpzdDUBz92PhT1LOumVsytDBL2Lpp9jyErly_4V10I3OgMVspEP49yJpZVt7QRuuN6Jmmi0eX4YaleDvRKHumA_vRzy-ETLCP9E5JdyPJ0njeTP78Kv5iinfPoFDcTKr6R6ReGXS6LZCm-0XmY_XEMwFVGp9GS6xFc3laILpxX4ypYCQfQ9HpeDNb_JRAURd0XpMG62bYEw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Iq3Jlrf05OLcaavu5m0hqSre46_N4YbBSag22XXiH2XHCH8FWE2e8RFG-yZ7ymPz81k5roJenE4sC8ZRGQnpVXdMfMwsh2WFMIqSIXE2L7mHEf1egzZFXoN40pmhGvJmVbFSaA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Dz9OmSdMNRFFolIzWqTtSVaVkqkM5FO2mmoT9IpgzrVO5QlLUq6FbemQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:f_mKSdMcnsDLbUoWJsS5LyHCmos7Ut45u2cpw4R-VuYA50NbS4MfR2jD49JOmBtV9h9GnfPdlWzMPevVtFXe23i7asbIe5GjSx9Wqgol_C--fiOiPKeHs4ac4XmowgSwQViMI-L5_VN_AuE_pmlek6t5NS8Ufsi9pDwUFhARhr3W0hyvB2aZnMlFn0JArBlW-lYpEAok6G9zGSQ6qStBIAQfg_8GxXEr_xyXxNk5eoIS3Madzy-yT5qVK_o5fV5Ml2-W8kKBMp9qsxq8apk0F2dwCcgGG4Zi_bA-3gce-aGN67drwWuyH-zmYlOwLrQq65iJ44PjqzujwEYPZO3eC2376jL_BYvnTKTBUM_8q8VYf2QMou3hed_mwssfwaHjn0L2iPb_wiIG5bT6ODkkq2v55HVBaEnNAj971AK8YFg2VK_lr3Y1bfCYQvBZ8pbDNtxbQAqx2mxf-MSFDkk7Z06_gmF_52fPf6FXjCf9ZXujArCqD6C7aAIDVDi0ig
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mmCZnAvR4x_H0n-5ndbZya_JREx6kaoB4p5n1ad3Hgjtb5mNYAdX5paqEjXb3G4NNvwiK7qoXFfQdrMb
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Iec3aiKFmfUFUXqIseD-nphvc8bpvXG3ylpLRqbiVm48XcrvD15JqG32SgnjBdCxCBs2IezGHrQ_lU0SRO5QRWh0OOvKE0Hy4UEdjtYXwnLh0uJBVvFuaj2Hc3MtYhvu7SxyufQS2sbXJmh-XejEfb-fMMupEnB48j2Zd3yEXzn7QuykHGHj8_St99sTlVoVIQhbWUkXO0HEs89y4nx40JcIPv6aayzWvHpN4BJO_ojJyiONylIwrzxZWhHogNlOXOJSIYHF5pp-H0BApc3Cn-dzBSoc3A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TZmz8AD7-wBjRfsxY00NWKoP00xEuumG769BQjFBrIHjIQkOY8VJi2-y_dyTSPmWU9p6wD_tTY4XOQkIsItUiBJQhItR4JssHiYY4ecWQH7hUNdEb9_-Gu4Rmqf-92LsakQfMdZlKFWkrpJ3JnYCC0Xj0HiZARykhv9hmbFLgC7pLK2M4ANicJTSc1Mg-RvGCev65Cii6uK-Hzh1gY6RoXQqXTLhQruww4ydRCDFjsh5jBuo9ad_I8J_eLfnDRjqwf-aLpxM5m2UdGuqIv3Vkj8pbS00Ur8_j0IPN11J2PgA014C5MJMUaonkI26msUTDp-RoAjYe3y9OTHXbXqZETVgfnVQkl-aPprCF7sAD5HbeQG6T3eeV7pdy2upG6WmCVXLht2G_NrOOM4p9TjknRyYEuL5JHsifOsUqtuiP6SA0nYrOktvyK86zcIz50ga6SGTx7Gta-_2W8TmSNSvsClBp-9uOcr8CGm3N7Uljt1q06YrhyJ7cB06gdAVl59RdSNZyssT5P5gVn-U2KgC89NGuZRSeox-dtdsv7p1852-BBBBXxWssuITWE2EL-1egGXsf6IYZwAE1VjJhlgewgFzuMe1sGXbMDVUysAxzcQVzhaMIyWRVbX4W2ifpi3OOoFC749R1sxfPxjLjHjfL5OrsPl-6MbRWsEiXh1AJRB3Ds6esGvT1QOr1UNhCb3IasWDjO6s29GrrAkqs72cpkTjuA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qgJvhgHFOXTFhgI5C9L1zkn6Th_Blh4jyv2pyaCcncKGUowguxbG2-s3a_QkUSBhjshNCUWVhc60TJRXRfv-W-k2mGDEPS1JypAVNphyX4Jpi62vasrz06BvohTOaYHBzBgPVrtafX6x3I0P_T9Hxar3oyRRPaDgBdY16vw7mHTTouIvMpbziJq-25L1VJacuQlVENEdyz9hKHew0V0lTqSy303VUULX6Osx9A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yS1C9N2KdTblN1hStm4hLH5t_SmasQmKfNcfSent048adJy8mp9tCmT6H6jIVRssq8FHa3cASVwMewPJi2g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kA1occunNuHB8HHRei6aFRNfkhRrOoPWLKifPFuxKhfZ-K9IXVRMFkmkua89vR0nHDfWV0swL7ocdi5xilhqI2dCLUHmJECb_mtwFtAIkJ91qAgkFXTB074erCrW4YN69rghpYe28xAgn7RmcwchkJq0g-NkfqMDsiBIOmxBqyivdo-LP3LhPxxNAWxJg2U6l5nnCebagjgYWEhiwC-BLiLdAWA8eZ2gXhJ-oagBaZcxLGDg8y45lPN9DgiYfeZX2e1oRtuuMkCLyQavJRz1MY22agnfjnHkajRq3D8QDnx1v3VbjI6bwg3idW-V1RTk1uOmnLf1qUNpY6Slazx448neikc4M52BErR9eQ4tB1tQBWZLVyn2uYWsQvVAPrYB9YGqDtNOJ6i-Txl5-eZpNcAUiPoRy092Zd9ugPzJQn3px2Gy45Anrwu2UZEnUC8wP5wr_IIioSS0dD5y6lXhKsFVxr8tF3DyEq5jXcBmaoabCPVa-aUMGWrz13tt
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8BhkmwqXgYGhUwlhS4hwmWDUTh6bXSkFopyhdW8JZNGHc-7_rY1S9HkklYv8RNq-XY3dUCZJsBPg51YxrAhKNHLpZ0mAIwlUVpcTkQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KL0-Q2CWkj3L-laD3Mg-O5fYAa1wvmaSIL2OIlLM80t2P19J5iwt-ZtUPomkFg5oneH7W62QPuiEc_d2fzF_-BHsi-nvuwUJDAkD8TLY0S8DIthMqPPyK8hxcCnDVQZ9V8x7bXk550ScqavElPyyUkVccJxHhb8U5Ch5cr1Rc9Fgdw-8VpCTInDnB0RCXJDE_X25IJB38gk6Os0xh679Dopb4S3BoxtPeEXGbqZm3x9uJHjfAgiH2AsZlrf0IK6T9rLddbU628wfbkqpGI7xmu6No670A52vCuYVk_f-s95DZrcGvRtxeGwauZQYI_Xh9GCJy5_T8Rx68cEkp6uW-fOn5r6H8HGApsbNiBhZlTi1Mw0_p1Q48IzaiCQWd_GKoI9WhaIefxmAu2rFtZYqFVlZFIFfmUqOqVrMljuH96mgE29UKZm-PwhFxIeMa79ZLYCMfnq3_-2gozdqgiRYbOa3th7p3Stv8o59oLMvhzrLQhZ4DnG0u3LJEPEtHThJ_egjKhb30mRRYCt9QdsPBhrR-XHZqIoHJFK1i0G0vCBtjClPjen2
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:U5t_sRw3lOOo925q1Wd0HR9Cf0moTJRrv5m4Zccxf9aYXg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fL7QdkD-vC0OdyInvdLi9ivI6KbmvQN-grUCbNQF5xo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:w8gaxI9lU1iI91r-tNV8KQpVyZ67wuXbkNOnwrXOgR9lV-uzritNsYA3TkuFEJl5cjCmpsQ6rOh2xH-q9pix3p1Zwysd0OEb9qprET5LOgz6IudLlCiHAWc01wvTECK3NERsLVznJ1p_t_wzXxP99m4duBVNF9rfCH2Gfh_HW5t-lOqMf0CFBvn1bDBpyzLr2wmnHMw8NwxNWmEFYOOiHOIMdzqRUf0DsAz9y0cQV0OEHsmB1UWQ-Ljfpy6SkBHESZNoAT1_pur6RT3tb-Xk_js-KrpnQ7kvQqYSK2o2Iwzm1TyjviN2_q56sIuXEIsZhb2GXYOg7CsoVokqu1y0rtKbYUviyrJrWkB-3j7ys2xcHbUv1bN0f5ON-1_cJjtRjStSXQtAtrQhzwAIhWsfX1BALqK5ASH_0qsL6QC5lYQH_gyHqn2lJUZxGrGBUmAm6pjD_YM0aa-JZ_7v7xCv2New5S1wvC67Jpo8DDcFzOTTXZDN1DkmZxF2wMxbMIVTtJTnH47ehFH6VuEabDpQhYYYHD_RqswcWNiOfydknCC0pCIQQ8Pdyx2RjIgP
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:21P6oHR57XrDeGxcvuHEnD0PUfhnA6tQEojR9TdJj7Qx6ScZV30aiZd3WPArTsTOQmgDfbMzu8RRhTaUfqf33kcVESahqTVja3t6C34gdYrQs_pV6X0HoEtF4FtPJw0TgomxZ3x21cNEq7163E3oDsPSuTvllSAdd_bMjMlqmBlbl6Yi01mJ6m-TDGdyXMTNuMOKW6A5K7wl8kZlbRsKX1uHZxzHCC4n9Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4Vts_QI0QqWr9CQuEsBPUMT1zSgdvCGidA82udf_9yoQEjZDtacFMDMsaJu7r-IIrzaA9HlWLADOP10yVJpdi2i2e4B5hlqIYClJvW1m6sI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kr7lGSkH0PiA4JAzju69qdS1eXZFCHCk2s3PQ4ybjBYjCr5F2i0qyHrXXV3bHsel6B4wL-wkavPQBVSjojCzJGPc4SBCakz-JT1SRxzMQBNCQc_suNdHXMRe4ZM2ui8Z0I5rlZGbQk9TQ99GF1uOSEgztLaZcLVddnEQuWsMf6wrJtr3GlyAgKf0IUD5OZI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:K5JAm6f5Bq0L4Xv23pRwiP54keEYIzOCQ7JhzeGR-pax5CMLY8m5DEhB9Jg6a_4DR40cGg6TjM0GaCZamc3qTP1SpeU
+L1:a80f3874:Wyf1vSfeTW_dOpefgYIcrVoWOJQllwgf6BPniiUxOP_Q
+L1:a80f3874:CrQq3pCFTr1l5Y6q6wwvJZ9YJBxfcmeDFOyqUBAwuRPv7Mzj9m-97vJjCKg1wyv3fGVPbcHoLMaPN33Jwk3QGAl76UZnfOX2xlIEvvnadIj-sexEIg
+L1:a80f3874:YsBrTkCYr2XujcaGa3HwAVUjt1auyAksjZXdIvbLXyurw1XGHVZRsKSmQGCLAIX67AfEzu5rKEuI35fxId6cSI5tkekxNvnFNsPXqa5vrJzJsdSip7M94MDtyc7xfQ
+L1:a80f3874:59wVc0f6ZucopHk2-KYHpozHj7lHb96wjlSfZ5dhjyy1Yo4uNBvOdP-VF_1EWgYdCp872ilOUFEHESWyqn_JdhSqO3g3XA
+L1:a80f3874:UybqYNdjV5uk5IbkONywhdTCVU8XbICFfbevba7oqh4K4LAz2O_ipDpyPLOomjprRC8SpMsoL0K9MGLPkJ5jgE-t2uqmbl4kQk7J
+L1:a80f3874:GpdPodqiYfFvB0WpjchjgDYr69yKO_BANpphRj2YgJu25LK976OjhqjWwKv03Li9u7Jq3wWdDIM2tGC06NfBPu9CY3FUQjvtV8mYfbZJvAAsiFl0MFY
+L1:a80f3874:qq6ies-3iYTI8bluMglncyX5GjXrLdEsXZn_s_GHO_LJM0ZNAFhj95-caeLVa2mSnGQiFfs2ll8HSjTImXm0PvqQ2grAZMyWFMq-naCsqA
+L1:a80f3874:CGBsEM-jV8T9QPzd_4HnSxPojnczU9RMI6-f2Ytev9E1BH4_vBR09KuOOBdTGcSVK9Lb1fgHPU6by_lu1SK3ldaoxCUtOp3vBk32hmm7UpAPERX9DNsnzlv1nQ
+L1:a80f3874:A0IQduMhoQVN6FhledcK3_4h6f0lR5BaIS6VwwskkIWjb3xFQcSRVqsKcBg6EJFzMVrd9cFdUBh0tbG_ODfOsBOPIzEDqj5L
+L1:a80f3874:uxJAxpE0u9GJl52ntUQ4MhHqFhH1IIqC9vWuHFuSgUyWQHF4E0BSasSMbIOeMnBVtd60ucQK8mFG0ay-JNPOjZlmHkiISkYrPKBwHBF-tBLpFjlBqu8LW28
+L1:a80f3874:mi71qBDzlqLyofHRaH2bGDa6ZCvko0kBM-7P-a-KoakodRskKfcwJif5qCnn7wxFrHyY2IftejHSHICo5pK8-vBEgADiDS3KZFgIm6VhKc4V_ZD4AAeM6FIt4Q
+L1:a80f3874:utxH24tWr6I-b1pS4W6uTbOK_-wr2LIxX2ywjVJ6yG_lO8d6YE3Jwfhj4cWebW-n5Z47SZ6Y_QAOw-tXJ8lwFc1LusyOIPD-33m5yYq8yV69dg
+L1:a80f3874:fmAdwdhu6me9zP1WQTVojakV4fM52VH_xVzxwngioLW19vQq1SUDdig2MzkH9YOS2rTAdxnpAqARP4T3zwcd80UOpiBcjCNR7R3IrJT4iG0yRA
+L1:a80f3874:bKQEt9hLGqK19IaTRPLJ2y7qwO3yoUCnftx0iBu_28AdPYTwtjIgPxbUsEAK4laxEF0f_ZWx6P70FhkTqhq6RzTFubTZ5JpQk4k38K3byvtgxT6QRA8l4lQTzClHjN8
+L1:a80f3874:p99W7hE1XKeEEjClYVZvOtLGYCNZ-ANu095MebVGYwL3yNOsVtInGD9j1y-1htH3Ai4fEDqbeRGzS7VQUi8o8XP-2_fix0s
+L1:a80f3874:xMeCF18pqfweXdocX2gT7GG2zPCRlurmMKRxQZN3M3TJgdSagTdlwsJtqPNs63YHplIWDe-k8J0fdXzrNVv2oeCMeysJeQ9RNxrNIDwcQln_8gp_VlJkPAiW0BBEWw
+L1:a80f3874:8zu4Un1OaG-plbEE-xy6Gaa-Qea_facu3JZAyvL3hd7D0n-eGbX9cq5wsCL9DyNXd6huNkH85pkjzxR9I5JVDAZVedlI-f0jK1uFNaCGmR0sqEG5RJGn35svqRFzNqQ
+L1:a80f3874:OXNYHZzNpMRh5b_LOuwMKPyZUhtSK6udLIy3v8OYMgFN8Ao1zQWrLG4ooZGbJBiv1REi9xHq5zRx-978yjeTbbA9Vhx9madFQ7vrB5mnwJasPU0o
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MqG3Ffms3tcnzF-QFpGxdgWdjPpnFGMQjdL1kFNoIX_ckkEVQ7j9MUU1WB9fy4iAK4X46eqyxgZD9_yMn6MQcUFB4LOWa9RTOZLPgn2OArZd3KHl6KVJw5dhArnfGC2JwuB3enzFUw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wd8xSChV5jF-d2QOn9-BLixwzfGWt1OBr03R4SzwEqsW6huESeICMJ2AG2ShjzrLIIH2LVTq_Vuz77JQDd3r0qwmQtCHgnvwxMJtiYtO4iBQlw_032IBbn9J2c67XtYn1N070pTI__1BLION5OHpzRq3zlokLHRh1qp2W3v6zHFx_bLPQaUpQz4irduB2V3Qw3RYILmXrllH75wL-tbxVUOixciX
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NXi-dxD_bRHzcBLp3agMI7d5oPEXhIVf4rl9fzMnXM4TMx_mORpOjC7jgGiGS5TmxveqoTZ9hYrB
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:khA1nU9VQAoZHJyvRNx4T89eYRaBcq7pJgg6bhm0YkNVdqutda4vRj4QkrDFpfbcqBUfZd85EFGxMBXmWXb9-Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RI5ctKC13YuOY8eW3XUfkbPo1tyMT7OfxU0exQla4zDLswT4sfxRXjjl3aiFpbbXPHU5lGKZ7qf3gYL1aPgjrndTcq2g_OZRSw7PrXGLD5htxz9_8elYqGF6TdjQSYU3BufWDMbGBlzk1PhXEr7MGvFOOowY7_7LJXmWyXqVVsYZq6KfNf_1aohu3F3k_zEO0fr9OqHZpgKzWKkyplwku9WCeodrq_lbBk6e-U7IjLK12d5CUzZgxDoyvBEiPl_PUikRCZHVxNTA06jZbdbwU_D-bba6zcRMfNVmVYB3xRE2RPZ-NXBsBij0cL2ECOPO7lmS8HDMa_fYambuKAr_nJR5Y725COxjiK454BA_-wEAyP88wpR6sR-B2I7yCQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nSsikGGUSDP_HN-AfV2vVbhTatHjBKwBtLjlxCh2TmPo4QL5gMhYDEzTJgQYjz8nyh3LGzwx8wCAE5U0j2DBSFjNjlHtaja1YSuGBFnVldUza5utIvqza6X49hAQvpaQDOYFyLwHaSIwphblKJbzAL8vKf5vR4SHmuJrC0RPqh04TMUt-L-_pTpB7rGyKr9tLm7fnR85BGQQ1TnqvCWxJHq78GXnZP3ML16YSXcUUC0rVYeDsSotggS-y9WFKaBfqDLbcwLogInIiZst_Sd0ErOXtlUmo2bVn16r86QcE9vinskbTTKuyCrVvRQmRtrywhmazkWe-y7ySnqS-cKy_FwXsB_E0rmZ8GUybkpbeKeyk2wKCD_aC2ePRWNJlJYHRkVF13HXCYUQjg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:u4-M_PTMDwJUKrf8-qXZ2L4-j-2ATC0lXQEjbjnJeMv-IqXrsRBmeSalO3P05IUIREcAhJeYll7qXf7Mm8KpKIy6QMCalBxSLYXTVnxANyhOZIHh4-lsZSrixVCF5VFMGu5DUXVofAuB5q2NGvYs6buUkSoHuCJ7_F589PgFMzCyYn9oiqH0vTqGCdlEQrFGMWPMarl79zvaoMnT33ypsKbqXfP2p-VWXwI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IxVrBWgZnzVNfdvKGb3hNbzZ8mJWZcQ1rRddPiEl4Y1E9hNcG0R65IoLoO-GqZb1fu6F_PkwmKzLkienhjd5_F8LfiIpkkzBxJiEW9sgS6Ywm48
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:x5NjKkFT8GI_3x7msf03CFaNAUISAFsRRIFdg2PGEuu6pmYjV0T53nakafHRb7FyXoeoUpc2Gg7uVYHcQigSe8CLX2PfQcjVppQkQ0UlRlZkBZ9isi-6KGQyX_Z1Qo_mYDKunUK64lT3W-d-pQZ_yIRQD3LfC1nAiVaTzBcDu95zAZGQPdVLBZBAp4HMU7DiJfEkKxtt_7KZ9z1PgkKMKiWv_Ml-1GY0fYOzm2P0WmLLSuYsTaYHbWQr5petiRAFtti6MJU6W5wdG6LUhssZKQMr7LE4qqvaGDmTNwHNFSWS3Zn2Wny0nlmdPfjNvJvhwDesn0ZFl7Sqh4ywW5fzXBCc5fDVCVS2kk-C
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xvTudytGayCBh_32TWedkTRxtcCfdPK5OxXdmPCQefhnPj1hDsFa0DUJYSY-Xl0SkEqPVi9IqC3oXCEzu0SfEPPmmaAa1kZFtQ9va1SD8OFXcBiwhnbvQSDyIVn9MUoowJfmj8urcUihW3MdDo2g9I2v2_UNCNZRY3ByMCorFdutJUtoXn0vOrezAZkXyotvZya4csOJmZM3ARRoJSI-HCpzYxp987pIYsRbCa_8Z0en7D3XqGmTs2VJ6rl4uitYL5PlZ_bo5qYHDxIoZnv2YLx1aiFm6t3ne41fSRz1a7A5r7cBak9UMp8OhTdhr22IyRUS1KbgvuqeZ6l2U_gfoD4U81wkKrZybWO1HhTFZglsGkeD7MThqjgmPWVvU1IzsMwzH1NRwQyDJGYaB5UGDKP-qKd7vC__T98puq73nviOIo9vFRSG-opxTNMwcMwZ0AHl4AvMJmMEX7nehwDXG7ntPpzNRxYPPeEGqw_RLWkrHmHpFRH-rgocCU2QHNNYkKGXI2rWkM1WujSzUOkjvWYVtRgAthLOHRMU4EbjdaQVwMHR3r_eO23PUpJRH7jGxef45xA5tYpgzRMTUMntqXcpwQpwqRe9W2LqD8_CqgZpC5zV7MnSGHQnpPudInA_K5y4bjw8ff2HyyCm6lyg4EvD7eiDcL5Lf-uoN2oEV4B2uEsnY_3dgmNttxvqMSjQpRvW_8EtprlAFPZcmQqO2z7wn1HnEPmFoBhJun4iZ5XlhRunXcaIFLIWCtk7UbO7tT7-1q5bdZZlnFE_NS0VB9_GRica0F_dOgixLwh3CkrdESTYOcXTZtqxGoLR688lJjp2qDRXHGlll3OjJtERPMPWtLaJWZRjZIWiFBhs5lEp7C4uz5qw036gLQPR99ySibW81e4WIsAGCrsizVeEVdwM7PiHkmHiR5suUcR4HGCHyEqGUzckq9Zthz7c_XjBtcB10T9l6Hpu
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Tho4eBsCHCZEWh6skI-pdO3R1-oWsg4vnn369mWkPLIETCCoW_u3W6HQnz9rPfh0DIfOLLef7AVhUimCuiwxx9ryaMEM1mk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:M15lr46sFL6Izj6zfuezjlp8LpGA8hPRCOipbr88SnGX_ilv3uVtjdl8P8bRtDysQGtv3QduMZEX2HkNE4H18yvLvwcwTcPhL0P09SVAgRRziabGc8btjVjpsKmkZoNyXHkL8ZD7NvQp3gSvw_5QhAaIrLmHZ57rFx1R_QhoGnd6uf4rRMfCh1cPUQCLsgwYbnyyAdPOnO8VyzW6VmNMPpA8CvrrtcXVmlfi0nBCLq--Snb8YxXJ3ikjq9QtyxY93hCOJ5FWWvMiO2ffJL3q7bLvueuDstMsBjIWTSztYEpLnSm75JOShL8lzo40ZK6hndZ2BbqBztB7N2tbYzqHJVcbsKd2naC9t9rhTFQybIRJqdplNFuRN64H8M9K1jwW_y5N7UPQtEiBLBXqTXe_tImqxIcA7AnCrsdWpgsPlERqlLh-jTriiNqhoTbBrztTP2w34ia3BeERhw3gMxiCZbuDzET7nNJcUl3tNX6WHb8FOxSbY62FJjzsvsAN43_JWYQsdZ130COiZEbGWll8xi7GBTuK-O1Jeu5UwW0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dtdXalNaoROt8CEMTK_8q07yBuNmWc2pD0wZicn28wCVaS6UgoCVR8EA8LjQNw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:J7IBmPbkLbLKxIp5afqNwMLof3uC3vgZ3WOdbtgFb1jLtkDmjYAve2It63gTjMQfdS-LXWmIuSNXfcVaMzEx_ciZJjtwS8pK6bJIEB9aNUdqrHGHMgnt2ZblRdknBcLJR4rLwhQ44VdgvBZEoYj19zBjIyRwSvbCoUEmciR_K5Dcw62FCH9dpBftcefwFpuPtVudLp6bM12Vij9qt9cDeW9kmJQKdrJPWtb_2nddeAJYv-uvF-HPGRY4AkuDWZDGxmDvCOUjph5KzMrRsYtXLAe646F1AbOlGPkdYhEMh8W1RTKQx11dyYdheBSkpHiHbEZcg5ERLMhcp6PPDLs3XAzVsNoTwhXG0jlJf7BTXLtdxGIzvba3qy23vLfXidqcAS4nSryqvaSwkSyOi0xnYcvFPDlKOIf9iJtElVpXflz3QkDb_PhjazFzVyvHP8edr-42Qn9-Pxu3H5TNFgal33Chi8Vy93RndZ-3jj3ten38WI5Aoig-Shgz_WGPAVi7TAuU9d78SBMyzGsORf0c2P2_2s79lp_yJjpZvzl3r2d_1nOYg-h8Jlbl7q7urp39GashVF0c0KQM63YH5C148rvvyozZ_ob1QGn9dBFC2zeudLi6AtUWVrCtfud20B59wIHZpcUIf1uirgAx9v_RnPQV7IJYorLTFVZsbC4VKLeUNk-pn0CiztklsAT4o_ypHsGU1IsCXXMaWcQQLkp0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-cau_52v3lCQZLQs0nkvlotocvfGQ-E7PJX9jr42lKw4VVQwdg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OS9rOoms146ytsTolxfB8UcQs0ULPZPDWLiW6zgHjEykrB6qob5qjquQRTU8yhS8qSuqS0Qcou2u82YHMjauR8Qs0eZUUwBKUpMZXQuFqgG1Gr90T61JH2KqivGdSVMXmzvMLB3iDc9Kqce6GyDwncH6rVs4xKFzpBPtXrxDEugBE9hqqOgOEKX32RvL8S2_MrJwupUSwsU60c2MAXdri7RNGLlB_qB0ej2svch04wlD2n87biqTiezwB5Nc7aUZn7KYTS7YtrB-SfzlTrKGMteIm0hLUHY37-FsIL0SOeHjz058dC8POpMMQ1NWceN8yeEjGbt-rw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:INDi9xoaWQS4dT0vZzaDYWON6Xw4buv_55wVXHx3OA_OAx0XlvR9KLjlHTbJ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kOXh4hsQwGoYdJAUgBT9Ebj2hVXqoSu4KDIZ1ZDe06R56YHtDvIxXCoKVQv88mpquYDp80m7lBDXDUU-3AyBkbzPrQzxT2Gt94eAJsXe_UIucYVA1ELeI8WQTIrFWs8rdUHb-4YESWONIaM_OZgb75_1-ud1EM9vpmFofOXjBqPMxTJK6Ypy7RZAsiSh_T75-jReXZmPCCKmdgLACSkjnknybrYage1ZJXDfzR1YvLRQoOcJABpCFcka3u79wYkXS_QXC7hw0k3--pJNMbTO4d-NdSxhzTLIF4-8gyR8uFWIrq4kIxy5tw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:60AOEVSBO6B2kFq6-WMwEsklrJeuMrXMMq7HHRYYstjQZGdkKF-S4eUVB-TJoWkAiYhbTEtTGyZ3J2SeJm-uTmgrEMaN1vM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HdS6vIXYc8zzysu-8530EK0bezeDtrAA9nXDPI7KSpXtoLE608DGC9iAj56BoEZ7IPHSwEBZSAiDIeIf6eWquDNCXnnPxkp3bwd9f_pQkvpQxM785A3Fvg4HFx9QX0aAwDTeL2sJ6qR-F3XMYYrXwpwm6NLLkT52orUhXaIZRAvEvNy4kf3AAfUmcUmcz345krN1J4UWWreSAFtbrgybsaCn2sxquDyQDDhgReJ3b1YswXrihS-hQMwV_N-VxbxkCNFj710PMUQTQl_CUjNsnhhx_0caRuQOZyYUgcfCeInW1WpEj1XJfHOJD0-Pkn_F44fUGGKu-dgJYl8E6r54rXP3dmLRG0Ekew8teCH81yyvZoIOwJ3-5V8z2fruHs4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:g8lve-3_l1umfDrNtJ4RBmqIlSzLj424RmmawqdeLl0BtgJklQPjB0-ZtwRxYTQSXkTLWb8bqe53i1y1EH0n6LsbkY4tqoE5vf1poe-V
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WKy4b-jEFa4coMltRvvcAVmNqchhsnKeq0a-lvZ7CDxYOv-cIn9AZloH63xaZVpw
+L1:a80f3874:Wyf1vSfeTW_dOpefgYIcrVoWOJQllwgf6BPniiUxOP_Q
+L1:a80f3874:4HdMBI0M4Vgr2OJJy7rfFLtnhek3DWzEDbysoBlWtLYVW-tOo0b8we2o9kRA-bnPZJagPdqziaqFo403-dYqTHZWMQ
+L1:a80f3874:jZmh_aLddaOYXj9-jv8t1TPx7MoMOQAhfr-vEtsal0loO9Z2Bj--b417-0QgdBbGoBFZj3W0bsgOmmoucAWGrl32jR7jIh1pxvKLUM_F_A
+L1:a80f3874:emSqB2V7QK6ji-cgNQcFT-K4_tsV5x16_0opJ0XYundrsw1H_iq1tSPOrDQOAYRHIspB3BwOi22Y26Kt-TN-GXn9vJK8htQKBO4fStZDsV3-WfRQE_A-WmQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JaJUiOGCIBPfYFcm_hgoarEYuoUbOQC54DynNNZDF7dWhRFW2TGNvm2nCRrTMoIQ0XwIVYCYxw8EVWaWMz79Ev1Dc6b8XuRU78pWcqp2HqZQwx0h5SsLBurAw4110PAUliUX7mOfggdvDsdYKzqu8Lu63UIN9OwUPGVpCWK-R72l6iIDl0qlB_WcT0i5nqCQfUPMCMm7olxa5REuWXIRXPgbR_Cp3ysOaXHV4A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0sQrh3rmp_7bSsZM3buCsqEXbOaEbKAMontRTn3mPZJBKOG9gSXrXjv3F4zjZGcweK-0C7CtqThtlRAgwmbe8NFtCNT59Npgu2IgP9tLD03B1P6EQY-2X7FmmpWNVVtQRPhqwKsQNtGANWdm9o5MOUCAtG7BT3BbIitUxDfGEvZCTyh07Qyi80S39MP8aksmtZPx-rapzGy30Fg29N4izWrJrbG-q9nKDatL5rG4aSx51Dz-3gmNOqL9iDDVxkq_FUkd-wSypitFOmzQ9HiVKgbwkSqsBFRGCC0tuAiQFk-fde5EwYk4zbRioZs-1V-K7Ic1Ce6-5DpJ624aYNSjL4ttjEg9y7b4YqzLFEKESypUrw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CItNkHckmtSCjkiqui2iwOo7eKQF6HNWYJfOFgq_k_h_bVyVAxvnGRdyTxuKZsggCLygWxbbcDrzXIYMy1KxI30YcCmd5rq8yWSP74JzpKK66NUOZ_XBVYo7Qd3037mVIsH69Wy0UxgqF8pnFFvyTX2qmHtUShA-YlutvqJjVdJHbqOTriTz1QyAAyVa-oZ-Th4ivdshpAWG8Mw2nMlIxnwEeyXZw3I7e7VfV4sUemeOvcqtQmgZVEcUpvzcRXuNPsNnwECHFq-BGW9jbIv01LgiZ6Yt_9oQUyCaR4Kmwopfz9k_m5yWA2oQXlL_9RnGKrJEhK5-wxeGUQwPI5amCNV5Fc5R7USYKxKeJv7iamcvu6MiaA3_fbhl3AI32ex-Sn82_Iv7wz_hztLAHdlLkuhsfLOJEltnZVRazls1Yhkyalld2X4e26Gp_BF-OYO1ClG0g7VdDhK7pPWcu0wTSTIPpX7-hy6f4grfNCWFywSj_cZxgHuJPifmcBTkHHfCZzWJ4M-1N0tGA2fcTfkgJYsFQeNk-c-gr3TvtnKHngSTkkvA03Panur86vPnEEmumjwUET1HvpC9OYt1RzhoIrAKL4ypIE9iNUmLMBW0jxbeiAzOd6dmRAS9JOHBpw8C7VsrfaGND3LFQLo3he1XG6uU4atHg3TxPILW3jZFEqrD1VVhdST7MOGr2WL_8rXnuJWsbb2zQtxP6uTLTp-e4S_VThP8Pc95qHy3AEYgvK9k1gYDuU4wrE95u07hnJmwMecLksZwErcpUmvrm1lryyGC_0SnwsBXQAY_NWLQ0Kf_Whs_mLrXSLihcXUj0EcL6v4GnVRLr-gZBcI88RuwqRQUO-XwGyIyqFlOGR4z607K7OuBEzZASOKmoYSOCBOqWvZPm3UG2OzUyMm7MB3Z9a-tbiFWHb_DhVuWp0-3EyNUTlnptxtwiaAaDsZirqFUvR9HF4xMn2axIxBn7O0nuCwhnxhIQjVBMv10FQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZJyguuWKmD23z50TbpF8J_Q2hPWDd6YarNxTLuM9hfn8BUKMtHBGU2WPeSCtazfE0DEDn_K4AF5s9XAouNburYWQ6-wNs3AXjvY5MFXUKjQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Tj1pMnG2vrgvxqyDwgUEgqavHEsl_kYu3wrvwocO71YMMIvbQZ-PweddOmccpb6feKrXaYDmdvDOP1FwAnfhpW6Xec1LYW13sK_Wcl4RSB2cILN6HEkLG5rg44gbE4cxnMflp18nTSjVtOzRZvb-Q13FYRqGIgjpUo52XNL2VxEDqHs7xBSOG1aEh8khwXM4W647cfrbZsN18DW6oXbQTvCVoOfCkfW7yD373ulKlb4nLm2Y1ljG1Fe5Uu5JMYASr-aEngIcm7ulbzXy8Wn94-xeQZ4JYyAczDZOy32PraYTGHrNRUJUOZxm9PEsAKK1lQHM9A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_PCVxrQldosjmMbkeswcMOH3X4rRdu0DO_p_muOGfnqxK5F4fzUVlLAQAduykb39kh-OrRrElnNU36LAz6fyRqw7OtHA0qYzpAj9VyYI8_vedTk8J_8_Y2dRjHz20sWsXnpyBx6t1m7YZ3vsLES6JQSSlfYrqZzH2svfAVFtzD2wAo9skbTCoMj7EKAd3yEplWWlE5MzmfX8osUuuLe2AQjgyI2nwYpvYG_gUS-fx8rkPhq4AUhq2Ghhdm4nESB1sdql07SDqAUvNyIKmwfzA7Yrs1CwNS0RUQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2C6Pat14kiBqPBLYI5IXzcAgaawsbYs52fMQ9EuYOlhCd7Ll8nstiMtmlbJyvDx45U15AKhKjhS0wDzwWKTDKHjz6GBvRCAxqw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-jPhBkYABGa76NdqLQPLJ9ri_ulu-07vmnPo-3srCJLAwOiFteX3zsSNdNA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NGlCx4Peiux6J6wyaTbj3oZ9Um-xWOcb4G_2wQ2kcDKn9_A
+L1:a80f3874:2xfvyju0EWR3HBkvB7gfB9XCgSKAPe94o04tXmDPZZdGOpk
+L1:a80f3874:UIGMgyNknvbywQG9OOJS3bGShOuztwGThAXzmSsORI03L02QXbQ9yMEFwsICVFgd9ZZihTPMzJhxKPxtlWlo4-BjygPwkyny_Wy7
+L1:a80f3874:G8p_tebqZsoHGWrMB6runkCN_wuduH-2jsWnFOxVTtWDwrhVNn2jfGXasp83-jGjOH9VJsggCahi
+L1:a80f3874:ueeJHgInGKZ4cO24JeMGeziH0QZFvpljMBGr5UmM39EX9v_yVpZ5ABWOZP69qYQDOzg7IvAOkvY1uu68sE3rW8AM6_56CY0tkKEfrjXU3aQ-vVC_Reqholo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9bNHFJd1zPSammfQmwQjirs8cZknL4qLLLsjxyoUb1J80j5Rv3MP-10o4aRaKLkViAv_c4E1YzWCkFYESNzew48oNt90DDB9-fdIyhzH78Rxy_s7O4qIjuFhwn3mdXPAKk7sqyUEV7zWGAzrMx8Jabb7ylR04fhoWp8jCZuANrbE3BhZGhTB2t6zYR_UkBm1ZrQlWMBfxwP6nCEHQC6y3yBnkrZaR91Fe2o2BrsjiP037L_5z4XMJBPpqxRWOufdEAi2xcpnNG4YFjqqoj1HEac4T7-boYE9P3-mpwloDpUc4CXdb5z7eidir0-AmqrpyrIvBuQg-ATTfL7qSZP-7cm9sOnL3MNK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VdHlDUqjoo2z_NbTVJkesZED1O1_0PA16-Mb82DzlHdCcB9nPfVCCchgfm9HX5BJh_6ofiIxTdsS4WJE9kCBhxDmqKXmky158j205USpv2NouHq-x6FTp3TS7S0B3Cv0rMN-tfbjuYfXGaGBpU0_rbXK34FUrQLDrGuUfjOLphkQFE7sTvYgL3tMgWp7zo474Zzy47U1xp3IronkCwX6OQJc6GGmhz6TyNwwpiOV7uJP8edTxSRuCMTw7n5c59b0Yl6u0xncxTOKf9f2J9Jy5hAxod_Fw9Nnj76Bvp7NEYK0CZ8kxfrNea40Kg-To8dHUvrl60cRcfHi-GGkor2AUoE4hRi9psKON-7ehUPogwv7E7iADx3Z7XgrIN2Kd03c-5MV53b-9voi-SB144whN7LGhNhiRM6EU9xXDwHoIQRwv7hPJAUtRkXv1YhvZrC8c7h4HVEsJkcmAd7yWhYtm94PNZCWxb2CzTvhX_ZMi7wSU8O2pVGbI--yOhW9nPD6RfxeCH2YWZgjTrCTc5qqvDi-kH7a0FwapX5OTYd8D5GIPszgtsPPydsGJYVR3-bkBUcqF6YGOjKhcHJG2g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RZblZ6NXv-iG-pGCoJhETLkxxsCMfCJB3kxyfgzxGIkKiPNw3KqN5rOalRppdwSguee7rat7mlpPSqJfUu_gRIdnd-3anuMWCoyD3WQzn0Wda1xaSt3s0s0BYRWZPzF0gzDK1xl3Uj1n3p9RKjz7NYyQ-jPzSn4uccWRA3KZRg8xLBjbIfOfywLn22X0m4ahnDrEwc3_aEYoYaEyYcB-tdwmqesJO5WvrGTCZ75x5x9FNLcUgk1JDyw_8D4QhzsslgKMe4KBc3E1q_Gq-EkXPftK4Zmz55SYYqoK5VYlR1dD-D_9yX_Dc2hT00E5jKgckRmMAE2UIYQx3qZoAGzH35LYUTUWtjocgxbMNJaMB8pDDsAfGu1p9PKwwFCYo3fp9XMvIbrSejzri0i3wgnzOC49BAOgnMh2di6aIabroKzP55jOzYTu1VQtOJT_Zwj0ODie1jooLJ6mB8rbcVy5WxW21YYZTMylG3LacyXtmhVa9zrmqmKQ3vntDgiiw7E76QwO3UN20ytEsJYndexqgf9NAXK_urSPm_wwoQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JlZh8udZCme_cvY4Kg_cUt9XFxbDO0pX-UH578CXIwuAi_B6TTWSf-35YMavUh_9um4s8XwcwVeh-Yqkd02g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7xfmBxFeWJ7sppOur6Y7-XN6T-tJqHLsvEy8uG5usQc82M8HETVdIP0SQWmoF0T3jP6UAphOgtyQ7phwpGpCTsVLUI5rV07ri55PudDf6_RS_qIrmQVtRRA9Piyphj83D4XdE3iWoDkZL6V9GPr2K7pvahb5Um82XZdANACaCtXCLVkcW-PtJyYCaDVCg7qaVCgJ9_C9FN_o6nq8bgsKmDPmA_y
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ATTEjgr4lDQEa-LY0ZX3ttglKoAnrzbWc9XjD9ghwnHW46fCrZUKZTMtBqcBleEMTUBOpdc7S4VLLQaDLi8OeFPYNId82ovGQbgBy4wR0slykurJ2J__RD0WrUZDUt0sY0T9MLB7934zYQ7O-Fhtp0rlPdgKM96ww0TAgNl0KmJqpu_9dE9Ggo_KjamUkxqUE5mlepQ5jJVrXCrM7tmcX74mwGz93TSK1IWdaqkPGIloKZWcAn1c81SlONdI9BcRsg0zLXPZ3Aom44BIYjbUwQP2bQRgoKzJXD9zmAzr0GAIa3ZxWHaseMRnnbSIf69t32eWloHJZKOCK3xmUhBjUWDaFAXz71ndVjpgeJ3UIHXIq-d3an7pPwvX4_xPpuLnIiW7fkYGxK26pX1iAvdqwuk6K-pKlINAMlSv7gwIrjgkuS3_yOi8IXRmdUMAaW7Va5znndP55tbG68wbhSalQKnZNvEcsBnlwRfMO3ufhRcvGKAZ6RKIIPk2ya1LVVHrRHmM6sUyvdBxamvZyGwbbYoajVwu-59TOQ_tJ6umJJWk-uyOmTK01G9uKTwDBaSBW7TtyBneR6-laPGo5UX2zTmk_srr-IGlcSHH7hOLInrWK4s0KJDduOQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9DyvLLTXFIGANLhExRCjRwNXElo45YeHj9xcXcA3S0xIqjgb2uPxn4f2jxQOhY1a0lk2CRERxfLQtV-OdXO1hEHg3TC2kSODKNXNkhudJI8rC5cC_K3PUMGhTj_RPsQNvaAQ15gGXMY-3qa2DoeUvnSb4D8dpgSNhUidvXCvd3CnJkwKIzOpc3uqwgiub-WcUj5OgRl8PoN06d-JTm2GEUau9Vd-tOFEd2H_kq_gvi9dOs2RvbxMJ5o8P0U-0ts3z0hCkYY9qdFT-MnWiX2TN6kZFjO_1wPnNzTwh_xfelEuiFOsDSjs3cLHXAz0sFz9fE5yRpmR9fpll0EuuHcalytv9Q5tvau6SbM2rjTuk2S9bym4-CDJHZG7uUcgpI5Lxy_VkQXQKwo4R_pB2R6r4LKOPQGZd9U-2DKIuI6PIE4lZEdpJnifv5eBipkhyi3Tcymt8kvlVQMpXlSPhz7_wMYLUdjVZm2bqumY5xmx_sZrMhNoLPtvqUDZGb3XObjeenO2d9wuRErKlqiJgEHpTLqQ3JYWuJlLHFD1KZmjXZMCQQWhi_etPfk-2beO7rEqBSg02D_drKGBkDZgmA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ApNMFDyisnS7bn-92o9hpWONXRqB6U8fSpmTKFuGMzFTebs1QT9_bcXogh2Ty-8fnu4Kt5VqhBCwp6g-kkxiMpjwCnnywRZB8xyktZMOgmlnI-biLjL-HwxjpYErCsFc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XjJRRc-62GgPYWz41FJWIbXj-XMVwFKvQfnF-oJGZ60bCl9svWrWbxqu-d_ZGyx7fxFGBCMQO3t_j9-fYvCA-QBvPJK0bAdrJYdtX80wboiDhp1pyeFfYTmVtskkmX94evOgK476L18_1uU1JNN-7ipUlaTF46t9PuZGFoLN3o7xuYKcoZX2Fevt815J5U9KbRSMcGXN-ZTCfc1aVvXQEprR98D_4-KBJd54-IGt6034xGUwPQQRHQanlC-f3-QiZAZHJaZQB86dxtTIsE6Ik3fFUY-VOxnQ3Wxn8d2GGwtnWGQ-539s_5fuyMBAHR2qJVuSaEqfW6rFQQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zpfgC9TmoatU9r8zFEHdKGzGblvBSOdZOVYBnMu8I2DySedJ6fyuNyr3brUNeEbK8dRPF4AMZQsYTlmVrybv9dOEledBagriHev4P5JjTza26ExcQov9rdsBUUQigtYejFDLYcJ7watjr4Wue-Z4IRBrmnxdwBriKBpPONOSJUcRGwxgrJwWeOeGx8MjMdxRrFhKo0E8SUmA6kqYGpK-jPMD--cD8CCillYvi6rwZHgVM7pA2U_UfiQ3JBQncOqWhLZ_VM0T4TlKvDJoEMstRDX255s8nJZwoVIzrwVt0wGWA9BXWzH1tYVSua_8_NuhWp-vZzOcAIY3R8JRVZwwOW6FyMHtDmG1FNKMzqvJU8_6TI4LwA8LJv0P
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YQMoRIveQ7s9wkpaEMGAKkgy_6d9kzbz3PJTrkMrBh0bCSfR_FCYr-NH8cfy3ekyPR4mGUfGIc7Eum6U09u1Aes-8Dpum9ceM06edaHoeR95yWJp208uC553jEarIml7j_G6XhWZIRwQ1Z5QUq4AGaXtFpEetIf6k2lOgRJmjSbQIBxJQSrPI8l-5PIc2YrYomIz6xi8WyHkVOJmBXa_1RMwVsE_I7cjtg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HTt55ogX1MKuZugADtlS6yQ1JziGC5dJUAkoE1jpnv-ajTbAsjct6GO6an5wcc2H2iMh2GWL7BgtHO7sKUEOgcbZMSA-wTJDBvxPqFP7HNbF0cM92ozK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OpM351SCRUNEoXC6kEtnXp8IetLDsGhEcxYOV2jk_KXWrwpFS2teU0Gj5_hELZ9bDWXayl-RN9wZgrhnPVG15cVvpQ44hbDRed4k8GeZqFWeUwdJxI0d0-h_SozYMD_71oGN86mnf3_fNmyrOJMc7O1_hrAQ6TvAmxA4GIK96D4x3sq1t_X9H-MBjCI0giOJmBBlD8_x_ZDmQl8nK7lgL2NnW8at22KZngEBwKHQUWAJIKdAOTFDVaa2DY9JUgRFGGk1sm51xht-4_inV5TTIauJBgB0m-Iwq94Rqn_-QwFVKJKRDlsdP0DcLRGT2f78qPzvkj4k2aXPqAB9lracbX6f8D33TpRdETGuWGWN5nBQnUWk-bSRcwEmA8F5_ESxid-j0UeWNLebN-pzvaQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4zRAR0qFvRlt4Cf8yaCTxfutklKkGfoHyB_ByUL5CcCD3miBATN1CRmqutonU45WsSvcM9sVq8cMy3aCfrmEyaOEC50Uqfjc1l1p_uNC7y7cWh54cswEuwlumw7jpFqB0o94vZ9UrnHJqLvbNkFvXpINzObxu8h7tUBO759P1zlFS3mgUSfifBgKifbrxDBAf8cEE8lcWWyXoVPQkoCVbxXV8QaRmxVLHgJV7RTTGeNNx82NidbhTI7abx2s5bhREiDXZF6jwCNZ1b51DqiW-cNIXwL6w0O-gDfS1Kd-4X_MsauiRXZEpphiORuk4l4lxAn4gLPOMH8WDzwdbO1rrGsHPRG8fv5KAmKr_mznVLDZclJ3lgISlf2-QLU1pMpXXb2vEKcxMrSmSt_W5tSh6AUF__pD4sK1VhZfhtFrOCoxPz5isxTBDQb-t_fCbDw-5ADEK10kes8Xw76U8I-q6lR8nrl3jMOtGhmqnOiq63xoN08-o1hkLLW7lkh86lVI5EsYAduK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:awalTtej8k_R3Pza9W8cGFMmsfne_URvGKrTu77x6ukLZcWQHQMYXZ1OS6aBHB-q6qkgXCmjxpFc7tKgzfuQ_CNMlg1scrtfKxMRoibycoaV07r63YfeKHVK6gIl5q95REQKKLrdilhp5asZzEfjD-9pOFnkzIhpgfHm-N6eufeYKg_u9lQGlkVKPJL3tHRxD5FZtggWvI0cFmCKMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:f1z14tSNBh5otvFNEbajyzWE5dkT8W2ca8IHCKtU7lNohP4d4jhv3q84Pkzx5kV_mRh_5DGogDLGUdLuip4B48BSYDKQiNNDx6R1iPeMVTtkiMi9hmZIzSGOMeWUzcN3cw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:B31HLILbcH9mWvyYiieu1JnBFy-PadhAt6OrJuEQb_m2IuqVRK1-QY5t-AWIxXGaiQSeex225VUFhR4U1DvOTBf3EObtIkW74ZE1ptQYrQK19YaFyotJxjl9_wuGz2IqN8KDZdXK3GVS6kCxBTwblQKaERCFho2RhUb0pUwZt0NIjtMXo-pRHiCP14qyTU7_icjrpWNFaX3Ea2GcYrdTrsH2XicCgzTiS4H8-K9qX93395NVFTywtIx4CIX-QD_Luh7-ypxCu6HF5R7Z1Tr5FfX_SP5qV3-__PuRhL5JNQvD4KaVYOWeIZFFWfzWYMJO-iFXEQ6a0Vp8Lq7ZQB01rmrZ3S6By5x_faAd5HpW00pjXFGkBaSEomrEH92rynEf4WtcvfJM2p7rm_6YOtFDt7gU0dupdkRUfBjVPCe_pYo3pnN1CEgYOWKhcVl2eTjcy4CqG0bbR6p5oPxCTuHZhOk84UDCimqE-gJzOg5mQHonD9szwqEO9k17VYbNfb90ypIgJKzfCO2rdZGo__j-jjZW0A1pI4TJIG_TCY7FFUyPmdDcIVJjmDzvava7dTJsbjO-xhbv7pVtDbGyVolLJMt0CEeZDz02kcMbE_LS_rFlz6n1E7F3F9UgrMsOQdWaC3wwuzBZ2nKKrIX93EC-HGPRjv0sghu47rQFgErEo1mBXI90E1KTYpXZCl5OByaQFrmk0zcE7S05vdgAmijoocdqjDU00OtD4PTymxDhuQKtlRejacif
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:irWJXe2l1eHSPZGxdaOiLwCBjVHkBJQhKKGYdYdYAcDcYlfXz6MuWJbYKw1Oe3Nnj0ji6NpWPKrnY1eBodV1aHU1EI1YhCitItY9p4jsyCM8xSQgNHB7DP6JGvaAiewYba6Vphfrb5lNXnOHOMnAo9I3dMi8UI0pyu10mhTOwOncESvA-dS3BmcaAw8pfn8Vc4-E_IlE5szfCIkxqHcqwDi1ooACVro2uq_qBxARVZi25A56iLF_qys2zNCidV2CJZ8Iv3JnIlHAuetHxRUxkfQzhnHM8cGyuPn1FhimXOgVCDyLa_vtwkHN_NhxK-xYOzIXOlPjQb0Ym6Enrk-qM-XDkA3g3XemOxoUA9oC75rTmo8aq1xsGN8Xsl1mSVjkGGGAxd0qUebWNyuyEWZaD01AIFK-JGUIrliKNiWWjiBbbDwyqNJMuet8mycAQW28uvkbi4Ad4epitVZhOcedOXAZC8q7C_jMy89gwfIJ_yt-fW_FSoG4F3zC-dlDEAJcvREgTUFK5frkiVB0OpaA_4X91xRBRIX8cZDZy1Wll7J-Ew2GM7G65Asitd3HhHR5_VnqMt-7ZoXpW-qQEtjzV-M-jJuf3PD4PjvCBxFxv9XaXQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BY1p7goQ5XJOe97PRExAQXLA9hIHxiOn1x4sAus0lZaxacgL1zO_OVesa96jENQmqLqxnYDwdMW8pmTeRLNFDjFHQUJ52IS-axyydAE3okdOAyrRSVSyLLSGct8OEiLYPNQw-lYCHSt65bQpnZNce7A3_0vm14_K1kLkop5WXRYSWrDM6fnqv8IemK1i0mgy4GRJ5BEGV00gZp_9--aBoNuKxXsODfLtFzE1uReCLdoMOyeYgRHqZeLW4H_Q_IUWyDfrIK-YYKNGRo1R28nAus6QmiUVZe1xNu0BXuZSSTAIBWiXXB5WCIPS74jxaysZi3fEwnwK-LimeKQRYGHIhcpL6X2O1t4ZUH5klmL8OqGSrr4JdTXZ-3wQJTpCXsQsoNP2cDKAjxRJMkBmzq1pzYNxrVso_AGaXZHCUNAP4DhGNUA8sC8FYOlxD_FX-F1YfAAToNf6agZpUSBxLzKCCupIGYeMkrR7YKraZ42kdRpr2Svp4tLbVR7QOdSaeUee0QyON9I45wOQX4TuyKuIeoNFq8PhiW-osenlJyeuMG-1NYFv_9iLD9R7VoVRTLdSLnNKs-VHhQa_XhtrCDDfcOV3d1aDG6Phraumt96hKuifzSgFxKFr0WrXBNwTuxfSnPp0yczIqiOl3EcwYuky
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UX7fGQtnKEGGBive0PpuJvRE35vhAuRO2L2IqA0lSzl7_OcOGHDLjBxER_b44-wNPuLVeL-Zk25fh_K0wwCy1llLoJ3D_NwtHU7eDfBUkMIeOXyRW_8XMqiyZ63ot3gorNqKzYmkiM28HxuLxCYIDEbSDEbjPdScWgXAMp73BQWPJ4PrFEcBO_X8vID4BvnpTSj05qlfAoYUqMJU2Mak6jpYE9XSdzECRU_8Ov5MUZs_sqqpbF-0kt_gE-na-H9x
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6qAosuBPvQYp3VtC0y4xuVZH5I4pNAIUGsKsvzFzmlsqcDTteQ0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:epRDxWYkHCvpM6UQ8QYdnnRc6zw4pJba_uBmaXY78KHb3P6Z7XZkvv5h9guyz5ePAvXZ37JCIz25fTVQSmPHDKvcOVWh7svUcM6gzBDHPAZPNAO33yZPmQJ61YK7yb_HPk5hQ0f636fjiL2ttZRQDoQWhUFCN2JjzvSYAv79TYHSySH_vKLAnkSpQ6hWbkEc4Cim6CGhrL8ksjPlX836ympPNIyx44yfVZuMHVOEE1FUJ4549QnLmOqkuX8MCXXP7CqNL4N8wKEwo4HP6jkI7RtzpIRZTSH66CLf3jOi2z5YbAvQFOxtggMRqgM8nDFp73RLV17Kyhixem-DxRAd
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fVAh5dwMn5oa6u-W31yfOhMy8Goz3rMIfQruVpIfwtzmWiQaYR9Eq5cikwL62yJPlCAhV9aSMfzEp0P026dVm0EmIQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HSOwWb23J3cneSvq_MSApYfg-4gkVBLMwDdclze343rVkqahhmwPlIKBAKSHbKrCtBoogPT4bVpTV4RYtN39vkVmNKaYTILsnEz_BoGM4ejhgJ5WlxdgLnOIHifrPjFOjQ9N5m3DYkgJ_8BV5w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Dfcw0FFshr3E5cABzgcIkAkLXn5m7AKnRXHSXE4OCGE6qSbiqaoQ8ZVdqvimkyhO1iFc4JFco3tDC-y9BUjP_hsTDTIpcx8s31e1oqYfCQBg7-ygb88RUm_GpTJZsY4MISoFgBcfezcpdeC_Glny3QinwvVjJuqdE431piEYDFwaCYhmUe7BtpY0xwn5ysQVQqMOzHNXpz9UjBor01lDaGvAUAkxM0RJXHHOIjh1FRSsl4R2WXclTjtf3T-82B7Zo6U4xE8fkZ0YaINwjxD6DHN2URaFgxdFVc7lk_u8pA7J6_L-orupyHZBFzOy0Jn_Q9acSGn7QkBoFKOvZFBkO6DkTmOw8LmYJTILElb4sOpGE1QpzYFDXrKX29G-vF9lOIlJpyzGUKvZmTEItgettlvD0DoYKIpH5O2y5AWd
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SAOumhVW_W0WLAZNHiLr4ZyH5Mhd8L6qK2DNNYSLQk-kMmiMjuwWiDfExcNrzNuGnoBrdFXK017bofgz-3Fn59dDX5_H7Svnl0huHtLygA9QTwbm56mZbVy6VZVeX0xt5ppF_89EIhCh1EEFGR37EFN8P76-L9BKOsMmuCL3lPm189gNuCWydZCkjEEf8GfOiax7LIxkZoqZ-1uLMdT3b3JeouThOekhkgSvyW8I-ezySIsNo2EczdvAV9mVglDsUN-3DD8DUVUOTLc95ppHNsdmTX25CP9YhRneYZs3PESCPfyPW1Mw033fHyr0ogRq2eMBH_JhepVeA4uZfw2kymWxdSwSfjQzZ71GnPK3R8ziGl6X_YKoQRKGfMu52Rd-zeQYiK4vSlHR3ZheOOOVsAsh7GgeqPVzDAM278sZ6aILVSExhDktK94mthNxbIjEWzbV8BjZLox4m6k
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Yl64oYiUqKBZ6hWceSSYoXQ06AGu6OutULnJuo1z0xfgPtwsZbbUtj67LjMxp_oZ_xSXIHdeJ3wPvdRyMgVLvBsRNib0_JKi7lepXmtf-VQa-o4yvuf6L-X03Bi4GXh0DiSWBBUjZjsVytjLgMiwiAgCxG2YKCIL2QQpVsXsPmkStjK29DUWRJ1Fxd43ACth-OZygEVk83lxA5ESaXfqWcNHRNE58wDm0gdl-ECINFzljjV33oRkjgA2acnoB6SKcf6s97E8VVWtke91CESETnncJZ6bvaCbJO6S_8pOWAI4ZxU3w5oLpBKwZLM7MhFAbCQ0iZdxOee8A43ljVcQccGba2N00kaRqjTWPxI8gJeVFE52dMNIe_nxSRHchXd0Sk2Ls4BIWleXmEMXI0XUasrO07FVCo3k0Gi887t9SqzB5qAJai-YiynTytqhgUuJt0AvGLRicppHnDo99CJcmvLbLCh6bZyEby0Oh24GiXca_FnF_NsewZsPp3zJ4kmUFu_OD5C8-VfsAECWnyYFnPxk0dDiHW9vNGnXjCN2sS3SA-0Od4ci5uNcYyX7XZcUnqfK_240uVp0Bw7Jm32GJvkBGANtNkSC3YE1SD9YL-KsXiGqlK-sYUPwmxMrxGYPqsMo1-7KUg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4Jq0iDB-YHkSrIR_ahmjig6dV9k9EI8uBSewQ0Ht5zb1xpIPKzxTEfBpWRIaTzMUrLn6akPkWJp5QyPHbeWKxmVPnFYmgpe4aaUvcHl5xNYLEeaTB1jt5RWM20zEZBq2uP7ae8Hjlamcmv_NoCk0szQJOi9v2Uk0qkixWyVAspVWO6lcoPKPDViH87h1lRCgEyGEfA8Wbw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vYpfRsmBWXjc7pCloa_ZxFQfewaHmL3Gdlgzozrah4nO7aDiBNA7W_DsmyAXBhAngpjY8mTwoKsUC7AuwSUVTD4WM8Vw6RXB4wBBm7HfkFvmH23q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ic4gvDl_OUBhUFfMn-Xvk269ygN6qqDRXKGwUCDjLnfULmWlOlpSFOqRgZyNGh2WTYew2UR6exyLureNZzeKcVLBNgzEDTsGjXW3yq-l_CSH_69sxT-lhfSFC8VaBR5SFwRdys_BXUacPL7_Nu_pgndXGIRN_wj-I4eF8L_Rmmow7QjbxM5Lvkfgou3R1C5aWnJUtmPD1aRxvgsVIMabiEtoAzXZ24X8GQj1LOgBUSa3iqezi8Z1T70dfxZqqoIFp7k
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aP1OEadC0ik_p9YrrV9tgoiInDr4GQ_3efv1TdrHLlkPgZtMt_0XC7lOJDOknkNd18XuWpYdYhdPAuIB3atX1Cs1ayF8xqCLjoedmGes9AT2kg6wbdIF5qbH3IW3vZDy5sLC
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:n5qXPlvuvX_MAjR25wtYbfXN02M_hGC82pyxLN-lkZoyWbSO9u7dHzdPiR5X5Fj3m_TgFYMVffThM-i-Gm6zo0uKJqEShUGSx0xRn7xwz2l8FgFDnyqAcmkGRs1w-PbFfBB4LKSdSs7wiPLLR2Hh3DCC4YQy6Z2EInDeHbLKFANRi5c86VbhoUATUNe9EFWGqOm3z1xBIhDldRyFWwWMirtgNDjK8iZu2vZ53FcW2ki5-Gel99hSZwmsEB5f3-pRvogDyssnIj2TdQNCwzLoZD1JCyj9TksyHN3f9u33n2zEUC_T7_cgKWawONFIUxQdTSPGWMZzU1G4Fq5YBtOaSwhHOh4BuYjODoP_DjJJCbmBKyKJmbEwDvhfJVG3rw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AeB76qvPYoEbDxzbWdiyX9pk2INNHr63f7YZfRa_bRppDctG2JdKHDOY3XS42zGnMFWJts4IcZdJjybZROiFUk_GsNf8khmBBTZqMrxCfw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:h-2aOPfcsk1G73KlGJkO1aOv8UoCm2hf90cwxXsUOkBMz2-_4kCd4DQ5p_f8PcZUm2p_TdR6TLn5v_VzvXy4jq_To74fYvxQfSdNysBc30Wu9waSAL4NMuEabRm9MKdsPpW587jnSIWtZ-LjNe2YpxOSxB5CWMtYGrlJk3fg8-OXO4AbGkisnNe25j4W2pvDRdxGatGGEUbUkrXvhlo0QTD4VDGxBm1leW0ApJYYD2oMaa7PE6eW6nGZhPJAZsuaFsNRMzRRCox9cwzmOpylXF23zKgmCJ4JbjzObXglXMFgvR5dl61GPXWh5XnJfq5CSmFr4MCx-hiaPQS2w91ewCkwUzyhRqY7IjL_xX32NfdQ2fAahTcLzfyGHjasDa-snEeBwSPlcm9GuPK2UR9nVwSi7E7Gv1ssg2M0PFPWbBUSX_iu6sXJohOs4SGPx7O-7dKnuJXyWJj23JZo34ZYa-L9R6ln89CWKFMffZjUzofdljM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Mb7-zZ-c01qyn71soKyZebuyW0XqOQzZBHYIq9OWNJEfOrUMH5SKrIes1JW9-r-FpxD8lZznh-8IDNAB5hALwWi1RA4K-q8sBFSLdVYGIGFiXkV4NWU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:I8Fg_girzePeAxM2bDN06cCqj_LFwVXvdMaVQffafr1F18LUI69FqUfSlIbSGgpqRXqyJ4sO6wyKfFmAUaQBzWbXUO7yuHk5QrlGzShCcupnu5HwaX-4li2ddoBMW1QEPcjmE83Ew8qMtRjCHGn7RHk4IcWOdAtO2HnrnBwyac8yJTkUl2UaB6II5G97FdE3iVdyD34Ppjw7yiC3heCsNjJhQMPwvDxDKJPlJy-gOeYuDxQ5tuIMBR5eOjw0NOCGGsX3DsKQFTbponh0Z7mm9vlZWNOwE8qyrW_Y-G6baUy9OWKYuz_2qsrxHkbRGqcpLcyE-JnO0fhdPlYEFyk5GQIx55-dEYYeJ8YQAfO10DzsgUAGM-4JrVXq7xzFPCQ-7pY35cBvO0LJOt8PzP9pdKXqU5z2Zar3WwX4I6ngpap1gMFnlaHWGmCU5HapQhc6sOqSrthcphhWX9nLMQnAG1eGA4jjCfdg_VYTAxMpLTAskW-kF9Tmjp8-gVTH8cq1ldknscs
+L1:a80f3874:qbjkQCLCNR2d8j4yLNurMAv4b8kSPC0O2PClUXtE3ye4HqmHnGNfVY-1K42-FOHyXEvbCpn38rc_xn1-qmVS1hHg0E_GVjz1x826RKFfnCgzmX3qNG63q3lH1CYHwaZliTNAoTD9I7lDkOz2_02uM4GEubw126n-dxMvoQtoOwj1Jue9OvSygfUhyh1SRNbhGRnFMSKHvDXsSUFdiQI4O7nw6Io0HfKhIZ434EE1ik9DLybAsPRkrpyD1DbzWuSS3KdjqIsdgMdK1P07nmvJImF1HvMtfI6BKV04CunH8g8cQKUjjvNwXm_xUAqhUI6eD5a_iY0z884EvMlh-jLE5Uz5v9PNfFyihKzz16NGP-3o1U29Gue87NEpKxsCg6DOkmB4yElLI7xAZuC883uHn9hEVUIjWNp2oVqhvRcIvaiL8iSpobM6xM4lUF2zAJl3xMMBMZW1kEShGbPt1A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JADPXTwjAT9xOVIRkvQNAn6K0FkrgXvDISVpWczob7SQY2AwoGdU7Hc_jninTcgXEaUd2wZzfI7qFNDkOwF2I-iUdt4_n4gTQ9ZVsIi5plc0e1YfG5CQMSLNFSuUh9CWuNUwpSffNKY_Dt9ESwysDOQNpLJAqkwv2mTty1Hiyrn9wedUvBUgzwCpe_EisLexl5F0qNNCdHDOhqbo1d7R-lyYL51QybLnyS3ajXAR4jEU8gzZO5l6cbElxMJ1z1aGdSah8zni4EbFrA1gMlEzgUfRa8-qVbsm4VonS6pJ6g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YHiUKjRTVq47IhQsYzmMgz98nPUJCSy2WqTFDV6oaXpWyg_oxrTUl6Q75hWEgzKMKTjpAYCbwar7mtBi9WHrm5GI9H2M4wS7c-XQe-pHTGhfzr-zArc1xXsFucmvLgqURmFMkQVkqJ97T3hIFNH96IaqLj_0MaZMwucQCeyWw2CA8VSnuEVB2ypoL_jD0E05WJyT-tLimmxoH9KIYiVyjdt6Mhf0qMyvUuEdx-Aue425ed2mMY49kVRCGH2F4f_NhA3W54FEWfVPjBdnb9tcvxFDledzFRMsHhqUR2sKEvJeOZYhcXasnPUzEaZf8NDolVGFZ5BbtiC41ytqkc9w4vEFL6y8sGWMVGvBlRr3R__Vu1WFefZH5jqODETLgA4NLeaNKDS563C5ZlBkXMTq_rYIOBh9dZp-5MkqbbCb5f0ic5hG7TqFZqDX4hzWWZobds4YN4zSEFxouZp50v-ZqMbO3Lew1__8M_XgOPINQae88IE7QHnX5WbKpfpSnZA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iwNnBbBeU7PnNOcyBP5f2NQJaoL5UXPHQSAoSTO9QTfGCe2WK40zprFTZ9qdsCnYBDhuh3a-jYVMdfSMkLIkaG9sOrpdZcjMjiz7K9TpIF0fc9Xu5ilOkbuaCO84mQfS5cunRff9jLMKSOBOvqbA1wLm_mX1OUc59Gm1OM0piCUDGyYnrEF_G65A8j_EsJ5FL6yD7w540O41YHy5jFGQ7dw2HyQq1hSH3WPFRSt605npy5z507HcozSuZjrZ9Rhkr_QiS0BA8fZ2EuwUMnRQWqrhWn0Kj_QB1b_wU-IzIBbda6PMTjCtt-eWtOwKDOLGVmeT5kO5eRMUF9ry2y1-PrP8siYXSS75DTQuyJR-Pt0_R9Ic4w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XQUHj4N72n_RAZmdeX74aT_fv2r0Aa3LF5Gbs2ngbgVyKZFxNOQOd5WDskP2yAxJC2F40yd55kvN7aEpb97MXzrF6PyombkKOouYqhCG90MrnG4F4P6x9lYnueM-pHuOn7HcrVBpIQJUBlGVHVMveIKtcIaG7pxSlpu0sgQZPKxRgfgeA9OXoowSzQzfAKueOmosZu1C9hwgIHDKZcXG66Zh3lwY31Mo_KkDKtbl4uGtKYNf7v0fFtNiGsRucNadBl7I6JkAh5Kgv1Chggx_Hg7995EqVSzAOCmK_oU5vRRrrwmw5ONPvfoGwrTO_llFp0cezusn5Ytn_FGB7jTVY1MYTAIq6jBHX_OLmcyv58cVS8I
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TYeP2FW6D5uQai0pHuGJi5c61iSfBt3bP_G7rcUeNgTJzydf3yrsICg_xzXu398s8PtDjtKloWf3DndoW3X2YPtUixHrkQUDwhVeJNyz
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Nz077oAqlsvzOM1O8BX6G6bx1BnNUeEka8BN4U92Ev7SuSBbtOr-a3qEKkERsUbVWLqe8CRLsLCxmTDCkpXkQWPt7tQct6DRarMvE6iy_rYkxkizfVcVgkRW4mdE94DcgYUnK6_NmExQcKCXG32hYGI1-s8AQLI-iEsDx5RO8fVYP18_3pCUaqAFaJ4EYLp5_gonFlpAbpS0_m-dG8h00l_gAJPFi5ediPLIobEN4CuopEwkYZRWgQw4wkSofxnkwZ8GlxPMu7IHxm1BbQQQ2CB1JQNkOX6IeVNw1rersyHP_N_VFEfSOphY7Ha3fqkeMl7ijPlbOOG6Ft7aaPmnasQyspVV6zECdJMLao8MBQ7FqA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ekKsKVH4ZkWiDQAMOqm8NojZ48B_nWTJxrrl9YblHKHstmYb8MjM57KOKaabaNcmGg0lFDT6EIqQeqwFGxe0vircyxnxSMhHwIPgml0vklr9SZ-OnlxYkLTz5Vc6fWXlgaCClB3Tqvc7WN_5zoRQ6Ecr3tYNBDfhUZHF3E8ziYQjgYcKh0aLUGG3osU95c9NDilz1_uxYrkxqV-W6EqeOcnhcGI1lMk-WnGWYa5r2OWXKTfl3oTAnBeCuQUPJ2xSZTsVHQUyCnPZK657GYo7r7im63aeL0uSDSlR8EIJcIjm-hJMzlZSGRg4E7DhTFH0jf4bKVJ41fvvwxdlHSh9_E5aOEF_lwspevMUlFKSGAxgCxCqPpi8do9Nz0AKPjR8eUsa-sZNZBgjpAv2ckQqx3fSwCUlI6THp55ELmiUrOWWECf7jslrT8IsNPRJKPIRqtZr
+L1:a80f3874:4w7v9G8Ipk7uf33NbMli0UnTUCOyidkiT9w5bxC6rT5FoOgF-HdfVRbxNQvLC2QL5shubDj8R87oVf7mVFxhJWdBLvrO-vfL5MSNs7Nj2PuDAHU__E9ZjzVuME6xOCH3fr5vFG90f4BsLKrzuCXfj0NVCMnGYXy_7OlRCgsl7OJiWRCixoq_drGOsUTtxZDJJDBYeoL2xp5RS2h8xvYl8pxLAm3R4Y8c0pCS687CfEdx0KkZiga12BRzzcmwNXnivOXG56OH966DkAMc90HIKZdJk_ww1-KkuVuwbjDmXNnooYOWGRltn3anAsZlqf_nyefPnRweHhsor8cIafcTwiRakNgPIbgSeOfBqLzAFJEhy0c0b7MNF2MC9I-GFPPxQLyYuczu3Fjn7t_Dgt5Yxz7u0x2VprK-glJXqMfMWz_XYCRouW6h2xDCqTma9ZovlGy2hlHaX8UICDX-jlYFpghDBqoxlkHIpNNaumhc9l-iA_p_Tgh-J7v3QBRGu8A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Z-D98ePJ8VNiDDrHq8LQJShTiLxoQC5q74DHKjaNck40Vr4CVE-OfeHYkAX7iLj4A4BkhqAKMpVDlPJMTvtTvKd7Y1ua3IN6Z1fWB8MSYlTpZdQzFh30OBKzQAjfR50gLdmmpq4fUFcG1TfV27Gh3PL-FEJhKQdfHEFpDARvT1sxEkW5Dcf8bNgdu46zEfKzv8jqQxv2TZSuPacpzWvmGzxczSoo6JrohTzF8A93wHgwmQoxs56KecfuZ3iAckS0NnmR27Q62I1zIFZJ-XOawCDjFbcLekchKoUsImhlq1R8dnvVkJLhhSU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Usv3w-z38gCIoD28rGDD_8KG-JP8auOhzWxB8hK_CY549m0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lNBCOcVKl_eXM82bkHo0K53dqe_mhQpGMhGlnnLS8ch8X5UGRYHIsEAMs37kXtDwcWS8PEKCJZSMI-YtwQqReCe89yrpwVmIoJwdamizLF83-k936VTJosyxx3fsOgkj_9OB1POzUr6U8lS5OLHHzAyWVcINp9KvK70ZzuXWrGMR6DlrYr3n-XUxpvz4Z-Sxs-DDbAUfV6lwzrFuRSOZ8SH22AJNUJArxMw2cV6UJJnjwi6ust3tlgdZ6S7I2V-HABVQLKRPUdUGA9QmbMb0c25-4oez1KtVtNOPK-e9FzxkAuufjI39UojuKE8Vj949ckSJR1xchcqHRW3809U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UYzM-O5Xiv5Oz-KdLrEWB8NJB3KvjEFyA92sJhyOLxoERVpJWvmMOjLGzBoARjHwEKpTSapjUozoYxdm1KxBc6FXs7v7Q_-9HLzmfFlJ_Sr0ha2F7pELT8b8-AtvbzJlpOlVSqPEWEusDby6b1oaxsHia7M0itJDiRuMlwGEti725zXuOrvn1-5bpnkOIG4W2sFDqJq9ErJ7s6TXGYax1AguXMAdbkX7yt6Vri7EuJZC9nbzqgvRQX4xiP_btizDELAdo_fojlJHizmkh4eKQWj8ssgXiCa9bfSwPWrUYUWu8xX9fc1PshK9joISSSdLFe_d0hqMGv2L
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mDR6tbvP3bNr4WFO2g5yu55s0ToIWWRkOALquOY44n-C_n4wyr4yLEt6PQWTLlwZdmTY2aKFYWJ-iIXZVs93myXgZxgD6LQyf7GuT8FaFa_sahrZdgBKo6y_qhVuCf6fjD43Kedn2XB5SjK9KIVK2-KjcPlxz5pjHJYThQLRTjVtL9A8tJ48Xyuzpav0V4jSXasvdpgjvMF3sjLZKZKfW8k4VvtTXxi64HIUmZa4YS_l70t-PkxVD3tsguhi8eLB2cKI_DwzCaJRFD3v_DC10aZ9dL809oml3Ye_crGGxW_uvI5ebEbqG8td4EGBGjSW1yci58kVHqPX9l-hbv4DUlZYK0w1u5EZ3sjJ574sVG4gjkpbJw9kHw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:We9oyyQHOYPgcbA3W9ecH-sttAg1WHtIzFKtclPVblQ8fVM-h_34BmziAgRkEjsWawgPrJS_TnzXC_H5oN3BnTyVULSsMWoX-o7vx-XWaL_cRB5HN2J1G9sO9x04Cy0xMhu0HbLHFIBQN07kFM0WWlZIxrKctd5fs9XuiVrKQcNFI5dEtdT1O1pmkgBsDdP2Jcqm7yj6Ikwj83tOIOy6G6iIyukVJnbB_DtHeA21-gYwCNTz14Eh--R9yP2gurw0pRlWKRGP34caap8peBPrahnw9osW7kIKA2Df
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:L6HLQKWr-pROFvXbwhS8tVTdDRexQE0-HWn6d0m4bab36-mjjS8L-kTxy4rQaVse4ga69lY1TD7OCH6k-eOm8G8J0NtsLMPC69E1jY1Dtd7kpa2s1Zqe
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9IhaD5Y705Th-3yMVKYeMjA6qnDIBCtmwuGCaZFqOcArxNJFGOcaQi6AcaWGzGmuZvYyIhw7ta0Pqb59txkXVU2tzn2S27S3D-0O4prO9dNIYRNaSqANMr7GcO2lkRClmxkAtBojbYlgp2LVAILRwjgdIgJjNWdh4xhqyrS4awS9qyT-_0XIDmcuP8gUwzA7Y-cpFE9vtd7n1vwH1JdgGTXRalM-K5tU0uRJW3KhC-Hln0amvrpvKUeaOHHW65pms9caSpEV1c2x-gB08fr0XuDzgHAO2N_5cBoEF5pY00S2ZEs7ZQ0iS8QN4lkVX3OLbvanMWAoRuJUk_0Ae-sJzIWaE0Ws_7KgEFlPEEU7UlOhbszEIRCOFVSC6g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tYYoZ5ekumkVjAMAfFAYh9WXgvyMWycEP7XZ1OefoQ2gTyTvW3DE8taNZL_Gh0fVenTWr1CZ7oJADs0ZTNhx1Qo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:t7PxLxfeKteUp0ZsKidnsgRYj76fUmOkAH_KRhXPFAZUFnQ0edJrR4wbcdokSUzUSDjQd2wTZbDuw2Fj4u_l7416r2uJmUN7_zgslo-9Ublr8lOxVwnPfhutkKcGN4JfFY8llJRI-i3cqiEwzYsH4I9nyUir7Kf_5EV9h9oUY1H-XuwTPUbjH86G7A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GZdH7mVJ4Dp2xyetbYGB6YebYrHQLBseZ-WYlujC3R7g0srC-WETJPA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vIytw7O4wSvEVEiD88gTSWxps0skK9RRBmpLH3CvtJ-TEpghjJa9MsOtgSnb8677Y48et35rEb4mLOvdZGVAYCINv6YWsjxvUfiNVG9ykqWB0TLGvTPV_L2N
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yjbD0DFv8x0R98Bj0YWDURwluwpT6ke8phfPB_47nVjnL8fVuiqMCaK-2DfKoobCHePNewYiVAOixIXWzUddKDbWF661s5p8qG6qAGHzAemPngygU9IIbV0-C4_BtdcC-2jC9qF0mHpWKX5B2io-QKvhnRBM7Zxd1Y8LSXqXkC1DXcVVRyN-mAEkcjLz7dW0KTI75eoxS_Jjdc52Dhvz-Aam2L177vQw92NT9IIopja0UhrRrGSug--uP7j4ctw8bS4nJqOvzQ122vVUK-fBaM60fBRGswsRKbXWeQtT_1vBMJ3JcCciF47sVJDILpU6ZwroKW3NfghC301cMleK6FQw8eo6FRkZFtip13TVDtUg-YekhjO32DW8nGj5lSWJKtJJ3Z5wImqAkIEOluI233dDWV49enrEr3Zq8rMO7v9JQNymgL-7PtI87APYQf85Ni-zu17YRp-Px93qPUyhP0zmE8k-BanGJH4BGInCfUn7LAaB2kvJhoeVf_Mf2uPYGbsGt80W4uW3GFhU-vk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qB4VpRTfB6JvdLmiNCZxFkmAzQW3-_7bb_W_HMq0YXHHnn8Ywahi4dJX48k478XFQFD9v2Ny5uYwE7u62vqcavuLfArzJcz7Aks4T3eaKdSCcFSNGIJbtmqV_jxCYskZiJdlXJyCgVWQUHOIMT_wY5wexrtLj-XzXt4RyxkuoFajLkm85FhlZ_zzeoYUj6a0JUa70tpWQt9JTIEkCKQGlqYKu5REjGC9Co32DFq_6_X9fXi87hbh8VjHlYiIFdR9ZK_N6fEJFCEIeOt_Giwf4paAOY_IMp6eU3bx6Gbb_rCR48-DTOgIz-HJmYIg5u2byCE_8V2MPAcCrJJ-bNWEEQYn9pJboceh6HLp6udI3S249q4q5twQkk6NcNQ2v9PquRrwNpwmCgxg9XltHlyuh1zdFHiA-U91bhcF2_hrDgjT1iSV2JU4JwLxG2_xWMTwAKnHpyqfPMvTOBcwiSAJUsREiQJnZXKd_hfegGzna4rHjw-_A5NAgFy1nQTuI_7RxT6guQW5_iuKGzSM-MCghTpnzRuiq_pTi4SP3F-B5DPPU8jlHikk_IwH3L0U_ak1FwaF98hEeBigq2RXtWgJXNdSJDEXRJGJlLKNXYFxYV96cVT0TwZDYs_-RLZLjXMAxBMlmxcdeJ-tNMGltqDOUsnNPKZcvlsIc3g1AhvEiiGpJpY4ujkAs54tkPGJwlgr9K3A_nSSpNPEFtwljTxzBhr0mDdpJLJrRdx5RxetLUwmWb9XJ8UU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cDol2LZGT_kC5VXaECs1tHvGF1l_d8ddleg2F04cjuiLtzET-jbE75Q2Uvn3oHB-QtILEAnv9k7G3B60eUgAiarcHQN3e-Rn2gdLlCP7EaNGeESNhOX-3SBzwNN5vv4PF8JeWJ8sKRs6ThPlscYFYvBWXu09nRGy600ovr0S6VJ4vaUPhnjwxJSNb3DMjeuG8eZ6GQlcpdo79P3HDuwYrBRqzKhvWMdfxL9qOIs7lnnHvkAKVG6nV7ZBlhlvgEjvJ4wjqNAiUK2XBXFJKPJuxsXrZ-ObN9xUm6NR8-2Vj7XbYtOYWN1LywZiSya3n2uv02tfxCDxhVUYgzKkFH7J_9l66_0yX_Vciy0hpbuY2wtMwA8QdHOzhG3y-4OZ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-94qCpImGes90q0L2n2CNrCxlweqYpskxROl4HJQatobakBFA2VyBCW4fro5Rn8nx58Bm7vRRIr615GI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VYw8c3cvUaqVSpBMP-Ta9D1UkTc_UgMkVHqw0J6aKFBjgm8FlgUNRISydH1YR8nVJ5FOgZNpKCtQ4Wr7X6qkvjRyfuBZySaGV2ix2Jfo3OwRJpIt1Feec0xwcBKyrTiuCg8j4AZ4XwOrOQUpgZAbIeeMsua7j-N1g2Rn
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4uNvq1PaanxccypWWTfB9bcfj05ceZsfqkQ_AVpGMj79EoRkg3GeRGjeQJOIC57bM6Vw0r_XFhB9bARiknNpbP4tT-hJI41vZ2JAzHCGe4kQbSLQOJ0eq8X9XoOYRs4MomFUH6oMknQwQdDsPfEtvebbYo_bcZ6WuSbNirUIS6DcZIL59Uo4zdwMhg8JbDW_G5CUjsE9tk3U96_RT71RvtzLnPHX4RIjz3U5PXJTZyjjHrLh8Or83LrmhttY0Kc7gXuTkppEhvtF0rCmLggv6KxN3WaNNdbEPpShL8iy-sDNs2lx7xON_-0ujToGxFVfC76wSZ-njTUC0AdIQCMR-mhv56v-xZmv3sOOlSK8vZJEBhxSwExUbxTkmRaZ73ZWY7jadpS0JQI7W78jmYOZV8SV8H-xLRaliyMFingCOtlSHD7lxgSiKnSy9zxrbC9ck0N-6umQd9kidDQr3Z27pdK5eEpMEH3J8-UMIZIg3CURcsdERQhon4j1o1Os_lMfhaVTOkK8yXmXr5WxLgVZuF7bc1FmRDSLzVDuacmKd9YAT-qA84SqGIr3t6JPSafqCzzU-zun6c5nR7HwrU3c3dvjTkwYTaQN5SW79dgJMQFmUS1VstmYbctRrJuM5p19QNf4kKIBexSnvtMhmHyWrB7HEqLxk-e-NsXabz9Rz56un2D5tuU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CfP9dRRY-8koYGge4Y7_NU0OqoBp_xOdXsYoMUSq0xs0OcM1qsPGh0g6l08ASe5FyFTk_UNATxdL2L6j729phY4DgMZZLf8qutc4LjQh9ofbyMD4vpxyyq681py4b0uvDy3EMogv0YiSHzAqPss6XBWd_IpHMR9rldC2Y_UI56VONnj9KUmzRzzxfEhbYRZBSK6wclZ0sL-3_5OtF8P3knbVI0eu5WjSexBCl7WiEHgWqmYXZA2oxgW6zFBL2sAJ1ogQASmxb-zSW_Bj7IzcwoS99zegxcOWI8OMqgX46QvBg7FjEt6eyy70wlkbY-wlDC70xOVI_ypa
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZUbG0fLKgKTKkdJrW2H56MoqeMuB1z9qRUNk3Ob0RmZgFPyBdeynVZIxoDIDcujVZijUNs9DljTTdsnQyqmxSf6bY8IR2Y3YtPC76MBzgo59Lkaf0f7kaFiM-qNO9lJAbyRfnKz6AJkOZt2yL_C6eShA1QzwWyw4_nN9AIGwYyD8v63ITja-WZRfPi9wnKItJBJs6bjlXFA9ypMx_fv_o5dFT1xdBwhCE6nkcclmHS1WZcaKVFZQLPmdKMCmIyQU_6gK9Bp63ULXww5PEqdeKcwr0QmiCsSTctBtCStkrHT-5Ainfeh_qQlC2LjinCF0znivPM2N-8BH9iZi754sSSJKsHog57v0U4QctHLE0GVkuBbjLxfC-NdFqhm6hZriv2uZUcOITlQpVAI2I-foQOU8mXlNg1uWMj2VySx2GyuRSpdgKJ8YFdWY-yDB7GDDfAQxUFjYsvKVAX3TO6wwGVcty2QtAyhNC7dD7kO8Lxe_oKoOyj-573gtKe7tPDk_AbCyyGTeT29fGm6eV6UvsGqlhX7B7v7JyQuuCMDfOHircSubPGKFRIobvWI1gK0QlK9QEmpgHVW-ixrAAysd2leDHEge0uQ6cxQ5DPeOTq8_3ClWHR2e4094W_2PHKpcnoa1JL64RL4_KLelsRLn6uQ6kkMbN4MfNXEGphVtaaF857TUt8ja6gRwx4j2dIjF7-MIYoFpUoYfA9YWhZ-NHEybEw-qzrhzIIrKVZ44oxbCFuWJiAhxM_-SLd5SJhVfVQ5b_Tfpd4o0CkyI-kY00ManpyFRdwJtejIBL-JMIEtt1bD5Br4EImuNXkr3i9fzeHY63jPJFs43_LYS70SVHLOJEfp_OUfwjrgtpivmjRpio9NixbMD7pQ0-PkTpI7lZ1YSPvjLJvTBnjJ0p5nRjFSH86aSSK0uq1EwYGvKvwrbfPE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yu4Cv6n7Vp_wHgqb-i8rfcuQaAJvZkTNdPMHUJBFXgEnwhCniItwcIjohtePDlcbt7-kKV-Qis_RcQM7n7GW0tSw-sFNgQKc1IFFUZL54CpcqX-9VWQI7WKW-MZ2lCnEH-DqWD-MriUiuhvt0L6qmqAApriT3Q0WwFPL7cSw_JBrdw4-bMmeXUkkXNXXS9W3R_ZUQkV-nIIxsC66U7vzDG03yeztNw4ZW35TasOmiehZKqGNAbSEs10sV3EnS2Akvdx4C-kKbllsfz0bvalqWkXJG1ItejNAsI9Op9XwGU7Zqnhv0lOA89M4YQMkA9aLLEiK4ylKLTrQOR1dWEk2Xu3LEpMxMM7qtk-EM6KNJ7L6e6zV0yXmw4OPtw1s3OrAuVsu
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6SARkUBGVPgZSE2AghOGXNJD97Ig8AVTYthpDkUo0pKVmACiIGR3UaoZKlcCY86XS4ZWkc09GZA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pvPFI2i2ZmdBHYfiA-kvfgYk8HHy0h6t2AisX_ktzLuaIkPyEi4QCmzhLFPukfadBqMk5Cx0A_auSO9xdLQjgFX6w2KHVWzOfgpDxAY71L8h4a_I7Hf2xaBhYFgyX7Gon6L6LK8ArX7PCgLpJvc7bQzdnyBvHPBYqhXHyP-hME26ijNHfsXHBBU1KyDzsbFNfnDl6eqVeeijSynvHymHaXSm-nVBWAc-b_TcgkYpsRBmoncOo-vj-W3T_Nbn0cqf_8LWzep16EY-MCMNFBdO6icRptJDGtGzF5Oe3lJROn3lpJC7aum5ONtvW-HVAlXrkiWNHEcorjOD225OP65fJ5nwIvQ7ek88aZjxf-3txpAgfGF02ayjADpJ7Z3cV3VIijwT_szaRtXn9OqBJJBtFXjUJXKw6pRFzxk4iSXB5t6MCuDJ5ie039155-XiIsJIxlEgYGbDuKidERfzsczYY_YxojJovvbUW35xfl-c7Ap4g4_lI8aeIWe0qUNMi5OFngK5JUJ1
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rfhroDSI5bKBSybE9a5LvispsHau7FLvlP_FjEsANDXUUUZP6SOXe66Qa91SDQqjzm5tFspm_FWdZYpSk1QHFldysLWNN1hOtKpxar__vel9HnQ2oI0FRr0kBNMJO8gdOUIfeYcjhRKpFbLQYL61GECxGVTblvZ0bVjy7e52klBOQncamq5rqCoL_MZKLZRpsK45TLrGlVA6MkkwLUCwNHmlEmE4ZYNinY_Z5qGDTnPWw-xqv0QvSJlkBkg77q7PuIxZ-rUPaq5wEj265uPyB0dmGY9127bw2gaCS4Tb7zx3wxHbqpQg-n1-lp60grWj65n0eL8mI2Gn-lJSyGSwXIhv5uJ4UkwRpChHFeciiRKiNs_vRzGIrHmYWHXMX15P8tbpjXY8oEr6CtcXb1sew-XNjxxHW4z_7j0yGIjPLZ-GsAu8gxWqR8r27Aa03n-UR9Ta8TyUX096TXE3ghz1gdntHtHB53eAKzQVqgPqKsi0tWgaJGYL8fQWhZfr5iovg3lDngJ5z6iWAJXnG84AANcPvOKomm3PGrVQ4JOokrwYtrbaxT5GPmMYyfk0vKWZTg-UGohyLA5M4poDPZ2L4VN6al1BF0oMvh9QzBepZILgb3cFDYEpkp1WxxFVPlF7XT0uhqFbzzr5BJ0V4gsxFpt09b0vo1pkOrj-VqxR5seoegXHAO3e2BNR9Yz_Qav69Qgb2OiiEEIu6cM3LYmIRY-BbKKdv70QX6_E7QCtHAr1B8DTAlkX_0xaPoAxFzSTfWbBRZmdcjVTd1Jdv2g76T_fmuVP9B923Ad0zjXfy-koDp_-_-81Rq43xN_QwDw-9wjITfTiYCMCP-B2PAo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:A4nqGAluNMt-qBp9fC2Mhl5y-1qMHsotygHgi2UIESSmmz8E1tQPi2_OKNewwyY6t9rJWscJQ6LzThNGG1eib0TxEtkh-cVn02s6-V4MlVHZetA6OY9GvkRvrPHaRD7-XM-aGk5RWAOxiP_YoKcnCIYX30FuJUKhYmK2_LscBAVUF_EQ6QfoSpIROfj1A1GvniNHofn1jw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1B6WZIQTkmjyvy9gjSs5tF3-zQR84C2q4D1HCjkW7G9vHi5FLPbC71_o9FH8kDj1jvJJ2bt1y3aKfFSFWg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:g0ZBRsM7SrILz1P94Rf8_hR-RaA8w7Kmu8p0Pi1xL0ldJ3DvN6drjAUZg7D2OqXaN5XUPPEZ4g3mleByGsdZPc4skZRhhahPwg_e2v83omIAKpmeSvBvcWvSyrYRceVX11g
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rJyWhQqeGkkn7aETz-tdp5-tBwDWIXR1QW900Sa4oQSQ_itj6FHcNGu8wgXP_J5iyaN0c1MFdb7xt_YECJ9yFBr1EbG551ivvaMPafDSE0BEiOjwfkbP4IGal6FpZ1V74C8tmQZm05pugn9UW3SESaUqT_DsT5odWtNTYtZFCouTFu8JW-V-D47NhDSSZeH8gTBuhVX4wULqr4DXQZxV1F6P0amUt_olj9-eKu10igIDMaqGYlTO0yOBvCuVOTj28mhrFw4MpNPJ7VbJrRiH-AOl8S_54QWyUlCHlT9MWOU6VxAvXBWfCHbiyXPZJvvazThsQhAhO7BxujPBV6hJEqvz
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0U9QnV2nvFHqEX28CP4p1k3MO9cg80qAxdEZeUmaxN5leheGpovM24ZcVdZxWbZdLYegT1ua0A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2_ljFLPlxzsTVW49YdXXpIDNjHqYU8gXMXJy1XXhr3ILFPW244HnWXYKRrGNOV83bC9s31EXCUEpOPiGQPyF71LKa07LwWdQrSiet8jSMCoO903bgr1xjgZaQBRPWvpsHOzryHvPakWL7sSNx0lDx1DQBZdyQxi1Bd4k6B9xcNJaxCYus76Pi3urs0BqMv76asIk9x_jSUgxPPOSzZPtR3GHs-8pEyONs4ACaEZce9h_4XUMUyvEUBebG9QtCu8ZK3O0lWzyGcKo1iV6iZfJe93HL5RjOmM1S8hlHoObIAO8M1WnVIoOZ-QYUBE9nyvKNLmgSYsvSWueNh30avnZwOexpQYLuhehwAIMtQ
+L1:a80f3874:EQBUYhteHQ7S1HfqRws_iN_STE_Pu6LLp31Olkx9hjj7JnfUhhFniA-ZPJpHHaxTzL3VGhe-zKWPas82ZI0T4ryypQbpBsFSaX_XfRXMhNjA1Nmr5RZeUHfol2XKe9zeIkYTcYtnRMR4riyE8zCRiGTuqmQ4CMdIqZLkd8HhcyEnHwDotBL3Ks1SiGc8wjR61-SrgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iJO3IXt68UoTj2cXZOw7SLz-jFuId5g-zBvKNIWAFNUBcAnze0pJOdBmLhWKpC6BcpLuTWOZ9XlscIh27pRGcC2BbZbyvjNf9e6TrX0Q__BHPF7Ic02QgEv1a6vNuKT1vpTUV0gyJg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DV1dA9xqrSpkJ_s1AgnCtnAqhWsi0uT3fvBn6xtLqR0NZ4QXC0H2bLSD0OXQUg5T4Qupy5BmLvkno-PIAafT-w04bixHWg6jwY_2rU-eN39A8hyaD7i81c847_lGcxS8LOXivarRexHzn_Fux4LkQLzYmXv2iOfolVkcPkBi766vi8sQEw38jYvR4uwFbvtKRsGKeGAGewzzlS0P3ZzdyN9tG7wH1bKrPywHfuqnSZcxPyio-SKgTqsdGYzb5NiW_LkB7xbrnvGR4r7kVVDFlRL3_sHQCxEWAKwrCg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ggZR8h6FgTxwH-IB9ipL2NJ-t_VFYgz0fS3QZsYwQqHlqxMl1EVx-CijoXSnPAq3khteqou3EIg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OQO-On_6d9xs6hKWc82yLElqYNcOWG9r7TbCXHBnwwbX_lIp8Z3T2IMsQ8BJ0SPKPDA-ne0Wq_25dOsyIxDcBLWcfvq4h7tig0Sme_c38tLGuvhbMurwyO_L0JtutCHVeVy3ab-LmG_0vK4SFYNDxA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2B8qEqrj6_q5OsJ4kKoB9u2U2rcfZwUb6m8Nf02oO4idkuE-Efb-AxZNDxjPoYu9pREXCaPRb99h0Ptahtd4fiJNl26dYYvIj9IBUHVpHlV-t4fgRs788cY6XrqCzRG7vLoRNKbrBRS9vsuuYR5gt1fq55PFYYOM-66vquGxU3M0EhG0lv352IQTcJnwWiqQiAcNXd546ZswqPGCEg0eI8e9ntKPBISogsEtAPDfio5EAv7enpvoKhS7vxCmxVG6-gDmBiTqy1xrEGFcJB6_Nd7sAdKt0WBK7IDUtowic2923FQaYjBejh6ZdTJdWXay9B8AruDDAau5JyD5uuH-BRIpDewGJ4RfBabQSeuj
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kOfclW_fSe2CAdUaqfA97BKuPoYO6arc7BkuKfNN5NpQo09DA2GV3Gr__veoRMyOTTmZ42QxtwIaixtMnTfDVZ21Zv2j4-C94HC0HSdFUo8-9Ku_rMmLxrk_kyfmRuTg9k_vM5fVUfS6P_c5-w4dPUiVEuiKrAuFvnfLhAknHHr3VxCqZmZOTZlsutmyxw_YVzBC6CZOrJU2234iZR6m8EPAhiSO-l7M_LyPeL-5r8r0mDhhA-IC5VDVxads5Y8WtnraVZos6rfAOqkLwYiDZdsyFLBXC5F-SBhFBQL9zVyw_15NFopRCvhO3sFHAc4fRpnTSumxu5FFexIKPYF2aN3_ShWkHkUe84peFQd278KuhzZAMQeqcsdC1Qw5zL0-79TxZinTGtHZBDI2cONxa-LfecWFTwOPz23OHHKYIL25Kwca0iFJaKbho6-hF8mHbDguU5An4R_kbCyOpBs_ne2JqjgWLv8OAHC9t4T7Rg984ahTWE3pzdB-0_-QM4fM57-PJC0S18UzdO132RF8rW6a6Iz80ZC2FgaaTmC1wX1yu0YiXagah_49pVI3igRYkxek2dhYuBwjJwWrvbZDkBo-tq-M8luxmiDM6AeYUYdpGOnKhQgT4D7cG1NVip9bI8HOnXUTEgYJjXlPKRXc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tnSshgq57sChkZ0ew0z1t6cHXIyUiBars_cYQaMbnxwFPTYtD4wqaITYJ49WLkKNeaBll05KWxoJKGj2i9UMlim7kSMXT7B0u7h6ybxJb28tB8jQstSbw6SDwexwyWHK3yBnNoC9l0yuo3-vul9XtC_BiemNyricdHCmpZ5CcpGQsQUGSXX9GzBmKdq31k5ioIo0hbd_C3rkEAAbrziPdhUedB9xFvsX_Z04dwMCx2Yss-q8EgXN2HlgN6qaid9k8OT7fgXwNlvRMifLbrlI-uEhArP8AB0JraZKzRV3AzQBOr1LlZs7DwReK0wYo9dW3gaepYjnI5S4DSFautf5L15hBMUeV6iQmXM-WgH1WY8KRB-F1YekCusVe12YnmwZ1w5XIITSoFzYW_ApMVfPL78KOmZUJDvGoWgaoUsQdDeDxNrl9BV46z4sCs7lOY8Fr2AvMd9wjX5itzNzD2Xh_3DY4rI63ccX8s66kPEsDel0Pnh3qMU2GjEz7LAHTN-xRUH6gd6i7wYKKG0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gNfpPVxd83cpVsFUgHH5e14_5Kp2ed2MXj6sJJ7RA4HpVcfCqSySCyJep8g6zwddXkAt3Ri4__bA7Lw9r8n2fCORrN_Vt3D7NoVKnYfAZNzrQXN75WbBvksZaCE0DO3aJUAbm70aElkLWMH6xqlVPJrpjDUi18meUFhvxZeZU0huC6Ed9F_WWwKOoKs2cTORP0Jdgxv-TbfC_zWTjtxWL4vZBN90e4AIWvWaOs6tgrLUik4lTqPxh3Y8EyS-whDD0lZm5bCJPaGXTahTqrTCaMmH7R8w38s9vsDM3QNwlyxw0beuuXZEjlPlJg3GebnS-bBgfYnUYfLgonYU4NNp4t7scWI5sIM4SsEopYYhwjL4jvmtxS6bzHByEzICI6T2oRUUwoCLfRJj3aU-iceM3mUr2Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:U7n9ZNEkY0BJ6YptXM1AIV-Bl70hVYzA_RsnV9AFJc73lbNtzo4yYCNW
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:soSsJjg2eMxV85kfCifUmiF_4Qa4KCjnCP5-kKuWP9vR9mdcmNqv9FPxcnEBA5dUhYKo00t0jfocdFefm7CyMafSk56TAFITLonv1NX82cg3y3Upr_INIE0llvcl9I9fDzg-C9dojyFE-7JXuoB1LU96vJK4bRkVBUWuJtCp_ioWT8Nuqw8RxkV8w4w_WkDQQ1OAjJ9LBoZDu_c2GWQ3bCbflaSbBse40cHa_kqVFy1ehVxOD9qH-v5aIKR2rCa2RrWrzW6x3kUd4d5RxjvogULDgH_1D8EmKLyUha8MBVujja9peB0G0oJ74BsXGQvOtfv8uxdQEFPtdxHrL4PjczaAas7zK5MVNgxG5UyGcV3nNBDcTf0quvi6Jk17rDj_WV-qXNFM1DFMPZUBjWLJQCvAAg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1mv5WSzasmbaeNS5CKXAK-GB_esZSbeHVQwFEJjTuqjyRbePGyCXXjyDE2x2Y2b-KF1xyfWrL1dW1SOc4IKNdrDHJqA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N9ijqCP3kx_tEUPVHrFwVZ57yZDVmL82lC6_RtDYJsWQo0fF9Q2KtsvJlctFLp8bqnBrZAdRU-26zBI6IsRhOBU3TXDqJs8WUtOLL-ufmR53zoQXyzYAzguVaSpr0833_HthRvvol9aacrq4FfGx91mqXEME1soDJJINPF4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:O-DX3w4zk32uJMR7qC8M-ByAXIpPkIXu-ZJWNF3j2172RkRRkLX4JW1yFIMU6cUql8bPBuUCOGTSH8sFWaunBXtfkoqYYqhqYzkK0Y2u-C___wcpZtbLbE8CCymj9glVZsAhhXCmQ4pRl-I6siOP8fOVRrxhQVmTlywd3SFXWPaAJVoOpP9B6IAnTyc-vOqyCXQsO10V69EK1bZeVU8v6HyEOiAFge7keU62Ggks5xdm3FYx77DN3M2E1ayCO3ErPg6KjN_JUVVmbnp3wxZAFh40seP-MalqLOr3hjELIDnyIT9PnTKmGqoz4zfFtXxg_Xtr2IzI2rK-v3xePfmXn_fCg8iTdx0dVsnlxzN9DLo4LwgfiH0DCAAsyP7KgyjxE69vuyyzhy0SxCZqJgitJ2wU
+L1:a80f3874:XnZBnSDk2Rgr_4RVJH3A5DFabhysVAHCnmR4QaGH1FMHJeOPzFC7_EUg_fxgfE6PgCgUIiOA3lmsD2CFf5kXgC2zzepGj6GPAvJnFrYv52j-uqXagCn9d910HyeN4E8amhslwzoUo7zTjHKX
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:72yzc32xg2VZri70SzOPX3U59vkhn3U0W7EgFgFdhAxTtEEE30dASgoWJS7cWpakI0muRA5VuGRm22Z4-vE2urdSI0KKKsnr8vmutRVJTp871n9X8UiqRFI2cjm-hB97h3nlcuim6G6ARQgVneYQ1tcOCXMznp_GmbXBdwalBvsR5zeLZB2KctaF118sOpuqKpNpbRePUW3CaNGAgBwETCt_z-5Jx_8hoLk0pFM2IeQnt3uSq-TBQ890ZVG6Bh5tUuiWpvdCGEs_cbKA9ZP0Tjh2ZX7XHxBHSn5lsMRcOhr36sktvQOBsw9Nzsml_XTx5WvEoLe_oMuT7i11bFyfL8ktQ0VMZveXV4IbgrZHalI7CJPeMPUCV9oL4lJjaGZmrPDxPV33nhQpTC9OqaTb9WsvbwKg13BWgUiO_2RKlYi7Yp0JomXDitN3go1JHSXsu5CsCxWvAKc7yromX0Y
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0f7o-zR7R2VN1sZZRWdjsoaUcmyQrBtDjEYdp6OHylwOY7OCKunr_LTlnXzryz-yye3crV56
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BeAxYBjPGL4pWYLQNMWP5PfRpEmCsuKNJoGFp_2LSzi6-9ydleFvogUV2PcfNOlP6hZ2B9eNkmh6XEUpiXCRJYYO9_0-dPYPEsuQ8II1bus2GDu0pLudaTJpQaB-W1aMMjDeYYObiGCtlxhouw1qL7eRclslykd7FClETV6K8rIjBchjIy0FTQ9Z3HWY0nwhjMwb8BDMvx31LNwUQ9HYP7_ApRSdlYitDlXuHA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N1LiySbO7DrOIwMAC3mc0PTljQ7qe5oAJo5mUhYz6JZksOI48_zpgPkt0y9V0EiSeU4u
+L1:a80f3874:AR8f2Ug2OqsWTUDndhB16F5Jkyq6r9qTGOvSGDlcDDU4dABh5onP9HF7Mu1jDmhzUtNugcTz70Rh
+L1:a80f3874:Hifke-_N8uy7uyElb4sgGex7XHOVLyXs_WVSYlneL4zQk-wIyeo-OGj1aOPN3ukMOCo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pzaKAA2UO0sRf8TfsKfsz3HPA_SSJwLu4bnokGRF6YVXAsZYbgPab4ESnG9gJR2fFd5rQfCpGSg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ic2_svR3FGdXMxrqSclnaoomKl6EsSgH5BOHgzCSiAcnLT7MS50-bRDTT5a-TAGUKj0lhjuHCaXpE5KZs3NMq0cGZZMqHs_ZpfS4zzOZQNh44KfRrr5yEmn3rqdUtBSQVLtPunWYACekeIpnhTggWcPiZdsy544j0qOSQNxyvq1KcUviyim00hA2Y9tCpBMPCGjtgaAF6wZZPNmVdHPMxb0ONFgC7d8vj4SOEmHK7SP7K74MCqqdR9cL53-wEwtcp4ur6iI27xdj7-NHx1LpfIPDwCaRx-PgUHXNEcfMnKqLo_MNXcuc4j3SQNqz2kIDu44dIbvJkIO_jCqDQJlfCg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:U6WcllWlbPFFvdv16VBBPICB7VLSm0JgFptoAN-qhoSouFDe8u6JjsIHd1Tn8Xy-0QWUo4xBp3QNOMRYZPhyftv0CX_0RrG9WCmH9YomY5t8OXjGxhdESmyGYskgHOIf1msn6xnfHTFHJIPQSFsRzSNn-ua9XKJ58cHJA8HtZJi5Mc-lnpNFKw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QLpNYYxeuuH9j1W8xqxYfdYWBD6ZjllVxB5ODtjyXM3jdFNScQv3v8zTTxkI1FkvY5o
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JIUNloYsfF27wJDxQOicFt3U5ryAiwMKeSUTYQ6HoSNdMB7NN-pmvee8OzJDzrGsKEf1XgpkjURHA-E0pcA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0o_uUy99P4O3nrj7Exn4lB3mdO5Yw0re_6-iMMAj5Ijz6HzTVHoqk3Ki-ByB4S2NW-xO7SvloGCaufevT2f65J44ZE710L_nCAHvdTq5Z19KJmmWL7MooHRVuFkb4BB7AgJ_OYD0IlaWNUF5vER7hD5L4vGVuD2wsWmrVm2lUIgvrtWAEQU33y4jwhZ95EzPlvHic9ng-R7iDg92Lm_T1lQHPxO4BbmqffU5glpspVwjjCUiRVjy03NPk2pw5Ex6D-ewQCbW4ZC4VyT425G1kv5mFrWqTrSdZFYE2f3ktISbcnwUuUKvav4_L-FRgtK6RjqyP9-faXSdLQgwZOqe-q5pOGx-6ndELyfk1LqD9n9x8JsJC-GFZQpUYzSCgmbkz5_sbvJKE-3_HqdA2buxYfhORcOdAMKAtWk-zZCXG6djJpP9CUyCWEV6-bfWuzzoSxmlpthVGVVopNVPPqXpNOSfaZ-ai9y3GROgO64diKx1TWUXCWBRNcuGJ1bAC0bfzC24dAIgHPI4EzGPplTFpY59I8TlTABD50_zczkcOWs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:csypP1LNct5T0HWo9yxvIBP7uInqBjKG_LTt-w2O9skU5u2VULSBvGYHKgzx6nPQmnW_zu5A6A7qxSojckBcSwQLlfPt7eJROuEImKjTUSD16VaJXy3orGVyitilvzERvxS-Ea0WOsyvq2LKnUa4DZciZrEea5hvXZZydI67hVx0XTWY_rpxg5QcZEN6iC6JGNv7dQbGVahs4nDoTRrmVB5tKftYd4rf95EcnP689BPEW_qDG7ki
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:PUeZcPOQIBTL_BqqOWE4-8bXCHnvYadkCKXbyi187BA4YSfia5JuhbDDHoVkC5ZmgqY5u6gkTdBQG5BYhULD87ikgCFjx9O7eXBIUUwBOBXt1Hlz6ZSsLOOqju83dxeQ822smFIMzK3Mwf6ARklE7vlks2vQ90YHWaQJ3L0KoYMnCCDsQM_MtTNZtxsqnAnKThjVn4XGEqhl_htvjb6nOz7kdIt-IsFWBUzd1pt6OFGyt6j5f2ruqFIMf4cTGBapZDh1SxIV7PpuLf9vUD0mnlVXrM3cKNaVUS1D99j4lP6De9P11O0OKaH_3o1IQKdaf2FAQZ81thhMHUwZv2hgC4UCSLhiXf8q9HSXgWYBkXfjsuut2A0rd5RSXHN0dpUi13gAMtl-
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7w3rCd-nCcIDzXLqUBS8_55kuk61TXo0eBS04QZVsrsHJZXuENwssd3i8NOEpcDSxkykqdhj6IU4I1l9O7EEynfxY48GTNvyUkTD2orRK0NxW34_NZJ1o5wtIQBVWuLkhbWQzsJaEq2u07202ik9-TxFAjG07tn0umatwDilc1-tIzVYzd-Ws6wGLxJTvJgRlCr4YEE_Nl-KxYMgvaBv9leATeBVtyAlcGS5qSlbscXAorUQ8FfRsrsKT6db2jpYBmz7Fob2C40N3ARLT_gY2R4IpqnoGPLu8I_cQG3D78ugqVFjNHOQXkOOUS6minVXQbq4HA-aiB29eYQCESQy43x4vsMVesubtGDkG1XpNc8uSq5DcWg5SbE8fY-rxYZD2cN_gTyQQ2AN49SMtH_EjA6HFqgqZmw29_txb4T2r7oeQj7qDaYYP5XMWi6AGgDDW0L39NbKPXX4M8PougFXtk969OZLdXuebHDGMu30tAsNa6tKXpmlDxUdntAuExjRZMrg26ed3BlxCUX2TcSeR8Oiv9MfTbPqVmhJreI_OhcdjkX4gnVStXm4OemwROMKzLZDEoCXklcWOZMY4f9oCnnZgS2yWbl3TruWI_CsXYy8XVSlCTvm3Th1DiGsdto572LvurxHMVDU1fB8zdq2vHk2CEhJRxtQnM0cZ7oejQIhhyRGb7JZ330P_bdY1iR1g65gxT8bZEKUx2Goxp6Y0kIU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vOj8m3reBL_5P-J_wUYlMdcCZQh51biBi_FodKhSZaSRLfmMq4ktjIzrkB9kkd_N_QAC9m4f8XyXURODthqc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6fI2qxp2Jo3SlvUI7ad0G5JdFL3PCWi4vL-u5JQ6JkbWTxcfvZ9DCoc3iz0j6ayE51fscAQEsPVKqsfozloLEvwywIrFv83DcgarvrIK2JZB_xk91LXAoJ9duw82-KWuuYa1hstlDirIXSjVthuWqePZB9zFrWXNheQWNeskyfk-ge_J8SNSWdE3InDxcuRKaX1iSWopIdkFMviT78s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HN_JFezox0eVJHaVo_5HmaIDK7OrviNRUTxYgZl7aHP6vTGaICq5BvYaHRkH3nLMOBNkWLCcuk7VA4ClT0VQywWepWvfPOdZduMR3qNgIYDE1otoE0iNF9BEMx_lVbIinU3FCGCY_80EBsUyokCAXpn9dSXJKK_cbRFB8L7Qaoa4Ed8w6u5s7Ynm_oRQkvDOs5mly71xzYb4_I7vT8x6_kPWSBOYIto338--9hGViDS4kumvnmrIjeeKo5FI8Ps8V4ipzYAqOmWiAQ_L_4cISlwi_5iGEs0X4XoSVzi0GIOzZ66gzVfjn44G73VoZDj7xczJ9-_FuvqN2y2S3y--X-cd1PL2LmkIjiRvGT4ryu_NWPKT1HYDsmUDgmoBMbXHhD-iUzfrKpX3auIgLBuKJAQPQk7pTE8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fq9U9WB4XL6C2tj6J243z7L0mtAbVjSqhtpz34vFD5indsaLAIM1DoCuYNis2Mi10mzU5bFQNkSRTwE50k98OGk3ZUl0prjwkQdYO631Ski8VDVROCwf255ksEfG7S53IstkLwv2czY-ca3z5IpQ_X59aEZRpkJVjXc9ANdMw0O-1eh_1alsZbuBTUUnxroKeXNN9bUTPZ6tfIISbm2H3dBc5jQ4dApHzmBrIN9d1-QnEXzk7l4Fl3j5fo9dopTWaUPc7BblZHpKOKOyFqB4zQN2WD2hKETN2KsRz6AFFGgO36M2Nie4Ln-hz-kNjdZ1exQAZ0TYT3uIbMq8nntbM3jkib94Klmw-Vid5nJ2Y5wCoTv8qi6SZloCVAAPZT7WR4V2RO-NTGeuljGr0WgeBNr71EV35qzQN3VpgI3dBYZsuY3Rz7HIQ4zCIatlA45-EgNOsl2X4fQwxE43SwjdtMhikNVVXPJB1ep0oOXF9Pn4ThEzeJIthGImvvWf1jPcbIY6UoF5hM-Hr9HMmjRxPOFCJgSaZRBZkoJL0GwUqL5r25_kR6EH9TvJP-qvFGaDB60KQY5d2eGMso0NZfO3M3FcknW5RLHIWVsHANMH4Z5WcECW-zfOrzU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3FczRtVthPkmVSTybZLBa9FYMcgtOOkT_llca4KFpDlDySucEnVU7hTLDST99dyQU7vCdGxhlfCCJAg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:D3FQTit9ZXEULOEZiB3ev43aqm1xRp9FBkLZOHqznU1HKvJhr2YpQATSZp2_zLf2t0RU80D6NunrU3FxVZDymp9r2Kgk9c--G7Qbz5DxLA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ktr8QdB0qZN8NDoJafWgQ1F0PY4mR1YpgokRDcU7JRUXujkw7qqQRxo9VvXp4sc51SJ-vAEJs-OLcVo7_DiOdBhAl2FhCoEhc8Zcm5S2zhRJ2gfIZQ
+L1:a80f3874:tWbgDE0bFWHj4QmC4sjn8VHnYBf1OVStleNmRa1XRac4tG8bKMWmzlU00Oh59zFPZdjXR8tTGGq5J0PE-zwBeuPLUiCtuy7fwqhuEFY85ak1U-eMsJkuq1RPGIyW8HVo
+L1:a80f3874:7ZKX3JK19Ca10v9OLLdu4E8KmXT00gxI8Sg98sMzpr4iQaghlZ3mIMGJIcwMqZLQesWNMPDy1T8PONtZYYnLdUF4qdNYwl0Gy-kyCaI3RUEr6jmhram0QYsay3_2fDKS4jO1jysoUwIxVBffGkiTCsxn5sQSAfDcRrzzcPjsbqrTvCkV6_T7fFqaXcxk2yWw1X_RijgbtA
+L1:a80f3874:CuP_rfAPmJNH6tco0ltxTlGvQ40h_9wClu4CXfzkuFw30cS-TpEXW6HRPxWu5vUcdcn6jEu6wroWXdYCc3JWDM7UREc-10Db_-wHlvjfC1QEXKwJtnRjTIbYXkAN0l89E2_Zv5wL25xv43ZuYTVQJ3diGadMrGp6PE4tW5jfAUeFN5eak9BvwWzORDmbTygWZE2cDEqnwmtA4QVZZWeLt4_oiwrhbpPdda1M6WVNkVs91ORTvEghz1-3xG2t147fcrdFXc2z4JeIllL5FX9jyh4V4hTcvGjG28GpcnBV
+L1:a80f3874:bpti55zs5JR4JReyQT3DSGqf7cQvs_QpJB4DeasOVExFEdDplSAAUbiUBsK33IBVvqB5G6N-Q_e-GSuKcanOLc0jfQWtTNSkrg
+L1:a80f3874:iZEW4MQGPuh3Gq-HVxgNDE8x1zJmxhKFYE0cz4Vxiy0NU2-P5pXnz790Yc1jDaTUKIq-TK-s-wcoPimvuyMe0DWfUayzlvRuJ1bUa7BB3leZ65WsVQAgENieUv1z9yh0chhwJfHk5Pi_bppFwv0GEA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:M4OBwFJ6gSGHaJhsGIS9QKMf6xIGz2HiNR3kH6_gAVZ7XL6q5d3kL01ZwLOlJQssgGtFyYmIWv1W5mUeMbBdsaly-AY0FyFtaev2grHKCmQ8ZA9mZZ9P1vONda80J4Och_2WAKz4uwHqSCWiv4Me-R1O2tcO4V5cweXVRxjhLWLhB7EgMczXz-lMCzJ24JMjCMwkFfW2PGF_zZgQ_cg180ykTsWDBL6iejsZW2eT-CeswrrIPQhf4rBb0_2NfRqadlUAs3vEs2-lue8senUBD9cxQenx026byXW_a2QVv0IL0Z7bo-EcCpDgy0B01ZqCP5Ew_ThW33kX5DE_q5zgKNlD_-4YFyx22yH5W6FUdKOrp8Dsy9IT4GX2aDrssfOS1OnYVyOk4U9dTBgO-VPAa_3CVpVKpl6cETJhwBJlG__wYRJVP_Tgn3gV0ljiCxyURSZWhd5igSUw4SArTOqPeBYab3Sxgzk8GEd6tv8PDyUGftmWF7StMXhHzk0-IQJ71h3TCedE0JKU0JWtqE95w1RSKreblPnaDENSwE7nf3ci_gjNcZplvQQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2mTTVPLfznSH7Mi12U1zBXeOK5PP9gApfyC0hRBHwok

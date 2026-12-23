@@ -1,11 +1,11 @@
-# Add recycle-induced sweep pressure cancellation test
-
-Spec §Defect 2 documents a "self-amplifying property": the kill-respawn path itself emits `session-closed` and `session-created` hooks, both of which fire `save.requested` events on the surviving daemon, pushing it into a back-to-back sweep regime. This widens the cancel-to-exit window precisely on the recycle path the barrier is meant to defend. Change 2's ctx-aware loop must remain interruptible under this pressure.
-
-Task 2-5 implementation flagged the sweep-pressure test as optional and did not land it. The current `TestDaemon_MidTickSIGHUP_ExitsWithinBoundedWindow` proves cancellation works under a single-tick scenario; it does not prove cancellation survives the self-amplifying back-to-back-`save.requested` regime that the spec explicitly calls out.
-
-Design call needed:
-- How to drive the pressure — looping `os.WriteFile(state.SaveRequested(dir), ...)` from a goroutine during the tick window is the obvious approach, but cadence and total count need a measurement.
-- What to assert — daemon still exits within the anchored threshold despite the pressure, or some tighter bound that proves cancellation isn't deferred by the queued saves.
-
-Source: review of saver-kill-respawn-loop-leaks-daemons (Task 2-5 non-blocking note #10).
+L1:a80f3874:yYlxZyuPg_t3pTLyglSMd-e1obYpi7LU-057BTcd6WY_UHh_5C_JUXxeeUErAy08HtFtl387YvQckevdToO-ArHy4LefFA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nTymKghtNWeVTPIEh7njoi8KtJByxzq9bgpnqN4dqBdenljCDISoDmxBfnTE6hNd8L9pXFRYPiZ3jQi5RwEAJ8dHPpIbt7xqTvex__gVQd4Suajn5EY7U9nVzyy7w15HR_6jDbkSh-rLV5F90CZ3FGlgCh5RYMd2UNaA1hPyhVePKGO8kZ_cxCgnMCgzK9KMywbk6RjCzT5yBw-Cutt51UFSnRJpsr_whKkY4tmT5pKAhmVGYNdowmoWovT3iUGqHXfzCSt6imYHI6FdTuJMNr5jpH3F-8vHIHTEYwoKzKzGLWME7nlKvWs43V_hjaDBT59XSIMyin_NfYgiGpinKVPTeIypDopHJxVR7gu4eli0VbHPSXQ7ZUO-6EGOL6lMyInpKEZiO2Jmf-WyLATO4z_RJSDU6Ih_14O4Kdx1qPMtAuZnq2iAUbqcwkU37EvJHw-Xjp9yWII_AUw2U2d9V-ohf7p0sZFTAeaD7QIgvfdKMCKI3riVV5518ineJ0QyqYhMBHYsoi5tcsDxiPUr4Q5gWLgZCjF3CyEZmNWfjmDkVQXwq_ho0VeyKNqA91Rq9kQ_XTxl
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_G8BPVlbV3kIPLYFwLiSV1hrTtsOUa2c5oHUGGTg1MhEk9pRVzbB-tXTtaus2ZDJf5pJ8H3hEoJOmStsgaoSzlGabKDupPVrdIg4IHidN8hAd4cMa2NIBrM_2CvCh2mS6n3sw3QGuJD9D9O_T39tMqOwNXWo_8wuVeGuTLmsDNZszP6M7ZDB4zV-Eqa7FpJRlKUuX-qHT-ZZQmQLKks3L-kXkicACJqSese7qUR4zhM29xHBcU7dd-7CnCRK7IS0grfXrZFbzMJxx6W9A4zD9ARHPtVOIPgYEcvpHlQaO2SBrZmQCKPJfytUmX9668mdaXHhSrQWx-GLulesNtM-j-jJebj_6j4xBrXWKADz0YYL5D8kMPoT7S90nuD6qy01njKzc1Qb10ijczGFpZV3BjhZ23__i2-LRCOYE6lxU0GhKnpAL0-EB1a5Zridh0KqMsBpKSD2VELbvPYPmT_3LsO1EMB7
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:l86mPKt1elUsEGsndoXeW1AglI8R8izJP5kMx9ZkF8xjHEA
+L1:a80f3874:GhcyDo7uNBlvmzgiG2xJ1FKSjYwpQyrObaCtdBMj8zA2hebgjk27zZ3vWDsRg1jwJuZ9CTEry_rGrjX5x92dxF42Yiyr_dFllfDqWRmTuPvfJVh1lhLW6I803L1HB5ttkWMtQ7b-HKfpXzVVbmFLyZfGAc-lUyZKT1GKbHSOiL3_5aGoOAcCrumrwPG3qjRH_tc2-VP2U3aSgzicqrnhS3aq6VS_7ZoP729tnPJUPfQbFnjJE9qA8wkp-B_95c6xqvw9oLK46c0FToQY9beX9TeKlumrSw
+L1:a80f3874:EsIkt4_1O3Xup-moz-IEeAvYg4M1bG8qSw62xPYj6UMZRNIw-K2v6ChpDriiTzB-8xeGYU7StA0Z3sQ0NQfKZKCwS_bVK0x3fDILzU6AnzEpWTHwdz6nLSAtHkf9fkefsaxNB82bbUzEvpuZrcytd2PXrPO8YODvjjEDGJQuPLFsUk2aAY8HCCmgSiO5fuUo3S0m-G8UcJ4XCYNIf3ed4qOr3ohDbfZEdZndCKBIt9v2NeKXyNMFNuNzhiQh3g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:i70qjq2ldmh-5wOp_OjMowEY3_ECv5YtSUdPa1aeRf-7pVcCzX6qIL_ylbmPwYGXdYWWlWETb5l6nWvBEA7fcsrZzl4UQPKr0Rv5cfsI_gjvDdP5pb8X7rhbL621aXdwvherJ0Qrr8XD

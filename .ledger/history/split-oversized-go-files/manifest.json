@@ -1,23 +1,23 @@
-{
-  "name": "split-oversized-go-files",
-  "work_type": "feature",
-  "status": "cancelled",
-  "created": "2026-08-15",
-  "description": "Set Portal's own file-organisation standard, record it in CLAUDE.md, and split the oversized Go files along their concern seams — standard and sweep landing in the same release.",
-  "phases": {
-    "discussion": {
-      "items": {
-        "split-oversized-go-files": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-08-09-split-oversized-go-files.md",
-      "source": "inbox:idea",
-      "seeded_at": "2026-08-15T14:20:26Z"
-    }
-  ]
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:L1mlb2LVDSh3IUjHXGDoMhFW0CRM-sHlgKYhs7WVeZRr9gCg96zA76gqItuLgOwbeEFW3GA
+L1:a80f3874:r9jlCGXiEfu8JwSpWKOYdBSG8QM0M7Z5W8EzkFMoxGMBibPRFUeIs3o
+L1:a80f3874:6lRoVmVI2ScciDsyNkPmDoE8yJIrH7Qjci5sbLozyKoM0GlTEgrK9w
+L1:a80f3874:bLHblrAHMXagLVAs1YPMThAW1IFx8hu2YaBdY31NiJo1QGroFadMUf3k
+L1:a80f3874:6atDbQwopzoBnWednVfzpm5hSgtVLEdyBLYI9dq87SRA50ZK7UL63J10k8aVAZqa5PBwI_7S21HdBISGRsXKYzksGAhMgaGnWoMrqBU4kCw4wVrNwAhzhQPz-tL0j4YJhJEeaJqb8wihVptAUq436gU4S-Z8bA1Tdrz0HC6-gBTFD4C9aZN-ryONgZ6CxvwOOWVENPgvz9SKLOnems9-QlShhyUHX83g7Tngw-Z6ADzGPrLnNq2A2t2uWJDPuX5m1_La-tUWu2KBgSSfHLdoqA3irKqsNaY
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:OZqxQxiXFFs0_Oz8sBmJzzXMREc35OY9NlqKSOivap2uT38
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:QBpBhQH8usthdg-ojvMeqStr3gcRe6Aj-ci3_nIrnEcjRZ7SAvT1b-YVfuSkuBuyyl-qeFw
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:fkXlAiiRvKc6GqTJ78PRkZMht7miTqlPsK7jLa5KSZHDQbLH0XjND-qie7glJSflxapW8vPG20Set0ZzJiA0O1f4mEmJWO1STFpWrG0
+L1:a80f3874:mxSkcBSV1PUSvJMrG4yCaoWavc2wb1_i_UYwwH5PsFnnE1B7BvkPOIwsWR6x
+L1:a80f3874:H7d2JHr0eXdcAmwKR_9IjLWlt1lOTD85FVdDZVTB94K3OnO9TOQGF5HbyIAXomKJByuHPqHIqv1y
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:NvHB2CKPWLskL6X3yOYQGB2bGQ
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

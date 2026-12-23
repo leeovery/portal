@@ -1,190 +1,190 @@
-# Spawned Window Dead Ends On Session Exit
-
-## 1. Spawned Window Dead-Ends On Session Exit
-
-#### Specification
-
-##### Background & Bug Behaviour
-
-###### Background
-
-Portal's multi-window burst spawn — both the picker multi-select burst and the `portal open` multi-target burst — opens N surfaces for N selected targets. The first surface (the *trigger*) reuses the invoking terminal; the other N−1 surfaces are spawned into fresh host-terminal windows via `internal/spawn`. On macOS the native adapter is Ghostty.
-
-###### Observed Bug
-
-When the session running inside a *spawned* (N−1 external) Ghostty window exits or detaches — the user quits the program running in the session, or the session detaches/ends — the window dead-ends on terminal end-of-command text instead of returning to a usable prompt:
-
-```
-[detached (from session <name>)]
-
-Process exited. Press any key to close the terminal.
-```
-
-A keypress then closes the window — an awkward dead-end rather than a landing.
-
-###### Expected Behaviour
-
-A spawned window whose session exits should behave "as if the user opened Ghostty themselves": land back at a normal interactive shell prompt, with the session having been launched into it. Closing cleanly is an acceptable fallback, but a usable prompt is the goal. The trigger window already behaves this way.
-
-###### Asymmetry (the key signal)
-
-Only the spawned N−1 windows dead-end; the trigger window lands cleanly at a shell prompt. This is **structural, not incidental**: the trigger self-connects in-process from the already-running Portal, which is itself a child of the user's interactive login shell — so exiting the tmux attach returns to that shell's prompt. Each spawned window's root process is instead a single one-shot command that `syscall.Exec`s into `tmux attach-session`, with no parent interactive shell to fall back to.
-
-###### Affected Surface
-
-- **Affected:** every burst-spawned (N−1 external) window on the native Ghostty adapter. Both burst entry points route through the same `internal/spawn` composition + adapter.
-- **Not affected:** the trigger window; single-session `portal open`/attach (run from an existing shell); detection, pre-flight, the ack channel, and selection mutation — all correct. This is purely post-exit window lifecycle.
-
-###### Severity & Release
-
-Low — a cosmetic/UX rough edge with no data loss. Ships as a regular release, not a hotfix.
-
----
-
-##### Root Cause
-
-Several composing factors produce the bug; no single one alone is the whole cause.
-
-1. **The spawned command is a single, one-shot argv with no shell fallback.** `internal/spawn` composes the spawned window's command as an env-self-sufficient argv — `/usr/bin/env -u TMUX -u TMUX_PANE PATH=<picker PATH> <exePath> open --session <name> --ack <batch>:<token>` — deliberately a *real argv run verbatim* (so it drops cleanly into config-`terminals.json` recipes). Ghostty runs that command string via `bash -c`, so the window's root process is a single non-interactive command with no surrounding interactive shell.
-
-2. **`portal open` `syscall.Exec`s into tmux.** Outside tmux (the spawned window is always outside tmux — composition strips `TMUX`/`TMUX_PANE`), `portal open --session` writes its ack marker, then `AttachConnector.Connect` `syscall.Exec`s into `tmux attach-session`, *replacing* the process image. The tmux client becomes the window's one-and-only process — no Portal or shell frame is left behind.
-
-3. **The Ghostty adapter opens the window with `wait after command:true`.** When the session exits/detaches and the exec'd tmux client returns, the command is finished. Because of `wait after command:true`, Ghostty holds the dead window awaiting a keypress ("Process exited. Press any key to close the terminal.") instead of closing or dropping to a shell. This flag was introduced by the `ghostty-spawn-zero-windows` fix (2026-07-16) as "the normal-detach window lifecycle for a spawned session" — which also explains why the dead-end appeared only after the multi-window spawn feature started working.
-
-**Net effect:** the spawned window's exec chain (`bash -c` → `env` → `portal open` → `tmux attach-session`) has no parent to return to when tmux exits, and `wait after command:true` converts "command finished" into a keypress dead-end. The trigger window is exempt only because it self-attaches from an already-running Portal that is a child of the user's interactive login shell.
-
-###### Contributing / Why-Not-Caught (context)
-
-- The osascript / Ghostty boundary has no automated coverage — the only real-Ghostty test is `//go:build manual`.
-- The dead-end is a *post-exit lifecycle* behaviour, not a spawn failure: the burst succeeds (windows open, acks land, `spawn: opened N/N`), and the defect only appears later when the user exits the session — outside anything the spawn feature tests or logs observe.
-- `wait after command:true` was newly composed days before the report; its interaction with the one-shot exec chain was never exercised end-to-end on a real Mac.
-
-_(This section is contextual background for planning; the fix itself is specified in the following sections.)_
-
----
-
-##### The Fix — Ghostty-Adapter-Scoped Shell Fallback
-
-The native Ghostty adapter wraps the command it opens the window with so that, after the session's `portal open` exec chain finishes, the window lands in a full interactive login shell instead of dead-ending. Concretely, the adapter composes its window command as:
-
-```
-bash -lc '<composed open argv>; exec "$SHELL" -il'
-```
-
-where `<composed open argv>` is the existing env-self-sufficient argv (`/usr/bin/env -u TMUX -u TMUX_PANE PATH=<picker PATH> <exePath> open --session <name> --ack <batch>:<token>`), rendered exactly as it is today. The wrapper runs the session command as a child; when that command finishes (session exit/detach), `exec "$SHELL" -il` replaces the wrapper with the user's interactive login shell, so the window stays visible **and usable** at a normal prompt.
-
-Alongside the wrap, **`wait after command` is dropped** from the Ghostty osascript — it is no longer needed once the exec'd shell keeps the window alive, and it is what produced the "Press any key to close" dead-end.
-
-###### Guiding model (why this scoping)
-
-Portal's job ends at "open a window running this command." How the window behaves when the command ends is a property of the command + terminal, not something Portal should centrally control. Portal therefore only shapes end-of-window behaviour for the command it **authors** — the native Ghostty adapter — and leaves custom-terminal users in full control of their own recipe.
-
-###### Why the explicit `bash -lc` wrapper (not implicit-append)
-
-Ghostty executes a window's `command` by prepending `exec -l`, effectively:
-
-```
-/usr/bin/login -flp <user> /bin/bash --noprofile --norc -c "exec -l <command>"
-```
-
-`exec -l` replaces the outer bash with the command's **first token**. This rules out the implicit-append form `<argv>; exec "$SHELL" -il` — the `; exec` fallback would be unreachable, and if the first token weren't found Ghostty would fatal ("failed to launch"). The explicit-wrapper form works because Ghostty's `exec -l bash -lc '…'` replaces the outer bash with *our* inner bash, which runs the session command as a child and then execs `$SHELL`. This shape is sandbox-validated live (see Testing).
-
-###### Constraints the implementation must preserve
-
-- **PATH must still be carried.** The composed argv keeps its `/usr/bin/env … PATH=<picker PATH> -u TMUX -u TMUX_PANE …` prefix. Ghostty's inner bash runs `--noprofile --norc` with a login default PATH, so a PATH-less command cannot find `tmux`. This constraint is unchanged from today — the wrap must not strip it.
-- **Quoting must nest correctly — the `bash -lc '…'` form is schematic, not a literal byte template.** The composed argv is already POSIX-single-quoted per element by the shared shell-quote helper (`renderCommandString`/`shellQuote`), so it cannot be pasted verbatim inside an outer single-quoted `bash -lc '…'` — the first inner `'` would terminate the outer quote. The implementation must escape the inner single quotes for the outer single-quote layer using the standard POSIX `'\''` (close-escape-reopen) idiom that the shared helper already emits. **Recommended mechanism:** build the wrapper as a real argv `["bash", "-lc", <payload>]`, where `<payload>` is the string `<rendered composed argv>` followed by `; exec "$SHELL" -il`, and render that whole 3-element argv through the existing shell-quote helper — so the helper handles the nesting (inner per-element quotes → the `-lc` payload's single-quote layer) rather than hand-rolled string concatenation. The osascript `command:"…"` double-quote/backslash layer then wraps the result as today. Naive concatenation of the illustrative form would emit a corrupted command that fails at Ghostty launch — the exact failure class this fix removes.
-- **The `--ack` marker ordering is unchanged.** `portal open` still writes its `@portal-spawn-<batch>-<token>` marker before the attach handoff; the wrapper does not alter that.
-- **The `syscall.Exec` attach path is untouched.** No change to `AttachConnector`, the connector selection, or the exec into tmux — the fix lives entirely in the Ghostty adapter's command composition.
-
-###### Where the change lives
-
-Scoped to the native Ghostty adapter (`internal/spawn/ghostty.go`). Both burst entry points (picker multi-select and `portal open` multi-target) benefit automatically because they share this adapter. The shared `composeOpenArgv` / `renderCommandString` are **not** changed (see Scope & Non-Goals).
-
-The wrap is **argv-agnostic**: it applies identically to mint surfaces (whose composed argv is `open --path <dir> --ack <batch>:<token>`, optionally carrying a `-- <command…>` passthrough) as to attach surfaces, because it lives at the adapter and wraps whatever argv it is handed. Mint windows therefore get the same fallback shell, and any `-- <command…>` passthrough element must survive the same quote nesting as any other argv element (see the quoting constraint above).
-
-###### Resulting shell
-
-The fallback lands in `/bin/zsh` as an **interactive login** shell with the user's full environment sourced (Oh My Zsh in the validated environment); `$SHELL` propagates correctly. It is the user's real shell, not bash.
-
-`$SHELL` is populated by `/usr/bin/login` (which Ghostty uses to launch the window), so `exec "$SHELL" -il` is reliable and **no `$SHELL` fallback is specified**. In the theoretical degenerate case where `exec "$SHELL"` fails, the inner bash exits with nothing left to run and the window closes rather than landing at a shell — an acceptable outcome: a clean close is already an accepted fallback (see Expected Behaviour) and no "Press any key" dead-end reappears.
-
----
-
-##### Scope & Non-Goals
-
-###### In scope
-
-- Wrapping the native Ghostty adapter's window command in `bash -lc '<composed open argv>; exec "$SHELL" -il'`.
-- Dropping `wait after command` from the Ghostty osascript.
-- Unit coverage at the command-composition seam (see Testing Requirements).
-
-###### Explicitly out of scope (non-goals)
-
-- **No change to shared composition.** `composeOpenArgv` / `renderCommandString` stay as they are. Placing the shell wrap in *shared* composition was considered and rejected: it would inject shell metacharacters (`;`, `exec`) into the `{command}` string handed to config-`terminals.json` adapters, which only work if the terminal runs `{command}` through a shell — a guarantee `terminals.json` does **not** make. A direct-exec custom terminal would silently break. Scoping the wrap to the Ghostty adapter avoids this entirely.
-- **No change for custom `terminals.json` terminals — a known, accepted residual.** Custom terminals share `composeOpenArgv` / `renderCommandString`; whether one dead-ends on session exit depends on that terminal's own post-command behaviour. A custom terminal with wait-after-command-style behaviour can therefore still dead-end the same way the Ghostty adapter did pre-fix — unintentionally, not by the user's design. Portal deliberately does not cover that case: how a custom terminal's window ends is the user's own command/recipe's business, and the user retains full control (including a deliberate close-on-exit). This is the accepted consequence of the Ghostty-only scope, and it is also *why* the shared-composition fix was rejected — it would have covered these terminals but broken the `{command}` contract (shell metacharacters only work if the terminal runs `{command}` through a shell, which `terminals.json` does not guarantee).
-- **Portal does not centrally own the window lifecycle.** The rejected Option A (Portal fork/waits tmux then execs `$SHELL` behind a spawned-only flag) is not pursued: it contradicts the guiding model, would override custom-terminal users' choices, and carried tty/signal-proxy risk from Portal parenting a full-screen tty app.
-- **The window is not closed on exit.** Option C (`wait after command:false`, close cleanly) is not pursued: an abrupt close is worse than the dead-end when multiple/scattered Ghostty windows make it easy to lose track of which one vanished. Keeping the window visible is a property to preserve; a live shell delivers "visible AND usable." (Note: dropping `wait after command` here is different from Option C — the window still stays visible because the exec'd *shell* keeps it alive.)
-- **No change to the trigger path.** The trigger window self-connects in-process and already lands cleanly; it must not be touched.
-- **No change to single-session `portal open`/attach**, detection, pre-flight, the ack channel, or selection mutation.
-- **No new automated real-Ghostty test lane.** The osascript boundary stays `//go:build manual`.
-
----
-
-##### Accepted Trade-off: Close-Confirm Prompt
-
-After the fix lands the window at the fallback zsh prompt, closing that Ghostty window shows Ghostty's standard confirm — *"Close Window? All terminal sessions in this window will be terminated."* — a prompt that is normally suppressed at an idle prompt.
-
-**This is accepted as-is.** The fix converts a dead-end into a usable shell (the goal); the residual one-click confirm when closing from the idle fallback is minor and honest — a live shell really is running. No shell-integration workaround ships.
-
-###### Cause (for the record)
-
-- The `wait after command` flag is **not** the cause — the confirm still fires with the flag omitted (sandbox-disproven), and there is no nested subprocess (the exec chain replaces bash→bash→zsh in place, same pid, no children at the prompt).
-- The strongest inference (Ghostty source not in repo) is **missing shell integration**: Ghostty suppresses `confirm-close-surface` at an idle prompt only when it can see the shell is idle, which it learns via shell integration injected when *it* launches the shell. A surface launched via a custom `command` does not get that injection, so Ghostty has no idle/busy signal and conservatively confirms.
-- This is **intrinsic to landing in a shell Ghostty did not launch itself** — any approach that does so hits it (including the rejected Option A). It is not switchable per-window (the sdef exposes only `command` + `wait after command`).
-
-###### Rejected mitigations (do not ship)
-
-- Re-injecting Ghostty shell integration into the fallback (e.g. restoring `ZDOTDIR`/`GHOSTTY_RESOURCES_DIR`) — Ghostty-version-specific, fragile, risks double-sourcing/config breakage on updates.
-- Setting `confirm-close-surface = false` — that is the user's global Ghostty config and would drop the prompt for all their windows, including ones with real running processes. Not Portal's call.
-
----
-
-##### Testing Requirements
-
-###### Unit coverage (automated)
-
-The native Ghostty osascript boundary has no automatable lane (stays `//go:build manual`), so add coverage at the **command-composition seam**, around the existing `ghosttyEmbed` / template tests:
-
-- Assert the Ghostty adapter emits the `bash -lc '<composed open argv>; exec "$SHELL" -il'` wrapper.
-- Assert the adapter no longer emits `wait after command`.
-- Assert the composed argv inside the wrapper still carries its `PATH=<…>` / `-u TMUX -u TMUX_PANE` prefix (PATH is not stripped by the wrap).
-- Assert quoting nests correctly using a **quote-sensitive fixture** — an argv element containing shell-special characters (a single quote, `;`, `$`, `"`), ideally the mint `-- <command…>` passthrough (e.g. `-- sh -c 'echo hi'`) — so the `'\''` double-escaping path is actually exercised, not merely an attach-only argv that carries no special characters. Assert the embedded argv round-trips uncorrupted through the added `bash -lc '…'` layer.
-
-###### Manual validation — already performed (during investigation)
-
-The fix mechanism has already been validated live, sandboxed on a throwaway `-L` tmux socket, during the investigation: the explicit `bash -lc '<composed open argv>; exec "$SHELL" -il'` wrapper was run end-to-end and, after the session was killed, the window landed at the user's normal interactive login shell (`$SHELL`, login+interactive) — not the "Press any key to close" dead-end. The implicit-append form was ruled out live (Ghostty's `exec -l` command model). **No further manual-validation deliverable is required for this fix** — the functionality is already tested.
-
-On the detach path, tmux's `[detached (from session <name>)]` line prints above the fallback prompt — that is expected tmux output, not a sign the fix failed.
-
-###### Sandbox rule (mandatory for any re-validation)
-
-If the fix is ever re-validated against tmux, those commands must run on a throwaway `-L <socket>` tmux server, **never** the live default server (which hosts the user's real sessions). Earlier Ghostty spawn misfires must not be repeated.
-
----
-
-##### Acceptance Criteria
-
-1. When a session running inside a burst-spawned (N−1 external) native-Ghostty window exits or detaches, the window lands at the user's normal interactive login shell prompt (`$SHELL`, login + interactive) — not the "Process exited. Press any key to close the terminal." dead-end. On the detach path, tmux's own `[detached (from session <name>)]` line may still print above the fallback prompt; this is expected tmux client-detach output, outside the fix's scope, and does not indicate an incomplete fix.
-2. The native Ghostty adapter's window command is the explicit wrapper form `bash -lc '<composed open argv>; exec "$SHELL" -il'` (logical form — the on-disk command is this form with the inner argv's single quotes correctly escaped/re-quoted via the shared shell-quote helper, not a naive byte concatenation), and the adapter no longer emits `wait after command`.
-3. The composed open argv inside the wrapper is unchanged from today — the same argv for both surface kinds (attach: `open --session <name> --ack <batch>:<token>`; mint: `open --path <dir> --ack <batch>:<token>`, optionally with a `-- <command…>` passthrough), same `/usr/bin/env … PATH=<picker PATH> -u TMUX -u TMUX_PANE` prefix; `tmux` resolves in the fallback shell's environment.
-4. The `@portal-spawn-<batch>-<token>` ack marker is still written before the attach handoff; the burst still confirms each window and logs `spawn: opened N/N`.
-5. Both burst entry points (picker multi-select and `portal open` multi-target) exhibit the fixed behaviour, via the shared adapter.
-6. The trigger window, single-session `portal open`/attach, custom `terminals.json` adapters, shared `composeOpenArgv`/`renderCommandString`, and the `syscall.Exec` attach path are all unchanged in behaviour.
-7. Unit tests at the command-composition seam assert the wrapper shape against the correctly-escaped expected string (the `'\''`-escaped nesting, not the schematic form), the absence of `wait after command`, the preserved PATH/`-u TMUX` prefix, and that the embedded argv round-trips uncorrupted through the added `bash -lc` layer. The quote-nesting assertion uses a quote-sensitive fixture (an argv element with shell-special characters, e.g. the mint `-- <command…>` passthrough) so the `'\''` double-escaping path is actually exercised.
-8. Known accepted residual: closing the window from the idle fallback prompt shows Ghostty's one-click close confirm. This is expected and not a defect.
-
-_Note: the fix mechanism itself was already validated live during the investigation (see Testing Requirements → Manual validation), so no manual-validation deliverable is gated by these acceptance criteria — only the code change and its unit coverage (criteria 2, 3, 7) remain to be built and verified._
-
-#### Working Notes
-
-_Optional - capture in-progress discussion if needed._
+L1:a80f3874:kERSnRJxFrnaSegjaCThvceANeGl8FY2_X0icb018ishN5n_Q9OrYt7RL03ZfxM37nab3GxLSeOhzg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2XNcvEcnXe_wwBfuS1rZwWoX4m-71ToU75BzMikLzVne0azZfGTIw_5VmPDI1TgwASv-3hehdD8qbrD1818
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:djbcnK4YIh5kbNU5lpS6YBOe13TTlG42cyaxir0StU2w9A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_iW2uYhnylIQKOTI6ni7qj9gQJ3TgvKsyCa8nPLbTZKMaLFDqipr3HpamyCTWg-I
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VR-rnREG9Z8ui2FenBFsjywgOWAgIlYaZed0QJcKxtSZ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hO3M6T6PFqmWc3YZ09T2FgZvTOCdwQ-7peZDKfVwTYYSHPvJVIOrplZ4LgimxIew29YGYf7KXkAPZ57pppZjRDDpBzQN6g8d_i5tER6FRh68rhIMYu7StkgxmNDTrWEAfGI5wrX8m_fdkaeubu6Dx1j1tFUCkT76tPYEYMWeYCBB0-0NoB3S9d6PQMLbK6fLA78tt1qq0PnsnHQtuqiUsJYdRGJj4wDlciC0C26z7JgvZUIjeJWSrUT3HgnE2msySy2IkcGaBO0RD5kxdR9T3qxzjKrCMs9JJMnNOz-u7Ovih5gw2hXJ64RUNz1dqMJh8aJmjGXoSeB4Cvl9SMZ7-DfobwXQUoSlQGWuJzbK3UsqM-Ouj6XHri7rzzeo_31oKLyrUXd2Kc0MHCKzVJIIb7DqOfqXs7pSjHK1R5o7Rnf7mwxPbjBAA9PZ8CvVAt_itpUT4aIAUGQwpdc9KsTlz7jtY3HvgRK_YAXA875hrn5hWg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xc88kDHRdpnTl9fIx_8mjNFrpvaZnRO7M9z99Y9b5C4Vd4k
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3XgKOYFIoF6Nb4yNSvMcsz3wv8v0r0ccoOZE6Ty2aDy_4dHOvp2FrpqBVPs1AcpcUdfUxC6c3lrQEEf8LcUeHfBfMNOC0hpBD_ZJ4w3KOvwItJUlnHhqKQvqaL3S9ZHd2lNFccPK34gIjs3wcG6kP--sy37_z3nEpwbqwHxDuZ4oXDQ9N8wAyOx26oY_5PRY6z73Pb5pnhZLbOsrsiYhLDLfAXrotnJYkj1jnYewcTeB0E8B7V1Rj8ZbErwdWtNj2aTPAB1Xo-AzXeRw5grVUcTTnUjPLWW91NUTafseVQPaMo6yYtEJV6opuyvZQKOU5fjd4u_uJ-4NERyZAx1WloHS0XjE1g5SpfC4F_4FFWhX7FaJiRqO0LRsb9Jep3HMJqvE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:skC9Mt_HizbRN4REpuxZO-LPq9kdjeAFmd0WFUwAMP5JJDuqlJ1-7Eqx7ZeAeBbM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3NyvI9yPDImRkV2vEOw1lnmSFMF-52roo3uSEYSSExK3ZaaXfzm4kWMXOmvIDLORbQgNocXIoeEjzTJfWm5NiLT-TuA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jibRfKEQHfu8tMo_aQE4tUsNV5QrbDgoQNwReSs3MabxdHOUVi1mGNodyOZ3rdqrZHutc7r78fPJprPJ4oMksX0ej8vGsUiSt915-N2NmVSNz6nVZjZ8ew-g8zQp1i5X
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:sChF76_LL4rYZxLToGH5dhD-ebddxNUGFfSv7YzBbKjIDCmrr0QIaDo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:u-a2drPooJR7L_yUFvLU5t693gxEi2NaplCJQUdZ5MQf-XLqGVCbFWnjFiPoMgxi0ZsGxnBZuWUsd9-YDIDaLzSJHorjtNu33b-HqxFsj2jUGh6VcTxKm_D2nHQEerLuoj3USTZeMsvg5nqkfx2e1UWrsN6dIJd3ZYV6L7jepdvd-xF76K1ISNpPxKg3nngs72hL4wsaWfdhEtDL9Hr60C5LSfqF4ph1_F5Z3CcChk_3bUmHDzmtQZn7Z9dQazFr_htKfMGpZ1aiZfkQsdUd3VfZjhxrdBkSwXbitxw4KEOJuah-9fGp9PSneQ5V2eyGA7YWbCqgIJvOKZluZ4Ig_vrV-l3gxV8-WQyyWHEXWsRQ4PQyrB8jqU1v5GtwGmrpOGMOkI03zkSUf8oOVYdmuxqNgnanJ2LDvtdJp6_nGwAMiDyPA2U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:V47wrHaB5X9mtkrZzO57p26dHxh6B3hN-hySqznbKDstRbJwbJJEIMx6w-bILL4YYg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fjtL748X2ZNHepfRQ8mj0J6pEGjjxP6BjUDeyZu6cRdiSX_SYLASxWT9oOnWnebk237ziaEWrAbMGqt6pGmEQ9OQkr5s7v4AnzwWz1BmTLdqbO0E5ZyQz6gqxPRDSRZWoYl3LJ1zKQl8jx3gYsGTivMJDEsYV_A9RXZRGmM24-8iZAzEbZp8sM67X611gz5tBaJiI2v-gxl1tbWoausBJ8RxKvKm-MRFV91i54_cev-IkLlM2kHflNXedEoEsd38Glw0r1uycQ27KaXpPbtGYDsaZwKQHVz-iq7svmUvAgLvjLM_ib1DrI6czTodwp_uZ18wT1D4d2ZIk8zhT0RlfFhbYXFX0GJ4-I6ZfR5Z7m_8-KbqfKo82HgsoJ4j3LfcygDnv9FGyfF1DI5_YnULYzlOKa6JxippLirG0dnMCmgUDjksiPCCoOyZpcHuv52-PNi7ylVw0UwpwTcb5ygwWkaC8KeNcxPuDRI_RlBOTINmKUxuzy63CPBTlM8hvJKjtxPZA7WKKhoP0IYhbp9y5RAKscJ06AT-G3de5eGA3-I4efLxEdf807yeOy4Vys24DmaiQya-fkN95VeyzJeFwstuphoEvWsJJ_QVZxWHiNxohDoW99W84hV9PHuGeaXzJezcv3PhHC0pfTpE6E_XHijmAmAioz9QGNrV9zz6GwbI7Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:750eV6ziiXDwV8IS8s8wkspG_kz93IkjTq7XDju-j606oMvw_qNo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vE7Lqn_aTBM-F1AE_g5ISLOimYxA483gmu61SgneUvg5hCU46zKH0BmfPjnfX_sZYNM_UnAw9aXOaMVgqO0uzykrdfKXbj5o_ULzLogEwSowaQ0HML8ZO3dQ59O0Id381ZysPjSYCiEsnX8eZm4EamopWzu-fzW3_eVoeOhGUFl1X57Rp0OJFgnRWbVoz7EyuP9aaipTgqpRTOOOiWlhVhxtF8WDG6qrq1ZVLoZL2IsVqgit1uDRdk6Dz5_8_xitQA
+L1:a80f3874:9iMX2Hy8xGRHZU769Mdoo5vLSrosn8InLLczkrQfh41gVCdbK53tP1ea06hT8N-LeHt9g3SQJD_1Hr98fL2raLD4Brl-JvKJYGZlFD4uNt1sJMu41-QsiQnQy0evr0C8poO8FPA52rdpvYAaCGrD1wOowjslJbuwiBpjyjlAOTv-gF6R9WGauuTFb6irsEcMfURkEXhJbvaqm1_e9sCEArbOxvFQICMSCVgpjsTVKZf3uU3FDtxa7SDcJ13r9Uao7Tbx3c71N0W0Q4_sgS2yrSwqL3wCfVzyJOsZp7NUpGZLEQrWARxor6ebH_XnIHPT2BT75g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Rnxe6Wy01SP9Y-GSJfOjKbxzqQUkboV7TshaaiiG8o00EWpMVI9YcEU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6_B1llbb76H4Lk6ycJyGb6hixca-gZ4IK4JAHeY5-wBBwAacLPzpNZykbNOpQ6IVfg5H8Z5quHUZ4FZXamHT1rOjRVlMc6cfU1n2bajUjB4i8-fVqn5tfRD7zvzJ2tzeOSqxWcOVWIogxHMKhw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XJt-ojgpITbrqsO8Mj0Kf1AIH4WRv-igQh3GUwFijFA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:D3zD0TSL-I-UG6GWT5og5cVXYNeQLDAJBr6MdrOmuWexbgxccstJJikgooMUhFidzdM0S-0s2JGkIV0efLMXobXWUDyBSIsSB1fWMvZabMx1CCozYhMLbV-wl9zLMD2bCVw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kCCCEYPG1HHuJCJxk1NXRImip7XDy-4vc8JvoHaVskuGPZ46g9leA_6IIvNk44gLKLYYSCnpTcMm1OVct845Zu6D-aHuB5lC3TkSlrk4z4N1bKqOo0KcuocJ6dbvRe41lR3eAzySl3EpmcRNYSpshlGnKeu1z7CLSL_nisBt0Bhp1wb9caojXxVg44Bne53ReDfLyDHDmbMiyiFromQjdj-D6OfSkCFyil1-0S6zuG-6JnyFs1yxXQG6anSVGKvWPVKs7Yrh3GPF6UJYHlfwuOBKZfGNufB3m9-RZZyJBSIC43TV0mjXqd2eG91-PMKDMkuls3XRkHsezYFIw9MadEbC1UzEbFShLT8ngs5VgVj99gitADU6kkMm30ZNgOoBWBr73L8lV-B8E5104n0zXunAsRQDW0LVKmON-2Z025tLOoRcWJ6gApR4ImynL6VISYFMdITR39z-3VqtmOPnE3cvm4ZxYkPxqsd08GQqYtgVxwyTzvNm5e8p_WE7R7I_sFGqK0BRzNyH2m0CE_NdxICMIWFIP2bC2UFeMxe76eBXwrSBZPP5EgECwfn-hAM6DHo0A4z35ikO-DkMQOCAPJg20cIjPLtDHct4BlJBpIv3h5leeTAJp8CC-ReyEggiiRuLGTSS7uc8jFZqX0LDLQvuMYcvOgYVy5lF8hF-1nPgkZ6GPHF84J3gYQ7X3YCF14OKtIn5_LDiPTXYSV2swEvCpAY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HV-nEtV-EFgBw5cGvLUkn6WGGHRZ42ASugirfDtX4HKyduhKzS7P7DuxJiPOmhuV2eJti8pB8haJmIEgEUcvt74eY2N47UXeVfiYUAoBfjUCdWuOmcgVeWfaeaIHP7ZKF-YWPNqQpKNieihgFZZXCPGW2N8GggD463DHqa9c2EPANLOdH2b6UX9bdC3W52XgkC0lIk0ZfvN7lUtOejtkR1Ud2TcAYCLox8PI5ciA-5bdfGlPUgO6m5X8Nh_ZSJwNRR0VnxowLF4zSRY-zfs4U2f0b_7hX6n1TzAoELTw2WWzdmgdQSQSBquyfSIOLXPhtzsjFQNf1d55f0q90ZdDk1IqSr_32oKBbk9GbUBP4YhUTfdYnTJtEY_Z1nyg5vcioq9kxhWb_Eavc9PVudMxHTPs9V0D4PccUjHbGoMvwJOHJljQ58xanY1yrU93LZZ_DL76ns5QuEjhfthPc-lN73LyCVKX_17Xonoj5nEfZ-ucjXhGrjFIIYYTy97Ln1pJO2yvv9hE_xsBIPntu-WSYUk7ENTyIDk70QTu9wXnBWPNX3k
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uhKHdBwffRq2tWPejAtLTFYHr3vXRcK7JyZ1shKRG_18ovI7dfgMGMQwMY7Ib3Z-E_-BUXdUUVkFU6_AH-rQRIgXVRGq00oNtu_aFRje8XVFIKf2EDefJaXhOdkeZ0cirHsztJ9XDpCfcnq7hMpVXl563dZ6gEVRqdTnbsrHculNtzpDwzQxLQwbVqlzWrIsE0J9sTc-OGJDeHBoFxMMQxH2cZmJgrOQjPKCLcsRHK2LDOTH1mv4Ub5plyDrgq1n1bRSOQ_d_6VJu4ZxpPw82dZr1WMJcWi0pxS-VHyCnI2KIoaLyMIvRMIFDGQ3RNdzMb-7ZpA-e537GCoMAiCoP70PDsYRUOjDLUQoW6ujN7b09nJbBcaa4dwBtb3_WHb9vkIfdT1Y_7DpWyat0Zit0QCkOpTdIMWVzdG_6hg4IW9RRjy5GlX4hPJlKKgOuKn4j9rfp8e0jDf4g4l6Ca1010AGPncZO5Njjkc2oTlHoX1_1VOCqtES6EmsNj4QYt4eoRvEVHgZbmIe2Hxy62Dm1H3OHXHFyXlTMYadYtDLGQVxVG44kDSHl9zSVZ72Rk1e_K3SZo6PfJIV4Fsq-u5I-Gsemv8JLEeRCiKF_B-W0ZwXJadkbUznmv0jOFglxSphRwuSrhSG9qnY9x4cpkOp72IZ7zHIV1fXe5t982Ri41OIwmM0NCI9_YK5DW-NUOrMdfS_wMTee9hY7XkNeEX7Nz70iUPA3cQ4d_88PzWvmstwTi3Pw4ST-8dekV70jtxCwG18-h9XBL_ynsLdTWhc7lyt8Dc0D-nbEceiA37lOTboQSW0AH39OcX5KjvD
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kpoi9ieBOyv9vNGIktbwZ5nIic1bbVh5djCy6TtSH4FZjQcjzibvFGeLVoVdOsV5SF6hI7ya6mZExLdd0OMt9Iq7887x5_CD8bX3AiV_zwZTJwfaHn7GBFfWtROvTzwte_r7T_nix09MoY8OqlSD_9lIRaRj1E0Coqsmn2xDRUuHWr1lMLu3CDPrwezHsQLrUCMRoI0un9Cgj4YPlB6_D_97swBPveXPOp1jjLeDhepsCjuJFlenmY__mtNVUPutrLBd3DPQt23dINU37icm_cGu_iqKUHzK2qa-9uzlaMM4jeBWzjwuRc-uyWKL5S3VgelfpDAk_cSVH7GVCnuJBrbDfDhOmwSUwc9KrHT4LT4l1fT8cNBGUOv_pc7JGzTBwKzX3GLukjN6B6YKyDoVXn_aXQorYGkY3OZMAwbm89l95F8E16_qGvumGM_td19zBQ0M702GCN2FRpX27swbSRsM7ScwNhFGEMwo-fpYwQxu95QbVVfaPuee3-Y21aYTJEHKOAebzw31baNwT40gNhEH
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5MCZbFV468hBaK6Crfut3dR9ht0DahIpXzYpUfDNTkMwm44vN3OhIRS65vYlnNRM_zbcwPIMDuDXPfvF0nE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SzYYn6G-OuHGAQEBvdB7rqoRS38C_6QyDRWKbr1Q4zAF4uDYV1pAfli3gkFvEerJQ7gt5_-YmSlRV5CDG9NVXV0f-ghj3tYKxR2MI-IiI3tWgKRDPoJ8_ESzQOovkAQB0fbuo0zFZxzP4Zy79q4QFUxIFM-KKYOW3sYfISXPECKL_Cw
+L1:a80f3874:VI1DYVXY3HFuV6K0QDYwWc2xMchlVk0cdpgIAb9mp20QmlKh-b4Loj_lbzatAEJAzOlp5lYMpljUG3qiv_ImC7z_H-bwe23vxC_vRqm5yUzwo0_WeZXVu6e-Q5zsOmPiuP5sZsigNQcJPf4ibLoWwxnqtvK2aIIFFdWvRU1ndW3aibudkDVv1n3VraCDyyu8zWd8YRS130HXlL8XaDOftdyHutSyGNbXRWBpC7lg1UY2sSx3NtIGzKY0MUoMOH4_7uswr0d69g-s1aHSEWYVSMbVtfYqWIfUozbKSDRDex7NHjYmJspbKYOvs92xtCMnVZUv5RGSaykEPE1_MLfnlWipNqAru5ZzAYJVlgeQqtzNvHs2OEXxYWcjpQ0
+L1:a80f3874:vbrNVbDu0Wo98ueFzXSc1zxWnq_jyil9Gr_-DDVpDnxKNNg0KhHiC09eGQVglKrqwGneZwywTwAUabLDHGCKjQEg4NJKY6iNL2lQRYYmHzajd-Qe2FcRofvPoLwTbFyAJI0II5dUCavfc7lPVZgWV_sb8yzLlQJaZIfbAJdCUO09L0wl6ReyJgHi8YAiORIIjFeGWvE33einsEk_3DQThP2SYJPGM_Zhja3DfnWahQII
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:bqmpj9uK21OqrZR2g_KUDmtP2P9LVZE-Ud0XsXrN0Z2dMGYbWr7bzcvfCKVviYwCtG_wxBpCvpNmiLB24esb489Uvu4JkN9HDd0M98gxfx2qsiDolrfMbYvMjHFv4ms5UVbFAss-_WLF7t83ZNjRoU2jnpKl7V3l_vqku6z1
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tf3HRZhOY1D1lCUSJ7hIGUr-wg-o6di5eO8VVCEc4S1X21d3_e5uJ2Y9hNBg0wCkCAk7tZACSx8LaOvJHlM-1IBc9YtybqI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:b4AhKK4srJtFed4qGplPQtCMBEWmSx8aSKKB_4AOVgQOmHa7HdT6JYUqiC_fp5zhfgc6L5S9I7aFEbJATg1J5ro-xz1XUvZqpUxC6R6E5NQK8MajsXakerN9Oka1ajR14CkkrytnQOQt97zdF5VplEBp5sbvuFuHJWa5YfVrT5cwpx9_aB-HTEWr3p8xXapCfZZCK5I8jtb80ziRYjaWvEhqDVkAzVtamwgiABuATDHff6ICWSLw8Mj9hdEtCoOroaetQnfjLBLWeNc0Tp9mYS-C5_hz8BPq01JxngdblpmevfQ0HOMuSFvW5Du1PQwtB1m-XLkpbZHhH64MdUKDq8Bp00cOxy4Oc6l4v9MGi_VIFcw0tuupyQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:UM1vt_pMRLH2NsYkly62wTFdHUWruorkeIr27yWwVfCD8aDbgsHmlMo9VKgKSz6L0AgHiA6Reqfx7GR5ovbR2nje
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_BKtjxFZJSf2CmSoxrwn8fMcCVlHJTajlJiXbD8e5F9w5IJCk9w47qTWyvGsayiNozIqPIRpxieo2RF-WRAFbuuc9wgTSfwzZ-idRIlvMu3RFHSSlO5J3ME8Ti4b-yVHAPy1kovX_hdmqbuauecV2UvXKvJS0Cf1XM2sB2PCPqNYd_LHx7NVVM6MlMk5s-qcau66zFfFB5sxaoKO8YC8lYH-72tSbGpxlxoPze2_d92G2XIe44WFPz2juPuT7Y7wSm56m_d_Y7tJAG_kHUIK3UT8Fte6AIUGy9FvaIe8v8iLV6xvf476qOk4m2E9b4fbg4zXB5-gKNjWpJJnRTG1igTbYAJ6qCHA5bV3kRufun2Ba3bNlZYj_4hE8pHMVGJuilTrH5l0uij2vp_i6AaAA4lk4zx8qYPFjb8C41maTMgcWG9zDg5qNGJrIafaTRZVQfjVH8wkgrip992P73s5yqOp1DmfSVUC4fHNk8zqqJamRyq331eucCs1ZZsKRUQlsCOV_SibRa2LJhWDhmmlnkAOthr6hMzq-0HKgrPDdhbiIiEqTG8eaqOwbQDJl9xa39mCvEcLW1wons0Ezo4OtANE8s5eiQE82LB8ZwwB9kERi853wkwLxjMO
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wF_HYgXbEmkOOiuHQ4AXiAOsCLwRT62ows45aFe2XdTrlWT_-YN0ULXVAKZrV3OTKFye2C4qsYpFHRHRnupZEWyFJ4XTTth_bXZjc5JrQFodvfL3loExoU4sXlWdMta93-GYIkdWWx2Bj6tePhln2Ma6EVAfFwdeZAJwmLyVtVS6CcaNjFWwYDeoCKBibl6pSwtMtRY3FniVTxubP8NjvI2FLZNG_V4OEA2lp0m1mPhNBsdBXWPf2L-uCzUBzSon7TimJP6NTTO7FOSn0FJvteMYHFW0blXwHhlpzS0ZC--Qt3HxIIG_YDaZ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xYa3YEIyJ7rmHcgesaSziVlHsLwukid9H2ZtfTRDA1WUDG2pyKwxU3fhsH0Vq0ZeQYgCkLBPfg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JfWpog9subPUKxKCCM8rjygIocPsWGVrv2QFDpDgGkGvWZYYhDmeO42TVlqhInkT7UXSwUkbfbxvwM5TtbGVhxxf4vXEoYOdHLTMcgAhCa70OsFUmiPl8Jg-ix6urEZF7GZQdUAUWmfH6xn0HM1RbJ9RQ9Axhzoh6pottXV-PI7JLmRiGzD6eft4SgI3y509HHK7FzFlJO6eY19Vi8AvSuL5NkkwAwT8xskrKhLrl2HQghMWqzLe5aAfqsHeqJZzTTDlEafWGfLAurZDoJArSyI4fLB1gj9jyqvRyhEoe712Ly7LSokR2M40Ee6tyQBZCRLbXO_Jzt5kroyGY8Jq7qGhqzxL_goPs7gre5ml0qabxJzX7-CVtJpCQjzHbhRoHRJXFHG3Ux5QuEybtL4ahXKxxF0ZQV1t5a4zGQzvNvSKZzpLDjhRWrN6GlUCZdPQmL85TOQFNcVe8OAzUDa7g7ZoRJxAn0eu_A-k7Q4z6zBskUPIcrqA1XdVLMW_DnXzEoXBWmt2nzDJ-dHD
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FplMqt5Kk2a9dr69URaBKFmCO6kwCpgZFZKzpUQf-0HKPuxqP3UGahtO3MDoXZCA5-svwYpYr_EFGdwW0HvY8u8tB4jrMqDrzyZzdATiY7Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hUDnCCikYxZh8k2_PGImy9oKmX5EKwg1WX7ptYXo2vPngF3v56JOBGkbT5eoo-1IaeHGiRvHzrHJ_YmDglm0MHO_tUZeTzEQNb4JH7BQAHtDAPTqEN_NxQBRAA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:VX7ZUQ5-fV_Y-29sWXHThy4_n5FPz7CoXFqwPs_OidrBIIW0nnYoEZ0XgsCBelJfAVjoK_F7wKBY_wUGa2A6OTEFe-ZokMv8GBsVm-8OwYpO6W_8EPRsi7BLTlONbQ
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1onSuP168C6Ew-XQ-OVCAmjWftO90tbghPzpobhdUo1kbf8h8iWuPP1R5j4aCX9RAT9XQ0b5dS2pGYrrMJtZrgMjQhbD7sivm3-Tl4gOx6xxhMP9LhIoQMHCejLPXQ5yu6fNMylBrKb9XptS4rE3bDh19zp1xVTzCZzT4kJmTHiXc6W0OB55QkSAscjcgyAZctfbkXn6OMguLEUDakXHtD0i0p3piAGDV0qpNyW4G3mAjB6nThivYapOIKKnc6FNQ1DikJPkpr9QRLOnGxQB00rhS6r2JM2j69EFUD2nCN0RjbM7xgBI_FYAoBRyZFKUWtu5yhiVCXmAaZayxjtACgWMAxCz7cHdj-fjjOVBcVcO-e0LqyfX6g72ooU8Cv78C-dHk2TXmzJqDQc9bZEo9qD2DB4Tnf8RbXw_Vdq43dsUPseDa0OCQerZAcgOM4G8pvIe0oE1P9FDGFih4mZvBxz0sgX0jyYFts1FXuPgbOoE6fV_JwMq1x6Aqx6h6opdprbpja-hUrhT4kHQMQnVvPBd9D75RUTiT-FWbofOeouHz2rzcE2TQ3yqECmr9vMaZ6RYrdGjf-HwSh0klqwfk8SmB0VXOZstEE-9tk-oEFLsS0caHtEIt2bPNad_RjGfg7cf5Lb4leqRC76YNu_L6ih8ueq0VasDkCRRkClYeIB7rqZj4ta32o4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TufQnP71W4kZpTMig9gjhgHlpKvoSQxBEve-X37I1MxFye9-_Z2CaCh34pmL70Z0oh43tieXCfPURqIj3Tv1eMvxjg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cDHY5YeyLyxYzrqEKc1YQnRY6UgRKODJBWj1IXCRJDTtZCoof-466vEb5bnj-kG8qkBMX1XLeGiPxOi953FOZpqUtsEk3uuDhmrzCbY4F5Xr7FICRxec2wOBnfxLxDU0bDmsoiGIMDhuZxoxUfV1j47GfLXW6JwW5T2Ew0EEFiIFtMWFVTd0-pLXQV5RYRQYYL0lIymt5mP3gRW4pos8a6j6nwYJ62k0u9pakEIfY-VqjwsDUvxYdkr2lgAT_OrmKuIXP6KBAo2n_5rUbTh5FvZfbi-iKV_-tiWBT6hzoxXN0iodk_Wd8WZAW-6rLLPiVpm0sS9ynF6V1vLH9TcbUlKDnaXDF8XJICC9wLTnm0gC_2sSwDiDmr35EARcZIm4jt4pfQCkQrXyBHyinNqOq2O-OYeipZbg3prDQ6pWxZ3iGKjHFZLi9bap_pLCSv4cHg
+L1:a80f3874:rQi3aRW6kFfgvtQUGdrbeuJ2yBt8XX8u2csK-OAHCJaVeLoKbA0Kcnhz4PApq6OsBrxO0bqaxYvgtqoSj6EULTy5oBrn9NMJDCYwrEPmkmVIWndV2z8ZFAT-jfrGcuibkwjGunMYEvPcO0Gene1Cfxi_UK6E5ERyegZEMl2krACMoZLwfzT8RAx3-VULUdade7p5TKH6XKConIoNbthyPsZYos1h5LfeHL5YGunUE4MYMh0-7fh1I2fkNbN2Gco6CR8vyq2S3SZxIWywGgWUOXqrbAt3wJokRUosJowue8azgUSJWbKJWW6NylZ62OBfPyPaCB4YHFaDLyGfGnBNQMvTaEhIQ2x1PMiMSUyDXw3TKW2TBVtrRIAOU9U5xHAGaMfqtslH8HWp_pd1yqjShrAgWkF8KSycdAeMT3wLQaWJdFx1wCT5c3ra_RRPQ9Mpsm1WcRxOeEXOfsQ4kRurBwTeNtgTPM6KyvZTzbKimFYk8jzOyZ5gGlsFdwp-gRj00-a7kZqQ_Cts-_BnHlyY9obcvzbB31ar7-9UHOKSjV_zvSAIpIQVPovO1ctIZtDFRp7rIKdinq0SKZTVNsH69SPTdDneyj5r_ySz1asdTeUHOrqMNpbQ_eNL6uZBkHZVtBH6_T3eVK9nQDASi0UqKbQsqeJ7Dj4JEtPqrN4LN_hP8SVwpA_IOnNdttmKeG08h8STYCw2Z3OZwjmRnuHGgPOsauvlm3hrPmZ43915os7lgVDhbOIdpt6FtHthF2-P5GD1lmLz_BjN6lahx215QOQ1n0pUfXBBuyEkbtwZVgLP1TljpoOlA6exsXdy0NPttySc3ROCXT4tkPDsI8ym_E37yyqhQ9u3UJf67DPwSRoN5Z3ndsUP---0iQIxnPbqy_e_d3Sj7AKS4ZuKYsU2Tt2TVcP1IbvsPCEktO5hG7uywn8UR8BeTP41d5motr5poe6KGw6k8w2Uda-rfRB5MbOKN28uBgpjlI9ghPjH5ESpzvUY3dQFpnbUmuMBjrg6IlST75Kcmz1kjDJqpPeTXA2Ny9x825eldBPfVh39oOzVifG0YA-C9T_kg1DFu13pokUmQVsIvghtAyfmL7Oop6QNSggHxdAxNolgKiGOFIZ1oXhyGaEV9ai8aDcQjxtpvntRbKu-GoBVDCpCsoklm35VQRbOlHP0UFdL5n7jAQ0vRi17tSEv6LWSOyTS6uykTiCMswu7jQheuMsWT0zjDY7gASP8oXjmkrJBG1c76b_d3J0FxpJk_nIYKgLW-gW6BQwx7Fj09cLt9DX5vt4mBjU94IAPS_ItwfvzN5umy2dEse37EAzIRboHTagTzXg7C_kFB6oFd4Vjeqv056GhH93aAtSYXEsZsV7WP0LVDWB1aqjWrq-AvqshwL0FEppTZCac0i05XULBBx_HL5aN-_NsR_wy0lcyFTgjjyjieFaW6TLc0yboD6QCZWzPRfWiA082AqmG-NWTYYimK09vPvVgS2VGqQGxDnaevJIdNB6YCKxZNC8scCEimdLNATpNTB4s3v43mudiS5bsZvqzc8eysfF6gSV18foIZn2OOWJWsxdEj7WB34QAKLEHC-2djes-RndrlRl3w0k4In1o0mnx-gfjjgFhAlVhPBNDESRT
+L1:a80f3874:cU6tAz3x458ibr0UwhYL-DRUDW81EqG3hyRvQZYjbmIAfbG8vL_Pxu6oXHYrHP40HjjSnEijZ2sGn4Dq3vFlNvMISKIWdVEjNCRH2zmWiiyYWl__3kKpf_2e4BZwd-ew_RXOyKV3FozvscJZmk4VxcIkE_Cup2D85v4reWaDCKZeindjk32rLqvn5dg3p8Kvox7uQCZW-enE1Bif9hmvGVJiTKU8nreHuiyV-c9mp8bcntaD1IUTZ-E90dxrd3BokQ
+L1:a80f3874:Mz99d9hbMkYvXtURww_DByLSuKnaawd8TOH8UStuz3N69r3CndyvvTm4g5-nSVt1H0RBOeNosysI8n7hKcvA0CE4tcV3-IpWmvvp_CLZGKklSrcwrassW9rKccQWtYsuCCD4_r9AhaIvqfpc8dSQQdNPKnnEYGhcFQmdljLBFIkeIwla69PY7KfyBb6TgB-E2rOTP3cuy-s-PHVwCJKU5ubeRxcfQkvk9higyy-nklqsV5JoewtZbR8-BKZ0c-n75jJMtY7tDj_DTUaWR6bjXOdOPt23Pq_lWGw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HLI76pkN-rdi6DvBCwAwFyPaftKXI_h-VXV4lR09mS6mIZH1LVpdGB65WD13
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wc31-ws-uadulSfbobN__THu0FCR3R-ktFavmlAmyZgDp0TDdDyWNxh1NxE7koKD-Zcl6lFuH4itEuErZbSMOkdMeldpUOuwn0MmVuHkNuA2vjtwGbkfj2TimuGfplykQeqSDQH3xPEjgnK_7CVcnQy2Dbz5OFe9pzB1Fpu-dPdNO3lwrTWfx6JqY7CxZWKPO77ISTLhMFykS7lJ0kyangOIAZvkojYZsBGrUxqaRJxgAkDLY0b0zELg1l8uHMf1BocYEDxbsfdCMyJGdMpVxrauodOIVzSOMP_Xu64-cknpF9jjpTVfZzlrJpieaZq9xRGsyfs90epXUwlb3qNo6qilrzulNGmTOdCtdRvi_XPTbecazt8rfiq62guoriEqEwnpacK8i0Jsw-Gb75HQUlHlDj9rEG3-mQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vCZsDc6Jx0lsG-PxsKs_0HKpA5zp8OEZRtQLqXDNXzbojRFbISsJk_lHpqWt7vAyjF4x4oa1vC55p1JkTKhxD0j-GzM9B5qO8eVhuKc4a1aC5n4FZKfPPuoppnrPa9mudAClY5_RHOExEwOGpJxcdnjEL4hyra2KM1-6thDvdEfpHFy1Tp4nJC0QApKDjGaOYK3Z9K42iesjk3bSfZkPWBcg-phGjPUTUPssaq64KJSjxvBSE00oAVp5iv14UJHPWBb9j_YIFDG4sbq-NupDlvH4NGZD2lpMBw8F1LiIYwkVCWyzEBkTHsMOV2OAV6keBwe000h3rfaN9jjipT7HunEL0HVnRxILRT47z-Rqep6ETm2osQsUgLGaJa4YydUrY1dUEdDvdvQHoZeMdexyJxZgqVL-cgl1vd7KZq_ZhB1jW69nNsHzHymN3dUwdwrLBZoE3G92ojkgxXsmjS_cLapr5Gvdu8TM_v70eq6paUHM1k8pYpJZGJbudNqc2PgV5N336RGUoP711zt3VS1ulObbDJixCXxDX0HUXJJmFO_cS0WbjjJvph0qhjhRh1cKGo4E-qa5qJ5xxk0ErhEYshONHWnP1ajI-INNrAOkVV4LTyCg6IWnefZgCUHco4ZBXPT6n8mLMcH_FOG1A7a6
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HA_c9gkuGynZAEyZs1-MM42aVBzWZOUqiRSsgDqSY1amd--eVkw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7wk664I95oLE4vVeUPzqK0xs_bJcLSJquhjPlImJLQ-hrSWKQBlHMgb7OmR2xzrcdPA3lWP149xATOOLo2KDRqTSbYq_sGTWk6L1N0IwCgkLJJHduqnkuvfz8oqjBg5uIy5OlDidD11uu9TTkRfABNJdtkLM8HQu1PkqueDTKIlYox8xgnjCa2wtBbdwUANcV-7pO--DvSmF1gxFJ25-vEAKKN5asapfQ_M62NLIAHthQYgisQE-YQisJqg-ccRXOp_etWCdLGOeOEU7dbIU33Xoe0k2hXU0Blsk9bdivVupEXctP1w94CedeQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cDB10rIRUEts672jc8rNjSl4Jh4akuv7tmL0kb2vnKP_6tg6pBlHCL5wle16inohzLXcAEr_Vddejo8ajXfxtMGV9g5Mc38fOTfvlbWG6Z0VTN8TOsrAL5moHH8zBCtxaTmFZJspo5csXmYfLO9hVFN9EU_BJcOEYJADXQVhcVOgZNOBvLVrEUtPFLi4kRRru1QxFFK2TrklPwgI-5o5Ojj6ZgfT1ld8Pu23Wcdj7qoiQDb7R0ksW5bSba4gkbx3B321NdDqWR0TCqinniFftbJ8ayzCNj6NUA8s_ogR7fW_G9_z4w3FyHHTHUrak_1eT5Z4Wusahf5pX04iCE-TM_PoMbLD3ogCxBUq0g4cDC8dLDYq45YoWg8-2IyAEyN5BXXloI46ViiL6pk9dgzguozVvophoEhtswaZXNHt9cpWz1-R4_41qfdGTro7XaElGSCY5WrtWtSpjcUrmdROfwONa0q1bGwpChDk_oyTVdU_6ODwNWhHEhmQjJQ3mzjBPL8DXuWbLMvgiIBEZGVUWBrFLma3OmZswMLpgNqdPilreGgK5L6CaLZR2K2u-ox5ZeWyLx0NbdvGI0jjAoaWE6inGY-vB7UmtQwUGZwZyofPs2M3L1V3r9SGIW1HDrWEPCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:i44ahWU28iOD4ehNsyfL84xLjt32ZOcech5hYp4bhlmpjfoKEHpo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:705M_OQmgiQB2-3hjQ44mttEwzF8HVXP3-2Mi2pjrA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_gUq5bBii5YRjoOcigJlown2MQY0KjJWvKW5GUUrMTH-MvWDgBVwbh-9xnGbcKaT_I0Mc5op7XKn_djIjZApoYTj8s2wMAFEm2cS5_aXc2aM5JeGRuTkh9OvgWJ9DeTIQDw0VXylS4T7UPAN-zmriPkShH-AjO6TLzQn0GlSXQ
+L1:a80f3874:95bu9ZZymSHTui-okOYa3ySFs4f7Wy0RQJJrtX1HOSYxlMigRAGv7OTGbpE87UJrW0aTeeE4cy6Fc2-eLw0ubU5GNxRyr6TNePUc
+L1:a80f3874:C0Chca-AmNPJ-PZDObSql6ZCT8fK2h79Ra5xncT3MdHU_nyX0W5cRLCNGYzYR477uo4_DeDAhTWIzv_1gZyFSyWHIu-Qb7Hw3RV9XQu4Wvq28DoQdYirGpg5NQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jHnnYzNfmdt0aKw8e40SXP8ak83KBXmxHt6Bo8Pk18xtUQThk4jlYpxMK4qutifkuLb9WLIoKduGPg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:c0fq0TluxM07V0YgaVc7At-IAJPvggKyFHg74WBUR2JcaKk7M2Tqhk-z4mp3a2zRyf2OOlGhU0TTPLu8-NJrtjPJ-USzSYa-eGyaLVmMBPhRGeAJBXXXOCfDcMujOmrtZphVsApnCna77P0un7fQw6L-RFhHelh_uvqeKd0XwGt4rBtB1Onn1FzIYD7fNjNZOmHdX0nW-ahQmmXaeHm_t_FCPa_n934LM7yUneejPDhz8hk_WBCdJ5Ngq8b8rfWOtW9NtlH8mwP5AufyVWAsTWUhENM6wuW7kDs4IYu0b4eOkH9xfrIQDxVGkG2uZUFOrAwoYNrm_aNDWHulTukTZIoWhyFhv5XL3eqcyRo0z9J9RLa7EcGF_uaEzzIr0L2tvAURnXjDYulGNkkzRzgUfy6unIIJIFsZ3X8nZ0P6q7xM0sIUaRtqIjTIlkD4x_oE26y1YYXDkSuRWGD7WZZIehkba-F5Lo3TtI1NAD6Z_BuCrtCFES8c48M_ENarKldIxu6aNYyO58ilD9IMUiPN44L_fv78YDk8jA_TxV326ETU3Fr479Y1a7LxjOsnMPmpAZ5atFWr8m50YeLrVjpmIhJLDVdJrBzc_4hxL_61lLDpyNm-svYHb77PAvNuJqISJQisBx7gG_lqgp2xvjVHXpe37Kx6QlbGkF4lfRCO1Gd1YXguoKpdKOvW40DgVpnrY67RdGEHVrb-8joQher_2A
+L1:a80f3874:Xp2OkVyP8gUaVKe13iN-Uq9bsSoImIXy1euEX5MKz7v_wdqxzXnk__w3DUbJskz8Rp8P9u3ndTNG-3XyNV87D-DZ83Z3oxLD-7zsRqU8ICYGMNTlH1ibWWNtIn6SnqmxY0kkafNaVvL44evVn1zRvo9AOfDU9j3wPODSGZlUTfJ3mPmmR9eAQojMP5tCAzhNEhoP2oCNx0wnQmM__jUi24XTZvD6mnXACgtPhwbYEiWTYzhdDDHPH0ns8ddlYzzVavDDtj1z066946OCPpNibWin8qAibWWD5W4wV7D2VrbKeDfMjcwtpN17cW_-N1xr3GeOM3Itv9o1DVunIQMTCA5QgJJMlqMQxmon1UJNwWHSK0E-OYwMU-lTAqvU4bD3apqU8mBhkKzFCBO8msj53iNTRPZq8rlX47KXsN5QCzu532SIWtr-gW7rzX_KlhWvVSiIJ4jaCfFJ4Jux9Ws04rDA9UKbpJbKPbkBDl-ozullD2CQkrPI_KrCVI57iiAu2RebURuSJ-8GyHWQi1l8Ml-MgRanycOq1LCa2K5CqP74IzXsIt-67BmjJy_3yfcUiLWSaHL-D2vdzMzXD8wqvRzyZ3pg8XMDhT6sKef-BME6TMgBfXx-aIPWhwwoqjNlh3FEHY9Ww4es49vn6InV5BwHRAVnNoSY4lKvJ7C2t5vJktgsnN1jZCMFhd-GGQ1f26OxU2o4k3hrgSakyfDs9dK_MSWTFqN4leIrC-iThy7_tGfETs6-or0p3ItAKLFfPncm2H5_4aww-FiIkvUBLbAqAiqgIYVPTGyVtxgw23SKSPc00vJvMPXvfVoBu7o-rTM6HNlsheMntKPxxoZOTrW9nRXOeABqXNbGq9XCpZ5I7oUsBisphD4iRbsctaxnGwHzG-DobMMXN0gp1OjNMwbd7FA3GQFuj0mviNJ9i5LDsmX1QPOBpWPpbN6ncxlKnoAZuSQea-QBUIQtXTMHnw8CRjsMNXgg-ReQUV4qv8QFCYJtDZ_NhHJOUKoo9KSpoZ8WRhbi2WQKSQRu-2IP-9SnSwlf4Jq1gkx-nhQ7-PpebxPjpL6VHnupdL2wnWWMAuSp0kSIyE4KmZXyJIMa2ziiDT3AXkPaoy5LXJ16Nr0iPtoBKHoEuXIAGsVAYnEQy-i8lOlsURJzjFNqXDvZpxla9mktAYrHnqkP5u9auJvhOYHqr01KP6_dK270RqnIV9bXM1KAgenCz1B7dF33qCCq8ubDPffknYhQ7URCPByxKKRanvZDCyHqH8NCUGnllZlCdvs
+L1:a80f3874:FnU4gADTVLsLvJ66WYbiTG6os9Z_6HWGGm5EWyLpweDMtXP7aezTGxOE-GymRyHuHAKcRpG2W-GY_wfGADu9BAjUXhxkalS4_6OHtVY2pZjTEQQVtZZLUA4jQamsOgPbAui_cDfYarNMPjz8eF_dXK1sjp0Il9hYWYdGxDs_LKtjUMKAi9Q3jA8XWh3XKaqqHKH0kUkMtjrTbXAz-R_Vjs7G9uC1zjWyb7e87iSrEz_osa2JNsnqWBeCIN1Blemt-BU-fC7KtJWA7pwiAYR5MPTQnXbhi5ODleZRqoJoJunYR04gMtnD_wa89MLJW9HiL-OAW7AAR2gUhcyvn9HyO1qkHSRGaYN8q7IUTECa8y-lbelLXy-2Gw2eVMOEg3y9bRBYCWZkfPXLLRh8-fnEbItQjEIjpZ-Zidu2ikKDaUXc_Y7aOi-C3L8EHBYCUxQf2JthrWLQbw
+L1:a80f3874:v8QQr4QrRxwUfT2DlBvQyXLO6jy09U_USxzx_pCgC7216PhDQJtfjK1RG9VToE5LsRn16W2cJ63wOd3L3rrp7PFrAyTVhNfjg-eBt3XBZ-0KG544gVebmMb_VigwnsNb_NGVzK1l-rnIV7kn3fU-FcN-PdsAmFVHSVd3ZnHVGJaw7Ifzc77Pt3gtrkIdGT8bxm9gorMOM0KQzHLd5LpLIrhfuOrv5ZdvSlgwp-ojDNIQIio-b_YDiFe3Rgz0sv833o4VywsAYTZ952sYHDr6nPSXu-Txtncc-uUoOxqICZYoyOcnVoQnJSH6bYs_86dEkuHgRKWqfYLJNU7AB9hYOlR8hLLseFVN5DkeTyOo8GKSrIyxQDEOfnIObVWekVbaMvSEGMfFbIksxipYVSs0GqMjmkE3DtH-1IzGhdQUpNAB9jZY_Nlg_mXkIvUdniKm6Dn4DXhle6j_Ciu0Ke5uWhGtPloTYZI_XOr_amMRHlqjdoOBTJSb4OZb_UeetLBjf7uf7wM9E_t4z1tA-TzEBFNOC3OeTx1bM9sIG_9rf2S4HETloJqvfosPJPOPRCYzDvMkRDEK2yTpFd0Eos0ohiLuHCA754Ii7kQhEjjHUErJn1dTWiBes2hWTxWjRDJlZGSoQ0tu-yNtC5m6gtxQB4xZZnDbv4w
+L1:a80f3874:J5c6axoqeB_V6wnYX9tFL31L-C5Rtc0aZRV_7zSzEZg7UDRS3ITfV88wsb0eEzkhYwdqoSKeRn3CRK6NsGfBcHKkBwhVPcsgWfXbpajVceTB7xep4-O6GjVVd5GeqLoI-2wZZR9Nfzriqqx--JxzIBfP73aZnCAjJ0jMYfPfstJTc4cqTe6nkdhy_ugyaNEy8xP8
+L1:a80f3874:0GGLpdHq4nbfInTJ5k-66QfyXQ37v5uuhWj5AkIofriS_DOSRjwaqcBWpRXK-4SpDAoOuhSM_GQxVu-xSAIAZQYTO74Rz3UaUUO0-tQX9kXxNt6kZks3PtkHMF9fIaeGMvGetsLgIoLbyZuldKZEbZMIR3mBSVFcnC5I86T8MSKww_MtVtw
+L1:a80f3874:XO6b2hy2PHhHf_FtsxMsYXjdnsD_Ts2zE6L6t2SxQ56L857RLAOUyF4eLkkc26oRPGL5IvewJAyaOkdcsyypROSyCMyOhVEedgjSpqc8jdgjWyJDntL7EOxDsDPXrewjKcq_pBRVjT7ZBcD_9FJTmw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qpTdoEZdh12DHF3Rc4Jeb_J1XUjyBKB9cHhW07WSm7oZw2EpWYTbm6RM2cnCT7DVOUZUhSgURlCdopyMADA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0ruq4BP6Uz-mEqR-KmcrtAkAVfeXr_cAF1OZgLcWmdvi8kOcu-PLYsiRt3h3g0ItbSGIkqPCMuiV0pM8OSnoo5QGKYOUNxxYEIduKePf0ioFs2vPoDlIgJpAksJIzjOKrE0YRWrw96eI4gimDtHtW5eEQFBpNA649hZ3C3UKijpQ_vgy0TyDZt3NIn_fu5JBEMv6jrAlDSZXMnEVUisuqMVs-5bU_rqpQzsg94kfN5fkzxqgXr560NVmWyOOcobUO64omZjprN1OvgRla2b6CQZaJ71_WvmXcWuzOSbNqApbgEbk94mkBPbWrGAtjnCca0xbF7BaMqNgRJ0QuQSuwSkPAkzurXh3YI34w1CdJY43Fw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:k9UZj_DssCwXHCATKSwiuOBu5QCkDYbS0fHmtqapesxV2jBG0MgyFvKQge6CWYNxkz3NVdYYixhS3FSQL9PMFLxEjowmo9ICWCp3iQz2edYY8s4IyYIbRNtC3bW9STjPQmhANgiFHumJz91o4CdQKfgcAX_LImwMae_lt9_U7EzGTc6VWKCF1IrSml_1SNnIA5hR8TlCxiryo590LeqIpAeEngumc_jYBwOiDb1GdL0nsI0FXaoREimf8z9DfLuzZ7yKhuaKfAz_yOC5evZSVH6LB6usE-HQeJ2TarAxtsk2RqScrnxsLL_rVqbhHLG_x1eXcSGaBO7tsbv5XijtfVB5nnJMfARtsA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jHSjTnR2CRPP94kVry0dr0jjqomQo3icWl3uDQ-ofUbl3UmVsd7--dSqS2Va
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jtPy33R6CTggy12t7eDlrPhCQFprfgG8M3G0HPGAjEzAPQSJywkSeqsOD9Qzb0KzllAKTCPX20N77tQTZ_nvGJKoxIIIyjJk16Qj3k1R5YWnSX4T4zWPaGjzVOjC0lMrwToM9wX2WuJ4ifkpZGOWFv9rjA5TT0ZiEjbsGyTOgsft3IRto0y7XpUetf_-Hep9Jid7fjo6dOkZkrogZdlDy9baSIsEZOSy44TPeRUMzMgKy4NjNbP7TydKnv4ppu1InLqz_8yqiMb_CVsKjeWAe_bZySpeBaDcwPhY0vXDZ7-yymW4RjGGTR63EeA1dKKv4HuXBY0Lq0-B0aGFAsVQXteJLKRfnbwe
+L1:a80f3874:FFCujrthYV-peNRJTSD2csxjX4w1bOd8fZMWWI7Hj8rf71NPz61vYmls8xbIyy8mBy7XNy176zsnmAxBvgRQRETiJ7bP-yy-59whkxWwk-qx1Mlb8eVuEr7wnqIgJdAYZ1l3kRhEeALxQUczCYh9zidTOM3pbV8oCNwhBqFdeEP6iqFit0RPRpLg5XUkc7GI3JMy3qx7D9ncNdpvNq9cU8bfSvp8fJi8SIc4e2hrB1-encTatSWyEut04HIxX07mQdRk7p_2V7D7tcKtaxFPS4OEoMfl-ZYMKg2kVuR9VKneKZb4yV0wU463WTaJ_ZcoMzeTXhyy7BWiHGleayREybIXaIH7SytXVGLv0_CETSlY0qyw01Pwjg-7NNvGpy10dEZKbuAswIa6KccjRxJwYIKgRa-YBRUyaLK5Aktx4v89p3UVSb59hlbndHdHcy0FOJsiDNrdCutyd2_Go9vjMAu2TLMPMKyAwg-0XYGfa2AonAg2F_cAj_n_se0aWm8h_m8mw-Uijq9pIeEXsphP9t5wMtHrhIhKGXnTRuosCUYK
+L1:a80f3874:Fm7rNJyQ7423p13NNecLpnVI-Gt0v70-QA9EvUyoRpTaheNqf5r1dxvnM6XnjSbvGELA53ttTIdBgsPX9qu91D06WPsFPRmTBoUzJ-4cLjALlN0vCUDW2An5aJ1DlBJDJQffV4wUhvZiTLYAG6IOqiudZshaLEysx23tQe1IdLTj2J-ekRtbMM8GK1aDGGvc3NNk5RTENnRH1HEEF4MnYLe9fdBuvwF25pJT1bsPu7HnX_rHFV0z1EDYsvEMByS4QLhL03-1GK-hm10-peXcJv8MQ4Uz1O2LLdZZdFXijgnvlw3YJ9GQg825AkLI-g8SvlMAXj3UnMbw4iB9MAA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fJVw8ek8EN8cGOQkglFUEFFMHNM349PBEYkXdUEO3tC6tTQvK4FLdkeUA-QO4r_3jEwqNPtFQ5rh
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:t4RoLk_kG2FqMyfFhjYGWM8y7ml7bPamdZ8tjJg4kRXt8Z-i1K_oScsAZ5XUFA4G477fNslC9P7hwLQP4ZfgmqrEreePG0sYhenBpbrA17kO2SGTGmc1WIYK3HwmkJRUerYu2bmgLeaaUtXpzb_PuzEnhZuQ1-8joNKDuXX4bU_3S-0rD1EG-8xT24O4nzisaas49o91OtPM-p0dGQ_wN2CIXJVZOYr7XB8RzQZdPS_XqOa36SwGdpiDVXOgSY6td6B_7BPPxpgMltrXhDkT5bFejRIPtg
+L1:a80f3874:o8li2qTc-6fEzwKvqLTjUGRM5DPFebaLyp5Jp3j_dV0oC158_VESmmu-O-w2VwEjTfS4UgJFkytge8pu2WNDVnDb2fQxXOT_QtasUuJYfAcYqHtt8e51T97UChM7JpBytXl_oqYdYhZIZFwgslkVjeGoB69Yz6VTsZjEqCUsFEZSCfPd6bNbnwKVMoeXA3FkmH9bvmiXlM0TcPWit_okGJhLNHdU1TLWPaugm-_Lzf2LIlcRYpSDPuB3NcRplbmqrBTQQtojEGMu4ekSb_5xETq5Enff0g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dw0jbsjgKsKJguj-lIjt09ZGDsBWw_wWDua6CTsGiqt6NbyOS7jcJbyN
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ki7CprADaVVpIV_lsTPxDdjD9xqNhM7DX51bcpRAVeDp681DwgCWpIXkuHCd5mAE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pXIRIg6ARt8BpTycvp4J8Tc7cTk-oOGk2BX2OfAfLCbYiyBEIf9gECZGzUCDfS1yEm9RUreGOQ9nKHZcWI913yPrm2aqfZc77hMh1ZvbOWZRIRqFub3mq0de8V5rZw_mBDsneWXJf_cq8L_TOTSs2TQEdprBzHxINxPJoK00-3z9lbvgG2-YxriIm_zC9Eq3TZDa-x8FKipvLwq85iDXGUckzsdMrZfRSIpjlPyDzAQAGegGqq0pLzlCSPwFpL1SgRIdueDVoGLYUzN5ZMjlWZn24iI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:I6ap4Od2PrisnSSKCQoApAOJYoYku6AjwLCUptpLvhqAnCCp1mk03jiyY6z04lUSr6tjADnhpqPqKVZ0fLiUQwo7e4m-ogJd1YLlAuDa4WnyTK3zxOFZa2PPvRMAWbG9OAnKooPlD98Ji4nRwfDT6NGVw3Q
+L1:a80f3874:BogCGmp-Kb8yZoJ6emSEcJgHjnjtYZ9ET4XFDIhsuIitdjj1Y7sMO2s5zJlA0vy32kTXSbWvS8kUrwZnYoqIWJnNd3xjkj27p2A
+L1:a80f3874:ys9zLQDCKqczUlMft4jj1jqawqj77R2bt_jdiqm2L3PPTaVszKoe5J4_apLig1MUR3NMAbAGanpDbHhRGKuGBiQPVFhYCEF2mL3ocjoqItWMrjqha0SbAt-G8nC2teq28DF6PiG3g5N9e3m0z7iRCQQtI7iuwuzvNRWsGXDUxCiHjMmVrSPrVpXSunE03l02scXyf01zCvd1ZBsh3OUozQ
+L1:a80f3874:Z_aTjI4tkTig4Dz4Ap_8fiuJN1CMqpt0O-o9kAod5LdeYdqwhuHo2PRGF-HS54VKQ9ZLmZGqoDoB15eg_fUzFU02O57iXbOTQFfRBzHjuUhEwiQW8DeRIaxczPtD74DUK8_Y5dSgCuHWDaDSU_hRtXhbXOptRIkOTXCnN0nQklpiufaBj9A1bZt5n8VxSbpUOedE5GrPFAFOWBb_slh6vw4RbNsxrn59NU_Ss9JhBSTEFSIVFc7YcTI7-0ofQwvgc7Im9c5bjW5OmcQ83xq8moUSyn_bP3MtmM7QXlOpXmFiZDWzDkhRi28-wiYEzAQ3oJgulBsMAvBBpuR3LcZV7uxo9cpA-3ygts_0tyXGui_yHucWUp6Qjf5FAeBDWuI-jwt0_x3RSFFJLX6V8HOvD-6rbdkscNtw9vh_HWkeZK_NWwIVpNhLXQxppDxBZBBLR3fcCKpE0zEEGHBOkvzebK1qLDpGxSeeNfHZTTJYdXFRq-wyxydhR5QVFISCsiO3mPiPEwO-qvQDLkNDYYQ5UMH13DWJHlDUjhw2VhEZoFIiEU3gmHcWYITft6JLWYe2EsYs5rCL9kGVLQh7dbQsqo1kNdyrqSiPfIbdjEJ8nGQKmJuZ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1RI52gnAhWF7i8H8sl1zJJgYICxB4ejn6xFjXIMkQkI-Hq_uAr7XgoFEakGFH-B4_LVnNcvo5SXewc0ufCYJPl8OmO_xdNXxbnm9JWVBvppJ4A_8mQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7A0kSilDc6d4jRhbYZwl8OwNfacXSpxTb24b_y88yDxDuuWciYZr4wQol5tTSxlm_skyZULUOfrWBGTxPnwCRyf3Gs_8GB8BDpIsjcBb8T82F0-kaw5UZk0XaOiPfnQeQNJbylPpAGf3zARUHkRezbh8auxX8vAERNNlhMMltxNOKHTzXh5PSQ7C3NYEJL66k5BuCWsC8pvt1krp4Y7W1K1GRmBtxBjK-lwavVY9k8zpjveoHKlS6M0W2VqKajMGkXQTUqU0NySkQHVVaZArefc8mHnGtf9MRE0Cm67Db2dvRZIKWERULvhgiPODFnJrSB3plOZT4LVQULCrj5Tvx_axjF9ahNAz9Hrxs_joYGhqSQ1BTCC5dDEp1PRNOPkLQ5XHjGqWepbF-dYdOsPPcOild50s7ITFALDu9ZpSBRUJg8GXXhf8OyAZOezV1qkAhJIib132Tgj_DsfPEUSw_bBVxepkQrLk-ENf-A6xu63ePlVKkz3CKuY2_KPrvqhGXDw2bnM4DXmpWPPhd3bjrtjabmHNXtOTjln17Ek2dbXkmthyBYCUZxpdVinmMHfmFV1cwzdXC3QbagEQnkGjshwAn9lrIBTY21ZRGBvOcdiP5EpDSCdANpJhbPs53fcKHumlawMeLY5S5HeBs3b8_Mx8jGMePVtUyEAJDy7vxb6wCTkMzChb6zR2qAQvFg-aX5WYDsUDzTyvAZruq3bSldab59dEYTwJqo53uiiDKz2W_Ox_v3zQtxpD478wr5A2x7ekakEr-6k0xCJT9oQrq4ozSA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:O9H4iIzuYNxDr9p8oC_lgWbXfOunMiMxpEGuSHLljXIXwRGwRpALN0NWEZit-CrfXTe-8sn_ZQFzQkfyxy5F8JVRlEu4oG7YscCML2E11Cp0uike3r6mMP04LRLXcT9UFrFOhTRt3NpWh-5jdRHolJy8NLwsdfjPmqhubsv7GmknLB7TRqy_KqEIMLm-VDUTjIZy6sLuIsZyKmGwSgcwhIm7W5sYyYswcp81h5R4Md8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jiz20Jy4eZ8YuH2CJ8U6UTN0iMoqVtPEyisJuUmUPnAHtFmK-Rm2G_aULA0E-b-nnZIR0Wm8dbIfUHjfGA-vNT2kH8WE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:W-dNAR5uBAm4cXL1O2xC4fE1pfjEpt_nl1FM-uYwk2aCIZJ25fCPh5GU7XDKFKw52ypqwh1OZ72pMNG5IKW8qF2grvO7lgBSER2rUuZiSZFOaRA18DKShuaihwSiaP2vGJ0u_vrSEqYDyrfZySVI8HrDEWGUWlPpgTcrayER8IP5hssb5PYiqN8WgTUhP4Ia3fOE64qF6IYpCBRNzmYQwcJA0gWXs-tpNm0XFX73ouh5as_BosoXLGE4-3F4g2M4gnQ65Uv5ALVuD8jr8rDs35aW2FvkOAuSWT4UItkQg2fC6XkQi0K9rlXt2L9Vh9AxToMwpvmaPNPMF62KEa8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BAdIpGGlKgOU__N-4RH0tQ98rwspkaCykvwfznLlIYBJexoweWgpcg4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:A-IG-kJfS2Jm-TnQZ16keeCk8_m9n96Alg_clRgmLPvErHuIk54gPi6JGzETtpneU0GiKAP7pb-SlXCXye8AzkFtBu5Mn4dG17K2oxBahbbqCynIUrCpX7Ly55spQBM3mdCm8EjzmCbKHsQQfG2NI-D8PKO0gin-53M3nPcWRw9Z86hwVWd3NcgHaRYUXjIWCHjZ7XrHmskzvWrbtBr-46c4bYrYqYO4uyoD1DFK8CjZgfK_lqdTMsT9Fwr8lmCBsL5xr_tCWthAmogtrMba4FhU5jv2y5OI5VIxvdSFSIQzlzn1IBXdxf3K-Xjfb7lrwUSvKr1buNyacOGbg24poWx8YFNQ3DgQnmAtNAqT80S_RmZ3xY4gCCYVP5D3_QDLNUJDLrJ9yE2leMMT17JYsVb-kYhuKzW31LH5uQk6L226xZbU9WnAYNDIISxVgZcCDg2kQir68g-4Ztr4sKfi4yJpEAdItkyRo-_6tKvXOm9u6ZlV5Gb_YnaqbYiCqg2VOfXWDup3Dbn99WPyQaVi7xFISrWaOalhO-XAXr-EuLwhQna0BhDL3pHOgMX3YaqYmcmFIGx-zE7iSyzUVnEKRLVjeac-Mrwsfo21svY4qiJh7k99tne1Vb3S3Vd-YJp1tLS3PPS0VCXLrBPNVZaJKJjNfaYq6uLGlQb3OW0mdU4XVThwCbK3skHtbUk
+L1:a80f3874:hnmzL-bfCit5hHYFJs1OUJPoV-yLUICNJqU_orJMBTTzvaxkSNxGrPAbKXPVQzQNXhRJbDn7-WsgfHloIuS9Gib19khNyk5MhVjEh2zeXhDtLUHe_-prufWWa16lOU8sYduo5jeZKvsbUFEwSrQRSZCHU_NsK-cwN4f1iB2fIjbxULe4uA3rJuQjUCFSibV8BT_EH4l_eMLt1_-wLjGP5LIzEgT8Ej9FY4cu54A01P6DrPX4-9O4XGIPiL7zP-G5YVXrdT-crsOVz9FfJGJCzZ4NF83z9i13zjWqGCrotpAnQEnf-dcLmjnuZvsuClr6SEHqo4aWqvgnN0qE8IaYVuWtQCQBy8njeMNgqbzhHUY21bo7JLUpss4DJ4owJ69NaKMVW6jhvMfL8PxzW4OBPAx4-rLcG1bBX-jqtJggBheXYXmalEgRLm5pnponw-tcksUqWRC5qRwCodzqhlJP56NARDwuR6aj1ZMjuh1QATRdHzPo3erobdR_ZobM
+L1:a80f3874:2SrIkdcUEMku6qcskWrGVEndlvP2PmZKnWZVA-oAWwQgGQ_h1WK_sUfU2O0Tq-qdBwpIJqLoYBvO1I_d6mgSp-XuEM28XMn2h8e9wpKCW2vyki822y5TYNv2XN08ffhY5uqb6yy8HwSEPpLZxd8_rq3tKHlG3NxbCTu_vrnsbLnS1BkiohnwtwAe-Ihr2_9ZrvZDi2QM01MMsMFyMvb_BWn245_gX6SPmAiN8vi4scx0QbOrNsjoCieVREKT0OjxWZGEKyains3hniw06h_cI-TJG_g3zyFF2inDhr1gnf2MdxCJ3typ_ENvi5VhUhWRH4UNJT8pPheZpZnsY9TlEegmx7_bvQhTsQuXdzFXJM9bvc-67HaCflIXeH3jHDPQTFIqxg3zquKBgyI6hFidaRBodxzLbz-tUry5CM6HnCpBoQL7tDcwyxjFD30TrXE2KUgG-PMwj3UaS6_11LS5a7hHewdQqZUO7a-ysr-dPBcLL6qV99nsVK3G6fL0JK8xcrU0PUjbtvkF4_PxQQ8PFUs3qsZB
+L1:a80f3874:I1nRlSIOUdXULMG5rO0py3pLYU_Q8u1YDneWZTtdDz2ALUbTQayS0dV-0Dbvqz9qDQ8UFl44UTFYAiwRR4waQVc6O8KEFVRDaTqQcocfpeiew9YsEFDnbVpoyK1zcKfQv26KmxXj4sJ2H84OySSGDzcXBAM5sBqirRHE6IaZA35G02GV4RWgvMGNbctfco7AHgUrn35IsoqQ4yOQUXU01VCX44JqcFKecZqZ0MfKEtU
+L1:a80f3874:yuwBJoZuCxwaK5TKJLt-QiTpcgHL6YMzyriq_lS73H7XpR_7KxcPeNVTajr2BrvM_nm49YbtPJoF-Osj7rnd6ShiTddbQRsQiB4SA8e5-jj2dculeC_wzDbs0o-yaQHRCTQcB5Kjs1w4gZWiCkAjRX42YW2BOLUcIYMn28EGas05MbckR7mtUMjBHFekmXhoKYxJtQ
+L1:a80f3874:GbkoRwdTJ6t9yiP0uUnfY5uPoC5rYuZBryZRD8kajx9K1EiF2wltnbPPrh5-IPT05U4R8s0zsNRXSWc_CpQ-UxVZO-jycx4NWLKGb5IGZom9XbHcR9-HtFi8nTIiGDacBPPPDmWLSC3or6TOl1001TKgfQ9D0VvUBgZj2pzuqYljgIeGTkMXvuFhbksu9To3W3Po5S4mkvrro-lleiVoVUfKocf_ZQ6DrOoenvGC36t0RELIXnktrkaOWZk9heJCc1-M_yBCG3v2CPItkHRGW_5IIwOEP_zpgtqZUQuy7p8
+L1:a80f3874:t20ZrYA7i7dmma338_pSoHyrHeC15G6f2Yy80EzIiXwhlv_Rx8IhClWXk5h4MYeY1nMMy7tlASnGkd11zEFrq9ge-kvxxM9IftPovxJzSpOjxACMUCE_5Omuy6wp1yMhjT-4zPJtE8XqUFrV5dX-kPULoguCXkGDPvwu-CSlpM3nLESJXTi_Hv6pTdZHpPClSaU-KWkulF7PHDMFMCc0EdpsidinyI0Ta2qfBqik_IHl83oy2K_AMvmXZQQa5ZOcRT4rc7TCbMPu-FIzSt-6H84_i_oMA4VzpmlTf-q_GhSS_QdBYDHmiGL6pxLG9jH43AykmYpO_3whUYo3BXGsX3AB_pQiXUQZBzgkbkPU5QD32d68iIdKTla6HgKkun8SrFhrWwA8_FfCKTKskqealccLTOF52Y-L4b_C4VZ6jy5B6381mKmx1FLCqrGKTGLkQmhXW5bzYDtDXN_7IBZj15D75qLQGl7oeQL7sArclAosVrxvgdFPonbNwQ7VqTAiIxOHQvMGO0NuEBUA9PnMYTvOhtIxG_MB7vh41i7gHFFX9kfFP--zGALgj0vpl8fxQU6FcooU94ODw-hEd3LFgEDCQ72TjdTFHGisQ5Kkp6exiBhvBLKllbjC9lrRwEE1D82lxiWl9x3qeIXRG0bsYEW_ja0YH7sTBVJlyhZPjT69g--qdpnzV-i6Ss_hX57NCGBCfsHpP57IMNr2oaOyTl4e-boY-N9hX2d6ZoY
+L1:a80f3874:NSO-Yjw_J426Kr9RWa3fSRit76HDLxYYxHmQA__VNokEQzYk81_JnhSZmwS7Wjowmh4NmI7g5pAvCafWCFfWUqWAGCLgz-jSGJUUGwMpb7_atgKfx_MTh8oHES55Yk00NjHFZL7jaEaLszvkGvBiUJqAkB50BNuP-m_hBbiEmAfCRB3ojGqX81x_E_GgODfrkAOfDBtq7S5Jfaed3SLuZyI6dXergkvh
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zFTgfV2fZ5uYIxn_058jRxRU-DFc2vDzFZPumc_cXlTvaUwRB_5D0assXwB7c_2GANNt3klSZEujzjjdrygyh8t-7mXG8rJpbIuIr_Yx2KKoPVbh5zFupGyt70sPIX0c3kUOt_fLig7eiXYm4zT1wmY-9EvhgOeTE59Eh2EatuV6d5h2J9EkWtHVoPqhtHD9hM7CigtpOLeiu0WhQGQ75-WCzJmv_M5-xwHhsgyTlw7LwBSbZ7QealpPm_0rrAH8CLW7AaY3vYYppNtxuz5mKv2qaFSI3331AU4sRL-MB-_pFJwRx9vtvrEEEqspjtS5Kbdf3R3nLB3pYG7TakZE9ffySH1YI1k8YgX668Ma0bLbDvhq6uuKAJttiq89ChqMr9b9Pc-MQBNNBJHAhbwlhPQEneYasxHoC2hu34HXNZtf-SE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5C-Q9tdXhBlXA_slgpWmYtcVyNyaRBn3RUYEvChSUwt_Ig
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MvgwNkwbZq-5VSrZHWP586rrV9EHiw1odLQMFIXYLKsAe5LxuJTqb2JkQLpiwDHeiAxrryxW51ukQy4PkMsmGYY_DjNtbQ

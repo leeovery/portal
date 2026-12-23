@@ -1,29 +1,29 @@
-{
-  "name": "ghostty-spawn-zero-windows",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-07-16",
-  "description": "Native Ghostty spawn adapter AppleScript uses commands absent from Ghostty 1.3.1's scripting dictionary, so multi-window spawn compile-fails and opens zero windows; includes two riders (DEBUG-only failure logging, misleading total-failure banner copy)",
-  "phases": {
-    "investigation": {
-      "items": {
-        "ghostty-spawn-zero-windows": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-07-16-ghostty-spawn-zero-windows.md",
-      "source": "inbox:bug",
-      "seeded_at": "2026-07-16T18:29:51Z"
-    }
-  ],
-  "completed_at": "2026-07-17",
-  "spec": {
-    "joined": [
-      "ghostty-spawn-zero-windows"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:rP8Xu8EOwS8lDwoLFfMnOw2CdkJ8DcVJ7uA0cb7pROZBHitg3pmqvJKDtt4AXkWRWuxF2r2HSQ
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:RXQHym5uVVph6wIFgQBJypl_eB_L2fNvIEEP3z_Hjkxr8V6Hc0V1e5Af
+L1:a80f3874:tc4Lgayf1SAAkTKMdUzhCaunjy9eyIVULF-6EaFawn-1aqvEp5z2I10_FRtz69Anz9zxeC5OcYv3zgkJaHaQ4_zJZn8BDdvqs35nHUEpNRPser95v9O4hBA8fv3J3mPe7kJym8LkEULzBlcuOVq1BNOaB9qT0dTVRAm85UAufqzeLEed50SYGegRLP_uBz_9HEHUNTc5nre2jMUeg_bCgvispH13WRpQe7lCjOTsqSN3ioPSew4mM7vglZWJ5DX7cm-_GibWdTgpoJA_J87noFpg5rnnZ3jAQnYxkuYgX2uhv-svnDq1SpNesfkqpt91nHR5N5aM2vjsPFijX-vqh-oQUCd9z4hKGC7txwA-K5j7gQe4qYy82xDWo41jBX8
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:cB5VWTiOqRXLBko3mcn2Aq3AS393z3OE8ARatqnOOordq-1rEIAr3Nxc_BnBTo3AMTsCFcqcFw
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:lpVF9Vp5F9WZIiqVbreMQrdAOTwYTgSpM5XNHHcjaU_xFN-ZnIR_Y1NPzgYstzA96S4TatayutgVoeNxeiWY7V8mUviJe1IZhAJCgIEoHw
+L1:a80f3874:muEFMB3XQPpxIccVbLJtPA-fv8HUQ2uLk3RM-3IZarW0GdLxZ5j0R1y6fks
+L1:a80f3874:_wI_CmjPqN4TKWjwWal-MzABCRBccR8d3vLsDm_0j_7WcmrK7x-UaAdahRpGZdXKHPZfYsPCvWqI
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:r6WT_p995yFnF-maI1JF24tex1yTXTriVunhbvfXhZs4KrMp3-_Few1inDqrwzE
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:wjvsQewqqT1W47myXnrSZNg74L6P1WizxqP2fQzWvalgFMoC3pSIEVteRFnQ5pv3CaA
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

@@ -1,55 +1,55 @@
-## Discovery Session 001
-
-Date: 2026-06-09
-Work unit: file-browser-alias-breadcrumb
-
-### Description (as of session)
-
-File-browser alias-save flow (handleAliasSave) emits no audit breadcrumb
-because it uses the un-audited Set+Save two-step instead of the audited
-SetAndSave seam.
-
-### Seed
-
-- seeds/2026-06-02-file-browser-alias-breadcrumb.md (inbox:bug)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Promoted from the inbox as a bug captured during the
-portal-observability-layer review. The shared file-browser "save alias for
-highlighted dir" flow — `handleAliasSave` in `internal/ui/browser.go`,
-wired into `cmd/open.go` via the `a`-key — is a third production
-alias-mutation site that still uses the un-audited two-step
-`store.Set(...)` + `store.Save()`. Its `AliasSaver` interface exposes only
-`Load`/`Set`/`Save`, so aliases created this way leave no `aliases: set`
-breadcrumb in `portal.log`, defeating the observability spec's "single
-place per file where the breadcrumb can't be forgotten" guarantee.
-
-The user confirmed the read with nothing to add. Shape is a clear bugfix:
-working code is missing the audit breadcrumb every other alias-mutation
-site emits — a specific, present-broken behaviour at an identified site,
-with no new behaviour to design. The suspected fix (thread this caller onto
-the audited `SetAndSave(name, path, "cli")` seam, extending the
-`AliasSaver` interface and the file-browser mock accordingly) is named but
-left for investigation to confirm; the two callers that Task 3-5 already
-instrumented (`cmd/alias.go`, `internal/tui/model.go`) are the precedent.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to investigation.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:toS-ivODE_pGDgCDL55vXZdO2faN2wpIColP-O4_H00
+L1:a80f3874:YdJosVi3J1TwUHpjjMb1FwKjZQ068VktMfLd3pBpZ7AZOuMyap91LEnhAp30cStJp2Mg3icfL0U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:C0WXkaeLErcnQ8ERZvU47_-V1Nt1RlifqxfOFqYmVIhi8gfz7gmrNMzJvP28o-5hgNSqHgFgEDqJ5_TBLhGmUKqjlRWa-LAMBg0l_GZSRT9fOPMA6SaNlg
+L1:a80f3874:9gM8Nf8HhkLHUhd74iHbTW4XvZZ-nYyd051TbyktlFudXqgTpnpKIYRf3hsE6PXgk-7o5U2xEs-LtFrwZ0qOQyf81arLp0dhkAIvzvQ06HIQN3HdLu4B
+L1:a80f3874:UUwlNQq6JJoavEeVY7P3uU11lGy927gH_yVFuCreqzQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ePiVX4elDj8d_KZS697m1vqMLWM6aDMq8_n8dtyG45_OebV2mc56STTEl0VN66sAa448W-fdsFE7JvUyKUP7eUivTQHqMQufE9Hbb9V1Pg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:L2uERR_JR4e4M5MrV2NAifh6-BGjmxidw1LS4OQfWlAleZF-Yu_KzxSpzLiwmcuU2xpXwRotvWLwLq6re-YtrJpY-TM
+L1:a80f3874:chUVz8xjiQ8JZDIKcukf6PHRGO1aG6uC6rYAdnrGrTRho6ofDf5Tj1u2IMkocs5xAicBMJDqIR2oXl6OdP1GRdC1NmGT3GNQB8KKA3Pfhvayx_nlGSkgb9WR
+L1:a80f3874:FK_pYWtEPrN-aU3dkQ-5vlvnaBwCh8M_M-4dZJDDR48_Jg3AB7mydWAZUElVj2SWk14YPe1Vw7KBdjW8GWSJZoBydo5dnOApytBsH0AMdilmEwZa0yiUxQ
+L1:a80f3874:kHiH9pm5oXRqqgK_JO61zDRJc-42rjR03-DIIFeQHCZOYOOjR2TAZAZ92rperzGNDwtskybJe3I4jUtvl5wJ95-SCoULf4S_ufAdbASw8BIbUQ
+L1:a80f3874:0aWss1avR8_ESVAxdRXnmJiCK-BUFVkBjB_PuuvTjUdwDM1sMaaPAExO1kCKLFDbrKNfNWe9X8paL8glqu3pNuMWb0iF04NPIA4M
+L1:a80f3874:sW4a7pZOiILUkmxVlqqAlb6KMSq36aedpRn79-T6hPo6edrBgd3rSIZeB5wbBWj9zZ3I4DdJI6pSLbcG-lOuRp-FehP523nrsjsA2VU5-qvGxxfPNE7ZHLK6
+L1:a80f3874:lvcY57pNhpVydE9QMHXLabKUxiBMVv1lbG8Yw1zeuZ1u1kf8KEws4W8RApUfOP3-hFQbMGvFREe8DR3IWLL5WM1bzAH93OSXnpWO0E0dyJ9ks-Qh2OITNg
+L1:a80f3874:F3tzigr7CB7B2uqvkFzZG8x4DNPjwGPQvoX0i59fZxicj0Mcd7dFL3kuqjfca_n2voaQgZffcRqUbXzHH2MZFubKx3iDrtZQWaLZs4IpIIrcbY_Zlk8
+L1:a80f3874:SPszLdTz75AHo-HZ9Y2etjunf1-jOLGPKRKU-rKPQ7hIUNE9NkMvD7JxBNjJS5RNeVs-C2y-ZesZFuMsz3BKyfYWQqi8Iy3c770ocKO_LoxaTg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HHEga_2crrnP8DzPrnXNncYHXJpgGzM1_2LjQ5mu-DofVpw3tfljIWucAorYujFKwAchPECK6eCAM8Y54zzxrQtDPCKz8B0-HVblvwsuCfCuauJ_Re2kn_U
+L1:a80f3874:TXBpVFVl5kdia6bsVUOUuVsLhBHZCXR631C-XPb-8nkO1SR-hQ5kHYQUb9KHNedITKFt38UOpvNPhVbQJH4I_unZQgbIylOzSj0-s1YmSTGjFN9wj29e
+L1:a80f3874:zDnjlGEXJyJrlaFyCkLdRLbqmYKbzoemM3sERhlPzvGEQags38e4qIFnMEBnIdf0jsjKuS9-vipM4twnqHBPoqAunVDMl-A0l0obOvfhyu3tjxTmN54RNsxz
+L1:a80f3874:v-iV8-oz9KNfpMSg4rg44ljgcdql6_BIj1tcSmOESlM7zhfZwy3w0i07qElZemXzTLArTfyESWcb6mGyxBBbNwAAHjIDdWIX4cYU_CfC5XuEUPIikhinLHEk1g
+L1:a80f3874:Ct_YK8S4Ffp95I_RyAVH30EXFQBArLydBm3I3zCnsJ5qctJ8gqhqt6GuFmDqmdONd6V_P2uJWbOtYM8QIvuSzftaFvH_rKgqSr0rTncihg
+L1:a80f3874:QY0DQ0HqrpJ5LaG6GIYXJvxHp3vBnUH3g0LaGa2flVXRPso0bWHjRL97P8RlG-sGGcteLtPWB3wkaonNvwEI-ddtpb7lQQGLxYsMoC6RKuzCE8x1PeV7JUUI
+L1:a80f3874:3SNAF78kpt1wq-D71Cp5SmS0KIYwzeP155E4GKEFn3KNpfJXoVvxHVv8bNgATjiGvHjbZaDfswSSkqgOa09PdUS-IPa9swxBFqEJQOc7IF-EDFS8DNJuDg
+L1:a80f3874:vs5wVc6neug7qcbHKUfw2geGtRV4pykPpFZSEPN2vCx8rz4BE5Le2ZgTahibPR_y2-ZUhPGYjDioHQszg7g6-2rD4P67N_YEEgSnv1WbGUlF9taV587imZc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2PToA1QDyjIEyae7UUtLNYMLTw7oe-4_ytx1x7sILA0zHMYlnJwRRg

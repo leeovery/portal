@@ -1,42 +1,42 @@
-## Discovery Session 001
-
-Date: 2026-06-30
-Work unit: skip-bootstrap-when-warm
-
-### Description (as of session)
-
-Server-lifetime tmux latch set at the end of a successful bootstrap so only the first command on a cold server runs the full 11-step orchestrator; warm commands fast-skip restore/sweep/clean. Prerequisite for restore-host-terminal-windows.
-
-### Seed
-
-- seeds/2026-06-30-warm-command-bootstrap-latch.md (inbox:idea)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-The work originated from an inbox idea: Portal's 11-step bootstrap orchestrator (`cmd/bootstrap`, run from `cmd/root.go`'s `PersistentPreRunE`) fires on every command not in the `skipTmuxCheck` allow-list, even though its meaningful work (EnsureServer, RegisterPortalHooks, SweepOrphanDaemons, EnsureSaver, Restore, the CleanStale sweeps) is logically a once-per-tmux-server-lifetime concern. On a warm server those steps are idempotent no-ops — pure redundant work plus an avoidable concurrency surface when N commands hit the server near-simultaneously.
-
-The shaped intent: set a single server-scoped latch (a tmux server option that dies with the server, e.g. `@portal-bootstrapped`) at the end of a successful bootstrap. Later commands in that lifetime see the latch and fast-skip the 11 steps while still building their tmux client. First (cold) touch bootstraps and sets the latch; warm commands do a cheap latch-check and move on.
-
-The user confirmed this is a single, self-contained piece of work living on the bootstrap entry path — not several things, not something broken, and not a trivially mechanical change. They explicitly flagged it as needing discussion: there are real design calls (where the latch lives, how the cold+TUI concurrent bootstrap path sets it, the tolerated first-touch race already absorbed by the daemon flock + idempotent hook convergence) rather than an already-obvious edit. Confirmed as a **feature** routing to discussion.
-
-Noted dependency context (held for discussion, not resolved here): this surfaced as review finding F1 during the `restore-host-terminal-windows` feature discussion — that feature's multi-select reopen spawns N−1 windows each running `portal attach`, which is not in `skipTmuxCheck`, so a post-crash rebuild would fire many near-simultaneous full bootstraps. This latch is intended to land first, dissolving that. Blast radius touches load-bearing core machinery (`shouldRunConcurrentBootstrap`, `cmd/bootstrap_progress.go`, `AcquireDaemonLock`, the `@portal-restoring` window).
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to discussion.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cEBodprNM1LvZEe-O3JShQ4YxhXoJdLMmsdGvVxHbq0
+L1:a80f3874:tDoCa158JEHc6PqZXp7uO012Vn91f7G4QgWAoVT_Vy6axCIBeJ3Tw9l4ws0fy3B-0N4b
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9buk3S2SzYJqE9Uag8Qmdr_mlLiBUg45zVzivG26Ut2PhQ_YC3yjQX7Odl8UOB3RSuSmVamLvJ-tM_DSxNSnlrLMvmFwnoSzHilXueuXfWCNgts-WA-l_G3T57Oept_M7rl4uMY9ZMrXQZq_C_b0aciy02Guog5GSnOFAnzIrQMAABDmLFD3HXr0FZZHkHFMMPwcvknBKfGA-CkYLpeJWLgjarhq7nPRQkxDv1EddRZfx6jwX0gIgWUEpsdmlS3YHlu78nOxtlX52KlxXOhQHODs9CkQQGQHBUKJkcwjU9Dpeiw7rDDrlnNJEVHlRVnOcQOqccs-LPL7GbG_TS2n
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:I97j5qZcx5SR54RNpGupGhdHCsgi1cgei0gzUui1pzvY2reuYCB3Pp6EKBM5hTBzaJJ28IWMk_LqM3JltwNcjX2gPywi27BTCiCrs37XUA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:muUw4bkCBnQVHY3P2j1SIifcdwZ5HU__1bPd0Sg8PWc8Vzy9-noj4dSE1gYTF510xcUyl_QpRf_r447wcOvc1ZAqmwGR23rosnzROkarRCMy26ty5aFyfoJkyND8Nr9BVNXGkPzbFovkZeg8iQpXtZsMyzTr63db0-rwOgFrphLl9RhP_Uqq-CheTqY9nbcFHRLKCwNF9FgL1Kuf0W0e2aF9_YcfqMzG0ms7pMMX1S-JQwlwAWmc6ddSPoa9RgrgQmxvykJ5DbsZd3cScLnH7bxUEoZYG1qvny9dJGADDS1iLdSQGOvfPh4IEvAmQ4zfLJwMX2RBUDB0nrnOvmomp7FPbsrT6hLXOrCwDwob6-fNe37yzvQv4GIGi1rGrbcSr1MK-JafTgudxtRttzubDTsYI6DcU2U4HmxPcQco7vXEkV_SwRpbN9FOM-1l4hDwnFR4iOah1iNDTwU4V-x0rmIC8rXiRR2p-9o9QXsX7nmHm_yNn_s-NsqTPyIyXZJdCy_Y_iauoERV_A6H2r9jdKbtSm82WTNORTlus6DSq_WNa_P2xmiy9Y_ReCrDlxE6QSkCEMzsM-BxGntm8tk6525rjr35-Ldd9CsMBjZgokyI7G4oomTpoB_T8En3OGzZNDH-T-pF3QLmdXwvnPQgizssvUua8Si9IaOtOWFFLHS8QJ3hFgRPS3pUv5VkQgM-pSREQRKg5bFInVlPTpG49GYn8MftG0EQg0trNu8rl9IUX7ZNeyRkyf9SUHXl
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aY6aXM4d5PhGTcpuqA5tMBLy6VxxxD3nwO3CB7RP3wiC2S6FaXzKTdvhBKh3ky-L_U8rG0ePk0u6dsAo8tRpDiJMwUs4Zmin6Yi-n655R7vejHeX4GNZHKMtblAuS35uOvPGqp1a1IA90_J0OAM0CC2Bzpr-aiJkiNnhZ9TpRo73rQyEU50c9FRXofQTfLpVM7tEMUFbwZJroMw0JtfyqpZHDejMys9iaLENFe1IQxjslhHrK1e7i74zf3A8cdm4REDbbnrrqri96wik4kTy3dqyRjS6uKNqkdElYQhX6eXQJ_nTkdBPoJOjAiMhrQjGBoeHI0jn-VukiGkmtyDeWEREWi5CllLuvkMAbXOEGdb40yApCArmYRYUw__tW-83ILRAuPQ2VJ1_Ic68xfcuz6lX1kV86gDPgBWuNRwlIm6bB6WoYLq-LLGCwGtKWXsuAU6lHVhoZ9Q8uH290lKSsgNaLHZkLIFQ7mFr-VPmIjixNPwjBbzKcYA78U82wKv2RYit3Xb5HU7AWrqR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:g6l1iCzxUwidOIisRTeB3x6N9menTJ18p_jGUQyJWN1aD6CN4Sfym-WK309Xaq6r3tQJlGBN9mgc0R_NMQs5mT9tSAfVOLjexyKZfBKduNZ_CeqnpqrfSU74fC3ozs3hCSR9Z4ZdG0O3Q1HLzVXkOCCqMXRNylQX7MfHJigyfs67jzcnOSn_FAYBjb-5DkPJGaZG798O5Y47-GgZaRTw4F6s7sC-aDd1njeTsM9gcaWoujpXE--cQMN5wKn1GqjKQgaFRM0G2Rg_7yxYIW5Usiz7Fa3FYbY1nbjX-yMmyAx3Yzf3pW_cOyC_Ny8_KkuCsBk2Xn57za4LLHTcbjw_zbWVlIXKozbISiQX6L3z7BPObMW0W9WUG5AcDoVlOwrOX9aCE8dKLDGlTQcnVWpgP3yKqMo9BjmstBgSKOYtuMGbfV6rjcBlsEyUX1t0VBC2uspADWlvCRU31qfJdga2gmY3BoLJrqvxnHAYA6vt_K0Tnbx1gtGwv-sKC-ZGGLehf-mfNBzynRy6AefqsRhru-Qlo8cNiOl4H0n29tg4zck3s-3vgXJeJRRRtwnRGS4y6YMrPCNQG6S6ffWsv5kyU9bb6Y4UZ-tP2qLWTJX79dsz5Kt0JzXoCOV3DlC9DtgRDgS1Stwklv6vHzyNLxLcJdWRIOPnl7bfdNZor-4jhBuPt3mOlI_ePmAofrRkfNj0T6xvzEOLiJwURkXZTw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AFUOtv4t07VkVy2muWlRMxHBqDLPfiYy_PlyyExchFjn4Ctf-ix1-Cl9Zk6HKKf7fQRPoHgWJZ-6SK7JGjt-YCxD4DSndVw_jYTWrZGKpiqbrsMpETZqemaGAI1xzDlL8zB8pMgTKe5ogULxUcnldnhpu8OR8JY0hF0MFiM97q7ISaz1IgK24bvvP-IgPPfwpZny9GhhHqKd8ED_-UGf2yDuCLHnlMIBDbz9usu-NLb2OxTpD6WSU1vJZVPOmm4e7JUuW3XtenCD4R7887YD0DgPU0bxOvP9aqEYCjWbsvAXo9HXHmscJPlPbZ1AuRTuJSh7iuJdE7cwlYk4URruXFbIXwMrvoNIWgoqVaL4b-5auFJ7VWkOs2bqbej5F4swBRo8povVs1J5OjjxVp4h7jAl8L7LYuOsv1sk2rI_6v8meQ6-kCewR1ceRGZNb3_qiw901p_p5_et4uHP5rTFtE5w9aywbdetcYk1RnwLWbX6kRMMlM1_zRyH89jVs9ziDaaVwgX2Dk_cfGDKkn18wEul6tPyJAGOnOAEVGQ8H1GEOTY4GpJaonkUzXUQgu9aaYn16yW-wgaR4ycO62XzMvFCpAYGduqWz9gtfB5dHR8hHyDzXdEzP8Xnf_V2tXN9T4FoJUcRA3k9C6wiPm4qh6GEPFdVcORUPVEAryT7mYQcVy7IMh0P04FI6r9HnDPpWr0gJPqSABRydBiZcVM4HR9_iqrHtxf4WKQYqmpLhQyET9HreIYSxwI3YaWwoX7RwlUpvZ5brG5oFxdaD2IAutMbKFEV
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yTy2CE1n9QwrHDAQcybRYTQs50gqSk_lmLUmXnTMgF8VWGvAAw

@@ -1,15 +1,15 @@
-# Daemon-spawning integration test bypasses IsolateStateForTest
-
-`cmd/state_daemon_integration_test.go:178-179,254-256` isolates via raw `t.TempDir()` + `t.Setenv("PORTAL_STATE_DIR")` + `daemon.Env = append(os.Environ(), "PORTAL_STATE_DIR="+stateDir)` rather than `portaltest.IsolateStateForTest(t)`.
-
-State writes are redirected to the tempdir, so the dev install is not directly corrupted — but this bypasses BOTH safety nets CLAUDE.md mandates for daemon-spawning tests:
-- the **`XDG_CONFIG_HOME` scrub** — a daemon code path that reads `XDG_CONFIG_HOME` (rather than `PORTAL_STATE_DIR`) could still touch the developer's real `~/.config/portal/`; and
-- the **fingerprint-diff cleanup backstop** that walks the dev state dir post-test and fails on any delta.
-
-This is the exact discipline the slow-open / empty-previews / zombie-session incident motivated (the canonical example of a leaked test daemon corrupting the live install). The test is pre-existing — NOT introduced by task 5-8 — and out of 5-8's "updated for concurrent boot" scope, but 5-8's own discipline criterion says "every daemon-spawning test," which is why it surfaced here.
-
-`reattach_integration_test.go` uses the same raw-env pattern but does not spawn `portal state daemon` directly (its saver step is a NoOp), so the risk there is lower; worth a glance while in the area.
-
-Fix: route the daemon-spawning test through `portaltest.IsolateStateForTest(t)` (and prefer `portaltest.SpawnIsolatedDaemon` / `RegisterSubprocessCleanup` per CLAUDE.md), applying the returned env to every spawned subprocess.
-
-Source: review of spectrum-tui-design/spectrum-tui-design (report 5-8).
+L1:a80f3874:8DG83AcBiBiKeNV5QZ3CQI92LP7s_-D68lIb7XbmBP2Z37-XSgnz4VyrEM4hJdKbLw8N-E0yWEdTbvP5tlb8hv3MFdzux9myNPf57Wqcpg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8Prq0PY4mkaSpiRqolHqKca5OTlA3SAh4kzv_x_WFpcgSZhEmxuZcAjtwJ_mh2ff7TzICS9OMcbx1cmFGD9dhCNsT8DVGs2ZMDt2sonBx4Zk8TM5mglbjQ-D0Eo6oam0hxnBZpozLNvk4Av4z0z47Npw-xRHxRU_Y4R7mE5YUmwzEK6f3ANwiEcUiJ4-1R227NuXMezsJpRzPInLKVRXz4ht3Se1Md-ZdzGrzsIpMCrYf5TB2y3V87LKfarLk3cbvGFEiYrL9k2Zg52LK4NEsjsG-MgZeJbX-QrN_5R1hGZHW2HNGg4WQXShtqpoif_VrvWhrcFchHi_IR0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:U4_dbeh7Bah1NDdQT5JDsXz382Znu5MYNhlzWZOYk-znvx3HfLSZTG7f1cdcjJC6f-bErny4PDNCYG3aY51rwgIkMKCveta7dHgm4WzD9VBBW4_EVpFVI3J3sHtTeWguCs09QPak6wvlnUwO7LnO0mfZuNSMkFiO-DVKkr7TuH7pj4SbTzPn7b8d71W2ixWjLJOBjldYCWhOxvvR41kv1HClYSQxi_eQIXdmB_23-ElgnrUpyI1Rlr6TUp7q
+L1:a80f3874:bww5YgVy6htuTxmFuHTNcjOEvpklPLLEGkP73agW7XN0E81ptWoXIh2_-85X10DpfWCz011XssqPgEMytQUp7fabxU3mq73M8WVLs6R2Fl45GYtJhW0od5uQKrGo8jXKP7E83ScPscUnO585aVK4bxF_08ZvatCTeU2LEuF0eN-ZNa-fckmwLV491iAGQswIpd1NQ_pg0cXnHQQ4N3UVYvUmsqBCsbmUbaRKR7Gxd06aYDgWNlaioVXxN8fSvfymnJKfMOgf
+L1:a80f3874:Mgr1yphuvIfzooVzqMLxtZtbKAc53slZSXRIipjU3v7gZAou45_sSMWr61C4ppyoH-Uy5L_3e70470zfPotrvb4Kv7oj4lzmS8Cvkv4O0hQbFbTBcCHC-ABk8u72Bo0FmBC5VDRDyMbVuOj8tSC23Dy10CTO6EdeK9U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aXLKZseN8BhKLKhMS8GKxoIlABoDhu_A7pASFHfrlw7FHuRSROiaZ3GwP5gnQKIbfYCgepbl8eZy0L-OV1w2ncpYFGW6ySf-OnFV4QEF6CSNw9qI9BUVz9oNmu9BKL0LIp6ZqukhkWzRwYeaxM_wMsBzrI_GFKmByA0XH_BrbA6zbQIJLeubJqDtEXtS5KaSiqJXS8XHirX6Zw0cE-utE_lqkH9k9tBr8EpplGxeYZLmV0yvx6oJw94GnU0ruZykjIDst2vFPM1D1gBS5wbDoqrEvhuOB_qbWlZ3H02BhvwH_isFOojEpdRRgoaKOuM-GoV-0V3nIHgtqb1ezqIhYAOVrz2t_PxWBWRKe8ozyxNYlR7ZgCLRIsGn8rR7r_MTozlbqnuFO82iyvkExV08_ijTQpmvHiqvv2ihBpwmoxZ9M7_Qw4GhxFqRTCyjAdaIOVVKfmxM2vVKh10akyzdvc2Dcud1zG_jqD6UY6qQs9WcFM2UkyJmuRmlf9tpQYX3QJdDBRXLXO_UNzdQYtMWgijdEQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:01OsYpOqVZqfR64sl4YlAfo-D-wMb8HXLLR3pe1QROtMDPH3wmllGp9fyHfKHWVfstMiOMb2UKbxJRZck6I7kG44D3M1nM3JDSMpLBElK85jrg9uKbBFkhQwA5ktomAVLsbT3ymip1xJafZTZC0Ol4lyIav7pwVPmegLCyAmRcsMggqH1kfvndpPgI40Mi2WQWDS4yLX5xsD0_IfMpOLptQg7lpD945XJS5auc_pHKMJW6eJ2nla5hnDpwfvmmvBdRlGBclG5EtStuKu8zAYnzQDOE9qtVQI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:saeSm5ytue3KYvEIGe1oK-h5dEwt6aB6yWup_-V2kcRCAqQrPDSBQhZzJY5R4iUeMRc5HpVrNoARRqPYVVIo29lLg9gLWVHtXyl4u84dmXCGgMlvmzRP1EDUjOzooVIAK1J_w83jX-EtMe4qfCAfPhoESYJBpM-IoI9BgC1GXzViPmaxOzYNWebOIKa6zGm9Ip4gEPJXvsc8J1pLOzNlN4I5SG2DpErL-Drwv7Vvc9G5vbDyuuh-FpWNLeVteD3zkLfCWolycxyqV-Il8TCLUhieylCgTyfhD0eAJWHNe2snxaYjpPaDRG50LIk4VOjWAQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3dBLvRSlV1caFT69umdOA87s_RloYkOIU7e6scQ8zpBNitS2sITAZ7GyhuCMfV-jNQXP_6WusK3qR5qbQaPhvfyrCloJ1PYBzbXNwLwWRx0ftn9BzZzO

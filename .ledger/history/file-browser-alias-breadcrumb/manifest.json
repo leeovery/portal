@@ -1,29 +1,29 @@
-{
-  "name": "file-browser-alias-breadcrumb",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-06-09",
-  "description": "Decided fix (investigation): the file-browser alias-save breadcrumb gap is on unreachable dead code; remove the file browser feature entirely (delete internal/ui + internal/browser, excise TUI/cmd wiring + the Projects-page b key). Kept as bugfix — the only work type with an Investigation phase, already done.",
-  "phases": {
-    "investigation": {
-      "items": {
-        "file-browser-alias-breadcrumb": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-06-02-file-browser-alias-breadcrumb.md",
-      "source": "inbox:bug",
-      "seeded_at": "2026-06-09T21:01:44Z"
-    }
-  ],
-  "completed_at": "2026-06-10",
-  "spec": {
-    "joined": [
-      "file-browser-alias-breadcrumb"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:fXJGm5CJrk-aPuCUIFJR04MVzWkXWJg4eChKeZm-wuZmJTNRf40Thn9pKNIcEBnTl1T0DslnxDcQfA
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:hCfZSD_P3tlHR_q2voi7RXQR-7fG1DoOr_-ZuZMdgUNkIb6xX9_lbeNr
+L1:a80f3874:nZWT-itkDDCwWqjm1nzx-zw9-_EMKBieU0da1MTPK8J90zPlHkmhH5gprnjUFIJGyAwXrJRoSfJkVsifJx3pu-uxNtKaPXkL7936N0FJljrL3kXYAivJGIaP4XlqZ1-8gjFpr7U1woVz3Uag3EQMC8VEXTuD6IEYkIlg5L2SRBp0SYi9JKsu2QF5mNo8ON1n_BoP2clMVW5ps00qFRHKsYjdhPDjFd03Nwce2MKKw1zi9ZEMFALQvYsLNR8H26b5l7znLRsq0DuwX_ymQDFFL0s8OamwAA6M3I3aErjqruAflNvCzxb78EMnn06rp9_tZpr-FzpKlsOVuh44YB3FhviJu-mZwKs2QyQSeI079RY4gCO5U0RPs0i9FBf2uwjzdkVP6ojMfkyzYgZBBJEFx0m6v5g37gMFlQieQcXnRpiTd_TpBDzZRpCwup1WlIXYlg9xBVl4f9iVWea9
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:WAqHcccE0n1EjC4Qaj8BMmOGU_Qm6Cd5eN-GouY736wQrbsPnkyF1puIhJAIvhCCGXk3gom_rDTlYQ
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:WThkTO49AC-ysn7ReKQwDC99bExH7woaY-xc2THJDUAikNpt900RwRiBBAyATHo05XKXNSlQ4Q4308Cb8223TBx4BhuhCv73dNm8VOmYM2Sisg
+L1:a80f3874:muEFMB3XQPpxIccVbLJtPA-fv8HUQ2uLk3RM-3IZarW0GdLxZ5j0R1y6fks
+L1:a80f3874:qHCivAf9lxEok4OnjE1JO4-S4fm_zawD0TxOHv2tKRymP-kPx3lB03icoc33KpW4MtVePhuZb_5M
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:minVbNws48X2h1YDm6_Eaqhb4TBhRAMEr6E15bVaMzHEc-VFYAEcSfAHOSkInAY
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:DLps3-i1zaK29JhjSSCiocA9lmMtK8l_ponChjLkIUleEAVEeMwBL3F3z5MdXN1KttIhq_g
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

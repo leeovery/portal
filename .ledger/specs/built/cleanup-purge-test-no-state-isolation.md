@@ -1,43 +1,43 @@
-# Specification: Cleanup Purge Test No State Isolation
-
-## Change Description
-
-`TestStateUserFacingSubcommandsExitZero` in `cmd/state_test.go` applies its
-`PORTAL_STATE_DIR=t.TempDir()` isolation only when `tt.args[1] == "status"`, so
-the `cleanup` and `cleanup --purge` subtests resolve the state directory via the
-normal XDG path and run against the developer's real `~/.config/portal/state`.
-The `--purge` case then calls `os.RemoveAll` on that directory, causing both an
-intermittent failure (when a live daemon is concurrently writing) and the risk of
-deleting live persisted state. Lift the temp-dir isolation out of the
-subcommand-string conditional so it applies unconditionally to all three subtests.
-
-## Scope
-
-- `cmd/state_test.go` — `TestStateUserFacingSubcommandsExitZero` only (the
-  conditional env-isolation block at ~lines 232-234).
-- The fix is to make `t.Setenv("PORTAL_STATE_DIR", t.TempDir())` apply to every
-  subtest in the table rather than gating it on `tt.args[1] == "status"`.
-- In-process test (`rootCmd.Execute()`), so the in-process `t.Setenv` override is
-  the correct mechanism — matching the existing `status` pattern.
-
-## Exclusions
-
-- Production code is unchanged — `cmd/state_cleanup.go` (the purge behaviour
-  itself) is correct; the defect is purely the test's missing isolation.
-- Do **not** adopt `portaltest.IsolateStateForTest` here: that helper is
-  subprocess-shaped (returns `env []string` for `cmd.Env`, mutates HOME/XDG) and
-  is a misfit for this in-process `rootCmd.Execute()` test. The manifest
-  description scopes the fix to `PORTAL_STATE_DIR` isolation.
-- Other tests in `cmd/state_test.go` already isolate correctly
-  (`TestStateInternalSubcommandsAcceptValidArgv` daemon case) and are out of scope.
-
-## Verification
-
-- `go test ./cmd -run TestStateUserFacingSubcommandsExitZero` passes on a developer
-  machine with a live portal install (previously the `--purge` subtest could flake
-  with `unlinkat ~/.config/portal/state: directory not empty`).
-- No subtest in `TestStateUserFacingSubcommandsExitZero` resolves the state
-  directory via the real XDG path — every case sets `PORTAL_STATE_DIR` to a
-  per-test `t.TempDir()`.
-- `go test ./cmd` passes (no regression in the surrounding table or the shared
-  `resetStateCmdFlags`/`resetRootCmd` harness).
+L1:a80f3874:CYADQzZQBCrVbrVytB4GEHiu3xAaLqhvS8OHft__hb9WJbVl252kxUWAwZUaytut54nWpoED0eYFf3yfhZfiEuMKZTNMEA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:sWT7MgS4HOpc0YFojTGidYP8LzIBTCPlFvu2YsBFOgi8HGrckfWzo3IBpizEl4wZ0pzhZ3DJUQ9d4QQ99tsBoLbSLMebF9u6JMbhVDGp3z4xLljN5OGRZDYq9Q
+L1:a80f3874:XWoR2UoYkm_BJaZqjBFtlfXb6rQBCuZUXShmjAPTKlJah3H856ftOCwz96qLkLUMdhROf5B1dgwXzvnSiZ807DUAIZNgvfxU0RIxfnvAhwPZlzcrt8pH5dQXCXgO5SQ
+L1:a80f3874:lsThBGU_b0WM1SNHOu5nnTwqz_6higEOlXXlcNrUZmhACeRIEmLj8fQw6QwXCJn6x1tUByGHJONGLHTy_MvSOi4D1Gx17fcysHZqj-JOwyTx1f5g5rQzC1Q7OZQg_bK-
+L1:a80f3874:pC8JSmQQwiFB7cUqysHQKes_CuJfQakdPLXdCL56A-qqO_nYcMdE20J0nlz-fPGmNMAPZ-7vnLcDZY5PrRDlK5QFw2CtFcqqysstaEwkomEpRy5Z4sAe3Wh7Hq07ug
+L1:a80f3874:i6_kDBFpgci_8QAU5ClmikhzjkurQmgLk6P0o1fGXk_qo6AwCQoZK7blgSHD1QvSi7hanTI-yQHffAOoqmqSN2E_EahlZ6Qekv3JcYJiCmjLLXNAPNoi9RL50k8l4zI
+L1:a80f3874:D68AXvxXkWnpVx5wUiX2ubSPxMHCzlQBlro1Nww7ctLv82ysUfOyaWyAdwH1nJPDtckefm1mL9En9iWNb5vR-W8RXy8gvLCqkxv_yg-Pk4VbaFAdTMHVX6nFDsjXGoqihg
+L1:a80f3874:tCprOXStULc9EBFOFQwj-3RILnWqCTNc8Qjdtr0Hm1cGKdNqBnnfAiqsFI64xp_DDfK4buOYw12JuXAQmIKB7q71GFRoNGP5yz6u_tFg7hFndRk3Hw
+L1:a80f3874:VUMgl5pad81hHl2nyw-VT6eRPLraEg7CXLJjHosHu8x2g-b7RqiZEaFo_0k1WJNDOV7IUlBsW_F8LgfxiOdI1lnOzGcVSDReja1nDpI43cD0Es2wjaNVJIaJPqRewoNcduY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UkyeDqCSIZlx914D-80qDFPVYGhCoGpzdazJgaOVjVUeD-X2BVKgXbmDiZBNqeftHAAnVydVAFL4gRYk4hpf_0eqR1phM7xF1NkJrQ6whmIwjzbERjCQzcIXZsE
+L1:a80f3874:6f6rCo7qetYo8Obq2iXGXKODRghZTjw1ZTk2v1S-cUa6PFML8V1QahY6gG6fjn6va1hSU87rciJGv3cPtjOygD0k82qQ
+L1:a80f3874:AjeZZmeYWiWiMfr6hxqftzcLpxZQpXDUb_rLrSyL9-R7q1TEoGnRpNbXPOu2Zdoy7_O2XGktf-Ag_x_vCQqytTQYrMTCooKXJArirrxrfhE_tGv50KzYRCGaR04Dij0
+L1:a80f3874:24cr_2YFpWFA3--CfcwXztofudzc41GIrhYMxBm7U5WqO_AVAvY7ZclswjQKwNxQvrqtaAQm6owLA_K82H9nMmaE8e9PqbhEeBxSHydmOow0hyQMVV8h4Q4
+L1:a80f3874:fn8lJYqbUGQpYpKZU-D-oD2Ga8DHK7zq9CG9Fcj_Uq_jlog7rRIYCH8Sjk9TeRfn64mFY-PjijMRvNgICJTNcq56X7rAwbIojD69awFbqLsig-9YpIhFIT2eXoeK28uGmQ
+L1:a80f3874:6sJtiIJbgsP13pkeHLpq80sqgfgZ_jwkZOTinjnExg9380utkpLsBVenoGYOLgHV9QLRGhDLCu0vvO7vaG9wmJTYvo9B3s2fE9xbSFW3chviVRU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kdqDDLKb3RfR_ygLtLc9cOh4owWdJohj0kqZ9ZpouXX38HWP5agmq8R9XMAEXG_EV0QjZPeaRSskRrbGC4fMabNzCrDzt_IrhxBeNPseAOoRUe4AB7ezbNaXorM48Q
+L1:a80f3874:CuYfb_k2qi21erQn5emdICVzk4NeIijlWCBho-KOkxHcHtmswNTY44yfumhBr1q5HbVfUPILBQ_hCmf5QcbDGUQBW7HHMq1vWh2aE1zB7muyLlpiaICFoA
+L1:a80f3874:P-5a3A6Nv_7T_VgCZkybY0kUahtUqN_rvgNgBf0_Gweio_cEISy7UrlkhunzZTlTY1EuYRbyucDEvhXspKA-pXNl00iJYFbQjD9va20aPRvhIa9GIzkLBQ
+L1:a80f3874:XulrXfj2VSCytx6g0Tk1gGhdfKelh9xCc9DSDlCo-w20M8qzvNOPX1X4LaPcUir4nrKANzqZmYyw2w2pSmP_Tczy0OW65L9nKlUbTgGgvTq3pII1iIS39WN1PXgS7ZoD
+L1:a80f3874:ONyr8lOStbhRuzSUe5RTCRgdfHdacv4qlB4-42YggAiu3DU_eUTmTpQ-6M_kHEYrejw59_wJUZf-wHe5pSJ-jKyJRxLMvp6KDu4gcB1img0IE2rVL7Mj2w
+L1:a80f3874:P_LCRdTR7LhIHBOdslVusRidaAF4gOTmpkqOwntR_C7qFFYCANQZI5RHAf6c_OXOvMuVGSdhzUzXGG3BGg6hk1QRgCBYPbHe6sfVhMc
+L1:a80f3874:eqlLi-lwya5d9IvE8i0ZqJCEJbTa922zbUx9cdx5tm389iPQHVgJaPCG5Hdsei5q44m1-GRxTIcd7KO-YkpfFBvz02L9IMNL7opewNzq
+L1:a80f3874:eLvpu15gqSO_l5kScCtSJdMSVWhmHg7YF6c9FzlZesgLZa_jQlbu8vFo12sab4PemW8X4-ENDch2t7GtcYp_ehjdw7wzwMgKjypzTfmzJUNoQGRDvgOiJgS8h9FiJ9YKw9yA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TqPXFLdCin2kf_GVxj_owvG19SQnWJFPq6aTdGJcEdZSFebNUNfyCxThTUF1uPUlPUNW6GyVo5HDUxKA1hvWEiaDZFPtorvKS8bgUWZo-JhgWAP3gdvaEIbgeAqSkRXo8nNT
+L1:a80f3874:rbW-hHgV2xva0NiWDA-F9ixt8EBYvGBwbpXDxZl5CsWQZvviIP8WFpwEj-Nmp6vQB0zPX7wL9ObivzSpy61Q-gKqNuA13iTWRF_ShtXDCzfcdb4dr1UxDnenM3gxFwnBGpE
+L1:a80f3874:HCY88Ehbu4k-omH3EQdV6P13NcNn8mNbBnYQU2IgjhIPFgbJw94trdWc4RlRrxjfZqCTMc6XqOjZ_F3IqX3UmrlmujDSiHLYITDwRcqkKA
+L1:a80f3874:bZ0rrvG7Vzuul9DvM1LNDHNDKBuDAe3e-G8p5NyejykihuD28LGmkj0iH-G9uJkx2T2DE_bxdNgxpxS1jsvY74Dg5jNn2vEdvDaIu0HsBsUjfrwelaN0q2znQQ
+L1:a80f3874:DMADDvi9tKzeoMqvI5NoBUknCnm4-rPYig_PcBNggBRh3QIk1iFEQ_8aF8Dt9cSqgEVMkXIxHkRjiZyX7Bq3F1G4JP-fA2oK4bVC7e75Lj45KgrhT9uSATR-tvkZ
+L1:a80f3874:lg7FbRKlWAUEv9qt_d9sVUzTzUeNZAPIWshLx25ZaoGgwcrHgb2PuBs
+L1:a80f3874:26HIRe4GoxN-suCRAYswmpekxBm-eu9hrjPmqM09fwWwJmQPJr7-0VezJZFgdFkBqLUPXceDY6inyhrKwoetz7sSXER7craHeiIMy0BiPi3qnUD0AEDzc9ep-CMPUg
+L1:a80f3874:j9XCZnmsoQ39vPWCBTJZNJcC4ct3KCa10PSEjcO0atDzgMX_rsi9Js4Lnam-Vs9u0NC7rSJBMClTtxpcmSLi

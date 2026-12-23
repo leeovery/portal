@@ -1,56 +1,56 @@
-## Discovery Session 001
-
-Date: 2026-06-17
-Work unit: spectrum-tui-design
-
-### Description (as of session)
-
-Redesign the TUI with a ZX Spectrum-inspired visual identity: rainbow
-primaries on black, block-character logo, chunky borders, spaced
-uppercase headers, cycling block cursor, and a Manic Miner-style status
-bar.
-
-### Seed
-
-- seeds/2026-03-19-spectrum-tui-design.md (inbox:idea)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Work originated from an inbox idea proposing a ZX Spectrum aesthetic for
-Portal's TUI, which currently has no visual identity. The shape picked
-up: a single coherent retro visual pass — bold saturated rainbow
-primaries on a black canvas, a block-character PORTAL logo with each
-letter a different colour, rainbow gradient separator lines, a coloured
-block cursor (`▌`) that cycles colours on navigation, spaced uppercase
-8-bit-style headers, heavy/double ZX-style borders framing the TUI, a
-Manic Miner-inspired status bar, a small rainbow block accent on modals,
-and a loading interstitial with the logo and a rainbow-block progress
-bar. The note flags the black-background assumption across terminal
-themes (light/dark) as an open validation question, and an animated
-cycling-colour border as a possible-but-likely-overkill option.
-
-The user confirmed this is one coherent pass shipped as a unit rather
-than several independently shippable concerns — settled as a feature.
-The constituent pieces (logo/typography, borders/layout, status bar,
-loading screen) all serve the one identity and do not split into
-independent deliverables. No additional files or imports were shared.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to discussion.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fUOicbLNoDVhQXEyguJqCRsqSS1MyYksALVnApppKJ4
+L1:a80f3874:SuAxegW_8oSTvs_rKZ5ol7PvChuKBX8UCdWI0U7G2bDkVdkFs9NwpWDfyqDuJA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:EWTFhK5HHOC69K2SBrLjXGJ5jMnvz7ZyPrR3fRB06oWM3bRaz-v61sIWhl3DatxDH6yv4VQxRxah1pNaW9D0tvpKK0igUtT4hxzBJe-kRwg92JpU6Q
+L1:a80f3874:7xCQB8IIiItA3ZG3iuvh3X38rrynE6DEuNjpGRxMs0O0AAwbXsj_1x-vqR4xy9g9J9sWLn7VUdTmRibkkd_9jskA6XlkED-U_ipIN4_xWVs
+L1:a80f3874:uACR3gULYXY9bU7TtLoHE-0ZLBi2cnhojWiwVWzbmmVQIXX30WU_Fvanm1sBmfwUQSIZvdSYFXHNZEeoJKqhvTIeb_eKqnYcZqWL75OrG1CaWEFg71dY
+L1:a80f3874:NyAdbC4WmqodDoh6EH1jf166H_E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oDs5AnBNVd_y7uMdNJ5hHSfVHxzXXlJD7dqz86xkU-tBPmrBWU9DugeYwgnPo_-EolvN4237jlsA_d8Zd9tfIsi8AvdiBQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Kaz8w_iau0cVgYdKJiOs7zpqvRRkeAj2MGzZDAA1GPZFYZ_RdruX6ajUEyHlbEXIeAkss-SljCJ1XWBXqTNzAurRmY2DtL5HWO_rwhS4D4G7wcXJ-cLcoQ
+L1:a80f3874:X4yHpsVIjkl9sMr1g4PtmsyzzX0WdLcaC1v4Hj0j2tCMksxJgiNN-nbXsUS6SFQciMIDtMkIrrkoOTQKAJTJRb3IQlqoDKWpETcogLsUlCh8i6xL3fk
+L1:a80f3874:x7ayD5y70Xs3ec45P7OXmT_xY1gLh7YbTbf0sl6V34_HvtCBuQvQHiH7vJ9X3_Qnipr9PRxMVQfoxkWRo7hqdQUimI9fHPz3QdchjpaKxLMWjw
+L1:a80f3874:VaswaRLHtwY0Dy-1EvUpZYopJIR1RRpqVIQt1WHYnDFwVujiItqKZO3AjwoLEI1c9-IIjDI7KPnlUyq7R87KyCdJ__2iaudBzHK9Kc4k8SxTCirZ
+L1:a80f3874:KMygQ24H_cYVCVf6lsUYm5Mqbok4kQqTMcKClecHEEJl27XqfG_xqWu3NKsIZHuMlr2-qokq0SZ1aAx4CjV_1tfUXUBTV_4PduOpTcFmT1hLDF73_3el
+L1:a80f3874:6kVIqQ9TyRFzCdQb-b_1Exz2-XJ7gUxY7idOMUeb8JJxBhnFNRAWrhvkGhrR859WxiRyd8va0nhyazcJbId7-Z-xkmXWzqTkMNMvxp_As4VR7-xvgM9_fg
+L1:a80f3874:8FQ4k8bq3CbNV_CgGpDo_3LXWpK_qCQLULYgQ5yHkv3-1URECuJwLygcthD-0oy09Sd5c0tDevfpwExyj2nik2XpNNxYEiyZMDNOqvWo1GSiOCZ4Fg
+L1:a80f3874:7qHRdLlIhIyzyAefZ8IRC0dPy8H-6x7nX7ponzhOEdGS3pDmHB7QYa8oRTX845Mw7DL0HMYNQ_l1HcVaVcDfyl_ja7CHuXIqCIVGvVvubLqq0vGiNyVh_Q
+L1:a80f3874:UTMXDQgGM1Q4BHVEaXl6j4VNJNv3Mm4WLNNXVT038NvA0hSr_0eVAgfrn7Iy44aq37jGdEN54-JzitTOh2HDmggtHdk2R46S511miKLvYnCVGuaRag
+L1:a80f3874:KTHZQyP7NNa0tPA4J68YPX97Ks2gLeQqnyeh5oJDQuw_lWe5lD28dPx7VRSxkgLQCXo7bv9HBGN3kUTjjTALNuoPVhEkSf7kUMnrd5glVERcggM
+L1:a80f3874:7LRPgq6K2O85QlV9h0jX8M09qPy_LZj33nVHBNK0KsHwV-_wmNBV3fNK2akE8QfGnlhLrGarqkl7SvqmL033yn7v3jduicyS_UXnujaCrY-_UPg
+L1:a80f3874:ot0goYOs3XmH0o5bx-9b8wgUP0QiV0h8cr16Twf_VUNrh-4syTdUXmCNAZAZ7uujgUNulE810_HZut52BFYKV-RyKbJDZ8Y1xUh-xLfeAQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AdqFgPOqPGzVy823_ZPxSCi6ZfZuJhaBMqwBHsO9jTUf1iV4eX6X3G_QHVmoOxcEWI3Eit7mE4xp9KONNXjzeLz9dEVSs30vVHZ1KZdVuLRnO-w2AA
+L1:a80f3874:_mwABJtxT5t7PPKU6AOU9IaVIrDa_LVFOTHsTlqDrzjstMXOGWwM-a0ODNjBa2bkFKZ8ek2APx49b--SsOlv1hGeUWlz1N7-_tfmY06FXz4i2D8UGwzc
+L1:a80f3874:zkgusWFHP0fX1jrZy7vhVRS45x6sdpbqjmlFPwXewuDHR1aKyG7PDGk_6CsiKmUaCL4nP-VY3MGwq-1d7R-UIST0Kh7GsXzHpPYoelMT3DH5_7On
+L1:a80f3874:J4idc6VVyRMOjHxLy3XtzLnNS0AYE5xUoqkFzYdn_Yj0vrNdZM2O0uprqvgiM7jIkD5KWLKg-dI_rlQ1rpP9o4u4mMuKMlQuRPVmIGXEnQM
+L1:a80f3874:fHvfGBevjpZw2AsPMxSw63w5Zd_Ut4WSOYisFIvteP9HrNTVuh4JA-IBfIe9aDio7kNbAyXfoJoOWy0GfCTGs8Vy1hV2l0AgebPEX-ZQidsHEjNQ3A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yTy2CE1n9QwrHDAQcybRYTQs50gqSk_lmLUmXnTMgF8VWGvAAw

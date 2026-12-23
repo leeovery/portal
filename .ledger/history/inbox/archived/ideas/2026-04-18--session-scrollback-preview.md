@@ -1,19 +1,19 @@
-# Session scrollback preview from the open panel
-
-When the portal open panel lists a lot of running sessions, there's no way to tell them apart without actually attaching. This hurts most with Claude sessions and team-up sessions, especially when several belong to the same project — the session names are just `{directory}-{nanoid}`, so multiple sessions in one project look nearly identical.
-
-The current failure mode is a painful loop: open a session, realise it's the wrong one, detach, try to remember which one I just opened so I don't pick it again, scroll to the next candidate, open that, repeat. Every wrong guess costs an attach/detach cycle and mental bookkeeping about which entries I've already ruled out.
-
-The idea is to let me peek at a session's scrollback without committing to it. Behaviour modelled on macOS Finder's Quick Look:
-
-- **Space** on a highlighted session — opens the scrollback content in a preview screen.
-- **Enter** — attach to the session normally.
-- **Escape** — return to the list.
-
-From the preview I should be able to see enough recent terminal output to recognise *what's going on* in that session — which Claude conversation, which team-up, which task — so I can decide whether to enter it or move on.
-
-**Explicitly out of scope:** AI-based auto-renaming of sessions. It came up as an adjacent solution to the "can't tell sessions apart" problem, but I don't want it. Keep the focus on preview-based disambiguation; names stay as they are.
-
-Relevant surface area lives in the TUI picker (`internal/tui`) and the sessions page of the page state machine. The scrollback itself presumably comes from tmux — likely `capture-pane` on the session's active pane(s), which would be a new method on the `tmux.Client` in `internal/tmux`. Interaction is purely within the picker TUI; attach/switch behaviour on Enter is unchanged from today.
-
-Open questions for later (don't answer now): which pane's scrollback to show when a session has multiple panes/windows, how much history to capture, whether the preview should be scrollable or just a fixed snapshot, and how to render ANSI colour from captured output inside Bubble Tea.
+L1:a80f3874:qD__CMPSj-cLs17ViXvmwvbVhlOcJHvK7DnUyJih8xZ9qPWrqEBOWkIJvGVs-7xZQ4NzoiBoIUzwK7TTZqT62Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6Uk-dNcrL_F8sK7BGz_7lYuMx7zisMq5yc7tSWDjTPrE3zQ3eEXTHn1lbVOVGMFbWTecI3Y-bRJX5cjjxHR5rGtZ1hee9IUYJ9czVqdnGqGPVM7Aj_C2j4X_WUG-74zXqlPtVG3wNm7Upcg8rJ-5wEN8S2qum_Z_COY96wmfmDPe6_QeQPNbfjrAemK3v7aFFAkyXrPc5VAI0_5OMmYPbUAMingcWxUG5i1y4COc14lmo0NPyIlk2pVdF4rQ0K8KxwaDpFNS7oFHc-olijGraRtaLISFYx4bDTU1OXUSxYwCePZUt1hFYplL6RUnvSkW45SaLS2xZvtLETnmxMGq3IHZVrfooybLzeKsC7DITEbLSJOsvr7p-ThRz769hVNIoPGXkZqEKaFuz1PqNBlvcE1eAgedYQWdbTaxT3pmauEw8E4Dlg2k9wOnYqG9qk7Pb0q3Nl4F-0g5nJeFBPr98QPpdxKjPRBFag
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5Xt-wTICJ868BJHG5mBoFxj20CDS_sb_YBVGV6xR0e4bfZ1diHHEAw7oq85S13q-4l4MdF0iD0ZJ2owGdJj84V5Imn7o1sG1owdRV9yLgjZvQKnok2641DSIHz5jQPuEFCCouC9cRNNeuiiHuhHAV0rw_EctlWwOp7E2V0x4rQdX5lJ7YnB52PZdYRgvlP1rWmIXaR32Hlf8ZkkbXIoRfIRKvGmwqD16XSQKlXb6uX87afZ7BgrsV2qn7m_xG2aSkroGar33yaptE-NaRKeh99uBOypdoqb87tLHc2td53S9luJcvJAQT86XvVeYfctZRd1fdAjpX6rJdZRbvdIPWWPhuRjmDqSIVYttY-T0SsjT053gMsnaJJ9HrTW4Zm2YRtBP2lSXu_WoWUxtKX4Elz25hfcNcqvD6d0HsVLT7_ynUO1UMnLMBNrp9xFj96OVngu5cg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3xl1v9Vp8Ycgf90dkusbeac15LOZqXGjer3gfFK-HTgahyGL8_TIOMh0-7Z9-47ZDWXcvEfy9KiQYGF7afvIYlZoujiVMCagb6jU7U90LDnXMEPm8RqjE7cQs7oZK6QuJoCn9AuYXVF3_6JYzJy_E8Ka864qu3RqXSspUBb8aA11N3W4dMlP2dhEg_39IjY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:g62WWIGcNVLHU5MynaItHjaeZ2n3TrxPQp0RzXv2HHrCYTBsZ7MxAMFcaaPyy8I7mOMfouheLhGy4qZJuQ0cXBk4r3gfrYohLw0l0HBFyu-W7-iBZKOAeAZ8tXcHWKU9Al1rMYbodAzafw
+L1:a80f3874:PmNTnvYDQBcufhwczIViFz7JX-5jl4LubULDLYyYtb2ot4MA4RVH6XpwBFg0C8x4dNjqz3TOhSVQ4h2RB67F
+L1:a80f3874:nxFphs9Hng1kWQn7MSz8r5NZenmWGiU_wTJY--KtgeWt3S12I2j6NSfkm6E9T1SKiumS4g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N23JPzKZ2ZaaFUGXjf-kNP-MyHejNT05813htdJaWKEfXFxCGOUKavIONaZcNr91omcec-FJJNC2xiDj-gBs39j-jTzEqUiluEJPC8lCdq827yXsqJS6XWL9kHTkDLNfIgtIJw0q7InDMSKAkkA7fvTVJsOm62tC1SVcEfA8SaaNldYNfRMaYqcAHxM-wHuh07TgOiPZJiuFF8P6VyASOgkmaJyMymcoTdxV2Nw6Z2_13AKWF9VndJig87_aWHXjQ0TRkAju-xeK4XDuebXjbYhc3ITQtfI4swuXhx3aJilymgK4OOrGmij654_nYJp9aLg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Fbq6yTkRhv3tL4xYRnQOGlZbfyEqfCwgXT_h8mqqfX-c-YPn2DuSDOh6ixu9T-zIWPh0Hn7VilvWlNKYo-rYDeEfT9eU6X6rzKFGewsr08J_tgDJmPWcvY3oZgmxNhhykCSaEYfEKeCKOla-czb4fe04lx3M9w1O19MykewYk4mllZsk3BVHWCbi1NUOCq5lEc_x86oJ3nJZrD-odGP0zcg4GBs4gZDNWLjmpmYbZEYTKNTC5TcwReTUsZnG5UPB14Em-4XUveVI0A443gSp8AQe1TAzf4lz4kRDU713YGgQYuU1XNpKvogriPSt7q_b1oWS0b2EmEeVCcz9
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:43Iq6J_M-naCU7GA7h1LnMw4YqIwcIQaBVsalkYGUT1zhA1k07w1Eunuh-RhL63sFlVe73fXI_a0pDaqoOy56mvK14Jr8yaI1sWSXnaRJd8Q7L3boSmjqFYbG9brib2o-qowyDktsztXID5MBqyABBehvWc4jjoQ2RQg-9l0Q85ccF8JF_zCYdBm4teNJEIl-OVRgWsfyneWp-ifdS0ebin-CCCN2u-1VQWn9uxHsUZ9lpa5Ich3JULk7asI7WzY-4KTsrZ6sij1Ij6wF14JdBurzxIFKovSxHGtiNbYNbum7ZtTk_UKIJJRpfmpabJEa-tl_0EY63LhLD4YP9Ls_WaXxfg5ARzR9ZoP91KGEFxgouxcEUUzuxpqSFnUXLnYWdPLtpsQLlFtNUahWWk47oXs7Jn15xszln-7WN4coVLIoKF2KjeKilvHu14cKK7CdGe7xT3ph06P1m3Xdfmb8208cmYTaamK8qo92g_G8x6WXi4yauEk-LdySr-40ydHh0SKyQqB4GVwRrnWOiwnUNAuS73X-hY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:umKyfz2iHoWFv9C45N_AY-nWa-pbPfyAJ50tZ5FWvcr9UIhccexvtlZOhdaihRwA4Tg90Ns9QOHrcRFv_hP_zC0DhKUgZeHcWCRFVX5kDKeU5UAcm7Q_7AnVS9xwaECKsd5nkQJM7KlLcl9Cut4zB7LejBud3EvIEswrwxMi-rOqb8YLyqxBGkACqh2BmPZFW3godc8zTpGVmwIW81vEUvhQywrRWeBYdsL0_XD8TFywFwuL_9N1ai816gGYrDdapPfqzwyG0WZ1lu1Ee-GA9IApG8hZEyIVtCF9LpIJLt0ybYCB0-EKJHXw1OVqrb0YZifOaVO9XVwiQbpb769bJvA3ou6wQkdo9sLyr1kxT4_ccTCOLq5PgaKhLE99f43NoNNeywpF_mQsN17ulg

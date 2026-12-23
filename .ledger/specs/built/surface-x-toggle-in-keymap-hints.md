@@ -1,27 +1,27 @@
-# Specification: Surface X Toggle In Keymap Hints
-
-## Change Description
-
-In the TUI, the sessions-page keymap footer shows `p` as the hint for jumping to the projects page, and the projects-page footer shows `s` for jumping back to sessions. A separate `x` binding already toggles between the two pages from either side — functionally identical to the contextual `p` / `s` keys — but it has never appeared in the footer, so it is undiscoverable. Surface `x` by widening the key glyph on the two existing page-jump hints to `p/x` (sessions page) and `s/x` (projects page). This is a display-only change — the `x` bindings stay wired exactly as they are today and no behaviour changes.
-
-## Scope
-
-- `internal/tui/model.go` only — two single-line edits to the help-key text:
-  - `sessionHelpKeys()` (`model.go:529`): change `key.WithHelp("p", "projects")` so the displayed key reads `p/x` (e.g. `key.NewBinding(key.WithKeys("p"), key.WithHelp("p/x", "projects"))`).
-  - `projectHelpKeys()` (`model.go:576`): change `key.WithHelp("s", "sessions")` so the displayed key reads `s/x` (e.g. `key.NewBinding(key.WithKeys("s"), key.WithHelp("s/x", "sessions"))`).
-- Only the `WithHelp` display string changes. `WithKeys` is left unchanged — these footer bindings are display feeders only; actual `p` / `s` / `x` keystroke handling lives in the `Update` key switch and is untouched. Because the edit only widens the glyph on existing entries (it does not add or remove entries), the three-column footer chunking (`keymapFooterColumnSize = 5`, from the `three-column-keymap-footer` work unit) is unaffected.
-
-## Exclusions
-
-- No change to any runtime key handling — the `x`, `p`, and `s` bindings stay wired exactly as today.
-- No change to the projects-page **command-pending** footer (`commandPendingHelpKeys()`): command-pending mode never registers `s` / `x` (per the `tui-session-picker` spec), so it has no page-jump hint to widen.
-- No change to the three-column footer layout, chunking constant, column sizing, or `brightenHelpStyles` palette.
-- No new footer entries, no semantic grouping, no separate standalone `x` entry — the `x` glyph is folded into the existing page-jump hint only.
-- No documentation/README updates.
-
-## Verification
-
-- `go build -o portal .` succeeds.
-- `go test ./internal/tui/...` passes — existing help-bar tests (`model_test.go` "projects help bar …" / "sessions help bar …" runs) assert on the description text (`"projects"`, `"sessions"`), not the key glyph, so they continue to pass unchanged.
-- `go test ./...` passes — no cross-package regressions.
-- Manual smoke: launch `./portal`; the sessions-page footer shows `p/x  projects`; press `p`; the projects-page footer shows `s/x  sessions`. Pressing `x` from either page still toggles to the other (behaviour unchanged).
+L1:a80f3874:vUvDP1GinbS5fyJEGU98ItYyYLG9LeW-D7M7Gnmk8NPYkUKq3tsCjtIQTzcY-iIHdOSWBpotqxbHq-q3E0zyQ08
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6slEr8-vEsiaBBD3zQOTh2wVrzfC9EGwj_4WE2-Q3O8agj3y6Psp8RZmd-Iw62ZNVurniV62br_MmnUT7xLff2ryYG_kWP8oz8Womw6QqysQIElG6RYCb0GCL3dwwsPoCEwcsY3YeTMlFK_KPswm6IEIOU67eSm6XJYwnbbd79XkrhfXHZ6IcC3TVs3jbZjpjD6lUIKo1-hbPYHDRnduxFRA-FoBqvO8vY7oTTT5J6320d3jVIYqj_8iiUgEoPZV-XCy80AqrzajytimjrKCcWzbjHjuQT_iSKH7frSQwNv8JPQwOVyjsuhj7TP57c7zPxAiSSMeoQyEzv5ofaqygL2Q1an5_cK3p-lGRXJ8Itgb8S9OuASIs0DIZsuuLGCuQfP2_MduQy3Gz6MFpKsPOqRWAdpPo2OEF2ExGOSZAXuem0wCJeR-qH52f0qt2__VJmWGaM7WPQEvjP5UYrwiE-O_Q6Hf6Ng4PiuB4xAY1kTABRvQga2TS1jggQ_PVp5EVRS74br9CcNw7NVyxacFkieOl3tN8Qn20ew6Z3QkcXYXUUZagxAMCSgTLWQsGSvGZuQQjJ-VCn0LIqiP61B8ZAppq4V_f0i0Acg8vls9DUtGGyeI-0Hx-B-zss6XbXhsG1iIFT7o6FRUWW4NkGfGsLorj1JoPHNGfml5-65pibD0b9NBqu7UKcW4HVE92_nkMJjToRalpDYPnAXI_dD0esz-BzyoIneIZSQG0ELKVyrCFTGoTRhtOFwB8TDa2_hk50Tu8yu_myZbnSkFcLkRpbDl5F8Ni2Ymc6M5FjVLYECO6Li97kwynQstfDhcItmg5wE4xSehmfk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rEPgcolC6d91DLHftn5mQ-iT_VC3rlEVnMnpBuUmgA6TNzVWQOOHhUkJ3xSdrPa6_tHP26w_kKRQwCpLfsuXB7lLk3W6XsdOTYvPEE7dQzX1xjwCJdVkDHIbzEhvnQ
+L1:a80f3874:hmlgyf_zvks11xIN2dS9XHi61H1Wdlw-_XyviKAsIFmFvLOJw_EOfT2BfWrWg-Eo1z4SKk7uJQ-hpTBe983QHP9x6rln3O0w1YqFtZrRpKoXmvlYKEAcTn8iq0O4duUCLZIS5F8uWFHZoJMYfr4_g8g4IUTUTWoFviu19IhDURdvXkqh-vtsE5UxtXvywVz-Tm66set9sfEDM65U7u5mBsX5lDBmlN-v_9Wl5L164VrfKZHObJTPnjXERbUpKkDsV6P8oVQBEJSqe_EZnAw
+L1:a80f3874:DKvJU6RPd4XSOJp_5p0aQ2ttywYmz3aPLLWlHdbCQYKrHbzWqY1Z1If_lA7AtgqC2BP-ObwgfRfBb4x6IVaW9tQyB6lgfWQwMZ-Z7IqjpXu05Z0aKv549AJKlI4xIj7Nlrgh9UEMovsozmIW_5j6W9isWfXr_vMB8SUOA-JWKtSBb5SSUkSCO0xkcDUQWFJwIwS8rlDYzbvYbVngoccSQGpAtKJzCIsy5G-Sujn8IgCHqSDqp2NBF3Smy9qAYCWP5F9k14FZwoWP4BUZ1wI
+L1:a80f3874:K0oyDS8_IR4kcQtIeBZHbaMOXkoJDnZ_n70xDxy5aCvGvqyCaOYmU6Ply8W6D-6-4KZyqRI1fW1t9l224AaspxGyq0YdI3lioE_cchrEdXaApTMyfbvV-NuP6EB12AjH1UQUdHJGH_0GW6MhYCAxHhLD-kP7a5uxkrjgWFX0PdQMmDp7jEacWmuXXcj8FivRrRk8QTCwjiSHlaGljYG0qDo5O_yF3n9_k565BushwWwScxMBtVKOxTd8CvoftjnXpWRMDfZ1Mi2sRjtwKXqvdYnB3dGQ-f_3YlQ3iejkLeuWKxKHDjfB5UpNkvc7sAlxBQnIwaB9D7gDQ-Bio04KgtTTPjpOHlQe3KwWpTwVTvwTi74f4d-BF-Jq4nA8QVV0uUIBNK_JZKStgQDUyHOmhcQFAjKJ7_a0xVNtCetZIiWLjBfDwkkmwPQ24m7wnJNpwOs8FVFwPrexBsJpIfwe8u0YZXpVVx-oOefXW9G-9X2uOcL-OT4OJzmdCRESzjnYVvoRzJvqrW_TjF2l0eyZWiZueALB4vq1U90KpD4t_6Pn56F9WsaPSwMFx4Iyee8QsjPbhNtNZDjxd_tWFoR7zhiPjzWzjnIo7msO
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mCU2ZjIMUdwl-5NyP4LAW8Sg8sutgZ9OZKdzEi-Xv1TQHL-YM96xbvYWh8qi8_3tLDKCODMnD5gqGliBRyhSwmH9P3jJ85lC4rzx-Jntgv3oF6MUFgcqmn7A7B4vKlBZ9AoaOyrZynHRr5tNrJjIGceV7zYbrSw
+L1:a80f3874:tpeNEFvVe7oZyka3OhkhegPYtqlFJVJODgEuxz3Irvjg09--idhkel4ABMcJ1MOF01tM-0_jSB9C7ezjIRJg91bblzfN_DMiJe33bEM4GIrdUJLDevRRg2WYo2bX6sz-mNFW3HuMe7HUW_i5GOQSypTc8yMHrhNLPde8HwaiQ2kkEB2CyKGiRXM_peM7EXGps69e3o3jH5VIXePc4V4nCawx7Gu8dXACO8KXAsIWMT5N3te44P4pDnDsRnziCyUKuaXJzuQXS-Aw3bfMc36hbUAXprmR0xm4D0TG-7uISZyhslk
+L1:a80f3874:rEzoYxvuz0tUbW-JpOF94ZGedcAqDB2SerguSIA6_2v9-9mg-LY3Je35XAYgjL1ZoTKS8yAi2zDm1UcWkPWKimloveecQhTW1wHccL2TyZo8hwPJpMjL0GV06NltRfmj6u-CMA7FjdP3uaLha2IGmldg-XpU0NoHcMQr2iSe72xX
+L1:a80f3874:f1pezp1Hh8SQo-pJKDDYOolrgeAsdUQBugCgizdBxOBtuNBiOOWEQSDdnzk-YOGYOBLNR0O6SIbj6DOi9Occ3xDWQygJSH8KioGDtPFSc0h_MU9YAOnchiAsp1E5STWgREnFF2k_rddz5OikxL-foDSmhv2TZsOq_uqVeloUIbHDiaM6CHzv6LDe7nLUBbuwF1ZlbbgVBBt-m_Uf_OJbidrW
+L1:a80f3874:KlsFUnbe4vuwvew3mlebwiOTkEcGIEGpZ0v9MLZUb9cQMPLiWSSDKZeHVL9uqJxaTbM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GjRtdG8w0tj1uSbdQdLE0fTUMLH6bzljAzXBhWb4QT1iBXZFnEo9LhrczRaX176QPlY
+L1:a80f3874:jM8HYn7yXl9ac-4HxBqklwTvNhgT9wWuDcaN4K5PVu-kWYOHF57ezvN5qyuQX-kcKkCcyNHm77TTuSYFfom3PKY_ykeTje26SAsJPF431nUmkvC3CUBVlmGmI0pmNdTcBUG58sgc0xM6VD7egKrJubTm0MSzPXrd0Yet01VeAULo3YgsGjeTHtdGfxtleCSHeQEetW8D_6xS5GsULMu4b_FRk89zoA1wQTZwQL9GBcFquU7ngDGhr6dY4K8T8y90VDgwbPp5ZLpWZHIkpEe3zUukl-fxjUaxcGvxKecqdYD_QBxrHpsf0rHk00_d4AW49cojyJbH-UJ892SRfTxkwF3ZiqolVbq5jf5NeN3q
+L1:a80f3874:4pnHz04mCVG5uibUCFrJO7Agu3Xs4fZ4-j4zW6nn9Fk0kHtqy3LB2oEOdT_HOxsq7eBkLr_tR2N8ZwiyBHvdx72z2wHg-HDIEPA
+L1:a80f3874:nlY-6w4zSt-iI-DDDDZMHr_o0S0ceyAs8to3I2_evtPpPoyURku8mOva7yp99n3WWEED07QAl3rDWyGWl4Zqa44usRnpcd_HUoJ4dsPJGj764IHo0bSRplMPonTX3ivU4y-ghTKbHrD_ddnndcwVUa2I8A6khpOGHpH6zWZ0LWUeBd7Sqtmx-095A6dxI8bzoaMrKdSGHrvsSEBbFUrZxHhP5SeM9RDFHQn5EyBtYYB3wIBq2E82XVC3hYP-7zcubQoFChYZnIHLF-OaFyrCAW3NtJ-V0cbFrH2E6g7Q_fOJKd_cCogyigO1Nw10

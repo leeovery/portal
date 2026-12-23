@@ -1,19 +1,19 @@
-# Roadmap
-
-## Next
-
-Nothing is queued.
-
-## Later
-
-- Whether every session row shows its directory beside its label (Q668).
-- Whether the picker gets a settings screen for preferences (Q669).
-- Whether Portal keeps each session's resume command current itself (Q610).
-- Whether a session can be paused into the waiting state on demand (Q688).
-- Whether the picker says the resume system is unhealthy as it opens (Q485).
-- Whether reopened windows go back to their macOS Space (Q472).
-- Whether rows cut or wrap at an extreme narrow width (Q420).
-- Whether the next test run sweeps daemons a killed run left (Q609).
-- Whether the log's closed vocabulary becomes constants (Q339).
-- Whether a test holds the colour tokens to their roles (Q421).
-- Whether Portal moves to Homebrew core (Q14).
+L1:a80f3874:aHQNL3e2dmScNGULxDjsyJctrCH8HeYf7g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1Nh55YdpDDZkTuiTVwxkw6U3InhJ1-o
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TcLoH2i-Fc4Ipj1AWf2OR_wHp2-MT9ECiqmwk-9UeuCaHw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zBvwIP9vd0Fb5RK5Ne9rjw3qTl14RqrV
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:j_ffAxvEjcX3S0uxB1HZun5TdYDWNrdPCcBvQgeWRWMEjdgi6LXoQU8J7qFiZhkywNYMrUb9bPRLVkrjmqbSsR-kvsg9nuwVcusj03vl-TEOtbkd6gIbJg
+L1:a80f3874:fuFe6i7GiLKPRUvTqTO5T8VH6eb6YrAkBh_RykQdBJSqWjHaFyI7ujaGCYND3A55jpZFmfEZsfi-Hj-oMXPPLBcRqn6REV9Rc8VTRazWMAB3qRI
+L1:a80f3874:g-sP6hNXZp2-eZdHNbzH5sbNSgL6oezXn1a2GhwBKS6yToPSNMsBaGBpdunM5sLW-Ox-x0JKW2x6JHPSyGGr3l-G3v44ym5FjuAbhTJhmK_CX_aM96a2YedCdw
+L1:a80f3874:gUyZntes-Z-hgLNqT14a3OfpR8ZveUELBQvkx9x8b4yiDnJKLWZ8qiY9BfeF0c7U93N92Y4i2s9s-O6NIuVn5875V-jIyWJMhwnztWD7pyK_XxYxEszS_Cwk
+L1:a80f3874:m6-PivQyQRIGpMXk7nXnzsVOcGq1JXO3RWfLLL4RxZI47RnZ-5FP7ASXgZpZeAbt6HGlncZNNL9yv_N21x2n5PN5qUNEubQamqULuLhrWw0aUccuT7KLBh_GAek
+L1:a80f3874:ClBpPPGX_sGlWW3ZPjHQqpKRhZHlg-7Q_9rZHSgFbXZ4r4CowKCt4dBazO5LkYXUw3a9SVDwaKaG0cYRV9TV9InSIRXMUIz3N1YZYZQnsQ
+L1:a80f3874:qSN9kI8yw68ze3cbfrAqAGh_PL9NKy3JOhUnsQOK_6FWnVuuvZ-ZnXGG_rgO7Nl8usz1hTm0DnC1HeNrHOzNOxOFHn0G9OUTS8lrwJ4
+L1:a80f3874:H6PTheIXLDJiZvcH_hKiiH0Jc4JAHSmse_FGYSHwXLh6Yy5vnlG4iPNbAg6Ncao7vVmbWg8glOlAYcZxRyTqmJ7U4c2FBa9XTJQo07ooj0u7nGgK
+L1:a80f3874:nDYQPTTfYBsN4mEJsz-szgBGa3pL-KoFn42M6XJkO10KCimeJWR8kPR7yH4zbP84wZkveFrFTDd0zlpfs20tGNJPZeQugCrjY69uYwnsnQ
+L1:a80f3874:qMcsqAhYDEGVEhMthry0bcK7Kmgb3JSsnOllJWb1aE7m_LRQjPAoR3nn4Kl5ysq3OdRA6UtXaEk_Y_a_c0hVLtCZ6Bc3-w2QrOEdlxl4Xw
+L1:a80f3874:aVgoWeL17r06Yp6IkcEUj-IwAer61qeQ7j8L-SHsFJzoJUGMvSU38w8HvCaS32hKuC_gvFVLRchnWww-JDk

@@ -1,37 +1,37 @@
-# Fire resume hooks on attach, not on reboot
-
-Today a reboot brings every saved session's resume hook up at once. Bootstrap respawns each
-restored pane with the hydrate helper, and once scrollback replay finishes the helper execs
-the registered hook, so all of them launch together whether or not the user ever looks at
-that pane. With a large session population that is a lot of work nobody asked for, and the
-cost lands entirely in memory.
-
-Measured on this machine on 2026-08-21: 42 live Claude processes, 13.1 GB resident between
-them, averaging 318 MB each and peaking at 702 MB. That is roughly a fifth of a 64 GB machine
-committed to sessions the user is mostly not looking at, and the pageout counter is over a
-million. The pressure scales with the number of saved sessions, which only grows — every new
-piece of work adds another session that will be resumed on every subsequent reboot, forever,
-regardless of whether it is still active work.
-
-The idea is to make resumption lazy. Restore the pane as it does now — skeleton, geometry,
-scrollback all replayed, so the pane still looks exactly as the user left it — but hold the
-hook until the pane is actually attached and viewed for the first time. The session comes
-back when the user goes to it, and a pane they never open in that boot costs nothing beyond
-its replayed scrollback. Steady-state memory then tracks what the user is actually working
-on rather than the full historical set.
-
-The visible behaviour worth preserving is that a restored pane should still read as restored
-before its hook fires. The scrollback is already replayed at that point, so the pane shows
-its prior content; what changes is only that the live process behind it starts later. Some
-signal that the pane is waiting to resume, rather than looking like a dead shell, is probably
-part of this.
-
-Worth thinking about what "actually attaching" means precisely, since a pane can be
-switched to, be part of an attached session without being the active pane, or be visible in
-a split without having focus — and whether resuming should be automatic on first view or
-something the user triggers explicitly per pane.
-
-Relevant surfaces: the hydrate helper's exec chain (`portal state hydrate`), bootstrap step 6
-and the restore engine's phase A/B split in `internal/restore/`, the `client-attached` and
-`client-session-changed` global hooks registered in `internal/tmux/hooks_register.go`, and
-the eager signal-hydrate pass at bootstrap step 7.
+L1:a80f3874:_GGckTYca2C1CTB4uWIC0tHH9bEU5IYI30HCMzqCZSGIaUIKzx8qt2w2xKbU5i_NpC-derGY1XnYfpJm
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fYcgmNw665x8UQB7P4QKj93cj9eLav4awOdMj5u0iuhvkVmXFgqfbqqZIWA79AghpXxEoMj_KIw4wm3w8Z_Wnrokm9aowoT7OJz583iPlcBJWHl3aR_k560-8qLnmvYWrHt27rVniZbfBTs
+L1:a80f3874:lalpw0UpfxkxTB7wmtIaZtCF-uB1n-IyGdRxyJAqn4jRZT4eQTZBo_rSYOfAWb1MfFzg1B6o3cjR-CD_WGtdSuT2a2iNDPz3kYKaBay014b3tjg0-58-gn6VxIxakibePPcGUXYHPiJcevw
+L1:a80f3874:wx7FkLcoT3ZjkmKvnxVu6YReTCJjGL6V8PpK7_VhFxt0fMQEGlFWgmL7oToIq9ZManW-Bc5E2QtP55GtyMhS8H5JnkaiaPHtZijqGD6wkkSEw-m3QFUIA_D0EY86u8sN0XkYlbqaqznf
+L1:a80f3874:qfsF4aaQmtU7NH-ZbopYgBH1-w-QmMsn2ugCpw1qdEqL5zHrhvoH8opSte_Aa-F_xjfweOqJBOvzNEjeuenG7CNjN0lhftqWg-Bg6gVN4W9oEdRfiRHvdRw6wN1t5oyWmozjhugB4JwzVw
+L1:a80f3874:HEvwHIEb4rye0X3L0XUonC8JRE3F5jfS26imlMA-9H-7E-seQ5-XOl1CBy_w9Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hc7ai63_MedjXjwGRHDxV1diyD74Z5hKqT7EMUO6iVwlWmPNceU7zXZGqxoGI_jwsxTzzrFNtlVEJamwwtOMi7mL8vvzkA7aDdshlL2cZ6i3iCzb5SqN8SC7lEuzA26sDvBwAEb9QAePWw
+L1:a80f3874:DMrGPvZYVd_5pPjyfLN7537F2NnAXDKrtZaTG0utYuAyoC3Nd9Prs-veBtgPi8dnO_qbfGt8EG5DQ8k7P8zt_Hk6KbItcRRsaJmk6rReLUAgrh9za9tuHi7mwSlMEbRnVZDjYwRxXszzofxybA
+L1:a80f3874:VYAUr0XvrP7WK95tTNqk9J6TYBnDGFseghJu-T9WKsYrrB1u2_kOb4CG9qKd4R2SbOxtm-m39c61D0h6Rphs6uzb7ky0T_NmZuC5xne0eaflivATfwRhsXby1HLRIhn0I35AdGOW-LONcg
+L1:a80f3874:SRejH_xir2acUTfIhGrxrTJBriGH3ZNAPNq3-aPS3mDJ1gYbTxmXHKInbiisx9erYn6KokW8mUJdyfaw6uKl9JX84ooF7HW1xs4HXFTmAEsZ6Kw9EiEK7TlFFuHHnTcWiKwmP3-4bV8oAtv2loE
+L1:a80f3874:AtS3lEu2iQpKV97jfcNF3KVrD1x82SyEq37GsBKA_PSpeWPqSfExp5mv24IrVGFoTnP3W9clq9-cgusEtN8Jh7gDJyWv_EBanTTsBudYHzPz0JcWd0uNlQMUWWIHJq5PFgE5Un4AVHS6U06Q
+L1:a80f3874:wtYKLLAKXlHuOEAXX9sG-WhT0ToXcci59K96VAF5Qiy78qQEqYckNcfjFmZIYXlk8jEcHsLvDbY1SgxekC0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uCY7-fd8cW2LfDU_o4sqMdhXwM2qma4u8UsptroedvGSZH0S98Y9ucD3vcmDxUSaNf-THa6N4700BSO2zzZpM35ee3cjL2rIOb2v8NeLu3tmvBvmKSCeUWsYIey5cbQWoASGjZA9ILuKXQCM
+L1:a80f3874:HwlqzRVXeNTGqagH4Fs4gnmhUEvw6snW5z9vqXCCfR9XG5atij5QvVd94j4z4z0ZR2QCKfG6rGu65slQf5CgMpgYKdPcF9yxVrA2NJitmjjJmPTAhZmDrqi-8jEGc3bHOr3NN9zUOMS7SQGcGA
+L1:a80f3874:qfcBLfijtgsgWsJYtNDbBTtIuwsYzsyQG3BY9C3Yb_egLIEtCtWSxA8ubSx9FJvGyHNikCPtnKmNzjnrGNmrmrRFF0kknpijw2TYDD7l4qad1kDYYYeYleFaYyOyaa4erfwoqvIiw-Jl
+L1:a80f3874:tHfpyVE5b3DXCy5Zg1lNNETexcYhKwhGQ0C-0UsoXGIh7nBnrTIrjIw4J6Ovp62iKSQkL_5ypjVS1cYygfGLZlOz-YeC60YwNRk8KNr2j-X3wZzNih8meV46pCUi27zcya368jfrNmihAzQ
+L1:a80f3874:mCcqNetRrSCj6XbM1RLYg8UR1WhmSB8tRj60xatfuOtRb71IQ8eFL_CWCl6vF8gpPHDu_6Z8EThHPFaFi3AkL7lB7eOjdWvlK0UcUzBzjPrDa1OUOEdeEMCutwjz-UaNWDqWsUIsWPLXLQ
+L1:a80f3874:1-dA0bt8jRl9X7aKp5yk_Rg2qngoO0-8LT1yNUHqN7x14NlGokQBwRgt6gEIkljemuL38EkxTA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lJxRbYZux20q2CAws9RrgrXOmrPArvYJuZyz0oVuglFyR1aGEzFSRVwBYcUZngBJyFI9KKSm0JtZZeKEHj53O_oQofuAP2Aoy11nAZrNrIwsUSBg0k73b1jHGKbHJPeAMmVbMNy8kDvR70kE
+L1:a80f3874:B1_btSOjVRvMLqPOQXr4GiXLnPQ_jKnacFMElCO0hNUdENOt5Hdh2bW2psb1SWvunBRH1llwdX80XWEI5Up3_ht94AdZ7qTfAAYjPdlBPJ_d5lrsr7LTJtNObuYQB3YZ_mUEMQDz8YxTcA
+L1:a80f3874:t2xkYrKoHBsE1QrF_9kZqrs34olAif0VsRuIKRjrd_GHM5G6nfFD8PdCAwoamrIFr0il_wZP60E0LeFGg2TAopcYWRz7lgsqq6Ty3krKjRh5N78zhCsMSgwNE-NOO3jQYX6IY9AdVOdQCg
+L1:a80f3874:LAgIa_oN87GQnaLDZf9Y6Te15IVK-K1UT-a41RKCUZZu43MbJYI42qhDCJi9E4agW3BREujSWtrR7V_Z-akFjJ2VJpSvVP4-jVb4WgamcRI1W4CK0bmBu8x723ddIRr83BHYQace6sJCtnidJw
+L1:a80f3874:z1VutYhKfp1zf_yC93jpuhCNNX6RqhneRkFPQeY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MLqinp3T743W38dwinw1A_5U7gt6bXu9F1k5DahIarA1L7n7rQ65qV62_FczD4280rita_13Aq9CItTOCVcLcBcrhvAumxy6HgqX7t5cA27HVp5H7CfIexdRrwaoVxUS7F8O
+L1:a80f3874:7xoPiE_Rx1MlKHGU_ocHksDObODBDFUIznN9gZSHd6RWfFrYTwiY8HlGXiYFY8dhcNRSv740aLcMa49_mXOZ1_7nsPk0lO5jkMw7p4nE0fxpqv7bjOH2ESDBL5KE7V4MgGxHRlA4vStwW6k
+L1:a80f3874:6m9JI-Q7U3PKnB2vsmU7pYaLdMhv9QUO_ty_hI2UmkdGxK-67OlgFq7FV1hneM4tjAD-H2e0eTDJ6NO5Jh6bgSFBX6OEhlkrEE0F5K0bFK1ew6m-j-crYmHQrr6Q2vq0lfdYDlV_d4vgTg
+L1:a80f3874:UMKYR4zvXWIWwlL5HS7zFPHpJqBT3vlwxg65vvhXDSAZoijnd5wEql2Px7UBt7jSMzqSYOXbY5V_etZ89sTDQg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:x0T3dL__P-AoevIbxB5nLDJPczYmy6SVMnNRXSLac5w83WVDhjZp0S3_TU5xOwVBJ6e0DuxalowDGqFjOI8E2Fm774Uv1G8BdcqI_LtYl2h-CcQGX0I_VYnw03F44aZ_XE-AUthNMEaE_Obriw
+L1:a80f3874:amcHDf_BfreEslUjInjV6pU79oGCOyhuWdcM7luQQNhfmnkTvhg-5VyJCuc20EGE5YQ46fpzmhRKyG7wv7jIa5kNIskjDANN4zayqCotkwYBCmcNl49iyJuCo9RDHZMKGMeY_VLetJGtFQ
+L1:a80f3874:qXXjldcPXOZdHONuSyuOIPcU5z6FQnbVXMoeRJJHBqtHMa8MzRHomXql_DSUsV5WmNbgAIuQjZXvXOYpHMvaNKP2Zmdw8fQKniu9dFj5Rz7YWqex3b0GRprSNkn7480vtzQUbCDKtbxL9Q
+L1:a80f3874:jUwie6DcoGpxbhA5QflhbgUzjqr3OUoA-1S5zSBx3VmZM4vZbmRWu7EkXEoLniQ0ySD3SGomU2NoG01SX9jxEEV-

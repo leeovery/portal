@@ -1,15 +1,15 @@
-# Pause a running session into the waiting state on demand
-
-Lazy resume shipped in 0.12.1 and its first real reboot showed what the waiting state is worth. Before the reboot, 36 idle sessions each running a long-lived program cost 12.3 GB of memory and about 23% of a CPU core between them, roughly 340 MB per session and a constant small CPU draw even while doing nothing. After the reboot, 32 sessions sitting in the waiting panel cost 209 MB in total, about 6.5 MB each, and no measurable CPU. The waiting state is cheap, and it already keeps everything needed to come back: the session's scrollback, its place in the session list, and its registered resume command.
-
-Today the only way into that state is a reboot. The idea is to make it something the user can enter on purpose: pause a session that is running its registered resume command, so the program stops and the session drops into the same waiting panel a restored session shows, with Enter resuming it exactly as after a reboot and discard working as it does today. The session stays open, keeps its history, and its resources are freed until the user comes back to it. With a few dozen sessions open and only a handful in active use, pausing the rest would reclaim most of the memory they hold without closing anything or losing where each one was.
-
-The motivating case is long-running assistant sessions left idle between bursts of work, but the mechanism is about sessions with a resume command, so Portal's own wording stays generic and names no tool.
-
-Points that came up while discussing it:
-
-- It only makes sense for a session that has a registered resume command; a session without one has nothing to resume into.
-- The user's external registration hook removes a session's resume command when the program inside it exits explicitly (`/exit`), and keeps it when the program is ended by a signal. Pausing must leave the registration in place.
-- The daemon stops saving a waiting session's scrollback, so whatever was on screen just before a pause has to make it into the saved state.
-- Portal cannot tell whether the program in a session is busy; pausing a busy session interrupts it, and that is the user's call.
-- Natural ways in are a picker key on the Sessions page (including over a multi-select), a CLI verb, or a key the attach runner watches for.
+L1:a80f3874:X47glKyJ8oLhEg5ExbmJsl1gwA4qtY1KnVUOhZzymELLQILRX1QNzaYjM34kv4ZSqtH_AOHvpKkB_NBevgmZwIsx_UDdd-ZnDjA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5oFv89wMKr6zTMHJHIx7C6YBI7OZyCxJrwJb28Awd6wIxf0os_omNphq-YDTwLVZYksyhdooDEkiAw3YksM7n7RLy0k_jXnNvtpKesPTpDz_VZCgwsz8yLpGsNJ8zCgVWV_hzGC6oiMGvD_lf6BisKgCpW5AH-f6AE59IxLXP4Ad_RurOax6qiNPzeI5pHX10hJVjDfT4O_uFgwzTIbzXzYnGdG_66VPMvGdzXA71foAqFJFjcYii33ijOoZApcvSF0laHry3D8LFeidUjo9XRXeIO88SyxWGsF5pxG-Bz3DVuU5LkG5tephp4upY-Lg5ndl7hp_EfwGnSuuiPeMrOpX2nE0YICcuVMrzfZ6mZ2Wb-I7PbYNF0bY0NLRFrhH_vJPaOm68BzQYQh1vX5dnNQf1PxhYsxIOtJz2CencuIKCokjqqd_-_upr8ODz28pQcu0sofIeICjr_4w2qzVs4YqkOjdvqKuiopm9a4TcWTggrs10YPZb-vhl7MuBq_1nMB1SzNLLRKDgiyvUCSSlWULR5W8gbh4yZLxFd0ipfuWnbEs7QhnBW3O0WfjFt21bWlMT5iiFXenFvCadA_I8Sd_H-XDeYUwkS9kTKVNVsBrM5QjB91Mqwe1pMIV1l4QrKBcKHjvrFpOkXRQASk27rzHSn9xOmwyYajitwkzlwh4-OskEs6GCRzXVd_cL2KQADbx4Xv64rqMbtks4VDztO9KIaBQrIQXdtUgm8_0AiO0H1ADeHxhT4cwUsDMmlPGMrqQsUNyEfmBkRtAl2sfKuUNn7U0ct3zMHOpYaBuQecXlhDvIwMZeUkSOXvghU6K-g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RuEv6sJM1yvYcz2rGQHKqn8imnTF3IYueTi8SK_UMnEyUFhjL7lspjj08K80AKheij4Z8N_26P-ilcmLhfFp8h3UR-KIjC9YWrtzIjDdHYp74BOLCnHi34NrGXKLsfRajuE68qJ4XYeDZDljCkmCa4a2OBoW23R3om-FJWu1UuVLVvQuk-gAARYYjaKLY1oxNPZRMhZ4q8M8RNsRnpUs91rfiWNkqQFnpvrke1KJsCpQ5O9pC893R1XjT8a73tbkM1XiCUgsSF72gFczVqbmVCEB6Xvb5IJ-9m-3RTVDj_nan0P4jlHOdUBCJIYRxlAsUDEn87I-PXSKANePYElgUCStDRhRAHzfOCtBmY6ogTgsjGE-a8eq2RdftlKBxNwQaARlelKkwbAOx-mGx4hX9rwRuEZH4JtIgQfAK9I1Kisl7p64E1Nspv-fJtHheCzx409DP-A6dmoq4In2aXhooa_-Lhvr8bw0rfQjmHpku4Do8ZUC-4BxQAxKEF9VXiJaINBd80cN-GBCzI_jqLA3RTIbWO1AgqNH3wP-V4oe67wko8CwxJXyhpd97vN8ZgIwzUWpSV37oXL4tMJ_KfxkWcdc0zjCMen5MyWBaxShxisdqr8l-0KofJs1i4O3Okp2Yh4Qxi6HJp7DOrgobt-35ycS4kERA1K6IIA-NRrrsa-ZnEXL877faYPr_fmGmWveLXAmKmDsWE9otFWIShdGRL6TF7OQPGEvqvKXqny254AU8zfMuuRbgGL8kPpfaMekP0CEGgstXd8XGuXWOE5k-bwuwJhFWrgWLYpXJV-Uxgy93DDUcWnYicQGm8feodmBssp4XGiectV3-Ql9_nxIQEAMH_Grml3XMEkiey4cLpj_JQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:F3NfMUpNV4zLWVFR41-DyrxyJytrM8cOhQlfJy9b2UZRwpy9oLRlcQck23XcMzRJEhjNRuh77oqHWG_7rYDnntYFaKgYCSgjGZ4sCmgJsU1Tp8ukB0rG1uB2EW3CgIrzZLZVlL2mLPedwi1k7-y7OMzzqzcgQ_mka4ntY0OavogzQWLL8WxCRD6lGdVR_gN1SRC0Wuz014gpVeo2kJnBfo2OFzp36FUx3LE9hcCZ3y7Xg3-5Rs36rL-j9t63FAu8ywj4eHTZfTwGe0e8K6Rps9ZL5Tbsg0xvbPtuvA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:x-tDBr6lNnMM5lw0OCnVq4R8Ah8J5Otu2auIiD4pbdO-IyZqHKhp0GlgLbFHABZmmTAgwA1wamU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:u1Kgz2Lqzb0r3fZvI2xzn-v3zuLBIrjfuLZTt6U_MIGI1yfQ9-NzvR2p6WVIZlOglv_qkyicRVq7EfGkrDRXkoKlTLNlDtDgSdqidNDcCUPpQquySfraXkKzinme6o-odxlJr798jyOpJCIdsOf6TYjalCgz2mHkdOceCiw5jYp0GPjD5td7Cm-reA
+L1:a80f3874:DT6fNJDHfnEQlJ-30_RnFUXWhLKgf_plLZe59kjrNpiCuZ6RxeKUXVMrTIkLssAz3gkaURMtexfK5Np1NK1FHVzRRoOjy7drknAgl98kI02-sP_cS5PdSZhsvMkcyeNXV17mcjPFds-G2-rKvFxZGADd1cAfAQUTs7W4Cs4WQkQpvQnZlz3YCyN9Qan5DioooJuA-sIBnpU-jASHjI2koAmjfRIVyxx5rTUn3XTle7YjwNqPuDgk0WwbrZ70RKUF-BotSDbFkNFnY3gFCjCoKLyrncJ9nsHpCIg9lvceINZHOQkB7mulqldz2AbY3pg7p43s
+L1:a80f3874:-CoUbCZ5281oiU3J3EGtNBjL4ouyQrvmq09a8hzgKZXjub7xWHEK2ZaseYnayl1qQnaztv6U3-DxFKlJSdOucXuNSyjiRoaGCbSTYA6vaqsJV-hjy8vSi5j3kJ0PkfiTBPQ136270lbuGlaGCMAWncuzm3DcQ0Z8w1R4MTPO0MhImXqJRx6VuyIl2FK8Xq1gmSQLML1nVN5jM2nV
+L1:a80f3874:KWH-ka3pFb1k1ZtK_qGixHCAGh9pYPAzuABqZVbQ2uu6zHyBM6BvN-MINJfoRdbyYwwWAlsrXd3tP7yCHn3goH4EkvkPEVOCLbDJ1F1PUpdeRmUkbGbGpI_WhPdqjKtjQyI-wU-AydMYI8BSA-YfsSmQHwVBnpYP0cymWpeL7UMT8UTuI5i8T4JpFpRjvv4LdA
+L1:a80f3874:BQylPH4wbkoEgtGYImely1NMhQhzE9uLEIXVYCdlmZp-KKWapKy-o2nR00fjsm5A7DObmQoOr2R0bIAZijtI0pT2OgKkO_QqpnUSBxqqnofV2_vH7NNuCq9n6JsRpciVGmm67pUVtKiCIWMwMxa-OA1Pm43MnCJMj20rI-aCac7-bkV0AjveGMbAGhT1Dfzt4VumGh-k5TeOJ7v7

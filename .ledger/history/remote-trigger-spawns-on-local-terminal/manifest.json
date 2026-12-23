@@ -1,29 +1,29 @@
-{
-  "name": "remote-trigger-spawns-on-local-terminal",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-07-22",
-  "description": "Remote-triggered multi-window spawn burst opens its windows on a host-local terminal instead of taking the honest unsupported no-op, so windows land on a machine the triggering user is not at; fix covers both the TUI multi-select and CLI multi-target open burst surfaces.",
-  "phases": {
-    "investigation": {
-      "items": {
-        "remote-trigger-spawns-on-local-terminal": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-07-15-remote-trigger-spawns-on-local-terminal.md",
-      "source": "inbox:bug",
-      "seeded_at": "2026-07-22T20:13:18Z"
-    }
-  ],
-  "completed_at": "2026-07-23",
-  "spec": {
-    "joined": [
-      "remote-trigger-spawns-on-local-terminal"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:06EnVq7ACh43OF7DQs16GR2x779-nOR059pSJJzTwW6RYXp5u74wGoHPPAN1deo9WAU6d1kytt9D8Yn_-_FNEMrKmgQ
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:MbaXnHNnhRbPMl1d2vhiLHt0oybTJgqT31ZJMIceNpAV9sYK5eH7eUbC
+L1:a80f3874:yo67uG-yjvCjmoZtBdh3-iitio8WvG0k0IiPwjfQWYSBJcQJBOUttS29Zs9IaHGBtC7HyEkbQTiH2HMpI2zKly8eEI1cZRZonad8piu1B5QRSc7hAW8LUCLPm3buFpZRvaHD4qwknjfgEzeko2w59hAu-4NMz0J8jbu3zY-A-PiUg37-SaHtXKUeqfnQmzF0F17YQk8Msgpg42fN8SssPwlpAD7x5rvcXmwhgLAqEYKzAJHD0TqH0xHbZpg3PCGjr7mAD1k9IDpI3GV6Ztv30bbL3qmuejUopI1FA9ZNMXtkmYsMIDkocUYKwYuI_7KUn6U_xWdnxhlzqNOpZmDMJnnjIS5aHih9VEOw5dEffSBkRtHl5DDL5HupH9vBp0v3h7Erj0Dx3lprjvjwjFZd-NJoAQ
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:SJNxi6FmT2ZXKdjKOyhcd4c0H7DbjTL61mIJIYTAIoBwYCXnd3BbnmHfN-CIArgNzaRAaiaqNiTLrAj1uZj2MtPgscE
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:RsuLLpCrUanATTkTVANulhuL4tI2W990yv4_lOGIatrRZ4dw-cfNU4OLJDkoDwMuBnuYIRX9Sb6Y5T1PEQoCOf1Ybt-gmDG_fya6oUObNtr5kzgoXSeVW8PSrj4
+L1:a80f3874:muEFMB3XQPpxIccVbLJtPA-fv8HUQ2uLk3RM-3IZarW0GdLxZ5j0R1y6fks
+L1:a80f3874:ldjIAlDXOblcD_xTrOSR3rl7qoWY2zgdHK-Q_vY_ssTMP27zqAkb7mNuX58ZkPMrbae5-kdqiRn9
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:L-pMOioYcECCNFdo4plwtR07-Gm-pbE9weoiDvf9QZtiOfdHutXHpko_H1uS04k
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:D9Ay22BfPZIOCBwua1Sr0Fh0c2HnEhs-b3aXmCqM1vrSt4k8pTQTA-OCzbcyVz4dapeN90IGgbR1ZHUB1Brg
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

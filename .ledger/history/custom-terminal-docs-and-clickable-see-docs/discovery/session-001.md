@@ -1,68 +1,68 @@
-## Discovery Session 001
-
-Date: 2026-07-24
-Work unit: custom-terminal-docs-and-clickable-see-docs
-
-### Description (as of session)
-
-Write terminals.json custom-terminal setup docs and make the picker's
-unsupported-terminal "see docs" banner hint resolve to them — an OSC 8
-clickable link if feasible, otherwise leaving the bare "see docs" word; the
-banner never prints a URL or path.
-
-### Seed
-
-- seeds/2026-07-22-custom-terminal-docs-and-clickable-see-docs.md (inbox:quickfix)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Picked up from the inbox quick-fix. The sessions-picker unsupported-terminal
-banner (named-unsupported case) renders a blue "see docs" hint that points
-nowhere: no URL or path is shown, and no `terminals.json` setup documentation
-exists in the repo. The hint is a promise pointing at nothing. It surfaced
-while specifying the `persistent-no-host-terminal-banner` bugfix, which
-deliberately leaves the named banner unchanged — so this is picked up
-separately as additive docs + link work.
-
-Two parts: (1) a docs page explaining how to set up a custom/unknown terminal
-via `terminals.json`, using the bundle id shown in the banner as the
-copy-paste key for the config entry; (2) making the "see docs" hint actually
-actionable.
-
-The user settled the banner-degradation behaviour during shaping: the banner
-must **never** print a URL or a path — there isn't enough horizontal room. So
-if a clickable link is feasible (OSC 8 escape sequences — known possible;
-Claude Code renders links this way), the "see docs" word upgrades in place to
-a clickable link pointing at the docs page. If OSC 8 isn't viable across the
-supported terminals, it degrades cleanly to the bare "see docs" word as it is
-today (which is self-explanatory enough), with no printed URL/path fallback.
-Better if it's a link, acceptable if it's just the word.
-
-The banner copy lives in `internal/tui/section_header.go`
-(`unsupportedDocsHint = "see docs"`, rendered in `renderUnsupportedHeader`).
-The docs page location is TBD — a shape/feasibility question (repo Markdown
-vs hosted URL, and OSC 8 link-target implications) deferred to scoping.
-
-Shape converged quickly: a small, additive, mostly-mechanical change with one
-coherent scope, no behaviour to debate beyond the degradation rule above, and
-nothing broken to diagnose — a quick-fix. Confirmed by the user.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to scoping.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:i1EatXFLxfFMgHVNBNdmvojIU069INFAXstxkE9djlY
+L1:a80f3874:jKpYn1PFYgftIdXQnU9nhqWxBCE0yLmp1NzB-4UdXqzIJnsq8AxXplFnbBwZ13xclfwZyOBFuXRst8sPxxS6cwuTggj8Aw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:trAbBWsrhEBv5rVmUeHQgIRQTzyKRQZK3lxklDeK1STHbYlJBkxXKjgzkiRiY6x1w1QFzzTQdomzSIkj4lni9Yxj1pLRpcCbs9_ib2_X_6972dsnHA
+L1:a80f3874:DUCD2pmzpD_yLQgWB_C7M-XKogAfAqceHsGmkA8lsIEm1Ih0zRUH10LDfhul7GKF64aaScgeAPEi5RbDYv2Z9fSyNsra5xC2Viqjn1gTDYLj9xXX2-nGcA
+L1:a80f3874:aHmcMdR-_36_v0ED8mFr-FKoife8B-NUyHSarAnMKlCLWFrF8ZfSBL1jGkVWPlpGTcrao_GJ_bQBGKW9uoU2fDlC6fMFLnp2LZAfcUYQIPbdWF7qINvzybaPSg
+L1:a80f3874:OQHbpb7uCfm8cm5OKRgaMTtaTrLYF2ObORcmVWPsYxSwLxdOTno6CqPPmMRVAf7zXHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:c-_NchPx0SNR-482Q-gPnH0Juz04dak6HWyF7_bSDEU3DPBrxK7e3_hvHExgFF1mrcXzkb0x4uDvpwuUeA7BDMkbkrr4DNve_JtxjfFGkd6Iv-2xpGh5gyXHIjNr4Uz8_YE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0wFbHLO2F7s1B7Igb_ohh4R498ixRlUkfoFQIDI8qCu5CH1UUcD5IFFat89Z-oWf-5jVUO_eXLpFsPd4GDIgwdy5k2jEsu2sKnYn5Y9UEoO80KgA8uUwF1WxjMA
+L1:a80f3874:3juSpj8tS3MMGMMovDTC8FociULdLbjmpsGA3mkGKX4h6IHJlAPYFIG50fP-n8xP4tfAmuUyOfegT9iW-qUmz--_PnpqmLdJgf3r2te5sRYeP_FSRffl6oZu
+L1:a80f3874:S8SXIumm80aijiT8yPMeaAUI1aqIAj-572UbmoLGIoMoGUxMTXNEJkkHIVhI3goM1uqIXttb4eIt7R998PlLCVtgq7RA-uYrDftiJ87Z9CPBdat2XZhUQFzHtNie
+L1:a80f3874:YJx60hTIVME6eWQ5AeKHFdivG4yAMCT4ivvwa_30AulbGLuFrCtBT-qW7GE2M70-jeEelYsFnNfD69jzrtRjeV3HxipfeCfMOxrT2oMLgJnwNChgGBTEnP1x
+L1:a80f3874:bbeaTXMAQ3cFNZRvsao83hx2z_0oyUaJtEeUf2zIln9UuDq8uWcRx5zCtftwNhc4Axs0-F4d5AISqbG7zgKXil9ZY0YfRsHGogdLdxGubJBJY5FyZokN
+L1:a80f3874:JzQRYZEfOCWzYl2tfvpo0vJCJMf_nszZQ74oHqRYuwEyUjlZOU6Z0yDkuNbC0DBkntLwa3XFB47CMffwkvkQSbMrm9tbuUWIUxETyHjZ0ETHIjIpzbqG
+L1:a80f3874:PjTzwhcg7vHHbu5HTA1q0wS4HZZJDbn9onLXCXhF7gIod5pkObzX-FF5pjykEGcG7If4MnTbyHM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:sP2Ojh6bCRmcET01F8XjVjEO8gC7QB7EgpSTBKZ88SWDX4KAnoFW3rz3jZ5BCAZlGcPEpV_ne-Ss-FD1B6_G_ev4jOaDRbNGwuomdAmzrYDDZMEvqBwNTB2KLkNv
+L1:a80f3874:3LlZzJFDRx3t526A-OBlsaqv0jIaeVEglDVQNtJHncbs4b1Sq7tCHgAoUWnJJDCj1eGuiMy258M7uv5jQBsa0f_PFnwxWHyNGIICUWrqzb1DEnHN
+L1:a80f3874:8hgSExPYSnqPUthZjqDBxIGFirHeZ0GQ3DYf34UwxKazszXFJ_rXoYOxEdxCACCn1gVnzL2iayt3cSsSZQlkDv_19dyEr5PV9IWfv5VjUDV3pa5sBCYgksEtjiw
+L1:a80f3874:985V5KqVPramhb37VIoa9WZN6JnNfHwwUTCE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:sksJWtwnE_RomfkYnmOdxjz2r9_h42-KpkzKQ7a91YfYoyjF3y4zGDfhcTMV3Vvstku1Qgfaw4xGY-nPmERiUBHAbQODyX4qgM0oBQfMQd5YRrFTG2ulcSMiqNg
+L1:a80f3874:oshbq2p1Nj9AdoAaIXXmglRwNUPsmWjHpl5PTcwUX6xcoesIFVfkG_zpd4WUwiS_--TxHWdaQFZSW-tatG-yvjpCJqdoKF2ritT8Zf0ECvb4IsTCcO4dDcbk4uqV7vM
+L1:a80f3874:kpXDW14MxKIJOU31txDO162V0fTp7ZhgDyoC-XWlNvrVrO4PPxYVaNdQLkJpLTs4soroHDM3R1yv-s1NJwqErAZmZhRKUOfJEVBs2JEj7uD_YVeTCib6HliUZQ
+L1:a80f3874:1k5ULR_R2RhdEVKs4NB5_m7MMsSDDsYzJ4PBV_ZWHxTkVb7x4SOHQvZLNmxOiFVCkKF69HTGBsZtreUpoBR9e0ZbczVbDUi8bStuCc7EIkowdrYvLNU8SOfdtPFP
+L1:a80f3874:h1p1bb7rxByJs1NhKTSdZaF_ArBpeVoCdY6y2Lp2QLMrhv4pu_eQ0ClhMdkRegELSVtEm6GZ24tXsxhNyqXnGVPXorwYdQe1WubaclPuHCf6X55v24GW53tWx_E
+L1:a80f3874:U17K4vI-cHJ4N7A4BTcdxalYlKIrVdvwxsFpTCjHJ8z4QqOnzpCfvo0jVDKmktJe8-EDQVdqdaLM7EOya_yGU_FwKJX9-FlWJZRaQ7NEV8jJ0x62uO_a0f1uDcbP
+L1:a80f3874:KS4yT_uyetfJSRmBOPRaEePAhV5fFe82vQ_5HqekgRq8cafRasTHDl1Zzs3aVB3wu8ckQ4jYRTVHTntUk9o2YkFoK2doD6uaoJgcQWSsX7-JJazrCIZEWFlS5CY
+L1:a80f3874:XQoIQydXDPOjOie6ny76LYsMonNVo6jx9A1EYBUNfUg5AoaagbJzcxVmcyeWad3d2tyTUzQnLakssUyxzJpJErpV6cuKiGwB
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Lj5JjdBHpZ46jRgSlB0XeRJW1qvNiTmNW_9f4AaXE5a52C8B4-cCDoVt-rTcuFPkPHuFtJU5ymIa-6IhsvRvEh2zV0zwxszFTw
+L1:a80f3874:rF4xvfeTrK2eOqbRl52bHBtgOTePTshQIJuJhMdZtqJWu6OfuwspimBU1HdoXm0tFchM3uY2nbdyUMgJKd_WrPDSzLet6mqcinwjgn31L1uPzii5npO7c44b1UU
+L1:a80f3874:SE0hUBSes7mDgiw4IunHEkxewZS8iN5XZCKMgFyLrYLwIZp_Rdhpt8L-GwTZZieboyWyo7EqBgf65KIvkKXgeUgAupCbGi_6RYR0JLE2Sr5UTEUOy_ttV4LvRYNJ
+L1:a80f3874:udYBi0t4N8wIgaxDMksiqkeXubQwMDg1ma4MIYxgmbvFXdYFskw1zvekHLlZturS4_NFXUhAhr4ETcoFYT70N81KDIi6MBErXGlaJG61vWVX_at0kVSD
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ohWNPSfbW8XUMySX2G6nacJ91vAd2ZJH8LzV6kgcTMgTAY4OT48MaMb_cYjbkXKQq_miVJecg1uZ2DmFWyAz_Rxbs-ZJW3no6LvoSwVj7cNZXlHMD7OJgwjH4wO7
+L1:a80f3874:e_TU9lOvg8lEuZl_6_ZDjmTBi7YRMPqBG6RMKvaMhiGwbMMIPUfIk7MQtTSNHJTrkGQbfzCgsq2hUrpQAPEvwyEmLFtN6-Cm6guTBN3_kuAO1CHJ9JC036pYEi4I
+L1:a80f3874:9j7qtK1Yvu1Im3LBLUPx8mGOnMcJJr7I-hOrq-yZ5n1OsH4NNKbv_hnYpFg9_UD8IZ1qOf5mD1KapcDv9TeBXusCLMpgNMercBgZRl0TI3omAg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ko057SoKeXs4mshASCcDvmlTVfr136AjMgM0L3QRzdWQAg

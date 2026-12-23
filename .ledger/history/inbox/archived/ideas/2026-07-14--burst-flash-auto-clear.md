@@ -1,9 +1,9 @@
-# Decide whether burst outcome flashes should auto-clear on a timer
-
-The unsupported / partial-failure burst outcome flashes return `(m, nil)` after `setFlash` and schedule no `flashTickCmd`, so — unlike the async externally-killed gone flash (which schedules `flashTickCmd` at `model.go:2413`) — they do not auto-clear on a timer; they clear only on the next actionable keystroke. On the deferred (async `terminalDetectedMsg`) path no keystroke is guaranteed, so an idle user keeps the flash indefinitely.
-
-Decide whether burst-family outcome flashes should auto-clear for consistency with the gone-flash. This is a family-wide design choice shared with the already-shipped partial-failure path, not specific to one task.
-
-Location: `internal/tui/burst_progress.go:436` (and siblings `internal/tui/burst_partial_failure.go:58,77`). (Report 6-9.)
-
-Source: review of restore-host-terminal-windows/restore-host-terminal-windows
+L1:a80f3874:xScucwerfClKkSCb5TS5foa-xMn1bA7CmzinQcKCLHePawe50nJzLA9-ENlblfdIHuQC1w28qvEYSESgS7zlrTAYPpfhm4mkBGD5TRoHpTJsC4U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eT_2_UnXdSrNOUIRZ_9PjaMJjMzLJZDDyh5Z4uXELmMTedRzje-6lX3hzUQRAOKb3RKrD4ih1Pi83yCUxVVbA_rw80aNDdsXIPN8-ZvKfJ7ni_2w5nN-yTOdZlT8WD3BgALdJeYoe2Cd5OwvWZs8J6Xe90FjRAMEYYKeLKDHolIcZlT4F193N8CsAOmvvxa5WZqW2Kgejnk8Yhbw-hdFyCBC_XrTmCflCkbqw8tc5DS2E8FBJJ-MY7kA6sojf1OzWHoTzCYtPvDFj-HSR72PSiT2D0m5z_DGdhGV7mjBJyy8pfaRoz4Af3ZfXknz1A2IqMi7RTXFLUVt7tbM3QO9wrSEwXeZl7Go88WZNZDcOo8L6li8cuJvZAqkmj8jTdVf3TPVNdOC6PfTwhHXsQY-Dd9KV0V_aWSDO8DSlzME7CSPwE2DxvVVTk0S9psNcntMjHWfS-Soy7oYdKQkSjiXpWU01lNOhNREYfBHnAD_42bNWi1WNDxfs01q8C_5BZrrM9_iJK5PzJRZhpZpNVbcea9jG04zNUjyxf6dt2hqL07Cy7qcmmayFAy_g-W7EKE7AHMXUeqwTtFTeqtzapSNrHcErWpWm-YPBQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GY4nFkr0kkf0qczznAXaDcSScYsODJ6CD5xQpJE7zbHNqaMam-6TxaQh9jVfhY2667IhX-5d26JM0oy5-vj6JEGw2iTWaAWGlkOuVGKHbenXqea3FG82J9S8SNdrYBhDsoeMl8lNZn7BZC18YPM4D13vf7xiAPY1wroQ4DPgQ3LXAtmcl3-SC-QxT9k_dUCfa74EXcx0xJ-lMEXQAf6-8LXJVPklegsirZAu5nq7f_GkqUan5Bz-d7coNqCsIelebq7jPCGSpebONShHlzadW-Rn9sp2b1TcuwA_RBSMVlG8bZ4og5o
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DsKtriqd7hjqoFjMWjenpwd6g03CQcu6ex9B1GP8kTosntwfDrE7reYpKiitZPhi3lDnrk4rk0QgW0QFt6oNwqvwuGEwdLlURc-lIlpeEEKl2DQL4M8wWW0gShODdWQfTOV4aOLi5_GrrvHGUMNX9N3tzHyOto4aBxu2OW9YrA4u_xXMA3QAb_c-
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TUB0vceFB2DTrVjDuck3VLqg-b5zAfur3FDNyUwEWqlEfM6M8aPt3oi2U3kq2AX7XKRdAwDDf88FDiWOUvQCniOO0thIBtitPy3e5CLhpE2PTUh6PYMTCG-QKuDp

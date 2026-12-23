@@ -1,79 +1,79 @@
-## Discovery Session 001
-
-Date: 2026-09-10
-Work unit: open-with-forced-filter
-
-### Description (as of session)
-
-Rethink what an argument to `portal open` means — the bare-positional resolution
-grammar plus a `/text` shortcut that forces the picker open pre-filtered.
-
-### Seed
-
-- seeds/2026-08-17-open-with-forced-filter.md (inbox:idea)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-The seed asked for one thing: a shell-level shorthand — `x /port` — that launches
-the picker with `port` already in the filter box, the list narrowed to matching
-sessions, and the cursor on the first match. From there the user carries on as
-today: `Space` to quick-preview each candidate, `Enter` to attach. The seed's
-stated key property is that the search term must be forced as filter text and
-must never enter the bare-positional resolution grammar, which is too eager and
-too fuzzy for the job — it will decide the text names a zoxide directory or an
-alias and mint a new session when what was wanted was "show me the live sessions
-whose names contain this, and let me pick". The seed itself notes that
-`portal open -f/--filter <text>` already provides the underlying picker
-behaviour, leaving the ergonomic shell-level form as the missing piece.
-
-The conversation widened past that. The user raised the bare-positional form
-itself — `portal open xxx` — as "not quite right" after an extended period of
-living with Portal. Two things came out of pulling on that.
-
-First, the predictability problem. Today a bare argument walks an ordered chain
-of guesses (exact session name, then glob, then a directory path, then an alias,
-then zoxide) and the first hit wins, with a zoxide hit minting a new session.
-The user does not remember that order, cannot predict which of the five branches
-will answer for a given word, and has consequently stopped using the bare form
-altogether — the habit is now `x`, then the picker, every time. That is workable
-but it means one of the command's main surfaces is dead in practice.
-
-Second, an intent question the user surfaced themselves and was explicitly
-unsure about: when they type something like `x portal`, they believe they mean
-"open a new session in the Portal project directory" and say they would never
-expect it to attach to an existing session — because the default session naming
-(`{project}-{nanoid}`) makes existing sessions unrecognisable by name. They
-flagged their own uncertainty about that ("I might be wrong there"), so it is a
-belief to test in discussion rather than a settled requirement.
-
-The user framed the desired outcome loosely on purpose: they want to discuss the
-argument surface as a whole, and the result may be nothing more than adding the
-`/filter` shortcut while leaving the resolution chain untouched. That is a
-legitimate landing, not a reason to shrink the work — the debate is real either
-way, and the shortcut is being designed as one route within a grammar rather
-than as a bolt-on.
-
-Shape signals: one coherent scope (what the thing after `open` means), real
-behaviour debate, nothing broken to diagnose, and no second topic pulling away
-from the first — the filter shortcut and the bare-positional chain are two
-facets of the same question. Committed as a feature.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to discussion.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:F-c8tTSx0qsmFcn6fDLk3tYH6q_oBXdPd09RQ4RGcf8
+L1:a80f3874:FuySrZO2gtIbJVh1iJkAHOqpaApSt9o1JZgSWI-jdkZS3zEiZ6M6mS0aMvNSTBINSrg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lNhvH0pZrHYvaONu-BkFjU54zrHkhyshusPLb-WAjOEh9C90yT9ttlo9PPREZ7SDdaMYksqLNcFb7BJKN1iKd3eZpnzKwpgX2P30EJzPLapPqii2_I8oVojW1x-IhWaBQfo
+L1:a80f3874:tJBXzJeTe4ypdNh9aWc46ThAcQKKAnek-A7MEfx6_L-oKh_XSzDnMG0qgjkkxond38S5FnwjAh84ED5BSHT-agwIwE8AiWaI93Z8k50I8Fngf0aELhTEXF8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3lFwvpq43-lM-AfmBktQFASWLYNJ6B8eScKKeH-CPW96RWQTrZ8afuXIipQE2UEbD2uT_p3-xISZskiYXh0Q6uMkhh0UBal5Fcc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1LroA3OcH2Nh2BOXLdV75xfGDKNx2XIe504g4kNj6rm-txH2iqk_KF5CBIQkl9mzA0Nsn3OhaFtgah-oSRJc8NDHMpKghVpM7HFUPWN6FaMm5oQkpurLStcimfEeIW_8nSr4lys
+L1:a80f3874:pY2og_mZa7_Pe_Pzkz4tl6bKNOCOTppzZjsomDvFR7cunnTc09IoHohiUgPfNNLyyMI8rm0WRz-1N0dWiBrUtEs2j_p_vL0TxEU579qFUDwhnLW45kTC6Gj1ZEPqeJE
+L1:a80f3874:tZEgEl1UjPC9-gBvI69GBeRuvniBBFcz9bwrYjY7zsUVr3WSge21N2ebtcmZkT4VYsN_UHcjnGc-ihw7AoyBQTbjiL3uPArRibYzHEyNE0XzD4u8iWcK_2tbJqiwyA
+L1:a80f3874:z8yMbQQcaG2rtno_eiqTA8dxIHx0f23qEaczIwWCbXWEBN4C-9b-Ay5dWXtM69nwxWt-aqulZAW_nlX4GEjiXPXfZxHeNdxf6RoEhobTGm-7SZ01qrOHpoQ5m6zh
+L1:a80f3874:O4VJqOCRFqQKbWfbbEm0YcTNjBkMSMFPuommDm49nTnF9HEjDwMRvWkTu2OQiGVTql9fp3vy56O3YBXlPqDdV1wpMZeLbxfU1syQEtm9Uar_W5lrzBG3ETdx2ih-
+L1:a80f3874:0h-cJuDFgCzCNga6vUebOHKHmNNC95mzGwnmvr-q9DKCOlr7SJLzH6-7ows_t4VlLoQ7-afMy7yHzYH19iL5BuEB6UlT7Z91ibehaGOpFxJxe_-KAWDF9YDTFvzYOAI
+L1:a80f3874:PFdP22rErAM-JCZ7Utl6ks5gsCMltxFvx3_CnLNV4Rv6MctzQWq5g4qyeFmJDs7ZQb2l6EOl1IbWWEtypSc8W9nzBLUwaHXmVvV5gei27CrrvuiihpTUNaOb_2ulYbEp
+L1:a80f3874:WHp9em8MfhxAyEAspslbS4W7iXlvToIq12-NWxQVZCOG5X2MhIaPGGdCCzhxcyjqDDiqx8rxhan0rMVbHezoLSMf5ag5adcYZOVdQGyqvHnb_VIBQfOoQQrmi2e67d_v
+L1:a80f3874:0fF2kXTxdD2MA-RzFToFtqGSMPDnQVqfvsA_6iJ0BqU3nXw_cdJiorHlalenUpjNFKcDRkn3n78Y-8W18GsfR_zk0zttaImC7Dc7rV514GanoYcOUIs
+L1:a80f3874:p5jg6NCsi7hQ8CPEoREX1YkkccRb_uft5BBlrAAuXfVkj2_M-IcG29NgNq2yfcbMPkDiO_SYmzpPuoQxj5uUouRTtOrFaA1bBtHZXG4NYiQ_Gh0WRhh3
+L1:a80f3874:HXtkKcj_kzk2FhVks8Qn_X2zRDVxeHaBkHT60tIcqiFdfF7jZ2NSk9EjDthnp599JqNGyNfE1HPjGUWLT9qEtn6PSBm9HllSBZmAveCATlhvHFbYiqOE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ytSCmHYWf7RLiFx7Nck4DuDA4n8oErAAywGB_nf33YOSr0qAXFjx8Iajgz9Z4o2ncu4IjTo4I12fuqYfCqFCEvZTgXYSegUTes8Mm7kszPE3cKzs6wV_6ATcBkY
+L1:a80f3874:wKtQA_Od-2uYxvb8-P3jLusv4K2l5EpE-khxdgIRznHMPonMZE69VDfYaoznR-XCB2iArBM8xbk_O71sqFwgypCBi9zYw7Aw9DSeubuwwZZBUELjI8R8N4e0xMsFfQ3VsA
+L1:a80f3874:TSjuUGtGQ0IBgrZA2fi0tLvlL0wvoTQ6tN30tV9MmUZvzvIZaaZn879Askzp-DDVviM7uKtr-RLFfU0hx0blMBHrmbSqUF7UZWGl
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2qSGMtPaHxHl8zQw54UhcQw4OM3N6OG5m3-bz2uM3TwE_FoW1m5rKJMPxBxtVImmB8q88JwJ1pS25R16d9DG2GavY4y7iY0isZBEBMYBOsAcL43z3t93rGYwj_Om1ow
+L1:a80f3874:rnJpOwgxB6VT_BRO0HB3zavWCQo4UqIpM2Q-VAkQUIhlIwuQ4G0IgcIh0S9LAj6x3KAIDqiv0jFDFyUKG2Jnnsx8KbI_COvwmvCQRJFSZDq1IALL61l2VhE3OOXkUtk3
+L1:a80f3874:UiVgUnbr9eZ7QmiO4ZxOrg53XO7pVUEzzMX2BttUslPKM7WOF93BHYZXvJ3B3fvs6TaHfrCpuvPL6mai1ToRmvxqxArOvhOprxuE2ZtXKy5FRL22aMioi5AmR2a7
+L1:a80f3874:nLs9xQb0dDjOxCUz4DPcgbA9Zxxcz8Anwl_kpHRioM50zlAIdeZ54kjgOiq9dpAbUHiiE2f5ot2guWtmsarIMrqoR480DPlHOXPOGtddzt4l_yDx6-D2CjGI4Hw9AV1P
+L1:a80f3874:S58WZak0fQLuTxfh_iB64m1sn-pVarK71qJltTarChWef8Tvwzgm-gArrYqc9W3o1Mhd8t87--RXMaBISmHJzfp1MT5Ra-Zmd9G7twPhzcig2F4Bx8AJDw1N2nx4Sw
+L1:a80f3874:bntm0hYUegiyHqbLekHph0Xenge8RWttiGSQ2OAqx90-XsXeNX7imAqO-f8GVQwc7-gklHjZofzbS-2pLLb_8ixV3VYJYP3yqGbaYM0PxAls3irmgF6XoMPy_IGb6vuTJ04
+L1:a80f3874:62BtbTJ-Pe2nRNnZwTDH34XRsdsqtcp0CZ2MF-rGkcAHkC8kBRNECvAd1JG7QAQ5MXecgYcEDWA2NAUcC2JZEGxiA2yGmeMZs9PtGFfxrypFJvRA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0BaQqG_RwqC02TE6mUejHwA88UPMYkydsVZtAZWLeX3YZ0PyFX3aqOmzXmwyljvfZUb19fAC94XWrI0R04Pcu1boHUJPWpWQmxuroQcUe--gUxphpiCHRdG1
+L1:a80f3874:BY9HtMIyyK1XQSxxNSd4bCxFadPyiMCrHYurrcxxMDBwzIrDV7VCZAWLnwCxKy6eqiNWX9AIKGtnmiv4GVh0c1EFgCmjvUUwepkopoLmf058i5VXKo0_Mh-Qc-RIiA
+L1:a80f3874:hD4d8sJ6TEpQo-J1ukK_4ngmCntebe5i5F1RPwpUsCxS0ECDwE-72nAEBamIWgy1sf0wPlrm0RF8nfSrEGoSXm_giij4T0v93wtzJazinITiNfDSSXy5WdsRf9Rl
+L1:a80f3874:3VMQiVEGTH1G1oohWXxdmnbU9zzQa8vhp1BsbsiiPFhNtUzq7d0xsPPkFypCKVCqx26hlBGAbSwSLAZfoCGIsblXDTXgdt7gxM3TXt391SHdLMWggTaM1-0MTI-cx6w8CA
+L1:a80f3874:fITy8_4Cld9aRmYbcph_xSz8qn100xvjBAs--hh5OFpJxWKi1_ibd5IxROmQiibHFX-TP-5rAO4fpDB_0QZ9Mf4vKD743BzdjLyvYu6j8ElPHf3trbR_zK0fMw
+L1:a80f3874:GFCKJnWL8aXLNJdYS-_QrjTj-upmIzIFvte1L6TNQjW3rdd6vTGp_A8CDZDhQ6LauYfd6WpOHR9Y4c7Yw3wt4rxAtxODvKV-72AR0K86ZleVnj2MDh0JLizHgmMFOcU
+L1:a80f3874:VQwwDgoZDSbWo6RPuifyX9d9fLQPhhRA8AB9PqIh3AzuGLk2FsYH1KK9vH8Vn4PMi7LBVIMU5rXhoWKg18Azul-1W7ehnEAb4I0dIXmZnA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2czvHZGDg8ebwGDohjpiEh-b3X0u0Hf-jR97TxssAZaZAnWi6Q_v1n3tjj9uhLAvtglYYuH1aj2u5YMgeDMdRxFyGDtE46rEQ4qXFZOQ5qbeHfQjbzStgmyqT5MFnWd3
+L1:a80f3874:VD6HE-LtmDLZDXmxNwK113GAn0FjuFHzmCE43ugVrZKdFdu-QLaVUlpo7VuuvOPCWH4eD5wIjuiX9lKPktFhUEXwaLzhcpyUn1-As11B66mwiqcqBcdWoTV0P9BAooI
+L1:a80f3874:7kBX1Y_5hXyVbwgIUe-Fd7-GqwGFD6DwwTzXBpESlPegQo6tNLCRPukgflDKW6OgFbzfaXDVB8LGCkbBLTlpCr7MPTaHJOtlxczOjI9_8QR9mQrOsCCSE66k
+L1:a80f3874:CboGhl7YkgWTAUKaphlnqQTej4HalmN1GdCTEwTi2vxbPEa1bK0uQxhLCgnbzGYI1XxOUF7kMb1qrgS3I1LyPRZjPAUiD1Ky6kz2OcP6FWoITuAbE6U01rkuDHo1TUofvg
+L1:a80f3874:HJpsthNeVQTz0B_iCiMR_gCSqPNiO0CG1i73l89VSpZZg6GFyV6NMsZgtWZpK4mDQHFNZa-lwtV13NABN7sitXZ4kNE5TEJXpaxnLvgAzuImhj1IoBF53U7zxMo
+L1:a80f3874:6AdL296g9Oz55M09F3yjNzGqJoHKG2pl9sOJVEJeVIeFEg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CFgDgm45flGKQ63W6-6TxwdTTxgbbdipas-2G_pbJX960mf7DrI4pcG8qVY0yQLA1Uxac0d1eVFV1jVO47ZYHT4Wo8YDVyXInNPWhk9ffVpJuiwTO7W4_7yfWg
+L1:a80f3874:Z2joE_ncYVJCDwYOSAapUSUFbh5wTE-Ti5nFkKxQPSDiebetjSD_mcnKRKojX13aPlMOpA43N7HhJ_3yaURzHlO3hi9JYw8JFOjkk7gulRGQ1TA9b8fSzcxg-k4fkQ
+L1:a80f3874:WdSGUdXKNDJiXzdeyvs29GpyqBzm9Ks5rh5wUSuwRec1vE7yQO1Vcz03dmguE9MuRHoxfrIJtNpes1-PqsaJk6xhOj2OdaW8EUsNrlwq7Cww9_79R7JHfZOMXH0
+L1:a80f3874:r7ckvkO62fxBnaOW99PL_l9ZpywXsVvypjaZe6pu6T0JCObHEH3ioAcQAHJeunWmYgjaQ2LsaGV4G4dBSgyfsirVXjA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yTy2CE1n9QwrHDAQcybRYTQs50gqSk_lmLUmXnTMgF8VWGvAAw

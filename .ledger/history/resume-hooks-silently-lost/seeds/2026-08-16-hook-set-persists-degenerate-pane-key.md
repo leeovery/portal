@@ -1,19 +1,19 @@
-# `portal hook set` silently persists a degenerate `:.` entry when the pane doesn't resolve
-
-`portal hook set --on-resume "<cmd>"` succeeds and returns exit code 0 when `$TMUX_PANE` points at a pane that does not exist. Instead of failing, it resolves the hook key to the literal string `:.` — an empty session component and empty window/pane indices — and persists the entry into `hooks.json` under that key.
-
-Reproduced on 2026-08-16 against Portal 0.11.0 by invoking `TMUX_PANE=%165 portal hook set --on-resume "noop"` where `%165` was not a live pane. The command printed nothing, exited 0, and `hooks.json` gained:
-
-```json
-":.": { "on-resume": "noop" }
-```
-
-The entry is removable with `portal hook rm --on-resume --pane-key ':.'`.
-
-This is not a one-off. `portal.log` shows the same pattern recurring over months across both 0.10.5 and 0.11.0 — `hooks: rm op=rm hook_key=:. via=cli` lines appearing repeatedly (2026-08-11, 2026-08-14 twice, 2026-08-15 twice), each followed within seconds or minutes by a daemon `hooks: clean-stale op=clean-stale entries=1` line. The recurring single-entry clean-stale sweeps that show up in the log are this junk key being swept, not genuine staleness — which makes the daemon's clean-stale signal misleading when reading the log for real problems.
-
-The impact is that a failed registration is indistinguishable from a successful one at the call site. The Claude Code SessionStart hook at `~/.claude/hooks/portal-resume-hook.sh` shells out to `portal hooks set` and logs the return code; because that code is 0, the hook records a success and moves on, while the pane it intended to protect has no resume hook at all. A pane can therefore end up with no reboot recovery with nothing anywhere reporting a failure — the condition is only detectable by diffing `hooks.json` keys against the live pane list. During the same 2026-08-16 audit, six of forty-two panes were found running Claude with no resume hook registered.
-
-The same degenerate key can presumably arise from any caller whose `$TMUX_PANE` is stale or points at the wrong tmux server, not just a manually-supplied bad value.
-
-Relevant surfaces: the hook-key derivation primitives in `internal/tmux` (`ResolveHookKey`, `HookKeyFormat`), the `hook set` command body in `cmd/hooks.go`, and the `hooks` store in `internal/hooks`. The corresponding `rm` path is also worth checking — `portal.log` shows `rm op=rm hook_key=:.` lines, so removal accepts the degenerate key too.
+L1:a80f3874:KGC0u6M3EzZv-sYJRlTWfb4rNA992FY4kDMGRaR6jH6cyHgPeiFEmDysZ6jGcEEpTGebKzPU66udtzYqNWzVaUYSCpLT37S-dEMRgMcktZmbbgYTg_D54w-mndeDcxTLL_wpMyo1jp7L7Z4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dV8kj5-jiitg4SBTkJX7nMV2tRllmfiOuDe9ovAb_xTr0Y0QaLewX1-ZBA6svcSoNs7Puz1_lHxtlIxdyYiyC4uRkhSgUGY6I_HC1usvcqaYKR52WsA8dpIZS_Ia-kjx99xO-2vmNcFcZ89gmpyva5-YrrawSKppfKcuaQ23voyAdQsXNfbRmEszNKV6SbukcL8bAZN56Qkh7pLEg2rKUhvyWi7wHBtJCnxeF4dyR3sRYo1OCuo-654Kfcl3I9BkWTomFrPFGFUFZtSxVAOXPVNJVEsmwL9BkcnzJaM3597Sn-stmvxBrGUp4lNeWlHx-RmcH46XfGRL4OUyP-UT0vWNkK7z_6YEA-9JEYfcg5n_i43WgKM_8RXb8UXfPyC4E9FAoKmMOp8UGpk142Xdi2LKHy2pbccLdJN2ZdGpuT4lzfMHK2Q4D4aFcFYhEEu2
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BbulYl38QEE8gYGhTo8zIFT3jnhmmzAolSxL9_hC-SbPR8vUKJknuVbojIZ-7jIOs2FHmf8VJiv-HQ8KDFTb2HDChHihNk7qghuY0LJPjyQuAjS2BIjqevyMeD5ZYx_Ws7quEYKk2zbJBz7PTjhFEBRISZ6sxdeE55Sw04Jc_1SGEmTUCShcR1Z7Gvd2gHK5H2XEBS_GyALaO04cDWOyCeJhEEXmhOG-c1rMLx4loI2OqbRKvOclFXiGpVVbJrKAbm1hzokbC7ZjH1EDGEmsZ-xfgIw1rdQhTrl147_iF5I
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YEoYPyvJVgXrnf2mKyWI0P6RPtflM_E
+L1:a80f3874:Jjqox8XGCpZN5hc9Bgru4eY3lGOmuoNsaVG6LqDD0cAvv8ryTk2jNlxysEWz
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:acoHfsXeUflBVdHAcbMdtRF2wOY8Q-a8yQzkdtODnCcRZJux3JRRZgz7-lClsYdyHFarV8dNX387DgJkKTUjrWphN-7if82A3YzDb-y0sEBFHez35yHkWkI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QhtN9Ftv7tvdpkCcPusjAzAFnWRFhqTcKHrQKq6ohryuEj8KSdPXrV_IIWNdVwd2dD85mfgzPkBlaKG6m_GbSjRvlnIrRWy-UikxnFjkpmqEXFwogXuyPU7TP-4HL3HxBgInswqLPOTm6_sbsQrZ8vzNV9Koaom_TZpoPJZGUl8lxuC5EMilSzD-X9JLzpTyp6wUDmyiWGs7GPbGJnRMv5rxCjQh_zRLtxy7vqwgi_ifRovMoltK12SFeVnuXnJFWznXhV2RyRMBLN42aJ8MxO4Tey-JIr44YXVRz1yNmbs5XR8R1Eub0uPFgL2-0tObMdRZ2hP29o6JRQPZpwH7YSHvOzvbbH8VqZgRJzMAK1PXgUUFWluhESzTDhDKHGqS48pJHY2DZEejdUlHpAxvewhVvVxEeOtXKvaTt6Y9x_3pwe01XzWIguga4UDki_SQfJkWUvuAlN6jsmxi6HHc8J2Ez3tnxTqAIPaMXCQMALa92isYSgcfKlNeWqxpfa1GfzFrymfQZ2UQ0zRH3Ij85eodV56KUvYV32D7GFAUOrv_cyf1DYeWvfpoJZFeBDbU9EAx8gLFjbhE5bAxYLc9HVYdJrWoddun3o-CmRthhu26QhsnmvbeAAbeTK6ws-oLwcACw4NOlLnI4m9hORy_fOT0ddF4AfkmB33VvRiNa3rJxfkmi00yND2kXhPrttOjGkz67u3mI8XCfJt5FmR2UzbcZlfxnxmSelVbikEIH4zE3kGxTw2acx8XNg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tf70b7peoAe7DB1kQCR5am3iNKHm_VzW_4ONzBGm0UdSoja-cTvyoA7W_UsrpazFBySTpqYLzLurH2XqjezgZ3Ce_iRnn6sADwlpNaO7fs2UKDfIPKxcFk4DesBI5ZcOPgLYcUoTUDgkNMtAM5VTUyJ4Sthh7qQ_sYseOjSpAUe7iiVOBt_d0BHeFiLEMK1PHIKoE8p2qPb5NRK2oN3cfk804IqMLAvPFxkEgsYlpPI9tDEPHgLIEVoHjwLfzwK7-lSpMJ99cPr8Asnuv0cBfExUSg9PCUTaXeNmCb4EGsxNiLsxpztcY0Ri80PjXDtvd8u7gLDRhqLrPDnYIip72an7VXYP-MZayt5GhRF0MU3JD1d4tmoA0TuRHrXZLo2mH9Z-Ks7bOQoO0ejs3QsY1139eKVvUIBYuq4fgMlY-4CdTnvzqf4nHAGMBw6r517KXfbQufTbwxk2bgFT9w6pXqUu5cwq7fXTaQrgs0GUy4yrPCNmpyqUtahMlyNJlUtGv9T8QXK_9KgpChH-ot5iqOGwr6ugmnTLJ0XotKN6TC_clGTRvcDktv5iB1wnBZ-RD5yoBbOb5j2o9-dtbGRteT8zHRUA9mcA4AF6Aex2cFiCFSBcojkcap5ZBYRIWrGC0yMZ4dmOTJEn__5_eku73Oahe5Xxl62-elPZF1Qu4Pg_sP7IRnjviGsDzvAMEKl7T3mG9uMtPJfoeMExfvLm5ZW9GniLPMYMJBfOUR1fPj0-YHiCNzZFLu4_QdV-IoTD04Zp_nxrEOE9mHaDkSxIAJjubQK6byjrZhMXIn1i6S7gS83ISgwWsXQTQayJ_ymvnSVR37Is5jQxqaUfPmqn0hI3LAhiH8QAIG2hCoEJ0T36m_DjFFvX-bvu3zy92NBGx2rmZzahZpRcHLrUgOc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qZaqkq_arErslq_bXHImVs_GdklKQgXqdUNiw-QRh3avGHmu2MYmnbV0SDNa5gcmemWDqElJcJemqcjwADQGcHf-fkX6mkR2SPakKpIrOziY0B3XD7-adueNgxDTDz0czVfVZ_tiFFKyzs2e51dl5lvyXXkEO_rJNPpkK3A027RTBon5PNPu5mtUFD1z7NC-R9woGo9FPPA_5J0NVReQ54MKQGaWq1b5zmIba48KLx7G3bjC
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-B9b7R5dHJ3KRvKnQpxCu1crQSuMpmJfpcJxLNSvowMgeohOVBQommHaAdDglc2ZrkFNZWzfAm3n5HsN1uF_Y5Jj54rFveQcv5S-3YdwHBs0_ouJjKR9am-pP_apC2mZ5LYovFnvJQukQlBNyh-wdbcL0KMBbEYft0DNaM4iY_QI_cyZDtmz-NRl9dQsjMQd5EOoKfIwvi87yYl7KwF_kt6RLfhxfsPM4GH6q_jwl5e88mGwKxth13xcYH1EfjVleYnZ89p-AcyENqdeZ938ypagE8WRtHB67JwN2CN2-uGhoJT770S12xOT9hyFicNDP-fQ77-JRj0nBAD8mgYsiUgvyUJkJyslwgDeQkawcp02pRuNa_mlqvhKhNjGjw312SzXiKZKigYRy2rxLcRWMsMgl6XrGSZ4xzDy2YdDSiJaSsn7aphGFjyez5Qk-x3BCrrwIiXOKDx6RLEvBBfRxblbN3CSAsbxxtk

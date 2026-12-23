@@ -1,28 +1,28 @@
-# Glossary
-
-Portal's own words, one meaning each.
-
-- **Session:** one zmx session: a terminal with a name, a directory and a command, held by a zmx daemon (D3147).
-- **Session name:** the zmx session's name, set once at creation and never changed; it keys everything Portal stores about the session (D3149).
-- **Label:** what Portal shows for a session, the name until `r` or `portal rename` sets it (D3149).
-- **Portal's own sessions:** sessions whose names start with `_`, such as `_portal-saver`, left out of everything the user sees (D3147).
-- **Mint:** making a new session at a path, alias or zoxide match, named `{project}-{nanoid}` (D3159, D3149).
-- **Kept session:** a saved session that isn't running and that the next restore would bring back (D3159).
-- **The picker:** the TUI `x` opens: the sessions list, the Projects page and the preview (D3160).
-- **Preview:** the picker's live view of a session's screen and history, opened with Space (D3160).
-- **Project:** a directory Portal remembers, with a name, aliases and tags (D5, D1755).
-- **Alias:** a name for a directory, set with `xctl alias`, that `x` resolves (D215).
-- **The saver:** the `_portal-saver` session, and the save daemon it hosts, which keeps Portal's state current (D3151).
-- **Bootstrap:** the steps a command runs before it needs the sessions, when the latch says this boot or binary hasn't run them (D3154).
-- **Restore:** making each saved session that isn't live again, with its scrollback replayed (D3152).
-- **Owed:** an index entry a restore must still bring back, which no saver drops (D3152).
-- **Resume hook:** the command registered against a session, offered when restore brings it back (D3153).
-- **Resume panel:** the panel a restored session with a lazy hook holds until it is answered (D3153).
-- **Waiting session:** a restored session holding its resume panel (D3153).
-- **Lazy, eager:** a hook's mode: waiting on the panel, or running as the session is restored (D3153).
-- **Attach runner:** the Portal process that runs `zmx attach` for a terminal and watches its keys (D3155).
-- **Take:** opening a session from every other terminal showing it, before Portal attaches (D3156).
-- **Taken screen:** what a Portal lands on when its session is taken by another terminal (D3156).
-- **Burst:** opening several sessions at once, each in a new terminal window (D3158).
-- **Theme:** the colours every screen is drawn in: a built-in, or a drop-in `.theme` file (D2302, D3169).
-- **Doctor:** `xctl doctor`, which reports Portal's health and makes the low-stakes repairs (D3161).
+L1:a80f3874:ZK3S5ngTjDs-bXoE__sXGrWsclydoOX-Uaw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TRmr_cJzl6gRNIaYHkRx_hfL0uu7YXmet3sZhiZ-2l73yb0wj-8R9iAsyeld9vjoiZnw314
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tYuqYMSTGAI8QqQKxNTUa76lxnmRfD6Z_kbs9k17OwKT7YyzLWGGiVEQ-ynriuOAw6peN5kLx9VMoc-JKVjmPjV_7zpixkzeLI7rIfjubWd6tIbtRmgDuhS-UziR_04go6NaAmqfJDx4qhn7BGdB9gB61_6FzF9SEW7m6Z0pg-A
+L1:a80f3874:ynaIwmjtS6U_gUwBVsmAASL0YWLiIMS3hYZRFN4-hiVjXnNBWvPIsHjPB5zTYy-d4b1qhJp9bS_PY-a0UewzZZbZ3PodwTeyJhltCrKA4BKJTF73IJh9rLqJFXtzVDC-W3n7uARNhOwp-ygUGvkd6Pmo2k1PLnH5s-YvawjFpuLbHGDmnAgdTXhFAXdGBIGsTd0rZUubQYJ6DI8RmQeG
+L1:a80f3874:e6-eMO6zlH55Fe8rUQMfvvOxDYHsk00yg_ctOXvx4nKfWN8Rb2BL4YjpPZk4XWzQny1j0cCkuweB4s-6uIoHOZUQm7kHJvVRhREOHFrSe0yy_nD1fm5tnJWaiI8GA_2_ZDv_Xp5uAFa1rN7CnQaZ8c6cbrk
+L1:a80f3874:_JoPuBAY3O2JvbUKr8gyaS0SMKf72Aw4K2IoOQbeAmmND033PDE9TSuIB1v4sCVi1BMcC7AJ6AuQXdFJLayarEWWnO1QOPRVQAFSKGqbmJ95K1Hsa5tcEgudDLzI46384Z8aABPBRVEUEnNkS_o5IeH7u9W9bzYii67roRQAVUYyG9QXdyGvf11wbukF49JOFFkhFNlD3PY
+L1:a80f3874:uJ_lm8j_Jme9LQFSaCRigTzKig63OSQKUjQPnE_jNBbQHBiiMM5VhMKe1_bzBYmI5CVL3I0UQ7O7jDO9UFJaEMZ22esis9d5Gzz-8-NoxRojQNJtQ9GkNuLoLTqZavW-55CH4o4v_mjYD3zEVVEhPMVy5nLt5EAm8TA_fV0
+L1:a80f3874:KwZ3ZQR1zoUZeuiRqJdbkisWwJH0BnRA29firjhLNP949efk9aOoSbk-Oc5U8padB3it01zg_AJmgCAh_Fh4WWygmokkNw2nD2OvaTK1rK3pwwnYw21vkzRkxrcfqaJaicoyj8rSIOk9MxhfyyUMfhvOwhVZp9qKvrE
+L1:a80f3874:4FOu7X7KoR_HK4L8RkCMo_moKb97xs27QHkU0iBkqB0BYa7j0erIGwxXwbyXP0zS1SdEEMROZHM09pkmOyMweyK3JSSgjEZolly21n7yH06Hrd2FBxqkjAFGvySXIoF5S3yvrvKGnWqEgGwok2s8d-do
+L1:a80f3874:_LPZ9VMID9iTORljBCsfFVsmL2INJO3HHeK0sN8CXZyrZN_KyZU9KRyuezwWlLUDxCVGlcfL-qtO8Ot0I2E7FXFOXjeH2Un41TSbUchN6qW7eDPy80I5qzJR7CyTZI1B5LQoONwj9d0AmbwXf7wF48chsA
+L1:a80f3874:IhO47Yy7DRkbcLuSgEhH7C3RRF782ilxnOtRD9X9ubgE53QH-OpKi02OfdTl9MK54fPOFWqnOsJjKV5YtgdiBRWbKg7IS0dwMiCtYshjjYjVe4DRI135H7Q7znqkVicQAfdBIgHtkg
+L1:a80f3874:Tniq52hiEZFCSD7DEkLzZOSqTz0o9M3XoHHlF8B4XBWLPgUIrjPO9k5J2Ebv41WHVK4tyM7vxnfZhUXYuGWWD3PLdFNSUxZtOfcWtt1AmcOpFHf2EYN70LMGykoswmPpX-_ojww
+L1:a80f3874:zFLagXsr_y0gcZozriM62cvtUoHjbYJ08psb0BxEgCm3HS33F-dfv1BoxqZm4n6qDw3NG3ii6Mu_f2bvGITdymVwuYQR0m2Ipv7p_pfdhygW2DWzecnilFH5xZL5lMxeeluiJBLdoG7yB-XS1_mkVX8SJXGJFrQ6ym7YJpO2brZcNmurgoQh
+L1:a80f3874:6314DtjZgKHD7jtyxMrcKVUplo5tBh2sTsva_RUl0df7AH4YBqBIlQiQFOV60ea_uxP_2KWdIqyuXvGgBEACgQTSzD_IrLe5KPoWtqKfzS4Ykho3wq3CfEFn4CBrgqHw-meS2bbLj00u6YaCbcTsR4NywokwadM8tcArmab6k1caU4AN9vkCNUOS6i54jYnQcvmAkPtgmC8
+L1:a80f3874:XyyBWMttqBmN1pqDDAsvRRuE9G7IXUCds0dE2mjCzBbK0tk4xpiqztKVKdGbEk73Q3kBIGna6062-754xcEOLdJmbol_sO3bV9kd0ZnjnRKIlOPExEjX3wUmTNjty-kX--eO2S7yBh5NMPK6DWCOCVvptoba
+L1:a80f3874:UkAcYYiYDtvE5toDLcn5s2rNRnXLpS691VbuxOxbF0dZlGQ_4bfWPvti0yGDr1hPXOkwHst6JGArsWHkHLSiNowwp5ua9hnCSazBp-hvx3iuuDdep2b-NrgPl1IEJ3JFxYFx6KniSOyB
+L1:a80f3874:LNIeon8pI9T2UR599C2qKuNmIedbfQ_fIwbUEmcU-0qOVk20UqTsMbh_xm_RY2-ygPxCFgqJix-ACyXaX_et-IBfZjBNKM0ejd-t9qwwGrlSz0f2nWVa9DuMuhss5tSpouF1oJNWpeQZc65LgEU5Xt0aSN-gXl43RA
+L1:a80f3874:l0J9j0AIoA_4ePteyOp_UWruVsioc80ffxfwIDVfkao6SVgLYh10rKhrmpjqn3GGj_MCaWVDi7Kl7B6lTfsC_dQuB75odl_AHTH9WVQZSTHsUiHpjSXFqGV2ffhgKHqeUVml_TdJisvZLhVVMus3ogozNrs5
+L1:a80f3874:3uh42wd6gsYXkAJwJdoEmJQ50y-QXfic5fS9nM-hZWNzxX64Z9FpOMTkAnDZW4anNcobuDoOsdgxtDsfjvVAFcz-k6cfb94z03f_v5HBBJBdPBnT-vqUhKcZtg
+L1:a80f3874:Dx_88V4BAiZuE1r-Q3lZ0RLUGEnKdzxkyp_BFY27QQwHLaAKmkktawzEDLrPMZH5SJ5_cz0kMaI9yrdD-PCG6tEDsgtZNsTVwG4Zj9BVPwKP6-FT_9LBBn4V5wWenmeXNzUNC8SZxXp5WsMFdhGTB0-sCFDYpA
+L1:a80f3874:IEIZyPr8eZiNlq8OAtMFWVfeAvkAmrui-oTr8KfvoHCydV1bVJwZls-lVcjz-jTuVBgNlKGb5qVTf2sfpupq13Mw8aVi9Y2yhUYtXzKUtFoDvUP6AhbDouzEVr3qIFowBCmnMancwDMt4utHPClRlIENKFlNExeBhb7g
+L1:a80f3874:p30L_LLNXy8QgcmHGKghKTeQPxJeNlJ1B5HCmDgMgD52srNLUQviA3fDkx66E-xtrZhReAc4BF3o_3gzjL1GWdjFfKIHN98JO58FWkzNHDLABsCk4tPcD7kNLHeTLuIl_iMkv5yZBI2QeB6chpoBDx3p1g
+L1:a80f3874:2-xBrXCbAdsEkNv4QUTDr5ophSmg6GWYq257JacM6uRKtJjXA6ibmMK1KviruLFbKYuY2f_RjIUKK6l4552E9y1N_EFzRgpLGLdcHCNlrjfby4rzqtOnUDyWCQvgPHBmoQDJEFY_B48tgp7pBgB0JHw
+L1:a80f3874:qqds2XK0QH96bykHHG53hbTyF0VvMGz-9L8HGJEXidnaKwrWVw7-cOc-RoC8BFw_vnDekM5wh2G-hL1DprdDePwisJhOeCNH2i0UKmPA_Ok2a1tZx_mxKY2ZdrpDh8Yl4tLyj0c
+L1:a80f3874:joJXvStvi-ROS0QvkHmi28DxNaLg8c6WTM9keMiwxVNlCrUo2g56nYhj5G2Vm_YF-sgPm36O5Z6idA06GE_pZDgg-QSmUUUJX2SkgSzmZYR4IqWEobqg6-5JOcW4lfKjj6Fd_K8ATFoeZkY2O2FDmoCIoFlqH_tq5w
+L1:a80f3874:AvzC9AqH0J9Kz56l_aedgRyFSZ6R7jp3qLjk4Ne2P9XWDKt2J4DqGnYnCdvQpFGH1AcBztbjSi2Vvtl5LjfAGVBHzDDsBo8yySWrzXqZHtzswxnJY_meouPXV2GZonizXTAo0qsUUN-IGFUZ78ciqG0Lo0s

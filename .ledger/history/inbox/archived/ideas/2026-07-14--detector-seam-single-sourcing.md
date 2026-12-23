@@ -1,9 +1,9 @@
-# Single-source the Detector spawn seam (the 7th of 7)
-
-The Detector seam is still constructed at two sites across the CLI + picker split: `buildProductionSpawnSeams.Detector` (read by the picker) and `spawnDetector`'s `spawn.NewDetector(tmuxClient(cmd))` (used by the CLI / `--detect`). Both call `spawn.NewDetector(client)`, so they are equivalent today — but a future change to detector construction must touch both. That is the exact drift class Task 10-2 targeted and closed for six of seven seams; the Detector is the remaining one.
-
-Consider having `buildProductionSpawnSeams.Detector` delegate through `spawnDetector` (or a shared `newDetector(client)` helper) so the Detector is single-sourced too. Task 10-2 explicitly left this open ("either delegate ... or source only the other six"), so it is a genuine design choice, not a defect. (Also: on the CLI path `buildProductionSpawnSeams` constructs a Detector that `buildSpawnDeps` discards — negligible cost, a cheap struct build.)
-
-Location: `cmd/spawn_seams.go:53` (`buildProductionSpawnSeams.Detector`) & `:67` (`spawnDetector`). (The former `cmd/spawn.go` was renamed to `cmd/spawn_seams.go` in the CLI-verb-surface redesign; both sites still call `spawn.NewDetector` independently as of 2026-07-24, so the drift concern stands.)
-
-Source: review of restore-host-terminal-windows/restore-host-terminal-windows
+L1:a80f3874:9o6GxklALNtknmf9MORIb1GsgnLNIBxLOscT0vHz-Bbd80UqMfycPawH5kRWAiHKZ2Sa_iYvBK1FKq5utM09UcCdeINCcg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JyPdNOhS60acrBAF65BLAfiM1lkRIvk_4er3qs-NbUiKjR9YYEtUdLs58B88JMa2JG5RGNSed4n9OpLdy3BZkSsyJX0bp8hP8aYyDP6DzKcn52KatkhEddiu8lLVEkzU55KbqKrDXCB1Sl5AbFUqlfJhicuXEP1_UQIS49FO7Hi9ekRiWLMfPh95XMuhgaWYOKs1yrdEcVLI05O_vGvzp6BmPFDAlxRPKt9ZOKlqtkXxW08SY_cux2LFjqGZ0ig4vhexCAntAAgycKIub-8n5FdXA0u9fbEMDvor5UCsMgQKfAalJleENKacvFcrQ_WjEwvPVSXD8p2wljdT3rzRerUtYzM6rPMJ0KCNuagM-dMg1V7qcLfUV77MzEZeBAp2kxvdJK2Crka7p-S6PMZbUtXEge_y1ugIumNAWQhVMLwXmllUQ_4hPEhQsXGVQgnkibuGFxvZ2bxE-gaIkZQbS521m_uNePXklGu1M-u78p8gia8sl5RhjmS6PK7UcQUPqVA5ukP-Eeejo1R9IC9O1LT_y6z-OyhTIPgzuccvAqQ5heNwWIidxZGvfqStzgB1fSVR5inaHnCo9s2lVf-1iQpF_KwI9GHHApUaCGlJIy-1HOa9yMiXPArZ-zGylEy8bIpCx0c3wo8irkAHqZ4r08J_sYs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:F-FF_HAG94MvG7bZ4GEO1jWQbdBIFycE3Skl-FPQNdd9q-GeRKYYTx1uFTVgUUvwzr314fvHbTfb5W_W37W1xahUdS956uaRnkia-N9pFgjvBZFygobUzowe8xl2fSow7XbojCZoH2XE8n_vOjKxEhMbPIFjGQwNnkEzm3oXdbDYmbQhW4dKNbuBvwa_e1w-jddWD_JqcGrX8Ds1rIyd0WwrGiIb4uiwO1KjOr_c84ZqUrOx2D2ND7DmUZ6asjEER9N0bStW7CPFAsnHs9s2tIjc9_VEYn7cNDTD1ivWLk0wrk5WXH93eabHAHtA9vML6Be9-QHYzYIptzM5nufDNGwZQTFO9SrBtcy79rSkAEOtowtyPdfAZILgnsS-skMJsNeo9MCvk54NsBhGq3LCK1Yby8y6eeg6nEHxWoWBWpn7dQhGojOELxP2LCZS_0F5JUeASBR_jKF1rL5bG15rwzH3bwOQPP7cteJSen6x3Qv0KTUaY7hrIoxK--flaLesTYLoQWsjoaMjaGM5ACarSIP4rmWOZYT4E_ny-pg5cDDFBBY5heiNxw5sT0V4gd66-hQ9DvNyXr0R6kbWfO5WJQJklZcx-R-zPd3tnTcXYTRJQLQ_qw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZzVMVDBuBwFdxHEtnOSZ4VH9DWT32yuLkyLHUt_SBEQr7q-lqXZNZJkRRBOtyYLTi6lxvKIZAi78E4sQXZ7MMugoq58549oebUUm_OggokU8Gg6urac5wWTLTVslr0i-C3zh59Ek1-aumsbmQQ892IMYpX4P6hPJr57Qx4zvF2Nmmopd4Ur8QfZwGRhELHPbDPH_Go7ej5ql0NKmSsV8vB2l7xrsK6nmgqYYEL0rdiijJx0dDJNMAcOps8ihuK4ifQEFnZJ6ttitn8cXnScs3wihSLMyPZ6R1ZWG2vfVFdwxUiCotFWPG6p140OvENZGjbkWHsefApXgCne3rEVKSXAPNLuq4fYKN11NuCyNAZ0sYVj1T_qkZ0f7nd6x5Npo_EVhsb2SUNzMRkd20XcC4TufQdaB5zjHkgotCw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TUB0vceFB2DTrVjDuck3VLqg-b5zAfur3FDNyUwEWqlEfM6M8aPt3oi2U3kq2AX7XKRdAwDDf88FDiWOUvQCniOO0thIBtitPy3e5CLhpE2PTUh6PYMTCG-QKuDp

@@ -1,21 +1,21 @@
-{
-  "name": "harden-daemon-integration-test",
-  "work_type": "quick-fix",
-  "status": "completed",
-  "created": "2026-06-03",
-  "description": "Harden cmd/state_daemon_integration_test.go against silent passes: export tmux.KillBarrierTimeoutCeiling and reuse it instead of a local mirror, and swap a t.Logf warning for t.Skip when a fast host cannot exercise the mid-tick SIGHUP cancellation path",
-  "phases": {},
-  "seeds": [
-    {
-      "path": "seeds/2026-05-20-export-kill-barrier-timeout-ceiling.md",
-      "source": "inbox:quickfix",
-      "seeded_at": "2026-06-03T21:01:44Z"
-    },
-    {
-      "path": "seeds/2026-05-20-skip-instead-of-warn-on-fast-capture-pane-host.md",
-      "source": "inbox:quickfix",
-      "seeded_at": "2026-06-03T21:01:44Z"
-    }
-  ],
-  "completed_at": "2026-06-04"
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:05mDYEGFp7JkFIBFCL91vmYY8p8v_n2CbpHIcPWhVho_QLcqfnd6SPNQ_T9kCwsgUGmBgtCVHVgUsec
+L1:a80f3874:wmpJsh3_wwl7rViXPJcydcV4iIOWDZsDikp36pdHQoCE8vYe8dRMNGt63w
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:0KhdRKQhtRb_TMLfbgSXUBvSD1ESlcUBi9aLrUN8eewCPkg4UowmOvcU
+L1:a80f3874:-O6XYx6J00V7cR8IB3kJYbT5LbkKeaVZI3WGaMnvIVC67sc0ejYk-21MxPFuPbydmpSEkOj_pp1cuQyjEccw2xwnZU-4Y3RJXXgZV-9ETVHp2a5xa-UP1K89SgEgUIMwRU4BKkW2CaSvhltO4JCPTPw4495shs5Tun3O0mGAWTIXvgrZtHZTdqfgzr3uMVYW-5t1iuj6MFdQv5WEIfL4j3aEdLh2iQZd0TlL0DiBRw6nAn5iOteqskpaA2NFow-ygm0ShdVFGqzHoWwDKiYrn3-OByUOLg-mkdqaQurSDEErWSZYzFME0_JdmU3EeVQ2y-0duhMXdErpj8UgdoVO0QkF9cAPQvf-So4koMO_LhW3dxcKz3r0cp6dWEPfi5OG
+L1:a80f3874:eis7plHrgu8bcyOwVC8Agsrm6ZYFvpbL2xrlthSsag
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:QR2lNYMV9KywNEfPXFp8LRxT4i7QVoGT6zoDymAO9cBpnDYqiBsj1VG57ZUK6MXaUBg5501KaRxxGX9ZG-4zcfhwL9E2lJvUTOEMEQvWmQ6kqMilg2pbLg
+L1:a80f3874:eMK2Als7Cffl6pKbTm8lgs1rMj7Ge6S0Ifs4uzqp7-fHPX-NPpIJ0xftJ1sohI8BiA
+L1:a80f3874:rcyDYWvB7GfUU_DHUtO5N_elw4CB42ISi9EgoLTBT5Pgz1hhNdXDVU5YDz514adn7oD9QNnf_9zw
+L1:a80f3874:YiniHGfBVtooTwjPEO4ei2v2uSNvzg
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:OAEEThrl51bWbYlk3_EAIihFd3775Gu2c1pP2SKmFy09dnM6e05rLDhn4uzjiUNXJYPwfPdrWVpCVroE2beymiuno87iaMuPqdx8PXEOEzrmvtAMVtWu3__3aKbcjhWieIhZ
+L1:a80f3874:eMK2Als7Cffl6pKbTm8lgs1rMj7Ge6S0Ifs4uzqp7-fHPX-NPpIJ0xftJ1sohI8BiA
+L1:a80f3874:rcyDYWvB7GfUU_DHUtO5N_elw4CB42ISi9EgoLTBT5Pgz1hhNdXDVU5YDz514adn7oD9QNnf_9zw
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:IGPemkWH1UQlYhT0uHUKj7IJo5aICSafoipCXfGnkWzlptDL7LlEK4F6G6b4Tw
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

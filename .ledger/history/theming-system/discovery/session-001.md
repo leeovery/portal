@@ -1,79 +1,79 @@
-## Discovery Session 001
-
-Date: 2026-07-27
-Work unit: theming-system
-
-### Description (as of session)
-
-Make Portal's Modern Vivid colour-token layer user-themeable — load token
-values from config rather than code, ship additional built-in themes, add a
-live-preview in-app theme selector, and settle the border token names before
-they become the public contract.
-
-### Seed
-
-- seeds/2026-06-17-user-overridable-theme-system.md (inbox:idea)
-- seeds/2026-06-21-border-token-role-names.md (inbox:idea)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-The work arrived as two inbox ideas picked up together: the deferred
-user-overridable theme system (external theme file, more built-in themes plus a
-selector, contrast-floor validation for user colours, and a documented token
-vocabulary) and the rethink of the two border design-token names
-(`border.separator` / `border.footer`), which are named after their first
-use-site rather than their intrinsic weight. The second idea explicitly flags
-that the rename matters most *before* the theme system ships, because the role
-token names become the public contract a user themes against.
-
-Lee framed these as a single piece of work from the outset — mostly the theming
-system, with the rename folded in — and added a new requirement: ship at least
-one additional theme so Portal launches with genuine options rather than a
-single built-in.
-
-On how a user actually changes theme, Lee's picture is config-driven at the
-base, but with a strong preference for selecting a theme *inside* the app and
-seeing the display change immediately. He identified a concrete obstacle
-himself: Portal's existing modals blank the whole screen to the canvas, so a
-modal-based theme picker would leave nothing visible to preview against. His
-proposed answer is a new chrome shape — a TUI equivalent of a web "slide over",
-occupying a strip of the right-hand side, where arrowing down the theme list
-re-renders the main Portal view live behind it. Whether live re-theming is
-technically achievable was raised and deliberately parked for the phase that
-should answer it rather than guessed at here.
-
-Custom theme authoring, by contrast, is explicitly *not* a UI concern in Lee's
-view — that's a configuration file. Format is undecided and open: YAML, JSON,
-TOML, or possibly just a flat key/value list, with a preference expressed for
-whatever is least verbose and least prescriptive rather than a heavyweight
-schema.
-
-The shape was tested against an epic reading — the theme layer, the live-preview
-selector, and the token rename each carry their own decisions, and the selector
-is a new interaction pattern rather than a colour change. Lee pushed back: the
-token layer already exists and every renderer already reads tokens, so the work
-is changing where token values come from and adding the surface to switch them,
-not building a theming system from nothing. It would spec as one document even
-if run as an epic. That reasoning held — the pieces resolve to a single
-deliverable a user experiences as "Portal has themes" — and the work was
-committed as a feature.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to research.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kln1HDQQNbhbyGbOVcktLCsdOAt9CNh5HcLTuiq3qXA
+L1:a80f3874:dopIUfbJtlcchP5ezZkc4ajJnp6kMjC1wE3VJk29o7l5g7hPMcVMq0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:c3xxLgIhsp_eDRzxZAID6y9Q0k67SCAPP4vg7-enUGJF_FFP397vRKV7UV_9Iu_26VfDXXq8FVNuEfR1vVE_7VTK2yAkhw4m4-IxDqzy64IP1FvOPHecYZdpBg
+L1:a80f3874:EySNTWneRHwDGXMP4oH1MuYIUYcwn8pcEP5Jq9ih9QOGfvH5SO2pUpHhm1W7wweDDoQXi2IGFhg9v9Gh5pmgyCdt_gTzKruaIPp9xseN3afSFV7yAPVz4ThdfA
+L1:a80f3874:EnypuxHcLL42Y4yMCWhmS-kEHn-cMORmkeQ5XxbxemLXjtIGdWSinYJYclhlZz0AjdQavoUZpC1xbhSmp85GUy7YdTQXX8s3yAv--QCXFbiJyDAgMtJ52NbEw9I
+L1:a80f3874:-KFz_xGUSC8dpFj4xnxHiROXwaG0pTyadidjbXSktDgRUhvpvuBrgPKwpUEBPwTD
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rK7fg2cOQcelMQK017JG8gIgK0EAU17jSpypfl3m3hdMIvR9WwQp0s6HJEXEax8rwuWn-ej-jxrE1tYLKV1tCQJANrqfwxFmkjx56n4n6R4
+L1:a80f3874:HH5G4C2HQgiEyk0RLuB_gJUy9x_KsVVf8kLOS64P8J2VJV82KcfnZFglHB1pOKVkidjDQE1X2h86fh3_jgLU76ZuoGUUNhxD2AM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6ho-QudxEY8wRGTsPoDtyacpW__Hvwp5LuJNSokNEjDcbW4Oy-950_4oZ13N5EH1jZtvmdwTGcyjxuirYLr2B-WxlGwHE5UTzowr4m73h9F365z3
+L1:a80f3874:wcIThjfvAyEWTm2Q5Wi7cvzbp9iHJjlY7G645nNslqLC88xnZ845mP_7PtRcMk3LYoX2n1fButevpXd115xplLh6KQG_21vYAVgFkuuJ8aQgOYwRuMZMUulSjqRCDQY
+L1:a80f3874:F1uSWiAM4eDBQF32fIzyRPYMiyxSOhqmlsm1fyYKgnWVNmeC39G7vDblm5I5bNB8BXkvkB_sPDqSrhEAr0WAzUvV6ZX2G3wGOE7Hdx2TAKaLWQNFyD8i5-kMAzQ
+L1:a80f3874:pGPHHsRagRqroEGjCiYsxYO4m-yReef9ldvTYLKh54lh8kWh3HbJzr5MbPR-bFpIbfwT1exL738wtEFtt7KNbFuwRiCnotzWlWGTqLLITEk
+L1:a80f3874:8y-wX7phMb2w-X3yP4hbUrIJL3-R0tAsxHwXEb939uC9UZqFCNDUiz_1WyR8FX4SWU6mkwAegEJw_b1PhmaGauX_TWG550fqk0DQXH9co5xclhPDBW7Kekc
+L1:a80f3874:JDMyTj4SZHzLpf_yDXVWPc53-MIPbcshPwGcEYPgEhQRzOANAEo47MLcDuIMXacKRzhGVk1XdCzixW-mIfpXOuy07LBEwYCqviXnuRJ6NMFTOFRHgAwJE06jw0-O
+L1:a80f3874:oKoaxey6oTD1AA-lswpHPasrPxr2tJfyFrQA9Gxz-eohMjzukYYOSQo_-877Bj7A217FEEdAWYKklwbnsOGM0JUc4Kas4mPAD4ld7jXD0HQfnBXMh70xb5LLryu06w
+L1:a80f3874:uixV8xmnqbbo9ivzjHRijTdsVO1JwXMEKxqwb9V0qHWB7WKcRKKeVHknTY4z5MBEGOWCGpGlMYYrrDE9I5ig45TfwNensfqtLyzpnE0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SMu6_1-lJmBcJrLTmP1f--OND2j7MY7iiBjyLK7F4dSChBL3PmlvdL9VpvhpnsMxMa0WnIcTzAbO2lmcZNZ2eYHtJZ_Ek2lrdiJEq_Pihi-_lFZinwcGLRVBnFcycXR72A
+L1:a80f3874:o-fMZpjNIdJHDmK5gzzo3t8lQ_g3s1QW1z15JxEgOciDOlpZiiA5O9_XEhDfYF94-98VUkioXoz7gqcpcIz1ykEjkUvDVBxMinkpWE8mX93euZjj-LBOmQLZE2QQv_dv
+L1:a80f3874:IWtRDv2QUv5J9h6zM9No83T0z9EW7i-sbjIcCdwolhCedT6RIL5m_6vVuPMeiH0E4iURtGpQhKjCpKyqBpNXKfoS2X2Clae0PNBRPtqRIvH0Wn_5JHAhJOrb
+L1:a80f3874:DvWO3qsSe5NHe6WhP1P5V3Nz8LN-XJddEhpZoNc33-w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:q1PtWz5msuJNnbM-Gk3i6_aD1sqF8xfwPnV6Auqxwk8BEkq1ywlz0100MxWLjbvKKuV8GaX0COI5v1WEyU3VYM5D5cu62dXwknCkiJDqpR4Wv1M6ZE0GLm-HTg
+L1:a80f3874:RgZvBREYH43ROmYP__Cta8X5Mk2hHWLaSICBSi9cG-Xi5RnCShewMkPAZEFi2nONpkU8TFxq6Dc-PVfB_rP4_-vzdt8Y9kMvb-GDTAsJzQYmW05nJfNhHY6tkdWU
+L1:a80f3874:GKI4f9aTBcOiGLjQj_-v2iXoU4LVtx8GJ87Eonw2zCBg-R2OEoBBreLb-tdKhZzoCOuNx4-0rjJyE2Br_e9B--2Q7ZuagIV298WiZ-ydSiSi2WhXgF4LPA
+L1:a80f3874:-XmDxmwyBq5ki4k_QIxN6K0z4T3S4jTqiFGzHYwLiwiqq0wB-CRG0QVqRzZwtHg8IHr2toIgP9PLtSJqfLOas3aoNr3XdbJzyRQDNDrN0Ldmb_hXRhMvadEKlJA
+L1:a80f3874:ehbGdZZ8ebt9ZdNC0Cb06oadqgyKX-Mssf2SI3dkjEmlDwKcxOMfmqs24JGBw0kLb1UoYvTy0Vf5xLPMrvMGeMSgp9aH5IqM6OZqM7rXEmmI5Od7GFsqxRTxPtk
+L1:a80f3874:lYu-9Uu4qbMAJE_hZphFWThUo9JOExAl_s56BNCK9NZEmfZfWGanQUtJjweEZax99tiugzGiP93VbHGbjddo1eeaORGcu6kriiJ2RUzF_BSiFTta-ePKX9mVj8DlWKMBiw
+L1:a80f3874:VBgCnTkKHD71k9A7o6YgqGGDm-gWvGigF93pqawrn44LHSG-hOYcx_zn690Lmbc5kBKCs5CIPZGFcilJVD-6FyDG1uVZP_zpkbWGgvwCMNnXWy0oIwKCMTanTdg
+L1:a80f3874:MsUzzPaP4hvAxGFJ2EIcIHWMwQj1CbfMm1T1djuWwkskR6jXHHCVbQVzAM8I6XrId193zDvRPNgrDaaf6gpSQM8lhe8PcbJpxRy9Ng122zrH8c93ezrcNg2h
+L1:a80f3874:zuaFEDHw3MxmdpMEhFRibGqcPUvHoC9IeZCAZ2gCMJxYr2EWEDGFFX_Z1QQfdHcXDfvTtHqJC782UiOQTC_tBvm-as3A6nlTaFaF-vvfueovRbqrg2UXJ9QjPy4
+L1:a80f3874:LBwvlk5rLih1cd_A4dURbtZ7zPOmZh1BOhNeI8BriWqKPfxPt21JHPkazXnK4kwWgAKFOy2A2FhmIlpqCw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:O-LCdhv9x6Wg380jFXfdA3rMLBX_Prp3so5xyfj6FeUFaw9Kl4WNhSnOjgbLKwwAuIyg5dOvrHpVVc3qmaGvbY4V2klIX61__MH9Xff0zWc-rZJVEbQI7CrEoXA8Lg
+L1:a80f3874:AGhpRglvJMnhYaumFKV47oD8wbetUqmzsSr_0SoTtYA6RVH56GCi8LAgrqm0_zjgLpiPAeD9fRZz92tPWnLPN_s-RCrzwVoG_meyvdNrSTyGwkTzbunoRcHykN0WgYc
+L1:a80f3874:Gue2uO-b8oJ-fY8hRhBJthnl8Il29GY5mgbDhOKJcaNldtvzipPDtLjrKus8PPg941g9IHbIa_iBVlN4jJ29yNtNxlqNyZaEPegs8n1ELC8N4y1RSQ8JTwx_miJq
+L1:a80f3874:9q9D7blb3-Yuub6fCjymXqofxUZoeqgp0_pVlPOdnsIYEmsQM1PEQ00eO_0Ch78pVS9R6vLHBTeUIKYfWJ3Om4ek1KkDjMCJxK3UDThU0je-DCfuLQCPteZd
+L1:a80f3874:TzkOwZo27U4PS5Zx0LY11XFQabdI-n4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:knXNnAR7ZGFed8YzhwL0Cx7nLiL9jkZaGh9s38eVjzTDoMnBKBQPtKeR8Tcfcc3-mSWTNfFG3qtUVG0QLmrc2Y8p6kZ-iYuGyZpyceJ9KLsqwTMSpIzXb5-5QPYBl4INnDM
+L1:a80f3874:2viNaLVFsfNCRCI5_oH7W2SJDOFe5ImKpkN_UmYJcgcsqyaO0BT3s5_2P6TfP0CB8woLbh-7tSFmZZ3Id4UOxPPt9aQJ5T3f0PrBCkpSBwYKnVajrFlQL40C5btjkvI
+L1:a80f3874:EAR9yXNyGy2vpOuiMCRd5SZS6_CyIkyazPfs9GDDfgBZVkDiPThKDbV1pInG1Zpq9FKCEYyeeKsY18sh0xZjFMtAoDIl4WVAYEMfje4XOUwJiCcqlhSGeb2NUA0xCQ
+L1:a80f3874:GqdUfkyJsVunuesZ8Oo0tcRI3P2HuADy1Y1uq0OUl8Vo4q00DYMXl4wrRWfMN8WLlxWwMUyegZfxTKlsv5vhXSSzaRzEMCTb1SOAUIbuKP9ckwlZiP0SOhDC_DxQqW4
+L1:a80f3874:gUm2ce8QEGxtmlBNIWOrsWypo93rPLe67FQimAHQwn7C28mq78XNgM6RwBnwX05kYOvHWRgpDb4ZY9OOd_WdKl6NLaKrjxmovdnlh0OJdvX7KsyX3XEnDqGna2O0xb8
+L1:a80f3874:nirVlD0DGHKOXTFdF4mB4e6pj_3mF7EbVuSTM09R9t2pS0O1kBL1ZLZbiiGFCXMXp6ziXGijh3i9UR9B6Xpe7Tr75fTdZK446xUKglGC0GAHj3grzPKN6jLPJxvEIA
+L1:a80f3874:3Z6-30PsS_aH4C0qT4RcFm3vXOuxX1FhkzmgbbxC96Lu5VpLpi3CNJ85XcjnPdhOdvEnCVqlHF1xm2wPpyvWYHQfD3OgtkXTElbdxjPaPDISsyYIjvLg29A
+L1:a80f3874:Hy_zt6RcrpKCNqLDB1gRqDg5S5U4dimpjkuwY9XEXCxQqf5ZurfxDTf-RLME2JERG8ZG-xZKqcQCA2aV_39jF0ooWuGKPjfvBAyQqGhaDOUh5sSjmCx1wCpc
+L1:a80f3874:JWFWklKbpLHLQyMVNic8pDPW86Jbu26G-sbAqac9S1emDcyCShLC
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:PCq7tn6LGCQxd7JCR7A1J7f4aKEgtUFzzHgIFAvMvddO9I4

@@ -1,7 +1,7 @@
-# Space dismisses scrollback preview
-
-In the TUI session list, pressing `Space` opens the scrollback preview page for the highlighted session. Today the only way back to the session list is `Esc`. Make `Space` act as a second toggle: pressing it while the preview is active should behave identically to `Esc` and return to the session list.
-
-The change is mechanical and localised. `internal/tui/pagepreview.go:467` is the `tea.KeyEsc` case inside `previewModel.Update`, which returns `previewDismissedMsg{}`. A sibling case for the spacebar (either `tea.KeySpace` or the `tea.KeyRunes` form where `msg.Runes == []rune{' '}`) returning the same `previewDismissedMsg{}` is all that's needed. The existing dismiss pathway already handles the `pagePreview → pageSessions` transition, including the sessions-list refresh on dismissal, so no other wiring needs touching.
-
-The motivation is ergonomic symmetry: `Space` is the open gesture, so it reads naturally as the close gesture too. Users who reach for `Space` to toggle the preview shouldn't have to switch hand position to `Esc` to back out.
+L1:a80f3874:mly20DZ6Cgfz8Uj2cXDBWA--CWYP9HvQnuzvfuI_q8Qd_U1sAcs02R6y-CHuCou4fbtAdQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-LkjVpQAd-ZAgaNJA5J1-m5OiG3M9d1a4_ZqBzoO6TwFZTyp17vwTjivgOwJ_HaZsIZ-ACqYhSq8onfgsy_CI63MCVvJCOWTW6OpNIJix-pQlTvXZ7msOWqEJ2H1ipF4z6DsECLlt_nU0BTas1grfyGpSurDAtGe6-460sMR0wkVKy9wExybemSsRcLzakmPoKNJUtfKdprbePnXARi97qfPVt7UzVU9VMsDr6l4HOI_RyEAxrtijP1TCqE_ezgdzoddJHmmktjozc9dw_uohx4vXT1rCJPjQG9yD7bo2XvjqUTKqZ_tQ4jK1glnNz1550NAKpjoqCHzuW66wabYzZt12a8xJv8q6x5tyPszn6-Bl6EAykeX8ix7_XiL5FRHI6He3_t37G9jOduJTFGG0f4rvXbBAVlW4Foq0r5W
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dTV7m9gIk1cdskjw-zkQdpIED5mHPZ7vJ0GX4sX4TpaTgcaQ0AskiZcXpU8y_2sHeTlQQnYEVCmCxOx4-fou9QbNIMZQLJYX_O9KJzgk8umPqMZm8y2YpGP9cNhCdfh1t4yrRp5vgRB7NxfWLLKlhR48Gngxu4zhxZFpq41Dfr6c8sK4KfPly4_O4PKvXeVb12HFy0YfhHhY0AtnxVrteRPK76h_D6z133bIuIVXs1URXbxx0m-v23uksKDjNyLpFSRVRo9dZNOOdlBx6n8Z0gRBJVfHGJK0gOtwoL2MvIUZSH6MYXyxRr63Ww3s6bqtkNY6gdC7xcdgxynAmAJXiMQva_cpfnjFHX258Sk61ZBCFRVsB-7ykh5GqmVjxWl3hRaWA0WLMgtLovbX6OBHzOM5lxt8LOyukhmOI23l-XKK_NK_apwr2q7oyHjM9Ocve6kHYV6GaaBUQIVAqPUnWwwL_GIABa8Jy6cL2a7CfUx7wrTPFa-Aer-EQMGs4-PKjxePFT9WCBrpSokAE1QTSgwG9qS_wpvlpGaIDpkjkjwCMCiAxpF_AJyCOVXF_a9947y5JZg8VywLqGSksA6_4dxB-FYN9Tf8O-AjtAetmONi6DBzGo5wkZGCo-uCfPprmcKUjKbJxF-xkidP-UptWV00TckWdGNxEdRY-xtVwOUDkJn2gnTAGIYj4joAqbmRUFfnJzjqE5f9vNmVzg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DtraLpvgCU3mTbKQm_l_x5Q_1iijBw_7F7h8uF4SFppNCpevygC7WX9Ho_L-5Apt9vmdxsNebPD7p_sZVfNevRALIeqX_a-dQdhYE5xiOHVL8F8sYGcKiqupWmWRJSS1v3rmJPAxYGcuoQZNJzET7pk0JhR97iJKKMJnQ-lyqnIS8Xn38Zke4sEux-XNG_ElZZ5oX_dSfDzojcVls29W9_NLtD6yOPecHhWOeJ1GicDN5jkXkV1Jci8kFQ0EaIYzS8uDwLunQkOfmV7tcl0-Oe2EGUh2ODGpll5xyH83_aBfxNqzby7JUhj7fSS4Uhc4bA

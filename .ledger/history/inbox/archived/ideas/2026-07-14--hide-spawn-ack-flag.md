@@ -1,9 +1,9 @@
-# Consider marking the internal `--spawn-ack` flag hidden
-
-The `--spawn-ack <batch>:<token>` flag on `portal attach` is described in its help as "internal:" but is not marked hidden, so it appears in `portal attach --help`. Consider `_ = attachCmd.Flags().MarkHidden("spawn-ack")` in `init` to keep the internal spawn carrier out of user-facing help.
-
-Judgment call: recipe / argv authors composing the spawned command manually may actually want it visible, so this is a decision rather than a mechanical fix.
-
-Location: `cmd/attach.go:92-95`. (Report 3-3.)
-
-Source: review of restore-host-terminal-windows/restore-host-terminal-windows
+L1:a80f3874:4s0aktJwGQ_KnACo2Cre-f7mTafDI7UA_zZN7jTduCfYwCVgireht89WpJOQ-TEVdx-CiCbZ79kjkCMTTat9XQRZ8NPaczC-Vg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:v3hXvW7lwSDSkTfeDolokVxDhLx1IHDvu9NxPub_PhYuUzOar-ymOWn7I2qDNAs_NabeoAMpQ8XvckibJm0iC3zaeSqfn3UazLPxd5sw2fzC4LTcg6Hsz4n53FFfnT4pxY4JTnPH_wBAFnnvm7ir61xg5VTNGr6-FzUT8pOu0rkpsqRmreug-arVXeK-r8cAOXfahQ8YxF-kC4Lfk9IgLhMPWXxsBA-jKQd3wsZ8ybkxbdaJQvLfEITD5xKe2GbAX7oxXHzoGiwx8A5q9J7bUQu9xdS-nJqr--bcNF0V__8e9zNvbpnqceSoYYZUis2FPHoMw0fUZdaaxVWEf4IsRliLpnbThHnDKxxUbCjKfyX0T56a47KPFrTj8_zHihAB_rYeOC6PAhJh23CHj0PGsmrwzQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hSP3imN6Jpdqx2ZkFpnbF4DrhajufmMaLAPGTs2Xn2-bUt0sckKTOxyh5Uw0jW0IR0p3tgGgY7GP5WofzpYpusJrN8E7XGj5xwrRyYDLonH2nCu0Er3o7e9hBScVYHiXP_B5C4wdFQMm2aWCJkiKHeADu9oobE1mQwCHtPkZaRnScop2UePcFX0qnp-d27oXuhYd6Izpw6xda6pUHnnZz1nWbmSG8ZvYTaILg1Y
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VX03rfCEv0s6H1O0O3Oda5PAKdIeXFgtxb9osFN5Gkw-24tpxVSLdFaYkOJmkm4r2E_Q8k4KE-nkN1rwbw4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TUB0vceFB2DTrVjDuck3VLqg-b5zAfur3FDNyUwEWqlEfM6M8aPt3oi2U3kq2AX7XKRdAwDDf88FDiWOUvQCniOO0thIBtitPy3e5CLhpE2PTUh6PYMTCG-QKuDp

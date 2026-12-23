@@ -1,9 +1,9 @@
-# Mechanical guard test for the §2.9 colour role-discipline rule
-
-The §2.9 token vocabulary carries a reservation rule beyond "no literal hex": `state.green` is for live/positive signals only (attached marker, Sessions count, Projects label, `✓` done-tick, success flash — never chips or decoration), `state.red` is destructive-only, and `text.faint` is decorative-only (must never carry functional text).
-
-The "no literal hex at call sites" half of §2.9 is already locked executably by the glob-based colour-literal guard (`colour_literal_guard_test.go`). The *role-discipline* half is currently enforced only by reviewer audit plus per-call-site comments — there is no test that fails if, say, a future change renders a chip in `state.green` or puts functional text in `text.faint`.
-
-Add a mechanical assertion in `theme/theme_test.go` (or a new guard test) that locks the reservation the way the hex guard locks the literal-hex rule. The tricky part — and why this is a thinking item, not a ready quick-fix — is expressing "live/positive-only" / "destructive-only" / "decorative-only" as a checkable property: it likely needs either a small annotation of which render call-sites are allowed to reference each reserved token, or an AST/string-scan heuristic over the render files. Worth a little design before writing.
-
-Source: review of spectrum-tui-design/spectrum-tui-design (report 1-3).
+L1:a80f3874:GU1wY7VwS_z2gC5iTm69zuSA0bIT9GZSpuTazKOJhDGSBnYVx39RtM-qy4V4nXYjvF1laT0jtZ8TpsmJ0hDxi1MR_F9BMugKEwfx2cHlthgZ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wXtBp88mLWyiOrVYE3w5Rhklo0rwLoGlSPvwe3VmcVFsD-H9Fm9SnkFOBLKvPQaBtTWOKg3mequzhR6EIP01QbEatG8D_LGyXKRbiFjtynZB0riBNo0ggKt8x05pLP0shl2rk1VTFQWtu53JgCa1fh2-PIq3EiFGf23zJRXTNdXpGPbGwFPBIzLhJngXyUKqW9Ai7imse12HLU-IjmM3NCvpswlpay_CT7VZoLhd7pVbo7WaBExt-hW5LeatcnkyQ-Bjeaww18Vr5gzgwJ48xWirfRdIF3-iuynEK_V08euJJzKunnigBREq5jHa9_8kSjvr8SbJfPKWJy8h3I0u1L87JKyFz-hOHTdY4snV8de6RURtnVmYwkMhvx5OvCGvxSL4EmtFdc3jN9QvAxwyOlOs_TxBkIEacwcgfA_s7lfc0uZEbfdWkxG82AFtNodarpPPq5MKU_KN5DXIaFlONJKTtAyQMV5B
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:W7y1xsWX0jJykublQ2W_aWXWYrSAii18DkIc7uZHrXZQS80ek_HgmRr37h9IwEv-xzdQ8S8r3IoJWVmeaxLaQPJqP5hwqiF3nReGRRwwunEQ8U4eUbsg5RivU_VVcvpRSHr3eZtL3gSzEXKMoUxusvj3B_dM3EW_pidCF0YrJK2XhCfzIR9dQ-wgsQmamap_9dDcRQP5Bg4MBfgxT4FvbIOF74M3FcjfnCePpCJM12ZlRndBJ7QlyRwsxJyh78ek03-3tjbwaiesrijfUWpJPvLA33MKzQ_5DqubKPqqb9FztMFMglZbVtvjFhnwyjmM8XMniKPoR1ojNxgLIb7Z7EQGbqmvc2mrUO0RciILIO7sO3tOX7peBaeEcmvUW500EKio6Q8bl7sEvqAAsxJxEPvGIL-3KM7Gba_kGGWYFSBQMshEocCipTIA1M2Hb3ijSSLwMBXaOfBBgLq1uvKpPpg_Q77L3npglgwLJLAYdSBhiWJLHYLorHv2VZ3upVuqX0XknHJhtpjCUJKd
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FkQExx5hYcr6ThLx52cQq8fZACAzzInvw486dUwfyzc2pApXkAh1i1ehv8CngwuiucR7j3k7HGi1OmwkqF6AEzVhxr3bopHm5k9QIl752I9EnUPVQPjIT0oV2AYea5v3PSWOfVPD9MuWrn8UDBkQ5heAO8dPpjXtXxZS64WCc5w-XrVEFsU-m507EkEPhc-T9DjEYo-CL9T-RhCgsZc0hoT-4Lofg0XxmIui8T8H-2jRjKTthVdWXUEQ9p7mq6ykwjF4i7GV3R-8LabRwcgVcHLSMmqfTuBcDFZY9uXO_w5s56YKsCifgwuOVwELkTw-pkhY6A7jIAUbKKwv8tuh-xi20aP3918mghSpp0zLu-mzv7JVcBHe24GvoXHoOuL8clwZ0VVai_UvXaP12aI6sY4T6zuvJ13V7V4cYc0mM0GYqv0BTAb1EmlqSVujchqW3WHZf7VXQo1DCKnpLl9H_7dg9FJCZP8dRdmtq9Yh9-upzkV7_J-h1rMPUljEhgjt46OEW_xtAHLcKg12IOqLU7gJfj6MLElqEH13NksbqmhXFE0GnWf0Ks_rrG8cPk-ZUqQeWiZ5me1REU0KDJ5_eCH-7t8zI8ml1bUv610DOpmdI50r5J1c5idtii5eYJXbzdgVQOiBt4W46IUYZ7k1xg1jU2z6nzxeGMZ5iB5WQ3gRBuOeDWQwExDD88Q8QZ-01GMM7497V5fjtyg6wIlFLZiXTxROOoRmwhg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YADom6ONCX3EPZtocS5l3WRnAomtdVMB_ymQ-tjh8KcPlIoT_BqBf-QjO_07tljiUSJB0lSzUm1ydcyaXE2HYNJtEJD8Ui0s8YjaEW5MPH9wPzsdr98A

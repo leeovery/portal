@@ -1,28 +1,28 @@
-# Specification: Three Column Keymap Footer
-
-## Change Description
-
-In the TUI, the bottom-of-screen keymap footer on the sessions list and the projects list currently renders as two columns (the visible result of the built-in `bubbles/list` `FullHelp` grouping after Portal disables Quit, `ShowFullHelp`, and `CloseFullHelp`). Restructure the footer to render as three columns of a fixed per-column entry count. This is a pure layout/rendering change — no key bindings are added, removed, or rebound, and no behaviour changes on any key.
-
-## Scope
-
-- `internal/tui/model.go` only. The sessions-page and projects-page render paths and their list-construction helpers (`newSessionList`, `newProjectList`, `viewSessionList`, `viewProjectList`) are the only surfaces that change.
-- The relevant keymap entry sources are already present and remain unchanged in content: `sessionHelpKeys()` (model.go:518-529), `projectHelpKeys()` (model.go:563-574), `commandPendingHelpKeys()` (model.go:576-585), plus the navigation and filter-mode bindings that the built-in `list.Model.FullHelp()` contributes (CursorUp/CursorDown/NextPage/PrevPage/GoToStart/GoToEnd; Filter/ClearFilter/AcceptWhileFiltering/CancelWhileFiltering).
-- The implementer chooses how to produce a fixed three-column layout. The natural shape is to leave `AdditionalFullHelpKeys` unset, set `l.SetShowHelp(false)`, and render the footer manually below the list view using `l.Help.FullHelpView([][]key.Binding{col1, col2, col3})` with the entry set flattened from the existing per-page binding sources (navigation, filter bindings, page-specific additional keys) and chunked evenly into three columns in their existing order. Per-list-page sizing must be adjusted so the rendered footer height is subtracted from the available list height (the built-in path used `lipgloss.Height(m.helpView())`; the manual path must do the equivalent).
-- The fixed per-column entry count is a constant chosen during implementation — somewhere around five. It must not be dynamic. The third column being a little shorter than the other two when entries do not divide evenly is fine and expected.
-- The same three-column layout applies to both the sessions list and the projects list so the two screens stay visually consistent. Both pages share the same fixed per-column constant.
-- `commandPendingHelpKeys()` (projects-page command-pending mode) follows the same three-column rule mechanically; if there are fewer total entries than would fill the layout, short or empty trailing columns are fine — no behaviour change.
-
-## Exclusions
-
-- No changes to any key binding's key, description text, or runtime behaviour.
-- No semantic grouping. Entries are split evenly across the three columns in their existing order.
-- No changes to the projects-list pagination behaviour; the asymmetry the inbox note describes between the sessions list (typically one page) and the projects list (paginates) is not addressed here. (`README.md` aside.)
-- No changes to the preview page's chrome line (`internal/tui/pagepreview.go`) or to any other page's footer/help rendering.
-- No changes to `brightenHelpStyles`'s palette or to the `l.Help.Styles.*` fields beyond what is mechanically required to reach the manual footer renderer (the same styles must be preserved so the manual render looks identical to the current bar in colour and separator characters).
-
-## Verification
-
-- `go build -o portal .` succeeds.
-- `go test ./...` passes. Existing TUI tests (`internal/tui/...`) — including help-bar/keymap-related tests in `pagepreview_keymap_constants_test.go`, `model_test.go`, and the flash/render tests — continue to pass without changes to the assertions, unless an assertion was pinned to the exact two-column output, in which case the assertion is updated to reflect three columns as part of this change. The `Update`-level keystroke handling tests are unaffected by definition (no behavioural change).
-- Manual smoke check: launch `./portal`, observe the sessions-list footer rendering as three columns with a fixed per-column entry count, press `p` to swap to the projects list, observe the same three-column layout. Tab between filter mode and browse mode on both pages to confirm filter-mode bindings (which the built-in list path also renders in the help bar when filtering) still surface correctly within the new three-column layout.
+L1:a80f3874:eqyEYFvjgy-8UxX4Jsr6t-cJeMfKBsEAaF7ZV7KLPfV-10eHQ-I-HV3DdgEP6-15xQjydBY2F2rTK0A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ekBAw355W4HP153Vn17irycXEXcSXjmKSqIPO5mvZbpcseAY6U1q86TdISK4qda45rusl86V26sRSArrVZL0jDyE2jRcTPQMugD438F17JxsICafl4IxKzCmKfqTwsfuwnUDBKBBVis7FwxBQ73eYblL9k0nWUV_cXVi6CxhLV1ZWP9zC3UEqNQwZOlRC9ONLYcT1PO5vVzqdp9itFzQl8JGPxLpV2KZgSlB0p-eQ9UpUgRRfiQ-cSBWxbvUUlx_fwmwedezzcjCsd6f5S1wlZx4EX-yK3WKVjB4XaGG4SmbBMyYgR6EVG3GB0NsR8iKc3BDWChhWG4VsDiKC_g125sVtLdh2WK7QFy3OEZMeTqzDjg3dKRj5bkkOGKPCU_9AtYfAFnRzmMFC8bHm1lA3rqPzO1-ddHcE5gydP69udPOvzIHEBCZLaCaUyc4WNmnMSdp4oY5mQm8hCteIbvAIR1c8bBYVscqWL1qjnZjRboEhXgGqj-N7oyZYu1LzwUEm-46pSEWjWfES6XhiNZHjBHHR2m4Ko6aYcsMnZamSt8hk79BGIje-JNo251G6vflAT7Nu8oPyk922_7ynEu6amtHm6PwUM_UVvvpubSKMX2UbyeqYR6V2kPQA8u0w_ptfE2IhtHi-sk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OVAGzVuA85eLPiBD6VLoIA4ZnNzrADiM2JblQJ_iZY183m_I0kK_14ivbaSNfsSevIuroiofbAirgLpNNYheGH4zO2m9NKSWiuubk4OM99_Ec-dePGS--e2ZkUASB2VqNiZDNGJvPE8pgNrIpQibPA3pcxN51tuzJvzRlTvd2qhBHvHAhxRS6nUkF-A1RppiPIf8snHag7XY8L6iUw4cwtrbPMEvhF3Ls4gFK6gaUozmDCYy8x6sMVAZ99Kua39QXCdwws5COI2tmsiKxy1qcalYdiyQeFejcT0Jp2h-xcvPYRH9V9nfxmDufT-t3F2oKvs
+L1:a80f3874:KZTCislqwl-z117ZG-RMMyiwBGU_PYZZkhJJKupecEqjXN3TnT8wB80yQ2hyRCKMMXxXHWTlmy_49w26p9EB9lnsULVz0_GnJeF0_y2BLtsQ5FPcO7wl6ywz_lBA-SFRQ0up2rRwu9Fsw4bSfLFq598eav8D4_oXt_8Iyu6X6CkTDk4m2VMmtiJuqApCxOigRUeMnSahbvSYIfNc71th_AbtPae4UPJVUuesprvR4eXkqrTjfY_G7YMqDCcgUaMuSBlLrWTpvXSG-zYukCK-qKCCc0moqMG7Am3SXlJLG_39ijbwchYtbLO-bXhpvvszvMS7GJDsx26ocrORCvVYgRDCwJtZTyAw-6x9S42140KtKTmPtAWm5yTjqYBGrkQdVeDc7Fr-zzvl3fsJAnLgztWNa8-SxQvJ6gai_de-0iPdFq4A20Bw-dCxHH1iAp3kp23K-6_OGiEFndIHXfSQjm9O99FEFUMQBZXS4pt_UsvHXp-h2EFTDsiXJ3hWIaEog7zc-MKuAHq8HiF-bhKyEfARNS7Utiz0-vSyPxKosgMx88FenL57AHpP7sl1fAOq34d4JzZm8WFyL_AB-COKJSoa7w
+L1:a80f3874:kdXqSBM-amjyBJtT-kj-NT-2edpV_YqHSiFkyUYAwJRPFPOvvVZmNNnWiEyRnHfCjEbUs4f5baaVbXfW_yW-yzhWuqTXMhACVTEeNhv8AP6YOebTMPW75G71rGjHEJuSz4HsVdfQdOnyGaeo8Lx58gYf6yaJ2d7NeXjqwD8dw-6BWBAyXEovObmaNH8r-cPgcu9Dwhl1EGrkx-lBsAHxgsefVk36T2Iss31jEreDs478M7F08OgnZNDAE5PA1Maj7ntz98jhzlhiY3s0md61V1LzYdd1K-RBz3LBBP4z28Ev-AU3ap7kuuxhw6Po4hYI5lR5x-XeJJIjX_UjYhJVeFH5hqI9Sf1Alc1xYxTDclsz7GbC7SysfkNwGPfoQtaZ5bSPTdSBLOYdgzO-v1klgEUEsyje8yoAlVPzajzGpKgJEAHYqitZD_ccfrSr5jWk_Ghh3ItnCq4y0uTaye3bXqpIjvGkMQ6uwXi2_jb5Dus0vw70jbSBf8w6M4KZ8EKxQKNJ_Adnex6feeeHLwSC6wIkV068YpenaPYjoyTT2Ug-iGiSgwvusEWDKmOH7nvfSn_IPs2WzJS1ZjjcIctGJcDPoAODZNtfgBr1I5P37czfxItLVBiJbvLYqqwIi5OZMShq5tBjraniA73C4tUET6z47jJTp_ftYpXtpStkHVUrsMfH5trHvBKPMPG3qLJo0_1T5jqbt4rgVS1YhbOcp3Of3-Y1MCOWrmvyPMRLPyKGXSJicSE2dF27NnQXwmK7Rkf_U9_JmNkQztBUi9lmTm7Ht83hdIr1WfU_-h9xeemSMLS2Jf8biiisMqmX-mES9WHW88pMEZhZuo8Qq_GNeEtSFVEdAVLTowkCEiuKen0_uH3r73BgYmAS2UTSD-t549bngcWml_iyod3oI4oTiObweLIkss_b
+L1:a80f3874:EfxqGut0KV4vtLPuN_n7A6ldLqBxcsMgQJNNaVNI_p2gGiDekc6GkVGMuYFtKp1aDmlnqoXu4KHUlByRzIJvEGvdM__cca9eMDvFXpIV2cGI61jRE8J448KzEPmFIsErF0AVGfB9aJ5YFsko7c0Ub7M4WkeWEiSu-TeQTUtGzRJPMRlEWd4kQyr_8W5tCh6WTxPOBwVBy-IAB5p_KvhltZ_qfOQjrNDJqXK1LGuADSqT1MHEZwyJZQXJuhOm3abeDJfslzW0vGTib_m8YDjSZntcZFCGY5PL1Qx7a3KMLD7LdTx_CsoEbsIntuZNkSOjZcBv_6Rzgn_4HL1Xxg6tAMSkvA
+L1:a80f3874:OIvSYfiKTcQWd-XZefVxPXLaEfaztZJduo7acezGYg3Akq5nIBOGL1NrukYfLk2jJHOf8rOT7cZCV8yRbd5_HKP2wA8xRZWXjZG3duLTOsG9gYgLwb_QG5-O0yfJa-C6Zcucws_ZL7iVoz7CZp9RdNPoKVFdcduK1tk3Evnh6NRCtTWyVxAfcFXk1LgZRM8Gtb0Ur1uaMNTtEhwePxA62BdwTOLCIO60l-TdgXmdAdbK3mZQwbywguX6tX5JGsdsWGBrXau6FrU
+L1:a80f3874:p45rAxpoCfbCQu9U4uI5IXGnurfUlxDKjV0_BZBrVNvJ2huUMJogOtFj8nxkLKhzWwYg2LS-qcQ703Evw5K3OXVzZud-WZMLqAtFKk1H1Tfh2o-iK5nHoj9f0kxH0P61EFoBgCgqjmuDB6_t-ee9IzgtIlPmiFwZEt2aymyQapa0UZrI-wfyAGc5Y6KVMqu7UFmNjIc23y8yMGxrvYmHH_LlGPEZEjhjY1EXA6CHE-VHVS2xrbn-_a9uEFeFCBA81JerpqnAW0TZ4WWrs4PqG8HPZgHidDuh9dt-fqsqaT64b8bXUhOiBhzQBrRNNyet9NPyUjqk--EBkUZXnTd-TAY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0jcwMLjr_V4GNlRPU2cp8M1ZjDFXSICwuqODSsGX_vbfZ-Xv92xeS-IbuaJFKRlusNbuhLWKwBhG7OtK08mIjpgPPW_ktFr-wyNpxLWqwN5jMMRMMCm9ZrDx1fS_HA
+L1:a80f3874:M3acOUOisThhWcEJo28St37DOrUtVqiEM-l8DG3B9smGJf4v_9fvCAHoo36RAZs4jHeiZ8BPaGqDr150Bw_SBOKVlRuR47Yu5XFPEyQsQp3-IzHx14Ggsxmjm3XDxqTpfgZhxe1Z2ILqVa-AJK4hiF00
+L1:a80f3874:xQVd4oIQLHPN1L3ARJQNSuCB4qrrTUCSKAPGzBC2eQCy03SVHSqqL_VVN2Hdw7xseY9Axcn5HlMnb8KTpeGz2upIdMuckFNuKXe_kziwaz-NNKK6kJWiq1GCM17LJwRG2v8g5eMuTiqyI0PNLVQRm6LgRHQI-3z5w6u7HpFE-WtBeLu2hixssOmckXEDsTrLdvzb0aS3e6etL1fmAIpd6A3rA8LL3iCqU1nyUmKv8ppZhRt03FTszHBAlWWQMRXg7cwQ1ZbzJ74k9ANNRM9dkHNUJdvrR5wEYfwg7-LMsBxXYDK3OigYI8UtGA
+L1:a80f3874:HekGPyJ6Spc4njbFxaoR0Q57VMsQuwdeCU_-RsaPLI6uRorzP6Ei58Azj0LK1qDcobv6IWYD1D4sWKtav21BBuR3aCYDTy8XoHsbKb66V1CiK-fGyDkjmbn5ccBJ5-o9LYnn7cY_yFUS-Cf4WZQlmjHjp4AqMHsdz_z8zGrBtlDoJUBSn_Ze6eVel1k
+L1:a80f3874:bd-dg7Q0MnrZGBwqUVUhbhaAvenjAi23Uq3_3lrhlfLqX-fIiIBISey6HZp9ge9IppNEgs45xRgfYHRRJl0sV7pKV5i90Plh5R2dQmuWMLnu4UCdI7gLA4Ibi3gIjzYfZhcDlHNgypwwnsp8gRCTcBDzmTsvK3lDztAwxJCQAAGfKOTcAR76_Qt5lNJQXDpwBrWfdhQ_tBfJwefMq1sz9XWURfhImCMrvIo2OztKdnlbBsBjrp4I71-qGrhov7YKexjJm9OvDQ0OInWf43dpe1IR49GNtL_vy9zk80Ac0-eeUsMFpzZAmGthfslfdMvKSXvgScb7OTgsieD7EsnOrBGktV5ot4Aj9pHflVPFGsA858mEeCIsn6a7RAseQIWKJ_x1z9DzL24pGQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GjRtdG8w0tj1uSbdQdLE0fTUMLH6bzljAzXBhWb4QT1iBXZFnEo9LhrczRaX176QPlY
+L1:a80f3874:gEbgfrL20Hah5cO5hODK_I1K-5thxKIZKZr32JtqQ0bNkAofehkCpLwpz21EN38tZ65MoqxrWJs_wJX_y9qSeCW2COgBhU70Uv64wlClzcYVKhWpHdQR-JQTcVz5uf5hckg35hxH6VZ0sVhKm8M2Q8HRB1L6XIK0z4LbOXf3F_nl8S3Tksw9W8nbB1YBAfHsiuEhNZAWEdawBJNK6c4xpJMb3KLYpxv_2fSosXNLfm-Gm4EZW71evn4xMQ0m-oQDahk9wOmAROYdeVApVZZOTKPhQMXOWPl1Fk4WF8cH62f8GrBncn_Xh2tNE4EiholVyNaSh4veMTi1ay5Ei3ygPdTliJ4LTFjgrD9j2TCKVX8GlkOaIumCCrXfckLcGU2RAzjGfULrTunqTRpTeV6m8iIuFu4aLyNdUaDaSPOBq9R_QODhAIJSCm_p3lUiWYkr3DJ5lfc64QHTXj7kdoJFHhvtT-tpBz-i1m3qTnQ-Ah9hklNXurOn_7a8keVwSk7dakNuz28kvZuvy8rlqpQvHLXlbmFbPIaU59LZpvYIS_0FQWgRePpeo6aoIoWdKpMqFGu3mhwcNmyinGUTdPqxrkc2ELE-7iBC-I-gFJqFnbErZqd2mklN5PdhJOa1RChOmeK0kHRzH-FIqQyjHQRTuCjZEti7M97vcB5tQ7ryPOPIPcLjHg
+L1:a80f3874:q4yfSwht6aHA8_9NeTH8-kgsW_jH-MH3_lV-vk_RpDR7CrDsvmdG4Dt_JT70t_f5A7USm45jDuGo2ozUxZX11ECT3oJj4kZIrsfLspBbMdr_nmHNTbEX4ijNhtEWR2zi0iXad2WCWP1L5NMs7owSFWmqzfC3tQ5nOWQ1KXCsKbWUwsT8UHIuL1jNKzJb95_qxXskpGF1dgne-ZfYpORlD-3VVHP1gfI1F0qaZVajKrqRtmyHaprHo1sLI8pRhU6fI8NtP3ViCyQbOsk6IgE3laRkExmgLfKv_CrpCPVBsicUFbV_RT8Zjpeh6jvkugY5wYb8XR8kEcmGEz_qj8sF2TjtNxERWfWUaVaKy1frzrSVfdLFRAI6KdENmfeCgKnZj8E3LqYLkRA6h1eLZkBv4az8rwBtFG8fHlryxZ9V7rN8v-Gs3nDExa1enbeUac1y3WPkYVs53SbOltwxQsETZCyknHMPLoZ2Ib58rTxHPQ2FPbLAYCbQyCow-YZ8IT-TLgGxTU5SkdyVAVC5kVr-Sh0m5Jf1-4BYIitR88Y7-1sIXRki__JW3umVWFdc9jElAh1q6Xs-Vb6AGxntB4ooNc97FRU

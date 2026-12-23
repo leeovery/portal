@@ -1,15 +1,15 @@
-# Visual distinction for quick preview system
-
-When the quick preview opens (Space on a session in the TUI), it visually looks indistinguishable from a fully-attached session. At a glance there is no signal that this is a read-only preview rather than the real thing — the scrollback fills the screen and looks identical to the attached state. That ambiguity is a problem: users need to be able to tell instantly that they are in a transient preview mode and not actually inside the session.
-
-Two possible directions for fixing this:
-
-1. **Dim the preview content slightly** — render the scrollback text at a reduced contrast / lower opacity so it reads as inactive or "not-quite-live." Cheap, minimal layout change, communicates "this isn't the real thing" without taking up screen real estate.
-
-2. **Mount the preview inside a bordered chrome** — wrap the preview content in a visible frame, with space at the top/bottom/edges for affordances like a title, the session name, and a footer showing the available controls (Enter to attach, Esc/Space to dismiss, etc). More explicit and discoverable, gives a natural place to surface the keybindings, but eats screen space.
-
-Could also be a combination — e.g. a subtle border + slightly dimmed text — though the goal is just "obviously a preview" rather than maximally decorated.
-
-Relevant area: `internal/tui` preview page (`pagePreview` arm), which renders via the `previewModel` injected with `TmuxEnumerator` + `ScrollbackReader` seams. The dimming approach would likely live in the lipgloss styling layer; the chrome approach would mean wrapping the content area inside an outer layout with header/footer regions.
-
-Worth thinking about alongside the broader discoverability question for the preview feature — if we go the chrome route, the footer naturally doubles as the keybinding hint surface.
+L1:a80f3874:7Tz-y_S1f9i-pO7y9eOzCs7zxXLSHgyvzyhujo8_b3zNs1VP6ckBRpXcZt2yFAtJ2j8o9TkCshCQC63fmQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:d4oM-67vnWH6sBAvk0794ibblkzPpswXiST3RP2TRzhGXWgYaHd13Yn40LHuzytyu34Ry6B5U3Ri64mHPhJrm9dQGUEqPh11DGiAukms-o9d1O-TkrJDjn5MCnfCVEvlU5wuRosM24CpCySrTACiaRrfWbdFT1E48aEj5WlJp9yoICj9-naiXCCtciSzSZcrqdGUmot8rFAnZjZGRL4VhTM15YAS0xeqNr7AB8WLDqGXbdLfOUNXWbtUJ7bYOC0E3V03NtiumifdTxlgBHdO4NLT_EnwOXHvTmieNOcaL7ihaC5-wDqB7mjFdFyifpO-s-j32Zl-SfYlYHj7pyZN0drBMUdN-bQyTKZZU-5e6bZCnWhhgBZo7ZZWYxMR7TKJ98e_fo3Afh0K_H6iUPNNxpnPQENWmAWbEreZasLDtsX0JQ-gCuensCh5W056T_O-C2kCaQ44zljC2byJIaXAat5gPjrN45GBc39a72nQkiCLaY2qpT9b8flNsVeJAlqPfBLh9iUzUca1aCthHuBFtIvBNICvymlw_9bmasRJBhgb4sAfcFCgFHQklx6mCMzCqNxaizXd5ddhI7qtwIgBAFf0WKyBCwiSvY0PbzHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dl-kW7KgcWtfO7CELt6S3cnHmQM_kxPnVtYLEfAYr2F4lPnga1nZKtjQ6al1LqSswXPTUvBwDE4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7JwOPVgClg9R611PiRscAERxnVePhPaoMw00hYCv_YZUCaHQItMJ9qEGFW_lQWbvfGlufG0yNrtq8URDmCdhtoqhkrYvwoQWjdoRd4goZQIMVSk4VudiFW7RaDsh_M2mHnD3N5BqVH16DZp4reW5G0aIjZcHqE6p2esPUlWv_bC0eYjWRcdzb2rjmZduGVcpxrfiasLUi6bNitVIS8Jr-zYFzQjBZTJUdyZTUdLMYjJLoEJFteIVsbmcg_CzWxvx5ITo5Sz4ssNAR4APohMwMwV6qJYVdagIQFeDTGvgTqhUleKS5X5DhhBwWzlNq0B6TwoVe9Uj2NW2nmE-bmz83godL3WqYXqcTXlGU1EHgQnoOb9ctNE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2yjNYkFnmrWoSnL8OpM3lyXF4Jb7-qX0ZcbgPsGZG_NyaAuIvbVx-R3Pnxn3S6r-0SvsUCt7ioetmyV0IKrB_Py9JvFGOWl3TibRwRvVcQE1NQz9hstB6Ovb7cz0nCA2eQdzVJDNPy2AG55-oGKUpZv5SmG7nliKD6b7F5TUJxLpty0V-y5vveTI-0rkH8Rc8eSxamyzAB4qUwdoniyva6CTO4-t_9-UY54gCQQ2XoKc92H0w4SlUL0EuF8TqnBjD82HPjhmhELjlJZLUmWs6j766mAYnvr_8zT8Gx9DBPWRr_CJne-MOp2_cHAOAg5xsQYT1gq5YPZgkLTCg3ys42n7j-b5Oh3j_2iILRc9yhVB0ZuRNDMFtFpcbuDIPGRP9qSFIyRurrYCp1UT_SldqBDYxK1fTNb4hJb3f87CdXBztfiaep07EAaLyuGDDni6Qm2cf_oqLWVlm4V-CJAE7WLIIszzC_8tkUWTKXANQAltIzPf9E0sohZxRiEWh45MPUK5oUv1PwY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xTnffoiD8XnAi_Stg2gk-IDpgBAjxZNcMDWA-8Pjg_gJdArmve84R7NvRlGD7fM6pVD1-IenQlXy5C2dlQk5PsUIyO5uayikm-UgBy1eEUILlmed-y-9MREzYOXu5o3RM8a1piZhW0eO4892vitFUSSR8XELxqVbucVLmDy2hNUjnJnmyEQy_b0qwFMDOnxQRO7Mdge2nl3QVPaeUWuHFy2uWCb7QAHgi3Gs7sS0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fFniRftNup38-3GsOd-rETAZwiGHVDm3vluVPPFbz1B4adrBVRxc8agrMqdQtkfkWle8mzCr8FHAIsbKTuD9uImfGuvxTh7JtN6JHbDm-Np_GF4CzYRMTZjFnC2igS0_v-nzGZut_2kHf-ott4M6Zy3kjNy4kUrG2qNrXV7tV3gOd3YundC5XC3DNRJukPX4gR3L_ULL33DDEJf5YplmA5fZii3eni0nbNB_Mi3s0qSIz2nJXTcnBLmBzb5fdUw-0EV515CgqIIi4ikTFuDkmi7f5wMIc4oIeGRprnqcaJwYA1I_j3rTn2GX7VwYF4qJgfUad0goz6UKixorSBxMpmnwlvcV9u-X7arA1SitUQfDlqkrTmwzehcnJEU-gTU5eGnN0YhPlzVLBWOP_EvRrpHSH7pVgeKrmwRKXhMfviCREAAocG7SylS6wAsNmw8T9QiQqxO2z_BiDqQTbxB8NTY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jnQ5uFGvAmUjR6DyMeYmghiTMVTGe_pLImdm4L0s1W3aX_53F49x766E7XfVAHsCw3WGlnO_Rw2oeFOSUxsL75KA8HBdU6yx86NnJwWDQMZWxhaPdOYetEWppkpUikQeI8sy0BPcu13pP90ei7KcwFrDluLeBsfHAOAPeYJ4hEsQ-tZyPF2KxDQUnwroj7CF8g21hgEeRkFngCaJU4g6TZS41QIb1qozsVh-yAitlYCqLX0pVu4V_pvXVTBuuGEm0VCcm3AY-Q

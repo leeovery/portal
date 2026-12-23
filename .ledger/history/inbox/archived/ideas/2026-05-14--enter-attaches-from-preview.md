@@ -1,15 +1,15 @@
-# Enter attaches from preview
-
-Close the natural Space → look → Enter → attach loop on the Sessions page by wiring Enter from the scrollback-preview page to attach to the previewed session. Today the preview's `Update` in `internal/tui/pagepreview.go:257-317` handles Esc/Home/End/Tab/`]`/`[` but has no `tea.KeyEnter` case; Enter falls through to `viewport.Update(msg)` (a silent no-op for viewport navigation), so the user has to press Esc to dismiss and then Enter on the highlighted session to do something the affordance suggests should be a single keystroke.
-
-The current behaviour matches the existing spec, so this is a spec amendment rather than a bug fix. `session-scrollback-preview/specification.md:60-72` lists preview's owned keymap as `]`, `[`, `Tab`, `Esc`, and the keymap-policy paragraph explicitly says "Everything else either passes through to the embedded bubbles/viewport (scroll keys) or is unbound/no-op". The user's mental model — that Enter attaches — is reinforced by spec line 17 ("Attach. `Enter` continues to attach as today (unchanged).") which reads that way in isolation, even though in surrounding context it is scoped to Sessions-page behaviour, not preview. Worth pinning down through discussion before implementing.
-
-Threads to draw out in discussion:
-
-- Does Enter attach to the **session** (matching the "preview is per-session" framing) or to the **focused pane** (Tab/`]`/`[` make pane focus a real concept in preview — does it carry over to the attach action)?
-- Should the transition be instantaneous, or two beats (dismiss then attach) with a perceptible state change?
-- What is the behaviour when the preview is mid-load and the placeholder is showing — still attach, or block until content resolves so the user has confirmed what they are attaching to?
-- What is the behaviour when the filter is committed and the list is in an unusual state (zero matches, etc.) — same as Sessions-page Enter, or no-op?
-- If we lift Enter from the "everything else is no-op" rule, where does the line sit for other keys with obvious analogues (e.g. `r` to rename in place, `k` to kill from preview)? Defining the line once is cheaper than re-litigating per key.
-
-Surfaced from a user reporting that pressing Enter while previewing did not attach as they expected.
+L1:a80f3874:NbeBUasmsQaob5fWi3FeW3C9AHTiI1fNaZ62H03bX3ovpz0Rd2763INkAXUR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MCUU7NslJBJ2lfEHvGJx4WTlc3ziAtqwngI1k5CcwWXjD_YjkWsmN7A3UOUo8msMlCtJhZsRwiPRihoUh2GUYfMBixUtf84VUjZG0MhWrO87ONmdbi-n5DeDrRQRwK_IU69wF-9poTRolGZTvQfEoeOAqbfPGc-k8pac_iN9lFZf_6Zi0x4GjMxWuy2ZgPpVmK4Sm4xIVqev6TN9ViA2aSBOtdF_07eicbw_KA-V3tYRMLbBMzueoP8BN6v2Mupoo6j56crRBclVpqoFZzoiC1vmiGlQpQxa-72ePfMr773fa8K9zLUE22UdZ3E4ONz_jV7lT3PAuLigdQs5V29_oXaRc-dedQWAX_nBgjcmaMANYG8s-F5mCAJ64NBODonFkTgaL8q32miPdrPFv8Oa6Z6O2z1A2ir-yRL0fNmuUpVe8StiOic6S3ERdMsEG9pnaN15Px1FAJa106Fv_99rDcWT_GEFIud1CHfwwKcO7hoSMAkZkGUsURnaBMBUg9ZEX4yZNpfSLtmZEkdIO8hIzVOvxkhppNIhFvw0AauxFpJHxoE3ujfnpX8FxXS6iQ1sBt35lwE7hZjsB5ANWhebFzLfwzfkYU74zF3ExaBt6HMgXradwRydVW_tL83MIVZEzOTvjrFIOjiYl4ZsY3Q61YomgIlc6oBCTXfPmC7Kpg0XC2qqMpWVA61lpiBX5ThFzxHPo6pwpzND5AM1uBmDiLJouPdSewP7-znF
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WTBDcRCkGYF-l__ybYMS5ihzhInpKFqeTbmOCnoFnT73V58sHLNAYTz00fz3YH0aB6HnSf1hzUYPQchJbDyqtVlPEtQexVwPADyJUKEtNv3hyrQxS8jpqX5afW8x2fwTov7TZeZAE1Cd6HHprMd5-npwjXwZdT2JbDZC4Z8ejoAHr53J61FPQBeg6sWJ83cNA_geJyxKNoIS8ZzFwJt5WBxaV1qEkt6o0TcKYos1tuUg4F2PDirmb8dvyHwQ4T9sisE1v5kCSvymotutYPhSdRU6lv8VD_mLKUKAmZP6VrfiRcubCot96M2EqzeFaUcWU6kURhY7OybzbNrYozJKaarjWR47jyi437_JKn3RVH_s7dUUrmvcb589NHeRNbWfBf962YGQHZ6qMba51IYd2-jmyZ1tKnfU214CWM0NygbsOxxNY44J4isjEVU-xBiesUNFxWPNn9mi5kc9vSDAYovOErjKi53pHU5-zs0bqMMrB0PvkxOM9ffAKL17SfM2ALi7oJnUuI-iMMRmiZsulb1eXk5KrxkNyw2zxAckYKNabvHJ0co_bHECAvkyjERzzQDMYCwQhxDIUOBrHbIjkKmvo-GhKcqG0MS-ATOAug4Jkqtgqk9D9gyYiOxHV40W6UPLMbeeHGuqzPagR09YLFitSRUabne_9DH_W6BPKEP0zJzlOnRh39MTSmAtf2I6EsYDNHUQr0YJkBq1UFkFF4XhLYgYTxGVfhu5wXKdPRm8B2Lavh3l1it88raztkAF_WPjqxgsqZwD8YdYh8VdpcRTMkaOm9lK-iTC_FzLS_sXAsvi4xpGJ85_8mLP8uMwLq56h43fIAixLYDfWJ_7G3gN1JRCG0MnKS9fP8-8cqpgAcSfHiJ-t0JIaIenELTQdXscbqhDNG5O5e0iya0OADeTzgI3j-Gh69vnLw5A5d7Z4g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DPamOJrxM4cUEaB24gqLT6F9JyhjWn_QBtEYDVXpobJFfv0h1GPi7mO779LH3wrfk4k
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6vsWWsHLZMOIpE7OgynYr48RzhIIb67bQ4mRroUDiJDDDgE0qGzps9SrwOXgHro0nlUcLnaL62dpLY3uuMGEeIzEV0RQDdzvSTsU7HoJXf_2Er-P8BKf8SNAWF5hNIQV6LlQzWkLVbjuu5j_uzfnV6gSCHEAZ3ZcP2I16az0bM4jimL9D_hcDuAwVyw4VzyxAbmTzDvFpl4jpx1lRVxA3J-TbQYEAPZNjtqWcbld2GU7AWtDDjbWJSjjVYD-bnjGqmrOTQsvXP0SN1Y7aJQPqRmhjLeKPt1gf9JruAzbxHReDTaE-iY
+L1:a80f3874:skGmLj1DAgmlY1CuryPyiql0TyVUQ-fatMDCfczIFda5bpuDGomYi7JuGQnPVu8WtlmhTggvSAlYOszY3685rB2SeEeJ4vr5UKZkbx5EtkpiNBG_dyoEE07WslssYK8P-djWV-tz1dZwcmPumcMjd4qsa75nx9O3vVz2E48
+L1:a80f3874:0hMyvc8qiWJCjM14IpZqm6E3aUlvfB77kLin0tV7ZYVIwz8arGczXnnF0Pj4CHxlKCayBuseylg-cYgdUdnKo_pGUsBIaex4NsXTmE18_2G78hCZ8DO2eC2Gv8ceQ0sfIYU2fTnsRJ7AI-3CDJhb4HzTcbAwqNL1JmWPrW0pgb9fAwuO1ee4lNFlsjyy1_tQP_GHUPH0y3CQu5GvN9B2p7lePaxh1_CaGFef52Oh_ZoUrG6JcXa1F3cWr_X-H96OvP315FjOScxrEtc
+L1:a80f3874:9EXnynG-M3jfsJGView-qVqCM-hbJCK-zk284LweevvDirfN8dzBA-nly-C9JvJ4LT6xVfyNERTJ1vD2N0X7y4LrLhC3YtS-bQuTkVPzLER3VMJdXboRFh_jhtP6luwx3xjmXm_bTmM84GLmipMhf2DCZyHIrSAnZq26mb1neQFQfIF9jdrKoyg1amW_B4hwn7aK9fEa67PhbB64ikmsrlpId0OKJaJH
+L1:a80f3874:Igp2X3HIfoEmeh8gy0x70rc9GwLQPkzBPb8fn5Xm2qoKhpH2MCYDYjUEpGLDwwF0tg4qqy9fPgXL6qjA0Q2UPT2JFlvQlEsc1pf0swqm6NPmR7w1kZR203ytgcWi_mcvrS6PanEwHcubFWyFrFM08D8p3JqzqtgNzha1_0E_2O6Rh6iHdJ2qbtpt6IC7cRZtsCcMQVx8sPI2wuRbliE3holgcRE4IdaUwcU4w11BLwpJ5DNzy7Ph28trf9a4xeDT74EXb5uH-N3M7NOhY9lsxDmZJoMZC_OtpTxgISb-IqOgSnsE1Z2iEECNJrO4tq80veTdtd6lY6nmqgQw_pgjEXU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZxGb_OsLSvsYDQ-g4kvgI2v5SrieSrmR361bV17ksL-kHKAV5GtKPzqSZ2DbWUo4Rjt9dv2OT6W8YDYgjsdLXdluuwhW28lnm-fmakjUVM6grTjQjtH3uP3KP5jAKl3AhxF9HiROxlSeSQkGRT3i_8oNVto

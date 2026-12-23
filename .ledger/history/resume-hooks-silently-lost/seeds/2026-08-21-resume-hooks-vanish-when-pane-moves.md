@@ -1,39 +1,39 @@
-# Resume hooks vanish when a pane moves
-
-Registered per-pane resume hooks disappear from `hooks.json` on their own, with no user
-action and no error. The symptom surfaces after a reboot: a restored pane comes back to a
-bare shell instead of resuming its Claude session, and the entry that would have driven it
-is simply absent from the file. Nothing in the logs at the production INFO level names what
-was removed — the only trace is `hooks: clean-stale op=clean-stale entries=1`, which gives a
-count and no key.
-
-Observed live on 2026-08-21 with two panes, both running Claude, both with no hook:
-
-- `agentic-workflows-refactor-wt` (`OCCvED:1.1`) — hook registered 2026-08-16T22:17:55 under
-  key `OCCvED:1.2`, pruned by the daemon at 22:22:16, about four minutes later.
-- `dex` window 2 (`d5H0DK:2.1`) — hook registered 2026-08-20T22:48:07 under key `d5H0DK:1.2`,
-  pruned on 2026-08-21.
-
-In both cases the hook was registered correctly, with the right command and the right session
-id, and the pane is still alive. What changed is the pane's position. The hook key bakes
-`window.pane` coordinates at registration time and nothing re-keys the entry when the pane
-moves, so the key stops addressing its own pane. The daemon's stale sweep then removes it —
-correctly by its own rule, since no live pane answers to that key.
-
-The coordinates move under ordinary use. tmux derives `pane_index` from layout position, so
-closing a sibling pane renumbers the survivor; this install also runs `renumber-windows on`,
-so closing a window renumbers later windows; `break-pane` and `move-pane` change both halves.
-Reproduced in an isolated `-L` socket: a pane holding a stamped marker went `t:1.2` → `t:2.1`
-→ `t:1.1` across a break-pane and a window kill, three distinct keys for one unchanged pane.
-
-Impact is silent loss of session continuity across reboots, proportional to how much the user
-rearranges panes. Scrollback still restores, so the pane looks healthy — only the auto-resume
-is gone, and it's invisible until the reboot that needed it. `portal doctor` reports all
-checks green throughout, including `stale hooks: no stale hooks`.
-
-Relevant files: `internal/tmux/tmux.go` (`HookKeyFormat`, `HookKey`, `ListAllPaneHookKeys`),
-`internal/hooks/store.go` (`StaleKeys`, `CleanStale`), `internal/state/capture.go`
-(`captureFormat`), `internal/restore/session.go`, `cmd/hooks.go`.
-
-Distinct from the known subagent-SessionEnd clobber and from the degenerate `:.` key issue —
-those are separate failure modes on the registration side.
+L1:a80f3874:G9i6l3OZVwndsxURCOFl_IHdBMRyTTj9VkwRr8aCfeaCci5QrN4HBscJ1zTlErNRPprq8enSsw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rzxpIf_W_9iEb9t5JnV42FM4rB0gBv3Cu-T14P-ttSJ4-Gcn4tbekvOAdoQrML3u4L0Muh1uP3NSNozfKGp4mXvn9jIYV3ZAXZhmJfErvoAa9wR9aUetE47ATKz4Q3Wm0d14HgHg7g
+L1:a80f3874:Xrd2Bt5MsXJktZSSAxIm3vhz2KdbN4MdaacyAulHSvUdqV1I2NUXtFXVG7nkezz4ziDu9vkaiKHn2FSKJ_J5xayAPE7ISuGmvW1c1obgsoVBkJziWgaYC1mXtZE3lLnEn-y-qGIVNRT6
+L1:a80f3874:rk2KMXlJDz2UyugEQR4RElsIly6B-GM_TYPl9qNWemFHOJIV0x5Jvt44TL5ytGJBBhz0uuBcpfA-eRDCPHsLKSoya0kl8LzNEvD3zcM6mP2ZZ7Cd7yGmvSBnS6tTODNzbPWcAnJHHE6yng
+L1:a80f3874:DXexeM6jK9zqvaFrNDsMtnXsOR_Q9Fd884tWLlEv3VY9rJVVlTLOmZqPixudxwZUbRCEyuaT1M6lVPFkHDqLaHvu0zdyaR4kUglxd8aeQ4WyExcvvfgvP7uaelFTi4VqXFGgKkAiOpbCs0E
+L1:a80f3874:Ztirhmbsk0yJX5W4M2t0dotfI7r_ddI5LdlefPR0LzXKM9zOK6fC-xXZnQHNlMb0q5X_x4QyFOj0eDvDPtw_rmLp_sHScyoUuDvFx2km8_MmZ_XEOxYv_zwIi4tuR7IrNPYx5O6BfO_1KSwCEVM
+L1:a80f3874:Y5AK7uYUedD9_OYFjqFg8Q_fvfwTML4CjPrwkWXcdAfb
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7DrhM81_R1cqPLnzEWo98Ak94i70q2u6oVhEx_fva83SIrBnQcLArth1Us9Ju8CciVobOkzjCbif39SbZm4IB5yVlVSLbGDRsZHpD-am8vMjbo6797VeZKHAUGSLid32ueYp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:68slIKViVekLxiFAhkPgCXMc4H9ZOvJoRL8Ikko_pODW6sHgedE2dWAFKFCTM7AsutFhde9iwP-khwEibs_BBA7CvaS63Y3agFvDbB04iZ0BqA9A_2dFP5Nj0X54gPaMNbpT0WsPLu2KHYTSPKk
+L1:a80f3874:2gnhUlfuFtu4vgkmP9kUuwCpVd1eevM_5oOSv87FH4P3H7Hm_7zoXF4AnbPkVszcEE3gpRqw57ZX1_-mW0rRGJ6U07IheSmspXeIffbtXc-_lfoaOPPU3hKBS3vFbZ4
+L1:a80f3874:NbzJtyur-ugDBvaIOxoNgCTi_wloLP3845bFz9fUAaRKfjNR91zO_j2EjtJRasZW6JXmMSqfMmBlX7VLrO60LOYBrPH2HyZe7Gwp2IO57YurWElQKvlO9GiIChiLjojqe72Cpxcy2YMtG6HLjksZ
+L1:a80f3874:QeKXIUHf_y_mr2AzLSoMFgR0eKZOSNG1QZL2ZRPE8WuVgbd1v-Mk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7dR9r3M3L1cAVMbkMtee8mUAvlphxZNF5hpCUhWMUs3V5pcQkLpfjZnAQ2DK4v28LgrNYQRgBhoZxKm9sLVGBoIbaMFNthS5NBippm6eHEoOu7FAV9lEXeU5L2qQ3ttLWDvU3UD1R6YA_CL7Kg
+L1:a80f3874:W00WbHMDwRs55VqOMWD0WqOKP2N5invH0i5PMznc2tW-a1oImTXQ80p9kb2h-x7G5lACQs9LkZni__KQW2SSqk8m3WsSMs0WtE6Pe2roaeWk5sLxFx-44iLIEf80BVetydaPBzTy7xA
+L1:a80f3874:KO8iKbK6qXXOYFFtzVvl15NyeK8AZGuFG2pJR2D2nwjEz4u0xep7QRYV3c-Pwq9DiaEllYcAwJb3LruLu2ysA4R9Dop9RcUGfxfqj42q1KzQZkeuCXNHUXUo_qLh2pXI2DuD4-45YpdVPA
+L1:a80f3874:41Y_WJMOczo_u5bvsVuedmaDcv2kpwXkIBVbnZdtduOo-9hO_iDhfUl4ZqFM5jEnmYPCJ-5WkNze7X1DcfEAZKjrK-whnDP8zYw7tMTtlrW95fVRXdcdS2n0hhi2uqMkV7HRz1RzwJU6G9Y7AA
+L1:a80f3874:ro3couO-opUd--Q1qktcJRNRFhCXp8eAXd_ygw7gXPI82szKmwOI35ey3446q-EB68HBxMuJhQw5QQ8UQxa9GBtuMQL6-D0SwHsVtFw7vOG3Kg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Utf8A3gP91mMC3YM8rpXGA47xxeOqsi7Pe6gicYlr4oQpjLcRvvKCUbmi55PgcfRSZuWY8thPoFj7XWdiAopcaLKyagU680tShRelc0XUl8XMefesUjXqQNla7_LhtTkQO90tSaYncsCzN0
+L1:a80f3874:7UhBolaL8WfM17Q--W8SiTdLMThpWhZDHC6k_jbDpE6UlEOGdJ49ztCztYi-yOeSbwVkR_FeJuaxibhExtyNnf74kGQNOXb6Vd_-r8yqJODdyBYsOOJEk_D7i-jf80a7lFlboo-H_6XYGHmH
+L1:a80f3874:Yj7T4qtlgZazCcyblUIAzmkD0sVeJEKgBlIso6wT-p-cF81FWP1rfnsyaSDcGaSQuUHWxx8iMot_Cbsn4Jo0Ee4U6RpfdrzE1pd82gKzbOB3t7Ur4OmbJLWqgJf82_H4XH5u3ud6BNdaZCgkgQ
+L1:a80f3874:jxySbGC7KyYDWRMqzdQ5W7kWUswe5jIf01sfFiWPRyydB2aakMQjmkLufdxem-m-QSJi5IfSFdMOmyRMxp0U94PO3abcA3YSItm9ZUEntQnC3rg2BaKbs3GjJNx1J4XfjAWMUoTJax-xU1wcnGhi
+L1:a80f3874:3KBqWtPMWqNzKOp0Rcj6KGHrHqVooqktd0rDIA5UwsFi7S3mEvfUjKTdeqzzwS3icxhA1WuoBeZo92Av214T4inBjfJKv60n48EdPz8l5Cb12H8MoJ8eNnJLdETIGnRKcx_a6_wj00leMLo2E8M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:K0LuYLYRK9TbYYueIBm3xyBrK6utvT6TSb49lmFADAbQTJG5a60VrwbslJg6zknwhH9thRZn6ryj9BrebQMexBDS-CDBSFKIa3OhstHEApvlGrPqAkoTulV-HVAmMASaphargo5ClndWHgy42w
+L1:a80f3874:kFyebXmSN83KWA939YoHPJA9qsjd3gmu1S5srTSixeh9_bBQ23Bj7I1L3ESBqOl8ndE0vz5xdTeBTm4CTRUIcWdkmGe_1YcR6YzroR-P65Sa418e5kuh8lzK_hW9XlzN-ym-aAhO8i5G7gY22moC
+L1:a80f3874:heC-ltD0AzgmgzAQi7N5uIh7MyVcBH7h26TLKJ1ZJKCiVkFp57mgdKhg5Wrl8dOJCLcJrsNjbS3UJvugdgzRW3xFmJwGS-m9L1q1r7hbxWqZFhVrQqji0nH6hdrJyglDQjAF6_XA5YQ
+L1:a80f3874:-OpRxcuPDMJk0sn87OqWohv1iJgG4k5oJKRCsrwStoBEYLmSjNaRgSYZN1_9P5cx2LtkND5CI7tdVDA6TPTktRfdlNZZ5PW8qyzB3Qg6y2H2
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wDhl-lho1qarFZpPaJfWUuvjSdxyr-kBJ1hqforiJ81CIgVwWX2vbjAGbWU4SAMFbO5kTK4YEt3OSh8ZNkDtwdfB45hE21nwCLTnjcpl_iD3_iq2SnlJzknFlan4fbkaW7cF9wB87XGYBPrL
+L1:a80f3874:HOXppi2tAl99vwu27MdckAX0m5r7_vUHzeQ1WherE1_qPz2DXCtlBTxmJn1LeO6KEo66uM6DZ6gsu4_VodNzJTglHev36I-T_CHmc7T40yWFDfkn7C_qjIztZtt7K3RR1DU
+L1:a80f3874:aq1pYPM3zrdZjRqT-d5_mZy6awjZVIEd48M6UdwvOhtBRcMjFxOTP9o8r6ZX10xOADvx-BiKRF9VlFEj_vFxA2yvkGShp22UHru1rscAa-Xy
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lMkM4lwYxMOMfVkRf2I0ZJVfxsYe_77_C_t0QDPX9z26U7JRqiOIwEurzJKd0puTHUMT-rV2-b0n4yuME2TAyMJJFHQowCmLMVWadJC0quXHpW6RjLKCC9aj1zOytmMELMSANcQigJM-guWpvd0
+L1:a80f3874:0XF2e8V8TALbQyJ_eN4hyj--jFAxDV-ZrE6xb3C4M8Ta337QX2FraFTziOV_wvX3nwP-snurnpjWegrfTudVtTEvYathgXXXCkU

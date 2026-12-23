@@ -1,155 +1,155 @@
-## Investigation
-
-## Investigation: Config Dir Wrong Path Macos
-
-### Symptoms
-
-#### Problem Description
-
-**Expected behavior:**
-Config files (projects.json, aliases, hooks.json) should be stored at `~/.config/portal/` following XDG conventions, as documented in the specification, README, and CLAUDE.md.
-
-**Actual behavior:**
-On macOS, `os.UserConfigDir()` returns `~/Library/Application Support` instead of `~/.config`, so config files are silently written to `~/Library/Application Support/portal/`.
-
-#### Manifestation
-
-- Config files appear at `~/Library/Application Support/portal/` instead of `~/.config/portal/`
-- Users/tooling checking `~/.config/portal/` find nothing
-- No error messages — the bug is silent
-- All functionality works correctly at the wrong path
-
-#### Reproduction Steps
-
-1. Run Portal on macOS (any command that reads/writes config)
-2. Check `~/.config/portal/` — directory does not exist
-3. Check `~/Library/Application Support/portal/` — config files are there
-
-**Reproducibility:** Always (on macOS)
-
-#### Environment
-
-- **Affected environments:** macOS only (Linux works correctly)
-- **Platform:** macOS — `os.UserConfigDir()` returns `~/Library/Application Support`
-- **User conditions:** All macOS users
-
-#### Impact
-
-- **Severity:** Medium
-- **Scope:** All macOS users
-- **Business impact:** Documentation/tooling mismatch; real user data exists at the wrong path requiring migration
-
-#### References
-
-- `cmd/config.go` — `configFilePath` function using `os.UserConfigDir()`
-- `cmd/config_test.go`
-- Specification at `.workflows/v1/specification/portal/specification.md`
-- `README.md`
-
----
-
-### Analysis
-
-#### Initial Hypotheses
-
-`os.UserConfigDir()` follows platform conventions — on macOS that's `~/Library/Application Support`, not `~/.config`. The project intends XDG-style paths on all platforms.
-
-#### Code Trace
-
-**Entry point:** `cmd/config.go:12` — `configFilePath(envVar, filename string)`
-
-**Execution path:**
-1. `cmd/config.go:13` — checks env var override first (e.g. `PORTAL_PROJECTS_FILE`)
-2. `cmd/config.go:17` — falls back to `os.UserConfigDir()` which returns `~/Library/Application Support` on macOS
-3. `cmd/config.go:22` — joins with `portal/<filename>`
-
-**Three callers, all in `cmd` package:**
-- `cmd/alias.go:102` — `configFilePath("PORTAL_ALIASES_FILE", "aliases")`
-- `cmd/clean.go:113` — `configFilePath("PORTAL_PROJECTS_FILE", "projects.json")`
-- `cmd/hooks.go:130` — `configFilePath("PORTAL_HOOKS_FILE", "hooks.json")`
-
-**Key files involved:**
-- `cmd/config.go` — the single function that determines the base config directory
-- `cmd/config_test.go` — tests use `os.UserConfigDir()` itself as the expected value, so they pass on macOS (wrong path but consistent)
-
-**Env var overrides** (`PORTAL_PROJECTS_FILE`, `PORTAL_ALIASES_FILE`, `PORTAL_HOOKS_FILE`) are used exclusively in tests to redirect config to temp dirs. They take precedence over `configFilePath`'s directory logic, so they are unaffected by this bug.
-
-#### Root Cause
-
-`configFilePath` uses `os.UserConfigDir()` as the base directory. On macOS, Go's `os.UserConfigDir()` returns `~/Library/Application Support` (the Apple-native path), not `~/.config` (the XDG path). The project's documented convention is `~/.config/portal/`.
-
-**Why this happens:** Go's stdlib follows platform conventions. The project chose XDG conventions cross-platform but used a platform-aware stdlib function.
-
-#### Contributing Factors
-
-- Go's `os.UserConfigDir()` is the "correct" stdlib call for platform-native config, but the project wants XDG-style paths
-- No `XDG_CONFIG_HOME` handling exists anywhere in the codebase
-- The function works correctly — it just resolves to the wrong directory for this project's conventions
-
-#### Why It Wasn't Caught
-
-- `cmd/config_test.go` tests compare against `os.UserConfigDir()` — the same function that's wrong. Tests pass because they verify consistency with the stdlib, not against the documented path.
-- The bug is silent — all config operations succeed at the wrong path
-- Development and testing happen on macOS where the bug is always present, so the "wrong" path became normal
-
-#### Blast Radius
-
-**Directly affected:**
-- `cmd/config.go` — needs to hardcode `~/.config` instead of using `os.UserConfigDir()`
-- `cmd/config_test.go` — tests need to verify against `~/.config`, not `os.UserConfigDir()`
-- All three config files: `projects.json`, `aliases`, `hooks.json`
-
-**Documentation references (say `~/.config/portal/` correctly, but code disagrees):**
-- `CLAUDE.md` — three references
-- `README.md` — config section
-- Specification at `.workflows/v1/specification/portal/specification.md`
-
-**Migration concern:**
-- Existing macOS users have real data at `~/Library/Application Support/portal/`
-- Fix must migrate files from old path to new path on first run
-
----
-
-### Fix Direction
-
-#### Chosen Approach
-
-Replace `os.UserConfigDir()` with XDG-compliant logic: check `XDG_CONFIG_HOME` first, fall back to `~/.config`. Add a one-shot migration that moves files from `~/Library/Application Support/portal/` to `~/.config/portal/` on macOS.
-
-**Deciding factor:** Fixes macOS while preserving Linux `XDG_CONFIG_HOME` support. Avoids regressing existing Linux users who have a custom `XDG_CONFIG_HOME`.
-
-#### Options Explored
-
-**Option A: Hardcode `~/.config` via `os.UserHomeDir()` + `/.config`**
-Simple, matches docs. However, would regress Linux behavior — `os.UserConfigDir()` currently respects `XDG_CONFIG_HOME` on Linux. Not recommended.
-
-**Option B: Check `XDG_CONFIG_HOME` first, fall back to `~/.config`** (recommended)
-Fixes macOS, preserves Linux `XDG_CONFIG_HOME` support. Slightly more code but avoids a regression.
-
-**Option C: Keep `os.UserConfigDir()` on macOS, update docs**
-Would mean accepting Apple-native paths. Rejected — the project has explicitly chosen XDG conventions and users/tooling expect `~/.config/portal/`.
-
-#### Discussion
-
-Straightforward bug with a clear fix. Synthesis validation caught two important gaps: env var overrides are user-facing (not test-only), and the naive fix would regress Linux XDG_CONFIG_HOME support. Option B (check XDG_CONFIG_HOME, fall back to ~/.config) was agreed as the right approach. Migration on macOS is necessary since real user data exists at the old path.
-
-#### Testing Recommendations
-
-- Test `configFilePath` returns `~/.config/portal/<file>` (not `os.UserConfigDir()`)
-- Test migration moves files from old macOS path to new path
-- Test migration is a no-op when files already at correct path
-- Test migration handles partial state (some files at old path, some at new)
-- Test env var overrides still take precedence over both old and new paths
-
-#### Risk Assessment
-
-- **Fix complexity:** Low — single function change + migration logic
-- **Regression risk:** Low — migration preserves existing data; env var overrides bypass the changed code entirely
-- **Recommended approach:** Regular release
-
----
-
-### Notes
-
-- The env var overrides (`PORTAL_PROJECTS_FILE`, etc.) are documented as user-facing in the README, not test-only. They bypass the config directory logic entirely and are unaffected by this fix.
-- On Linux, `os.UserConfigDir()` already respects `XDG_CONFIG_HOME`. A naive fix that hardcodes `~/.config` would regress this. The fix should check `XDG_CONFIG_HOME` first, then fall back to `~/.config` — this preserves Linux behavior and fixes macOS.
+L1:a80f3874:mTHjdQn_myPUAXhAkv98RzZTNIlYqlRz4tLJP117A1E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iFHw1TZQkKuJNz_PKRbk0dG2sMTRcQpCQbzhwV2JJ_A1QwtAm1FpMl7VRPfArJyHiaYRpFiKOXqI9labmA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MCQoILhGKdRt56R7k5MzKGoEUaFeVFFBUjoOKg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:meYk7aO0ciZTXCBtjQxeHD0CkYeHTjtOwQ3Iu-TMZxqPjV3Mkn8NqQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oIFGEXV0u7XmgclcpdPJl6ZQW1wxDVDaRNm1bDVXfn_TWBnWlNs
+L1:a80f3874:R4Q2ra-lp7p3ZmmdwAGZQkmm-JuHo546qG7oaZDuYepqbj5su65FgSNyfsEQ8eLfrci5oTe8kHAowfPs9A6gdfyFzKPygL0zWlzeLWm-OSYR7zZV1eHWNKGuxUOM0au2vuvwh9NOi4P1px656yvkobiqzusZsFWOKx0UO-S7qTpWT3vXg7SyMhSBljYucUMhy25XGH04htbjtMi4I15x8d20cc0TEe3MAcwj2reUflwLTUUP77TDk7EirgsYM6M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VAHa3U2jemQcyjacBFxHNuWcucy9KO4WpcCk14xdhZbBaTJ8
+L1:a80f3874:AnhxJgzDDj_srlY5Nawm_iB48LzTeB6_h-FuHegFZDwwOy04YMoMoMSIIB9hWLs3Oj5IZkqvCZxgIKD1RDqhm3E4y7oaJKwUeRdWQlJJ6yvfXDRs0lk0ZNyramFWT-xhg8pE2eql-CpgRp9ebmLbXtt4fTjasqF8xG1o3rLeXDGN_o_UxLgOoWQ6ycekfTYGHoHYKuguiED4CISr3WnG2q1TVgazc1e9d8DeBE4lrVPLQ-B9BiB_U-A-ZC_a0JI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0qK-YHrSEUzZmO2N8B3l7oLnn7eL0lTYke407kmIG8ZJDA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mF8On1QHnbn4bHzyHKrP9L51RYgf76EQY_R1Du9NUViB9BlqVQXEaAdsUAkAFmD_295Q-SbQ8QJiBZgJRO6y5FS269R_yC0VgI_P6tsYIbcnJLNcnFYbKCDenbc-xObHNEdGr1kMnTYW0B1url5E
+L1:a80f3874:cfi8mUc_ZRNjc6QYInua961WnzXBCyIvnAGpr9V8mwUFwlGiAYw4GtWbzGNf5G96dJ_p3uZmJCZEVnAq0hVhCof88O-X653YUg
+L1:a80f3874:-19ulC5DSkJBtvojVUgosBknEAhBZSaZauRNOEGas9trQFs0ftVN4EuE2-zxAeiCm0WUJyEVz47y
+L1:a80f3874:qeFNwjtvoRPWsH3eAj6_uuLDrAc2VMOTnpguFvOf5zQGuQhXfwquLUGlBx4XHPXpuH8JKxjlzubddtqbb5HBS-9dkgRF
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JPjjg3FUqJ3CmrkVOVuMdRVWxjECtRDPu3J0kzJY8vSHcgnm4piY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_i45HhTUzLQsDZmu5fNBz1LrWeIXxFKISf_wjFX8VbKvY6XxFImdouWorHJ0XoesZw6IQewM3_-mqrSlDbuVXCyuzznK2KgN_5p_0fk
+L1:a80f3874:aJkomGOYaSmn4G9WQ-fEkeTzm0tg0BFRfFTJg2E4qrz1od503CAiUhJPjnoQ2OBkc-V5PkhKwJkRv06Z_DHyEpazMHudljkQew
+L1:a80f3874:OZpBvfoPK603Qh9khN6G8A9IVPUdSvwc0WUMTcM7jLnxuZKo4m4u7zPvIoDbtFYDegJaNwznPlUu5Rn1UhLrspQO4ZA26e71nPv9GB2ELGYGwLK_RrvbpzDc2Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2eYUSKb39BU4_ZWjm1RgLdQsnJkcQQqe0tDLvUxRgyutZJgjFB1Z0qpoVYB3uhkPNm1XZkqB
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DzYZzHWkEqeas87KPk6SOmKKh4aZahgespBvdCoaK5g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mNyWfjzQznqSFHWPynvwzmE_wT-ySmPkMO2cBwVCe09Oz-_ovCIjQaU8JpO0FUY1xPIrluXVhr0o_TU8udcH_otp6cZzSOARLZP0Un6NYg
+L1:a80f3874:K5dwoSRyudsaPlD1cTJSvwa1ADVzlrShonV7wHEaBo-72d1z1GPyzLqqLhCOic5TvV91BVeRqdWJCxZ1eda69tIf9T3Ars543EAbNWIYjGgz4aTLtcq_LiGYQspatN-ZEttwnsu7
+L1:a80f3874:RE6DaoRenbmsNK4KcOA3mHYoXuf-7Q8ZCU3BeXKSYg6Yj5qOvRTzyQyX9NjPLGbFlCNNR7fQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Xzha1OEkEBgc3RDib-mXNEAf4GGqnl_BTLX3
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AeyAYPzNxdaR6OmxH7XY4MdXllOuvoIGK-J_UkOQrEWU9kcOCeA
+L1:a80f3874:P6N5U3VqeILB8f-_Pj8CJPDdsCXoTc7oI-cMK3liXJzJ_YLPK-8x1aTvd70
+L1:a80f3874:ewYHucCxc_eZTWszbUKfLNjdMDf3IBnL9jJgFcjxod4PgB4DiLZZYPhgxOQXNWEbOKDeakK1hw6BBRGKog4VnttkeqXeb8SW2EF-v3TqgUrvXQSMev5WlyBWBoGRQwxucfivqet7BWDkP3lzNEMhh9qERK7AjLlzBYoin_zd1N5Iqw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_CPkTLlVEAUe_lJUTMobj9k3KCaihycNQNO6uqH8Ag
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:modDXSpTXIPZGJT48558Z7RMPKj4175sBheUPIRLJMttOS97XQUrH87852XLX221_cpNnGNqbwiIP1luFSAyd9745EFKymZmBBtgN5XBuxfA4pCTr-egQyEH
+L1:a80f3874:1AkjZa4fKa0fZZLqhe6fNxkYFCwrrg1SR0ooOCHYuFSpBiSA2dQ
+L1:a80f3874:mzkt_2rNU3kZgtAxM0dAyu8f41y8cQSYY8jWbolT2eL9MMukS_LRgb-_7ULXzfPNODxvUAtaJuRvIH5iOWVvthafYVHlD1eaC7Ob6Hj53JPjdcSAyzofsw
+L1:a80f3874:T5kd0jaHcsjqf9U2UHBmuBvACwF7wZzrnp1VmZc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wfI4x4JjscTMz4FS8-I8YrQCbwpB1xnMpJtgbw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:P7G0CEUYy09C2-m1eFYc-CRm8X0DeLt7dUn5D7HUPivjuM_VsxZR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-mooralQ7LtTbjbBl9xDpraQFrjI4tm1VPxq6vJBrrJVd4sgJ2y6IZ8sFDZ3sAG6XDf10ZRJomfFE53jILY-2ojrGcliH291k96yDyDZRmKoHX3_nvsBNEFqAdWEFUOQLeINn4H6GSHAyxUk4GQis-4PtL4vQddIMIxlplTNUhGuEErYKG5ynD_qkJZKEemaEywK4rn-m3prB9uHSEjkdiAKt6yxRkvzcp0wW2gZ5xoJx80irj80yipzwPsB
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2LUFJ8y2EVAEby9-Yr4kGCrxasU8YdmmG5YXP6NgXA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:knZCM1AHXP_lWb2nqDJD5Xbkvkqsc6oyhRTSBL5k1Ku0bRyR4aSSQQd6XipSEwrgXk5k_RUr73MxPpiWWvfBAtNspO_0a0IUFxswsn7w_8BXWXgrAAMmdH1eRP3agj-DMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2mKRKkoQoQp9OgFzK3qdKIiLyKiDpvrnTxT72-h2cb65b30
+L1:a80f3874:DVKXaFcIqG002beiifWciwJdUOdhEY_D1LLzuo5BSlsyx-QCC93zyQrJbvZGspt1yZJMz0Yc7s_-ffOKLXE8hVE1KVCvvN6nOF1tqZtFixADmq2HN4DJr6-DVu4BY-dFu0Aj-jE
+L1:a80f3874:tE6DTy3avaMtNwScuwNIplyNuPyYneMsZttWzEVVnhrAYxbiuHZZyWFXnw6vq2XULKkPMgpCSMoWkCkjHTkhjAR3eeec58wGOl12InGLAN1-sC82AmQ3mwYVjzV7npxmfjP8WPImOpUI7s8l5rxPaFZDZ9voNzzqKaiRoxL3vuo_bME
+L1:a80f3874:2Cp4Pp_J7UAKR4e1Akhcto6CFBNoO0DYZVDEq26V3cMpaOmKkQHPRBNI03PLNPjJaj3CBFToGxsx8OiW7oD_EhXsbzY8RJmT
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IB9mJvcb1yklvWx5jm-oFx0Z0XwSRfH7fJ4KxEOxrZgZu0sW-5Qk56Zj0rfEgASXIYXESFyKu-Q
+L1:a80f3874:UXSavnT010SI1lBs_e1x_JqwCBXt7TQzT0Lm8jwFYu90rBeRTGBA0aR8cqAwTXEAwnESD1d0gjjxFGS8zGTkQEasBbb8R15I4NxIYF4PffqPp5eK1RKgPI0OCw
+L1:a80f3874:BbvM3YJUlTPAYR5zRjZDmuOAooXnPTJizVdpgig1PACW_hB7MTDWhAJTrdDS1m7iRuCXCe9JOlW_jVICAe9OQnsAwbBNJ_AaeJiYcMlrvXmiVyOjIr0FzZEywJQFlx_3s68
+L1:a80f3874:z0Iq0K0rXLs_eM1BOvYTa5eYkzcl-i1e3IwI1f57YJpjL58wTN7UEnFjvAjxPJUhWVDMxBx7uHkatVBY2nNry9YvC_ERIci3293LggsnmPMzGV5itwfm75yookU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:V1ZuD2roaJe4UU_qm30RjfD-KgoXRNSDTkVxx2UMQW7bgZ7oqS5E
+L1:a80f3874:aIco2cvRqkbl89AIYNgJD7LnZrR87X3Ub1vaUMizJn90biM9caOO49Lu2ZF09tzXrMCv_9yUHRzUKb_v6Ez_7HdNyjkWTppTBRfHKs0V6vqKHnQsG0y1nm3i-0qjqWCfB56e
+L1:a80f3874:qUbLXpt80KNSPutyeEWS3VsViom4pLrAedh4vanGvpOeXqI938H6DCSfCB3DpYcljDvWl7YEhbkx7ntORej20nfrhb__goVgsSpyE_LcWTqI5MPEFRea9LU7dR9Ha-gUz56T_iPLSjZyh4gezLGD8DBea1E7UtcstUXQ_dQunQqicIbaKVTMfPpyiFvRbKrmo6Pq-HC6pdiG
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cDos1sEuvT3nVAY_oY3KFMA3OAXn6gGSFvvbsIxtY04pTuWclaSIaMYPBgtLhVYE9c6toGH6dPdYaxrr-iKIzUdtn0QPM3ZK-EIn95nsxojdVHqTjIRYs7otdTmWrkVP0R1-4oUz_03BognA4FxFuexESh8VinTxQupQNWDUCM61qMYtLgckb301_uMAsfFU9EwZjztHA9axEcqG6m2bNTWKuZr2e7H7eTg3z-WpR8BYPWV40Wj4pO-NB2oEnaZvY8TgPcymCgrSkkAYQVmWMKw1l9ZCahaIJBG08QYfOIj7nI1_T_agDQ92Qlf0ZHnMASwb384Ygzxmzabh6qC8xvCL8p18sdQLVMEe
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xR5Tc_CPF0yRNYqTCypkW7q03HU43XzsYBXIZI19pQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5J_kj5La0-1S8UYX-xkNzH9bmBp68FEHn4GpqYlwJBCkV83v1_zQsIY-CGR6QYBqpwUdxQoxoB-jeEvlFqI1RQ8Fk6UBD4JkzSnEMhrLCRY3Bz_osEtKBRlCGgfRw6BDTfx-QKheguwKtYTNQ47wQH2zAjrXGMadAACaW2A0AtNBmFRIR_6LccYDzrV8Yva-OiYKXKLDd_v8cONTqfjvlIkXiBiMLlRf-tpqNc3W1Srdp9yYZ0glMYyAaTq78TEYgTMY9K04ZQWLT3dpjiX5rZaGoG0EmBGIQTuGPMOkErY4UzT8OEj-PL0LDabsOUSTiap-i8DnlyfuaTv7GTccoLYufCu_RRv8pYsiVbib7TGBfg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-u9yJ81CLsYnu6HEdDuDMpQmCCS3xFmP8tBujQVdjjUGd5ZB-5ssgra52YZoaFFgYjEJx0hAlaz8YuEpb9OoEjNwpsfTfa0XtyWt_mdEIQ0SMp2yO3vZ-nI2uasWpNMAn116xhEZdZ4Fh2fdO_tr9tyMRxk-UkL5J0Wlfa3Fy0zD0QBHnCiWXdoTHrsXXFli2fA45bxu1Qb1Url7leMHGp30AOBjsu5RV7sT
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gXHb7AiC5yjri7_bBeYk1iVd4xLdjaLX5qb5APKLYoX0hBYlhwkoZ_0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yMYL9wC3ZYWcP_0acab012jpmdtfSd91Bi0Ad6JwofNp6EjLfgRONFbNKrKBIFUG0xjMi1BTSAKUKyXmvIEkAcezSHjJZ5tzZPxg68CndBHEkUCjVXWL9OjJjK0kRDeTIG30u3PBKj2rWYGd_a7VMIRiJpL0oEWm0sb2zhOWGIOqmmGH6y8SwXIE
+L1:a80f3874:_ZP4jBkAeJGIeeR3qX7L4-UcCqEf1m_Yqttt-bKMEUoeJxD7oZh2fubP2DNRGXHB7c1o_Pl5WbljZ5fi41EwwBG-zO-iAab9MhhalMKCBA
+L1:a80f3874:n3kjogQPRWVhe0EbprlJSLgBi6CRBZrRRYjwscgauViyJ3uFQTPy0HzN95eC49GyLuJHutEjAfbwuAn51AyVk5E5h1amCjGL9eTpS4ZvkHuKkMCCP37IJDYjx-mX3p8alUGy74T4SUYwd3eRCTqOY0e0oKIyv5fjuw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CEWwULmXmIYEL1WAoJWTTybSgNIrE8JwPSLUTbi0P1PpOUu_q8IN36Y
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XM_sbfTvUc9vHyBrKSPlluEara5g-fmGe7WuXV3m6fSIW9Ij9_OC-fr_4U7kwyQ36HaF6KBM0c9Qq6DnGsyCehgjTWGItNToVB87jOX1ZoO6TMmOrImUmULF1GUkc8ac_V4eVnPVN4QISjW2fmiUtOBBPePoBtZgTqPzo0cJgeXqZb4tMBeCJ1eN3M1bGRRVPf0PMl15Lxee3kJV0H3Dus9AZw_zoft94TS_69erj46bDp2tMqPDeDxmyJZ86fWyAiD-TfBzBeFhmDMx6STgWOT8
+L1:a80f3874:mRThQbJ3BB3iUCeO1hRpZ7_E7ec3UPeMnD4dLkASAZAIuXdYU3JACdXWnqqTDCFIgK8XbxG0k82LriSyILiwmwy51aX2_COFSO8Y9tdR4orzLNq04lL5
+L1:a80f3874:MlID-ap5vr8Pul1x68qii2TZk86kcq2Z3L03XfkNRVfqk6eA0Cp9XbrDRlxnNKbN0Z5aNbG4erFbhvtZVD21UtQnwj5f9LaSVc7xykj6O6cv0bNdq4zQFy-YT4jHb6n_9rGcKNeI_EQ7ATLOraLXdH4q41W5FjF8-VzGFA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hg1y6IK-KTmzQX2zYa7bhRgC499n8ymGmCtLWAju1tz3
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:esXhI8wlo1WFb3TQ5TS4o45yvLBouOPNoTkvhLevc9MXSQRR-O4
+L1:a80f3874:923KP3GZG9FLz8Zt2KNYZ2YA0qCREtO1unEuNMSyqpdiB1pYtS5pbNILxzD_hNx8voVjW7bjk5nlPWN_fSoGQX-vaMTRYBPn2pKthhUZ9UlTlRWcAuriaqlDZ1J_2qAX4PbBVz8Y4lhX
+L1:a80f3874:QJo31m0zxXAfMLvDxkc4Uql6tlM8n2RSiEiHUhJCC6bERLq38-2oOezxM-X8sTid9MJpMI0EH6qEOm1ee6Lw4tAehm2P6EOQxOAM0GUhehzHrkHbC7rmxOsYcOffQSuwyj25ZIW1EN3EuyhgMA
+L1:a80f3874:NbxnLAah6tiiZjAnNXVWyon16EssLZefOxgvy1VJRqQdHTT6l4dB9RasiMKgjfsi0cuXvg-6A6_MK_JLBuODvX5y9eYqkMIDK9-OGIxL-YtwQQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iwq5SYLq8dwDHX_FdShDrun55tXB-eoyXBF8Ffq9in-AS6HnwYqmecFwM7xjZbmJ6ngr1b07rxDLHfjslGiBTLhgS05os16m4LQ85_-D6cNSItPMug76rb1_xBjQ9Rt3xCh0N2w
+L1:a80f3874:eG83zvaiEFqVHwJzV4aRfzBVCFDi6SuADa7j5NsbC3FET4Suo37U1SKizqsu7StKMSo
+L1:a80f3874:jPtHdG9JcXhFujjpQXqUapXDz1ft9hf9PHIX-j_Mc40Ioddxsr1RBTXho5yeirRl
+L1:a80f3874:mzkt_2rNU3kZgtAxM0dAyu8f41y8cQSYY8jWbolT2eL9MMukS_LRgb-_7ULXzfPNODxvUAtaJuRvIH5iOWVvthafYVHlD1eaC7Ob6Hj53JPjdcSAyzofsw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aWBF5UE-Hn8v2_1eFg1uS0CR5LKzOM-SUahN1dQpObFl937_CFo
+L1:a80f3874:Rnb1dq6DaAc9N46UU4J1OJAq1oHYFnrGlrAS5JyEFhbTivh2q8roWnMp7682hfuWQLP7_ocjGJLRPyFTuAncBBv0X9OACHYl9mVPLfwjTjV93dx_hHx2abDnUibfnyg-
+L1:a80f3874:bCU7S0D2MBTPn2MskPeZUDN5hgF5VpiANKmi4Dc1DuStG0zPV85WONe22s6CcewTe8iVsyB6EeFlCBal5d1cJCIGBjQhg8hrFJaVO7tXfw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aP5_FNW-LT0thtUm-c9E8FGiKDyckoh2UdytwSNGjGb9
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YAwTvpzeiG4Bx5e9OvVTutCvVUBlbAlzd_yRNqHnU7BO-6M-
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hUmnSpw_hyldyOiELRJ7jr3Bbk4lw7LTO_ijb0h3J4blP_jpI4Xey5rA0Ihn_225nfYbiJ-127RG4lfGQdckpInh_3L2nonXyoQl7J688kMOaBkJ6vPOpai1o1JyNyRfefV2BVRPoxw0c5u1RdQyYDCjdEn60CpMUJPw7w-IxaqlIZqbmFysHpbVk3dyr4MGCr99EJWRkn_hPDOgQ_0kd03iPVfZTcC2y5Rn1Xv8ZclBOM-M21_8KKF8WwmIIzGnxMIUu0zK5z0w_2_paGQaXop3H-nAFeHSCAdj5dU1frjv4ZgS37o1wAVS50MVmX6MxKmHkAN4JA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Qma2_DM79X8g9lP9LDIpiQdJU4WAypKrfvUTapA5v1OFQnuJfcsNvhVVc487DhLxcvOk0XfZ4TTpA-6qmpTFvgbEddWqPXpAXHZWID3u_2tCIys3Xzwkq3Weq1qP39xnDrpixSixI5nrGdROomh_K7S4iSKtdMxYLKHbv0bzdVVZkNQIYKBkSW6eurTITjCph0X1HcMLfxwntOXaxG4WYOqqvJMOLAu0HduV6rPS
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Nh-AZuC5se9vQKYiqNn3A6Av7fHR-1M5FUvZ7NEKhvLJ0-6ddw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SLri-Rtl3t_vDPRlLHL35npDO7iDqvIEq8cshbKzNZ0p8MdH6HSi6U5xqUDLmi1X8v35RS8LcRhQQExTvdLgM4_uhVganN91-0l4NCXMFOZu3WWw2MA
+L1:a80f3874:gcRx3N_hHxwi6ZuHSORF39fcHTXWViiwKmkQta2v_NO6Nhgsk5gr2LnmNkp_9Q64HbmY4P-EqJO_3LzO6PeB4cnESJOioxbzVWmMTreaLJH6yvrzSzzKqNzOO6yVZzlS-nBCLI_jfqPejR7gQeToplGCbo-RZZfSte3mwfsEJUkPxxOQNXZCPgHKaNUrbz59T2YMcmVVpUIzKipHC2hIZaHcB6Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9tzYNCz4qg_Y3ye7jmaahYUANrAxnA5TzDg6Bw8Q2yigqMZz4OA6Vnn-zAY5poa-eAmkQkquu9YR4aS8YIs--3_TqAQ4XpsN0V7-CDD00aYLN2qHBL2UWw6EckFFYM1dJMFP
+L1:a80f3874:DQZBh7Fj7fUAIY-YgeO9XGlLxfQvdRat-mRQ3IZd6sz3ahmxCIek4rXefOqpKMIIEcB1h4HJIZUtc7_xffHCM4OFv3PlxeS-lHnv9ROJoka0DGszMkV5JnLxP4X_ub3Z6hTZO5eSGLjiIAMaqKRMV274aw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:LhfI4I0LkQjFaddkpkz44D0j-sWujDvty6OEEhNP5oqF4jwMk9vmpA-iqKvxnIecHIxir9knRzn8aHa57YFDSZrKxDxPLC7ULM7JFio
+L1:a80f3874:vlg6LXm8-zeXlI2oaOMjQOSsb2MnS3TtfSEhWtHwA7w9MuaCNSDTXTHUGWESp2eFMBUQs3Vl0NlpAuOqoul7HpdsJhbYi9rVIDjEsA4huntPWZvg3m9yaksR9ZQwJ4BHyA_cCi2lwX68p_RpK5-wSI0f3om8bHPKEK8SHqQAPXRx4yAelg6-99-A_kWHozxg_XbNS6Ln7z3jE9g--WW4if6H_4F6
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MzavAoZktsEM4SDIVjcDYNIyTdrTq8fVG9cymprsCw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:W0N8DSYm1Dc127DpL-Rg-mFOGUNoseXIfynE9UMxfJiZveMx2DxoCc0vpBeXOUHBW1LlgOH9cFo-f3YUMgxZikktsYffgGZTcGuVrP2R-EZh7_dS6CRxgT8IZxLpubwcq_iXvNycP4TY6I7IksASFDpm4vEjOlZQOJwvTa4pB6jzS6R8Ng6qazOSeH2E6znihmzE5scfhqpZaEJ-hAdf3Qmanc10uml5Yj5HEhv9lOd4qPxFlDU8lA2r3Ic-Sm7YhGaruS93j5CrwU_N0dwX5IEfTnjGpxrAA4X3213Z1MzPtOtVfYWmKUnpXI7b0wAcy58BiX6uU1E0ycPj1TmsGxtz1SHlF4xtjwvWWeaKJ6LhU7SpHoDiijUy97KCmOkf0NL89CNfvrlNO5ORniGS-euNwIRY-wV9UDa4nsGl_vox3jQkTIeWac7meZBmku3NyQhK9pNl1O3adLLqotT6iIJ0m0jZcKlc2Wbl8SA0vizqNxn42UoekWz0EW-7s-A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1YLLZDVsui1VwYvcjIg5GqMDDGlptIPnxVpmmylPmh44k_eMyKXbDqRb7s8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zBBOD-iBWGwgQnLMIhQbh95b30EcSWXkiLNAtZUGOOMej2jVK9fndD9GO_IWI6f4swDZyWvPe7JATSwNe0eqcrjvZwZm1WtIonrw2Ll2PhQ69M26pSwcp2wHQGs3ZbTzw45AlA
+L1:a80f3874:YTp1FhxinbZX44lSyAVQSBLTzFCagukgZnAOWbUhhjLpGKrshysCLk17Rulcw364KlUiOTYX936BavH7KDYKIe-6Cn--n5tzGY9PxA
+L1:a80f3874:5s0VVDL4LEbg8AVeOwzdXYsH1lMkCujcGf25mjluZOwPG4HdrukGTxWJV1mWU8hVTr0vMRUdKtzqW72R1rwkjcRv-2BqTHIAvMy6dn1i
+L1:a80f3874:_g8dXQFzsjOe1_45NqmWbalXVsOwCaJu3hSTWZTOJiS2YK6b7H1M8kFl2_4yoynlWPzZ2OkqfIbQNm7518QbQQEvEJPlL6zkuCBpYmgflEbv1ARSNsEomnlhtn0
+L1:a80f3874:jzdpb9Mg_drmxhOmBuw77JxqSrCoKlcFmfGgxCR2rp227CU6n1ZWQwtFoRK_m_oOM38M6f5ZZpQNqcUl81aJy2xSoTkJrhFI5taOAgs_eh9h08u8hK4MmlvQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4MkHWNaqZTJ1gc6_18En0HYfBUMDV5ex-4GT5_MhXiSTrrxt
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rB5OMBkFlE9L4Bew76oaE_J_U4ZDIZutwKawZ4b39n7br_TEhwvmMfUqBmreRIKl1pJWNr37nPmzIclVF7wOEFi0TrZ5AzBu6mrxYFQjsqWmMgg2GC4
+L1:a80f3874:nuXdNNIJaH3JIFs7SM08n1tsqvBOjpr9HRMrbgcL2Z47XjrAY-JqR4Awnm_A8ClMGgbRUV1adIxQwr1aCww_f16Q9fsVkh8_Rd0mKJdf_hqudZ4XOfq3LSrkDRWs7Qz43dRiiYoqh44eSEjhf920mGaaaorPWx6HmwpLoNe8dooejZ4-
+L1:a80f3874:4M-GgNcevYFnTf-FPySeZNuvbVHGVySn8b7b3h1satbMqCkuOEOMngdA1Fl83O17fyIVlXHWCvNcejw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NXMJ6_HOHrIBylq_4i1Us_VWqwGfSSsu4w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ssCCbnPkJlBpPpuuFNwNkqifuQAMKk2GioJU4LBXofH6B6Q4MZeXAO2fGp1pMVn3fzezCLVeoyX4mVpibbyFEmCGOYnjN0WU3dlhloCRySSCDis2vIayY2SyF1pjRR8NrBMt_usNxF9eO1AXBp58yNS0LrfGjr4FRwl4zq_Jq2vkxYBeC0-SPGv_CFDR37A_K1d1BC9kMQXf3yT5WwzqNe3B2tleNiUH9oKfXdcSkWFoih8EmXIgRTx8GjlsHn04Owvs_j7IQihfX4sk8g11UJjx
+L1:a80f3874:YkAn4aqQyHJtJb2My3O7WhfEC9QckOmKw7BSLQ7bAHr5TtRWcMiy2IylpvXqrrP0K_F-EPG8k95wjBBTHbF3kV5kJDxvF_stN4pzQrNOKdFQ1rdXC-xy15jelkGyelPylGd74QfEwOxGvGhZSCFqEliE9YSJIeFKBKRmN-QaDGxu-njBPp8CvGvG212mWU3kbRBzNBH9spbPMzPkrag7qjZ8PguIwrrV1m-MJwT60qzElTFWamxGFxNY0MFSQuk8JZOLMei-r9OFt2ufJMKyg8VZiDXjbW1b62FRrhmn1adredPB_QZT8w_JmmNQw1UIi8pkqx0dJvl71C3PQ_4zfY0QCg-2AU7aMIr2eHka

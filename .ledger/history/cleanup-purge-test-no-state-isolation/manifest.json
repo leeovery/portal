@@ -1,16 +1,16 @@
-{
-  "name": "cleanup-purge-test-no-state-isolation",
-  "work_type": "quick-fix",
-  "status": "completed",
-  "created": "2026-06-04",
-  "description": "Apply temp-dir PORTAL_STATE_DIR isolation to all subtests of TestStateUserFacingSubcommandsExitZero so the cleanup and --purge cases stop running against the developer's real state dir",
-  "phases": {},
-  "seeds": [
-    {
-      "path": "seeds/2026-06-02-cleanup-purge-test-no-state-isolation.md",
-      "source": "inbox:bug",
-      "seeded_at": "2026-06-04T14:26:38Z"
-    }
-  ],
-  "completed_at": "2026-06-04"
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:OmLHj_jZR5RUSGyXDYXVnzVqLkEzymuyK37gNWzMVnhVSGZHcWouGtUHE1GslQwToVtiK2s3w3hHbjPcZSTDqrfK
+L1:a80f3874:wmpJsh3_wwl7rViXPJcydcV4iIOWDZsDikp36pdHQoCE8vYe8dRMNGt63w
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:biFsbj464TdaKUc_rbj5_vKmL5JfuU4cv0kl2E3AEO8bYhmblX0TT7zc
+L1:a80f3874:VI-K-3uslwtTyxqla7AW4bC6GJ4ZFVcApymO2KQqTX4ruH8GAFrplsgDTRw0XFy1cN8YvcaUlwp62a2YWcTF8tphxDHU0r42OYxgij1WzFo1qtdDs_y17DPJnvzMIAh0AnMj_n3r0Z19SX_aa2mDT2YPQN904RfZh9tJOdjKznKXr7vanRle-0ny_OtWfcUjSuAdgqPu2FlrqaMQvheKRvn_ZiCy-7CzE-wruz2ygLG1D-cGLABbBhb-0ihXgexXLN8YcqobhK9U22oWvHmYTPM9LW6wDCQZC5FVxw
+L1:a80f3874:eis7plHrgu8bcyOwVC8Agsrm6ZYFvpbL2xrlthSsag
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:pphPa95sANRNnMUzoym3lr_DEZEgsdvOG2YBvPV-c0by4VTB19IsLsUYfQQSeTFHHNcFYXyeCqNdtSSutJ7md0fHtS58YZO0abiMlSDVoKov2dS6c3eHK-Hr
+L1:a80f3874:muEFMB3XQPpxIccVbLJtPA-fv8HUQ2uLk3RM-3IZarW0GdLxZ5j0R1y6fks
+L1:a80f3874:P-ziCmUH2BZu1l1gfmUkFkmSQ88Mwai_BlvIYIeZzmXyn5B5o6A1lEKOOBo8ac8RNxe5BqmfjLbT
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:IGPemkWH1UQlYhT0uHUKj7IJo5aICSafoipCXfGnkWzlptDL7LlEK4F6G6b4Tw
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

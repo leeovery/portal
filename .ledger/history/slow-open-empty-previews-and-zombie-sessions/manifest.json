@@ -1,22 +1,22 @@
-{
-  "name": "slow-open-empty-previews-and-zombie-sessions",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-05-22",
-  "description": "portal open is slow (5-8s), every session preview shows 'no saved content', and killed sessions resurrect on next open; observed under v0.5.6 with three concurrent stale daemons and a doom-looping _portal-saver",
-  "phases": {
-    "investigation": {
-      "items": {
-        "slow-open-empty-previews-and-zombie-sessions": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-05-26",
-  "spec": {
-    "joined": [
-      "slow-open-empty-previews-and-zombie-sessions"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:0aMGB9AooWegSUiTMe02oVVLe9vlQhcScp5FftzfIS4FG3dKQl3fYWy0iPPhfUo3ViMOp_elFw09K_uaXriHXLXqW8YEDNOukA
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:7QwJulYtwrZeHOsNeXHjaq-wPMMizwPUcA87l0kK7KDFyAfDHvFmI__8
+L1:a80f3874:dY0u5ksy2ORCTBoN5UTyf52K8gzb_g-JgHYpr4S-TJRnFWLReLadkEtP_nr1ylFOvU7mf6kZln04u2zhteFTE7meDBMsmjeRTAdS9zmm9eUJxdy8TVJY9ulIqmElGVz6hyrQ60jHAXLSOSXsKGvkH2KI_Zs_t46dOxhGF_44t0p70nMV5hOA4vrCpr2LWeC1Qiv0qaThws1xm4IzEJWgJNrDC_Ect6mwdNtAFVWh0mj9TJoGMSGJcur0T6jE2FT2X1dyMduA1yXjTSt1BVTyRFpdbwVGRINeIMTZh41AnTnCowI4dE43BJtrjZq0Hirgp-6aj5dA
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:9dTj5G7yA8Ep5OKGsAnWyIoEdpmevHLwrJwJlYCGqr-GL18OQr8302kgreVkvBMjMSwX9rGvpPYX4GjNodbX6gfvpif8XCxs8A
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:nHC3GJ-s_wLz-cecbjGcQJ-jhoIsSP-j5OYjpNe72JdiXVuZ1D1z7X3Vev9N5ag
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:sIs6QulIAH2SqVC_i-gfZOT28nr1L7Ack6OHj8R3bckVFxqYMN_ifU86_eD-1N_H7JsF0cNw97LpUpHsJ7w-htBQTS0
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

@@ -1,22 +1,22 @@
-{
-  "name": "killed-session-resurrects-within-tick-window",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-05-21",
-  "description": "Killed tmux session reappears in Portal list and is reconstructed within a ~2-5s window after kill, due to async daemon-tick persistence.",
-  "phases": {
-    "investigation": {
-      "items": {
-        "killed-session-resurrects-within-tick-window": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-05-22",
-  "spec": {
-    "joined": [
-      "killed-session-resurrects-within-tick-window"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:zkxFMywV_X6lnfVORVUkYBlFlDnwgGd1PXTmCpZAVaN2LICKHt8LwciYpjoPCHib3QZLFgNjRXUwU8C8tyKo2vhrI6KQPIPaJw
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:KpEWx2RaZ5KZPAWJpmlZxW9fwhqLzrIH9xFhYnUVcAGO0d81sw_ZbT4d
+L1:a80f3874:MU-twe7D5UXUkNjej_BOj5UTQi4F9o0-U520hX4g7auXhJ9pd3nDYvtEXaBuYQaSAQX547qVjxSEexieOfwZW6f9noFTIvpy5oE-jpPdeRdhNO92oU2A3kPeSrhIZSH1Xn_3BKxJaLD2Ehzbd3g0_cf0KpzV511lySp-HxpQwhjegdFjIMQfm-39g4HE_VscURTr04fWkntvEVNpN5YWa2M6a6vlmPmapbH9h_s
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:jRvGPRqsSRLMm2HM-yvxAfpi8nTxWs3mKUa_01y5vU5bAFxBsMiTA1WYp94LJZDUHlJBXJ_5UQzf_2W6drga68silAOWo1hK0w
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:yvcLl-TpZM7vKF2agrOJRldB3WV34gXuXSQtlaS28CqR4yJLouMWUMlQsmuYg6Y
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:oWtpwgny0CVzofwR7yoeQYjX9YWKfg5Ht0rGmtxBQ5omXEK7qVxA95S9r7JbwqVzUoJYW_5awF_Qo-7jrwLywsMtKAc
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

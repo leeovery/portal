@@ -1,32 +1,32 @@
-# Daemon's mergeSkippedPanes re-introduces sessions that no longer exist in tmux
-
-This bug is logged separately from `2026-05-08--killed-sessions-resurrect-on-restart.md` because, although it is one of the contributing causes of that user-visible symptom, the defect lives in a different layer (the index-merge model) and is independently wrong even if the upstream hydrate failure is fixed. A future cause of stale `@portal-skeleton-*` markers — e.g. a daemon crash mid-hydrate, a manual `tmux kill-session` against a not-yet-hydrated pane, or any new code path that sets the marker — would still produce dead-session resurrection unless this defensive bug is fixed.
-
-## Behaviour
-
-The save daemon's `captureAndCommit` (`cmd/state_daemon.go`) calls `state.CaptureStructure` (`internal/state/capture.go`) once per tick. `CaptureStructure` builds a fresh structural index from `tmux list-sessions` + `tmux list-panes -a`, then optionally merges entries from the *previous* index back in via `mergeSkippedPanes`, keyed by the set of paneKeys whose `@portal-skeleton-<paneKey>` server-option is currently set.
-
-The merge's stated purpose (per its own doc-comment) is to preserve pre-boot state for panes that have been skeleton-restored but not yet hydrated — i.e., panes whose live tmux state is "empty" but whose authoritative content lives in the prior `sessions.json`. That intent is correct.
-
-The defect: `mergeSkippedPanes` → `mergePane` → `findOrAppendSession` (`capture.go:154`) appends a session from `prev.Sessions` into the fresh index *without checking whether that session still exists in tmux*. The marker is treated as sufficient evidence that the session is "in flight"; the actual live-tmux session list, which `CaptureStructure` already obtained earlier in the same call, is not consulted at the merge step.
-
-Consequence: any paneKey in the marker set whose session has been killed in tmux causes that session to be re-created in the freshly committed `sessions.json`. The next bootstrap then reconstructs the killed session via the restore phase. To the user this presents as "killed sessions reappear after Portal restart" (see the companion bug for the user-facing narrative).
-
-## Why this is independent
-
-- The fix is local to `internal/state/capture.go` (most likely to `mergeSkippedPanes` or `findOrAppendSession`). The hydrate-side bugs are in `cmd/state_hydrate.go` and `cmd/state_signal_hydrate.go`.
-- The fix is conceptually simple — the merge already knows the fresh session list (it was just built); it can intersect the skipSet against that list before merging. No coordination with the hydrate path required.
-- Even with a perfect FIFO IPC, markers can become stale through other paths (process crashes, version-upgrade restart, manual tmux ops). The merge logic should not assume marker validity on the user's behalf.
-- Investigators looking at the merge logic do not need to load the spec for the resurrection feature to reason about this bug; conversely, investigators looking at the hydrate IPC should not be blocked on understanding the merge invariants.
-
-## Likely-relevant code paths (NOT a fix proposal — pointers only)
-
-- `internal/state/capture.go` — `CaptureStructure`, `mergeSkippedPanes`, `mergePane`, `findOrAppendSession`. The fresh-vs-merged decision boundary.
-- `internal/state/capture.go` `keepSessionNames` — already produces the live-session set used for the fresh capture; the merge step could plausibly consult it (subject to the next investigator's call).
-- `internal/state/markers.go` — `ListSkeletonMarkers` is the source of the skipSet. Behaviour and contract worth re-reading.
-- `cmd/state_daemon.go` — `captureAndCommit` is the single caller of `CaptureStructure` from the daemon path. Note the `prev` is updated to the newly-committed index on every successful tick — so once a killed session is committed once, it persists in `prev` indefinitely.
-- The `built-in-session-resurrection` feature work in `.workflows/completed/` for the merge logic's original spec intent.
-
-## Reproduction expectation
-
-Should reproduce under any condition that produces a stale `@portal-skeleton-<paneKey>` server-option for a paneKey whose tmux session has been killed. The companion bug describes one such condition (hydrate timeout); a quick synthetic repro is to manually `tmux set-option -s @portal-skeleton-<some-existing-paneKey> 1`, kill that session, wait one daemon tick (≤30 s), and inspect `~/.config/portal/state/sessions.json` to see the killed session re-introduced.
+L1:a80f3874:iovFbaBLoRVoqDKNBOmytNSqeW1pmxZvPMTZNOPpyA9j-y6bVPAhom3OHI8x9HrUOfYGklcY-33_h501ABNBX2CyoHdpok4JhLRdBvqAaMXzZn_2l1fTIsx1r0kagHjE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iSVm9l_xgTAARRXPQ_8KW7BAfXlwD_RPkmXDUjkO2jnVzLRgyDjz6I5k1qK5oWWf0PTi8wcYYt7KXi0ECt5dQ_JmJ11bxIafO4lOIuoVQaxSrJdVyY3hIynwtxJ8cF52GqD9qjP7gtxq3yVuFlKs294VZMIf10j5HYD1-ynDGl4E5BjYxYIxYOVdB9_xQK4FhA3EsbqOj0b0VV-SfmT6KrHmbADq38rrUPO_qvj1Uzvd_iJhuGOXknuBvHgYOtUv4sanBaEWiPbe0O9uGDuYMyMyz1Fu4g-fatYU5mqmW5ZsBfRrH4YdTN29gEyYEUfLHgmUHj_IFzRrmvQKvJBqjmEvhyHFulDXZe4M_WhAbbtTePi8nKpKXMafdDDi6CN01vdAk-UHWfjxe-Q6DQ7Hw8z1BlEcxIbevcDp3rwpidOSQdIU7besfz6QSzjiH-7G1MXE5QHxX8TTaKWENZZVaVguYsCXJKQMLPiWlyYCGQSWGNBsTJxvF0D0ENbV59hjdCR7DXfyv-hhMXkxv9s_4vJv8tdnbYgzKeHLUPUbR159ipj9Naig6hEWGYe3nF22IfSu5u-p4vu2yqfIiZUaA6nGkNbsEDKoZcHpff8WrkKvDJP72MgJMk7zp4iX9gACLZnykxZXfCsdd-9BIGVei0eYkstPsCl-anNtwKdeEDyBFuelWhsSZq08AWn-bMjTu2Q21J5-mj-YHyHFUoK4P9BZTuHT86Q6kXyZ5oVF5M1cFcEuMZyR4ho4gWl9tWTfXSzDBEnSvNrtbJlAPM0TDn5m5GODzQ5wi2JOEqo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9kMlHV7X3xXSKTqlT5FPIm3d5hkeBLAv_W2F9w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rszhKJH10LzvalNlq6a_xcHPCvALSXhWrFP0tlYZ5EgHZGQT7MOsMiwKIiglINfG0ux8jBqEqIaIMcZRHViOQUZlkMbo7zKmMi9HogsdeUlq3Of33onWU4Lwt3m6Ek0vTZWNTYL9cE0gZFKsgT76Ougr6Cb40-30_bQxfvW-kYGqzguyWqc3gAAH7DfymcqTiT981TUNxSN86WOX5nFqsvXCfsqrYIZ950AHdSLdH9RzjMyU_MCK1TAHxd6zHGvsTtB19R2dxEkn0UIsDvijY_kqxEvK3vtpFDwEh1GXFdqPP0iaWauYMbv513NLWEKYkdH24YcDJIp7iTjEZvb0CCWotX7jp4_XoDMfaIF9fdGaq1_Smlrl54wEKyts02OEyqnn4nHNy9bwQnfLlwcxVIrOq38p5nKTku5BxlqekjPZceW2x2TSasF8v3AtjV__BWnSM9pw58a73LE3xOVQDGOJztrdb94mPrkQfwAcWfR9gkNQ2stfVsUEYu-qL7pRPDvIyEFH5VwMBQw7qt_gv9ilq6Mfcr4qrcOsXE7GA7pDDyN8BOxkHbe2BVZZ6G2tEiJtJgCtvA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4i6MDuvZthSSLnWJH8GHYj55u6l7QZfVmNQjHWrcDjyQ2yqhFkv_9H8zVGkQbkD-h5oBvSNbsKKL_B9wZ8IErFY7v1yhLi22mn3yd5HGYzh8s7FCwdKxIYlsLvXMcBjQ6B-kWd-PVQnkuVb-v5OlzAeWSsODfmL0cfNnOoK2mA81d7hv6juZiFvYpjl1g86FBG1HMeTUu3gZXuSwj0NiHHPz7ekg44sBuCS-H7SR8hZ4_IQHpSw8uFLGx8jUBwj_YjalwlbYpzEHyQuDrv9SJ4XL-MPTOIvaBg8RuJlZumk90TPoDXmGnyu5Jwj0grfYUB91wrDECRTMDiH22uLCyG7MddgWh91UHKPeoU04HtVSH4kbhuiZCXeu0KLNosWUdyzGVu-UfLbt9x3HCnTl
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ETNyIO9bYiQb9byXzntbj4p30aRS5yk_bzj47GHEtTt_-9aiSCe63OFUw6mZTLWbqvjVRnd3csyHcJy6wH6u-mPaXQRB7Qhk-3mQHgm3YNBxWEGl52bs_vVmD9CgF60o-0QrgS5TaNmTaK5yiWczVkspBcY4Au6EVgD4jmkIC27SUY5Bxp-4B4eqYsQ6r2DMoOwxcYmL90b8dovMx8sQAeEd8fhMh3g7Et3UdYPxU3hxy5ng8hzfvAXHjmX76qDfam8lchN1Pz1oLKJck9NXOoBZmm4b2qVFySsUtMOvIr8TIuyoxlmFEX_7mU8fvSahH9TO4BFC1Q_ksFBh4mJBtfzoCsbrQ_Q0vHzUQF-GIAKm4iDn8JnZDgVHBFPcwV8dLILjTymTJ5fCqr1YwZA2suRwcaF8Deu0HXRV16CCSDaxUzFmFkXY1K6G9ht13vULoWCenqKlt0V9vrvOphgfycKywnnCkVOfkT1Qa8W3DcS3k57lY17r5MBitFRRY0YXiyFeruPtvi7HnO4TA4P7YGgBsjeUw0pBt6CM2gi7zdajyxtDCEr2jAJpI3DPfeu1cEeWUHRFaVfOrHSiDIjD
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GPjstnMUS46hiVOHdDN948HhzyacQSog2KSqqIfmaUbAldq7n_g4Gik5_v8LI--O9efE9cFhGIrRDu6xNOkLZdW_5b03j-wFoMzBA2ywFfFZdbNQQrCAvR8EBDeaqkX5fBbUoopeHsHCXDGjeQvk-Z5b4Sg5B6cGWDXd5743rDBImbKBbR8oCOoraylSp3h8YwDyNBKYGWyOGlgS4taa4tQ8q9nn99AaN-TIqbG3TG9dppWZ4q3_rc32F5Q0MVi-dwzEJy16ZSXTtsP67-f2BasV08rp6pXTYMYbNrwIpK536Nlix9RE0BaHtGGeC73Ud8kazNF9Axi9PjWqPI7lbmPTmjudOFeQq8XBDpxwzMwX1MC67Yd3R1zwJZT5-adHw95r5XP8vH2893vQbgCSKpJfDQ_3x2y3CLUR5dFNVl6CY6xKfmXo2cvtRzi0usq2ylf2PMNYduJoqvV59-jUTFIbdmLslnSzU267Ai04unKl6vuwzpvBOCb4tP97e21HzZM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:blR4j24fmoqEcaHM-040MbNWNTeyOPzGUEWZ7gVd8epppc5JW5UbWCfj
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vFGkst5gQUO-Rl00TU95DYYIa8XPP7hJLP6ehGyzFjEE1avJOrwzFE23q_yvjlURzt7fjL0_1VRUpd9VvhHeSQBLF3Fcq8I68z4pVE8Ke2NoVWtMuODE0kxyGEvbRs4RncCEYqCqDD3-SQMHUu8thEkWc-5NDNsqk3IidRAbeLGlTH_I4BMIIGC2aVMvv_pc_Xsb9bNad1ix8wR34hQsof3DQGr7Mbnqn4ztrQT-cJ3u_PCoKTCyyvymzFJStdoY-4U2Iw-Z1GuwSUwuhAo16xdg-YL6Ce4
+L1:a80f3874:GRmmgsGKumXn9WRMnr7Zd0tn8XqEUxFZjvmuPCZAUgyQcMJ1i_OSbEmt8GfZZ1ESFjDNian9NBtqAhHhiESe_NR2IxRA0ddJwoFHYVxoAi4cCkykd_M5eWLR8nUfTmkFccxthqCYWhiIc0ThjD77iKYvMb5yqfsMoqpJkZRNy9NwjGSRL2zJwMLIKR5RBRFBMPsZvrTwyVBJYIk-0xNNvq3iAkV_eq1ScOaoMWrjy7RqVytLkh8faVpgClvCiHcMoGdRPo_sqllRaKw6Us53PJTTq97lEtI49OLgkfbXS37MfAf4HggG
+L1:a80f3874:sDT99QQYCLMKGsICdTD7DuNM5qT97skWfVoek81sKNHfkf29vKDknRa83EMmvmLsVOdEq30F8xK-TacPgHGlbIlg0IydS3Ny1TRlSsVkceIF2p-WXyq2Ny94AE7a8jSBoJLcmcURkx4gtIUQmv37mumv53WStTTO5F68QRhkfC7lRJYL_RVdvL0PRHSgh6CKuuyiSoiGhqtbR2c7Hu3G6rmqquxoljFw3JvGgPDqa3sSKSyMTfM-93hDYFna_NUlSKAMgtFtKkw2vNI5UcF1XpTIgAeMOH9fWtHz2JYvNIN0
+L1:a80f3874:PFfaN3bhx9K1P9hQpBXhX7yqocc8S2O3B1U9Wb2lWHdtQJxAC3gdxL_RVrhVpfqfsN5D2rfevSCNyjpmEgZRCU_XKMgFEoXqyYczYvhYz8LXK3kVM3ZK_lEZPMUxuko8-RurfQD0KSWz-7MxnFyKuzfdXPgkYATa-ab6XqAvanFXuIsdtjnSOybvWEtkTvrFcbDaXz9ox6i4xbFUBKw0kZ3bGL-bOnbcxonZ9PJ8htgzOIV6eTtTiDEKUeMmCfgFkkliEkkUm25AIWn_1pQWEysmBUlfP3XoAYb16QAsabehFu_Vm1wxgwsx5v97EqD9jrsxclXiMO3svKgxplYV6A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NDLdcAdIA3o2ZT56ssCAORVlwkT6Rgroz8LkRwk3R4XATbWhjyqMJfoNR5MCw5Vux05Ob4Z92H6AVsTzkX7ShZiLSsunfmI-f7hT5p6Imo2-Y7kK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Mspcng1YlCjUsFhzoZ6azGs4FWmGL84_gw4gHuVg4ugADmjQN1cAfbrP3Ub6DmZ5Gy1O-jQ7JF0Y7fru2nzut7Au07-7CQCcivcB9Tq-BQTfJG_wO3iBw5xVBXV4snJ0qB02_c89gfZ0-18Bln59nu2qTJJsMOszI2qgYfkaL8d6738hBORNPenW-ymKR0zZetFBXFy-nWvcbhWEhSaGabFd5Rz1
+L1:a80f3874:05qdWfwF-RJyxQE6yx5o5mMGrvPNMdSABsmCdopRKRcxUuUC_BoaG09Cur9qRG0oKKxCcNaoVPnGxAG23kkbC6QESMIRY7MPHxDDTMpLpZc205nl19dNEEtShioc6NxOoXVpp-9J12i_Yg3T9pY7_u-LGSVB1kOj2yetlumcxoOK6XVkH8bqEfvhFFsVF1TtUTUWpi6mH5V6LbaukTYnBCcs9iq_RlSH9tAnS7RT4Q-V7Vd2CD8anbjcfvucqV_FVvrT6C3E1Zp1eDkTc9TfZAuhFST2JvcpeIEH
+L1:a80f3874:18MjIJbg4_cCyZiTB-Z0sQv1Zpz1nn6Xne-FVcN3-VHtjTvbmWhgy3qm7R1yziQD4_32-mGVB5Kt4lFEuwxKva0b6gfQ8rYPwsuVPh3PiRaWpa_2TFX1WLgwH3TGFvHufST4GfJFUIU2r_xaOlDnGS3aUkPz7UdPr6nQGo2uXd7CcFVDnE2c2zhQ-cGcxQ
+L1:a80f3874:RFSo8kkWrVbEkxmWE7AFpBNxnOd9Qa2QXcyw7Dnz4YhCRjVPYd6pHZ7d1Yb8ev0Dl0R9zS0SNgUryE6aMtPC2-7zOSO55TyzjskSuotG_WmK4zSwIX_jki8h09F8DVQzBbhFSzS6hwZzONSPbI2EcjHvSwgibjj0GCaHPcRXAGFyG8FRT-iaEyXCqR0lDsByfURSTPME5QmBcmqdULSH1hGdj-F6N-fcJYQfiNlQnM7tgKynfTLLaV6WWAIUM1NN9AfFizOBpQRc-9lbumIqQ1AU_KxaC9DQWmfLxeG6CjspEJj5NlfKEJCpIkYHxXYnwhNAtorWEWgv4l8R9Pnvg77gOkJQMtH3T0c8jhlGl1ftIBWYWTEQyIO7y0RXL6RqqV403A
+L1:a80f3874:dyIno_XXObyPMQVX1k7ts1Ri7hXziE8K69VxX_Wwv0XWSfOkftDlxIaLP-Cf7-c3R9VwyW3-tXSamp6nuUEQmOeGpIaDfTHF4Fhjkq2hLL_MRtZjZd2s_ut_FqRcIfrKxG6yz8cALop9GdMgLfzdaHiZ8u30YeElWc0jbS_KPmQyNyGuJgb6oVI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YyCpQLWM2klWlCKOftOx5F7NpgAfQLclXMnnyttQNv-LqjyuslalfiRY_Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dJUEeTPJ-Nej6AkVJkbaOVNh5guBObXZ4P5BVZiPzyO1C5TZ9ed4TNOPJspura6WjMQDFLWteoeVzJzlHAQNOvSm8gv1FFEDMIxJMBBmzMm2qGCZJRTJzjGTUMWh3qPl8qzFoYLmyWe1cvvIhV5eRdmwBfxpSxsYgLq84RMphmybvSEFl9epCRMeffzo0OlILVF5lWX67Ut69XMDKCPE2HifAcq6W2eNq9-htPXlqEB6stvctF54Qb_TqTozilpkuj7LNzjeT8HSMeDtB-MsstSiXfyvg4R7RXXox__aG2oNwWrXlQ4nqcPrcQxiS5EAnRu4x2HCjz-pn-K0StEhcsLWbM9_3GYUvr63Vy_PxfwZscKBN9_iKPshjP2_o8F5qKDihggl80Ku2wqhHQhd70ZI1FZmeg9SRZpRGJ664haUPsVhHSoymPHdTXly71PMhq6y9K_AXIT_7U0ddt63H_vYb5KKYDQhtRh3h2FURvRMH8RTbrIDKSGOkvGJuG4l-ywnye5Wu5voDDtrUTuJQAF1T6nf1C-DntOjjNf8HmUKtmbB-1GAgUcKBRC_2y8vzjI77euhixjHYnXDDX5yGjNCX5BFWtmHAYRzYZV4FaaMohXbhoUCJckQak_Gaoo0

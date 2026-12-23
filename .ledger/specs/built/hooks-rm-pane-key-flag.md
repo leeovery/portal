@@ -1,27 +1,27 @@
-# Specification: Hooks Rm Pane Key Flag
-
-## Change Description
-
-`portal hooks rm` currently resolves the target hook entry exclusively from `$TMUX_PANE` via `resolveCurrentPaneKey()` in `cmd/hooks.go`, so it cannot remove an entry for any pane other than the one the caller is currently inside. Add an optional `--pane-key <key>` flag: when set, use it directly as the structural key passed to `store.Remove`; when unset, fall back to the existing `resolveCurrentPaneKey()` lookup. This lets external integrations (e.g. the user's `~/.dotfiles/home/.claude/hooks/portal-resume-hook.sh` Claude `SessionStart` hook) prune stale entries from `hooks.json` through Portal's CLI instead of editing the JSON file directly, preserving Portal as the sole writer of its own state.
-
-## Scope
-
-- `cmd/hooks.go` — `hooksRmCmd` only:
-  - `init()` (around line 162): register `Flags().String("pane-key", "", "Structural key of the pane whose hook should be removed (defaults to the current pane)")` on `hooksRmCmd`.
-  - `RunE` body (around lines 143-154): read `--pane-key`; if non-empty, use it as `structuralKey` directly; otherwise call `resolveCurrentPaneKey()` as today.
-- `cmd/hooks_test.go` (or equivalent existing test file for `hooks rm`): one test per branch — flag-set and flag-unset (fallback). The flag-set branch must verify the command no longer requires `$TMUX_PANE` to be set.
-
-## Exclusions
-
-- No change to `hooks set` (still resolves from `$TMUX_PANE` only).
-- No change to `hooks list`.
-- No change to the `hooks.json` schema or to `internal/hooks` (`store.Remove(key, "on-resume")` already accepts an arbitrary key).
-- No validation of the supplied `--pane-key` against live tmux panes — the flag is a literal pass-through to `store.Remove`. Stale-entry pruning is the explicit use case, so a key that doesn't resolve to a live pane is *expected*, not an error.
-- The companion bash-side prune loop in the user's dotfiles is a separate change outside this repo and is not part of this quick-fix.
-
-## Verification
-
-- `go build -o portal .` succeeds.
-- `go test ./cmd -run TestHooksRm` passes (both new branch tests plus any existing `hooks rm` coverage).
-- `go test ./...` passes — no regressions elsewhere.
-- Manual sanity: `portal hooks rm --pane-key 'nonexistent:0.0' --on-resume` outside any tmux session succeeds without the "must be run from inside a tmux pane" error; `portal hooks rm --on-resume` inside a tmux pane still removes the current pane's hook.
+L1:a80f3874:X55HoZr_p8oDV7bLyAnUVPCNv-oKNvDbt_cvOOYK18uF516R7FE3JBPbqPKwnWIXbbxgjYqW6A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NauBIY-iHVlQ4feBw1mj-mRSgnaZV4ZivrFgn1qbLv1BwJV_4Ty5VeILtv76fEJYWsb-FHd965NKHYo1nAahFrYRaGZdCe0XDDwT4Z6pjrIYPInR-RuVQGFjGXAPOhZMZ-86giWn_5-4z5X6Jl9ljcuzzfnabanWGtjIePn3GwP5HDFXNDiLNBBAmUB4erAzKSbMfBFkl4diP84cXCmjP8vNIAlldlotBp5u9RK9MW7Sp9QishIVfD9XzuCXuyD4k5hMQTzuUw53io1xY7jOEOEEn6rlkw1dVs4K8MtbwW7NM96awYcAyxwKizDV4cuBLpXtzpPOieplc0oWzfuvFT8JucXa9GhOvbpgt6qe7KOA-bPX4QUrtBLog4iqqPWADyy-50WJ0n42zrIPgHGwXOSEqgvxBZkHob5O-A3tTlTzu_Qcy2EwvU8N87z-hMC4J5W8lZMg0rxXsKCxpKTHq8Urk2AvTgNpzZvWpMC7syJcaX2yjQwdbnenuVgUDpa-XT516bTa5pwfHXLVw7aHSzogkDnCtup8p6HE8gOYTl1dFREosNXkIrEyOwrN1nDJo0fdxQQP0YAWFPLeyNO2_7Z9Stn9mOaxcGXemOx5sc1G2NZbfHk6_keyWzcPiO5nBjBoA02DGnMlQdV7gljiKlXsBUA9lJ0eDtgSVsHtYkxoFmRnqXJeYq9srJ_luJA7NdG0uigz8wQwUiyvK04YdxEln1PKlkr1Njmu297DOqxk8bleKwkmCGamrKsiQPO0uhxsD3eJSy69n9eDDPFLGV8ltzPTz5Ou4WHfJ9t3FHxH5eT6MDafumPzLtsUwi3jwX6g4jbKBY8EW786andcLucZGXCp3td7pS2s6AmnTF5XpgCaTi5kcezag8JSYvRhCZTGSI9PFi-Xr5NVNqhQe7BT3Rta8Yfkh8C66cQB-dsVBK7-bLCltPnmIhOuCqgJ7AU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-SFXiIUUhQkQImPway3Q7GAMuJ3Dz6AA2LqVnHkEurpwtC_qX4GTD08JENpDcNvpMWGzVZVoZw
+L1:a80f3874:P5D_LSw6BdDZA4r2HktbBbLNj00QRZBw6hpFOylW48oxEnooVh_b8ioLTx6ayPkeFZSvUvfij5tlfDOB3B_PZ0mWJtkwfgBIycqUdUuUd6zzFsi24pwOQzV6Ra8mi7Tn9uy23gs6es35WyJPVLAo4L2cO-1KjLyME05TYZzgQNTVCoT5ZUTFP47xsZO83myWbVJDph1hhshmcuJ0se8Qktu2TDIW7DNP_gTGgxoJdjWHNmcnFQ02fTRbRG02BQ0KW6vaQg
+L1:a80f3874:W5OqbgKYMEZyYODKn7TBmvoxzjryWzM7yYNilXvrU0jALHIh7tKMkxe0ydbxtuUOo222MoDzarhpsp47OJcEqGjDwX2rmRJpz52ftsQWuvGQdGHk_CO9FtQXGhDzwJCheOVOlhbqTcnPHwnnto5BlMcpfMp0fu9OwfNuxM9kLP4pvH6RKmJXoDLxiVb5aSjVDysBUpOmv4Gqma7E0KKzr6jPVDeDWYJp6d5XISJr2w
+L1:a80f3874:dKSt3GXQlMGzwY4FIV5fuvJyaWbiRBYBiHVEKBdUxgsd8L298-dyHQA-ooEVGzJYuiD-jg5rsIfxzSYmk4cwWCjQRWhL4vLD20ZkMZ9drdIgKxcJ5gYolNK5ayF9bt5RB7fU5p_A5Uqh874ZF7ZtU8sqSzvMbWyDAbm1sgtdz8zbZPbraysmplRPsZiM0qFTK_Yq3ldUmrv6wTDokiURr07-3QQMa0IqWevWOCv4eqsJDhmo7NYad3GRaNyTY_xkDV21tuKyK9-5yUArtQjrb6mQ4V4FDuSaPdrtlTm9jZH13iUXXrecFP9MsQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hju8bZw6NFZd2GBMuwFMTMxijE3F3LgyK1gTVdODCfB2yow0ESh47_rPZWdLMk5suS1xrujSsbkjeXZrnehV8Lyt4sxcp4HpcOMGeJO2dtx5Hno
+L1:a80f3874:RnTw8t4qAa2IeVIUSvsloRCzNcWUcBsLS-aoEBfBdN0Ku2WrTs1vK17Ta3g
+L1:a80f3874:_v62AK4CWSJnv2RDk1AYyVslG-pDLy2vktsap_p4fwmfT1UvD-N89LUTDjUEyzxeD_yBLlvzbUJ3IhjVTRZQgouyvg_PnwZWXkA1LjLRtgG0vu6ZDozMoYhbRDbmXW7DJn2oSQhASOCOif69w1dqVAEbuQxJg7XkeIKlFy1g0_LemIqlslsr5uBPjJ0QPtLH3YQ
+L1:a80f3874:U1d2-h43SR7cBV6Fqb5Ke8LLnMyyQVLQUZ7gd5JK_8f4XK4-MWNRkD__zNFQuOZQc8oz38zaTslwL7fp2dGvpfDZUu6tgUbJQaGWrK4gb6mjnQf8obKhbaaGrNG4MSdJrIYBtoZDuT57T6glY1DQeGvGlVk3WzpAqWn-ueNJbb1AhjaKTPlwzu_CFg1SQmJalfQCmNxfRhBqBW0-Hz3FtfNbfZMGkCMiAoC8GcJqZ-rM2837uNbCy-gRii_ODFCXuZx4ahhhBO47exD8vuS5xBQjT9ggmrmPNTU4CKPW8Zg-PBmL-sBcbFrdvBCbOWfYL2M10UlFWd-mYJvmdiVli4YvmaqVMA
+L1:a80f3874:ihpNQhy62Y9pUw2YvO5mcKANHVqC8As658myZqHcPQLvGVXHwGBcnU2b9jeBrO9dI66qsUlYm8a8EpeY_FsAWs52H90m4fQr_Ma5wvLcvgNQSkogqAjyBPcFytSRazZptTSVNFkZgtaL50POA-_xhFBE-jEsR2iST_c0tIsA5Wr08JOmuuv8TLwl_BKv9qDGXlLwbcE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GjRtdG8w0tj1uSbdQdLE0fTUMLH6bzljAzXBhWb4QT1iBXZFnEo9LhrczRaX176QPlY
+L1:a80f3874:naJFnmxpzP3tXk2yjfnP4WoOAgmFN0HYJUGhrIovdiz6K4Ox4AYTV-15BCLuy9hwCfypzEHUXHpESCFRYT8bWGj1zVPTuzRAEhjZsl8sys-bfSDQBSaURV5rVXiUBqvCneq6lh3KQFCTbpa2ZBUwYaVNHsO9LX3y
+L1:a80f3874:h4bTfvvWi21xlPybTQQLs45kyL4w9be3ZMjdWqzKgjaITlpuUz-8sgX9wxaepeJceSJL1UtNMmU31hQ54VxTlV6vCfig2A
+L1:a80f3874:hlEtyWYNM62Wd0-_aD1Rj_mPIg26PEKmjPfvuXPcOwOixSlBy6t2LnEayyF7u-j_VkLSxjjuZiV0QlCjwVTsSQdeLkXaAxsrqe2RkbE94t7PC81JLGtC1O3jTWRQNo5NcSg_7Fc4bqMRnptznBHZyyr8C3fAAwGqpuuW7i0Gyn-iQNlwMffMdVAhgZ-1WJW9oN9H8TqEQTCjlskLwg_687rorgb2RTZlELuajHszjYA-4_b6OSzf1_PbYD-7SSsMXJoICHO6bYLHa17pHPvkQuJxu9_PiaHQjPu-vYvWe13ZN3yS5axHrPe34xPsR6A9-6iAzzufGemLJEgq0iGoJemzilZWnXKBMcwvbM_b

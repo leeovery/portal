@@ -1,39 +1,39 @@
-# User-overridable theme system
-
-A follow-on to the `spectrum-tui-design` redesign. That work tokenises every
-colour in the TUI into a single built-in **"Modern Vivid"** theme — a set of
-role tokens (primary accent, detail/secondary, semantic state, and a
-filter/search accent), each carrying a light and dark `AdaptiveColor` variant.
-Crucially, the renderers reference *tokens*, never hardcoded hex. That leaves the
-app **theme-ready**: the layout is locked and only the colour layer is
-parameterised.
-
-This idea is the natural next step: let the **user** override the theme rather
-than only shipping the one built-in. The shape to design separately:
-
-- **External theme file.** Load a user theme from config (e.g.
-  `~/.config/portal/theme.json` or `.toml`) that overrides the built-in role
-  tokens. Merge-over-default so a partial theme only changes what it specifies.
-- **Multiple built-in themes + a selector.** Ship more than one curated theme and
-  expose a `theme` setting so users can switch without writing a file.
-- **Validation against the contrast floor.** The redesign establishes a WCAG-AA
-  contrast floor for legibility. Because Portal does not own the terminal
-  background, a user's chosen colours could be unreadable — so user themes need a
-  validation pass: warn (advisory) when a token falls below the floor, or clamp
-  it. This is the genuinely hard/interesting part and the main reason it's its own
-  initiative rather than a sub-task.
-- **Documentation.** A documented token vocabulary (what each role means, where it
-  appears) so theme authors know what they're setting.
-
-Constraints carried over from the redesign: the visual *layout* is fixed — themes
-change colour only, not structure. Colours stay `AdaptiveColor` (light/dark) and
-truecolor-first with graceful downsampling; `NO_COLOR` and terminal
-colour-capability handling are already in scope for the redesign and interact
-with this.
-
-Deferred deliberately so it doesn't bloat the redesign feature, which ships the
-single built-in theme. Source discussion (see the "Theming system" section):
-`.workflows/spectrum-tui-design/discussion/spectrum-tui-design.md`. Likely lives
-near the existing colour/style code in `internal/tui` plus a small theme
-loader (config resolution already exists via `cmd/config.go` /
-`internal/xdg`).
+L1:a80f3874:GGKiQm-0Gsq5rY9hj7dCNZ1O0_cahau3llM6nsKIt-R-e_NrpPcBnoszkCDpSFw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:18xf6iy6EV-B1ToRvFfBU4IF_Lmo1yd-M86ERV_tRupDtsnxxvDQGck8hri8xYog9pqCymVrNLzb1F02-Tpe2fLwvXPiccsL4U4A6nl-Y6PUTssrZ9YU_3g_xy0
+L1:a80f3874:eHF_pBIu5cmaGxjaYirHE_vrUc-zYPos_9MKZAUt7OzvII5fmNP_jQz4euTPenX13wi6mNfnF7sng2wHbjILTAx3YThSDR2VfjgjbOegzKFm9mACNFvOgW0rQhueMQ
+L1:a80f3874:cmHowH5mxU8afqpuaLH9KVO5cgBU5N9M-yEAIb7KIeMd46SKGnUJkixTwzkGRzP7AYAPb_1ykUbvX0OZgE4gzZbEb7sak0VlU6VuER7Ed0LxA2bd
+L1:a80f3874:oP8j2usoNCEpSxNjASO6yCmrV01Egs8ZyaulyVYQ2WanjdHcfzybpIQ2o0ApzdNdwuZ6MTR0CG2ZsaCPqkiLdw09kFQdCUj1rDpigWLfPjzsfYnnm7dOoFsGbd0T6g
+L1:a80f3874:JdGHj_saAF9bsH3pXqW4GyxPO9VaUpYBHLswzohDolgOixaw39fQ1x_A-gvvwUseAMxnte3QfNBQlUg5zk0vpUx0qvA_kdqQBFOiFuJ309sW3d68kpGt_WEys_LIw1giQQ
+L1:a80f3874:jD07kPtgK0qOZJT-UECM4pk_-I6ZE6_0uL1UfmYVIZasUGnrbI9s-7K3OxmBd91-3-k1GiOWw7334GDAzoU-pyGcy2O1xJqzhKc37wr3trGJICce_UA
+L1:a80f3874:k5jdRyT95RwPCp6pBrfvaKr_NCeCz_xZyr4fCkXJ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8dF1OY-Uhzda6Unlia7TUH38-Pk-GUJpj-FaopQ_32c9Vf9cYHv-S-kOMynGCBBB2N2iv26qso8FgbdZH32HFYr3s40VwhUsOfmsrGpKeMV9X67re29WhiBIZQxeBw
+L1:a80f3874:eirPzEEIK7Q47POuNGV7Fpw9C_cVlYX5YyiDbgfRayH0wn0PlOUPh8lGGxuEu4mtaOE8R8n306nE1SPg2aksTpP8M5Q2O0g7887W3GuoLMcY5-V7
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IM29rPAC9RbfvFs17SmRs8TjU70FznoInw8DNkjHo8CvvW_ZTMiABpFVAehUcvk4TvPjUckJLeDpQjiLOue9Md_11_aU-7mh7XG2OpHd
+L1:a80f3874:3FtlpL3_7OdsbkXgQYjwZpsi9q5au4ahIUddmiAKJ78ib4USxIFFoExt3IwCHcwrtlo-ozf5TmiADBU7wLx29DeiQ978ErH9MLHp0gssdWx7baEzwIfGMgEBgro
+L1:a80f3874:Nj8u3r9T0TrGG-ZBjtZX_BpNXqidiK016dvkrXj76--AAn5IdnfD6Fz0O4ZjojEUbv2DjbAFu57-Lgg0H4efr3MtyiTs6zms3jh_JQ8Fz7tskqLW_1OMp8U2ERWHZbM
+L1:a80f3874:PlYBb_wgaCmDZPq0Ct5zoPWJNOdToWGPPqR82UjCFCGOFqqOIi4d6cwGj_kYVPG3cQYNT5bMmuwBrkiRAu8Y6jPZy-2cBwGTBRBV_9vU9iPiZy4O6IBg-g9yAXg4GLqXdQ
+L1:a80f3874:2jx6tEPuN-jJVxPgSSHaNRfAIXiLTOYRPsqWX8YFkJPG3w-K0NQ0-JoUzGUAf8Kr3vo5f866HvHcU2_U3A0xgADe4kD_pFrFqmSc7uxAEhEIHWTzVDM
+L1:a80f3874:eeqNKrJ9bnNqR9xw7NvIfu3saykHfj9SZyCVDpy8tzZj--iDLPIZxhaU4xZqpXaAgfxmVM-F3ot8zzc9Yc0v_xMrjk8R1OHrSJjHfDD-0kiVE9uEJ-tBR8vCh7YceHg
+L1:a80f3874:j6W80Bqq7g_3rVT2Av7_qyQMsczE8hyktiXA7xjK2Lcyp16KFRcF0Wpu8uqQxkBgh-GnGu1nHYHreiPuO32hvG-xOGPanpDiU9v-00-Ea5t0_k4qp59D1KQ
+L1:a80f3874:XUTHClTAyHERiSic-9UzvtVSI1bdlURTmM2fH5LKgFQB-tUVmbeqkK1ds4JZUTa-9RyLPiSdjrAwfBt7WOIoFWh1qdx0oXIcRJd9agxxCB9RqT5boZjXi3StY0f9CoeNYDZh
+L1:a80f3874:WrYsmFI9W80uyFEqjy9DC13zE1nBw64qs52uDqTj9Aqwy-CHEmSv2hVX3OhffDGHUyo5UIMOps39-BjrtSlNArUZulgsjkEEeoTr1OKYbtB9ijlxzf9QmW5ajhOVlhY
+L1:a80f3874:8C3aepbwoAF4lDzd31hBlVNUiVMMPSwWha7XS3DpP6yEzgVTY4UOtkQR-RB_ruPGjc26dNRym_LNSOF6XzNQNtTNGGN--tAxPJlmND66tSAOC_u6Tc4x9PFOqQzNmOAkwdU
+L1:a80f3874:_H-pUfoALmSpCwjKQsHzlhrFRCgnnj0YHbZ0sWFEkufw77ONchmEAsmCZqjy0CIDTGC2qA
+L1:a80f3874:qBPKmdeLa9GMjQTlEZMVv7GpDtBkR0oAgTcQoCLrYuKzjIQMn-kjVRcbhYeqZxHTtPfE1FE9I0QFdXZ7tL3qd4u7C1zOs50DS-J_ffm7vBUfNqvgT9YyMLjlNZqmaPm4OYY
+L1:a80f3874:bW-X3gvQYVIXj5MUImx0zDy326caVYu1otA4R0KBGZS4d-e2ehDXvbMuJWWlXQaiDJPePeAjCt2uZm-e-DtojypcuC4cWA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SHNZElcA53wsaatfwjBBLcqwvjE7kmwYbbym-bfL-A0Fwcbzfs4FrVK6x-5bugL57REwnxMR5DUHY-Ry8MOyy7Vlcz7htEQPkZ43fR5jOUhCm2BYqlYeOZ03wzb4bupqUPky
+L1:a80f3874:7OaxhJa-cVt2LGz4cCleVjXniLLxXXedCCBmfXbUtfgGD4aiKhC0bIGyzlDqUBNqKDnLPAmI9UArRnQiEExQAQNQ6V2EqNWGvf0QrKYqeW0iZOlRuKID9NnfzN2Jr1KN
+L1:a80f3874:sV20Hd0p_KNkIvFPAISZVpzyqWFGrB9tKOvi-Ohl9WaO_F2R1vOFpm_XJJKjy9yDL7CRp2qQX2jYja8RZNUzEuH0IJElfUONYZCfUnosWec9Gzk
+L1:a80f3874:hiEyXGEOveRy1Z_HdFZlOyyFbH76Al6-Mt7nryeOnCI22DmyugawQ7KBKjXAkCAM92v_16O8ed8bzuzrt7jRQ2lcFS1oo_HU66qoI5K94WnQjwp7sa6_4z-AyEsE
+L1:a80f3874:ZHQcWL0O1E0r0r2gyL-wpOkF9F_gK7a-3PI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JakaW7jqdicAT4eH55OtFyAqO5nRrJnyYxw-XAIlYUQPzAqTCHIAGKMRi1jR3LAeSjRYfDrZXpSA4zxPlBDlB_IOe2pEKJEPbKHb03SRGBiYwdd4P-OgyLVYIbyVfcs
+L1:a80f3874:E1Ks-aT1rG_8SlULH6M3UNhLPJxYajD711XXgybMlfczX6yf1eLisZQv2YQtinP1eZ95hDEBgBS2kg5DD-TjLq0XA8j0WL1OQRr_O0G5AVG-Hyiyuu6gvumfw3U
+L1:a80f3874:GPL8-2Dhq-tZ540wB1hKLiMD5-DE3BAQ7ftJ8AzlWHyGYTBUsmJiCyWzCrxAV3ND3GO3xWnt9EUiPXHsNLZxEB0zhcGWpwl2VEY3xRj-vefuYv6Iyjkwaed8nY1AYW9g
+L1:a80f3874:MWlKbrnS-8tElbI_r9D0F5UiilFAcQuJ7UCA33o5iBOAM90o6oGmJ_3KYh4k1TZiWZxiMQN7naOMnHYFJcoXQ21XZNVO6pilYeIhv9tBQ8xtojd8Ctqaog
+L1:a80f3874:76vgVvq-kzjqIyngUfzHpGoLrktSdtzXaB4na395nipIq349y99XmF7xVmErYCR1pfs_hYd3jbAZNsJz-tc-nDjlaJtAZR3ZeuMCCIX7
+L1:a80f3874:vo71tULWFrHoDpSSk0VQizVVQIBhiqOiH1fLiMLs_G8

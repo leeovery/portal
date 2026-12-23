@@ -1,12 +1,12 @@
-> **STATUS — folded into `2026-05-25--portal-observability-layer.md` on 2026-05-26.** The "WARN at failure site for diagnostic locality" option was the chosen direction. See that file's Additional concrete gap-closures section for the consolidated atom. Archiving this standalone idea so the inbox doesn't double-count.
-
-# Converge `ShowGlobalHooks` failure logging between hook-migration helpers
-
-`migrateSessionClosedHook` (`internal/tmux/hooks_register.go:304`) emits a WARN log AND returns a wrapped error when `ShowGlobalHooks` fails, whereas `migrateHydrationHooks` (line 232) only wraps and returns. Both behaviours are defensible — the returned error is folded into the `errors.Join` aggregate that `RegisterPortalHooks` ultimately logs at the bootstrap layer — but the asymmetry could confuse a future reader. Either:
-
-- Converge both helpers on "wrap + return; let the caller log once" (drop the WARN inside `migrateSessionClosedHook`), or
-- Converge on "WARN at the failure site for diagnostic locality" (add WARN to `migrateHydrationHooks`).
-
-Requires a deliberate logging-discipline decision rather than a mechanical fix.
-
-Source: review of killed-session-resurrects-within-tick-window/killed-session-resurrects-within-tick-window
+L1:a80f3874:SWlBUJnb9ItHEGJRxFwYe2MAGnKJo6S6RDynMN_72_xSRy2HporKUY4u8FX3q09xMzVkPqKCIZeKkIWXY_TfJyWAeVdNGO6xTD6mTy52BjxbOpX13Ks1RJ6d6VzLPd1KfzizWHAog-u4KhtX9fVNzDPm8ZA4wvZRs5-fIoX1AFvKYOYesAsNhjNos7-fvlSYyU_1XgDoaRKagc84Kv-7ZWiHYsFHPtZk7w6fVMakkRE_GN03g-f8rFXjGewC12Sv7ejbVmCvwej_TH6j-jQW-sgPRxRgOXpcMXQ9hBwMhtDhEKx1BU0HxiyHi6uSmFUzeeOj3spRS29ducnymAGwsz_VMXeyaYz2dCEpwlWcEIwjHRpx71mKinuSzJTGxHWmoybZ5bR1PDhoG60ULPi1LM0A5r7Qvk9gW_KkwF4ved8ZkoT-QEZWqosOorfRfoZH1g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WCxKUIUYwyaS4EsarVCfyp9VCGtI7_VLBCphONQI-HETzoYOoi4ib8J-M_8K_Ni9dO3_JjNw2xbbBDiJ7e87fJjWtYLFyVKOM7v3EwijSi_jo3kkgxtdjw-3bg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OkRaS2QZw4bbhtXOehMwypx4lrd3FCVbpeHVSXInuDZbCKs8CC968y6G3N55G2Lq6O5JbdMEUeZc7-Qde00ciuhf9EMQEzDqO5txDkwXqM5wK62bnZBKH_k0eOycFidT3Hpdj2mpkbMfYV836HNVlFD_YLSUXOTIVLvJnvjn8ndljvNk4kXzYg_VaK_5ziaBPQTR8BRaakW5ZFVC1VBvRVHDUZ59xAkUYLFsQRfxEYdaxgFshbCs0Fvu4euUE7HveQtyFiGrRv9PNpmSb_67BqLRPKdT8KuMIWZC5MLFR-Q8r-_Bw2iPsw6e06BtohqcJ20Mstmzy_IMHJABTwU3hR_npq-216F9iHBmbCRHKT5AFd0tA38vP0eO74KFDhezkP7JRUQu_nIAoEhuRbIUfltakL01s591uimTLVUnlIlXOWdRIq6s69zwgesn9bQJEto0HqvEiE7GoY2vJq4257x0AREERbd_h9y9gcG774BLS1Dv2W88MjUrDjkuCaVJFugyZltVxDpixn2vdylTWJM5cjqUf-Dy4kiPv5JQ2A8VlwbhkvkvxVhdYHecXXhHKwWOvrI7tGi_N_Tdt5LC-g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8qrbr1tpD2AcaEXnh3x2bEiigMJREhYAmZ5kgvIUrLqHKZiRjPES-is55RaZX-luUDIj4VMNAQKVwIoR5zsHWS-nbIzyFMoEqgXlQ1P4YQLQRFsHUGoA7eVm-PJYyP5oUGsmcbAzpefNxLy--uacxbyhtxdfkJNNxFT_X-wS9Yk__wCyFODFgoE
+L1:a80f3874:3MwEzMHsJ3Sl47PnTrxHywLm0ke4tOdbhLloN4j1g4ARdiRc-uyqgN4irODBiZLG7FRPvDwaeOns3zGuuBL-nhnE37z1JI24xBg_zyB3BndBw9X4swXsUaGqybhz0zTj5wnlq86usswOKNSBE7oj0qG5GcKjU-c
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NNWkJ_YMvKQfWKl8HQ787KEznFyGqp9CxQ4VC7_dotaWG5Ic4H6rT25J7KaOL5njhj8CiWAi_yckSnWa8iBLadtqN2leofJqUmPlSC1aBwtRmVDnfmZu0pL63tkC6L0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:d0hFZ78WkvKFwxJszJM-fcNNrwIrbchTCrsCKFpUhKCuSmYdwb8B8GXTQRD115S8xUoAGXwq3WvTy9Q3eTwl9j21Nzj-TdHbrElyyh9pCP4XWL96hfjIBqMx5stZzmCvtCuHUBNKvqL6iXxEsNlNdShy-_TSQpWcdXsr

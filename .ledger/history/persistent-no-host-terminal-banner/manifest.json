@@ -1,29 +1,29 @@
-{
-  "name": "persistent-no-host-terminal-banner",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-07-21",
-  "description": "Split the picker proactive no-host-terminal banner by identity (drop for NULL/remote, keep for named unsupported) and disable multi-select outright on unsupported terminals via a transient self-clearing flash, hiding m from the help keymap when unavailable",
-  "phases": {
-    "investigation": {
-      "items": {
-        "persistent-no-host-terminal-banner": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-07-16-persistent-no-host-terminal-banner.md",
-      "source": "inbox:bug",
-      "seeded_at": "2026-07-21T20:42:44Z"
-    }
-  ],
-  "completed_at": "2026-07-22",
-  "spec": {
-    "joined": [
-      "persistent-no-host-terminal-banner"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:-k45ZUJNiBMUG-Y1RqKumro7zPi779P3eKGm7dC-wVPBIZyFROLSL1aRfF9C-Zz18HSlYgmiMuYwgowXpIDW
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:qeMNkhMW6Gb_3f8kDB0nLZPvKJrKFGEElFK1Wv7m-of_k1BXFkcUNp0n
+L1:a80f3874:O1EXgOK_iZDkQ0qfwblvBRHNi99JBd2XJINwqVsEChOarV-hkwfvm4CQu2SH_J28wPDUukYjZVQrp9obZcSyCKkiTMYfHcgWSk0Aq6nyAmvKcbvyrdUygeOhrbPyx0vHirR4Ax0WlTDfSfBPFREWnradRSa5aHi9W0M5trXfCKfsH2EEUbb3J05HxqN3hGtluZNt1aB08yOCFzDQVeJIPDH-Fvjc7yrcW3RQPALCfFKFZIFnYPlLFeh3nwExnyZW5HRtViLc5aTDYUhYhKks0SYuWw9yNUjj2ExSdfoZzUiqZkP4oAsC9jYEikVEWl2XV5mn9YzRQzB6uGInz2N_rjYqUunyRO_zNQpzveD6Edwv3QywhJ6_eaMZLvCbjUPd3k_JWA
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:WESVdD3gCErVjDS_xPEMc-epTLoTyrtnxF7MMww2qGa2a2_zrbgSNK04gBKkYfvIRqVmHG3R9C1tyaVRa1s4
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:wEzdxf8bVI3yYema7CZz070Qsc6CXc1LV6Av-Dt_K9LQJhlMTu8ZXFbfITnKBVfG_AXo2gNSZ6X9jLV9l7QRgVkVwKwkfG9Zn5dz_Jp4mE8rJZaCGYBv
+L1:a80f3874:muEFMB3XQPpxIccVbLJtPA-fv8HUQ2uLk3RM-3IZarW0GdLxZ5j0R1y6fks
+L1:a80f3874:RY-hhoX-JolJxqfwXwBRotyV_wsVRaCnPiMTVTn7EhiMgN4yQADMDTMow7UJBf13c5UhbrBORTXn
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:ck9qnCZUAOtd1if43RjZIc6ubv5zohB2wkGE40uWkPzZ5eBu-pLneJ4GyH59fCE
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:Bazrktao0jMOMpKeg3Dxi_1EP7rt-RWks6hB5AIFoBheI-YGNm-_5mTxZswCBp0m5VUJvIgzzS6WYQ
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

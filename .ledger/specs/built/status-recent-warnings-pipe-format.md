@@ -1,140 +1,140 @@
-# Status Recent Warnings Pipe Format
-
-## 1. Status Recent Warnings Pipe Format
-
-#### Specification
-
-#### Problem & Scope
-
-##### Bug
-
-`portal state status` always reports **`Recent warnings: 0 (last: none)`** regardless of what WARN/ERROR lines `portal.log` actually contains. The failure is silent — no error, no crash. The "Recent warnings" section is permanently empty in production, masking real daemon/bootstrap/restore warnings.
-
-##### Root cause
-
-The status log reader (`internal/state/status.go`) parses `portal.log` assuming a **legacy pipe-delimited** field layout (`timestamp | level | component | message`, separator `" | "`, 4 fields). The observability layer changed the *writer* (`internal/log`) to **slog text** format:
-
-```
-<RFC3339Nano> <LEVEL> <component>: <msg> <attrs k=v…> pid=… version=… process_role=…
-```
-
-There are no `" | "` separators in this format, so `logEntryQualifies`'s `strings.SplitN(line, " | ", 4)` yields a single-element slice (`len < 4`) for **every** line and returns `false` unconditionally. `RecentWarnings` is therefore always `0` and `LastWarning` always `""`.
-
-The contract between the writer (`internal/log`) and reader (`internal/state/status.go`) was broken on the writer side with no corresponding reader update, and no test exercised the reader against real writer output.
-
-##### Blast radius
-
-**Affected — the two warning-derived fields only:**
-- `portal state status` "Recent warnings" line → always `0 (last: none)`.
-- The health/exit-code policy: `isUnhealthy`'s `RecentWarnings > 0` branch (`cmd/state_status.go`) can never fire, so a daemon actively logging WARN/ERROR still reports healthy (exit 0).
-
-**Not affected (confirmed):**
-- All other status fields — daemon running/PID/version, last save, sessions/panes counts, state size — read `daemon.pid` / `daemon.version` / `sessions.json` / the state-dir tree, **not** `portal.log`.
-- No other production code reads `portal.log` (`scanRecentWarnings` is the only non-test caller of `PortalLog(`).
-
-##### Out of scope
-
-- **The writer/handler is correct** and is not changed. Only the reader drifted; only the reader is fixed.
-- No change to the recent-warnings window (last hour), the level filter (WARN/ERROR), the last-wins semantics, the malformed-line swallow-and-skip contract, or `CollectStatus`'s best-effort no-error-propagation behaviour.
-
-##### Severity & release class
-
-Medium — a diagnostic/observability regression (the command lies by omission), not data-loss or a crash. Suitable for a **regular release**, not a hotfix.
-
-#### Solution Design
-
-##### Overview
-
-Migrate the status reader to parse the slog **text** format, and define that format in **one** place by exporting a parse helper from `internal/log` (the writer's package) and consuming it from `internal/state/status.go`. The import direction `state → log` already exists and `log` never imports `state`, so the coupling is legal and cycle-free. This directly removes the "writer and reader each define the format independently" defect that caused the drift.
-
-##### 1. Shared parse helper in `internal/log`
-
-A new exported helper (e.g. `internal/log/parse.go`) is the single inverse of the writer's line format. It is defined alongside the writer so any future writer-format change forces this parser to change too.
-
-**Contract:**
-
-```go
-// LogLine holds the fields parsed from one rendered portal.log text line.
-type LogLine struct {
-    Time      time.Time // parsed from the RFC3339Nano timestamp token
-    Level     string    // "DEBUG" | "INFO" | "WARN" | "ERROR"
-    Component string    // subsystem prefix (trailing ':' removed); "" if absent
-    Message   string    // human message only — contextual attrs and the
-                        // pid/version/process_role baselines excluded
-}
-
-// ParseLogLine parses one portal.log text line. ok=false for any line that
-// does not match the writer's layout (wrong shape / unparseable timestamp).
-func ParseLogLine(line string) (parsed LogLine, ok bool)
-```
-
-**Parsing rules** (derived from the writer layout `<RFC3339Nano> <LEVEL> <component>: <msg> <attrs…> pid=… version=… process_role=…`):
-
-- **Time** = the first whitespace-delimited token, parsed with `time.RFC3339Nano`. (Whole-second and fractional-second inputs both parse; `time.RFC3339` is equivalent — the writer emits RFC3339Nano, so the helper uses the matching layout for producer-consumer symmetry.) Unparseable → `ok=false`.
-- **Level** = the second whitespace-delimited token, verbatim.
-- **Component** = the text between the level token and the first `:` in the line, with surrounding whitespace trimmed. (The writer emits one space after the level token, and — for an empty component — a space before the colon.) An all-whitespace or empty run yields `Component == ""` with `ok == true`. Component names carry no spaces or colons, so the first `:` reliably ends the component.
-- **Message** = the text after `<component>: `, up to (but excluding) the first whitespace-delimited token of the form `key=value` (matching `^[A-Za-z_][A-Za-z0-9_.]*=`). This single boundary rule drops both contextual attrs and the trailing baselines in one pass.
-  - A message may itself contain `:`. Only the **first** `:` in the line (immediately after the component token) delimits the component; any later colons belong to the message. E.g. `… WARN daemon: flush failed: disk full pid=…` parses as `Component="daemon"`, `Message="flush failed: disk full"`.
-  - A plain whitespace split suffices to find the boundary even when an attr value is quoted and contains spaces (`version="3.6 beta"`): the boundary token (`pid=`/`version=`/`process_role=` or any contextual attr key) always begins a fresh whitespace-delimited token, so the first regex match lands at the first real attr regardless of quoting. The boundary keys off the *first* matching token and a genuine attr key always precedes any value content, so a `key=value`-shaped substring inside a quoted value can never shift the boundary earlier than the first attr.
-  - An empty message parses with `ok == true` and `Message == ""` (the component colon-space is immediately followed by the first attr token). See §2 for how `LastWarning` renders it.
-  - **Documented assumption:** log messages do not contain a `key=value`-shaped token. The codebase's messages are short human phrases (closed catalogs per component), so this holds. If ever violated, the *only* effect is the displayed `LastWarning` summary truncating early — it never affects `RecentWarnings` count or the health signal.
-
-**`ok == false` triggers.** `ParseLogLine` returns `ok == false` for any line that does not match the layout — specifically when **any** of:
-- the line contains no `:` (no component delimiter), or
-- the line has fewer than two whitespace-delimited tokens, or
-- the first token does not parse as an RFC3339Nano timestamp.
-
-An empty line (`""`) falls under these (no tokens / no colon) → `ok == false`. These are exactly the shapes the malformed-line test treats as "does not match the new layout."
-
-##### 2. Reader migration — `internal/state/status.go`
-
-- **Remove** the `logFieldSeparator = " | "` and `expectedLogFieldCount = 4` constants.
-- `scanRecentWarnings` parses each line **once** via `log.ParseLogLine`. A line is a qualifying entry when: `ok == true` **and** `Level` is `WARN` or `ERROR` **and** `!Time.Before(cutoff)`. Non-qualifying / unparseable lines are silently skipped (the existing swallow-and-skip contract is preserved — a 100%-mismatch now becomes a 0%-mismatch, but malformed individual lines still skip cleanly).
-- On a qualifying line, increment `RecentWarnings` and set `LastWarning` to the composed summary (defined below), last-wins. This replaces storing the raw line.
-- **`LastWarning` composition:** when `Component != ""`, render `"<LEVEL> <component>: <msg>"` (e.g. `WARN daemon: tick complete`); when `Component == ""`, render `"<LEVEL>: <msg>"` (e.g. `WARN: tick complete`) — no stray space before the colon. An empty `Message` renders as `"<LEVEL> <component>:"` / `"<LEVEL>:"` (no trailing space). The displayed status line is deterministic for every case.
-- **Last-wins is positional:** the reader overwrites `LastWarning` on each qualifying line top-to-bottom, so "most recent" means "last qualifying line in the file." This equals chronological-most-recent because the writer only ever appends, in chronological order. The producer-coupled test (see Testing) must therefore write its fixtures in append (chronological) order so "last in file" and "most-recent timestamp" coincide.
-- Update the `StatusReport.LastWarning` doc comment: from "full text of the most recent qualifying WARN/ERROR log line" to "the most recent qualifying entry rendered as `<LEVEL> <component>: <msg>` — timestamp prefix and trailing attrs/baselines omitted."
-- **Doc-comment / constant hygiene:** after the change, no doc comment or constant in `status.go` may reference the removed pipe format. Refresh `scanRecentWarnings`'s doc comment to drop "wrong field count" (a pipe-format concept). `logEntryQualifies` may be folded into the parse-once flow or rewritten to operate on the parsed `LogLine` — the function boundary is the implementer's choice — but its body and doc comment must no longer reference `logFieldSeparator` / `expectedLogFieldCount`.
-
-##### 3. Consumer — `cmd/state_status.go`
-
-**No change.** `warningsLine` already renders `LastWarning` directly (`"%d (last: %s)"`); because `LastWarning` now arrives pre-trimmed, the displayed line reads e.g. `Recent warnings: 1 (last: WARN daemon: tick complete)`. The `isUnhealthy` `RecentWarnings > 0` branch now fires correctly once real warnings are counted.
-
-##### Behaviour unchanged
-
-The recent-warnings window (last hour, `recentWarningWindow`), the WARN/ERROR level filter, last-wins selection, missing-`portal.log` → zero-counts, and `CollectStatus`'s best-effort no-error-propagation are all preserved. The writer/handler in `internal/log` is not modified.
-
-#### Acceptance Criteria & Testing
-
-##### Acceptance criteria (behaviour)
-
-Given `portal.log` written by the real `internal/log` writer:
-
-1. A `WARN` or `ERROR` line with a timestamp within the last hour → `CollectStatus` reports `RecentWarnings ≥ 1`.
-2. `LastWarning` is the trimmed summary `<LEVEL> <component>: <msg>` of the most recent qualifying entry (last-wins), and `portal state status` renders `Recent warnings: N (last: <LEVEL> <component>: <msg>)`.
-3. `isUnhealthy` returns true (process exits non-zero) when `RecentWarnings > 0`.
-4. A qualifying-level line **older** than the one-hour window is **not** counted.
-5. An `INFO`/`DEBUG` line is **not** counted (level filter intact).
-6. Missing `portal.log` → `RecentWarnings = 0`, `LastWarning = ""`, no error.
-7. A malformed/unparseable line is silently skipped and does not abort the scan of remaining lines.
-
-##### Testing requirements
-
-**Anti-false-green (the core requirement).** The original bug survived because the existing status tests hand-authored pipe-format fixtures — validating the parser against input only the parser understood. The fix must close this:
-
-- **Remove the independent format definitions.** The hand-authored pipe-format strings must go: the `writeLogLine` helper in `internal/state/status_test.go` (emits `… | … | … | …`) is removed, and the hand-authored pipe-format log strings in the two `cmd/state_status_test.go` cases are removed (the cases themselves are **migrated, not deleted** — see below). No test may construct a log line from a format string defined independently of the production writer.
-- **At least one producer-coupled end-to-end regression test.** A test must drive the **real `internal/log` writer** to emit a `WARN` line into the status directory's `portal.log`, then run `CollectStatus` and assert `RecentWarnings`, the trimmed `LastWarning`, and the `isUnhealthy`/non-zero-exit consequence. This is the guard that would have caught the original mismatch and will turn **red** on any future writer-format drift — fixtures derive from the single production format source, never a parallel definition.
-- **Where the producer-coupled assertion lives, and the cmd-layer tests.** The end-to-end regression test lives at the `CollectStatus` (state) layer. The two `cmd/state_status_test.go` pipe-format fixtures are **migrated, not deleted**: their assertions are retained (the rendered `Recent warnings: N (last: …)` suffix and the non-zero exit when warnings are present), but each must source its log line from the real `internal/log` writer rather than a hand-authored string, and the asserted `(last: …)` suffix updates to the trimmed `<LEVEL> <component>: <msg>` form. No cmd-layer test may construct a log line from an independently-defined format string.
-- **Producer-coupled test seam.** The real text handler (`textHandler`) is unexported, and `log.Init` mutates the process-wide handler and writes through the rotating sink + `portal.log` symlink — so the producer-coupled test needs an explicit seam to obtain real-writer output. Provide one in `internal/log` that renders a single record to its canonical `portal.log` text line via the **same rendering path `textHandler.Handle` uses in production** (e.g. factor the line-building out of `Handle` into an exported render function, or a test-only render helper — `*testing.T`-first, like `SetTestHandler` — that drives the real handler), never a re-implementation of the format. The test writes the rendered WARN line(s) into the status directory's `portal.log` (a plain file matching `PortalLog(dir)`; no rotation/symlink needed) and runs `CollectStatus`. This keeps fixtures byte-identical to production output — any change to the writer's line format breaks the test (the anti-false-green guarantee) — without leaking process-global handler state. Driving `log.Init` against an isolated dir is an acceptable alternative provided it isolates the dir and restores the handler on cleanup, but the render-path seam is preferred for being side-effect-free.
-
-**Retained coverage, re-expressed in the slog text format.** The existing cases must be preserved (translated to the new format, not deleted): window-cutoff (inside vs. outside the last hour), level-filter (`INFO`/`DEBUG` excluded; both `WARN` and `ERROR` included), last-wins selection, missing-`portal.log` → zero, and the malformed-line skip case (currently `status_test.go:368`) re-expressed as a line that does not match the new layout.
-
-**Unit coverage for `ParseLogLine`.** Direct tests of the new helper: a well-formed line → correct `Time`/`Level`/`Component`/`Message`; the message-boundary rule strips contextual attrs and the `pid`/`version`/`process_role` baselines; a message with no attrs is preserved whole; an empty-component line parses with `Component == ""` and `ok == true`; an unparseable timestamp → `ok == false`.
-
-##### Definition of done
-
-`portal state status` surfaces the actual recent-warning count with a readable last-warning summary, exits non-zero when warnings are present, and a producer-coupled test fails if the writer's line format changes without a matching parser update.
-
----
-
-#### Working Notes
+L1:a80f3874:dK2FnOLHRhbIfAtMUTWusNow1_Zs4HXehZ11kAAXBYLoGqUpacEUhsSFVJoigbNDrOXFDQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cb59hg64SJFR-eR0uGcCXraYARmqLIC098DCGQMJYBvPDe2TnVHVFcdvjqPHr3kERv_pnU4cbGY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:djbcnK4YIh5kbNU5lpS6YBOe13TTlG42cyaxir0StU2w9A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Wz8btUFoXiB42d1r0xRF0RlzrUSjL0Ph6-BWbq1TYAEnV2pV
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:S18PUBXfvmZOGSwkDquR5KuRHQabFz8gtA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rUEAh4b1ouBHYb3v-Za6hOjGYFaz5FY3bV_tX2FLd08pIlbNzp9jRxASXBP5883I6OqCvmH7ghnGlqEyNcq0be0kxSLM5AmGGljGVQ4rmODAJBOqMk3J2KCOIQCleq3xE0p67eLqtPLjwewigptEhgIi1oyC-CEBa0nF697gED7VgfqbNc9XaP1zTKfIIfrCy2eHmwol2LIuBl-mUesDX0qXtzOVhZv1vzjIiaZ0IxUjdxwIoyLEeTHhLC_gbJg-reHNQ0YxOc-4mq1ICW0mUJL3pf_EJQdL0zAiwYN-YOGsw1aACTP0B4TYV-ga5If7Fot8JmVFCS7Ka9slB5l0cBklL6772wVsg2NbEUTXCU3nVJXd63zfEb1F1aDCtVnkLJXasC5sMJWDK0Ftbk3myN6GeaOY2-gYDbgwbaTp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:n5lKFzAeYoUdlMX9UTdWrrsG87A2W0oUSUSSk8siwrk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kwjc3SirqOz-2Tu2_4auwgeKux9UcXrG7lSu6DP_9QbOm2G0nYtiMPxrfaH-yARGZQCYxir2cQeLh10d7Zap569_busHqJqhwmiM4W6wDrDe8zhesmyhmIETCpHjNBioLNCxNI9tpTzzsHYCIzQqiZqnYVUvQC9NuLdN6yAJtTYtAcU5bjxI9TrIAfqP6j_eC7S_vEBDPNSccrHuNe4iUNomhBkQNcaavmfJRKuuo_UZN2SZcwc0A-4YQotIcQmWz_QycWgCZoNNEbGI1TafxRE9fm-xQisVq7YFJKFWT-dSWGiwpLFIcdaXzkbeo1n_I2klLf7laQE4QUR7liDp6c0D45ZIC7DAVR8E1I4r4vv8U-oDMLaVHzetVbTELNNMsR_vPVyNm6Dy
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:fJTBKgVIfliZXWtCJrfCXsqj6aIIa-EBaaWknatHAebmFN5X3wuIJXEI5h7WA-alJxcixgY6nMb8ujKvf7oQqF-boBKi1nM4BI9juetloY7yk2CcXcnuQWtUHgFnvlPfh0sm-2lEyCExsQb_
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gv9m96df5S_y3b0mj2Hb7XhrPq77glJVHF6CWbxkiuT0S3U4xa4TC7G0O-Wg42hC4MVpeoJdrmuqVQTBuH5Q6GB2z74KhLJVYmQgYaZZLSic41AV5TSHv8bice4zzgQxjEENPwhIKo2lBq40N_As7YMTOMeK0psLhrJHDw4gSuvdu8b8erK15ho05MZ0sAwDytK_O70lhg4olHc8bRsjqnLT7m2LlPzL7f6s1LDbgtkWrDqsb_XCDFke0LwukwPsk4351nN8TnP-8FXrSSnoWdADfH6DOkeobTK8n1NoQ9DfXsiM_VshKnMlw-J-OzoqoSVbmVqoedK7_zyiAGHoOmAiU_IT7VGxirDU2Q2n5dsQFaLG2vCWpcxDGtsfkcoGDH2E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2_Cks3L-bDNXhxnltzNYCtI2MWV1NWHtYsL_KC55XD6t9_mpFgvrXKDaJ6woCKnyQ4pMrFv22uGEpjFiRI5Wp7lU-4GkU59PWwgTuA_i9O4DjiFtXgwMp5qjvQOgAPC8W0ENFVXCty2dI5G9a6nWGSiggvJpecmqSEL9DwIxlO2E-cmixs0QjUmiO8JCmmCnwoJBR64jFSDw6hNmHIlBMl_ZcGqJeobrAwGYZXz6KPh0ogQVCG6jxBAKaA6gKdcHuIIe9-Eg01VkGtCLX-iwNzX3OYCNPr9p35IH0z5_kxFJScS6pJW8mQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6_KUO-3oRlEel3NHa1ne5CZVTDssNQ9YDCJAFvlxNl5jvQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:l13xkoWeXAI_xqniA-IzOU7fTCJOaIjvbhYQhR-67RMSb-4tWj0_hSs0JWZadMed4p9cy818wiLKtiHHsFgQLJUSxAFd
+L1:a80f3874:AeQAjQqCBOYbW386AmdXEc3sBcwVtpKBTgzl-VSTWlY6q1GH_40hLID0VNEqAKzo_7MHNLdJBW6qg0zie781Hvp2rM3IYzFhquQ4h6xdyAijQd5vjBmW2iUloA
+L1:a80f3874:i2VY4-o9lAmNjpEAN7RsChfGyt9yQt3l0c3QFSOhq-Zt0biw-CIEID6FzQtHQUSnag_F_eOxkoldTXvd5l-bpqsIG4Jx_kRn5SN-C9kswsk0H4UCNAMNmAcBDyATPxqlbtzlsAdhGZJxNA2kCJ6TNd4KCmVaPrpln5zX4jud3lG85O5Ia06fWvYtfF_Yb7EF71DRyyn9ZKAEXFT41kMMUfmfazscoQIMY-H_dTh3yhG5uSXWqE0uU6PeWkdXfCy4cDb0xT8kR6_h-Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:v-YYYxHmqtyQ1wcEVCeL8ySLymwUYKqAD_FJsDkHcOnblO0rpLKUsCvV0BQ6
+L1:a80f3874:3ls5ydiDA8qCMoJ3IhmxlBt0rC4n3YyOKecXo6PJQKRTaOzh7rjU5FJWT_4iAd7tTo1Mr6pgOS3XxYquMtlIYozKTk_elg-oc6SE16BWxa5ZBB6YshHyjIBqtBxZOVFEgO82w3xKY4KL2eq-ewl3W4aVi9qcP8v2_6kylOP2s3egfL68f5WKI4KGhJPvp-SVbdJ1VgP1956OYZv4J2BW4pS-34iMDHppXfU8DHETVMluEp9MlgpnHtfZgIGTk7NuJHF-4grabt82fNVM0qfsFy2yJMGWTj7FsWIgjko
+L1:a80f3874:ekjZXvcIr4aseqT5U45LgR15ZP55PaaoNJl3x8jJZkkl1qUDCSoASw0V3uwO0WkMyEMe5-FXA1NyKjsCNJhL02RkF0kPkRcUSciwvFaat2eR7t35Aw2gj1AJF-QWFBP7K4vRNmC-LaBh3iMx8hNhql8MfPx3Gp3R1h4p-mnO4o9S
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dXPnp15xKBvOAzG8Pg1jMvATOpoquQCnfB5NXXtYu5RoFg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FI-aINvmyq0u2kthv3Z_wB2iI1RhUTEAAoNlwRjuBSqvm7pXdLF7meUmhoRAHvw8aKjUVO62HPxOXv3DbeTub5a-U6zUhFDDvbTSJUWSbsY0o2IscnIRY_6ws9OrqYSZ7TSYMZT_aOozp066rQupyTeRB0KHq-V6d6w
+L1:a80f3874:yxmCNigN0YoJ0HMThst8E7wdEOh_rp9n9lbNumBskZa44-CcavsAsOSXbu52jUJ9SkKGJecYRWS0qxTaQAaVolkfwOZI6_owfgpycjMBKyEETDeXuNszksS-BR54tkjAqhdRKb-5NSWmB8h4ezxr7ROZQ23dKR8Y1EoMf_7wtwitz9j44ye3Jkl5R8Xo2YJdJZZ1G1efn9r4CkB9OiDe16aB1-iN2IhaPPwuQbOPTwCx5q8n9OrTDA_5JKuc_LrQCh8uxfjuqnIoO6gRK5wVX9gLcLVV_VrE4puwtiVnCgrlGx5_0kfPwxrxoP2e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VQyxnW99qXMr0uM_wKk_CycjM5YLKAzPMZytNWlsrHdUK6k1SCJ1chjtmaROvA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:B5oj4VN4IlXAOoS2t5elbfIfWpThOdr7UnYCWvF65tgzvT1u3JXko2LttLIZ79cxIseBagwUCFM85MGwbC869_lx23mzjHF6kqPfvTmpj8vq7d1R6eHOR7ECeUswzGW9YRc953RM7_-FYHxk3CCmKFwT5JTrrw1byTfzDKayhkZ1yenKBVmTKwuT-YjXQMSvh8QHV7dICPiYX65KU6P8vR0u06aThxDEjhRRIw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QajCD-QzEDp2dRyQ-_o-wDaQZHM4QRs7XfzZpCCgnxrkMJyo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:91ZVREZE2hiGHjq1Lqs1QYE-tLxbyIu-9vF5cYxB
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:bHmRDwmgihWM7T9TXwoJPHEoD3Nn1Uv_LzNyX5o78OWhRdS6flfJl6banWS6uzd8L5E_i08ACbGu8fjHuyxpFXK1HPyTx-zNASVYyp9Oo7tVJ6Mm8pdbfEU36GnlC3eZPlBCBy8dwbqCT15JBxtCcwimfiCulVLwfYAYjL0sRwdU70yyOIQNZjg-OTIp6Qev--P5zx06g1_PWap6FnbClp4-AzyBkO5_kzpV0d0ZPuh_TUOQYRVK7BqlahBf5GK11PuZ9zlVQS4cxklh7u20aQZ_baoc3KYj0mtHgb90G5Ld1HRTETopBXzJBvdXGHfFJ7jXwkiVPNE4VPTod0717UNHG5rc9NYuJD2sHrrdoRUvuOeqsujsJNGZ_g3mIIKnDE5kd2khY4oI_nmceOfPJ45uMAdseUqb7LLNmMp4aFtnub0Kw_21LD1KeNedgVpi6nRjHUsfvDI5IftopHq7q5CRzOAQ5UZyjXepsCVGs8CzmgBr4j72kaaO1KzBSxNNmUEEehzTGn9d_T8avdeIsCkxnZKMXcFaJcix-sXXUh9y2QNeJD8iQRY-MI7WdiV516WkMwippwRfg_6h896J555BHTxRFDzdxFHz2Y81_ZcE6enUz75Qys1JahM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-WgGooQfcfFb26VzS1w-i2H5f7SbnV_T7Cv5OxpWJFwSpGNvzc6vXTMaKKzwFQEzHhsa9NUaqqiS54qCjhg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3QeKHVz7GumO17QAp4Pc1vU0IBJpjKuqb0B2O97YIuWw_TyWZDiEJ2Eus5f63jnyVkI0_XsZTL4hs4fJIdLfZq9SFo8WW0m-ZWPaeuUs7hA7Te6TU8HXfMvzWIDPzStlYKHzgesgEmN7oxHae-Hyoqr76aq9dMBsDssP0MiImAB-ZoycDo2jwgvxnUOTy3ZLtC7ptXx2AgDY8DX6ejBSHppX8NJOEPV1BIUhqcsrE7VOqaO4kS6NQtFb5zQfo6AfCXetqWsKupMSUC1p2Hja6nJ3j_-DCUF0HVlqbhp1Pw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:65F532hn9-S62O9JZO6ZZ-AV7AyfffjApLcfF2E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RSoC5xCkc2vwYdlCMQo9iHHyUUrZ
+L1:a80f3874:IzAOoaM_QrWQ5QRtxb_lJ_e9R5NGyvNWiJqsGyGQVil3Xzejt9S1FDfYkXBHgHnn5H8QirWq_L4EnhruPJmPBm3FRj11zVM3BGmrtoBmUiKXo1X7dLditTZ0
+L1:a80f3874:qHb9sIgH-rQCJrPjhT3mD5Oj2o5sBIZDyoOeug_HxLBo_Sv5XQ
+L1:a80f3874:CS-dTaIUmx3X_W0JQAQUn3J26ZOnTkSdNYFKYwGnk8Gli756mvc-q4Bt1cCStAXQAeQWBtYqo0uLQ1AYSl9qYUywsOsiqf0smnOSEqg2nn4nVwFJmh8
+L1:a80f3874:DrPy2MRt_JYhfespuR0bDhFs22E1Tyo5nsCliqrdGMqdqqXFZ89V57EzItpN-hM4sJOWCdnWgA_Bbalt-OhA2nMEJ3swBElB3jXotXrc
+L1:a80f3874:3-B1yzsXD_tyEBbFLR5l25E5bYcDFRyDsDJFR_GgIT5Z1zkEzxiLyJllH6xpe55zCVIgXPsTXbkM6idJv034iBx_syr0NfdKaw8lOpfDvBYMb-mQxA1B1Cbl1Gzspd3a
+L1:a80f3874:0W6nq57G_y1z_fDwflfznJxARYdaJ3XVpMUhfG6eVftIKYhSMFk-8uwWjxLWon-UN-3uEordZmPm4UrdkADV418NPc6LAWOmrsE9z-mFSiBct5KYWvhd81O7
+L1:a80f3874:Y1TWLObDoFXajsEN5iuGWS0T4vKXgUYcbtU-CJ8WBY4oRJN5sBWz24TRgRt77R-k6U4rnWoYFd3-vKfgOabMy8kML-7gkixkma2dv__gvM01nkLqU6k
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jBbYmCP2lz25noZ89Q5atD4Dj91oX-Em44QtKF58MNO1Ei7za2Ws_tiEpSpsu7OUSBy0KOBeYuWyQ0y6Yy5g0Ub8QHeoZv5N2GUQdReMJI0R9TYT_Q_CwUA1Cg
+L1:a80f3874:S2QVNimeDa2ehwuQ4DQGCOgy9LJY2l0bIDRFYKLFrMj4riGw3BEIi6cQZ8o40A65aYackw_lV6YuyOaOWMgnhlj6XWxGn_uzrDdSwRnGP4wH8bwz5KKRcFS2eik
+L1:a80f3874:SUa5ksMKv6BoSGawRSUzOEPde0lfwST5I08gzZkQfQPmK9w3HwhpCnIWeYOCN4bMuo2AZplTyjLPqcx0fT9wNdXoxMptNccN
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9xeLJgTKAJmuX50lIlE2BLK_HrVo7IBHw51nnfbYdMQLdx7wMnSuIRII0zOcY7MVhjP0PAgi-OCH8bhxNR1f-RGcJ3lTzqgJG6jb9KhyjJyW8pGP2B--shYR9Iq1xs0bfp6OVYeaBIu-MOSEDV37Zc977RtD7xQisPLGkQfLvbGZmURHI6anrPLoMq2FTWbbTe6ZxYr79ENFcO1a-yQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MoBuVfffBQyMRb1eIKiebdYxBlqtOXahuHfULGFeya6e9SX7VvDX2OrzCfe-MwGXyevsrFU5vk8498BG1UXoa7jpB4dzi9ETw5sJ4ew51qSBD0RWlf5zUae3xu3V17DjCWk50mOav0_Pgz_DP6vfgUxGlh6SYmsX3VD1S7xmhdGCW7KLncTqapiFdAoXgdaFcBthtIEr3Pf-JezeWXtZiF3-wLpy0_3_5Qy_mMXwY4OvcsLY_d4PIEgrX7or4dQe_hfxePKoBoo--fKYHpnIS3ELbctCNx0CvI9fVQrkLCloWlbhxn2QcA4QsaSX8m9fBURCw6HJBF5SN6f9wO8evduH1q9RIecmsGg68SfATZxpgPhVCIin2hbwCcVdr-AyVT7NlERa-B46zwMFotELT3S9JnBPhiX2MkRQhg
+L1:a80f3874:EulE1Pn2vwvZemmrzIf9PTv6mTWwU_t5TQE6s0plpV-kn1943XuzXnXnYVIPDeI3t0aj39GvuRp23-k9ubeAUyWLZzRJvSbYsPY1yTP4
+L1:a80f3874:ESdNfqT_j0GE151rdfzxa7V2jYF14w7sidZKb97Gaev2ovTVIWUrp8LTXJgqEiB-WsRpW7mUivT1JaQazDx7NR6VjS1iEx3mE5q_sfJYYc6lV4S1o5NVhFEX4y6XOKUSTbOVPA8flOYYU33tUFB1T8fDm8oaWKDXL_KYm9zPQGJl0tB726v8_2IT3gVTI4b-o41lZ54EFYUIHjqiZiwLuU_YjUN5BOekYhRHZtMA-fn56x76nTSIyjrIwyB2DLOBCFAycFxtHuiCI8PUXNNv5WulivmSG1g4KuON0q7ecSEsusvou9xH9mCzds-JK5F8n0rD0thBXQFQS-WPo_BKCrsew10pIAyBve95NIQu3Vdbgs8ttn-daTTVqWNF3UnGFBwzl37iVt-R5lCg-kJwM6_eLiVZTMbQwMlHNumioFK5BReqTfMIuhNR3bNB2NWR-Xqy5MQadmoVEE_ENi7z156D7Wez8XFUcKMU9K1SikSxfi8FtJ9LrNgdqwmRrDfmbcp9ABeucaNms8H1J4FlCKnuspkv2Ltf7Qda
+L1:a80f3874:Bi90wq-F1lXl4oAY83J1SQpFKmv6aoTNymMwgSq599tR7VuxTPZuRQ6xESU8R8My591I411SuOpm-7JHfDdhZn6ThfkZE1l5syhGSSmj5fuMp7dVZAiZW2nqkEh5rn68K0FLFHpRAy3hXc5IUGRHlEGY1utV_lYbNXZZ4YO6qbb9vub9cAt8zuvrEtod7zecl8_qrg4TFmRdXIvlubs6ImreMl8v0o9oZTlK0Wzvxsgwln3-kHG5MyWV7twuj5JC-Sz24hwaKKuN6Ccpr7gpvvfUQb9AqY31TqxnBCwIxfm5uylxkKKkDWV9VyUscOnDoSh9sBO-nj6W5epTQ5-ossj5GRAbGKblQHfUnKqnDk6TEkbh9y97JA
+L1:a80f3874:1MAagA7DOG_DjWp8966BqIbKA161bH1o_pUuP9ivcW_3AY3vXbnZs0bbQQsbjIczg9SC5Q41ESyYJJQ0XdwCdwh1aQsR86hIxGewyS4gbE5JsaZRVrVvEr5m2bEiIFgL_vC_nphY20PjZguBb7pv6N3SkWZYyEZ9FsTCiUvQ9vJYvDiDT4llLJ6ssnDw5IiKbbLUQrtUTnTXXb_1dTtqzlJoJQgLMqo7rc6nLavJQ6_I0PzGIPTTugxKd8H9dBqisrp83byo1UtfSSN1UDHvMbb8IRYoWY11z0FvIP-QjE2cMXw8kfLRdXSz28onP-cdisDZtb62tjDKkIHijtZS9foy4Siry3SnmhjylygvaXDRhjmwTQLrTbKBbFGgnoxLkFb4JBh6B_1ozviZ1euMVByxFcbTpfRPM0jm3so
+L1:a80f3874:Y_hh4l6GWSNtAz0x6aY8aPtd29KTxo0JySz9JSiGqdF_SjGEfGLYT1JMhzAbnvtyH7__RcKJ-mMGa78lmMCOkDTIP4VQ_kCU87DuDXk6PDbZ46mq_MCj79i12ETFmSm7cjTKCHxrp9iXaAuOrPYx2578Md9moufTHSxDffmTi6ybEGWrD4zot3gDV5G19lixQWQ0A2Fmvmqd73l7MrOQ82Lcj8eS-h025__0eaNNTj5p1sNE2N4cU-Fj8sx6b5irOZ-a_IvER6GOq81uleJZRbvDUuL4kd9DTKYWPTsMYjwiLMo3VlBTmCo8kQiHo2xQdwLKNFa1T3qsZ7L4_r_ALMepV9rnJYFeI6h56DIZ-X-BcsFaWdRps-DuC7yLQKlMN0tpRW66Wq5tHxOpM-NBWtltudPcHSBzYaRifLFntq18m_hnNKmtLX6s3sUHnDEFqHbUO0uFao9K7-HYigVt6dVw6okx1xrnfbJ-Wo-G931qiwn6abHnmW0-bNEwegHMkxywRe0r6CsIYVW4AtZoRKgBp42NzysSXUVJmFFrWRAl-WSePUTfh9_4UfTJhobm9vTGvAn70MwXFIJR2g2AlYtyUIn6HDEvqq96mQgixTg53NCOn1oG1QtgYZcMUdaX9MPjOPdJpGLRIGSEA6WA7S0KIZ6-_ETmb_vFtd65eGVCzZ-urQHYomvK9ej_pIQVGytQE0hvZ1q2sThetn-Sb9BWiVTlNLBT-jzZwv0BGf6m6By-BV0_-liElsfHIsUeJgoMrev-
+L1:a80f3874:7aZho1JbWHIZSRibY1NK-kemD_V1mAlHXjpa8YEh8Lghe6Hc2hp1MYs1yiK7wOeQFfMm8Q5WSiTFg6rxuvUUvfrp9s0-TBMYW83t32d_UmiJ0sklSHpzBj2fvW4xEd4FOzJOATiNUFymLDebROT8K4jkkPoEg_CNWm0M3-uAYU742fdNysSX5AkTEXCijU6N00k-FwQw3VnjiTe5MGy7FMP8Yxy2qxjJVjmyKjNidw_6W-W8NPNupXFfiZMD0lH7WEJP4HlYkBQ
+L1:a80f3874:CrFwDyVlQ_081NeTuYuaWzli0Wuo8ZaQFHrx4s5BXTBqrzZlPgbpL5hPPuEm3t2kzW0eHveorxOjkH2B47HdWeJ1GjB6yOiZgToyRZ7kolTHvsACw7m2D9yUKkFiSYW4d4olj3LC_ktNq0g2Ap1yZ0gkNarVoOiXh1abCcBKh3rRIFyR8LsRaiBxTDAfsqHSfEWTvXtTi3EUE1o7fJl_fImOkITo_ZspyM6tKVoCv00F6k57eB-wUyrKRI5YgkkCwNxXeHU4vrQ5fvqqyQjOD7KcLmBm6iIBicNLMQV5iM-hqFHc5jaRHpYq0btZeYHJaQWL6yeGvXiU4qaj1cmpWB8z0kESaw8RCqGAvnnibj2GSAK_xPonwicI1028c6S8b_zTBvsA5HTyUcKtoTdmQRmOol_52jp_fKjlS-Vtz6FT9xLknXhAX5Z88EJOZmTTv6DL_uej7XcZHndODZP8oje0xWQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_kUhS_pBkmSHeN78BP9WkD37idzD9bbCYqF92kEq8hoIPHO499elKQa5-9evh-S-vCZaKMMNlvkbq8JiOEGQ6jCHcAAJEG59Pr3z1aXZevLZOWJq5r2EVBhGD6C6W6e5XpfEnfP4_u6i2IWVNF7aK1UN3T__woghH9S6SjNVC32ASjL0maQyphyXQEBXJDmZEx14GcwcnllmGjkM8oo
+L1:a80f3874:fFw2zJZBntT48f4HZxIrUrrXqGs2vgBorF1iBnJpd_PlfivdvYbQsE6n5i57Evgygi026LKvn3U4zR5W0nv78CkHGxMm5eA
+L1:a80f3874:blw3EvPwwf-OJ6HF-0oGBeUg_07PkZPX0Fkrmo-aA53xhVqNLXLZ0IN6D8VZNKK6tDGsdW8ejxbfr_Pzf2ERaKar2Nv4DhmLCefzCK0
+L1:a80f3874:_KcgxSB_d3wsMo5qlyGOAdeS3q6DTd45RuUVSoz4MbLQTtQ1yNHSO4_K4mkgZt_RVqoe8uUnEjyydB5tJ9KM4FOe3utH4tU0uIt5zYA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GhpTtrFlWyxmoI1WtwoRtadJRo0mKMaueLOMKwHR-MlIMTfCT8ChX0CMWkdrCH2rxMkSf5c6RAm0oOhrS6fDiV2NGa8zqTeq3g5db2qQvoME1QXjcBgnJ6CTGYmrMo1MaCLi0wcIJLKpijLqwBMtH6whvsoRMlU4LZgfEizBg9zMwetr6dbesFlntImWXHkEuV1YIHZGCOzQdZWw5VqETspX-e8-reWjgnMzrPifQM21gDIg91DhSUxvGP1Ft5FG
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yackUAt-qhkI6_VNXwcS-l5i6XkgwGFNqCKISZ3p_Ysqdp-d6-bbv8NmK3z2AUbjflhwCf71f81IHDDDXsGL-kz2hnu9MrNH
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HT4APFgUJEXpyIcWXfln66ABTnoK2HqLuN1kcLWqxc419xF-qtosj61gk6ev-B486NJQoNAZY-vSDgNaLNRvStbrdzcun0dLrkhzfkbGptjI060q1pfHZ2GOpE996IY-mUhKysqk1w
+L1:a80f3874:tnP7745nFhiA-Tq-qFrZi4-8K26BKrS1o0ODPwxCGUAATxN5-1JuijZSSSLY-SdhNCkUxABxCMrgzURGCm_5ubJZ8duzv-yu-8jBb0OlT7n9V6bu6zmMwvU4cyqINVxbq9RutKuF-Bm2WzcPNPoOu4Q-ZbqO1-ocsL4zPIE3ZFfPnEotZb4MyT2sMs8UVeq2ulDXd0a0ajj0RP7lTUjxh3rm3ZD_aJ7wUOvtI926sKfzn26qKJKyIIl-X4XqZqMx8iD-T-Y6jxl5qCPePrg5ZgwODcpIr2yolsnyFyRj0PWnv9bNFp2-UpYDIcampM_gfAMyDvksBmXTc3drs9lQJFkqEwIIY8ECrwQREaIbGwMrVNrQUX_gPoYwRWlCOak2NKbk9tIbG1DSnhUu_p2m9DYX7QS0nyCflND5seX1V0AFkIOuDur3OcKBxqsG66iof_69BTKXbBiuYlGA7ap2NZ01qp4pKVwi8kVQ_amkoxQjybjWPYkpItDjdmWybCyiKqBZxw9iNWAT90qi8HSgds5d6wdqN7clvqtJ7tI
+L1:a80f3874:So28M_uVRJGhnP3Ms4r6XKEoXky9VydKxW2Pb1pha6VzeViYI9l5XLVh5TTkRTqppXN1CjlUcXjh-SXqgLRet9E2K7-V0V4AQbQdKFeUlWSxeasihHtzlOB-6SkauElgFmEdrjAHkmDqLQ10cCDEqgOFfriCPzm07Gpy-SmyVa9AEZ87YiBh8d8oiQEgYoicCrdQmUKk74Zr6gNCj58mnrEAmCIjV5ZVdq21QP6Ol4E
+L1:a80f3874:RcV8K8oI2Bi6jwomtOI9fxQHJJHYPZ5RK0igqdK-_KflnMEaCpA9Q7ml2-xvT8iHMC3gWpENQlskxxdDiTrhIPH4Ew9N3DiervVqDclSza222JCggZ5VbezM7r0fyz5ZKE0b_NkOwnY83pRTvhuxTAYkuhwl_Gw48mFfaj2kjJd7FAf1f-KX7FrY-ICxjbBsOuZD-EPRe59xmHfRth76-ffMl9tQvbojC95nHy1POkAKT-EthNIhgs8mL5TcgMtlre6wukLf_IF_IdqPRwqbNkGhNF-91tIe2YQUsuuv0AXBtem_gDk3CccWqEfE9wwvpvL6_SDZKAi1J7wO0Whd7gbEyUp2BFcI10BWd0yM1wncIkFExd9na0Q6QycIDTNIuB_dLI6J6CzveAMW-Qbwkl6C1jUZzRXtcXlFyCWz1BNg9IxtoqNV27NhQrFhvIkFHpx6_XSYLoG6wausLbZkT994cVS2NHkV4VX0LETAf8fafjwhvU3-sfqKtm-wuQhBk8NhgSt5o9Ks3xf3Zozhw_LqEbc9yrNAPDdHPXc
+L1:a80f3874:sRBEKfKOtgmCcrIaqrlJSuhjzkqIGb8djYxZbEIp60UB-sPsp-z7de-XBoW8ci8iWH8eVmEW4sYG8UjDpnIRxxiv0ySnO75LN3O_0KKT2Sj-Y8EwUTLrIlFaZTI-mFX9UkM4jvwwDysqVcHi39AutGgnDe_Tn9o6OHErBYrOL7xAejon06CiRzleYEfET-ecOaQznQBURHirXZ3WBq9gCNW61E0SczxtKGavI5fQgzDHu44ExWZ0DNn6IWyvstx91oDOmDhWZ6XDwYY2ZwXYs3U1l0q0nskgDulMAGoZ9grOYWI8yYAqgLDVqFRRLqwvfh3QixcSKTZFYvzPtsOVWpbpp5XNVUSZBDlKmxbpmnb2GdjBpRFoMaefvE3NcqnAIVGEZNfioyxlhMFlREwXFpqm3qnDhJBffZY-RftGEH5LuTbxzuGXXq7KxvNPu4dU_fh-kdVo62n70d4vw6pubeMQe-ISL8r4dPPDCKzxn5gsCNDxd4dePUawqAB_zRV512--NG7s4_Zw6FwRQE1FcyzniyTTZ2sWDrn6k5dkUSLtZT0vnxinSLxz1EZOpySe8zbgC9-nKF-iXg
+L1:a80f3874:ff3n29AYZJ6ASn54rbEK8PWSd9SN0AVttvRdG4eITWvCXwOUYHGklIhnRo4-oTb7OpOou298kp9EEMscTZ3nzvnfP6jKadrV5Cfhc8ln5bMTyAsprKDXboUqqy7ZlAs4M8HGg1ahGuF29LkPawka92gmzsujLCOGO7hn2m3uJL8YYdT_Q2fgs-fVbOoFxI0Yv7lXzD99MBY-_4LB9DRNljfQnvWATdYOE6A0ucxaq3gS7b3h7hNKni1sTawWCUVWCd7LSHszc1kbY76aSdpN-_G7ziwDt33Lh4fdv1NQXLIVts0p4eauvQVQ6KDlnQsh4vOrfEj1OZCz1sT-Amps4frTZh6RZFolX6rKvR_O8S43
+L1:a80f3874:DTomjOs1mI6Ihy5pQybfyifHP6eWQpsDRMNffxA4pFRaZg-Sof_1lbilY-OM9YH49Q-_x4Psuds5I-ZLPVL-WjyfOyINRQh4eeOvg9g5RD9uOhYoJx-sFYXtIo6P9ONEJDg50jMSsdTcjc8xml2cfRHJ6QEB22SeD-b_o-ay7w8RF3RxsMHkthVEDFL6yuL4lzQihKMyYaMVDLVYzNZsZisNMAL6aBmL-PBnVVmVa1UVuSZsKxRubRX_jmjcEelH8yrJ7yAsc6fRw7sHE0IRFQihuzgfM4C0IvN53y9tQ4bZlVHsUFouNks7g_6jyofRzxAlK4KDP8ocQzSnP5b2fEpWjWqCmf7BtEbz3nolQ2AdjxnQsYgjznO9ltM4d8COsFLYGfa7ZnZvs900p6wQTcrCGnm-ydASzmTJJIstCQYDg-ZSM_ixg3qfmMKQGKYPzI_Id7bB1I8eYTzX0YHDElKyv5_VKTj47ocXVv-Iq5ECJEb2rPHTYfusZbJ6EkQS_8FQCrOBvV4SjOEeDoN1AlFRMlqlh4QFt7pMTPZ1nQT7I1IbUlOD7zCxvGV21aYGHMx68885ru6OECUv-8QoSR4Pnq2tMiyKOyW36C9TAhgQzekrEIfUIJuuDT48LufZhrbki8pg0_u0eXOCIvvUn__alK0kmnBg5jllVJEwv00mFg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wzf4cIRWRa1n3QB5xC55DgYF-FrQuXiY0qlm4L-pmEhMyHnk_JPVXwYk5Tjrjlb7t6obAtOGZ0qIykw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ek_hm-nlMG4dlUU4Ap2uPxVbSLzneto5vJ0_q8Ko-osw_P_r4KQDm9_hfgNSY7w-r9wWySpaHRFxt38y8ZI7b9jxW-33ARaINUeO1kqOm9tMYPCTPScnJ8nLlL9L8aNiMZq5PC_3awqYM9DCDxwRGCp5jnEEtOTHYzmaQjxH7K4OMziIk1VQU32w_11cRqOHTJwMwZKMeWqjefGuMe8uL3147Vyg4mUd1cpMaytbdTa8a5YIqCzh8pH1ESi1lqXEgCmn82NuniQV-tZUGr2wunjpw3m8-WIodLJtT9yzWgXycssusmNUFl0rIwoxTlPDHr3Kcj5gm2c54iAGAE02J3WXaAlnwapusVCc4yd0yNQdHrO94MFAG_Qj5P5o9Q4O1lHVu8Tr3CnLqVlQNkdEMuFGxudVDF_aE-9HS2sb6w9f5N6XGqwACza7yBmadZ3C0Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nzN0V4bi9FEKai0-IFleH0pU4idlD-F3VJTL_NxNDfLL1JWIL7kheNA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JtRkhqa5iEjZyxhqWVYsJlxmfj09-prcqUHRI50y14wulnBVaLQSLOCteOcmBujkqsdKC5onmk8D53xZ5A6gwO4ttmLacH_ZqahDef8YD42Og7bm4iiKlgNAtysg5leSJgYpIGCBxfoTDDDPbOhTWdCxb8vPuMaCi1oRaAAHHEiyEoqY7jXd8yKg1CmVSFjyWjDk38tQFMlGFHpKdRb9fVVkZOWtwt7HzVTEJ7qTLCCpFDLkxTzXgRCkXxIZSE1kM8_VCCdqh1i51EVzSwCcj8U-0L_18VIjcuhUOlkxtW0pF8mslTA_SkbiXP20RKpq7XLb8eik0_qZ4G-xGqTlL0fX9CjYCrDxQ4Ps94wzQltMRLrHqAduad1M-HV_qk-qy03nwjF9
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:PTgn0P9K9yyW2efgMILbcOQWx4UyeB4div2VMpKluaKWUzKygSWf4buH2WEjqPMiQok
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4r5B_AKN154SqRCC3nGuztGFEHQG88jL3iigo3OxgEQXGSGcwvpbdmf4XMHTgiO99Tj1LrQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BVmNF66LgBmk_rtlEHnJsuxdykIH7RNAE5s-_-GHZyuJ3fRrfXVlCq2dlorhzZcAeWpevXGmuS4-WWd6qZRB3m1FlpoQOTK8jVUsUGw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:y02WJljBCRV1BM-RmpjpjlFn6kcbYZ5L7SrAlj5UHZRdyxhkIHjDHkBPnLsxf8yFpzQhIWZ5whZDQTK1KXlSRimQLz4glnKMpltTr9UusPytJcIxqS4gW52plBYK-MOp00SQlTeiqwvn5KjrMSA7-mq5PO0WvWP8z1XVaLR0y8NY696MOw
+L1:a80f3874:4F5RaiitxAR-UvDGFAU9Sd8eNzqrhRXMRrtsDYPRKtNAgYjnKSRG732SyqWjXdTMEu5cWXNXrBNeHKWEfY2epe1HaK5VzF_GBey7hQbyIQkEspwJ-YTYvXC1lC6voMgzHElSPsP9XmP-ysa08Y67lZTWoa8LGFLm0n1ft6KAzMuhJMpDZlCFSI0uao0IhF077JGxtSQEO-s8zwIs5bT-WvZ_Fu5PjwjN9ho9-I4go1iA2LTglAGVjFNg0ZUr030AHftluQzpXhAhPhkzF3TQdbGbTjgx7lQPH4p1Jpp9_Zw
+L1:a80f3874:naIYDY-D3g7z-ipvsjnBtds3BleVEAXsdr0uDpqAR9fpYqietOVcSL7Hz90fP3LRTruSB-TQ3bzWRKzN5xUzg-Ft0VrP0WdmrI9mMGFBhy0bXEzpU6ZofUe1vnIEIQRJuA
+L1:a80f3874:sYfLXQy9trt2vrHn0CeG7xx4pQLVPchn0ayYwa7e-uZ6d1K6c0lSDoGDz71ZvQye_aS8r8y8xqpOYa0j94X-11noIqWBdBfGjml1_2-xIajOJrNYjD3PxNh3j2w10XD7jQ
+L1:a80f3874:l5ZCHycqrN2W5oOVaneT_0rBiMww_Y9XIYSqJy7bJKXMEnYvL6nKQBNO7BAgVPn_ZkbKxe7aXdfBo639u1ucPwn_DmPUWNU7wZiBPrXz1B_qtwc
+L1:a80f3874:vtOj_LuJKWugzluB-EGlkPTdu34Z-6amJ6QbxxBehgEg68LzXy04dF0E9E9qYaWXE_JxRXGbPBaYVY9IweWmzmThiAAHJbD7ItX5ez6WaXNKIsfxz6FTejuBSIEIzZ0
+L1:a80f3874:w1xSHJQSyjUANkZzwaZNh5Rz3886doL-tA21GZeVfzrKsNp8p1NhOYBtXJZ7LtIk8jmbLp2tjPuMA0Io7X_6vPAjVGjX9haAUZMU86XUegAxaCTHdA61As3cEdi3BeJr5Ngy0PbSnQSv44eL-FAY_Jif8A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rgZwIh7-ajSXv0dxGofMdunwb4wRuQRO4avvnn4NFfFi3qufddYGSdKD
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ebICcRgZqJcooW5VG3fG1l2M4wudhiEfkd-0M6DneQz3sIT1-txkoY4HibtcUY17wnSXjVILpgPc7jrdpMJX-78G_K0jg2fUMSoVZYgjdNY0C3Bv8GiThHN5CAj2a_xQWl0Ms8Ww2udzM7MdrJ1avbhNGP72f7bVKvJpnIS5md8Umf2VZaMH7EZCZ3TX8R4bPxc3zEQM4pmgfh9TnnWb986Gca7cPByXHxV63-Mxe1UTeD6BJFj-hhY0UMaxYUyDhJIph1WcJevmcsCe9DM_iRXWiZQuBmBc7JpHFDqYUCQ9bCC4lI6FoSex0Ld8o7UPalMsQp05gqg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:l2smt7dKhKu5aLcHcGUrwvFWpzI5vVYKZqkcQ1l81G_iKvhhaLIo7lUeXb6VpwFSzoHuqBoCHLhoQCmJ846AXdowkB0ZtzFzB4JpXB3WFhfQwmOh2nXvxMjvSvaDtbjSXobKH6tGwKSXXDV02W7qVkCd2Ro52_AjOlAzWX-SFUR8TZJbaTBT_jDtEp5trIR6EriaTOxsPwlgwsirIFlC9XaZ05mITeUDAJvETkodbPIbct4EWESPxUjaq3xNiWyLH-j4vSHTZvdRk5zZ251JnwPksOuPFPfZLaiDrNMDkvQGFpP5kcaVpMp66e59T3wnmbsV6ZJ4FGxilFAkHiFyyjLx6ExaiiF1rCuRlHasxwNPQbepYJxDktL9WA7DgmXSNEixPg56aWxy9LIbI5gMuTYrm4vZul3EgVhVH6ieKMwqBZXgkIvwtXIQQ0DANSUb9SARuHn7jUQNCwHa8zFyYYVBNjKxkSjkgckBNplhf4qzphu_rxxaJjchim5a_4QlHYLQQFlQs9s94Ieyasan8Ipxgb1Pl76aggwPmI2W_IMlAZiIXQmSaSMLkxT24s7AYKUnNx-NlPrRjtvTR1MBb-nd3h9bR3Fg_YrunmIfO3p7QzzRgqqNFdvKBCvBgzNyuvnJJPrznA0
+L1:a80f3874:mEtw2cPkQ1nSsxUo2VRNiAAx6iY7bmRjcKDE01HIBPlb3cuWgboLsp-2nlv9clhBAiIpNIvvQq1iDC__3qMqWD8N-N_iWoa0IrhnCD6P5AdVyCjLK03Ac2urSyjUPI1z_e0Y9qT1Ir0TxvhOXgiM_4IBxKhzOaV1Icj6G2VfkncczUfrjP-jZGmttIf5frrP7KBIeQuB922s6YwsaddEs_XuX6EwDnp0f_O0eVVQRo4p9vj-vvRuKhOqWBTR8BUoCHMTQTrGVU9bRnM3umvR9LjNr4qi1E-EUzlKSlRgDE-lwjw3-t48F180fMoIMJrQr0HQ6tSqb-kSrxKB5FozzBX-bb6RNCQ8EU-yEWM6bcIS0OBpq9MWoM1HwYVbhQYJg5T9bowXc_pVapakXK0wTgjbVt4rt4Qx21kA6ulxIAp0h_nOQAcjIKVIiJ0dtNT4MJO7o4Y6v5gIOW1c7fC9yLiue8EW6TZWs3_KDrnKZ-gy0oMInxfQ0iARY5kSNmPh98gpaZo0Lu2KFuSrnecQaCansfEBXVKiKcm1KSCP6liMgXF05MDyhEhohflJfYT7xKDnEpQ_rJ776qXTGBWjhXBW_4g7dyiJRseJSU2QIk6mvsad9V9y9OAqhW4B5t76TEIlcM93X9X7xjSOGc_W4cSeft-tlbAkwgipIlUeo1t2Hf2F2zNNP_ZcU1VWGCitDyV5cVe9Zh4
+L1:a80f3874:hyXuj-ixuWKusfayXHkZ_4aKd8_ymOETE7WjC5OjJAHp2O-agEVgu6Jez8-iJErhVkm7iTnDaHPEc_u4svnYHBc6T-u46tuZLKnETIEeQBlS441b0OqRFE5-P5aJcAZhn2OwFpth0JWr1maaw7Kz04C8rgSFzT6z5pfrZqNyweLqahpbPGK94ZHI32I6qBl2qLm7lJ87YFgrf5kTh2HSVIwwEdp2-AlKU9MCccnHRp44TXzQNbAVkzkttN0ESA90mjDMujo_N6_Yfm5Yl6TLRU2PI29OWQnSmJRCstQkcQG04ZM5piBoGu68rik6C3nZgQ6Av3_bzv_IKaCnzdXCu2-ukEyKXT1_3QedHzkVxTfXu8A3Gji6j8kB2wE56_-i0bKV4PPcSc2Lxr6ptL0R-6ngAQdJRrxH0JcfTojY4k6Llakcnjusq4-hHgZx2uwSt8SrdoAgqeiYUEqiz1sY6VbySGroRIo1AbqitpRjJWRloQ9Lmf0Ez6I4PGLeovryIjdoL9Q2jSImUcC5KwkEphAFUbfgftmZG-zY13RjpyhmfPIceu8Kjr4GIsoNQLo0DVq-5D6_KHcorzDf0oBhfafDKXvfOUII_yH0Yyrv9IYMI0pOqpqaAtQrCTNgTu4CSRgUL5ttqV-Ukes7CRe1ClqPj9pThbXXNe20IskO8RRbYzAPJyT9qKXqKd2io8PTh9smCaINTWWLa9_aQUhLbJzKfNrBOiKbf5JaRH0KKjyqiypHGoIrPEWf6FCTma9KVGRYfO4yb61Sx-u19OPORhLhOI8qwrcR1PqJC9kNUdj5A553WxUbnhg6hlEBDIQWs8ssEFc2jWpiE80O0Lx_h213f2IyLhiD_BCyg5ydtPI9qRVziRYz8gwyRe3KJgIIf98GQQ
+L1:a80f3874:j8FqI6rEoXvM0te0qcScaZYFsRFRhqoGIrb_ciDEAF0U86Mm3bf9MeIF3IGREo6l9Fr3rY7lGTpr7F-a8XL8zpZ15fWJPzXh-d1Ff9RmA9dSxrjfEvMiOHudVRc9BsjBaZOFPdbk9TzZ5XSN89kXbJpFb1DOCKhngZXSclPLOUR5jGw8JEjg8m-c4ipdGeFvw-VyFfNmfjbnEoeCsDN2x9Be_JkJOdGmnjqN46EU869DgIeptJBz6e7QV0ij7jENkNsx6_ovTx9R5KjB_x5W4KMujDhVGNW_hnUjr0nvg7wQjagkcKTeVEyuA5tB2rBrlRLP04NM80vAFVzW2cJo019h4f2OtwIeCOoZxGxRnj33cwgMZrOJARfXQ-MKqCsN5vRGNGK_ez3DBzk2oJbTMJ9eqII-OEVD4LFA4Cc1ZsU-Vbo6XUcLqn19qO_Dg3b3PYogAsU6pjRGvLIIFI03C16P8ki2W2p33QK3Be7NjWizu3sFMQukMRKj9xbGrWlRZYlO63_bd1qC3LbbcXBDUwy3ijxNgvVMfHPd4QdnEdOCab_r1svQQ6VZjakPg8S0wvvGZKLPtroJOsLVLLPO3iSNjL-SyUTgThmc7MI_ahfuMOzuPk5B15wi4J9vRtvNGIr4JoDuD_9NubSaBb4_RzfQZbrnX9xxHFRIqkGXCK2-Wu_aoVK1b4q_aYhBBh4M9bHJRZuxdjHm0jbYv07m2R38JEA9OTHGGrznY9-l7HveBGUPKgQqvF6yxZaOBT164x4103YNZvmhX-W1fCKsYkraGO6qbRwHJ2XxGvtleyr1ZXmbVyqkxAESo1sDNHru_FsDqvZMr_hbDrRRidnANj474BagBNJsXoihwNPYUrbE24W9Q7A15OkHa9BDzndjxIiTGgffFx6uja-GkZKLQ7xUzAp34gZLMIO2u9N9l205pWUsq1OKWg0sRa6CGFKGfFI_a2CHaYt-eNRoVQjDashT052vPPlMlWIHUGo4LeeKH4xKucY9h4XzNgccfGxaUwI4kKbB0motQyixJ7PeOdKoXQi5L8oNrInGy7hKBX_NT-844F3yyIcfWpNv1qhS5PwJBk3ILQ95iRaXle5ZRER82tbAILbMSEqL1N7bgu00u3vRMn-0uwQhHoQW5JUKQC3H1C9T1IHaJ1UP9tGIP1tx3u16Jyf2AoPzGmmdGGK7SOTB8K72EcQvVPkYoSIDSRWYW1-0abSf6YTKzkmoWyqkgfcyajNauJeWjsrRfNgI7SxElGqsetxGqaCsVc4cKkH4lBKzNOGfHlBZg6ERrBw3AlMmrCoJKg6lTAgBeHsTTtThRu_SmlJgoaCZzHFdzCkWmtSeuJlyOlUyV0ggPLKAXaIFN3GXVkFascOFCLqSFo_fdDvlPfjCiaXsw-je2a7X2rTPdlqCbZSZIrAGgfUzXE5aK1QwRKgPlIcSYGaob7FBu7CZdH9CnjpdZ0-PWUIulnxVowJVybfDjoGBzszLwWEr7L033TlpFKhO22IMEQiVAS47fpu_crMM9jbzS2yIYwzEMOJzmNo2gBpoMdU3L557bK35gdNK5ypTBMtB20UD7ZIbN10ZXm43FwjZJRU91wHVaLWZZD2e6rMkXoEd1yyjmkEgIVcV5_QRJGuwiLdtmL-3EqV01NtWSuUFQN4X47Ev23wAss1SLdGkFJZaWGGAm0kTURT7eVUxKg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:T3Se_fefnhDtpxTp7D4Zu4wiiOsj14DBVsjcAY1cpJ6tRFISEheFsNcqSjeoU88W2uNtq67aRiKYTLuWHADiNE0fHoW9AGFxCv_aRGfowOjiOouZZ2J6HG7yD42ykksBkaiQ_e8DvF681yOXEb_RMscL8CEAn8G4eGzmBU6KFhVH4NU6SUkS1TwNDuUAN-XF05zZoEzkCw9-NnkCHiTTe2J00iPTVbizdij0lgsVvNPNuE5H4myQgaoDMLKkrnvjuKLcfaO3d-wKprOQjboijcFVYsVK6mrXhx-56Pte7W3Y7UcjDJszDdY3off6s0-GZZUUIpFbhqkj3bNBqjiT-74KegGVEVmkRHNaWsbwp2jcqP3XyPNFFvAihuSH8a-FR-jc2ROL0OirzXnfPE0K5-Qnm2Udd34L3NbJdST0lfzuG-YB8vyPT7mdDmxlWaER8QlW_w_Pr9v4lbdUvNqM-ypqYkoq1ULRk7aUJ1rQA6JAtZiJVqysPVW2WZyvvwpLC4ElX0iywFzXfsoNR1o1arOMNHtOTrESIVPfBQsD0w9m73J6uLpWATZFUL_lPfjMUkZ4U8vHe_2iLG9a0zoLE59ePxW9rr7frnEU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AfWMgD6ZPsebeMGohlbTWrwqH20QKFvSc8jOnnm_3audV3PLKE0aFT4X6pdaSp069ycMPKWiRe0p227Jn-8CX1kHonVgg2YduXtTwzhyof_coVk_91rsWBHCvIi5YGQlFNaQRGnNjJ-O5cCuEwr-f6Uu1iWW5W5SfySKmmWwCLs8wbgwbmdadcM3-r10XndySQLkeHNzZGZrXTXyXMZDT3h_wKSAhtdhqAXNcxGx5BqtBMbr4HgH8LCvteBMH3cuTe_kSBi-Jj6ASl7FgcB-BpNtnExCejFI8xgIKQnF1Ym1-g4OwOvipkkiHe9OSj2upsxMFOHdxy5S7HiZ1NJQG5bX6hN9KZeZfJxkKqx65XEQ1sAXuHtgRd4W8KSnzEU-jKSI9kLVFLHiL025cqrLTIEhhFKv3PLTxsfmkV74CLXOgEY5uhdsFYJ3ZXNYi8ZrZLA6C525F87qCfcgia5d5Ddgz1PeMCzUvb3UnwHcRz2pNzvT-q5CJdIgn9mn_Gf_1SRgv1wJ_IjHxBJbQ9BLXZomk_iBnPEWW-UQa66q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dPJhS0ZJqwKOoAzmoCfR2V2LopoTWtkos-AQez8qWOAgB8zaAwnWdQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ceyybuMBD5CzjRZ7QD0ka1wVKe41dEkXw6LfD-6rcaN9OpQVGLXVcHbcvk9faD-jnFqs3JfCBt9ulizU7qhm2hdsGuZIplr1Do-C40vVcrk4xE6CG3qxsFNINGE0n3oPZzeYhZZmOkLj5tV_ohPzC0ffrxviQNqXEvyw9O-_zFyxNBEqdXst1chuERiQq4RUknhhdAlfgDMB1E8oh_XbhAoKCWZrtbqpsCY2AmgS-7iZGsHd8CoeiempN3LFCftCS2TPbby2siLKwbUjmhkAZ4Gy9OYsTA0So6Fh40soxUaihd22nEHexggWSPNseSzQYNZDoP27EJAoYHgX1p5aoCf5MCUD6A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5C-Q9tdXhBlXA_slgpWmYtcVyNyaRBn3RUYEvChSUwt_Ig

@@ -1,19 +1,19 @@
-# Esc after preview-from-filtered-list hides the session list
-
-In the session-list TUI (`portal open` / `x`), there is a sequence of keystrokes that leaves the UI in a visibly empty state and silently discards the committed filter.
-
-Reproduction:
-
-1. Launch the TUI (`portal open` or `x`) so the sessions page is showing.
-2. Press `/` to enter filter mode.
-3. Type characters until the list narrows to an available session.
-4. Press `Enter` to commit the filter. The filter input exits and the matching session row is re-highlighted in the list — this is the expected behaviour.
-5. Press `Space`. The scrollback preview page opens for the highlighted session — also expected.
-6. Press `Esc`. **Bug:** the session list disappears entirely and the previously committed filter is also gone. The screen does not return to the filtered session list as one would expect from dismissing a preview.
-7. Press `Esc` a second time. The session list reappears.
-
-So the first `Esc` after returning from the preview puts the TUI into a hidden / empty-looking state, and a second `Esc` is required to bring the list back. Either way, the filter text that was committed in step 4 is lost — the reappearing list is unfiltered.
-
-The bug only manifests on this specific path: filter → commit with Enter → preview with Space → Esc. Without the filter step (i.e. previewing an unfiltered list and pressing Esc) the preview dismisses straight back to the session list as expected, so the issue is tied to the interaction between a committed filter and the preview-dismiss return path on the sessions page.
-
-Impact is mainly UX friction: the user briefly sees what looks like the whole UI vanishing, has to press Esc again to recover, and then has to re-type their filter because the committed filter state was discarded. Nothing is destroyed and no tmux state is affected — it is purely a TUI page-state and filter-state interaction issue. Worth investigating in `internal/tui/` around the `pagePreview → pageSessions` dismiss handler and the sessions-page Esc handling.
+L1:a80f3874:-ukglkzRGVtVlyJH4RG3lQV9shjDH5crq-3ekuE4wcg1h0-PQ6TBTgLCVDe1wkKaQUT76EUv2ZAANdExP63nDa0tGsOYdbaY8B_nwOY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:e0P8TxgTCxd0pyLDG5FFhkYZ1ZIbpGMwm7ng31s6oghMyYPdksgRTf3GP4hnJWQI2nm6kMlhaLWLXmPQG2b0IU6iiXqA3HBq7Ga47EGvmKiLr7J1H_oGjvIekTazufHLJ2dIn0ttPxumBm7mFstJtn_EJejy_iLRvoY7UEJ2Zw57uFZuwzkWwPgWlJ4w1hE-znBz_alrUJpv1zhOn87I4DyRd_5yeq-b1VjakZD2nNxasHFGVhTq4A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AuT6Ow7_iaqDiOT0b_tCNXgqrM9oRs66O9WUhyQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mMjnz4eHs0Dm1AxLOpMz81-QEGcfHcE1NdKSym_ew84s2fFuZ5zDFqHuKhpRD-S6H_oLX-i4M28mKIBcIXBdH1moHH2VyACxaXa8Jxfrv3vOEkJ4maZNlrs
+L1:a80f3874:t5QIfK3BIC7PsaAUUCVFLBbmMLdpKAPGwB2D3wHFxMrcmZTb0vqtbymnaG90k7B4Ibc
+L1:a80f3874:nZAXx_FX9nNxpY5HcA4i-GKqeRFnqE1H0FOfoB_xFzS73anV0lrWpshvJj1X5ehoHre1P7s2J6ReVmKhD-CYDWkNwmdNf1jbrjn59SrwX-j1yQ
+L1:a80f3874:_WHrMOoCR0u1I2nyXVzAF7d37wiIjWf52URgP3zYHKU4IvL_FksFTC2_OMNpFldkJ6GDSfIqq3rW761bJq-fkwr9dM1aqYtVCm2RSSDvb24Uocz5IMOMvplIpMly8NWmctTGelCI-xBIJ39KbIvTf690GYK0vDgv0BZUod3ub-y5veBYpFBICwBvM1g4vJVO7TQIN_BfSqdlcfJJdLXfkT0G9LvfYEt7xgabRQ
+L1:a80f3874:TIzahguJkqU1XKJ2_U3ZxGmNnU1Wd7b28dKN-5PjRnhWB8biTOskfWa6K3-jxi2etUEEm34rpHXF5SDwYS2fy1PhscYWqyiLfPoDg1av0udik5F8vrQkIWczO7OBNjH3O_9awcHSlY5K_dv6_vvN-6Ar
+L1:a80f3874:9pTbejyh7-fsJdm2xit5SywbERnFn2E0269KwIg08ThMxMLYCrUe1mmhV3825fq9pb90qtCjrSm4-oTyYPkW6bGjVWXc7czqdGW2qg6p6OJPAK0PGjiF9VU__0VZ2OMXiOk-HJkronGIyGJuYnFvN5NajMbZ-LMu0hXNR-wsT0q_17vROiStgJugzP-jlaBzi7xb1ENT4fUBEwvPwxC7FlByC67v2_gPUPdMdQKeKo2SnPtPhQa3WM-8ZUHXPFnEUH5gvAiIJpKQd2LQRAssWLH0Pgq3DvT3HD_Ntv9FTcGfEjVhkGA
+L1:a80f3874:NDzH5jijVREYVKMdW0U9ftMgaLfJcTXb_ZnWLIq9Pc27oBcGHX77BBqME1mUJtLc33deEmikH2VFMgHdiYzO_jSbqL6nnQvLRw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7xN_Werrqbyww3qGDLgW67YK-dnO2zmQJEsByGTKg5SSpwFT6zOXmwORLobEqzkVN5E7byR06I9LZjtTrVHshHfNjQ4QmDot13LrUCzeW2F2GR-Yj5eDkcDN6UXBXQpKsDMf0f1BhkVlhnuo6EGcWwVnb9McJ_IucfQEyDNJhdKf5aD99x4oVSat5F9o8_s1TdQ0Y5XTn1OakETLxsKKqjP9waaHRNAOJaOA4mFSJx6G6XktsHy0SAlb7djjaamGD4h_YSpfU8i71J8iqqL0VJiTeBtnLodgYfsn-oHkPHgZei1yvzvENL-tvk4ynhvXvipRvPmhUPoNH7nMgPDrdff1otGxIyRp1dSpQNXSan1PWHe_iA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TLRtr8HLmqufUZuwGAx4OQXGjAEN_qD-lt9jWJ23n15M9SliHnBoBGtkWPd5USmM1P6iLY1rBK9PesQMtMnVXfLWcPy2lgSodOCiiZmyYeCJa8KEvvD2Kl4TIFP49GaqeTykJZhlvToYgxcNpMa-u2ELQvPXtcopQI4VT9UNLJMzEz2fRuoocJEP54Qa5grZiS-W3kD_S-voTaa_AOB9UXOERYRzgfb4pHdXUUymZA6h9yssAxN51fvfXMtuhBbj4KXbvarrmQCiyvhP4goaaF_Ez1bn6cvZAMvjPGmOdi1yKqraFH9WXbPZbq50GOI46ZL0U4GMay6Ij98GeWp0YkV8pcjI3hHDAw9N2Hb62Gwts2WAlpULSiDggHSUCULqBsKujyJBXN5Aju4j_2lrExZl4ZJpAzUeqoxaCEceAR4br59ybuhdz5Igas3Yr-h1m4DpGOPSaafAWXsiTftRePZeQo3LiE5CiKvjvDKeVyoUmsh5bjON_GL6d4lSXdN9PO-Y5eUKt_4iAA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Msu_2ie8ZRPtrpp9xWbhHuonW4W_2lsZI2Kqt413vd0G4FjXuxMUmVUSeF1lme9iPigiUWs5p7-R6gBeKSbFSDNgaTzmBAVacp7x-z2fLssvERP668OCskr9FuBzcWqhmZop_nzby2-Fvy8btVqpxd7ucgkV-y8jwStiGl9xGQXCnOOvWtrD20hXCdI-JRVwqYDbGukbij-9Dskufjjn1Nu0hM6sSIeGoG-Sq5CiRc8aWHTwZGrMK2cmHHgtQJ7Rpy2biFfJYBMpaK00miFaluPRaWb-bQg7zl35Aokam1rnftSaTu7emPSjDSHE6rPhgUtPPpO4nqEY1dCoG8cKtf_RjcZpFl-ksO79fb8Hq5Zgg0YRdh1Zs4qqe2biSMDmVZu91NX_vk_Z7YkY3mhIzlyrXOynUrbs3w_-UvQLpObNrqLX_GTmnw3hG6RFC29F7DTx3WWb4apuk1Hqii73qi6JqE4rAUMkg4ylkgPt7piQasfhVzWklG4MWsc-T-XtRzWs1qr-Y3MrEm6KLdKTARhQqqFnnL8_Wm2OVnbo-zzKISadMMPa_PpenUG5G0TCLKTWMOlqfi2j3HdCz-njcCA8MT1TSBlEbys0vA6qrnd39Zvx_zNpcw8PigANaK8LwkEy

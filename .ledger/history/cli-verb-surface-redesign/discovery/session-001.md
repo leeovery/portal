@@ -1,40 +1,40 @@
-## Discovery Session 001
-
-Date: 2026-07-15
-Work unit: cli-verb-surface-redesign
-
-### Description (as of session)
-
-Intentional one-pass redesign of Portal's full CLI verb surface — reconciling open/attach/spawn and auditing every command, with a back-compat/deprecation story.
-
-### Seed
-
-- seeds/2026-07-09-cli-verb-surface-redesign.md (inbox:idea)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-The work originates from the promoted inbox idea captured while naming the window-spawn command during the `restore-host-terminal-windows` discussion. Portal's CLI grew by accretion — commands added as needed with no holistic design pass — and the verb surface has drifted past coherent: even the author can no longer cleanly recall the difference between `open` and `attach`. The current shape is `portal open` (no args → TUI picker; one arg → path/query resolution through path → alias → zoxide → session, then attach in place), `portal attach <session>` (attach in place to a named session), the `x` alias, the provisionally-named `portal spawn <sessions…>` (open host-terminal windows for N sessions), and the utility commands `hooks`, `clean`, `init`, `state`, `alias`, `version`.
-
-The core problem: overlapping, blurry verbs with illegible input domains (path/query vs single session name vs multi-session). A live design question carried from the seed: should the window-spawn operation stay a distinct `spawn`, or fold into a variadic `attach foo bar baz` where argument count decides attach-in-place vs spawn-new-windows? The author likes variadic-attach (it matches the session-name input domain) but notes the count-dependent behaviour split. The redesign must also settle where the picker sits in the mental model and carry a compatibility/deprecation story (back-compat aliases), since existing commands live in user muscle memory and scripts.
-
-Shaping settled one scope question explicitly: the user chose a **full audit** of the whole command list — `hooks`, `clean`, `state`, `alias`, `init` and friends included — not just reconciling the three overlapping verbs. The work is one coherent, ship-able design pass (rename/restructure commands plus back-compat aliases), with the substantive verb-design debate deferred to the discussion phase. Confirmed as a feature.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to discussion.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dTfkDfmN5x6Cc_G49LFI2R6xz-yzUAU4jkN_TZwnttc
+L1:a80f3874:pJeSAaEuhlxorJP6tjIEskQVgeplqGdJuiiY1nrSNqJG6qYBpCK_pCQjr78BcfZw64smAg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:k64sgHWni2idQfzBUGcN0x47wLuRcmYr3gLu8fWuy9_vgsb57F0ZSBmExqyGxFgmB-MEiMva7WYWd6DEsMLX8rSWjMx7JPlOyCCOPQVLLXim9GhOlLIBnjl8HKPJJTbRTIwI8x5xrBsbg0nY7hjUv6mp2ha0gqqVTGXLwHue3HuNOv7SR1K-O9A4-6WEXzqYTcD7drfev_2zuMFaq3jezV8NX5i6ifwWhd0EzIfH8tPm5h0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:EXs2msazJpbHGcDy3t_Ef-LjhSDH1ez46o8Z4v9EGY1LtxhF66dbUSawfGXMckAwMSW78lKmY0AXJ4SBMB4rzsMqNMJBesIEbcxELA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yCWa1tyYzbk68vUcQFhk5EjLenSbr7EvhZglZuROWUp3rumjB-HCYQjAjHuWZqoJ2djti7zJW2oMoSetn0VNXdu1Hm_fRmBPbE2TfBTQvz5ugWx90SCG4y_cmtndzRhmowBfHXoIIi6sM4NFLCmv11LtBqpWWbcepVz97ICtI96H-w6GJ7qsqYUqTeKRlCa0g13qLVivDsF5LL6NMK2MHJwfICO_5r2zyBaiW6rk7YVv-k6ThNvmmMR14rsxUfHTIf7pIGULiEztHZC1l58Z7CQFT2ROpm7Jz2-yQIbp_6d0UYnlIaDy4ei1GFg0TouDwaGrQOCVUcozvc8v5RnTZV56n7QnVrYvX0xAzr-KWhC3BE9e89d8kbSijCYyYcqIdLazEtojMIQbuOWTBEBbszKo_5Gni5xDK0QGzd9Z5V6VuyPYC-BjwJbmUtRDtPIIdgwKPjroIuzd9blEWqJWwr37U4Cd74IM9m_Roy7YrFLqv_a6sAIuDknZHTiinK25iTlqVJVZ1uqMmg2hbKOrkDOId7ACTfC_tru2u0-vWK8ZsqeULKnMVbSQyPaFDZj5VcFo8G1g4vHvYUcMT1wNaGeCEQxnXOa6N1nNluMnkhH1E8endoD551x3LdUWKWQAl9THW7V0NcvAYyist2DTpR8WitcksBsLbeqd6_nze3J9t9hrqw7GzTCwwWTh_NGbc8f1eC7m2ozb_MMjS0aRypjFk5YsyLGVxw0DEVZePEXQ6Yt9abZd3Qrwd4FhiZ-iAO1ofFBge_r6UBqBZOSWFXVkGaAVUfTY-lfNa_8UnsXh8cQAl7o6yDu8CT5xKuDRrC2dF_QwcwRZQuGgXEMWsFt4CLpUXls0yx1GuJyZLbW7LXQmiTsyULQavvEt6D0IGJHpMZj3SxlqQTN89eF73IRFoCRhA4MExc2O1Y13gvyir_3sn9uZQCh8fHTAgKv8Vr3vASHEwF6Z1A-o_9ueq7MvXHYyDv618Fp9CZRWGu9u8-hT6Vui4qbnZYD7YAP_ZkVu8Ln9a63KnEkl2AsLCeKPTeJAwvhTQ5N2w2wgUMm38y45txXB6lvdyM0htF6SuQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:l1mE4lwpTxJWwwtiiFjLeCMRpTwaUlT3-dDLS0Fpj7STIh5K7WORGf34ajJFqie4c-8Q7xxlO-7AZiOkjR3MDzuEqKKVyCex5iWVux6BOtrTw8IHkw8ugkUkBnv-tipUT-l26o1uAu0plOoOfKIRY46TtpAwxfUaxOGSUx5KY8do3ejmYHz8Gpptw0rxWD-NVp24_OCJ_8sw9TBqbQ9DzpLGPCrZAsyoNAyERx1dwiIYNkDV5VzlqUfkETtR7OgKaHks-mjowsqz3kjVf3jKFgysllO14aiAAdnQPnrHDvAqMG5zc6SDs_gVRhjIY_8nigfjND85nPkh379dpg72r8w7m4xHdcpdUZvmSKAaT5WHPpKojj7G4xcyqh4EhTHccWEGPGVPGjmjjAxEN3zs34YrB7pDreaND4E4A5kuXX4StheFsMx32MzJikqt7zhwOZoiu8rHj5f92qVXnudqKeqn5uOz9pM0HF5pYgpIZiu1WM3F9quz_8gMn7G7RdT2mG0fzHrfvwuFES3UL4PVJLCdRHL5l-qTekWBCN2bsne655A1KqS_0VdTsAvswzLTEd8SnYAJxu_58Kv2_tH7kRRIDjn-hUSBRpO2nnEEc8p2sgoiaFzoIJQHgR5PnSo0KASWrlU68mrRDt_5zv_Wk4remrs8SSHOF4Dqit5nxmI-lTPEP5KxpzgXMwanEO9PK1vQnNiTLOaTEQWQwNCkc8UrtAJ--SO3gibUHNnTTu_DY7aBWgx53nxTpkpKWkQ8pa5UdtKctJi9cp6B-3FGwjTJfeLEScPuqFAed_JNVBA2E90skNYvOLut6EVrsLC7boyw9TZX7dq4lqK0Vz7PYzJuofGijJOsio-wogB-ffkyVTbho6hiow_yFNBnZP6OGKaWeK7KByIuDifc3A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7qVTCB0TXbI3FavYvD84SItYVNItxchj0TLemufpcT_utEYXsKBFGwZVRUniE8hzTYvdUzwe-tqMCXoGZnBXwHTmMV87PDOmj5X4sz31Y3xJqRKO3PWVH8KOcXVyH85s4MqpM-gUrEH_Le4usZKA91DS2y7AmaSWadZ_AkVLEOzIhtmVpk1LU3yds6Bkk8tNvS4Fe4GfVqPhVz-UFt5LnXlE44SoXIxK7yVuQeDXClPVTD2r9Xc7uesodcvKLIJNvo8HRgG6JgXuzgj7ereMLTAGsqi5h9Ts_iwVKiMW8ob_P4SG5SFid2huS6ZgyVM3cUs3wnYHptW8sSpJeuEK3RLdQFvV3piOWbyXWmRnxj3TV2Gv-qBfgcT21prYXWnm-dZYYRHf35eGzu2m_Ev20Nl-_qPehr73p5NFwltUwKXU5hQpOxpdVIZtOd3cRzjThGJWrOVA9mwptPEVPj9CeusyZBjrir0MjLz2Zxl0Y5y1y43leVY9Scl_v9IwPb4Xvw11RnuiqefL-2M1X6_0EyxuP4cscdgOXKk0JFfzKicDRPgcIOKaJ3fqz3K9KJEn0gBut_0WMf_eGRBr
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yTy2CE1n9QwrHDAQcybRYTQs50gqSk_lmLUmXnTMgF8VWGvAAw

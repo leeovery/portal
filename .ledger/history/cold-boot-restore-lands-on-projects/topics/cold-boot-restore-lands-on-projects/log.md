@@ -1,183 +1,183 @@
-## Investigation
-
-## Investigation: Cold-Boot Restore Lands on the Projects Page, Not Sessions
-
-### Symptoms
-
-#### Problem Description
-
-**Expected behavior:**
-On a cold start (no tmux server yet) through the TUI picker, after the concurrent bootstrap restores every saved session, the picker should open on the **Sessions** page — matching the warm path, which lands on Sessions.
-
-**Actual behavior:**
-On the cold concurrent-bootstrap path, the picker opens on the **Projects** page instead of Sessions despite N sessions being restored correctly. The loading screen reports `Restoring sessions N/N` accurately, but the user must press `x` to reach the restored sessions.
-
-#### Manifestation
-
-- Loading screen shows `✓ Restoring sessions 12/12 · ✓ Replaying scrollback · ✓ Running resume commands` (accurate).
-- Picker opens on **Projects** (e.g. 10 projects), footer shows `x sessions`.
-- Pressing `x` reveals the **Sessions** page with all 12 restored sessions (correct names, scrollback intact).
-- So restore itself is fully correct — only the **initial page selection** is wrong.
-
-#### Reproduction Steps
-
-1. Cold container, no tmux server, `sessions.json` + scrollback present (demo harness: `demo/`, sandboxed Linux container with a baked restore seed of 12 sessions).
-2. `portal open` (the TUI picker) → loading screen shows `Restoring sessions 12/12`.
-3. Picker opens on **Projects** (10 projects), footer `x sessions`.
-4. Press `x` → **Sessions** page lists all 12 restored sessions.
-
-**Reproducibility:** Repeatable in the demo harness (cold path). Warm path (server already running) lands on Sessions as expected — defect is specific to the cold concurrent-bootstrap landing decision.
-
-#### Environment
-
-- **Affected environments:** Cold start (no tmux server) via the TUI picker, in the `demo/` sandboxed Linux container.
-- **Browser/platform:** Linux container (demo harness `demo/portal-cold.tape`).
-- **User conditions:** Saved `sessions.json` + scrollback present; tmux server not yet running so the concurrent cold-path bootstrap fires.
-
-#### Impact
-
-- **Severity:** Low (UX). Not a data/correctness issue — sessions and scrollback restore fine.
-- **Scope:** Anyone who cold-boots (reboot/fresh container) into the picker with restorable sessions.
-- **Business impact:** Mildly surprising; costs an extra keypress (`x`) after a reboot to reach the just-resurrected sessions.
-
-#### References
-
-- Seed: `seeds/2026-06-25-cold-boot-restore-lands-on-projects.md` (inbox:bug)
-- Discovery: `discovery/session-001.md`
-- Observed while building the cold-boot resurrection demo (`demo/portal-cold.tape`) for spectrum-tui-design, 2026-06-25.
-
----
-
-### Analysis
-
-#### Initial Hypotheses
-
-(Seed hypothesis — to verify, not asserted) The Loading → page transition chooses Sessions-vs-Projects from a session count captured *before* the restored sessions are visible to `ListSessions` — an ordering/race between restore completion on the `BootstrapCompleteMsg` path and the "no sessions yet → fall back to Projects" landing rule. Suggested to compare the cold-path landing decision in `internal/tui/model.go` (the `BootstrapCompleteMsg` handler / first non-loading page selection) against the warm path, which sees sessions at init and lands on Sessions.
-
-Not personally reproduced by the user — observed by an agent running portal + tmux in the sandboxed container.
-
-#### Code Trace
-
-**Entry point:** the Loading → picker transition on the cold concurrent-bootstrap route, in `internal/tui/model.go`.
-
-**The landing decision** — `evaluateDefaultPage()` (`internal/tui/model.go:1615`):
-
-```go
-m.defaultPageEvaluated = true
-if m.commandPending {
-    m.activePage = PageProjects
-} else if len(m.sessionList.Items()) > 0 {
-    m.activePage = PageSessions
-} else {
-    m.activePage = PageProjects        // ← lands here when the list is empty
-}
-```
-
-It is **one-shot latched**: the first line of the function is `if m.defaultPageEvaluated { return }` (`model.go:1616`), and `defaultPageEvaluated` is set to `true` exactly once (`model.go:1626`) and never reset. So whichever call first sees both `sessionsLoaded && projectsLoaded` true makes the decision **permanently**.
-
-**Execution path — cold concurrent route** (`progressReceiver != nil`):
-
-1. **`Init()`** (`model.go:1854`) batches `fetchSessionsCmd()` + `loadProjects()`. On the cold route the orchestrator runs in a goroutine, so this frame-one `ListSessions()` enumerates tmux **before** Restore (bootstrap step 6) creates the saved sessions — the snapshot is **stale/empty** (confirmed by the maintainers' own comment at `model.go:1804-1806`).
-2. `ListSessions()` (`internal/tmux/tmux.go:193`) additionally filters out `_` -prefixed names, so `_portal-saver` never counts (`tmux.go:243-256`). At Init time there are **zero** user sessions → empty result.
-3. The stale **`SessionsMsg`** arrives while `activePage == PageLoading` → `applySessions(msg.Sessions)` runs and **sets the session list to the empty snapshot** (`model.go:1982`), but deliberately does **not** flip `sessionsLoaded` (`model.go:1990-1992`). `rebuildSessionList` confirms "Zero live sessions yields an empty list in every mode" (`model.go:1424`).
-4. **`ProjectsLoadedMsg`** arrives (local file read, fast) → `projectsLoaded = true`; `evaluateDefaultPage()` is called (`model.go:2098-2099`) but bails on the `!sessionsLoaded` guard (still on PageLoading) — **does not** latch.
-5. Restore finishes in the goroutine → **`BootstrapCompleteMsg`** (paired with `LoadingMinElapsedMsg`). The handler calls **`transitionFromLoading()`** (`model.go:2047`):
-   ```go
-   func (m *Model) transitionFromLoading() {
-       m.activePage = PageSessions      // tentative
-       m.sessionsLoaded = true
-       m.evaluateDefaultPage()          // ← now both flags true → decides on the STALE empty list
-   }
-   ```
-   `evaluateDefaultPage` proceeds: `len(m.sessionList.Items()) == 0` → **`activePage = PageProjects`**, and `defaultPageEvaluated = true` **locks it**.
-6. The same handler batches **`refetchSessionsAfterRestore()`** (`model.go:2051`, `model.go:1818`) — which exists *specifically* to repair the stale snapshot — issuing a fresh `fetchSessionsCmd()`.
-7. The fresh **`SessionsMsg`** (12 restored sessions) arrives in a later Update cycle. `activePage` is now `PageProjects` (≠ PageLoading), so it takes the `model.go:1994-1995` path: `m.sessionsLoaded = true; m.evaluateDefaultPage()`. But `evaluateDefaultPage` hits the `defaultPageEvaluated` guard and **returns immediately**. The session **list contents** are updated to 12 sessions, but the **active page stays PageProjects**.
-
-**Result:** the picker opens on Projects; pressing `x` reveals the (correctly populated) Sessions list — exactly the reported symptom.
-
-**Warm route contrast** (`progressReceiver == nil`, `serverStarted == false`): the orchestrator ran synchronously in `PersistentPreRunE` **before** the model was built, so Init's `ListSessions()` snapshot is already post-restore and non-empty. `evaluateDefaultPage` runs on a populated list → `PageSessions`. `refetchSessionsAfterRestore()` returns `nil` on this route (`model.go:1819-1821`). Hence the warm path lands correctly.
-
-**Key files involved:**
-- `internal/tui/model.go` — `evaluateDefaultPage` (`:1615`, the latched decision), `transitionFromLoading` (`:1828`), the `SessionsMsg` / `LoadingMinElapsedMsg` / `BootstrapCompleteMsg` / `ProjectsLoadedMsg` handlers (`:1975`–`:2100`), `refetchSessionsAfterRestore` (`:1818`), `Init` (`:1854`).
-- `internal/tmux/tmux.go` — `ListSessions` (`:193`) and the `_`-prefix saver filter (`:243`).
-
-#### Root Cause
-
-On the cold concurrent-bootstrap route, the default-page decision (`evaluateDefaultPage`, which lands on Sessions only when `len(m.sessionList.Items()) > 0`) is made inside `transitionFromLoading` at loading-page dismissal **using the stale, empty session list** that Init's frame-one `fetchSessions` captured *before* Restore created the sessions. That decision is then permanently latched by the one-shot `defaultPageEvaluated` guard. The post-restore re-fetch (`refetchSessionsAfterRestore`), added to repair exactly this stale snapshot, only updates the **list contents** — it arrives in a later Update cycle when `evaluateDefaultPage` is already a guarded no-op, so it never re-decides the page. Net: the landing page is computed against an empty list → Projects, and the corrected session count arrives too late to move it.
-
-**Why this happens:** the page decision and the latch are coupled to the session *count*, but the count is only correct *after* the refetch — which is dispatched as a separate command that lands one Update cycle after the decision was already taken and latched.
-
-#### Contributing Factors
-
-- **Concurrent cold-boot flip runs enumeration before restore.** By design (race containment — the TUI is inert during loading), Init's `ListSessions` runs before bootstrap step 6, so the frame-one session snapshot is empty on the cold route.
-- **The refetch fix addressed contents, not the decision.** `refetchSessionsAfterRestore` was introduced for the "empty-previews / slow-open" prior incident to make the *list* reflect post-restore state; it did not account for the *page-landing decision* that depends on the same count.
-- **`evaluateDefaultPage` is one-shot latched.** `defaultPageEvaluated` is set once and never cleared, so a later-corrected session count cannot move the page even though `evaluateDefaultPage` is re-invoked on the refetched `SessionsMsg`.
-- **`transitionFromLoading` decides synchronously, then batches the refetch.** The decision necessarily precedes the corrected data, which arrives as a separate `tea.Cmd` result.
-
-#### Why It Wasn't Caught
-
-- **Cold route is the once-per-reboot path.** Startup-ordering tests (`cmd/concurrent_*_test.go`) cover warm/cold parity and step ordering, but the landing-page assertion on a *pre-restore-empty* cold fetch (Init sees 0 sessions, restore then creates N) appears not to be exercised.
-- **The refetch's own test likely asserts list contents, not the active page.** `refetchSessionsAfterRestore` was validated by "the list is populated after dismissal," which passes here — the list *is* correct; only the page is wrong.
-- **Low severity masks it.** UX-only (one extra keypress), no crash or data loss, so it didn't surface through error tracking — it was only noticed building the demo harness.
-- **The existing cold-boot test passes for the wrong reason** (confirmed by synthesis validation). `internal/tui/coldboot_session_refetch_test.go` (`driveColdBootToSessions`, `TestColdBoot_PostCompleteRefetch_ReflectsRestoredSessions`) builds the model with **no project store** and never delivers `ProjectsLoadedMsg`, so `projectsLoaded` stays false → `evaluateDefaultPage` early-returns on the `!projectsLoaded` guard (`model.go:1623`) **without latching**, leaving `activePage = PageSessions` from the unconditional tentative set in `transitionFromLoading` (`model.go:1829`). The assertion `ActivePage() == PageSessions` therefore passes despite an empty stale snapshot. In production `loadProjects` *does* emit `ProjectsLoadedMsg`, so `projectsLoaded` becomes true and the latch fires → Projects. **A regression test MUST deliver `ProjectsLoadedMsg` before the transition to reproduce the defect.**
-
-#### Blast Radius
-
-**Directly affected:**
-- The initial page selection on the cold concurrent-bootstrap TUI path (`portal open` with restorable sessions after a reboot / fresh server).
-
-**Potentially affected (to weigh during fix):**
-- Any future consumer of `evaluateDefaultPage` / `defaultPageEvaluated` that assumes the decision reflects post-restore state.
-- **The `initialFilter` application is a confirmed co-defect** (synthesis-validated, not just "worth checking"). It lives inside `evaluateDefaultPage` (`model.go:1635-1646`), gated on `activePage == PageSessions && !commandPending` (`:1639`). On the bug path the latched page is Projects, so the `else` branch (`:1643-1644`) applies the filter to the **project** list, and `m.initialFilter` is zeroed in the same one-shot call (`:1646`) — so even after the refetch repairs the session list, the filter is **never (re)applied to Sessions**. A cold-boot launch with a resolution-chain filter (`initialFilter` flows `cmd/open.go` → `WithInitialFilter` `model.go:619-622`) lands on a *filtered Projects* page. Same root cause, one layer deeper; **the fix must cover it** and it should be an explicit test target.
-- Warm path and CLI/direct-path: **not** affected (decision runs on a post-restore snapshot there).
-
----
-
-### Fix Direction
-
-> High-level only — the chosen approach is refined in specification. Confirmed with the user in findings review (Discussion below).
-
-The landing-page decision must be evaluated against the **post-restore** session list on the cold route, not the stale Init snapshot. The fix is fundamentally about *ordering / latch timing*: defer (or re-open) the page decision until the corrected session count is in hand.
-
-#### Chosen Approach
-
-**Option A — Defer the landing decision to the post-restore refetch.** On the concurrent cold route, `transitionFromLoading` must NOT call `evaluateDefaultPage` (the premature, stale-list decision); instead the post-restore refetch's `SessionsMsg` makes the landing decision — it already calls `evaluateDefaultPage` when not on PageLoading, now against the correct post-restore list. A sane interim `activePage` (PageSessions) is kept for the brief window between transition and refetch so no undefined page flashes. Warm/CLI paths are byte-identical (no refetch, decision still made synchronously as today).
-
-**Deciding factor:** removes the premature decision at its source (the ordering bug) rather than patching the `defaultPageEvaluated` latch; reuses an existing call site; lowest blast radius and keeps the load-bearing warm-path startup ordering untouched (the §10.1 zero-new-risk contract).
-
-#### Options Explored
-
-- **A — Defer the decision to the refetch (CHOSEN).** See above.
-- **B — Allow exactly one re-evaluation after the post-restore refetch.** Keep `transitionFromLoading` as-is but let the refetch's `SessionsMsg` re-open the latch once (clear/bypass `defaultPageEvaluated` for the single post-restore refetch). *Not chosen:* patches the symptom (the latch) rather than the ordering; introduces two decision passes and more mutable latch state to reason about.
-- **C — Gate the cold-route transition on the refetch completing first.** Restructure so the refetch lands *before* `transitionFromLoading` evaluates the page — one decision against fresh data. *Not chosen:* the largest restructure of the load-bearing startup ordering, with the most regression risk on a prior-incident surface.
-
-#### Discussion
-
-Findings confirmed by an independent synthesis agent (high confidence, all 7 load-bearing claims verified) and accepted by the user without correction. Fix-direction discussion was short — the ordering nature of the bug made Option A the obvious minimal-blast-radius fix, and the user agreed on first pass. Two synthesis-surfaced items shaped the scope:
-- The **`initialFilter` co-defect** was elevated from "worth checking" to a confirmed in-scope requirement — the fix must route a cold-boot filter to the Sessions list (it currently lands on, and is zeroed against, the Projects list).
-- The **test blind spot** (current cold-boot test omits the project store, so the latch never fires and the bug is invisible) became an explicit regression-test requirement: the harness must deliver `ProjectsLoadedMsg`, and must also cover empty-restore so the fix doesn't over-correct to always-Sessions.
-
-**Synthesis risk flags for Option A (spec phase):**
-- `evaluateDefaultPage` early-returns unless **both** `sessionsLoaded && projectsLoaded` (`model.go:1623`); on the refetch path `sessionsLoaded` is set just before the call (`model.go:1994`) and `projectsLoaded` is already true (ProjectsLoadedMsg landed during loading), so deferring the decision to the refetch is viable — but the fix must leave a **valid interim `activePage`** between transition and refetch so no undefined page flashes (today `model.go:1829` tentatively sets PageSessions).
-- The fix must **not over-correct**: a cold boot that genuinely restores zero sessions must still land on Projects (the deferred decision runs the same `len(Items()) > 0` test).
-
-#### Testing Recommendations
-
-- Add a cold-route test asserting the **active page is Sessions** when Init's `ListSessions` returns empty and the post-restore refetch returns N>0 sessions (the exact ordering of this bug). Distinct from existing "list is populated" assertions. **The harness MUST deliver `ProjectsLoadedMsg`** — without it `projectsLoaded` stays false and the latch never fires, so the test would pass without exercising the bug (the current cold-boot test's blind spot).
-- Confirm warm-route parity test still lands on Sessions and that `refetchSessionsAfterRestore` stays `nil` on warm.
-- Cover the empty-restore case: cold boot with genuinely zero sessions restored must still land on Projects (don't over-correct to always-Sessions).
-- Confirm `initialFilter` on a cold-boot launch applies to the Sessions list (same `evaluateDefaultPage` code path).
-
-#### Risk Assessment
-
-- **Fix complexity:** Low (localised to the cold-route transition/decision ordering in `model.go`).
-- **Regression risk:** Low–Medium — touches load-bearing startup ordering with prior-incident history (slow-open / zombie-session); the warm path must stay untouched. Race review of the live event loop during loading still applies.
-- **Recommended approach:** Regular release (UX-only, no hotfix urgency).
-
----
-
-### Notes
-
-- The seed's hypothesis was correct: the landing decision is captured before the restored sessions are visible to `ListSessions`. Investigation pins the *exact* mechanism — the one-shot `defaultPageEvaluated` latch in `evaluateDefaultPage`, decided inside `transitionFromLoading` against the stale Init snapshot, with the post-restore `refetchSessionsAfterRestore` landing too late to re-decide.
-- Not a race in the classic non-deterministic sense — it is **deterministic** on the cold route: Init always enumerates before restore, so the count is always 0 at decision time → always Projects (consistent with the "always Projects" observation).
-- The fix should be scoped to the concurrent cold route only; warm/CLI paths are correct and must remain untouched (zero-new-risk contract from `spectrum-tui-design`).
+L1:a80f3874:mTHjdQn_myPUAXhAkv98RzZTNIlYqlRz4tLJP117A1E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:t_c1N5vkiTSlZ26v2azD5pZZOEIMO0jtUdWQhyD4j9MmdSiETuUTDv4J57tU44fXUly15ETQXRUZKIaee7Usf6DuC6UGNDkX4pbpI0FQgV-FatYYH7nWut8D5IU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MCQoILhGKdRt56R7k5MzKGoEUaFeVFFBUjoOKg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:meYk7aO0ciZTXCBtjQxeHD0CkYeHTjtOwQ3Iu-TMZxqPjV3Mkn8NqQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oIFGEXV0u7XmgclcpdPJl6ZQW1wxDVDaRNm1bDVXfn_TWBnWlNs
+L1:a80f3874:iCb-N8ePr6N8fZLhKwDNFG6nLS8SEoqrfX-5LmW3kMtkxcGqE6u1JOHDAYfw68YtFxmalWGS-iDqHqZjWK6VgHNyLneKh-WtsjwrSi0lL4xX_uak8eWtKEieQsnHGuKcI7fxGcdViNAPdFxpxVV6kCl3lFXkNRCz2vaAl8seXZ-lIehOSddoJ4iVR9OzoJagD3dAjYjxxM6fvpA8ZFQkQAMJPQ2ZWz-YAQ0Rt70SQe14nsZ7QDL0mKUnyeofoIMBBhTb4WwQs3bznZK36q9qws0a7XEKLHtjuE1Wed4GsfnWQMKb81h0yx1fZ7RYPg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VAHa3U2jemQcyjacBFxHNuWcucy9KO4WpcCk14xdhZbBaTJ8
+L1:a80f3874:Fmk_eU2Pu77OBfUQP7EGeBj-P_RhN28oXTETOcdo9YX2pvM7FBck6ISzhx9h3aSuoKuZxUgRsW0m3lHrG6wV-hmF744ukGGVlVJHLKGjLSio-mTM44rrsb2XUivqBTq28NkmYoTpNbD_cxy-2NrEfj8RljDQxQn4XDXvMLCcBNLEOL3N5SSyZx8A_m4XgQYwox9oEIXGCWaD8ETm6Fv18mjUAS6VflqdfOOaBY6EN6zXABtMGV9zWdBx_--p6oNbLwQDlb6KogN3ldmwNpx-JFTu4WnCSvhO7qW9y3zh3OngOkemmHkNVKuYt2EyBexivX-E8arz_Fe8lthtsjrOAs1nXG6Z1TvVeO1rXqBts23Yk3sqkoM1MFFicOG9
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0qK-YHrSEUzZmO2N8B3l7oLnn7eL0lTYke407kmIG8ZJDA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dB1_yI9eb5J5agiKM-BLcOJjkq8qHT7nWbkUEOKwzPLAWW35ezVgDFBF-hnvjS-WMJ_cjRuh_ZvkLrujXQtj_NUc6vwinsPRYZar8lGH20Vfvm0lEwS4ArfK-mVPHbVri8m4mUlWqA5H8yPF5nUrFlCNp0tK5HmesnYo6y7I7Uga73EU-Z-m_L2EsNw
+L1:a80f3874:H3-9gRCSJRUgWX6kDh3WJ6P_If9XfgF797ooKYve8SpdpcrFGGZ1fYFqP3Fd7Jpm7eEyvrEZAJCaa469QDtWIYbs4cOaYaRrWSasGPdomvdzYtIIqUmitPCt43Bu
+L1:a80f3874:VgHtPb0a7jFnJjN8hK7Abeb6cYKcZ-1X0Tn1Fqt1SAuf1OL8G2xGQjkRxeKaZjeh4c8yPlqtzHVaoLMV1lsqosrKuGhm7_L-dSSR7BgI4hYcHm0Da-EXMcdaPE-M1kPq_6luBAH68wrIu1pyuyvdl53BhpbYPwijuC1eUkH2
+L1:a80f3874:9NyvO0q93KIRTQOnfaK8cRaeUVhk0cr5ymG2EqydzegjxHVLTae_ztN5emje5AOg0vgPxG2CBJUOLYqYVlYUZ4KRVeyrOr-8vcq6ZHv-0rAdgIXIFn8DLNK86ktKpxIvirkSuci8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JPjjg3FUqJ3CmrkVOVuMdRVWxjECtRDPu3J0kzJY8vSHcgnm4piY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YWIgRNerzO9hGqEwu7K9Sclf2wacqdYCV3gdy3PHjNKgm2_pNC69AcOc9WtdO9FgFLAtqNfmTWKQ3_WdXrW_LKx7u77zoSdzZXfaBy3h65nCWmiVwonY4sdicCbQPUW-XETWXwJbRY7L71kQn98Nk9S0pHJEOeg055q-NcUq3cWzwTrOykPG3oKBdQ0UAuFzMwXpOGToaCiwNuDXHrod1g4OTz9a2eksL4IqQlif_08hL-QA
+L1:a80f3874:w8BpiKDqBWOVoaZ0FLOr6bDe3qUH0d7KvwARfk0plhMia5uf9KegOiyi_iPno83t7jFYOVk8ktl6yG-Vobi7eBS5MPBHFCCtEWC2-g3XEJoHMylefahGgy-C6RaUT92PxG5gxgug
+L1:a80f3874:4-XEOrcle6FRgK3LIzQKlvwIG_AEtsFPtAaMpSCTk2h9Qj8yxxx5BwatX6NpM1onjSNSF_ItiaI54xyvsWEYHatFhpfh0vLfNSxvXQ0OFDi0L9M
+L1:a80f3874:GbfjrUk9s2Y0e_385FXirz4J-xToGpLlUThYKNNTRnQfh840zbuP5m2-JpUGQQMmcr_9bZr41K-Kaxw70KcO-N1PRm964hjtmJapZ2_nZbWmIg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gmGrdObI9qLkT3GtFfdKo792n6i0QZyb5o_tlsluore6BVy_T-NOj_zpiFbCfA-BsHXBTlGHUtpzDcuaTR9ghMXoxEkVAEd1CfyH3ObTkSc_oW1di26YKQO1ZM8wRdb_KPiFLoYn7T9FEn-_FPnTtQvmxNJujm7U6Q2LEAA2N2_-gOQDR7Ul510bZDbOriYTUALHYh1VhNXwFSbyYlIUeCYhL7oDtPtJ4-wVQTvtloq3Cz9TRD-qDRqogf47wqbvE4Qc1pI67EFLIkbDrStFFCUgN1RXNbNYh5gn
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DzYZzHWkEqeas87KPk6SOmKKh4aZahgespBvdCoaK5g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ny9t_1uDacY_RwKg4Ll2ZxFtRriwifvoZfnQa-SXlE6_cgz6cEX6eYF9Zl1FBE2dQ1kPyjI1r1IyHCjJwTfoE33yjUOYa3zZF6Y68gNhcVJi7aSw9Qqw86JVtipfxCPEnTZ7Pb71wgmjvdKFTy4LhRzmGt8rCBdK4dXsY4yfTZeSqycYDdU
+L1:a80f3874:Bw8lZC3rSfXPZtT5QR_0KVFARzdDndv14WS6B72oqpBTD4o4MQzA6CgzqMX1pykEBAcY_7H40QR6WGGHk5Y_Q1hNjJW9YTo_hk57S0h3ptpd53bhDuob_jejQYCSQEo
+L1:a80f3874:M4FsvXOvkcqBdEud84fZpgIfVeWRCtVCg4XG8zVAPnJxDYPYf4nZTvKCMesXN9w3EL06NdkquxEuem6qyI4VmPVj-36vewoV1B7-gD0mYe_5ASEGjmA5CMV8aC7q74oEblkxAFJu-G4Yi1cOtsctmkx2RnyINOWZKBZiSOWS6_lhzuWzX20ii0psjcfynrhiO1jkh1XaznUAVpw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Xzha1OEkEBgc3RDib-mXNEAf4GGqnl_BTLX3
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rHVPsmL254puPPAZEblehEqhpvdJeVWMRvsE_o50GrVLv2xHzFsKiDS2Q613t4zmHJgI7pBZyp_qAwGyqA3nTZo5itXO6XLpN7AdDNlkTkjoyvPsQOIYcDDzwkX7JPevT4--QDrlHG5iZ-knhYyt3A
+L1:a80f3874:I5qgHOYsXSp4Sffen2PEmMEFmg4AOQhMrypb9OYsyyCQVPM84CBfI-c2fhlBWdp9WkJ9JU04JhE2GlV8cZ60DJxCdPSU02KOTymE3QHE57VfbjvEnNyhwBNLd5W_dCv12YbOW2-oCCesXrfLoGtM-s4r_IuG
+L1:a80f3874:8p3f7QgKlBNq819xNmKXvYRqiTLr4qhhMKfdgpNDJYf18NFQnZhgK-LmgdBDs1odMbUOjTxc5WmGywZxzNJdlvDXa4GTYwki9wsNfBlkZu877eZVM_dXXCUMf9gifg60ScSIl0jV-cx_q-5tT2rPeXNgfHCAWrXifWN6YkKg1sgxxUpGsGtV0HULPx78Gw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_CPkTLlVEAUe_lJUTMobj9k3KCaihycNQNO6uqH8Ag
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nq6sHuO5ZECWoUPq9g7YdImKXCfeyKeeFMMo0Oq9cPG7EINHq7SBwdb_XZzrF9uJoePW1hTMWsDNv_2G0UpPLsZWInjs1Unn0AzFfAKyeZ3pBeHx8u3CZ_ShVOvh
+L1:a80f3874:RP5dhQ1COqpYU8e7j9aWrZQFED38Zmi4le7Tn0zgDYadqRs3Y3lItfeZh6PJ9Nj2SwpvfM6HiA
+L1:a80f3874:BnfqOUDjq6ZLLbxMX6qF-rZ1fMKmUsKcMNTU5CbaYY4UK0xigRM50LQFH7SCd0oSVkiV3fCQai8ByO5xfgzm7ddSCK3Qvsawsqz95qut1kZxgAgSbZ0U7MLyNjnGqdOyImbQenJ6lLzEXaqSsb-nHswAVdW-6AJm-hAmm3hYcfktUgl8z7fNoQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wfI4x4JjscTMz4FS8-I8YrQCbwpB1xnMpJtgbw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:P7G0CEUYy09C2-m1eFYc-CRm8X0DeLt7dUn5D7HUPivjuM_VsxZR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:k9_IA_xuGE7y4SW_o_Wc0iAv35iwfpvztUCPiu49aPfFEif8JUuhoUb1IeINhK11D3capHnRaMt3tLSPGt_SZAskBdH26hMbEqOnnrYplIPH3874A85HVb9G0HmXO1PYY6p9r7ydVf92CiqYXwK8eZDd_BWelS6kbOszF3DQD4XftAVX9UUHT98pEsSw7UVOweBQX7tcL_o8U-XYMeYgfHvEp7kXdUYGkSR3KnmWJxqiv5JVKsBYqO4JMUt_Dg-PWQEd6riL4Ul-oFVnL6CZ4RJZQNTtns4eB-M4cDEul2Vy42HPzfzObqp7qdGkRHJLubM2zrklNltQXv3YR4j_JFos0FDp1d5oOq8Mw6OrVNMcAmA4sjQaijJfcP-A8sqIIngY65EWXg2CNzyRRLak-KrNFGEYIPmp3XNO3ffDwq63Dt7BcSfSxqCjeB_DneDyQ_lB7VhLAk9DM5xLbRVQUVgeAb4yPu71ItG0P1dc9RZr1j5SA8srjBhVmhfYBdeJknaGJ1y8TMMsXWeaJU_jTkw75exNFrfYyeSf9c2ZhlgxlEM2v7I55acYI4wAukSzgt6_PfqkYDW5AoIPZ0RVm8nWHuGBM6T2QNDpRBcQNUvc3jGsCgFqY10v0qi58ElaUUAkCT4gJuHrk4F0tDpuTOUQzw_Gd_fwSRGmjFOdzxT4-OH4ovvIUa4PvnaJb4mqfqQM-NuVGymGgsZ6uICEg8wruMKvgWJXAPVYFRTzeVV44L9HxnDu1MDUpzS24tSPUD6fpDh0Vwk2fDo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BfCvJKkEPdLHk-U9ZcX6PkQ9WJgphgAnn27uKcN-z7o3ChSaHs1OtQ_KeXxIgfQhh-R1t6if5rzvKzxyZsXA3i1R5JGz79pQbBYJzOZxndPBr7oMhbk6gqdaCulkxe7ZevUijD9pLpmYiT5HXFZfE0MsFWv22ng93y1eNcUT5ow
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2LUFJ8y2EVAEby9-Yr4kGCrxasU8YdmmG5YXP6NgXA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ESJJIb9DWJAUPCxVbBKDk0dIy7oUUVCaBc0ZEaPFYIfmV58nBXo5fnsBlh02LXU2nw0MknfRAedfrz14V0f-q6HXiP67H7JN3aUSdxZuwyTRR_Hh-Ub7inNKVVIW45BVNaPoIMyNQDu8IgEBHPcj-sKYvHdMFA8mZAsM1VUyJpIvriCdDNI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Kaju2TUMBitP3GwCT6Wch6k4Rxv-3FL6BnOOGUWHEpDOyT7HMFdS42FDq2f-MfarwTM6hDhUVvCrfMe4YRhTS1t6A8P23PghEH4BTgJ5TVRCUQZEBqLURA2B778TMLnjV5LZSQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RSoC5xCkc2vwYdlCMQo9iHHyUUrZ
+L1:a80f3874:Hor6vkL_5LCMb8rNPM-p3ZnRUkuijZI8_XE32lNfskPS55U7U_4v3eE2mWqi
+L1:a80f3874:ww3eVxSpGgIvLo5Zy0U_86NtldUztTyIyx2h6trMuRVTXroK9w
+L1:a80f3874:vocha8CtvdUQPt1uBEGnVvgVXINAbBrKfF4sYS1InXDVs70uaEm4kI87Oiql8Lk
+L1:a80f3874:ynVO69H4upexeBZ7sLhhQw1yioiE3vFyqfu9yHu_KHiB1cgf64FxFuae9r0GL_bDznkC515JE8SukQ
+L1:a80f3874:FkD3ssPz_FVofYVGoYTzbbSulHXNO7JIJpOyHvHjc-Gvg5WUSOBgN0QkElzx_Ug
+L1:a80f3874:SaPv3p7fWHyKM8SbBIahpIuNrN1pe9y2
+L1:a80f3874:1Sq7aqTi-81ZO319d542GUcgDF6T_1L1d_iGu97yEjhQA9A73bEG-iSkh_c2GWhgFHUxwfdQggztJYRdvOJ5R5BQVHMNzapNUfq7HmoY4Re_Em0RGy3pjWKU0cNJrQ4
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6sJf79Jh4_OaQqTNv14r3rOcjUP5ukwFPvauTqmCBM6mWCIBwpfiZe7Cgtua05yK9MgM6qyeRC2-36nr5m1j-XoA8wCy172gFlaQJu_vyS_k-3DjGojvL5RK8hXlivBftRl-72wuWQZkx6yG4u39vTpHnWV_8I0G3HwVe6V1gFHimM-Rh-RkM8tk41Xf1W-Q0PoPjOzDUPyKS6KXjkmtI2e84SmC0PP_nYuGWJttphHTdsnrj_LkzZqU3D8ZnWhdG3lEeZlSIavP-zpmxBoRts_2fEZETuWBfjPMXiAvLJ3RVZBtaKFCl_SQTra0o6uz1YX5ms_1Zk2QaKWRl5rV1dlUZJljoaPXtdMjzvgUeG7E0xmUKrkelkpLUzEhyEgUC_2X2KAz2ROQ3XnP5Rn5WUmjJZTPW7M0mXwglnvkFOYHBBKioNyxFXlPwCJ-ehy1FA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cqieT3iHO5lNm3-TXIVIxE2qKd2N6YuvZzWOVew4BJl7uULUwG084jhAprMkAXr8zuEqAFCy5kf1ad7eIZFun41zGNJ7gF4BsOOzbTdaaS4PiyoFsH2q3Es
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CyuRXfCg87gWGIkPyclmeT501hn5jW-2VEcN7ds4eUKLp-cFQ2z13sSTSjCaPOklT3jqMvKlqXlAmNrG0DnWWClCWpzH2Gwa1Cc7dXD9m3JKKAR5VVE-gFsAkPmC25Vf9me3yJLIBGVCQKVY8sLTR6EELoS258t-1Kql7UjW1PfaMjNaHZnwOHyB5kpPe4gH47ZCStoW_HRCkvrDJGn8zxKtyEPgaytS_Go4c4uaOKZPf7sLR70ZvjGSrDQ4_6UAC_F96dOg4Muf2CcqaXqVqhgoosve2dDHlzWwWaoBKGrGhMNixg-bhENuBY4J4e0EWTFCQCp4rsNaiH8NeBDgdkqQqEMCWH2fnwYFHkrBf9qnPQkm9-29A4_kCKozBVO3dB_MP5y6LsgvWNoJ-pDenJZWN7XpPNmDDXryCOYAuHyl_YiTpQnl20UTk4PjJ8mWR1-iW16uIyp3LneSMpXdUxrIr7SgXd-mOAXeYD0gd7qQp1S5LdOE
+L1:a80f3874:pQIbbwIwo85DAJL147N2XS8-rjkN3-WVmxMbP4BddXfzoYLjrn8O0vk-Iha6QS-mS3qwP4u8CVYxoBzkb-gjkyuNLh_HKuBj0smreabybW514h5-qe5w9RPw_GzDJ-Iz5Wfv_kgJMjdmHEaugxOmG0rrhs3uqyf5oMypplEPJvBIQRMb7HcBEOEKEHRa4ZBJftBaPJTxcyegditoZnnT80GzvhbAihPdaFEmDvtKW4SzFC03RUk7qUQ_PhRfEQTcpH1K0TVWsXXv6ERtNIcfzZdZEAopTtCrC8XhG_lcqm_sh3ks
+L1:a80f3874:1CKKXdN5BvdQPYhe2nnPgE_V25hoMNnShHdwO7UBYD9Dg4Z3xZiivHxHI0Dzgv2GgDHTSW0gGNmJ_dT54qaqgmMPtVWF11Z3c7kScsCdBClpTkEyXXxf2F0dukSyFx_NatlXj_8YqcaWxcedH6A2juV4ejwI6dwY3fTPPvHNH0jsJrb5WMVIcu-D5hWsM2b78jWzvXPkg_flVzI1WO142AAb2llzlytwxqn4kNxi3ie0v9azawD1Vkd483X_UkWb5v3AMZOTCmBs3vZiEOF18oQ3Jd--0CXUKCkiu93zmoR5vsWBfePlZPGmroVbXSw3fsC22XiWs-CyrP2wG20qMtvQe2QNuE8n93LVOwIA3Q6po4tIeHr1PRxO6xdbfMkdaKkCI9rgjL5O_8u8BgpGAyTa37ICG3TSRbRbkvoDVk8IlQv15IJykjrD4OSTLqnD0lliFaJrzxb0E7o6RhxC2F1uZoAeeSd9D8DUxM2dAP-7ScujeExXZJfuWA
+L1:a80f3874:CsBW2p-PGmOqzXPbATshPL3Kc6-AatQ6NLDvXvlGB95UB1boh7aKcrTtcdj8lYpXBABwphoqXgDoUcpypL_BOttsXMdYK3lP6gVEBccOt4ECJ3ElZRKtBKfHzcznDmte9WqabNjnClL3NQmVsphOSLMDLMj27yO8_JXloCIvzrKT4z-mjnbBIUtr4aC7yth-SiC_zqGmFZRA4IK_2tFJSeg4l-cF39Kfb5zvKsgc72F7KO1tJxIcKJRJh3jg_-8AWZ_gXL_wGt6iXR5Xyh1-DvyrbmlWpExbUkLp-GrVRWZZLUjrKpGRTsklPfGiHe6esLAPDaB0inw
+L1:a80f3874:KGfFwA24jsgRHmimTX9FJk46a7wLG9B4J_eTuo5XPCGhYsRs-Fjit-wwtSoE2eqpH_52UWfzWu9IH1hNyijGdXAl0pybmuPe7rX8kIUtaYGRbSi28slbqVlcixrphVB0WgqvVSl7vNRR_f7CoSLJoil1t_wGGBTcdzOKcxi3ERTNdQlRVsYUSEjmv1odRj6Bxiwnr_GHyZD-CPF_lj9s2HH6OYjNAY4DN4uT1Ssesv5UFM72btrQIi3DsVc
+L1:a80f3874:2_7TOwkwh6wkrL0y8yJp1BrGInmSYna4
+L1:a80f3874:MX7zbxJNbhYo_xx431oCC41eHjEzHNVzLAeU6GMlfzdjOWMmHwK7_EI2CTw3sMSnlH3HWEYdCgo_rYoA
+L1:a80f3874:aOAro30iLiYkIM3bw0rWovPQqm7_t-OWAPlAUWKcQ6bDODpLF8vEePrKO-pXZ-PJrjj1eJbHyCR2uTEq_Pcz33AcxQQ
+L1:a80f3874:vuTeOriq8KuTRXlEg0tTgZR95jgd5VNsPzhrRVB63xpC64YU3L-kiT6SSB5Uaw
+L1:a80f3874:WEVykFIeYn75yLqMM9Enf1hIXzO8Aasg8BfBYgIpnyyj0t8E4GwOOoKiEBvxfEIwMvx2CHHt5sTHMAPnK-15_AHUfDfv__-gvyd5si4rYhXtD3Ep1sUZSo7o-zG_yJTpxJj-Ms7Abx1l14ZmMGPI2amavC7bBg
+L1:a80f3874:ExT4X2i11ykqghW1PMe4QkfeNW8
+L1:a80f3874:dnmCMuLKzZcj0yc0pbzte6TTgbxwDg
+L1:a80f3874:fmfOEK4BE_ADtBUuXaiAEu0eBXUNl6gz3MKtZHa1VyNaBs5SIQX5JWGwpu_MzvTWof0-omuWGHZO_VNR121wCedsy-vijR6SDsvg2M3V1nKHiJcxCy9wYzQ4qPtZDx04ZWxkbHZzrDEBk0E_E_PZNXOYKteEVI8yP5qQ_YL2tDzc1IBNOeYkYteGgF2CX5bwTo-_jdfTqt7aoVpBXO11KARJnUhfjAaeNw
+L1:a80f3874:n78k66_A4AsO5dEeo4Y6bPw9YcHLeARmRJcDbG8jIROumGg2TwpBt7WSKK-xnwGr0LySOAbaFvGgJt-VXCedNhE9PSRzUd02ZR-qFp-Y0aC9ZYPsIBOPaTIwMe9TMBILf-QqVBl8n3kG07OR1b4gBs7hEKoRHRDTty6CLTboDRqbogvI9cCKkFWhnhDz7pCKxntm2bsWXw7aVauO80Blyjq79wWl-UzPcc80QzKT4AvvVlBo4N74elTAdRrABCvfAdNyEtjLSW5LmS9kCSmkxTkyjqx7CXL2Uw
+L1:a80f3874:wq5IJ3Rk2jXpoMjpJisEry04MWYRSfCZHR-ekBneA3JPDU8lnVWAz86xqSt3SOt8G3Gpc6pQueFfR-ks5uBGEwH49SSjvinGxPAY5cDLAqCNFXkSDDgTBvpiZ2q2uQQpoXjx5szJNClsBsqNdKyhxKSMY5MWJ3Hz74UwrLWnZ67BXtodIl8L07wPG7R7wcmlZIZZO-D5TpL-giXavtjGy0FXZ7NR0zn4ztaCec-_PwSRbWfuttFiNnVQq-gmSsmwckjC99KrpMRCPqbykWUjvl_H3h7Uho8lU2BnCPabHfJ0IbRkT5Tiuz5Rnq7rNUWraN0PAansMt1-P9dRjyYYYvWb_r4Bhl6mh23p-JV68FGv0gowOyUeNhHMibuyeZQp2FL_VMMZMfmvj1-8OPXswhlMlsVA3hDjW4h6E2n61QlXXYovq2rZjn_EI3A1PNiYC_LedO-UuJAL3qLYRFAGHN1QoCzUyLqwj1mlyAPqsTWzeuYwmsEcBmH2zIccqCYZ0tTkvFekFxALZoBSS_qTHHlfZRWb8XUn3tOn6J7b3JMxf1ebIXx30U2gsy3foqwnTzS1pgymcMLgLSmzCfg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:PLOgpwuLKBDLWehdZ_q1fMkFgF_-pnzipgr7aLfMZJLDAcydxzqx8TZZga9DCdAFZ5T3KOn5MzU2KpVqtY_v4c1f2sJpUKfEVaWCJ6t7lZwfjB2TPFzOHUWKs-89GaSZ5bT5y_C9U57CCO9gfHiy5sHON2NDX0_za0ylU-gVnoewcwSxA-N_uuWZ3YbjRXnW2YI-iZb583E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XRf9cIaHt_gvG93z0SjvvgREmPMorIPcRjMyR1EmesFqtBqoEJnhosMVo_PIns5RCTlKljfZ0bCQA7hgHxWdQvHDo0o3A0Z2MELmv1Z9KYod-qO96XKTvw7HIOhg4ATbglughARmCiR12IBcAp04KYrkeIA2I9DdeFBEEOkdn1gEQCQJDCS8UAej5m8BmHTUD7zMP2GIGPB0Log17Hd31tZfZ1Qkudns3tNtzk_Lsuyu8ZbA1ydC9nl2mVo0qjQWQbTUyBl1C5_W7N6FpA212fKeIpSog-XGVfpHJ5qXdPt743dnrBGSQh_GiD9x2VMEXQK52ZLLgPKZ3Usehy-VBhGHrgEJnRCGKbPvLp7dVMssI9TVogqMs-ascgxE7DfskXM1oQerW2Cqeq-5toLn-b23KdHiTYxiWVydvFe1gH4OUrGYaZctbBD4pgH8FukvNIjYnsdrhGMO9Gopz2T6ClTsJTTXV0sLw1T9mtIxRYwZUNKQ0jWcsNfbaeFz0NOTCvK9pAdRquDl3r7iONgL2MzNnVyCwL8lBiqeqoST3_Bg6gBGC4VaFDdYpyMAojeWP4eAbuS5VDLizpO_CKn9
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:V1ZuD2roaJe4UU_qm30RjfD-KgoXRNSDTkVxx2UMQW7bgZ7oqS5E
+L1:a80f3874:leh4JaYEYCLKMtpCF5tEKYNb7WwAWCTtYKnhn3Ht5xPuAoRKQvW4YLSCViBqL3_lRwiUMSKKGAL5ifIiYkgHvDF0ZUjOZEYenetOANMjLF7cx2D0Nzh7QFRnsNtOU229-AGZGA1GaQljN9iCG_HWeaDLoIVeFypOaTT5tcXFxg4OmkX_USRp4_kmnwpIGq-6PVKXnUWM4IERkNjqm7vM_6Vagp8OGrbKr1MB1MfTxmHeBjf_2AL-PleBR1kjg13xeXl2plaG1Z3zScVjwltg8VvkYhjzait1x6Mr2FBJmjJG4mF7KDVbOFfynYGliuazGcVBlHfuHQI56RVlmhMK-TCnBuj4QTz8G___ViPyEx7qlZl2Zu4XAGracR13WAHtPa-8wYFBkXlf5oadQUubk9CmI8ClffmVXuQ
+L1:a80f3874:zFWaJ_pix2t3KPGQK0dpV0ca_TttrR3RRcrFehsCLVsN-RrPuoWxKRcx3mRdPJW3xKwoT1VfqJ3TY0VjTbrvQCnjfeihK_fDQDXFY3mINqfMv7-lOlbkL9Q5zjbuWJJUfnMutf--3X4MLjj8UHYT
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xR5Tc_CPF0yRNYqTCypkW7q03HU43XzsYBXIZI19pQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3yEJAY-1ztKAX4WqWIbXDUz-ewPN1KsvrRsR5voJgeUufdytkR5rQXXdAGtS_tv0OHyG041Igv_oS2kaJlrgBdJwzgQoAMNCOQ16O1uMOAhZoawrn6m_LO1hoSsdgrpFJpteAzX7zv2q0z7MhRZ5ZUURidf2lyz6FCM1lQv7-6LDd-5I35fypYJtuXsjuQVy7qXthMW6cLGDdGFLBldjW8sRQ5z-OskorF14wNSFQHF5wgnaJrhX90LUAmRW2HrSbMMqpRCI1J0wo46-gbDFSFq8UaI6FqS9JLjlE_2bqoVucgBhLsn4-9m3zLTypcffFLcg4vlUOwLs-RDMgpUt3V2M0ejHGXdGCAYb6HdGQ1fdLdoQWnJMsD9tiNCiw_nrnXwXMHW1Fy_vSQnZknb2PzjVNcppXgMD-Cms_h2Q-FlMHuWDo0zZ3omlQvL22s-s_VJ9S7LsWZdN2eqYAYebM_nf8lmbrKrbMt0TZrCQ46_LosVa1EgF4rT7T5ncki_jBrBRZeR83hZpsaXUu-uNe_90i9Fp134fUm5RaPItaGtGW_SzQTDhqtKftA_s_RQYj76fYqNSSDjoUp6pSX1qZVU3HCxe__PZJmDSYYVKl61aGuhTqPnQ4CxQekk7o4XI2qSIWfULMfvKtt70XFYiKuJihzXKIFkwEbmr2MDAOEztl8F1rChCuaLMMkIYMfMMO9ef-arlWwUwbB2u2bzqce1N_HZY3BRz-rvBvNJ0Al8T6mH6LBLfDP_rePOtm54rA_0XrgdNqjqTAslYlG8m2BzC78jpDv2bkFEeImQ69SsOYZyuEbUNFPHcZYAJWpxGZ19bbSeM9i6E-aRGHmJNmJy-fdMNpqm3ChAiQ1Y_6dbKHlLXpAkN3YhWWba3nIA8IlpTvEWQAcaNITJtvcEoMLt4E7pPB4ifht0h6hhzWQJ82N0_nPDsmoy2VL9Y9-C_MtQQ0B27sjr77Eiuy4oT9i_7F2PWft-iNTVw5arDf05DLpO_imJJ2MMLeu3rZN6ek_Ka9djG_xXfp_PtY_WHa4rLggsHBXkMaFADTvACL4KDgWp75dpSZt-W16vxw7Vo9HOAWes7489mr-J821rjRhLLi4TmG04qf_hw8Wx5iAhF
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Movs_pBaY07Th1n1PMXukGJ767EFiQteTZIDTFIdkI-y7qvmBF-vNevxFOmEXUrhRDFWBB0r7MGY87CWZxrOrSqLJDf0X-naNs53A-xulmOWwx1rYAxJen6tRF6hRFHBcuGgV07yAXa18J9398QrjeWbG2Ca2XwSLYfV0yAejheJUdnpznsuIvSHWN4Jj-iRBzlFhFL3hwG3fKwi9IkfgUflkRcY9G5lrFUeCYCP2e6YYRU1e6sOPAz4naZ29Mr1ZHYG7H-qsqpv8Pd3XCb7jP11cge3oiAaTFXUi15yU-aPvlwEg15TBitgXMIQqimAslaVT47buz30ccj1DDpbI4nQPEK-6_dEhDwKLnJbs_vVmGxgzmCR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gXHb7AiC5yjri7_bBeYk1iVd4xLdjaLX5qb5APKLYoX0hBYlhwkoZ_0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mggc76oc8uKeLvkEDBudcQXC6tG1Ont9TB9eLg77N4D7NIi3fv4LSAUoE45uuivL6VdFsg_149PJYZC7YyslI3tCrB9uR83A10Xnj6EUh6TNGqIyUwqsFxzt7vqy68SJneM9GIpZ2B_aLGtteA_o5zxzrwxR9kU6lFqtxjCFov4wyNYdF8cwqZo4QOlgmD_3VT8oq_WP3YkbW6d-c9psibm2aauFH3DSi3MlQe-snRSuWiBsGrjOxLdXo7gxcFFUnlkl4xE0WWDmnnKcyEcQyfSdD-5dq30lkQqEBPtE-pGQl-CwVbL67xYBRk-kUiwEbcaMUCnkRaSlmDk26MTLpc7wzs8
+L1:a80f3874:Xv0Cy8tqrUdj3kL7rkokhrdOpWZnfO17VHE87FiIdRVPaVM575fz96qokvEYYc07miPvAdXBIwd2McSzhDxy0YmqIfpwGIxxonEtRxY0l8FKYhRp6A3En9IvGUbeBuDOOlwK5gmJqq-ercTVP3k4YnFTVc7V8QcsBTWIBsvH2H1Tskja7g-EjiWdzoUyry1_bdLlY6o6Qe5tlb1f70MrR3y3sFBFdtA5iKOfpXRlDNCfaux0I53T0NyJe9mEKrHFKvbuf_rdCgHa3379lM9vF8UIbp2V_itx73Y8gORnoQCrKdtnPZYc0pNHnHPZJ_3-Geo_FvBSyQ9fTKyIdOtPKHnm3XBtbyMWHlOcyXfwihBw12Y9-WDXWGUMBvez5uajua3GhKPYke2Cso6nL7Q
+L1:a80f3874:CmgvQaaqX-JkS4MNaObUY3glrFr1k7K3zJbrplBLuWvDRkWiLYnuI_HoeoHwiVsBbv8LjVnMPiqmjwWl2PorR7VRC65YSaOJlOESMp0rkjpmF-1P6kGI6HsPk4VxJwHJD6flDa-pyYVLzB2obPQo7Cxe-I7N7eoUjNNSBrKnfq1EsN7hQwBJ0mVzGg-Df98K1YwzBs-yogz2LeifgiNNYE9l88dBn-3RfxH_h78YH2e4HyHd2uaOWmzfzAI7h8WGs3Ywse4wr1knhNPSmHMuyxNQ9mLq127OZfmRaaFovbOo2onQNx4_pTegOkiF967bV_toRpSEXx7FuRfJEt8
+L1:a80f3874:YxppUfXW0zozhWX3DRx2WSvOKwzDfejmB2CbnUdbTcD4LkXHOH7Hd6q8U6pLDNbC0Xz-f-8wzsnDQ8nICtthPEjITv8DmtEDJA3UAGEepPMbs1w_GFGynjPmSCqv68KYhC6QxmhMU3QmRFWa6HY1u2G4YaKylvgPnLvuMl4UBK5J6aUb_XgG76XxLqxIHAQkqf_bilgwVoTX_AOMCbfq_gBKaf1wSr0Lyuv07aRBG36QZf_oRjhIdUBdojcVZ83UVUo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CEWwULmXmIYEL1WAoJWTTybSgNIrE8JwPSLUTbi0P1PpOUu_q8IN36Y
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RWBBaWxFe8lte8W4rue2yGjwZUM1sZ-03YiMa6-pjOO8xKEBLVZKoYFS1adL5vLVnUmNZERNmVgTzM3wjlQvuK4Tiq3n_0xPN2p41Hf_y2xGHWY_zT7c4OuWx3h1l6tCY687Yx89UzTonb4aCvqfHrEJiL8ZC5u78KZajXNrYlL9TxXUrKd3h9_heJ05Mxz48p0WgAm_c9q8_ayHo-ghhdxCxXzh7VKrY4IDOiiCR4bO1kE-MvcNhnxzret3ovzikydSsMtndUjflW4nhB0aJ9UAyU4i899_8RRCevv9TKpkzT1EbvY1E1iCb3TLMltHAa6W_1efI48QASVFuieTiGxq4PLy7MjMCpmaNf67AkgtQuIuTWk4q9sje4_TzLBRt4wUVI8RoREqIA
+L1:a80f3874:IaFXZy4FtP7Z0hPQbJBzHjhQ06lIeI9yqGlsOIazdntT7LH6iEFrH9JtPYl7v88IYD5QlU1YjjHDxK3r4pGxeSBqzH-XFtYv-8xKCETu6_tAFMNiQPUuNroi4xP-i60sPHpKxDnOpGkZglDEkI1cuJUoq27d3Yjza090E7nRjZKn7WMZie4ugYxb3buDFEV0iv3LROdpIb0fAVj2QYvvKMatCjDHMw1QbYTGEtyNiKAxjVQae4nXkiD8ed39d8yPhCc6dKsmm8Ad8-uWfMXkyxM9cRpeBfNva1-JLGpTn9MRqAWHrGbNWi5e3senlSDdVRjBjsR4co0RuOqf
+L1:a80f3874:NQ9QbO6T2p0I-Pu5WO3pP1rw5nZU1l9SjF_lfHlTjfkImxd0eDP9FIrPiVX0Bg32aOq4gZHBfmXqr7WrZXgU9RXnE6PDKd3reVj0mU4uijYn4hRSULnBDsKBmMU911CzUeWbgRtWO3El9-phD-Eob0qjINv9i_F99-HFnptJUNJdEBu942iIl7xBtEoUPHnS8i7Mrt8i14ZIEjsppnYgvqkDHavcbNQvTorkwzEvZ1cZFAJvqJXBWigem2vdOnpI
+L1:a80f3874:4Mh4BBcdNKAZY_AJ9Bk1JuzXAkxUinPA5oX0Wl3Z0s7ZkkRNZRsti1-ZRLnxfMbjvzFp22B8TkXGhgisKEnVxi-yRffpMzHETuTGMAqwG9SzI1gN7-mPvGjAT8J2vcYjq8tWT75y5x8GbQNQYHN5iFnWOV3ihwISgQ50iyad2dZhgI3pYKGFA1Xml96WA8BJTDuVetE06wGH1Bz4n0VbOXajwPhSKPgIUpom3N3bEBDWkwwrkUqeMeZlNmdcf7o9LfrYjczqdAu1sxHObJ6NxlWQRsjDWipxc0nOVpf6SYh7lcpkGojREHm_cDc92-rj4RFFfMNTT5WktUXeha2aa-P7Q0rlSjxahG5jA0iEfXit1d6N3TvB4RmvL36A-7x0-KV9bsh3AKTLHynPFP2O7D721oC0lTcL7SiH4o_SyVzZe_RUtVvrbCBBizYJ-f4lygD6GqPxmiceXjPCQqJBA5wC7ifUhtPHApAN5uJZPxjKpyzTd6Ag4ZCs_ha1oIzUrh9XQ6_oXdGGsZNVE7N4TPBSKZc2kN5VH07qOEEVhp9frXprBUtLlsX5Ss0o8EPa1tcSNp4LeABeYdUDAkQ99jRkp-AQOlJH1kTR4x3PSHUo_R4Or47tF_XX027kkMSwx0UAxUl9TZoLRpRXe1ZXE0uCd6Nq9SB763xCztrRwg11VA0N0ayDXfwbmeQkLfiVZ5C2BiURhcAwZ4ohZeW0jlzeuD9TeSa_6s1pQBYbps26mE3JX5UxQptNLKBfp7AMRtHjIq8eT8jAKd4pEj9Viqnfm819jiMYE4FnXSq9Nzpi9sAOY-skT8JtdUx0Y64kHTvUhXMN1lIdYdJIwNFWHpa97LvjFwUkT5sJ8YMHA6jx5EJ7BxXI53I0b8FP6GJlF6HGgzaOTxFKCfa9uuVw3ZKFPR_I1WHqBoIzuGM7BHoD1QCFC-Jm7r3-PWUFYtQV3SBICTxJhAV2dF1HyhFKOfnnswEKGUsbjs-hvZuOBiWxMeFzvOwB-ec7f7EjJzuAfHieStwqlxyJrLOmVvNYRhPuF8REdA43qiXXNQoN1vKbakjpOG6w31FFW7amjAKjwlkOVkBz57uU_MobkFWZrLx55EKDT9_ZKKZ8irRU2fpG3eZ2YGVElkoRvDDqMwKmMXG_Ple3adN9USHLMtqJU1ZWahTOX6S08luaSmF4CjOwzyFi4_1ISfmfFL6AcnWdG2FmrAy6LMQhvQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hg1y6IK-KTmzQX2zYa7bhRgC499n8ymGmCtLWAju1tz3
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:esXhI8wlo1WFb3TQ5TS4o45yvLBouOPNoTkvhLevc9MXSQRR-O4
+L1:a80f3874:ubV2OEEFqsgFC8D7B_q4YISzqhG9HsdBup5YYhOYRVn4Wo_TPya3IhAJCi9G6wvbkZad40xSx8h3xbNgFEecoOQVfOAYbKt9MR8ZrhPxrNB7HXfQdWcQpMPBwtKpWcwKQA76Qv4PRNLfaV_vJoNpNNiC-_H1yUBjkJz5gc0W9Tec-feAz_MUTERFvsIIKsgPzE_gO9MBiYA4Z8WW4Gk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mpkpDREzDJt6UZQm-wSnmlJD-L1t98N0RASvKU3yz_evBNNxRk2qeNIZ5moaYwDP0h3uOARtlnbUwhFS0c_5
+L1:a80f3874:IwFYO7OaASVuYEsebAVjU7D2zzGcK5S5vRmeOEKTfOoL8tVmRjsHpHvAJ7inDicDeZ4HYAF8KIHHr9ZUYDW_ed4tttqyB32Be3-8TOj7bDuvFbL0N5DN6WfHeA48_ZTy5huC39kVBQPjgSZnpllBs-2vgQJbPzfQrnOqledWizR2uk1iBNWNVPPVhbGT8Q
+L1:a80f3874:_431bXLreSP4XynlfzlOlJIMqbZdKR9Khet39hhVYO6U-P-YJo-hLSgAX3AB6wiJxY2qWvFVIaXxXGdxfR3Yci7xbyvy6NHEejNlRX7IG0v1HoLnX6exemgW9BVVaJ_tER8wlOsTnC4iaCvvDv3wk8T-GTm-fOaqlwNkPzrxQYDcJ18tw2x2VtZQqt4pJlS1i5opqZz638cd8KGeUENn_Ecyyh-9PVUfWTD-HFmSVRVOZrAWRyJbmZ4B4s18FS4QCWLORHvF0jV3QhuaataSfr8JGIa5gGRo2EMRBIgVaPA7Ky4Bn-Mb4_96JqI1rVRrWVhEA4xs6wzKJi57RFOBc0DpGALq9eIVi8bsVNY2KVKJXzk-S9zpwSn_PIt9mrcx_F4LF3iKrfhjMPhYBDaLvbdSjo8FvebkDlJEieHHHicdCtaSrm_bAkqOIGnDiQhGM7LV9DGq3BMcxqDqyXoTlYWqiO-DAdWgnSh3LdrzhHbd9mFR1sJ6lS4O_-4xLkB3H2dr7f5RAqAttvON89DD3u6Y0GIM_jUQ2SU5MQSeYw1y5snh8sljlx4ej-vE21-sab9cni7bz6QUbW_gJNLW-jX0KLXWJxoAZHEpmqOyhD2_21TrcWN1lM6Kyjm02rUNu4IsCpV-C6gXONfvGU60BWjuXie4yUiMNTSmJwgvhYma3EiUx9vZqp8JnFgm8Ba14iU42H8HGu2_7oHp-B8NiN7-Oz6XWDKLDihdpyb0uw5laOfdJhOUhkfjcsxJ0Ks-OeTt6tgEIAo6p4ixAFxOpq6DkTijFAsaC6oVZoYbhuXoywPLA14MnIK9IEgByY8GHfpNZ3d2fz0p_K7NJRGyn0N_3JBabdMyFPK1k1NYVyZ-fmx5SRkUCMHvt6gEENg1rkRZGIUbHHL1_5LicI6amqF-Ue5DWam9KO8J9yFCGgR7n17846GRGHyoh5iDFu9q-4s_HvVjDCS553WCrXhRHOzfRqvfEhsdgvQZZzLHfXEoD3cDr7vwc1RVZgQuBC0C_9Q8xTquHdCDd5JFL2gV5r9o9Bn4_bW80p_hoQ4MszcmAf43nIwlMpnmC78159yDSB0tijt4u_SOcShK
+L1:a80f3874:xV7Y_Ltrl6AeI4_1fjW_crokd6CcXSCadrxWOkwmByRDoMZdmYpoQT8Mv10nxfTV6ZKLzUwtC0b0q_9qZPxqnHGw5PeK6c1A9SvLBDKU5MtgoDdjlukBwdgFnFAtQPOpDNFRsTu1PaPLr9MJv0wSlomjLA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aP5_FNW-LT0thtUm-c9E8FGiKDyckoh2UdytwSNGjGb9
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ykJZ5b22naHwfV1_K3Sjb4MeU-31XN_Y9xPkQUhAukKI5IHI4JGHPDHyTArwlwctTwEGsppE0DZ38P5BeLzlLbiqiDc3fHyMgC6fRaSUWJkyedkI3PwqtQRMBbqGi7BM5UaoZFCJjfcGazYle2uWcjgqXThz65YJfp7kDWH8iJ_vBUTr0UIm0qqbQI5o99oDDkGOVJo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2zlMARfnhVNAvfumeLIagr71HMlccoaxnZgZTnGGC8jkqirq1-WEdxnZ0SlCD7UCisn3OLWSID3pYfa06ri0sIeoLH03GT7pqrk7IUnJoUGA_ohTXKOWEOqCvzjYjPibN0GW84pEX8h_hkBFGK3D5dqiG0y_otmike5wCxzahjbeDV05xFTkAHizhYlhFzzHDUzDNoN7_kRcoxsB50PpPhmI2T2n_Wl3V5JNMwQhjjZPRtjcAEAX6dVgz4OyozrRHhwtOLrB0v6KmuwPpNj2OYNgB5LyjxhQr7pPc0mcB17qu3zf-OGX14zTOunIwaRESENne7DVCoqILkmFmYz3LAVxgeoWKkrk8ayTZE0fBGLAkVeDyYYIZaA7xjLoRi4iuFI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YAwTvpzeiG4Bx5e9OvVTutCvVUBlbAlzd_yRNqHnU7BO-6M-
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kYg2_e9IkZBnDQrZJMWEJKEGthJ8o0eNvIOIL18j3fK1qm1EpOMijUbS-KLci_WhdjvkTXjq4kceGRSb84wFMy50RSZ2Adpxcl4BURAtJRwH1Q7G4_7lo48E72lW_b95lqDFSRVSzkRiNrIbZyz-w1TjHz8W0b77wwzr2y5ISYmR4hK-tQr3if5yRbKQKm9W0rLHE8suUGuK8moLIOiBK51F1M5lXXCxqGlDE_biSqqY06GVg6cFdznE_EsZHBvOS0Q-n92nSMNFNU7A-k5uz2RRJlxQo2L8kXtGiC0J1z-KmT6ps2pTyiDdDU8_mNfcbmc2L3bzky940O14KQjNdnAwnSZIHWorx1twu4SBmFnUBUuo6JXFHqRUjrIxN0amh5dgiZZ1kaYT0VlJ8qaQI-3y1Gf_wqIZ2p8FbKrdOReEwEOTn6xZvRL6Eb0KqypeCc0et5UWp9V8ExyWVN5TYUd-tuiUMN3ryg_G-Kvlkp5bIT5JSJR0DLIMDaB4xbH5OUb9AAwrKxBXcVUng3dLzWTCmODNAtAO8h_Mc1062uPh8iC99qNo-aJBmQjv-7U5GkWB3gyprtTKD14Uy4MNgVUZ6XA7xy3rdUyZpiAfG6a8LG74fWT_S1vy9bKHLcvp6LvLYcZ7TLu7krG2Wc8ahpAKtxbsvhOEdMPZ7322AAeFo_iObXVBkMFc_pVcNXssYVoXboID44fgoOW9ob42ezV1xTy3uOXtnMx9CxCG6NsMfUy_bgVmlZczOk4j03QJHWK9WK_mXXXf--IHqm_OqklEy4lp8IDgPSFF80QxrzZu5LFClFSbfOE0uR-m5vdlz-OspA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XvUUCdz3pPvnkKrIqvOWculbbzFm-Zv0rWvCx7FqFqs2vXs_mCdMvmXd2DUrJeNwrjxuivB1VUkHz0mlfrSXKo8Abz1IsMXUuG5rey5_waBJqQxG_J0f0KvE7chLL8FrXJ-CiiQe8cQcaWs11k2ZtM6_dOJNoGfLiTPx30WINzu-b0OCVXnqnEB1IytYg2yuI8x-gf9xqQMNN0M7FQ-Q-lJ8KNptZUNqEKQS-g49WgUAi-t-PE8h45x2RTwYsbX7oMJGFwuFASzcLhLIcD8Cvsznq-9etbFDa3dkoH3eOf6_tCEyU0rYdIPXBsGngWiM2M8RMIsgo2K4xqFpK4hRNw1PYo3KVNeiSr-HnFGMjP1WPrSSieomlLbav91DxuBePPAIVbG6WgZRJ2G1DdoNN6ka
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Nh-AZuC5se9vQKYiqNn3A6Av7fHR-1M5FUvZ7NEKhvLJ0-6ddw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FVI7fN3Q6J1F2_L-4PVMOpnDH_IXnXxtfDUd1to0B0AKub_OQWqTpyRUXgalo_mPow6SObmxQE20Rte9gnzZcyPlnLEZA7rOGJMkL7TRECLS1Q
+L1:a80f3874:1UizYCPbHslf484TsZWbdjBXp1kzjZ3X39gTob2vezzh4IiH7Fl9NMmqfxjI0Cm2Xf1Jdb59sLeuAeW49-_M2n2CoiMlPnbiSjDnGMBvctYsl53qIdDwMHgjLCMD2c6_loUW3XSvEbw4FbPp0GJa0i7nTXYZXTJqksRYWEXGVIM9ikBhgoId7E5TOal_G2GLdo8YYEbhcVXSKIfGxMu3IjE3My3GtLNAxLmfqWS1FG1P5KmDOI1-2qlKTSFx73ezbm5bmy5rwHmsszkrLA4Rec4hKbnCJHKPu1evTvg7MeqV7yeEizj3LBjYhbsItA5Upn4XMGTJWm3yQcnnrmn6dTkdH0Q3fdLsDgaBdrffaris6W-Lg3ehSJupLVqPsOJhAcshoY4r64fpQKWL6mE7Vy6CE-tXNvjGCNiZLm7n49QU_LGc9u9kobdcDgfMSyLDFXo1-V15f9VYin7pm8UOMmqSZdJlmWTvTwFUap4pAesMs33O2LSxa0NGNvcINrunGIxZk9LcsVMcl9PHBieYzSryo1-navDHfQ
+L1:a80f3874:TASrmPN1TjTQ8XX_gHEdmXO7roTxJ1CFxZJYRqR47WzvbrB-UnsGRU5SdoiwpNJVxkiYF-N9UTETX4CpJqs5lOgw1Hwbv5QqIy6Q3Gfkb3lVPMljsU4Z05150z1ftHgnQK2urwDcZya0rXJ5ZzyKarc7SA0pZLzDrwlqzgijsMZPNopgK8Y4Bix9TyR6S0xNCj7-CsUZ6iKgB5rLRAvicn8uMntrlg10S9JsncFD9aRHlwPE8yN1SZu55A7AVv3M0wvvZcIofd3P1_8v2tIFsf9u8q_SNASUMyDeXaFBEgJPkq38ZVPf2ZtyGlUfKidkxMIsjUMdEWJOTwdKwvop6Q2tYD8DrGdTO0S66vc_4J0qVm024QpMG8oP2tYxVy6cZoTdqwKycg4zPe639g0Qjv_acno2kF38PiSgwkXjfpcOji6OP5j8X4Rss2QlaemguNvM3HaKezsobthc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MzavAoZktsEM4SDIVjcDYNIyTdrTq8fVG9cymprsCw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:edYa7AJQxdUEEh7SFTbmx0mzTvLzuJTX0-YRIbQuNH7yKh6Pu9e7Cg8l6cY_mjBg1MpjDuVpCv6AVaL5PNL5TSU4R9IvQ3sGnYLvRwxfyTB77u0czB-8Gj-ru22FnIC2Sgzv_jInamSGYb4S6b3tAWwfs5pqnfrW2oGxxDfrlf0SAFEJh76vYvC86c7u9KWGiBQ-Nntu9psaaFvZZWNZvwnM66LEipl8wGVP8m9XHmbsLyvi3qDb7TPzJV9u3dn-PNi2TAWDbl2RSogqGrRlP930uLko3n7tqhiK2waGjSK1sKRtTZPh9Gm1ICYh8tUqI39kEcAIQ7oE3KdUyHU2-_cDF6G0F8FDxf9mPjnlrN906tbd28OPvLf4-Lrlopg-Jb4nPQPzwS0fxd8uPECcAuCRyoMb722z1HXP9obh3QQir6HlD5Upv568ipH6rwpNMUNB5_rSnQfl1HaMd2NdmMslVMzQaTEOSXjVwW6Wvsz190A
+L1:a80f3874:Gc5-gpgKllXwk4GSVFztgP2x2SpMb2NnE213Q3x0Tn8n51mbTfeTyNSEoimMLDuV0isbDOGwL5ZVDSnwtf1n_WXvNwtDkb7xzuAn7AI9vYj8GS4TWfgUM0e-T7c_4kYsErHBjR9TRd1mIGL5IfEfA76e8orl9Wfcn24hEQC0lIlcAuD2FGljkn4m4lzV5tGhTkpXGGuMEJEhsWD7j-BlrQa3VzgQp5U6LHWuBrDCszJdDlBdlZM-PaV_DjSJGWOF8oQ5L5NLTQME3v4zgWoJPQtotQGzQeb0hrQqUq_W8pyvVO6k4EdvqOIN_-miWqH6vM4Xad5wNrK5CLty
+L1:a80f3874:Fu4tEnGXnuwCw5vaz4E1oirxzn1gMQZkDj9Ocvn9_CGxnc-4AQO6UuyUqFfGNCW_sN_tKkyG0sKEdxBeHsgjjL29N7YZiDH2gUt92grBgWTlQHK08sZCUEwiHjQ556uZ0Nl04V4NtrUxae3eA8bQUXgDJB9gYy64oOR3EkvgV1GHzaF_eH4VRc9N-7Pj3V8mvcHDp0OduP0Hy6_fHnfqhOaAa8iMgFG3IcYDy6ondYwHs0xvFO2A3pOpkNOgO9nQKMmrJKJpoqE92CK7emrkg6tat5-XAlrQaJFWsZpObJwDU701Q1CwfgsClmooWzh7k3IfMj7cWYElRMb55nWkEWEB8hx_4UKUwEyO4RVVmzmClo0xPX3EM8BwA3l7XpVkbX-oZiIoA98B3_AK6Uu_-avsj69SlD3XBIZz_sVJO9Oc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GC4UIEXVeMnE1zzxTnDLSeny28dBrXuZzEEUcWDZZclUd60WoCVhJCGhXjtwVAO-Kpv4tTNZtMppvwcV_QEzmzJrRw
+L1:a80f3874:84_lxhSedTEs-Jhl6p8qcFzBQ34vb2LFYqzrJap5wf6QYBfH3UNQhgh9RYHDHFQPTElYBzGtv3rg-nFF8XVyTzG8hKrRpPvxjqmURZAN4yR_VAf7AR4IoPVpVFDrh4sO2KWqimjPqVHEffUfJxYMl8_jK5FFK9fqyA8uaB2oJeADlaKADH8jHmBzC4BqkIK9V7OETsIKT8BmQOVwP8__ygPZ0spgqN9PCGrhTqpepXHNsbYpwHp_tl8o9Mt1UaG5QinCfA40ty3WsmWe11eDBRDZs6NRficDb8wLzto8ot2-r0CZmRLo2PKqconIZLlg1qQFI40c0V8egsWKCp2NrGMtDecgkRg_Edu6VWXPjcHCCMzlGdpvsyrnBBpBaAd_FgixNQaDYa5xeY_qcDHqnw1-zWv5TJpZN7QrZkzJCHmL2r4NCnI2RRA0y7C9Eofn5GLjK-H-QjC_RMs0CQaPOeaRXi-gnaa_rlzb6HbCtBSjBBwltqg3xju2q2vafoG_t_3CJQq1BtJuqE7ePLQx6MUdwibdavyAQNLIFo9Nuj0Eh3lGT3cGdyw6nF-Aoaa2uAwTG7ILION7wce3pLpM7t8lfx7pNSF0c4V11HDH9Ucw5vU8LAsm6x6Q1urOcq0_AcWs4PDsytkkjndXSZzmJxzJZXspJpSzHw1NkKwJxV4
+L1:a80f3874:J_fLCZnxUbCj3VdjUasfdNbHypkXKtscOkLl7o0h8mHRfrn9oIjC6nt-y3pvND7XtwFjowp-xwmlvkQwfX1la_bMZcqoOxBzC5e1XM9t59EcYRqIs2ef9cYWn6ujE5Z3vsv06SjE5d3C_638Et8bXJiNtPRKW0_tf_TdZOn6t-ISH4hrbMk7kP_zGQncPi9LxFBN1VuuyYLLfDvadfTo4flYS_QbVi-8Y0cw1z7IsVFa_EF_loLLWgWb8d6TXn5Abg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1YLLZDVsui1VwYvcjIg5GqMDDGlptIPnxVpmmylPmh44k_eMyKXbDqRb7s8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:edddfkGApu0qiPLbY_xUyPhPpX1fZO-ehTqoRo1zHXB8Q7qSXVSy3qxp6cLibYqWKf8yWSHW-WYVjfYm3X0vw9nsfqR87U2kw9Rk9rR2ZLIj4Og_oieUmdcSO_YFTHDZViRFnXbBNMFySTZpsOfpjdoVYYdS4HtPdUavJoysz_z3K_8dA3YNosvKHR0WCnPdVf-EoA-Pze32eDqs3ADojoJOnp43jF5-qJEKIf6wJKEgtdfTa3oUqgBToMiHCH-0vuTu_NknP-PD9k-hnnLMEH62Sz2BqW93JmE8dJqxZe4bmG07FCyWUcxxZf5JzIvLPV9WyxjOzb7fU1eaOaeOPKHJRUAdDVhta20Ic5clW0h6uloChKtmCnGdqoVBRQvhW6RuV2VxsrJXMawf30xHj9VuMsMDCrpA2B0TEFpAWg06BsY_zu1byCWE4bIrA9NxpZ0DHu265fQ4DCrtY9O5l5WsfHlHxN7f3mfQ1wwRXhOHcJixSxePisx9BzxllJHmVbSGbY2CXi6yvSOhNgwtWM1Nyux1bV8eKvGrVmSHoBMUG0QGOrYmwfMnj2Bfpc_CG6yB8LwXkOBmuWaQ3vxeVUuFhTkFsRmqRr8AoSIQtKnJs4Xw__FHJXlV
+L1:a80f3874:eYMXWLdSgVVnNBbaM2b-hihYqGv8lrZZK1X4bqiEbcq5Q3iLXn8E3PswYfe9SgxuoiZXktx3rorM7Yp16dK7XUFYrrm3PgRhST1McKsupgN05eV8YXx89DOxKZG0Nl6h0M6D5zZcSo1UBCpWZfFotJKnEcA55npEPS5jLUpMMJv5SodN
+L1:a80f3874:Q6FJwGQhSlgg1iiD8qqUdXOk6ca-KeOn5yCqH-5ARqA1UbKDkjWmYC7BgNeASA-YH4VvuG5ThJJoi9Sey_ioE-L8__vMqL9TohnF4ol3fGK5i95afNpCPSI_gU8MCABD1a8jzBazeePbAh51SOgEW_2B_CQK6jiNFi1BCXLz_KbtzE9FGnWVyLBj0nw_m1TLVdMzyBX-m9W3DbmdVxwcMOeVdmY
+L1:a80f3874:AcSZkaXSGbW1KI0C3Hh0cCaq2lm9eg0aCHbaW4qHePm6H1HJN71-BE4gyf3YEKRzLVH49c11hdncUKP8pur4uAfAkZ9-Q64o1_4TuYsqPpjZftJ0FQFHqccVyEsme1KeyKjcXGusPKco9ru1fYTStBgtinQ2F-dwbFIO5rsRzlKZWo1K
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4MkHWNaqZTJ1gc6_18En0HYfBUMDV5ex-4GT5_MhXiSTrrxt
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SsbK__FG3melxTlBVlOpChpcB57YBjVvEq-I13IR2pPWGN3ycoox_itjPbmuU0sirUegHFslGows8NS0QDMUjHcjasXm-NONgC95RsVQn_94MJ1Ikua5DcpMQnjeDcN1OK-VsAYliFpzgvabrlL8KL6v1g
+L1:a80f3874:M0k2QnlIjYIIjCXz2ZPwt1Ms_LCj6DEV1LKLArvewwYiVgd8X9IH9meCUVf_yOAvyqNyTooG5N6LIzDC1QiBe1Ssn1RuklckRaFQkjKbklyOcCRqxgaYHF4PdOjEv47CPNPgezGMHWe2jhZc40BDTXhbNxqeCRzic85J-I2Y0yMEeYQts9wVX4jngebZtdKGHNCfTovu9EA86trXdoaaNbbJOtGutDixpK8MV3fbi2nXlSrt_1aNIqNbWJjCslIB9LHDNcjN6SdhCw4rdxixuNnAwvkpP12kJMLzyPrQ0G-yh-nZqyuk_uZ4uToImPhgexN8Bk1jEez7mnU
+L1:a80f3874:iGZYge1FSeC11_Dlvt69fFIA7Yi-OXyN-aU2nf6bsY6dIzos4Em6aF2CMipwNJsiDf9cVanqImec0UC4-yOpW7pUGQY9UdYK7-fA3u6JtCK_RyWeL7LZA8g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NXMJ6_HOHrIBylq_4i1Us_VWqwGfSSsu4w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_qXEJSvnGlA5ISeDaGF2PEZNnfKlzUXCi8XkkNn0gwA_A96Ui3Njj4FOIdLQykfQg6fFFSjJQn3k3SKufB0I-xG98CdjrdHa0TtUu3QH0MyKo8DoosR8Aays5kuCINA1_jcZPXXqPTyYpkkcDmGVwpIUjxmILbXvzpynb0hDWb-WMWnD-3GfLCfxnFE35N9VlZ8JcM3k_0_J8cIlQ8UNorzdevUwmOBKTrQA3cbolNKa3JVleXg1jjNWH7a7WzkL1Mxdiy2J3oPYpKfDcXPtD00lu8Stmg_J8ABqVRFZGEtyvFSZ2VJki3NfNECUZa1_EJHeJKLqYi0ACLEAfrlxlRyvBeuDyCEfIFkuDcMYuoVYcaTelSxZ57zCNPJ1eaVhawXe0evzJfhGXGe2IyJD0-8AcLfiSpXVJgdHsCVKG7ZFWIr-z4_YI9o2pqhKro2KInW78ATVqMbMiS86DvQej_LwNgKHr6BGHrP4kbYw3hO-DlQETxWzb1DFcqSUMq6Uh9ZDNIIr1W6j-UbCenEQzvEXZVcqYYjiefXU87g
+L1:a80f3874:ad63F-oCV9jj8amQozd9akyfGojbC8AF2oMXndqS7gm1iZWUogZImvIC85moDYwQMHu1wuC8DMHgfp4sNBmyuTEUWV9olwCYeVygqrohubQ3BOb5oxOI5OgrOa71Sv0IGXibf3x3v9-hYiKuIWO_tFd2K1EdLWH1RFFZSp3CWZy5_9DZ4LSLTM_D4Xc3MB-0bxd6--pcbYX6ikYANLzCcXoYM73oopdNvDaBmRDnBvHNVExVieV59sEA5rSxnLpAv6Gl7ODCTNaiRMws4Qdagyiq9QunHKRgvs3BB6AaGe2NYpQq2IQantejbHaSX2kAx3nmbzpSxTsVJzwi9uy9skMqDqA7Hjkl1R5iXQ
+L1:a80f3874:YK6Anm6rGJuCFznIy90-zkFdM9JyYtKRvzwk4iROVVGYmrDNZgIAhETUtiZGXpEDwadmhyI2NdyuHM24dhXHT1xswkI1TJJdnbHY2ImyBoHCkz7ws0E2-08P3cKkgzfteY5_C0VlzXQ6l4HVfBF_wavWMza9dLngr5rQVNDz899Uy7i-wk9L9CvtHaMWEXmDwiKGI4m0VX8d0lVvDDpyAfFLn4Fd1vv53yuTQO3gRazNm64tygY9

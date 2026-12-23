@@ -1,347 +1,347 @@
-# Distinguish Transport Errors In Getserveroption
-
-## 1. Distinguish Transport Errors in GetServerOption
-
-#### Specification
-
-#### Problem & Goal
-
-##### Problem
-
-`Client.GetServerOption` (`internal/tmux/tmux.go:304-310`) collapses every error from `cmd.Run("show-option", "-sv", name)` into the sentinel `ErrOptionNotFound`. The underlying tmux error and its stderr text are discarded.
-
-The wrapper `Client.TryGetServerOption` (`internal/tmux/tmux.go:317-326`) therefore cannot distinguish "option absent" from "tmux call failed for any other reason." Its `if err != nil { return "", false, err }` branch is unreachable, and its `(value, found, err)` contract reports every transport failure as `("", false, nil)` — i.e. "option absent, no error."
-
-This violates three documented contracts:
-
-1. `internal/tmux/tmux.go:312-316` — `TryGetServerOption` docstring claims it distinguishes absence from real failure.
-2. `internal/state/markers.go:34-35` — `RestoringChecker` interface docstring asserts absence is distinguishable from real failure.
-3. `internal/state/markers.go:136-138` — `IsRestoringSet` docstring promises real tmux errors are propagated.
-
-A fourth site (`cmd/state_daemon_run_test.go:557-565`) documents the bug as a known gap: a test for the "conservatively skip the final flush on read error" branch in `defaultShutdownFlush` cannot be written through the public `Client` surface today because of the conflation.
-
-The bug is latent — no user-visible incident has been reported, because tmux runs against a local Unix-domain socket where transient transport failures are vanishingly rare. The bug is structural, not observed. The two production consumers (`cmd/state_daemon.go` `tick()` at L95-99 and `defaultShutdownFlush()` at L187-201) read `@portal-restoring` defensively and already want conservative-on-error behaviour ("skip the tick / skip the flush"). The conflation silently flips them from conservative-on-error to permissive-on-error in the presence of any transient tmux failure during the restoration window — both consumers proceed as if restoration is not in progress and would commit (per-tick) or flush (at shutdown) state derived from a half-restored skeleton.
-
-**Historical note:** the original bug report (archived inbox entry at `.workflows/.inbox/.archived/bugs/2026-03-28--distinguish-transport-errors-in-getserveroption.md`) was framed around a hook-executor "two-condition check" that no longer exists — hook firing migrated into the hydrate helper's exec chain. The original symptom site is gone; the architectural concern moved to the marker-state reads in the daemon's restoration-window logic, which is what this specification addresses.
-
-##### Goal
-
-`GetServerOption` and `TryGetServerOption` deliver on their documented contracts:
-
-- **`GetServerOption(name)` → `(value, error)`**: returns `ErrOptionNotFound` only when tmux reports the option is genuinely absent; returns a non-nil, non-sentinel error for any other failure (transport, server crash, executable missing, etc.).
-- **`TryGetServerOption(name)` → `(value, found, err)`**:
-  - Option present → `(value, true, nil)`
-  - Option absent → `("", false, nil)`
-  - Any other failure → `("", false, non-nil-err)`
-- The two daemon read sites (`tick()`, `defaultShutdownFlush()`) start receiving the errors they were always written to handle. Their consumer code is unchanged.
-- The three docstrings cited above accurately describe what the code delivers.
-
----
-
-#### Design: `CommandError` at the Commander Layer
-
-##### Why this layer
-
-The bug exists because the `Commander` interface signature `(string, error)` erases tmux's stderr distinction. Callers cannot route on stderr content without type-asserting on `*exec.ExitError`, which couples them to `os/exec` and breaks the mock surface. Wrapping at the `Commander` layer (rather than inside `GetServerOption`) restores the diagnostic shape in a type the interface can carry, lets every future caller discriminate failures through the same channel, and keeps mocks construct-by-struct-literal without involving `os/exec` types.
-
-**Why the original "default to `ErrOptionNotFound`" shape felt safe:** every pre-existing caller of `GetServerOption` was an existence check that happily mapped failure to absence — the conflation produced the right answer for the common case. The contract drift only surfaced when the first wrapper (`TryGetServerOption`) was added asserting distinguishability that the underlying primitive could not deliver. The fix preserves the common-case ergonomics (callers using `errors.Is(err, ErrOptionNotFound)` continue to work unchanged) while delivering the distinguishability the wrapper has always claimed.
-
-##### Type
-
-Introduce a typed error in `internal/tmux` that carries tmux's stderr alongside the underlying error so callers can discriminate failure modes without coupling to `os/exec`:
-
-```go
-// CommandError wraps an error returned by Commander.Run / Commander.RunRaw and
-// carries the captured stderr from the underlying process. Stderr is empty when
-// the failure was not an *exec.ExitError (e.g., executable not found).
-type CommandError struct {
-    Stderr string
-    Err    error
-}
-
-func (e *CommandError) Error() string { /* see formatting rules below */ }
-func (e *CommandError) Unwrap() error { return e.Err }
-```
-
-**`Error()` formatting:**
-
-- When `Stderr` (after `strings.TrimSpace`) is non-empty: return `e.Err.Error() + ": " + strings.TrimSpace(e.Stderr)` — colon-space separator, trimmed stderr.
-- When `Stderr` is empty or whitespace-only: return `e.Err.Error()`.
-- When `e.Err == nil` (defensive — should not happen in practice): return `strings.TrimSpace(e.Stderr)`, or `"<no error>"` if that is also empty.
-
-The rendered format is **not part of the public contract**; tests assert behavioural properties (e.g., that `errors.As` extracts a `*CommandError`, that `Stderr` contains the expected substring), not the exact string. `Stderr` itself is stored verbatim — only the `Error()` rendering trims for readability.
-
-**Placement and exported-ness:** package-level exported type in `internal/tmux`. Exported so test code outside the package (and any future package-level helpers) can construct `*CommandError` literals as mock returns. The constructor is a plain struct literal — no `NewCommandError` factory.
-
-##### Wiring at `RealCommander`
-
-Both `RealCommander.Run` (`internal/tmux/tmux.go:39-46`) and `RealCommander.RunRaw` (`internal/tmux/tmux.go:51-58`) currently invoke the process identically via `exec.Command("tmux", args...)` + `cmd.Output()` with `cmd.Stderr` left as nil, differing only in how they post-process the stdout bytes (`TrimSpace` vs verbatim). Both methods wrap their non-nil errors before returning:
-
-- If the error is `*exec.ExitError`, populate `Stderr` from `(*exec.ExitError).Stderr`. This field is auto-populated by `cmd.Output()` only when `cmd.Stderr == nil` — a precondition of the current `RealCommander` implementation. Future changes that assign `cmd.Stderr` (e.g., to tee stderr elsewhere) would silently break the wrapping; the wiring is responsible for preserving this invariant or capturing stderr explicitly via `cmd.StderrPipe()` if `cmd.Stderr` is repurposed.
-- If the error is any other type (e.g., `exec.Command(...)` failed to find the binary), wrap with `Stderr: ""`. An empty `Stderr` means "no signal" — discriminators that examine `Stderr` will see no pattern match and treat the error as non-absence, which is the correct conservative behaviour.
-
-In both cases the original error is preserved via `Unwrap()` so existing `errors.Is` / `errors.As` checks against sentinel errors continue to work.
-
-##### Mock surface
-
-The `Commander` interface signature is unchanged: `Run(args ...string) (string, error)` / `RunRaw(args ...string) (string, error)`. Mocks that previously returned a bare `error` continue to compile.
-
-Mocks that need to simulate a specific stderr return a `*CommandError` literal:
-
-```go
-mockCmd.RunFn = func(args ...string) (string, error) {
-    return "", &tmux.CommandError{Stderr: "invalid option: @foo", Err: errors.New("exit status 1")}
-}
-```
-
-Tests that don't care about stderr continue to return `errors.New(...)` — discriminators will see an empty `Stderr` and behave conservatively.
-
----
-
-#### Design: Discrimination in `GetServerOption`
-
-##### Behaviour
-
-`Client.GetServerOption(name string) (string, error)` extracts the wrapped `*CommandError` from any non-nil error, inspects its `Stderr`, and returns:
-
-- `(strings.TrimSpace(output), nil)` on success (no error).
-- `("", ErrOptionNotFound)` when the error unwraps to a `*CommandError` whose `Stderr` matches the option-absent pattern family (see below).
-- `("", err)` — the original wrapped error — for every other failure (transport, executable-missing, server crash, unmatched stderr).
-
-Extraction uses `errors.As(err, &cmdErr)` so a future error-wrapping change at the `Commander` layer does not break the discriminator.
-
-**Fallthrough when `errors.As` returns false:** if `err` is a non-nil error that is not a `*CommandError` and does not unwrap to one (e.g., a test mock returning `errors.New(...)` directly, or a future caller that wraps errors before they reach `GetServerOption`), the discriminator treats the failure as **non-absence** and returns the original `err` unchanged. This is the same outcome as "matched a `*CommandError` with empty `Stderr`": no pattern match, propagate. Callers using `errors.Is(err, ErrOptionNotFound)` correctly report `false`; callers using `errors.As(err, &cmdErr)` to recover stderr receive `false` (no `*CommandError` present) — which is correct, because none existed.
-
-**`Stderr` storage:** the `Stderr` field on `*CommandError` is stored **verbatim** as captured from `(*exec.ExitError).Stderr` — including trailing whitespace or newlines that tmux emits. Pattern matching uses `strings.Contains`, which is insensitive to trailing whitespace. Only `CommandError.Error()` trims (for readability — see Type section).
-
-##### Option-absent pattern family
-
-Tmux signals option absence via stderr containing one of these substrings:
-
-- `invalid option:` — unknown `@`-prefixed user option or unknown non-prefixed option name.
-- `unknown option:` — alternate form emitted by some tmux versions.
-- `ambiguous option:` — option name is an ambiguous prefix match. Empirically surfaced during investigation by probing `show-option -sv ""` on tmux against Darwin 25.3.0 (the empty name is treated as an ambiguous match and produces `ambiguous option: ` with a trailing space).
-
-The pattern set is a small, package-level slice in `internal/tmux` named `optionAbsentStderrPatterns` (unexported — `internal/tmux` already gates the surface, so package-private is sufficient and avoids adding to the package's exported API; tests live in the same `tmux` package and can read the unexported slice directly). It is not inlined in `GetServerOption` so that:
-
-- The discrimination set is reviewable and testable in isolation.
-- Future tmux versions or platforms that emit additional absence phrasings can be added in one place.
-
-Iteration form: a simple `for _, pat := range optionAbsentStderrPatterns { if strings.Contains(cmdErr.Stderr, pat) { return ErrOptionNotFound } }` — short-circuits on first match. No compiled regex, no alternation. Three patterns; iteration cost is negligible.
-
-Matching is **case-sensitive substring** against `cmdErr.Stderr`. No normalisation (lowercasing, regex) is required.
-
-**Compatibility floor:** the project does not pin a tmux minimum version anywhere. The pattern set is therefore treated as empirically derived from the tmux baseline available during investigation (probed against tmux on Darwin 25.3.0) and is best-effort across the tmux versions users are likely to run. The discriminator-set unit tests (see Testing) lock the contract behaviourally — a future tmux release that emits a new option-absent phrasing surfaces as a fast test failure rather than a silent drift, at which point the pattern slice can be extended in one place.
-
-##### Failure modes that do NOT match the absent family
-
-- "error connecting to /private/tmp/tmux-501//<sock> (No such file or directory)" — socket/transport.
-- Empty `Stderr` (non-`ExitError` wrapping, e.g., binary not found).
-- Any other stderr the future yields.
-
-These propagate as the wrapped `*CommandError` to the caller. They are not `ErrOptionNotFound`.
-
----
-
-#### Design: `TryGetServerOption` and Consumer Surface
-
-##### `TryGetServerOption` body — unchanged
-
-```go
-func (c *Client) TryGetServerOption(name string) (string, bool, error) {
-    val, err := c.GetServerOption(name)
-    if errors.Is(err, ErrOptionNotFound) {
-        return "", false, nil
-    }
-    if err != nil {
-        return "", false, err
-    }
-    return val, true, nil
-}
-```
-
-No code change is required in this function. Its behaviour changes because its dependency (`GetServerOption`) is now contract-faithful:
-
-- The `errors.Is(err, ErrOptionNotFound)` branch is now exclusive to genuine absence.
-- The `if err != nil { return "", false, err }` branch — previously unreachable — becomes the live transport-error path.
-
-##### Consumer surface — unchanged
-
-- `internal/state/markers.go:140` — `IsRestoringSet` continues to propagate errors via the existing `_, found, err := c.TryGetServerOption("@portal-restoring")` shape. No code change.
-- `cmd/state_daemon.go:95-99` — `tick()` already does `if err != nil { log.Warn(...); return }`. The warn log and early return start firing for transport errors instead of being silently dead.
-- `cmd/state_daemon.go:187-201` — `defaultShutdownFlush()` already does `if err != nil { log.Warn(...); return nil }`. Same — the branch becomes live.
-
-No daemon consumer code changes. The behavioural shift is "transport errors now flow into branches the consumers already wrote."
-
-##### `ErrOptionNotFound` — unchanged
-
-`ErrOptionNotFound` remains a `var` sentinel in `internal/tmux`. Its meaning narrows from "any error from `GetServerOption`" to "tmux reports the option is genuinely absent." External code using `errors.Is(err, tmux.ErrOptionNotFound)` continues to work — under the new contract those checks now correctly mean "the option does not exist."
-
----
-
-#### Documentation & Test-Comment Updates
-
-Four production-code docstring sites currently document or anticipate the distinguishability contract; after the fix, all four must be coherent with the implementation. A fifth site is a test-file comment block that documents the bug as a known gap — removed and replaced with the previously-blocked test. Items 1–4 below belong to a docs-tightening task; item 5 belongs to the test-reshape task (see Testing section).
-
-##### 1. `internal/tmux/tmux.go:312-316` — `TryGetServerOption` docstring
-
-Existing wording asserts: *"distinguishing absence from a real tmux failure (which surfaces as a non-nil error)."* This becomes accurate once the dependency is fixed. The docstring may be tightened to reference `ErrOptionNotFound` explicitly and to clarify that any other error indicates a transport or environmental failure.
-
-##### 2. `internal/tmux/tmux.go` — `GetServerOption` docstring
-
-Add or update a docstring describing the new contract:
-
-- Returns `ErrOptionNotFound` only when tmux's stderr matches the option-absent pattern family.
-- Returns a wrapped `*CommandError` (accessible via `errors.As`) for any other failure.
-- Callers using `errors.Is(err, ErrOptionNotFound)` continue to work and now correctly identify genuine absence only.
-
-##### 3. `internal/state/markers.go:34-35` — `RestoringChecker` interface docstring
-
-Existing wording: *"absence vs. real failure is distinguishable."* Becomes accurate. May be lightly amended to point at `tmux.ErrOptionNotFound` as the discriminator sentinel, but no semantic change is required.
-
-##### 4. `internal/state/markers.go:136-138` — `IsRestoringSet` docstring
-
-Existing wording: *"Any underlying tmux error is propagated so a real failure does not silently masquerade as 'not restoring'."* Becomes accurate. No change required unless tightening for clarity.
-
-##### 5. `cmd/state_daemon_run_test.go:557-565` — documented-gap comment block
-
-The comment block explains that a test for `defaultShutdownFlush`'s err-branch cannot be written through the public `Client` surface today. After the fix:
-
-- The comment block is **removed**.
-- It is **replaced** by the actual test (see "Testing" section).
-
----
-
-#### Testing
-
-##### `internal/tmux/tmux_test.go`
-
-- **Reshape existing `TestGetServerOption` "option does not exist" case** (currently uses `errors.New("unknown option: @portal-active-%3")`): the existing error string is decorative — it is never inspected because today every error from `cmd.Run` becomes `ErrOptionNotFound` regardless of content. Replace the bare `errors.New(...)` with a `*CommandError` whose `Stderr` matches the option-absent pattern family so the test actually exercises stderr-pattern matching. The test continues to assert `errors.Is(err, ErrOptionNotFound)`.
-- **Add `TestGetServerOption_TransportError`**: parametrised over a small set of representative non-absent stderr shapes — at minimum the socket-connect failure (`"error connecting to /tmp/tmux-501//default (No such file or directory)"`) and a server-crash shape (`"lost server"`). Mock returns a `*CommandError` with each stderr; assert `!errors.Is(err, ErrOptionNotFound)` and that the returned error unwraps to a `*CommandError` carrying the original stderr. The fault-injection harness is the existing `Commander` mock returning a synthetic exit-1 + stderr — no real `os/exec` interaction required for the discriminator tests.
-- **Add `TestGetServerOption_NonExitErrorPropagates`**: mock returns a `*CommandError{Stderr: "", Err: errors.New("exec: \"tmux\": not found")}`. Assert `!errors.Is(err, ErrOptionNotFound)` and that the error propagates.
-- **Add `TestTryGetServerOption_PropagatesTransportError`**: covers the previously-unreachable `if err != nil { return "", false, err }` branch. Assert `(value, found, err) == ("", false, non-nil)` with `errors.As` recovering the `*CommandError`.
-- **Add discriminator-set unit tests** in `internal/tmux/tmux_test.go` (same-package, white-box — so the unexported `optionAbsentStderrPatterns` slice is directly addressable): each entry in the slice is exercised against a synthetic stderr containing it, asserting `ErrOptionNotFound` is returned. A negative case asserts an unrelated stderr does not match.
-
-##### `cmd/state_daemon_run_test.go`
-
-- **Remove the documented-gap comment block at lines 557-565.**
-- **Add the previously-blocked test** for `defaultShutdownFlush`'s `if err != nil { return nil }` branch:
-  - **Fault injection**: use the existing `Deps`-style seam in `cmd/state_daemon.go` to inject a tmux-client mock whose `TryGetServerOption("@portal-restoring")` returns `("", false, &tmux.CommandError{Stderr: "lost server", Err: errors.New("exit status 1")})`.
-  - **"Returns nil"**: assert the function's return value is `nil`.
-  - **"Without committing state"**: assert via the daemon's existing capture/commit seam — the same mock-tracking pattern already used by neighbouring tests in `cmd/state_daemon_run_test.go` to verify zero commit calls. (No new seam is introduced by this fix.)
-  - **"Warn log is emitted"**: capture via the same log-capture pattern used by neighbouring tests (the `state` package's structured logger writes through a test sink already wired in the daemon test harness). If the existing harness has no log-capture seam, asserting return value + zero-commit is sufficient for acceptance — the warn-log is an observability detail, not a correctness invariant.
-- **Add a test for `tick()`'s err-handling branch** (`cmd/state_daemon.go:95-99`). The implementer must first confirm whether existing daemon tests already cover this branch through the test seam (the daemon-side `tickDeps` or equivalent). If covered, replace the existing mock that returned a bare `errors.New(...)` with one that returns a non-`ErrOptionNotFound` error (per the sweep in "Pre-implementation sweep"). If not covered, add a new test asserting the tick logs warn and returns without performing capture under the same fault-injection shape used for the flush test.
-
-##### `internal/state/markers_test.go`
-
-- **`TestIsRestoringSet :: propagates underlying tmux error` (existing, line 205-210) continues to pass.** The test uses a `checkerMock` that directly implements `RestoringChecker` and returns `errors.New("tmux exploded")` to `IsRestoringSet` — bypassing the buggy `TryGetServerOption` entirely. The test passes today because the mock surfaces the error directly, not because the production code propagated it through. After the fix, the production path (`TryGetServerOption` → `IsRestoringSet`) is finally capable of delivering this contract end-to-end; the mock-based test continues to pass unchanged and now correctly reflects production behaviour.
-
-##### `internal/tmux` — `Commander` layer
-
-- **`TestRealCommander_RunWrapsExitError`** (new): invoke `sh -c 'echo "synthetic stderr marker" 1>&2; exit 1'` via a temporarily-shimmed exec path or by exposing a small test-only constructor that targets `sh` instead of `tmux` (the implementer picks the lower-cost shape; if `RealCommander` is hard-coded to `tmux`, factor out a small `runner` helper that accepts the binary name and have the test target it). Assert the returned error unwraps to `*CommandError` with `Stderr` containing `"synthetic stderr marker"`. Skipped automatically on platforms where `sh` is not on `PATH`; the platform-applicability statement (Darwin + Linux) makes this acceptable.
-- **`TestRealCommander_RunWrapsNonExitError`** (new): invoke a deterministic non-existent binary name — `__portal_test_nonexistent_binary__`. Assert the returned error unwraps to `*CommandError` with `Stderr == ""` and `Unwrap()` returning a non-`*exec.ExitError` error (the underlying `*exec.Error` from `exec.LookPath` / `cmd.Start`).
-
-##### Test policy reminders
-
-- Per `CLAUDE.md`: tests in `cmd` and any package using `*Deps` injection **must not** use `t.Parallel()`. The new daemon tests inherit this constraint.
-- No new mock framework — existing `Commander` mock surface is sufficient with `*CommandError` literals.
-
-##### Pre-implementation sweep
-
-Before reshaping tests, the implementer must perform two short sweeps to confirm the audited surface still matches what investigation recorded.
-
-**Production-code sweep** — `grep -rn "ErrOptionNotFound\|GetServerOption\|TryGetServerOption" --include="*.go" . | grep -v _test.go` should produce the following call sites and no others:
-
-- `internal/tmux/tmux.go` — defines `ErrOptionNotFound`, `GetServerOption`, `TryGetServerOption`, and `TryGetServerOption`'s only internal caller (itself). No external caller exists for `GetServerOption`.
-- `internal/state/markers.go:140` — `IsRestoringSet` is the **only** production caller of `TryGetServerOption`. It propagates errors via the existing `(value, found, err)` shape; no `errors.Is(err, tmux.ErrOptionNotFound)` is performed at this site (or anywhere in production code outside `tmux.go` itself).
-
-No production caller treats `GetServerOption`/`TryGetServerOption` failure as a silent no-op via the conflation. The Risk & Rollout "no new failure mode introduced" claim therefore holds. If the sweep surfaces any caller not listed here, it must be audited individually before the fix lands.
-
-**Test-code sweep** — same grep including `_test.go`:
-
-- `internal/tmux/tmux_test.go` — `TestGetServerOption` "option does not exist" case is the only test relying on the old conflation; all other server-option tests in this file either exercise success paths or use the `ShowAllServerOptions` path which is unaffected.
-- `internal/state/markers_test.go:205-210` — `TestIsRestoringSet :: propagates underlying tmux error` uses a `checkerMock` (a custom `RestoringChecker` implementation, not a `Commander` mock) that returns `errors.New("tmux exploded")` directly. The mock bypasses `TryGetServerOption` entirely and surfaces the error to `IsRestoringSet` directly, so this test passes today and continues to pass — no change required.
-- `cmd/state_daemon_run_test.go` — documented-gap comment at lines 557–565 indicates no existing test reaches the err-branch through the public `Client` surface; the replacement test introduced by this fix is the first such test.
-
-If the test sweep surfaces any test outside these three sites that relies on the old conflation, it is part of the test-reshape task scope.
-
----
-
-#### Scope
-
-##### In scope
-
-- New `CommandError` type in `internal/tmux` (exported, struct-literal constructable).
-- `RealCommander.Run` / `RealCommander.RunRaw` wrap their non-nil errors with `*CommandError`.
-- `GetServerOption` discriminates via `errors.As` + stderr pattern-family substring match.
-- `TryGetServerOption` body unchanged; dead branch becomes live.
-- Docstring tightening at the four cited sites.
-- Test reshapes and additions per the Testing section.
-- Removal of the documented-gap comment block in `cmd/state_daemon_run_test.go`.
-
-##### Out of scope
-
-- Changes to the `Commander` interface signature. `Run` and `RunRaw` keep `(string, error)`.
-- Changes to any other `internal/tmux` method. The wide-scope audit performed during investigation verified the following surfaces propagate errors correctly today and are unaffected by this fix:
-  - `ShowAllServerOptions` — returns `fmt.Errorf("failed to show server options: %w", err)`.
-  - `ListSkeletonMarkers` (the daemon's per-tick enumeration path) — consumes `ShowAllServerOptions` and returns `(nil, err)`.
-  - `SetServerOption` / `UnsetServerOption` (the marker-writer paths) — propagate errors normally.
-
-  The bug is **isolated to `GetServerOption`** and its single wrapper `TryGetServerOption`. No other surface in `internal/tmux` exhibits the same shape.
-- Changes to daemon consumer logic in `cmd/state_daemon.go`. The fix surfaces errors into branches the consumers already wrote correctly.
-- Migration of other callers to the `*CommandError` discriminator. No other production caller of `internal/tmux` currently distinguishes failure modes; this fix does not introduce new discrimination sites.
-- Re-architecting `ErrOptionNotFound` (e.g., turning it into a struct error type). It remains a sentinel `var`.
-
-##### Non-goals
-
-- Producing observable user-facing behaviour changes in the happy path. Under normal operation (no transient tmux failures), behaviour is identical to today.
-- Adding telemetry or metrics for transport errors. The existing `log.Warn` calls in daemon consumers are the only observable signal and they already exist.
-
-#### Acceptance Criteria
-
-1. `GetServerOption("@some-marker")` returns `("", ErrOptionNotFound)` if and only if the returned error unwraps (via `errors.As`) to a `*CommandError` whose `Stderr` contains a substring from the option-absent pattern family (`invalid option:`, `unknown option:`, `ambiguous option:`). Errors that do not carry a `*CommandError` propagate unchanged as non-`ErrOptionNotFound` errors regardless of their `.Error()` text.
-2. `GetServerOption("@some-marker")` returns a non-nil, non-`ErrOptionNotFound` error wrapping `*CommandError` for any other failure mode whose `Commander` invocation produces one — transport errors, server crashes, executable-not-found, or any stderr that does not match the absent family.
-3. `TryGetServerOption("@some-marker")` returns `("", false, non-nil-err)` for any non-absent failure — exercising the `if err != nil { return "", false, err }` branch that was previously unreachable.
-4. `IsRestoringSet`'s daemon callers (`tick()`, `defaultShutdownFlush()`) receive non-nil errors for transport failures and skip their action conservatively (warn log + early return).
-5. All existing tests pass without behavioural change in the happy path.
-6. New tests assert each transport-error and pattern-discriminator scenario in the Testing section.
-7. The four contract-violation docstrings now accurately describe the implementation.
-8. The documented-gap comment block at `cmd/state_daemon_run_test.go:557-565` is removed and replaced with the previously-blocked test.
-
-#### Risk & Rollout
-
-- **Regression risk:** Low. The behavioural change is "transport errors now propagate into branches consumers already wrote." No new failure mode is introduced — only previously-suppressed failure modes are surfaced into existing handling.
-- **Rollout:** Regular release. No incident pressure, no hotfix.
-- **Compatibility:** No external API changes. The `Commander` interface signature is unchanged; consumers of `tmux.ErrOptionNotFound` continue to work with semantics that now match their intent.
-- **Platform applicability:** Darwin and Linux. The conflation is in pure Go logic with no platform branching, and the pattern-family discrimination relies on tmux's stderr emissions which are consistent across the two platforms. No platform-conditional code is introduced by the fix.
-
----
-
-#### Implementation Ordering
-
-The fix decomposes into five logical units. They must land in this order to avoid intermediate states that break existing callers:
-
-1. **`CommandError` type** — introduce the type in `internal/tmux`. No production behaviour change.
-2. **`RealCommander` wiring** — `Run` and `RunRaw` start returning `*CommandError`. Existing `errors.Is(err, ErrOptionNotFound)` checks at `TryGetServerOption` consumers continue to work only because `GetServerOption` still maps every error to `ErrOptionNotFound` — until step 3 lands, this is the load-bearing fact. Do not split (2) and (3) across PRs.
-3. **`GetServerOption` discriminator + `optionAbsentStderrPatterns` slice** — discriminator becomes contract-faithful. `TryGetServerOption`'s `if err != nil` branch becomes live. Daemon consumers start receiving transport errors. (1)+(2)+(3) must land together.
-4. **Docstring tightening at items 1–4 of "Documentation & Test-Comment Updates"** — may land alongside (3) or as a follow-up. No behaviour change.
-5. **Test reshape and additions** — including removal of the documented-gap comment block in `cmd/state_daemon_run_test.go`. Lands with or after (3).
-
-Recommendation: **single PR, single commit** is acceptable given the small surface area and the fact that (1)+(2)+(3) cannot be split safely. If split into commits within one PR, the order above is mandatory.
-
----
-
-#### Alternatives Considered
-
-The investigation evaluated four other shapes before settling on typed `CommandError` at the Commander layer. Each is recorded here so future readers can audit the trade-off:
-
-- **B. `fmt.Errorf("%w: %s", err, stderr)` wrap at the Commander layer.** Rejected: the discriminator becomes a substring-match against a formatted error string. Brittle if the wrap format ever changes; harder to test the boundary cleanly.
-- **C. New `Commander.RunWithStderr(args...) (out, stderr string, err error)` method.** Rejected: a parallel API surface forces every mock to stub a second method, and the addition does not protect against similar latent conflations elsewhere.
-- **D. Inline type-assert against `*exec.ExitError` inside `GetServerOption`.** Rejected: couples `internal/tmux` to `os/exec` semantics at the public discriminator site, and `Commander` mocks would need to construct synthetic `*exec.ExitError` instances (their fields are partly outside our zone of control).
-- **E. String-match against `err.Error()` (no wrap) at the `GetServerOption` layer.** Rejected on examination: `(*exec.ExitError).Error()` returns `"exit status 1"` — the stderr is on `.Stderr`, not in the error string. Mechanically broken without first wrapping the error.
-
-The chosen approach (typed `CommandError`) puts the diagnostic shape in the type system where the existing docstrings already pretend it lives; mocks remain trivial struct-literal constructions; future discriminators get the same channel without API drift; and daemon consumer code is untouched.
-
----
-
-#### Working Notes
+L1:a80f3874:e0qckwzBOdHcu-n89cpZb9NOckGfXG0gjI9_--y0NoHLk5Fg9qA-h3DArosrx3n53Rl2LvoVSKOr8PsZpP21l-k
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XUqT8NJrEWHyPq0w3kkDtpgC48sxIHwtWeSXO6-HGNl88aBD1gDHGw24-x7SCAv-PpWM99cboPwwy5JxVTbxpWyCLG7z
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:djbcnK4YIh5kbNU5lpS6YBOe13TTlG42cyaxir0StU2w9A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZOHB8-RtYmwsaCViUbXGcYyS8FDUQKIAEN6XoIQ6TgBpxxM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HjD6R05G1d6aR3TJDKKp9gKkh7-rvOVIKVhESLs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JO-7fU9dKWTpehYhggEPwtJAJ5Rd_Zh4VdKPs6HUI3WPpPSS_z6qLgyt1cRwAtKvmnHW_KYfl8rJ4kHZfrYHzRpa8D7gkhtyOzqmu9XA4a1iz1mHCrX3sA1WtmKsu_ga_OWbzg-wxd8B81Oj4auOlr574QiZM4q_W6TQu5yqV1s5FSWE2_KiNW8c137sht3I3IAEvai8AWBo2RQAFJOGxPPgrjraxIkm1dauM8AdoOWF61IIHVJAzTTv3mNmRvwpa44G1D2pluzgYyAxj6zuxH1LeHqGgDz7NuZbD2ol7J86mINK5zGXqS43ISiPnbs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IFnNFE_zb4thgxhL_w2f3Ssje0SgBByEuogNgaWmRIa-QNxuS9kYAIwKeOFMvYVBI-gWwvgYJxsYzNOIKir4yVLgkcw1EA1q8p1ts_pgvuzArGLlVnWBYU1cS9otG98i9oWNZ8pYkVGL9JZrMha9-24FdTzRnbN86lGTUE6M5iQkrgOqowecvTGM11KFg9b4l_s6ep_FNnPWym_phUJqyPS-fssUfWbPAfIUJfmgcYpHTLy_xAMiKk3Rd_SexE8Gz5WKdJgNpAKPJUIFz18MWpOjCKChmWfrY-Hd6JkRVClHKccfyZsVfMVhRd_jZCBsZ0M8b-41dS6NsqqOlSCXH4xe6PtSy0L4cdiXiiH0PQiqY4BqQ_DYfjnlMAyb25d5Jy27xXjnrQymuLwfBTteFQ1N1aUH7DKdrCLcIV1XC4pKcYbH2xJGdOPhtBQkZ2v_be38-ydTeItn9F3LneLchZG_J-e5y25qlQE4bh88qUllcWwR9ge05D6s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fuNr9z9twteZuZwETu_m6rJJADeAYUQloJQ8Ydh95XjBFjOvBVt0dHLYDnGHzd4DgtK2L_sP7MXc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kJE2T1nFkYZNYoIuNGFVlL24TTlWE5-1oxkeWXWpsc866qJuPTbN26mXFfjIyfXeSGhvV52MVR437tg36d3ix8VvQo9optmSqXp-IQLH5MLqKOFsALMbANUVASCaeWTAPxlQXlwPP8VVf_iiiJQ45AIURXno6frf5JcDJThTk76M8HgaMhUdlw
+L1:a80f3874:lq5C62FxPhDskUevdV6D7Yvb20qlHinqcsLV1eMMACuPrmG_1GMedKv1ZW9-gHW2O58fIyD2mpU-beQ7LpmyxTKisF4dIgw75QFnUwG3ATTla-aCxfBHiMd47qKWFLOp79-Rc3VqFGk3ctHvibUOrJAW_xUzvY3ImWsazY3ihQi6CEqaRwBz2TVkFjzd34efUi_moG0
+L1:a80f3874:KPLOl2tppBaJIMeo54QraCCYk0fDCK5fqjZHTSXSSFm5zSL58ZsqYNUYlxFmAGhoiNLHtZO6ZRZXHEReLRgHye52FhIiQwGJo0lUcMNjTLKLsV8pqZtbfevu9KttFdzKs6-YiVqCKwMu6Kv29KducQ9gMQ-WFJ-dx28mebXXrw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Np4hpj18P-byXuIa5pYDfhojR3DJmqjvUiy2DVRpkSSqgUpBlz1ZdOdoFOE0QJ4StaW1e7uoTwH9q1F0xgwksaubDTzVKJvVQASyHFgH52ykb2-RcNHJEv-eujphUSavTU8kg1JehSk7ae_QtOjckqcehZCL6OclEBCTYtg2XNQV7M1ckmSIRAQdJM2-2MNJszwo0PIJIKO0g3Qdp-QeNvlx0hHuhAx45YmpBFFVcOy7ZSdrRZE9gyiO9dCnfPx8tI6dW78YE3FFSNoDPXFPoeTk-7h-cgr01xWSpPCTaifelD6XPib2p8t7Hu268ZP--Op7dm5t9luvwXt2jDLmOLdP8kJx4tKT1Dunfw7Onp3F8PF6SwCsw2SLiWeSXyuATveA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GT-NdJ3AbaXU-a_3PIqKKW5TCiEHlfcr1YzFRhlf4zW3OC13_BTMu5u1Wd-k91oqurh-7pHPnFjn3lhW8YTODeNyBsd7Xb0nPTOIpoUiIxhiyGrshlNwK4NRngNcBzSQ96ohb-GS8a8QRf26yt_ZF2e-IUHwo619xHuUfGDJLS2PRA5OQRK_Xk39nicu1gF2NWmlhIOlCitYcqLwc67pJpsUWle_7jrOy8V5KZ9qV-bUvmWeFeZBqtJIjM4XtrVL9pHjnKBWMMxsyXpxYHtU48qyH7np_EfEZHiHEwqsLgAiHYPQjmYz8wVu_RtQu3NMCayAMHyWpnnlxnYjgd-2i2b-E_mHEN6qzPVqkYll4uX4cGr6e315GUaY-7UCckZcOnJUaXcvWdMcB6FHHr1C9PNCe27gHxgE8Zl58aSr3wze8b2kLTywLlKik9nb8fjVhO7ER-OqqtYuzJi3vpb0rZYg8azGBp7vvTDg40e0_GL78qyrzvxHW-DFqvRMTd2BYcCNTAPk2zbnfUmSSRJHekFAc9NYAMQJILmrU3cHYvcOttpnagGglmdDwASSaft9yjMObM_N_1U3UpRlMudG_1TOOqXVjeSNbZtBxwjEndpoegxw0HDBG_p-3njrlZMiCT1cdpy_kd-58E6Dj6M5PUtpocO25s4khS5knhZPmwquwdtSqGKbnUjccmnXzBeIqI41EXDOXYmFAVL3zofBbkVGokXXq-r5DzATw08hC-EXadcP4mQ7fqMv9efriEG0Eg7x8kfPPA2S-tjl4qR6_g9dZlTebO0TEi-PW0g4rvw62e_BM5u9eQxswPOWPXiXcGQIyr3IeF7kfYM2HNhwwFY3-_WqP27eBXQOm1PR7gVy_FyfEy3WDPh6II_QO_ZIElp4dY7PPmELKxngkEcyLAvt-FJyrqhzSbdSCryg0c-Vuoh0j3SWmg0HhjzcS-mVDWzXyc1Gyw9NfoN3DOVQwx9vXBJAaiXorLl7gizmGO218i6gGvOPZrVW8zKSfFWt28fvW4dfLJvpBU4JWZxrvQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YiqhoaOyAOP6Ys4s32ipUhuUvltiFLERbmFUjEI35nn7j6pEMm3oEkdpKr_oyTheg6ojFHHGdPs7H-3fKWt1o3kx1YyQbK_82otNL9A6pxRT2FyRDq5zVVZdFKpB9-najoW8-u3erKNybAcxz-fuvoStekTGjsE4vSF2DsKr0PsD0F0M1wE02m-UNKD4X1daSX9KBRZb2aKjOoQN8G02wr2URBwJrxgv2IlRa5vrms9M3aR5haQk68xu9Yhqjd9N3kCOnrojookofaqEcYbGji46Zji6mK7dwtwH6Oy7mNq2MSWYkkyUB9CV0ENqUJS_axlk_y_9SPKiPfqmxm1Hxu9VxT69ALK68p1H0hkpGqyWiDqyU5SErwbx2wBIWQcWfoDNB2eFkdHfxMd79efy27V_gqlLyyO-DwY79Q7kBla_KKcEX5SOkrZ6gqiTFerEj1bkXnqz8S1PAnr7R_0Bp260wR0T9Y3piKWlOPoR-v1dIqrW23Ky9Zc2lmEBhaKGwF8ojZoTmBdhYIWmdzRPbsKmsQsIjt6EFQsYMApcKWzmAlzU0Ekorfdf7qUjgQPgJujFNZhBtRxl0rdnDlINb6Wzo1mO3GdAnp3wn1d3O4MCsZl3yFWFlIeHcx50KYJYyFp-ORWYlD339lN5YfNOIggSKvROaZnU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fJ_BNps4becYpUjqhRKwVDPqVbl505y7hRY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ub5FtPszcSdGCjONVcn8upHmlWwP1LWRWqGVxh3y7scOTMhtGyGf6yL_AQRCrYU3b88IGekRokzYvwC4rNn6WIlNcUG8ruV1BEVSEcr9DtYnhZnZvr6c7XYEZvjzVmahSQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UIPkj0_TO_-hYin_xdckGqhQRgbj9Q_BFnw70Ee4waUWnvdp-uKAa0taV3SOYE5zzETcwf-i-gI2uJdpGaoFJEIMvnPJPBJisHvQq_LfJW7VkkKhzy4GFq9FgOGeHVMEIKQ-eCNMdFieStvzqKwMqbmM9e13UyKd9TfnQO-t135KRBhwdDef_laDY5VqdI100NDhlGhkzX2HZKd3Z12qLNTQLjgpjNO0-6oLOjiDdF1bdeylL9qhuxhjB3K1sBzqHKStvCmWkANJLs12h50oNCAsbeDJJKAnHx-lz6_81-ckhxXYLU4KzrI4Uidz3hi9lykLk2SDPmdKgJoD8LJvm5egOkT6-5I
+L1:a80f3874:w6-v_JnTBE2PUe60pUhFFxz32Jd6ONNAjFfb8e9ABki6reY2Hxz9Napccb8iQrNUItmhDGRb7MyJVVodImKJk2V31zaQJQbvSVwp
+L1:a80f3874:s0w_dEyM_OpVk86MIvktJxm_9BIpHEcwaCERL8oGLMVSi6AV7mA4GCUdMRdAUrFOxQP2AGDt3kUJ8f0
+L1:a80f3874:pipfeii66rvCPlKxyb7D_V-qE0D74hTfsoNGYbMKpbA7lKXINjGdcQIcpWX_A-QKUdnP2KACcD8
+L1:a80f3874:GMXvxLU83owUDjU7a91A3iYZ9RzbMAiqH33zGXV1yqYqE6fEsOqptODEHWM_4-abYJXD6G5pf_G40ZqCIoy4q7YwQlI
+L1:a80f3874:pkKZxFvUXdPyD8lWiS1azp8cxcrdFa1Qm6V7v_h6xJ016Cy6mmeRqSaAt72eFk-Ii2hIzd5KBaDHnJRM3264Cu7MTmXFtaUZcM_tiTp1C04a9frXMl1SMMbHp3bZnPMIqfwAyf2fLqp3g2RUiYqSq_PFOMcM-wsdCsvr_9kFHGr7ES8ms-ILEgGOSkW9ZLIh88cmA-0UUb_ktsYkBvG00oomevaeHb8Fq0320NGVrEe7
+L1:a80f3874:uDJ551tidN2s_0ZTtVY1CMGA9x4ZhPEtqdhXRzH9kKLDukqNZ4AN3wuseeHsrXlICfeYOPmGB-AfDD3IS58AcStJf1JWzMLWDrN-tO4oPxvOBQZVwMYX71_BbOZZYA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ipee0cMg9VVtvoLLO7h-uMIOcQ6A2MFNiP-BESRijz55ORLDEhyzEDlRXHKWiFjrBomvvRVWGTa4hOoSgiWTSWd5
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cCSa9f1bUHgQoAVbe2lB24m87uAGGw3j5xVSkg9ErfPC1oeR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MpGoJBxO7AYsXhS_aPrZnUIXBtPpj9yqGo6o2qt-1FuWIE9fFzA32rPf5IvknPTgTvIQGMc-3R5XH5cmT2eWlTQWBwhXqRSoYB9TFGgiK5V1i5tKerSKUfvyYf17_dX5riHqpAyzeTIkZauzcMc88ecxyC38iiUEiTe_IrERDj34Eiw2oLbtSqIV9HIvvn9Emszt1-eA8SMUWLytiZlwnOR6WHaVOY0D0N8dzB25nKyl7Q3nFzrWVTg7bvxVMqgfiF6hfhmpCCDawETBvg1Ox-4nwzLI1pXGAxvIYFE2OUr4zsfZDscfwetlYz1WRPkP8m5vY5Mwe_MpInRcDwzpyHZ4BLIbDZIPzJqGzzUREWKWqoKiPdDs19Hw_8dvw2d3ubLM42KAhlE76W7-AA2oiRZQyO2CbD-wdogaL_LGx_1l9Z4WN7F14mdVttnNAHmwAsIpaANOvhxRoPAvgqiGBN9keFl9AHHqzlO1BAaW_agGmyIqENZUlwnj_lNpcMA0zH8mIXEDV9Jb_WTIcI00McI64SZPI1439ueEpcSl0DD-l1y5ADsG42HhCDK2NBM-FPrezYYfkso_MbrW-nW4unhtd9lXTWGKYTIlXAlV3BB98eZ7wXnkM9uypW_9VzfCNbJFCzEho5lXrBwLroac8LlXDQWOkhKUc5c0MYNAIMYYam84BwmzMf65rRUrFoFgHcZ_79JyyGiajfFZBOR0n2-xaNotExwENv9YWtRDf8Z3
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TgI143xxaYTOOHwCbY18DYsGUr4chy9q69mXsrZJK4PEYQOOwgK5FCRxw25CmEK641WpC__7SZUhRQMTeVZKKgHfRe6bVJ2RGvh3ek_IRSbVwngvkW9yoXa9-5X0APmfv7xiq1NPOLVpa2bjmK5TQDJNVTW6YYbhDLrN6tY2qM5_FFZ6cjfjYwCSVhWlFIP6f-U27qHEUWRfh4iUFr9GJ-SSVSRxUjfx5W6YcfmB8f2rSLTYS4N-N_Ijg6MG3bwASWM-TFY7ZKfamCM6qxCue-h-e-x9dJU0i7Hm-Tk24rpmk3vN8ewQbSLveirBCU_MSuL4fmDc-gpdEJiAw4O3zujzCfIC_Pr7sWOjvub6AHms-jEmQJjamy1rh_EvDncsokWiDEPG-Qu4yKhtOJnV1o7OmO0UJudgeQdq1NUH9JKkFQF7wETjvcNQVR-BkvtJldLocgVeSgeq9xOjywQS423iOYygrwvgNrVlUp6VAuc24t1yyAebb9YQeocwJGEV8e1GUaVLt7tgD-GivsPMbZAQK6POxK6U35NagUeQO9BvyCAXFRmXLGYep6i9ofkU5RKt_1mmhSIJabyXWOvOfnLNGcUUXcchCYQoC5iicSMNLyBJidwmC8KHVIRvHreT4d1m4uXv1r3-2wFKnpVyZpXxc3wjDYcpjrC004zKMJC6G0UnmssCipk5ydQW1EUR0m3HhephCvAUKmxJGPegfLcygDroJguPLl98QylWRtf6iRpEt-xlJ2IKsOu1i2kBYU4he1AOWv1g6vo2U7xBMsKowLYXdDrX558dbNCd50A_pJyZacN5nqTOgVCVlvCJ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:i5-wiCAQNfqAKqK6Cf16dwpS1bfqAwclzvw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0uK-MsDqFX25S2S27XRICtRLgv5L4vfJItw_WKUZz72zvGmBngaRkg2X3pl45AoQ71MwDEipXjjJKJV7-CWnRLr2-xJLelpaQKzzk7ba273ReN3yEW-L2HqnQV9ax8bcNn2hQ1EsIXJTcdtU7deqtVxr4bjEUq8gA5jXhS56NuqMbTsu0qTom6rOb8jSGGWSrKJppWXa9-3yscmfWu_UNcC8eF1La7AQHyxFQ7LIdVjdRPf-BH0pcIJXspGE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RSoC5xCkc2vwYdlCMQo9iHHyUUrZ
+L1:a80f3874:w46eZ7zvmn24cGVap9aD5PXFdeT0v_46VQF5Rf4QtsPtbmJf6DoYkhWpaVai6UUw1NdLXvk6ooiEsanANxV-r8EP8SS-uscxKiXFgW-3iRJIFb3j-lz4a4Xk7RI3gJ0
+L1:a80f3874:fdsH96ORYqUmOiYav-sMmrYGpypHLgiFqu7nmpxRVCBneLy-Ch5OJm11Um75y5Es3eUrwoUF1dW3rVIVwhCEfUfJQQJNeqEWMVGslbi_O8IB05sxWJYMurSdZzc5lQGI
+L1:a80f3874:eulgKXdbwund_FNTCJzX_zU8tbSWfDFBBMWIWtFU9Wu1YqRxyt_9XwgOdF7yqI9Rl2u_6ODcDlFP2xTD2S6XUr4qiwLxJypIB0SOe7SCMS0DUo5No2a6
+L1:a80f3874:z6-Po693aHSV0xEe0nM9bepWd5vHG7IWMVXJjfF6vcmZzahhIRFDEOVa
+L1:a80f3874:A3BpdPbpzsObLVSnU8WGvbr9gPKHyoOyd4h1K3ubgPF3
+L1:a80f3874:xPOciCGMHs7OadrjJvM3eaXPtJQu1ALk8HzmDgqA5u4
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8HihzZPl1qF0BmT7Gg0Q4zH1jOlrgltHS_aDTuzmHGUAgC-XoNScvLC4UAtlmyYnvz9JupZOSlvu4FTmq_FK1tlinuaRHE_SVCmO8sHTZNwu237L0BHGJwci
+L1:a80f3874:98sXm4PXSUgCJhqihW8gziX_7MFOfBROBDpE1YZuKv_H2k7GTDH-aakumcQzuYkNfVN6O2oTRNTH2wuVM1S__SbRdIcCXw
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GyiJNxw4Gko1aEnKDuAVA-V0hwfnGfGWVfL8kvxNQG3IXtLKj1UegYI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HYNdGCwPi08Tj8KaDXaiOpHnNrReMcJdlgRyhnhSMGf2cyYHCx7bHYLflojrZaSuuihAx97O-LfGH2gl0ElVE0BCLl0l2h48vpAy-ghCLwyIjGIkq-gemCY__EHEuo32ZicEBg-gmmlg5aj06hjwcVyRrPPEQnfDzql6xyMn68pIxEwOuV8FNFhVt7nbbDtaopYHfUzPRLxQeguo_MThv-IK4HjFcIXpD7Mh0s4Afg4
+L1:a80f3874:-5BoVZJmxwc8LSN9we-7AO0YDK1tfG_jMW0dqa0OJfvBPJ9BtraUMPsd451UJYmJ8o4m7x8WFTYiUk2PVNdJD7-URLjLqhexHgGojlDbtTvfAdD0
+L1:a80f3874:Lm6gU1LaSTGuBBBVQdJ3UUnnJqctvBMTDzArKMdLsysY7QiGujLkBKYjEm04rs3AjgWIx6YMxCbmufifKv1X57aXdcs_f14jDiViUqmqJS17qwLlP2R7ihMGEwhyS3F_AjRo1197zoXaMxtfSQ7R2AExghFETtCEEgvnO2W4HxgpzN3_cMamvEEKA5F0MkcAobcrzfof7ouT5b6QHOu4YBBKpg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IXGjjFCzMi8adbGK8FvvhQGZkb_I7P55eqQ-kpTbifQB_0G2XZgweRZ0WoOJ4w6sP6jaI9b7uSRJrUfHWyLcHeyN-mFAu1i6jApD1rlxyJZxf-jd0qQMB2sZTFI9KB4Mc6aR0U8aepeZJTQ2p0x-kWUW8KPuPW3yukg7FtPATzWrJR3yOwGxMHxtf4zPycBsS51vJ_31Vq5HmsgNyg435fXTJwENU8v-h6btWVKYV4D3URRKT0rYjx6vd6YDoDyMPWFUN0fPPWXI_rUndElnOsQgcvwP12b6HkrXxihYYhFYne_6y2YruDlG6b9ujYOCn8I8dJgxcICq-sMYjjoOBsSptLYx-iHNogqFYQfNAxOhrdojmhZVdx1CVrQOFhDJOmFWiiE2jPbnpevUnu2GTUcMDycBpoBxjC7OT8zp5GRRrZsQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gUVFv6QNUIgHuw2nYLQbpmde4D3n522BLCty0Dnc2xRzj2mM-3QmIKhEp1YPrBDlz8HQ5o_gzgU7R3DI_GI9Spa0HvMSH6Uxn1BARldPQ5Elwr4Wv7KbSnicqEJ0J0aRPVuejDHcDtG1nXaUB1SbYUu7DTwNZkl-j53fmBsVjrvLstriqU5xcgzgNgDL1fDDAYa22LSMrM2dlcEW1zF-yqJfnY7coL632rdggkfE5taYPfqCcH9fubMnhJwN-__sUTNF5pyDtXRhc3TFktD_ZHlTSJcTa7hDP-j8iv8UOiIqcPpLXFAIfoEeSrBYJmYiYG6tEC9Y49UEa4gwLnYfa_NnoDdl3k27tu2rHNQVFeZtStswYSdfhFvr9mK96obynf8omHMII3vzpum8YlSoYEqMOZst
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_XMzlkm2iRHodkbTMpCsDtHtjP_8FER8_3mc9O8KWMu6G96BnExVFLBL7nWgUew
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:R5rwsD0zZPchs8Ka4E0UOeDT742V-bZ_xINuEv1VCs72STPH8WID_f0kBdFR8EZ2g3GRo_N6BALudrU4cdcZ4mjTuLj8gVut5RGHs1plnqWHF4RhoITY1CSDyXDF-q7dv6SBjFTRLVVpaHe2AbEu6L206lPlpFnru5tLr2z8uNs3wdr2jraGrDUit2SMSg2ItM2Q7-vXcTc0CDBxZ6QPUk2PAb9w7cdea1pSTkP-fN8UexovZHoHXjJjvORzLow2fWegMMxHjYqDqwyCQidvo0ma8g111QA0D5BkhjRfgV4ZGyx69PRPWJiNmqB2TKJYXiGdI-hX_RqLaRZDHtuo21So_HalKSDh9cZoILlRyZxInQy1fjWlX_kdaT6aY-hvP5rRBxo9WZPq7YOWbuQvLbyfzeYjZZP4fg7VJgG64M9xSuqwJnAQ6KxrCvJenGjb6fM_B6DuUSVPyY3qE9EaSYiMWTZNK-cRY6WS0ReMDN055bS7Dye57vAboSrnkWfASHK2iTLWu_DDBgT73Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fSO0nIwDAknpG4f3XR6XztcSJVKGOmkggarfWoSzS5s581-FSx-hmtvTHy0UU7hQuq_SX8YWMMcA6B9Hm9glzLrEK97BIQ_oDhDkVSEx89k4YvWcZ1T-IPBxYO8CdNjnQiuZLlL3xZQ1mmJ28sVNd7fNyToDUhj5BBZkDwLS3h20z08SsgZPBXXhvEt2u7IPMQ7qhCMHRZXFuYcTuoieHAeVXZU1zmReFmdXSao7Z7yXnUG-HxNc9AqorZmaKgcSJzZtLeowz2zFEk6Ld8qzUASlT0i-Krmey-ks7umEsjPoxyOpWtCNNBqE88_TXOHg6pZNgSZvkt-9pL766-9nDprQor7CwjMXa3SGrSPP5yAigfnBZ-hdzsuFcmB17bpkmsCnQgPYeR9kofU7qSl-Pwp4WmtO0-rIyEfC6taO2CkieS34lEf_wMU4wb7XHYr2d8pn1UjVJzeKfisBzE5XGhmxpLfNND9Kn9RSd8Nz3tCoHKy7QCq2iDLLVd3XSzLCQdaA3l-1pqczJjvqIGoPtL7BRmYM4tg_NNhGkpWcZOLdBuATpOe9izNNBt3SgpNLU3EWKLLNu77dx_ycnMPN6d5TQfGrZbQIpaM8vYl9u6ZZUXtrEsezEbuT3M__RQ2wbxR3xtTw9OIDEACnx9I
+L1:a80f3874:E3o08C9RstjrQnTytV894hVb3xQ-E_R21gXsTRz-wSPcUmrg7N-bnNEENEU2aZdtqg8cc-GBeUWmvhug3KpIqWjVqGKS7z4Ab86MB1zozt_mvzen2pcAz9lK3-3w2FQstPHvN3SY0s1MvF30lv2tNDPEBn3eXzVzxQkSg15aUuf-qsiHg6CILoydGcYylgNgT7aK-yq1xsYRTR_xeTMsTnkskwL9lGuDbsAiKxaArmIjgWP90K_DIiXtLtchsseIxpuhdOg8Adc1P5-ZNM0_Ff-GGUe_Tmb9hKMk3Hz-ih87qpICo9wN0WFd3z1YX95UKHf5ocuYK2h-lufaRTp7e0teTNLqGWZty5BOv-PEJNMeUXyPctx8ExON4Jw-NbiTvQ-KSEdE4QxfIXn14en2oVtGpbpjOJM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RuSn8ptwi7AAfjlS3FjJZO4nDmwnXvpY-eTJQOHgZRoVFJSr0YA5oUlIprLYqXAvihD5qv1a1vPrTr1ZhSFS2txgn8nGq8qdxPqyKnWo8koAP-Tj4ggPLXcsFPelB6YIha-P4fGDZzkx9SnHXkbCWzMbDRkiVHRiLdPcNLVbne31gqi2EyZ6L_SyODW1AHEi6x0fp35G4MAofPbYARG7qrwnBw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dvcQhgnamr6yoVVlVPjRbOHtLfv09U1zH0EZ7YrwLyqVdg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xj0JpU8N0JLN5WhsbxE4z4_B2JUy3r5K2HQ4I-EZ2jdZ7jIpOaW-3KgEsu_k1zGdUwxPGQz4yJeDQMw9m-hHLJC75ft0aWintgyd3pVJVbWE_goKivNlv3bYrKq2HUChaFbax3q4f3P_NiKlL2U8UvfGuQdclewnAmp3WPtkly4Go_1pjIfYmShyzQ1yId27j4hCQKSavfJ33WJLy0W_bQCr_novD9dSzJ3AdVKlkMBqBHxN86qXnJt0gMJZyXPn5zkA5khO-vibCeQYIPmmey00i0bnag
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:O13ImWL-5SQYvYtU_94LZI9ZOtdrYOdZKz1AAY3oy5jsweMjpXr387XWJ6rnkixBk30WpQLq5R6Qrd0GbPEKqa2q3M2JBBy7zqhc8YCIs-F8mJe9EXhyNbTZecP5udA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RSoC5xCkc2vwYdlCMQo9iHHyUUrZ
+L1:a80f3874:AYmDCZkVZ6DDcpuZkEA8ur2W-1rRqZVfneriYt0Xw7VpdZVQUUFbtpELnp7ADRvpF_Wp-VQZAkB5m3r-xYW77CmV6VGYXQ
+L1:a80f3874:Qmgza1D83Tca2-s9avZkr78-y0QElhXaH5tOSvzsGMMj7j1mRhzAz-ehWPXMHNrVQm5PWZtfiS7Zy5s2gykOTHheytB9fnjU029D8TNlKcEvQrMJswakxzibmvhAH_OFqTmx5BhUDZbWAfEL1Sja0iTmrA
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:asgzQ4BvKqFxFiOixSWll5Nsj5RuFV9YONN-rUbRnnuZOxBMPQLndGQRD7mcgWHTdlWW3vi0HYOeDO4Y8IhbmLzf8ykm3VCIBq0VFIJMpqlahwOo93tXPmFEDAQ4Uo6ld9XbjhCYS_oyc89oCAmYOHgyIs1UJUSvaO9AL93p4Tbv0AzFiTByMahCWleuHBrYSC-2BqHfTn5bDN732esv_Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yyZcSJQHLx0N2Fu2zJafH1unrjMqUOIsKXDa1pE2Vdlh8o48ZK4KCUrhQKO4Pepzk7vK_KPiiNXzW2ckyXHsvA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OIeEOLnvOPwJqBcW7I0wX4UGS3zP85PzIAFlbSzkWQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qc8Qv7BuC0qYUJRox9lEEoEUZKeACDNjRLgWkee4UVuYVJeJ6rEIhtHZHs1-bRCs0c9HbnylUVvkjQykZMkPH1Q2WdjXWpr1PvIWdbh3hKskr8eQ1zGfAzSv7m4gcPnswJOMVOXp1WP0jhE_Xbz2OfPo-SxBdxJiKW0SHBhJPde1ugZ-Dh54GhRJ-L79TXV7pdbPOrxcQk4oFTXrdcu6ZOkk0lWHog
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FDvQA7H4vdtsXEUD96kQ602gXPsSlkgBS-7ELYI38MKAqkz9asI3-2IxgewbHN4SPmA2RqSsQkmiF4bxBEsNbC6uSbHDDH-_Whaz
+L1:a80f3874:8IKw5c8swh_4UAA0E4E9uMdoOryA5kWIY45BW6ZGRUxCOxP_Ry2uB7SsssVS-MI33Jv4394cz5aH95hGWBk1odoXOz9iCeV3jfVM73DQ-vREUN2I_OTXa6nSHeO4IMhyIeb9cQEf5CModdmgFPEYa30m9vyK5cKRTxN6qpwgYyxEWPi1IJ3QhzJ002KvNjsY_4_VMS0HL6_BilIP
+L1:a80f3874:1nBvyQlvQHifk9wG7IJ1lqRX8UtnpIGa5Q_0PSb_wlD8yCQqGkJzyFH8WskkueM5HRUu4FH_eW4i4zGvSp5-6fmqK0_hRRIx80OHeGWXYKnFYVR4iWVDchOEZIvLbjUAK6xVUfgAaSt9u06wzo3Es00i1V9rbasLiixvnnkH2AGdzOZGPL9akupIgf_yKd4aWPkUr-uHIZei
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:T7Cvfx_eCljzfChnY-U1TNH7x3HcjlBAOWixqfR7qxzCjP_bvV5n6gYjbrZw6hVrkXRPjkfm-Z4tMyfqM33i0-tQJzLmGmzBuRDnlUhFr9taJu4Yp1qtbke6VtcJdCVvt8PN0PNhw1z-2y5BwoFHMJ0tt2oMOr83S7M1uC_AX-VCfSYEcvbs8SVQNU02DOJKJQj57OWT
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QGjQaZKCMaifnUCbM1xObaImYRSxBNU922vNjX_OMSHUcQ5KG4NIAq8UWcZTsnVGzHGqb69FZhu6x_PA2nVnPmG6-zuYht8HOuM4dsDOjv1iq4A6ASiSX6cgKewC_MBEdpJZh6qJd8wzE7XPfNRWVaIrqmJs5nLQJo6I3oEou1S5mjw2sbWckPWnYN3qQMOlSl0QqKF0ZS4JAwI0-7SVv9tP-Cb_Mk34CoIQlHRmmFo4xYU0U7FFcXEXXmvPA9F6YiZ8weB8ubcevWtXh8xGvYMH8SOlMGiKVgEWmL7G1FgfOnfuN_VmHFqVaUqh95UhDDlUy4ocAiwE1BXqSY9VArHROGT3cu__ziR8V1VkCaNlDy4Xg5Q6cjeXv73gKE-Ejkv87gsGizd0DjlH5W8s8WGM4AIMQWx0MZJ4GQGEqHd5Is_6ZNWHzpKPf63b9MCiwf7jeJ_2GJYtzvK-YHuexyWvkjUwqDPUONw4X1bX633w_3l17mOw_GWdqsmsq2bQKRXWUAw-UBkNNF-WsJpziG58KLQXeNzO1G5mfc1rDkcD4f11vjMj3wcr5NoqUjzyMQbC_Tl4Ef6Bk6fW7t4RTgjIf3xh2atNbdO7Lh6AMAFzJwrego8nBPGX5Y3yLtJiECP8_o4BSGv618Lzh94P4YzsAeF-1jPxATdNUVWD_dGQobq9zGhMqsEO_hsA3gCsol2SQjY0XlTL1xmk1c5kkCWdZP4CYzGCmxLHlkX7S5PKvB4X6h1_0BsRehf0rj2mVjFLOgZUpMllYA-dfCwnNoKvBacwUkt26hcfyih5UUwPG9zYVIENaFDxt5OUNKKxaRFNhnQ1FzoKmnY17sgclED_WTN-jsAEHQ_-NXPs3GkZtgoxSuh75vRijKhZ-Nz3Co2MXs7tDdXa6NKS_q7ApsGQbycbQKyNC2gyg6uWVK_fybk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:O5LrUZhHQKGg9X6TWlEOptAri2CQcFrWck4xa9u7bE7F9iYO_JXXRUuO5m-GIAl8Sh1P1ut87NRDVWjcs4gpXBhjnFoALJ8xl2MlRv497d86Gg7ebpn4-fIh4aJeVA_lLI4p-2UPMf0hAKO-qupR6ycD5HFtJ70c0wmb9Wbsp8pQOxrUogyKbMn7KoUNje4KjgmSJ62KA8wDLXExz7f2V4e_1nxJMqx8adDiDjZPYnVhjoOiqzTBZUXatgfhMJpaMB_9jDtzn7K-di1uQO46b3zXEu1ZPwNXIbZzMzKo0uhcpgo_CuiYO9WBbW9K5lqRrOr78aO1gQowtduzFZPEp9gSwDnygIRzmcUDtagAIvgCDZYGxVUOHjHoFYth3At38Dx_k0UuK0atQ1IXKWtS6zkYi3bq_H1YgmMXdzjXP7oBj2hYcaLqNTBgjmnd68nodvFaaO5kabY6wHXhhKcyuqWT4hIKXd6lhBxDXb7J
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:h0H9b7K8q9O2yDjR3zoLnOluWaVB9uoJzJt7jw779XdT2I5e5wavwa582R93wJRcY0g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ez3ymjgiZiFpmtKFA6xB-98hiV0BiDwP4FODz9X_0Dg4iUO-Q9whmFl8p4tJGzmwP28OR6e9jU4__5lBJP7__lAIAQX3kC8jTJMP-NsP2PxGVMpfjSFsQcyC
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KFktPgNTWRNgizd5906tFXxuGkcIpgQL0991QcWyUOMTbaNhDXDrvXuon4Nfg9xHswu4kDUTP0eXLJ2Xc8MLNf0GdK28ODYUy0ZxebU9jt2GmcGxDF18ewwvD3ZKqh-sIn_6V_aVdNr5P0JlKQ
+L1:a80f3874:_B-ureZc1GVvQAa8UHdKWyzskk88ALF_rqqkrgVN17zyByPTVv3q-OeN5JSqZfQGUUz4vTdaYzA8UxC4Iff2KR3NZ2EvT4CaSCVpbkA9FT6mTx61Ug
+L1:a80f3874:5FCNsjOPmwh6Z2FdsfaV3djnQ7jVnVTOPZ6aNUiNW3FOOptvdxUGb0Pmtep8XBNQi6jLFmV0tUrR7YwIIo3fsDAB41oxJzeW-cK9ouCrIDtJV65HxQIF_ZaxJjIuSkQcsapjvCWetnoAjJccFuyP0r9jWmIA56GCDPLaYSW_lcQEVwCbHehGWsQ3Lgnm5-mq8m827mksiT3mmykTjVCHVCfAU_w5D5fApb0PidkIUfWU2xqqvj5hGS58-erd30jbNmmV_p5lrADJCFAcnLg6Qdmi1YVChU8kGbiHnvqMMbtIwjvCA3nbn6kBwQGdz4f0x8nrRi80Kc5DtLFZw1cOP0mpTZpmP3TiJjHWckrvfrW3Ypu90-tFaOrwuiicrorhF0al8NKy
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:PV3CCSL0-rb6KjFIJyu9FK0sgxQbPYhRg7p4ME0buAFHnyOyV_hkwLAiocmgpNnlXdHbd5v8YS-bedy5__1EyriKO_iJtyhzWWww3K--nn_sBoJn_hnF4v3IxPPMsS_MbtsI9amN1666O5JPsapUIEMSYcACmGIHyz0e9fq26Erjk9MeHIwTIZ6mwxNyn0P2R2sSpH4WwVYEKUTWL5KRdmZ1nfilZYAnUU-C5cc_11gHlu4V9lLNmFHJGARMquDnrNTeLFcbhuPv7SyB1kJxdJqASWu7ckmxVNmyLh2H4j6yVRU5BT84lldrSIXX6zGJ3wDGQ2bIFBAM5yQaE5qd9KPHusRMrbq8m663-NSjGlOLQKXXCH7rx5QVsrDG4RUqmNkSgHDTRzxH3N3RwyH73L6qoCQMTW34tVjsAdTk-qyVbQuYxK2hJAb1_dXu2QD_eiwwQZ6aMQOThY66bAyo-aqsyA_DLALkKnMkijE0u2escLtjHlQ2hQLjPO0_A0AzzvdYLcU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pVM1bejxkBigyVWNo4UP2pMM3CYZpOnxss6O20JgQYSmOf15qWtK3oTRCaQ56fjMWH0WieDQU0PsK383fB5H1nm0WXOrcuaa2tgo40LB5WHU
+L1:a80f3874:d7vfcR5K0tFVjFgTbtXGHtpF2ZN3sDQ7JvUw4qdW37E5DjJsAdy-x_OXjWATcUxTPlb7qMkgkJ5IS9Cxfd8UX2ndAvnrbpV0ar-tgJMHAN4Peh4XENHljb595e_bZ6Lj64SuU0YYgK4SPp5fp8w5gjB4ceWL
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:COOM8h_ePLnbagiwMQYALgoHewRgf6R0f3f4lPt3VYrq4p1Ws_EOZjvfQ8lzDoLEQoivUZlCoBYXfWaBFFaftKikPPYoJY7YLUi-JeE795lhOaL1SpQDxHbf-stWrIWmowKkNPAir6V2jMk_hukqBck2F7dm3DlduICmH5D4r-RiHQLCt3OCGX8VASTWLqx6zXdeW7PkTk30pxu7Do87yEtrhrDekgR3sw99DlCDF-mWiZTe3UHk2v6evYI06SH4OdIx1y7wyXZ-6AazAOEnCKsuR-bDYXt69I0q6y-i1SNU9NrCVvqAjcBKqY3dgvl7jkN18ncSp7ZNHBMwUsVVbeOhz7ZTdP3SP0T75rpiURxYwGHfOyA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NbdBBWkkDr4LmCzRCFWdMEaxjjWbNCyJrp71dZie70tojjaBv1xDvGhOj_LcCqiLHs_kC8sxT2b-XKoCY6IV0kn1lLHpWbfqWr4J--y1e9IxJsv6SMLnqioxboZG22_j8CWaamiRWZY9347_UdFT097l7lLtFr3Uzagy3urJwkDa1Gv8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:F2qMC7twSm_-Je08no-sllvUYlfdSlTfOJoAjRACa-MA6C1zvJgcKy8WJL7FHRxo5lNV9xx0WwL-hp8PuMnR3RWj2MB3ccrhs_HKPg9DkFLWV-Drv0IAPZXxCApseWBibh7o_2c8aP82iihSM_peodJS8HgtindkjJjCHddVdONbt1wam_rRjgelRs08Z7BY1HC-FB9pl1xx5n_0FzEMAHVRa9-gNl1W5bz841gDBLUYA4Gxuy2D1KL-LLX4E8m9wLYmUF-BEfnmBizA0YkVaGUm7yb2HaodXM7ekA9fE2z56GHBiJuL0qXE8I7Xtq3HRAwh5EhbrJHhDD7QXke5hGwCFo4VS3Ok4WCO8ITCn6_vVTzGNflfFKurD8UtWJ26OmRqbFLVM3dnh0UsZr2zAf7WDDSAnxN6CfRpfTO0Mreqj7Y3y9qMwpMweGR26zY-JNtCOb3p4ZeT_S1Q_k8sg4oL2r_6F2RYeatA_r0VaJ8lWyLwLOeuBnZJAqUt2egb3zn8ODms0Wk8TAUF2FZeThTON6kManvpf_MOMj8g_ZXOjOuw550FWAZ65o4hXnF1LzspbGRc4--8N3hQ5ZudYnSff0hs0GQBwbKqnkbdRS06n0JflaWd3jzHdZxBQmebIkQ6TpQ4oVFr9tUPpEmqTlVa0BTKro8jACQsstUPX7EXvHrVNmsvnOMLHYCIPfjiAL8s1K7BzznO9D8-Uk1ggocVlgj1iVIeUoQpdwbeLP_h1r6mhkVhg9xPhR8Ou__LM_HPwt_FCFmDXaqo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7kE92hv7Pn4GK1RRpgHLc3lzFHJfd_2D2KyfywVheTKHnVa2t2T5G8hqNKW0PzeTUy3luhmhcqg2uVcqkupxpMNQFvk7VKQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:EZsZsuKWqzWg03JQita9431ndgYp1E0Y-KIcmLCc20KRKl5fB7IYZr1MVLkZN0InB_GXkvx2rxYQ9abHX6Ue9x_nZ2Lrnu8wUVASP9-7F-B1PnOQBkyYsw36p-8UM6gOLFoTaQsCnwCP2j-35EVlSkXGoks_0ro
+L1:a80f3874:nVLnNTCWFUcWGRXnMw39cPhgYx4jO7V_eYTB1vOKYEIF4CtUjw0xt4HGbTxbR8Kb1VhRHXlIfDG3rLDQNVh2WmNd9p1hGovtpj-USmsGDxYANMn-
+L1:a80f3874:uT5G_oMor3mW3GkxQB9-fwho60R20D8lC30KCM8eqGIIYkgePls9xC5I9Cvizy8DjNB2aB4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nNyQa6uWw6_9NJW3zaIZnGretebcLEw2e7HC3XcBGY2Y5RcizuBg7pJzhi09jJxGVmk8t1m4uT848XMrIj9IAeHecqYZeJUuKxjA1-_YkAo_yMNnGC_D_vo6u1f4Q0B10_RJpmXm5ZuhxMg6AUkQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UfiRFG_oVQREz4yVjNYlivk36d6mFLlbbPRxyw38fZlQ2_W0NJm0kUCNssi-UOf7YQlbrmDSvGFTBVgnlvtD0jGnJ3wo1g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:c1jfvSzCT3VrJWbgpYM7D7V1QhWV2KMUNpnO-kD1YAW7fXqp-aekivxaAgIub1XXTBRwF4rzZXPFfR0Kqw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RSoC5xCkc2vwYdlCMQo9iHHyUUrZ
+L1:a80f3874:uSRg5y0Ji3M51Rb5kCrkqH82TfQPRf8wSdBCNfvZ3a7V_s5-PEKkjn4l9SbPkx3HzKcAQ-tV-UXm9RfV7_HSKMQMjEIJ7EzXnY8gadP58_zLSkAmjN41-A
+L1:a80f3874:NOn_qb2NQIbCAKwUWDSKuQ4XJYs1f9NSnDwelO7sS6RmXaP5roNBdrXfQgPaR5vn9v4vS7JU4g
+L1:a80f3874:KgBZjv3esG5XMXDVtl13EwLxurQlIbum6wXwZ_wmi8EwxW0ZtP0TtNEwol66AAiPWiS2jVn4hCse2g
+L1:a80f3874:82SDVEdwAnfWhuHTcnohiR6nW7yx8UJYDsafg5oQsidbkHE3DsoVGuwtxdci
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:-DPCwaKv1WFyH8WmI5JdzzNoq9ciPofzvP9TZ1WCvph4jwg
+L1:a80f3874:BJ-pj55ygWAunr31awK3kSrzbdg-m1anrmuuytXiDMirHZtzIQoJpFXHxpTw
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:GIkJki_pDTxU9pHD5oqy_KJryW-o90QioelWeese82_ityAfJgZCiH0
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QfHv5OFMgsMDhAuHnsUaMo0_CQ5TuQaZf37ispqLPgdFWp-fHbf90x4-gwqdFVIuy4-srzqVO83K8Mrck9IktyDnArICu1oKWhnUVCmRB2qWDPXmUt-WW0zlsiJB8I2jQyFA8e7lLB-zD6emrjqvf9JlLNt5VsvSkEMqq1hlHlYqUc7LkHgBb11KiRKBYJKYx68BZM2pAw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VpkFXe0sM54b-4fmZcubSgmmerFZFnz9gLKDFcsSHxR0mXsqoPUCi7QoGhPUos0FpOKfNYzTpYtoGYm9_fa2SRDmPT05MTtMC3Z7YoSGm6C5xSAYlY7KYk1p-DAyfXwutxLGFH8
+L1:a80f3874:A3VCOIBGFcN3U5L7thd0qdxugZqgowlpHZQE1Okzl37AiXN8CRifeh8IMgmpSFRfxToZ1cxBI9fQV8tqUebWJIn_hu8f3CXLpBMnvFF0KAG8jrE549lzOQny4z9NYqDb0xWa7ZbhktbMTJ3JfOER2dsI84IJMbqCfNSMl-DMw_GsZoX-3sEMDJpoB54
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oYHAVMeFgfNBNSyV6oJExcu70u_gnU2eakpK8zUuMqFiH2R4ddu0o6Rm8BfIzUZHNpevpQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ssekZ6Nnm1I-yEXpHEQ1eDZAj_mizGL1G42qqzTYmOEKKet573zJeX1312G8WUHe0w0T3ynpB7T5CL5Re4-MZDXG2baM0_IMuQf7ucRDhCLfnLYas4BxerVD7TwB9HR0sd3lKrYCSW1uQG4hE0zIXc2Hu2TcgHjIy9SyD8kela01Y0kT2MIGlgNf6JoGYvgbLs3sP4NHHaP287Zt8WSkSbVB8GImRukXkPd29HPU0CIzhq9frvX5vtv9Yl6DTjH7SY47VOZMxaPf
+L1:a80f3874:Q_RQxVaHO3rUWWY_VYg_vcA-Ut_HXocKCniLBEJsPyBlOu4xjWgQPJVAn0Tufh99vwYRw7a_6AXkzZJUfharWy5XFs_dM3ViOH4FTLt-hfaiu_h8beVaqtJk2hQbdxMNTt3YSqnCgb94pUGxYCCJdVMkjXczPlnyBWWDox96aEKYKv3WnHy99lU0jjB86v1MhAzKWTBoNY8bFIONNZ3jPrs7fGejdGgzSYwf1rHHL-7pA0kjImGc3N3uT1zQmrzkBs1mL0uHV5jlSTw4F8WMhiXF
+L1:a80f3874:MIPg5Wfw5M-poByz1L5rUMnKX4KJXLqbHx5KR-SfNTP731_c7IDEQR5ajW0GX7hSI2s4tkxbqCVb2H7MmNJy7Lziu6ZHBzNUitBYVzZZpN6loPZvXI3wf5JgtqgsvpzLVSOMvWdS-mngrcMb1rf4_0i05ee-Qq6VzVUJDCoSMxJLYR6atH_r5JqvJ_ntBCC9OxOCQNI3qRzX4jE7Zby8dcI4V9pBSBIXoRo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DD3gEGNLZXz8xtgD6as37OTcu7mciVI6Sq7XZkstnt1-DWfwbMrqTfRQpgdYlt7aVH_cubMs-0K6dAyKxCrAbDd8PMyuXrGyvIXHKDti1rBqCuBBfbEhNFcB_alUSN4XSaBZbNlimLd-1KmV4aXg3q8qDYk7A-15znW1ZD6hcWUkKjAAED-3p6hisMMOSFTB
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2W8gLq6_P4d9Fw67BlcZqrz0qlLXXCNUq3pIZzyGK_un7zjF_gkIs2A_brFsH7strGoXRJctjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:LZ3LTgs6W45GGTYD1sxMZwK9t893am7_Hx5_c3NrOY9uR8NMXlk-dolNJc0Mhx70S6GYlYi5ip7UJIEXHuqrXlpUcgye-9Cnv0g7zdbqhl0qRUt1QfELFrqI2uC7bexTiMT2cunNKFxhaNdQwkj3dm8dCn6fu820fT4lOCLliAkdFwaF0P4fUpQElTHPL9so3iRujdzxboaI34P2hL4ogRpFbQ5r2rwCzDpnBiEvkwMb12m3A5ILgzCBogk3RWNdJLiC4GGiBb4_yEcx1WgrLCpQVQXXLzAU0RkhB9DaoCkbP0I-KRinuRqDnVqsm3--SXvGCpAuLByoQdZ9mfUHqGsOs8wCWFgdlEV1s7JUcq12Yg14l94Cx8rAc1sq_oncaLfnKhKxtxdi10DMzQtuUhA1fmUwTAopROIhHVthLnM90uf1N__UDcSgDhBVv4OMNhVWR8EHShp6c1o8HuQpTMbD1buQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xHQMM7wafi3Tws8jQiVPCRyoo8RYL2DH4-MhbFJvCvt--jERWDVwEz-jp42qqvzpppPqcTIzXXiM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jY0QdOM7gvOh-4385sTjvaYH-hF-GXl0mF452lveOXFo49S-MTMu0WZ_K2b4v2cyTSr6X6Zjy6sN6OYjn0mNbw3l168hX9jYTb0Q60-X1mflin5MKnmp_301ruuMpgwe4vX6_DsrAzSRVy_NoM6Er5yRLjeBjgZ0L-rJOGVGVzcURtz8YPSLTxiK7uJtWkUcxtICU5jixDd5ND-MOp1gyTkP4DCh0Zj0UC8RMB5SSaAMbna2nbgxpcHJ5kR9gZlgwxS6-7ISsMpsPZt3W4_GajJdK1rM01MfVALGzeWh01zIxuOllo3UHwTez9Lbe28_B9FnL395aBEk2hy90ue6fdW0XdZ7yEnxxmmAfCyiCv8vc8rsNfuKQrdiW1pXD0cDkpdOz0eYNQrRQHPzz9qAcfOgsjDV-6uO3RQHoO0gHdIbGBfxPZvgRsu44oF7kFYG71KqfvDUzUGqe8GVgx88pWCPYTd6NsMh317w1_Hk3MhdGoX7eNK-Ro6ztRNYid8oahSFWYgHry7OJvRjI6L4CE9Yxj_Ul3ZB5jWUw4hQiYcY9RPQdhnKLBJ85FH1yppsPQ5H61x-
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5NUroouolq0YDMw0HEeM_z2q5HU-VGYsQ1TtojwiwgFR5Ysv3PFKxS6-oS96NNET2u6vpP6Xv5XI5vJ3uGTQqLyeQR_k3LZtTLw-UwPlHJC99HONSUMZdTzrpw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1P7fKTiN9sF88DfXm8wglvcI-_lg-jEnaxEsTv01QZA_9Tt9ay83OL-KFFwy8wH0opScYjvlno74vPHRZwHGZQEx8mdKVHxt-0FCNRPwi3mjlywVmreCiHFaKB92q0FQe7-rXA6WPqeBV0uAAXj008FQ_7hq2Cq2d-iZ-V4aGvxycXBK_UHmB2lhUkA4iRXV398R5LQMtJnXPUvPx4fpDgQeCVV9DYLhmzXhAizm3q2juKk0-Xwf6Lt-u8R_7U4c41LVkAngfSa0Zz6AgUB-xxJKOKjlhEPGZ54kOLsjnAuv3ywzipDgswvZyNeSHeas3O2_C_ZwDAiUZfJZp7MZmOd5R9vf2I7gjBSpgRcya_CC04gAmppWFLg86Iuxfn1Lu_DlCHg5On6DR6wI28leuCyy57BZlhoNaPbk-QVtw4t2Z2KJ1BZI0170UNJ3zgaxDV2HkOA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CrgLzpC5aMGMiTWi8ZmVdIH6rJCDOxEu3jjfJ8V_dIR5x8ShE3H3hho7GLk_6Sumu3hujGfpVZ0ShWM2yTLe6cZtNT96EOm6NpYk7dwP4gE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pKhEVzxHDQ41RD0ys0pPJ4Xz6CuY9nwrpNP1roGKW8t6azVDV9WoK5-Gr-YmjR8qSpkWeAoUzaHwtsDWtutBQAfF37Guyg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hQTD-bDclu61QQ914miA8TxJ41DaE4WLDdDjIYNwTsDIssZCi6v-lUI2gyJi0SdkYE1IWLOZNKxFDPu8kXa9t39fSKvJrQe59OKYN4EM79V6aCzcHGVA6kgai8p2UAq2srEVsFLokyYYYtHBU3D-
+L1:a80f3874:Gh-P3Ihyt0erQ31Zrxn6unLy_KhNHgm9DWHPjth2uFAnwY9TWUI2uaa5w8686gC39cJ6DIXWurshM1QYmYBaAvpjNTqRoFKPUoCGcQBGsfmKYMwSsBzpvN_Os4KyWT5-d4hwvJGQkg
+L1:a80f3874:oRc-B5nwL7bjdmCbyeGiqKfYyxRGrwcR5oHCUwd3hI1sItWtugKquXvU851gg_QCrd_wGNJcHP2aU18VEQirw9MShWBqzru-fIrxH5QyCjrFGmMLLURZSKFXycSzkUYFOoTKbhSgHlBjvFL1womGDm9JIr0uZ0PtnTTKUtWI2R7QlRwk-w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oN5ilwgW_I1LMNWc4BxdnyS2Kgv_jI-HCPUd8cFd-fzhZ1rmIhvZ755V4gglbxcSe3gEZV1VNE411FvHrsEUDzWYKP6qgNYxRcisEhvQx7PEH5fSWgnbsZ8VP9zTX5FuqwGNiKA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zGXXJ7v_QAA3SyxY7mSV9trxzxlkbMveUZd-cpJ9s4MTfbPorxeUkLZZJPszi8y3peVPc9DLVNy95zZcExYo6ZmjTrYO0I2aI4V67uIrGRRk1Lz2g7aNE5Z2JMq_1Py-4AB-D0wqvLdLKL_2M1dsk8RQOTyRMQCAwWx4Gg3qEmlMWqRMNjb9VJJJkmWdY1OghWOQ2mcYSSkebhHTvttkfkms2wtOGUsWYaPTuQdq_xTEoSJiehz36zLFj9SiMgDv9VdTzkLEp3CdQ4sXQlfr35puFfRX8DrNv83PNpuU2jZBYZI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wMAxUlxzm7XxLH9EHdOTVWBFiK64_uitTgNzY-cLanLfuLRgcu6RN705IlVXiLsARkg02s76UGakbDlVtaqIincwJL-hfXfCDtkcrSD_KWOzfQJkuOOjbJkURQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZgCQCKjlvtZt4d-0pENGV-LAtfPXZfnxpsaTjCEyzZm_KBPgyqaxYYmgZTZ5nUEmHOAUjfLEMtLG6KhXToRmAni6RjOas4WTdpiYe6Nf_MtsgdQ4wtwghuxG80MQUZPA5Vee9VWOhrPgNt_pXWXmLGbDkNhBLdCNBDT71OUFf-UBGcE2aodHn_7f7wnyHpTm3vdyoxMCHOz6hs3GdC7hja0JOEvuvFPJ611yiXLG5uUgAkv1DgF9vB1FnSOZt8KgZuM0v79YwlZ1__dzR20ij9nF9bE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Q5wJ651vuffKrQvPfYMiR1nInfKcoyY-7C9Wh9Q2JWEFr14qla5N_npxbAKMQyW3gKzUJ2Jd_HpsTTgm8-jyEDrg2ijhE0iX_6smzTxtS1k37O905hkuhoLN-HeevJ2p
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tjU3iKJSNIM_hZmbjfj3c7MatBhI3KTSEgC0s1Qe_1D_tAZzwTzdOkm1vKdH5m8dhRW-rCX6X9I32gwO82XpzwCr_lsp1_bogQzlGKlOpbYJzm4WmE75d0bqWdd5emIAcQDvkIX2hOobmAN4e5bYtc_lVOUrI4G_Z5xeaURtUhWm94ie1vKn0p5K8y0LO_26hmoNHpfHhLHPVVas0oj0QcuUGtZg9kQQ2h4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:w0IkCl9QUxOXQUt2-1uLNkRw5oeQi6p2WFePYivgpm_Lu3VUPdtmTW3X--bXnA43SnVe
+L1:a80f3874:cuzEsHxxMEfuDgyKudkVRzMuawzUPmUqVr3PsZ0eHd8cByN0IYw-4Hy3xElGZyIivlbBZs4zzoOZk3_cxeKYkZcKOtCG_f8fiozCXCz6Ezk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:z1lKFvR2tlrT4Ueln9kCDGdFrpHTazWVkDs6Nw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ptgx-SGb5KcMexLxFw5Y6ysgnQCbHnIbuwKbGi92TPR_6dGyRYhmiliDS1KZ7evPhiI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pMA4XfD9gHOklpYQfuAiTHNlh-tawWj0B6Qscbt7_TK8NGT0wG0QhGzkFYG_ecHHZmeAWYdI35i-3nxjnzMbpjGpvCuAlntuu-Fwp2oku0hfpETUmU_sevzGWbKHi99oBL-1q2Z8ZdmvAI0TMGUb8mjMbpeg4aHJlNsoUzU8AAk1CfOsV8jLUaTCZ57RlPzr-82fSxCp0_A87byOVKQrZ9XK3HUocWJLlxpL8pftD3Z-FlQ3ENJy5holnhaDDU-2Net_OUhdokEOaRrHI2GhCBwSZZSyXeS-IVUrGFYCNuoC3nEe_5C4Y8JvIfXSyRv6XN_iHuVbfNEDiDhqtA8X-1oeAWq8ZLrJEzPJXxMeEUaNZDXKxaiWjdhmnG8o45NHFzBo0u2iZlqF-tKVRH0W2nyjK74sefrMymbyrCqrlYYBSlELXSndwS2Z7eUg3boLdD9K7vhQGGP-DrNcuWqk2G4Ih03mSnNpKHluFtOMJun5ecXFEeUytHxFNWz73vKaXchwuPY2vajdf5h5V2KnBPZM_U63jDEGogftOOzves3MVtdmqHDzLS1nSYAjzN-p3i0KDVN4vw7ARS4zSobUlepUde1UpjJBBuOzu2dUL1YDzdc73yMpj4A3VqRWMmpaf2dz4DDOAajIZUqkWtAhqLAMasP7kfZCRnzrZ1HZ3zuRDmeve6k-fiD5CUzSfWaDaZa664QwhYlRxpdunAHxTTd-bh8QbXE
+L1:a80f3874:kJr1qnS78NNkAThooYxyFvor76NrWEQ2KuaXl5h53Ez0YQfEDlqyxt_NVfrcJOCtgO-RAvm3wYwrtDkAScv3kV6FVLusjmDamEHL6dypHpo4qG1c1T3mLjtrSxzXdZ4Xnxg_oEXtlJyBvcn2HSk993ZNtAMdqHPQC-Z83thMQ7oHBjQDogWV8k5m0d9-TNS3b7n67-j0m9Ti7nEqjHNC9Me7J5ohLZPCg_EqWxlEbLC7qFaqCEfwnaKuPlB4e0OTkW8EpLqCO8N4YGNIl41d-8RH1zOzc2_aF3dvND934qBZd6ypxsANtwXxoT7qOFjla0oq5I73dDDCl7tWIUOEOp20u-EHtdHU7yjPdeZgsvRtczwivAKO4mjqMcWRUSv_dSmeEWOFk8pQMSqBczegU22QMFblO0sxMUy7RwC2rvYvtkP5VMBJKPvVLkp7vLpTSKbAFjK6MmLtiNYJF_Wk8HmakMcNv4W7MQ0OAZ40jlGF5MDKVkl8ZKH0mx0lfH-B9y0FwEv22NVe7aPUwmJaYBYYpffIu0h3ZtjPq8lGTiJJcA-2eEBH67qDV0nOx6ohTskqVAwARM3vQGtotw29Uph_hMd1XPhAF1hWMww_aKzLPWAtP_IdA2fhDzgVDXqDYySV8mMehzltJBpAp85ExRPBqbQ5qw8twro9yzanZ91Hqv70112ld3WljE8E0PweeR2L2l48Ug7bXaeZsndU1J_LyhCi7SsOVxJBVUN-ioWjgSYg3kv6QnAbctsEOc67ONsmQAqYOj7D2GCtEMeD1T64JvHO2gKtA0csx_QP7x1gDZu3nnmH5c-THC9xIGcOT4FDD3p9DhoKbXfgLhtO2x5khwd0Bmoyjjs
+L1:a80f3874:vIOJA1hSyFwWfuBKkSQ8vzr9RcEbKRmVvZFOZIVrphWCs1RJ8MPlz6XXmJQw-CWs4ETPCsR3rHs5sHxmVkodEiCjHIo-1YR1ujlHw3jvjeSaWF83UscnSzrhgGh7gXNMBM4QhLwlnfSoDUesv1IKB2oUBydpmvAxNgbk6XkIRRMYfxvjB2nmvwKAFR6uEaaybTtJd2uSFa3hShyVs5upYLdld5dtUh8iECTdTdmqc8xoNtzW-cjNXDvZZ_Ixu3XbbsaimMh4BEKvJrGZWOPnCQTIVSPql9W_2SGs5J9zmcnuKl6p3L39-CpIR-A
+L1:a80f3874:2ZpDC05CoJ3BBx0Co9WASZMeJyKoQTI_VcOMamj1WqSnPjkfxgAjtx0BgPHDxSfrO-LYNvtCWp9RHp4wNu966M-ceg6vBmTn6TjWktaE7GdS1MT5Qpt2GIJN6HAILIVM0AuK9hyUSDIlVfKugcXsM1iq932ub_1jyNTBrs3BCLnBYMP810jFV5wGenchz4zwoTA1oaytfhyavuYBClg5w_9skAZEWYJamtBtkBfWgLG_GzF9RQc_j3N8_43ktANHrWyNBkT8cr1I7eJ4sadm0CDJcQLQ_abcMQHuZiHsx3fkSIltZ_eKas36-pEGzdhQIRUrKpXxfUPLFq914vJ1iqNjc7on_w
+L1:a80f3874:8BxLvanbX6IPhvAFXbrUHY0xQlxDFeV9WC5PdVJImn31YXXnsOmrAQQVsrmY11IobHc7rlWfdQzBKeZFf0JLwDSjLTJBzPPIR-Jtqh1U2ajezCDjcK_OAIcCiUswF95bYF49HVoAT1oylTTkcFDhResNCIda-X1XgFI01AwDh_QFzxirpIuAsV0jRoUDNrvLJQPyeskX-4np7cDXjJpxEPRIsGsG6rwEciEI-HqYTjSLHdtTJYwC2GSGg0084V5Am0WJCjQQT4n7JbTjsC9R06rnGJ6L-7r3uZBknz2-PpC5M_k1CscncGITwEV3QpO6fqm1VY8YHWZNgyT6L0sm1Y6Kb8Th60pLh1oi8syKUXfkakh-wTeyDQ9mAGqrOYyeSoJun9u-tqcp13VrqsDBFbTtma-owWhUh_cKlqLLA8MZIVz-Ci0-zrHEbe-g0zF82hSTZif08YsD3emSuNX00BiU0EzfnFewsfz6BDIvdqIXuLwG4Bu9og
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hzVWrnQk2tetDb7MeByP-Lja1HK82IT98cudxMkY8LCvsd4Pqj01-11QwKLDlvpkaUW_iA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:EM-FjTYUaYZVKVRtl3GomXEM9uUPa-4PibYS52ZMdxdjzlKeYuFO4MTgH35ZMjsbzsF43Jty0tewqjVAMiFzPQuZxfgaCoiBrTk_2YLqPQ
+L1:a80f3874:f66C1Rs5n_wgBWyOqR0q0U2UCHrM4joj_2LOiTVvgNpAjcePYh2ThBF5zvCGPXp5ThoHlG4VsSbq5BANtt2MOpM5Gq67neA5zRtDcXFc5CSHxaAD29pzMKRTb-UcUwMcHixFhEJySED9EMnqtsBsc9nCRoxd1R8b-g
+L1:a80f3874:cwa_L86l2I7so8bPj1G24PMewmM456eFGiVzUGE3ftWpYDzd5g8QyabVhN8Ge0SBXPqqSTn9VbGcGg_-xfXmLIkzfwquFXjkJTxlm7fTP8Paabf-TqfYNJpIXSc36iXuirJYFW8mEBES8V2CCq4PN0ebxVDXJPy6_8dEwinapJQpU_pCy1Bi0Jqg6S_zaJS3jkuohCzqZM5KbPmCxVNJz6M765K1vrjozblqkWpIO9RqfjVi4H4BS3S-6r6t-1aOggBdmaxN8C6eSMQYgEQUhLvBxDsxPRnAaN3vyr1ascn3qCRLbm3GhXrR0xkgAToKUhdAi9hD6BoLDa1z0FVTgoDM21AYiuN7JZo3FPZmTBYEY-GcGg
+L1:a80f3874:9dZB6xJ9EDKLzdfhs9Ax9Gw3xwqXLbpCh0ZwNJ1DdhAJmWsVIWhgDQSNOld846I8cU7V-YHcPvC7hZc_h6GBE6D2sy21cPsL2llL5c7IzCkdYzE
+L1:a80f3874:VBe4d-BB7XCzLp87RXfhqWqTeCeDfliFd91lJFvum5mF8X4-z_xAencDwMwUt6UYCwdtRFm9OU3EG0w3qdjSZdENqrg8KrFdKtpxxIXMlnCjkB5wSiQHEI1cG0Gh3qPZVFgyR5Sld6Gj3k6KGrfkhz7h95DcfOlKagTSoP3c4NbjlLw1mVdefkXsKptqL8ytS4Z4H-K_TgI35JTkZiOmjcmHxJbJp3CTPke9juwASierL8PacAKg0jOVNhfyP-hOctEi9kvG4_IIoe3OOkCKMgIvarK0rNHb1Yy0rxi54QbZFefTjHOCyx-9TRlIpB9gQwisnsPDn5C2TFFPt1Z-dkgnDVEJO15Mh2wZVkmxylvTmmluOtQ
+L1:a80f3874:tq--wI3J5zqZqlqKKQDQvNn0fDcxT_1hUcqFFxIjXkYy5UTfCjCShUJCEVhUX1ImsVhIU0s4cnHhRsai15CLiJtaYUZspcTNY5WFjDyU7t4wpZDQ8eJWoLR4mQpas-wRnkcMaMRt293v1n87wXGW0EHKOGlkxfE49wErlR4yRQ85aCfY_Esw_cjahFsPhcC40er-W5XOGQTYJJPlrFe4505Jv5uO9tbpUbrxqJpz9gkyO2P_E8onPKZytza5CEFpRCEraaopqV8XXREWFAbimz3Pq5ICtb5_uy_Wplnrvfs7_VOdCoqRwootsxK8DpPGCRI7wy9F5QCyqCSCNZVP57jEHv2E5wphqT9zoGqV4GM2zW275HSJdoqiDsOhFCDQq8xkuLvl4bcaUxYTdZvdKKbs-jgxLIamwIS0G8z68UnvV_OhpI_L2cBkcwtDf6Odir0F8Q6SupiEVSi9Z3Ko6kaNQYK9KHKv9N6HpK8xGgFt-4JhHsDzHKD3qA4d4r4nEXVblgk5dp_3qXeqqMeoPrCH6WZsGMIaEaGN25J1
+L1:a80f3874:yvXPlxwGCls1N4bpm9rus8wblDJGVTOtjLqHpQa52-mz058Fs-DkWLm_yYJhrQE2CDbnApmc2ld502ZdNfRXFbD5Z80sGv5tYUu2xkV7h3-Rfh5OkcZ5Bj448MKGlABVJ7UHSgejiHzD72wyEM6NX5SO0qY0V6oxdh2DgWBv04CVgZZO02ocaeWfJoK9PmTVo5iQki935UbPlNG8Rf7oWEICXjF5ZGwY0ZLt8_dgu1df6WOPltcLm1Xj-D-5lEE7QObPDFaKhFZoN2uQMiAwOa1wHDFqhnMK67XO5fhPcl2VL9PQ3nGt4PbtcAQgmWGPZmbWZQA3FEgs57maGphaks3llDmQUs7V5-nVa26YgmedipRm5prC8fz0aypVg-sijpe0I5LTvgVnxxFvezNR-Z4RDx_Xx2T5MGndn8dxk8N848HvvZQkAlzctUjUv8P-Oex-BLOuCWY7DDUcWTy6NhitLHYiH1HfqLBk2u-BkYE0qpKUexAXbNqwfsFdfEcXXx9MTEvaAfbDF-wQwOwHgwPoetNWx9NzTkrH50vLKsCiFAFk6-UTadAVZXKjPxoQ-BAiFDsimndVlhz5TuPw1Uj1oUNeeQGrNhRkrxfinqR9a6XZEKO5qagEQNDdM6FqHMriWDbWor18URBAFCn3xMK0EFxPWvyudlI1Rf7aMaEuP_uaBZs9nhPZzcLNPmhT-MSHMBljbtfhhnqTWQ_tpJcgH-cQjWaBpWgTq6_UDCq1wf0wnBuEiGkpkw6Yy0lYU0wco8sJg_UTrzxlxUU36Rq7
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oqXVFNyDWEdtG4PFnuQQ1Z7wUEDdz0UysYkohYWQj_0ZHgvNjI1Wn2z8SJhXjxU6fg0wE1Zj
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:LBy1oyfT6NPN79jmbBrWQuAVTbaTBbmq-MuWNzI6P8VYU0XLLIYBp0boteqLqdS-LfSbXMifEEaqyaTQk6FUTa5KGo6grpfBnqPqeFs-Krz_c8QUYE0b2WLsFCFbATbBJeyfVMOYdrgm2n4Sxfvpss2j8nxL_n5q4UZISXwazrchaZNJG1dvyA9fhQbD8ZuZAZyiyR3PkYQuQYMDXdmXpGsT65R6KmUWz7kbiUgMw376A7qtTif2BJ15uFlTEYoXu2HC038Ho7cqSrVMJlmIzvyfVe1CEI1GPVjpS7jvobxK4z2yQTvv81C3rYpLLnZCr2uJxMddxFREYl3cGjHn30WLdhxMnnqWq0UXjZldi1COjAys8h-q_YRrAVzuYrKgvjmggSyoua261QsOnWQgc-UaOyibFSWz-T1-Cj07QP7at3xS1C3YIcs4kRTqowGgGx6luNEs5LjfMAAiyDt_2jOQ6kITd2yMio4Iofo-_31utnRrYSRikw1w5g9FBEHtkGuaRmpf8ZNF3cNPIYRUgl0udwvntWLCtbK-FbFuD2Hv6gkUbP876CFy9mk041rQrYg_rWhGy8LkCT_7SS1u9C_GyYz5gkk-fMwvBGzz64rKgzAuqAGrgPQ3G1U0435QP8Cobvql2vOGHgF6cSo-S_h0zuYZIuZUskP_HrI3947q8mTnQxta8_OTvmaSGmvibGKelAzxd0rma-QXE85rPIikCBuvjlapkdk3gJ6xDbybNsusPrIjurVVnx_39F0s6w6uKJaJF5hEaqhFY2A6-7f8r1vyIxGGsSn46Yp41HYi4GZ5JdmdNsn6FSK8cV4zOUXnT8uKXHK8ebTeAKo-ThrtNqwyGEoimWsI2t_5ZrVkvf-VncB9b9jSAxzLTNc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:o0YRMxkKXBqKo3ROazyYZC92t-cVj2vZm9IkyXYxz6EwMw9QJHOciLmZbNX-mRtfGz84_1tfSfad-QM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iLnxpMFYcpVZhjYlf44oW9aMIzMV-xTh2FNVaXnUATfweK5wq2et-69LLtkjCEb_BRUeWqndbqQpl0slqaoi3I0z0R06Va5sCouUNBKM6VK1KTgEAq-j5Q5Z3ISW4aiQM-fMJEEg1ofokwXsob3NR8u8DnIpurzefm7_8pF9EgwzeOt_rFMLB7akr_FYlLBSvPgFpJz2J-vDqZEBTQPqjQgLIS7utOrEXw5UFH2t5m09OPSr-joc9mW85ItfeyjPWMm5-bwCzpSWexY7XYP_VAg5RC_pLybZKCNExXvzsdlLP33vL5dSsZiOnFoCFVQkirNmAL5YEg0IbgzndfG2Z5BLT9XrXtUsTl6T5hmZmWu6SoGoQFSbfWMxiG_cGvoiRTTY7UjhTrISy_guf9_l-RQdYopGYoRs_8yrioBiHMAwhN7aQHZvl-SYIr21_ug2xHk-v1JGP6C9fVmqVTdyzrfAv5SvCWBHg2vJXUA7DwPl1PtEea-1bCRd554daOk6VqcBlMKrhkOTqmzNvRRE-7NYah9SfLYbws5n7vtpUPw2ndkPBLo_Ekes1juUGBatWoZYnJbWIrrJx7yzfiN34dN294jnltU2LWnyFtptypWNMVlvYqSVzyF2cR4J7Rws7aVw-J2mRzxJuZ_P6wBBO_7Vr7oIicSMeDgMZ6fdOPAmv-8M-6gQsOk0W6KGxgo_FCAAQO9K8MrswaN0dgqUm1LJfMthX-LoDrmHgK0y4U2P6W3BcIt0WygPgrfI2qFRratVUVs2OCxUZSAiN6Giq4tM9yRMOikl3WbjYEuBPY084Mv7ToNhTbQj-Prq5XdcQESWuVpEAaQYPNCX_qPWR47rGuTlPtkCpD3Kpq_UZjackFCJZBWYzVypq1p4Pf7wsws5
+L1:a80f3874:D1_esJT4OYv0gsELU9NFzdonoA5hKF2x1MJZTzYJMda7ngrXi2J8h6tFvHKi020vdjsSgMJ37ZVy37lfYH_qT_KX9QItA9FZDKVWWdGroJNN43dDwyPI7YRC_r7QKTbwoILiKv-GeQ9VBjqBH37Z1t5mreb5B-BTHDI0GJ55XY3yqvc3GotBSFVcSzbeGjJGeIvDoH-ykgkssEjak6HXaBnBd20s6ktiyWnefncIUWybfX7tiZV3pfWZV4j9FPxf5HHM--5EylfqvJD9jlTM1kr1OkoCMOyv3T6ecngiCYEeOg54k3K_G8nXXJhbcZUQYyzKgR0p7GS48bgotNDogl58vX1Az6sFfiKPOw11PaqBkdahKHDeazwLjHxrI3Xos_WSQVlYi9seT0J27zjpSRPxAWPZBCYQA-ckNfebsh0ZRhOZSB3aIdVq58ARa5GXZocAlTUMlZzxHE018oHWZIFY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FOYCtNoab2oKu8-aznJjmcwh7CJkV1OChWCzg5J8h6BynC8fzIdTYBKJUQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_rkv_ISMcPOduCmMzEQf93DitdrhJ-RDibK6x2YDyDg_uBB-Jg_KnQDdqrTlsvIMNNI_D_2IinS-JIwaEEhmM5xbzXT2X-IohuK7XxfILw8ANJS6JUZpYP7EFwM3Hn6Hzf1oczN-3mxPUyhcftP5jiq8OrZGv8s1fSiE07rG1IrNyFLNBMFshqnFSVWPlvNVe0-89nNseqm_TTIXtzGoOOtACO8Jcic-
+L1:a80f3874:wWQan44ZrR30oD2LH_rjXP8Vo1cWUXxgtqLv0jmiR4xIDTcdGMs9Md7f8p6L9_cvRpYOaKk9u5M_zx9bUAcGWuNCtDx4m0We2w5oLuWIrGEOyONh91HPNgtpr0BXvOza31fH1Fbx_oteRrQml-5iqilVDbrTXIddwJg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pU5rlkEMeQv7OPtQjT73O6T4EDL-G2manR9_6spY9lMXbdfCFpmEUfT5vxfW6g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WUBwKmfyxLDkv4gK5UYTPH-4QoDt4QugScJkHxsPRNFJ35J1nlLERhbTTQ--OGW9r-PXlsyFpPrOfz6-WQIHfLTr_J9SSmhcfHIKos_0W-pYjUBJfkHfotXdX5D9R99rgUyiL94BahIQEO94pJdh6OS9DezJwV8-YhTfGHuTKD3N_QjZg4ILTRsLUu4zL0wzx1OSO4V54LTgLGqeyBYy
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:soj0RxqmrLRoOgSr9m29ElBROscnDBQ2aXBKCHMe7Pz5yczdq2agDvNweA-XukNBsQd_4IbhxQLG52BdJmCt5iN0UT2WTZtetKBeQmZUDWuh_oCJJ5QhtKl-C0HxDKuC0-TmIexhxy1-pYqxKqV_7losMZGeSiuKau9EWcT0CVQ_V6aVaHTayJqWDMu4lfXgW0QBbHpM3KUOzlHCRywRX2HjBBzyaRSwcjvyyuoLRG-RKVXBLbcFO647k06a-EH2q6N-7_I89-udkEYlN-s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qJ5F4rX8lG-DgIxlHpyeqgtR4J3gjzozYYEeDm_9AdKjB3rgbl7BpyQY5cZIdxNWmnH5FuBfTZwVQIPbX4I1SOfXcT4y5YLcS1CtiYfs4kA0sbVA5UYvDaDPP2FrtcbudxsZG0jbbADk3WLU8Re9u79xYZuqu7mK_G7OoiALOlCHc5t5LkevaCj7aESJjYvGXKMAbwHz2-5Dbkw7aOGu1KJiXCtcCFTjLvYDuu2Vw8H1Fa9UwyQGkcSD7YHnnX3nMGe3tyFoyMZLSePZlwCY6PopxQGybZOcr5M5hDto
+L1:a80f3874:aydAtG32JEUspQoHfo16r1jrHT1VikI_YSAmyEFEAeNnoTl3mpDI6dkWtsINSGi9RtJy29yrzxs5_c5c-_U1Aj8U3Jxrwe6OWZ3UdFSNLfKuTV7guq3BPmLiedHqjt6o6ZtNW2BncMfm0AQc20GozQo7pHj_P3bVBx-_000rfIY9iErwTyxa2XTDelX9oYR1IEcgHVd8Gw5gwFbFwtNmoRmBwiXxaEQCh-J7MFNXkw8xE-sux21GRXD9GaYQ2Ze39enR6bsJbjrvWGYnu0OnOSD0CTpsRXxOU_Mq95KB8aSQCThmOhD8qJigJs_ukHQvo1rBPCyJl7GOdY8FTNj8IiTM8sSXMar6BtxHh1_b3hhA98oyuA0VgeKR558lK6o0yvS7xjcu6Gh_Bx64Hj0dDR4H28nivStI82bpBgGCcalHyFJZmw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kG1HDU1bkDyhmfkQI5kFkH4u1pZhDRcZYJ1Zy-mp6s-w3qz_KootC4dcCsDmPNlrPr9HUZZaq_fK0HQdX3ZSJL-IFi4RSO_eVTFuwvRoE82GWf8Td80NNzKnrTGOvZgtac6Xw0QmSCpj7FOzCPOTaiK2EL8s0iOc8Vt0M9acLOMf6l4MrXekcP8De3UnVFSLqF2MXxWyLgtsewY9008nf3_uekvsLtTF-L4Ieiq6e7PtIh3pa53wMGa3jQj3vfOxghqASVrzw_lxDNZvs75x1lGAYt5159CetsHm3yTz6A7-WTjopT1Fy_AYqJG7NPQjgsLRlT-bqtoim3JsUE2eOaNRqKymlrH0H8WbpSMyj7ggufgVrlg3v1tvEwaE09LUa4CRp-YuNo_y8lxMtfpolEjKtQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gGSlM075p8i4QQrPH7tQPa9BzGIOp8Q5-Q9u-8SJ-9-NgoAhg92Enzt8sGUT6x7Xgrz670wJVt0ZwEFizgXg6-VIv4jWt-Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0ulPpY-zIYUQq2YnBq7toOsBI3aEiVKRpDlckBLQX7ja-0NYFRitGVFRLgqBGf7RWt0ClRmwC6MZWBTKa2Rm-n6PfENH6KzWbji4d-SEqYR32wTJXHxVYtD9IbOqOUh3Yb61rTQLsDCt6-9Ms7pxFHYoiBHnylM-jG4ZKaUvZbZ_l6-g6EmZjtsEUMDwOD-TN1D5IgwvlxSxuYcw1_9wm8IFc7Sc7gIlEQrFlVexRt90Qvn5rDy_NJkE3ZqdS7Gii-FVc2WTIqt-E5Tkp0VyErrRoZuKNMEiwaKUvo9gIpVRL4bz5ypmSgEJNNwRXk2JegABb85K-8gr_mMsFD071W6MqMG-fMc39V3lh_fP5zrtD3xDZnM0BwPe
+L1:a80f3874:s0z480zPbtMp8ej1NTiyDxJXIWcq5qY-dl6yj0-WRqUddAdexRUMv1U_P7CpGIZM_A6uZD_zmAIoVyyE4IJNK2pa6UofiMdCLK3a_1K_qT7Q6ipJZQDWGex5aonZGxFr144q70T3L_ZACFe_-52-Lx9Y7iyJ7G9Iog0u4M0RvHQr4vnydGRpsgoXz1AnRXpp8BKU7NEux9Qk6rah2S5KmjWSTcmrY87PwhIJac3y3Op5p7iorls8tIIsSz5QCMa6I7OBPJREDiNx0405ysgoStCrIm2D3ZlPXHeW8iZhswUyM79lfmwUEVH6ONyffC-I0DYUbBpqIlAESA_Yc_EomEGWvSgEOurVQd31FSx7FOFB0Jf5IvPTOWXDOvUbzsZd1OujKa3iw1MQL3eyKecbQ5eR2ugnLh-XyMIct_tZchKG1gVCcv-9lp9L80yzf3420jeu8lVR0HZ2fg7YllbEMVKVv-6uCUbk1cTjkwYVbUrslDPk_zrGPL1Eh-Qih44C9_1rHOxAuGNDTdgLVeSDq7Dp1rII42pWz2GeM2bptua9rYnVvKdl6aS9jzuifdN-ijLF
+L1:a80f3874:CJ9j-tKIKTah9ogL24INafFhO2unEkEXKUhWBioWQlNkJ8SVvilmodIMwZVz7xhuOZR6AY_N-rE0d-nJTTepAFexVBmUveAJuQlz768U4GP08TCqDd6Y2-9wsdrta0rRQnqo6n7ADMvjirmypznWDNLD6cq17HItAX_RhMzqjCzbCbUZu-cMHrpZGArJD8wm-QFZ840AkntrwN55m2FtJxt0Vl69mV4aNJOec1wf5WqLMGowNUlz6v6d0ejwD_nBkU_saQaCdAlSvLegGDfMuSqa09OWSf99RcV1rb72f-SBDAtJ9Sg9Y9E2KwJ5nP3x5Fncigi0nKFX
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rbAZABTO5fCssBE6WSWrDZlKqaEhoSUaPGJrPlexnnJOest4T5MZFzg32dREFaeL4SRivdPu6b7Wo00nCd8ahkQCzdzq87EeZzrRUbV6ZusqDGkta6kMfrFeLKSKTvHuToruFclSDbZ9tfOrgJcZ4WKPZrkmQiCRSZdBbiUhgQ8XaeYg_lyRvYyv5U62ZRNB-UR8fyOjtLcuc4o
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iKo1PbxUVD2SjC7kJ6dwqoJoTUNEKTV42WI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CnyjVnibWex44z1euXgU90UQTrzcukrsqPgJmiq5
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7fVTPNKL6kFkwsQXytRAzOj1lKk_Bch23DwIReHfxfbCY4UDziMNF4aCYWKoF1eAqCwgS1w2KjwEI2zF2WlnlpHC4rmKCEDfnMB86a-HGJjHhN290hTi6Ze7zD6jYlQgO2IBe6TP
+L1:a80f3874:4PaWs9mnCZGzdyyobsjM1S4Yt-nzRV-ucbX2lnHT7KkrHgipQ7PhZfc8YYwDWHBsuuMeAPCREVMMrfBuGDX8WsU_OPLs6iFhxX4JOlI_3-Jzd1UOwICSoENu06XJQAbcoQfyrL_zJEYsX3MOD0I
+L1:a80f3874:1tkFJIAatP1orioIejahedQexrmWjjF6tVI3iCza4lABp1XywkUYTFNhQix8dXXJh9TR_u73ffrNFIWipUu1V6lDArTn92ZHdh1oat90PYnamXiD4_LaN4T7GFdc0zlsqKv2OFMsEoM66Q
+L1:a80f3874:kFdO_RjYUsRnj9JrB0BGrxJI0z5YNVjCRrqL8A0EhdYPoctCwVg4v_iVCLM7EaXc0o2PIHKZQoxE2GiV41c6DJQ_97GVUemuIi1JUt4-1-0
+L1:a80f3874:IZZDNAFRn02m0zFiRbtlXPdP3ogY0cuBBePJk72rUl-zk4qnI5zuYj8bBQ7ZIlX5QM_KeSMuBC4NklYDdxC2
+L1:a80f3874:60mrj35g_6Pu9_QBC23rA9oViGnZ8SBZyS05y3X5wq9ulAQz-41sgI0Y9s5AixEXqHBX_tEN6wCefMcL6beDERAQkdxLIQ
+L1:a80f3874:TzxqbuaYOTBHKQFxqQHnpUrA2Jlk-4tq8D2f-c7aq2rHjx-yJAAlXw0BtfYRw7cUBK7cE1wqbXbVMFbcOz7LtuVQuNIHrigb1DQbKYGfbC5b3jtlyL00Qoq5IhnxhgIF
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dXPnp15xKBvOAzG8Pg1jMvATOpoquQCnfB5NXXtYu5RoFg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ywFSaBYyYtDhzKJVuAq3IgiL4NKyHFmdpu9y9F4fAbliKd0Q5WL8jORMUugPQjAUg3znmZ6W6QJUPYOdFVrPjUjND2i-emZ1oto-FV-RFeruP09UPFXezJ3hngrVP2QnjxJC-ZsBMBQOyPzU
+L1:a80f3874:rcOzeNurciRZwuZ9IKXGsaPWkNWcF4-fOqbIhzFRHr5J2TENKzJTsMlv3KpbCFzlypEv0a5fplJ0JYucNZbSRqFkSZHK4TgafCgtgRcW5APtb-_qzLKGAtD41D8y7VHY-K6MOIlWAfIoFwmopTfhy4YBtwuMdIVlEzfapscqAdrbtzQqFVfKDW6Pm6IW1_F7U-H9F1RJXv5slbWtk3VGQteGvV8oLuzqhB6K7hk8TJbCMnilqpUNx2-KYlP9wfhTQQCCcCcFHA6DC4q2oCoE4j5Y7g
+L1:a80f3874:rCn4cBngr3vxcmEAn2CBqc9_wX2c2yLzNpcEmTsFIvaQDve8p4zKXP57WWTHuFdNExlv0SS3kSC0M0OZYLnvp2JzLWW68ChNbcJB2R54DANA58zLqwP1zW3ATGgeGv9agDBYQedBBCzFcyI3xjQ
+L1:a80f3874:2lq4crmYdieY9-bH90Dr89IkQUMpPEQQQD_SLiK8JMGRbTSAfgvFzgPUP_3D0jC35ZBM_khK8bA8iMjqzUy0rNWJCJwjXIFsUuL17E6knTWZric5Xod-N81PxGYPknQNpxe4--DMSFmLAGHUpolinPTE-DVChIQFXYOmBu8Ln2wI18q0iCbQN0duE11KLybM
+L1:a80f3874:bQ1rtVmad_-5OnRSVW30oY776u9SCxcqMlVyWuu9JNQEGDa5wkQsF5wVMhlmstwsqgXuBj3kk9OL-PyHhIangNA4An9RqpEWuy3holyB5dsgDo0ToW41oOMYdhNsj17RqZsIk6vi3nsbHzEEKrnM7--U6NQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:G_Hs7QFgWmIYXAZcLHRjfbgTuR3cTciTR1v0oPblS8YnH_KXJt_tbk7sNqBPAPaV94hoNGPKvBs9dVpTeNsErPqSoubNHXCGVbEasJ4Tb75bIskovYWAFn7K0HT0_NaISz-LEx1xLbvGnETbccccDsRxzYslc821uKUly0e9JylKqMudEBqAWe-LkBOTej1_G00GdvrArpcW3VmOjdF8COI0XO67mtBi
+L1:a80f3874:MqfR5grrZbGFnzRFPdvBYv7rTHX8KEabWxOtNDbslK7WLLLbwE1SSsc3R941UB1xMIoOniaXOqzkA2E-lYFcy5gwpsfHZ_JOjTGePP0JKIN4q-VNhSvDr6vj8i-gKPA6vCbyF86maT3gpWN11bhmpRyDOWxLUsNYCJS9zwJOYK7fMCQXwI87fL78vBqys00-hiAuRvPCFHyA
+L1:a80f3874:YokB3PoL0_SsWuo7i7BeywRtgehIq8dxDhuXpQSQlotCHPf6QawYNat5BV1ApGOHXUu7BtaRaWWZ5ZPWVT-BvAr5l4oeGKmS75yq6neg6rIbz8lFnD0AY98H1R8qBHUsPDTIEdn-Z7Wp--fhrpaxAw2vJFQ_Le2gyVSmYWejuGTSi5LZVauDr-nHdZExb2ahmkzULE_DMtjP-5Pds0fYXNbPC1TscV1tMtvNm9UmvoIZv-xk2abLI50AcBZMDvh1MTAYmBs1xnbu6roSPGdqUtuEs0qq23SoLGzxJT8
+L1:a80f3874:34IyCuyD6AEAVnGqW5uBdiT5mgCHdXs2VjZvHiagwxI7e96X6z8XQ_KgELLyTk1xxEEuquSJOC3_3G9I3GmP1GOJo8PJMbV-VlkjG117ijSVr7DP7MP5cc1xMJ9YKQ4ojSTnJvSX_a92RgC3FTKXlKz4MMoJ93Vn2DcAmTLa7Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:S4geNQpdQc0qVSTHONtEiVRnRLvw95AVzoGhnNOfJw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cg9lUAGKbnGED2t2W4uMwy5C37wZZrBCFCeBOIbrut8DNBE0Xycm0Q5npiQ5TT0-AIE1Ekg_Nt5CfMDC-O4yRvc_YLmGRGWsW_PyVWvlZEdJHqTSVgpcyB9h0mujokNGcIoyHdMIz6bfWBX1Q34rSCBUxtAyDKE0scDPMKQs3jSiqk5IOQOJAAmmc6NXwLcwLgBqGpOeqtL09toV9PIokHnostzZuBDTFyk9j0w
+L1:a80f3874:5TbNK03P8JzOTBlgiPh5PvR4-ZJzoy8-jV5VtEnTPs7DlC9a50JAUlUQuIDsP3wJ49L4RdqRlR5_7Ud8_ZJI14-eLpYhMJNatzxvgrXhrLfYW_nfx0vQdAVWY953lmlOXutxJPg0ybPGVRGOmMNvzA6aevinQbOzS_54tKzqwmD3mQm5ZMDUYdmDcWGtLC2iQ4NlDJjui-O3xQwNW58dqKbS0JKv5H5NGcWYxg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:a-P04xtsuXTjLIKVGIyhTYqymxLXQC-IwMiTIQX4XJqfiMPKrmK-kQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Uk-8ZNdZcGIvouPhdx_crSGWrrzWdyDVIJhgAWOZNgp-S8hCG5pXJnNmhqXx175zGr-Wgy6xPgZ5_033ufpYMwCOt9gU022GR6GYnKImbCplr0YsKd0TjfWzhEukJ2MOMrXy5vS0qf2bttRfGdYG99CYpeVs7g3xE6nnWctQzXFzTvjJA5fXE1-cUgqR6y5nsgojt-SgG6_-DOG62uEKoOX7xhq5kzJgK8j0Q85m2KxSAgb-yYW1RKN2nBkSP3Moyjcz_g07CcNpxm9o55vEgaHZu582XFbDR8qCx1IedXH5VSrffpOCXZyTWfzRteVl9mTXD9DcKu9XZBsY0KjwImVb6QLENbvjv-nyAoNbA9TZRwggBpQ9HNlfEawTH2N48T2oGGw9gn3uj-j2GVBysQS1VMrt7DgUBk9kdOPoZ_tI7ic2RdxxiB1Yhov7Gccl2vt0fVOULkDMVNFOZIN9ZBgb2r8wUcihoFM29qSVuURe4PMXyM1D13c8SFrciLDdNaEEX1tbvMWZYi4h45eJNVWQHt3cuapLG7SOB4-HrU-I-VSdjDlFHrz9KY8YVXO4YqCBwg
+L1:a80f3874:HqhM_GykmsopZAEfAKNl0Alu684u5qyyYHch8_mXv1rKBkOfwTLAD2-xp0mrre95e9SPzoOPyMUvN26sx7kmbOsAR0CWgsk9yrkl3yvmdNMlKsBH7o5VKgHQvw5AaeA7eP_h4Yf3OtsOQy2VhLRL5MHL1qL9ExDZ8MHkpMI19ajH7a_QtqSGAiAD_x6DWoBdM-frkUYTQHZdKADc1BhIO5hwCfyuT0Xlyuy6Fq9nSXD4VlZjjrDY7B-tFlGx4uNOsjcKPN0fYYxP_mo8krwFc6lMQJeoTlmTdlzuNqulbADo1LEAwACYEmhmNAH8suwHvcRsUgF3PzlkwEZy_3c5mGYyyBUfJHRkRA-xPscZKzFJUgZ8bvxw_vsWYDb8oyUFh-00wAv6GM1KdPtohPeLqem9EGM
+L1:a80f3874:8c5ScB7mjf92OiOw-6YOe-gu3HGwpZXL1tBQabs9GpzCNkpPfqPNUyEVXO7DLktbwB3zfRFwuyZUNdYboV8SxLIyUYASW7xhuzIoHC5v2qlqKyAZf9g19syzkF8Wwyuc0bG0coDRV8ZEC4I-oT2o37anze-0RwQAcn-X_CeBH5c-pxx5RiYAbCWGOxR3yAjKC81m2Gb_ZMWQPSYNn57iWDzFVPYhwi8yR_j1noJ8z5_wPOqhauGaseOYyS8rcMd47413_NqOtTa-KEg7WTrnQkxOrQiErsQTP6Q
+L1:a80f3874:nzAD2_g7PnSdh8xaffb20AhV0LmjbO5YmnNLAysH7EZhh0ujqNy_COspEptmDnnSJFEWc_kqXnBZIgVO27Can5zA0DgzXfVQnu5SAskuVZHuzcYQvP7QjkUTXgGgGjZ-kfSC13UnyDvw7KYL82ey6RzGkzNMdOhFxAESu1dLJjhK7L31hjNwduZN8zInbZzEHz2-8ECPNAv1ozjVu74svqyfqjv6SXZ7SVq5xzzKYP2-mi_WBWyJ_IZ9t7qYynL1Cw9F9u9VKQ
+L1:a80f3874:_lKIJWb-SuWzH_6ADbqkAOraZh2aLIfK53h1ZHtU5QDRbXvUt_jof8bLYK2csbC_pJLSBftkZBBhrPcAuSzko0ArcHK9x9_SqMnQPs4ioc5dwJe2BDh82g
+L1:a80f3874:kn89C4UwlFFYhR-0ylf0msq1JLZde7x0mzpcYz8Ac_7TsRoRK0zHe0ZhEosG2f8m4L2xi6ttwvv5QHDiePdEGsmw9ZmNnUEnXJr5iF6MDeyo7hr_rKg_bqLb0rVXdGv9bz7SchzyqURGtQFcPYGBt-RAvA
+L1:a80f3874:nOVIqq34GrYbMpmC_l7l-LOZAvJpq3n38Y9KR0oFUCfNzA3aB01pu5ajML7h-Oy76nzjwSuRDofT9sQiMgLw1VqjKU5K3UcAdBwq52_CRQubwvk3sRBAztfCAJUG5ht-vZlkK3Q
+L1:a80f3874:ZYmnx9x_6TEh90OrVrf-0T2cmOB9oZU2RhAGdJUb5Gy_phEJIj_mDjCpcMYhDThl1wsRK1qgtlNOj1dQVAvn_bRj8CV64swKVdcQeKHCpk_e3P42aASfX_c_hDsV07YLrpOjIus5uSUS1MM6EErYzeiFLFLS8bgvm2xARhqVGILHeQWmMKzs8G9rwvAVjJQxdqQ-m_xT1w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:j3fOb3oxT0z32WDQi5UlebOt9I1WQKtQA3vr0YdD99QEhT8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qWlV_KhCCFliKU2qqIPwTNN_H7eIxtBZiP5CGCr7NE3yL2zqgTTlF5RSc8qSAoIbUfhIjptxSOa1_pPuCDWV3h9vUb2OfrkEXfXTkFGNecf6ZFWWcCRIY0vBeQDBBagpCzRCzIM5oAYTXvR2KdJX8xOi94yA2JRNyYNZfYFQ1FIfK_fJ6-Jeilqn2_iPC_GxIs6ltPKmqfba9cwyyq1YqAQ3RzZQ_iznCG8SOmY3NLhNfaBZBsjl4RECPQzY0UVX42l18AdTnmdY9JLs73G76qTjM_oQ1MHafSvqGDbu5C4CFRr2wpckJ1ujS4z0OxVOy6obu4scFtz3Cyjp5HzidL8
+L1:a80f3874:nFDeQuc2tZx9GwY8ZRG7qOsyNkfTwIrL7pfakWg0H50yz5vJn8o9f2P1_UWnlWrZyo8Xq3iv8sn-R2DiXnT6n0QLAsJ_66OmWjPvypPiacM
+L1:a80f3874:ruq3py7S6UkAdLQHvImCjiPQn6i_e3_Z2wq7-1-N3iPkoO7MjcxYruBX1sfEjmngI8FrDtSmM-3wZ8euj7Mc_VmMIN-x9M281DnIWL7kDlN8vPtp66cZuPPDhygJ3GhAMbvAnK03-lZlhOwMFqS4kEVd-9LzRuzPhb8RwCSPQTnBxPEw6emeQesjimTPZvpM0DnTEGFTsA8IeO43cXenDzk4hW860lsYxqUrchTGehuYe1QNP97CuKPE7ZdmUpelm7G8ns0VElUQFlv9K5bJc2pW
+L1:a80f3874:s5O86BrgJJv5h9IXk8GjRUcEfgw7VblKpOgvylofN2ZXGc9cUjy9pMF7cFZMDfNl7UcXq0VBH-Zf7GouLmlZ6G25849qyT4UB7uzBAXznQdN4x5uzAIwrHiJcor_oK3lW55acphs5HbrxZHaiIMmM3Sgdny38ZxVm_TQb12rzkH2rkvuImKCQlepUesce-jc2eImHqILuaZQrAvOkcqE7GNPUFlXdC9r8lfde5xGFyo8x8kDskb_LNuIkFtrggDMTNCwzMhw7vbYnMxHWLwhD-F6pjBF0SoNlTTPcSd_Ukm_wHmumnOs2T3xw1nbk6UaRfxjO_uiAy-Ww-N5nCMGscLrjkkCuNIT7BfmXZ7e57Rcs8VIyh58WqatA2pg9DGr333W1bhsDTR-3MaR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:b0uo9o31oBJWoKrnTWJj8igO6ml0oba6YsEtFQSXXtbLB5lYk69rzlAerYk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Q0TEQvJaLMZoGyWLRScju2UQsR3ZYvJMSJAMjaXC3WVqfDS8St8EzosYBGEdpvSt3RC4ZthDltlLgsoop4bQ8YsevQLI0gPZHfxR5uu-6i2oubwcH9gUdMEKIoyaGTCy9FA4NqggVvzcc4Kx_ZlbLGJcB_248pBRGzROg2GucBfQgPJosp5YakYfNpVjUjkzk7s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:z9EbSYaPDcHcRdjx8G3jh0vl04Ip4Dyw1-x2TdspezwpC_RaID-nPqHrlpocB3AEodeEdQGzcv8a2zWbG-CfXzKmCR0eaP3M6DdAhycRdXbTaifILVhygfsKZiiupE3SzEK-IkKw_d9T1BX0IOuXmBQmW5Dl
+L1:a80f3874:WUdjMqHl_lvlUh0gqsnQ5Crl2FHH3S05-JDq6372QstlZmAyQu6LdgdjtTXq66dPyBJ6NaBv4QTFRrB614xDWTX_STQk42iFO9u9OdRh9wYUG8rZNVicS8KntzaUM8iYa2oFkyfnq25PRi5It4jJLmCT-CDyLCAV7PNbfE1Ogb4wx9j-5UZPFgX8F8mTNyLsKz7BBGyE6__BG2IFtCxthlowLIAZgBggS3iFrpF62YYAJ1Dkkrfguqf_rGkmFrZNgUHkmXRgnu-2rTYGx48zf8a7-TKUCt4DGsnr53UvLCevvVuEKor1jI2zFFOKWn1myZoPd-LbIfppaeZcgwURQ_iRJ-09AsmI-0s5h5nhBIbSEiNbPO_hjwU1Gmnq6n5GY2NFyBFkaPnUdRm4ODhUamNp2pmYHoC_gDSlhFylC8z-_Ygp8DCL3ADhxB4JDUwLiUP_wv3g08QT8eOyfsGcubieRBoGhy32zrCmeUm7h_zOX9EOfA
+L1:a80f3874:1kAlX9aV9gRVRbwB_biEQDQj-a6oOTFfyKCwUJ-UXcnkIqoxGi2ECtv5AlnZkz6zidVQBi5fR0NEGpiykAkYlXwpGq2CNI3NgJafPRsbLvK9G33MC7e96JdrEkPiew0tPnlnCKV386wL0eFN0_HvapQGeky9Lc1N2luBVO7vLZFFQxtkk7il1MzEVJFXfM1l1mSg0cQpbJetybYTyK4WnUiWDQs-Z-LHiE70i98jWhu4qdPVjc9CkCkMa44j-xhVMdOmgNq5N1k6wP5djIdjuH086hJ5C4CYGBpVjyl1UTV2AM4U6KmUhDM4BFsM-YmX36yRJe0p3ZH4DGir3UpS4qMxro_DqGl_N3S6BVPYtSoXrlwI7Aj5
+L1:a80f3874:HEANAce-XfmLRKXlET_pWIxFE0gGx6eIfr5fuVVfY-LCqLgEa7avhjY_ekQdViDAvPp9_cQ2Vw7Wwd6KMYaPT3aPkfjYaY63eBh2Jhzdn2RM59uqnszOJla-BiPbx7QNSPqrHYqMgtVHCyAda4AmYi-0Xv4F2NNecX8ECqkFIhxLu99ydK7055sHuvv-vs9mUhwAqU1oUyUNyg2bCDzYVu4i-CLDBJ8
+L1:a80f3874:qwl-bmjcLxidZdHDxQbPGumOcHwI2FK-qyDXV6lCC962LilrIREzboL59Mi1GBz0Q5FlEOvvU_9-G7NNmgd_rShCxyxIzy254ZVnzJbnrpNYZu3_MObLFQb-dEc33wxxAYAuIemSVeGlgVqs0X8fIqkECRSYunR0ZrTdsUNfRxF9qA2gFTiTIkCvfveaSN4KhZxOEGnx7GIJUEBLZEYR5J57udlW22U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N-1Rnqw2FvwDK66hs3PSat5r5yVf8aFtO-INlmm2WC2HI9Cg9vsOr6dgt68iLjsfLV84-khjBPLosHgXLybmNN7GsdDfn4zbU8BKtYbQCc-5wla88e-HPheE5YqwtnQiaRvWm2NyZwWuBaxXxb_D-Q5mi2ldLMwre6iTymI76Efv-37Hj9CiE8gsWzT3AwOpJMU-V4nfRk-sPBbihfJj6PU8iMSaTYujFv0xBel0vb_keZeHb1O0J84dx7vclezziVcadZ3b6WX2wRDXym-YxBEA7AkYhnMi5wABtnEsMtI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pVjNoB3rmn9co5qHgKlvObqrJob_N1pjfqrgiUaEMiucwFd7B9oHfqOtXXg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JmkD_ttQURQo5GWCoanx-U4auVWtrxb7l2DJ_qoiafwqwacS1jFqAWdlb-ni-Qf3SsODHhIF-tb7UghcHNn1waCDHvZQ1bAgWEGDwFzM5scFkGXwQdnx3aANKfsr42IhuhnSPrAQjwdTdcf3XjHnKUFDLUG4CAFUcUZnGk0OCt07UKrWZLcPD2hhpiwOFtiI8Pfh5UEtdOmb5JQCj8LsFCZW6Ap_0cUQhB6pFt6Is8Hte6cruIr3I9kMleRetA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:B2Q1hXl3Hd0PUlz1FyxZULA_lp4k6qo1ZgoMyiM4n-q6cajf5e3Yg4BWKDCr6bbP6dEqcQj3yrvg_s1qfwyT44RNsFvxsLqE3KBFGP3w2oEII-x7zmUBKFsw4ukgCjuUYSGa-2sHu5kaspVHH7w1aGf01A8Ns75EFQcs5NXr59LCIFg144b0Ztj_rzHKjSqUrEozm65_fWQWI9yvx8xJpDpwA9ndHpGiThSXjo4q3GWhzQNGwYHzltVoEq2FBL1dAa4L4723UZnwlwwlnhILp5SnQm16x6ScsxEYdbHEsQaoBdTljjD8aFDTiyeNmAC_iiGCMXZHhjtDnXY8hJrj
+L1:a80f3874:D8c5D2yILPZP332H2c-cBy6NZdSWYHMmddySYpxz7J971Z4tZlvZAEhQzLRhz3W5bZTkIr0C3OaQgLXBZeE3y93nHCXqAlqjSH2l5r9jQpjLJ3u0nUkBizk-3hQDTHkH_tyr9bt_5YYlY0GOFuO7CMdHpi0RTlt9i2hz75A_2AdTBFXHv8u6pjTNl3Wjvo4gXRvLhFvYQ-DT0NbqXt5wII-dhop1tndl0j7IjqcLpHk7tIsb3o3rj19KBKD-cypTidIe0BHL90tBDakNrnKZB6EE51hwjmY41CIAQOzjsXIRCmzfcT6PShsrAoutr3kVkyjXfSNDv0wCdfOSspTB1vs4Kg
+L1:a80f3874:MqJrwht7o7AGAcSqAdoWpDr2HDNndhczWY2ctjKhJMdpkyq_ALhyR2eqDjl_PciJw8fX4_gR6tNb73Z5kLQ_2noBC8ydDtEJ8BNcY-GOqpIGPE8IIaV7Og5-C24Moxqte9CFpWfP8NY86X9yPy6fx0yZkBXVHBjdY2eMDxRgC4vj2GGCKAyTUw2Hycun2yYJ3c9zSc3GDEgUnq0CLKKT8iql_GEhOf51cMuJ1x8UfQXxs1HAuovsBJ4M710b2fvvMbFxYLB35Sn70ksWO68R75uCAh5vK6FUlH5JbIt2k4hMzj3LO375IGh8YLV7ggQh9DoxOWl11gO7OXy0WKOft6bsqlpZg-dAjJnPBpER79XODRk_BFjOO1Xg_fdmWXh5kF7WTZ3AOh2zi_MEl0J1d1Srjgn7PxZw2FHLVW3tMBgi_CLmLA
+L1:a80f3874:FtCq8tJguhmyrRbgJxlSx705mpCD8Zqn3DGdetLgiOjb871g_rEugjE5Kd95lZO77kw4T1Ye_rK8Nnr8Eep_UcB-yHk-z9uw8jCj9fMjHtEVuCPJVOTbSlbygwaLbCu8V2ZAT6vw12A6eq1kOarow7ZQ-IjCV7APCvMpZ3uH-CDAqaygdQN85ILpUfspKXv9_3SgkPvHBogUXyhuQ3Pu-LdSgRipYUg4-NkZbBY3esH4O1PWRBpITVVSiOqXPK0jDPas-m12ZxHLfAcoJXfRzPnyg4MltbfaJftkhsafKaIY61SvJHnLTh9yk9ivawMP-x3fbv1QeNry11zoKTex8YdtVpPxZYAO_W1ea_lccEKNlYxBnDexbeZR0uPrMuGvpE3A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Xyn0By3SsI7UhM8YQCtMWO2-YOGOLd-6iqsVh8O7mvLntWkYFS7BObfc9rsvTA9-TTFT3oGfSHD38K2xSV1KXp8yoaQdn-cr_QnBbTgtjLG4lfyzzOipp7M5k7Z_OuYnVzIIS9XJo6jRtqR7pb-akdDyKmX0_vzPPFwbMQSOi7TIIB1LEbpQfeo31-Jji-o2uRB6g-BzdOyhT9qWO9aLtxLNscBn9jR4FKcjn38ByfU-L5f4VISgy3QVlSpgvWZUCKU8WaBbXMyocQKiV-TFxPYEDfIAOaB8Cfblb7K-P28ueHIcjmp6mMM8wrTd0qTVD1gMwVm6zdjno96cSXLheO7RMiAXPBfir5BoOrvgh-TQqfvVJtOH2s4_Ig67ZpMZ2bJdw6vvUXu5lenUm92dhirmOx1kZhQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5C-Q9tdXhBlXA_slgpWmYtcVyNyaRBn3RUYEvChSUwt_Ig

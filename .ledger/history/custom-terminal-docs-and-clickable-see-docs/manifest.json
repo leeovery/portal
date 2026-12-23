@@ -1,16 +1,16 @@
-{
-  "name": "custom-terminal-docs-and-clickable-see-docs",
-  "work_type": "quick-fix",
-  "status": "completed",
-  "created": "2026-07-24",
-  "description": "Write terminals.json custom-terminal setup docs and make the picker's unsupported-terminal 'see docs' banner hint resolve to them — an OSC 8 clickable link if feasible, otherwise leaving the bare 'see docs' word; the banner never prints a URL or path.",
-  "phases": {},
-  "seeds": [
-    {
-      "path": "seeds/2026-07-22-custom-terminal-docs-and-clickable-see-docs.md",
-      "source": "inbox:quickfix",
-      "seeded_at": "2026-07-24T10:09:00Z"
-    }
-  ],
-  "completed_at": "2026-07-24"
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:-YAm3N4tw14rXIFbIeD13Gmk6ULxeflYqaPnANvSqT_GCFdDmwtsbd7peRS_Bmb206h6CChCTIiR_0rJAjEfj0ewhrDncR3M
+L1:a80f3874:wmpJsh3_wwl7rViXPJcydcV4iIOWDZsDikp36pdHQoCE8vYe8dRMNGt63w
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:NL_LCcK3IYZaDCsB0awix3phOTWfFv9srcvE0QTA4iEdHN7gUp7EXnJ6
+L1:a80f3874:qDLSXx38PFQkMgU5qZ-tguOdUiEKqx7Ol_WlhA4nrA0bp16oQs6vNVdV42rb3W5Tn62RvyS0qf6xigzyzt01aQ_BJn2gE7rb_XxOU2Z7wuJQcQLn9RPUiDogSLvpiAJoy1ywF3Ms59V47D8MttuYbNr7P4xy9YZNyVwL7sBUWiQjCDH14bxpANeT7GLm2uJZLSWpogAdKy7gnpbTACcgYk4wTeT5YWca4iZ3njr9ZFi22DQDx1Ri3PorcWYnfliLcRGoStIbjyS45ChpdSq5KiuNVhb4H76mQ1orww5p4HnO7T9byq7AqWLvh3lIanXU2Fh341ZiRP_Yf2XXBSC00JAUexneikNaOcTPP7mgPhpwtvjWhG0OHKB4y1H7i4ueQQ
+L1:a80f3874:eis7plHrgu8bcyOwVC8Agsrm6ZYFvpbL2xrlthSsag
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:at85DECe2NKJqqgfN2vw4y8_x8PPiO-h3tGT85Y1u6lizUWqUYushhXFMiAqd9L2DfZXkPY58HUCaQkvPdZDe4BC71KoGlutF3M479z746IX7grTBsA17bBmdqironER
+L1:a80f3874:eMK2Als7Cffl6pKbTm8lgs1rMj7Ge6S0Ifs4uzqp7-fHPX-NPpIJ0xftJ1sohI8BiA
+L1:a80f3874:POaXNRjbdyjY0YehyhJUNm0ZVAVGJCwzegXgFNtE8ZI5A4GDf8MS9mnDkv1p4lFUBvnBuUYDjXcL
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:LFXs8YHwVXT1i7yhwP076QoscIRrBnTaoeeMDztM32tRtKh_5qnru3h4RZhN_A
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

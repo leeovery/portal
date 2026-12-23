@@ -1,96 +1,96 @@
-# Resume Hooks Lost On Server Restart
-
-## 1. Resume Hooks Lost on Server Restart
-
-#### Specification
-
-##### Problem Statement
-
-Resume hooks registered in `hooks.json` do not survive tmux server restarts. Two distinct problems cause this:
-
-**Problem 1 — Hook deletion on restart:** `ExecuteHooks()` calls `store.CleanStale()` with the result of `ListAllPanes()`. After a server restart, `ListAllPanes()` returns an empty slice (it swallows errors), so `CleanStale()` treats every hook entry as stale and deletes it. The `clean` command already guards against this (`cmd/clean.go:77-80`), but the guard was never replicated in `ExecuteHooks`.
-
-**Problem 2 — Pane ID instability:** Hooks are keyed by tmux pane ID (`%0`, `%1`), which are ephemeral identifiers that reset on server restart. Even if hooks survive deletion (problem 1 fixed), they reference stale pane IDs that either collide with unrelated new panes or match nothing. The original design incorrectly assumed pane IDs persist across tmux-resurrect — they do not.
-
-##### Solution Overview
-
-Two-part fix:
-
-1. **Empty-pane guard:** Add `len(livePanes) > 0` check in `ExecuteHooks` before calling `CleanStale`, matching the existing guard in `clean.go:77-80`. Prevents hook data loss on server restart.
-
-2. **Structural keys replacing pane IDs:** Change the hook storage model from pane-ID-based keys to structural keys using tmux's positional addressing: `session_name:window_index.pane_index`. This format survives tmux-resurrect (which uses the same addressing scheme internally for `send-keys` targeting during restore). Pane IDs do not survive.
-
-##### Storage Model
-
-**Current model:** `hooks.json` maps `pane_id → map[event]command` (e.g., `{"%0": {"on-resume": "claude --resume abc"}}`).
-
-**New model:** `hooks.json` maps `structural_key → map[event]command`, where `structural_key` is `session_name:window_index.pane_index` (e.g., `{"my-project-abc123:0.0": {"on-resume": "claude --resume abc"}}`).
-
-**Structural key format:** `session_name:window_index.pane_index`
-- `session_name` — the tmux session name (e.g., `my-project-abc123`)
-- `window_index` — zero-based window index within the session
-- `pane_index` — zero-based pane index within the window
-- Separator: colon between session name and window, dot between window and pane
-
-This is the same addressing scheme tmux-resurrect uses for targeting panes during restore.
-
-**Key assumption:** Structural keys depend on session names, window indices, and pane indices surviving tmux-resurrect. This has been verified: tmux-resurrect's save/restore scripts explicitly use `session_name:window_index.pane_index` for targeting `send-keys` and `select-pane` during restore. Pane IDs (`%N`) do not survive — they are reassigned by the tmux server on restart.
-
-##### Component Changes
-
-**Hook registration (`cmd/hooks.go`):** Instead of using `$TMUX_PANE` as the key, query tmux for the current pane's session name, window index, and pane index. Build the structural key `session_name:window_index.pane_index` and use it as the hook storage key.
-
-**Hook execution (`internal/hooks/executor.go`):**
-- Add empty-pane guard: skip `CleanStale` when `len(livePanes) == 0`.
-- Match hooks by structural key instead of pane ID. When `ExecuteHooks(sessionName)` runs, query the session's panes with their window/pane indices and look up hooks by `sessionName:windowIndex.paneIndex`.
-
-**Hook storage (`internal/hooks/store.go`):** Update the data model — the map key changes from pane ID to structural key. `CleanStale` cross-references structural keys against live tmux structure instead of pane IDs.
-
-**Pane querying (`internal/tmux/tmux.go`):** `ListPanes(sessionName)` and `ListAllPanes()` change their tmux format strings to return structural keys instead of pane IDs. Add a new method to resolve the current pane's structural key from a pane ID (for use by `hooks set` and `hooks rm`).
-
-**Volatile markers:** Marker naming changes from `@portal-active-%paneID` to `@portal-active-{structural_key}` (e.g., `@portal-active-my-project-abc:0.0`). `MarkerName` takes a structural key parameter.
-
-**Hook removal (`cmd/hooks.go` — `hooks rm`):** Update to resolve the current pane's structural key instead of using `$TMUX_PANE`. Remove the hook entry and volatile marker using the structural key.
-
-**Hook listing (`cmd/hooks.go` — `hooks list`, `internal/hooks/store.go` — `Hook` struct and `List()`):** The `Hook` struct's `PaneID` field becomes a structural key field. `List()` populates it with structural keys. The `hooks list` CLI output displays structural keys instead of pane IDs.
-
-**Clean command (`cmd/clean.go`):** Update to use structural key model for cleanup. The existing empty-pane guard remains.
-
-##### Behavioral Requirements
-
-**Graceful failure without tmux-resurrect:** If resurrect is not installed or not used, the server restarts with no sessions. Hooks remain on disk (empty-pane guard prevents deletion) but no matching structure exists — hooks simply don't fire. No errors, no data loss. This is correct best-effort behavior.
-
-**No resurrect dependency:** Portal must not check for, detect, or explicitly depend on tmux-resurrect. The structural key approach works with resurrect naturally and fails gracefully without it.
-
-**Multi-pane support:** Each pane in a session has its own hook entry keyed by its unique structural position. A session with three panes has three independent hook entries (e.g., `proj-abc:0.0`, `proj-abc:0.1`, `proj-abc:0.2`).
-
-**Silent operation:** Hook execution failures (no matching panes, stale keys) are silent — no errors surfaced to the user. This matches the current best-effort design.
-
-**Breaking change to `hooks.json`:** Existing hook entries keyed by pane ID become invalid. Old pane-ID-keyed entries (e.g., `%0`) are automatically cleaned by `CleanStale` on the first run with live panes after upgrading — they won't match any live structural key. No explicit migration step required. This is acceptable since the current format produces broken behavior anyway.
-
-##### Design Decisions
-
-**SendKeys targeting:** Use structural keys directly as tmux `-t` targets. tmux natively accepts `session:window.pane` format for targeting panes (e.g., `tmux send-keys -t "my-project-abc:0.1" "command" Enter`). No need to resolve structural keys back to pane IDs. This is the same approach tmux-resurrect uses.
-
-**Pane querying approach:** `ListPanes` and `ListAllPanes` return structural keys (`[]string`) instead of pane IDs. The underlying tmux commands change their `-F` format string to output `#{session_name}:#{window_index}.#{pane_index}` instead of `#{pane_id}`. Function signatures remain `[]string` — the semantic meaning of the strings changes from pane IDs to structural keys. For registration and removal, a new `tmux.Client` method resolves the current pane's structural key from `$TMUX_PANE` (e.g., `tmux display-message -p -t "$TMUX_PANE" "#{session_name}:#{window_index}.#{pane_index}"`).
-
-**CleanStale contract:** `CleanStale(liveKeys []string)` — same signature, parameter renamed. Callers pass structural keys from `ListAllPanes`. The function cross-references hook map keys against `liveKeys` — semantics unchanged, just the key format changes.
-
-**Interface changes:** `PaneLister`, `AllPaneLister`, and `KeySender` interface signatures remain `[]string` / `string` — the values change from pane IDs to structural keys. `SendKeys(target string, command string)` accepts structural keys (tmux resolves them). No new interfaces needed. Mocks in tests update to use structural key values instead of pane ID values.
-
-**Volatile marker format:** Definitive format is `@portal-active-{structural_key}` where structural key uses the standard format. Example: `@portal-active-my-project-abc:0.0`. tmux user options accept colons and dots in names.
-
-##### Testing Requirements
-
-- Fix existing test "no tmux server running skips cleanup gracefully" (`executor_test.go:537-568`) to assert `CleanStale` is **not** called when `livePanes` is empty
-- Add test for hook survival when `ListAllPanes` returns empty (post-restart, pre-resurrect scenario)
-- Add tests for structural key construction, registration, and lookup
-- Add tests for hooks with multiple panes in the same session using structural keys
-- Add test verifying graceful no-op when structural keys don't match any live panes (no-resurrect scenario)
-- Update all existing hook tests to use structural keys instead of pane IDs
-
----
-
-#### Working Notes
-
-[Optional - capture in-progress discussion if needed]
+L1:a80f3874:J7vH1w-iDM8iSOLokUR0Fg5AHihnAOPWyjOwzHIc5GVdYroDpDup_1wPO4r381r2oCb4pho
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jcgrxVR3_1B2HQnU1Ude_3xkNYVm2J7_H8HzAXRDir1BqbnP4SJq5ijDhmOFNFzRXenXg7MCEfKZ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:djbcnK4YIh5kbNU5lpS6YBOe13TTlG42cyaxir0StU2w9A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iIVb7AwAnzhxN8VDDTd3CTT0TLBDM1bO77IqiF-aBZYhOz1OSDQ5
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ONqWLFFT3waU3XIatNAZ4qTHE1gE8ny8T2Gzj0tf7CxF-VMd-iKwqQcCo3Q5u0Pi7s3b372-o-Z3_3qxbSXoCjszcQuSEwySo2NJKvRf7CiyLgS1owGprvw1cg6NZan12wyHKo1on_c8uI3bWwjJnzqLDdL8hnkiSsnVyoiu
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:byQuw7sRzceoT9oMaTUjQ1CCOrBwem5iytlR5Bq9qrkEy7kTGqHdLN_SHID-Lr0aTiZxfcUrLUepzdxgObprqEy4p2qMIB3s60tvNladOVdCIEQtixA3TECEEnemGsS8h8aKw1JB1XDW_3FK3qPN5c6YzJU-qAioI0A5CjFxkBsvDUcLqntSLJYnduH614Y477TlQxmWgEHcaAk2OZbN9t9rygfHxSEePrvs44DDDzHhCxNVovU1kMwvFqz_r8-NnUJQXP7vDMXYlxJET5I0rBPYFT5R7HKYgNZxHwcup0eyz2vMavK2JY6-3KPHpqQNL5hX0at1WlJCyJVoMUHhok-XZSypMzEfSJXYhpSR-_zG7bhlNuNHrJ6tq850UdCcqQptvtDiwUyb_6DstI2yw0GTn9z3Sm6Do5qqb2BCl0kTmkbWkdmZUSe9uB3I2uZgJbuf_HCCZrYpLxdjCUrdbWDsCBkvQ7miMdhE-2kPl1PZxGMMFjeNwtNN0c2CklJlCI8RXQdHjxWDQHovFdD1qk4tCjwCMMWUtwpwuO7GKCiYvVI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rCvNZ4aM1WhLHAv7iV2_A70yKC2J6-WlLghf6qDwtNEiWeCqKxElBlnUo5i0YJnWn79Z52EXQaNmrNM4Pq__23c3cuQaIqVfh5TFoXubWIToyMssm0zTImY6R3doV-m9-iKMVGkOJPit35xBB13tDuXJMDU6LK4gaK0X_XQiDI6ASThj4tRTfaZoGb12JT4WoNz9dghjfT_uX0VxcLmLOdrrjJbuFtPFLBLd-0eLiFUubJt2cWo2CSZuKrWCVaNIVXL3OHws8cvkYcv473AcRuoXOy01J_RNdufTw1WPwIAzssMcdxbnRIPpPPcwtzwbZSLBbMLQ_C9DFOduSZdzsQ101dF90X-j2J7AnsCkadSP7YvONlK1TXfRcMt9Fg30FxzztxUTdKGECnpE7DISBAOjbldRByTYtBqHuiL4I2fb765QdBPBvi6AgCr3HfNnr3dRnwfskUwma5LUS0k2ifLlLJR-obretTg0B6ALQ88-9fii2W_J_CbPkexTrG8LqfxI_5K9F49qH-X-iOX5xKc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:LkeplhY_8YmgMyfEDzrwxVo1GHG6lC__-DQDPcCOBCQgzqgaFCOf
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:w5WylTLWOJo3TQIgY4XmDZT1EhllFDDwsRHg3HQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oI_1bqM1UcyXy5NmgKBNaGNhoB-L_M97_QUZlscpug71N0yA4LYbGhtV8lZ7wD6j_OjoARBYGbeQDU5Foc7UJg9ihingl9jMGWTfwUzwRyiAtFXQyMmLfxHG_jDBvLXrfIZJwAYWIEr9IbWfXv4m9RQZlwH_29F9CXgo2vryY-NDstxnk2KbYwdlIcZyT7aiu444AXid4NJvo9xlDnxOKHaiKdTLP1lZL8oJvD_BBbUF1V3-T8cRr88HzA5F-3Lspx7QzghMOwj-POtfQyqHRZSf
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rIETmjf5L-1gvtibvu2ZUyzlakyUIA06l84Hz5fW8JKL4tEnGaPsGKQwO6581SF63u-ShOWPO4QKtA8ulMcOkHEtnNsFmIIvZbJpanyj94sOP_0MkR98mdB1yM3iSu_iFPHmHAJweOd4PKh-pZ5VgFZRzrSkQbusBqSIBLhC1r0zmFMlis-qKOo6MxlBoelIbL5U6-jerjfLa0nGh7ysaGtX3Ji9kAssYty22AQGH2qe9dY7wk0Ii6zR2SGPk8yqnZGbFlT2rAmeczZVDsck64SddxQhaU3g9m6_DshBouVvBeY7-LpGw366orc3p-VJd2AG_S0WyhZeodyqaWOTH9SZFGqWWFRSFgx28kSq7gpJrcAFDfus9Z3-Y3x6gZplx2MqDn-aJJlOFan1_05eECqQzKv55SYCWS7iC0U1vHI3JlSJY0jceWweDkw7EsTFJqxMjgeA0YO6Tp8UE5eYFWhx_QFPZc2avg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H2OljcZ1ffnLXBPJ_8es3w2Dg0R71qMgZpYgtfixSK7mLPE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fqbRjw2O7iVDGKIpQGMz7PSLhNhPlsWtDNW7iu1l8_Gwi7Kp2mj_HyHujMe83_y3Z3hfNzAe1GFmB76Tk_AJtTIPcdBwq1iBoxMs84plLK_-Ypx4uexZV2_4xQWawq28bkwsBmmMf0FNZu7jf6iCbtOWpogfnwPnxAd6VZBgb7wDES9CJ5cgjvvhcaU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:o1G608izzRAgongHq2nuk3LdVAPa2SJm2r1NgxO6SyqpRRHhgGU5L4ZFH2ME03RGES6PJioXgRch_0xSjhPe9-scyOdZX1v1lME9CNjmAOdVWyzlcrhdMn_EfaTML9I5-uGF2Jw9PJV6n9W4u3lMH3VXaMc_oDZEucWX65aS3gZPcryNxuOlatO7MIC_Rx0TZM9x2DOa3H1pZvFy7NN7PcVqlDfY4yd5xTok48jzcIvv6lPyLrVmWMnuR0FRwyPdsj3IU3ILGRh6KBOeb81_Ta94-HfhaVjQjFBD9KdKAsMORbxB
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:P71elfqhMiL_E3uyD6gj5qhqvcmqPuRm20HEar4Svs2j6vpIzmSksWmIvIlAuYDZWfBRUKfysTa2s5h012ltxT4dX3BE2SVAi_kqDX-mkLPs
+L1:a80f3874:FxXW9ZTP38sdjnfEiA7HcErly6OCYVqtMK8w2qnuizzNlbifXGYbk2BgAsvbTZZ9kzyQWh5Wc18UHICM48BZavDZPhpgIhX1NGTeN0r1QYyzn42j0m8
+L1:a80f3874:4J3ihUsIwnHbBjqAcJCE6xkv5awLxzVa8UmJiaFjXlWEB0CT4-INfAdW5ryCaKO3SR3YCSFQu-CRqU-OnX4Wglr4lpOyBjZa5OMOZLHYGw
+L1:a80f3874:fmlvoXVgPdm79MYLjcaiLKbrE4C6MvzL-jN13HIvIFJH5Epq1GKkk19E4HZRMb89-A56IPEGN6p6c40kgD1G9rooZK6p9lhBhdw
+L1:a80f3874:125aibEzkmv433yMjXbo5ID0nW3jAWUpEbILZG5jQxDClrTAdeI6w0nuHshg05OpTZWEyb98sz8DA0YuDuW_OL5GXvY9-KnrwQ3_3TD6nswlRwOsV6QC1a5oM4jNlgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RCXuG0gGMmFcUgcCK5Bo62tYl2hkD0dFki0JFTqHckyWCoFSLkJDguqqiO4aiM9rB5PeKjt4ef5E1qjOYmBttE8pLFUQ961MLDSV_RESh9ivIIRm8qqcehM-8aABiZHfvPJKxhDxcvD6eQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_UkKEGILwk7PDfitAy2wvJGlCLvwy9qRiUzWZZ3sBU4qxCtXnH8C6-v3F-wBRFE_-MVOkiaqrkpx4E_OspUh3QhiR8aRufos-4bCWNklU7FJBNen70Ec4dW1ZnrCpQDNXx2nahkceQji7u66mYdRR_5ab1NdQTn93F0mmYHjCCwMra2LyaODf80LQ4AHC6NMOnXF1-r2gfjVpW-pGxnjHxkEdjSxMfQx1j3LclpZWln3vBWRegsfWGws4KH9Q_x_3wK6SgLhGv1CdWxUIBxtM2ICBe6ptF4lwVW_0Sal2WnR_ItokbxFE6vmSGusvV9gwf9R7Xx_J7g1deO9LSjEeLzLIZ5v5nBqsxb4USXpDaNXs-XXaDm3GziMnnMZ1Uc37kiuFbm0O3J_q3Y7p8wOD8TscUOVhFJWleBvmu8-6vPi6ivTVPJeaw4Y04ukz1UqogsmNY0M_LW4LjCuW5T0K4APVmj4DYEQZkJTVOXW2nykYbtCqiaheCW-Hiu6sSlRWS7XtxFQrxQILb_cWw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:C4PGvZAbFqjKLUysCGm7D9y-2B6GDjdVnbeDYTjuXKWZttd47Rj0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tlbgn7vqj1u4GcACGMhlbMwkQs09FwfcxHIPVqL4hFs86gG0TJq9O81O-1pe6mwXoZ-Dant6_AJjSvuo7ii-H8zRARwqC5vWm5BamL8o8DxdD7vD29TlJsClkIlT9EwNcCZkMxt2zd9QCQETBOCkj6BAM6-EGGtSH9ZeAxUlqt-fjajQZk7phsRArRk3qntxVFvhtIjLr1eJDLjBgm_HBg7Brb0XEl4EoorZw5XHbTgHIag7NW19n7s0PPy7GP71_FgybYEq6e3WlFRtOE16hnonCKUu7A6Kn0HWxWEIl7E1e2TGuufQv1IC6y4hk27m9i645OEQ5qV5dTHCQiOg2RYWsKloqQ8l258Ua35n9RdioTc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:O-zTuJswLSxZ9EHEpnbKsSQ3a9zAwHgpZd2reioefVKk8jd0nXk8m_QJeH1sBkDWjKbRMtM1_TEUVUvt4j37M_dh
+L1:a80f3874:nixrOsu2ZT1BJLX7_Qi3lPEPqh3LlQq7C5p0ulOFfysEtbHKng1YntvJzXCRm3bb2MY6Dfve6Xp_X1w3_yK5vt_Knz3jR2GOiy6VxD36KLWQsU33Zg
+L1:a80f3874:7-VsCBpyW4YghtqgTsznBe3rw3q1uFBSKLn1GqLIZjkivcd4VKM0Lo7c3ORQKeJQ7FBHI89iSmP8cnAOkWZCP6EKyV49YedwW_egmNMkajSrARUFbqlxwi06BSoMmtC2u190Au453a-oMwWhAChWlmDGeLqngNimOp4MQtxibosJg8YOaAKWtJvZhrHF5Ix6tUFDgcIwv2eqoB_QUekJ32yvYWt4KG1OYtwNxqTPWKFskIDxwMfv1c8kLOjH8nYdfpWM_vpuRp5-ugr8cU29Rus71gKjqT_HB_VLbTk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:D8h3MVUIC_wH5x032Er__jNlATwtDykLNpI-wx7YHHra4NTTB4gvIZLY7QfZw8AuomJfTka4nTjnctP94GudaL4EPLblqQvNrAKE0MutKaVv2chHvougm2b69WXKQaSnsrVC6dZcU96MWeizXxLLtwpJhHVM9qcpkOy9GTZMYzgWvyhGF7dnLPC487PDRl4yuuZQr8ZbmhZEQxqbN_ETJWqN5iFaRgELS4zZJEfMGvBHIMfPey73TezOOj1vDkF1ssEEi1KyFBoRsT3WjX450c2E5wvQ9p0SyeZ7c0k83XvzSewK5CQ3cUBe
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0IXnGAPljUUMaj5SNF39qp6696Bzd2ftn5fSSagPxkxP309mI2WNDQJfBIog57HZ_ER1_dDfTS8WFZiC3JyX-Ycw10ry3cpplew_XZ4aa3ezaRulAX86yJ2_7efJEHz_viY5t_pc5CT954kvqZ6O2F0F2AFaamBUHPOD8fXGPdvruLhYMpBEZyvwPZxq_XKIDBE-uOZbpAVGiVN4Kcb4eU481QOXfBu8Y_2XeQGiRQdWPW-eaDFg7PZH27Sm2xc2b84CQrJJGCBGFg3UJon_w2E2Bp_pRzKS1mX80UGGniF0Iwp967Q34U3HSTwhklM8G0Jaxo__4o7ttwef2lJdkIJYGZGXhV525vM-08nMhIiDSH3j1El-iKyH37tslBOKgMRVtQhQPjXVzAV6S_lqJw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uMkKY-JYgJLN3M1Cd2iQwwxFu57a74Txrm4lOWFsM2B3Am-O9dnmUWDgFp7hcGJGi4vVjYlWL03kYYgiX6WwJATlFb_pa5ahKVm5kvfFCQ4-Ji-_PvyZWNEwynCUuKG2G-_hpUN3VqGtzKUT_gSS-uknwyUxbZ-KVKprwC8HPdcw_ANWG6SpT27F7wzSP1oDVQTIKzLXgleJGazRcfrJPJV2hCRiZ3i9ExACE8k570tGTX7BDNcZfkn6w-9K8ACZfOZdZr1-Fs-Hh6WRxXEqXHoYKT0p8WxSgyI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fHVfnwQfIM6wNi6Y1xKS3lGyBEyZ7va4wR3HxHunDQLYxqLl1eGfWNnLIL0CRNjZLZKJdFyfpOZLBXMLKGpLyYxtYBYNFpFoNERICLYu7scTFZFiRSSTbzy7IykmgIymhRF-XomQy8zt91ZuD1bzR-qtWTpympj1snowW1l4zltYLyJXimUXQLd4INBIP_3OQS1auUuzgwi0vPiUIhbYAXGo1esT-PndWjCgASrZ-aL0mkJSJXV4oTmdHeaxZcRqZEXnMIDkTNIJHjm87XmqfBmzt2kq5oHc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Tw7vwN3rpluprHUmgcn9K00TzqInN_fiHfqbhNplwJ_2utDLo4GpeugVX4sYzWrM8SqImX_F0-MFWWggSQrglGW1VPmpMJFoZQtlWFKCfBA8gpwNq1QDQ0JAI2eQl8-d9iO3kU5xSJubljUuPFbonP5JHIlZ0cfiC9paFv1faLbp6W20Q_xa2DetyAhtXjnrfn0gImIn-N1wVv5_H_Z-_IQKEpWQBjoznCaZVj6sKXAVGItFVLBbSSo7-Sn_lW8K9qzoYliKM_OoAhKYlUbYt6IBhZtrtIG1vpX8BwNurm65IcpZ2Fdmxnz7-P3mvcKuCpnM1sZBWTtrbIREMJu0cWM1sRrXjVhFcqz-Su9Cv9C0Fi9lR1sOSrLqdmbPPE0agsREiwzZsK9JMPQL20xjYVxR3eF3Zw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:i8OFQ_CbL7oJEVIGcUDCUp4HLTgFqkMQ_RqK9DA1JfLYQM2QfMB3jWy-SdHi9NMAaDdyojFA6VujBl1nR6grC3c5hChHv7beZj3Odu9YJN_l2PyZiueX0GNIU9RA35psV7eqK1dcekQwx1Y5JY-xxoLPbW4wII7acdocnUq3iwt_cFsJbu_Aw0c_
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WJspGbKJHI0cvSP7Km5f8p_NodzLUlswJ4_12ppZoHXpiEOziJhklazBBuJ-
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:f4OaDzfV-ont-nvWCOZzV-0orLfRg4BRdjGvpL7aMyohnVcSb8WmVY58iB0_qFC5aWPq5d-BAOL5xLghqT9AotdkAqPBL5kJf0Qp3Ld-Gy8l1phQe8u4O1NlFFKD5aq4JuP7iG7LAGKLGbOiyz5oAF02Cf8kZCuPhc3HaHqQl-QwdFJB_KXBZGUL8zUZehvMM_5qBLMV2XS9E0zPQ2T1dppLwQ48zO0oVfP6jo9YiQte2Jo3WpuMKfgqzFXSjT7vlkEzQWPOMn8z2TZRyIGlAPn5MNiOOfWFOfaNJCXt1LAcQX7thJhYneqdhAe9uBZFVspKHfujNxWcXzO5njCsBtp7G8zUN1jrFx99h1d-Wi2GPIPmOIa2o6HCH_zhyOaKztCwvQ6_QbnCLzJqJYoumBvzMDYvjq7-6BeD-d4eBcC0b6Lj
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FFPrn2fKLmQq73xkJK2CdPHEILjEkuwpL0I6Se8MKzeCG-qXEpNmGHFptjCRBlwbMjGb-WprHzC9E9B9CGIkAbQEoM0TzhmVx0CPdT4I_P5bs1k1XevRPyrvGVJC7PTnrXphAf4gQ1PCwcu2kpL67W572t1lX0VKBaIYtVprlvxqR2UW6MF7mlYgyIfkEhuscsPJqCeP81A__Db9cns5OhymMP-oG-EmR23LcZsJFOXDe-GirTYtfNC9KgZ-8QUv0VCBIzlqmLinHs9Inh80jNKgtw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Q_LzC9NIdt8NqB3QRgKS_ZobdTProQOg94sveknqYAsetmq-0t7nIjDmdeORc8LTbc2ivxJiLI10xastDd-yNOu4J7fi3_CTF-atMhsDcupL7toVpXevuWT-ZVxuBwq0gk_HeCHk596hnG3FQvV-5tN0d-45uU1FcyNJZ33bap4b0kAVgcxtnQr_MhbZ7APX8wDdlnQCTWiRcUs8sBOBCLyfVey1OqAko7tIKsV1Au5CrSxLDjB429xyHDAzOuHcGgnigNbyBh9iIgyFo9NRD3VWro_8nEbw_Gyc4y-sHkbh6hlAyqfTj57Mg3kV2WR9_W7vfA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IV1MrbSx_i1RH47KAvumd9CnW3GIIynSbkuXNGiZuMl6mJHTfVB908vQnud8Gm39sDPumn5OXt-WM53w5VLNcOacq03ZXfgK7M_LuiqYhJ8T8kaABVJmL0N1XlgV1jpJhTeXafNjlgImljLHq43G6YtmS3WvyUUyinvvO4CxR9rSBgD8g2ZWF-b-Y5oO6XdVXJ5TV-ps3pmJa-oWr-HkL0JgBJ38Knujvha4KyvGMLb1eH_BV_pcgVk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pbANv0538N721sVWUdR_PsLSaswKr4kwJVsUqfeIlEqGOEWW2s4CslSh6fSGFcu2uwB-j3c5AcD-axpqOxIA_Tw7iaDYSIDaubyFeSmYlb7uzltFuTIeLrK54kI97n6QYL2A8JxH3ZGvjinxpxV-ewqM_7WwGoraqQuzVXDJ3pkfLiuVIpMj-NCXqdLqDRhleWJ3UQG3euZJkucFXEjY7uCp8KBB3wYVzxtqKQ61D55aFKQl0OP50oq3txNPUrcMiZWeByHH7hqEBIvEDTBknFlaRGyI8Tu-tfjjV-lYy9yhn0ZaAg-n0Z9DmdJD4LdbfVGNt7uqg4LdWT-46FQjomV5-L0hNy5oyXiRc-RCGfbpd4F1_04daMraVTEWNZnw4AsUdiqzDjtuP5U7Y1rI7icM50w_7mKrNK1_0Oyrj7hXkk3DfUVyFLxfJsrDMX2CoPAZS36L0UuM3qfMQSWtO_BwRcwdbnQZtSWnhgSz9pCzHMZczi0G6iSUydk0_IYtHFulvjKTNaQSxYj1gA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:izEWfLljV5gmbNsLAK02L3xPvqD0SVIZKimraTcYXZT2aUV4LBY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BonNWzWAMZX1obTjj0TouVzd2B3qiw19Y39F3E1BgvogDRNVQe-mcxQUHHswxZWS-2evebEJseGZrdj8UsHrQd_9FLXLVQRgTF5_E7kUrVkkANvtyV_v6Mwzydbmumk8Hg1CtxyXRT53iOH-N7Vwp99lXWhzs6TwcoNl-_xTbSHf2XqGcnvnaOAS-g0rulVksuHfgjAFDFN_gOkXix-U_jaUCa8QUwtMCbv5iwK49RRcwwRn-4O8oeW7KWdhVDuNor2SrBuE2hnoUqpip2h28s4Rgfto6gGoo-_fHFKaQcW-0PyLCnVDUi1mw354tLxrXQbV-Y_yggIdA8wrD6RbpGLv-fJKw-YJtt2cQGO7x8tGp45lWxfdCBt7Q9h-P1yd0JB83aeW4fYP8-5o6p5NrLtUcmkKE-W1bj0BoYpy-Uw1Th8ANFjV
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Dl_kztW5IduVIhBDa8vZL5xG_9iOmaZYxWdT8nLX09cxuiJSATQIakhxUpGW2JOSll5c9PAGhqf7TgJtBlksZpF_3_6EL4tJ5xeKzdlZZl7Z9v4CjE0awW_XUmyKeakD3zOTHk3t6M3bknTi_LwOkQF0QsJmhAlJFYRWJaCLczpZ5CablXtbAhn6k4_bqF78Vu4eAtsCzLi-NtzjF5QA7QPOML8zq2wQNNhePvBkGtJGoJZnw8-P3v5IWKl85NeGK-kDP2VuVBk0J11fWGtfL-gdwu9JsVql7CoXfqysaAtMFWkgYSUQt2Fzbp8aWOYGW6BBw4NURKmXnjw54UJbnjcNrBsPTk_ZwLg0BTI80b6ct2vHLjcUNXrOLNDsflmTmhf3LBRvDHQj2UF1NlcwVoCXP3ZJscv7dBp-bHJytI5d1cUdkO62NqrUPSExgYuJ5PrXXAgT4_ys1bltSLNo68g508zcSqKe-KGkT3Ps2x1rqcTJoo-oAFBFERQ1EQY4aHDEkTvEXoptlpyXOgDylTL2dUA1YKk2Bm1ZUAUu30AIWVWYWbpFTpQHKkKd3iikm54y0pKbXll_U51yG9pUlktB_Nq-SkedGqpGim1eUa1Wqgr9LjCdcIIoLzhsGBfnxGtKPmMA_h6n5LztMkRA7wLYpRF5Yj7rE6ZEbReY3naKb7EzyZYYvCqjrbEyYuS5vhtOH4InIm6dyvIUutTLzZJQELQJgIuGjrfhxXODAUp7k53yGPofo09qoeC2yUXkf3oOz4mufYTHRnLYrFojC625Ma-hvzL-TbPbdD1CtvFPBZMS
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eOwe1m66w_kM_59EG7s3L6caWquiRjwqF7FOFYJcIBtwvMA3X52W5v3ovOPa8S8rsxRGWUxxrPSAPdOcv4KwvFCbjQzknRJTxqf7SdysLh5Wl3a4GzYITU27lFwiYp3bFhqj-xfiiFc5cGD05NN_4fiHAxlaS9ydyfpBw5GSpV9gcIw-XjcCHWyTeHTQt4g_MaH2BfZkiyRooCbZJRTDPtilBXyq94yONvZGUvN3BoiT8Bav-xyZn3XW-HNoHwlxM_YGddEaOfWIpUtRiVcYupnt7fVRfve7SMDkF6CrvvfsQAHFr_V83kX9YljEqrItKvVO7Ep37pWYDsIT7fMiP-_vtJr9DSh4Shrodk4mdjIc2gDhwag
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nINzdzh-SLJOmZ507WR3W9Gr9z_UCymNLJQa5qdvEzPZu75DEOx0mU4z3ZDKLkeGkMhbYVeEFu3FVn998y15Bxe1iz2zbf58GyvYk6eoFDm74kQU4htijErpfsRTAUdhM7Ey4wPNc7fljNuLRNiErKgX0ZFaVNo_tnnHHbIy3zl3BEBg01fkXlUrBqUNRkOsIXd_FfPiAhq3Z-toQy0CAGiuLELwDXw4DplrAhaPVMgNYJLZFVN2E6534pppmk8yReSN4-2OFcOLzcKYGRx5n1O7FYhSD3giWp8EmZ_nHub0ao-Sgfar-qdXgcTqSUDCOQxqZBXrS2V7h25ArgmUalkjcofLq9MHgj0UhuePQOZn1v7bosO6PKwTWnTCg1AGVjGH04n6xVW-EhtVbypeio6RLWGoiI1OKXHn0mfWZeon7FO6dQv5CsNfaW0EygSq_2pF5LgOfBXfNAm9GWMCej1uLjm6uhJsSObPF-t7eR8xKORLNT8pSpb6QEcElbM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_MwTwX1jLdP2KxvDQXColXhXrnxr_a8VU3z3iqLJPsMYVJLRAZU6ONhi4DrPx52KJeD0TIznSHDk7j6zIohV7nrkDbZ1wmpHCT7GDh1iWrbbQOiYcedDncqWlhWzD9wd_Cm3CMHM4osvUxYZ7wbxL0Ihuy--9K2krqkV7MxMNmmH3GU4UziozAUImRMOU58Bw-FUHaWiwKaVrKac04GnnjE6er9IX4hhmPJKfcPjve6o5QdtRzkeyIpeAhNXvfy3--Oz8CR1UISXXWLRkFhphywIUfI1-LMf4n0mzmpGoxXNI6M8zc-C8982BtOetGiJlAU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dw0jbsjgKsKJguj-lIjt09ZGDsBWw_wWDua6CTsGiqt6NbyOS7jcJbyN
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NDzBCZakpR6bwhSXuuRxkLH4tGdXGJ_sNBNU2lemOTfwR9_A1geYvGRjipEGyAQk1a1ettmzTmJw5bacWabfVRyJVknTJpkjlxsVjv8lo6wJWwdQZtf-AMP26po2tzHU5xix36nzAQg47IdkC48bCQTvNrmFgQsL2c0yP_oovTchVF30M0wOVyzgSrRE4vhpx2J89-gD7hz9jmjmzYtcIKzBDppEQYs3nq-G0iyEMbfctfLl5g
+L1:a80f3874:9Pw2x0dOqcpvaVHeT6MndgDQiuamaMDkwGOsorM_lUR4x5RGTiVI0riuCzFvDGKCB2OEAh_r1rsnLGm3v1Nronyucdfd-cavVihFjcXULbCByHgpTA4khy1Tuft9boaFKsP9ZMPa4uT5W5_hTD7nESqUHBui
+L1:a80f3874:ZghQitOUhoMNJgSf42Xr4GCbMJERE4QgcVomMXN3NBZ814V3KJQ4bVYZZa83We-45uD6bVvtp34rHkOYAIWtFV_YnDjN1RZBTPDyQKGCYU37EjcR_w
+L1:a80f3874:ThBeWtw3tHF6-0uN3pDUZkSQDU799vlwbJS8Ij3T1Ga3LbafxBoCtgOA-8hqL0TIkmxAdysMd4ZeejICidLBRCm-oPltJMu88ysgUu-wPEf-fpp4ind65ASUqdjIlYeRXHXH
+L1:a80f3874:ILCfWaweqE1ecGacqTtsnECu8AtfE3YeKYdhNqajW0Xuhz5BbT5ZWBOAJ1KHAxkbWm-ylZIfoA2_9gYsCEsxS1zmJICk24qfQIm3Q0lYRdG1lsYKzy3BjMjcqE82YMo8Vm9V-uqVyQPfFKZbzUyWp1RXXvGt1Er75KJI
+L1:a80f3874:sxIcscOXwWv3xjq5GP8A5h-XotN3rtS647ubWppIL5FPVSHXOkUYm2dSreWLhALFf6s9hukl25FvfgC9ACEa9FENkS0xwtQis6ahMv7bfRV-L57gqg8GdZQCxA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5C-Q9tdXhBlXA_slgpWmYtcVyNyaRBn3RUYEvChSUwt_Ig
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_puf1c4Huz_N_VwbKQdPe4KOJ9mZ1pkR0mC8g-k3U8-l2Hnn1x1gRUOZrx48RVN1MYWrfv6KPIUabcZMhSPgihsof8wr

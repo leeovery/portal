@@ -1,7 +1,7 @@
-# Skip instead of WARN on fast capture-pane host in mid-tick SIGHUP test
-
-In `cmd/state_daemon_integration_test.go`, `TestDaemon_MidTickSIGHUP_ExitsWithinBoundedWindow` measures one pane's `capture-pane` wall time and derives `anchorThreshold = max(2s, 2 × singlePaneWallTime)`. When the aggregate per-tick wall time is below 2s on a fast host, the test currently emits a `t.Logf` warning (around line 252) and proceeds.
-
-Proceeding in that state means the test passes trivially without exercising the load-bearing "tick spans the kill barrier" scenario — defeating the purpose of the integration test. Swap the warning for `t.Skip(...)` so the test explicitly skips when the fixture cannot exercise the cancellation path, rather than silently degrading to a no-op pass.
-
-Source: review of saver-kill-respawn-loop-leaks-daemons (Task 2-5 non-blocking note #12).
+L1:a80f3874:Vi6dBwFQyaywPlAFtE8_l023gnuJiFquQ35jGRwsU2-14ahRbP6_TqSpvZrWmUBk76t-Pf8REnlKLJNyHZMMnDdOu4ev1LAzHtE5gIOlyLdkf0013pQW_g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:j-lfiDE0JrpqIM-jhRnutIfhwpeubrgrwUpNct7fKObckiSK3-wG8jgBYOU7ZC5D_GV0zi6qY7V3n4YAJSqJT4N0K8FKh1fJ5EZjwfh6FjqOjHHfDZiUyS5AZytgrs6jJ71BDrkMcrrxSlFznf7VXcNi74s6-G-vEbCkVijtp4UEqWlIVMdI5BgcZQSVtQrmiOyaBwxlQzcBiCiD24ATA5DqvIZ2lh4qym4KC6vjIedWMzcOv_U27fQUSHWQeNT1y3ux3UrJAz6hWERYn3MMXfpEStEXQqQGk3xkGWC0il0bZnTaSUj5gUcj1zahpXBsNHx91ILgkBokeh3Sl4af7bB7a3UJ2p0cXUr3gOG0ykM9UQy54gFTp41G6ytJyvqP2GUmBLYJH3DQkRo_1vUjRW-d6WUaxXw20Lk-WpczAk3b3ZvcJBOf5cpdFE49MoWrMUmKBBHRYy0Q9C0St6zssxmFtcfhLca5Wb6r
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5c5KRrCdW7C1nfDge03XJRXHqutz6JjsX_XSX9qMDT1MPtYUs5pF6vLKfZmhDhRFZoHcCTW2j_Vju7vpDcdl5J7VCYJEDcswo0shg04RwvXBl6hV9r1RH1thMu5UGY3tyuAmrJULo-nouz6fQdU6fSqZW-t4fmJf6WmynfvnCBj34wsrO2lXAnAu-fFWMC_zDXf6QxxIrr5-QsbXcqsLCgeX_wiOvbop2VPz-ihQqsyfkBOkIJhbSJF7dMMe_asKRVkVQABL3n16zVs8Typ9keJtCEXdmpd0JdgTA49WY6SpGk5IvrN936pJaPWd8GFe6TuU2WQkf7ghcB4ewLZqS6Zzd6-2BLi68KY1X_Vr5dbsm4ZB6be1reAzSYsvPIMFa8s6hq9GedrOqZuwv36p6ATDGuBt-hCWzrA4HnHjqDPPXqsihxPfkOG36CFwN0rWgL5kb2vEk9DlTP6AVw2Li5WvHVuKsx9GKvxIi74d
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:y4lSWlM6FZTgT4P5aVmfVJ_Aqt_botdRXQDV-jIxRTudeWKU0MPtBtqDgLSaM-8FIt9gAqyGebpEqEYMfZPSuEFHTgfavthjiLvEeYTMeXNerfgwtKgpYYdyU0pGzrRlmQutlabv3co-

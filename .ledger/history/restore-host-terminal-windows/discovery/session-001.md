@@ -1,46 +1,46 @@
-## Discovery Session 001
-
-Date: 2026-06-29
-Work unit: restore-host-terminal-windows
-
-### Description (as of session)
-
-Portal restores the host-local terminal layer after reboot: track which terminal windows were attached to which sessions on this machine, then re-spawn and re-attach them on demand. macOS Spaces placement is out of scope.
-
-### Seed
-
-(none)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Origin: the user's machine crashed with ~32 Claude sessions running under Portal/tmux. On reboot, Portal's resurrection layer worked well — the loading screen showed sessions resuming and ~28 of 32 reattached and resumed their Claude sessions correctly. A small number (~4) did not resume, suspected to be old sessions or a gap in the hook/Portal logic.
-
-The limitation that motivates this work: resurrection restores the tmux/server layer, but not the **host-local terminal layer**. The user works across ~14 macOS Spaces, one project zone per Space, each window holding a few sessions. After reboot they had to manually rebuild every window — open Ghostty, Cmd+N, drag to the right Space, press X, navigate to the project, preview to confirm, attach — roughly an hour to rebuild working state.
-
-The shaped intent: Portal tracks what was actually attached **on this host** when it last ran (distinct from tmux-level attachment, which a mobile or other client could also hold), then on demand re-spawns those terminal windows and re-attaches them to their sessions, so the user doesn't rebuild windows by hand.
-
-Scope boundary: the user explicitly chose to bite this off in chunks — "reopen the windows" is its own job. The macOS Spaces placement (dropping each reopened window back onto its original Space) is deferred as a separate, very Mac-specific follow-up and is out of scope here.
-
-Feasibility is genuinely uncertain ("I have no idea if it's possible") — both for distinguishing host-vs-other-client attachment and for programmatically spawning + attaching terminal windows — which is expected to pull the first phase toward research.
-
-Two tangential items surfaced for the inbox rather than scope creep: the macOS Spaces placement follow-up, and the ~4 sessions that didn't resume on reboot.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to research.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QHXYx-yoYz7i-qE_70PZQfObYIOCYkOsA35HHQ6-3I0
+L1:a80f3874:B5keApLjjI8gftNKaE_4wXEjn5FGnJ7C5PtgWF7ptWo0o8GAQ4snWabGyZqhiGD8UowxEGkpb3U
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zVhoa7A1drm-34eiRNbSW1xd9L6ojo_F_E46qLTtZQBkiI2ZJJxC4OUHmGMTPcpMMZSkV_vyy6ePBUm3eQGUnd63wRJOmkp71sOA4evfDod5wqqinMTXHBzdhXqmP5EkC4xzOwtg6oqTyZ3pH-erJZkE0pnmDJ5YtXAeGN34iTkZy8CTHHSDBVvFZ1jcYNcXtVe4vLxVtpWWN59Ojgk2VslqeUOnyMHrRuZ-7NGLaZ1TJt5gvX_f2d2ymYRfwLx5kBO2xP127klLL-pnJ5G5wBHmrt_47cfKJaKmr4pJEfGlAAEKV1oV4kPPCp16
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:k5U762StxtSk9PBpjPSfEmOOQ46Au2tneSjCoJsDXdnGx_bY5rtMUDHDIwYhrtqksRdvHtd16297vtbcjVot9D9nPYr2smk9_JhKsrfFPIuiTMjfFFrJeLINDMXxZ10xqHL23pEZXM_RrcdYOmBKZlm6vzj1XweuF69YoZtsIw5MPTpJWIgWQFNUF5adJKiOs8E6zBiuheKVbwxsjVMP-HzgJfAF3wTrNQzG-fuJen1It_89qnznj_xb-U44fcSK0ft6eveUnIpNGtgC8AinOCNdI822abKbtycJXzZPkMsRzPI9N1IY7CZWFno7wNCm_Tq3eYxyL5_FACUJ5Yvkfh9iABqxciSCTD1byjhU-bV9rDDbOkLnTGgqCTYCL44QC-JpjwkcWuHqhA9-N5i1EnX7TsNc1o9ChYx_OGuZovd0wBPpb851N0L6zJSGl7oGfS1zH7jt7FtMpmGWj-8zjc3Cya_dXpKrgJq9jvD1EcCXIV4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9CW0KAtJwQzro6KG9lT2wdERJuM-WNFaQYudeDV2Z3BJq6c9aYtIdflfPSdJ4hwxdQIES0XTfTn2kppjsFHN153txhEYSG-wMIcCKfmdtmzPBpXQqHjhUiTNRcPkJeIPHvPNq9Z7gM_wDbbMpS274YhJlp9IUD4Quz4EKXql2QrWxc7k46YFbD5Kq7iygFyefqlgaKtGzu5nQyH08nMB1XuGmkxcYwGip7xL2RXGj82kA-1ofiu7Sbom8n_P4UlNtoU-jEjyaI8OCsYMfMaY7Aa4wjsTS2w5qUI6YYB-m9FTlX4hyIIXlPRIobkNk0IKjSn0rU5Cm-IzhT3eAJ6sfvlkM0zUl1GLEx-saoCDo0T02XqPo5fdcXmni0q_8ik1UOHxoBLzkiVbgJFIxIfVllZaj9tYuh1_LMm_Fux_cvyQZvNXFI2jIJtrZTivRSa0CyPzZYIc2-4Cwb5NBjxEilQqtqN_rA8KsiqUGzXz2w5wL_ik964j8jC933O6JylxNOLhgQSKMbwyyHPkmCW_l9fQJzdk6exnni3aTSAjfBbXNPW5t1B__H7tUU7xF6ZvN6WHJs4hpGkod_1Jit2eEzswxuT0qCtkqfVmCg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5N4vG6TLN8qC4qpqKMkFYjXUcXY2-JVxjsydFHcYkHEp1HuY_izJYYgoeuthKVj6CuWtoNrgjgc-hNs_VP5KAccd-FqD_fcgMkWbFmkrpfMTulYerVSA5Rton9fM8gQ1RciKND2lOr-nqO-xc0NyIEDCIvX2Sy011s5gtSxvczyvKAEfWaUwJVXbMIf6hOtHkGDoJaZ0dyQNRE6B4pQXIK_1NnqlKroZns_IMQKVVEDDoMCbhGXL9KgedKuUksYQdX-fRmSw7KxAt9rMZaRKaAblkUvdke3G8PpEHh4Uyq9GzKuiK4C2CJHVCAFdibHI81UF1d_Z2t4a1td2OjQyKXgq3sJyhDttVOphEPbk8u4tYGF-wZYKnuQepoHCnDYUmvN_eHHHRxRk1fsK79RZ4IaAwAj54ToBwEUwlLPSqvjSVQhy2Aaj3jY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1jXPzbOoFyO9mhJlZkk9cUjriUo9pl-Fm0QV7TC3o65M_6DvKtV9t3DmF3R7hduSIqB3qxgKPfCnQ8li8SXwlaID7fbz5byno9SBY_OYoFAcwA18r28mUxIKILAhWu42ZpzBPiivQonKe5PdC3i5StzwOrIEi5ticLzJfCE17TFFJ8cx9IkKTQWzXS-_VjXkK5mNOMf4-0YjqP_4V_QigdZ39Rc0y5JAZxq7C11ro1ukql-zhZh9L1VuNC_Y0SsSymSL84O568Je2bJOQc1OUwXz7j9rpaVEyffnFKhYZs-xxVlVelPS7Ikli5Mvp1AU93u8xO5WLs54mNQ5Yr6T3rpf7FQ4VYpehcRCF7GT52MRwWAqZnq_F8-mcVy_nL95g1pLF9Ne
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wBYZkCuLENOxcaPRkHKWVvbcGxqG75vmpZvuXZIx35NrTY1mvRjGKwOUTsbil8Qyj-e6wQdDnW9XJWGayRAI8QwM4XJotstSOsDhcXogfB-UgI8Dmd51ZqEEgGx40TMieLdkFdyoRpTRbHPWMjKdh3dQ8WL6AA4LxzLF-G2SmnUGdt8C9iIbf3_-22Un-AHqFQxtEDnqk0HTOcRctK4eiex0GjIhYTSJhG-MUqsIOYdA6lmH3zaNlKJJrqwrABWqNBXofyGN77HHWhHKddVc5zMv5TQV5BeWv9ISfDwINnlSfq_2gDKvw6-L9uQeCpXEHJ-IW_T5pRbv_HwLOL8hRY32Z50B0cWZCi0cu3rMdnw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:i4d6HZbnN9938uYWek0b-kXALMO0XC-G7aSYcUB6kHV5fPuUGxubmXd3u8E1_MBE49f09a5fdm0VmTLEksDxAdlVICG8FGHcgxDN6UToGjq5smbdsRN1ysN26BEHBw010gbdwt9yWhJGGtJKO9Ua6oXwZdtD6mX7WX06zCWTUvYGe8imwygXe2e9kbowOHQUZXqOHyLluLQu0gRhu3iL9ct9JCNaGgNw68upKg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:PCq7tn6LGCQxd7JCR7A1J7f4aKEgtUFzzHgIFAvMvddO9I4

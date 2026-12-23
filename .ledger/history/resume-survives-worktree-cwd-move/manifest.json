@@ -1,23 +1,23 @@
-{
-  "name": "resume-survives-worktree-cwd-move",
-  "work_type": "feature",
-  "status": "cancelled",
-  "created": "2026-06-05",
-  "description": "Make Portal's Claude-resume hooks survive a session whose working directory has moved (e.g. into a git worktree) since the Claude session was created",
-  "phases": {
-    "discussion": {
-      "items": {
-        "resume-survives-worktree-cwd-move": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-06-05-resume-survives-worktree-cwd-move.md",
-      "source": "inbox:idea",
-      "seeded_at": "2026-06-05T16:13:01Z"
-    }
-  ]
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:vxVYDsK0lLbPgswJ9cfalCnIyCzmtJguNjuMxndC1ENMBVF8KOSARku54fcvEzFPd-qTN3BRQmC2oEZ7elc
+L1:a80f3874:r9jlCGXiEfu8JwSpWKOYdBSG8QM0M7Z5W8EzkFMoxGMBibPRFUeIs3o
+L1:a80f3874:6lRoVmVI2ScciDsyNkPmDoE8yJIrH7Qjci5sbLozyKoM0GlTEgrK9w
+L1:a80f3874:S-9QAqKgjMfHZiNsm2vK6KJ9lIFdWKsVjeg4cgH8mH0zYkNJk-sHO9bn
+L1:a80f3874:BISZM5nwP-b6T1uQ5ZXmYl4q6CzgkWB3sMNKmL_T62cwMm0RGGv7B02oGpPJCY9CaIftmYQ8fZdYbiBoljlZo_DWwBAntbEbe-nTROhc0cK23D8ZUGtV-CGUH3Q9MYKYJ2U5ZGYXWfyCxlOBCYeZ93NSP_L7Q3rWonPChczBeD5yRKhN8ITOePbF5oG_ggwKbPEQgo0gvls7B6Ies9DPKFE_WP8VaZNQoMIuxKReuBBKhyEn1HxxtoU
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:OZqxQxiXFFs0_Oz8sBmJzzXMREc35OY9NlqKSOivap2uT38
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:K7XAUx_QpscPdN98jGheetMhDM7GiP5bA2OoyBsGeh1_Veh2remlIVHyvCpBRM83cfyGyfhTAaXCTFCsSp8
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:wWFVHHq9PglFuktSzfv-PizlbJ0g1WXRcJR02zGrSl7bb6peyAf3uSpVvLNiDt_ICqkxC76SOzFSttwuSJmXMRjdusAM9zoRXxx5ekm8EWTgN3J1BHA
+L1:a80f3874:mxSkcBSV1PUSvJMrG4yCaoWavc2wb1_i_UYwwH5PsFnnE1B7BvkPOIwsWR6x
+L1:a80f3874:MTVPUKwiyvshCCpnhhaBS7nsiMWmFGSqvo5WQuR8tQKMlQz9xRE79I3gBpSZ3yilfreVg9XaI3ZK
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:NvHB2CKPWLskL6X3yOYQGB2bGQ
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

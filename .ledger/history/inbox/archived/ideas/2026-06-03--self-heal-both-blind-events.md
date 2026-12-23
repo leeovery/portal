@@ -1,16 +1,16 @@
-# Parameterise the self-heal real-tmux test over both blind events
-
-`TestRegisterPortalHooks_SelfHealsKDeepStackLeavingUserHookIntact`
-(`internal/tmux/hooks_register_realtmux_test.go`) exercises K-deep stack
-collapse only on `pane-focus-out`. `window-layout-changed` — the other event
-the global read is blind to — has its depth-collapse covered only indirectly
-(by `TestRegisterPortalHooks_NoGrowthAcrossBootstraps`, which asserts depth-1
-no-growth across N runs, not collapse of a pre-seeded K-deep stack).
-
-Optionally parameterise the self-heal test over both blind events for symmetry,
-so a K-deep stack on `window-layout-changed` is directly proven to collapse to
-one with a co-resident user hook intact. Not required by any acceptance
-criterion — the convergence loop is event-independent — but it would remove the
-asymmetry in the regression coverage.
-
-Source: review of state-notify-cascade-on-binary-upgrade/state-notify-cascade-on-binary-upgrade (recommendation #3)
+L1:a80f3874:eO270qYdY75tqpXT_jkIg3Ibo3eHc3F_cLcGtyOBCLkthB2eOaB2gou1e_nl6Q5vHCHvcwStDRFkkMM3D7sdilVn7KZBbUi_-XdVezjKRIVtNg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OkoKyPO3O7OyUeIJ0SSFGpOBi35EwnTMXbMsaH7QffCYUGbr_zkLTmY66xelIa0dqmFC7mNtY69dHNEeIbUUqEbFKB2SIUzUkP0tHFIIollpyA
+L1:a80f3874:Wq-Kpt72eL35mnLmHQ1WkHXSDF_jQtkB6-eI1Cy6sfZHFMyGt3l6Ufz33Cp-WAYfxXnmBs_XM0wbNB32FOK0IYYcdmRN8HIzk4ObG6QhXupLnwfhY4cgZA
+L1:a80f3874:XLQk-AMTnGilCxNHsFrXFEtzvqWQJSKpHlgwWvBcNsZM3L87UqxaUq-cMm46z63DElYzqqQ4vJqKBrjc2K5homN5LxqxMiI7zabWKLYLe6zfZXN5t-3An25AhsnGyg
+L1:a80f3874:X00qqP0Zw6b8Rsc99tGC1ushmStAMf51s7scCGmWCg5TtsmkX7c48A5AiBBK3yd7lVkkr0R5w4T2iAjsJsw875MxbRoz36NwD1rKSl5VsLeLeTuXjtbzUlr0LQD2iQ
+L1:a80f3874:g8nJZDJ6t7iOSJIQcTiwBzSOMS7PFzgAxOrmAvbHviP2qJ5p9L0CFmy6OMhqBnYQ9JfrdlVVPv7ZHGLU1oXpaigWMDWE4tla5hQj3AiuAC8z4A9234c-0y0JvPZP
+L1:a80f3874:ZX09faAv0XsMK91N2akE3yOatvGZFYSxGSilmJkEPInmqDVP8Ql7hmPUKm169FyzQAaiCIILpwyo47RZssP4qWKDjoaNHzbkjZ46k4IiqFLQl-07
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vdHG88JuxNYqwFXOYL0bbjjl4Jn7sQvp_rc2dlTxj_MT38L8w_rkL2dq2NE3RK_Tfq8GvWsKkYMBnxLIvjKmaw8zzlkS3T6nlC9vAqgLD2nZ7ZLfdclY_3oyS15Sduc
+L1:a80f3874:HH1mEvAs2HV_xGRfaOakDuD6kLo1vaNTg4vuzV9GoCMgQ5g-h4weanPtMnI48znQNq-kpGYuPAZKYsrtonK0lj_zs9UeYhl5CBXmYo-IxDZUaDEWHzYNQoDUpwvCeg
+L1:a80f3874:GYFp7eRjrXf6oyQfcDFsEvKF2MYKFrnoMIduKUhip6r8sUj3tv-V_Nm9V8WWoGec2mW6Mfme0sWWG-sBvEa70IqD-bL8rIsxgQFTemBb8ZbrrTOnGkk1
+L1:a80f3874:SRDaHTLWZEm4LXbbWxpPl6KygvxOMA3Y_zlS07Ii67jgfuDxHlT5vjTG-PxaqQ78nW51NYFfEtwkwrs6Vmnsz1S8Xa1ld3R7bA7xDTJ2tkCG62KyuIXE_f8g2oEknKH1CAwy
+L1:a80f3874:MlSPb_9Z1feLFb47xORp7RQHsKr-pJoLcMgDZ9AS4c_bJQa38k2hTTxINuXXDda6IXYaRr4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X4fzcXSPoZWA21AJVCiGq4AHwYsBaAqyth54WeX1F3KWCQi1Dor0ngt7LhYa4Kc9z4wj_tKSa1ZOACY2lOC-g_7jNO_bNUUFNDadJWfVEr21XIO9_Otwdho91_-Q90GlBS-Je3oaPx_uG9YrPvb_gkreZzt56v2RdXclHQ_KK_cRwUk

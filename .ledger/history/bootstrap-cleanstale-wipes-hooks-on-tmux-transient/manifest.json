@@ -1,22 +1,22 @@
-{
-  "name": "bootstrap-cleanstale-wipes-hooks-on-tmux-transient",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-05-26",
-  "description": "Bootstrap step 11 CleanStale silently wipes all hooks.json entries when tmux list-panes returns transient non-zero exit, interpreting empty pane set as legitimate",
-  "phases": {
-    "investigation": {
-      "items": {
-        "bootstrap-cleanstale-wipes-hooks-on-tmux-transient": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-05-27",
-  "spec": {
-    "joined": [
-      "bootstrap-cleanstale-wipes-hooks-on-tmux-transient"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:29u4NysyiPI6Llz224oIRlXasTo0d34q7d_ZxABlQoy70S1l69Xcd476qPPDRigrfUvwglohm7hobQhdav5vxnkuT5II92ZqizS6sVK7iA
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:Fy3Wp9fJqjH8sy7C5slZ-htI-Q_FbxCgd-6L02ruLG2fvoA0sKLye6bX
+L1:a80f3874:NyYW0K8P1SNCVF_SbdmMA93Nuq-B-rAhIslOa7IHV5veF9ZNOwWuXLrUhqPx44Vqpma03hsX_lupKAdyVyiQ3gSmts1EEWfV6wYB4Q0704R7quddvyOS6r-aWD0CBoxFbIP-fQ09QcmGiF8JbbrilI7Pi7iRfBwvfENtqxaS68i8Az9KrEg2BxVk2cQGueT1XaYBlG9h3Ayf4QTxkAHbJqw-02Y8nWE2EThT9d5orrZsbHdkG5vC_ViLtweaVewWhg02wBF-
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:4a14G2nN3bv9udSLG__feqlrDRjPZJ40RNQcEgUfobqk53ooz2QdNKBgmB67BrzlOaa91xczRqmmoD9lHVlh2FDoZtClsuFD738UCvdeqA
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:SpQUaKUaIMPNaE-ZUAoXVKfAw1qQt8ZptL4vD48NIrxz6negtdTep5YbhFWCWDU
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:zigRf3CBFwJ-Wn_uZ0bzOqObHa7MPVH2HqzPX6CCK9bIoKjjYT7-k6-vp7UaG-0QDFwulSFpLGzAJLdA3qywhe-SXoNg7_-lBaM
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

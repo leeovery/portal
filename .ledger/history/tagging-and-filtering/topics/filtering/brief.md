@@ -1,26 +1,26 @@
-# Discovery Brief — Filtering
-
-Drawn from discovery session 001.
-
-## Soft decisions
-
-- In scope, all accepted by the user: narrowing the sessions list to one or more tags, with a choice between matching any of them and matching all of them; narrowing to a project; excluding a tag ("everything except archive"); keeping the group headings while filtering (today typing a filter flattens the list); and showing the active filter as chips in the header so it is visible what is narrowing the list.
-- A tag filter matches through projects: tags live on projects only, and a session carries its project's tags.
-- The picker row rework (each session's folder beside its name, the right-hand status strip) stays a separate roadmap item. Display work tied to filtering, such as the chips, belongs here.
-
-## Rejected paths
-
-(none)
-
-## Open questions
-
-- How the new filters sit beside the existing `/` text filter and the `s` grouping cycle (Flat, By Project, By Tag) — one more control that stacks on them, or merged with them — including how a tag filter relates to the By Tag view.
-- Whether a filter persists between launches, as the grouping mode does.
-- Whether the projects list filters too, or only the sessions list — the user said "projects / sessions".
-- Whether typing a tag name in the `/` text filter matches that tag's sessions.
-- Whether a project filter takes in projects nested inside the chosen one (Folio and its api and sdk) — decided in the project-link topic.
-- Sessions with no project drop out of any tag or project filter, so filtering is only as reliable as the session-to-project link and the separate reboot bugfix.
-- Keys and footer space for the filter controls; the sessions page already uses Enter, Space, `/`, `k`, `r`, `s`, `t`, `m`, `x` and `?`.
-- Filter chips add a row to the same vertical space where the keymap footer already disappears on short terminals (ten rows or fewer), and the section header where chips would go overflows at very narrow widths. Both are inbox bugs left out of the epic.
-- Designing the chips and filter controls in the current look, including the no-colour mode.
-- The switch to a grouped view is slow because each session's folder is looked up one at a time; project and tag filtering take the same path. Most of it goes once the reboot fix lands.
+L1:a80f3874:dZR4Dcbqba8RURrznTqJ3lIcEWiWBlv6Cg7kcSnq9mf47HxPoDc7Q8zS_j6ED54
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N6em-oDXbbnwZxN4WRp-ymtKzcWpO3lGSPBjnouEMs-CXajJw-Jd8awwHwur-f_o7Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rejSNhWC-yYyvagmBW-FRbJjvPVj2zLpHqdL1CylsmN1
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:k2Qt6qDo44npaowR8ce_OgqLfeXRubLc3wINbSkosgIb4tP-DO9fj191jQhQ96SvPTSy2rAcptU89AFvPdv_jFtvpcEOSQteSQUagKwhWK3uHu7MmnsF7GFVpfPx5YCHuanB2cqboYx6VwSIpsywx20YTo6SSyR3_sbaT11CKze3rNW2wH3RQBM5rWLJFBnSj0mFV9A166lAuuAxTF6Px3yCOcljt6sM5hkfw_NiIu_JqFK7cEprkF2fV2VQ_qelTo6rCjRPs38ZyQLnW8xzR3GzTXmbOIUo_ob5u7LzPSxsGndL7nNvS4sufXynahEKzjFHKnz3RPQUOhXAaI3M6hQVhoBW9nuyZSuTVOsZMNXVtwtjzrXFbGFFnoxTubk5tUXbSVMCOs72-7X72exoLu3L1apKeAMruTqYi_gF3kfpZPQ0q92VsXjmgXkbdh1m9s8EHfI_aNb2JRAjF2FXsPk0Ng5Is8XZBehdUX40-UjQhD_qPyUdUArC5ez-n5Q1qjlgvG9CUQ2SJXKyOZoB1UcUsvWxsvNDkyfQbS7W5uU_cjXCs6ZOugZd
+L1:a80f3874:rniPv7ig9Wzq2rGZt0BrTBMK1qAZzRUDRTuBqyU3uFw8umanpOUTkMbTpw20x2G_eSaMpDvX1M6FVPej1gQsTXJl45h-6ZBChnpkC_nEyiy2yDRsUu7U1QWjix8VkcXj0wyEyGUEy7IW2XdLW6YFW7nRa3kS61awHpdlidfb
+L1:a80f3874:9jzsw3vriH11sPDPLOkdXBCYhzc0FnqyMevYxEUGDv-amU8vKATV9QqBjc_odc_jOZhXESx_P4FJzR0nzMdAl6kS6VD_96JussrZsZCkm_pzc6erAtuu64gHQuq8tedzXpX-ZWWJFqrr-9Lrqoez-vl6Oj0RqiuLoPUYfH9HriHkCwUZYwgT4AEnxNicIMeDpBBLfojPLzwM_oJ76aGi8399inJZfdh50y8DPJKz7njKIK2_1YAbBHqE2cJXOAVL5FhgzVVX3eJWAnso
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_e9T1j3o2FE2qiLyvTL6NNo3fHbmZuBM-uq54nFK1es_
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:g2O-1xUOvsUUKB77jtX5fi9G8FPMxzOazcjB6aeFLM7t
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uCmGXCSEwwF_2ILiaiGbV0LHq1hT-wb8XHrGtH4hwXJ7Ijjq77O7GBjuCOtB8RXdCueZ_BROFled9rZlu4GQbWIVVLl6UNt0OVjElAmc0xiW14rFIlSulPEoW1t3p-hCeiyXOkito9lffAro1heQAiDAYYOqNuahIvgJAleLw-EU1df63yPMqL0eUuNWmWVQaWwYLwE507q5p6JWbMEZSV38YKpjffwHQJP6s3cqOcrW9BwWBxBBpdX48SWvIeo2WvjqVqpZis-8Bqi7C0QwwAwCSM3YAEMtLMIc4wvmfSEiAJn22aTxCe3JVv0k1LehmWtFeQCOyAYRjN3V
+L1:a80f3874:OatnRu-3jnnMEJY6R9fMeUjpSSmMyJGgufO1lcJdGWyH-vdrbcrooABoy31PbcUzFhkFORdRfN3yhHN8fbQd3D5KXzGzpgUte0wI5DmiAP-Zf1lQ5YEmcg
+L1:a80f3874:GVG-8HtdNRBYEZQwEY5mvrl5vRvxKeimfFCHQtT5ctjPTT6cY8-J5b1Rm02MlaVZIhOtM1RuayDVIt7zi6NHFcvve_r8CLNpWtJjRNnpu2D4jR7GDw5oY447c7Tgb6v9EXhoaheVwOi0fDSTry1g6FU7QU2FCy_48713
+L1:a80f3874:fAG33Y84mSwo5pjtTF9OezZ3hkFqiIAcGMz0TgZNRGsQChIyL13-DWg9eoYeUs8TeZgYVboBcxHAZCOJc5ENeuqTX-AVSTngi4iiYd_zZcz6BsBPSiRoKtEf6y1sTAc
+L1:a80f3874:_S2YzxJQODm7Iya5pCPNDs1LzPv9hHgMBM-APCLLMx4OTUdyE-GdZlLZV9YpVmkewgL5a0AdMIAzE6JfW2S4gkf7ZNE_RHy0bz8T-BH06LA3qg13B5O3dbgV7TUGmHpd9hI4u8VlGOs2nwdz3jG6IcVgwWoUBJcj4Qpg-pWSqiuUR1eIY5GH442H3R9XUUfJEoNlpb7_nxb4sGZj
+L1:a80f3874:qbX6rxOCTq0HEVXTgElgN2nVmV3ISGVGJMtRlc142nn8yNzmqTZ4DAbdQeDLFCzy5luF7lfWGOXSisg2ERr1KXevor_vthSPufI2tI_BHGXHiJVzC77IHFro3vvbJPd3ioj8aTZ2GEBYVkGDmqagqb2fXzyxHgLyc6DYOqV2s-ObuQDllFDgK8By8pGbRLy7N5TMScUDOIcfo2JHW0TjM21M59Y3ObjZtwFtqWabXmiv
+L1:a80f3874:LQ4eT9Xr-tsn35R49ILTkCZJTQEHWpFV7Qkr9eoAbMcywowVhAys7Un5U7GC3u4hoK5whEJ0eYrI3E4-S5yBB-RPX_sZIXT9VadIjRaRBChChky8Z6dLaM2sgTWUVtt-ghl7pF-laQbjh88Na8XyXowaxQP9oq-4bNOLKNyIC2GayWSoaYZ-v3gWsrIAAltZu3QaOOT-Fnw
+L1:a80f3874:-9h2va4gz5BS7AXJsLG-OIP8Ekp2EeeLTLtbYKtXbs_xf_1UUiwVPurFTbpSzqoFBGlt3b1Vx5XWHxIEHkzAAlbPCCb84AGiBV601ugR1u7CCVeBM7Z9M8Vi3ZYto2MhrfQtR_j-Vw7UWMLediSFVMUa_pL4soi9foR1BWb9k2syXm1LXm_XmKLylYPbTs02nb7yFIbsJ1vLbfdDRatJAVi8WRe8e16ndOk7asdlAgtFEZz1i6Hpe6MfEUJoy8RA0BI1zqOmzn-eNkZZdIa0YZU_ue5gLOu4tH1ag-bK07q18bNeA8eddx-Swmq_ldI8jTZjqgmFxKeCPysEc42FEdrSUxEobXIDM1wM2lU
+L1:a80f3874:EF2VvNhbyTvUS3NCgwJk9zwLeldsfmLkJIdS2Pub4o-OTp3GhfIATxrikgDvuI9ywFNaGD_ZInCrcvogqhfedjoFvBxvslOjTOY3wrRgP_iI0kCtPP2688luYaqjmwvoA53ux3hmop3oYFfo
+L1:a80f3874:3rawUXGMLf6nPZIGaBtyjh54b--quFB0tMS6nPbvg0UGwXBU3olVB6_kIpVwWXGUkBM5bWbt2XIciAJt9kGQL1DVZ34f2YOGn61plvMAkiOyQXPApxwmirmrdOZWA39li4d4UqU5A_Yk4OgiYWtGsVbpvrQVO30BbNuf7ndD5IC_qiGoGqSYc-oHoNg8giI5T7HZBlWCm9iC5hCiALSODxqXzbIQqU7GiusQh3lYdsAD1Bmba0g26mUQI78CthTJ37v6XWOuc1hF

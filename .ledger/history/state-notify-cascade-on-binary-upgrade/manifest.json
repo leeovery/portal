@@ -1,22 +1,22 @@
-{
-  "name": "state-notify-cascade-on-binary-upgrade",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-06-02",
-  "description": "portal state notify fires continuously at multi-Hz rate while the old daemon is alive; stops only when saver-recycle kills it on binary upgrade",
-  "phases": {
-    "investigation": {
-      "items": {
-        "state-notify-cascade-on-binary-upgrade": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-06-03",
-  "spec": {
-    "joined": [
-      "state-notify-cascade-on-binary-upgrade"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:31fDbASc0e6IsucabkKKZ1N0srmdtlOW_ZITEl7J2NAVphS3Sbn4pi1VSvQrZjYaj2bt2p3Inu3-rtQOFzMWL8Gx9w
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:sLd235AF6Voj3rBgBiPepI7mZ_MAwGWEbM_V0qbmsu4VkJGpXRAVVnsc
+L1:a80f3874:ZsA4zSeEc9tZhmhOSGe9NLqotfqu-B5GHG0mGSMQNenUXZNipJ683iD76IVS9wHK4OUjwzpbBB3iAWCZTympi2B5CKRJbYLana8o7U6sCA7ev31Mp42xoau1A8xLtj_TBPVLaXIQoyyvLCSf0g4OgBI7RqqWrJFbNksGuMaIZMZx2Cfd8KWokRwXsMypkg0NTLKTrkGpZ1VWif7PwAXF3F6bH3PVXzbNvK8Kx1WXLMJrw_I
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:HIDWGig5gpD9lpFhCjH_pp2vra5Kl2pTjEQKtYF-VGGOpbhPER7mQ0y_hIsaZJ9QKFFA3BOECg9SL7W5Du17B4HH2Q
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:YM3g0yEedmNroj3DLFOouW9zOOYRDO8bs0pVjvERAMJPTDlod-uUQNHGGtGXG24
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:M4FQlt1z_KOg2dO3Iaujolv1OTBTOU0c4Dsbv4JPeKiX6jGGzrIseWQbpoEe2IwkXopTf0lyvOCDtSmfgGc
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

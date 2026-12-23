@@ -1,22 +1,22 @@
-{
-  "name": "resume-hooks-not-firing-after-server-kill",
-  "work_type": "bugfix",
-  "status": "completed",
-  "created": "2026-04-06",
-  "description": "Resume hooks not firing after tmux server kill — sessions not resurrected and Claude sessions not resumed when reopening Portal after tmux kill-server",
-  "phases": {
-    "investigation": {
-      "items": {
-        "resume-hooks-not-firing-after-server-kill": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "completed_at": "2026-04-06",
-  "spec": {
-    "joined": [
-      "resume-hooks-not-firing-after-server-kill"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:FmKA6cgwWo8-63Wj9Uv0_-RsjVfTFraxpHV9RcXKzHmGgvHY5i0ZiNatjw-IjzOMA_atDWKe7RqlhjVxRP-O2uQFcmEuRQ
+L1:a80f3874:_MwL0mQeuofFUoYoKxcflCI_ZvvO1N7ADqmGlm0vDe9uxK_GobIAbg
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:V-wpOp_OSENomyBcCGiOuSqxSx514Xxju9HNxIYhb4WqkTJMO1uIjOyv
+L1:a80f3874:q0pq7Ix6OvIz9wApeH6sLAc6aSHsOucEnJMVuK7ayACbKr1p_Q4ZSHIje6Sb33cqWqwcppXOgbNUSqEJlUzzbYYocX5e-TmWjPDJ1WCGdQqmfNg4cuWLNWx_IGbJRkEqUAR2PeDwoyqOCtGjw0fzavY30bSlNZKLzXNyBkO8qLSmdTG3y7bu_ZS540Z8eNsF5qXJODEcdwwsHYY8nlFkRgN_vCFQ2Tx9A053kE8ir-wZVeknIzVpbOKHJHA
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:O6XaGu9xPN1K5WKpSEl3oh5XbzXJ8QT0bwos-oQqhVKu1fqbUPA
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:HcSJqo0c7NMFSscrMt2VTQve62tpxFwkPDAKhp5RjBSfDttzVctS4hqMfKiSWDVBgFd86nAR5pMdsksOtlZ4ywkRuoHKNQ
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:2f1Z6LN89jRQsnMhzniYOfH6YsI6sp8O3hEmrG3BPRLBKZ-hBoD4laiIgKCfhy4
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:ZkYpTvxeYU-jtV9-XKzoLV-pgTS4Oi9HKSCbm09kzlEIR0WMBm6xJ_FSd6cOrujn2RFFC3TSJC1gBKa0hOSsoxU
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

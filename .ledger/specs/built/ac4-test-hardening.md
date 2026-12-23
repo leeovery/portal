@@ -1,28 +1,28 @@
-# Specification: AC4 Test Hardening
-
-## Change Description
-
-Two test-quality improvements for `TestPhase1Integration_DaemonResumesCaptureAfterEagerSignal_AC4` (`cmd/bootstrap/eager_signal_hydrate_integration_test.go`): (1) add a drift-mirror breadcrumb comment in production `captureAndCommit` (`cmd/state_daemon.go`) pointing at the integration-only `runDaemonTick` helper that shadows its body byte-for-byte; (2) add an inline negative-control sub-test that wires `bootstrap.NoOpEagerHydrateSignaler{}` and asserts beta's scrollback file is absent, replacing a docstring-level invariant with an active assertion.
-
-Both atoms have small surfaces, no open design choices, and no production behaviour changes. The originating context is the `killed-sessions-resurrect-on-restart` review (promoted from idea `2026-05-11--ac4-test-hardening` on 2026-05-26 with design picks baked in).
-
-## Scope
-
-- **Atom 1 — drift-mirror comment** — `cmd/state_daemon.go` `captureAndCommit` function (line ~308). Add a comment block pointing at `cmd/bootstrap/daemon_tick_test_helpers_test.go` `runDaemonTick` as a drift-mirror site.
-- **Atom 2 — negative-control sub-test** — `cmd/bootstrap/eager_signal_hydrate_integration_test.go`. Add a new test (sub-test or sibling top-level test) that mirrors the existing AC4 shape but wires `bootstrap.NoOpEagerHydrateSignaler{}` in the orchestrator options and asserts beta's scrollback file is absent. Pattern after the existing `TestScrollbackResumption_WithoutCleanupScrollbackNotSaved` (`cmd/bootstrap/scrollback_resumption_test.go:187`).
-
-## Exclusions
-
-- No changes to production logic in `captureAndCommit` or anywhere in `cmd/state_daemon.go` beyond the comment line.
-- No extraction of a shared `state.RunCaptureOnce` helper (explicitly rejected as premature — should happen only if drift actually becomes observable).
-- No new exports, no new test helpers — both atoms reuse existing scaffolding (`runDaemonTick`, `buildIntegrationOrchestrator`, `bootstrap.NoOpEagerHydrateSignaler`, `restoretest`/`tmuxtest` fixtures).
-- No expansion to other AC tests — scope is AC4 only.
-
-## Verification
-
-- `go build -o portal .` succeeds.
-- `go vet ./...` clean.
-- `go test ./...` passes (short mode for the unit suite).
-- Integration suite: `go test -tags integration ./cmd/bootstrap/... -run 'TestPhase1Integration_DaemonResumesCaptureAfterEagerSignal_AC4'` passes both the existing positive case and the new negative-control case.
-- Manual inspection: the new negative-control case fails loudly if `bootstrap.EagerSignalCore` is reinstated (mutate-and-revert sanity check, optional).
-- The drift-mirror comment in `cmd/state_daemon.go` is plainly visible above or within the `captureAndCommit` body and explicitly names `cmd/bootstrap/daemon_tick_test_helpers_test.go` `runDaemonTick`.
+L1:a80f3874:CmV7Pqwp9GQVrwDG8K9bdHYxFnsvBsP08SYzGwNXLVg9bj7kFw2R0ORKMkUBJZGE1K9k
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:riF3dTh98S-5maZdDJxZr_ASacMy2dNNEN4MGzmtnOB7oTbn2nhu6q7hby3cE27STu74lXNWMWLZQDpNwqRKR2bkxrzwZj1sYtsv87K2ibNyZ4dv7DiUSaUZukYER8oijZHUaBIndXg7ulmwd5pEL_7G6RMFDJ3-E4K4Kzk_LeRPaPe2WX4OGkgtdN7pGnsGx4wEfvedzbInaWLxwRlUdznbEotYHTT0rPm2qm_YZ1BBQTjwkgSepkmSYOFQoatyp08rTGs8Uf5Ti5_uV_Kp8c6DwYqEb54z0DhTGbUm7qnx9bjWYnGI8lxo4FnasE4J1kko-f9C_NuFBgTvSDW6kUnH8GsnxhhSsyfqPln0K372t8cTcHyvbu1iJnmxfdYApc-ookbWTLgs-xPV76DUn9phNiEKfm9WL5Qufh6fmX6Dj0aJ1kgMEUqp2qD5qgIDEF729YSRBFJGuipoWJCkw-xrYx2nEhSTP0tNGCLJoKoJLuBDDekYfsoBBZoZ7hed0ZzQNt9Ezhm6MYdvr0Xf5wms_396ypqZGzTqEm5Mq8L5QRm--pV82984yc6vt20_pSQD1qd6p_DId89nlmvxs20GvzwmDMsT3I9ggARXnWQ9CzsYI9HkOz30i8xOtC4Go2hT0i9eibYRmTmns42EpbS3Z3_Ssr7yMeVbL0OYP6wTWRc63Stit_Mngwa1ACtyrQUokskVp63JJwVqBT0SLgAvph6oyP9tljAm9WCEa1Py6b0mUtcRB8Ed
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KbE3wOjiuIBMa2cXf9FI1JOgTAKvTGZjCbJb7WYZJfeXI7QySTqhLfke1unrFOM97e_nB5xkDVPYUD-Ksq58y7J1PjzEzifpHBTv_6Ii5Av8pV41rIJaXN6JTz9pJUkmIxBwDQV3yAn-uRRJx429aRZqNoQJwkhrHYpzYut4IsLNLE96HJpthe_6Frw4cMVzx922h33fXkwp2nXUNTxMrUYqb6oyndtr3n1R7Dm1Rp1WJCcHpogwiaE7VbJYXVfptdQY9hn709FojBxKZJjUPQV3ubC1lVCf0hwpFZTnJiKHck7Uskpd0WQiK71slR37bZy5AGnLB0L-lhbcHxg2D7vXCr6pD1pwM9-5ZWL29NRqkDmcRBKRY7g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:liqk5WaQRAiWzNAHEgrjtHtXECCENtnLAyt7sW7WlM6VcZOP6MDiUhw3dszNmU3wL_h3SdKHn3BxfMBCcFeYEYdZxoTrYIbIx1KW6Krn_nfUq0gWys190PjYENOv5gkj9gPKzOiNhOTwJUQIZZRv-fCLxVdzLqYx8yr3sDKoNf_d7Lz9irNSGjoc1jz78_mxEpOwBeIIX5yA_btVGVjUzEisPOir6-0ib24JIS5yWkMLMRo-qxIHkmYMUkkhDbWkYMghiJJyCd-tpp4JbmYf3e07IJC8uJlJ5Atl4tEKBBbgnPJnwUpAiUvA0UbzpFgE-Q
+L1:a80f3874:hz6qn3VKhliHHEwrEgq_hqe6IxN_CTWl3zyxGc9dhiwJdSs0H7iwY671W5NFd81RYcHnin7-UywBeZRj5_EBcda_mnKGqruETQkYK0sYD4D4gK3MFyBdPpNCddK2N8Asb_LSjuLl0jBVBj7DAcxeSmfV7BZEY-IUEP4Wj2hkXh-yJ4iDUe_ExQZKV_ynGSIWuEYT8y2tTY2B0udQmsXOt4pXwCP919gXxTqTDMIctdA3x9yi590ebLd-4cZ1ANi0Q5f616j1IvikkNU4nzexp_cO-3mlwOJyP7oGN32z6XanKBd9QJRcmv0iNudWtNGGfhUg-TljSu1gbHz5jgz1mkBYlkRs_bajN6enNRaBvAssVSpwtXofLY3tYYBLYn1dcLCCIAIkLsktCdtE81rh-fS_Wj_5Bm1mhiJ57T5K1Vdwdn77DjucdRgZxmJhbXInY-St6UIdDmKrCKZZYxdnEi9JOQuDDKPvQ2w3urxmmha9xXa55rBOg_jFRMQkHGcGXvd7RHlHOolxxlveQxqgTfx0W7Omj1YP4saLdD6-JuKMISLck6tnx5TEvZgCcmRtDbVMZ8H76Eb1q2CDOX6fFmEIbFdhJgnepIf9Ka3dZDgktESYGE3m
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vJ9KgUSIkd04SQxy_ZeGzyTiQxUEESho7I1lmHMy5UhAw54sJqS8Fuq5cE-QiT4cMaLIzRR97X1E2EZ0R6LIq-wB2QO9_xJm-PtAf3N5PHYdlnfMhpKlE8rsrI3DOdZ2KANAMA1ow0H2eOFIlosRuGFrEzy7-uFPcyjYkFLVZecCy0e3
+L1:a80f3874:erlY6WUPeL0ByRygjdt5F1_Q8_0bdiiw24JQvSUTAf5VtAYxn6346c8rVqiM-6GtODpq440X6C8KKubuEsJQrjt-4-e59oaov6STmSaOFruRiVA5KmviQQz7dVePeWQHiKKSgR-vbRxsH7o4MU6SP6GhdZZoO-OKr4lE54HgrytDHI3YRpuaz0yr4o1GgVuHmjJ7omxnUlI4LKfCperKrqxUEhny107z9A
+L1:a80f3874:8Zar5KHWU_vRxh_TTXxtCGOs6xSsQY_DsjmjiRK-dPVz8ZA-hjS0oDJNqreEgaZ0-IteLfHdduCdnoh2kiapK2NuQEqzCEs2RtWJ22iwl0cf20GdL5u9TuQvMHeynvv5KqQ7_gxHmTDiMPM4T9DHpN5ZSjHExCU--V-9gRa_iA7MAiHRaD7zUUhpAxyRLZhTbdRX_zzW772W2uyCHrXuEvX_lPrJpoISFVTFMAuJBdn-gUBqOZ5ojy8_FB_LDWg0gh46G54loyhWgDEaR8CKx9B9WDUWNei_azZw
+L1:a80f3874:1nMkDDNQViRVJiFT1orrIze1eRqbOtXwHoN_FJf-p5LOFr8IcfvNZpkERy_2AFG06mF-18npmcvk7T-yWn8DvW55FZernsQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GjRtdG8w0tj1uSbdQdLE0fTUMLH6bzljAzXBhWb4QT1iBXZFnEo9LhrczRaX176QPlY
+L1:a80f3874:hgBPF9pdpFS-JKYr_1z673rpg5X99n7DnSL3cG-kEAq6AG3UrpYo
+L1:a80f3874:Cs-G_P2RCxgEEjqX8cdyvhWRXJgCz19JtpjQRUxDv3joG7glvExzaivG2Ia2_vapIvzt1MPqzvWuE50agkva4vWrK4FA7-ZQKQ
+L1:a80f3874:66R48sknvhVivHQMCNk_0M7ZfpdGWlZx5U9KarM12id5pKnJIZgF8eylVpf3orDj5ZGgs4pvf8QILYN1ns6ioo6n1R4mKWHTd-x3aZl0ccbIyf4IrYwn3rDKdEGHdkMVkaVujrCP0FCq7GlbnNAampRwN-kXjkkI6x0iZoJK8OYsfDXepd2AjyOcG0TN6JzrnJk8DHpkViVnUz0C-ibrrIwaZS2-HzT73w1dyz9Ej7UU-B8eLs9cOjYT0cRdAhc72NPljjyUOObGfEK0PuPpdOcd0iUHgTKHZlro6FNizuq1OPhj
+L1:a80f3874:JgDvRdZDeIFvtstJJ13-J7NiByI2RR8eZV3kekMBo5RyUI6US082H60lH-wecXUtP2Q3Uq6a4DFbQenDctdk8r9IRunC8loeqceKZ3KJ2XJMQ_lEDKfifMgL4_QwpCFVIQ9VAy0WEWtegxsQlx7cnJx0W9fPGC5bmgID1eFBzip-AaG1swvPj025imyGHJUt9wyt9UYPpxz5eE1cqOU2sSOxnomnpZh6
+L1:a80f3874:XxMq3-UxkN3D6MrxzYxOrVzpy2b3Rt7m7RqsyGxA2J9YvFmpnZ_mtgJe1-kc4uRINgQ3q5f4VWonaG6ISWsQgTOJjX9--D0AHc1YirB5-djCVtTRV3dJBYLIAYD7mvmciPFD4fj5sl3bFtHo7-Syj9ArMTgihVqvCMhWImK9NDx81rz572IOYO0qNDRaZNcRtXDjGURbW4SFMF57wWnUz0_AUHsejXTEga3RW7hEqkpw8OPxZrttD2wuiq15pOvA0ChtGujj_B0k6MK21HJRCcQ1m8NtpMEthw

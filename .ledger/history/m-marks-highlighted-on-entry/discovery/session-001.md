@@ -1,65 +1,65 @@
-## Discovery Session 001
-
-Date: 2026-07-15
-Work unit: m-marks-highlighted-on-entry
-
-### Description (as of session)
-
-Pressing `m` on a highlighted session marks it as the first multi-select
-selection on entry, instead of entering multi-select mode with an empty set.
-
-### Seed
-
-- seeds/2026-07-14-m-marks-highlighted-on-entry.md (inbox:quickfix)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-The work originates from an inbox quick-fix captured during the close-out
-review of restore-host-terminal-windows. Multi-select mode on the Sessions
-list is currently entered with `m`, which opens the mode with an empty
-selection set; a second `m` toggles the highlighted row. The captured intent
-is that the first `m` should immediately mark the currently-highlighted
-session as the first selection — the common case being "I'm looking at a
-session and want it in the set." Entering-with-zero was the original shipped
-choice but now reads as a mistake; this quick-fix supersedes that decision
-rather than editing the prior spec.
-
-The note pins the change precisely: in the mode-entry branch of
-`handleMultiSelectToggle` (`internal/tui/model.go`), mark the highlighted
-session on entry by reusing the existing `selectedSessionItem()` lookup —
-which already returns `ok=false` on a non-selectable `HeaderItem` row, so
-entering on a group header cleanly enters with zero with no special-casing.
-Roughly a 3-line edit in one function.
-
-Edge cases to preserve, all called out in the seed: a cursor on a
-group-header row still enters with zero via the `ok=false` path; zero-selected
-stays reachable via double-`m` (enter, then toggle the auto-marked row off)
-and via `Esc` to clear/exit; a multi-tag By-Tag (Pattern B) highlighted row
-marks the underlying session once, using the same identity rule as the toggle
-branch. A handful of tests assert "enters with zero selected" (e.g. the
-banner's "0 selected" case) and will flip, or reach zero via the header-row /
-toggle-off paths.
-
-The user confirmed there was nothing to add or change — the note stands as
-the spec. Shape settled quickly as a quick-fix: a small, mechanical change at
-a known location, no behaviour to debate or diagnose, no further topics.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to scoping.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dTfkDfmN5x6Cc_G49LFI2R6xz-yzUAU4jkN_TZwnttc
+L1:a80f3874:CBz4_LKMHAFV05kdB1seynfGIIbiN8AAYKddH64BCjWsI18huGDcqeIK6tHcoZ5BJeCsTV3o6g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IhZZSNIB0dQQp8LiQ7QNIzoWkwk0Ai4lNWNKG7sSYjVmabPMuF09EplZt8pjHw-WfWowSD7P53nmt4HVprq8tC4LrV9sSc91N0PfI4OUun4eUZb8dAJE0Q
+L1:a80f3874:gN_0K1q8hk7bpF_Z9n_tACMqQjQXKM_4ejlafFXvQPCLwKXxRtrPzUiNdmQyHXe63bQdWoLYEYpkcDX2Rgdx3HnbXmspIavzBrNdw7SJ0dMVGCveKfgslLKkGFI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2Ab4LHnZE7di89TwHrCfA8onQJwqodinHkOom-TfvQxbtgfPA2QOmdE9oHTGCsuFIzpomY0ZfQFZdydc7qIpbQkxVDRv2E_dijTqxmoKEed0KaY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xJgfersqaFKZ26rPvcJQXAfmXXmCaclJ7F5KMpG9rCPgF_l8y5Zn7JWJ0pLerM9w3PqJSCHh65964ReenHxpllSF_tfYM5QgKRAcKI6_HiVtidX8qHNDqjo
+L1:a80f3874:B7_jJHMHyZb6p8PHBH2MdISTaeW4D82i67PNUu0Jy_i0gbVtUsoLr_tBxYsTWPMS-n8XfZGaJcG8eT4wALbHNylbh-Otpv56cFdc8lsuKs7zCzWPps0RCBSD
+L1:a80f3874:mtkXhE-ywMYGDBJ2trg4J92IbYsN0sg8sTaQkV-YoAu1vkDjHIFoBqmtlB6xGDsWI53vdT4Htv0lh_jiSohm8pzCCTFVTkoD-RzKtmE2d6Ji-ppV6L4
+L1:a80f3874:vNWCWvg2zvwQ-XOOKIXl4KOHlJvLDivTcoW-jqoEW8g4cbvZj8hLQ3i2KgCjX_c7YnFtqodCiY7-iRMW-kJ2tn44aI08fvJkCl27LX9u9dLfwlChWZ5j-a-Rai0
+L1:a80f3874:IKoxGPpMfskbKh5v95TQtdoGUy4-iyBZ_w6nqMk6d_936DSvPoteaSmhFaKHZALoNGwvLfnun-fkX5VcruBZ6dpcxESzfS714YsNJLG5b9QW2-6W4fVg
+L1:a80f3874:d0tynFBuw-Pnyhiqxd5KGdpipUla8HgHSSjD8idapj6XMrSqQ_-SGb2JJqr9IeD99t8r13DbOeAUZBuPWjFHvQmyKJACf8TK48zIkJvApS4RcorMLUaSKFEa
+L1:a80f3874:y22EJ5hPVqP_yaTPv-kz16zaNpLwEH_ObA--bH_-XYLUQvqvwfGU1Y6dIfGO9oxCJOj_4KG0FvUbtnpgpViHxAhsVxqkjjL1yHXkizK_b33og9Brp3h-CUJinzc
+L1:a80f3874:psAt_4Et6-U4TIr2k3P9SWq9KH6UhUypqWh-GW_nHpSP85N5pMkFYkE38NxqXegPjPgEBTjKddpax46Sl3uhzwSe3OzAyzTqfJ0gleTeyqeTS3PgAfwSVltb
+L1:a80f3874:J2RUSz2Ba8sUOrG_5LH43jh5k8I1giIgF9QlNPxV_X41IJqC7PDAMkkfop8iFp-B6hFF
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2HbBB0-JyQwPeLS15hCRWvRijf3PPd0xarKXXp4G_BwjSr0BlD-CW7MXVW5p8vc7yZPet0qnEqzAFfUFNNMCaKoEDYosqY6uXKA6tf2-sw
+L1:a80f3874:EynDSzWAxxPnCe7vGqv7kHo6jLsOtXrAsnnwrJj4p9SSMda05czEGuUHNVrma22tRBzNI1EJLM9_7e_aG1au85mX5359wvkmSz5l9j_I9wASsPyqFJGmIp8
+L1:a80f3874:VojM1MxW3-jHapQ5H9qdkBmDMnRA0tEtBvqXmrix7SKa5IdVqfIoJ593Li0NrCtb_VcVC7BAepCM7ruHssrUALqLkgROs80nvilheJUTlkvr2DCJvkKVMMlfkQ
+L1:a80f3874:tIiv43EtgWHYxEEn6d1XzvXGYb0GuqdcO5vQRSbyrJfG5vbUZskyed3vNz2jMKo5_omRXzkJ306EUcFinfKctdJN-mMJuwnMfnDhU_dNly_YxQZ_LO5LfYA
+L1:a80f3874:FckiKbrqGOhBLTAMo8Z6MkIQUNEzNo2Ed33TGp-IF9Zy7calD10x26cJF_htwJmQt63lnZtLwjriBo1IhBfK_TSm9FntqKW68rQjyosjLCM3bVerUPTYIVoUZA
+L1:a80f3874:Eg5qx9FsRNgb4bbg9Saz8JJlvgRQrySgMkxJiFo4s70oP7uwg_wICXDBpGJQ2U3pqC_LzDUX
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DfolIbMz4Fd4D91ntpr3sDlCb-hfcjGV8z7HY7aUgSRsNGlj_GkNtr0K6g3xgCZ1J62LIhi5iDoQtMttHZIFoe4_SFYXkSJdr72KJX1Rz6ri
+L1:a80f3874:j_kKjMDY3CKW21N3L2tVUQWIibz5W6bENRE2IlXPv7TJEc1OVykBnNbDC3txnApdNzr_akaRV-5cZShH4HufUWR3FwzBl-t5Kdx2YA4ROuXVk6ie11ot8AxFYB4ghA
+L1:a80f3874:M9xrQlicXXXbfUIxoU_FnHXVtml5JBeAXuYpuf46jKAVwe1x7UYsC90Jcu8EMxw3hT3Nn9agFVLQJgNDJ6c1Z-g9CU5fHMc9Pnah5lLyI7etnk8_7yw8dj7Wzg
+L1:a80f3874:LRh6GASGRBQ7vTHcm1G466pX8rJwyytNNld6X2pekqN9EjAKD-Oz--gGb10gnFD1f4cu6YBQPxlJQ6ELCdVBKKCpJ_U_deb4ONEZLMF-KZfo989lgq_396lbag
+L1:a80f3874:CCOUAc_QWWEY4X4Af0OG30WYnaEYYe-p61wxi_2Vj7pGkS3JR7sjSnN0eGkREoegAUcG_sGWjW9OhmBwFsN-JSkvPKXJq7o6NSMO1YwqB0es2I_yef5efS4DJhs2
+L1:a80f3874:OWoCNpxoreKIOPgG5PBWCd24eZWNIMBuU6WUel-L6_nkih3eIFrlP2_D3UPiN8HE7yaUAhZyF5XMbRIqLRg7zsEjbxAu4hntBs3dXf1dRi0bAXBwpssZ
+L1:a80f3874:VT98p_pdpiV4Flnv5tJV2DoTtzBsz2LbyelE395PsGOg6tH9Zv2KGbmKzIr8ae4xkqGSgJCBPo4ScQGE-Og1Ku4w4981_eh9EJ84VZx5QUaxvkstWnCMPN07eC5I
+L1:a80f3874:XDb6yWpMzQH2x58g2_SaIsK3mcE-qaTwIAVIu-wZFTbL
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NWyZMd7QcQPaogzCzUlZdHXLpBnrXx2kzw_j0HoXIgsT5qLghnxNOwK3LXfhHwrRa-IKPw-6yAzXwjREtMfxQbsXdFqySckl1mCTeb-ERzEeYiJQBC73UPb4Huk
+L1:a80f3874:H0rDq5bzqER5uFDu3ndRslhk4auaUyXePOjM8WhuB-cUSstv2jwVBFLD37PFWv9aSuNh5G7WEtK1szr6MwjvIXy9mjiVoMqvf-4GrkFFhzG7ig3QCuYzfmFtwFbl
+L1:a80f3874:FAQKVVyHaYOzMddur_u7xiYprNyaRhguwcOWm7ZU8ziKYMOKF_10nT6JII2ysbETg478cbQwvVuJRHzra3mhWAAOTo0Xhe2HEat-wOewM_V6UXtDBY9BkQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ko057SoKeXs4mshASCcDvmlTVfr136AjMgM0L3QRzdWQAg

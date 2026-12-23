@@ -1,506 +1,506 @@
-# Open With Forced Filter
-
-## 1. Open With Forced Filter
-
-#### Specification
-
-##### 1. Purpose and Scope
-
-###### 1.1 The gap this fills
-
-`portal open`'s argument surface reaches a live session by an exact session name (bare or pinned with `-s`), or by a session glob — bare or pinned, which resolve identically (`sed -n '31,41p' cmd/open_surfaces.go` → both `ResolveBareAll` and `ResolveSessionPinAll` dispatch a glob to `expandSessionGlobAll`). The glob form answers ambiguity by opening a window per match rather than by narrowing — one match degenerates to a direct open, two or more run the multi-window burst (`sed -n '90p' cmd/open_burst.go` → `if len(surfaces) == 1 {`) — and it demands quoted glob syntax, because an unquoted `x port*` is consumed by zsh's `nomatch` before Portal sees it. Every other route on the surface mints: a bare path, alias or zoxide hit, and the `-p` / `-a` / `-z` pins.
-
-Nothing on the surface searches live sessions and then lets the user choose among the matches. This feature adds that route.
-
-###### 1.2 What it adds
-
-A positional beginning with `/` — `x /port` — declares session-search intent. The term after the slash is forced into the sessions list as filter text and never enters the resolution chain, and the number of live sessions it matches decides what happens (§3.2).
-
-The flow it collapses is the user's dominant one today: `x`, wait for the picker, `/`, type three or four characters, `Enter`, `Space` through the two or three survivors to see which is which, `Enter` to attach. After this feature the leading five steps are one keystroke sequence: `x /port`.
-
-###### 1.3 Scope
-
-This specification covers the sigil's shape and recognition rule (§2), its resolution semantics (§3), what the search matches and by what rule (§4), what else may share its command line (§5), how a matched row is displayed (§6), its cold-start classification (§7), tab completion for the form together with the pre-existing defect that stops the `x` function completing at all (§8), and the help-text and README changes the form obliges (§9).
-
-What this feature deliberately leaves untouched is stated in §10; how it stands against a sibling specification, and the correction already applied there, is §11.
-
----
-
-##### 2. The Sigil Form
-
-###### 2.1 Shape
-
-The form is a positional argument beginning with `/`, with a space between the command and the argument: `x /port`, `portal open /port`. The character after the `/` begins the search term.
-
-The seed's no-space form `x/port` is ruled out permanently — not because the shape is unclaimable, but because claiming it buys nothing. Both shells will define a function whose literal name is `x/port` and dispatch that word to it (`bash --noprofile --norc -c 'x/port() { echo RAN-FUNC; }; x/port'` → `RAN-FUNC`, GNU bash 5.3.15; `zsh -f -c 'x/port() { echo RAN-FUNC }; x/port'` → `RAN-FUNC`, zsh 5.9) — but the name must be the search term, so it would take a function per term anyone might ever type. Without one the word falls through to a path, a command named `port` inside a directory named `x`. The only other interception is a global unknown-command hook, which would put Portal in the path of every mistyped command on the machine. Neither is built.
-
-###### 2.2 The recognition rule
-
-**A positional argument is a sigil when it begins with `/` and contains no further `/`.**
-
-A leading `/` today makes an argument a path unconditionally (`sed -n '14p' internal/resolver/path.go` → `return strings.Contains(arg, "/") || arg[0] == '.' || arg[0] == '~'`), so this rule narrows the path test for one shape and leaves every other path argument exactly as it is.
-
-| Argument | Reading |
-|---|---|
-| `/port` | sigil — session search on `port` |
-| `/Users/leeovery/Code/portal` | path — mints, unchanged |
-| `/tmp/` | path — mints, unchanged; the trailing slash is the second one |
-| `./port`, `~/port`, `port` | unchanged — the rule tests a leading `/` only |
-
-Completion cannot turn one shape into the other (§8.1). Portal answers every completion request with `ShellCompDirectiveNoFileComp`, and the shell switches its filename fallback off on that directive wherever it is able to: zsh and fish always (fish is registered `complete -c <name> -f`), bash only where `compopt` is a builtin — 4.0 and later — and the `bash-completion` package is installed, because cobra's generated script gates the switch-off on `type -t compopt` and its completion function reaches `_get_comp_words_by_ref` from that package before it runs at all. So `portal open /tm<TAB>` never becomes `/tmp/` on a shell that can honour the directive, and neither does `x /tm<TAB>` once the corrected `portal init` output is live in the user's shell — until then Tab after that function is answered by the shell rather than by Portal and still falls through to filenames (§8.2, §8.5). Where the shell cannot honour it — macOS's stock `/bin/bash` 3.2 is the case in the wild — the standing `complete -o default` registration supplies filenames, and it does so for `portal open` exactly as much as for `x`. The trailing slash that keeps an argument a path is therefore always one the user types, and a single-segment absolute directory typed without it is a sigil however it was reached.
-
-###### 2.3 Recognition is positional-independent
-
-The **shape** is what makes a positional a sigil, wherever it sits on the command line. `portal open ~/Code/api /tmp` is therefore a usage error under §5 rather than a two-mint burst — `/tmp` is a sigil, and a sigil with another target on the line is refused.
-
-The alternative — recognising the shape only as the sole positional — was rejected because it makes the outcome depend on argument order: `portal open /tmp ~/Code/api` would error while `portal open ~/Code/api /tmp` succeeded, with the same two arguments. No error message can explain that rule.
-
-**The command payload is not searched for the shape.** Recognition applies to the arguments `open` parses as targets, and stops at a `--` separator: the words after it are the trailing command's own, passed to that command untouched, so a `/word` among them is that command's argument and never a sigil. `portal open ~/Code/api -- ls /tmp` is unaffected by this feature. The rule loses nothing by stopping there, because a sigil line carries no command at all (§5.1) — a line holding both is a usage error on the target it names. A command carried as a flag value is a value rather than a positional and was never in reach of the rule.
-
-###### 2.4 Accepted cost
-
-Single-segment absolute directories typed *without* a trailing slash — `x /tmp`, `x /opt`, `x /srv` — stop minting and start filtering. The escape is `-p`, the pin that exists for exactly this: `portal open -p /tmp` mints there, and `portal open -p ~/Code/api -p /tmp` bursts two mints unchanged.
-
-The cost is affordable because of what it shadows: minting a session directly in a root-level directory is not something the user does, so the directories the rule takes out of the minting domain are ones nobody opens a session in. The recognition rule stays a test of the argument's shape and never consults the filesystem — a rule that minted when the single-segment path happened to exist would read the same command differently on two machines.
-
-###### 2.5 The bare slash
-
-`x /` — the sigil with no term — opens the picker with the filter **open and empty, the cursor in it, ready to type**. It is `x` followed by `/`, not plain `x`, and not an error. It does not mean "mint at root".
-
-`-f`'s refusal of an empty value does not transfer: `-f ""` is a flag given no argument, while `/` on its own is the gesture that opens a filter.
-
----
-
-##### 3. Resolution
-
-###### 3.1 The sigil is session-domain by declaration
-
-A sigil argument never enters the bare-positional resolution chain. It reaches neither the path, alias nor zoxide domain, and it can never mint a session. Its term is a search over live sessions and nothing else.
-
-This is what makes eager resolution safe. The sibling `cli-verb-surface-redesign` specification rejected project-prefix session matching (`api` resolving to the sole live `api-*` session) because it reintroduces attach-versus-create guessing with a cliff at the second match. The sigil has the same cliff at the same place and is nevertheless sound, because both sides of its cliff are session-domain: the worst case is a picker the user was already heading for, not a stray session minted where an attach was wanted.
-
-###### 3.2 Outcomes by match count
-
-Let K be the number of live sessions matching the term under §4.
-
-**A term-less sigil takes no count.** `x /` carries nothing to match, so no count is evaluated and none of the rows below apply: it opens the picker on the whole live session list as §2.5 sets it, on a machine holding one live session as on a machine holding twenty.
-
-The searched set is the set the picker lists. Portal's own internal sessions — the `_portal-saver` daemon host and the `_portal-bootstrap` server anchor — are absent from that list and are never search candidates: no term counts one toward K, and none can be attached by a sigil.
-
-| K | Outcome |
-|---|---|
-| 0 | The picker opens on the Sessions page, landing as §3.3 sets it, with no session surviving the term. |
-| 1 | The matching session is attached directly. No picker. |
-| >= 2 | The picker opens on the Sessions page, landing as §3.3 sets it, with the cursor on the first matching row. The narrowed list holds the K matching sessions except in the collision case §4.4 carves out, where it holds a subset of them. |
-
-**The sigil never fails.** The form is the pre-filtered picker, and the single-match attach is the one shortcut past it; a count of zero is a filter result rather than an error. Zero matches is indistinguishable from typing `/` inside the picker and filtering to nothing — `Esc` clears the filter and the session list is there. Nothing is written to stderr and the exit status is not a failure.
-
-Eager attach on a single session-search match is already shipped behaviour rather than a new one (§1.1).
-
-###### 3.3 The committed-filter landing
-
-Whenever a term opens the picker — K = 0 and K >= 2 alike — it lands exactly as `-f` already lands it: filter text set and filter state committed rather than focused, cursor re-anchored onto the post-filter visible set, so arrows, `Space` and `Enter` work immediately on the narrowed list (`sed -n '1261,1273p' internal/tui/model.go`). The user is not left inside a live filter input.
-
-The bare slash is the exception, and deliberately so: `x /` carries no term to commit, so its filter is **focused and empty** (§2.5).
-
-###### 3.4 When the count is taken
-
-K is evaluated against the live session set once the tmux server is ready to answer for it. On a warm server that is immediately. On a cold server the sigil takes the picker's concurrent-bootstrap path (§7), so the count is taken once that bootstrap has run to completion — every step of it, not merely the restore that reconstructs the saved sessions. Nothing the sigil decides fires earlier: the loading page stands until the count can be taken, and is then replaced by the attach when K turns out to be 1, or by the picker at any other count. Acting at the end of restore would replace the process mid-bootstrap and abandon the steps that follow it — among them the clearing of the `@portal-restoring` marker, which must not outlive bootstrap. The loading page's own minimum display span is untouched by this (§7.6): where the count can be taken before that span has elapsed, the page stands for the remainder of it, and the attach or the picker follows when it lifts.
-
-###### 3.5 Accepted cost
-
-The user cannot predict before typing whether they land in a session or in the picker. That was taken knowingly: the cost of the wrong side of the cliff is a screen they were already opening.
-
-###### 3.6 No `resolve` log line
-
-The sigil emits no `resolve` component line. That component records one INFO line per bare positional resolved through the guessing chain; deterministic targets — globs and domain pins — emit none, and a sigil declares its domain in the same way a pin does.
-
-*Derived, not decided in discussion: the source material settles the sigil's domain but never names its logging. The derivation is the `resolve` component's own stated rule.*
-
-###### 3.7 How an attach is performed, and the one failure that is not a search result
-
-**An attach under K = 1 uses the connector the invocation already selects** — `syscall.Exec` into `tmux attach-session` outside tmux, `switch-client` inside it. The sigil introduces no third connection mode.
-
-**A session list that could not be read is not a zero match.** K = 0 says the search ran and found nothing, which is a filter result and opens the picker (§3.2); a failed read has searched nothing, and opening an empty picker on it would tell the user their sessions are gone when they are running. A tmux read failure is therefore reported in tmux's own terms and exits non-zero — the one failure path on this form, and it belongs to tmux rather than to the search. On a cold boot it reaches the user after teardown; it is not a bootstrap fatal and takes no in-TUI error frame.
-
-The usage errors of §5.1 are ordinary usage errors, carrying the same shape as `-f`'s own mutual-exclusion refusal. They are refusals of a malformed command line, not outcomes of a search.
-
-*Derived, not decided in discussion: the sources settle that one match attaches but never name the connection mode, and never treat a failed session-list read separately from an empty one. The derivations are `open`'s existing connector selection, and the sigil's own rule that a zero count is a filter result — which a read that never ran cannot be.*
-
----
-
-##### 4. Match Domain and Matching Rule
-
-###### 4.1 The matched fields
-
-**A session matches on its name and on its recorded directory.** Project records and tags stay out of the match domain.
-
-The recorded directory is the `@portal-dir` tmux session user-option, stamped at creation and returned with the session list at no extra cost — `ListSessions` appends `#{@portal-dir}` to its `list-sessions -F` format and parses it into `Session.Dir` (`grep -n '@portal-dir' internal/tmux/tmux.go`). Matching on it therefore costs no additional tmux round-trip.
-
-**Never a derived directory.** The picker can derive a missing directory by asking a session's pane where it is, but only in the grouped views, and it caches the answer — so a session would be findable or not depending on which view the user last left the picker in. The shell form has it worse: K (§3.2) is taken before a single session row has been rendered — on a cold machine while the loading page still stands (§3.4) — so a derived value has nowhere to come from and nowhere to be kept; the recorded directory that rides back with the session list is the only one there is. Matching the recorded value alone makes the answer identical everywhere — the count and the list, the shell and the picker — and keeps the sigil path free of a per-session pane read on a path whose whole point is to feel instant.
-
-**The searched form is the displayed form.** A recorded directory under the user's home is searched home-abbreviated (`~/Code/portal`), not as tmux recorded it (`/Users/leeovery/Code/portal`) — the same abbreviation the row displays (§6.2). Otherwise a term hitting the home prefix (`/lee`, `/user`) would match every session the user has while every returned row displayed no such text, and on a lone survivor would attach outright with nothing on screen accounting for the choice. What was matched is what is shown.
-
-**Known limitation, unconditional and self-correcting:** a session created before the directory stamp shipped carries no recorded directory and matches on name alone, in every view. Such sessions age out as they are killed and replaced. Deriving the missing value everywhere was rejected for its cost — one pane read per unrecorded session on every `/term`.
-
-This holds *within* a single picker as well as across launches. The grouped views derive a missing directory while the sigil's own narrowed list is on screen, and retain what they derive; that value belongs to grouping and to nothing else. **A session therefore carries the two as separate values — the recorded directory, which may be absent, and the derived one, which grouping alone reads and writes. A derived value never lands in the recorded one.** Neither the match (§4.4) nor the directory column (§6.1) ever reads it, so a regroup can never make a session findable by a path it was not findable by a moment earlier, and can never put a path beside a name that showed none.
-
-###### 4.2 The matched fields are shared across all three filter entry points
-
-`-f/--filter`, the sigil, and typing `/` by hand inside the picker all narrow the same list through the same filter value. Widening the matched fields to include the directory widens them for all three. That is deliberate: the same list narrowing on different *fields* depending on how the user arrived at it is harder to predict than one wider rule.
-
-The *form* is shared with them too: all three match the recorded directory home-abbreviated, exactly as §4.1 fixes it, never the absolute path tmux recorded. The abbreviation belongs to the value rather than to the sigil's rule — what diverges between the three entry points is the rule (§4.4) and nothing else. Matching the raw path on the fuzzy routes would make every session on the machine answer to the user's own account name.
-
-###### 4.3 The matching rule
-
-**The sigil matches by containment** — the typed characters appearing as a run in the matched text — case-folded.
-
-The two fields are tested separately **for the sigil**: a session matches when the term appears as a run in its name, or as a run in its recorded directory. They are never joined into a single string on this path — a term matching across the join would return a session that neither field contains, and the sigil can act on a lone match without showing it.
-
-**The term is literal text.** `*`, `?` and `[` are characters to find rather than wildcards: `/port*` matches a session whose name or recorded directory contains `port*`, and nothing else does. The glob forms answer ambiguity by opening a window per match; the sigil answers it by narrowing, and the two rules are not mixed.
-
-**On the two fuzzy routes the fields are joined**, as the picker's stock matcher expects, so a cross-field match is possible there — the first letters of the term found in the name and the rest in the path. **The joined text is the session name, one space, then the recorded directory in its home-abbreviated form** — the two values the row is built from (§6.2), so what the matcher scores and what the eye reads are the same text; a session carrying no recorded directory joins to its name alone, with no trailing separator. The join is over those two values and nothing else, and it is taken before the row is laid out: the width-driven left-truncation and the floor that drops the directory altogether (§6.2) narrow what is displayed and never what is matched, and the row's count and attached slots are no part of the matched text. That is accepted: those routes always show their rows, their rule was already the loose one (§4.4), and separating the fields would cost the list its ranking through the stock matcher.
-
-The picker's own filter does not. The sessions list filters through `charm.land/bubbles/v2/list.DefaultFilter`, which is `fuzzy.Find` from `sahilm/fuzzy` — subsequence matching, anywhere, case-folded and rank-sorted — and `internal/tui` installs no filter of its own, so that default stands (`grep -rn 'SetFilterFunc\|DefaultFilter' internal/tui/*.go | grep -v _test` → no matches). Case-folding is the one property the sigil keeps from it: the two rules diverge on subsequence against containment and on nothing else. Under that rule a session at `~/Projects/rust-tools` satisfies `port`: **p** in `projects`, **o** in `projects`, **r** in `rust`, **t** in `tools`, with the four letters never appearing together.
-
-That is harmless inside the picker, where the user reads the results and skips the nonsense rows. It is not harmless for the sigil, because two decisions compound: matching directories gives the matcher a long absolute path to find scattered letters in, and eager resolution (§3.2) means a lone match is acted on without ever being shown. Together they can attach the user to a session they never saw and would not have chosen. `/port` finding nothing is a better failure than `/port` attaching `rust-tools`.
-
-Portal's own `internal/fuzzy` package is not what the picker uses and has no production consumer (`grep -rln 'internal/fuzzy' . --include='*.go' | grep -v '^./internal/fuzzy/'` → `internal/fuzzy/match_test.go`).
-
-###### 4.4 The rule diverges by entry point; the fields do not
-
-| Entry point | Matched fields | Matching rule |
-|---|---|---|
-| Sigil — the count deciding §3.2, and its list for as long as its filter text stands untouched | name + recorded directory | containment |
-| `-f/--filter` | name + recorded directory | the picker's own fuzzy |
-| `/` typed by hand in the picker | name + recorded directory | the picker's own fuzzy |
-
-**The containment set holds for as long as the sigil's filter text stands untouched.** The narrowed list does not sit still — a `Space` preview and back, an `s` regroup, a refresh after a session is killed elsewhere all re-render it — and every one of those reproduces the containment set. The list the user is choosing from is the list they were handed, subject to the collision carve-out below — which withholds the same rows on every one of those re-renders, so the list is narrower than the containment set rather than unstable. Only a hand edit of the filter text returns the list to the picker's own rule, and the test is the text rather than the act: while the committed filter value is character-identical to the term the sigil supplied, containment stands — opening the filter input and leaving it as it was, or editing back to the same characters, keeps it. Any other value, a cleared filter included, is the picker's own rule.
-
-**Containment narrows the list; it does not reorder it.** Rows keep the order the sessions list gives them in whatever grouping mode is current, with non-matching rows removed and nothing re-ranked — the picker's rank-sorting is a property of its fuzzy rule, which the sigil does not use. The first matching row (§3.2) is the first surviving row of that existing order.
-
-**A matching session is withheld where two sessions render to one filter value.** The picker's filter is handed target strings rather than sessions, and a target is the session name joined to its home-abbreviated recorded directory (§6.2) — a form that is not unique: a session *named* `api ~/Code/api` and a session `api` recorded at `~/Code/api` produce the same target. Where the sessions behind one target disagree about the term, every row behind that target is withheld, so the narrowed list is a subset of the K sessions §3.2 counts — K is taken per session and the list is decided per target, and the two can disagree. Withholding is the only safe answer available: the filter cannot rank one of two identical targets and withhold the other, and ranking both would surface a session neither of whose fields contains the term — precisely what §4.3 separates the fields to prevent, and what `Enter` would then attach.
-
-**The disagreement is judged over the picker run, not over the list as it stands.** The test is taken across every distinct pair of fields any generation of the list has produced for that target since the picker opened — the record accumulates for the run's life and nothing is ever evicted from it. That retention is what makes the withholding above reproduce identically on every one of those re-renders, and it is what lets a filter pass answering for a generation the list has since rebuilt rank its own targets by containment rather than find the record empty of them: such a pass omits only where a collision is on the record, never merely because a rebuild landed under it. **Accepted with it:** killing or renaming one of two colliding sessions does not return the other's row — the pair that disagreed is still on the record, and only relaunching the picker clears it. Eviction is the alternative, and it would make the withholding blink off mid-run, which is the instability this section rules out. Both cases are rare, both fail toward showing less, and neither widens the set.
-
-**The term-less form supplies nothing for that test to hold.** `x /` lands with an empty, focused filter (§2.5) — the picker's own filter gesture, reached from the shell — so the first character typed there is already a value the sigil did not supply, and the picker's own rule applies from that keystroke on.
-
-**The picker's own filter is untouched by this work.** Once the user edits that text the picker's rule applies and the row set can widen. The divergence is therefore visible only by rows appearing, never by rows the user expected going missing — the collision carve-out above is the one case where the sigil's own list is the narrower one.
-
-The distinguishing question is whether a path can act without showing the user anything: the picker shows its results and can afford a loose rule; the shell form cannot.
-
-###### 4.5 Accepted cost and confidence
-
-`/port` is less precise than it would be on names alone — sessions the user would never think of as "port" appear because their path happens to contain it. Taken knowingly, as something use rather than argument will settle. Narrowing the match domain back to names alone is a cheap reversal if the false-positive rate proves intolerable.
-
-**Accepted with it:** the widening reaches the pickers this feature does not open. There, a session can surface on the strength of a recorded directory no row displays, because the directory column is scoped to a search-opened picker (§6.3). The visible effect is rows appearing, never rows the user expected going missing, and narrowing the fields by entry point is the alternative §4.2 rejects.
-
----
-
-##### 5. Argv Composition
-
-###### 5.1 The rule
-
-**`/term` composes with nothing. Any other target, any trailing command, and any of `open`'s own flags on the same line is a usage error.**
-
-Flags that answer before the command body runs are outside the rule: `portal open /term --help` prints help, and root-level persistent flags apply as they do to any other invocation.
-
-**A refusal names what collided.** Each line above is refused with a single message naming the search form and the element beside it that may not be there — the shape `-f`'s own mutual-exclusion refusal already takes — rather than a generic complaint about the arguments that leaves the user to find the offending word themselves.
-
-The sigil is not a target that sits in the grammar alongside other targets — it is a whole-invocation mode, the way `-f` is. `portal open /term` is a complete invocation, and nothing else belongs on the line.
-
-| Line | Outcome |
-|---|---|
-| `portal open /term` | the sigil, per §3 |
-| `portal open /term -e <cmd>` | usage error |
-| `portal open /term -- <cmd>` | usage error |
-| `portal open /term <other-target>` | usage error, at every arity |
-| `portal open <other-target> /term` | usage error — recognition is positional-independent (§2.3) |
-| `portal open /term /other` | usage error — a second sigil is another target |
-| `portal open /term -s|-p|-a|-z <value>` | usage error |
-| `portal open /term -f <text>` | usage error |
-| `portal open /term --ack <batch>:<token>` | usage error |
-
-**A refused line starts nothing.** The refusal is decided from the arguments alone, so it needs no tmux server and takes no loading page: on a cold machine as on a warm one, a refused line prints its usage error and exits without starting the server, restoring a session or painting a frame. The picker classification of §7.1 applies to a complete sigil invocation only. That is what separates a usage error from everything else on this path: a malformed line is knowable from the argv, while the match count — and any failure of the read that produces it (§3.7) — needs a live session list.
-
-###### 5.2 Why a command is refused rather than redirected
-
-A trailing command declares mint: it can only run in a session about to be created. `-f` answers that by routing its term to the **Projects** page instead of the sessions list, which is correct for `-f` — it never promised session-domain (`sed -n '1265,1271p' internal/tui/model.go` → the `commandPending` branch sends the filter to the project list).
-
-Inheriting that would mean typing a glyph whose entire job is to declare "search my live sessions, never mint" and landing on the mint page — the sigil contradicting itself. Refusing is honest where a silent page switch is not.
-
-###### 5.3 Why a second target is refused
-
-The sigil never participates in the multi-window burst. A case was floated for allowing it — wanting an existing Portal session *and* a fresh session in another project, in two windows, from one line — and declined.
-
-###### 5.4 The domain pins and the hidden `--ack`
-
-These are settled by derivation rather than by discussion. The two rulings above make the sigil a whole-invocation form, and `-f`'s existing contract already rejects every domain pin (`sed -n '156,160p' cmd/open.go`); the sigil is stricter than `-f` in every other respect, so it cannot be laxer here. `--ack` is the burst's internal handshake flag and the sigil never bursts, so it falls under the same rule.
-
-*Derivation recorded: `-f`'s mutual-exclusion contract plus §5.1's whole-invocation ruling.*
-
-###### 5.5 What `-f` keeps
-
-`-f/--filter` keeps its argument contract, its fuzzy matching rule and its Projects redirect under a pending command. Its matched fields widen with everything else's (§4.2). The two forms are deliberately not symmetrical — the sigil takes no command exception — which is one more line of help text (§9).
-
----
-
-##### 6. Search Result Display
-
-###### 6.1 The requirement
-
-**Every row in a sigil-opened list shows its recorded directory beside the session name** — the rows found by their directory and the rows found by their name alike, so the column is uniform rather than a signal in itself.
-
-Matching on the recorded directory (§4.1) means `/port` can return a row the user cannot account for: a session named `api-work` appears because it lives in the Portal checkout, while the row shows only a name, a window count and an attached marker.
-
-**In every grouping mode**, not only Flat. The picker reopens in whichever session-list grouping mode the user last left it in — persisted and re-applied at construction, with Flat only the fallback for a user who has never pressed `s` (`sed -n '612,615p' cmd/open.go`) — so the sigil's narrowed list lands in Flat, By Project or By Tag depending on that history. By Project does not carry the information by another route: the grouping survives a committed filter but the headings do not, because a header row's filter value is empty (`sed -n '93p' internal/tui/session_item.go` → `func (HeaderItem) FilterValue() string { return "" }`). A filtered By-Project list therefore shows grouped-indented names with neither heading nor directory.
-
-**Only the recorded directory is displayed.** A session carrying no recorded directory (§4.1) shows none beside its name — the slot is simply empty. The displayed value is never derived from a pane read, for the same reason the match is not: the row must show what the search actually matched against, and the sigil path pays for no per-session pane read.
-
-That is the seed's own complaint returning by the back door. Names are precisely what the user said they cannot recognise sessions by; the feature answers that by matching the directory instead; displaying the name alone sends them back to previewing each candidate, which is the ceremony being removed.
-
-###### 6.2 Placement and weight
-
-**The directory begins one space after the session name** — packed against it rather than anchored to a column of its own, so its start moves with the name's length and both its edges are ragged down the list.
-
-Balance comes from colour rather than alignment. The directory takes the same colour token as the row's window count — the muted rung of the text ramp, the role paths, counts and subtitles already take elsewhere in the picker — so it reads as a second-weight annotation on the name it follows, and the ragged edges do not register as misalignment. A right-anchored column would buy a scannable edge at the cost of a wide, arbitrary gap on every short-named row, and would make the two pieces read as separate columns rather than as one row about one session. This introduces no new colour token and no new convention; the selected row's own treatment one step brighter is the established pattern the sigil row reuses.
-
-Where colour is off entirely the row is unchanged — the same single space, no bracket, glyph or separator introduced to stand in for the weight. The established carve-out asks that *state* never be carried by colour alone; a directory annotates the name rather than reporting state, and a path is legible as a path by its own separators.
-
-The sibling `theming-system` specification fixes the token vocabulary at nineteen closed semantic roles and forbids raw colour at call sites. This section references an existing role rather than proposing a new one, so nothing in that vocabulary changes.
-
-**When the row is too narrow for both, the directory gives way and the session name never does.** The directory is shortened **from the left**, so its tail survives — `…/Code/portal`, not `/Users/leeovery/Cod…` — because the tail is the segment a human recognises a checkout by, and the whole premise of showing it is that the directory is recognisable where the name is not. A path under the user's home is always displayed abbreviated to `~/`, at any width — the abbreviation is how the value is rendered rather than a rung of the truncation ladder, and it commonly reclaims enough width that no truncation is needed at all.
-
-The row already flexes the name against a fixed count slot, a fixed attached slot and a right margin, and already truncates (`grep -n 'ansi.Truncate' internal/tui/session_item.go`); the directory takes whatever width remains after the name and the fixed slots, and applies the left-truncation above.
-
-**Below a floor the directory is dropped rather than truncated to noise.** When the remaining width cannot hold an ellipsis plus one whole path segment, the row shows the session name alone — a row ending in `…l` says nothing and reads as damage, where a bare name at least reads as a name.
-
-The rendering never narrows the search. A term is tested against the whole recorded directory in its home-abbreviated form (§4.1), which is fixed before any row is laid out, so a row can survive on a segment the width pushed out of view or the floor dropped altogether. What the column carries is the recognisable tail of the value that was matched, not a promise that the matched run itself is on screen.
-
-###### 6.3 Scope
-
-Scoped to the picker session a sigil opened — the term-less form of §2.5 included — across every grouping mode that list can be in (§6.1), and for as long as that picker is open. A hand edit of the filter text returns the matching rule to the picker's own (§4.4) but does not take the column with it: the rows can still be present on the strength of their directory, so the accounting is still owed. How Sessions rows render when the picker is reached any other way is untouched.
-
-###### 6.4 Accepted cost
-
-The row carries more text.
-
----
-
-##### 7. Cold-Path Classification
-
-###### 7.1 The requirement
-
-**A sigil invocation is classified as a picker invocation.** It takes the concurrent bootstrap and the honest loading page, and its soft bootstrap warnings take the in-TUI route rather than stderr.
-
-###### 7.2 What the classification decides
-
-On a cold boot — no tmux server running — Portal must start the server, register hooks, restore every saved session and replay its scrollback before it can list a single session. Which invocations get the loading page for that is decided from the command line before anything is resolved, and a pre-dash positional is classified as not-heading-for-the-picker, while post-dash words are not (`cmd/root.go`'s `isTUIPath` → `return len(preDashPositionals(cmd, args)) == 0 || len(searchFormPositionals(cmd, args)) > 0`, after a domain-pin veto).
-
-The same verdict decides where soft bootstrap warnings go: on the non-picker classification they are written straight to the terminal the picker is about to take over with its alternate screen, which is the corruption the classification exists to prevent.
-
-Without this section, `x /port` on a cold boot would give a blank terminal for the whole bootstrap and could spray a warning into the frame the picker is about to claim, while `x -f port` on the same boot showed the loading page throughout.
-
-###### 7.3 Why the awkwardness is real
-
-`/term` does not know whether it is heading for the picker — that depends on K (§3.2), and on a cold server there are no sessions to match until restore has finished. The classification is therefore taken on the form rather than on the outcome.
-
-A brief loading page on the way to a direct attach costs a flicker. A silent multi-second blank terminal on every cold boot reads as a hang, and it is the first impression the feature makes after every reboot. The warnings argument points the same way — they need somewhere safe to land, and the picker path already has one.
-
-###### 7.4 Accepted cost
-
-When K turns out to be 1, the loading page appears and is replaced by the attach, so the user sees a brief screen they did not need.
-
-###### 7.5 A sigil that resolves to a direct attach still delivers its warnings
-
-On K = 1 the TUI tears down before the connector runs, so the notice band never surfaces. The accumulated soft warnings are written to the terminal at that point instead — after teardown, before the attach — which is where a warm-server sigil attach already puts them. The alternate screen is gone by then, so the corruption this classification prevents cannot occur.
-
-###### 7.6 The concurrent path itself is unchanged
-
-This section adds the sigil to the set of invocations that take the concurrent bootstrap, and the implementation added a second member alongside it: `portal open -- <command>`, which the pre-dash reading of `isTUIPath` no longer disqualifies. The concurrent bootstrap's own machinery is unchanged for the sigil, which the loading page gates as it gates every other member.
-
-**The command-pending picker is the one member with no loading gate, and it holds its mint instead.** `WithCommand` forces `PageProjects`, so that member paints an actionable picker from frame one — for the `-- <command>` spelling admitted here as much as for the pre-existing `-e <command>` one. What protects it is not a gate in front of the picker but a hold behind it: **while the bootstrap is in flight, choosing a project stages the chosen directory rather than minting at it**, so no session is created against a half-restored server. The staged directory is replayed as a mint from the bootstrap's own terminal event, the notice band announces the wait in place of the pick-a-project banner while the hold stands, **the first stage wins** — a second choice made during the wait does not displace it — and a bootstrap fatal ends the run rather than minting.
-
----
-
-##### 8. Tab Completion
-
-###### 8.1 Completion looks past the sigil
-
-**`/po<TAB>` completes the term after — and excluding — the `/`, against live session names, leaving the sigil in place.** `/po` completing to `/portal-a1b2` normally leaves that session as the only match, which under §3.2 attaches outright, so `/po<TAB><Enter>` becomes the whole interaction; where a second session's name or recorded directory also contains the completed name, the same keystrokes land in the picker on those two.
-
-Offered words carry the sigil — `/po` completes to `/portal-a1b2`, never to `portal-a1b2`, which would replace the whole word and drop the slash the user typed. The words offered are the searched set's session names the typed term prefixes: the shell discards any candidate that is not an extension of the word being completed, so completion is prefix-shaped even though the form itself matches by containment (§4.3). `/ort<TAB>` therefore offers nothing, while `/ort` still finds `portal-a1b2` on Enter.
-
-**What is offered is the set the sigil can reach, not the whole live enumeration.** The searched set is the set the picker lists (§3.2), which omits the session the caller is attached to: inside tmux, that session is therefore never offered, because completing to it would produce a term landing on a picker filtered to zero rows. Outside tmux, and whenever the attached-session read fails or answers nothing, nothing is held back on that account — the same degrade-rather-than-drop rule the count follows, and the only one available here, since completion carries no channel for a failure.
-
-`/<TAB>` — the sigil with nothing after it — offers every session in the searched set, since every name is prefixed by the empty term. Left as typed it opens the picker on an empty filter (§2.5); accepting a completion instead narrows the term to one session and attaches it, which is what makes completing the bare slash worth doing.
-
-**Completion is bounded by the `--` separator, as recognition is (§2.3), and by nothing else.** A `/word` the separator leaves among the trailing command's own arguments is that command's argument, never a sigil, so it is answered with no candidates and the shell's own filename completion left on, rather than offered sigil candidates — offering one there would complete to a term the parser will not honour, and would suppress the filenames the user actually wanted in the same breath. One position is outside the bound and stays as it is: the word immediately after the separator is, at the flag layer the completer reads, indistinguishable from the next ordinary positional, so it keeps the sigil arm.
-
-**Everywhere else a search form could be typed, one is offered — including on a line the composition rule (§5.1) refuses.** `open api /po<TAB>` offers `/portal-a1b2`, and so does a line already carrying `-f`, a domain pin, `-e` or `--ack`; pressing Enter on the assembled line is then refused by `validateSearchFormCollisions`, which judges the whole line rather than the word. Completion judges the word in front of the cursor and not the line around it: the word there genuinely *is* a search form, only its company is illegal, and the user may delete the other target before pressing Enter. The separator's reason does not reach these cases — past it the word is not a search form at all and offering sigil candidates costs the user their filenames, so that bound corrects two wrongs where this one would correct none.
-
-Directories are deliberately excluded from what is *offered*, even though they count for *matching* (§4.1): a completed `/Users/leeovery/Code/portal` reads as a path and trips the no-second-slash rule (§2.2) straight back into path territory.
-
-A live session name carrying a `/` is held back for the same reason — tmux permits one, and `ValidateSessionName` refuses only `:`, a leading `$` and a leading `-`. Completing `/foo` to `/foo/bar` would produce a word with a second slash, which §2.2 reads as a path, taking the user out of the search form they typed. Such a session stays reachable: a term stopping short of the slash matches it by containment like any other. It is only never offered.
-
-Today the sigil form completes to nothing — the slash is part of the word being completed, no session name begins with one, and the shell's filename fallback is off (§2.2), so Tab is silently inert rather than misleading (`portal __complete open /po` → no candidates, `ShellCompDirectiveNoFileComp`).
-
-###### 8.2 The `x` function's completion is registered one level too high
-
-This is a pre-existing defect, not one this feature introduces, and it is **folded into this feature** rather than spun out.
-
-**Cobra's emitted script asks the typed word for its completions**, not a registered command name (`portal init bash | grep -n 'requestComp='` → `requestComp="${words[0]} __complete ${args[*]}"`; zsh builds the same request from `${words[1]}`). The typed word is `x`, and `x` expands to `portal open` — so Tab after `x` runs `portal open __complete …`, a real `open` invocation carrying `__complete` as a positional target, and Portal's completer is never consulted.
-
-Driving the emitted script with both functions stubbed to record what they are handed:
-
-```
-x    -> portal open __complete
-x    -> portal open __complete -s
-x    -> portal open __complete /tm
-xctl -> portal __complete
-```
-
-That is why the pair differ despite carrying identical registrations (`portal init bash | grep -n '^complete '` → both take `complete -o default -F __start_portal`): `xctl` expands to bare `portal`, so its request resolves correctly. All three emitted shells share the mistake for the session-opening function.
-
-Portal's completer answers correctly whenever it is actually asked:
-
-| Probe | Result |
-|---|---|
-| `portal __complete open ""` | live session names — correct |
-| `portal __complete open -s ""` | live session names — correct |
-
-Nothing is wrong on that side. What is wrong is that the `x` path never reaches it — every Tab press there spends an `open` invocation against the live tmux server and returns no completion output, which is why the shell falls through to filenames. It has done so for as long as the function has existed.
-
-###### 8.3 The correction
-
-**`portal init` is corrected so that Tab after the session-opening function asks Portal for `open`'s completions**, reaching the completer that already answers `portal __complete open …` correctly — across bash, zsh and fish. `xctl` is untouched: its request already resolves to `portal __complete …`.
-
-The correction changes **what command the emitted script asks for completions** when the typed word is the session-opening function. Registering the completer against a different name would not help, because the script does not consult a registered name (§8.2).
-
-It applies to the **configured** function name, not the literal `x`: `portal init --cmd <name>` renames both emitted functions, and the correction must follow whatever name was chosen.
-
-The correction brings the session-opening function onto `open`'s existing completion contract: live session names, and no filename fallback. Path arguments — `x ~/Code/pro<TAB>` — complete to filenames today only because Portal is never asked and the shell has nothing else to offer; once Portal answers, the shell switches that fallback off wherever it can honour the directive (§2.2), and it must, since a filename fallback on the same word is what would turn `x /tm<TAB>` into `/tmp/` and a search into a mint. The loss is taken deliberately, and it is the contract `portal open` has always had.
-
-###### 8.4 Why it is folded in rather than spun out
-
-This feature's deliverable is not a parsing rule, it is `x /term` becoming muscle memory. A completion decision that does not reach that form has not been delivered — without the fix, §8.1 is reachable only by typing `portal open /term` in full.
-
-###### 8.5 Rollout consequence
-
-The fix lands in the output of `portal init`, which users evaluate in their shell startup file. An existing install does not pick it up until the shell is restarted (or `portal init` is re-evaluated), even though the binary is new. This affects completion behaviour only — the `/term` form itself is parsed by Portal and works the moment the new binary is in place.
-
----
-
-##### 9. Documentation
-
-###### 9.1 Why documentation is a deliverable here
-
-After this feature the surface reaches a live session by a bare exact session name, a quoted bare glob, `-s <name>`, `-s <glob>`, and `/term`, and opens the picker pre-filtered by `-f <text>` and `/term`. None of them is a duplicate, but the closest pair reads like one when described by input shape.
-
-`-f` documented as "open the picker pre-filtered" invites a reader to assume `/term` is shorthand for it. They differ exactly where it matters: with one match, `/term` attaches and `-f` shows a list of one. **The pair must be described by outcome — one always shows the list, one takes you there when there is only one place to go.**
-
-The outcome carries a use with it, and the documentation says which to reach for: `-f` is the form for a script or a keybinding, which needs to land in the same place every time; `/term` is the interactive form.
-
-This is wording work, not behaviour change.
-
-###### 9.2 What the documentation must carry
-
-- The sigil form and its recognition rule, including the single-segment absolute-directory cost and the `-p` escape (§2.2, §2.4).
-- The three outcomes by match count (§3.2).
-- The term-less form as §2.5 sets it, and that it is not an error.
-- What the search matches, and that it matches by containment while the picker's own filter stays fuzzy (§4).
-- That the form composes with nothing (§5.1).
-- `-f` and `/term` distinguished by outcome rather than by input shape, and which of the two to reach for (§9.1).
-- That the form completes against live session names after the slash (§8.1).
-- That the corrected completion offers live session names after the session-opening function, and no longer falls through to filenames for a path argument (§8.3).
-- That the corrected completion reaches an existing install only once the output of `portal init` is re-evaluated — a new shell, or re-running `portal init` (§8.3, §8.5).
-
-**`portal open --help`** (`cmd/open.go`'s `Long`) carries the points about `open`'s own surface: the form and its recognition rule, the outcomes by match count, the term-less form, that it composes with nothing, and the `-f` / `/term` distinction. The `-f` flag description stays a one-liner — none of these fits there.
-
-**The README's `x (open)` section** carries those same points and, additionally, the completion correction and its rollout consequence, which belong to `portal init` rather than to `open` and have nowhere to live in a command's help. The README's resolution table is where the sigil row belongs, alongside the domain pins and `-f` (`grep -n -- '-f, --filter' README.md` → the pin table row).
-
-###### 9.3 CHANGELOG
-
-No CHANGELOG entry is written as part of this work — the release process owns that file.
-
----
-
-##### 10. Out of Scope and Unchanged
-
-Each entry below was reached as a decision, not left out by omission.
-
-###### 10.1 The bare-positional resolution chain
-
-**Unchanged.** Its ordering, its domains, and the sibling `cli-verb-surface-redesign` specification's Axiom 2 (no find-or-create) stand exactly as that specification set them. Project-prefix session matching stays rejected, on that specification's own grounds (§3.1).
-
-The complaint that opened this work — that a bare argument walks branches whose order nobody remembers — was measured and does not hold as stated. A plain word can reach neither the path domain nor the glob branch (§2.2 for the path test; a glob needs one of `*?[`, `grep -n 'globMeta =' internal/resolver/glob.go`), so its live set is exact session name → alias → zoxide, and the last two both mint at a directory. The outcome of a bare word is invariant as long as no live session is named exactly that word.
-
-The residual variation is accepted: which directory a bare word mints at is zoxide's frecency call, and a session renamed to exactly that word changes the word's outcome for as long as it lives. That is the exact-session branch working as specified, and the domain pins are the deliberate route to the other outcome.
-
-A search branch on the bare positional — `x port` attaching when exactly one session matches — was considered and rejected. Under it the two sides of the cliff are *attach an existing session* and *mint a brand-new one*, which is the guess the sibling specification refused. The sigil avoids it by declaring its domain first (§3.1).
-
-###### 10.2 A `+` mint sigil
-
-**Not built.** "Add new" is already the bare form's behaviour. The only gap such a sigil could fill — forcing a mint when a live session is named exactly the term — is already covered by `-p`, `-a` and `-z`. A fourth mint route is the surface accretion this work set out not to cause.
-
-###### 10.3 A configurable sigil
-
-**Not built.** A keybinding and an argv token are different kinds of thing: a keystroke lives in one user's session, a command string is a shared artifact that goes into a README, a script, or a bug report. Under a configurable sigil `x /tmp` mints on one machine and filters on another, and neither user can read the other's command. It would also be the first Portal setting to change *parsing* rather than appearance — every field `prefs.json` carries today is UI state (`grep -n 'json:"' internal/prefs/store.go`).
-
-###### 10.4 Session naming
-
-**Unchanged.** `{project}-{nanoid}` stays exactly as it is, and no part of this feature touches session creation, the naming scheme, or renaming. The feature's own answer removes whatever pressure existed: searching directories as well as names means a session is found by the place it was opened in, with no need to recognise `portal-c3d4` at all.
-
-Out of scope and not deferred — there is no open thread here to pick up later.
-
-###### 10.5 The rest of the argument surface
-
-**Nothing is retired, renamed or deprecated.** `-f`, all four domain pins, and the bare positional chain keep their current prominence, and the domain pins and the bare positional chain keep their current behaviour exactly. Two changes are owed to the existing surface: the widened match domain, which reaches `-f` and the filter typed by hand in the picker alike (§4.2), and how the `-f` / `/term` pair is described (§9.1).
-
-###### 10.6 The picker reached any other way
-
-**Unchanged** — its own filter as §4.4 sets it, its rows as §6.3 scopes them.
-
-###### 10.7 Match-domain widening beyond name and directory
-
-Project records and tags stay out (§4.1). Nothing in the source material asked for them, and each added field widens the false-positive set further for a case nobody has hit.
-
----
-
-##### 11. Relationship to `cli-verb-surface-redesign`
-
-That specification's target-resolution section ran every bare positional through the precedence chain `exact session name → path → alias → zoxide query`, naming the path domain semantically as an existing directory. The leading `/` / `.` / `~` test that decides which arguments reach that domain lives in the code rather than in that document (§2.2). What §2.2 changes in the sibling's own terms is the chain: a single-segment leading-`/` argument is session-search text and never enters it at all.
-
-That is a change to shipped behaviour the sibling specification described, and this specification is the superseding source for it. **The correction has been applied** — no further edit to that document is owed, and applying one again would duplicate it. Its precedence section now opens with a numbered search-sigil pre-check pointing here as the owner of the form, and its `## Corrigenda` section carries one dated entry naming this work unit:
-
-`grep -n 'open-with-forced-filter' .workflows/cli-verb-surface-redesign/specification/cli-verb-surface-redesign/specification.md` → the pre-check step and the corrigendum entry.
-
-Nothing else in that specification is contradicted. Axiom 2, the accepted consequence that bare project shorthand does not reattach, the rejection of project-prefix session matching, `-f` as a non-composing flag, and the tab-completion principle are all ratified rather than changed (§10.1, §3.1, §5.5, §8.1).
-
-**The pinned-domain contract is adjacent rather than breached.** That contract holds that every domain pin hard-fails on an unresolvable target and never falls back to the TUI picker. The sigil is not a domain pin: reaching the picker is its purpose (§3.2) rather than a fallback from a failure, and it has no unresolvable case to fall back from — a term matching nothing is a filter result that opens the picker on an empty list (§3.2).
-
----
-
-#### Working Notes
-
----
-
-#### Corrigenda
-
-> **Corrigendum 2026-09-14** (from `implementation/open-with-forced-filter`): §2.2's "Portal switches the shell's filename fallback off wherever it is asked for completions", restated as a requirement at §8.3 — corrected: the switch-off is the shell's, not Portal's, and bash can only perform it where `compopt` is a builtin (4.0 and later) and the `bash-completion` package is present. Measured against cobra v1.10.2's generator: `bash_completionsV2.go:132-138` gates `compopt +o default` on `type -t compopt`, and `:432-438` reaches `_get_comp_words_by_ref` from the bash-completion package before any completion runs. On macOS's stock `/bin/bash` 3.2 the standing `complete -o default` therefore supplies filenames — for `portal open /tm<TAB>`, which the original claim named as the safe case, as much as for `x /tm<TAB>`.
-
-> **Corrigendum 2026-09-14** (from `implementation/open-with-forced-filter`): §7.6's "Nothing about how the concurrent bootstrap behaves changes. This section adds the sigil to the set of invocations that take it", and §7.2's quoted `isTUIPath` body — corrected: the implementation added two members to that set, not one. Phase 4's approved consolidation task (`eae96c47c`) re-read the classifier through `preDashPositionals`, which admits `portal open -- <command>` alongside the sigil; the quoted line no longer exists in the tree. The claim that the concurrent bootstrap's behaviour is unchanged holds for the sigil but not for the command-pending picker, which `WithCommand` (`internal/tui/model.go:508-514`) forces onto `PageProjects` — the one member of the set with no loading gate. That behaviour is a live defect rather than a documentation gap and is tracked as this phase's own consolidation finding.
-
-> **Corrigendum 2026-09-14** (from `implementation/open-with-forced-filter`): §8.1's "The words offered are the live session names the typed term prefixes" and "`/<TAB>` — the sigil with nothing after it — offers every live session name" — corrected: the offered set is the searched set, which §3.2 defines as the set the picker lists and which omits the session the caller is attached to (`internal/tui/picker_sessions.go:13-23`). §8.1 stated the offered set as the whole live enumeration and never took that exclusion up; offering a name the search cannot reach completes to a term landing on a picker filtered to zero rows, with nothing on screen to account for it. Outside tmux, and whenever the attached-session read fails or answers nothing, nothing is held back on that account.
-
-> **Corrigendum 2026-09-15** (from `implementation/open-with-forced-filter`): §7.6's "It is **not** unchanged for the command-pending picker … that member paints an actionable picker from frame one with no loading gate between the user and a half-bootstrapped server", and the 2026-09-14 corrigendum's restatement of it as "a live defect … tracked as this phase's own consolidation finding" — corrected: that defect is closed. Phase 7's approved consolidation task holds the mint rather than adding a gate: `createSession` (`internal/tui/model.go:1821-1843`) stages the chosen directory while `bootstrapInFlight()`, first stage winning; the `BootstrapCompleteMsg` arm (`internal/tui/model.go:1661-1670`) replays it through `mintSession` from the bootstrap's terminal event; `activeProjectNoticeBand` (`internal/tui/notice_band.go:35-37`, `:205-209`) displaces the pick-a-project banner with the wait message; and `BootstrapFatalMsg` (`internal/tui/model.go:1685`) quits a command-pending model outright. §7.6 now carries that behaviour as the requirement it had no owning text for.
-
-> **Corrigendum 2026-09-15** (from `implementation/open-with-forced-filter`): §8.1 stated the sigil's completion rule with no `--` bound — the section names the offered set and its exclusions and never reaches the separator, which appears only in §2.3's recognition rule — corrected: completion is bounded by the separator too. `cmd/completion.go`'s sigil arm is gated on `completingPreDashPositional` (`cmd/open_search.go`, read from `cmd.ArgsLenAtDash()`), so a `/word` among a trailing command's own arguments is completed against session names like any other word. The code is right: §5.1 makes the sigil non-composing and §2.3 bounds recognition at the separator, so offering a sigil past it would complete to a term the parser will not honour. §8.1 now carries the bound, together with the one position outside it — the word immediately after the separator, which the completer cannot distinguish from the next ordinary positional at the flag layer it reads.
-
-> **Corrigendum 2026-09-15** (from `implementation/open-with-forced-filter`): §8.1 stated the offered set unconditionally — "The words offered are the searched set's session names the typed term prefixes" — and bounded the sigil arm in exactly one place, the `--` separator, on the reason that "offering one there would complete to a term the parser will not honour". That reason reads as though it extends to every other line the composition rule (§5.1) refuses — a second target, `-f`, a domain pin, `-e`, `--ack` — which §8.1 never took up, so `open api /po<TAB>` offering `/portal-a1b2` on a line `validateSearchFormCollisions` then refuses looked like an oversight — corrected: the separator is the only bound, and the reason does not extend. Past the separator the word is not a search form at all and it is not Portal's to complete, so that bound corrects two wrongs; before it the word *is* a search form and only the surrounding line is illegal, which the user may fix by deleting the other target before pressing Enter. Completion completes the word in front of the cursor; `validateSearchFormCollisions` is what refuses an illegal line. §8.1 now carries both rules, and `completeOpenPositional` (`cmd/completion.go`) states the same in its doc comment.
-
-> **Corrigendum 2026-09-15** (from `implementation/open-with-forced-filter`): §8.1's separator paragraph — "so it is completed against session names like any other word rather than offered sigil candidates" — and the 2026-09-15 corrigendum above it — "offering session names there also suppresses the filenames the user wanted" — corrected: the session-name arm carries `ShellCompDirectiveNoFileComp` (`cmd/completion.go`), so selecting it past the separator suppressed the very filenames both passages named as the cost worth avoiding, and `portal open ~/Code/api -- ls src/<TAB>` answered with silence. A post-separator word is now answered with no candidates and `cobra.ShellCompDirectiveDefault`, so the shell's own filename completion runs and the word Portal passes to the trailing command untouched is one Portal neither completes nor suppresses. The bound now preserves the filenames §8.1 twice names, and the "corrects two wrongs" conclusion holds as stated. Every pre-separator positional is unchanged, keeping the session-name arm and its suppression, as is the boundary word immediately after the separator.
-
-> **Corrigendum 2026-09-16** (from `implementation/open-with-forced-filter`): §3.2's `>= 2` row, and §4.4's "The list the user is choosing from is the list they were handed", "with non-matching rows removed" and "never by rows the user expected going missing" — corrected: the narrowed list is a subset of the containment set, not the whole of it. The picker's filter is handed target strings, and `SessionItem.FilterValue()` joins the name to the home-abbreviated directory (`internal/tui/session_item.go:87-89`), a form that is not injective — so two distinct sessions can share one target. Phase 13's approved task (`2fe01e014`) settled the ambiguity by withholding every row behind a target whose sessions disagree about the term (`internal/tui/search_filter.go:82`, `:92-99`), on the direction the file's own contract and phase 12's criterion already fixed: omission is the sanctioned failure, surfacing a non-matching row is the forbidden one. K is counted per session at `cmd/open_search.go:186-194` and the list is decided per target, so the two can disagree. §4.4 now carries the carve-out and §3.2's row points at it.
-
-> **Corrigendum 2026-09-16** (from `implementation/open-with-forced-filter`): §4.4's "Where the sessions behind one target disagree about the term, every row behind that target is withheld", which states the test over the sessions currently behind a target, and "A filter pass answering for a list generation the source has since rebuilt omits in the same direction" — corrected: the test is taken over every distinct field pair any generation of the list has produced for that target since the picker opened, and the stale-pass omission no longer happens. Phase 14's approved task made the filter's record cumulative (`internal/tui/search_filter.go:41-62`) rather than last-generation-wins, on the derivation that a bounded window reopens the hole for any pass older than it: a pass belonging to an earlier generation now ranks its own targets by containment (`internal/tui/search_filter_test.go:265-277`) and omits only on a collision. The retention carries one residual §4.4 had no owning text for — a collider that is killed or renamed keeps withholding the other session's row until the picker is relaunched (`internal/tui/search_filter_test.go:251-263`) — which §4.4 now records as the accepted cost, eviction being the alternative that would make the withholding blink off mid-run and reopen the stale-pass hazard.
+L1:a80f3874:balqhw96dMHjkzWv2kcnGIw1kgcRl1SjG6ADKFBb2Y1FMafUAyMFYMI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lCcQNjB-XcisobvpC-tw29vTc2Ak7De1ymOzCJ6TlxQlmh3mDimyjwRHXuMP
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:djbcnK4YIh5kbNU5lpS6YBOe13TTlG42cyaxir0StU2w9A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:aUlRp-HoPNeOT8vBQo64khMwUaRgLfQ5r2c9LdqXYS9ZaBNsoUxaOevU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Qj8yyhtNbvXG7KAzGfAcbjM89vrv4ARRvXAt6w3Fj6HOPQufyFqLuErts3qf
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:B5LGbw27KEkPfyATZqTo07vcsxYpo0UhDbpKBqXygnrERsTuKtCBUH9ofHLOHy43em3UeZRrbGtxw9oHZjWJeIZcvxJFds25pw1zWwSlMnaZB6_4gezMUx5X2c78tH_JmaBSXIyN55Qv2jrqpabdt8qystLHAYfdAbWL6MIbGzyvZrolmwhvOX62SM8mAMOJrm1vHgkXfywLm9M3yv5jCU5xrYkmTsgiODr0gwQlBd6Jj0H_AHUqdvDEG7dK70CmPBvq2dASXfdjqZjVBHulfwu1V6bAtXuuPb8LwAMxZNYsJlwVjjYOt-mF3gYDPQuyxG_n4OjGs8UuRCYUHw3dyGxMwtEFpfGoo-sNTxJdt_7FOl5oxy-IkFETSNUvBAxLrUFFU6vkCEFRs0YYi72bE87oqVZr74JXeOiVjgrlg3GgB9QLbnBMmuL8FqKqGSv8wKTcRMb_0Ey0w-T9aUm2iPLE1gdElRHHMpei94Ta7rV1-tFo_da9cZKOF2sOsnmLAyihxzeCoty4gBBL0tU97oIFvhEM1H9APSOz6kK0qQAq7fx8tkN-OZPPapovB31VM4ic5JUCPtxmjOg3do1A7Q16gasSlkcnfK--Dp5MQZjYuBLvJn2SIchYUmDLKHnfS45gjIV1C_RXO5mBzVbxLq30sV17XK1rkhAHspE6297YRPdhi64Ay13htP4guZivWK-INw7gNwHL1X8kxqI8s3cJS3bYKIhhSO3Bi1QEnxH6kr0Xz3Y0bPq7S36eftWXPQgvXMb31vcQHF59jEO8d8--m4hSq-M9ViB95BV0Le9hOLwJiQ-wpcRUlg6JIu1854OYoAq9PEWfhHv6KZwYexlDUDR9C0l57iqcT7iJXZ2j-KjVEtaUmso0M53KZiQJZB3gAlXZEeQt-23eDftqvfzQ0m6pJu76YRl9nfqE4j0fd2BHyWdIcQdsuE5cKPDqaz5rLUIvv0grduOPzb8D5JtFV-jSLfvsjCSfDcfvr46XU8_H28QGFD2NUFJ86p8-J0rgCqo9X8S4IDmg7r_5SQFi-Q61Ys2G4Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:en36_kOVbWfva6VT8ZUXnVlHD2HU6AO-N92hQhZUuQ-URPYZa376nUxlOv3iin0xq6F79UKuZR5TdGltVNGFyoRTecKGev-iiL_SVkjiuSem8hMP40aW70ZJNGHFLHCAFtu6HLPiCiKH8eYZF7mTJr_I-UwQ2Kpvwg36E0XWKA_RcClq-4qMUnWbSNk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SjmO-mTBDXKWVAUlJ1DDcup-jHVJbApALQ88wSuP0hXEyInnxjuB
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Xy06eByeoOUfjBM0nxd1RhPZZPRp69-54VvPZLhES1djW0NDt0FfQcFSGjx6SwNXuCCxFX9iN3xvXmCrZs9Oiu4JaPVZLTdPVH3TWynTliofdF42MD7smC3XCngSlRfmYuBRBccvAZG24tQKaFjgTjOEIINNDnsv4TKC3d1pkC8rQGxilo2p9PUEXY9xSEQ-wWEL7huzJ7v09dsuXvzPawkJWKBSfs1xbQ_giZ5wAWjauBobAOUfCFL5p7ljYMvwOxkstiOpoKSLvYsZVijUKHZsk_1BaZI69P4iQTpAsrq8hjRhGYK6vCkUej85bX5aACkZJkl7_uHq90b2syc03aMoafQ1CVZXcLGiNEcV7m7m1bm-3XfLIYg0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WWD1sS-h2Y1J9hM6A4m_5MCubmkIBgZD_V6o1VYjIUT80aiBLqoEqEReg2xknIxlzDiX_T_4prZbVbyzALRvebDycEkjdPAAE8lMizWSK0n5YT62kLhT66gbBnKOIZgyxS_qMZ3xlYm74Ew7ZU0xaDVwfffcwq2tvOrYUklu4yii_AVN5Mfoq3gq2axletoWizSEeEk_bwT2wG9gCSkKrSDtJ8gcB_Flgm0bw6Wy78LvIHmJRtMV7X39kDCAhwmHM3yyOU8Z5ZaILzAzyU40WRvgQCZCSKGMUbazi1uHIlPg02eAN4upNMZQo_CbCQ3GF4ZScdQNVdAKpPjZcltbrZnVSYBXEFLIOkdeGwxCnv3juK7eGg3mk-L-A6KxMehNl9HsEV5puIwAC26VnS8bajab5CU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:CSA2ryZfDsR6P-ZQsoQZzGYtvdLZkwRxcZ0bNzP9a-c
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:q-6thXQfWp2Ow2Z54kZUGXbvC9lXNT3BnGuBFjoJTPekAcXEtD2tgHddianWc-WsuZx12G6kl_0Iyz-Ndc7B0bsZXLW-tRAw9mCePCpi4bE7bgb1C7rGTF46m4-z3BRftGtyO8guIkoe-E0VxuqVq4tglIJU2GPJNmTgIpVWRMEbYhumKkAU26NN2S9fIqvvZbwUDz9lrNx89WI6eI2zhS-A_97UXK5qlQlLstMHaVISPPhQYVOSqMFFXgLNIckBsqaNdlINmDWQoyBHpEISYHYbMrc-HgL2j4mYMC3BYWW4ZaxaWF0x7Zkp4lmVHCOd3HTIEL9u38IVlP8LyH0lsAVvtXmicRq2Tm-3xfzPYC61hyms_-2f1qX2Sqku98r7xbuGfDkZI1g6SYWTxMlcWxdMbyLEaO-kM_134EXEyoz-gVN0qlWuFaAVuCA_43tJg6UUFMTYegNBKOCxBs5P4M3t37ZPd3axaHnp4VqzemSCDw9i16ihrW8VVTH-58_emrWJKVhep831wmgzlHTCu-G-37fJCQFrhxY8AMcAY8B9tPxe7lnwhq9AO0yxJMTgaHf4t0i8gK8SLUzBINFm1cwSEY2J-AnhG6u5TRNn0j-hGw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AaEo3BaMDaIDyqD9BmQfn5tIsCeSQiElBYkCKFRDhJPd_fAgJuKqJ6hICAKDg8uI00Atxiq6IH6LWgFdeykVjHLNivhd_Q9HFhumtC9-1bYhVQtOE5AlBRfDe0Ux8DcqlwweN3qY1ZDJgjgxyzNw71EzzSM1BB4AQU2U2uxhhlopn28HCzASdH5pQOES02a6kEFgYr4MRGy1dNQZa4RgYf3YjDUef26Hf51aLxs9vd3sCrU2
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:s9A7xWa5ptZVyT8hMUpA3YeIcWxjILPQhuHyz6zmsLv5ueeH-329
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9tGYlBEnlTzmfLUZXXdGSZHjPunYUbwAeXW-zSo5FnQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:r34mcGM2TohCIi4M7cfgSfbHkkKBL7eQXP4t7tE4m3in9bdMzGd0DjSGoa_I4s5e8UQ9T1wNBk-7p-TAz3b2odJyximQz_RQbv1Jys-fxeVFCG_lOSZi4UE-gsYWB95yvka25AQ_6zcd-jEKzkP4xNtnD0xHYVFkoYlzYVf_xeD5_INiD1KpDnn-9_sivHj4CfYGFgxXds00LUSl5f_W457oOisVUIue16gvE3ei7q1HusAOk6ABoAR25gqFNF9HXTVtLpQpMflgmni5
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:C9CUQaNIkSwIa-R3Z4pnn08DKjJ0G-zj5Whk0Yi623Pw0mEG7Fp7rqQgW8VzhxkZkdKM9y97dwY4xY9vw8pqt2nUw17rKLhXNGPeWtTcqZN_Ag1aec13v8-E_CTKLd2cdacfWq8xj0Xaea_FTqT_DcdebvkvByyifiNfM-y8DaD5Qy9ydWfX-qJ-3S4TkpkP9nLyawp7ajefpEXMfiRBOJjm3quUZTEd7o-L856BaQGi1lgDxmv_rW9qfYXcbNg_mRk1bYwLl13UyvngthAAd_X_Ajm5yCz8d6TemTk80Lo9RY5W6EZTfTcid7gs-1ufaEl4flPNnAs4lYUqt1i3ywtk5aznB24qXjvRNp6cbLMjzDdf_-2hCPlQT9kqnE1reusfCueeOMV7P0F3e3Gw7ye03AWcepolBsiQApF8J1bW7CksK6IR9X8sE6UUi5cQUgrAmyWkNuYS5Wek1qG9LDQwsAhRTHLb7UB0uvw-IV8dZAphQ-e3asVHqTOCuVYVCGmdrZREe1rT1FaLMIZZuCdSOKH4g8X11HwoS-jfZeD9lvZhx1CrhSOz6FI4cbuyA2jD26l8gdMOMtAuojBrt1xTqT36N4DPj2QW-bTdazsistoBoJB7liahF6ikxXZENqBUe49xeXlHvSadN3BtPliAGz703f-n3y7jj66nNIcFREfAkgs12F-988zhW0HRfK5VcUZAPpjKZdt8Tk7caPXVXakks0o_QUhQXEfVMj_NsHHtIoW1ATYYp0HJtrjPf3z349Egkk9A3dl7Pk0AnhYkgFaVCp3_Cdj4_kMGa6oaVKo7m-C_EzgXqXIi4iCzxKF-IVSFAVzlWrC2dyjx1bLVssCkYWUU6gCCHsSiGfjU1ppuAPqLWhzDRpEvO6jDhbcFNyz8aZIcarMEfwduKSaMSBP-47EmEpLFDsf8lJY8cFxD1rfdHDCiyjE6zN3rzAZPU90kkcu5rIYztJyF0hmmaicMnU_PpwglihS_JbdGehDSKBfQGVulKV-cLmP6SP25yEFJFNuNKJ1gXc--
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Do2R6U_zx04UhMe6iuMBObNZSj_Q6739bMCG_E0EbR6bm9wXNKDLLXikAlNswDI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ztbiDLUON4g5KRKXyLJpVztBDLwjCLjq74ohMq_dL3Chg8LJOhCUTRtZwUzbtsvXxl5ACop2CPkOtQZ6rxZ7xIxqMQFo6uscmJSmAQZ-qFX3uiDvoKTBJAyITbqQZKssCvZdU4ad46y-
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JtDcy6eF92Xx3HWmzPWoRZ4EDZV-8-lPAQ2QvQyw7k12cT5TqHbn0SMkIZNJ5YXgm5cnmiGZ3ALs3zbtXwg-ms03pVKrgurrOLRFZbLzhbZb7WPaVJ3FsSUIBTcKGasy2VzizyiR5MDetBPggS6Z7KDvTVUp5RiXHbx3ye8RwZCxBn9d0DnUu7FCSFt2KschB48-K8JOlUekV8mhnyi9uVjg23kHhR89XwkaENNpOY_RidgihzV1aZNwLt2Z_urVaoVQCTyFH2smwEy7JzkeY_zercvl6wF3zLhe3bpN7dJDHDXIdY0N1hZdG3vYoa5jznHkuyu8rINd8DxcHG9uhLe3eSafK1igacF7dbrc_IRCUUC16wtj9e4a5gXUN6tafBc5s97DBJ8bSg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jcF5IQcVjYKDvwCL_1HPQNnEFmQ2NZqVXowuxgImq1TxUs-9Ri0
+L1:a80f3874:VO60kIUkxjfp8TF8KrCrlMzhiWCR0re6ag
+L1:a80f3874:j91EFACkGO_Q0vV3rSGVVUMnrGx3Fe9Tx1S4XT6nDCaMhS6ZOqP_2dGbe5tRFP0p3uhFxmM6hTS-0On-mti-6w
+L1:a80f3874:RNRvbLvPyijVRbpm4KIlKY5KJOjjIDwhWtr3jjrb4nX_Dw46KRAZORBgwYAodNpLrmw8hsvIL2p-_TRNBGHhgCQQ41-ZvXAhapTgvtQ
+L1:a80f3874:86G9DZCokt5qNrDPPYBWxlNPKrM7L5NveDPgOeQMcIgGHxF5Nrxikc0FrZu34MEWwUR_heR8tyYEiX2WA0VaA9eidKqbiet3WAIhnRhALRgJb8u87bP4FZ-Tqcnw
+L1:a80f3874:F5KaTCtVkZsjkRG2ovTyZWC0Qg_Sy_AI3eavoj-LAU0qR9TXkkMHlqCJ1_rbtlmVOgMIx_7lNsu7kHI6jznbyyE68YJZvrHGAaQtrycC7gbNho1Dt8-mPnGkbmVULUBX
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pz4cijwJlM4WBn2MIxdmhkGuQGniR5P8z8jNmAHlshOJRQU_MniPK10BpovxKIddGeijDIuJbanvKCqhy5HGfaLXrBFHvxMq3SVXtKSqYW6j3ufqbOEawMgZ9Cru5AhPF-0y5w7ahnYSgGQgxykMhNOQ3nBPe2Hzx16xO04O3-6mpdMDUHNX1FhmkghPA0wG199yb85tDaudVeUrKndBo4CBRktN14CMzFjxb_KGT4etFepC5sx5DOj-e0zoUWXTkhJv2eo_8CYFQNgJnLT-4IB2S642vFM3BPbZggtkr4UDT0Irehtc_2K_q3V7sR3H4-Td2jnwbHjPWjjjwZJ_iF0zPQnEGRz3c9n6Z9YcmcOc9vQ2NpP9xWqHO_OUeO3-aSizhNPUthqY8QwSWyqRoN7xYAaxsPvhfsdrGNpQJWvytCOJ7tIIWJ0xc2wbiDVafUjCUGf_SonN3qcqFx-kWQrR9qFRVsK4UmnnZyoEEmm-s12KyOLesMckYVGH4xWVyLlNUknJwgnfVgd4Z5m4YUtDL6uLN3jCpCPRx-lI8zJqSqal7bkn0MJQDBb5nhoNQuF8m8AZYOZpi7JQItIeTCQDWlyYIMGDo_ypwSqjK20g3LKPnVC1BxV98z9wPUpC7nHHOTWrA2Bm2AAcDHgQ1hfZgQfbgT1gOVOEaQP3LZj23-HY51_lELkYrg1YSfwTPgetFtyuB9uZNHrOw79QJUgeg8lxj1M1lHz0CIQ4hogCgKZll6Osm3L3oqc4ZpMeekl9lefXFWxA27ZJPKN-lgYE5lYABE7zllzNpYMOJN_Bud6rKQbVmFfP5TJyQrvIUxiTf-6c9W4wjWOkjG1KVKbVnfU_nSHVAjjj83aZPOApO0HDmZuLjHiqqslGS8VXNXBPwbmne4kkfr9iEVFs4_B0YGXHyAytql2ZKxPekz0OXoGH9BFPae6CXlQy_pm5aY797gmhd_XN7roIySNV1Zili6lm2eMBKncztpiyGA6vMmPZS_xCoQGAFH6d_NSghHhOxEFmDb62EaAg-fgEAdNYlThMj6YoVcmADpIiKOZ-JoofymkkqEzgOLe0dVLMr2on8HhSZZ9bbyRVAvohW5d5d5yK35f6wN2cu6cFj2oSs9_DUstLpHOIhFsLCLhRqHlCeB6SM8jU_cP9TY3TRddZdbe9O6p4YuEjaSbZQQqV62Z2yLwOiuJuxmmfbDvr6HVTJBJEIyFT2YbdOGyIeJQaBDYSfKn7yIyPUg28C-kvxDNXXCDWJRf8GYp6nTgsBfqXn3WPY65V_nABjY6qge-73xc3x4q83OO2G1NGhL-ee8_GImUlV33KFhl12GbLdIWjW9-wtfeKPVLtnnAb6ptuc4aOUDWME-Kp6qHGmfc2u0kTjV5sAvMHP7cNlh9Nhrk3UUUfZ4oaAnHkwjsiIwitWSTkIJHGC-WtL3xT1y6jZMKThYv-wAT151rKh-H9tXW_MJ7nmK8E-NSVkMOMe1V3UeZwtN7_-b884x9yicMz4n8yGn-bP-rdsX3mf-dcnGa1ITZ0D5jHL-obfjJCdxynRCdqQRHWxvtQ01-oiVIAZ4EPWlJ81JBGPM5VCdpBm86Ws-TFfIL70N71B-ZwzF5BBrmRje2EIRWGhKm1h12OdUgRV8bxq54s-OgjeNFp8tIuKFTP4CpY227B7rmp95x_aHwS6UgkLEg9GqBEAUV9czLKJj8QjZuhQP0pRxacK4bIDAoGSGBVvJ5DkaHUZrQh7yT6L4enTQkZtw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZQa0NgIQeF3bUs0LMhO-dUPrMtnrdZpey8qWPQHvcCeuvTVjgDn0t-Hucqajfc5IE-joN6xriXpYuWatvzPqHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:L0tFPnOJFEmAop4B-nyOzhZ-Uss__qxQdX2pcePUsW4oiUAxVK1gGcPJ5BKuebkRmoeKdmtnmfIu3HcZxbpdy96YKfjmKi-koJY01filxDKkLTSwb79MamfvFqJ6n0EG9Tgi8iwEqL38hJMbqDR2Hw0_3mpohsX92pBYTV6RnuwDqpPDoM9LQ0sPz_OOX8IUEC5jeQk95037x7USGToAtFfYmdeXsQkXyRWUcJkNJdmmK-zgYeKnFAsKd62Y4F-OoyFSPgzvMu05pUUTwsG7EUrq9eyPFhlOmDAHga6qqiH_XkH3ppt8DwsgIDY2jPXRA8OdpoozOqIaw77hXHpUHZ0dcpj3YkP61ETxT-ErhRs26gqwR04
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:r9McZGNyMClPl3TKRTLR1Z6gsd1qGVpymjhgKxfS4EteHlyQn5a6BW0IaL6lDodUpIOwFRel-r7cLUE7JH5GzZBqp4QPUB1Dc4k-9EvnlP64khaDX4rTZIbs-UU9G1bwkOATARKOZU8buMsRhdcaljLrh7tWly5Wx1VnNeSIzleLlFHqzfsqsRxRFHT-gx8G93U9tjzEzOrSFKL0ACe8EYRilaxnX5d0gk0OFpWWulk12qfh6ZOwd4vF5NErlsifyY0qRk3jOyZyanz6MTSrQV3WdTENiSvxYnezrjUp3F1v_k3gmYz59ijExhMAwjk1Ofl9boVEt8ZI2W5oahzndxWCJt9_2UON1X6h8acSfTU5SgHHHxtzjytpRt2U64TFKOfj8Cr5U85vPHkIU6UyGztkaRiISu5gTr3F
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8wKD8a1cVQzyHMrzbz-BEvybqJicrGggjs2k4QBM2tSYxhywj-R6pSLTaYqabpnigoHDDcrqBaPhc6BXr0xmc7WrzysqQZxOKy8fQ-8V1CNkM55AhMMt5XXSY_KgUAHFf7Xq9ih9ObX6WEjRAx9XksIR47Pwt1kQc_0EJhdSorFp4Hwwn-4SKKu6b-i5WzOLpaomWkiwGYfmeL_WPZG_BxUjvK_mYe2MEVIyPX40BnB3jdipT7x8GSFQ1ms49KZzJgaKX5ZoQ4b5pzScwAU1allRLOi4UdHKUC65xuTYpc9ou-wtlt-iq0--71IGuDSg32qyBHD5rq7BMnVpreRUs94wvWrR14B4YFIs9pDmdInUoI5d6QUbKCsQkRwlaE4CarUUM53-FijiTTTMhEIhn5keJh54vNFb-33BfjgQui3u7-N9979_Ov_Sw9eTDE3fFlVvE3qeMdH5cmkjJZxLnmcNZPXA7MosQ2nqynDlLb-gU0nKQXWaY2O4xISu06L2YdHrBDXRYml6Lxf_9LoHpjKP8LchLbrxxb9Tm0TMR15QUgc8fs7ZXzuPpjRv9_vvXm8kPMHL5Lw2_5t9pw_SFrI-F-pv4UIeRU7a6LygxZLXfwltpVLgt6zg7kbaxHy2yweUwWvl0HVozELwwpL7OM7YfhslHvJbwwfxXWWFvM4hfuIcftfsQQb2ra0kwghivnLNG_fwOKwvu_icnAmJmQRne6rAQGwR86OHg-FktM8BR3Gjplglbw3LtPrRLC-EJeuejnowRVqr0ssk3PwW_uBqdrkT4oLlUKsxaGy5U5o6dKsfpl0BQaRyy8CZfdr14Y-1uuPt2pYLXAmidroxCpDsUU2105ilm2CWA9lq
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:o9B6wV0QFeHe9qFurSmNx-vzEc_fj0CuMFS63Bks2j9xn-DCdkd8mg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gRIl97DcKH-u-j-bU4u2fM0m0YHqGSBqviRADDl9B4CTP9ya-ACFnlQPwHPsE_QzInFHNzb7ekyihM-HvYIshhCdlggD_gSjX0mb1aC0PERmEclLDEyEys0_FWWWWOWd045rkPl7NpyfnHlFKmKcKUv93vTQwSzrF9j8WsOHMqC54nLtaU4k1qmSgDjDIMPvykuTqvx6BxzMeFJ88iAfEe8edvmQ3Get5Qsi7ME9xA_MfUgwOCJBKeoVHAlPGcJf7UnAlgGttdMIVxVhM3EpFovFODQh0J-ElDs-ILh3N7qgAMjya-TsxJP28U-7FdwxcCbpkHrCiVNAoZo9fPzAU5YXImajGSlCn2yLDIHyJQgvz8kz0Md3jEvCuSWchGLk3yOiWfMfKtc_jeOU1jjeicFKi28alcsKQNNYHw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:08VXt-Q56TtPSEODxHNaqsfxgtFDC1HFyRZkd9bJ1mSJfSVwlGdkEDT0gIcPTmOtna9L67Wqr2G88ALbz1PctLuM8eV4vUUF6uzQR1P4bSX_zW4aaf3odx2XvSASGz5Ls1TeDZ-W7kDGg-h8tKvENnOrvrjVqsO9ETKhL8CzSV6YaEQNiwM3SOIQfE8DfC1D1AI4Vwh_eZtm1EKw6yavE6dDTACdsG7eOveKvif23ZUOVk-pKyzDCh1G4PuUqK2m7HPxbME_hjLKMGZz5iTime8irRZHN4rT-_NorDZZWUv6jQBnwhsn3VAvwv6vvnZHsjoMVsid4nUykxErHkhf8GDTPzneeQ4hCY2Zi2K39M4y7-rKeUQn8DReF0302xcg_T81s30bW9q_iUdCloIBlAbVW8FjIDAZ_nMktGhz8kzniIYF4qjxPsFkkfuiLdrL4iJmrjMtZHsgdeHIy3MNlvXGcnqDftGQ74YcdQ9VHw91oXw3B_ELdovR3Yw6iLhjYcCeDy7cH3fAhpnh1p5VzS3aCB1rRdWOwf1J4Pjf-5p9gqUtOvjBnBFitMkHuMOMOtXzS6YIG-KwgUJpWWqcc5kpo6F5crcne3GviuKNaM9cJw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:LRO9Soeov12TZVn2LKD19YiTuK3gityn_H_0TANyEVO3mZUtB9uWwRg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:pPvXyaRBzQ7Zkpamo9vTncYnLV5cxkrwvBRRF5fIeQn7geNRa2ZQh6eEEVuX7-i3uUR0t0yB6ZRzrRCAD8f7R0EhrSDYDrzaNFBj1qUn2JmPxT9X6XLL6fBu83ERQbe_6i0V6qz1TkiIpqd_noIrF_TctuCOrbuH_kqME6isnHq127CTpu01gcT3j9TF-3ViY0T9F8Ab-s7wAYHDc97PtHHWqVKEsPCfLPUDE4a-Rn9SqbH74IGJLk-5gQEowYGlv4CxT4GGTujrae-lmka9wUSvOZomiXHrbCC4H1jRRWeGc4xhSVZG
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hb_lJa8aeNrNuewKiY4QMkpS_gALpctQDyBRbYlj8PwdesPPMh0ZqZxZjza-HtfgJPi9Tu3RxQQqGN0lhtxqj3X74gMVbaM_EdtCJzIH8cgbqZwvx0ZNEIbKHc7dCtzJCUzK0N93F3krSVWkvwqNlAipDJPkmCDOFieCIWi-8chfS2b9unBonI_3Hng6XjCkWR9Ajmk6uJa-MrWaDypRRX8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MA7-PkoFQHCRMpaPkeB3T9P0wSE7cYrU8y2y_cJFbYTCh7c
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HzUvKmp8uy8CNqSn5h1A5UKI7pRpjoKTCPtPxePheat8mkGOHCzximCP1KGU3SKO1inkPOjQeHezkC7oYPk9Pi5b3Bux
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:SAAKf48uJbt3A7L8BclJ84NzNTXUsbg3g1i-6DIL3iCJKbpiPFn7UcFryaztLG0boe13c59GKocfqb-V0q6iq1vatKKGHLCOdreknyqhM_WLB_HH7qE4KQabd81TX62KSzlrxk75dVw_Kc2wMQva1FKe2UEBDE3OURlC0IEDh23rLWmDKn1tQLfhI4p-L-y-KR_JemXxlAYYP1e1ObWJIZEe_kqGPIBlwau2OUiI-g9gzyftE6lylH5zFjHPitF0bvG56zvyLZwxwLpLYnQ_BccMI8NP1hBFe_mZuGjENSjOGEgW
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uW5XpV8dysFNjvmdi6aMafZKj2InH6AicztQ1Onq9aYVPCM6csr6S2sn0Z5o_hi-hc53wi7rl4dnDselq2tZrIW_AFiIk5HgKO81DgbRqAKAJp0PxxF5Gehm_KE-WEctLFffDxWIJemqAVSaIHksSpQjdS4T-AutqkcPs_2nS9vSu91U1xuLfqwr9UJxEQE3I16xymaGnx9ht6eFgCrxpPP66u7-ztVwXdHSdvIdnNp9HnVCAeiC7uUOJCxD1Yv0OmwScfPi_23fSqcmqdr0f5lO1oTotqYtsdTx-eUaSQDC-IDHfeG2TT4Poycnf9Drns0nB3OLe6WxnwW__pFHF1FZX3tW5to2XSjhtOHjwQpvpeXX9qGSV3PQ7yWHFPOJqUagnEJtUHmy-nzU88NXk8b9yGSjmKPwpzIGOjPZAgSpdOrLYn26cLo4NxOKfmr_FQfycnYbyNQdVY8TqUbTThhn7hjWXKVFhHS65S-eJzSVpzgJviHk7i7_EKhaH7U8sTTWiXk9LoMkh-waXQkOQUt6mvONYTKi_hphsTJmfHAGrh6CAZGKkscrduhNgFdcZ-TIaD7HGgIOBb16Lz1yJiVrr-MX2EJocNJnwgr4789dOGkRCiSk2XtgG9giwF_VIoP1_Uk0UVDtdhFrGGX7ALw8Ak1N0kWONUhWLrhY-TrzY0h0Qo9nA6xyKDdnoZixgjlVZQs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cDr_5kLyVKclImZNpsxpnLjy1w4GhOb4aaXLiUqoakyhE_yKdxOshCExSptVQq0dW9s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yxt6jJxFKs5VyQr1yVK14xFUFGnsaqVHw6CEvSFf4pxXlvOKGPBKv1g1mnjaE2857XQvvD3Xt3W7wVezaxUZU80PaM2b9xneQ5Lc9Yhi2TE1
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dOm1LQUK-BbJ22thNiyR6F1kRuHlPIaI3a_bDRIDSG1qUZF_Ovu4u5_Nh4Qr2hzDWWEq8smCGtPjO3vul2_O_PTT1DQHeIn6T9TXAht9MtfpKbCYbh2CiU2JurZk7sS61LBjPAZKbL8DpDIvgP19LaN3o-CStEDTTAwVKPvnQ5ZK2qBtMwQxvY50pJHEYrg-MhbIBQTLXtkE_EQXkOMMrhAKa1H-No6GgffQF9ryPAjcSzpg7XdFYgLrK6axF0MSFw9U13joD-pzvd2QQwyBjCmpRY-ba4QmEXROzng1zJrxoF645RRKYquPi2vGNKyh6qEzZ-Bb1Gv8DTou60tv2_lBUhQ3v1ERAMoHKmGRDZIwT7S4FgDhg8Phgw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:bQA0fhv-osczZO5sIiRu8BvZEDl9hTDUKtDqXZnA2m_GAJm_NMb4LM2lGI_G0osxPf5G1pNZdRI8jNQqlrw13GPwsCb3dzuceW7TwO3HgYfmZhYxR5pzbhOvWX7Ofe9VJHeGu7O27TUqk72wDzrVlyk_FZh5Xjrdg2lGTSF4lR4ZNxa1lOK525GwXAcgPbgx2PQglaMMhqci61hkEn3BOUA4f5m86kWmF1Q0cbYPcokN3zQz_Rb0PVIspMt7JArxKYUu18fyHJgx7jPVCGEGjJ6B9sPd1xG1RzXEvBiym4Lf8IYZcduCJMZLQ8vC7YRPdFDThfSWVh7TXWDDofI_FQVzLD7ELb3rLB_M8u-OOdq2ortf_uLowCzg60cgb_BWZBXCXTjEskJkI4w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ICzSWFFtpNDRWtYZcrhE2K6zot7ZHMSHURb40kU4iQ
+L1:a80f3874:VO60kIUkxjfp8TF8KrCrlMzhiWCR0re6ag
+L1:a80f3874:-bkYSvk2v7Yz47xKvECDDpn8lKX9RUMUvZz68KyPlIgj1AQIAKsqIDEVtsHKAyUm6cAJUpMQ_Z9jhTeSmbI36gPhrA4eypSU7EKmTUE47_uSJwSnPiMLK3IcmJ9XY4dwurcn4AcweDnv7AvVs6XaB-QVDhWxnQMN4BtRXw
+L1:a80f3874:5dOgGj_igXwYJa3u_-1UpMM3Sg1fCNQhYnlE1R0knaMoUCRQufqRIB4SydHtdX7G1tEVZsv3UEcEG3ckYJbyWuNCvPkFAMG4MhYyRXw
+L1:a80f3874:wOfOC1o-6GdHyHf7O1KVp13sAN98y-oA8CF-8NrHl16wL01V2x5xKOmM5ii9Di7byT0wowa14JUxVzGeiNxgWVVjuWPVaoT6EJjzN5MrTS43qd-Z91-2JwjATHkJkb8z7jE3HOXwooDqqSTmg00pYb8-seS5eawY-_ZjtB2bfFdFepBxqzht8cAxqoqq2wTSScoUSNMD9sUTRqVOGouirusqRHarFBDZemZT2pNapUNqyJj3TBePW_4I2Eu7oEMNZemyHUhAbmGZ8JWiw_O12v8ETicVWOJQObOMuGfxYG5uVXo5pZqdTgQpaOcf3QO71GNXOahFN3tYvhxeQM0xZ-fuA2WiBQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QaXEksdreR0zMK2TnYQQ8yPWM5NlqOrnE6Z-BNidyG2FNpEgO3HDtZCeOMpxG5osPNGqg8Ah8ZuKsHkNQNVx_bhq1KSy_ReB3nCNiUg1N20bmY-mTHK6v4qB5rDaQY8FfrajpF4xUD6D8B29dAtGWotMBHnlrEOiaFPCT7x0CzclPJoAzhJ_Hm3XPln6HGeXHU_E2yBeYUO-E8GpeYYFKngbA5Hyntlu_68u-PvbO9v0Vyp3e0kFUZhpyEHFfZwLBctv1vRDboVzxbVi9rW2sMCi5bF-jLMr8MMG_PXwZptJ1TfzRXhWZJVcxUX6-dFbvcj2CsrzRdJ8-YS0lGiRjQxPLV2HWpsjs553_SNbIk7wE7bAZAFS4XQqfWDLLxKthsQ7awhR8JMghkpvzNenH7xTS7Gh_a6goo4k5vAklCxJYjox7LhGwkGnEoeXNHrsp5-c4x8H7lIOwTeSXvuDUzFe8CVmVc0fXXthlJoeSpxIxEDhmJX4AtqLHZHu6-v-tkCACj1ZK_xCSM1YRJT1ffRYfs3H0srwGbU8TQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5qwcelTbWueSBTCRRDkS36nQ7jSLK5S6doOR-eM3Pg8jJhravF32v4eztmkSljv3dA3kMGQpTfu7gDgaOO02zRH-cSIdUb_u7zualj85StNPjG_z50A1-Ptlvcx51zG84DgUEzghoGfS94ycz6oTC5pUL6jPqt-CDw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5bdkqcvz9gU3uvJ8kJE-Vhsa9vUM07q1K5u6iCSKGP5Hkh0H2nd36Z69K7cUuokhbYOGrzumTg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cBfBa0z0-XcXxynNDxeGrs_EvqA5S0ucmrZZTIZnJa0ytwNWibxfBxdcwT4ttnv_cX2lPH2Q75PMG64ygVnqAsktPnoXwwuOjXfJ1ksRAcW0SZBn9Tjyu6xSL9GZ091OXSLl8w-dxAd5gs2necK1zfxAGTb8ePLp2YzVIXARgAPh-czryRnHpHvOYPu_r15BJLVSNOfNu6602GpnOPLHyJ5373ZnpFuK6z1-N979tktgOXIJ7D3MB5L6Ii4Jl7HMAM0y8JePN76PzTSuCXHGtyryuBynRcehXcf2Imq0O3knsBwomnTe6l1ld_HaCAkGyjR7_VdgU5WtWky-lQc3iYch8lH16_TeztDSXTei0dXmINd4vggMTY60vLfDQ4oD3LAq3XjXvALJjHLcnlIePJfJiSpdimEKa5vAWsxBCr80U1G9itdDwin5tTSuea79jiCSh-t7wBEYUoj8pq9MDfJcqV9Cfg6I22ZyS0Y53KYhpHODECXxDilhdm9ONC6ED6r9E1RpAEzPRwXsMH-bU6MmH9E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jO98iNoUIt8Ne8OALOn9bPltoafPApnLiZemYb7ggEqPTlQk4FgWAIiongwFTEFgzLVe0Znfv2yP-0I8jOlf5RRxa-2hole03RZ0tpR9TTkmg6rz2VZGT9buvr2h0gkRhrjIbFtWnHNh97NQznXQ9KR1t8JKHZlAQ4eNeGgGPj_RmHiKOolmjf-rlyzTsTMasNdMyhbY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uPpnVcNDqSPZYN9OAK9N7eVeVX7gznIwAhEPCrr3t-MIsqJkqHwvUm1LnrgxW15DM74
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FAO02-yZFnH8WudAPhQ_K3Ab-w357Nc0ya6fdAH2PSPdloebMDPRVJbZXXMYnkmzyGU6K1xFKZctsJNA-w_HTECmDKazbHuC-Bg92ows2zx_1vFd_O3-qY4TQHZkRvzrti65w9JfJsatgd7iW16l0t32gTsfo6pdbB7zFW2SJ3miq6bBrp6kpkZAGKrsdNs0zRcOSwaRdshEAjnXuVwvFwZkYb3eM5OnIzNDBFZ9tqgtaNp_ja6f1eTniwalJglLk08FOog8Ayo8dSKBuSVowxnMqiUa6o1xxu3HEiEX8aTSYZopZmJjdm-_1H-PQ3ziGldAIx2vN_tXy8-8PrTkTgliw6arLO0pw1HLqDSZ-f3n1xdXhDy_vvK0Z0tCxNhsTFMlkZbXvppyCaHNHJYw2-5MwdAeDACrTEJR8SrlyxLyxKj6bLU2TkMwt5RdX3vBZjzSPjQRwjHlcCuzLh4wGUMerYiRf9rKYqkTvOPU9v8hMPEs4nuBFkgXAX4dGB36INCnK2-YkkU5EoH-pYa8nppxyktwgoqRtppm1UwJKU-yp0lJRlIUVzc7RXrReQ68c4y-A-ScJR1O1djZQYO3z7zX1BnVU8vPKbsldutGyNayttJpszEtQK4mBwZL8hDT35J39eyC4q8pt5vaX7wkmI9bfaTmHA1qwK0Z8wHiSBcqz_iz0cYyHCryp0yFNZJ3TNEh_cb0ySaUT4ggJQ7GOYzB5UB4XLRgOHB02A8qr1j2cXh_XafTAZHYgxaALWNp0xpY05zLVPxL_vBDXOZeBt8Afej-c0aLWQhy9wM0CQQdYRPSMlK0jDnvSJpggAAJY7uBf_XtIT3KrcvoprM57oAk-72XNBODd-NkAzXpwlZ2Hi4KVDkBWs9P7zRUgKwgxstvd7lHzXrj0TTnzgE7qoqDc7cRUloYGKf-O8mSmFOZFs1D_rs8FweqLbQFU4OW7az_E1M6tTlvW4hXhvmT9MSqF6O9eiXEWo1gZltlXzwWuSMpAVHRqJedGeG8xwyq9q3G_ZylX51FXma79Di9CHhk2qts1JIddVmOa72SOoS6CrMtLsKpGLSvBbQLho7Ur9y0TDCZNmVktgW8YffUG_T3wSDGsSOcKLLsBRxNVk5M6hW79ni_6vDczHSqxF17nEzg-nk6yIjaT_qyogqH2pVahkBKtR--tOmKpzjqC98qS-BKnQB05xAONHUb-BNnQpeqMysCSKWkT6yqoR9RgT5YJBBQGdMwqx5vIzfI6LFJ_AT2HztUStsKoYWRcWHAaqxzeifDMJ_DrEhRgZt4ac7YRi_yOezkNVjLWaGBvc2B
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UVJ9LgCDTPHu4j_75V0j8gU5ZSQ5joqTg2rLqshhLxazWxYa41YRQg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:RUlgz_nGFAQFfqiI_ABYGeBZwpPD73fUsHncWz7TkUletgzRZwpEY_5RwRF6P52da7bk4c18DpASxKyUhm8tnFLLKAcq41gQ4l5jrkpONVLN6J4C1IcUZcnyzb7mTs39UAtS8vNHJkPMM74xACY8ByfEdEpy1g7P2Lb7mEyhf-6xz_CRUlgqKCBGvEYnRTH1OAfVZQPb3dA19V5HguSl8k96jDHCoD52xUHLO3m8xwYT_E7ZXNZOW0O5NVMO-hbf6KLmyuPIHdTw8814b8yK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:x2yBvA6hREE-Tr7w8xWYSVPN3D8eP7zahopcUhpAhEEnDAbxnow_5anfDhYi0g8u
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NkMgHgN5l4ApDJzyEDaFE3cY4HlxeqyfXoVU9jjMDsZwBrMozoBocr2cDqkFBQVrACcJfPLjfVdyYXjt3JlcZo_XyzI7z88u_v_uPy0mFOyjkuE7o_SzMe5sMVTp-DEb9KdKR2rUrK6EfVjGZgmc61jE-O5M-RRPMh-X7NK9u5TXaHAh62TkcwqiII7Z-qw3mrS2hNb_w9rGrM3Y_DfTqmvfHFsR-QiQwtTGMg3Uls6oNZo4mwNo3x5YPZ4luOW-zgN2h4DnvSKjIERUOMyqhQ_t-oZKM1tX1F_Iz26E3YvA8ilz_HPah8DJ7WrfnCHqp-gMMBm4NMBghfgzazaPxNRBAPAWEAAvzFAmAj50fGmv4p5mJA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5DRXT_GKgMlOCndgLhMztZZ-46zDJyRzMPKZzK8v_7dCN62VglEKp5TSgL1WJ27jbyCA0lrvnyTi6AJNPQ3KCNShmD2_62Zrb7ORvMDzT1HupEMX3WB-i66SPdgpA-Ka5I2U3_OtQgm7xqCmsXyrSD5IZCrDw0Tu-sCrT8dMF3tnHwbkVaMsiTzY7QApEs05JeJbIg2mkPi0ZgZurq8jKRevPaQy-h0YO6QOq73J8cVFm-wAl3TCx8H67dyZKw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mEpCDs2R89789HzYreqXInOAJPGXZA0a91mmYGZNBsBZUVUzSNo48THhsnfEu_p-P--SUYMhYaOtCvzmbS8eB1iCVoAIOpzLHMJWZHdqeBy6fKYLUg1LWOPM0Fo9Weo6INTDBaUp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2EsVO5YSVz8wPoEcEp6etc-Y97D5bM2phGYPfEeDOFQEDHeJWk6GOVuDIjcUpVsnm3eaXz1FF3tYXGPScnN0cLAUdN6D4Jz6EThMs5JKu6L2q96sa-lHPBDTiVgMQsw5ShnaTcGBBx_M2fYZzIl70orBl7uBFtuj854rB2tpjl68gifZGihH__YXxXL7FIGKNW8UFRXKLqFBOFRvaseNDrP_P9GpOXSIscwxg16DtV2LL4IBNG7WltzVebcidYPe9XJ8xfT8GBePVXJ67AwEINA-WA1XjR6rpB2-Ru1fj5jg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yZ4BvZWAc4pUI2bP26xz73SyMn5O_RwS2wXWSGENQtzUqz5qEwjUrbteLGo94033-_I2sinC5JkdoiqUNXLYmJV8mZys3KGNzwc8fJe9xzFdrPZ35ePSTSNGKJInv5nCvxmEzn7z1T44llc1OR5NbdEz_-GySmlau1mhWFiV2n7QXMBs4KQLxHmM-6EC0JvyxKdXxDhFDyhMZ_G6eFDSJrsXIC6LoUGojBDlHW9Gy0WLcJ_hX1ptPyK2MizeMEzfSHIVSEa8DSHiiHAIs-FZnCAjQFLGNVk3Qzyotpp4s_986KQkytXb3HHeFlg5_FhWMI7PU-HxBo5Sw8Qd0gIiKfUPWXWsbomyyWiqyh-BJEuJJ1-2YsDORODXu1oZY5-61-dE_0GEPB9Do8ErQd6WqiztYrQny1eHIMX5pu9putXQDLv1U21Go5RUfAqg8RIcvmCzTpdbGYz5xae5WOhVGgfk1IAfL2BTdr9miCmfchP0TFXfWgSJuQzXzBeauXUDtxHzA8XIAP6jC_VP7biXOtohARFlHA_NFX00Vy0rnTDSMrzcRcCLMfA-fgjMcGZPQ3MWhhUCp8kFkUYC_LBJI-ZNCsLBnxd-S36BGyKK_OT4Hykg6DJBnmuvHmC8kKEm75wgZNofybcJCU_Fsw6GeRG0hb8Zc8ExtrRT5YQmoAwZg28oQF9xF4mOKdYl5REXLWwButmReJkXtSmLHpOrjS-gkY6WNyIQJMGhjC4JODgGTZa3xAu4l0g8HusNJgECcka7ssjTpeQcJT1jI5yYW5OE4lnz
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:D1_Z4hp8YLyMSOHaM3JU0IbUbj0FrviHG2y2i6qf8-_MwLXD-3bNuTbxuA1DiqMPfZVgxCEX9XZe6RvI4-GDKhjjsaZgjJzdKj9OC-AzPYihv9Av1TDLOItoFrcMaj3mo8-qsBFGt1SAKfIIu2bGtz2oeJA3i1Mz2r8H5kWXyAi2RUuDdCfozra-AitDahV3f1CsE8t8UIjfV7GNycj23T0GWR5gYhlhSYJ0AjUuDnfqtuSjl4DvDjxlZEvbOUP6RwCUYesZU-q7gWF4sA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Em6pCigtyvg9ssKkohXDqeaF--WnOCWLgLtrAQksyoYMi5bdpr2C9sifd2zp-_AXfYEMc6s_0_S7lTlZugj96ZjkEfQr8nTCpk1Cm-ukvFMgB59yS4L4q2eLOPIjiHJuviI6cBjtbdvcqT1L19srQIgJ2_kPxAO8RfANdoU9D_JJ1ZDe92dHZ42Z7f2tgW-8dxbruh8Ebd8tZ7Qpf-wvZfSFtXITt7zox3Y1035p2gH7tNK3sWkU07hvkJwr6hfoPWBzZtQALhRuM7qhuj5it4b3r9y4XMCx3J2M5fhe25xBlvkfdpDEfSLAu_9M_zAt0BzsSiFUwFU08IRsFsGPZigExpImOnNdF20YKKJ6wu6Kam3gu5XdNSIxPJpNc1hwLwnj-j3atLIgd55ihD2NFDROQ_rMaN8e87DMa0AixRRKbiCLEucDdxjmck9LXQJl0UazQ4GpRVhAO_KLvNXGKJtbfL7dlg-9-Xeus4kqC6eM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OKFr8LOhHUoSpi-71hIV0OUBY1nYiO57XeCqtpk0TKRt1djTfOnHuQK5AXj_q75aggAuY8R__w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DFvf_QpIAHcY4NejgZ6gApxi7a2wM5k62KWaIiOa_m2dMYkdtFHrORViYtGM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:luZFJACZ2Ost_0Ni1zSSh2vchMK92s88Vg5fnpCleVC4gfiw-JG5IGuh2sJ0D0sgbS1SwePZWWMgjns58twie8zCKVdd39iGUYSd5TN19SxSPkvqDijp90UzgFiOvECqgmnLruhnqJxx9rmicoOe69uTcCna7orgtKV97P5uJn_KwrHy5Y4B
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9yo4BON4BTik8vqC1l_dB3jZoHdiRii3FD1fIu2w2jnDiv0DnXyl-JhjciyP5l7cQXZL2JxqJD_hOO-IIYkpgyYdpIZiN9Kvc1FWM-U8wE6cAyM_Z8rhVKdx0TIVW4vG4nucJ1s7kcBfWy6wEjXlUYg8q8useNFKHjQAAX1NAFsP8OZl3snIuDsXrggsRiHwCAvaty2kUUR5bTD6yinNwtvIVNHXNN6ZEie9v-gq-oKJwRTXvQ50zqVuZwmIbxjJk-DcJUZQQn-JeGTPMKW681XB4z67RcvQDf1b6oslSbGo4hSL07tv6PwMx11Ta6Ogm3tDvDkqov7yMGsG3JRQZyd92dOY7GljB6fuRmQxKHKilG7oGu2xahYQzmwG-nBscAeg8vxOdKYBnAf79KeIb2gEo4ME8C72eEQEq3qnAlfqqA-YIMksrUeqNdlXAP0JZ-H_EIy52Y3sigx8gsXK4T0yApMFKqtMSgJvaSnU_FtqLVf3Fi_VWIlN
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fgRcD1RmnwwjK3H93ouuodeeHnbeha4Dp3Aix3k4HJdVmMYrfP3PgwHaGP48hbp0sboSl7C0S6hpGD3DEBd_Hy2U-wjb7AUPZYrIOZ1hr-X5SGBy33xDqtHNmdXbXnHNIvVD5d9sm-YMgEfy9m01Px3VSGZRKueHHF4q44Z_RJu_szdD4znht3AX9A0-Juhut5DCs9OlC4qAiYYIaW4yF7O6u118IbFuwfUFrjpB_dISAZgyBgHKiOUCKFijR8tVR92LSnChIPHQ52-hqeb2OZiKZZYHJsM2l3j4HLnvMgmdYbF8yYYa5YzBquJ2UnT5ylEOE14xvfUybd8aPQjUBycbg8BFWgQo5rHfKjhFZj9QX6GaWu6ifYTxWp2Zpqe7tExQg0b5CrJ5lYtaZzh3DQnWzyDM7gegKs3RxyeAQ3qbSccliIPX9Rabv58BrLaQOYO7qB6EsbC84fpw499J3tYIzLy_JbojDZWs7E534sRTJ68TB_k5r7595FEN8vA5SY_VCYAQrbRVWW4gfpA2XEcyNNhGtbhAfQfNKwehJ2Zq0UPSsX7I1gtvUDRYCauSs0C_ktPrqTTkpb9M5vCvRQGuLvWEeN0YfzBaJqpNFP-ldXW92hqrC-1jPs2L3iZhnCwfhQyFAgFXlPzOiuWqatv_vjINhLLI52CWGVnJn1B2H7d6miuZlFkXwbWoW1mDS7rkkfEZ-AtUHChMda6ZAKjwkrReveJAab2xSiK9rz-zyOAqgn8Rb2WsTUaHh_LfycjCPVxohzA_bG0LGKcuXukF3UqFfhnsH0eX3--sOJ6ckaNbj4XD1x8dUyeKfZKKxl7YihKNGXlJ6IcBPqsUpjq53KNMiGxYM-PR2ObG25xbAPA5pQeQqaf-G_zhkwnX1-GBDsTC2JyRZDVCOKnG10O5cwBmywyn-PWAM0n-GsEcRohFhE9k2oOCXOoUWJySNmR4i_Q7QX3daYAYzILaW6pD4Ij4MLQ9Dt-M-jJxTSCae0qUkDkqOYAVV9SL8RR3Lo47Wryo7k2S8zRJAz3gv-vMJXWQ-bTNTJofIJyOADuPEI1upyXPHnTEtNTBfcep2jkb6P3gBIA0XQ7UaeLVBLIEdCju
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3o-rQcrCQAiLQsR-LoAS25r9-flGJDYIuuGZ0YxbB9bN7SIlddtjnp1JEOrwv-v05i2-ZwpOJisVetInKUKec_wTyESeLfl_O3kliZFQv8bzMjdf6cQsh5enq4dJ2JlfHs1qtw7XfwFpXpFMBX3KAZalhr3BxKjDFu5YWJ1wHok862wq5qlKbyr3MDpbpxg72RU5GQd4S6sHZinkp3NWCncXEmxqYBLaxXB4Or51q86FUr_TJNmNBJ1GcGgcd-10IbbJ2v4DXy7olO5RaG9Gt06ftr6SxskwVFlxbI796jtofKDp2KqjWjpAKUO5rfOZp5ZOevTsfVyA0YoCNta9huSH_JP5ODCgXMeDVXaksQQAU7GYYKWXvdu3ite2QIW_pTfWGt7dNwNmjpudMApuntKw__P_E0T1-GbPoP9W9CLBI54nGdfhBqJW-Z1-NzjY-3ZvLM92JOuzTAcPn3EXlEdnvHJoVLKRxwCnCeuBDcESkYe8mdAMaGjgBjSIjHM0M159zYkQ2SvlDwXyo-tNykmFQUmti5XmCpJfYfRO9hVPOhEMHNFmo9gwMkwIbfBLLoYEB8ANKoMl_v5LN5REV3Zp5lRrQ-_Ih2wETjSYWZCNTkBXiObLpNPDtmaxUh5_EW2b1xpGIV7Gt0RPxMQ83MswldyByJV1GfuNcukWPgdLmGCnlc3UwaCXjtYSJFfrbtlwe8ud0YQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ifHF8flI63THji46etGWLPceQ49Liz2OB6o2ssU17CaFG59tUWkn4LX8kKNzp4zXDOaNfNHrmMPMokqLXf_LlSb7hKn0Dkrr4VUv3SRt7no5pSH7EwOoaoScCDo1SjBUR2Sm-adJI8JLwZqdydHx-IjuSmg7i7c_h7IWKxn9kiR_ym4GymzqhSpL6YxHoYKgYbxdZUz0v0yBJS3mc7EZYuaCKeW2UMXXEHaMRQNYjYgMN2qifUrVz19HTzMs-wXf4gf6sjSwu9x-MpPredD4-l-mYbFY1zOd97LUJzNwukOJddKOqFh7b9xLTho9n1EFo3Vgmzb44iwI0By3Jr-H3Vlo-PLMqUUV_n_PM88HvbsdCyrLLWERni-wGYLhi06QWL-6JlIMNq6SCmE4vyPM-ybFMqcIAOD0HEcVcV6bXtvfW2N88g-GhEImo-0haQOunz2c3wP1hg6Kd8dGZKn9tTWmtdLh_krCzQdf944FXPIDPEVWye0t
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UTxOX9oVZ-gO3GnwPYZg0KzOs3MR-05EnVHnmnJTo9biKKyg3No8U-3pyliRhmXeyJWCoWQHLqa2Nh1lKMxKzOUJU-JbgNF008ZlS83kCnwpAS30xcPuqP2qTw1zcKq2k6O7eA0-fJXgQIDesWcCU-AfEGahbpC_IIk9aZkiQLHSpgxe8ABNh1G-44uiGim2LwEQnTjJTWPXw5vo8vIAumAZmqD34dYOa73y0yvtJBC8O0M6jrTZPlxYPXqxwzUsNDitFOnhCS18RodHXD3VDwtOA4JLAEfWVTZBDg3k8_LZbtuHHEg5xPuGkHbSbEfj4920Htfo6bsKkB_3-ajICU7srCFJCnWAHgDQzNC5j642KxhNtXliMqNqLuqC6myElaLlsQZfmAzMfqHbujHf_ijqgJPYh8WHjGZnelrTHPFZZO67ExoFytT8XTCxKCKXCU85uTiuNPy-92ybQO81RojSH8ZQZOjFiw0IHpthhcGU6TgTTxtjGXaCMIi7z3JO22x-edZIoUjjVkt5ZYu4B-6KhvCNCbrgLwa3VIXTVEfZUpvEtZYux8hisJi-GLXUL5Ww8qYf03XFtXlnM2Y_GmPGhlm4ZP2AwAwOA0-HWOZjZj6izYqTZf5CRtbVsR3Brp-MvqeoPqvgYdS0fcCJS5elMZ_xfsYD7ddFnwV1ICq2RNEtwprANMmZwmEU0Usuy0haL0BSYlsNE8h1ZHS1svebKPi7BhWDLqQkIpZYvkhsLC2CxSMDThVrFYg1njj5lMtl5ux7bnInqQi6M1GhHkN-zeU-YVvvXPd1s7agpD3t-SdLHbQcBI-oNqqsqQQZHub4iPEGnUebg0VSYlDLOsM8bKkFeJPTP7ZsGovVLFBqwnW3xy-cXo6yuTMDtg-8IeCfHwJcq_0XpfWKxtchSy61gspycwgiBo1zFHM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3HTDr6EsMmifiqDGyqHhjEJAcHomuqcuqLqXDO1gK25eXQvKjGFO3cChlARFdgeyOYDrzxPSYeATI4Elzn891C18zmEpYhrKTNQ2EbE-E8bxIePzKdDL3YxlnhRW
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iDvPHDYTtNY1yb6TuNeKt62MbHJ1o8p1m2-SMfT7qWeRz_w17_drLzMMvDskzrbXDBpUfMBSBUS7Y1efjWOBr9ptUME_jusikPz_smRd5bxSuJnWTQSWvQDiyFheeGuWuEhMRY8cZa3wVnkcYiqSXZ16NjGWGZ7eY6On4vczoCF4PfNKW0ZZniHf4Sjut7q4r4Wey6tWobHR7c9G7TJwgg6mFYMhWiH4KwBTfFNZL2cUrmssb-fhg11wLoqTTuY3GzvDq4JmVyPoRSNfNMb6-3k3dqMPzM9nTL4e-ufEiXJ0Xxu2sJ8EwjIeXKTIRAAsaY30Zut7uugLgy34bVZIlQdeFdui3ourPUSpyU4eVrldKIik4UKSQRTGMIwUlKmA27oyuNr3Dr1U8GX8-VJ03euZoMzGJW-UPBsHzE2i0Kfc1NPcmPaeAPhAmFnYzXLAwtps8Mdpz7094mDFM81BsjZ-8ODy0c9bzfm9sniz
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zlBohoG5g7km80IZMfO4h6loJJAR3Em5bt95UGe25QF0OnIkOFUUPhz1uYjSEiSU6EbQPcx3k5Q3a-zpi-ZmRWCCJrqB_bRKKwY1AFBd4y4yGt2EycjYoyNbFj6fTdaDM5ICPAdTWlWXYTbb0LH_NKsSajM5z-IuoLF4KU6af_Hc_ZDpNYFqDstR-qursalaoyAyQ4cEpDsZ4Q45Un0qu5ltpukrPbv5-RIGZsYXUqKuUU34eqPTVeA2Cs4hSHupsdzdEF1FAEwdkMLekt0UYmFevuGaJC_TTBdW70yQH3hvb5gRq5v9QfWjKVza4TuDGd1b-K1qvfA9624dBt6XI-suh_-YlWdRZ3H2UoIFcSEK9H7qUhOMozOACX30ImiKAv5E6ENSx-tQa-tpiR8Cxks4klo3JDPcPhtFfqpgKsb0QFRIZK5x06Tm6frFqi_MdFVCV6Jq7cdyekLZsGJy27DhCT4gOKTIcGL4fl6EFF_Y4Og2mNKNZaIgS8jRmU7kTIlx2cZcCXMRw6b4_ZbqRv0a0J7Okj-TgH_28fVH_NbrRy7A0QV8AX5RxV9aLfrRY11S2SJvdCnY8x8HoowSgMhY2yU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N8nQZKDG0W48yBM_c26bexj-TuAqIgkq9qCCATnO90ck1KjEy0itTT6wQXg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ip0dxqmtDag5NEADDvs6u-uOxpRCz8kFyxGAbtMDwTd4DSom9kswaBzPeX6N2v1XC-H2FI_HMeRYvCV5-DTrqYlm3Pp6bFtIf1xS6CR4wjVqnpN0QfIJuViEyXCbdX5le6TNp19uHj4Cf20FIyjwIjrCzP92sCRIIty_M_KspMBiMi634w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lqTt6ZKth9P6tti3HEFEWCiX9Cnug0YB2LOSEBKxi-PIHvavXGogygw11DPw40sbg_IE4gQcJOXkEMGiPEu0L51GpuPFWP9YZZnUyB_8ixxBQdenKSj-LVsCY3E5P8etQGH4IPeLX-E1ISQjIf57H_gSOktlfRzBd1ZYvg6BGI8o7cw6fEuoH7KazKM4kuidsxdLAzYg-FLeBdy2VDqj-9eMUtXP9DoCOX0c4doii4UV8thaFG10qmAZc3HDY2Gg9DODZX3wKSR0NcBadq4e2Oyk71g207USC_9blBVQg-W58iJ6MBuywPArVUGenG5qDXDGhcxHdpSRw_9r-FpkVH9GSAlo9fbisTdk06X4u6cJ_0hPv6lewd-B8f6Dnua_oElcm5FdlkTdHAU5Hj6P0Y1uhybZv1_A_ku-OHc7C8INF5dFmd5hBQcH8tkco8G2Q9_67vHIhUkCHH1gASI-WVNGlK3TFdqnVDrAmnKqLQhSZTNytko
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:EdczaAjWY3roVcrxGO1cVQ4KwfGVw-fYfl9Dho3P3vuKq04j9Fx7jcjh9PHdrvTST7SPLz0FKj1iCt3cUhJu88sLnpeuzanj8VgzgdCB96Xzkm0tQBlNfyI-YA6985OktWwwiP17YKyv2crebT5GhX_bz7FOMBib1Q5CTMNwf3asnYRWYANw2Iv39tMeTnzK6EIKdNm2ErWTHmlqzwT6Mhwe0_Yoww6UHV3H7hpNRtl_5mlaKm2kheyxWbWQ1ANxcckYJl5u-0UF39z82wwN5oS6hxDvf3A7EFKYekOn7VzEqkGzGHeKyKkRq2b0NivkAYbmCi94jhIu7X35N8RP_Xx1J7yXNhM-kEbHWJfUs3ZeMJho0NRZOWN0-PaJqtuDbcrmPFbpq20T4CG33sEv0N-nQO45A8-MCtP94wxtBXhb1D5iyWACYbjl5XFh3mH6xhHd7A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lTTsYGkp69qsvjUi-7XQPhVNGcI6YN4Kjq545mX0llBuZgd8qtK36ZabRnDIT61Pxx7lod3vbVyVzfdQuW_h1PKFGpsIgEkbB2EU7pQnU3MKRudmyIKOzv-AugFssHef9Sm1DRMaCO6ixPEehud9jfOwIiB1w4RfEJ2Mdkb81azTqdB86o9T_KOd04_ehELa_w7rWERgixs3MVMEZzD56KxRFsWJY0Nrg5L1AsI1J8GJ4X0L18sNu0WCdKGAtGCzyk6RTQKhEqcX7d56K3p-6UWMaPuWse4h7n4L9cPLYa7DKaFg-JELDpwLpiVsdvc6JqQBC8tNkiH7pz1AOSui8aF-zhvDi8j8Jhh80nH26ec5LJ81nKRPJyw13oGGGQzENpbmZecoXt05y5zsPWfWarqPXAuaKivs3FxHbNndSENcbwfIxxMBdILzyWHQDX2iVu3gk9jG4O8aq7ko1vELe3BgvyQTOhqg-BOfCpNVSONegK7NxFQPT-9r82PulVXg2IfRwGjkll20nuJsxku73OvHH8vTmJpoXDwoWYx5d2n33wlc_w9M_kgINSG5eHttyXevymrt3PvyQkc_nfIfGbmB5BHxDpaRN12X2dVVwk871S1JB6ImiyuakduKi9GipiBE5iJILsLxZFuVZORGrwxcuAqkctIUP86rPOMo8EP6SvRckIY81k17SMGcET9akSzDwG-w8sug1aVJnoM70XQtVWgAzNtuEJilHTcADQQ6pGU_mIMjZ3ivM5oOhTXVANs5-1oY5kFXsLsWhMhvySgq12y5O765d7NNlfgaq-Xvb7sFD6XpH94F-grGkvXABWMnefiLtbggCkIOwW_gNruqCRmF5Nm3f_ghYxs02rQsJLjO5X4WohVG9N4ar408nX6Z2bmH_w6XBulFAgnpm8uuMGFd8EN10OsAKWEWzP8ugUVnvCI7_k-Gg3nQPBsxVuZJQ8qzQpVFYJneCU_mokQ_rkhRj5QpbM24Ci5ze0qVSFxfcYfwryRoqSmVtDg5g2TTVV9hz9Zbt9_jAol350akp2_TfWyPniI8ch1_LQHyq7aC6f9WqSr-_-LCMI7Wq7lW3HtW6Eeh_J7rnVQSbGjGLYmxN2NxxEtrBaS2t0tqgvjqexy4gUJBboIolrZwbyfY95oP0-TfqYoZgfNqwNnAlmWf_VuQZQubiOggk02zpjgVqH7vqoiJwRT-IYf7GwBhx16MgWGY3yPRaUfSSkeR-b_ReCo6mcAbIT0_jkuQZ0H_AEdKpmA7UJOtgx3Hi1XzGd3BtU7hrdAzDFGB_lplRQI4F8x810-QIn5Mxs4jtIxVyPmV5JcHygaziaY2CCMmG0hfQOAjJYTxRTXyJCbWY394MmhaUhV4SEHbvsOWyYU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:frl70lmssWCtUCTLxyxqnS9PuY8C0kAUHdAkR1OwVDSu6dVbJjOeIfK_zmeNSpv3AAJcix0rHgfxS_Sw9CEcg-RhpaArv1cXPTf-1RL7JiCnMBW_I9XTmYl9tR6QXiw6-_LCyOeoNldPZmk22GvOfS3T_Wrj7DaaRNeH4emcjjBktZnJBJygutP0Dnk8Db3snIv-dCpYSy2Hk6fl2QYkFn73fPq6MEJqY_cQd014aX_EOQh9lCPLdlrhiBNmBrNQ7Q_RH_VtxBQhcqlfzESVzsQnnBCL_3jhzXKeuHAbc-Xd1l5kgA44FsRcidwEMdKaE_uLDomcBgGXzin_d18ku9GGa-wOcOkohat1VnRlbVrCMAMA4yiGmZqvnqF_O4Y_AxK4j4RiFaL8xu9WSKsNVpUQaZN0EiDMhBFIoLtv5vuBIo6Y8gqZLqEuuiZPmQAnpeGiD1NV7MUIW_X7kyJdWgJ5oqcBCu1IKO4X8OWKOfP6morBlNe7M5Gsq9Gwgz_KD991cy8OON3UiXGzT9gtE0_rNy2xlLAoaKcvqB_Zk5t8nZNaYHeN_9cXCiEtXLAMs0Kf9ybNd6KUPH-6eC0pf0-ZiZkkAzulzIFg5hFXiZr4Cwi2xPd0i7CQhY6azR8X_VhP0OeUs6dyIi909LPESlmHaLhP9RuwG-_hTEIWolFXwxzJykCDv8uh9_NxMNpoFqZhoADRa38UdeIcLuuSQYDbiAPdKYaWF8ZpJeYKun6RYE6csNZTeGnLTIR9HfCA_1Qp_IYMq8ny1wHsFieFT1j2DpnMYLTXee8cOpSYXOjD_Ve-exjnDD77ZN7uWaaSoxrJyliKX9Ic18Kz01CKzwTYnWV62sCsIulpV1wYHp4rijghDOI49sghkwFWZHqJCNm9isNBjZm8AV_Q-Na1N5kbJUiuLBd6i1rh-LBp4j9vYL6OdVryLh5lpU9Dvffl1Rh_0SSetB6K4PUa7J3yWQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:e7vl2D9QAx88nd7v-f0uaNPmrY3O1qEvmRY3TW7HVrdBp999r9zDpxDkKRys-y_r03eikCzAsaON-VkrXYkxmjAmn36jYd3p8fm74fd1ZC5lPaRqUoZgpsc66cpdd2nGPGkOCJADXZiSz7fwwOoxURsYS2Ixovp_x4ZniocFStNQrm0kYKsVwQZ7UtDrFChKiscZWWPU0YaE9BX2QkOinKBsmbELdWodCXMqBikEN5NbPMQ8u8-SGg1Q8W6oUDflXjjs_VU5pD9_kby8eJVz50Y90VqntL3usrFn_YzoFeoYMZ4e2ASwd32t8qysa_SkbaNNVh-sixGBhcIDK3vAlk67iuw52n3aQ9W0KT5DEbcKLwuClf2WHGvvoN5kBhc_iDxAmNl1WhlPUUfxjnU6M-5CGxdzjl1PWRJiHpUA99AouuSJnXEtrghGNXeblyPYyxZbQfiAYoCZYmlzN5KmNt7mHm6RGUk2RCUYru6k8n8ySH4YO6OYAqbKllBj_qZgwTLUI33EQ-Ma-VfmoAVL1REIFD7jukYlcL5cRQ-4MGaqBknll2Jyd603xlf0ckkNKLzl6ka_HehjS9mMjLb6juR2MxTDtPVGNDny5OTZjotJrN0NPTqKh-M7Abw-4r9y3E04vx-ccl5l3TqHScInjPa0wIAb6FpQ0aMzNZt5uXgsiFj1ZzDCRz60f0qv
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YCUZ7HISx14DQlbXNgbsTgVFYaKTxH_t1oOaLs4xXVeU9V73p52n6e5-JDVMm48IjImE5sDxFMzE0UAlrtxcVbnwc4phZMuVBtswX-JVK1tMz-qL-QrR4z81W4stPEtwukBdEBE0y6-cH8umFKjCNZ6fSKCv2Ql63S1mAdUbzrVvn9GBtYZfMypWKiOm_HCTIrCjFsFVfdAb7P7tJXTt2a_BXsBNYQial9dYn-tdKs789gb_asYC_Um9zVcpVfLAWNMZlkFze__TpbdvWgM8MMXLdnimyDbV0UCSjuCmnTwhXJ9sYw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:iRE2ewHsFdX_b98GLzm9Dd9pLnFnCeNolID_BzdXeLbXgSm7NHH_Fa5a199IQXKxztn_OVQE23-Y9rPyYT0HV0L5W3vNi7AzU2166dBU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Uuscx2TiEFIOwSYh41ChfEMYQbC2ZscIWZCVsiS2aGZRj3DU5TebK1IFfNrIp2Ds4TCdbAHJm_yLhvq19gScrA
+L1:a80f3874:7WHdGRUvy63nmbjSSGSNE6AXSs_bCZy7jjDPkZ4
+L1:a80f3874:gN8bUMyss-za74H85UOkOL2fClo6jEh4NjE9mVaWo2rDtEbDtb_3pbxJHooWfgozNNtclPArkvM_N6xFjBybl4gms3J_Mh3fPEJzTwUA9w5uKAhqfmmXt_L8NfPGVYlK6qyB9AaN0cXM62paRozvMxyeV2W515ay6b3wBFm0msNiHcvxTpdD8XEba1NwTlqSlwb6cJOxX9__MaqnWU0
+L1:a80f3874:KGk7OiNYH30VUX5BC6ma1NplhLYeFyyIhFbRljZ5G3Bxi6I1UTz96VsX_sAZelI4l92DemxqZIUE63YLF96IdaL7dmv0IS8SoL4sGGh-6CFgz-O-w0I
+L1:a80f3874:CvzNxRD2e6e8LG_09qMioHn6rLMhZnjUDucNPVUAThmelKyfcLVmvB_zmS55Ks5wQzwICg7vsfNWhaMJDGgU7_Ky4-LZA9ODyvI7Or0Z88JRmnMm0Lvs8kt2sAvt7kFYU-fyc-eb-ZY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:izptnNfr42IPKNQ1pTN4hwVvKFj_PGCpmpbt_a0ae7YELc1LrMzVw8rVmLzNW7elNVKQks20eUb0BqSAHCBTXCHAtTjLjH4by24wCAl-kD8tqdzBNYPk8tkB2uZJhnCplIdTgr3CgXEmiv-AhDt6GpzP44Qhc3_slT14Poq-G2rZyK49uC5IPjGL8LNpWc11MhA-uESUGdJsyCV_95wroxvbj2bnJLtEz2OIAcafKoNzlNXLVFB5Bz8SicEZPT6EppAzSs7whtvqvVQ_xi_P0kZS-CjMRoqmiTbta3uRQnOfe1eDhoLV2GGyJN6DC8HGMiVsvTBOKNlOlIrm4FU0eIyTCJv-dQFcr673jUKqDnsSRqzFbM96_K4U4Q4PMxPPuYNjfe5F1755oYVMxavKYars0y0ZR2MiDd8HaZAKlzNu3znbJR7ZbVzemz-M0WwU9leDiYQJuN9_UVnqVTYIdPxBV11w-sFmLuZ-uKacMWDTOucqAbVvkQE2WMlYhcHKKHxdui4HzEoK0rsVgzaPR-oqv3DwKnuNCHelwQ0oz7dXJ62SCxq9i4SYH6vx3OX4cVOkE7jItJqKxXw2TaPs6TFJZm1kh_76i4vn_AJIYh2gF_zesrnmbl-JicxstMb9SJvmuBXRi_yH9HsC1DBP27ZReHvqR2J5uq19It2eDx089kspM9OsHoa2rhBgkuuhVd82KysTo41Q782hODwITqaJ6m0FpXAJSEq1Cy2CQWP6hmQTySn576Y8vcZQlBe1Ucjf_9sUa0-UzXRs0eGpnIsJpdG0Ml0ko1uCUZhHVKix2bOQR46ojS-Dd4knzDbSzatZHcKeRnsoMfA3WajyokKdhYOdaRrIXcDk_m5ERKUJqsuQLISYVvcitnO7LBn6JoYo10xfR8D0Xxxdf6o-s7b0f7kKVNwNcvVBEjZfI5K2qt5xZtRGUu3ri44vJJ9EFv2nBMb6swnLmSrPOjJWu46s_locL3D7YLA6q1DpBbmfdRb4Jbfv3MkH1skDxWNrHmCqi9Jc1eaI25wmA0uaPuI_OnxCMPxBLv3nfmis1-9H_qJKwWxij9TS_SlTHUdkxJm0HAl9L1Mcnc44ehXp-5tO7i4vFwAbfXXmHCsABDb6pYfMV7ikVJqtBocUZDgdE1Zm2ZSH-8YQMtDDKCPZWeMz7SEinJukg9cJh9kO5ZTS-YymXcoKWcHr7NpjA4snSD1xuM4Ad8Thd0dF7LO3rWmQ6BV0jkvtvM4-FIiHbyzPwzJ_JJoCk_TN8EueR8I4Vg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6a9fbj9WRbIMN2PW8J5s0LRHCYRcHALGbWI4ep-QbD6OZN-sQH44Tqgs77qe_5RxcTPJl1IWSid1E3212cryjpDdZ4w3jUVpIjspsWxV571bDPnBwdS6BZdEAyBGVDoKYU9_2CK-WXJnQ6v4uCi5-Bt8JmYXr-7cwJFcx0SzWsBOgSVRvQMPNFHSr3dzqwhg4D85z1jKe5q4XUVR5RASu8u8eJ-F_FJSUKioYYq4BioSIJ_C-38YrOE6WYfJJsssvZkMvmpJYHvRvFiYjTtEUOyRG_Awy_OQ7eJVd1f8o1Ny-qNsYqwpIBdvwqKchPCq25ntxvHqL-WdQZ8HzPRaLvDLWO3wIwe3Yfg-iAcOE6hd6JQ3OciZpaO12LfgyExuU7LzY04wvA0Hd_vcqQl0CN32vx3-sYhiMI3Bml4qSW2GyKXw04Za0_MZYqeLm3y2OUzGUdmxcaUF6XgCv3Lrbcm_MAx0CeBeOJ4veUwK25QBkzZj-PkKeY_JI5p9mNUTuF46_Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5jM_Q_1vEblDC9194SP2SsVx6Sc-WSbXujRn-Rvsy4qfJs_aEJo_A2KBjSwRt-sp4lGzb-zZDa9tSRebZVFS9gzCuFoAmxnoAYm941dCCYjaMFqzdN-fnGViZ8dm9_j-69AkQzMTWG-48YEbjNJ60htpzeamfq3K1GNsR4vRArcUqSe7Gd5Krez7CT2beAUz1RxdXYyCVjpF6-kvFbsC1_tMytU6rCJJifBD9Oi2EKLc9kTqcbHC7gkmR8ZjpP7RrxGnyFMW81AhZwAvJALJPLUUecl3ytcoWTMIkzg2wjy710swh6NvONHPNwT0V9vDbVFsGmtaq-ZGyIjSEwv-AxJGI5JF0FjnUTrHF9nZ87GOHbXTj-5s0wty34VTiJYQARVHYZZnlr3bSipebKA2CSUQvsAedf2FicVVUWamgxsO-F5ustPIprt-bREh1cyqYpzFOHxz2Kpfb92BNRoSgiOnDyhfdyhfZaEuUACoD74Xjm5fr1Jx2i6nBznFleRlCN4K2ELOvhPZQPsFRqTHMM7ZpsPO_yGUC1CDdRZ2uRIQUmVm6kaWw6JQ7z1lur0DSXZFv-hgU_z-BSnSMWjpOVb-06_IGEFqmWdxGZv2a4j5T3rph1Pm8yiN8uCkY35qaQYw5NqjO-LaOc7Cw0OJTdetA8ekkP94hFG0LFKe5aMOxxDVhjfRKUiobnOTFRp5J1CkJwX1jAh-eaZ7Z_LEddhcF9V67jpvbrSJ1lQ8XgMkqfK-Lts5cIlnh01jebcRjUyVPKbxwkwy9cXINOcesvJ7mGDRRp11PcN5BNVznDpXmdMZcuR74Dl0bqt9ZEg2zwERtMIi2cUMl3ONCRZGI7LJieozf7jqccEOnvNw9DMxdLmxbsQX02VGaZv8vm-V0XAFEVQFqZjC0u1gAiFJhT4yWTtfCO0htAHa7VjgPTybuvLQWaSwjH0RqKvxU_JqHw6K84CHu4E4k-toHBxT1Wce5lA8U29nXPvbuqyvC4pWKFZfDFiyCNbycAzz0j3FZKbs6fbQcFSqE4J3ZX7bWJmDVRKV0tgxwRIrKpzL6qsWAC491SXFM6t7NLmk7qcbCEQsopHSOPpbCMII24SOaIcREPmUirERk-7HkbFLd48dHOSeDf1mCoFyUHkqV-mzxIqYRVowN9ey9Vel1IfxZ3xFgOZxLsSfzpXXkJQJ8UqH9FVdfy4ri1n5b8Z64Wrufr2nDfxDTbByLqEQQZnYls0l7_wzXnYS7YbOJ2T5GToqq7Gg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3_37_jSguMT1jikmDpVkuC5hFrW66HazffQO78N6SIRH6g1ELQRCzyNM_I4e0EJLifvUSO3eptWNX8M3fUMvxJsToWRv6MssRsB_bXqY7lOzZhvq-fxiOSRolRwQzoNMKszWUPftwQ5obAgwbzV1nUuq042Hby52AicGYL6cLO5FEj2SdXERmCo2VZIlP2QMAHw3trWHZu14mFndT5hJFLTRwQFhK_iGexyJjwE7_64eWyAzK4_HJAjKa1WYMlcvEUrk5Z0zO_F08oe3OrWl2_aUVW-yyCsb6aDWy3H_icnqDh1yzLyVm3dCNwQ4_PsaSWrQZUbhDtujairMt73j5HwwyIyw0j6hIMtDNKJBcG594-f8ajtp_RvXV2ftyra8snIj3B3GfumPRFnaCPci5mDQKR60_WSJCnz3nYGcf7jr6UnUHrUNxFXALJv0-tBoh-hV7no5kJS9xGIMsmnmWuMGhZXn_4leRYHdxdITuaAIopPAT6K92xUnh1wUV1RfaBrqK2f6UIBTW9qKtGmansJ_RGPwkiWIVwUhk9ONUNZ9gagSgFmq2w5kQmqz6r06x27CU10L7pkpg3hP2DZTKYlVnGAFPCBw2C5gNfkSEGUVhVgMQdFl3Z4Es0uG2Nu-5ayd2hX1iK32Pu8gcY2s1zM-36HvCzn2XDF2krbkvFhkH8FqAWWhCvJI0zVlEaYSV7ETfmUygdsaJFMTgNgCSi2YaeiIGg0qta0fBxv2AQA4pxmfaLN8n4ljrSzMuJRqFEorPdx3lTjnTsqjpP3986krUrG4K9vo9fwq2a4xt_5fokwLJkMb4B4lLjnJUNl2OJzFdqL6D1pCV0dDprmk8u7AinQtgF9IojnZA_jkLyakHWcJ3X9nH1Zxzhid107uc05wrrXvlLLv26QX-4iv2TGPv0rSojON_hIX27oHW_h_x24PkX1e8MIZuZ8800BUlqAE_Yu512YLyypUoMZlsQG2YAyP5kJ9jBGoY5RHfc8kHLrhC9Yqqi3tFJrxB90CzaxvDtiErUr-0ixSDETovPR2rPzkFLvbTAO7ItchTTCAR_kl7u2ISfZZL0hX3lZx9APqPqDf8P4AZw1FyX8gRBrtNONgui-YQE2ayOveSKAinrfiPw-S5bJ0T2gRPlHbkNCSPfWiMjIeUgg_AwtCI0-g9bmeBiQ9xnHNCrl9yBGMqQ2XTdOa5nFaBJgGjDdwuBE3DqPsEe59_9ge8-Ho6LnRysodLyA8C1qSPgp6N4MXAsi2oVIeHbaje0-qrfjpB3fbH7PYA_h_ZPpuoRmvOaCx-8TqmdV5nO8WrxcCyNkQI0fdsnN4UFnquuOJGv6WZ_ZeE7ed7o5eA6FOaEY4oWF1mlU4Nl-givFslrMluGAaYUImrKvVhRXW2iEOitjMmrYXfpEIvDLxR7UjXGnx0A12chQ78rFwg0AOVfBJIu0ZNvymeb1NyJ53TmEnZDjT2Gzpng
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JhggHkP7ycLJ9XxC5dU2qyxa3xF_jYvcUlH759szGt08Dr82sVze4caKCIT7nPrUn5GDyRBgqsbr3xy9chV7cH2Wba_BYkabw6WOmfLLQNftPSf6z_HL9FnJNE7gnsNA5iegYH-8qEhN4UNvBEursWPsbxV92RbNYyVK5gr4_lOHs3yFstue1rGNu1V6isnHHbYTqBqg-01sHiJ0ooknRSp0bLT5Wy04HnxfcqAw5JrV9SERiRSNIzPL1cDRLtFBlIbIc3RHtbrsxLVt7kPGpP3K-nt3KM1gb6-K9D8oZ8UjLjSu5ieqyNqEUFHyYx3YKaLIlmjHMzKUWwWeUHMaI-HDeSlpxupQ27BzgICb8z0r-LqecYFUBUmSW28YUYX-iku7-iIcrJf-zEb8uc1iLOSE9FybC23lISHa1FxSbtoQfnkobHQSx_Aq
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ELg8U5iAwZdLFeytdbFckG3SjxKu7bSjLSmgchj9ZyUCDpXCTz5C9_CiDt35U_nVtdeeYgSGtlleC5sRVnJDe8oAczQn3-b3ZXc8t8fJprhrbjCj_ij9eyLIw5Fx1f0wx3y5kzcEZainBWanJEGJNWCJTcWShTIg3mG30mloQTZGC1DXrYEk4fT9OHpQZ2zxJP4d8K_xDtRobLqbFkTwZmJToZ0NLCC6pjSqapemMZn0Jp1LMhwqA6uWGi6HS6O91sYDumKavuedQ2e2hs6BihxIhuc4X4FO4PGgOCNXdBqMB4rf9cLqna5GcXJZbSqcAsFsAA_-EGzEsRufw0QlvWamzCHnFF1ZiwhgwfjgztYoWTt3XmvpYrPt4Xzs0qpuudhurQXd2hH1Vpn9u0bThmvfdMWZ5dV_SDWUFiDiu8ytITL_4BhUkBboecfElLWhaKDtAh4ORySwrGzZ8Tw_NK9fEt_h
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kJLwapOvCT6YgL2hfuhrhbOiKS0NKgmYjDaBq5_bJg_3J6bLpnLRXFMkADEIUX-czNogc1pi91nWXbIcDQ2MUqpt8-TpAr25Sqsjxdy2uTNh1_FGnVREoJ7CmQyM0u4geMj2xWl6SKJKYh1D4Ua7tCcyRzB4p6tLk0FGTjYNeiz6wGFszZ989fGLSLLQ4b3960n5G2XQ0tWKLvLcyFZk214DECJ_ZlC2Fn2JaGShEH7Dhcuvh3uIZ9s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hkoOJvRZ5izetIZfFM97Q3mkeo93U5tU59aHXgO6kVXOOxu-eOFZ_EpiWBVH__j2aJR-UpO1mg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UUIJGSjohCgSAG_6rKM0CPc6pNEfStQFiIUi7l9BnoR5QcFKFL8eEsceqQ0EkRXH82xIea8ZSnmk3bDeGW00-I7EPrUR3cJ8AqRitdjD44VJorbQq4rsJ_-EAa8vQxrqtQAvR3PSDrKItuoDgVUwgxD3Y5Qsi9UlTP02Nl4Irr8CNnnMsWNTd8B-cw_MUoaVrNhxm2CoLKRYkS9wNj5iNmM-AFRVk3Wax1z9i-7cv3WxEQDlBt-Ijk01hJOnGk7qa8E6fCXhb3SDN66fK_tzn1x5dyNp9jAm2bM530Ouved1o5-YWSoJEf5liPl4d4LXNbSDPalMc-M87HoWeLKoXDDKqLvybqrmggxacmzXB21AgihIBnbyPRKLdxZP7kblWbKxQUO8WYA763yMdPLCLSgRdGcNdCtfOHYMFAFrRtWImLHc2LC_XMtRaX4BouaAfnFlbj2WNfXV8qrPq_JIFU1g4Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H_5uT0BbAYWcsluPJ7XVjQf-itn3x0j9siN4vlUYaaHmuq1fjptA2m62mOQyVeqzAv_UCD0wfuvGJo0K4kI4qlDibkBsUe3LfRNO3mpRoNjyhK1xo66rxA9bNJfRqr7KA7Tee1JN2l4MBoeqbz2bNugK6YwZ1IyJlnDTzpW5wf3iXTsdzZ0sfverBgdNbrlnZTWkAiRMJI-31TUT7LtcM87VbVVUXMBO_B_pXZaZw3ChzfCfMQPETwmH03kkvO8Qa4zZoDKcVn_ZqYXvwsynqK0LJhXZ7Zn9rr_XcB07iaNAYHJ-9aXxISqfbZMWbnnWuYm6jLu0qNK05TX62By9VX2nP9iYh5oBIpqZHAkq0mzz3_5GS-EWzUZiUmhvd98ghg7840KLQXscPuGndIuFulnYePzQjnY19YEWcUwKbDt-aGc-tdgCXrjhxzEmjpWT3kaFodiapjH0DUwC1J9bMxvYqDXupCK7uPnFy16VqPb_JBz0xLruvy-whQijH-Au-LJFe2sFthmjk5gxLQlDZ_M7B7K1WhhJLkvqvcHn
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lrYs01dYwPjhqk4Xhe8sv-h1GyVDR92efQVZqn-ZKce-rjdP-u98d5A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fuhAO6GgOjEPlV6GJPnj-5ZbANVufX3evlnQ_zKUUH4B0vg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XTsB3aDuHsSDIvyznLNvbElCbDwmHF6fBiK1z3qOj5ccnOcoSGKbscRl-wNZht9C3FFBDljXDp2JUFIMYU6Tco39PSZt4iSoEGaVGEabHwQWDqENXNetnTbVYlrbbnuSoiJ82TiCRTV9s2eN62WzS29rDTEZqVpgOl6GAmRDZIJjMTDtdjVz1mDpZqglalZee_ynIIWTRpX1aWU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ma-8P9aE2WQeWw7p7Vn0oTnA_Y_SCkA9A1XtGdTEDOuQPXfgdJYhcEOFLjKjYUKuoPCkZE_EllBODTlA7VXHzKG_PE_N5X10OmALdFlr1PP-TNLvy0WLYyN-ew8kK1Qr24wBXGj2c0cmRwBDHVJXG3ruGm-sSI7Z7Bg0d2VdMpCB0PxttprwLy5Qo5BqLZinGwOrdWtiRkuaRzrDYNOsB8ZGyk44kmnX1ArzZ7MpfZ7f7IAoAutjDk9bxOklDBP9mt1egg-C
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tCEz8JYbxdAcrRveAlEfNqrvneLqmb-NpLj83kfRA0Eek6OV3WKwmnwCwa1jIowWrWiuyipA6HgSnoxBkftAppfqXbdjsFoem6E6T0SSaLUNnzJBXg11mPbAitHNPN2hede8nPdTDO9ip3ZR-U2h0ixzZ6RjRYTPtUSehCSx2zgdRTJjueiJSyDnjRbcJUwh4hBQ8DKIjy6v9LsAT6NKfyrf_1iJ5ERIBdHPrcuDGEi4K4KCNRPN-0CAM5lNncQI_eZ0tC2smokhisC3MIshHcSKbBOQ1zB6lwA2aO5SnQwpPvxp0W5lvEA2gly6PzefAxZkWNJhuItnhNyvwbEmv82O8aoxmZdZBK6UPR6P4BbhX1tnuFWEGq7kmfya5UNlF0gf4QEN5m3MXfsSmtBQu23_BpMV2aGxDA3tvuSijisAM2ofgxSAXbh7UKGM_pjiJLFGzoEcoERp4w-oYo0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kaINlnXgX-ys4tjb035bPZ0EbdKqL8hTMYCeuMJsxEjIwsTDaIVszX3sG5X_t6IniSChh8HmRMgoA33TQ8jA9VjwfHiAxjeoDuJPLXOzCda-FwPVoOF0zjLV4KX6W3VHqEJLDrC3G0FzwyOgCQqmsRtfrAKV1qGqbnrKow-uDpSkd9GUcyO4cITE6ai5-BIk9ayvn_haDrP63vwPIJlC78KY9XGO6Df-5dlxwg7coeUspYD_SiUAiE7rZCavPeoEhGQQISmBdFGiZYFIjOLXLzNRfp8SLbauFeZdPcoymec4BQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:APf_letzR5MsZmJdFbaitFZcJnWSkjaYF65BVX4_J9DvnA
+L1:a80f3874:VO60kIUkxjfp8TF8KrCrlMzhiWCR0re6ag
+L1:a80f3874:zmBav-GMlMdvFUY_48J9mQx3HPbuZ_-DjZw3C7EwzAsPaTQOUrvHysS-zQ3cvJm6h-8v8ev_JRSaP_Jy
+L1:a80f3874:IWU6LU1bMbEG2IvNTk9PF_Ck0aO_sT8OZvkHi5CqMbimpFe2KzIyO5cqi_pGbr0WtqwmjvNiLJ5uKzLrguA
+L1:a80f3874:dIMiPO4lMeaQiDt39emAUmF5N23nYi695lNpuITtVxGCovAN3WorgOZu_HtSfve_7zcKxKZzX-s2zzCJD5o
+L1:a80f3874:QB17XrQ-odUyqVEnnoFjvxtKSlRz-qHIA_aMEzU91SbadBGq_eeFmnLYWlQl_B54wLqP4Is6eQI6klEivkftSOv2h0k79P13Y5YEnkpp6xB5PDB-
+L1:a80f3874:q8nUvAhpfP6EUqLoC9abdsk0X5iDoENBr7C_pNGXeYjHXEtvmsSUdO5f2JYbwPBnVJWoNMImlkcTG52OA2jaCaZr5WhkXF2uhhgdQ-fLjy7MzmM7h_Z29PSje7R8ihhjbSvmlm3YlvVN9UZ_wY4BVVk1HGfyLQ
+L1:a80f3874:z3wUU2iy6GcUAlIqFmPa8sEHn1O6JqG6LrUQ3K08QUBZ8B90FKDS0tD_fFcQ-nCpUAo-xDj4N_Zl0I2IL7m4lzvMxlhD2TYEULpspoGQ23mlgOQhVYJBDpPRre5fwaIX8w
+L1:a80f3874:gAaZNLSvhy8s_PH4WdTryJHHgLe-B3W4VSjYisGl6-3NodOSVAvZjn_6o4XkkX1C_codfWoXM6IjSJtKE2zxyJCYtvjF1Czmsg
+L1:a80f3874:eUF0bDbDh0fKBos2TrbR4Dncka_khjcS-nTrNTyUsieJ1iGEF_7BqwKs2j5dHVIt6lBxSfbXPkXTZOt2gD-1
+L1:a80f3874:kICrfhW1UY9U0Cmg-XBlOcjPniBVz9mx6wIKZhrnkirv2zcZShb43G-YoOIOsl6om6tE01Bbq8961ob2nOt4NVUdW3tPsOGvl5nE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_u8OA1K_DRtMHm3hs3Sw81bwJJwz8b0if0pycHGQbuaCGejHgBwUkjxuIh4GhLpPGWLSjlEw9ruZwpL5sKea3FiQBvyJHUT9_2yw6R6S1JZ8QZSUsSQhGcQJCQ3FyXlatNt_DbmP2pjSpcL6nbRpbjXOlvdNMtWfYNTbvxfjo29mfcIeOZLWPKVHWkoffmOHIJ1ZtIi_jBXWSs__1XHA-IiCbhLiSCO02OrM5dYAK8rFFyTJJsUIGfl1pmbqL_ZTA8H1do-LHl1l-3tG7jCpHk2EUE8c7q7Z1V9C5V_OnOZgcCwU6XisFIST97upEFWuSmQ1jy5yuAfRkZ_4WglpdGbQrX_pA044V8mwJC37A2hpQh74EcUxhbsn1O-u4a5bGzKNL9lLg37pTmZMKgLkQalcCAGgg69jKLmvJU7flEVXIMknzXByjo7CapW1_jU48GnCDUqoI-KXfjl70Qey3FOKNykwt-I4EHu9XcyMcVl06BdQNCZg8565ZakHkfAwmglzgWPskMWqaV6Ix2u3AvjfUvbqIXD2v5DHb_4y6QH4I3kodgL8VTF6R-TdxsC_Cv56GjyGyGiq6rSdgG9d-2jn0fSp4b98IHpwjr-AQSMFiQ_UtOfKUTdQVjr9KaVYPBnay-uXHisqGzatJHp_gbQuvMCWcI1Hivtp7jnV_87NezXWJLSD6LhZCVfOVtaWSfy8IeAdMC6fugPchvINanDAFqNc_QRgvxgaVMrAr-3lyifvizVegfJ4D6-zz4K8JRwr9QyKaEIUNRsj9lM9hosb1RDZubJAbq8weTlj1C6m_zMXug
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YWb93LY2XtO_hyWQDcf7YiR_9ZwzEyO1bM_FPg-pHUdVj0UIqTY3zoUh0I8fvN8jfeXTVd6tLkLw-ui-euT3cNw5S-SV69atGaw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:40EzggYxRqjW3CgJPxHRTE-pWbcItNMUUC4A_DfSX2FXzoYl76obsEUWQ3Be95vCP6uVCmEHWqUU-sCsBSSIcRd4DFXEyXUfqNFenKy6NE8TjNVfEMea0PavX6BSd495eD0E8brOfh6tHVbrma3pP1QvWTsLEoU8ZfYH0idgOc1irJupjTKCKxvD2Wd1kBnwoDnsOl6S1xsASyOXolTAs5rSu-9ggLGSAbTbiy6VZHPC85dkLRchltq-7oW6SAaRkwuaRWiymO5Ei2VRQj6JAOpoFNBt8M14707j5-T504T07F2GqQRQjZ9jTiyfioyThmxXCXi7b1CaT-f4UXGWUmZ0xcD785xbsAAslWu1xkvtEK4l015nz7odO65Qp9vgCV26QrbXfEE0a_hFM3c-0XCkfNp-OLhOzL1diqkSsPyN_RDwmHjvdzsC-gFBlTAYaA7fAcJrhQ2km6igTHhpgvplJj_-Q15o6pcdx6Cyu1PutzI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jP-aOalF0SGAB3n94_uSgKlHK66FaW7o150aOFzc0RjWojdkL7xDx80i_nnh2mz3pTTp1aVMHJzpLx3CPtiX8YDlrida-gTpCx4o2MxrQtQNQIHApnahhvo2heaD0I2_9qolkYbQdIcIYEcOzLyvHKK72nS0ZNPHObwYC8yX4U6JCOsGFh9N-E7go5eEKTJrTDUrAZthPwlbNSuHbrjD8wGoQgS66UBrCfmXr9ZO0pgWjgil3cto6qM7Dt53-wPiMEGkFWwRQmxT48JgOshKTdC_Ldx72-gBqXI74GoXstMIRG_ttXdvsBUwy48SXFKADX-S3Q0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:70K2Gw3rCW7g_SUm9-nYZOZYnexdQshnf1BvkDDC_yl_X8u-Ut_cdkFElsVrNiHWGGQkWkSRj5Rc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3qZ0nYpRVc7hlH1COOM0NsSBQp5Vq05WL4K7LtTRjtGKendm1V2H3weWEZ0BGBDj-dkkTOe1_XVJzN6MyXOZsQ0iPtN9H89UCZMx0t-xD2rEsUo8KQLHb9pZCQ7WZQvhVbrpNVx62j0OMgMG1aDfhkDAIXNQWlQdZz0DKFAy_om9PWdC_005HLDmJnPxBXkjulq8yxE9kSSzePyKcaDm-nG763MBCsjB3uzf8w67Zbfb2R0U1LrfiO__FCZniFQCP40bjlTCLPOqiMjtEGKgr1hjqVQ6G5pBG2bDwcJl1HQntZ5p2hrkY68k0Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2Hk67LM4yScyIkKS8IQEJSIHYpLYlpb9_TLlkZov5TVVKbUYhWcZRkvfNlYnPcG48Mraj2n85AfYhNRiqM7bJxU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uNR_Da8QlIX0R0HbSGdU36F8eUFyZaeRC9wDWmkPrCHCqOoGpsB-8czMfwFp1vIoc1XzOYcMhaJ0hPl_l91BU9aoEYchnRlfjX2kGnQOFy4uRN6rp5yk0OTS0JQVtEHjULZ2KKbecWgwr5xdy4TIELgklw1d6yWZflhq964s6kPcq75pV7WerbHaycPEfbKK7T4RG_aH7rShB9gPokH4zfVmOwL-3ou74v1b-CNH3h3AfylE_meUCgKFXYs8SP2Mc95DfeFN4t7eWpAUkKvi5SyEwRnegC_kQ3xAV2ydVTi9zZvrVsyja_3GjqEHqMxnDPZyfvfuq9_BJINWJ1D_mssbPt1nBDNPpb258tFO2fQEmaHHw2thB1OMVXfRfMbqBPVEOln4b_HxP5Jiutno6UtBFTi5mqAaq0_KVpI_VVEI7yLglY2iR9qaL675-3Cdu3WZiCZ-5LwLbuOWkwUQqGGf1IN0pL0Wicy3sHEMnLKZpQtTFMAGNadrSsK_dIjC4fyOZUcUXHEkMQZEBvxLflS9kY2w-x6IOkBc2_uc7C0LrGBhJJNRJVQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VPwdb-Jai_Q4ZYUut-fLOx2_p3VmeZjHkaBs6At8N2dyE3TQQKqnUvuIPLWPJkJ6r2O0dpvdOFhad7UPVPINfNontH_TqwRiBz8k-vsq-e-oD2r8ukx6IBf-y_xPO4bIZhG9lCMfaAcA1vN6ng
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:yteXC2-MUDOHk5KL8ykcWTyY0iL1OLakvE2GtcioJqhq6utfOa8qbwhg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:L8ZJRnhoPSielOk7uF_zBjaqfYf4TDbMVSohYHWjI9IZTm3zQpEnnZlBLqCd9Ew3VQNYUQzfHZbyGsHeme7QHzHe1qgLdyn3sTJW_l4mjEq1MUisG2u5NckCQloEfvcz8F-1YmKJFskY-4CUyHI7_kv5wQfeGahs1qUJeGClR5zfr8HJd0IzdUCAzAhXkgp1fnzMC2slU5cm_vKqKMdoKxs4P_82z9P92MY--CBPYHR9TfXfh03KxrDMd273DxI0dRhD-JuUwShBxyAJp2WVjTe5d5WDYws2HGXC6AXIAm_iPtfQL5kikFzJ6B8syufKui-E2wNhzpKvWPWRUMa-WvXrI6ZRlh2dNNUgHOpTR0n62aQwgBIwVBXNJZZ0zt6jO7nxY24l_Rr12O-Nbh3Z3VqbNoR8_4wmLa6C-95Rrw0-NJ_jRg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wV_WHLnjpAmJZqDZ-955EmXgeEUKvugCuZwwqIyRp2jj0aopLVprU93cbjMiHw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AUaYKfoi-T8Byep2jt59BE6SgoOhlcqeyQvNTOAFD3v0qO8pmXw4xzxJ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:W9CXYW7Q8JMU8398BU8xwfb5N9qIbX89Uo2zaZ-xLKA7SqrZMwOrHEBKhAFZb7bhiutvCtJVrjeTlHCOEK6g0r98_dSZbFy0TRizvCbGLsCljHa8l80ZKglDGYjEUiN8FLzSYaQccxM_wubkeLxvhTtt9zhBi1fGa_28mt027UiCskC17KHRl3jdF0Ex_rd6BbKzA2813ha_NvHuFlVBDB_QaYGXIU0Z1Ii5FQI0Cz7guKakSF3iF4CHImRTBqN9ZEaWIMhStzOoH1ekSnCFMCFVz714yTrALpDQCemTQwOGw3oAw7516rfRMRxQsO9P
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7pSynyQTZS-35_hW1Xxl5x9manmBiLZmGRhEg5Nl490-q9GHUmtXic0NtSfPWt6q3BFNm6MM7DGVqE8-B0NsL5zBWGN1-NESnBJXqD7tWC1SyCSoVhT58ApmnFPZBVZutFGJla401f23Gd2Il8pdB-8aSfOk40e7JUKHCKPwhSOOLnPkOvzsXZ9JYYZAOGd96sGer-oqNnlvvEjD2X5fUhd0_b77Zj2mnxp9gQyYgDX8Bbd8v-M1-cfzvUZyAXoxrIf_3mMpYH5NZf5zw6j0zban4jJUJDk-fLiCyjG0tTfqEWwjdelhQtYWXhS_I3rTTYv4UHm2Jq2n5ZFVp4QTAS0GxuqjPptKZsY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YIt16yRe_uuqGqP1awN8RcQYIE-FtlqF-No6OBe_ADWZkcGKevJyfEZhq3Fg__c2Bv4pEqEtvOk97AICrmLu9irAlKBAmllrpI7M8-UhSubSFv6EO3gFuGlIRpPjPA3bT0blAQjxcMFceds7e6h_KPdfg8t_WlZcJ349M3Z79ijnw3WKUqj5tVIJE995gEZOZ8LQYK4jGqBraAoSRBbo4YWI4XpXwkUo7Nv0jbIVJ0FAvLeO8qAw8rdQB1sFhZafhjxcmvQV_pi-Mzj_TN9kPiOeAlvVlX9zOyePr_e5JNz4qOLdjT0ygWefskVFhy-kufcJy6Kaugo0dO8FPZGkREr16B9QLoRtTtDe01iJocc48sR85swpnbQKpVsz1VzuUUogu6IneHmvvMgqC0ktRO9bkUuVzEIJlHi9au47X9THQXpLw9eE2krcZ_HBKttNl7gA3mvvvkunQv6bGBcMR3rl34kxxaKgJozB2xmzGcE6-4yQEOu7GjOIV7QSOaf5eWkpIoA9svIYd_vk0QHDtJ2n2VW5ZAjSek9Fa2cLjfnL_4KGXFTTgt14IFW2448RXQsiXQDOMeeNyF8YgQuBl2JWDMv6hmwEdQbaN2skXfQou5826U1J9aEK95xUhLk9EcQI40rl1oXu5jMVC-qA_bYS9Q9SkrJ-H6aes7k8JZViOzEXnpERJXGoYSVcE-BgAIq-JVUm8DZA76VYOYNAYVNeCukpU22N0wk8fdOWN16C0Op2mNV2TxYL6ptBzmqek9DetT84qd_rQbdqcAYVy3kKY1IHnUqneVVh15obuIdPC5YEGd4tZNZAlcer7YdL7Dc6I6sU6Q-H8EcV-JI9jYMO7682aSSHAg3LpJQZgRvNZj_W0nYlIyHHoXsIrLCHr548gDZRkR2HXv9ti7QNTXC5qqm0NYCPobATD4qJrZSQkI7F_Xv_CHynxinRkJrd8ZORl2yFojxTg-T2HLp8UWxBgOspt0R1MA8CMqXWJMDwK1WnunmWUHyv
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AgfNas8b0xmtTMSlSgrh84JFi-w8zT-24-xQyIGF0q6PidsVH-4XV9IPnlSCNpKwuOE1e7dixzJmV_jmWGZ9WTbnDfLd3LBe9w-lBV1bjXOz5bVrS3xIPkmjWs3opT08iK1laZJWJ9vt6EyzTvrUUcxrI_k7g-hfSgH0uazVnD9TQCsKCL4eGo2XWqu0J9cBtf-FMznp6wVFgWfCsu9oFWMt0Mm7nU9ywzIw6Ii07Jtaq_DE_V67CDiHJOZ7tUyF7RE0NRcAPSQcwVFEA_NVm7GiGirdUYlkaq3Q_0-toz1bSm3abPFTJzuUBiT4b5yyrv3Kh6MtF4tOAshfkX-wATNtyanqUgbAadmdN-3NRT8oOcKTDBahwHF2K3ijkaMWC-48AXu_7R4z4HxGuRr45P_P_3zSvYl0WIqPbRb7Cz3h9tWwoWWW4G_BPecq-owwL7tbu9T98DrHQODD774IpH14pDMaMSS-4vjbV6-sI3trDechIWk
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GSAr9DcfUckvhTIwl-TF6saLenAPDmBoeG62I4X4PziSbC5DTy-62kyuSdawfZcTYeAwCHuW3ezVTiw3LQer7s42NzhuvRpQDRZpG_RrPoV6Noc-M_3QMOk3E70pDZ318HduuH13ZeW3LVTvy3jgEdJSJZdtBPtH2caLXqwv0bhV3mkeSB316mQy5Cq3k3XsbM2sDUE4G7mPDW5RfxQSV4TXzqPasyQixWzl0_df5qRa9QxZpIFtILkxGk4I8gwEsyKqF7HahYKYMk7I-LIhJs9oJvmvAPdr-vy3U2Ck8F2qrOMAr0wD-AmPp4q5FFsk16AIRwWZKQDAJ5rSs9D5SvqPSMraqAP4EL2nP11Le8lCGEJ9j3WXS5cYjubJV9NBKr7UK-IYhiMpudTqNGNppQR8-ZS1Mt-AOEkC3E5oog
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xL4t6IWemNY5cnGCSoLVF5Dkwa9Y9Ayp9XK0nSuqypcIcygRUowDucFQK7BofE4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tj_HwUKRq0K_eHjuq-O5ERzWI1R4eWtsXkfgeqKNWoj7jbe_v_-IY8idipftsaXxW5D-lvckKUSvJnR3P5ZNd3fr_w7FluXC32dqkM1lT3Ju05t9bK75zb0dIdGM1P47kfIFQHkWyCfB-TBuwEcuR0HdR69e42G5bsxrf4SIxGW3Ukz3KBuNmUdy3dRiz7oAZjsjptqa34tfwROhBM2JLfrjxRobiIQ1GTVDqIAtAtn66nsdBWD8OrBlm-A5pyIeh8-od-ikZh23Vkrx67J-LoEzK3mPT32RS6Lsw0bnbnGez38
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wyM8s-_1F_TS633SC4oOZe8T1Hv72ewVpT1CeVhKVcxHrzgAycUAJj_3aFBPMbcZwKBeJl_pJdkH0BQkWopBa9kVXZeBzJSSi5OrBLfd6W3Q6AkkbkU1_L81ZRqI38XZq5MbqBPTn-HvOa9fb08kcI2ZfQOumahJH2G9cssRROpSfzc7yquYELHKXLAbVU0VcOOW-Fw9Wa8AhTrrwvI_4dT7SOgQ-R-PPcmolBeH_oRkY8HCTrY7KcSAquhhyk5uLpFR4qG6bQd5QB0pmL_u1D9ZLdL6JXPOGszf8Bqi8lXc4O7SpdYLh5M6nxCEHVnPnPnCY4UgRqA2a0BY6Wo_8gziSgka7hoMMiDv_AT1ITMyeSNe4BgNHoKLNtbLW3xRwnjNmnj3CM0OIuTpYUmCHo7Ya8CD7g2a-DqSfBynaQaUXZBVbH6qcIfcGiAuoI1zdZju_FrA0hysMRHdpKNMC6CSesfJJj6VOSdZ193C01b-rY0j_hjMPPFcl1SVDMHFqJKltGV2dN-blOuXUpS5XMwwEsHRTtxIDs7zgvB4i3ksxCYerdCkGGAPB97IsKU2-L8pJqEixWnW9Qh9KNHQf9WkHYWlKxT5VBrKGjezzpo8P4-H_r7MNKMK4Ri6MSB-87UE5b2Aa1ULPRR-Rxbn-DKbYYnB5Vk5zL5BDn13TNs6d1H34WJpuUN6SuT93QuTiCQETXvN8uL2CB528phmA2W1wULdcg8zwsNZ4gPxQuTHKvWam0gP6_lH-LBprEJ2eULrlikTMKKAeL4kssw97v_wzbsKguuZNLkWBWB5vwIhp0GzbBsOunT_K4EyD3VyF9sg2SIgxIZxuIooFEsyprq59bICPKKOUNstEAvbctrZ7helO8E3PMVc6cl_OXfmaR02oR4kQIMUlI8j4mr276S6N6r6wQnkKlwJ7l4_jgUXEAPeSt-tr82135EY6f0IBhH6hiIc1DrQ8vox4rp2PW8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2DSWCQ3jnHDh1TCMLU-iyKmOMDROdNiPvE4W_cCTS61mbMtvERjekDtBt7GhzPLQvRg3WzJyoP-bKQDCIR3LWhogOQugwYU1klWq5YgMeq0uU66g7UzJtuVdocPov1TKftd_46VhD7EsKj40dGYrmtH1TTH5XIOI1EsJl4_aPFU3sI71uq8aPAnZOqaSqc9nMYCt--lBZZnYkKcBCxw5O4nq3R0jg81V9DOAnB93MA6rDdkxCQkYRbKhcJZfiP8A9IQQ7G7FNiuQ_S8ZjVROneR6xUHs6QjBQ6E7A1QGNcgkU3X7PlTPVcBzA_oNAVR5VmXeZGrmxbYMihLyX2dbuBHVGl7KR2bcKEakXVlaKl7xKnX0R7o0_9DOV_CZMYfleh2KKPvbBEUAdyaQ7AMgcrqGKL5oydPQSRv3-YeX1aEBh9858w4809Gfi_VSQl4mVcZLYX9Q_DzkNMrFwE-mVLvJJQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MGaNEKfq7SgotQumXYsxuRxy-ERW87g4fa3uq2MXAq-taWSi0KghczxTbweLeYv3j-HuOry9yK38Jk9p3H8IZ3JsLKEl0BfsxyBCP1hnubJ8DdeTCumsro1HdJTRpE8FVYGUw34uJFZdakgA4b38R_QR5zNE1wtdlvQoE_sP0aC_a1U1uPqXUQ_jBW6TovCSnuYeYI3nmlsuKMWTRIaCEhZnpGShq01LMu1WklJeIrWUjQ1QHcZjdfzhGqbaWO7uZMQyuFTatOH1ekVZt1mdctF46v6pidWUGH1bueDJxrWXZkY5XBNBZcMx5XsPmZwbqVw8s6yFZ4Sespu_aWERc4i9iHz4l985b-3KmXni
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:bqsVi4tF6x4T61nZZED7FwGY09NG_lLZbKFQ-xahb90DT0xyF2SsRjUS0FVbMU1F88lOgiqorY9TdgPOGc46kvL_7QJW_YEL1P-ushd2AvWlVpPNikNIAHrjv-AHe4xs0ozVM3p9FuV0DexwMtH49bdS3EibZuVQfzI_fZOEGI-4IevOjmf-3uPZtErBNqxFqkoPIt1CQAQ3ZTAOhOdaBtGuYYsQqcsMCfvpCeLz7h8hx_7Y0a1CGQzbZTkzCC-BrOvX0Mp9VS2Mzyej-YoI_7cvsYqFFjYHChAoJj72xcVCnXQKCBKyo8sW8nBSy43HdPABnC0QUTF6ToIqRyXvi2x2RO-wcqbY-GBsffwe7PnmsxtPXofdW29qS6C9gv7xJGe3goCHNiZAVe5UiyRV0OboFy-4A-oryqfSEUiy3IXMgIcQgwdQUv9bJyWQZVnNpIw2t5GHdw8iFlMbzPP-8C4fWZY7s-e9cmDTTljz4q-Eimr7v1ncBIX9gdjT5pBT_eWtJqJIZJjppBN2wte3yoFG199PRAaudVPvQCrn4mIfYEI0P7HulwaLjjwHZpC05VBwftOKm7YYcZ54kc0qRcN-78pIFPQRUHgYQlVN6b3azcWJNUr_bKtzPGNzoUFbZF1IONn-pXIJX4IXCr-YPmYOWeZmm0_SGIZRgzMh7ih-rE3ELK7Acv9-cX7wqiMglnJwRqwNKX89HiOuIFXvzSugYYVN_whttJYK43wf2MS1GGaTGfN58bVvUNiLG1c4WBVy1pDupTIPw-PI2aULfOdAJkN5EvHFBLQhiZUKoCRHt53L-mLJtU5wqo1cX_tGBtYVKXTfLXeLNRE-QtJIH5As9v6s2kFZmVwqQQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XogADzColEQv8o3pJroHb4pzhiGsAkDSaHOBx9zzCETR3u37OSAqDvHDwjzRDCmsaKCZj3cwwO7TlxAhTxK2FahqROssIxsYtEY5cMhd8NfHYfmrE6-4TUCchowGtGw-gzVcChQ6F_p9Cqq5thBuUJ6b_hXL4KzSdEXIM-NbntOpSIJIFCsaQKkHmLaZjS7CV0OznGGwyhJiOYCT0U3t-hgcTdKyOyAuVICnIimZ9koL4Qc-ktfUbYk1cFs7jF-x3gcIiyadIidOAwsJSMYXVqw2tIEQ8Wv2GQDzHAJfh9g0YaU8uWRUI_rk2ih9F4vjSl0L4y_-El9zsazGgWV03q0GEzfSSq1oTCNANMhchedAPPxwk0URZKQXJIEODv7NbPEnfI0bK56FIOPuFi8RFqcCAwN1PnGdLetS
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hairhDYVTQ1PurBjgOKtwURL5leLiYdiKCcx1xCw8GATmj27QNKdrf4eKBgsL9NOzwWlxdPx9WqE9w5DHGXGNKoX7cUFnATUT3eTfn9160xLc9gIPxbY3Vm4v5o_EA-Xfm3MWg69I3mv98OykIzj7TdapVPGmZmSjUqhuilmea8cZd01QWsaWuhfyKi72cvytU2-yyErRmr980me1MH70fCKDh2jDizfcnQgoPQ-C02nRbycdL8wpnhizLPEo3BUeDJx2q6SRe7HFBnCHM8lxua4b8BrNIsgHYJShoirZmYbWQIAQKb8aUnOoRDPeAisrtvT9-Q2UqZKfa62lL5Aa5UnEDZO_NyLcFrif-dKik2EOPnVN7St4BJTK_wHuq99kdTiDD_ks9f_KH3HkZdBA0vCrI5nXw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:LMJ2nFtHyscfM4-_JuW0rxhEsNzeMq01XbswVBCSKB3kA6Mrsy2BHFmSsbu-GwVhKJ6Qxdcfh4We_wBrOXGMs3RZgOvs4ll82xkeNHGgoY_OZMGe79gnuLnCWGl7aIlR9f83FJ1sJhIYIShB7NDPllbor32H01MnwK_kqRR_BDTFsfp3Ayhmp3JP7PAeORoEiPkf93bVaLF-V7AsdEh5bP8_1drDLfYML5AqEa0eO0W0_eAWsX6ULkH4UQJ4LOeLJMpGdcVFgFG_KtoHPRGJP2Pg_bfU3QnEjCKpWkZVd08FnjVtZyQ7KM56cypUbDv6JfslM-pK69pfZELcBONwMdxtIF7RoLH8RSzWp3riRNzq27g060NN7IM7HDY8Becc5fGtEBRrUuQZT8Nsgh3pA1MycD9A6X20qu_pJTxffu_CRbAX8pbySbRYvX7UHeB2uTVXaeshgsT-jiDrRamCqCp5ocUDkdGqzESHB1Htp4VNSXZPOcv0EQezTbU_QS6RQ9ZLYYB2b8nfysIpKCGyNxueZS1XHobOrG8j26MzdA6I_88ss_s
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Lrj6GDsDTvU-aG2gpWfmIK_TYikNsxVlbhkB_vUSZ1E
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7pDaNBOweCrTGIL6l6grfR1RpXuspmA7IQnZP3pKQIMytCmZG48mG9P9AcS7Sr7OYq-n5LTuHIxp5UHNj9h-aOcjUeyjPiSar5FqqDz26um6-jqS3dUyklyELGFf0UAlXgojDkyjaPX5Nkd1vaPuitL9IJpKIUHb9A0yLnQUxQRdhBk8MZ4APTQWZ6LKu0TymQH2XKTyI_55lcuB8EaEKAlwagwYPKb4zWMIuPXk3SglIF9VTM0oib1YW_URnccoZOec_J9QGUH20ZPZD_L9ffIvHKmujgaBZ6STQ8DNMIB7AwFGQdj04ae_rn8TDps529T5TsUoMqm-fyCtJOZnc-hRNrhou61EzcFOBT0JJkzix9pOIui1H4o-hjTGdxRtbydIM_FGZLWatgWutwzMy8K5lXj0zcKzqzClMARPhpk3mKeXJKGYbJkC_YeoAPuCtnRQPKvlhl7HY9z3EAMZKYTeoNp879CYuEOxAm-TrjwkGxIauDVDOmSAc1raCWPJvaQy92JRtC6GNHZ_wEMPvBLyFN8Y5EZ1TjmgLSIFP899lO4Vw684RmL9vjua_lug4MM7cmn8nLvi8zp18znkxoNiKhmbZnPSZk5VaRJ-EubnxjSpTzuHoIAEqsWfCEHggonjp6nofwTPvzOF-fkGHuqRHva7qg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QQgX35A3O1-Evgqwym_0PtTA1xUCae4cOWjWVhrMVjQeD01rjAykXQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qJB1x-XbUhocNmhy8vBCFa3zVS6Y1fThGzMahH8Lo5jvGGcQZ6tQM9mh
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:p6EbMLwVAGdk4KSE1TfuWhtC4klCGEqBUZCCDBPh7Kwt--9B-HQpI_nbBU749_-8xw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mMvVXFTyZRJIoznNj-ODUo9fi5yCdQXjzmjPubLClUqYUS0yODWjxYlt
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2SEi8reKUcD7zFrn00gteKUVcNoAgae0C-2-n9JV-4nEvASYSWdoJlUc6eP10MStIi2f_Lh0acdBKZxquk5t56cnHUW5YNTz63688nAGVud9jcBpM5A99F7cxuBvlewouajMisyn9lVJ4kjmtnTKXYqN17AF99FfKf-4kekNC5AiyRz6TLv8_U-QBuNyvv3uBhnSLAE3EsNsvxrSq3zTLUUsRolNOi3wxRx1uqqSOI-W4VOETCoXPL05FQ4J6aKuVQr7j0C7mRMSIUbEUULa6EMhCd-F
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uIhSZvagIX3bIs5fj9q4aClo6KjtP0yjgRHxx5ylQ40S59Bc0D3RuNf9yvvSHusTtxkVEQ12ttszug
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:whBkhNoZimATz07cdgJ1MhaoxBcxiIvWdkknNXZ8c-ESq9yP2sQEXmjHc9xzjWnffhQ8p4PJwnjQmPyKmTQgqwj790UgmkuaEom8rR9Vy2L4kz3ZnVu-ubitX6u7CWzOzBkINbPDQg9dDHoJ8WvDvSeAOdo4UY7qUlZf5-odRjMnSZKZYXLAFza68KyOtTVYgG8TH0A1q0rv-k7s936RvW0IG1LNFj8VdknGYFERo13rQXuumtP6tUckXE2MnnsQLueD2RnTh-aJC-GZcunlgZSOdgz7PDFZoZdYtSIgiS_keJa-qoG23byTyLGLDkHHkBEvOZlPD6Sv2nm81wywPZFCVO7O-20XsLT104jqoS0Gec_PNU_goWUf-Kn7ToYvSrdM3hI6_T6_0l65JJF6h9u47uj37API6r40OGsX9vAP3z4u6nOXZWEUUJRIhhKIK8WaB5yzVGKmAOZ8dUKlx6PFGX3pz0-PClnOEyQ6DBInwALokrx_dO13gWC7MSOd2bKNUDnaPBucNtNKpWAyUT64B4E4wffTHdfhhA3Aja5tR4roQxcb40NNI2moxf1j01RE3iXjNPcfXogE_p4MZoOR19DZBGDtbeWnMeJuFW23WAq3PW1_F0IIOJDVXipzRBhNp2NfaNAC3a6KJvud2Z6lMUxwtWJIxfY0xMS4tJbC5Ez_pD-Mz_L8SBGRGEj6ixcje7z19JZnK_PeyWyWDFX9cnwokrTP6SRFQoLeeLaAcJs
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zTs4yBSeXtzp1B6fMqNcLuX2tmX5S-kbnZrVkW7B2yXauZCB9gu_0kJi_X8y6bAlo2tVFtUpeVg2abExZJYqIcc-A8-8f4U-rz6T7aF5WYyQglM1bWZ8h7Gut6ds7sV2djVfLqSN9txro0NXispkVgVEsFb0qYcZvDhLU52TaqbXyEcyJpjxERLDQMIaLMPBixv_311lVrAsps7V8vJ-YztcSGznJAiA2w4jZf1zY_3jnLwT9sQ3Z10QDs_FwuZUa___xgEGT07LrU0UCfYBv-AHyCuynoi_po_j5nT35kfMXyX8zQ5K_U_ffzIxsFqdCyU5NEicDPfdxx5ocGqEKMB3uToWdDDeM0hlCWUIjA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zISrPLmvCrXe-5DbnkMCLL-KPz6ZfCETSdthxRBsXC_8lVSo3RjIAAqT1EcA8OPlRq1tt7wLVfUsEW3_5oY2YTBoC6I4DqXIQE8lnqs9RkWphLjoBQ59IRGufLaN2LNg7udYCEMQ1oT5ugbmMO9lYyjFXw55qjz1YlI2cU2qto037N9kyoM46gTlFoOUinKN6RpWgwah19F86cte_5CW40xik5iEuq2vd1XCeBQkd6PmtdlmZ91DHqPiGedBD9LowgaJt-mHPD1A0K18rlkioJSCQxviXu12_6ulwc_F3euVw7cDNfc6o1pF0DtKQOy-nP3fegyWkwuVgEoDWOgOtg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5QeLKCxKZCjjDebGPQGcgm9OKif61jUCEk3VmfCmVZmOW7jPvr-CINaD1_HUV8Qp1EFCGd_f
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:J9zGftMY-FBqb1V7I8DzUjFFPKiRQzbtIqxCKkSfxA35zn4GYBBCE9YmalIM-NzXd8N_ufc38tBbKsGgKb79XGY6ceVSpdCMJQgmLH12J3bfgfbbtXYC88uPhanwJcDCpAv4AsOIN8PdZZmkMGYk21CQGryO3F0Pi9N0J_TFKbJd7pRFewMmoMNxyNFIDcen4eHTO8k9mDqgAyFLfk3qQlLV5Ur2TswGHNT-hLVWhbhqZ7C0rVdsRos77Ykjl_65wQLm0I8lKRX1YXmFtcNz0mFLMNLID5ihJ3KV4GB0pltkjt1jCawzukwMTsdhQNrjfmj5vbcyizhl9h1CntbfFb7uvjG-1C0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QRb4Gxl72MktV-A-bv1AZZmIqE9MDBrJC52HNcgxzsq8hSxdbDQcAiEcM63k8G656ZytKoH0cW3rNn6uydGbCpoJ4pWvyS4xHyqufUHYC5koR1Weyi8OG-BWIS2bTd3rJ09_qwCsHMQqPuwjCm_FGlD4FJ4zUTz5BQwjxbSfDO0hijL1b5Z1zppeMXMWvRmJAVIrF1a79zaIg9zisrvKI1tr9vTOLTzftFS74cHHC7IFD8oaIP_x6sR2e95DJu9aOYmm0y3LHS4ilYr56gedGlJcG9TNDF3g1WDUpSFezDej-rtBSv8GEqxEJH0iL62iAsBUUUV4Xrrd-oz12GZyeRrCIvW6r8sIJ1tZx34yHMe_YEIUyDXcNKLIqEWvio1rN1YUVH_QXEGjd7Cip1tIyFa96uax4Ry_pyPGi2awGBgf8tflvQuIUZ1cDISklV4m-B9LkOCI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:E7j7FusWe6zr0HMj0YbjX3BSTyGbzLIm6ZES9aLAvmJ3p9qAdbi7Aw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:z6WAFDqDHKRq2pRScoEAuZ7pS-xnkQ0KzEG453h7m2dKH5N6QHJ8pTi3m1WLYZZVZ9hnPWfbjdWO_3tKmjUivAQPn8a0N2VL7HLfWyF37UDGJ0AaAy-UxpWcWVNBeyLT-nEGs-UXw4LqJhviEHqxsanvj6uEt-xsNmWb7aQJOmPGnOmWHljpxBX-vTeRQCCshtnYQw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5onQICBqD5HcfHiyYR8h6Fl4W6hPnwcSgLwXRFUS60C9TNJtEAuuomzy2tTIxe147uCGXkikq8h1J_ctN1dwmVTaNYhykv84kUeX-MnJoVFTqvJbRKIjDjdyljZthGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:bJciVvvBhqLqVLvjG8S_FV2PKG3WJ0t7Madfvto0oP5mXfC7s1XujD0MLsnzM6eru4qimKSoMKvHsJGQPUXh8oOJprbrMfBN38fMxghTkMn9e6FZIXheZwiymb6zM6XqWLhZYe-IljnT8qp-SGMC0uovgOlqFve8DttGfHrWP-phKOn8nzvzTwBbxoVcie71nPi7x02jvkuuEa2ut3x6c9umDWHw1wXtLlxuwDHy7lK8rsj0QMHLQKO_eToCOCA55fHOLlTb-KWMWSWJhWIZFP7uK1yRfCaRqzgRYQDEvytf0CA2MCzbOthOiai8YP72m7IONkj46hEEzDd6mWNGOLSeT0BZBBH4FttzMqBmPkkGiG348OOhKcXgoC7rB6FEv2ktHAbo95hRtGLjz6ph5NO_PDEVkmczhnU9VwyTe_iX0Y64YnUQxzTyAqfCS2a4-adUSPPGpRk6N3FfM5eC0AYsS5vUs5S-lvei3L2BRMztLlB8lRJRWcvoHIB4w560ErN8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HLdbcpXrcts4DxuEeE5MWtmOnvhUnPyMewWQIZ4SMN5XR3F7aI63iRLrP4LNPcA2iKcUtXAgm3e799NhETAo7QLJ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XQJcFB2V5mfcLEWgkrY0Mdt4HaWlFfdfuPPhiF3N_Go_Pqcr6q9QO_Yp7-atKeazacu5fBpTCmXs89l79QSrghXRaZIG7H9mLncSh3nWhU1dxP-CIdDQIlkJd1MxlsfgJYOdQ7mP-MdHen-jp15kPEaco5sQRkWGWWCH_UQxlm2GqDVejl7cD_cpsRHsVO6eTUS0m0jeS22tlcNRA6wAltdj4uoDShhNxuYZVAEpvCIUx4fYjl6UrRcTbPyTyGC7oJOrGtXJ2T1Rits8HBmr6cYxsfYeRVyczLvqIoNE9W_B4Io2iqYUMaqPMyBz9tzELy3fX1GuSg4-iAlam8uty3DfIMmCp1xMR2bGLv26AYL5asz6VAD-loZFCV7FJ_a5hh83o47ylwxsGUPQdWXRSIhNk0vXqnq01arI0TWUMWytSLcLQHjXJsOV11QEu0Dy5D1BdeGH3HlLUUv6fu2URgy7GKmTnziZW6agIfTIjj-Go8Ia4_DyPRurTAWr2xru-Uo3Bg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3G05ZhvEq1PO9_EA_0shOFtgWNvILGVGqE3LfLzWsUwgNfyXl-CjUqcq5NmvzijKjLj9nZhyIk4faOH1G78GA6OtPmeq6UflHVwRCnA1bEtV-N-mWG2tbqLl-RPHYdH8l6RJf_p6u-apbH8_TIIqZL0NmuIBZqBRYYDW1AOTg8A4y6_8_RTwhU83hJW1ciXlVZALVd5Zh1X2cv0RaolezzIQC04pLm5Ba-l31XIU9qX-Bp2SvSplyTX6Rr-oeHaOK0AsbVI0VFIm1_Fw1Nq1FYWSNUXBu3NeuktGu6FQEl56q6EAec_1LJ5zuxcKvkWL9YN5dOGaUfiBij-9o9mO2rkfG8eN7zp-QqDyE0yRzPKN4R_UFtWgXsmLKgP6X5sZLtyEnT84qMlPBGt6g2kGDb9GUuPqqwK2azR1h2J6IFeGgwFihkgpSzm6swpYSkOzmcEPjtO7iVJvt0yk6hYPz144PjtqNgqcBU_J9lH3Vb-m39ff2tDT43CNOUia5FusJWFJoVz0MEUiXHiwH3m__OrP3D35PW5Mm1cSAGk5WhHou0kVVhNwPLlubJpIgO_QpPNeo_rhUBmi0kHntB5ILv6naez5Nw8u7FrW3NZKnFyBihug6TeMLdeGQfT7k0Qv5e2hs3OePWus9Qygno6_SYEg7AMr7ggoBwtMZjYONvmgzL2oQBKJcPFgsyt7Hs8BOC7JESIi88c4LquqSwydaVnjp2mYyGnnpGx_UaLrkrYDArzS50DRUwM4VMydJsXLNPLqA5G5mW88OzIyIMTB8BVf55VX3IjzKQcb9-fzqMXvoVcd4KrzVUCvGyYzAF9TP3xCr3OYL-8Zwe6b4wZkSun-wJIAEG03OjlXj-7BM3Or620qcL-A0Nwc6OGdaWoDg9TE1KOTXOdDmTU-ZSlAK73hjkhbD22dGeKxjvKuvo61tbksQoJVdAt18SDuKjninQCyFq0GcLrUky3IUOOF0V3LNxUPEWlFdgWAUlp7B7ll97m23tUY1FusNl4ay41S0giWz8_z2ima6F118SLcSM1NR1t5XzAx6itobs0h4KzeVrQYkzGtLOuXqgs_7DW0kCjeVB95HJ_zY-n9XL12um72qqtyEFdZqKpEdGWli74okW4Y8CmVdA_wedDiPumYvMklzdgjGBsH1EcwXF_NpS5mFqmLdQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8EYIrpz3hojH0JtomSooHtfENLIzPgYVgU0pzp-VYACTehKUNvYy
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ElLbzsBDYMdnmM5YGteyXMqWXa4WzXU819GM1RPNv-aycSJcIeCeoncOkIRpGs7h94y_t0FA26Zp9w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IuObOgVjAL56ifQyXCSwmkAVPP06jrVM-hl7HpxZlRFxfdbhohnypYJ9vz-cnYlC5XYHTBNfSxbfRjJ8zzDJ0vzRpM8Iv_jVfVYRbXaAwCB2jBRSCTtEi9WiAmmR6K_DLzaAh51BwLGAlhURh1iql_sCXuRvrg7XLNqFsuGc7Axd7Bi_cuoHdYOPR4syvxagEbkZ_5RYZT_XcDz9GMOmkgZ67LE6GlHVg4rirUGh5q77m8nP4Hs124nlppW10IzjffPM132o77X6ZiKGWjj6R5nBz9hzJytAyoJzNRqCBPEXExQTKXKW09GucdgQrIUY6QZoFKK59O4uYnldNOZVMUCCnghmoHmL7pKMRtqOPfPCat6acSOeFmMBuVeOB00cH1kGHBK9iy_OU7htxZaC_E0iGIUtTM1H8lEDwyujli0AiUgV_p3NT0G04D8OkoUm1dGxB_Gon2g3cT_kEbGSrN9qPzVYZRBYlWMt8iwBNAr0k_nF7BpLQgJ94e5j3BpqEMWkakZNvcty4Ok5urVghym5nrQkucDVURqzZ44ebSEZPv-UUkuJmQCadXmj_T150YLLWeYAJxDoS6Q6ZsIK1dlbEdIS
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:8uEOnEHTmPbJNa1kaKYyewgaCF0N10LkV9jvGxdjjzTJ0YomxeoZ99Jx0-O1SwQY8VMWn2574en8nGBITs8RBoh3QQ4kw5fH5cIZTU4OiXQCUNPMiA1f0KJRMUJwYUELBEXmU-kEbXWvVbwpbN3BgbDeDtSiiDeE5yO3VzYZMcGTkaQefFaJjtNyp2nWYsJ7zVSrPORnrH0VEm0_-vJ2Z_iAhXYu79NiP7-1k3a8-wLCNhFStOtX2WMTrYEoVxVJy7j-qNf_Jl7odFIjU9BGhEhJ2wT-mIbYJwSKGP_VqrE9dmrHsvOFP0291pHLp5XJM4ETMtiBmLmbWjAlJXr5a9QEhhO-YIlpIxoUuz6AvJ8NYLnSQEEUwwdw1Uf-HpzOWODjcJhAsi_WKWIqvDcCcaCzNPEGEN9lbCJUG9SHu77FWpThVXoJysd8kRcdz1d9c9cg9UFK2d32yj7sKajLZSDz5d65wenvd3OgS2RBisv8Dljwep60SLV4NGeb6914gYxuA3_38k7vyHz1ADWCh-ekJhMqHCKJDfew4AD7yGgpENpgAtcgvR2or73T0bO5-oOIn-0m3xZ9QJN4LTtkNVAKrxsDNPnwmS06lQIwdSIhGdXd8ZU4GMQ3weJtWiF_KRXLUbLexxMVy0wc2w-eH7UkbLXgy2vi3pXoNIlmamgmY9sjutqromArEQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xVDQRRLii0b9O8q6PDNuNIHMwi_s-7Tdg03sFUbQrKZ6j1woEboakHOZsjcwSHbVM8e9ZD21AaY9n8Dd4gBcQxqcJYftwv6ayrmLdf3tm3jmiGM97U6PR0ruk2RQXp0ti_6rR9_tHbZHJXZas7Sal-qTFB71zDCISt9o8xIJExsfqs8v9JFZN0fmzJN6fG8OFTmHpf7l7eitUrnuP44i9zFdhK1i3IwtG4xFYkNLZAbxTLiAvi3LL-EhEufKkbmOrZyWEiVQnKm13ZVU865opmIV2yrk2lETmQdA4zLLJrWKariCR0E0R9KmgP_or_4GK4G7aZCCuOV__RaBtvO-AYmGryVxtRe1rlALHmo1B7KeXDWV-FmjhqngnV9ELxEwuX-rVFl-CzRObBpwK0V9U8xy-FDuc2LdAmp9jLy-EeA0ZDQRjuN7jKobN6-J18kMKm69GkgfoTUF8arTG3dStyq0VHy9RyU5Efi0sOcAcCfVEe6JEYmd3UdCazKBYZ6cIuToTluEfOc_5RhCB4Cwo_Bw5RRCXEr0v7L0Gy6EcRQQvVjA8Fb7lpYgM5vHIgJAGirGz1BW5gPXPDWv2PxFyBXIGBdGc-oba7Zh0EOCVWwJxUx1OQmHtVBQF4WYYxvZoyrJu0BN0jAhebVDDhMneAaNC6CnySazC6Ig5N0_P4XCM8SQp5IDV_TiJ28E82W85G5JswyqkNQ6ajQMWU1nFkLIe0WtqjKrHm1-KDd2kJ6VjdkWaX_7na9PA4lmpyUngVrijp4-wXuTP-smF2TZgVqhKWbxw96qlupbMk55IV5N
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5-_rM0MT6YVtnHUujor0BevdFAP880LByCfMN283wdRB6zFEL1vtIEQhK3RrKsm0DzFIQAcJZDC5_piUSVYFFSZibFuQEzyE5UUsCtQrHzC8qNh_ZA4WfzJgtKDmx_ViSeVqLf9QeZA7gI917pvQhJTp9LPHfNdD6kPy51ZiBYHWoKuX2xyIDVDO1xX_3c-96BQYhL3YmvTYd5vCr8MAqsbTqwYteepBtAvkKibVCQVQUw1dvGu-E9gi3MEJVeNIQ8PbQbnJPu3Yp27B_dAoQrpTA5NSJdlwbtJMX9WrhFTomLwQnAUBiGZstPI61K-a7WOcV5mskFJsgziMG6XP-fM9AbHuZ3l5Zdj9UDqgMlYn7UE7QRphA_u4OOsbRH_52EG_jD1dd5nDb5Kkf2HS8bFE9NeCAFZo9DYSATnMTqkMue1-0BxEZkWcsnNWkp-EdfOrhQ9NrmytBhJrcqGXSAEqaw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AUjosBgmNN2mrn4T9lAl24Xp1X-SqR5_p1J4FSabDhTwYILAHq1HjXxOMUy7kXOFGW7VqXmkghHu4rlJhvvwiS7KGzQqKzxphZkSpV7eu8iFjfdv6JnL8Jc8pMasUcOHM1B0DYyTjYpb7cQs1UVvHpQiXVK264XD3SrxC9budukJ_cXHB_mFYw3YrMy8z_LJgKmb0vanoBjjr25GROOmEcq9RizLL43rlkHh9Njwvnd1Oh8WeWjOCDqmyirLtRrIQ7i1E5SdJBekOuGfmODakovmB2uNZJw3fpsPpG1pDMH54bsY5yOKJgsMR4JWhS8Tc0iFkuMrSXOpcFPxP2onF4_Vxx8fGgq0qCKcr4uiNpYx-ae7SuwrPboT0t_aoFIi6jxw-RH9Bp-Qf3Wowg0zwo5HmRTTTAizd0uY_yPAnQlfQTDkmgeaynk29SWndmv8ZIT5JKmI-_cuZS5lRyRQ8zLwWRkVOaYcpnQXa0hvk_V4FUvdF_yl1YcXK9sH3ZztwYrPmCzlJmZYdogpgkoNon8MdqNPEvol4MZaLnAQ0U2zwUhfaFqfScsD2SNFFW3RHhxmGP56ZX-xp3VPWCbE9haKUMrZWyLVFrwki0J0YJoGhFEo7T7EmlYwkMInZ4UFjGGaMgDuzPIhZmKrUKLNfquvH0g_hy0VCfYZhnBsMDQTHk6FpkIv1KI9vzrKHYvuMdh2aAu9IFIx0DB2uSC9r3zVIaf1QXZt7OVPXwaTBKz1xs37zqaD0yDTO8zbb8l8SAdoZ6RlYXREKZm4-xQA0hcfdzqUpV0FsPvwsrdKuh3LY8Q52tdGpPqhsPBeW6enmUu6tAjIGmCIPvHC5pfxzvb8R2iMGCDEjqQ0VWCY_j-bQGgUyyQ1B3zLpbh4AWs7G4R1dSxnkqMLM_LIe9p2Un4sf4jaWMvVQVCOsKkDfSODU5CQm7tjV5vA_Wlr3Jf6ECJ0yA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tQGUi5DgnPHEpXCHxITEF0xmvAJO6IL3a8a_Z6zfPbDnhZmYnYfigRxDi5k62XMD8-8Xbqk943vI6_inWHSz1RaKyNrEDkohZA3yrJ2SmJ5ZKCbM_SZmU9xKGRuBOlFSLWV0Vq7eVZfsvDvT6ZwhHTdF0MMRJQ_trjKg1tWmC3k0Te_DkexUUkfRKlmZ23JGyIShtm7C9ssaklqK4VO39CxuvQXBBWyGsVjnlQzIdk-kIP9Z0OOJD7rw72-lSgOo0zLkiInVQ105TKqujd9w565ovZcVc8Q36zqvbckq-pqmB7uYn-AFJ7PT-sJXhbhqruvAzX8Px__XqwjVs-FggaSDEoPmBNQocJmHWtXUPn3M60YMb82NtMYXQPv9s_f8uWbABsJ4Mf5NavgfJCR74W4sp5kkIoQh92rdBuLUUYVjWIZb4KO6HzjjJtgsMYOaQ56EZbTULkMbHh_JR05LahTED29iicu-mS0NSv69Q31l1wLgTTDj__RWgU1jm_epMa0dVshHjZmv4Q0T0O6aAtVzoOSLys09HRUIbuiskthtduSAo-79MIvgWWVD844LdA7c6sX6NBemt6rPP-xObC_VVOgDLtTJFnY2ymTA3tCKwTb0ixgCgYaHNa6VPH4_7brHucMhs_mIeWU79xTGuJHR30Zwf7DpXxPUXp4JvJzLquESRXJ_eGx0bvpytVMLnfGQOdMCbrh-M1clEVQtDK4b09DCYJNc_FD6UT-9cCQ5_5L6mAJomYma3civgc2LyW0FqARiVQeuyWH9oP7Rnq97vItbRUppMbGmbWH4JZ5qO-H6a4r-NgJ6-u7BD2p3qY_GfSSZBNOIg14XADngiwgvnqE-9Y0RpBmiM490-fN7JlaHL2Aq6ZPVk9ffY-3tQGabrvEW8LBGDWa7WvpqaunHVHRWKMZTpiN6EpcF0Rsf93pHZBNLu3kMzPrrPq3JEqq1TqS200XXCA1YqiGHYEox_ugozXhUhI2ij1GdQMfQxeagSbpBlysctkrKTqfQdYi5viw5Rg9xzgbfQNRCUSGcpzQx1PyVVMhR7LLLW6Mu-Tgn2prsfMVjMMsFRvdIGIBkJYzgPx-wHcQ64aKIaW5oaQQqsGqoVdA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gjG-_1bBCGEV0j1T0jrFjE8yv8rRGBPhLsc4Zzn_I-3GY7yteiy_WKqNv1ELQcvjen3KqZO2vxI78RfyzWUeZ33kABabJsn2PMm6BC06OA61QMsJDiXzm0zR_2cNP8cu61l1c3zco3kaZSoqKszAqicgd293csP4EOApSYuMMb4F92d4QfEAdAdNTw2_uml-vLy2LW2b8XVb5VTVvO3C_LKsKjM28L4rgCgm_S2wupegHfJ2UStQb5Vf0lZCgispOzpuTkgwsOIIBUiKf9HKIPslQbBTft9uN6CXVX1GnVfGjxAk_FvmE0G-15-8Tj8KY1d_vjtHXBjRF_MnIq9qKjtjFSc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9qPeuVT9-9yAeJ9jEdeZFQFRjr4NOSPxINc5Bk6LgJLouBDqj_vWsAY8QdE4Wi6GpPAX7_fyDdvh0QncnZvYaQGgZHHVcRS1lIGA78R1F2s2-xyTwT9xT3QgKZSPoIFc6rUWlFU8aqjeTkbh8mKVaSj0935PsCbL7RQVieuSJTjWYsWdgbw6QjtBu9ZcEDEF0YzMORNrz1MOgpbjI_tYF51l2enbjff5EAx6tkL7_lRiRXkAPo20X82mkMw-n-vVddDgpjufG7jKaJhystcUpFckW6dS8MnZY6BZcwBa1-GzvV1ekLgKhPwpLUHhPWcqsbZ0ckALtnvwrEaWBOQwl2j0Pvkcks9h0oW1EhG52qgVeq7Vbs2wwolWj0OHiFiftGVSfYWLNp8ZSfbEXYtJDnzUN7txBqIlww4xMtWCJBUzo6643llEYNtmscxQ1n2xefApP1OgiTN0mlJAuJQ3TMBapjJ0-QkU0YysRrY6dO6EwWSp3VA3UdM2fQFjFbMQePGUL107cr1Kmfrf5u3JvO7qK_qBIToFR4FNOp27SrPzRsj-d-A-tEVhl0zMOylh-l7lXQUgyo-HVvgwqFH5KLrP4GiMtLfsrszLNI2Bw7y880CgQBjm
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eyRg5GL09PSICfM9MUat3iEh6Eu09-mgTAI6roH4Nj6-y7zKmANsrE85qkP4tDegqy0uDHlAbVTBOug_SM_YGHFcH9m5pRU3ELr9B6P-sHDe01ehj-E5DAO7CTgbEgLcBwaQlRWX-sgqXSZsjMhmxr5AqQSgbkv35QuA9nxHsnRjK19rQt_x8mHALn8OMKDct_GSH10ho2DfFsP-tmf9P13UcTOseg_eF96oeHQb_nszCXKciOwNNAOmWvQST-tGE2Wd0lnMIG7AdXsLe8Q4hs59S1HIjp_INc-Ag9PofikDIQwtnQO1P3AYILOifH1hFxKgR1GpV3dd_KwbuXnvH87UySz8sk8Sn2a8EvIaVI3ygr9GM-4SBs9a4Rucbsh1OEEZYmGPZc-yqtCTixsUpCoTmwmpNv79HFeW_oow5JFU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:uPfwhm1sPvXxEkgREEI4zZssfNvyXaI86GRx27lGXSH302p2y9cEJnGQkuizQAc4SAMwQ83nfildSiLNKkinVQCOHSNcJQ5jZSgqyXGY-a4hQiglpITCsXA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mICwQ2TcSEmEhicT9YmaJMMaCPLVk3AIt1J8DSUdDbmzzJ4Zc6CPnOyovD3HfHBsuMDHC0mL-seDEdN4IUNRRU66IyONAHtr30s5Y_hjfJp-g9WmIkBypmmlIdf4eNqg3pP3SFrU3TKN6uuRbBWt4X47ADJDMr3JIwNVX5ZH3ZFXJc3rT4L5Xjzjhlo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KT6zsNGEmZXm2jiQxyseFuYaVQV1PlbGXJU9yaXh1JKQFCCndS2DD9HziHLQBk-XzB4PXs0vYxsIRjemI3yapfMtYoWx73h6sg6iyW3CkihKezFtjnm8VX6CJkeDhEQAudmJrog5wQf7zs9MwvXmLVLGd3yPboIB7L562FHgzslTq_5PprsKkpaYyz6QbmkLIrrESF6eww3Ub1HQ3RR23ITucU5kI4V89ebuyy5OjLcyKgweCpVDU2tEZ0-tJshZnsWOX2ADUpx37M9jnwF3cNE6QyvpTQC56vl4vsREHu1ugGUcpYiNyUNWhxCydG0-gougJoWFW8i5wXeMfNOiQgdjGNFkRaNqJwPzwbuGy0UsN_3K4T4Aq6fVC1XPEanzgETkiXr9Lm8lRT46S57VlYGWmhrGxKrrqRM5jz6nbA3EKl577pXSceSilfPKQskz07u1M9bzSUFxf_TBTu6OkBDtn8HOdRilhgQHJHpqIUXdZD7PLccqesHVOHpnfUp6H49j5oZ7Oa70VtgOXoufrusB8khtAgNihfMqZLWKMUqdoRgB1zzAUAwB0NkPOAACQqcbXlq2WcZYvvRT9SdSdzA_oAA3AjUogsiXZ0dr77EIPixlHtr9Hp4P8eb9e22tp0XdOxdBdsQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XuBEqVKw8xFpG3glqfNaEqb6cAalBDK_RYuqlUlj_4dq4U69mjdzPJ1-UQJGvuFYF_rSPqeCT7rEJFU3nyEsEOBjCDWK7idlxSOLRMG7UosCgYvvtUfCcURTHslUsgaIcEe-2dnp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:m1g4Nhjqb5Igp_iKRivZgHMeQ-Oe2ltUXDH2P3hokH3DjQu-wIlAlZBQ3zoGXA
+L1:a80f3874:006B90CSjqt39d3giu89dmN6vbaiv3u-UecIqwDtbC2uxISF_BWzGA-b00A_WFF7FA
+L1:a80f3874:TklN0kAxtWXvlWCGnmAD8WidfpSAob4XjjvHO5_l-L22m1GwccT9Q7wfGIylz3Va5KQ
+L1:a80f3874:sqmI4EQZW-gdEoX_gXTEftJMW_X6p5EKdBlLyv2lU4LxEm1sUc_yeOM
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:AHUn9p7GuDzypvaAU8Uy60JrvH1KV5smb5qBWFTH_pO2vwzPhRTASI5S-_ggdfUkLCMhGCVdKIUUcT3xiyenDrjHcLsWTgYowD8C_Oyx4IPgNd9BGwharDxq2AEa3taMs2xuCad7VcHSDwp7w8BtLuJmvUP8V1b4KSt374s5aMOyBOFqdftVKLhVHidDtGS5J_AFHD1HO9LTfqwMEoBh31GYK1RAM1-4KmXvI0o6btBtm2wcxRV-MemKSa95r4xyF-McDI8_QQjEjYbvac_2ayb1hWFSr4iarXffNMnp6xl5VUk0mRaj-aRUg_5GXzLuy0PdY3MPDgYh3Uq4HVDPit8xNnJPb_zT2Xc93vEjt00Lc2XwWHCD2lJ42E7ShNfprTBr4pMoo84lu41HCo0SIyE2EKi47YosWT7wC3Ylom_436igsvtsNg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:GETx3vmlgkaVahm6dtUP6KnqMjiIzP5NY2wTg_zJZ9-wX8PYgKec3LfuvnGzaoJMauZFohlOLnaykTe3Y7s5ReulOGJkWSJ0D7fLpGkXsXQMwVc
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tuiz7DyU9CGmeGSj_iCJOAJtYQsKuscjezUGd4K7tiGBHA
+L1:a80f3874:VO60kIUkxjfp8TF8KrCrlMzhiWCR0re6ag
+L1:a80f3874:T77NrJ6N-0HqBTv8sdjzR_fSZkO5zUeRInEcIFgbJLvhDelNfck5aLpPi9XE9BwCROrKAoH6mU03P2kXMsRfvCslfOrrio-_2-tzXnvlk38
+L1:a80f3874:_TWLNDHBAupeNrB_w8vuaouABqhr4mfosCZhWNrZD-IpqQwhZlain04I11ztkPBWSB5ebkqik9shDWNa9npZkdnS-FYZy8e5plEjs7-3sKbgwx4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:LmODwtOM9G_HbRb9XNynOdOLpV6livFJil9DtDUtd-GJvNBkeyRcm3RLv7XsxYMsxm53iktQPDU3jgPfDPpO9B_Vxbdm1O83p8KSlOtYIZVaed553KPa3-Cmf9DS-7ZsRrWTuVd5NvB9-NZ6POmVVgthUHcfncGtiWSJ14v0MGkM7KzZWY6gmao3BewXxGhJsZMjL6zYS5duwUdGTdbxpBCIoLlu0ILop-ATfrQzYYYWLn6ghhFExfQKvjmJEJvi0wPIfeu_5gvbJo22EcHxDI9douWeZDM8pDKbhLNMlH7NNAzEcaGmJPifahzL93CwUePEVc5oxTrXkLl0lmyMkhGoCxz3VB--LpirodzH2RuycdAK4yoA5_ZHwR3e5uq1mPGY3hIH0iO3gcHUQCSKKaek3IIlnTOpgwdnNpoufZ356g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xBwr3i_xsZEevqC0DOJ7ciX9MQh0UZ1YlHcJDoGzFutV2SCPHa4-AV8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nsxPfXGvmfb9PgbrgD5rHfPeAu6-IEpAiJd9jLCar6cJu8ADC2tl9Vc1jBS8hXJQree-DCGx_96ep4Dad6CO7HT-Pp133L4VKeu1YiK8dwGAaFd5F3wlly9l27qRo40XrFTrGi6un_Dizq8DQJaWThZm3otbNMUU9gt7ZHsZUhAYal5Wu0vU1549YsDuQ0W50El5fVaOcrb-nAWpbn5mo1D3OpC-ZTLeazK60rS0_MwVeEwHeTgo2zwjfzIayyvkyFbTqFeI-2T8onMIyCa9ugX68U65TKo1t31fqJPdopA2zOSPBa8JZvjZ2QVKioc9NsyEIlXOYYgBG_5ItEnWnOWNuNpwW0XMbxZQaPXOAdeVioyjThKPeH46juru1OKm27GYXvWhY43CRQCaHjeSm1YJE2Np_6iel6x24cLRYnGP2f4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:PcFxMzv-4C_-dAhTEzZTTXh1HxzqRVBpGBaBFzejBETVZsdywfxD24BZKnyQO3C_h4uUdTxjJCI9Ib2G7a3FTHm4usTOT87hg9myXmDNkf85xc4emi065d_kje-oQb_mub7Qc0lKi1CxllDdNLGVBILksidcY7JcsJRmSAfEUG8MV7Eqovv0aw9_Mc_JDniyrJ7X9AJqfeQOy1U1sHsA9C8jcw4dDiDc9LTNz0kLwD-dVfVt2Fn7xUrpkYAkKkRnoqur3entyopS3pDjBBO1McFR2alabS02EYyw9KrBtFxXDGcPT53A3ja6vnXatdS9muxfSCP1llVW9aURP7sO9bN18Q7pQC6b7_wqC_7uwx_r1dWiLwM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9c28c5fOcEccl8xkhL98_WxoN4bgUH1un0QdvSfnEf10rQw51G8C8pUBLTVKXQ_RZ8n7Yi0SUsWVRwc7ln0x4P1KDQ_XCLrdxWh0x1gRMzToeuFTYgstC_HJmReMod_dZ11iHd6-I4pALOkUddi987bfchXQCQIbQOCilsdEJQTEgAa-9qO7KJWISgL2fKII2fGuEnY--IONixrYcoYRnZM8I4uEKaqU3i_sTg9a-YA1kGZe8t6KDB1dFPNNdL3vRmk88FoJaoM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5uE7pFl0cKyMPSt1vWyby_lcpdV3LMTaijrqrvV6qa5B1Jq3LNP6TBQjumKqBoqDKC_UFaylORMkQdXgSOFH792ed-IAaHOw3-7WB2gcwMJokjVYkPjx5_Fw7l8wl2No-8SaEGKXMBSdUW29LBQ9ihbH9CyVXOnlLAjNxpkJ1LY9BTo4flvc6McB7Vy0nNrwwNkG8iTWqage9U5aixlb3dBVC-4JfloOrSDgdq2l9mtmtvuBAAeVWUnZYKx2kMAQRd6hs4nhTwrhtlmHOCL453_G2gVnsufBzoA5pTE1BltMk8dkjiKn39BxGXF2H3b6icclMLfTAwVUSM7kl6VwBgN66j-FUyKoNQmcnQVm5bYlKkNtljOvbzIImmVl0DqGN4GTUaDSkDUHDO8VEsjhqVyKFV6NSCbW-MJ0jFyXPRcj5nqX0H7YQpCXtRuOuCCUOqJgAapkfcFFW_BDMkQiFmMWxdTeOG4A3X2FG6_ta1_nPyo1kVzenslNrtIchRD-ky_1AKVXvibFUsr6h2xhs_DeuEyUwn3uzlmwL4g1GeXhQ8y6lPwqzs8FaVUFn4J2M7k2IKzAQF9d1rOve9k4apmLH9x7gwWINVEYCYDn0VWV-93GUN8bnhzz1oqToFfS5o2MBdDGvdGG6vKvDZzU-PYyfEgjsgBtStpkSzsfyOmscngdzLyD3L1lEkUIOIZMz1pi6izNqJYOJabxiYgVocyWj-tb3SDOA3OOAaXGBINps01pfDcLhyQ7vCxfF8czN1yrKqePL4u7-mDG-niQ5aiTsTjF0lyNzlDnTdxd1A0pAi0ALC4Kj_ng5w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Fj0piyU9TGXw_6u-GOKYUCYU9h_K9Jbmh2GhPAUtKiiVbafNNyOtNPBvqH07Xo_vcee1aBGRou3b1Ea7OVKUr5hiCw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YlcYV9olPyjJ0Ux5GYqDjTAY0qLK4ab3nJtWdgtevU9G-TD1Vq5RJjNkRXLmCaVJvCAyui469ddn6L696ybi1erXeSEM_DLgigIfiHkHvbjtezq7eh1idxhkR1ADrpZiTk7_ifG1_65TShpvdXlvj_axt36cjcgwGkAn6syTd8GBd4WJZs6FVgJntyAwhipUWP8TCIwrOXFwggK6geIedi4oYr6Tkt9VsYVFr_EgX_qLtiAG51rjEuyd9un6DzpA14hhGd00KHshB5E2AKQBA4eoou-TkJGSDx10JrrFzvpulJzrO_oWXGEn7Y86AQO0DewAQKtpU_-mmUeNg8ysd-d9q6cEVbtQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XIH_Cm78UdmEyd2ZIeri9RVZ4Cw50in8zdewnVA9HjSWwb2rGdyatwDxPvNHSA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dI-uAMCTpqipcq4TbUo0JC8MrMPKtxByNUovi5xPW3tWUOYMZbYKgIQJGRsaGoHIaNf-8fL6cW1F7CkDWN-r7abaLX4ERaEIsRXGwSXE6a7fb1qWaIE3keDTbt2NqgFuMpqLqiRs8NJRqSkDVR1G-iTl0IcFj3dbr8CLrwWebyVJxTP-gLOU_hoqI6P1_M4VhmCs8nv4mEz9mDjx2vW7Fm21fhvePgDh0ujiAHN-BB2OPyonqEo-lgK4pXIqgCYcC33xUkaCMvL5L1CJkLzaNPN4pVljp5K_zfKxyz28z3XN6A8_1Vdka5WsJJfpak3hjrOWD_AjqEIPFgjhEsLg-M9Dc2dFwGywueqpDsB-VXKqvzEDfJdF9Uh5Vyxgrj8RHyeOYU5IpDRa2BUAtR50i6idLFgqZPm-AXccmzzvVX2VH8358tsdBRJuB7GbJcFhZpERKS_GonYHkcyThz3AfS510fZQ9-tqleYl63KzFtVtsA5jjlKrehj6CmFbhpY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oGOPR70NErRw2jj3M4lX25mI2D8NupNkt_wyvrAaCUBuyzH5GuI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:y777kaU1xvtvQEYhQClwWjVXYa0qZXCn2-M4WCzkfQ4R2WV-lG_nBiGbjg-Qgoxr02xoIvCxqUlSmYb8E8RbTe7f
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gDMhYqIOO3ZSCFgw2E970ea8HFUc0wqY3gLLFDYqxUWyB4JAiGyGZoPprMWmNCFC2kzbHZx6r1hkbSzqCI6NfOiKsrb1lUygXQaHIqK4pTMJEvbOiuDVtpWdiOdXA8Lu3n9dcp1WrazE0iCfxVpHJtjv9t7pDqcvZE5V_A3qH5uTyyxSqwbzR8-y6hKTaxpGFwyWKeeP0aikqxsISfFogmHJN8ur3NUD-eE_sYLguC9qYSBMWaw_kkc9ffRn_IgbWX00BJ905xQ5pj0i7LGsAeEWoFOJxNHQ32djqgDDUzcsb8zcIMRsXZGavGUrN5ohVRL_JhFxcNugg62GOrqRnFFyHE1tjkp0vkZWpAtbLHxzlXqI6DACUoObXaHowhsBUvIKYYJs1Uo1q7ethfvo4JNwQLb7MjS5fVkuIA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hyg07mOgPrPSaijbRLI6pWC29uyuJrExp6iMb7oQpQiMRpn9S4Q7BFEQaT2cQ2Ac_RltMyiA-ktip7x9N0MabDKZ14R18LQAaFEosqcMCVP1SPmyuRA-dG_Sl0U7jn2AW8XLL_3NjfKL4KUWbzdAUtUsI2LVFUZ5nqd0ppZBiUYMucFf6DdmEwtBj_3GSEmBAGZJL3b94H4DlUgzXDab-24wSU75dVqx-40SblulEvLzPqC5x5o1cMhmvPxVAwpgs-6JBpdeQDPv1_GseJ8ZTmA0LiHFdwwIqpCOxNQ7Vduq8NfLAQ6Q0O7xvDLuDDMJz6YWSM-dT_SPtMSdWyRbsV7UK_fmr3GQ9bSNl7aXyCs6ZssEdHM8BxsRn3N9i9V82AqA9zRRNBJemzUq0Zby1zil-6VXXBnRsIAtKQuxCEt6Bs3iozsJr8FFApVslye8O9-iq-RR7GvcEnGHr-TU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:G0D3MuwfIAZvHeeNxeCOSlQc44U1C_OWrtERbzRpUe2whEImv-4NNsygwoATjUIMfiDoku1Wu_fm7HV8vRHnqHBGLZSAks11lmQEtQ8QIUiPiCBNfYCPrTfMt2KFkiyez9MMlFYqQUzKy0kwSf3f4C7mj1ToulKzTA5B_BUviFdrQCCB_bQld4e1GEo-X9k-17N2gOfYTn8Y6_ACVkvByU9-lUKE-Tp_LVb5lia4bI2GnYm4RFOYW286NS188j2jtIfTc-EMKjqKtNCfdoCajxUUfWdhra2nfPj-EeOE6f8OxMA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:TPmJv3oIWane9N5TeN0C1fRVHq26ZAbw6rAwYBYZAUD-fguXiNeMyKxRIdPojZenWZn9aJ-vaIVTGd0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vFZ67iqzo-EMW3gK9aARiv7q4QIajcx13friQ49htC9QelYBnVrDrkroFjEJx1v8YOZpkQee4PYt5FUj
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lhlSUY7PrCCiSbc5r2cytqeH7pqOVG4wh7isfOAftbcdXr4MnwGChZgOYbPzD0S5gQKIrUXeHMArr2IPkSpu7ntNkqaSBfJDRPQxP3EvrKyMIJmzN5U39xkAepvn14rLefVZxviP5TYixFgc9glAS7JKveBWqfKYWlSIuSlB-MkovpPYzmgi5vCajxTCGRMlB8sj
+L1:a80f3874:Cjn-uKWMqXYWhzwM33-tt3UEPXDrRwu3cfbY8F0q0EpeVuM2BPzk9pwhwT1z-XQ69pUwZrGzh2egVqpp
+L1:a80f3874:pqp_ugTCyoVo-fqNG02D4JWZ9gjEN7E7Utqkz6mUyqlOgw0fITG_A-Vjf4xd-CKId82FWJGnCz5OF-i94VLNwDL1czf-R8VgayY4bZPiKYGGpxs
+L1:a80f3874:PKOylSBCaOG6zYN_8tjUTsfF-NhdDopsgasaA40SAhESKsfnwqn1VW8AYF0o4EodpPq1N63P0pSV3bWwqPIgcrBRGEIy0ZT7389HMqT9AAATXlUFfpZu-xSuZFsnflTs6kqIAG12Sg5n5MWJHIUPJi72Y9_rdCECaXgQEALt
+L1:a80f3874:LJ5OS6XkKWoYHPFypDUEfmSXDsO3adOPErB6hc57tbQbVsw8wsqVit5H0AoX6uevOOAJfhAIjzYvLupHQFo
+L1:a80f3874:SJld60ePqCbcDa1I_YXJa-sGIsPi6mSCM01PLqedpny47eRdaK_8rmfJkhAycsW9xKBObxbOQChWnU7oM41HkGHy8R3FdwXru9f9QdpsgM5Ty2OdC25JLkwM5p6KleVzfkPE9j6ebxeQ6Zf-qxD5HZ21STYwTTu2kJzkkexIP2fmVg
+L1:a80f3874:Mhq_LJ7YSwzfaW7wlH8GiJHHg9Bdmdh4XFDMVeb99A1PHCAkNXs_QEHi9mXouc6wGpnNVFg6MYUIdSYp0z6MYkIL59jaadReEEc7X0qL2VAzNxjH26MsR7fIMO4X
+L1:a80f3874:lvIiXpVwaZFNtONPiGQRr7HqqmUGwyh3ry4FmmnwC-NMQy1xFtSbcew57ffq1ZPuXXqHC-_HIB85ljXm2vkFNuI-5ZKlybicNmePj5nNDb_crcRljPhyXyv-EX0eMMk6-fOe3WV_qTyW7OJzYsbIbX1VOJRbj27j7NDh5B7BxyGxuWgdeX7GNw-TeWk438w-EOKpWqJRLcKdWAsCf822yas0VBRdddgECV7QM5DrHtjmQ5U
+L1:a80f3874:syHOl5UxY61s2KRn74PxlYGW5o50LZSSddGE-1M-ZTI1cGGZHiSJB9WV-JslsDGvcnz0wfG0tWeshGNNHfNulZ5MhIVKqrUJIt1RATxrQKMGrGS2k9ReAma8P_MFNkw8F7-QJtRRgcSaqa9KUFkXVv0HP-ukFwi1fNRgHS0EwwFeZ_ydMmXCOnnvmTvfhhSaXO1jrAWg920B4FSsvXbP8FDqOiETkIiy69Espa12XAqXeN1cIJLkXXqlLRzu5w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6CDPuwOpgMqAIinol0cIwwLGr5uqPfTJLMKXY6uewtu6K1WxFYEzv8ILPgrPfxPuACcT1TmwCcWvbOIKs1_b9QPW1p7IME6ve349UASImB-iqd_j3mD7MCeV1RKPMtZ1xBuKIWeEqGRHS7hjSIjoyz8nrOXhBAoC0KLwFQglpsN3hiJSCw-3jDEhCja8B0tDEv9o0k16Vd6Y1AAKU-vPig-gB683TGyLFl-Ov6dplPXO6kNn4KH1tlzJ7Z7MvQQY0XP9I_rBrodvd-WSwg4BhMuC2W-HbfTtnzkJrLO27N9JIBd4uCHurrnzvTtoIYrK6j0SUTXbpQZ9nscRyiGWuqlp_onYsQkUFte-pu8JD9BhhSCeXEgnia-E0OubIqFrHk-wJmcGPu3y-F0MO3N-B606AWiqaBGZ9bRv-TAmeWo1w5pWx8crgLActvoV71x_Jg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0TMxjkVt6gpEPCqy4h_xJt96244IrkLZMDu-Y5vcyIsMdnBm7G-2mOx014JB0v35RQ2sG5w6WFq_RLhWI1zBvz9Qq-9zdhZMUHPtLNJDMzmUDEGW3X-K5aqosvakBIO1djCnN8MFOJQulratOZAhLqEp6mxRJLyOrvggvCtqRW0Q5Qr5qjhvxfZ9RC2EjyZ2g-KWQEG9Hsa_YeWOkg-rfZIxuzT_MBSzuVW-Z8oaHbD-gjUUN75C1WxTAOtmFCr2C6zVxkrGWnhu8AVh2IlnNCcKNjZSpFJDp6SMc_LWr0A5eILOZhae4KfqP5lEaLLYtwDso32g2JF2xHDZpflX_rujPL8tZFXVR-hxdwZf29p6EC-4QwUe8AW1pTwBI4S7qVc2BBMmGQPXFTuYgW45xzfbcdOwUunsDAiPr--ixiz-eNgksWotEgMrCvEhdvtN-NF-N4BinFNK8AWKezCqaURv3rHaVBgxDVuN_4D9iPW4oVttcfKztfk4BSfsDS5dpnTx2i-J6i0okHSv2bd4vzYpSGhN7A5D8Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oXeEvboaFBEps5TzGCcMJB_ryhUqrAFdjmOBHitZ_70wlmWY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kk0iNRIBIDP6qShCnpqzf4LZUa_x59NPVazgwPpUTIMJO7mOogKCt1mf7ng9U86SJiQ5NmJb0Kt14YEaxbc-Mk_t-pmV13mAtzMWQQUc_zyqddoWKrLzk-LpJaqwpppkhUdzgr9yZTb6KQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QOx65v_iwCFOCG32sVi2sbgk7uHeMe36-T4qDa7zCZwzjEqmxPpRFkhBETtpfbpMjMMMug
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:guo70B2Nc6hobKsEeLZxgnlql99qoeSKZrqD6_3EzhlWsN3B5cPe0brHo-hKooVwYoVEtSMd6Z4r1jXGs2tKVmWMmKwJcA9g98gfOiXV6Ui2IubrTA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JVCS-Z--7D3Y7jPZzhcvu50SAVCMCeY79gXO6Ok9Ojt41Cen8AwCl4BcTEPRX-C87NSbYmZH_oXnv7l02Tf6EQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:-5NyIx3G-SSn3TYgPB0VpXyxpn1TFo7F16En6cn7GmQEAOyb9UzY7hHqLd79rFwr3vBxqzLO2fDuLgn3wDYe2IZ51uLpbjCuONeQ3Yt0zudeuTXFzTL8SsNMUfHceABZiAHzHxZC4P4omy8j9-7G9zppSRGy1u1mLto7WKi05lTkTGwmGkAgP28CDVT1vGnSv10o0Mo9wim6fJuzbfCdZa9Hcp3hwYQ6ImRuV2M_kGLHVaI87wMb_f-z5WU6Ebav1myh9y6VqqDY9nHfqc0yIYQyfG1FoIMkIKyAXeseiddoXTuyD_HJCdMyEc0k1hfOOGJOwdoATHp-GadvQmChX6gkQhWMczYnSkSAoAjgz8kdecEcnsGWes2DLaM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:k9aNQaaJ_2pSiJHodv5nJc1Gqkho87SKs5tmAdYxVAEWErTHJc_iLvoqBI-KvB08-dNnQ-Uq7vdkpfnKF60DwMPhdbeXOhJXWaKcuZgDuEEvBErmZwb83YMQNyZu51_euTLfCXRxt_p3dfi3aWHtoDRVdaPNvLO1DCCZ6ZOKLHtMMhRyN_dj-5KEhcXQ7rFNyhz6VH-ugAS96ZN1JDEhRsEpinYdAAqyLF9_KYhoGFid5yIR5X8dZkhAQO-uvWWins9Om9TqvHMQwEvZa0sxUjRH1-nPJbo8yLKxBkISK-jUhu83C_Uof1mNMXDCsVA8rpYRiR3HOiRer6ZwsnOHHOQbD5JyxujzC4ZPdFYfgrgUAoz3BUzXlv8EN9vRvQxdRmH7Ec-3ygM2ScfQvZiNFbOPzYJ8hXGlFYfsxjLEtUOlF8PWsVK5iEVXOc5RYbQbHTE4rt3xrPap3cRPiTZ9x-cRx-GBZ_pBb40cn3NdVnC7eR_GZTraT0C9O9LxQNO8YkmYBVgs5cgR7N_i4rwilAOEB18V1ykKkQFucMagpChvADrKSQsROWnVzjZ-qQJZbYcUgLNqhsDrM7wBstawN5CXmn2xcf73Lk9YiuRPFM30Vx6UERKhnbIJC-z8R1_4qmrtxZ_dgOfVNcewE-2bslLWJzIAja1cOYqWi_eYS1iLAatSlWmgt6pt3R4WZ7mdRb3IVlqghA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X4KV-l6sCncaJletaMLcu4FiuzsQXNZMvWPHMr4hNdvCvO3pwZN2YoYiqgw00TqD33G6qi7YWM5lVrF_9vTuVVQJYKZuwhGUZx8E8W1_9TQTrdSmBgLs7Q-sILWTUlF7V8QYkljr4TNsXkTM4CWQhUc4eOfdj2kgosgqGe0wMHdwfVhtumMEzF_osuhAZKtZpqqk7mcWWq4QrWrGFfTklLslCyER0XcuikDptcXJm77sQvxO74OsQc-n2piO_X0ybzL9dMfsHNrX_-OMIs-uT5j0MR_bSZQCKFSNsU0Za31nx8x1bWUVC5NiGFLrpqEmpNAP-gbSCn1yVcHovSVdK28os2Lus_Jwn6L0MzoGH3aXNquF0xukRYzR9aFrPitkskf8cqNZxkuy3fRfiQUxMzuspamULf4udmUB46dq-_Q_EUXrK9lxyxlDDZM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zSXtEeyCyK4eoVRL0rHx75QJ9Gh0YD7P6_kZYMXq2RQIeXRPYHM6-k4F8bGlXdZpKY2AGrGpoWpuv61PUXgpcfajUrT5vS4yn6r6CSo31MrGMjWSIrQoo2EmoRtgHCFHy11hpCEspSP2A55VdGCKcegmSgvskrl12eFnXmY7n8ZuvJSqdI5YiVM4R27GcsYBNXFtEJ-7x6kIqKUqVuyLB_rXVDZ62LT5EcP3PgOGU6iUM6rKGpFWMEHp4dkk3QDU55jkEmYyQ4XuIhmj6CriTwkpppaNBYJeZcWM8tJtru3LHdRlnkCmS991h_d-02uRd2L7B2dmZ-eamyNOQ-h4Ejk9JF87VmBUEC8rvEfdVR-AWmUL0wInEoemEY7dNl_Q9wenMQFpuYwOBa3BX8OTjs0g-VYi4UjJQWuppE3610KtN9R18JqoV5mWlapHn_9NJLVqYLwc3VTE_1GGdE8PBMM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_bfhf2lAOCuqoIF7Ir1MilMQvYCxPLC69782hgtpAVIE_eIeiRJI03YIF3M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:4vDJhnDmK1905ayIzRA7izrM1shDvpxtKfvRY5bvLx85wemdroSLsCxbtRRkwD99Vb9RN4ElWfd-u4d3-cUkJrEKfyNkt-FElnaGjYZ6fhxmyygQpuTq7gQ0gxa5RCkhDkA1Rbqh7MM3UCLXEqL707UKpXumcYRAB5TgjpOQBPDqN2IP3kgNWb0bcY08luQuDNXrOtBeSiADEav2iXEkYTQfrlROc8SMSRsjln_O5RloySpAWCbDNBK_-Ugvb-TkHkY3DPLYMjr0rEgueI-fT9p3YmeAiV_DkklJ08sK8UfFF08giGVCUyW2oo9aW9ZVpUs4oMMgifP8pOszHlXi1Ofg6P8iOQe4R7l2x_szNCixzowu5VLJ8wh45SpqqZ9wRlOKeOEAXjW9E54qSRhA1w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Pdb1ynWPpD__kWAowBBYSUe0RDitm65EY59STn-a5PC-2vVPoEV8fge37PhnI3Sj
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:QBoT8OKhAgpWdvd7gY11ZCr6CO1na18dUuP5Tftc4QlsLEZh3Ml-iYjLT70525kIlVTduvKgcahPmB1aWFzzFfBhtCAYZRHzssdmjBKn19tDAmuEMuSGhvSbgMbAlZiGV33P8qjy2deTpSgwMVUPyeEaRtwgWYwKJpRBiKMqdRP2bOO9H8hjcyZlTbi5b1FsdGqqzAQo41TKYwUfs6D5eyXdioTmXmhcJclxQdOmNDv7xad1-_KxkIeWUT_ldG7KjKcpZYxcL2_yGJLjuXonMOlR0kRsXY-y_OX17FLdJgnpiCjVZbpxx_g1TtsYteXIDUQQr0gndp2ugxpVyelFLLqOKfHqkQxn821paQBXnaXGZCttxR0gg3jWOHcOTnJhHqr1-5bR_agTLTp0XrTS4P0VkRhHxxIgzMUD2pd260MhprvWEqYcbRjbAucK_cPbnsXukNI_8c_PVfq7FC9aNjKiTiDowp_dkpU23G2GcBIWVeQLkDsbnwd2SlVBdbRT0VOLTyvjmn4Jl2C3r2vCdzw4-0okEUDrzX3mi8irNXuiuaSQFTwT9Y0c5lC9-5PJpz-zyfzxMGWKgxX6RlGHKKpQV6GJKoapQku9uRgjDII0bIu1KBIIhE71r7ToTpsbyHlec-xYan4JGkSzZCqiePCviKINeTENW3Du3wWZTXBIEyaMkLuHQtCG0L6xnUngg6xjefOLMAg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ape1ZYgy0edGswY38nJs3lNdV5nacJjRQlLcuCZK6T0-hViE_Xg-8Uj2
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N4KpvKqXVX-YlMc9uAzdMKlrcVdD8Szo66j9zDLpaFQTJCctXcEIhypamFYdBK4BOLUz4A0CW2DFaHdzC77yaJwhD3ObdVwvVZsXLp6lA2UUEjuzw5rG7KW-Z4KkIgn3bDvoOYouboLRWQf2kIotD4aUZPUrSpTAjIjOTS4pj6t00l-13DqWXA1WBXeCFSmRLFYj9AZNyBJfDmzULJ-V1E3ue9jvbP2hQD0dgLM0C1RsWV-Mai-7G76NAbxOzIx_SMc0MkWzIXNuAd97Es4lnITM9PGYjtodNLKnzl6b7fPpBMyZM7pZI1GipOXHaLLQIrHWQpjsRhjSz5tULUqIZm8-NGkJ0F128ljZ57x3TMXtwapqX-IsBX-Kj8eyVCUZUOz7EUyfUIPebX8bc87jBfWREJ-aJx8zLH2CPk9lUPRYqsU_PH4rrpUaBGjKeP9hHKWLwX4_vIX0CJfNv1L5sV7sWSW-OWYQwK7kMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:UAI2YxxWmECUEI73axm38-Lj2r4l_EvG-yivUhu0ThQ6gvLSup9PRqr637t45qoaakz_Y8dyXFsjGIkoPXBZbQmZihyHHV4N6lW_Jof6KDEGnXqF4D343VHNiKh5azTG
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Tp7s6Ppt4RgaXsy7rcppIynI-caWTkVtiY04BAB4N-A8TEgXeFRRoFb3mWWzZbQVyzJVl3iDz2lmH2AX
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:v-XJmujKQumzzhbO7l8hcYzmMx7Ex0Rmv8knh8s6uUkGEatvJ62vaCARkAJmJzJlVuyo07qS2FlgxxHtprozkSwcCAI80ebwWmjHOCQxGm5z-XrcjEAdrz4eKcqTEM0xDXxLPHSAgoVXZbwsFO04vqSzGTwOPalnqpUWCVC9X8Ua31QF2MeRBAaJKRJro09qwEMF6EOgyVvS9AtYkiut8wSSG-rUv_YKfYX5DDbpbuXUHvwx2QfRsbep9aoGL_quYBl9g0Yn3Ot47WX8lJPpqLAytXb3uKs-fDXRHdMlDgeX8kSeukM1kd2oMewL6K1T8ZQC7s8ELbsBva8VDAIUqaXtfXIhd8e3X1WO4aB60i1rDsEr3RMQgxFyQM66jKfnVdJ1J7_M88SuIiwv2GcwpezDNtFC1kiWMb2scMDwEEMirgkg-T-OLHCh8wra5mK6D3Qs3VEf5e6aihgn5FFVibE8DZnToKw46_1_8CjFuEVnTkFdao4tFdQ8mloNw4qL8pInumQ-VkVGVlYLtts1nl_qS-7y_gZnmF99Ri_c0GqzaSVLoLINv1bVhVG_DvJTMA96QXS0kKvv7Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ljdDyKSic0PFXTcNqgLjqT2JlRJ1_TwCM19LpepZz9u5LQKvZdfy6190PlqExIDtnlPZz2uosZPvJc_a
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3MCdhpdyHwwcaz-mKeHlKTzLHmLaxZ4UndXJhvkaxp3zZtEvsZFnnk11kUt7EMTWc93yZHFStVdpxLeFicM2XG03Ft6Z4eeOgy5OiRCU9jYHra2_OmS_8qvDxFH-ALPRKw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:v7-02AvLAzwEdFOnte244M65z-A-D6J9Cf_KIO9YOoEQnAGAxaKd6-uiuYGx6XqOoHFQetls9ZLQiUy5Ss0EjL9-MkqxIMs6Xesa
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nyAuu603b9TyT7gF4EAbba5zD7v3aeXKvCZC1BQu6EpFW-USlSr0abWQCde5zqH2DUr3PDj9y-71Q1kiAAhwLrqPyIyorBGxJYFYKOCWr3qwNEeXPRWJaSG6vOgTHuw-XsO-mU_bn_-K6uXiSk7aCu3Qf8MZE4W9AwH2GQ9A8hjRsRrlAVpsAmSmWqtUExUHv-7MrzjuQKQA0PqQy2IswK_2QFWiM0YgwcRIRSnfUgkIGamKBNx9TwlL8bjZcFE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:S20Xb9sgsZG2eoV1tVHTbkI6vTZ4b-narakXvmTEBi4cIzK4re5qRJZqpHq-PiBUOr5u7Ws-4cxECUGNu-iBKDTrQQ4u
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:g72eh4T8hewK1XsTUmM43m9jMNTWQuyaAforCJLf_Q3t4DT1XIUxn6eSOhI4d8gV0X6syWPy3R5XCa_DijHrE93kimjSzOa5lzKO5Bi36-PjxCbUx5VZN3_8HCtJt7S8vJA4C4cLBPOJv5ANpJAsIb2ni2FXsfRtOlhJtmNp9r2A5kp5EYQVlSJ0B3DyZOdEPqw5zmOu3Y5xihlOI6gdMWiUOkwuBcMiPrfnVet0LN_dGxHHUjJ2LXR_qSUiwg7OfT7JJTKqVWSRFXpo_D3dwJ7KovyIGjFboFr3kIaps_C9LpJM9eN-XVnbVPAX9RzXwa2G4gtfQFQnEK-KlIAofIwBOlct7GZyspXnd455BfhoiSz5o8_YuQOmuhi5Wn7ma2Zyu3iaQVkVCQD8UMRbvwncEo7aVRGw2ujz3Yf_2Fxb-AQRMc1hGRMs2lkmEcEwfSAu0M4TaoR1-JezrSukvRN1kNVlB9cDmINJzOZPa7vLds4E0UAIGkQW-Hi4XgvSuxLgj_uN167GQWH7ujF3qHROaV4RL6yODYmpK13isPZr-DXyzjIhHupNOAgaw6wyhasSPz6ShLTTZMNxviAGa1q-P-43PD_1uPoDsm93SKW-JJ_DFtExLKOVXOPLuYFnLVf5s66d06Nxowqv_H4gj0XcB9FtlPGnuGJcH9LYu01dCv-lXCfwcUOa
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Lf_i7z6HDyJLK8J7T9Sa_Wg2K5yfsbG5YMqWb0lP3yb6cnm4TsjkYPIFPH9PJJfF_o4pxYApUCQ8kiTiuhfdXsOXzCbO2uUjHW0BX6rFMEnFzgQJ9p6iHtCHtOqYen4AUBhfyRiPL6gVNhTW0lUV6PnVB0LcyJUgnGvLO-2elocqP7bafcQFGrZXcqzBMzM-QTdU3pfrOIDn-6XfVsW8zpr5JV0XI8wJWSX5sVnRLan_USH4mMmP1_pE6NLrF18D4urErv1bse0jaLHtgcN7bwW5lvtabyvnj_Bx_ZfpTF6CkYItmfUVX657p2cRiVNlCFTF8PKqmdo152XpidHPNfnUCYlBNNs-aJLj_TTVE8lIYE9xHPVcu8uA1GQ5WAj4nItGSI_M0pjik8JYqr1i0agegLOkvzq0464gadjnpGKkkKLfcP_MHIYQA4gRwGw8Qia5Y3ziHBSHn-cFTaipcuNQSoE8lmIQYdlA2evHLw985hZq-Owi5opYEcubWlFOuan3MmaRTed8_Mpb0Fleh8apdSFDCF5qqDJMCSGLY6zLENGXoVN2aU8CcvB67TaJyz7qJOGocKcmkctxOEiG2m6YXU7Ja4KN4NuZB3dbEQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDWXcMFZKkx4juUhmLx8CYt-f5IK2CM-1R4EYugp9mgyehADQcvWFdB3iEzOgDGJohfttJ0zBbvqoiKwldTZORmLj6ZWBhGTz-XwIVk31a6XL55wWqiTekvfnjJ86MJfaAZHXflMo5UTaojXddrG2PoaaKSSFAiZEzzS5-L3zSoDfq3i_vg7V4tTRMm7PmvfUQMREmONqqjg5JSMvUy2Bcb7yDwrRnMkS1dSLX_Xo4sUKFO0l5mMY36qwTdcu_2CCzMb
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ktxWzoZvo0mgLcwS9uWprGZ6sdfXxfq1WwYJpZLOYvdCQ8EADoM9KU9TY7qWS3zK8vKS4IVa2biZTBjk5_4so07Qxy9nciUil6Or4UNJSwk3lODXfQzEysaCQ_FzogdK4UaEWzir1gREWqdv9muwtmxhPUa9QMf-_TmMUTgDw4IQz0jDI89wt6TQ4Bhsfot_wW30qeLCITGp9yGpnbLO3c3WxuQzmqvgNntblPpWq0aIjuNt0gQ1FRa4UvTBWgcQj_hajzXEp9BeDKWZxw3ch7U6Q1pq-gCtta8-5cz3o4OC7JQhMawqOsmnMYdVM9rWUSUxglkzHsBvXYRKsHouryfQc-kbb8otNADcYTvs0HYc62RoDcrk4N72c2ecPvPACaHspKmJ4ECSBzAKSUsVdsf7PNIJPhr9WNYSOUPsuruUGSQQeow_hq4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZmA9S-b6-evOGUBwnTpV2vSDfiVo61WyiFzR6gCvwWDERCj6kWzHjoRNb-fSLrZS0u_i8fVnroTH3oa8IVRj_iZL3Z1AQbiyV28Pa4JChNPlQEe_LfZmNglUzC98OzO1moBLFnWMahHVzmwg4Prb7UjSO4Dxov0qN90Z9NqGEhu_-2IH_mcaoM8ZbxE3sWw_CkXBPXO8tHR8kxcZ49DtanQB0UiyC8JTwhBRlsn5JkDdItWeonxNvvy39PxUQGPpiz6--eoqDNE3IK6WwnEkHvcgyEQmz_h9Y3awuql4iKbcpgetqJRvlOQkFQb0Yu6yYfe3MZit1mbYsyhNDmb4jPf710qvAuNc673cWiY_fojW39RtMw3vJVFSpGCTsKHh8MiCbT-GpgGliDDwPlTXR9MZBuL5_qsXs3FVbA2M0FavhP1t6J7vjxJGUBCMGBpdPLXtOqzx3pBcWXNi7Zh2SEmPtLA34-arE-6rybdB6LbSvU0WTA-kBZp4sf7G7e34ee-K2aIF8ur87GRZSgiXdbM4Gd7tOTG94MSIXu6Ua8WL3ej9SGS3gteBHwOLPfbn0h7435kftY3ya1cV0jgblXyXRPibjEl7dA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5C-Q9tdXhBlXA_slgpWmYtcVyNyaRBn3RUYEvChSUwt_Ig
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qh1FLQf7axg5EaBV5RKcYE6Pjw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nQe0Ck7w23XbIS9gxmD0lJPWS5RI86GIsCrWxi5Dig
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0saLe5zWo4HaCp-OBbQU5OL3UDfquW9P-k6KgdAzn3m1Le6eA-0sgZuXknlAsnVBexvUnqE9KNTZ-3KaCqdWSfE1O0Q1fl4ScMwzkc8p-KfWimWTfpklb04CtS22N_vnAj-0td9txTQ4H7IHacJAO-1F229e6PQvJ-DoSYXwEwXg8EDnQmnEn-2hZnSdRRHm6S6hpMiiOTDx2-Py2wJ4jRFQpgpKwytnMVYLsZbA8N5Na7euR9yCHgfJ3wQjZtpAMh8SPfLCR9oLxP_7BvDGO3F5LJgvTuHD7IjsAsTWK7RI7VeQI63fMbyzpmPdOmq6yvSHeCDuZudHGrHmkIrxhY1fHfNW9s5LIO2DxPFJVNYJ-qBMgAY04t7eAiZBzTeVrv2GDt5qr7DmzdnS6acz5e4H0AkOIPuNpdUhIqedwkd1eKaXioA5lAfKMGSKx7lDAZbvE9pOJkZmBsVyoDsu13F2WYmtJCgQMB7lBl1OAmAfFBeYoxCt9r9ki0YYvCZjL6FmR_C7VPO9WSkdA5Fg93X-0Nb4ovqyCu2MKRYraqlW3sxw0RHKgO_gRKRbUZEvLuU0pLVzW_2Dchx5qVf-rllKL5SvHtmQDS200Ava_-a3x7891lc8KnTkd8S9f00L4cPoHeziHvQ5fOC0qj5W7k6Dzx1agz7-tPlQjGhFNTW7VZEZPARgP3ka39xKCfWCgYnIufdBrRY02dNrrMYv7T7f6P-FCnNmHgPPayIpXm7_2e0rUFQiNHBHt0H5LLK6BLK_xz28l1jUAf5E_rRkKsOk9k1h_6KTWDsi5TosySkvoOo15geOoGpAMxMCoHhErgc8aOnVv2xZjoft8-fTK1NIpsCc4jrMPTsF2YOdr8A12XH8pZK8nl--K7f-pp923Zkies6R7rmGIBiXkkXlxh6rlN0y09Ke1B1gerlfaMy6FdoSdW7FYEvZH9g3Mh5h-Hc8AEY_N0SNqbHQtBRqeCY-l9N1J2hVWTYiZcO3YYQ-ANHHFmvd7ETCk2Y6Mq7_9wowSIfk5HiBjdlNlvZgZ4L5i_gdb6ba74MYfxguD2cMWQZz6S3ngrmLCOJEG3M4_pHaVfB0MIIbHMZzasMdoMS0NeUzTt227sO5V4H4pQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zT_S8y75M5YShZoA2IkRTobOIB-wOkwYz3gvrfBnpzHtQ38NTUq7pp_STWQlL65ilWR-mc3Wr8RDaKFZe8ePunQKwIkYbEtxTv9hRH_pL0VSoNG2vhQrIs6sGGsFYoGO1BfVkKx9gC-y-tVw6hic1a4wwIMaOYtEMOg57Dy0YoDdYYx-nAsYvoGt4v3A-I8GejBkTMlmk-ZxKd8duc3acKkDVxpMCHcA7N4pFQb4fWT8jRz9C9W9TmcJjcSomyAQfWdL9d7y1KOPnDWoGSvTVTwRh9eOCdqReWEMIfHSP-oln-pXxlF2XbMl1XuA8FZ2ieHObKAzgK9UdL9nG8GQIt4Zwf6mnp033-_FYbcx5gGmda35F46DTfMFOmY6Y1Dhv1JhNQ3PQRuXGtx9HsKhjjnUNEvSmF1AMYa-FX5GqSxPf9XR-gCbRsnECU4Xfp6woTvVgL4K7WIb8AO6X8DLs_uW17U5dIYKeT0aIrM94sSJcaK-4jvzDl38TTc-INaAO8PkxRSK6q6u6tDFOBrs3SmptGniOatDKGbS9fS1YdHdwRxKsWw1XUvOC1aUkEvEJyHOkegLSpnZ_200JnkLyzivYLAvuHwBm_qNEGzqiiB9P8UozOs51RQNnpdirzJIB3kJRu3PVkc2ClLHt9ejlT56ukMwgQFrW7dWYmsTOSfcKskuXkMN5FaLF5PSEECldp4uI-DLBOayrQ7vOK9SVL3YGzzBP4MD0y_vfRDJ4H0CEE_GSBmYGvt7OiNZuJUHl7qtiHPJd9Sald_lpN4CAbpXlxZdu8F4NIZHR2AKQRHl_uB5vS8UOhB8NPsNSaczano_OJe-uFyXDx5bJpiL1RAy3YlbIGPmx1OFyNoK8oy0w-AkUKYlAUmVfwNsde1otBL359nyyrl8qmRpckfuJjr3WVAyb3r9Bj1mmAb6C97g7ler9K08SwJ1p5OsEanT5-22PeV8RC-1vI1YJk2dMhGjK--DVIQK367a3w31bXwJdXCe9I9ozKYzwlavyzfFxun0D4mV2Y5rugK2Tbdtdq44pAyC0mwf8r2E2Ng6uR8I1QKuonKZw7Ek_rUj-wfVbuUttZjoj6uZ6tWDNtKdaoINIsSjYYtQQBG5O9rjDjIgp_qKdlNZbE8ykhMnjhbH_lQ0hkVZCDPZ8z6EUVphhsdG9pbzs2UTy1INSrTEEA1s5KHUH37a1upynnDtiKxiXDm0F_vKaXf1AOAxD50STxcXL3c3
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7qpbjUz8lZCTn-DIhF1CSa-nFL5FlSb-dLERDyzMhAs6W25a2narESpyN7pgJ0QsgWgzxEO4f3wCJ9x9fc9GG9Z3z-0bpB07o89iBjV7ZwWqdfeH6VRxTcijGxu61yf5EVFJ9UPnU00Fsanvdap55AnF2GrVC9eBOahy1OIP7RjO7Co3uFFtrf5ysRNJAi2nWdjQCB8LSBi5WkoielPa9cLRbVK3kusgCk3IjuhuAkxMnFP3mmgyfgEq9YWl0da41HvKoxv-d9LWgXGlrbH_BYeLMrblQKnifFdx7cmWzYmY9fMGH054x-MEC2ChVMggs7ePYKxLg0g-u3ymtcdNgpW0d1JbqYmmjJlWO8mvpgUxJAPqowPUiIwW4iYoZ5PBcpFXlJuVdKp2sevBWi45aTHAgJmCkG-Z8_YBfPpio5TpFQscF-e8R_ObLLelxl44-oF_fh_FID2EXKDUwLVFrsVispBlHUrahG-kWdPsp6vYpWTpT4Qa2TKfGWl0dFD4R0yt-MM__tFxxsHS-8PW7rrqC1Mb4BdzAdNLrc8yes3qbeu1tbf-6BWlSKzTNu9af-QYQ_X7H47_B6D63WlFD2kWbWX4-cLeyOhiALwnXr4wR4zeLL9X_HD3QjJS0hU3NC9NYVOHSbYXqke7b2pr_1-GPAK2O6KHEZwQMESaRNSSYc6DwQy7w2nfmWBcMxHhH7_DvnbLgHaExDy0zEXeMahJknXFWCePzbupWYdMRIR3ukgkHMUpc18sigW7sJ6lU2tP9e593hP2C0MBitaeMMdJSkAK-WaDnsgyglTXQ5eXgd6tqPWoOopccVRQ1ZniVnxza1vL76lm8JZf-T7QgJmk_HU_uGb8Z6xPPR4bpv8SCO_fpu6l9WM-DIArJfXnToE182FmDQdMuS_2sQI3gmLQIjPe-aast04dc2byygDu2whE7lcb7SYPR41xP1gMh8niSIHlhV7_cpOpDketb9-9FfeQzUmeSFlpfNEeNNnUdixLTvVJ4pIltLhO4QqKUxoq6EOgT0XDvEpQfpz0ygvGmrhX9jFU_sKzOcyhJoPFsKMd7kiAdTaR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qt3o-fhapcZpD-kmLuD6FmsO0n4MX5rF2ojmbb6pEwasWO7CUEJSe7gVzLRp0z2I0wc1OYd7ckWBxfUh8Mj8YH5wrmARU4DX0JtDdg1xnQQ32GHGweS08Oaj-Wkf0H25_cC58a8e6UDLn5O0yOL9YHcLW7dVMvNqRlIOJUwbmUrQ-ARcMkinaYDz3y72lYlUXVscBQAAUzNYDn4GevDld5NpmJDaPnW3M6NwMsp6BjkYNbw5q9wBIo4MfFEyv16J44y3znUt6a7j10g3Ob-8YnotYutaeSRTVRFDMjAf1c_EDwJbEHGBzHsUAtEp8JcIkP_U0R8wAykqcO6KbYZc-c1ZUcBriXSIhm_Dg0mTwLpDUCmVtXVCSfcMKlZSUi1ApMAeSTVT6xMOfQaDlm_bkAWizXcQgB36jTQNl0Nsu0K4FgmNXJx04Z_e-T-rMxEG4xulqb-01qTRWF2fP6jmKWR5PWDyvKxgP40Lb7chjrdZtMtcyatO55yBulF3Mbn05XGPgXhKCB7xdEZbDxz8sCm4cHjrGSGFIkJayNOP_XmqAx1hH3DnFy09B4vvnT_oiSKMIqWt-KY9pqIIqO6g8clX_y6pLlJ_zS_k3ngXG_sWlv_coQJJbJlqOz6w8XTH6PxRb82kYCEApfkEj58ryp3qoAaPnyGMEwUbRe3zquRQ4mTncRDuqkOGdv6bRRW9hg8q4GnOl8t2oTMGPX1rmhN69GbyzsdZGEAgqmXQBrpfmfeLSkwMfaPTC8qA3wzXTe1EoXEJ43mUz2OVlOw4t0DPBb8l_9_ufO6mPl4IbEnqIQsCWHVXV9YkrrRdlDUTYrA16bLuTxiyF263L0TLL1O6Z5iUXt2mRR19je4BzfMWdxXIi2hmUZ02FPjKZu1u4cvyfAP0WvDVa8fxBDUdgyhXlhikM_hsE4_IoaJ-lYv0fSmsakhXiCRw4u0mC7Au8Z18q1LTENlrQxKeKNG_HBGgPyO6L0xnZ9UbVF4iJzbjnutaHvp5dRSrOsXPasudVfOYFnFv7lVOqdhFcb93uKXmfKWMykxthfCwZqXsk8kSgRWxcI0RT-Hhy8Xyhph6F4uOHmCTwrQlaxeplr_7MHL2GlKYL5W4z2mftgXQT0gtmdLQfUmcQQokGHqsWorcQRCCk3-UJd4wb5LDzE6p6FDV-HaGTjYHm-ZPXQ0RAAvhUujhw2_hNJDEdORA4Fa1cazbWWADNaG13Znf9AT7u3bvrexk12rlayzElDS1WN3slMD7UrnfXq9iVRnm6K7mXuolsOBzlOP0tg074rXXopVFaNC1rVCDc6GRu8b7dTQPZBX2LYr_vJgTWLOmHbfaHOF4rbFnIdr-XMScMZCJTotyAopPkFOw7iBW6kuAJHiM1oiWvfktMm_6c6Nnj67mLn7cAteL8kKf7chT1x79T6eLg6HvSzVcY_Ekq9gIGdlwhFDQLpLinIJ-O7WMKrbEeQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xTkEk-92vFNCkuu2-IZGFwFMdAb_c5p6C4UpnDqYqT1BB_7jVU7b82Qyi0o-K3SzxosPvYmAAfmagyhg7Jaln0cXVws8c7MpmE1G_mkCS3v8RYbV53IQnDD2-LzrmNgPuoPdxNV2IhjyywKUqgcQ9FVcCRR0BgT-_JRy9aYMRxyxSgyEXiys6XtK9RxUiykOr7O_Z6_ZRe8ut4rUeba9aalyqZFL2crF5J8hVvKXDOvFmLNNH6NStzPfI_AMZN1p-zmFouCM8ZrF0XGAunBwlUpiy9houzHc5Vv3mvnb90XGUtwFRPDwKBIYGsQ2WAC2SyybGitld1AWYL0phqYgO0d_yvfGXiiIe8X1atS-6MERZLLvG76GggrBwbHGspwVGjGoCr54tdDjrzv-nPH06DxJuQppYMb1KnamSB9oFad6SZVvyMrTqDzQfsyuGS66rGnfD1_gnoxEKX8AAXn-13gMyOTeGX_WSsdOO6VLasTfTLWOM1vDFok32ek30Ofvz_2SqtNMr-WrJw_aNjT16_VoI6gln4tncey7mR3UfIWOQ_3DNtMreIoQ3RPOcbj2grWiikMiHhGffSQZVjgtDcy81wqi9L2rLXAOoa0i2Yhhx1___yRbNr5vCQVTliCRbgN2HmXtWwP7E5NWU0LsJxaDgQ7cdc_y7_TNPBaPI7hrUz_obQJyZh4gvY8Kqt9zWSttJNjDSshsFLFmXao9J855r71pab8AddFy0bs8OA527d1WPIR2Zt9tZvUk40K95qao95S59KcvO0ve8do-cZhpAUKxdGDEjhH1-jbhT3TfkMQFbw0ZvfeG2e7eGljxl2QR5GC69JOtEnrk1WyRVO5Z6oVgZEyKosCbhDAeQUz8Q2eLrtanLOFyrBQQ740wKwCswpl7wy0RzCo2RwCIcMiBFirN-Q-hYKh_W0Fa0exP3KV-iizMdVR1qk6hYH9gWxfgQXmZgJ2MRDRyo4XoUBiorMuSzd2vokDDtMCgbopeS2qRY2TryGBiFR6GBUTj9jSPQcI8WI6VVzaWrnk0tyr1TL_niJZGWu4ywxw9-zdNkTzKCH0jqyqe9blwD-7YQ61W6R8fXcGF3NBLHn1kXzlAXGcw3Tb9aXbH6iNy0RjqBkzLsWR_yzVLx2diTsRcQZJsXOtGIRiaRBf3eNwJda2iMkS7oEG64hWyfQQMS1UQKpMShsYRo-rTFEhCNC-ihLagBNErpOqL8BVtL_te9Baqudg_wv0b_VkzfqsY1AcmvwXD4NkDZci93ROiwPgM0mgqtanAvMP-rnZCOZqBHH1MkdWAK1q6HbIyiCgMQA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YEY5ZAeSN58dJ9iftCllCvabY64zlPBa_9yjcwNuQXVxgAfgRSjMmzWinr18CeWafaKhO4ZKJjZ14O2k0MmQqMrcq47zxYNZP9-SqRXlPddQrMYUd6wZdoyxOO98bNukyupb84sg55i9LAkZRpHc7k0kVF90fsADov_a7NUxh6xb9Mwd_Zhrp2Yc-zjz2XXYsYMlMaomabHzn5RjHe5EVnTCaUowTLKFviNE7ll9ZdwhpSe5pQyAbKm7bwhZF8LmebwQZUT9ksmqVCtrUQtpUGbgqI_fQ8rVv5GAeUVQrwjMyH6EGhLqqof23xT_oKVgqwKLSbr5EYGudOa9_Fa-9vYrhLsXeAVGq5RUCrolslZ3abhOMIkvwPHdS8zDjtxl0GXE6Jq1uAEO9tlsHyn-ZaImBPtu6tHOPrJrqfIBDkXtpf0h_k0JshSyk2-IOcdsy1k_XphLL1P7_GTfgQacpl_yK4nj6enViYzgDesomya9Vqg37qG4XqFwowD6rTjKBXX4a-xrWsFC4L-UJlV_4AfnPQoXG17AGsPUWM7b7hcLVit6eaY6D09_UBm2b-VC5XGWfsfZPGK4U0e9UiYLAxrb9Ms_ne651l87yOjsSqx67mjYFW2wuFHh-RaL_Vs3rBpm44vpEDAKEIAVJ2W3l8YvdEdHD0XN4MFM0QMtqSgSMyUB6xfH5aqvKp7-Kxywbg85vpqAVuT9wbZgrpO1eNvkoVnkaMPm8PpBUI9kOuiprqR759Z9fcu9JUBcQVQbGKMe68xJiB40Z7h_LlyKrJklwsDUjTcnhXsgDi48Brk10j59ElpOeIZXbqB_fyHfZVSgfs_MXAJEibwdDbqv7-WFQPlVl22oPhmi5tto4G4wzkuy1olDZiH06ClWZY8MbmWeq1-lSpr5MMXkSxVA_aDRWdO_o2Md88KqlzaokpapqDIm3zDXTsBSqc5siU8iupwpUosqsOkpB5R2q0f0v-DdSWdq2J-rkyk4os2gp3cgJTX-LDcvfiZXhW5wkHGpEJVanTkGnfDYwxBehRcwDC2WX2Y9yu-iB2uo13KdV2-SDgqzcJkKcprGox_ZMQV_vEVRXBdqTM6igEpaCxCkt5gQpct9e-aVPVSb1SfiOXY2v9BKNZ-aF0V2VMtTjJZjsikywHZvKzd9gIVFOq0e4B5JZTOnHVD8VPoBgM56ovIpzC_FeW3HGwJxUwn5xKBN6xxIzvp2RDTniWEPhD0O4mpiLs0coGU3eUUG88JJQbmLBOatn7tmJkjnOiVMz2f0c32RMrHhYUiGDqJbA0MazsC4eyhAdQ9dFx-_ruaXwex7O3-gnjqDG1Del0vEYnFjuCX68_AvxOpgMC4kVBqlARfyr0pnjIP92kNe3yoIgtUXlHRXY1g0Ylz6gogn3QpSYukFlYml2ouA4l-HkB5iYb5806lR_rbSjnAWHnKS3nRufwYEhre8unPDI1QzbybvBP6Wf89wSFK_ymVlB4F61VJxidoHTNxeRsr2LIkAWGa1TE_lrmmjE3PVjmodWcYxZ9MMyiCrEuRsHLrlpmDAMJKS2_bdyHJbVCfqCwL0LyBcqW53PWery7w5CkbIUmqqJPOwy7POg7Hqmq889uuj9NLKKoPuQ3ErILUDWZvyFwLH8q7SJO7EguldntEdGV-5LWj5XFEaNNnaiMAQ0lzcI8IR8lQ_bzZxVkDfAgVVppvNNtzMqjX-xUOa4hwI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:p3bJuDyQqzENNtB_zaRQ4enEIhziktisAnnA3PLcsalc2CZ5sJ_gQaZ58IJQyJEj9CSSuXsVCb8dY4lKoWxfCffh6NZjCGAdIIA47fCbQEQIsFzCho2oylpOldkjQbFrCAfm_Z6JCDjtNHxS6a2xKyrWmIlZyfZgwtgdixouDgG4Hl9S7Y1UQxTiIoEuux3p21eTpYw0V1lol-Fe5BWPAKAi94fbq7UA0YEROwNFucjpz7PDY92coAhiFUwuNYSA7z4xhgKF3aO5GWzHKUzfl2luZb8pFxuNS5Y7uNGIdP6XE-HHJfnp2Sm5NmOafmZ-YrLkT-dSY70oHD6hDfKiZLoVZLNZETpqzkEw6CmYu3AVoU8hxN9pbs_9aL3fHjJ-ju4-ZvpCph9TKgyYaEnYC0RsDaO3gXQul_HFfqb5p69Mk1BRj1sBLkj4uu7KyVxHppcnnCVuxHk5boWbWNLMOvWEUx5x1rK0uWq1NY4DuW51xPeZl4kCcVaAfjG9rK8Xzm0yTaVnTHeVjB4nH-nBQo_ul5tisqda2FtAURbjk0W06tjlJ-0GGKQ4dQMPNEU0lPv_ae-O400MrobTt7AmGz8UuOog1iH3suz9wcfdTOCa3y3ULKXLxzJm-dkhLvFoeb-xoNc1EkpFN9b26UcZxb2mnNcbbf5w0WjTuMriUAY2DpLw8uMD8vfvARKuXXmEHLATDchnRKY0neUWX9eWeHBk3q2WWPS_L2MtL7AUCNPZw9hXSvRBkFCg5qsRbMQ6m6qbNoZjjbUcoKu4gl9S46t5z4xcKlKIP7csCvmbS2hNZUK2gtS1MsTEOtiWV1-MyRHCGCbPAM83_zQXqfYY4485dgFnDvDFK22fFoAW9np5BEu6BbxQ1UjsKeDuQe60ROTt_9H9mTkzgb9nZypLAA0KOS_cbW95ANlincenSSDvHch5X48bj_TVqlqnLpeW2mBT80iETZICCKowIn-3WWjTv9P5IktX1kS2FyrPQ5TTj2_MiUS01-GpPxUsthqbAfmjee-QcP0J-DHxukfx4mkUAS3dNgFtPkwitycH0uCrTwHEEbEEtiszo4xbcmjqe5BYR7B4f5fncGdKMzY0JPfns_zsYvyQVqhvbQCULATciMH680jVmDlCkVBu2E51X2-boPh5v8T2SgzJNRI6Q3bz20Tu-xhyEZ3cFn2u_8RVyeH7dfHAPT8QTTT0x0tM-BXSjZ92UyWECt6AkR9Tsd8libnZenjGMv6GmBG-Aa54zdMzbtBef11baiUlmGHwn4DB4PIwf80bxTj9MmfuFZG2xnsxkDMywTLi-MRwCUWsN0EgpJc3CK6tk0JKMOi80ofOZEoFqagrgMVX0v5TKFBhvP31KVTzEu5LS3x8i2NANuNZItu4bUOitxe-e8q_gYUqZzcBGjo-z7by1GgdKsn5mRfumz6sXdaOFuq9i2iBpdmkH4vuiCEAHlxtPzwaUH1ojoFCxa0uij9SOClOkRfTfKjWdR86YsUlmIzjCG72vwDl7jnQO5o
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:7gEk21o1SxgDPmzId4JVs0BABOhe8cTXJGlnigBjiyJeFiQpuADkcO-3DUkw8x745lm8n4gxp5BVBVNQGVm33hZJhIkbFjFvKLPy8Hh1ZoGDMOohrDiLg0pGJ8S7kOBJ3R7LzqwKEfXW7fuRQqpxgFrdO4rkBEEUt_YKA8c8ku3WY4VpAykBq4XYHR1kfyGQOrCE5_-tdnUcQlRhwvzEm0P0IND6_JZjNCn82CVRAs5L7ufdksuz8DNVd9h8Bjuq3mjUtE7aYsJuAwzTaFSazeWnynhk6zsTEJvJatRdaURXDTHWlerYtSAcQORX_ISc3tWtqp2oOl7U8dDy9yfz1yGWthsB-k3bqy1VvQV0ZA1veLmio9cXQozRqJnP7r0DICzHAvaCgqqnNJuj6Eju1U7tv1ZnhXX8BaXYzz5jLKkGxuefTdTJI0TNvkLC3aY7YfRb8xBXHq5Lj3xn11XZ9ODW6yUcUbYLvwEvsy-ebWmrbtUkvqhTu_cY4B6QQ4z5OV_O45AYw_dMjFiiaWZ1vPrp1jYcqkw1_yOsgq7soslLmUuHAWxNfS3C2pNn0CVm-otEyD5LKzBMz-RL0n_KkRDUIotJs4aewafy4aPB-aIhqW76MmGIQXVG8-GL2jIhy8umpy6o2NkqyD2zdDanc41Ov1npnHGznDfYb4dhJamYo7xdYh5TnV62vUSO73uL7gEEBX7lxc1Ac-OuP8ySJ8dQOsMZHk6_Uzahm3Dxn5Nb9dztWQ_2qXg613YQWOboH7Uz4lQ9dDRplG9jyoYog3YHQsbMuTafTVhWeYE4bDeT-MyP5I4p84uKkDJAGgYXaX80Q6hCuM6mwmhLRk6_gtZ76q3KBcXuh6aURI0F-A8ne_4pb8fVJV6U3SOB9BPx0yrqvXuqMaeB-4Q3ZBzdwJ5KJPulEZ7ZokPJ-lX2HoDRiMl9goboUgTO3DHuvQ3XkeZVLhBAxUrlQW5iUyUH03MWiAZTss83W4vWRoEHirQ08KUL-wogZ-PmdVIFLeUqzTMHiEOdAuCH_Qxo_SyLXkcz3WV_aeUTVvfSHJJ25qFke8-LzExR3OI_Ub_F6OrmoX-EKfFUNAXMm_9uabZlfkh_btw6KZNjeUVv2EEWR7CZRolzjUAImMxYy2RWEs4wvBLS4zZQzIKUk6KN7DKBhngPRy0O3Km7edeEfh40xqBAQbXPNGfiKNBQLc9CUZkUn0KYOh08WAsWlLc39g6mBZKVjqMwDTtf2lH18ceWtYIaR2t9b0ieWN_uo7Pe1hiAPeVQPr0N3v7vocPG_Dq5qHuDe9nrY0GZXtlEiYx7xpiw2WFsOzZlGx6lUhi9qe2fwzzoAZ-uJemB7wg7ADwSnzV9royj4yGmaW2rrBIsxw1Gly_VVJN7yJAmWSXnsl5M_atgVc2OLu2PgENGaI1_y8PJW4pytoQ41p3SU6jDiVXQBbfVlmBwv9ErKFK_NIRd2Y15wH72W5kJew3H4M39VyKyntc43g8Ns3eiqbX9hlYiKzNLx3ggIUIetEjr7SY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:e6zLPpMUOKk-oYEs_OK1TAdfGaDq0aLlXOGKvsW_f5EH6oRrw1PZFim1pVjWSLWOuDS1AlIPke0fNvUNzAAfdpcxhQKCHG6UQ3pSSnxRC5IfLjSGMAXpCES1NQvMJSAy5QKvuKW1AQxeNu_svzRlTqUXtt0bFKqKsP8iS3N5JQO1DBKFu7pIi5Jqq8O_G2MlWHnPgwtKn7WMhZvH3UI7lFxrikrLuLu3nbYxMWwilm5t2vXFb7nXPPH1oTgw38toGlBsvYCjwjqAzGS1dPMp7fmhPT47Oks3BxkPW9SD4OjI5z1EG3FYl8_17uLSRavVKgxjiahk6IFvazIklywsHh_z7hzWY7T5stlm2p7WkxTO2DvII7jIJdvy4UQ5X7SjxeHxF8dUPcsZceePqI98d2cwjYNivxt4PleK5fbPeBi8mqCCu0RJv9OWU_0SnWEMjgN2sUbOKLqBF9tnxOzmRWbWKe_z12jRcBQm0q0suecDrtLlerX8221eAhoZDQPzNIaRg9IQStrqMZ8WtuDqSw5xSUxzOdwWnjuRgyWxT_1sYx48ysQMAC3SYeR7gDw1cq5ceC9zaaEowo0UT3vipY63i86fMURzt5ANBmJ4SwYnXyUTow6iUteHzQ3dLCwWiNAE8k0uDbkng3FmoKL2oopkFhi3M2VXSBZldAIg0N6bD1v5fOum10e8RRnKtaG-0NsMkf2vGVIc90eitfRcCz3-ZWB3WBigi9XprFs2t0RbZyUv1kuGogwVkAWSlPraROfKcIs2SPFFMcQZztRY8Z71LysYsjx-zWMnjkB3rClJGuUG9aL_WPzCluLNpkJsxUXKe8fsJxAxMoZ8__Oillk4TTqTqn0fvyHBeFVXAUVKVy22GmcfjY_QYjVcQrsjG4KNUG4VXWO3NdjIDxuIIMiOOGrBzjXWRXg4hJaR95GCYC5_tajgRoz2Y6RIPMC9SnEdU2flma1gILm3JaNsA4vsN3MoW0cDmAk3A9WaKiOqYwQSBXwDFfEibBMt-c3Q0_MdU0xIJ8QAVfllJxWdkAuh1IPXuvQsdk-5Mf3LS_D3d5EHULsjmeu9m7XpBbUrEUt-l7HqJ7B7FOBNBndJRWHAHjNguvfwEXLqPiQ_hkKijwK-i8Zzkgi8v_UK2CF8dgzzw3gDXbd7S1wPUjl_u-2FEsq0WLYaqeET-HHL5TOEZFVrpzDkDQSlMfWA_-x9bfqCud79qRxEZM0CegvWdVUpEp2_bP28e_3YVk9-JiS7Ew7Ra5tgbMinkXNolZSD5YRF_GpmvCnx50R14WbR5_DbuToVPREAoklO0dDmosEa8bmg7mrQRusW8UWAM8pqBIIJKn_tz7F2HU6ll1a9cO1AZzsgGU25oQZ_pCRO-OMG1inPrZAJQnxs4fdZtXwiNKK41qDBgc-jiw8k4t_pjRRuWFTxd8b6MNnK3OYXevCqVMZ4lnpv_WBiaeUkKdhZ1qLA_KrrBCEsPkhr3AHIuJucVCME-1aTTyJ-NpuElk0kxAwfpUQanQM-Cx3WDYF6Ie5lpSOkOmSIEX81BXDerRTDBgMltkMHoSCm292K-e8JiSlKUht2kNb4DGAUkuD5Z0ZZdBkpYnUEtl9PVed1awYP40LQ5CaZlXnhRE0hofIM6aArcrTKh1ZBZ1hcw65s4KDxDrGAoonWR2cAnN3BRRWL1cshlYpKnurSib-epPGxe2Xf3lBK1Cia5xcrmDpKyk98BDJb8Fug_1V1c5jCIIZ_XWNIhNz258UT4fZPHWNuO3ZYD22lvsFZGZclYUOV3yI

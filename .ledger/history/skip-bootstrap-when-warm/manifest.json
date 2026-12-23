@@ -1,29 +1,29 @@
-{
-  "name": "skip-bootstrap-when-warm",
-  "work_type": "feature",
-  "status": "completed",
-  "created": "2026-06-30",
-  "description": "Server-lifetime tmux latch set at the end of a successful bootstrap so only the first command on a cold server runs the full 11-step orchestrator; warm commands fast-skip restore/sweep/clean. Prerequisite for restore-host-terminal-windows.",
-  "phases": {
-    "discussion": {
-      "items": {
-        "skip-bootstrap-when-warm": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-06-30-warm-command-bootstrap-latch.md",
-      "source": "inbox:idea",
-      "seeded_at": "2026-06-30T19:26:08Z"
-    }
-  ],
-  "completed_at": "2026-07-04",
-  "spec": {
-    "joined": [
-      "skip-bootstrap-when-warm"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:QndEvSvIUanz6iZBo2yUzh105dEadAFTK7kx5GE6ePuMzZAfDKvBuj08EL54D0dL-pA1Du8
+L1:a80f3874:r9jlCGXiEfu8JwSpWKOYdBSG8QM0M7Z5W8EzkFMoxGMBibPRFUeIs3o
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:ie9MLhnRqFxbxqge3ivwLBdsum0jr3b8wDJwOYq4CgWXY9v9OOm8svCG
+L1:a80f3874:aycc3g6DHFYo_yYJG_Tppsux2gJC1KEEtka4VKrWXKmaPf0AU5JG5ZlFvIiKpm5CKhOsP6gozbZ8f-jm-x9OmEe0-e9DG5tcxk4kDNIRipC5NBDXWO_sibeDqfmf3Y5s5qh4KMO7H5ThMqeKUaihTYDNXVf4yQYIDQUHKOvzy7IadjgkdG26WinotQ_WCw_AEJ7pqfnkSxGdT1B8U7DDG-CUtBNq-IWj1uuxMjwr4ERWjNPPgumgWvpL6ZB4O68xtmymISuzZfACyxTkC6TI4gM8RL7JDJ6vZ3QPO0p641duG7zGpwtldAmj_ZENCV9Kobdm9Q4wHK0vEcVwWPbrASRCnmHgAH--WLjz3CEkNi7xwM8
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:OZqxQxiXFFs0_Oz8sBmJzzXMREc35OY9NlqKSOivap2uT38
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:a6sWulWeMVPowAmNDSR_1NVL6g8tr5ZPlcSlkh8zerCqjSdkAVIIrOy7z_gpqVfJP0vESac
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:zYeuukCD6MavSxnSf3371ETQY0GXz3p60FZU42hROqhPLT9U5xFwkXZmrR7EvIrcZ_n4oOVrMFnyOCwNm02fqsNShEh2-GNKqdd-rnThA-cz
+L1:a80f3874:mxSkcBSV1PUSvJMrG4yCaoWavc2wb1_i_UYwwH5PsFnnE1B7BvkPOIwsWR6x
+L1:a80f3874:t6wNlSPooM_K0oMib5YpyRyHp2DQ9YhigwDJmG8ILU0GvSn3UeSZX0YhDT2890JC7LrljMrtDtbA
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:cOrc6U7Gv566e9U1csgs4yE58p8fqtMZl5b_Mx28_jRLiz41_FaZ4uiLPKufNrE
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:cXb1XhK1NAmYnbojc__d-4aDG6e6wZKW45JYzEoUf_G5WZ3hW6Cxxu4O5_hoPxr7
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

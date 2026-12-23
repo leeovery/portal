@@ -1,19 +1,19 @@
-# Discovery Brief — Command Line Filters
-
-Drawn from discovery session 001.
-
-## Soft decisions
-
-- In scope, accepted by the user: a command-line way to reach sessions by tag (and by project), e.g. `x --tag work`. It picks up a thread explicitly deferred when tagging first shipped.
-- Tags live on projects only; a session carries its project's tags.
-
-## Rejected paths
-
-(none)
-
-## Open questions
-
-- Whether `x --tag work` opens the picker already narrowed, or opens every matching session at once — the latter going through the existing open-several-windows path.
-- How it sits beside the existing `-f/--filter` flag (opens the picker pre-filtered with text) and the `x /term` search.
-- Shell completion for tag names.
-- Whether the any/all and exclude choices from the picker's filtering carry over to the command line, and whether a project can be named the same way.
+L1:a80f3874:SByKzd1OzaACGrBZNgvjnMIMfaAmqlR9LS9rJEOJIAHFpn4reAUs6KJKHvog3IlvAlOOqKJCPDaJ-w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:N6em-oDXbbnwZxN4WRp-ymtKzcWpO3lGSPBjnouEMs-CXajJw-Jd8awwHwur-f_o7Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rejSNhWC-yYyvagmBW-FRbJjvPVj2zLpHqdL1CylsmN1
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Y1hHrHY9x-7ONhUhvhBdzZq8TM9kasuq9noYGOWWD2p_wU1DqjLZ580gEf9qaXlffWaPxqq1OQXEECO8xBC9FzaDpOxP8Wh73RUERi8xZXSlp0LLF1rja0Fz9ZtWjE8bqiAPN6OqGwYrFm8o1IDgt6liEuPAo0UsTf3HB-fSA7oVIU7_OlV6YMLYN0tD8Vr3HLycUlFGNfEea3iAz5ZkxBt4uQls9hN0F4z9Usc0N7re-Uck6upljppcYDEPEQNu2sKTo_Ho4vCN
+L1:a80f3874:jzBUu8I1dHg3hPf18YhVQ0i88RFF-jPMIvB9rerMDr6kUm3ZytcnVfCs0ncN9x8at1V_wVftYujcj79_DStqsQlJ_2aXo7C5TWZNufw00INWYXY
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_e9T1j3o2FE2qiLyvTL6NNo3fHbmZuBM-uq54nFK1es_
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:g2O-1xUOvsUUKB77jtX5fi9G8FPMxzOazcjB6aeFLM7t
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Y4ykckVkJAyXXK6vk1LMyFlZjt37UoN5QOQGuUZIiIkEbAyLzU0HzRx36t8N3CeARmymHhNB4kKkFdFsBfaBfGKniF-1joCf_aVfTAMbBvxLzXHIKv9H5PeHUfm5jzXD7K7xgls5FH1hsv4auyW1WDl3WryjzA2bxlgi3iJ-yp0HkeL870wlD2WHy6jWo7LtpR3An5lF_wmwkCDkj-O07gywKS6GabRYecfNfvwnVFD3Kbgi9XHncQ
+L1:a80f3874:WyxzFvWal9Ym6z7HvTV8GsivYdIeJCcjMXZ5Sls0JvvOuADWQbjEP0qC1kimFYk-7wm6Z-1pYl2PfWOMS5yTjgHgPba-Z_YgNUCKZ9mkDgluZxSJ5rsC-7hDMxRjbXgUH30KukPnImNSvqxaf_8Hkmukv9hTO6brUb2yLkHDvE-NHoh-9Qk-Xw
+L1:a80f3874:MHn57_d1P_aSJd-q_RENTVB8f9GbNuKt_r9U_rutbP8PUTVoNp4lQN43HrrWW2XpwA
+L1:a80f3874:11vHiCnTnkmpTK3qLo1g1Xai8EpHVJYDlc2BpMYOy7ZTDX7KhCf4Tp5Ja2Lf--VW2QeFcynHSp_aAW3nddlX46zc-cBbT53v1iH0AEcUMG5o192u8nxuvC0nzvZwpX2v21_xnFeexjvDq-8KRCbBxF1pSfaRP7xlBf0agBofjxAILJyHa3LImqzt7tvl77PVRFEzyxIb2iL0NrNyuzNnSlKZylY8iw

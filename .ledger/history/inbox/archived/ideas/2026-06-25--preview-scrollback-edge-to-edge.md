@@ -1,33 +1,33 @@
-# Render preview scrollback edge-to-edge inside its container
-
-In the new Modern Vivid design, the session preview ("peek mode") panel wraps the
-captured scrollback body in the same per-row inset as the rest of the chrome — a
-2-cell L/R inset on every compartment row. In practice this looks like too much
-padding around the scrollback, because most of the sessions being previewed
-already carry their own internal padding in how they render (Claude Code, for
-example, indents its own output a little). Portal's inset then stacks on top of
-that built-in padding, so the body reads as over-padded inside the preview
-window.
-
-The idea: render the scrollback body up to the container edges (no Portal-added
-inset on the body), letting the previewed app's own rendering supply whatever
-breathing room it has. The result should feel like looking straight at the pane
-rather than at a doubly-padded inset of it.
-
-Worth noting for whoever picks this up: the inset is `panelRowInset = 2` in
-`internal/tui/panel.go`, applied uniformly to every compartment row by the shared
-`renderJoinedPanel`. That same helper backs all the modals (help, kill, delete,
-rename, edit) as well as the preview (`internal/tui/pagepreview.go`), so the
-inset can't simply be globalised away without touching modal chrome — they should
-keep their padding. The scope here is the preview body specifically.
-
-A design question is embedded and should be settled visually against the
-reference frame: should *only* the scrollback body go flush to the side borders
-(header `◉ preview` marker and footer nav hints keeping their inset), or should
-the whole preview panel go flush? The former keeps chrome alignment consistent
-with the rest of the UI but creates a step between the inset header and the flush
-body; the latter is simpler but changes the header/footer look too. Either way
-the body viewport width and the `previewFrameOverhead = 6` (2 borders + 4 inset)
-arithmetic in `pagepreview.go` change, and the preview frame geometry is asserted
-across roughly twenty test files, so it's a real change rather than a one-line
-constant tweak — which is why this is captured as an idea rather than a quick fix.
+L1:a80f3874:OVhNCjtwiFy0i7qG3iS3k1ZscmtZs91BDUa9YgcAfm2xEeeg6nNNLmLV8iNdGM6oWCnySNeyDvq2JGJ0mWEjSpx4pog2G14ty9yLCME
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:eMHFOL4eUH_Irx5PQ0_BKxflAcfj8LoycP5RFh9jjbI6i9kjVXUc-O3Rq4HWP24ie_ecPh9e9yxP0Bl5-Ijv95gepnMvZ2tl5AaSQ3pyDjnMwJQPI9fMPJDbXEljLvdeWA
+L1:a80f3874:rSR3oDsR1bdEelJl4rdS6UHkFRn0dhG0BldLfveHp75iR9WayMmyUerj8JKr9OaI7S1UVccQXSLem_GOQ_xk5ZqmZF_8RFJ8Ol6C_UomUKUYYdNHFuhY8g4U1DdvFD8j6BI
+L1:a80f3874:7z71w1UevrPXolXWuWXON0dfkm5VIEHfJN2Qsp1P2Zu1Ausf4Q-VT_h4z0z5IzD3uoxLezvrkxl9Wn9if6ku7IRN0mXfyZykRPJoXqd_JkVbb7d_J1BCa01TWzoIvUQ
+L1:a80f3874:3mlyNlucy4xUX9USP8VD3K0Ksiin94YUAWg3dAmiMJ5dfQ8jgNiF2EiVFnhSKcy9PO5uc89HAulC5I8vm4GNQGoJaBfpUpkbPPwcJ5CvcH6mehGx9BKm9Pge_g
+L1:a80f3874:jDytVPshFtj787MxPkizO4QkeHAfzWgBrl7E03s_LfGCPcnQ2VBBzO8H_YMYKyTmMUO4ScW2CDyyrAirG8kd9ECePFWiPOhcY6IVmT8pG6jvjpdhQvU0F19fisj1
+L1:a80f3874:ls7vtBgvsd9gEudbtpSsO_77duJvcuM10l9WY6Um32QEnPGsFn1KinL_VuahRJb4gY0ygZgQPIx9yGoFqucXoQJ-S8TRFX86bYM7APMpoFyB7yVK5Rf27it4_naCahI
+L1:a80f3874:wDBsD69eOWfAl8K2kMv0tj8XTy1LC0CGxU2liFK8mE1zivS-PzwpYITW6l5lH1lEL1JGXIW3tsMwhHghGjLW6BgF9GH8Y8eQ4RKckViTBk42jhESNPANN8NM
+L1:a80f3874:HSgPI8K1cUAlzYm9jUxlyQTTHRnYBV8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ayerq0-V6jiNvWI2y34wVg65ua3_2rg2Rc_7bmhBCLiI8zCEuJEZJx9Fekgxhum5EVy9pOGqjeblXCQzVE-enrx47XcIXB8XDkbun2F59rVVNcyOwLzv7U9dVnlI-zo
+L1:a80f3874:VxgsLmJmb6b9b1pKgJRbKU2VOrSJ-S5_9GTO8or6l5hPlszzJ8MfzcQ1PP_YbWeOg2wDYaUDTfTJGoFDGmS9gIo1GpCZutCMGK1gXs4F-efddzHjczs3wI4HfHwi
+L1:a80f3874:Rr9Z1DwpDD62Dj6jHBZy7QDw_0Q4PAgqpPxC_nocoMgOlWygmEScyZaZjStqV3ZyzkK3OUOwoMNNsVKlFqZf23FUWJ9Lbihm7x-P5_TYC29_f7wHHkD_UOCcP3yfoyc
+L1:a80f3874:lW5lMLoxzVXjswtf1U0loYrPilO4LRrx-bGYF_AAKMhPtx4WWRzjz0msXmsFC3tV1VwTYXdgm0lst4w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YUhHfmvt3128o0pNY1kMzNZ5Vv5pz5WxORZ1O8eZg2O_IFoFkWUjT5uJjzvQOwxTd61B6mhMzQP_MpoxIiqppmJvZiCL0EkiL4LUmsgvwvAMmQ12FVUuSMzq1A
+L1:a80f3874:hCfWQX-420viTOtdlWh0LwEIVA_F_W1fQtc3Ba-RuFKee_viRy_RNW87-1ud7nsOt4lhCSYb64eWP-8bczlO2mtuCZZQsB7pmIp0bS7RE9bPF9QNb7SdFJN6I6xfwFhzeA
+L1:a80f3874:SdWjdv9ADofsMsvYlA4bQ1vmLsRw-VylJJrA7ObSiUn3dRTpXgMdq_yha6Fh3VuoOCBQLpsqzp9nDvXM1BMU9atm2MmviE9IGKOL8uv4vA9BbNfnFcJRccnb8_gbuE8
+L1:a80f3874:L681P4nO_EoQOC6EUDGp-U2hVp0xvOkgtNKo0D8FXGpXxBvs60rroYplHZ5zip0xDvXYalGDBuwOfcocF6Q5lXN0c6JHghazSyKGLU4_GWMx2K20Sxzxbgxez38
+L1:a80f3874:ee4u3MAd7g6ORC1Czj3DkSXGf51YjsaeT-nBxvzJHVTVvMuqVjIUEoFEfUhIGxFIPmbQbOqe_E0qPag2YkYdY6il5moSsOOGbc6VWOWaSzHmxuPblEL6Ie97Q7Je1XZloAcz
+L1:a80f3874:JJ1XZ0iqkdiCvGd37SUib8TI6lBqR4nzfuLJOdcI5b4UQ-CLF7Xnc4UMRPG81-h3KhF35i6shgVF0EWt_m7hqUwMXSZavw34C-sgVbEMx9FpdgFB
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:z3x5tW3EsHYHdCZwbp010-cWBsPH8MoNzmtD7dFbBmjxgOzPPEJ5Oqjc-xvXPW6Y9rAviSs5jaaR8OIZBFsafp-bZ6ZyM1-f7RosOD6d0JdwnItbXyN2ug
+L1:a80f3874:O_s8MA3d2SkPsEvhAtQON9mRoQfJRGJ4JM8nbgiDut1oAJqFZed3I2SBhWxTWmSNgdjfhGtr5J2-77n7kEuKxfq8sf2861_iQpUa1cGVDZFsUycQ_jXLwMVh6x1gi5A
+L1:a80f3874:eD3j7nz-AMLECCW0HryScBoL8z6VIu8q0NNOhNAtZMqi_dYDo0ziOgmQCEW8RHrgOHhA1T2Fnu4FBj5SKa-HgP1a5seXvlqHrnTl7tS8EEgDR9mMpuCQnBKWO1eecqcbzQ
+L1:a80f3874:ibccgNZIT6M9pArUo2OM_emPUA0F7mlTuelithfCfexVzq95HZqiAMzyf338NH6v6glm4OGqfJ6TW3Btrx7KUiODDBpFAnGnOBs1ouZspxSCqLdH91UXsZ9-yZAZWQ
+L1:a80f3874:xI4fFG3R_HNxeeYs5NvXe0aaqmPHE-20D19zvp767xWtEpBO6fAvZVaDhByRwKb0OvL__8R6DcN4S15fnqnA69N0rGkO2HjKdVGbNWSZtgUZnPO63f2TmsLKlJO_0JYXCg
+L1:a80f3874:GZ9KRu0ki5KaG8zpUroV_o6fwUNGK7CjnqukbjQhoY6AYEnJcV6Pa54hISuYC0zQC6aOsQ_CKAMUdQeqtBLIVVMhpwsvKAYlaiEJgvut-5oI4qAyaw2RkRQaHr8qQA
+L1:a80f3874:7pr3rb3hVbQzrGzFgqAx18ZlUdMyil1U45SG-dLUMU0W5O1_odrjsL9t0YUxbE3SjUBxoBRvPm57NN8FrqCHdF-1m1Jn51uZ6rp7LnAvroZ5YIUXFlUCSvHgvcs4DzU8
+L1:a80f3874:evupWvH_FN1_FTK8KOSkAs_VFlDmhOnMe32MbF20iPjvgMt1dD7ye62Hb86RKsPso0y_HJDl-avtnKEcVyiScTH2bASCEpExmIZLzMkTP0RgZ3YNW55CFeiNw6TgWZvO4Q
+L1:a80f3874:woKjE7FH8PgSYgDU_l5PA2vfZBN9H8duuo1DWw991T8k3euh09aeEYq8Nhenjn1p0NfBaD19Mi5aBQtQqWvhsitGnF3VLPJq0V-MrdvvcDBAiL3SudOGQd2VwuHq-A
+L1:a80f3874:eK3l-4cZ8ARSc8J_5YaDH0sybCpQBjJc8djMBv4sr4xyM7w4eK537cpE0n35Dvxm0WviVsRpQS2ygAkjobrOQqxU2Yd9Im_lAr1aer39p0oIAWtCrU6yUVQzc0WQPuujf2phAg

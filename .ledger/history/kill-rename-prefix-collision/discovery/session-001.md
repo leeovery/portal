@@ -1,40 +1,40 @@
-## Discovery Session 001
-
-Date: 2026-06-09
-Work unit: kill-rename-prefix-collision
-
-### Description (as of session)
-
-KillSession and RenameSession issue bare `-t <target>` argv without tmux's `=` exact-match prefix, risking prefix-collision that kills or renames the wrong session.
-
-### Seed
-
-- seeds/2026-05-16-kill-rename-prefix-collision.md (inbox:bug)
-
-### Imports
-
-(none)
-
-### Map State at Start
-
-(n/a — single-topic work)
-
-### Exploration
-
-Work originated from an inbox bug surfaced during review of the `enter-attaches-from-preview` work. That earlier work established that every `-t <session>` argv against tmux must use the exact-match `=` prefix, because tmux's default target resolution is prefix-match: with a live `foo-2` coexisting with a killed-then-recreated `foo`, `-t foo` silently binds to `foo-2`. Five sites (`has-session`, `select-window`, `select-pane`, `switch-client`, `attach-session`) were fixed at that time.
-
-Two destructive callers were left bare and carry the same hazard: `KillSession(name)` (`kill-session -t <name>`) and `RenameSession(oldName, newName)` (`rename-session -t <oldName>`). The kill path is the dangerous one — destructive with no undo, and a wrong-session kill is silent. Confirmed during shaping that both are still un-fixed in `internal/tmux/tmux.go` (KillSession ~line 353, RenameSession ~line 362), and that the `=` prefix is consistently applied at the five named sites (has-session lines 136/166, switch-client 378, PaneTarget formatter 547, line 936). No `exactTarget` centralising helper exists yet.
-
-The shape is a clear bugfix: a known malfunction mode with the root cause already located — root-cause confirmation and the fix belong to the investigation phase onward. An open scope question carried forward (not decided here): whether to introduce the optional centralising `exactTarget` helper and optionally migrate existing inline-`=` sites onto it to prevent drift, versus a minimal two-caller patch. Out of scope per the seed: `PaneTarget` (the no-prefix hooks.json key formatter) must stay as-is — changing it would silently invalidate existing hook entries.
-
-### Edits
-
-(none)
-
-### Topics Identified
-
-(none)
-
-### Conclusion
-
-Routed to investigation.
+L1:a80f3874:qAMSCMB930aNA8tslSOp3UPT09sY6vlvOu6VKPMdJVjT0ZDtJVU9fA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:toS-ivODE_pGDgCDL55vXZdO2faN2wpIColP-O4_H00
+L1:a80f3874:75dQY9Rmge9JUsRoxtkJ0d6rFmJi7BKqtJdzZlCmS1VRMxLrGY84KV6p0SkRLjdoSz2KJXxlxQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:phcgNC86WxI39wBs_7ZxtLDtcQHLraqMDLrRCHzjnoPP0if5Ocw6T4fDWlgEVRM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:5N7VlZmzLBW8cB3hXyjhmMMV1P0CYMpTXv_gU4IgNG_B1Ykv_IPu2QxKvFj90_jNbe8l7KoN1TRIpBdX07dNlYswvmsbXqpx-c_JEtmL68hH8e9e779IKH3hqnYwHA4rghmx7Zr9bC3x5WC3UirqgPFgMXaXwOR6KO7helZ8jc0i6Gt3Aj-MeXFEgbHoaZaKWH57gkQVdEUw_FCtNQFH3ZtEMrlKraNHFcbgHBfdMV0bOway
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1oPilkO-C7a2jf6tzzK6gafchRM6qt_e
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:39h0L2sp2gbam_kk11_s9K9LoNAmBcC9daZ96goOv_mGx2_pNtYF7bOenVamYrjHIMT5a-LdgAI8I_TWVKlD5n0g5UlNNFddBo1ua2Fi
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:JuCZquviEpBckt1njJXmOZp7Fu2GT0bOKfhK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KBqFSErzw6nbNYX1WaJmw64kjRRBXAJipjhvH58rOg-5NjJgDCA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:qYqay2sZT1EHtJPNT6TVWLtGUrYeNofCuhLgkVV5kvsqPesRAHnkKJu0Lw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ySVU_JUpOSkhJ8NpExgNY6WGnvdkiH0vBycxn1hYgA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:neFubQWSPBOEYwSoPtCDs1_LJdofFhHjeUmzrC3NSZIwphIAdAZPNtDhCJ-Ky1mNQ2hoToEmwaswUG3PhWe2LNDC2jCYd5HrVTEHIhkLE7EG3sHn1QdLo_E357Zvq9jlj4gkK66O6ONnuHnk8lJqS3zGRwOiHnO-ej4Ai2wKwg1G6pkzEj3n2J8VV_nFu3TQqf6RTDU_1BBBA_GSGWwZzLF-_Y4g10ti843RGBTmy-VzwqveQxEhyKIU4Tbjpmzy4qTpazuRtP17noSbbKTMJ8iAtVmM9FaOQs-qwRkdrIsmQv2lB7uTlqMMzwNP4_lcm31TNqtajG3cHxfeM0uTRGv79G-kp95lHH_8Nki3yl3s0PVoepUrmkxgSfoBCHeK9Dc5auJ-xpTKOHtftzmPbb7VV-oE4hkPQaeHKaicDfSKb7_wW10AQuHFG0ps4yylgR-SxJD_zsJ7mmx1aimsB34AdaSvOignHoge75tyPhLN_Pji63d8Ev_ecOFk8l06LjR5GwsBc3Ctn1nLBRFZ33nj4cvyQTFagSbLTwAZi4rePPGBv2NYI3n49b8lHLcKCUSu6xRGrvjvqZpoW8ItmcHKrAv_xvi-d0h_Emp3iHYSJej2z0hd8PZCLPe8huSAo8KlpCwV2PzjykQO6Xh8RJMjuSj3DzzuCfU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:x3yheYMvlfNIyJWW18NQBqGsxGJ8RMaNhkyjFOg7PTC7IvHuIdd0LYFFgpftgUo3H_WJ8HJDxcB58mF044sYt4y64dHG4tk9VV-PYPvjiFnbt917au26iEwuyw0famDqm4zBRN-8O1AsCiYDG-OHlhNLn9VzI5QA6tIqBQCQi8203sMOqMEdhOsKhsmnfJBSNVLEjYMj2EPbLz2XUUAE9c2EdkoeuAUMnh53VCb805FNDy7I6aNnSTF_TvC8EqXzWCKaUFBCK7jiZZIZO_JRMMBFh20NDwIEfNimkO8HRj0vrKIccpACIgNX94IrOATevXk-pg1Tpjpk1lC90GsBh6BFI90lBFE0PSJZCNw24Nuuww1hw6UWc5maNROKK08Q7KJCaQ0qthOCGhkS3hn1tfWdCGb33QZJXQaoyiAnPg60Arwuoo3GNGfI8m6gNBM2mBRT2xE9CK0pEbqy8tQZVXGnmFsfYTGfL0ThBSDNQPyAXWbDi6RpwNngBFdXkxariWRDG2VtxkPazpqj3JfWzHRYxviLsfoMhu_vjtUWCKFBr4_mUWOJEbVddJBZFO9EdUe2D3z2TAIpdMTvej5UdgB0dd2iEH6jh8EXceyob3oxuE8GO6th3CCEUkfvI8VvxYk4dQKgw5LrT4BKjtYz-eVJ1K2DpPRCyZPtk6M0MSpHYd-VYLrm3RKHFjVy1ahbO4oNYQNrsRVZuUhnoudfOu0QWkeT9SoyMm3qm9LDhlKW3zAnusi-c7U70oKucK_HPcCj2WWdTTXNId-QGVs1a-qibctsn-mDklXrxaVTak4Q4BFLhucyGOR051w-YHo4q0JCrHzk_KSEEPN9
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0iMyJ5lbDkz6Mb5zkboJRlXwkHg7siVcr6cCeFxKkd1drNcQrNceR9_21sYSJgjbKpfKxX4YurmnzPlHq2-yzVBfyDjQo5yW-JJYIF2QcyemRrQYp74Smo0f3u9ly9Q3JjUXHaNB5pcWZKXMC3LIu0UXzACM0v1y9RvX1V1h3r9hSG4mqnJxnWiVLl08zF4yg3cXZN2mj7olt9tr60kxBIOFzq7Zx8JIEVND0RndluGK94raTHGTplkLUzgr7UEMs5fw_vS7gc5wNVLATrncUObe2iK2v6DOuFAHxZOO459DyNuD9PBuXVb-PIrVXmmEwEzUNKD88njveou9Mpt8-SvK4hDL3ZmSVRVApuu9ajjYEmwrwZHOu7WK27updgSF0wxiYBwGGZbJknETVHYnOF_l2FuxX31OQuE0343zfK3N8xFTjQn9Y2g68zWaeQ9cbnXb3olg--_LArs0mxzNen1wc20qgvRzQ8z3NynWZpA5q2dYGHx-bxrUzz2tg_2pzcVA4ig2a_BHMJvtUqmIKBOC_Hz69r4IZC4pfc0F1XgWokvRN7v4u9n4TLV5G8JQcTVCyg-7r9cL7qxIl1ppPqU57AnTsw_i6ck-C_YMIb-Qr1WTtPDqiAxCn994-OiED4WktNTVmOQPvLzJ7hZxBF99qE5dskPIF-urIVzYliBG_HSExOehXap95wjRTy94nBgagq4d3wU7EOKcCERhltd5PqTA4eluD4N-0A6lgBZWW05et0VGUq-G7LjUPtUEMbdl1cNzzInWcQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:_1h7BZG6maux2SkdmqTPsz8V6DcLVHabHQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X7gbvdUNZ7avFspBnHzBC1JCTpsELK0tgueoq-Z7vWLbPWjqMw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:cmS0FdGHFjRbXQCF4CfTk_odzjIW0w
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HkUf1vskKPMcen3KwZlwUmCuurL1ibavqmoM4rJp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2PToA1QDyjIEyae7UUtLNYMLTw7oe-4_ytx1x7sILA0zHMYlnJwRRg

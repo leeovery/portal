@@ -1,21 +1,21 @@
-# General TUI flash / toast infrastructure
-
-Portal's TUI has no general-purpose notification surface today. `bubbles/list`'s built-in status bar is explicitly disabled (`SetShowStatusBar(false)` in `internal/tui/model.go:507, 549`), and the only "warning" mechanism is the post-exit stderr flush used by the bootstrap orchestrator — useless for anything that needs feedback while the TUI is still running.
-
-> _Update 2026-07-24: much of this infrastructure has since shipped as part of the Modern Vivid reskin. `internal/tui/notice_band.go` is a single-slot notice-band arbiter (pinned line under the title separator, one active message, severity styling, recomputes the list height when it appears/clears) and `internal/tui/sessions_flash.go` provides the tick/keystroke auto-dismissing inline flash via a `tea.Cmd`-style `setFlash` API — i.e. the requested surface now exists. The one residual open scope: `setFlash` is **Sessions-page-scoped** ("records an inline-flash message on the Sessions page"), so generalizing it to Loading/Projects/Preview is the only remaining work, and several of the motivating cases below (preview-dismiss signaling) were already closed by feature-local handlers. Re-scope to the residual before picking this up._
-
-Add a general flash/toast layer reusable from every page (Loading, Sessions, Projects, FileBrowser, Preview) with:
-
-- Pinned chrome line (header or footer placement, TBD) holding zero or one active message at a time.
-- Severity styling (info / warning / error) to differentiate.
-- Auto-dismissal — either tick-based (e.g. 3s) or next-keystroke, or both.
-- A simple `tea.Cmd` API so any page's `Update` can emit a flash without owning chrome layout.
-
-Use cases that motivate the infra (multiple pre-existing UX gaps the minimal one-liner in `enter-attaches-from-preview` won't close on its own):
-
-- **Esc-refresh in preview** silently drops externally-killed sessions from the post-dismiss list. User has no signal that a session went away mid-preview.
-- **Dismiss-from-preview to Sessions list** generally — any list mutation since open is silent.
-- **Enter-from-preview attaching to a killed session** — handled with a feature-local one-liner in `enter-attaches-from-preview`, but that flash is bespoke to the Sessions page; promote to general infra so the same surface serves the case below.
-- **Future affordances** — "session created", "alias saved", "hook registered", "bootstrap warning surfaced without exit" all want a non-modal feedback surface.
-
-Surfaced during the `enter-attaches-from-preview` discussion when locking the session-killed-externally edge case. The feature-local one-liner was scoped for that decision; this idea captures the broader infrastructure as a separate work unit so it does not contaminate the in-flight feature's scope.
+L1:a80f3874:dJ9GcepwEIQm4dTYKbsEAYQT-71GzZYm6-6zc8SzgK0HXbANLKfjrGroVYZJaVBXfeyKwNX15NmBYg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lo0X9vxohedMloOADDwjC3olLoECZNuL3cI8dsw8mUY4V8bxA6eJCLhqL_qlfHZdbQr8TGUCQp9PRpoN4H73drmaXj9XpRtE7CS82L0d10QfMZTqtSPt0vguVKmoCWsdu84DqzK79jyrB90JY3V990UZ_-FaYITvi8IUq2DFK28xvZ4JEh0TPNs7djS3XEjGj-9qYMJcIy--qoF3l32IN-b3-opPJTRgHSVlKAKvbKzHIX98P8padSUlbv3YXNp8JzIHl5Acxv0i-8MiJOVIrojYglQO9wfb3oPf621pYXyQ917lIwZxBy0RRVFitMbZf25mUfHor_LaBUp5aaxdTxy2mRmZPwa13T3ZDaxDay275KxMxjtUYE5sUCtMhYZSndkYPoRJvPLqpvsMRBadcjD0-GVIUYVYYBtE9w2qCBf5slVyfQzHonq56UtFvvBLnLi6eQXPY3kn4OjIURZ3yp-gJ8rTrhb_MD9v0S74Dj0lnbXXwTcGw4Msmw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:hvQD2D8D5mYeBnumueLbEYPyQeHViqyNkxKuWjuuspkY290GopDbhT-C3WWJOdFlX3-u8JDJPJWKFU9cldWxsUXtK2gIiybKU56G9PpGXNbtK8twCN-HeiKtCYSYIsoIsVtpPbui-tWWqbVykQ4lxHab8JMg4UvFdw2ybV8_LRAXl9j9j185Ed1PUehiazC-WprA3HBLy_RkjUD3xWG32cJYbQMdDhqWjlaDt0hTdTtQAxuuqwycVxVLzx92fFqH3phB7Z_3hRFRXGmjRnGJ0nnVVaTriW1Q5YE02SnedCBXNOnaZzU7xAcE2K-eTKUiOHPM4m4mE98D6cek09fvWG4Ex4G3cCj-Ns5qO0L-7MUn27G2adLBUOcjz_XQF4l8iSWpSlL4ec21C7xiU3_H9tdtwVvFvLbWUFFKHDFMcy-HiD_jNlSc7ZwOQ_4GqR8xjeiG26yOB2V2AFecT0AAS_y9d1sahHQIXiWc5AP1GN8Zj9E13kAxU8D1NUwImLw5aUQQ6niPCR0eZmEDi29YNUq5o1vJZWg_qJQf2MJk8tKPS4IY54PRvBPbz8ySW0Knsc8GKvin0SkuQjrcDMHPlSajiZNW-xVI_nMHBg8A3q-CTEimWsTKryVzzNZ3QIs33RwYjeKJnc5kOOucAy_B-gR2X78r_HVpcQUEYu49hITq2SqAiw8H79C2KepJyHASFpAVB3kjDC6ACzh07Ded1Xxtb6nPdVABoxlEfV0CMtEra3Wf5uQKnwZDyjPAgaH97AiLj5FjUFcvLM2kwipg5JHP3SMPgHXJhwPXDgzBFry-wr9Ra0de8jsJKkHxGmW7ktpOyQxBB3BAQoj-aIoZAXBC9NSxGchXuCzWhFUSDeLAsKOdCm47ZauibkLR5v3g521IW4K056SqYJgKPQx10uxey_6oLpmL-rCsOrzjR6n2eh34rZtUNDJOrqo-nArUxEe2YAfRpG6Fm0YpgxZVWDEyXNYWaQ-crPQDrUPdOfjHYhDtq_n7Mr3b_lCXXYRYgRmiNFNF5nwuTGBK_ZUiPN76iE4Xf__iNSdy5ssWsS4z_rsBeTehjsgn70A6FCuva5eW0Vje-VbAAAq6O90tBwah069mwKtvofazSyNFM6HdwGZE_gKQvec
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:BSsfFVBlhaQ7xMPpCycx-DUlxSuLW-pTGi8kSpLOUBQPyKoZw4kHSlh6y-MR_z7P8PFxE__h-d8qh_5uYYYz-wXarV08YOC6hbG_7qEpEJSBBJ7f8Bkh44pGYZfJMwLNaXmdg7ZMYyqobsAbHJGmULN1xT_Dms9a_RLmLTw1rslbkg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:X37zdjKc3pl6esF1yBHWeC68WOJIJXLlEJQ7G6WteDDPve8EEnDYUsvE2GmMCIco4OL85B8mdzjwIJidEm4CFZyyMdSxuoJuxH04pnhsSZrM0niUM3K1aDOiHITKfb_xEkQU_actPSoITO8akAPJyXPwuoU
+L1:a80f3874:iJEPyV20P6d2gVcEFy9DWYe51EDTBabjlndTg2G3R-uZUIlYJm6_WzqLSwEeTh97GhVB5l9KaOikJbbqUcAhkpkgRuCsmM_IMiNO3tE
+L1:a80f3874:LsSHShlt_LqMDuR7BUBkupxgKDigJ-eiGo_z9tSJ-GpEC0Vel35kWkhd-NCaGeo-tOXonYKkNljIAH43MgJSl9v8vS5cXR0iYrjyh0EQIjPkwUVAFsfRS5eRGWs
+L1:a80f3874:4BZADi10-1p1DyPbmL33mHULn44znoGz5qxEPKZnKX3MFOcuQZ5x5mJZDgcKqPLm3DMISOCBygtQh_N90ILEzBJ6YSBX3lmvnf1bYpxb8s7BN8XoagiWdDJf-4CbTJAUXktfRzH7rbk0pIxrlcM
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gceyo6keVD4uQR91I53W6aLwxlEHiETMkIM7cmJeBelowhSitiWSXIw00_cWXiQ30wxfjkaRHhiGCP7GiEsYFuhJHsQw6893SEXvQ_VkMGanpsov49GHsYzXIaYs5OkLhWmVEL8hk1HVWsdqGlWlhHiaYxQpb3LPIzt3qkYLZ67pP1yzsC2E213pDG8lkrP6Pb59d3zNCpEUXDBS7-U5Hg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:nAZtOu32T4kxFDAos1xtLJYQYs_pfGT9mEUt8F2tmsXcearLHQa47tYxxt_eSaH_j0HwHnOpcLvC577zmXwkoOhyTMyHjPWVW83994CFEZjYLr4OyrGKEv3wsWk8g5lqrDFSRH7vpx_RaSz4bWRcM8PcEy-OkOR7CTsCP11h_QCTvunbDKukT1uVGmkGzvTR9NBjw-QFA8BYOrEVpPl7dmdZY9mIKVtvOws7
+L1:a80f3874:e6BsLuA3bd6AkgUcA6sUCg1Zl-sIndQallmLSuDv7DnCt_uMRrhIEUJGL9OEa9-WILdB0BaUIqM86seEhgYUS0cS2QhjKoPIy0hHQQC-2LdgrBBp_okmg20gpyolW0DgMK09J3PM7Li-4WMj1DUjhkY
+L1:a80f3874:20lxKnPqYIcWmOk1yKRX6mBPufBgszuu1FM6FIycNMdOT6ofOjSMJitagoKUB5BxHgmN1b5U0clw3msMtotmcjLgkQQ7-FoTRtSozrkSLo-87iwZppoVLT7yhsrt5Ge8-gUhOVYjZlKfSUQtyDNLhlaRnzefN8p810Fd5HUvxQ4dUpZTxet40fZf6wW0psZCwXOeadZU_PH965aysNOFHChM3ECM8b1NKFrc_q7UUAqldml9ere7c8OLw6WfNThHfahDnZ4m7mePidn8KfGN73N5O9c3e4ivKPoyVTsmIbH1q-uoeOt3xbEvD4i5_C8FwKPwdxLQ5kAggFmvregS4YIIkwcHVsA
+L1:a80f3874:QWGvCU0buqHGbw3XTaM_13D-36_9_mpBfxq5_qYPgNfAwdi8a0ykIZcCgNh5eu3EL1kNbcz7F9aNl3wofRzmt9RnqZLEoz-ynFSISMB2oly4JsCxHlzk3obKrwUpwcgC78iNEqnIAEASo5LnBi8LCC3BLX6BlHA0BZgqw2rKjRFTvv0L2PZKOWUhDvHwj3SlE94k2MgwYoyGUpLMSQtoK3Hf4QyOP1vTVg6Rm_caPapOoQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:1FilVpVEuLInZjhc_Y5cT8wXDQ9Ktq2QcDHSDH_RvLcaY_r81VuQVNXuusBQlglXpHXiJuZO9xinvMb1QRMcdWUxyzRH3dKcagysJUgxW7l-P4bUI45nK7F6hXtYvZFqgv2TN1jokwDQhqfynKzg9mfrdxppqk85LxiolWTnU2iXJk_xhwM1IgNmxkucnBkxmn9NvG7AR31LD65vwqNU2lTMvPrfhl1ySIIuPDr7U6MyZm7BbjkzgsfI9k_6LEbNydbYdrc-3AI2gptMn1hgdaJN-lOPouEMm8c8Iy7-ncT2KsdMneJgjIbbDsw8MXl4W06LFIRXKun3UKq_kUm2D2LCaRTxyGTiyS__TxfBiJBDiEXjEFBFNPr8q0n1l9P6erQORdOJaT1ltG-nUY85yDDbz5GyhkZvZmdKgw

@@ -1,9 +1,9 @@
-# Improve os.Stat Error Handling in migrateConfigFile
-
-The `migrateConfigFile` helper in `cmd/config.go` checks whether the target file already exists at the new path using `os.Stat`. If the stat call returns `nil` error (file exists), migration is skipped to avoid overwriting. However, the current logic doesn't distinguish between "file exists" and "stat failed for another reason" — for example, permission denied on the parent directory.
-
-In that edge case, the migration would be silently skipped even though moving the file might have succeeded. The function treats any non-error stat result as "file present, don't touch it" without considering that a stat failure could mean something other than "file not found."
-
-This surfaced during review of the config-dir-wrong-path-macos bugfix. It was assessed as acceptable given the best-effort migration contract — migration failures are non-fatal by design, and the scenario (permission denied on a parent of the new config path while the path itself doesn't exist) is extremely unlikely in practice. But it's worth noting as a potential refinement.
-
-The specific location is the `os.Stat(newPath)` check in the `migrateConfigFile` helper in `cmd/config.go`. A more precise approach would check for `os.IsNotExist(err)` explicitly rather than treating any error as "file doesn't exist, proceed with migration." This would make the guard clause's intent clearer and handle the theoretical edge case correctly.
+L1:a80f3874:JV1LQI66qZitSe8-iQHxQPQgGfkkDbkZKmGxlfDsVUkqtQXaonF3bW02KW_Vh3xI3jxW9km3eoPQ9FrVSoec08CjAHHK
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wGEMpCtIpvAmSp0-LXOCyvwUKkQ0ReXtZoY88QwWbReshOp4MhwtEW2FLMunNZRPK5U1ltTL_oCMB6ywTnLzQz3623s0gAPlHlkEdpM92QfhZoV9fR-4Ee5O9pVAJ90982PLk1k0wLZcG4nLDS-3tV9slx-IVZu9h7Xhu1v3ui_koCBTegeIzaga11OixDVElvw5WHBHMvX-r0iVd7KhFmb18rzhWlcgc5myNlCo-slU09qqn-GPnmtbHn4YZ6_ZQlxeIjBM1yyrQ2CkZzrY8yemn4hhUy4lO5FFbTIMYwJE5C3SO5qfwD7CsNGH1-jPyuw8ve0ABDSu_Sj9wyc5D1lLF2iOMl77dinWpImjKSf1XcCwrHQJq1PxJFxLrMbh4c4FdHS-f5SR0WUAiu68amdGhFEuq19EvAprtJRriQFMAHNU_GDb0LxOik9kdwPh22hcY5mBaXbO94LCgGP8vjCPIG3g5bGVtAUTyRdxXkUvgZcS79atHYm_97-D15t0xR5RhYBNOCAJrTBVV-gp8C4VilAB
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:B6UYEgCC6giWRyMOj8nrOVCdLBVs7_PtjpSK-3cbrs88qK5D64_S6tIkJzow70pE7_zw5TWLwB7jV_Hji4Y_qzPbkYsi4x5a2MNxjSQrymudFBcIkpsR4FQZFtHH_IFTP2RHm2QHVrMxyQ4MfUHGsyDdpRFG5lKEckS9eBnjEJvkGNcotmPODuGtrQMUhPggkHOGhEgZTrhB2-IzaTSe3VucpmA_0ozqG5fAxhq7GAuYCDbqVba9Sprn7hWFlqpsOiC7ot994yB8BVvt0qG_Fb4qpOVnjIDAqgVgnawc-mqEV8kzCzQDzGJvZC2yURt8qlnrj6YzmJY2ekweukOqupb6J_pp4rpLzkdOye9KVmFyzVOSzi_6kLv30OJg5NQ7Xj0x7CaL
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Gnh1uAdtjkPirEqGxj2Ja4-imj80Jwu_7PotQiUTzjyVdPcHqCGSTH7D7RMWCgcpoa0t6uGoQYPAhDvk5RSeBIb7oHIpYUgGDxNbrFftLpRjt-4deqeiajVI1NNcCFS_qPj_EHIB0rt_xuQiEaBsShRrZUi9hK9axvDHwdxw5J9i_VbbjiHVO6W-Gr5W602StPja2cb2YcKgt80vATs_3GiCvADebFEj3aVEJM77KBvAN4Mn4geXgULmzg0qEL3yXM2E-7HM1JpfvEZqLXD_cwLaDJey8Hxyb4r0Wd6FQY23Leujh8vE9MhqHMX9g1m7G45eIskh9JxpqHyypTj5m9e-8v7Y4hfvjkDMWaazFbcaz_Mw0uD_QOun9bT_1FzhemH-ZwA7TwiZYvHGpIAYzq6nrDByo8fO_oP6kFWCI66N03zeKP1CxrLoKDR3Lu3rBjP_qXLLmaaw3F9bSLtomACZBgwP_eiippYOBOMD60NUpi3jY6jz-PvBdw_NaUuRPg991I_C-S6QhY6Q8Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zHpFuW5HiKxv4QIY87IcfSK3DDMHErv1Slp1-mcAJIxng98A99q74iZTDb0zg87kS8uRKlaZnKaUKGvTRl9HAgGuCPUI7OlcF94LK_0XZCPZiDSDQfvmy7N71dtKQfwRClirHIKIFdxPQRIefgjQNc76QREMponNOeQaJRwrwVUaenAncU-qMfbZpptMu-nJ9-9ArLBHU-x0oTe2xyV9tJvG0xQ0QVPy_yDvbzOqnXrsvuTJ5lvEK_sWKdAsDXn6732yPywC05pcqO5Fa7_O67Sof126cLlrvWFG5Qp6bik8UVsJPmbZUjrnXm9uz1I-Fir7sxNgx72B67wNv_jmLvdf3EjHEzcCZtCR9sHEXgscW1q_ewnhLhE89nq0jhg7EsbYKrUjIjk9mNMW_kjfi7M9FFrnrICifRzgonwfnDHi4UqoaPxapFNuLLXHPWTUw3cce7b_nNDw5Sx1kVu5C9nDjbPQzVNeV6-p1RQBxx4fqYwC4A

@@ -1,94 +1,94 @@
-# Audit — Component G, Item 2: Test-Helper Subprocess Spawns
-
-**Scope.** Every helper in `internal/portalbintest`, `internal/tmuxtest`, and
-`internal/restoretest` that spawns a subprocess via `exec.Command`,
-`exec.CommandContext`, or equivalent primitive. Each row is classified:
-
-- **(a)** updated to take/use the isolated env (`portaltest.IsolateStateForTest`)
-- **(b)** does not spawn the `portal` binary — out of scope
-- **(c)** wrapped leaf already classified — no separate spawn-site to migrate
-
-The spec's literal completion grep is
-`grep -rn "exec.Command.*portal\b" internal/portalbintest internal/tmuxtest internal/restoretest`.
-Because the only `portal`-binary spawn site uses a `binary` variable
-rather than the literal string `portal`, the spec grep returns zero
-matches. The audit therefore widens to **every** `exec.Command*` site in
-the three packages (no `exec.CommandContext` matches exist today) and
-classifies each. The verbatim spec grep is captured in the footer.
-
-## Audit Table
-
-| Helper | File:Line | Disposition | Notes |
-| --- | --- | --- | --- |
-| `DriveSignalHydrateBinary` | `internal/restoretest/restoretest.go:181` | (a) | Spawns the built `portal state signal-hydrate ...` binary. Migrated: signature now requires `env []string` (callers supply via `portaltest.IsolateStateForTest(t)`); per-spawn overrides (`TMUX`, `PORTAL_STATE_DIR`, `PORTAL_HOOKS_FILE`, `PATH`) are appended on top so last-write-wins shadows any inherited duplicate. No env-less overload. |
-| `buildPortalBinaryInto` | `internal/portalbintest/build.go:108` | (b) | `exec.Command("go", "build", "-o", binary, ".")` — spawns the Go toolchain to compile the binary; does **not** spawn the `portal` binary itself. The `go build` subprocess legitimately inherits the developer's env (GOPATH, GOCACHE, GOPROXY, etc.) and writes only to its supplied `-o` destination under a `t.TempDir`. No portal state-dir contact. |
-| `Socket.cmd` | `internal/tmuxtest/socket.go:79` | (b) | `exec.Command("tmux", ...)` — spawns `tmux` (not `portal`) against an isolated `-S <socketPath>` server rooted in `os.MkdirTemp`. Server lifecycle is bounded by `t.Cleanup → KillServer`. Inherits env so tmux can find `$HOME`/`$TERM`/etc.; does not exec the portal binary. |
-| `socketCommander.runRaw` | `internal/tmuxtest/socket.go:123` | (b) | Same as `Socket.cmd` — `exec.Command("tmux", ...)` against the test's isolated tmux socket. Wraps tmux invocations from a `*tmux.Client`; does not spawn `portal`. |
-| `exec.LookPath("portal")` | `internal/portalbintest/build.go:92` | (c) | `StagePortalBinary` post-build sanity check via `exec.LookPath` — looks up `portal` on `PATH` but does **not** spawn it. Out of scope for env isolation (LookPath is read-only). |
-| `exec.LookPath("tmux")` | `internal/tmuxtest/skip.go:14` | (c) | `RequireTmux` skip-gate via `exec.LookPath` — looks up `tmux` on `PATH`; does not spawn anything. Out of scope. |
-
-### Callers of `DriveSignalHydrateBinary` (updated as part of (a))
-
-| Caller | File:Line | Notes |
-| --- | --- | --- |
-| `runRebootRoundTrip` | `cmd/bootstrap/reboot_roundtrip_test.go:389` | Now obtains `env, _ := portaltest.IsolateStateForTest(t)` once near the existing `stateDir`/`hooksPath` setup and threads `env` through. |
-| `TestRestoreSwitchClientHookFires` (alpha branch) | `cmd/bootstrap/reboot_roundtrip_test.go:980` | Same: `env` obtained at the top of the test and reused for both `DriveSignalHydrateBinary` invocations. |
-| `TestRestoreSwitchClientHookFires` (beta branch) | `cmd/bootstrap/reboot_roundtrip_test.go:1004` | Reuses the env captured for the alpha invocation. |
-| `TestRestoreLeadingDashSessionNamePropagatesToHook` | `cmd/bootstrap/reboot_roundtrip_test.go:1217` | `env` obtained once near the existing `stateDir`/`hooksPath` setup. |
-
-### `DriveSignalHydrate` (direct-FIFO fallback)
-
-| Helper | File:Line | Disposition | Notes |
-| --- | --- | --- | --- |
-| `DriveSignalHydrate` | `internal/restoretest/restoretest.go:110` | (b) | Writes the hydrate byte to per-pane FIFOs directly via `os.OpenFile`; does **not** spawn the portal binary. Out of scope for Component G env isolation. |
-| `openAndSignalFIFO` | `internal/restoretest/restoretest.go:216` | (b) | Direct `os.OpenFile` FIFO write helper used by `DriveSignalHydrate`; no subprocess. |
-
-## Post-Change Grep Footer
-
-```
-$ grep -rn "exec.Command.*portal\b" internal/portalbintest internal/tmuxtest internal/restoretest
-$
-```
-
-Zero matches against the literal spec grep — the only `portal`-binary
-spawn site (`internal/restoretest/restoretest.go:181`) uses a `binary`
-variable and so does not match the literal pattern; that site has been
-migrated under disposition (a). The audit table above is the
-authoritative completion record.
-
-## Test-Suite Verification Notes
-
-- `go test ./...` (default tag) — all packages pass in isolation. The
-  `cmd/TestStateUserFacingSubcommandsExitZero/cleanup_with_--purge`
-  flake observed under the full suite reproduces only when the
-  developer's live `portal state daemon` is running and writing to
-  `~/.config/portal/state/` mid-test; the failure is unrelated to this
-  audit's helper migration (`state_test.go:240`, message "directory
-  not empty") and passes when re-run in isolation.
-- `go test -tags integration ./...` — every test body passes in
-  isolation. Under the full integration sweep the four
-  `DriveSignalHydrateBinary`-driven tests
-  (`TestPhase5RebootRoundTripEndToEnd`,
-  `TestPhase5RebootRoundTripBaseIndexDrift`,
-  `TestPhase5RebootRoundTripBothSessionsHydrateViaSignalHydrateBinary`,
-  `TestRebootRoundTrip_LeadingDashSessionName`) fire the
-  `portaltest.IsolateStateForTest` post-test backstop when the
-  developer's live `portal state daemon` mutates
-  `~/.config/portal/state/{save.requested,scrollback,sessions.json,portal.log}`
-  during the test window. The deltas are on the developer's real state
-  dir paths, not the per-test temp dirs the test bodies write to, so
-  the test bodies themselves are not regressing — the backstop is
-  catching the live daemon's writes, which is precisely the behaviour
-  the Component G spec mandates (spec § Component G, Item 1, sub-point
-  5: "any delta (new file, removed file, changed size/mtime/ctime/
-  content) fails the test"). On CI (no live portal install) the
-  backstop is silent and the tests pass cleanly. Locally, suspending
-  the developer's portal daemon for the duration of the integration
-  sweep yields the same clean result.
-- Conclusion: the migration introduces no test-body regressions. The
-  observed local-dev backstop firings are diagnostic signal from the
-  Phase-1.3 backstop catching external mutations to the developer's
-  state directory — they would have fired before this audit's
-  signature change if the four `DriveSignalHydrateBinary` callers had
-  already taken the isolated env, and they will be silent in any
-  environment without a competing live daemon.
+L1:a80f3874:oiz_7YM5N9yy_KeYPNhiT81KWP14GxEn969CvaVpHLnCQzt68-mEMYQltQs23_Iegd3FqUqeybiamELwPCh5LnFfWFBBLUsZtiqEbBci
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:mjIRpuSJFycbpwsVe6uM1yjYLYDWx2kRYuf2Ty3T4J50cM46SW5HDbcY11uiWDCeI4PTtMfLwoCioIk_4jjJWu2bXCljNLBxLmEdfZG9jFWv96O6Y1SkQlEHTTK5
+L1:a80f3874:zRKvLd4_lX93oe3G71ngvdLlttrqN_FnHD0mpIUlcJCMQ7NMvfTaAslm48QFqMiexYHBsy3IXpZlhRFYcbO-oA2us3Z4JYayP5CEEoW8r81mXGQ
+L1:a80f3874:cPoBQJPEWPhthqxCNwlMYSIPMxl2yMaDs84KKi-4-UJnMom9Y-aIz3ukDiAeha6SDTDws2PK9QNVWXKC5hQYLQBm13TwbCJ1iSM7d0rwlaZNXCoy35N_
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:0HFmvfqYitQmCYmbA_jCJqXDU8sepWUth-edTZ8K_pQwjAFN0rk8_E4muA12PvU79F-Am2CvmeEbhMdo5j3ZSsWUgRnua977wVm_HkmuoWIFv3d5tuHurGJp1E7milS3lA
+L1:a80f3874:eVayw-O55EdP_N34ElVHa0LpSncy03IsWOB53EWNQ4w5AjMX0mBtE0A-3De1EBEzOWiZ6MlCoL0zwuQVShnX8I_gyyMXSLxRTiK-DwY
+L1:a80f3874:rWv3AsVxGZmAhUb2gCBj7LrFaxDR4K44QNEhmfZHWJUacANqFzTyuJ9lBFK3hEJq-Pnbpp8QKC7rNpYFkKJpxBSEXjKBQVIx4zXY24vwbqddwPQW4WhKE5xp0HH-XdU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2Gh14Xh7EWAQLbiFgSGs1sSRQaVhdcuup9jkYFe5az3QIiTHlLzA3oFZ5rVUnU3c4OGJ21s
+L1:a80f3874:2IvJvWgU9UxNyJwAj4j1CEcarYK6trA4vrMjCIXfjdniKTt15xPBsI_jT5lcHRWFRystJJlPX7SwyKocdJwRIpQDjUkucbVcbt_i2zYJX4INuJafz2uajSJ_i6x6UOnB6fxO-iqnT3Ieyqjq4cHEky4n
+L1:a80f3874:ueqXTKJDFq9mCMQw-WSRY2fLSB7ar378MH2OEEyTBTCYFCTtVzr7cU3gzdipaZgn0TVfuZQpF__91oNmNUe-SJUxrup9t-TQwju1IjOrJJa_Azxo
+L1:a80f3874:mGc-D73ev0xTXgdizO78YqsFqGIQ-K0ehJ2v9ZRlXEsbJK9sinAUg-WwAQBs0acxWVCGzQ_e9H0hYvzi2x9vaZz9Wj77TCBc4J-KicmB1OcYRMY
+L1:a80f3874:_vaQkpvdCpxtYOJexSTVuCuno4RGSd8AhjwHLbQDTWSTrtEmu3cJf_uKvoJb3rL_l_Qe1Kq2rgiXsN7TPweByaD0v-tDNUszQYlHWV8iXxVHAXPClekHWA
+L1:a80f3874:xyJ2dWgYOsLzkwojYq1WYhfYJTvIg8-GuciCoqP9fWX_uq5HhtxS0juunwvMWZmi2fxxA7TgjV0rezdHfJFf1hTU4Bd9QwHvkVerblEJwwg2-g0G3A
+L1:a80f3874:BT6haPwQoKgMjouTqw4M5LB0umhTAE5S7ekGFs4-DD0OMXJGhaR8mCMxWaa87SgWBlOjQiI6bxKNWGWGpiCiJzOh6fqvU3yPdy0V3yDdUzGJsQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:jvGzZV5QLb5WFnw6s7hIWrbun1ABNvRumoqo9xIl
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oiwyw2w5zLPc52DAdlOCpV6JageKbdY4UpcUZx3eF3MpNzWWTrBeAYdw-iye9kXXndzO9rfY1adzWSrG
+L1:a80f3874:HKml1e6yvqFmtGhXYqoLT-q3ZWiHAx48C3FGuw1Ja9xdaEND4sEmge4
+L1:a80f3874:4Gsy2Vx5XqVGRssIrbFRbItr1lrAb6ZEC9IZELgltDPJfGt8-zYCrDn6-3c0EDe0WcAOvrTtcAeVM2zqqpeNZQAgDf0_Xg0nsXi0_-SQvzbmZ9DlaAZr-OSI2ZXYXUQvr1zKvYZiVFYhct500H37FEJnMja6qhwsTde9v_tDRaBq1y37a2-DV6i1rg5vpGle-cpm-_QBZyf1rtY-24beWh7lY1u2oVhqdtM4f4te7L-7hkyI4HiGhEI0AGSVqa1QyAX7YsvIJphzlczqWpTy4vGG-cJy6Nw23vTtJYv45KyJQeeFllurzQTCpockO1mPfcSRIexotJdytCWIPLyY6sKGgeYjJMjzcZMzCeyNhqHCmaDDl9_jaC62c4sRbNRKXDkMjr4tzL6QSCALxnhUvQREnq2CuC6mORO_724H094v23TiXs_v28chN6_1YlaKfeLhYY8AqcEgs90u6yNbhR03fikIgeoxxF4FQy4T3IJmpVYUD6r-X_W-pO6W3p8xm2lsBdmNIrjLOP9bklqqMy6QJ58zEgH1aWJaPDXHKoGcVL1sE22GmdAntODG5X1hVN2Z
+L1:a80f3874:N1ADPZs3FHpUVazgRh2HvXvNgq6sZ73iajtuwpDKqcALzPB34tZbfNz_lRuKyVsoltHNIrpqjJLDdfI_wb6rV3VmO4uQBcpJiTR0uOAX9oSIm94tMOvMKRGWNwJ0x3lda1Gb2l7qBG0QK-__P66S-AmwgMV_S789v4aJcfZzO_0HQtF0KXmoGlnFFHnGR9JLpqgxBzpjnN7mkIPuhVUrKyvV69hHf5O2NLIrCBwgxZa9KZ2uzDbya8tbZOGuAf1hNSgwBbH3S1ZUyyAIwjqUzEDq8AK0hqdUDKJUnKSGg86SJgsEVjS1EnJoPJS0qy7r0hTZelVue07Z-DQToUWfuG9gA4nsYy0rzzI4MOfcbGC4nkvBV689XPsXpfS8zGV2RIkIMlcIa9XRQmSTDHgYpPwYXTBuxL3PyFDAQgZ5eec6amqRCjDYD9fTQHu0i4GCwbOHCa1I7Sri_4NBVK8JAs54_Q9rltdCYkOMG80jiN81XKC7w85GW3nqJs65cNFyx6xwfbKwGvhw84oRCjkuEQXu35Ekd1b-FInaiu5QMuyIpc6Saeyu1QQJPmWxuEjBuXakfuaG
+L1:a80f3874:zdzD9IFK1ii4kuOIkjntpOOoIR1RKK_notBMRziT3Z4d8WWmgUVV4nN2h0lArtDB-x7FZkVxvNpwWWq6AA7Tv2TvMxMagQblnOKbmjDIezZwKVmb9YujLSZYFb320EZ7sVd3__2OifuAHFHRaSRxb7rBybg_A-NWhuk1BOhRcDgqnaoAjhbENWJ52ZGM_n58i-xOsmWpijDSpofSGrUETCxziXFTZAahs4e7bea_nQt2RPIooHHxZQ4uyUlw4k76YTKyId5Rn80z-4KCoWBnbANwq6GkKvcchQXnZQdnofUZQiNRTMDrmVdefVGf0bk1o5lczM0wm-nnWJYnpcPD9JD8jH7PsQJv6fy7NJdGihCNq4mUepjq0xLQXCLHMiP-yn58ua6PkaOz-6kd-DD3jJXiGtTpJf1ZrvDHoNg0QNdq73-LC3wAziSjX995QlwWOU3bmE3884F2lRuhzEMN
+L1:a80f3874:lbZuJja2A5PAVXNbHygueYs6jf4JOP6VNxCrjpGeywEhXUwzIWZ04-R6lsQdS-W0mfQ3dLTTc_jcWJLy2tK2pLyP4jKTKQVXmRE9qbn38ULbKhsRsf2y00zjVDohuMJbgwI2-r8hq4qSwxXA7_7wS8lgZMWxObCv1uVQmcCqD73ezDL0FyULsUvOq-J59QPpJ0pLNEWOs2X6-Ba_fv6HGDq6XG0rowBzUpUGyxHPqaf3v7WCGj7uuoRMfxrPeBmhtt7WZOocoAf_nPQzT8j-dQXi_mCY9srDOb1NwDZ_5nfkacIloRB75IigoQPeB_RG9VhZlkDJ0NZOKnxUEg
+L1:a80f3874:s-KQzOYQH1zVW4ypRw456t26oytVKV5mV_pNx2XbsSdE2d4OoPaWaAFnE3jCwbBeGg9w6glX6SdUJRJ0FI8ELzjvNNeev9LMYH6LiZMG1cP9MgdzuYJs9HqM1wX0gEPTJl9nThVBTQehpknvzyAmcOoJsagpCahUH_o2sHJ821XxD2Jnh6WKkazL-hy5rj-hFHRpv-OKwGTEpnW0eM44OmXaD_jO0rVKcxk4ivU1JNDH2OvpxgWHDx233Ln8WHJBaMGjMkzqzdvK9zDz8j1QK4M-1HzBQ5jHFBbS6ONZetQa8wNpB_1v51SHVouplsk7sLEmNExsBaLZgcJGUvzfW-tOZyPtiED19sGHPUejMw
+L1:a80f3874:_e4kEFW1syTnU1hEsMdHo1WLFNUM_5DwxaMIlv1xf64eiZtuKnn-3XUXmfM7I9cim6R1COWKGe8FAAOoZLQ4ym0k-zNcsVtew7lWTfM0xFN-AWcINMbtMBD6ylhz0QnanIuQ-_tWGaIQKP53wvVIHJm1Dj-Ih1zeOOjtQhYfNA8-UMCaD_pqN_Bzk7QHWUtXhRMa-3z6WwRtr7wtziuDYEDLEjbFf0GU28vLC97fD0Gf6a87m2VaNU_utZSe3KHwW15dVC-M
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KQ-SofSpV_LLuBw2lsyuEG6KKSByPNsxthqo8DIhQDk8o19mrfCoe_yOqj9fbfPNWbyLofEbEp0qJjGmPpY7P-cIH27ObZkYOWpUJBt_waROoQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kzjFxuv-VuoEVXabMH38s6c0ypZRunH8m9E75wdJ0e7I7l1vQ7MdDMe2sjO5xg
+L1:a80f3874:i-N0JbsrGTuq6IfZYWv8TFL4p3nfCrQM5Tmm_ALur4SgN3k
+L1:a80f3874:Nh97Q7pyIBLPTlpwhiH-yZlYAVBoJ8uDADrMQSPJoZQqOMZPmfvxS4jqDx--U-9RjtTqCYAwwJAHkHAcUai3rK0FlrJkzq9mKJwZbUAW-oSXey85ZAX4dFAHLbx4dCvIHEfrIahVPBmx7IcNtCUz--YK3kwVZFaK8xcAHOLj8bcrtySMkfSOAFhZEKONo4K89Ue0y1UzqoaoT4S2hk1y9Xei3sjLch5MtzO-e0PQG4Z75Ubc8Ukf92ZFohCOabXpT5XPQ5RwrPO4Njjc2P3G_XTzHW6SKFW38Mf316LZxz-sAw
+L1:a80f3874:Imumg9i2wJFWpVhTGl73PZwfN_MwUkwpxpDV_nYGteuoA_0k7zzhWGi7S07tOP0H0cDos982tjq0UUz6x3sa2gox3waTgcWFjVIQnsv_leGfGQWhSfRj-R1-GpNS5Gmg1FrZJtIW2s1JZhHyT5C4WLPTcbDPRkuaK5BckMP6K8hXTqNFgsepi3aNuTIcIzv9O8ttnYUsK8DVKrejJ6OOVPvApDoD4q9dbNJLjAOm8UTc9goxH7ze29vzf3PH-B_51CqIEzLbo91e-uiDBAjNruilkzX9RR6AF8fvQ1dS
+L1:a80f3874:zr2IjMnZr9II4S4IIEhHsOtF14Tx4Vxa1L3v_Z5CHfSBZK2MrdMfWI1bLF-HjSLUodqlN5aO5YPRipcPgi6Vm_uAQU29aSqanHMi4cmoT57SG1nbo0Cm-Cz584pTWdg4nOc5n1vwhfADvViwMdQ9Aam1D-zbn3-h77RF3UO_SlH3AwcVi6ldp0phqcRq5KS-x_MmroSVL3xMDY91O-SuH5h6e3Rt87gr
+L1:a80f3874:AIzu9GtpfvUulaQX-sCLW0Zymqgd262dCgNnjGmESs0SNszodBQiHh2CIRuAn0xzYEPb8ChJkIGx_A_Qq8bnSY6rJIQiQQNR5tDwBV71_KKbUG5jtOoaEnjZy_MRDkerCZy5O122bxz2DtoJzEL10emS6MHCO8A7wHZW6vYY7VX0tsgOa3B8L6A5lIAqoE7-zFz3s8MTCapgbtD66bz4qz2HvmYLMzdNCI3W5Y1vyUjD-jMygUkKPRZikQIV
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Y7HftTAld-BjB6VPFFdqTggG8GwOzBiStAmTAI910fyVATClit_UTQxf1tAS32Gvq_dwZMzyDOWGiPeVrdcH
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:oiwyw2w5zLPc52DAdlOCpV6JageKbdY4UpcUZx3eF3MpNzWWTrBeAYdw-iye9kXXndzO9rfY1adzWSrG
+L1:a80f3874:HKml1e6yvqFmtGhXYqoLT-q3ZWiHAx48C3FGuw1Ja9xdaEND4sEmge4
+L1:a80f3874:-dbEiddgBOAY16AdCTRuIdUP_71hef2NZNe8aG6NOldXErC-7jFPe1UzTNnot0x-PdiCG8KX3RHROZSrzjBQPhfT8E7MY0I0DOvUqESKLZ1YfsMzzjK-vJwdgIIXPvC73DUvhKBlwYRBuoOlP4s-BygwvCdR2TzVvc7RYA0MNQ6PsPxIDN_4iVNcwm-r6kAItPWtwSyUlomthFnmuVAb0ymv-qO2D7_doFXW_TEinbrnh9OFRbocpxnPUOyUHW-ZJW7IG-uN4objWwzBdIvCTY43tRfBCRIEZNpAhzA50725HZskJ7dD7JKWSH1tuca-Hwo2Jw
+L1:a80f3874:4Ep3XGpxhqxk9778GVk6fagIDHHkRF92Ruc2MDhiIFprLwU4lS7zdy2lvJ7L_8mEIoiAG-S3-wi4XRXnHtBX0VdrbVNMk532aPAaBYVHVuVkCliUEnqHK6eQCIeo72bIwoSEqImRzsvubb2XK_LxFW0iqkBLfssnCEeU1WFT8M6JK90UB6bbWbDGFKqty7eFw_M8ykrQd5DO5AMHMagfMG8Lo5rvEcXttJrsjl5XpA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:isrzwEHIL31Dbdti9sUnIzkjpbn_iB5EK8uvEEyUjr3lNfUUV_lkO1yJ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:o8fyEIZnhA6z8egpnZ1W4R04gdSrShpTJpr1KPd2kmfZZt9vEXsCRK5mmdlRx6Op4WnozCGhReHq2ef4ByjGjzMJZXEANaTd50Fj-iUPghuPsqPMDFh1LCI7--YeX-kyzI3VczsaXedb9WWXd4bdX-E
+L1:a80f3874:05gl2ww7nkFVqA9weA1NYAg
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:9ZwsqeXFuWXszFQPFwbD1RB9plOWHLvFPRK-DzIj2Hj361Vlyy94laVTIsboCSFoZCF9Z0sqEq2fAvfaUU0t-FZaCuRzQ2LNnGfI3n7UkFktIQwiEgyr
+L1:a80f3874:rSGl2IrgZ3GJ4hMqIkjHbFfSerjRzFB1wQ7uDygOCRmW7-tevzAo1lrncItNjQXsshwVJrLl2Gq2Lz4UDfR3bWpAdT6hwBpSGiUcArSr9s_w15p-zwI
+L1:a80f3874:uBLQSgftSbCNBNaUwWCLEB5Eiwkxax30rkAX2A3wAHsOaQrKXNAx-x77h_Nw6VjA0LHqtMVYznEI9TzH1b6TDNNWt3mA7VDuc7GwETgMC7GhqnvQWfo
+L1:a80f3874:gzG7PqgQc_RCIroQw9-WwUn1rJgsfWj0sL68RyTHpWwiAc9CwlI8KcMwUvE4EI6VEw-n9UXU1m96WF2idHIPPeEqM70bRBhuEjuSMA
+L1:a80f3874:soWBHgLc53Bmor_aSTtj0txbGORfuXGSlWUtNe91B03hKbx9jX7ikaghrch2zxDE
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:frqtM5nyZZvxxCjOiAJmSJnR4PhKHOijLv1mYEqeb3NGJkuGbSt7Vc1ZFRFjW5B-
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:44Bk7VFbIk_s-kupnWORh6evdHXzIcY1JPNLnqElBKCrX8xHTdHp0_-IdmleFCd_qkdI7gkwZLMVfCUqpixs5izXVzQxG38zxEHdu27P2jnsEL32-XdE
+L1:a80f3874:c0tUrlY3GeYO71q-Jv7TUntc-ck5p2oulzcNt2zqYhc4dfxlesOeGy-AhyT22K3YLfBA9V6pXvmhzBWxlWuALvHRJVdzEbzQbg9S1cU93eQDg7U
+L1:a80f3874:CoVNhmsCGM-CB7x8H6YKT3zFKEFjqF0WHh87CxT8iTgy9JE1efCBadmjL9eg1hCm31clSG3pcRCV0jRaRkqatGR9cJFXXDmdQozuPTEQ
+L1:a80f3874:WW6XmK7JmPCra1TU7eYsu0TTWn3Qhc4ZnPnHXVA5a4ogmm2kzQt5P66CYxL0jN0Gb7l1Inz0DZdTB0WqpG-XUmlTYvaIXk9MqkBCeGRfQGwl0w
+L1:a80f3874:SC-28Z0pZBu2BuM0TUdDSnSd0-3LpBaS8yAzgaoWDT2D1Sfah7NswwdbcB-l4LroHULqWODR_apQMTxuIyU4YSSKgpcRMiEoxUHnq84i8BLeVHbAEiw
+L1:a80f3874:dCuMhOOT0rw2La4TnA5CM6z4lL7IG2SV7FJJJGTaDUBcgR1UHzFGQm7P0czXs0OtM6mBRPaSRwrN9-m4MmlxwKtm4BbtxFveXxoT6ByKQ0m8_wA
+L1:a80f3874:Xg8VGDdz1bQK20o6lPw7tFIWprc2gSr6ato4Bj0k2YiDi6nF2RNIa78LSPAEWfI4l2ZK4Q8GwAP_TvdDx7XOILL6
+L1:a80f3874:_-AV1gDBCeStHbW2w7P81nbpze0E-nSprIog1JXlMdq-lIeVCcdPHjCwcClGv4rdR2iY672crABlTScLhO1I3IP82DgzQG2nnr9dQSB5LMfB
+L1:a80f3874:pDO6Fe8KTW5_4XHrvaaO-_dIEoTM54chwrA7zm4oRczt0tDog20dsgCU-y6yWFhUVFuCloeHQyFjiSa9WjqcztniPKfBtw
+L1:a80f3874:JarGt_GWRH0_axJbSsFbIKoQ5Yk9mtI_Wtcjri35aeNwzaUD_Vny_lWZd0a4Tz4tr6OpRkACDzNf
+L1:a80f3874:-gHst3hLzaeDdcS6U1amAeblwOCdMnzwk1HSeHCOsOFEv4b5huZmz6OVYOqbMsPi9yAyRioTmw
+L1:a80f3874:FKFq93xUmNsJNpwIeB6r088GnHr1BMFj1YNLxUwPcdTEeLV-6MfwsvBqo0x5SS_j7zHbCF02Be1vTIc_
+L1:a80f3874:xDN2tx-cNcRhDzJvrH3TpFtyEXf79x5mSU4B9preaNfFUfIeAWsZF7zQTlMd3NWS29ex-9iTnHqK4_IEQwa_0cKIqolAACBQB4Xig5nvKzTmE37oo7ro
+L1:a80f3874:UodseV3fz6ES8H2JAZjy2Kyoaa_MqByzoQUi8rAVHMhkddvN3q_5vQfsIBLp4cVnPP3zSktR1sfBh1c8IUU3Xdt04Le2kn1e
+L1:a80f3874:5xrjcK41gkG2k3rXPzL5dW5AEvZFyl5ziE-6zzc50dAErl_U6VAWLs384uuCuKo1NO5hssegFbsIJDr6CxV3HfgJ8uvAQQt5BI6O4yya
+L1:a80f3874:mc4yla5Hu8xA6Aa9THmyt_E87r0EBr2AuvPfjd6UYIgKMUbcuphszX78MwR3YjszbgeHGUO-kJLkMuWG-IhMFQ
+L1:a80f3874:bI01yVT2FxLQ8zAbo4BWj_w1p45untH4o7147_6zUOniZUKUY6r7hPrU9oYe4MkDX5Ww-7WEcyycw-o69XG9jcUOQCswjFOUKcvuBMPX8BYx6FNJao3JOTgFa7_6v08
+L1:a80f3874:IoYx4U3ghLIeslpTCLu22-6ULRPRsAgKPEIFywqTpT2-iJBeIceJE9uwVYgCDmyB-YDflnKWkJQDnSsegwQcgUI6gi2R5cepwggyq-Cx3v-c30KIx9M
+L1:a80f3874:6RUiCWLHopZo9v73xxiHPUXPD2xq3vY49iL73-tWfKd6HG4VGQ0DKgkKf9iPBEZaZjVqBwqatFTsWRFgh9MPZJLtjCVEPIOOrjAl6oi2aF_T47Ft
+L1:a80f3874:QXC8AAc4pXAA7Dzmh4TFMTT8FPL-ssUvzTpaNrQ_Zv5KFBO456EHzeysVUo6jzBtRnWDsMfwyccnJ1mfMLPhHiM46DKPTKlA7EAz9QBneJpGvvg
+L1:a80f3874:GOlq8h1o0tdKlwtfBkbCd38ceug-87CVVe2U2c7fX5AMlhOTjjdaLwPqDG1SUf0JFYAunaob0AfXK6apuhdBmHZHCABKe_QZBBzGJ6xe5cijCmnRGg
+L1:a80f3874:VoaCYzvintNwC4mB3WK_xJGNqlALibCtcTD5lf9D7TKakao87ln-Qm93NzEEfPnVYI3MOLv-Phqq94s4lzbKG-YHSeAn0FX8iSRC_rjlkT4SuBTZDqwf
+L1:a80f3874:Dyk2nU9caa2AjFT333V0HTd7CrO90ZEiIQ7T7aPCLt3eNWTmv5172A3wZsLEDytbNNOB5BI9Zsetqyhs8xR_1QoxFPsgVTqHAo9e2035tHlmyA
+L1:a80f3874:bt2J4DpixswEqNOyYd6onowIgTjPzdtma1OTCWXnavHhrysWeiGJ2m8jApSuz514MX5TDZBg5GgO0ph1iuAedW3p9HBRPUYi0WnGw32Zlg
+L1:a80f3874:mhjp5uYU89wBjnKgue1bsatpjOBvK4akGfl8tXXuDzgx5GhK1IJbN1FnF1tkUvj0XgKZakD7gKDosUatxbvrRfuAkaOm7U9NwYjIPo82yYV66Ffw
+L1:a80f3874:z-DtVPROmJ2A2yfECTCztig5tSVXNZb1GeC4MXnIC8hgP7hf2KfIWsaWqgmvsRHl6oKGZYFIrX64Uk4A2DQa1ZHcuFiPdAuosz2jQSZk2UDAb7I
+L1:a80f3874:a8guX243aBvdb2_oe1_vP1vuXLQodTKso4mN50XxYbtCIVCM62CGD9S9bPcdGVpbxZCpXbw
+L1:a80f3874:YBM5XJr6g4SoRvHr5ROhiIi3z9VJqYAQR-me1SwbFTzg_ngZUX98bhqfX-Rng4ZNw4ABg-RK9GPD-uOEy_PZsnIUKD21iITV31hBQ6UqMRJ5Br3e
+L1:a80f3874:BT-CJna0tF7f800L1_DsW10sGJlP8psdN_E3oXeqa9pKjZWDdRq0Lc60TZ0H4XG9qErMaLZa2vCzSZuevdJhQAoBfhCxVMCFpHjmVxroBl87M6s6
+L1:a80f3874:Vd1XaTv8Cp4kPfyoArVUAPB89jtzm91imw_SVKCDcVSrG_DuNJMyZ1QgNYuOr-4HjhJrresKzCNPM6-9owaoIezmpRFPKJzoTfzdS9dTbkCNpdI
+L1:a80f3874:i7Iv3M64QQiV2Wumhpvpib0rigI3Y87kXnXAJFItanWEe0kSQIpzCNdVYVrz0Dsjo6YjCIrJNz5bpJK88lCM3GqFw7Ud_vPa39a3vWGjVQ
+L1:a80f3874:YxiVIi7ObjS8REnrfwDtlUvslJMQqzw-yLV2qXc_Nv4pGFLM-XTOkPPVlBbCqCAyGd9fpoYCtcfe2M3V_c0Mi2LJoVgL85bpbUBL2zsJUBm8wqVbcA
+L1:a80f3874:7s_GYD3mnY1Oy_t-Ym8hh9Y6CQwEvqDFGhTUAZOKuERm0Ygya78oT5hh5J2owGHXm9mteS24b7M5QvnSJFTe3klqYv8epxLL38lgLgF51Kg
+L1:a80f3874:doyKDZibExUlAKw4td_Q6oCkzKGtSBWENSlIji-wAS4ec1mV4oR_q_k9lXnrlC_xgCPPppp5iOBR8-UIx-o

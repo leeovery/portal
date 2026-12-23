@@ -1,21 +1,21 @@
-# Spawned windows dead-end on "Process exited. Press any key to close" when the session exits
-
-Observed after the multi-window spawn feature started working (post recent patch). When a multi-select burst opens several host-terminal windows and the user later exits the process running inside one of those sessions (e.g. quitting Claude), the spawned Ghostty window does not close cleanly or drop to a usable shell. Instead it detaches and dead-ends on tmux/terminal end-of-command text:
-
-```
-[detached (from session agentic-workflows-codify)]
-
-Process exited. Press any key to close the terminal.
-```
-
-Pressing any key then closes the window. It's an awkward dead-end rather than landing the user back at a prompt.
-
-The behaviour is specific to the *spawned* windows — the N−1 external windows opened by the burst. The trigger window (the one the user did the multi-selection from) does **not** show this; when its session exits, the user lands back at a normal shell prompt.
-
-The likely mechanism, from what we discussed: each spawned window runs `portal attach <session> --spawn-ack …` as the window's direct command, with no surrounding interactive shell. `portal attach` outside tmux `syscall.Exec`s into `tmux attach-session -A`, so the tmux client becomes the window's one-and-only process. When the session exits/detaches, the client returns, the window's command is finished, and the terminal has nothing left to fall back to — hence the "Process exited. Press any key to close." The trigger window avoids this because portal there was launched from an existing interactive login shell and `syscall.Exec`s over the child, so exiting attach returns control to the parent shell and its prompt.
-
-So the asymmetry is: trigger window has a parent shell to fall back to; spawned windows do not.
-
-Impact: cosmetic/UX rough edge rather than data loss, but it makes the spawned windows feel broken or half-finished on exit, and it's inconsistent with the trigger window's clean landing. Directions that came up (not decisions): give spawned windows something to fall back to (e.g. chain a shell after the attach command so exiting drops to a prompt like the trigger window), or configure the host terminal's post-command / wait-after-command behaviour.
-
-Relevant areas: `internal/spawn` (command composition — the `<os.Executable()> attach <session> --spawn-ack …` env-self-sufficient argv), `cmd/attach.go` / `AttachConnector` (the `syscall.Exec` handoff to `tmux attach-session -A`), and the Ghostty adapter (`OpenWindow`). Environment: macOS, Ghostty host terminal.
+L1:a80f3874:1AsSyoAfZiJ0NC6b8FC-mTeCpcCkwMjwbb1WLM9M1731tuCYSOrBfbFcdi1rAjT7gZWUCLZiHenzF1qWvF5lvLWaogck_FyCschmxlFarwIEIzMiLzHBOzrAci0Q0sZPBhII9lu8F-f0vuSK0A
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Bak1NZA6kMH18NBJ81SUfU_U6t3GtsIBkh77qmv7BuyVPL1MFSRy3V2xmw26ZnpUTTmPnVngB3eK6kRe5PP70ZH5CfFxo2BjGi3-EjBsNP0J2u8-9xwzlBCowciQixdESJxvZpcUe0FiusdUkKmlvvaReJDsw_TDSK40lP4yoxQCKZNAcYROJtdBUU8jpUtRNZhETZgFC9UoztPZTRk82GJabAMEsuIJp4Ia7AOpzWEAe_Jec7MEa4TjcICDvXCBADQ2RoccCtE2ufg1v0ZybDRtuhEcabBp94NtcXECV4RKxrB7yXiXpyj8fUxYFa4vWoTTEqxPjlFAt2InMx5J8VHqcJ_HoIMXmlPR11wr5uFaeZ_Msd8Zr08UvctnO8iG-k7vVB37ge5ROO204R0rK-IuNxrV0j0knDHP1mun24H9lVWSj-3mNkGM3InQtsCbvRKiRNHdcNkO5kQlYeFcr9_QVVcLrv2zIIL2xKoFwv9t9b7-KSmGr9gQh9waC1KgCHroGqSmGta2AZUEBDs6gSkuzcFHdDo
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:5romOkBG28KG3j1jw1gLb3NTaNO6wQSlx5Zv448qspaZlkediEY_Mfr6J_EjnoBmXk1ZM3qIqqMsGoDn96Yp3mpW
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3NyvI9yPDImRkV2vEOw1lnmSFMF-52roo3uSEYSSExK3ZaaXfzm4kWMXOmvIDLORbQgNocXIoeEjzTJfWm5NiLT-TuA
+L1:a80f3874:H60Ec3AWzSmgaq6GMEEOUDrxHg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Fh0KS72BFVzW37xyHg8wvx1V6nP0kSsHWdW7Jd_vrym1cRAGtHqgFwbgQhYsdkUZjdJc1N2sPDvfvUbblgatqwyiVcDIToZdRfpACuL_r0ZDkyy9ipOfKHwhBfq_leGgnZeY_qNosd-_jKw15HeYlcuc4DgEq1usj_V-gf8O7zw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:HO4dgGCmNyKjTVInEaOERL3cBORUGJ-pFDGwKBBJvy6KGsnNzKrpePfWaA24bzV-0SM50wXh0_GVBDhYawZ590VvNGTn6hIkjx9DiVg1dtOvI_ZzvLBAOsN4_l_8nA0ltC8HK8-lVJbrxgqWX0yDdhjwGfdWXwuIQ6ji6iLAW6W3Z8f5O1oi5Ti3tPwf2LsV47Y2EreRZHYerwFTGL8RD55iyynBYYtPrTnvQOP2iMSeH27vgwvCgkmEHH-efqLW8CHvQZM_24wvtNSY1VwzVH_9VoJw0F72eV4j4gXGCIhxSm9KiRxCtVY9JqJGWujIKW7TZKPzI1IK0_qlEGN4Jr4KIar7nfDHTvegx9viiXrpbkRczmtN
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Lnd3OM_58gJlUXkZv8wnzoB1eRJmDdIpK1H2sCw5LvhPkkmecKkABYIbxtuoVwJqlCnbQF4V13h3v9p-FuDxILEKf5t661HOQdtwF1EXwF3jGB07F2_KedzGiWO848Ja8qdA8fRUunaIG84vPZmddQGQBkO6c6tVw7HnsrScoDA8iPtJLos80j_HysGcSOw9Gev_t1_vDLPrcelrn-e9MPHC9cvpJBw3zaCyX9O-pT2lXHWy0xQQkem3CkuDui3RuQMlW-u1CiJ-Trp4OUK9vvGrvj7stFGBSjyvic5q4yJ3P5xl255gxGucHEUE-QLMsGlmRYrTS4_P6z3LIr0UCx6ZLHGKr8WJeVFz7ePB4TkwR_rWlgjhOcdF99bDXQvzmvw7JooM2KUNBMcNQ9moIaKgHKAutNGmuji5bqRtYOaPauZxDh-2AaB3xpTCAI8UhQeIezn4CMV2ZIRKslSpU1sms8UMV4mDCx-GhnuHMklq178UGC90js5FpA8rBSGjFFDQVuJ4Mngm2tO1wRuXmzZSANnrludY9v_JnoBp66GuyoBQiDKGGUNpxeN562WtzedhXrY8ssd32T4Z8kB3QsYYXMqjyKWP_AryF8KCP0NtntQx0yj4p-GCiDe_s8l3abZi9OAOkWg1hXh6VIvAq9fgSYdjITlplOLAdS474mJR5SGZMnzmkLqVUPuhkHfuhtw0kl8JOi7PdhU5q1-Gjzo9R-rWVcruvx0NoH9ewZgQ6NcEdSNQzt80xTpk-f00V4P7KglT_P_4BIfGWnUeDmFMfG9J51l30-hlYFs6puygz9p2BGhUkWL-pWd4WzQN2PloWJGAVyzl6RtqFwxzpk-9Xp3glthQ0IpH7zzz3D5IPqzZjDCpbKgTLKx_KvHLAhvilXLH_d2PHC3WWy4Cje05Ecz0ANup9Z2cadnJhFp5vw1o00cbGRPzNwz_3t_k8gr8x916yUm3hv4HjXvv6-cR9m7KcQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:DG6I8obo8QNa6yufzyunEXpxM2jFO1DvQljRK4dEH-cKQp4xzRSljNxP82RANVF5gl16FlJUQat9vvml5xcS0hJjWL6gNPRQfTuT0oMGy0DFFhHg5vPIcztDxlo5v1O0k0P4KNrEZRDkwO_QCwXh
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:A7rHnmNuQU2_YXfj0dZwXkgXkI-pnElD33UYb8RJBDwJWm2M0il18SQTyJiHyHfY6VIYBXS5dRG6Anootj7o_fLfe-zU1uD5VS_6w3yt6PFxDSNZtrd1BTgwqtoKzlTDD1TdA2xRGQ_DY0wseBpOmuL55bCAX7AxIjmO3Te03RiD1NC0vU-utAQ02TmZcrcvWY3ge1R39M0iPKUZHBdyVw_Pn_B_SPg2SJeXnpaMp5oiCEC7K1xmXwJVt7OV036hj49ETQZv03lXxYAY66eel8nTdO-ditG54_Ku-dt9PpHGACUmz0X5EDHe-65dThqOfEKdb9-4Oj0Xk6NEXKX7QxZWbPFdgCXJWWYcRiRMXe7Rxm1-2dYEl2AgcVV9XG7VYGaiISonKD6MGKgqHcWbIvPgEz9vKYfNTO4xTeiMoOanfwbvFE6fohPDyvg5IeFnqgZZrwRtwK1j_Q_7IlYuJhXZhrGbrYJylZMveUSS7TACv91kq8hR3-_X0gnMfNCF6840a1clEmC27U0OQeWp4MtkAQ8Gmsiw7EMz6esgL6M5eFYiCebICaVWGxgQYKYhZfNwyDDBThvw22NCbS_nyyLsb9hyBlEhfSkm-f1I3h__7Kz39Q
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6RQkS_wp2n7154tP_CviMm_Vc5fxjtRvQeVcpnEAn7zgV9_zpHUVowcShhE-ifYPaMgs_8CpNtK-EZfVWDw-VBpL9N-9LlCNubKfMXXmH7PHHUm3Q8kXQ5AI2p6Rl3BIFU12Ld-6Xs6EK8dUhj10Mc3DynCmfav_H5hJ4H9gVeBbfgyrMstflKtksFi3kEvior0lzZcniBKREXNIoYMdbOGDJ2zoIc1VYeYaLLdwhopBsXWYFP5-zCIwP4OBWKUaHvbH1u7inWq6zGWVql-Q4PRbpe6y-eLreMWrXopcz36-Xan6Lch3SEW-9gSROJRllac9SizwvMwG80VmVLLR7ULR5VMdcNfnVvAjpPDYnDNQjr3p-v416UNK1f1ruMYA9g1Ec0p6vtu-nybz3-x00v_Jdo8Zdo7O5UJO5uJp0qPap9eYxJIebOo3UjGDOg

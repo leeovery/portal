@@ -1,13 +1,13 @@
-# Split `cmd/state_commit_now_test.go` into per-task files
-
-The unit-test file is 1,273 lines and bundles tests for tasks 1-1 (happy path), 1-2 (`@portal-restoring` short-circuit + presume-set), and 1-3 (failure-path discipline) behind section banners. Navigation across the file relies on those banners; a future reader looking for a specific test set would benefit from physical separation.
-
-Suggested split:
-
-- `state_commit_now_test.go` — happy-path tests (zero/one/multi-pane sessions, PrevIndex passthrough, underscore filter, ENOENT/corrupt `sessions.json`, no-touch-on-success, no-`.bin`-writes, subcommand registration).
-- `state_commit_now_restoring_test.go` — `@portal-restoring` short-circuit + `IsRestoring`-presume-set behaviours.
-- `state_commit_now_failure_test.go` — failure-path discipline (capture/commit errors, touch-also-fails, no-panic, sentinel identity).
-
-Pure structural refactor — no logic or assertion changes. Care needed around shared fixtures (`commitNowFixture`, `installCommitNowDeps`, `fakeCaptureClient`) — keep them in the happy-path file and let the siblings import via package-level visibility (same `package cmd`).
-
-Source: review of killed-session-resurrects-within-tick-window/killed-session-resurrects-within-tick-window
+L1:a80f3874:x_mMQS97f3R0KvgSs-PMUyrX3nNLPJRAjA82Lvk60SqjjZ5Vm7ORVAPyR2x3DCm_Gcj4ky-s3aZAB_p1k95fD-uO0UVl-wy7n44
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:WVisskawJ9SzmJcHAPt9gkvSlR-QDHI_srDXsJ-syYvJNZB5Wr-5RLiOJEJCA1P-qF28ZqL1rfS_fEVX7bBVaDgptn25P8B5Yh06SDSJgx9ttCX-m73saeK7Z86_r6HESZclTFSjWSQoAfGuXH-11WJhHNpOrAu1rJZ4Gnmfl5ncMALfYAtyqvnn9H3KrCh6r7LZ1FOmyfM3GnSIAQQ9uvoNSiz1YMSocK_6taz2qQj-WEw_uvY0gZT2E0AXIOzb4iORz4wKq8Xm4cLFL23BVo6n5otVi9MbeV5_5RWPgTGlQFuuXfaxY9ULk_WkNRotan8EX2xTW8Xd0XSZAeAJ-HdqtgCGwbrf-k-bxVDYVnk7tvwBqWIAaJMIOFGfLR2_4hXCmNVw68ROdUmERxvuQ6emBmTeuRkX48HpqI-LfiwmL4DfZY8H0nHAWwIhJWRXQkPhJ048kVnNBgVf
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3XUFdD1rqYYbttHP-wtnZ6owXDw75CfGMcappnDarC0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Xpig86sEoJOK6SiKl1jcE61dgxjkhXufC4gz-zK9NSOfRl9lLweOB__NEk3RD-27OFIsUD27XnL5zzJNMooTZXF12KEiXWVDIES5Nz2mo563wo3vPqC2JamfXikegTzwoypDXeXWbbND_iNJmm5Hs76peC8dtWMXoHYvNZoNQozdFBcBAVN5qDUV3tYWJAsnoHm4P2gy8l7fsSTk8t9ofyWGPDUiKysb6ir5zKCPM0zxD5wMHmtIx0yH2Q2arjjAVteummPyUaMgB8JtH13JaA29blJdpc5bVYv-m84g0ZDPO7cKwowyZWxMog
+L1:a80f3874:_vXxmpeiwbBuZe-lPz2X5TaJCInBlCHF5PFlsksdCe5EsEI-NQO9P5nhDKPdSoZ1am4DAprMH5ZijwkrEaK5Xfg0xCAweJGIuqpZo-hjZV78gmB5Bf6YgBwN-l1m2SnUQPeA8XfYcmO1copuZ6RpSO0BDPs3HKPEzyBQeSIgne2rpw8M
+L1:a80f3874:TNei7juLrAHNOnmQBTA8gyJGchalIqaa66Sz1X4z3H2VV1laa2FVYcLHEYmv5oiNdv-JoFNcABU7z5jnDwNUQy9T7gUSMrAEDBtMywqqaYuSs2kHSmp4SPFG6FRMz-OLM6MQJFLDIpL3pDA8L5OQYFxm0w0nCf84DjM_NLbdCEEKk9Qdsj1AqcCevwmzPZHmjHgzYYKd8Ow
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Rxlp1mK3aINb-fzcVlWSIBbWH-RuaABAkYSZNN-E6Yf-Esk6FFqoAAmaeYbzF_Q3WV_DPsKFYCFp6Y60bPCslFenZ1gLjJ211ovGtIa17BCpEqsManeSnfxg7iMhJVEn3a-3UFo8VRKy_kSHBpH0tLr42GIsly-SH8DjMl1gfGGfmt3BxpUBMpUHE9cGBQuyGlvW3ilXxesOK9VV1jMfcHyRDFMXlHlsLBBPpiOIJCpaN_FA9qoiJ9N4hZk1aeLLPolOeV_XM6M3XAWvAPWMuJE5UjtHmuY9NGKBLJcDP5-sz1Q1kvUSNKYIs4rzdUGucouoDFpHShSNoLQDxEswb-vvUFw0tBVunqerh9DAQ7-RaRwOwHU7Ln1SvpVj00H0tMADTA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:d0hFZ78WkvKFwxJszJM-fcNNrwIrbchTCrsCKFpUhKCuSmYdwb8B8GXTQRD115S8xUoAGXwq3WvTy9Q3eTwl9j21Nzj-TdHbrElyyh9pCP4XWL96hfjIBqMx5stZzmCvtCuHUBNKvqL6iXxEsNlNdShy-_TSQpWcdXsr

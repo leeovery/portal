@@ -1,73 +1,73 @@
-### herdr prior art — detection layers, state model, agent-shaped API
-*From: ad-hoc herdr research (outside workflow) · external · 2026-07-15*
-
-herdr (herdr.dev, github.com/ogulcancelik/herdr) is a Rust agent-multiplexer — a
-tmux *replacement* with its own PTY layer and a daemon/client split; ~15k GitHub
-stars in ~105 days, solo developer, pre-1.0. Researched 2026-07-15 as prior art
-for this epic: it is the closest existing implementation of the agent-state
-spine this topic is designing, and several of its choices independently
-validate or usefully challenge the discovery seed.
-
-**State model.** herdr tracks four semantic states per pane: `working`,
-`blocked`, `done`, `idle`. Near-identical to our planned Working / Waiting /
-Idle / Unknown. The one divergence: herdr has `done` (task finished) where we
-have `Unknown`. Worth testing whether `done` earns a place in our model — after
-Waiting it is the state users most want notified — and whether `Unknown` is
-better framed as a capture-quality signal (detection couldn't classify) than a
-peer state.
-
-**Two-layer detection** (feeds *Event capture & hook→state mapping* and the
-"how do non-Claude agents signal state" open thread). Layer 1 is zero-config:
-process-name matching plus terminal-output heuristics — launch any of 14+
-supported agents in a pane and herdr picks it up with no setup. Layer 2 is
-opt-in per-agent integrations (`herdr integration install claude`) that use the
-agent's own hook system (e.g. Claude Code SessionStart / tool-approval hooks)
-to report state precisely — granular "waiting for tool approval" vs the
-heuristic tier's generic "working". The layering matters for us: our discovery
-seed assumes hook-reporting agents via adapters; herdr shows a heuristic
-fallback tier is viable and gives day-one coverage for agents with no adapter
-yet (tmux gives us `pane_current_command` + `capture-pane` for the same trick).
-Hooks remain the precision tier, exactly as we planned.
-
-**IPC transport** (feeds *Hook-to-daemon IPC transport*). herdr's control
-channel is newline-delimited JSON over a unix domain socket
-(`~/.config/herdr/herdr.sock`, per-named-session sockets under
-`sessions/<name>/`, `HERDR_SOCKET_PATH` override; named pipe on Windows).
-Request/response with correlation ids
-(`{"id":"req_1","method":"pane.current","params":{…}}`), typed error objects
-(`code` + `message`), protocol versioning, tolerant of unknown response fields.
-Directly reusable prior art for our hook→daemon unix-socket design.
-
-**Correlation** (feeds *Pane / session correlation*). herdr owns its panes so
-correlation is native, but its API still has agents self-identify via a
-`caller_pane_id` param, and lets an agent register its own native session
-reference (`pane.report_agent_session`). Our `$TMUX_PANE` plan is the
-tmux-native equivalent — no contradiction, but note the self-report posture:
-the agent tells the daemon who it is rather than the daemon inferring
-everything.
-
-**Agent-shaped consumer contract** (feeds *Consumer read contract* and *Agent
-store & persistence*). The biggest genuinely-new angle: herdr's API treats
-agents as *consumers and orchestrators* of state, not just subjects of it.
-Verbs: `pane.report_agent` (self-report state), `pane.report_metadata`,
-`pane.read`, `pane.send_text` / `pane.send_keys`, `pane.wait_for_output`
-(block until output matches), `agent.wait_for_status`, `events.subscribe`
-(push on agent-status change and lifecycle events). Agents spawn panes, read
-each other's output, and wait on each other — multi-agent orchestration
-through the multiplexer itself. Our seed frames consumers as picker /
-status-line / notifications / mobile; herdr suggests a fifth consumer class:
-the agents themselves. The read contract should decide deliberately whether it
-is human-surface-only or agent-consumable, even if the agent-consumer surface
-is deferred.
-
-**Strategic footnote worth keeping.** herdr has no reboot resurrection (their
-admitted gap — no tmux-resurrect equivalent) and re-implements terminal
-emulation with reported rendering-perf issues at many panes. This validates
-Portal's wrap-tmux position: we keep resurrection and tmux's battle-tested
-core for free while adding the state spine herdr had to build a whole
-multiplexer to get. Also explicit in their docs: no sandboxing — agents run
-with user permissions. Same posture as us, but worth stating as a non-goal.
-
-Sources: herdr.dev · herdr.dev/compare · herdr.dev/docs/socket-api ·
-github.com/ogulcancelik/herdr · bitdoze.com/herdr-agent-multiplexer (review
-with detection-mechanism detail).
+L1:a80f3874:OTIy_NOSQiL7nxOf67nSqu0l5Jg3clbC3ff6hyWppZuZZXAT5i28XFGfMZizlcSbFi1kRBy5rwQMBlGHu0CDqIm2ckgAZfRc0_0rmAPW__xDjSHNHQsm
+L1:a80f3874:pXt-tfNfytGwLjHAxFgD2khfVx4sl_UxO9CpcfxN_6lnB5grpA663Tz59XNXTuKmKAE0BUvHEcvPMSiticKBbnh6Xpb9TmIUm6A7YkRbE2oP3I-iLhlSbLtF
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:dRSQXIhWpBv8ca0IlQVmVZo4EBfJ3LX-XcRAlURXnUsJHGOlwQS5SQrd3a8qRJM5zrQh7vxiW7q3rFxC7ZBq-zMSmbrJTYIR2vKQBLDpp1okOwB4QXArZ0pyLXWcEclsKVc
+L1:a80f3874:zQ-lWu1dWifMCXp8MvbOz8H82MqIkEx3a-TMcExzfCF8kYFdLDSTuP2QkNkzZoLHkWQdMlHsSHcNauRpmZPcismgoHJV1FoL-l-rTc-Ql_Wia1U9398a4bFhcWIXR8yh
+L1:a80f3874:lI5ADpfcAdI9LFc4NNFSjkbSEaBWbhJ_4-n7lKrZraN0PaXKl5aJktH6Gzmc5LWBDHzaYiKvT9IftXQxtcgyODQSs2FwbS4TtINDsHpJ8yQ8NbV6IfquKMrd5z0Fxuw
+L1:a80f3874:IS0--cHzLx_kitQ0o-mF-NPmzR_30URkGY7HSZXNbAvOLYx7ltqKOwJVf3PbGZ9pLemPBc9m2RJp92_0aRdK4n6_lGjfGHtGzFFQScHfmdJHCVqM_hsCYszT-g
+L1:a80f3874:YqaGab8rzvgZpjNigHPdfZmrl80AcXDW_ni8B8yjjDIQCnbtvEtr9I_H84kYypwYuwlB0TKMZTaZQXhbU2iteLaNmNH6rKt7_CBZ2uvda3pwZUhGJ6oG
+L1:a80f3874:fQ63h_F9wgT7KmUH_TA91Mko2Hp_aDtRvmc9qhHk_qMUm4QQKzupkl0ovO24Ez_0zS69W8r6eX5bjAb56QVMmEf7
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VYBHKPlFTR_xAXtLsE7gDkrdjn3hA6IV2I8YzYT3BoaorSVuODrtkDuvgxeJ8A-9coAaQLPXoTv90dC8uTlyScih3q0Ynx1KbBp8-R0Y92PnCP8yX50k
+L1:a80f3874:NQ3IwoZp4lRAmhVk3EmIiDuwf_iOlwW1oIILy6x1LCtF91wlU9r5HAv8E1Anom1-q1wQWldc84CWmgpyYyPvfKUBUn9dfN5eyS8MoreVs5pWZ4tx0hzh3d7xqAw
+L1:a80f3874:Ii3Dr4Byuc5qyapkrXDybLqh3KS4ZqX5gYOvBrrEh_Z4O2KKXmvrvC7ymxUbabBolfT-vaz3gNTLM3KQ85_gjCWSct_RxyKOMmqErP8StqnnRRRoFElBm5isGPdN
+L1:a80f3874:8F8iwO4iSD2nNNKFayNLuCVFNZTy8EMOVyZi9qf0IH179HpS6aujuhOgVbzlaU6pej92s3ALo7vUitB_DlW3Di2OcNzL5UzLp8VhVVzam-TeGbrLDsGKN5VfubysR2RbPw
+L1:a80f3874:3GWBagl2YroRY5cHKc8HMj0yUT7NYqchK3MzYI5PTiOjkhrZE9Hu5dgfdnALgVo_-hr2T7pH5UOy81IfcNHA7ZwWNjn4WXJR9_TW8vUgfl6ZGTdWLKlahlm-yb_t
+L1:a80f3874:p9iFSx3JObB7DCFTvDPAUxus50oJRTx2YL4-Wn7pYCJNa8CYYk2DqdYypTZ55KhMQvEhDKwZdzBY33k9enpAG3kqmVLnSnHusD-ZceJRf7QCT7WzMm1-5DkYCzgczg
+L1:a80f3874:m-0ACKZ0f1eO_l6mRnPf0FxF1Q6MPhSbolZ6
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:wOwH1FSHMWboDa56UnMcQH0_lQmAGZwt1C6L9L8j0EBGFPDCTFagMhD5JWsMgLlC8kn0_sCcHX-GyTlCSQ3JHueV3RW2ZFI8IG975DlWzZZtQ_5mGC4xC_lEhpui
+L1:a80f3874:7NlXp2zBQ8BbNcfv2_Npq4md1x0jsQQtwJXp74b6IJaeiaNMzZ4Ar_STrHTems92g8xZYQ0JVaVT-xH25h-tzjLcJcQaQ8DJ8Ux7u2eAHXUGABSrhpatB9sVGAYw
+L1:a80f3874:64jfoQunFZ6bVEsnh-S04I7V5E6-2eGR-P6tytvxF9XAsrYrl5FtNCfDs1CCfK4WV4ALFlg4TYiGiVO0S03EhQ25G6ez8UpPqtkOkyZCsZ_gcrF5eMYOP_qC7g
+L1:a80f3874:3AQ-2GdCEUnbsnktrjBgN19pnZ5eqkpwuM5U-in-7HY0QM0ShKSQOM3lqMxWhPeVMeTaOumVixM_E045t2ll5XcE3Wa2frXQ4a4Kjt9fgzPdDu1mGDG9zrhG
+L1:a80f3874:jM8FUEothv1agMIuqEDxLrpR9A72lddHGdZQFOBnQ8SQ-d0fAfqH6SeYdPj_LjA2xiVGUzSxb_xQyB8WLfOnw5XXSgnTzYi5PwtUpVlflj0Gm7wkDcoPDhhJ00WCi9o
+L1:a80f3874:GOEo7m8M5LbhCuixuSnFKa6ytfcRySPiZzi2StLloVmh_fCFdJVouX9OqEz7OSupCMRGk8SZDSQtIdtT9CA3tUgD8vVri-CsBN2YFxJai6PFDxR02AH0fQSuTf3w
+L1:a80f3874:TxImLTq8-MxVsI18Gzyf4Z5AzvUDEmCaQg24IUuG6Te0y56hDk-1c-JIP3agma5I6hTqvbAV6j-E2DWRlBr9K7ElWeyzbxtkyOK916rrZ7orGKxnDvdukvk
+L1:a80f3874:AdPEnXBWSH51xZvxCScQdC3rRAX51bllG62y3y9j04T3LnA61-Ex2UDD_giuQjbhSC9Lr164SnVyZXttf1zG7OO8M6qu8Fb7gBIgdy8972S0mXCxtPfI-DCfWDmK_g
+L1:a80f3874:5AamVjWgqZCfxuTFl1InbaH5bfmyoW2oOsgDKA9Sms9hOJnDIxdfee_eGkf2fuySCp_6oWpMkepMGwv7HYjHwbnGcu55y1nvlaKVwyAhpuEm_44kNZEHoA
+L1:a80f3874:3SdJFmMjU6YsFttztXcHzvABIKnPp5PJAJUJyL_7bioGHLFQgMTy0O30qg-7b5JEvDbLT_lSow4dIj0TF7aRZDGhvrHvAh5wyf66cwpClDi1W1w645bM9Q6fprNH
+L1:a80f3874:Hi3y5tp-4XKx9kZwSffMXfOjAbyoFUQD6vjn4yc_5VHDEgur4Th7eF_19ORZ1dxrdRyO03LS447Lc7QLJGB4X0_yFv5-Kp5ApWLnCzITqvOdTXmMazIOofNDLrbgc1E
+L1:a80f3874:1FWCCPYtEnhRwiLahVNdsIJH3x954Aek0oM5vljD0howRgDpH7i9iHQZVk5ZvlzX6_sBkklhKqh4N4QONwpoAHEP0xlUnR0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:NYEuXT7Bt6QwZy_mCdBmHEu6gxGQB-P9pllLBUJPfwV_B_hhIXp59g2jnAIM4eqzlOBt6yXIFpDg8awgAHmMXDz_Z7jjk6o0qZBEjGME57SrEiT-ZN1iS5Q
+L1:a80f3874:03P35LTIk4jGFWfjHmcjQ77OPs7mT43y7k915S-Pi0Q6BRy9v4VDjy-xwLq92Fzn5x6kkpIRjA7yNWEMUmau0VFf_NayhC1kX1Rv
+L1:a80f3874:M7K0U3w_nbynXMnECHNH2KsUf-Dx1hpmix-58qigA0uOHti_iXxIm5G4ZLDIUdxGddfWoL_OE7hiRh4u9FdPiqy2njFrHvAKdHbEEbqp
+L1:a80f3874:lgEN9oktL7HZYUGx_ZMD5B6MfMboCc1Y6bsORwpS7bnBbTEVguKkvxaNjKdspF8ulqb7khXYSe952jKgc8HyzwAPmZtCUYdnfAq1pZf8JX3M-lbGWA5gHYQ
+L1:a80f3874:yKCRHMf5EZ-QG4mROD26gGJgrihlKcI0m3VBFRK6s8YCiZHHLejYdkWp2QMKQB74Q0gHWDc
+L1:a80f3874:h5R0ocrgDQE-6Zn3EY0NCJlGdPP4mdZ2etprkMpi0XQQJ3MY27vsooYoeuP7TMdAv8J6b6cuG2OG4ceeCvP2lBwCTYfihfbFgw9Err2v6wPowkE0oZpgS3mrWKvXTw
+L1:a80f3874:WGwEgzVtTM99uJyisT1d2XPMTOQCntgqogNlzHWT2ZEVOb4HGKArmgcB1pfJMJxW5iyDaetM0bobp2CtAJ2BRueklKYCu_Wu1iMbY_M0K_zgcNUu54Gk4dNAYyqt3Ag
+L1:a80f3874:H3XrYHPPpuZaadM6sFRWwfx4um2ynDzwC20B9v-E8ZqeGJt8FDO572jtcVNpgg8gP8JrPYP4IufwJO7e75f09aPp4t4LYerpvkINsRwSjdTP7lBqDA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:gu4M-TlieHXP_JCEeFdS9H_T8Hum51NimHzu5_oYzwxl4LYRPt643F8Vhcb8CcD1KNtZ1Zg6Y1b55xujMiOaS8rea2os9IkCL3if2psKYfIGd1RZzxXZT3LT_Sef
+L1:a80f3874:QPvuiDNSOp5taVBMgWo3bTYnzwyRFKdwm1lZPHhbk9_5n0dcJb6eQepzmApqs_gIi684BapOMMQ7M6KQzhouwGSKMKR7loIAg15zywjwzrD0I2-4BaMX
+L1:a80f3874:zIWXqDffOnu_d-nScoIZYeLZeVNOH5nkXilTv9hU0lIRfeX7TevHcp6ds8w-Nrjd0le7auC7RaxRipWUFJwmBKVx00Do_Wpf5FgTTVul2Z38TngCjbVJG5Q
+L1:a80f3874:ti4WzIhzEN9oeBuG9QYItKf6bsmo0uFlWDu4gwbkZkc2fHfENKdv0YrWp97il6XVcm61j8Iiurrz6KS2v4zjh6uTT34bmUvml17Hl6_RDQgArNnhdg
+L1:a80f3874:UqBmf1tXIGAehhJFULSeQ1R3YbFo_06-7os4famwS7Tl2hoGbMVt95Qdkix4QDM8uqdXMXTYDuOwUDbe3wk1CVxIIk0I-w-93bLzAa8ADp7YskknfDNsMSg4lL6N0g
+L1:a80f3874:Il6hmTTQo-Gu2oLgusUecntQVOIkVjOS52lfqGC4AxfUuYH96ka4e_UmR3clj6nq_OFpbogAaGvQbUqQalgX_P1WhGSvP7dGNPeqydm4_c7vJbcqwA
+L1:a80f3874:nBkgaq6QhslMFTn8KZ-tYivPOYJ7csBO2wig
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:tIea6M-4xPjtWinFfS8ME0OXEA9zn2DSWd93kWNOTgqc8frUE9xxlqW7Zd5AkIHvqG_h7VxtaXy_5aF02WAcXMoSsiGyvsvnavz0_SsRbZAQ3hftoCqOpwI6SxhB
+L1:a80f3874:Z6uHx6qFu93tLMbjj_sB7ZtNskCc8vjVFiFi5crjPvLnear6KQY5TcgodKYTL9HQuMSXlKWNe9hJnKhS0S87f4ELnT1aTfPBwHEri8HzFZkH7dYfTN0G325J
+L1:a80f3874:A_8YqenJ3aldYNc2YQ5BKugZa_SqwwlL34Xa56gH3FJdJ_B-HuTomPNJp41GRRmuwRZTf5Q-xzFtOB8s3cBP0P1ziMu4mR6ukjeMZhplNIs8hghJTSciaTsU
+L1:a80f3874:Ld-xSHm1lMG9l1HOzSR_751WeJ_5WrtNO08X-twBqdOuMYE6vCZXyuTDAMSKIs6Se0wjmW_8pL8VOZMs1AD-qtz_bmoetlt-wqWo4XW5xy2sZ1MsAKFn
+L1:a80f3874:AXQDYWAorxOQU8FDFfammzFzXv5w41yUghUm3Z_NQFKRPZDcZXikglZMvs14iqo2ctu5i2crIpRs7aMLyajf-RkRFhgFUYMsYOBzs8P6tVwFMeu5EfW_LQ
+L1:a80f3874:mIYMwotblfz9VqlCb14HbHAvFnerN5eiOiUXHeV7yG100XKZnGSjDNOQhmsFfTBQZ0eakopN70l7kIdUCZBWGJGMLRvpabo-SuxLk78Al35VdJtJnSEIwuM
+L1:a80f3874:jBHWI3Uw8izGtcI4pGEELmnGdr4ftKUra6lYVulcEG75Hsavd4U4EL-4uYUBNn3huIj2TPGu9AZep9njATV90QDm79c1B-M2ybpU3aRWIQ-DHdwEBAsCSlC-tsY
+L1:a80f3874:kaEyVgBQmJczj-WKPy_NF4UuV5FdHX3wMBPTQPnnTxbxX7H7THlIRpYN0R-Fe5k9DHVq2Mc-7VwayJA8KZHHl0lUGlZwfBRQFIY0ji3UsB_ZEgb4GveYW0w
+L1:a80f3874:ADNFDLiefT7ckxDfaNd2tg4Lxjli2-KyD_AYCvMvSWEfEKcuQbzudVsiT4-C7MC_D8ccdF5kOj6n6ff-3rzExKvSYoh6zJDZ8CIq1SFbTagt_NhGhg
+L1:a80f3874:qggflhX8I5AqWycz1Cb-9G71Q6gEHp2JudfEXPz2Ikn2zXUKKeMhbKNMSPu3Ucxnbm8d1hpF01QIDr54KmyNuReHjiz1nG4-4w9ZSzWXQF0Q-N_uB6tN9sUn8yY
+L1:a80f3874:CwgjgL2CI9ZnNkJrqndxNkmKH_y_zA6GVwNrtMuTPI1sEz55DNXu9Ovm5hldu0ix-VcfE5-O_IMZoXyT1BmSYsZFhuvnhsBBggdhpnwtByu0yBgCMIJzBir4hg8Y6A
+L1:a80f3874:MHqzzsNRWC8pONvTUNmZqc1-kbzkPLq5WNlL5zBcvU6GeujbM42MVg3BRrmDRnt4_g6yl39pfaqzPImAJ8UMSE5qKcdLk_dF_rG6EXKgaJ0x4i0SCeWfARQjPuvD
+L1:a80f3874:UZizrM9M6ke7CM3-D1Sf6PGDqgmGdIoYsw0H6g
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:suDV9MRZP910RcQWB6CoYZkVWygBpbDrMpd3m0OEnwF2IS-QJvcrRJGPMt_d71bd1VZWWVFPdwmwtsUWVtzeMxLF1Js7z_F2kMqoKWB-b0L8wP0EyE8xhucZGODc
+L1:a80f3874:f_54EJqD9zjfoAzQooVW8uDZkcZmnJ5YlewDwW8jgT89DOrBfKEdzyt71Pf_wSTzXsTAGk5xJ7tdwvNM1ndmpkmS65u9T-5vjvL5MZWbPHGrbBryYvK292M
+L1:a80f3874:rpFzIj0w0Q4v_4V5PjnFtX18Mz1kqWPfVvDtJ9bl-b9EBrgQ0AwY6yrmpeNM_3w_5nIoydnCBOkOWD_jDj1GaANmzGdEodXXeRmPDoPOgqaLlsHUDXRxZuxJyw
+L1:a80f3874:xN7SlCU3ao_U3T1ecPFSHdNgGEsOpAR77wO6pRYo7_7ZfSMUoJB2dEDvgetJY40o641PcGCW5bMAb60xke6QBJpy57HQidh4zViiSR8V50hUrCJpJCTY8fgg
+L1:a80f3874:yWXqg6I1LnxXx9RRvr5La8vk2nGNYuSBNmbwJnFn7IlRl563tYkP2gjHbaIL93-Ujt7lYehK2rCVtf1-0yCBUkhp9imEfAspm_Y_Orr602-CBuqwKw
+L1:a80f3874:32-6G16PmTqr3EGoV_Nmzvvw8tY0SmumHZm09nDbWmCjbQiGoRTDLCDvsseNHsucVNlBbtuEC0E58uNWbo7VHKJIURVSfqNllkKSRS9igFf3Z8RyWt8AWeet354R
+L1:a80f3874:qXIcpkKtfax5MiAoKawGRd_w9sih066wx2rabLUTBgAN9CCTcJmjnLm5JxKYxNOlipQ93rSbW9v2Fnz1SWZqM4oy-NCrdnJu_2SCizTUM-HeZt72JpCvF-06Pw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:p6WO6QcvJGcZJSoM9IRBS15oCwwZ43fqmy9p_q95x0iz4-2Zyc-bm2oaMnsAciicP7noq7w4cfsiOz3CH1O6t93huFv0Q4T3yd9UUxJ7cR_gZv3C1vnV
+L1:a80f3874:9p3_PfIMTgtXUOusrG5y6GKtUX8mEfu5RX7ujcTetBtK7rMgppUSdEdMesXFYKHSyFXe65rpEe_WmkibjhARe8dML_VIL_Rf_R5o_aCom5EpDrLONZkzyKOyIJQ
+L1:a80f3874:42_Qyyd591yxr_uu0MiAhs9DrE6DvsY_TixGxuawAMLDH7gw3xw40RYcgCQHRjMxgg

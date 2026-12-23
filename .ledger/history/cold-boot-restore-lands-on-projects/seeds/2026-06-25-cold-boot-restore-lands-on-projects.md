@@ -1,23 +1,23 @@
-# Cold-boot restore lands on the Projects page, not Sessions
-
-After a **cold** start (no tmux server yet) through the TUI picker, the concurrent bootstrap restores the saved sessions and the loading screen reports `Restoring sessions N/N` correctly — but when the picker appears it opens on the **Projects** page rather than **Sessions**, despite N sessions having just been restored. The user has to press `x` to get to the sessions they just restored.
-
-The **warm** path (tmux server already running) opens on Sessions as expected, so this is specific to the cold concurrent-bootstrap path.
-
-## Observed
-Reproduced repeatably in the demo harness (`demo/`, a sandboxed Linux container with a baked restore seed of 12 sessions):
-
-1. Cold container, no tmux server, `sessions.json` + scrollback present.
-2. `portal open` (the TUI picker) → loading screen shows `✓ Restoring sessions 12/12 · ✓ Replaying scrollback · ✓ Running resume commands`.
-3. Picker opens on **Projects** (10 projects), footer `x sessions`.
-4. Press `x` → **Sessions** page lists all 12 restored sessions (correct names, scrollback intact).
-
-So the restore itself is fully correct — only the **initial page selection** is wrong.
-
-## Hypothesis (to verify, not asserted)
-The Loading → page transition likely chooses Sessions-vs-Projects from a session count captured *before* the restored sessions are visible to `ListSessions` (an ordering/race between restore completion on the `BootstrapCompleteMsg` path and the "no sessions yet → fall back to Projects" landing rule). Worth checking the cold-path landing decision in `internal/tui/model.go` (the `BootstrapCompleteMsg` handler / first non-loading page selection) against the warm path, which sees sessions at init and lands on Sessions.
-
-## Impact
-Minor UX: after a reboot/cold-boot you land on Projects instead of the sessions you just resurrected — mildly surprising and costs an extra keypress. Not a data/correctness issue (sessions and scrollback restore fine).
-
-Source: observed while building the cold-boot resurrection demo (`demo/portal-cold.tape`) for spectrum-tui-design, 2026-06-25.
+L1:a80f3874:UfyEsOa08dnFQJM5u0ZiucNs1td_bHtFU37mN6ALHe2NB-kKvwF-O-zKAkF-BjffkxLgRUM1TnC-48n99S2RMXZKdA2qmElHegywEQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YJNLTNH2G7dXqVEzbXjXzFCj-FXgVU1zjQAQJB4Q_WiD-nIYFns4yLsCQX4_4wjRalfm48HP5ijiHeFuX983qC-jGyZQ2S64FLIcnx0q1oNDU6dufy0U5-mg6Ln1zyxWASoCUhIiaIQKZNHFDBwe7EVh8bS990UDVFTFwLZ14ffqIwhkvXcqQ2A-HDoarmr_-JvNWGLcXFY51mJtb3WHpFqWNQCNIdNCpbjpDr-E2J27FSbt5J8cNVWxHrfB1gNW20SA7kUM3ZVr6bPzGNzedszWOoyJDean6lwYkyjyqyELz1trfnli7UvlZ7yDpNA4gok59FcpWyeWsZk12pvXuO-GckbLmDlBNlkEXU1zdMsulZHcJjkfEnbXiJAF9vmefTV7FS3v5t9WzECwGW_uFv50YptJHwMLY6OflHCt61eDpBEvmN554JCi7UsRe7LxURUtXIAtm348roMIYgi-qaG95YZ8Run4-vO4rKxRCuyLDtZ6Z3slkR6grkMQfqPZKAehmCo2hNNcmu4zdXmd3p2Z-Rk3hSQ8Hg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Twbhkkfs8plqqAwQYQAu8eeUcCjj_j8gCE7P1FKs3CRk8UkVZSPJWY8CofTXtqt9PmqNZ8fMcCvXiliQGNNKaan4bUFt8CCp8TXYVunEtWI3HnNgE1LTfi4QC4emL8faxQsaN2KlEY26_JWTtlx6Sg_Em7SsLVFYm8FQ6FNPl2sdNL2JijiVKR1c7BNVn_NMpLwUsJbaKQ_4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:h1kSAHd9S8yujY0EQqvDOAUxZq8LrPSiQQQR
+L1:a80f3874:0RFKsZAXJPc8lbko9ExfSpPpdmLNFAz-kH2DkQNnPhpTLqWJl8_QHON6T_x9SnCP_17D02F7NjoMOmn9211iT62kZO4wZEsXYPiPxYbj2ok-y8ZbG9gfbDGhdqEpKEJJ18qQCAygcgbNVO0yNYIsy8hCyuEAh_rd0BKERy9Gf8iCwTfTVNEzZBf2
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Uf_qCkjNo1z87L4UUMzPyrsHxRY5_d0FeVVjgXR54Aw9eZW4m9hJOlw278-PtQEyho2tLOFs3OPUOT1v8mCzaIbmxpQFDBo0aa0MKj23Z3cvGc7pxKU8PA
+L1:a80f3874:wSFUV-e3eaAsOrxo_S0dxEH3jOmZ6Gm1ub0HSMxOJheHonbm9qdJ6fo7nbsMZ7DQHq1a0rKHIoypa4OD3ce3dfpgkF2oYA0_daPOmj9Ho7Ofy233BNoaWzZ5eFW1LSI7f4oeS3Yh6mOxG9ehHCE4Ya6rnubdhp4ehYHWSjCN0qRVzXXGR-aRW2Ty2wGKYPvi8qC5kXhEYqgoWU_qnPQ7V1kgo8dD
+L1:a80f3874:4-XEOrcle6FRgK3LIzQKlvwIG_AEtsFPtAaMpSCTk2h9Qj8yxxx5BwatX6NpM1onjSNSF_ItiaI54xyvsWEYHatFhpfh0vLfNSxvXQ0OFDi0L9M
+L1:a80f3874:wvpCXZbaJWB-THUwfoodhi03uvMmY9uDGT7dT6yqzjra38n7DA1ty6qiXAuNUoT6i67J8qi8VM3p8120eyleGkzAshAtDCztNF5xPNAuERJAMgZoy3eC2C7zTeM86NKn-_nH-jJTvKwjbXO9S3EnfJ1a3evm
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:lCobOKJ2rCsWOvFZPF1trW_CeMetDiGt60TgutRoFjt5tNJHIh4oIt5jxSTLxQsFFBuwICnZUkDYNy39RLQbMMrOsP_05r1dVcfR4Q0k3fnnYLn9VfYVxn-1baOiuOIvac0kzJqvDS0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:zlSViFK5WoXPzLHuWUKTQWl9kS0t7YUty41isbyC8yy82oVyk7OdpmrdyVCFiW1jC-1oxGpWvQ
+L1:a80f3874:j8xwn3IzBoDxBGr45zL8grHlpDk6fvEbueJ_NvZo1GWTgUhJ_Pq7B1zBkqoiJB3iJYc3dnqCavdD-Eza9g1RCLB-7AJTL8F9wzNEnaIrLch2uyNK9XbcobIZJTpUxl7bVg5p6xxOfwvj3LzcnlQs0fA7I5xKReifPxJqmhDNJRZojONq7N0AOY1E0m0uix8bUP3wkdSAGcYqYCFvLRI-f2oYJBafmwweVAtBjNuDuSovbMBvXwx3yBmfs0297n5mFfYiSP9-JSrj1NNxUrReOA9VRdh_f0Z3N_rvBw0U_Kzq1f5KEMn1FHJAe0KJRyWzfV1KoHGRfHJtSQGMTNRMwcGivuJt5UQj1Fmd7xvM3TUntulEFn9IUrGZqzsbnIqnGx_EIu9t_28XcEt3T3b5sUq_MmAHJdi0qvn5_ZeDQsAI_lh1zlWhaSRUyn2_C_Dp9RZPQcH9nV8hLwEX5s7Pq019s1nMZWorfRj4WX9cfds43flRp52ss4-kab57gtoA6tYERFLpTX-f6DtnyLCeO8J3sNSVgO8yfDAy9k3rNjpweTs_F2DBYH2wXfjlzM46lcXm9bq3VinskKKXei4WNVfT2ApIT61ulToVxxy5zAbMVKooPZaR6KjEVZmn5CB_vyerSa23YBatS-Abu5Zy_2N2Cyv_WiEKGg9lw_3FEt0pSYCUzSqBjpdfAwUpftSd_GifdQTtClPGqnrH
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ZLLVA33JemRaOnNi_zRCw9RmookJYCZ5KQ
+L1:a80f3874:f-8kpAPw8fGh6FSkSj56v9KKDnFNdWgjRQj6hNVvXylbiiBJ0gLauciZ9XJTkkivLzQLwof4D1lTKTkPYVls3keMlIx8MTLfcf9dUxbDDR3uOb0owpgk4bNhm_xULEJXUIK7z3TtwxWgUXF-Ti48JfM7Hy-FplVCvGBnkA8xnrEmK_yur1kn0utN44wPA_6qu2EU31SIINXggnKzbiHpj4yOf3vmn9KqjIK0VyBQUzg9RlVCUxS626mQEk_L40QOoMJyUwBXaTXnk0jGv93kVc1eTNbT-q8pLXYCOLFBOrmKyNoQx-F95vE32_4
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:XFbVbJY33gLCRY4pVoSAapL63kRsSsay0YzWFhPXAjiIWv23Ad9SCEJvJORZCXIHrcmhadsFtU-vGRe7q2xvwXAZ2PZDExQfvHoAgb9oZ9TmOZo0yFfKub1coyXduaYkFreISCmKRWMUEyHufMyZ5YMyADdmyDrcZBbv954qATi0Rv6Q7q3egwJLFtK4IQ

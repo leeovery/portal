@@ -1,34 +1,34 @@
-{
-  "name": "theming-system",
-  "work_type": "feature",
-  "status": "completed",
-  "created": "2026-07-27",
-  "description": "Make Portal's Modern Vivid colour-token layer user-themeable — load token values from config rather than code, ship additional built-in themes, add a live-preview in-app theme selector, and settle the border token names before they become the public contract.",
-  "phases": {
-    "discussion": {
-      "items": {
-        "theming-system": {
-          "status": "completed"
-        }
-      }
-    }
-  },
-  "seeds": [
-    {
-      "path": "seeds/2026-06-17-user-overridable-theme-system.md",
-      "source": "inbox:idea",
-      "seeded_at": "2026-07-27T13:25:01Z"
-    },
-    {
-      "path": "seeds/2026-06-21-border-token-role-names.md",
-      "source": "inbox:idea",
-      "seeded_at": "2026-07-27T13:25:01Z"
-    }
-  ],
-  "completed_at": "2026-08-12",
-  "spec": {
-    "joined": [
-      "theming-system"
-    ]
-  }
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:ZIB_icWZZZuozXKHYT9R_bAJHiDP1ArMirCr0Gv2pt0QnaMckvnvJ7GqFQ
+L1:a80f3874:r9jlCGXiEfu8JwSpWKOYdBSG8QM0M7Z5W8EzkFMoxGMBibPRFUeIs3o
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:pUeIfwWSQSQ5AtONzHcecuTVL9gsC44KvQenRcF0XjK0Xrxh20L3Iatj
+L1:a80f3874:muqVXALWBUek4RE1R4D5IuJ8erfS8nKEz8RngU1LH5ShD-gGoFvSqoHwmoPPxGle_ptax3iSlGqbh3tgj3ScQgaWaSWCp4XJ25s5GXuYz0_-j-EpMZDAkqsCz52GlrGvV7XQiHZvtVO43nUSaOp1Oypo09Vfr6ibYcWczLSYmdqsD90z73RcA-SJVxj2D0p3s25_nbi6w6Sq2rU6dB6X6MY9Ru5m_VuHbHzXzwhUy1cYYVr6J7fLpShZs9xIwdAlATqUSg90p73V4-15GjRWFpugmfHukc4fgGO6BJh-bufNYt1nabTtwKpuR6Qm-Hojywte1AmuCC59mu0a5YnmLTq5E3-4KYaeXAhKCI4hNok5KwLtVigWVz3XBu2t0gII_ebdRFxOrkwd
+L1:a80f3874:q88OV3RyN7jODL7F7dpzSftqpDshK6enlyxdiTM
+L1:a80f3874:OZqxQxiXFFs0_Oz8sBmJzzXMREc35OY9NlqKSOivap2uT38
+L1:a80f3874:klG8tXrz_mLOA2e5n5M0qFEvTaJwWn63HR3Sa8wxWfk
+L1:a80f3874:OF2b1CF87C7_mTRp3i3vp3MsiNwUo4A0bBgPPNFBVPT4uoaQjxDhGJX_GQ
+L1:a80f3874:LFbKyy3VnvKIJht0XxIaYydBh2-2FI94CUN_x2X0qu9GQP6IWZMy-5SMhoWX61M
+L1:a80f3874:msx4xL7DVpeQTBEQsMqkublXbVb7O930Pw
+L1:a80f3874:RpqC6N4tKxa8hqf9I2_OV1eJ5IB6CR0
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:s4l2vDHUb3MZ96_fHJjEkKpDkvI
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:s4SFrmvKr4AGBUZUxQVD4kaxYUIUK2mCZ_4rqCKqlVvtuhRnszEL4NIYLLcn3C4C3eejKIoVYFQraNGk0UQyV-bPiz7nSh0vxzLej3jnR5Kv-g
+L1:a80f3874:mxSkcBSV1PUSvJMrG4yCaoWavc2wb1_i_UYwwH5PsFnnE1B7BvkPOIwsWR6x
+L1:a80f3874:r345b3xnrqOrN5tDM_tlZuOF442JHf_EMPHqrYKtdHu_5LSmTvAd5WWK5Eaksma7QV5e-MLLd1NM
+L1:a80f3874:YiniHGfBVtooTwjPEO4ei2v2uSNvzg
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:FjWfSaFKy_TuY4QYIF0QY7xYecCD_st5iU2fU0RkIT9Rp231w7gJuNrLGYSFk9pkNgkHTsbIFXiZGDpokD72XWi7XrwCSXp7oq7ADA
+L1:a80f3874:mxSkcBSV1PUSvJMrG4yCaoWavc2wb1_i_UYwwH5PsFnnE1B7BvkPOIwsWR6x
+L1:a80f3874:r345b3xnrqOrN5tDM_tlZuOF442JHf_EMPHqrYKtdHu_5LSmTvAd5WWK5Eaksma7QV5e-MLLd1NM
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:3SKSWxaAlND0BNvxAGhcfksqEC1LhaPM4rOF43c3Bw0FVPTTBhG2PfpzYsb0Yxo
+L1:a80f3874:wbQYt5ypVNO7Hp-RcwilXT46YMOX5tHdnqCA
+L1:a80f3874:u5ZvnwTIEq1ywypygnAb5XRivX880iR8OOcGzkeDLQ
+L1:a80f3874:ec4S4YpmqIp3UDB_G3TqJp9MQ_8JJBRHPhsvvzr8T8id7oQbgN0
+L1:a80f3874:u4yMqJYIdlM4cBX_2q8nxWQKW8J5
+L1:a80f3874:GvBRirHnfEodkxSlJxTKhKb6sg
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

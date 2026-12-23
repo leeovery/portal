@@ -1,17 +1,17 @@
-# Add an executable negative test for the teardown no-arg-global-read tripwire
-
-The no-arg-global-read `t.Fatalf` guard (in `perEventDispatchWithFaults`,
-`internal/tmux/hooks_register_test.go:128-131`) is now shared by the teardown
-dispatch path, so a teardown regression that reverts to the blind no-arg
-`show-hooks -g` read fails loudly. However, this is a *structural* tripwire only
-— it fires solely on regression, and no test deliberately exercises it on the
-teardown path. AC #2 of task 4-2 ("a simulated teardown regression to no-arg
-`show-hooks -g` fails the teardown test loudly") is therefore satisfied
-structurally but not by an observable assertion.
-
-Optionally add a tiny sub-test that invokes the consolidated teardown dispatcher
-with `("show-hooks","-g")` under a recovered / synthetic `*testing.T` and
-asserts the fatal path fires — making the guard's coverage executable proof
-rather than an inherited invariant.
-
-Source: review of state-notify-cascade-on-binary-upgrade/state-notify-cascade-on-binary-upgrade (recommendation #4)
+L1:a80f3874:dVbzGhnU8mqSPSS-cletPpprwX2GI1ZOnUccV93z14uAG0Txm33fcoma5k9cB3Dw7SUG8Dtj6_OEP7Hmf-FdoiFGW-8wJ1Pnu5waE7nXOo6mNXusmb1p6-Gd8CtLfA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:z6plbIJDRIm5chTRFkn-5q1ZQRhzoOsc-Q7qXOaDR6-5FKOBqorH1t0K5v7QTwWPCtrCo2SsIZ31mHY0F6ooXub97zYcUglZATollE0cReoXdrXZtZlslg0
+L1:a80f3874:ShavuCVmFGnCFvrFjOGPn1DTXbELhMqqg_SqxoqQE8RfO54XvDt17y9wrLs5xzk3T41uDIjKdqXt9rIN-Xy9AJryzQIrMDCzbYl7Tk4w9HCU2zz6uVJM_EBGb4ra
+L1:a80f3874:AFgoAymUHAcfv0sJh7ioG23wXJvqSXFXOoJ_bNnIZTC3-wcsF3UwsIBM8B1F3qsPB0CXeWXz4I8UkiUHQX3433h0pBVfQAnQmNq4wlsdDh_EVPB5O20YNw
+L1:a80f3874:Vfyfs8O_DG3loWE8DvH3McZ_nurhdz6lpUhScOesWKa0asxRo7SZ8wJRS0748Lft4ySxHw25j3zp7rcMGwACUSBr4y05LVoJTkaPwRznQi1voxYOhPe9qqG-dQRKTVXQ
+L1:a80f3874:TOGGnUp7SAXK1VCyFE5tvTunP3snjur_XvDQffUlKxxL2g6OSdAC9SVeWWkNfNmqyWqL96bFs_jLPWAqEv-hZbSavXaROdkDYXGrJ59Hsf13pmHIU9ye31Unja7niUE
+L1:a80f3874:f-HQN8uKhcvNAaR3XfrfXn1OaDrSVxQltun334Ca91Zmp341drA-uRAFhagBmB8yRQoXm9uZ2eKtvBZOuAHgAMM0tcg2ATOLRSG90OyDAdzkngybPVbTh2OMg_E
+L1:a80f3874:R7hsr-2wZkQmJfwRx0lT4IPeg8RbaVo6m5_w3978ffLrFbTGJ1kIxd2EsQfEHrpvnBzjTPX7fbOM8L21IWe0eGYPQci1NcAXnZwtprKKWm9Q__n6NKo8
+L1:a80f3874:kUsStPTnHKe5Y7cYF9ruIxmJ0N9E8mKLnwVyqhzu9R9HjkMZ9jwa9SUV4nED4pJzkII-RpUGuZ1mtJ4upmfeFQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VSPxkrZWkpLUFBiXYoX7cOGqSF6qc10OB-KiP5lY5tlorj7C58KCDp-WtaD-5f5-TJc2yvMvzFh6x_d4JYF2I0GVpsXXAxOzcUMhuYc4lJk9k6hePBiC2qXCxm1LylM_
+L1:a80f3874:EMJbqT6zKuIqlOxcrc7q9bN4Y0Lf9jpB8nxLTzGQAdfOnEudkIrQNzmqlmY3UWlxmlWfk2sUoLwwudMkZf3P_9RdEXbvpurTNfTh_ZXP96SfbpB7YpItZ1w
+L1:a80f3874:0SNNtVFZh5yDbJDbaPMb5XwPF7SuI_xusGiNhX38lcWKHpoVn4_YsycrGntqop1CTnsQCelVva1qbpV1o2518o8VjZa-bFV6ndozn0HV2DMpQCMKYoEOXZbHHEyN
+L1:a80f3874:Pp7FYJkLlAyaLQCKrSEtOBZrggLokLcCKNbeDMsf3QLemBRspO85tZVECx51OfXSaUqG
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:Ly6wp8y00Y4KLgG7OsS-EamquMeR3aQwAfNsGQCsNPM-150TrK2ExYid7jdl2MPe0JAIFDlRem8gqjJw1MecMmJGLAeEt7yChVn25yfTrBmDhpIQxF9OLa8zSeLRd9U0jIqw_W6aE4GnXr73zLQMgvvjyCsbHHLfSvtPbAjYRFQjEuo

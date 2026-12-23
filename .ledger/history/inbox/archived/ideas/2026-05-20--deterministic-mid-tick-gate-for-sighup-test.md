@@ -1,12 +1,12 @@
-# Deterministic mid-tick gate for SIGHUP integration test
-
-In `cmd/state_daemon_integration_test.go`, `TestDaemon_MidTickSIGHUP_ExitsWithinBoundedWindow` uses a static `tickStartDelay = 1.2 * time.Second` (against the daemon's 1s tick interval) to schedule SIGHUP "mid-tick". The worst-case timing analysis in the test's inline comment (~lines 319-339) is thorough, but on a slow CI cold-start the SIGHUP can still land in the idle outer `select` arm rather than mid-tick — flipping the test from "exercises ctx.Done() inside captureAndCommit" to "exercises the outer select", which is a different code path.
-
-Replace the static sleep with a deterministic gate that fires SIGHUP only once the daemon has demonstrably entered a tick. Candidate gates (design call):
-- Poll for the first per-pane scrollback file appearing in stateDir (proves `captureAndCommit` has reached the per-pane loop).
-- Poll for an instrumentation hook the daemon could emit (would require adding a test-only seam).
-- Poll for `daemon.pid`'s mtime changing post-startup (weaker — only proves the tick wrote something).
-
-Closes a real CI-flake risk and tightens what the test actually exercises.
-
-Source: review of saver-kill-respawn-loop-leaks-daemons (Task 2-5 non-blocking note #11).
+L1:a80f3874:q7f06ircfS1f3kpVSAq912SDqDWlNX0BSOoge8jjqqVPwRmBKplwVEgmME97cqjHLeeN27DgXXiNIxuy1K-zQ4FAlRlEMQQ7FQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:l3hxZ5tN1LRYSO-WqnNxrCO8MEen3dLGvm6Vul432h4JGmRt-ytbeZZZ1WDXJTi1LX0OXB18LWjsqpZsPTpAS3oJfzXLW2KKH6NurOG1J8abUMwzCM3IgY_prG3sZ8KYZ26Q8vNUVRxXWnvXm42Q3TVMLDNuTNhIXo_TMhGJyFm0hyxbu7zf2C9eqTgQStAZaWczcAF5jDwWIEYxI7Y8tFkgoByVTGGncABOJYM6h1gZQwDkzUGKwRIsx3Ycvzy7sySwhf2fMs3CXxWLyI5lT-ZSUVaTLFis_lSGByJRhyGEsqzPn6eBwvMWsWOsC5pC29maLgb4_H4DPJPkgNdagZG_g2hrroB9KZC7y0eRI2NyeaqlORrCHADhmKBc2NYe18L1M0IR4Z46BcL-RZEGR0abgT6keuxhnXBmGEdYOmJYIl2qRfTpfNpHM0GEod6yzdneQfgeg8riUt7lWsyj-dR3iyAZdLdZm2jzALySbW4Y8uEFh6XoGW_gOOW2RsUfDqQf-NqTYMfOO3ocz0SVZLvT8cZPxLeKnCoEjYRwdJN8zpLLrshw3effhZJiT__J4krSUFbrwmE2Jr02ufuiNeB5rs4JjxXaoN-FQQr8kgaeSmLMS-a8SfDOVF61TueskMLt0SKjGUQBrTANNdmoAppF44TcLf7x7Eo9rBllfP14Bxic2dNJ0MvNgBFC5TkzsgztHjoggtxPpLoJKIpQpfU_A0trOz_wIbpPwxjUgaXhokeRFdSJ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:MLPvbD6s39jdRq_g7Y1Zb5z88GLZmZSds1XMB20NDdRkVZfuXNXqKRhVHQGiLqR0_AUDSto_9ElFlqOE_HwDkLU9FLQJWyCEwqdaJGD7WtMnHSST72b2hiQskEOW_iVtThCuP5ZEJxuj0W0JRo2u8X7K0fv_Xm_CzmdkYXZ0GByGPYgNOec5lxGlP6nLj6TlGeZTXPPnxl2YnDTejyDR-KdkoxdEhawiew
+L1:a80f3874:YXO_x-nrQlOZkgoO65LO0CRw_127en4C6MDqC7FV8vC6oky5tlYdzMVRdaT1DyV1pbWQ-2OXPe9kseb-u8C2doBdRgRVpb4E4W-icBhYPdpclgnQVonQILsI3gvYb1QRwscCdyc30ZjEJW44uqUPhj_QnlkO4PE9_FN0R5C_pdD4XHvJs5-_iIBu36_ffQ
+L1:a80f3874:6WZOwiJsthlDonvu6RGV65qsSg7_mv-7ESZ7WdgR9I6y-BfNlUjRMuBky4cRchUMzRetoEzO5PR-SAN9OJpDpinSOYSVosLpJjd98YMkOYNKyR-GyJOEyrs79349US3dxps7UVqIwf7kI04bEWcEHX8
+L1:a80f3874:y4LrFhh1rcyudZRV9nsqsGRN-_ZRftlEz6gj0t5mNAU1st5pupC9kiNepS7E0JXmHxwvrUcPQb2OWkc6EMMaTfnMGqAGSVFU1pD1Cr-kfzD1cTqduWYExBv3y20A7wfXX0H-rZU05AaaW13R8IYsEGVa0WSrXVrU
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KXIMYcGy5WKIfaUCBBt3-m7JT8VCD_U1ZuL9_YiMx5yuM5n9gMCPxBzIzRpCjw8UZ9u1BSuTwPHFKAa3pNHxmI-9yLcUig14-ST-vzzjuZt3neof6As5wrSn
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:6bnA9rzYyaXNWc3P1OWLiD2rHE6M-M8TrfuP_CJ8hGUDBMAmcQ7EL8P_RrP5pqqqUZKT80MXKQzEH0-dZ0BTEFb4ZJlSZkglkXAvmuLeenfkOcSN-WL2MDRxVBVEbPMFboKqAHP7GkGb

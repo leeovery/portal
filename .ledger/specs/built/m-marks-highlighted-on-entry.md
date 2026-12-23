@@ -1,71 +1,71 @@
-# Specification: M Marks Highlighted On Entry
-
-## Change Description
-
-Pressing `m` on the Sessions list to enter multi-select mode currently opens the
-mode with an **empty** selection set; a second `m` toggles the highlighted row.
-Change the mode-entry branch of `handleMultiSelectToggle` so it **marks the
-currently-highlighted session as the first selection on entry** — the common
-case being "I'm looking at a session and want it in the set." The mark reuses the
-existing `selectedSessionItem()` lookup, which already returns `ok=false` on a
-non-selectable `HeaderItem` row, so entering while the cursor sits on a group
-header cleanly enters with zero (no special-casing).
-
-This supersedes one decision from the `restore-host-terminal-windows`
-specification ("`m` enters a real mode you can sit in with **zero selected** —
-not an implicit mark-on-entry"). Per the discovery decision, this is a
-supersession, **not** an edit of that prior spec.
-
-## Scope
-
-- **`internal/tui/model.go` — `handleMultiSelectToggle` mode-entry branch
-  (currently lines ~3503–3512).** In the `!m.multiSelectMode` branch, after
-  setting `multiSelectMode = true` and initialising `selectedSessions`, look up
-  the highlighted row via `selectedSessionItem()` and, when `ok` is true, insert
-  its `Session.Name` into the set before refreshing the delegate. The mark is
-  keyed on `Session.Name` — the identical identity rule as the existing toggle
-  branch, so a multi-tag By-Tag (Pattern B) highlighted row marks its underlying
-  session once. Update the function docstring (currently lines ~3496–3502) to
-  describe mark-on-entry instead of "enter-only, no implicit mark".
-- **`internal/tui/multi_select_test.go` (and any sibling test in
-  `internal/tui/` asserting enter-with-zero).** Flip the assertions that expect
-  entering multi-select to leave the set empty so they expect the highlighted
-  session marked (count 1). Preserve — do not delete — coverage of the retained
-  edge cases: entering on a `HeaderItem` row is a no-op enter (count 0),
-  zero-selected stays reachable via double-`m` (enter then toggle the
-  auto-marked row off) and via `Esc`, and the By-Tag identity rule marks the
-  session once regardless of how many rows it spans.
-- **Documentation copy.** `CLAUDE.md:184` (the `*not* mark-on-entry` clause) and
-  the `README.md` multi-select prose (the "then `m` again on any row to mark or
-  unmark it" description, ~lines 303–304) are adjusted so they reflect that entry
-  marks the highlighted row, while noting zero-selected remains reachable.
-
-## Exclusions
-
-- **No change to behaviour after entry.** The toggle semantics of subsequent `m`
-  presses, the N=0/N=1/N≥2 Enter boundary, sticky selection across
-  filter/paging/regroup/`Space`-preview, the notice-band precedence, and the
-  spawn/burst flow are all untouched.
-- **No footer or banner copy change.** The `m toggle` footer hint and the
-  `N selected` banner remain accurate as-is.
-- **`WithInitialMultiSelect` is unaffected.** It is the capture-harness
-  entry point that seeds an *explicit named set* (not the highlighted row); it
-  does not participate in the `m`-key entry path.
-- **No new visual state, Paper frame, or visual gate.** Entering with one row
-  marked renders as the already-delivered multi-select "active" state.
-
-## Verification
-
-- The `internal/tui` unit tests pass after the assertion flips
-  (`go test ./internal/tui/...`), and the full unit lane (`go test ./...`) stays
-  green.
-- Entering multi-select while the cursor is on a **session** row yields exactly
-  one marked session — the highlighted one — with its `●` marker shown.
-- Entering multi-select while the cursor is on a **group-header** row yields zero
-  marked (the `selectedSessionItem()` `ok=false` path), staying in the mode.
-- Zero-selected remains reachable: double-`m` (enter, then toggle the
-  auto-marked row off) yields an empty in-mode set; `Esc` clears and exits.
-- A multi-tag By-Tag highlighted row marks the underlying session once (count
-  changes by exactly 1).
-- No production or documentation text continues to assert that entering
-  multi-select leaves the set empty / is "not mark-on-entry".
+L1:a80f3874:zbXhTqOfZXyju73iJCiWOOt0Ii4bJQ4Gac2kupJ16jZ4leJvIalUtH_ZngqDzTH0wXNWZPK5C8sbSxiMHw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:kabM6Qy3G4cc2DhJj7vb58wB6M_qINFeNqecPYiPFsbPlax2hw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ejAIlWLkoVEBF8f74A4Ecew1f33T__KslpkSqOSq0DtLewVD8guxmNWhSOEOKjuy7PvPkqPZx1CN91OErPEG073qmP_0SIE194PgnGenD4iJBTydv97F-blBlWHoe1Nm
+L1:a80f3874:Mer5BpTvDaVyxPONM3ujA7gTSsDIjbvmVAnw3Ef4ZY4jOPpEkytA48E7VgH1mk6GYbI4InxpIJ5fTf3vRe9dfTQFA0QGOA0ShR4pQemOrHmjHDlxi5pk-239azttJHo
+L1:a80f3874:BwUVnk7W8lOolOC9nHFL4rYNoMf7Qf_VMUSTQ80S11ry8Spy7JeKsjsp_i0XZMLedfNLpmzi6gt4yNJYdB4OiarQbnLUZPzYD-UKZRxoRBClIJmD1KiVwkOmAg
+L1:a80f3874:JnuBIR3iSc42Wf0vXL4bmb-yviuld0-_ilsU7ueNrwQ9LcfdsA3NbX1nxMsj3iGpBgGnl9alBT76QeRRbEvK7J0mQ7PI182LjI5BdLg011cyPaaNv8hWkQTAuSufRQ
+L1:a80f3874:RGt1YNI25W8Wjxk-cbpo3oHwb5nS1OuRidiBO9PXanfOTCW8s3PuSvG5H61Tkvs36AD1mzqM2kFRUTOG3e8sDoLVE_HJ10WDbwatWDQovOouEksKK2S2n3ZThe7V245Tlg
+L1:a80f3874:ws4_fHHZi_zB7byqkqCWLb5_hTRpJ2uu6atWznRKfQNIyec3uTZinCqh-bkzsyXqa3eFNKCnfOHh7yuhO2BqQeOOxAcU6iH8UHN-B-R7jTFGYoN9PZaIAAs-IEIKsA
+L1:a80f3874:X66iVlTKDCo-5b9tXCqAGRlTJtinGwT5MhuG1-22pL4Cv59Y-NLEoNrKD4PN5sHIDxH3uqPar14UDijk9C9gxbhV--N3e0kQoAwKwZsbNchlImyWcHPFwUJvqT5-
+L1:a80f3874:nUiGbBkIZ1EBDQGohPljuuqoCIwruuWu242PP5V9HTIHz7iVM8GOQCIIPFdrT9Zczv8r7rXuLF-LVP3kbBvvlhZchIw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:vU7FUYy8cODy3vC7J5lveX_2VZvx4n7QCX5dcPgHYYJo1JhRIUUY2jrkZhQOKd9yxnVbfgXkqv3-_kdp1K6VbBj8jmrZUEFxczJH2LzjbgEnXh8_2w
+L1:a80f3874:fhisRJ7jnxNA3zyw3bxZasB_SpgcdJc11SwDVKwHvlezIBi1Od4W7V7u4dnGt76E_vYZrirwN41yfW8XBQ2pCmAJl-TUvz5djky-FBdTXA2Zp9BBCWh-LXGBse9ZeeGW
+L1:a80f3874:qSROZG9Duv8IMBZJZkaEXeMAc4ccwPmkS4pAb90z1fElTLdygxLlfuxZ7A9hkM2gLNlfPzWETEPPokIakORnEGG6Qida71P_la-fUOJjGcCupPu_CRo
+L1:a80f3874:fKih3Uhcu0U1sLDertmZKoY6FrfPSWNU62919WC86sOJmjx1Dzd3dzzpRMxVGf-fKJoJ2TPOTKKBpIIqBl1XtE8
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:xe6_zrprmkt7qBmA-Jx7UG0qyqr9-6KI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:rfAzf55LCas6xEAWRxw55bhjU3FucxGbED_XrhkUQQ2Q5BbMD2w1kxH1GqyaN_cYBfqSx9Vf-ps64RGyuJRG8HyrBKLzYaMpZZ5Dv8SLQP4E3ialhC86v20ApA
+L1:a80f3874:OdkE6YNjiw5Ws7O57vF4swCIw0KgiFn7SdcRCCOBhaws0vU9laqLCMTqa-PKC-5MsgScdwFZj3-8s1IDZycanrKQgi-4sxNdUIvqyyYpwx6P_-keqDMCSAu4C2lQ
+L1:a80f3874:trPoixgjXb2h9gQBW_GocNyhmkDgLCf0uVcDqANRuM9XjMitoG--ZtsHS5TG6kJMSxs9lNtrXukuc_kE1yslVelzUt3uFR4LuL8UGeq5znYPJ-UwMdkVYIX0XmVzULU
+L1:a80f3874:RYYBGCqkqDyFr78Ec5yPoId63Zpt0eB4gTgLOeZkyacY9xEJAHk8_auG-a25cXYYyx60zPpIM5r7kXle2rooF1qZ0f9fJYepLOHOu8G3tg9V7WppyNZR8v8CDzL0g2BZ
+L1:a80f3874:7EyJ_wBmpqer5U5oZvLlJYz0q6Fd0UqDOjlQax8vW_vkao5Gn4bN1CYA7uLyJHwuLuV59emdOyrR4B1t39YGihbA2p_dRaUYYWfk7Jek17TnT-9AtCmiyCmaeW0f
+L1:a80f3874:sBSbduC2i7DGDth3EtGoiGVKa72CKaSCyZXdDlw-PK0cC4LP97pmwOYnVoX0QghmEKZj4A2K8DDkTAnbKRgUqTnRupJkEDHHlbt1nsH-rfMRCzEm_03NUeVvqPuqzPR4
+L1:a80f3874:cKyyP1nhjXFrNkB0pX2uYuUbtPPJqiY_mVCmmYYLR0TZK_B_GF-a-LCzwslLmnWIwu7Qp2evS4aO6b0FHKq3CGrpekHHi6DyI43GsvwRqYJz3Zld7JmPuXBq3O7vcpgD
+L1:a80f3874:g32pe32eeuWl3I_XrVbWfgQSknIGerQXiPE9Ns7IhvgH_5uN679lNlnpxsif-QucxsLNgBHLwQiQwvnYDeYDtbVrh2myLsMRc9nRA5ipz70OUvEJDiKI2VPw3CxsrBQ
+L1:a80f3874:BF_u8L8aTR0pTmppwco08lUTHncKYq_iucZA85WWxUrXEt-5r5VNgN144vl6epgY4tZ_RJn5appDLuuhQ_hB6G6Xl4iBZjI2zKCSNqn0idJ0g-o
+L1:a80f3874:wzsRTtbXhq4IsqwDSszb2b51CkpzTu6eJDltKUI2UVv0c89EWloe4_dugnHcOGo2Z_r8ftkf97Gna5xhDWNKbH51MBxcVUVuXfOg3lhcOUs
+L1:a80f3874:4fx9K9cpnF2tZoz4jFSsb-aQtySQOHbEzwpvrG4iLYqVYUU1e8PCbI5UHrEg5-6TeIT_oiBlMaV8PoL9J0r-mG0C4Kz7lb4tR5hXmeeapXWGhZw0CRi-v4rvsvWGCMQ
+L1:a80f3874:-ATpY5qXnydObKXNSTQfjOwgg_ZfA9qw9JlkIulBbyEl3APOCps5_mSokrHfIB4f3iTe-QYBa1KoffXFemjuQz2397dkbqhCu2GUXaGXjsUhSJFb_N9-8rloOyKu
+L1:a80f3874:ZjSnG0z0GQeV8nxZ8WTX5eMQW6aTtANWvXWOZo3I5-YSpqthaHARRJy13PzrzEIHj04IBY3FO4WpnHEYD4XENQ-eex7W7fc2RXqnvCRzUu92OGyr41qYhPMuNcSN64xiRQIL
+L1:a80f3874:ItGODMOcDDB_v6o5uufGXE1w7GLa-lF4BPSoUOv7iaYnmeLorUYDpwfErcoWwoUnKeCKUfITWXWfh-M9LM9R_qhRUItvAqHewkWq0sFmqq3U-1ZaKa9JBg
+L1:a80f3874:rhps153jeQqZi2N3Rr1tk2wTVUFeT5Kp1YvEHymel-YXPAVPUBR3bUz44FAznWlOVEZEr0RkTVFvCTB6xMvFo1w_c2MEzcImF9gSWnMKcdyzeb85JQ
+L1:a80f3874:g3vkOtP2iI1fQXVss4VJCrWItg1Z6yPr4_yFf_MEhbFRZOyLZd3zbL_P9JkV3_Q8drpEEp0-Ux3v0N5fWHlVq9iubkD3JIONWtGAveEYufmKNgYrWB1PJ-jY_pw
+L1:a80f3874:yd-Z1NOnczi8v-hlBG8WLkabuDdu_wnJRqVEQIm6pyNne_AqQioUajaUzllYQgAZMFD2wWZuCFd4sEN_tXOfV4NAGKM
+L1:a80f3874:ytqorGhPqnWxe45hB_buF3qY1F4rv2hTMswDZ-ix9BdABY6twmQWVhahvqfA3tCneky4DKsUfnaOUK28TyWVPVsINO6M6jV846vZwEq2KNWsZv7YPZtWT-gzPlBjQK8g
+L1:a80f3874:l2DvoYE-0SRlZ8fuoswIQDEnOis6inW5VCohBGtDiVUt_t4-AV4ja_ZFosbv7SMKJ8GWCnrUZg0yTrJideywN17VokmcOIXJKG9B0yz2kg2brxrpJvQvFZVBEaVIsKQ
+L1:a80f3874:1B8Nq2UwVIyaJ2a31tcXEItQws3FasUsZYOB6vNw_58qF-rD0atSrYwpn12PGUa7hROGv-L7UVsKD8A3QwK5nglolqmvh0_JG0-iTgrkclwNr6pwwGoT8z-2O1UKWeugUqKu
+L1:a80f3874:9H8ytK9W8N2sVw7Sq_KxRq9fXk3xih4trjndMIC0gUXM1yPUfGXjNy66jwsVdGgVUqtFTBtO77W9IF3indKW9akXUi6ZfSUKFZ5iJyFTA9iD4nJQKSZbCzNp
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:2xhHSbTrWD7WrPAEFtDdC62om1xSK5XICtpa6vA
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:w1DSvx-egzbqM1bJgtsbuiZg_Eldt4NIJsIszHz1GWPwyuZZVabdzz86bJStVg9XY6wW2yf9TFbzNN57e-ceW3UfSUl56p9FmzF2T9OTPe6JpWnDYcX8jCiDKb5-N1Oq
+L1:a80f3874:19QmiNioignNS_K5hfOBUiVlilo-afM7hee9mI2h4dgyrh0rr8f66Ztjuu3D45fMW4STULPxSgegy2Y6-kMlBvu8hz5Zg7-3yhJzHXKWoA9GRxNA
+L1:a80f3874:jlrYxSF6s7BRyeHhns1AycXxBcvlKXdXw2uYb-A48LAY8GdgmLix6Y_tbqzENTT5i6Yja1IREQBI3eTrOK313oWpa8Fx2Mp2XSgY_LQtSeWuNK_jTH4JkwYXBBA
+L1:a80f3874:tD1j_H5xFBth_AJlpeI88VG0TDvch6aH-HkMCcqPDHqP597BxisZ0kqmwbERysj4WhVV47E
+L1:a80f3874:a8Y4jW9d4St-evFpPjX8kvsR1kzjLQPpdAiyw6opEaWWA7z0jfib0NJ1PQFndXrkdJ29wGof5Owk4bYWNO8uIwPfAqWlIhpWL5MZvAUMfRaAdbH8e0BZnUc
+L1:a80f3874:Q99gq7xjrpZvNr4dxirk7X9ugtL9uP1YE_rQHpIsPR21qOic29B2efZ-ghHLcIin01D8qV4Yw0g3UWGS
+L1:a80f3874:D_NaspfJWhpon3Qg_I-s8ymbIJjiWE5soHtk_8Cqi-qx0x7C7CVtNTdcO091Wou5c_9bk9hJOIVEy5pfb7W4Vvu48ygXqrJQ7TGOqyIoGJ5TVuiPcVvn
+L1:a80f3874:-ZSd_9oqD_siiZC4ICqui60LgQuES3VFo7AhmqxCCjztrVFzzA15CfCHhjfQMSzAu8I1roNdsVLVlfskFvlhs7VJCBRRTt8MgkYCZsdqDWEZpPyeTaFWa0YFwavssg
+L1:a80f3874:NIBq7YnjNadvBXwaz-WpV06_83F6txrFECkBcP1IDYl0mXOEvZzfcjIQpQoO_26sa07tB-KhX1cTSNYD93bptPo
+L1:a80f3874:vqyDF1CPX_MUuc31w5AN1pF1Sjc0AmwPExndOA4IkQRTz3LtDkvmcck4Viv4Xc9QZyg_97c8UVl3-mowLBA4vtTbOGTMsZoEEZEdYFTD6McyIvxjKdN67h-NUgH0
+L1:a80f3874:QiBwNm8k8BwfprmVXPKAijPGWM0R6EFgxi9YKDvJxxitrjWlLjvURCeHaPHcXeqFCQUyfF5PhVlvxahnYz5a9_CWmocCCqfXMc-DuwRXI2Lp7FVKj3k
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:VDitpr6u1QGhNeh-NLdPdCunXqdthJ1bBzzw7aWWGg
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:g12y9nr77BU3wyJ8P0ti1yIu4CHLQnC-LxXxz-jQJlBu0Bi0VWt-uOR6dv_JjKzyXAEbzPio5W9d_nQYAJlNtox9DHt6mDPkPbMNoFyK
+L1:a80f3874:7uxx1ITjAVlGcA2oEbxPtHxtr9SdkxJKTcgzkHAS2Jl19n6aB59WHQhEZxH1wwgjhzVS9uUR6GPbIpVyu0-8Lp8A6D3Y_8Qt_88Nj19XavgDy9IzH_8C0ThLmTC05FlF
+L1:a80f3874:fTiPoZ8gnHFgIHJDh7G7NmUtgODmJVWP
+L1:a80f3874:48YucJD3Hml9L3xBnfo_zemRkmKUHXkdEV1Qh0NFIfimO-3PO4tNENCyICz4a8LXwgifiAk--mLzvW-NJA1OOukquzevDdyhX3pyHhIXEoRfOQzKBOg-OHd673EKgQE
+L1:a80f3874:ViBMA6gszYoSwpdrn6-gJ1OYNVhJUWJF6Gj8gfbJ3WkqRlFkWKmItkeHBTdmBIiVKRE431DBqWJyuS6s-4HFFM9QqLVZNAlx3RFmryrZtOiSZ8NFdzpEQRdIjo9W
+L1:a80f3874:mDImCDBlQyPtiTFIBnc-YYLlsUbXgJiymPG8SZk-iDfZcj0Y5P_1bfvKzbKYIrjf8Oob5sMPP9rZ65Z4VpRLier6PCy6mT4l6_RLUDjVeKaxm_a4Pe2HkS5AezsxqpYq0Q
+L1:a80f3874:8KwfP2IQPzpsRMDnnrhsqM834hVPFgM1Vg34Mcm3BD3mFcz0iThGECci5_ndgCvxpx74F1nGsm3bA4vxEu3DWW5r4BzhvOQTAFNiVhVVLgWvjOQsakB3XzncKM4
+L1:a80f3874:3Ut6ktKCbWPn0Df6BbjdwciCGP82tO5I1GN7C6s9IoqiWjTwfU68AOZY5LdyH9ffhynXB7WGwzxwKnkl5wnWGyfLV5OWiocWrb7-8vKGXh9K8-BBGA
+L1:a80f3874:NEi8hTtp5ysGzh4xczpQcO7w2WzFCRCcN0Uq__175jjdQ76gJBX9NcfRSvKTBAFDOY97oaQaH9Rd_8LmIGKuwd7j4X4LfWm2o5Q8jB1AHvcdnkDsb7ma9pqq-w
+L1:a80f3874:G102uK4a9QFleQ5bzBYPzfUBzCYBviHbI-Np8V7_YopLtMkbi7tn8XyFXOPtiPJLkUUrZJp9vdwODA6HX7w2GxzIuj0d5IFMsra-TPyG6J6GqjqrgYQcAut4Fl8z
+L1:a80f3874:XsEgbaeIRme5mfeUoYHjsPoctMUJq2NF3Qt_r1EG9GjzhwqMPfbzRw
+L1:a80f3874:LcdjamvVpnskBOQ2fe-wpo2PFxWGv7D0vAX2jkG1hH3NEhY7lhL3ndK7UzzIDBBrlVN7rXqIZcfLruxVvVJ5NHT51pFbQsyPY_nUEUqBmf6At0nznJ7L
+L1:a80f3874:elRocB7L5qe-BloEZhZZLQyQZITtRpCzxKN7I2CK3ZDD6eYwVx9_IXyA2UemrKHSgQV3rm57H5wd7TUaQak5Ep8RLq9TPfq_MUJqAu0

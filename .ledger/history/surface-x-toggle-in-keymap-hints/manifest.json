@@ -1,16 +1,16 @@
-{
-  "name": "surface-x-toggle-in-keymap-hints",
-  "work_type": "quick-fix",
-  "status": "completed",
-  "created": "2026-06-03",
-  "description": "Surface the existing X page-toggle binding in the sessions and projects keymap footers (P/X, S/X) — display-only, no behaviour change",
-  "phases": {},
-  "seeds": [
-    {
-      "path": "seeds/2026-05-19-surface-x-toggle-in-keymap-hints.md",
-      "source": "inbox:quickfix",
-      "seeded_at": "2026-06-03T18:42:21Z"
-    }
-  ],
-  "completed_at": "2026-06-03"
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:ntsoVF7MB6deDudNBGHfWiJmhKGuwPFqnTkXhuydYMDukJ0BfR_LAvnNnMFc2QR5PKLOVVYwdhJ5J1sKrw
+L1:a80f3874:wmpJsh3_wwl7rViXPJcydcV4iIOWDZsDikp36pdHQoCE8vYe8dRMNGt63w
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:0KhdRKQhtRb_TMLfbgSXUBvSD1ESlcUBi9aLrUN8eewCPkg4UowmOvcU
+L1:a80f3874:ZIrah2cPF4C0zWkaP1fkkNOEw_ijXQW9yYfuYSrbAKhZau1pZd4c13d9PSR5V3XWqmdkZBK4e1bveGcSxBI2bsrjPQNJNVCddFA1fibzOIb8A7Jo5n3p3gktdMCUYuRY1Gicsr9a-EyxvQNZP7nujTF11AIE2AKwn2hRH31jeiaY6SJKfenScs7P59nsO5UlnVP8jQ-86W6O8YMhiZFYIf0ete0lOW1zjwgc
+L1:a80f3874:eis7plHrgu8bcyOwVC8Agsrm6ZYFvpbL2xrlthSsag
+L1:a80f3874:LRrB22TcOZB_n7Dl5XR8yD1hmOcA6x2oooYzOw
+L1:a80f3874:S0BhVrQBz_t2cFM_nRp6iqhmky9w
+L1:a80f3874:e1waAV2pEEoUYidjtc2jmmtixFOALrXX5s7VgxBs-bI-JqTwZP7JSaqeYRm04Knocl41vLx7ZMU4F4a0CHOxFcTNRo3935dzCHrpiDlnmG73y0pz7A
+L1:a80f3874:eMK2Als7Cffl6pKbTm8lgs1rMj7Ge6S0Ifs4uzqp7-fHPX-NPpIJ0xftJ1sohI8BiA
+L1:a80f3874:Wtpz2aUfC5-dekZ4XGl59WVqY83ab-Bb_5gSyzqURVkuncZZ3GBbtGEHCzDF4Q7d1-m0QpCs-m0F
+L1:a80f3874:Kq-1mkEOBBOLKXJ-Xjhm3TU63MBq
+L1:a80f3874:w8quYoPNXhhIyvaOPTfhoGL_h6I
+L1:a80f3874:2VF4kBMCcvO_PcQqHEFSFewZQPIk8qa2iUJG6IIb24RpGcUFYWeuXpYX3fayAw
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss

@@ -1,18 +1,18 @@
-# Route the residual self-heal hand-rolled read loop through the shared helper
-
-`TestRegisterPortalHooks_SelfHealsKDeepStackLeavingUserHookIntact`
-(`internal/tmux/hooks_register_realtmux_test.go:~334-351`) still hand-rolls the
-read-per-event → `ParseShowHooks` → fingerprint-filter loop (building a
-`[]tmux.HookEntry` on `notifyFingerprint`, then checking `len == 1` and
-`portal[0].Command`). Since it only inspects the surviving command string, it is
-cleanly expressible via the canonical primitive added in task 3-2:
-
-    cmds := portalEntryCommandsForEvent(t, client, event, notifyFingerprint)
-    // then len(cmds) == 1 / cmds[0] == expectedNotifyCommand
-
-This is a residual, not a regression — it was outside task 3-2's named
-consolidation targets, and the primitive's `[]string` return was only added by
-that task. Routing it through would complete the single-source-of-truth intent
-for the test-side read→parse→match body.
-
-Source: review of state-notify-cascade-on-binary-upgrade/state-notify-cascade-on-binary-upgrade (recommendation #5)
+L1:a80f3874:xGkCuNuQ_kA9Kv5F6mFhlvfCoanESBG6FPnNpMqzE7pfDTFFU1W1B6yzg0HH2-DD8wJ0s8sx5zEhYCL1bGhWv5q4f0wDvsOs2onhoRq5RmnSfyrYtwowqddZ4lQmcw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:OkoKyPO3O7OyUeIJ0SSFGpOBi35EwnTMXbMsaH7QffCYUGbr_zkLTmY66xelIa0dqmFC7mNtY69dHNEeIbUUqEbFKB2SIUzUkP0tHFIIollpyA
+L1:a80f3874:wBJIqabseMhcmdIO2cKNSWHe7pxVoFkI987-wo56DdtNKiQa8wsfTePg0pVlvCtVoYjKMqXfllc-2eKHVZ2h9mPDkLCVAiO1GQSFO16-yB1gOI5Bs81BHVAG_XiRHEg
+L1:a80f3874:5il2pvzk5lPd1BnsniLKKIFyePwv2Eb2gHERi_46U1LnIPe5maPQANvoPRa0OyHm8vnaTszhWF7qKuh58XfIgugLQaOmcv3lV8vphbIARoLHjUTvIBjAO04xWg
+L1:a80f3874:XwUznjndAUdqY2A3LANBHD7dsDRqdiU9jjbraONucWrXqYTmuHFNTtd8kNOm7eVTTPeBMj46t4jO2fcRVIvD3FdXX3U2uTnoc2ylq-01kvYY2KTDARSa
+L1:a80f3874:9Lb3rFjLrP1IIRzvjAzovql6YxSxLn5s_9aGjUHOufHqCYOpUZgz_GR1e_lS91ibcW3XY0kp7Gn-vaDHPC6gRA1JU9DZPjefsIfYlXuHLTQmVenkN7LQF5pJidHQ5Jrp
+L1:a80f3874:F-kGpwZ83HDXwGGNIWXLBHUR50mtEtV0q3nFhFmr1zLxkpkNUWTiGjGMf0UOtiiKEe5ibHXBUCqK25l31q5d4tdEgA0OgEp2nj9wGvkx0cseVQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:KwmCjPkpU9rjEwvgdY5WxRbXQEIvw7aeLqKaE8uTB6rCbvBGsCtW0MpgX8zHDoWqTgg4kaZupsEMR9DxxYggnAtduth4qkKe1NJTdanFGQEMtYgl1hlkqFszlmw
+L1:a80f3874:gdCBO2z2BTjQoU5ys_B2V0_0sljnWhtOqdrIZmQb1vZseyCBKJ2AA6Ovyv_6Lmdr-9YgZb7Z9Lv7LnRguS6-wCOd8046XEBFWLfsCI0
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3l6xN4Ol2hHeQQ8brFwWTUVHvI9ED-lFpZVvyiRwvRjkAJd3n_5-n6Tj5Zmo090ajDqAHOev5pCA6GxdYMTNAW1Xdk6QdIaMfDtcY5N2jR4HZ5utQdsCww
+L1:a80f3874:HDi1ztxF4IJSu0dqprd9VGxilrJ95tiMrskfDYlwxRCcJ_RE058v-lrDSRpAcJm4SMHQc6Bt69_2uPYFfBRgDEfkV3u1zYI9o1leUEnSYT82TzzDXRgRsjBYgJmbUw
+L1:a80f3874:ir8u20n5ujGqSnUJBQlEDmeggyLMBDN-XAk5wxqWMhbqzAaHFkZLTX2_DmJAivzqZmkqqiGpPcd2nccnv8J1wTlyDqM2K9F8LhsFxP6JXSmw1Ou3JmCmwEY_UJrR_w
+L1:a80f3874:0aY_PtA_r-7wXMJ2y4vt-FfBHxH2YvuA2iXqDqw3k2xmA2rqSt0rmBxD1Cl98nLWYpEeCxZUtZksb0WI
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:R1lrMFfIEwewJwXjKCrrMM0AtDaV5MVnjtLRajoyxHHMq_q36SinWig-0VXOml4r4orWcStzwA3e9BZylWC8zJHdhtyQxPVUbh8cgjwNofNWlA5viLp2Vd1KICtjQvlch-PIIJWHMYXs4kFlTeFTR7UjE5-izf7KC46E6HRax_smvFA

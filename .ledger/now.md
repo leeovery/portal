@@ -1,7 +1,7 @@
-# Now
-
-Phase: built and released; changes come as features and fixes, each from its decisions or a spec.
-
-- **Moving onto Ledger:** the design record came across from Agentic Workflows by replaying its event stream, and was brought up to date with the code: Lee's decisions restate the zmx design and the later units' specs, and Claude's say what was built outside them. Lee agreed it whole: Claude's calls, the questions dropped and the entries kept. Next, the pull request merges, and Workflows' state branch stays as an archive.
-- **Tagging and filtering:** in talk. Tagging is settled; the project link and filtering are part way, and command-line filters and missing projects not started. Next, the open questions in projects.
-- **Agent-first Portal:** in talk since June, paused. Discovery shaped seven topics; agent state was part way, the rest not started. Next, the agent-state model (Q443).
+L1:a80f3874:qI1vDoW_mU0qEg5-zBWijOdbfSeR
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:fbGJ3XJY2CLDsLrsPJfcqicIr27goK9lMLi2f02TdABJWqcWToEu-Sgr6rtWvRTvGDEx9LgNIuvLq8Y8GzdkzeNWnGzzSx6T_-xDAMGk7OqqJ8PjLJsw_7WwZmaj6Luo62PbWyD5jO6xiFPOw9iKftQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:ADGsNJWx4tT_STUZY-f9EqSXICn2bSDCTTX6l-swnvd2O6dOKqwDGrFVpn1jRqB4exz4kRf8SlZQWsG2ePj0X2QFzcvFWKwqOi5ZSaKigExbH268uwy5lDJGwv2IPz9Pz35EUTDs_qUtWsbEkvuKvaT6Pz5gLkJTPQ4a-MDox23oogmjQjxFcCW3VpwpzaGnXVwrhHasVI4r9L0N0866Tn7K707XKBDN78fyr7JdMi-5EuYCNbRPXmb8sVb4cSO4I1re3gYjzki6EhFLE-BgHXg49ARrr_i2qByiRNNyGeBzELNC72H9QTy18twU2m2gxwstuktI1SZmW8RFfn5tcBdK-77irtl1rjNtEunSQKqX-1Puna8GCTQUoJHMloB44AZIbmT1hh9o53ASStAFidEUt71cIaWmDqnwifj_i4wwIROsE-u2kuXCglnPTUCakFChv_ZZ1ZthBgES8G-XUuLkOcQvmQljW6p6SnntwAgR3nyNsPOCvwq_KrLYiwDasoFofPBwbbs8vWqVzD_Yi7L1eZPQDL81qPsQx9mOc2HjTTRLt5fEKrtiqf9e_ZOUZEouuddAzEgG
+L1:a80f3874:wcu3QBOfJnZJmn5h5HOfCcaC4iLwNHqb3339xseL3QrdrvlHoz2KzVjY6OLQziCt-zjDfyPS4kkBU3e3Ae6P1rqFSgSm4RqiWN6rc7sYNxNgpGPid5OA3D8AnVD8dIfrM6UvEgiw5JMcLyjkayiEMUSa3hvbzV1oOhxKbPO6_POEJeiJOXWvYhp2D0kGmIQQ0iAEuPega7tRu2uhk9EYd7SKVqopvkma3ijvstAeJcjfEXoVt86qykrbQw1MuIx8sMs_v5mwTjbITj6GQgxlBvfwWIfUu3E
+L1:a80f3874:k2AiURMO0IhF1awlz1o87dpZdXEwi-Oo84nG82EnrGV-mxU7rKh2fUVmVFrgBPTpO6crTdghPM-axmYzi4jDka8aSkDBXhrnSb98ln12IJK2JlqI1SaFLRDqkt2CaHDi6D3RFlJy9btm250pGqnUHdH_Qy5J26K8gjB73wBQvGpOxNJdAjTWsWKIzBBQ9lV8106HYISUNVzprGWW0pb3YjcoRCYbPqgJaGLWgG03iliNPIvFBHJjOQ

@@ -1,13 +1,13 @@
-# Add `--pane-key` flag to `portal hooks rm`
-
-`portal hooks rm` currently resolves the target hook entry exclusively from `$TMUX_PANE` via `resolveCurrentPaneKey()` in `cmd/hooks.go`. That makes the command unable to remove an entry for any pane other than the one the user is currently inside. The fix is a small CLI surface extension: accept an optional `--pane-key <key>` flag and use it directly when set, falling back to the existing `resolveCurrentPaneKey()` lookup when unset.
-
-The motivation is external. The user-level Claude `SessionStart` hook at `~/.dotfiles/home/.claude/hooks/portal-resume-hook.sh` needs to prune stale entries from `~/.config/portal/hooks.json` — entries whose recorded UUID no longer has a corresponding `~/.claude/projects/*/<uuid>.jsonl` history file (Claude considers them unresumable). The bash hook can detect staleness cheaply (one `compgen` per entry), but without a way to address a specific paneKey through Portal's CLI it would have to edit `hooks.json` directly, racing with Portal's own atomic-write path. Adding the flag lets Portal stay the sole writer of its own file.
-
-Scope is minimal and entirely inside `cmd/hooks.go`:
-
-- Register `Flags().String("pane-key", "", "...")` on `hooksRmCmd` (around line 163, next to the existing `--on-resume` registration).
-- Branch in the `RunE` body (around lines 143-154): if the flag value is non-empty use it as `structuralKey` directly; otherwise call `resolveCurrentPaneKey()` as today.
-- One or two unit tests covering both branches.
-
-No change to `hooks set`, no change to the `hooks.json` schema, no change to any other command or package. `store.Remove(key, "on-resume")` already takes the key as an argument, so the storage primitive is untouched. The companion bash-side prune loop in the user's dotfiles is a separate change outside the Portal repo and is not part of this quick-fix.
+L1:a80f3874:Dz1gfQEtgAkLAw5RddClhjRcsYVOcaSw3bDAEiU7pekLR-PGWb9uUfkDzkKvHwP7iAdqQ9VRQOQlNQcP
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:M8nggTvgRHWec2Nl0ISeJppnn0QXS0S6WhnUG0nkHDbq6UEMhdW1GqKhtHn8CwUZwgAhaQhw6-GkX_xdRlG-BtUgSp5Doe3EeOb1j4UVUYdACaY6HDUjEJdQHn9BS_AsI6MeXS767KLiuvP5mke4FhOJSvlHofaFqUclbYPa6NbXfHnWExF84kccd3gI08XaSBnX4SfSJ1Ggzql1ty7TslDn2jj22OcGeNltHc2T6lAbXDe3Z5xoBBkXbwtqf7bYZmENESRlPWeN513PRRkZpExCmPLQC5E65zTyf58wLz6qtwhU4Tt07yTPg3aylLPNQlZ49P8WMZc5OqIcZASra-LsLHmYfLRGj8YfG1mx_ZM8VkwckNyXwOU9-MrAUBz6ut6OqUEklhihi4S1fd6c2bF0F-UF54cP9TSDG__hDgDr4WyghaxNi_UcGk2d8b9xvyzarWmcWBF9IUzZrLhhvSOHWk9DozK0NH_8KvN4HUSsyAyi65_jBSu1srACqUUWPns9qdcecJG-bHMryPSWsDLqq0RuUsl9og84NH7V23ofOORVnQxBRu1OqGFGeW475iZVCuhaZG_ld6AUKwmcS1GMHq-B
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:FeD2U3ENenU8ukKk7LZS2nwY6Pm1Fy7ChRPP1zL0cMiFZz9SFPPXSK_zhh-4gYy14NDuJ87epx6O5-xbdbY2CfRmRe1XPRV2-fFXL3U3znEzQZmwS5GorAuwEbLmYkDoAOHTBUd6NzKnDmKKBgyfyNHuu4Wqye_6iDBIwyR2m9FaPpw-EpzIKzoGxz5YcRl_hIjBkChXu025j9nDvgaHlQpc86F4AnyFbAbKQykpRvLt34FHTLYtFyH6i_FQ3kOhZyfcN5479MXaopYGcBmQMjW1IBnRuzBvBb579Cf5KP_W-eKTjcz74uelctLJ-zxX_VJ2BRV3grCtQ4Kcfb4xK3mRlVZ8LRyPWmg5boZv93rOxC2s9XhipxTMCta8FprP9dXKpZD4sopsne6A1B-Se-gcgNlBQ-3hys0UYLdvplND1_LD4wq8-8OjmrKaLiCB96CkMlGORNtUhkEJMUhoGtDu6bNMoSWVnIS7xv-LroqeY3fzAmxZWWBD8V7I_PIK4RXQHYdLTGQ5UU18gMuOdnOxQRRnbGMC8FT2ZvE6mgKXqEsSdtnMtiy83aqkipLcTIWx-Th2iMarVJTAf0PPzDHE6abTj9NVqO31QntYULuMIxnX_gPgUAUlOHq3Eo5g4JYQDT1HYlfYbGylKR1npBDZBl2JJ7zMdGMmxNoiZ552g9G0UI2OoHvQuQRkQ4vRftJpZhA30zUqUOxOQGGYZ3OsyM6gTi86rlo9T4-jk6SxHrEtCcaajqsBFDtgDsadTus34IczRZ_AM36dfYtbxBIbDWHFSkkIllvXGCuJBoquvg11ikl0Abzeh81dAatNM42wPj8hHlVinE4FTPrkg8rWD6yRXTaVpw
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:3tmPF8l5Riy9FOP7Q9cGzs5dFfV0ygbKbChwHAZ1ZZu91pr9KdXGmldo1msuyiem043AizJx0ufLld3appnYry1HvGQ
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:YUNTIKNVdOmWv33PrUT057xv-1Lvbizsp-mvwFlqBuDzv2tBRukKg8UmyZEvhFN9ZtP1HlhBrL5IPFe4cMxYIJVhw-nC8KXe04tAULY1iPQA8LhODX-jZV8hEGNPlDiyOTpE23ASA5L1G-5Avbyeeuhr5h_k1yvBP8t7XuytLLHIK-14danSJKYps5wTjB665Per5Hjx
+L1:a80f3874:MiEKBog70psN6HQAfBYcQLW_A3Driiqr8amUHSysmb4m-6hp_LrWWuexSZlkq2Heep8xppmvYjYIjJISZiDZTBRZBaDYfZxbyXjoO258CO-y_KJk0e_o9RjmE9ybT3W1sLkBcZHPJTVD3RM0bjy-_UxfHy-IPSJHC6h9_i7O6DgMejZABBJlSjBokJk0QOx84OdAPMxCjpVrnAZ_Iqqi_wwNaxfcUGVZ3CubJax9PKf7YcrWT2wy6zE
+L1:a80f3874:ce_-OfGH1CvEajPDQ8e6zCcyEqRGh1Y8kMhbhA3zjVNnKj9PrIgCR74i0o4CYZFQbkOinBuecrzGUMWYeeca
+L1:a80f3874:HNeMJH1g-6qzFIWZX7pAoA
+L1:a80f3874:IodNm16eYZJQSQrJMKXkZ3mGa-ZDSV40nqpFe57ieVVLaMyHKgUJBIWjQKd25StqDQOP8FoppKxVyeLWuWgMlSwY2IRC8i9wee-lEiiGuZFSsfLuqdZq18lo8lmo910hOF-HuhwVrXyRIBY1OA3J8NwVi4XiXEueb-l5pf3NqUFKxdAP3pFMcR6mW67K28nD56q8OzpctCxz3v9VW5qb6D57yPlgmojcNqF3nNkDKigSUKZnxMlYqffCA3f3r3SCjtxt46tE96uFMRTJdISMNIi9iz0JcTyfy2K_nKaVqfX2gjJ-4KU6T15IlUQOK2Yo1YmhOal71avvZQPjBHaWZdspixlyxslNUVnrOZPP0ULH4-7UsLmNEtDbZbIggGA_z6Fv13USmhzvmE8pljofS1lhVrRQHJNmHYrx1g50CLV4cmzeg-5OPwiNNBT16xfxsXYfOt29h1SmepBs-nS5tdgTNd_t0bVX8czI1jfxdmEzIQ

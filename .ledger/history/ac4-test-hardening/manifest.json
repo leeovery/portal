@@ -1,9 +1,9 @@
-{
-  "name": "ac4-test-hardening",
-  "work_type": "quick-fix",
-  "status": "completed",
-  "created": "2026-05-28",
-  "description": "Add drift-mirror comment in captureAndCommit and an inline negative-control sub-test for AC4 in cmd/bootstrap/eager_signal_hydrate_integration_test.go",
-  "phases": {},
-  "completed_at": "2026-05-28"
-}
+L1:a80f3874:KRW8iRFMeYBszzFLqiMvPIg
+L1:a80f3874:qas7TaZApo4JWtqdIQX2Vs8ykjFrEwgsygPfU0C4WGp__glaD7HXY44F0exvFRU
+L1:a80f3874:wmpJsh3_wwl7rViXPJcydcV4iIOWDZsDikp36pdHQoCE8vYe8dRMNGt63w
+L1:a80f3874:2lSSnIwvE3YuGnK80R0FdCwh34F2H1p_gv3uZrqImiWnQZeDzSWS1w
+L1:a80f3874:rskMFffN-3aXdPZE04l9wobfMZC8UdTj0v_bSGNiGwLyT1Ob66Mbh6JL
+L1:a80f3874:XnYM1gi39lEjl6iCGrG_PL540CH580bCPAru0pFeO75rA0ZvwcXTAM-95Nd-0JIsxRR39xMhs_4IPsuurY0tQ0iCoakMctv-QIPho3K9XA_V8loRvp8hXDNlRu5E18FHNhgAvDnFCkiF_nL0tAMY5rDji5zeUVwb1tJPuL59e-_Kd_4D0ReAI7QIn5Wml75QI61l0N_GPbm0n-7c-isoUdXVIa_mCT2xCTuXJROnhoIU1ycdjPBQnCni
+L1:a80f3874:eis7plHrgu8bcyOwVC8Agsrm6ZYFvpbL2xrlthSsag
+L1:a80f3874:4VuXM8oyCAG_3NyOyuImZkHH7qiZvmXVlscOp5UcLKSR7tV47OZQ6gNvUzJWUA
+L1:a80f3874:GnZgE4Zmt25vXdRwMR8o2ss
