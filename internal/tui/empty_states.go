@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"errors"
+	"io/fs"
 	"strings"
 
 	"charm.land/bubbles/v2/list"
 	"charm.land/lipgloss/v2"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -19,6 +22,25 @@ const emptyProjectsGlyph = "▌ ▌ ▌"
 const emptyProjectsMessage = "No projects yet"
 
 const emptyProjectsHint = "Press n to start one in the current directory · x for sessions"
+
+const projectsUnreadMessage = "Portal can't read projects.json"
+
+const projectsMalformedMessage = "Portal can't make sense of projects.json"
+
+const projectsMalformedHint = "Run portal doctor to see why · it's left alone until it's mended"
+
+// projectsFault words why the projects could not be read. Neither a decoder's
+// reason nor a path error's own text, which leads with the path, is sure to fit
+// the page: doctor gives the first, and only the second's cause is said.
+func projectsFault(err error) (message, hint string) {
+	if errors.Is(err, project.ErrMalformed) {
+		return projectsMalformedMessage, projectsMalformedHint
+	}
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return projectsUnreadMessage, pathErr.Err.Error()
+	}
+	return projectsUnreadMessage, err.Error()
+}
 
 func renderEmptyStateBody(glyph, message, hint string, width, height int, th theme.Theme, colourless bool) string {
 	w := headerWidthOrFallback(width)
@@ -47,6 +69,23 @@ func (m Model) projectListEmpty() bool {
 		return false
 	}
 	return len(m.projectList.VisibleItems()) == 0
+}
+
+// emptyProjectsText is what a Projects page with no rows says in their place,
+// ok false when it says nothing. The guidance is left out while a command is
+// pending, when the user is being asked to pick a project; a fault never is.
+func (m Model) emptyProjectsText() (message, hint string, ok bool) {
+	switch {
+	case !m.projectListEmpty():
+		return "", "", false
+	case m.projectsErr != nil:
+		message, hint = projectsFault(m.projectsErr)
+		return message, hint, true
+	case m.commandPending:
+		return "", "", false
+	default:
+		return emptyProjectsMessage, emptyProjectsHint, true
+	}
 }
 
 // The body renders at the list body's own height, so the composed view height

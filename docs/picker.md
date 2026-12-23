@@ -109,7 +109,7 @@ On the [Projects page](#projects), highlight a project and press `e` to edit it.
 - `Tab` (or `↑`/`↓`) moves between fields, and `←`/`→` moves between chips and the trailing `+ add` slot.
 - To add a tag, land on `+ add`, press `Enter` (or `+`), type the tag, and press `Enter` to save.
 - Press `x` on a chip to remove it.
-- An alias that already names another directory isn't taken: the field goes back, with no message.
+- An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken: the field goes back, with no message.
 - Every edit saves immediately, with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the modal.
 
 ## Scrollback preview

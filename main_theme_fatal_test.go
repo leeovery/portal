@@ -14,11 +14,8 @@ func TestRun_ThemeFatalPrintsOnePinnedLine(t *testing.T) {
 
 	buf := withSeams(t, func() error { return theme.BrokenBuiltinError(theme.DefaultDarkSlug) })
 
-	code, panicked := run()
+	code := run()
 
-	if panicked {
-		t.Error("panicked = true, want false — the fatal is a returned error, and main's recover stays the backstop for a programming fault")
-	}
 	if code != 1 {
 		t.Errorf("code = %d, want 1 — a non-zero exit through the ordinary-error path", code)
 	}

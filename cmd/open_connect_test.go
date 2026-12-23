@@ -18,6 +18,7 @@ import (
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/runnerreg"
@@ -530,6 +531,50 @@ func TestOpenPath_MintsThroughTheBackend(t *testing.T) {
 		}
 	})
 
+	t.Run("a projects.json that doesn't parse is left alone and warned of, and the session still opens", func(t *testing.T) {
+		sink := logtest.Install(t)
+		fake, rec := stageAttach(t)
+		stageMint(t, fake, at)
+		projects := filepath.Join(t.TempDir(), "projects.json")
+		t.Setenv("PORTAL_PROJECTS_FILE", projects)
+		const content = `{"projects":[{"path":"/code/api","name":"Billing"},]}`
+		if err := os.WriteFile(projects, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := openPath(contextCommand(), t.TempDir(), nil); err != nil {
+			t.Fatalf("openPath = %v, want nil: a bad projects.json stops no session", err)
+		}
+		rec.onlyRun(t)
+		if got, _ := os.ReadFile(projects); string(got) != content {
+			t.Errorf("projects.json = %q, want it untouched", got)
+		}
+		sink.Records().AtOrAboveLevel(slog.LevelWarn).Matching("projects", "set").Only(t, "the store's failed-read warning")
+	})
+
+	t.Run("a saved project's session takes its edited name, which the mint leaves alone", func(t *testing.T) {
+		fake, rec := stageAttach(t)
+		stageMint(t, fake, at)
+		projects := filepath.Join(t.TempDir(), "projects.json")
+		t.Setenv("PORTAL_PROJECTS_FILE", projects)
+		dir := t.TempDir()
+		store := project.NewStore(projects)
+		if err := store.Save([]project.Project{{Path: dir, Name: "Billing"}}); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := openPath(contextCommand(), dir, nil); err != nil {
+			t.Fatalf("openPath: %v", err)
+		}
+		if name := rec.onlyRun(t).Session; !strings.HasPrefix(name, "Billing-") {
+			t.Errorf("session = %q, want it named after Billing", name)
+		}
+		saved, err := store.Load()
+		if err != nil || len(saved) != 1 || saved[0].Name != "Billing" || saved[0].LastUsed.IsZero() {
+			t.Errorf("projects = %+v, %v, want Billing alone, its last use bumped", saved, err)
+		}
+	})
+
 	t.Run("a failed create attaches nothing and records nothing", func(t *testing.T) {
 		fake, rec := stageAttach(t)
 		stateDir := stageMint(t, fake, at)
@@ -569,9 +614,9 @@ func TestIndexingCreator_RecordsThePickersMintsViaTheTUI(t *testing.T) {
 
 type recordingProjectStore struct{ upserts int }
 
-func (s *recordingProjectStore) Upsert(string, string, string) error {
+func (s *recordingProjectStore) Upsert(_, name, _ string) (string, error) {
 	s.upserts++
-	return nil
+	return name, nil
 }
 
 // stageResolution stages the resolver's alias, zoxide and directory seams as

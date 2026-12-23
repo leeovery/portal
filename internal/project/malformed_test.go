@@ -1,0 +1,119 @@
+package project_test
+
+import (
+	"errors"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/project"
+)
+
+// trailingComma is a projects.json one keystroke from valid.
+const trailingComma = `{"projects":[{"path":"/code/portal","name":"Portal","last_used":"2026-01-22T10:30:00Z","tags":["work"]},]}`
+
+func stageProjects(t *testing.T, content string) (*project.Store, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "projects.json")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatalf("stage projects.json: %v", err)
+	}
+	return project.NewStore(path), path
+}
+
+func TestMutationsRefuseAFileThatDoesNotParse(t *testing.T) {
+	cases := []struct {
+		name string
+		op   string
+		run  func(s *project.Store) error
+	}{
+		{"Upsert", "set", func(s *project.Store) error { _, err := s.Upsert("/code/new", "new", "internal"); return err }},
+		{"Rename", "modify", func(s *project.Store) error { return s.Rename("/code/portal", "Other", "cli") }},
+		{"Remove", "rm", func(s *project.Store) error { return s.Remove("/code/portal", "cli") }},
+		{"AddTag", "modify", func(s *project.Store) error { return s.AddTag("/code/portal", "home") }},
+		{"RemoveTag", "modify", func(s *project.Store) error { return s.RemoveTag("/code/portal", "work") }},
+	}
+	for _, content := range []string{trailingComma, "", `["not", "an", "object"]`} {
+		for _, tc := range cases {
+			t.Run(tc.name+" over "+content, func(t *testing.T) {
+				store, path := stageProjects(t, content)
+				sink := logtest.Install(t)
+
+				if err := tc.run(store); !errors.Is(err, project.ErrMalformed) {
+					t.Errorf("err = %v, want ErrMalformed", err)
+				}
+				got, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatalf("read back: %v", err)
+				}
+				if string(got) != content {
+					t.Errorf("file = %q, want it untouched, %q", got, content)
+				}
+				rec := sink.Records().Only(t, "log record")
+				if rec.Level != slog.LevelWarn || rec.AttrString(t, "op") != tc.op {
+					t.Errorf("record = %+v, want a WARN of op %q", rec, tc.op)
+				}
+			})
+		}
+	}
+}
+
+func TestCleanStaleRefusesAFileThatDoesNotParse(t *testing.T) {
+	store, path := stageProjects(t, trailingComma)
+	if _, err := store.CleanStale(); !errors.Is(err, project.ErrMalformed) {
+		t.Errorf("err = %v, want ErrMalformed", err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != trailingComma {
+		t.Errorf("file = %q, want it untouched", got)
+	}
+}
+
+func TestReadsReportAFileThatDoesNotParse(t *testing.T) {
+	store, _ := stageProjects(t, trailingComma)
+	if _, err := store.List(); !errors.Is(err, project.ErrMalformed) {
+		t.Errorf("List err = %v, want ErrMalformed", err)
+	}
+	if _, err := store.StaleEntries(); !errors.Is(err, project.ErrMalformed) {
+		t.Errorf("StaleEntries err = %v, want ErrMalformed", err)
+	}
+}
+
+func TestUpsertNamesTheProject(t *testing.T) {
+	const stored = `{"projects":[{"path":"/code/portal","name":"Portal","last_used":"2026-01-22T10:30:00Z"}]}`
+
+	t.Run("a new project goes by the name given", func(t *testing.T) {
+		store, _ := stageProjects(t, stored)
+		if name, err := store.Upsert("/code/api", "api", "internal"); name != "api" || err != nil {
+			t.Errorf("Upsert = %q, %v, want api", name, err)
+		}
+	})
+
+	t.Run("a project stored with no name takes the one given", func(t *testing.T) {
+		store, _ := stageProjects(t, `{"projects":[{"path":"/code/portal"}]}`)
+		if name, err := store.Upsert("/code/portal", "portal", "internal"); name != "portal" || err != nil {
+			t.Errorf("Upsert = %q, %v, want portal", name, err)
+		}
+	})
+
+	t.Run("a file it can't read leaves the name given", func(t *testing.T) {
+		store, _ := stageProjects(t, trailingComma)
+		if name, err := store.Upsert("/code/portal", "portal", "internal"); name != "portal" || err == nil {
+			t.Errorf("Upsert = %q, %v, want portal and an error", name, err)
+		}
+	})
+
+	t.Run("a write that fails still says the stored name", func(t *testing.T) {
+		store, path := stageProjects(t, stored)
+		dir := filepath.Dir(path)
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatalf("chmod: %v", err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		if name, err := store.Upsert("/code/portal", "portal", "internal"); name != "Portal" || !errors.Is(err, fs.ErrPermission) {
+			t.Errorf("Upsert = %q, %v, want Portal and a permission error", name, err)
+		}
+	})
+}

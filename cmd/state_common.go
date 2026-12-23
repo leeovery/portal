@@ -17,7 +17,7 @@ var (
 )
 
 // osExit is the seam over os.Exit; never call os.Exit directly in this package.
-// Every call site must first log.Close(N), or the run leaves an unpaired
+// Every call site must first log.Close(N, err), or the run leaves an unpaired
 // "process: start" behind. Its callers are the hydrate helper's exec failure
 // and the daemon's self-eject.
 var osExit = os.Exit

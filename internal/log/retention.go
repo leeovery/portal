@@ -9,6 +9,10 @@ import (
 
 const sweptSentinelMode os.FileMode = 0o600
 
+// A swing's temp lives for microseconds, and the sweep runs as other processes
+// start and swing, so only one this old is a killed process's.
+const leakedSymlinkTmpAge = time.Hour
+
 var removeFunc = os.Remove
 
 func runRetentionSweep(stateDir, today string, gated bool) {
@@ -31,6 +35,7 @@ func runRetentionSweepWithDays(stateDir, today string, gated bool, forcedDays *i
 
 	deletePastCutoff(stateDir, cutoff, retentionDays)
 	pruneStaleSentinels(stateDir, today, gated)
+	pruneLeakedSymlinkTmps(stateDir)
 }
 
 func resolveSweepRetentionDays(forcedDays *int) int {
@@ -81,7 +86,7 @@ func deletePastCutoff(stateDir string, cutoff time.Time, retentionDays int) {
 	}
 
 	for _, path := range matches {
-		date, ok := pastDayLogDate(filepath.Base(path))
+		date, ok := logFileDate(filepath.Base(path))
 		if !ok {
 			continue
 		}
@@ -114,6 +119,23 @@ func pruneStaleSentinels(stateDir, today string, gated bool) {
 		}
 		if err := removeFunc(path); err != nil {
 			rotateLogger.Warn("sentinel prune failed", "error", err, "path", path)
+		}
+	}
+}
+
+func pruneLeakedSymlinkTmps(stateDir string) {
+	matches, err := filepath.Glob(filepath.Join(stateDir, portalLogName+".*"+symlinkTmpSuffix))
+	if err != nil {
+		return
+	}
+
+	for _, path := range matches {
+		info, err := os.Lstat(path)
+		if err != nil || nowFunc().Sub(info.ModTime()) < leakedSymlinkTmpAge {
+			continue
+		}
+		if err := removeFunc(path); err != nil {
+			rotateLogger.Warn("symlink temp prune failed", "error", err, "path", path)
 		}
 	}
 }

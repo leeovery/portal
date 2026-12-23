@@ -145,3 +145,18 @@ func TestSwingSymlink_LeavesPriorSymlinkInPlaceOnFailure(t *testing.T) {
 		t.Errorf("prior symlink target = %q after failed swing, want %q (unchanged)", target, "portal.log.2026-05-29")
 	}
 }
+
+func TestSwingSymlink_LeavesALinkAlreadyRightAlone(t *testing.T) {
+	dir := t.TempDir()
+	if err := swingSymlink(dir, "portal.log.2026-05-30"); err != nil {
+		t.Fatalf("seed swing: %v", err)
+	}
+
+	prev := symlinkFunc
+	symlinkFunc = func(string, string) error { return errors.New("swung") }
+	t.Cleanup(func() { symlinkFunc = prev })
+
+	if err := swingSymlink(dir, "portal.log.2026-05-30"); err != nil {
+		t.Errorf("a link already right was swung: %v", err)
+	}
+}

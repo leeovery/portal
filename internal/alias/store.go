@@ -1,11 +1,9 @@
 package alias
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -34,92 +32,95 @@ func NewStore(path string) *Store {
 	}
 }
 
-// Load reads aliases from the flat key=value file, returning an empty map when
-// the file is missing or empty. Duplicate keys are last-wins.
+// ErrUnstorable refuses an alias its line would not read back as.
+var ErrUnstorable = errors.New(`an alias is one name=path line: its name can't hold "=" or start with a space, its path can't end with one, and neither can hold a line break`)
+
+// Load reads aliases from the flat name=path file, returning an empty map when
+// the file is missing or empty. Duplicate names are last-wins, and a line that
+// is no name=path is passed over.
 func (s *Store) Load() (map[string]string, error) {
-	f, err := os.Open(s.path)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			s.aliases = make(map[string]string)
-			return s.aliases, nil
-		}
-		return nil, fmt.Errorf("failed to open aliases file: %w", err)
+	if _, err := s.read(); err != nil {
+		return nil, err
 	}
-	defer func() { _ = f.Close() }()
-
-	aliases := make(map[string]string)
-	scanner := bufio.NewScanner(f)
-
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-
-		name, path, found := strings.Cut(line, "=")
-		if !found {
-			continue
-		}
-
-		aliases[name] = path
-	}
-
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("failed to read aliases file: %w", err)
-	}
-
-	s.aliases = aliases
 	return s.aliases, nil
 }
 
-// Save writes all aliases in sorted key=value format, creating the parent
-// directory if needed. The write is in place, not atomic. Failures are wrapped in
-// fileutil's write-phase sentinels — a missing directory as ErrWriteTempCreate —
-// so the audited methods can classify them without their own token table.
-func (s *Store) Save() error {
-	dir := filepath.Dir(s.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("%w: failed to create config directory: %w", fileutil.ErrWriteTempCreate, err)
+// read takes in the file's aliases and returns its lines, each with its own
+// line ending, so a mutation can change one and write the rest back as they are.
+func (s *Store) read() ([]string, error) {
+	data, err := os.ReadFile(s.path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("failed to read aliases file: %w", err)
 	}
 
-	sorted := s.List()
+	lines := slices.Collect(strings.Lines(string(data)))
+	s.take(lines)
+	return lines, nil
+}
 
-	var b strings.Builder
-	for _, a := range sorted {
-		fmt.Fprintf(&b, "%s=%s\n", a.Name, a.Path)
+func (s *Store) take(lines []string) {
+	s.aliases = make(map[string]string)
+	for _, line := range lines {
+		if a, ok := parseLine(line); ok {
+			s.aliases[a.Name] = a.Path
+		}
 	}
+}
 
-	if err := os.WriteFile(s.path, []byte(b.String()), 0o644); err != nil {
-		return fmt.Errorf("%w: failed to write aliases file: %w", fileutil.ErrWriteWrite, err)
+func parseLine(line string) (Alias, bool) {
+	name, path, ok := strings.Cut(strings.TrimSpace(line), "=")
+	return Alias{Name: name, Path: path}, ok
+}
+
+// formatLine is the line a is stored as, or ErrUnstorable when it would read
+// back as anything else.
+func formatLine(a Alias) (string, error) {
+	line := a.Name + "=" + a.Path
+	if stored, _ := parseLine(line); stored != a || strings.ContainsAny(line, "\r\n") {
+		return "", ErrUnstorable
 	}
+	return line + "\n", nil
+}
 
+// write atomically replaces the file with lines, creating the parent directory
+// if needed, and takes in what it wrote.
+func (s *Store) write(lines []string) error {
+	if err := fileutil.AtomicWrite(s.path, []byte(strings.Join(lines, "")), fileutil.ReportUnsynced(warnUnsynced)); err != nil {
+		return err
+	}
+	s.take(lines)
 	return nil
 }
 
+// warnUnsynced logs a write that landed though the directory sync after its
+// rename failed: the mutation stands, and logs as written.
+func warnUnsynced(err error) {
+	logger.Warn("unsynced", "op", "unsynced", "error", err, "error_class", fileutil.ClassifyWriteError(err))
+}
+
+// Get returns the path of the alias name as last read.
 func (s *Store) Get(name string) (string, bool) {
 	path, ok := s.aliases[name]
 	return path, ok
 }
 
-// Set adds or overwrites an in-memory alias; it does not persist.
-func (s *Store) Set(name, path string) {
-	s.aliases[name] = path
-}
-
-// Delete removes the in-memory alias without persisting, reporting whether it
-// existed.
-func (s *Store) Delete(name string) bool {
-	_, ok := s.aliases[name]
-	if ok {
-		delete(s.aliases, name)
-	}
-	return ok
-}
-
-// SetAndSave adds or updates an alias, persists it and emits the audit
-// breadcrumb. Re-setting an alias to the path it already has is a no-op: the file
-// is left untouched. via records the mutation origin: cli, internal or migrate.
+// SetAndSave adds or updates an alias in the file as it stands now, not as it was
+// last loaded, and emits the audit breadcrumb. Only the alias's own line changes,
+// and a new alias goes at the end. Re-setting an alias to the path it already has
+// is a no-op: the file is left untouched. An alias that can't be stored is
+// ErrUnstorable, with nothing read or written. via records the mutation origin:
+// cli, internal or migrate.
 func (s *Store) SetAndSave(name, path, via string) error {
+	line, err := formatLine(Alias{Name: name, Path: path})
+	if err != nil {
+		return err
+	}
+
+	lines, err := s.readForMutation("set", name, via)
+	if err != nil {
+		return err
+	}
+
 	existing, present := s.aliases[name]
 	if present && existing == path {
 		logger.Debug("set-noop", "op", "set-noop", "alias", name, "via", via)
@@ -131,9 +132,7 @@ func (s *Store) SetAndSave(name, path, via string) error {
 		op = "modify"
 	}
 
-	s.Set(name, path)
-
-	if err := s.Save(); err != nil {
+	if err := s.write(withLine(lines, name, line)); err != nil {
 		logger.Warn(op, "op", op, "alias", name, "value", path, "via", via,
 			"error", err, "error_class", fileutil.ClassifyWriteError(err))
 		return err
@@ -143,16 +142,42 @@ func (s *Store) SetAndSave(name, path, via string) error {
 	return nil
 }
 
-// DeleteAndSave removes an alias, persists the result and emits the audit
-// breadcrumb. Deleting an absent name returns (false, nil) without writing the
-// file or emitting: there is no mutation to audit.
+// withLine puts line in place of name's last line, the one that holds, or after
+// every other when name has none.
+func withLine(lines []string, name, line string) []string {
+	for i, l := range slices.Backward(lines) {
+		if names(l, name) {
+			lines[i] = line
+			return lines
+		}
+	}
+	if last := len(lines) - 1; last >= 0 && !strings.HasSuffix(lines[last], "\n") {
+		lines[last] += "\n"
+	}
+	return append(lines, line)
+}
+
+func names(line, name string) bool {
+	a, ok := parseLine(line)
+	return ok && a.Name == name
+}
+
+// DeleteAndSave removes an alias from the file as it stands now, with every line
+// naming it, and emits the audit breadcrumb. Deleting an absent name returns
+// (false, nil) without writing the file or emitting: there is no mutation to
+// audit.
 func (s *Store) DeleteAndSave(name, via string) (existed bool, err error) {
-	existed = s.Delete(name)
-	if !existed {
+	lines, err := s.readForMutation("rm", name, via)
+	if err != nil {
+		return false, err
+	}
+
+	if _, ok := s.aliases[name]; !ok {
 		return false, nil
 	}
 
-	if err := s.Save(); err != nil {
+	lines = slices.DeleteFunc(lines, func(line string) bool { return names(line, name) })
+	if err := s.write(lines); err != nil {
 		logger.Warn("rm", "op", "rm", "alias", name, "via", via,
 			"error", err, "error_class", fileutil.ClassifyWriteError(err))
 		return true, err
@@ -160,6 +185,18 @@ func (s *Store) DeleteAndSave(name, via string) (existed bool, err error) {
 
 	logger.Info("rm", "op", "rm", "alias", name, "via", via)
 	return true, nil
+}
+
+// readForMutation is a mutation's read. One that fails is written as the
+// mutation's WARN under op, with no error_class: nothing reached the write phases
+// it classifies.
+func (s *Store) readForMutation(op, name, via string) ([]string, error) {
+	lines, err := s.read()
+	if err != nil {
+		logger.Warn(op, "op", op, "alias", name, "via", via, "error", err)
+		return nil, err
+	}
+	return lines, nil
 }
 
 // Keys returns all alias names sorted — the key namespace for glob enumeration,

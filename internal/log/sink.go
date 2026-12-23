@@ -17,7 +17,7 @@ const dateLayout = "2006-01-02"
 
 var nowFunc = time.Now
 
-var openSegmentFunc = os.OpenFile
+var openFileFunc = os.OpenFile
 
 // rotatingSink surfaces open/write errors to its caller; the best-effort swallow
 // policy lives in textHandler.Handle.
@@ -130,7 +130,7 @@ func (s *rotatingSink) rotateSameDay(today string) error {
 
 func (s *rotatingSink) claimNextSegment(today string) (*os.File, int, error) {
 	for n := s.nextSegmentN(today); ; n++ {
-		f, err := openSegmentFunc(daySegmentFile(s.stateDir, today, n), os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, logFileMode)
+		f, err := openFileFunc(daySegmentFile(s.stateDir, today, n), os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, logFileMode)
 		if errors.Is(err, os.ErrExist) {
 			continue
 		}
@@ -215,15 +215,18 @@ func (s *rotatingSink) reopen(today string, dateChanged bool) error {
 	// the symlink can claim that name. Best-effort, like the swing itself.
 	_ = migrationGuard(s.stateDir)
 
-	f, dev, ino, err := openDayFile(s.stateDir, today)
+	name, linked := liveFileName(s.stateDir, today)
+	f, dev, ino, err := openLogFile(s.stateDir, name)
 	if err != nil {
 		return err
 	}
 
-	// Best-effort: a failed swing leaves the prior symlink in place and writes
-	// continue on the fresh fd; the next Write's inode check forces a retry.
-	target := portalLogName + "." + today
-	_ = swingSymlink(s.stateDir, target)
+	// Never to a name the link gave: a peer that has rotated since would be swung
+	// back. Best-effort: a failed swing leaves the prior symlink in place and
+	// writes continue on the fresh fd; the next Write's inode check forces a retry.
+	if !linked {
+		_ = swingSymlink(s.stateDir, name)
+	}
 
 	if s.file != nil {
 		_ = s.file.Close()
@@ -241,16 +244,16 @@ func (s *rotatingSink) reopen(today string, dateChanged bool) error {
 	return nil
 }
 
-func openDayFile(stateDir, today string) (*os.File, uint64, uint64, error) {
+func openLogFile(stateDir, name string) (*os.File, uint64, uint64, error) {
 	// The state dir may not exist yet on first run — Init precedes bootstrap's
 	// EnsureDir — so process: start would otherwise land on stderr.
 	_ = os.MkdirAll(stateDir, 0o700)
 
-	path := dayFile(stateDir, today)
+	path := filepath.Join(stateDir, name)
 
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, logFileMode)
+	f, err := openFileFunc(path, os.O_CREATE|os.O_EXCL|os.O_APPEND|os.O_WRONLY, logFileMode)
 	if errors.Is(err, os.ErrExist) {
-		f, err = os.OpenFile(path, os.O_APPEND|os.O_WRONLY, logFileMode)
+		f, err = openFileFunc(path, os.O_APPEND|os.O_WRONLY, logFileMode)
 	}
 	if err != nil {
 		return nil, 0, 0, err
@@ -265,7 +268,7 @@ func openDayFile(stateDir, today string) (*os.File, uint64, uint64, error) {
 	return f, dev, ino, nil
 }
 
-// probe eagerly opens today's file so an unwritable stateDir fails at Init rather
+// probe eagerly opens the live file so an unwritable stateDir fails at Init rather
 // than on the first record. Any first-of-day roll it queues stays pending: probe
 // runs before the handler is installed, so the breadcrumbs would hit stderr.
 func (s *rotatingSink) probe() error {

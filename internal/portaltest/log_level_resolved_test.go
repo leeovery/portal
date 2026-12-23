@@ -11,7 +11,7 @@ import (
 // exercised against the real on-disk format.
 func resolvedLine(resolved, source, raw string, pid int) string {
 	return fmt.Sprintf(
-		"2026-05-30T14:00:00Z INFO process: log-level resolved resolved=%s source=%s raw=%q pid=%d version=0.5.0 process_role=daemon",
+		"2026-05-30T14:00:00Z INFO process: start cmd=portal args=\"state daemon\" resolved=%s source=%s raw=%q pid=%d version=0.5.0 process_role=daemon",
 		resolved, source, raw, pid,
 	)
 }
@@ -52,16 +52,20 @@ func TestFindLogLevelResolved_NotFoundWhenNoLineForPID(t *testing.T) {
 	}
 }
 
-func TestFindLogLevelResolved_IgnoresNonResolvedLines(t *testing.T) {
-	startLine := fmt.Sprintf(
-		"2026-05-30T14:00:00Z INFO process: start cmd=portal args=open pid=%d version=0.5.0 process_role=daemon",
-		222,
-	)
-	content := startLine + "\n"
+func TestFindLogLevelResolved_ReadsOnlyTheStartLine(t *testing.T) {
+	content := "2026-05-30T14:00:00Z WARN bootstrap: invalid PORTAL_LOG_LEVEL raw=trace resolved=info pid=222 version=0.5.0 process_role=daemon\n"
 
-	_, _, found := findLogLevelResolved(content, 222)
-	if found {
-		t.Errorf("expected found=false when only a process: start line exists for the pid")
+	if resolved, source, found := findLogLevelResolved(content, 222); found {
+		t.Errorf("found (%q,%q) on a line that isn't process: start", resolved, source)
+	}
+}
+
+func TestFindLogLevelResolved_ArgsNeverStandInForTheResolvedLevel(t *testing.T) {
+	content := "2026-05-30T14:00:00Z INFO process: start cmd=portal args=\"open resolved=debug source=env \" resolved=info source=default raw= pid=222 version=0.5.0 process_role=tui\n"
+
+	resolved, source, found := findLogLevelResolved(content, 222)
+	if !found || resolved != "info" || source != "default" {
+		t.Errorf("got (%q,%q,%v), want (info,default,true)", resolved, source, found)
 	}
 }
 
@@ -78,7 +82,7 @@ func TestFindLogLevelResolved_HappyPathReturnsResolvedAndSource(t *testing.T) {
 }
 
 func TestFindLogLevelResolved_ToleratesBaselineAttrOrdering(t *testing.T) {
-	line := "2026-05-30T14:00:00Z INFO process: log-level resolved pid=777 version=0.5.0 source=env process_role=daemon resolved=debug raw=\"DEBUG\""
+	line := "2026-05-30T14:00:00Z INFO process: start pid=777 version=0.5.0 source=env process_role=daemon resolved=debug raw=\"DEBUG\""
 	content := line + "\n"
 
 	resolved, source, found := findLogLevelResolved(content, 777)
@@ -91,7 +95,7 @@ func TestFindLogLevelResolved_ToleratesBaselineAttrOrdering(t *testing.T) {
 }
 
 func TestFindLogLevelResolved_StripsQuotesFromQuotedValues(t *testing.T) {
-	line := "2026-05-30T14:00:00Z INFO process: log-level resolved resolved=\"debug\" source=\"env\" raw=\"DEBUG\" pid=888 version=0.5.0 process_role=daemon"
+	line := "2026-05-30T14:00:00Z INFO process: start cmd=portal resolved=\"debug\" source=\"env\" raw=\"DEBUG\" pid=888 version=0.5.0 process_role=daemon"
 	content := line + "\n"
 
 	resolved, source, found := findLogLevelResolved(content, 888)

@@ -2,12 +2,31 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 )
 
 func TestAliasSetCommand(t *testing.T) {
+	t.Run("a name the file can't hold is a usage error and writes nothing", func(t *testing.T) {
+		aliasFile := filepath.Join(t.TempDir(), "aliases")
+		t.Setenv("PORTAL_ALIASES_FILE", aliasFile)
+
+		for _, name := range []string{"a=b", "a\nb"} {
+			resetRootCmd()
+			rootCmd.SetArgs([]string{"alias", "set", name, "/x"})
+			if err := rootCmd.Execute(); err == nil {
+				t.Errorf("alias set %q = nil, want a usage error", name)
+			} else if _, ok := errors.AsType[*UsageError](err); !ok {
+				t.Errorf("alias set %q = %v, want a usage error", name, err)
+			}
+		}
+		if _, err := os.Stat(aliasFile); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("stat aliases = %v, want no file written", err)
+		}
+	})
+
 	t.Run("sets new alias with absolute path", func(t *testing.T) {
 		dir := t.TempDir()
 		aliasFile := filepath.Join(dir, "aliases")

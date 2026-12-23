@@ -124,19 +124,19 @@ What each holds, and what a caller must know. The mechanics are in each package'
 | `runnerreg` | The runner registry, `state/runners/`: each attached runner's entry and control socket, the versioned request protocol, and `takes/`. An entry goes only once its runner is proved gone; a refusal or no answer is no proof. `ReadOnly` removes nothing, for doctor. |
 | `runnertoken` | Below the registry, so a caller that only reads a leader links no runner: `Var` (`PORTAL_ATTACH`, the token in a runner's zmx client) and `ReadLeader`. A guard keeps `runner` and `creack/pty` out of `spawn`, `tui` and `capturetool`. |
 | `attachkeys` | The attach key config (`prefs.json` `keys`) and the matcher that finds bound keys in a read. |
-| `session` | Session creation (git root → project → `{project}-{nanoid}` name → backend `Create`), the shell wrapper for a command, and `GroupingDir`. |
+| `session` | Session creation (git root → project → `{project}-{nanoid}` name, after the project's stored name → backend `Create`), the shell wrapper for a command, and `GroupingDir`. |
 | `resolver` | The resolution chain and the search-form vocabulary. Log-free (guarded); `cmd/open.go` logs its decisions. |
 | `spawn` | Multi-window spawn: terminal detection, adapters, argv composition, the `state/spawn-acks/` ack channel, the burster. |
 | `tui` | Bubble Tea model, Modern Vivid rendering, grouping, theme slide-over, resume panel renderers. |
 | `theme` | The closed 19-token colour vocabulary and the `.theme` loader; built-ins are embedded `.theme` files parsed by the same loader as drop-ins. |
-| `project` | `projects.json` store, directory-anchored tags, `CanonicalDirKey` / `Index`. |
+| `project` | `projects.json` store, directory-anchored tags, `CanonicalDirKey` / `Index`. A file that doesn't decode is `ErrMalformed` to every read, so no write replaces it, and a mint goes on without it. |
 | `prefs` | `prefs.json` leaf store (grouping mode, theme keys, `resume_mode`, `keys`). |
 | `hooks` | `hooks.json` store with its `hooks.json.lock` sidecar and the staleness rule, `StaleKeys`. |
 | `hooksweep` | The hook-staleness cycle the daemon runs hourly on idle ticks and doctor counts, with its closed stand-down reasons. |
 | `log` | Sole owner of logging (see Logging). |
 | `xdg` | Config path resolution, per-file identity (`ConfigFileID`, `ConfigDirID`), and `Variables`, every variable a Portal path resolves from. |
 | `fileutil` | `AtomicWrite`, the temp-file-and-rename writer every store uses (`AtomicWrite0600` for a file only its owner reads), and `LockWithin`, the bounded flock behind `commit.lock`, `hooks.json.lock`, `bootstrap.lock` and `saver.lock`, each caller wrapping its own sentinel. |
-| `alias`, `storelog`, `warning` | Small shared pieces. |
+| `alias`, `storelog`, `warning` | Small shared pieces. `alias` reads its file again before each write and changes only the alias's own line. |
 | `proctable` | This user's processes from the kernel: argv, environment, parent, terminal, working directory. Darwin only; the module has no cgo. |
 | `bootid` | The kernel's current boot: its id, and when it began, read against the wall clock. |
 | `devversion` | A dev build's version, which names the build, so the latch and the saver's version check see a rebuild as an upgrade. `Unidentified` names no build, so nothing may match on it. |
@@ -167,11 +167,12 @@ Files (`projects.json`, `aliases`, `hooks.json`, `prefs.json`, `terminals.json`)
 All logging goes through `internal/log`. Bind once per package (`var logger = log.For("<component>")`) and log with slog attrs.
 
 - **Closed taxonomy.** Component names, attr keys and levels are spec-governed. Never invent a component or attr key at a call site. Production default level is INFO.
-- `main.go` calls `log.Init` first, after only `xdg.AbsoluteEnv` (see Config paths), and owns the single `os.Exit`. Bare `os.Exit` elsewhere in the `portal` binary is prohibited (capturetool, a binary of its own, has one). `cmd`'s `osExit` seam is the one sanctioned exception, serving the hydrate helper's exec-failure path and the daemon's self-eject, and each call pairs itself with `log.Close`. The `process:` lifecycle markers bypass the level filter.
+- `main.go` calls `log.Init` first, after only `xdg.AbsoluteEnv` (see Config paths), and owns the single `os.Exit`. Bare `os.Exit` elsewhere in the `portal` binary is prohibited (capturetool, a binary of its own, has one). `cmd`'s `osExit` seam is the one sanctioned exception, serving the hydrate helper's exec-failure path and the daemon's self-eject, and each call pairs itself with `log.Close`.
+- **Lifecycle markers.** The `process:` markers (`start`, `exit`, `exec`, `panic`) bypass the level filter. `start` carries the resolved level (`resolved`, `source`, `raw`), and `exit` a failed command's `error`. `current`, `hook list`, `init` and `__complete` hold theirs (`holdsMarkers`), since status lines and shells run them thousands of times a day: they write them only on a panic or a failure that says something, so never for an exit code that answers alone (`cmd.IsSilentExitError`), as `current`'s outside a session does.
 - No discard-backed `*slog.Logger` outside `internal/log` — use `log.Discard`/`log.OrDiscard`. A guard enforces this in test files too. `internal/log` must not import `internal/state`; `internal/prefs` must not import `internal/log`.
 - Store mutations log from the store method (the chokepoint), not the caller. A cycle emits one INFO summary, with per-item detail at DEBUG.
 - The `theme` component records where a theme is *used*, never where one is diagnosed: `doctor`, `theme export` and `capturetool` load through `theme.NewSilentLoader()`.
-- Env: `PORTAL_LOG_LEVEL`, `PORTAL_LOG_ROTATE_SIZE`, `PORTAL_LOG_RETENTION_DAYS`. `portal.log` is a symlink to the current day's file.
+- Env: `PORTAL_LOG_LEVEL`, `PORTAL_LOG_ROTATE_SIZE`, `PORTAL_LOG_RETENTION_DAYS`. `portal.log` is a symlink to the current day's live file, an overflow segment (`portal.log.<date>.N`) once the day passes the size cap, and every writer goes on with the file it names.
 
 ### Server bootstrap
 

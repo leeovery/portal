@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/leeovery/portal/internal/alias"
@@ -27,11 +28,11 @@ var aliasRmCmd = &cobra.Command{
 		}
 
 		existed, err := store.DeleteAndSave(name, "cli")
-		if !existed {
-			return fmt.Errorf("alias not found: %s", name)
-		}
 		if err != nil {
 			return fmt.Errorf("failed to save aliases: %w", err)
+		}
+		if !existed {
+			return fmt.Errorf("alias not found: %s", name)
 		}
 
 		return nil
@@ -71,7 +72,11 @@ var aliasSetCmd = &cobra.Command{
 			return err
 		}
 
-		if err := store.SetAndSave(name, normalised, "cli"); err != nil {
+		err = store.SetAndSave(name, normalised, "cli")
+		if errors.Is(err, alias.ErrUnstorable) {
+			return NewUsageError(err.Error())
+		}
+		if err != nil {
 			return fmt.Errorf("failed to save aliases: %w", err)
 		}
 

@@ -31,7 +31,7 @@ func TestUpsertLogging(t *testing.T) {
 		store := project.NewStore(filepath.Join(dir, "projects.json"))
 		sink := logtest.Install(t)
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
@@ -58,12 +58,12 @@ func TestUpsertLogging(t *testing.T) {
 		dir := t.TempDir()
 		store := project.NewStore(filepath.Join(dir, "projects.json"))
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on first upsert: %v", err)
 		}
 
 		sink := logtest.Install(t)
-		if err := store.Upsert("/code/portal", "portal-renamed", "cli"); err != nil {
+		if _, err := store.Upsert("/code/portal", "other", "cli"); err != nil {
 			t.Fatalf("unexpected error on second upsert: %v", err)
 		}
 
@@ -75,14 +75,14 @@ func TestUpsertLogging(t *testing.T) {
 			Op:        "modify",
 			Via:       "cli",
 		})
-		if got := rec.AttrString(t, "project"); got != "portal-renamed" {
-			t.Errorf("project = %q, want %q", got, "portal-renamed")
+		if got := rec.AttrString(t, "project"); got != "portal" {
+			t.Errorf("project = %q, want %q", got, "portal")
 		}
 		if got := rec.AttrString(t, "path"); got != "/code/portal" {
 			t.Errorf("path = %q, want %q", got, "/code/portal")
 		}
-		if got := rec.AttrString(t, "value"); got != "portal-renamed" {
-			t.Errorf("value = %q, want %q", got, "portal-renamed")
+		if got := rec.AttrString(t, "value"); got != "portal" {
+			t.Errorf("value = %q, want %q", got, "portal")
 		}
 	})
 
@@ -91,7 +91,7 @@ func TestUpsertLogging(t *testing.T) {
 		store := project.NewStore(path)
 		sink := logtest.Install(t)
 
-		err := store.Upsert("/code/portal", "portal", "internal")
+		_, err := store.Upsert("/code/portal", "portal", "internal")
 		if err == nil {
 			t.Fatal("expected error from Upsert on read-only dir, got nil")
 		}
@@ -122,7 +122,7 @@ func TestRenameLogging(t *testing.T) {
 		dir := t.TempDir()
 		store := project.NewStore(filepath.Join(dir, "projects.json"))
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 
@@ -155,7 +155,7 @@ func TestRenameLogging(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		store := project.NewStore(filePath)
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 
@@ -228,7 +228,7 @@ func TestRemoveLogging(t *testing.T) {
 		dir := t.TempDir()
 		store := project.NewStore(filepath.Join(dir, "projects.json"))
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 
@@ -260,7 +260,7 @@ func TestRemoveLogging(t *testing.T) {
 		dir := t.TempDir()
 		store := project.NewStore(filepath.Join(dir, "projects.json"))
 
-		if err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
+		if _, err := store.Upsert("/code/portal", "portal", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 
@@ -326,7 +326,7 @@ func TestCleanStaleLogging(t *testing.T) {
 			{stale2, "gone2"},
 			{live, "live"},
 		} {
-			if err := store.Upsert(p.path, p.name, "internal"); err != nil {
+			if _, err := store.Upsert(p.path, p.name, "internal"); err != nil {
 				t.Fatalf("unexpected error on upsert: %v", err)
 			}
 		}
@@ -407,7 +407,7 @@ func TestCleanStaleLogging(t *testing.T) {
 		live := t.TempDir()
 
 		store := project.NewStore(filePath)
-		if err := store.Upsert(live, "live", "internal"); err != nil {
+		if _, err := store.Upsert(live, "live", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 
@@ -444,7 +444,7 @@ func TestCleanStaleLogging(t *testing.T) {
 		stale := filepath.Join(t.TempDir(), "gone")
 		seeded := filepath.Join(dir, "projects.json")
 		store := project.NewStore(seeded)
-		if err := store.Upsert(stale, "gone", "internal"); err != nil {
+		if _, err := store.Upsert(stale, "gone", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
 		if err := os.Chmod(dir, 0o500); err != nil {

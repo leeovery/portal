@@ -9,9 +9,11 @@ import (
 
 var symlinkFunc = os.Symlink
 
+const symlinkTmpSuffix = ".symlink.tmp"
+
 // Pid-scoped so two portal processes swinging concurrently cannot collide.
 func pidSymlinkTmp(stateDir string, pid int) string {
-	return filepath.Join(stateDir, portalLogName+"."+strconv.Itoa(pid)+".symlink.tmp")
+	return filepath.Join(stateDir, portalLogName+"."+strconv.Itoa(pid)+symlinkTmpSuffix)
 }
 
 const legacyOldName = portalLogName + ".old"
@@ -41,13 +43,18 @@ func migrationGuard(stateDir string) error {
 }
 
 // swingSymlink atomically re-points portal.log at target, which must be a bare
-// day-file basename: storing it relative keeps the link valid across a move.
+// day-file basename: storing it relative keeps the link valid across a move. A
+// link already naming target is left alone.
 func swingSymlink(stateDir, target string) error {
 	return swingSymlinkAs(stateDir, target, os.Getpid())
 }
 
 func swingSymlinkAs(stateDir, target string, pid int) error {
 	link := symlinkPath(stateDir)
+	if current, err := os.Readlink(link); err == nil && current == target {
+		return nil
+	}
+
 	pidTmp := pidSymlinkTmp(stateDir, pid)
 
 	// Reclaim a same-pid temp leaked by a crash between Symlink and Rename.

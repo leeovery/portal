@@ -54,7 +54,7 @@ func TestDefaultExecShell_ExecFailure_MarksTerminationBeforeExit(t *testing.T) {
 	}
 
 	warnIdx := indexOfLineContaining(linesAtExit, "WARN", "component=hydrate")
-	processExitIdx := indexOfLineContaining(linesAtExit, "exit", "component=process", "code=1")
+	processExitIdx := indexOfLineContaining(linesAtExit, "exit", "component=process", "code=1", "error=no such file or directory")
 	if warnIdx < 0 {
 		t.Fatalf("exec-failure WARN not recorded before osExit; lines at exit:\n%s", strings.Join(linesAtExit, "\n"))
 	}
