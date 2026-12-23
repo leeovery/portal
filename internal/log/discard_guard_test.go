@@ -162,7 +162,7 @@ var (
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			root := stageDiscardGuardTree(t, tc.files)
+			root := stageGuardTree(t, tc.files)
 
 			scan := scanForDiscardConstruction(t, sourceguardtest.Rooted(root))
 
@@ -310,7 +310,7 @@ func discardConstructionExempt(path string) bool {
 	return false
 }
 
-func stageDiscardGuardTree(t *testing.T, files map[string]string) string {
+func stageGuardTree(t *testing.T, files map[string]string) string {
 	t.Helper()
 
 	root := t.TempDir()
