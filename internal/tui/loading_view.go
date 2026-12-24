@@ -259,7 +259,7 @@ func renderErrorFooter(message string, w, budget int, th theme.Theme, colourless
 	if budget == 1 {
 		return []string{messageRow}
 	}
-	hintRow := clampRow(loadingFg(th.TextFaint, th, colourless).Render(loadingQuitHint), w)
+	hintRow := clampRow(loadingFg(th.TextMuted, th, colourless).Render(loadingQuitHint), w)
 	if budget == 2 {
 		return []string{messageRow, hintRow}
 	}

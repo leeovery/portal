@@ -135,7 +135,7 @@ func TestRestylePath_RepointsListOwnedStyles(t *testing.T) {
 			// wider than the list, so it must follow the swap like the dots.
 			arabic := pl.list.Styles.ArabicPagination.Render("x")
 			assertRepointed(t, pl.name+" Styles.ArabicPagination foreground",
-				arabic, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
+				arabic, tokenFgSeq(t, after.TextMuted), tokenFgSeq(t, before.TextMuted))
 			assertRepointed(t, pl.name+" Styles.ArabicPagination background",
 				arabic, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 

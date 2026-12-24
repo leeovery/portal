@@ -25,6 +25,7 @@ import (
 var bootstrapExempt = map[string]bool{
 	"__complete": true,
 	"alias":      true,
+	"completion": true,
 	"current":    true,
 	"doctor":     true,
 	"help":       true,
@@ -37,19 +38,20 @@ var bootstrapExempt = map[string]bool{
 	"version":    true,
 }
 
-// The state check spares version and init, which read no state, so a new
-// shell's eval of init's script keeps working on a state the check refuses;
+// The state check spares version, init and completion, which read no state, so
+// a new shell's eval of a script keeps working on a state the check refuses;
 // doctor, which reports an unusable sessions.json itself, and repairs nothing
 // on it; current, which only reads it and shows the name alone when it can't,
 // since footers run it on every refresh; and the hidden state commands, the
 // helpers a restored session runs: a refused helper exits, and the session it
 // runs in ends with it.
 var stateCheckExempt = map[string]bool{
-	"current": true,
-	"doctor":  true,
-	"init":    true,
-	"state":   true,
-	"version": true,
+	"completion": true,
+	"current":    true,
+	"doctor":     true,
+	"init":       true,
+	"state":      true,
+	"version":    true,
 }
 
 // Exempt from the bootstrap, these still write state: sessions.json's claims,

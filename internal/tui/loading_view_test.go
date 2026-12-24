@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/theme"
 )
 
 func midRestoreProgress() LoadingProgress {
@@ -232,6 +233,17 @@ func TestLoadingScreen_ErrorFrameCentredComposition(t *testing.T) {
 	if diff := leadPad - trailPad; diff < -1 || diff > 1 {
 		t.Errorf("quit hint not centred: leading pad %d vs trailing pad %d (block width %d)", leadPad, trailPad, blockWidth)
 	}
+}
+
+func TestLoadingScreen_QuitHintIsReadable(t *testing.T) {
+	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
+		block := composeLoadingBlock(errorFrameView(), 80, 24, th, false)
+		row := firstLineContaining(strings.Split(block, "\n"), "q quit")
+
+		if got := themeRowRunAfter(t, row, tokenFgSeq(t, th.TextMuted)); !strings.Contains(got, loadingQuitHint) {
+			t.Errorf("the text.muted run holds %q, want the quit hint %q", got, loadingQuitHint)
+		}
+	})
 }
 
 func TestLoadingScreen_ErrorFrameNeverOverflowsHeight(t *testing.T) {

@@ -35,6 +35,7 @@ func logContents(t *testing.T, dir string) string {
 var heldCommands = [][]string{
 	{"current"},
 	{"init", "zsh"},
+	{"completion", "zsh"},
 	{"hook", "list"},
 	{"hooks", "list"},
 	{"__complete", "open", ""},

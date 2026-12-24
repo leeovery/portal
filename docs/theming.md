@@ -52,7 +52,7 @@ against the selection tint rather than for a weight of its own.
 | `text.tertiary` | Mid-ramp. Completed loading steps, the path on the selected row. |
 | `text.muted` | Supporting detail, read at a glance rather than studied. Paths, counts, footer labels, subtitles, group headings. |
 | `text.subtle` | De-emphasised but still readable. The `··· N` count beside a group heading, loading steps not yet reached. |
-| `text.faint` | Decorative only. Inactive dots, the `+ add` slot, hints. Never carries content a user must read. |
+| `text.faint` | Decorative only. Inactive dots, the `+ add` slot. Never carries content a user must read. |
 | `text.on-selection` | The name on the selected row, and the copy of the banners drawn on the same tint. Choose it to read against `bg.selection`, the tint it sits on. |
 
 `text.faint` is the floor of the ramp and is **decorative only** — it never

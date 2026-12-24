@@ -277,6 +277,7 @@ func TestPersistentPreRunE_RunsAnInjectedOrchestrator(t *testing.T) {
 			{name: "hooks alias set", argv: []string{"hooks", "set", "--on-resume", "true"}},
 			{name: "hooks alias rm", argv: []string{"hooks", "rm", "--on-resume"}},
 			{name: "current", argv: []string{"current"}},
+			{name: "completion zsh", argv: []string{"completion", "zsh"}},
 			{name: "rename", argv: []string{"rename", "api work"}},
 		}
 
@@ -411,6 +412,7 @@ func TestExecute_ALineCobraRefusesIsAUsageError(t *testing.T) {
 		"a flag with no value":        {[]string{"open", "--path"}, "flag needs an argument: --path"},
 		"too few arguments":           {[]string{"kill"}, "accepts 1 arg(s), received 0"},
 		"an argument it doesn't take": {[]string{"current", "extra"}, `unknown command "extra" for "portal current"`},
+		"an argument to list":         {[]string{"list", "foo"}, `unknown command "foo" for "portal list"`},
 		"a required flag missing":     {[]string{"hook", "rm"}, `required flag(s) "on-resume" not set`},
 	} {
 		t.Run(name, func(t *testing.T) {
