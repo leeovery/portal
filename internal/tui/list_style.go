@@ -83,7 +83,7 @@ func applyListCanvasMode(l *list.Model, delegate list.ItemDelegate, th theme.The
 	// list width; unrepointed it keeps the library's own grey, which belongs to
 	// no theme.
 	l.Styles.ArabicPagination = lipgloss.NewStyle().
-		Foreground(th.TextFaint.Color()).
+		Foreground(th.TextMuted.Color()).
 		Background(th.Canvas.Color())
 	// Background the title bar so its left-pad cells are canvas, not terminal bg.
 	l.Styles.TitleBar = l.Styles.TitleBar.Background(th.Canvas.Color())

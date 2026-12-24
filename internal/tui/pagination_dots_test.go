@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -52,6 +53,21 @@ func TestSessionsPaginationDots_ActiveVioletInactiveFaint(t *testing.T) {
 		}
 		if seq := tokenFgSeq(t, th.TextFaint); !strings.Contains(row, seq) {
 			t.Errorf("dot row missing inactive-dot text.faint role sequence %q:\n%q", seq, row)
+		}
+	})
+}
+
+func TestSessionsPagination_NumericPageCountIsReadable(t *testing.T) {
+	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
+		m := newMultiPageSessionModel(t, 30, 12, appearanceForTheme(t, th), false)
+		count := fmt.Sprintf("1/%d", m.sessionList.Paginator.TotalPages)
+		row := firstLineContaining(strings.Split(m.viewSessionList(), "\n"), count)
+		if row == "" {
+			t.Fatalf("test setup: no numeric page count %q in view:\n%s", count, ansi.Strip(m.viewSessionList()))
+		}
+
+		if got := themeRowRunAfter(t, row, tokenFgSeq(t, th.TextMuted)); !strings.Contains(got, count) {
+			t.Errorf("the text.muted run holds %q, want the page count %q", got, count)
 		}
 	})
 }
