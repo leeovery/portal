@@ -44,6 +44,16 @@ func seedSessionsJSON(t *testing.T, body string) string {
 	return dir
 }
 
+// dropCompletionCommand removes Cobra's completion command, which keeps the
+// writer rootCmd had when it was made, so the next Execute makes it afresh.
+func dropCompletionCommand() {
+	for _, c := range rootCmd.Commands() {
+		if c.Name() == "completion" {
+			rootCmd.RemoveCommand(c)
+		}
+	}
+}
+
 const legacyIndexBody = `{"version": 1, "saved_at": "2026-10-01T00:00:00Z", "sessions": []}`
 
 func TestLegacyIndexStop(t *testing.T) {
@@ -95,6 +105,16 @@ func TestLegacyIndexStop(t *testing.T) {
 		stdout, _, err := runRootCmd(t, "init", "zsh")
 		if err != nil || !strings.Contains(stdout.String(), "function x() {\n") {
 			t.Errorf("init on a version 1 sessions.json = %q, %v; want its script", stdout, err)
+		}
+	})
+
+	t.Run("it lets completion print its script on it", func(t *testing.T) {
+		seedSessionsJSON(t, legacyIndexBody)
+		dropCompletionCommand()
+
+		stdout, _, err := runRootCmd(t, "completion", "zsh")
+		if err != nil || !strings.HasPrefix(stdout.String(), "#compdef portal\n") {
+			t.Errorf("completion on a version 1 sessions.json = %q, %v; want its script", stdout, err)
 		}
 	})
 

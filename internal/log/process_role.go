@@ -57,7 +57,7 @@ func holdsMarkers(args []string) bool {
 		return false
 	}
 	switch path[0] {
-	case "current", "init", "__complete", "__completeNoDesc":
+	case "current", "init", "completion", "__complete", "__completeNoDesc":
 		return true
 	case "hook", "hooks":
 		return len(path) > 1 && path[1] == "list"

@@ -277,6 +277,7 @@ func TestPersistentPreRunE_RunsAnInjectedOrchestrator(t *testing.T) {
 			{name: "hooks alias set", argv: []string{"hooks", "set", "--on-resume", "true"}},
 			{name: "hooks alias rm", argv: []string{"hooks", "rm", "--on-resume"}},
 			{name: "current", argv: []string{"current"}},
+			{name: "completion zsh", argv: []string{"completion", "zsh"}},
 			{name: "rename", argv: []string{"rename", "api work"}},
 		}
 
