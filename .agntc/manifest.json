@@ -17,16 +17,20 @@
     "installedAt": "2026-11-26T13:57:28.141Z",
     "constraint": "^0.2.5"
   },
-  "leeovery/agentic-skills/design-terminal": {
+  "leeovery/agentic-skills/design": {
     "ref": "design/v0.2.0",
     "commit": "b84de864e79bee6530ac18b2ff91724f929909c4",
     "files": [
+      ".claude/skills/design-copywriting/",
+      ".claude/skills/design-marketing-pages/",
+      ".claude/skills/design-paper/",
+      ".claude/skills/design-principles/",
+      ".claude/skills/design-product-ui/",
       ".claude/skills/design-terminal/"
     ],
-    "type": "skill",
+    "type": "pack",
     "cloneUrl": "https://github.com/leeovery/agentic-skills.git",
-    "installedAt": "2026-12-24T00:23:16.589Z",
-    "constraint": "^0.2.0",
-    "sourceSubpath": "design/skills/design-terminal"
+    "installedAt": "2026-12-24T15:49:40.295Z",
+    "constraint": "^0.2.0"
   }
 }
