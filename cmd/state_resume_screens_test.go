@@ -219,6 +219,26 @@ func TestRunResumeWait_Screens(t *testing.T) {
 		h.probe.sink.Records().WithMessage("back to picker failed").AtExactLevel(slog.LevelWarn).Only(t, "the refused back-out")
 	})
 
+	t.Run("it redraws with no report after an Escape that worked", func(t *testing.T) {
+		for name, route := range map[string]backRoute{"to the picker": backToRunners, "to the shells": backToShells} {
+			t.Run(name, func(t *testing.T) {
+				payload := reportedPayload(resumeScreenPanel)
+				h := startArrivals(t, payload)
+				h.probe.backRoute = route
+
+				h.typed("\x1b")
+				assertNoHandOff(t, h.probe)
+				h.resizeSettled()
+
+				h.answered()
+				want := payload
+				want.Report = ""
+				assertHandOff(t, h.probe, want)
+				assertSessionStateUntouched(t, h.probe)
+			})
+		}
+	})
+
 	t.Run("it answers Enter typed after an Escape that went back to the picker", func(t *testing.T) {
 		payload := reportedPayload(resumeScreenPanel)
 		h := startArrivals(t, payload)

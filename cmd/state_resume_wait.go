@@ -209,13 +209,14 @@ func runResumeWait(cfg resumeWaitConfig) error {
 }
 
 // resumeKey is what one key does on one screen. ended reports whether it ended
-// the wait by handing the session on, err being the hand-off's.
-type resumeKey func(resumeWaitConfig) (ended bool, err error)
+// the wait by handing the session on, err being the hand-off's. One that
+// doesn't end it may change what the wait goes on with.
+type resumeKey func(*resumeWaitConfig) (ended bool, err error)
 
 // handsOn is a key every outcome of which hands the session on — to another
 // screen, a hook or a shell — and so ends the wait.
 func handsOn(answer func(resumeWaitConfig) error) resumeKey {
-	return func(cfg resumeWaitConfig) (bool, error) { return true, answer(cfg) }
+	return func(cfg *resumeWaitConfig) (bool, error) { return true, answer(*cfg) }
 }
 
 // resumeKeys is what one screen does with a key that arrived alone. A key
@@ -243,7 +244,7 @@ func resumeKeysFor(screen string) resumeKeys {
 
 // answer does what a closed arrival means on this screen, reporting whether
 // that ended the wait. Only a byte that arrived alone means anything.
-func (k resumeKeys) answer(cfg resumeWaitConfig, judged resumeJudged) (ended bool, err error) {
+func (k resumeKeys) answer(cfg *resumeWaitConfig, judged resumeJudged) (ended bool, err error) {
 	act := k[judged.key]
 	if !judged.alone || act == nil {
 		return false, nil
@@ -361,7 +362,7 @@ func resumeWaitLoop(cfg resumeWaitConfig, waker resumeWaker) error {
 				// No byte can follow the end of the input, so what arrived
 				// last is judged as it stands.
 				judged := cfg.judge(&arrival)
-				if ended, err := keys.answer(cfg, judged); ended {
+				if ended, err := keys.answer(&cfg, judged); ended {
 					return err
 				}
 				return fmt.Errorf("resume wait: read: %w", read.err)
@@ -373,7 +374,7 @@ func resumeWaitLoop(cfg resumeWaitConfig, waker resumeWaker) error {
 				continue
 			}
 			judged := cfg.judge(&arrival)
-			if ended, err := keys.answer(cfg, judged); ended {
+			if ended, err := keys.answer(&cfg, judged); ended {
 				return err
 			}
 		}
@@ -475,14 +476,16 @@ func resumeCancelDiscardConfirm(cfg resumeWaitConfig) error {
 // rather than answering it: the terminals showing the session go back to the
 // session picker, or to their shells with no runner to show one, and the
 // session keeps waiting with its registration and its flag untouched, so the
-// panel is there again the next time the session is opened. One the runners
-// or the backend refused redraws the panel with the reason.
-func resumeBackToPicker(cfg resumeWaitConfig) (ended bool, err error) {
+// panel is there again the next time the session is opened, without any report
+// it showed: the redraw that opening brings would paint an old one as new. One
+// the runners or the backend refused redraws the panel with the reason.
+func resumeBackToPicker(cfg *resumeWaitConfig) (ended bool, err error) {
 	route, backErr := cfg.BackToPicker()
 	if backErr != nil {
 		cfg.Logger.Warn("back to picker failed", cfg.logAttrs("error", backErr)...)
-		return true, resumeReport(cfg, resumeScreenPanel, resumeBackRefusal(backErr))
+		return true, resumeReport(*cfg, resumeScreenPanel, resumeBackRefusal(backErr))
 	}
+	cfg.Report = ""
 	if route == backToShells {
 		cfg.Logger.Info("detached to shell", cfg.logAttrs()...)
 	} else {
