@@ -51,6 +51,7 @@ func formatSessionLong(s tui.Session) string {
 var listCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List running sessions",
+	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		shortFlag, _ := cmd.Flags().GetBool("short")
 		longFlag, _ := cmd.Flags().GetBool("long")
