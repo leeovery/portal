@@ -1,0 +1,89 @@
+#!/bin/sh
+# Usage: scripts/scratch-portal [command [argument...]]
+#
+# Builds this checkout and runs it, or the command given, with everything
+# Portal uses in one temporary directory: the only way to run a build that
+# isn't a release. With no command it opens the picker. The build comes first
+# on PATH, so `scripts/scratch-portal portal doctor` and
+# `scripts/scratch-portal zsh` both reach it, and the pinned zmx, or the one
+# PORTAL_TEST_ZMX_BINARY names, after it. As it exits it ends the zmx sessions
+# in its directory and removes the directory.
+#
+# None of the caller's PORTAL_*, ZMX_* or TMUX* variables passes: set one for
+# the run with `scripts/scratch-portal env PORTAL_LOG_LEVEL=debug portal`. The
+# build has the integration tag, whose sandboxes let it see no daemon but its
+# own and open no window in your terminal.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+zmx=${PORTAL_TEST_ZMX_BINARY:-$("$root/scripts/zmx-build")}
+
+# Short, and in /tmp: a socket's path holds 103 bytes, and Portal takes /tmp
+# for scratch whatever TMPDIR says.
+dir=$(mktemp -d /tmp/scratch-portal.XXXXXX)
+
+# The pids whose environment names this run's zmx directory. The shell matches
+# it, since a grep would carry the text it looks for and find itself.
+running() {
+	ps -x -ww -E -o pid=,command= | while read -r pid rest; do
+		case "$rest " in
+		*" ZMX_DIR=$dir/zmx "*) printf '%s\n' "$pid" ;;
+		esac
+	done
+}
+
+# The saver flushes as its session ends, so its directory waits for it to go.
+finish() {
+	trap - EXIT
+	trap '' HUP INT TERM
+	env -u ZMX_SESSION -u ZMX_SESSION_PREFIX ZMX_DIR="$dir/zmx" "$zmx" kill '*' >/dev/null 2>&1 || true
+	tries=0
+	while [ -n "$(running)" ] && [ "$tries" -lt 50 ]; do
+		tries=$((tries + 1))
+		sleep 0.1
+	done
+	for pid in $(running); do
+		if running | grep -qx "$pid"; then
+			kill -KILL "$pid" || true
+		fi
+	done
+	rm -rf "$dir"
+}
+trap finish EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+mkdir -p "$dir/bin" "$dir/home" "$dir/config/portal" "$dir/state" "$dir/zmx"
+go build -C "$root" -tags integration -o "$dir/bin/portal" .
+path="$dir/bin:$(dirname "$zmx")"
+printf '%s\n' "$dir/state" >"$dir/sandbox-registry"
+# macOS's /etc/profile and /etc/zprofile put Homebrew's directory, and so an
+# installed portal and zmx, ahead of PATH in the login shell of each session.
+for profile in .profile .zprofile; do
+	printf 'export PATH="%s:$PATH"\n' "$path" >"$dir/home/$profile"
+done
+
+[ $# -gt 0 ] || set -- portal
+status=0
+(
+	for name in $(env | grep -oE '^(PORTAL|ZMX|TMUX)[A-Za-z0-9_]*='); do
+		unset "${name%=}"
+	done
+	unset ENV BASH_ENV HISTFILE XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_RUNTIME_DIR
+	export HOME="$dir/home"
+	export ZDOTDIR="$HOME"
+	export XDG_CONFIG_HOME="$dir/config"
+	export PORTAL_STATE_DIR="$dir/state"
+	export PORTAL_THEMES_DIR="$dir/config/portal/themes"
+	export PORTAL_PROJECTS_FILE="$dir/config/portal/projects.json"
+	export PORTAL_ALIASES_FILE="$dir/config/portal/aliases"
+	export PORTAL_HOOKS_FILE="$dir/config/portal/hooks.json"
+	export PORTAL_PREFS_FILE="$dir/config/portal/prefs.json"
+	export PORTAL_TERMINALS_FILE="$dir/config/portal/terminals.json"
+	export PORTAL_TEST_SANDBOX_REGISTRY="$dir/sandbox-registry"
+	export ZMX_DIR="$dir/zmx"
+	export PATH="$path:$PATH"
+	exec "$@"
+) || status=$?
+exit "$status"
