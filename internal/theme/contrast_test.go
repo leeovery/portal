@@ -196,15 +196,12 @@ func TestForegroundOnTintPairings(t *testing.T) {
 	}
 }
 
-// accent.attention takes the non-text floor on bg.selection because the
-// session row's pending dot is a graphical indicator, not text.
 func TestForegroundOnTintPairingFloors(t *testing.T) {
 	want := map[string]float64{
 		"text.on-selection on bg.selection": floorNormal,
 		"text.secondary on bg.selection":    floorNormal,
 		"text.tertiary on bg.selection":     floorNormal,
 		"state.positive on bg.selection":    floorNormal,
-		"accent.attention on bg.selection":  floorLargeUI,
 		"text.on-attention on bg.attention": floorNormal,
 	}
 
@@ -230,7 +227,6 @@ func foregroundOnTintPairings(th theme.Theme) []tintPairing {
 		{"text.secondary", "bg.selection", th.TextSecondary.Value, th.BgSelection.Value, floorNormal},
 		{"text.tertiary", "bg.selection", th.TextTertiary.Value, th.BgSelection.Value, floorNormal},
 		{"state.positive", "bg.selection", th.StatePositive.Value, th.BgSelection.Value, floorNormal},
-		{"accent.attention", "bg.selection", th.AccentAttention.Value, th.BgSelection.Value, floorLargeUI},
 		{"text.on-attention", "bg.attention", th.TextOnAttention.Value, th.BgAttention.Value, floorNormal},
 	}
 }

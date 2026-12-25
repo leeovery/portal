@@ -793,7 +793,10 @@ func TestRestore_AsksAgainBeforeJudgingNoSession(t *testing.T) {
 			cancel(errors.New("bootstrap abandoned"))
 			return backend.Session{}, errRefused
 		})
-		r, err := restore.New(restore.Config{Backend: w.witness, StateDir: w.dir, Exe: exe})
+		r, err := restore.New(restore.Config{
+			Backend: w.witness, StateDir: w.dir, Exe: exe,
+			Eager: func() (func(string) bool, error) { return everyOne, nil },
+		})
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -123,8 +123,8 @@ func TestWrap_LeakCasesReadAsBefore(t *testing.T) {
 	if got, want := wrapCappedAtSpaces("aaaa\n\tbbbb cccc", 12, 1, "…"), []string{"aaaa bbbb c…"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("a line break and the next line's leading whitespace join as one space\n got: %q\nwant: %q", got, want)
 	}
-	if got, want := resumeCommandLines("e\u0301e\u0301e\u0301", 2), []string{"e\u0301e\u0301", "e\u0301"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("a decomposed command's rows read\n got: %q\nwant: %q", got, want)
+	if got, want := spaceWrappedLines("e\u0301e\u0301e\u0301", 2), []string{"e\u0301e\u0301", "e\u0301"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("decomposed text's rows read\n got: %q\nwant: %q", got, want)
 	}
 }
 

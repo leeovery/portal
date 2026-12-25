@@ -70,7 +70,7 @@ func newLoadPanelModel(t *testing.T, dir string, keys theme.RawKeys, loader them
 		ThemePersister: persister,
 	})
 	m.termWidth, m.termHeight = arrowTermW, arrowTermH
-	m.applySessions(closePanelSessions(), nil)
+	m.applySessions(closePanelSessions())
 	return m, persister
 }
 

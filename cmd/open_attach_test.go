@@ -461,8 +461,8 @@ func TestAttach_KillKeyAsksInThePicker(t *testing.T) {
 		}
 	})
 
-	t.Run("k's own y on it, once d has kept it and it has gone meanwhile, is refused as k's kill always is", func(t *testing.T) {
-		fake, _, _ := stage(t)
+	t.Run("k's own y on it, once d has kept it and it has gone meanwhile, discards what was saved of it, and nothing flashes", func(t *testing.T) {
+		fake, _, stateDir := stage(t)
 		pickers := stageRealPickers(t, fake, []pickerStep{typed('d'), typed('k'), typedAndLanded('y'), typed('q')})
 		pickers.landed = func() {
 			if err := fake.Kill(context.Background(), "blog-c3d4"); err != nil {
@@ -476,8 +476,9 @@ func TestAttach_KillKeyAsksInThePicker(t *testing.T) {
 		if afterK := pickers.shown[0][1]; !strings.Contains(afterK, prompt) || strings.Contains(afterK, "detach") {
 			t.Fatalf("after d then k the picker shows, want k's own prompt:\n%s", afterK)
 		}
-		if afterY := pickers.shown[0][2]; !strings.Contains(afterY, "No session found: blog-c3d4") {
-			t.Errorf("after k's y the picker shows, want the gone session's refusal:\n%s", afterY)
+		assertIndexLacks(t, stateDir, "blog-c3d4")
+		if afterY := pickers.shown[0][2]; strings.Contains(afterY, "No session found") || strings.Contains(afterY, prompt) {
+			t.Errorf("after k's y the picker shows, want its rows and no flash:\n%s", afterY)
 		}
 	})
 

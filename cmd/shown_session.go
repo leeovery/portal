@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
@@ -48,19 +49,30 @@ func (s shownIndex) show(live backend.Session) tui.Session {
 	}
 }
 
-// listShownSessions is the user's sessions as shown. An index that cannot be
-// read costs only what it records: each session still shows, by its name.
+// all is the sessions as shown, the live ones first, then those asleep beside
+// them.
+func (s shownIndex) all(ctx context.Context, b backend.Backend, live []backend.Session) []tui.Session {
+	asleep := restore.Kept(ctx, s.idx.Entries(), live, restore.Keeping{Rule: s.rule, Names: b})
+	out := make([]tui.Session, 0, len(live)+len(asleep))
+	for _, l := range live {
+		out = append(out, s.show(l))
+	}
+	for _, e := range asleep {
+		out = append(out, tui.Session{Name: e.Name, Label: e.Label, Dir: e.Dir, Cwd: e.Cwd, Asleep: true})
+	}
+	return out
+}
+
+// listShownSessions is the user's sessions as shown, asleep ones last. An
+// index that cannot be read costs only what it records: each live session
+// still shows, by its name.
 func listShownSessions(ctx context.Context, b backend.Backend) ([]tui.Session, error) {
-	sessions, err := userSessions(ctx, b)
+	live, err := userSessions(ctx, b)
 	if err != nil {
 		return nil, err
 	}
 	shown, _ := readShownIndex()
-	out := make([]tui.Session, 0, len(sessions))
-	for _, s := range sessions {
-		out = append(out, shown.show(s))
-	}
-	return out, nil
+	return shown.all(ctx, b, live), nil
 }
 
 // pickerLister serves the picker its rows.

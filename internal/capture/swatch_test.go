@@ -229,11 +229,7 @@ func TestSwatchCoversForegroundOnTintPairings(t *testing.T) {
 		{"text.tertiary", selectionBand(th),
 			wantStyle(th.TextTertiary, th.BgSelection).Render(swatchProjectPath)},
 		{"state.positive", selectionBand(th),
-			wantStyle(th.StatePositive, th.BgSelection).Render(swatchIndicatorDot) +
-				wantStyle(th.AccentAttention, th.BgSelection).Render(swatchIndicatorDot)},
-		{"accent.attention", selectionBand(th),
-			wantStyle(th.StatePositive, th.BgSelection).Render(swatchIndicatorDot) +
-				wantStyle(th.AccentAttention, th.BgSelection).Render(swatchIndicatorDot)},
+			wantStyle(th.StatePositive, th.BgSelection).Render(swatchIndicatorDot)},
 		{"text.on-attention", attentionBand(th),
 			wantStyle(th.TextOnAttention, th.BgAttention).Render(swatchAttentionMsg)},
 	}
@@ -252,11 +248,6 @@ func TestSwatchCoversForegroundOnTintPairings(t *testing.T) {
 	}
 	if strings.Contains(out, "windows") {
 		t.Errorf("swatch still carries the retired window count\n--- swatch ---\n%s", out)
-	}
-
-	selectionCaption := "state.positive · accent.attention"
-	if !strings.Contains(out, selectionCaption) {
-		t.Errorf("the selection-band caption does not name accent.attention after state.positive\n--- swatch ---\n%s", out)
 	}
 
 	for _, glyph := range []string{"●", "⚠"} {

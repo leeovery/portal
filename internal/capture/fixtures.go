@@ -29,8 +29,6 @@ type Fixture struct {
 	frame Size
 
 	Lister *fakeLister
-	// Session names, never indicator text: the delegate draws the indicator.
-	pendingSessions []string
 
 	projectStore  *fakeProjectStore
 	projectEditor tui.ProjectEditor
@@ -73,8 +71,8 @@ type Fixture struct {
 	command         []string
 	history         string
 	historyFile     string
-	// transcripts are what was saved for a session, by its name, which a
-	// waiting session's preview shows in place of its History.
+	// transcripts are what was saved for a session, by its name, which an
+	// asleep session's preview shows, there being no History of it.
 	transcripts   map[string]string
 	loadingEvents []tui.BootstrapProgressMsg
 	fatalEvent    tui.BootstrapFatalMsg
@@ -97,7 +95,6 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		ThemeKeys:     f.themeKeys,
 		ThemeSource:   f.themeSource(th),
 		Lister:        f.Lister,
-		PendingReader: f.pendingReader(),
 		Killer:        fakeKiller{},
 		AskedKiller:   fakeKiller{},
 		Labeller:      fakeLabeller{},
@@ -105,7 +102,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		ProjectStore:  f.projectStore,
 		ProjectEditor: f.projectEditor,
 		AliasEditor:   f.aliasEditor,
-		History:       fakeHistory{content: f.history, file: f.historyFile},
+		History:       fakeHistory{content: f.history, file: f.historyFile, asleep: f.Lister.asleep()},
 		Transcripts:   f.transcriptReader(),
 		// DirRunner stays nil, so the git-root fallback resolves nothing and a
 		// fixture session carrying no recorded directory groups into the
@@ -146,17 +143,9 @@ func (f *Fixture) themeSource(th theme.Theme) tui.ThemeSource {
 	return newFakeThemeSource(th, f.themeEnumeration, f.themeUnion, f.themeSlots)
 }
 
-// Nil rather than an empty reader: Build wires any non-nil one.
-func (f *Fixture) pendingReader() tui.PendingResumeReader {
-	if len(f.pendingSessions) == 0 {
-		return nil
-	}
-	return fakePendingReader{sessions: f.pendingSessions}
-}
-
-// Nil rather than an empty reader: Build wires any non-nil one.
+// Nil rather than a reader of nothing: Build wires any non-nil one.
 func (f *Fixture) transcriptReader() tui.TranscriptReader {
-	if len(f.transcripts) == 0 {
+	if f.transcripts == nil {
 		return nil
 	}
 	return fakeTranscripts{transcripts: f.transcripts}
@@ -202,8 +191,8 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsNoTagsSignpostFixture,
 		sessionsSearchResultsFixture,
 		sessionsSearchHomeFixture,
-		sessionsPendingResumeFixture,
-		sessionsPendingResumeColourlessFixture,
+		sessionsAsleepFixture,
+		sessionsAsleepColourlessFixture,
 		sessionsNotAnsweringFixture,
 		projectsFixture,
 		projectsUnreadableFixture,
@@ -223,9 +212,9 @@ func fixtureBuilders() []func() *Fixture {
 		previewScreenFixture,
 		previewLongScrollbackFixture,
 		previewZmxHistoryFixture,
-		previewWaitingTranscriptFixture,
-		previewWaitingScreenFixture,
-		previewWaitingNothingSavedFixture,
+		previewAsleepTranscriptFixture,
+		previewAsleepScreenFixture,
+		previewAsleepNothingSavedFixture,
 		loadingScreenFixture,
 		loadingErrorFixture,
 	}
@@ -244,9 +233,9 @@ func unknownFixture(name string) error {
 	return fmt.Errorf("unknown fixture %q (available: %s)", name, strings.Join(FixtureNames(), ", "))
 }
 
-// FixtureNames includes the standalone names too — the contrast-validation
-// swatch and the resume surfaces — which are tea.Models of their own rather
-// than a *Fixture. StandaloneNames() is the set FixtureByName does not resolve.
+// FixtureNames includes the standalone names too, which are tea.Models of
+// their own rather than a *Fixture. StandaloneNames() is the set FixtureByName
+// does not resolve.
 func FixtureNames() []string {
 	builders := fixtureBuilders()
 	standalone := StandaloneNames()
@@ -656,22 +645,22 @@ func sessionsSearchHomeFixture() *Fixture {
 	return fx
 }
 
-// One row per attached × pending combination, so the indicators' packing is
-// seen in one frame rather than inferred from rows showing one each.
-func sessionsPendingResumeFixture() *Fixture {
+// Asleep sessions beside running ones, one of them under the cursor, so both
+// the selected and the canvas dimming show, and one labelled.
+func sessionsAsleepFixture() *Fixture {
 	sessions := []tui.Session{
+		{Name: "kiln-relayx-explore", Asleep: true, Dir: "/home/user/code/kiln"},
 		{Name: "orchard-pipeline-codify", Attached: true, Dir: "/home/user/code/orchard-pipeline"},
-		{Name: "lumen-sync-engine", Attached: false, Dir: "/home/user/code/lumen"},
-		{Name: "loom-p84cXa", Attached: false, Dir: "/home/user/code/loom"},
-		{Name: "quill-Ue9fLr", Attached: true, Dir: "/home/user/code/quill"},
+		{Name: "lumen-sync-engine", Dir: "/home/user/code/lumen"},
+		{Name: "quill-Ue9fLr", Label: "Quarterly figures", Asleep: true, Dir: "/home/user/code/quill"},
+		{Name: "loom-p84cXa", Dir: "/home/user/code/loom"},
 	}
 
 	return &Fixture{
-		name:            "sessions-pending-resume",
-		Lister:          &fakeLister{sessions: sessions},
-		pendingSessions: []string{"lumen-sync-engine", "quill-Ue9fLr"},
-		projectStore:    &fakeProjectStore{projects: nil},
-		initialMode:     prefs.ModeFlat,
+		name:         "sessions-asleep",
+		Lister:       &fakeLister{sessions: sessions},
+		projectStore: &fakeProjectStore{projects: nil},
+		initialMode:  prefs.ModeFlat,
 	}
 }
 
@@ -694,9 +683,9 @@ func sessionsNotAnsweringFixture() *Fixture {
 	}
 }
 
-func sessionsPendingResumeColourlessFixture() *Fixture {
-	fx := sessionsPendingResumeFixture()
-	fx.name = "sessions-pending-resume-colourless"
+func sessionsAsleepColourlessFixture() *Fixture {
+	fx := sessionsAsleepFixture()
+	fx.name = "sessions-asleep-colourless"
 	fx.noColor = true
 	return fx
 }
@@ -1079,13 +1068,12 @@ func previewZmxHistoryFixture() *Fixture {
 	return fx
 }
 
-// tessera waits on its resume panel, so its History is the panel's alternate
-// screen and its preview is the transcript it was restored from.
-func previewWaitingTranscriptFixture() *Fixture {
+// tessera is asleep, so it has no History and its preview is its saved
+// transcript.
+func previewAsleepTranscriptFixture() *Fixture {
 	fx := previewScreenFixture()
-	fx.name = "preview-waiting-transcript"
-	fx.pendingSessions = []string{"tessera-proxy-Vb3kQw"}
-	fx.history = "(the resume panel's screen, never previewed)\n"
+	fx.name = "preview-asleep-transcript"
+	fx.Lister.sessions[0].Asleep = true
 	fx.transcripts = map[string]string{
 		"tessera-proxy-Vb3kQw": "$ ./scripts/seed-fixtures --region north\r\n" +
 			"seeding 14 orchards · 212 rows\r\n" +
@@ -1097,11 +1085,11 @@ func previewWaitingTranscriptFixture() *Fixture {
 	return fx
 }
 
-// tessera waits on its resume panel, and ran a full-screen program before the
-// reboot, so its preview is that program's last screen.
-func previewWaitingScreenFixture() *Fixture {
-	fx := previewWaitingTranscriptFixture()
-	fx.name = "preview-waiting-screen"
+// tessera is asleep, and ran a full-screen program before the restart, so its
+// preview is that program's last screen.
+func previewAsleepScreenFixture() *Fixture {
+	fx := previewAsleepTranscriptFixture()
+	fx.name = "preview-asleep-screen"
 	fx.transcripts = map[string]string{
 		"tessera-proxy-Vb3kQw": "\x1b[?1049h\x1b[?25l" +
 			"\x1b[7m tidewatch · harbour north                      auto 5s \x1b[0m\r\n" +
@@ -1120,12 +1108,11 @@ func previewWaitingScreenFixture() *Fixture {
 	return fx
 }
 
-// tessera waits on its resume panel and nothing was saved for it, so its
-// preview says so, and never shows the panel.
-func previewWaitingNothingSavedFixture() *Fixture {
-	fx := previewWaitingTranscriptFixture()
-	fx.name = "preview-waiting-nothing-saved"
-	fx.transcripts = nil
+// tessera is asleep and nothing was saved for it, so its preview says so.
+func previewAsleepNothingSavedFixture() *Fixture {
+	fx := previewAsleepTranscriptFixture()
+	fx.name = "preview-asleep-nothing-saved"
+	fx.transcripts = map[string]string{}
 	return fx
 }
 

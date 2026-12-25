@@ -213,13 +213,13 @@ func TestRebuildSessionListDirResolution(t *testing.T) {
 		m := newRebuildTestModel(t, prefs.ModeByProject, nil, projects)
 		m.dirRunner = runner
 
-		m.applySessions(sessions, nil)
+		m.applySessions(sessions)
 		if len(runner.reads) != 1 {
 			t.Fatalf("first refresh reads = %d, want 1", len(runner.reads))
 		}
 
 		runner.reads = nil
-		m.applySessions(sessions, nil)
+		m.applySessions(sessions)
 		if len(runner.reads) != 1 {
 			t.Errorf("second refresh asked git %d times, want 1 (the refresh discards the derived value)", len(runner.reads))
 		}

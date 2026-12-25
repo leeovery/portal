@@ -21,7 +21,7 @@ func TestSlotOverConstant_ClearsTheConstantAndSetsTheSlot(t *testing.T) {
 	persister := &fakeThemePersister{}
 	WithThemePersister(persister)(&m)
 	m.termWidth, m.termHeight = arrowTermW, arrowTermH
-	m.applySessions(closePanelSessions(), nil)
+	m.applySessions(closePanelSessions())
 	m = pressThemeKey(t, m)
 	if !m.themePanel.open {
 		t.Fatal("fixture: the panel did not open")
@@ -107,7 +107,7 @@ func TestSlotOverConstant_NilPersisterIsInert(t *testing.T) {
 			t.Fatalf("fixture: the model holds persister %#v, want none", m.themeState.persister)
 		}
 		m.termWidth, m.termHeight = arrowTermW, arrowTermH
-		m.applySessions(closePanelSessions(), nil)
+		m.applySessions(closePanelSessions())
 		m = openConversionPanel(t, m)
 		nomination := m.themeState.nomination
 

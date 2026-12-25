@@ -33,7 +33,7 @@ var ownersSizes = []Size{
 }
 
 // sweptFully are the drawings swept across the whole grid, one for each kind
-// of page the picker draws and one for each resume renderer, by the kind each
+// of page the picker draws, by the kind each
 // stands for. Every other drawing is swept at the owner's sizes alone.
 var sweptFully = map[string]string{
 	"sessions-flat":             "the flat list",
@@ -46,8 +46,6 @@ var sweptFully = map[string]string{
 	"preview-screen":            "the preview",
 	"loading-screen":            "the loading page",
 	"theme-panel-adaptive-pair": "the theme panel",
-	resumeWaitingSurface:        "the resume panel",
-	resumeDiscardSurface:        "the discard confirmation",
 }
 
 // tallest is the height every shorter draw's chrome and cursor are held to:
@@ -70,10 +68,7 @@ type swept struct {
 	names []string
 	sizes []Size
 	at    map[Size]reading
-	// picker is a page of the picker, with a header, a footer and a cursor; a
-	// resume surface is a card drawn into a pane, with none of them.
-	picker bool
-	tall   map[int]reading
+	tall  map[int]reading
 	// fresh are, of a drawing sweptFresh names, its draws built at each size
 	// rather than resized to it.
 	fresh map[Size]reading
@@ -145,7 +140,7 @@ func sweptDrawing(name string, th theme.Theme) (swept, error) {
 				return swept{}, err
 			}
 		}
-		if _, drawn := d.tall[at.Width]; d.picker && !drawn {
+		if _, drawn := d.tall[at.Width]; !drawn {
 			if d.tall[at.Width], err = readingOf(draw, Size{Width: at.Width, Height: tallest}, th, d.names); err != nil {
 				return swept{}, err
 			}
@@ -157,14 +152,11 @@ func sweptDrawing(name string, th theme.Theme) (swept, error) {
 // drawerOf is the drawing's draw at a size, as View's raw content, filling in
 // what its world gives the sweep.
 func drawerOf(d *swept, th theme.Theme) (func(w, h int) string, error) {
-	if s, ok := SurfaceByName(d.name); ok {
-		return func(w, h int) string { return surfaceAt(s, th, w, h) }, nil
-	}
 	f, err := FixtureByName(d.name)
 	if err != nil {
 		return nil, err
 	}
-	d.names, d.picker, d.tall = knownNames(f), true, make(map[int]reading)
+	d.names, d.tall = knownNames(f), make(map[int]reading)
 	return drawnAt(f, th), nil
 }
 
@@ -193,14 +185,6 @@ func builderOf(d *swept, th theme.Theme) (func(w, h int) string, error) {
 	}
 	d.fresh = make(map[Size]reading)
 	return func(w, h int) string { return f.modelAt(f.Deps(th), w, h).View().Content }, nil
-}
-
-// surfaceAt is the resume surface drawn by its renderer at the size given,
-// its pinned size passed over.
-func surfaceAt(s *Surface, th theme.Theme, w, h int) string {
-	seed := s.WithTheme(th, false).screen
-	seed.Width, seed.Height = w, h
-	return s.draw(seed)
 }
 
 // sweepSizes are the whole grid and the owner's sizes, where a drawing is
@@ -372,7 +356,7 @@ func TestEveryDrawingFitsItsTerminalAtEverySweptSize(t *testing.T) {
 // draws on them.
 func TestNoPageDrawsOnItsChromeAtAnySweptHeight(t *testing.T) {
 	sweepRule(t, ruleChrome, func(d swept, at Size) string {
-		if !d.picker || at.Height < chromeFloor {
+		if at.Height < chromeFloor {
 			return ""
 		}
 		rows, tall := d.at[at].rows, d.tall[at.Width].rows
@@ -395,7 +379,7 @@ func TestNoPageDrawsOnItsChromeAtAnySweptHeight(t *testing.T) {
 func TestEveryListPagesExactlyWhenItsItemsOutgrowItsRows(t *testing.T) {
 	judged := 0
 	sweepRule(t, rulePaging, func(d swept, at Size) string {
-		if !d.picker || at.Height < chromeFloor {
+		if at.Height < chromeFloor {
 			return ""
 		}
 		tall := d.tall[at.Width].rows
@@ -650,7 +634,7 @@ func lastRune(s string) rune {
 }
 
 // sweptKeys are the keys the panic sweep presses in turn: every key a page of
-// the picker or a surface answers to.
+// the picker answers to.
 var sweptKeys = []tea.KeyPressMsg{
 	{Code: tea.KeyUp}, {Code: tea.KeyDown}, {Code: tea.KeyUp, Mod: tea.ModCtrl}, {Code: tea.KeyDown, Mod: tea.ModCtrl},
 	keyEnter(), keyRune('/'), {Code: tea.KeySpace, Text: " "}, keyRune('s'), keyRune('n'), keyRune('r'), keyRune('k'),
@@ -693,9 +677,6 @@ func TestNoFixtureKeyOrWidthPanics(t *testing.T) {
 // is kept at.
 func capturedAt(t *testing.T, name string, th theme.Theme) (tea.Model, Size) {
 	t.Helper()
-	if s, ok := SurfaceByName(name); ok {
-		return s.WithTheme(th, false), s.drawing().Size()
-	}
 	f, err := FixtureByName(name)
 	if err != nil {
 		t.Fatalf("FixtureByName(%s): %v", name, err)
@@ -706,7 +687,7 @@ func capturedAt(t *testing.T, name string, th theme.Theme) (tea.Model, Size) {
 
 // takenAt is m once the keys given are taken and the terminal resized to
 // size, drawn, failing the test where taking them, resizing or drawing
-// panics. A surface is drawn by its renderer at the size, past its pin.
+// panics.
 func takenAt(t *testing.T, m tea.Model, size Size, keys ...tea.KeyPressMsg) tea.Model {
 	t.Helper()
 	defer func() {
@@ -718,12 +699,6 @@ func takenAt(t *testing.T, m tea.Model, size Size, keys ...tea.KeyPressMsg) tea.
 		m, _ = m.Update(k)
 	}
 	m, _ = m.Update(tea.WindowSizeMsg{Width: size.Width, Height: size.Height})
-	if s, ok := m.(*Surface); ok {
-		seed := s.screen
-		seed.Width, seed.Height = size.Width, size.Height
-		s.draw(seed)
-		return m
-	}
 	m.View()
 	return m
 }

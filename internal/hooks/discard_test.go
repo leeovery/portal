@@ -42,6 +42,12 @@ func compactJSON(t *testing.T, raw json.RawMessage) string {
 // showed, so a discard handed it is one the user agreed to.
 const seededCommand = "claude --resume abc123"
 
+// discard discards one key's resume command, read as shown.
+func discard(store *hooks.Store, key, shown string) (removed bool, err error) {
+	keys, err := store.DiscardEach(hooks.EventOnResume, map[string]string{key: shown}, hooks.ViaTUI)
+	return len(keys) == 1, err
+}
+
 func assertDiscardRecord(t *testing.T, sink *logtest.Sink, key, command string) {
 	t.Helper()
 	rec := sink.Records().Only(t, "discard record")
@@ -50,7 +56,7 @@ func assertDiscardRecord(t *testing.T, sink *logtest.Sink, key, command string) 
 		Msg:       "discard",
 		Component: "hooks",
 		Op:        "discard",
-		Via:       "panel",
+		Via:       "tui",
 	})
 	if got := rec.AttrString(t, "hook_key"); got != key {
 		t.Errorf("hook_key = %q, want %q", got, key)
@@ -67,7 +73,7 @@ func TestDiscard(t *testing.T) {
 		})
 		sink := logtest.Install(t)
 
-		removed, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+		removed, err := discard(store, hookstest.SubjectSeedA, seededCommand)
 		if err != nil {
 			t.Fatalf("Discard: %v", err)
 		}
@@ -87,7 +93,7 @@ func TestDiscard(t *testing.T) {
 			},
 		})
 
-		removed, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+		removed, err := discard(store, hookstest.SubjectSeedA, seededCommand)
 		if err != nil {
 			t.Fatalf("Discard: %v", err)
 		}
@@ -115,7 +121,7 @@ func TestDiscard(t *testing.T) {
 			},
 		})
 
-		if _, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel); err != nil {
+		if _, err := discard(store, hookstest.SubjectSeedA, seededCommand); err != nil {
 			t.Fatalf("Discard: %v", err)
 		}
 
@@ -142,7 +148,7 @@ func TestDiscard(t *testing.T) {
 				store, _ := hookstest.StageStore(t, hookstest.Staging{Seed: tc.seed})
 				sink := logtest.Install(t)
 
-				removed, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, command, hooks.ViaPanel)
+				removed, err := discard(store, hookstest.SubjectSeedA, command)
 				if err != nil {
 					t.Fatalf("Discard: %v", err)
 				}
@@ -170,7 +176,7 @@ func TestDiscard(t *testing.T) {
 				before := readFileBytes(t, path)
 				sink := logtest.Install(t)
 
-				removed, err := store.Discard(tc.key, hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+				removed, err := discard(store, tc.key, seededCommand)
 				if err != nil {
 					t.Fatalf("Discard: %v", err)
 				}
@@ -193,7 +199,7 @@ func TestDiscard(t *testing.T) {
 		before := readFileBytes(t, path)
 		sink := logtest.Install(t)
 
-		removed, err := store.Discard("", hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+		removed, err := discard(store, "", seededCommand)
 		if err != nil {
 			t.Fatalf("Discard: %v", err)
 		}
@@ -217,7 +223,7 @@ func TestDiscard(t *testing.T) {
 		before := readFileBytes(t, path)
 		sink := logtest.Install(t)
 
-		removed, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+		removed, err := discard(store, hookstest.SubjectSeedA, seededCommand)
 		if err == nil {
 			t.Fatal("expected an error when the save fails, got nil")
 		}
@@ -232,7 +238,7 @@ func TestDiscard(t *testing.T) {
 			Msg:       "discard",
 			Component: "hooks",
 			Op:        "discard",
-			Via:       "panel",
+			Via:       "tui",
 		})
 		if got := rec.AttrString(t, "hook_key"); got != hookstest.SubjectSeedA {
 			t.Errorf("hook_key = %q, want %q", got, hookstest.SubjectSeedA)
@@ -249,7 +255,7 @@ func TestDiscard(t *testing.T) {
 		hookstest.HoldHooksSidecar(t, path)
 		sink := logtest.Install(t)
 
-		removed, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+		removed, err := discard(store, hookstest.SubjectSeedA, seededCommand)
 		if !errors.Is(err, hooks.ErrLockHeld) {
 			t.Errorf("err = %v, want errors.Is ErrLockHeld", err)
 		}
@@ -257,7 +263,7 @@ func TestDiscard(t *testing.T) {
 			t.Error("removed = true, want false when the lock could not be taken")
 		}
 		hookstest.AssertHooksFileUnchanged(t, path, before, "changed on a timed-out Discard")
-		hookstest.AssertLockWarn(t, sink, "discard", hookstest.SubjectSeedA, "panel")
+		hookstest.AssertLockWarn(t, sink, "discard", hookstest.SubjectSeedA, "tui")
 	})
 
 	t.Run("it keeps discard and rm greppable apart", func(t *testing.T) {
@@ -269,7 +275,7 @@ func TestDiscard(t *testing.T) {
 		})
 		sink := logtest.Install(t)
 
-		if _, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel); err != nil {
+		if _, err := discard(store, hookstest.SubjectSeedA, seededCommand); err != nil {
 			t.Fatalf("Discard: %v", err)
 		}
 		if _, err := store.Remove(hookstest.SubjectSeedB, hooks.EventOnResume, hooks.ViaCLI); err != nil {
@@ -302,7 +308,7 @@ func TestDiscard(t *testing.T) {
 		store, path := hookstest.StageStore(t, hookstest.Staging{Seed: seed})
 		before := decodeHooksFile(t, path)
 
-		if _, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel); err != nil {
+		if _, err := discard(store, hookstest.SubjectSeedA, seededCommand); err != nil {
 			t.Fatalf("Discard: %v", err)
 		}
 
@@ -352,7 +358,7 @@ func TestDiscard_OnlyTheShownCommand(t *testing.T) {
 				before := readFileBytes(t, path)
 				sink := logtest.Install(t)
 
-				removed, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+				removed, err := discard(store, hookstest.SubjectSeedA, seededCommand)
 				if err != nil {
 					t.Fatalf("Discard: %v", err)
 				}
@@ -373,7 +379,7 @@ func TestDiscard_OnlyTheShownCommand(t *testing.T) {
 		})
 		sink := logtest.Install(t)
 
-		removed, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+		removed, err := discard(store, hookstest.SubjectSeedA, seededCommand)
 		if err != nil {
 			t.Fatalf("Discard: %v", err)
 		}
@@ -409,7 +415,7 @@ func TestDiscard_Refusals(t *testing.T) {
 		store, _ := hookstest.StageStore(t, hookstest.Staging{Unreadable: true})
 		sink := logtest.Install(t)
 
-		removed, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+		removed, err := discard(store, hookstest.SubjectSeedA, seededCommand)
 		if removed {
 			t.Error("removed = true, want false when the load failed")
 		}
@@ -423,7 +429,7 @@ func TestDiscard_Refusals(t *testing.T) {
 			Msg:       "discard",
 			Component: "hooks",
 			Op:        "discard",
-			Via:       "panel",
+			Via:       "tui",
 		})
 		if got := rec.AttrString(t, "hook_key"); got != hookstest.SubjectSeedA {
 			t.Errorf("hook_key = %q, want %q", got, hookstest.SubjectSeedA)
@@ -440,7 +446,7 @@ func TestDiscard_Refusals(t *testing.T) {
 		store, _ := hookstest.StageStore(t, hookstest.Staging{Seed: "{not json"})
 		sink := logtest.Install(t)
 
-		_, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+		_, err := discard(store, hookstest.SubjectSeedA, seededCommand)
 		if !errors.Is(err, hooks.ErrMalformed) || !errors.Is(err, hooks.ErrStoreRead) {
 			t.Errorf("err = %v, want errors.Is both ErrMalformed and ErrStoreRead", err)
 		}
@@ -457,14 +463,14 @@ func TestDiscard_Refusals(t *testing.T) {
 		t.Cleanup(func() { _ = os.Chmod(hookstest.SidecarPath(path), 0o600) })
 		sink := logtest.Install(t)
 
-		_, err := store.Discard(hookstest.SubjectSeedA, hooks.EventOnResume, seededCommand, hooks.ViaPanel)
+		_, err := discard(store, hookstest.SubjectSeedA, seededCommand)
 		if !errors.Is(err, hooks.ErrLockFailed) {
 			t.Errorf("err = %v, want errors.Is ErrLockFailed", err)
 		}
 		if errors.Is(err, hooks.ErrLockHeld) {
 			t.Errorf("err = %v, want no ErrLockHeld: nothing held the lock", err)
 		}
-		hookstest.AssertLockWarn(t, sink, "discard", hookstest.SubjectSeedA, "panel")
+		hookstest.AssertLockWarn(t, sink, "discard", hookstest.SubjectSeedA, "tui")
 	})
 }
 

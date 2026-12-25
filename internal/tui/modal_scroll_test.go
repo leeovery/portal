@@ -85,7 +85,7 @@ func TestTheHelpModalsArrowsScrollItsKeys(t *testing.T) {
 	}
 
 	bottom := pressed(t, top, slices.Repeat([]tea.KeyPressMsg{down()}, 30)...)
-	if !strings.Contains(drawn(bottom), pendingLegendLabel) {
+	if !strings.Contains(drawn(bottom), attachedLegendLabel) {
 		t.Errorf("↓ held doesn't reach the last row:\n%s", drawn(bottom))
 	}
 	if past := pressed(t, bottom, down()); drawn(past) != drawn(bottom) {

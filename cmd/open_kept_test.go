@@ -69,7 +69,7 @@ func stageKeptOpen(t *testing.T, live, kept []string, aliases map[string]string,
 		Zoxide:        &testZoxideQuerier{err: resolver.ErrNoMatch},
 		DirValidator:  &testDirValidator{existing: existing},
 	})
-	withFuncSeam(t, &bringBackFunc, func(_ *cobra.Command, name string) (restore.Brought, error) {
+	withFuncSeam(t, &bringBackFunc, func(_ context.Context, name string) (restore.Brought, error) {
 		o.brought = append(o.brought, name)
 		return bring(name)
 	})
@@ -126,7 +126,7 @@ func TestOpen_KeptSession(t *testing.T) {
 
 			err := runOpen(target...)
 
-			if want := "Portal couldn't restore work — kept for the next restore: zmx attach: refused"; err == nil || err.Error() != want || !errors.Is(err, cause) {
+			if want := "Couldn't bring back work: zmx attach: refused. It's still asleep."; err == nil || err.Error() != want || !errors.Is(err, cause) {
 				t.Errorf("open = %v, want %q carrying the cause", err, want)
 			}
 			if len(o.attached) > 0 {
@@ -225,6 +225,15 @@ func TestOpen_KeptSession(t *testing.T) {
 		}
 		if len(o.brought) > 0 || !slices.Equal(o.attached, []string{"work"}) {
 			t.Errorf("brought %q, attached %q; want work attached as it is", o.brought, o.attached)
+		}
+	})
+
+	t.Run("a failure names a session with a label by its label", func(t *testing.T) {
+		stageKeptOpen(t, nil, []string{"work"}, nil, answer(0, errors.New("refused")))
+		saveIndex(t, isolateStateDir(t), sessionindex.Entry{Name: "work", Label: "Quarterly figures", CreatedAt: savedBeforeBoot})
+
+		if err := runOpen("work"); err == nil || err.Error() != "Couldn't bring back Quarterly figures: refused. It's still asleep." {
+			t.Errorf("open = %v, want the session named by its label", err)
 		}
 	})
 
@@ -631,7 +640,7 @@ func TestBringBack_UnderTheLock(t *testing.T) {
 		}
 
 		creates := w.fake.CallsTo(backendtest.OpCreate)
-		if want := []string{keptExe, "state", "hydrate", "--session", "work"}; len(creates) != 1 || !slices.Equal(creates[0].Command, want) || creates[0].Dir != w.saved.Dir {
+		if want := []string{keptExe, "state", "hydrate", "--session", "work", "--await-terminal"}; len(creates) != 1 || !slices.Equal(creates[0].Command, want) || creates[0].Dir != w.saved.Dir {
 			t.Fatalf("Create calls = %+v, want one running %q in %s", creates, want, w.saved.Dir)
 		}
 		if got := w.rec.onlyRun(t).Session; got != "work" {
@@ -688,7 +697,7 @@ func TestBringBack_UnderTheLock(t *testing.T) {
 
 		err := runOpen("work")
 
-		if want := "Portal couldn't restore work — kept for the next restore: "; err == nil || !strings.HasPrefix(err.Error(), want) || strings.Contains(err.Error(), "\n") {
+		if want := "Couldn't bring back work label: "; err == nil || !strings.HasPrefix(err.Error(), want) || strings.Contains(err.Error(), "\n") {
 			t.Errorf("open = %v, want one line starting %q", err, want)
 		}
 		w.rec.assertNone(t)

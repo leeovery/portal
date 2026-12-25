@@ -434,7 +434,7 @@ func newArrowRebuildProbeModel(t *testing.T, rows []theme.Row, runner *fakeDirRu
 	m.setProjects(projects)
 	m.projectList.SetItems(ProjectsToListItems(projects))
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-	m.applySessions(sessions, nil)
+	m.applySessions(sessions)
 	_ = m.viewSessionList()
 
 	m.derivedDirs = nil
@@ -619,7 +619,7 @@ func TestPanelArrow_ColourlessStaysColourless(t *testing.T) {
 		deps.NoColor = colourless
 		m := Build(deps)
 		m.termWidth, m.termHeight = arrowTermW, arrowTermH
-		m.applySessions([]Session{{Name: "alpha"}, {Name: "bravo"}}, nil)
+		m.applySessions([]Session{{Name: "alpha"}, {Name: "bravo"}})
 		if colourless {
 			m = armPanelUnderNoColorForTest(t, m)
 		} else {

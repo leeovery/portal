@@ -64,15 +64,16 @@ func sessionLocations(ctx context.Context) map[string]string {
 	if err != nil {
 		return nil
 	}
-	sessions, err := listShownSessions(ctx, b)
+	sessions, err := userSessions(ctx, b)
 	if err != nil {
 		// A listing that fails leaves every location empty; the hooks
 		// themselves still list.
 		return nil
 	}
+	shown, _ := readShownIndex()
 	locations := make(map[string]string, len(sessions))
 	for _, s := range sessions {
-		locations[s.Name] = s.DisplayName()
+		locations[s.Name] = shown.show(s).DisplayName()
 	}
 	return locations
 }

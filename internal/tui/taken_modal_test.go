@@ -483,6 +483,16 @@ func TestTaken_Watch_Listings(t *testing.T) {
 		}
 	})
 
+	t.Run("a listing with the session asleep says it has ended", func(t *testing.T) {
+		m := takenModel(t, takenOverSSHAsk, takenSessions)
+
+		m = deliver(t, m, SessionsMsg{Sessions: []Session{takenSessions[0], {Name: "bravo-d4e5f6", Asleep: true}, takenSessions[2]}})
+
+		if m.modal != modalTaken || !m.takenEnded {
+			t.Errorf("modal %v, ended %v; want the modal saying the session has ended", m.modal, m.takenEnded)
+		}
+	})
+
 	t.Run("a listing with the session shows it as listed", func(t *testing.T) {
 		m := takenModel(t, takenOverSSHAsk, takenSessions)
 		relabelled := Session{Name: "bravo-d4e5f6", Label: "shipped checklist"}

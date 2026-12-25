@@ -16,23 +16,26 @@ This page covers getting into a session: how `x` resolves what you type, the sea
 
 `x` with no arguments opens the [picker](picker.md). Given a target, it runs the precedence chain, and the first match wins:
 
-**exact session name → kept saved session → glob → path → alias → zoxide query.**
+**exact session name → sleeping session → glob → path → alias → zoxide query.**
 
 - **An exact session name** attaches that existing session.
-- **A kept saved session**, the name of a saved session that isn't running and that the next restore would bring back, is brought back and attached. See [Kept sessions](#kept-sessions).
-- **A glob**, a target holding `*`, `?` or `[` (quote it from the shell, as in `x 'api-*'`), matches the names of your live sessions, shell-style; Portal's own sessions are never among them. One match attaches it; several open [one window each](#several-sessions-at-once); none is a miss. A glob never goes on to the path, alias or zoxide steps, and never matches a kept session. A target that is itself a session's exact name, live or kept, is that session, not a glob.
+- **A sleeping session's name** brings it back and attaches it. See [Sleeping sessions](#sleeping-sessions).
+- **A glob**, a target holding `*`, `?` or `[` (quote it from the shell, as in `x 'api-*'`), matches the names of your running sessions, shell-style; Portal's own sessions are never among them. One match attaches it; several open [one window each](#several-sessions-at-once); none is a miss. A glob never goes on to the path, alias or zoxide steps, and never matches a sleeping session. A target that is itself a session's exact name, running or asleep, is that session, not a glob.
 - **A path, alias or zoxide match** mints a brand-new session there. New sessions start at the root of the git repository the directory is in, or in the directory itself outside one.
 - **A target is read as a path** when it holds a `/` or starts with `.` or `~`. So `x src` doesn't look for a folder `src` here: type `x ./src`. A [search](#searching-your-sessions), such as `x /port`, is the exception.
 - **Nothing:** a target that resolves to nothing is a hard failure. There is no fallback to the picker on a miss. A single target's error points you at `-f`, and several targets' error names each one that missed. A path that isn't there says `Directory not found`, as does an alias or zoxide match whose directory has gone.
 
-### Kept sessions
+### Sleeping sessions
 
-A kept session is brought back under its own name, with its scrollback and resume hook, then attached. `xctl doctor` lists such sessions.
+A session Portal has saved that isn't running is asleep. After a reboot, or a logout or crash that ended your sessions, that is all of them, but for those whose [resume hook is eager](resume.md#lazy-or-eager). A sleeping session stays, however long it sleeps and however often you reboot, until you open it or kill it. Nothing of it runs, so it isn't in `zmx list`.
 
-- `-s` reaches it too. A glob never matches one.
-- If it can't be brought back, one line says why and the session stays saved for the next restore.
+It is in the picker, dimmed and marked `asleep`, and in `xctl list` after the running ones. `x <name>`, `-s <name>`, a [search](#searching-your-sessions) and the picker open it as they open any session. It is made again under its own name, in its last working directory, its scrollback is put back, and its [resume hook](resume.md) runs once your terminal is attached.
 
-While another Portal is starting, bringing a kept session back waits for it as a start does, and a wait that runs out fails with the same error a start gives.
+- A glob never matches one.
+- `k` in the picker and `xctl kill` delete one for good.
+- One that can't be brought back stays asleep, and one line says why.
+
+While another Portal is starting, bringing a session back waits for it as a start does, and a wait that runs out fails with the same error a start gives.
 
 ### Minting, and pinning a domain
 
@@ -44,13 +47,13 @@ A domain pin (`-s`, `-p`, `-a`, `-z`) skips the chain and forces one domain, and
 
 ## Searching your sessions
 
-A positional beginning with `/` and containing no further `/` is a search across your live sessions rather than a target to resolve: `x /port`. The rule tests the shape of the argument alone and never asks the filesystem anything, so the same command line means the same thing on every machine. Any other argument holding a slash resolves as a target: `x ./port`, `x ~/port`, `x /Users/me/Code/portal` and `x /tmp/` are paths (in the last, the trailing slash is the second one).
+A positional beginning with `/` and containing no further `/` is a search across your sessions rather than a target to resolve: `x /port`. The rule tests the shape of the argument alone and never asks the filesystem anything, so the same command line means the same thing on every machine. Any other argument holding a slash resolves as a target: `x ./port`, `x ~/port`, `x /Users/me/Code/portal` and `x /tmp/` are paths (in the last, the trailing slash is the second one).
 
-The term is matched **case-folded, as a contiguous run**, against the label, name and directory of each live session but the one you're in. The directory is the one Portal recorded when it made the session, so a session made outside Portal has none. It is matched home-abbreviated, as `~/Code/portal`. What happens depends on how many sessions match:
+The term is matched **case-folded, as a contiguous run**, against the label, name and directory of each session, running or asleep, but the one you're in. The directory is the one Portal recorded when it made the session, so a session made outside Portal has none. It is matched home-abbreviated, as `~/Code/portal`. What happens depends on how many sessions match:
 
 | Matches | Outcome |
 |---|---|
-| exactly one | that session is attached outright, no picker |
+| exactly one | that session is attached outright, brought back first if it is asleep, no picker |
 | several | the picker opens pre-filtered by the term, cursor on the first match |
 | none | the picker opens on the term with nothing surviving it, the filter still yours to edit: a filter result, not an error, so `Esc` shows your sessions |
 

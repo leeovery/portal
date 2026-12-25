@@ -4,9 +4,10 @@
 # its cues.
 #
 # The loading page checks zmx, starts the saver and restores the twelve
-# sessions, 8 of 12 at 1.95s, then lands on them at 2.9s, three waiting to
-# resume. ↓↓ at 4.5s to kiln-relayx-explore, ␣ at 5.5s to preview its replayed
-# scrollback, and ↓ at 8.5s to loom-p84cXa's. It ends in the preview, at 10.5s.
+# sessions, each with an eager resume hook, 8 of 12 at 1.95s, then lands on
+# them at 2.9s. ↓↓ at 4.5s to kiln-relayx-explore, ␣ at 5.5s to preview its
+# replayed scrollback, and ↓ at 8.5s to loom-p84cXa's. It ends in the preview,
+# at 10.5s.
 #
 # Record it, and make art/portal-cold.webp and art/portal-cold.mp4:
 #   demo/record.sh portal-cold
@@ -34,7 +35,7 @@ Enter
 Wait+Screen /Checking zmx/
 Show
 
-# Restored at 2.9s, the waiting sessions' dots shown.
+# Restored at 2.9s.
 Sleep 4500ms
 Down 2
 Sleep 900ms

@@ -94,7 +94,7 @@ func TestModalBlankScreen_ColourlessClearsToNativeBg(t *testing.T) {
 	m.applySessions([]Session{
 		{Name: "alpha", Attached: true},
 		{Name: "bravo", Attached: false},
-	}, nil)
+	})
 	openKillModal(&m, "alpha")
 
 	frame := m.View().Content

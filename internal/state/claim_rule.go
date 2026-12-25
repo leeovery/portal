@@ -35,9 +35,8 @@ var warnedNoBootTime atomic.Bool
 //
 //   - An entry created before this boot, give or take bootTolerance, was saved
 //     for restore.
-//   - An entry whose session is being restored, its hydrating or
-//     resume-pending flag raised, is adopted. A flag that can't be looked for
-//     counts as raised.
+//   - An entry whose session is being restored, its hydrating flag raised, is
+//     adopted. A flag that can't be looked for counts as raised.
 //   - A session whose hydrating flag is raised, or can't be looked for, has a
 //     restore its helper hasn't finished: no claim repays its entry, and a
 //     claim taking it over leaves it owed.
@@ -63,20 +62,22 @@ func claimRule(dir string, names func(name string) error, noBootTime func(error)
 	if names == nil {
 		names = refuseEveryName
 	}
-	return judgedByBoot(dir, noBootTime).
-		ReadingHydrating(func(name string) bool { return Hydrating.Raised(dir, name) }).
+	hydrating := func(name string) bool { return Hydrating.Raised(dir, name) }
+	return judgedByBoot(hydrating, noBootTime).
+		ReadingHydrating(hydrating).
 		RefusingNames(names)
 }
 
-// judgedByBoot is the rule's judgement of entries by the boot: the zero Rule
-// when the boot time can't be read, which it hands noBootTime.
-func judgedByBoot(dir string, noBootTime func(error)) sessionindex.Rule {
+// judgedByBoot is the rule's judgement of entries by the boot and by
+// restoring, which reports a session Portal is restoring: the zero Rule when
+// the boot time can't be read, which it hands noBootTime.
+func judgedByBoot(restoring func(name string) bool, noBootTime func(error)) sessionindex.Rule {
 	booted, err := bootTime()
 	if err != nil {
 		noBootTime(err)
 		return sessionindex.Rule{}
 	}
-	return sessionindex.NewRule(booted.Add(bootTolerance), func(name string) bool { return Flagged(dir, name) })
+	return sessionindex.NewRule(booted.Add(bootTolerance), restoring)
 }
 
 func warnNoBootTime(err error) {
@@ -88,11 +89,3 @@ func warnNoBootTime(err error) {
 var errNoNameRule = errors.New("no name rule to judge it by")
 
 func refuseEveryName(string) error { return errNoNameRule }
-
-// Flagged reports whether the session's hydrating or resume-pending flag is
-// raised in the state directory dir, a flag that can't be looked for counting
-// as raised: Portal is restoring the session, and what its screen shows is a
-// replay or the resume panel, not the session's own.
-func Flagged(dir, name string) bool {
-	return Hydrating.Raised(dir, name) || ResumePending.Raised(dir, name)
-}

@@ -46,7 +46,7 @@ func newClosePanelStubModel(t *testing.T, rows []theme.Row) (Model, *fakeThemeSo
 	}
 	m := Build(deps)
 	m.termWidth, m.termHeight = arrowTermW, arrowTermH
-	m.applySessions(closePanelSessions(), nil)
+	m.applySessions(closePanelSessions())
 	return m, stub
 }
 

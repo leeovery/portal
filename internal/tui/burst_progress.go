@@ -158,6 +158,20 @@ func (m Model) burstAllConfirmed(msg spawnCompleteMsg) bool {
 	return msg.Err == nil && len(msg.Results) == len(m.burstExternal) && len(failed) == 0
 }
 
+// openBurstTrigger attaches the burst's trigger here, every other window
+// confirmed open. An asleep trigger is brought back first, the others unmarked:
+// should it fail, the picker stays, and Enter tries it alone.
+func (m Model) openBurstTrigger() (tea.Model, tea.Cmd) {
+	trigger, external := m.burstTrigger, m.burstExternal
+	(&m).resetBurstState()
+	if row := m.rowOf(trigger); m.asleep(row) {
+		(&m).applyBurstSelectionMutation(external)
+		return m.bringBack(row)
+	}
+	m.selected = trigger
+	return m, tea.Quit
+}
+
 func (m *Model) resetBurstState() {
 	m.burstPending = false
 	m.burstPipe = nil

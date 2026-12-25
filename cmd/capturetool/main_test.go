@@ -382,9 +382,9 @@ func TestResolveModel_EnvironmentCannotRecolourAColourlessFixture(t *testing.T) 
 	pinned := pathThemeForTest(t, "#1A2B3C")
 
 	t.Run("the colourless fixture renders colourless without NO_COLOR", func(t *testing.T) {
-		m, err := resolveModel("sessions-pending-resume-colourless", pinned, false)
+		m, err := resolveModel("sessions-asleep-colourless", pinned, false)
 		if err != nil {
-			t.Fatalf("resolveModel(sessions-pending-resume-colourless): %v", err)
+			t.Fatalf("resolveModel(sessions-asleep-colourless): %v", err)
 		}
 		if bg := m.View().BackgroundColor; bg != nil {
 			t.Errorf("View().BackgroundColor = %v, want nil — the fixture declares NO_COLOR itself", bg)
@@ -395,9 +395,9 @@ func TestResolveModel_EnvironmentCannotRecolourAColourlessFixture(t *testing.T) 
 	})
 
 	t.Run("its coloured sibling still paints the pinned theme", func(t *testing.T) {
-		m, err := resolveModel("sessions-pending-resume", pinned, false)
+		m, err := resolveModel("sessions-asleep", pinned, false)
 		if err != nil {
-			t.Fatalf("resolveModel(sessions-pending-resume): %v", err)
+			t.Fatalf("resolveModel(sessions-asleep): %v", err)
 		}
 		if got, want := m.View().BackgroundColor, pinned.Canvas.Color(); got != want {
 			t.Errorf("canvas = %v, want the pinned theme's %v", got, want)

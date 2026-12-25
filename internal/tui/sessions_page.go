@@ -11,11 +11,9 @@ import (
 	"github.com/leeovery/portal/internal/prefs"
 )
 
-// Pending is the pending-resume set read with Sessions. Err never carries the
-// pending read's failure, so a failed pending read never quits the picker.
+// SessionsMsg is one read of the picker's rows.
 type SessionsMsg struct {
 	Sessions []Session
-	Pending  map[string]struct{}
 	Err      error
 
 	afterRestore bool
@@ -86,7 +84,6 @@ func (m *Model) sessionDelegate() SessionDelegate {
 		ShowDir:     m.searchForm,
 		Selected:    m.selectedSessions,
 		GoneFlagged: m.goneFlagged,
-		Pending:     m.pendingSessions,
 		Home:        m.home,
 	}
 }
@@ -137,21 +134,14 @@ func (m Model) filteredSessions() []Session {
 	return PickerSessions(m.sessions, m.currentSession)
 }
 
-func (m *Model) applySessions(sessions []Session, pending map[string]struct{}) tea.Cmd {
+func (m *Model) applySessions(sessions []Session) tea.Cmd {
 	m.sessions = sessions
 	// A guess derived for the previous list must not outlive it.
 	m.derivedDirs = nil
-	m.applyPendingSessions(pending)
 	// Prune before the rebuild so the refreshed set feeds the delegate's ●.
 	m.pruneSelectionToLiveSessions()
 	m.rebuildSessionList()
 	return m.reconcileTaken()
-}
-
-// Leaves the items alone, so rows, order, cursor and filter stay put.
-func (m *Model) applyPendingSessions(pending map[string]struct{}) {
-	m.pendingSessions = pending
-	m.refreshSessionDelegate()
 }
 
 func (m *Model) rebuildSessionList() {
@@ -233,7 +223,7 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	if msg.Err == nil {
 		m.listed = true
-		cmd = m.applySessions(msg.Sessions, msg.Pending)
+		cmd = m.applySessions(msg.Sessions)
 	}
 	if failure := cmp.Or(msg.actionErr, msg.Err); failure != nil {
 		cmd = tea.Batch(cmd, m.setFlash(failure.Error()))
@@ -249,16 +239,12 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (tea.Model, tea.Cmd) {
 	m.evaluateDefaultPage()
 	landingCmd := m.applyLanding()
 	detectCmd := m.maybeDispatchDetectionCmd()
-	var settleCmd tea.Cmd
-	if msg.afterRestore {
-		settleCmd = m.startPendingSettle()
-	}
-	return m, tea.Batch(cmd, landingCmd, detectCmd, settleCmd)
+	return m, tea.Batch(cmd, landingCmd, detectCmd)
 }
 
 func (m Model) readListing() SessionsMsg {
-	sessions, pending, err := m.readSessionList()
-	return SessionsMsg{Sessions: sessions, Pending: pending, Err: err}
+	sessions, err := m.sessionLister.ListSessions()
+	return SessionsMsg{Sessions: sessions, Err: err}
 }
 
 func (m Model) selectedSessionItem() (SessionItem, bool) {
@@ -411,8 +397,9 @@ func (m Model) handleSwitchViewKey() (tea.Model, tea.Cmd) {
 func (m Model) actAndRefresh(action func() error) tea.Cmd {
 	return func() tea.Msg {
 		actionErr := action()
-		sessions, pending, err := m.readSessionList()
-		return SessionsMsg{Sessions: sessions, Pending: pending, Err: err, actionErr: actionErr}
+		listing := m.readListing()
+		listing.actionErr = actionErr
+		return listing
 	}
 }
 
@@ -429,7 +416,7 @@ func (m Model) handleSessionListEnter() (tea.Model, tea.Cmd) {
 func (m Model) viewSessionList() string {
 	switch m.modal {
 	case modalKillConfirm:
-		return renderKillModalOnClearedCanvas(m.pendingKill.DisplayName(), m.killFromInside, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
+		return renderKillModalOnClearedCanvas(m.pendingKill, m.killFromInside, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
 	case modalTaken:
 		return renderTakenModalOnClearedCanvas(m.takenSession.DisplayName(), m.takenBy, m.takenEnded, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
 	case modalRename:

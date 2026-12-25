@@ -34,7 +34,6 @@ const (
 	rowIndicatorGlyph = "●"
 	// NO_COLOR keeps state glyph-backed: a letter per indicator, same cell.
 	attachedIndicatorLetter = "A"
-	pendingIndicatorLetter  = "P"
 )
 
 // A badged row reserves the badge's width in place of the indicator slot and
@@ -42,18 +41,18 @@ const (
 const (
 	goneBadge         = "session gone"
 	notAnsweringBadge = "not answering"
+	asleepBadge       = "asleep"
 )
 
 type rowIndicators struct {
 	attached bool
-	pending  bool
 }
 
 // Sized to the widest cluster either colour mode renders, so every row pads to
 // the same width whatever indicators it carries.
 var indicatorSlotWidth = max(
-	lipgloss.Width(SessionDelegate{}.indicatorCluster(rowIndicators{attached: true, pending: true}, false)),
-	lipgloss.Width(SessionDelegate{Colourless: true}.indicatorCluster(rowIndicators{attached: true, pending: true}, false)),
+	lipgloss.Width(SessionDelegate{}.indicatorCluster(rowIndicators{attached: true}, false)),
+	lipgloss.Width(SessionDelegate{Colourless: true}.indicatorCluster(rowIndicators{attached: true}, false)),
 )
 
 const groupSeparator = "···"
@@ -135,9 +134,6 @@ type SessionDelegate struct {
 	Selected map[string]struct{}
 	// GoneFlagged is the transient pre-flight abort set, keyed on Session.Name.
 	GoneFlagged map[string]struct{}
-	// Pending holds the sessions awaiting a resume decision, keyed on
-	// Session.Name. Nil marks nothing.
-	Pending map[string]struct{}
 	// Home is the home directory a shown directory is abbreviated against; empty
 	// abbreviates nothing.
 	Home string
@@ -308,10 +304,10 @@ func (d SessionDelegate) renderRowBar(name string, bg lipgloss.Style, selected b
 	}
 }
 
-// A session that did not answer is dimmed: muted and not bold, so under
-// NO_COLOR it still differs from its neighbours beside its badge.
+// A session that did not answer, or is asleep, is dimmed: muted and not bold,
+// so under NO_COLOR it still differs from its neighbours beside its badge.
 func (d SessionDelegate) rowNameStyle(s Session, mutedTok theme.Token, selected bool) lipgloss.Style {
-	if s.NotAnswering {
+	if s.NotAnswering || s.Asleep {
 		return d.rowToken(lipgloss.Style{}, mutedTok, selected)
 	}
 	nameTok := d.Theme.TextPrimary
@@ -322,19 +318,18 @@ func (d SessionDelegate) rowNameStyle(s Session, mutedTok theme.Token, selected 
 }
 
 // renderRowTrailing returns the row's hard-right segment and the width it
-// reserves: a badge flush to the edge when the row carries one, gone over not
-// answering, else the indicator cluster in its slot before the right margin.
+// reserves: a badge flush to the edge when the row carries one, gone over any
+// other, else the indicator cluster in its slot before the right margin.
 func (d SessionDelegate) renderRowTrailing(s Session, bg lipgloss.Style, mutedTok theme.Token, selected bool) (string, int) {
 	switch {
 	case isSelected(d.GoneFlagged, s.Name):
 		return d.rowToken(lipgloss.Style{}, d.Theme.StateDestructive, selected).Render(goneBadge), lipgloss.Width(goneBadge)
 	case s.NotAnswering:
 		return d.rowToken(lipgloss.Style{}, mutedTok, selected).Render(notAnsweringBadge), lipgloss.Width(notAnsweringBadge)
+	case s.Asleep:
+		return d.rowToken(lipgloss.Style{}, mutedTok, selected).Render(asleepBadge), lipgloss.Width(asleepBadge)
 	}
-	cluster := d.indicatorCluster(rowIndicators{
-		attached: s.Attached,
-		pending:  isSelected(d.Pending, s.Name),
-	}, selected)
+	cluster := d.indicatorCluster(rowIndicators{attached: s.Attached}, selected)
 	trailing := bg.Render(padTo("", indicatorSlotWidth-lipgloss.Width(cluster))) +
 		cluster +
 		bg.Render(padTo("", rowRightMargin))
@@ -347,9 +342,6 @@ func (d SessionDelegate) indicatorCluster(ind rowIndicators, selected bool) stri
 	var cluster string
 	if ind.attached {
 		cluster += d.indicator(d.Theme.StatePositive, attachedIndicatorLetter, selected)
-	}
-	if ind.pending {
-		cluster += d.indicator(d.Theme.AccentAttention, pendingIndicatorLetter, selected)
 	}
 	return cluster
 }

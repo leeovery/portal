@@ -94,16 +94,16 @@ var openCmd = &cobra.Command{
 
 With no arguments, open launches the TUI picker so you can choose a destination.
 
-A bare target is resolved through the precedence chain — exact session name → kept
-saved session → glob → path → alias → zoxide query, first match wins. An exact
-session name attaches that existing session; the name of a saved session that
-isn't running, which the next restore would bring back, brings it back and
-attaches it; a glob attaches the live sessions it matches, several each in a
-window of its own; a path, alias, or zoxide match mints a new session there.
+A bare target is resolved through the precedence chain — exact session name →
+asleep session → glob → path → alias → zoxide query, first match wins. An exact
+session name attaches that existing session; the name of one asleep, saved but
+not running, brings it back and attaches it; a glob attaches the live sessions
+it matches, several each in a window of its own; a path, alias, or zoxide match
+mints a new session there.
 
 Domain pins skip the precedence chain and force a single domain:
   -s, --session   attach the named session or session glob (never mints); an
-                  exact name that is a kept saved session is brought back first
+                  exact name that is asleep is brought back first
   -p, --path      mint a new session at the given directory (must exist)
   -a, --alias     mint a new session at the given alias key or key glob
   -z, --zoxide    mint a new session at zoxide's best match
@@ -111,12 +111,12 @@ Domain pins skip the precedence chain and force a single domain:
   -f, --filter    skip resolution and open the picker pre-filtered by <text>
                   (mutually exclusive with a target and every domain pin)
 
-A positional beginning with / and containing no further / searches your live
+A positional beginning with / and containing no further / searches your
 sessions instead of resolving:
-  open /term      search live sessions for "term"
+  open /term      search your sessions for "term"
   open /          open the picker with the filter empty and ready to type
 
-The term is matched case-folded, as a contiguous run, against each live session's
+The term is matched case-folded, as a contiguous run, against each session's
 label, name and directory. Exactly one match attaches that session outright;
 no match or several open the picker pre-filtered by the term — never an error.
 A single-segment absolute directory is read as a search, not a path: mint there
@@ -447,19 +447,10 @@ func themeResolution(keys prefs.ThemeKeys, loader theme.Loader) (theme.Resolutio
 	return resolution, raw, nil
 }
 
-// wireStateReads wires the picker's reads of the state dir: the sessions
-// waiting on their resume panel, the settle after a restore, and a waiting
-// session's transcript, which its preview shows.
-func wireStateReads(deps *tui.Deps) {
-	deps.PendingReader, deps.Hydrating = pickerFlagReaders()
-	deps.Transcripts = pickerTranscripts()
-}
-
 // buildTUIModel builds the picker from the seams given, what it lands on and
 // the command it runs, with what every picker of Portal's own takes.
 func buildTUIModel(deps tui.Deps, landing pickerLanding, command []string) tui.Model {
 	deps.CreateFatal = createFatal
-	deps.PendingSettleBound = pendingSettleBound
 	deps.PreviewRefresh = tui.PreviewRefreshEvery
 	deps.TakenRecheck = tui.TakenRecheckEvery
 	deps.Command = command
@@ -578,6 +569,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		Lister:        lister,
 		SessionReader: lister,
 		Killer:        pickerKiller{ctx: cmd.Context(), b: b},
+		Restorer:      pickerRestorer{ctx: cmd.Context()},
 		AskedKiller:   askedKiller(cmd.Context(), b),
 		Labeller:      pickerLabeller{ctx: cmd.Context(), b: b},
 		ProjectStore:  store,
@@ -593,7 +585,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		CWD:           cwd,
 		Detector:      spawnSeams.Detector,
 		Resolve:       spawnSeams.Resolve,
-		Presence:      spawnSeams.Presence,
+		Presence:      openPresence(cmd.Context(), spawnSeams.Presence),
 		AckChannel:    spawnSeams.Ack,
 		SpawnExe:      spawnSeams.Exe,
 		SpawnEnv:      spawnSeams.Env,
@@ -614,7 +606,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	}
 
 	deps.CurrentSession = b.Current()
-	wireStateReads(&deps)
+	deps.Transcripts = pickerTranscripts()
 
 	m := buildTUIModel(deps, launch.landing, launch.command)
 	finalModel, err := runProgramFunc(m)
@@ -728,7 +720,7 @@ func (l backendSessionNames) ListSessionNames() ([]string, error) {
 func init() {
 	openCmd.Flags().StringP("exec", "e", "", "command to execute in the new session")
 	openCmd.Flags().StringP("filter", "f", "", "open the picker pre-filtered by <text> (skips resolution)")
-	openCmd.Flags().StringP("session", "s", "", "attach the named session or session glob (session-domain; never mints); an exact name that is a kept saved session is brought back first")
+	openCmd.Flags().StringP("session", "s", "", "attach the named session or session glob (session-domain; never mints); an exact name that is asleep is brought back first")
 	openCmd.Flags().StringP("path", "p", "", "mint a new session at the given directory (path-domain; dir must exist)")
 	openCmd.Flags().StringP("alias", "a", "", "mint a new session at the given alias key or key glob (alias-domain)")
 	openCmd.Flags().StringP("zoxide", "z", "", "mint a new session at zoxide's best match (zoxide-domain; explicit error if zoxide is not installed)")

@@ -10,7 +10,7 @@ import (
 type Presence int
 
 const (
-	// Present is a session that answers.
+	// Present is a session there to open: one that answers, or one asleep.
 	Present Presence = iota
 	// Gone is a name no session is held under.
 	Gone

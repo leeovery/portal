@@ -29,7 +29,7 @@ The single session verb: the picker, opening a target, and multi-window bursts a
 x                                    # interactive TUI picker
 x api                                # attach the existing session named "api"
 x 'api-*'                            # attach every session matching the glob
-x /port                              # search live sessions for "port"
+x /port                              # search your sessions for "port"
 x /                                  # open the picker with the filter ready to type
 x ~/Code/myproject                   # mint a new session at a path
 x myalias                            # resolve alias → mint a new session there
@@ -38,9 +38,9 @@ x ~/Code/app -- npm start            # alternative command syntax
 x work api ~/Code/new                # open three surfaces at once (see below)
 ```
 
-**Resolution.** A bare target runs the precedence chain, first match wins: **exact session name → kept saved session → glob → path → alias → zoxide query.** A session name attaches; a kept saved session is brought back and attached; a glob attaches the live sessions it matches, one window each; a path, alias or zoxide match mints a new session there, at the git root when there is one. A target that resolves to nothing fails; there is no fallback to the picker. [Opening a session](sessions.md#opening-a-session) has each step in full.
+**Resolution.** A bare target runs the precedence chain, first match wins: **exact session name → sleeping session → glob → path → alias → zoxide query.** A session name attaches; a [sleeping session](sessions.md#sleeping-sessions) is brought back and attached; a glob attaches the running sessions it matches, one window each; a path, alias or zoxide match mints a new session there, at the git root when there is one. A target that resolves to nothing fails; there is no fallback to the picker. [Opening a session](sessions.md#opening-a-session) has each step in full.
 
-**Session search.** A positional beginning with `/` and containing no further `/`, such as `x /port`, searches your live sessions, bar the one you're in, rather than resolving a target: one match attaches, several or none open the picker filtered by the term, and `x /` opens the picker with the filter ready to type. A single-segment absolute directory typed without a trailing slash, such as `x /tmp`, searches too; mint there with `x -p /tmp`. A search composes with nothing else on its line. See [Searching your sessions](sessions.md#searching-your-sessions).
+**Session search.** A positional beginning with `/` and containing no further `/`, such as `x /port`, searches your sessions, bar the one you're in, rather than resolving a target: one match attaches, several or none open the picker filtered by the term, and `x /` opens the picker with the filter ready to type. A single-segment absolute directory typed without a trailing slash, such as `x /tmp`, searches too; mint there with `x -p /tmp`. A search composes with nothing else on its line. See [Searching your sessions](sessions.md#searching-your-sessions).
 
 **Domain pins** skip the chain and force one domain. A pin that misses hard-fails without popping the picker. `-f`, `/<term>` and `-e`/`--` are not pins:
 
@@ -51,20 +51,20 @@ x work api ~/Code/new                # open three surfaces at once (see below)
 | `-a, --alias <key/glob>` | alias | mint at the aliased directory's git root |
 | `-z, --zoxide <query>` | zoxide | mint at the git root of zoxide's best match (errors if zoxide isn't installed) |
 | `-f, --filter <text>` | — | skip resolution, open the picker pre-filtered (mutually exclusive with any target or pin) |
-| `/<term>` *(positional, not a flag)* | — | open the picker pre-filtered by the term, or attach outright when exactly one live session matches |
+| `/<term>` *(positional, not a flag)* | — | open the picker pre-filtered by the term, or attach outright when exactly one session matches |
 | `-e, --exec <cmd>` / `-- <cmd>` | — | command to run in a **freshly minted** session (never an attach target); with no target, the picker's [Projects page](picker.md#projects) asks where |
 
 **Where you land.** Leaving Portal leaves your shell in the directory of the last session you left, where its work runs as you leave Portal: your home directory if that has gone, and where you were if you attached nothing, such as a picker quit at once or a switch from inside a session. `x` does the `cd`, since Portal can't change its shell's directory, so calling `portal open` directly leaves you where you were.
 
 **Multi-window bursts.** Two or more targets, or one glob expanding to several sessions, open each in its own window, this terminal among them; see [Several sessions at once](sessions.md#several-sessions-at-once).
 
-**Tab completion.** Tab after the session-opening function asks Portal for `open`'s completions: `x <TAB>` offers your live session names, and `x /po<TAB>` completes the term after the slash against the sessions a search can reach (every live session but the one you are attached to, since a search never lands you back where you already are), leaving the slash in place. A shell has this only once it has evaluated the current output of `portal init`: start a new shell, or run the `eval` in your profile again. The `/term` form itself is `portal open`'s own parsing, and doesn't depend on the shell integration. A path argument after the function does not fall through to filename completion. Switching that fallback off needs a shell that supports it: bash 4+ with `bash-completion`, zsh, or fish. macOS's stock `/bin/bash` 3.2 can't, so filenames still complete there.
+**Tab completion.** Tab after the session-opening function asks Portal for `open`'s completions: `x <TAB>` offers your session names, sleeping ones' among them, and `x /po<TAB>` completes the term after the slash against the sessions a search can reach (every session but the one you are attached to, since a search never lands you back where you already are), leaving the slash in place. A shell has this only once it has evaluated the current output of `portal init`: start a new shell, or run the `eval` in your profile again. The `/term` form itself is `portal open`'s own parsing, and doesn't depend on the shell integration. A path argument after the function does not fall through to filename completion. Switching that fallback off needs a shell that supports it: bash 4+ with `bash-completion`, zsh, or fish. macOS's stock `/bin/bash` 3.2 can't, so filenames still complete there.
 
 ## Sessions
 
 ### `xctl list`
 
-Lists running sessions. Portal's own are hidden. A session that does not answer is listed by its name, marked `not answering` in the long form.
+Lists your sessions, running ones first, then those [asleep](sessions.md#sleeping-sessions). Portal's own are hidden. In the long form a session that does not answer is marked `not answering`, and one asleep ends in `asleep`.
 
 ```bash
 xctl list                            # auto-detect format
@@ -74,7 +74,7 @@ xctl list --short                    # names only
 
 | Flag | Description |
 |---|---|
-| `--long` | Full session details (name, label, attached or detached, directory) |
+| `--long` | Full session details (name, label, attached or detached, directory, and `asleep`) |
 | `--short` | Session names only, one per line |
 
 With neither flag, the long form goes to a terminal and names alone go to a pipe. `--long` and `--short` can't be given together.
@@ -87,7 +87,7 @@ Kills a session by name.
 xctl kill myproject
 ```
 
-A kill is final: the session's saved state, scrollback and resume hooks are removed, and it does not come back after a reboot. A saved session that isn't running, which [`xctl doctor`](#xctl-doctor) lists as kept, is discarded the same way, and the kill says so. While another Portal is starting or bringing a session back, the kill waits for it first, and kills the session outright if it came back meanwhile. Portal's own `_`-prefixed sessions, such as `_portal-saver`, are no session found to `kill`, as they are hidden everywhere else.
+A kill is final: the session's saved state, scrollback and resume hooks are removed, and it does not come back after a reboot. A [sleeping session](sessions.md#sleeping-sessions) is discarded the same way, and the kill says so. While another Portal is starting or bringing a session back, the kill waits for it first, and kills the session outright if it came back meanwhile. Portal's own `_`-prefixed sessions, such as `_portal-saver`, are no session found to `kill`, as they are hidden everywhere else.
 
 ### `xctl rename`
 

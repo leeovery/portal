@@ -62,7 +62,7 @@ func TestFatalMsg_AtTheFirstStepKeepsTheSteps(t *testing.T) {
 	model, _ = model.Update(tui.BootstrapFatalMsg{FailedStep: 1, Message: "Portal can't use this zmx dir", Err: errFatalSentinel})
 
 	visible := ansi.Strip(model.(tui.Model).View().Content)
-	for _, want := range []string{"✗   " + tui.LabelCheckingZmx, tui.LabelStartingTheSaver, tui.LabelRestoringSessions, "Portal can't use this zmx dir"} {
+	for _, want := range []string{"✗   " + tui.LabelCheckingZmx, "·   " + tui.LabelStartingTheSaver, "Portal can't use this zmx dir"} {
 		if !strings.Contains(visible, want) {
 			t.Errorf("frame lacks %q:\n%s", want, visible)
 		}

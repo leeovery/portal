@@ -69,8 +69,8 @@ func capturedStates() []capturedStateWant {
 		{fixture: "theme-panel-min-height-message", page: tui.PageSessions, present: []string{"atelier-web-m4TzpD", "Themes", "⚠ couldn't save theme", "● dark"}, absent: []string{"No sessions yet", "● light"}},
 		{fixture: "sessions-search-results", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "~/code/portal", "~/code/portal-gateway", "/opt/portal-tools"}, absent: []string{"lumen-sync-engine", "No sessions yet"}},
 		{fixture: "sessions-search-home", page: tui.PageSessions, present: []string{"portal-a1b2 ~/code/portal", "api-work ~/code/portal-gateway", "lumen-sync-engine ~/code/lumen"}, absent: []string{"legacy-port-shim", "portal-notes", "No sessions yet"}},
-		{fixture: "sessions-pending-resume", page: tui.PageSessions, present: []string{"orchard-pipeline-codify", "quill-Ue9fLr"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-pending-resume-colourless", page: tui.PageSessions, present: []string{"orchard-pipeline-codify", "quill-Ue9fLr"}, absent: []string{"No sessions yet", "●"}},
+		{fixture: "sessions-asleep", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "Quarterly figures", "asleep", "orchard-pipeline-codify"}, absent: []string{"No sessions yet", "quill-Ue9fLr"}},
+		{fixture: "sessions-asleep-colourless", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "Quarterly figures", "asleep", "orchard-pipeline-codify"}, absent: []string{"No sessions yet", "●"}},
 		{fixture: "sessions-not-answering", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "not answering", "orchard-pipeline-codify"}, absent: []string{"No sessions yet"}},
 		{fixture: "projects", page: tui.PageProjects, present: []string{"relay-v1-api", "Projects"}},
 		{fixture: "projects-unreadable", page: tui.PageProjects, present: []string{"Portal can't make sense of projects.json", "portal doctor"}, absent: []string{"No projects yet"}},
@@ -83,11 +83,10 @@ func capturedStates() []capturedStateWant {
 		// zmx's rows end at its cursor's CUP, so nothing it writes after them,
 		// the pending-wrap reprint or the cwd, is drawn.
 		{fixture: "preview-zmx-history", present: []string{"tessera-proxy-Vb3kQw", "gap     after-tab", "wide 中文 end", "last row 000"}, absent: []string{"(history unavailable)", "example-host"}},
-		// A waiting session previews the transcript it was restored from, never
-		// its History, which holds only the resume panel's screen.
-		{fixture: "preview-waiting-transcript", present: []string{"tessera-proxy-Vb3kQw", "seeding 14 orchards", "ledger balanced at 48,310 entries"}, absent: []string{"resume panel's screen", "kubectl rollout"}},
-		{fixture: "preview-waiting-screen", present: []string{"tessera-proxy-Vb3kQw", "tidewatch", "Saltmarsh Queen"}, absent: []string{"resume panel's screen", "kubectl rollout", "seeding 14 orchards"}},
-		{fixture: "preview-waiting-nothing-saved", present: []string{"tessera-proxy-Vb3kQw", "(nothing saved to preview)"}, absent: []string{"resume panel's screen", "kubectl rollout"}},
+		// An asleep session has no History, so it previews what was saved for it.
+		{fixture: "preview-asleep-transcript", present: []string{"tessera-proxy-Vb3kQw", "seeding 14 orchards", "ledger balanced at 48,310 entries"}, absent: []string{"kubectl rollout"}},
+		{fixture: "preview-asleep-screen", present: []string{"tessera-proxy-Vb3kQw", "tidewatch", "Saltmarsh Queen"}, absent: []string{"kubectl rollout", "seeding 14 orchards"}},
+		{fixture: "preview-asleep-nothing-saved", present: []string{"tessera-proxy-Vb3kQw", "(nothing saved to preview)"}, absent: []string{"kubectl rollout"}},
 		{fixture: "loading-screen", page: tui.PageLoading, present: []string{"Restoring sessions", "8", "12"}},
 		{fixture: "loading-error", page: tui.PageLoading, present: []string{"✗", "Portal failed to remove the bootstrapped latch"}},
 	}

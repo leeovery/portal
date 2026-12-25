@@ -12,6 +12,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/commitlock"
+	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/saverhost"
@@ -244,9 +245,11 @@ func TestLockWait(t *testing.T) {
 	// a live session holds its name under another spelling. Its last listing
 	// records a session it finds made after all, under commit.lock, which the
 	// first pass waited on too when it made that session first, its helper
-	// since dead.
-	t.Run("it grows by a lookup, a session's longest restore and a second record for each saved entry", func(t *testing.T) {
-		if got, per := LockWait(20)-LockWait(0), lookup+each+commitlock.Bound(); got != 20*per {
+	// since dead. Before any of it, the sweep may mark each owed, under
+	// commit.lock, and end it, waiting on an older build's resume panel.
+	t.Run("it grows by a session's sleep, a lookup, its longest restore and a second record for each saved entry", func(t *testing.T) {
+		sleep := commitlock.Bound() + saverhost.KillCeiling
+		if got, per := LockWait(20)-LockWait(0), sleep+lookup+each+commitlock.Bound(); got != 20*per {
 			t.Errorf("LockWait(20) - LockWait(0) = %s, want 20 × %s", got, per)
 		}
 	})
@@ -254,7 +257,7 @@ func TestLockWait(t *testing.T) {
 	// restore's own tests hold a Restore to restore.Listings.
 	t.Run("it holds restore's retries, and the lookup and try that start as their budget ends, as one term", func(t *testing.T) {
 		listings := restore.Listings * saverhost.ReadCeiling
-		rest := checkRun + sweepRun + saverRun + commitlock.Bound() + listings + lockSlack
+		rest := checkRun + sweepRun + saverRun + commitlock.Bound() + listings + hooks.LockBound() + lockSlack
 		if got, want := LockWait(0)-rest, restore.RetryBudget+lookup+each; got != want {
 			t.Errorf("LockWait(0) less the steps before restore's sessions = %s, want %s", got, want)
 		}

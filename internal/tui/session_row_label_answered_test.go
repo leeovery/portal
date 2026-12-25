@@ -32,17 +32,32 @@ func TestSessionRow_ShowsTheNameWhenTheLabelIsEmpty(t *testing.T) {
 
 func TestSessionRow_KeysItsMarksOnTheNameNotTheLabel(t *testing.T) {
 	items := flatItems(Session{Name: "dotfiles-PpaTER", Label: "user search"})
-	d := SessionDelegate{Theme: testDarkTheme(t), Pending: markedSet("dotfiles-PpaTER")}
+	d := SessionDelegate{Theme: testDarkTheme(t), GoneFlagged: markedSet("dotfiles-PpaTER")}
 	vis := ansi.Strip(renderRow(d, 80, items, 0, 0))
 
-	if !strings.Contains(vis, rowIndicatorGlyph) {
-		t.Errorf("a labelled row in the pending set (keyed by name) must carry the dot: %q", vis)
+	if !strings.Contains(vis, goneBadge) {
+		t.Errorf("a labelled row in the gone set (keyed by name) must carry its badge: %q", vis)
 	}
 }
 
-func TestSessionRow_NotAnsweringIsDimmedAndBadged(t *testing.T) {
+// dimmedRows are the rows drawn dimmed, each with the badge that says why.
+func dimmedRows() map[string]func(name string) Session {
+	return map[string]func(name string) Session{
+		notAnsweringBadge: func(name string) Session { return Session{Name: name, NotAnswering: true} },
+		asleepBadge:       func(name string) Session { return Session{Name: name, Asleep: true} },
+	}
+}
+
+func TestSessionRow_NotAnsweringOrAsleepIsDimmedAndBadged(t *testing.T) {
+	for badge, row := range dimmedRows() {
+		t.Run(badge, func(t *testing.T) { assertDimmedAndBadged(t, badge, row) })
+	}
+}
+
+func assertDimmedAndBadged(t *testing.T, badge string, row func(name string) Session) {
+	t.Helper()
 	const w = 80
-	items := flatItems(Session{Name: "row-zero", NotAnswering: true}, Session{Name: "row-one", NotAnswering: true})
+	items := flatItems(row("row-zero"), row("row-one"))
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
 		d := SessionDelegate{Theme: th}
 		for i, tok := range []struct{ fg, bg theme.Token }{
@@ -56,10 +71,10 @@ func TestSessionRow_NotAnsweringIsDimmedAndBadged(t *testing.T) {
 			if want := dim.Render(name); !strings.Contains(out, want) {
 				t.Errorf("[%v row=%d] name not dimmed (muted, not bold) %q: %q", themeLabel(th), i, escSeq(want), escSeq(out))
 			}
-			if want := dim.Render(notAnsweringBadge); !strings.Contains(out, want) {
+			if want := dim.Render(badge); !strings.Contains(out, want) {
 				t.Errorf("[%v row=%d] badge not in the muted token %q: %q", themeLabel(th), i, escSeq(want), escSeq(out))
 			}
-			if col, want := visibleColOf(out, notAnsweringBadge), w-lipgloss.Width(notAnsweringBadge); col != want {
+			if col, want := visibleColOf(out, badge), w-lipgloss.Width(badge); col != want {
 				t.Errorf("[%v row=%d] badge at col %d, want hard right at %d", themeLabel(th), i, col, want)
 			}
 			if got := lipgloss.Width(out); got != w {
@@ -72,13 +87,13 @@ func TestSessionRow_NotAnsweringIsDimmedAndBadged(t *testing.T) {
 func TestSessionRow_NotAnsweringCarriesNoIndicators(t *testing.T) {
 	items := flatItems(Session{Name: "alpha", Attached: true, NotAnswering: true})
 	for _, colourless := range []bool{false, true} {
-		d := SessionDelegate{Theme: testDarkTheme(t), Colourless: colourless, Pending: markedSet("alpha")}
+		d := SessionDelegate{Theme: testDarkTheme(t), Colourless: colourless}
 		vis := ansi.Strip(renderRow(d, 80, items, 0, 0))
 
 		if !strings.HasSuffix(vis, " "+notAnsweringBadge) {
 			t.Errorf("[col=%v] badge must own the trailing region: %q", colourless, vis)
 		}
-		if strings.Contains(vis, rowIndicatorGlyph) || strings.Contains(vis, " "+attachedIndicatorLetter+" ") || strings.Contains(vis, pendingIndicatorLetter+" ") {
+		if strings.Contains(vis, rowIndicatorGlyph) || strings.Contains(vis, " "+attachedIndicatorLetter+" ") {
 			t.Errorf("[col=%v] a session that did not answer carries an indicator: %q", colourless, vis)
 		}
 	}

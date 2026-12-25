@@ -1,0 +1,69 @@
+package tui
+
+import (
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// SessionRestorer brings the asleep session s back, making it again under its
+// name. A session found running already is no failure. Its error is the user's
+// to read.
+type SessionRestorer interface {
+	BringBack(s Session) error
+}
+
+// WithSessionRestorer has the picker bring an asleep session back through r as
+// it is opened. Without it, an asleep session opens as a running one does.
+func WithSessionRestorer(r SessionRestorer) Option {
+	return func(m *Model) {
+		m.sessionRestorer = r
+	}
+}
+
+// broughtBackMsg is the end of bringing back the asleep session name, which an
+// open asked for.
+type broughtBackMsg struct {
+	gen  uint64
+	name string
+	err  error
+}
+
+// bringBack makes the asleep session s again, off the update loop, which a
+// restore under way elsewhere would hold.
+func (m Model) bringBack(s Session) (tea.Model, tea.Cmd) {
+	m.openGen++
+	restorer, gen := m.sessionRestorer, m.openGen
+	return m, func() tea.Msg {
+		return broughtBackMsg{gen: gen, name: s.Name, err: restorer.BringBack(s)}
+	}
+}
+
+// landBroughtBack attaches the session an open brought back, or says why it
+// couldn't be, with the rows read again. One that comes back after the user
+// has moved on runs all the same, and its row says so.
+func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
+	switch {
+	case msg.err != nil:
+		cmd := m.setFlash(msg.err.Error())
+		return m, tea.Batch(cmd, m.fetchSessionsCmd())
+	case !m.awaitsOpen(msg.gen):
+		return m, m.fetchSessionsCmd()
+	}
+	m.selected = msg.name
+	return m, tea.Quit
+}
+
+// rowOf is the row of the session name as last listed, and the zero Session
+// when it has none.
+func (m Model) rowOf(name string) Session {
+	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == name })
+	if i < 0 {
+		return Session{}
+	}
+	return m.sessions[i]
+}
+
+func (m Model) asleep(s Session) bool {
+	return s.Asleep && m.sessionRestorer != nil
+}

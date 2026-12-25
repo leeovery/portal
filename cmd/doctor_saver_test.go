@@ -416,89 +416,15 @@ func TestDoctorDaemonCheck_WaitsForADaemonStarting(t *testing.T) {
 	}
 }
 
-func TestDoctorPendingResumesCheck(t *testing.T) {
-	listed := []backend.Session{{Name: "alpha-a1b2"}, {Name: "bravo-c3d4"}, {Name: "charlie-e5f6"}}
-	raise := func(t *testing.T, dir string, names ...string) {
-		t.Helper()
-		for _, name := range names {
-			if err := state.ResumePending.Set(dir, name); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-
-	for _, tc := range []struct {
-		name   string
-		raised []string
-		detail string
-	}{
-		{"none", nil, "0 sessions waiting to resume"},
-		{"one", []string{"bravo-c3d4"}, "1 session waiting to resume"},
-		{"each live session flagged, and none that has ended", []string{"alpha-a1b2", "charlie-e5f6", "ended-g7h8"}, "2 sessions waiting to resume"},
-	} {
-		t.Run("it counts "+tc.name, func(t *testing.T) {
-			dir := t.TempDir()
-			raise(t, dir, tc.raised...)
-			assertCheck(t, checkPendingResumes(dir, nil, listed, nil), checkInfo, tc.detail)
-		})
-	}
-
-	t.Run("it counts none in a state dir not made yet", func(t *testing.T) {
-		dir := filepath.Join(t.TempDir(), "state")
-		assertCheck(t, checkPendingResumes(dir, nil, listed, nil), checkInfo, "0 sessions waiting to resume")
-		if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("the count made the state dir (stat err = %v)", err)
-		}
-	})
-
-	t.Run("it is not evaluable when it can't read what it counts", func(t *testing.T) {
-		unreadable := func(t *testing.T) string {
-			if os.Geteuid() == 0 {
-				t.Skip("root reads through a directory's permissions")
-			}
-			dir := t.TempDir()
-			raise(t, dir, "alpha-a1b2")
-			flags := filepath.Join(dir, string(state.ResumePending))
-			if err := os.Chmod(flags, 0o000); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = os.Chmod(flags, 0o700) })
-			return dir
-		}
-		for _, tc := range []struct {
-			name   string
-			check  func(t *testing.T) checkResult
-			detail string
-		}{
-			{"no state dir", func(*testing.T) checkResult {
-				return checkPendingResumes("", errors.New("no home"), listed, nil)
-			}, stateDirStandDownPhrase},
-			{"no listing", func(t *testing.T) checkResult {
-				return checkPendingResumes(t.TempDir(), nil, nil, errors.New("read zmx dir: permission denied"))
-			}, listStandDownPhrase},
-			{"flags it can't read", func(t *testing.T) checkResult {
-				return checkPendingResumes(unreadable(t), nil, listed, nil)
-			}, "could not read the resume-pending flags"},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				assertCheck(t, tc.check(t), checkNotEvaluable, tc.detail)
-			})
-		}
-	})
-}
-
 // The fixture is a whole install: sessions.json, a daemon recorded as the
-// saver's process, a session waiting on its panel, a hook. Doctor reads it
+// saver's process, a session asleep, a hook. Doctor reads it
 // all through the production saver host, its process table read included,
 // and its fingerprint is the same after. Every way cmd has to a process
 // panics under TestMain, so a doctor that signalled would not return.
 func TestDoctorLeavesTheInstallAsItFoundIt(t *testing.T) {
 	dir := t.TempDir()
-	seedValidSessionsJSON(t, dir, 1)
+	saveIndex(t, dir, sessionindex.Entry{Name: "s0"}, sessionindex.Entry{Name: "resting", CreatedAt: savedBeforeBoot})
 	recordDaemon(t, dir, os.Getpid(), doctorVersion)
-	if err := state.ResumePending.Set(dir, "s0"); err != nil {
-		t.Fatal(err)
-	}
 	store, _ := hookstest.StageStore(t, hookstest.Staging{Dir: dir, Seed: hookstest.StaleHookSeed, SidecarAbsent: true})
 	fake := backendtest.New(backend.Session{Name: "s0"}, backend.Session{Name: saver.SessionName, PID: os.Getpid()})
 	fake.SetReachEnv([]string{"ZMX_DIR=" + t.TempDir()})
@@ -508,13 +434,13 @@ func TestDoctorLeavesTheInstallAsItFoundIt(t *testing.T) {
 	}
 	before := snapshotDir(t, dir)
 
-	outBuf, _, _ := runDoctorWith(t, withHealthyRuntime(t, &DoctorDeps{StateDir: dir, ListSessions: fake.List, Saver: host, HookStore: store}))
+	outBuf, _, _ := runDoctorWith(t, withHealthyRuntime(t, &DoctorDeps{StateDir: dir, ListSessions: fake.List, Names: fake, Saver: host, HookStore: store}))
 
 	assertDirUnchanged(t, dir, before)
 	for _, line := range []string{
 		"✓ saver: _portal-saver up",
 		fmt.Sprintf("✗ daemon: pid %d, which _portal-saver runs, isn't Portal's save daemon", os.Getpid()),
-		"  pending resumes: 1 session waiting to resume",
+		"  asleep sessions: 1 session asleep",
 	} {
 		if !strings.Contains(outBuf.String(), line) {
 			t.Errorf("report missing %q:\n%s", line, outBuf.String())

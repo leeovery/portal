@@ -30,7 +30,6 @@ demo/record.sh portal-cold loading    # the tapes named
 | `edit-project` | fixture `projects-edit` | 120 × 40 | `art/edit-project.webp`, a still: a project's name, aliases and tags, open to edit |
 | `filtering` | fixture `sessions-filtering` | 120 × 40 | `art/filtering.webp`, a still: the sessions narrowed as a filter is typed |
 | `kill-confirm` | fixture `sessions-kill-confirm` | 120 × 40 | `art/kill-confirm.webp`, a still: a kill, asked to confirm |
-| `resume-panel` | fixture `resume-panel-waiting` | 80 × 24 | `art/resume-panel.webp`, a still: a restored session waiting to resume |
 | `theme-panel` | fixture `theme-panel-open` | 120 × 40 | `art/theme-panel.webp`, a still: the theme panel over the sessions, its cursor on tokyo-night |
 
 A tape's art is named after it. `record.sh`'s `stills` list says which tapes are stills: every
@@ -44,12 +43,11 @@ A scenario, in `internal/capture/scenarios.go`, is a fixture's world and its cue
 bootstrap streams to the loading page, each step at its offset in seconds from the start, and the
 moment the restore lands:
 
-- **`portal-cold`**, the flat page's twelve sessions as a reboot leaves them, three waiting to
-  resume. zmx is checked at 0.25s; the saver's steps come at 0.5, 0.65 and 0.8; the sessions are
-  restored one every 0.15s from 0.9, 8 of 12 at 1.95 as the loading frame draws it; the restore is
-  done at 2.7 and the latch written at 2.8; and the bootstrap completes at 2.9. The lister lists
-  no session before then and all twelve after, so the picker lands on them, the waiting three
-  showing their dots.
+- **`portal-cold`**, the flat page's twelve sessions as a reboot leaves them where every one has an
+  eager resume hook. zmx is checked at 0.25s; the saver's steps come at 0.5, 0.65 and 0.8; the
+  sessions are restored one every 0.15s from 0.9, 8 of 12 at 1.95 as the loading frame draws it; the
+  restore is done at 2.7 and the latch written at 2.8; and the bootstrap completes at 2.9. The
+  lister lists no session before then and all twelve after, so the picker lands on them.
 - **`portal-tour`**, the by-tag page's eight sessions, their projects tagged work, client and
   personal, opened flat, so `s` steps through every view.
 - **`themes`**, the tour's world, with a theme source whose rows keep each built-in's own palette,
@@ -108,8 +106,8 @@ hands them to `finalize.sh`, which makes the art:
   an H.264 MP4 of the same frames; a still becomes a lossless WebP of its last frame.
 - **The size.** A cell is 10 × 22 px
   ([the calibrated settings](../testdata/vhs/README.md#the-calibrated-settings)), so a 120 × 40 tape is 1248 × 928
-  with its margin, and the resume panel's 80 × 24 is 848 × 576. The README shows the clips at 840 px
-  and the stills at 430, so a high-density screen draws them sharp.
+  with its margin. The README shows the clips at 840 px and the stills at 430, so a high-density
+  screen draws them sharp.
 - **The colours** are the themes' own: nothing is graded.
 
 `demo/out/` is never committed: `art/` is. `record.sh` removes only the folder of each tape it

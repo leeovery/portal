@@ -62,13 +62,12 @@ func TestPrintsAtTheSizeGiven(t *testing.T) {
 	}
 }
 
-// A surface pins its size, so the size asked for can't decide which of the
-// card and the degraded stack is printed.
-func TestPrintsAPinnedSurfaceAtItsOwnSize(t *testing.T) {
-	out := capturing(t, "--fixture", "resume-panel-waiting-degraded", "--print", "--size", "120x40")
+// A geometry fixture is its size, so the size asked for doesn't move it.
+func TestPrintsAGeometryFixtureAtItsOwnSize(t *testing.T) {
+	out := capturing(t, "--fixture", "theme-panel-min-height-message", "--print", "--size", "120x40")
 
-	if lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n"); len(lines) != 10 {
-		t.Errorf("printed %d lines, want the surface's pinned 10", len(lines))
+	if lines, want := strings.Split(strings.TrimSuffix(out, "\n"), "\n"), tui.ThemePanelFloorTerminalHeight(); len(lines) != want {
+		t.Errorf("printed %d lines, want the fixture's declared %d", len(lines), want)
 	}
 }
 
@@ -205,12 +204,12 @@ func TestPrintWarnsOfAThemeFilesNameOnStderr(t *testing.T) {
 
 func TestWritesTheFramesNamedFromTheirFixtures(t *testing.T) {
 	dir := t.TempDir()
-	out := capturing(t, "--frames", dir, "sessions-flat", "resume-panel-waiting-degraded")
+	out := capturing(t, "--frames", dir, "sessions-flat", capture.ContrastValidationFixture)
 
-	if want := "wrote sessions-flat-120x40\nwrote resume-panel-waiting-degraded-40x10\n"; out != want {
+	if want := "wrote sessions-flat-120x40\nwrote contrast-validation-120x40\n"; out != want {
 		t.Errorf("printed %q, want %q", out, want)
 	}
-	for _, name := range []string{"sessions-flat", "resume-panel-waiting-degraded"} {
+	for _, name := range []string{"sessions-flat", capture.ContrastValidationFixture} {
 		heldAsWritten(t, dir, name)
 	}
 	if got, _ := capture.FramesIn(dir); len(got) != 2 {

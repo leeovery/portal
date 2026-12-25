@@ -39,14 +39,13 @@ func coldBoot() []bootCue {
 }
 
 // coldWorld is the flat sessions page's twelve sessions as a reboot leaves
-// them, no client attached to any, three of them waiting to resume once
-// restored, so the restored page shows their dots.
+// them where every resume command is eager: all restored, no client attached
+// to any.
 func coldWorld() *Fixture {
 	fx := sessionsFlatFixture()
 	for i := range fx.Lister.sessions {
 		fx.Lister.sessions[i].Attached = false
 	}
-	fx.pendingSessions = []string{"lumen-sync-engine", "orchard-pipeline-codify", "quill-Ue9fLr"}
 	return fx
 }
 

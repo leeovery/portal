@@ -9,7 +9,7 @@ one.
 
 The TUI is drawn by `cmd/capturetool`, a program of its own, not a `portal` subcommand. It builds
 the production model through the shared `tui.Build` constructor, as `cmd/open.go` does, with the
-backend and every other seam faked by `internal/capture`: the session lister and its pending set,
+backend and every other seam faked by `internal/capture`: the session lister and its asleep set,
 the history and saved-transcript readers, the killer, labeller and creator, the project store and
 its editor, the alias editor, the theme enumeration, and the loading page's progress. It never runs
 zmx, never starts a daemon, never runs the bootstrap, and never reads or writes `~/.config/portal`,
@@ -61,12 +61,12 @@ The README's art is made elsewhere, by the tapes in `demo/`, and kept in `art/`:
 
 ## The frames
 
-One for each name `capture.FixtureNames()` lists: the picker fixtures, the contrast swatch and the
-resume panel's standalone surfaces. Each is kept by its stem, the fixture's name and the terminal
-size it's drawn at, as in `sessions-flat-120x40`. All are drawn in `tokyo-night`
+One for each name `capture.FixtureNames()` lists: the picker fixtures and the contrast swatch. Each
+is kept by its stem, the fixture's name and the terminal size it's drawn at, as in
+`sessions-flat-120x40`. All are drawn in `tokyo-night`
 (`capture.FramesThemeSlug`, pinned as a literal so moving the shipped default rewrites nothing), in
-colour whatever `NO_COLOR` says: the `sessions-pending-resume-colourless` fixture is colourless by
-its own declaration.
+colour whatever `NO_COLOR` says: the `sessions-asleep-colourless` fixture is colourless by its own
+declaration.
 
 The size is the one the screen is designed for:
 
@@ -76,8 +76,6 @@ The size is the one the screen is designed for:
 | `theme-panel-narrow` | `63x40` | the panel's minimum-width terminal (`tui.ThemePanelMinWidthTerminal`), which the fixture declares |
 | `theme-panel-min-height-message` | `63x10` | its declared size: the minimum width on the panel's height floor |
 | `theme-panel-dir-unreadable` | `120x18` | short enough that the panel's list spans two pages, which is where the warning shows |
-| `resume-panel-*` (card) | `80x24` | the surface's pinned size |
-| `resume-panel-*-degraded` | `40x10` | the surface's pinned size, below the card |
 
 A fixture whose frame is a geometry declares its render size on the fixture; one designed for a
 size it doesn't pin sets its frame size there. Either way the stem names the size the frame is truly
@@ -98,10 +96,9 @@ drawn at.
   shows alike:
   - **the terminal's background:** a cell whose background isn't painted shows whatever the screen
     set the terminal's background to. The picker fixtures and the contrast swatch set their canvas
-    with OSC 11, so there an unpainted cell counts as `tokyo-night`'s canvas. The resume surfaces
-    are drawn into a session and set none, and a colourless fixture sets none, so there an
-    unpainted cell matches only an unpainted cell: a surface losing its painted canvas, or a
-    colourless screen gaining one, fails;
+    with OSC 11, so there an unpainted cell counts as `tokyo-night`'s canvas. A colourless
+    fixture sets none, so there an unpainted cell matches only an unpainted cell: a colourless
+    screen gaining a painted canvas fails;
   - **a blank's foreground and bold,** which nothing shows, but for a reversed blank's foreground,
     which shows as a block. Reversed and the link are compared on every cell, blank or not, since a
     linked space is clickable.
@@ -136,15 +133,13 @@ The frames hold each fixture at one size. The sweeps, in `internal/capture`'s `s
 to rules rather than to a frame. A fixture is drawn as captured, then its terminal resized to each
 size, past any size it declares, so a geometry fixture is swept like any other. One whose list is
 filtered as it's built (`sweptFresh`) is also built afresh at each size, for the paging rule, since
-a filter's matches are paged on a path a resize doesn't take. A resume surface is drawn by its
-renderer at each size, past its pin.
+a filter's matches are paged on a path a resize doesn't take.
 
 **The grid.** Every drawing is swept at the owner's terminals (`ownersSizes`): 73x61 and 73x36 (a
 phone upright), 138x30 and 138x15 (a phone on its side), 108x44 and 108x24 (an iPad), 173x53 (a
-desktop) and 109x53 (a MacBook's side screen). One drawing for each kind of page, and each resume
-renderer, is swept across the whole grid as well: the flat, by-project, by-tag and paged lists, a
-session search, Projects, the preview, the loading page, the theme panel, the resume panel and its
-discard confirmation (`sweptFully`). The grid is every pairing of these:
+desktop) and 109x53 (a MacBook's side screen). One drawing for each kind of page is swept across the
+whole grid as well: the flat, by-project, by-tag and paged lists, a session search, Projects, the
+preview, the loading page and the theme panel (`sweptFully`). The grid is every pairing of these:
 
 | | |
 |---|---|
@@ -276,7 +271,7 @@ go run ./cmd/capturetool --fixture sessions-flat --print --ansi --size 100x30   
 `--print` draws the fixture once, with no terminal, after its keys are pressed: at its frame's size,
 or at `--size WxH`. It prints text alone, which diffs against a frame's `.txt`; with `--ansi`, its
 colours too, which `cat` shows beside the frame's `.ansi`. `--size` and `--ansi` take `--print`:
-live, the terminal gives the size and the frame is drawn in colour. A fixture or surface that pins a
+live, the terminal gives the size and the frame is drawn in colour. A fixture that pins a
 dimension keeps it whatever `--size` asks.
 
 ```bash
@@ -358,9 +353,8 @@ Set WaitTimeout 2m
 ```
 
 JetBrains Mono at 17px makes a cell 10 × 22 px. So the picker's 120 × 40 is `Width 1260`,
-`Height 924`, and the resume panel's 80 × 24 is `Width 860`, `Height 572`. The demo tapes' test
-reads a tape's grid back as ⌊(Width − 57) / 10⌋ × ⌊(Height − 42) / 22⌋ and holds it to the size its
-fixture or scenario is drawn at.
+`Height 924`. The demo tapes' test reads a tape's grid back as ⌊(Width − 57) / 10⌋ × ⌊(Height − 42) /
+22⌋ and holds it to the size its fixture or scenario is drawn at.
 
 - **`LetterSpacing 0`**: `vhs` defaults to 1, a pixel more for every cell.
 - **The `Theme`**: copy it from a tape in `demo/`. Its background and cursor are the theme's canvas,
@@ -387,11 +381,10 @@ cmd/capturetool/main.go     # the separate harness binary (package main; NOT a p
 internal/capture/           # fakes, fixtures and scenarios (test-only: the portal binary never links it)
   fakes.go                  #   every seam, faked: read seams return canned data; mutators change nothing
   fixtures.go               #   FixtureByName / FixtureNames + the deterministic fixture data
-  frames.go                 #   Drawing (a fixture or surface at its frame size), WriteFrame, Plain
+  frames.go                 #   Drawing (a fixture or the swatch at its frame size), WriteFrame, Plain
   theme_fake.go             #   the faked theme enumeration a panel fixture declares its rows through
   harness.go                #   builds a fixture's model and replays its captureKeys
-  swatch.go                 #   the contrast-validation swatch (a standalone tea.Model; NOT tui.Build)
-  resume_surfaces.go        #   the resume panel's standalone surfaces + StandaloneNames (NOT tui.Build)
+  swatch.go                 #   the contrast-validation swatch (a standalone tea.Model; NOT tui.Build) + StandaloneNames
   scenario.go, scenarios.go #   the README's demo scenarios: portal-cold, portal-tour and themes
   live.go                   #   a scenario played in real time, its keys drawn as keycaps
   widths.go                 #   RunNarrow, which refuses to run tests where ambiguous-width glyphs draw wide
@@ -410,23 +403,13 @@ firing, for the README's demos: [demo/README.md](../../demo/README.md) says how.
 Fixtures are deliberately shallow: they do just enough to visualise what is meant to be visualised.
 **They are about look, not behaviour**, and need not be functionally complete.
 
-**The deliberate exceptions are the standalone surfaces**, which don't route through `tui.Build`.
-`capture.StandaloneNames()` is the one list of them, and the guards that enumerate fixtures consult
-it by name. A new resume surface joins it, and the frames, by its entry in `surfaceRegistry()`
-(`resume_surfaces.go`), and `TestResumeSurfaces_SkipSet` holds that set to the test's own list
-(`surfaceWants`). A new kind of surface is added to `StandaloneNames()`, to `drawings()`
-(`frames.go`) and to capturetool's `resolveProgram`. The kinds:
-
-- the `contrast-validation` swatch: a labelled set of tint bands on the theme's own canvas. It is
-  how a new light theme's pinned surface tints get settled by eye.
-- the resume panel's two screens, drawn through the same exported renderers a waiting session draws
-  with: `resume-panel-waiting` and `resume-panel-discard`, each with a `-report` variant (the card
-  carrying its report row) and a `-degraded` variant pinned below the card's size, where the frame
-  gives way to a plain stack. Each is pinned to its own size, so a live terminal's window can't
-  decide which form is captured, and none sets OSC 11: a session's draw never does.
-
-`FixtureNames()` lists them alongside the picker fixtures; `FixtureByName` doesn't resolve them. All
-of them take a `--theme` like everything else.
+**The deliberate exception is the `contrast-validation` swatch**, a standalone surface that doesn't
+route through `tui.Build`: a labelled set of tint bands on the theme's own canvas, by which a new
+light theme's pinned surface tints get settled by eye. `capture.StandaloneNames()` is the one list of
+such surfaces, and the guards that enumerate fixtures consult it by name. A new one is added to it,
+to `drawings()` (`frames.go`) and to capturetool's `resolveProgram`. `FixtureNames()` lists it
+alongside the picker fixtures; `FixtureByName` doesn't resolve it. It takes a `--theme` like
+everything else.
 
 ### Adding (or removing) a fixture
 

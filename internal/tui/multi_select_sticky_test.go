@@ -98,7 +98,7 @@ func TestMultiSelectFilteredOutSessionStaysMarked(t *testing.T) {
 	m.applySessions([]Session{
 		{Name: "alpha"},
 		{Name: "bravo"},
-	}, nil)
+	})
 	m.sessionList.Select(1)
 	m = enterMultiSelect(t, m)
 	if !m.IsSessionSelected("bravo") {

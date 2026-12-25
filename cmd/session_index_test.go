@@ -118,22 +118,6 @@ func TestLegacyIndexStop(t *testing.T) {
 		}
 	})
 
-	t.Run("it lets the state commands a restored session runs run on it", func(t *testing.T) {
-		seedSessionsJSON(t, legacyIndexBody)
-		ran := false
-		withFuncSeam(t, &resumeWaitRunFunc, func(resumeWaitConfig) error {
-			ran = true
-			return nil
-		})
-
-		if _, _, err := runRootCmd(t, "state", resumeWaitSubcommand, "--session", "proj-a1b2", "--command", "make deploy"); err != nil {
-			t.Fatalf("state %s on a version 1 sessions.json: %v", resumeWaitSubcommand, err)
-		}
-		if !ran {
-			t.Error("the state command's body did not run")
-		}
-	})
-
 	t.Run("it passes a missing sessions.json", func(t *testing.T) {
 		isolateStateDir(t)
 		fake := backendtest.New()

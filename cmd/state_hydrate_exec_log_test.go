@@ -39,11 +39,11 @@ func countLogLines(body, level, msg string) int {
 	return n
 }
 
-// execLookedUpRegistration drives the exec the way an unwaiting session's
-// hand-off does: the registration looked up, and no session parked.
+// execLookedUpRegistration drives the exec as a session's hand-off does: the
+// registration looked up, then handed on.
 func execLookedUpRegistration(cfg hydrateConfig) {
 	cfg.Logger = hydrateLoggerOrDefault(cfg.Logger)
-	execShellOrHookAndExit(cfg, lookupOnResumeOrLog(cfg), nil)
+	handOffToHookOrShell(cfg.Logger, cfg.ExecShell, resumeCommand(cfg))
 }
 
 // storeHolding stages a hooks.json holding body.

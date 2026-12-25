@@ -57,14 +57,14 @@ type previewedBody struct {
 type bodyKind int
 
 const (
-	// bodyRead is the session's screen and history, or what was saved for a
-	// waiting session.
+	// bodyRead is the session's screen and history, or what was saved for an
+	// asleep session.
 	bodyRead bodyKind = iota
 	// bodyGone is the line saying the session is gone.
 	bodyGone
 	// bodyPassing is a line saying why there is no body, for a reason that
 	// may pass: the session not answering in time, its history unreadable, or
-	// nothing saved for it while it waits.
+	// nothing saved for it while it is asleep.
 	bodyPassing
 )
 

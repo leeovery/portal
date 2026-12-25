@@ -27,8 +27,8 @@ var restoreLogger = log.For("restore")
 // bootstrapExe is the portal binary the saver and restore run, as an absolute
 // path. It is the path this process was exec'd by, its symlink left
 // unresolved, as darwin leaves it: on a Homebrew install that is
-// /opt/homebrew/bin/portal, which a session restored today, and the resume
-// chain it runs days later, still find after an upgrade and a brew cleanup.
+// /opt/homebrew/bin/portal, which a session made as an upgrade lands still
+// finds after the brew cleanup that removes the version's own directory.
 // cmd's TestMain makes it panic: under go test it is the test binary, which a
 // saver or a restored session would run as the whole suite.
 var bootstrapExe = os.Executable
@@ -88,7 +88,7 @@ func (p *productionBootstrap) runner() (bootstrap.Runner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find Portal's own executable: %w", err)
 	}
-	restorer, err := restore.New(restore.Config{Backend: p.backend, StateDir: p.dir, Exe: exe, Logger: restoreLogger})
+	restorer, err := restore.New(restore.Config{Backend: p.backend, StateDir: p.dir, Exe: exe, Eager: eagerSessions, Logger: restoreLogger})
 	if err != nil {
 		return nil, err
 	}
@@ -109,12 +109,19 @@ func (p *productionBootstrap) runner() (bootstrap.Runner, error) {
 			AwaitExit: p.host.AwaitExit,
 			Logger:    bootstrapLogger,
 		},
-		FlagSweeper: &bootstrap.FlagSweepCore{Dir: p.dir, List: p.backend.List, RunsHelper: restorer.RunsHelper, Logger: bootstrapLogger},
-		Saver:       bootSaver{Ensurer: ensurer, host: p.host, saverDaemon: newSaverDaemon(p.dir)},
-		Protocol:    zmx.ProtocolVersion,
-		Restore:     restorer,
-		LogPath:     resolver.AbbreviateHome(resolver.ProcessHome(), state.PortalLog(p.dir)),
-		Logger:      bootstrapLogger,
+		FlagSweeper: &bootstrap.FlagSweepCore{
+			Dir:        p.dir,
+			List:       p.backend.List,
+			RunsHelper: restorer.RunsHelper,
+			OnPanel:    bootstrap.OnPanel,
+			Sleep:      restorer.Sleep,
+			Logger:     bootstrapLogger,
+		},
+		Saver:    bootSaver{Ensurer: ensurer, host: p.host, saverDaemon: newSaverDaemon(p.dir)},
+		Protocol: zmx.ProtocolVersion,
+		Restore:  restorer,
+		LogPath:  resolver.AbbreviateHome(resolver.ProcessHome(), state.PortalLog(p.dir)),
+		Logger:   bootstrapLogger,
 	}
 	return bootstrap.Locked{Lock: bootstrapLock(p.dir), Owed: p.gate.Owed, Bootstrap: steps, Logger: bootstrapLogger}, nil
 }

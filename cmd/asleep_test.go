@@ -1,0 +1,252 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/restore"
+	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/spawn"
+	"github.com/leeovery/portal/internal/tui"
+)
+
+// stageAsleep stages api running, and beside it notes, saved before the boot,
+// and figures, owed a restore since, both asleep. ended is saved too, its
+// session closed while the saver ran, so it is nowhere.
+func stageAsleep(t *testing.T) (fake *backendtest.Fake, dir string) {
+	t.Helper()
+	fake = backendtest.New(backend.Session{Name: "api", Dir: "/work/api", Created: joinCreated})
+	dir = stageList(t, fake, false)
+	thisBoot := testBoot.Add(time.Hour)
+	saveIndex(t, dir,
+		sessionindex.Entry{Name: "notes", Dir: "/work/notes", Cwd: "/work/notes/drafts", CreatedAt: savedBeforeBoot},
+		sessionindex.Entry{Name: "api", CreatedAt: joinCreated},
+		sessionindex.Entry{Name: "figures", Label: "Quarterly figures", Cwd: "/work/figures", CreatedAt: thisBoot, Owed: true},
+		sessionindex.Entry{Name: "ended", CreatedAt: thisBoot},
+	)
+	return fake, dir
+}
+
+func TestAsleepSessionsAreListedAfterTheRunningOnes(t *testing.T) {
+	t.Run("portal list names them", func(t *testing.T) {
+		stageAsleep(t)
+		if got, want := runList(t), "api\nnotes\nfigures\n"; got != want {
+			t.Errorf("list = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("portal list --long says so of each in a last column", func(t *testing.T) {
+		stageAsleep(t)
+		want := "api    api    detached    /work/api\n" +
+			"notes    notes    detached    /work/notes    asleep\n" +
+			"figures    Quarterly figures    detached    /work/figures    asleep\n"
+		if got := runList(t, "--long"); got != want {
+			t.Errorf("list --long =\n%s\nwant\n%s", got, want)
+		}
+	})
+
+	t.Run("the picker shows them, marked", func(t *testing.T) {
+		fake, _ := stageAsleep(t)
+
+		got, err := pickerLister{ctx: t.Context(), b: fake}.ListSessions()
+
+		want := []tui.Session{
+			{Name: "api", Cwd: "/work/api"},
+			{Name: "notes", Dir: "/work/notes", Cwd: "/work/notes/drafts", Asleep: true},
+			{Name: "figures", Label: "Quarterly figures", Cwd: "/work/figures", Asleep: true},
+		}
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("ListSessions =\n%+v, %v\nwant\n%+v", got, err, want)
+		}
+	})
+
+	t.Run("completion offers them, a search's too", func(t *testing.T) {
+		stageAsleep(t)
+
+		names, _ := completeSessionNames("")
+		if want := []string{"api", "notes", "figures"}; !slices.Equal(names, want) {
+			t.Errorf("names = %q, want %q", names, want)
+		}
+		if terms, _ := completeSearchTerm("/fi"); !slices.Equal(terms, []string{"/figures"}) {
+			t.Errorf("search terms = %q, want /figures", terms)
+		}
+	})
+}
+
+func TestSearchDecision_AsleepSession(t *testing.T) {
+	decide := func(t *testing.T, term string, brought restore.Brought, cause error) (name string, asked []string, err error) {
+		t.Helper()
+		fake, _ := stageAsleep(t)
+		withFuncSeam(t, &bringBackFunc, func(_ context.Context, name string) (restore.Brought, error) {
+			asked = append(asked, name)
+			return brought, cause
+		})
+		name, err = searchDecision(t.Context(), fake, term)()
+		return name, asked, err
+	}
+
+	t.Run("one a term matches alone is brought back, then handed on to attach", func(t *testing.T) {
+		name, asked, err := decide(t, "quarterly", restore.BroughtBack, nil)
+		if name != "figures" || !slices.Equal(asked, []string{"figures"}) || err != nil {
+			t.Errorf("decision = %q, %v, brought back %q; want figures brought back and attached", name, err, asked)
+		}
+	})
+
+	t.Run("one that can't be brought back is said, and nothing is attached", func(t *testing.T) {
+		name, _, err := decide(t, "quarterly", 0, errors.New("refused"))
+		if want := "Couldn't bring back Quarterly figures: refused. It's still asleep."; name != "" || err == nil || err.Error() != want {
+			t.Errorf("decision = %q, %v; want %q", name, err, want)
+		}
+	})
+
+	t.Run("one term matching several leaves the picker to them, waking none", func(t *testing.T) {
+		name, asked, err := decide(t, "es", restore.BroughtBack, nil)
+		if name != "" || len(asked) != 0 || err != nil {
+			t.Errorf("decision = %q, %v, brought back %q; want none", name, err, asked)
+		}
+	})
+}
+
+func TestPickerRestorer(t *testing.T) {
+	bring := func(t *testing.T, brought restore.Brought, cause error) error {
+		t.Helper()
+		withFuncSeam(t, &bringBackFunc, func(context.Context, string) (restore.Brought, error) { return brought, cause })
+		return pickerRestorer{ctx: t.Context()}.BringBack(tui.Session{Name: "figures", Label: "Quarterly figures", Asleep: true})
+	}
+
+	for name, brought := range map[string]restore.Brought{"made again": restore.BroughtBack, "found running": restore.AlreadyLive} {
+		t.Run("one "+name+" is there to attach", func(t *testing.T) {
+			if err := bring(t, brought, nil); err != nil {
+				t.Errorf("BringBack = %v, want nil", err)
+			}
+		})
+	}
+
+	t.Run("one that can't be is told by its label, saying it is still asleep", func(t *testing.T) {
+		cause := errors.New("refused")
+		err := bring(t, 0, cause)
+		if want := "Couldn't bring back Quarterly figures: refused. It's still asleep."; err == nil || err.Error() != want || !errors.Is(err, cause) {
+			t.Errorf("BringBack = %v, want %q carrying the cause", err, want)
+		}
+	})
+
+	t.Run("one deleted meanwhile is no session, never still asleep", func(t *testing.T) {
+		if err := bring(t, restore.NoLongerKept, nil); err == nil || err.Error() != "No session found: figures" {
+			t.Errorf("BringBack = %v, want No session found: figures", err)
+		}
+	})
+}
+
+func TestOpenPresence_AsleepSession(t *testing.T) {
+	fake, _ := stageAsleep(t)
+	fake.StopAnswering("api")
+	presence := openPresence(t.Context(), func(name string) spawn.Presence {
+		if name == "api" {
+			return spawn.NotAnswering
+		}
+		return spawn.Gone
+	})
+
+	for name, want := range map[string]spawn.Presence{
+		"notes": spawn.Present,
+		"ended": spawn.Gone,
+		"api":   spawn.NotAnswering,
+	} {
+		if got := presence(name); got != want {
+			t.Errorf("presence of %s = %v, want %v", name, got, want)
+		}
+	}
+}
+
+func TestPickerKeysOnAnAsleepSession(t *testing.T) {
+	t.Run("k discards it, hook and files too, saying nothing", func(t *testing.T) {
+		fake, dir := stageAsleep(t)
+		stageKept(t, dir, "notes")
+		store, _ := stageHooks(t, "notes")
+
+		if err := (pickerKiller{ctx: t.Context(), b: fake}).KillSession("notes"); err != nil {
+			t.Fatalf("KillSession: %v", err)
+		}
+
+		assertIndexed(t, dir, "notes", false)
+		assertKept(t, dir, store, "notes", nil)
+	})
+
+	t.Run("r labels it, leaving it asleep", func(t *testing.T) {
+		fake, dir := stageAsleep(t)
+
+		if err := (pickerLabeller{ctx: t.Context(), b: fake}).SetLabel("notes", "Reading notes"); err != nil {
+			t.Fatalf("SetLabel: %v", err)
+		}
+
+		if e := entryOf(t, dir, "notes"); e.Label != "Reading notes" || !e.CreatedAt.Equal(savedBeforeBoot) {
+			t.Errorf("entry = %+v, want it labelled and otherwise as saved", e)
+		}
+		if kept, err := (keptSessions{ctx: t.Context()}).IsKept("notes"); !kept || err != nil {
+			t.Errorf("IsKept(notes) = %v, %v; want it still asleep", kept, err)
+		}
+	})
+
+	t.Run("r with no text gives it back its name", func(t *testing.T) {
+		fake, dir := stageAsleep(t)
+
+		if err := (pickerLabeller{ctx: t.Context(), b: fake}).SetLabel("figures", ""); err != nil {
+			t.Fatalf("SetLabel: %v", err)
+		}
+
+		if e := entryOf(t, dir, "figures"); e.Label != "" || !e.Owed {
+			t.Errorf("entry = %+v, want it unlabelled and still owed", e)
+		}
+	})
+
+	t.Run("r on one that ended for good is no session found", func(t *testing.T) {
+		fake, dir := stageAsleep(t)
+
+		err := pickerLabeller{ctx: t.Context(), b: fake}.SetLabel("ended", "anything")
+
+		if err == nil || err.Error() != "No session found: ended" {
+			t.Errorf("SetLabel = %v, want No session found: ended", err)
+		}
+		if e := entryOf(t, dir, "ended"); e.Label != "" {
+			t.Errorf("entry = %+v, want it unlabelled", e)
+		}
+	})
+}
+
+// Two pickers can open the same asleep session at once: bootstrap.lock puts
+// one behind the other, which finds it running.
+func TestBringBack_TwoAtOnce(t *testing.T) {
+	w := newKeptWorld(t)
+	withBackendDeps(t, BackendDeps{Backend: envBackend{Fake: w.fake, env: attachEnv}})
+
+	var wg sync.WaitGroup
+	brought, errs := make([]restore.Brought, 2), make([]error, 2)
+	for i := range brought {
+		wg.Go(func() { brought[i], errs[i] = bringBack(t.Context(), "work") })
+	}
+	wg.Wait()
+
+	if err := errors.Join(errs...); err != nil {
+		t.Fatalf("bringBack: %v", err)
+	}
+	if !slices.Contains(brought, restore.BroughtBack) || !slices.Contains(brought, restore.AlreadyLive) {
+		t.Errorf("the two brought it back as %v, want one to make it and one to find it running", brought)
+	}
+	if creates := w.fake.CallsTo(backendtest.OpCreate); len(creates) != 1 {
+		t.Errorf("Create calls = %+v, want one", creates)
+	}
+}
+
+func TestListLong_WordsNoStateForARunningSession(t *testing.T) {
+	stageList(t, backendtest.New(backend.Session{Name: "api"}), false)
+	if got := runList(t, "--long"); strings.Contains(got, "asleep") {
+		t.Errorf("list --long = %q, want no asleep", got)
+	}
+}

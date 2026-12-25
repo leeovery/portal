@@ -54,7 +54,7 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 	model, _ = model.Update(tea.WindowSizeMsg{Width: w, Height: h})
 
 	sessions, err := f.Lister.ListSessions()
-	model, _ = model.Update(tui.SessionsMsg{Sessions: sessions, Pending: pendingSessionsOf(deps.PendingReader), Err: err})
+	model, _ = model.Update(tui.SessionsMsg{Sessions: sessions, Err: err})
 
 	projects, err := f.projectStore.List()
 	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: projects, Err: err})
@@ -75,19 +75,6 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 	return model.(tui.Model)
 }
 
-// Read through the reader the model was built with, so the rows' pending state
-// comes off the same seam production's session fetch takes.
-func pendingSessionsOf(r tui.PendingResumeReader) map[string]struct{} {
-	if r == nil {
-		return nil
-	}
-	pending, err := r.ListPendingResumeSessions()
-	if err != nil {
-		return nil
-	}
-	return pending
-}
-
 // renderSize substitutes whichever dimension the fixture declares for the
 // caller's, so every consumer renders a geometry fixture at the size that
 // produces its frame without a branch of its own.
@@ -95,8 +82,7 @@ func (f *Fixture) renderSize(w, h int) (int, int) {
 	return substituteDeclaredSize(f.width, f.height, w, h)
 }
 
-// The one substitution rule, shared with the standalone surfaces: a declared
-// dimension replaces the caller's, and a zero one takes it.
+// A declared dimension replaces the caller's, and a zero one takes it.
 func substituteDeclaredSize(declaredW, declaredH, w, h int) (int, int) {
 	if declaredW > 0 {
 		w = declaredW
