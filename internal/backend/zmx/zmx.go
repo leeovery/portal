@@ -84,6 +84,9 @@ type Backend struct {
 	processes processTable
 	// stat reads a directory WorkDir compares.
 	stat func(string) (fs.FileInfo, error)
+	// comparisons holds a value for each comparison of two directories under
+	// way.
+	comparisons chan struct{}
 }
 
 var _ backend.Backend = (*Backend)(nil)
@@ -94,14 +97,15 @@ func New(cfg Config) (*Backend, error) {
 		return nil, fmt.Errorf("bind zmx backend: directory %q is not absolute", cfg.Dir)
 	}
 	b := &Backend{
-		binary:    cfg.Binary,
-		dir:       filepath.Clean(cfg.Dir),
-		environ:   cfg.Environ,
-		hostname:  cfg.Hostname,
-		booted:    cfg.BootTime,
-		limits:    defaultCeilings,
-		processes: systemProcesses,
-		stat:      os.Stat,
+		binary:      cfg.Binary,
+		dir:         filepath.Clean(cfg.Dir),
+		environ:     cfg.Environ,
+		hostname:    cfg.Hostname,
+		booted:      cfg.BootTime,
+		limits:      defaultCeilings,
+		processes:   systemProcesses,
+		stat:        os.Stat,
+		comparisons: make(chan struct{}, comparisonsAtOnce),
 	}
 	if b.environ == nil {
 		b.environ = os.Environ

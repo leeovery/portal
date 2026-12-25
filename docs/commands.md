@@ -139,10 +139,12 @@ xctl hook list                                             # list hooks
 |---|---|---|
 | `hook set` | `--on-resume <cmd>` | Required. The command to bring back when the session is restored |
 | | `--resume-mode <mode>` | `eager` or `lazy`: the resume mode this registration is pinned to |
+| | `--from-hook` | For the start hook of a program such as a coding agent: fills each `{name}` in the command from the JSON object on stdin, prints nothing on stdout and always exits 0 |
 | `hook rm` | `--on-resume` | Required. Remove the on-resume hook |
 | | `--key <key>` | The hook key of the entry to remove, taken verbatim; defaults to the current session's name |
 
 - **`hook set`** must be run from inside a session. `--resume-mode` takes `eager` or `lazy` and nothing else; any other value is refused and nothing is written. A registration carries eager, lazy or nothing, and one carrying nothing follows the install-wide `resume_mode` in [`prefs.json`](configuration.md#prefsjson). Leaving `--resume-mode` out writes a registration that names no mode, whatever its predecessor carried, so pass the mode again alongside the command to keep a pin.
+- **`hook set --from-hook`** keeps a program's own resume command, and removes it once you leave that program; see [An agent's conversations](resume.md#an-agents-conversations).
 - **`hook rm`** defaults to the current session's name, but `--key` removes the entry under any hook key, taken verbatim, including sessions that no longer exist. It exits non-zero when it removes nothing (a missing entry, or a session with no hook of its own), so a scripted caller can tell a real removal from a no-op.
 - **`hook list`** prints one hook to a line, tab-separated: the key, the event, the command, the session's label (empty if no live session carries the key), and the registration's resume mode (`eager`, `lazy`, or empty when it follows the install).
 

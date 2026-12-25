@@ -89,12 +89,6 @@ func (w *bootWorld) assertAsleep(t *testing.T, name, workDir string) {
 	}
 }
 
-// awaitPolls waits out n of the saver's polls.
-func (w *bootWorld) awaitPolls(t *testing.T, n int) {
-	t.Helper()
-	time.Sleep(time.Duration(n) * 2 * time.Second)
-}
-
 // assertOpensAsItWas opens name on a terminal, with its transcript on it, its
 // label kept and its shell where its work ran.
 func (w *bootWorld) assertOpensAsItWas(t *testing.T, name, workDir string) {

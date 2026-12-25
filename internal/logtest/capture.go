@@ -178,6 +178,7 @@ type Sink struct {
 	mu      sync.Mutex
 	lines   []string
 	records []Record
+	onEach  map[string]func()
 	shared  *Sink
 	bound   []slog.Attr
 }
@@ -226,8 +227,25 @@ func (s *Sink) Handle(_ context.Context, r slog.Record) error {
 	owner.mu.Lock()
 	owner.lines = append(owner.lines, b.String())
 	owner.records = append(owner.records, Record{Level: r.Level, Msg: r.Message, Keys: keys, Attrs: attrs})
+	then := owner.onEach[r.Message]
 	owner.mu.Unlock()
+	if then != nil {
+		then()
+	}
 	return nil
+}
+
+// OnEach has then called as each later record saying msg is captured, before
+// the code that logged it goes on, for a test that must step in between two
+// things that code does. A second call for msg replaces the first's.
+func (s *Sink) OnEach(msg string, then func()) {
+	owner := s.owner()
+	owner.mu.Lock()
+	defer owner.mu.Unlock()
+	if owner.onEach == nil {
+		owner.onEach = map[string]func(){}
+	}
+	owner.onEach[msg] = then
 }
 
 func (s *Sink) Body() string {

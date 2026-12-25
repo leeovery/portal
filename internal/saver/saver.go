@@ -1,8 +1,9 @@
 // Package saver is one poll of the saver's cycle: it keeps sessions.json in
 // step with the backend's live sessions, dropping the entries of sessions that
-// ended, and saves each session's scrollback, or the last screen of the
-// full-screen program it runs, beside its entry. Nothing here runs a poll;
-// `portal state daemon` does, on a tick, and flushes once as it shuts down.
+// ended and the resume commands of programs that were left, and saves each
+// session's scrollback, or the last screen of the full-screen program it runs,
+// beside its entry. Nothing here runs a poll; `portal state daemon` does, on a
+// tick, and flushes once as it shuts down.
 package saver
 
 import (
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/log"
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -63,8 +65,12 @@ type Config struct {
 	// keeps beside each entry.
 	StateDir string
 	// Hooks is the store whose resume hooks go with the entries a poll drops
-	// or replaces; nil keeps every hook.
+	// or replaces, and with the programs left that handed them over; nil keeps
+	// every hook.
 	Hooks *hooks.Store
+	// Owners judges the programs the resume commands belong to: whether one was
+	// left, and where one works.
+	Owners hookowner.Judge
 	// Now is the saver's clock, which the drop timing, every throttle and the
 	// captures' budget are measured on; nil is time.Now.
 	Now func() time.Time
@@ -77,8 +83,10 @@ type Saver struct {
 	backend    backend.Backend
 	dir        string
 	hooks      *hooks.Store
+	owners     hookowner.Judge
 	now        func() time.Time
 	drops      *drops
+	leavers    *leavers
 	scrollback *scrollback
 }
 
@@ -94,19 +102,22 @@ func New(cfg Config) *Saver {
 		backend:    cfg.Backend,
 		dir:        cfg.StateDir,
 		hooks:      cfg.Hooks,
+		owners:     cfg.Owners,
 		now:        now,
 		drops:      newDrops(),
+		leavers:    newLeavers(cfg.Hooks, cfg.Owners),
 		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}},
 	}
 }
 
 // Poll runs one poll. It does nothing while the restoring flag is raised,
 // returning ErrRestoring, or can't be read, nor when the listing fails.
-// Otherwise it saves the listed sessions' scrollback, outside the commit lock,
-// then under it claims each session that answers, records where it works,
-// drops the entries of sessions that ended, marking owed a restore those of a
-// mass vanish instead, names what was saved, and names no screen for a session
-// found back on its main one.
+// Otherwise it removes the resume command of each program that was left, and
+// saves the listed sessions' scrollback, outside the commit lock, then under it
+// claims each session that answers, records where it works, drops the entries
+// of sessions that ended, marking owed a restore those of a mass vanish
+// instead, names what was saved, and names no screen for a session found back
+// on its main one.
 // What a drop or a replace dropped is forgotten before the lock goes. It
 // returns what it did, nothing when it fails. One ctx's end cuts short names
 // what it had saved, removes what that leaves unnamed and does nothing more,
@@ -118,6 +129,9 @@ func (s *Saver) Poll(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	s.drops.seen(l)
+	if ctx.Err() == nil {
+		l.dirs = s.lookAt(ctx, l)
+	}
 	began := s.entries()
 	captures := s.scrollback.capture(ctx, l, began)
 	if ctx.Err() != nil && !slices.ContainsFunc(captures, func(c capture) bool { return c.file != "" }) {
@@ -215,6 +229,9 @@ type listing struct {
 	at, ended time.Time
 	names     map[string]bool
 	answered  []backend.Session
+	// dirs is the directory to record for each of answered: none for one whose
+	// recorded directory stands.
+	dirs map[string]string
 }
 
 func (s *Saver) list(ctx context.Context) (listing, error) {
@@ -234,6 +251,28 @@ func (s *Saver) list(ctx context.Context) (listing, error) {
 	return l, nil
 }
 
+// lookAt removes the resume command of each program that was left, and returns
+// the directory to reopen each of l's sessions in, read from the processes,
+// since a program can move and tell nobody. One left out keeps the directory
+// recorded: every one does while the resume commands can't be read, which say
+// whose directory to read.
+func (s *Saver) lookAt(ctx context.Context, l listing) map[string]string {
+	held := hooks.Snapshot{}
+	if s.hooks != nil {
+		var err error
+		if held, err = s.hooks.Load(hooks.ViaInternal); err != nil {
+			logger.Debug("left-skipped", "op", "left-skipped", "detail", "the resume commands can't be read", "error", err, "via", via)
+			return nil
+		}
+	}
+	dirs, err := s.owners.WorkDirs(ctx, s.backend, held, l.answered)
+	if err != nil {
+		logger.Debug("dirs-skipped", "op", "dirs-skipped", "detail", "the sessions' work directories can't be read", "error", err, "via", via)
+	}
+	s.leavers.look(l, held, s.now)
+	return dirs
+}
+
 // commit makes every decision on the index as read under the commit lock: the
 // listing, taken outside it, may be stale by then, as a kill, rename, mint or
 // restore can have landed since. What goes with an entry dropped, and the
@@ -250,7 +289,7 @@ func (s *Saver) commit(ctx context.Context, l listing, began map[string]sessioni
 	rule := state.ClaimRule(s.dir, s.backend.ValidateName)
 	var result Result
 	var written naming
-	var judged verdict
+	var judged verdict[string]
 	var named, back []capture
 	var cut error
 	_, err := sessionindex.UpdateThen(s.dir, via, func(idx *sessionindex.Index) error {

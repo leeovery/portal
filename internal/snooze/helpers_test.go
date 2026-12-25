@@ -88,7 +88,6 @@ func newWorld(t *testing.T) *world {
 	}
 	other := backend.Session{Name: "web-Qm3pLz", Answered: true, Dir: "/srv/web", PID: 5151, Created: created}
 	w.fake = backendtest.New(w.live, other)
-	w.fake.SetWorkDir(work, workDir)
 	w.fake.SetHistory(work, []byte(earlier))
 	w.hooks, _ = hookstest.StageStore(t, hookstest.Staging{Entries: map[string]string{work: resume, other.Name: "vim"}})
 	w.points = &points{Fake: w.fake, on: map[step]func(){}}
@@ -103,6 +102,7 @@ func newWorld(t *testing.T) *world {
 		t.Fatalf("saved transcript = %q, want %q before the snooze", got, earlier)
 	}
 	w.fake.SetHistory(work, []byte(last))
+	w.fake.SetWorkDir(work, workDir)
 	w.cfg = snooze.Config{
 		Backend: w.points, StateDir: w.dir, Index: sessionindex.In(w.dir), Hooks: w.hooks, Via: "tui",
 		Save: func(ctx context.Context, live backend.Session) snooze.Capture {

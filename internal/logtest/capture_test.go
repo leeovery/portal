@@ -3,6 +3,7 @@ package logtest_test
 import (
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,20 @@ func TestSink_Lines_ReturnsCopy(t *testing.T) {
 	}
 	if snapshot[0] != "INFO one" {
 		t.Errorf("snapshot[0] = %q, want %q", snapshot[0], "INFO one")
+	}
+}
+
+func TestSink_OnEach_CallsAtEachRecordSayingTheMessage(t *testing.T) {
+	logger, sink := logtest.NewCaptureLogger(t)
+	var seen []int
+	sink.OnEach("keep", func() { seen = append(seen, len(sink.Records())) })
+
+	logger.Info("left")
+	logger.With("component", "hooks").Info("keep")
+	logger.Info("keep")
+
+	if want := []int{2, 3}; !slices.Equal(seen, want) {
+		t.Errorf("records captured at each call = %v, want %v: once for each keep, itself captured", seen, want)
 	}
 }
 

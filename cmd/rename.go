@@ -53,6 +53,12 @@ func setSessionLabel(ctx context.Context, b backend.Backend, name, label, via st
 // can't read would pass to whatever session next takes the name.
 func liveSession(ctx context.Context, b backend.Backend, name, unchanged string) (claimed, error) {
 	s, err := b.Session(ctx, name)
+	return claimable(name, s, err, unchanged)
+}
+
+// claimable is what a claim is for of s, the session name as it was read, or
+// the wording of err, why it wasn't.
+func claimable(name string, s backend.Session, err error, unchanged string) (claimed, error) {
 	if fault, ok := sessionFault(name, err, unchanged); ok {
 		return claimed{}, fault
 	}
