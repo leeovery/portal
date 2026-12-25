@@ -15,6 +15,7 @@ import (
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/tui"
+	"github.com/spf13/cobra"
 )
 
 // stageAsleep stages api running, and beside it notes, saved before the boot,
@@ -80,38 +81,83 @@ func TestAsleepSessionsAreListedAfterTheRunningOnes(t *testing.T) {
 	})
 }
 
-func TestSearchDecision_AsleepSession(t *testing.T) {
-	decide := func(t *testing.T, term string, brought restore.Brought, cause error) (name string, asked []string, err error) {
-		t.Helper()
+func TestSearchDecision_NamesAnAsleepMatchWakingNothing(t *testing.T) {
+	withFuncSeam(t, &bringBackFunc, func(_ context.Context, name string) (restore.Brought, error) {
+		t.Errorf("%s was brought back, want it left to the route the search takes", name)
+		return 0, nil
+	})
+	for term, want := range map[string]string{"quarterly": "figures", "es": ""} {
 		fake, _ := stageAsleep(t)
+		match, err := searchDecision(t.Context(), fake, term)()
+		if match.Name != want || match.Asleep != (want != "") || err != nil {
+			t.Errorf("decision on %q = %+v, %v; want %q", term, match, err, want)
+		}
+	}
+}
+
+func TestWarmSearch_AsleepMatch(t *testing.T) {
+	search := func(t *testing.T, brought restore.Brought, cause error) (attached string, asked []string, err error) {
+		t.Helper()
+		stageAsleep(t)
 		withFuncSeam(t, &bringBackFunc, func(_ context.Context, name string) (restore.Brought, error) {
 			asked = append(asked, name)
 			return brought, cause
 		})
-		name, err = searchDecision(t.Context(), fake, term)()
-		return name, asked, err
+		withFuncSeam(t, &openSessionFunc, func(_ *cobra.Command, name string) error { attached = name; return nil })
+		withFuncSeam(t, &openTUIFunc, func(*cobra.Command, pickerLanding, []string) error {
+			t.Error("the picker opened, want the one match answered on the command line")
+			return nil
+		})
+		err = runSearchForm(searchCommand(t.Context()), "quarterly")
+		return attached, asked, err
 	}
 
-	t.Run("one a term matches alone is brought back, then handed on to attach", func(t *testing.T) {
-		name, asked, err := decide(t, "quarterly", restore.BroughtBack, nil)
-		if name != "figures" || !slices.Equal(asked, []string{"figures"}) || err != nil {
-			t.Errorf("decision = %q, %v, brought back %q; want figures brought back and attached", name, err, asked)
+	t.Run("it is brought back, then attached", func(t *testing.T) {
+		attached, asked, err := search(t, restore.BroughtBack, nil)
+		if attached != "figures" || !slices.Equal(asked, []string{"figures"}) || err != nil {
+			t.Errorf("attached %q, %v, brought back %q; want figures brought back and attached", attached, err, asked)
 		}
 	})
 
-	t.Run("one that can't be brought back is said, and nothing is attached", func(t *testing.T) {
-		name, _, err := decide(t, "quarterly", 0, errors.New("refused"))
-		if want := "Couldn't bring back Quarterly figures: refused. It's still asleep."; name != "" || err == nil || err.Error() != want {
-			t.Errorf("decision = %q, %v; want %q", name, err, want)
+	t.Run("one that can't be is said, and nothing is attached", func(t *testing.T) {
+		attached, _, err := search(t, 0, errors.New("refused"))
+		if want := "Couldn't bring back Quarterly figures: refused. It's still asleep."; attached != "" || err == nil || err.Error() != want {
+			t.Errorf("attached %q, %v; want nothing, and %q", attached, err, want)
 		}
 	})
+}
 
-	t.Run("one term matching several leaves the picker to them, waking none", func(t *testing.T) {
-		name, asked, err := decide(t, "es", restore.BroughtBack, nil)
-		if name != "" || len(asked) != 0 || err != nil {
-			t.Errorf("decision = %q, %v, brought back %q; want none", name, err, asked)
+// Only a hand-edited sessions.json holds such a label: portal rename refuses
+// the one and clears the other.
+func TestAsleepSessionShowsNoLabelAHandEditLeftUnprintable(t *testing.T) {
+	for what, label := range map[string]string{"an escape sequence": "figures\x1b]0;owned\a", "a blank": "  "} {
+		stage := func(t *testing.T) *backendtest.Fake {
+			t.Helper()
+			fake, dir := stageAsleep(t)
+			saveIndex(t, dir, sessionindex.Entry{Name: "figures", Label: label, Dir: "/work/figures", CreatedAt: savedBeforeBoot})
+			return fake
 		}
-	})
+
+		t.Run(what+" is kept from portal list and the picker's row", func(t *testing.T) {
+			fake := stage(t)
+			if got := runList(t, "--long"); !strings.HasSuffix(got, "\nfigures    figures    detached    /work/figures    asleep\n") {
+				t.Errorf("list --long = %q, want figures by its name", got)
+			}
+			rows, err := pickerLister{ctx: t.Context(), b: fake}.ListSessions()
+			if want := (tui.Session{Name: "figures", Dir: "/work/figures", Asleep: true}); err != nil || rows[len(rows)-1] != want {
+				t.Errorf("rows = %+v, %v; want figures with no label", rows, err)
+			}
+		})
+
+		t.Run(what+" is kept from the line saying it couldn't be brought back", func(t *testing.T) {
+			stage(t)
+			withFuncSeam(t, &bringBackFunc, func(context.Context, string) (restore.Brought, error) { return 0, errors.New("refused") })
+			err := openKept(searchCommand(t.Context()), "figures", nil)
+			if want := "Couldn't bring back figures: refused. It's still asleep."; err == nil || err.Error() != want {
+				t.Errorf("open = %v, want %q", err, want)
+			}
+		})
+	}
 }
 
 func TestPickerRestorer(t *testing.T) {

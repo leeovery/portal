@@ -164,7 +164,7 @@ func TestDoctorCountsAsleepSessions(t *testing.T) {
 	t.Run("it is not evaluable with no state dir, nor with no backend to judge names by", func(t *testing.T) {
 		b := backendtest.New()
 		assertCheck(t, checkAsleep(t.Context(), "", errors.New("no home"), nil, nil, true, b, saverPresence{}), checkNotEvaluable, stateDirStandDownPhrase)
-		assertCheck(t, checkAsleep(t.Context(), t.TempDir(), nil, nil, nil, true, nil, saverPresence{}), checkNotEvaluable, listStandDownPhrase)
+		assertCheck(t, checkAsleep(t.Context(), t.TempDir(), nil, nil, nil, true, nil, saverPresence{}), checkNotEvaluable, "could not use the zmx dir")
 	})
 
 	t.Run("it never fails the exit code, and reads sessions.json without changing it", func(t *testing.T) {

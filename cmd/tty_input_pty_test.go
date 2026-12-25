@@ -160,3 +160,28 @@ func TestHoldTTYInput_RealPTY(t *testing.T) {
 		}
 	})
 }
+
+// An older build's resume panel leaves its session's terminal raw and silent.
+func TestCookTTYInput_RealPTY(t *testing.T) {
+	_, slave := openPTY(t)
+	fd := descriptorOf(t, slave)
+	want := modesOf(t, fd)
+	want.Lflag |= unix.ICANON | unix.ECHO | unix.ECHOE | unix.ECHOK | unix.ISIG | unix.IEXTEN
+	want.Iflag |= unix.ICRNL | unix.IXON
+	want.Oflag |= unix.OPOST | unix.ONLCR
+	raw := want
+	raw.Lflag &^= unix.ICANON | unix.ECHO | unix.ECHOE | unix.ECHOK | unix.ISIG | unix.IEXTEN
+	raw.Iflag &^= unix.ICRNL | unix.IXON
+	raw.Oflag &^= unix.OPOST | unix.ONLCR
+	if err := unix.IoctlSetTermios(fd, unix.TIOCSETA, &raw); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cookTTYInput(fd); err != nil {
+		t.Fatalf("cookTTYInput: %v", err)
+	}
+
+	if got := modesOf(t, fd); got != want {
+		t.Errorf("modes = %+v, want %+v: what a shell needs, and nothing else changed", got, want)
+	}
+}

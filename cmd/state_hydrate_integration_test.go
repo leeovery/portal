@@ -5,9 +5,12 @@ package cmd_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -19,6 +22,7 @@ import (
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hookstest"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/proctest"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/vtcapture"
@@ -314,6 +318,62 @@ func TestHydrateAgainstZmx(t *testing.T) {
 			t.Error("the resume command never ran")
 		}
 	})
+}
+
+// A shutdown's SIGTERM reaches a session still waiting for its terminal. The
+// helper catches it, and never ignores it: an ignored signal stays ignored
+// across the exec, in the resume command and everything it starts. The helper
+// runs as a process of the test's, so the test may signal it.
+func TestHydrateCatchesSIGTERMWhileItAwaitsATerminalAgainstZmx(t *testing.T) {
+	w := newRestoreWorld(t, buildPortalBinary(t))
+	pidFile := filepath.Join(t.TempDir(), "hook.pid")
+	w.register(t, map[string]any{restoredSession: map[string]string{
+		hooks.EventOnResume.String(): "sh -c 'echo $$ > " + pidFile + ".part; mv " + pidFile + ".part " + pidFile + "; exec sleep 30'",
+	}})
+	if _, err := w.b.Create(t.Context(), restoredSession, w.work, []string{"/bin/sh", "-c", "exec sleep 600"}); err != nil {
+		t.Fatalf("create the session: %v", err)
+	}
+	if err := state.Hydrating.Set(w.stateDir, restoredSession); err != nil {
+		t.Fatal(err)
+	}
+	helper := exec.Command(w.binary, "state", "hydrate", "--session", restoredSession, "--await-terminal")
+	helper.Env = append(slices.Clone(w.env), "ZMX_SESSION="+restoredSession)
+	helper.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	held := proctest.Start(t, helper, "")
+	w.awaitHydrated(t, restoredSession)
+
+	if err := held.Signal(held.PID(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-held.Exited():
+		t.Fatalf("SIGTERM ended the waiting helper (%v), want it caught", held.Status(t))
+	case <-time.After(time.Second):
+	}
+	if _, err := os.Stat(pidFile); err == nil {
+		t.Fatal("the resume command ran with no terminal on the session: the helper wasn't waiting")
+	}
+
+	zmxtest.Attach(t, w.b, restoredSession)
+	var hookPID int
+	if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool {
+		raw, err := os.ReadFile(pidFile)
+		if err == nil {
+			hookPID, err = strconv.Atoi(strings.TrimSpace(string(raw)))
+		}
+		return err == nil
+	}) {
+		t.Fatal("the resume command never ran once a terminal held the session")
+	}
+	hookGone := held.Watch(t, hookPID)
+	if err := held.Signal(hookPID, syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-hookGone:
+	case <-time.After(5 * time.Second):
+		t.Error("the resume command outlived SIGTERM, want it started at the default disposition")
+	}
 }
 
 // A save places the cursor on the screen it captured, so a replay that kept

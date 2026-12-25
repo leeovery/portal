@@ -20,7 +20,7 @@ This page covers getting into a session: how `x` resolves what you type, the sea
 
 - **An exact session name** attaches that existing session.
 - **A sleeping session's name** brings it back and attaches it. See [Sleeping sessions](#sleeping-sessions).
-- **A glob**, a target holding `*`, `?` or `[` (quote it from the shell, as in `x 'api-*'`), matches the names of your running sessions, shell-style; Portal's own sessions are never among them. One match attaches it; several open [one window each](#several-sessions-at-once); none is a miss. A glob never goes on to the path, alias or zoxide steps, and never matches a sleeping session. A target that is itself a session's exact name, running or asleep, is that session, not a glob.
+- **A glob**, a target holding `*`, `?` or `[` (quote it from the shell, as in `x 'api-*'`), matches the names of your sessions, running and asleep, shell-style; Portal's own sessions are never among them. One match attaches it; several open [one window each](#several-sessions-at-once); one that is asleep is brought back as it opens; none is a miss. A glob never goes on to the path, alias or zoxide steps. A target that is itself a session's exact name, running or asleep, is that session, not a glob.
 - **A path, alias or zoxide match** mints a brand-new session there. New sessions start at the root of the git repository the directory is in, or in the directory itself outside one.
 - **A target is read as a path** when it holds a `/` or starts with `.` or `~`. So `x src` doesn't look for a folder `src` here: type `x ./src`. A [search](#searching-your-sessions), such as `x /port`, is the exception.
 - **Nothing:** a target that resolves to nothing is a hard failure. There is no fallback to the picker on a miss. A single target's error points you at `-f`, and several targets' error names each one that missed. A path that isn't there says `Directory not found`, as does an alias or zoxide match whose directory has gone.
@@ -29,11 +29,10 @@ This page covers getting into a session: how `x` resolves what you type, the sea
 
 A session Portal has saved that isn't running is asleep. After a reboot, or a logout or crash that ended your sessions, that is all of them, but for those whose [resume hook is eager](resume.md#lazy-or-eager). A sleeping session stays, however long it sleeps and however often you reboot, until you open it or kill it. Nothing of it runs, so it isn't in `zmx list`.
 
-It is in the picker, dimmed and marked `asleep`, and in `xctl list` after the running ones. `x <name>`, `-s <name>`, a [search](#searching-your-sessions) and the picker open it as they open any session. It is made again under its own name, in its last working directory, its scrollback is put back, and its [resume hook](resume.md) runs once your terminal is attached.
+It is in the picker, dimmed and marked `asleep`, and in `xctl list` after the running ones. `x <name>`, `-s <name>`, a glob, a [search](#searching-your-sessions) and the picker open it as they open any session. It is made again under its own name, in its last working directory, its scrollback is put back, and its [resume hook](resume.md) runs once your terminal is attached.
 
-- A glob never matches one.
 - `k` in the picker and `xctl kill` delete one for good.
-- One that can't be brought back stays asleep, and one line says why.
+- One that can't be brought back stays asleep, and one line says why. In the picker the list stays, as it does for a search made while Portal is still starting.
 
 While another Portal is starting, bringing a session back waits for it as a start does, and a wait that runs out fails with the same error a start gives.
 

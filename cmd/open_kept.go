@@ -59,8 +59,9 @@ func openKeptOr(cmd *cobra.Command, name string, command []string, instead func(
 	brought, err := bringBackFunc(noticingWaits(cmd), name)
 	switch {
 	case err != nil:
-		_, e, _, _ := savedEntry(name)
-		return notBroughtBack(cmp.Or(e.Label, name), err)
+		_, idx, _ := savedIndex()
+		e, _ := idx.Lookup(name)
+		return notBroughtBack(cmp.Or(e.ShownLabel(), name), err)
 	case brought == restore.NoLongerKept:
 		return instead()
 	}

@@ -16,17 +16,23 @@ var errNoEntry = errors.New("it has no entry in sessions.json")
 // Sleep ends the live session named name and leaves it asleep, its entry,
 // transcript and resume command kept. It is marked before it is ended, so
 // nothing cut short part way loses it, and one that can't be marked is not
-// ended. One that can't be ended has its flag lowered again, and a poll that
-// finds it live repays its mark.
+// ended.
+//
+// A kill that fails leaves the mark, and the hydrating flag that keeps it from
+// being repaid. It may still land, and nothing proves it won't: a backend that
+// didn't answer in time may have the kill waiting unread, and the session
+// answering again doesn't show it was read. A mark repaid before it landed
+// would leave the entry for a drop. So the flag stays for a bootstrap's sweep,
+// which lowers it once the session has gone, and until then the session isn't
+// saved.
 func (r *Restorer) Sleep(ctx context.Context, name string) error {
 	if err := MarkAsleep(r.dir, name); err != nil {
 		return err
 	}
-	err := r.backend.Kill(ctx, name)
-	if err == nil || errors.Is(err, backend.ErrNoSuchSession) {
-		return nil
+	if err := r.backend.Kill(ctx, name); err != nil && !errors.Is(err, backend.ErrNoSuchSession) {
+		return fmt.Errorf("end it: %w", err)
 	}
-	return errors.Join(err, lowerHydrating(r.dir, name))
+	return nil
 }
 
 // MarkAsleep marks the entry of the live session named name, in the state

@@ -112,11 +112,12 @@ type Deps struct {
 // matches.
 type SearchForm struct {
 	Term string
-	// Decide classifies the search against the live session list at the point
-	// that list can answer for it. A non-empty name is the session to attach,
-	// ("", nil) opens the picker, and a non-nil error is a failed session-list
-	// read. Nil leaves the classification unwired.
-	Decide func() (string, error)
+	// Decide classifies the search against the session list at the point that
+	// list can answer for it. A session named is the one to attach, brought back
+	// first when it is asleep, the zero Session opens the picker, and a non-nil
+	// error is a failed session-list read. Nil leaves the classification
+	// unwired.
+	Decide func() (Session, error)
 }
 
 // CaptureSeeds declares first-frame state a one-shot fixture render cannot

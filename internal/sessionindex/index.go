@@ -87,6 +87,16 @@ func (idx *Index) SetLabel(name, label string) error {
 	return nil
 }
 
+// ShownLabel is the entry's label as a surface may print it, and empty for one
+// that only a hand-edited file can hold, unprintable or blank, which SetLabel
+// would refuse or clear.
+func (e Entry) ShownLabel() string {
+	if !printable(e.Label) || strings.TrimSpace(e.Label) == "" {
+		return ""
+	}
+	return e.Label
+}
+
 func printable(label string) bool {
 	return utf8.ValidString(label) && !strings.ContainsFunc(label, unprintable)
 }

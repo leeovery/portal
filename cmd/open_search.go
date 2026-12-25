@@ -171,26 +171,21 @@ func searchMatches(home, term string, sessions []tui.Session) []tui.Session {
 }
 
 // searchDecision classifies term against the session list: a single match is
-// the session to attach, brought back first when it is asleep, any other count
-// is ("", nil) and leaves the picker to it, and a failed enumeration is
-// returned unchanged. It is a closure because the moment it runs differs by
-// route — here, or from inside the picker.
-func searchDecision(ctx context.Context, b backend.Backend, term string) func() (string, error) {
-	return func() (string, error) {
+// the session to attach, any other count is the zero Session and leaves the
+// picker to it, and a failed enumeration is returned unchanged. It is a closure
+// because the moment it runs differs by route — here, or from inside the
+// picker, each of which brings back a match that is asleep and says in its own
+// place why one can't be.
+func searchDecision(ctx context.Context, b backend.Backend, term string) func() (tui.Session, error) {
+	return func() (tui.Session, error) {
 		sessions, err := searchCandidates(ctx, b)
 		if err != nil {
-			return "", err
+			return tui.Session{}, err
 		}
-		matches := searchMatches(resolver.ProcessHome(), term, sessions)
-		if len(matches) != 1 {
-			return "", nil
+		if matches := searchMatches(resolver.ProcessHome(), term, sessions); len(matches) == 1 {
+			return matches[0], nil
 		}
-		if matches[0].Asleep {
-			if err := bringBackShown(ctx, matches[0]); err != nil {
-				return "", err
-			}
-		}
-		return matches[0].Name, nil
+		return tui.Session{}, nil
 	}
 }
 
@@ -218,12 +213,18 @@ func runSearchForm(cmd *cobra.Command, term string) error {
 		return openTUIFunc(cmd, landing, nil)
 	}
 
-	name, err := searchDecision(noticingWaits(cmd), b, term)()
+	ctx := noticingWaits(cmd)
+	match, err := searchDecision(ctx, b, term)()
 	if err != nil {
 		return err
 	}
-	if name != "" {
-		return openSessionFunc(cmd, name)
+	if match.Name == "" {
+		return openTUIFunc(cmd, landing, nil)
 	}
-	return openTUIFunc(cmd, landing, nil)
+	if match.Asleep {
+		if err := bringBackShown(ctx, match); err != nil {
+			return err
+		}
+	}
+	return openSessionFunc(cmd, match.Name)
 }

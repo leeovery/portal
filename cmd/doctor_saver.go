@@ -248,14 +248,17 @@ func daemonVersionResult(name string, pid int, dir, version string) checkResult 
 // restore's own rule, as the next bootstrap judges them when the saver read
 // finds none running. A saver it couldn't read counts as running, so those
 // counted are asleep either way. sameState is false when the sessions listed
-// aren't those the state directory saves. It states, never judges.
+// aren't those the state directory saves, and b nil when the zmx dir can't be
+// bound. It states, never judges.
 func checkAsleep(ctx context.Context, dir string, dirErr error, sessions []backend.Session, listErr error, sameState bool, b restore.Names, saverRead saverPresence) checkResult {
 	const name = "asleep sessions"
 	standDown := func(why string) checkResult { return checkResult{name: name, status: checkNotEvaluable, detail: why} }
 	switch {
 	case dirErr != nil:
 		return standDown(stateDirStandDownPhrase)
-	case listErr != nil || b == nil:
+	case b == nil:
+		return standDown(zmxDirStandDownPhrase)
+	case listErr != nil:
 		return standDown(listStandDownPhrase)
 	case !sameState:
 		return standDown(otherStateStandDownPhrase)

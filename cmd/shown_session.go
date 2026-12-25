@@ -58,9 +58,15 @@ func (s shownIndex) all(ctx context.Context, b backend.Backend, live []backend.S
 		out = append(out, s.show(l))
 	}
 	for _, e := range asleep {
-		out = append(out, tui.Session{Name: e.Name, Label: e.Label, Dir: e.Dir, Cwd: e.Cwd, Asleep: true})
+		out = append(out, asleepSession(e))
 	}
 	return out
+}
+
+// asleepSession is the asleep session of the entry e as every surface shows
+// it.
+func asleepSession(e sessionindex.Entry) tui.Session {
+	return tui.Session{Name: e.Name, Label: e.ShownLabel(), Dir: e.Dir, Cwd: e.Cwd, Asleep: true}
 }
 
 // listShownSessions is the user's sessions as shown, asleep ones last. An

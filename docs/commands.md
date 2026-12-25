@@ -7,7 +7,7 @@ The examples use the default `x` / `xctl` function names that [`portal init`](#p
 | Group | Command | What it does |
 |---|---|---|
 | [Opening](#opening) | [`x`](#x-open) | Opens the picker, or a session, path, alias or zoxide match; several targets open several windows. |
-| [Sessions](#sessions) | [`xctl list`](#xctl-list) | Lists running sessions. |
+| [Sessions](#sessions) | [`xctl list`](#xctl-list) | Lists your sessions, running and asleep. |
 | | [`xctl kill`](#xctl-kill) | Kills a session, and everything Portal saved for it. |
 | | [`xctl rename`](#xctl-rename) | Sets the current session's label. |
 | | [`xctl current`](#xctl-current) | Prints the current session's label. |
@@ -38,7 +38,7 @@ x ~/Code/app -- npm start            # alternative command syntax
 x work api ~/Code/new                # open three surfaces at once (see below)
 ```
 
-**Resolution.** A bare target runs the precedence chain, first match wins: **exact session name → sleeping session → glob → path → alias → zoxide query.** A session name attaches; a [sleeping session](sessions.md#sleeping-sessions) is brought back and attached; a glob attaches the running sessions it matches, one window each; a path, alias or zoxide match mints a new session there, at the git root when there is one. A target that resolves to nothing fails; there is no fallback to the picker. [Opening a session](sessions.md#opening-a-session) has each step in full.
+**Resolution.** A bare target runs the precedence chain, first match wins: **exact session name → sleeping session → glob → path → alias → zoxide query.** A session name attaches; a [sleeping session](sessions.md#sleeping-sessions) is brought back and attached; a glob attaches the sessions it matches, one window each, bringing back those asleep; a path, alias or zoxide match mints a new session there, at the git root when there is one. A target that resolves to nothing fails; there is no fallback to the picker. [Opening a session](sessions.md#opening-a-session) has each step in full.
 
 **Session search.** A positional beginning with `/` and containing no further `/`, such as `x /port`, searches your sessions, bar the one you're in, rather than resolving a target: one match attaches, several or none open the picker filtered by the term, and `x /` opens the picker with the filter ready to type. A single-segment absolute directory typed without a trailing slash, such as `x /tmp`, searches too; mint there with `x -p /tmp`. A search composes with nothing else on its line. See [Searching your sessions](sessions.md#searching-your-sessions).
 

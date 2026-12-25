@@ -29,7 +29,7 @@ func wantWarningOutput(warnings []warning.Warning) string {
 
 // searchTeardownModel drives a picker-routed search to the gate where its
 // decision resolves, carrying the warnings its bootstrap left on the model.
-func searchTeardownModel(t *testing.T, decide func() (string, error), warnings []warning.Warning) tui.Model {
+func searchTeardownModel(t *testing.T, decide func() (tui.Session, error), warnings []warning.Warning) tui.Model {
 	t.Helper()
 
 	receiver := tea.Cmd(func() tea.Msg { return tui.BootstrapProgressMsg{Index: 1} })
@@ -60,7 +60,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 	}
 
 	t.Run("it owes the buffered set when the loading gate quit on a named session", func(t *testing.T) {
-		model := searchTeardownModel(t, func() (string, error) { return "portal-a1b2", nil }, warnings)
+		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }, warnings)
 		if !model.SearchAttached() {
 			t.Fatal("model must record the search attach")
 		}
@@ -70,7 +70,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 
 	t.Run("it owes the buffered set when the loading gate quit on a failed session-list read", func(t *testing.T) {
 		readErr := errors.New("no server running")
-		model := searchTeardownModel(t, func() (string, error) { return "", readErr }, warnings)
+		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{}, readErr }, warnings)
 		if !errors.Is(model.SearchError(), readErr) {
 			t.Fatalf("SearchError() = %v, want %v", model.SearchError(), readErr)
 		}
@@ -79,7 +79,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 	})
 
 	t.Run("it owes what the notice band shows until Esc dismisses it", func(t *testing.T) {
-		model := searchTeardownModel(t, func() (string, error) { return "", nil }, warnings)
+		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{}, nil }, warnings)
 		if model.SearchAttached() || model.SearchError() != nil {
 			t.Fatal("a picker decision records neither an attach nor an error")
 		}
@@ -91,7 +91,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 	})
 
 	t.Run("it owes nothing when no warnings accumulated", func(t *testing.T) {
-		model := searchTeardownModel(t, func() (string, error) { return "portal-a1b2", nil }, nil)
+		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }, nil)
 
 		assertOwed(t, model.WarningsOwedAtTeardown(), nil, "nothing was accumulated to owe")
 	})
@@ -101,7 +101,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 		var model tea.Model = tui.Build(tui.Deps{
 			Lister:           fakePickerLister(),
 			ProgressReceiver: receiver,
-			Search:           &tui.SearchForm{Term: "port", Decide: func() (string, error) { return "portal-a1b2", nil }},
+			Search:           &tui.SearchForm{Term: "port", Decide: func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }},
 		})
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		model, _ = model.Update(tui.BootstrapCompleteMsg{Warnings: warnings})
@@ -123,7 +123,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 		var model tea.Model = tui.Build(tui.Deps{
 			Lister:           fakePickerLister(),
 			ProgressReceiver: receiver,
-			Search:           &tui.SearchForm{Term: "port", Decide: func() (string, error) { return "portal-a1b2", nil }},
+			Search:           &tui.SearchForm{Term: "port", Decide: func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }},
 		})
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		model, _ = model.Update(tui.LoadingMinElapsedMsg{})
@@ -148,7 +148,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 func TestFinishTUI(t *testing.T) {
 	t.Run("it writes the owed warnings once, before the connect", func(t *testing.T) {
 		warnings := soakedWarnings()
-		model := searchTeardownModel(t, func() (string, error) { return "portal-a1b2", nil }, warnings)
+		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }, warnings)
 		model = withCapturedBackground(t, model)
 
 		var canvas, stderr bytes.Buffer

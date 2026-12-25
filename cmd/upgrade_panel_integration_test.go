@@ -7,7 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/leeovery/portal/internal/commitlock"
+	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/hookstest"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -152,4 +155,67 @@ func TestThePanelsLastStepLeavesItsSessionAsleepAgainstZmx(t *testing.T) {
 	if listed := w.portal(t, "list", "--long"); !strings.HasPrefix(listed, name+" ") || !strings.HasSuffix(listed, " asleep\n") {
 		t.Errorf("portal list --long = %q, want %s asleep", listed, name)
 	}
+}
+
+// The last step's shell ends as the step does, and the session with it, so
+// one that can't be marked asleep is handed its login shell in that shell's
+// place. Ended, it would read as closed, and the saver would drop it.
+func TestThePanelsLastStepKeepsASessionItCannotMarkAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.portal(t, "list")
+	const name = "waiting"
+	run, modes := filepath.Join(t.TempDir(), "run"), filepath.Join(t.TempDir(), "modes")
+	const chain = `stty -icanon -echo -isig; echo the panel; while [ ! -e "$1" ]; do sleep 0.05; done
+"$2" state resume-recover --session "$3"
+s=$?; exit $s`
+	isolated := append([]string{"/bin/sh", "-c", `exec /usr/bin/env -i ZMX_SESSION="$ZMX_SESSION" "$@"`, "sh"}, w.env...)
+	live, err := w.dir.Backend.Create(t.Context(), name, t.TempDir(), append(isolated, "/bin/sh", "-c", chain, "sh", run, w.binary, name))
+	if err != nil {
+		t.Fatalf("create %s: %v", name, err)
+	}
+	if _, err := sessionindex.Update(w.dir.StateDir, "cli", func(idx *sessionindex.Index) error {
+		_, err := idx.Claim(name, "", live.Created, live.PID, state.ClaimRule(w.dir.StateDir, w.dir.Backend.ValidateName))
+		return err
+	}); err != nil {
+		t.Fatalf("save %s: %v", name, err)
+	}
+	w.awaitDrawn(t, name)
+	if err := state.ResumePending.Set(w.dir.StateDir, name); err != nil {
+		t.Fatal(err)
+	}
+
+	// Held for longer than the step waits for it.
+	lock := commitlock.HoldForTest(t, w.dir.StateDir)
+	if err := os.WriteFile(run, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !harnesstest.PollUntil(t, bootSettle, 20*time.Millisecond, func() bool {
+		return strings.Contains(w.log(), "hydrate: session not put to sleep, so it has its shell session="+name+" ")
+	}) {
+		t.Fatalf("the step never gave up on marking %s\n--- portal.log ---\n%s", name, w.log())
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	client := zmxtest.Attach(t, w.dir.Backend, name)
+	client.Type(t, "stty -a > "+modes+".part; mv "+modes+".part "+modes+"\r")
+	w.awaitFile(t, modes, name+"'s login shell, reading what is typed")
+	got, err := os.ReadFile(modes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, off := range []string{"-icanon", "-echo ", "-isig"} {
+		if strings.Contains(string(got), off) {
+			t.Errorf("its terminal's modes hold %s, want the ones a shell needs back:\n%s", off, got)
+		}
+	}
+	watched := w.open(t)
+	w.end(t, watched)
+	w.awaitDropped(t, watched)
+	w.assertRunning(t, name)
+	if e, held := w.entry(name); !held || e.Owed {
+		t.Errorf("entry for %s = %+v, %v; want it kept, its session running on\n--- portal.log ---\n%s", name, e, held, w.log())
+	}
+	w.awaitNoFlags(t)
 }

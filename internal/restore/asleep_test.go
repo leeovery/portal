@@ -258,17 +258,31 @@ func TestSleep(t *testing.T) {
 		}
 	})
 
-	t.Run("one that can't be ended has its flag lowered, for a poll to repay", func(t *testing.T) {
+	// A kill nobody answered in time may still land, whatever the session does
+	// meanwhile.
+	t.Run("one whose kill failed stays owed and flagged, so one that lands late still leaves it asleep", func(t *testing.T) {
 		w := newWorld(t)
-		_, live := w.liveEntry(t, "work")
+		listed, live := w.liveEntry(t, "work")
 		w.save(t, live)
 		w.fake.Fail(backendtest.OpKill, backend.ErrTimeout)
 
 		if err := w.r.Sleep(t.Context(), "work"); !errors.Is(err, backend.ErrTimeout) {
 			t.Errorf("Sleep = %v, want the kill's failure", err)
 		}
-		if w.hydrating(t, "work") {
-			t.Error("its hydrating flag is up, want it lowered: the saver would never save it again")
+
+		if !w.hydrating(t, "work") {
+			t.Error("its hydrating flag is down, want it up until a bootstrap's sweep finds the session gone")
+		}
+		// An older saver claims what it listed asking the session nothing.
+		if _, err := sessionindex.Update(w.dir, "internal", func(idx *sessionindex.Index) error {
+			_, err := idx.Claim("work", "", listed.Created, listed.PID, state.ClaimRule(w.dir, w.fake.ValidateName))
+			return err
+		}); err != nil {
+			t.Fatalf("Claim: %v", err)
+		}
+		w.fake.Remove("work")
+		if got := w.keptNames(t); !slices.Equal(got, []string{"work"}) {
+			t.Errorf("asleep once the kill landed = %v, want work: a poll's claim before it repaid the mark", got)
 		}
 	})
 }

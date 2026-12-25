@@ -306,6 +306,7 @@ const (
 	listStandDownPhrase          = "could not list sessions"
 	indexStandDownPhrase         = "could not read sessions.json"
 	otherStateStandDownPhrase    = "state's zmx dir failed"
+	zmxDirStandDownPhrase        = "could not use the zmx dir"
 	noSessionsStandDownPhrase    = "no sessions listed or saved"
 	lockStandDownPhrase          = "hooks.json is locked"
 	massReapStandDownPhrase      = "half or more of hooks.json's keys name no session listed or saved"

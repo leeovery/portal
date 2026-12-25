@@ -88,7 +88,7 @@ eval "$(portal init zsh)"              # in ~/.zshrc — defines x and xctl (bas
 x                                      # the picker: ↑/↓ move, / filter, Space preview, Enter attach
 x ~/Code/api                           # new session at the repo's git root
 x ~/Code/api -e "make dev"             # ...with a command running in it
-x /api                                 # later: search live sessions by name or directory
+x /api                                 # later: search your sessions by name or directory
 xctl alias set work ~/Code/work        # alias a path...
 x work                                 # ...then open it by name
 xctl hook set --on-resume "make dev"   # in a session: bring its command back after a reboot
@@ -135,7 +135,7 @@ The examples use the default `x` / `xctl` names; with `--cmd p`, use `p` and `pc
 | Command | What it does |
 |---|---|
 | [`x`](docs/commands.md#x-open) | Opens the picker, or opens a session, a path, an alias or a zoxide match; several at once open several windows |
-| [`xctl list`](docs/commands.md#xctl-list) | Lists running sessions |
+| [`xctl list`](docs/commands.md#xctl-list) | Lists your sessions, running and asleep |
 | [`xctl kill`](docs/commands.md#xctl-kill) | Kills a session for good |
 | [`xctl rename`](docs/commands.md#xctl-rename) | Sets the current session's label |
 | [`xctl current`](docs/commands.md#xctl-current) | Prints the current session's label |

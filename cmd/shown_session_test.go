@@ -294,8 +294,8 @@ func TestSearchCandidates_JoinsTheIndex(t *testing.T) {
 
 			got, err := searchDecision(context.Background(), fake, term)()
 
-			if err != nil || got != want {
-				t.Errorf("searchDecision(%q) = %q, %v; want %q", term, got, err, want)
+			if err != nil || got.Name != want {
+				t.Errorf("searchDecision(%q) = %q, %v; want %q", term, got.Name, err, want)
 			}
 		})
 	}

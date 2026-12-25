@@ -117,7 +117,7 @@ type Model struct {
 	searchTerm string
 	// searchDecide is the cold-boot classification the loading gate dispatches
 	// once; nil for every picker no search form supplied one for.
-	searchDecide func() (string, error)
+	searchDecide func() (Session, error)
 	// The gate's own state, not the closure field, is the single-shot guard: a
 	// repeated gate message while the decision is out must neither dispatch it
 	// again nor dismiss the page ahead of its answer.

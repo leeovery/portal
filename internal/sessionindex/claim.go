@@ -142,17 +142,14 @@ func (r Rule) predating(e Entry) string {
 // the session named name created at created, running pid, or one rule says a
 // claim of it would take over. A live session reporting no creation can be
 // matched to no entry. Any other entry belonged to an earlier session under
-// the name, so the live one has none, and shows its name and no dir. A label
-// only a hand-edited file can hold, one SetLabel would refuse or clear,
-// unprintable or blank, is dropped too, so no surface prints it.
+// the name, so the live one has none, and shows its name and no dir. Its label
+// is the one ShownLabel gives.
 func (idx *Index) LookupLive(name string, created time.Time, pid int, rule Rule) (Entry, bool) {
 	e, ok := idx.Lookup(name)
 	if !ok || created.IsZero() || !e.SameCreation(created, pid) && rule.adoption(e) == "" {
 		return Entry{}, false
 	}
-	if !printable(e.Label) || strings.TrimSpace(e.Label) == "" {
-		e.Label = ""
-	}
+	e.Label = e.ShownLabel()
 	return e, true
 }
 

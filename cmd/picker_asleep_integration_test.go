@@ -132,3 +132,72 @@ func TestBurstBringsBackAsleepSessionsAgainstZmx(t *testing.T) {
 	}
 	w.awaitNoFlags(t)
 }
+
+// A glob takes in running and asleep sessions alike.
+func TestGlobOpensRunningAndAsleepSessionsAgainstZmx(t *testing.T) {
+	w, ended := loggedOut(t, 2)
+	running, asleep := ended[0], ended[1]
+	mark := filepath.Join(t.TempDir(), "hook-ran")
+	w.hook(t, asleep, "touch "+mark, "lazy")
+	w.portal(t, "list")
+	w.assertRunning(t, running)
+	world := &portalWorld{binary: w.binary, env: append(w.env, "TERM=xterm-256color"), b: w.dir.Backend, stateDir: w.dir.StateDir}
+	requests := world.withRecipeTerminal(t)
+
+	here := world.portal(t, "open", "myproj-*")
+	window := world.start(t, "/bin/sh", "-c", awaitWindow(t, requests))
+
+	w.awaitFile(t, mark, asleep+"'s resume command")
+	w.assertRunning(t, running, asleep)
+	for _, p := range []*portalTerm{here, window} {
+		if shown := p.shownSince(0); strings.Contains(shown, "Couldn't") {
+			t.Errorf("a window shows %q, want no failure", shown)
+		}
+	}
+	w.awaitNoFlags(t)
+
+	t.Run("the one match, asleep, is brought back in this window", func(t *testing.T) {
+		w.endSaver(t)
+		w.end(t, running)
+		w.end(t, asleep)
+		w.hook(t, running, "true", "lazy")
+		if err := os.Remove(mark); err != nil {
+			t.Fatal(err)
+		}
+		w.portal(t, "list")
+		w.assertRunning(t)
+
+		w.terminal(t, "open", "-s", asleep[:len(asleep)-1]+"?")
+
+		w.awaitFile(t, mark, asleep+"'s resume command")
+		w.assertRunning(t, asleep)
+	})
+}
+
+// A search made as Portal starts answers behind the loading page, in a picker:
+// a match that can't be brought back is said there, over the list it is in.
+func TestColdSearchKeepsThePickerWhenItsMatchCannotComeBackAgainstZmx(t *testing.T) {
+	w, name, mark := asleepWorld(t)
+	w.oweBootstrap(t)
+	blocker := filepath.Join(w.dir.Backend.Dir(), name)
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	p := w.terminal(t, "open", "/"+name)
+
+	p.awaitAfter(t, 0, "It's still asleep.")
+	if shown := p.shownSince(0); !strings.Contains(shown, "Couldn't bring back "+name) {
+		t.Errorf("the picker shows %q, want it to name what couldn't be brought back", shown)
+	}
+	select {
+	case <-p.exited:
+		t.Fatalf("portal exited (%v), want the list left up", p.waitErr)
+	case <-time.After(500 * time.Millisecond):
+	}
+	if err := os.Remove(blocker); err != nil {
+		t.Fatal(err)
+	}
+	p.typeIn(t, "\r")
+	w.awaitFile(t, mark, name+"'s resume command, once it can be brought back")
+}

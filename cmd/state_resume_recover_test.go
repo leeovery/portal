@@ -1,73 +1,180 @@
 package cmd
 
 import (
+	"bytes"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
+	"github.com/leeovery/portal/internal/commitlock"
+	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 )
 
-// An older build's resume panel runs whatever Portal is installed, so across
-// an upgrade its last step is this build's.
-func TestStateResumeRecover(t *testing.T) {
-	recover := func(t *testing.T, args ...string) (w *hydrateWorld, err error) {
-		t.Helper()
-		w = newHydrateWorld(t)
-		if _, err := state.Hydrating.Clear(w.stateDir, hydrateSession); err != nil {
-			t.Fatal(err)
-		}
-		answered := w.restored()
-		answered.Owed = false
-		w.seedIndex(t, answered)
-		if len(args) == 0 {
-			if err := state.ResumePending.Set(w.stateDir, hydrateSession); err != nil {
-				t.Fatal(err)
-			}
-		}
-		_, _, err = runRootCmd(t, append([]string{"state", "resume-recover", "--session", hydrateSession}, args...)...)
-		return w, err
+// recoverWorld is a live session of this boot, restored and owed nothing, that
+// an older build's resume panel holds: its resume-pending flag raised, and the
+// panel's last step about to run.
+type recoverWorld struct {
+	*hydrateWorld
+	exec   *stubExecShell
+	stdout bytes.Buffer
+	cooked bool
+	sink   *logtest.Sink
+}
+
+func newRecoverWorld(t *testing.T) *recoverWorld {
+	t.Helper()
+	t.Setenv("SHELL", "/bin/zsh")
+	w := &recoverWorld{hydrateWorld: newHydrateWorld(t), exec: &stubExecShell{}}
+	if _, err := state.Hydrating.Clear(w.stateDir, hydrateSession); err != nil {
+		t.Fatal(err)
 	}
+	e := w.restored()
+	e.Owed = false
+	w.seedIndex(t, e)
+	if err := state.ResumePending.Set(w.stateDir, hydrateSession); err != nil {
+		t.Fatal(err)
+	}
+	return w
+}
 
+func (w *recoverWorld) recover(t *testing.T) {
+	t.Helper()
+	logger, sink := logtest.NewCaptureLogger(t)
+	w.sink = sink
+	runResumeRecover(resumeRecoverConfig{
+		Session: hydrateSession, Stdout: &w.stdout, Logger: logger, ExecShell: w.exec.fn(),
+		CookInput: func() error { w.cooked = true; return nil },
+	})
+}
+
+// asleepOnceEnded reports whether the session would be asleep were it to end
+// now, by the one rule of it: a session ended that isn't is the saver's to
+// drop.
+func (w *recoverWorld) asleepOnceEnded(t *testing.T) bool {
+	t.Helper()
+	e, held := w.entry(t)
+	if !held {
+		return false
+	}
+	return len(restore.Kept(t.Context(), []sessionindex.Entry{e}, nil, restore.Keeping{Rule: claimRule(w.stateDir, nil), Names: w.backend})) == 1
+}
+
+// An older build's resume panel runs whatever Portal is installed, so across
+// an upgrade its last step is this build's, and the session ends with it
+// unless the step hands it a shell.
+func TestResumeRecover(t *testing.T) {
 	t.Run("a session still waiting is owed a restore, so it is left asleep as it ends", func(t *testing.T) {
-		w, err := recover(t)
-		if err != nil {
-			t.Fatalf("resume-recover: %v", err)
-		}
+		w := newRecoverWorld(t)
 
-		if e, _ := w.entry(t); !e.Owed || e.Label != "api work" {
-			t.Errorf("entry = %+v, want it owed, keeping its label", e)
+		w.recover(t)
+
+		if w.exec.called {
+			t.Errorf("handed on to %q, want it left to end", w.exec.target)
+		}
+		if e, _ := w.entry(t); !e.Owed || e.Label != "api work" || !w.asleepOnceEnded(t) {
+			t.Errorf("entry = %+v, want it asleep once its session ends, keeping its label", e)
 		}
 		if !w.hydrating(t) {
 			t.Error("the hydrating flag is down, want it up, or a poll listing the session live would repay its mark")
 		}
 	})
 
-	t.Run("one answered before the upgrade is left as it is, whatever the step is told", func(t *testing.T) {
-		w, err := recover(t, "--replies-owed", "1@170000", "--unheard-of")
-		if err != nil {
-			t.Fatalf("resume-recover: %v", err)
+	t.Run("one answered before the upgrade is left as it is", func(t *testing.T) {
+		w := newRecoverWorld(t)
+		if _, err := state.ResumePending.Clear(w.stateDir, hydrateSession); err != nil {
+			t.Fatal(err)
 		}
 
-		if e, _ := w.entry(t); e.Owed || w.hydrating(t) {
-			t.Errorf("entry = %+v, flagged = %v; want nothing marked", e, w.hydrating(t))
+		w.recover(t)
+
+		if e, _ := w.entry(t); e.Owed || w.hydrating(t) || w.exec.called {
+			t.Errorf("entry = %+v, flagged = %v, handed on = %v; want nothing done", e, w.hydrating(t), w.exec.called)
 		}
 	})
 
-	t.Run("a session with no entry is refused, and nothing is flagged", func(t *testing.T) {
-		w := newHydrateWorld(t)
-		if _, err := state.Hydrating.Clear(w.stateDir, hydrateSession); err != nil {
-			t.Fatal(err)
-		}
-		if err := state.ResumePending.Set(w.stateDir, hydrateSession); err != nil {
-			t.Fatal(err)
-		}
-		w.seedIndex(t, sessionindex.Entry{Name: "other", CreatedAt: testBoot})
+	// Ended unmarked, each of these would read as one the user closed.
+	for name, fail := range map[string]func(t *testing.T, w *recoverWorld){
+		"whose state directory can't be found": func(t *testing.T, _ *recoverWorld) {
+			for _, unset := range []string{"PORTAL_STATE_DIR", "XDG_CONFIG_HOME", "HOME"} {
+				t.Setenv(unset, "")
+			}
+		},
+		"whose flag can't be looked for": func(t *testing.T, w *recoverWorld) {
+			standInTheWay(t, filepath.Join(w.stateDir, string(state.ResumePending)))
+		},
+		"whose hydrating flag can't be raised": func(t *testing.T, w *recoverWorld) {
+			standInTheWay(t, filepath.Join(w.stateDir, string(state.Hydrating)))
+		},
+		"whose entry can't be marked": func(t *testing.T, w *recoverWorld) {
+			commitlock.SetTimeoutForTest(t, 20*time.Millisecond)
+			held := commitlock.HoldForTest(t, w.stateDir)
+			t.Cleanup(func() { _ = held.Close() })
+		},
+		"with no entry to bring it back by": func(t *testing.T, w *recoverWorld) {
+			w.seedIndex(t, sessionindex.Entry{Name: "other", CreatedAt: testBoot})
+		},
+	} {
+		t.Run("one "+name+" is handed its login shell, never ended", func(t *testing.T) {
+			w := newRecoverWorld(t)
+			before, _ := w.entry(t)
+			fail(t, w)
 
-		if _, _, err := runRootCmd(t, "state", "resume-recover", "--session", hydrateSession); err == nil {
-			t.Error("resume-recover = nil, want why it can't be left asleep")
-		}
-		if w.hydrating(t) {
-			t.Error("the hydrating flag is up, want it as it was")
+			w.recover(t)
+
+			if w.exec.target != "/bin/zsh" || !slices.Equal(w.exec.args, []string{"-zsh"}) {
+				t.Fatalf("handed on to %q %q, want its login shell", w.exec.target, w.exec.args)
+			}
+			if w.stdout.String() != hydrateResetPreamble || !w.cooked {
+				t.Errorf("wrote %q, terminal cooked = %v; want the panel's screen left and the modes a shell needs", w.stdout.String(), w.cooked)
+			}
+			w.sink.Records().WithMessage("session not put to sleep, so it has its shell").AtExactLevel(slog.LevelWarn).Only(t, "why it runs on")
+			if name == "with no entry to bring it back by" {
+				return
+			}
+			if after, held := w.entry(t); !held || after != before {
+				t.Errorf("entry = %+v, %v; want it as it was, %+v: its session runs on", after, held, before)
+			}
+		})
+	}
+
+	t.Run("one handed its shell waits no longer, so its flags come down", func(t *testing.T) {
+		w := newRecoverWorld(t)
+		w.seedIndex(t)
+
+		w.recover(t)
+
+		if up, err := state.ResumePending.Exists(w.stateDir, hydrateSession); err != nil || up || w.hydrating(t) {
+			t.Errorf("resume-pending = %v, %v, hydrating = %v; want both down, or it is never saved again", up, err, w.hydrating(t))
 		}
 	})
+}
+
+func TestStateResumeRecover_IgnoresWhatItIsNotToldOf(t *testing.T) {
+	var got resumeRecoverConfig
+	withFuncSeam(t, &resumeRecoverRunFunc, func(cfg resumeRecoverConfig) { got = cfg })
+
+	if _, _, err := runRootCmd(t, "state", "resume-recover", "--session", hydrateSession, "--replies-owed", "1@170000", "--unheard-of"); err != nil {
+		t.Fatalf("resume-recover = %v, want another build's flags ignored: a step that refused one would end the session", err)
+	}
+	if got.Session != hydrateSession || got.ExecShell == nil || got.CookInput == nil {
+		t.Errorf("ran with %+v, want session %s and its hand-off", got, hydrateSession)
+	}
+}
+
+// standInTheWay puts a file where the directory path is, so nothing beneath it
+// can be made or looked for.
+func standInTheWay(t *testing.T, path string) {
+	t.Helper()
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }

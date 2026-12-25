@@ -13,7 +13,7 @@ import (
 )
 
 // assertNoHook pins the whole no-hook answer: the lookup degrades rather than
-// erroring, and reports the zero result — no command, no mode, no hit.
+// erroring, and reports the zero result — no command, no hit.
 func assertNoHook(t *testing.T, got hooks.OnResume, err error) {
 	t.Helper()
 	if err != nil {
@@ -24,12 +24,12 @@ func assertNoHook(t *testing.T, got hooks.OnResume, err error) {
 	}
 }
 
-func assertHook(t *testing.T, got hooks.OnResume, err error, wantCommand string, wantMode resumemode.Mode) {
+func assertHook(t *testing.T, got hooks.OnResume, err error, wantCommand string) {
 	t.Helper()
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	want := hooks.OnResume{Command: wantCommand, Mode: wantMode, Found: true}
+	want := hooks.OnResume{Command: wantCommand, Found: true}
 	if got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
@@ -71,14 +71,14 @@ func TestLookupOnResume(t *testing.T) {
 		assertNoHook(t, got, err)
 	})
 
-	t.Run("it reports the command and no mode for a string-form entry", func(t *testing.T) {
+	t.Run("it reports the command of a string-form entry", func(t *testing.T) {
 		store, _ := hookstest.StageStore(t, hookstest.Staging{Seed: `{"session":{"on-resume":"echo hello world; ls -la"}}`})
 
 		got, err := store.LookupOnResume("session", hooks.ViaHydrate)
-		assertHook(t, got, err, "echo hello world; ls -la", resumemode.Unset)
+		assertHook(t, got, err, "echo hello world; ls -la")
 	})
 
-	t.Run("it reports the command and the mode for an object-form entry", func(t *testing.T) {
+	t.Run("it reports the command of an object-form entry, whatever its mode", func(t *testing.T) {
 		for _, mode := range []resumemode.Mode{resumemode.Eager, resumemode.Lazy} {
 			t.Run(mode.String(), func(t *testing.T) {
 				store, _ := hookstest.StageStore(t, hookstest.Staging{
@@ -86,12 +86,12 @@ func TestLookupOnResume(t *testing.T) {
 				})
 
 				got, err := store.LookupOnResume("session", hooks.ViaHydrate)
-				assertHook(t, got, err, "claude --resume abc", mode)
+				assertHook(t, got, err, "claude --resume abc")
 			})
 		}
 	})
 
-	t.Run("it reports no mode when the stored resume is absent, empty or unrecognised", func(t *testing.T) {
+	t.Run("it reports the command when the stored resume is absent, empty or unrecognised", func(t *testing.T) {
 		tests := []struct {
 			name  string
 			entry string
@@ -108,7 +108,7 @@ func TestLookupOnResume(t *testing.T) {
 				store, _ := hookstest.StageStore(t, hookstest.Staging{Seed: `{"session":{"on-resume":` + tt.entry + `}}`})
 
 				got, err := store.LookupOnResume("session", hooks.ViaHydrate)
-				assertHook(t, got, err, "echo hi", resumemode.Unset)
+				assertHook(t, got, err, "echo hi")
 			})
 		}
 	})
@@ -142,7 +142,7 @@ func TestLookupOnResume(t *testing.T) {
 		store, _ := hookstest.StageStore(t, hookstest.Staging{Seed: `{"work:foo":{"on-resume":"ls"}}`})
 
 		got, err := store.LookupOnResume("work:foo", hooks.ViaHydrate)
-		assertHook(t, got, err, "ls", resumemode.Unset)
+		assertHook(t, got, err, "ls")
 	})
 
 	t.Run("returns no hook for an empty key even when hooks.json holds an empty-key entry", func(t *testing.T) {
@@ -165,7 +165,7 @@ func TestLookupOnResume(t *testing.T) {
 
 		seeded, _ := hookstest.StageStore(t, hookstest.Staging{Seed: `{" ":{"on-resume":"echo spaced"}}`})
 		got, err = seeded.LookupOnResume(" ", hooks.ViaHydrate)
-		assertHook(t, got, err, "echo spaced", resumemode.Unset)
+		assertHook(t, got, err, "echo spaced")
 	})
 
 	t.Run("it returns the zero result alongside a read error", func(t *testing.T) {
