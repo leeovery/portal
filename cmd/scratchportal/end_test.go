@@ -10,7 +10,7 @@ import (
 
 func TestEnd_LeavesTheDirectoryWhenItCantReadTheProcesses(t *testing.T) {
 	dir := scratchDir{path: t.TempDir()}
-	r := &scratchRun{dir: dir, leaving: time.Millisecond, processesIn: func(string) ([]int, error) {
+	r := &scratchRun{dir: dir, leaving: time.Millisecond, look: func() ([]int, error) {
 		return nil, errors.New("no process table")
 	}}
 

@@ -359,6 +359,29 @@ func TestScriptLeavesWhatWontEndAndSaysSoAgainstZmx(t *testing.T) {
 	}
 }
 
+// macOS hides the environment of its own programs, /bin/sh among them, so one
+// the command left behind says nothing of whose it is.
+func TestScriptNamesAShellItsCommandLeftBehindAgainstZmx(t *testing.T) {
+	wait, open := gate(t)
+	r := start(t, script(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; (trap '' HUP; `+wait+`) >/dev/null 2>&1 & echo $!`))
+	t.Cleanup(open)
+	printed := r.lines(t, 2)
+	dir := ownDir(t, printed[0])
+
+	if code := r.code(t); code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+
+	if _, err := os.Stat(dir); err != nil {
+		t.Errorf("stat the directory = %v, want it kept", err)
+	}
+	for _, want := range []string{dir, "process " + printed[1]} {
+		if got := read(t, r.stderr); !strings.Contains(got, want) {
+			t.Errorf("printed %q, want it to name %q", got, want)
+		}
+	}
+}
+
 func TestScriptRunsApartFromAnotherAgainstZmx(t *testing.T) {
 	const command = `echo "$ZMX_DIR"; mkdir "$HOME/p"; portal open -p "$HOME/p" >&2; portal list --short; `
 	waitFirst, endFirst := gate(t)

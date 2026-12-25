@@ -39,7 +39,7 @@ func run(args []string) int {
 		complain(err)
 		return 1
 	}
-	r := &scratchRun{root: args[0], dir: dir, stops: stops, leaving: leaving, processesIn: processesIn}
+	r := &scratchRun{root: args[0], dir: dir, stops: stops, leaving: leaving}
 	code, err := r.do(args[1:])
 	if err != nil {
 		complain(err)
@@ -72,9 +72,12 @@ type scratchRun struct {
 	stops <-chan os.Signal
 	// zmx is the zmx binary the run uses, once it is known.
 	zmx string
-	// leaving bounds end's wait for the processes processesIn finds to go.
-	leaving     time.Duration
-	processesIn func(zmxDir string) ([]int, error)
+	// group is the command's process group, once it has run.
+	group int
+	// leaving bounds end's wait for what look finds to go; look is remains's but
+	// in tests.
+	leaving time.Duration
+	look    func() ([]int, error)
 }
 
 // do builds Portal and runs command, returning the exit code to leave with.
@@ -101,7 +104,11 @@ func (r *scratchRun) do(command []string) (int, error) {
 	cmd.Env = env
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	j := job{cmd: cmd, stops: r.stops, terminal: openTerminal()}
-	return j.run()
+	code, err := j.run()
+	if cmd.Process != nil {
+		r.group = j.group()
+	}
+	return code, err
 }
 
 // lookPath finds program on env's PATH, not on this process's own.

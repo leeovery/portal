@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
@@ -30,12 +31,16 @@ const (
 // directory. It signals nothing: with a process still there, or none to be
 // read, the directory stays and the error says where it is and what holds it.
 func (r *scratchRun) end() error {
-	var left []int
-	var err error
+	look := r.look
+	if look == nil {
+		look = (&remains{zmxDir: r.dir.zmx(), group: r.group, found: map[process]bool{}}).look
+	}
+	// Before a session ends, while what started each process is there to say so.
+	left, err := look()
 	gone := poll(r.leaving, func() bool {
 		r.endSessions()
 		return poll(askAgain, func() bool {
-			left, err = r.processesIn(r.dir.zmx())
+			left, err = look()
 			return err == nil && len(left) == 0
 		})
 	})
@@ -76,27 +81,68 @@ func (r *scratchRun) endSessions() {
 	_ = cmd.Run()
 }
 
-// processesIn is the processes, but this one, whose environment names dir as
-// their zmx directory: zmx's own and all a session runs. Their arguments say
-// nothing, since any process may mention the directory there.
-func processesIn(dir string) ([]int, error) {
+// remains finds what is still running of a run: each process whose environment
+// names zmxDir as its zmx directory, each left in the command's process group,
+// and all that either started. Their arguments say nothing, since any process
+// may mention the directory there.
+type remains struct {
+	zmxDir string
+	// group is the command's process group, 0 for none. It is read once, the
+	// first time: a later process may be given its number.
+	group int
+	// found is every process found so far. macOS hides the environment of its
+	// own programs, a session's shell among them, so once what started one has
+	// gone only this says it is the run's.
+	found map[process]bool
+}
+
+// process is one process, told from a later one given its pid.
+type process struct {
+	pid     int
+	started time.Time
+}
+
+// look is the pids of the processes still running.
+func (r *remains) look() ([]int, error) {
 	procs, err := proctable.List()
 	if err != nil {
 		return nil, err
 	}
-	var in []int
+	children, ours := map[int][]proctable.Process{}, []proctable.Process{}
 	for _, p := range procs {
 		if p.Gone || p.PID == os.Getpid() {
 			continue
 		}
-		args, err := proctable.ReadArgs(p.PID)
-		switch {
-		case errors.Is(err, proctable.ErrGone):
-		case err != nil:
+		children[p.PPID] = append(children[p.PPID], p)
+		is, err := r.isOurs(p)
+		if err != nil {
 			return nil, err
-		case slices.Contains(args.Env, "ZMX_DIR="+dir):
-			in = append(in, p.PID)
+		}
+		if is {
+			ours = append(ours, p)
 		}
 	}
-	return in, nil
+	r.group = 0
+	left := map[int]bool{}
+	for len(ours) > 0 {
+		p := ours[0]
+		ours = ours[1:]
+		if !left[p.PID] {
+			left[p.PID] = true
+			r.found[process{p.PID, p.Started}] = true
+			ours = append(ours, children[p.PID]...)
+		}
+	}
+	return slices.Sorted(maps.Keys(left)), nil
+}
+
+func (r *remains) isOurs(p proctable.Process) (bool, error) {
+	if r.found[process{p.PID, p.Started}] || r.group != 0 && p.Group == r.group {
+		return true, nil
+	}
+	args, err := proctable.ReadArgs(p.PID)
+	if errors.Is(err, proctable.ErrGone) {
+		return false, nil
+	}
+	return slices.Contains(args.Env, "ZMX_DIR="+r.zmxDir), err
 }
