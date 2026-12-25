@@ -126,7 +126,7 @@ func resolveDoctorDeps() *DoctorDeps {
 	}
 	// Detection and the name rule run through the driver bound on the dir
 	// doctor judges. A dir it refuses to bind leaves the host-terminal check
-	// and the kept sessions out; the dir check reports why.
+	// and the asleep sessions out; the dir check reports why.
 	driver, bindErr := bindZmxAt(zmxProgram, deps.ZmxDir)
 	if bindErr == nil && (deps.Detector == nil || deps.Resolve == nil) {
 		// Read-only: detection asks the runner registry, which otherwise
@@ -230,7 +230,7 @@ var doctorCmd = &cobra.Command{
 // The lines of a --fix that repaired nothing: the state's zmx dir check
 // failed, or the saver saves another state.
 const (
-	fixRefusedLine       = "Skipped every repair: state's zmx dir failed"
+	fixRefusedLine       = "Skipped every repair: " + otherStateStandDownPhrase
 	fixOtherStateDirLine = "Skipped every repair: " + saver.SessionName + " saves the state in %s, not this one"
 )
 
@@ -305,6 +305,8 @@ const (
 	stateDirStandDownPhrase      = "could not resolve the state directory"
 	listStandDownPhrase          = "could not list sessions"
 	indexStandDownPhrase         = "could not read sessions.json"
+	otherStateStandDownPhrase    = "state's zmx dir failed"
+	zmxDirStandDownPhrase        = "could not use the zmx dir"
 	noSessionsStandDownPhrase    = "no sessions listed or saved"
 	lockStandDownPhrase          = "hooks.json is locked"
 	massReapStandDownPhrase      = "half or more of hooks.json's keys name no session listed or saved"
@@ -442,14 +444,11 @@ func runDoctorDiagnosis(ctx context.Context, deps *DoctorDeps) []checkResult {
 		checkSessionsJSON(dir, dirErr),
 		checkStaleHooks(ctx, deps.HookStore, hooksweep.Sources{List: listed, StateDir: dir}),
 		checkStaleProjects(deps.ProjectStore),
-		checkPendingResumes(dir, dirErr, sessions, listErr),
+		// The sessions were listed in the zmx dir doctor binds, which a failed
+		// check says is not the state dir's, or can't say is.
+		checkAsleep(ctx, dir, dirErr, sessions, listErr, stateZmxDir.status != checkFail, deps.Names, saverRead),
+		checkKeyConfig(deps.PrefsStore),
 	}
-	// The sessions were listed in the zmx dir doctor binds, which a failed
-	// check says is not the state dir's, or can't say is.
-	if stateZmxDir.status != checkFail {
-		results = append(results, checkKeptSessions(ctx, dir, sessions, listErr, deps.Names, saverRead)...)
-	}
-	results = append(results, checkKeyConfig(deps.PrefsStore))
 	if deps.Detector != nil && deps.Resolve != nil {
 		results = append(results, checkHostTerminal(deps.Detector, deps.Resolve))
 	}

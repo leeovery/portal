@@ -11,14 +11,13 @@ const (
 	// ViaCLI is a user-typed portal hook command.
 	ViaCLI Via = iota + 1
 	// ViaInternal is Portal reaching the store on its own behalf — the daemon's
-	// stale sweep and the reads that support it.
+	// stale sweep, restore's read of what is eager, and the reads that support
+	// them.
 	ViaInternal
 	// ViaHydrate is the hydrate helper's lookup of a restored session's hook.
 	ViaHydrate
 	// ViaDoctor is a portal doctor diagnosis.
 	ViaDoctor
-	// ViaPanel is a waiting session's resume panel answering the user's discard.
-	ViaPanel
 	// ViaTUI is the picker, forgetting a session whose index entry one of its
 	// actions dropped.
 	ViaTUI
@@ -29,7 +28,6 @@ var viaNames = map[Via]string{
 	ViaInternal: "internal",
 	ViaHydrate:  "hydrate",
 	ViaDoctor:   "doctor",
-	ViaPanel:    "panel",
 	ViaTUI:      "tui",
 }
 

@@ -5,21 +5,24 @@ package cmd_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/creack/pty"
-	"github.com/leeovery/portal/cmd"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/bootid"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hookstest"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/proctest"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/vtcapture"
@@ -37,6 +40,11 @@ const (
 	// its alternate screen. zmx's history of a session on that screen holds
 	// it, among the modes it leads with.
 	altScreenEnter = "\x1b[?1049h"
+	// hookMark is the file a session's resume command leaves where it ran.
+	hookMark = "hook-ran"
+	// readLine is a resume command that reads a line, as an agent reads what is
+	// typed to it, and says what it read.
+	readLine = "touch " + hookMark + `; read -r typed; echo "read <$typed>"`
 )
 
 // restoreWorld is a world part way through a restore: the sessions it makes
@@ -103,15 +111,12 @@ func (w *restoreWorld) capture(t *testing.T, name, script, last string) []byte {
 	}))
 }
 
-// run creates the session name running prelude, then argv in the world's
-// environment, isolated. env -i would clear the ZMX_SESSION zmx gives the
-// session, so the session's shell passes that on.
-func (w *restoreWorld) run(t *testing.T, name, prelude string, argv ...string) {
+// run creates the session name running argv in the world's environment,
+// isolated. env -i would clear the ZMX_SESSION zmx gives the session, so the
+// session's shell passes that on.
+func (w *restoreWorld) run(t *testing.T, name string, argv ...string) {
 	t.Helper()
-	script := `exec /usr/bin/env -i ZMX_SESSION="$ZMX_SESSION" "$@"`
-	if prelude != "" {
-		script = prelude + "; " + script
-	}
+	const script = `exec /usr/bin/env -i ZMX_SESSION="$ZMX_SESSION" "$@"`
 	command := append([]string{"/bin/sh", "-c", script, "sh"}, w.env...)
 	command = append(command, argv...)
 	if _, err := w.b.Create(t.Context(), name, w.work, command); err != nil {
@@ -119,9 +124,9 @@ func (w *restoreWorld) run(t *testing.T, name, prelude string, argv ...string) {
 	}
 }
 
-// restore creates the session name running the helper on transcript, as
-// restore does: its hydrating flag raised first.
-func (w *restoreWorld) restore(t *testing.T, name string, transcript []byte) {
+// restore creates the session name running the helper on transcript, with the
+// flags in extra, as restore does: its hydrating flag raised first.
+func (w *restoreWorld) restore(t *testing.T, name string, transcript []byte, extra ...string) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "scrollback")
 	if err := os.WriteFile(file, transcript, 0o600); err != nil {
@@ -130,7 +135,7 @@ func (w *restoreWorld) restore(t *testing.T, name string, transcript []byte) {
 	if err := state.Hydrating.Set(w.stateDir, name); err != nil {
 		t.Fatalf("raise the session's hydrating flag: %v", err)
 	}
-	w.run(t, name, "", w.binary, "state", "hydrate", "--session", name, "--file", file)
+	w.run(t, name, append([]string{w.binary, "state", "hydrate", "--session", name, "--file", file}, extra...)...)
 }
 
 func (w *restoreWorld) awaitHydrated(t *testing.T, name string) {
@@ -287,31 +292,88 @@ func TestHydrateAgainstZmx(t *testing.T) {
 		w.creationRecorded(t)
 	})
 
-	t.Run("a lazy resume command parks the session on its panel", func(t *testing.T) {
+	t.Run("a session being opened, restored under --await-terminal, runs its command once a terminal holds it", func(t *testing.T) {
 		w := newRestoreWorld(t, binary)
 		transcript := w.capture(t, "saved", saveScript, savedLine)
-		w.register(t, map[string]any{restoredSession: map[string]string{hooks.EventOnResume.String(): "touch " + hookMark}})
+		w.register(t, map[string]any{restoredSession: map[string]string{hooks.EventOnResume.String(): readLine}})
 		w.saveEntry(t)
 
-		w.restore(t, restoredSession, transcript)
+		w.restore(t, restoredSession, transcript, "--await-terminal")
 
-		panel := w.awaitHistory(t, restoredSession, "its panel", func(history string) bool {
-			return strings.Contains(ansi.Strip(history), hookMark)
-		})
 		w.awaitHydrated(t, restoredSession)
-		if up, err := state.ResumePending.Exists(w.stateDir, restoredSession); err != nil || !up {
-			t.Errorf("resume-pending raised = %v, %v; want raised while the panel waits", up, err)
-		}
-		if w.hookRan() {
-			t.Error("the resume command ran before Enter")
-		}
-		// The panel sits on the alternate screen, which is all a capture of the
-		// session would hold, so the saver skips waiting sessions.
-		if !strings.Contains(panel, altScreenEnter) || showsSavedLine(panel) {
-			t.Errorf("history = %q, want the panel alone, on the alternate screen", panel)
-		}
 		w.creationRecorded(t)
+		w.awaitHistory(t, restoredSession, "its transcript", showsSavedLine)
+		time.Sleep(time.Second)
+		if w.hookRan() {
+			t.Fatal("the resume command ran with no terminal on the session")
+		}
+
+		p := w.portal(t, "open", restoredSession)
+		p.typeIn(t, "typed as it opened\r")
+
+		w.awaitHistory(t, restoredSession, "what was typed, read by its command", func(history string) bool {
+			return strings.Contains(ansi.Strip(history), "read <typed as it opened>")
+		})
+		if !w.hookRan() {
+			t.Error("the resume command never ran")
+		}
 	})
+}
+
+// A shutdown's SIGTERM reaches a session still waiting for its terminal. The
+// helper catches it, and never ignores it: an ignored signal stays ignored
+// across the exec, in the resume command and everything it starts. The helper
+// runs as a process of the test's, so the test may signal it.
+func TestHydrateCatchesSIGTERMWhileItAwaitsATerminalAgainstZmx(t *testing.T) {
+	w := newRestoreWorld(t, buildPortalBinary(t))
+	pidFile := filepath.Join(t.TempDir(), "hook.pid")
+	w.register(t, map[string]any{restoredSession: map[string]string{
+		hooks.EventOnResume.String(): "sh -c 'echo $$ > " + pidFile + ".part; mv " + pidFile + ".part " + pidFile + "; exec sleep 30'",
+	}})
+	if _, err := w.b.Create(t.Context(), restoredSession, w.work, []string{"/bin/sh", "-c", "exec sleep 600"}); err != nil {
+		t.Fatalf("create the session: %v", err)
+	}
+	if err := state.Hydrating.Set(w.stateDir, restoredSession); err != nil {
+		t.Fatal(err)
+	}
+	helper := exec.Command(w.binary, "state", "hydrate", "--session", restoredSession, "--await-terminal")
+	helper.Env = append(slices.Clone(w.env), "ZMX_SESSION="+restoredSession)
+	helper.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	held := proctest.Start(t, helper, "")
+	w.awaitHydrated(t, restoredSession)
+
+	if err := held.Signal(held.PID(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-held.Exited():
+		t.Fatalf("SIGTERM ended the waiting helper (%v), want it caught", held.Status(t))
+	case <-time.After(time.Second):
+	}
+	if _, err := os.Stat(pidFile); err == nil {
+		t.Fatal("the resume command ran with no terminal on the session: the helper wasn't waiting")
+	}
+
+	zmxtest.Attach(t, w.b, restoredSession)
+	var hookPID int
+	if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool {
+		raw, err := os.ReadFile(pidFile)
+		if err == nil {
+			hookPID, err = strconv.Atoi(strings.TrimSpace(string(raw)))
+		}
+		return err == nil
+	}) {
+		t.Fatal("the resume command never ran once a terminal held the session")
+	}
+	hookGone := held.Watch(t, hookPID)
+	if err := held.Signal(hookPID, syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-hookGone:
+	case <-time.After(5 * time.Second):
+		t.Error("the resume command outlived SIGTERM, want it started at the default disposition")
+	}
 }
 
 // A save places the cursor on the screen it captured, so a replay that kept
@@ -382,53 +444,6 @@ func TestHydrateReplaysWhateverTheScreenAgainstZmx(t *testing.T) {
 		w.restore(t, restoredSession, transcript)
 
 		w.awaitPromptBelow(t, restoredSession, shownRows(transcript))
-	})
-}
-
-// The resume chain's reset leaves the panel's screen, but runs on the main
-// screen too when the panel was never drawn. There it must leave the cursor
-// where the rows above left it.
-func TestResumeResetOnTheMainScreenAgainstZmx(t *testing.T) {
-	binary := buildPortalBinary(t)
-	const rows = `printf 'row-1\r\nrow-2\r\n'`
-
-	t.Run("the tail's prompt lands below the rows before it", func(t *testing.T) {
-		w := newRestoreWorld(t, binary)
-		if err := state.ResumePending.Set(w.stateDir, restoredSession); err != nil {
-			t.Fatal(err)
-		}
-
-		w.run(t, restoredSession, rows, binary, "state", "resume-recover", "--session", restoredSession)
-
-		w.awaitPromptBelow(t, restoredSession, []string{"row-1", "row-2"})
-	})
-
-	t.Run("the backstop's prompt lands below the errors of a chain whose binary is gone", func(t *testing.T) {
-		w := newRestoreWorld(t, binary)
-		if err := state.ResumePending.Set(w.stateDir, restoredSession); err != nil {
-			t.Fatal(err)
-		}
-		flag, err := state.ResumePending.Path(w.stateDir, restoredSession)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// A short path, so each step's error fits a row.
-		chain := cmd.ParkedResumeChain("/nonexistent-portal", flag, "touch "+hookMark, restoredSession)
-
-		w.run(t, restoredSession, rows, "/bin/sh", "-c", chain)
-
-		shown := screenRows(w.awaitHistory(t, restoredSession, "its prompt", func(history string) bool {
-			return slices.Contains(screenRows(history), promptMark)
-		}))
-		errors := shown[2 : len(shown)-1]
-		if !slices.Equal(shown[:2], []string{"row-1", "row-2"}) || len(errors) != 2 || shown[len(shown)-1] != promptMark {
-			t.Fatalf("session shows %q, want the rows, the draw's and the tail's errors, then the prompt", shown)
-		}
-		for _, line := range errors {
-			if !strings.Contains(line, "No such file or directory") {
-				t.Errorf("row %q, want a chain step's error intact", line)
-			}
-		}
 	})
 }
 

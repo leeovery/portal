@@ -17,10 +17,13 @@ import (
 const helperCommand = "/opt/portal/bin/portal state hydrate --session"
 
 // flagWorld is a state directory of the test's own and the sessions a sweep
-// over it finds live.
+// over it finds live, each named in panels waiting on a resume panel. It
+// records those put to sleep.
 type flagWorld struct {
-	dir  string
-	live []backend.Session
+	dir    string
+	live   []backend.Session
+	panels []string
+	slept  []string
 }
 
 func newFlagWorld(t *testing.T, live ...backend.Session) *flagWorld {
@@ -51,6 +54,8 @@ func (w *flagWorld) sweeper() *FlagSweepCore {
 		Dir:        w.dir,
 		List:       func(context.Context) ([]backend.Session, error) { return w.live, nil },
 		RunsHelper: func(s backend.Session) bool { return s.Command == helperCommand },
+		OnPanel:    func(s backend.Session) (bool, error) { return slices.Contains(w.panels, s.Name), nil },
+		Sleep:      func(_ context.Context, name string) error { w.slept = append(w.slept, name); return nil },
 	}
 }
 
@@ -84,14 +89,12 @@ func TestSweepStaleFlags(t *testing.T) {
 		}
 	})
 
-	t.Run("it keeps what a live session's own helper or panel lowers, and a session it can't read", func(t *testing.T) {
+	t.Run("it keeps what a live session's own helper lowers, and a session it can't read", func(t *testing.T) {
 		w := newFlagWorld(t,
 			backend.Session{Name: "restoring", Answered: true, Command: helperCommand},
-			backend.Session{Name: "waiting", Answered: true, Command: "vim notes.md"},
 			backend.Session{Name: "silent"},
 		)
 		w.raise(t, state.Hydrating, "restoring", "silent")
-		w.raise(t, state.ResumePending, "waiting", "silent")
 
 		if err := w.sweeper().SweepStaleFlags(t.Context()); err != nil {
 			t.Fatalf("SweepStaleFlags: %v", err)
@@ -99,9 +102,6 @@ func TestSweepStaleFlags(t *testing.T) {
 
 		if got, want := w.raised(t, state.Hydrating), []string{"restoring", "silent"}; !slices.Equal(got, want) {
 			t.Errorf("hydrating flags = %v, want %v kept", got, want)
-		}
-		if got, want := w.raised(t, state.ResumePending), []string{"silent", "waiting"}; !slices.Equal(got, want) {
-			t.Errorf("resume-pending flags = %v, want %v kept", got, want)
 		}
 	})
 
@@ -119,19 +119,25 @@ func TestSweepStaleFlags(t *testing.T) {
 		}
 	})
 
-	t.Run("a sweep missing a seam lowers nothing, and says so", func(t *testing.T) {
-		w := newFlagWorld(t)
-		w.raise(t, state.Hydrating, "gone")
-		sweeper := w.sweeper()
-		sweeper.RunsHelper = nil
+	for seam, unset := range map[string]func(*FlagSweepCore){
+		"RunsHelper": func(c *FlagSweepCore) { c.RunsHelper = nil },
+		"OnPanel":    func(c *FlagSweepCore) { c.OnPanel = nil },
+		"Sleep":      func(c *FlagSweepCore) { c.Sleep = nil },
+	} {
+		t.Run("a sweep missing "+seam+" lowers nothing, and says so", func(t *testing.T) {
+			w := newFlagWorld(t)
+			w.raise(t, state.Hydrating, "gone")
+			sweeper := w.sweeper()
+			unset(sweeper)
 
-		if err := sweeper.SweepStaleFlags(t.Context()); err == nil {
-			t.Error("SweepStaleFlags = nil, want it refused")
-		}
-		if got := w.raised(t, state.Hydrating); !slices.Equal(got, []string{"gone"}) {
-			t.Errorf("hydrating flags = %v, want none lowered", got)
-		}
-	})
+			if err := sweeper.SweepStaleFlags(t.Context()); err == nil {
+				t.Error("SweepStaleFlags = nil, want it refused")
+			}
+			if got := w.raised(t, state.Hydrating); !slices.Equal(got, []string{"gone"}) {
+				t.Errorf("hydrating flags = %v, want none lowered", got)
+			}
+		})
+	}
 
 	t.Run("it logs each flag it lowered, and one summary, under clean", func(t *testing.T) {
 		w := newFlagWorld(t, backend.Session{Name: "made", Answered: true})

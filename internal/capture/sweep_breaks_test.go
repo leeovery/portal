@@ -89,10 +89,6 @@ func designedBreaks() []knownBreak {
 			why: "below 13 rows the Projects page can't hold one two-line project row, its pagination dots and its footer; a project row is two lines by design",
 		},
 		{
-			fixture: "loading-error", rule: ruleChrome, class: byDesign, sizes: []string{"138x15"},
-			why: "the loading page has no header: it centres its error block, which reaches the header's row once the terminal is shorter than it",
-		},
-		{
 			fixture: "theme-panel-adaptive-pair", rule: ruleChrome, class: byDesign, sizes: sizesOf(sweptWidths[1:], 12),
 			why: "below the page-aligned floor the panel takes its compact shape, its rule closing up onto the page's header row",
 		},
@@ -100,15 +96,14 @@ func designedBreaks() []knownBreak {
 			fixture: "theme-panel-adaptive-pair", rule: rulePaging, class: byDesign, sizes: sizesOf([]int{40}, 12, 15, 18),
 			why: "40 cells wide, the panel, an opaque layer over the page, covers the middle of the page's list, where its pagination dots are drawn",
 		},
-		{fixture: "sessions-flat", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p8…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
-		{fixture: "sessions-flat", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-U…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
-		{fixture: "sessions-startup-warnings", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p8…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
-		{fixture: "sessions-startup-warnings", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-U…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
-		{fixture: "sessions-paged", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"session…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
-		{fixture: "sessions-by-project", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"lumen webhooks and watche…"}, sizes: sizesOf([]int{40}, sweptHeights[4:]...)},
-		{fixture: "sessions-by-tag", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"lumen webhooks and watche…"}, sizes: sizesOf([]int{40}, sweptHeights[5:]...)},
-		{fixture: "theme-panel-adaptive-pair", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p8…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
-		{fixture: "theme-panel-adaptive-pair", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-U…"}, sizes: sizesOf([]int{20}, sweptHeights[6:]...)},
+		{fixture: "sessions-flat", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p84…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
+		{fixture: "sessions-flat", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-Ue…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
+		{fixture: "sessions-startup-warnings", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p84…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
+		{fixture: "sessions-startup-warnings", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-Ue…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
+		{fixture: "sessions-paged", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"session-…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
+		{fixture: "sessions-search-results", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"portal-n…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
+		{fixture: "theme-panel-adaptive-pair", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p84…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
+		{fixture: "theme-panel-adaptive-pair", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-Ue…"}, sizes: sizesOf([]int{20}, sweptHeights[6:]...)},
 	}
 }
 

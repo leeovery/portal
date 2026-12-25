@@ -94,8 +94,8 @@ type Model struct {
 	colourless      bool
 	selected        string
 	sessionLister   SessionLister
-	pendingReader   PendingResumeReader
 	sessionKiller   SessionKiller
+	sessionRestorer SessionRestorer
 	sessionLabeller SessionLabeller
 	projectStore    ProjectStore
 	projectEditor   ProjectEditor
@@ -117,7 +117,7 @@ type Model struct {
 	searchTerm string
 	// searchDecide is the cold-boot classification the loading gate dispatches
 	// once; nil for every picker no search form supplied one for.
-	searchDecide func() (string, error)
+	searchDecide func() (Session, error)
 	// The gate's own state, not the closure field, is the single-shot guard: a
 	// repeated gate message while the decision is out must neither dispatch it
 	// again nor dismiss the page ahead of its answer.
@@ -157,10 +157,11 @@ type Model struct {
 	// takenWatch reads the taken session again while its modal is open.
 	takenWatch takenWatch
 	// sessionReader reads one session afresh: the taken watch's reads, and
-	// an open of a session the listing found not answering. openReadGen
-	// numbers those opens, so only the last one asked acts.
+	// an open of a session the listing found not answering.
 	sessionReader SessionReader
-	openReadGen   uint64
+	// openGen numbers the opens that wait on a read or on a session brought
+	// back, so only the last one asked acts.
+	openGen uint64
 	// initialTakenEnded lands the taken modal ended: a capture seed.
 	initialTakenEnded bool
 	// askedKiller kills on y at the prompt the kill key asked for.
@@ -240,10 +241,6 @@ type Model struct {
 	// a regroup would then make a session findable by a path it was not findable
 	// by a moment earlier. Cleared on every session-list refresh.
 	derivedDirs map[string]string
-
-	// pendingSessions is replaced whole on every read, never merged into.
-	pendingSessions map[string]struct{}
-	pendingSettle   pendingSettle
 
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
 	// stale tick from a replaced flash cannot early-clear the current message.
@@ -510,11 +507,8 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case takenReadMsg:
 		cmd := m.applyTakenRead(msg)
 		return m, cmd
-	case pendingSettleTickMsg:
-		return m, m.pendingSettleTick()
-	case pendingSettleReadMsg:
-		cmd := m.applyPendingSettleRead(msg)
-		return m, cmd
+	case broughtBackMsg:
+		return m.landBroughtBack(msg)
 	case LoadingMinElapsedMsg:
 		m.minElapsed = true
 		// A fatal parks the model in the error state — never dismiss into the
@@ -607,8 +601,8 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// Opening a session from the watch takes it back, so the taken modal
 		// is done with, and a refusal flashes on the list.
 		m = m.closeTaken()
-		if !m.answering(msg.Session) {
-			// The refusal flashes on the list, where it can be read.
+		if !m.opensAtOnce(msg.Session) {
+			// Why it can't be opened flashes on the list, where it can be read.
 			refresh := m.exitPreviewToSessions()
 			updated, flash := m.openSession(msg.Session)
 			return updated, tea.Batch(refresh, flash)
@@ -643,9 +637,7 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if m.burstAllConfirmed(msg) && !m.burstCancelled {
 			// Emit before the Quit handoff.
 			m.emitBurstSummary(msg.Batch, msg.Identity, msg.Resolution, msg.Results, true)
-			m.selected = m.burstTrigger
-			(&m).resetBurstState()
-			return m, tea.Quit
+			return m.openBurstTrigger()
 		}
 		return m.handleBurstPartialFailure(msg)
 	case spawnAbortMsg:

@@ -7,6 +7,8 @@ import (
 const (
 	killTitle       = "Kill session?"
 	killConsequence = "Ends the session. Can't be undone."
+	// An asleep session has nothing running to end.
+	killAsleepConsequence = "Deletes the session. Can't be undone."
 
 	killKeyConfirm   = "y"
 	killLabelConfirm = "kill"
@@ -18,13 +20,16 @@ const (
 // fromInside is the prompt the kill key asked for from inside the session,
 // whose cancel goes back into it: d's choice is added, keeping it and staying
 // in the picker.
-func killModalSpec(name string, fromInside bool) destructiveConfirmSpec {
+func killModalSpec(s Session, fromInside bool) destructiveConfirmSpec {
 	spec := destructiveConfirmSpec{
 		title:        killTitle,
-		targetName:   name,
+		targetName:   s.DisplayName(),
 		consequence:  killConsequence,
 		confirmKey:   killKeyConfirm,
 		confirmLabel: killLabelConfirm,
+	}
+	if s.Asleep {
+		spec.consequence = killAsleepConsequence
 	}
 	if fromInside {
 		spec.keep = footerHintGroup{key: killKeyDetach, label: killLabelDetach}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/leeovery/portal/cmd"
 	"github.com/leeovery/portal/internal/portaltest"
+	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/zmxtest"
 )
@@ -72,7 +73,10 @@ func TestPortalDoctorAgainstZmx(t *testing.T) {
 	if _, err := b.Create(t.Context(), "api-x7Kd9a", t.TempDir(), []string{"sleep", "1000"}); err != nil {
 		t.Fatalf("Create(api-x7Kd9a): %v", err)
 	}
-	if err := state.ResumePending.Set(d.StateDir, "api-x7Kd9a"); err != nil {
+	if _, err := sessionindex.Update(d.StateDir, "cli", func(idx *sessionindex.Index) error {
+		_, err := idx.Claim("resting-Qm3p", t.TempDir(), savedBefore, 0, state.ClaimRule(d.StateDir, b.ValidateName))
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -112,7 +116,7 @@ func TestPortalDoctorAgainstZmx(t *testing.T) {
 			"✓ zmx dir: "+b.Dir(),
 			"✓ sessions: 2 sessions answering",
 			"✓ saver: _portal-saver up",
-			"  pending resumes: 1 session waiting to resume",
+			"  asleep sessions: 1 session asleep",
 			"11 checks passed",
 		)
 		if want := fmt.Sprintf("\n  ✓ daemon: running (pid %d, version ", d.PID); !strings.Contains(out, want) {

@@ -17,10 +17,7 @@ const (
 	helpKeyColumnWidth = 10
 )
 
-const (
-	attachedLegendLabel = "Session attached"
-	pendingLegendLabel  = "Resume pending"
-)
+const attachedLegendLabel = "Session attached"
 
 // Deliberately not a keymapEntry: an indicator binds no key.
 type helpLegendEntry struct {
@@ -35,7 +32,6 @@ func sessionsIndicatorLegend(th theme.Theme, colourless bool) []helpLegendEntry 
 	d := SessionDelegate{Theme: th, Colourless: colourless}
 	return []helpLegendEntry{
 		{indicator: d.indicatorCluster(rowIndicators{attached: true}, false), label: attachedLegendLabel},
-		{indicator: d.indicatorCluster(rowIndicators{pending: true}, false), label: pendingLegendLabel},
 	}
 }
 

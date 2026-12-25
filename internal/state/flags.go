@@ -27,7 +27,9 @@ const (
 	// Hydrating is written before restore creates a session, and removed once
 	// the session's scrollback replay finishes.
 	Hydrating SessionFlag = "hydrating"
-	// ResumePending is present while a session's resume panel waits.
+	// ResumePending is an older build's: raised while a session waited on its
+	// resume panel, which is gone. Nothing raises it now, and only what ends
+	// those sessions at the upgrade reads it.
 	ResumePending SessionFlag = "resume-pending"
 )
 

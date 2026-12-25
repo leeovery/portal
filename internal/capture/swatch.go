@@ -3,6 +3,7 @@ package capture
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,6 +12,17 @@ import (
 )
 
 const ContrastValidationFixture = "contrast-validation"
+
+// StandaloneNames are the enumerated names that FixtureByName does not
+// resolve.
+func StandaloneNames() []string {
+	return []string{ContrastValidationFixture}
+}
+
+// IsStandalone reports whether name is one of StandaloneNames.
+func IsStandalone(name string) bool {
+	return slices.Contains(StandaloneNames(), name)
+}
 
 // NewContrastValidationModel renders one palette's tints against that
 // palette's own canvas.
@@ -128,7 +140,7 @@ func renderSwatch(th theme.Theme) string {
 	b.WriteString(selectionBand(th))
 	b.WriteString("\n")
 	// Caption order matches the band's left-to-right order — the order is the mapping.
-	b.WriteString(caption(th, "fg-on-tint: text.on-selection · text.secondary · text.tertiary · state.positive · accent.attention"))
+	b.WriteString(caption(th, "fg-on-tint: text.on-selection · text.secondary · text.tertiary · state.positive"))
 	b.WriteString("\n\n")
 
 	b.WriteString(tintLabel(th, "bg.attention", th.BgAttention))
@@ -181,16 +193,13 @@ func selectionBand(th theme.Theme) string {
 	tint := th.BgSelection.Color()
 	gap := onTint(th.TextOnSelection, tint).Render("  ")
 	// The selected session row as a search-opened picker draws it — the label,
-	// the recorded directory, the indicators — with the selected project row's
+	// the recorded directory, the indicator — with the selected project row's
 	// path set among them, the one tint pairing the session row lacks.
 	content := strings.Join([]string{
 		onTint(th.TextOnSelection, tint).Bold(true).Render(swatchSessionLabel),
 		onTint(th.TextSecondary, tint).Render(swatchSessionPath),
 		onTint(th.TextTertiary, tint).Render(swatchProjectPath),
-		// Packed as the picker's indicator cluster packs them: attached, then
-		// pending, adjacent.
-		onTint(th.StatePositive, tint).Render(swatchIndicatorDot) +
-			onTint(th.AccentAttention, tint).Render(swatchIndicatorDot),
+		onTint(th.StatePositive, tint).Render(swatchIndicatorDot),
 	}, gap)
 	return padBand(content, tint)
 }

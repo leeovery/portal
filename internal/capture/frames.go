@@ -109,8 +109,8 @@ func FramesTheme() (theme.Theme, error) {
 	return result.Theme, nil
 }
 
-// DrawingByName resolves every name FixtureNames lists: a picker fixture, the
-// contrast swatch or a resume surface. Each call builds its world afresh.
+// DrawingByName resolves every name FixtureNames lists: a picker fixture or
+// the contrast swatch. Each call builds its world afresh.
 func DrawingByName(name string) (Drawing, error) {
 	d, ok := drawingSet(drawings())[name]
 	if !ok {
@@ -129,16 +129,11 @@ func Drawings() []Drawing {
 
 func drawings() []Drawing {
 	builders := fixtureBuilders()
-	surfaces := surfaceRegistry()
-	all := make([]Drawing, 0, len(builders)+1+len(surfaces))
+	all := make([]Drawing, 0, len(builders)+1)
 	for _, build := range builders {
 		all = append(all, build().drawing())
 	}
-	all = append(all, swatchDrawing())
-	for i := range surfaces {
-		all = append(all, surfaces[i].drawing())
-	}
-	return all
+	return append(all, swatchDrawing())
 }
 
 // drawingSet indexes the drawings by name. It panics on a name given twice, as

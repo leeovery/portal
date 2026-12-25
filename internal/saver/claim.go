@@ -7,6 +7,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/state"
 )
 
 // confirmBudget bounds, together, the backend calls one poll makes under the
@@ -46,23 +47,32 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 
 // claimable reports whether the listed session's entry is claimed. An entry
 // recording the listed creation is, with no backend call, so a quiet poll
-// makes none under the lock. A session reporting no creation is not, as a
-// mint, a rename and a hook set refuse one: its entry stays as it is, and it
-// gets none, since no drop could ever remove an entry recording no creation.
-// Any other claim makes or replaces an entry, or adopts one, on the word of a
-// listing taken outside the lock, so it waits on the session confirming that
-// it still answers as listed: a kill ends the session before it removes the
-// entry, and a claim made between the two would bring the session back.
+// makes none under the lock, but for one the claim would repay. A session
+// reporting no creation is not, as a mint, a rename and a hook set refuse one:
+// its entry stays as it is, and it gets none, since no drop could ever remove
+// an entry recording no creation. Any other claim makes or replaces an entry,
+// adopts one, or repays one, on the word of a listing taken outside the lock,
+// so it waits on the session confirming that it still answers as listed: a
+// kill ends the session before it removes the entry, and a claim made between
+// the two would bring the session back; and a session put to sleep since the
+// listing is owed its restore, which a claim repaying it would leave for a
+// drop.
 func (s *Saver) claimable(ctx context.Context, idx *sessionindex.Index, live backend.Session) bool {
 	e, held := idx.Lookup(live.Name)
 	switch {
-	case held && e.SameCreation(live.Created, live.PID):
+	case held && e.SameCreation(live.Created, live.PID) && !s.repays(e):
 		return true
 	case live.Created.IsZero():
 		claimSkipped(live.Name, "it reports no creation", nil)
 		return false
 	}
 	return s.confirmed(ctx, live)
+}
+
+// repays reports whether a claim of e's own session would repay the restore
+// it is owed: one whose helper is still to finish its restore repays none.
+func (s *Saver) repays(e sessionindex.Entry) bool {
+	return e.Owed && !state.Hydrating.Raised(s.dir, e.Name)
 }
 
 // confirmed reports whether the session still answers with the creation the

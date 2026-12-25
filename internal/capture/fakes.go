@@ -19,6 +19,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/tui"
@@ -53,6 +54,16 @@ type fakeLister struct {
 	sessions []tui.Session
 }
 
+func (f *fakeLister) asleep() []string {
+	var names []string
+	for _, s := range f.sessions {
+		if s.Asleep {
+			names = append(names, s.Name)
+		}
+	}
+	return names
+}
+
 func (f *fakeLister) ListSessions() ([]tui.Session, error) {
 	// Copy: a caller mutating the slice must not perturb the fixture across rebuilds.
 	out := make([]tui.Session, len(f.sessions))
@@ -74,21 +85,6 @@ func (l timedLister) ListSessions() ([]tui.Session, error) {
 		return nil, nil
 	}
 	return slices.Clone(l.sessions), nil
-}
-
-// timedPendingReader is the pending-resume set as a scenario's restore leaves
-// it: empty before restoredAt, the sessions waiting to resume from then on.
-type timedPendingReader struct {
-	elapsed    func() time.Duration
-	restoredAt time.Duration
-	sessions   []string
-}
-
-func (r timedPendingReader) ListPendingResumeSessions() (map[string]struct{}, error) {
-	if r.elapsed() < r.restoredAt {
-		return map[string]struct{}{}, nil
-	}
-	return fakePendingReader{sessions: r.sessions}.ListPendingResumeSessions()
 }
 
 // bootReceiver is a scenario's bootstrap as the loading page receives it, one
@@ -113,18 +109,6 @@ func (r *bootReceiver) receive() tea.Msg {
 	r.mu.Unlock()
 	time.Sleep(next.at - r.elapsed())
 	return next.msg
-}
-
-type fakePendingReader struct {
-	sessions []string
-}
-
-func (f fakePendingReader) ListPendingResumeSessions() (map[string]struct{}, error) {
-	pending := make(map[string]struct{}, len(f.sessions))
-	for _, name := range f.sessions {
-		pending[name] = struct{}{}
-	}
-	return pending, nil
 }
 
 type fakeKiller struct{}
@@ -190,14 +174,18 @@ func (fakeAliasEditor) DeleteAndSave(string, string) (bool, error) { return true
 // holds some, and otherwise every session's with the same content, or with
 // file's bytes when it names one. Seeded content stays generic terminal output
 // — Portal's preview is tool-agnostic, so no fixture references any specific
-// tool.
+// tool. An asleep session has none.
 type fakeHistory struct {
 	content   string
 	file      string
 	histories map[string]string
+	asleep    []string
 }
 
 func (h fakeHistory) History(_ context.Context, name string, _ int) ([]byte, error) {
+	if slices.Contains(h.asleep, name) {
+		return nil, backend.ErrNoSuchSession
+	}
 	if own, ok := h.histories[name]; ok {
 		return []byte(own), nil
 	}

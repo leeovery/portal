@@ -50,16 +50,13 @@ Tapping a session or project row opens it, as `Enter` would; in multi-select a t
 
 ## Killing a session
 
-`k` on the sessions list asks to confirm before it kills the highlighted session: `y` kills it, and `Esc` keeps it. A kill is final, as [`xctl kill`](commands.md#xctl-kill) is: see [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt). `Alt+Q` inside a session asks too, on a prompt with keys of its own; see [Keys in a session](sessions.md#keys-in-a-session).
+`k` on the sessions list asks to confirm before it kills the highlighted session: `y` kills it, and `Esc` keeps it. On a sleeping session it asks the same way before it deletes what was saved. A kill is final, as [`xctl kill`](commands.md#xctl-kill) is: see [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt). `Alt+Q` inside a session asks too, on a prompt with keys of its own; see [Keys in a session](sessions.md#keys-in-a-session).
 
 ## Session rows
 
-A session row ends in up to two status dots, packed to the right:
+A session row ends in the **attached** dot when a client is attached to the session. Under `NO_COLOR` it renders as `A`. The `?` help on the sessions list carries the legend.
 
-- the **attached** dot, when a client is attached to the session;
-- a warm-coloured **pending** dot, when the session is waiting on its [resume panel](resume.md#the-resume-panel).
-
-Under `NO_COLOR` they render as `A` and `P` in the same cells. The `?` help on the sessions list carries the legend.
+A [sleeping session](sessions.md#sleeping-sessions) is dimmed and ends in `asleep`, in its usual place in the list. Opening it brings it back, alone or among the sessions marked with `m`. If it can't be brought back, the list stays and says why.
 
 A session that doesn't answer Portal shows `not answering` instead. Opening one asks it again. If it still doesn't answer, nothing opens, and the picker says so.
 
@@ -125,9 +122,9 @@ On the [Projects page](#projects), highlight a project and press `e` to edit it.
 
 The preview shows the session's screen with up to 10,000 lines of history above it, all that zmx keeps, drawn as the terminal would draw it. The frame shows the session's label and a footer of key hints. It has a colour of its own, so a preview never looks like the session itself.
 
-A session waiting on its [resume panel](resume.md#the-resume-panel) shows what was saved for it before the reboot, never the panel. For a full-screen program, such as an editor, that is its last screen: one screen, with no history above it. For anything else it is the saved scrollback.
+A [sleeping session](sessions.md#sleeping-sessions) shows what was saved for it, and previewing it doesn't bring it back. For a full-screen program, such as an editor, that is its last screen: one screen, with no history above it. For anything else it is the saved scrollback.
 
-- A waiting session with nothing saved renders `(nothing saved to preview)`.
+- A sleeping session with nothing saved renders `(nothing saved to preview)`.
 - A session still being read renders `(reading history…)`.
 - A session that doesn't answer in time renders `(session not answering)`.
 - One whose history can't be read renders `(history unavailable)`.

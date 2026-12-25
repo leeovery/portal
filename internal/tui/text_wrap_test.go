@@ -8,6 +8,39 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+// wrapTexts are the text shapes the wrap's rules are held over, at every width
+// from 1 to maxProbedWidth.
+var wrapTexts = []struct{ name, text string }{
+	{"empty", ""},
+	{"one word", "vim"},
+	{"flags and a path", "agent --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7 --cwd /srv/demo/portal/internal/tui --output-format stream-json"},
+	{"a hyphen run", hyphenRun},
+	{"a separator on the wrap's break", "agent --resume 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7 -- x"},
+	{"a pipeline", "tail -f /srv/demo/portal/portal.log | grep resume"},
+	{"opening on a flag", "--permission-mode run /srv/demo/portal/internal/tui 4f2c9a1e-7b33-4d01-9f6a-2c8e510db4a7"},
+	{"opening on a space", " " + strings.Repeat("a", 60)},
+	{"one unbroken word", strings.Repeat("a", 500)},
+	{"double width", strings.Repeat("再開するセッション ", 12)},
+	{"combining marks", strings.Repeat("résumé ", 40)},
+	{"non-ASCII whitespace at a break", "cd '/srv/My\u202fProjects/app' && agent --resume 4f2c9a1e-7b33-4d01\u3000--cwd /srv/demo/portal"},
+}
+
+const (
+	hyphenRun      = "a-b-c-d-e-f -- --port=3000 --resume"
+	maxProbedWidth = 80
+)
+
+func forEachWrap(t *testing.T, fn func(t *testing.T, text string, width int)) {
+	t.Helper()
+	for _, tc := range wrapTexts {
+		t.Run(tc.name, func(t *testing.T) {
+			for width := 1; width <= maxProbedWidth; width++ {
+				fn(t, tc.text, width)
+			}
+		})
+	}
+}
+
 func spaceWrappedLines(text string, width int) []string {
 	return rowTexts(spaceWrappedRows(text, width))
 }
@@ -20,7 +53,7 @@ func TestWrappedLines_ProseBreaks(t *testing.T) {
 	})
 
 	t.Run("it re-flows a hyphen run the wrap over-packs onto the next row", func(t *testing.T) {
-		got := wrappedLines(resumePartsHyphenCommand, 12)
+		got := wrappedLines(hyphenRun, 12)
 		want := []string{"a-b-c-d-e-f", "-- --port=30", "00 --resume"}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("the rows read\n got: %q\nwant: %q", got, want)
@@ -28,8 +61,8 @@ func TestWrappedLines_ProseBreaks(t *testing.T) {
 	})
 
 	t.Run("it returns no row wider than the width asked for", func(t *testing.T) {
-		forEachResumePartsCommand(t, func(t *testing.T, command string, width int) {
-			for i, line := range wrappedLines(sanitiseCommandText(command), width) {
+		forEachWrap(t, func(t *testing.T, text string, width int) {
+			for i, line := range wrappedLines(text, width) {
 				if got := ansi.StringWidth(line); got > width {
 					t.Errorf("row %d renders at width %d over a width of %d: %q", i, got, width, line)
 				}
@@ -40,8 +73,8 @@ func TestWrappedLines_ProseBreaks(t *testing.T) {
 
 func TestSpaceWrappedRows(t *testing.T) {
 	t.Run("it breaks inside a word only where the word fills the row", func(t *testing.T) {
-		forEachResumePartsCommand(t, func(t *testing.T, command string, width int) {
-			rows := spaceWrappedRows(sanitiseCommandText(command), width)
+		forEachWrap(t, func(t *testing.T, text string, width int) {
+			rows := spaceWrappedRows(text, width)
 			for i := 1; i < len(rows); i++ {
 				if rows[i].gap != "" || rows[i-1].text == "" || rows[i].text == "" {
 					continue
@@ -55,8 +88,7 @@ func TestSpaceWrappedRows(t *testing.T) {
 	})
 
 	t.Run("it reads the source back", func(t *testing.T) {
-		forEachResumePartsCommand(t, func(t *testing.T, command string, width int) {
-			text := sanitiseCommandText(command)
+		forEachWrap(t, func(t *testing.T, text string, width int) {
 			assertRowsReadSource(t, spaceWrappedLines(text, width), text, width)
 		})
 	})
@@ -149,5 +181,35 @@ func TestWrap_KeepsEveryBlankLine(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// assertRowsReadSource checks rows hold text whole and in order: its
+// whitespace at the breaks aside, and any grapheme too wide for a row.
+func assertRowsReadSource(t *testing.T, rows []string, text string, width int) {
+	t.Helper()
+	rest := text
+	for i, row := range rows {
+		rest = skipUnshowable(rest, width)
+		if !strings.HasPrefix(rest, row) {
+			t.Fatalf("row %d of %q reads %q at a width of %d, want the opening of %q", i, rows, row, width, rest)
+		}
+		rest = rest[len(row):]
+	}
+	if skipUnshowable(rest, width) != "" {
+		t.Errorf("the rows %q stop short of %q at a width of %d", rows, rest, width)
+	}
+}
+
+// skipUnshowable is text past its leading whitespace and the graphemes too
+// wide for any row.
+func skipUnshowable(text string, width int) string {
+	for {
+		text = strings.TrimLeftFunc(text, breaksWrap)
+		cluster, w := ansi.FirstGraphemeCluster(text, ansi.GraphemeWidth)
+		if cluster == "" || w <= width {
+			return text
+		}
+		text = text[len(cluster):]
 	}
 }

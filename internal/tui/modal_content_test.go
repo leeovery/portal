@@ -10,7 +10,11 @@ import (
 // fitted to its room, through placeModal.
 
 func renderKillModalContent(name string, fromInside bool, th theme.Theme, colourless bool) string {
-	return renderDestructiveConfirm(killModalSpec(name, fromInside), th, colourless)
+	return renderDestructiveConfirm(killModalSpec(Session{Name: name}, fromInside), th, colourless)
+}
+
+func renderDestructiveConfirm(spec destructiveConfirmSpec, th theme.Theme, colourless bool) string {
+	return renderJoinedPanel(destructiveConfirmLayout(spec, th, colourless).compartments, th.Border, th, colourless)
 }
 
 func renderDeleteModalContent(name, path string, th theme.Theme, colourless bool) string {

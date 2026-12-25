@@ -13,8 +13,8 @@ import (
 // hand-off written anywhere else carries that ordering by hand and is proved by
 // nothing — every test in the area fakes the exec, so omitting the marker fails
 // no test and shows no symptom.
-func TestExecSeamsAreCalledOnlyByTheHandOffHelpers(t *testing.T) {
-	handOffs := map[string]int{"resumeHandOff": 0, "execHandOff": 0}
+func TestExecSeamIsCalledOnlyByTheHandOffHelper(t *testing.T) {
+	handOffs := map[string]int{"execHandOff": 0}
 
 	for _, source := range sourceguardtest.ParsePackageSources(t, ".", false) {
 		sourceguardtest.ForEachFuncCall(source.File, func(funcName string, call *ast.CallExpr) bool {
@@ -23,7 +23,7 @@ func TestExecSeamsAreCalledOnlyByTheHandOffHelpers(t *testing.T) {
 			}
 			if _, permitted := handOffs[funcName]; !permitted {
 				pos := source.Position(call.Pos())
-				t.Errorf("%s:%d %s hands the process image over directly; route it through resumeHandOff or execHandOff, which emit the exec marker immediately before the exec",
+				t.Errorf("%s:%d %s hands the process image over directly; route it through execHandOff, which emits the exec marker immediately before the exec",
 					pos.Filename, pos.Line, funcName)
 				return true
 			}
@@ -40,5 +40,5 @@ func TestExecSeamsAreCalledOnlyByTheHandOffHelpers(t *testing.T) {
 }
 
 func isExecSeamCallee(name string) bool {
-	return strings.EqualFold(name, "execSelf") || strings.EqualFold(name, "execShell")
+	return strings.EqualFold(name, "execShell")
 }

@@ -81,7 +81,7 @@ func TestWorkDir(t *testing.T) {
 			want: "/srv/api/worktree",
 		},
 		{
-			name: "the resume panel's waiter under its sh is where the session works",
+			name: "a program under its sh is where the session works",
 			procs: []zmx.Process{
 				leading(pid, pid, "sh", "/srv/api"),
 				child(sh, pid, pid, "portal", "/srv/api/project"),

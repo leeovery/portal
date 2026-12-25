@@ -436,6 +436,9 @@ func TestLookupLive(t *testing.T) {
 			if idx.Entries()[0].Label != label {
 				t.Errorf("Label = %q, want the file's label untouched", idx.Entries()[0].Label)
 			}
+			if shown := held.ShownLabel(); shown != "" {
+				t.Errorf("ShownLabel = %q, want none of a session not live either", shown)
+			}
 		})
 	}
 }

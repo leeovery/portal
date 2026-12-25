@@ -11,7 +11,7 @@ import (
 )
 
 // mockKeptLookup keeps the names it holds, or fails every ask with err, and
-// records each name asked about.
+// records each name asked about alone.
 type mockKeptLookup struct {
 	kept  []string
 	err   error
@@ -22,6 +22,8 @@ func (m *mockKeptLookup) IsKept(name string) (bool, error) {
 	m.asked = append(m.asked, name)
 	return slices.Contains(m.kept, name), m.err
 }
+
+func (m *mockKeptLookup) KeptNames() ([]string, error) { return m.kept, m.err }
 
 // keptResolver is a resolver over the live sessions and the kept ones, with
 // an alias and a zoxide match for every name it is asked about, a directory
@@ -180,18 +182,46 @@ func TestResolveAll_KeptSavedSession(t *testing.T) {
 		"bare":   (*resolver.QueryResolver).ResolveBareAll,
 		"pinned": (*resolver.QueryResolver).ResolveSessionPinAll,
 	} {
-		t.Run("a "+name+" glob expands over live sessions alone", func(t *testing.T) {
-			kept := &mockKeptLookup{kept: []string{"web", "work"}}
+		t.Run("a "+name+" glob expands over live sessions, then kept ones", func(t *testing.T) {
+			got, _ := resolve(keptResolver([]string{"api", "wiki"}, &mockKeptLookup{kept: []string{"notes", "web", "work"}}), "w*")
 
-			got, _ := resolve(keptResolver([]string{"wiki"}, kept), "w*")
+			if len(got) != 3 {
+				t.Fatalf("%s glob = %#v, want wiki, web and work", name, got)
+			}
+			assertSessionGlob(t, got[0], "wiki")
+			assertKept(t, got[1], nil, "web")
+			assertKept(t, got[2], nil, "work")
+		})
+
+		t.Run("a "+name+" glob matching one kept session alone is that one", func(t *testing.T) {
+			got, _ := resolve(keptResolver([]string{"api"}, &mockKeptLookup{kept: []string{"notes", "work"}}), "w*")
+
+			if len(got) != 1 {
+				t.Fatalf("%s glob = %#v, want the kept session alone", name, got)
+			}
+			assertKept(t, got[0], nil, "work")
+		})
+
+		// One brought back as the names are read is kept in the first read and
+		// live in the second.
+		t.Run("a "+name+" glob counts a session both live and kept once, as live", func(t *testing.T) {
+			got, _ := resolve(keptResolver([]string{"wiki", "work"}, &mockKeptLookup{kept: []string{"web", "work"}}), "w*")
+
+			if len(got) != 3 {
+				t.Fatalf("%s glob = %#v, want wiki, work and web, each once", name, got)
+			}
+			assertSessionGlob(t, got[0], "wiki")
+			assertSessionGlob(t, got[1], "work")
+			assertKept(t, got[2], nil, "web")
+		})
+
+		t.Run("a "+name+" glob over kept sessions that can't be read expands over the live ones", func(t *testing.T) {
+			got, _ := resolve(keptResolver([]string{"wiki"}, &mockKeptLookup{kept: []string{"web"}, err: errors.New("sessions.json unreadable")}), "w*")
 
 			if len(got) != 1 {
 				t.Fatalf("%s glob = %#v, want the live session alone", name, got)
 			}
 			assertSessionGlob(t, got[0], "wiki")
-			if !slices.Equal(kept.asked, []string{"w*"}) {
-				t.Errorf("asked about %q, want the target alone asked about, never a name it might match", kept.asked)
-			}
 		})
 
 		// Create accepts ?, [ and a * anywhere but the end.
@@ -215,8 +245,11 @@ func TestResolveAll_KeptSavedSession(t *testing.T) {
 			}
 		})
 
-		t.Run("a "+name+" glob matching only kept names misses", func(t *testing.T) {
-			got, _ := resolve(keptResolver(nil, &mockKeptLookup{kept: []string{"web", "work"}}), "w*")
+		t.Run("a "+name+" glob over live sessions that can't be listed misses, never the kept ones alone", func(t *testing.T) {
+			qr := resolver.NewQueryResolver(&mockSessionLister{err: errors.New("list: refused")}, &mockAliasLookup{}, &mockZoxideQuerier{}, &mockDirValidator{}).
+				WithKept(&mockKeptLookup{kept: []string{"web", "work"}})
+
+			got, _ := resolve(qr, "w*")
 
 			if len(got) != 1 {
 				t.Fatalf("%s glob = %#v, want one miss", name, got)
@@ -225,6 +258,47 @@ func TestResolveAll_KeptSavedSession(t *testing.T) {
 				t.Errorf("%s glob = %#v, want a miss on w*", name, got[0])
 			}
 		})
+
+		t.Run("a "+name+" glob matching no session, live or kept, misses", func(t *testing.T) {
+			got, _ := resolve(keptResolver([]string{"api"}, &mockKeptLookup{kept: []string{"notes"}}), "w*")
+
+			if len(got) != 1 {
+				t.Fatalf("%s glob = %#v, want one miss", name, got)
+			}
+			if miss, ok := got[0].(*resolver.MissResult); !ok || miss.Target != "w*" {
+				t.Errorf("%s glob = %#v, want a miss on w*", name, got[0])
+			}
+		})
+	}
+}
+
+// wakingSession is a kept session named work that another terminal brings back
+// once its names have been read as many times as asleepFor counts.
+type wakingSession struct{ asleepFor int }
+
+func (w *wakingSession) read(live bool) []string {
+	awake := w.asleepFor <= 0
+	w.asleepFor--
+	if awake == live {
+		return []string{"work"}
+	}
+	return nil
+}
+
+func (w *wakingSession) ListSessionNames() ([]string, error) { return w.read(true), nil }
+func (w *wakingSession) KeptNames() ([]string, error)        { return w.read(false), nil }
+func (w *wakingSession) IsKept(string) (bool, error)         { return false, nil }
+
+func TestGlobFindsASessionBroughtBackAsItExpands(t *testing.T) {
+	for reads := range 4 {
+		w := &wakingSession{asleepFor: reads}
+		qr := resolver.NewQueryResolver(w, &mockAliasLookup{}, &mockZoxideQuerier{}, &mockDirValidator{}).WithKept(w)
+
+		got, _ := qr.ResolveBareAll("w*")
+
+		if _, missed := got[0].(*resolver.MissResult); missed || len(got) != 1 {
+			t.Errorf("brought back after %d reads, the glob = %#v, want the session, once", reads, got)
+		}
 	}
 }
 

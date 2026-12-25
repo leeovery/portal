@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -22,8 +21,7 @@ var killCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		ctx := bootstrap.WithProgressEmitter(cmd.Context(), waitNotice(cmd.ErrOrStderr()))
-		err = killSession(ctx, b, args[0], "cli")
+		err = killSession(noticingWaits(cmd), b, args[0], "cli")
 		if _, ok := errors.AsType[discardedError](err); ok {
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), discardedCopy+"\n", args[0])
 			return nil
@@ -37,9 +35,8 @@ var killCmd = &cobra.Command{
 const discardedCopy = "Discarded %s, which wasn't running: Portal won't bring it back."
 
 // discardedError is killSession's answer for a session not running whose
-// saved entry it removed. portal kill counts that a kill, a saved session
-// discarded; the picker, which lists only live sessions, reports the session
-// gone, as gone carries it.
+// saved entry it removed: a kill, which portal kill words as a session
+// discarded.
 type discardedError struct{ gone error }
 
 func (e discardedError) Error() string { return e.gone.Error() }
@@ -178,15 +175,19 @@ func sessionGoneError(name string, err error) (error, bool) {
 	return nil, false
 }
 
-// pickerKiller kills from the picker as portal kill does, but for a session
-// gone by the kill, which it reports gone: the picker lists live sessions.
+// pickerKiller kills from the picker as portal kill does, one asleep, or that
+// ended since it was listed, discarded without a word: its row goes.
 type pickerKiller struct {
 	ctx context.Context
 	b   backend.Backend
 }
 
 func (k pickerKiller) KillSession(name string) error {
-	return killSession(k.ctx, k.b, name, "tui")
+	err := killSession(k.ctx, k.b, name, "tui")
+	if _, ok := errors.AsType[discardedError](err); ok {
+		return nil
+	}
+	return err
 }
 
 // askedKiller kills on y at the prompt the kill key asked for, counting the

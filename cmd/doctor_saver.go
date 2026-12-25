@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -245,65 +244,30 @@ func daemonVersionResult(name string, pid int, dir, version string) checkResult 
 	return checkResult{name: name, status: checkPass, detail: running}
 }
 
-// checkPendingResumes counts the live sessions waiting on their resume
-// panel. It states, never judges.
-func checkPendingResumes(dir string, dirErr error, sessions []backend.Session, listErr error) checkResult {
-	const name = "pending resumes"
+// checkAsleep counts the asleep sessions in the state directory dir, by
+// restore's own rule, as the next bootstrap judges them when the saver read
+// finds none running. A saver it couldn't read counts as running, so those
+// counted are asleep either way. sameState is false when the sessions listed
+// aren't those the state directory saves, and b nil when the zmx dir can't be
+// bound. It states, never judges.
+func checkAsleep(ctx context.Context, dir string, dirErr error, sessions []backend.Session, listErr error, sameState bool, b restore.Names, saverRead saverPresence) checkResult {
+	const name = "asleep sessions"
+	standDown := func(why string) checkResult { return checkResult{name: name, status: checkNotEvaluable, detail: why} }
 	switch {
 	case dirErr != nil:
-		return checkResult{name: name, status: checkNotEvaluable, detail: stateDirStandDownPhrase}
+		return standDown(stateDirStandDownPhrase)
+	case b == nil:
+		return standDown(zmxDirStandDownPhrase)
 	case listErr != nil:
-		return checkResult{name: name, status: checkNotEvaluable, detail: listStandDownPhrase}
-	}
-	waiting, err := waitingSessions(dir, sessions)
-	if err != nil {
-		return checkResult{name: name, status: checkNotEvaluable, detail: "could not read the resume-pending flags"}
-	}
-	return checkResult{name: name, status: checkInfo, detail: pluralCount(waiting, "session waiting to resume", "sessions waiting to resume")}
-}
-
-// keptSessionsDetail names the saved sessions no session holds that the next
-// restore brings back, and how to bring one back now.
-const keptSessionsDetail = "%s — saved but not running, back at the next restore; x <name> brings one back now"
-
-// checkKeptSessions names the kept sessions in the state directory dir,
-// judged by restore's own rule, as the next bootstrap judges them when the
-// saver read finds none running. A saver it couldn't read counts as running,
-// so the sessions named are those kept either way. It states, never judges,
-// and is absent when there are none, and when the sessions, sessions.json or
-// the backend can't be read, which their own checks report.
-func checkKeptSessions(ctx context.Context, dir string, sessions []backend.Session, listErr error, b restore.Names, saverRead saverPresence) []checkResult {
-	if listErr != nil || b == nil {
-		return nil
+		return standDown(listStandDownPhrase)
+	case !sameState:
+		return standDown(otherStateStandDownPhrase)
 	}
 	idx, err := sessionindex.Read(dir)
 	if err != nil {
-		return nil
+		return standDown(indexStandDownPhrase)
 	}
 	keeping := restore.Keeping{Rule: silentClaimRule(dir, b.ValidateName), Names: b, NoSaver: saverRead.absent()}
-	kept := restore.Kept(ctx, idx.Entries(), sessions, keeping)
-	if len(kept) == 0 {
-		return nil
-	}
-	names := make([]string, len(kept))
-	for i, e := range kept {
-		names[i] = e.Name
-	}
-	return []checkResult{{name: "kept sessions", status: checkInfo, detail: fmt.Sprintf(keptSessionsDetail, strings.Join(names, ", "))}}
-}
-
-// waitingSessions counts the sessions listed in sessions whose resume panel
-// waits, as the state directory dir's flags say.
-func waitingSessions(dir string, sessions []backend.Session) (int, error) {
-	pending, err := pendingResumeFlags{dir: dir}.ListPendingResumeSessions()
-	if err != nil {
-		return 0, err
-	}
-	waiting := 0
-	for _, s := range sessions {
-		if _, ok := pending[s.Name]; ok {
-			waiting++
-		}
-	}
-	return waiting, nil
+	asleep := restore.Kept(ctx, idx.Entries(), sessions, keeping)
+	return checkResult{name: name, status: checkInfo, detail: pluralCount(len(asleep), "session asleep", "sessions asleep")}
 }

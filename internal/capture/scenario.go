@@ -23,14 +23,14 @@ type Scenario struct {
 	Name string
 	// Size is the terminal it's made for.
 	Size Size
-	// world is the fixture it plays over: its sessions, their pending set, the
-	// projects and the mode the picker opens in.
+	// world is the fixture it plays over: its sessions, the projects and the
+	// mode the picker opens in.
 	world func() *Fixture
 	// boot is the bootstrap streamed to the loading page, ending in its
 	// complete; none opens the picker straight on its sessions.
 	boot []bootCue
-	// restoredAt is when the restore lands: the world's sessions and pending
-	// set are listed from then on, and none before.
+	// restoredAt is when the restore lands: the world's sessions are listed
+	// from then on, and none before.
 	restoredAt time.Duration
 	// histories are the sessions' scrollback, by name, as the preview reads it.
 	histories map[string]string
@@ -92,9 +92,6 @@ func ScenarioNamed(name string) (Scenario, error) {
 func (s Scenario) deps(fx *Fixture, elapsed func() time.Duration) tui.Deps {
 	deps := fx.Deps(s.theme)
 	deps.Lister = timedLister{elapsed: elapsed, restoredAt: s.restoredAt, sessions: fx.Lister.sessions}
-	if deps.PendingReader != nil {
-		deps.PendingReader = timedPendingReader{elapsed: elapsed, restoredAt: s.restoredAt, sessions: fx.pendingSessions}
-	}
 	deps.History = fakeHistory{content: fx.history, histories: s.histories}
 	if len(s.boot) > 0 {
 		deps.ProgressReceiver = (&bootReceiver{elapsed: elapsed, cues: slices.Clone(s.boot)}).receive

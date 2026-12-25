@@ -75,8 +75,6 @@ type scrollback struct {
 
 type creation struct {
 	asked time.Time
-	// flagged is that the last listing to show it answering found it flagged.
-	flagged bool
 	// transcript and screen are what the index last named each of its files
 	// with, none once the file is written again until the index names it: a
 	// write the index didn't name is made again.
@@ -229,20 +227,13 @@ type taken struct {
 // restoring the session, and writing only a history that differs from the one
 // the index last named. It reports false for a session whose creation names no
 // file. It only reads what the saver remembers, so a flush's asks run at once.
-//
-// A session whose flag has come down since the last listing waits for the next:
-// answering the resume panel lowers it straight after writing the sequence that
-// leaves the panel's screen, so a history asked for now could still be the
-// panel.
 func (sb *scrollback) take(ctx context.Context, live backend.Session, at time.Time, ask func(creation) bool) (taken, bool) {
 	own, err := filesOf(live)
 	if err != nil {
 		return taken{}, false
 	}
 	t := taken{creation: own.transcript, memo: sb.creations[own.transcript]}
-	wasFlagged := t.memo.flagged
-	t.memo.flagged = state.Flagged(sb.dir, live.Name)
-	if ctx.Err() != nil || wasFlagged || t.memo.flagged || !ask(t.memo) {
+	if ctx.Err() != nil || state.Hydrating.Raised(sb.dir, live.Name) || !ask(t.memo) {
 		return t, true
 	}
 	t.memo.asked = at
@@ -419,7 +410,7 @@ func (sb *scrollback) clearScreens(idx *sessionindex.Index, captures []capture) 
 // saw it, still records its creation, with Portal still not restoring it.
 func (sb *scrollback) current(idx *sessionindex.Index, live backend.Session) bool {
 	e, ok := idx.Lookup(live.Name)
-	return ok && e.SameCreation(live.Created, live.PID) && !state.Flagged(sb.dir, live.Name)
+	return ok && e.SameCreation(live.Created, live.PID) && !state.Hydrating.Raised(sb.dir, live.Name)
 }
 
 // saved remembers what the index now names each named capture's file with, so
@@ -475,13 +466,13 @@ func (sb *scrollback) discard(n naming, captures []capture) int {
 }
 
 // stale reports whether a capture of session that no entry of n names never
-// will be: the session is flagged, so it may show the resume panel; or the
-// entry there was as the captures began has since gone, or records another
-// creation, as a kill or a mint leaves it. With no entry there to go, the index
-// had lost it, or the session is one the poll couldn't confirm in time, and the
-// next poll names the file.
+// will be: Portal is restoring the session, so it may show a replay cut short;
+// or the entry there was as the captures began has since gone, or records
+// another creation, as a kill or a mint leaves it. With no entry there to go,
+// the index had lost it, or the session is one the poll couldn't confirm in
+// time, and the next poll names the file.
 func (sb *scrollback) stale(n naming, session string) bool {
-	if state.Flagged(sb.dir, session) {
+	if state.Hydrating.Raised(sb.dir, session) {
 		return true
 	}
 	began, held := n.began[session]

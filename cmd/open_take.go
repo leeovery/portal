@@ -178,9 +178,9 @@ func (c attachConnector) awaitLead(ctx context.Context, name string, leads func(
 // another terminal has it: where it went when a take recorded since the
 // attach began says so, and otherwise only while another terminal holds the
 // session. Any other drop exits to the shell, as one with the session gone,
-// which ended the attach itself, does: a detach typed in the session, or
-// one the resume panel made, leaves no terminal on it. Each drop's judgement
-// is logged, so a landing that surprises can be told.
+// which ended the attach itself, does: a detach typed in the session leaves
+// no terminal on it. Each drop's judgement is logged, so a landing that
+// surprises can be told.
 func (c attachConnector) takenAway(name string, out runner.Outcome, began time.Time) runner.Outcome {
 	if !out.Dropped {
 		return out

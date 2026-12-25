@@ -561,7 +561,7 @@ func TestNoticeBand_OverPackedMessageCostsAnotherRow(t *testing.T) {
 		for _, row := range rows {
 			bodies = append(bodies, bandRowBody(row))
 		}
-		if got, want := spacelessText(strings.Join(bodies, "")), spacelessText(bandBundleMessage); got != want {
+		if got, want := strings.ReplaceAll(strings.Join(bodies, ""), " ", ""), strings.ReplaceAll(bandBundleMessage, " ", ""); got != want {
 			t.Errorf("the band reads %q, want the whole message %q", got, want)
 		}
 	})

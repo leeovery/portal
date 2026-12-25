@@ -34,7 +34,7 @@ const keptExe = "/opt/portal/bin/portal"
 // no live session holds its name.
 var savedBeforeBoot = time.Date(2000, 1, 1, 9, 0, 0, 0, time.UTC)
 
-// fakeKept keeps the names it holds, recording each asked about.
+// fakeKept keeps the names it holds, recording each asked about alone.
 type fakeKept struct {
 	names []string
 	asked []string
@@ -44,6 +44,8 @@ func (k *fakeKept) IsKept(name string) (bool, error) {
 	k.asked = append(k.asked, name)
 	return slices.Contains(k.names, name), nil
 }
+
+func (k *fakeKept) KeptNames() ([]string, error) { return k.names, nil }
 
 // keptOpen records what an open over seams did: the sessions it brought back,
 // attached and minted.
@@ -69,7 +71,7 @@ func stageKeptOpen(t *testing.T, live, kept []string, aliases map[string]string,
 		Zoxide:        &testZoxideQuerier{err: resolver.ErrNoMatch},
 		DirValidator:  &testDirValidator{existing: existing},
 	})
-	withFuncSeam(t, &bringBackFunc, func(_ *cobra.Command, name string) (restore.Brought, error) {
+	withFuncSeam(t, &bringBackFunc, func(_ context.Context, name string) (restore.Brought, error) {
 		o.brought = append(o.brought, name)
 		return bring(name)
 	})
@@ -126,7 +128,7 @@ func TestOpen_KeptSession(t *testing.T) {
 
 			err := runOpen(target...)
 
-			if want := "Portal couldn't restore work — kept for the next restore: zmx attach: refused"; err == nil || err.Error() != want || !errors.Is(err, cause) {
+			if want := "Couldn't bring back work: zmx attach: refused. It's still asleep."; err == nil || err.Error() != want || !errors.Is(err, cause) {
 				t.Errorf("open = %v, want %q carrying the cause", err, want)
 			}
 			if len(o.attached) > 0 {
@@ -149,7 +151,7 @@ func TestOpen_KeptSession(t *testing.T) {
 	}
 
 	// Create accepts ?, [ and a * anywhere but the end, so a kept name can
-	// read as a glob, which expands over live sessions alone.
+	// read as a glob.
 	for form, target := range map[string][]string{"bare": {"a?b"}, "pinned": {"-s", "a?b"}} {
 		t.Run(form+": a kept name with glob characters is brought back, not expanded", func(t *testing.T) {
 			o := stageKeptOpen(t, []string{"axb"}, []string{"a?b"}, nil, answer(restore.BroughtBack, nil))
@@ -225,6 +227,15 @@ func TestOpen_KeptSession(t *testing.T) {
 		}
 		if len(o.brought) > 0 || !slices.Equal(o.attached, []string{"work"}) {
 			t.Errorf("brought %q, attached %q; want work attached as it is", o.brought, o.attached)
+		}
+	})
+
+	t.Run("a failure names a session with a label by its label", func(t *testing.T) {
+		stageKeptOpen(t, nil, []string{"work"}, nil, answer(0, errors.New("refused")))
+		saveIndex(t, isolateStateDir(t), sessionindex.Entry{Name: "work", Label: "Quarterly figures", CreatedAt: savedBeforeBoot})
+
+		if err := runOpen("work"); err == nil || err.Error() != "Couldn't bring back Quarterly figures: refused. It's still asleep." {
+			t.Errorf("open = %v, want the session named by its label", err)
 		}
 	})
 
@@ -359,6 +370,71 @@ func TestOpenBurst_KeptSession(t *testing.T) {
 	})
 }
 
+// A glob matches asleep sessions as it does running ones.
+func TestOpen_GlobMatchesKeptSessions(t *testing.T) {
+	for form, target := range map[string][]string{"bare": {"api-*"}, "pinned": {"-s", "api-*"}} {
+		burst := func(t *testing.T) *[]spawn.Surface {
+			t.Helper()
+			withFuncSeam(t, &openRawArgs, func() []string { return append([]string{"portal", "open"}, target...) })
+			var surfaces []spawn.Surface
+			withFuncSeam(t, &runOpenBurstFunc, func(_ *cobra.Command, s []spawn.Surface, _ []resolver.QueryResult, _ []string) error {
+				surfaces = s
+				return nil
+			})
+			return &surfaces
+		}
+
+		t.Run(form+": running and kept ones alike, each a window of its own", func(t *testing.T) {
+			o := stageKeptOpen(t, []string{"api-1", "web", "api-2"}, []string{"api-3", "notes"}, nil, answer(restore.BroughtBack, nil))
+			surfaces := burst(t)
+
+			if err := runOpen(target...); err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			want := []spawn.Surface{{Kind: spawn.SurfaceAttach, Value: "api-1"}, {Kind: spawn.SurfaceAttach, Value: "api-2"}, {Kind: spawn.SurfaceAttach, Value: "api-3"}}
+			if !slices.Equal(*surfaces, want) {
+				t.Errorf("surfaces = %+v, want %+v", *surfaces, want)
+			}
+			if len(o.brought) > 0 {
+				t.Errorf("brought %q back during pre-flight, want each left to its window", o.brought)
+			}
+		})
+
+		t.Run(form+": the one match, asleep, is brought back in this window", func(t *testing.T) {
+			o := stageKeptOpen(t, []string{"web"}, []string{"api-3", "notes"}, nil, answer(restore.BroughtBack, nil))
+			surfaces := burst(t)
+
+			if err := runOpen(target...); err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			if !slices.Equal(o.brought, []string{"api-3"}) || !slices.Equal(o.attached, []string{"api-3"}) || len(*surfaces) > 0 {
+				t.Errorf("brought %q, attached %q, windows %+v; want api-3 brought back and attached here", o.brought, o.attached, *surfaces)
+			}
+		})
+
+		t.Run(form+": one both listed and kept is one session, attached as it runs", func(t *testing.T) {
+			o := stageKeptOpen(t, []string{"api-3"}, []string{"api-3"}, nil, answer(restore.BroughtBack, nil))
+			surfaces := burst(t)
+
+			if err := runOpen(target...); err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			if !slices.Equal(o.attached, []string{"api-3"}) || len(o.brought) > 0 || len(*surfaces) > 0 {
+				t.Errorf("attached %q, brought %q, windows %+v; want api-3 attached once, here", o.attached, o.brought, *surfaces)
+			}
+		})
+
+		t.Run(form+": the one match kept no longer misses as the glob", func(t *testing.T) {
+			stageKeptOpen(t, nil, []string{"api-3"}, nil, answer(restore.NoLongerKept, nil))
+			burst(t)
+
+			if err := runOpen(target...); err == nil || err.Error() != "nothing resolved for 'api-*' — try -f api-*" {
+				t.Errorf("open = %v, want the glob's miss", err)
+			}
+		})
+	}
+}
+
 // A live session's name can hold glob characters, as a kept one's can: a target
 // that is exactly such a name is that session, whatever else it matches.
 func TestOpen_LiveNameWithGlobCharacters(t *testing.T) {
@@ -440,6 +516,22 @@ func TestKeptSessions(t *testing.T) {
 			if got, err := (keptSessions{ctx: t.Context()}).IsKept(name); got != want || err != nil {
 				t.Errorf("IsKept(%s) = %v, %v; want %v", name, got, err, want)
 			}
+		}
+		if got, err := (keptSessions{ctx: t.Context()}).KeptNames(); !slices.Equal(got, []string{"saved", "owed"}) || err != nil {
+			t.Errorf("KeptNames = %q, %v; want those each asked about alone is kept", got, err)
+		}
+	})
+
+	t.Run("with nothing saved the names cost no listing", func(t *testing.T) {
+		isolateStateDir(t)
+		fake := backendtest.New()
+		withBackendDeps(t, BackendDeps{Backend: fake})
+
+		if got, err := (keptSessions{ctx: t.Context()}).KeptNames(); len(got) != 0 || err != nil {
+			t.Errorf("KeptNames = %q, %v; want none", got, err)
+		}
+		if calls := fake.Calls(); len(calls) != 0 {
+			t.Errorf("backend calls = %+v, want none", calls)
 		}
 	})
 
@@ -631,7 +723,7 @@ func TestBringBack_UnderTheLock(t *testing.T) {
 		}
 
 		creates := w.fake.CallsTo(backendtest.OpCreate)
-		if want := []string{keptExe, "state", "hydrate", "--session", "work"}; len(creates) != 1 || !slices.Equal(creates[0].Command, want) || creates[0].Dir != w.saved.Dir {
+		if want := []string{keptExe, "state", "hydrate", "--session", "work", "--await-terminal"}; len(creates) != 1 || !slices.Equal(creates[0].Command, want) || creates[0].Dir != w.saved.Dir {
 			t.Fatalf("Create calls = %+v, want one running %q in %s", creates, want, w.saved.Dir)
 		}
 		if got := w.rec.onlyRun(t).Session; got != "work" {
@@ -688,7 +780,7 @@ func TestBringBack_UnderTheLock(t *testing.T) {
 
 		err := runOpen("work")
 
-		if want := "Portal couldn't restore work — kept for the next restore: "; err == nil || !strings.HasPrefix(err.Error(), want) || strings.Contains(err.Error(), "\n") {
+		if want := "Couldn't bring back work label: "; err == nil || !strings.HasPrefix(err.Error(), want) || strings.Contains(err.Error(), "\n") {
 			t.Errorf("open = %v, want one line starting %q", err, want)
 		}
 		w.rec.assertNone(t)

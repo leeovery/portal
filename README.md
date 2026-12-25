@@ -15,13 +15,13 @@ Fast, fuzzy session management from a bare shell, with project memory,
 
 <br>
 
-<img src="art/portal-cold.webp" alt="Portal's first launch after a reboot: the loading page restores twelve sessions, the picker lands on them, and a restored session's scrollback is previewed" width="840">
+<img src="art/portal-cold.webp" alt="Portal's first launch after a reboot: the loading page brings back twelve sessions, the picker lands on them, and one's scrollback is previewed" width="840">
 
 </div>
 
 ---
 
-Portal runs at a bare shell and gives you an interactive TUI for picking, creating, and managing [zmx](https://github.com/neurosnap/zmx) sessions. It remembers your projects, resolves paths via aliases and zoxide, auto-detects git roots, and restores your saved sessions after a reboot.
+Portal runs at a bare shell and gives you an interactive TUI for picking, creating, and managing [zmx](https://github.com/neurosnap/zmx) sessions. It remembers your projects, resolves paths via aliases and zoxide, auto-detects git roots, and keeps your sessions through a reboot.
 
 After [shell setup](#shell-integration) you drive it through two functions: **`x`** (the picker and opener) and **`xctl`** (subcommands like `list`, `kill`, `alias`). Both names are configurable with `--cmd`.
 
@@ -31,9 +31,9 @@ zmx keeps sessions alive; getting back into the right one is the chore. Finding 
 
 Portal folds that into two shell functions and a picker:
 
-- **One verb to get anywhere.** Open a project by path, alias or zoxide (`x work`), attach a session by name or glob (`x api`, `x 'api-*'`), or search your live sessions by name or directory (`x /api`). New sessions start at the git root, and Portal remembers your projects.
-- **Reboot-safe sessions.** After a reboot Portal brings your sessions back, each in its last working directory with its ANSI scrollback.
-- **Commands come back when you ask.** A session with a resume hook comes back holding a panel showing its command, which runs when you answer it, so a reboot doesn't start every dev server you ever left open.
+- **One verb to get anywhere.** Open a project by path, alias or zoxide (`x work`), attach a session by name or glob (`x api`, `x 'api-*'`), or search your sessions by name or directory (`x /api`). New sessions start at the git root, and Portal remembers your projects.
+- **Reboot-safe sessions.** After a reboot your sessions are all still in the list, asleep. Open one and it comes back in its last working directory, with its ANSI scrollback.
+- **Commands come back when you ask.** A session with a resume hook runs its command again as you open it, so a reboot doesn't start every dev server you ever left open. One you want back at once can be marked eager.
 - **A keyboard-driven picker.** It paints its own canvas, with a `?` keymap on every page. Six themes ship, matched to your terminal's background unless you pin one; drop-in `.theme` files restyle every screen, and `NO_COLOR` is honoured.
 - **Grouping and tags.** One key flips the list between flat, by project and by tag. Tags live on directories, so every session opened there inherits them.
 - **Scrollback preview.** `Space` peeks at any session's screen and scrollback, kept live while it's open, without attaching.
@@ -54,7 +54,7 @@ The full tour: grouping, fuzzy filter, scrollback preview, projects. Stills belo
 | <a href="docs/how-it-works.md#bootstrap-and-restoration"><img src="art/loading.webp" alt="Honest loading screen" width="430"></a><br>**Concurrent cold-boot loading** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Per-page `?` keymap** |
 | <a href="docs/picker.md#projects"><img src="art/projects.webp" alt="Projects page" width="430"></a><br>**Projects** | <a href="docs/picker.md#projects"><img src="art/edit-project.webp" alt="Edit project modal" width="430"></a><br>**Edit project: name, aliases, tags** |
 | <a href="docs/picker.md#filtering"><img src="art/filtering.webp" alt="Live filter" width="430"></a><br>**Live fuzzy filter** | <a href="docs/picker.md#killing-a-session"><img src="art/kill-confirm.webp" alt="Kill confirmation modal" width="430"></a><br>**Destructive confirm** |
-| <a href="docs/resume.md#the-resume-panel"><img src="art/resume-panel.webp" alt="Resume panel on a restored session" width="430"></a><br>**Resume panel after a reboot** | <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** |
+| <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | |
 
 <div align="center">
 <img src="art/themes.webp" alt="The theme picker previewing each built-in theme over the sessions" width="840">
@@ -88,7 +88,7 @@ eval "$(portal init zsh)"              # in ~/.zshrc — defines x and xctl (bas
 x                                      # the picker: ↑/↓ move, / filter, Space preview, Enter attach
 x ~/Code/api                           # new session at the repo's git root
 x ~/Code/api -e "make dev"             # ...with a command running in it
-x /api                                 # later: search live sessions by name or directory
+x /api                                 # later: search your sessions by name or directory
 xctl alias set work ~/Code/work        # alias a path...
 x work                                 # ...then open it by name
 xctl hook set --on-resume "make dev"   # in a session: bring its command back after a reboot
@@ -135,7 +135,7 @@ The examples use the default `x` / `xctl` names; with `--cmd p`, use `p` and `pc
 | Command | What it does |
 |---|---|
 | [`x`](docs/commands.md#x-open) | Opens the picker, or opens a session, a path, an alias or a zoxide match; several at once open several windows |
-| [`xctl list`](docs/commands.md#xctl-list) | Lists running sessions |
+| [`xctl list`](docs/commands.md#xctl-list) | Lists your sessions, running and asleep |
 | [`xctl kill`](docs/commands.md#xctl-kill) | Kills a session for good |
 | [`xctl rename`](docs/commands.md#xctl-rename) | Sets the current session's label |
 | [`xctl current`](docs/commands.md#xctl-current) | Prints the current session's label |
@@ -153,7 +153,7 @@ Every command and flag is in [Commands](docs/commands.md).
 
 - [The picker](docs/picker.md): its keys, filtering, the Projects page, grouping and tags, the scrollback preview, and multi-select
 - [Sessions](docs/sessions.md): opening a session, the search form, aliases and zoxide, keys in a session, and one terminal at a time
-- [Resume hooks](docs/resume.md): bringing commands back after a reboot, and the resume panel
+- [Resume hooks](docs/resume.md): bringing commands back after a reboot
 - [How it works](docs/how-it-works.md): zmx and its directory, the saver, and restoration after a reboot
 - [Commands](docs/commands.md): every command and flag
 - [Configuration](docs/configuration.md): the config files and their paths, `prefs.json`, the attach keys, logging and privacy

@@ -35,21 +35,25 @@ type openReadMsg struct {
 }
 
 // openSession picks the session name to attach once the picker ends. Every
-// open of a listed session comes through here. One the listing found not
-// answering is read again first, since the listing may be long out of date:
-// a picker opened by a take lists its sessions as the taking terminal's take
-// detaches every client of the session, its probe among them. With no reader
-// to ask, it is refused on the listing's word.
+// open of a listed session comes through here. One that is asleep is brought
+// back first. One the listing found not answering is read again first, since
+// the listing may be long out of date: a picker opened by a take lists its
+// sessions as the taking terminal's take detaches every client of the session,
+// its probe among them. With no reader to ask, it is refused on the listing's
+// word.
 func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
-	if m.answering(name) {
+	if m.opensAtOnce(name) {
 		m.selected = name
 		return m, tea.Quit
+	}
+	if row := m.rowOf(name); m.asleep(row) {
+		return m.bringBack(row)
 	}
 	if m.sessionReader == nil {
 		return m.refuseNotAnswering(name)
 	}
-	m.openReadGen++
-	reader, gen := m.sessionReader, m.openReadGen
+	m.openGen++
+	reader, gen := m.sessionReader, m.openGen
 	return m, func() tea.Msg {
 		s, found, err := reader.ReadSession(name)
 		return openReadMsg{gen: gen, name: name, session: s, found: found, err: err}
@@ -63,7 +67,7 @@ func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
 // session has since ended is, which the attach reports. One that still gives
 // no answer is refused, its row as the listing left it.
 func (m Model) landOpenRead(msg openReadMsg) (tea.Model, tea.Cmd) {
-	if msg.gen != m.openReadGen || m.activePage != PageSessions || m.modal != modalNone {
+	if !m.awaitsOpen(msg.gen) {
 		return m, nil
 	}
 	switch {
@@ -81,11 +85,18 @@ func (m Model) refuseNotAnswering(name string) (tea.Model, tea.Cmd) {
 	return m.flashError(fmt.Errorf("session %s is not answering; nothing was opened", name))
 }
 
-// answering reports whether the listed session name answered its listing; one
-// not listed is taken as answering, there being nothing to say otherwise.
-func (m Model) answering(name string) bool {
-	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == name })
-	return i < 0 || !m.sessions[i].NotAnswering
+// awaitsOpen reports whether the open numbered gen is still the user's: the
+// last one asked for, with the picker still on its list and nothing over it.
+func (m Model) awaitsOpen(gen uint64) bool {
+	return gen == m.openGen && m.activePage == PageSessions && m.modal == modalNone
+}
+
+// opensAtOnce reports whether the session name can be attached as it was
+// listed: running, and answering. One not listed is taken as both, there being
+// nothing to say otherwise.
+func (m Model) opensAtOnce(name string) bool {
+	row := m.rowOf(name)
+	return !row.NotAnswering && !m.asleep(row)
 }
 
 // takeInRead puts a fresh read of one session into its row, so the row shows

@@ -95,6 +95,9 @@ func TestMintFailure(t *testing.T) {
 		var model tea.Model = tui.Build(deps)
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 		for step := 1; step <= 6; step++ {
+			if step == 5 {
+				model, _ = model.Update(tui.BootstrapProgressMsg{Index: step, RestoreN: 1, RestoreM: 1})
+			}
 			model, _ = model.Update(tui.BootstrapProgressMsg{Index: step})
 		}
 		model, _ = model.Update(tui.LoadingMinElapsedMsg{})

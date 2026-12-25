@@ -59,7 +59,7 @@ func TestBuildTUIModel_PickerLanding(t *testing.T) {
 	t.Run("it hands the picker the deferred decision closure on the cold route", func(t *testing.T) {
 		landing := pickerLanding{search: &tui.SearchForm{
 			Term:   "port",
-			Decide: func() (string, error) { return "portal-a1b2", nil },
+			Decide: func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil },
 		}}
 
 		deps := testPickerDeps()

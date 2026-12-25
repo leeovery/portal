@@ -16,7 +16,10 @@ import (
 type Deps struct {
 	Lister SessionLister
 
-	Killer   SessionKiller
+	Killer SessionKiller
+	// Restorer brings an asleep session back as it is opened. Nil opens one as
+	// a running session is.
+	Restorer SessionRestorer
 	Labeller SessionLabeller
 	Creator  SessionCreator
 	// CreateFatal is the fatal a mint's failure is, nil for one that is none
@@ -27,7 +30,7 @@ type Deps struct {
 	ProjectEditor ProjectEditor
 	AliasEditor   AliasEditor
 	History       HistoryReader
-	// Transcripts reads what was saved for a waiting session, which its preview
+	// Transcripts reads what was saved for an asleep session, which its preview
 	// shows. Nil leaves it nothing to preview.
 	Transcripts TranscriptReader
 	// PreviewRefresh is how long an open preview shows a body before it reads
@@ -39,17 +42,12 @@ type Deps struct {
 	// DirKey reduces a directory to the key sessions are matched to projects
 	// by. Nil takes project.CanonicalDirKey, which resolves symlinks on disk; a
 	// capture pins one that reads nothing.
-	DirKey        func(string) string
-	PendingReader PendingResumeReader
-	// Hydrating keeps the cold route re-reading the pending set until no
-	// restored session is still hydrating, for at most PendingSettleBound.
-	Hydrating          HydratingReader
-	PendingSettleBound time.Duration
-	ModePersister      ModePersister
-	ThemePersister     ThemePersister
-	ThemeSource        ThemeSource
-	Detector           TerminalDetector
-	Resolve            spawn.AdapterResolver
+	DirKey         func(string) string
+	ModePersister  ModePersister
+	ThemePersister ThemePersister
+	ThemeSource    ThemeSource
+	Detector       TerminalDetector
+	Resolve        spawn.AdapterResolver
 
 	// The picker burst reuses Resolve above rather than taking a second resolver.
 	// Presence asks a marked session whether it is there to open.
@@ -114,11 +112,12 @@ type Deps struct {
 // matches.
 type SearchForm struct {
 	Term string
-	// Decide classifies the search against the live session list at the point
-	// that list can answer for it. A non-empty name is the session to attach,
-	// ("", nil) opens the picker, and a non-nil error is a failed session-list
-	// read. Nil leaves the classification unwired.
-	Decide func() (string, error)
+	// Decide classifies the search against the session list at the point that
+	// list can answer for it. A session named is the one to attach, brought back
+	// first when it is asleep, the zero Session opens the picker, and a non-nil
+	// error is a failed session-list read. Nil leaves the classification
+	// unwired.
+	Decide func() (Session, error)
 }
 
 // CaptureSeeds declares first-frame state a one-shot fixture render cannot
@@ -147,6 +146,7 @@ type CaptureSeeds struct {
 func Build(deps Deps) Model {
 	opts := []Option{
 		WithKiller(deps.Killer),
+		WithSessionRestorer(deps.Restorer),
 		WithAskedKiller(deps.AskedKiller),
 		WithLabeller(deps.Labeller),
 		WithProjectStore(deps.ProjectStore),
@@ -177,12 +177,6 @@ func Build(deps Deps) Model {
 	}
 	if deps.DirKey != nil {
 		opts = append(opts, WithDirKey(deps.DirKey))
-	}
-	if deps.PendingReader != nil {
-		opts = append(opts, WithPendingResumeReader(deps.PendingReader))
-	}
-	if deps.Hydrating != nil {
-		opts = append(opts, WithPendingSettle(deps.Hydrating, deps.PendingSettleBound))
 	}
 	if deps.Search != nil {
 		opts = append(opts, WithSearchForm(deps.Search.Term), WithSearchDecision(deps.Search.Decide))

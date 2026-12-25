@@ -1,18 +1,11 @@
 package hooks
 
-import (
-	"fmt"
+import "fmt"
 
-	"github.com/leeovery/portal/internal/resumemode"
-)
-
-// OnResume is what a lookup found: the registered command and the mode it is
-// pinned to, if any. Mode reports what is stored and nothing more — resolving
-// it against the install-wide default belongs to the caller that knows both. A
-// miss is the zero value, so Found discriminates it from a registration.
+// OnResume is what a lookup found: the registered command. A miss is the zero
+// value, so Found discriminates it from a registration.
 type OnResume struct {
 	Command string
-	Mode    resumemode.Mode
 	Found   bool
 }
 
@@ -38,5 +31,5 @@ func (s *Store) LookupOnResume(hookKey string, via Via) (OnResume, error) {
 	if !ok || registration.Command == "" {
 		return OnResume{}, nil
 	}
-	return OnResume{Command: registration.Command, Mode: registration.Resume, Found: true}, nil
+	return OnResume{Command: registration.Command, Found: true}, nil
 }

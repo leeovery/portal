@@ -41,7 +41,7 @@ type hydrateWorld struct {
 func newHydrateWorld(t *testing.T) *hydrateWorld {
 	t.Helper()
 	w := &hydrateWorld{
-		stateDir: resumeStateDir(t),
+		stateDir: isolateStateDir(t),
 		live:     backend.Session{Name: hydrateSession, Created: testBoot.Add(time.Hour), PID: 4242},
 	}
 	w.backend = backendtest.New(w.live)
@@ -58,12 +58,11 @@ func newHydrateWorld(t *testing.T) *hydrateWorld {
 // but the one about it.
 func (w *hydrateWorld) config(exec *stubExecShell) hydrateConfig {
 	return hydrateConfig{
-		Session:           hydrateSession,
-		Current:           hydrateSession,
-		Stdout:            io.Discard,
-		ExecShell:         exec.fn(),
-		DisableTTYSignals: func() error { return nil },
-		Settle:            func() {},
+		Session:   hydrateSession,
+		Current:   hydrateSession,
+		Stdout:    io.Discard,
+		ExecShell: exec.fn(),
+		Settle:    func() {},
 	}
 }
 
@@ -128,6 +127,15 @@ func unreadableTranscript(t *testing.T, body string) string {
 		t.Fatalf("chmod 0: %v", err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+	return path
+}
+
+func stageExecutable(t *testing.T, dir, name, body string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, []byte(body), 0o700); err != nil {
+		t.Fatalf("stage %s: %v", name, err)
+	}
 	return path
 }
 

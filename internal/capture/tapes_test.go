@@ -72,7 +72,7 @@ var held = map[string]holding{
 	"portal-cold": {
 		plays: scenarioIn("portal-cold"),
 		checkpoints: []checkpoint{
-			{at: 0, shows: shows{says: []string{"Checking zmx", "Starting the saver", "Restoring sessions"}, not: []string{"Sessions 12"}}},
+			{at: 0, shows: shows{says: []string{"Checking zmx", "Starting the saver"}, not: []string{"Restoring sessions", "Sessions 12"}}},
 			{at: 3.5, shows: shows{says: []string{"Sessions 12", "▌ atelier-web-m4TzpD"}, not: []string{"Restoring sessions"}}},
 			{at: 5, shows: shows{says: []string{"Sessions 12", "▌ kiln-relayx-explore"}}},
 			{at: 6.5, shows: shows{says: []string{"◉ preview kiln-relayx-explore", "Apply complete! Resources: 4 added, 2 changed, 0 destroyed."}}},
@@ -116,7 +116,6 @@ var held = map[string]holding{
 	"edit-project":    {plays: fixtureIn("projects-edit")},
 	"filtering":       {plays: fixtureIn("sessions-filtering")},
 	"kill-confirm":    {plays: fixtureIn("sessions-kill-confirm")},
-	"resume-panel":    {plays: fixtureIn("resume-panel-waiting")},
 	"theme-panel":     {plays: fixtureIn("theme-panel-open")},
 }
 
@@ -222,10 +221,6 @@ func startedTape(t *testing.T, tp tape) *player {
 		return playScenario(t, scenarioNamed(t, l.name).InTheme(th), grid)
 	}
 	resize := tea.WindowSizeMsg{Width: grid.Width, Height: grid.Height}
-	if sf, ok := SurfaceByName(l.name); ok {
-		resize = sf.PinRenderSize(resize).(tea.WindowSizeMsg)
-		return playing(t, sf.WithTheme(th, false), Size{Width: resize.Width, Height: resize.Height})
-	}
 	fx, err := FixtureByName(l.name)
 	if err != nil {
 		t.Fatal(err)

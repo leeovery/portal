@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -227,4 +228,61 @@ func padRowsToHeight(rows []string, h int) []string {
 		padded = append(padded, "")
 	}
 	return padded
+}
+
+// Fatal on the line count, so a size assertion never reads rows that are not there.
+func paneRows(t *testing.T, out string, w, h int) []string {
+	t.Helper()
+	lines := strings.Split(out, "\n")
+	if len(lines) != h {
+		t.Fatalf("the render is %d lines, want %d: %q", len(lines), h, ansi.Strip(out))
+	}
+	rows := make([]string, 0, h)
+	for i, line := range lines {
+		if got := lipgloss.Width(line); got != w {
+			t.Errorf("line %d renders at width %d, want %d: %q", i, got, w, ansi.Strip(line))
+		}
+		rows = append(rows, strings.TrimRight(ansi.Strip(line), " "))
+	}
+	return rows
+}
+
+func assertPaneRows(t *testing.T, got, want []string) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the pane reads\n got: %q\nwant: %q", got, want)
+	}
+}
+
+func assertEveryCellIsCanvas(t *testing.T, out string, w int, canvasParams string) {
+	t.Helper()
+	for li, line := range strings.Split(out, "\n") {
+		cells := scanCellBackgrounds(line)
+		if len(cells) != w {
+			t.Errorf("line %d paints %d cells, want %d: %q", li, len(cells), w, ansi.Strip(line))
+		}
+		for col, c := range cells {
+			if !c.set {
+				t.Fatalf("line %d col %d has no explicit background — the terminal shows through: %q",
+					li, col, strings.ReplaceAll(line, "\x1b", "\\e"))
+			}
+			if c.params != canvasParams {
+				t.Fatalf("line %d col %d carries background %q, want the canvas %q", li, col, c.params, canvasParams)
+			}
+		}
+	}
+}
+
+func assertNoBackgroundPainted(t *testing.T, out string) {
+	t.Helper()
+	if strings.Contains(out, "\x1b") {
+		t.Errorf("the colourless render carries an escape sequence: %q", strings.ReplaceAll(out, "\x1b", "\\e"))
+	}
+	for li, line := range strings.Split(out, "\n") {
+		for col, c := range scanCellBackgrounds(line) {
+			if c.set {
+				t.Errorf("line %d col %d carries background %q, want none", li, col, c.params)
+			}
+		}
+	}
 }

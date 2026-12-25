@@ -259,24 +259,15 @@ func (s *Store) Remove(key string, event Event, via Via) (bool, error) {
 	return len(removed) == 1, err
 }
 
-// Discard is the removal route for a caller that judged a command before
-// removing it: the resume panel, and forgetting a dropped session. It removes
-// the entry for key and event only when its command is exactly shown, the
-// command the panel put in front of the user or the forget read; an entry
-// holding any other command, whatever its resume mode, is nothing to remove
-// and answers as an absent one does. Otherwise it
-// keeps Remove's contract, but its breadcrumb is filed under op=discard.
-func (s *Store) Discard(key string, event Event, shown string, via Via) (bool, error) {
-	removed, err := s.DiscardEach(event, map[string]string{key: shown}, via)
-	return len(removed) == 1, err
-}
-
-// DiscardEach is Discard for every key of shown, each removed only while its
-// command is exactly the one shown names for it, under one hold of the lock:
-// a caller holding another lock as it removes them waits on this one once,
-// however many there are. It reports the keys it removed, in order. A refused
-// acquire, a load or a save that fails removes none, and writes each key's
-// WARN.
+// DiscardEach is the removal route for a caller that read each command before
+// removing it, as forgetting a dropped session does. It removes the entry for
+// each key of shown only while its command is exactly the one shown names for
+// it: an entry holding any other command, whatever its resume mode, is nothing
+// to remove and answers as an absent one does. It takes one hold of the lock,
+// so a caller holding another lock as it removes them waits on this one once,
+// however many there are, and files each breadcrumb under op=discard. It
+// reports the keys it removed, in order. A refused acquire, a load or a save
+// that fails removes none, and writes each key's WARN.
 func (s *Store) DiscardEach(event Event, shown map[string]string, via Via) ([]string, error) {
 	return s.removeEntries(slices.Sorted(maps.Keys(shown)), event, via, removal{
 		op:      "discard",

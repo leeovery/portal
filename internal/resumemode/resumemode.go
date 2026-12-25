@@ -15,9 +15,9 @@ const (
 	// Unset names no mode. A registration holding it inherits the install's;
 	// an install holding it falls back to Default.
 	Unset Mode = iota
-	// Eager fires the hook as restore finishes.
+	// Eager has a bootstrap bring the session back and fire its hook.
 	Eager
-	// Lazy holds the hook until the user answers the waiting panel.
+	// Lazy leaves the session asleep, and its hook unfired, until it is opened.
 	Lazy
 )
 

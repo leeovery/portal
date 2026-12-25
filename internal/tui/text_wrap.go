@@ -338,13 +338,6 @@ func withoutLeadingMarks(line string, state byte) string {
 	return kept.String() + line
 }
 
-func clampToWidth(line string, width int) string {
-	if ansi.StringWidth(line) <= width {
-		return line
-	}
-	return ansi.Truncate(line, width, "")
-}
-
 // The whitespace ansi.Wrap breaks a line at and consumes: every space but the
 // no-break one, which it keeps inside a word.
 func breaksWrap(r rune) bool {

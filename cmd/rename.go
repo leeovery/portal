@@ -7,6 +7,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/state"
 	"github.com/spf13/cobra"
 )
 
@@ -64,13 +65,35 @@ func liveSession(ctx context.Context, b backend.Backend, name, unchanged string)
 	return claimed{Name: name, Created: s.Created, PID: s.PID}, nil
 }
 
-// pickerLabeller labels from the picker as portal rename does.
+// labelAsleep labels the asleep session name, whose entry is all there is of
+// it. An empty text, or the name itself, resets the label to the name.
+func labelAsleep(name, label, via string) error {
+	dir, err := state.Dir()
+	if err != nil {
+		return err
+	}
+	return updateSessionIndexLanding(dir, via, func(idx *sessionindex.Index) error {
+		if _, ok := idx.Lookup(name); !ok {
+			gone, _ := sessionGoneError(name, backend.ErrNoSuchSession)
+			return gone
+		}
+		return idx.SetLabel(name, label)
+	}, nil)
+}
+
+// pickerLabeller labels from the picker as portal rename does, and an asleep
+// session too.
 type pickerLabeller struct {
 	ctx context.Context
 	b   backend.Backend
 }
 
 func (l pickerLabeller) SetLabel(name, label string) error {
+	if exists, err := l.b.Exists(l.ctx, name); err == nil && !exists {
+		if asleep, err := (keptSessions{ctx: l.ctx}).IsKept(name); err == nil && asleep {
+			return labelAsleep(name, label, "tui")
+		}
+	}
 	return setSessionLabel(l.ctx, l.b, name, label, "tui")
 }
 

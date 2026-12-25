@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -42,6 +43,18 @@ type world struct {
 	clock   time.Time
 	// asleep, when set, runs in each wait.
 	asleep func()
+	// eager is the restorer's read of whose resume command is eager: every
+	// session's unless a test says otherwise.
+	eager func() (func(session string) bool, error)
+}
+
+func everyOne(string) bool { return true }
+
+// eagerAlone has the restorer read only names' resume commands as eager.
+func (w *world) eagerAlone(names ...string) {
+	w.eager = func() (func(string) bool, error) {
+		return func(session string) bool { return slices.Contains(names, session) }, nil
+	}
 }
 
 // newWorld is a world whose restorer judges each entry by booted.
@@ -58,8 +71,12 @@ func newWorldJudgingByState(t *testing.T, live ...backend.Session) *world {
 	t.Helper()
 	w := &world{dir: t.TempDir(), fake: backendtest.New(live...)}
 	w.witness = &flagWitness{Backend: w.fake, dir: w.dir, raised: map[string]bool{}}
+	w.eager = func() (func(string) bool, error) { return everyOne, nil }
 	logger, sink := logtest.NewCaptureLogger(t)
-	r, err := restore.New(restore.Config{Backend: w.witness, StateDir: w.dir, Exe: exe, Logger: logger})
+	r, err := restore.New(restore.Config{
+		Backend: w.witness, StateDir: w.dir, Exe: exe, Logger: logger,
+		Eager: func() (func(string) bool, error) { return w.eager() },
+	})
 	if err != nil {
 		t.Fatalf("restore.New: %v", err)
 	}
@@ -78,7 +95,8 @@ func newWorldJudgingByState(t *testing.T, live ...backend.Session) *world {
 
 // flagWitness records each name Create is asked to make, and whether the
 // session's hydrating flag was raised as it was asked. It counts each listing
-// in lists, running listing, when set, as it starts.
+// in lists, running listing, when set, as it starts, and killing, when set,
+// as it is asked to end a session.
 type flagWitness struct {
 	backend.Backend
 	dir     string
@@ -86,6 +104,14 @@ type flagWitness struct {
 	raised  map[string]bool
 	lists   int
 	listing func(n int)
+	killing func(name string)
+}
+
+func (f *flagWitness) Kill(ctx context.Context, name string) error {
+	if f.killing != nil {
+		f.killing(name)
+	}
+	return f.Backend.Kill(ctx, name)
 }
 
 func (f *flagWitness) List(ctx context.Context) ([]backend.Session, error) {

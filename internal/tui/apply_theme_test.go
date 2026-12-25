@@ -35,7 +35,7 @@ func newSwapProbeModel(t *testing.T, before theme.Theme, mode prefs.SessionListM
 	m.setProjects(projects)
 	m.projectList.SetItems(ProjectsToListItems(projects))
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-	m.applySessions(sessions, nil)
+	m.applySessions(sessions)
 
 	m.activePage = PageSessions
 	_ = m.viewSessionList()
@@ -286,7 +286,7 @@ func newSwapFrameModel(t *testing.T, before theme.Theme, colourless bool) Model 
 	m.setProjects(projects)
 	m.projectList.SetItems(ProjectsToListItems(projects))
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-	m.applySessions(sessions, nil)
+	m.applySessions(sessions)
 
 	frame := m.View().Content
 	if !strings.Contains(frame, nameN(0)) {

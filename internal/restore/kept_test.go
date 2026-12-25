@@ -140,7 +140,7 @@ func TestKept_WithNoSaverIsWhatTheBootstrapMakes(t *testing.T) {
 }
 
 func TestBringBack(t *testing.T) {
-	t.Run("it makes a kept session again as Restore does, owed until its helper finishes", func(t *testing.T) {
+	t.Run("it makes a kept session again as Restore does, owed until its helper finishes, its command held for a terminal", func(t *testing.T) {
 		w := newWorld(t)
 		saved, transcript := w.saveTranscript(t, entry(t, "work"))
 		w.save(t, saved)
@@ -151,7 +151,7 @@ func TestBringBack(t *testing.T) {
 			t.Fatalf("BringBack = %v, %v; want it brought back", brought, err)
 		}
 		call := w.onlyCreate(t)
-		if want := []string{exe, "state", "hydrate", "--session", "work", "--file", transcript}; !slices.Equal(call.Command, want) || call.Dir != saved.Dir {
+		if want := []string{exe, "state", "hydrate", "--session", "work", "--await-terminal", "--file", transcript}; !slices.Equal(call.Command, want) || call.Dir != saved.Dir {
 			t.Errorf("Create(%s, %q), want the helper %q in %s", call.Dir, call.Command, want, saved.Dir)
 		}
 		if !w.witness.raised["work"] || !w.hydrating(t, "work") {
@@ -167,22 +167,6 @@ func TestBringBack(t *testing.T) {
 
 		if brought, err := w.r.BringBack(t.Context(), "work"); brought != restore.BroughtBack || err != nil {
 			t.Errorf("BringBack = %v, %v; want it brought back", brought, err)
-		}
-	})
-
-	t.Run("a session that ended on its resume panel waits no more until its helper says so", func(t *testing.T) {
-		w := newWorld(t)
-		w.save(t, owing(thisBoot(t, "work")))
-		if err := state.ResumePending.Set(w.dir, "work"); err != nil {
-			t.Fatal(err)
-		}
-
-		if brought, err := w.r.BringBack(t.Context(), "work"); brought != restore.BroughtBack || err != nil {
-			t.Fatalf("BringBack = %v, %v; want it brought back", brought, err)
-		}
-
-		if up, err := state.ResumePending.Exists(w.dir, "work"); up || err != nil {
-			t.Errorf("resume-pending flag raised = %v, %v; want it lowered, or the saver would never capture a session that doesn't wait", up, err)
 		}
 	})
 

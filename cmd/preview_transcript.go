@@ -54,9 +54,9 @@ func (t indexTranscripts) read(e sessionindex.Entry, locate func(string, session
 	return vt, err
 }
 
-// pickerTranscripts is the preview's read of what was saved for a waiting
-// session. A state directory that can't be resolved leaves it unwired, and a
-// waiting session has nothing to preview.
+// pickerTranscripts is the preview's read of what was saved for an asleep
+// session. A state directory that can't be resolved leaves it unwired, as it
+// leaves no session listed asleep.
 func pickerTranscripts() tui.TranscriptReader {
 	dir, err := state.Dir()
 	if err != nil {

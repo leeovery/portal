@@ -120,7 +120,7 @@ func TestCurrentSessionTitleShowsItsLabel(t *testing.T) {
 		t.Errorf("title before the listing = %q, want the current session by its name", got)
 	}
 
-	m.applySessions(sessions, nil)
+	m.applySessions(sessions)
 
 	if got := m.sessionList.Title; !strings.Contains(got, "(current: checkout flow)") {
 		t.Errorf("title = %q, want the current session by its label", got)
@@ -130,21 +130,6 @@ func TestCurrentSessionTitleShowsItsLabel(t *testing.T) {
 	}
 	if got := rowNames(m.sessionList.Items()); !slices.Equal(got, []string{"web-Qm3pLz"}) {
 		t.Errorf("rows = %v, want the current session left out", got)
-	}
-}
-
-func TestNoPendingOrSkeletonReaders(t *testing.T) {
-	m := Build(Deps{Lister: fakeLister{}})
-
-	if cmd := m.startPendingSettle(); cmd != nil {
-		t.Error("with no readers the settle loop started")
-	}
-	if pending := m.readPendingSessions(); pending != nil {
-		t.Errorf("pending = %v, want none with no reader", pending)
-	}
-	m.applySessions([]Session{{Name: "api-x7Kd9a"}}, m.readPendingSessions())
-	if got := rowNames(m.sessionList.Items()); !slices.Equal(got, []string{"api-x7Kd9a"}) {
-		t.Errorf("rows = %v, want the session listed", got)
 	}
 }
 
@@ -161,7 +146,7 @@ func TestLongCurrentLabelStaysWithinTheScreen(t *testing.T) {
 		t.Run(mode.String(), func(t *testing.T) {
 			m := Build(Deps{Lister: fakeLister{}, CurrentSession: "api-x7Kd9a", InitialMode: mode})
 			m = asModel(t, dropCmd(m.Update(tea.WindowSizeMsg{Width: width, Height: height})))
-			m.applySessions(sessions, nil)
+			m.applySessions(sessions)
 			m.sessionsLoaded = true
 
 			frame := ansi.Strip(m.View().Content)

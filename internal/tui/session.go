@@ -20,6 +20,9 @@ type Session struct {
 	// root, list --long prints it — and is never searched.
 	Cwd      string
 	Attached bool
+	// Asleep marks a saved session that isn't running, which is brought back
+	// as it is opened.
+	Asleep bool
 	// NotAnswering marks a session that is listed but did not answer, so
 	// nothing beyond its name is known.
 	NotAnswering bool

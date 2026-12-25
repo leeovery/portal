@@ -72,14 +72,14 @@ func innerText(raw string) string {
 }
 
 func TestHelpModalIndicatorLegend(t *testing.T) {
-	t.Run("it renders a legend row for each indicator on the Sessions help", func(t *testing.T) {
+	t.Run("it renders a legend row for the one indicator on the Sessions help", func(t *testing.T) {
 		m := helpModelSessions(t, theme.MemberDark)
 		m.modal = modalHelp
 		view := m.viewSessionList()
 
 		legend := sessionsIndicatorLegend(m.themeState.active, m.colourless)
-		if len(legend) != 2 {
-			t.Fatalf("want 2 legend entries (attached, pending), got %d", len(legend))
+		if len(legend) != 1 {
+			t.Fatalf("want 1 legend entry (attached), got %d", len(legend))
 		}
 		rows := legendPanelRows(t, view)
 		if len(rows) != len(legend) {
@@ -100,8 +100,8 @@ func TestHelpModalIndicatorLegend(t *testing.T) {
 		}
 	})
 
-	t.Run("it names no tool in either legend label", func(t *testing.T) {
-		wantLabels := []string{"Session attached", "Resume pending"}
+	t.Run("it names no tool in its label", func(t *testing.T) {
+		wantLabels := []string{"Session attached"}
 		forEachThemeAndColourMode(t, func(t *testing.T, th theme.Theme, colourless bool) {
 			legend := sessionsIndicatorLegend(th, colourless)
 			labels := make([]string, 0, len(legend))
@@ -163,9 +163,9 @@ func TestHelpModalIndicatorLegend(t *testing.T) {
 		}
 	})
 
-	t.Run("it names the letters under NO_COLOR", func(t *testing.T) {
+	t.Run("it names the letter under NO_COLOR", func(t *testing.T) {
 		rows := legendPanelRows(t, sessionsHelpPanel(t, testDarkTheme(t), true))
-		for i, letter := range []string{"A", "P"} {
+		for i, letter := range []string{"A"} {
 			got := innerText(rows[i])
 			if !strings.HasPrefix(got, letter+" ") {
 				t.Errorf("colourless legend row %d = %q, want it to lead with %q", i, got, letter)
@@ -179,10 +179,7 @@ func TestHelpModalIndicatorLegend(t *testing.T) {
 	t.Run("it renders the legend indicators through the row's own renderer", func(t *testing.T) {
 		forEachThemeAndColourMode(t, func(t *testing.T, th theme.Theme, colourless bool) {
 			d := SessionDelegate{Theme: th, Colourless: colourless}
-			want := []string{
-				d.indicatorCluster(rowIndicators{attached: true}, false),
-				d.indicatorCluster(rowIndicators{pending: true}, false),
-			}
+			want := []string{d.indicatorCluster(rowIndicators{attached: true}, false)}
 			legend := sessionsIndicatorLegend(th, colourless)
 			rows := legendPanelRows(t, sessionsHelpPanel(t, th, colourless))
 			for i, w := range want {

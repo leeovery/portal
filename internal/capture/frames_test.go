@@ -110,13 +110,13 @@ func TestFramesAreDeterministic(t *testing.T) {
 }
 
 // A frame the capture tool writes is what the test holds its fixture to: a
-// picker fixture, a geometry fixture and a surface, each read back from where
+// picker fixture, a geometry fixture and the swatch, each read back from where
 // it was written, its .txt its ANSI's text, and its ANSI ending on its last
 // row's cells, with no newline after.
 func TestAFrameWrittenFromItsFixtureIsHeldToIt(t *testing.T) {
 	dir := t.TempDir()
 	th := framesTheme(t)
-	written := []string{"sessions-flat", "theme-panel-min-height-message", "resume-panel-waiting-degraded"}
+	written := []string{"sessions-flat", "theme-panel-min-height-message", ContrastValidationFixture}
 	var stems []string
 	for _, name := range written {
 		d := drawingNamed(t, name)
@@ -154,8 +154,6 @@ func TestAStemNamesTheFixtureAndTheSizeItIsDrawnAt(t *testing.T) {
 	}{
 		{name: "sessions-flat", want: "sessions-flat-" + harnessSize.String()},
 		{name: "theme-panel-dir-unreadable", want: fmt.Sprintf("theme-panel-dir-unreadable-%dx%d", harnessSize.Width, themePanelDirUnreadableFrameHeight)},
-		{name: "resume-panel-waiting", want: fmt.Sprintf("resume-panel-waiting-%dx%d", resumeSurfaceRoomyWidth, resumeSurfaceRoomyHeight)},
-		{name: "resume-panel-discard-degraded", want: fmt.Sprintf("resume-panel-discard-degraded-%dx%d", resumeSurfaceDegradedWidth, resumeSurfaceDegradedHeight)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -196,8 +194,7 @@ func TestDrawingSetRefusesANameGivenTwice(t *testing.T) {
 }
 
 // The picker and the swatch set the terminal's background to their canvas with
-// OSC 11; a resume surface is drawn into a pane and sets none, as a colourless
-// fixture sets none.
+// OSC 11; a colourless fixture sets none.
 func TestEachDrawingShowsTheTerminalBackgroundItSets(t *testing.T) {
 	th := framesTheme(t)
 	for _, d := range Drawings() {
@@ -211,12 +208,9 @@ func TestEachDrawingShowsTheTerminalBackgroundItSets(t *testing.T) {
 }
 
 // terminalBackgroundOf is the background the screen named sets, by the rule: a
-// resume surface and a colourless fixture set none; a picker fixture and the
-// swatch set their canvas.
+// colourless fixture sets none; any other fixture and the swatch set their
+// canvas.
 func terminalBackgroundOf(name string, canvas colour) colour {
-	if _, surface := SurfaceByName(name); surface {
-		return colour{}
-	}
 	if fx, err := FixtureByName(name); err == nil && fx.Colourless() {
 		return colour{}
 	}
@@ -238,24 +232,10 @@ func TestEveryDrawingHoldsItsFrameWhateverTheProcessHome(t *testing.T) {
 	}
 }
 
-func TestAResumeSurfaceStrippedOfItsCanvasDiffers(t *testing.T) {
-	th := framesTheme(t)
-	d := drawingNamed(t, "resume-panel-waiting")
-	frame, _ := keptFrame(t, framesDir, d.Stem())
-	stripped, n := recoloured(frame, colourOf(th.Canvas.Color()), colour{})
-	if n == 0 {
-		t.Fatalf("%s paints no cell with the canvas, so stripping it proves nothing", d.Stem())
-	}
-
-	if diffs := drawnAgainst(t, d, th, stripped); len(diffs) != n {
-		t.Errorf("%s with %d cells' canvas stripped differs in %d cells, want all %d — a pane draw sets no terminal background, so an unpainted cell is not the canvas", d.Stem(), n, len(diffs), n)
-	}
-}
-
 func TestAColourlessFixturePaintedWithTheCanvasDiffers(t *testing.T) {
 	th := framesTheme(t)
 	canvas := colourOf(th.Canvas.Color())
-	d := drawingNamed(t, "sessions-pending-resume-colourless")
+	d := drawingNamed(t, "sessions-asleep-colourless")
 	frame, _ := keptFrame(t, framesDir, d.Stem())
 	painted, n := recoloured(frame, colour{}, canvas)
 	if n == 0 {
@@ -267,7 +247,7 @@ func TestAColourlessFixturePaintedWithTheCanvasDiffers(t *testing.T) {
 	}
 }
 
-// The control for the two above: where the screen sets the terminal's
+// The control for the one above: where the screen sets the terminal's
 // background to its canvas, an unpainted cell shows it.
 func TestThePickerStrippedOfItsCanvasDrawsAlike(t *testing.T) {
 	th := framesTheme(t)

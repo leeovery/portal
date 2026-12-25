@@ -84,25 +84,25 @@ func TestBarAdvancesEveryStep(t *testing.T) {
 }
 
 func TestLabelStateTransitions(t *testing.T) {
+	restoring := tui.BootstrapProgressMsg{Index: 5, RestoreN: 1, RestoreM: 3}
+
 	assertStates(t, tui.LoadingProgress{}.View(), map[string]tui.LabelState{
-		tui.LabelCheckingZmx:       tui.LabelPending,
-		tui.LabelStartingTheSaver:  tui.LabelPending,
-		tui.LabelRestoringSessions: tui.LabelPending,
+		tui.LabelCheckingZmx:      tui.LabelPending,
+		tui.LabelStartingTheSaver: tui.LabelPending,
 	})
 
 	assertStates(t, through(1).View(), map[string]tui.LabelState{
-		tui.LabelCheckingZmx:       tui.LabelDone,
-		tui.LabelStartingTheSaver:  tui.LabelActive,
-		tui.LabelRestoringSessions: tui.LabelPending,
+		tui.LabelCheckingZmx:      tui.LabelDone,
+		tui.LabelStartingTheSaver: tui.LabelActive,
 	})
 
-	assertStates(t, through(4).View(), map[string]tui.LabelState{
+	assertStates(t, through(4).Apply(restoring).View(), map[string]tui.LabelState{
 		tui.LabelCheckingZmx:       tui.LabelDone,
 		tui.LabelStartingTheSaver:  tui.LabelDone,
 		tui.LabelRestoringSessions: tui.LabelActive,
 	})
 
-	done := through(bootstrapSteps).View()
+	done := feed(through(4).Apply(restoring), tui.BootstrapProgressMsg{Index: 5}, tui.BootstrapProgressMsg{Index: 6}).View()
 	assertStates(t, done, map[string]tui.LabelState{
 		tui.LabelCheckingZmx:       tui.LabelDone,
 		tui.LabelStartingTheSaver:  tui.LabelDone,
@@ -128,10 +128,9 @@ func TestWaitingLabel(t *testing.T) {
 			t.Errorf("first label = %q; want %q", v.Labels[0].Text, tui.LabelWaiting)
 		}
 		assertStates(t, v, map[string]tui.LabelState{
-			tui.LabelWaiting:           tui.LabelActive,
-			tui.LabelCheckingZmx:       tui.LabelPending,
-			tui.LabelStartingTheSaver:  tui.LabelPending,
-			tui.LabelRestoringSessions: tui.LabelPending,
+			tui.LabelWaiting:          tui.LabelActive,
+			tui.LabelCheckingZmx:      tui.LabelPending,
+			tui.LabelStartingTheSaver: tui.LabelPending,
 		})
 		if v.BarFraction != 0 {
 			t.Errorf("bar fraction = %v; want 0: waiting is no step", v.BarFraction)
@@ -155,7 +154,8 @@ func TestMultiStepLabelStaysActiveUntilLastStep(t *testing.T) {
 	if got := labelState(through(4).View(), tui.LabelStartingTheSaver); got != tui.LabelDone {
 		t.Errorf("Starting the saver after step 4 = %v; want done", got)
 	}
-	if got := labelState(through(5).View(), tui.LabelRestoringSessions); got != tui.LabelActive {
+	restored := feed(through(4), tui.BootstrapProgressMsg{Index: 5, RestoreN: 3, RestoreM: 3}, tui.BootstrapProgressMsg{Index: 5})
+	if got := labelState(restored.View(), tui.LabelRestoringSessions); got != tui.LabelActive {
 		t.Errorf("Restoring sessions after step 5 = %v; want active (the latch, step 6, not written)", got)
 	}
 }
@@ -193,14 +193,13 @@ func TestRestoringSessionsCounter(t *testing.T) {
 	}
 }
 
-func TestEmptyRestoreSuppressesCounterAndTicksDone(t *testing.T) {
-	v := through(bootstrapSteps).View()
-
-	if got := counterText(v, tui.LabelRestoringSessions); got != "" {
-		t.Errorf("M=0: Restoring sessions counter = %q; want empty (suppressed)", got)
-	}
-	if got := labelState(v, tui.LabelRestoringSessions); got != tui.LabelDone {
-		t.Errorf("M=0: Restoring sessions state = %v; want done (not stalled)", got)
+// Most restarts bring no session back: every one but the eager ones stays
+// asleep.
+func TestARestoreOfNothingShowsNoRestoringLabel(t *testing.T) {
+	for step := range bootstrapSteps + 1 {
+		if got := labelState(through(step).View(), tui.LabelRestoringSessions); got != tui.LabelState(-1) {
+			t.Errorf("after step %d Restoring sessions = %v; want the label left out", step, got)
+		}
 	}
 }
 
@@ -249,7 +248,7 @@ func TestMappingCoversTheSixStepsNoGaps(t *testing.T) {
 		}
 	}
 
-	v := tui.LoadingProgress{}.View()
+	v := through(4).Apply(tui.BootstrapProgressMsg{Index: 5, RestoreN: 1, RestoreM: 3}).View()
 	wantOrder := []string{tui.LabelCheckingZmx, tui.LabelStartingTheSaver, tui.LabelRestoringSessions}
 	if len(v.Labels) != len(wantOrder) {
 		t.Fatalf("View().Labels length = %d; want %d", len(v.Labels), len(wantOrder))

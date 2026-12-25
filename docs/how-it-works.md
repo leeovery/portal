@@ -11,8 +11,8 @@ This page explains how Portal sits on zmx: how it opens sessions, how it saves t
   SAVE    _portal-saver ──▶ save daemon ──▶ state/sessions.json + scrollback/
                             every 5 seconds, whatever changed
 
-  REBOOT  first x ──▶ start the saver ──▶ rebuild sessions ─┬─▶ cwd · scrollback
-                                                            └─▶ resume hooks wait on a panel
+  REBOOT  first x ──▶ start the saver ──▶ every session asleep, in the list
+          open one ──▶ made again ──▶ cwd · scrollback · resume hook
 ```
 
 - [zmx](#zmx)
@@ -42,7 +42,7 @@ How `x` decides what to open is in [Opening a session](sessions.md#opening-a-ses
 
 A daemon in a hidden `_portal-saver` session reads zmx's sessions every 5 seconds and writes what changed under `state/`: the sessions there are, each one's working directory and, at most once a minute, its ANSI scrollback. What `state/` holds is in [Configuration](configuration.md#state).
 
-A session running a full-screen program, such as an editor, has no scrollback to read while the program is up. The daemon saves the program's last screen instead, beside the scrollback it already has. That screen is only for the picker's [preview](picker.md#scrollback-preview) of the session while it waits to resume, and goes once the program is seen closed.
+A session running a full-screen program, such as an editor, has no scrollback to read while the program is up. The daemon saves the program's last screen instead, beside the scrollback it already has. That screen is only for the picker's [preview](picker.md#scrollback-preview) of the session while it is asleep, and goes once the program is seen closed.
 
 A session whose screen and history come to more than 64 MB is too large to read. The scrollback already saved for it is kept but no longer updated, and the log says `capture too large`.
 
@@ -52,23 +52,24 @@ Saved scrollback goes with its session. Portal keeps what it has lost track of, 
 
 ## Bootstrap and restoration
 
-Whenever you run a command that needs your sessions, Portal checks that its save daemon is running and brings it back if it is not. In the same step it re-creates the saved sessions that are not live: after a reboot every one, and after a logout or crash that ended your sessions along with the saver, those too.
+Whenever you run a command that needs your sessions, Portal checks that its save daemon is running and brings it back if it is not. Sessions a reboot ended, or a logout or crash that ended the saver with them, are then [asleep](sessions.md#sleeping-sessions): in the list, with nothing of them running, until you open them.
 
-- Each comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed. A full-screen program's saved last screen isn't put back in the session. If the last working directory has gone, the session starts in the one it was made in, or failing that your home directory.
-- Each carrying a [resume hook](resume.md) comes back holding the resume panel, which runs the command when you answer it, or, when the hook's mode resolves `eager`, fires the command outright; see [Lazy or eager](resume.md#lazy-or-eager).
-- While that runs, the picker shows its loading page.
+- An opened session comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed. A full-screen program's saved last screen isn't put back in the session. If the last working directory has gone, the session starts in the one it was made in, or failing that your home directory.
+- One with a [resume hook](resume.md) then runs its command, once your terminal is attached. Any other opens at a login shell.
+- A session whose hook's mode resolves `eager` is brought back in that same first step, without being opened; see [Lazy or eager](resume.md#lazy-or-eager).
+- While that step runs, the picker shows its loading page.
 
 ## What comes back, and what doesn't
 
-A kill in Portal is final at once. Killing a session with `k` in the picker, `Alt+Q` inside it or `xctl kill` removes its saved state, scrollback and resume hook for good, and `xctl kill` on a saved session that isn't running discards it the same way.
+A kill in Portal is final at once. Killing a session with `k` in the picker, `Alt+Q` inside it or `xctl kill` removes its saved state, scrollback and resume hook for good, and killing a sleeping session, with `k` or `xctl kill`, discards it the same way.
 
 A session ended outside Portal, by `zmx kill` or by exiting its program, goes the same way once the save daemon has seen it gone for about two minutes. It waits that long because a shutdown can take a while to end every session, and none of those is one you ended. Five exceptions err towards keeping it:
 
-- **Ended just before a shutdown.** A session that ends within about two minutes of the save daemon stopping, as at a shutdown, a reboot or a logout, comes back once.
-- **Three or more sessions ending within seconds of each other,** when they are at least half of those running. The daemon takes that for a crash and keeps them all, with any that ends within seconds of one it kept. `xctl doctor` lists them as [kept sessions](sessions.md#kept-sessions), `x <name>` brings one back, and the next restore brings back the rest: after a reboot or an upgrade of Portal, or the next time the save daemon has to be started. `xctl kill <name>` ends one for good.
-- **No save daemon running.** A session that ends then comes back with the next command.
-- **Closed mid-restore.** A restored session closed before Portal finished restoring it comes back within the same start, or failing that at the next restore.
-- **Scrollback that can't be replayed.** A restored session whose saved scrollback Portal couldn't replay (it says where the file is kept) is kept even once it ends, and comes back at every restore for as long as that file can't be replayed.
+- **Ended just before a shutdown.** A session that ends within about two minutes of the save daemon stopping, as at a shutdown, a reboot or a logout, is asleep after it.
+- **Three or more sessions ending within seconds of each other,** when they are at least half of those running. The daemon takes that for a crash and keeps them all, with any that ends within seconds of one it kept. They are [asleep](sessions.md#sleeping-sessions) until you open them, and killing one ends it for good.
+- **No save daemon running.** A session that ends then is asleep from the next command on.
+- **Closed as it comes back.** A session closed before Portal has put its scrollback back is asleep again.
+- **Scrollback that can't be replayed.** A session whose saved scrollback Portal couldn't replay as it came back (it says where the file is kept) is asleep again once it ends, for as long as that file can't be replayed.
 
 Detaching, logging out and shutting down or rebooting the machine all leave your sessions restorable, with nothing to run first.
 

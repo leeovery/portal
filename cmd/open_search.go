@@ -170,27 +170,29 @@ func searchMatches(home, term string, sessions []tui.Session) []tui.Session {
 	return matches
 }
 
-// searchDecision classifies term against the live session list: a single match
-// is the session to attach, any other count is ("", nil) and leaves the picker
-// to it, and a failed enumeration is returned unchanged. It is a closure because
-// the moment it runs differs by route — here, or from inside the picker.
-func searchDecision(ctx context.Context, b backend.Backend, term string) func() (string, error) {
-	return func() (string, error) {
+// searchDecision classifies term against the session list: a single match is
+// the session to attach, any other count is the zero Session and leaves the
+// picker to it, and a failed enumeration is returned unchanged. It is a closure
+// because the moment it runs differs by route — here, or from inside the
+// picker, each of which brings back a match that is asleep and says in its own
+// place why one can't be.
+func searchDecision(ctx context.Context, b backend.Backend, term string) func() (tui.Session, error) {
+	return func() (tui.Session, error) {
 		sessions, err := searchCandidates(ctx, b)
 		if err != nil {
-			return "", err
+			return tui.Session{}, err
 		}
 		if matches := searchMatches(resolver.ProcessHome(), term, sessions); len(matches) == 1 {
-			return matches[0].Name, nil
+			return matches[0], nil
 		}
-		return "", nil
+		return tui.Session{}, nil
 	}
 }
 
-// runSearchForm dispatches a search form by the number of live sessions its term
+// runSearchForm dispatches a search form by the number of sessions its term
 // matches: exactly one attaches directly, any other count opens the picker
 // pre-filtered by the term. A term-less form has nothing to count, so it opens
-// the picker on the whole live list without reading the session set at all.
+// the picker on the whole list without reading the session set at all.
 //
 // An invocation whose bootstrap runs in a goroutine behind the picker's loading
 // page has no settled session list to count against yet — restore has not run — so
@@ -204,20 +206,25 @@ func runSearchForm(cmd *cobra.Command, term string) error {
 	if err != nil {
 		return err
 	}
-	decide := searchDecision(cmd.Context(), b, term)
 	landing := pickerLanding{search: &tui.SearchForm{Term: term}}
 
 	if deferredBootstrapFromContext(cmd) != nil {
-		landing.search.Decide = decide
+		landing.search.Decide = searchDecision(cmd.Context(), b, term)
 		return openTUIFunc(cmd, landing, nil)
 	}
 
-	name, err := decide()
+	ctx := noticingWaits(cmd)
+	match, err := searchDecision(ctx, b, term)()
 	if err != nil {
 		return err
 	}
-	if name != "" {
-		return openSessionFunc(cmd, name)
+	if match.Name == "" {
+		return openTUIFunc(cmd, landing, nil)
 	}
-	return openTUIFunc(cmd, landing, nil)
+	if match.Asleep {
+		if err := bringBackShown(ctx, match); err != nil {
+			return err
+		}
+	}
+	return openSessionFunc(cmd, match.Name)
 }

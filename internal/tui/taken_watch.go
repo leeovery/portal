@@ -111,13 +111,14 @@ func (m *Model) applyTakenRead(msg takenReadMsg) tea.Cmd {
 }
 
 // reconcileTaken holds the taken screen to the listing just taken in: a
-// session it no longer lists has ended, and one it lists shows as listed.
+// session it no longer lists, or lists asleep, has ended, and any other shows
+// as listed.
 func (m *Model) reconcileTaken() tea.Cmd {
 	if !m.takenLive() {
 		return nil
 	}
 	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == m.takenSession.Name })
-	if i < 0 {
+	if i < 0 || m.sessions[i].Asleep {
 		return m.endTaken()
 	}
 	m.takenSession = m.sessions[i]

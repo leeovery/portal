@@ -25,7 +25,7 @@ func filteringTestModel(t *testing.T, th theme.Theme) Model {
 	m := Build(Deps{Lister: fakeLister{}, Theme: theme.ConstantNomination(th)})
 	m.termWidth = filteringReskinWidth
 	m.termHeight = filteringReskinHeight
-	m.applySessions(sessions, nil)
+	m.applySessions(sessions)
 	return m
 }
 

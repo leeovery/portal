@@ -39,7 +39,7 @@ func resizeTestProjects() []project.Project {
 func loadedAt(t *testing.T, pg page, w, h int) Model {
 	t.Helper()
 	m := resizedTo(t, New(fakeLister{}), w, h)
-	m.applySessions(resizeTestSessions(), nil)
+	m.applySessions(resizeTestSessions())
 	updated, _ := m.Update(ProjectsLoadedMsg{Projects: resizeTestProjects()})
 	m = updated.(Model)
 	m.activePage = pg

@@ -8,17 +8,20 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// completionSessions is the user's session names, Portal's own hidden, and
-// the session this process runs in. A failed listing offers no names: a
-// completion degrades to no suggestions, never to an error.
+// completionSessions is the user's session names, asleep ones' among them and
+// Portal's own hidden, and the session this process runs in. A failed listing
+// offers no names: a completion degrades to no suggestions, never to an error.
 func completionSessions() (names []string, current string) {
 	b, err := sessionBackend()
 	if err != nil {
 		return nil, ""
 	}
-	names, err = userSessionNames(context.Background(), b)
+	sessions, err := listShownSessions(context.Background(), b)
 	if err != nil {
 		return nil, ""
+	}
+	for _, s := range sessions {
+		names = append(names, s.Name)
 	}
 	return names, b.Current()
 }

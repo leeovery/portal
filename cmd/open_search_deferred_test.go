@@ -26,7 +26,7 @@ func deferredSearchContext() context.Context {
 	return context.WithValue(context.Background(), deferredBootstrapKey, &deferredBootstrap{})
 }
 
-func runDeferredSearch(t *testing.T, sc *searchFormCapture, term string) func() (string, error) {
+func runDeferredSearch(t *testing.T, sc *searchFormCapture, term string) func() (tui.Session, error) {
 	t.Helper()
 	if err := runSearchForm(searchCommand(deferredSearchContext()), term); err != nil {
 		t.Fatalf("runSearchForm(%q) = %v, want nil", term, err)
@@ -72,12 +72,12 @@ func TestSearchForm_DeferredBootstrap_DefersTheCount(t *testing.T) {
 
 		decide := runDeferredSearch(t, sc, "port")
 
-		name, err := decide()
+		match, err := decide()
 		if err != nil {
 			t.Fatalf("decide() error = %v, want nil", err)
 		}
-		if name != "portal-a1b2" {
-			t.Errorf("decide() = %q, want %q", name, "portal-a1b2")
+		if match.Name != "portal-a1b2" {
+			t.Errorf("decide() = %q, want %q", match.Name, "portal-a1b2")
 		}
 	})
 
@@ -97,12 +97,12 @@ func TestSearchForm_DeferredBootstrap_DefersTheCount(t *testing.T) {
 
 				decide := runDeferredSearch(t, sc, "port")
 
-				name, err := decide()
+				match, err := decide()
 				if err != nil {
 					t.Fatalf("decide() error = %v, want nil", err)
 				}
-				if name != "" {
-					t.Errorf("decide() = %q, want empty — the picker opens on any count but one", name)
+				if match.Name != "" {
+					t.Errorf("decide() = %q, want empty — the picker opens on any count but one", match.Name)
 				}
 			})
 		}
@@ -115,12 +115,12 @@ func TestSearchForm_DeferredBootstrap_DefersTheCount(t *testing.T) {
 
 		decide := runDeferredSearch(t, sc, "port")
 
-		name, err := decide()
+		match, err := decide()
 		if !errors.Is(err, readErr) {
 			t.Errorf("decide() error = %v, want %v", err, readErr)
 		}
-		if name != "" {
-			t.Errorf("decide() = %q, want empty on a failed read", name)
+		if match.Name != "" {
+			t.Errorf("decide() = %q, want empty on a failed read", match.Name)
 		}
 	})
 
@@ -131,12 +131,12 @@ func TestSearchForm_DeferredBootstrap_DefersTheCount(t *testing.T) {
 
 		decide := runDeferredSearch(t, sc, "port")
 
-		name, err := decide()
+		match, err := decide()
 		if err != nil {
 			t.Fatalf("decide() error = %v, want nil", err)
 		}
-		if name != "" {
-			t.Errorf("decide() = %q, want empty — the session the user is in is not a candidate", name)
+		if match.Name != "" {
+			t.Errorf("decide() = %q, want empty — the session the user is in is not a candidate", match.Name)
 		}
 	})
 
@@ -220,7 +220,7 @@ func TestSearchForm_WarmInvocation_CountsUpFront(t *testing.T) {
 // searchDecisionTUI runs a model built the way openTUI builds one — through
 // tui.Build, so the picker's own wiring of the decision closure is exercised —
 // to the loading gate where the decision resolves.
-func searchDecisionTUI(t *testing.T, decide func() (string, error)) tui.Model {
+func searchDecisionTUI(t *testing.T, decide func() (tui.Session, error)) tui.Model {
 	t.Helper()
 
 	receiver := tea.Cmd(func() tea.Msg { return tui.BootstrapProgressMsg{Index: 1} })
@@ -242,7 +242,7 @@ func searchDecisionTUI(t *testing.T, decide func() (string, error)) tui.Model {
 func TestProcessTUIResult_SearchDecision(t *testing.T) {
 	t.Run("it returns the model's search error without connecting", func(t *testing.T) {
 		readErr := errors.New("no server running")
-		m := searchDecisionTUI(t, func() (string, error) { return "", readErr })
+		m := searchDecisionTUI(t, func() (tui.Session, error) { return tui.Session{}, readErr })
 
 		connector := &mockSessionConnector{}
 		err := processTUIResult(m, connector)
@@ -262,7 +262,7 @@ func TestProcessTUIResult_SearchDecision(t *testing.T) {
 	})
 
 	t.Run("it connects the single match the decision named", func(t *testing.T) {
-		m := searchDecisionTUI(t, func() (string, error) { return "portal-a1b2", nil })
+		m := searchDecisionTUI(t, func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil })
 
 		connector := &mockSessionConnector{}
 		if err := processTUIResult(m, connector); err != nil {
@@ -277,7 +277,7 @@ func TestProcessTUIResult_SearchDecision(t *testing.T) {
 		fatal := bootstrap.NewFatal("Portal failed to clear @portal-restoring", errors.New("permission denied"))
 		readErr := errors.New("no server running")
 
-		var model tea.Model = searchDecisionTUI(t, func() (string, error) { return "", readErr })
+		var model tea.Model = searchDecisionTUI(t, func() (tui.Session, error) { return tui.Session{}, readErr })
 		model, _ = model.Update(tui.BootstrapFatalMsg{FailedStep: 8, Message: fatal.UserMessage, Err: fatal})
 
 		connector := &mockSessionConnector{}

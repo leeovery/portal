@@ -17,7 +17,7 @@ func helpModelSessions(t *testing.T, appearance theme.Member) Model {
 	m.applySessions([]Session{
 		{Name: "alpha", Attached: true},
 		{Name: "bravo", Attached: false},
-	}, nil)
+	})
 	return m
 }
 

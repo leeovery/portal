@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"syscall"
@@ -94,16 +95,16 @@ var openCmd = &cobra.Command{
 
 With no arguments, open launches the TUI picker so you can choose a destination.
 
-A bare target is resolved through the precedence chain — exact session name → kept
-saved session → glob → path → alias → zoxide query, first match wins. An exact
-session name attaches that existing session; the name of a saved session that
-isn't running, which the next restore would bring back, brings it back and
-attaches it; a glob attaches the live sessions it matches, several each in a
-window of its own; a path, alias, or zoxide match mints a new session there.
+A bare target is resolved through the precedence chain — exact session name →
+asleep session → glob → path → alias → zoxide query, first match wins. An exact
+session name attaches that existing session; the name of one asleep, saved but
+not running, brings it back and attaches it; a glob attaches the sessions it
+matches, those asleep brought back, several each in a window of its own; a path,
+alias, or zoxide match mints a new session there.
 
 Domain pins skip the precedence chain and force a single domain:
-  -s, --session   attach the named session or session glob (never mints); an
-                  exact name that is a kept saved session is brought back first
+  -s, --session   attach the named session or session glob (never mints); one
+                  that is asleep is brought back first
   -p, --path      mint a new session at the given directory (must exist)
   -a, --alias     mint a new session at the given alias key or key glob
   -z, --zoxide    mint a new session at zoxide's best match
@@ -111,12 +112,12 @@ Domain pins skip the precedence chain and force a single domain:
   -f, --filter    skip resolution and open the picker pre-filtered by <text>
                   (mutually exclusive with a target and every domain pin)
 
-A positional beginning with / and containing no further / searches your live
+A positional beginning with / and containing no further / searches your
 sessions instead of resolving:
-  open /term      search live sessions for "term"
+  open /term      search your sessions for "term"
   open /          open the picker with the filter empty and ready to type
 
-The term is matched case-folded, as a contiguous run, against each live session's
+The term is matched case-folded, as a contiguous run, against each session's
 label, name and directory. Exactly one match attaches that session outright;
 no match or several open the picker pre-filtered by the term — never an error.
 A single-segment absolute directory is read as a search, not a path: mint there
@@ -447,19 +448,10 @@ func themeResolution(keys prefs.ThemeKeys, loader theme.Loader) (theme.Resolutio
 	return resolution, raw, nil
 }
 
-// wireStateReads wires the picker's reads of the state dir: the sessions
-// waiting on their resume panel, the settle after a restore, and a waiting
-// session's transcript, which its preview shows.
-func wireStateReads(deps *tui.Deps) {
-	deps.PendingReader, deps.Hydrating = pickerFlagReaders()
-	deps.Transcripts = pickerTranscripts()
-}
-
 // buildTUIModel builds the picker from the seams given, what it lands on and
 // the command it runs, with what every picker of Portal's own takes.
 func buildTUIModel(deps tui.Deps, landing pickerLanding, command []string) tui.Model {
 	deps.CreateFatal = createFatal
-	deps.PendingSettleBound = pendingSettleBound
 	deps.PreviewRefresh = tui.PreviewRefreshEvery
 	deps.TakenRecheck = tui.TakenRecheckEvery
 	deps.Command = command
@@ -578,6 +570,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		Lister:        lister,
 		SessionReader: lister,
 		Killer:        pickerKiller{ctx: cmd.Context(), b: b},
+		Restorer:      pickerRestorer{ctx: cmd.Context()},
 		AskedKiller:   askedKiller(cmd.Context(), b),
 		Labeller:      pickerLabeller{ctx: cmd.Context(), b: b},
 		ProjectStore:  store,
@@ -593,7 +586,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		CWD:           cwd,
 		Detector:      spawnSeams.Detector,
 		Resolve:       spawnSeams.Resolve,
-		Presence:      spawnSeams.Presence,
+		Presence:      openPresence(cmd.Context(), spawnSeams.Presence),
 		AckChannel:    spawnSeams.Ack,
 		SpawnExe:      spawnSeams.Exe,
 		SpawnEnv:      spawnSeams.Env,
@@ -614,7 +607,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	}
 
 	deps.CurrentSession = b.Current()
-	wireStateReads(&deps)
+	deps.Transcripts = pickerTranscripts()
 
 	m := buildTUIModel(deps, launch.landing, launch.command)
 	finalModel, err := runProgramFunc(m)
@@ -661,54 +654,70 @@ func resolverKept(cmd *cobra.Command) resolver.KeptLookup {
 	return keptSessions{ctx: cmd.Context()}
 }
 
-// keptSessions judges a saved session kept by restore's own rule. A name
-// zmx's Create refuses, its length aside, is never kept, so it costs nothing.
-// Any other is looked up in sessions.json, read without its lock, and the
-// sessions are listed only for a name the index holds, so a target no session
-// was saved under costs one file read. A read that fails is logged here; the
-// resolver then keeps nothing, as a listing that fails lists no session.
+// keptSessions judges the saved sessions kept by restore's own rule, on
+// sessions.json read without its lock. The sessions are listed only once it
+// holds an entry asked for, so a target no session was saved under costs one
+// file read. A read that fails is logged here; the resolver then keeps
+// nothing, as a listing that fails lists no session.
 type keptSessions struct {
 	ctx context.Context
 }
 
+// IsKept costs nothing for a name zmx's Create refuses, its length aside,
+// which is never kept.
 func (k keptSessions) IsKept(name string) (bool, error) {
 	if zmx.CheckName(name) != nil {
 		return false, nil
 	}
+	names, err := k.keptOf(restoreLogger.With("session", name), func(idx *sessionindex.Index) []sessionindex.Entry {
+		if e, saved := idx.Lookup(name); saved {
+			return []sessionindex.Entry{e}
+		}
+		return nil
+	})
+	return len(names) == 1, err
+}
+
+func (k keptSessions) KeptNames() ([]string, error) {
+	return k.keptOf(restoreLogger, (*sessionindex.Index).Entries)
+}
+
+// keptOf names those of the entries asked takes from the index that are kept.
+func (k keptSessions) keptOf(logger *slog.Logger, asked func(*sessionindex.Index) []sessionindex.Entry) ([]string, error) {
 	b, err := sessionBackend()
 	if err != nil {
-		restoreLogger.Warn("list sessions failed", "session", name, "error", err)
-		return false, err
+		logger.Warn("list sessions failed", "error", err)
+		return nil, err
 	}
-	dir, e, saved, err := savedEntry(name)
+	dir, idx, err := savedIndex()
 	if err != nil {
-		restoreLogger.Warn("sessions.json unreadable", "session", name, "error", err)
-		return false, err
+		logger.Warn("sessions.json unreadable", "error", err)
+		return nil, err
 	}
-	if !saved {
-		return false, nil
+	entries := asked(&idx)
+	if len(entries) == 0 {
+		return nil, nil
 	}
 	live, err := b.List(k.ctx)
 	if err != nil {
-		restoreLogger.Warn("list sessions failed", "session", name, "error", err)
-		return false, err
+		logger.Warn("list sessions failed", "error", err)
+		return nil, err
 	}
-	kept := restore.Kept(k.ctx, []sessionindex.Entry{e}, live, restore.Keeping{Rule: claimRule(dir, b.ValidateName), Names: b})
-	return len(kept) == 1, nil
+	kept := restore.Kept(k.ctx, entries, live, restore.Keeping{Rule: claimRule(dir, b.ValidateName), Names: b})
+	names := make([]string, 0, len(kept))
+	for _, e := range kept {
+		names = append(names, e.Name)
+	}
+	return names, nil
 }
 
-// savedEntry is the state directory and the entry sessions.json there holds
-// for name, and whether it holds one.
-func savedEntry(name string) (dir string, e sessionindex.Entry, saved bool, err error) {
+// savedIndex is the state directory and the index sessions.json there holds.
+func savedIndex() (dir string, idx sessionindex.Index, err error) {
 	if dir, err = state.Dir(); err != nil {
-		return "", sessionindex.Entry{}, false, err
+		return "", sessionindex.Index{}, err
 	}
-	idx, err := sessionindex.Read(dir)
-	if err != nil {
-		return "", sessionindex.Entry{}, false, err
-	}
-	e, saved = idx.Lookup(name)
-	return dir, e, saved, nil
+	idx, err = sessionindex.Read(dir)
+	return dir, idx, err
 }
 
 // backendSessionNames lists the names of the backend's user sessions, the ones
@@ -728,7 +737,7 @@ func (l backendSessionNames) ListSessionNames() ([]string, error) {
 func init() {
 	openCmd.Flags().StringP("exec", "e", "", "command to execute in the new session")
 	openCmd.Flags().StringP("filter", "f", "", "open the picker pre-filtered by <text> (skips resolution)")
-	openCmd.Flags().StringP("session", "s", "", "attach the named session or session glob (session-domain; never mints); an exact name that is a kept saved session is brought back first")
+	openCmd.Flags().StringP("session", "s", "", "attach the named session or session glob (session-domain; never mints); one that is asleep is brought back first")
 	openCmd.Flags().StringP("path", "p", "", "mint a new session at the given directory (path-domain; dir must exist)")
 	openCmd.Flags().StringP("alias", "a", "", "mint a new session at the given alias key or key glob (alias-domain)")
 	openCmd.Flags().StringP("zoxide", "z", "", "mint a new session at zoxide's best match (zoxide-domain; explicit error if zoxide is not installed)")

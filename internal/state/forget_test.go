@@ -61,14 +61,12 @@ func stageForgettable(t *testing.T) (dir string, entry sessionindex.Entry, store
 	return dir, entry, store, hooksPath
 }
 
-// stageKept raises both of name's flags and writes the scrollback and the
+// stageKept raises name's hydrating flag and writes the scrollback and the
 // screen of its creation at apiCreated.
 func stageKept(t *testing.T, dir, name string) {
 	t.Helper()
-	for _, flag := range []state.SessionFlag{state.Hydrating, state.ResumePending} {
-		if err := flag.Set(dir, name); err != nil {
-			t.Fatal(err)
-		}
+	if err := state.Hydrating.Set(dir, name); err != nil {
+		t.Fatal(err)
 	}
 	for _, file := range []string{scrollbackFile(t, name, apiCreated, 4242), screenFile(t, name, apiCreated, 4242)} {
 		writeFile(t, filepath.Join(dir, filepath.FromSlash(file)), "saved of "+name)
@@ -142,13 +140,13 @@ func assertTree(t *testing.T, dir string, want map[string]string) {
 }
 
 func TestForget(t *testing.T) {
-	t.Run("it removes the session's two flags, the scrollback and the screen its entry names, and its hook, and nothing else", func(t *testing.T) {
+	t.Run("it removes the session's hydrating flag, the scrollback and the screen its entry names, and its hook, and nothing else", func(t *testing.T) {
 		dir, entry, store, _ := stageForgettable(t)
 		before := tree(t, dir)
 
 		state.Forget(dir, store, "cli", entry)
 
-		assertTree(t, dir, without(t, before, "hydrating/"+apiStem, "resume-pending/"+apiStem, filepath.FromSlash(entry.ScrollbackFile), filepath.FromSlash(entry.ScreenFile)))
+		assertTree(t, dir, without(t, before, "hydrating/"+apiStem, filepath.FromSlash(entry.ScrollbackFile), filepath.FromSlash(entry.ScreenFile)))
 		if got := hookKeys(t, store); !slices.Equal(got, []string{neighbour}) {
 			t.Errorf("hooks = %v, want %s's alone", got, neighbour)
 		}
@@ -165,7 +163,7 @@ func TestForget(t *testing.T) {
 		if got := rec.AttrString(t, "session"); got != forgotten {
 			t.Errorf("session = %q, want %q", got, forgotten)
 		}
-		if got, want := rec.AttrString(t, "detail"), "removed its hydrating flag, resume-pending flag, scrollback, screen, resume hook"; got != want {
+		if got, want := rec.AttrString(t, "detail"), "removed its hydrating flag, scrollback, screen, resume hook"; got != want {
 			t.Errorf("detail = %q, want %q", got, want)
 		}
 		discard := sink.Records().Matching("hooks", "discard").Only(t, "the hooks store's own removal record")
@@ -220,7 +218,7 @@ func TestForget(t *testing.T) {
 
 		state.Forget(dir, store, "cli", entry)
 
-		assertTree(t, dir, without(t, before, "hydrating/"+apiStem, "resume-pending/"+apiStem))
+		assertTree(t, dir, without(t, before, "hydrating/"+apiStem))
 		if got := hookKeys(t, store); !slices.Equal(got, []string{neighbour}) {
 			t.Errorf("hooks = %v, want %s's alone", got, neighbour)
 		}
@@ -249,7 +247,7 @@ func TestForget(t *testing.T) {
 
 			state.Forget(dir, store, "cli", entry)
 
-			assertTree(t, dir, without(t, before, "hydrating/"+apiStem, "resume-pending/"+apiStem, filepath.FromSlash(own)))
+			assertTree(t, dir, without(t, before, "hydrating/"+apiStem, filepath.FromSlash(own)))
 			rec := sink.Records().Matching("sessions", "forget").AtExactLevel(slog.LevelWarn).Only(t, "the kept file's warning")
 			if got := rec.AttrString(t, "detail"); got != "kept its "+tc.what {
 				t.Errorf("detail = %q, want it to name the %s", got, tc.what)
@@ -326,7 +324,6 @@ func TestForget(t *testing.T) {
 			t.Error("the warning carries no error")
 		}
 		assertAbsent(t, filepath.Join(dir, "hydrating", apiStem))
-		assertAbsent(t, filepath.Join(dir, "resume-pending", apiStem))
 		if got := hookKeys(t, store); !slices.Equal(got, []string{neighbour}) {
 			t.Errorf("hooks = %v, want the hook removed all the same", got)
 		}
@@ -347,10 +344,8 @@ func TestForget(t *testing.T) {
 			t.Errorf("hooks = %v, want both removed", got)
 		}
 		for _, e := range []sessionindex.Entry{entry, other} {
-			for _, flag := range []state.SessionFlag{state.Hydrating, state.ResumePending} {
-				if up, err := flag.Exists(dir, e.Name); up || err != nil {
-					t.Errorf("%s's %s flag = %v, %v; want it removed", e.Name, flag, up, err)
-				}
+			if up, err := state.Hydrating.Exists(dir, e.Name); up || err != nil {
+				t.Errorf("%s's hydrating flag = %v, %v; want it removed", e.Name, up, err)
 			}
 			assertAbsent(t, filepath.Join(dir, filepath.FromSlash(e.ScrollbackFile)))
 		}
@@ -429,13 +424,11 @@ func TestForget(t *testing.T) {
 
 	for _, name := range unsafeNames {
 		t.Run("the name "+strconv.Quote(name)+" removes no file, and warns", func(t *testing.T) {
-			// Empty flag directories, and files an unsafe name might compose as
+			// An empty flag directory, and files an unsafe name might compose as
 			// a path, which a removal by that name would take.
 			dir := t.TempDir()
-			for _, sub := range []string{"hydrating", "resume-pending"} {
-				if err := os.Mkdir(filepath.Join(dir, sub), 0o700); err != nil {
-					t.Fatal(err)
-				}
+			if err := os.Mkdir(filepath.Join(dir, "hydrating"), 0o700); err != nil {
+				t.Fatal(err)
 			}
 			for _, decoy := range []string{".bin", "..bin", "...bin"} {
 				writeFile(t, filepath.Join(dir, "scrollback", decoy), "decoy")

@@ -16,11 +16,15 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/creack/pty"
 	"github.com/leeovery/portal/internal/theme"
+	"golang.org/x/sys/unix"
 )
 
 // idleWakes is the most wakes an idle hour may count: an idle picker counts
 // none, and leaves this few for the runtime's own goroutines.
 const idleWakes = 5
+
+// lightReply is a light terminal's answer to the background question.
+const lightReply = "\x1b]11;rgb:e1e1/e2e2/e7e7\a"
 
 func TestAnIdlePickerWakesNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -72,7 +76,7 @@ func TestKeysTypedAsAPickQuitsReachTheSession(t *testing.T) {
 	const typed = "git status\r"
 	sessions := []Session{{Name: "alpha"}, {Name: "bravo"}}
 	picker := Build(Deps{Lister: stubLister{sessions: sessions}, Theme: testBuiltinPair(t)})
-	picker.applySessions(sessions, nil)
+	picker.applySessions(sessions)
 	tty, sent := typeAheadTerminal(t, "alpha", typed)
 
 	final, err := NewProgram(picker, tea.WithInput(tty), tea.WithOutput(tty),
@@ -182,12 +186,29 @@ func typeAheadTerminal(t *testing.T, row, keys string) (tty *os.File, sent <-cha
 // seconds.
 func readTyped(t *testing.T, tty *os.File, n int) string {
 	t.Helper()
-	bounded := &selectBoundedReader{fd: int(tty.Fd()), deadline: time.Now().Add(2 * time.Second)}
-	got, err := io.ReadAll(io.LimitReader(bounded, int64(n)))
-	if err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
-		t.Fatalf("read what was typed: %v", err)
+	fd := int(tty.Fd())
+	typed := make([]byte, n)
+	read := 0
+	for read < n {
+		var readable unix.FdSet
+		readable.Set(fd)
+		ready, err := unix.Select(fd+1, &readable, nil, nil, &unix.Timeval{Sec: 2})
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		if err != nil {
+			t.Fatalf("wait for what was typed: %v", err)
+		}
+		if ready == 0 {
+			break
+		}
+		got, err := unix.Read(fd, typed[read:])
+		if err != nil {
+			t.Fatalf("read what was typed: %v", err)
+		}
+		read += got
 	}
-	return string(got)
+	return string(typed[:read])
 }
 
 // startPicker runs a picker in an adaptive theme on a terminal that answers the

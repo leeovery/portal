@@ -75,7 +75,7 @@ func TestStateCommandRegistration(t *testing.T) {
 				t.Errorf("portal state --help must not list removed subcommand %q; got %v", removed, listed)
 			}
 		}
-		hidden := []string{"hydrate", "resume-draw", "resume-wait", "resume-recover"}
+		hidden := []string{"hydrate", "resume-recover"}
 		for _, h := range hidden {
 			if listed[h] {
 				t.Errorf("portal state --help must not list hidden subcommand %q; got %v", h, listed)
@@ -100,7 +100,7 @@ func TestStateCommandRegistration(t *testing.T) {
 		}
 		listed := availableCommandNames(buf.String())
 
-		hidden := []string{"hydrate", "resume-draw"}
+		hidden := []string{"hydrate", "resume-recover"}
 		for _, h := range hidden {
 			if listed[h] {
 				t.Errorf("portal --help must not list hidden subcommand %q; got %v", h, listed)
@@ -198,8 +198,6 @@ func TestStateHydrateRefusesAnArgvWithoutItsSession(t *testing.T) {
 var stateChildCommands = []*cobra.Command{
 	stateDaemonCmd,
 	stateHydrateCmd,
-	stateResumeDrawCmd,
-	stateResumeWaitCmd,
 	stateResumeRecoverCmd,
 }
 
@@ -213,9 +211,9 @@ func TestStateParentIsHidden(t *testing.T) {
 }
 
 func TestStateHiddenSubcommandsAreHidden(t *testing.T) {
-	t.Run("it registers exactly five hidden state children", func(t *testing.T) {
-		if len(stateChildCommands) != 5 {
-			t.Fatalf("stateChildCommands has %d entries, want 5", len(stateChildCommands))
+	t.Run("it registers exactly three hidden state children", func(t *testing.T) {
+		if len(stateChildCommands) != 3 {
+			t.Fatalf("stateChildCommands has %d entries, want 3", len(stateChildCommands))
 		}
 		for _, c := range stateChildCommands {
 			if !c.Hidden {
@@ -238,7 +236,7 @@ func TestStateHiddenSubcommandsAreHidden(t *testing.T) {
 }
 
 func TestStateChildrenRemainInvocableByArgv(t *testing.T) {
-	names := []string{"daemon", "hydrate", "resume-draw", "resume-wait", "resume-recover"}
+	names := []string{"daemon", "hydrate", "resume-recover"}
 	for _, name := range names {
 		t.Run(name+" resolves via Find", func(t *testing.T) {
 			resetRootCmd()
@@ -254,7 +252,7 @@ func TestStateChildrenRemainInvocableByArgv(t *testing.T) {
 }
 
 func TestStateHiddenSubcommandsAbsentFromShellCompletions(t *testing.T) {
-	hidden := []string{"hydrate", "resume-draw", "resume-wait", "resume-recover"}
+	hidden := []string{"hydrate", "resume-recover"}
 	// The completion boilerplate contains the word "statement(s)", so a bare
 	// substring check for "state" false-positives; \bstate\b matches only a
 	// standalone command entry.

@@ -20,7 +20,7 @@ func colourlessTestModel(t *testing.T, w, h int) Model {
 	m := Build(Deps{Lister: fakeLister{}, NoColor: true})
 	m.termWidth = w
 	m.termHeight = h
-	m.applySessions(sessions, nil)
+	m.applySessions(sessions)
 	return m
 }
 

@@ -47,10 +47,6 @@ type destructiveConfirmSpec struct {
 	hints []footerHintGroup
 }
 
-func renderDestructiveConfirm(spec destructiveConfirmSpec, th theme.Theme, colourless bool) string {
-	return renderJoinedPanel(destructiveConfirmLayout(spec, th, colourless).compartments, th.Border, th, colourless)
-}
-
 // destructiveConfirmLayout is the framed confirmation as a modal fits it: its
 // title and key hints hold still, and its body scrolls.
 func destructiveConfirmLayout(spec destructiveConfirmSpec, th theme.Theme, colourless bool) panelLayout {

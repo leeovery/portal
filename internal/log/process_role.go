@@ -24,7 +24,7 @@ func ResolveProcessRole(args []string) string {
 		switch path[1] {
 		case "daemon":
 			return roleDaemon
-		case "hydrate", "resume-draw", "resume-wait", "resume-recover":
+		case "hydrate", "resume-recover":
 			return roleHydrate
 		}
 	}

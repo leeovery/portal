@@ -43,9 +43,8 @@ func TestErrorFrame_StepStatesAroundFailure(t *testing.T) {
 	if !strings.Contains(startedRow, loadingGlyphDone) {
 		t.Errorf("pre-failure label %q not done (✓): %q", LabelCheckingZmx, startedRow)
 	}
-	pendingRow := rowContaining(t, visible, LabelRestoringSessions)
-	if !strings.Contains(pendingRow, loadingGlyphPending) {
-		t.Errorf("post-failure label %q not pending (·): %q", LabelRestoringSessions, pendingRow)
+	if strings.Contains(visible, LabelRestoringSessions) {
+		t.Errorf("the frame names a restore the failure came before:\n%s", visible)
 	}
 }
 

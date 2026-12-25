@@ -486,28 +486,6 @@ func TestResetRootCmdClearsStateChildFlags(t *testing.T) {
 			t.Fatal("no state child declares a flag; the reset was asserted over nothing")
 		}
 	})
-
-	t.Run("it refuses a resume-wait naming no command after a sibling set one", func(t *testing.T) {
-		withFuncSeam(t, &resumeWaitRunFunc, func(resumeWaitConfig) error { return nil })
-
-		payload := resumeChainPayload{Command: "make deploy", Session: "proj-a1b2"}
-		resetRootCmd()
-		rootCmd.SetOut(new(bytes.Buffer))
-		errBuf := new(bytes.Buffer)
-		rootCmd.SetErr(errBuf)
-		rootCmd.SetArgs(resumeChainArgv("portal", resumeWaitSubcommand, payload)[1:])
-		if err := rootCmd.Execute(); err != nil {
-			t.Fatalf("executing the composed argv: %v\nstderr: %s", err, errBuf)
-		}
-
-		resetRootCmd()
-		rootCmd.SetOut(new(bytes.Buffer))
-		rootCmd.SetErr(new(bytes.Buffer))
-		rootCmd.SetArgs([]string{"state", resumeWaitSubcommand, "--session", "proj-a1b2"})
-		if err := rootCmd.Execute(); err == nil {
-			t.Error("executing resume-wait with no --command succeeded; the sibling's --command outlived the reset")
-		}
-	})
 }
 
 func nonDefaultFlagValue(t *testing.T, f *pflag.Flag) string {

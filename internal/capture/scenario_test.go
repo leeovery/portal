@@ -211,10 +211,8 @@ func TestTheColdScenarioRestoresOntoTheSessionsPage(t *testing.T) {
 			t.Fatalf("restored, the screen is\n%s\nwant the sessions page, its twelve sessions listed", screen)
 		}
 		for _, s := range fx.Lister.sessions {
-			row := rowNaming(screen, s.Name)
-			waiting := slices.Contains(fx.pendingSessions, s.Name)
-			if row == "" || strings.HasSuffix(row, "●") != waiting {
-				t.Errorf("restored, %s's row reads %q, want it listed, its dot shown iff it waits to resume", s.Name, row)
+			if row := rowNaming(screen, s.Name); row == "" || strings.HasSuffix(row, "●") || strings.HasSuffix(row, "asleep") {
+				t.Errorf("restored, %s's row reads %q, want it listed, running and not attached", s.Name, row)
 			}
 		}
 	})
@@ -337,7 +335,7 @@ func TestNoScenarioWritesOrReachesTheSystem(t *testing.T) {
 			seams := map[string]any{
 				"Detector": deps.Detector, "Resolve": deps.Resolve, "SpawnExe": deps.SpawnExe, "AckChannel": deps.AckChannel,
 				"SpawnEnv": deps.SpawnEnv, "Presence": deps.Presence, "DirRunner": deps.DirRunner,
-				"ModePersister": deps.ModePersister, "ThemePersister": deps.ThemePersister, "Hydrating": deps.Hydrating,
+				"ModePersister": deps.ModePersister, "ThemePersister": deps.ThemePersister,
 				"CreateFatal": deps.CreateFatal,
 			}
 			for name, seam := range seams {
@@ -394,28 +392,21 @@ func TestNoScenarioNamesAToolOrAnythingPersonal(t *testing.T) {
 	}
 }
 
-// Before its restore lands, a scenario lists nothing and nothing waits to
-// resume; from then on, the world's sessions and those of them that wait.
-func TestTheTimedFakesAnswerTheRestoredSessionsFromTheRestore(t *testing.T) {
+// Before its restore lands, a scenario lists nothing; from then on, the
+// world's sessions.
+func TestTheTimedListerListsTheRestoredSessionsFromTheRestore(t *testing.T) {
 	var now time.Duration
 	elapsed := func() time.Duration { return now }
 	sessions := []tui.Session{{Name: "kiln-aws-migration"}, {Name: "loom-p84cXa"}}
 	lister := timedLister{elapsed: elapsed, restoredAt: time.Second, sessions: sessions}
-	pending := timedPendingReader{elapsed: elapsed, restoredAt: time.Second, sessions: []string{"loom-p84cXa"}}
 
 	now = time.Second - time.Nanosecond
 	if listed, _ := lister.ListSessions(); len(listed) > 0 {
 		t.Errorf("before the restore, it lists %v, want none", listed)
 	}
-	if waiting, _ := pending.ListPendingResumeSessions(); len(waiting) > 0 {
-		t.Errorf("before the restore, %v wait to resume, want none", waiting)
-	}
 	now = time.Second
 	if listed, _ := lister.ListSessions(); !slices.Equal(listed, sessions) {
 		t.Errorf("restored, it lists %v, want %v", listed, sessions)
-	}
-	if waiting, _ := pending.ListPendingResumeSessions(); len(waiting) != 1 {
-		t.Errorf("restored, %v wait to resume, want loom-p84cXa", waiting)
 	}
 }
 

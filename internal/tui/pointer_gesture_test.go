@@ -464,7 +464,7 @@ func TestWheelStreamRunningAsThePickerOpensNeverReachesIt(t *testing.T) {
 		clock := &wheelClock{at: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
 		m := New(fakeLister{}, WithClock(clock.now))
 		m.termWidth, m.termHeight = pointerTermW, pointerTermH
-		m.applySessions(pointerSessions("alpha", "bravo", "charlie"), nil)
+		m.applySessions(pointerSessions("alpha", "bravo", "charlie"))
 		m.resyncPageLayouts()
 		if m.activePage != PageSessions {
 			t.Fatalf("fixture: the picker opened on page %v, want sessions", m.activePage)

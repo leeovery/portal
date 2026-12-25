@@ -6180,14 +6180,10 @@ func TestLoadingPage(t *testing.T) {
 		var model tea.Model = m
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		view := ansi.Strip(model.View().Content)
-		if !strings.Contains(view, "Restoring sessions") {
-			t.Errorf("expected the 'Restoring sessions' step label, got:\n%s", view)
-		}
-		if strings.Contains(view, "Restoring sessions…") {
-			t.Errorf("old placeholder 'Restoring sessions…' should be gone, got:\n%s", view)
-		}
-		if !strings.Contains(view, tui.LabelCheckingZmx) {
-			t.Errorf("expected the full step-list (a real list), got:\n%s", view)
+		for _, label := range []string{tui.LabelCheckingZmx, tui.LabelStartingTheSaver} {
+			if !strings.Contains(view, label) {
+				t.Errorf("expected the %q step label, got:\n%s", label, view)
+			}
 		}
 	})
 
@@ -6213,7 +6209,7 @@ func TestLoadingPage(t *testing.T) {
 		}
 		textLine := -1
 		for i, line := range lines {
-			if strings.Contains(line, "Restoring sessions") {
+			if strings.Contains(line, tui.LabelStartingTheSaver) {
 				textLine = i
 				break
 			}
@@ -6241,7 +6237,7 @@ func TestLoadingPage(t *testing.T) {
 		lister := &mockSessionLister{sessions: []tui.Session{}}
 		m := tui.New(lister, tui.WithBootstrapping(idleBootstrap))
 		view := ansi.Strip(m.View().Content)
-		if !strings.Contains(view, "Restoring sessions") {
+		if !strings.Contains(view, tui.LabelStartingTheSaver) {
 			t.Errorf("expected the loading step-list with fallback dimensions, got:\n%s", view)
 		}
 		lines := strings.Split(view, "\n")
