@@ -1,12 +1,11 @@
 package saver_test
 
 import (
-	"context"
 	"errors"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hookstest"
-	"github.com/leeovery/portal/internal/log"
+	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
@@ -334,35 +333,17 @@ func TestPoll_AMassVanishStandsWhenTheRemovalBesideItFails(t *testing.T) {
 	p.after(dropWait - 5*time.Second)
 
 	p.end("api", "blog", "docs")
-	log.SetTestHandler(t, onRecord{message: "keep", then: func() { _ = os.Chmod(dir, 0o500) }})
+	logtest.Install(t).OnEach("keep", sync.OnceFunc(func() { _ = os.Chmod(dir, 0o500) }))
 	p.after(5 * time.Second)
 	p.assertCommands("api", "blog", "docs", "left", "web")
 
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	log.SetTestHandler(t, onRecord{})
 	p.end("web")
 	p.after(5 * time.Second)
 	p.after(dropWait)
 	p.assertCommands(kept...)
-}
-
-// onRecord is a log handler that calls then at each record saying message, and
-// drops the rest.
-type onRecord struct {
-	message string
-	then    func()
-}
-
-func (o onRecord) Enabled(context.Context, slog.Level) bool { return true }
-func (o onRecord) WithAttrs([]slog.Attr) slog.Handler       { return o }
-func (o onRecord) WithGroup(string) slog.Handler            { return o }
-func (o onRecord) Handle(_ context.Context, r slog.Record) error {
-	if r.Message == o.message {
-		o.then()
-	}
-	return nil
 }
 
 func (p *programs) assertCwd(name, want string) {
