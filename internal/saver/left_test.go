@@ -9,12 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hookstest"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/saver"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
 
@@ -28,8 +30,10 @@ type programs struct {
 	procs  map[int]proctable.Process
 	unread map[int]bool
 	pids   map[string]int
-	// reading, when set, is called ahead of each read of a process.
+	// reading, when set, is called ahead of each read of a process, whose pid
+	// asked then holds.
 	reading func()
+	asked   []int
 }
 
 func newPrograms(t *testing.T, names ...string) *programs {
@@ -50,6 +54,7 @@ func (p *programs) read(pid int) (proctable.Process, error) {
 	if p.reading != nil {
 		p.reading()
 	}
+	p.asked = append(p.asked, pid)
 	if p.unread[pid] {
 		return proctable.Process{}, errors.New("sysctl refused")
 	}
@@ -90,6 +95,21 @@ func (p *programs) snooze(names ...string) {
 		p.fake.Remove(name)
 	}
 	p.end(names...)
+}
+
+// reopen has each of names, asleep, opened again, its session not answering yet.
+func (p *programs) reopen(names ...string) {
+	p.t.Helper()
+	for _, name := range names {
+		e, _ := p.entry(name)
+		s := backend.Session{Name: name, Answered: true, Dir: e.Cwd, PID: e.PID + 1000, Created: p.clock.now()}
+		p.fake.Add(s)
+		p.fake.StopAnswering(name)
+		p.update(func(idx *sessionindex.Index) {
+			idx.Restored(e, s.Created, s.PID)
+			idx.Hydrated(name, s.Created, s.PID)
+		})
+	}
 }
 
 // move has the program of the session name work in dir, telling nobody. Its
@@ -332,6 +352,23 @@ func TestPoll_KeepsTheCommandsOfProgramsThatWentAtOnce(t *testing.T) {
 		p.assertCommands("blog", "docs", "web")
 	})
 
+	// Nothing has seen their programs run since the day they were snoozed.
+	t.Run("nor one left just before two snoozed long since are opened, and miss an answer", func(t *testing.T) {
+		p := newPrograms(t, names...)
+		p.snooze("blog", "web")
+		p.after(5 * time.Second)
+		p.after(8 * time.Hour)
+		p.end("api")
+		p.after(5 * time.Second)
+		p.after(time.Minute)
+
+		p.reopen("blog", "web")
+		p.after(5 * time.Second)
+		p.after(dropWait)
+
+		p.assertCommands("blog", "docs", "web")
+	})
+
 	t.Run("and three a crash ended as another is snoozed", func(t *testing.T) {
 		p := newPrograms(t, append([]string{"agent"}, names...)...)
 		p.snooze("agent")
@@ -355,6 +392,26 @@ func TestPoll_KeepsTheCommandsOfProgramsThatWentAtOnce(t *testing.T) {
 		p.after(dropWait)
 		p.assertCommands("blog", "docs", "web")
 	})
+}
+
+func TestPoll_AsksNothingOfTheProgramOfASnoozedSessionAsItSleeps(t *testing.T) {
+	p := newPrograms(t, "api", "web")
+	p.snooze("web")
+	p.after(5 * time.Second)
+	p.asked = nil
+	reads := 0
+	saver.OnEntriesForPrograms(p.saver, func() { reads++ })
+
+	p.pollFor(time.Minute)
+
+	if slices.Contains(p.asked, p.pids["web"]) || reads != 0 {
+		t.Errorf("processes %v read, web's %d among them = %v, and the index %d times for them; want neither", p.asked, p.pids["web"], slices.Contains(p.asked, p.pids["web"]), reads)
+	}
+	p.end("api")
+	p.after(5 * time.Second)
+	if reads != 1 {
+		t.Errorf("the index read %d times once api's program had gone, want once", reads)
+	}
 }
 
 // A verdict that can't be written is judged again by the next poll.

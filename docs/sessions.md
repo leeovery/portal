@@ -104,6 +104,7 @@ Snooze a session to end it now and come back to it later. `z` in the picker snoo
 - A session open in another terminal is snoozed all the same, and the Portal attached there exits to the shell, as when any session ends.
 - One that can't be snoozed runs on, and a line says why: it isn't answering, another terminal is opening it at that moment, or it is so new that Portal hasn't saved it yet.
 - One that was told to end and hasn't may still go to sleep, and the line says that instead.
+- One that stops answering before Portal has told it to end may have ended by itself, and the line says Portal couldn't tell.
 - Leave the picker straight after `z`, and Portal sees the snooze through before it goes on. One that failed by then is said as Portal exits, or in the picker when you're next back in it.
 - Opening a session as it is being snoozed waits for it to end, then brings it back.
 

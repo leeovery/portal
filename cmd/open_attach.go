@@ -160,12 +160,12 @@ func (c attachConnector) attach(name string, listing runnerListing) (runner.Outc
 	return c.attachRunning(name, listing)
 }
 
-// attachRunning runs one attach, once the session has been told the directory its
-// work runs in and the take has left no other terminal on it, holding the
-// session's take lock until the attach leads it, and records the session
-// left once an attach that began ends. A session the take finds gone is not
-// attached. An exec returns only if it fails, so beside its error the outcome
-// is the zero one.
+// attachRunning runs one attach, once the session has been told the directory
+// its work runs in and the take has left no other terminal on it, holding the
+// session's take lock until the attach leads it, and records the session left
+// once an attach that began ends. A session the take finds gone is not
+// attached. An exec returns only if it fails, so beside its error the outcome is
+// the zero one.
 func (c attachConnector) attachRunning(name string, listing runnerListing) (runner.Outcome, error) {
 	ctx := c.cmd.Context()
 	command, err := c.backend.AttachCommand(ctx, name)

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -14,6 +16,7 @@ import (
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/saver"
 	"github.com/leeovery/portal/internal/saverhost"
+	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -349,5 +352,29 @@ func TestRestoringFlag_LowerReportsWhetherItWasRaised(t *testing.T) {
 		if raised, err := flag.Lower(); raised != want || err != nil {
 			t.Errorf("Lower = %v, %v; want %v, nil", raised, err, want)
 		}
+	}
+}
+
+// Few sessions, if any, wait on an older build's panel, and a wait that charged
+// every entry the end of one would run to many minutes.
+func TestBootstrapLockWait_ChargesThePanelsThereAre(t *testing.T) {
+	dir := isolateStateDir(t)
+	saveIndex(t, dir, sessionindex.Entry{Name: "api"}, sessionindex.Entry{Name: "blog"}, sessionindex.Entry{Name: "web"})
+	if got, want := bootstrapLockWait(dir), bootstrap.LockWait(3, 0); got != want {
+		t.Errorf("bootstrapLockWait = %s with no session on a panel, want %s", got, want)
+	}
+
+	if err := state.ResumePending.Set(dir, "web"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := bootstrapLockWait(dir), bootstrap.LockWait(3, 1); got != want {
+		t.Errorf("bootstrapLockWait = %s with one on a panel, want %s", got, want)
+	}
+
+	if err := os.WriteFile(filepath.Join(isolateStateDir(t), state.ResumePending.String()), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := waitingOnPanels(os.Getenv("PORTAL_STATE_DIR")); got != 0 {
+		t.Errorf("waitingOnPanels = %d where the flags can't be read, want 0: the sweep ends none", got)
 	}
 }

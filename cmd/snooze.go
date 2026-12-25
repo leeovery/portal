@@ -95,6 +95,8 @@ func notSnoozed(s tui.Session, err error) error {
 		return fmt.Errorf("%s has ended, but %w.", label, err) //nolint:staticcheck // user-facing message
 	case errors.Is(err, errBeingSnoozed):
 		return fmt.Errorf("%s is being snoozed already.", label) //nolint:staticcheck // user-facing message
+	case errors.Is(err, snooze.ErrUntold):
+		return fmt.Errorf("Couldn't snooze %s: %w. Portal couldn't tell whether it's still running.", label, whyNotSnoozed(err)) //nolint:staticcheck // user-facing message
 	default:
 		return fmt.Errorf("Couldn't snooze %s: %w. It's still running.", label, whyNotSnoozed(err)) //nolint:staticcheck // user-facing message
 	}

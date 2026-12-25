@@ -111,13 +111,21 @@ func (v *leavers) find(l listing, held hooks.Snapshot) programs {
 // sessions, which went no more at once than the user had them go: counted, a
 // few snoozed as one is left would look a crash. A snooze marks its entry
 // before it ends anything, so the entries are read once the programs have been
-// found gone.
+// found gone. The sighting of each goes too: kept as its session slept, it would
+// say of one opened again, the first time that didn't answer, that its program
+// could have gone at any moment since.
 func (v *leavers) leaveOutSnoozed(found *programs) {
 	if len(found.gone)+len(found.ended) == 0 {
 		return
 	}
 	entries := v.entries()
-	snoozed := func(p program) bool { return entries[p.session].Snoozed() }
+	snoozed := func(p program) bool {
+		if !entries[p.session].Snoozed() {
+			return false
+		}
+		delete(v.sightings, p)
+		return true
+	}
 	maps.DeleteFunc(found.gone, func(p program, _ hooks.Registration) bool { return snoozed(p) })
 	found.ended = slices.DeleteFunc(found.ended, snoozed)
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -228,8 +229,8 @@ func TestSnooze_KillNeverSentTakesTheMarkBackAtOnce(t *testing.T) {
 
 	err := w.snooze()
 
-	if !errors.Is(err, backend.ErrKillUnsent) || errors.Is(err, snooze.ErrUnconfirmed) {
-		t.Errorf("Snooze = %v, want the kill's failure, nothing sent", err)
+	if !errors.Is(err, backend.ErrKillUnsent) || errors.Is(err, snooze.ErrUnconfirmed) || errors.Is(err, snooze.ErrUntold) {
+		t.Errorf("Snooze = %v, want the kill's failure, nothing sent and the session there", err)
 	}
 	w.assertAwake()
 	w.pollFor(time.Minute)
@@ -240,8 +241,10 @@ func TestSnooze_KillNeverSentToASessionThatStopsAnsweringLeavesTheMarkToTheSaver
 	w := newWorld(t)
 	w.at(asKilling, func() { w.fake.TurnAway(work) })
 
-	if err := w.snooze(); !errors.Is(err, backend.ErrKillUnsent) {
-		t.Errorf("Snooze = %v, want the kill's failure", err)
+	if err := w.snooze(); !errors.Is(err, backend.ErrKillUnsent) || !errors.Is(err, snooze.ErrUntold) {
+		t.Errorf("Snooze = %v, want the kill's failure, and that nothing says whether it runs on", err)
+	} else if strings.Contains(err.Error(), snooze.ErrUntold.Error()) {
+		t.Errorf("Snooze reads %q, want why alone", err)
 	}
 
 	w.pollFor(time.Minute)
@@ -503,7 +506,7 @@ func TestSnooze_Refusals(t *testing.T) {
 				w.update(func(idx *sessionindex.Index) { idx.Remove(work) })
 				w.at(asFindingWorkDir, func() { w.fake.StopAnswering(work) })
 			},
-			want: backend.ErrTimeout,
+			want: snooze.ErrUntold,
 		},
 		"a session whose flag can't be raised": {
 			stage: func(w *world) {
@@ -529,6 +532,9 @@ func TestSnooze_Refusals(t *testing.T) {
 
 			if err == nil || tc.want != nil && !errors.Is(err, tc.want) {
 				t.Errorf("Snooze = %v, want %v", err, tc.want)
+			}
+			if tc.want != snooze.ErrUntold && errors.Is(err, snooze.ErrUntold) {
+				t.Errorf("Snooze = %v, which says nothing tells whether it runs on; want it known to", err)
 			}
 			if len(w.fake.CallsTo(backendtest.OpKill)) != 0 || !w.running() {
 				t.Error("it was ended, want it left running")
@@ -670,7 +676,7 @@ func TestSnooze_ResumeCommand(t *testing.T) {
 
 	// The conversation left can be gone on with, so the command is the same and
 	// its program alone tells the two apart.
-	t.Run("stays where another program has registered it since its own was judged", func(t *testing.T) {
+	t.Run("stays where another program has registered it since its own was judged, to run where that works", func(t *testing.T) {
 		w := newWorld(t)
 		next := hooks.Process{PID: 8181, Started: w.clock}
 		w.cfg.Left = func(context.Context, string) (bool, error) {
@@ -680,7 +686,46 @@ func TestSnooze_ResumeCommand(t *testing.T) {
 		if got := w.resumeCommand(); got != resume {
 			t.Errorf("resume command = %q, want %q", got, resume)
 		}
+		w.assertComesBackIn(workDir)
 	})
+}
+
+// unremovable is the store, which can't remove a command.
+type unremovable struct{ *hooks.Store }
+
+func (unremovable) RemoveLeft(hooks.Event, map[string]hooks.Registration, hooks.Via) ([]string, error) {
+	return nil, errors.New("disk full")
+}
+
+// Beside the directory of the shell it was left in, a command that stays would
+// run its program there.
+func TestSnooze_ACommandLeftThatCannotBeRemovedRunsWhereItsProgramWorked(t *testing.T) {
+	w := newWorld(t)
+	w.cfg.Hooks = unremovable{w.hooks}
+	w.cfg.Left = leftBehind(true, nil)
+	w.cfg.WorkDir = func(context.Context, string) (string, error) { return "", nil }
+
+	w.mustSnooze()
+
+	w.assertAsleep(last)
+	w.assertComesBackIn(recorded)
+}
+
+// The command goes ahead of the mark, so between the two the session runs on as
+// any does whose program was left.
+func TestSnooze_CutShortOnceTheCommandLeftHasGone(t *testing.T) {
+	w := newWorld(t)
+	w.cfg.Left = leftBehind(true, nil)
+
+	w.dieAt(asFindingWorkDir)
+
+	if e, held := w.entry(); !w.running() || !held || e.LeftAsleep() || w.resumeCommand() != "" {
+		t.Fatalf("running = %v, entry = %+v (%v), resume command = %q; want it running, unmarked, its command gone", w.running(), e, held, w.resumeCommand())
+	}
+	w.lapse()
+	w.pollFor(time.Minute)
+	w.assertComesBackIn(shellDir)
+	w.assertClosed()
 }
 
 func TestSnooze_WhereItComesBack(t *testing.T) {
@@ -727,12 +772,14 @@ func TestSnooze_WhereItComesBack(t *testing.T) {
 }
 
 func TestHold_CoversEverythingASnoozeDoesUnderTheTakeLock(t *testing.T) {
-	judgedLeft := hooks.LockBound() + hooks.LockBound() + saverhost.ReadCeiling
+	judgedLeft := hooks.LockBound() + hooks.LockBound() + saverhost.ReadCeiling + hooks.LockBound()
 	workDirFound := hooks.LockBound() + saverhost.ReadCeiling + saverhost.ReadCeiling
-	longest := saverhost.ReadCeiling + saverhost.HistoryCeiling + judgedLeft + workDirFound +
-		commitlock.Bound() + hooks.LockBound() +
+	unsaved := saverhost.ReadCeiling + judgedLeft + workDirFound + commitlock.Bound() +
 		saverhost.KillCeiling + saverhost.ReadCeiling + commitlock.Bound()
-	if got := snooze.Hold(); got < longest {
-		t.Errorf("Hold() = %s, want at least the %s a snooze takes with every call at its ceiling and every lock at its bound", got, longest)
+	if got := snooze.HoldUnsaved(); got < unsaved {
+		t.Errorf("HoldUnsaved() = %s, want at least the %s a snooze that saves nothing takes with every call at its ceiling and every lock at its bound", got, unsaved)
+	}
+	if got, longest := snooze.Hold(), unsaved+saverhost.HistoryCeiling; got < longest {
+		t.Errorf("Hold() = %s, want at least %s, its capture's ceiling besides", got, longest)
 	}
 }

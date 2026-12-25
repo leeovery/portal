@@ -13,17 +13,20 @@ import (
 // is stuck, or another snooze is, and the session is best left alone.
 const LockWait = 5 * time.Second
 
-// Hold bounds how long a snooze holds its session's take lock, each backend
-// call at its ceiling and each lock's wait at its bound: its read of the
-// session and its capture; the resume command read, and judged by another read
-// of it and of the session; the directory to reopen in, found by the same two
-// and one of the processes; the mark's write, with a resume command to remove;
-// the kill; the read after one that failed, or in its place the read of a
-// session with no entry to mark; and the write that settles the mark.
-func Hold() time.Duration {
-	judged := 2*hooks.LockBound() + saverhost.ReadCeiling
+// Hold bounds how long a snooze holds its session's take lock, its capture
+// among what it does.
+func Hold() time.Duration { return saverhost.HistoryCeiling + HoldUnsaved() }
+
+// HoldUnsaved is Hold for a snooze that saves nothing, each backend call at its
+// ceiling and each lock's wait at its bound: its read of the session; the
+// resume command read, judged by another read of it and of the session, and
+// removed; the directory to reopen in, found by the same two reads and one of
+// the processes; the mark's write; the kill; the read after one that failed, or
+// in its place the read of a session with no entry to mark; and the write that
+// settles the mark.
+func HoldUnsaved() time.Duration {
+	left := 3*hooks.LockBound() + saverhost.ReadCeiling
 	workDir := hooks.LockBound() + 2*saverhost.ReadCeiling
-	mark := commitlock.Bound() + hooks.LockBound()
-	return saverhost.ReadCeiling + saverhost.HistoryCeiling + judged + workDir +
-		mark + saverhost.KillCeiling + saverhost.ReadCeiling + commitlock.Bound()
+	return saverhost.ReadCeiling + left + workDir + commitlock.Bound() +
+		saverhost.KillCeiling + saverhost.ReadCeiling + commitlock.Bound()
 }

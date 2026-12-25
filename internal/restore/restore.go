@@ -139,12 +139,12 @@ var ErrIndexUnread = errors.New("the saved sessions can't be read")
 // with those sessions, by a logout, every zmx daemon dying or a crash, so no
 // saver saw them end, and each stays for a restore to bring back, this boot's
 // included, until the helper of one restore makes finishes, or the saver finds
-// one live after all. Each it finds newly ended records
-// one moment, this one, as when it stopped, so those one stop ended can be told
-// together; one asleep already keeps its own. It fails, marking nothing, when
-// the index can't be read, wrapping ErrIndexUnread: a saver started over
-// entries it never marked would drop them once the file could be read again.
-// It fails too when the backend can't be listed or the marks can't be written.
+// one live after all. Each it finds newly ended records one moment, this one,
+// as when it stopped, so those one stop ended can be told together; one asleep
+// already keeps its own. It fails, marking nothing, when the index can't be
+// read, wrapping ErrIndexUnread: a saver started over entries it never marked
+// would drop them once the file could be read again. It fails too when the
+// backend can't be listed or the marks can't be written.
 func (r *Restorer) MarkOwed(ctx context.Context) error {
 	if _, err := sessionindex.Read(r.dir); err != nil {
 		return fmt.Errorf("%w: %w", ErrIndexUnread, err)
@@ -391,11 +391,11 @@ func (r *run) lastListing(ctx context.Context, left []sessionindex.Entry, remade
 
 // died is those of sessions, made by this run, that live no longer holds,
 // whose restores never finished: each entry still owed, recording the
-// creation restore made, with no snooze having ended it. A helper that dies before its claim, on a panic or
-// an exec that fails, ends its session at once. Each is warned of, detail
-// saying what follows, counted restored no more, and returned as its entry
-// now reads. With sessions.json unreadable, it warns so, unchecked saying
-// what that leaves, and returns none.
+// creation restore made, with no snooze having ended it. A helper that dies
+// before its claim, on a panic or an exec that fails, ends its session at once.
+// Each is warned of, detail saying what follows, counted restored no more, and
+// returned as its entry now reads. With sessions.json unreadable, it warns so,
+// unchecked saying what that leaves, and returns none.
 func (r *run) died(live map[string]backend.Session, sessions []made, unchecked, detail string) []sessionindex.Entry {
 	idx, err := sessionindex.Read(r.dir)
 	if err != nil {

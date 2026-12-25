@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 
 	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backend"
@@ -135,12 +136,19 @@ var holdBootstrapLock = func(ctx context.Context, dir string) (release func(), e
 	return bootstrap.Locked{Lock: bootstrapLock(dir), Logger: bootstrapLogger}.Hold(ctx)
 }
 
-// bootstrapLock takes bootstrap.lock in the state directory dir, bounded by
-// the run of a bootstrap restoring every entry sessions.json holds now.
+// bootstrapLock takes bootstrap.lock in the state directory dir, within
+// bootstrapLockWait.
 func bootstrapLock(dir string) func(ctx context.Context) (func(), error) {
 	return func(ctx context.Context) (func(), error) {
-		return state.AcquireBootstrapLock(ctx, dir, bootstrap.LockWait(savedEntries(dir)))
+		return state.AcquireBootstrapLock(ctx, dir, bootstrapLockWait(dir))
 	}
+}
+
+// bootstrapLockWait is the run of a bootstrap restoring every entry dir's
+// sessions.json holds now, and ending every session flagged there as waiting on
+// an older build's resume panel.
+func bootstrapLockWait(dir string) time.Duration {
+	return bootstrap.LockWait(savedEntries(dir), waitingOnPanels(dir))
 }
 
 // savedEntries counts the entries in dir's sessions.json, none when it can't
@@ -151,6 +159,17 @@ func savedEntries(dir string) int {
 		return 0
 	}
 	return idx.Len()
+}
+
+// waitingOnPanels counts the sessions flagged in dir as waiting on an older
+// build's resume panel, none when that can't be read, as the sweep then ends
+// none.
+func waitingOnPanels(dir string) int {
+	names, err := state.ResumePending.List(dir)
+	if err != nil {
+		return 0
+	}
+	return len(names)
 }
 
 // zmxCheck is the bootstrap's first step over the zmx directory dir, and

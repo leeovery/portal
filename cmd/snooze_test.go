@@ -106,6 +106,18 @@ func TestPickerSnoozer(t *testing.T) {
 		sink.Records().Matching("sessions", "snooze failed").AtExactLevel(slog.LevelWarn).Only(t, "the failure")
 	})
 
+	t.Run("one whose session stops answering as it is ended is said to be untold", func(t *testing.T) {
+		fake, _, _ := stageSnoozable(t)
+		_, s := snoozable(fake)
+		z := &pickerSnoozer{ctx: context.Background(), b: endingBy{Fake: fake, before: func() { fake.TurnAway(s.Name) }}}
+
+		err := z.Snooze(s)()
+
+		if want := "Couldn't snooze api work: it isn't answering. Portal couldn't tell whether it's still running."; err == nil || err.Error() != want {
+			t.Errorf("Snooze = %v, want %q", err, want)
+		}
+	})
+
 	// Until its attach leads it, an open of the session holds the take lock.
 	t.Run("it waits for an open under way", func(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
@@ -186,6 +198,26 @@ func TestPickerSnoozer_AnAgentsResumeCommand(t *testing.T) {
 			t.Errorf("resume command = %q, in %q; want none, in /work/shell", kept, e.Cwd)
 		}
 	})
+
+	t.Run("left, but not to be removed, it is kept to run where the agent worked", func(t *testing.T) {
+		snoozed, procs := stage(t)
+		if _, err := sessionindex.Update(os.Getenv("PORTAL_STATE_DIR"), "internal", func(idx *sessionindex.Index) error {
+			idx.RecordCwd("api-x7Kd9a", "/work/agent")
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		delete(procs, agent)
+		unwritable := filepath.Dir(os.Getenv("PORTAL_HOOKS_FILE"))
+		if err := os.Chmod(unwritable, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(unwritable, 0o700) })
+
+		if e, kept := snoozed(); kept != command || e.Cwd != "/work/agent" {
+			t.Errorf("resume command = %q, in %q; want %q, in /work/agent", kept, e.Cwd, command)
+		}
+	})
 }
 
 func TestNotSnoozed_Words(t *testing.T) {
@@ -196,6 +228,7 @@ func TestNotSnoozed_Words(t *testing.T) {
 	}{
 		"a session that doesn't answer":   {fmt.Errorf("read: %w", backend.ErrTimeout), "Couldn't snooze api work: it isn't answering." + running},
 		"a kill never sent":               {fmt.Errorf("%w: %w", backend.ErrKillUnsent, backend.ErrTimeout), "Couldn't snooze api work: it isn't answering." + running},
+		"a session that may have ended":   {fmt.Errorf("%w: %w", snooze.ErrUntold, backend.ErrTimeout), "Couldn't snooze api work: it isn't answering. Portal couldn't tell whether it's still running."},
 		"a kill never confirmed":          {fmt.Errorf("%w: %w", snooze.ErrUnconfirmed, backend.ErrTimeout), "api work hasn't ended yet, and may still go to sleep."},
 		"a session being opened":          {fmt.Errorf("%w: timed out", errBeingOpened), "Couldn't snooze api work: another terminal is opening it." + running},
 		"a session being snoozed already": {fmt.Errorf("%w: timed out", errBeingSnoozed), "api work is being snoozed already."},
