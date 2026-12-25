@@ -16,6 +16,7 @@ import (
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/saverhost"
+	"github.com/leeovery/portal/internal/snooze"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -245,11 +246,10 @@ func TestLockWait(t *testing.T) {
 	// a live session holds its name under another spelling. Its last listing
 	// records a session it finds made after all, under commit.lock, which the
 	// first pass waited on too when it made that session first, its helper
-	// since dead. Before any of it, the sweep may mark each owed, under
-	// commit.lock, and end it, waiting on an older build's resume panel.
-	t.Run("it grows by a session's sleep, a lookup, its longest restore and a second record for each saved entry", func(t *testing.T) {
-		sleep := commitlock.Bound() + saverhost.KillCeiling
-		if got, per := LockWait(20)-LockWait(0), sleep+lookup+each+commitlock.Bound(); got != 20*per {
+	// since dead. Before any of it, the sweep may snooze each, waiting on an
+	// older build's resume panel.
+	t.Run("it grows by a session's snooze, a lookup, its longest restore and a second record for each saved entry", func(t *testing.T) {
+		if got, per := LockWait(20)-LockWait(0), snooze.LockWait+snooze.Hold()+lookup+each+commitlock.Bound(); got != 20*per {
 			t.Errorf("LockWait(20) - LockWait(0) = %s, want 20 × %s", got, per)
 		}
 	})

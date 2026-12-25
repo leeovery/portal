@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/restore"
@@ -48,18 +49,18 @@ func (w *recoverWorld) recover(t *testing.T) {
 	logger, sink := logtest.NewCaptureLogger(t)
 	w.sink = sink
 	runResumeRecover(resumeRecoverConfig{
-		Session: hydrateSession, Stdout: &w.stdout, Logger: logger, ExecShell: w.exec.fn(),
+		Context: t.Context(), Session: hydrateSession, Stdout: &w.stdout, Logger: logger, ExecShell: w.exec.fn(),
 		CookInput: func() error { w.cooked = true; return nil },
 	})
 }
 
-// asleepOnceEnded reports whether the session would be asleep were it to end
-// now, by the one rule of it: a session ended that isn't is the saver's to
-// drop.
-func (w *recoverWorld) asleepOnceEnded(t *testing.T) bool {
+// asleep reports whether the session has ended and is asleep, by the one rule
+// of it: a session ended that isn't is the saver's to drop.
+func (w *recoverWorld) asleep(t *testing.T) bool {
 	t.Helper()
+	_, running := w.backend.Held(hydrateSession)
 	e, held := w.entry(t)
-	if !held {
+	if running || !held {
 		return false
 	}
 	return len(restore.Kept(t.Context(), []sessionindex.Entry{e}, nil, restore.Keeping{Rule: claimRule(w.stateDir, nil), Names: w.backend})) == 1
@@ -69,7 +70,7 @@ func (w *recoverWorld) asleepOnceEnded(t *testing.T) bool {
 // an upgrade its last step is this build's, and the session ends with it
 // unless the step hands it a shell.
 func TestResumeRecover(t *testing.T) {
-	t.Run("a session still waiting is owed a restore, so it is left asleep as it ends", func(t *testing.T) {
+	t.Run("a session still waiting is snoozed, its transcript the one saved, not the panel", func(t *testing.T) {
 		w := newRecoverWorld(t)
 
 		w.recover(t)
@@ -77,11 +78,11 @@ func TestResumeRecover(t *testing.T) {
 		if w.exec.called {
 			t.Errorf("handed on to %q, want it left to end", w.exec.target)
 		}
-		if e, _ := w.entry(t); !e.Owed || e.Label != "api work" || !w.asleepOnceEnded(t) {
-			t.Errorf("entry = %+v, want it asleep once its session ends, keeping its label", e)
+		if e, _ := w.entry(t); !e.Snoozed() || e.Label != "api work" || !w.asleep(t) {
+			t.Errorf("entry = %+v, want its session ended and asleep, keeping its label", e)
 		}
-		if !w.hydrating(t) {
-			t.Error("the hydrating flag is down, want it up, or a poll listing the session live would repay its mark")
+		if asked := w.backend.CallsTo(backendtest.OpHistory); len(asked) != 0 {
+			t.Errorf("History asked %d times, want none: the panel is no transcript", len(asked))
 		}
 	})
 
@@ -93,8 +94,9 @@ func TestResumeRecover(t *testing.T) {
 
 		w.recover(t)
 
-		if e, _ := w.entry(t); e.Owed || w.hydrating(t) || w.exec.called {
-			t.Errorf("entry = %+v, flagged = %v, handed on = %v; want nothing done", e, w.hydrating(t), w.exec.called)
+		_, running := w.backend.Held(hydrateSession)
+		if e, _ := w.entry(t); e.Owed || !running || w.exec.called {
+			t.Errorf("entry = %+v, running = %v, handed on = %v; want nothing done", e, running, w.exec.called)
 		}
 	})
 
@@ -108,9 +110,10 @@ func TestResumeRecover(t *testing.T) {
 		"whose flag can't be looked for": func(t *testing.T, w *recoverWorld) {
 			standInTheWay(t, filepath.Join(w.stateDir, string(state.ResumePending)))
 		},
-		"whose hydrating flag can't be raised": func(t *testing.T, w *recoverWorld) {
-			standInTheWay(t, filepath.Join(w.stateDir, string(state.Hydrating)))
+		"whose snoozing flag can't be raised": func(t *testing.T, w *recoverWorld) {
+			standInTheWay(t, filepath.Join(w.stateDir, state.Snoozing.String()))
 		},
+		"whose session doesn't answer": func(_ *testing.T, w *recoverWorld) { w.backend.StopAnswering(hydrateSession) },
 		"whose entry can't be marked": func(t *testing.T, w *recoverWorld) {
 			commitlock.SetTimeoutForTest(t, 20*time.Millisecond)
 			held := commitlock.HoldForTest(t, w.stateDir)
@@ -149,8 +152,8 @@ func TestResumeRecover(t *testing.T) {
 
 		w.recover(t)
 
-		if up, err := state.ResumePending.Exists(w.stateDir, hydrateSession); err != nil || up || w.hydrating(t) {
-			t.Errorf("resume-pending = %v, %v, hydrating = %v; want both down, or it is never saved again", up, err, w.hydrating(t))
+		if up, err := state.ResumePending.Exists(w.stateDir, hydrateSession); err != nil || up || state.Snoozing.Raised(w.stateDir, hydrateSession) {
+			t.Errorf("resume-pending = %v, %v, snoozing = %v; want both down, or it isn't saved again", up, err, state.Snoozing.Raised(w.stateDir, hydrateSession))
 		}
 	})
 }

@@ -455,7 +455,7 @@ func buildTUIModel(deps tui.Deps, landing pickerLanding, command []string) tui.M
 	deps.PreviewRefresh = tui.PreviewRefreshEvery
 	deps.TakenRecheck = tui.TakenRecheckEvery
 	deps.Command = command
-	deps.Flash, deps.KillAsk, deps.Taken = landing.flash, landing.kill, landing.taken
+	deps.Flash, deps.KillAsk, deps.SnoozeAsk, deps.Taken = landing.flash, landing.kill, landing.snooze, landing.taken
 	if landing.search != nil {
 		deps.Search = landing.search
 	} else {
@@ -565,6 +565,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 
 	spawnSeams := buildProductionSpawnSeams(cmd.Context(), b, stateRunners{})
 
+	snoozer := &pickerSnoozer{ctx: cmd.Context(), b: b}
 	lister := pickerLister{ctx: cmd.Context(), b: b}
 	deps := tui.Deps{
 		Lister:        lister,
@@ -572,6 +573,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		Killer:        pickerKiller{ctx: cmd.Context(), b: b},
 		Restorer:      pickerRestorer{ctx: cmd.Context()},
 		AskedKiller:   askedKiller(cmd.Context(), b),
+		Snoozer:       snoozer,
 		Labeller:      pickerLabeller{ctx: cmd.Context(), b: b},
 		ProjectStore:  store,
 		ProjectEditor: store,
@@ -611,6 +613,9 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 
 	m := buildTUIModel(deps, launch.landing, launch.command)
 	finalModel, err := runProgramFunc(m)
+	// Before the pick is connected, whose attach may exec over this process, and
+	// before Portal exits: either would cut a snooze under way short.
+	snoozer.wait()
 	if err != nil {
 		return err
 	}

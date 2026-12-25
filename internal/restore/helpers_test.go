@@ -95,8 +95,7 @@ func newWorldJudgingByState(t *testing.T, live ...backend.Session) *world {
 
 // flagWitness records each name Create is asked to make, and whether the
 // session's hydrating flag was raised as it was asked. It counts each listing
-// in lists, running listing, when set, as it starts, and killing, when set,
-// as it is asked to end a session.
+// in lists, running listing, when set, as it starts.
 type flagWitness struct {
 	backend.Backend
 	dir     string
@@ -104,14 +103,6 @@ type flagWitness struct {
 	raised  map[string]bool
 	lists   int
 	listing func(n int)
-	killing func(name string)
-}
-
-func (f *flagWitness) Kill(ctx context.Context, name string) error {
-	if f.killing != nil {
-		f.killing(name)
-	}
-	return f.Backend.Kill(ctx, name)
 }
 
 func (f *flagWitness) List(ctx context.Context) ([]backend.Session, error) {

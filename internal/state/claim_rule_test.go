@@ -231,6 +231,33 @@ func TestClaimRule_ReadsTheHydratingFlag(t *testing.T) {
 	}
 }
 
+func TestClaimRule_ReadsTheSnoozingFlag(t *testing.T) {
+	state.SetBootTimeForTest(t, bootedAt(ruleBooted))
+	live := ruleBooted.Add(time.Hour)
+	for name, tc := range map[string]struct {
+		stage func(t *testing.T, dir string)
+		taken bool
+	}{
+		"raised, its snooze may yet end it": {stage: func(t *testing.T, dir string) { raisedAgo(t, dir, forgotten, 0) }},
+		"that can't be looked for": {stage: func(t *testing.T, dir string) {
+			writeFile(t, filepath.Join(dir, state.Snoozing.String()), "")
+		}},
+		"lapsed":                       {stage: func(t *testing.T, dir string) { raisedAgo(t, dir, forgotten, time.Minute) }, taken: true},
+		"raised for a neighbour alone": {stage: func(t *testing.T, dir string) { raisedAgo(t, dir, neighbour, 0) }, taken: true},
+	} {
+		t.Run("a flag "+name, func(t *testing.T) {
+			dir := t.TempDir()
+			tc.stage(t, dir)
+			idx := entryIndexOf(t, sessionindex.Entry{Name: forgotten, CreatedAt: live, PID: 4242})
+			idx.Snooze(forgotten, live, 4242, live)
+
+			if got := idx.Unsnooze(forgotten, live, 4242, state.ClaimRule(dir, anyName)); got != tc.taken {
+				t.Errorf("Unsnooze = %v, want %v", got, tc.taken)
+			}
+		})
+	}
+}
+
 // No writer of sessions.json keeps an entry under a name restore could never
 // make again.
 func TestClaimRule_RefusesNamesCreateRefuses(t *testing.T) {

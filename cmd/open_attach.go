@@ -25,11 +25,11 @@ var attachLogger = log.For("attach")
 // runner, listed in the runner registry while it is attached, taking the
 // session from every other terminal first. Each time the attach ends asking
 // for the picker, it opens the plain picker, on the kill prompt for the
-// session when the kill key asked, or on the screen saying another terminal
-// took it, and attaches its pick; each time a switch ends it, it attaches the
-// session switched to; until the picker is quit or an attach ends any other
-// way. Inside a session it switches instead: through the registry when a
-// runner's terminal leads the session.
+// session when the kill key asked, snoozing it when the snooze key did, or on
+// the screen saying another terminal took it, and attaches its pick; each time
+// a switch ends it, it attaches the session switched to; until the picker is
+// quit or an attach ends any other way. Inside a session it switches instead:
+// through the registry when a runner's terminal leads the session.
 type attachConnector struct {
 	cmd     *cobra.Command
 	backend backend.Backend
@@ -110,9 +110,10 @@ func (c attachConnector) attachOrPicker(name string, listing runnerListing) (run
 
 // next is the session to attach after the attach of name ended with out
 // other than by a switch: the picker's pick, the picker opening on the kill
-// prompt for name when the kill key asked, and on the taken screen for name
-// when another terminal took it. It is empty when Portal exits
-// instead, with the error to exit with. The runner is unlisted meanwhile.
+// prompt for name when the kill key asked, snoozing name when the snooze key
+// did, and on the taken screen for name when another terminal took it. It is
+// empty when Portal exits instead, with the error to exit with. The runner is
+// unlisted meanwhile.
 func (c attachConnector) next(name string, out runner.Outcome, listing runnerListing) (string, error) {
 	listing.Close()
 	if !out.Picker() {
@@ -121,6 +122,9 @@ func (c attachConnector) next(name string, out runner.Outcome, listing runnerLis
 	landing := pickerLanding{flash: flashOf(out.Err)}
 	if out.AsksKill() {
 		landing.kill = name
+	}
+	if out.AsksSnooze() {
+		landing.snooze = name
 	}
 	if out.Taken {
 		landing.taken = tui.Taken{Session: name, By: out.By}

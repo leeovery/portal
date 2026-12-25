@@ -1,0 +1,332 @@
+// Package snooze ends a live session and leaves it asleep: saved, and made
+// again as it was when it is next opened. It is the one way Portal puts a
+// session to sleep, whatever asks for it. The entry is marked before the
+// session is ended, so a snooze cut short at any step loses nothing, and the
+// mark comes back off a session the snooze couldn't end, so the user's close of
+// it later is still a close.
+package snooze
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/hooks"
+	"github.com/leeovery/portal/internal/log"
+	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/state"
+)
+
+var logger = log.For("sessions")
+
+var (
+	// ErrUnsaved refuses a session whose own entry the index doesn't hold: one
+	// the saver hasn't come to, or that was killed meanwhile. Ended, it would
+	// have nothing to come back from.
+	ErrUnsaved = errors.New("Portal hasn't saved it yet") //nolint:staticcheck // shown to the user as it stands
+	// ErrUnconfirmed is a session told to end that was still there after: it may
+	// end yet, and is left marked to be asleep if it does.
+	ErrUnconfirmed = errors.New("it was told to end and hasn't")
+	// ErrKilled is a session a kill ended while it was being snoozed: it is gone
+	// for good.
+	ErrKilled = errors.New("it was killed meanwhile")
+)
+
+// Sessions is what a snooze asks of the backend.
+type Sessions interface {
+	Session(ctx context.Context, name string) (backend.Session, error)
+	WorkDir(ctx context.Context, name string) (string, error)
+	Kill(ctx context.Context, name string) error
+}
+
+// Capture is a session's last scrollback, saved to its files: Name has its
+// entry in the index name them, and Landed, once that write has, removes what it
+// left unnamed.
+type Capture interface {
+	Name(idx *sessionindex.Index)
+	Landed()
+}
+
+// Index is the session index, written as sessionindex.UpdateThen writes it.
+type Index interface {
+	Read() (sessionindex.Index, error)
+	UpdateThen(via string, fn func(*sessionindex.Index) error, landed func(sessionindex.Outcome) error) (sessionindex.Outcome, error)
+}
+
+// Hooks is what a snooze asks of the resume hooks.
+type Hooks interface {
+	Load(via hooks.Via) (hooks.Snapshot, error)
+	DiscardEach(event hooks.Event, shown map[string]string, via hooks.Via) ([]string, error)
+}
+
+// Config is what a Snoozer works on.
+type Config struct {
+	Backend Sessions
+	// StateDir is the state directory, for the session's flags.
+	StateDir string
+	Index    Index
+	Hooks    Hooks
+	// Save saves what live shows, a last time, as the saver does. Nil saves
+	// nothing, for a session whose screen isn't its own.
+	Save func(ctx context.Context, live backend.Session) Capture
+	// Left reports whether the program the session's resume command belongs to
+	// has gone, which takes the command with it. Nil is one still there.
+	Left func(ctx context.Context, session string) (bool, error)
+	// Lock takes the lock every take of the session holds, so nothing attaches
+	// the session as it ends: zmx's attach would make a new one of its name.
+	Lock func(ctx context.Context, session string) (release func(), err error)
+	// Via is the surface the snooze came from: cli, tui or internal.
+	Via string
+	Now func() time.Time
+}
+
+// Snoozer snoozes sessions, one or several at once.
+type Snoozer struct{ cfg Config }
+
+// New is a Snoozer working on cfg, of which only Save, Left and Now may be nil.
+func New(cfg Config) Snoozer {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return Snoozer{cfg: cfg}
+}
+
+// Snooze ends the live session name and leaves it asleep. One already snoozed
+// is no failure, and Portal's own are no session found, as every listing hides
+// them. An error says why alone, for the caller to say of which session. On any
+// but ErrKilled the session is as it was, or, on ErrUnconfirmed, may yet end and
+// be asleep. Nothing is marked once ctx has ended, but a session marked by then
+// is settled all the same.
+func (s Snoozer) Snooze(ctx context.Context, name string) error {
+	if backend.IsPortalOwned(name) {
+		return backend.ErrNoSuchSession
+	}
+	release, err := s.cfg.Lock(ctx, name)
+	if err != nil {
+		return err
+	}
+	defer release()
+
+	live, err := s.cfg.Backend.Session(ctx, name)
+	if errors.Is(err, backend.ErrNoSuchSession) && s.asleep(name) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	sn := &snooze{Config: s.cfg, live: live}
+	if err := sn.run(ctx); err != nil {
+		return err
+	}
+	logger.Info("snoozed", "op", "snoozed", "session", name, "via", s.cfg.Via)
+	return nil
+}
+
+// asleep reports whether a snooze has left the named session asleep already.
+func (s Snoozer) asleep(name string) bool {
+	idx, err := s.cfg.Index.Read()
+	if err != nil {
+		return false
+	}
+	e, ok := idx.Lookup(name)
+	return ok && e.Snoozed()
+}
+
+// snooze is one snooze of live, under its take lock.
+type snooze struct {
+	Config
+	live backend.Session
+	// another is an earlier snooze of the session that died, or whose kill was
+	// never confirmed, less than its flag's life ago: that kill may land yet,
+	// whatever becomes of this one's.
+	another bool
+}
+
+func (s *snooze) run(ctx context.Context) error {
+	if err := s.raise(); err != nil {
+		return err
+	}
+	last := s.save(ctx)
+	if err := s.mark(ctx, last); err != nil {
+		if !s.another {
+			s.lower()
+		}
+		return err
+	}
+	return s.settle(ctx, s.Backend.Kill(ctx, s.live.Name))
+}
+
+// raise raises the session's snoozing flag.
+func (s *snooze) raise() error {
+	s.another = state.Snoozing.Raised(s.StateDir, s.live.Name)
+	return state.Snoozing.Set(s.StateDir, s.live.Name)
+}
+
+// lower lowers the flag. One that can't be lowered lapses.
+func (s *snooze) lower() {
+	if _, err := state.Snoozing.Clear(s.StateDir, s.live.Name); err != nil {
+		s.warn("its snoozing flag stays up until it lapses", err)
+	}
+}
+
+func (s *snooze) save(ctx context.Context) Capture {
+	if s.Save == nil {
+		return unsaved{}
+	}
+	return s.Save(ctx, s.live)
+}
+
+// unsaved is the capture of a session whose screen isn't its own.
+type unsaved struct{}
+
+func (unsaved) Name(*sessionindex.Index) {}
+func (unsaved) Landed()                  {}
+
+// mark records the session as asleep, before it is ended, with its last
+// scrollback and the directory its work runs in, and removes a resume command
+// whose program has gone. The flag's life begins afresh with the mark, so the
+// kill has all of it to land in.
+func (s *snooze) mark(ctx context.Context, last Capture) error {
+	dir := s.workDir(ctx)
+	left := s.leftBehind(ctx)
+	_, err := s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+		if err := state.Snoozing.Set(s.StateDir, s.live.Name); err != nil {
+			return err
+		}
+		if !s.markIn(idx) {
+			return ErrUnsaved
+		}
+		last.Name(idx)
+		if dir != "" {
+			idx.RecordCwd(s.live.Name, dir)
+		}
+		return nil
+	}, func(sessionindex.Outcome) error {
+		last.Landed()
+		if len(left) > 0 {
+			// The store logs one it couldn't remove; the snooze goes on.
+			_, _ = s.Hooks.DiscardEach(hooks.EventOnResume, left, s.hookVia())
+		}
+		return nil
+	})
+	return err
+}
+
+func (s *snooze) markIn(idx *sessionindex.Index) bool {
+	return idx.Snooze(s.live.Name, s.live.Created, s.live.PID, s.Now())
+}
+
+// workDir is where the session's work runs, empty, leaving the one recorded,
+// when it can't be read.
+func (s *snooze) workDir(ctx context.Context) string {
+	dir, err := s.Backend.WorkDir(ctx, s.live.Name)
+	if err != nil {
+		s.warn("its last recorded directory stands", err)
+	}
+	return dir
+}
+
+// leftBehind is the session's resume command, by its name, when its program has
+// gone, and empty when it hasn't, or nothing can tell.
+func (s *snooze) leftBehind(ctx context.Context) map[string]string {
+	if s.Left == nil {
+		return nil
+	}
+	held, err := s.Hooks.Load(s.hookVia())
+	if err != nil {
+		s.warn("its resume command stays", err)
+		return nil
+	}
+	registered, ok := held[s.live.Name][hooks.EventOnResume.String()]
+	if !ok {
+		return nil
+	}
+	left, err := s.Left(ctx, s.live.Name)
+	if err != nil {
+		s.warn("its resume command stays", err)
+	}
+	if err != nil || !left {
+		return nil
+	}
+	return map[string]string{s.live.Name: registered.Command}
+}
+
+func (s *snooze) hookVia() hooks.Via { return state.HookVia(s.Via) }
+
+// settle settles the marked session by what is known of its kill, which failed
+// with killed. One that failed is judged on the session read again, since it may
+// have ended all the same: a kill never sent can't land later, so the mark comes
+// off at once, and one sent may, so the mark and the flag stay, and the saver
+// takes the mark off if the session is still there once the flag lapses. Either
+// way the caller's context, which may be what stopped the kill, no longer
+// counts.
+func (s *snooze) settle(ctx context.Context, killed error) error {
+	if killed == nil || errors.Is(killed, backend.ErrNoSuchSession) {
+		return s.ended()
+	}
+	now, err := s.Backend.Session(context.WithoutCancel(ctx), s.live.Name)
+	switch {
+	case errors.Is(err, backend.ErrNoSuchSession), err == nil && !s.isLive(now):
+		return s.ended()
+	case s.another || !errors.Is(killed, backend.ErrKillUnsent):
+		return fmt.Errorf("%w: %w", ErrUnconfirmed, killed)
+	case err != nil:
+		// It may have ended, so the mark is the saver's to take off, on finding
+		// the session there.
+		s.lower()
+		return killed
+	}
+	s.lower()
+	s.unmark()
+	return killed
+}
+
+func (s *snooze) isLive(now backend.Session) bool {
+	return now.Created.Equal(s.live.Created) && now.PID == s.live.PID
+}
+
+// unmark takes the mark back off a session known to be live, and no kill of it
+// on its way. One it can't take off, the saver does.
+func (s *snooze) unmark() {
+	_, err := s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
+		idx.Unsnooze(s.live.Name, s.live.Created, s.live.PID, state.ClaimRule(s.StateDir, nil))
+		return nil
+	}, nil)
+	if err != nil {
+		s.warn("it stays marked asleep until the saver's next poll", err)
+	}
+}
+
+// ended lowers the flag of the session, which has ended, and makes sure its
+// entry says so. A snooze held up longer than its flag lasts, as by the machine
+// sleeping, may have had its mark taken off by the saver, the session still
+// live, and is marked again. An entry gone went to a kill.
+func (s *snooze) ended() error {
+	defer s.lower()
+	idx, err := s.Index.Read()
+	if err != nil {
+		s.warn("its mark couldn't be checked", err)
+		return nil
+	}
+	e, held := idx.Lookup(s.live.Name)
+	switch {
+	case !held:
+		return ErrKilled
+	case e.Snoozed() || !e.SameCreation(s.live.Created, s.live.PID):
+		return nil
+	}
+	_, err = s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
+		s.markIn(idx)
+		return nil
+	}, nil)
+	return err
+}
+
+func (s *snooze) warn(detail string, err error) {
+	logger.Warn("snooze incomplete", "op", "snooze", "session", s.live.Name, "detail", detail, "error", err, "via", s.Via)
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/saverhost"
+	"github.com/leeovery/portal/internal/snooze"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -22,20 +23,22 @@ import (
 // first keystroke.
 const takeWait = 2 * time.Second
 
-// takeLockWait bounds the wait for another take's hold on its session's
-// lock: that take's longest hold, each wait at its bound and each backend
-// call at its ceiling, zmx's pinned within saverhost's. Its asks of the
-// session's runners, all at once; its first read of what holds the session,
-// the leader and then its Info; its detach; its wait for the session to be
-// alone, whose reads and detaches that wait's bound cuts short; and its
-// attach's wait to lead, whose reads it cuts short too; with takeLockSlack
-// over. The bound is each waiter's own, from its own start, and flock serves
-// waiters in no order, so of three takes of a session at once the third may
-// wait out two holds and go on without the lock beside the second, which is
-// not stuck. A take that goes on without it is logged, and its attach is at
-// worst drawn for the other terminal until its first keystroke.
+// takeLockWait bounds the wait for another hold on a session's take lock: the
+// longer of another take's and a snooze's, each wait at its bound and each
+// backend call at its ceiling, zmx's pinned within saverhost's, with
+// takeLockSlack over. A take's is its asks of the session's runners, all at
+// once; its first read of what holds the session, the leader and then its
+// Info; its detach; its wait for the session to be alone, whose reads and
+// detaches that wait's bound cuts short; and its attach's wait to lead, whose
+// reads it cuts short too. The bound is each waiter's own, from its own start,
+// and flock serves waiters in no order, so of three takes of a session at once
+// the third may wait out two holds and go on without the lock beside the
+// second, which is not stuck. A take that goes on without it is logged, and
+// its attach is at worst drawn for the other terminal until its first
+// keystroke.
 func takeLockWait() time.Duration {
-	return runnerreg.AskBound() + 2*saverhost.ReadCeiling + saverhost.DetachCeiling + 2*takeWait + takeLockSlack
+	take := runnerreg.AskBound() + 2*saverhost.ReadCeiling + saverhost.DetachCeiling + 2*takeWait
+	return max(take, snooze.Hold()) + takeLockSlack
 }
 
 // takeLockSlack covers what no bound does: the registry's scan, the process

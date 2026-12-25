@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/logtest"
@@ -18,12 +20,12 @@ const helperCommand = "/opt/portal/bin/portal state hydrate --session"
 
 // flagWorld is a state directory of the test's own and the sessions a sweep
 // over it finds live, each named in panels waiting on a resume panel. It
-// records those put to sleep.
+// records those snoozed.
 type flagWorld struct {
-	dir    string
-	live   []backend.Session
-	panels []string
-	slept  []string
+	dir     string
+	live    []backend.Session
+	panels  []string
+	snoozed []string
 }
 
 func newFlagWorld(t *testing.T, live ...backend.Session) *flagWorld {
@@ -55,7 +57,7 @@ func (w *flagWorld) sweeper() *FlagSweepCore {
 		List:       func(context.Context) ([]backend.Session, error) { return w.live, nil },
 		RunsHelper: func(s backend.Session) bool { return s.Command == helperCommand },
 		OnPanel:    func(s backend.Session) (bool, error) { return slices.Contains(w.panels, s.Name), nil },
-		Sleep:      func(_ context.Context, name string) error { w.slept = append(w.slept, name); return nil },
+		Snooze:     func(_ context.Context, name string) error { w.snoozed = append(w.snoozed, name); return nil },
 	}
 }
 
@@ -105,6 +107,31 @@ func TestSweepStaleFlags(t *testing.T) {
 		}
 	})
 
+	t.Run("it removes the snoozing flag of a snooze cut short, live session or not, and leaves one under way", func(t *testing.T) {
+		w := newFlagWorld(t, backend.Session{Name: "outlasted", Answered: true}, backend.Session{Name: "ending", Answered: true})
+		for name, ago := range map[string]time.Duration{"outlasted": time.Hour, "ended": time.Hour, "ending": 0} {
+			if err := state.Snoozing.Set(w.dir, name); err != nil {
+				t.Fatal(err)
+			}
+			path, err := state.Snoozing.Path(w.dir, name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := time.Now().Add(-ago)
+			if err := os.Chtimes(path, at, at); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if err := w.sweeper().SweepStaleFlags(t.Context()); err != nil {
+			t.Fatalf("SweepStaleFlags: %v", err)
+		}
+
+		if got := w.raised(t, state.SessionFlag(state.Snoozing.String())); !slices.Equal(got, []string{"ending"}) {
+			t.Errorf("snoozing flags = %v, want ending's alone", got)
+		}
+	})
+
 	t.Run("a listing that fails lowers nothing, and is the error", func(t *testing.T) {
 		w := newFlagWorld(t)
 		w.raise(t, state.Hydrating, "gone")
@@ -122,7 +149,7 @@ func TestSweepStaleFlags(t *testing.T) {
 	for seam, unset := range map[string]func(*FlagSweepCore){
 		"RunsHelper": func(c *FlagSweepCore) { c.RunsHelper = nil },
 		"OnPanel":    func(c *FlagSweepCore) { c.OnPanel = nil },
-		"Sleep":      func(c *FlagSweepCore) { c.Sleep = nil },
+		"Snooze":     func(c *FlagSweepCore) { c.Snooze = nil },
 	} {
 		t.Run("a sweep missing "+seam+" lowers nothing, and says so", func(t *testing.T) {
 			w := newFlagWorld(t)

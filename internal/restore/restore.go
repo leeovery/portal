@@ -139,7 +139,9 @@ var ErrIndexUnread = errors.New("the saved sessions can't be read")
 // with those sessions, by a logout, every zmx daemon dying or a crash, so no
 // saver saw them end, and each stays for a restore to bring back, this boot's
 // included, until the helper of one restore makes finishes, or a claim finds
-// one live with no restore of it unfinished. It fails, marking nothing, when
+// one live with no restore of it unfinished. Each it finds newly ended records
+// one moment, this one, as when it stopped, so those one stop ended can be told
+// together; one asleep already keeps its own. It fails, marking nothing, when
 // the index can't be read, wrapping ErrIndexUnread: a saver started over
 // entries it never marked would drop them once the file could be read again.
 // It fails too when the backend can't be listed or the marks can't be written.
@@ -151,11 +153,11 @@ func (r *Restorer) MarkOwed(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("list sessions: %w", err)
 	}
-	listed := names(live)
+	listed, stopped := names(live), r.now()
 	_, err = sessionindex.Update(r.dir, via, func(idx *sessionindex.Index) error {
 		for _, e := range idx.Entries() {
 			if owedWithNoSaver(e, listed) {
-				idx.Owe(e.Name)
+				idx.Owe(e.Name, stopped)
 			}
 		}
 		return nil
@@ -552,9 +554,7 @@ func (r *run) cancelled(ctx context.Context, detail string) {
 }
 
 // awake is those of due whose sessions Restore makes: each whose resume
-// command is eager. The rest it leaves asleep, their hydrating flags lowered:
-// with the bootstrap's sweep past and no helper running, only what put one to
-// sleep raised it, so that no claim of the session it ended repaid its entry.
+// command is eager. The rest it leaves asleep.
 func (r *run) awake(due []sessionindex.Entry) []sessionindex.Entry {
 	if len(due) == 0 {
 		return nil
@@ -567,7 +567,6 @@ func (r *run) awake(due []sessionindex.Entry) []sessionindex.Entry {
 			continue
 		}
 		r.logger.Debug("session skipped", "session", e.Name, "reason", "it is asleep until it is opened")
-		r.lowerHydrating(e.Name)
 	}
 	return awake
 }
@@ -801,11 +800,15 @@ func (r *run) restoreOne(ctx context.Context, e sessionindex.Entry) error {
 // raise raises the session's hydrating flag, remembered as this run's unless
 // it was up already: one raised before the run is another's to lower.
 func (r *run) raise(name string) error {
-	raised, err := raiseHydrating(r.dir, name)
-	if raised {
-		r.raised[name] = true
+	up, err := state.Hydrating.Exists(r.dir, name)
+	if err != nil || up {
+		return err
 	}
-	return err
+	if err := state.Hydrating.Set(r.dir, name); err != nil {
+		return err
+	}
+	r.raised[name] = true
+	return nil
 }
 
 // madeAnyway looks up the session a Create that failed may have made all the
@@ -920,7 +923,7 @@ func (r *run) restored(e sessionindex.Entry, s backend.Session, dir string) {
 }
 
 func (r *run) lowerHydrating(name string) {
-	if err := lowerHydrating(r.dir, name); err != nil {
+	if _, err := state.Hydrating.Clear(r.dir, name); err != nil {
 		r.warn("clear hydrating flag failed", name, "error", err)
 	}
 }

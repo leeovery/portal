@@ -1,0 +1,305 @@
+//go:build integration
+
+package cmd_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/backend/zmx"
+	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/hooks"
+	"github.com/leeovery/portal/internal/runnerreg"
+	"github.com/leeovery/portal/internal/saver"
+	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/snooze"
+	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/zmxtest"
+)
+
+// altZ is Portal's default snooze key, as a terminal without the newer encoding
+// sends it.
+const altZ = "\x1bz"
+
+// workingWorld is a world with its saver running and one session in it, saved
+// with a label, working in a directory other than the one it was made in,
+// keptLine on its screen, and its lazy resume command marking mark.
+func workingWorld(t *testing.T) (w *bootWorld, name, workDir, mark string) {
+	t.Helper()
+	w = newBootWorld(t)
+	w.portal(t, "list")
+	name = w.open(t)
+	workDir = filepath.Join(realPath(t, t.TempDir()), "worktree")
+	if err := os.Mkdir(workDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	client := zmxtest.Attach(t, w.dir.Backend, name)
+	client.Type(t, "cd "+workDir+"\r")
+	// The line typed never holds the words it prints.
+	client.Type(t, "printf 'kept while it %s\\n' slept\r")
+	awaitSessionHistory(t, w.dir.Backend, name, "the work's output", func(h string) bool {
+		return strings.Contains(ansi.Strip(h), keptLine)
+	})
+	w.awaitSaved(t, name)
+	if _, err := sessionindex.Update(w.dir.StateDir, "cli", func(idx *sessionindex.Index) error {
+		return idx.SetLabel(name, "night shift")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	mark = filepath.Join(t.TempDir(), "hook-ran")
+	w.hook(t, name, "touch "+mark, "lazy")
+	return w, name, workDir, mark
+}
+
+// awaitSaved waits for the running saver to claim name.
+func (w *bootWorld) awaitSaved(t *testing.T, name string) {
+	t.Helper()
+	if !harnesstest.PollUntil(t, bootSettle, 20*time.Millisecond, func() bool {
+		_, held := w.entry(name)
+		return held
+	}) {
+		t.Fatalf("the saver never saved %s\n--- portal.log ---\n%s", name, w.log())
+	}
+}
+
+// assertAsleep checks name has ended and is asleep by a snooze, with its label,
+// the directory its work ran in and its resume command.
+func (w *bootWorld) assertAsleep(t *testing.T, name, workDir string) {
+	t.Helper()
+	w.assertGone(t, name)
+	e, held := w.entry(name)
+	if !held || !e.Owed || !e.Snoozed() || e.Label != "night shift" || e.Cwd != workDir {
+		t.Errorf("entry for %s = %+v, %v; want it snoozed, labelled, to come back in %s\n--- portal.log ---\n%s", name, e, held, workDir, w.log())
+	}
+	if saved, err := os.ReadFile(filepath.Join(w.dir.StateDir, filepath.FromSlash(e.ScrollbackFile))); err != nil || !strings.Contains(ansi.Strip(string(saved)), keptLine) {
+		t.Errorf("%s's transcript = %q, %v; want what it last showed", name, saved, err)
+	}
+	if body := hooksBody(t, w); !strings.Contains(body, `"`+name+`"`) {
+		t.Errorf("hooks.json = %s, want %s's resume command kept", body, name)
+	}
+}
+
+// awaitPolls waits out n of the saver's polls.
+func (w *bootWorld) awaitPolls(t *testing.T, n int) {
+	t.Helper()
+	time.Sleep(time.Duration(n) * 2 * time.Second)
+}
+
+// assertOpensAsItWas opens name on a terminal, with its transcript on it, its
+// label kept and its shell where its work ran.
+func (w *bootWorld) assertOpensAsItWas(t *testing.T, name, workDir string) {
+	t.Helper()
+	p := w.terminal(t, "open", name)
+	p.awaitAfter(t, 0, keptLine)
+	w.awaitNoFlags(t)
+	at := p.mark()
+	p.typeIn(t, "printf 'in %s.\\n' \"$PWD\"\r")
+	p.awaitAfter(t, at, "in "+workDir+".")
+	if e, held := w.entry(name); !held || e.Label != "night shift" {
+		t.Errorf("entry for %s = %+v, %v once opened; want its label kept", name, e, held)
+	}
+}
+
+// A session snoozed from the list sleeps, however long the saver runs, until it
+// is opened, and comes back with its scrollback, label, directory and resume
+// command.
+func TestSnoozeFromTheListAgainstZmx(t *testing.T) {
+	w, name, workDir, mark := workingWorld(t)
+	p := w.terminal(t, "open")
+	p.awaitAfter(t, 0, "night shift")
+
+	at := p.mark()
+	p.typeIn(t, "z")
+	p.awaitAfter(t, at, "Snoozed night shift. Open it to bring it back.")
+
+	w.assertAsleep(t, name, workDir)
+	// The drop's wait is a second here, so the saver would have dropped by now
+	// a session it took for closed.
+	w.awaitPolls(t, 4)
+	w.assertAsleep(t, name, workDir)
+	if flags, err := state.Snoozing.Lapsed(w.dir.StateDir); err != nil || state.Snoozing.Raised(w.dir.StateDir, name) || len(flags) != 0 {
+		t.Errorf("the snoozing flag stands (lapsed %v, %v), want it lowered", flags, err)
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Error("the resume command ran while its session slept")
+	}
+
+	p.typeIn(t, "\r")
+	w.awaitFile(t, mark, name+"'s resume command")
+	p.awaitAfter(t, at, keptLine)
+	w.awaitNoFlags(t)
+	if e, held := w.entry(name); !held || e.Owed || e.Snoozed() {
+		t.Errorf("entry for %s = %+v, %v once back; want it awake", name, e, held)
+	}
+	w.assertOpensAsItWas(t, name, workDir)
+
+	t.Run("and the user's close of it is then a close", func(t *testing.T) {
+		w.end(t, name)
+		w.awaitDropped(t, name)
+	})
+}
+
+// The snooze key, typed inside a session at work: Portal detaches and the
+// picker snoozes it. The program in it ends as on a closed window, by SIGHUP,
+// and keeps the resume command it registered.
+func TestSnoozeKeyAgainstZmx(t *testing.T) {
+	w, name, workDir, mark := workingWorld(t)
+	told := filepath.Join(t.TempDir(), "told")
+	p := w.terminal(t, "open", name)
+	p.awaitAfter(t, 0, keptLine)
+	agent := fmt.Sprintf(`trap 'echo other >%s; exit' HUP; printf 'agent %%s\n' ready; while :; do sleep 0.1; done`, told)
+	p.typeIn(t, "/bin/sh -c "+shellSingleQuoted(agent)+"\r")
+	p.awaitAfter(t, 0, "agent ready")
+
+	at := p.mark()
+	p.typeIn(t, altZ)
+	p.awaitAfter(t, at, pickerMark)
+	p.awaitAfter(t, at, "Snoozed night shift. Open it to bring it back.")
+
+	w.assertAsleep(t, name, workDir)
+	w.awaitFile(t, told, "the agent's end hook, told by SIGHUP")
+
+	p.typeIn(t, "\r")
+	w.awaitFile(t, mark, name+"'s resume command")
+	w.assertRunning(t, name)
+}
+
+// shellSingleQuoted is s as one word of a shell's line.
+func shellSingleQuoted(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// snoozer is Portal's own snooze, with the steps the test puts in the way.
+func (w *bootWorld) snoozer(t *testing.T, sessions snooze.Sessions, saved func()) snooze.Snoozer {
+	t.Helper()
+	return snooze.New(snooze.Config{
+		Backend:  sessions,
+		StateDir: w.dir.StateDir,
+		Index:    sessionindex.In(w.dir.StateDir),
+		Hooks:    hooks.NewStore(w.hooksFile(t)),
+		Save: func(ctx context.Context, live backend.Session) snooze.Capture {
+			last := saver.CaptureLast(ctx, w.dir.Backend, w.dir.StateDir, live)
+			saved()
+			return last
+		},
+		Lock: func(ctx context.Context, name string) (func(), error) {
+			return runnerreg.New(w.dir.StateDir).LockTake(ctx, name, snooze.LockWait)
+		},
+		Via: "tui",
+	})
+}
+
+// cutShort is the zmx backend, a snooze through which dies as it asks for the
+// kill, before it is sent or after.
+type cutShort struct {
+	*zmx.Backend
+	beforeKill, afterKill func()
+}
+
+func (c cutShort) Kill(ctx context.Context, name string) error {
+	c.beforeKill()
+	err := c.Backend.Kill(ctx, name)
+	c.afterKill()
+	return err
+}
+
+// A snooze cut short after each of its steps loses nothing: the session runs on
+// or is asleep, opens as it was either way, and the user's close of it later
+// is a close.
+func TestSnoozeCutShortLosesNothingAgainstZmx(t *testing.T) {
+	nothing := func() {}
+	for _, tc := range []struct {
+		after                        string
+		saved, beforeKill, afterKill func()
+		asleep                       bool
+	}{
+		{after: "its capture", saved: func() { runtime.Goexit() }, beforeKill: nothing, afterKill: nothing},
+		{after: "its mark", saved: nothing, beforeKill: func() { runtime.Goexit() }, afterKill: nothing},
+		{after: "its kill", saved: nothing, beforeKill: nothing, afterKill: func() { runtime.Goexit() }, asleep: true},
+	} {
+		t.Run("after "+tc.after, func(t *testing.T) {
+			w, name, workDir, _ := workingWorld(t)
+			dead := make(chan struct{})
+			go func() {
+				defer close(dead)
+				_ = w.snoozer(t, cutShort{w.dir.Backend, tc.beforeKill, tc.afterKill}, tc.saved).Snooze(context.Background(), name)
+			}()
+			<-dead
+			if !state.Snoozing.Raised(w.dir.StateDir, name) {
+				t.Fatal("the flag is down, so the snooze wasn't cut short")
+			}
+			w.awaitPolls(t, 2)
+
+			if tc.asleep {
+				w.assertAsleep(t, name, workDir)
+				w.assertOpensAsItWas(t, name, workDir)
+				return
+			}
+			w.assertRunning(t, name)
+			w.lapse(t, name)
+			if !harnesstest.PollUntil(t, bootSettle, 20*time.Millisecond, func() bool {
+				e, held := w.entry(name)
+				return held && !e.Owed && !e.Snoozed()
+			}) {
+				e, _ := w.entry(name)
+				t.Fatalf("entry = %+v once the flag lapsed; want its running session awake\n--- portal.log ---\n%s", e, w.log())
+			}
+			w.assertOpensAsItWas(t, name, workDir)
+			w.end(t, name)
+			w.awaitDropped(t, name)
+		})
+	}
+}
+
+// lapse ages name's snoozing flag past its life.
+func (w *bootWorld) lapse(t *testing.T, name string) {
+	t.Helper()
+	path, err := state.Snoozing.Path(w.dir.StateDir, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-2 * time.Minute)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A kill sent to a session that doesn't answer may land any time later. The
+// session is left marked, so it is asleep when it does, and never taken for
+// the user's close.
+func TestSnoozeWhoseKillLandsLateAgainstZmx(t *testing.T) {
+	w, name, workDir, _ := workingWorld(t)
+	var daemon int
+	stalled := cutShort{Backend: w.dir.Backend, beforeKill: func() { daemon = zmxtest.StopDaemon(t, w.dir.Backend, name) }, afterKill: func() {}}
+
+	err := w.snoozer(t, stalled, func() {}).Snooze(t.Context(), name)
+
+	if !errors.Is(err, snooze.ErrUnconfirmed) {
+		t.Fatalf("Snooze = %v, want it unconfirmed", err)
+	}
+	w.awaitPolls(t, 2)
+	if e, held := w.entry(name); !held || !e.Snoozed() {
+		t.Errorf("entry = %+v, %v while the kill may land; want it marked", e, held)
+	}
+
+	if err := zmxtest.Signal(w.dir.Backend, daemon, syscall.SIGCONT); err != nil {
+		t.Fatal(err)
+	}
+	if !harnesstest.PollUntil(t, bootSettle, 20*time.Millisecond, func() bool {
+		running, err := w.dir.Backend.Exists(t.Context(), name)
+		return err == nil && !running
+	}) {
+		t.Fatal("the kill never landed")
+	}
+	w.awaitPolls(t, 3)
+	w.assertAsleep(t, name, workDir)
+	w.assertOpensAsItWas(t, name, workDir)
+}

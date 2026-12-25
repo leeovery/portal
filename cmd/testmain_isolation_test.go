@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -36,10 +37,11 @@ var testBoot = time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
 
 // testClaimRuleRestoring is the rule the package's claims judge by: entries
 // by testBoot, adopting by restoring when given, and, as state.ClaimRule
-// does, the hydrating flags in dir and the names names refuses.
+// does, the hydrating and snoozing flags in dir and the names names refuses.
 func testClaimRuleRestoring(dir string, names func(string) error, restoring func(string) bool) sessionindex.Rule {
 	return sessionindex.NewRule(testBoot, restoring).
 		ReadingHydrating(func(name string) bool { return state.Hydrating.Raised(dir, name) }).
+		ReadingSnoozing(func(name string) bool { return state.Snoozing.Raised(dir, name) }).
 		RefusingNames(names)
 }
 
@@ -86,7 +88,17 @@ func pinToolchainCaches() error {
 	return nil
 }
 
+// startSignalWatcher starts the runtime's one signal watcher, which the first
+// Notify does. Started by a test inside a synctest bubble, it crashes the
+// process, so such a test could never run alone.
+func startSignalWatcher() {
+	winch := make(chan os.Signal, 1)
+	signal.Notify(winch, syscall.SIGWINCH)
+	signal.Stop(winch)
+}
+
 func TestMain(m *testing.M) {
+	startSignalWatcher()
 	// Before the poison, while the toolchain still resolves against the real home.
 	if err := pinToolchainCaches(); err != nil {
 		fmt.Fprintf(os.Stderr, "cmd tests: pinning the toolchain caches ahead of the HOME poison: %v\n", err)
@@ -131,9 +143,9 @@ func TestMain(m *testing.M) {
 	// a test reaching loadPrefsStore would leave a write racing its own teardown.
 	persistTranslation = func(*prefs.Store, string) {}
 	// Fixed package-wide, so what a fixture's dates make of an entry is the
-	// same on every machine, whenever it booted. It reads the hydrating flag
-	// and the names as state.ClaimRule does; that rule's own suite pins the
-	// adoption by flags this one leaves out.
+	// same on every machine, whenever it booted. It reads the flags and the
+	// names as state.ClaimRule does; that rule's own suite pins the adoption by
+	// the hydrating flag this one leaves out.
 	claimRule, silentClaimRule = testClaimRule, testClaimRule
 	// A test reaching the exit seam unfaked would end the whole test binary, its
 	// cleanups unrun; it panics here instead.

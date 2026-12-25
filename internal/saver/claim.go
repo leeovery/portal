@@ -27,7 +27,7 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 	defer cancel()
 	claimed := 0
 	for _, live := range l.answered {
-		if !s.claimable(ctx, idx, live) {
+		if !s.settleSnooze(ctx, idx, live, rule) || !s.claimable(ctx, idx, live) {
 			continue
 		}
 		changed, err := idx.Claim(live.Name, "", live.Created, live.PID, rule)
@@ -45,6 +45,27 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 	return claimed
 }
 
+// settleSnooze reports whether no snooze keeps the poll off the listed
+// session's entry. One under way does: its session is about to end, and what
+// the snooze records of it is the later. One whose flag is down has ended its
+// session, the listing being stale, or was cut short, or its kill never landed:
+// a session that still answers as listed was not ended, so its mark goes, and
+// it is any other session again.
+func (s *Saver) settleSnooze(ctx context.Context, idx *sessionindex.Index, live backend.Session, rule sessionindex.Rule) bool {
+	if state.Snoozing.Raised(s.dir, live.Name) {
+		claimSkipped(live.Name, "it is being snoozed", nil)
+		return false
+	}
+	if e, held := idx.Lookup(live.Name); !held || !e.Snoozed() || !e.SameCreation(live.Created, live.PID) {
+		return true
+	}
+	if !s.confirmed(ctx, live) {
+		return false
+	}
+	idx.Unsnooze(live.Name, live.Created, live.PID, rule)
+	return true
+}
+
 // claimable reports whether the listed session's entry is claimed. An entry
 // recording the listed creation is, with no backend call, so a quiet poll
 // makes none under the lock, but for one the claim would repay. A session
@@ -54,9 +75,7 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 // adopts one, or repays one, on the word of a listing taken outside the lock,
 // so it waits on the session confirming that it still answers as listed: a
 // kill ends the session before it removes the entry, and a claim made between
-// the two would bring the session back; and a session put to sleep since the
-// listing is owed its restore, which a claim repaying it would leave for a
-// drop.
+// the two would bring the session back.
 func (s *Saver) claimable(ctx context.Context, idx *sessionindex.Index, live backend.Session) bool {
 	e, held := idx.Lookup(live.Name)
 	switch {

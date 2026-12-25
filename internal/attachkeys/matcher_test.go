@@ -11,7 +11,8 @@ import (
 const richKeys = `{
 	"detach": ["alt+d", "ctrl+o", "ctrl+alt+x", "alt+f1", "ctrl+f5", "ctrl+shift+f12", "alt+/"],
 	"detach_to_shell": "alt+shift+d",
-	"kill": ["alt+q", "ctrl+k"]
+	"kill": ["alt+q", "ctrl+k"],
+	"snooze": "alt+z"
 }`
 
 func bindingsFor(t testing.TB, raw string) attachkeys.Bindings {
@@ -126,6 +127,7 @@ const (
 	detach = attachkeys.Detach
 	toSh   = attachkeys.DetachToShell
 	kill   = attachkeys.Kill
+	snooze = attachkeys.Snooze
 )
 
 func TestScan_EachBindingInEachEncoding(t *testing.T) {
@@ -167,6 +169,8 @@ func TestScan_EachBindingInEachEncoding(t *testing.T) {
 
 		{"alt+q legacy, a read of its own", "\x1bq", found(kill)},
 		{"alt+q CSI-u", "\x1b[113;3u", found(kill)},
+		{"alt+z legacy, a read of its own", "\x1bz", found(snooze)},
+		{"alt+z CSI-u", "\x1b[122;3u", found(snooze)},
 		{"ctrl+k legacy", "\x0b", found(kill)},
 		{"ctrl+k CSI-u", "\x1b[107;5u", found(kill)},
 

@@ -62,7 +62,7 @@ func (c *FlagSweepCore) leavePanel(ctx context.Context, live map[string]backend.
 	case !waiting:
 		return "its session has left the panel", nil
 	}
-	if err := c.Sleep(ctx, name); err != nil {
+	if err := c.Snooze(ctx, name); err != nil {
 		return "", err
 	}
 	cleanLogger.Info("session put to sleep", "session", name, "detail", "it waited on an older version's resume panel")

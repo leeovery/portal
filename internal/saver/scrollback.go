@@ -58,9 +58,12 @@ var captureLogger = log.For("capture")
 // full-screen program's last screen to files of its own in the state directory
 // dir.
 type scrollback struct {
-	backend backend.Backend
+	backend historian
 	dir     string
 	now     func() time.Time
+	// withheld reports whether the named session is none to capture now, or
+	// to name a capture of.
+	withheld func(session string) bool
 	// creations is what the saver last did with each creation's history, by
 	// the creation's scrollback file.
 	creations map[string]creation
@@ -71,6 +74,33 @@ type scrollback struct {
 	// tooLarge holds the name of each session whose history was too large to
 	// read, once the saver has warned of it. A flush's asks share it.
 	tooLarge sync.Map
+}
+
+// historian is what the scrollback asks of the backend.
+type historian interface {
+	Session(ctx context.Context, name string) (backend.Session, error)
+	History(ctx context.Context, name string, rows int) ([]byte, error)
+}
+
+// withheld is the sessions in the state directory dir a poll or a flush leaves
+// alone: one Portal is restoring, whose screen may show a replay half done, and
+// one being snoozed, or that has been since the poll asked it, whose snooze
+// takes its last capture itself, into the same files.
+func withheld(dir string) func(session string) bool {
+	return func(session string) bool {
+		return state.Hydrating.Raised(dir, session) || state.Snoozing.Raised(dir, session) || snoozed(dir, session)
+	}
+}
+
+// snoozed reports whether the index in dir records the session as snoozed. An
+// index that can't be read shows none: no poll or flush can name a file in it.
+func snoozed(dir, session string) bool {
+	idx, err := sessionindex.Read(dir)
+	if err != nil {
+		return false
+	}
+	e, ok := idx.Lookup(session)
+	return ok && e.Snoozed()
 }
 
 type creation struct {
@@ -223,9 +253,9 @@ type taken struct {
 
 // take saves the history of a session that answers when ask takes its
 // creation, by what the saver last did with it, outside the commit lock, as
-// History can take seconds: never once ctx ends, never while Portal is
-// restoring the session, and writing only a history that differs from the one
-// the index last named. It reports false for a session whose creation names no
+// History can take seconds: never once ctx ends, never while the session is
+// withheld, and writing only a history that differs from the one the index last
+// named. It reports false for a session whose creation names no
 // file. It only reads what the saver remembers, so a flush's asks run at once.
 func (sb *scrollback) take(ctx context.Context, live backend.Session, at time.Time, ask func(creation) bool) (taken, bool) {
 	own, err := filesOf(live)
@@ -233,7 +263,7 @@ func (sb *scrollback) take(ctx context.Context, live backend.Session, at time.Ti
 		return taken{}, false
 	}
 	t := taken{creation: own.transcript, memo: sb.creations[own.transcript]}
-	if ctx.Err() != nil || state.Hydrating.Raised(sb.dir, live.Name) || !ask(t.memo) {
+	if ctx.Err() != nil || sb.withheld(live.Name) || !ask(t.memo) {
 		return t, true
 	}
 	t.memo.asked = at
@@ -251,11 +281,16 @@ func (sb *scrollback) take(ctx context.Context, live backend.Session, at time.Ti
 // creation's screen file, never over a saved transcript. A blank one, as a
 // program that has yet to draw gives, is no capture at all: it would replace
 // what was saved with nothing, and says nothing of which screen the session is
-// on.
+// on. Nor is one of a session withheld while it answered: the capture its
+// snooze takes is the later, and goes to the same file.
 func (sb *scrollback) save(ctx context.Context, live backend.Session, own files, memo creation) (capture, bool) {
 	vt, err := sb.backend.History(ctx, live.Name, 0)
-	if err == nil && vtcapture.Blank(vt) {
+	switch {
+	case err != nil:
+	case vtcapture.Blank(vt):
 		err = errBlank
+	case sb.withheld(live.Name):
+		err = errWithheld
 	}
 	if err != nil {
 		sb.skipped(live.Name, err)
@@ -277,7 +312,10 @@ func (sb *scrollback) save(ctx context.Context, live backend.Session, own files,
 	return c, true
 }
 
-var errBlank = errors.New("its screen is blank")
+var (
+	errBlank    = errors.New("its screen is blank")
+	errWithheld = errors.New("it is being restored or snoozed")
+)
 
 // skipped logs a history the saver didn't save: at DEBUG when the session had
 // no screen to give or a blank one, didn't answer in time or has ended, as the
@@ -292,7 +330,7 @@ func (sb *scrollback) skipped(session string, err error) {
 			return
 		}
 	}
-	for _, skip := range []error{backend.ErrHistoryUnavailable, backend.ErrHistoryTooLarge, backend.ErrTimeout, backend.ErrNoSuchSession, errBlank} {
+	for _, skip := range []error{backend.ErrHistoryUnavailable, backend.ErrHistoryTooLarge, backend.ErrTimeout, backend.ErrNoSuchSession, errBlank, errWithheld} {
 		if errors.Is(err, skip) {
 			captureLogger.Debug("capture skipped", "session", session, "error", err)
 			return
@@ -407,10 +445,10 @@ func (sb *scrollback) clearScreens(idx *sessionindex.Index, captures []capture) 
 }
 
 // current reports whether the entry of idx for live, a session as the saver last
-// saw it, still records its creation, with Portal still not restoring it.
+// saw it, still records its creation, with the session still not withheld.
 func (sb *scrollback) current(idx *sessionindex.Index, live backend.Session) bool {
 	e, ok := idx.Lookup(live.Name)
-	return ok && e.SameCreation(live.Created, live.PID) && !state.Hydrating.Raised(sb.dir, live.Name)
+	return ok && e.SameCreation(live.Created, live.PID) && !sb.withheld(live.Name)
 }
 
 // saved remembers what the index now names each named capture's file with, so
@@ -470,7 +508,8 @@ func (sb *scrollback) discard(n naming, captures []capture) int {
 // or the entry there was as the captures began has since gone, or records
 // another creation, as a kill or a mint leaves it. With no entry there to go,
 // the index had lost it, or the session is one the poll couldn't confirm in
-// time, and the next poll names the file.
+// time, and the next poll names the file. One being snoozed makes nothing stale:
+// its snooze names the same file.
 func (sb *scrollback) stale(n naming, session string) bool {
 	if state.Hydrating.Raised(sb.dir, session) {
 		return true

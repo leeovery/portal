@@ -27,11 +27,12 @@ import (
 
 // pickerScript stands in for the picker an attach's end asks for: it records
 // the flash each opens on, and the session whose kill prompt or taken screen
-// it opens on, and answers with picks in turn, quitting once they run out.
+// it opens on or that it opens to snooze, and answers with picks in turn, quitting once they run out.
 type pickerScript struct {
 	picks   []string
 	flashes []string
 	kills   []string
+	snoozes []string
 	taken   []tui.Taken
 	err     error
 	// onOpen runs as each picker opens.
@@ -44,6 +45,7 @@ func stagePicker(t *testing.T, picks ...string) *pickerScript {
 	withFuncSeam(t, &reopenPickerFunc, func(_ *cobra.Command, _ backend.Backend, landing pickerLanding) (string, error) {
 		p.flashes = append(p.flashes, landing.flash)
 		p.kills = append(p.kills, landing.kill)
+		p.snoozes = append(p.snoozes, landing.snooze)
 		p.taken = append(p.taken, landing.taken)
 		if p.onOpen != nil {
 			p.onOpen()

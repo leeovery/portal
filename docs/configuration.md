@@ -80,7 +80,7 @@ Saved sessions and scrollback for automatic restoration on reboot. It holds:
 | `daemon.pid`, `daemon.version` | liveness markers |
 | `bootstrapped` | the record that the last bootstrap finished |
 | `zmx-dir` | the zmx directory this state belongs to; see [The zmx directory](how-it-works.md#the-zmx-directory) |
-| `restoring`, `hydrating/` | flags |
+| `restoring`, `hydrating/`, `snoozing/` | flags |
 | `*.lock` | lock files |
 | `runners/` | an entry and a control socket per attached Portal, for switching and new windows, and `takes/`, each session's last take's record and the lock its takes hold; see [One terminal at a time](sessions.md#one-terminal-at-a-time) |
 | `spawn-acks/` | each new window's receipt, cleaned once its burst counts it |
@@ -96,7 +96,8 @@ Set `keys` in `prefs.json` to rebind the keys Portal watches while you're attach
 "keys": {
   "detach": ["alt+d", "ctrl+o"],
   "detach_to_shell": "alt+shift+d",
-  "kill": []
+  "kill": [],
+  "snooze": "alt+s"
 }
 ```
 

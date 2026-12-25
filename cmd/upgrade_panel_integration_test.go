@@ -144,7 +144,7 @@ func TestThePanelsLastStepLeavesItsSessionAsleepAgainstZmx(t *testing.T) {
 	if out, err := w.command("state", "resume-recover", "--session", name).CombinedOutput(); err != nil {
 		t.Fatalf("state resume-recover: %v\n%s", err, out)
 	}
-	w.end(t, name)
+	w.assertGone(t, name)
 
 	watched := w.open(t)
 	w.end(t, watched)

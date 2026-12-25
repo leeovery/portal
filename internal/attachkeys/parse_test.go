@@ -9,7 +9,7 @@ import (
 	"github.com/leeovery/portal/internal/attachkeys"
 )
 
-const defaultsSummary = "detach alt+d; detach_to_shell alt+shift+d; kill alt+q"
+const defaultsSummary = "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z"
 
 // parse reads a keys object and returns its bindings' summary and warnings.
 func parse(t *testing.T, raw string) (string, []attachkeys.Warning) {
@@ -55,14 +55,16 @@ func TestParse_Shape(t *testing.T) {
 		{"no keys object keeps every default", "", defaultsSummary},
 		{"a null keys object keeps every default", "null", defaultsSummary},
 		{"an empty object keeps every default", "{}", defaultsSummary},
-		{"a missing entry keeps its default", `{"kill":"alt+x"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+x"},
-		{"a value may be one key", `{"detach":"ctrl+o"}`, "detach ctrl+o; detach_to_shell alt+shift+d; kill alt+q"},
-		{"a value may be a list of keys", `{"detach":["alt+x","ctrl+o","alt+f5"]}`, "detach alt+x, ctrl+o, alt+f5; detach_to_shell alt+shift+d; kill alt+q"},
-		{"an empty list turns the action off", `{"kill":[]}`, "detach alt+d; detach_to_shell alt+shift+d; kill off"},
-		{"a key repeated in one list counts once", `{"detach":["alt+x","ALT+x"]}`, "detach alt+x; detach_to_shell alt+shift+d; kill alt+q"},
-		{"rebinding a default to its own action is no clash", `{"detach":"alt+d","kill":"alt+x"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+x"},
-		{"two actions may swap their defaults", `{"detach":"alt+q","kill":"alt+d"}`, "detach alt+q; detach_to_shell alt+shift+d; kill alt+d"},
-		{"an off action leaves its default free", `{"kill":[],"detach":"alt+q"}`, "detach alt+q; detach_to_shell alt+shift+d; kill off"},
+		{"a missing entry keeps its default", `{"kill":"alt+x"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+x; snooze alt+z"},
+		{"a value may be one key", `{"detach":"ctrl+o"}`, "detach ctrl+o; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z"},
+		{"a value may be a list of keys", `{"detach":["alt+x","ctrl+o","alt+f5"]}`, "detach alt+x, ctrl+o, alt+f5; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z"},
+		{"an empty list turns the action off", `{"kill":[]}`, "detach alt+d; detach_to_shell alt+shift+d; kill off; snooze alt+z"},
+		{"a key repeated in one list counts once", `{"detach":["alt+x","ALT+x"]}`, "detach alt+x; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z"},
+		{"rebinding a default to its own action is no clash", `{"detach":"alt+d","kill":"alt+x"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+x; snooze alt+z"},
+		{"two actions may swap their defaults", `{"detach":"alt+q","kill":"alt+d"}`, "detach alt+q; detach_to_shell alt+shift+d; kill alt+d; snooze alt+z"},
+		{"snooze takes a key of its own", `{"snooze":"ctrl+o"}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze ctrl+o"},
+		{"snooze turns off", `{"snooze":[]}`, "detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze off"},
+		{"an off action leaves its default free", `{"kill":[],"detach":"alt+q"}`, "detach alt+q; detach_to_shell alt+shift+d; kill off; snooze alt+z"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) { assertClean(t, tc.raw, tc.want) })
@@ -70,7 +72,7 @@ func TestParse_Shape(t *testing.T) {
 
 	t.Run("unknown entries are ignored, each named in sorted order", func(t *testing.T) {
 		assertWarnings(t, `{"extra":{"a":[1]},"detatch":"nonsense","detach":"alt+x"}`,
-			"detach alt+x; detach_to_shell alt+shift+d; kill alt+q",
+			"detach alt+x; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z",
 			`keys: "detatch" is not an action, so it is ignored`,
 			`keys: "extra" is not an action, so it is ignored`)
 	})
@@ -106,7 +108,7 @@ func TestParse_KeyGrammar(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := `{"kill":` + mustJSON(t, tc.key) + `}`
-			assertClean(t, raw, "detach alt+d; detach_to_shell alt+shift+d; kill "+tc.want)
+			assertClean(t, raw, "detach alt+d; detach_to_shell alt+shift+d; kill "+tc.want+"; snooze alt+z")
 		})
 	}
 }

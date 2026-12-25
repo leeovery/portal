@@ -23,16 +23,19 @@ const (
 // fn is empty.
 type unruledCaller struct{ pkg, fn string }
 
-// Remove, Restored, Owe and Hydrated change an entry with no claim rule
-// consulted: Remove drops one, Restored adopts whatever creation an entry
-// records, Owe keeps one from every drop, and Hydrated ends the restore that
-// kept it. Anywhere else, the first two would stand for a replace the rule
-// never judged, Owe would bring back a session the saver saw end, and
-// Hydrated would let a session whose helper never finished its replay be
-// dropped as a kill. Remove's callers are kill and the saver's drop of a
-// session that ended. Restored's is restore. Owe's are restore and the saver's
-// marking of a mass vanish, which it takes for a crash. Hydrated's is the
-// hydrate helper's claim.
+// Remove, Restored, Owe, Hydrated, Snooze and Unsnooze change an entry with no
+// claim rule consulted: Remove drops one, Restored adopts whatever creation an
+// entry records, Owe and Snooze keep one from every drop, Hydrated ends the
+// restore that kept it, and Unsnooze takes back a snooze. Anywhere else, the
+// first two would stand for a replace the rule never judged, Owe and Snooze
+// would bring back a session the saver saw end, Hydrated would let a session
+// whose helper never finished its replay be dropped as a kill, and Unsnooze
+// one that a snooze has ended. Remove's callers are kill and the saver's drop
+// of a session that ended. Restored's is restore. Owe's are restore and the
+// saver's marking of a mass vanish, which it takes for a crash. Hydrated's is
+// the hydrate helper's claim. Snooze's is the snooze, before it ends the
+// session. Unsnooze's are that snooze and the saver's poll, each of which has
+// asked the session.
 var unruledCallers = map[string][]unruledCaller{
 	"Remove": {
 		{pkg: modulePath + "/cmd", fn: "forgetSession"},
@@ -44,6 +47,11 @@ var unruledCallers = map[string][]unruledCaller{
 		{pkg: modulePath + "/internal/saver", fn: "owe"},
 	},
 	"Hydrated": {{pkg: modulePath + "/cmd", fn: "claimCreation"}},
+	"Snooze":   {{pkg: modulePath + "/internal/snooze"}},
+	"Unsnooze": {
+		{pkg: modulePath + "/internal/snooze"},
+		{pkg: modulePath + "/internal/saver", fn: "(*Saver).settleSnooze"},
+	},
 }
 
 // guardLane is a build the guard scans.
@@ -164,12 +172,27 @@ import "github.com/leeovery/portal/internal/sessionindex"
 
 func owe(idx *sessionindex.Index, names []string) {
 	for _, name := range names {
-		idx.Owe(name)
+		idx.Owe(name, at)
 	}
 }
 
 func mark(idx *sessionindex.Index) {
-	idx.Owe("a")
+	idx.Owe("a", at)
+}
+`
+	const snoozes = `package fixture
+
+import "github.com/leeovery/portal/internal/sessionindex"
+
+type Saver struct{}
+
+func (s *Saver) settleSnooze(idx *sessionindex.Index) {
+	idx.Unsnooze("a", at, 0, sessionindex.Rule{})
+}
+
+func elsewhere(idx *sessionindex.Index) {
+	idx.Snooze("a", at, 0, at)
+	idx.Unsnooze("a", at, 0, sessionindex.Rule{})
 }
 `
 	const hydrates = `package fixture
@@ -285,6 +308,24 @@ func elsewhere(s store, r remover) {
 			name: "it reports Hydrated from a package not named, restore's and the saver's among them",
 			pkg:  modulePath + "/internal/restore", src: hydrates,
 			want: []string{"fixture.go:6: Hydrated in claimCreation", "fixture.go:10: Hydrated in elsewhere"},
+		},
+		{
+			name: "it allows Snooze and Unsnooze anywhere in internal/snooze",
+			pkg:  modulePath + "/internal/snooze", src: snoozes,
+		},
+		{
+			name: "it allows Unsnooze from the poll's settleSnooze alone in internal/saver, and Snooze nowhere there",
+			pkg:  modulePath + "/internal/saver", src: snoozes,
+			want: []string{"fixture.go:12: Snooze in elsewhere", "fixture.go:13: Unsnooze in elsewhere"},
+		},
+		{
+			name: "it reports Snooze and Unsnooze from a package not named",
+			pkg:  modulePath + "/cmd", src: snoozes,
+			want: []string{
+				"fixture.go:8: Unsnooze in (*Saver).settleSnooze",
+				"fixture.go:12: Snooze in elsewhere",
+				"fixture.go:13: Unsnooze in elsewhere",
+			},
 		},
 		{
 			name: "it reports a Remove promoted through an embedded index",

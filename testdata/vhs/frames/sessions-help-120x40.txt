@@ -19,6 +19,7 @@
                                  │  s            Switch view — flat / project / tag  │
                                  │  n            New session in cwd                  │
                                  │  r            Rename session                      │
+                                 │  z            Snooze session                      │
                                  │  k            Kill session                        │
                                  │  q            Quit                                │
                                  │  x            Switch to Projects                  │
@@ -27,7 +28,6 @@
                                  ├───────────────────────────────────────────────────┤
                                  │  ●            Session attached                    │
                                  ╰───────────────────────────────────────────────────╯
-
 
 
 

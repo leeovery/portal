@@ -38,6 +38,7 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "s", Action: "switch view", HelpAction: "Switch view — flat / project / tag", Core: true},
 		{Key: "n", Action: "new in cwd", HelpAction: "New session in cwd"},
 		{Key: "r", Action: "rename", HelpAction: "Rename session"},
+		{Key: "z", Action: "snooze", HelpAction: "Snooze session"},
 		{Key: "k", Action: "kill", HelpAction: "Kill session", Destructive: true},
 		{Key: "q", Action: "quit", HelpAction: "Quit"},
 		{Key: "x", Action: "projects", HelpAction: "Switch to Projects", Core: true},

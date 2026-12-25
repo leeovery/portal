@@ -96,7 +96,7 @@ func New(cfg Config) *Saver {
 		hooks:      cfg.Hooks,
 		now:        now,
 		drops:      newDrops(),
-		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}},
+		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, withheld: withheld(cfg.StateDir), creations: map[string]creation{}},
 	}
 }
 
@@ -260,7 +260,7 @@ func (s *Saver) commit(ctx context.Context, l listing, began map[string]sessioni
 		}
 		result.Claimed = s.claim(ctx, idx, l, rule)
 		judged = s.drops.judge(idx, l, rule)
-		owe(idx, judged.vanished)
+		owe(idx, judged.vanished, l.at)
 		drop(idx, judged.due)
 		s.scrollback.nameAgain(written, l.answered)
 		named, back = s.scrollback.name(idx, captures), s.scrollback.clearScreens(idx, captures)

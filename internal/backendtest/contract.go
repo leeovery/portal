@@ -241,6 +241,9 @@ func notAnsweringContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 					t.Errorf("%s = %v, want ErrTimeout and not ErrNoSuchSession", op.name, err)
 				}
 			}
+			if err, unsent := b.Kill(ctx, "wedged"), state.state == Refusing; errors.Is(err, backend.ErrKillUnsent) != unsent {
+				t.Errorf("Kill = %v, want ErrKillUnsent = %v: only a session that turns the call away can't be ended by it later", err, unsent)
+			}
 			_, err := b.Create(ctx, "wedged", t.TempDir(), nil)
 			assertExists(t, err, "wedged")
 			if got := listed(t, b, "wedged"); got.Answered {
