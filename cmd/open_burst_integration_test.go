@@ -109,8 +109,7 @@ func TestOpenBurst_AWindowAcksThroughTheStateDirectoryAgainstZmx(t *testing.T) {
 
 // A window's shell starts from the terminal's environment, not its opener's:
 // a terminal app's login shell need not read the file that sets ZMX_DIR or
-// Portal's paths. The window here is given none of the opener's but TMPDIR,
-// which macOS gives every process, and the scratch check reads — its own
+// Portal's paths. The window here is given none of the opener's — its own
 // zmx and state directories are decoys, so a window that resolved by them
 // would touch nothing real — and still attaches the opener's session and
 // acks into the opener's state directory.
@@ -126,7 +125,6 @@ func TestOpenBurst_AWindowResolvesWhatItsOpenerDidAgainstZmx(t *testing.T) {
 	decoyZmx, decoyState := t.TempDir(), t.TempDir()
 	window := w.startIn(t, []string{
 		"HOME=" + t.TempDir(),
-		"TMPDIR=" + os.TempDir(),
 		"PATH=/usr/bin:/bin",
 		"TERM=xterm-256color",
 		"ZMX_DIR=" + decoyZmx,

@@ -13,77 +13,50 @@
 # the run with `scripts/scratch-portal env PORTAL_LOG_LEVEL=debug portal`. The
 # build has the integration tag, whose sandboxes let it see no daemon but its
 # own and open no window in your terminal.
+#
+# All of that is cmd/scratchportal's work, which this builds and becomes.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
-zmx=${PORTAL_TEST_ZMX_BINARY:-$("$root/scripts/zmx-build")}
+cache="$root/.cache/scratch-portal"
+building=
+fresh=
 
-# Short, and in /tmp: a socket's path holds 103 bytes, and Portal takes /tmp
-# for scratch whatever TMPDIR says.
-dir=$(mktemp -d /tmp/scratch-portal.XXXXXX)
-
-# The pids whose environment names this run's zmx directory. The shell matches
-# it, since a grep would carry the text it looks for and find itself.
-running() {
-	ps -x -ww -E -o pid=,command= | while read -r pid rest; do
-		case "$rest " in
-		*" ZMX_DIR=$dir/zmx "*) printf '%s\n' "$pid" ;;
-		esac
-	done
+# On an INT the go command starts nothing more and waits for what it runs, so
+# nothing outlives it. Until it listens for one it ignores it, as a shell has
+# its background commands do, so it is sent a TERM if it hasn't gone.
+stop() {
+	trap '' HUP INT QUIT TERM
+	if [ -n "$building" ]; then
+		kill -INT "$building" 2>/dev/null || true
+		tries=0
+		while kill -0 "$building" 2>/dev/null && [ "$tries" -lt 20 ]; do
+			tries=$((tries + 1))
+			sleep 0.1
+		done
+		kill -TERM "$building" 2>/dev/null || true
+		wait "$building" 2>/dev/null || true
+	fi
+	[ -z "$fresh" ] || rm -rf "$fresh"
+	exit "$1"
 }
+trap 'stop 129' HUP
+trap 'stop 130' INT
+trap 'stop 131' QUIT
+trap 'stop 143' TERM
 
-# The saver flushes as its session ends, so its directory waits for it to go.
-finish() {
-	trap - EXIT
-	trap '' HUP INT TERM
-	env -u ZMX_SESSION -u ZMX_SESSION_PREFIX ZMX_DIR="$dir/zmx" "$zmx" kill '*' >/dev/null 2>&1 || true
-	tries=0
-	while [ -n "$(running)" ] && [ "$tries" -lt 50 ]; do
-		tries=$((tries + 1))
-		sleep 0.1
-	done
-	for pid in $(running); do
-		if running | grep -qx "$pid"; then
-			kill -KILL "$pid" || true
-		fi
-	done
-	rm -rf "$dir"
+# Built aside and moved into place, so runs at once never write over a program
+# one of them is running.
+mkdir -p "$cache"
+fresh=$(mktemp -d "$cache/build.XXXXXX")
+GOTMPDIR="$fresh" go build -C "$root" -o "$fresh/scratchportal" ./cmd/scratchportal </dev/null &
+building=$!
+wait "$building" || {
+	building=
+	stop 1
 }
-trap finish EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
+building=
+mv -f "$fresh/scratchportal" "$cache/scratchportal"
+rm -rf "$fresh"
 
-mkdir -p "$dir/bin" "$dir/home" "$dir/config/portal" "$dir/state" "$dir/zmx"
-go build -C "$root" -tags integration -o "$dir/bin/portal" .
-path="$dir/bin:$(dirname "$zmx")"
-printf '%s\n' "$dir/state" >"$dir/sandbox-registry"
-# macOS's /etc/profile and /etc/zprofile put Homebrew's directory, and so an
-# installed portal and zmx, ahead of PATH in the login shell of each session.
-for profile in .profile .zprofile; do
-	printf 'export PATH="%s:$PATH"\n' "$path" >"$dir/home/$profile"
-done
-
-[ $# -gt 0 ] || set -- portal
-status=0
-(
-	for name in $(env | grep -oE '^(PORTAL|ZMX|TMUX)[A-Za-z0-9_]*='); do
-		unset "${name%=}"
-	done
-	unset ENV BASH_ENV HISTFILE XDG_CACHE_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_RUNTIME_DIR
-	export HOME="$dir/home"
-	export ZDOTDIR="$HOME"
-	export XDG_CONFIG_HOME="$dir/config"
-	export PORTAL_STATE_DIR="$dir/state"
-	export PORTAL_THEMES_DIR="$dir/config/portal/themes"
-	export PORTAL_PROJECTS_FILE="$dir/config/portal/projects.json"
-	export PORTAL_ALIASES_FILE="$dir/config/portal/aliases"
-	export PORTAL_HOOKS_FILE="$dir/config/portal/hooks.json"
-	export PORTAL_PREFS_FILE="$dir/config/portal/prefs.json"
-	export PORTAL_TERMINALS_FILE="$dir/config/portal/terminals.json"
-	export PORTAL_TEST_SANDBOX_REGISTRY="$dir/sandbox-registry"
-	export ZMX_DIR="$dir/zmx"
-	export PATH="$path:$PATH"
-	exec "$@"
-) || status=$?
-exit "$status"
+exec "$cache/scratchportal" "$root" "$@"

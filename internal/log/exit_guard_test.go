@@ -23,9 +23,10 @@ var processEnds = map[string][]string{
 // else it ends the process with no exit marker and the log left open, as the
 // rest of processEnds do everywhere.
 var exitSites = map[string]string{
-	"main.go":                                      "the portal binary's one exit, once log.Close has run",
-	filepath.Join("cmd", "state_common.go"):        "the osExit seam, whose callers each run log.Close first",
-	filepath.Join("cmd", "capturetool", "main.go"): "a binary of its own, which logs nothing",
+	"main.go":                                        "the portal binary's one exit, once log.Close has run",
+	filepath.Join("cmd", "state_common.go"):          "the osExit seam, whose callers each run log.Close first",
+	filepath.Join("cmd", "capturetool", "main.go"):   "a binary of its own, which logs nothing",
+	filepath.Join("cmd", "scratchportal", "main.go"): "a binary of its own, which logs nothing",
 }
 
 func TestOnlyTheSanctionedSitesExitTheProcess(t *testing.T) {

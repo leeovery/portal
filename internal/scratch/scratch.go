@@ -27,6 +27,12 @@ const RootVar = "PORTAL_SCRATCH_DIR"
 
 const zmxDirVar = "ZMX_DIR"
 
+// Variables names what a path is judged by beside the paths themselves:
+// RootVar, and TMPDIR, which says where the system's temporary directory is. A
+// process handed this one's paths is judged as this one is when it is handed
+// these too.
+func Variables() []string { return []string{RootVar, "TMPDIR"} }
+
 // Machine is what a build is judged by.
 type Machine struct {
 	// Environ is the environment Portal resolves its paths from.
@@ -128,10 +134,13 @@ func (m Machine) roots(aboveHome []fs.FileInfo) []fs.FileInfo {
 	return roots
 }
 
+// zmxDefaults is each directory zmx would use with no ZMX_DIR: m's own, then
+// those of a process that lacks what m has.
 func (m Machine) zmxDefaults() []string {
-	unset := slices.DeleteFunc(slices.Clone(m.Environ), func(kv string) bool { return strings.HasPrefix(kv, zmxDirVar+"=") })
 	var dirs []string
-	for _, environ := range [][]string{unset, nil} {
+	environ := slices.Clone(m.Environ)
+	for _, name := range []string{zmxDirVar, "XDG_RUNTIME_DIR", "TMPDIR"} {
+		environ = slices.DeleteFunc(environ, func(kv string) bool { return strings.HasPrefix(kv, name+"=") })
 		if dir, err := resolve(zmx.DirFor(environ)); err == nil {
 			dirs = append(dirs, dir)
 		}
@@ -161,7 +170,19 @@ func (b bounds) judge(p xdg.Place) error {
 
 func (b bounds) isZmxDefault(path string) bool {
 	dir, err := resolve(path)
-	return err != nil || slices.Contains(b.zmxDefaults, dir)
+	return err != nil || slices.ContainsFunc(b.zmxDefaults, func(fallback string) bool { return samePlace(dir, fallback) })
+}
+
+// samePlace reports whether two resolved paths are one directory, or would be
+// were it made: a volume that ignores case has one by either spelling.
+func samePlace(a, b string) bool {
+	aInfo, aErr := os.Lstat(a)
+	bInfo, bErr := os.Lstat(b)
+	if aErr == nil && bErr == nil {
+		return os.SameFile(aInfo, bInfo)
+	}
+	return a != filepath.Dir(a) && b != filepath.Dir(b) &&
+		strings.EqualFold(filepath.Base(a), filepath.Base(b)) && samePlace(filepath.Dir(a), filepath.Dir(b))
 }
 
 // resolve is the absolute path with every link in it followed, as the system

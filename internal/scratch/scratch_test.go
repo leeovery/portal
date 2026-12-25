@@ -242,14 +242,62 @@ func TestCheck_FollowsLinks(t *testing.T) {
 	})
 }
 
-// zmx's default directory is in a temporary one, and holds the real sessions
-// of whoever sets no ZMX_DIR.
-func TestCheck_RefusesZmxsOwnDefault(t *testing.T) {
+// zmx's default directories are in temporary ones, and hold the real sessions
+// of whoever sets no ZMX_DIR. zmx looks in each only without the variable that
+// comes before it, which the process with the real sessions may lack.
+func TestCheck_RefusesZmxsOwnDefaults(t *testing.T) {
+	uid := strconv.Itoa(os.Getuid())
+	defaults := map[string]func(t *testing.T, m *machine) string{
+		"in the runtime directory": func(t *testing.T, m *machine) string {
+			m.set("XDG_RUNTIME_DIR", mkdir(t, m.tmp, "runtime"))
+			return filepath.Join(m.tmp, "runtime", "zmx")
+		},
+		"in the temporary directory": func(_ *testing.T, m *machine) string { return filepath.Join(m.tmp, "zmx-"+uid) },
+		"in the temporary directory, beside a runtime one": func(t *testing.T, m *machine) string {
+			m.set("XDG_RUNTIME_DIR", mkdir(t, m.tmp, "runtime"))
+			return filepath.Join(m.tmp, "zmx-"+uid)
+		},
+		"in /tmp": func(_ *testing.T, m *machine) string {
+			m.Temp = append(m.Temp, "/tmp")
+			return "/tmp/zmx-" + uid
+		},
+	}
+	for name, dir := range defaults {
+		t.Run(name, func(t *testing.T) {
+			m := newMachine(t)
+			m.set("TMPDIR", m.tmp)
+			m.set("ZMX_DIR", dir(t, m))
+
+			refuses(t, m, "ZMX_DIR", "by default")
+		})
+	}
+
+	spellings := map[string]func(t *testing.T, dir string){
+		"there":     func(t *testing.T, dir string) { mkdir(t, dir) },
+		"not there": func(*testing.T, string) {},
+	}
+	for name, stage := range spellings {
+		t.Run("in another case, "+name, func(t *testing.T) {
+			m := newMachine(t)
+			if _, err := os.Stat(strings.ToUpper(m.tmp)); err != nil {
+				t.Skip("this volume tells cases apart")
+			}
+			m.set("TMPDIR", m.tmp)
+			stage(t, filepath.Join(m.tmp, "zmx-"+uid))
+			m.set("ZMX_DIR", filepath.Join(m.tmp, "ZMX-"+uid))
+
+			refuses(t, m, "ZMX_DIR", "by default")
+		})
+	}
+}
+
+func TestCheck_AcceptsAZmxDirectoryBesideTheDefault(t *testing.T) {
 	m := newMachine(t)
 	m.set("TMPDIR", m.tmp)
-	m.set("ZMX_DIR", filepath.Join(m.tmp, "zmx-"+strconv.Itoa(os.Getuid())))
+	mkdir(t, m.tmp, "zmx-"+strconv.Itoa(os.Getuid()))
+	m.set("ZMX_DIR", mkdir(t, m.tmp, "zmx"))
 
-	refuses(t, m, "ZMX_DIR", "by default")
+	accepts(t, m)
 }
 
 func TestCheck_ReadsARelativePathWhereItRuns(t *testing.T) {
