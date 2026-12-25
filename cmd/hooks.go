@@ -11,7 +11,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const resumeModeFlagName = "resume-mode"
+const (
+	resumeModeFlagName = "resume-mode"
+	fromHookFlagName   = "from-hook"
+)
 
 // `hooks` is a permanent back-compat alias for machine-written invocations. It
 // must stay a plain Aliases entry — cmd.Deprecated would print a notice.
@@ -95,6 +98,14 @@ var hooksSetCmd = &cobra.Command{
 			return err
 		}
 
+		fromHook, err := cmd.Flags().GetBool(fromHookFlagName)
+		if err != nil {
+			return err
+		}
+		if fromHook {
+			return setHandedOver(cmd.Context(), cmd.InOrStdin(), hooks.Registration{Command: command, Resume: mode})
+		}
+
 		b, err := sessionBackend()
 		if err != nil {
 			return err
@@ -111,24 +122,36 @@ var hooksSetCmd = &cobra.Command{
 // open.
 var registerHook = (*hooks.Store).Set
 
-// setResumeHook claims the session's entry, then registers its resume hook, as
-// rename claims before a label: a hook beside an entry left by an earlier
-// creation would go with it when a later claim replaced that entry. The hook
-// is written under the claim's commit lock, so a kill can't remove the entry
-// before it lands and leave it on a dead name, and only once the claim's write
-// has landed and what it dropped is forgotten: set any sooner, the forgetting
-// of an earlier creation's entry would take it, being keyed by the same name.
+// setResumeHook registers the live session's resume hook.
 func setResumeHook(ctx context.Context, b backend.Backend, name string, registration hooks.Registration) error {
-	live, err := liveSession(ctx, b, name, "no hook is set")
+	live, err := liveSession(ctx, b, name, noHookSet)
 	if err != nil {
 		return err
 	}
+	return claimForHook(b, live, func(store *hooks.Store) error {
+		return registerHook(store, name, hooks.EventOnResume, registration, hooks.ViaCLI)
+	})
+}
+
+// noHookSet is what a session that can't be claimed for a hook is told with.
+const noHookSet = "no hook is set"
+
+// claimForHook claims the live session's entry, then has register set its
+// hook, as rename claims before a label: a hook beside an entry left by an
+// earlier creation would go with it when a later claim replaced that entry. The
+// hook is written under the claim's commit lock, so a kill can't remove the
+// entry before it lands and leave it on a dead name, and only once the claim's
+// write has landed and what it dropped is forgotten: set any sooner, the
+// forgetting of an earlier creation's entry would take it, being keyed by the
+// same name. Every hook set takes that lock, so what register reads of the
+// session's hook is what it writes over.
+func claimForHook(b backend.Backend, live claimed, register func(*hooks.Store) error) error {
 	return claimSession("cli", b.ValidateName, live, nil, func() error {
 		store, err := loadHookStore()
 		if err != nil {
 			return err
 		}
-		return registerHook(store, name, hooks.EventOnResume, registration, hooks.ViaCLI)
+		return register(store)
 	})
 }
 
@@ -204,6 +227,7 @@ var hooksRmCmd = &cobra.Command{
 func init() {
 	hooksSetCmd.Flags().String("on-resume", "", "Command to run when resuming the session")
 	hooksSetCmd.Flags().String(resumeModeFlagName, "", "Resume mode this registration is pinned to: eager or lazy (default: the install-wide setting)")
+	hooksSetCmd.Flags().Bool(fromHookFlagName, false, "Run by a program's own start hook: fill each {name} of the command from the JSON object on stdin, print nothing and always exit 0")
 	_ = hooksSetCmd.MarkFlagRequired("on-resume")
 
 	hooksRmCmd.Flags().Bool("on-resume", false, "Remove the on-resume hook")

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -279,6 +280,72 @@ func TestWorkDir(t *testing.T) {
 		}
 		if n := lists.Load(); n != 0 {
 			t.Errorf("the table was read %d times, want none", n)
+		}
+	})
+}
+
+func TestWorkDirs(t *testing.T) {
+	// session is one a listing answered, its program pid, recording dir.
+	session := func(name string, pid int, dir string) backend.Session {
+		return backend.Session{Name: name, Answered: true, PID: pid, Dir: dir}
+	}
+
+	t.Run("one listing of the table answers them all, and one that can't be read is left out", func(t *testing.T) {
+		b := newBackend(t, socketDir(t))
+		var lists atomic.Int32
+		zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+			lists.Add(1)
+			return []zmx.Process{
+				leading(10, 10, "sh", "/srv/api"),
+				child(11, 10, 10, "agent", "/srv/api/worktree"),
+				leading(20, 20, "zsh", "/srv/web"),
+				leading(30, 30, "zsh", ""),
+			}, nil
+		})
+
+		got, err := b.WorkDirs(t.Context(), []backend.Session{
+			session("api", 10, "/srv/api"), session("web", 20, "/srv/web"),
+			session("unread", 30, "/srv/unread"), session("gone", 40, "/srv/gone"), {Name: "silent"},
+		})
+
+		if want := map[string]string{"api": "/srv/api/worktree", "web": "/srv/web"}; err != nil || !maps.Equal(got, want) {
+			t.Errorf("WorkDirs = %v, %v; want %v", got, err, want)
+		}
+		if n := lists.Load(); n != 1 {
+			t.Errorf("the table was listed %d times, want once", n)
+		}
+	})
+
+	t.Run("a table that can't be read is an error, not the directories recorded", func(t *testing.T) {
+		b, refused := newBackend(t, socketDir(t)), errors.New("sysctl refused")
+		zmx.FakeProcesses(b, nil, refused)
+		if got, err := b.WorkDirs(t.Context(), []backend.Session{session("api", 10, "/srv/api")}); !errors.Is(err, refused) || len(got) != 0 {
+			t.Errorf("WorkDirs = %v, %v; want the failure to list", got, err)
+		}
+	})
+
+	// The saver asks every few seconds for days, and each comparison on a hung
+	// mount holds a thread until the mount answers.
+	t.Run("comparisons that never answer are held to a few, however often it is asked", func(t *testing.T) {
+		b := newBackend(t, socketDir(t))
+		zmx.FakeProcesses(b, []zmx.Process{leading(10, 10, "zsh", "/srv/found")}, nil)
+		hung := make(chan struct{})
+		t.Cleanup(func() { close(hung) })
+		var waiting atomic.Int32
+		zmx.FakeStat(b, func(string) (fs.FileInfo, error) {
+			waiting.Add(1)
+			<-hung
+			return nil, fs.ErrNotExist
+		})
+
+		for range 3 * zmx.ComparisonsAtOnce {
+			if got, err := b.WorkDirs(t.Context(), []backend.Session{session("api", 10, "/net/hung")}); err != nil || got["api"] != "/srv/found" {
+				t.Fatalf("WorkDirs = %v, %v; want /srv/found", got, err)
+			}
+		}
+
+		if n := waiting.Load(); n != zmx.ComparisonsAtOnce {
+			t.Errorf("%d comparisons are waiting on the disk, want %d", n, zmx.ComparisonsAtOnce)
 		}
 	})
 }

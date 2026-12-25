@@ -1,14 +1,16 @@
 // Package saver is one poll of the saver's cycle: it keeps sessions.json in
 // step with the backend's live sessions, dropping the entries of sessions that
-// ended, and saves each session's scrollback, or the last screen of the
-// full-screen program it runs, beside its entry. Nothing here runs a poll;
-// `portal state daemon` does, on a tick, and flushes once as it shuts down.
+// ended and the resume commands of programs that were left, and saves each
+// session's scrollback, or the last screen of the full-screen program it runs,
+// beside its entry. Nothing here runs a poll; `portal state daemon` does, on a
+// tick, and flushes once as it shuts down.
 package saver
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -63,8 +65,12 @@ type Config struct {
 	// keeps beside each entry.
 	StateDir string
 	// Hooks is the store whose resume hooks go with the entries a poll drops
-	// or replaces; nil keeps every hook.
+	// or replaces, and with the programs left that handed them over; nil keeps
+	// every hook.
 	Hooks *hooks.Store
+	// Left judges whether the program a resume command belongs to was left;
+	// nil keeps every command while its session lives.
+	Left Left
 	// Now is the saver's clock, which the drop timing, every throttle and the
 	// captures' budget are measured on; nil is time.Now.
 	Now func() time.Time
@@ -79,6 +85,7 @@ type Saver struct {
 	hooks      *hooks.Store
 	now        func() time.Time
 	drops      *drops
+	leavers    *leavers
 	scrollback *scrollback
 }
 
@@ -96,17 +103,19 @@ func New(cfg Config) *Saver {
 		hooks:      cfg.Hooks,
 		now:        now,
 		drops:      newDrops(),
+		leavers:    newLeavers(cfg.Hooks, cfg.Left),
 		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}},
 	}
 }
 
 // Poll runs one poll. It does nothing while the restoring flag is raised,
 // returning ErrRestoring, or can't be read, nor when the listing fails.
-// Otherwise it saves the listed sessions' scrollback, outside the commit lock,
-// then under it claims each session that answers, records where it works,
-// drops the entries of sessions that ended, marking owed a restore those of a
-// mass vanish instead, names what was saved, and names no screen for a session
-// found back on its main one.
+// Otherwise it removes the resume command of each program that was left, and
+// saves the listed sessions' scrollback, outside the commit lock, then under it
+// claims each session that answers, records where it works, drops the entries
+// of sessions that ended, marking owed a restore those of a mass vanish
+// instead, names what was saved, and names no screen for a session found back
+// on its main one.
 // What a drop or a replace dropped is forgotten before the lock goes. It
 // returns what it did, nothing when it fails. One ctx's end cuts short names
 // what it had saved, removes what that leaves unnamed and does nothing more,
@@ -118,6 +127,9 @@ func (s *Saver) Poll(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	s.drops.seen(l)
+	if ctx.Err() == nil {
+		l.dirs = s.lookAt(ctx, l)
+	}
 	began := s.entries()
 	captures := s.scrollback.capture(ctx, l)
 	if ctx.Err() != nil && !slices.ContainsFunc(captures, func(c capture) bool { return c.file != "" }) {
@@ -214,6 +226,9 @@ type listing struct {
 	at, ended time.Time
 	names     map[string]bool
 	answered  []backend.Session
+	// dirs is the directory to record for each of answered: none for one whose
+	// recorded directory stands.
+	dirs map[string]string
 }
 
 func (s *Saver) list(ctx context.Context) (listing, error) {
@@ -233,6 +248,24 @@ func (s *Saver) list(ctx context.Context) (listing, error) {
 	return l, nil
 }
 
+// lookAt removes the resume command of each program l's sessions show was
+// left, and returns the directory each session works in, read from its
+// processes, since a program can move and tell nobody. A directory that can't
+// be read is left out, as is that of a session whose program has gone while its
+// command stands: a shell is left there, in the directory the program was
+// started in, and the command is to run where the program last worked. So the
+// programs are looked at last: one gone by then may have been gone as its
+// session's directory was read.
+func (s *Saver) lookAt(ctx context.Context, l listing) map[string]string {
+	dirs, err := s.backend.WorkDirs(ctx, l.answered)
+	if err != nil {
+		logger.Debug("dirs-skipped", "op", "dirs-skipped", "detail", "the sessions' work directories can't be read", "error", err, "via", via)
+	}
+	away := s.leavers.look(l, s.now)
+	maps.DeleteFunc(dirs, func(name, _ string) bool { return away[name] })
+	return dirs
+}
+
 // commit makes every decision on the index as read under the commit lock: the
 // listing, taken outside it, may be stale by then, as a kill, rename, mint or
 // restore can have landed since. What goes with an entry dropped, and the
@@ -249,7 +282,7 @@ func (s *Saver) commit(ctx context.Context, l listing, began map[string]sessioni
 	rule := state.ClaimRule(s.dir, s.backend.ValidateName)
 	var result Result
 	var written naming
-	var judged verdict
+	var judged verdict[string]
 	var named, back []capture
 	var cut error
 	_, err := sessionindex.UpdateThen(s.dir, via, func(idx *sessionindex.Index) error {

@@ -27,6 +27,10 @@ func ShortenCreateCeiling(b *Backend, d time.Duration) { b.limits.create = d }
 // whose environment has no ZMX_TRACK_ENV.
 const DefaultTracked = defaultTracked
 
+// ComparisonsAtOnce is how many comparisons of two directories a Backend has
+// under way at most.
+const ComparisonsAtOnce = comparisonsAtOnce
+
 // Process is one process of a fake process table: its place in the list,
 // and the arguments it was exec'd with, or the error reading them fails with.
 // Reads, when set, fails its first reads of them. Cwd is the directory it

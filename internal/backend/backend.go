@@ -328,6 +328,12 @@ type Backend interface {
 	// be read it is the session's Dir, "" with no error when the session
 	// records none. It fails as Session does.
 	WorkDir(ctx context.Context, name string) (string, error)
+	// WorkDirs is the directory the work of each of sessions, as List
+	// answered them, runs in, by name: found as WorkDir finds it, but in one
+	// read of the processes for them all, and asking no session. A session
+	// whose directory can't be read is left out, rather than given its Dir.
+	// It fails when no process can be read.
+	WorkDirs(ctx context.Context, sessions []Session) (map[string]string, error)
 	// ReportDir tells the session that it works in dir, as a shell's prompt
 	// does, so every client attached to it, and every one that attaches
 	// later, is told too, and Session reports dir as its Dir when it fits

@@ -20,8 +20,8 @@ var confirmBudget = 500 * time.Millisecond
 // claim claims each answering session's entry by the one claim rule, with no
 // dir, since the saver knows none Portal minted a session in, and records
 // where the session works. A claimed entry records the listed creation, so
-// the directory recorded is its own; a session reporting none leaves the one
-// recorded. It returns how many entries the claims changed.
+// the directory recorded is its own; one whose directory wasn't read leaves the
+// one recorded. It returns how many entries the claims changed.
 func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, rule sessionindex.Rule) int {
 	ctx, cancel := context.WithTimeoutCause(ctx, confirmBudget, fmt.Errorf("the poll's %s to confirm claims ran out: %w", confirmBudget, backend.ErrTimeout))
 	defer cancel()
@@ -38,8 +38,8 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 		if changed {
 			claimed++
 		}
-		if live.Dir != "" {
-			idx.RecordCwd(live.Name, live.Dir)
+		if dir := l.dirs[live.Name]; dir != "" {
+			idx.RecordCwd(live.Name, dir)
 		}
 	}
 	return claimed

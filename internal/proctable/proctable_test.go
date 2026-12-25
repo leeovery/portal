@@ -71,3 +71,11 @@ func FuzzParseArgs(f *testing.F) {
 		}
 	})
 }
+
+func TestShellTellsAShellByTheNameTheKernelKeeps(t *testing.T) {
+	for command, want := range map[string]bool{"zsh": true, "bash": true, "sh": true, "fish": true, "-zsh": false, "zmx": false, "agent": false, "": false} {
+		if got := (Process{Command: command}).Shell(); got != want {
+			t.Errorf("Shell of %q = %v, want %v", command, got, want)
+		}
+	}
+}

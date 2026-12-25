@@ -374,7 +374,7 @@ func newDaemonDeps(dir string, b backend.Backend, ticks <-chan time.Time, signal
 		Dir:           dir,
 		Version:       Version(),
 		Backend:       b,
-		Saver:         saver.New(saver.Config{Backend: b, StateDir: dir, Hooks: hookStore, Now: time.Now}),
+		Saver:         saver.New(saver.Config{Backend: b, StateDir: dir, Hooks: hookStore, Left: commandOwner().Left, Now: time.Now}),
 		Projects:      projectStore,
 		Hooks:         hookStore,
 		Ticks:         ticks,

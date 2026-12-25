@@ -3,6 +3,7 @@ package backendtest
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -818,6 +819,30 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 
 		if got, err := s.Backend().WorkDir(t.Context(), "work"); err != nil || got != want.Dir {
 			t.Errorf("WorkDir = %q, %v; want %q", got, err, want.Dir)
+		}
+	})
+
+	t.Run("WorkDirs is WorkDir of each session listed that answers", func(t *testing.T) {
+		s := newSubject(t)
+		dir := realDir(t, t.TempDir())
+		s.HoldWorkingIn(t, "moved", dir)
+		s.Hold(t, "stayed", Answering)
+		b, ctx := s.Backend(), t.Context()
+		sessions, err := b.List(ctx)
+		if err != nil {
+			t.Fatalf("List = %v", err)
+		}
+
+		got, err := b.WorkDirs(ctx, append(sessions, backend.Session{Name: "silent"}))
+
+		want := map[string]string{"moved": dir}
+		if stayed, err := b.WorkDir(ctx, "stayed"); err != nil {
+			t.Fatalf("WorkDir(stayed) = %v", err)
+		} else if stayed != "" {
+			want["stayed"] = stayed
+		}
+		if err != nil || !maps.Equal(got, want) {
+			t.Errorf("WorkDirs = %v, %v; want %v", got, err, want)
 		}
 	})
 

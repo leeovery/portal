@@ -3,6 +3,7 @@
 This page covers bringing a session's command back after a reboot: registering a resume hook, when it fires, lazy and eager modes, and how hooks are kept and cleaned up. The flags are in [Commands](commands.md#xctl-hook).
 
 - [What a resume hook is](#what-a-resume-hook-is)
+- [An agent's conversations](#an-agents-conversations)
 - [When hooks fire](#when-hooks-fire)
 - [Lazy or eager](#lazy-or-eager)
 - [Hooks and sessions](#hooks-and-sessions)
@@ -18,6 +19,41 @@ xctl hook rm --on-resume                         # remove the current session's 
 ```
 
 The command runs as you open the session, once its scrollback is back and your terminal is attached. Until then the session is [asleep](sessions.md#sleeping-sessions) and nothing of it runs, so a reboot doesn't start every command you ever left open. A hook whose mode resolves [eager](#lazy-or-eager) has its session brought back, and its command run, by the first command after the reboot.
+
+## An agent's conversations
+
+A coding agent resumes a conversation by its id, which only the agent knows and which changes when you clear it. Agents run a hook of your own as a conversation starts and hand it that id, so one line in the agent's settings keeps the session's resume command up to date. For Claude Code, in `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "portal hook set --from-hook --on-resume 'claude --resume {session_id}'"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`--from-hook` reads the JSON object the agent hands its hook, and fills each `{name}` in the command with that member's text. Portal quotes it for the shell, so write `{name}` with no quotes of your own. Another agent's line joins this page once it has been tried.
+
+The line prints nothing and always succeeds, and does nothing outside a session. If it stores nothing, `portal.log` says why:
+
+```bash
+grep -h 'op=set-skipped' ~/.config/portal/state/portal.log.*
+```
+
+- **An agent started by your agent is ignored.** Portal looks at the processes above the hook, so the session keeps the conversation you are in.
+- **Leaving the agent removes its command.** Once the agent has been gone for 2 minutes and its session is still running, the session goes back to opening at a shell. An agent that ends along with its session, as in a reboot, keeps its command, and so do three or more that end within seconds of each other, when they are at least half of those running.
+- **It comes back where it last worked.** Portal reads the folder from the agent itself, so one that has moved, into a worktree say, comes back there.
+
+A command you set by hand, with no `--from-hook`, belongs to no program and stays until you remove or replace it, or its session goes. An agent that starts in the same session replaces it.
 
 ## When hooks fire
 

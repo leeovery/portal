@@ -12,18 +12,17 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/proctable"
 )
 
 // errNoProgram is a session whose Info names no process it runs.
 var errNoProgram = errors.New("the session names no process it runs")
 
-// shells are the kernel's names for the shells the walk follows into their
-// foreground job. A login shell's name, unlike its argv[0], has no dash.
-var shells = map[string]bool{
-	"sh": true, "bash": true, "zsh": true, "dash": true, "fish": true,
-	"ksh": true, "mksh": true, "tcsh": true, "csh": true,
-}
+// comparisonsAtOnce is how many comparisons of a recorded directory with the
+// one found may read the disk at once. One on a hung mount never ends and holds
+// a thread, and the saver, which runs for days, asks every few seconds.
+const comparisonsAtOnce = 4
 
 // WorkDir reads the session as Session does, then the directory of the
 // process its work runs in, as workDir finds it: Claude under Portal's sh -c
@@ -49,7 +48,26 @@ func (b *Backend) WorkDir(ctx context.Context, name string) (string, error) {
 	if err != nil || found == "" {
 		return recorded, nil
 	}
-	return preferRecorded(ctx, b.stat, recorded, found), nil
+	return b.preferRecorded(ctx, recorded, found), nil
+}
+
+// WorkDirs reads the process table once for all of sessions, and finds each
+// one's directory in it as WorkDir does. The spellings it compares are bounded
+// together by the probe ceiling.
+func (b *Backend) WorkDirs(ctx context.Context, sessions []backend.Session) (map[string]string, error) {
+	ctx, cancel := b.bound(ctx, b.limits.probe, "")
+	defer cancel()
+	jobs, err := b.processes.jobs()
+	if err != nil {
+		return nil, fmt.Errorf("read the work directories of the sessions: %w", err)
+	}
+	dirs := map[string]string{}
+	for _, s := range sessions {
+		if found, err := jobs.workDir(s.PID); err == nil && found != "" {
+			dirs[s.Name] = b.preferRecorded(ctx, s.Dir, found)
+		}
+	}
+	return dirs, nil
 }
 
 // PreferRecorded is found, the directory a session's work was found in, as
@@ -60,17 +78,29 @@ func (b *Backend) WorkDir(ctx context.Context, name string) (string, error) {
 // answered when ctx ends, as on a hung network mount, or that ctx has
 // already ended, gives found.
 func PreferRecorded(ctx context.Context, recorded, found string) string {
-	return preferRecorded(ctx, os.Stat, recorded, found)
+	return preferRecorded(ctx, os.Stat, make(chan struct{}, 1), recorded, found)
 }
 
-func preferRecorded(ctx context.Context, stat func(string) (fs.FileInfo, error), recorded, found string) string {
+func (b *Backend) preferRecorded(ctx context.Context, recorded, found string) string {
+	return preferRecorded(ctx, b.stat, b.comparisons, recorded, found)
+}
+
+// preferRecorded is PreferRecorded reading through stat, and gives found with
+// nothing read while running, which bounds the comparisons under way, is full.
+func preferRecorded(ctx context.Context, stat func(string) (fs.FileInfo, error), running chan struct{}, recorded, found string) string {
 	if recorded == "" || recorded == found || ctx.Err() != nil {
+		return found
+	}
+	select {
+	case running <- struct{}{}:
+	default:
 		return found
 	}
 	// Buffered, so a stat that answers after ctx has ended leaves nothing
 	// waiting on it.
 	same := make(chan bool, 1)
 	go func() {
+		defer func() { <-running }()
 		recordedInfo, err := stat(recorded)
 		if err != nil {
 			same <- false
@@ -89,34 +119,62 @@ func preferRecorded(ctx context.Context, stat func(string) (fs.FileInfo, error),
 	return found
 }
 
-// workDir walks, in one listing of the table, from pid, the session's
-// program, down each shell's foreground job, and reads the directory of the
-// process it stops at: a shell with no child on the way to the foreground
-// group of the program's terminal, or several, as a pipeline has, or any
-// process that is not a shell. A child on the way is one in that group, or
-// the ancestor of one, as a shell nested in another's job is; so a job in a
-// group of its own, stopped or in the background, a zombie or a process
-// exiting is not followed. When the directory of the process it stops at
-// can't be read, it is the deepest one on the way that can. A listing holds
-// no cycle, but the walk takes at most a step per process all the same.
+// workDir reads the table, and finds pid's directory in it as jobs does.
 func (t processTable) workDir(pid int) (string, error) {
 	if pid <= 0 {
 		return "", errNoProgram
 	}
-	procs, err := t.list()
+	j, err := t.jobs()
 	if err != nil {
 		return "", err
 	}
-	byPID := make(map[int]proctable.Process, len(procs))
-	children := make(map[int][]proctable.Process, len(procs))
-	for _, p := range procs {
-		byPID[p.PID] = p
-		children[p.PPID] = append(children[p.PPID], p)
+	return j.workDir(pid)
+}
+
+// jobs is one listing of the process table, by pid and by parent.
+type jobs struct {
+	procs    []proctable.Process
+	byPID    map[int]proctable.Process
+	children map[int][]proctable.Process
+	cwd      func(pid int) (string, error)
+}
+
+func (t processTable) jobs() (jobs, error) {
+	procs, err := t.list()
+	if err != nil {
+		return jobs{}, err
 	}
-	onTheWay := towardsForeground(procs, byPID, byPID[pid])
+	j := jobs{
+		procs:    procs,
+		byPID:    make(map[int]proctable.Process, len(procs)),
+		children: make(map[int][]proctable.Process, len(procs)),
+		cwd:      t.cwd,
+	}
+	for _, p := range procs {
+		j.byPID[p.PID] = p
+		j.children[p.PPID] = append(j.children[p.PPID], p)
+	}
+	return j, nil
+}
+
+// workDir walks from pid, the session's program, down each shell's foreground
+// job, and reads the directory of the process it stops at: a shell with no
+// child on the way to the foreground group of the program's terminal, or
+// several, as a pipeline has, or any process that is not a shell. A child on
+// the way is one in that group, or the ancestor of one, as a shell nested in
+// another's job is; so a job in a group of its own, stopped or in the
+// background, a zombie or a process exiting is not followed. When the
+// directory of the process it stops at can't be read, it is the deepest one on
+// the way that can. A listing holds no cycle, but the walk takes at most a step
+// per process all the same.
+func (j jobs) workDir(pid int) (string, error) {
+	if pid <= 0 {
+		return "", errNoProgram
+	}
+	onTheWay := j.towardsForeground(j.byPID[pid])
 	walked := []int{pid}
-	for range len(procs) {
-		next, ok := foregroundChild(byPID[pid], children[pid], onTheWay)
+	for range len(j.procs) {
+		next, ok := foregroundChild(j.byPID[pid], j.children[pid], onTheWay)
 		if !ok {
 			break
 		}
@@ -124,8 +182,9 @@ func (t processTable) workDir(pid int) (string, error) {
 		walked = append(walked, pid)
 	}
 	var dir string
+	var err error
 	for _, pid := range slices.Backward(walked) {
-		if dir, err = t.cwd(pid); err == nil && dir != "" {
+		if dir, err = j.cwd(pid); err == nil && dir != "" {
 			return dir, nil
 		}
 	}
@@ -135,16 +194,16 @@ func (t processTable) workDir(pid int) (string, error) {
 // towardsForeground is every process on the way to the foreground group of
 // program's terminal: each live process in that group, and each of its
 // ancestors. A program on no terminal has no foreground, so none.
-func towardsForeground(procs []proctable.Process, byPID map[int]proctable.Process, program proctable.Process) map[int]bool {
+func (j jobs) towardsForeground(program proctable.Process) map[int]bool {
 	onTheWay := map[int]bool{}
 	if !program.Terminal {
 		return onTheWay
 	}
-	for _, p := range procs {
+	for _, p := range j.procs {
 		if p.Group != program.ForegroundGroup || p.Gone {
 			continue
 		}
-		for at := p.PID; at > 0 && !onTheWay[at]; at = byPID[at].PPID {
+		for at := p.PID; at > 0 && !onTheWay[at]; at = j.byPID[at].PPID {
 			onTheWay[at] = true
 		}
 	}
@@ -155,7 +214,7 @@ func towardsForeground(procs []proctable.Process, byPID map[int]proctable.Proces
 // one child on the way to the foreground that is neither a zombie nor
 // exiting.
 func foregroundChild(p proctable.Process, children []proctable.Process, onTheWay map[int]bool) (proctable.Process, bool) {
-	if !shells[p.Command] {
+	if !p.Shell() {
 		return proctable.Process{}, false
 	}
 	var found []proctable.Process

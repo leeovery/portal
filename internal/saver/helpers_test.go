@@ -30,6 +30,7 @@ type world struct {
 	clock *clock
 	boot  time.Time
 	hooks *hooks.Store
+	left  saver.Left
 	saver *saver.Saver
 }
 
@@ -57,7 +58,7 @@ func (w *world) withHooks(store *hooks.Store) *world {
 // restart replaces the saver with a fresh one, remembering nothing, as a
 // daemon restarted is.
 func (w *world) restart() {
-	w.saver = saver.New(saver.Config{Backend: w.race, StateDir: w.dir, Hooks: w.hooks, Now: w.clock.now})
+	w.saver = saver.New(saver.Config{Backend: w.race, StateDir: w.dir, Hooks: w.hooks, Left: w.left, Now: w.clock.now})
 }
 
 // thisBoot is a creation n minutes into the hour after this boot began: past
