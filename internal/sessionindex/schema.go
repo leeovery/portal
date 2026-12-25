@@ -75,8 +75,9 @@ func (idx *Index) Len() int { return len(idx.sessions) }
 // entry whose session ended with no saver to see it end, or in a mass vanish
 // the saver takes for a crash, or in a snooze, or whose restore its helper
 // hasn't finished, which every restore brings back and no saver drops until the
-// helper of a restore that made it has finished, or a claim has found it live
-// once no restore or snooze of it is unfinished; an index written before the
+// helper of a restore that made it has finished, or it has been found live once
+// no restore or snooze of it is unfinished, by the saver where Asleep says it
+// was left so, and by any claim where it doesn't; an index written before the
 // mark reads with none owed. Asleep is when that session was left asleep and by
 // what, zero for one that has been made again since.
 type Entry struct {

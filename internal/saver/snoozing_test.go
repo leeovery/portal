@@ -33,7 +33,7 @@ func (w *world) snoozing(name string, ago time.Duration) {
 func (w *world) marked(s backend.Session) sessionindex.Entry {
 	w.t.Helper()
 	w.update(func(idx *sessionindex.Index) {
-		if !idx.Snooze(s.Name, s.Created, s.PID, w.clock.now()) {
+		if !idx.Sleep(s.Name, s.Created, s.PID, w.clock.now(), sessionindex.AsleepBySnooze) {
 			w.t.Fatalf("no entry of %s to snooze", s.Name)
 		}
 	})
@@ -83,6 +83,9 @@ func TestASessionBeingSnoozedIsLeftToItsSnooze(t *testing.T) {
 	snoozes := map[string]func(w *world, api backend.Session){
 		"a snooze under way":     func(w *world, _ backend.Session) { w.snoozing("api", 0) },
 		"a snooze come and gone": func(w *world, api backend.Session) { w.marked(api) },
+		"a stop come and gone": func(w *world, _ backend.Session) {
+			w.update(func(idx *sessionindex.Index) { idx.Owe("api", w.clock.now()) })
+		},
 	}
 	for snooze, overtakes := range snoozes {
 		for point, stage := range map[string]func(w *world, overtake func()){

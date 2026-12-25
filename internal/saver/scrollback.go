@@ -85,10 +85,10 @@ type historian interface {
 // withheld reports whether the session, whose entry is e, zero for none, is one
 // to leave alone, neither captured nor a capture of it named: one Portal is
 // restoring, whose screen may show a replay half done, and one being snoozed,
-// or snoozed already, whose snooze takes its last capture itself, into the same
-// files.
+// or left asleep already, whose snooze takes its last capture itself, into the
+// same files.
 func (sb *scrollback) withheld(session string, e sessionindex.Entry) bool {
-	return state.Hydrating.Raised(sb.dir, session) || !sb.forSnooze && (e.Snoozed() || state.Snoozing.Raised(sb.dir, session))
+	return state.Hydrating.Raised(sb.dir, session) || !sb.forSnooze && (e.LeftAsleep() || state.Snoozing.Raised(sb.dir, session))
 }
 
 // overtaken is why a capture of the session isn't to land, asked as the last

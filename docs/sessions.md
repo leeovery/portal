@@ -100,6 +100,7 @@ Snooze a session to end it now and come back to it later. `z` in the picker snoo
 
 - In the picker the highlight moves to the next session, and a line says it is done: `Snoozed api-x7Kd9a. Open it to bring it back.`
 - What runs in the session ends as it does when a terminal window is closed, by a hangup. Only its scrollback and its resume hook bring anything of it back.
+- If you had already left the [agent](resume.md#an-agents-conversations) its resume hook was for, the hook goes, and the session comes back as a shell in the directory you were in.
 - A session open in another terminal is snoozed all the same, and the Portal attached there exits to the shell, as when any session ends.
 - One that can't be snoozed runs on, and a line says why: it isn't answering, another terminal is opening it at that moment, or it is so new that Portal hasn't saved it yet.
 - One that was told to end and hasn't may still go to sleep, and the line says that instead.

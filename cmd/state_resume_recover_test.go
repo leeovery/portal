@@ -70,7 +70,7 @@ func (w *recoverWorld) asleep(t *testing.T) bool {
 // an upgrade its last step is this build's, and the session ends with it
 // unless the step hands it a shell.
 func TestResumeRecover(t *testing.T) {
-	t.Run("a session still waiting is snoozed, its transcript the one saved, not the panel", func(t *testing.T) {
+	t.Run("a session still waiting is left asleep, stopped rather than snoozed, its transcript the one saved, not the panel", func(t *testing.T) {
 		w := newRecoverWorld(t)
 
 		w.recover(t)
@@ -78,8 +78,8 @@ func TestResumeRecover(t *testing.T) {
 		if w.exec.called {
 			t.Errorf("handed on to %q, want it left to end", w.exec.target)
 		}
-		if e, _ := w.entry(t); !e.Snoozed() || e.Label != "api work" || !w.asleep(t) {
-			t.Errorf("entry = %+v, want its session ended and asleep, keeping its label", e)
+		if e, _ := w.entry(t); e.Asleep.By != sessionindex.AsleepByStop || e.Label != "api work" || !w.asleep(t) {
+			t.Errorf("entry = %+v, want its session ended and asleep, a stop's, keeping its label", e)
 		}
 		if asked := w.backend.CallsTo(backendtest.OpHistory); len(asked) != 0 {
 			t.Errorf("History asked %d times, want none: the panel is no transcript", len(asked))

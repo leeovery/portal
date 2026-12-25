@@ -98,16 +98,17 @@ func New(cfg Config) *Saver {
 	if now == nil {
 		now = time.Now
 	}
-	return &Saver{
+	s := &Saver{
 		backend:    cfg.Backend,
 		dir:        cfg.StateDir,
 		hooks:      cfg.Hooks,
 		owners:     cfg.Owners,
 		now:        now,
 		drops:      newDrops(),
-		leavers:    newLeavers(cfg.Hooks, cfg.Owners),
 		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}},
 	}
+	s.leavers = newLeavers(cfg.Hooks, cfg.Owners, s.entries)
+	return s
 }
 
 // Poll runs one poll. It does nothing while the restoring flag is raised,
@@ -140,10 +141,11 @@ func (s *Saver) Poll(ctx context.Context) (Result, error) {
 	return s.commit(ctx, l, began, captures)
 }
 
-// entries is the index's entries by session, as a poll's captures begin: none
-// when it can't be read, which fails the poll's commit. Nothing is decided by
-// it but which sessions a snooze withholds from the captures, and whether an
-// entry gone by the commit was there to go.
+// entries is the index's entries by session, as a poll's captures begin or once
+// it has found programs gone: none when it can't be read, which fails the poll's
+// commit. Nothing is decided by it but which sessions a snooze withholds from
+// the captures, which programs one ended, and whether an entry gone by the
+// commit was there to go.
 func (s *Saver) entries() map[string]sessionindex.Entry {
 	idx, err := sessionindex.Read(s.dir)
 	if err != nil {

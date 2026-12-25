@@ -114,7 +114,7 @@ func (p *productionBootstrap) runner() (bootstrap.Runner, error) {
 			List:       p.backend.List,
 			RunsHelper: restorer.RunsHelper,
 			OnPanel:    bootstrap.OnPanel,
-			Snooze:     func(ctx context.Context, name string) error { return snoozePanel(ctx, p.backend, p.dir, name) },
+			Stop:       func(ctx context.Context, name string) error { return stopPanel(ctx, p.backend, p.dir, name) },
 			Logger:     bootstrapLogger,
 		},
 		Saver:    bootSaver{Ensurer: ensurer, host: p.host, saverDaemon: newSaverDaemon(p.dir)},

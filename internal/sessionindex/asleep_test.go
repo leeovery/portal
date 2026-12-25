@@ -1,6 +1,7 @@
 package sessionindex_test
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"testing"
@@ -62,21 +63,22 @@ func TestOwe(t *testing.T) {
 	})
 }
 
-func TestSnooze(t *testing.T) {
+func TestSleep(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		held, want sessionindex.Entry
+		by         sessionindex.AsleepBy
 		marked     bool
 	}{
-		{name: "it marks the session's entry owed and snoozed", held: keeping(liveCreation, 4242), want: snoozed(keeping(liveCreation, 4242)), marked: true},
-		{name: "a session restore has yet to finish with is snoozed too", held: owed(keeping(liveCreation, 4242)), want: snoozed(keeping(liveCreation, 4242)), marked: true},
+		{name: "it marks the session's entry owed, and by what it was left asleep", held: keeping(liveCreation, 4242), by: sessionindex.AsleepByStop, want: asleepBy(keeping(liveCreation, 4242), sessionindex.AsleepByStop, snoozedAt), marked: true},
+		{name: "a session restore has yet to finish with is marked too", held: owed(keeping(liveCreation, 4242)), want: snoozed(keeping(liveCreation, 4242)), marked: true},
 		{name: "another creation's entry stays as it is", held: keeping(earlierThisBoot, 1717), want: keeping(earlierThisBoot, 1717)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			idx := sessionindex.IndexOf([]sessionindex.Entry{tc.held})
 
-			if got := idx.Snooze("a", liveCreation, 4242, snoozedAt); got != tc.marked {
-				t.Errorf("Snooze = %v, want %v", got, tc.marked)
+			if got := idx.Sleep("a", liveCreation, 4242, snoozedAt, cmp.Or(tc.by, sessionindex.AsleepBySnooze)); got != tc.marked {
+				t.Errorf("Sleep = %v, want %v", got, tc.marked)
 			}
 			if got, _ := idx.Lookup("a"); !sameEntry(got, tc.want) {
 				t.Errorf("entry = %+v, want %+v", got, tc.want)
@@ -86,32 +88,33 @@ func TestSnooze(t *testing.T) {
 
 	t.Run("a session with no entry gets none", func(t *testing.T) {
 		idx := sessionindex.IndexOf(nil)
-		if idx.Snooze("a", liveCreation, 4242, snoozedAt) || idx.Len() != 0 {
-			t.Errorf("Snooze made %+v, want nothing: the entry may have gone to a kill", idx.Entries())
+		if idx.Sleep("a", liveCreation, 4242, snoozedAt, sessionindex.AsleepBySnooze) || idx.Len() != 0 {
+			t.Errorf("Sleep made %+v, want nothing: the entry may have gone to a kill", idx.Entries())
 		}
 	})
 }
 
-func TestUnsnooze(t *testing.T) {
+func TestWake(t *testing.T) {
 	judged := ruleRestoring()
 	for _, tc := range []struct {
 		name       string
 		held, want sessionindex.Entry
 		rule       sessionindex.Rule
-		unsnoozed  bool
+		woken      bool
 	}{
-		{name: "it takes back the mark and the restore owed with it", held: snoozed(keeping(liveCreation, 4242)), rule: judged, want: keeping(liveCreation, 4242), unsnoozed: true},
-		{name: "a restore its helper hasn't finished stays owed", held: snoozed(keeping(liveCreation, 4242)), rule: judged.ReadingHydrating(hydrating("a")), want: owed(keeping(liveCreation, 4242)), unsnoozed: true},
+		{name: "it takes back the mark and the restore owed with it", held: snoozed(keeping(liveCreation, 4242)), rule: judged, want: keeping(liveCreation, 4242), woken: true},
+		{name: "a restore its helper hasn't finished stays owed", held: snoozed(keeping(liveCreation, 4242)), rule: judged.ReadingHydrating(hydrating("a")), want: owed(keeping(liveCreation, 4242)), woken: true},
 		{name: "a snooze still under way stands", held: snoozed(keeping(liveCreation, 4242)), rule: judged.ReadingSnoozing(hydrating("a")), want: snoozed(keeping(liveCreation, 4242))},
-		{name: "another session's snooze under way holds nothing", held: snoozed(keeping(liveCreation, 4242)), rule: judged.ReadingSnoozing(hydrating("b")), want: keeping(liveCreation, 4242), unsnoozed: true},
-		{name: "a session stopped, not snoozed, stays stopped", held: stopped(keeping(liveCreation, 4242)), rule: judged, want: stopped(keeping(liveCreation, 4242))},
+		{name: "another session's snooze under way holds nothing", held: snoozed(keeping(liveCreation, 4242)), rule: judged.ReadingSnoozing(hydrating("b")), want: keeping(liveCreation, 4242), woken: true},
+		{name: "one recorded as stopped is taken back too", held: stopped(keeping(liveCreation, 4242)), rule: judged, want: keeping(liveCreation, 4242), woken: true},
+		{name: "one not left asleep stays owed its restore", held: owed(keeping(liveCreation, 4242)), rule: judged, want: owed(keeping(liveCreation, 4242))},
 		{name: "another creation's snooze stands", held: snoozed(keeping(earlierThisBoot, 1717)), rule: judged, want: snoozed(keeping(earlierThisBoot, 1717))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			idx := sessionindex.IndexOf([]sessionindex.Entry{tc.held})
 
-			if got := idx.Unsnooze("a", liveCreation, 4242, tc.rule); got != tc.unsnoozed {
-				t.Errorf("Unsnooze = %v, want %v", got, tc.unsnoozed)
+			if got := idx.Wake("a", liveCreation, 4242, tc.rule); got != tc.woken {
+				t.Errorf("Wake = %v, want %v", got, tc.woken)
 			}
 			if got, _ := idx.Lookup("a"); !sameEntry(got, tc.want) {
 				t.Errorf("entry = %+v, want %+v", got, tc.want)
@@ -120,19 +123,23 @@ func TestUnsnooze(t *testing.T) {
 	}
 }
 
-// Whatever claims a session as it was before its snooze ended it, a hook set, a
-// rename or its own helper, leaves the entry to come back from.
-func TestSnoozedEntryOutlastsAClaimOfTheSessionItEnded(t *testing.T) {
-	idx := sessionindex.IndexOf([]sessionindex.Entry{snoozed(keeping(liveCreation, 4242))})
+// Whatever claims a session as it was before it ended, a hook set, a rename or
+// its own helper, leaves the entry to come back from.
+func TestAnEntryLeftAsleepOutlastsAClaimOfTheSessionThatEnded(t *testing.T) {
+	for _, asleep := range []sessionindex.Entry{snoozed(keeping(liveCreation, 4242)), stopped(keeping(liveCreation, 4242))} {
+		t.Run(string(asleep.Asleep.By), func(t *testing.T) {
+			idx := sessionindex.IndexOf([]sessionindex.Entry{asleep})
 
-	if changed, err := idx.Claim("a", "/a", liveCreation, 4242, ruleRestoring()); changed || err != nil {
-		t.Errorf("Claim = %v, %v; want nothing changed", changed, err)
-	}
-	if idx.Hydrated("a", liveCreation, 4242) {
-		t.Error("Hydrated = true, want nothing changed: the session is ending")
-	}
-	if got, _ := idx.Lookup("a"); !sameEntry(got, snoozed(keeping(liveCreation, 4242))) {
-		t.Errorf("entry = %+v, want it asleep still", got)
+			if changed, err := idx.Claim("a", "/a", liveCreation, 4242, ruleRestoring()); changed || err != nil {
+				t.Errorf("Claim = %v, %v; want nothing changed", changed, err)
+			}
+			if idx.Hydrated("a", liveCreation, 4242) {
+				t.Error("Hydrated = true, want nothing changed: the session is ending")
+			}
+			if got, _ := idx.Lookup("a"); !sameEntry(got, asleep) {
+				t.Errorf("entry = %+v, want it asleep still", got)
+			}
+		})
 	}
 }
 
@@ -170,14 +177,6 @@ func TestComingBackClearsWhenItWasLeftAsleep(t *testing.T) {
 			})
 		}
 	}
-
-	t.Run("stopped, and found live after all", func(t *testing.T) {
-		idx := sessionindex.IndexOf([]sessionindex.Entry{stopped(keeping(liveCreation, 4242))})
-		claimFor(t, &idx, "a", "/a", liveCreation, 4242)
-		if got, _ := idx.Lookup("a"); !sameEntry(got, keeping(liveCreation, 4242)) {
-			t.Errorf("entry = %+v, want it as any live session's", got)
-		}
-	})
 }
 
 func TestAsleepIsStoredWithTheEntry(t *testing.T) {

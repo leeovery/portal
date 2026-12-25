@@ -138,8 +138,8 @@ var ErrIndexUnread = errors.New("the saved sessions can't be read")
 // saver running calls it before any saver can commit: the saver's world ended
 // with those sessions, by a logout, every zmx daemon dying or a crash, so no
 // saver saw them end, and each stays for a restore to bring back, this boot's
-// included, until the helper of one restore makes finishes, or a claim finds
-// one live with no restore of it unfinished. Each it finds newly ended records
+// included, until the helper of one restore makes finishes, or the saver finds
+// one live after all. Each it finds newly ended records
 // one moment, this one, as when it stopped, so those one stop ended can be told
 // together; one asleep already keeps its own. It fails, marking nothing, when
 // the index can't be read, wrapping ErrIndexUnread: a saver started over

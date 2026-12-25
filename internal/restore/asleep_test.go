@@ -169,7 +169,7 @@ func (w *world) snooze(t *testing.T, name string) {
 		t.Fatalf("no session %s to snooze", name)
 	}
 	if _, err := sessionindex.Update(w.dir, "tui", func(idx *sessionindex.Index) error {
-		if !idx.Snooze(name, live.Created, live.PID, w.clock) {
+		if !idx.Sleep(name, live.Created, live.PID, w.clock, sessionindex.AsleepBySnooze) {
 			t.Errorf("no entry of %s to snooze", name)
 		}
 		return nil

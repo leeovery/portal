@@ -249,10 +249,10 @@ func TestClaimRule_ReadsTheSnoozingFlag(t *testing.T) {
 			dir := t.TempDir()
 			tc.stage(t, dir)
 			idx := entryIndexOf(t, sessionindex.Entry{Name: forgotten, CreatedAt: live, PID: 4242})
-			idx.Snooze(forgotten, live, 4242, live)
+			idx.Sleep(forgotten, live, 4242, live, sessionindex.AsleepBySnooze)
 
-			if got := idx.Unsnooze(forgotten, live, 4242, state.ClaimRule(dir, anyName)); got != tc.taken {
-				t.Errorf("Unsnooze = %v, want %v", got, tc.taken)
+			if got := idx.Wake(forgotten, live, 4242, state.ClaimRule(dir, anyName)); got != tc.taken {
+				t.Errorf("Wake = %v, want %v", got, tc.taken)
 			}
 		})
 	}

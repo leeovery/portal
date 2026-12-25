@@ -82,6 +82,16 @@ func (p *programs) end(names ...string) {
 	}
 }
 
+// snooze has a snooze end the session of each of names, its program with it.
+func (p *programs) snooze(names ...string) {
+	p.t.Helper()
+	for _, name := range names {
+		p.marked(p.held(name))
+		p.fake.Remove(name)
+	}
+	p.end(names...)
+}
+
 // move has the program of the session name work in dir, telling nobody. Its
 // session's shell stays where it is.
 func (p *programs) move(name, dir string) { p.fake.SetProgramDir(p.pids[name], dir) }
@@ -291,6 +301,47 @@ func TestPoll_KeepsTheCommandsOfProgramsThatWentAtOnce(t *testing.T) {
 		p.after(dropWait)
 
 		p.assertCommands("docs", "web")
+	})
+
+	t.Run("but not one left as two sessions are snoozed", func(t *testing.T) {
+		p := newPrograms(t, names...)
+		p.end("api")
+		p.after(5 * time.Second)
+		p.snooze("blog", "web")
+
+		p.after(5 * time.Second)
+		p.after(dropWait)
+
+		p.assertCommands("blog", "docs", "web")
+	})
+
+	t.Run("nor one left as two are snoozed between the poll's listing and its look at their programs", func(t *testing.T) {
+		p := newPrograms(t, names...)
+		// Finding the directories reads each program twice ahead of the look.
+		reads := 0
+		p.reading = func() {
+			if reads++; reads == 2*len(names)+1 {
+				p.end("api")
+				p.snooze("blog", "web")
+			}
+		}
+
+		p.after(5 * time.Second)
+		p.after(dropWait)
+
+		p.assertCommands("blog", "docs", "web")
+	})
+
+	t.Run("and three a crash ended as another is snoozed", func(t *testing.T) {
+		p := newPrograms(t, append([]string{"agent"}, names...)...)
+		p.snooze("agent")
+		p.end("api", "blog", "web")
+
+		p.after(5 * time.Second)
+		p.after(dropWait)
+		p.after(dropWait)
+
+		p.assertCommands(append([]string{"agent"}, names...)...)
 	})
 
 	t.Run("the next program in one of them is judged afresh", func(t *testing.T) {

@@ -29,9 +29,10 @@ type FlagSweepCore struct {
 	// for its own name, which lowers its hydrating flag itself.
 	RunsHelper func(backend.Session) bool
 	// OnPanel reports whether a live session that answers still waits on an
-	// older build's resume panel, and Snooze ends one, leaving it asleep.
+	// older build's resume panel, and Stop ends one, leaving it asleep as the
+	// restart that stopped its work did.
 	OnPanel func(backend.Session) (bool, error)
-	Snooze  func(ctx context.Context, name string) error
+	Stop    func(ctx context.Context, name string) error
 	Logger  *slog.Logger
 }
 
@@ -43,7 +44,7 @@ var _ FlagSweeper = (*FlagSweepCore)(nil)
 // lower, and counts each flag it couldn't, with a WARN.
 func (c *FlagSweepCore) SweepStaleFlags(ctx context.Context) error {
 	logger := log.OrDiscard(c.Logger)
-	if c.Dir == "" || c.List == nil || c.RunsHelper == nil || c.OnPanel == nil || c.Snooze == nil {
+	if c.Dir == "" || c.List == nil || c.RunsHelper == nil || c.OnPanel == nil || c.Stop == nil {
 		return errors.New("flag sweep: not wired, nothing lowered")
 	}
 	start := time.Now()

@@ -20,12 +20,12 @@ const helperCommand = "/opt/portal/bin/portal state hydrate --session"
 
 // flagWorld is a state directory of the test's own and the sessions a sweep
 // over it finds live, each named in panels waiting on a resume panel. It
-// records those snoozed.
+// records those stopped.
 type flagWorld struct {
 	dir     string
 	live    []backend.Session
 	panels  []string
-	snoozed []string
+	stopped []string
 }
 
 func newFlagWorld(t *testing.T, live ...backend.Session) *flagWorld {
@@ -57,7 +57,7 @@ func (w *flagWorld) sweeper() *FlagSweepCore {
 		List:       func(context.Context) ([]backend.Session, error) { return w.live, nil },
 		RunsHelper: func(s backend.Session) bool { return s.Command == helperCommand },
 		OnPanel:    func(s backend.Session) (bool, error) { return slices.Contains(w.panels, s.Name), nil },
-		Snooze:     func(_ context.Context, name string) error { w.snoozed = append(w.snoozed, name); return nil },
+		Stop:       func(_ context.Context, name string) error { w.stopped = append(w.stopped, name); return nil },
 	}
 }
 
@@ -149,7 +149,7 @@ func TestSweepStaleFlags(t *testing.T) {
 	for seam, unset := range map[string]func(*FlagSweepCore){
 		"RunsHelper": func(c *FlagSweepCore) { c.RunsHelper = nil },
 		"OnPanel":    func(c *FlagSweepCore) { c.OnPanel = nil },
-		"Snooze":     func(c *FlagSweepCore) { c.Snooze = nil },
+		"Stop":       func(c *FlagSweepCore) { c.Stop = nil },
 	} {
 		t.Run("a sweep missing "+seam+" lowers nothing, and says so", func(t *testing.T) {
 			w := newFlagWorld(t)

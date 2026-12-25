@@ -19,6 +19,7 @@ import (
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/runnerreg"
@@ -125,6 +126,65 @@ func TestPickerSnoozer(t *testing.T) {
 			t.Fatalf("Snooze: %v", err)
 		}
 		assertSnoozed(t, fake, dir)
+	})
+}
+
+// The command an agent's start hook stored goes with a snooze only when the
+// agent has gone, and says where the session comes back while it stays.
+func TestPickerSnoozer_AnAgentsResumeCommand(t *testing.T) {
+	const agent, command = 7120, "agent --resume 'first-1'"
+	started := joinCreated.Add(time.Minute)
+	stage := func(t *testing.T) (snoozed func() (sessionindex.Entry, string), procs map[int]proctable.Process) {
+		fake, dir, _ := stageSnoozable(t)
+		fake.SetWorkDir("api-x7Kd9a", "/work/shell")
+		fake.SetProgramDir(agent, "/work/agent")
+		procs = map[int]proctable.Process{agent: {PID: agent, Command: "agent", Started: started}}
+		withFuncSeam(t, &readProcess, func(pid int) (proctable.Process, error) {
+			if p, ok := procs[pid]; ok {
+				return p, nil
+			}
+			return proctable.Process{}, proctable.ErrGone
+		})
+		store, err := loadHookStore()
+		if err != nil {
+			t.Fatal(err)
+		}
+		process := hooks.Process{PID: agent, Started: started}
+		if err := store.Set("api-x7Kd9a", hooks.EventOnResume, hooks.Registration{Command: command, Owner: &hooks.Owner{Nearest: process, Outermost: process}}, hooks.ViaCLI); err != nil {
+			t.Fatal(err)
+		}
+		return func() (sessionindex.Entry, string) {
+			t.Helper()
+			z, s := snoozable(fake)
+			if err := z.Snooze(s)(); err != nil {
+				t.Fatalf("Snooze: %v", err)
+			}
+			idx, err := sessionindex.Read(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			held, err := store.Load(hooks.ViaInternal)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e, _ := idx.Lookup("api-x7Kd9a")
+			return e, held["api-x7Kd9a"][hooks.EventOnResume.String()].Command
+		}, procs
+	}
+
+	t.Run("running, it is kept, to run where the agent works", func(t *testing.T) {
+		snoozed, _ := stage(t)
+		if e, kept := snoozed(); kept != command || e.Cwd != "/work/agent" {
+			t.Errorf("resume command = %q, in %q; want %q, in /work/agent", kept, e.Cwd, command)
+		}
+	})
+
+	t.Run("left, it is removed, and the session comes back where its shell is", func(t *testing.T) {
+		snoozed, procs := stage(t)
+		delete(procs, agent)
+		if e, kept := snoozed(); kept != "" || e.Cwd != "/work/shell" {
+			t.Errorf("resume command = %q, in %q; want none, in /work/shell", kept, e.Cwd)
+		}
 	})
 }
 

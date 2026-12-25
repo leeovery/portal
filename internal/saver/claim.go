@@ -27,7 +27,7 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 	defer cancel()
 	claimed := 0
 	for _, live := range l.answered {
-		if !s.settleSnooze(ctx, idx, live, rule) || !s.claimable(ctx, idx, live) {
+		if !s.settleAsleep(ctx, idx, live, rule) || !s.claimable(ctx, idx, live) {
 			continue
 		}
 		changed, err := idx.Claim(live.Name, "", live.Created, live.PID, rule)
@@ -45,24 +45,25 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 	return claimed
 }
 
-// settleSnooze reports whether no snooze keeps the poll off the listed
-// session's entry. One under way does: its session is about to end, and what
-// the snooze records of it is the later. One whose flag is down has ended its
-// session, the listing being stale, or was cut short, or its kill never landed:
-// a session that still answers as listed was not ended, so its mark goes, and
-// it is any other session again.
-func (s *Saver) settleSnooze(ctx context.Context, idx *sessionindex.Index, live backend.Session, rule sessionindex.Rule) bool {
+// settleAsleep reports whether nothing that leaves a session asleep keeps the
+// poll off the listed session's entry. A snooze under way does: its session is
+// about to end, and what the snooze records of it is the later. With its flag
+// down, an entry recorded as left asleep is of a session that has ended, the
+// listing being stale, or of one that hasn't: its snooze was cut short, or the
+// kill never landed, or a listing missed it. One that still answers as listed
+// is such a one, so its mark goes, and it is any other session again.
+func (s *Saver) settleAsleep(ctx context.Context, idx *sessionindex.Index, live backend.Session, rule sessionindex.Rule) bool {
 	if state.Snoozing.Raised(s.dir, live.Name) {
 		claimSkipped(live.Name, "it is being snoozed", nil)
 		return false
 	}
-	if e, held := idx.Lookup(live.Name); !held || !e.Snoozed() || !e.SameCreation(live.Created, live.PID) {
+	if e, held := idx.Lookup(live.Name); !held || !e.LeftAsleep() || !e.SameCreation(live.Created, live.PID) {
 		return true
 	}
 	if !s.confirmed(ctx, live) {
 		return false
 	}
-	idx.Unsnooze(live.Name, live.Created, live.PID, rule)
+	idx.Wake(live.Name, live.Created, live.PID, rule)
 	return true
 }
 

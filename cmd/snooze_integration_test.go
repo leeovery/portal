@@ -18,7 +18,9 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
+	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/saver"
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -247,11 +249,15 @@ func shellSingleQuoted(s string) string { return "'" + strings.ReplaceAll(s, "'"
 // snoozer is Portal's own snooze, with the steps the test puts in the way.
 func (w *bootWorld) snoozer(t *testing.T, sessions snooze.Sessions, saved func()) snooze.Snoozer {
 	t.Helper()
+	store, owners := hooks.NewStore(w.hooksFile(t)), hookowner.Judge{Read: proctable.Read}
 	return snooze.New(snooze.Config{
 		Backend:  sessions,
 		StateDir: w.dir.StateDir,
 		Index:    sessionindex.In(w.dir.StateDir),
-		Hooks:    hooks.NewStore(w.hooksFile(t)),
+		Hooks:    store,
+		Left:     owners.LeftIn(w.dir.Backend, store),
+		WorkDir:  owners.WorkDirIn(w.dir.Backend, store),
+		By:       sessionindex.AsleepBySnooze,
 		Save: func(ctx context.Context, live backend.Session) snooze.Capture {
 			last := saver.CaptureLast(ctx, w.dir.Backend, w.dir.StateDir, live)
 			saved()

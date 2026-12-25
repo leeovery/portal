@@ -23,19 +23,19 @@ const (
 // fn is empty.
 type unruledCaller struct{ pkg, fn string }
 
-// Remove, Restored, Owe, Hydrated, Snooze and Unsnooze change an entry with no
-// claim rule consulted: Remove drops one, Restored adopts whatever creation an
-// entry records, Owe and Snooze keep one from every drop, Hydrated ends the
-// restore that kept it, and Unsnooze takes back a snooze. Anywhere else, the
-// first two would stand for a replace the rule never judged, Owe and Snooze
+// Remove, Restored, Owe, Hydrated, Sleep and Wake change an entry with no claim
+// rule consulted: Remove drops one, Restored adopts whatever creation an entry
+// records, Owe and Sleep keep one from every drop, Hydrated ends the restore
+// that kept it, and Wake takes back that it was left asleep. Anywhere else, the
+// first two would stand for a replace the rule never judged, Owe and Sleep
 // would bring back a session the saver saw end, Hydrated would let a session
-// whose helper never finished its replay be dropped as a kill, and Unsnooze
-// one that a snooze has ended. Remove's callers are kill and the saver's drop
-// of a session that ended. Restored's is restore. Owe's are restore and the
-// saver's marking of a mass vanish, which it takes for a crash. Hydrated's is
-// the hydrate helper's claim. Snooze's is the snooze, before it ends the
-// session. Unsnooze's are that snooze and the saver's poll, each of which has
-// asked the session.
+// whose helper never finished its replay be dropped as a kill, and Wake one
+// that a snooze has ended. Remove's callers are kill and the saver's drop of a
+// session that ended. Restored's is restore. Owe's are restore and the saver's
+// marking of a mass vanish, which it takes for a crash. Hydrated's is the
+// hydrate helper's claim. Sleep's is the snooze, before it ends the session.
+// Wake's are that snooze and the saver's poll, each of which has asked the
+// session.
 var unruledCallers = map[string][]unruledCaller{
 	"Remove": {
 		{pkg: modulePath + "/cmd", fn: "forgetSession"},
@@ -47,10 +47,10 @@ var unruledCallers = map[string][]unruledCaller{
 		{pkg: modulePath + "/internal/saver", fn: "owe"},
 	},
 	"Hydrated": {{pkg: modulePath + "/cmd", fn: "claimCreation"}},
-	"Snooze":   {{pkg: modulePath + "/internal/snooze"}},
-	"Unsnooze": {
+	"Sleep":    {{pkg: modulePath + "/internal/snooze"}},
+	"Wake": {
 		{pkg: modulePath + "/internal/snooze"},
-		{pkg: modulePath + "/internal/saver", fn: "(*Saver).settleSnooze"},
+		{pkg: modulePath + "/internal/saver", fn: "(*Saver).settleAsleep"},
 	},
 }
 
@@ -180,19 +180,19 @@ func mark(idx *sessionindex.Index) {
 	idx.Owe("a", at)
 }
 `
-	const snoozes = `package fixture
+	const sleeps = `package fixture
 
 import "github.com/leeovery/portal/internal/sessionindex"
 
 type Saver struct{}
 
-func (s *Saver) settleSnooze(idx *sessionindex.Index) {
-	idx.Unsnooze("a", at, 0, sessionindex.Rule{})
+func (s *Saver) settleAsleep(idx *sessionindex.Index) {
+	idx.Wake("a", at, 0, sessionindex.Rule{})
 }
 
 func elsewhere(idx *sessionindex.Index) {
-	idx.Snooze("a", at, 0, at)
-	idx.Unsnooze("a", at, 0, sessionindex.Rule{})
+	idx.Sleep("a", at, 0, at, sessionindex.AsleepBySnooze)
+	idx.Wake("a", at, 0, sessionindex.Rule{})
 }
 `
 	const hydrates = `package fixture
@@ -310,21 +310,21 @@ func elsewhere(s store, r remover) {
 			want: []string{"fixture.go:6: Hydrated in claimCreation", "fixture.go:10: Hydrated in elsewhere"},
 		},
 		{
-			name: "it allows Snooze and Unsnooze anywhere in internal/snooze",
-			pkg:  modulePath + "/internal/snooze", src: snoozes,
+			name: "it allows Sleep and Wake anywhere in internal/snooze",
+			pkg:  modulePath + "/internal/snooze", src: sleeps,
 		},
 		{
-			name: "it allows Unsnooze from the poll's settleSnooze alone in internal/saver, and Snooze nowhere there",
-			pkg:  modulePath + "/internal/saver", src: snoozes,
-			want: []string{"fixture.go:12: Snooze in elsewhere", "fixture.go:13: Unsnooze in elsewhere"},
+			name: "it allows Wake from the poll's settleAsleep alone in internal/saver, and Sleep nowhere there",
+			pkg:  modulePath + "/internal/saver", src: sleeps,
+			want: []string{"fixture.go:12: Sleep in elsewhere", "fixture.go:13: Wake in elsewhere"},
 		},
 		{
-			name: "it reports Snooze and Unsnooze from a package not named",
-			pkg:  modulePath + "/cmd", src: snoozes,
+			name: "it reports Sleep and Wake from a package not named",
+			pkg:  modulePath + "/cmd", src: sleeps,
 			want: []string{
-				"fixture.go:8: Unsnooze in (*Saver).settleSnooze",
-				"fixture.go:12: Snooze in elsewhere",
-				"fixture.go:13: Unsnooze in elsewhere",
+				"fixture.go:8: Wake in (*Saver).settleAsleep",
+				"fixture.go:12: Sleep in elsewhere",
+				"fixture.go:13: Wake in elsewhere",
 			},
 		},
 		{

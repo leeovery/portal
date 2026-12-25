@@ -32,35 +32,41 @@ func snoozeSession(ctx context.Context, b backend.Backend, name, via string) err
 	if err != nil {
 		return err
 	}
-	snoozer, err := newSnoozer(b, dir, via, func(ctx context.Context, live backend.Session) snooze.Capture {
+	cfg, err := snoozeConfig(b, dir)
+	if err != nil {
+		return err
+	}
+	cfg.By, cfg.Via = sessionindex.AsleepBySnooze, via
+	cfg.Save = func(ctx context.Context, live backend.Session) snooze.Capture {
 		return saver.CaptureLast(ctx, b, dir, live)
-	})
+	}
+	return snooze.New(cfg).Snooze(ctx, name)
+}
+
+// stopPanel ends a session an older build's resume panel holds, in the state
+// directory dir, and leaves it asleep as the restart that stopped its work did:
+// nobody snoozed it, so an eager resume command brings it back. It saves
+// nothing of its screen, which is the panel's.
+func stopPanel(ctx context.Context, b backend.Backend, dir, name string) error {
+	cfg, err := snoozeConfig(b, dir)
 	if err != nil {
 		return err
 	}
-	return snoozer.Snooze(ctx, name)
+	cfg.By, cfg.Via = sessionindex.AsleepByStop, "internal"
+	return snooze.New(cfg).Snooze(ctx, name)
 }
 
-// snoozePanel snoozes a session an older build's resume panel holds, in the
-// state directory dir, saving nothing of its screen, which is the panel's.
-func snoozePanel(ctx context.Context, b backend.Backend, dir, name string) error {
-	snoozer, err := newSnoozer(b, dir, "internal", nil)
-	if err != nil {
-		return err
-	}
-	return snoozer.Snooze(ctx, name)
-}
-
-// newSnoozer is the snooze over the state directory dir and the sessions of b,
-// each session's last capture taken by save.
-func newSnoozer(b backend.Backend, dir, via string, save func(context.Context, backend.Session) snooze.Capture) (snooze.Snoozer, error) {
+// snoozeConfig is what every snooze of b's sessions works on, over the state
+// directory dir.
+func snoozeConfig(b backend.Backend, dir string) (snooze.Config, error) {
 	store, err := loadHookStore()
 	if err != nil {
-		return snooze.Snoozer{}, err
+		return snooze.Config{}, err
 	}
-	takes := runnerreg.New(dir)
-	return snooze.New(snooze.Config{
-		Backend: b, StateDir: dir, Index: sessionindex.In(dir), Hooks: store, Save: save, Via: via,
+	takes, owners := runnerreg.New(dir), commandOwner()
+	return snooze.Config{
+		Backend: b, StateDir: dir, Index: sessionindex.In(dir), Hooks: store,
+		Left: owners.LeftIn(b, store), WorkDir: owners.WorkDirIn(b, store),
 		Lock: func(ctx context.Context, session string) (func(), error) {
 			release, err := takes.LockTake(ctx, session, snooze.LockWait)
 			switch {
@@ -71,7 +77,7 @@ func newSnoozer(b backend.Backend, dir, via string, save func(context.Context, b
 			}
 			return nil, fmt.Errorf("%w: %w", errBeingOpened, err)
 		},
-	}), nil
+	}, nil
 }
 
 // notSnoozed words err, which kept the session s from being snoozed, for the

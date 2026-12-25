@@ -62,7 +62,7 @@ type Index interface {
 // Hooks is what a snooze asks of the resume hooks.
 type Hooks interface {
 	Load(via hooks.Via) (hooks.Snapshot, error)
-	DiscardEach(event hooks.Event, shown map[string]string, via hooks.Via) ([]string, error)
+	RemoveLeft(event hooks.Event, shown map[string]hooks.Registration, via hooks.Via) ([]string, error)
 }
 
 // Config is what a Snoozer works on.
@@ -78,9 +78,15 @@ type Config struct {
 	// Left reports whether the program the session's resume command belongs to
 	// has gone, which takes the command with it. Nil is one still there.
 	Left func(ctx context.Context, session string) (bool, error)
+	// WorkDir is the directory to reopen the session in while its resume
+	// command stays, empty to keep the one recorded.
+	WorkDir func(ctx context.Context, session string) (string, error)
 	// Lock takes the lock every take of the session holds, so nothing attaches
 	// the session as it ends: zmx's attach would make a new one of its name.
 	Lock func(ctx context.Context, session string) (release func(), err error)
+	// By is what the entry records as having left the session asleep: a snooze,
+	// or a stop where nobody asked for one.
+	By sessionindex.AsleepBy
 	// Via is the surface the snooze came from: cli, tui or internal.
 	Via string
 	Now func() time.Time
@@ -97,12 +103,12 @@ func New(cfg Config) Snoozer {
 	return Snoozer{cfg: cfg}
 }
 
-// Snooze ends the live session name and leaves it asleep. One already snoozed
-// is no failure, and Portal's own are no session found, as every listing hides
-// them. An error says why alone, for the caller to say of which session. On any
-// but ErrKilled and ErrUnmarked the session is as it was, or, on ErrUnconfirmed,
-// may yet end and be asleep. Nothing is marked once ctx has ended, but a session marked by then
-// is settled all the same.
+// Snooze ends the live session name and leaves it asleep. One left asleep
+// already is no failure, and Portal's own are no session found, as every
+// listing hides them. An error says why alone, for the caller to say of which
+// session. On any but ErrKilled and ErrUnmarked the session is as it was, or, on
+// ErrUnconfirmed, may yet end and be asleep. Nothing is marked once ctx has
+// ended, but a session marked by then is settled all the same.
 func (s Snoozer) Snooze(ctx context.Context, name string) error {
 	if backend.IsPortalOwned(name) {
 		return backend.ErrNoSuchSession
@@ -124,18 +130,22 @@ func (s Snoozer) Snooze(ctx context.Context, name string) error {
 	if err := sn.run(ctx); err != nil {
 		return err
 	}
-	logger.Info("snoozed", "op", "snoozed", "session", name, "via", s.cfg.Via)
+	op := "snoozed"
+	if s.cfg.By == sessionindex.AsleepByStop {
+		op = "stopped"
+	}
+	logger.Info(op, "op", op, "session", name, "via", s.cfg.Via)
 	return nil
 }
 
-// asleep reports whether a snooze has left the named session asleep already.
+// asleep reports whether the named session was left asleep already.
 func (s Snoozer) asleep(name string) bool {
 	idx, err := s.cfg.Index.Read()
 	if err != nil {
 		return false
 	}
 	e, ok := idx.Lookup(name)
-	return ok && e.Snoozed()
+	return ok && e.LeftAsleep()
 }
 
 // snooze is one snooze of live, under its take lock.
@@ -189,13 +199,13 @@ func (unsaved) Name(*sessionindex.Index) {}
 func (unsaved) Landed()                  {}
 
 // mark records the session as asleep, before it is ended, with its last
-// scrollback and the directory its work runs in, and removes a resume command
+// scrollback and the directory to reopen it in, and removes a resume command
 // whose program has gone. The flag's life begins afresh with the mark, so the
 // kill has all of it to land in. With no entry to mark, the capture's files go
 // as a poll's do.
 func (s *snooze) mark(ctx context.Context, last Capture) error {
-	dir := s.workDir(ctx)
 	left := s.leftBehind(ctx)
+	dir := s.workDir(ctx, len(left) > 0)
 	marked := false
 	_, err := s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
 		if ctx.Err() != nil {
@@ -214,7 +224,7 @@ func (s *snooze) mark(ctx context.Context, last Capture) error {
 		last.Landed()
 		if marked && len(left) > 0 {
 			// The store logs one it couldn't remove; the snooze goes on.
-			_, _ = s.Hooks.DiscardEach(hooks.EventOnResume, left, s.hookVia())
+			_, _ = s.Hooks.RemoveLeft(hooks.EventOnResume, left, s.hookVia())
 		}
 		return nil
 	})
@@ -239,22 +249,31 @@ func (s *snooze) unheld(ctx context.Context) error {
 }
 
 func (s *snooze) markIn(idx *sessionindex.Index) bool {
-	return idx.Snooze(s.live.Name, s.live.Created, s.live.PID, s.Now())
+	return idx.Sleep(s.live.Name, s.live.Created, s.live.PID, s.Now(), s.By)
 }
 
-// workDir is where the session's work runs, empty, leaving the one recorded,
-// when it can't be read.
-func (s *snooze) workDir(ctx context.Context) string {
-	dir, err := s.Backend.WorkDir(ctx, s.live.Name)
+// workDir is the directory to reopen the session in, empty to keep the one
+// recorded, as when it can't be read. While the resume command stays, its
+// program says which. With that left, it is where the session's work runs now:
+// the command is stored still, so judged by it the answer would be to keep the
+// directory the program was in.
+func (s *snooze) workDir(ctx context.Context, left bool) string {
+	read := s.WorkDir
+	if left {
+		read = s.Backend.WorkDir
+	}
+	dir, err := read(ctx, s.live.Name)
 	if err != nil {
 		s.warn("its last recorded directory stands", err)
+		return ""
 	}
 	return dir
 }
 
 // leftBehind is the session's resume command, by its name, when its program has
-// gone, and empty when it hasn't, or nothing can tell.
-func (s *snooze) leftBehind(ctx context.Context) map[string]string {
+// gone, and empty when it hasn't, or nothing can tell. It is read before it is
+// judged and removed only as it was read, so one registered meanwhile stays.
+func (s *snooze) leftBehind(ctx context.Context) map[string]hooks.Registration {
 	if s.Left == nil {
 		return nil
 	}
@@ -274,7 +293,7 @@ func (s *snooze) leftBehind(ctx context.Context) map[string]string {
 	if err != nil || !left {
 		return nil
 	}
-	return map[string]string{s.live.Name: registered.Command}
+	return map[string]hooks.Registration{s.live.Name: registered}
 }
 
 func (s *snooze) hookVia() hooks.Via { return state.HookVia(s.Via) }
@@ -315,7 +334,7 @@ func (s *snooze) isLive(now backend.Session) bool {
 // on its way. One it can't take off, the saver does.
 func (s *snooze) unmark() {
 	_, err := s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
-		idx.Unsnooze(s.live.Name, s.live.Created, s.live.PID, state.ClaimRule(s.StateDir, nil))
+		idx.Wake(s.live.Name, s.live.Created, s.live.PID, state.ClaimRule(s.StateDir, nil))
 		return nil
 	}, nil)
 	if err != nil {
@@ -338,7 +357,7 @@ func (s *snooze) ended() error {
 	switch {
 	case !held:
 		return ErrKilled
-	case e.Snoozed() || !e.SameCreation(s.live.Created, s.live.PID):
+	case e.LeftAsleep() || !e.SameCreation(s.live.Created, s.live.PID):
 		return nil
 	}
 	if _, err = s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {

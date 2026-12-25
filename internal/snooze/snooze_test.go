@@ -25,39 +25,45 @@ import (
 )
 
 func TestSnooze_EndsTheSessionAndLeavesItAsleep(t *testing.T) {
-	w := newWorld(t)
-	w.at(asCapturing, func() {
-		if e, _ := w.entry(); !w.flagged() || e.Snoozed() {
-			t.Errorf("captured with its flag up = %v, marked = %v; want the flag first and the mark after", w.flagged(), e.Snoozed())
-		}
-	})
-	w.at(asKilling, func() {
-		if e, _ := w.entry(); !w.flagged() || !e.Owed || !e.Snoozed() || w.transcript() != last {
-			t.Errorf("ended with its flag up = %v, entry = %+v; want it flagged, marked and saved first", w.flagged(), e)
-		}
-	})
+	for _, by := range leftBy {
+		t.Run("by a "+string(by), func(t *testing.T) {
+			w := newWorld(t)
+			w.cfg.By = by
+			marked := w.clock
+			w.at(asCapturing, func() {
+				if e, _ := w.entry(); !w.flagged() || e.LeftAsleep() {
+					t.Errorf("captured with its flag up = %v, marked = %v; want the flag first and the mark after", w.flagged(), e.LeftAsleep())
+				}
+			})
+			w.at(asKilling, func() {
+				if e, _ := w.entry(); !w.flagged() || !e.Owed || !w.asleep(e) || w.transcript() != last {
+					t.Errorf("ended with its flag up = %v, entry = %+v; want it flagged, marked and saved first", w.flagged(), e)
+				}
+				w.clock = w.clock.Add(time.Second)
+			})
 
-	w.mustSnooze()
+			w.mustSnooze()
 
-	w.assertAsleep(last)
-	e, _ := w.entry()
-	if !e.Asleep.At.Equal(w.clock) || e.Cwd != workDir {
-		t.Errorf("asleep since %s in %s, want since %s in %s", e.Asleep.At, e.Cwd, w.clock, workDir)
+			w.assertAsleep(last)
+			if e, _ := w.entry(); !e.Asleep.At.Equal(marked) {
+				t.Errorf("asleep since %s, want since %s", e.Asleep.At, marked)
+			}
+			if up, err := state.Snoozing.Clear(w.dir, work); up || err != nil {
+				t.Errorf("its flag was left behind = %v, %v; want it lowered", up, err)
+			}
+
+			w.pollFor(10 * time.Minute)
+			w.restartSaver()
+			w.pollFor(10 * time.Minute)
+			w.assertAsleep(last)
+		})
 	}
-	if up, err := state.Snoozing.Clear(w.dir, work); up || err != nil {
-		t.Errorf("its flag was left behind = %v, %v; want it lowered", up, err)
-	}
-
-	w.pollFor(10 * time.Minute)
-	w.restartSaver()
-	w.pollFor(10 * time.Minute)
-	w.assertAsleep(last)
 }
 
 // A slow capture can use up most of the flag's life, or all of it.
 func TestSnooze_ItsFlagsLifeBeginsAfreshWithTheMark(t *testing.T) {
 	w := newWorld(t)
-	w.at(onceSaved, w.lapse)
+	w.at(asFindingWorkDir, w.lapse)
 	w.at(asKilling, func() {
 		if !w.flagged() {
 			t.Error("its flag has lapsed as it is ended, want all of its life for the kill to land in")
@@ -70,26 +76,47 @@ func TestSnooze_ItsFlagsLifeBeginsAfreshWithTheMark(t *testing.T) {
 // The session is live until the kill lands, and a poll that claimed it then
 // would repay its mark, for the drop to take its end for the user's close.
 func TestSnooze_APollAtAnyStepLeavesItAsleep(t *testing.T) {
-	for _, s := range steps {
-		for listing, over := range map[string]func(w *world) backend.Backend{
-			"listing it as it is":                    func(w *world) backend.Backend { return w.fake },
-			"listing it as it was before the snooze": func(w *world) backend.Backend { return w.staleListing() },
-		} {
-			t.Run(fmt.Sprintf("a poll %s, %s", s, listing), func(t *testing.T) {
-				w := newWorld(t)
-				polling := w.saverOver(over(w))
-				w.at(s, func() { w.pollBy(polling) })
+	for _, by := range leftBy {
+		for _, s := range steps {
+			for listing, over := range map[string]func(w *world) backend.Backend{
+				"listing it as it is":                    func(w *world) backend.Backend { return w.fake },
+				"listing it as it was before the snooze": func(w *world) backend.Backend { return w.staleListing() },
+			} {
+				t.Run(fmt.Sprintf("a %s, and a poll %s, %s", by, s, listing), func(t *testing.T) {
+					w := newWorld(t)
+					w.cfg.By = by
+					polling := w.saverOver(over(w))
+					w.at(s, func() { w.pollBy(polling) })
 
-				w.mustSnooze()
-				w.pollBy(polling)
+					w.mustSnooze()
+					w.pollBy(polling)
 
-				w.pollFor(10 * time.Minute)
-				w.assertAsleep(last)
-				if e, _ := w.entry(); e.Cwd != workDir {
-					t.Errorf("it comes back in %s, want %s, where its work ran as it ended", e.Cwd, workDir)
+					w.pollFor(10 * time.Minute)
+					w.assertAsleep(last)
+					w.assertComesBackIn(workDir)
+				})
+			}
+		}
+	}
+}
+
+// A rename or a hook set read the session before its end, and claims it since.
+func TestSnooze_AClaimOfTheSessionItEndedLeavesItAsleep(t *testing.T) {
+	for _, by := range leftBy {
+		t.Run(string(by), func(t *testing.T) {
+			w := newWorld(t)
+			w.cfg.By = by
+			w.mustSnooze()
+
+			w.update(func(idx *sessionindex.Index) {
+				if _, err := idx.Claim(work, "", w.live.Created, w.live.PID, state.ClaimRule(w.dir, w.fake.ValidateName)); err != nil {
+					t.Fatal(err)
 				}
 			})
-		}
+
+			w.pollFor(10 * time.Minute)
+			w.assertAsleep(last)
+		})
 	}
 }
 
@@ -147,33 +174,36 @@ func TestSnooze_WhileAPollWritesAnOlderCaptureKeepsItsOwn(t *testing.T) {
 }
 
 func TestSnooze_CutShortAtAnyStepLosesNothing(t *testing.T) {
-	for _, s := range steps {
-		t.Run("its process dying "+s.String(), func(t *testing.T) {
-			w := newWorld(t)
+	for _, by := range leftBy {
+		for _, s := range steps {
+			t.Run(fmt.Sprintf("a %s, its process dying %s", by, s), func(t *testing.T) {
+				w := newWorld(t)
+				w.cfg.By = by
 
-			w.dieAt(s)
+				w.dieAt(s)
 
-			w.pollFor(time.Minute)
-			if s == onceKilled {
-				w.lapse()
-				w.pollFor(10 * time.Minute)
-				w.assertAsleep(last)
-				return
-			}
-			if e, held := w.entry(); !w.running() || !held || e.Snoozed() != s.marked() {
-				t.Fatalf("running = %v, entry = %+v (%v); want it running, marked = %v while its flag is up", w.running(), e, held, s.marked())
-			}
+				w.pollFor(time.Minute)
+				if s == onceKilled {
+					w.lapse()
+					w.pollFor(10 * time.Minute)
+					w.assertAsleep(last)
+					return
+				}
+				if e, held := w.entry(); !w.running() || !held || w.asleep(e) != s.marked() {
+					t.Fatalf("running = %v, entry = %+v (%v); want it running, marked = %v while its flag is up", w.running(), e, held, s.marked())
+				}
 
-			if w.flagged() {
-				w.lapse()
-			}
-			w.pollFor(2 * time.Minute)
-			w.assertAwake()
-			if got := w.transcript(); got != last {
-				t.Errorf("transcript = %q, want %q saved again", got, last)
-			}
-			w.assertClosed()
-		})
+				if w.flagged() {
+					w.lapse()
+				}
+				w.pollFor(2 * time.Minute)
+				w.assertAwake()
+				if got := w.transcript(); got != last {
+					t.Errorf("transcript = %q, want %q saved again", got, last)
+				}
+				w.assertClosed()
+			})
+		}
 	}
 
 	t.Run("one cut short is snoozed by the next", func(t *testing.T) {
@@ -342,27 +372,32 @@ func TestSnooze_EndedButNotMarkedAgainSaysSo(t *testing.T) {
 }
 
 func TestSnooze_TwoAtOnceLeaveItAsleep(t *testing.T) {
-	w := newWorld(t)
-	w.cfg.Lock = func(ctx context.Context, session string) (func(), error) {
-		return runnerreg.New(w.dir).LockTake(ctx, session, 5*time.Second)
-	}
-	var both sync.WaitGroup
-	errs := make([]error, 2)
-	var second sync.Once
-	w.points.on[asKilling] = func() {
-		second.Do(func() { both.Go(func() { errs[1] = w.snooze() }) })
-	}
-	both.Go(func() { errs[0] = w.snooze() })
-	both.Wait()
+	for _, by := range leftBy {
+		t.Run("by a "+string(by), func(t *testing.T) {
+			w := newWorld(t)
+			w.cfg.By = by
+			w.cfg.Lock = func(ctx context.Context, session string) (func(), error) {
+				return runnerreg.New(w.dir).LockTake(ctx, session, 5*time.Second)
+			}
+			var both sync.WaitGroup
+			errs := make([]error, 2)
+			var second sync.Once
+			w.points.on[asKilling] = func() {
+				second.Do(func() { both.Go(func() { errs[1] = w.snooze() }) })
+			}
+			both.Go(func() { errs[0] = w.snooze() })
+			both.Wait()
 
-	if err := errors.Join(errs...); err != nil {
-		t.Errorf("Snooze = %v, want both to find it asleep", err)
+			if err := errors.Join(errs...); err != nil {
+				t.Errorf("Snooze = %v, want both to find it asleep", err)
+			}
+			if got := len(w.fake.CallsTo(backendtest.OpKill)); got != 1 {
+				t.Errorf("killed %d times, want once: the second waits for the first", got)
+			}
+			w.pollFor(10 * time.Minute)
+			w.assertAsleep(last)
+		})
 	}
-	if got := len(w.fake.CallsTo(backendtest.OpKill)); got != 1 {
-		t.Errorf("killed %d times, want once: the second waits for the first", got)
-	}
-	w.pollFor(10 * time.Minute)
-	w.assertAsleep(last)
 }
 
 // A kill ends the session, then removes its entry: either may fall anywhere in
@@ -466,7 +501,7 @@ func TestSnooze_Refusals(t *testing.T) {
 		"a session with no entry that then doesn't answer": {
 			stage: func(w *world) {
 				w.update(func(idx *sessionindex.Index) { idx.Remove(work) })
-				w.at(onceSaved, func() { w.fake.StopAnswering(work) })
+				w.at(asFindingWorkDir, func() { w.fake.StopAnswering(work) })
 			},
 			want: backend.ErrTimeout,
 		},
@@ -532,7 +567,7 @@ func TestSnooze_AfterItsCallerGivesUp(t *testing.T) {
 	t.Run("before the mark, it marks nothing", func(t *testing.T) {
 		w := newWorld(t)
 		ctx, cancel := context.WithCancel(t.Context())
-		w.at(onceSaved, cancel)
+		w.at(asFindingWorkDir, cancel)
 
 		if err := snooze.New(w.cfg).Snooze(ctx, work); !errors.Is(err, context.Canceled) {
 			t.Errorf("Snooze = %v, want Canceled", err)
@@ -591,35 +626,27 @@ func TestSnooze_WhatItCannotReadStandsAsItWas(t *testing.T) {
 		w.mustSnooze()
 		w.assertAsleep(earlier)
 	})
+}
 
-	t.Run("a directory that can't be read leaves the one recorded", func(t *testing.T) {
-		w := newWorld(t)
-		w.fake.Fail(backendtest.OpWorkDir, failing)
-		w.mustSnooze()
-		w.assertAsleep(last)
-		if e, _ := w.entry(); e.Cwd != "/srv/api" {
-			t.Errorf("it comes back in %s, want /srv/api, the last recorded", e.Cwd)
+// leftBehind answers Left of the snoozed session alone.
+func leftBehind(gone bool, err error) func(context.Context, string) (bool, error) {
+	return func(_ context.Context, session string) (bool, error) {
+		if session != work {
+			return false, fmt.Errorf("asked of %s, want %s", session, work)
 		}
-	})
+		return gone, err
+	}
 }
 
 func TestSnooze_ResumeCommand(t *testing.T) {
-	left := func(gone bool, err error) func(context.Context, string) (bool, error) {
-		return func(_ context.Context, session string) (bool, error) {
-			if session != work {
-				return false, fmt.Errorf("asked of %s, want %s", session, work)
-			}
-			return gone, err
-		}
-	}
 	for name, tc := range map[string]struct {
 		left func(context.Context, string) (bool, error)
 		want string
 	}{
-		"stays while its program runs":             {left: left(false, nil), want: resume},
-		"stays when nothing can tell":              {left: left(true, errors.New("the process table is unreadable")), want: resume},
+		"stays while its program runs":             {left: leftBehind(false, nil), want: resume},
+		"stays when nothing can tell":              {left: leftBehind(true, errors.New("the process table is unreadable")), want: resume},
 		"stays with nothing to ask":                {left: nil, want: resume},
-		"goes with a program that had gone before": {left: left(true, nil), want: ""},
+		"goes with a program that had gone before": {left: leftBehind(true, nil), want: ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
@@ -641,21 +668,68 @@ func TestSnooze_ResumeCommand(t *testing.T) {
 		})
 	}
 
-	t.Run("one registered since its program was judged stays", func(t *testing.T) {
-		const next = "claude --resume 42"
+	// The conversation left can be gone on with, so the command is the same and
+	// its program alone tells the two apart.
+	t.Run("stays where another program has registered it since its own was judged", func(t *testing.T) {
 		w := newWorld(t)
+		next := hooks.Process{PID: 8181, Started: w.clock}
 		w.cfg.Left = func(context.Context, string) (bool, error) {
-			return true, w.hooks.Set(work, hooks.EventOnResume, hooks.Registration{Command: next}, hooks.ViaCLI)
+			return true, w.hooks.Set(work, hooks.EventOnResume, hooks.Registration{Command: resume, Owner: &hooks.Owner{Nearest: next, Outermost: next}}, hooks.ViaCLI)
 		}
 		w.mustSnooze()
-		if got := w.resumeCommand(); got != next {
-			t.Errorf("resume command = %q, want %q", got, next)
+		if got := w.resumeCommand(); got != resume {
+			t.Errorf("resume command = %q, want %q", got, resume)
 		}
 	})
 }
 
+func TestSnooze_WhereItComesBack(t *testing.T) {
+	failing := errors.New("it can't be read")
+	workingIn := func(dir string, err error) func(context.Context, string) (string, error) {
+		return func(_ context.Context, session string) (string, error) {
+			if session != work {
+				return "", fmt.Errorf("asked of %s, want %s", session, work)
+			}
+			return dir, err
+		}
+	}
+	for name, tc := range map[string]struct {
+		stage func(w *world)
+		want  string
+	}{
+		"while its resume command stays, where that says it works": {
+			stage: func(w *world) { w.cfg.WorkDir = workingIn(workDir, nil) }, want: workDir,
+		},
+		"where nothing says, in the directory recorded": {
+			stage: func(w *world) { w.cfg.WorkDir = workingIn("", nil) }, want: recorded,
+		},
+		"where it can't be read, in the directory recorded": {
+			stage: func(w *world) { w.cfg.WorkDir = workingIn(workDir, failing) }, want: recorded,
+		},
+		"its resume command left, where its shell is now": {
+			stage: func(w *world) { w.cfg.Left = leftBehind(true, nil) }, want: shellDir,
+		},
+		"its resume command left and its shell's directory unread, in the one recorded": {
+			stage: func(w *world) {
+				w.cfg.Left = leftBehind(true, nil)
+				w.fake.Fail(backendtest.OpWorkDir, failing)
+			},
+			want: recorded,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			tc.stage(w)
+			w.mustSnooze()
+			w.assertComesBackIn(tc.want)
+		})
+	}
+}
+
 func TestHold_CoversEverythingASnoozeDoesUnderTheTakeLock(t *testing.T) {
-	longest := saverhost.ReadCeiling + saverhost.HistoryCeiling + saverhost.ReadCeiling + hooks.LockBound() +
+	judgedLeft := hooks.LockBound() + hooks.LockBound() + saverhost.ReadCeiling
+	workDirFound := hooks.LockBound() + saverhost.ReadCeiling + saverhost.ReadCeiling
+	longest := saverhost.ReadCeiling + saverhost.HistoryCeiling + judgedLeft + workDirFound +
 		commitlock.Bound() + hooks.LockBound() +
 		saverhost.KillCeiling + saverhost.ReadCeiling + commitlock.Bound()
 	if got := snooze.Hold(); got < longest {

@@ -23,8 +23,12 @@ const (
 	AsleepByStop AsleepBy = "stop"
 )
 
-// Snoozed reports whether a snooze left the entry's session asleep, or is
-// about to end it.
+// LeftAsleep reports whether the entry records its session as left asleep, by
+// whatever left it so, or as about to be.
+func (e Entry) LeftAsleep() bool { return e.Asleep != (Asleep{}) }
+
+// Snoozed reports whether it was a snooze that left it asleep, or is about to
+// end it.
 func (e Entry) Snoozed() bool { return e.Asleep.By == AsleepBySnooze }
 
 // Owe marks the session's entry owed a restore, its session stopped at at,
@@ -39,42 +43,43 @@ func (idx *Index) Owe(name string, at time.Time) bool {
 		return false
 	}
 	owed := idx.owe(i, "")
-	if idx.sessions[i].Asleep != (Asleep{}) {
+	if idx.sessions[i].LeftAsleep() {
 		return owed
 	}
 	idx.setAsleep(i, at, AsleepByStop)
 	return true
 }
 
-// Snooze marks the entry of the session created at created, running pid, owed
-// a restore and snoozed at at, reporting false, with nothing changed, for a
-// session whose own entry the index doesn't hold. It is made before the
-// session is ended, and stands from then: no claim of that session and no
-// helper of its repays it, since either may speak of the session as it was
-// before it ended. Only Unsnooze, or the session made again, takes it back.
-// The snooze is its only caller, which a guard holds to.
-func (idx *Index) Snooze(name string, created time.Time, pid int, at time.Time) bool {
+// Sleep marks the entry of the session created at created, running pid, owed a
+// restore and left asleep at at by by, reporting false, with nothing changed,
+// for a session whose own entry the index doesn't hold. It is made before the
+// session is ended, and stands from then, as every record of a session left
+// asleep does: no claim of that session and no helper of its repays it, since
+// either may speak of the session as it was before it ended. Only Wake, or the
+// session made again, takes it back. The snooze is its only caller, which a
+// guard holds to.
+func (idx *Index) Sleep(name string, created time.Time, pid int, at time.Time, by AsleepBy) bool {
 	i := idx.indexOf(name)
 	if i < 0 || !idx.sessions[i].SameCreation(created, pid) {
 		return false
 	}
-	idx.owe(i, snoozing)
-	idx.setAsleep(i, at, AsleepBySnooze)
+	idx.owe(i, puttingToSleep)
+	idx.setAsleep(i, at, by)
 	return true
 }
 
-// Unsnooze takes back the snooze of the session created at created, running
-// pid, which didn't end it, and with it the restore it was owed, unless rule
+// Wake takes back that the session created at created, running pid, was left
+// asleep, since it runs on, and with it the restore it was owed, unless rule
 // reads that restore as unfinished for another reason. It changes nothing
-// while rule reads the snooze as under way, its kill able to land yet, and
+// while rule reads a snooze of it as under way, its kill able to land yet, and
 // reports whether it took anything back. Its callers have asked the session
 // since, which a guard holds to.
-func (idx *Index) Unsnooze(name string, created time.Time, pid int, rule Rule) bool {
+func (idx *Index) Wake(name string, created time.Time, pid int, rule Rule) bool {
 	i := idx.indexOf(name)
-	if i < 0 || !idx.sessions[i].Snoozed() || !idx.sessions[i].SameCreation(created, pid) || rule.snoozeUnderWay(name) {
+	if i < 0 || !idx.sessions[i].LeftAsleep() || !idx.sessions[i].SameCreation(created, pid) || rule.snoozeUnderWay(name) {
 		return false
 	}
-	idx.clearAsleep(i, snoozeOutlasted)
+	idx.clearAsleep(i, liveAgain)
 	if !rule.restoreUnfinished(name) {
 		idx.repay(i, liveAgain)
 	}
@@ -90,7 +95,7 @@ func (idx *Index) setAsleep(i int, at time.Time, by AsleepBy) {
 // clearAsleep forgets when the entry at i was left asleep, its session live.
 func (idx *Index) clearAsleep(i int, why string) {
 	e := &idx.sessions[i]
-	if e.Asleep == (Asleep{}) {
+	if !e.LeftAsleep() {
 		return
 	}
 	e.Asleep = Asleep{}

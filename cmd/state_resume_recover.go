@@ -22,14 +22,14 @@ type resumeRecoverConfig struct {
 
 // runResumeRecover leaves the session asleep that waits on an older build's
 // resume panel. The shell that ran the panel runs this step last and then
-// ends, and the session with it, so a session that can't be snoozed first is
+// ends, and the session with it, so a session that can't be marked first is
 // handed its login shell instead: ended unmarked, it would read as one the
 // user closed, and the saver would drop it, its transcript and its resume
-// command. The snooze ends this process with the session, once its entry is
+// command. The stop ends this process with the session, once its entry is
 // marked. Only a flag proved lowered says it was answered, its own shell now
 // ending, and leaves nothing to do.
 func runResumeRecover(cfg resumeRecoverConfig) {
-	waiting, err := snoozeWaiting(cfg.Context, cfg.Session)
+	waiting, err := stopWaiting(cfg.Context, cfg.Session)
 	switch {
 	case err != nil:
 		cfg.Logger.Warn("session not put to sleep, so it has its shell", "session", cfg.Session, "error", err)
@@ -40,9 +40,9 @@ func runResumeRecover(cfg resumeRecoverConfig) {
 	}
 }
 
-// snoozeWaiting snoozes the session when it still waits, and reports whether it
-// did. An error is a session that may be waiting and runs on.
-func snoozeWaiting(ctx context.Context, session string) (waiting bool, err error) {
+// stopWaiting puts the session to sleep when it still waits, and reports
+// whether it did. An error is a session that may be waiting and runs on.
+func stopWaiting(ctx context.Context, session string) (waiting bool, err error) {
 	dir, err := state.Dir()
 	if err != nil {
 		return false, err
@@ -54,7 +54,7 @@ func snoozeWaiting(ctx context.Context, session string) (waiting bool, err error
 	if err != nil {
 		return true, err
 	}
-	return true, snoozePanel(ctx, b, dir, session)
+	return true, stopPanel(ctx, b, dir, session)
 }
 
 // leavePanel gives the session back the screen and the terminal modes the

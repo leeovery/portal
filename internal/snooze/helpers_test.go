@@ -24,7 +24,9 @@ import (
 
 const (
 	work      = "api-x7Kd9a"
+	recorded  = "/srv/api"
 	workDir   = "/srv/api/worktree"
+	shellDir  = "/srv/notes"
 	resume    = "claude --resume 41"
 	earlier   = "$ make build\r\n"
 	last      = "$ make build\r\ndone\r\n"
@@ -40,24 +42,27 @@ const (
 	onceRead step = iota
 	asCapturing
 	onceCaptured
-	onceSaved
 	asJudgingLeft
+	asFindingWorkDir
 	asKilling
 	onceKilled
 	onceReadAgain
 )
 
 // steps are those a snooze whose kill lands reaches.
-var steps = []step{onceRead, asCapturing, onceCaptured, onceSaved, asJudgingLeft, asKilling, onceKilled}
+var steps = []step{onceRead, asCapturing, onceCaptured, asJudgingLeft, asFindingWorkDir, asKilling, onceKilled}
 
 func (s step) String() string {
 	return [...]string{
-		"once it has read the session", "as it captures", "once it has the capture", "once the capture is saved",
-		"as it judges the resume command", "as it kills", "once the kill has landed", "once it has read the session again",
+		"once it has read the session", "as it captures", "once it has the capture",
+		"as it judges the resume command", "as it finds where its work runs", "as it kills", "once the kill has landed", "once it has read the session again",
 	}[s]
 }
 
 func (s step) marked() bool { return s >= asKilling }
+
+// leftBy is what a snooze can record as having left its session asleep.
+var leftBy = []sessionindex.AsleepBy{sessionindex.AsleepBySnooze, sessionindex.AsleepByStop}
 
 // world is a live session of this boot, saved once with a label, a resume
 // command and a transcript, beside another, and what snoozes it.
@@ -84,7 +89,7 @@ func newWorld(t *testing.T) *world {
 	created := boot.Truncate(time.Second).Add(time.Hour)
 	w := &world{
 		t: t, dir: t.TempDir(), clock: created.Add(6 * time.Hour),
-		live: backend.Session{Name: work, Answered: true, Dir: "/srv/api", PID: 4242, Created: created},
+		live: backend.Session{Name: work, Answered: true, Dir: recorded, PID: 4242, Created: created},
 	}
 	other := backend.Session{Name: "web-Qm3pLz", Answered: true, Dir: "/srv/web", PID: 5151, Created: created}
 	w.fake = backendtest.New(w.live, other)
@@ -102,15 +107,19 @@ func newWorld(t *testing.T) *world {
 		t.Fatalf("saved transcript = %q, want %q before the snooze", got, earlier)
 	}
 	w.fake.SetHistory(work, []byte(last))
-	w.fake.SetWorkDir(work, workDir)
+	w.fake.SetWorkDir(work, shellDir)
 	w.cfg = snooze.Config{
-		Backend: w.points, StateDir: w.dir, Index: sessionindex.In(w.dir), Hooks: w.hooks, Via: "tui",
+		Backend: w.points, StateDir: w.dir, Index: sessionindex.In(w.dir), Hooks: w.hooks, By: sessionindex.AsleepBySnooze, Via: "tui",
 		Save: func(ctx context.Context, live backend.Session) snooze.Capture {
 			return saver.CaptureLast(ctx, w.points, w.dir, live)
 		},
 		Left: func(context.Context, string) (bool, error) {
 			w.points.reach(asJudgingLeft)
 			return false, nil
+		},
+		WorkDir: func(context.Context, string) (string, error) {
+			w.points.reach(asFindingWorkDir)
+			return workDir, nil
 		},
 		Lock: func(context.Context, string) (func(), error) { return func() {}, nil },
 		Now:  func() time.Time { return w.clock },
@@ -153,7 +162,7 @@ func (p *points) History(ctx context.Context, name string, rows int) ([]byte, er
 }
 
 func (p *points) WorkDir(ctx context.Context, name string) (string, error) {
-	p.reach(onceSaved)
+	p.reach(asFindingWorkDir)
 	return p.Fake.WorkDir(ctx, name)
 }
 
@@ -301,6 +310,10 @@ func (w *world) resumeCommand() string {
 	return held[work][hooks.EventOnResume.String()].Command
 }
 
+// asleep reports whether e records its session as left asleep by what the
+// snooze says.
+func (w *world) asleep(e sessionindex.Entry) bool { return e.LeftAsleep() && e.Asleep.By == w.cfg.By }
+
 func (w *world) running() bool { _, held := w.fake.Held(work); return held }
 
 func (w *world) flagged() bool { return state.Snoozing.Raised(w.dir, work) }
@@ -339,8 +352,8 @@ func (w *world) assertAsleep(wantTranscript string) {
 	if !held {
 		w.t.Fatal("sessions.json holds no entry of the session, want it asleep")
 	}
-	if !e.Owed || !e.Snoozed() || e.Label != "api work" {
-		w.t.Errorf("entry = %+v, want it owed a restore, snoozed, and labelled as it was", e)
+	if !e.Owed || !w.asleep(e) || e.Label != "api work" {
+		w.t.Errorf("entry = %+v, want it owed a restore, left asleep by a %s, and labelled as it was", e, w.cfg.By)
 	}
 	keeping := restore.Keeping{Rule: state.ClaimRule(w.dir, w.fake.ValidateName), Names: w.fake}
 	if kept := restore.Kept(w.t.Context(), []sessionindex.Entry{e}, nil, keeping); len(kept) != 1 {
@@ -354,12 +367,20 @@ func (w *world) assertAsleep(wantTranscript string) {
 	}
 }
 
+// assertComesBackIn holds dir as the directory the session is reopened in.
+func (w *world) assertComesBackIn(dir string) {
+	w.t.Helper()
+	if e, _ := w.entry(); e.Cwd != dir {
+		w.t.Errorf("it comes back in %s, want %s", e.Cwd, dir)
+	}
+}
+
 // assertAwake holds the session running and any other's equal: saved, with
 // nothing marking it asleep, so the user's close of it is one.
 func (w *world) assertAwake() {
 	w.t.Helper()
 	e, held := w.entry()
-	if !w.running() || !held || e.Owed || e.Snoozed() || w.flagged() {
+	if !w.running() || !held || e.Owed || e.LeftAsleep() || w.flagged() {
 		w.t.Errorf("running = %v, entry = %+v (%v), flagged = %v; want it running, unmarked and saved", w.running(), e, held, w.flagged())
 	}
 	if got := w.resumeCommand(); got != resume {

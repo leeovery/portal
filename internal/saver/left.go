@@ -8,6 +8,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
+	"github.com/leeovery/portal/internal/sessionindex"
 )
 
 // program is one a session's resume command belongs to, by the process whose
@@ -32,10 +33,12 @@ type leavers struct {
 	watch[program]
 	store *hooks.Store
 	judge hookowner.Judge
+	// entries is the index's entries by session, read as it is called.
+	entries func() map[string]sessionindex.Entry
 }
 
-func newLeavers(store *hooks.Store, judge hookowner.Judge) *leavers {
-	return &leavers{watch: newWatch[program](), store: store, judge: judge}
+func newLeavers(store *hooks.Store, judge hookowner.Judge, entries func() map[string]sessionindex.Entry) *leavers {
+	return &leavers{watch: newWatch[program](), store: store, judge: judge, entries: entries}
 }
 
 // programs is what one look finds of those the stored commands belong to.
@@ -57,6 +60,7 @@ func (v *leavers) look(l listing, held hooks.Snapshot, now func() time.Time) {
 	v.forget(held)
 	found := v.find(l, held)
 	ended := now()
+	v.leaveOutSnoozed(&found)
 	for _, p := range found.running {
 		v.shows(p, l.at)
 	}
@@ -101,6 +105,21 @@ func (v *leavers) find(l listing, held hooks.Snapshot) programs {
 		}
 	}
 	return found
+}
+
+// leaveOutSnoozed takes from found the programs a snooze ended with their
+// sessions, which went no more at once than the user had them go: counted, a
+// few snoozed as one is left would look a crash. A snooze marks its entry
+// before it ends anything, so the entries are read once the programs have been
+// found gone.
+func (v *leavers) leaveOutSnoozed(found *programs) {
+	if len(found.gone)+len(found.ended) == 0 {
+		return
+	}
+	entries := v.entries()
+	snoozed := func(p program) bool { return entries[p.session].Snoozed() }
+	maps.DeleteFunc(found.gone, func(p program, _ hooks.Registration) bool { return snoozed(p) })
+	found.ended = slices.DeleteFunc(found.ended, snoozed)
 }
 
 // went reports whether owner's program has gone: from the life its session s is

@@ -81,7 +81,7 @@ func (r Rule) ReadingHydrating(hydrating func(name string) bool) Rule {
 
 // ReadingSnoozing is the rule reading, through snoozing, whether a session's
 // snooze is under way, its snoozing flag raised: its kill may land yet, so its
-// entry's mark stands (Unsnooze).
+// entry's mark stands (Wake).
 func (r Rule) ReadingSnoozing(snoozing func(name string) bool) Rule {
 	r.snoozing = snoozing
 	return r
@@ -184,9 +184,9 @@ func (idx *Index) LookupLive(name string, created time.Time, pid int, rule Rule)
 // unless rule reads that session's restore as unfinished: then it repays
 // nothing, and an entry it takes over is owed a restore, which only the
 // session's helper repays (Hydrated). Nor does it repay an entry of the same
-// creation once snoozed: that session has ended, or is about to, whatever the
-// claimer last saw of it (Unsnooze). It reports whether it changed the
-// session's entry.
+// creation recorded as left asleep: that session has ended, or is about to,
+// whatever the claimer last saw of it (Wake). It reports whether it changed
+// the session's entry.
 func (idx *Index) Claim(name, dir string, created time.Time, pid int, rule Rule) (bool, error) {
 	if err := rule.refusal(name, created); err != nil {
 		return false, err
@@ -198,7 +198,7 @@ func (idx *Index) Claim(name, dir string, created time.Time, pid int, rule Rule)
 			return false, nil
 		}
 	case idx.sessions[i].SameCreation(created, pid):
-		repaid := !idx.sessions[i].Snoozed() && !rule.restoreUnfinished(name) && idx.repay(i, liveAgain)
+		repaid := !idx.sessions[i].LeftAsleep() && !rule.restoreUnfinished(name) && idx.repay(i, liveAgain)
 		if !idx.sessions[i].fillIn(dir, pid) {
 			return repaid, nil
 		}
@@ -256,13 +256,13 @@ func (idx *Index) Restored(read Entry, created time.Time, pid int) bool {
 
 // Hydrated records that the hydrate helper has finished restoring the session
 // created at created, running pid: the entry recording that creation is owed
-// no restore any more. It reports whether that changed the entry. One snoozed
-// meanwhile stays owed: its session is ending. A restore completes here and
-// nowhere else, so the helper's claim is its only caller, which a guard holds
-// to.
+// no restore any more. It reports whether that changed the entry. One left
+// asleep meanwhile stays owed: its session is ending. A restore completes here
+// and nowhere else, so the helper's claim is its only caller, which a guard
+// holds to.
 func (idx *Index) Hydrated(name string, created time.Time, pid int) bool {
 	i := idx.indexOf(name)
-	if i < 0 || idx.sessions[i].Snoozed() || !idx.sessions[i].SameCreation(created, pid) {
+	if i < 0 || idx.sessions[i].LeftAsleep() || !idx.sessions[i].SameCreation(created, pid) {
 		return false
 	}
 	return idx.repay(i, restoreFinished)
@@ -270,8 +270,7 @@ func (idx *Index) Hydrated(name string, created time.Time, pid int) bool {
 
 // Why an entry is owed a restore, or left asleep, or no longer.
 const (
-	snoozing          = "it is being snoozed"
-	snoozeOutlasted   = "its session outlasted its snooze"
+	puttingToSleep    = "it is being put to sleep"
 	madeAgain         = "its session was made again"
 	liveAgain         = "its session is live"
 	restoreMadeIt     = "restore made it"
