@@ -1,6 +1,7 @@
 package session
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/shellquote"
 )
 
@@ -38,8 +40,13 @@ func ShellCommand(command []string, shell string) []string {
 	return []string{shell, "-ic", strings.Join(command, " ") + "\nexec " + shellquote.Single(shell)}
 }
 
+// GitResolver asks git about a directory. Resolve is its git root, a worktree's
+// being its own, and Project the project a session made there belongs to, a
+// worktree's being the repository it was made from. A Project that fails has no
+// answer, and logs its own failure.
 type GitResolver interface {
 	Resolve(dir string) (string, error)
+	Project(ctx context.Context, dir string) (string, error)
 }
 
 // ProjectStore remembers the projects sessions are made in. Upsert returns the
@@ -61,6 +68,9 @@ type Created struct {
 	// Dir is the directory the session was made in: the git root of the one
 	// asked for.
 	Dir string
+	// Project is the directory of the project Dir is in, empty when git gave
+	// no answer.
+	Project string
 	// At is when the backend made it, and PID the process it runs, each zero
 	// when the new session did not say.
 	At  time.Time
@@ -86,35 +96,50 @@ func NewSessionCreator(git GitResolver, store ProjectStore, b Backend, gen IDGen
 	}
 }
 
-// Create makes a detached session at dir's git root, registered as a project,
-// named {project}-{nanoid} after the project's stored name, or the directory's
-// for a new project. A project the store cannot record stops no session. A
-// non-empty command runs in the session's shell.
+// Create makes a detached session at dir's git root, in the project that is in,
+// which is remembered. A non-empty command runs in the session's shell.
 func (sc *SessionCreator) Create(ctx context.Context, dir string, command []string) (Created, error) {
 	root, err := sc.git.Resolve(dir)
 	if err != nil {
 		return Created{}, fmt.Errorf("failed to resolve directory: %w", err)
 	}
-	project, _ := sc.store.Upsert(root, filepath.Base(root), "internal")
-	made, err := sc.mint(ctx, project, root, ShellCommand(command, sc.shell))
+	found, err := sc.git.Project(ctx, root)
+	if err != nil {
+		found = ""
+	}
+	made, err := sc.mint(ctx, sc.remember(root, found), root, ShellCommand(command, sc.shell))
 	if err != nil {
 		return Created{}, err
 	}
-	return Created{Name: made.Name, Dir: root, At: made.Created, PID: made.PID}, nil
+	return Created{Name: made.Name, Dir: root, Project: found, At: made.Created, PID: made.PID}, nil
 }
 
-// mint creates the session under a fresh name, drawing another nanoid for a
+// remember saves the project found, or root itself when git found none, and
+// returns the name a session made in root opens with: the project's stored
+// one, or a worktree's own folder's, which tells its sessions from those of
+// the repository it was made from. A project the store cannot record stops no
+// session.
+func (sc *SessionCreator) remember(root, found string) string {
+	saved := cmp.Or(found, root)
+	name, _ := sc.store.Upsert(saved, project.DefaultName(saved), "internal")
+	if saved != root {
+		return filepath.Base(root)
+	}
+	return name
+}
+
+// mint creates the session under a fresh name opening with opening, drawing another nanoid for a
 // name held already: one Exists reports, one that does not answer, or one
 // Create refuses, as it refuses a name held under another case.
-func (sc *SessionCreator) mint(ctx context.Context, project, dir string, argv []string) (backend.Session, error) {
+func (sc *SessionCreator) mint(ctx context.Context, opening, dir string, argv []string) (backend.Session, error) {
 	for range maxAttempts {
 		suffix, err := sc.gen()
 		if err != nil {
 			return backend.Session{}, fmt.Errorf("failed to generate session ID: %w", err)
 		}
-		name, err := SessionName(project, suffix, sc.backend.ValidateName)
+		name, err := SessionName(opening, suffix, sc.backend.ValidateName)
 		if err != nil {
-			return backend.Session{}, fmt.Errorf("failed to name a session for %q: %w", project, err)
+			return backend.Session{}, fmt.Errorf("failed to name a session for %q: %w", opening, err)
 		}
 		held, err := sc.backend.Exists(ctx, name)
 		if err != nil && !errors.Is(err, backend.ErrTimeout) {

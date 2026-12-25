@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -13,10 +14,11 @@ import (
 func TestGroupedViewDoesNotOverflowViewport(t *testing.T) {
 	const w, h = 100, 30
 
+	base := t.TempDir()
 	var sessions []Session
 	var projects []project.Project
 	for i := range 12 {
-		dir := t.TempDir()
+		dir := filepath.Join(base, fmt.Sprint("proj", i))
 		projects = append(projects, project.Project{Name: fmt.Sprintf("proj%02d", i), Path: dir})
 		sessions = append(sessions,
 			Session{Name: fmt.Sprintf("proj%02d-a", i), Dir: dir},
@@ -24,12 +26,12 @@ func TestGroupedViewDoesNotOverflowViewport(t *testing.T) {
 		)
 	}
 
-	for _, mode := range []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByTag} {
+	for _, mode := range []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByGroup} {
 		m := Model{
 			themeState:      themeState{active: testDarkTheme(t)},
 			sessions:        sessions,
-			projects:        projects,
-			projectIndex:    project.NewIndex(projects),
+			catalog:         project.Catalog{Projects: projects},
+			projectIndex:    project.NewIndex(project.Catalog{Projects: projects}),
 			sessionList:     newSessionList(nil),
 			projectList:     newProjectList(),
 			activePage:      PageSessions,
@@ -37,11 +39,8 @@ func TestGroupedViewDoesNotOverflowViewport(t *testing.T) {
 			termWidth:       w,
 			termHeight:      h,
 		}
-		if mode == prefs.ModeByTag {
-			for i := range m.projects {
-				m.projects[i].Tags = []string{"work"}
-			}
-			m.projectIndex = project.NewIndex(m.projects)
+		if mode == prefs.ModeByGroup {
+			m.setCatalog(project.Catalog{Projects: projects, Groups: []project.Group{{Name: "work", Folders: []string{base}}}})
 		}
 		m.applySessionListSize(w, h)
 		m.rebuildSessionList()

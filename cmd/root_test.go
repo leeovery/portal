@@ -279,6 +279,7 @@ func TestPersistentPreRunE_RunsAnInjectedOrchestrator(t *testing.T) {
 			{name: "current", argv: []string{"current"}},
 			{name: "completion zsh", argv: []string{"completion", "zsh"}},
 			{name: "rename", argv: []string{"rename", "api work"}},
+			{name: "group list", argv: []string{"group", "list"}},
 		}
 
 		for _, tt := range tests {

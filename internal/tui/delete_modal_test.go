@@ -71,7 +71,7 @@ func TestDeleteModal_ConsequenceLine(t *testing.T) {
 	if deleteModalContains(content, killConsequence) {
 		t.Errorf("delete consequence must NOT read as kill's, ending the session (record-only); got:\n%s", content)
 	}
-	for _, fragment := range []string{"Removes its name and tags from Portal.", "Its aliases,", "your sessions and your files stay."} {
+	for _, fragment := range []string{"Removes its name and group from Portal.", "Its aliases,", "your sessions and your files stay."} {
 		if !deleteModalContains(content, fragment) {
 			t.Errorf("consequence must say what goes and what stays, %q; got:\n%s", fragment, content)
 		}

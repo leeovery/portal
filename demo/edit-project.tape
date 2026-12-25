@@ -1,4 +1,4 @@
-# A still: a project's name, aliases and tags, open to edit. capturetool runs
+# A still: a project's name and aliases, open to edit. capturetool runs
 # the projects-edit fixture (internal/capture/fixtures.go) live; its last frame
 # is the art, as testdata/vhs/frames draws the fixture.
 #

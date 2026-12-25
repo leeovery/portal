@@ -376,7 +376,9 @@ func TestNoScenarioNamesAToolOrAnythingPersonal(t *testing.T) {
 		}
 		for _, p := range fx.projectStore.projects {
 			said = append(said, p.Name, p.Path)
-			said = append(said, p.Tags...)
+		}
+		for _, g := range fx.projectStore.groups {
+			said = append(said, g.Name)
 		}
 		for _, text := range said {
 			lower := strings.ToLower(text)

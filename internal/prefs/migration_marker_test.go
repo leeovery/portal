@@ -164,7 +164,7 @@ func TestMigrationMarker_TolerantDecode(t *testing.T) {
 }
 
 func TestMigrationMarker_WrongTypeDoesNotZeroTheRecord(t *testing.T) {
-	const content = `{"session_list_mode":"by-tag","appearance":"sepia","theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night","theme_migrated":"yes"}`
+	const content = `{"session_list_mode":"by-group","appearance":"sepia","theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night","theme_migrated":"yes"}`
 
 	wantKeys := ThemeKeys{Theme: "nord", Light: "tokyo-night-day", Dark: "tokyo-night"}
 
@@ -175,8 +175,8 @@ func TestMigrationMarker_WrongTypeDoesNotZeroTheRecord(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected Load error: %v", err)
 		}
-		if mode != ModeByTag {
-			t.Errorf("mode = %v, want ModeByTag — the record was zeroed by the marker", mode)
+		if mode != ModeByGroup {
+			t.Errorf("mode = %v, want ModeByGroup — the record was zeroed by the marker", mode)
 		}
 
 		keys, err := store.LoadThemeKeys()
@@ -196,8 +196,8 @@ func TestMigrationMarker_WrongTypeDoesNotZeroTheRecord(t *testing.T) {
 		if !existed {
 			t.Errorf("readFileStrict reports the file absent, want present")
 		}
-		if f.SessionListMode != modeByTagString {
-			t.Errorf("strict record session_list_mode = %q, want %q", f.SessionListMode, modeByTagString)
+		if f.SessionListMode != modeByGroupString {
+			t.Errorf("strict record session_list_mode = %q, want %q", f.SessionListMode, modeByGroupString)
 		}
 	})
 
@@ -254,7 +254,7 @@ func TestMigrationMarker_NotTouchedByThemeSavers(t *testing.T) {
 	t.Run("clearing the theme keys by hand does not clear the marker", func(t *testing.T) {
 		path := seedPrefsFile(t, `{"session_list_mode":"flat","appearance":"dark","theme_migrated":true}`)
 
-		if err := NewStore(path).Save(ModeByTag); err != nil {
+		if err := NewStore(path).Save(ModeByGroup); err != nil {
 			t.Fatalf("unexpected Save error: %v", err)
 		}
 
@@ -288,7 +288,7 @@ func TestLoadThemeState_ReturnsRawAppearanceUnparsed(t *testing.T) {
 
 			t.Run(name, func(t *testing.T) {
 				content, err := json.Marshal(map[string]any{
-					"session_list_mode": "by-tag",
+					"session_list_mode": "by-group",
 					"appearance":        r.raw,
 					"theme_migrated":    migrated,
 				})
@@ -320,7 +320,7 @@ func TestLoadThemeState_TolerantDecode(t *testing.T) {
 		{name: "an empty file", content: ""},
 		{name: "corrupt unparseable JSON", content: "{invalid json!!!"},
 		{name: "an empty object", content: `{}`},
-		{name: "valid JSON carrying neither key", content: `{"session_list_mode":"by-tag","theme":"nord"}`},
+		{name: "valid JSON carrying neither key", content: `{"session_list_mode":"by-group","theme":"nord"}`},
 		{name: "the keys present but empty", content: `{"appearance":"","theme_migrated":false}`},
 		{name: "a top-level array", content: `[1,2]`},
 		{name: "a top-level string", content: `"x"`},

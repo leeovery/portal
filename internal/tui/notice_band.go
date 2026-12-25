@@ -34,7 +34,7 @@ const commandBandText = "Pick a project to run"
 // announces: the keypress was taken, and the mint follows the bootstrap.
 const stagedMintBandText = "Finishing startup — your pick will run when it's done"
 
-const byTagSignpostText = "No tags yet — add tags in a project's editor: press x for projects, then e to edit"
+const noGroupsSignpostText = "No groups yet — link a folder to one: portal group link <group> <folder>"
 
 func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
 	switch r {
@@ -201,8 +201,8 @@ func (m Model) activeNoticeBand() (role noticeBandRole, message string, ok bool)
 	}
 	// unsupportedBannerActive is the same predicate applySectionHeader's
 	// claimant reads, so the suppression and the swap cannot drift.
-	if m.byTagSignpost && !m.multiSelectMode && !m.unsupportedBannerActive() {
-		return bandInfo, byTagSignpostText, true
+	if m.noGroupsSignpost && !m.multiSelectMode && !m.unsupportedBannerActive() {
+		return bandInfo, noGroupsSignpostText, true
 	}
 	// ok=false, so the returned role is a never-rendered placeholder.
 	return bandWarning, "", false

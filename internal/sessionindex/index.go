@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/leeovery/portal/internal/printable"
 )
 
 // ErrLabelUnprintable refuses a label that is not valid UTF-8 or holds a
@@ -47,7 +47,7 @@ func (idx *Index) Lookup(name string) (Entry, bool) {
 // character once trimmed is refused with ErrLabelUnprintable.
 func labelFor(name, label string) (string, error) {
 	label = strings.TrimSpace(label)
-	if !printable(label) {
+	if !printable.Text(label) {
 		return "", ErrLabelUnprintable
 	}
 	if label == name {
@@ -91,21 +91,10 @@ func (idx *Index) SetLabel(name, label string) error {
 // that only a hand-edited file can hold, unprintable or blank, which SetLabel
 // would refuse or clear.
 func (e Entry) ShownLabel() string {
-	if !printable(e.Label) || strings.TrimSpace(e.Label) == "" {
+	if !printable.Text(e.Label) || strings.TrimSpace(e.Label) == "" {
 		return ""
 	}
 	return e.Label
-}
-
-func printable(label string) bool {
-	return utf8.ValidString(label) && !strings.ContainsFunc(label, unprintable)
-}
-
-// unprintable reports whether r is a character a label may not hold: a
-// control, formatting or line or paragraph separator character. The
-// zero-width joiner is format-class but builds joined emoji, so it passes.
-func unprintable(r rune) bool {
-	return r != '\u200d' && (unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp))
 }
 
 // SetScrollback names the file, relative to the state directory, holding the

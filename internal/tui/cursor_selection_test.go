@@ -43,7 +43,7 @@ func TestCursorLandsOnlyOnSessionInstances(t *testing.T) {
 			{Name: "alpha-1", Dir: dirA},
 			{Name: "bravo-1", Dir: dirB},
 		}
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		m := newCursorTestModel(t, items)
 
@@ -71,7 +71,7 @@ func TestCursorLandsOnlyOnSessionInstances(t *testing.T) {
 			{Name: "alpha-1", Dir: dirA},
 			{Name: "bravo-1", Dir: dirB},
 		}
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 		m := newCursorTestModel(t, items)
 
 		updated, _ := m.Update(keyDown)
@@ -97,7 +97,7 @@ func TestCursorLandsOnlyOnSessionInstances(t *testing.T) {
 			{Name: "alpha-1", Dir: dirA},
 			{Name: "bravo-1", Dir: dirB},
 		}
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 		m := newCursorTestModel(t, items)
 
 		updated, _ := m.Update(keyDown)
@@ -126,7 +126,7 @@ func TestCursorLandsOnlyOnSessionInstances(t *testing.T) {
 			{Name: "alpha-2", Dir: dirA},
 			{Name: "bravo-1", Dir: dirB},
 		}
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 		rows := sessionRows(items)
 
 		m := newCursorTestModel(t, items)
@@ -162,47 +162,11 @@ func TestCursorLandsOnlyOnSessionInstances(t *testing.T) {
 		}
 	})
 
-	t.Run("it resolves two By-Tag instances of one session to the same underlying session", func(t *testing.T) {
-		dir := t.TempDir()
-		projects := []project.Project{
-			{Path: dir, Name: "Portal", Tags: []string{"work", "infra"}},
-		}
-		sessions := []Session{{Name: "portal-abc", Dir: dir}}
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-		rows := sessionRows(items)
-		if len(rows) != 2 {
-			t.Fatalf("expected 2 instances (one per tag), got %d", len(rows))
-		}
-
-		if rows[0].GroupKey == rows[1].GroupKey {
-			t.Fatalf("expected distinct tags on the two instances, got %q and %q", rows[0].GroupKey, rows[1].GroupKey)
-		}
-
-		m := newCursorTestModel(t, items)
-
-		var resolved []string
-		for idx, it := range items {
-			if _, ok := it.(SessionItem); !ok {
-				continue
-			}
-			m.sessionList.Select(idx)
-			si, ok := m.selectedSessionItem()
-			if !ok {
-				t.Fatalf("selectedSessionItem ok=false at index %d", idx)
-			}
-			resolved = append(resolved, si.Session.Name)
-		}
-
-		if len(resolved) != 2 || resolved[0] != "portal-abc" || resolved[1] != "portal-abc" {
-			t.Errorf("By-Tag instances resolved to %v, want both portal-abc", resolved)
-		}
-	})
-
 	t.Run("selectedSessionItem returns false when the cursor is parked on a header", func(t *testing.T) {
 		dir := t.TempDir()
 		projects := []project.Project{{Path: dir, Name: "Portal"}}
 		sessions := []Session{{Name: "portal-abc", Dir: dir}}
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		m := newCursorTestModel(t, items)
 		m.sessionList.Select(0)

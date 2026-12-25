@@ -46,7 +46,7 @@ func TestSearchFormLanding_TermlessForm(t *testing.T) {
 		mode  prefs.SessionListMode
 	}{
 		{"By Project", prefs.ModeByProject},
-		{"By Tag", prefs.ModeByTag},
+		{"By Group", prefs.ModeByGroup},
 	} {
 		t.Run("it keeps every session visible in "+mode.label, func(t *testing.T) {
 			grouped, projects := groupedSessions(t)
@@ -140,7 +140,7 @@ func groupedSessions(t *testing.T) ([]Session, []project.Project) {
 		{Name: "other", Dir: dirB},
 		{Name: "myapp-bravo", Dir: dirB},
 	}, []project.Project{
-		{Path: dirA, Name: "Alpha", Tags: []string{"work"}},
-		{Path: dirB, Name: "Bravo", Tags: []string{"play"}},
+		{Path: dirA, Name: "Alpha", Group: "work"},
+		{Path: dirB, Name: "Bravo", Group: "play"},
 	}
 }

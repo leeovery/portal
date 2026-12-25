@@ -15,7 +15,7 @@ func TestLoad(t *testing.T) {
 		dir := t.TempDir()
 		store := project.NewStore(filepath.Join(dir, "nonexistent", "projects.json"))
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -36,7 +36,7 @@ func TestLoad(t *testing.T) {
 		}
 
 		store := project.NewStore(filePath)
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -58,214 +58,17 @@ func TestLoad(t *testing.T) {
 	})
 }
 
-func TestTagsField(t *testing.T) {
-	t.Run("decodes a legacy record with no tags field to an empty Tags slice", func(t *testing.T) {
-		dir := t.TempDir()
-		filePath := filepath.Join(dir, "projects.json")
-
-		content := `{"projects":[{"path":"/a","name":"legacy","last_used":"2026-01-22T10:30:00Z"}]}`
-		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
-			t.Fatalf("failed to write test file: %v", err)
-		}
-
-		store := project.NewStore(filePath)
-		projects, err := store.Load()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if len(projects) != 1 {
-			t.Fatalf("got %d projects, want 1", len(projects))
-		}
-		if projects[0].Tags != nil {
-			t.Errorf("Tags = %#v, want nil", projects[0].Tags)
-		}
-		if len(projects[0].Tags) != 0 {
-			t.Errorf("len(Tags) = %d, want 0", len(projects[0].Tags))
-		}
-	})
-
-	t.Run("decodes an explicit null tags value to an empty Tags slice", func(t *testing.T) {
-		dir := t.TempDir()
-		filePath := filepath.Join(dir, "projects.json")
-
-		content := `{"projects":[{"path":"/a","name":"n","last_used":"2026-01-22T10:30:00Z","tags":null}]}`
-		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
-			t.Fatalf("failed to write test file: %v", err)
-		}
-
-		store := project.NewStore(filePath)
-		projects, err := store.Load()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if len(projects) != 1 {
-			t.Fatalf("got %d projects, want 1", len(projects))
-		}
-		if len(projects[0].Tags) != 0 {
-			t.Errorf("len(Tags) = %d, want 0", len(projects[0].Tags))
-		}
-	})
-
-	t.Run("decodes an explicit [] tags value to an empty Tags slice", func(t *testing.T) {
-		dir := t.TempDir()
-		filePath := filepath.Join(dir, "projects.json")
-
-		content := `{"projects":[{"path":"/a","name":"n","last_used":"2026-01-22T10:30:00Z","tags":[]}]}`
-		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
-			t.Fatalf("failed to write test file: %v", err)
-		}
-
-		store := project.NewStore(filePath)
-		projects, err := store.Load()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-		if len(projects) != 1 {
-			t.Fatalf("got %d projects, want 1", len(projects))
-		}
-		if len(projects[0].Tags) != 0 {
-			t.Errorf("len(Tags) = %d, want 0", len(projects[0].Tags))
-		}
-	})
-
-	t.Run("round-trips a record with multiple tags unchanged", func(t *testing.T) {
-		dir := t.TempDir()
-		filePath := filepath.Join(dir, "projects.json")
-		store := project.NewStore(filePath)
-
-		projects := []project.Project{
-			{
-				Path:     "/Users/leo/Code/myapp",
-				Name:     "myapp",
-				LastUsed: time.Date(2026, 1, 22, 10, 30, 0, 0, time.UTC),
-				Tags:     []string{"work", "personal"},
-			},
-		}
-
-		if err := store.Save(projects); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		loaded, err := store.Load()
-		if err != nil {
-			t.Fatalf("failed to load: %v", err)
-		}
-		if len(loaded) != 1 {
-			t.Fatalf("got %d projects, want 1", len(loaded))
-		}
-
-		want := []string{"work", "personal"}
-		if len(loaded[0].Tags) != len(want) {
-			t.Fatalf("Tags = %#v, want %#v", loaded[0].Tags, want)
-		}
-		for i, tag := range want {
-			if loaded[0].Tags[i] != tag {
-				t.Errorf("Tags[%d] = %q, want %q", i, loaded[0].Tags[i], tag)
-			}
-		}
-	})
-
-	t.Run("preserves Tags when Upsert bumps an existing project's last_used", func(t *testing.T) {
-		dir := t.TempDir()
-		filePath := filepath.Join(dir, "projects.json")
-		store := project.NewStore(filePath)
-
-		seeded := []project.Project{
-			{
-				Path:     "/Users/leo/Code/myapp",
-				Name:     "myapp",
-				LastUsed: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-				Tags:     []string{"work", "personal"},
-			},
-		}
-		if err := store.Save(seeded); err != nil {
-			t.Fatalf("failed to seed: %v", err)
-		}
-
-		if _, err := store.Upsert("/Users/leo/Code/myapp", "myapp", "internal"); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		projects, err := store.Load()
-		if err != nil {
-			t.Fatalf("failed to load: %v", err)
-		}
-		if len(projects) != 1 {
-			t.Fatalf("got %d projects, want 1", len(projects))
-		}
-		if projects[0].LastUsed.Equal(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)) {
-			t.Errorf("LastUsed should have been bumped, got %v", projects[0].LastUsed)
-		}
-
-		want := []string{"work", "personal"}
-		if len(projects[0].Tags) != len(want) {
-			t.Fatalf("Tags = %#v, want %#v", projects[0].Tags, want)
-		}
-		for i, tag := range want {
-			if projects[0].Tags[i] != tag {
-				t.Errorf("Tags[%d] = %q, want %q", i, projects[0].Tags[i], tag)
-			}
-		}
-	})
-}
-
-func TestSave(t *testing.T) {
-	t.Run("creates config directory on save", func(t *testing.T) {
-		dir := t.TempDir()
-		nested := filepath.Join(dir, "portal", "sub")
-		filePath := filepath.Join(nested, "projects.json")
-		store := project.NewStore(filePath)
-
-		projects := []project.Project{
-			{
-				Path:     "/Users/leo/Code/myapp",
-				Name:     "myapp",
-				LastUsed: time.Date(2026, 1, 22, 10, 30, 0, 0, time.UTC),
-			},
-		}
-
-		if err := store.Save(projects); err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		info, err := os.Stat(nested)
-		if err != nil {
-			t.Fatalf("directory not created: %v", err)
-		}
-		if !info.IsDir() {
-			t.Errorf("expected directory, got file")
-		}
-
-		loaded, err := store.Load()
-		if err != nil {
-			t.Fatalf("failed to load saved file: %v", err)
-		}
-		if len(loaded) != 1 {
-			t.Fatalf("got %d projects, want 1", len(loaded))
-		}
-		if loaded[0].Path != "/Users/leo/Code/myapp" {
-			t.Errorf("Path = %q, want %q", loaded[0].Path, "/Users/leo/Code/myapp")
-		}
-		if loaded[0].Name != "myapp" {
-			t.Errorf("Name = %q, want %q", loaded[0].Name, "myapp")
-		}
-		if !loaded[0].LastUsed.Equal(time.Date(2026, 1, 22, 10, 30, 0, 0, time.UTC)) {
-			t.Errorf("LastUsed = %v, want %v", loaded[0].LastUsed, time.Date(2026, 1, 22, 10, 30, 0, 0, time.UTC))
-		}
-	})
-}
-
 func TestUpsert(t *testing.T) {
-	t.Run("adds new project to empty store", func(t *testing.T) {
+	t.Run("adds new project to empty store, making its directory", func(t *testing.T) {
 		dir := t.TempDir()
-		filePath := filepath.Join(dir, "projects.json")
+		filePath := filepath.Join(dir, "portal", "sub", "projects.json")
 		store := project.NewStore(filePath)
 
 		if _, err := store.Upsert("/Users/leo/Code/myapp", "myapp", "internal"); err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -294,7 +97,7 @@ func TestUpsert(t *testing.T) {
 			t.Fatalf("unexpected error on first upsert: %v", err)
 		}
 
-		firstLoad, err := store.Load()
+		firstLoad, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -310,7 +113,7 @@ func TestUpsert(t *testing.T) {
 			t.Errorf("Upsert returned %q, want the stored name %q", name, "My App")
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -339,7 +142,7 @@ func TestUpsert(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -350,7 +153,7 @@ func TestUpsert(t *testing.T) {
 	})
 }
 
-func TestList(t *testing.T) {
+func TestLoadOrder(t *testing.T) {
 	t.Run("returns projects sorted by last_used descending", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "projects.json")
@@ -365,7 +168,7 @@ func TestList(t *testing.T) {
 		}
 
 		store := project.NewStore(filePath)
-		projects, err := store.List()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
@@ -379,20 +182,6 @@ func TestList(t *testing.T) {
 			if projects[i].Name != want {
 				t.Errorf("projects[%d].Name = %q, want %q", i, projects[i].Name, want)
 			}
-		}
-	})
-
-	t.Run("returns empty list when file missing", func(t *testing.T) {
-		dir := t.TempDir()
-		store := project.NewStore(filepath.Join(dir, "nonexistent", "projects.json"))
-
-		projects, err := store.List()
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		if len(projects) != 0 {
-			t.Errorf("got %d projects, want 0", len(projects))
 		}
 	})
 }
@@ -416,7 +205,7 @@ func TestRemove(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -445,7 +234,7 @@ func TestRemove(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -473,7 +262,7 @@ func TestRename(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -505,7 +294,7 @@ func TestRename(t *testing.T) {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -663,7 +452,7 @@ func TestCleanStale(t *testing.T) {
 			t.Errorf("removed[0].Path = %q, want %q", removed[0].Path, staleDir)
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -701,7 +490,7 @@ func TestCleanStale(t *testing.T) {
 			t.Errorf("len(removed) = %d, want 0", len(removed))
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -750,7 +539,7 @@ func TestCleanStale(t *testing.T) {
 			t.Errorf("len(removed) = %d, want 0", len(removed))
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}
@@ -807,7 +596,7 @@ func TestCleanStale(t *testing.T) {
 			t.Fatalf("len(removed) = %d, want 2", len(removed))
 		}
 
-		projects, err := store.Load()
+		projects, err := loadProjects(store)
 		if err != nil {
 			t.Fatalf("failed to load: %v", err)
 		}

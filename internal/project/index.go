@@ -1,40 +1,78 @@
 package project
 
-// Index maps a directory's canonical key to the Project stored there,
-// canonicalising each stored path once instead of paying an EvalSymlinks syscall
-// per project per lookup. It is a derived cache: rebuild it whenever the project
-// set changes. Construct via NewIndex or NewIndexBy; the zero value matches
-// nothing and keys by CanonicalDirKey.
+import "path/filepath"
+
+// Index answers, for a directory, the project stored there and the group it is
+// in, canonicalising each path the catalog holds once instead of paying a read
+// of the disk per project per lookup. It is a derived cache: rebuild it
+// whenever the catalog changes. Construct via NewIndex or NewIndexBy; the zero
+// value matches nothing and keys by CanonicalDirKey.
 type Index struct {
 	byKey map[string]Project
-	key   func(string) string
+	// own is the group set on the project at a key, and linked the group a
+	// folder at a key is linked to.
+	own, linked map[string]string
+	key         func(string) string
 }
 
-// NewIndex builds an Index keyed by CanonicalDirKey. An empty slice yields a
-// usable Index whose Match always reports not-found. Two projects reducing to
-// the same canonical key collide last-write-wins.
-func NewIndex(projects []Project) Index {
-	return NewIndexBy(projects, CanonicalDirKey)
+// NewIndex builds an Index keyed by CanonicalDirKey.
+func NewIndex(c Catalog) Index {
+	return NewIndexBy(c, CanonicalDirKey)
 }
 
 // NewIndexBy builds an Index whose stored paths and looked-up directories are
-// both reduced by key, so the two sides always agree. A nil key is
-// CanonicalDirKey.
-func NewIndexBy(projects []Project, key func(string) string) Index {
-	idx := Index{byKey: make(map[string]Project, len(projects)), key: key}
-	for _, p := range projects {
-		idx.byKey[idx.keyOf(p.Path)] = p
+// all reduced by key, so the two sides always agree. A nil key is
+// CanonicalDirKey. Two projects reducing to the same key collide
+// last-write-wins, and the first group either has stands for both.
+func NewIndexBy(c Catalog, key func(string) string) Index {
+	idx := Index{byKey: make(map[string]Project, len(c.Projects)), own: map[string]string{}, linked: map[string]string{}, key: key}
+	for _, p := range c.Projects {
+		k := idx.keyOf(p.Path)
+		idx.byKey[k] = p
+		keepFirst(idx.own, k, p.Group)
+	}
+	for _, g := range c.Groups {
+		for _, folder := range g.Folders {
+			keepFirst(idx.linked, idx.keyOf(folder), g.Name)
+		}
 	}
 	return idx
 }
 
+func keepFirst(groups map[string]string, key, group string) {
+	if _, held := groups[key]; !held && group != "" {
+		groups[key] = group
+	}
+}
+
 // Match finds the Project whose directory matches dirPath, returning
 // dirPath's key whether or not one matched — so a caller needing the canonical
-// key reuses it rather than paying a second EvalSymlinks.
+// key reuses it rather than paying a second resolve.
 func (idx Index) Match(dirPath string) (Project, string, bool) {
 	key := idx.keyOf(dirPath)
 	p, ok := idx.byKey[key]
 	return p, key, ok
+}
+
+// Group is the one rule of which group a project is in, for the project at
+// dirPath, stored or not: the group set on the project itself, else that of
+// the nearest linked folder at or above it, else none, which is empty.
+func (idx Index) Group(dirPath string) string {
+	if dirPath == "" {
+		return ""
+	}
+	key := idx.keyOf(dirPath)
+	if own, ok := idx.own[key]; ok {
+		return own
+	}
+	for folder := key; ; folder = filepath.Dir(folder) {
+		if group, ok := idx.linked[folder]; ok {
+			return group
+		}
+		if folder == filepath.Dir(folder) {
+			return ""
+		}
+	}
 }
 
 func (idx Index) keyOf(dirPath string) string {

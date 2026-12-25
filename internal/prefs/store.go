@@ -20,14 +20,17 @@ type SessionListMode int
 const (
 	ModeFlat SessionListMode = iota
 	ModeByProject
-	ModeByTag
+	ModeByGroup
 )
 
 // Strings rather than ints keep prefs.json human-readable.
 const (
 	modeFlatString      = "flat"
 	modeByProjectString = "by-project"
-	modeByTagString     = "by-tag"
+	modeByGroupString   = "by-group"
+	// modeByTagString is what a prefs.json from before groups took tags' place
+	// calls by-group.
+	modeByTagString = "by-tag"
 )
 
 // String returns the canonical on-disk string; an out-of-range mode maps to the
@@ -36,8 +39,8 @@ func (m SessionListMode) String() string {
 	switch m {
 	case ModeByProject:
 		return modeByProjectString
-	case ModeByTag:
-		return modeByTagString
+	case ModeByGroup:
+		return modeByGroupString
 	default:
 		return modeFlatString
 	}
@@ -47,8 +50,8 @@ func parseMode(s string) SessionListMode {
 	switch s {
 	case modeByProjectString:
 		return ModeByProject
-	case modeByTagString:
-		return ModeByTag
+	case modeByGroupString, modeByTagString:
+		return ModeByGroup
 	default:
 		return ModeFlat
 	}

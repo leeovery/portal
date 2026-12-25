@@ -85,13 +85,13 @@ func TestSearchFormLanding(t *testing.T) {
 		mode  prefs.SessionListMode
 	}{
 		{"By Project", prefs.ModeByProject},
-		{"By Tag", prefs.ModeByTag},
+		{"By Group", prefs.ModeByGroup},
 	} {
 		t.Run("it puts the cursor on a session row rather than a group header in "+mode.label, func(t *testing.T) {
 			dirA, dirB := t.TempDir(), t.TempDir()
 			projects := []project.Project{
-				{Path: dirA, Name: "Alpha", Tags: []string{"work"}},
-				{Path: dirB, Name: "Bravo", Tags: []string{"play"}},
+				{Path: dirA, Name: "Alpha", Group: "work"},
+				{Path: dirB, Name: "Bravo", Group: "play"},
 			}
 			grouped := []Session{
 				{Name: "myapp-alpha", Dir: dirA},

@@ -36,9 +36,13 @@ Path aliases, `key=value`, one per line. `xctl alias` writes it, changing only t
 
 ### `projects.json`
 
-Remembered project directories, with their names and tags. Projects are added automatically when you create new sessions, and those whose directory is gone are pruned hourly by the daemon, as the picker opens, and by `xctl doctor --fix`. Edit a project in the picker; see [Managing tags](picker.md#managing-tags).
+Remembered project directories, with their names, and your [groups](picker.md#groups): each one's name and linked folders, and the projects it is set on. Projects are added automatically when you create new sessions, and those whose directory is gone are pruned hourly by the daemon, as the picker opens, and by `xctl doctor --fix`. A prune leaves groups and their folders alone. [Edit a project](picker.md#editing-a-project) in the picker, and change groups with [`xctl group`](commands.md#xctl-group).
 
 A new session in a remembered project is named from the project's name, and never changes it. Portal won't write to a `projects.json` it can't make sense of, whether the JSON is broken or a field isn't what it expects: sessions still open, the Projects page says so, [`xctl doctor`](troubleshooting.md#stale-projects) says why, and nothing is remembered until you mend it.
+
+Portal creates an empty `projects.json.lock` beside it on the first change, which it locks to keep concurrent writers from overwriting each other, and never removes.
+
+A `projects.json` from before groups, whose projects carry tags, reads the same as it will once rewritten: each tag a group, a project's first tag its group. The first change to the file rewrites it so. A Portal from before groups can't make sense of the rewritten file, so it leaves it alone.
 
 ### `hooks.json`
 
@@ -54,7 +58,7 @@ UI preferences:
 
 | Key | What it holds |
 |---|---|
-| `session_list_mode` | the last-used session-list [grouping mode](picker.md#grouping-and-tags) |
+| `session_list_mode` | the last-used session-list [grouping mode](picker.md#groups) |
 | `theme`, or `theme_light` / `theme_dark` | a pinned theme, or the light/dark pair; see [Theme](#theme) |
 | `resume_mode` | `eager` or `lazy`: the install-wide default a resume hook that names no mode of its own inherits; see [Lazy or eager](resume.md#lazy-or-eager) |
 | `keys` | the attach keys; see [Rebinding the attach keys](#rebinding-the-attach-keys) |
@@ -74,7 +78,7 @@ Saved sessions and scrollback for automatic restoration on reboot. It holds:
 
 | Entry | What it is |
 |---|---|
-| `sessions.json` | the session index: each session's label, directories and creation |
+| `sessions.json` | the session index: each session's label, directories, project and creation |
 | `scrollback/*.bin` | each session's saved scrollback, a file per creation |
 | `scrollback/*.screen` | the last screen of a full-screen program a session was running, for its [preview](picker.md#scrollback-preview), a file per creation |
 | `daemon.pid`, `daemon.version` | liveness markers |

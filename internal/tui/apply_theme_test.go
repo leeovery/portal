@@ -17,7 +17,7 @@ func newSwapProbeModel(t *testing.T, before theme.Theme, mode prefs.SessionListM
 	t.Helper()
 	const w, h = 120, 40
 
-	projects := []project.Project{{Path: runner.gitRoot, Name: "Portal", Tags: []string{"work"}}}
+	projects := []project.Project{{Path: runner.gitRoot, Name: "Portal", Group: "work"}}
 	sessions := make([]Session, 0, swapProbeSessions)
 	for i := range swapProbeSessions {
 		sessions = append(sessions, Session{Name: nameN(i), Cwd: runner.gitRoot})
@@ -59,7 +59,7 @@ func swapProbeGroupingModes() []swapProbeMode {
 	return []swapProbeMode{
 		{"flat", prefs.ModeFlat, false},
 		{"by-project", prefs.ModeByProject, true},
-		{"by-tag", prefs.ModeByTag, true},
+		{"by-group", prefs.ModeByGroup, true},
 	}
 }
 
@@ -123,8 +123,8 @@ func (c countingStores) reset() {
 }
 
 func (c countingStores) exercise() {
-	_, _ = c.projectStore.List()
-	_ = c.projectEditor.AddTag("/x", "y")
+	_, _ = c.projectStore.Load()
+	_ = c.projectEditor.Rename("/x", "y", "cli")
 	_, _ = c.aliasEditor.Load()
 	_ = c.modePersister.Save(prefs.ModeFlat)
 	_ = c.themePersister.CommitTheme("nord")
@@ -134,9 +134,9 @@ func (c countingStores) exercise() {
 
 type countingProjectStore struct{ calls int }
 
-func (c *countingProjectStore) List() ([]project.Project, error) {
+func (c *countingProjectStore) Load() (project.Catalog, error) {
 	c.calls++
-	return nil, nil
+	return project.Catalog{}, nil
 }
 
 func (c *countingProjectStore) CleanStale() ([]project.Project, error) {
@@ -151,10 +151,7 @@ func (c *countingProjectStore) Remove(string, string) error {
 
 type countingProjectEditor struct{ calls int }
 
-func (c *countingProjectEditor) Rename(string, string, string) error     { c.calls++; return nil }
-func (c *countingProjectEditor) AddTag(string, string) error             { c.calls++; return nil }
-func (c *countingProjectEditor) RemoveTag(string, string) error          { c.calls++; return nil }
-func (c *countingProjectEditor) ReplaceTag(string, string, string) error { c.calls++; return nil }
+func (c *countingProjectEditor) Rename(string, string, string) error { c.calls++; return nil }
 
 type countingAliasEditor struct{ calls int }
 

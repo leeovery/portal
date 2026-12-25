@@ -187,7 +187,7 @@ func TestTapOpensTheSessionUnderIt(t *testing.T) {
 		sessions := []Session{{Name: "orion-1", Dir: dirA}, {Name: "vega-1", Dir: dirB}}
 		m := pointerSessionsModel(t, pointerTermH, sessions)
 		m.sessionListMode = prefs.ModeByProject
-		m.sessionList.SetItems(buildByProject(sessions, project.NewIndex(projects), nil))
+		m.sessionList.SetItems(buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil))
 		m.ensureSessionRowSelected()
 
 		headed, cmd := tapAt(t, m, screenRowOf(t, m, "Vega"))
@@ -332,7 +332,7 @@ func TestSwipeMovesTheHighlightWithTheFinger(t *testing.T) {
 		projects := []project.Project{{Path: dirA, Name: "Orion"}, {Path: dirB, Name: "Vega"}}
 		sessions := []Session{{Name: "orion-1", Dir: dirA}, {Name: "vega-1", Dir: dirB}}
 		m := pointerSessionsModel(t, pointerTermH, sessions)
-		m.sessionList.SetItems(buildByProject(sessions, project.NewIndex(projects), nil))
+		m.sessionList.SetItems(buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil))
 		m.ensureSessionRowSelected()
 
 		m, _ = pointerUpdate(t, m, fingerDown)

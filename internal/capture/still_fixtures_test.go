@@ -66,7 +66,7 @@ func TestProjectsEditFixture_DrawsTheSeededProjectsChips(t *testing.T) {
 	assertLineHolds(t, frame, "Edit Project", "relay-v1-api")
 	assertLineHolds(t, frame, "│ relay-v1-api", "│")
 	assertLineHolds(t, frame, "│ rapi │", "│ v1 │", "+ add")
-	assertLineHolds(t, frame, "│ Loom │", "│ api │", "+ add")
+	assertLineHolds(t, frame, "ALIASES")
 }
 
 func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {

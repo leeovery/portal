@@ -148,7 +148,7 @@ func TestConstruction_ConstantWinsOverStaleSlots(t *testing.T) {
 // fixing the theme file would no longer restore the theme, the name having
 // already been overwritten.
 func TestConstruction_UnloadableNominationFallsBackWithoutWriting(t *testing.T) {
-	const content = `{"session_list_mode":"by-tag","theme":"no-such-theme"}`
+	const content = `{"session_list_mode":"by-group","theme":"no-such-theme"}`
 	setPrefsFile(t, content)
 	sink := logtest.Install(t)
 

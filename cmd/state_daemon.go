@@ -64,6 +64,9 @@ type daemonDeps struct {
 	Projects *project.Store
 	// Hooks is the store the idle sweep prunes; nil prunes nothing.
 	Hooks *hooks.Store
+	// RecordProjects records the project of each saved session that has none,
+	// until ctx is done; nil records none.
+	RecordProjects func(ctx context.Context)
 	// Ticks drives the loop, each tick carrying the time it fired.
 	Ticks <-chan time.Time
 	// PollEvery is how far apart, on the tick, the saver's polls are.
@@ -156,6 +159,11 @@ func defaultDaemonRun(ctx context.Context, deps *daemonDeps) error {
 func (d *daemonDeps) runLoop(ctx context.Context, loop func(context.Context, *daemonDeps) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// Beside the loop, which asking git about each session would hold up. The
+	// daemon's end may cut it short: each record is one atomic write.
+	if d.RecordProjects != nil {
+		go d.RecordProjects(ctx)
+	}
 	done := make(chan error, 1)
 	go func() { done <- loop(ctx, d) }()
 
@@ -371,13 +379,16 @@ func newDaemonDeps(dir string, b backend.Backend, ticks <-chan time.Time, signal
 		daemonLogger.Warn("load project store failed; stale-project prune disabled", "error", err)
 	}
 	return &daemonDeps{
-		Dir:           dir,
-		Version:       Version(),
-		Backend:       b,
-		Saver:         saver.New(saver.Config{Backend: b, StateDir: dir, Hooks: hookStore, Now: time.Now}),
-		Projects:      projectStore,
-		Hooks:         hookStore,
-		Ticks:         ticks,
+		Dir:      dir,
+		Version:  Version(),
+		Backend:  b,
+		Saver:    saver.New(saver.Config{Backend: b, StateDir: dir, Hooks: hookStore, Now: time.Now}),
+		Projects: projectStore,
+		Hooks:    hookStore,
+		Ticks:    ticks,
+		RecordProjects: func(ctx context.Context) {
+			projectRecorder(ctx, dir).RecordAll(ctx)
+		},
 		PollEvery:     state.SandboxDuration(saver.PollEveryEnv, saver.PollEvery),
 		Signals:       signals,
 		ShutdownBound: shutdownBound,

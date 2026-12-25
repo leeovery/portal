@@ -15,6 +15,9 @@ import (
 // trailingComma is a projects.json one keystroke from valid.
 const trailingComma = `{"projects":[{"path":"/code/portal","name":"Portal","last_used":"2026-01-22T10:30:00Z","tags":["work"]},]}`
 
+// fromANewerPortal is a projects.json whose version this Portal doesn't know.
+const fromANewerPortal = `{"version":3,"projects":{"/code/portal":{"name":"Portal"}},"clients":["Harbour"]}`
+
 func stageProjects(t *testing.T, content string) (*project.Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "projects.json")
@@ -33,11 +36,14 @@ func TestMutationsRefuseAFileThatDoesNotParse(t *testing.T) {
 		{"Upsert", "set", func(s *project.Store) error { _, err := s.Upsert("/code/new", "new", "internal"); return err }},
 		{"Rename", "modify", func(s *project.Store) error { return s.Rename("/code/portal", "Other", "cli") }},
 		{"Remove", "rm", func(s *project.Store) error { return s.Remove("/code/portal", "cli") }},
-		{"AddTag", "modify", func(s *project.Store) error { return s.AddTag("/code/portal", "home") }},
-		{"RemoveTag", "modify", func(s *project.Store) error { return s.RemoveTag("/code/portal", "work") }},
-		{"ReplaceTag", "modify", func(s *project.Store) error { return s.ReplaceTag("/code/portal", "work", "play") }},
+		{"LinkFolder", "link", func(s *project.Store) error { _, err := s.LinkFolder("harbour", "/code", "cli"); return err }},
+		{"UnlinkFolder", "unlink", func(s *project.Store) error { _, err := s.UnlinkFolder("/code", "cli"); return err }},
+		{"SetGroup", "set-group", func(s *project.Store) error { _, err := s.SetGroup("/code/portal", "harbour", "cli"); return err }},
+		{"ClearGroup", "clear-group", func(s *project.Store) error { _, err := s.ClearGroup("/code/portal", "cli"); return err }},
+		{"RenameGroup", "rename-group", func(s *project.Store) error { _, err := s.RenameGroup("work", "harbour", "cli"); return err }},
+		{"DeleteGroup", "rm-group", func(s *project.Store) error { _, err := s.DeleteGroup("work", "cli"); return err }},
 	}
-	for _, content := range []string{trailingComma, "", `["not", "an", "object"]`} {
+	for _, content := range []string{trailingComma, "", `["not", "an", "object"]`, fromANewerPortal, `{"version":2,"projects":[]}`} {
 		for _, tc := range cases {
 			t.Run(tc.name+" over "+content, func(t *testing.T) {
 				store, path := stageProjects(t, content)
@@ -74,8 +80,8 @@ func TestCleanStaleRefusesAFileThatDoesNotParse(t *testing.T) {
 
 func TestReadsReportAFileThatDoesNotParse(t *testing.T) {
 	store, _ := stageProjects(t, trailingComma)
-	if _, err := store.List(); !errors.Is(err, project.ErrMalformed) {
-		t.Errorf("List err = %v, want ErrMalformed", err)
+	if _, err := store.Load(); !errors.Is(err, project.ErrMalformed) {
+		t.Errorf("Load err = %v, want ErrMalformed", err)
 	}
 	if _, err := store.StaleEntries(); !errors.Is(err, project.ErrMalformed) {
 		t.Errorf("StaleEntries err = %v, want ErrMalformed", err)
@@ -108,13 +114,19 @@ func TestUpsertNamesTheProject(t *testing.T) {
 
 	t.Run("a write that fails still says the stored name", func(t *testing.T) {
 		store, path := stageProjects(t, stored)
-		dir := filepath.Dir(path)
-		if err := os.Chmod(dir, 0o500); err != nil {
-			t.Fatalf("chmod: %v", err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		closeDir(t, path)
 		if name, err := store.Upsert("/code/portal", "portal", "internal"); name != "Portal" || !errors.Is(err, fs.ErrPermission) {
 			t.Errorf("Upsert = %q, %v, want Portal and a permission error", name, err)
+		}
+	})
+
+	t.Run("a lock it can't take still says the stored name", func(t *testing.T) {
+		store, path := stageProjects(t, stored)
+		if err := os.Mkdir(path+".lock", 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if name, err := store.Upsert("/code/portal", "portal", "internal"); name != "Portal" || err == nil {
+			t.Errorf("Upsert = %q, %v, want Portal and an error", name, err)
 		}
 	})
 }

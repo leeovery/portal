@@ -24,9 +24,9 @@ func TestSessionListTitleForMode(t *testing.T) {
 			want: "Sessions — by project",
 		},
 		{
-			name: "By Tag outside a session",
-			mode: prefs.ModeByTag,
-			want: "Sessions — by tag",
+			name: "By Group outside a session",
+			mode: prefs.ModeByGroup,
+			want: "Sessions — by group",
 		},
 		{
 			name:           "Flat inside a session preserves current decoration",
@@ -35,10 +35,10 @@ func TestSessionListTitleForMode(t *testing.T) {
 			want:           "Sessions (current: foo)",
 		},
 		{
-			name:           "By Tag inside a session composes mode suffix and current decoration",
-			mode:           prefs.ModeByTag,
+			name:           "By Group inside a session composes mode suffix and current decoration",
+			mode:           prefs.ModeByGroup,
 			currentSession: "foo",
-			want:           "Sessions — by tag (current: foo)",
+			want:           "Sessions — by group (current: foo)",
 		},
 	}
 	for _, c := range cases {
@@ -69,11 +69,11 @@ func TestSessionListTitleModeAware(t *testing.T) {
 		}
 	})
 
-	t.Run("shows by tag title for By Tag mode", func(t *testing.T) {
-		m := newRebuildTestModel(t, prefs.ModeByTag, nil, nil)
+	t.Run("shows by group title for By Group mode", func(t *testing.T) {
+		m := newRebuildTestModel(t, prefs.ModeByGroup, nil, nil)
 		m.rebuildSessionList()
-		if got := m.SessionListTitle(); got != "Sessions — by tag" {
-			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions — by tag")
+		if got := m.SessionListTitle(); got != "Sessions — by group" {
+			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions — by group")
 		}
 	})
 
@@ -91,26 +91,26 @@ func TestSessionListTitleModeAware(t *testing.T) {
 	})
 
 	t.Run("updates the title on a SessionsMsg refresh", func(t *testing.T) {
-		m := newRebuildTestModel(t, prefs.ModeByTag, nil, nil)
+		m := newRebuildTestModel(t, prefs.ModeByGroup, nil, nil)
 		m.rebuildSessionList()
 
 		updated, _ := m.Update(SessionsMsg{Sessions: []Session{{Name: "alpha"}}})
-		if got := updated.(Model).SessionListTitle(); got != "Sessions — by tag" {
-			t.Errorf("post-refresh SessionListTitle() = %q, want %q", got, "Sessions — by tag")
+		if got := updated.(Model).SessionListTitle(); got != "Sessions — by group" {
+			t.Errorf("post-refresh SessionListTitle() = %q, want %q", got, "Sessions — by group")
 		}
 	})
 
 	t.Run("preserves the current-session decoration alongside the mode suffix inside a session", func(t *testing.T) {
-		m := newRebuildTestModel(t, prefs.ModeByTag, nil, nil)
+		m := newRebuildTestModel(t, prefs.ModeByGroup, nil, nil)
 		m.currentSession = "foo"
 		m.rebuildSessionList()
-		if got := m.SessionListTitle(); got != "Sessions — by tag (current: foo)" {
-			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions — by tag (current: foo)")
+		if got := m.SessionListTitle(); got != "Sessions — by group (current: foo)" {
+			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions — by group (current: foo)")
 		}
 
 		updated, _ := m.Update(SessionsMsg{Sessions: []Session{{Name: "alpha"}}})
-		if got := updated.(Model).SessionListTitle(); got != "Sessions — by tag (current: foo)" {
-			t.Errorf("post-refresh SessionListTitle() = %q, want %q", got, "Sessions — by tag (current: foo)")
+		if got := updated.(Model).SessionListTitle(); got != "Sessions — by group (current: foo)" {
+			t.Errorf("post-refresh SessionListTitle() = %q, want %q", got, "Sessions — by group (current: foo)")
 		}
 	})
 }

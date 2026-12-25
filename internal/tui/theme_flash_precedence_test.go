@@ -587,7 +587,7 @@ func TestThemeFlash_NonThemeFlashUnchanged(t *testing.T) {
 
 	t.Run("it still outranks the persistent bands beneath it", func(t *testing.T) {
 		sessions := noticeBandModel("alpha-row")
-		sessions.byTagSignpost = true
+		sessions.noGroupsSignpost = true
 		sessions.setFlash(ordinary)
 		if role, message, ok := sessions.activeNoticeBand(); !ok || role != bandWarning || message != ordinary {
 			t.Errorf("Sessions arbiter = (role %v, message %q, ok %v), want the ordinary flash over the signpost", role, message, ok)

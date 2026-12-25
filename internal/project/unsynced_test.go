@@ -21,7 +21,7 @@ func TestMutationLandsThoughTheDirectorySyncFails(t *testing.T) {
 		t.Fatalf("Upsert = %v, want the landed write to succeed", err)
 	}
 
-	projects, err := store.Load()
+	projects, err := loadProjects(store)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,14 +20,14 @@ demo/record.sh portal-cold loading    # the tapes named
 | Tape | Scenario or fixture | Size | Art |
 |---|---|---|---|
 | `portal-cold` | `portal-cold` | 120 × 40 | `art/portal-cold.webp`, `.mp4`: the README's lead: the first launch after a reboot, the loading page restoring twelve sessions, the picker landing on them, and a restored session's scrollback previewed |
-| `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list flat, by project and by tag, the filter, the preview, and Projects |
+| `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list flat, by project and by group, the filter, the preview, and Projects |
 | `themes` | `themes` | 120 × 40 | `art/themes.webp`, `.mp4`: the theme panel, previewing each built-in over the sessions, from tokyo-night and back |
 | `loading` | `portal-cold` | 120 × 40 | `art/loading.webp`, a still: the loading page, 8 of 12 sessions restored |
-| `sessions-by-tag` | fixture `sessions-by-tag` | 120 × 40 | `art/sessions-by-tag.webp`, a still: the sessions grouped by tag |
+| `sessions-by-group` | fixture `sessions-by-group` | 120 × 40 | `art/sessions-by-group.webp`, a still: the sessions by group |
 | `preview` | fixture `preview-screen` | 120 × 40 | `art/preview.webp`, a still: a session's scrollback, previewed |
 | `help-modal` | fixture `sessions-help` | 120 × 40 | `art/help-modal.webp`, a still: the keys, over the sessions |
 | `projects` | fixture `projects` | 120 × 40 | `art/projects.webp`, a still: the Projects page |
-| `edit-project` | fixture `projects-edit` | 120 × 40 | `art/edit-project.webp`, a still: a project's name, aliases and tags, open to edit |
+| `edit-project` | fixture `projects-edit` | 120 × 40 | `art/edit-project.webp`, a still: a project's name and aliases, open to edit |
 | `filtering` | fixture `sessions-filtering` | 120 × 40 | `art/filtering.webp`, a still: the sessions narrowed as a filter is typed |
 | `kill-confirm` | fixture `sessions-kill-confirm` | 120 × 40 | `art/kill-confirm.webp`, a still: a kill, asked to confirm |
 | `theme-panel` | fixture `theme-panel-open` | 120 × 40 | `art/theme-panel.webp`, a still: the theme panel over the sessions, its cursor on tokyo-night |
@@ -48,8 +48,8 @@ moment the restore lands:
   sessions are restored one every 0.15s from 0.9, 8 of 12 at 1.95 as the loading frame draws it; the
   restore is done at 2.7 and the latch written at 2.8; and the bootstrap completes at 2.9. The
   lister lists no session before then and all twelve after, so the picker lands on them.
-- **`portal-tour`**, the by-tag page's eight sessions, their projects tagged work, client and
-  personal, opened flat, so `s` steps through every view.
+- **`portal-tour`**, the by-group page's eight sessions, their projects in the groups work, client
+  and personal, opened flat, so `s` steps through every view.
 - **`themes`**, the tour's world, with a theme source whose rows keep each built-in's own palette,
   so the panel previews each one as its cursor reaches it.
 

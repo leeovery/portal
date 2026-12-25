@@ -35,14 +35,14 @@ func TestBuildTUIModel_InjectsInitialMode(t *testing.T) {
 		}
 	})
 
-	t.Run("By Tag initial mode paints the by-tag title on the first frame", func(t *testing.T) {
+	t.Run("By Group initial mode paints the by-group title on the first frame", func(t *testing.T) {
 		deps := testPickerDeps()
-		deps.InitialMode = prefs.ModeByTag
+		deps.InitialMode = prefs.ModeByGroup
 
 		m := buildTUIModel(deps, pickerLanding{}, nil)
 
-		if got := m.SessionListTitle(); got != "Sessions — by tag" {
-			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions — by tag")
+		if got := m.SessionListTitle(); got != "Sessions — by group" {
+			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions — by group")
 		}
 	})
 
@@ -127,11 +127,11 @@ func TestOpenTUI_InitialModeFromPrefs(t *testing.T) {
 		}
 	})
 
-	t.Run("opens in By Tag after By Tag was persisted", func(t *testing.T) {
-		setPrefsFile(t, `{"session_list_mode":"by-tag"}`)
+	t.Run("opens in By Group after By Group was persisted", func(t *testing.T) {
+		setPrefsFile(t, `{"session_list_mode":"by-group"}`)
 
-		if got := loadInitialModeForTest(t); got != prefs.ModeByTag {
-			t.Errorf("initial mode = %v, want ModeByTag", got)
+		if got := loadInitialModeForTest(t); got != prefs.ModeByGroup {
+			t.Errorf("initial mode = %v, want ModeByGroup", got)
 		}
 	})
 

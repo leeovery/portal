@@ -76,11 +76,21 @@ func TestLoad(t *testing.T) {
 }
 
 func TestRoundTrip(t *testing.T) {
-	t.Run("round-trips by-tag through Save and Load", func(t *testing.T) {
+	t.Run("reads by-tag, as an older Portal wrote it, as by-group", func(t *testing.T) {
+		filePath := filepath.Join(t.TempDir(), "prefs.json")
+		if err := os.WriteFile(filePath, []byte(`{"session_list_mode":"by-tag"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if mode, err := prefs.NewStore(filePath).Load(); err != nil || mode != prefs.ModeByGroup {
+			t.Errorf("Load = %v, %v, want ModeByGroup", mode, err)
+		}
+	})
+
+	t.Run("round-trips by-group through Save and Load", func(t *testing.T) {
 		dir := t.TempDir()
 		store := prefs.NewStore(filepath.Join(dir, "prefs.json"))
 
-		if err := store.Save(prefs.ModeByTag); err != nil {
+		if err := store.Save(prefs.ModeByGroup); err != nil {
 			t.Fatalf("unexpected save error: %v", err)
 		}
 
@@ -88,8 +98,8 @@ func TestRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected load error: %v", err)
 		}
-		if mode != prefs.ModeByTag {
-			t.Errorf("mode = %v, want ModeByTag", mode)
+		if mode != prefs.ModeByGroup {
+			t.Errorf("mode = %v, want ModeByGroup", mode)
 		}
 	})
 
@@ -118,7 +128,7 @@ func TestSaveWritesAtomically(t *testing.T) {
 		filePath := filepath.Join(dir, "sub", "prefs.json")
 		store := prefs.NewStore(filePath)
 
-		if err := store.Save(prefs.ModeByTag); err != nil {
+		if err := store.Save(prefs.ModeByGroup); err != nil {
 			t.Fatalf("unexpected save error: %v", err)
 		}
 
@@ -128,8 +138,8 @@ func TestSaveWritesAtomically(t *testing.T) {
 		}
 
 		got := string(data)
-		if !strings.Contains(got, `"session_list_mode": "by-tag"`) {
-			t.Errorf("file content = %q, want it to contain session_list_mode by-tag", got)
+		if !strings.Contains(got, `"session_list_mode": "by-group"`) {
+			t.Errorf("file content = %q, want it to contain session_list_mode by-group", got)
 		}
 
 		entries, err := os.ReadDir(filepath.Dir(filePath))
@@ -151,7 +161,7 @@ func TestModeString(t *testing.T) {
 	}{
 		{prefs.ModeFlat, "flat"},
 		{prefs.ModeByProject, "by-project"},
-		{prefs.ModeByTag, "by-tag"},
+		{prefs.ModeByGroup, "by-group"},
 	}
 	for _, c := range cases {
 		if got := c.mode.String(); got != c.want {

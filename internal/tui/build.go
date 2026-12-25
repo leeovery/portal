@@ -36,7 +36,7 @@ type Deps struct {
 	// PreviewRefresh is how long an open preview shows a body before it reads
 	// its session again, so it shows the session live; zero reads it once.
 	PreviewRefresh time.Duration
-	// DirRunner resolves the git root of a session's cwd, which grouping falls
+	// DirRunner finds the project of a session's cwd, which grouping falls
 	// back to for a session with no recorded directory.
 	DirRunner resolver.CommandRunner
 	// DirKey reduces a directory to the key sessions are matched to projects

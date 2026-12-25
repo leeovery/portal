@@ -723,8 +723,8 @@ type mockProjectStore struct {
 	removeErr    error
 }
 
-func (m *mockProjectStore) List() ([]project.Project, error) {
-	return m.projects, m.listErr
+func (m *mockProjectStore) Load() (project.Catalog, error) {
+	return project.Catalog{Projects: m.projects}, m.listErr
 }
 
 func (m *mockProjectStore) CleanStale() ([]project.Project, error) {
@@ -3906,18 +3906,6 @@ type mockProjectEditor struct {
 	renamedName string
 	renamedVia  string
 	err         error
-
-	addedTags    []tagCall
-	removedTags  []tagCall
-	replacedTags []tagReplaceCall
-	tagErr       error
-}
-
-type tagReplaceCall struct{ path, rawOld, rawNew string }
-
-type tagCall struct {
-	path   string
-	rawTag string
 }
 
 func (m *mockProjectEditor) Rename(path, newName, via string) error {
@@ -3925,21 +3913,6 @@ func (m *mockProjectEditor) Rename(path, newName, via string) error {
 	m.renamedName = newName
 	m.renamedVia = via
 	return m.err
-}
-
-func (m *mockProjectEditor) AddTag(path, rawTag string) error {
-	m.addedTags = append(m.addedTags, tagCall{path: path, rawTag: rawTag})
-	return m.tagErr
-}
-
-func (m *mockProjectEditor) RemoveTag(path, rawTag string) error {
-	m.removedTags = append(m.removedTags, tagCall{path: path, rawTag: rawTag})
-	return m.tagErr
-}
-
-func (m *mockProjectEditor) ReplaceTag(path, rawOld, rawNew string) error {
-	m.replacedTags = append(m.replacedTags, tagReplaceCall{path: path, rawOld: rawOld, rawNew: rawNew})
-	return m.tagErr
 }
 
 type mockAliasEditor struct {
@@ -4071,9 +4044,8 @@ func TestEditProject(t *testing.T) {
 		}
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 		if !editFieldFocused(t, model.View().Content, "NAME") {
-			t.Errorf("after three Tabs focus should wrap to Name, got:\n%s", model.View().Content)
+			t.Errorf("after two Tabs focus should wrap to Name, got:\n%s", model.View().Content)
 		}
 	})
 
@@ -4324,152 +4296,6 @@ func TestEditProject(t *testing.T) {
 		view := model.View().Content
 		if strings.Contains(view, "NAME") {
 			t.Errorf("edit modal should not open on empty list, got:\n%s", view)
-		}
-	})
-}
-
-func openTagsAddSlot(model tea.Model) tea.Model {
-	model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	return model
-}
-
-func addTagLive(model tea.Model, tag string) tea.Model {
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	for _, r := range tag {
-		model, _ = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
-	}
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	return model
-}
-
-func TestEditProjectTagPersistence(t *testing.T) {
-	t.Run("persists an added tag via AddTag on commit", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model = openTagsAddSlot(model)
-		model = addTagLive(model, "work")
-
-		if len(editor.addedTags) != 1 {
-			t.Fatalf("expected 1 AddTag call, got %d: %+v", len(editor.addedTags), editor.addedTags)
-		}
-		if editor.addedTags[0].path != "/code/portal" {
-			t.Errorf("expected AddTag path /code/portal, got %q", editor.addedTags[0].path)
-		}
-		if editor.addedTags[0].rawTag != "work" {
-			t.Errorf("expected AddTag tag 'work', got %q", editor.addedTags[0].rawTag)
-		}
-		if len(editor.removedTags) != 0 {
-			t.Errorf("expected no RemoveTag calls, got %+v", editor.removedTags)
-		}
-		if !strings.Contains(model.View().Content, "work") {
-			t.Errorf("committed tag 'work' should be visible in the modal")
-		}
-	})
-
-	t.Run("persists a removed tag via RemoveTag on x", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal", Tags: []string{"work"}},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model = openTagsAddSlot(model)
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		if len(editor.removedTags) != 1 {
-			t.Fatalf("expected 1 RemoveTag call, got %d: %+v", len(editor.removedTags), editor.removedTags)
-		}
-		if editor.removedTags[0].path != "/code/portal" {
-			t.Errorf("expected RemoveTag path /code/portal, got %q", editor.removedTags[0].path)
-		}
-		if editor.removedTags[0].rawTag != "work" {
-			t.Errorf("expected RemoveTag tag 'work', got %q", editor.removedTags[0].rawTag)
-		}
-		if len(editor.addedTags) != 0 {
-			t.Errorf("expected no AddTag calls, got %+v", editor.addedTags)
-		}
-		if !strings.Contains(model.View().Content, "NAME") {
-			t.Errorf("modal should stay open after an immediate tag removal")
-		}
-	})
-
-	t.Run("Esc in navigate after a live tag edit refreshes projects", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model = openTagsAddSlot(model)
-		model = addTagLive(model, "work")
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-		if cmd == nil {
-			t.Fatal("Esc after a live tag add should refresh projects, got nil")
-		}
-		if _, ok := cmd().(tui.ProjectsLoadedMsg); !ok {
-			t.Errorf("expected ProjectsLoadedMsg from the refresh cmd")
-		}
-	})
-
-	t.Run("a duplicate tag commit is a silent no-op", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal", Tags: []string{"work"}},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model = openTagsAddSlot(model)
-		model = addTagLive(model, "work")
-
-		if len(editor.addedTags) != 0 {
-			t.Errorf("duplicate tag must not AddTag, got %+v", editor.addedTags)
-		}
-		if strings.Count(model.View().Content, "work") != 1 {
-			t.Errorf("duplicate commit should leave exactly one 'work' chip, got:\n%s", model.View().Content)
-		}
-	})
-
-	t.Run("passes the raw tag to the store (NormaliseTag in the store)", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model = openTagsAddSlot(model)
-		model = addTagLive(model, "work")
-
-		if len(editor.addedTags) != 1 {
-			t.Fatalf("expected 1 AddTag call, got %+v", editor.addedTags)
-		}
-		if editor.addedTags[0].rawTag != "work" {
-			t.Errorf("expected raw tag 'work' passed verbatim, got %q", editor.addedTags[0].rawTag)
-		}
-		if !strings.Contains(model.View().Content, "work") {
-			t.Errorf("committed tag should be visible in the modal")
 		}
 	})
 }

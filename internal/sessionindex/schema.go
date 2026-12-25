@@ -67,7 +67,8 @@ func (idx *Index) Entries() []Entry { return slices.Clone(idx.sessions) }
 func (idx *Index) Len() int { return len(idx.sessions) }
 
 // Entry is one session. Label is empty while the session shows its name. Dir
-// is where Portal minted the session; Cwd is where the saver last saw it. A
+// is where Portal minted the session, and Project the project that is in (see
+// RecordProject); Cwd is where the saver last saw it. A
 // creation is CreatedAt, with PID, the process the session runs, zero where
 // none was recorded. ScrollbackFile holds the session's saved scrollback, and
 // ScreenFile the last screen saved of a full-screen program it was running,
@@ -82,6 +83,7 @@ type Entry struct {
 	Name           string    `json:"name"`
 	Label          string    `json:"label,omitempty"`
 	Dir            string    `json:"dir,omitempty"`
+	Project        string    `json:"project,omitempty"`
 	Cwd            string    `json:"cwd,omitempty"`
 	CreatedAt      time.Time `json:"created_at,omitzero"`
 	PID            int       `json:"pid,omitempty"`

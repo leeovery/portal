@@ -10,16 +10,16 @@ import (
 )
 
 func TestCanonicalDirKey(t *testing.T) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatalf("UserHomeDir() error = %v", err)
-	}
-
 	t.Run("it expands a leading tilde to the home directory", func(t *testing.T) {
-		// The home dir may itself be a symlink, so resolve it too.
-		want, err := filepath.EvalSymlinks(filepath.Join(home, "code", "portal"))
+		home := t.TempDir()
+		t.Setenv("HOME", home)
+		dir := filepath.Join(home, "code", "portal")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		want, err := filepath.EvalSymlinks(dir)
 		if err != nil {
-			want = filepath.Clean(filepath.Join(home, "code", "portal"))
+			t.Fatal(err)
 		}
 
 		got := CanonicalDirKey("~/code/portal")

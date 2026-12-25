@@ -38,8 +38,8 @@ func sessionListTitleForMode(mode prefs.SessionListMode, currentSession string, 
 	switch mode {
 	case prefs.ModeByProject:
 		base = "Sessions — by project"
-	case prefs.ModeByTag:
-		base = "Sessions — by tag"
+	case prefs.ModeByGroup:
+		base = "Sessions — by group"
 	default:
 		base = "Sessions"
 	}
@@ -147,15 +147,15 @@ func (m *Model) applySessions(sessions []Session) tea.Cmd {
 func (m *Model) rebuildSessionList() {
 	filtered := m.filteredSessions()
 
-	// By Tag with no tags degrades to flat plus a signpost, not a silent flatten.
-	m.byTagSignpost = m.sessionListMode == prefs.ModeByTag && !anyTagsExist(m.projects)
+	// By Group with no groups degrades to flat plus a signpost, not a silent flatten.
+	m.noGroupsSignpost = m.sessionListMode == prefs.ModeByGroup && !anyGroupsExist(m.catalog)
 
 	var items []list.Item
 	switch {
 	case m.sessionListMode == prefs.ModeByProject:
 		items = buildByProject(filtered, m.projectIndex, m.resolveDerivedDirs(filtered))
-	case m.sessionListMode == prefs.ModeByTag && !m.byTagSignpost:
-		items = buildByTag(filtered, m.projectIndex, m.resolveDerivedDirs(filtered))
+	case m.sessionListMode == prefs.ModeByGroup && !m.noGroupsSignpost:
+		items = buildByGroup(filtered, m.projectIndex, m.resolveDerivedDirs(filtered))
 	default:
 		items = buildFlat(filtered)
 	}
@@ -378,7 +378,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// The cycle is unconditional — it fires regardless of session or tag count.
+// The cycle is unconditional — it fires regardless of session or group count.
 // Persistence is best-effort: a write failure must not abort the toggle.
 func (m Model) handleSwitchViewKey() (tea.Model, tea.Cmd) {
 	m.sessionListMode = nextSessionListMode(m.sessionListMode)
@@ -539,8 +539,8 @@ func (m Model) applySectionHeader(listView string) string {
 	))
 }
 
-// Excludes group headers, so the count tracks the current-session exclusion, an
-// applied filter, and By-Tag's per-tag row repeats alike.
+// Excludes group headers, so the count tracks the current-session exclusion and
+// an applied filter alike.
 func (m Model) visibleSessionRowCount() int {
 	count := 0
 	for _, it := range m.sessionList.VisibleItems() {

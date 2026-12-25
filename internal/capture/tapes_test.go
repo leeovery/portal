@@ -84,8 +84,8 @@ var held = map[string]holding{
 		checkpoints: []checkpoint{
 			{at: 1, shows: shows{says: []string{"Sessions 8", "▌ atelier-web-m4TzpD"}, not: []string{"— by"}}},
 			{at: 2.5, shows: shows{says: []string{"Sessions 8 — by project", "orchard-pipeline ··· 2"}}},
-			// By tag, its keys faded, as the by-tag fixture draws it.
-			{at: 5.25, shows: shows{frame: "sessions-by-tag"}},
+			// By group, its keys faded, as the by-group fixture draws it.
+			{at: 5.25, shows: shows{frame: "sessions-by-group"}},
 			{at: 6.5, shows: shows{says: []string{"Sessions 8", "▌ atelier-web-m4TzpD"}, not: []string{"— by"}}},
 			{at: 8.4, shows: shows{says: []string{"/ sync", "lumen-sync-engine"}, not: []string{"kiln-aws-migration"}}},
 			{at: 10, shows: shows{says: []string{"Sessions 8", "▌ atelier-web-m4TzpD"}, not: []string{"/ sync"}}},
@@ -108,15 +108,15 @@ var held = map[string]holding{
 		},
 		ends: shows{says: []string{"Sessions 8"}, not: []string{"Themes"}, theme: "tokyo-night"},
 	},
-	"loading":         {plays: scenarioIn("portal-cold"), ends: shows{frame: "loading-screen"}},
-	"sessions-by-tag": {plays: fixtureIn("sessions-by-tag")},
-	"preview":         {plays: fixtureIn("preview-screen")},
-	"help-modal":      {plays: fixtureIn("sessions-help")},
-	"projects":        {plays: fixtureIn("projects")},
-	"edit-project":    {plays: fixtureIn("projects-edit")},
-	"filtering":       {plays: fixtureIn("sessions-filtering")},
-	"kill-confirm":    {plays: fixtureIn("sessions-kill-confirm")},
-	"theme-panel":     {plays: fixtureIn("theme-panel-open")},
+	"loading":           {plays: scenarioIn("portal-cold"), ends: shows{frame: "loading-screen"}},
+	"sessions-by-group": {plays: fixtureIn("sessions-by-group")},
+	"preview":           {plays: fixtureIn("preview-screen")},
+	"help-modal":        {plays: fixtureIn("sessions-help")},
+	"projects":          {plays: fixtureIn("projects")},
+	"edit-project":      {plays: fixtureIn("projects-edit")},
+	"filtering":         {plays: fixtureIn("sessions-filtering")},
+	"kill-confirm":      {plays: fixtureIn("sessions-kill-confirm")},
+	"theme-panel":       {plays: fixtureIn("theme-panel-open")},
 }
 
 // heldTape is the named tape and what it's held to.

@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/internal/prefs"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/spawntest"
 )
@@ -59,16 +57,6 @@ func spawnedSession(t *testing.T, argv []string) string {
 	}
 	t.Fatalf("argv has no '--session <name>' pair: %#v", argv)
 	return ""
-}
-
-func countName(names []string, name string) int {
-	n := 0
-	for _, s := range names {
-		if s == name {
-			n++
-		}
-	}
-	return n
 }
 
 func sessionsFromNames(names []string) []Session {
@@ -154,76 +142,6 @@ func TestBurstDispatch_OpensExternalInListOrder(t *testing.T) {
 	m = updated.(Model)
 	if m.BurstPending() {
 		t.Error("burst must clear pending once the terminal spawnCompleteMsg lands")
-	}
-}
-
-func TestBurstDispatch_MultiTagDedup(t *testing.T) {
-	dir := t.TempDir()
-	dir2 := t.TempDir()
-	projects := []project.Project{
-		{Path: dir, Name: "Portal", Tags: []string{"infra", "work"}},
-		{Path: dir2, Name: "Other", Tags: []string{"work"}},
-	}
-	sessions := []Session{
-		{Name: "portal-abc", Dir: dir},
-		{Name: "other-xyz", Dir: dir2},
-	}
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
-	m.rebuildSessionList()
-
-	ack := &spawntest.FakeAckChannel{}
-	adapter := &spawntest.FakeAdapter{Ack: ack}
-	wireBurstSeams(&m, adapter, spawn.ResolutionNative, allPresent, ack)
-	m = resolveDetection(t, m, ghosttyIdentity())
-
-	portalRows := 0
-	for _, it := range m.sessionList.Items() {
-		if si, ok := it.(SessionItem); ok && si.Session.Name == "portal-abc" {
-			portalRows++
-		}
-	}
-	if portalRows != 2 {
-		t.Fatalf("precondition: portal-abc must span 2 By-Tag rows, got %d", portalRows)
-	}
-
-	m = enterMultiSelectEmpty(t, m)
-	rows := sessionRowIndices(m.sessionList.Items())
-	for _, idx := range rows {
-		if si, _ := m.sessionList.Items()[idx].(SessionItem); si.Session.Name == "portal-abc" {
-			m = markRow(t, m, idx)
-			break
-		}
-	}
-	for _, idx := range rows {
-		if si, _ := m.sessionList.Items()[idx].(SessionItem); si.Session.Name == "other-xyz" {
-			m = markRow(t, m, idx)
-			break
-		}
-	}
-	if m.SelectedSessionCount() != 2 {
-		t.Fatalf("precondition: exactly 2 sessions marked (keyed by name), got %d", m.SelectedSessionCount())
-	}
-
-	m, cmd := pressEnter(t, m)
-
-	if m.BurstTotal() != 2 {
-		t.Errorf("BurstTotal() = %d, want 2 (a multi-tag session de-dupes to one)", m.BurstTotal())
-	}
-	openOrder := append(slices.Clone(m.BurstExternal()), m.BurstTrigger())
-	if got := countName(openOrder, "portal-abc"); got != 1 {
-		t.Errorf("portal-abc appears %d times in the open order, want 1 (de-duped at its first list position)", got)
-	}
-	if got := countName(openOrder, "other-xyz"); got != 1 {
-		t.Errorf("other-xyz appears %d times in the open order, want 1", got)
-	}
-
-	m = drainBatchToModel(t, m, cmd)
-
-	if len(adapter.Calls) != 1 {
-		t.Fatalf("OpenWindow called %d times, want 1 (2 marked → 1 external, net-N)", len(adapter.Calls))
-	}
-	if got := spawnedSession(t, adapter.Calls[0]); got == m.BurstTrigger() {
-		t.Errorf("the opened external window %q must NOT be the self-attach trigger %q", got, m.BurstTrigger())
 	}
 }
 

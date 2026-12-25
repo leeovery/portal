@@ -546,7 +546,7 @@ func panelModel(t *testing.T, deps tui.Deps) tea.Model {
 	if err != nil {
 		t.Fatalf("the fixture's lister failed: %v", err)
 	}
-	projects, err := deps.ProjectStore.List()
+	catalog, err := deps.ProjectStore.Load()
 	if err != nil {
 		t.Fatalf("the fixture's project store failed: %v", err)
 	}
@@ -554,7 +554,7 @@ func panelModel(t *testing.T, deps tui.Deps) tea.Model {
 	var model tea.Model = tui.Build(deps)
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: projects})
+	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups})
 	model, _ = model.Update(keyRune('t'))
 	return model
 }

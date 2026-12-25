@@ -24,7 +24,7 @@ func TestIndexMatch(t *testing.T) {
 	}
 
 	t.Run("it resolves a session dir to the same project as a canonical-key scan", func(t *testing.T) {
-		idx := NewIndex(projects)
+		idx := NewIndex(Catalog{Projects: projects})
 
 		dir := projDir + string(os.PathSeparator)
 
@@ -57,7 +57,7 @@ func TestIndexMatch(t *testing.T) {
 	})
 
 	t.Run("it resolves a symlinked session dir to the project at its real target", func(t *testing.T) {
-		idx := NewIndex(projects)
+		idx := NewIndex(Catalog{Projects: projects})
 
 		link := filepath.Join(base, "link")
 		if err := os.Symlink(projDir, link); err != nil {
@@ -77,14 +77,14 @@ func TestIndexMatch(t *testing.T) {
 	})
 
 	t.Run("it returns not-found when the dir matches no project", func(t *testing.T) {
-		idx := NewIndex(projects)
+		idx := NewIndex(Catalog{Projects: projects})
 
 		nope := filepath.Join(base, "nope")
 		got, gotKey, ok := idx.Match(nope)
 		if ok {
 			t.Errorf("Index.Match(unknown) ok = true, want false")
 		}
-		if got.Path != "" || got.Name != "" || !got.LastUsed.IsZero() || got.Tags != nil {
+		if got.Path != "" || got.Name != "" || !got.LastUsed.IsZero() || got.Group != "" {
 			t.Errorf("Index.Match(unknown) project = %+v, want zero value", got)
 		}
 		if want := CanonicalDirKey(nope); gotKey != want {
@@ -93,7 +93,7 @@ func TestIndexMatch(t *testing.T) {
 	})
 
 	t.Run("it returns not-found for an empty dir", func(t *testing.T) {
-		idx := NewIndex(projects)
+		idx := NewIndex(Catalog{Projects: projects})
 
 		if _, _, ok := idx.Match(""); ok {
 			t.Errorf("Index.Match(\"\") ok = true, want false")
@@ -113,7 +113,7 @@ func TestNewIndexCollisionLastWins(t *testing.T) {
 		{Path: projDir + string(os.PathSeparator), Name: "Last"},
 	}
 
-	idx := NewIndex(projects)
+	idx := NewIndex(Catalog{Projects: projects})
 
 	got, _, ok := idx.Match(projDir)
 	if !ok {
@@ -125,19 +125,13 @@ func TestNewIndexCollisionLastWins(t *testing.T) {
 }
 
 func TestNewIndexEmpty(t *testing.T) {
-	t.Run("nil projects yields a usable empty index", func(t *testing.T) {
-		idx := NewIndex(nil)
-		if _, _, ok := idx.Match("/anything"); ok {
-			t.Errorf("Index.Match against nil-built index ok = true, want false")
-		}
-	})
-
-	t.Run("empty projects yields a usable empty index", func(t *testing.T) {
-		idx := NewIndex([]Project{})
-		if _, _, ok := idx.Match("/anything"); ok {
-			t.Errorf("Index.Match against empty-built index ok = true, want false")
-		}
-	})
+	idx := NewIndex(Catalog{})
+	if _, _, ok := idx.Match("/anything"); ok {
+		t.Error("Index.Match against an empty catalog ok = true, want false")
+	}
+	if group := idx.Group("/anything"); group != "" {
+		t.Errorf("Index.Group against an empty catalog = %q, want none", group)
+	}
 }
 
 func TestNewIndexBy(t *testing.T) {
@@ -147,7 +141,7 @@ func TestNewIndexBy(t *testing.T) {
 			reduced = append(reduced, p)
 			return filepath.Base(p)
 		}
-		idx := NewIndexBy([]Project{{Path: "/stored/kiln", Name: "kiln"}}, byBase)
+		idx := NewIndexBy(Catalog{Projects: []Project{{Path: "/stored/kiln", Name: "kiln"}}}, byBase)
 
 		got, key, ok := idx.Match("/elsewhere/kiln")
 		if !ok || got.Name != "kiln" {
@@ -173,17 +167,17 @@ func TestNewIndexBy(t *testing.T) {
 		}
 		projects := []Project{{Path: target, Name: "target"}}
 
-		if _, _, ok := NewIndex(projects).Match(link); !ok {
+		if _, _, ok := NewIndex(Catalog{Projects: projects}).Match(link); !ok {
 			t.Fatalf("NewIndex Match(link) ok = false; the oracle needs CanonicalDirKey to resolve the link")
 		}
-		if _, _, ok := NewIndexBy(projects, filepath.Clean).Match(link); ok {
+		if _, _, ok := NewIndexBy(Catalog{Projects: projects}, filepath.Clean).Match(link); ok {
 			t.Errorf("NewIndexBy(filepath.Clean) Match(link) ok = true, want the link left unresolved")
 		}
 	})
 
 	t.Run("a nil key is CanonicalDirKey", func(t *testing.T) {
 		dir := t.TempDir()
-		idx := NewIndexBy([]Project{{Path: dir, Name: "p"}}, nil)
+		idx := NewIndexBy(Catalog{Projects: []Project{{Path: dir, Name: "p"}}}, nil)
 		if _, key, ok := idx.Match(dir + string(os.PathSeparator)); !ok || key != CanonicalDirKey(dir) {
 			t.Errorf("nil-key Match = (key %q, %v), want (%q, true)", key, ok, CanonicalDirKey(dir))
 		}

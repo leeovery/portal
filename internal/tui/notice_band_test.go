@@ -120,12 +120,12 @@ func TestNoticeSlot_SingleBand_TransientFlashWins(t *testing.T) {
 	projects := []project.Project{{Path: dir, Name: "Portal"}}
 	sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+	m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 	m.termWidth = 80
 	m.termHeight = 24
 	m.rebuildSessionList()
-	if !m.byTagSignpost {
-		t.Fatalf("setup invariant: byTagSignpost = false, want true (signposted By Tag)")
+	if !m.noGroupsSignpost {
+		t.Fatalf("setup invariant: noGroupsSignpost = false, want true (signposted By Group)")
 	}
 
 	const flash = "__TRANSIENT_FLASH__"
@@ -135,7 +135,7 @@ func TestNoticeSlot_SingleBand_TransientFlashWins(t *testing.T) {
 	if !strings.Contains(view, flash) {
 		t.Errorf("transient flash must render while active:\n%s", view)
 	}
-	if viewHasNoticeMessage(t, m, bandInfo, byTagSignpostText) {
+	if viewHasNoticeMessage(t, m, bandInfo, noGroupsSignpostText) {
 		t.Errorf("persistent signpost must NOT render while the transient flash holds the slot:\n%s", view)
 	}
 }
@@ -145,7 +145,7 @@ func TestNoticeSlot_PersistentReturnsAfterFlashClear(t *testing.T) {
 	projects := []project.Project{{Path: dir, Name: "Portal"}}
 	sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+	m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 	m.termWidth = 80
 	m.termHeight = 24
 	m.rebuildSessionList()
@@ -158,7 +158,7 @@ func TestNoticeSlot_PersistentReturnsAfterFlashClear(t *testing.T) {
 	if strings.Contains(view, flash) {
 		t.Errorf("flash must be gone after clear:\n%s", view)
 	}
-	if !viewHasNoticeMessage(t, m, bandInfo, byTagSignpostText) {
+	if !viewHasNoticeMessage(t, m, bandInfo, noGroupsSignpostText) {
 		t.Errorf("persistent signpost must return to the slot after the flash clears:\n%s", view)
 	}
 }
@@ -168,7 +168,7 @@ func TestNoticeSlot_NeverBothBandsSimultaneously(t *testing.T) {
 	projects := []project.Project{{Path: dir, Name: "Portal"}}
 	sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+	m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 	m.termWidth = 80
 	m.termHeight = 24
 	m.rebuildSessionList()
@@ -303,7 +303,7 @@ func TestNoticeBand_TimeoutClearsFlash(t *testing.T) {
 	}
 }
 
-const longBandMessage = byTagSignpostText
+const longBandMessage = noGroupsSignpostText
 
 func TestNoticeBand_WrapsLongMessage(t *testing.T) {
 	const w = 30
@@ -426,12 +426,12 @@ func TestSessionBandHeight_TracksWrappedLineCount(t *testing.T) {
 	projects := []project.Project{{Path: dir, Name: "Portal"}}
 	sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+	m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 	m.termWidth = 40
 	m.termHeight = 40
 	m.rebuildSessionList()
-	if !m.byTagSignpost {
-		t.Fatalf("setup invariant: byTagSignpost = false, want true")
+	if !m.noGroupsSignpost {
+		t.Fatalf("setup invariant: noGroupsSignpost = false, want true")
 	}
 
 	bandHeight := lipgloss.Height(m.renderActiveNoticeBand())
@@ -448,13 +448,13 @@ func TestNoticeBand_WrappedFrameHeightStaysTermH(t *testing.T) {
 	projects := []project.Project{{Path: dir, Name: "Portal"}}
 	sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+	m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 	m.termWidth = 40
 	m.termHeight = 40
 	m.applySessionListSize(m.termWidth, m.termHeight)
 	m.rebuildSessionList()
-	if !m.byTagSignpost {
-		t.Fatalf("setup invariant: byTagSignpost = false, want true")
+	if !m.noGroupsSignpost {
+		t.Fatalf("setup invariant: noGroupsSignpost = false, want true")
 	}
 	if h := lipgloss.Height(m.renderActiveNoticeBand()); h < 2 {
 		t.Fatalf("setup: signpost did not wrap at the narrow width (band height %d)", h)
@@ -476,7 +476,7 @@ const (
 func bandShippedCopy() []struct{ name, message string } {
 	named := spawn.Identity{Name: "Warp", BundleID: "dev.warp.Warp-Stable"}
 	return []struct{ name, message string }{
-		{"the by-tag signpost", byTagSignpostText},
+		{"the by-group signpost", noGroupsSignpostText},
 		{"the remote no-op", spawn.UnsupportedNoopMessage(spawn.Identity{})},
 		{"the unsure no-op", spawn.UnsupportedNoopMessage(spawn.Identity{Unsure: true})},
 		{"the named no-op", spawn.UnsupportedNoopMessage(named)},

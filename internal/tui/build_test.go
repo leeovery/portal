@@ -33,7 +33,7 @@ func TestBuild(t *testing.T) {
 			Labeller:    stubLabeller{},
 			Creator:     stubCreator{},
 			CWD:         "/home/user",
-			InitialMode: prefs.ModeByTag,
+			InitialMode: prefs.ModeByGroup,
 		})
 
 		if m.ActivePage() != tui.PageSessions {
@@ -42,7 +42,7 @@ func TestBuild(t *testing.T) {
 		if m.CWD() != "/home/user" {
 			t.Errorf("CWD() = %q, want /home/user", m.CWD())
 		}
-		if got, want := m.SessionListTitle(), "Sessions — by tag"; got != want {
+		if got, want := m.SessionListTitle(), "Sessions — by group"; got != want {
 			t.Errorf("SessionListTitle() = %q, want %q", got, want)
 		}
 	})

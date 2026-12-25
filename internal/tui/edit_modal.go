@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -19,7 +18,6 @@ const (
 
 	editLabelName    = "NAME"
 	editLabelAliases = "ALIASES"
-	editLabelTags    = "TAGS"
 
 	editAddSlot = "+ add"
 
@@ -45,7 +43,6 @@ type editField int
 const (
 	editFieldName editField = iota
 	editFieldAliases
-	editFieldTags
 )
 
 type editMode int
@@ -225,8 +222,6 @@ func (m Model) editModalFields(th theme.Theme, colourless bool) [][]string {
 			m.editNameInputRows(th, colourless)...),
 		editFieldAliases: append([]string{m.editFieldLabelRow(editLabelAliases, editFieldAliases, th, colourless)},
 			m.editChipFieldRows(editFieldAliases, m.editAliases, m.editAliasCursor, th, colourless)...),
-		editFieldTags: append([]string{m.editFieldLabelRow(editLabelTags, editFieldTags, th, colourless)},
-			m.editChipFieldRows(editFieldTags, m.editTags, m.editTagCursor, th, colourless)...),
 	}
 }
 
@@ -435,11 +430,7 @@ func (m Model) handleEditProjectKey() (tea.Model, tea.Cmd) {
 	m.editChanged = false
 	m.editFault = ""
 	m.editAliasCursor = 0
-	m.editTagCursor = 0
 	m.resetEditBuffer()
-
-	// Clone so mutating the buffer never aliases the stored project slice.
-	m.editTags = slices.Clone(pi.Project.Tags)
 
 	// Load() returns a map, so sort the matches for a stable chip order.
 	allAliases, err := m.aliasEditor.Load()
@@ -483,20 +474,8 @@ func (m Model) updateNavigateModeKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd
 	case tea.KeyEscape:
 		return m.closeEditModal()
 
-	case tea.KeyTab:
-		if keyMsg.Mod&tea.ModShift != 0 {
-			m.focusField(m.prevField())
-		} else {
-			m.focusField(m.nextField())
-		}
-		return m, nil
-
-	case tea.KeyDown:
-		m.focusField(m.nextField())
-		return m, nil
-
-	case tea.KeyUp:
-		m.focusField(m.prevField())
+	case tea.KeyTab, tea.KeyDown, tea.KeyUp:
+		m.focusField(m.otherField())
 		return m, nil
 
 	case tea.KeyLeft:
@@ -567,81 +546,40 @@ func (m Model) updateEditModeKey(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 }
 
-func (m Model) nextField() editField {
-	switch m.editFocus {
-	case editFieldName:
+// otherField is the field ⇥ goes to, either way round there being two.
+func (m Model) otherField() editField {
+	if m.editFocus == editFieldName {
 		return editFieldAliases
-	case editFieldAliases:
-		return editFieldTags
-	default:
-		return editFieldName
 	}
+	return editFieldName
 }
 
-func (m Model) prevField() editField {
-	switch m.editFocus {
-	case editFieldName:
-		return editFieldTags
-	case editFieldTags:
-		return editFieldAliases
-	default:
-		return editFieldName
-	}
-}
-
-// focusField lands a chip field on its trailing + add slot — the common
+// focusField lands the aliases on their trailing + add slot — the common
 // action; ← then reaches the existing chips.
 func (m *Model) focusField(field editField) {
 	m.editFocus = field
-	switch field {
-	case editFieldAliases:
-		m.editAliasCursor = len(m.editAliases)
-	case editFieldTags:
-		m.editTagCursor = len(m.editTags)
-	}
+	m.editAliasCursor = len(m.editAliases)
 }
 
 // Bounded to [0, len] — index len is the + add slot. A no-op on Name.
 func (m *Model) moveElement(delta int) {
-	switch m.editFocus {
-	case editFieldAliases:
+	if m.editFocus == editFieldAliases {
 		m.editAliasCursor = clampInt(m.editAliasCursor+delta, 0, len(m.editAliases))
-	case editFieldTags:
-		m.editTagCursor = clampInt(m.editTagCursor+delta, 0, len(m.editTags))
-	}
-}
-
-func (m Model) focusedChips() (chips []string, idx int, ok bool) {
-	switch m.editFocus {
-	case editFieldAliases:
-		return m.editAliases, m.editAliasCursor, true
-	case editFieldTags:
-		return m.editTags, m.editTagCursor, true
-	default:
-		return nil, 0, false
 	}
 }
 
 func (m Model) focusedOnChip() bool {
-	chips, idx, ok := m.focusedChips()
-	return ok && idx < len(chips)
+	return m.editFocus == editFieldAliases && m.editAliasCursor < len(m.editAliases)
 }
 
 func (m Model) focusedOnAddSlot() bool {
-	chips, idx, ok := m.focusedChips()
-	return ok && idx == len(chips)
+	return m.editFocus == editFieldAliases && m.editAliasCursor == len(m.editAliases)
 }
 
 // Persists the delete immediately; a no-op on the + add slot or Name.
 func (m Model) deleteFocusedChip() (tea.Model, tea.Cmd) {
-	if !m.focusedOnChip() {
-		return m, nil
-	}
-	switch m.editFocus {
-	case editFieldAliases:
+	if m.focusedOnChip() {
 		m.removeAlias(m.editAliasCursor)
-	case editFieldTags:
-		m.removeTag(m.editTagCursor)
 	}
 	return m, nil
 }
@@ -653,19 +591,14 @@ func (m *Model) faultEdit(what string, err error) {
 
 func (m Model) enterEditFromNavigate() (tea.Model, tea.Cmd) {
 	m.editMode = editModeEdit
-	switch m.editFocus {
-	case editFieldName:
+	m.editIsNewChip = m.focusedOnAddSlot()
+	switch {
+	case m.editFocus == editFieldName:
 		m.editBuffer = m.editName
-		m.editIsNewChip = false
+	case m.editIsNewChip:
+		m.editBuffer = ""
 	default:
-		chips, idx, _ := m.focusedChips()
-		if idx < len(chips) {
-			m.editBuffer = chips[idx]
-			m.editIsNewChip = false
-		} else {
-			m.editBuffer = ""
-			m.editIsNewChip = true
-		}
+		m.editBuffer = m.editAliases[m.editAliasCursor]
 	}
 	m.editCursor = len([]rune(m.editBuffer))
 	return m, nil
@@ -711,12 +644,7 @@ func (m Model) discardEdit() (tea.Model, tea.Cmd) {
 	m.resetEditBuffer()
 	// No slice mutation is needed either way — the buffer was never written
 	// through — but the index must be re-clamped back into bounds.
-	switch m.editFocus {
-	case editFieldAliases:
-		m.editAliasCursor = clampInt(m.editAliasCursor, 0, len(m.editAliases))
-	case editFieldTags:
-		m.editTagCursor = clampInt(m.editTagCursor, 0, len(m.editTags))
-	}
+	m.moveElement(0)
 	return m, nil
 }
 
@@ -732,8 +660,6 @@ func (m Model) commitEdit() (tea.Model, tea.Cmd) {
 		m.commitName(value)
 	case editFieldAliases:
 		m.commitAlias(value)
-	case editFieldTags:
-		m.commitTag(value)
 	}
 
 	m.resetEditBuffer()
@@ -806,55 +732,11 @@ func (m *Model) storeAlias(name string) error {
 	return nil
 }
 
-// Empty deletes; a duplicate dedupes silently (tags are case-sensitive).
-func (m *Model) commitTag(value string) {
-	idx := m.editTagCursor
-	tag, ok := project.NormaliseTag(value)
-	switch at := slices.Index(m.editTags, tag); {
-	case !ok || at >= 0 && at != idx:
-		m.dropTag(idx)
-	case at < 0:
-		m.saveTag(idx, tag)
-	}
-}
-
-// saveTag stores tag in place of the chip at idx, or as a new one past the last.
-func (m *Model) saveTag(idx int, tag string) {
-	added := idx == len(m.editTags)
-	if err := m.storeTag(idx, tag); err != nil {
-		m.faultEdit("couldn't save tag "+tag, err)
-		return
-	}
-	m.editChanged = true
-	if added {
-		m.editTags = append(m.editTags, tag)
-		m.editTagCursor = len(m.editTags)
-		return
-	}
-	m.editTags[idx] = tag
-}
-
-func (m *Model) storeTag(idx int, tag string) error {
-	switch {
-	case m.projectEditor == nil:
-		return nil
-	case idx < len(m.editTags):
-		return m.projectEditor.ReplaceTag(m.editProject.Path, m.editTags[idx], tag)
-	}
-	return m.projectEditor.AddTag(m.editProject.Path, tag)
-}
-
 // dropAlias takes the chip at idx away, a new one past the last having nothing
 // to take, and moves on to the + add slot.
 func (m *Model) dropAlias(idx int) {
 	if idx == len(m.editAliases) || m.removeAlias(idx) {
 		m.editAliasCursor = len(m.editAliases)
-	}
-}
-
-func (m *Model) dropTag(idx int) {
-	if idx == len(m.editTags) || m.removeTag(idx) {
-		m.editTagCursor = len(m.editTags)
 	}
 }
 
@@ -869,19 +751,6 @@ func (m *Model) removeAlias(idx int) bool {
 		}
 	}
 	m.editAliases = slices.Delete(m.editAliases, idx, idx+1)
-	m.editChanged = true
-	return true
-}
-
-func (m *Model) removeTag(idx int) bool {
-	tag := m.editTags[idx]
-	if m.projectEditor != nil {
-		if err := m.projectEditor.RemoveTag(m.editProject.Path, tag); err != nil {
-			m.faultEdit("couldn't remove tag "+tag, err)
-			return false
-		}
-	}
-	m.editTags = slices.Delete(m.editTags, idx, idx+1)
 	m.editChanged = true
 	return true
 }

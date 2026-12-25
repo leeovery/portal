@@ -35,7 +35,7 @@ Portal folds that into two shell functions and a picker:
 - **Reboot-safe sessions.** After a reboot your sessions are all still in the list, asleep. Open one and it comes back in its last working directory, with its ANSI scrollback.
 - **Commands come back when you ask.** A session with a resume hook runs its command again as you open it, so a reboot doesn't start every dev server you ever left open. One you want back at once can be marked eager.
 - **A keyboard-driven picker.** It paints its own canvas, with a `?` keymap on every page. Six themes ship, matched to your terminal's background unless you pin one; drop-in `.theme` files restyle every screen, and `NO_COLOR` is honoured.
-- **Grouping and tags.** One key flips the list between flat, by project and by tag. Tags live on directories, so every session opened there inherits them.
+- **Groups.** One key flips the list between flat, by project and by group. Link a folder to a group, and every project under it is in that group, a worktree's sessions with its repository's.
 - **Scrollback preview.** `Space` peeks at any session's screen and scrollback, kept live while it's open, without attaching.
 - **Multi-window open.** `x work api db`, or sessions marked with `m` in the picker, open each in its own terminal window, so a post-reboot window layout is back in one command. Ghostty works out of the box; other terminals through a `terminals.json` recipe.
 - **One terminal at a time.** Opening a session takes it from any other terminal showing it, so it is drawn for yours from the first frame.
@@ -50,9 +50,9 @@ The full tour: grouping, fuzzy filter, scrollback preview, projects. Stills belo
 
 |  |  |
 |:---:|:---:|
-| <a href="docs/picker.md#grouping-and-tags"><img src="art/sessions-by-tag.webp" alt="Sessions grouped by tag" width="430"></a><br>**Grouped by tag** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="Scrollback preview" width="430"></a><br>**Peek-mode scrollback preview** |
+| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="Scrollback preview" width="430"></a><br>**Peek-mode scrollback preview** |
 | <a href="docs/how-it-works.md#bootstrap-and-restoration"><img src="art/loading.webp" alt="Honest loading screen" width="430"></a><br>**Concurrent cold-boot loading** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Per-page `?` keymap** |
-| <a href="docs/picker.md#projects"><img src="art/projects.webp" alt="Projects page" width="430"></a><br>**Projects** | <a href="docs/picker.md#projects"><img src="art/edit-project.webp" alt="Edit project modal" width="430"></a><br>**Edit project: name, aliases, tags** |
+| <a href="docs/picker.md#projects"><img src="art/projects.webp" alt="Projects page" width="430"></a><br>**Projects** | <a href="docs/picker.md#projects"><img src="art/edit-project.webp" alt="Edit project modal" width="430"></a><br>**Edit project: name, aliases** |
 | <a href="docs/picker.md#filtering"><img src="art/filtering.webp" alt="Live filter" width="430"></a><br>**Live fuzzy filter** | <a href="docs/picker.md#killing-a-session"><img src="art/kill-confirm.webp" alt="Kill confirmation modal" width="430"></a><br>**Destructive confirm** |
 | <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | |
 
@@ -140,6 +140,7 @@ The examples use the default `x` / `xctl` names; with `--cmd p`, use `p` and `pc
 | [`xctl rename`](docs/commands.md#xctl-rename) | Sets the current session's label |
 | [`xctl current`](docs/commands.md#xctl-current) | Prints the current session's label |
 | [`xctl alias`](docs/commands.md#xctl-alias) | Sets, removes and lists path aliases |
+| [`xctl group`](docs/commands.md#xctl-group) | Puts projects in groups, one at a time or a folder at a time |
 | [`xctl hook`](docs/commands.md#xctl-hook) | Registers, removes and lists resume hooks |
 | [`xctl doctor`](docs/commands.md#xctl-doctor) | Reports Portal's health; `--fix` makes the low-stakes repairs, and deletes every log from before today |
 | [`xctl version`](docs/commands.md#xctl-version) | Prints Portal's version |
@@ -151,7 +152,7 @@ Every command and flag is in [Commands](docs/commands.md).
 
 ## Documentation
 
-- [The picker](docs/picker.md): its keys, filtering, the Projects page, grouping and tags, the scrollback preview, and multi-select
+- [The picker](docs/picker.md): its keys, filtering, the Projects page, groups, the scrollback preview, and multi-select
 - [Sessions](docs/sessions.md): opening a session, the search form, aliases and zoxide, keys in a session, and one terminal at a time
 - [Resume hooks](docs/resume.md): bringing commands back after a reboot
 - [How it works](docs/how-it-works.md): zmx and its directory, the saver, and restoration after a reboot

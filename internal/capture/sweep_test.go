@@ -38,7 +38,7 @@ var ownersSizes = []Size{
 var sweptFully = map[string]string{
 	"sessions-flat":             "the flat list",
 	"sessions-by-project":       "the list by project",
-	"sessions-by-tag":           "the list by tag",
+	"sessions-by-group":         "the list by group",
 	"sessions-paged":            "the paged list",
 	"sessions-search-results":   "a session search",
 	"sessions-startup-warnings": "a page under the start-up warnings",
@@ -64,7 +64,7 @@ const chromeFloor = 12
 type swept struct {
 	name string
 	// names are what a row may cut: sessions' names and labels, their
-	// directories' last parts, and projects' names, paths' last parts and tags.
+	// directories' last parts, and projects' names, paths' last parts and groups.
 	names []string
 	sizes []Size
 	at    map[Size]reading
@@ -212,7 +212,9 @@ func knownNames(f *Fixture) []string {
 	}
 	for _, p := range f.projectStore.projects {
 		names = append(names, p.Name, path.Base(p.Path))
-		names = append(names, p.Tags...)
+	}
+	for _, g := range f.projectStore.groups {
+		names = append(names, g.Name)
 	}
 	names = slices.DeleteFunc(names, func(n string) bool { return n == "" || n == "." || n == "/" })
 	slices.Sort(names)

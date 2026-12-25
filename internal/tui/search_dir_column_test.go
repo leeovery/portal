@@ -85,7 +85,7 @@ func dirColumnFixture(t *testing.T) (dir string, sessions []Session, projects []
 	dir = t.TempDir()
 	return dir,
 		[]Session{{Name: "portal-abc", Dir: dir}},
-		[]project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
+		[]project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 }
 
 func TestSearchDirColumn(t *testing.T) {
@@ -103,8 +103,8 @@ func TestSearchDirColumn(t *testing.T) {
 		assertDirRendered(t, m, dir)
 	})
 
-	t.Run("it renders the column in By Project and By Tag", func(t *testing.T) {
-		for _, mode := range []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByTag} {
+	t.Run("it renders the column in By Project and By Group", func(t *testing.T) {
+		for _, mode := range []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByGroup} {
 			dir, sessions, projects := dirColumnFixture(t)
 			m := searchColumnModel(t, mode, "portal", sessions, projects)
 
@@ -130,7 +130,7 @@ func TestSearchDirColumn(t *testing.T) {
 		dir, sessions, projects := dirColumnFixture(t)
 		m := searchColumnModel(t, prefs.ModeFlat, "portal", sessions, projects)
 
-		for i, want := range []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByTag, prefs.ModeFlat} {
+		for i, want := range []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByGroup, prefs.ModeFlat} {
 			m = pressSettled(t, m, tea.KeyPressMsg{Code: 's', Text: "s"})
 			if m.sessionListMode != want {
 				t.Fatalf("press %d left the list in mode %v, want %v — s no longer regroups from a committed filter", i+1, m.sessionListMode, want)
@@ -217,12 +217,12 @@ func TestSearchDirColumn(t *testing.T) {
 	})
 
 	t.Run("it renders no directory on a group header row", func(t *testing.T) {
-		for _, mode := range []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByTag} {
+		for _, mode := range []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByGroup} {
 			dir, sessions, projects := dirColumnFixture(t)
 			m := searchColumnModel(t, mode, "", sessions, projects)
 
 			heading := "Portal"
-			if mode == prefs.ModeByTag {
+			if mode == prefs.ModeByGroup {
 				heading = "work"
 			}
 			var found bool
@@ -243,7 +243,7 @@ func TestSearchDirColumn(t *testing.T) {
 
 	t.Run("it shows no directory for a session whose directory is known only to grouping", func(t *testing.T) {
 		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
+		projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 		sessions := []Session{{Name: "portal-abc", Cwd: dir}}
 
 		m := dirColumnModel(t, Deps{
@@ -276,7 +276,7 @@ func TestSearchDirColumn(t *testing.T) {
 
 	t.Run("it keeps every matching row in the list at a width that drops the directory", func(t *testing.T) {
 		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
+		projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 		sessions := []Session{
 			{Name: "portal-abc", Dir: dir},
 			{Name: "portal-xyz", Dir: dir},

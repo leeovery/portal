@@ -130,16 +130,15 @@ func (fakeCreator) CreateFromDir(string, []string) (string, error) { return "", 
 
 type fakeProjectStore struct {
 	projects []project.Project
+	groups   []project.Group
 	err      error
 }
 
-func (f *fakeProjectStore) List() ([]project.Project, error) {
+func (f *fakeProjectStore) Load() (project.Catalog, error) {
 	if f.err != nil {
-		return nil, f.err
+		return project.Catalog{}, f.err
 	}
-	out := make([]project.Project, len(f.projects))
-	copy(out, f.projects)
-	return out, nil
+	return project.Catalog{Projects: slices.Clone(f.projects), Groups: slices.Clone(f.groups)}, nil
 }
 
 func (f *fakeProjectStore) CleanStale() ([]project.Project, error) { return nil, nil }
@@ -149,12 +148,6 @@ func (f *fakeProjectStore) Remove(string, string) error { return nil }
 type fakeProjectEditor struct{}
 
 func (fakeProjectEditor) Rename(string, string, string) error { return nil }
-
-func (fakeProjectEditor) AddTag(string, string) error { return nil }
-
-func (fakeProjectEditor) RemoveTag(string, string) error { return nil }
-
-func (fakeProjectEditor) ReplaceTag(string, string, string) error { return nil }
 
 type fakeAliasEditor struct {
 	aliases map[string]string

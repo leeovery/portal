@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/project"
@@ -21,7 +22,8 @@ func (r *fakeRunner) Run(name string, args ...string) (string, error) {
 	if r.err != nil {
 		return "", r.err
 	}
-	return r.gitRoot, nil
+	gitDir := filepath.Join(r.gitRoot, ".git")
+	return strings.Join([]string{r.gitRoot, gitDir, gitDir}, "\n"), nil
 }
 
 func TestGroupingDir(t *testing.T) {

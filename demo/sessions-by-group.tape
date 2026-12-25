@@ -1,11 +1,11 @@
-# A still: the sessions grouped by tag. capturetool runs the sessions-by-tag
+# A still: the sessions by group. capturetool runs the sessions-by-group
 # fixture (internal/capture/fixtures.go) live; its last frame is the art, as
 # testdata/vhs/frames draws the fixture.
 #
-# Record it, and make art/sessions-by-tag.webp:
-#   demo/record.sh sessions-by-tag
+# Record it, and make art/sessions-by-group.webp:
+#   demo/record.sh sessions-by-group
 
-Output "demo/out/sessions-by-tag/"
+Output "demo/out/sessions-by-group/"
 
 Set Shell "bash"
 Set FontFamily "JetBrains Mono"
@@ -23,7 +23,7 @@ Set WaitTimeout 2m
 
 Hide
 # In UTC, so the art never depends on the recording machine's zone.
-Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture sessions-by-tag"
+Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture sessions-by-group"
 Enter
 Wait+Screen /P O R T A L/
 Show

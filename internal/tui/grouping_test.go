@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"charm.land/bubbles/v2/list"
@@ -52,7 +54,7 @@ func TestBuildByProject(t *testing.T) {
 		projects := []project.Project{{Path: dir, Name: "Portal"}}
 		sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		rows := sessionRows(items)
 		if len(rows) != 1 {
@@ -84,7 +86,7 @@ func TestBuildByProject(t *testing.T) {
 	t.Run("known-project GroupKey reuses the key returned by idx.Match", func(t *testing.T) {
 		dir := t.TempDir()
 		projects := []project.Project{{Path: dir, Name: "Portal"}}
-		idx := project.NewIndex(projects)
+		idx := project.NewIndex(project.Catalog{Projects: projects})
 		sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
 		_, matchKey, ok := idx.Match(dir)
@@ -122,7 +124,7 @@ func TestBuildByProject(t *testing.T) {
 			{Name: "alpha-a", Dir: dirA},
 		}
 
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		rows := sessionRows(items)
 		if len(rows) != 3 {
@@ -179,7 +181,7 @@ func TestBuildByProject(t *testing.T) {
 			{Name: "s2", Dir: dir2},
 		}
 
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		rows := sessionRows(items)
 		if len(rows) != 2 {
@@ -213,7 +215,7 @@ func TestBuildByProject(t *testing.T) {
 	t.Run("routes a session with empty Dir to the Unknown bucket", func(t *testing.T) {
 		sessions := []Session{{Name: "no-dir"}}
 
-		items := buildByProject(sessions, project.NewIndex(nil), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{}), nil)
 
 		rows := sessionRows(items)
 		if len(rows) != 1 {
@@ -235,7 +237,7 @@ func TestBuildByProject(t *testing.T) {
 		dir := t.TempDir()
 		sessions := []Session{{Name: "orphan", Dir: dir}}
 
-		items := buildByProject(sessions, project.NewIndex(nil), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{}), nil)
 
 		rows := sessionRows(items)
 		if len(rows) != 1 {
@@ -258,7 +260,7 @@ func TestBuildByProject(t *testing.T) {
 			{Name: "known-1", Dir: dir},
 		}
 
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		rows := sessionRows(items)
 		if len(rows) != 2 {
@@ -275,7 +277,7 @@ func TestBuildByProject(t *testing.T) {
 	})
 
 	t.Run("returns an empty slice for zero live sessions", func(t *testing.T) {
-		items := buildByProject(nil, project.NewIndex(nil), nil)
+		items := buildByProject(nil, project.NewIndex(project.Catalog{}), nil)
 
 		if len(items) != 0 {
 			t.Fatalf("len(items) = %d, want 0", len(items))
@@ -290,7 +292,7 @@ func TestBuildByProject(t *testing.T) {
 			{Name: "s2", Dir: dir},
 		}
 
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		for _, si := range sessionRows(items) {
 			if si.CatchAll {
@@ -314,7 +316,7 @@ func TestBuildByProject(t *testing.T) {
 			{Name: "bravo"},
 		}
 
-		items := buildByProject(sessions, project.NewIndex(nil), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{}), nil)
 
 		rows := sessionRows(items)
 		if len(rows) != 3 {
@@ -332,7 +334,7 @@ func TestBuildByProject(t *testing.T) {
 	t.Run("stamps each Unknown catch-all item GroupKey with the heading constant", func(t *testing.T) {
 		sessions := []Session{{Name: "no-dir"}}
 
-		items := buildByProject(sessions, project.NewIndex(nil), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{}), nil)
 
 		rows := sessionRows(items)
 		if len(rows) != 1 {
@@ -352,7 +354,7 @@ func TestBuildByProject(t *testing.T) {
 			{Name: "zulu-1", Dir: dir},
 		}
 
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		rows := sessionRows(items)
 		if len(rows) != 2 {
@@ -388,7 +390,7 @@ func TestBuildByProject(t *testing.T) {
 			{Name: "deleted-project", Dir: t.TempDir()},
 		}
 
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		counts := map[string]int{}
 		for _, si := range sessionRows(items) {
@@ -409,7 +411,7 @@ func TestBuildByProject(t *testing.T) {
 			{Name: "deleted-project", Dir: t.TempDir()},
 		}
 
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		rows := sessionRows(items)
 		if len(rows) != 2 {
@@ -430,451 +432,98 @@ func TestBuildByProject(t *testing.T) {
 	})
 }
 
-func TestBuildByTag(t *testing.T) {
-	t.Run("emits one item per tag for a multi-tag session", func(t *testing.T) {
-		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work", "personal"}}}
-		sessions := []Session{{Name: "portal-abc", Dir: dir}}
+func TestBuildByGroup(t *testing.T) {
+	const base = "/code"
+	catalog := project.Catalog{
+		Projects: []project.Project{
+			{Path: base + "/harbour/api", Name: "api"},
+			{Path: base + "/harbour/web", Name: "web", Group: "Zeta"},
+			{Path: base + "/lumen", Name: "lumen"},
+			{Path: base + "/quill", Name: "quill", Group: "alpha"},
+		},
+		Groups: []project.Group{{Name: "Harbour", Folders: []string{base + "/harbour"}}, {Name: "Zeta"}, {Name: "alpha"}},
+	}
+	in := func(name, dir string) Session { return Session{Name: name, Dir: base + "/" + dir} }
 
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 2 {
-			t.Fatalf("len(rows) = %d, want 2", len(rows))
-		}
-		got := map[string]SessionItem{}
-		for _, si := range rows {
-			if si.CatchAll {
-				t.Errorf("item for tag %q is CatchAll, want false", si.GroupKey)
+	tests := []struct {
+		name     string
+		sessions []Session
+		want     []string
+	}{
+		{name: "no sessions"},
+		{
+			name:     "headings by name whatever its case, sessions by name, No group last",
+			sessions: []Session{in("s-lumen", "lumen"), in("s-web", "harbour/web"), in("s-api-2", "harbour/api"), in("s-quill", "quill"), in("s-api-1", "harbour/api")},
+			want:     []string{"alpha (1)", "s-quill", "Harbour (2)", "s-api-1", "s-api-2", "Zeta (1)", "s-web", "No group (1)", "s-lumen"},
+		},
+		{
+			name:     "every session in a group shows no No group",
+			sessions: []Session{in("s-quill", "quill")},
+			want:     []string{"alpha (1)", "s-quill"},
+		},
+		{
+			name:     "a session of no remembered project comes by the folders above it",
+			sessions: []Session{in("s-new", "harbour/new"), in("s-old", "gone")},
+			want:     []string{"Harbour (1)", "s-new", "No group (1)", "s-old"},
+		},
+		{
+			name:     "a session with no folder is in no group",
+			sessions: []Session{{Name: "charlie"}, {Name: "alpha"}, {Name: "bravo"}},
+			want:     []string{"No group (3)", "alpha", "bravo", "charlie"},
+		},
+		{
+			name: "a session comes by its recorded project, not the folder it was made in",
+			sessions: []Session{
+				{Name: "s-worktree", Dir: "/tmp/worktrees/api-fix", Project: base + "/harbour/api"},
+				{Name: "s-elsewhere", Dir: base + "/quill", Project: base + "/lumen"},
+			},
+			want: []string{"Harbour (1)", "s-worktree", "No group (1)", "s-elsewhere"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			key := func(dir string) string { return dir }
+			items := buildByGroup(tt.sessions, project.NewIndexBy(catalog, key), nil)
+			var got []string
+			for _, it := range items {
+				switch v := it.(type) {
+				case HeaderItem:
+					got = append(got, fmt.Sprintf("%s (%d)", v.Heading, v.Count))
+				case SessionItem:
+					got = append(got, v.Session.Name)
+				}
 			}
-			if si.GroupHeading != si.GroupKey {
-				t.Errorf("GroupHeading = %q, want = GroupKey %q", si.GroupHeading, si.GroupKey)
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("rows = %q, want %q", got, tt.want)
 			}
-			got[si.GroupKey] = si
-		}
-		for _, tag := range []string{"personal", "work"} {
-			si, ok := got[tag]
-			if !ok {
-				t.Fatalf("missing item for tag %q, got %v", tag, got)
+		})
+	}
+}
+
+// The project is the one recorded as the session was made, whatever becomes of
+// the folder it was made in, or of the project in the list of those remembered.
+func TestBuildByProject_GroupsByTheRecordedProject(t *testing.T) {
+	key := func(dir string) string { return dir }
+	idx := project.NewIndexBy(project.Catalog{Projects: []project.Project{
+		{Path: "/code/api", Name: "Billing"},
+		{Path: "/code/web", Name: "web"},
+	}}, key)
+	for _, tt := range []struct {
+		name    string
+		session Session
+		want    string
+	}{
+		{"a worktree's session is under its repository", Session{Dir: "/trees/api-fix", Project: "/code/api"}, "Billing"},
+		{"over the folder it was made in", Session{Dir: "/code/web", Project: "/code/api"}, "Billing"},
+		{"with none recorded, the folder it was made in", Session{Dir: "/code/web"}, "web"},
+		{"one no longer remembered goes by its folder's name", Session{Dir: "/trees/x", Project: "/code/gone.git"}, "gone"},
+		{"a folder never remembered is unknown", Session{Dir: "/code/other"}, unknownHeading},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rows := sessionRows(buildByProject([]Session{tt.session}, idx, nil))
+			if len(rows) != 1 || rows[0].GroupHeading != tt.want {
+				t.Errorf("rows = %+v, want the session under %q", rows, tt.want)
 			}
-			if si.Session.Name != "portal-abc" {
-				t.Errorf("tag %q: Session.Name = %q, want %q", tag, si.Session.Name, "portal-abc")
-			}
-		}
-
-		headers := headerRows(items)
-		wantHeaders := []struct {
-			heading string
-			count   int
-		}{
-			{"personal", 1},
-			{"work", 1},
-		}
-		if len(headers) != len(wantHeaders) {
-			t.Fatalf("len(headers) = %d, want %d", len(headers), len(wantHeaders))
-		}
-		for i, want := range wantHeaders {
-			if headers[i].Heading != want.heading || headers[i].Count != want.count {
-				t.Errorf("header[%d] = (%q, %d), want (%q, %d)", i, headers[i].Heading, headers[i].Count, want.heading, want.count)
-			}
-		}
-	})
-
-	t.Run("treats work, Work and WORK as three distinct, case-preserved tag headings", func(t *testing.T) {
-		base := t.TempDir()
-		dir1 := filepath.Join(base, "one")
-		dir2 := filepath.Join(base, "two")
-		dir3 := filepath.Join(base, "three")
-		mustMkdir(t, dir1)
-		mustMkdir(t, dir2)
-		mustMkdir(t, dir3)
-		projects := []project.Project{
-			{Path: dir1, Name: "P1", Tags: []string{"work"}},
-			{Path: dir2, Name: "P2", Tags: []string{"Work"}},
-			{Path: dir3, Name: "P3", Tags: []string{"WORK"}},
-		}
-		sessions := []Session{
-			{Name: "s1", Dir: dir1},
-			{Name: "s2", Dir: dir2},
-			{Name: "s3", Dir: dir3},
-		}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 3 {
-			t.Fatalf("len(rows) = %d, want 3", len(rows))
-		}
-		for _, si := range rows {
-			if si.GroupKey != si.GroupHeading {
-				t.Errorf("GroupKey %q != GroupHeading %q (tag is its own display)", si.GroupKey, si.GroupHeading)
-			}
-		}
-		headers := headerRows(items)
-		if len(headers) != 3 {
-			t.Fatalf("len(headers) = %d, want 3 (case-distinct groups)", len(headers))
-		}
-		want := []string{"WORK", "Work", "work"}
-		for i, h := range headers {
-			if h.Heading != want[i] || h.Count != 1 {
-				t.Errorf("header[%d] = (%q, %d), want (%q, 1)", i, h.Heading, h.Count, want[i])
-			}
-		}
-	})
-
-	t.Run("emits exactly one Untagged item for a zero-tag session", func(t *testing.T) {
-		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal"}}
-		sessions := []Session{{Name: "no-tags", Dir: dir}}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 1 {
-			t.Fatalf("len(rows) = %d, want 1", len(rows))
-		}
-		si := rows[0]
-		if !si.CatchAll {
-			t.Errorf("CatchAll = false, want true")
-		}
-		if si.GroupHeading != "Untagged" {
-			t.Errorf("GroupHeading = %q, want %q", si.GroupHeading, "Untagged")
-		}
-		if si.Session.Name != "no-tags" {
-			t.Errorf("Session.Name = %q, want %q", si.Session.Name, "no-tags")
-		}
-	})
-
-	t.Run("emits one Untagged item for a session whose dir has no project record", func(t *testing.T) {
-		dir := t.TempDir()
-		sessions := []Session{{Name: "orphan", Dir: dir}}
-
-		items := buildByTag(sessions, project.NewIndex(nil), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 1 {
-			t.Fatalf("len(rows) = %d, want 1", len(rows))
-		}
-		si := rows[0]
-		if !si.CatchAll {
-			t.Errorf("CatchAll = false, want true")
-		}
-		if si.GroupHeading != "Untagged" {
-			t.Errorf("GroupHeading = %q, want %q", si.GroupHeading, "Untagged")
-		}
-	})
-
-	t.Run("emits one Untagged item for a session with empty Dir", func(t *testing.T) {
-		sessions := []Session{{Name: "no-dir"}}
-
-		items := buildByTag(sessions, project.NewIndex(nil), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 1 {
-			t.Fatalf("len(rows) = %d, want 1", len(rows))
-		}
-		si := rows[0]
-		if !si.CatchAll {
-			t.Errorf("CatchAll = false, want true")
-		}
-		if si.GroupHeading != "Untagged" {
-			t.Errorf("GroupHeading = %q, want %q", si.GroupHeading, "Untagged")
-		}
-	})
-
-	t.Run("skips a junk non-canonical stored tag without emitting an item", func(t *testing.T) {
-		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"   ", "work"}}}
-		sessions := []Session{{Name: "s1", Dir: dir}}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 1 {
-			t.Fatalf("len(rows) = %d, want 1", len(rows))
-		}
-		si := rows[0]
-		if si.GroupKey != "work" || si.GroupHeading != "work" {
-			t.Errorf("item = (GroupKey %q, GroupHeading %q), want both %q", si.GroupKey, si.GroupHeading, "work")
-		}
-		if si.CatchAll {
-			t.Errorf("CatchAll = true, want false")
-		}
-	})
-
-	t.Run("routes a project whose only tag is junk to Untagged", func(t *testing.T) {
-		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"   "}}}
-		sessions := []Session{{Name: "s1", Dir: dir}}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 1 {
-			t.Fatalf("len(rows) = %d, want 1", len(rows))
-		}
-		si := rows[0]
-		if !si.CatchAll {
-			t.Errorf("CatchAll = false, want true")
-		}
-		if si.GroupHeading != "Untagged" {
-			t.Errorf("GroupHeading = %q, want %q", si.GroupHeading, "Untagged")
-		}
-	})
-
-	t.Run("orders tagged items by canonical tag then session name", func(t *testing.T) {
-		base := t.TempDir()
-		dir1 := filepath.Join(base, "one")
-		dir2 := filepath.Join(base, "two")
-		mustMkdir(t, dir1)
-		mustMkdir(t, dir2)
-		projects := []project.Project{
-			{Path: dir1, Name: "P1", Tags: []string{"work", "alpha"}},
-			{Path: dir2, Name: "P2", Tags: []string{"alpha"}},
-		}
-		sessions := []Session{
-			{Name: "z-sess", Dir: dir1},
-			{Name: "a-sess", Dir: dir2},
-		}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 3 {
-			t.Fatalf("len(rows) = %d, want 3", len(rows))
-		}
-		wantOrder := []struct {
-			tag  string
-			name string
-		}{
-			{"alpha", "a-sess"},
-			{"alpha", "z-sess"},
-			{"work", "z-sess"},
-		}
-		for i, want := range wantOrder {
-			si := rows[i]
-			if si.GroupKey != want.tag || si.Session.Name != want.name {
-				t.Errorf("row[%d] = (%q, %q), want (%q, %q)", i, si.GroupKey, si.Session.Name, want.tag, want.name)
-			}
-		}
-
-		headers := headerRows(items)
-		wantHeaders := []struct {
-			heading string
-			count   int
-		}{
-			{"alpha", 2},
-			{"work", 1},
-		}
-		if len(headers) != len(wantHeaders) {
-			t.Fatalf("len(headers) = %d, want %d", len(headers), len(wantHeaders))
-		}
-		for i, want := range wantHeaders {
-			if headers[i].Heading != want.heading || headers[i].Count != want.count {
-				t.Errorf("header[%d] = (%q, %d), want (%q, %d)", i, headers[i].Heading, headers[i].Count, want.heading, want.count)
-			}
-		}
-	})
-
-	t.Run("appends Untagged items after tagged items", func(t *testing.T) {
-		base := t.TempDir()
-		tagged := filepath.Join(base, "tagged")
-		mustMkdir(t, tagged)
-		projects := []project.Project{{Path: tagged, Name: "Tagged", Tags: []string{"work"}}}
-		sessions := []Session{
-			{Name: "untagged-1"},
-			{Name: "tagged-1", Dir: tagged},
-		}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 2 {
-			t.Fatalf("len(rows) = %d, want 2", len(rows))
-		}
-		first := rows[0]
-		if first.CatchAll {
-			t.Errorf("first row is CatchAll, want tagged item first")
-		}
-		last := rows[1]
-		if !last.CatchAll {
-			t.Errorf("last row is not CatchAll, want Untagged item last")
-		}
-	})
-
-	t.Run("shares the underlying session across a multi-tag session's instances", func(t *testing.T) {
-		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work", "personal"}}}
-		sessions := []Session{{Name: "portal-abc", Dir: dir, Attached: true}}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 2 {
-			t.Fatalf("len(rows) = %d, want 2", len(rows))
-		}
-		a := rows[0]
-		b := rows[1]
-		if a.Session != b.Session {
-			t.Errorf("instances reference different sessions: %+v vs %+v", a.Session, b.Session)
-		}
-		if a.Session != sessions[0] {
-			t.Errorf("instance session = %+v, want %+v", a.Session, sessions[0])
-		}
-	})
-
-	t.Run("sum of items exceeds live session count when a session is multi-tagged", func(t *testing.T) {
-		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work", "personal", "urgent"}}}
-		sessions := []Session{{Name: "portal-abc", Dir: dir}}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		rows := sessionRows(items)
-		if len(rows) <= len(sessions) {
-			t.Errorf("len(rows) = %d, want > live session count %d", len(rows), len(sessions))
-		}
-	})
-
-	t.Run("returns an empty slice for zero live sessions", func(t *testing.T) {
-		items := buildByTag(nil, project.NewIndex(nil), nil)
-
-		if len(items) != 0 {
-			t.Fatalf("len(items) = %d, want 0", len(items))
-		}
-	})
-
-	t.Run("suppresses the Untagged heading when every session is tagged", func(t *testing.T) {
-		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
-		sessions := []Session{
-			{Name: "s1", Dir: dir},
-			{Name: "s2", Dir: dir},
-		}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		for _, si := range sessionRows(items) {
-			if si.CatchAll {
-				t.Errorf("unexpected catch-all item %+v; Untagged heading should be suppressed", si)
-			}
-			if si.GroupHeading == untaggedHeading {
-				t.Errorf("unexpected Untagged heading; should be suppressed when every session is tagged")
-			}
-		}
-		for _, h := range headerRows(items) {
-			if h.Heading == untaggedHeading {
-				t.Errorf("unexpected Untagged header; should be suppressed when every session is tagged")
-			}
-		}
-	})
-
-	t.Run("orders Untagged catch-all items by session name", func(t *testing.T) {
-		sessions := []Session{
-			{Name: "charlie"},
-			{Name: "alpha"},
-			{Name: "bravo"},
-		}
-
-		items := buildByTag(sessions, project.NewIndex(nil), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 3 {
-			t.Fatalf("len(rows) = %d, want 3", len(rows))
-		}
-		wantNames := []string{"alpha", "bravo", "charlie"}
-		for i, want := range wantNames {
-			si := rows[i]
-			if si.Session.Name != want {
-				t.Errorf("row[%d].Session.Name = %q, want %q", i, si.Session.Name, want)
-			}
-		}
-	})
-
-	t.Run("stamps each Untagged catch-all item GroupKey with the heading constant", func(t *testing.T) {
-		sessions := []Session{{Name: "no-dir"}}
-
-		items := buildByTag(sessions, project.NewIndex(nil), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 1 {
-			t.Fatalf("len(rows) = %d, want 1", len(rows))
-		}
-		si := rows[0]
-		if si.GroupKey != untaggedHeading {
-			t.Errorf("GroupKey = %q, want %q", si.GroupKey, untaggedHeading)
-		}
-	})
-
-	t.Run("pins the Untagged catch-all group last after alphabetical tag headings", func(t *testing.T) {
-		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"zeta"}}}
-		sessions := []Session{
-			{Name: "orphan"},
-			{Name: "zeta-1", Dir: dir},
-		}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 2 {
-			t.Fatalf("len(rows) = %d, want 2", len(rows))
-		}
-		first := rows[0]
-		if first.GroupHeading != "zeta" {
-			t.Errorf("first row heading = %q, want %q", first.GroupHeading, "zeta")
-		}
-		last := rows[1]
-		if !last.CatchAll || last.GroupHeading != untaggedHeading {
-			t.Errorf("last row = %+v, want Untagged catch-all pinned last", last)
-		}
-
-		headers := headerRows(items)
-		if len(headers) != 2 {
-			t.Fatalf("len(headers) = %d, want 2", len(headers))
-		}
-		if headers[0].Heading != "zeta" {
-			t.Errorf("first header heading = %q, want %q", headers[0].Heading, "zeta")
-		}
-		if headers[1].Heading != untaggedHeading {
-			t.Errorf("last header heading = %q, want %q (Untagged pinned last)", headers[1].Heading, untaggedHeading)
-		}
-	})
-
-	t.Run("routes a deleted-project session to Untagged", func(t *testing.T) {
-		sessions := []Session{{Name: "deleted-project", Dir: t.TempDir()}}
-
-		items := buildByTag(sessions, project.NewIndex(nil), nil)
-
-		rows := sessionRows(items)
-		if len(rows) != 1 {
-			t.Fatalf("len(rows) = %d, want 1", len(rows))
-		}
-		si := rows[0]
-		if !si.CatchAll || si.GroupHeading != untaggedHeading {
-			t.Errorf("deleted-project session not routed to Untagged: %+v", si)
-		}
-	})
-
-	t.Run("never drops a session: every input session appears at least once", func(t *testing.T) {
-		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work", "personal"}}}
-		sessions := []Session{
-			{Name: "tagged", Dir: dir},
-			{Name: "untagged-dir"},
-			{Name: "deleted-project", Dir: t.TempDir()},
-		}
-
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
-
-		seen := map[string]bool{}
-		for _, si := range sessionRows(items) {
-			seen[si.Session.Name] = true
-		}
-		for _, s := range sessions {
-			if !seen[s.Name] {
-				t.Errorf("session %q dropped from rendered set", s.Name)
-			}
-		}
-	})
+		})
+	}
 }

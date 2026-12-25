@@ -21,7 +21,7 @@ func reverseBlockPresent(content string) bool {
 		strings.Contains(content, "7;")
 }
 
-func editModalModel(t *testing.T, focus editField, aliasCur, tagCur int) Model {
+func editModalModel(t *testing.T, focus editField, cursor int) Model {
 	t.Helper()
 	return Model{
 		themeState:      themeState{active: testDarkTheme(t)},
@@ -31,15 +31,13 @@ func editModalModel(t *testing.T, focus editField, aliasCur, tagCur int) Model {
 		editFocus:       focus,
 		editName:        "fern-v1-api",
 		editAliases:     []string{"fapi", "v1"},
-		editTags:        []string{"Fennel", "api"},
-		editAliasCursor: aliasCur,
-		editTagCursor:   tagCur,
+		editAliasCursor: cursor,
 	}
 }
 
 func TestEditModal_Header(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldName, 0, 0)
+		m := editModalModel(t, editFieldName, 0)
 		content := m.renderEditProjectContent()
 		if !strings.Contains(ansi.Strip(content), "Edit Project fern-v1-api") {
 			t.Errorf("[%v] header must read 'Edit Project fern-v1-api'; got:\n%s", themeLabel(th), editModalStrip(m))
@@ -56,16 +54,15 @@ func TestEditModal_Header(t *testing.T) {
 }
 
 func TestEditModal_SingleBundledModal(t *testing.T) {
-	m := editModalModel(t, editFieldName, 0, 0)
+	m := editModalModel(t, editFieldName, 0)
 	out := editModalStrip(m)
 	nameIdx := strings.Index(out, "NAME")
 	aliasIdx := strings.Index(out, "ALIASES")
-	tagIdx := strings.Index(out, "TAGS")
-	if nameIdx < 0 || aliasIdx < 0 || tagIdx < 0 {
-		t.Fatalf("modal must carry NAME, ALIASES and TAGS labels; got:\n%s", out)
+	if nameIdx < 0 || aliasIdx < 0 {
+		t.Fatalf("modal must carry NAME and ALIASES labels; got:\n%s", out)
 	}
-	if nameIdx >= aliasIdx || aliasIdx >= tagIdx {
-		t.Errorf("labels must render NAME → ALIASES → TAGS in order; got:\n%s", out)
+	if nameIdx >= aliasIdx {
+		t.Errorf("labels must render NAME → ALIASES in order; got:\n%s", out)
 	}
 }
 
@@ -74,7 +71,7 @@ func TestEditModal_FocusedFieldLabelViolet(t *testing.T) {
 		violet := tokenFgSeq(t, th.AccentPrimary)
 		detail := tokenFgSeq(t, th.TextMuted)
 
-		m := editModalModel(t, editFieldName, 0, 0)
+		m := editModalModel(t, editFieldName, 0)
 		m.themeState.active = th
 		if seg := labelSegment(t, m.renderEditProjectContent(), "NAME"); !strings.Contains(seg, violet) {
 			t.Errorf("[%v] focused NAME label must be accent.primary; seg=%q", themeLabel(th), seg)
@@ -83,10 +80,10 @@ func TestEditModal_FocusedFieldLabelViolet(t *testing.T) {
 			t.Errorf("[%v] unfocused ALIASES label must be text.muted (not violet); seg=%q", themeLabel(th), seg)
 		}
 
-		mt := editModalModel(t, editFieldTags, 0, 0)
+		mt := editModalModel(t, editFieldAliases, 0)
 		mt.themeState.active = th
-		if seg := labelSegment(t, mt.renderEditProjectContent(), "TAGS"); !strings.Contains(seg, violet) {
-			t.Errorf("[%v] focused TAGS label must be accent.primary; seg=%q", themeLabel(th), seg)
+		if seg := labelSegment(t, mt.renderEditProjectContent(), "ALIASES"); !strings.Contains(seg, violet) {
+			t.Errorf("[%v] focused ALIASES label must be accent.primary; seg=%q", themeLabel(th), seg)
 		}
 	}
 }
@@ -104,7 +101,7 @@ func labelSegment(t *testing.T, content, label string) string {
 
 func TestEditModal_NameInputNeverFilled_GreyUnfocused(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldAliases, 0, 0)
+		m := editModalModel(t, editFieldAliases, 0)
 		m.themeState.active = th
 		content := m.renderEditProjectContent()
 		assertNoFill(t, content, th, "name-input-unfocused")
@@ -116,7 +113,7 @@ func TestEditModal_NameInputNeverFilled_GreyUnfocused(t *testing.T) {
 
 func TestEditModal_NameInputFocusedViolet(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldName, 0, 0)
+		m := editModalModel(t, editFieldName, 0)
 		m.themeState.active = th
 		content := m.renderEditProjectContent()
 		assertNoFill(t, content, th, "name-input-focused")
@@ -128,7 +125,7 @@ func TestEditModal_NameInputFocusedViolet(t *testing.T) {
 
 func TestEditModal_NameInputEditingOrangeWithCursor(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldName, 0, 0)
+		m := editModalModel(t, editFieldName, 0)
 		m.editMode = editModeEdit
 		m.editBuffer = "fern-v1-api"
 		m.editCursor = len([]rune("fern-v1-api"))
@@ -146,7 +143,7 @@ func TestEditModal_NameInputEditingOrangeWithCursor(t *testing.T) {
 
 func TestEditModal_ChipNormalGreyNoCross(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldName, 0, 0)
+		m := editModalModel(t, editFieldName, 0)
 		m.themeState.active = th
 		content := m.renderEditProjectContent()
 		assertNoFill(t, content, th, "chip-normal")
@@ -163,7 +160,7 @@ func TestEditModal_ChipNormalGreyNoCross(t *testing.T) {
 
 func TestEditModal_ChipFocusedVioletNoCross(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldTags, 0, 0)
+		m := editModalModel(t, editFieldAliases, 0)
 		m.themeState.active = th
 		content := m.renderEditProjectContent()
 		assertNoFill(t, content, th, "chip-focused")
@@ -177,10 +174,10 @@ func TestEditModal_ChipFocusedVioletNoCross(t *testing.T) {
 
 func TestEditModal_ChipEditingOrangeCursorNoCross(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldTags, 0, 0)
+		m := editModalModel(t, editFieldAliases, 0)
 		m.editMode = editModeEdit
-		m.editBuffer = "Fennel"
-		m.editCursor = len([]rune("Fennel"))
+		m.editBuffer = "fapi"
+		m.editCursor = len([]rune("fapi"))
 		m.themeState.active = th
 		content := m.renderEditProjectContent()
 		assertNoFill(t, content, th, "chip-editing")
@@ -197,7 +194,7 @@ func TestEditModal_ChipEditingOrangeCursorNoCross(t *testing.T) {
 
 func TestEditModal_AddSlotFaint(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldName, 0, 0)
+		m := editModalModel(t, editFieldName, 0)
 		m.themeState.active = th
 		content := m.renderEditProjectContent()
 		if !strings.Contains(ansi.Strip(content), "+ add") {
@@ -223,15 +220,15 @@ func addSlotSegment(t *testing.T, content string) string {
 
 func TestEditModal_EditModeIndicatorOnlyWhileEditing(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		nav := editModalModel(t, editFieldName, 0, 0)
+		nav := editModalModel(t, editFieldName, 0)
 		nav.themeState.active = th
 		if strings.Contains(ansi.Strip(nav.renderEditProjectContent()), "EDIT MODE") {
 			t.Errorf("[%v] navigate mode must NOT show `◉ EDIT MODE`", themeLabel(th))
 		}
 
-		ed := editModalModel(t, editFieldTags, 0, 0)
+		ed := editModalModel(t, editFieldAliases, 0)
 		ed.editMode = editModeEdit
-		ed.editBuffer = "Fennel"
+		ed.editBuffer = "fapi"
 		ed.themeState.active = th
 		content := ed.renderEditProjectContent()
 		if !strings.Contains(ansi.Strip(content), "◉ EDIT MODE") {
@@ -246,9 +243,9 @@ func TestEditModal_EditModeIndicatorOnlyWhileEditing(t *testing.T) {
 
 func TestEditModal_EditModeBadgeRightAligned(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldTags, 0, 0)
+		m := editModalModel(t, editFieldAliases, 0)
 		m.editMode = editModeEdit
-		m.editBuffer = "Fennel"
+		m.editBuffer = "fapi"
 		m.themeState.active = th
 
 		headerLine := headerLineOf(t, m.renderEditProjectContent())
@@ -284,11 +281,11 @@ func headerLineOf(t *testing.T, content string) string {
 
 func TestEditModal_PanelWidthStableAcrossModes(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		nav := editModalModel(t, editFieldName, 0, 0)
+		nav := editModalModel(t, editFieldName, 0)
 		nav.themeState.active = th
 		navWidth := lipgloss.Width(nav.renderEditProjectContent())
 
-		nameEdit := editModalModel(t, editFieldName, 0, 0)
+		nameEdit := editModalModel(t, editFieldName, 0)
 		nameEdit.editMode = editModeEdit
 		nameEdit.editBuffer = "fern-v1-api"
 		nameEdit.editCursor = len([]rune("fern-v1-api"))
@@ -297,18 +294,18 @@ func TestEditModal_PanelWidthStableAcrossModes(t *testing.T) {
 			t.Errorf("[%v] name-edit panel width %d != navigate width %d (entering edit must not resize)", themeLabel(th), w, navWidth)
 		}
 
-		chipEdit := editModalModel(t, editFieldTags, 0, 0)
+		chipEdit := editModalModel(t, editFieldAliases, 0)
 		chipEdit.editMode = editModeEdit
-		chipEdit.editBuffer = "Fennel"
-		chipEdit.editCursor = len([]rune("Fennel"))
+		chipEdit.editBuffer = "fapi"
+		chipEdit.editCursor = len([]rune("fapi"))
 		chipEdit.themeState.active = th
 		if w := lipgloss.Width(chipEdit.renderEditProjectContent()); w != navWidth {
 			t.Errorf("[%v] chip-edit panel width %d != navigate width %d (entering edit must not resize)", themeLabel(th), w, navWidth)
 		}
 
-		chipMid := editModalModel(t, editFieldTags, 0, 0)
+		chipMid := editModalModel(t, editFieldAliases, 0)
 		chipMid.editMode = editModeEdit
-		chipMid.editBuffer = "Fennel"
+		chipMid.editBuffer = "fapi"
 		chipMid.editCursor = 2
 		chipMid.themeState.active = th
 		if w := lipgloss.Width(chipMid.renderEditProjectContent()); w != navWidth {
@@ -318,7 +315,7 @@ func TestEditModal_PanelWidthStableAcrossModes(t *testing.T) {
 }
 
 func TestEditModal_NameFocusedFooter(t *testing.T) {
-	m := editModalModel(t, editFieldName, 0, 0)
+	m := editModalModel(t, editFieldName, 0)
 	out := editModalStrip(m)
 	want := "⏎/e edit · ⇥ next field · esc close"
 	if !strings.Contains(out, want) {
@@ -327,7 +324,7 @@ func TestEditModal_NameFocusedFooter(t *testing.T) {
 }
 
 func TestEditModal_ChipFocusedFooter(t *testing.T) {
-	m := editModalModel(t, editFieldTags, 0, 0)
+	m := editModalModel(t, editFieldAliases, 0)
 	out := editModalStrip(m)
 	want := "⏎/e edit · x remove · ←→ move · ⇥ next field · esc close"
 	if !strings.Contains(out, want) {
@@ -336,7 +333,7 @@ func TestEditModal_ChipFocusedFooter(t *testing.T) {
 }
 
 func TestEditModal_AddSlotFocusedFooter(t *testing.T) {
-	m := editModalModel(t, editFieldTags, 0, 2)
+	m := editModalModel(t, editFieldAliases, 2)
 	out := editModalStrip(m)
 	want := "⏎/e edit · ⇥ next field · esc close"
 	if !strings.Contains(out, want) {
@@ -348,9 +345,9 @@ func TestEditModal_AddSlotFocusedFooter(t *testing.T) {
 }
 
 func TestEditModal_EditingFooter(t *testing.T) {
-	m := editModalModel(t, editFieldTags, 0, 0)
+	m := editModalModel(t, editFieldAliases, 0)
 	m.editMode = editModeEdit
-	m.editBuffer = "Fennel"
+	m.editBuffer = "fapi"
 	out := editModalStrip(m)
 	for _, want := range []string{
 		"⏎ save · esc discard · ←→ cursor",
@@ -364,9 +361,9 @@ func TestEditModal_EditingFooter(t *testing.T) {
 
 func TestEditModal_EditingFooterConsequenceRightAligned(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldTags, 0, 0)
+		m := editModalModel(t, editFieldAliases, 0)
 		m.editMode = editModeEdit
-		m.editBuffer = "Fennel"
+		m.editBuffer = "fapi"
 		m.themeState.active = th
 
 		footerLine := footerLineOf(t, m.renderEditProjectContent())
@@ -413,7 +410,7 @@ func footerLineOf(t *testing.T, content string) string {
 
 func TestEditModal_FooterKeyGlyphsBlue(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldName, 0, 0)
+		m := editModalModel(t, editFieldName, 0)
 		m.themeState.active = th
 		content := m.renderEditProjectContent()
 		if seq := tokenFgSeq(t, th.AccentKey); !strings.Contains(content, seq) {
@@ -426,7 +423,7 @@ func TestEditModal_FooterKeyGlyphsBlue(t *testing.T) {
 }
 
 func TestEditModal_UsesEnterGlyphNotLegacy(t *testing.T) {
-	m := editModalModel(t, editFieldName, 0, 0)
+	m := editModalModel(t, editFieldName, 0)
 	out := editModalStrip(m)
 	if !strings.Contains(out, "⏎") {
 		t.Errorf("footer must use ⏎ (U+23CE); got:\n%s", out)
@@ -437,7 +434,7 @@ func TestEditModal_UsesEnterGlyphNotLegacy(t *testing.T) {
 }
 
 func TestEditModal_NoLegacyGrammar(t *testing.T) {
-	m := editModalModel(t, editFieldTags, 0, 0)
+	m := editModalModel(t, editFieldAliases, 0)
 	out := editModalStrip(m)
 	for _, legacy := range []string{"[x]", "Add:", "[Enter]", "(none)"} {
 		if strings.Contains(out, legacy) {
@@ -452,31 +449,29 @@ func TestEditModal_ZeroChipFieldOnlyAddSlot(t *testing.T) {
 			modal:       modalEditProject,
 			editProject: project.Project{Name: "fern-v1-api"},
 			editMode:    editModeNavigate,
-			editFocus:   editFieldTags,
+			editFocus:   editFieldAliases,
 			editName:    "fern-v1-api",
-			editAliases: []string{"fapi"},
-			editTags:    nil,
 			themeState:  themeState{active: th},
 		}
 		content := m.renderEditProjectContent()
 		out := ansi.Strip(content)
-		tagsIdx := strings.Index(out, "TAGS")
-		if tagsIdx < 0 {
-			t.Fatalf("[%v] missing TAGS label; got:\n%s", themeLabel(th), out)
+		aliasesIdx := strings.Index(out, "ALIASES")
+		if aliasesIdx < 0 {
+			t.Fatalf("[%v] missing ALIASES label; got:\n%s", themeLabel(th), out)
 		}
-		tail := out[tagsIdx:]
+		tail := out[aliasesIdx:]
 		if !strings.Contains(tail, "+ add") {
-			t.Errorf("[%v] zero-chip TAGS must still show `+ add`; got:\n%s", themeLabel(th), tail)
+			t.Errorf("[%v] zero-chip ALIASES must still show `+ add`; got:\n%s", themeLabel(th), tail)
 		}
-		if seg := labelSegment(t, content, "TAGS"); !strings.Contains(seg, tokenFgSeq(t, th.AccentPrimary)) {
-			t.Errorf("[%v] zero-chip focused TAGS label must stay accent.primary; seg=%q", themeLabel(th), seg)
+		if seg := labelSegment(t, content, "ALIASES"); !strings.Contains(seg, tokenFgSeq(t, th.AccentPrimary)) {
+			t.Errorf("[%v] zero-chip focused ALIASES label must stay accent.primary; seg=%q", themeLabel(th), seg)
 		}
 	}
 }
 
 func TestEditModal_NewEmptyChipEditingOrangeCursor(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldTags, 0, 2)
+		m := editModalModel(t, editFieldAliases, 2)
 		m.editMode = editModeEdit
 		m.editIsNewChip = true
 		m.editBuffer = ""
@@ -494,7 +489,7 @@ func TestEditModal_NewEmptyChipEditingOrangeCursor(t *testing.T) {
 }
 
 func TestEditModal_NoColorStateViaBorderAndCursor(t *testing.T) {
-	focused := editModalModel(t, editFieldTags, 0, 0)
+	focused := editModalModel(t, editFieldAliases, 0)
 	focused.colourless = true
 	fout := focused.renderEditProjectContent()
 	if !strings.Contains(ansi.Strip(fout), "┌") && !strings.Contains(ansi.Strip(fout), "╭") {
@@ -504,10 +499,10 @@ func TestEditModal_NoColorStateViaBorderAndCursor(t *testing.T) {
 		t.Errorf("NO_COLOR navigate must NOT show EDIT MODE")
 	}
 
-	editing := editModalModel(t, editFieldTags, 0, 0)
+	editing := editModalModel(t, editFieldAliases, 0)
 	editing.editMode = editModeEdit
-	editing.editBuffer = "Fennel"
-	editing.editCursor = len([]rune("Fennel"))
+	editing.editBuffer = "fapi"
+	editing.editCursor = len([]rune("fapi"))
 	editing.colourless = true
 	eout := editing.renderEditProjectContent()
 	if !strings.Contains(ansi.Strip(eout), "◉ EDIT MODE") {
@@ -520,7 +515,7 @@ func TestEditModal_NoColorStateViaBorderAndCursor(t *testing.T) {
 
 func TestEditModal_SinglePanelOnClearedCanvas(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := editModalModel(t, editFieldName, 0, 0)
+		m := editModalModel(t, editFieldName, 0)
 		m.themeState.active = th
 		placed := ansi.Strip(renderEditModalOnClearedCanvas(m, 100, 40, th, false))
 		if got := strings.Count(placed, "╭"); got != 2 {
@@ -532,12 +527,12 @@ func TestEditModal_SinglePanelOnClearedCanvas(t *testing.T) {
 func TestEditModal_NoGreenEver(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
 		states := []Model{
-			editModalModel(t, editFieldName, 0, 0),
-			editModalModel(t, editFieldTags, 0, 0),
+			editModalModel(t, editFieldName, 0),
+			editModalModel(t, editFieldAliases, 0),
 		}
-		editing := editModalModel(t, editFieldTags, 0, 0)
+		editing := editModalModel(t, editFieldAliases, 0)
 		editing.editMode = editModeEdit
-		editing.editBuffer = "Fennel"
+		editing.editBuffer = "fapi"
 		states = append(states, editing)
 		for i, m := range states {
 			m.themeState.active = th
@@ -580,17 +575,17 @@ func TestEditModalFooterRow_ByteExact(t *testing.T) {
 	const wantEditDark = "\x1b[38;2;122;162;247;48;2;11;12;20m⏎\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20msave\x1b[m\x1b[38;2;115;122;162;48;2;11;12;20m · \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20mesc\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mdiscard\x1b[m\x1b[38;2;115;122;162;48;2;11;12;20m · \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20m←→\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mcursor\x1b[m\x1b[48;2;11;12;20m    \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mempty on save = delete\x1b[m"
 
 	t.Run("navigate-name-focused dark", func(t *testing.T) {
-		m := editModalModel(t, editFieldName, 0, 0)
+		m := editModalModel(t, editFieldName, 0)
 		if got := m.editModalFooterRow(testDarkTheme(t), false); got != wantNavDark {
 			t.Errorf("navigate footer byte mismatch\n got: %q\nwant: %q", got, wantNavDark)
 		}
 	})
 
 	t.Run("editing-in-place dark", func(t *testing.T) {
-		m := editModalModel(t, editFieldTags, 0, 0)
+		m := editModalModel(t, editFieldAliases, 0)
 		m.editMode = editModeEdit
-		m.editBuffer = "Fennel"
-		m.editCursor = len([]rune("Fennel"))
+		m.editBuffer = "fapi"
+		m.editCursor = len([]rune("fapi"))
 		if got := m.editModalFooterRow(testDarkTheme(t), false); got != wantEditDark {
 			t.Errorf("editing footer byte mismatch\n got: %q\nwant: %q", got, wantEditDark)
 		}

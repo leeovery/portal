@@ -10,7 +10,7 @@ import (
 
 const (
 	deleteTitle       = "Delete project?"
-	deleteConsequence = "Removes its name and tags from Portal. Its aliases, your sessions and your files stay."
+	deleteConsequence = "Removes its name and group from Portal. Its aliases, your sessions and your files stay."
 
 	deleteKeyConfirm   = "y"
 	deleteLabelConfirm = "delete"
