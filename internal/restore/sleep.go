@@ -23,8 +23,8 @@ var errNoEntry = errors.New("it has no entry in sessions.json")
 // didn't answer in time may have the kill waiting unread, and the session
 // answering again doesn't show it was read. A mark repaid before it landed
 // would leave the entry for a drop. So the flag stays for a bootstrap's sweep,
-// which lowers it once the session has gone, and until then the session isn't
-// saved.
+// which lowers it once the session has gone, or when it answers and isn't
+// running restore's helper. Until then the session isn't saved.
 func (r *Restorer) Sleep(ctx context.Context, name string) error {
 	if err := MarkAsleep(r.dir, name); err != nil {
 		return err
@@ -43,21 +43,41 @@ func (r *Restorer) Sleep(ctx context.Context, name string) error {
 // The session's hydrating flag goes up first and stays up once the session has
 // gone, for the next bootstrap to lower: a saver still working from a listing
 // that showed the session live would otherwise repay the mark, and drop the
-// entry two minutes on.
+// entry two minutes on. A mark that fails lowers the flag only where it raised
+// it: one up already may be guarding a mark whose kill has yet to land.
 func MarkAsleep(dir, name string) error {
-	if err := state.Hydrating.Set(dir, name); err != nil {
+	raised, err := raiseHydrating(dir, name)
+	if err != nil {
 		return fmt.Errorf("raise its hydrating flag: %w", err)
 	}
-	if _, err := sessionindex.Update(dir, via, func(idx *sessionindex.Index) error {
+	_, err = sessionindex.Update(dir, via, func(idx *sessionindex.Index) error {
 		if _, ok := idx.Lookup(name); !ok {
 			return errNoEntry
 		}
 		idx.Owe(name)
 		return nil
-	}); err != nil {
-		return errors.Join(fmt.Errorf("mark it owed a restore: %w", err), lowerHydrating(dir, name))
+	})
+	if err == nil {
+		return nil
 	}
-	return nil
+	err = fmt.Errorf("mark it owed a restore: %w", err)
+	if raised {
+		err = errors.Join(err, lowerHydrating(dir, name))
+	}
+	return err
+}
+
+// raiseHydrating raises the session's hydrating flag, and reports whether it
+// did: one up already isn't the caller's to lower.
+func raiseHydrating(dir, name string) (raised bool, err error) {
+	up, err := state.Hydrating.Exists(dir, name)
+	if err != nil || up {
+		return false, err
+	}
+	if err := state.Hydrating.Set(dir, name); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func lowerHydrating(dir, name string) error {

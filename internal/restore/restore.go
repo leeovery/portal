@@ -799,17 +799,13 @@ func (r *run) restoreOne(ctx context.Context, e sessionindex.Entry) error {
 }
 
 // raise raises the session's hydrating flag, remembered as this run's unless
-// it was up already: one raised before the run is another restore's.
+// it was up already: one raised before the run is another's to lower.
 func (r *run) raise(name string) error {
-	up, err := state.Hydrating.Exists(r.dir, name)
-	if err != nil || up {
-		return err
+	raised, err := raiseHydrating(r.dir, name)
+	if raised {
+		r.raised[name] = true
 	}
-	if err := state.Hydrating.Set(r.dir, name); err != nil {
-		return err
-	}
-	r.raised[name] = true
-	return nil
+	return err
 }
 
 // madeAnyway looks up the session a Create that failed may have made all the

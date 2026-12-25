@@ -188,13 +188,18 @@ func (qr *QueryResolver) Resolve(query string) (QueryResult, error) {
 // itself an exact name, live or kept, is that session alone.
 //
 // The kept names are read first, so one brought back between the two reads is
-// in both rather than in neither. It is live, and counts once.
+// in both rather than in neither. It is live, and counts once. Live sessions
+// that can't be listed are a miss, never the kept matches alone, which would
+// open some of what was asked for as if it were all.
 func (qr *QueryResolver) expandSessions(pattern string) []QueryResult {
 	if r := qr.exactName(pattern); r != nil {
 		return []QueryResult{r}
 	}
 	kept := MatchGlob(pattern, qr.keptNames())
-	names, _ := qr.sessions.ListSessionNames()
+	names, err := qr.sessions.ListSessionNames()
+	if err != nil {
+		return []QueryResult{&MissResult{Target: pattern}}
+	}
 	live := MatchGlob(pattern, names)
 
 	results := make([]QueryResult, 0, len(live)+len(kept))

@@ -245,6 +245,20 @@ func TestResolveAll_KeptSavedSession(t *testing.T) {
 			}
 		})
 
+		t.Run("a "+name+" glob over live sessions that can't be listed misses, never the kept ones alone", func(t *testing.T) {
+			qr := resolver.NewQueryResolver(&mockSessionLister{err: errors.New("list: refused")}, &mockAliasLookup{}, &mockZoxideQuerier{}, &mockDirValidator{}).
+				WithKept(&mockKeptLookup{kept: []string{"web", "work"}})
+
+			got, _ := resolve(qr, "w*")
+
+			if len(got) != 1 {
+				t.Fatalf("%s glob = %#v, want one miss", name, got)
+			}
+			if miss, ok := got[0].(*resolver.MissResult); !ok || miss.Target != "w*" {
+				t.Errorf("%s glob = %#v, want a miss on w*", name, got[0])
+			}
+		})
+
 		t.Run("a "+name+" glob matching no session, live or kept, misses", func(t *testing.T) {
 			got, _ := resolve(keptResolver([]string{"api"}, &mockKeptLookup{kept: []string{"notes"}}), "w*")
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -271,7 +272,7 @@ func TestSleep(t *testing.T) {
 		}
 
 		if !w.hydrating(t, "work") {
-			t.Error("its hydrating flag is down, want it up until a bootstrap's sweep finds the session gone")
+			t.Error("its hydrating flag is down, want it left up for a bootstrap's sweep to judge")
 		}
 		// An older saver claims what it listed asking the session nothing.
 		if _, err := sessionindex.Update(w.dir, "internal", func(idx *sessionindex.Index) error {
@@ -283,6 +284,26 @@ func TestSleep(t *testing.T) {
 		w.fake.Remove("work")
 		if got := w.keptNames(t); !slices.Equal(got, []string{"work"}) {
 			t.Errorf("asleep once the kill landed = %v, want work: a poll's claim before it repaid the mark", got)
+		}
+	})
+
+	t.Run("one that can't be marked keeps a flag up already, left by a kill that may still land", func(t *testing.T) {
+		w := newWorld(t)
+		_, live := w.liveEntry(t, "work")
+		w.save(t, live)
+		w.fake.Fail(backendtest.OpKill, backend.ErrTimeout)
+		if err := w.r.Sleep(t.Context(), "work"); !errors.Is(err, backend.ErrTimeout) {
+			t.Fatalf("Sleep = %v, want the kill's failure", err)
+		}
+		commitlock.HoldForTest(t, w.dir)
+		commitlock.SetTimeoutForTest(t, 20*time.Millisecond)
+
+		if err := w.r.Sleep(t.Context(), "work"); !errors.Is(err, commitlock.ErrHeld) {
+			t.Fatalf("Sleep = %v, want the mark's failure", err)
+		}
+
+		if !w.hydrating(t, "work") {
+			t.Error("its hydrating flag is down, want it left as it was found, or a poll would repay the first mark")
 		}
 	})
 }
