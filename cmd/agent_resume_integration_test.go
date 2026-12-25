@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/state"
@@ -116,7 +117,7 @@ func TestAgentStartedByAnotherLeavesACommandSetByHandAgainstZmx(t *testing.T) {
 
 	a.ask(t, "nest")
 	w.assertStored(t, a.session, byHand)
-	if !strings.Contains(w.log(), "belongs to no program") {
+	if !strings.Contains(w.log(), hookowner.ErrUnproved.Error()) {
 		t.Errorf("portal.log doesn't say why the nested agent's was not stored\n--- portal.log ---\n%s", w.log())
 	}
 

@@ -97,7 +97,7 @@ func (w *watch[K]) judge(missing []absence[K], there int, at time.Time) verdict[
 }
 
 // landed records that v, the verdict of a look that ended at ended, was
-// carried out.
+// carried out, at least for what it keeps.
 func (w *watch[K]) landed(v verdict[K], ended time.Time) {
 	w.lastJudged = ended
 	for _, k := range v.vanished {

@@ -210,7 +210,57 @@ func TestHookSetFromHookAgain(t *testing.T) {
 		if got := w.stored(t); got.Command != handoverCommand || got.Owner.Nearest.PID != handoverAgent {
 			t.Errorf("stored = %+v, want the session's own agent's kept", got)
 		}
-		w.assertSkipped(t, slog.LevelInfo, hookowner.ErrNested)
+		w.assertSkipped(t, slog.LevelInfo, hookowner.ErrOwnerRunning)
+	})
+
+	t.Run("an agent beside the session's own, suspended, is ignored until that one ends", func(t *testing.T) {
+		w := newHandoverWorld(t)
+		w.hand(t, strings.NewReader(handoverInput))
+		w.run(handoverAgent+20, handoverShell, "agent")
+		w.hookOf(handoverAgent + 20)
+
+		w.hand(t, strings.NewReader(`{"session_id":"beside-9"}`))
+		if got := w.stored(t); got.Command != handoverCommand || got.Owner.Nearest.PID != handoverAgent {
+			t.Errorf("stored = %+v, want the suspended agent's kept", got)
+		}
+		w.assertSkipped(t, slog.LevelInfo, hookowner.ErrOwnerRunning)
+
+		delete(w.procs, handoverAgent)
+		w.hand(t, strings.NewReader(`{"session_id":"beside-9","source":"clear"}`))
+		if got := w.stored(t); got.Command != "agent --resume 'beside-9'" {
+			t.Errorf("stored = %q, want the agent's left running", got.Command)
+		}
+	})
+
+	t.Run("in a session made again since, an agent another started is a doubt, and the one brought back records itself", func(t *testing.T) {
+		w := newHandoverWorld(t)
+		w.hand(t, strings.NewReader(handoverInput))
+		if _, err := sessionindex.Update(os.Getenv("PORTAL_STATE_DIR"), "cli", func(idx *sessionindex.Index) error {
+			idx.Owe(hookSessionA)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		w.fake.Add(backend.Session{Name: hookSessionA, Created: hookSessionCreated.Add(3 * time.Hour), PID: handoverShell})
+		clear(w.procs)
+		const wrapper, back, nested = 20000, 20010, 20020
+		w.run(handoverShell, 90, "zsh")
+		w.run(wrapper, handoverShell, "npx")
+		w.run(back, wrapper, "agent")
+		w.run(nested, back, "agent")
+
+		w.hookOf(nested)
+		w.hand(t, strings.NewReader(`{"session_id":"nested-9"}`))
+		if got := w.stored(t); got.Command != handoverCommand || got.Owner.Nearest.PID != handoverAgent {
+			t.Errorf("stored = %+v, want the command there, as it was", got)
+		}
+		w.assertSkipped(t, slog.LevelWarn, hookowner.ErrUnproved)
+
+		w.hookOf(back)
+		w.hand(t, strings.NewReader(handoverInput))
+		if got := w.stored(t); got.Command != handoverCommand || got.Owner.Nearest.PID != back || got.Owner.Outermost.PID != wrapper {
+			t.Errorf("stored = %+v, want the same command, its owner the agent brought back", got)
+		}
 	})
 
 	t.Run("an agent another started leaves a command with no owner, and says why", func(t *testing.T) {

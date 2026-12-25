@@ -181,9 +181,25 @@ func TestLineageRefusesAHookItCannotPlace(t *testing.T) {
 	}
 }
 
-// Each case records the command of the hook run in recorded, with its owner,
+// by is the registration the hook running now hands over, of command.
+func (tb *table) by(t *testing.T, command string) hooks.Registration {
+	t.Helper()
+	return hooks.Registration{Command: command, Owner: tb.lineage(t).Owner()}
+}
+
+const (
+	stored = "agent --resume 1"
+	other  = "agent --resume 2"
+)
+
+// Each case stores the command of the hook run in recorded, with its owner,
 // changes what runs, and asks of the hook running then.
-func TestReplaceRefusesAnAgentTheRecordedOneStarted(t *testing.T) {
+func TestReplaceWaitsForTheRecordedProgramToEnd(t *testing.T) {
+	beside := func(commands ...proctable.Process) *table {
+		tb := chain(commands...)
+		tb.start(proctable.Process{PID: agent, PPID: shell, Command: "agent"})
+		return tb
+	}
 	for _, tt := range []struct {
 		name          string
 		recorded, now *table
@@ -199,13 +215,19 @@ func TestReplaceRefusesAnAgentTheRecordedOneStarted(t *testing.T) {
 			"an agent the recorded one started",
 			chain(running(agent, "agent"), running(hook, "portal")),
 			chain(running(agent, "agent"), running(script, "zsh"), running(nested, "agent"), running(hook, "portal")),
-			hookowner.ErrNested,
+			hookowner.ErrOwnerRunning,
 		},
 		{
 			"an agent the recorded one started, both under a wrapper",
 			chain(running(wrapper, "mise"), running(agent, "agent"), running(hook, "portal")),
 			chain(running(wrapper, "mise"), running(agent, "agent"), running(nested, "npx"), running(nested+1, "agent"), running(hook, "portal")),
-			hookowner.ErrNested,
+			hookowner.ErrOwnerRunning,
+		},
+		{
+			"an agent beside the recorded one, suspended",
+			chain(running(agent, "agent"), running(hook, "portal")),
+			beside(running(again, "agent"), running(hook, "portal")),
+			hookowner.ErrOwnerRunning,
 		},
 		{
 			"the next agent, the recorded one left",
@@ -231,46 +253,50 @@ func TestReplaceRefusesAnAgentTheRecordedOneStarted(t *testing.T) {
 			chain(running(agent, "agent"), running(manager+1, "python3"), running(hook, "portal")),
 			nil,
 		},
-		{
-			"an agent beside the recorded one, still running",
-			chain(running(wrapper, "mise"), running(agent, "agent"), running(hook, "portal")),
-			func() *table {
-				tb := chain(running(wrapper, "mise"), running(again, "agent"), running(hook, "portal"))
-				tb.start(proctable.Process{PID: agent, PPID: wrapper, Command: "agent"})
-				return tb
-			}(),
-			nil,
-		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			held := hooks.Registration{Command: "agent --resume 1", Owner: tt.recorded.lineage(t).Owner()}
-
-			if err := tt.now.lineage(t).Replace(held); !errors.Is(err, tt.want) {
+			if err := tt.now.judge().Replace(tt.recorded.by(t, stored), tt.now.by(t, other), created); !errors.Is(err, tt.want) {
 				t.Errorf("Replace = %v, want %v", err, tt.want)
 			}
 		})
 	}
+
+	t.Run("one that can't be read may be running", func(t *testing.T) {
+		held := chain(running(agent, "agent"), running(hook, "portal")).by(t, stored)
+		now, refused := chain(running(again, "agent"), running(hook, "portal")), errors.New("sysctl refused")
+		now.unread[agent] = refused
+		if err := now.judge().Replace(held, now.by(t, other), created); !errors.Is(err, refused) {
+			t.Errorf("Replace = %v, want the failure to read", err)
+		}
+	})
 }
 
-// Of a command stored with no owner, nothing says which program above the hook
-// it belongs to.
-func TestReplaceOfACommandWithNoOwner(t *testing.T) {
-	alone := chain(running(agent, "agent"), running(script, "sh"), running(hook, "portal"))
-	under := chain(running(agent, "agent"), running(script, "zsh"), running(nested, "agent"), running(hook, "portal"))
-	byHand := hooks.Registration{Command: "agent --resume 1"}
+// Nothing says which program above the hook a command with no owner belongs
+// to, nor one whose owner is of the session's earlier life.
+func TestReplaceOfACommandThatBelongsToNoneRunning(t *testing.T) {
+	alone := chain(running(again, "agent"), running(hook, "portal"))
+	under := chain(running(again, "agent"), running(again+1, "zsh"), running(again+2, "agent"), running(hook, "portal"))
+	byHand := hooks.Registration{Command: stored}
+	earlier := chain(running(agent, "agent"), running(hook, "portal")).by(t, stored)
+	remade := began(again).Truncate(time.Second)
 	for _, tt := range []struct {
-		name string
-		now  *table
-		held hooks.Registration
-		want error
+		name    string
+		now     *table
+		held    hooks.Registration
+		command string
+		want    error
 	}{
-		{"by a lone program", alone, byHand, nil},
-		{"by a program under another", under, byHand, hookowner.ErrUnproved},
-		{"by a lone program, none stored", alone, hooks.Registration{}, nil},
-		{"by a program under another, none stored", under, hooks.Registration{}, nil},
+		{"by hand, by a lone program", alone, byHand, other, nil},
+		{"by hand, by a program under another", under, byHand, other, hookowner.ErrUnproved},
+		{"by hand, by a program under another handing over the same", under, byHand, stored, nil},
+		{"of an earlier life, by a lone program", alone, earlier, other, nil},
+		{"of an earlier life, by a program under another", under, earlier, other, hookowner.ErrUnproved},
+		{"of an earlier life, by a program under another handing over the same", under, earlier, stored, nil},
+		{"none stored, by a lone program", alone, hooks.Registration{}, other, nil},
+		{"none stored, by a program under another", under, hooks.Registration{}, other, nil},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := tt.now.lineage(t).Replace(tt.held); !errors.Is(err, tt.want) {
+			if err := tt.now.judge().Replace(tt.held, tt.now.by(t, tt.command), remade); !errors.Is(err, tt.want) {
 				t.Errorf("Replace = %v, want %v", err, tt.want)
 			}
 		})

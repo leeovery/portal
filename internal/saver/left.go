@@ -65,10 +65,7 @@ func (v *leavers) look(l listing, held hooks.Snapshot, now func() time.Time) {
 		v.lacks(p, ended)
 		missing = append(missing, absence[program]{key: p, sighting: v.sightings[p]})
 	}
-	verdict := v.watch.judge(missing, len(found.running)+len(missing), l.at)
-	if v.carryOut(verdict, found.gone) == nil {
-		v.landed(verdict, ended)
-	}
+	v.carryOut(v.watch.judge(missing, len(found.running)+len(missing), l.at), found.gone, ended)
 }
 
 // find asks after the program of each command held that has one, but a kept
@@ -116,13 +113,15 @@ func (v *leavers) went(owner *hooks.Owner, s backend.Session, answers bool) (boo
 }
 
 // carryOut keeps the commands of verdict's mass vanish, and removes those of
-// the programs it finds left, of the ones among gone alone.
-func (v *leavers) carryOut(verdict verdict[program], gone map[program]hooks.Registration) error {
+// the programs it finds left, of the ones among gone alone. The verdict has
+// landed once the first is written, so one gone later joins that vanish
+// whatever comes of the second: a program left is found so again.
+func (v *leavers) carryOut(verdict verdict[program], gone map[program]hooks.Registration, ended time.Time) {
 	if _, err := v.store.Keep(hooks.EventOnResume, bySessionName(verdict.vanished, gone), hooks.ViaInternal); err != nil {
-		return err
+		return
 	}
-	_, err := v.store.RemoveLeft(hooks.EventOnResume, bySessionName(verdict.due, gone), hooks.ViaInternal)
-	return err
+	v.landed(verdict, ended)
+	_, _ = v.store.RemoveLeft(hooks.EventOnResume, bySessionName(verdict.due, gone), hooks.ViaInternal)
 }
 
 func bySessionName(of []program, among map[program]hooks.Registration) map[string]hooks.Registration {

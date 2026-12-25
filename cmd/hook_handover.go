@@ -62,7 +62,7 @@ func asksFromHook(arg string) bool {
 // is all it says of it.
 func logNotHandedOver(err error) {
 	level := hooksLogger.Warn
-	if errors.Is(err, errNotInSession) || errors.Is(err, hookowner.ErrNested) {
+	if errors.Is(err, errNotInSession) || errors.Is(err, hookowner.ErrOwnerRunning) {
 		level = hooksLogger.Info
 	}
 	level("set-skipped", "op", "set-skipped", "hook_key", currentName(), "error", err, "via", hooks.ViaCLI.String())
@@ -90,7 +90,8 @@ func setHandedOver(ctx context.Context, input io.Reader, registration hooks.Regi
 	if err != nil {
 		return err
 	}
-	lineage, err := commandOwner().Lineage(os.Getpid(), live.PID)
+	owners := commandOwner()
+	lineage, err := owners.Lineage(os.Getpid(), live.PID)
 	if err != nil {
 		return err
 	}
@@ -100,7 +101,7 @@ func setHandedOver(ctx context.Context, input io.Reader, registration hooks.Regi
 		if err != nil {
 			return err
 		}
-		if err := lineage.Replace(held[name][hooks.EventOnResume.String()]); err != nil {
+		if err := owners.Replace(held[name][hooks.EventOnResume.String()], registration, live.Created); err != nil {
 			return err
 		}
 		return registerHook(store, name, hooks.EventOnResume, registration, hooks.ViaCLI)

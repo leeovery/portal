@@ -12,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -27,11 +26,12 @@ var (
 	// ErrNoProgram is a hook with nothing but shells between it and its
 	// session, as one a person runs by hand.
 	ErrNoProgram = errors.New("no program stands between the hook and its session")
-	// ErrNested is a hook run by a program the session's own started.
-	ErrNested = errors.New("it was started by the program whose command the session holds")
-	// ErrUnproved is a hook that may be such a program's: several stand above
-	// it, and the command its session holds says nothing of which it belongs to.
-	ErrUnproved = errors.New("the session holds a command that belongs to no program, and more than one stands above the hook, so which is the session's own can't be told")
+	// ErrOwnerRunning is a hook of another program than the one the session's
+	// command belongs to, which still runs.
+	ErrOwnerRunning = errors.New("the program the session's command belongs to is still running")
+	// ErrUnproved is a hook with several programs above it, where nothing says
+	// which of them the session's command belongs to.
+	ErrUnproved = errors.New("nothing says which program the session's command belongs to, and more than one stands above the hook")
 )
 
 // deepest is the most processes a walk passes before it gives up on reaching
@@ -82,21 +82,35 @@ func (l Lineage) Owner() *hooks.Owner {
 	return &hooks.Owner{Nearest: l[0], Outermost: l[len(l)-1]}
 }
 
-// Replace is why the hook of l may not replace held, the registration its
-// session holds, nil when it may. It is nested when the nearest process
-// recorded stands above l's own nearest, still running; one that has gone
-// started nothing that is above the hook now. A command stored with no owner, by hand or before Portal kept one, may be that
-// of any program above the hook, so only one alone there replaces it. With no
-// command held there is nothing to lose, though a wrapper and an agent that
-// started another look the same.
-func (l Lineage) Replace(held hooks.Registration) error {
+// Replace is why by, a registration a program's hook handed over with its
+// owner, may not replace held in a session created at created, nil when it
+// may. A command belongs to the program that registered it for as long as that
+// program runs, wherever in the session it stands: another may be one it
+// started, or one beside it while it is suspended.
+//
+// Of a command that belongs to no program in this life of the session, one set
+// by hand or from before it was made again, nothing says whose it is. So only a
+// program alone above its hook replaces it, or one handing over that very
+// command, as a wrapped one brought back does. With none held there is nothing
+// to lose, though a wrapper and a program that started another look the same.
+func (j Judge) Replace(held, by hooks.Registration, created time.Time) error {
 	switch {
 	case held.Command == "":
 		return nil
-	case held.Owner == nil && len(l) > 1:
+	case !belongs(held.Owner, created):
+		if by.Owner.Nearest.Same(by.Owner.Outermost) || by.Command == held.Command {
+			return nil
+		}
 		return ErrUnproved
-	case held.Owner != nil && slices.ContainsFunc(l[1:], held.Owner.Nearest.Same):
-		return ErrNested
+	case by.Owner.Nearest.Same(held.Owner.Nearest):
+		return nil
+	}
+	gone, err := j.gone(held.Owner.Nearest)
+	if err != nil {
+		return fmt.Errorf("tell whether the program the session's command belongs to still runs: %w", err)
+	}
+	if !gone {
+		return ErrOwnerRunning
 	}
 	return nil
 }
