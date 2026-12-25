@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/logtest"
@@ -129,4 +130,17 @@ func TestUpsertNamesTheProject(t *testing.T) {
 			t.Errorf("Upsert = %q, %v, want Portal and an error", name, err)
 		}
 	})
+}
+
+func TestLoad_SaysWhyItRefusesAVersion(t *testing.T) {
+	for content, want := range map[string]string{
+		fromANewerPortal:               "it is version 3, which this Portal is too old to read",
+		`{"version":1,"projects":[]}`:  "it is version 1, a version no Portal writes",
+		`{"version":-1,"projects":[]}`: "it is version -1, a version no Portal writes",
+	} {
+		store, _ := stageProjects(t, content)
+		if _, err := store.Load(); !errors.Is(err, project.ErrMalformed) || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("Load of %s = %v, want ErrMalformed ending %q", content, err, want)
+		}
+	}
 }

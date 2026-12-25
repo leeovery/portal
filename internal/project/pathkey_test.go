@@ -63,19 +63,35 @@ func TestCanonicalDirKey(t *testing.T) {
 		}
 	})
 
-	t.Run("it falls back to clean(abs) for a non-existent path", func(t *testing.T) {
+	t.Run("a path that isn't there keeps the key it had while it was", func(t *testing.T) {
 		base := t.TempDir()
-		missing := filepath.Join(base, "does", "not", "exist")
-
-		abs, err := filepath.Abs(missing)
-		if err != nil {
-			t.Fatalf("Abs(%q) error = %v", missing, err)
+		real := filepath.Join(base, "real", "harbour")
+		if err := os.MkdirAll(filepath.Join(real, "api"), 0o755); err != nil {
+			t.Fatal(err)
 		}
-		want := filepath.Clean(abs)
+		for link, target := range map[string]string{"to-parent": "real", "to-folder": "real/harbour", "absolute": real, "to-link": "to-folder"} {
+			if err := os.Symlink(target, filepath.Join(base, link)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		was := CanonicalDirKey(filepath.Join(real, "api"))
+		if err := os.RemoveAll(real); err != nil {
+			t.Fatal(err)
+		}
+		for _, spelt := range []string{"real/harbour/api", "to-parent/harbour/api", "to-folder/api", "absolute/api", "to-link/api"} {
+			if got := CanonicalDirKey(filepath.Join(base, spelt)); got != was {
+				t.Errorf("CanonicalDirKey(%s) = %q, want %q", spelt, got, was)
+			}
+		}
+	})
 
-		got := CanonicalDirKey(missing)
-		if got != want {
-			t.Errorf("CanonicalDirKey(%q) = %q, want %q", missing, got, want)
+	t.Run("a symlink that leads to itself still has a key", func(t *testing.T) {
+		loop := filepath.Join(t.TempDir(), "loop")
+		if err := os.Symlink("loop", loop); err != nil {
+			t.Fatal(err)
+		}
+		if got := CanonicalDirKey(loop); got != CanonicalDirKey(got) || filepath.Base(got) != "loop" {
+			t.Errorf("CanonicalDirKey(%q) = %q, want a stable key", loop, got)
 		}
 	})
 }

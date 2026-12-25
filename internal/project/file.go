@@ -71,9 +71,12 @@ func decode(data []byte) (Catalog, []retiredTags, error) {
 	case fileVersion:
 		c, err := decodeCurrent(data)
 		return c, nil, err
-	default:
-		return Catalog{}, nil, fmt.Errorf("%w: it is version %d, which this Portal is too old to read", ErrMalformed, head.Version)
 	}
+	why := "a version no Portal writes"
+	if head.Version > fileVersion {
+		why = "which this Portal is too old to read"
+	}
+	return Catalog{}, nil, fmt.Errorf("%w: it is version %d, %s", ErrMalformed, head.Version, why)
 }
 
 func decodeCurrent(data []byte) (Catalog, error) {

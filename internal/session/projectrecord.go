@@ -57,10 +57,11 @@ func (r ProjectRecorder) record(ctx context.Context, asked func(sessionindex.Ent
 }
 
 // recordOne finds and records e's project: a folder gone from disk stands for
-// itself, there being nothing left to ask.
+// itself, there being nothing left to ask, once the volume it is on is there to
+// say so.
 func (r ProjectRecorder) recordOne(e sessionindex.Entry) error {
 	project, err := r.Project(e.Dir)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, fs.ErrNotExist) && volumeThere(e.Dir) {
 		project, err = e.Dir, nil
 	}
 	if err != nil {

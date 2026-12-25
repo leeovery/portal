@@ -122,6 +122,16 @@ func TestResolveProject_ReportsWhatItCannotAnswer(t *testing.T) {
 		}
 	})
 
+	t.Run("a directory on a disk that never answers", func(t *testing.T) {
+		held := make(chan struct{})
+		t.Cleanup(func() { close(held) })
+		resolver.StubStatForTest(t, 20*time.Millisecond, func(string) (os.FileInfo, error) { <-held; return nil, nil })
+		_, err := resolver.ResolveProject(t.TempDir(), &MockCommandRunner{})
+		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("err = %v, want the bound's, which says nothing of the directory", err)
+		}
+	})
+
 	t.Run("a git that fails", func(t *testing.T) {
 		refused := errors.New("detected dubious ownership")
 		if got, err := resolver.ResolveProject(t.TempDir(), &MockCommandRunner{Err: refused}); !errors.Is(err, refused) {

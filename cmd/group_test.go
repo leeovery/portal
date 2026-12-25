@@ -93,6 +93,8 @@ func TestGroup_RefusesWithoutChangingAnything(t *testing.T) {
 	mustGroup(t, "link", "harbour", filepath.Join(home, "code/harbour"))
 	mustGroup(t, "add", "work", "lumen")
 	saveProject(t, store, filepath.Join(home, "old/lumen"))
+	// An empty path read as this directory would find a project, and a link.
+	t.Chdir(filepath.Join(home, "code/harbour"))
 	before, err := os.ReadFile(os.Getenv("PORTAL_PROJECTS_FILE"))
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +107,11 @@ func TestGroup_RefusesWithoutChangingAnything(t *testing.T) {
 	}{
 		{args: []string{"link", "harbour", filepath.Join(home, "nowhere")}, want: "Directory not found"},
 		{args: []string{"link", "two\tcolumns", home}, want: "group name refused", usage: true},
-		{args: []string{"link", " ", home}, want: "group name refused", usage: true},
+		{args: []string{"link", " ", home}, want: "<group> is empty", usage: true},
+		{args: []string{"link", "oops", ""}, want: "<folder> is empty", usage: true},
+		{args: []string{"unlink", ""}, want: "<folder> is empty", usage: true},
+		{args: []string{"add", "oops", ""}, want: "<project> is empty", usage: true},
+		{args: []string{"remove", ""}, want: "<project> is empty", usage: true},
 		{args: []string{"unlink", home}, want: "is linked to no group"},
 		{args: []string{"add", "work", "nobody"}, want: `no project is called "nobody"`},
 		{args: []string{"add", "work", "lumen"}, want: "2 projects are called lumen: give the path of one, ~/"},
@@ -133,6 +139,31 @@ func TestGroup_RefusesWithoutChangingAnything(t *testing.T) {
 
 	if after, err := os.ReadFile(os.Getenv("PORTAL_PROJECTS_FILE")); err != nil || !bytes.Equal(after, before) {
 		t.Errorf("projects.json = %s, %v; want it untouched:\n%s", after, err, before)
+	}
+}
+
+func TestGroup_TakesOneFolderSavedUnderTwoSpellingsAsOneProject(t *testing.T) {
+	home, store := groupWorld(t)
+	link := filepath.Join(home, "current")
+	if err := os.Symlink(filepath.Join(home, "code/lumen"), link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Upsert(link, "lumen", "cli"); err != nil {
+		t.Fatal(err)
+	}
+	for _, named := range []string{"lumen", link, "~/code/lumen"} {
+		mustGroup(t, "add", "work", named)
+		catalog, err := store.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if idx := project.NewIndex(catalog); idx.Group(link) != "work" || idx.Group(filepath.Join(home, "code/lumen")) != "work" {
+			t.Errorf("add by %s left the folder's spellings in %q and %q", named, idx.Group(link), idx.Group(filepath.Join(home, "code/lumen")))
+		}
+		mustGroup(t, "remove", named)
+		if _, err := runGroup(t, "remove", "lumen"); err == nil {
+			t.Errorf("remove by %s left a spelling in the group", named)
+		}
 	}
 }
 

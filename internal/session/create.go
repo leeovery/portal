@@ -29,10 +29,10 @@ func ShellFromEnv() string {
 
 // ShellCommand is the argv that runs command in a new session as shell code:
 // the words joined with spaces and read by the user's interactive shell, which
-// then re-execs itself, so the session outlives the command. The re-exec takes a line of its own, so a command
-// ending in "&", a comment or a newline still reaches it. The backend execs
-// an argv directly and ends the session when it exits, so a nil argv, the
-// backend's own login shell, stands for no command.
+// then re-execs itself, so the session outlives the command. The re-exec takes
+// a line of its own, so a command ending in "&", a comment or a newline still
+// reaches it. The backend execs an argv directly and ends the session when it
+// exits, so a nil argv, the backend's own login shell, stands for no command.
 func ShellCommand(command []string, shell string) []string {
 	if len(command) == 0 {
 		return nil
@@ -128,9 +128,9 @@ func (sc *SessionCreator) remember(root, found string) string {
 	return name
 }
 
-// mint creates the session under a fresh name opening with opening, drawing another nanoid for a
-// name held already: one Exists reports, one that does not answer, or one
-// Create refuses, as it refuses a name held under another case.
+// mint creates the session under a fresh name opening with opening, drawing
+// another nanoid for a name held already: one Exists reports, one that does not
+// answer, or one Create refuses, as it refuses a name held under another case.
 func (sc *SessionCreator) mint(ctx context.Context, opening, dir string, argv []string) (backend.Session, error) {
 	for range maxAttempts {
 		suffix, err := sc.gen()

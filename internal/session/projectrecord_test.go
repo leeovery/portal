@@ -22,6 +22,7 @@ const savedBeforeProjects = `{"version":2,"sessions":[
 	{"name":"in-repo","dir":"/code/api/cmd"},
 	{"name":"recorded","dir":"/code/web","project":"/decided/before"},
 	{"name":"gone","dir":"/trees/gone"},
+	{"name":"away","dir":"/Volumes/portal-test-not-mounted/tree"},
 	{"name":"git-failed","dir":"/code/slow"},
 	{"name":"no-dir"},
 	{"name":"newer","dir":"/code/api","snoozed_until":"2026-12-26T09:00:00Z"}
@@ -33,7 +34,7 @@ func projectsOf(asked *[]string) func(string) (string, error) {
 	return func(dir string) (string, error) {
 		*asked = append(*asked, dir)
 		switch {
-		case dir == "/trees/gone":
+		case dir == "/trees/gone" || strings.HasPrefix(dir, "/Volumes/"):
 			return "", fmt.Errorf("stat %s: %w", dir, fs.ErrNotExist)
 		case dir == "/code/slow":
 			return "", errors.New("git took too long")
@@ -75,13 +76,15 @@ func TestProjectRecorder_RecordAll(t *testing.T) {
 	recorder.RecordAll(t.Context())
 
 	want := map[string]string{
-		"in-repo": "/code/api", "recorded": "/decided/before", "gone": "/trees/gone",
+		"in-repo": "/code/api", "recorded": "/decided/before", "gone": "/trees/gone", "away": "",
 		"git-failed": "", "no-dir": "", "newer": "/code/api",
 	}
 	if got := recordedProjects(t, dir); !maps.Equal(got, want) {
 		t.Errorf("projects = %v, want %v", got, want)
 	}
-	sink.Records().Matching("sessions", "record-project").AtExactLevel(slog.LevelWarn).Only(t, "the WARN of the one git didn't answer for")
+	if n := len(sink.Records().Matching("sessions", "record-project").AtExactLevel(slog.LevelWarn)); n != 2 {
+		t.Errorf("%d WARNs, want one each for the volume that's away and the git that failed", n)
+	}
 
 	t.Run("it keeps the members it doesn't model", func(t *testing.T) {
 		var file struct {
@@ -100,11 +103,11 @@ func TestProjectRecorder_RecordAll(t *testing.T) {
 		}
 	})
 
-	t.Run("a second pass asks only of the one left", func(t *testing.T) {
+	t.Run("a second pass asks only of those left", func(t *testing.T) {
 		asked = nil
 		recorder.RecordAll(t.Context())
-		if !slices.Equal(asked, []string{"/code/slow"}) {
-			t.Errorf("asked git of %q, want /code/slow alone", asked)
+		if !slices.Equal(asked, []string{"/Volumes/portal-test-not-mounted/tree", "/code/slow"}) {
+			t.Errorf("asked git of %q, want the two with no answer yet", asked)
 		}
 	})
 }

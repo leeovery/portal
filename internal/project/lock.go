@@ -25,8 +25,8 @@ const lockPoll = 5 * time.Millisecond
 
 // acquireLock takes the lock a mutation holds from its read to its write. It
 // is on a file beside projects.json, never on projects.json itself, which each
-// write replaces. Nothing else is locked under it, and it is taken under no
-// other lock.
+// write replaces. Nothing else is locked under it, no path is read under it but
+// the file's own, and it is taken under no other lock.
 func (s *Store) acquireLock() (*os.File, error) {
 	// The lock file can't be made in a directory that isn't there. One that
 	// can't be made fails the open below, which says why.

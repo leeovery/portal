@@ -68,17 +68,16 @@ func (idx *Index) Len() int { return len(idx.sessions) }
 
 // Entry is one session. Label is empty while the session shows its name. Dir
 // is where Portal minted the session, and Project the project that is in (see
-// RecordProject); Cwd is where the saver last saw it. A
-// creation is CreatedAt, with PID, the process the session runs, zero where
-// none was recorded. ScrollbackFile holds the session's saved scrollback, and
-// ScreenFile the last screen saved of a full-screen program it was running,
-// for its preview alone; each is relative to the state directory. Owed marks an
-// entry whose session ended with no saver to see it end, or in a mass vanish
-// the saver takes for a crash, or whose restore its helper hasn't finished,
-// which every restore brings back and no saver drops until the helper of a
-// restore that made it has finished, or a claim has found it live once no
-// restore of it is unfinished; an index written before the mark reads with
-// none owed.
+// RecordProject); Cwd is where the saver last saw it. A creation is CreatedAt,
+// with PID, the process the session runs, zero where none was recorded.
+// ScrollbackFile holds the session's saved scrollback, and ScreenFile the last
+// screen saved of a full-screen program it was running, for its preview alone;
+// each is relative to the state directory. Owed marks an entry whose session
+// ended with no saver to see it end, or in a mass vanish the saver takes for a
+// crash, or whose restore its helper hasn't finished, which every restore
+// brings back and no saver drops until the helper of a restore that made it has
+// finished, or a claim has found it live once no restore of it is unfinished;
+// an index written before the mark reads with none owed.
 type Entry struct {
 	Name           string    `json:"name"`
 	Label          string    `json:"label,omitempty"`

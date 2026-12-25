@@ -139,6 +139,7 @@ xctl group list                          # list groups and projects
 ```
 
 - **`link`** and **`add`** make the group if it's new. A folder is linked to one group, so linking it to another moves it.
+- **`unlink`** works on a folder that has gone too. One linked to no group is refused, with the folders that are linked.
 - **`add`** and **`remove`** take a project Portal remembers, by its name or its path. When several share the name, they change nothing and list the paths to pick from.
 - **`rename`** refuses the name of another group.
 - Each prints one line on what changed, such as `harbour is new, with 6 projects`. Asking for what is so already changes nothing and says so. Asking to clear or unlink what isn't there, or for a group or project there isn't, exits non-zero.

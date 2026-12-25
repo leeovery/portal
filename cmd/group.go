@@ -64,7 +64,7 @@ var listColumn = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
 var groupLinkCmd = &cobra.Command{
 	Use:   "link <group> <folder>",
 	Short: "Put every project under a folder in a group, making the group if it's new",
-	Args:  cobra.ExactArgs(2),
+	Args:  namedArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		folder, err := resolver.ResolvePath(args[1])
 		if err != nil {
@@ -80,7 +80,7 @@ var groupLinkCmd = &cobra.Command{
 var groupUnlinkCmd = &cobra.Command{
 	Use:   "unlink <folder>",
 	Short: "Unlink a folder from its group",
-	Args:  cobra.ExactArgs(1),
+	Args:  namedArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		// One gone from disk keeps its link, so is unlinked like any other.
 		folder := resolver.NormalisePath(args[0])
@@ -95,7 +95,7 @@ var groupAddCmd = &cobra.Command{
 	Use:   "add <group> <project>",
 	Short: "Put one project in a group, whatever its folder's, making the group if it's new",
 	Long:  "Put one project in a group, whatever its folder's, making the group if it's new.\nThe project goes by its name or its path.",
-	Args:  cobra.ExactArgs(2),
+	Args:  namedArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return changeGroup(cmd, func(store *project.Store) (string, error) {
 			p, err := namedProject(store, args[1])
@@ -111,7 +111,7 @@ var groupAddCmd = &cobra.Command{
 var groupRemoveCmd = &cobra.Command{
 	Use:   "remove <project>",
 	Short: "Clear a project's own group, leaving it in its folder's, if any",
-	Args:  cobra.ExactArgs(1),
+	Args:  namedArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return changeGroup(cmd, func(store *project.Store) (string, error) {
 			p, err := namedProject(store, args[0])
@@ -130,7 +130,7 @@ var groupRemoveCmd = &cobra.Command{
 var groupRenameCmd = &cobra.Command{
 	Use:   "rename <group> <name>",
 	Short: "Rename a group",
-	Args:  cobra.ExactArgs(2),
+	Args:  namedArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return changeGroup(cmd, func(store *project.Store) (string, error) {
 			done, err := store.RenameGroup(args[0], args[1], "cli")
@@ -145,7 +145,7 @@ var groupRenameCmd = &cobra.Command{
 var groupDeleteCmd = &cobra.Command{
 	Use:   "delete <group>",
 	Short: "Delete a group, leaving its projects",
-	Args:  cobra.ExactArgs(1),
+	Args:  namedArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return changeGroup(cmd, func(store *project.Store) (string, error) {
 			done, err := store.DeleteGroup(args[0], "cli")
@@ -193,18 +193,31 @@ func shownPath(path string) string {
 	return resolver.AbbreviateHome(resolver.ProcessHome(), path)
 }
 
+// namedArgs takes n arguments, none of them blank. A script whose variable is
+// unset passes an empty one, which as a path would be the directory it runs in.
+func namedArgs(n int) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if err := cobra.ExactArgs(n)(cmd, args); err != nil {
+			return err
+		}
+		for i, arg := range args {
+			if strings.TrimSpace(arg) == "" {
+				return fmt.Errorf("%s is empty", strings.Fields(cmd.Use)[1+i])
+			}
+		}
+		return nil
+	}
+}
+
 // namedProject is the saved project arg names, by its name in any case, else by
-// its path. A name several projects share picks none of them.
+// its path. A name projects in several folders share picks none of them; one
+// folder saved under several spellings is one project.
 func namedProject(store *project.Store, arg string) (project.Project, error) {
 	catalog, err := store.Load()
 	if err != nil {
 		return project.Project{}, err
 	}
-	named := projectsWhere(catalog, func(p project.Project) bool { return strings.EqualFold(p.Name, arg) })
-	if len(named) == 0 {
-		key := project.CanonicalDirKey(resolver.NormalisePath(arg))
-		named = projectsWhere(catalog, func(p project.Project) bool { return project.CanonicalDirKey(p.Path) == key })
-	}
+	named := projectsNamed(catalog, arg)
 	switch len(named) {
 	case 0:
 		return project.Project{}, fmt.Errorf("no project is called %q, or saved at that path", arg)
@@ -216,6 +229,29 @@ func namedProject(store *project.Store, arg string) (project.Project, error) {
 		paths = append(paths, shownPath(p.Path))
 	}
 	return project.Project{}, fmt.Errorf("%d projects are called %s: give the path of one, %s", len(named), named[0].Name, strings.Join(paths, " or "))
+}
+
+// projectsNamed is the projects arg names, one to a folder.
+func projectsNamed(c project.Catalog, arg string) []project.Project {
+	path := resolver.NormalisePath(arg)
+	if named := projectsWhere(c, func(p project.Project) bool { return strings.EqualFold(p.Name, arg) }); len(named) > 0 {
+		return onePerFolder(named)
+	}
+	if at := projectsWhere(c, func(p project.Project) bool { return p.Path == path }); len(at) > 0 {
+		return at
+	}
+	key := project.CanonicalDirKey(path)
+	return onePerFolder(projectsWhere(c, func(p project.Project) bool { return project.CanonicalDirKey(p.Path) == key }))
+}
+
+func onePerFolder(projects []project.Project) []project.Project {
+	seen := map[string]bool{}
+	return slices.DeleteFunc(projects, func(p project.Project) bool {
+		key := project.CanonicalDirKey(p.Path)
+		again := seen[key]
+		seen[key] = true
+		return again
+	})
 }
 
 func projectsWhere(c project.Catalog, wanted func(project.Project) bool) []project.Project {

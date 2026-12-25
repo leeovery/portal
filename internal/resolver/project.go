@@ -16,12 +16,40 @@ import (
 // that has gone away holds git without limit, and a mint waits on the answer.
 const gitBound = 2 * time.Second
 
+// diskBound is how long looking for the directory itself may take, for the same
+// reason.
+var diskBound = gitBound
+
+var stat = os.Stat
+
 // What git says where a directory is in no repository, and where it is in one
 // but in none of its working trees, as inside a bare repository.
 var (
 	errNotRepository = errors.New("not in a git repository")
 	errNoWorkTree    = errors.New("in no git working tree")
 )
+
+// within is what ask answers, or ctx's error once ctx is done. A disk that has
+// gone away can hold a system call past any end put to it, so an ask that
+// doesn't answer in time is left behind.
+func within[T any](ctx context.Context, ask func() (T, error)) (T, error) {
+	type answer struct {
+		value T
+		err   error
+	}
+	answered := make(chan answer, 1)
+	go func() {
+		value, err := ask()
+		answered <- answer{value, err}
+	}()
+	select {
+	case a := <-answered:
+		return a.value, a.err
+	case <-ctx.Done():
+		var none T
+		return none, ctx.Err()
+	}
+}
 
 // GitRunner runs commands for ResolveProject, each ended once gitBound passes
 // or ctx is done.
@@ -42,7 +70,7 @@ func (r GitRunner) Run(name string, args ...string) (string, error) {
 	// A process git leaves behind may hold its output open past its end.
 	cmd.WaitDelay = 100 * time.Millisecond
 
-	out, err := cmd.Output()
+	out, err := within(ctx, cmd.Output)
 	if ctx.Err() != nil {
 		return "", fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), ctx.Err())
 	}
@@ -88,8 +116,8 @@ func gitEnv(env []string) []string {
 // folder's. A directory gone from disk is an error matching fs.ErrNotExist,
 // and so is any answer git doesn't give, which says nothing about dir.
 func ResolveProject(dir string, runner CommandRunner) (string, error) {
-	if _, err := os.Stat(dir); err != nil {
-		return "", fmt.Errorf("read directory: %w", err)
+	if err := lookFor(dir); err != nil {
+		return "", fmt.Errorf("read directory %s: %w", dir, err)
 	}
 	found, err := revParse(dir, runner, "--show-toplevel", "--git-dir", "--git-common-dir")
 	switch {
@@ -109,6 +137,13 @@ func ResolveProject(dir string, runner CommandRunner) (string, error) {
 		return root, nil
 	}
 	return repositoryRoot(commonDir, runner)
+}
+
+func lookFor(dir string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), diskBound)
+	defer cancel()
+	_, err := within(ctx, func() (os.FileInfo, error) { return stat(dir) })
+	return err
 }
 
 // repositoryRoot is the root of the repository whose own directory is

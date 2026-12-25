@@ -33,7 +33,7 @@ func asSpelledOnDisk(path string) string {
 	var reply [pathRoomFrom + unix.PathMax]byte
 	// x/sys wraps no getattrlist. It opens nothing, so it needs no permission
 	// to read the directory and asks macOS for none.
-	_, _, errno := unix.Syscall6(unix.SYS_GETATTRLIST, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&asked)), uintptr(unsafe.Pointer(&reply[0])), uintptr(len(reply)), 0, 0) //nolint:staticcheck // no libSystem wrapper exists without cgo; TestCanonicalDirKey_IgnoresCaseWhereTheVolumeDoes holds it to its answer
+	_, _, errno := unix.Syscall6(unix.SYS_GETATTRLIST, uintptr(unsafe.Pointer(name)), uintptr(unsafe.Pointer(&asked)), uintptr(unsafe.Pointer(&reply[0])), uintptr(len(reply)), 0, 0) //nolint:staticcheck // no libSystem wrapper exists without cgo; TestIndexGroup_ComparesFoldersAsTheDiskDoes holds it to its answer
 	if errno != 0 {
 		return path
 	}

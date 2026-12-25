@@ -23,26 +23,26 @@ func NewIndex(c Catalog) Index {
 // NewIndexBy builds an Index whose stored paths and looked-up directories are
 // all reduced by key, so the two sides always agree. A nil key is
 // CanonicalDirKey. Two projects reducing to the same key collide
-// last-write-wins, and the first group either has stands for both.
+// last-write-wins, and the group of the first by path that has one stands for
+// both, so using either changes nothing.
 func NewIndexBy(c Catalog, key func(string) string) Index {
 	idx := Index{byKey: make(map[string]Project, len(c.Projects)), own: map[string]string{}, linked: map[string]string{}, key: key}
+	owner := map[string]string{}
 	for _, p := range c.Projects {
 		k := idx.keyOf(p.Path)
 		idx.byKey[k] = p
-		keepFirst(idx.own, k, p.Group)
+		if first, held := owner[k]; p.Group != "" && (!held || p.Path < first) {
+			owner[k], idx.own[k] = p.Path, p.Group
+		}
 	}
 	for _, g := range c.Groups {
 		for _, folder := range g.Folders {
-			keepFirst(idx.linked, idx.keyOf(folder), g.Name)
+			if k := idx.keyOf(folder); idx.linked[k] == "" {
+				idx.linked[k] = g.Name
+			}
 		}
 	}
 	return idx
-}
-
-func keepFirst(groups map[string]string, key, group string) {
-	if _, held := groups[key]; !held && group != "" {
-		groups[key] = group
-	}
 }
 
 // Match finds the Project whose directory matches dirPath, returning

@@ -75,7 +75,7 @@ For load generators, match the exact command (`ps -eo ppid,command | awk '$1==1 
 
 ## Architecture
 
-Cobra CLI + Bubble Tea v2 TUI + Lipgloss v2, over zmx (see `.ledger/specs/built/zmx-backend.md`). `main.go` → `cmd/root.go` → subcommands. A line Cobra refuses, which is any error before `PersistentPreRunE` has checked the required flags, is a `*UsageError` (`Execute`) and exits 2. Past that check, `PersistentPreRunE` runs:
+Cobra CLI + Bubble Tea v2 TUI + Lipgloss v2, over zmx (see `.ledger/specs/built/zmx-backend.md`). `main.go` → `cmd/root.go` → subcommands. A line Cobra refuses, which is any error before `PersistentPreRunE` has checked the required flags, is a `*UsageError` (`Execute`) and exits 2. A command that only holds others refuses a name it doesn't know the same way (`refuseUnknownSubcommands`). Past that check, `PersistentPreRunE` runs:
 1. the `sessions.json` stop, refusing a version 1 (the tmux version's, pointing at README's "Coming from the tmux version"), corrupt or newer index, which the daemon refuses to start on too (every command but those in `stateCheckExempt`);
 2. for the exempt commands that write state (`exemptStateWriters`: `hook set`, `hook rm`, `rename`), the check that the state dir belongs to this zmx dir (`refuseOtherZmxDir`), recording nothing;
 3. the `bootstrapExempt` check, where a match anywhere in the parent chain exempts;
@@ -196,7 +196,7 @@ All logging goes through `internal/log`. Bind once per package (`var logger = lo
 
 **The gate** (`bootstrap.Gate`). A command outside `bootstrapExempt` owes the bootstrap when the latch isn't this boot's and this binary's, the `zmx-dir` record doesn't name this zmx dir, or `_portal-saver` isn't running the process `daemon.pid` names. There is no lighter repair of a missing saver: it went with the sessions it watched, and only the full bootstrap marks them owed and brings the eager ones back. The warm path every command takes is four small reads, the latch, the record, one `Session` read of the saver and `daemon.pid`: no lock, no process table, no other backend call. Keep it so.
 
-**Locks.** `bootstrap.lock` is taken before `saver.lock`, never after, and `commit.lock` before `hooks.json.lock`. `projects.json.lock` is taken under no other lock, and nothing is taken, nor git asked, under it. Whatever must not race a restore takes `bootstrap.lock` through `holdBootstrapLock` and judges again once it holds it, as a bootstrap, `open` of a kept session and `kill` of a session not running do. How long each lock is waited for is summed from its holder's longest run (`cmd/bootstrap/locked.go`, `internal/saverhost/lock.go`, `takeLockWait` in `cmd/open_take.go`): a new wait or backend call under one joins its sum.
+**Locks.** `bootstrap.lock` is taken before `saver.lock`, never after, and `commit.lock` before `hooks.json.lock`. `projects.json.lock` is taken under no other lock, and nothing is taken, no path but the file's own is read, and git isn't asked, under it. `CanonicalDirKey` reads the disk, so a change reduces every path it compares before it takes the lock. Whatever must not race a restore takes `bootstrap.lock` through `holdBootstrapLock` and judges again once it holds it, as a bootstrap, `open` of a kept session and `kill` of a session not running do. How long each lock is waited for is summed from its holder's longest run (`cmd/bootstrap/locked.go`, `internal/saverhost/lock.go`, `takeLockWait` in `cmd/open_take.go`): a new wait or backend call under one joins its sum.
 
 The saver and every restored session run `bootstrapExe`, the absolute path of Portal's own binary; restore refuses one not named `portal`, so no test binary ever runs in a restored session. Never resolve that path's symlink: `bootstrapExe`'s comment says why.
 
@@ -247,8 +247,8 @@ The rule: a session the user kills never comes back. Detach, reboot, and a logou
 
 ### Projects and groups
 
-- **A session's project is recorded once**, in its `sessions.json` entry as it's made: its repository's root, a worktree's being the repository it came from. An entry with none gets its own from its `dir` when the session is next opened or the daemon next starts, a gone folder standing for itself. It is never asked again, so a deleted worktree keeps its project. The session's folder keeps every other job, its name included.
-- **Finding it runs git**, which can hang on a dead mount: never under a lock, never in the saver's poll. A failure records nothing, so it is tried again.
+- **A session's project is recorded once**, in its `sessions.json` entry as it's made: its repository's root, a worktree's being the repository it came from. An entry with none gets its own from its `dir` when the session is next opened or the daemon next starts, a gone folder standing for itself, unless the volume it is on isn't mounted (`volumeThere`). It is never asked again, so a deleted worktree keeps its project. The session's folder keeps every other job, its name included.
+- **Finding it runs git**, which can hang on a dead mount: every look at the disk is bounded, never under a lock, never in the saver's poll. A failure records nothing, so it is tried again.
 - **Every change to `projects.json` reads it again under `projects.json.lock`**, so writers at once lose nothing. A folder's link survives the folder, and the hourly clean removes projects alone.
 - **Tags became groups in the read** (`internal/project/file.go`): a file from before groups converts each time it is read, by the same code its first write stores through, so both give one answer. Version 2 keys `projects` by path, so a Portal from before groups, still running in an old terminal, fails to decode it rather than write it back without its groups.
 
