@@ -71,12 +71,15 @@ type Fake struct {
 	leaders  map[string]backend.ClientEnv
 	clients  map[string][]backend.ClientProcess
 	workDirs map[string]string
-	reported map[string][]string
-	reach    []string
-	current  string
-	failures map[Op]error
-	calls    []Call
-	lastPID  int
+	// programDirs is the directory of each process WorkDirs may be asked of,
+	// by pid.
+	programDirs map[int]string
+	reported    map[string][]string
+	reach       []string
+	current     string
+	failures    map[Op]error
+	calls       []Call
+	lastPID     int
 	// unsupported has every Create make a session speaking a protocol
 	// Portal doesn't.
 	unsupported bool
@@ -87,14 +90,15 @@ var _ backend.Backend = (*Fake)(nil)
 // New returns a Fake holding sessions.
 func New(sessions ...backend.Session) *Fake {
 	f := &Fake{
-		sessions: map[string]backend.Session{},
-		history:  map[string][]byte{},
-		leaders:  map[string]backend.ClientEnv{},
-		clients:  map[string][]backend.ClientProcess{},
-		workDirs: map[string]string{},
-		reported: map[string][]string{},
-		failures: map[Op]error{},
-		lastPID:  1000,
+		sessions:    map[string]backend.Session{},
+		history:     map[string][]byte{},
+		leaders:     map[string]backend.ClientEnv{},
+		clients:     map[string][]backend.ClientProcess{},
+		workDirs:    map[string]string{},
+		programDirs: map[int]string{},
+		reported:    map[string][]string{},
+		failures:    map[Op]error{},
+		lastPID:     1000,
 	}
 	for _, s := range sessions {
 		f.Add(s)
@@ -203,6 +207,14 @@ func (f *Fake) SetWorkDir(name, dir string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.workDirs[name] = dir
+}
+
+// SetProgramDir sets the directory the process pid runs in, which WorkDirs
+// reads for a session whose work it does.
+func (f *Fake) SetProgramDir(pid int, dir string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.programDirs[pid] = dir
 }
 
 // Reported returns each directory ReportDir told the session, in order.
@@ -425,23 +437,30 @@ func (f *Fake) WorkDir(ctx context.Context, name string) (string, error) {
 	return f.workDir(ctx, f.sessions[name]), nil
 }
 
-// WorkDirs returns what WorkDir would of each of sessions the Fake holds,
-// answering, leaving out one with no directory. It records one call, naming no
-// session.
-func (f *Fake) WorkDirs(ctx context.Context, sessions []backend.Session) (map[string]string, error) {
+// WorkDirs returns, of each of works, what SetProgramDir gave its Program,
+// spelled as WorkDir spells one, or, naming none, what WorkDir would of a
+// session the Fake holds, answering; it leaves out one with no directory. It
+// records one call, naming no session.
+func (f *Fake) WorkDirs(ctx context.Context, works []backend.Work) (map[string]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.record(Call{Op: OpWorkDirs}); err != nil {
 		return nil, err
 	}
 	dirs := map[string]string{}
-	for _, s := range sessions {
-		held, ok := f.sessions[s.Name]
-		if !ok || !held.Answered {
-			continue
+	for _, w := range works {
+		var dir string
+		held, ok := f.sessions[w.Session.Name]
+		switch {
+		case w.Program > 0:
+			if own := f.programDirs[w.Program]; own != "" {
+				dir = zmx.PreferRecorded(ctx, w.Session.Dir, own)
+			}
+		case ok && held.Answered:
+			dir = f.workDir(ctx, held)
 		}
-		if dir := f.workDir(ctx, held); dir != "" {
-			dirs[s.Name] = dir
+		if dir != "" {
+			dirs[w.Session.Name] = dir
 		}
 	}
 	return dirs, nil

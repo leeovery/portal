@@ -48,6 +48,13 @@ func (s fakeSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	return held
 }
 
+// RunIn has the Fake read dir for a pid of its own: it runs no process.
+func (s fakeSubject) RunIn(_ *testing.T, dir string) int {
+	const pid = 5000
+	s.f.SetProgramDir(pid, dir)
+	return pid
+}
+
 func (s fakeSubject) SetCurrent(name string) { s.f.SetCurrent(name) }
 
 // Lead has the Fake report the variable for the session's leader: it runs no

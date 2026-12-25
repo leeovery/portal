@@ -20,8 +20,7 @@ const dropAfter = 2 * time.Minute
 // DropAfterEnv names the wait, as state.SandboxDuration reads it, that an
 // integration build's saver drops an entry after, or removes the command of a
 // program left, in place of dropAfter, so a test of either by a real saver need
-// not wait it out. Nothing in a production
-// build reads it.
+// not wait it out. Nothing in a production build reads it.
 const DropAfterEnv = "PORTAL_TEST_DROP_AFTER"
 
 // drops judges when the entry of a session missing from the listings is

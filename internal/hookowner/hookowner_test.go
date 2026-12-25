@@ -125,8 +125,8 @@ func TestLineage(t *testing.T) {
 				t.Errorf("Lineage = %v, want %v", got, tt.want)
 			}
 			o := l.Owner()
-			if o.Nearest.PID != tt.want[0] || o.Outermost.PID != tt.want[len(tt.want)-1] || o.Depth != len(tt.want) {
-				t.Errorf("Owner = %+v, want the ends of %v and how many there are", o, tt.want)
+			if o.Nearest.PID != tt.want[0] || o.Outermost.PID != tt.want[len(tt.want)-1] {
+				t.Errorf("Owner = %+v, want the ends of %v", o, tt.want)
 			}
 		})
 	}
@@ -181,89 +181,100 @@ func TestLineageRefusesAHookItCannotPlace(t *testing.T) {
 	}
 }
 
-// Each case records the owner of a command, changes what runs, and asks of the
-// hook running then.
-func TestNested(t *testing.T) {
+// Each case records the command of the hook run in recorded, with its owner,
+// changes what runs, and asks of the hook running then.
+func TestReplaceRefusesAnAgentTheRecordedOneStarted(t *testing.T) {
 	for _, tt := range []struct {
-		name     string
-		recorded *table
-		now      *table
-		want     bool
+		name          string
+		recorded, now *table
+		want          error
 	}{
 		{
 			"the same program again, as after a clear",
 			chain(running(agent, "agent"), running(hook, "portal")),
 			chain(running(agent, "agent"), running(hook, "portal")),
-			false,
+			nil,
 		},
 		{
 			"an agent the recorded one started",
 			chain(running(agent, "agent"), running(hook, "portal")),
 			chain(running(agent, "agent"), running(script, "zsh"), running(nested, "agent"), running(hook, "portal")),
-			true,
+			hookowner.ErrNested,
 		},
 		{
-			"an agent the recorded one started under a wrapper",
+			"an agent the recorded one started, both under a wrapper",
 			chain(running(wrapper, "mise"), running(agent, "agent"), running(hook, "portal")),
 			chain(running(wrapper, "mise"), running(agent, "agent"), running(nested, "npx"), running(nested+1, "agent"), running(hook, "portal")),
-			true,
+			hookowner.ErrNested,
 		},
 		{
 			"the next agent, the recorded one left",
 			chain(running(agent, "agent"), running(hook, "portal")),
 			chain(running(again, "agent"), running(hook, "portal")),
-			false,
+			nil,
 		},
 		{
-			"the next agent under a wrapper that ran on",
-			chain(running(wrapper, "mise"), running(agent, "agent"), running(hook, "portal")),
-			chain(running(wrapper, "mise"), running(again, "agent"), running(hook, "portal")),
-			false,
+			"the next agent, deeper under an editor that ran on",
+			chain(running(wrapper, "vim"), running(agent, "agent"), running(hook, "portal")),
+			chain(running(wrapper, "vim"), running(again, "npx"), running(again+1, "agent"), running(hook, "portal")),
+			nil,
 		},
 		{
-			"the next agent, given the pid the recorded one had",
+			"the next agent, under a process given the pid the recorded one had",
 			chain(running(agent, "agent"), running(hook, "portal")),
 			chain(proctable.Process{PID: agent, Command: "vim", Started: began(again)}, running(nested, "agent"), running(hook, "portal")),
-			false,
+			nil,
 		},
 		{
 			"the same program again, what runs its hooks started afresh",
 			chain(running(agent, "agent"), running(manager, "python3"), running(hook, "portal")),
 			chain(running(agent, "agent"), running(manager+1, "python3"), running(hook, "portal")),
-			false,
+			nil,
 		},
 		{
-			"an agent the recorded one started, what ran the recorded one's hook gone",
-			chain(running(agent, "agent"), running(manager, "python3"), running(hook, "portal")),
-			chain(running(agent, "agent"), running(nested, "agent"), running(manager+1, "python3"), running(hook, "portal")),
-			true,
-		},
-		{
-			"an agent deeper under a wrapper, beside the recorded one still running",
+			"an agent beside the recorded one, still running",
 			chain(running(wrapper, "mise"), running(agent, "agent"), running(hook, "portal")),
 			func() *table {
-				tb := chain(running(wrapper, "mise"), running(again, "npx"), running(again+1, "agent"), running(hook, "portal"))
+				tb := chain(running(wrapper, "mise"), running(again, "agent"), running(hook, "portal"))
 				tb.start(proctable.Process{PID: agent, PPID: wrapper, Command: "agent"})
 				return tb
 			}(),
-			false,
+			nil,
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			owner := tt.recorded.lineage(t).Owner()
+			held := hooks.Registration{Command: "agent --resume 1", Owner: tt.recorded.lineage(t).Owner()}
 
-			if got, err := tt.now.judge().Nested(tt.now.lineage(t), owner); err != nil || got != tt.want {
-				t.Errorf("Nested = %v, %v; want %v", got, err, tt.want)
+			if err := tt.now.lineage(t).Replace(held); !errors.Is(err, tt.want) {
+				t.Errorf("Replace = %v, want %v", err, tt.want)
 			}
 		})
 	}
+}
 
-	t.Run("nothing recorded nests nothing", func(t *testing.T) {
-		tb := chain(running(agent, "agent"), running(hook, "portal"))
-		if got, err := tb.judge().Nested(tb.lineage(t), nil); err != nil || got {
-			t.Errorf("Nested = %v, %v; want false", got, err)
-		}
-	})
+// Of a command stored with no owner, nothing says which program above the hook
+// it belongs to.
+func TestReplaceOfACommandWithNoOwner(t *testing.T) {
+	alone := chain(running(agent, "agent"), running(script, "sh"), running(hook, "portal"))
+	under := chain(running(agent, "agent"), running(script, "zsh"), running(nested, "agent"), running(hook, "portal"))
+	byHand := hooks.Registration{Command: "agent --resume 1"}
+	for _, tt := range []struct {
+		name string
+		now  *table
+		held hooks.Registration
+		want error
+	}{
+		{"by a lone program", alone, byHand, nil},
+		{"by a program under another", under, byHand, hookowner.ErrUnproved},
+		{"by a lone program, none stored", alone, hooks.Registration{}, nil},
+		{"by a program under another, none stored", under, hooks.Registration{}, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := tt.now.lineage(t).Replace(tt.held); !errors.Is(err, tt.want) {
+				t.Errorf("Replace = %v, want %v", err, tt.want)
+			}
+		})
+	}
 }
 
 func TestLeft(t *testing.T) {
@@ -371,6 +382,69 @@ func TestLeftInJudgesASessionByItsName(t *testing.T) {
 		fake.StopAnswering("api")
 		if got, err := left(); got || !errors.Is(err, backend.ErrTimeout) {
 			t.Errorf("Left = %v, %v; want ErrTimeout", got, err)
+		}
+	})
+}
+
+func TestWorkDirInReadsTheProgramsOwnDirectory(t *testing.T) {
+	const (
+		terminal = "/srv/api"
+		worktree = "/srv/api/worktree"
+	)
+	stage := func(t *testing.T, owned bool) (*table, *backendtest.Fake, func() (string, error)) {
+		tb := chain(running(wrapper, "mise"), running(agent, "agent"), running(hook, "portal"))
+		store, _ := hookstest.StageStore(t, hookstest.Staging{})
+		registration := hooks.Registration{Command: "agent --resume 1"}
+		if owned {
+			registration.Owner = tb.lineage(t).Owner()
+		}
+		if err := store.Set("api", hooks.EventOnResume, registration, hooks.ViaCLI); err != nil {
+			t.Fatal(err)
+		}
+		fake := backendtest.New(backend.Session{Name: "api", PID: shell, Created: created})
+		fake.SetWorkDir("api", terminal)
+		fake.SetProgramDir(agent, worktree)
+		dir := tb.judge().WorkDirIn(fake, store)
+		return tb, fake, func() (string, error) { return dir(t.Context(), "api") }
+	}
+
+	for _, tt := range []struct {
+		name  string
+		owned bool
+		then  func(tb *table, fake *backendtest.Fake)
+		want  string
+	}{
+		{"while it runs, whatever stands in the terminal's foreground", true, func(*table, *backendtest.Fake) {}, worktree},
+		{"while it runs on without its wrapper", true, func(tb *table, _ *backendtest.Fake) { tb.end(wrapper) }, worktree},
+		{"none of its own once it has gone, its wrapper running on", true, func(tb *table, _ *backendtest.Fake) { tb.end(agent) }, terminal},
+		{"nor once its pid is another process's", true, func(tb *table, _ *backendtest.Fake) {
+			tb.start(proctable.Process{PID: agent, PPID: wrapper, Command: "vim", Started: began(again)})
+		}, terminal},
+		{"nothing once it has been left, the command still stored", true, func(tb *table, _ *backendtest.Fake) { tb.end(wrapper, agent) }, ""},
+		{"nothing while it can't be read", true, func(tb *table, fake *backendtest.Fake) {
+			tb.unread[agent] = errors.New("sysctl refused")
+			fake.SetProgramDir(agent, "")
+		}, ""},
+		{"none of a program of the session's last life", true, func(tb *table, fake *backendtest.Fake) {
+			fake.Add(backend.Session{Name: "api", PID: shell, Created: began(again).Truncate(time.Second)})
+		}, terminal},
+		{"none for a command set by hand", false, func(*table, *backendtest.Fake) {}, terminal},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tb, fake, dir := stage(t, tt.owned)
+			tt.then(tb, fake)
+
+			if got, err := dir(); err != nil || got != tt.want {
+				t.Errorf("WorkDirIn = %q, %v; want %q", got, err, tt.want)
+			}
+		})
+	}
+
+	t.Run("a session that doesn't answer is an error", func(t *testing.T) {
+		_, fake, dir := stage(t, true)
+		fake.StopAnswering("api")
+		if got, err := dir(); got != "" || !errors.Is(err, backend.ErrTimeout) {
+			t.Errorf("WorkDirIn = %q, %v; want ErrTimeout", got, err)
 		}
 	})
 }

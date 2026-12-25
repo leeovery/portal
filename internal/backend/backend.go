@@ -261,6 +261,14 @@ type ClientProcess struct {
 	Env []string
 }
 
+// Work is a session, as List answered it, whose work's directory is asked for.
+type Work struct {
+	Session Session
+	// Program is the process known to do the work, which nothing in the
+	// foreground of the session's terminal need be; 0 when none is known.
+	Program int
+}
+
 // Backend is the session backend. Every call that reaches the backend takes a
 // context and fails with its cause once it ends; each also has a ceiling of
 // its own, past which it fails with ErrTimeout. List differs on both counts.
@@ -328,12 +336,12 @@ type Backend interface {
 	// be read it is the session's Dir, "" with no error when the session
 	// records none. It fails as Session does.
 	WorkDir(ctx context.Context, name string) (string, error)
-	// WorkDirs is the directory the work of each of sessions, as List
-	// answered them, runs in, by name: found as WorkDir finds it, but in one
-	// read of the processes for them all, and asking no session. A session
-	// whose directory can't be read is left out, rather than given its Dir.
-	// It fails when no process can be read.
-	WorkDirs(ctx context.Context, sessions []Session) (map[string]string, error)
+	// WorkDirs is the directory each of works runs in, by its session's name:
+	// its Program's own, or else as WorkDir finds the session's, in one read of
+	// the processes for them all, and asking no session. Either is spelled as
+	// WorkDir spells one. A directory that can't be read is left out, rather
+	// than given as the session's Dir. It fails when no process can be read.
+	WorkDirs(ctx context.Context, works []Work) (map[string]string, error)
 	// ReportDir tells the session that it works in dir, as a shell's prompt
 	// does, so every client attached to it, and every one that attaches
 	// later, is told too, and Session reports dir as its Dir when it fits

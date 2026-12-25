@@ -2,13 +2,16 @@ package saver_test
 
 import (
 	"errors"
+	"os"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hookstest"
+	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
 
@@ -18,21 +21,19 @@ type programs struct {
 	*world
 	store *hooks.Store
 	path  string
-	// ended is each program gone, by pid; unread is one that can't be read.
-	ended, unread map[int]bool
-	pids          map[string]int
+	// procs is each program running, by pid; unread is one that can't be read.
+	procs  map[int]proctable.Process
+	unread map[int]bool
+	pids   map[string]int
+	// reading, when set, is called ahead of each read of a process.
+	reading func()
 }
 
 func newPrograms(t *testing.T, names ...string) *programs {
 	t.Helper()
 	store, path := hookstest.StageStore(t, hookstest.Staging{})
-	p := &programs{world: newWorld(t), store: store, path: path, ended: map[int]bool{}, unread: map[int]bool{}, pids: map[string]int{}}
-	p.left = func(owner *hooks.Owner, _ time.Time) (bool, error) {
-		if p.unread[owner.Outermost.PID] {
-			return false, errors.New("sysctl refused")
-		}
-		return p.ended[owner.Outermost.PID], nil
-	}
+	p := &programs{world: newWorld(t), store: store, path: path, procs: map[int]proctable.Process{}, unread: map[int]bool{}, pids: map[string]int{}}
+	p.judge = hookowner.Judge{Read: p.read}
 	p.withHooks(store)
 	for i, name := range names {
 		p.live(name, i)
@@ -42,13 +43,29 @@ func newPrograms(t *testing.T, names ...string) *programs {
 	return p
 }
 
+func (p *programs) read(pid int) (proctable.Process, error) {
+	if p.reading != nil {
+		p.reading()
+	}
+	if p.unread[pid] {
+		return proctable.Process{}, errors.New("sysctl refused")
+	}
+	running, ok := p.procs[pid]
+	if !ok {
+		return proctable.Process{}, proctable.ErrGone
+	}
+	return running, nil
+}
+
 func commandOf(name string) string { return "agent --resume " + name }
 
 // start has a program of pid register the command of the session name.
 func (p *programs) start(name string, pid int) {
 	p.t.Helper()
+	p.procs[pid] = proctable.Process{PID: pid, Command: "agent", Started: p.clock.at}
+	p.fake.SetProgramDir(pid, p.held(name).Dir)
 	process := hooks.Process{PID: pid, Started: p.clock.at}
-	registration := hooks.Registration{Command: commandOf(name), Owner: &hooks.Owner{Nearest: process, Outermost: process, Depth: 1}}
+	registration := hooks.Registration{Command: commandOf(name), Owner: &hooks.Owner{Nearest: process, Outermost: process}}
 	if err := p.store.Set(name, hooks.EventOnResume, registration, hooks.ViaCLI); err != nil {
 		p.t.Fatal(err)
 	}
@@ -58,9 +75,13 @@ func (p *programs) start(name string, pid int) {
 // end ends the program of each of names.
 func (p *programs) end(names ...string) {
 	for _, name := range names {
-		p.ended[p.pids[name]] = true
+		delete(p.procs, p.pids[name])
 	}
 }
+
+// move has the program of the session name work in dir, telling nobody. Its
+// session's shell stays where it is.
+func (p *programs) move(name, dir string) { p.fake.SetProgramDir(p.pids[name], dir) }
 
 func (p *programs) assertCommands(names ...string) {
 	p.t.Helper()
@@ -227,6 +248,48 @@ func TestPoll_KeepsTheCommandsOfProgramsThatWentAtOnce(t *testing.T) {
 		p.assertCommands(names...)
 	})
 
+	t.Run("two of four whose sessions run on, the others' gone with them", func(t *testing.T) {
+		p := newPrograms(t, names...)
+		p.end(names...)
+		p.fake.Remove("docs")
+		p.fake.Remove("web")
+
+		p.after(5 * time.Second)
+		p.after(dropWait)
+		p.after(dropWait)
+
+		p.assertCommands("api", "blog")
+	})
+
+	t.Run("two, and a third whose session doesn't answer", func(t *testing.T) {
+		p := newPrograms(t, names...)
+		p.end("api", "blog", "web")
+		p.fake.StopAnswering("web")
+
+		p.after(5 * time.Second)
+		p.after(dropWait)
+		p.after(dropWait)
+
+		p.assertCommands(names...)
+	})
+
+	t.Run("but not two left while others sleep, ended before the saver began", func(t *testing.T) {
+		p := newPrograms(t, names...)
+		p.end("docs", "web")
+		for _, name := range []string{"docs", "web"} {
+			p.update(func(idx *sessionindex.Index) { idx.Owe(name) })
+			p.fake.Remove(name)
+		}
+		p.restart()
+		p.after(5 * time.Second)
+
+		p.end("api", "blog")
+		p.after(5 * time.Second)
+		p.after(dropWait)
+
+		p.assertCommands("docs", "web")
+	})
+
 	t.Run("the next program in one of them is judged afresh", func(t *testing.T) {
 		p := newPrograms(t, names...)
 		p.end("api", "blog", "web")
@@ -255,74 +318,86 @@ func TestPoll_RemovesALeftCommandOnceItCan(t *testing.T) {
 	p.assertCommands()
 }
 
-func TestPoll_RecordsWhereASessionWorks(t *testing.T) {
-	cwd := func(p *programs, name string) string {
-		p.t.Helper()
-		e, _ := p.entry(name)
-		return e.Cwd
+func (p *programs) assertCwd(name, want string) {
+	p.t.Helper()
+	if e, _ := p.entry(name); e.Cwd != want {
+		p.t.Errorf("%s's directory = %q, want %q", name, e.Cwd, want)
 	}
+}
 
-	t.Run("read from its processes in one listing for them all, though nothing told the session", func(t *testing.T) {
+const worktree = "/srv/api/worktree"
+
+func TestPoll_RecordsWhereASessionWorks(t *testing.T) {
+	t.Run("read from the programs themselves, in one listing for them all, though nothing told the session", func(t *testing.T) {
 		p := newPrograms(t, "api", "web")
-		p.fake.SetWorkDir("api", "/srv/api/worktree")
+		p.move("api", worktree)
+		p.fake.SetWorkDir("api", "/srv/shell")
 		mark := p.mark()
 
 		p.after(5 * time.Second)
 
-		if got := cwd(p, "api"); got != "/srv/api/worktree" {
-			t.Errorf("api's directory = %q, want where its program moved to", got)
-		}
-		if got := cwd(p, "web"); got != "/srv/web" {
-			t.Errorf("web's directory = %q, want its own", got)
-		}
+		p.assertCwd("api", worktree)
+		p.assertCwd("web", "/srv/web")
 		if n := len(p.calls(backendtest.OpWorkDirs, mark)); n != 1 {
 			t.Errorf("the processes were listed %d times in a poll, want once", n)
 		}
 	})
 
+	t.Run("read from the terminal where the command belongs to no program", func(t *testing.T) {
+		p := newPrograms(t, "api")
+		if err := p.store.Set("api", hooks.EventOnResume, hooks.Registration{Command: "npm start"}, hooks.ViaCLI); err != nil {
+			t.Fatal(err)
+		}
+		p.fake.SetWorkDir("api", worktree)
+		p.after(5 * time.Second)
+		p.assertCwd("api", worktree)
+	})
+
 	t.Run("one that can't be read leaves the one recorded", func(t *testing.T) {
 		p := newPrograms(t, "api")
-		p.fake.SetWorkDir("api", "/srv/api/worktree")
+		p.move("api", worktree)
 		p.after(5 * time.Second)
 		p.fake.Fail(backendtest.OpWorkDirs, errors.New("sysctl refused"))
 		p.after(5 * time.Second)
-		if got := cwd(p, "api"); got != "/srv/api/worktree" {
-			t.Errorf("api's directory = %q, want the one recorded kept", got)
+		p.assertCwd("api", worktree)
+	})
+
+	t.Run("resume commands that can't be read leave the one recorded", func(t *testing.T) {
+		p := newPrograms(t, "api")
+		p.move("api", worktree)
+		p.after(5 * time.Second)
+		if err := os.Chmod(p.path, 0); err != nil {
+			t.Fatal(err)
 		}
+		p.fake.SetWorkDir("api", "/srv/shell")
+		p.after(5 * time.Second)
+		p.assertCwd("api", worktree)
 	})
 
 	// A shutdown ends the program first, leaving its session's shell in the
 	// directory the program was started in.
 	t.Run("a program gone leaves the directory its command runs in, until the command goes", func(t *testing.T) {
 		p := newPrograms(t, "api")
-		p.fake.SetWorkDir("api", "/srv/api/worktree")
+		p.move("api", worktree)
 		p.after(5 * time.Second)
 		p.end("api")
-		p.fake.SetWorkDir("api", "/srv/api")
 
 		p.after(5 * time.Second)
 		p.after(dropWait - time.Second)
-		if got := cwd(p, "api"); got != "/srv/api/worktree" {
-			t.Errorf("api's directory = %q, want where its program last worked", got)
-		}
+		p.assertCwd("api", worktree)
 
 		p.after(time.Second)
 		p.after(5 * time.Second)
-		if got := cwd(p, "api"); got != "/srv/api" {
-			t.Errorf("api's directory = %q once its command went, want its shell's", got)
-		}
+		p.assertCwd("api", "/srv/api")
 	})
 
 	t.Run("programs that went at once leave theirs", func(t *testing.T) {
 		p := newPrograms(t, "api", "blog", "web")
-		p.fake.SetWorkDir("api", "/srv/api/worktree")
+		p.move("api", worktree)
 		p.after(5 * time.Second)
 		p.end("api", "blog", "web")
-		p.fake.SetWorkDir("api", "/srv/api")
 		p.pollFor(2 * dropWait)
-		if got := cwd(p, "api"); got != "/srv/api/worktree" {
-			t.Errorf("api's directory = %q, want where its program last worked", got)
-		}
+		p.assertCwd("api", worktree)
 	})
 }
 
@@ -330,19 +405,17 @@ func TestPoll_RecordsWhereASessionWorks(t *testing.T) {
 // the programs, so the directory read is already its shell's.
 func TestPoll_RecordsNoDirectoryReadAsItsProgramEnded(t *testing.T) {
 	p := newPrograms(t, "api")
-	p.fake.SetWorkDir("api", "/srv/api/worktree")
+	p.move("api", worktree)
 	p.after(5 * time.Second)
-	left := p.left
-	p.left = func(owner *hooks.Owner, created time.Time) (bool, error) {
-		p.end("api")
-		return left(owner, created)
+	p.move("api", "/srv/api")
+	reads := 0
+	p.reading = func() {
+		if reads++; reads == 2 {
+			p.end("api")
+		}
 	}
-	p.fake.SetWorkDir("api", "/srv/api")
-	p.restart()
 
 	p.after(5 * time.Second)
 
-	if e, _ := p.entry("api"); e.Cwd != "/srv/api/worktree" {
-		t.Errorf("api's directory = %q, want where its program last worked", e.Cwd)
-	}
+	p.assertCwd("api", worktree)
 }

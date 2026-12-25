@@ -27,6 +27,11 @@ var (
 	// ErrNoProgram is a hook with nothing but shells between it and its
 	// session, as one a person runs by hand.
 	ErrNoProgram = errors.New("no program stands between the hook and its session")
+	// ErrNested is a hook run by a program the session's own started.
+	ErrNested = errors.New("it was started by the program whose command the session holds")
+	// ErrUnproved is a hook that may be such a program's: several stand above
+	// it, and the command its session holds says nothing of which it belongs to.
+	ErrUnproved = errors.New("the session holds a command that belongs to no program, and more than one stands above the hook, so which is the session's own can't be told")
 )
 
 // deepest is the most processes a walk passes before it gives up on reaching
@@ -74,39 +79,49 @@ func (j Judge) Lineage(hook, program int) (Lineage, error) {
 
 // Owner is the owner a command handed over from l is stored with.
 func (l Lineage) Owner() *hooks.Owner {
-	return &hooks.Owner{Nearest: l[0], Outermost: l[len(l)-1], Depth: len(l)}
+	return &hooks.Owner{Nearest: l[0], Outermost: l[len(l)-1]}
 }
 
-func (l Lineage) holds(p hooks.Process) bool { return slices.ContainsFunc(l, p.Same) }
-
-// Nested reports whether the hook of l was run by a program that recorded, the
-// owner of the command its session holds, started. The nearest process
-// recorded then stands above l's own nearest. When that one has gone, as
-// whatever a program runs its hooks through does once it has run one, only how
-// deep the hook stands is left to tell: a program registering again stands
-// where it did, and one it started stands deeper, both under the outermost
-// recorded.
-func (j Judge) Nested(l Lineage, recorded *hooks.Owner) (bool, error) {
+// Replace is why the hook of l may not replace held, the registration its
+// session holds, nil when it may. It is nested when the nearest process
+// recorded stands above l's own nearest, still running; one that has gone
+// started nothing that is above the hook now. A command stored with no owner, by hand or before Portal kept one, may be that
+// of any program above the hook, so only one alone there replaces it. With no
+// command held there is nothing to lose, though a wrapper and an agent that
+// started another look the same.
+func (l Lineage) Replace(held hooks.Registration) error {
 	switch {
-	case recorded == nil, l[0].Same(recorded.Nearest):
-		return false, nil
-	case l.holds(recorded.Nearest):
-		return true, nil
-	case len(l) <= recorded.Depth || !l.holds(recorded.Outermost):
-		return false, nil
+	case held.Command == "":
+		return nil
+	case held.Owner == nil && len(l) > 1:
+		return ErrUnproved
+	case held.Owner != nil && slices.ContainsFunc(l[1:], held.Owner.Nearest.Same):
+		return ErrNested
 	}
-	return j.gone(recorded.Nearest)
+	return nil
 }
 
 // Left reports whether the program owner names has gone from its session,
-// created at created. An owner that started before then belonged to an earlier
-// life of the session, which was put to sleep or stopped by a restart, and its
-// going says nothing: the command is there to bring it back. Nor does the going
-// of the outermost process alone, while the nearest runs on without it.
+// created at created. One of an earlier life of the session, which was put to
+// sleep or stopped by a restart, says nothing by its going: the command is
+// there to bring it back. Nor does the going of the outermost process alone,
+// while the nearest runs on without it.
 func (j Judge) Left(owner *hooks.Owner, created time.Time) (bool, error) {
-	if owner == nil || created.IsZero() || owner.Outermost.Started.Before(created) {
+	if !belongs(owner, created) {
 		return false, nil
 	}
+	return j.Gone(owner)
+}
+
+// belongs reports whether owner started in the life of a session created at
+// created.
+func belongs(owner *hooks.Owner, created time.Time) bool {
+	return owner != nil && !created.IsZero() && !owner.Outermost.Started.Before(created)
+}
+
+// Gone reports whether both of owner's processes have exited, whatever became
+// of its session.
+func (j Judge) Gone(owner *hooks.Owner) (bool, error) {
 	for _, p := range []hooks.Process{owner.Outermost, owner.Nearest} {
 		if gone, err := j.gone(p); err != nil || !gone {
 			return false, err
@@ -117,24 +132,87 @@ func (j Judge) Left(owner *hooks.Owner, created time.Time) (bool, error) {
 
 // LeftIn is Left for the program of a session's resume command, by the
 // session's name: false for a session with no command, or whose command no
-// program handed over or is kept. A session that doesn't answer is an error, since which life of
-// it is running can't be told.
+// program handed over or is kept. A session that doesn't answer is an error,
+// since which life of it is running can't be told.
 func (j Judge) LeftIn(b backend.Backend, store *hooks.Store) func(ctx context.Context, session string) (bool, error) {
 	return func(ctx context.Context, session string) (bool, error) {
-		held, err := store.Load(hooks.ViaInternal)
-		if err != nil {
-			return false, fmt.Errorf("read the resume command of session %q: %w", session, err)
-		}
-		owner := held[session][hooks.EventOnResume.String()].Owner
-		if owner == nil || owner.Kept {
-			return false, nil
-		}
-		s, err := b.Session(ctx, session)
+		held, s, err := read(ctx, b, store, session)
 		if err != nil {
 			return false, fmt.Errorf("tell whether the program of session %q was left: %w", session, err)
 		}
+		owner := ownerIn(held, session)
+		if owner == nil || owner.Kept {
+			return false, nil
+		}
 		return j.Left(owner, s.Created)
 	}
+}
+
+// WorkDirs is the directory to reopen each of sessions in, as b listed them,
+// by name. The program a session's command in held belongs to is asked for its
+// own, since the terminal's foreground can be a wrapper that never moved, or
+// the shell the program is suspended under. Once whatever ran its hook is all
+// that has gone, or with no owner, it is where b finds the session's work.
+//
+// One left out keeps the directory it has: it couldn't be read, or the program
+// has gone while its command stands, leaving a shell in the directory the
+// program was started in. So that is asked last: a program gone by then may
+// have been gone as its session's directory was read.
+func (j Judge) WorkDirs(ctx context.Context, b backend.Backend, held hooks.Snapshot, sessions []backend.Session) (map[string]string, error) {
+	works := make([]backend.Work, 0, len(sessions))
+	for _, s := range sessions {
+		works = append(works, backend.Work{Session: s, Program: j.working(ownerIn(held, s.Name), s.Created)})
+	}
+	dirs, err := b.WorkDirs(ctx, works)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range sessions {
+		if left, err := j.Left(ownerIn(held, s.Name), s.Created); err != nil || left {
+			delete(dirs, s.Name)
+		}
+	}
+	return dirs, nil
+}
+
+// working is the pid of the program owner names, 0 for none in this life of
+// its session or once it has gone. One that can't be read may be running, so
+// it is asked for a directory that can't be read either.
+func (j Judge) working(owner *hooks.Owner, created time.Time) int {
+	if !belongs(owner, created) {
+		return 0
+	}
+	if gone, err := j.gone(owner.Nearest); err == nil && gone {
+		return 0
+	}
+	return owner.Nearest.PID
+}
+
+// WorkDirIn is WorkDirs for one session, by its name: the directory to reopen
+// it in, "" to keep the one it has. A session that doesn't answer is an error.
+func (j Judge) WorkDirIn(b backend.Backend, store *hooks.Store) func(ctx context.Context, session string) (string, error) {
+	return func(ctx context.Context, session string) (string, error) {
+		held, s, err := read(ctx, b, store, session)
+		if err != nil {
+			return "", fmt.Errorf("find the directory to reopen session %q in: %w", session, err)
+		}
+		dirs, err := j.WorkDirs(ctx, b, held, []backend.Session{s})
+		return dirs[session], err
+	}
+}
+
+// read reads the resume commands stored, and session as b holds it.
+func read(ctx context.Context, b backend.Backend, store *hooks.Store, session string) (hooks.Snapshot, backend.Session, error) {
+	held, err := store.Load(hooks.ViaInternal)
+	if err != nil {
+		return nil, backend.Session{}, err
+	}
+	s, err := b.Session(ctx, session)
+	return held, s, err
+}
+
+func ownerIn(held hooks.Snapshot, session string) *hooks.Owner {
+	return held[session][hooks.EventOnResume.String()].Owner
 }
 
 // gone reports whether p has exited, another process holding its pid since

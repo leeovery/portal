@@ -10,11 +10,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/log"
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -68,9 +68,9 @@ type Config struct {
 	// or replaces, and with the programs left that handed them over; nil keeps
 	// every hook.
 	Hooks *hooks.Store
-	// Left judges whether the program a resume command belongs to was left;
-	// nil keeps every command while its session lives.
-	Left Left
+	// Owners judges the programs the resume commands belong to: whether one was
+	// left, and where one works.
+	Owners hookowner.Judge
 	// Now is the saver's clock, which the drop timing, every throttle and the
 	// captures' budget are measured on; nil is time.Now.
 	Now func() time.Time
@@ -83,6 +83,7 @@ type Saver struct {
 	backend    backend.Backend
 	dir        string
 	hooks      *hooks.Store
+	owners     hookowner.Judge
 	now        func() time.Time
 	drops      *drops
 	leavers    *leavers
@@ -101,9 +102,10 @@ func New(cfg Config) *Saver {
 		backend:    cfg.Backend,
 		dir:        cfg.StateDir,
 		hooks:      cfg.Hooks,
+		owners:     cfg.Owners,
 		now:        now,
 		drops:      newDrops(),
-		leavers:    newLeavers(cfg.Hooks, cfg.Left),
+		leavers:    newLeavers(cfg.Hooks, cfg.Owners),
 		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}},
 	}
 }
@@ -248,21 +250,25 @@ func (s *Saver) list(ctx context.Context) (listing, error) {
 	return l, nil
 }
 
-// lookAt removes the resume command of each program l's sessions show was
-// left, and returns the directory each session works in, read from its
-// processes, since a program can move and tell nobody. A directory that can't
-// be read is left out, as is that of a session whose program has gone while its
-// command stands: a shell is left there, in the directory the program was
-// started in, and the command is to run where the program last worked. So the
-// programs are looked at last: one gone by then may have been gone as its
-// session's directory was read.
+// lookAt removes the resume command of each program that was left, and returns
+// the directory to reopen each of l's sessions in, read from the processes,
+// since a program can move and tell nobody. One left out keeps the directory
+// recorded: every one does while the resume commands can't be read, which say
+// whose directory to read.
 func (s *Saver) lookAt(ctx context.Context, l listing) map[string]string {
-	dirs, err := s.backend.WorkDirs(ctx, l.answered)
+	held := hooks.Snapshot{}
+	if s.hooks != nil {
+		var err error
+		if held, err = s.hooks.Load(hooks.ViaInternal); err != nil {
+			logger.Debug("left-skipped", "op", "left-skipped", "detail", "the resume commands can't be read", "error", err, "via", via)
+			return nil
+		}
+	}
+	dirs, err := s.owners.WorkDirs(ctx, s.backend, held, l.answered)
 	if err != nil {
 		logger.Debug("dirs-skipped", "op", "dirs-skipped", "detail", "the sessions' work directories can't be read", "error", err, "via", via)
 	}
-	away := s.leavers.look(l, s.now)
-	maps.DeleteFunc(dirs, func(name, _ string) bool { return away[name] })
+	s.leavers.look(l, held, s.now)
 	return dirs
 }
 

@@ -102,6 +102,44 @@ func TestAgentStartHookKeepsItsConversationAgainstZmx(t *testing.T) {
 	}
 }
 
+// A command set by hand belongs to no program, so an agent that another started
+// can't show it isn't the outer one's.
+func TestAgentStartedByAnotherLeavesACommandSetByHandAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.portal(t, "list")
+	a := w.agent(t)
+	a.conversation(t)
+	const byHand = "agent --resume by-hand"
+	if err := hooks.NewStore(w.hooksFile(t)).Set(a.session, hooks.EventOnResume, hooks.Registration{Command: byHand}, hooks.ViaCLI); err != nil {
+		t.Fatal(err)
+	}
+
+	a.ask(t, "nest")
+	w.assertStored(t, a.session, byHand)
+	if !strings.Contains(w.log(), "belongs to no program") {
+		t.Errorf("portal.log doesn't say why the nested agent's was not stored\n--- portal.log ---\n%s", w.log())
+	}
+
+	cleared := strings.Fields(a.ask(t, "clear"))[1]
+	w.assertStored(t, a.session, a.resumes(cleared))
+}
+
+// The wrapper stays where it was started, and is what the terminal has in its
+// foreground first.
+func TestAgentUnderAWrapperIsFollowedToWhereItMovesAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.portal(t, "list")
+	a := w.agentUnder(t, "/usr/bin/time")
+	id, _ := a.conversation(t)
+	w.assertStored(t, a.session, a.resumes(id))
+	w.awaitCwd(t, a.session, a.work)
+
+	moved := madeDir(t, "moved")
+	a.ask(t, "move "+moved)
+
+	w.awaitCwd(t, a.session, moved)
+}
+
 // An agent that moves tells nobody, and nothing is attached to its session.
 // Asleep, or stopped by a restart, it comes back where it moved to, in its
 // conversation.

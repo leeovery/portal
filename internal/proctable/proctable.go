@@ -55,6 +55,7 @@ type Process struct {
 var shells = map[string]bool{
 	"sh": true, "bash": true, "zsh": true, "dash": true, "fish": true,
 	"ksh": true, "mksh": true, "tcsh": true, "csh": true,
+	"nu": true, "pwsh": true, "elvish": true,
 }
 
 // Shell reports whether the process runs a shell, a shell script's included.

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -27,7 +28,8 @@ var ErrNotObject = errors.New("the hook handed over no JSON object")
 // MemberError is a {name} whose member can't fill it.
 type MemberError struct {
 	Name string
-	// Reason says what is wrong with the member, as "it is empty" does.
+	// Reason says what is wrong with the member, as "it is empty" does, or with
+	// where the {name} stands.
 	Reason string
 }
 
@@ -44,7 +46,8 @@ var placeholder = regexp.MustCompile(`\$?\{[A-Za-z_][A-Za-z0-9_-]*\}`)
 // further than the object's end, so an input left open doesn't hold it up. A
 // member that is missing, empty or not text fails the whole command, as does
 // one holding a control character, which no id or path has and which would
-// break the command's line.
+// break the command's line, and a {name} where no quotes keep the shell from
+// running what is put there.
 func Fill(command string, input io.Reader) (string, error) {
 	if strings.TrimSpace(command) == "" {
 		return "", ErrNoCommand
@@ -59,11 +62,15 @@ func Fill(command string, input io.Reader) (string, error) {
 		if command[at[0]] == '$' {
 			continue
 		}
-		value, err := text(members, command[at[0]+1:at[1]-1])
+		name := command[at[0]+1 : at[1]-1]
+		quote, safe := openQuote(command[:at[0]])
+		if !safe {
+			return "", &MemberError{Name: name, Reason: "it stands in a $( ) inside quotes, or in backticks, where the shell would run what it holds"}
+		}
+		value, err := text(members, name)
 		if err != nil {
 			return "", err
 		}
-		quote := openQuote(command[:at[0]])
 		filled.WriteString(command[end:at[0]] + quote + shellquote.Single(value) + quote)
 		end = at[1]
 	}
@@ -101,17 +108,38 @@ func text(members map[string]json.RawMessage, name string) (string, error) {
 
 // openQuote is the quote a shell reading script is inside at its end, "" for
 // none: a value put there closes it, stands in quotes of its own and opens it
-// again.
-func openQuote(script string) string {
-	open := ""
+// again. safe is false where that isn't sure to hold the value: anywhere in
+// backticks, which the shell reads once for their own escapes first, and in a
+// $( ) that stands in double quotes.
+func openQuote(script string) (quote string, safe bool) {
+	open := unclosed(script)
+	quoted := slices.Index(open, `"`)
+	if slices.Contains(open, "`") || quoted >= 0 && slices.Contains(open[quoted:], "(") {
+		return "", false
+	}
+	if len(open) == 0 || open[len(open)-1] == "(" {
+		return "", true
+	}
+	return open[len(open)-1], true
+}
+
+// unclosed is each quote, backtick and $( that script opens and doesn't close,
+// outermost first, a ( inside a $( ) among them.
+func unclosed(script string) []string {
+	var open []string
 	for i := 0; i < len(script); i++ {
+		in := ""
+		if len(open) > 0 {
+			in = open[len(open)-1]
+		}
 		switch c := script[i : i+1]; {
-		case c == `\` && open != "'":
+		case in == "'" && c != "'":
+		case c == `\`:
 			i++
-		case c == open:
-			open = ""
-		case open == "" && (c == "'" || c == `"`):
-			open = c
+		case in != "(" && c == in, in == "(" && c == ")":
+			open = open[:len(open)-1]
+		case c == `"`, c == "`", c == "'" && in != `"`, c == "(" && (in == "(" || strings.HasSuffix(script[:i], "$")):
+			open = append(open, c)
 		}
 	}
 	return open

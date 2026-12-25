@@ -23,7 +23,6 @@ func ownedBy(command string, pid int) hooks.Registration {
 	return hooks.Registration{Command: command, Owner: &hooks.Owner{
 		Nearest:   hooks.Process{PID: pid, Started: ownerStarted},
 		Outermost: hooks.Process{PID: pid - 1, Started: ownerStarted.Add(-time.Second)},
-		Depth:     2,
 	}}
 }
 
@@ -45,7 +44,7 @@ func loaded(t *testing.T, store *hooks.Store, key string) hooks.Registration {
 
 func TestRegistrationOwner(t *testing.T) {
 	const stored = `{"command":"agent --resume 1","owner":{"nearest":{"pid":42,"started":"2026-12-25T09:00:00.123456Z"},` +
-		`"outermost":{"pid":41,"started":"2026-12-25T08:59:59.123456Z"},"depth":2}}`
+		`"outermost":{"pid":41,"started":"2026-12-25T08:59:59.123456Z"}}}`
 
 	t.Run("it is stored beside the command, and read back", func(t *testing.T) {
 		store, path := hookstest.StageStore(t, hookstest.Staging{})
@@ -58,7 +57,7 @@ func TestRegistrationOwner(t *testing.T) {
 		}
 		got := loaded(t, store, hookstest.LiveSeedA)
 		if got.Command != want.Command || got.Owner == nil || !got.Owner.Nearest.Same(want.Owner.Nearest) ||
-			!got.Owner.Outermost.Same(want.Owner.Outermost) || got.Owner.Depth != 2 || got.Owner.Kept {
+			!got.Owner.Outermost.Same(want.Owner.Outermost) || got.Owner.Kept {
 			t.Errorf("read back = %+v (%+v), want %+v (%+v)", got, got.Owner, want, want.Owner)
 		}
 	})
@@ -77,8 +76,8 @@ func TestRegistrationOwner(t *testing.T) {
 		const at = `"started":"2026-12-25T09:00:00Z"`
 		for name, owner := range map[string]string{
 			"not an object":        `"agent"`,
-			"no outermost":         `{"nearest":{"pid":42,` + at + `},"depth":1}`,
-			"no nearest":           `{"outermost":{"pid":42,` + at + `},"depth":1}`,
+			"no outermost":         `{"nearest":{"pid":42,` + at + `}}`,
+			"no nearest":           `{"outermost":{"pid":42,` + at + `}}`,
 			"no start":             `{"nearest":{"pid":42},"outermost":{"pid":42,` + at + `}}`,
 			"a start of no format": `{"nearest":{"pid":42,"started":"nine"},"outermost":{"pid":42,` + at + `}}`,
 			"no pid":               `{"nearest":{` + at + `},"outermost":{"pid":42,` + at + `}}`,

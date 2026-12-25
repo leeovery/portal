@@ -210,7 +210,24 @@ func TestHookSetFromHookAgain(t *testing.T) {
 		if got := w.stored(t); got.Command != handoverCommand || got.Owner.Nearest.PID != handoverAgent {
 			t.Errorf("stored = %+v, want the session's own agent's kept", got)
 		}
-		w.assertSkipped(t, slog.LevelInfo, errNestedProgram)
+		w.assertSkipped(t, slog.LevelInfo, hookowner.ErrNested)
+	})
+
+	t.Run("an agent another started leaves a command with no owner, and says why", func(t *testing.T) {
+		w := newHandoverWorld(t)
+		if _, err := runHookSet(t, "agent --resume outer"); err != nil {
+			t.Fatal(err)
+		}
+		w.run(handoverAgent+10, handoverAgent, "zsh")
+		w.run(handoverAgent+20, handoverAgent+10, "agent")
+		w.hookOf(handoverAgent + 20)
+
+		w.hand(t, strings.NewReader(`{"session_id":"nested-9"}`))
+
+		if got := w.stored(t); got.Command != "agent --resume outer" || got.Owner != nil {
+			t.Errorf("stored = %+v, want the command there, as it was", got)
+		}
+		w.assertSkipped(t, slog.LevelWarn, hookowner.ErrUnproved)
 	})
 
 	t.Run("a command set by hand makes way for the agent's", func(t *testing.T) {
@@ -345,6 +362,12 @@ func TestHookSetFromHookStoringNothing(t *testing.T) {
 			level: slog.LevelWarn,
 			want:  func(err error) bool { return err != nil },
 		},
+		{
+			name:  "with a flag misspelt before that one, given a value",
+			line:  []string{"hook", "set", "--on-resum", "agent", "--from-hook=true"},
+			level: slog.LevelWarn,
+			want:  func(err error) bool { return err != nil },
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			w := newHandoverWorld(t)
@@ -384,9 +407,10 @@ func isUsage(err error) bool {
 // A person's own mistakes on the line still say so.
 func TestHookSetByHandStillSaysWhatIsWrong(t *testing.T) {
 	for name, argv := range map[string][]string{
-		"with no command":          {"hook", "set"},
-		"with a flag of no kind":   {"hook", "set", "--on-resum", "npm start"},
-		"with from-hook set to no": {"hook", "set", "--from-hook=false", "--resume-mode", "later", "--on-resume", "npm start"},
+		"with no command":                     {"hook", "set"},
+		"with a flag of no kind":              {"hook", "set", "--on-resum", "npm start"},
+		"misspelt before from-hook set to no": {"hook", "set", "--on-resum", "npm start", "--from-hook=false"},
+		"with from-hook set to no":            {"hook", "set", "--from-hook=false", "--resume-mode", "later", "--on-resume", "npm start"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			newHandoverWorld(t)
@@ -403,33 +427,53 @@ func TestHookSetByHandStillSaysWhatIsWrong(t *testing.T) {
 
 // A machine under load can keep a session past a probe's ceiling once.
 func TestHookSetFromHookAsksASilentSessionTwice(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		slow := &silentOnce{Fake: backendtest.New(backend.Session{Name: hookSessionA, Created: hookSessionCreated, PID: handoverShell})}
+	for _, tt := range []struct {
+		name   string
+		silent int
+		want   int
+	}{
+		{"one that answers is asked once", 0, 1},
+		{"one that doesn't is asked again", 1, 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				slow := &slowToAnswer{Fake: backendtest.New(backend.Session{Name: hookSessionA, Created: hookSessionCreated, PID: handoverShell}), silent: tt.silent}
 
-		live, err := liveSessionAskedTwice(t.Context(), slow, hookSessionA)
+				live, err := liveSessionAskedTwice(t.Context(), slow, hookSessionA)
 
-		if err != nil || live.PID != handoverShell {
-			t.Errorf("liveSessionAskedTwice = %+v, %v; want the session, which answers a second later", live, err)
-		}
-	})
-}
-
-// silentOnce is a Fake whose session doesn't answer the first time it is
-// asked, nor for a moment after.
-type silentOnce struct {
-	*backendtest.Fake
-	first time.Time
-}
-
-func (s *silentOnce) Session(ctx context.Context, name string) (backend.Session, error) {
-	if s.first.IsZero() {
-		s.first = time.Now()
+				if err != nil || live.PID != handoverShell || slow.asked != tt.want {
+					t.Errorf("liveSessionAskedTwice = %+v, %v, asking %d times; want the session, asked %d", live, err, slow.asked, tt.want)
+				}
+			})
+		})
 	}
-	if time.Since(s.first) < time.Second/2 {
+}
+
+// slowToAnswer is a Fake whose session doesn't answer the first silent times it
+// is asked.
+type slowToAnswer struct {
+	*backendtest.Fake
+	silent, asked int
+}
+
+func (s *slowToAnswer) Session(ctx context.Context, name string) (backend.Session, error) {
+	s.asked++
+	if s.asked <= s.silent {
 		return backend.Session{}, backend.ErrTimeout
 	}
 	return s.Fake.Session(ctx, name)
 }
+
+// The read runs beside the command, out of reach of the command's own recover.
+func TestHandedOverSurvivesAPanicInItsRead(t *testing.T) {
+	if got, err := handedOver(handoverTemplate, panickingInput{}); got != "" || err == nil || err.Error() != "panicked: a bug" {
+		t.Errorf("handedOver = %q, %v; want the panic as an error", got, err)
+	}
+}
+
+type panickingInput struct{}
+
+func (panickingInput) Read([]byte) (int, error) { panic("a bug") }
 
 // A program that runs its hook with nothing on its input, held open, isn't held
 // up by it for long.

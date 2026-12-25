@@ -139,7 +139,7 @@ xctl hook list                                             # list hooks
 |---|---|---|
 | `hook set` | `--on-resume <cmd>` | Required. The command to bring back when the session is restored |
 | | `--resume-mode <mode>` | `eager` or `lazy`: the resume mode this registration is pinned to |
-| | `--from-hook` | For the start hook of a program such as a coding agent: fills each `{name}` in the command from the JSON object on stdin, prints nothing and always exits 0 |
+| | `--from-hook` | For the start hook of a program such as a coding agent: fills each `{name}` in the command from the JSON object on stdin, prints nothing on stdout and always exits 0 |
 | `hook rm` | `--on-resume` | Required. Remove the on-resume hook |
 | | `--key <key>` | The hook key of the entry to remove, taken verbatim; defaults to the current session's name |
 

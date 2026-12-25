@@ -227,7 +227,7 @@ var hooksRmCmd = &cobra.Command{
 func init() {
 	hooksSetCmd.Flags().String("on-resume", "", "Command to run when resuming the session")
 	hooksSetCmd.Flags().String(resumeModeFlagName, "", "Resume mode this registration is pinned to: eager or lazy (default: the install-wide setting)")
-	hooksSetCmd.Flags().Bool(fromHookFlagName, false, "Run by a program's own start hook: fill each {name} of the command from the JSON object on stdin, print nothing and always exit 0")
+	hooksSetCmd.Flags().Bool(fromHookFlagName, false, "Run by a program's own start hook: fill each {name} of the command from the JSON object on stdin, print nothing on stdout and always exit 0")
 	_ = hooksSetCmd.MarkFlagRequired("on-resume")
 
 	hooksRmCmd.Flags().Bool("on-resume", false, "Remove the on-resume hook")

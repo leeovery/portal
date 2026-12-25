@@ -113,12 +113,12 @@ func runStartHook(dir, id, source string) error {
 // nestStandInAgent has another agent run from a shell of this one's, start a
 // conversation and exit.
 func nestStandInAgent(dir string) error {
-	nested := filepath.Join(dir, "nested")
 	hook, err := os.ReadFile(filepath.Join(dir, standInHook))
 	if err != nil {
 		return err
 	}
-	if err := os.Mkdir(nested, 0o700); err != nil {
+	nested, err := os.MkdirTemp(dir, "nested")
+	if err != nil {
 		return err
 	}
 	for name, data := range map[string][]byte{standInHook: hook, standInDo: []byte("exit")} {
@@ -170,14 +170,18 @@ type standIn struct {
 // agent makes a session with portal open -p -e, running a stand-in agent whose
 // start hook is the one line Portal is set up with, and waits for its first
 // conversation.
-func (w *bootWorld) agent(t *testing.T) *standIn {
+func (w *bootWorld) agent(t *testing.T) *standIn { return w.agentUnder(t, "") }
+
+// agentUnder is agent with its command run by wrapper, a command that takes
+// another to run.
+func (w *bootWorld) agentUnder(t *testing.T, wrapper string) *standIn {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	a := &standIn{w: w, dir: t.TempDir(), work: filepath.Join(realPath(t, t.TempDir()), "proj")}
-	a.line = standInLine(a.dir, exe)
+	a.line = strings.TrimPrefix(wrapper+" /usr/bin/env ", " ") + standInLine(a.dir, exe)
 	hook := shellquote.Join([]string{w.binary, "hook", "set", "--from-hook", "--on-resume", a.line + " --resume {session_id}"})
 	if err := os.WriteFile(filepath.Join(a.dir, standInHook), []byte(hook), 0o600); err != nil {
 		t.Fatal(err)

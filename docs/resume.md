@@ -41,19 +41,21 @@ A coding agent resumes a conversation by its id, which only the agent knows and 
 }
 ```
 
-`--from-hook` reads the JSON object the agent hands its hook, and fills each `{name}` in the command with that member's text. Portal quotes it for the shell, so write `{name}` with no quotes of your own. Another agent's line joins this page once it has been tried.
+`--from-hook` reads the JSON object the agent hands its hook, and fills each `{name}` in the command with that member's text. Portal quotes it for the shell, so write `{name}` with no quotes of your own. A `{name}` in backticks, or in a `$( )` inside double quotes, is refused, since the shell would run what the agent handed over. Another agent's line joins this page once it has been tried.
 
-The line prints nothing and always succeeds, and does nothing outside a session. If it stores nothing, `portal.log` says why:
+Have the hook run Portal directly, as this line does. Portal knows the agent by the program that ran the hook, so one that runs it through a script of its own, in Python say, that ends each time hides which agent it was.
+
+The line prints nothing on standard output and always exits 0, and does nothing outside a session. If it stores nothing, `portal.log` says why (on standard error, where the log can't be written):
 
 ```bash
 grep -h 'op=set-skipped' ~/.config/portal/state/portal.log.*
 ```
 
-- **An agent started by your agent is ignored.** Portal looks at the processes above the hook, so the session keeps the conversation you are in.
+- **An agent started by your agent is ignored.** Portal looks at the processes above the hook, so the session keeps the conversation you are in. If the session holds no command yet, though, Portal can't tell an agent your agent started from one run by a wrapper such as `npx`, and keeps the first it hears from. The next time your own agent starts or clears, its conversation takes over.
 - **Leaving the agent removes its command.** Once the agent has been gone for 2 minutes and its session is still running, the session goes back to opening at a shell. An agent that ends along with its session, as in a reboot, keeps its command, and so do three or more that end within seconds of each other, when they are at least half of those running.
 - **It comes back where it last worked.** Portal reads the folder from the agent itself, so one that has moved, into a worktree say, comes back there.
 
-A command you set by hand, with no `--from-hook`, belongs to no program and stays until you remove or replace it, or its session goes. An agent that starts in the same session replaces it.
+A command you set by hand, with no `--from-hook`, belongs to no program and stays until you remove or replace it, or its session goes. An agent that starts in the same session replaces it, but only when no other program stands between that agent and the session's shell: otherwise Portal can't tell which of them the command is for, and keeps it. To let an agent under a wrapper replace it, remove it first with `xctl hook rm --on-resume`.
 
 ## When hooks fire
 

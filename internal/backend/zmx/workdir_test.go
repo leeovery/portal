@@ -286,8 +286,8 @@ func TestWorkDir(t *testing.T) {
 
 func TestWorkDirs(t *testing.T) {
 	// session is one a listing answered, its program pid, recording dir.
-	session := func(name string, pid int, dir string) backend.Session {
-		return backend.Session{Name: name, Answered: true, PID: pid, Dir: dir}
+	session := func(name string, pid int, dir string) backend.Work {
+		return backend.Work{Session: backend.Session{Name: name, Answered: true, PID: pid, Dir: dir}}
 	}
 
 	t.Run("one listing of the table answers them all, and one that can't be read is left out", func(t *testing.T) {
@@ -303,9 +303,9 @@ func TestWorkDirs(t *testing.T) {
 			}, nil
 		})
 
-		got, err := b.WorkDirs(t.Context(), []backend.Session{
+		got, err := b.WorkDirs(t.Context(), []backend.Work{
 			session("api", 10, "/srv/api"), session("web", 20, "/srv/web"),
-			session("unread", 30, "/srv/unread"), session("gone", 40, "/srv/gone"), {Name: "silent"},
+			session("unread", 30, "/srv/unread"), session("gone", 40, "/srv/gone"), session("silent", 0, ""),
 		})
 
 		if want := map[string]string{"api": "/srv/api/worktree", "web": "/srv/web"}; err != nil || !maps.Equal(got, want) {
@@ -319,7 +319,7 @@ func TestWorkDirs(t *testing.T) {
 	t.Run("a table that can't be read is an error, not the directories recorded", func(t *testing.T) {
 		b, refused := newBackend(t, socketDir(t)), errors.New("sysctl refused")
 		zmx.FakeProcesses(b, nil, refused)
-		if got, err := b.WorkDirs(t.Context(), []backend.Session{session("api", 10, "/srv/api")}); !errors.Is(err, refused) || len(got) != 0 {
+		if got, err := b.WorkDirs(t.Context(), []backend.Work{session("api", 10, "/srv/api")}); !errors.Is(err, refused) || len(got) != 0 {
 			t.Errorf("WorkDirs = %v, %v; want the failure to list", got, err)
 		}
 	})
@@ -339,7 +339,7 @@ func TestWorkDirs(t *testing.T) {
 		})
 
 		for range 3 * zmx.ComparisonsAtOnce {
-			if got, err := b.WorkDirs(t.Context(), []backend.Session{session("api", 10, "/net/hung")}); err != nil || got["api"] != "/srv/found" {
+			if got, err := b.WorkDirs(t.Context(), []backend.Work{session("api", 10, "/net/hung")}); err != nil || got["api"] != "/srv/found" {
 				t.Fatalf("WorkDirs = %v, %v; want /srv/found", got, err)
 			}
 		}

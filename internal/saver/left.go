@@ -1,14 +1,14 @@
 package saver
 
 import (
+	"maps"
+	"slices"
 	"time"
 
+	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
 )
-
-// Left reports whether the program owner names, whose resume command a session
-// created at created holds, has gone from it, as hookowner.Judge.Left does.
-type Left func(owner *hooks.Owner, created time.Time) (bool, error)
 
 // program is one a session's resume command belongs to, by the process whose
 // going says it was left. Another registering in its session is another
@@ -31,72 +31,92 @@ func programOf(session string, owner *hooks.Owner) program {
 type leavers struct {
 	watch[program]
 	store *hooks.Store
-	left  Left
+	judge hookowner.Judge
 }
 
-func newLeavers(store *hooks.Store, left Left) *leavers {
-	return &leavers{watch: newWatch[program](), store: store, left: left}
+func newLeavers(store *hooks.Store, judge hookowner.Judge) *leavers {
+	return &leavers{watch: newWatch[program](), store: store, judge: judge}
 }
 
-// look judges the programs of l's sessions once, reading when its reads of
-// them ended from now, and returns the sessions whose program has gone, left or
-// not, while they hold its command. The store logs what it changes, and a
-// failure to, which leaves the verdict for the next look.
-func (v *leavers) look(l listing, now func() time.Time) map[string]bool {
-	if v.store == nil || v.left == nil {
-		return nil
-	}
-	held, err := v.store.Load(hooks.ViaInternal)
-	if err != nil {
-		logger.Debug("left-skipped", "op", "left-skipped", "detail", "the resume commands can't be read", "error", err, "via", via)
-		return nil
-	}
+// programs is what one look finds of those the stored commands belong to.
+type programs struct {
+	// running is those still there, one that can't be read among them.
+	running []program
+	// gone is those whose session runs on without them, whose commands the look
+	// may change.
+	gone map[program]hooks.Registration
+	// ended is those that went with their session, or whose session doesn't
+	// answer: they count in a mass vanish, and their commands stand.
+	ended []program
+}
+
+// look judges the programs of the commands held, reading when its reads of them
+// ended from now. The store logs what it changes, and a failure to, which
+// leaves the verdict for the next look.
+func (v *leavers) look(l listing, held hooks.Snapshot, now func() time.Time) {
 	v.forget(held)
-	running, gone, away := v.read(l, held)
+	found := v.find(l, held)
 	ended := now()
-	for p := range running {
+	for _, p := range found.running {
 		v.shows(p, l.at)
 	}
-	missing := make([]absence[program], 0, len(gone))
-	for p := range gone {
+	var missing []absence[program]
+	for _, p := range slices.AppendSeq(found.ended, maps.Keys(found.gone)) {
 		v.lacks(p, ended)
 		missing = append(missing, absence[program]{key: p, sighting: v.sightings[p]})
 	}
-	verdict := v.judge(missing, len(running)+len(gone), l.at)
-	if v.carryOut(verdict, gone) == nil {
+	verdict := v.watch.judge(missing, len(found.running)+len(missing), l.at)
+	if v.carryOut(verdict, found.gone) == nil {
 		v.landed(verdict, ended)
 	}
-	return away
 }
 
-// read asks after the program of each session of l that answers and whose command
-// has one, and returns those still running, one that can't be read among them,
-// and those gone, a kept one in neither. away is each session whose program has
-// gone, kept or not.
-func (v *leavers) read(l listing, held hooks.Snapshot) (running, gone map[program]hooks.Registration, away map[string]bool) {
-	running, gone, away = map[program]hooks.Registration{}, map[program]hooks.Registration{}, map[string]bool{}
+// find asks after the program of each command held that has one, but a kept
+// one. A session that isn't listed answering is judged only where a look has
+// seen its program run: any other may have been asleep for weeks.
+func (v *leavers) find(l listing, held hooks.Snapshot) programs {
+	found := programs{gone: map[program]hooks.Registration{}}
+	answered := make(map[string]backend.Session, len(l.answered))
 	for _, s := range l.answered {
-		r := held[s.Name][hooks.EventOnResume.String()]
-		if r.Owner == nil {
+		answered[s.Name] = s
+	}
+	for name, events := range held {
+		r := events[hooks.EventOnResume.String()]
+		if r.Owner == nil || r.Owner.Kept {
 			continue
 		}
-		left, err := v.left(r.Owner, s.Created)
-		if err != nil {
-			logger.Debug("left-skipped", "op", "left-skipped", "session", s.Name, "detail", "its program can't be read", "error", err, "via", via)
+		p := programOf(name, r.Owner)
+		s, answers := answered[name]
+		if _, seen := v.sightings[p]; !answers && !seen {
+			continue
 		}
-		away[s.Name] = left
+		gone, err := v.went(r.Owner, s, answers)
+		if err != nil {
+			logger.Debug("left-skipped", "op", "left-skipped", "session", name, "detail", "its program can't be read", "error", err, "via", via)
+		}
 		switch {
-		case !left:
-			running[programOf(s.Name, r.Owner)] = r
-		case !r.Owner.Kept:
-			gone[programOf(s.Name, r.Owner)] = r
+		case !gone:
+			found.running = append(found.running, p)
+		case answers:
+			found.gone[p] = r
+		default:
+			found.ended = append(found.ended, p)
 		}
 	}
-	return running, gone, away
+	return found
+}
+
+// went reports whether owner's program has gone: from the life its session s is
+// in, or, where s doesn't answer, at all.
+func (v *leavers) went(owner *hooks.Owner, s backend.Session, answers bool) (bool, error) {
+	if answers {
+		return v.judge.Left(owner, s.Created)
+	}
+	return v.judge.Gone(owner)
 }
 
 // carryOut keeps the commands of verdict's mass vanish, and removes those of
-// the programs it finds left, all among gone.
+// the programs it finds left, of the ones among gone alone.
 func (v *leavers) carryOut(verdict verdict[program], gone map[program]hooks.Registration) error {
 	if _, err := v.store.Keep(hooks.EventOnResume, bySessionName(verdict.vanished, gone), hooks.ViaInternal); err != nil {
 		return err
@@ -105,10 +125,12 @@ func (v *leavers) carryOut(verdict verdict[program], gone map[program]hooks.Regi
 	return err
 }
 
-func bySessionName(programs []program, of map[program]hooks.Registration) map[string]hooks.Registration {
-	shown := make(map[string]hooks.Registration, len(programs))
-	for _, p := range programs {
-		shown[p.session] = of[p]
+func bySessionName(of []program, among map[program]hooks.Registration) map[string]hooks.Registration {
+	shown := make(map[string]hooks.Registration, len(of))
+	for _, p := range of {
+		if r, ok := among[p]; ok {
+			shown[p.session] = r
+		}
 	}
 	return shown
 }

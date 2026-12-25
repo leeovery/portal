@@ -51,10 +51,10 @@ func (b *Backend) WorkDir(ctx context.Context, name string) (string, error) {
 	return b.preferRecorded(ctx, recorded, found), nil
 }
 
-// WorkDirs reads the process table once for all of sessions, and finds each
-// one's directory in it as WorkDir does. The spellings it compares are bounded
-// together by the probe ceiling.
-func (b *Backend) WorkDirs(ctx context.Context, sessions []backend.Session) (map[string]string, error) {
+// WorkDirs reads the process table once for all of works, and finds each
+// session's directory in it as WorkDir does, but for one whose Program is
+// known. The spellings it compares are bounded together by the probe ceiling.
+func (b *Backend) WorkDirs(ctx context.Context, works []backend.Work) (map[string]string, error) {
 	ctx, cancel := b.bound(ctx, b.limits.probe, "")
 	defer cancel()
 	jobs, err := b.processes.jobs()
@@ -62,9 +62,9 @@ func (b *Backend) WorkDirs(ctx context.Context, sessions []backend.Session) (map
 		return nil, fmt.Errorf("read the work directories of the sessions: %w", err)
 	}
 	dirs := map[string]string{}
-	for _, s := range sessions {
-		if found, err := jobs.workDir(s.PID); err == nil && found != "" {
-			dirs[s.Name] = b.preferRecorded(ctx, s.Dir, found)
+	for _, w := range works {
+		if found, err := jobs.dirOf(w); err == nil && found != "" {
+			dirs[w.Session.Name] = b.preferRecorded(ctx, w.Session.Dir, found)
 		}
 	}
 	return dirs, nil
@@ -155,6 +155,14 @@ func (t processTable) jobs() (jobs, error) {
 		j.children[p.PPID] = append(j.children[p.PPID], p)
 	}
 	return j, nil
+}
+
+// dirOf is the directory of w's Program, or, none known, of its session's work.
+func (j jobs) dirOf(w backend.Work) (string, error) {
+	if w.Program > 0 {
+		return j.cwd(w.Program)
+	}
+	return j.workDir(w.Session.PID)
 }
 
 // workDir walks from pid, the session's program, down each shell's foreground

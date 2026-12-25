@@ -249,8 +249,9 @@ func createFatal(err error) error {
 // the process exit code. A command line Cobra refuses is a *UsageError. A
 // create's refusal of a session made by a zmx Portal can't talk to, from any
 // command, is the fatal a bootstrap meeting that zmx gives. A hook set run by a
-// program's start hook never fails: the program may show its model what the
-// hook prints, or refuse to start on its exit code, so why goes to the log.
+// program's start hook never fails, nor prints on stdout: the program may show
+// its model what its hook prints there, or refuse to start on its exit code. So
+// why goes to the log, which is stderr where no log can be written.
 func Execute() error {
 	commandLineAccepted = false
 	ran, err := rootCmd.ExecuteC()

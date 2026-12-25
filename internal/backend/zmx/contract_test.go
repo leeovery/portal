@@ -85,6 +85,15 @@ func (s *daemonSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Se
 	return held
 }
 
+// RunIn has a process of the fake process table run in dir.
+func (s *daemonSubject) RunIn(_ *testing.T, dir string) int {
+	const pid = 5000
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.working = append(s.working, zmx.Process{Process: proctable.Process{PID: pid, PPID: 1, Command: "agent"}, Cwd: dir})
+	return pid
+}
+
 func (s *daemonSubject) SetCurrent(name string) { s.current = name }
 
 // infoOf is the fixture's Info frame, with the cwd the session last took from

@@ -2,6 +2,7 @@ package hookinput_test
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os/exec"
 	"strings"
@@ -41,6 +42,9 @@ func TestFillReachesTheShellAsTheMembersText(t *testing.T) {
 		"inside single quotes":          {`printf %s '<{value}>'`, "<" + value + ">"},
 		"after quotes that have closed": {`printf %s "a\"b"'c"d'{value}`, `a"bc"d` + value},
 		"after an escaped quote":        {`printf %s \"{value}`, `"` + value},
+		"in a $( ) in no quotes":        {`printf %s "$(date >/dev/null)" $(printf %s {value} | wc -c)`, fmt.Sprint(len(value))},
+		"in quotes in a $( )":           {`printf %s $( (printf %s "{value}") | wc -c)`, fmt.Sprint(len(value))},
+		"after a $( ) that has closed":  {`printf %s "$(printf '%s' ')')<{value}>"`, ")<" + value + ">"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			filled, err := hookinput.Fill(tt.command, strings.NewReader(input))
@@ -71,6 +75,26 @@ func TestFillRefusesAMemberItCannotUse(t *testing.T) {
 			member, ok := errors.AsType[*hookinput.MemberError](err)
 			if !ok || member.Name != "id" || member.Reason != tt.wantReason || got != "" {
 				t.Errorf("Fill(%s) = %q, %v; want id refused as %q", tt.input, got, err, tt.wantReason)
+			}
+		})
+	}
+}
+
+func TestFillRefusesANameTheShellWouldRunTheTextOf(t *testing.T) {
+	for name, command := range map[string]string{
+		"in a $( ) in double quotes":              `agent "$(cat {id})"`,
+		"in quotes in a $( ) in double quotes":    `agent "$(cat "{id}")"`,
+		"in single quotes there":                  `agent "$(cat '{id}')"`,
+		"past a ( ) of the $( )'s own":            `agent "$( (date) ; cat {id})"`,
+		"in backticks":                            "agent `cat {id}`",
+		"in backticks in double quotes":           "agent \"`cat {id}`\"",
+		"in quotes in backticks in double quotes": "agent \"`cat '{id}'`\"",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := hookinput.Fill(command, strings.NewReader(`{"id":"x"}`))
+			member, ok := errors.AsType[*hookinput.MemberError](err)
+			if !ok || member.Name != "id" || !strings.Contains(member.Reason, "the shell would run") || got != "" {
+				t.Errorf("Fill(%q) = %q, %v; want it refused for where {id} stands", command, got, err)
 			}
 		})
 	}
