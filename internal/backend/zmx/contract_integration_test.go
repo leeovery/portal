@@ -103,6 +103,21 @@ func (s *zmxSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	return backend.Session{Name: name, Answered: true, Dir: realDir(t, made)}
 }
 
+// RunIn runs a sleep in dir, which starts there.
+func (s *zmxSubject) RunIn(t *testing.T, dir string) int {
+	t.Helper()
+	cmd := exec.Command("/bin/sleep", "1000")
+	cmd.Dir = dir
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	return cmd.Process.Pid
+}
+
 func (s *zmxSubject) SetCurrent(name string) { s.current = name }
 
 // Lead attaches a client by the Backend's attach command, which Track marks,

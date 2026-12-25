@@ -3,6 +3,7 @@ package backendtest
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +31,9 @@ type Subject interface {
 	// resolved, while the session records another or none, and returns, once
 	// the work runs there, the session as List should report it.
 	HoldWorkingIn(t *testing.T, name, dir string) backend.Session
+	// RunIn runs a process outside any session in dir, an existing directory
+	// with its symlinks resolved, and returns its pid once it runs there.
+	RunIn(t *testing.T, dir string) int
 	// SetCurrent makes the backend run inside the named session, "" outside
 	// any.
 	SetCurrent(name string)
@@ -818,6 +822,53 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 
 		if got, err := s.Backend().WorkDir(t.Context(), "work"); err != nil || got != want.Dir {
 			t.Errorf("WorkDir = %q, %v; want %q", got, err, want.Dir)
+		}
+	})
+
+	t.Run("WorkDirs is WorkDir of each session listed that answers", func(t *testing.T) {
+		s := newSubject(t)
+		dir := realDir(t, t.TempDir())
+		s.HoldWorkingIn(t, "moved", dir)
+		s.Hold(t, "stayed", Answering)
+		b, ctx := s.Backend(), t.Context()
+		sessions, err := b.List(ctx)
+		if err != nil {
+			t.Fatalf("List = %v", err)
+		}
+
+		works := []backend.Work{{Session: backend.Session{Name: "silent"}}}
+		for _, listed := range sessions {
+			works = append(works, backend.Work{Session: listed})
+		}
+
+		got, err := b.WorkDirs(ctx, works)
+
+		want := map[string]string{"moved": dir}
+		if stayed, err := b.WorkDir(ctx, "stayed"); err != nil {
+			t.Fatalf("WorkDir(stayed) = %v", err)
+		} else if stayed != "" {
+			want["stayed"] = stayed
+		}
+		if err != nil || !maps.Equal(got, want) {
+			t.Errorf("WorkDirs = %v, %v; want %v", got, err, want)
+		}
+	})
+
+	t.Run("WorkDirs of a session whose program is known is that program's own, and none when it has gone", func(t *testing.T) {
+		s := newSubject(t)
+		foreground, own := realDir(t, t.TempDir()), realDir(t, t.TempDir())
+		s.HoldWorkingIn(t, "work", foreground)
+		session := listed(t, s.Backend(), "work")
+		pid := s.RunIn(t, own)
+
+		got, err := s.Backend().WorkDirs(t.Context(), []backend.Work{{Session: session, Program: pid}})
+		if want := map[string]string{"work": own}; err != nil || !maps.Equal(got, want) {
+			t.Errorf("WorkDirs = %v, %v; want %v, not the %q in the foreground", got, err, want, foreground)
+		}
+
+		const noProcess = 1 << 30
+		if got, err := s.Backend().WorkDirs(t.Context(), []backend.Work{{Session: session, Program: noProcess}}); err != nil || len(got) != 0 {
+			t.Errorf("WorkDirs of a program gone = %v, %v; want none", got, err)
 		}
 	})
 

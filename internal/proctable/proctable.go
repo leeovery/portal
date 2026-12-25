@@ -1,8 +1,8 @@
 // Package proctable reads this user's processes from the kernel: which are
-// running and which have exited, their parents, whether each has a
-// controlling terminal, the argv and environment each was exec'd with, and
-// the directory each works in. It reads them on darwin alone; elsewhere every
-// read fails with ErrUnsupported.
+// running and which have exited, their parents, when each started, whether it
+// has a controlling terminal, the argv and environment each was exec'd with,
+// and the directory each works in. It reads them on darwin alone; elsewhere
+// every read fails with ErrUnsupported.
 package proctable
 
 import (
@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"time"
 )
 
 // ErrUnsupported is every read on a system the package can't read.
@@ -29,6 +30,9 @@ const pathAlign = 8
 // Process is one of this user's processes as the kernel lists it.
 type Process struct {
 	PID, PPID int
+	// Started is when the process was made, to the microsecond, which tells it
+	// from a later one given the same pid. An exec doesn't change it.
+	Started time.Time
 	// Group is the process's process group.
 	Group int
 	// Terminal reports whether the process has a controlling terminal.
@@ -45,6 +49,17 @@ type Process struct {
 	// shell whose argv[0] is -zsh.
 	Command string
 }
+
+// shells are the kernel's names for the shells. A login shell's name, unlike
+// its argv[0], has no dash, and a script run by its #! line has its shell's.
+var shells = map[string]bool{
+	"sh": true, "bash": true, "zsh": true, "dash": true, "fish": true,
+	"ksh": true, "mksh": true, "tcsh": true, "csh": true,
+	"nu": true, "pwsh": true, "elvish": true,
+}
+
+// Shell reports whether the process runs a shell, a shell script's included.
+func (p Process) Shell() bool { return shells[p.Command] }
 
 // Args is a process's argv and environment as the kernel keeps them from its
 // exec. A process that forked without exec, as a zmx daemon does, keeps its
