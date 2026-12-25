@@ -52,7 +52,7 @@ Tapping a session or project row opens it, as `Enter` would; in multi-select a t
 
 ## Snoozing a session
 
-`z` on the sessions list [snoozes](sessions.md#snoozing-a-session) the highlighted session: it ends now and is asleep until you open it. There is no question first, since nothing saved is lost. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. A picker you leave straight after `z` closes once the snooze is done.
+`z` on the sessions list [snoozes](sessions.md#snoozing-a-session) the highlighted session: it ends now and is asleep until you open it. There is no question first, since nothing saved is lost. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. Leave the picker straight after `z` and Portal sees the snooze through first, saying so when it takes a while.
 
 ## Killing a session
 

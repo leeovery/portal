@@ -28,7 +28,7 @@ This page covers getting into a session: how `x` resolves what you type, the sea
 
 ### Sleeping sessions
 
-A session Portal has saved that isn't running is asleep. After a reboot, or a logout or crash that ended your sessions, that is all of them, but for those whose [resume hook is eager](resume.md#lazy-or-eager). One you [snooze](#snoozing-a-session) is asleep too. A sleeping session stays, however long it sleeps and however often you reboot, until you open it or kill it. Nothing of it runs, so it isn't in `zmx list`.
+A session Portal has saved that isn't running is asleep. After a reboot, or a logout or crash that ended your sessions, that is all of them, but for those whose [resume hook is eager](resume.md#lazy-or-eager), which come back by themselves. One you [snooze](#snoozing-a-session) is asleep too. A sleeping session stays, however long it sleeps and however often you reboot, until you open it or kill it. Nothing of it runs, so it isn't in `zmx list`.
 
 It is in the picker, dimmed and marked `asleep`, and in `xctl list` after the running ones. `x <name>`, `-s <name>`, a glob, a [search](#searching-your-sessions) and the picker open it as they open any session. It is made again under its own name, in its last working directory, its scrollback is put back, and its [resume hook](resume.md) runs once your terminal is attached.
 
@@ -96,13 +96,15 @@ The picker's [multi-select](picker.md#multi-select-and-new-windows) opens severa
 
 ## Snoozing a session
 
-Snooze a session to end it now and come back to it later. `z` in the picker snoozes the highlighted session, and `Alt+Z` the one you're in, landing you in the picker. It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions) until you open it: under its own name and label, in the directory it was working in, with its scrollback and its [resume hook](resume.md).
+Snooze a session to end it now and come back to it later. `z` in the picker snoozes the highlighted session, and `Alt+Z` the one you're in, landing you in the picker. It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions) until you open it: under its own name and label, in the directory it was working in, with its scrollback and its [resume hook](resume.md). Nothing else wakes it, a restart included, even when its resume hook is [eager](resume.md#lazy-or-eager).
 
 - In the picker the highlight moves to the next session, and a line says it is done: `Snoozed api-x7Kd9a. Open it to bring it back.`
 - What runs in the session ends as it does when a terminal window is closed, by a hangup. Only its scrollback and its resume hook bring anything of it back.
 - A session open in another terminal is snoozed all the same, and the Portal attached there exits to the shell, as when any session ends.
 - One that can't be snoozed runs on, and a line says why: it isn't answering, another terminal is opening it at that moment, or it is so new that Portal hasn't saved it yet.
-- One that was told to end and hasn't may still go to sleep, and the picker says that instead.
+- One that was told to end and hasn't may still go to sleep, and the line says that instead.
+- Leave the picker straight after `z`, and Portal sees the snooze through before it goes on. One that failed by then is said as Portal exits, or in the picker when you're next back in it.
+- Opening a session as it is being snoozed waits for it to end, then brings it back.
 
 To end a session for good, kill it.
 

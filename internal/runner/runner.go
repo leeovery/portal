@@ -27,10 +27,10 @@ var logger = log.For("attach")
 // the attach command itself.
 var ErrNoTerminal = errors.New("the attach needs a terminal")
 
-// ErrUnconfirmed is why Run refuses the kill key's ask and the snooze key's,
-// a request for the picker and a request to confirm its session, once the child's output has
-// shown a switch and Confirm, asked then, doesn't confirm the terminal still
-// shows its session.
+// ErrUnconfirmed is why Run refuses the kill key's ask and the snooze key's, a
+// request for the picker and a request to confirm its session, once the child's
+// output has shown a switch and Confirm, asked then, doesn't confirm the
+// terminal still shows its session.
 var ErrUnconfirmed = errors.New("the terminal may show another session, switched outside Portal")
 
 // ErrPastDeadline refuses a request its asker has given up on.
@@ -83,9 +83,8 @@ type Config struct {
 	// zmx inside the session, one reached over ssh say, may have switched its
 	// own client, writing the same bytes. Unsure, Run asks Confirm each time
 	// the kill or the snooze key is pressed or a request for the picker, to
-	// confirm or to take comes, and asks for the kill or the snooze or takes
-	// the request only once Confirm confirms.
-	// Nil confirms nothing.
+	// confirm or to take comes, and asks for the kill or the snooze, or takes
+	// the request, only once Confirm confirms. Nil confirms nothing.
 	Confirm func(ctx context.Context) error
 }
 
@@ -124,8 +123,8 @@ type Outcome struct {
 	// otherwise.
 	ExitCode int
 	// Err is why the action failed, such as the kill or the snooze key refused
-	// while Run was unsure of the session, for the picker to show. The attach ended all
-	// the same.
+	// while Run was unsure of the session, for the picker to show. The attach
+	// ended all the same.
 	Err error
 	// Taken reports that another terminal took the session, ending the
 	// attach, and By is where the session went, empty when that isn't known.
@@ -337,9 +336,8 @@ func (a *attach) exit() ending {
 // act carries out an action, whatever asked for it, detaching the child.
 // The kill and snooze keys detach as the detach key does, asking for the kill
 // or the snooze unless Run, unsure of the session, refuses it, so the picker
-// can show why. A
-// context that ends while Run confirms the session ends the attach as it
-// would anywhere else.
+// can show why. A context that ends while Run confirms the session ends the
+// attach as it would anywhere else.
 func (a *attach) act(ctx context.Context, action attachkeys.Action) ending {
 	end := ending{out: Outcome{Action: action}, reason: action.String()}
 	if onSession(action) {

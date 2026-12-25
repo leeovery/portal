@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
@@ -157,5 +158,100 @@ func TestRestore_MakesOnlyEagerSessions(t *testing.T) {
 		if got, want := w.onlyCreate(t).Command, []string{exe, "state", "hydrate", "--session", "agent"}; !slices.Equal(got, want) {
 			t.Errorf("helper = %q, want %q", got, want)
 		}
+	})
+}
+
+// snooze ends the live session name as a snooze does: marked, then ended.
+func (w *world) snooze(t *testing.T, name string) {
+	t.Helper()
+	live, held := w.fake.Held(name)
+	if !held {
+		t.Fatalf("no session %s to snooze", name)
+	}
+	if _, err := sessionindex.Update(w.dir, "tui", func(idx *sessionindex.Index) error {
+		if !idx.Snooze(name, live.Created, live.PID, w.clock) {
+			t.Errorf("no entry of %s to snooze", name)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w.fake.Remove(name)
+}
+
+// An upgrade, or a saver that died, owes a bootstrap with no restart, so one
+// comes at any time.
+func TestRestore_NothingButAnOpenUndoesASnooze(t *testing.T) {
+	assertAsleep := func(t *testing.T, w *world) {
+		t.Helper()
+		if got := w.keptNames(t); !slices.Equal(got, []string{"agent"}) || !w.entryNamed(t, "agent").Snoozed() {
+			t.Errorf("asleep = %v, entry = %+v; want agent, snoozed still", got, w.entryNamed(t, "agent"))
+		}
+		if warnings := w.warnings(); len(warnings) > 0 {
+			t.Errorf("logged %v, want no warning", warnings)
+		}
+	}
+
+	t.Run("one whose resume command is eager stays asleep, beside one a stop ended, which comes back", func(t *testing.T) {
+		w := newWorld(t)
+		snoozed, stopped := owing(thisBoot(t, "agent")), owing(thisBoot(t, "watch"))
+		snoozed.Asleep = sessionindex.Asleep{At: booted, By: sessionindex.AsleepBySnooze}
+		stopped.Asleep = sessionindex.Asleep{At: booted, By: sessionindex.AsleepByStop}
+		w.save(t, snoozed, stopped)
+		var seen [][2]int
+		w.r.SetProgress(func(n, m int) { seen = append(seen, [2]int{n, m}) })
+
+		if res, want := w.r.Restore(t.Context()), (restore.Result{Restored: 1}); res != want {
+			t.Errorf("Restore = %+v, want %+v", res, want)
+		}
+		if want := [][2]int{{1, 1}}; !slices.Equal(seen, want) {
+			t.Errorf("progress = %v, want %v: the snoozed one is none it makes", seen, want)
+		}
+		if got := w.created(); !slices.Equal(got, []string{"watch"}) {
+			t.Errorf("created %q, want watch alone", got)
+		}
+		assertAsleep(t, w)
+
+		if brought, err := w.r.BringBack(t.Context(), "agent"); brought != restore.BroughtBack || err != nil {
+			t.Errorf("BringBack = %v, %v; want an open to bring it back", brought, err)
+		}
+		if e := w.entryNamed(t, "agent"); e.Asleep != (sessionindex.Asleep{}) {
+			t.Errorf("entry = %+v, want it asleep no more", e)
+		}
+	})
+
+	t.Run("one snoozed as the bootstrap lists the sessions stays asleep", func(t *testing.T) {
+		// Owed while it runs, as one whose restore never finished is.
+		e := owing(thisBoot(t, "agent"))
+		w := newWorld(t, backend.Session{Name: e.Name, Answered: true, Created: e.CreatedAt, PID: e.PID})
+		w.save(t, e)
+		w.witness.listing = func(n int) {
+			if n == 1 {
+				w.snooze(t, "agent")
+			}
+		}
+
+		if res := w.r.Restore(t.Context()); res != (restore.Result{}) || len(w.created()) != 0 {
+			t.Errorf("Restore = %+v, created %q; want nothing made", res, w.created())
+		}
+		assertAsleep(t, w)
+	})
+
+	t.Run("one the bootstrap made, snoozed before it is done, is not made again", func(t *testing.T) {
+		w := newWorld(t)
+		w.save(t, entry(t, "agent"))
+		w.witness.listing = func(n int) {
+			if n == 2 { // the listing after the first pass
+				w.snooze(t, "agent")
+			}
+		}
+
+		if res, want := w.r.Restore(t.Context()), (restore.Result{Restored: 1}); res != want {
+			t.Errorf("Restore = %+v, want %+v", res, want)
+		}
+		if got := w.created(); !slices.Equal(got, []string{"agent"}) {
+			t.Errorf("created %q, want agent made once", got)
+		}
+		assertAsleep(t, w)
 	})
 }

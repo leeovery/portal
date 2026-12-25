@@ -66,6 +66,9 @@ func newSessionConnector(cmd *cobra.Command, b backend.Backend) attachConnector 
 func (c attachConnector) Connect(name string) error {
 	return c.connect(name, func(name string, listing runnerListing) (runner.Outcome, error) {
 		out, err := c.attach(name, listing)
+		if isStillAsleep(err) {
+			return out, err
+		}
 		if gone, ok := sessionGoneError(name, err); ok {
 			err = gone
 		}
@@ -98,10 +101,14 @@ func (c attachConnector) connect(name string, first func(string, runnerListing) 
 
 // attachOrPicker attaches a session chosen from inside Portal: a pick, or the
 // session a switch named. One that can't be attached for a fault of its own,
-// as kill words them, ends as a detach does, the picker following to show
-// why. Any other failure is returned, as a first attach's is.
+// as kill words them, or brought back, ends as a detach does, the picker
+// following to show why. Any other failure is returned, as a first attach's
+// is.
 func (c attachConnector) attachOrPicker(name string, listing runnerListing) (runner.Outcome, error) {
 	out, err := c.attach(name, listing)
+	if isStillAsleep(err) {
+		return runner.Outcome{Action: attachkeys.Detach, Err: err}, nil
+	}
 	if fault, ok := sessionFault(name, err, "nothing was opened"); ok {
 		return runner.Outcome{Action: attachkeys.Detach, Err: fault}, nil
 	}
@@ -132,13 +139,34 @@ func (c attachConnector) next(name string, out runner.Outcome, listing runnerLis
 	return reopenPickerFunc(c.cmd, c.backend, landing)
 }
 
-// attach runs one attach, once the session has been told the directory its
+// attach attaches the session named name, brought back first when it has gone
+// to sleep since it was found running: an attach that waits out a snooze of the
+// session finds it ended, and kept.
+func (c attachConnector) attach(name string, listing runnerListing) (runner.Outcome, error) {
+	out, err := c.attachRunning(name, listing)
+	if !errors.Is(err, backend.ErrNoSuchSession) {
+		return out, err
+	}
+	if kept, keptErr := resolverKept(c.cmd).IsKept(name); keptErr != nil || !kept {
+		return out, err
+	}
+	there, broughtErr := bringBackNamed(c.cmd, name)
+	switch {
+	case broughtErr != nil:
+		return runner.Outcome{}, broughtErr
+	case !there:
+		return out, err
+	}
+	return c.attachRunning(name, listing)
+}
+
+// attachRunning runs one attach, once the session has been told the directory its
 // work runs in and the take has left no other terminal on it, holding the
 // session's take lock until the attach leads it, and records the session
 // left once an attach that began ends. A session the take finds gone is not
 // attached. An exec returns only if it fails, so beside its error the outcome
 // is the zero one.
-func (c attachConnector) attach(name string, listing runnerListing) (runner.Outcome, error) {
+func (c attachConnector) attachRunning(name string, listing runnerListing) (runner.Outcome, error) {
 	ctx := c.cmd.Context()
 	command, err := c.backend.AttachCommand(ctx, name)
 	if err != nil {
@@ -215,12 +243,14 @@ func (c attachConnector) leader(ctx context.Context, session string) string {
 }
 
 // exec hands the terminal to command, replacing this process, which so runs
-// no deferred write of the cwd file: it is written first. Within one run an
-// attach's terminal and whether it switches don't change, so a session left
-// before an exec is rare; the write is a cheap guard for it.
+// no deferred write of the cwd file, nor of the snoozes that failed: both are
+// written first. Within one run an attach's terminal and whether it switches
+// don't change, so a session left before an exec is rare; the cwd file's write
+// is a cheap guard for it.
 func (c attachConnector) exec(command backend.Command) error {
 	c.acked()
 	c.left.write(c.cmd.Context())
+	untoldSnoozesOf(c.cmd).write(c.cmd.ErrOrStderr())
 	logExecHandoff(command.Argv)
 	return c.execer.Exec(command.Argv[0], command.Argv, command.Env)
 }

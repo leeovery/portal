@@ -1,12 +1,14 @@
 package saver_test
 
 import (
+	"fmt"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 )
@@ -39,6 +41,17 @@ func (w *world) marked(s backend.Session) sessionindex.Entry {
 	return e
 }
 
+// once is run for its first call alone, those run makes included.
+func once(run func(string)) func(string) {
+	ran := false
+	return func(temp string) {
+		if !ran {
+			ran = true
+			run(temp)
+		}
+	}
+}
+
 func TestASessionBeingSnoozedIsLeftToItsSnooze(t *testing.T) {
 	for name, run := range map[string]func(w *world){
 		"a poll":  func(w *world) { w.after(2 * time.Minute) },
@@ -65,21 +78,41 @@ func TestASessionBeingSnoozedIsLeftToItsSnooze(t *testing.T) {
 		})
 	}
 
-	t.Run("one flagged as its history is read has nothing written over its snooze's", func(t *testing.T) {
-		w := newWorld(t)
-		api := stageCaptured(w, "first")
-		w.fake.SetHistory("api", []byte("second"))
-		w.race.afterHistory = func(string) {
-			w.snoozing("api", 0)
-			w.write(scrollbackFile(t, api), "its snooze's own")
-		}
+	// Its snooze may be over by the time an older capture would land, its flag
+	// down and its entry marked.
+	snoozes := map[string]func(w *world, api backend.Session){
+		"a snooze under way":     func(w *world, _ backend.Session) { w.snoozing("api", 0) },
+		"a snooze come and gone": func(w *world, api backend.Session) { w.marked(api) },
+	}
+	for snooze, overtakes := range snoozes {
+		for point, stage := range map[string]func(w *world, overtake func()){
+			"as its history is read": func(w *world, overtake func()) { w.race.afterHistory = func(string) { overtake() } },
+			"as its history is written": func(w *world, overtake func()) {
+				fileutil.AsTempSyncsForTest(w.t, once(func(string) { overtake() }))
+			},
+		} {
+			for name, run := range map[string]func(w *world){
+				"a poll":  func(w *world) { w.after(2 * time.Minute) },
+				"a flush": func(w *world) { w.flush(t.Context()) },
+			} {
+				t.Run(fmt.Sprintf("%s that %s overtakes %s writes nothing over the snooze's", name, snooze, point), func(t *testing.T) {
+					w := newWorld(t)
+					api := stageCaptured(w, "first")
+					w.fake.SetHistory("api", []byte("second"))
+					stage(w, func() {
+						overtakes(w, api)
+						w.write(scrollbackFile(t, api), "its snooze's own")
+					})
 
-		w.after(2 * time.Minute)
+					run(w)
 
-		if got, _ := w.read(scrollbackFile(t, api)); got != "its snooze's own" {
-			t.Errorf("api's scrollback = %q, want its snooze's kept", got)
+					if got, _ := w.read(scrollbackFile(t, api)); got != "its snooze's own" {
+						t.Errorf("api's scrollback = %q, want its snooze's kept", got)
+					}
+				})
+			}
 		}
-	})
+	}
 }
 
 // A snooze that died, or whose kill never landed, leaves a session the saver

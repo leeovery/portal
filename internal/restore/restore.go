@@ -176,20 +176,20 @@ func owedWithNoSaver(e sessionindex.Entry, listed map[string]bool) bool {
 // resume command is eager, that no session the backend lists holds under its
 // name, nor a live one under another spelling of it, Portal's own aside, and
 // that is owed a restore or may predate this boot. One it would make but for
-// its command not being eager it leaves asleep: its entry, and all Portal
-// keeps beside it, as they are, for BringBack to make as it is opened. It
-// skips any other entry from this boot, whose session ended while a saver
-// watched and is the saver's to drop; with no boot time to judge by, every
-// entry may predate the boot. A session it couldn't make for a reason that may
-// pass it tries again, within RetryBudget, once every other has had its first
-// try, with any it made whose helper died before finishing, as a listing after
-// the first pass shows. A listing once the retries end counts restored one it
-// couldn't make that runs its helper all the same, and failed one its retries
-// made whose helper died too. A session it can't make keeps its entry for the
-// next bootstrap. It asks the backend nothing when sessions.json can't be
-// read, makes nothing when the backend can't be listed, and makes no further
-// session once ctx ends or the backend refuses one it made as speaking a
-// protocol Portal doesn't support.
+// its command not being eager, or for a snooze having put it to sleep, it leaves
+// asleep: its entry, and all Portal keeps beside it, as they are, for BringBack
+// to make as it is opened. It skips any other entry from this boot, whose
+// session ended while a saver watched and is the saver's to drop; with no boot
+// time to judge by, every entry may predate the boot. A session it couldn't
+// make for a reason that may pass it tries again, within RetryBudget, once
+// every other has had its first try, with any it made whose helper died before
+// finishing, as a listing after the first pass shows. A listing once the
+// retries end counts restored one it couldn't make that runs its helper all the
+// same, and failed one its retries made whose helper died too. A session it
+// can't make keeps its entry for the next bootstrap. It asks the backend
+// nothing when sessions.json can't be read, makes nothing when the backend
+// can't be listed, and makes no further session once ctx ends or the backend
+// refuses one it made as speaking a protocol Portal doesn't support.
 func (r *Restorer) Restore(ctx context.Context) Result {
 	start := time.Now()
 	pass := &run{Restorer: r, raised: map[string]bool{}}
@@ -391,7 +391,7 @@ func (r *run) lastListing(ctx context.Context, left []sessionindex.Entry, remade
 
 // died is those of sessions, made by this run, that live no longer holds,
 // whose restores never finished: each entry still owed, recording the
-// creation restore made. A helper that dies before its claim, on a panic or
+// creation restore made, with no snooze having ended it. A helper that dies before its claim, on a panic or
 // an exec that fails, ends its session at once. Each is warned of, detail
 // saying what follows, counted restored no more, and returned as its entry
 // now reads. With sessions.json unreadable, it warns so, unchecked saying
@@ -405,7 +405,7 @@ func (r *run) died(live map[string]backend.Session, sessions []made, unchecked, 
 	var died []sessionindex.Entry
 	for _, m := range sessions {
 		latest, ok := idx.Lookup(m.read.Name)
-		if _, listed := live[m.read.Name]; listed || !ok || !latest.Owed || !m.recordedIn(latest) {
+		if _, listed := live[m.read.Name]; listed || !ok || !latest.Owed || latest.Snoozed() || !m.recordedIn(latest) {
 			continue
 		}
 		r.res.Restored--
@@ -437,7 +437,7 @@ func (r *run) relisted(ctx context.Context, detail string) (map[string]backend.S
 // firstTry restores e, logging a failure, and reports whether it failed for a
 // reason a retry may clear.
 func (r *run) firstTry(ctx context.Context, e sessionindex.Entry) bool {
-	err := r.restoreOne(ctx, e)
+	err := r.makeAgain(ctx, e)
 	switch {
 	case err == nil:
 		return false
@@ -520,6 +520,11 @@ func (r *run) tryAgain(ctx context.Context, e sessionindex.Entry) error {
 		}
 		return err
 	}
+	return r.makeAgain(ctx, e)
+}
+
+// makeAgain makes e's session, whose name is free, while e is still due.
+func (r *run) makeAgain(ctx context.Context, e sessionindex.Entry) error {
 	why, err := r.noLongerDue(e)
 	switch {
 	case err != nil:
@@ -531,9 +536,10 @@ func (r *run) tryAgain(ctx context.Context, e sessionindex.Entry) error {
 	return r.restoreOne(ctx, e)
 }
 
-// noLongerDue says why e, read before restore's first pass, is restore's no
-// more as sessions.json holds it now, and is empty while it is still due and
-// records the creation restore read.
+// noLongerDue says why e, read before the listing that found its name free, is
+// restore's no more as sessions.json holds it now, and is empty while it is
+// still due and records the creation restore read. A snooze that ended its
+// session since shows by now, marking it first.
 func (r *run) noLongerDue(e sessionindex.Entry) (string, error) {
 	idx, err := sessionindex.Read(r.dir)
 	if err != nil {
@@ -545,6 +551,8 @@ func (r *run) noLongerDue(e sessionindex.Entry) (string, error) {
 		return "its entry is gone", nil
 	case !latest.RecordsCreationOf(e):
 		return "its entry records another creation", nil
+	case latest.Snoozed():
+		return snoozed, nil
 	}
 	return skipped(latest, nil, r.claimRule(r.dir)), nil
 }
@@ -553,8 +561,12 @@ func (r *run) cancelled(ctx context.Context, detail string) {
 	r.logger.Warn("restore cancelled", "detail", detail, "error", context.Cause(ctx))
 }
 
+// snoozed is why Restore leaves a session asleep however eager its resume
+// command: nothing but an open undoes a snooze.
+const snoozed = "a snooze put it to sleep"
+
 // awake is those of due whose sessions Restore makes: each whose resume
-// command is eager. The rest it leaves asleep.
+// command is eager, and that no snooze put to sleep. The rest it leaves asleep.
 func (r *run) awake(due []sessionindex.Entry) []sessionindex.Entry {
 	if len(due) == 0 {
 		return nil
@@ -562,11 +574,14 @@ func (r *run) awake(due []sessionindex.Entry) []sessionindex.Entry {
 	eager := r.readEager()
 	var awake []sessionindex.Entry
 	for _, e := range due {
-		if eager(e.Name) {
+		switch {
+		case e.Snoozed():
+			r.logger.Debug("session skipped", "session", e.Name, "reason", snoozed)
+		case !eager(e.Name):
+			r.logger.Debug("session skipped", "session", e.Name, "reason", "it is asleep until it is opened")
+		default:
 			awake = append(awake, e)
-			continue
 		}
-		r.logger.Debug("session skipped", "session", e.Name, "reason", "it is asleep until it is opened")
 	}
 	return awake
 }

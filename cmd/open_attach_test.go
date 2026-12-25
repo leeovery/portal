@@ -524,8 +524,11 @@ func TestAttach_KillKeyAsksInThePicker(t *testing.T) {
 		fake, rec, _ := stage(t)
 		pickers := stageRealPickers(t, fake, []pickerStep{typedCode(tea.KeyEscape)}, []pickerStep{typed('q')})
 		pickers.landed = func() {
-			if len(pickers.opened) == 1 {
-				_ = fake.Kill(context.Background(), "blog-c3d4")
+			if len(pickers.opened) > 1 {
+				return
+			}
+			if err := killSession(context.Background(), fake, "blog-c3d4", "cli"); err != nil {
+				t.Fatal(err)
 			}
 		}
 

@@ -282,6 +282,16 @@ func (w *world) transcript() string {
 	return string(data)
 }
 
+// scrollbackFiles is the files saved of the session, whichever entry names them.
+func (w *world) scrollbackFiles() []string {
+	w.t.Helper()
+	files, err := filepath.Glob(filepath.Join(state.ScrollbackDir(w.dir), work+"-*"))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return files
+}
+
 func (w *world) resumeCommand() string {
 	w.t.Helper()
 	held, err := w.hooks.Load(hooks.ViaInternal)

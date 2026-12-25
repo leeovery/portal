@@ -17,7 +17,8 @@ const LockWait = 5 * time.Second
 // call at its ceiling and each lock's wait at its bound: its read of the
 // session, its capture, its reads of where the work runs and of the resume
 // command; the mark's write, with a resume command to remove; the kill; the
-// read after one that failed; and the write that settles the mark. What Left
+// read after one that failed, or in its place the read of a session with no
+// entry to mark; and the write that settles the mark. What Left
 // takes is no part of it, reading only this machine's processes.
 func Hold() time.Duration {
 	reads := 3 * saverhost.ReadCeiling

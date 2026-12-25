@@ -22,13 +22,17 @@ import (
 var logger = log.For("sessions")
 
 var (
-	// ErrUnsaved refuses a session whose own entry the index doesn't hold: one
-	// the saver hasn't come to, or that was killed meanwhile. Ended, it would
-	// have nothing to come back from.
+	// ErrUnsaved refuses a live session whose own entry the index doesn't hold,
+	// as one the saver hasn't come to. Ended, it would have nothing to come back
+	// from.
 	ErrUnsaved = errors.New("Portal hasn't saved it yet") //nolint:staticcheck // shown to the user as it stands
 	// ErrUnconfirmed is a session told to end that was still there after: it may
 	// end yet, and is left marked to be asleep if it does.
 	ErrUnconfirmed = errors.New("it was told to end and hasn't")
+	// ErrUnmarked is a session that ended with its entry's mark taken off, and
+	// that couldn't be marked again: with nothing saying a snooze ended it, the
+	// saver takes its end for the user's close.
+	ErrUnmarked = errors.New("Portal couldn't record it as asleep") //nolint:staticcheck // shown to the user as it stands
 	// ErrKilled is a session a kill ended while it was being snoozed: it is gone
 	// for good.
 	ErrKilled = errors.New("it was killed meanwhile")
@@ -96,8 +100,8 @@ func New(cfg Config) Snoozer {
 // Snooze ends the live session name and leaves it asleep. One already snoozed
 // is no failure, and Portal's own are no session found, as every listing hides
 // them. An error says why alone, for the caller to say of which session. On any
-// but ErrKilled the session is as it was, or, on ErrUnconfirmed, may yet end and
-// be asleep. Nothing is marked once ctx has ended, but a session marked by then
+// but ErrKilled and ErrUnmarked the session is as it was, or, on ErrUnconfirmed,
+// may yet end and be asleep. Nothing is marked once ctx has ended, but a session marked by then
 // is settled all the same.
 func (s Snoozer) Snooze(ctx context.Context, name string) error {
 	if backend.IsPortalOwned(name) {
@@ -187,10 +191,12 @@ func (unsaved) Landed()                  {}
 // mark records the session as asleep, before it is ended, with its last
 // scrollback and the directory its work runs in, and removes a resume command
 // whose program has gone. The flag's life begins afresh with the mark, so the
-// kill has all of it to land in.
+// kill has all of it to land in. With no entry to mark, the capture's files go
+// as a poll's do.
 func (s *snooze) mark(ctx context.Context, last Capture) error {
 	dir := s.workDir(ctx)
 	left := s.leftBehind(ctx)
+	marked := false
 	_, err := s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
@@ -198,23 +204,38 @@ func (s *snooze) mark(ctx context.Context, last Capture) error {
 		if err := state.Snoozing.Set(s.StateDir, s.live.Name); err != nil {
 			return err
 		}
-		if !s.markIn(idx) {
-			return ErrUnsaved
-		}
+		marked = s.markIn(idx)
 		last.Name(idx)
-		if dir != "" {
+		if marked && dir != "" {
 			idx.RecordCwd(s.live.Name, dir)
 		}
 		return nil
 	}, func(sessionindex.Outcome) error {
 		last.Landed()
-		if len(left) > 0 {
+		if marked && len(left) > 0 {
 			// The store logs one it couldn't remove; the snooze goes on.
 			_, _ = s.Hooks.DiscardEach(hooks.EventOnResume, left, s.hookVia())
 		}
 		return nil
 	})
-	return err
+	if err != nil || marked {
+		return err
+	}
+	return s.unheld(ctx)
+}
+
+// unheld is why the index holds no entry of the session to mark, by the session
+// asked again: a kill ends it before it removes its entry, so one still live was
+// never saved. One that can't be asked is neither.
+func (s *snooze) unheld(ctx context.Context) error {
+	now, err := s.Backend.Session(ctx, s.live.Name)
+	switch {
+	case errors.Is(err, backend.ErrNoSuchSession), err == nil && !s.isLive(now):
+		return ErrKilled
+	case err != nil:
+		return err
+	}
+	return ErrUnsaved
 }
 
 func (s *snooze) markIn(idx *sessionindex.Index) bool {
@@ -320,11 +341,13 @@ func (s *snooze) ended() error {
 	case e.Snoozed() || !e.SameCreation(s.live.Created, s.live.PID):
 		return nil
 	}
-	_, err = s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
+	if _, err = s.Index.UpdateThen(s.Via, func(idx *sessionindex.Index) error {
 		s.markIn(idx)
 		return nil
-	}, nil)
-	return err
+	}, nil); err != nil {
+		return fmt.Errorf("%w: %w", ErrUnmarked, err)
+	}
+	return nil
 }
 
 func (s *snooze) warn(detail string, err error) {

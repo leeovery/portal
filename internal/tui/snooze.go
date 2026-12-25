@@ -2,6 +2,8 @@ package tui
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/theme"
@@ -99,6 +101,10 @@ func (m Model) landSnoozed(msg snoozedMsg) (tea.Model, tea.Cmd) {
 	delete(m.snoozing, msg.name)
 	return m.applySessionsMsg(msg.listing)
 }
+
+// Snoozing is each session whose snooze hasn't been seen to end: with the picker
+// closed, those whose outcome it never said.
+func (m Model) Snoozing() []string { return slices.Sorted(maps.Keys(m.snoozing)) }
 
 // moveCursorPast moves the cursor to the first row below its own that is
 // another session's than name, which By Tag can list on several; with none

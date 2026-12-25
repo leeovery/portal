@@ -14,6 +14,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/commitlock"
+	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/saver"
@@ -117,6 +118,30 @@ func TestSnooze_WhileAPollCapturesTheSessionKeepsItsOwnCapture(t *testing.T) {
 
 	w.pollBy(polling)
 
+	w.pollFor(10 * time.Minute)
+	w.assertAsleep(last)
+}
+
+// A write of a long scrollback on a busy machine takes long enough for a whole
+// snooze.
+func TestSnooze_WhileAPollWritesAnOlderCaptureKeepsItsOwn(t *testing.T) {
+	w := newWorld(t)
+	w.fake.SetHistory(work, []byte("$ make bu"))
+	overtaken := false
+	fileutil.AsTempSyncsForTest(t, func(temp string) {
+		if overtaken || filepath.Dir(temp) != state.ScrollbackDir(w.dir) {
+			return
+		}
+		overtaken = true
+		w.fake.SetHistory(work, []byte(last))
+		w.mustSnooze()
+	})
+
+	w.pollFor(time.Minute)
+
+	if !overtaken {
+		t.Fatal("no poll wrote a capture")
+	}
 	w.pollFor(10 * time.Minute)
 	w.assertAsleep(last)
 }
@@ -300,6 +325,22 @@ func TestSnooze_HeldUpPastItsFlagIsMarkedAgain(t *testing.T) {
 	w.assertAsleep(last)
 }
 
+func TestSnooze_EndedButNotMarkedAgainSaysSo(t *testing.T) {
+	w := newWorld(t)
+	w.at(asKilling, func() {
+		w.lapse()
+		w.poll()
+	})
+	w.at(onceKilled, func() {
+		commitlock.SetTimeoutForTest(t, 20*time.Millisecond)
+		commitlock.HoldForTest(t, w.dir)
+	})
+
+	if err := w.snooze(); !errors.Is(err, snooze.ErrUnmarked) || !errors.Is(err, commitlock.ErrHeld) {
+		t.Errorf("Snooze = %v, want ErrUnmarked, carrying why: the session has ended", err)
+	}
+}
+
 func TestSnooze_TwoAtOnceLeaveItAsleep(t *testing.T) {
 	w := newWorld(t)
 	w.cfg.Lock = func(ctx context.Context, session string) (func(), error) {
@@ -355,11 +396,14 @@ func TestSnooze_RacingAKillNeverBringsTheSessionBack(t *testing.T) {
 				}
 
 				err := w.snooze()
-				if forgotten && err == nil && forgets < onceKilled {
-					t.Error("Snooze = nil, want it to say the session was killed")
+				if forgotten && forgets < onceKilled && !errors.Is(err, snooze.ErrKilled) {
+					t.Errorf("Snooze = %v, want it to say the session was killed", err)
 				}
 				if !forgotten {
 					forget(w)
+				}
+				if left := w.scrollbackFiles(); len(left) != 0 {
+					t.Errorf("a killed session left %v, want its scrollback gone with it", left)
 				}
 
 				w.pollFor(10 * time.Minute)
@@ -418,6 +462,13 @@ func TestSnooze_Refusals(t *testing.T) {
 				w.fake.Add(w.live)
 			},
 			want: snooze.ErrUnsaved,
+		},
+		"a session with no entry that then doesn't answer": {
+			stage: func(w *world) {
+				w.update(func(idx *sessionindex.Index) { idx.Remove(work) })
+				w.at(onceSaved, func() { w.fake.StopAnswering(work) })
+			},
+			want: backend.ErrTimeout,
 		},
 		"a session whose flag can't be raised": {
 			stage: func(w *world) {

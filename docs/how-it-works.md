@@ -56,7 +56,7 @@ Whenever you run a command that needs your sessions, Portal checks that its save
 
 - An opened session comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed. A full-screen program's saved last screen isn't put back in the session. If the last working directory has gone, the session starts in the one it was made in, or failing that your home directory.
 - One with a [resume hook](resume.md) then runs its command, once your terminal is attached. Any other opens at a login shell.
-- A session whose hook's mode resolves `eager` is brought back in that same first step, without being opened; see [Lazy or eager](resume.md#lazy-or-eager).
+- A session whose hook's mode resolves `eager` is brought back in that same first step, without being opened, unless you [snoozed](sessions.md#snoozing-a-session) it; see [Lazy or eager](resume.md#lazy-or-eager).
 - While that step runs, the picker shows its loading page.
 
 ## What comes back, and what doesn't

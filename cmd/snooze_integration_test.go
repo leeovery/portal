@@ -174,6 +174,79 @@ func TestSnoozeKeyAgainstZmx(t *testing.T) {
 	w.assertRunning(t, name)
 }
 
+// An upgrade owes a bootstrap with no restart. One brings back the sessions a
+// stop ended whose resume command is eager, and never one the user snoozed.
+func TestSnoozeOutlastsABootstrapAgainstZmx(t *testing.T) {
+	w, name, workDir, mark := workingWorld(t)
+	w.hook(t, name, "touch "+mark, "eager")
+	if err := w.snoozer(t, w.dir.Backend, func() {}).Snooze(t.Context(), name); err != nil {
+		t.Fatalf("Snooze: %v", err)
+	}
+
+	for owed, owe := range map[string]func(){
+		"by an upgrade":    func() { w.oweBootstrap(t) },
+		"by a saver ended": func() { w.endSaver(t) },
+	} {
+		before := w.bootstraps()
+		owe()
+		if got := w.portal(t, "list", "--long"); !strings.HasSuffix(got, "    asleep\n") || w.bootstraps() != before+1 {
+			t.Errorf("after a bootstrap owed %s, portal list --long = %q, want it asleep still", owed, got)
+		}
+		w.assertRunning(t)
+		w.assertAsleep(t, name, workDir)
+	}
+
+	w.assertOpensAsItWas(t, name, workDir)
+	w.awaitFile(t, mark, name+"'s resume command")
+}
+
+// An open of a session being snoozed waits for it to end, and brings it back.
+func TestOpenOfASessionBeingSnoozedAgainstZmx(t *testing.T) {
+	w, name, _, mark := workingWorld(t)
+	var opener *portalTerm
+	opening := cutShort{Backend: w.dir.Backend, afterKill: func() {}, beforeKill: func() {
+		opener = w.terminal(t, "open", name)
+		if !harnesstest.PollUntil(t, bootSettle, 20*time.Millisecond, func() bool {
+			return strings.Contains(w.log(), "resolve: resolved target="+name+" ")
+		}) {
+			t.Error("the open never resolved its session")
+		}
+		// Past its other reads, to its wait for the lock.
+		time.Sleep(500 * time.Millisecond)
+	}}
+
+	if err := w.snoozer(t, opening, func() {}).Snooze(t.Context(), name); err != nil {
+		t.Fatalf("Snooze: %v", err)
+	}
+
+	w.awaitFile(t, mark, name+"'s resume command")
+	opener.awaitAfter(t, 0, keptLine)
+	w.assertRunning(t, name)
+	if shown := opener.shownSince(0); strings.Contains(shown, "No session found") {
+		t.Errorf("the open shows %q, want the session", shown)
+	}
+	if e, held := w.entry(name); !held || e.Snoozed() || e.Label != "night shift" {
+		t.Errorf("entry for %s = %+v, %v; want it awake, its label kept", name, e, held)
+	}
+}
+
+// z then q leaves no picker to say the snooze failed, so Portal says it to the
+// shell.
+func TestSnoozeThatFailsAsThePickerClosesAgainstZmx(t *testing.T) {
+	w, name, _, _ := workingWorld(t)
+	p := w.terminal(t, "open")
+	p.awaitAfter(t, 0, "night shift")
+	zmxtest.StopDaemon(t, w.dir.Backend, name)
+
+	at := p.mark()
+	p.typeIn(t, "zq")
+
+	p.awaitAfter(t, at, "Couldn't snooze night shift: it isn't answering. It's still running.")
+	if code := p.exitCode(t); code != 0 {
+		t.Errorf("portal exited %d, want 0", code)
+	}
+}
+
 // shellSingleQuoted is s as one word of a shell's line.
 func shellSingleQuoted(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 

@@ -6,7 +6,6 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/sessionindex"
-	"github.com/leeovery/portal/internal/state"
 )
 
 // Last is what a session last showed, taken as its snooze is about to end it:
@@ -27,13 +26,12 @@ type Last struct {
 // is logged as a poll's is.
 func CaptureLast(ctx context.Context, b historian, dir string, live backend.Session) *Last {
 	l := &Last{session: live, scrollback: &scrollback{
-		backend: b, dir: dir, now: time.Now, creations: map[string]creation{},
-		withheld: func(session string) bool { return state.Hydrating.Raised(dir, session) },
+		backend: b, dir: dir, now: time.Now, creations: map[string]creation{}, forSnooze: true,
 	}}
 	if idx, err := sessionindex.Read(dir); err == nil {
 		l.began = bySession(idx.Entries())
 	}
-	if t, ok := l.scrollback.take(ctx, live, time.Now(), func(creation) bool { return true }); ok && t.landed {
+	if t, ok := l.scrollback.take(ctx, live, l.began[live.Name], time.Now(), func(creation) bool { return true }); ok && t.landed {
 		l.captures = []capture{t.capture}
 	}
 	return l

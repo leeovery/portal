@@ -148,14 +148,16 @@ func TestSnooze_Z(t *testing.T) {
 		m.moveSessionCursor("bravo-d4e5f6")
 
 		m, cmd := pressKeys(m, keyZ)
-		if cmd != nil || len(snoozer.asked) != 1 {
-			t.Errorf("asked for %q, want it once", snoozer.asked)
+		if cmd != nil || len(snoozer.asked) != 1 || !slices.Equal(m.Snoozing(), []string{"bravo-d4e5f6"}) {
+			t.Errorf("asked for %q, snoozing %q; want it once", snoozer.asked, m.Snoozing())
 		}
 		if m, cmd = pressKeys(m, keyEnter); cmd != nil || m.Selected() != "" {
 			t.Errorf("opened %q, want it left to end", m.Selected())
 		}
 
-		m, _ = land(t, m, first)
+		if m, _ = land(t, m, first); len(m.Snoozing()) != 0 {
+			t.Errorf("snoozing %q once it is done, want none", m.Snoozing())
+		}
 		if m, cmd = pressKeys(m, keyEnter); cmd == nil {
 			t.Error("Enter did nothing once it was asleep, want it brought back")
 		}

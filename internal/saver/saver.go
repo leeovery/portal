@@ -96,7 +96,7 @@ func New(cfg Config) *Saver {
 		hooks:      cfg.Hooks,
 		now:        now,
 		drops:      newDrops(),
-		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, withheld: withheld(cfg.StateDir), creations: map[string]creation{}},
+		scrollback: &scrollback{backend: cfg.Backend, dir: cfg.StateDir, now: now, creations: map[string]creation{}},
 	}
 }
 
@@ -119,7 +119,7 @@ func (s *Saver) Poll(ctx context.Context) (Result, error) {
 	}
 	s.drops.seen(l)
 	began := s.entries()
-	captures := s.scrollback.capture(ctx, l)
+	captures := s.scrollback.capture(ctx, l, began)
 	if ctx.Err() != nil && !slices.ContainsFunc(captures, func(c capture) bool { return c.file != "" }) {
 		return Result{}, context.Cause(ctx)
 	}
@@ -128,7 +128,8 @@ func (s *Saver) Poll(ctx context.Context) (Result, error) {
 
 // entries is the index's entries by session, as a poll's captures begin: none
 // when it can't be read, which fails the poll's commit. Nothing is decided by
-// it but whether an entry gone by the commit was there to go.
+// it but which sessions a snooze withholds from the captures, and whether an
+// entry gone by the commit was there to go.
 func (s *Saver) entries() map[string]sessionindex.Entry {
 	idx, err := sessionindex.Read(s.dir)
 	if err != nil {

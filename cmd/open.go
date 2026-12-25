@@ -141,6 +141,7 @@ in host-terminal windows.`,
 		path, _ := cmd.Flags().GetString(cwdFileFlag)
 		left := withLeftDir(cmd, path)
 		defer left.write(cmd.Context())
+		defer withUntoldSnoozes(cmd).write(cmd.ErrOrStderr())
 		return dispatchOpen(cmd, args)
 	},
 }
@@ -611,16 +612,18 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	deps.CurrentSession = b.Current()
 	deps.Transcripts = pickerTranscripts()
 
-	m := buildTUIModel(deps, launch.landing, launch.command)
+	untold := untoldSnoozesOf(cmd)
+	landing := launch.landing
+	landing.flash = untold.flashAfter(landing.flash)
+	m := buildTUIModel(deps, landing, launch.command)
 	finalModel, err := runProgramFunc(m)
+	model, ok := finalModel.(tui.Model)
 	// Before the pick is connected, whose attach may exec over this process, and
 	// before Portal exits: either would cut a snooze under way short.
-	snoozer.wait()
+	untold.add(snoozer.finish(model.Snoozing(), cmd.ErrOrStderr()))
 	if err != nil {
 		return err
 	}
-
-	model, ok := finalModel.(tui.Model)
 	if !ok {
 		return fmt.Errorf("unexpected model type: %T", finalModel)
 	}
