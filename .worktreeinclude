@@ -1,0 +1,3 @@
+# Ignored files a new Claude Code worktree is given a copy of.
+# The integration tests need the pinned zmx build.
+.cache/zmx/
