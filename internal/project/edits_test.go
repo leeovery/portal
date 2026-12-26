@@ -75,6 +75,15 @@ func TestAChangeShownIsWhatIsStored(t *testing.T) {
 				return err
 			},
 		},
+		"a folder linked in place of another": {
+			func(c project.Catalog) project.Catalog {
+				return c.FolderReplaced("/code/harbour", "/code/web/", "", "harbour", key)
+			},
+			func(s *project.Store) error {
+				_, err := s.ReplaceFolder("/code/harbour", "/code/web/", "", "harbour", "cli")
+				return err
+			},
+		},
 		"every group shown": {
 			func(c project.Catalog) project.Catalog { return c.EveryGroupShown() },
 			func(s *project.Store) error { return s.ShowEveryGroup("cli") },
@@ -111,7 +120,11 @@ func TestAChangeShownIsWhatIsStored(t *testing.T) {
 			"one deleted that isn't there":       {was.GroupDeleted("quay"), func() error { _, err := store.DeleteGroup("quay", "cli"); return err }},
 			"a folder linked to none there is":   {was.FolderMoved("/code/web", "", "quay", key), func() error { _, err := store.MoveFolder("/code/web", "", "quay", "cli"); return err }},
 			"one linked elsewhere than was said": {was.FolderMoved("/code/harbour", "", "lumen", key), func() error { _, err := store.MoveFolder("/code/harbour", "", "lumen", "cli"); return err }},
-			"one unlinked from another's":        {was.FolderMoved("/code/harbour", "lumen", "", key), func() error { _, err := store.MoveFolder("/code/harbour", "lumen", "", "cli"); return err }},
+			"one replaced that is another's now": {was.FolderReplaced("/code/harbour", "/code/web", "", "lumen", key), func() error {
+				_, err := store.ReplaceFolder("/code/harbour", "/code/web", "", "lumen", "cli")
+				return err
+			}},
+			"one unlinked from another's": {was.FolderMoved("/code/harbour", "lumen", "", key), func() error { _, err := store.MoveFolder("/code/harbour", "lumen", "", "cli"); return err }},
 		} {
 			if err := tt.store(); err == nil {
 				t.Errorf("%s: the store took it", name)

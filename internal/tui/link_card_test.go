@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -160,7 +161,7 @@ func TestAFolderIsChangedForAnother(t *testing.T) {
 	}
 
 	m = does(t, open(t), tea.KeyPressMsg{Code: tea.KeyBackspace}, press('c'), keyEnter)
-	if want := []string{"move " + codeDir + "c from [] to [harbour]", "move " + codeDir + "b from [harbour] to []"}; !slices.Equal(s.store.changes(), want) {
+	if want := []string{"put " + codeDir + "c from [] in place of " + codeDir + "b in harbour"}; !slices.Equal(s.store.changes(), want) {
 		t.Errorf("stored %q, want %q", s.store.changes(), want)
 	}
 	if view := drawn(m); !strings.Contains(view, "~/code/c") || strings.Contains(view, "~/code/b") {
@@ -173,7 +174,7 @@ func TestNoFolderIsLinkedToAGroupGoneMeanwhile(t *testing.T) {
 	m := does(t, s.linking(t), letters("~/code/tessera")...)
 	s.store.catalog = s.store.catalog.GroupRenamed("harbour", "quay")
 	m = does(t, s.read(t, m), keyEnter)
-	if m.modal != modalEditGroup || len(s.store.changes()) != 0 || !strings.Contains(says(m), "There is no group called harbour now") {
+	if m.modal != modalEditGroup || len(s.store.changes()) != 0 || !strings.Contains(says(m), "harbour has gone") {
 		t.Errorf("modal %v, stored %q:\n%s", m.modal, s.store.changes(), drawn(m))
 	}
 }
@@ -273,5 +274,111 @@ func TestAFolderChangedForItselfByAnotherSpellingStaysLinked(t *testing.T) {
 	}
 	if got, want := groupsIn(t, store), []project.Group{{Name: "Harbour", Folders: []string{home + "/quay"}}}; !reflect.DeepEqual(got, want) {
 		t.Errorf("the groups are %+v, want %+v\n%s", got, want, drawn(m))
+	}
+}
+
+// replacingFolder is contested with harbour linked to ~/harbour and ~/quay, the
+// card open to link another in place of ~/quay, its path typed.
+func replacingFolder(t *testing.T, with string) *contested {
+	c := contest(t)
+	close(c.store.held)
+	c.folders.(*fakeFolders).there = append(c.folders.(*fakeFolders).there, c.home+"/late")
+	c.elsewhere(func(s *project.Store) error { _, err := s.LinkFolder("harbour", c.home+"/quay", "cli"); return err })
+	c.reads()
+	c.press(keyG, keyDown, press('e'), keyTab, keyLeft, keyEnter)
+	c.press(clearBox...)
+	c.press(letters(with)...)
+	return c
+}
+
+func TestAFolderIsPutInPlaceOfAnotherWholeOrNotAtAll(t *testing.T) {
+	t.Run("one linked there already elsewhere", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := replacingFolder(t, "~/pier")
+			c.elsewhere(func(s *project.Store) error { _, err := s.LinkFolder("harbour", c.home+"/pier", "cli"); return err })
+			c.press(keyEnter)
+			c.want(project.Group{Name: "harbour", Folders: []string{"~/harbour", "~/pier"}})
+		})
+	})
+	t.Run("in place of one moved elsewhere", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := replacingFolder(t, "~/pier")
+			c.elsewhere(func(s *project.Store) error { _, err := s.LinkFolder("acme", c.home+"/quay", "cli"); return err })
+			c.press(keyEnter)
+			c.want(harbourGroup, project.Group{Name: "acme", Folders: []string{"~/quay"}})
+			c.says("couldn't put ~/pier in place of ~/quay: ")
+			c.says("/quay is linked to acme now")
+		})
+	})
+	// The two are one folder, which only the disk can tell, once it wakes.
+	t.Run("the disk waking as it is stored", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := replacingFolder(t, "~/late")
+			c.groupEditor = &wakingStore{heldStore: c.store, link: c.home + "/late", to: c.home + "/quay"}
+			c.press(keyEnter)
+			if got := c.groups()["harbour"].Folders; len(got) != 2 {
+				c.Errorf("harbour is linked to %q, want ~/harbour and the other, by either name", got)
+			}
+		})
+	})
+}
+
+// wakingStore is a store on a disk that has the symlink link to to only once
+// something has been written.
+type wakingStore struct {
+	*heldStore
+	link, to string
+}
+
+func (s *wakingStore) MoveFolder(folder, from, to, via string) (bool, error) {
+	changed, err := s.heldStore.MoveFolder(folder, from, to, via)
+	_ = os.Symlink(s.to, s.link)
+	return changed, err
+}
+
+func (s *wakingStore) ReplaceFolder(was, folder, from, group, via string) (bool, error) {
+	changed, err := s.heldStore.ReplaceFolder(was, folder, from, group, via)
+	_ = os.Symlink(s.to, s.link)
+	return changed, err
+}
+
+// What is in the box as the card opens is the folder there is, whatever its path
+// would come to typed.
+func TestAFolderLeftAsItIsIsNotChanged(t *testing.T) {
+	for name, tt := range map[string]struct {
+		folder string
+		there  []string
+	}{
+		"one whose name ends in a space": {codeDir + "quay ", []string{codeDir + "quay ", codeDir + "quay"}},
+		"one that isn't there":           {"/Volumes/away/quay", nil},
+		"one with a newline in it":       {codeDir + "qu\nay", []string{codeDir + "qu ay"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := harbourWith()
+			s.store.catalog.Groups[0].Folders = []string{tt.folder}
+			s.folders.there = append(s.folders.there, tt.there...)
+			m := does(t, s.openHarbour(t), keyTab, keyLeft, keyEnter, keyEnter)
+			if m.modal != modalEditGroup || len(s.store.changes()) != 0 {
+				t.Errorf("modal %v, stored %q; want harbour's card, and nothing", m.modal, s.store.changes())
+			}
+		})
+	}
+	for name, choose := range map[string]func(*testing.T, Model) Model{
+		"moved to": func(t *testing.T, m Model) Model { return does(t, m, keyDown, keyEnter) },
+		"tapped": func(t *testing.T, m Model) Model {
+			m, cmd := tapAt(t, m, screenRowOf(t, m, "quay-2"))
+			return settledAll(t, m, cmd)
+		},
+	} {
+		t.Run("but one "+name+" is linked in its place", func(t *testing.T) {
+			s := harbourWith("quay")
+			s.folders.there = append(s.folders.there, codeDir+"quay", codeDir+"quay-2")
+			m := does(t, s.openHarbour(t), keyTab, keyLeft, keyEnter)
+			s.later()
+			m = choose(t, m)
+			if want := []string{"put " + codeDir + "quay-2 from [] in place of " + codeDir + "quay in harbour"}; m.modal != modalEditGroup || !slices.Equal(s.store.changes(), want) {
+				t.Errorf("modal %v, stored %q; want %q", m.modal, s.store.changes(), want)
+			}
+		})
 	}
 }

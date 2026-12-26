@@ -553,6 +553,12 @@ func (s *memoryProjects) DeleteGroup(group, _ string) (project.GroupChange, erro
 	return project.GroupChange{}, s.change("delete "+group, func(c project.Catalog) project.Catalog { return c.GroupDeleted(group) })
 }
 
+func (s *memoryProjects) ReplaceFolder(was, folder, from, group, _ string) (bool, error) {
+	return true, s.change("put "+folder+" from ["+from+"] in place of "+was+" in "+group, func(c project.Catalog) project.Catalog {
+		return c.FolderReplaced(was, folder, from, group, project.SpelledDirKey)
+	})
+}
+
 func (s *memoryProjects) MoveFolder(folder, from, to, _ string) (bool, error) {
 	moved := false
 	err := s.change("move "+folder+" from ["+from+"] to ["+to+"]", func(c project.Catalog) project.Catalog {

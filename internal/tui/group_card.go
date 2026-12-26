@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
@@ -11,12 +10,11 @@ import (
 // groupEdit is one group's card: its name and the folders linked to it, each
 // change kept as it is made.
 type groupEdit struct {
-	// name is the group's, empty for one being named, which is made as it is. was is
-	// what it was called before each rename here that may yet fail, the last first.
+	// name is the group's, empty for one being named, which is made as it is.
 	name string
-	was  []string
-	// gone is that no group is called name any more.
-	gone  bool
+	// gone is why the card changes nothing, its group being no more. Another may come
+	// to have its name, and the card is none of that one's.
+	gone  string
 	focus groupField
 	// folders are those linked, as they are stored.
 	folders chipRow
@@ -47,37 +45,35 @@ func (m Model) nameNewGroup() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) groupCalled(name string) (project.Group, bool) {
-	i := slices.IndexFunc(m.catalog.Groups, func(g project.Group) bool { return foldKey(g.Name) == foldKey(name) })
-	if i < 0 {
-		return project.Group{}, false
-	}
-	return m.catalog.Groups[i], true
-}
-
-// refreshGroupCard has the card, and the row of the group under it, follow the
-// groups. A new name that couldn't be stored goes back to the last. A group renamed
-// elsewhere can't be told from one deleted, so either way the card stays as it was,
-// and changes nothing.
+// refreshGroupCard has the card follow its group. One renamed elsewhere can't be
+// told from one deleted, so either way the card stays as it was, and changes
+// nothing.
 func (m *Model) refreshGroupCard() {
 	card := &m.group
-	if card.name == "" {
+	if card.name == "" || card.gone != "" {
 		return
 	}
-	names := append([]string{card.name}, card.was...)
-	for i, name := range names {
-		if g, there := m.groupCalled(name); there {
-			card.gone, card.name, card.was = false, g.Name, names[i+1:]
-			if len(m.saves) == 0 {
-				card.was = nil
-			}
-			card.folders.follow(g.Folders)
-			m.groups.list.at = groupKey(g.Name)
-			return
-		}
+	if g, there := groupIn(m.catalog, card.name); there {
+		card.name = g.Name
+		card.folders.follow(g.Folders)
+		return
 	}
-	card.gone, card.typing.on = true, false
+	card.lose(groupGoneNote)
 }
+
+// renameCardsGroup has the card be of its group by the name it has now, or of none.
+func (m *Model) renameCardsGroup(n naming) {
+	switch card := &m.group; {
+	case card.gone != "", !project.SameGroup(card.name, n.was):
+	case n.now == "":
+		card.lose(groupUnmadeNote)
+	default:
+		card.name = n.now
+	}
+}
+
+// lose has the card change nothing from here, for the reason why gives.
+func (g *groupEdit) lose(why string) { g.gone, g.typing.on = fmt.Sprintf(why, g.name), false }
 
 func (m Model) updateGroupCard(msg tea.Msg) (tea.Model, tea.Cmd) {
 	pressed, isKey := msg.(tea.KeyPressMsg)
@@ -100,7 +96,7 @@ func (m Model) moveInGroupCard(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case keyIsCode(pressed, tea.KeyEscape):
 		cmd := m.closeCard()
 		return m, cmd
-	case m.group.gone:
+	case m.group.gone != "":
 	case keyIsCode(pressed, tea.KeyTab), keyIsCode(pressed, tea.KeyDown):
 		m.focusGroupField((m.group.focus + 1) % groupFields)
 	case pressed.Code == tea.KeyTab && pressed.Mod == tea.ModShift, keyIsCode(pressed, tea.KeyUp):
@@ -172,6 +168,7 @@ func (m Model) nameGroupTyped() (tea.Model, tea.Cmd) {
 func (m *Model) makeGroup(name string) tea.Cmd {
 	editor := m.groupEditor
 	m.group = groupEdit{name: name, focus: groupFieldFolders}
+	m.groups.list.at = groupKey(name)
 	return m.saveProjects(act{name, "making", "made"},
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupAdded(name) },
 		func() error {
@@ -184,7 +181,6 @@ func (m *Model) makeGroup(name string) tea.Cmd {
 
 func (m *Model) renameGroup(name string) tea.Cmd {
 	was, editor := m.group.name, m.groupEditor
-	m.group.name, m.group.was = name, append([]string{was}, m.group.was...)
 	return m.saveProjects(saving(was+"'s new name"),
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupRenamed(was, name) },
 		func() error {
@@ -192,7 +188,7 @@ func (m *Model) renameGroup(name string) tea.Cmd {
 				return fmt.Errorf("couldn't rename %s: %w", was, err)
 			}
 			return nil
-		})
+		}, was)
 }
 
 // unlinkFolder unlinks the folder the keys are for, which are then for the next.
@@ -208,7 +204,7 @@ func (m *Model) unlinkFolder() tea.Cmd {
 				return fmt.Errorf("couldn't unlink %s from %s: %w", called, group, err)
 			}
 			return nil
-		})
+		}, group)
 	m.group.folders.at = min(at, len(m.group.folders.values))
 	return cmd
 }

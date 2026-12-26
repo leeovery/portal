@@ -105,6 +105,44 @@ func (i SessionItem) lineID() lineID { return lineID{lineSession, i.Session.Name
 func (i GroupItem) lineID() lineID   { return lineID{lineGroup, foldKey(i.Group)} }
 func (i AsleepItem) lineID() lineID  { return lineID{lineAsleep, foldKey(i.Group)} }
 
+// renamed is id, a line of the group n names being that group's under its new name.
+func (id lineID) renamed(n naming) lineID {
+	if (id.kind == lineGroup || id.kind == lineAsleep) && id.key == foldKey(n.was) {
+		id.key = foldKey(n.now)
+	}
+	return id
+}
+
+// renameGroup has the cursor stay on the line it is on as its group's name changes,
+// the list still to be arranged again. From a line of a group with no name now, it
+// goes to the next that is no line of it.
+func (l *sessionList) renameGroup(n naming) {
+	ofIt := func(id lineID) bool { return id != id.renamed(n) }
+	if n.now == "" {
+		for ofIt(idOf(l.SelectedItem())) {
+			l.cursor++
+		}
+		if ofIt(l.resting) {
+			l.resting = lineID{}
+		}
+		return
+	}
+	l.items = slices.Clone(l.items)
+	for i, item := range l.items {
+		if ofIt(idOf(item)) {
+			switch line := item.(type) {
+			case GroupItem:
+				line.Group = n.now
+				l.items[i] = line
+			case AsleepItem:
+				line.Group = n.now
+				l.items[i] = line
+			}
+		}
+	}
+	l.resting = l.resting.renamed(n)
+}
+
 func idOf(item list.Item) lineID {
 	if item, ok := item.(lineIDer); ok {
 		return item.lineID()

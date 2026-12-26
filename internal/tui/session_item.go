@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"strings"
 
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
 )
 
@@ -64,4 +65,4 @@ func (p Place) String() string {
 
 // foldKey is a group's name as folds are remembered and groups are told apart:
 // no two groups' names differ only in case.
-func foldKey(group string) string { return strings.ToLower(group) }
+func foldKey(group string) string { return project.GroupKey(group) }

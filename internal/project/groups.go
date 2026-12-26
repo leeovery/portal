@@ -86,6 +86,27 @@ func (s *Store) MoveFolder(folder, from, to, via string) (bool, error) {
 	return changed && err == nil, err
 }
 
+// ReplaceFolder has group linked to folder, linked to from until then, in place of
+// was, whose link goes: both or, where either is refused, neither. It is
+// MoveFolder of each, so one linked as it is to be already stays so, and two
+// spellings of one folder are no change.
+func (s *Store) ReplaceFolder(was, folder, from, group, via string) (bool, error) {
+	key := s.keys(was, folder)
+	was, folder = key(was), key(folder)
+	changed := false
+	_, _, err := s.mutate(change{op: "link", path: folder}, via, func(c *Catalog) (*change, error) {
+		linked, unlinked, err := c.replaceFolder(was, folder, from, group, key)
+		if changed = linked || unlinked; !changed || err != nil {
+			return nil, err
+		}
+		if !linked {
+			return &change{op: "unlink", path: was, attrs: []any{"value", group}}, nil
+		}
+		return &change{op: "link", path: folder, attrs: replacing(group, from, was)}, nil
+	})
+	return changed && err == nil, err
+}
+
 // SetGroup sets the own group of the project stored at path, whatever its
 // folder's is, making the group when there is none. A folder stored under
 // several spellings is one project, so it is set on each.
@@ -219,6 +240,15 @@ func movedTo(to, was string) []any {
 	return attrs
 }
 
+// replacing is movedTo for a folder linked in place of another.
+func replacing(group, from, of string) []any {
+	detail := "in place of " + of
+	if from != "" {
+		detail += ", was " + from
+	}
+	return []any{"value", group, "detail", detail}
+}
+
 // counting is the change with how many of c's projects are in its group, each
 // folder told by key.
 func (g GroupChange) counting(c Catalog, key func(string) string) GroupChange {
@@ -239,7 +269,7 @@ func (c Catalog) FreeGroupName(raw, group string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if i := c.groupAt(name); i >= 0 && !strings.EqualFold(name, group) {
+	if i := c.groupAt(name); i >= 0 && !SameGroup(name, group) {
 		return "", fmt.Errorf("there is a group called %s already", c.Groups[i].Name)
 	}
 	return name, nil
@@ -283,11 +313,11 @@ func (c *Catalog) deleteGroup(group string) (string, error) {
 func (c *Catalog) moveFolder(folder, from, to string, key func(string) string) (bool, error) {
 	is := c.linkedTo(folder, key)
 	switch {
-	case strings.EqualFold(is, to):
+	case SameGroup(is, to):
 		return false, nil
-	case !strings.EqualFold(is, from) && is == "":
+	case !SameGroup(is, from) && is == "":
 		return false, fmt.Errorf("%s is linked to no group now", folder)
-	case !strings.EqualFold(is, from):
+	case !SameGroup(is, from):
 		return false, fmt.Errorf("%s is linked to %s now", folder, is)
 	case to == "":
 		c.unlink(folder, key)
@@ -301,6 +331,18 @@ func (c *Catalog) moveFolder(folder, from, to string, key func(string) string) (
 	return true, nil
 }
 
+// replaceFolder is ReplaceFolder's rule, reporting whether it linked folder and
+// whether it unlinked was.
+func (c *Catalog) replaceFolder(was, folder, from, group string, key func(string) string) (linked, unlinked bool, err error) {
+	if key(was) == key(folder) {
+		return false, false, nil
+	}
+	if linked, err = c.moveFolder(folder, from, group, key); err == nil {
+		unlinked, err = c.moveFolder(was, group, "", key)
+	}
+	return linked, unlinked, err
+}
+
 func (c *Catalog) existingGroup(name string) (int, error) {
 	i := c.groupAt(strings.TrimSpace(name))
 	if i < 0 {
@@ -309,12 +351,12 @@ func (c *Catalog) existingGroup(name string) (int, error) {
 	return i, nil
 }
 
-// keys tells the folders stored apart, and path from them. It reads the disk, so
+// keys tells the folders stored apart, and paths from them. It reads the disk, so
 // it is taken before a change takes the lock. A file that can't be read is the
 // change's own to meet.
-func (s *Store) keys(path string) func(string) string {
+func (s *Store) keys(paths ...string) func(string) string {
 	c, _ := s.Load()
-	return c.Keys(path)
+	return c.Keys(paths...)
 }
 
 func (c *Catalog) folders() []string {

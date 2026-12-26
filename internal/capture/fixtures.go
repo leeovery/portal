@@ -246,6 +246,7 @@ func fixtureBuilders() []func() *Fixture {
 		groupsNoneFixture,
 		groupsManyFixture,
 		groupDeleteFixture,
+		groupDeleteLongFixture,
 		groupCardFixture,
 		groupCardColourlessFixture,
 		groupCardFoldersFixture,

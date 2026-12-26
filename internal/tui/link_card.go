@@ -14,8 +14,12 @@ import (
 // the path typed, and the folders it may be.
 type folderLink struct {
 	input textinput.Model
-	// of is the folder linked now that this one is to stand in for, empty for none.
-	of      string
+	// of is the folder linked now that this one is to stand in for, empty for none,
+	// opened what the box had in it as the card opened, and moved that the user has
+	// chosen a row since anything was typed.
+	of, opened string
+	moved      bool
+
 	offered offeredFolders
 	list    cardList
 	told    toldElsewhere
@@ -50,7 +54,7 @@ func (m Model) openLinkCard(of string) (tea.Model, tea.Cmd) {
 	input := stillInput()
 	input.Focus()
 	input.SetValue(m.shortDir(of))
-	m.link, m.reads = folderLink{input: input, of: of}, m.reads.cleared()
+	m.link, m.reads = folderLink{input: input, of: of, opened: input.Value()}, m.reads.cleared()
 	m.link.list.ask()
 	m.openCard(modalLinkFolder)
 	return m, nil
@@ -68,6 +72,7 @@ func (m Model) updateLinkCard(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.link.told = toldElsewhere{}
 		if by, ok := moveOf(pressed); ok {
+			m.link.moved = true
 			m.link.list.step(m.link.offered.dirs, by, m.clock())
 			return m, nil
 		}
@@ -76,24 +81,37 @@ func (m Model) updateLinkCard(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.link.input, cmd = m.link.input.Update(msg)
 	if m.link.input.Value() != was {
+		m.link.moved = false
 		m.link.list.ask()
 	}
 	return m, cmd
 }
+
+// linkTapped links the folder tapped.
+func (m Model) linkTapped() (tea.Model, tea.Cmd) {
+	m.link.moved = true
+	return m.linkChosen()
+}
+
+// asOpened reports whether the card is for a folder linked now and the user has
+// chosen no other: it is that one that is meant, whatever its path would come to
+// typed.
+func (l folderLink) asOpened() bool { return l.of != "" && !l.moved && l.input.Value() == l.opened }
 
 // linkChosen links the folder highlighted. One linked to another group moves only
 // once the card has said so, for long enough that a second press answers it. A
 // group that has gone meanwhile is its own card's to say.
 func (m Model) linkChosen() (tea.Model, tea.Cmd) {
 	f, ok := m.chosenLink()
+	if m.group.gone != "" || m.link.asOpened() || ok && m.link.of != "" && m.keyOf(f.dir) == m.keyOf(m.link.of) {
+		cmd := m.closeCard()
+		return m, cmd
+	}
 	if !ok {
 		return m, nil
 	}
 	group, linked, now := m.group.name, m.projectIndex.LinkedGroup(f.dir), m.clock()
 	switch {
-	case m.group.gone, m.link.of != "" && m.keyOf(f.dir) == m.keyOf(m.link.of):
-		cmd := m.closeCard()
-		return m, cmd
 	case linked == group:
 		m.link.note = cardNote{text: fmt.Sprintf(linkedAlready, oneLine(m.shortDir(f.dir)), group), amiss: true}
 		return m, nil
@@ -115,28 +133,27 @@ func (t toldElsewhere) lately(dir, from string, now time.Time) bool {
 	return t.dir == dir && t.from == from && !now.Before(t.at.Add(moveSettle))
 }
 
-// linkFolder links dir, linked to from, to the card's group, and once it is, unlinks
-// the one it stands in for.
+// linkFolder links dir, linked to from, to the card's group, in place of the folder
+// it stands in for where there is one.
 func (m *Model) linkFolder(dir, from string) tea.Cmd {
-	group, of, editor, called := m.group.name, m.link.of, m.groupEditor, m.shortDir(dir)
-	return m.saveProjects(saving(group+"'s folders"),
-		func(c project.Catalog, key func(string) string) project.Catalog {
-			c = c.FolderMoved(dir, from, group, key)
-			if of != "" {
-				c = c.FolderMoved(of, group, "", key)
-			}
-			return c
-		},
-		func() error {
-			moved, err := editor.MoveFolder(dir, from, group, "tui")
-			if moved && of != "" {
-				_, err = editor.MoveFolder(of, group, "", "tui")
-			}
-			if err != nil {
-				return fmt.Errorf("couldn't link %s to %s: %w", called, group, err)
-			}
-			return nil
-		})
+	group, of, editor := m.group.name, m.link.of, m.groupEditor
+	show := func(c project.Catalog, key func(string) string) project.Catalog {
+		return c.FolderMoved(dir, from, group, key)
+	}
+	store, failed := func() (bool, error) { return editor.MoveFolder(dir, from, group, "tui") }, fmt.Sprintf("couldn't link %s to %s", m.shortDir(dir), group)
+	if of != "" {
+		show = func(c project.Catalog, key func(string) string) project.Catalog {
+			return c.FolderReplaced(of, dir, from, group, key)
+		}
+		store = func() (bool, error) { return editor.ReplaceFolder(of, dir, from, group, "tui") }
+		failed = fmt.Sprintf("couldn't put %s in place of %s", m.shortDir(dir), m.shortDir(of))
+	}
+	return m.saveProjects(saving(group+"'s folders"), show, func() error {
+		if _, err := store(); err != nil {
+			return fmt.Errorf("%s: %w", failed, err)
+		}
+		return nil
+	}, group, from)
 }
 
 // chosenLink is the folder a key acts on, as chosenStart is the new-session card's.

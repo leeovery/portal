@@ -2,12 +2,15 @@ package project_test
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/project"
@@ -296,6 +299,73 @@ func TestMoveFolder(t *testing.T) {
 				t.Errorf("record = op %q value %q, want %q of %q", op, value, tt.op, tt.value)
 			}
 		})
+	}
+}
+
+func TestReplaceFolder(t *testing.T) {
+	for name, tt := range map[string]struct {
+		was, folder, from string
+		changed           bool
+		folders           []string
+		refused           string
+		op, detail        string
+	}{
+		"links one in place of the other": {"/work/harbour", "/work/ferry", "", true, []string{"/work/dock", "/work/ferry"}, "", "link", "in place of /work/harbour"},
+		"one another group's until then":  {"/work/harbour", "/work/notes", "personal", true, []string{"/work/dock", "/work/notes"}, "", "link", "in place of /work/harbour, was personal"},
+		"one linked there already":        {"/work/harbour", "/work/dock", "", true, []string{"/work/dock"}, "", "unlink", ""},
+		"one for itself":                  {"/work/harbour", "/work/harbour/", "", false, []string{"/work/harbour", "/work/dock"}, "", "", ""},
+		"one unlinked since":              {"/work/gone", "/work/ferry", "", true, []string{"/work/harbour", "/work/dock", "/work/ferry"}, "", "link", "in place of /work/gone"},
+		"one another group's since":       {"/work/notes", "/work/ferry", "", false, []string{"/work/harbour", "/work/dock"}, "/work/notes is linked to personal now", "", ""},
+		"by one another group's since":    {"/work/harbour", "/work/notes", "", false, []string{"/work/harbour", "/work/dock"}, "/work/notes is linked to personal now", "", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, _ := stageProjects(t, clients)
+			for group, folder := range map[string]string{"Harbour": "/work/dock", "personal": "/work/notes"} {
+				if _, err := store.LinkFolder(group, folder, "cli"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sink := logtest.Install(t)
+			changed, err := store.ReplaceFolder(tt.was, tt.folder, tt.from, "Harbour", "tui")
+			if said := fmt.Sprint(err); changed != tt.changed || tt.refused == "" && err != nil || tt.refused != "" && said != tt.refused {
+				t.Errorf("ReplaceFolder = %v, %v; want %v, %q", changed, err, tt.changed, tt.refused)
+			}
+			if got := mustLoad(t, store).Groups[0].Folders; !slices.Equal(got, tt.folders) {
+				t.Errorf("Harbour's folders = %q, want %q", got, tt.folders)
+			}
+			if !tt.changed {
+				if recs := sink.Records(); len(recs) != 0 {
+					t.Errorf("a change of nothing logged %+v", recs)
+				}
+				return
+			}
+			rec := sink.Records().Only(t, "the change's record")
+			if rec.AttrString(t, "op") != tt.op || rec.AttrString(t, "value") != "Harbour" || tt.detail != "" && rec.AttrString(t, "detail") != tt.detail {
+				t.Errorf("record = %+v, want %s of Harbour, %q", rec, tt.op, tt.detail)
+			}
+		})
+	}
+}
+
+// GroupKey is SameGroup's, of every letter: a group has one key by whatever case it
+// is spelled in, and no two groups share one.
+func TestGroupKeyIsSameGroupsOwnFolding(t *testing.T) {
+	keys := map[string]rune{}
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if !utf8.ValidRune(r) {
+			continue
+		}
+		key := project.GroupKey(string(r))
+		if other, taken := keys[key]; taken && !project.SameGroup(string(other), string(r)) {
+			t.Errorf("%q and %q are two groups' and have one key, %q", other, r, key)
+		}
+		keys[key] = r
+		if folded := string(unicode.SimpleFold(r)); project.GroupKey(folded) != key {
+			t.Errorf("%q and %q are one group's, of the keys %q and %q", r, folded, key, project.GroupKey(folded))
+		}
+	}
+	if got := project.GroupKey("Harbour & Co"); got != "harbour & co" {
+		t.Errorf("the key is %q, want it in small letters, as folds are kept", got)
 	}
 }
 

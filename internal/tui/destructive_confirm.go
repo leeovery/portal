@@ -11,9 +11,10 @@ import (
 
 const (
 	destructiveTitleGlyph = "▲"
-	// Wrap target and minimum content width, so the panel size is stable
-	// regardless of target-name/path length.
+	// The most cells a row takes, however long the target's name, and what the panel
+	// takes round it.
 	destructiveBodyWidth   = 52
+	destructiveFrameWidth  = 2*panelRowInset + 2
 	destructiveKeyCancel   = "esc"
 	destructiveLabelCancel = "cancel"
 )
@@ -22,13 +23,15 @@ type destructiveConfirmSpec struct {
 	// title heads the confirmation in its own compartment, drawn as a
 	// destructive act's title; header, a rendered row, heads it there
 	// instead, for a confirmation that destroys nothing.
-	title      string
-	header     string
+	title  string
+	header string
+	// targetName is wrapped, never cut, since its end may be all that tells it from
+	// another. harmless has it in the accent, nothing of it being lost.
 	targetName string
-	// Pre-rendered rows standing in for the single name row, for a target that
-	// does not fit one. Empty leaves the name row in place.
-	targetRows    []string
-	extraBodyRows []string
+	harmless   bool
+	// under is a row under the name, cut at its start where it is too long, empty for
+	// none.
+	under string
 	// consequence follows the rows above after a blank one; empty, neither is
 	// drawn.
 	consequence string
@@ -47,24 +50,28 @@ type destructiveConfirmSpec struct {
 	hints []footerHintGroup
 }
 
-// destructiveConfirmLayout is the framed confirmation as a modal fits it: its
-// title and key hints hold still, and its body scrolls.
-func destructiveConfirmLayout(spec destructiveConfirmSpec, th theme.Theme, colourless bool) panelLayout {
-	return panelLayout{compartments: destructiveConfirmCompartments(spec, destructiveBodyWidth, th, colourless), head: 1, foot: 1}
+// placeConfirmation is the confirmation as a modal in a region width by height.
+func placeConfirmation(spec destructiveConfirmSpec, width, height int, th theme.Theme, colourless bool) string {
+	return placeModal(destructiveConfirmLayout(spec, width, th, colourless), 0, width, height, th, colourless)
 }
 
-// The confirmation's parts, so a caller that cannot afford the frame stacks the
-// same rows the frame would have held rather than assembling its own lookalike.
-// wrapWidth is the width the consequence is wrapped at: the framed path passes
-// the panel's own, a pane passes its own.
+// destructiveConfirmLayout is the framed confirmation in a region width cells wide:
+// its title and key hints hold still, and its body scrolls.
+func destructiveConfirmLayout(spec destructiveConfirmSpec, width int, th theme.Theme, colourless bool) panelLayout {
+	body := max(min(destructiveBodyWidth, width-destructiveFrameWidth), 1)
+	return panelLayout{compartments: destructiveConfirmCompartments(spec, body, th, colourless), head: 1, foot: 1}
+}
+
+// destructiveConfirmCompartments are the confirmation's parts, no row of them wider
+// than wrapWidth.
 func destructiveConfirmCompartments(spec destructiveConfirmSpec, wrapWidth int, th theme.Theme, colourless bool) [][]string {
 	header := spec.header
 	if header == "" {
 		header = destructiveHeaderRow(spec.title, th, colourless)
 	}
 	body := destructiveBodyRows(spec, wrapWidth, th, colourless)
-	footer := []string{destructiveFooterRow(spec, th, colourless)}
-	return [][]string{{header}, body, footer}
+	footer := modalFooterRows(destructiveHints(spec), wrapWidth, th, colourless)
+	return [][]string{{ansi.Truncate(header, wrapWidth, "…")}, body, footer}
 }
 
 // Glyph + bold carry the destructive signal under NO_COLOR, where the hue drops.
@@ -77,13 +84,17 @@ func destructiveHeaderRow(title string, th theme.Theme, colourless bool) string 
 }
 
 func destructiveBodyRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Theme, colourless bool) []string {
-	rows := make([]string, 0, len(spec.targetRows)+len(spec.extraBodyRows)+len(spec.reportRows)+3)
-	if len(spec.targetRows) > 0 {
-		rows = append(rows, spec.targetRows...)
-	} else {
-		rows = append(rows, destructiveNameRow(spec.targetName, th, colourless))
+	ink := th.StateDestructive
+	if spec.harmless {
+		ink = th.AccentPrimary
 	}
-	rows = append(rows, spec.extraBodyRows...)
+	var rows []string
+	for _, row := range nameRows(spec.targetName, wrapWidth) {
+		rows = append(rows, headerStyle(ink, th, colourless).Bold(true).Render(row))
+	}
+	if spec.under != "" {
+		rows = append(rows, headerStyle(th.TextMuted, th, colourless).Render(cutAtStart(spec.under, wrapWidth)))
+	}
 	if spec.consequence != "" {
 		rows = append(rows, headerCanvasBg(th, colourless).Render(""))
 		rows = append(rows, destructiveConsequenceRows(spec.consequence, wrapWidth, th, colourless)...)
@@ -91,8 +102,18 @@ func destructiveBodyRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Th
 	return append(rows, spec.reportRows...)
 }
 
-func destructiveNameRow(name string, th theme.Theme, colourless bool) string {
-	return headerStyle(th.StateDestructive, th, colourless).Bold(true).Render(name)
+// nameRows is name whole, in rows no wider than width. A row begins with whatever
+// spaces were before it but the one it broke at, since they may be all that tells
+// the name from another.
+func nameRows(name string, width int) []string {
+	var rows []string
+	for _, row := range wrappedRows(name, width) {
+		if len(row.gap) > 1 {
+			row.text = row.gap[1:] + row.text
+		}
+		rows = append(rows, strings.Split(ansi.Hardwrap(row.text, width, true), "\n")...)
+	}
+	return rows
 }
 
 func destructiveConsequenceRows(text string, wrapWidth int, th theme.Theme, colourless bool) []string {
@@ -106,14 +127,13 @@ func destructiveConsequenceRows(text string, wrapWidth int, th theme.Theme, colo
 	return rows
 }
 
-func destructiveFooterRow(spec destructiveConfirmSpec, th theme.Theme, colourless bool) string {
+func destructiveHints(spec destructiveConfirmSpec) []footerHintGroup {
 	if len(spec.hints) > 0 {
-		return renderModalFooter(spec.hints, th, colourless)
+		return spec.hints
 	}
 	groups := []footerHintGroup{{spec.confirmKey, spec.confirmLabel}}
 	if spec.keep.key != "" {
 		groups = append(groups, spec.keep)
 	}
-	groups = append(groups, footerHintGroup{destructiveKeyCancel, cmp.Or(spec.cancelLabel, destructiveLabelCancel)})
-	return renderModalFooter(groups, th, colourless)
+	return append(groups, footerHintGroup{destructiveKeyCancel, cmp.Or(spec.cancelLabel, destructiveLabelCancel)})
 }

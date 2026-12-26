@@ -334,3 +334,82 @@ func TestTheGroupsCardFitsWhateverItHolds(t *testing.T) {
 		}
 	}
 }
+
+// The esc that closes what is over a card chose no row of it.
+func TestAHighlightMovedBehindWhatWasOverItRestsAsThatCloses(t *testing.T) {
+	for name, over := range map[string]tea.KeyPressMsg{"its prompt": press('d'), "its card": press('e')} {
+		t.Run(name, func(t *testing.T) {
+			s := groupsStage()
+			m := s.openGroups(t, "invoices")
+			stood := screenRowOf(t, m, "harbour")
+			m = does(t, m, over)
+			s.store.catalog = s.store.catalog.GroupDeleted("harbour")
+			m = does(t, s.read(t, m), keyEsc)
+			if got := onRow(t, m); m.modal != modalGroups || !strings.HasPrefix(got, "lumen") {
+				t.Fatalf("esc went to modal %v, on %q; want the group in harbour's place", m.modal, got)
+			}
+			if after := does(t, m, keyH, press('d'), press('e')); after.modal != modalGroups || len(s.store.changes()) != 0 {
+				t.Errorf("keys on their way to harbour opened modal %v, storing %q", after.modal, s.store.changes())
+			}
+			if after, _ := tapAt(t, m, stood); !strings.HasPrefix(onRow(t, after), "lumen") || screenRowOf(t, m, "lumen") == stood {
+				t.Errorf("a tap where harbour was took the highlight to %q", onRow(t, after))
+			}
+			s.later()
+			if m = does(t, m, press('d')); m.modal != modalRemove {
+				t.Error("d a moment later did nothing")
+			}
+		})
+	}
+}
+
+// İ is no i in another case, to the store.
+func TestTwoGroupsTheStoreTellsApartAreTwoRows(t *testing.T) {
+	for i, name := range []string{"izmir", "İzmir"} {
+		t.Run(name, func(t *testing.T) {
+			s := groupsStage()
+			both := []project.Group{{Name: "izmir", Folders: []string{cardHome + "/code/harbour"}}, {Name: "İzmir", Folders: []string{cardHome + "/code/loom"}}}
+			s.store.catalog.Groups, s.store.catalog.Projects[3].Group = both, ""
+			m := s.openGroups(t, []string{"invoices", "shuttle"}[i])
+			if got := onRow(t, m); !strings.HasPrefix(got, name+" ") {
+				t.Fatalf("opened on %q, want %s", got, name)
+			}
+			if rows := says(m); !strings.Contains(rows, "izmir ~/code/harbour 2 projects ? 1 … 2") || !strings.Contains(rows, "İzmir ~/code/loom 1 project · 1 ! 1") {
+				t.Errorf("the rows are:\n%s", drawn(m))
+			}
+			does(t, m, press('d'), press('y'))
+			if want := []string{"delete " + name}; !slices.Equal(s.store.changes(), want) {
+				t.Errorf("stored %q, want %q", s.store.changes(), want)
+			}
+		})
+	}
+}
+
+func TestEveryGroupHidden(t *testing.T) {
+	s := groupsStage()
+	m := does(t, s.openGroups(t, "invoices"), keyH, keyDown, keyDown, keyH)
+	want := []string{
+		"all groups 4 projects",
+		"harbour ~/code/harbour 2 projects hidden",
+		"lumen 1 project hidden",
+		"▌ orchard 0 projects hidden",
+		"no group 1 project · 1 ! 1",
+	}
+	if rows := cardRows(m); !slices.Equal(rows[3:len(rows)-3], want) {
+		t.Errorf("the rows are\n%q, want\n%q", rows[3:len(rows)-3], want)
+	}
+	behind := does(t, m, keyEsc)
+	if got := itemsOf(behind.sessionList.Items()); strings.Contains(got, "invoices") || strings.Contains(got, "wick") || !strings.Contains(got, "shuttle") {
+		t.Errorf("the list holds %q, want those in no group alone", got)
+	}
+
+	// From the list with every session hidden, g is still the way back.
+	s.store.catalog.Projects = s.store.catalog.Projects[:3]
+	none := does(t, s.read(t, behind), keyG, keyUp, keyUp, keyUp, keyUp, keyUp)
+	for !strings.HasPrefix(onRow(t, none), everyGroup) {
+		none = does(t, none, keyUp)
+	}
+	none = does(t, none, keyH, keyEsc)
+	if got := itemsOf(none.sessionList.Items()); !strings.Contains(got, "invoices") || len(none.hiddenGroups()) != 0 {
+		t.Errorf("shown again the list holds %q, %q still hidden", got, none.hiddenGroups())
+	}
+}

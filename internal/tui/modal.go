@@ -53,7 +53,7 @@ func renderHelpModalOnClearedCanvas(entries []keymapEntry, legend []helpLegendEn
 }
 
 func renderKillModalOnClearedCanvas(s Session, fromInside bool, width, height int, th theme.Theme, colourless bool) string {
-	return placeModal(destructiveConfirmLayout(killModalSpec(s, fromInside), th, colourless), 0, width, height, th, colourless)
+	return placeConfirmation(killModalSpec(s, fromInside), width, height, th, colourless)
 }
 
 func renderRenameModalOnClearedCanvas(input textinput.Model, oldName string, width, height int, th theme.Theme, colourless bool) string {

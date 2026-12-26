@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
@@ -17,7 +16,7 @@ type groupChoice struct {
 }
 
 func (g groupChoice) same(o groupChoice) bool {
-	return g.own == o.own && strings.EqualFold(g.name, o.name)
+	return g.own == o.own && project.SameGroup(g.name, o.name)
 }
 
 // folderGroup is the group the card's project is in by its folder, whatever is set
@@ -46,6 +45,14 @@ func (m *Model) chooseGroup(g groupChoice) {
 	m.edit.onNewGroup, m.edit.group, m.edit.chose = false, g, !g.same(m.storedGroup())
 }
 
+// renameGroupChosen has the group chosen, and not saved yet, go by the name it has
+// now. One with none was never made, so it is chosen no more.
+func (m *Model) renameGroupChosen(n naming) {
+	if m.edit.chose && project.SameGroup(m.edit.group.name, n.was) {
+		m.edit.group.name, m.edit.chose = n.now, n.now != ""
+	}
+}
+
 // groupsToChoose are the groups there are, hidden ones too, and one only now
 // named, until it is stored.
 func (m Model) groupsToChoose() []string {
@@ -62,7 +69,7 @@ func (m Model) groupsToChoose() []string {
 func containsFold(names []string, name string) bool { return indexFold(names, name) >= 0 }
 
 func indexFold(names []string, name string) int {
-	return slices.IndexFunc(names, func(n string) bool { return strings.EqualFold(n, name) })
+	return slices.IndexFunc(names, func(n string) bool { return project.SameGroup(n, name) })
 }
 
 // moveGroup chooses the group delta along, or the + new slot past the last, which
@@ -80,7 +87,7 @@ func (m *Model) moveGroup(delta int) {
 	to := clampInt(at+delta, first, len(names))
 	switch {
 	case to == at:
-	case to < 0, to == len(names), strings.EqualFold(names[to], in.name):
+	case to < 0, to == len(names), project.SameGroup(names[to], in.name):
 		m.chooseGroup(in)
 		m.edit.onNewGroup = to == len(names)
 	default:
@@ -126,5 +133,5 @@ func (m *Model) saveGroupChosen() tea.Cmd {
 				return fmt.Errorf("couldn't save %s's group: %w", p.Name, err)
 			}
 			return nil
-		})
+		}, own)
 }

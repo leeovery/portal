@@ -11,7 +11,8 @@ const (
 	groupCardWidth   = 64
 	groupLabelFolder = "FOLDERS"
 
-	groupGoneNote = "There is no group called %s now, so nothing here can be changed."
+	groupGoneNote   = "%s has gone, so nothing here can be changed."
+	groupUnmadeNote = "%s wasn't made, so nothing here can be changed."
 	// hintRows is the most rows the line under the folders takes.
 	hintRows = 3
 )
@@ -27,7 +28,7 @@ var (
 
 func (m Model) groupCardKeys() []keymapEntry {
 	switch card := m.group; {
-	case card.gone:
+	case card.gone != "":
 		return goneKeys
 	case card.name == "":
 		return namingKeys
@@ -68,8 +69,8 @@ func (m Model) groupCard(pen cardPen) card {
 // failed, which may be why.
 func (m Model) groupCardNote() cardNote {
 	note := m.cardSays(m.group.note)
-	if m.group.gone && !note.amiss {
-		return cardNote{text: fmt.Sprintf(groupGoneNote, m.group.name), amiss: true}
+	if m.group.gone != "" && !note.amiss {
+		return cardNote{text: m.group.gone, amiss: true}
 	}
 	return note
 }

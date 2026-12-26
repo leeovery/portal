@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"slices"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
@@ -71,12 +72,15 @@ func (m *Model) setCatalog(stored project.Catalog) {
 
 // showCatalog has everything read the projects with what is being saved of them
 // made, and what is worked out from them follow.
-func (m *Model) showCatalog() {
-	m.catalog = m.storedCatalog
-	for _, save := range m.saves {
-		m.catalog = save.show(m.catalog, m.keyOf)
-	}
+func (m *Model) showCatalog() { m.showNamed(renames{}) }
+
+// showNamed is showCatalog as the saves that landed gave and took back renames.
+func (m *Model) showNamed(renames renames) {
+	m.catalog = m.withSaves(&renames)
 	m.projectIndex = project.NewIndexBy(m.catalog, m.keyOf)
+	for _, n := range slices.Concat(renames.back, renames.given) {
+		m.follow(n)
+	}
 	m.tellCards()
 }
 
@@ -119,11 +123,12 @@ func (m Model) readProjects() ProjectsLoadedMsg {
 // applyProjectsLoaded takes in a load of the projects. A failed one keeps the
 // rows it gave, and flashes only over rows, since a page with none says it in
 // their place, and where no save's failure is to be said, which is the more useful
-// of the two. One that began before the last to land changes nothing.
+// of the two. One that began before the last to land changes nothing, nor does one
+// while a group is being named, since it can't tell that from another of the name.
 func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	var failure error
 	m.projectsLoaded = true
-	outrun := m.readings.outrun(&m.projectsRead, msg.read)
+	outrun := m.naming() || m.readings.outrun(&m.projectsRead, msg.read)
 	if !outrun {
 		m.projectsErr, m.projectsStamp = msg.Err, msg.stamp.Projects
 	}

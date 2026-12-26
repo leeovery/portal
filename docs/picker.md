@@ -48,7 +48,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 
 The picker reads the mouse, so a wheel, a trackpad, or a swipe on a touch terminal moves the highlight through the sessions, projects and theme lists, and the lists the cards have, and scrolls the preview. A scroll stays with what it began on: momentum still running as you close the preview or a panel doesn't carry into the list behind it.
 
-Tapping a session or project row opens it, as `Enter` would, and tapping a folder in the new-session card starts a session there; in multi-select a tap marks the row instead, as `m` would. Tapping a heading does nothing. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
+Tapping a session or project row opens it, as `Enter` would, and tapping a folder in the new-session card starts a session there; in multi-select a tap marks the row instead, as `m` would. In the groups card a tap highlights a group, and one on a folder offered to link links it, or, from another group, moves it on a second tap. Tapping a heading does nothing. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
 
 ## The session list
 

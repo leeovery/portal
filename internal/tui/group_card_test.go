@@ -132,7 +132,7 @@ func TestAGroupIsRenamed(t *testing.T) {
 
 // A card of a group renamed here is that group's all through its storing.
 func TestACardFollowsItsGroupsNewName(t *testing.T) {
-	const gone = "There is no group called"
+	const gone = "has gone"
 	renamed := before(entering("2"), keyEnter)
 
 	t.Run("one that can't be stored goes back", func(t *testing.T) {
@@ -167,14 +167,14 @@ func TestACardFollowsItsGroupsNewName(t *testing.T) {
 		s := groupsStage()
 		m, rename := pressKeys(s.openHarbour(t), renamed...)
 		m = settledAll(t, m, rename)
-		if m.group.gone || m.group.name != "harbour2" || m.group.was != nil {
-			t.Errorf("stored, the card is of %q, once %q, gone %v", m.group.name, m.group.was, m.group.gone)
+		if m.group.gone != "" || m.group.name != "harbour2" || len(m.saves) != 0 {
+			t.Errorf("stored, the card is of %q, saying %q, with %d saves to come", m.group.name, m.group.gone, len(m.saves))
 		}
 	})
 }
 
 func TestAGroupGoneElsewhereIsSaidOnItsCardWhichChangesNothing(t *testing.T) {
-	const said = "⚠ There is no group called harbour now"
+	const said = "⚠ harbour has gone, so nothing here can be changed."
 	for name, elsewhere := range map[string]func(project.Catalog) project.Catalog{
 		"deleted": func(c project.Catalog) project.Catalog { return c.GroupDeleted("harbour") },
 		"renamed": func(c project.Catalog) project.Catalog { return c.GroupRenamed("harbour", "quay") },
@@ -195,6 +195,19 @@ func TestAGroupGoneElsewhereIsSaidOnItsCardWhichChangesNothing(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Another group made under the name of the one that went isn't it.
+func TestACardOfAGroupThatWentIsOfNoOther(t *testing.T) {
+	s := groupsStage()
+	m := s.openHarbour(t)
+	s.store.catalog = s.store.catalog.GroupDeleted("harbour")
+	m = s.read(t, m)
+	s.store.catalog = s.store.catalog.GroupAdded("harbour")
+	m = does(t, s.read(t, m), keyTab, keyEnter, press('x'))
+	if m.modal != modalEditGroup || !strings.Contains(says(m), "harbour has gone") || !strings.Contains(says(m), "~/code/harbour") {
+		t.Errorf("modal %v:\n%s", m.modal, drawn(m))
 	}
 }
 

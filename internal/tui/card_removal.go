@@ -2,9 +2,7 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/project"
-	"github.com/leeovery/portal/internal/theme"
 )
 
 const removalConfirmKey = "y"
@@ -18,26 +16,21 @@ type removal struct {
 	// show takes it off a catalog, and remove away, its error the user's to read.
 	show   func(c project.Catalog, key func(string) string) project.Catalog
 	remove func() error
+	// group is the group it is, empty for anything else.
+	group string
 	// ownCard is that the card asked from is its own, which goes with it.
 	ownCard bool
 }
 
-func (r removal) spec(th theme.Theme, colourless bool) destructiveConfirmSpec {
-	spec := destructiveConfirmSpec{
+func (r removal) spec() destructiveConfirmSpec {
+	return destructiveConfirmSpec{
 		title:        r.title,
 		targetName:   r.name,
+		under:        oneLine(r.of),
 		consequence:  r.consequence,
 		confirmKey:   removalConfirmKey,
 		confirmLabel: r.label,
 	}
-	if r.of != "" {
-		spec.extraBodyRows = []string{removalOfRow(r.of, th, colourless)}
-	}
-	return spec
-}
-
-func removalOfRow(of string, th theme.Theme, colourless bool) string {
-	return headerStyle(th.TextMuted, th, colourless).Render(ansi.Truncate(oneLine(of), destructiveBodyWidth, "…"))
 }
 
 // askRemoval asks before what r names goes, over whatever is open, which Esc goes
@@ -48,9 +41,20 @@ func (m Model) askRemoval(r removal) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// renameRemoval has the prompt ask of its group by the name it has now, or close
+// where that has none.
+func (m *Model) renameRemoval(n naming) {
+	switch {
+	case !project.SameGroup(m.removing.group, n.was):
+	case n.now == "":
+		m.closeCard()
+	default:
+		m.removing = m.groupRemoval(n.now)
+	}
+}
+
 func (m Model) viewRemoval() string {
-	th := m.themeState.active
-	return placeModal(destructiveConfirmLayout(m.removing.spec(th, m.colourless), th, m.colourless), 0, m.contentWidth(), m.contentHeight(), th, m.colourless)
+	return placeConfirmation(m.removing.spec(), m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
 }
 
 func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -65,7 +69,7 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if asked.ownCard {
 			cmd = tea.Batch(cmd, m.closeCard())
 		}
-		saved := m.saveProjects(act{asked.name, "removing", "removed"}, asked.show, asked.remove)
+		saved := m.saveProjects(act{asked.name, "removing", "removed"}, asked.show, asked.remove, asked.group)
 		return m, tea.Batch(cmd, saved)
 	case keyIsCode(pressed, tea.KeyEscape):
 		cmd := m.closeCard()

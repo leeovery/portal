@@ -103,6 +103,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "groups-hidden", page: tui.PageSessions, present: []string{"▌ lumen", "h show"}, absent: []string{"h hide"}},
 		{fixture: "groups-none", page: tui.PageSessions, present: []string{"No groups. n makes one.", "n new"}, absent: []string{"all groups", "e edit"}},
 		{fixture: "groups-many", page: tui.PageSessions, present: []string{"client 07", "+1", "more"}},
+		{fixture: "group-delete-long", page: tui.PageSessions, present: []string{"▲ Delete group?", "harbour and every yard", "old town side", "y delete"}},
 		{fixture: "group-delete", page: tui.PageSessions, present: []string{"▲ Delete group?", "harbour", "your files", "y delete"}},
 		{fixture: "group-card", page: tui.PageSessions, present: []string{"Edit group harbour", "┃ ~/Code/harbour ┃", "+ add", "x unlink"}, absent: []string{"EDIT MODE"}},
 		{fixture: "group-card-colourless", page: tui.PageSessions, present: []string{"┃ ~/Code/harbour ┃"}},

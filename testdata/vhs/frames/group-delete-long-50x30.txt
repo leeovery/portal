@@ -1,0 +1,30 @@
+
+
+
+
+
+
+
+
+
+  ╭───────────────────────────────────────────╮
+  │  ▲ Delete group?                          │
+  ├───────────────────────────────────────────┤
+  │  harbour and every yard along the north   │
+  │  shore, the old town side                 │
+  │                                           │
+  │  Removes the group and its links to       │
+  │  folders from Portal. Its projects, your  │
+  │  sessions and your files stay.            │
+  ├───────────────────────────────────────────┤
+  │  y delete   esc cancel                    │
+  ╰───────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+

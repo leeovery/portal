@@ -57,4 +57,18 @@ func renderModalFooter(groups []footerHintGroup, th theme.Theme, colourless bool
 	return lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 }
 
+// modalFooterRows is renderModalFooter over as many rows as keep each to width, a
+// hint wider than that on its own.
+func modalFooterRows(groups []footerHintGroup, width int, th theme.Theme, colourless bool) []string {
+	var rows []string
+	from := 0
+	for to := 1; to <= len(groups); to++ {
+		if to == len(groups) || lipgloss.Width(renderModalFooter(groups[from:to+1], th, colourless)) > width {
+			rows = append(rows, renderModalFooter(groups[from:to], th, colourless))
+			from = to
+		}
+	}
+	return rows
+}
+
 const modalFooterGap = "   "

@@ -201,6 +201,12 @@ func (f *fakeProjectStore) DeleteGroup(group, _ string) (project.GroupChange, er
 	return project.GroupChange{}, f.change(func(c project.Catalog) project.Catalog { return c.GroupDeleted(group) })
 }
 
+func (f *fakeProjectStore) ReplaceFolder(was, folder, from, group, _ string) (bool, error) {
+	return true, f.change(func(c project.Catalog) project.Catalog {
+		return c.FolderReplaced(was, folder, from, group, filepath.Clean)
+	})
+}
+
 func (f *fakeProjectStore) MoveFolder(folder, from, to, _ string) (bool, error) {
 	return true, f.change(func(c project.Catalog) project.Catalog { return c.FolderMoved(folder, from, to, filepath.Clean) })
 }

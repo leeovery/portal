@@ -60,12 +60,14 @@ func TestRemovingAProjectFromItsCardClosesBoth(t *testing.T) {
 }
 
 func TestARemovalWithNothingUnderItsNameHasNoRowForIt(t *testing.T) {
-	th := testDarkTheme(t)
 	r := removal{title: "Delete group?", name: "harbour", consequence: "Its projects stay.", label: "delete"}
-	without := len(r.spec(th, true).extraBodyRows)
+	rows := func(r removal) int {
+		return len(destructiveBodyRows(r.spec(), destructiveBodyWidth, testDarkTheme(t), true))
+	}
+	without := rows(r)
 	r.of = "~/code/harbour"
-	if with := len(r.spec(th, true).extraBodyRows); without != 0 || with != 1 {
-		t.Errorf("%d rows under the name with nothing to say and %d with something, want 0 and 1", without, with)
+	if with := rows(r); without != 3 || with != 4 {
+		t.Errorf("%d rows with nothing to say under the name and %d with something, want 3 and 4", without, with)
 	}
 }
 

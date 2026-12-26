@@ -238,6 +238,21 @@ func groupDeleteFixture() *Fixture {
 	return fx
 }
 
+// The prompt to delete a group whose name takes more than a row of it.
+func groupDeleteLongFixture() *Fixture {
+	fx := overProjects("group-delete-long", cardProjects(), keysTyping("gd")...)
+	fx.frame = Size{Width: 50, Height: 30}
+	fx.projectStore.groups[0].Name = longGroupName
+	for i := range fx.projectStore.projects {
+		if p := &fx.projectStore.projects[i]; p.Group == "harbour" {
+			p.Group = longGroupName
+		}
+	}
+	return fx
+}
+
+const longGroupName = "harbour and every yard along the north shore, the old town side"
+
 // harbour's card, the keys for the one folder linked to it.
 func groupCardFixture() *Fixture {
 	fx := groupsFixture()

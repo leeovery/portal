@@ -68,6 +68,15 @@ func (c Catalog) FolderMoved(folder, from, to string, key func(string) string) C
 	return c.regrouped(func(c *Catalog) error { _, err := c.moveFolder(key(folder), from, to, key); return err })
 }
 
+// FolderReplaced is c with group linked to folder, linked to from until then, in
+// place of was.
+func (c Catalog) FolderReplaced(was, folder, from, group string, key func(string) string) Catalog {
+	return c.regrouped(func(c *Catalog) error {
+		_, _, err := c.replaceFolder(key(was), key(folder), from, group, key)
+		return err
+	})
+}
+
 // regrouped is c with change made to its groups, c itself where that is refused.
 func (c Catalog) regrouped(change func(*Catalog) error) Catalog {
 	changed := c.clone()

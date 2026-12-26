@@ -2,12 +2,15 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/prefs"
@@ -360,5 +363,35 @@ func TestTheGroupsCardOpensOnlyOverTheWholeList(t *testing.T) {
 	m, _ = pressKeys(m, keySlash, press('d'), keyEnter)
 	if over, _ := pressKeys(m, keyG); over.modal != modalNone {
 		t.Errorf("behind a filter g opened modal %v", over.modal)
+	}
+}
+
+func TestAGroupRenamedKeepsItsFold(t *testing.T) {
+	for name, tt := range map[string]struct {
+		refused bool
+		want    prefs.Folds
+	}{
+		"stored":  {false, prefs.Folds{Folded: []string{"quay"}, AsleepOpen: []string{"quay"}}},
+		"refused": {true, prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"harbour"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := contest(t)
+				kept := prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"harbour"}}
+				keeper := &foldKeeper{was: kept}
+				c.foldPersister, c.folds = keeper, foldsFrom(kept)
+				c.renameToQuay()
+				if folded := slices.Collect(maps.Keys(c.folds.folded)); !slices.Equal(folded, []string{"quay"}) {
+					c.Errorf("folded are %q before it is stored, want quay", folded)
+				}
+				if tt.refused {
+					c.elsewhere(addQuay(c.home))
+				}
+				c.release()
+				if fmt.Sprint(keeper.was) != fmt.Sprint(tt.want) || fmt.Sprint(c.folds.saved()) != fmt.Sprint(tt.want) {
+					c.Errorf("kept are %+v, and here %+v; want %+v", keeper.was, c.folds.saved(), tt.want)
+				}
+			})
+		})
 	}
 }

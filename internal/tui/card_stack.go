@@ -17,6 +17,9 @@ type cardKind struct {
 	// loaded is for each time the projects are read, or are shown otherwise, whatever
 	// is open over the card.
 	loaded func(*Model)
+	// renamed is for each time a group's name changes by the user's own doing here,
+	// or that comes to nothing, before loaded.
+	renamed func(*Model, naming)
 	// back is for as the card is shown again, what was open over it having closed,
 	// and clear leaves nothing of it as it closes itself.
 	back, clear func(*Model)
@@ -47,23 +50,26 @@ func cardOf(open modalState) (cardKind, bool) {
 	case modalEditProject:
 		return cardKind{
 			view: Model.viewProjectCard, update: Model.updateProjectCard, loaded: (*Model).refreshProjectCard,
-			clear:  func(m *Model) { m.edit = projectEdit{} },
-			note:   func(m *Model) *cardNote { return &m.edit.note },
-			typing: func(m Model) bool { return m.edit.typing.on },
+			renamed: (*Model).renameGroupChosen,
+			clear:   func(m *Model) { m.edit = projectEdit{} },
+			note:    func(m *Model) *cardNote { return &m.edit.note },
+			typing:  func(m Model) bool { return m.edit.typing.on },
 		}, true
 	case modalGroups:
 		return cardKind{
 			view: Model.viewGroups, update: Model.updateGroups, settle: (*Model).settleGroups,
-			clear: func(m *Model) { m.groups = groupsCard{} },
-			note:  func(m *Model) *cardNote { return &m.groups.note },
-			list:  func(m *Model) *cardList { return &m.groups.list },
+			renamed: (*Model).renameGroupRow,
+			clear:   func(m *Model) { m.groups = groupsCard{} },
+			note:    func(m *Model) *cardNote { return &m.groups.note },
+			list:    func(m *Model) *cardList { return &m.groups.list },
 		}, true
 	case modalEditGroup:
 		return cardKind{
 			view: Model.viewGroupCard, update: Model.updateGroupCard, loaded: (*Model).refreshGroupCard,
-			clear:  func(m *Model) { m.group = groupEdit{} },
-			note:   func(m *Model) *cardNote { return &m.group.note },
-			typing: func(m Model) bool { return m.group.typing.on },
+			renamed: (*Model).renameCardsGroup,
+			clear:   func(m *Model) { m.group = groupEdit{} },
+			note:    func(m *Model) *cardNote { return &m.group.note },
+			typing:  func(m Model) bool { return m.group.typing.on },
 		}, true
 	case modalLinkFolder:
 		return cardKind{
@@ -72,11 +78,11 @@ func cardOf(open modalState) (cardKind, bool) {
 			note:   func(m *Model) *cardNote { return &m.link.note },
 			typing: func(Model) bool { return true },
 			list:   func(m *Model) *cardList { return &m.link.list },
-			tapped: Model.linkChosen,
+			tapped: Model.linkTapped,
 		}, true
 	case modalRemove:
 		return cardKind{
-			view: Model.viewRemoval, update: Model.updateRemoval,
+			view: Model.viewRemoval, update: Model.updateRemoval, renamed: (*Model).renameRemoval,
 			clear: func(m *Model) { m.removing = removal{} },
 		}, true
 	}
@@ -100,8 +106,12 @@ func (m *Model) closeCard() tea.Cmd {
 	if last := len(m.under) - 1; last >= 0 {
 		m.modal, m.under = m.under[last], m.under[:last]
 	}
-	if kind, _ := cardOf(m.modal); kind.back != nil {
+	kind, _ := cardOf(m.modal)
+	if kind.back != nil {
 		kind.back(m)
+	}
+	if kind.list != nil {
+		kind.list(m).uncovered = true
 	}
 	if m.modal == modalNone && m.listErr != nil {
 		return tea.Quit

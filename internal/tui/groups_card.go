@@ -19,6 +19,9 @@ type GroupEditor interface {
 	// MoveFolder has folder, linked to from, linked to to instead, either being
 	// empty for no group, refusing one that has come to be linked elsewhere.
 	MoveFolder(folder, from, to, via string) (bool, error)
+	// ReplaceFolder has group linked to folder, linked to from, in place of was, both
+	// or neither.
+	ReplaceFolder(was, folder, from, group, via string) (bool, error)
 }
 
 // WithGroupEditor changes the groups through e. Without it, none can be.
@@ -31,6 +34,9 @@ func WithGroupEditor(e GroupEditor) Option {
 type groupsCard struct {
 	list cardList
 	note cardNote
+	// before is the row highlighted as n was pressed, which the highlight goes back
+	// to from a group that couldn't be made.
+	before string
 }
 
 // groupRow is a row of the card: a group, or with neither a name nor every, what is
@@ -120,6 +126,23 @@ func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// renameGroupRow keeps the highlight on the row of the group n names. One with no
+// name now has none.
+func (m *Model) renameGroupRow(n naming) {
+	card := &m.groups
+	if card.before == groupKey(n.was) && n.now != "" {
+		card.before = groupKey(n.now)
+	}
+	if card.list.at != groupKey(n.was) {
+		return
+	}
+	if n.now != "" {
+		card.list.at = groupKey(n.now)
+		return
+	}
+	card.list.put(card.before, m.clock())
+}
+
 func (m *Model) settleGroups(msg tea.Msg) tea.Cmd {
 	l, keys := &m.groups.list, groupRowKeys(m.groupRows())
 	l.near(keys, usersOwn(msg), m.clock())
@@ -142,6 +165,7 @@ func (m Model) updateGroups(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.closeCard()
 		return m, cmd
 	case isRuneKey(pressed, "n"):
+		m.groups.before = m.groups.list.at
 		return m.nameNewGroup()
 	}
 	row, ok := m.chosenGroupRow()
@@ -153,7 +177,7 @@ func (m Model) updateGroups(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case isRuneKey(pressed, "e") && row.aGroup():
 		return m.editGroup(row.name)
 	case isRuneKey(pressed, "d") && row.aGroup():
-		return m.askDeleteGroup(row.name)
+		return m.askRemoval(m.groupRemoval(row.name))
 	}
 	return m, nil
 }
@@ -199,7 +223,7 @@ func (m *Model) hideGroup(group string, hidden bool) tea.Cmd {
 				return fmt.Errorf("couldn't %s %s: %w", verb, group, err)
 			}
 			return nil
-		})
+		}, group)
 }
 
 func (m *Model) showEveryGroup() tea.Cmd {
@@ -220,10 +244,11 @@ const (
 	deleteGroupLabel       = "delete"
 )
 
-func (m Model) askDeleteGroup(group string) (tea.Model, tea.Cmd) {
+// groupRemoval asks to delete the group called group.
+func (m Model) groupRemoval(group string) removal {
 	editor := m.groupEditor
-	return m.askRemoval(removal{
-		title: deleteGroupTitle, name: group, consequence: deleteGroupConsequence, label: deleteGroupLabel,
+	return removal{
+		title: deleteGroupTitle, name: group, group: group, consequence: deleteGroupConsequence, label: deleteGroupLabel,
 		show: func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupDeleted(group) },
 		remove: func() error {
 			if _, err := editor.DeleteGroup(group, "tui"); err != nil {
@@ -231,5 +256,5 @@ func (m Model) askDeleteGroup(group string) (tea.Model, tea.Cmd) {
 			}
 			return nil
 		},
-	})
+	}
 }

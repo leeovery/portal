@@ -64,6 +64,16 @@ func (f folds) withAsleepOpen(group string, open bool) folds {
 	return f
 }
 
+// renamed is f with what it has of the group n names under its new name.
+func (f folds) renamed(n naming) folds {
+	folded, open := f.folded[foldKey(n.was)], f.asleepOpen[foldKey(n.was)]
+	f = f.withFolded(n.was, false).withAsleepOpen(n.was, false)
+	if n.now == "" {
+		return f
+	}
+	return f.withFolded(n.now, folded).withAsleepOpen(n.now, open)
+}
+
 // notIn is what f remembers of that names no group of c, so a group made later
 // under an old one's name opens as any new one does.
 func (f folds) notIn(c project.Catalog) []string {

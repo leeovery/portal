@@ -138,7 +138,8 @@ func snoozeModalSpec(s Session, work agents.Work, th theme.Theme, colourless boo
 	}
 	return destructiveConfirmSpec{
 		header:       modalTitleIn(th.AccentAttention, snoozeTitleGlyph, snoozeTitle, th, colourless),
-		targetRows:   accentNameRows(s.DisplayName(), th, colourless),
+		targetName:   s.DisplayName(),
+		harmless:     true,
 		consequence:  consequence,
 		confirmKey:   snoozeKeyConfirm,
 		confirmLabel: snoozeLabel,
@@ -146,7 +147,7 @@ func snoozeModalSpec(s Session, work agents.Work, th theme.Theme, colourless boo
 }
 
 func renderSnoozeModalOnClearedCanvas(s Session, work agents.Work, width, height int, th theme.Theme, colourless bool) string {
-	return placeModal(destructiveConfirmLayout(snoozeModalSpec(s, work, th, colourless), th, colourless), 0, width, height, th, colourless)
+	return placeConfirmation(snoozeModalSpec(s, work, th, colourless), width, height, th, colourless)
 }
 
 func (m Model) updateSnoozeModal(msg tea.Msg) (tea.Model, tea.Cmd) {

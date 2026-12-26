@@ -25,6 +25,9 @@ type cardList struct {
 	drawn            picture
 	replaced         []picture
 	changed, resting time.Time
+	// uncovered is that what was open over the card has only now closed, so the key
+	// that closed it was for none of the rows.
+	uncovered bool
 	// pressed is the key of the row a press landed on, awaiting its release.
 	pressed string
 }
@@ -51,9 +54,8 @@ func (l *cardList) hold(keys []string, ready bool, now time.Time) {
 	if l.row(keys) < 0 {
 		l.at = ""
 		if ready && len(keys) > 0 {
-			l.at = keys[0]
-			if !l.asked {
-				l.changed, l.resting = now, now.Add(moveSettle)
+			if l.at = keys[0]; !l.asked {
+				l.put(keys[0], now)
 			}
 		}
 	}
@@ -62,21 +64,29 @@ func (l *cardList) hold(keys []string, ready bool, now time.Time) {
 
 // near puts the highlight on the row now where the one it was on stood, that having
 // gone: beside what the user was at, not back at the first. Enter waits unless it
-// went by their own doing.
+// went by their own doing as they looked at it.
 func (l *cardList) near(keys []string, own bool, now time.Time) {
 	stood := slices.Index(l.drawn.lines, lineID{key: l.at})
 	if l.at == "" || stood < 0 || len(keys) == 0 || l.row(keys) >= 0 {
 		return
 	}
-	l.at = keys[min(l.offset+stood, len(keys)-1)]
-	if !own {
-		l.changed, l.resting = now, now.Add(moveSettle)
+	at := keys[min(l.offset+stood, len(keys)-1)]
+	if own && !l.uncovered {
+		l.at = at
+		return
 	}
+	l.put(at, now)
+}
+
+// put has the row of key highlighted by none of the user's doing, so Enter waits.
+func (l *cardList) put(key string, now time.Time) {
+	l.at, l.changed, l.resting = key, now, now.Add(moveSettle)
 }
 
 // saw notes the rows as they are drawn now, own being that the user's own doing
 // changed them.
 func (l *cardList) saw(drawn picture, own bool, now time.Time) {
+	own, l.uncovered = own && !l.uncovered, false
 	others := !slices.Equal(drawn.lines, l.drawn.lines)
 	switch {
 	case own && others:

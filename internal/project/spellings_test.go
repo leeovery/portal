@@ -131,6 +131,10 @@ func TestChangesResolveNoPathUnderTheLock(t *testing.T) {
 			_, err := s.MoveFolder(real, "clients", "", "cli")
 			return err
 		},
+		"replace": func(s *project.Store, real string) error {
+			_, err := s.ReplaceFolder(real, real+"/api", "", "clients", "cli")
+			return err
+		},
 		"add":         func(s *project.Store, _ string) error { return s.AddGroup("quay", "cli") },
 		"unlink":      func(s *project.Store, real string) error { _, err := s.UnlinkFolder(real, "cli"); return err },
 		"set-group":   func(s *project.Store, real string) error { _, err := s.SetGroup(real, "quay", "cli"); return err },
