@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/resolver"
@@ -159,7 +160,8 @@ func validateStartArgs(cmd *cobra.Command, args []string) error {
 
 // runStart resolves every target before it starts any, so a line with a mistake
 // in it starts nothing, then starts each in turn. One that fails stops none
-// after it, but for a zmx Portal can't use, which would fail them all.
+// after it, but for a zmx Portal can't use, which would fail them all, and is
+// told after whatever failed before it.
 func runStart(cmd *cobra.Command, line startLine) error {
 	b, err := attachingBackend()
 	if err != nil {
@@ -190,11 +192,11 @@ func runStart(cmd *cobra.Command, line startLine) error {
 			return errors.Join(append(failed, fmt.Errorf("stopped before every session was started: %w", context.Cause(ctx)))...)
 		}
 		err := s.start(result)
+		if fatal := createFatal(err); fatal != nil {
+			return bootstrap.NewFatal(errors.Join(append(failed, fatal)...).Error(), err)
+		}
 		if err != nil {
 			failed = append(failed, err)
-		}
-		if createFatal(err) != nil {
-			break
 		}
 	}
 	return errors.Join(failed...)

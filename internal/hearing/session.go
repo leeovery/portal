@@ -13,8 +13,12 @@ import (
 
 // session is what is known of one session's agent.
 type session struct {
-	// Record is of no creation until one is known.
+	// Record is of no creation until one is known. Its Behind is left empty, and
+	// is what behind holds.
 	agents.Record
+	behind []*behind
+	// before is Said as it was when the reports yet to be traced began.
+	before programstatus.Records
 	// last is when the latest report yet to be traced was heard, as Untraced is
 	// when the first was.
 	last time.Time
@@ -22,6 +26,18 @@ type session struct {
 	given time.Time
 	// on is the connection the session is heard on.
 	on *connection
+}
+
+// maxBehind is how many programs a session keeps that are behind its last to
+// report. One more takes the place of the one longest there.
+const maxBehind = 8
+
+// behind is a program that runs still, suspended say, while another reports.
+type behind struct {
+	agents.Record
+	// spoken is Said with each report yet to be traced taken for its own, as they
+	// are if it has the terminal again.
+	spoken programstatus.Records
 }
 
 // connection is one connection to a session.
@@ -35,6 +51,11 @@ type connection struct {
 // recalled is a session as the last daemon left it.
 func recalled(r agents.Record) *session {
 	s := &session{Record: r, last: r.Untraced, given: r.Untraced}
+	s.Behind = nil
+	for _, r := range r.Behind {
+		s.behind = append(s.behind, &behind{Record: r})
+	}
+	s.await(s.saidBefore(r.Untraced))
 	for _, said := range r.Said {
 		if !r.Untraced.IsZero() && said.At.After(s.last) {
 			s.last = said.At
@@ -47,9 +68,26 @@ func recalled(r agents.Record) *session {
 func (s *session) hear(r programstatus.Report, now time.Time) bool {
 	if s.Untraced.IsZero() {
 		s.Untraced = now.UTC()
+		s.await(slices.Clone(s.Said))
 	}
 	s.last = now
+	for _, b := range s.behind {
+		b.spoken.Apply(r, now)
+	}
 	return s.Said.Apply(r, now)
+}
+
+// await readies s for reports yet to be traced, before being what was said until
+// then: each may turn out to be any program's.
+func (s *session) await(before programstatus.Records) {
+	s.before = before
+	for _, b := range s.behind {
+		b.spoken = slices.Clone(b.Said)
+	}
+}
+
+func (s *session) saidBefore(at time.Time) programstatus.Records {
+	return slices.DeleteFunc(slices.Clone(s.Said), func(held programstatus.Record) bool { return !held.At.Before(at) })
 }
 
 // become has the session be the creation live, which c is connected to. Of
@@ -59,25 +97,106 @@ func (s *session) become(live backend.Session, c *connection) bool {
 	if s.Created.Equal(live.Created) && s.PID == live.PID {
 		return false
 	}
-	said := len(s.Said) > 0
-	s.Created, s.PID, s.Program = live.Created.UTC(), live.PID, backend.Process{}
+	said := len(s.Said)+len(s.behind) > 0
+	s.Created, s.PID, s.Program, s.Others, s.Crowd = live.Created.UTC(), live.PID, backend.Process{}, nil, 0
+	s.behind, s.before = nil, nil
 	s.Said = slices.DeleteFunc(s.Said, func(held programstatus.Record) bool { return held.At.Before(c.opened) })
 	return said
 }
 
-// by has program be the process that reported all that isn't traced yet, none of
-// it from before it started. It is false when that is the one before it.
-func (s *session) by(program backend.Process) bool {
-	if program.Same(s.Program) {
+// reporters is who may have made a report: any of programs, none for nobody. In
+// group, known only where a crowd is, they had the terminal.
+type reporters struct {
+	programs []backend.Process
+	group    int
+}
+
+// include reports whether the program that reports r is one of them, as far as
+// can be told.
+func (who reporters) include(r agents.Record) bool {
+	return shared(r.Programs(), who.programs) || r.Crowd != 0 && r.Crowd == who.group
+}
+
+// by has who be those that reported all that isn't traced yet, none of it from
+// before the first of them started. They are the same agent as those before them
+// if they share a program, as a helper that comes or goes leaves them. If not,
+// those before them go behind them with what they had said, if they are among
+// running, and what these said when they were last there, if they were, is taken
+// up again. It is false when that changes nothing.
+func (s *session) by(who reporters, running []agents.Record) bool {
+	among := func(r agents.Record) bool {
+		return slices.ContainsFunc(running, func(run agents.Record) bool {
+			return reporters{programs: run.Programs(), group: run.Crowd}.include(r)
+		})
+	}
+	were := len(s.behind)
+	s.behind = slices.DeleteFunc(s.behind, func(b *behind) bool { return !among(b.Record) })
+	changed := len(s.behind) < were
+	nobody := len(s.Programs()) == 0 && s.Crowd == 0
+	if who.include(s.Record) || nobody && len(who.programs) == 0 {
+		return s.name(who) || changed
+	}
+
+	was := &behind{Record: s.Record}
+	was.Untraced = time.Time{}
+	was.Said = slices.DeleteFunc(s.before, func(held programstatus.Record) bool { return held.Left })
+	s.Said.GiveWay(latest(s.Untraced, firstStart(who.programs)))
+	if i := slices.IndexFunc(s.behind, func(b *behind) bool { return who.include(b.Record) }); i >= 0 {
+		s.Said.Resume(s.behind[i].spoken)
+		s.behind = slices.Delete(s.behind, i, i+1)
+	}
+	// One that has said nothing that is kept may yet be at work in the background.
+	if among(was.Record) {
+		s.behind = append([]*behind{was}, s.behind[:min(len(s.behind), maxBehind-1)]...)
+	}
+	s.name(who)
+	return true
+}
+
+// firstStart is when the first of programs started, zero for none.
+func firstStart(programs []backend.Process) time.Time {
+	if len(programs) == 0 {
+		return time.Time{}
+	}
+	return slices.MinFunc(programs, func(p, q backend.Process) int { return p.Started.Compare(q.Started) }).Started
+}
+
+func latest(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// name has who be those that report, and is false when they were already.
+func (s *session) name(who reporters) bool {
+	programs, crowd := who.programs, 0
+	if len(programs) > agents.MaxTogether {
+		programs, crowd = nil, who.group
+	}
+	were := s.Programs()
+	if s.Crowd == crowd && len(were) == len(programs) && !slices.ContainsFunc(programs, func(p backend.Process) bool { return !holds(were, p) }) {
 		return false
 	}
-	s.Program = backend.Process{PID: program.PID, Started: program.Started.UTC()}
-	if program.Started.After(s.Untraced) {
-		s.Said.GiveWay(program.Started)
-	} else {
-		s.Said.GiveWay(s.Untraced)
+	s.Program, s.Others, s.Crowd = backend.Process{}, nil, crowd
+	for i, p := range programs {
+		p.Started = p.Started.UTC()
+		if i == 0 {
+			s.Program = p
+		} else {
+			s.Others = append(s.Others, p)
+		}
 	}
 	return true
+}
+
+// shared reports whether any process is among both of these.
+func shared(some, others []backend.Process) bool {
+	return slices.ContainsFunc(some, func(p backend.Process) bool { return holds(others, p) })
+}
+
+func holds(programs []backend.Process, p backend.Process) bool {
+	return slices.ContainsFunc(programs, p.Same)
 }
 
 // connected is a new connection to the session name, which takes the place of
@@ -136,9 +255,10 @@ func (k *keeper) wake() {
 // untraced is a session with a report not yet traced, as it stood when asked.
 type untraced struct {
 	*connection
-	pid     int
-	program backend.Process
-	heard   time.Time
+	pid int
+	// voices is the program that last reported, then each behind it.
+	voices []agents.Record
+	heard  time.Time
 }
 
 // untraced is each session with a report to trace whose creation is known, and
@@ -149,22 +269,32 @@ func (k *keeper) untraced() []untraced {
 	var out []untraced
 	for _, s := range k.sessions {
 		if !s.last.IsZero() && s.on != nil && s.on.identified {
-			out = append(out, untraced{connection: s.on, pid: s.PID, program: s.Program, heard: s.last})
+			voices := append([]agents.Record{s.Record}, s.recordsBehind()...)
+			out = append(out, untraced{connection: s.on, pid: s.PID, voices: voices, heard: s.last})
 		}
 	}
 	return out
 }
 
-// traced has program be the one that reported as u says. A report heard since
-// is yet to be traced.
-func (k *keeper) traced(u untraced, program backend.Process) {
+// recordsBehind is what each program behind the last to report said.
+func (s *session) recordsBehind() []agents.Record {
+	var records []agents.Record
+	for _, b := range s.behind {
+		records = append(records, b.Record)
+	}
+	return records
+}
+
+// traced has who be those that may have reported as u says, running being which
+// of its voices may still run. A report heard since is yet to be traced.
+func (k *keeper) traced(u untraced, who reporters, running []agents.Record) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	s := k.on(u.connection)
 	if s == nil {
 		return
 	}
-	if s.by(program) || !s.given.IsZero() {
+	if s.by(who, running) || !s.given.IsZero() {
 		k.changed = true
 	}
 	if s.last.Equal(u.heard) {
@@ -172,6 +302,7 @@ func (k *keeper) traced(u untraced, program backend.Process) {
 	} else {
 		// When those since began isn't kept, but it was after that one.
 		s.Untraced = u.heard.Add(1).UTC()
+		s.await(s.saidBefore(s.Untraced))
 	}
 }
 
@@ -183,9 +314,10 @@ func (k *keeper) records() agents.Records {
 	records := agents.Records{}
 	for name, s := range k.sessions {
 		s.given = s.Untraced
-		if r := s.Record; len(r.Said) > 0 {
+		// A program that has said nothing that is kept may yet be at work.
+		if r := s.Record; len(r.Said)+len(s.behind)+len(r.Programs()) > 0 {
 			// It is written while the ears go on changing the session's own.
-			r.Said = slices.Clone(r.Said)
+			r.Said, r.Behind = slices.Clone(r.Said), s.recordsBehind()
 			records[name] = r
 		}
 	}
@@ -209,7 +341,7 @@ func (k *keeper) forget(gone func(name string) bool) {
 	defer k.mu.Unlock()
 	maps.DeleteFunc(k.sessions, func(name string, s *session) bool {
 		gone := gone(name)
-		k.changed = k.changed || gone && len(s.Said) > 0
+		k.changed = k.changed || gone && len(s.Said)+len(s.behind) > 0
 		return gone
 	})
 }

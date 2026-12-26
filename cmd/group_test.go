@@ -201,6 +201,13 @@ func TestGroupList_IsTabSeparatedWithNoHeader(t *testing.T) {
 	}
 }
 
+func TestTabbed_BlanksWhatWouldActOnATerminalOrBreakTheLine(t *testing.T) {
+	const want = "a b c d\te\tf g h\n"
+	if got := tabbed("a\tb\nc\rd", "e", "f\x1bg\u202eh"); got != want {
+		t.Errorf("tabbed = %q, want %q", got, want)
+	}
+}
+
 func TestGroupList_WithNothingSavedPrintsNothing(t *testing.T) {
 	t.Setenv("PORTAL_PROJECTS_FILE", filepath.Join(t.TempDir(), "projects.json"))
 	if got := mustGroup(t, "list"); got != "" {
