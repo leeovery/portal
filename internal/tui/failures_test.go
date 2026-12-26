@@ -3,12 +3,14 @@ package tui
 import (
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/prefs"
 )
 
 // failedCard is api's card, the save of a new name for it having failed, with the
@@ -93,7 +95,10 @@ func (p *tickedPicker) press(keys ...tea.KeyPressMsg) {
 func (p *tickedPicker) says(text string) bool { return strings.Contains(drawn(p.Model), text) }
 
 // owed is what the picker would leave still to be said.
-func (p *tickedPicker) owed() int { return len(p.SeeThrough(io.Discard)) }
+func (p *tickedPicker) owed() int {
+	failed, _ := p.SeeThrough(io.Discard)
+	return len(failed)
+}
 
 func TestAFailedSaveIsToldOnlyOnceReadAndAnswered(t *testing.T) {
 	for name, tt := range map[string]struct {
@@ -171,8 +176,34 @@ func TestFailuresAreSaidOneAfterTheOther(t *testing.T) {
 	})
 }
 
-// The preview over the whole screen has nowhere to say it, so it waits for the list.
-func TestAFailureBehindAPreviewIsSaidOnceTheListIsBack(t *testing.T) {
+// The press answers it, and it goes from over the rows before the finger lifts.
+func TestATapThatAnswersAFailureOnACardIsOnTheRowItWasPressedOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := ticked(t, listModel(t, prefs.ModeByGroup, 108, 45, stepSessions("alpha"), groupedCatalog()))
+		p.projectStore, p.groupEditor = &memoryProjects{catalog: groupedCatalog()}, &groupHiderStub{}
+		p.press(press('g'))
+		p.failures.add(errDisk)
+		p.send(ProjectsLoadedMsg{Projects: groupedCatalog().Projects, Groups: groupedCatalog().Groups})
+		p.after(4 * time.Second) // It has been read.
+		if !p.says(errDisk.Error()) {
+			t.Fatalf("the card doesn't say it:\n%s", drawn(p.Model))
+		}
+		rows := p.groupRows()
+		group := rows[slices.IndexFunc(rows, groupRow.aGroup)]
+		was := slices.IndexFunc(screen(p.Model), func(row string) bool { return strings.Contains(row, group.name) })
+		p.Model, _ = tapAt(t, p.Model, was)
+		if is := slices.IndexFunc(screen(p.Model), func(row string) bool { return strings.Contains(row, group.name) }); is == was || p.says(errDisk.Error()) {
+			t.Fatalf("the row is drawn on %d as on %d, the failure gone as it was pressed:\n%s", is, was, drawn(p.Model))
+		}
+		if want := groupKey(group.name); p.groups.list.at != want {
+			t.Errorf("the tap on %s has %q highlighted", want, p.groups.list.at)
+		}
+	})
+}
+
+// Esc over the whole screen is the way back to the list, which goes on saying it until
+// it has been read.
+func TestAFailureSaidOverAPreviewIsSaidOnTheListItGoesBackTo(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &memoryProjects{catalog: groupedCatalog(), err: errDisk, held: make(chan struct{})}
 		p := tickedCard(t, store)
@@ -183,10 +214,16 @@ func TestAFailureBehindAPreviewIsSaidOnceTheListIsBack(t *testing.T) {
 			t.Fatalf("the preview doesn't have the screen:\n%s", drawn(p.Model))
 		}
 		close(store.held)
-		p.after(10 * time.Second)
+		p.after(2 * time.Second)
+		if !p.previewCovers() || !p.says("couldn't rename api") {
+			t.Errorf("over the preview it draws:\n%s", drawn(p.Model))
+		}
 		p.press(keyEsc)
 		if p.previewCovers() || !p.says("couldn't rename api") || p.owed() != 1 {
 			t.Errorf("back on the list %d are owed, and it draws:\n%s", p.owed(), drawn(p.Model))
+		}
+		if p.after(time.Second); p.says("couldn't rename api") || p.owed() != 0 {
+			t.Errorf("read for 3 s and answered, %d are owed, and it draws:\n%s", p.owed(), drawn(p.Model))
 		}
 	})
 }

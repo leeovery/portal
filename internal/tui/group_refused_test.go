@@ -56,9 +56,9 @@ func (s *heldStore) ReplaceFolder(was, folder, from, group, via string) (bool, e
 	return s.Store.ReplaceFolder(was, folder, from, group, via)
 }
 
-func (s *heldStore) SetGroup(path, group, via string) (project.GroupChange, error) {
+func (s *heldStore) SetExistingGroup(path, group, via string) (project.GroupChange, error) {
 	<-s.held
-	return s.Store.SetGroup(path, group, via)
+	return s.Store.SetExistingGroup(path, group, via)
 }
 
 func (s *heldStore) SetNewGroup(path, group, via string) (project.GroupChange, error) {
@@ -390,7 +390,7 @@ func TestARefusalIsToldWhateverKeyClearsIt(t *testing.T) {
 					if key != "ctrl+c" {
 						c.says(why)
 					}
-					if told := c.SeeThrough(&strings.Builder{}); len(told) != 1 || !strings.Contains(told[0].Error(), why) {
+					if told, _ := c.SeeThrough(&strings.Builder{}); len(told) != 1 || !strings.Contains(told[0].Error(), why) {
 						c.Errorf("as the picker closes it says %q, want why quay was refused", told)
 					}
 				})
@@ -886,7 +886,8 @@ func TestARefusedRenameIsToldAsThePickerCloses(t *testing.T) {
 		c.elsewhere(addQuay(c.home))
 		close(c.store.held)
 		var failed []string
-		for _, err := range c.SeeThrough(&strings.Builder{}) {
+		told, _ := c.SeeThrough(&strings.Builder{})
+		for _, err := range told {
 			failed = append(failed, err.Error())
 		}
 		if want := []string{refusedQuay}; !slices.Equal(failed, want) {
@@ -972,12 +973,46 @@ func TestAGroupChosenThatGoesIsNotMadeAgain(t *testing.T) {
 		c.reads()
 		c.says("⚠ couldn't save loom's group: harbour has gone already")
 		c.press(keyEsc)
-		if told := c.SeeThrough(&strings.Builder{}); len(told) != 1 {
+		if told, _ := c.SeeThrough(&strings.Builder{}); len(told) != 1 {
 			c.Errorf("the card closed on it, it says %q, want why", told)
 		}
 		c.want()
 		c.wantLoomIn("")
 	})
+}
+
+// The same, gone as the choice is saved, before anything here has read that it has.
+func TestAGroupChosenThatHasGoneUnreadIsNotMadeAgain(t *testing.T) {
+	for name, tt := range map[string]struct {
+		elsewhere func(*project.Store) error
+		left      []project.Group
+	}{
+		"deleted": {func(s *project.Store) error { _, err := s.DeleteGroup("harbour", "cli"); return err }, nil},
+		"renamed": {func(s *project.Store) error { _, err := s.RenameGroup("harbour", "quay", "cli"); return err }, []project.Group{{Name: "quay", Folders: harbourGroup.Folders}}},
+	} {
+		for how, save := range map[string][]tea.KeyPressMsg{
+			"chosen with the arrows": {keyRight, keyEnter},
+			"typed":                  before(entering("harbour"), keyRight, keyRight, keyEnter),
+		} {
+			t.Run(name+", "+how, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					c := contest(t)
+					c.loomHere()
+					c.openLoom()
+					c.elsewhere(tt.elsewhere)
+					c.press(save...)
+					c.reads()
+					if _, there := groupIn(c.catalog, "harbour"); there {
+						c.Error("harbour, read to have gone, is shown again while the save waits")
+					}
+					c.release()
+					c.says("⚠ couldn't save loom's group: harbour has gone already")
+					c.want(tt.left...)
+					c.wantLoomIn("")
+				})
+			})
+		}
+	}
 }
 
 func catalogOf(c *contested) project.Catalog {

@@ -82,7 +82,7 @@ func TestCurrentCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("it prints the name of a session that is not answering", func(t *testing.T) {
+	t.Run("it prints the label of a session that is not answering", func(t *testing.T) {
 		dir := isolateStateDir(t)
 		current := backend.Session{Name: currentSessionName, Created: joinCreated}
 		fake := backendtest.New(current)
@@ -96,7 +96,7 @@ func TestCurrentCommand(t *testing.T) {
 		if err != nil {
 			t.Fatalf("current: %v", err)
 		}
-		if got, want := stdout.String(), currentSessionName+"\n"; got != want {
+		if got, want := stdout.String(), "dotfiles · user search\n"; got != want {
 			t.Errorf("stdout = %q, want %q", got, want)
 		}
 	})

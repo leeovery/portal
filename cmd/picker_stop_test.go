@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -94,7 +95,21 @@ func TestPickerStops(t *testing.T) {
 			t.Errorf("LastStop = %+v, want a restart at %v, untold %v", got, testBoot, untold)
 		}
 		stops.TellStop()
-		stops.finish()
+		stops.finish(time.Now())
+	}
+}
+
+// The wait is from when the picker closed, so what is waited for first takes no longer
+// for one that is never kept.
+func TestPickerStops_AreWaitedForASecondFromWhenThePickerClosed(t *testing.T) {
+	for since, want := range map[time.Duration]time.Duration{0: time.Second, 400 * time.Millisecond: 600 * time.Millisecond, 6 * time.Second: 0} {
+		synctest.Test(t, func(t *testing.T) {
+			stops, began := &pickerStops{telling: []chan struct{}{make(chan struct{})}}, time.Now()
+			stops.finish(began.Add(-since))
+			if waited := time.Since(began); waited != want {
+				t.Errorf("%v after it closed, waited %v more, want %v", since, waited, want)
+			}
+		})
 	}
 }
 
@@ -112,8 +127,8 @@ func TestPicker_KeepsWhatWasDismissedAsItCloses(t *testing.T) {
 			Asleep: sessionindex.Asleep{At: restarted.To, By: sessionindex.AsleepByStop, CreatedAt: testBoot.Add(-time.Hour), PID: 7},
 		})
 		recordStop(t, dir, restarted)
-		picker := &playedPicker{said: make(chan tea.Msg, 64)}
-		withFuncSeam(t, &runProgramFunc, func(m tui.Model) (tea.Model, error) {
+		picker := playPicker(t)
+		withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
 			picker.model, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 			picker.run(m.Init())
 			picker.awaitFrame(t, "This Mac restarted")

@@ -3,14 +3,12 @@ package tui
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -250,7 +248,7 @@ func TestRelist_TheOpeningCursorIsTheFirstRow(t *testing.T) {
 	})
 }
 
-func TestNoMatches_TheKeysTypeWhereverItIsReached(t *testing.T) {
+func TestNoMatches_OpenedOnATermTheKeysTypeInTheBox(t *testing.T) {
 	sessions := []Session{{Name: "alpha"}, {Name: "bravo"}}
 	open := func(deps Deps) func(t *testing.T) Model {
 		return func(t *testing.T) Model {
@@ -290,18 +288,6 @@ func TestNoMatches_TheKeysTypeWhereverItIsReached(t *testing.T) {
 		if got := m.sessionList.FilterState(); got != list.FilterApplied {
 			t.Errorf("filter state = %v, want it applied", got)
 		}
-	})
-
-	t.Run("a kill of the last match", func(t *testing.T) {
-		running(t, prefs.ModeByState, slices.Clone(sessions), nil, func(t *testing.T, p *runningPicker) {
-			p.filter("alpha")
-			p.press(killKeys...)
-			p.settle()
-			p.press(keyRune('x'))
-			if view := ansi.Strip(p.View().Content); !strings.Contains(view, `No sessions match "alphax"`) {
-				t.Errorf("want x typed into the filter:\n%s", view)
-			}
-		})
 	})
 }
 

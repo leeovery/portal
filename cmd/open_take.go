@@ -72,12 +72,17 @@ var (
 // own sessions are never taken. A take that fails is logged and the attach
 // goes ahead, drawn for another terminal at worst, but for one that finds the
 // session gone, which fails with an error wrapping backend.ErrNoSuchSession,
-// the lock released: the attach would make a new session of that name.
+// the lock released: the attach would make a new session of that name. Nor is a
+// session taken for a window that has closed, which the caller attaches nothing
+// in.
 func (c attachConnector) take(ctx context.Context, name string) (release func(), err error) {
 	if backend.IsPortalOwned(name) {
 		return func() {}, nil
 	}
 	release = c.lockTake(ctx, name)
+	if c.windowClosed() {
+		return release, nil
+	}
 	by := tui.WhereFrom(os.LookupEnv)
 	// The registry logs each runner's answer; one that didn't let go is left
 	// to the backend's detach.

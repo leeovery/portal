@@ -590,16 +590,3 @@ func TestLoadingBar_ColourlessShowsProgressInGlyphs(t *testing.T) {
 		}
 	}
 }
-
-func TestWarmPath_NoLoadingScreen(t *testing.T) {
-	m := New(fakeLister{})
-	if m.ActivePage() == PageLoading {
-		t.Fatal("warm path landed on PageLoading; want straight to the picker")
-	}
-	var model tea.Model = m
-	model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	model, _ = model.Update(SessionsMsg{Sessions: []Session{{Name: "a"}}})
-	if model.(Model).ActivePage() == PageLoading {
-		t.Error("warm path transitioned onto PageLoading; want never")
-	}
-}

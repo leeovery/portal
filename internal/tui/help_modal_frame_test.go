@@ -23,8 +23,9 @@ func TestHelpModalPanelBorderColour(t *testing.T) {
 }
 
 func TestHelpModalDividerToken(t *testing.T) {
-	content := renderHelpModalContent(sessionsKeymap(), testDarkTheme(t), false, nil)
-	sepSeq := tokenFgSeq(t, testDarkTheme(t).Border)
+	th := testDarkTheme(t)
+	content := joinedPanel(helpModalLayout(sessionsKeymap(), nil, false, th, false).compartments, th.Border, th, false)
+	sepSeq := tokenFgSeq(t, th.Border)
 	if !strings.Contains(content, sepSeq) {
 		t.Errorf("help frame + divider must be drawn in the border SGR core %q; missing in:\n%s", sepSeq, content)
 	}

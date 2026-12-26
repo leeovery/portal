@@ -324,7 +324,7 @@ func (m *Model) step(by move) {
 		from = now.cursor
 	}
 	to, meant := now.after(from, by), seen.after(from, by)
-	nowhere := meant == from && by != pastSnoozed
+	nowhere := meant == from && by != onward
 	switch {
 	case meant == to:
 	case by.paged(), nowhere, !now.holds(meant):

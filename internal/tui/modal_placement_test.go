@@ -4,39 +4,8 @@ import (
 	"go/ast"
 	"testing"
 
-	"charm.land/lipgloss/v2"
 	"github.com/leeovery/portal/internal/sourceguardtest"
 )
-
-func prePlaceModalOnClearedCanvas(panel string, width, height int) string {
-	return lipgloss.Place(width, height, lipgloss.Center, lipgloss.Center, panel)
-}
-
-func TestPlaceModalOnClearedCanvas_ByteIdenticalToInline(t *testing.T) {
-	panels := []string{
-		"",
-		"x",
-		"single line panel",
-		"line one\nline two\nline three",
-		"╭───────╮\n│ panel │\n╰───────╯",
-	}
-	dims := []struct{ w, h int }{
-		{80, 24},
-		{120, 40},
-		{40, 12},
-		{1, 1},
-		{0, 0},
-	}
-	for _, panel := range panels {
-		for _, d := range dims {
-			want := prePlaceModalOnClearedCanvas(panel, d.w, d.h)
-			if got := placeModalOnClearedCanvas(panel, d.w, d.h); got != want {
-				t.Errorf("placeModalOnClearedCanvas(%q, %d, %d) drift\n got: %q\nwant: %q",
-					panel, d.w, d.h, got, want)
-			}
-		}
-	}
-}
 
 func TestModalCentringAppearsInExactlyOnePlace(t *testing.T) {
 	source := sourceguardtest.PackageSource(t, ".", "modal.go")

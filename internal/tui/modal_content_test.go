@@ -10,12 +10,17 @@ import (
 // Each modal's panel whole, however short the terminal: the picker draws it
 // fitted to its room, through placeModal.
 
+func joinedPanel(compartments [][]string, border theme.Token, th theme.Theme, colourless bool) string {
+	rows, _ := framedPanelRows(compartments, border, th, colourless)
+	return lipgloss.JoinVertical(lipgloss.Left, rows...)
+}
+
 func renderKillModalContent(name string, fromInside bool, th theme.Theme, colourless bool) string {
 	return renderDestructiveConfirm(killModalSpec(Session{Name: name}, fromInside), th, colourless)
 }
 
 func renderDestructiveConfirm(spec destructiveConfirmSpec, th theme.Theme, colourless bool) string {
-	return renderJoinedPanel(destructiveConfirmLayout(spec, 120, th, colourless).compartments, th.Border, th, colourless)
+	return joinedPanel(destructiveConfirmLayout(spec, 120, th, colourless).compartments, th.Border, th, colourless)
 }
 
 func renderRemoveModalContent(name, path string, th theme.Theme, colourless bool) string {
@@ -23,7 +28,7 @@ func renderRemoveModalContent(name, path string, th theme.Theme, colourless bool
 }
 
 func renderRenameModalContent(input textinput.Model, oldName string, th theme.Theme, colourless bool) string {
-	return renderJoinedPanel(renameModalLayout(input, oldName, 120, th, colourless).compartments, th.Border, th, colourless)
+	return joinedPanel(renameModalLayout(input, oldName, 120, th, colourless).compartments, th.Border, th, colourless)
 }
 
 func helpModalBody(entries []keymapEntry, th theme.Theme, colourless bool) string {

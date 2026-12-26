@@ -19,20 +19,20 @@ demo/record.sh portal-cold loading    # the tapes named
 
 | Tape | Scenario or fixture | Size | Art |
 |---|---|---|---|
-| `portal-cold` | `portal-cold` | 120 × 40 | `art/portal-cold.webp`, `.mp4`: the README's lead: the first launch after a reboot, the loading page restoring twelve sessions, the picker landing on them, and a restored session's scrollback previewed |
-| `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list by state, by group and by most recent, finding, the preview, and a new session's card |
+| `portal-cold` | `portal-cold` | 120 × 40 | `art/portal-cold.webp`, `.mp4`: the README's lead: the first launch after a restart, the loading page bringing back the three eager sessions, the picker landing on the list with every other asleep, and one of those previewed, then opened into its resume command |
+| `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list by state and by group, one group shown alone, then by most recent, the preview beside it, a session snoozed, found and opened again, and one started from the card |
 | `themes` | `themes` | 120 × 40 | `art/themes.webp`, `.mp4`: the theme panel, previewing each built-in over the sessions, from tokyo-night and back |
-| `loading` | `portal-cold` | 120 × 40 | `art/loading.webp`, a still: the loading page, 8 of 12 sessions restored |
+| `loading` | `portal-cold` | 120 × 40 | `art/loading.webp`, a still: the loading page, 2 of 3 eager sessions brought back |
 | `sessions-by-group` | fixture `sessions-by-group` | 108 × 44 | `art/sessions-by-group.webp`, a still: the sessions by group |
-| `preview` | fixture `preview-screen` | 120 × 40 | `art/preview.webp`, a still: a session's scrollback, previewed |
+| `preview` | fixture `preview-beside-tablet` | 108 × 44 | `art/preview.webp`, a still: the screen of a session asking something, beside the list |
 | `help-modal` | fixture `sessions-help` | 120 × 40 | `art/help-modal.webp`, a still: the keys, over the sessions |
 | `edit-project` | fixture `project-card` | 108 × 44 | `art/edit-project.webp`, a still: a project's card, its name, aliases and group |
-| `filtering` | fixture `sessions-filtering` | 120 × 40 | `art/filtering.webp`, a still: the sessions narrowed as a filter is typed |
-| `kill-confirm` | fixture `sessions-kill-confirm` | 120 × 40 | `art/kill-confirm.webp`, a still: a kill, asked to confirm |
+| `filtering` | fixture `sessions-finding` | 108 × 44 | `art/filtering.webp`, a still: the sessions found as a term is typed, those asleep among them |
+| `new-session` | fixture `new-session` | 108 × 44 | `art/new-session.webp`, a still: the card that starts a session, listing the folder it was opened from and then the projects |
 | `theme-panel` | fixture `theme-panel-open` | 120 × 40 | `art/theme-panel.webp`, a still: the theme panel over the sessions, its cursor on tokyo-night |
 
 A tape's art is named after it. `record.sh`'s `stills` list says which tapes are stills: every
-tape that runs a fixture, and `loading`, which stops the `portal-cold` scenario at 2 seconds. A
+tape that runs a fixture, and `loading`, which stops the `portal-cold` scenario at 1.35 seconds. A
 fixture's still types the fixture's keys while hidden, so its last frame is the one the golden frame
 draws.
 
@@ -42,30 +42,36 @@ A scenario, in `internal/capture/scenarios.go`, is a fixture's world and its cue
 bootstrap streams to the loading page, each step at its offset in seconds from the start, and the
 moment the restore lands:
 
-- **`portal-cold`**, twelve sessions as a reboot leaves them where every one has an
-  eager resume hook. zmx is checked at 0.25s; the saver's steps come at 0.5, 0.65 and 0.8; the
-  sessions are restored one every 0.15s from 0.9, 8 of 12 at 1.95 as the loading frame draws it; the
-  restore is done at 2.7 and the latch written at 2.8; and the bootstrap completes at 2.9. The
-  lister lists no session before then and all twelve after, so the picker lands on them.
-- **`portal-tour`**, eight sessions, most in the groups client, personal and work, opened by state, so
-  `s` steps through every order.
+- **`portal-cold`**, forty sessions as a restart leaves them, all asleep, and three servers whose
+  resume hooks are eager. zmx is checked at 0.25s; the saver's steps come at 0.5, 0.65 and 0.8; the
+  three come back at 0.9, 1.2 and 1.5, 2 of 3 from 1.2 as the loading frame draws it; the restore is
+  done at 1.6 and the latch written at 1.7; and the bootstrap completes at 1.8. The lister lists no
+  session before then and every one after, so the picker lands on them.
+- **`portal-tour`**, forty sessions in the groups harbour, lumen, orchard and personal, opened by
+  state, so `s` steps through every order.
 - **`themes`**, the tour's world, with a theme source whose rows keep each built-in's own palette,
   so the panel previews each one as its cursor reaches it.
 
 ```go
 checks(0.25),             // zmx checked
 saverStep(0.5, 2),        // the first of the steps the loading page shows as starting the saver
-restores(0.9, 0.15, 12),  // twelve sessions restored, one every 0.15s from 0.9
-completes(coldCompletes), // the bootstrap complete, at 2.9: the picker lands on the restored sessions
+restores(0.9, 0.3, 3),    // three sessions brought back, one every 0.3s from 0.9
+completes(coldCompletes), // the bootstrap complete, at 1.8: the picker lands on the sessions
 ```
+
+A scenario's sessions change as the keys change them (`internal/capture/played.go`): one snoozed is
+asleep, one opened is awake, and one started is on the list. Opening one shows a screen of the
+scenario's own where Portal would attach: the session's scrollback, then what its resume command
+prints if it was asleep. `Alt+D` there goes back to the picker, on that session, and `Ctrl+C` ends
+the play.
 
 A scenario's world leaves every spawn, detector, persister, runner and hydrating seam nil, as a
 fixture does, so nothing it plays reaches a terminal window, a session or a file, and nothing is
-ever written. The preview reads each session's scrollback from the scenario's histories: generic
-shell output, naming no tool and nothing personal.
+ever written. The preview reads each session's scrollback from the scenario's histories: a coding
+agent's or a shell's, naming no tool and nothing personal.
 
 The picker runs as it does live. `Scenario.Model` builds the world first, then reads the clock, so
-a cue at 2.5 seconds plays 2.5 seconds after the capture tool builds the model. That is a little
+a cue at 1.5 seconds plays 1.5 seconds after the capture tool builds the model. That is a little
 before the program's first screen, which the tape's zero waits for, so a recording's cues land a
 little early against its clock (see the quarter-second rule below). The picker's own timers, such
 as the loading page's minimum time on screen, run in real time beside the cues. The scenario plays
@@ -117,7 +123,7 @@ records, so what else `demo/out/` holds stays.
 `go test ./internal/capture` plays every tape in `demo/` as it's recorded. `tape_test.go` parses the
 tapes themselves, so a tape and its test can't drift: a strict subset of vhs's language (comments,
 `Output`, the header's `Set`s, `Hide` and `Show`, `Type`, `Sleep`, the named keys with a count,
-`Shift+Tab`, `Ctrl+<letter>` and `Wait+Screen`), anything else refused. The clock starts at the
+`Shift+Tab`, `Ctrl+<letter>`, `Alt+<letter>` and `Wait+Screen`), anything else refused. The clock starts at the
 first `Wait+Screen`, so a `Sleep` before it takes no time on the program's clock, and each key typed
 takes the tape's typing speed, 50 ms where it sets none. No key follows an `Escape` within the
 terminal reader's escape timeout (ultraviolet's `DefaultEscTimeout`, 50 ms), where it could be read
@@ -138,7 +144,7 @@ the screen: a key, a cue, the restore, or a run of keycaps fading. A recording s
 vhs sees the program's first screen, a little after the program's own, and its keys land a little
 late, so a screen checked closer than that could be recorded either side of the change. A tape whose
 art has to sit closer, by design, is listed in `tightCheckpoints` with its window and why: `loading`,
-whose 8 of 12 shows only from the 8th restore, at 1.95s, to the 9th, at 2.1s. A test holds its
+whose 2 of 3 shows only from the 2nd session back, at 1.2s, to the 3rd, at 1.5s. A test holds its
 screen the same throughout the window, and an entry whose tape no longer sits close to a change
 fails, to be deleted.
 

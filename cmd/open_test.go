@@ -1228,7 +1228,7 @@ type stubProjectEditor struct{}
 
 func (s *stubProjectEditor) Rename(_, _, _ string) error { return nil }
 
-func (s *stubProjectEditor) SetGroup(_, _, _ string) (project.GroupChange, error) {
+func (s *stubProjectEditor) SetExistingGroup(_, _, _ string) (project.GroupChange, error) {
 	return project.GroupChange{}, nil
 }
 
@@ -1424,16 +1424,6 @@ func TestBuildTUIModel_Bootstrapping(t *testing.T) {
 		}
 		if m.Bootstrapping() {
 			t.Error("Bootstrapping() = true, want false")
-		}
-	})
-
-	t.Run("by default starts on the list", func(t *testing.T) {
-		deps := testPickerDeps()
-
-		m := buildTUIModel(deps, pickerLanding{}, nil)
-
-		if m.ActivePage() != tui.PageSessions {
-			t.Errorf("ActivePage() = %d, want PageSessions (%d)", m.ActivePage(), tui.PageSessions)
 		}
 	})
 
@@ -1988,7 +1978,7 @@ func TestOpenCommand_NoArgs_NoFilter_LaunchesPicker(t *testing.T) {
 	}
 }
 
-func TestOpenCommand_CommandNoTarget_ExecFlag_OpensProjectsPicker(t *testing.T) {
+func TestOpenCommand_CommandNoTarget_ExecFlag_OpensTheNewSessionCard(t *testing.T) {
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: &nopRunner{}})
 
 	lister := &recordingFilterLister{}
@@ -2045,7 +2035,7 @@ func TestOpenCommand_CommandNoTarget_ExecFlag_OpensProjectsPicker(t *testing.T) 
 	}
 }
 
-func TestOpenCommand_CommandNoTarget_DashDash_OpensProjectsPicker(t *testing.T) {
+func TestOpenCommand_CommandNoTarget_DashDash_OpensTheNewSessionCard(t *testing.T) {
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: &nopRunner{}})
 
 	lister := &recordingFilterLister{}

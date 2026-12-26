@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"maps"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/spawn"
 )
@@ -41,8 +43,12 @@ func multiSelectBlockedFlashText(id spawn.Identity) string {
 }
 
 // Entry or a toggle on a header row (or an empty list) marks nothing rather than
-// being special-cased.
+// being special-cased, but for a filter that has lost its last match, where there is
+// nothing to pick.
 func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
+	if m.sessionListNoMatches() {
+		return m, nil
+	}
 	if !m.multiSelectMode {
 		// Proactive block: on a resolved-unsupported terminal `m` must not open a
 		// walkable dead-end mode whose Enter can never fire a burst. Detection
@@ -62,15 +68,19 @@ func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	if m.selectedSessions == nil {
-		m.selectedSessions = map[string]struct{}{}
+	// A copy, since the model before this key, which tells what the key changed, has
+	// the same map.
+	marked := maps.Clone(m.selectedSessions)
+	if marked == nil {
+		marked = map[string]struct{}{}
 	}
 	name := si.Session.Name
-	if _, marked := m.selectedSessions[name]; marked {
-		delete(m.selectedSessions, name)
+	if _, was := marked[name]; was {
+		delete(marked, name)
 	} else {
-		m.selectedSessions[name] = struct{}{}
+		marked[name] = struct{}{}
 	}
+	m.selectedSessions = marked
 	return m, nil
 }
 
@@ -94,6 +104,12 @@ func (m Model) handleMultiSelectEnter() (tea.Model, tea.Cmd) {
 		}
 		return m.openSession(name)
 	default:
-		return m.beginBurst(m.orderedMarkedSessions())
+		marked := m.orderedMarkedSessions()
+		for _, name := range marked {
+			if a := m.ending(name, openKeyGlyph); a != nil {
+				return m.sayEnding(a)
+			}
+		}
+		return m.beginBurst(marked)
 	}
 }

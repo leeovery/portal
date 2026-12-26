@@ -38,7 +38,7 @@ func TestFinder_FindsWhatThePickerDoes(t *testing.T) {
 		{Name: "ebb", Project: boats, Dir: "/srv/worktree", Asleep: true},
 		{Name: "nest", Cwd: gull},
 		{Name: "docs", Dir: filepath.Join(root, "harbour-docs")},
-		{Name: "quiet", NotAnswering: true},
+		{Name: "quiet", Label: "Neap tide", Project: boats, NotAnswering: true},
 	}
 	catalog := project.Catalog{
 		Projects: []project.Project{{Path: boats, Name: "harbour"}},
@@ -55,8 +55,8 @@ func TestFinder_FindsWhatThePickerDoes(t *testing.T) {
 	finder := Finder{Home: root, Catalog: catalog, DirRunner: noGit{}, Within: time.Minute}
 
 	for term, want := range map[string][]string{
-		"spring": {"tide"}, "EB": {"ebb"}, "~/link": {"tide"}, "worktree": {"ebb"},
-		"harbour": {"docs", "ebb", "tide"}, "coast": {"ebb", "tide"}, "Coast/harb": {"ebb", "tide"},
+		"spring": {"tide"}, "neap": {"quiet"}, "EB": {"ebb"}, "~/link": {"tide"}, "worktree": {"ebb"},
+		"harbour": {"docs", "ebb", "quiet", "tide"}, "coast": {"ebb", "quiet", "tide"}, "Coast/harb": {"ebb", "quiet", "tide"},
 		"gull": {"nest"}, " quiet ": {"quiet"}, "zzz": nil, "  ": nil,
 	} {
 		var shown []string

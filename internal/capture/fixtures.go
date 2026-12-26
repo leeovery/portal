@@ -116,9 +116,9 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		ThemeKeys:     f.themeKeys,
 		ThemeSource:   f.themeSource(th),
 		Lister:        lister,
-		Killer:        fakeKiller{},
+		Killer:        fakeKiller{lister: lister},
 		Snoozer:       fakeSnoozer{lister: lister, working: f.working},
-		AskedKiller:   fakeKiller{},
+		AskedKiller:   fakeKiller{lister: lister},
 		Labeller:      fakeLabeller{},
 		Creator:       fakeCreator{},
 		ProjectStore:  store,
@@ -207,6 +207,8 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsMostRecentFixture,
 		sessionsByGroupFixture,
 		sessionsByGroupFoldedFixture,
+		sessionsOnAHeadingFixture,
+		sessionsOnTheAsleepFixture,
 		sessionsOneGroupFixture,
 		sessionsOneGroupEmptyFixture,
 		sessionsPickNotShownFixture,
@@ -222,8 +224,12 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsFindingFixture,
 		sessionsFindingPhoneFixture,
 		sessionsFindingNothingFixture,
+		sessionsFoundFixture,
+		sessionsFoundPhoneFixture,
+		sessionsFoundLastKilledFixture,
 		sessionsRestartedFixture,
 		sessionsRestartedPhoneFixture,
+		sessionsRestartedByGroupPhoneFixture,
 		sessionsRestartedEagerFixture,
 		sessionsStoppedFixture,
 		sessionsKillConfirmFixture,
@@ -243,6 +249,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsSearchResultsFixture,
 		sessionsSearchHomeFixture,
 		sessionsNotAnsweringFixture,
+		sessionsNotAnsweringByGroupFixture,
 		newSessionFixture,
 		newSessionPhoneFixture,
 		newSessionNarrowFixture,
@@ -663,14 +670,15 @@ func sessionsSearchHomeFixture() *Fixture {
 	return fx
 }
 
-// Sessions that did not answer, each known by its name alone, beside ones that
-// did — one under the cursor, so both the selected and the canvas dimming show.
+// Two sessions that did not answer, one known by what was recorded of it and one by
+// its name alone, beside ones that did — one under the cursor, so both the selected
+// and the canvas dimming show.
 func sessionsNotAnsweringFixture() *Fixture {
 	sessions := []tui.Session{
 		{Name: "kiln-relayx-explore", NotAnswering: true},
 		{Name: "orchard-pipeline-codify", Dir: "/home/user/code/orchard-pipeline"},
 		{Name: "lumen-sync-engine", Dir: "/home/user/code/lumen"},
-		{Name: "quill-Ue9fLr", NotAnswering: true},
+		{Name: "quill-Ue9fLr", Label: "cut the start-up time", Dir: "/home/user/code/quill", NotAnswering: true},
 		{Name: "loom-p84cXa", Dir: "/home/user/code/loom"},
 	}
 
@@ -1012,9 +1020,9 @@ func loadingScreenFixture() *Fixture {
 		{Index: 2},
 		{Index: 3},
 		{Index: 4},
-		// Sets the active "Restoring sessions" 8/12 counter without completing
+		// Sets the active "Restoring sessions" 2/3 counter without completing
 		// restore, so the page sits mid-restore.
-		{Index: 5, RestoreN: 8, RestoreM: 12},
+		{Index: 5, RestoreN: 2, RestoreM: 3},
 	}
 	return &Fixture{
 		name:          "loading-screen",

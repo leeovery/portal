@@ -35,17 +35,13 @@ func sessionsMarkLegend(th theme.Theme, colourless bool) []helpLegendEntry {
 	return legend
 }
 
-func renderHelpModalContent(entries []keymapEntry, th theme.Theme, colourless bool, legend []helpLegendEntry) string {
-	return renderJoinedPanel(helpModalLayout(entries, legend, false, th, colourless).compartments, th.Border, th, colourless)
-}
-
 // helpModalLayout is the help panel: its title holds still, and the keys and
 // the legend under them scroll. scrolls has the title name the scroll keys.
 func helpModalLayout(entries []keymapEntry, legend []helpLegendEntry, scrolls bool, th theme.Theme, colourless bool) panelLayout {
 	bodyRows := helpModalBodyRows(entries, th, colourless)
 	legendRows := helpModalLegendRows(legend, th, colourless)
 
-	// The title must be laid out here rather than inside renderJoinedPanel: its
+	// The title must be laid out here rather than inside framedPanelRows: its
 	// width depends on contentWidth, since `esc close` right-aligns to it.
 	contentWidth := lipgloss.Width(helpModalHeader(0, scrolls, th, colourless))
 	for _, r := range slices.Concat(bodyRows, legendRows) {

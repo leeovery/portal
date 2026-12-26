@@ -306,8 +306,8 @@ func TestSnooze_AProgramThatBeginsWorkingAsItsSessionIsLocked(t *testing.T) {
 
 	t.Run("goes from the list, whose question was answered", func(t *testing.T) {
 		b, fake, _ := stage(t)
-		result := (&pickerSnoozer{ctx: t.Context(), b: b}).Snooze(tui.Session{Name: "api-x7Kd9a", Label: "api work"})
-		if err := result(); err != nil || !slices.Equal(killed(fake), []string{"api-x7Kd9a"}) {
+		err := pickerSnoozer{ctx: t.Context(), b: b}.Snooze(tui.Session{Name: "api-x7Kd9a", Label: "api work"})
+		if err != nil || !slices.Equal(killed(fake), []string{"api-x7Kd9a"}) {
 			t.Errorf("error = %v, ended %q; want it snoozed", err, killed(fake))
 		}
 	})

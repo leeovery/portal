@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -38,19 +39,19 @@ func (m Model) bringBack(s Session) (tea.Model, tea.Cmd) {
 	})
 }
 
-// landBroughtBack attaches the session an open brought back, or says why it
-// couldn't be, with the rows read again. Once the user has moved on it says
+// landBroughtBack attaches the session an open brought back, or has why it
+// couldn't be told, with the rows read again. Once the user has moved on it says
 // nothing: one that comes back runs all the same, and its row shows which it is.
 func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
 	if !m.landOpen(msg.gen) {
 		return m, m.fetchSessionsCmd()
 	}
 	if msg.err != nil {
-		cmd := m.setFlash(msg.err.Error())
-		return m, tea.Batch(cmd, m.fetchSessionsCmd())
+		m.failures.add(FailureOf(msg.name, msg.err))
+		return m, m.fetchSessionsCmd()
 	}
 	m.selected = msg.name
-	return m, tea.Quit
+	return m.quit()
 }
 
 // rowOf is the row of the session name as last listed, and the zero Session
@@ -62,6 +63,9 @@ func (m Model) rowOf(name string) Session {
 	}
 	return m.sessions[i]
 }
+
+// calledOnRow is what its row calls the session name, or its name once it has none.
+func (m Model) calledOnRow(name string) string { return cmp.Or(m.rowOf(name).DisplayName(), name) }
 
 func (m Model) asleep(s Session) bool {
 	return s.Asleep && m.sessionRestorer != nil

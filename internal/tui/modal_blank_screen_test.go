@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -69,6 +70,11 @@ func TestModalBlankScreen_CentresPanelUsingTerminalDims(t *testing.T) {
 	}
 	if topBorderRow >= h-1 {
 		t.Errorf("modal top border at row %d is not vertically centred (h=%d)", topBorderRow, h)
+	}
+	border := ansi.Strip(lines[topBorderRow])
+	left, right := strings.Index(border, "╭"), len(border)-strings.Index(border, "╮")-len("╮")
+	if left == 0 || max(left-right, right-left) > 1 {
+		t.Errorf("the modal has %d cells to its left and %d to its right, want it centred", left, right)
 	}
 }
 

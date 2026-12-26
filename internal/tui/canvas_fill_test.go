@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/sourceguardtest"
@@ -57,83 +56,6 @@ func TestCanvasFill_PaintsThePerCellBackgroundInOnePlace(t *testing.T) {
 			if inKernel != 1 {
 				t.Errorf("%s is called %d times in %s (%q), want exactly one — the kernel's single loop", helper, inKernel, canvasFillFile, called)
 			}
-		}
-	})
-}
-
-// The fill as fillCanvas spelled it inline, before both callers were routed
-// through the kernel. Frozen: it is what byte-identity is measured against.
-func preConsolidationFillCanvas(m Model, view string) string {
-	w, h := m.termDims()
-	contentW := m.contentWidth()
-	contentH := m.pageHeight()
-	if m.colourless {
-		content := m.overlayThemePanelOnContent(fillColourless(view, contentW, contentH), contentW, contentH)
-		return insetColourless(content, w, h, contentW, contentH)
-	}
-	canvas := lipgloss.NewStyle().Background(m.themeState.active.Canvas.Color())
-	canvasBg := canvasBgParams(m.themeState.active.Canvas.Color())
-	parser := ansi.NewParser()
-
-	lines := strings.Split(view, "\n")
-	out := make([]string, 0, contentH)
-	for _, line := range lines {
-		if len(out) == contentH {
-			break
-		}
-		line = backfillCanvasBackground(line, canvasBg, parser)
-		out = append(out, padLineToCanvasWidth(line, contentW, canvas))
-	}
-	blank := canvas.Render(strings.Repeat(" ", contentW))
-	for len(out) < contentH {
-		out = append(out, blank)
-	}
-	content := m.overlayThemePanelOnContent(strings.Join(out, "\n"), contentW, contentH)
-	return insetCanvasCanvas(strings.Split(content, "\n"), w, h, contentW, canvas)
-}
-
-func TestFillCanvas_ComposesTheFrameTheInlineFillComposed(t *testing.T) {
-	const w, h = 90, 24
-
-	t.Run("it composes the frame the inline fill composed", func(t *testing.T) {
-		for _, tc := range []struct {
-			name  string
-			model func(t *testing.T) Model
-		}{
-			{"sessions without a band", func(t *testing.T) Model {
-				return newCanvasTestModel(t, w, h, theme.MemberDark)
-			}},
-			{"sessions with a band", func(t *testing.T) Model {
-				m := newCanvasTestModel(t, w, h, theme.MemberDark)
-				m.flashText = "renamed"
-				return m
-			}},
-			{"a modal", func(t *testing.T) Model {
-				m := newCanvasTestModel(t, w, h, theme.MemberDark)
-				m.modal = modalHelp
-				return m
-			}},
-			{"the theme panel open", func(t *testing.T) Model {
-				m := themeOpenTestPopulatedModel(t, newOpenThemeSource(themeOpenTestUnion()))
-				m.termWidth, m.termHeight = w, h
-				m = pressPanelKey(t, m, tea.KeyPressMsg{Code: 't', Text: "t"})
-				if !m.themePanel.open {
-					t.Fatal("setup invariant: t did not open the theme panel")
-				}
-				return m
-			}},
-			{"colourless", func(t *testing.T) Model {
-				return colourlessTestModel(t, w, h)
-			}},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				m := tc.model(t)
-				view := m.viewString()
-				if got, want := m.fillCanvas(view), preConsolidationFillCanvas(m, view); got != want {
-					t.Errorf("the composed frame drifted from the inline fill's\n got: %q\nwant: %q",
-						strings.ReplaceAll(got, "\x1b", "\\e"), strings.ReplaceAll(want, "\x1b", "\\e"))
-				}
-			})
 		}
 	})
 }

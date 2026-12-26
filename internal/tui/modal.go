@@ -62,7 +62,7 @@ func renderRenameModalOnClearedCanvas(input textinput.Model, oldName string, wid
 
 func (m Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok && keyIsCtrlC(keyMsg) {
-		return m, tea.Quit
+		return m.quit()
 	}
 
 	if kind, ok := cardOf(m.modal); ok {

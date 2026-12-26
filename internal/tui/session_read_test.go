@@ -87,6 +87,16 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 
+	t.Run("one whose row has gone by then is told of by its name", func(t *testing.T) {
+		m := rereadModel(t, sessions, &takenReader{err: errors.New("session wedged-Lp4s is not answering")})
+
+		m, cmd := pressKeys(m, keyEnter)
+		m = deliver(t, m, SessionsMsg{Sessions: stepSessions("zulu")})
+		m, next := landReread(t, m, cmd)
+
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu"})
+	})
+
 	t.Run("a read found not answering flashes why and attaches nothing", func(t *testing.T) {
 		m := rereadModel(t, sessions, &takenReader{session: Session{Name: "wedged-Lp4s", NotAnswering: true}, found: true})
 

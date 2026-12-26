@@ -372,16 +372,3 @@ func builtinCanvasValue(slug string) string {
 	}
 	return loaded.Theme.Canvas.Value
 }
-
-// Resolves through All() so a role that stops existing fails loudly rather than
-// yielding a zero token.
-func tokenNamed(t *testing.T, th theme.Theme, name string) theme.Token {
-	t.Helper()
-	for _, tok := range th.All() {
-		if tok.Name == name {
-			return tok
-		}
-	}
-	t.Fatalf("theme carries no token named %q", name)
-	return theme.Token{}
-}

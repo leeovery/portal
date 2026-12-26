@@ -61,7 +61,7 @@ func (s sessionState) look() stateLook {
 		stateFinished:     {"✓", "finished", "FINISHED", "Finished, and not looked at since", bold(statePositive), bold(statePositive), bold(textPrimary)},
 		stateWorking:      {"…", "working", "WORKING", "Working", bold(accentMode), bold(accentMode), plain(textPrimary)},
 		stateIdle:         {"·", "idle", "IDLE", "Idle", plain(textMuted), plain(textTertiary), plain(textTertiary)},
-		stateShell:        {"$", "shell", "SHELL", "No agent in it", plain(textMuted), plain(textTertiary), plain(textTertiary)},
+		stateShell:        {"$", "shell", "SHELL", "No agent heard in it", plain(textMuted), plain(textTertiary), plain(textTertiary)},
 		stateAsleep:       {"z", "asleep", "ASLEEP", "Asleep: opening it brings it back", plain(textSubtle), plain(textSubtle), plain(textMuted)},
 		stateNotAnswering: {"!", "not answering", "NOT ANSWERING", "Not answering", plain(textMuted), plain(textMuted), plain(textMuted)},
 	}[s]

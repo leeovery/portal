@@ -12,9 +12,11 @@ import (
 // The keys the list's footer names, most wanted first, since they go from the
 // right where they don't fit. Each is worded by the page's keymap.
 var (
-	footerKeys        = []string{"⏎", previewKeyGlyph, "s", groupsKey, "n", "z", "/", "m"}
-	groupedFooterKeys = []string{"⏎", previewKeyGlyph, "s", "→", groupsKey, "h", "e", "n", "/"}
-	emptyListKeys     = []string{"n", groupsKey, "t", "q"}
+	footerKeys        = []string{openKeyGlyph, previewKeyGlyph, "s", groupsKey, "n", snoozeKey, "/", "m"}
+	groupedFooterKeys = []string{openKeyGlyph, previewKeyGlyph, "s", foldKeyGlyph, groupsKey, hideKey, "e", "n", "/"}
+	// foundKeys are for the matches a filter was left on, its box closed.
+	foundKeys     = []string{openKeyGlyph, previewKeyGlyph, snoozeKey, "/", "esc", renameKey, killKey, "m"}
+	emptyListKeys = []string{"n", groupsKey, "t", "q"}
 	// emptyGroupKeys are those that work with one group shown alone that has no
 	// session, though others do.
 	emptyGroupKeys = []string{"s", groupsKey, "n", "/", "t", "q"}
@@ -24,11 +26,14 @@ var (
 // list.
 var (
 	noMatchKeys     = []keymapEntry{{Key: "esc", Action: "clear"}}
-	findingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "clear"}}
+	findingKeys     = []keymapEntry{{Key: openKeyGlyph, Action: "open", OfSession: true}, {Key: "⇥", Action: "more keys"}, {Key: "esc", Action: "clear"}, {Key: "↑↓", Action: "move"}}
 	pickFindingKeys = []keymapEntry{{Key: "⏎", Action: "browse"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "clear"}}
 	pickingNoneKeys = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "esc", Action: "cancel"}}
-	pickingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "m", Action: "pick"}, {Key: previewKeyGlyph, Action: "preview"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "cancel"}}
+	pickingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "m", Action: "pick", OfSession: true}, {Key: previewKeyGlyph, Action: "preview", OfSession: true}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "cancel"}}
 )
+
+// foundWords are what two of foundKeys are called there.
+var foundWords = map[string]string{"/": "type again", "esc": "clear"}
 
 // footerEntries are the keys the footer names now.
 func (m Model) footerEntries() []keymapEntry {
@@ -36,10 +41,15 @@ func (m Model) footerEntries() []keymapEntry {
 	if m.previewForm() != previewBeside {
 		return entries
 	}
+	return reworded(entries, map[string]string{previewKeyGlyph: "close preview"})
+}
+
+// reworded is entries with what each key of words does called what words has.
+func reworded(entries []keymapEntry, words map[string]string) []keymapEntry {
 	entries = slices.Clone(entries)
-	for i := range entries {
-		if entries[i].Key == previewKeyGlyph {
-			entries[i].Action = "close preview"
+	for i, e := range entries {
+		if word, ok := words[e.Key]; ok {
+			entries[i].Action = word
 		}
 	}
 	return entries
@@ -48,8 +58,10 @@ func (m Model) footerEntries() []keymapEntry {
 // The box owns the keyboard while it is open, so it comes before a pick under way.
 func (m Model) keysForNow() []keymapEntry {
 	switch {
-	case m.sessionListNoMatches():
+	case m.sessionListNoMatches() && m.sessionList.SettingFilter():
 		return noMatchKeys
+	case m.sessionListNoMatches() && m.multiSelectMode:
+		return pickingNoneKeys
 	case m.sessionListEmpty():
 		return keysNamed(m.sessionsHelpKeymap(), emptyListKeys)
 	case m.emptyAlone() != "":
@@ -57,13 +69,48 @@ func (m Model) keysForNow() []keymapEntry {
 	case m.sessionList.SettingFilter() && m.multiSelectMode:
 		return pickFindingKeys
 	case m.multiSelectMode:
-		return pickingKeys
+		return m.workingHere(pickingKeys)
+	case m.sessionList.SettingFilter():
+		return m.working(findingKeys)
 	case m.finding():
-		return findingKeys
+		return reworded(m.working(keysNamed(m.sessionsHelpKeymap(), foundKeys)), foundWords)
 	case m.sessionListMode == prefs.ModeByGroup:
-		return keysNamed(m.sessionsHelpKeymap(), groupedFooterKeys)
+		return m.workingHere(keysNamed(m.sessionsHelpKeymap(), groupedFooterKeys))
 	}
-	return keysNamed(m.sessionsHelpKeymap(), footerKeys)
+	return m.workingHere(keysNamed(m.sessionsHelpKeymap(), footerKeys))
+}
+
+// working is entries but for those that do nothing on the line under the cursor.
+func (m Model) working(entries []keymapEntry) []keymapEntry {
+	return slices.DeleteFunc(slices.Clone(entries), func(e keymapEntry) bool { return !m.worksHere(e) })
+}
+
+// workingHere is working where the line can fold. On one that is no session's, a
+// heading or a group's asleep sessions, → comes first, for what it does there.
+func (m Model) workingHere(entries []keymapEntry) []keymapEntry {
+	entries = m.working(entries)
+	f, folds := m.foldOf(m.highlighted())
+	if _, onSession := m.previewed(); !folds || onSession {
+		return entries
+	}
+	entries = dropKeymapKey(entries, foldKeyGlyph)
+	return slices.Insert(entries, 0, keymapEntry{Key: foldKeyGlyph, Action: f.word()})
+}
+
+// worksHere reports whether e does anything of use on the line under the cursor. The
+// preview of any but a session is empty, though one open there still closes.
+func (m Model) worksHere(e keymapEntry) bool {
+	switch {
+	case e.Key == hideKey:
+		return m.hides(m.highlighted()) != ""
+	case e.Key == previewKeyGlyph && m.previewForm() == previewBeside:
+		return true
+	}
+	if !e.OfSession {
+		return true
+	}
+	s, onSession := m.previewed()
+	return onSession && m.ending(s.Name, e.Key) == nil && (e.Key != snoozeKey || !s.Asleep)
 }
 
 // keysForNoRow are those of the ones keysForNow would name that do anything where the
@@ -103,22 +150,24 @@ const (
 func renderSessionsFooter(entries []keymapEntry, w int, th theme.Theme, colourless bool) string {
 	help := boldKeyHint(keymapEntry{Key: "?", Action: "help"}, th, colourless)
 	helpWidth := lipgloss.Width(help)
-	var row strings.Builder
-	at := 0
-	for i, e := range entries {
-		hint := boldKeyHint(e, th, colourless)
-		if i > 0 {
-			hint = headerCanvasBg(th, colourless).Render(spaces(footerKeyGap)) + hint
-		}
-		width := lipgloss.Width(hint)
-		if at+width > w-helpWidth-footerHelpGap {
-			break
-		}
-		row.WriteString(hint)
-		at += width
+	var hints []string
+	for _, e := range footerFitting(entries, w-helpWidth-footerHelpGap) {
+		hints = append(hints, boldKeyHint(e, th, colourless))
 	}
-	keys := assembleRightAnchoredRow(row.String(), at, help, helpWidth, w, th, colourless)
+	row := strings.Join(hints, headerCanvasBg(th, colourless).Render(spaces(footerKeyGap)))
+	keys := assembleRightAnchoredRow(row, lipgloss.Width(row), help, helpWidth, w, th, colourless)
 	return lipgloss.JoinVertical(lipgloss.Left, footerTopRule(w, th, colourless), keys)
+}
+
+// footerFitting are the first of entries, as many as room has the cells for.
+func footerFitting(entries []keymapEntry, room int) []keymapEntry {
+	at := -footerKeyGap
+	for i, e := range entries {
+		if at += footerKeyGap + lipgloss.Width(e.Key+" "+e.Action); at > room {
+			return entries[:i]
+		}
+	}
+	return entries
 }
 
 func boldKeyHint(e keymapEntry, th theme.Theme, colourless bool) string {

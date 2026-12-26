@@ -20,11 +20,17 @@ If there is none, or it's older:
 2. The shell
 
 One line in the user's shell profile gives them x, which opens Portal, and xctl,
-which runs its other commands. Skip this if the profile has a portal init line.
+which runs its other commands. Skip this if the profile has a portal init line. For
+bash, look in both ~/.bash_profile and ~/.bashrc.
 
     zsh, in ~/.zshrc:                      eval "$(portal init zsh)"
-    bash, in ~/.bashrc:                    eval "$(portal init bash)"
+    bash, in ~/.bash_profile:              eval "$(portal init bash)"
     fish, in ~/.config/fish/config.fish:   portal init fish | source
+
+In zsh, put it below compinit if the profile runs that, or Tab completes nothing. In
+bash, put it in ~/.bashrc instead if ~/.bash_profile sources that: a terminal on a Mac
+reads only the first there is of ~/.bash_profile, ~/.bash_login and ~/.profile, so if
+the user has one of the others and no ~/.bash_profile, put it there.
 
 If x is taken, --cmd p after the shell's name gives p and pctl instead. The
 functions are there from the next shell the user starts.
@@ -34,7 +40,19 @@ functions are there from the next shell the user starts.
 
 An agent's conversation comes back with its session once Portal knows its id,
 which the agent hands to a hook of its own as a conversation starts. Add the hook
-for each agent below that the user has. Keep every setting and hook already there.
+for each agent below that the user has. Keep every setting and hook already there,
+but for one: a script of the user's own that does this same job.
+
+Look for it first. Read what each SessionStart hook in the settings runs, and open the
+script if it's one. It does the same job if it runs portal hook set, or xctl hook set,
+or either with hooks for hook. Beside Portal's own line, each would overwrite the
+other's command, so keep only one:
+
+- If it has --from-hook, it is Portal's line already. Leave it.
+- If not, show the user the hook and what its script does, and ask whether Portal's
+  line may take its place. If they say yes, take that hook out of the settings, add
+  Portal's line, and leave the script's file where it is. If they say no, leave
+  theirs and don't add Portal's.
 
 Claude Code, in ~/.claude/settings.json:
 

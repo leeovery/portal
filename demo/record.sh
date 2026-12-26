@@ -15,7 +15,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-stills=" sessions-by-group preview loading help-modal edit-project filtering kill-confirm theme-panel "
+stills=" sessions-by-group preview loading help-modal edit-project filtering new-session theme-panel "
 
 names=("$@")
 if [ ${#names[@]} -eq 0 ]; then

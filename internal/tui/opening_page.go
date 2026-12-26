@@ -52,7 +52,10 @@ func (m *Model) landSessionFilter(text string) {
 	l.filterTo(text, list.FilterApplied)
 	switch at := l.find(idOf(held)); {
 	case !m.begun || !m.sessionsSeen || held == nil:
-		l.focusUnmatched()
+		// Nobody has handed the keys to the list, which has nothing for them to act on.
+		if m.sessionListNoMatches() {
+			l.focusFilter()
+		}
 	case at >= 0:
 		l.Select(at)
 	default:
@@ -76,8 +79,7 @@ func (m *Model) applyLanding() tea.Cmd {
 	if !m.sessionsLoaded || !m.listReady() {
 		return nil
 	}
-	m.applyKillAsk()
-	return tea.Batch(m.applySnoozeAsk(), m.applyTakenAsk())
+	return tea.Batch(m.applyKillAsk(), m.applySnoozeAsk(), m.applyTakenAsk())
 }
 
 // landingPending reports whether what the picker was opened to do is still to
@@ -88,18 +90,25 @@ func (m Model) landingPending() bool {
 
 // The asked session's row takes the cursor and the prompt opens. A session no
 // longer listed is gone, and nothing is asked about it; nor is anything asked
-// with nothing to kill it.
-func (m *Model) applyKillAsk() {
+// with nothing to kill it, or of one being killed.
+func (m *Model) applyKillAsk() (cmd tea.Cmd) {
 	name := m.killAsk
 	m.killAsk = ""
 	if m.askedKiller == nil {
-		return
+		return nil
 	}
-	if s, ok := m.landingRow(name); ok {
-		m.modal = modalKillConfirm
-		m.pendingKill = s
-		m.killFromInside = true
+	s, ok := m.landingRow(name)
+	if !ok {
+		return nil
 	}
+	if a := m.ending(name, killKey); a != nil {
+		*m, cmd = m.sayEnding(a)
+		return cmd
+	}
+	m.modal = modalKillConfirm
+	m.pendingKill = s
+	m.killFromInside = true
+	return nil
 }
 
 // The taken modal lands as the kill key's prompt does, and a session gone

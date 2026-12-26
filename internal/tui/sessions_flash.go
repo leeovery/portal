@@ -69,12 +69,6 @@ func (m *Model) clearFlash() {
 	m.resyncLayout()
 }
 
-// flashError flashes err's own words, which are the user's to read.
-func (m Model) flashError(err error) (tea.Model, tea.Cmd) {
-	cmd := m.setFlash(err.Error())
-	return m, cmd
-}
-
 // sayFailed says why what was asked didn't happen: in the card open, which covers
 // the list and its flash, or else as a flash.
 func (m *Model) sayFailed(err error) tea.Cmd {

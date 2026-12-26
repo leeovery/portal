@@ -134,6 +134,11 @@ const bashOpenCompletionShim = `__start_portal_open() {
 }
 `
 
+// zshCompletionGuard opens the block that holds all of zsh's completion, since
+// compdef exists only once the profile has run compinit, which macOS's own zsh
+// set-up doesn't. The braces hold under ksh_arrays.
+const zshCompletionGuard = "if (( ${+functions[compdef]} )); then\n"
+
 const zshOpenCompletionShim = `_portal_open() {
     words=(%s "${(@)words[2,-1]}")
     (( CURRENT += 1 ))
@@ -216,7 +221,7 @@ func emitZshInit(w io.Writer, cmdName string) error {
 	if _, err := fmt.Fprintf(w, "function %s() { portal \"$@\" }\n", ctlName); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(w); err != nil {
+	if _, err := fmt.Fprintf(w, "\n%s", zshCompletionGuard); err != nil {
 		return err
 	}
 
@@ -233,7 +238,7 @@ func emitZshInit(w io.Writer, cmdName string) error {
 	if _, err := fmt.Fprintf(w, "compdef _portal_open %s\n", cmdName); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(w, "compdef _portal %s\n", ctlName); err != nil {
+	if _, err := fmt.Fprintf(w, "compdef _portal %s\nfi\n", ctlName); err != nil {
 		return err
 	}
 

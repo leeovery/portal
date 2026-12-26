@@ -153,7 +153,7 @@ func TestContentInset_FoldedIntoBudgets(t *testing.T) {
 	}
 }
 
-func TestContentInset_PaginationInvariantPreserved(t *testing.T) {
+func TestContentInset_ALongListKeepsTheFrame(t *testing.T) {
 	const w, h = 90, 14
 
 	var sessions []Session
@@ -176,14 +176,14 @@ func TestContentInset_PaginationInvariantPreserved(t *testing.T) {
 		}
 	}
 	if !rowIsBlankGutter(t, lines[0]) {
-		t.Errorf("top gutter row not blank under pagination: %q", stripSGRForTest(lines[0]))
+		t.Errorf("top gutter row not blank over a long list: %q", stripSGRForTest(lines[0]))
 	}
 	if !strings.Contains(stripSGRForTest(lines[h-1]), "? help") {
 		t.Errorf("the footer isn't on the last row of a list that outgrows its room: %q", stripSGRForTest(lines[h-1]))
 	}
 }
 
-func TestContentInset_GroupedPaginationInvariant(t *testing.T) {
+func TestContentInset_ALongListByGroupKeepsTheFrame(t *testing.T) {
 	const w, h = 90, 16
 
 	var sessions []Session

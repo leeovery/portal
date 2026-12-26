@@ -57,7 +57,7 @@ func (m *Model) showAlone(g groupAlone) {
 // hidden.
 func (m Model) showChosenGroup(row groupRow) (tea.Model, tea.Cmd) {
 	if !row.every && m.folds.folded[foldKey(row.name)] {
-		m.foldGroup(row.name)
+		m.makeFold(fold{group: row.name, opens: true})
 	}
 	m.showAlone(groupAlone{on: !row.every, name: row.name})
 	cmd := m.closeCard()
@@ -153,7 +153,7 @@ func (m Model) aloneRows(said notice, width int) bandRows {
 // alone has none, empty for anything else.
 func (m Model) emptyAlone() string {
 	switch {
-	case !m.alone.on || len(m.sessionList.VisibleItems()) > 0:
+	case !m.alone.on || m.sessionList.searching() || len(m.sessionList.VisibleItems()) > 0:
 		return ""
 	case m.alone.name == "":
 		return aloneNoneEmpty

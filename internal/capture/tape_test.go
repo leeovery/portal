@@ -149,6 +149,10 @@ const shiftTab = "\x1b[Z"
 // ctrlKey is a Ctrl+<letter> command, and the letter.
 var ctrlKey = regexp.MustCompile(`^Ctrl\+([A-Za-z])$`)
 
+// altKey is an Alt+<letter> command, and the letter, which vhs has the terminal
+// send as Escape then the letter.
+var altKey = regexp.MustCompile(`^Alt\+([A-Za-z])$`)
+
 // ctrlSent is what a terminal sends for Ctrl and the letter: the control
 // character numbered by the letter's place in the alphabet.
 func ctrlSent(letter string) string {
@@ -170,7 +174,7 @@ type tapeParser struct {
 // parseTape parses a tape in the subset of vhs's language the demos use:
 // comments; Output; Set; Hide and Show; Type; Sleep; Enter, Space, Escape,
 // Tab, Backspace and the arrows, each with an optional speed and count;
-// Shift+Tab; Ctrl+<letter>; and Wait+Screen. Anything else is an error, as is a
+// Shift+Tab; Ctrl+<letter>; Alt+<letter>; and Wait+Screen. Anything else is an error, as is a
 // setting made after the tape has acted, but its typing speed.
 func parseTape(name, src string) (tape, error) {
 	p := &tapeParser{
@@ -234,6 +238,9 @@ func (p *tapeParser) command(line string) error {
 	}
 	if m := ctrlKey.FindStringSubmatch(word); m != nil {
 		return p.single(word, rest, ctrlSent(m[1]))
+	}
+	if m := altKey.FindStringSubmatch(word); m != nil {
+		return p.single(word, rest, "\x1b"+m[1])
 	}
 	if sent, ok := namedKeys[word]; ok {
 		return p.named(sent, rest, speed)
@@ -516,7 +523,7 @@ func TestTheTapeParserRefusesWhatItDoesntKnow(t *testing.T) {
 	tests := map[string]string{
 		"an unknown command":                   start + "Screenshot \"x.png\"\n",
 		"a key it doesn't name":                start + "PageDown\n",
-		"Alt chords":                           start + "Alt+x\n",
+		"Alt with no letter":                   start + "Alt+1\n",
 		"Ctrl with no letter":                  start + "Ctrl+1\n",
 		"a setting that retimes a tape":        "Set PlaybackSpeed 2\n" + start,
 		"a setting after the tape acts":        start + "Set FontSize 17\n",
@@ -604,6 +611,7 @@ func TestTapeKeysAreAsBubbleTeaDecodesThem(t *testing.T) {
 		"Right":     {Code: tea.KeyRight},
 		"Shift+Tab": {Code: tea.KeyTab, Mod: tea.ModShift},
 		"Ctrl+C":    {Code: 'c', Mod: tea.ModCtrl},
+		"Alt+d":     {Code: 'd', Mod: tea.ModAlt},
 		`Type "s"`:  {Code: 's', Text: "s"},
 		`Type " "`:  {Code: tea.KeySpace, Text: " "},
 		`Type "/"`:  {Code: '/', Text: "/"},

@@ -101,16 +101,18 @@ func (c attachConnector) connect(name string, first func(string, runnerListing) 
 
 // attachOrPicker attaches a session chosen from inside Portal: a pick, or the
 // session a switch named. One that can't be attached for a fault of its own,
-// as kill words them, or brought back, ends as a detach does, the picker
-// following to show why. Any other failure is returned, as a first attach's
-// is.
+// as kill words them but by the text its row shows, or brought back, ends as a
+// detach does, the picker following to show why. Any other failure is returned,
+// as a first attach's is.
 func (c attachConnector) attachOrPicker(name string, listing runnerListing) (runner.Outcome, error) {
+	called := recordedSession(name).DisplayName() // What ends the session may take its entry.
 	out, err := c.attach(name, listing)
+	fault, ok := sessionFault(called, err, "nothing was opened")
 	if isStillAsleep(err) {
-		return runner.Outcome{Action: attachkeys.Detach, Err: err}, nil
+		fault, ok = err, true
 	}
-	if fault, ok := sessionFault(name, err, "nothing was opened"); ok {
-		return runner.Outcome{Action: attachkeys.Detach, Err: fault}, nil
+	if ok {
+		return runner.Outcome{Action: attachkeys.Detach, Err: tui.FailureOf(name, fault)}, nil
 	}
 	return out, err
 }
@@ -126,7 +128,7 @@ func (c attachConnector) next(name string, out runner.Outcome, listing runnerLis
 	if !out.Picker() {
 		return "", exitStatus(out.ExitCode)
 	}
-	landing := pickerLanding{flash: flashOf(out.Err)}
+	landing := pickerLanding{failed: out.Err}
 	if out.AsksKill() {
 		landing.kill = name
 	}
@@ -141,7 +143,8 @@ func (c attachConnector) next(name string, out runner.Outcome, listing runnerLis
 
 // attach attaches the session named name, brought back first when it has gone
 // to sleep since it was found running: an attach that waits out a snooze of the
-// session finds it ended, and kept.
+// session finds it ended, and kept. It is left asleep once the run's window has
+// closed.
 func (c attachConnector) attach(name string, listing runnerListing) (runner.Outcome, error) {
 	out, err := c.attachRunning(name, listing)
 	if !errors.Is(err, backend.ErrNoSuchSession) {
@@ -149,6 +152,9 @@ func (c attachConnector) attach(name string, listing runnerListing) (runner.Outc
 	}
 	if kept, keptErr := resolverKept(c.cmd).IsKept(name); keptErr != nil || !kept {
 		return out, err
+	}
+	if c.windowClosed() {
+		return runner.Outcome{}, nil
 	}
 	there, broughtErr := bringBackNamed(c.cmd, name)
 	switch {
@@ -164,9 +170,10 @@ func (c attachConnector) attach(name string, listing runnerListing) (runner.Outc
 // its work runs in and the take has left no other terminal on it, holding the
 // session's take lock until the attach leads it, and records the session left
 // once an attach that began ends. Opening it and leaving it are each a look at
-// it, but for a leaving when zmx may have moved the terminal on before. A session
-// the take finds gone is not attached. An exec returns only if it fails, so
-// beside its error the outcome is the zero one.
+// it, but for a leaving when zmx may have moved the terminal on before. A
+// session the take finds gone is not attached, nor is any once the run's
+// window has closed. An exec returns only if it fails, so beside its error the
+// outcome is the zero one.
 func (c attachConnector) attachRunning(name string, listing runnerListing) (runner.Outcome, error) {
 	ctx := c.cmd.Context()
 	command, err := c.backend.AttachCommand(ctx, name)
@@ -195,6 +202,9 @@ func (c attachConnector) attachRunning(name string, listing runnerListing) (runn
 		return runner.Outcome{}, err
 	}
 	defer release()
+	if c.windowClosed() {
+		return runner.Outcome{}, nil
+	}
 	attached, ended := context.WithCancel(ctx)
 	defer ended()
 	listed, begun := cfg.Began, false
@@ -254,27 +264,29 @@ func (c attachConnector) leader(ctx context.Context, session string) string {
 	return leader.Token
 }
 
-// exec hands the terminal to command, replacing this process, which so runs
-// no deferred write of the cwd file, nor of the snoozes that failed: both are
+// exec hands the terminal to command, replacing this process, which so runs no
+// deferred write of the cwd file, nor of what the picker left untold: both are
 // written first. Within one run an attach's terminal and whether it switches
 // don't change, so a session left before an exec is rare; the cwd file's write
-// is a cheap guard for it. The command opens name, which nothing says the end of.
+// is a cheap guard for it. The command opens name, which nothing says the end
+// of. In a window that closed as Portal waited nothing is run, nor told of as
+// opened.
 func (c attachConnector) exec(name string, command backend.Command) error {
+	c.left.write(c.cmd.Context())
+	untoldFailuresOf(c.cmd).write(c.cmd.ErrOrStderr())
+	if c.windowClosed() {
+		return nil
+	}
 	c.acked()
 	look(name)
 	openedSince(name)
-	c.left.write(c.cmd.Context())
-	untoldFailuresOf(c.cmd).write(c.cmd.ErrOrStderr())
 	logExecHandoff(command.Argv)
 	return c.execer.Exec(command.Argv[0], command.Argv, command.Env)
 }
 
-func flashOf(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
-}
+// windowClosed reports whether the window the run's pickers have been up in has
+// closed, so that nothing is to be opened in it.
+func (c attachConnector) windowClosed() bool { return untoldFailuresOf(c.cmd).window.hasClosed() }
 
 // exitStatus ends Portal with code, silently; zero ends it with no error.
 func exitStatus(code int) error {

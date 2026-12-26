@@ -208,9 +208,9 @@ func (m *Model) hideGroup(group string, hidden bool) tea.Cmd {
 	if hidden && m.alone.is(group) && m.beingNamed() == nil {
 		m.showAlone(groupAlone{})
 	}
-	editor, what, verb := m.groupEditor, act{group, "showing", "shown"}, "show"
+	editor, what, verb := m.groupEditor, act{what: group, doing: "showing", done: "shown"}, "show"
 	if hidden {
-		what, verb = act{group, "hiding", "hidden"}, "hide"
+		what, verb = act{what: group, doing: "hiding", done: "hidden"}, "hide"
 	}
 	return m.saveGroups(what,
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupHidden(group, hidden) },
@@ -224,7 +224,7 @@ func (m *Model) hideGroup(group string, hidden bool) tea.Cmd {
 
 func (m *Model) showEveryGroup() tea.Cmd {
 	editor := m.groupEditor
-	return m.saveGroups(act{"every group", "showing", "shown"},
+	return m.saveGroups(act{what: "every group", doing: "showing", done: "shown"},
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.EveryGroupShown() },
 		func() error {
 			if err := editor.ShowEveryGroup("tui"); err != nil {

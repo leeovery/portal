@@ -52,8 +52,8 @@ func stageSnoozable(t *testing.T) (fake *backendtest.Fake, dir string, rec *atta
 	return fake, dir, rec
 }
 
-func snoozable(fake *backendtest.Fake) (*pickerSnoozer, tui.Session) {
-	return &pickerSnoozer{ctx: context.Background(), b: fake}, tui.Session{Name: "api-x7Kd9a", Label: "api work"}
+func snoozable(fake *backendtest.Fake) (pickerSnoozer, tui.Session) {
+	return pickerSnoozer{ctx: context.Background(), b: fake}, tui.Session{Name: "api-x7Kd9a", Label: "api work"}
 }
 
 // assertSnoozed holds api ended and asleep, with all it goes back to.
@@ -112,7 +112,7 @@ func TestPickerSnoozerTellsWhatIsAtWork(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			stageAgents(t, isolateStateDir(t), tc.staged)
 			// It asks no backend: the picker asks as the key is pressed.
-			z := &pickerSnoozer{}
+			z := pickerSnoozer{}
 			tc.of.Name = "api-x7Kd9a"
 
 			if got := z.Work(tc.of); got != tc.want {
@@ -125,7 +125,7 @@ func TestPickerSnoozerTellsWhatIsAtWork(t *testing.T) {
 		if err := os.WriteFile(agents.Path(isolateStateDir(t)), []byte("{"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := (&pickerSnoozer{}).Work(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}); got != agents.WorkUntold {
+		if got := (pickerSnoozer{}).Work(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}); got != agents.WorkUntold {
 			t.Errorf("Work = %v, want it untold", got)
 		}
 	})
@@ -214,7 +214,7 @@ func TestPickerSnoozer(t *testing.T) {
 	t.Run("it puts the session to sleep", func(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
 		z, s := snoozable(fake)
-		if err := z.Snooze(s)(); err != nil {
+		if err := z.Snooze(s); err != nil {
 			t.Fatalf("Snooze: %v", err)
 		}
 		assertSnoozed(t, fake, dir)
@@ -226,7 +226,7 @@ func TestPickerSnoozer(t *testing.T) {
 		fake.StopAnswering("api-x7Kd9a")
 		z, s := snoozable(fake)
 
-		err := z.Snooze(s)()
+		err := z.Snooze(s)
 
 		if want := "Couldn't snooze api work: it isn't answering. It's still running."; err == nil || err.Error() != want {
 			t.Errorf("Snooze = %v, want %q", err, want)
@@ -237,9 +237,9 @@ func TestPickerSnoozer(t *testing.T) {
 	t.Run("one whose session stops answering as it is ended is said to be untold", func(t *testing.T) {
 		fake, _, _ := stageSnoozable(t)
 		_, s := snoozable(fake)
-		z := &pickerSnoozer{ctx: context.Background(), b: endingBy{Fake: fake, before: func() { fake.TurnAway(s.Name) }}}
+		z := pickerSnoozer{ctx: context.Background(), b: endingBy{Fake: fake, before: func() { fake.TurnAway(s.Name) }}}
 
-		err := z.Snooze(s)()
+		err := z.Snooze(s)
 
 		if want := "Couldn't snooze api work: it isn't answering. Portal couldn't tell whether it's still running."; err == nil || err.Error() != want {
 			t.Errorf("Snooze = %v, want %q", err, want)
@@ -254,7 +254,8 @@ func TestPickerSnoozer(t *testing.T) {
 			t.Fatal(err)
 		}
 		z, s := snoozable(fake)
-		result := z.Snooze(s)
+		ended := make(chan error, 1)
+		go func() { ended <- z.Snooze(s) }()
 
 		time.Sleep(50 * time.Millisecond)
 		if _, running := fake.Held("api-x7Kd9a"); !running {
@@ -262,7 +263,7 @@ func TestPickerSnoozer(t *testing.T) {
 		}
 		release()
 
-		if err := result(); err != nil {
+		if err := <-ended; err != nil {
 			t.Fatalf("Snooze: %v", err)
 		}
 		assertSnoozed(t, fake, dir)
@@ -296,7 +297,7 @@ func TestPickerSnoozer_AnAgentsResumeCommand(t *testing.T) {
 		return fake, func() (sessionindex.Entry, string) {
 			t.Helper()
 			z, s := snoozable(fake)
-			if err := z.Snooze(s)(); err != nil {
+			if err := z.Snooze(s); err != nil {
 				t.Fatalf("Snooze: %v", err)
 			}
 			idx, err := sessionindex.Read(dir)
@@ -378,8 +379,8 @@ func TestNotSnoozed_Words(t *testing.T) {
 		"a session not saved":             {snooze.ErrUnsaved, "Couldn't snooze api work: Portal hasn't saved it yet." + running},
 		"anything else":                   {errors.New("disk full"), "Couldn't snooze api work: disk full." + running},
 		"a session killed meanwhile":      {snooze.ErrKilled, "Couldn't snooze api work: it was killed meanwhile."},
-		"a session gone before it began":  {backend.ErrNoSuchSession, "No session found: api-x7Kd9a"},
-		"a session held under other case": {&backend.HeldAsError{Held: "API-x7Kd9a"}, "No session found: api-x7Kd9a; did you mean API-x7Kd9a?"},
+		"a session gone before it began":  {backend.ErrNoSuchSession, "No session found: api work"},
+		"a session held under other case": {&backend.HeldAsError{Held: "API-x7Kd9a"}, "No session found: api work; did you mean API-x7Kd9a?"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := notSnoozed(tui.Session{Name: "api-x7Kd9a", Label: "api work"}, tc.err).Error(); got != tc.want {
@@ -408,63 +409,31 @@ func (e endingBy) AttachCommand(ctx context.Context, name string) (backend.Comma
 func TestPickerSnoozer_OneWaitingOnAnotherSaysSo(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
-		first := &pickerSnoozer{ctx: context.Background(), b: endingBy{Fake: fake, before: func() { time.Sleep(2 * snooze.LockWait) }}}
+		first := pickerSnoozer{ctx: context.Background(), b: endingBy{Fake: fake, before: func() { time.Sleep(2 * snooze.LockWait) }}}
 		_, s := snoozable(fake)
-		firstEnd := first.Snooze(s)
+		firstEnd := make(chan error, 1)
+		go func() { firstEnd <- first.Snooze(s) }()
 		synctest.Wait()
 		second, _ := snoozable(fake)
 
-		err := second.Snooze(s)()
+		err := second.Snooze(s)
 
 		if want := "api work is being snoozed already."; err == nil || err.Error() != want {
 			t.Errorf("the second = %v, want %q", err, want)
 		}
-		if err := firstEnd(); err != nil {
+		if err := <-firstEnd; err != nil {
 			t.Errorf("the first: %v", err)
 		}
 		assertSnoozed(t, fake, dir)
 	})
 }
 
-func TestPicker_SeesASnoozeThroughAsItCloses(t *testing.T) {
-	run := func(t *testing.T, takes time.Duration) (said string) {
-		t.Helper()
-		fake, dir, _ := stageSnoozable(t)
-		stageRealPickers(t, fake, []pickerStep{typed('z'), typed('q')})
-		withBackendDeps(t, BackendDeps{Backend: endingBy{Fake: fake, before: func() { time.Sleep(takes) }}})
-
-		_, stderr, err := runRootCmd(t, "open")
-
-		if err != nil {
-			t.Fatalf("open: %v", err)
-		}
-		assertSnoozed(t, fake, dir)
-		return stderr.String()
-	}
-
-	t.Run("saying nothing of one that takes a moment", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			if said := run(t, 100*time.Millisecond); said != "" {
-				t.Errorf("stderr = %q, want nothing", said)
-			}
-		})
-	})
-
-	t.Run("naming one that takes a while, the screen showing nothing meanwhile", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			if said, want := run(t, 4*time.Second), "Waiting for api work to go to sleep…\n"; said != want {
-				t.Errorf("stderr = %q, want %q", said, want)
-			}
-		})
-	})
-}
-
 // A snooze is only known to have failed once the picker that began it has gone,
 // as on z then q.
 func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
-	// One not answering is listed last, under its name, and asked about first:
-	// nothing says whether its agent is at work.
-	const why = "Couldn't snooze api-x7Kd9a: it isn't answering. It's still running."
+	// One not answering is listed last, and asked about first: nothing says whether
+	// its agent is at work.
+	const why = "Couldn't snooze api work: it isn't answering. It's still running."
 	stage := func(t *testing.T, scripts ...[]pickerStep) (*attachRecorder, *realPickers) {
 		t.Helper()
 		fake, _, rec := stageSnoozable(t)
@@ -480,16 +449,17 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		return errs.String()
 	}
 
-	t.Run("the picker quit, Portal says so as it exits", func(t *testing.T) {
+	runInBubble(t, "the picker quit, Portal says so as it exits", func(t *testing.T) {
 		stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typed('q')})
 		if got := open(t); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
 		}
 	})
 
-	t.Run("another session opened, the next picker opens saying so, and Portal again where that is quit unread", func(t *testing.T) {
+	runInBubble(t, "another session opened, the next picker opens saying so, and Portal again where that is quit unread", func(t *testing.T) {
 		rec, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
-		rec.answer(outcome(attachkeys.Detach))
+		// The snooze has failed by the time blog is left.
+		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Detach}, ended: synctest.Wait})
 
 		stderr := open(t)
 
@@ -501,7 +471,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("another session opened, and left for the shell, Portal says so as it exits", func(t *testing.T) {
+	runInBubble(t, "another session opened, and left for the shell, Portal says so as it exits", func(t *testing.T) {
 		rec, _ := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)})
 		rec.answer(outcome(attachkeys.DetachToShell))
 		if got := open(t); got != why+"\n" {
@@ -509,7 +479,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("another session opened by an exec, which runs nothing after it, Portal says so first", func(t *testing.T) {
+	runInBubble(t, "another session opened by an exec, which runs nothing after it, Portal says so first", func(t *testing.T) {
 		rec, _ := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)})
 		rec.answer(runResult{err: runner.ErrNoTerminal})
 		var said string
@@ -519,7 +489,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("begun by the snooze key, Portal says so as it exits", func(t *testing.T) {
+	runInBubble(t, "begun by the snooze key, Portal says so as it exits", func(t *testing.T) {
 		fake, _, rec := stageSnoozable(t)
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Snooze}, ended: func() { fake.StopAnswering("api-x7Kd9a") }})
 		stageRealPickers(t, fake, []pickerStep{typed('y'), typed('q')})
@@ -528,7 +498,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("one the picker showed, and was quit at once, Portal says as it exits", func(t *testing.T) {
+	runInBubble(t, "one the picker showed, and was quit at once, Portal says as it exits", func(t *testing.T) {
 		_, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typedAndLanded('y'), typed('q')})
 		if got := open(t); got != why+"\n" || !strings.Contains(pickers.shown[0][2], why) {
 			t.Errorf("stderr = %q, the picker showing\n%s\nwant %q in both", got, pickers.shown[0][2], why)
@@ -538,12 +508,12 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 
 func TestUntoldFailures_AreHandedOnOnce(t *testing.T) {
 	untold, one, two := &untoldFailures{}, errors.New("One."), errors.New("Two.")
-	untold.add([]error{one})
-	untold.add([]error{two})
-	if got := untold.take(); !slices.Equal(got, []error{one, two}) {
-		t.Errorf("took %v, want both in turn", got)
+	untold.add(two, one)
+	untold.add(errors.New("Two."))
+	if got, _ := untold.take(); len(got) != 2 || !errors.Is(got[0], one) || got[1].Error() != two.Error() {
+		t.Errorf("took %v, want each once, the one that failed last behind", got)
 	}
-	if got := untold.take(); len(got) != 0 {
+	if got, _ := untold.take(); len(got) != 0 {
 		t.Errorf("took %v again, want none", got)
 	}
 }
@@ -557,8 +527,8 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if !slices.Equal(picker.snoozes, []string{"blog-c3d4"}) || !slices.Equal(picker.kills, []string{""}) || !slices.Equal(picker.flashes, []string{""}) {
-			t.Errorf("the picker opened to snooze %q, kill %q, flashing %q; want one snooze of the session switched to", picker.snoozes, picker.kills, picker.flashes)
+		if !slices.Equal(picker.snoozes, []string{"blog-c3d4"}) || !slices.Equal(picker.kills, []string{""}) || !slices.Equal(picker.failed, []string{""}) {
+			t.Errorf("the picker opened to snooze %q, kill %q, telling %q; want one snooze of the session switched to", picker.snoozes, picker.kills, picker.failed)
 		}
 		if kills := fake.CallsTo(backendtest.OpKill); len(kills) != 0 {
 			t.Errorf("Kill calls = %+v, want none before the picker's", kills)
@@ -574,8 +544,8 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if !slices.Equal(picker.flashes, []string{refused.Error()}) || !slices.Equal(picker.snoozes, []string{""}) {
-			t.Errorf("the picker opened flashing %q, to snooze %q; want why alone", picker.flashes, picker.snoozes)
+		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.snoozes, []string{""}) {
+			t.Errorf("the picker opened to tell %q, to snooze %q; want why alone", picker.failed, picker.snoozes)
 		}
 	})
 
@@ -599,7 +569,7 @@ func TestAttach_SnoozeKey(t *testing.T) {
 func TestSnoozedSessionIsListedAsleep(t *testing.T) {
 	fake, _, _ := stageSnoozable(t)
 	z, s := snoozable(fake)
-	if err := z.Snooze(s)(); err != nil {
+	if err := z.Snooze(s); err != nil {
 		t.Fatalf("Snooze: %v", err)
 	}
 
@@ -709,8 +679,8 @@ func TestAttach_BringsBackASessionSnoozedAsItWasOpened(t *testing.T) {
 			if err := pick(t); err != nil {
 				t.Fatalf("pick = %v", err)
 			}
-			if !slices.Equal(picker.flashes, []string{why}) {
-				t.Errorf("the picker opened flashing %q, want %q", picker.flashes, why)
+			if !slices.Equal(picker.failed, []string{why}) {
+				t.Errorf("the picker opened to tell %q, want %q", picker.failed, why)
 			}
 		})
 	}

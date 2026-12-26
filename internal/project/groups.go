@@ -115,6 +115,17 @@ func (s *Store) SetGroup(path, group, via string) (GroupChange, error) {
 	return s.setGroup(path, group, via, func(Catalog, string) error { return nil })
 }
 
+// SetExistingGroup is SetGroup for a group there is: one that has gone is refused
+// with GroupGone, and never made again.
+func (s *Store) SetExistingGroup(path, group, via string) (GroupChange, error) {
+	return s.setGroup(path, group, via, func(c Catalog, name string) error {
+		if c.groupAt(name) < 0 {
+			return GroupGone(name)
+		}
+		return nil
+	})
+}
+
 // SetNewGroup is SetGroup for a group that is yet to be made: the name of one there
 // is already is refused, in any case.
 func (s *Store) SetNewGroup(path, group, via string) (GroupChange, error) {
@@ -149,6 +160,9 @@ func (s *Store) setGroup(path, group, via string, allowed func(c Catalog, name s
 	})
 	return done.counting(after, key), err
 }
+
+// GroupGone refuses a change to the group called name, which there is no more.
+func GroupGone(name string) error { return fmt.Errorf("%s has gone already", name) }
 
 // ErrNoOwnGroup refuses to clear the group of a project with none of its own, its
 // name before it.

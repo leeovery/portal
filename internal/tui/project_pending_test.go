@@ -151,7 +151,7 @@ func TestAGroupIsHiddenAtOnceAndThoughThePickerIsQuit(t *testing.T) {
 	}
 	m, _ = pressKeys(m, press('q'))
 	close(store.held)
-	if failed := m.SeeThrough(&strings.Builder{}); len(failed) != 0 || !slices.Equal(store.asked, []string{"hide Lumen"}) {
+	if failed, _ := m.SeeThrough(&strings.Builder{}); len(failed) != 0 || !slices.Equal(store.asked, []string{"hide Lumen"}) {
 		t.Errorf("stored %q, failing %v; want Lumen hidden", store.asked, failed)
 	}
 }

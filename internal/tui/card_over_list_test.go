@@ -256,7 +256,7 @@ func TestASessionsActionThatFailsUnderACardIsSaidThere(t *testing.T) {
 			if got := bandText(p.Model); !strings.Contains(got, refused.Error()) {
 				t.Errorf("back on the list, the band says %q, want %q", got, refused)
 			}
-			if owed := p.SeeThrough(io.Discard); len(owed) != 1 || !errors.Is(owed[0], refused) {
+			if owed, _ := p.SeeThrough(io.Discard); len(owed) != 1 || !errors.Is(owed[0], refused) {
 				t.Errorf("closed at once, the picker leaves %v to be told, want %v", owed, refused)
 			}
 		})

@@ -97,6 +97,9 @@ func (m Model) handleRenameKey() (tea.Model, tea.Cmd) {
 	if m.sessionLabeller == nil {
 		return m, nil
 	}
+	if a := m.ending(si.Session.Name, renameKey); a != nil {
+		return m.sayEnding(a)
+	}
 	m.modal = modalRename
 	m.renameTarget = si.Session
 	ti := textinput.New()
@@ -114,12 +117,12 @@ func (m Model) updateRenameModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if ok {
 		switch keyMsg.Code {
 		case tea.KeyEnter:
-			name, label := m.renameTarget.Name, m.renameInput.Value()
+			s, label, labeller := m.renameTarget, m.renameInput.Value(), m.sessionLabeller
 			m.modal = modalNone
 			m.renameTarget = Session{}
 			m.uncover()
 			m.forgetPictures()
-			return m, m.actAndRefresh(func() error { return m.sessionLabeller.SetLabel(name, label) })
+			return m.actOn(actOf(s, "renaming", "renamed", stays), func() error { return labeller.SetLabel(s.Name, label) })
 		case tea.KeyEscape:
 			m.modal = modalNone
 			m.renameTarget = Session{}

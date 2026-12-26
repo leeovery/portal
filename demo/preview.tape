@@ -1,5 +1,5 @@
-# A still: a session's scrollback, previewed. capturetool runs the
-# preview-screen fixture (internal/capture/fixtures.go) live; its last frame is
+# A still: a session's screen, previewed beside the list. capturetool runs the
+# preview-beside-tablet fixture (internal/capture/previews.go) live; its last frame is
 # the art, as testdata/vhs/frames draws the fixture.
 #
 # Record it, and make art/preview.webp:
@@ -12,9 +12,9 @@ Set FontFamily "JetBrains Mono"
 Set FontSize 17
 Set LetterSpacing 0
 Set LineHeight 1
-# 120 × 40 cells of 10 × 22 px, and the margins about them.
-Set Width 1260
-Set Height 924
+# 108 × 44 cells of 10 × 22 px, and the margins about them.
+Set Width 1140
+Set Height 1012
 Set Padding 16
 Set CursorBlink false
 Set Framerate 30
@@ -23,10 +23,10 @@ Set WaitTimeout 2m
 
 Hide
 # In UTC, so the art never depends on the recording machine's zone.
-Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture preview-screen"
+Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture preview-beside-tablet"
 Enter
 Wait+Screen /P O R T A L/
-# Reached by preview-screen's keys, typed while hidden.
+# Reached by preview-beside-tablet's keys, typed while hidden.
 Space
 Sleep 500ms
 Show

@@ -192,6 +192,18 @@ func sessionsByGroupFixture() *Fixture {
 	return fx
 }
 
+// One session of a group's that isn't answering, in its place there as ever.
+func sessionsNotAnsweringByGroupFixture() *Fixture {
+	fx := sessionsByGroupFixture()
+	fx.name = "sessions-not-answering-by-group"
+	for i, s := range fx.Lister.sessions {
+		if s.Name == "worker shutdown breaks jobs" {
+			fx.Lister.sessions[i].NotAnswering, fx.Lister.sessions[i].Doing = true, agents.Doing{}
+		}
+	}
+	return fx
+}
+
 // One group folded, and another's asleep sessions opened, the cursor on the
 // line that opened them.
 func sessionsByGroupFoldedFixture() *Fixture {
@@ -199,6 +211,28 @@ func sessionsByGroupFoldedFixture() *Fixture {
 	fx.name = "sessions-by-group-folded"
 	fx.folds = prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"orchard"}}
 	fx.initialCursor = "photo uploads"
+	return fx
+}
+
+// The cursor on a line that is no session's: a group's heading, and its asleep ones'.
+// The footer names what works there, → first.
+func sessionsOnAHeadingFixture() *Fixture {
+	fx := sessionsByGroupFixture()
+	fx.name, fx.captureKeys = "sessions-on-a-heading", []tea.KeyPressMsg{{Code: tea.KeyUp}}
+	return fx
+}
+
+func sessionsOnTheAsleepFixture() *Fixture {
+	fx := sessionsByGroupFixture()
+	fx.name, fx.initialCursor = "sessions-on-the-asleep", "upgrade the engine"
+	fx.captureKeys, fx.frame = []tea.KeyPressMsg{arrowDown()}, harnessSize
+	return fx
+}
+
+// After a restart every group is its heading and its asleep sessions' line.
+func sessionsRestartedByGroupPhoneFixture() *Fixture {
+	fx := sessionsRestartedPhoneFixture()
+	fx.name, fx.initialMode = "sessions-restarted-by-group-phone", prefs.ModeByGroup
 	return fx
 }
 
@@ -254,6 +288,27 @@ func sessionsFindingPhoneFixture() *Fixture {
 func sessionsFindingNothingFixture() *Fixture {
 	fx := sessionsFindingFixture()
 	fx.name, fx.captureKeys = "sessions-finding-nothing", finding("harbor")
+	return fx
+}
+
+// The box closed on what it found, whose footer names the keys that act on a match.
+func sessionsFoundFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.captureKeys = "sessions-found", append(finding("harb"), tea.KeyPressMsg{Code: tea.KeyTab})
+	return fx
+}
+
+func sessionsFoundPhoneFixture() *Fixture {
+	fx := sessionsFoundFixture()
+	fx.name, fx.frame = "sessions-found-phone", phoneSize
+	return fx
+}
+
+// The one session found killed, the keys still the list's.
+func sessionsFoundLastKilledFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.landsEveryRead = "sessions-found-last-killed", true
+	fx.captureKeys = slices.Concat(finding("duplicate"), []tea.KeyPressMsg{{Code: tea.KeyTab}}, keysTyping("ky"))
 	return fx
 }
 

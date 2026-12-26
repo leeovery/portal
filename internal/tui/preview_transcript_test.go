@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -42,6 +43,39 @@ func (f fakeTranscripts) Stamp(session string) (string, error) {
 	f.reads = nil
 	vt, err := f.Transcript(session)
 	return string(vt), err
+}
+
+// liveTranscripts is fakeTranscripts read by an open preview's watch while the
+// test saves again.
+type liveTranscripts struct {
+	mu    sync.Mutex
+	saved string
+	reads int
+}
+
+func (l *liveTranscripts) Transcript(string) ([]byte, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.reads++
+	return []byte(l.saved), nil
+}
+
+func (l *liveTranscripts) Stamp(string) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.saved, nil
+}
+
+func (l *liveTranscripts) save(vt string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.saved = vt
+}
+
+func (l *liveTranscripts) readCount() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.reads
 }
 
 // asleepModel is the picker on alpha, asleep, over a backend that holds
@@ -177,14 +211,13 @@ func TestTheTailOfASaveIsDrawnAsInTheWhole(t *testing.T) {
 func TestPreview_AnAsleepSessionsSaveIsReadOnce(t *testing.T) {
 	live(t, 120, []Session{{Name: "alpha", Asleep: true}}, func(p *livePicker) {
 		p.history.Remove("alpha")
-		var reads []string
-		saves := fakeTranscripts{by: map[string]string{"alpha": numbered(1, 2000)}, reads: &reads}
+		saves := &liveTranscripts{saved: numbered(1, 2000)}
 		p.transcripts = saves
 
 		p.press(keySpaceMsg())
 		p.wait(10 * PreviewRefreshEvery)
-		if len(reads) != 1 {
-			t.Errorf("left open, its save was read %d times, want once", len(reads))
+		if reads := saves.readCount(); reads != 1 {
+			t.Errorf("left open, its save was read %d times, want once", reads)
 		}
 		if len(p.preview.lines) != previewTail {
 			t.Errorf("at its foot it holds %d lines, want the last %d", len(p.preview.lines), previewTail)
@@ -192,13 +225,13 @@ func TestPreview_AnAsleepSessionsSaveIsReadOnce(t *testing.T) {
 
 		p.press(keyHome)
 		p.wait(10 * PreviewRefreshEvery)
-		if len(reads) != 2 || len(p.preview.lines) != 2000 || previewBody(p.Model)[0] != "line 1" {
-			t.Errorf("scrolled to its top, %d reads, %d lines from %q; want one more read, of all 2000", len(reads), len(p.preview.lines), previewBody(p.Model)[0])
+		if reads := saves.readCount(); reads != 2 || len(p.preview.lines) != 2000 || previewBody(p.Model)[0] != "line 1" {
+			t.Errorf("scrolled to its top, %d reads, %d lines from %q; want one more read, of all 2000", reads, len(p.preview.lines), previewBody(p.Model)[0])
 		}
 
 		p.press(keyEnd)
 		p.wait(PreviewRefreshEvery)
-		saves.by["alpha"] = "another save"
+		saves.save("another save")
 		p.wait(PreviewRefreshEvery)
 		p.shows("another save")
 	})
@@ -208,14 +241,13 @@ func TestPreview_AnAsleepSessionsSaveIsReadOnce(t *testing.T) {
 func TestPreview_ASaveThatDrawsTheSameIsReadOnce(t *testing.T) {
 	live(t, 120, []Session{{Name: "alpha", Asleep: true}}, func(p *livePicker) {
 		p.history.Remove("alpha")
-		var reads []string
-		saves := fakeTranscripts{by: map[string]string{"alpha": "$ make"}, reads: &reads}
+		saves := &liveTranscripts{saved: "$ make"}
 		p.transcripts = saves
 		p.press(keySpaceMsg())
-		saves.by["alpha"] = "$ make\x1b[1;7H"
+		saves.save("$ make\x1b[1;7H")
 		p.wait(10 * PreviewRefreshEvery)
-		if len(reads) != 2 {
-			t.Errorf("two saves were read %d times, want once each", len(reads))
+		if reads := saves.readCount(); reads != 2 {
+			t.Errorf("two saves were read %d times, want once each", reads)
 		}
 	})
 }

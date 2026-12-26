@@ -79,8 +79,8 @@ const (
 	// the lines that are none.
 	sessionAbove
 	sessionBelow
-	// pastSnoozed is the move a snooze makes, to the next session below.
-	pastSnoozed
+	// onward is the move off a session on its way out, to the next below.
+	onward
 )
 
 // moveKeys are the keys of each move. A list's own bindings won't do: bubbles

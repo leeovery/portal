@@ -111,14 +111,19 @@ func (m Model) bootstrapInFlight() bool {
 }
 
 // enterFatal parks the model in the error state, which ends the run non-zero
-// with message on the loading page's error frame, in place of any card over it.
+// with message on the loading page's error frame, in place of any card over it, and
+// of the theme panel, which would take its keys.
 func (m Model) enterFatal(step int, message string, err error) (Model, tea.Cmd) {
 	m.fatalActive = true
 	m.fatalStep = step
 	m.fatalMessage = message
 	m.fatalErr = err
 	m.closeEveryCard()
-	return m, nil
+	if !m.themePanel.open {
+		return m, nil
+	}
+	cmd := m.closeThemePanel()
+	return m, cmd
 }
 
 func (m Model) viewLoading() string {

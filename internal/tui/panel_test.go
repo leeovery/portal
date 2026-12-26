@@ -15,7 +15,7 @@ func TestJoinedPanel_SingleToneJoinedFrame(t *testing.T) {
 			{"body line one", "body line two"},
 			{"footer"},
 		}
-		panel := renderJoinedPanel(compartments, th.Border, th, false)
+		panel := joinedPanel(compartments, th.Border, th, false)
 
 		if !strings.ContainsAny(panel, "╭╮╰╯") {
 			t.Errorf("panel must carry the rounded corner glyphs; got:\n%s", panel)
@@ -29,7 +29,7 @@ func TestJoinedPanel_SingleToneJoinedFrame(t *testing.T) {
 
 func TestJoinedPanel_BorderTokenParameterised(t *testing.T) {
 	compartments := [][]string{{"header"}, {"body"}, {"footer"}}
-	panel := renderJoinedPanel(compartments, testDarkTheme(t).AccentMode, testDarkTheme(t), false)
+	panel := joinedPanel(compartments, testDarkTheme(t).AccentMode, testDarkTheme(t), false)
 
 	cyanSeq := tokenFgSeq(t, testDarkTheme(t).AccentMode)
 	if !strings.Contains(panel, cyanSeq) {
@@ -47,7 +47,7 @@ func TestJoinedPanel_DividersJoinSideBorders(t *testing.T) {
 		{"body"},
 		{"footer"},
 	}
-	panel := renderJoinedPanel(compartments, testDarkTheme(t).Border, testDarkTheme(t), false)
+	panel := joinedPanel(compartments, testDarkTheme(t).Border, testDarkTheme(t), false)
 
 	dividerCount := 0
 	for raw := range strings.SplitSeq(panel, "\n") {
@@ -74,7 +74,7 @@ func TestJoinedPanel_UniformWidth(t *testing.T) {
 		{"a much longer body row that sets the width"},
 		{"foot"},
 	}
-	panel := renderJoinedPanel(compartments, testDarkTheme(t).Border, testDarkTheme(t), false)
+	panel := joinedPanel(compartments, testDarkTheme(t).Border, testDarkTheme(t), false)
 	lines := strings.Split(panel, "\n")
 	want := ansi.StringWidth(lines[0])
 	for i, line := range lines {
@@ -89,7 +89,7 @@ func TestJoinedPanel_RowsAreInsetDividersAreNot(t *testing.T) {
 		{"title row"},
 		{"content row"},
 	}
-	panel := renderJoinedPanel(compartments, testDarkTheme(t).Border, testDarkTheme(t), false)
+	panel := joinedPanel(compartments, testDarkTheme(t).Border, testDarkTheme(t), false)
 
 	var contentRow string
 	for raw := range strings.SplitSeq(panel, "\n") {
@@ -111,7 +111,7 @@ func TestJoinedPanel_RowsAreInsetDividersAreNot(t *testing.T) {
 
 func TestJoinedPanel_Colourless(t *testing.T) {
 	compartments := [][]string{{"header"}, {"body"}, {"footer"}}
-	panel := renderJoinedPanel(compartments, testDarkTheme(t).Border, testDarkTheme(t), true)
+	panel := joinedPanel(compartments, testDarkTheme(t).Border, testDarkTheme(t), true)
 	if !strings.ContainsAny(panel, "╭╮╰╯├┤") {
 		t.Errorf("colourless panel must keep the frame glyphs; got:\n%s", panel)
 	}

@@ -16,7 +16,7 @@ func TestSessionsKeymap(t *testing.T) {
 				t.Errorf("%q says nothing of what it does: %+v", e.Key, e)
 			}
 		}
-		want := []string{"↑↓", "^↑/↓", "⏎", "␣", "⇧↑/↓", "Home/End", "s", "→", "h", "g", "n", "/", "z", "r", "k", "e", "m", "t", "q", "esc", "?"}
+		want := []string{"↑↓", "^↑/↓", "⏎", "␣", "⇧↑/↓", "Home/End", "s", "→", "h", "g", "n", "/", "⇥", "z", "r", "k", "e", "m", "t", "q", "esc", "?"}
 		if !slices.Equal(keys, want) {
 			t.Errorf("keys %q, want %q", keys, want)
 		}
@@ -31,7 +31,7 @@ func TestSessionsKeymap(t *testing.T) {
 	})
 
 	t.Run("every key a footer names is one of them", func(t *testing.T) {
-		for _, keys := range [][]string{footerKeys, groupedFooterKeys, emptyListKeys} {
+		for _, keys := range [][]string{footerKeys, groupedFooterKeys, emptyListKeys, foundKeys} {
 			if got := keysNamed(entries, keys); len(got) != len(keys) {
 				t.Errorf("%q finds %+v", keys, got)
 			}

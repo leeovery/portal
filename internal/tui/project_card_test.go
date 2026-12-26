@@ -93,7 +93,7 @@ func (s *memoryProjects) Rename(path, name, _ string) error {
 	return s.err
 }
 
-func (s *memoryProjects) SetGroup(path, group, _ string) (project.GroupChange, error) {
+func (s *memoryProjects) SetExistingGroup(path, group, _ string) (project.GroupChange, error) {
 	defer s.lock("set " + path + " " + group)()
 	return s.setGroup(path, group)
 }
@@ -110,6 +110,9 @@ func (s *memoryProjects) setGroup(path, group string) (project.GroupChange, erro
 	if s.err != nil {
 		return project.GroupChange{}, s.err
 	}
+	if s.at(path) < 0 {
+		return project.GroupChange{}, project.ErrProjectNotFound
+	}
 	s.catalog.Projects = slices.Clone(s.catalog.Projects)
 	s.catalog.Projects[s.at(path)].Group = group
 	if !slices.ContainsFunc(s.catalog.Groups, func(g project.Group) bool { return g.Name == group }) {
@@ -120,6 +123,9 @@ func (s *memoryProjects) setGroup(path, group string) (project.GroupChange, erro
 
 func (s *memoryProjects) ClearGroup(path, _ string) (project.GroupChange, error) {
 	defer s.lock("clear " + path)()
+	if s.at(path) < 0 {
+		return project.GroupChange{}, project.ErrProjectNotFound
+	}
 	if s.catalog.Projects[s.at(path)].Group == "" {
 		return project.GroupChange{}, project.ErrNoOwnGroup
 	}

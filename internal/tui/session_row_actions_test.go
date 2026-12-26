@@ -30,6 +30,13 @@ func rowActionModel(t *testing.T, lister *rowActionLister, killer SessionKiller,
 	return m
 }
 
+// done waits for what m has under way for sessions to be over, its end not taken in.
+func done(m Model) {
+	for _, a := range m.acts {
+		<-a.ended
+	}
+}
+
 // pressKeys sends each key in turn, returning the model and the last key's command.
 func pressKeys(m Model, keys ...tea.KeyPressMsg) (Model, tea.Cmd) {
 	var cmd tea.Cmd

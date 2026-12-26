@@ -1,20 +1,20 @@
-# A still: a kill, asked to confirm. capturetool runs the sessions-kill-confirm
-# fixture (internal/capture/fixtures.go) live; its last frame is the art, as
+# A still: the card that starts a session. capturetool runs the new-session
+# fixture (internal/capture/card_fixtures.go) live; its last frame is the art, as
 # testdata/vhs/frames draws the fixture.
 #
-# Record it, and make art/kill-confirm.webp:
-#   demo/record.sh kill-confirm
+# Record it, and make art/new-session.webp:
+#   demo/record.sh new-session
 
-Output "demo/out/kill-confirm/"
+Output "demo/out/new-session/"
 
 Set Shell "bash"
 Set FontFamily "JetBrains Mono"
 Set FontSize 17
 Set LetterSpacing 0
 Set LineHeight 1
-# 120 × 40 cells of 10 × 22 px, and the margins about them.
-Set Width 1260
-Set Height 924
+# 108 × 44 cells of 10 × 22 px, and the margins about them.
+Set Width 1140
+Set Height 1012
 Set Padding 16
 Set CursorBlink false
 Set Framerate 30
@@ -23,11 +23,11 @@ Set WaitTimeout 2m
 
 Hide
 # In UTC, so the art never depends on the recording machine's zone.
-Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture sessions-kill-confirm"
+Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture new-session"
 Enter
 Wait+Screen /P O R T A L/
-# Reached by sessions-kill-confirm's keys, typed while hidden.
-Type "k"
+# Reached by new-session's keys, typed while hidden.
+Type "n"
 Sleep 500ms
 Show
 
