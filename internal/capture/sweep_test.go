@@ -41,6 +41,7 @@ var sweptFully = map[string]string{
 	"sessions-most-recent":      "the list by most recent",
 	"sessions-few":              "a list that fits",
 	"sessions-search-results":   "a session search",
+	"sessions-no-matches":       "a filter nothing matches, beside the preview",
 	"sessions-startup-warnings": "a page under the start-up warnings",
 	"projects":                  "the Projects page",
 	"preview-screen":            "the preview of a short screen",
@@ -78,7 +79,7 @@ type swept struct {
 // sweptFresh are the drawings whose list is filtered as they're built, read
 // built at each size as well as resized to it: a filter's matches are laid out
 // on a path a resize doesn't take.
-var sweptFresh = []string{"sessions-filtering", "sessions-search-results", "sessions-search-home"}
+var sweptFresh = []string{"sessions-filtering", "sessions-no-matches", "sessions-search-results", "sessions-search-home"}
 
 // reading is a draw as the rules read it: how it misfits its terminal, ""
 // where it fits; its rows as plain text; and its cursor's row, as cursorOf
@@ -288,7 +289,7 @@ func selectedRun(row []cell, selection colour) string {
 			continue
 		}
 		if c.glyph != continuation {
-			run.WriteRune(c.glyph)
+			run.WriteString(c.glyph)
 		}
 	}
 	if run.Len() > 0 {
@@ -446,7 +447,7 @@ func (l drawnList) room() int { return l.rule - 1 - l.from }
 // other than exactly when the items the tall draw shows outgrow the rows it
 // has. read is whether the page has a list the rule can read: a footer's rule in
 // both draws; in the tall one, rows over it showing a known name, with nothing
-// said of more; and in both the list at its top, uncovered by the theme panel
+// said of more nor that none match; and in both the list at its top, uncovered by the theme panel
 // where a row's right end says it. A notice band takes the rows it takes in the
 // tall draw, unless bandCut allows it fewer, starting the list that much higher.
 func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, read bool) {
@@ -461,7 +462,7 @@ func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, rea
 		first = tui.Vinset + headerRows + bandRows(tall)
 		last = lastSession(tall[:last+1])
 	}
-	if !ok || slices.ContainsFunc(tall[first:tallRule], saysMore) {
+	if !ok || slices.ContainsFunc(tall[first:tallRule], saysMore) || slices.ContainsFunc(tall, saysNoneMatch) {
 		return "", false
 	}
 	band, tallBand := bandRows(rows), bandRows(tall)
@@ -545,6 +546,10 @@ func pageOf(row string) string {
 func isFooterRule(text string) bool {
 	return text != "" && strings.Trim(text, "▔") == ""
 }
+
+// saysNoneMatch reports whether the row is the sign over what says a filter
+// matches nothing, which stands where the list would and is none.
+func saysNoneMatch(row string) bool { return pageOf(row) == "∅" }
 
 // saysMore reports whether the row says there is more of the list than is
 // drawn: a sessions list's count of those below, the dots of any other's pages,

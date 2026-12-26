@@ -49,6 +49,8 @@ type previewedBody struct {
 	// rows how much scrollback was asked for with it, 0 for all there is.
 	vt   []byte
 	rows int
+	// stamp names the save an asleep session's was read from.
+	stamp string
 }
 
 // bodyKind is what a read found.

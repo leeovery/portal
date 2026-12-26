@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -307,7 +306,7 @@ func renderUnsupportedBand(id spawn.Identity, width int, th theme.Theme, colourl
 		room = beside
 	}
 	return renderNoticeBandRows(bandUnsupported, bandRows{
-		rows: []string{ansi.Truncate(text, room, "…")}, hint: unsupportedDocsHint, link: unsupportedDocsURL,
+		rows: []string{cutCells(text, room, "…")}, hint: unsupportedDocsHint, link: unsupportedDocsURL,
 	}, width, th, colourless)
 }
 

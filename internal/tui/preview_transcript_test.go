@@ -3,10 +3,14 @@ package tui
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/vtcapture"
 )
 
 // fakeTranscripts holds what was saved for each session by name; a session it
@@ -29,6 +33,13 @@ func (f fakeTranscripts) Transcript(session string) ([]byte, error) {
 		return nil, errors.New("no saved transcript")
 	}
 	return []byte(vt), nil
+}
+
+// Stamp is what the save holds, so another is another save.
+func (f fakeTranscripts) Stamp(session string) (string, error) {
+	f.reads = nil
+	vt, err := f.Transcript(session)
+	return string(vt), err
 }
 
 // asleepModel is the picker on alpha, asleep, over a backend that holds
@@ -133,6 +144,8 @@ func (e endingTranscripts) Transcript(string) ([]byte, error) {
 	return []byte("drawn only if the read was still wanted"), nil
 }
 
+func (e endingTranscripts) Stamp(string) (string, error) { return "a save", nil }
+
 func TestPreviewOfAnAsleepSessionWhoseOpenEndsDuringTheReadDrawsNothing(t *testing.T) {
 	open, end := context.WithCancel(context.Background())
 	source := previewSource{history: newPreviewHistory(backendtest.New()), saved: endingTranscripts{end: end}}
@@ -140,4 +153,67 @@ func TestPreviewOfAnAsleepSessionWhoseOpenEndsDuringTheReadDrawsNothing(t *testi
 	if msg := (previewWatch{source: source, session: "alpha"}).next(open, 0); msg != nil {
 		t.Errorf("read whose open ended mid-read returned %#v, want no message", msg)
 	}
+}
+
+// The end of a save is drawn as it is at the foot of the whole.
+func TestTheTailOfASaveIsDrawnAsInTheWhole(t *testing.T) {
+	whole, err := os.ReadFile(filepath.Join("..", "backend", "zmx", "testdata", "history.vt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(renderHistory(whole), "\n")
+	for rows := 1; rows <= len(lines); rows++ {
+		tail := strings.Split(renderHistory(vtcapture.Tail(whole, rows)), "\n")
+		if want := lines[len(lines)-len(tail):]; len(tail) > rows || !slices.Equal(tail, want) {
+			t.Errorf("the last %d rows draw %q, want %q", rows, tail, want)
+		}
+	}
+}
+
+// What was saved for a session is read once, however long its preview stays
+// open, until another save.
+func TestPreview_AnAsleepSessionsSaveIsReadOnce(t *testing.T) {
+	live(t, 120, []Session{{Name: "alpha", Asleep: true}}, func(p *livePicker) {
+		p.history.Remove("alpha")
+		var reads []string
+		saves := fakeTranscripts{by: map[string]string{"alpha": numbered(1, 2000)}, reads: &reads}
+		p.transcripts = saves
+
+		p.press(keySpaceMsg())
+		p.wait(10 * PreviewRefreshEvery)
+		if len(reads) != 1 {
+			t.Errorf("left open, its save was read %d times, want once", len(reads))
+		}
+		if len(p.preview.lines) != previewTail {
+			t.Errorf("at its foot it holds %d lines, want the last %d", len(p.preview.lines), previewTail)
+		}
+
+		p.press(keyHome)
+		p.wait(10 * PreviewRefreshEvery)
+		if len(reads) != 2 || len(p.preview.lines) != 2000 || previewBody(p.Model)[0] != "line 1" {
+			t.Errorf("scrolled to its top, %d reads, %d lines from %q; want one more read, of all 2000", len(reads), len(p.preview.lines), previewBody(p.Model)[0])
+		}
+
+		p.press(keyEnd)
+		p.wait(PreviewRefreshEvery)
+		saves.by["alpha"] = "another save"
+		p.wait(PreviewRefreshEvery)
+		p.shows("another save")
+	})
+}
+
+// A save that looks no different is read once too.
+func TestPreview_ASaveThatDrawsTheSameIsReadOnce(t *testing.T) {
+	live(t, 120, []Session{{Name: "alpha", Asleep: true}}, func(p *livePicker) {
+		p.history.Remove("alpha")
+		var reads []string
+		saves := fakeTranscripts{by: map[string]string{"alpha": "$ make"}, reads: &reads}
+		p.transcripts = saves
+		p.press(keySpaceMsg())
+		saves.by["alpha"] = "$ make\x1b[1;7H"
+		p.wait(10 * PreviewRefreshEvery)
+		if len(reads) != 2 {
+			t.Errorf("two saves were read %d times, want once each", len(reads))
+		}
+	})
 }

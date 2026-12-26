@@ -13,6 +13,9 @@ import (
 // or else its transcript. An error means it has none or it can't be read.
 type TranscriptReader interface {
 	Transcript(session string) ([]byte, error)
+	// Stamp names the save Transcript would read, without reading it: another
+	// once anything else has been saved.
+	Stamp(session string) (string, error)
 }
 
 // WithTranscripts is where the preview reads what was saved for an asleep
@@ -46,12 +49,23 @@ func (s previewSource) body(open context.Context, session string, rows int, was 
 	return noHistory(err)
 }
 
-// savedBody is what was saved for session, drawn, or the line saying nothing
-// was.
+// savedBody is the last rows lines of what was saved for session, drawn, or the
+// line saying nothing was. A save is read once, since it hardly ever changes
+// while its session sleeps: was stands for as long as its stamp does, which is
+// taken before the read, so a save made meanwhile is read the next time.
 func (s previewSource) savedBody(session string, rows int, was previewedBody) previewedBody {
-	vt, err := s.saved.Transcript(session)
-	if err != nil || vtcapture.Blank(vt) {
-		return previewedBody{text: previewNothingSaved, kind: bodyPassing}
+	stamp, err := s.saved.Stamp(session)
+	if err == nil && stamp == was.stamp && rows == was.rows {
+		return was
 	}
-	return drawnFrom(vt, rows, was)
+	var vt []byte
+	if err == nil {
+		vt, err = s.saved.Transcript(session)
+	}
+	body := previewedBody{text: previewNothingSaved, kind: bodyPassing, rows: rows}
+	if err == nil && !vtcapture.Blank(vt) {
+		body = drawnFrom(vtcapture.Tail(vt, rows), rows, was)
+	}
+	body.stamp = stamp
+	return body
 }

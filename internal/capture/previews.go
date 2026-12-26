@@ -74,7 +74,9 @@ func previewNotAnsweringFixture() *Fixture {
 }
 
 // Text the box's edge falls in the middle of: characters two cells wide, one
-// step out from row to row, and a colour that would run on past it.
+// step out from row to row, and a colour that would run on past it. Keycaps are
+// two cells that start with an ASCII character, in what a session prints and in
+// a label.
 func previewCutFixture() *Fixture {
 	fx := previewed(sessionsByStateFixture(), "preview-cut", "tablet", tabletSize)
 	fx.historyFile = ""
@@ -82,7 +84,11 @@ func previewCutFixture() *Fixture {
 	for i := range 12 {
 		rows = append(rows, strings.Repeat(".", i)+"\x1b[38;5;0;48;5;2m"+strings.Repeat("漢字", 40)+"\x1b[0m")
 	}
+	for i := range 6 {
+		rows = append(rows, strings.Repeat(".", i)+strings.Repeat("1️⃣2️⃣#️⃣", 30))
+	}
 	fx.history = strings.Join(rows, "\r\n")
+	fx.Lister.sessions[0].Label = "1️⃣ duplicate invoices, 2️⃣ the refunds they led to, 3️⃣ a note to whoever paid twice"
 	return fx
 }
 

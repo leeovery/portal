@@ -346,3 +346,39 @@ func TestPreview_TheFooterSaysWhatSpaceDoes(t *testing.T) {
 		}
 	}
 }
+
+// What stands in for the rows keeps to the list's width as they do, at every
+// width the two share.
+func TestPreview_AFilterNothingMatchesKeepsToTheList(t *testing.T) {
+	for _, query := range []string{"zq", strings.Repeat("invoices sent twice ", 5), strings.Repeat("zq", 60)} {
+		for _, width := range []int{99, 100, 108, 149, 150, 173} {
+			m, _, _ := previewedList(t, width, 24, true)
+			m, _ = pressKeys(m, keySlash)
+			for _, r := range query {
+				m, _ = pressKeys(m, keyRune(r))
+			}
+			if !m.sessionListNoMatches() {
+				t.Fatalf("%q matches a session", query)
+			}
+			for i, row := range screen(m) {
+				if w := ansi.StringWidth(row); w > width {
+					t.Errorf("at %d cells, filtering for %q, row %d is %d cells", width, query, i, w)
+				}
+			}
+			if text := strings.Join(screen(m), "\n"); !strings.Contains(text, "esc to clear the filter") {
+				t.Errorf("at %d cells the way out isn't said:\n%s", width, text)
+			}
+		}
+	}
+}
+
+// A row that comes out too wide by some other fault still leaves the box whole.
+func TestPreview_ARowTooWideNeverReachesTheBox(t *testing.T) {
+	m, _, _ := previewedList(t, 120, 30, true)
+	list := slices.Repeat([]string{strings.Repeat("wide ", 40)}, m.sessionList.Height())
+	for i, row := range m.besideList(list) {
+		if got, want := ansi.StringWidth(row), m.contentWidth(); got != want {
+			t.Errorf("row %d is %d cells, want %d", i, got, want)
+		}
+	}
+}

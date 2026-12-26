@@ -109,7 +109,7 @@ func (m Model) viewWholePreview() string {
 		footer.WriteString(spaces(k.from - lipgloss.Width(footer.String())))
 		footer.WriteString(boldKeyHint(k.keymapEntry, m.themeState.active, m.colourless))
 	}
-	return strings.Join(append(rows, ansi.Truncate(footer.String(), w, "")), "\n")
+	return strings.Join(append(rows, cutCells(footer.String(), w, "")), "\n")
 }
 
 // previewKeyAt is the footer's key at x, y, on it, beside it or on the border

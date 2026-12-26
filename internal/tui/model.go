@@ -524,7 +524,7 @@ func (m Model) agesTime() time.Time {
 
 func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	m.noteRowSeen()
-	msg = keypadEnterAsReturn(msg)
+	msg = keyAsPressed(msg)
 	if wsm, ok := msg.(tea.WindowSizeMsg); ok {
 		m.termWidth = wsm.Width
 		m.termHeight = wsm.Height

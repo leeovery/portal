@@ -230,6 +230,10 @@ func (w previewWatch) next(open context.Context, after time.Duration) tea.Msg {
 		case w.every <= 0:
 			return nil
 		}
+		if body.kind == w.shown.kind {
+			// It looks the same, and was read from something newer.
+			w.shown = body
+		}
 		after = w.every
 	}
 	return nil

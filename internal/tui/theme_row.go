@@ -8,7 +8,6 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -16,7 +15,7 @@ const (
 	// Every trailing element budgets its own width plus this gap.
 	themeRowGap      = 1
 	themeRowEllipsis = "…"
-	// ansi.Truncate counts the tail inside its width, so this is three visible
+	// cutCells counts the tail inside its width, so this is three visible
 	// characters plus the ellipsis. The label is charged at least this floor,
 	// whatever the trailing elements have already taken.
 	themeRowLabelFloor = 4
@@ -63,7 +62,7 @@ func (d themeRowDelegate) renderRow(it themeRowItem, selected bool) string {
 	bg := d.rowBg(selected)
 	budget, trailing := d.compose(it)
 
-	visible := ansi.Truncate(it.Row.Label(), budget, themeRowEllipsis)
+	visible := cutCells(it.Row.Label(), budget, themeRowEllipsis)
 	runs := []string{
 		d.cursorColumn(bg, selected),
 		d.labelStyle(it, selected).Render(visible),

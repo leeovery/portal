@@ -51,6 +51,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-rename-refused-label", page: tui.PageSessions, present: []string{sessionRow, "label refused: it holds a control or formatting character"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-help", page: tui.PageSessions, present: []string{"Keybindings", "Find a session"}},
 		{fixture: "sessions-filtering", page: tui.PageSessions, present: []string{"/ relay", "relayx-3RJDWA"}, absent: []string{sessionRow}},
+		{fixture: "sessions-no-matches", page: tui.PageSessions, present: []string{"/ something nobody", "No sessions match", "─ preview ─", "(no session here)"}, absent: []string{sessionRow}},
 		{fixture: "sessions-kill-confirm", page: tui.PageSessions, present: []string{"Kill session?", "api · user search", "Ends the session. Can't be undone."}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-kill-ask", page: tui.PageSessions, present: []string{"Kill session?", "api · user search", "Ends the session. Can't be undone.", "d detach"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-snooze-ask", page: tui.PageSessions, present: []string{"? Snooze session?", "api · user search", "Its agent is working. Snoozing stops it.", "y snooze", "esc cancel"}, absent: []string{"Kill session?", "No sessions. n starts one."}},

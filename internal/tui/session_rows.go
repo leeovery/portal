@@ -136,7 +136,7 @@ func (r *rowCells) to(column int) {
 // putWithin draws text, cut to end before column.
 func (r *rowCells) putWithin(column int, i ink, text string) {
 	if room := column - r.at; room > 0 {
-		r.put(i, ansi.Truncate(text, room, "…"))
+		r.put(i, cutCells(text, room, "…"))
 	}
 }
 
@@ -168,7 +168,7 @@ func (r *rowCells) end(parts ...inkedText) {
 
 func (r *rowCells) String() string {
 	r.to(r.width)
-	return ansi.Truncate(r.cells.String(), r.width, "")
+	return cutCells(r.cells.String(), r.width, "")
 }
 
 // ageCells is the room every row keeps for its age, so a short one and a long

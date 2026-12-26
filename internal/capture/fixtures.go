@@ -77,7 +77,9 @@ type Fixture struct {
 	historyFile     string
 	// transcripts are what was saved for a session, by its name, which an
 	// asleep session's preview shows, there being no History of it.
-	transcripts   map[string]string
+	transcripts map[string]string
+	// previewOpen has the preview left open beside the list by a picker before.
+	previewOpen   bool
 	loadingEvents []tui.BootstrapProgressMsg
 	fatalEvent    tui.BootstrapFatalMsg
 	// Tapes are scaffolding and do not live in the repository, so the post-load
@@ -115,6 +117,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		AliasEditor:   f.aliasEditor,
 		History:       fakeHistory{content: f.history, file: f.historyFile, asleep: f.Lister.asleep()},
 		Transcripts:   f.transcriptReader(),
+		PreviewOpen:   f.previewOpen,
 		// DirRunner stays nil, so the git fallback resolves nothing and a
 		// fixture session carrying no recorded directory groups into the
 		// sessions in no group; ModePersister and FoldPersister stay nil, so an order or
@@ -197,6 +200,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsRenameRefusedLabelFixture,
 		sessionsHelpFixture,
 		sessionsFilteringFixture,
+		sessionsNoMatchesFixture,
 		sessionsKillConfirmFixture,
 		sessionsKillAskFixture,
 		sessionsSnoozeAskFixture,
@@ -381,6 +385,15 @@ func sessionsFilteringFixture() *Fixture {
 // Matches the three relay sessions, one of them mid-name, and nothing else of
 // the fixture's.
 const sessionsFilteringTerm = "relay"
+
+// A filter nothing matches, too long for the list beside an open preview, whose
+// width all that stands in for the rows keeps to.
+func sessionsNoMatchesFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.frame, fx.previewOpen = "sessions-no-matches", tabletSize, true
+	fx.captureKeys = slices.Concat([]tea.KeyPressMsg{keyRune('/')}, keysTyping("something nobody has called anything yet, long as this one gets"))
+	return fx
+}
 
 func keysTyping(s string) []tea.KeyPressMsg {
 	keys := make([]tea.KeyPressMsg, 0, len(s))

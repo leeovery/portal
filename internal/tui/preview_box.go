@@ -32,7 +32,7 @@ func (m Model) previewBox(w, h int) []string {
 		if i < to {
 			line = m.previewLine(m.preview.lines[i], inner)
 		}
-		rows = append(rows, ansi.Truncate(side+line+side, w, ""))
+		rows = append(rows, cutCells(side+line+side, w, ""))
 	}
 	if h > 1 {
 		rows = append(rows, m.boxEdge(boxRule(panelFrameBottomLeft, w, panelFrameBottomRight)))
@@ -45,7 +45,7 @@ func (m Model) boxEdge(glyphs string) string {
 }
 
 func boxRule(left string, w int, right string) string {
-	return ansi.Truncate(left+strings.Repeat(panelRuleGlyph, max(w-2, 0))+right, w, "")
+	return cutCells(left+strings.Repeat(panelRuleGlyph, max(w-2, 0))+right, w, "")
 }
 
 // previewLine is a line of the body in exactly w cells. What a session drew is
@@ -55,7 +55,7 @@ func (m Model) previewLine(line string, w int) string {
 	if m.preview.body.kind != bodyRead {
 		line = headerStyle(m.themeState.active.TextMuted, m.themeState.active, m.colourless).Render(" " + line)
 	}
-	line = ansi.Truncate(line, w, "")
+	line = cutCells(line, w, "")
 	return line + spaces(w-ansi.StringWidth(line))
 }
 
@@ -109,13 +109,15 @@ func (m Model) stateInTitle(s Session) [][]inkedText {
 	return said
 }
 
-// besideList is the list's rows with the preview's box to their right.
+// besideList is the list's rows, or what stands in their place, with the
+// preview's box to their right. None runs on into it.
 func (m Model) besideList(list []string) []string {
 	th, w := m.themeState.active, m.listWidth()
 	box := m.previewBox(m.boxWidth(), len(list))
 	rows := make([]string, len(list))
 	for i := range list {
-		rows[i] = headerPadRight(list[i], lipgloss.Width(list[i]), w+1, th, m.colourless) + box[i]
+		row := cutCells(list[i], w, "")
+		rows[i] = headerPadRight(row, lipgloss.Width(row), w+1, th, m.colourless) + box[i]
 	}
 	return rows
 }

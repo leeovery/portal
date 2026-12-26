@@ -55,9 +55,9 @@ func (m Model) shownInHeader(room int) string {
 	case m.sessionList.SettingFilter():
 		return m.filterBox(room)
 	case m.burstPending && m.burstTotal > 0:
-		return ansi.Truncate(accent.Render(fmt.Sprintf(" Opening %d of %d…", m.burstDone, m.burstTotal)), room, "…")
+		return cutCells(accent.Render(fmt.Sprintf(" Opening %d of %d…", m.burstDone, m.burstTotal)), room, "…")
 	case m.multiSelectMode:
-		return ansi.Truncate(accent.Render(fmt.Sprintf(" %d selected", len(m.selectedSessions))), room, "…")
+		return cutCells(accent.Render(fmt.Sprintf(" %d selected", len(m.selectedSessions))), room, "…")
 	case m.sessionList.FilterState() == list.FilterApplied:
 		return m.filterText(room)
 	}
@@ -78,7 +78,7 @@ func (m Model) ordersInHeader(room int) string {
 	if lipgloss.Width(all.String()) <= room {
 		return all.String()
 	}
-	return ansi.Truncate(inUse.String(), room, "")
+	return cutCells(inUse.String(), room, "")
 }
 
 // Without colour the order in use is told by its brackets, in the cells the
@@ -121,7 +121,7 @@ func (m Model) filterBox(room int) string {
 	input.SetWidth(max(min(room-len(filterPromptPrefix)-1, max(ansi.StringWidth(input.Value()), 1)), 1))
 	// The box scrolls only as its cursor is set, not as its width is.
 	input.SetCursor(input.Position())
-	return ansi.Truncate(input.View(), room, "")
+	return cutCells(input.View(), room, "")
 }
 
 // filterText is what an applied filter is for, no cursor on it, since the keys
@@ -130,7 +130,7 @@ func (m Model) filterText(room int) string {
 	th := m.themeState.active
 	prompt := headerStyle(th.AccentKey, th, m.colourless).Bold(true).Render(filterPromptPrefix)
 	text := headerStyle(th.TextPrimary, th, m.colourless).Bold(true).Render(m.sessionList.FilterValue())
-	return ansi.Truncate(prompt+text, room, "…")
+	return cutCells(prompt+text, room, "…")
 }
 
 func (m Model) filterStyles(styles textinput.Styles) textinput.Styles {

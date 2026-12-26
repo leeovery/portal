@@ -21,18 +21,22 @@ func keyIsCtrlC(msg tea.KeyPressMsg) bool {
 // but which no one presses with it.
 const lockMods = tea.ModCapsLock | tea.ModNumLock | tea.ModScrollLock
 
-// keypadEnterAsReturn reads the keypad's Enter as Return, so it acts wherever
-// Return does with no binding spelling it twice. Bubble Tea always asks for
-// the kitty keyboard's disambiguation, under which the keypad's Enter arrives
-// as a key of its own (CSI 57414 u), as it does in application keypad mode
-// (SS3 M), and Return never carries a lock's state.
-func keypadEnterAsReturn(msg tea.Msg) tea.Msg {
+// keyAsPressed is msg, a key's press as its user means it: no lock's state on
+// it, and the keypad's Enter as Return, so it acts wherever Return does with no
+// binding spelling it twice. Bubble Tea always asks for the kitty keyboard's
+// disambiguation, under which a key sent as an escape sequence carries the
+// locks that are on and the keypad's Enter arrives as a key of its own (CSI
+// 57414 u), as it does in application keypad mode (SS3 M). Every key the picker
+// takes comes in through here.
+func keyAsPressed(msg tea.Msg) tea.Msg {
 	key, ok := msg.(tea.KeyPressMsg)
-	if !ok || key.Code != tea.KeyKpEnter {
+	if !ok {
 		return msg
 	}
-	key.Code = tea.KeyEnter
 	key.Mod &^= lockMods
+	if key.Code == tea.KeyKpEnter {
+		key.Code = tea.KeyEnter
+	}
 	return key
 }
 
