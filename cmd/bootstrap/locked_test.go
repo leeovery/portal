@@ -271,9 +271,7 @@ func TestLockWait(t *testing.T) {
 	// otherwise: a lookup, backend.RecheckAfter's wait and a lookup again.
 	refusal := saverhost.ReadCeiling + saverhost.KillCeiling + saverhost.RunGrace
 	askAgain := 2*lookup + backend.RecheckAfter
-	// Its restore records the folder it is sent to for want of its own before
-	// the Create, and what it made after, each under commit.lock.
-	each := saverhost.CreateCeiling + saverhost.RunGrace + max(refusal, askAgain) + 2*commitlock.Bound()
+	each := saverhost.CreateCeiling + saverhost.RunGrace + max(refusal, askAgain) + commitlock.Bound()
 
 	// Before its first session, restore may look up, for each entry, whether
 	// a live session holds its name under another spelling. Its last listing

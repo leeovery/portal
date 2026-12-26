@@ -806,6 +806,9 @@ func TestOrchestratorRun_LeavesAnUnfinishedRestoreForTheNextCommand(t *testing.T
 		{"a listing restore can't read", func(r *stepRecorder, _ context.CancelFunc) {
 			r.Result = restore.Result{ListErr: errBoom}
 		}, []Warning{SessionsUnlistedWarning()}, true},
+		{"sessions left asleep, their folders never looked at", func(r *stepRecorder, _ context.CancelFunc) {
+			r.Result = restore.Result{Restored: 1, Unlooked: errBoom}
+		}, []Warning{UnlookedWarning(testLogPath)}, true},
 		{"its context ending while restore runs", func(r *stepRecorder, cancel context.CancelFunc) { r.DuringRestore = cancel }, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

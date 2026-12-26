@@ -20,6 +20,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/log"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 )
@@ -57,6 +58,10 @@ type Result struct {
 	// ListErr is why the backend's sessions couldn't be listed. Nothing was
 	// restored.
 	ListErr error
+	// Unlooked is why a session was left asleep that would have been restored had
+	// a look ahead of bootstrap.lock found where it starts, wrapping ErrUnlooked:
+	// the next bootstrap looks again.
+	Unlooked error
 	// Restored counts the sessions made again. Failed counts those that
 	// couldn't be, retries and all, whose entries stay for the next bootstrap
 	// to retry.
@@ -86,11 +91,12 @@ type Restorer struct {
 	bootID    func() string
 	now       func() time.Time
 	wait      func(ctx context.Context, d time.Duration) error
-	// readFolder and lookWait are readFolder and LookWait but in tests, and
-	// starts is what the last look found.
-	readFolder func(dir string) (string, error)
+	// readFolder and lookWait are readFolder and LookWait but in tests. starts
+	// is what the last look found, and lookErr why it couldn't look.
+	readFolder func(dir string) error
 	lookWait   time.Duration
 	starts     map[folders]startPoint
+	lookErr    error
 }
 
 // exeName is the base name of every portal binary, as the daemon's identity
@@ -135,7 +141,7 @@ func New(cfg Config) (*Restorer, error) {
 		backend: cfg.Backend, dir: cfg.StateDir, exe: cfg.Exe, eager: cfg.Eager, unopened: cfg.Unopened, logger: log.OrDiscard(cfg.Logger),
 		claimRule: func(dir string) sessionindex.Rule { return state.ClaimRule(dir, cfg.Backend.ValidateName) },
 		bootTime:  state.BootTime, bootID: state.BootID, now: time.Now, wait: backend.Pause,
-		readFolder: readFolder, lookWait: LookWait,
+		readFolder: func(dir string) error { return readFolder(dir, project.VolumeAway) }, lookWait: LookWait,
 	}, nil
 }
 
@@ -200,13 +206,14 @@ func owedWithNoSaver(e sessionindex.Entry, listed map[string]bool) bool {
 // its command not being eager, or for a snooze having put it to sleep, or for
 // its folder being out of reach, as LookAhead found it before the caller took
 // bootstrap.lock, it leaves asleep: its entry, and all Portal keeps beside it,
-// as they are, for BringBack to make as it is opened. It skips any other entry
-// from this boot, whose session ended while a saver watched and is the saver's
-// to drop; with no boot time to judge by, every entry may predate the boot. A
-// session it couldn't make for a reason that may pass it tries again, within
-// RetryBudget, once every other has had its first try, with any it made whose
-// helper died before finishing, as a listing after the first pass shows. A
-// listing once the retries end counts restored one it couldn't make that runs
+// as they are, for BringBack to make as it is opened. One LookAhead never
+// looked at it leaves asleep too, saying so in Unlooked. It skips any other
+// entry from this boot, whose session ended while a saver watched and is the
+// saver's to drop; with no boot time to judge by, every entry may predate the
+// boot. A session it couldn't make for a reason that may pass it tries again,
+// within RetryBudget, once every other has had its first try, with any it made
+// whose helper died before finishing, as a listing after the first pass shows.
+// A listing once the retries end counts restored one it couldn't make that runs
 // its helper all the same, and failed one its retries made whose helper died
 // too. A session it can't make keeps its entry for the next bootstrap. It asks
 // the backend nothing when sessions.json can't be read, makes nothing when the
@@ -242,7 +249,7 @@ const (
 // about to attach it. The caller holds bootstrap.lock, so no bootstrap's
 // restore runs meanwhile, and called LookFor before it took it: a session whose
 // folder that found out of reach is left asleep, the error saying why, and one
-// whose entry names other folders by now is ErrFolderMoved. It is one try, with
+// whose folder it never looked at is ErrUnlooked. It is one try, with
 // no retry: a failure is returned, the entry left kept, as is a refusal of a
 // session made by a zmx Portal can't talk to, wrapping
 // backend.ErrUnsupportedProtocol. sessions.json unread, or the sessions
@@ -616,8 +623,8 @@ func (r *run) cancelled(ctx context.Context, detail string) {
 const snoozed = "a snooze put it to sleep"
 
 // awake is those of due whose sessions Restore makes: each whose resume
-// command is eager, that no snooze put to sleep, and whose folder is in reach.
-// The rest it leaves asleep.
+// command is eager, that no snooze put to sleep, and that has somewhere to
+// start. The rest it leaves asleep.
 func (r *run) awake(due []sessionindex.Entry) []sessionindex.Entry {
 	if len(due) == 0 {
 		return nil
@@ -630,9 +637,7 @@ func (r *run) awake(due []sessionindex.Entry) []sessionindex.Entry {
 			r.logger.Debug("session skipped", "session", e.Name, "reason", snoozed)
 		case !eager(e.Name):
 			r.logger.Debug("session skipped", "session", e.Name, "reason", "it is asleep until it is opened")
-		case r.starts[foldersOf(e)].away != nil:
-			r.warn("session left asleep", e.Name, "error", r.starts[foldersOf(e)].away)
-		default:
+		case r.startable(e):
 			awake = append(awake, e)
 		}
 	}
@@ -845,15 +850,14 @@ func (r *run) restoreOne(ctx context.Context, e sessionindex.Entry) error {
 	if err := unmakeable(e, r.backend.ValidateName); err != nil {
 		return err
 	}
-	at, err := r.startOf(e)
+	dir, err := r.startOf(e)
 	if err != nil {
-		return err
+		return forGood(err)
 	}
 	if err := r.raise(e.Name); err != nil {
 		return fmt.Errorf("raise its hydrating flag: %w", err)
 	}
-	r.recordStandIn(e, at)
-	s, err := r.backend.Create(ctx, e.Name, at.dir, r.command(e))
+	s, err := r.backend.Create(ctx, e.Name, dir, r.command(e))
 	switch {
 	case errors.Is(err, backend.ErrUnsupportedProtocol):
 		return r.unsupported(e.Name, err)

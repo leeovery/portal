@@ -10,6 +10,10 @@ import (
 type Asleep struct {
 	At time.Time `json:"at"`
 	By AsleepBy  `json:"by"`
+	// CreatedAt and PID are the creation it was left asleep as, the entry's own
+	// then. The index sets them.
+	CreatedAt time.Time `json:"created_at,omitzero"`
+	PID       int       `json:"pid,omitempty"`
 	// Flagged is a session whose hydrating flag was raised as it was left
 	// asleep, to keep another build's saver from repaying its entry. The flag of
 	// one that isn't is a restore's, yet to finish.
@@ -56,6 +60,18 @@ func (idx *Index) Owe(name string, at time.Time) bool {
 	}
 	idx.setAsleep(i, Asleep{At: at, By: AsleepByStop})
 	return true
+}
+
+// forgetRemade forgets each record read that is of another creation than its
+// entry's. A build from before sessions slept, still running across an upgrade,
+// makes a session again and carries the record along as a member it doesn't know:
+// what it says is of the session that ended, not of the one there now.
+func (idx *Index) forgetRemade() {
+	for i, e := range idx.sessions {
+		if e.LeftAsleep() && !e.RecordsCreationOf(Entry{CreatedAt: e.Asleep.CreatedAt, PID: e.Asleep.PID}) {
+			idx.clearAsleep(i, madeAgain)
+		}
+	}
 }
 
 // oweAsleep marks owed each entry read that records its session as left asleep
@@ -109,7 +125,7 @@ func (idx *Index) Wake(name string, created time.Time, pid int, rule Rule) bool 
 
 func (idx *Index) setAsleep(i int, as Asleep) {
 	e := &idx.sessions[i]
-	as.At = as.At.UTC().Round(0)
+	as.At, as.CreatedAt, as.PID = as.At.UTC().Round(0), e.CreatedAt, e.PID
 	e.Asleep = as
 	idx.changes = append(idx.changes, change{op: "set-asleep", session: e.Name, value: as.At.Format(time.RFC3339), detail: string(as.By)})
 }

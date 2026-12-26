@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
@@ -106,11 +105,11 @@ func (w *world) deadMounts(t *testing.T, dead ...string) {
 	t.Helper()
 	never := make(chan struct{})
 	t.Cleanup(func() { close(never) })
-	restore.ReadFoldersWith(w.r.Restorer, restore.LookWait, func(dir string) (string, error) {
+	restore.ReadFoldersWith(w.r.Restorer, restore.LookWait, func(dir string) error {
 		if slices.ContainsFunc(dead, func(on string) bool { return strings.HasPrefix(dir, on) }) {
 			<-never
 		}
-		return dir, nil
+		return nil
 	})
 }
 
@@ -179,7 +178,7 @@ func TestNoFolderIsLookedAtUnderTheLock(t *testing.T) {
 	looks := 0
 	looking := func(t *testing.T) *world {
 		w := newWorld(t)
-		restore.ReadFoldersWith(w.r.Restorer, restore.LookWait, func(dir string) (string, error) { looks++; return dir, nil })
+		restore.ReadFoldersWith(w.r.Restorer, restore.LookWait, func(string) error { looks++; return nil })
 		w.save(t, in(entry(t, "agent"), "/srv/agent"))
 		return w
 	}
@@ -214,97 +213,89 @@ func TestNoFolderIsLookedAtUnderTheLock(t *testing.T) {
 		w.r.LookFor(t.Context(), "agent")
 		moved := in(entry(t, "agent"), "/srv/elsewhere")
 		w.save(t, moved)
-		if _, err := w.r.Restorer.BringBack(t.Context(), "agent"); !errors.Is(err, restore.ErrFolderMoved) {
-			t.Errorf("BringBack = %v, want ErrFolderMoved", err)
+		if _, err := w.r.Restorer.BringBack(t.Context(), "agent"); !errors.Is(err, restore.ErrUnlooked) {
+			t.Errorf("BringBack = %v, want ErrUnlooked", err)
 		}
 		w.assertLeftAsleep(t, moved)
 	})
 }
 
-// A folder can go for a while, as one on a disk mounted outside /Volumes does,
-// so what a restore sent its session to instead never takes its place.
-func TestAFolderASessionIsOnlySentToIsNotRecorded(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	own := filepath.Join(t.TempDir(), "worktree")
-	made := t.TempDir()
-	// The saver reads where a session works from the kernel, which follows links.
-	polled := func(w *world, dir string) {
-		t.Helper()
-		if _, err := sessionindex.Update(w.dir, "internal", func(idx *sessionindex.Index) error {
-			idx.RecordCwd("work", project.CanonicalDirKey(dir))
-			return nil
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
+// A look can fail where the restore then doesn't, as with sessions.json or
+// hooks.json caught mid-write: nothing says where the sessions it is to make
+// start, so the bootstrap isn't done with them.
+func TestARestoreWhoseSessionsWereNeverLookedForIsUnfinished(t *testing.T) {
+	unreadable := errors.New("hooks.json: permission denied")
+	look := func(t *testing.T, w *world) { w.r.LookAhead(t.Context()) }
 	for name, tc := range map[string]struct {
-		dir, sent string
+		look func(t *testing.T, w *world)
+		why  string
 	}{
-		"to the one it was made in": {made, made},
-		"home":                      {"", home},
+		"the look couldn't read sessions.json": {func(t *testing.T, w *world) {
+			kept := w.indexFile(t)
+			w.writeIndex(t, "{")
+			look(t, w)
+			w.writeIndex(t, kept)
+		}, "sessions.json"},
+		"the look couldn't read the resume commands": {func(t *testing.T, w *world) {
+			w.eager = func() (func(string) bool, error) { return nil, unreadable }
+			look(t, w)
+			w.eager = func() (func(string) bool, error) { return everyOne, nil }
+		}, unreadable.Error()},
+		"its entry names another folder since": {func(t *testing.T, w *world) {
+			look(t, w)
+			w.save(t, in(entry(t, "agent"), t.TempDir()))
+		}, "it has just changed"},
 	} {
-		t.Run("sent "+name, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			w := newWorld(t)
-			e := in(entry(t, "work"), own)
-			e.Dir = tc.dir
-			w.save(t, e)
-			var before string
-			w.createWith(func(ctx context.Context, session, dir string, command []string) (backend.Session, error) {
-				before = w.entryNamed(t, "work").StandIn
-				return w.fake.Create(ctx, session, dir, command)
-			})
-			if _, err := w.r.BringBack(t.Context(), "work"); err != nil {
-				t.Fatal(err)
-			}
-			if got := w.onlyCreate(t).Dir; got != tc.sent {
-				t.Fatalf("started in %q, want %q", got, tc.sent)
-			}
-			if before != project.CanonicalDirKey(tc.sent) {
-				t.Errorf("the entry said %q as the session was made, want where it is sent: a poll may come at once", before)
-			}
+			w.save(t, entry(t, "agent"))
+			tc.look(t, w)
 
-			polled(w, tc.sent)
-			if got := w.entryNamed(t, "work").Cwd; got != own {
-				t.Errorf("records %q, want %q still", got, own)
-			}
+			res := w.r.Restorer.Restore(t.Context())
 
-			elsewhere := t.TempDir()
-			polled(w, elsewhere)
-			polled(w, tc.sent)
-			if got, want := w.entryNamed(t, "work").Cwd, project.CanonicalDirKey(tc.sent); got != want {
-				t.Errorf("records %q, want %q: its work moved on, then went there of its own accord", got, want)
+			if !errors.Is(res.Unlooked, restore.ErrUnlooked) || !strings.Contains(res.Unlooked.Error(), tc.why) {
+				t.Errorf("Unlooked = %v, want it to say %q", res.Unlooked, tc.why)
+			}
+			if res.Failed != 0 || res.Restored != 0 {
+				t.Errorf("Restore = %+v, want none made, and none failed", res)
+			}
+			w.assertLeftAsleep(t, w.entryNamed(t, "agent"))
+			w.sink.Records().WithMessage("session left asleep").AtExactLevel(slog.LevelWarn).Only(t, "why it is asleep")
+
+			if res := w.r.Restore(t.Context()); res != (restore.Result{Restored: 1}) {
+				t.Errorf("the next Restore = %+v, want it made", res)
 			}
 		})
 	}
 
-	t.Run("back in its own folder, it records wherever it goes", func(t *testing.T) {
+	t.Run("with none it would make, it is finished all the same", func(t *testing.T) {
 		w := newWorld(t)
-		e := in(entry(t, "work"), made)
-		e.StandIn = project.CanonicalDirKey(home)
-		w.save(t, e)
-		if _, err := w.r.BringBack(t.Context(), "work"); err != nil {
-			t.Fatal(err)
-		}
+		w.save(t, entry(t, "agent"))
+		w.eager = func() (func(string) bool, error) { return nil, unreadable }
+		w.r.LookAhead(t.Context())
+		w.eagerAlone("other")
 
-		polled(w, home)
-
-		if got, want := w.entryNamed(t, "work").Cwd, project.CanonicalDirKey(home); got != want {
-			t.Errorf("records %q, want %q", got, want)
+		if res := w.r.Restorer.Restore(t.Context()); res != (restore.Result{}) {
+			t.Errorf("Restore = %+v, want nothing left to do", res)
 		}
 	})
+}
 
-	t.Run("one with no folder of its own known records where it starts", func(t *testing.T) {
-		w := newWorld(t)
-		w.save(t, in(entry(t, "work"), ""))
-		if _, err := w.r.BringBack(t.Context(), "work"); err != nil {
-			t.Fatal(err)
+// A disk's folder in /Volumes can outlast it, an ordinary one on the Mac's own
+// disk, and be a folder any session could start in.
+func TestAFolderLeftWhereADiskWasMountedIsNoneOfItsSessions(t *testing.T) {
+	left := t.TempDir()
+	mountPoint := func(dir string) string {
+		if dir == left {
+			return "Backup"
 		}
+		return ""
+	}
 
-		polled(w, home)
-
-		if got, want := w.entryNamed(t, "work").Cwd, project.CanonicalDirKey(home); got != want {
-			t.Errorf("records %q, want %q", got, want)
-		}
-	})
+	if err := restore.ReadFolder(left, mountPoint); err == nil || err.Error() != "its disk, Backup, isn't connected" {
+		t.Errorf("read = %v, want its disk said to be away", err)
+	}
+	if err := restore.ReadFolder(t.TempDir(), mountPoint); err != nil {
+		t.Errorf("read of a folder on a disk that is there = %v, want it found", err)
+	}
 }

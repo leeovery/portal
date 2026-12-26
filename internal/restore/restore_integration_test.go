@@ -543,29 +543,4 @@ func TestRestoreAgainstZmx(t *testing.T) {
 		w.checkRestored(t, b)
 		w.checkNeitherDroppedNorReplaced(t)
 	})
-
-	// The saver reads where a session works from the kernel, which spells it its
-	// own way.
-	t.Run("one sent home, its folder gone, keeps that folder on record past the saver's polls", func(t *testing.T) {
-		w := saveSession(t, binary, "eager")
-		b := w.reboot(t)
-		home := t.TempDir()
-		t.Setenv("HOME", home)
-		if err := os.RemoveAll(w.work); err != nil {
-			t.Fatal(err)
-		}
-
-		w.restore(t, b)
-		w.awaitHydrated(t)
-		portaltest.StartSaverDaemonIn(t, w.binary, portaltest.SaverDir{Backend: b, Env: w.bootEnv(), StateDir: w.saver.StateDir})
-		w.awaitPoll(t, b, "first-poll")
-		w.awaitPoll(t, b, "second-poll")
-
-		if live := w.awaitLive(t, b); live.Dir != home {
-			t.Errorf("the session started in %q, want %q", live.Dir, home)
-		}
-		if e, _ := w.entry(restoredSession); e.Cwd != w.saved.Cwd || e.StandIn == "" {
-			t.Errorf("entry = %+v, want %q on record still, its folder", e, w.saved.Cwd)
-		}
-	})
 }

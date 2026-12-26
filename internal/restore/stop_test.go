@@ -82,14 +82,18 @@ func (w *world) assertStop(t *testing.T, at time.Time, restarted bool, took ...s
 	}
 }
 
-func snoozedAt(e sessionindex.Entry, at time.Time) sessionindex.Entry {
-	e.Owed, e.Asleep = true, sessionindex.Asleep{At: at, By: sessionindex.AsleepBySnooze}
+// asleepBy is e owed a restore, its session left asleep at at by by.
+func asleepBy(e sessionindex.Entry, by sessionindex.AsleepBy, at time.Time) sessionindex.Entry {
+	e.Owed, e.Asleep = true, sessionindex.Asleep{At: at, By: by, CreatedAt: e.CreatedAt, PID: e.PID}
 	return e
 }
 
+func snoozedAt(e sessionindex.Entry, at time.Time) sessionindex.Entry {
+	return asleepBy(e, sessionindex.AsleepBySnooze, at)
+}
+
 func stoppedAt(e sessionindex.Entry, at time.Time) sessionindex.Entry {
-	e.Owed, e.Asleep = true, sessionindex.Asleep{At: at, By: sessionindex.AsleepByStop}
-	return e
+	return asleepBy(e, sessionindex.AsleepByStop, at)
 }
 
 func TestMarkOwed_RecordsHowTheSessionsStopped(t *testing.T) {

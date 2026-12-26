@@ -167,15 +167,15 @@ type Orchestrator struct {
 // the latch, and raising and lowering the restoring flag are fatal, as is a
 // saver proved another state directory's, a saver Portal can't use that it
 // made, or found and can't end, and a session restore made that the backend
-// refused as one Portal can't talk to; every other failure is logged, and
-// those a user can act on are warned of. The latch goes before the first
-// change and is written only by a pass that ran to the end, so a pass cut
-// short leaves none, and so does one that leaves the restore unfinished: its
-// context's end, a saver it can't judge, sessions it can't mark owed, or a
-// sessions.json or a listing it can't read. One whose saver may still run a
-// daemon of another version, one it couldn't replace or one it couldn't read,
-// restores, but writes no latch either. The next command then owes the
-// bootstrap again.
+// refused as one Portal can't talk to; every other failure is logged, and those
+// a user can act on are warned of. The latch goes before the first change and
+// is written only by a pass that ran to the end, so a pass cut short leaves
+// none, and so does one that leaves the restore unfinished: its context's end,
+// a saver it can't judge, sessions it can't mark owed, a sessions.json or a
+// listing it can't read, or sessions whose folders were never looked at. One
+// whose saver may still run a daemon of another version, one it couldn't
+// replace or one it couldn't read, restores, but writes no latch either. The
+// next command then owes the bootstrap again.
 func (o *Orchestrator) Run(ctx context.Context) ([]Warning, error) {
 	p := &pass{Orchestrator: o, logger: log.OrDiscard(o.Logger), emit: progressEmitterFromContext(ctx)}
 	start := time.Now()
@@ -376,13 +376,13 @@ func (p *pass) ensureSaver(ctx context.Context) *FatalError {
 
 // keepFound judges the saver session it finds, and reports whether one runs
 // that the pass keeps. One that speaks Portal's protocol is kept, judged; one
-// it can't judge is kept, the restore left unfinished; one gone by its judgement
-// is none; one Portal can't use is ended, so the pass goes on as if none ran. One it can't end is the fatal
-// that names the way out, SaverLeftMessage: the judgement's own would send
-// the user to a zmx that leaves it there. One the end finds another state
-// directory's, which step 1 can't read on a protocol Portal can't use, is
-// that state directory's refusal: SaverLeftMessage would have the user end
-// it.
+// it can't judge is kept, the restore left unfinished; one gone by its
+// judgement is none; one Portal can't use is ended, so the pass goes on as if
+// none ran. One it can't end is the fatal that names the way out,
+// SaverLeftMessage: the judgement's own would send the user to a zmx that
+// leaves it there. One the end finds another state directory's, which step 1
+// can't read on a protocol Portal can't use, is that state directory's refusal:
+// SaverLeftMessage would have the user end it.
 func (p *pass) keepFound(ctx context.Context) (bool, *FatalError) {
 	present, unusable, err := p.judgeFound(ctx)
 	switch {
@@ -537,6 +537,9 @@ func (p *pass) restore(ctx context.Context) *FatalError {
 		p.unfinished = true
 	case res.ListErr != nil:
 		p.warnings = append(p.warnings, SessionsUnlistedWarning())
+		p.unfinished = true
+	case res.Unlooked != nil:
+		p.warnings = append(p.warnings, UnlookedWarning(p.LogPath))
 		p.unfinished = true
 	}
 	if res.Failed > 0 {

@@ -151,7 +151,8 @@ func bringBack(ctx context.Context, name string) (restore.Brought, error) {
 
 // bringBackFor is bringBack for a session somebody is opening, or, unopened,
 // for one nobody is. The session's folder is looked at before the lock is taken,
-// and again, once, should its entry name another by the time it is.
+// and once more when that look found nothing of it, its entry unread then or
+// naming another folder since.
 func bringBackFor(ctx context.Context, name string, unopened bool) (restore.Brought, error) {
 	dir, err := state.Dir()
 	if err != nil {
@@ -171,7 +172,7 @@ func bringBackFor(ctx context.Context, name string, unopened bool) (restore.Brou
 		return restorer.BringBack(ctx, name)
 	}
 	brought, err := bring()
-	if errors.Is(err, restore.ErrFolderMoved) {
+	if errors.Is(err, restore.ErrUnlooked) {
 		return bring()
 	}
 	return brought, err

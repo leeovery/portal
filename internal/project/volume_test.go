@@ -18,7 +18,9 @@ func TestAwayUnder(t *testing.T) {
 		{"nor does a name that only starts as theirs make it one of them", root, root + "-old/api", ""},
 		{"a volume not there", root, filepath.Join(root, "away", "api"), "away"},
 		{"a volume whose folder outlasted it", root, filepath.Join(root, "leftover", "api"), "leftover"},
+		{"the folder that outlasted one", root, filepath.Join(root, "leftover"), "leftover"},
 		{"a volume mounted, /dev being one", "/", "/dev/api", ""},
+		{"its own folder", "/", "/dev", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := project.AwayUnder(tt.root, tt.path); got != tt.want {

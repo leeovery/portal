@@ -289,8 +289,7 @@ func TestMarkOwed(t *testing.T) {
 
 	t.Run("those it finds newly ended record one stop, and one asleep already keeps when it was left", func(t *testing.T) {
 		w := newWorld(t)
-		snoozed := thisBoot(t, "snoozed")
-		snoozed.Owed, snoozed.Asleep = true, sessionindex.Asleep{At: booted.Add(time.Minute), By: sessionindex.AsleepBySnooze}
+		snoozed := snoozedAt(thisBoot(t, "snoozed"), booted.Add(time.Minute))
 		w.save(t, thisBoot(t, "since"), entry(t, "before"), snoozed)
 		w.clock = booted.Add(time.Hour)
 

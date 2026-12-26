@@ -69,8 +69,7 @@ func (idx *Index) Len() int { return len(idx.sessions) }
 
 // Entry is one session. Label is empty while the session shows its name. Dir
 // is where Portal minted the session, and Project the project that is in (see
-// RecordProject); Cwd is where the saver last saw it, and StandIn where it was
-// started instead, that having gone (see RecordStandIn). A creation is CreatedAt,
+// RecordProject); Cwd is where the saver last saw it. A creation is CreatedAt,
 // with PID, the process the session runs, zero where none was recorded.
 // ScrollbackFile holds the session's saved scrollback, and ScreenFile the last
 // screen saved of a full-screen program it was running, for its preview alone;
@@ -89,7 +88,6 @@ type Entry struct {
 	Dir            string    `json:"dir,omitempty"`
 	Project        string    `json:"project,omitempty"`
 	Cwd            string    `json:"cwd,omitempty"`
-	StandIn        string    `json:"stand_in,omitempty"`
 	CreatedAt      time.Time `json:"created_at,omitzero"`
 	PID            int       `json:"pid,omitempty"`
 	ScrollbackFile string    `json:"scrollback_file,omitempty"`
@@ -272,7 +270,8 @@ func Encode(idx Index) ([]byte, error) {
 // Members this version does not model are kept, for Encode to write again,
 // but for one spelling a known key in another case. A known key given twice,
 // on the root or an entry, in one spelling or two, is an error too. An entry
-// recording its session as left asleep is owed, whatever its owed member says.
+// recording its session as left asleep is owed, whatever its owed member says,
+// and a record of another creation than the entry's is none.
 func Decode(data []byte) (Index, error) {
 	var head struct {
 		Version *int `json:"version"`
@@ -304,6 +303,7 @@ func Decode(data []byte) (Index, error) {
 	if idx.sessions == nil {
 		idx.sessions = []Entry{}
 	}
+	idx.forgetRemade()
 	idx.oweAsleep()
 	return idx, nil
 }

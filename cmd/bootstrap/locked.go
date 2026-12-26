@@ -60,21 +60,20 @@ const (
 	lockSlack = 15 * time.Second
 )
 
-// LockWait bounds the wait for bootstrap.lock while another bootstrap holds it,
-// given the entries sessions.json holds, and the sessions flagged as waiting on
-// an older build's resume panel: the holder's longest run, which ends at most
-// that many waiting, looks each entry up and restores at most that many, then
-// retries those it couldn't make, with lockSlack over. A session's restore
-// waits on commit.lock twice: to record the folder it is sent to for want of
-// its own, and to record what it made. Each entry may wait on it once more
-// besides: as the last listing records a session it finds made after all, which
-// the first pass recorded too when it made that session first, its helper since
-// dead. The retries are one term however many there are: no try starts once
+// LockWait bounds the wait for bootstrap.lock while another bootstrap holds
+// it, given the entries sessions.json holds, and the sessions flagged as
+// waiting on an older build's resume panel: the holder's longest run, which
+// ends at most that many waiting, looks each entry up and restores at most
+// that many, then retries those it couldn't make, with lockSlack over. Each
+// entry may wait on commit.lock once besides its session's restore: as the last
+// listing records a session it finds made after all, which the first pass
+// recorded too when it made that session first, its helper since dead. The
+// retries are one term however many there are: no try starts once
 // restore.RetryBudget has run out, so the last starts within it and runs past
 // it: the retry's lookup, then a session's restore. A holder still running past
 // it all is stuck, and the wait gives up rather than queue behind it.
 func LockWait(entries, waiting int) time.Duration {
-	each := restoreSessionRun + 2*commitlock.Bound()
+	each := restoreSessionRun + commitlock.Bound()
 	retries := restore.RetryBudget + lookup + each
 	perEntry := lookup + each + commitlock.Bound()
 	perWaiting := snooze.LockWait + snooze.HoldUnsaved()

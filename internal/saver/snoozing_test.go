@@ -200,7 +200,7 @@ func TestPoll_NeverDropsAnEntryLeftAsleepThatIsOwedNothing(t *testing.T) {
 		t.Run(string(by), func(t *testing.T) {
 			w := newWorld(t)
 			gone := stageGone(w)
-			gone.Asleep = sessionindex.Asleep{At: w.clock.now(), By: by}
+			gone.Asleep = sessionindex.Asleep{At: w.clock.now(), By: by, CreatedAt: gone.CreatedAt, PID: gone.PID}
 			w.seed(entryOf(w.held("api")), entryOf(w.held("web")), gone)
 
 			w.pollFor(5 * dropWait)
@@ -215,4 +215,59 @@ func TestPoll_NeverDropsAnEntryLeftAsleepThatIsOwedNothing(t *testing.T) {
 			}
 		})
 	}
+}
+
+// After an upgrade a terminal still running 1.1.5 opens a sleeping session with
+// no bootstrap: its restore raises the session's hydrating flag for its own, and
+// keeps the snooze's record, a member it doesn't know, in an entry of the new
+// creation.
+func TestPoll_LeavesASessionAnotherBuildMadeAgainToItsHelper(t *testing.T) {
+	stage := func(t *testing.T) (*world, sessionindex.Entry) {
+		w := newWorld(t)
+		s := w.live("api", 1)
+		e := entryOf(s)
+		e.Owed = true
+		e.Asleep = sessionindex.Asleep{At: w.clock.now(), By: sessionindex.AsleepByStop, CreatedAt: s.Created.Add(-time.Hour), PID: s.PID + 1, Flagged: true}
+		w.seed(e)
+		w.raise(state.Hydrating, "api")
+		return w, e
+	}
+
+	t.Run("its flag stays up and its restore owed while its helper is at work", func(t *testing.T) {
+		w, _ := stage(t)
+
+		w.pollFor(2 * dropWait)
+
+		if e, _ := w.entry("api"); !e.Owed || !state.Hydrating.Raised(w.dir, "api") {
+			t.Errorf("entry = %+v, its flag up = %v; want it owed, and the flag its helper's to lower", e, state.Hydrating.Raised(w.dir, "api"))
+		}
+		if asked := historyAsked(w, 0); len(asked) != 0 {
+			t.Errorf("History asked of %v, want nothing captured over its transcript", asked)
+		}
+	})
+
+	t.Run("ended with its helper at work still, it is kept", func(t *testing.T) {
+		w, _ := stage(t)
+		w.poll()
+		w.fake.Remove("api")
+
+		w.pollFor(2 * dropWait)
+
+		if e, held := w.entry("api"); !held || !e.Owed {
+			t.Errorf("entry = %+v (%v), want it owed a restore still", e, held)
+		}
+	})
+
+	t.Run("closed once its helper has finished, before a poll has seen it, it doesn't come back", func(t *testing.T) {
+		w, made := stage(t)
+		w.lower(state.Hydrating, "api")
+		w.update(func(idx *sessionindex.Index) { idx.Hydrated("api", made.CreatedAt, made.PID) })
+		w.fake.Remove("api")
+
+		w.pollFor(2 * dropWait)
+
+		if e, held := w.entry("api"); held {
+			t.Errorf("entry = %+v, want it dropped: the user closed it", e)
+		}
+	})
 }

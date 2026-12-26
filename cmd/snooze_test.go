@@ -677,7 +677,7 @@ func TestAttach_BringsBackASessionSnoozedAsItWasOpened(t *testing.T) {
 // restore raised is judged as ever.
 func TestKeepsSaverOff(t *testing.T) {
 	const name = "api-x7Kd9a"
-	flagged := sessionindex.Entry{Name: name, CreatedAt: joinCreated, Asleep: sessionindex.Asleep{At: joinCreated, By: sessionindex.AsleepByStop, Flagged: true}}
+	flagged := sessionindex.Entry{Name: name, CreatedAt: joinCreated, Asleep: sessionindex.Asleep{At: joinCreated, By: sessionindex.AsleepByStop, CreatedAt: joinCreated, Flagged: true}}
 	restoring := sessionindex.Entry{Name: name, CreatedAt: joinCreated, Owed: true}
 
 	for _, tc := range []struct {

@@ -214,9 +214,7 @@ func TestRestore_NothingButAnOpenUndoesASnooze(t *testing.T) {
 
 	t.Run("one whose resume command is eager stays asleep, beside one a stop ended, which comes back", func(t *testing.T) {
 		w := newWorld(t)
-		snoozed, stopped := owing(thisBoot(t, "agent")), owing(thisBoot(t, "watch"))
-		snoozed.Asleep = sessionindex.Asleep{At: booted, By: sessionindex.AsleepBySnooze}
-		stopped.Asleep = sessionindex.Asleep{At: booted, By: sessionindex.AsleepByStop}
+		snoozed, stopped := snoozedAt(thisBoot(t, "agent"), booted), stoppedAt(thisBoot(t, "watch"), booted)
 		w.save(t, snoozed, stopped)
 		var seen [][2]int
 		w.r.SetProgress(func(n, m int) { seen = append(seen, [2]int{n, m}) })
@@ -279,7 +277,8 @@ func TestRestore_NothingButAnOpenUndoesASnooze(t *testing.T) {
 // repaid is e, of this boot, as an older build's saver leaves the entry of a
 // session put to sleep since it listed it: asleep, and owed nothing.
 func repaid(e sessionindex.Entry, by sessionindex.AsleepBy) sessionindex.Entry {
-	e.Owed, e.Asleep = false, sessionindex.Asleep{At: booted.Add(2 * time.Hour), By: by}
+	e = asleepBy(e, by, booted.Add(2*time.Hour))
+	e.Owed = false
 	return e
 }
 
