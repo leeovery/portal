@@ -8,6 +8,7 @@ import (
 	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/nanoid"
 	"github.com/leeovery/portal/internal/session"
+	"github.com/leeovery/portal/internal/sessionindex"
 )
 
 // indexingCreator mints sessions through the backend and claims each one's
@@ -43,7 +44,10 @@ func (c indexingCreator) CreateFromDir(dir string, command []string) (string, er
 	if live.Created.IsZero() {
 		live = c.askAgain(live)
 	}
-	err = claimSession(c.via, c.b.ValidateName, live, nil, nil)
+	err = claimSession(c.via, c.b.ValidateName, live, func(idx *sessionindex.Index) error {
+		idx.RecordProject(created.Name, created.Dir, created.Project)
+		return nil
+	}, nil)
 	// The store warns of a failed write itself; one before it, taking the
 	// lock, reading the index or a claim the rule refuses, is the caller's to
 	// report.

@@ -27,7 +27,7 @@ func TestRebuildSessionListResolutionGate(t *testing.T) {
 		}
 	})
 
-	t.Run("byTagSignpost (ByTag, zero tags anywhere) performs zero resolutions", func(t *testing.T) {
+	t.Run("noGroupsSignpost (ByGroup, no groups anywhere) performs zero resolutions", func(t *testing.T) {
 		dir := t.TempDir()
 		projects := []project.Project{{Path: dir, Name: "Portal"}}
 		cwd := t.TempDir()
@@ -37,13 +37,13 @@ func TestRebuildSessionListResolutionGate(t *testing.T) {
 		}
 
 		runner := &fakeDirRunner{gitRoot: dir}
-		m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+		m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 		m.dirRunner = runner
 
 		m.rebuildSessionList()
 
-		if !m.byTagSignpost {
-			t.Fatalf("expected byTagSignpost to be set (zero tags anywhere)")
+		if !m.noGroupsSignpost {
+			t.Fatalf("expected noGroupsSignpost to be set (no groups anywhere)")
 		}
 		if len(runner.reads) != 0 {
 			t.Errorf("signpost performed %d resolutions (reads=%v), want 0", len(runner.reads), runner.reads)
@@ -71,9 +71,9 @@ func TestRebuildSessionListResolutionGate(t *testing.T) {
 		}
 	})
 
-	t.Run("ModeByTag (tags present) resolves every session with no recorded directory", func(t *testing.T) {
+	t.Run("ModeByGroup (groups present) resolves every session with no recorded directory", func(t *testing.T) {
 		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
+		projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 		cwd := t.TempDir()
 		sessions := []Session{
 			{Name: "portal-a", Cwd: cwd},
@@ -81,16 +81,16 @@ func TestRebuildSessionListResolutionGate(t *testing.T) {
 		}
 
 		runner := &fakeDirRunner{gitRoot: dir}
-		m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+		m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 		m.dirRunner = runner
 
 		m.rebuildSessionList()
 
-		if m.byTagSignpost {
-			t.Fatalf("did not expect byTagSignpost (tags present)")
+		if m.noGroupsSignpost {
+			t.Fatalf("did not expect noGroupsSignpost (groups present)")
 		}
 		if len(runner.reads) != len(sessions) {
-			t.Errorf("ModeByTag performed %d resolutions (reads=%v), want %d", len(runner.reads), runner.reads, len(sessions))
+			t.Errorf("ModeByGroup performed %d resolutions (reads=%v), want %d", len(runner.reads), runner.reads, len(sessions))
 		}
 	})
 }

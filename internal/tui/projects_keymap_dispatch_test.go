@@ -13,23 +13,21 @@ func (projectsParityCreator) CreateFromDir(string, []string) (string, error) { r
 
 type projectsParityStore struct{}
 
-func (projectsParityStore) List() ([]project.Project, error)       { return nil, nil }
+func (projectsParityStore) Load() (project.Catalog, error) {
+	return project.Catalog{Projects: nil}, nil
+}
 func (projectsParityStore) CleanStale() ([]project.Project, error) { return nil, nil }
 func (projectsParityStore) Remove(string, string) error            { return nil }
 
-type stubTagsAliasEditor struct{}
+type stubAliasEditor struct{}
 
-func (stubTagsAliasEditor) Load() (map[string]string, error)        { return map[string]string{}, nil }
-func (stubTagsAliasEditor) SetAndSave(_, _, _ string) error         { return nil }
-func (stubTagsAliasEditor) DeleteAndSave(_, _ string) (bool, error) { return false, nil }
+func (stubAliasEditor) Load() (map[string]string, error)        { return map[string]string{}, nil }
+func (stubAliasEditor) SetAndSave(_, _, _ string) error         { return nil }
+func (stubAliasEditor) DeleteAndSave(_, _ string) (bool, error) { return false, nil }
 
-type stubTagsProjectEditor struct{}
+type stubProjectEditor struct{}
 
-func (stubTagsProjectEditor) Rename(_, _, _ string) error     { return nil }
-func (stubTagsProjectEditor) AddTag(_, _ string) error        { return nil }
-func (stubTagsProjectEditor) RemoveTag(_, _ string) error     { return nil }
-func (stubTagsProjectEditor) ReplaceTag(_, _, _ string) error { return nil }
-
+func (stubProjectEditor) Rename(_, _, _ string) error { return nil }
 func projectsDispatchModel(t *testing.T) Model {
 	t.Helper()
 	projects := []project.Project{
@@ -37,11 +35,11 @@ func projectsDispatchModel(t *testing.T) Model {
 	}
 	m := Model{
 		themeState:     themeState{active: testDarkTheme(t)},
-		projects:       projects,
+		catalog:        project.Catalog{Projects: projects},
 		projectList:    newProjectList(),
 		activePage:     PageProjects,
-		projectEditor:  stubTagsProjectEditor{},
-		aliasEditor:    stubTagsAliasEditor{},
+		projectEditor:  stubProjectEditor{},
+		aliasEditor:    stubAliasEditor{},
 		projectStore:   projectsParityStore{},
 		sessionCreator: projectsParityCreator{},
 	}
@@ -66,7 +64,7 @@ func projectsNavModel(t *testing.T) Model {
 	}
 	m := Model{
 		themeState:  themeState{active: testDarkTheme(t)},
-		projects:    projects,
+		catalog:     project.Catalog{Projects: projects},
 		projectList: newProjectList(),
 		activePage:  PageProjects,
 	}

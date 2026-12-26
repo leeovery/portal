@@ -49,9 +49,9 @@ func coldWorld() *Fixture {
 	return fx
 }
 
-// tourWorld is the by-tag page's world, its projects tagged work, client and
-// personal and lumen untagged, opened flat, so s steps through every mode.
-// demo/portal-tour.tape presses s at 1.5, 3.5 and 5.5, by project, by tag and
+// tourWorld is the by-group page's world, its projects in work, client and
+// personal and lumen in none, opened flat, so s steps through every mode.
+// demo/portal-tour.tape presses s at 1.5, 3.5 and 5.5, by project, by group and
 // flat again; / at 7, typing a fuzzy term after it; esc at 9.5; ↓↓ at 10.5; ␣
 // at 11.5 to preview, ↓ at 13.5 to the next session's, ␣ at 15 back; x at 16 to
 // Projects and x at 18 back; and hides at 20, a row selected. Over the same
@@ -59,7 +59,7 @@ func coldWorld() *Fixture {
 // the six built-ins, each previewed as the cursor reaches it, and closes it
 // with esc: Enter would commit, through no persister.
 func tourWorld() *Fixture {
-	fx := sessionsByTagFixture()
+	fx := sessionsByGroupFixture()
 	fx.initialMode = prefs.ModeFlat
 	return fx
 }

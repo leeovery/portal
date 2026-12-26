@@ -172,11 +172,11 @@ func TestSave_CreatesAbsentFile(t *testing.T) {
 			path := c.path(t.TempDir())
 			store := NewStore(path)
 
-			if err := store.Save(ModeByTag); err != nil {
+			if err := store.Save(ModeByGroup); err != nil {
 				t.Fatalf("unexpected Save error: %v", err)
 			}
 
-			assertWrittenValue(t, decodeWritten(t, path), "session_list_mode", "by-tag")
+			assertWrittenValue(t, decodeWritten(t, path), "session_list_mode", "by-group")
 			assertNoTempFiles(t, filepath.Dir(path))
 		})
 	}
@@ -189,7 +189,7 @@ func TestSave_AbortsOnUndecodable(t *testing.T) {
 			before := readRaw(t, path)
 			store := NewStore(path)
 
-			err := store.Save(ModeByTag)
+			err := store.Save(ModeByGroup)
 			if err == nil {
 				t.Fatalf("Save returned nil, want an abort error")
 			}
@@ -214,7 +214,7 @@ func TestSave_AbortsOnReadError(t *testing.T) {
 	}
 
 	store := NewStore(path)
-	err := store.Save(ModeByTag)
+	err := store.Save(ModeByGroup)
 	if err == nil {
 		t.Fatalf("Save returned nil for an unreadable file, want an abort error")
 	}
@@ -235,12 +235,12 @@ func TestSave_WrongTypedFieldDoesNotAbort(t *testing.T) {
 		path := seedPrefsFile(t, `{"session_list_mode":5,"theme":"nord"}`)
 		store := NewStore(path)
 
-		if err := store.Save(ModeByTag); err != nil {
+		if err := store.Save(ModeByGroup); err != nil {
 			t.Fatalf("unexpected Save error: %v", err)
 		}
 
 		decoded := decodeWritten(t, path)
-		assertWrittenValue(t, decoded, "session_list_mode", "by-tag")
+		assertWrittenValue(t, decoded, "session_list_mode", "by-group")
 		assertWrittenValue(t, decoded, "theme", "nord")
 	})
 
@@ -278,11 +278,11 @@ func TestSave_UnrecognisedValueIsNotUnusable(t *testing.T) {
 			path := seedPrefsFile(t, c.content)
 			store := NewStore(path)
 
-			if err := store.Save(ModeByTag); err != nil {
+			if err := store.Save(ModeByGroup); err != nil {
 				t.Fatalf("unexpected Save error: %v", err)
 			}
 
-			assertWrittenValue(t, decodeWritten(t, path), "session_list_mode", "by-tag")
+			assertWrittenValue(t, decodeWritten(t, path), "session_list_mode", "by-group")
 		})
 	}
 }

@@ -110,7 +110,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		AliasEditor:   f.aliasEditor,
 		History:       fakeHistory{content: f.history, file: f.historyFile, asleep: f.Lister.asleep()},
 		Transcripts:   f.transcriptReader(),
-		// DirRunner stays nil, so the git-root fallback resolves nothing and a
+		// DirRunner stays nil, so the git fallback resolves nothing and a
 		// fixture session carrying no recorded directory groups into the
 		// catch-all; ModePersister stays nil so an `s`-toggle writes nowhere.
 		// A fixture's paths are made up, so they match by their text: resolving
@@ -178,7 +178,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsEmptyFixture,
 		sessionsByProjectFixture,
 		sessionsByProjectLabelledFixture,
-		sessionsByTagFixture,
+		sessionsByGroupFixture,
 		sessionsPagedFixture,
 		sessionsInlineFlashFixture,
 		sessionsStartupWarningsFixture,
@@ -196,7 +196,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsUnsupportedNullFixture,
 		sessionsMultiSelectPreflightAbortFixture,
 		sessionsBurstOpeningFixture,
-		sessionsNoTagsSignpostFixture,
+		sessionsNoGroupsSignpostFixture,
 		sessionsSearchResultsFixture,
 		sessionsSearchHomeFixture,
 		sessionsAsleepFixture,
@@ -350,7 +350,7 @@ func sessionsByProjectLabelledFixture() *Fixture {
 	}
 }
 
-func sessionsByTagFixture() *Fixture {
+func sessionsByGroupFixture() *Fixture {
 	sessions := []tui.Session{
 		{Name: "orchard-pipeline-code-based", Attached: true, Dir: "/home/user/code/orchard-pipeline"},
 		{Name: "orchard-pipeline-codify", Attached: false, Dir: "/home/user/code/orchard-pipeline"},
@@ -363,20 +363,25 @@ func sessionsByTagFixture() *Fixture {
 	}
 
 	projects := []project.Project{
-		{Path: "/home/user/code/orchard-pipeline", Name: "orchard-pipeline", Tags: []string{"work"}},
-		{Path: "/home/user/code/kiln", Name: "kiln", Tags: []string{"work", "client"}},
-		{Path: "/home/user/code/tessera", Name: "tessera", Tags: []string{"client"}},
-		{Path: "/home/user/code/atelier", Name: "atelier", Tags: []string{"personal"}},
-		// Deliberately untagged → its sessions land in the Untagged catch-all,
-		// so a tagged heading and the catch-all share one frame.
+		{Path: "/home/user/code/orchard-pipeline", Name: "orchard-pipeline", Group: "work"},
+		{Path: "/home/user/code/kiln", Name: "kiln"},
+		{Path: "/home/user/code/tessera", Name: "tessera"},
+		{Path: "/home/user/code/atelier", Name: "atelier", Group: "personal"},
+		// Deliberately in no group → its sessions land in the No group
+		// catch-all, so a group's heading and the catch-all share one frame.
 		{Path: "/home/user/code/lumen", Name: "lumen"},
+	}
+	groups := []project.Group{
+		{Name: "client", Folders: []string{"/home/user/code/kiln", "/home/user/code/tessera"}},
+		{Name: "personal"},
+		{Name: "work"},
 	}
 
 	return &Fixture{
-		name:         "sessions-by-tag",
+		name:         "sessions-by-group",
 		Lister:       &fakeLister{sessions: sessions},
-		projectStore: &fakeProjectStore{projects: projects},
-		initialMode:  prefs.ModeByTag,
+		projectStore: &fakeProjectStore{projects: projects, groups: groups},
+		initialMode:  prefs.ModeByGroup,
 	}
 }
 
@@ -595,9 +600,9 @@ func sessionsStartupWarningsFixture() *Fixture {
 	return fx
 }
 
-// The project store is populated deliberately: the zero-tags condition, not a
+// The project store is populated deliberately: having no groups, not a
 // missing store, must drive the signpost.
-func sessionsNoTagsSignpostFixture() *Fixture {
+func sessionsNoGroupsSignpostFixture() *Fixture {
 	sessions := []tui.Session{
 		{Name: "kiln-relayx-explore", Attached: true, Dir: "/home/user/code/kiln"},
 		{Name: "orchard-pipeline-codify", Attached: false, Dir: "/home/user/code/orchard-pipeline"},
@@ -613,10 +618,10 @@ func sessionsNoTagsSignpostFixture() *Fixture {
 	}
 
 	return &Fixture{
-		name:         "sessions-no-tags-signpost",
+		name:         "sessions-no-groups-signpost",
 		Lister:       &fakeLister{sessions: sessions},
 		projectStore: &fakeProjectStore{projects: projects},
-		initialMode:  prefs.ModeByTag,
+		initialMode:  prefs.ModeByGroup,
 	}
 }
 
@@ -632,7 +637,7 @@ const fixtureHome = "/home/user"
 // absence.
 //
 // legacy-port-shim carries no Dir, against this file's recorded-Dir convention:
-// the git-root fallback is unwired, so a grouped rebuild resolves nothing and
+// the git fallback is unwired, so a grouped rebuild resolves nothing and
 // routes it to the catch-all.
 func sessionsSearchResultsFixture() *Fixture {
 	home := fixtureHome
@@ -650,9 +655,9 @@ func sessionsSearchResultsFixture() *Fixture {
 	}
 
 	projects := []project.Project{
-		{Path: portalDir, Name: "portal", Tags: []string{"work"}},
-		{Path: gatewayDir, Name: "portal-gateway", Tags: []string{"work", "client"}},
-		{Path: "/opt/portal-tools", Name: "portal-tools", Tags: []string{"tools"}},
+		{Path: portalDir, Name: "portal", Group: "work"},
+		{Path: gatewayDir, Name: "portal-gateway", Group: "work"},
+		{Path: "/opt/portal-tools", Name: "portal-tools", Group: "tools"},
 		{Path: lumenDir, Name: "lumen"},
 	}
 
@@ -967,10 +972,9 @@ func projectsFixture() *Fixture {
 		{Name: "relayx-3RJDWA", Attached: false, Dir: "/home/user/code/loom/relayx"},
 	}
 
-	// relay-v1-api's tags render as the edit-project modal's seeded chips.
 	relayPath := "/home/user/code/loom/relayv1/relay-v1-api"
 	projects := []project.Project{
-		{Name: "relay-v1-api", Path: relayPath, Tags: []string{"Loom", "api"}},
+		{Name: "relay-v1-api", Path: relayPath, Group: "Loom"},
 		{Name: "portal", Path: "/home/user/code/portal"},
 		{Name: "sorrel", Path: "/home/user/code/sorrel"},
 		{Name: "bramble", Path: "/home/user/code/bramble"},
@@ -1022,7 +1026,7 @@ func projectsCommandPendingFixture() *Fixture {
 	return fx
 }
 
-// Projects opens with the cursor on relay-v1-api, whose seeded tags and
+// Projects opens with the cursor on relay-v1-api, whose seeded
 // aliases are the modal's chips.
 func projectsEditFixture() *Fixture {
 	fx := projectsFixture()

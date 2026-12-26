@@ -45,7 +45,7 @@ func otherThemeKeys(key string) []string {
 }
 
 func TestSaveTranslation_KeyAndMarkerInOneWrite(t *testing.T) {
-	path := seedPrefsFile(t, `{"session_list_mode":"by-tag","appearance":"dark"}`)
+	path := seedPrefsFile(t, `{"session_list_mode":"by-group","appearance":"dark"}`)
 	commits := recordWrites(t)
 
 	persisted, err := NewStore(path).SaveTranslation("tokyo-night")
@@ -65,7 +65,7 @@ func TestSaveTranslation_KeyAndMarkerInOneWrite(t *testing.T) {
 	decoded := decodeWritten(t, path)
 	assertWrittenValue(t, decoded, "theme", "tokyo-night")
 	assertMarkerValue(t, decoded, true)
-	assertWrittenValue(t, decoded, "session_list_mode", "by-tag")
+	assertWrittenValue(t, decoded, "session_list_mode", "by-group")
 	assertWrittenValue(t, decoded, "appearance", "dark")
 }
 
@@ -369,7 +369,7 @@ func TestSaveTranslation_ReportsPersisted(t *testing.T) {
 // The slots are empty by construction, but the clear is asserted anyway:
 // trivial satisfaction is a property of branch order, not of the write.
 func TestSaveTranslation_WritesAConstant(t *testing.T) {
-	path := seedPrefsFile(t, `{"session_list_mode":"by-tag","appearance":"light"}`)
+	path := seedPrefsFile(t, `{"session_list_mode":"by-group","appearance":"light"}`)
 	commits := recordWrites(t)
 
 	persisted, err := NewStore(path).SaveTranslation("tokyo-night-day")
@@ -388,7 +388,7 @@ func TestSaveTranslation_WritesAConstant(t *testing.T) {
 	assertWrittenValue(t, decoded, "theme", "tokyo-night-day")
 	assertKeysAbsent(t, decoded, "theme_light", "theme_dark")
 	assertMarkerOnDisk(t, path, true)
-	assertWrittenValue(t, decoded, "session_list_mode", "by-tag")
+	assertWrittenValue(t, decoded, "session_list_mode", "by-group")
 	assertWrittenValue(t, decoded, "appearance", "light")
 }
 

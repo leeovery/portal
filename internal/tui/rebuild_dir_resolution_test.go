@@ -21,7 +21,8 @@ type fakeDirRunner struct {
 
 func (r *fakeDirRunner) Run(name string, args ...string) (string, error) {
 	r.reads = append(r.reads, args[1])
-	return r.gitRoot, nil
+	gitDir := filepath.Join(r.gitRoot, ".git")
+	return r.gitRoot + "\n" + gitDir + "\n" + gitDir, nil
 }
 
 func TestRebuildSessionListDirResolution(t *testing.T) {
@@ -58,30 +59,25 @@ func TestRebuildSessionListDirResolution(t *testing.T) {
 		}
 	})
 
-	t.Run("By Tag: an empty-Dir session resolving to a tagged project appears under its tags, not Untagged", func(t *testing.T) {
+	t.Run("By Group: an empty-Dir session resolving to a project in a group appears under that group", func(t *testing.T) {
 		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work", "infra"}}}
+		projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 		sessions := []Session{{Name: "portal-abc", Cwd: dir}}
 
-		m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+		m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 		m.dirRunner = &fakeDirRunner{gitRoot: dir}
 
 		m.rebuildSessionList()
 
 		rows := sessionRows(m.sessionList.Items())
-		if len(rows) != 2 {
-			t.Fatalf("len(session rows) = %d, want 2 (one per tag)", len(rows))
+		if len(rows) != 1 {
+			t.Fatalf("len(session rows) = %d, want 1", len(rows))
 		}
-		for _, si := range rows {
-			if si.CatchAll {
-				t.Fatalf("session routed to Untagged catch-all, want resolved under its tags")
-			}
-			if si.GroupKey == "" {
-				t.Errorf("By Tag item has empty GroupKey (canonical tag): %+v", si)
-			}
-			if si.Session.Dir != "" {
-				t.Errorf("SessionItem.Session.Dir = %q, want \"\" (the item carries the recorded directory verbatim)", si.Session.Dir)
-			}
+		if rows[0].GroupHeading != "work" {
+			t.Errorf("the session is under %q, want work", rows[0].GroupHeading)
+		}
+		if rows[0].Session.Dir != "" {
+			t.Errorf("SessionItem.Session.Dir = %q, want \"\" (the item carries the recorded directory verbatim)", rows[0].Session.Dir)
 		}
 		if m.sessions[0].Dir != "" {
 			t.Errorf("m.sessions[0].Dir = %q, want \"\" (the derived value must not land in the recorded one)", m.sessions[0].Dir)

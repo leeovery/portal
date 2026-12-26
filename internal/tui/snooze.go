@@ -86,7 +86,7 @@ func (m Model) snooze(s Session) (Model, tea.Cmd) {
 		m.snoozing = map[string]bool{}
 	}
 	m.snoozing[s.Name] = true
-	m.moveCursorPast(s.Name)
+	m.moveCursorPast()
 	result := m.sessionSnoozer.Snooze(s)
 	return m, func() tea.Msg {
 		err := result()
@@ -106,13 +106,12 @@ func (m Model) landSnoozed(msg snoozedMsg) (tea.Model, tea.Cmd) {
 // closed, those whose outcome it never said.
 func (m Model) Snoozing() []string { return slices.Sorted(maps.Keys(m.snoozing)) }
 
-// moveCursorPast moves the cursor to the first row below its own that is
-// another session's than name, which By Tag can list on several; with none
-// below, it stays.
-func (m *Model) moveCursorPast(name string) {
+// moveCursorPast moves the cursor to the next session below; with none below,
+// it stays.
+func (m *Model) moveCursorPast() {
 	rows := m.sessionList.VisibleItems()
 	for i := m.sessionList.Index() + 1; i < len(rows); i++ {
-		if si, ok := rows[i].(SessionItem); ok && si.Session.Name != name {
+		if _, ok := rows[i].(SessionItem); ok {
 			m.sessionList.Select(i)
 			return
 		}

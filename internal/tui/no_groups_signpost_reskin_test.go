@@ -17,12 +17,12 @@ func signpostModel(t *testing.T) Model {
 		{Name: "portal-abc", Dir: dir},
 		{Name: "portal-def", Dir: dir},
 	}
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+	m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 	m.termWidth = 80
 	m.termHeight = 24
 	m.rebuildSessionList()
-	if !m.byTagSignpost {
-		t.Fatalf("setup invariant: byTagSignpost = false, want true (zero tags anywhere in By Tag mode)")
+	if !m.noGroupsSignpost {
+		t.Fatalf("setup invariant: noGroupsSignpost = false, want true (no groups anywhere in By Group mode)")
 	}
 	return m
 }
@@ -39,8 +39,8 @@ func TestSignpostReskin_VioletInfoBand(t *testing.T) {
 	if !strings.HasPrefix(stripped, noticeBarGlyph) {
 		t.Errorf("signpost band does not start with the %q left-bar: %q", noticeBarGlyph, stripped)
 	}
-	if flat := flattenNoticeBand(band); !strings.Contains(flat, byTagSignpostText) {
-		t.Errorf("signpost band missing the message %q: %q", byTagSignpostText, flat)
+	if flat := flattenNoticeBand(band); !strings.Contains(flat, noGroupsSignpostText) {
+		t.Errorf("signpost band missing the message %q: %q", noGroupsSignpostText, flat)
 	}
 	violetSeq := tokenFgSeq(t, m.themeState.active.AccentPrimary)
 	if !strings.Contains(band, violetSeq) {
@@ -74,9 +74,9 @@ func TestInfoBands_ShareSameTint(t *testing.T) {
 }
 
 func TestSignpostReskin_SpecExactWording(t *testing.T) {
-	const want = "No tags yet — add tags in a project's editor: press x for projects, then e to edit"
-	if byTagSignpostText != want {
-		t.Errorf("byTagSignpostText = %q, want the spec-exact wording %q", byTagSignpostText, want)
+	const want = "No groups yet — link a folder to one: portal group link <group> <folder>"
+	if noGroupsSignpostText != want {
+		t.Errorf("noGroupsSignpostText = %q, want the spec-exact wording %q", noGroupsSignpostText, want)
 	}
 
 	m := signpostModel(t)
@@ -85,7 +85,7 @@ func TestSignpostReskin_SpecExactWording(t *testing.T) {
 	}
 }
 
-func TestSignpostReskin_OnlyByTagZeroTags(t *testing.T) {
+func TestSignpostReskin_OnlyByGroupWithNoGroups(t *testing.T) {
 	dir := t.TempDir()
 	sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
@@ -95,10 +95,10 @@ func TestSignpostReskin_OnlyByTagZeroTags(t *testing.T) {
 		projects []project.Project
 		want     bool
 	}{
-		{"Flat with zero tags", prefs.ModeFlat, []project.Project{{Path: dir, Name: "Portal"}}, false},
-		{"By-Project with zero tags", prefs.ModeByProject, []project.Project{{Path: dir, Name: "Portal"}}, false},
-		{"By-Tag with zero tags", prefs.ModeByTag, []project.Project{{Path: dir, Name: "Portal"}}, true},
-		{"By-Tag with a tag present", prefs.ModeByTag, []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}, false},
+		{"Flat with no groups", prefs.ModeFlat, []project.Project{{Path: dir, Name: "Portal"}}, false},
+		{"By-Project with no groups", prefs.ModeByProject, []project.Project{{Path: dir, Name: "Portal"}}, false},
+		{"By-Group with no groups", prefs.ModeByGroup, []project.Project{{Path: dir, Name: "Portal"}}, true},
+		{"By-Group with a group", prefs.ModeByGroup, []project.Project{{Path: dir, Name: "Portal", Group: "work"}}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -112,7 +112,7 @@ func TestSignpostReskin_OnlyByTagZeroTags(t *testing.T) {
 			if gotSignpost != c.want {
 				t.Errorf("signpost band present = %v, want %v", gotSignpost, c.want)
 			}
-			if got := viewHasNoticeMessage(t, m, bandInfo, byTagSignpostText); got != c.want {
+			if got := viewHasNoticeMessage(t, m, bandInfo, noGroupsSignpostText); got != c.want {
 				t.Errorf("signpost text rendered = %v, want %v:\n%s", got, c.want, m.View().Content)
 			}
 		})
@@ -128,7 +128,7 @@ func TestSignpostReskin_ZeroDirResolutions(t *testing.T) {
 	}
 
 	runner := &fakeDirRunner{gitRoot: dir}
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+	m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 	m.termWidth = 80
 	m.termHeight = 24
 	m.dirRunner = runner
@@ -136,11 +136,11 @@ func TestSignpostReskin_ZeroDirResolutions(t *testing.T) {
 	m.rebuildSessionList()
 	_ = m.View().Content
 
-	if !m.byTagSignpost {
-		t.Fatalf("setup invariant: byTagSignpost = false, want true (zero tags anywhere)")
+	if !m.noGroupsSignpost {
+		t.Fatalf("setup invariant: noGroupsSignpost = false, want true (no groups anywhere)")
 	}
 	if len(runner.reads) != 0 {
-		t.Errorf("signpost path performed %d git-root resolutions (reads=%v), want 0", len(runner.reads), runner.reads)
+		t.Errorf("signpost path asked git %d times (reads=%v), want 0", len(runner.reads), runner.reads)
 	}
 }
 
@@ -152,11 +152,11 @@ func TestSignpostReskin_GroupingMachineryUntouched(t *testing.T) {
 		{Name: "portal-def", Dir: dir},
 	}
 
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+	m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 	m.rebuildSessionList()
 
-	if anyTagsExist(projects) {
-		t.Fatalf("test invariant: anyTagsExist = true, want false (no project carries a tag)")
+	if anyGroupsExist(m.catalog) {
+		t.Fatalf("test invariant: anyGroupsExist = true, want false")
 	}
 	got := m.sessionList.Items()
 	want := ToListItems(sessions)
@@ -178,7 +178,7 @@ func TestSignpostReskin_GroupingMachineryUntouched(t *testing.T) {
 func TestSignpostReskin_YieldsToFlashThenReturns(t *testing.T) {
 	m := signpostModel(t)
 
-	if !viewHasNoticeMessage(t, m, bandInfo, byTagSignpostText) {
+	if !viewHasNoticeMessage(t, m, bandInfo, noGroupsSignpostText) {
 		t.Fatalf("setup invariant: signpost not rendered before the flash:\n%s", m.View().Content)
 	}
 
@@ -189,7 +189,7 @@ func TestSignpostReskin_YieldsToFlashThenReturns(t *testing.T) {
 	if !strings.Contains(view, flash) {
 		t.Errorf("transient flash must render while active:\n%s", view)
 	}
-	if viewHasNoticeMessage(t, m, bandInfo, byTagSignpostText) {
+	if viewHasNoticeMessage(t, m, bandInfo, noGroupsSignpostText) {
 		t.Errorf("signpost must yield the slot while the flash holds it:\n%s", view)
 	}
 
@@ -199,20 +199,20 @@ func TestSignpostReskin_YieldsToFlashThenReturns(t *testing.T) {
 	if strings.Contains(view, flash) {
 		t.Errorf("flash must be gone after clear:\n%s", view)
 	}
-	if !viewHasNoticeMessage(t, m, bandInfo, byTagSignpostText) {
+	if !viewHasNoticeMessage(t, m, bandInfo, noGroupsSignpostText) {
 		t.Errorf("signpost must return to the slot after the flash clears:\n%s", view)
 	}
 }
 
 func TestSignpostReskin_NoColorKeepsBarAndPosition(t *testing.T) {
-	band := renderNoticeBand(bandInfo, byTagSignpostText, testDarkTheme(t).TextOnSelection, 60, testDarkTheme(t), true)
+	band := renderNoticeBand(bandInfo, noGroupsSignpostText, testDarkTheme(t).TextOnSelection, 60, testDarkTheme(t), true)
 
 	stripped := ansi.Strip(band)
 	if !strings.HasPrefix(stripped, noticeBarGlyph) {
 		t.Errorf("NO_COLOR signpost band must keep the far-left %q bar: %q", noticeBarGlyph, stripped)
 	}
-	if flat := flattenNoticeBand(band); !strings.Contains(flat, byTagSignpostText) {
-		t.Errorf("NO_COLOR signpost band must keep the message %q: %q", byTagSignpostText, flat)
+	if flat := flattenNoticeBand(band); !strings.Contains(flat, noGroupsSignpostText) {
+		t.Errorf("NO_COLOR signpost band must keep the message %q: %q", noGroupsSignpostText, flat)
 	}
 	if band != stripped {
 		t.Errorf("NO_COLOR signpost band must carry no SGR colour sequences; got raw %q", band)

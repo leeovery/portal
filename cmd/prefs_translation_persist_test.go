@@ -61,7 +61,7 @@ func assertPrefsOnDisk(t *testing.T, path string, want prefsOnDisk) {
 }
 
 func TestPersistTranslation_WritesAndEmits(t *testing.T) {
-	path := setPrefsFile(t, `{"session_list_mode":"by-tag","appearance":"dark"}`)
+	path := setPrefsFile(t, `{"session_list_mode":"by-group","appearance":"dark"}`)
 	syncPersistTranslation(t)
 	sink := logtest.Install(t)
 
@@ -73,7 +73,7 @@ func TestPersistTranslation_WritesAndEmits(t *testing.T) {
 		TranslatedSlug:     theme.DefaultDarkSlug,
 	})
 	assertPrefsOnDisk(t, path, prefsOnDisk{
-		SessionListMode: "by-tag",
+		SessionListMode: "by-group",
 		Appearance:      "dark",
 		Theme:           theme.DefaultDarkSlug,
 		ThemeMigrated:   true,
@@ -105,7 +105,7 @@ func TestPersistTranslation_MarkerOnlyIsSilent(t *testing.T) {
 		want    prefsOnDisk
 	}{
 		{"appearance auto", `{"appearance":"auto"}`, prefsOnDisk{Appearance: "auto", ThemeMigrated: true}},
-		{"appearance absent", `{"session_list_mode":"by-tag"}`, prefsOnDisk{SessionListMode: "by-tag", ThemeMigrated: true}},
+		{"appearance absent", `{"session_list_mode":"by-group"}`, prefsOnDisk{SessionListMode: "by-group", ThemeMigrated: true}},
 		{"a constant already set", `{"appearance":"dark","theme":"` + nordSlug + `"}`, prefsOnDisk{Appearance: "dark", Theme: nordSlug, ThemeMigrated: true}},
 		{"a slot already set", `{"appearance":"dark","theme_dark":"` + nordSlug + `"}`, prefsOnDisk{Appearance: "dark", ThemeDark: nordSlug, ThemeMigrated: true}},
 	} {

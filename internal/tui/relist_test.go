@@ -42,7 +42,9 @@ func (p *runningPicker) SetLabel(name, label string) error {
 	return nil
 }
 
-func (p *runningPicker) List() ([]project.Project, error)       { return slices.Clone(p.projects), nil }
+func (p *runningPicker) Load() (project.Catalog, error) {
+	return project.Catalog{Projects: slices.Clone(p.projects)}, nil
+}
 func (p *runningPicker) CleanStale() ([]project.Project, error) { return nil, nil }
 func (p *runningPicker) Remove(path, _ string) error {
 	p.projects = slices.DeleteFunc(p.projects, func(q project.Project) bool { return q.Path == path })
@@ -231,27 +233,6 @@ func TestRelist_ARenameKeepsTheCursorOnTheSession(t *testing.T) {
 	})
 }
 
-func TestRelist_ASessionWithSeveralTagsKeepsTheRowTheCursorWasOn(t *testing.T) {
-	sessions := []Session{{Name: "login", Dir: "/code/app"}, {Name: "other", Dir: "/code/web"}}
-	projects := []project.Project{
-		{Path: "/code/app", Name: "app", Tags: []string{"api", "work"}},
-		{Path: "/code/web", Name: "web", Tags: []string{"api", "work"}},
-	}
-	running(t, prefs.ModeByTag, sessions, projects, func(t *testing.T, p *runningPicker) {
-		down := tea.KeyPressMsg{Code: tea.KeyDown}
-		p.press(down, down)
-		si, _ := p.selectedSessionItem()
-		if si.Session.Name != "login" || si.GroupKey != "work" {
-			t.Fatalf("setup: the cursor is on %q under %q, want login's second row", si.Session.Name, si.GroupKey)
-		}
-		p.owed = append(p.owed, p.fetchSessionsCmd())
-		p.settle()
-		if si, _ := p.selectedSessionItem(); si.Session.Name != "login" || si.GroupKey != "work" {
-			t.Errorf("the cursor is on %q under %q, want it left on login's second row", si.Session.Name, si.GroupKey)
-		}
-	})
-}
-
 // A start grouping before the projects are in shows rows the user never saw
 // settle.
 func TestRelist_TheOpeningCursorIsTheFirstRow(t *testing.T) {
@@ -332,19 +313,18 @@ func TestNoMatches_TheKeysTypeWhereverItIsReached(t *testing.T) {
 	})
 }
 
-// taggedWorld is one session to a project, each project under two tags, so By
-// Tag gives every session two rows.
-func taggedWorld(names ...string) ([]Session, []project.Project) {
+// groupedWorld is one session to a project, every project in one group.
+func groupedWorld(names ...string) ([]Session, []project.Project) {
 	var sessions []Session
 	var projects []project.Project
 	for _, name := range names {
 		sessions = append(sessions, Session{Name: name, Dir: "/code/" + name})
-		projects = append(projects, project.Project{Path: "/code/" + name, Name: name, Tags: []string{"api", "work"}})
+		projects = append(projects, project.Project{Path: "/code/" + name, Name: name, Group: "api"})
 	}
 	return sessions, projects
 }
 
-var allModes = map[string]prefs.SessionListMode{"flat": prefs.ModeFlat, "by project": prefs.ModeByProject, "by tag": prefs.ModeByTag}
+var allModes = map[string]prefs.SessionListMode{"flat": prefs.ModeFlat, "by project": prefs.ModeByProject, "by group": prefs.ModeByGroup}
 
 func (p *runningPicker) relisted(sessions []Session) {
 	p.sessions = sessions
@@ -353,7 +333,7 @@ func (p *runningPicker) relisted(sessions []Session) {
 }
 
 func TestFilter_TypingPutsTheCursorOnTheFirstMatch(t *testing.T) {
-	all, projects := taggedWorld("app", "beta", "login", "logout")
+	all, projects := groupedWorld("app", "beta", "login", "logout")
 	later := all[1:]
 	backspace := tea.KeyPressMsg{Code: tea.KeyBackspace}
 
@@ -413,7 +393,7 @@ func TestFilter_TypingPutsTheCursorOnTheFirstMatch(t *testing.T) {
 }
 
 func TestFilter_ASearchLandsOnTheFirstMatchAndTypingKeepsToIt(t *testing.T) {
-	all, projects := taggedWorld("app", "beta", "login", "logout")
+	all, projects := groupedWorld("app", "beta", "login", "logout")
 	for mode, m := range allModes {
 		for name, tt := range map[string]struct {
 			term string
@@ -439,7 +419,7 @@ func TestFilter_ASearchLandsOnTheFirstMatchAndTypingKeepsToIt(t *testing.T) {
 }
 
 func TestFilter_TypingPutsTheProjectsCursorOnTheFirstMatch(t *testing.T) {
-	_, all := taggedWorld("app", "beta", "login", "logout")
+	_, all := groupedWorld("app", "beta", "login", "logout")
 	running(t, prefs.ModeFlat, nil, all[3:], func(t *testing.T, p *runningPicker) {
 		p.press(keyRune('/'), keyRune('l'))
 		p.projects = all
@@ -454,7 +434,7 @@ func TestFilter_TypingPutsTheProjectsCursorOnTheFirstMatch(t *testing.T) {
 
 func TestFilter_EscOnAnAppliedFilterKeepsTheCursorOnItsRow(t *testing.T) {
 	names := []string{"api", "app", "beta", "login", "logout"}
-	sessions, projects := taggedWorld(names...)
+	sessions, projects := groupedWorld(names...)
 	for mode, m := range allModes {
 		t.Run(mode, func(t *testing.T) {
 			running(t, m, sessions, projects, func(t *testing.T, p *runningPicker) {
@@ -481,21 +461,21 @@ func TestFilter_EscOnAnAppliedFilterKeepsTheCursorOnItsRow(t *testing.T) {
 	})
 }
 
-func TestRelist_AKillByTagTakesTheNextSessionWhateverRowsGoAbove(t *testing.T) {
+func TestRelist_AKillByGroupTakesTheNextSession(t *testing.T) {
 	names := []string{"alpha", "bravo", "carol", "delta"}
-	sessions, projects := taggedWorld(names...)
+	sessions, projects := groupedWorld(names...)
 	for killed, want := range map[string]string{"alpha": "bravo", "bravo": "carol", "delta": "carol"} {
 		t.Run(killed, func(t *testing.T) {
-			running(t, prefs.ModeByTag, slices.Clone(sessions), projects, func(t *testing.T, p *runningPicker) {
+			running(t, prefs.ModeByGroup, slices.Clone(sessions), projects, func(t *testing.T, p *runningPicker) {
 				for i, row := range p.sessionList.Items() {
-					if si, ok := row.(SessionItem); ok && si.GroupKey == "work" && si.Session.Name == killed {
+					if si, ok := row.(SessionItem); ok && si.GroupKey == "api" && si.Session.Name == killed {
 						p.sessionList.Select(i)
 					}
 				}
 				p.press(killKeys...)
 				p.settle()
-				if si, _ := p.selectedSessionItem(); si.Session.Name != want || si.GroupKey != "work" {
-					t.Errorf("the cursor is on %q under %q, want %q under work", si.Session.Name, si.GroupKey, want)
+				if si, _ := p.selectedSessionItem(); si.Session.Name != want || si.GroupKey != "api" {
+					t.Errorf("the cursor is on %q under %q, want %q under api", si.Session.Name, si.GroupKey, want)
 				}
 			})
 		})

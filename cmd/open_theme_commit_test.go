@@ -236,7 +236,7 @@ func roundTripUnionSlugs() []string {
 // slug" and "the persisted slug" are distinguishable strings.
 func TestThemePanelCommit_EnterRoundTripsAConstantToPrefs(t *testing.T) {
 	seedRoundTripThemes(t)
-	path := setPrefsFile(t, `{"session_list_mode":"by-tag","theme_dark":"`+roundTripStandingSlug+`"}`)
+	path := setPrefsFile(t, `{"session_list_mode":"by-group","theme_dark":"`+roundTripStandingSlug+`"}`)
 
 	m := startRoundTripPicker(t, themeRoundTripDeps(t))
 	m = openRoundTripPanel(t, m)
@@ -245,7 +245,7 @@ func TestThemePanelCommit_EnterRoundTripsAConstantToPrefs(t *testing.T) {
 
 	m = update(t, m, themePanelConstantKey)
 
-	assertPrefsOnDisk(t, path, prefsOnDisk{SessionListMode: "by-tag", Theme: roundTripChosenSlug})
+	assertPrefsOnDisk(t, path, prefsOnDisk{SessionListMode: "by-group", Theme: roundTripChosenSlug})
 	assertBadgesMatchPersistedKeys(t, m)
 
 	nomination := themeNominationForTest(t)
@@ -326,7 +326,7 @@ func TestThemePanelCommit_DarkKeyRoundTripsOneSlotToPrefs(t *testing.T) {
 
 func TestThemePanelCommit_NoPrefsStoreWritesNothing(t *testing.T) {
 	seedRoundTripThemes(t)
-	const seeded = `{"session_list_mode":"by-tag","theme_dark":"` + roundTripStandingSlug + `"}`
+	const seeded = `{"session_list_mode":"by-group","theme_dark":"` + roundTripStandingSlug + `"}`
 	path := setPrefsFile(t, seeded)
 
 	deps := themeRoundTripDeps(t)

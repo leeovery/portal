@@ -56,8 +56,8 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 	sessions, err := f.Lister.ListSessions()
 	model, _ = model.Update(tui.SessionsMsg{Sessions: sessions, Err: err})
 
-	projects, err := f.projectStore.List()
-	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: projects, Err: err})
+	catalog, err := f.projectStore.Load()
+	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups, Err: err})
 
 	for _, event := range f.loadingEvents {
 		model, _ = model.Update(event)

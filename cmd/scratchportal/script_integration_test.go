@@ -94,6 +94,11 @@ func start(t *testing.T, cmd *exec.Cmd) *scratchRun {
 		t.Cleanup(func() { _ = f.Close() })
 		to(f)
 	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("the run said on stderr: %s", read(t, r.stderr))
+		}
+	})
 	r.Held = proctest.Start(t, cmd, "")
 	return r
 }

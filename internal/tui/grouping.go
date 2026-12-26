@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	"charm.land/bubbles/v2/list"
 	"github.com/leeovery/portal/internal/prefs"
@@ -10,20 +11,17 @@ import (
 	"github.com/leeovery/portal/internal/session"
 )
 
-// effectiveDir is the directory grouping matches on: the index's recorded dir
-// when present, else the grouping-only derived guess. The item a builder emits
-// keeps the recorded value untouched — the two are not interchangeable (the
-// derived one is canonicalised, the recorded one is raw).
-func effectiveDir(s Session, derived map[string]string) string {
-	if s.Dir != "" {
-		return s.Dir
-	}
-	return derived[s.Name]
+// projectDir is the directory of the project s is grouped under: the one
+// recorded, else the directory it was made in, else the grouping-only derived
+// guess. The item a builder emits keeps the recorded values untouched — the
+// guess is not interchangeable with them.
+func projectDir(s Session, derived map[string]string) string {
+	return cmp.Or(s.Project, s.Dir, derived[s.Name])
 }
 
 const unknownHeading = "Unknown"
 
-const untaggedHeading = "Untagged"
+const noGroupHeading = "No group"
 
 // buildFlat lists the sessions ungrouped, in the order their rows read.
 func buildFlat(sessions []Session) []list.Item {
@@ -31,20 +29,22 @@ func buildFlat(sessions []Session) []list.Item {
 }
 
 // The group key is the canonical path, not the heading name, so two distinct
-// directories sharing a project name form two distinct groups.
+// directories sharing a project name form two distinct groups. A recorded
+// project that isn't remembered, one the user removed say, goes by the name it
+// would be remembered under.
 func buildByProject(sessions []Session, idx project.Index, derived map[string]string) []list.Item {
 	var known []SessionItem
 	var unknown []SessionItem
 
 	for _, s := range sessions {
-		dir := effectiveDir(s, derived)
+		dir := projectDir(s, derived)
 		if dir == "" {
 			unknown = append(unknown, unknownItem(s))
 			continue
 		}
 
 		matched, key, ok := idx.Match(dir)
-		if !ok {
+		if !ok && s.Project == "" {
 			unknown = append(unknown, unknownItem(s))
 			continue
 		}
@@ -52,59 +52,39 @@ func buildByProject(sessions []Session, idx project.Index, derived map[string]st
 		known = append(known, SessionItem{
 			Session:      s,
 			GroupKey:     key,
-			GroupHeading: matched.Name,
+			GroupHeading: cmp.Or(matched.Name, project.DefaultName(dir)),
 		})
 	}
 
 	return assembleGroups(known, unknown, unknownHeading)
 }
 
-func buildByTag(sessions []Session, idx project.Index, derived map[string]string) []list.Item {
-	var tagged []SessionItem
-	var untagged []SessionItem
+// The group key folds the name's case, as two groups' names do, so the groups
+// read in one order whatever case each was typed in.
+func buildByGroup(sessions []Session, idx project.Index, derived map[string]string) []list.Item {
+	var grouped []SessionItem
+	var ungrouped []SessionItem
 
 	for _, s := range sessions {
-		tags := resolveSessionTags(s, idx, derived)
-		if len(tags) == 0 {
-			untagged = append(untagged, untaggedItem(s))
+		group := idx.Group(projectDir(s, derived))
+		if group == "" {
+			ungrouped = append(ungrouped, ungroupedItem(s))
 			continue
 		}
-		for _, tag := range tags {
-			tagged = append(tagged, SessionItem{
-				Session:      s,
-				GroupKey:     tag,
-				GroupHeading: tag,
-			})
-		}
+		grouped = append(grouped, SessionItem{
+			Session:      s,
+			GroupKey:     strings.ToLower(group),
+			GroupHeading: group,
+		})
 	}
 
-	return assembleGroups(tagged, untagged, untaggedHeading)
+	return assembleGroups(grouped, ungrouped, noGroupHeading)
 }
 
-func resolveSessionTags(s Session, idx project.Index, derived map[string]string) []string {
-	dir := effectiveDir(s, derived)
-	if dir == "" {
-		return nil
-	}
-
-	matched, _, ok := idx.Match(dir)
-	if !ok {
-		return nil
-	}
-
-	var tags []string
-	for _, raw := range matched.Tags {
-		if tag, ok := project.NormaliseTag(raw); ok {
-			tags = append(tags, tag)
-		}
-	}
-	return tags
-}
-
-func untaggedItem(s Session) SessionItem {
+func ungroupedItem(s Session) SessionItem {
 	return SessionItem{
 		Session:      s,
-		GroupHeading: untaggedHeading,
+		GroupHeading: noGroupHeading,
 		CatchAll:     true,
 	}
 }
@@ -178,35 +158,30 @@ func nextSessionListMode(mode prefs.SessionListMode) prefs.SessionListMode {
 	case prefs.ModeFlat:
 		return prefs.ModeByProject
 	case prefs.ModeByProject:
-		return prefs.ModeByTag
-	case prefs.ModeByTag:
+		return prefs.ModeByGroup
+	case prefs.ModeByGroup:
 		return prefs.ModeFlat
 	default:
 		return prefs.ModeFlat
 	}
 }
 
-// anyTagsExist is directory-tag presence, independent of which sessions are
-// live — so tags existing on no live session still keeps the signpost away.
-func anyTagsExist(projects []project.Project) bool {
-	for _, p := range projects {
-		if len(p.Tags) > 0 {
-			return true
-		}
-	}
-	return false
+// anyGroupsExist is whether any project could be in a group, independent of
+// which sessions are live.
+func anyGroupsExist(c project.Catalog) bool {
+	return len(c.Groups) > 0 || slices.ContainsFunc(c.Projects, func(p project.Project) bool { return p.Group != "" })
 }
 
 // Best-effort: an unresolvable session is not negative-cached — nothing is
 // stored and the next grouped rebuild tries again. Call it only from the grouped
-// arms — Flat must pay zero git-root resolutions.
+// arms — Flat must ask git nothing.
 func (m *Model) resolveDerivedDirs(sessions []Session) map[string]string {
 	if m.dirRunner == nil {
 		return m.derivedDirs
 	}
 
 	for _, s := range sessions {
-		if s.Dir != "" {
+		if s.Project != "" || s.Dir != "" {
 			continue
 		}
 		if _, cached := m.derivedDirs[s.Name]; cached {

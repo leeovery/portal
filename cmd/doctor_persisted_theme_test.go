@@ -170,7 +170,7 @@ func TestPersistedThemeAdvisory_VirginInstallIsSilent(t *testing.T) {
 	cases := []struct{ name, content string }{
 		{name: "an absent prefs.json", content: ""},
 		{name: "an empty object", content: `{}`},
-		{name: "no theme keys at all", content: `{"session_list_mode":"by-tag"}`},
+		{name: "no theme keys at all", content: `{"session_list_mode":"by-group"}`},
 		{name: "a retained appearance and nothing else", content: `{"appearance":"dark"}`},
 	}
 

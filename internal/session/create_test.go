@@ -121,6 +121,13 @@ func TestShellFromEnv(t *testing.T) {
 type mockGitResolver struct {
 	resolvedDir string
 	err         error
+	// project is the project resolvedDir is in, "" for itself.
+	project    string
+	projectErr error
+}
+
+func (m *mockGitResolver) Project(_ context.Context, dir string) (string, error) {
+	return cmp.Or(m.project, dir), m.projectErr
 }
 
 func (m *mockGitResolver) Resolve(dir string) (string, error) {
@@ -384,6 +391,48 @@ func TestSessionCreator_Create(t *testing.T) {
 			t.Errorf("Create = %v, want the generator's error", err)
 		}
 	})
+
+	for name, tt := range map[string]struct {
+		root, project string
+		projectErr    error
+		wantName      string
+		wantSaved     string
+		wantSavedAs   string
+		wantProject   string
+	}{
+		"in a repository's own folder": {
+			root: "/code/api", project: "/code/api",
+			wantName: "api-abc123", wantSaved: "/code/api", wantSavedAs: "api", wantProject: "/code/api",
+		},
+		"in a worktree, named after it, the repository remembered": {
+			root: "/trees/api-fix", project: "/code/api",
+			wantName: "api-fix-abc123", wantSaved: "/code/api", wantSavedAs: "api", wantProject: "/code/api",
+		},
+		"in a worktree of a bare repository": {
+			root: "/trees/api-fix", project: "/code/api.git",
+			wantName: "api-fix-abc123", wantSaved: "/code/api.git", wantSavedAs: "api", wantProject: "/code/api.git",
+		},
+		"where git gave no answer, recording none": {
+			root: "/code/api", project: "/half/an/answer", projectErr: errors.New("git timed out"),
+			wantName: "api-abc123", wantSaved: "/code/api", wantSavedAs: "api", wantProject: "",
+		},
+	} {
+		t.Run("a session made "+name, func(t *testing.T) {
+			t.Setenv("SHELL", "/bin/zsh")
+			store := &mockProjectStore{}
+			git := &mockGitResolver{resolvedDir: tt.root, project: tt.project, projectErr: tt.projectErr}
+			got, err := session.NewSessionCreator(git, store, backendtest.New(), fixedID("abc123")).Create(ctx, tt.root, nil)
+			if err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+			if got.Name != tt.wantName || got.Dir != tt.root || got.Project != tt.wantProject {
+				t.Errorf("Create = %+v, want %s in %s of project %q", got, tt.wantName, tt.root, tt.wantProject)
+			}
+			if store.upsertCount != 1 || store.upsertPath != tt.wantSaved || store.upsertName != tt.wantSavedAs {
+				t.Errorf("remembered %d projects, last %q as %q; want %q as %q alone", store.upsertCount, store.upsertPath, store.upsertName, tt.wantSaved, tt.wantSavedAs)
+			}
+		})
+	}
 
 	t.Run("a directory that does not resolve creates nothing", func(t *testing.T) {
 		fake := backendtest.New()

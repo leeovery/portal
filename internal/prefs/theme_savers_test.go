@@ -175,7 +175,7 @@ func TestSaveTheme_SingleAtomicWrite(t *testing.T) {
 
 func TestThemeSavers_PreserveUnrelatedFields(t *testing.T) {
 	// The seeded appearance is deliberately unrecognised: never parsed.
-	const seeded = `{"session_list_mode":"by-tag","appearance":"sepia","theme_light":"tokyo-night-day"}`
+	const seeded = `{"session_list_mode":"by-group","appearance":"sepia","theme_light":"tokyo-night-day"}`
 
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
@@ -186,7 +186,7 @@ func TestThemeSavers_PreserveUnrelatedFields(t *testing.T) {
 			}
 
 			decoded := decodeWritten(t, path)
-			assertWrittenValue(t, decoded, "session_list_mode", "by-tag")
+			assertWrittenValue(t, decoded, "session_list_mode", "by-group")
 			assertWrittenValue(t, decoded, "appearance", "sepia")
 			assertKeysAbsent(t, decoded, "theme_migrated")
 		})
@@ -318,7 +318,7 @@ func TestThemeSavers_RMWDoesNotLoseAnotherWritersField(t *testing.T) {
 			path := seedPrefsFile(t, `{"session_list_mode":"flat"}`)
 
 			instanceA := NewStore(path)
-			if err := NewStore(path).Save(ModeByTag); err != nil {
+			if err := NewStore(path).Save(ModeByGroup); err != nil {
 				t.Fatalf("unexpected Save error from the other writer: %v", err)
 			}
 			if err := c.save(instanceA, "nord"); err != nil {
@@ -327,7 +327,7 @@ func TestThemeSavers_RMWDoesNotLoseAnotherWritersField(t *testing.T) {
 
 			decoded := decodeWritten(t, path)
 			assertWrittenValue(t, decoded, c.writtenKey, "nord")
-			assertWrittenValue(t, decoded, "session_list_mode", "by-tag")
+			assertWrittenValue(t, decoded, "session_list_mode", "by-group")
 		})
 	}
 }

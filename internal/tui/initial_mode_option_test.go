@@ -13,15 +13,15 @@ func (fakeLister) ListSessions() ([]Session, error) { return nil, nil }
 
 func TestWithInitialMode(t *testing.T) {
 	t.Run("sets the mode field on construction", func(t *testing.T) {
-		m := New(fakeLister{}, WithInitialMode(prefs.ModeByTag))
-		if m.sessionListMode != prefs.ModeByTag {
-			t.Errorf("sessionListMode = %v, want ModeByTag", m.sessionListMode)
+		m := New(fakeLister{}, WithInitialMode(prefs.ModeByGroup))
+		if m.sessionListMode != prefs.ModeByGroup {
+			t.Errorf("sessionListMode = %v, want ModeByGroup", m.sessionListMode)
 		}
 	})
 
 	t.Run("paints the mode-aware title on the first frame", func(t *testing.T) {
-		m := New(fakeLister{}, WithInitialMode(prefs.ModeByTag))
-		want := sessionListTitleForMode(prefs.ModeByTag, "", 0)
+		m := New(fakeLister{}, WithInitialMode(prefs.ModeByGroup))
+		want := sessionListTitleForMode(prefs.ModeByGroup, "", 0)
 		if got := m.sessionList.Title; got != want {
 			t.Errorf("sessionList.Title = %q, want %q", got, want)
 		}
@@ -36,10 +36,10 @@ func TestWithInitialMode(t *testing.T) {
 
 	t.Run("groups the first SessionsMsg ingestion by the injected mode", func(t *testing.T) {
 		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
+		projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 		sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-		m := New(fakeLister{}, WithInitialMode(prefs.ModeByTag))
+		m := New(fakeLister{}, WithInitialMode(prefs.ModeByGroup))
 		m.setProjects(projects)
 		m.applySessionListSize(80, 24)
 
@@ -50,7 +50,7 @@ func TestWithInitialMode(t *testing.T) {
 			t.Fatalf("len(rows) = %d, want 1", len(rows))
 		}
 		if got := rows[0].GroupKey; got != "work" {
-			t.Errorf("GroupKey = %q, want %q (first ingestion did not group By Tag)", got, "work")
+			t.Errorf("GroupKey = %q, want %q (first ingestion did not group By Group)", got, "work")
 		}
 	})
 }

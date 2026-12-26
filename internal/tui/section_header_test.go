@@ -33,7 +33,7 @@ func TestSectionHeader_LabelCyanCountGreen(t *testing.T) {
 }
 
 func TestSectionHeader_ModeSuffixFromTitleFn(t *testing.T) {
-	for _, mode := range []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByTag} {
+	for _, mode := range []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByGroup} {
 		title := sessionListTitleForMode(mode, "", 0)
 		suffix := strings.TrimPrefix(title, "Sessions")
 		if suffix == "" {
@@ -50,7 +50,7 @@ func TestSectionHeader_ModeSuffixFromTitleFn(t *testing.T) {
 }
 
 func TestSectionHeader_RightAlignedFilterHint(t *testing.T) {
-	for _, mode := range []prefs.SessionListMode{prefs.ModeFlat, prefs.ModeByProject, prefs.ModeByTag} {
+	for _, mode := range []prefs.SessionListMode{prefs.ModeFlat, prefs.ModeByProject, prefs.ModeByGroup} {
 		header := renderSectionHeader(mode, "", 4, sectionHeaderWidth, testDarkTheme(t), false)
 		if !strings.Contains(header, sectionFilterHint) {
 			t.Errorf("section header for %v missing the %q hint:\n%s", mode, sectionFilterHint, header)
@@ -67,7 +67,7 @@ func TestSectionHeader_RightAlignedFilterHint(t *testing.T) {
 }
 
 func TestSectionHeader_NoSwitchViewHint(t *testing.T) {
-	header := renderSectionHeader(prefs.ModeByTag, "", 4, sectionHeaderWidth, testDarkTheme(t), false)
+	header := renderSectionHeader(prefs.ModeByGroup, "", 4, sectionHeaderWidth, testDarkTheme(t), false)
 	if strings.Contains(header, "switch view") {
 		t.Errorf("section header must NOT duplicate the footer %q hint:\n%s", "s switch view", header)
 	}
@@ -107,7 +107,7 @@ func TestSectionHeader_CountValueAndSuffixByteIdentical(t *testing.T) {
 	}{
 		{prefs.ModeFlat, 12},
 		{prefs.ModeByProject, 8},
-		{prefs.ModeByTag, 15},
+		{prefs.ModeByGroup, 15},
 	} {
 		header := renderSectionHeader(tc.mode, "", tc.count, sectionHeaderWidth, testDarkTheme(t), false)
 		title := sessionListTitleForMode(tc.mode, "", 0)
@@ -122,7 +122,7 @@ func TestSectionHeader_CountValueAndSuffixByteIdentical(t *testing.T) {
 }
 
 func TestSectionHeader_ColourlessDropsHueAndCanvas(t *testing.T) {
-	header := renderSectionHeader(prefs.ModeByTag, "", 6, sectionHeaderWidth, testDarkTheme(t), true)
+	header := renderSectionHeader(prefs.ModeByGroup, "", 6, sectionHeaderWidth, testDarkTheme(t), true)
 
 	if !strings.Contains(header, "Sessions") || !strings.Contains(header, "6") || !strings.Contains(header, sectionFilterHint) {
 		t.Errorf("colourless section header dropped structure:\n%s", header)

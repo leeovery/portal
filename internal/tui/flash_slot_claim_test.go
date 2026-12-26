@@ -74,7 +74,7 @@ func TestFlashSlotClaim_BothArbitersOpenWithIt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := noticeBandModel("alpha-row")
-			m.byTagSignpost = true
+			m.noGroupsSignpost = true
 			m.commandPending = true
 			tc.set(&m)
 

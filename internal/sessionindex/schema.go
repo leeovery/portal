@@ -67,23 +67,25 @@ func (idx *Index) Entries() []Entry { return slices.Clone(idx.sessions) }
 func (idx *Index) Len() int { return len(idx.sessions) }
 
 // Entry is one session. Label is empty while the session shows its name. Dir
-// is where Portal minted the session; Cwd is where the saver last saw it. A
-// creation is CreatedAt, with PID, the process the session runs, zero where
-// none was recorded. ScrollbackFile holds the session's saved scrollback, and
-// ScreenFile the last screen saved of a full-screen program it was running,
-// for its preview alone; each is relative to the state directory. Owed marks an
-// entry whose session ended with no saver to see it end, or in a mass vanish
-// the saver takes for a crash, or in a snooze, or whose restore its helper
-// hasn't finished, which every restore brings back and no saver drops until the
-// helper of a restore that made it has finished, or it has been found live once
-// no restore or snooze of it is unfinished, by the saver where Asleep says it
-// was left so, and by any claim where it doesn't; an index written before the
-// mark reads with none owed. Asleep is when that session was left asleep and by
-// what, zero for one that has been made again since.
+// is where Portal minted the session, and Project the project that is in (see
+// RecordProject); Cwd is where the saver last saw it. A creation is CreatedAt,
+// with PID, the process the session runs, zero where none was recorded.
+// ScrollbackFile holds the session's saved scrollback, and ScreenFile the last
+// screen saved of a full-screen program it was running, for its preview alone;
+// each is relative to the state directory. Owed marks an entry whose session
+// ended with no saver to see it end, or in a mass vanish the saver takes for a
+// crash, or in a snooze, or whose restore its helper hasn't finished, which
+// every restore brings back and no saver drops until the helper of a restore
+// that made it has finished, or it has been found live once no restore or
+// snooze of it is unfinished, by the saver where Asleep says it was left so,
+// and by any claim where it doesn't; an index written before the mark reads
+// with none owed. Asleep is when that session was left asleep and by what, zero
+// for one that has been made again since.
 type Entry struct {
 	Name           string    `json:"name"`
 	Label          string    `json:"label,omitempty"`
 	Dir            string    `json:"dir,omitempty"`
+	Project        string    `json:"project,omitempty"`
 	Cwd            string    `json:"cwd,omitempty"`
 	CreatedAt      time.Time `json:"created_at,omitzero"`
 	PID            int       `json:"pid,omitempty"`

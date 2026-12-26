@@ -28,20 +28,15 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 				"│  ┌──────┐ ┌────┐                                             │\n" +
 				"│  │ fapi │ │ v1 │ + add                                       │\n" +
 				"│  └──────┘ └────┘                                             │\n" +
-				"│                                                              │\n" +
-				"│  TAGS                                                        │\n" +
-				"│  ┌────────┐ ┌─────┐                                          │\n" +
-				"│  │ Fennel │ │ api │ + add                                    │\n" +
-				"│  └────────┘ └─────┘                                          │\n" +
 				"├──────────────────────────────────────────────────────────────┤\n" +
 				"│  ⏎/e edit · ⇥ next field · esc close                         │\n" +
 				"╰──────────────────────────────────────────────────────────────╯",
 		},
 		{
-			name: "navigate-tag-chip-focused",
+			name: "navigate-alias-chip-focused",
 			setup: func(m *Model) {
-				m.editFocus = editFieldTags
-				m.editTagCursor = 0
+				m.editFocus = editFieldAliases
+				m.editAliasCursor = 0
 			},
 			want: "╭──────────────────────────────────────────────────────────────╮\n" +
 				"│  Edit Project fern-v1-api                                    │\n" +
@@ -55,23 +50,18 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 				"│  ┌──────┐ ┌────┐                                             │\n" +
 				"│  │ fapi │ │ v1 │ + add                                       │\n" +
 				"│  └──────┘ └────┘                                             │\n" +
-				"│                                                              │\n" +
-				"│  TAGS                                                        │\n" +
-				"│  ┌────────┐ ┌─────┐                                          │\n" +
-				"│  │ Fennel │ │ api │ + add                                    │\n" +
-				"│  └────────┘ └─────┘                                          │\n" +
 				"├──────────────────────────────────────────────────────────────┤\n" +
 				"│  ⏎/e edit · x remove · ←→ move · ⇥ next field · esc close    │\n" +
 				"╰──────────────────────────────────────────────────────────────╯",
 		},
 		{
-			name: "editing-tag-chip",
+			name: "editing-alias-chip",
 			setup: func(m *Model) {
-				m.editFocus = editFieldTags
+				m.editFocus = editFieldAliases
 				m.editMode = editModeEdit
-				m.editTagCursor = 0
-				m.editBuffer = "Fennel"
-				m.editCursor = len([]rune("Fennel"))
+				m.editAliasCursor = 0
+				m.editBuffer = "fapi"
+				m.editCursor = len([]rune("fapi"))
 			},
 			want: "╭──────────────────────────────────────────────────────────────╮\n" +
 				"│  Edit Project fern-v1-api                       ◉ EDIT MODE  │\n" +
@@ -82,14 +72,9 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 				"│  ╰──────────────────────────────────────────────────────╯    │\n" +
 				"│                                                              │\n" +
 				"│  ALIASES                                                     │\n" +
-				"│  ┌──────┐ ┌────┐                                             │\n" +
-				"│  │ fapi │ │ v1 │ + add                                       │\n" +
-				"│  └──────┘ └────┘                                             │\n" +
-				"│                                                              │\n" +
-				"│  TAGS                                                        │\n" +
-				"│  ┌─────────┐ ┌─────┐                                         │\n" +
-				"│  │ Fennel  │ │ api │ + add                                   │\n" +
-				"│  └─────────┘ └─────┘                                         │\n" +
+				"│  ┌───────┐ ┌────┐                                            │\n" +
+				"│  │ fapi  │ │ v1 │ + add                                      │\n" +
+				"│  └───────┘ └────┘                                            │\n" +
 				"├──────────────────────────────────────────────────────────────┤\n" +
 				"│  ⏎ save · esc discard · ←→ cursor    empty on save = delete  │\n" +
 				"╰──────────────────────────────────────────────────────────────╯",
@@ -106,7 +91,6 @@ func TestRenderEditProjectContent_ByteExact(t *testing.T) {
 				editFocus:   editFieldName,
 				editName:    "fern-v1-api",
 				editAliases: []string{"fapi", "v1"},
-				editTags:    []string{"Fennel", "api"},
 			}
 			tc.setup(&m)
 			got := ansi.Strip(m.renderEditProjectContent())

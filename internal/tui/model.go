@@ -28,8 +28,9 @@ type SessionLister interface {
 	ListSessions() ([]Session, error)
 }
 
+// ProjectStore is projects.json. Load gives the projects the last used first.
 type ProjectStore interface {
-	List() ([]project.Project, error)
+	Load() (project.Catalog, error)
 	CleanStale() ([]project.Project, error)
 	Remove(path, via string) error
 }
@@ -62,13 +63,8 @@ type ThemePersister interface {
 	CommitThemeSlot(slug string, member theme.Member) error
 }
 
-// The tag methods take raw values and delegate canonicalisation and dedup to the
-// store; the modal never re-normalises.
 type ProjectEditor interface {
 	Rename(path, newName, via string) error
-	AddTag(path, rawTag string) error
-	RemoveTag(path, rawTag string) error
-	ReplaceTag(path, rawOld, rawNew string) error
 }
 
 // Mutations go through the audited combined methods, not raw Set/Delete/Save, so
@@ -82,9 +78,9 @@ type AliasEditor interface {
 type Model struct {
 	sessionList list.Model
 	sessions    []Session
-	projects    []project.Project
-	// projectIndex is a derived cache: it must be rebuilt whenever projects
-	// changes, so always mutate both via setProjects.
+	catalog     project.Catalog
+	// projectIndex is a derived cache: it must be rebuilt whenever catalog
+	// changes, so always replace both via setCatalog.
 	projectIndex    project.Index
 	dirKey          func(string) string
 	sessionListMode prefs.SessionListMode
@@ -241,7 +237,7 @@ type Model struct {
 	// its session again; zero reads it once, as it opens.
 	previewRefresh time.Duration
 
-	// dirRunner resolves the git root grouping falls back to. The derived
+	// dirRunner finds the project grouping falls back to. The derived
 	// directory is never written anywhere — a session's cwd can drift from the
 	// origin dir, and freezing that drift would permanently mis-group the
 	// session. Nil skips the pass.
@@ -266,12 +262,11 @@ type Model struct {
 	// openingFlashTicks arms the opening flash's clear in Init, where its tick
 	// can first be scheduled.
 	openingFlashTicks bool
-	// byTagSignpost is the "No tags yet" flag: By Tag active with zero tags
-	// anywhere. Derived — recomputed on every rebuild, never set directly.
-	byTagSignpost bool
+	// noGroupsSignpost is the "No groups yet" flag: By Group active with no
+	// group anywhere. Derived — recomputed on every rebuild, never set directly.
+	noGroupsSignpost bool
 
-	// selectedSessions is keyed on Session.Name, so a multi-tag session spanning
-	// several By-Tag rows is marked exactly once. Lazily initialised;
+	// selectedSessions is keyed on Session.Name. Lazily initialised;
 	// exitMultiSelect nils it back out.
 	multiSelectMode  bool
 	selectedSessions map[string]struct{}
@@ -340,12 +335,9 @@ type Model struct {
 	editFocus   editField
 	editName    string
 	editAliases []string
-	editTags    []string
-	// editAliasCursor / editTagCursor are the focused-element index within a
-	// chip field: chips occupy [0, len-1] and the trailing + add slot is at
-	// index len. Only the focused field's index is meaningful.
+	// editAliasCursor is the focused element's index within the aliases: chips
+	// occupy [0, len-1] and the trailing + add slot is at index len.
 	editAliasCursor int
-	editTagCursor   int
 	// editChanged records that at least one field persisted, so Esc refreshes the
 	// cached records + grouping index. Not a dirty flag — it is already on disk.
 	editChanged bool
@@ -391,7 +383,7 @@ func New(lister SessionLister, opts ...Option) Model {
 	}
 	// Sessions grouped before projects load match through the index too, so it
 	// is built once the options have given it its key.
-	m.setProjects(nil)
+	m.setCatalog(project.Catalog{})
 	// Recompute now that mode / current session are known (newSessionList set the Flat
 	// default), so the first frame paints the correct mode heading.
 	m.setSessionListTitle()

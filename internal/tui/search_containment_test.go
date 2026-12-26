@@ -205,8 +205,8 @@ func groupedFixture(t *testing.T) ([]tui.Session, []project.Project) {
 	t.Helper()
 	dirA, dirB := t.TempDir(), t.TempDir()
 	projects := []project.Project{
-		{Path: dirA, Name: "Alpha", Tags: []string{"work"}},
-		{Path: dirB, Name: "Bravo", Tags: []string{"play"}},
+		{Path: dirA, Name: "Alpha", Group: "work"},
+		{Path: dirB, Name: "Bravo", Group: "play"},
 	}
 	sessions := []tui.Session{
 		{Name: "app-port", Dir: dirA},
@@ -217,7 +217,7 @@ func groupedFixture(t *testing.T) ([]tui.Session, []project.Project) {
 }
 
 func TestSearchContainmentAcrossGroupingModes(t *testing.T) {
-	// The survivors keep each mode's own row order, so By Tag ("play" before
+	// The survivors keep each mode's own row order, so By Group ("play" before
 	// "work") lists them the other way round.
 	modes := []struct {
 		label string
@@ -226,7 +226,7 @@ func TestSearchContainmentAcrossGroupingModes(t *testing.T) {
 	}{
 		{"Flat", prefs.ModeFlat, []string{"app-port", "portal-a1b2"}},
 		{"By Project", prefs.ModeByProject, []string{"app-port", "portal-a1b2"}},
-		{"By Tag", prefs.ModeByTag, []string{"portal-a1b2", "app-port"}},
+		{"By Group", prefs.ModeByGroup, []string{"portal-a1b2", "app-port"}},
 	}
 
 	for _, mode := range modes {
@@ -263,7 +263,7 @@ func TestSearchContainmentSurvivesReRenders(t *testing.T) {
 			want  []string
 		}{
 			{"after one s (By Project)", []string{"app-port", "portal-a1b2"}},
-			{"after two s (By Tag)", []string{"portal-a1b2", "app-port"}},
+			{"after two s (By Group)", []string{"portal-a1b2", "app-port"}},
 		}
 		for _, regroup := range regroups {
 			updated, cmd := m.Update(tea.KeyPressMsg{Code: 's', Text: "s"})

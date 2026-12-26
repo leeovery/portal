@@ -168,7 +168,7 @@ func TestRestoreTerminalBackground_EmptyWritesNothing(t *testing.T) {
 
 type stubProjectStore struct{}
 
-func (stubProjectStore) List() ([]project.Project, error)       { return nil, nil }
+func (stubProjectStore) Load() (project.Catalog, error)         { return project.Catalog{Projects: nil}, nil }
 func (stubProjectStore) CleanStale() ([]project.Project, error) { return nil, nil }
 func (stubProjectStore) Remove(path, via string) error          { return nil }
 

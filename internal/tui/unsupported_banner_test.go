@@ -225,7 +225,7 @@ func TestActiveNoticeBand_SuppressesSignpostWhenUnsupported(t *testing.T) {
 	}
 
 	if _, _, ok := m.activeNoticeBand(); ok {
-		t.Errorf("the unsupported banner must suppress the By-Tag signpost notice band")
+		t.Errorf("the unsupported banner must suppress the By-Group signpost notice band")
 	}
 }
 
@@ -243,7 +243,7 @@ func TestActiveNoticeBand_NullReturnsSignpost(t *testing.T) {
 	}
 
 	if _, _, ok := m.activeNoticeBand(); !ok {
-		t.Errorf("a NULL client with no tags must show the By-Tag signpost (no banner competing for the slot)")
+		t.Errorf("a NULL client with no groups must show the By-Group signpost (no banner competing for the slot)")
 	}
 }
 

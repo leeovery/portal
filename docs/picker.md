@@ -1,6 +1,6 @@
 # The picker
 
-This page covers the TUI that `x` opens: its keys, filtering, snoozing and killing a session, the session rows, the Projects page, grouping and tags, the scrollback preview, and multi-select with its new windows.
+This page covers the TUI that `x` opens: its keys, filtering, snoozing and killing a session, the session rows, the Projects page, groups, the scrollback preview, and multi-select with its new windows.
 
 - [Keys](#keys)
 - [Mouse and touch](#mouse-and-touch)
@@ -9,7 +9,8 @@ This page covers the TUI that `x` opens: its keys, filtering, snoozing and killi
 - [Killing a session](#killing-a-session)
 - [Session rows](#session-rows)
 - [Projects](#projects)
-- [Grouping and tags](#grouping-and-tags)
+- [Editing a project](#editing-a-project)
+- [Groups](#groups)
 - [Scrollback preview](#scrollback-preview)
 - [Multi-select and new windows](#multi-select-and-new-windows)
 - [Themes](#themes)
@@ -27,14 +28,14 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 | `Enter` | Attach to / open the highlighted session |
 | `Space` | Preview scrollback of highlighted session (sessions list only) |
 | `/` | Filter mode (fuzzy search) |
-| `s` | Switch view: cycle Flat → By Project → By Tag (sessions list only) |
+| `s` | Switch view: cycle Flat → By Project → By Group (sessions list only) |
 | `m` | Multi-select mode: enter marks the highlighted session, then toggle any row's mark (sessions list only) |
 | `x` | Toggle between Sessions and Projects |
 | `t` | Open the theme picker |
 | `r` | Rename session (sets its [label](sessions.md#labels)) (sessions list only) |
 | `z` | [Snooze](sessions.md#snoozing-a-session) the highlighted session (sessions list only) |
 | `k` | Kill session, after a confirmation (sessions list only) |
-| `e` | Edit the highlighted project: name, aliases, tags (Projects only) |
+| `e` | Edit the highlighted project: name, aliases (Projects only) |
 | `d` | Delete the highlighted project, after a confirmation (Projects only) |
 | `n` | New session at the current directory's git root |
 | `?` | Show the current page's keys |
@@ -48,7 +49,7 @@ Tapping a session or project row opens it, as `Enter` would; in multi-select a t
 
 ## Filtering
 
-`/` opens the filter on the sessions list or the Projects page. It is fuzzy: the letters you type can match scattered, and the list narrows as you type. A session matches on its label, its name and its recorded directory, though its row shows only the label. A project matches on its name, not its path. `Esc` clears an active filter before it quits. While nothing matches, the keys go on typing into the filter, however you came to it. In a grouped view the list flattens while the filter is active; see [Grouping and tags](#grouping-and-tags). [`x /term`](sessions.md#searching-your-sessions) is the stricter search from the command line.
+`/` opens the filter on the sessions list or the Projects page. It is fuzzy: the letters you type can match scattered, and the list narrows as you type. A session matches on its label, its name and its recorded directory, though its row shows only the label. A project matches on its name, not its path. `Esc` clears an active filter before it quits. While nothing matches, the keys go on typing into the filter, however you came to it. In a grouped view the list flattens while the filter is active; see [Groups](#groups). [`x /term`](sessions.md#searching-your-sessions) is the stricter search from the command line.
 
 ## Snoozing a session
 
@@ -68,7 +69,7 @@ A session that doesn't answer Portal shows `not answering` instead. Opening one 
 
 ## Projects
 
-`x` switches between the sessions list and the Projects page, which lists the directories Portal remembers, most recently used first. Projects are remembered as you create sessions, and a project whose directory is gone is dropped as the picker opens; see [`projects.json`](configuration.md#projectsjson).
+`x` switches between the sessions list and the Projects page, which lists the directories Portal remembers, most recently used first. Projects are remembered as you create sessions, and a project whose directory is gone, rather than on a disk that isn't mounted, is dropped as the picker opens; see [`projects.json`](configuration.md#projectsjson).
 
 | Key | Action |
 |---|---|
@@ -76,7 +77,7 @@ A session that doesn't answer Portal shows `not answering` instead. Opening one 
 | `Ctrl+↑` / `Ctrl+↓` | Page up / down |
 | `Enter` | New session from the highlighted project |
 | `x` | Switch to Sessions |
-| `e` | Edit the project: its name, aliases and tags; see [Managing tags](#managing-tags) |
+| `e` | Edit the project: its name and aliases; see [Editing a project](#editing-a-project) |
 | `/` | Filter projects |
 | `t` | Theme picker |
 | `d` | Delete the project, after a confirmation; one that fails says why above the list |
@@ -87,33 +88,49 @@ A session that doesn't answer Portal shows `not answering` instead. Opening one 
 
 A command with no target, `x -e "make dev"` or `x -- make dev`, opens this page to ask where to run it. `Enter` runs it in a new session at the highlighted project, and `n` at the current directory's git root. `x`, `e` and `d` do nothing there.
 
-## Grouping and tags
+## Editing a project
+
+On the [Projects page](#projects), highlight a project and press `e`. The edit modal has a **Name** and an **Aliases** field.
+
+- `Tab` (or `↑`/`↓`) moves between the fields, and `←`/`→` moves between chips and the trailing `+ add` slot.
+- To add an alias, land on `+ add`, press `Enter` (or `+`), type it, and press `Enter` to save.
+- Press `x` on a chip to remove it.
+- An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken. Nor is any edit that can't be saved. The field goes back, and a line above the modal's keys says why until your next key.
+- Every edit saves immediately, with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the modal.
+
+## Groups
 
 By default the session list is flat and alphabetical. Press **`s`** on the sessions list to cycle the view through three modes:
 
 - **Flat**: a single alphabetical list.
-- **By Project**: a heading per directory, with each session listed once under its project name. Useful with no setup at all. Sessions Portal can't place collect under a pinned **Unknown** group.
-- **By Tag**: a heading per tag, with a session appearing under *each* tag its directory carries. Untagged sessions collect under a pinned **Untagged** group. With no tags at all, the list stays flat, with a hint on adding one.
+- **By Project**: a heading per project, with its sessions under it. Useful with no setup at all. Sessions Portal can't place collect under a pinned **Unknown** heading.
+- **By Group**: a heading per group, with the sessions of its projects under it. Sessions in no group collect under a pinned **No group** heading. With no groups at all, the list stays flat, with a hint on making one.
 
-Portal remembers the last-used mode across launches in [`prefs.json`](configuration.md#prefsjson). Group headers are dimmed, non-selectable, and show a count, and the cursor only ever lands on sessions. While the `/` filter is active the list flattens to matching sessions and the headers step aside, returning when the filter clears.
+Portal remembers the last-used mode across launches in [`prefs.json`](configuration.md#prefsjson). Headings are dimmed, non-selectable, and show a count, and the cursor only ever lands on sessions. While the `/` filter is active the list flattens to matching sessions and the headings step aside, returning when the filter clears.
 
-### Tags live on directories
+### Which project a session is in
 
-Tags belong to directories (projects), not to individual sessions. Every session opened in a directory inherits that directory's tags, so there is nothing to tag per session.
+A session's project is the repository its folder is in, or the folder itself outside one. A session in a git worktree is in the repository the worktree came from, wherever the worktree is. Portal records the project as it makes the session, so the session stays in it whatever becomes of the folder. One saved before Portal recorded projects gets its own the next time you open it, or when the save daemon next starts.
 
-- Tags are freeform and trimmed, but **case-sensitive**: `Work` and `work` are different tags, and each is stored exactly as typed.
-- Applying a tag to a second directory adds it to that group, and removing a tag's last use makes the group disappear.
-- Only directories already opened in Portal are taggable, so open a directory once before tagging it.
+### Which group a project is in
 
-### Managing tags
+A group is a name, such as a client's or a team's. A project is in one group at most, by one of two ways:
 
-On the [Projects page](#projects), highlight a project and press `e` to edit it. The edit modal has **Name**, **Aliases**, and **Tags** fields.
+- **Its folder.** Link a folder to a group, and every project under it is in that group, those you open later included. With one linked folder inside another, the nearest wins.
+- **Its own.** Set a project's own group, and it wins over its folder's.
 
-- `Tab` (or `↑`/`↓`) moves between fields, and `←`/`→` moves between chips and the trailing `+ add` slot.
-- To add a tag, land on `+ add`, press `Enter` (or `+`), type the tag, and press `Enter` to save.
-- Press `x` on a chip to remove it.
-- An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken. Nor is any edit that can't be saved. The field goes back, and a line above the modal's keys says why until your next key.
-- Every edit saves immediately, with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the modal.
+[`xctl group`](commands.md#xctl-group) does both:
+
+```bash
+xctl group link harbour ~/Code/harbour   # everything under ~/Code/harbour is in harbour
+xctl group add personal blog             # the project blog is in personal, wherever it is
+```
+
+- A group's name is any printable text, with the spaces around it dropped. Names that differ only in case are one group: `Work` and `work` are the same.
+- A linked folder that isn't there for now, such as one on a disk you've unplugged, keeps its link.
+- Deleting a group deletes no project and no session.
+
+**Groups took the place of tags.** Each tag you had is a group now, set on the projects that carried it. A project with several tags took the first; the log names the others.
 
 ## Scrollback preview
 

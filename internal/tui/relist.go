@@ -77,32 +77,27 @@ func rowToHold(held, rows []list.Item) int {
 	return len(rows) - 1
 }
 
-// rowOf is where row is among rows, -1 where it isn't. A session with several
-// tags has a row under each, so its own row comes before its others.
+// rowOf is where row is among rows, -1 where it isn't, whatever group it is
+// under in either.
 func rowOf(row list.Item, rows []list.Item) int {
 	id, ok := rowIDOf(row)
 	if !ok {
 		return -1
 	}
-	if i := slices.IndexFunc(rows, func(r list.Item) bool { rid, _ := rowIDOf(r); return rid == id }); i >= 0 {
-		return i
-	}
-	return slices.IndexFunc(rows, func(r list.Item) bool { rid, _ := rowIDOf(r); return rid.subject == id.subject })
+	return slices.IndexFunc(rows, func(r list.Item) bool { rid, _ := rowIDOf(r); return rid == id })
 }
 
-// rowID is what a row stands for across re-lists: a session, by name, under
-// its group, or a project, by path.
-type rowID struct{ subject, group string }
-
-// rowIDOf reports false for a group's heading, which the cursor never rests on.
-func rowIDOf(row list.Item) (rowID, bool) {
+// rowIDOf is what row stands for across re-lists: a session, by name, or a
+// project, by path. It reports false for a group's heading, which the cursor
+// never rests on.
+func rowIDOf(row list.Item) (string, bool) {
 	switch row := row.(type) {
 	case SessionItem:
-		return rowID{subject: row.Session.Name, group: row.GroupKey}, true
+		return row.Session.Name, true
 	case ProjectItem:
-		return rowID{subject: row.Project.Path}, true
+		return row.Project.Path, true
 	}
-	return rowID{}, false
+	return "", false
 }
 
 // cursorHeld reports whether a re-list keeps the sessions' cursor on its
@@ -114,11 +109,8 @@ func (m Model) cursorHeld() bool {
 }
 
 // moveSessionCursor puts the cursor on the session name, leaving it where it is
-// when it is there already, on whichever of its rows, or no row shows it.
+// when no row shows it.
 func (m *Model) moveSessionCursor(name string) {
-	if si, ok := m.selectedSessionItem(); ok && si.Session.Name == name {
-		return
-	}
 	if i := rowOf(SessionItem{Session: Session{Name: name}}, m.sessionList.VisibleItems()); i >= 0 {
 		m.sessionList.Select(i)
 	}

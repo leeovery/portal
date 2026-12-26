@@ -422,7 +422,7 @@ func newArrowRebuildProbeModel(t *testing.T, rows []theme.Row, runner *fakeDirRu
 	deps.InitialMode = prefs.ModeByProject
 	deps.DirRunner = runner
 
-	projects := []project.Project{{Path: runner.gitRoot, Name: "Portal", Tags: []string{"work"}}}
+	projects := []project.Project{{Path: runner.gitRoot, Name: "Portal", Group: "work"}}
 	sessions := make([]Session, 0, swapProbeSessions)
 	for i := range swapProbeSessions {
 		sessions = append(sessions, Session{Name: nameN(i), Cwd: runner.gitRoot})

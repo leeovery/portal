@@ -12,17 +12,32 @@ import (
 	"github.com/leeovery/portal/internal/project"
 )
 
-// readOnlyDirPath returns a path under a 0500 directory, so a write to it fails
-// at the temp-create phase.
+// readOnlyDirPath returns a path under a 0500 directory already holding its
+// lock file, so a write to it fails at the temp-create phase.
 func readOnlyDirPath(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	roDir := filepath.Join(dir, "ro")
-	if err := os.Mkdir(roDir, 0o500); err != nil {
-		t.Fatalf("failed to create read-only dir: %v", err)
+	if err := os.Mkdir(roDir, 0o700); err != nil {
+		t.Fatalf("failed to create dir: %v", err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(roDir, 0o700) })
-	return filepath.Join(roDir, "projects.json")
+	path := filepath.Join(roDir, "projects.json")
+	closeDir(t, path)
+	return path
+}
+
+// closeDir makes the directory of the projects.json at path read-only once it
+// holds the lock file, so a mutation takes the lock and its write fails.
+func closeDir(t *testing.T, path string) {
+	t.Helper()
+	if err := os.WriteFile(path+".lock", nil, 0o600); err != nil {
+		t.Fatalf("stage the lock file: %v", err)
+	}
+	dir := filepath.Dir(path)
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatalf("chmod %s: %v", dir, err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 }
 
 func TestUpsertLogging(t *testing.T) {
@@ -189,10 +204,7 @@ func TestRenameLogging(t *testing.T) {
 		if err := os.WriteFile(seeded, []byte(`{"projects":[{"path":"/code/portal","name":"portal","last_used":"2026-01-01T00:00:00Z"}]}`), 0o644); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
-		if err := os.Chmod(dir, 0o500); err != nil {
-			t.Fatalf("chmod parent dir: %v", err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		closeDir(t, seeded)
 
 		store := project.NewStore(seeded)
 		sink := logtest.Install(t)
@@ -447,10 +459,7 @@ func TestCleanStaleLogging(t *testing.T) {
 		if _, err := store.Upsert(stale, "gone", "internal"); err != nil {
 			t.Fatalf("unexpected error on upsert: %v", err)
 		}
-		if err := os.Chmod(dir, 0o500); err != nil {
-			t.Fatalf("chmod parent dir: %v", err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+		closeDir(t, seeded)
 
 		sink := logtest.Install(t)
 		_, err := store.CleanStale()
@@ -472,18 +481,4 @@ func TestCleanStaleLogging(t *testing.T) {
 		logtest.AssertWriteFailure(t, warn, "write-failed-temp-create", fileutil.ErrWriteTempCreate)
 		warn.RequireDuration(t, "took")
 	})
-}
-
-func TestSaveDoesNotLog(t *testing.T) {
-	dir := t.TempDir()
-	store := project.NewStore(filepath.Join(dir, "projects.json"))
-
-	sink := logtest.Install(t)
-	if err := store.Save([]project.Project{{Path: "/code/portal", Name: "portal"}}); err != nil {
-		t.Fatalf("unexpected error on save: %v", err)
-	}
-
-	if recs := sink.Records(); len(recs) != 0 {
-		t.Errorf("Save emitted %d log records, want 0: %+v", len(recs), recs)
-	}
 }

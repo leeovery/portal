@@ -219,11 +219,9 @@ func (m Model) cancelBurst() (tea.Model, tea.Cmd) {
 	return m, m.burstPipe.receiver()
 }
 
-// Walks Items(), not VisibleItems, so marks survive an applied filter;
-// de-duped because a multi-tag By-Tag session spans one row per tag.
+// Walks Items(), not VisibleItems, so marks survive an applied filter.
 func (m Model) orderedMarkedSessions() []string {
 	var ordered []string
-	seen := make(map[string]struct{}, len(m.selectedSessions))
 	for _, item := range m.sessionList.Items() {
 		si, ok := item.(SessionItem)
 		if !ok {
@@ -233,10 +231,6 @@ func (m Model) orderedMarkedSessions() []string {
 		if _, marked := m.selectedSessions[name]; !marked {
 			continue
 		}
-		if _, dup := seen[name]; dup {
-			continue
-		}
-		seen[name] = struct{}{}
 		ordered = append(ordered, name)
 	}
 	return ordered
