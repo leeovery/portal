@@ -9,17 +9,6 @@ import (
 // The bubbles/list built-in dot glyph; the restyle recolours it, nothing else.
 const paginationDotGlyph = "•"
 
-// The footer content paints its own canvas; this only ensures the bubbles/list
-// wrapper around the footer area carries it too.
-func canvasHelpStyles(l *list.Model, th theme.Theme) {
-	canvas := th.Canvas.Color()
-	l.Styles.HelpStyle = l.Styles.HelpStyle.Background(canvas)
-}
-
-func colourlessHelpStyles(l *list.Model) {
-	l.Styles.HelpStyle = l.Styles.HelpStyle.UnsetBackground()
-}
-
 // Re-pointed rather than unset, or a frame that shows it paints the library's grey.
 func canvasNoItemsStyle(l *list.Model, th theme.Theme) {
 	l.Styles.NoItems = lipgloss.NewStyle().
@@ -77,15 +66,11 @@ func centrePaginationRow(l *list.Model, base lipgloss.Style) {
 func applyListCanvasMode(l *list.Model, delegate list.ItemDelegate, th theme.Theme, colourless bool) {
 	l.SetDelegate(delegate)
 	if colourless {
-		colourlessHelpStyles(l)
 		colourlessNoItemsStyle(l)
 		colourlessPaginationDots(l)
 		l.Styles.ArabicPagination = lipgloss.NewStyle()
-		l.Styles.TitleBar = l.Styles.TitleBar.UnsetBackground()
-		l.Styles.Title = stripListTitleColours(l.Styles.Title)
 		return
 	}
-	canvasHelpStyles(l, th)
 	canvasNoItemsStyle(l, th)
 	canvasPaginationDots(l, th)
 	// bubbles/list escalates to the arabic form when the dot row outgrows the
@@ -94,11 +79,4 @@ func applyListCanvasMode(l *list.Model, delegate list.ItemDelegate, th theme.The
 	l.Styles.ArabicPagination = lipgloss.NewStyle().
 		Foreground(th.TextMuted.Color()).
 		Background(th.Canvas.Color())
-	// Background the title bar so its left-pad cells are canvas, not terminal bg.
-	l.Styles.TitleBar = l.Styles.TitleBar.Background(th.Canvas.Color())
-	l.Styles.Title = stripListTitleColours(l.Styles.Title)
-}
-
-func stripListTitleColours(title lipgloss.Style) lipgloss.Style {
-	return title.UnsetBackground().UnsetForeground()
 }

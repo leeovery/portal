@@ -637,9 +637,8 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	deps.Transcripts = pickerTranscripts()
 
 	untold := untoldFailuresOf(cmd)
-	landing := launch.landing
-	landing.flash = untold.flashAfter(landing.flash)
-	m := buildTUIModel(deps, landing, launch.command)
+	deps.Failures = untold.take()
+	m := buildTUIModel(deps, launch.landing, launch.command)
 	finalModel, err := runProgramFunc(m)
 	model, ok := finalModel.(tui.Model)
 	model.StopWatching()

@@ -547,10 +547,6 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.syncResolvedMode()
 		}
 		return m, nil
-	case list.FilterMatchesMsg:
-		// updateList has run this pass already. Coming late, its matches could be
-		// of rows a re-list has since replaced.
-		return m, nil
 	case SessionsMsg:
 		return m.applySessionsMsg(msg)
 	case watchedMsg:

@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// The preview over the world the sessions page was designed over. Each .vt in
+// The preview over the world the list was designed over. Each .vt in
 // testdata/screens is the screen the design has "duplicate invoices" show, as
 // zmx would answer it, on the terminal it's sized for.
 

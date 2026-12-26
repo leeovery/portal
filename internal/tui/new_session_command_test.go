@@ -40,11 +40,17 @@ func bootstrapping() tea.Msg { return tui.BootstrapProgressMsg{Index: 1} }
 func opened(t *testing.T, deps tui.Deps) tea.Model {
 	t.Helper()
 	now := time.Now()
+	return openedAt(t, &now, deps)
+}
+
+// openedAt is opened by the clock now.
+func openedAt(t *testing.T, now *time.Time, deps tui.Deps) tea.Model {
+	t.Helper()
 	m := tui.Build(deps)
-	tui.WithClock(func() time.Time { return now })(&m)
+	tui.WithClock(func() time.Time { return *now })(&m)
 	model, _ := update(m, tea.WindowSizeMsg{Width: 100, Height: 30}, tui.ProjectsLoadedMsg{Projects: twoProjects})
 	// A key as the projects land may have been meant for what was there before.
-	now = now.Add(time.Second)
+	*now = now.Add(time.Second)
 	if !model.(tui.Model).StartingSession() {
 		t.Fatal("a command didn't open the new-session card")
 	}
@@ -126,8 +132,10 @@ func TestACommandRunsInTheSessionTheCardStarts(t *testing.T) {
 // A session there already is opened as it is: the command is for one Portal makes.
 func TestACommandNeverRunsInASessionAlreadyThere(t *testing.T) {
 	creator := &mockSessionCreator{sessionName: "made"}
-	model := opened(t, commandDeps(creator, nil))
+	now := time.Now()
+	model := openedAt(t, &now, commandDeps(creator, nil))
 	model, _ = update(model, tui.SessionsMsg{Sessions: []tui.Session{{Name: "there"}}}, pressEsc)
+	now = now.Add(time.Second)
 	model, cmd := model.Update(pressEnter)
 	if _, quit := runCmd(cmd).(tea.QuitMsg); !quit || model.(tui.Model).Selected() != "there" {
 		t.Fatalf("selected %q, want the session on the list opened", model.(tui.Model).Selected())
@@ -243,4 +251,20 @@ func TestAListThatCouldntBeReadLeavesTheCardUp(t *testing.T) {
 			t.Errorf("quit %v with %v, want the listing's error", quit, model.(tui.Model).ListError())
 		}
 	})
+}
+
+// Esc on the card a command opens reaches the list, whatever was typed in it.
+func TestEscOnTheCardACommandOpensReachesTheList(t *testing.T) {
+	for _, text := range []string{"", "bet"} {
+		creator := &mockSessionCreator{sessionName: "made"}
+		deps := commandDeps(creator, nil)
+		deps.InitialFilter = text
+		model, _ := update(opened(t, deps), tui.SessionsMsg{Sessions: []tui.Session{{Name: "there"}}}, pressEsc)
+		if model.(tui.Model).StartingSession() {
+			t.Errorf("with %q typed, esc left a card up:\n%s", text, visible(model))
+		}
+		if model.Update(pressEnter); creator.createdDir != "" {
+			t.Errorf("with %q typed, Enter after esc ran the command in %q", text, creator.createdDir)
+		}
+	}
 }

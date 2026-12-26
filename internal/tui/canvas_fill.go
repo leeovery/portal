@@ -89,8 +89,7 @@ func gutterPadding(w, h, contentW, contentH int) (leftPad, rightPad, topPad, bot
 	hGutter := w - contentW
 	leftPad = hGutter / 2
 	rightPad = hGutter - leftPad
-	// The sessions page keeps no gutter under its footer, so an odd row goes on
-	// top.
+	// The list keeps no gutter under its footer, so an odd row goes on top.
 	vGutter := h - contentH
 	topPad = (vGutter + 1) / 2
 	botPad = vGutter - topPad

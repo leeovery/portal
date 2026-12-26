@@ -117,8 +117,8 @@ func (m *Model) applyTakenAsk() tea.Cmd {
 }
 
 // landingRow is the listed session name, whose row takes the cursor, for what
-// the picker was opened to do to it: none for a session no longer listed, or off
-// the sessions page.
+// the picker was opened to do to it: none for a session no longer listed, or with
+// no list up.
 func (m *Model) landingRow(name string) (Session, bool) {
 	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == name })
 	if i < 0 || m.activePage != PageSessions {

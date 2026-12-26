@@ -108,6 +108,12 @@ const projectsMalformedMessage = "Portal can't make sense of projects.json"
 
 const projectsMalformedHint = "Run portal doctor to see why · it's left alone until it's mended"
 
+// projectsUnread is projectsFault in one line.
+func projectsUnread(err error) string {
+	message, hint := projectsFault(err)
+	return message + ": " + hint
+}
+
 // projectsFault words why the projects could not be read. Neither a decoder's
 // reason nor a path error's own text, which leads with the path, is sure to fit
 // the card: doctor gives the first, and only the second's cause is said.

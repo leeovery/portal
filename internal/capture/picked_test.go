@@ -13,7 +13,7 @@ import (
 // pickedThemeSlug is the theme the design was drawn in.
 const pickedThemeSlug = "nord-wave"
 
-// picked are the frames the sessions page and its cards were signed off by, each kept as the
+// picked are the frames the list and its cards were signed off by, each kept as the
 // design drew it. Unlike a golden frame, none is ever drawn again: a screen
 // that comes to differ from one has left the design, but in the footer's keys,
 // drawn before g was offered only while a group is hidden. A card's stand in it,

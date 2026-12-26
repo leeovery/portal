@@ -29,24 +29,11 @@ func filteringTestModel(t *testing.T, th theme.Theme) Model {
 	return m
 }
 
-func drainFilterCmd(model tea.Model, cmd tea.Cmd) tea.Model {
-	if cmd == nil {
-		return model
-	}
-	msg := cmd()
-	if _, ok := msg.(list.FilterMatchesMsg); ok {
-		model, _ = model.Update(msg)
-	}
-	return model
-}
-
 func typeKeys(t *testing.T, m Model, s string) Model {
 	t.Helper()
 	var model tea.Model = m
 	for _, r := range s {
-		var cmd tea.Cmd
-		model, cmd = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
-		model = drainFilterCmd(model, cmd)
+		model, _ = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	return model.(Model)
 }

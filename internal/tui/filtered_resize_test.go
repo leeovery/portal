@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"testing"
 
-	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -41,28 +40,9 @@ func typed(t *testing.T, m Model, s string) Model {
 	t.Helper()
 	var model tea.Model = m
 	for _, r := range s {
-		var cmd tea.Cmd
-		model, cmd = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
-		model = fedFilterMatches(model, cmd)
+		model, _ = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	return model.(Model)
-}
-
-// fedFilterMatches is model with the filter matches cmd computes fed back,
-// from within any batch.
-func fedFilterMatches(model tea.Model, cmd tea.Cmd) tea.Model {
-	if cmd == nil {
-		return model
-	}
-	switch msg := cmd().(type) {
-	case tea.BatchMsg:
-		for _, c := range msg {
-			model = fedFilterMatches(model, c)
-		}
-	case list.FilterMatchesMsg:
-		model, _ = model.Update(msg)
-	}
-	return model
 }
 
 // filteredLaunches are the ways a picker comes to show a filtered list, each

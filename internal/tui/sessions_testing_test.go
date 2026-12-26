@@ -42,7 +42,7 @@ func sessionsAmong(items []list.Item) []SessionItem {
 	return rows
 }
 
-// listView is the sessions page's list as its body draws it.
+// listView is the list as the picker's body draws it.
 func listView(m Model) string {
 	return strings.Join(m.sessionRows().draw(m.sessionList), "\n")
 }
@@ -68,17 +68,19 @@ func listModel(t *testing.T, order prefs.SessionListMode, w, h int, sessions []S
 	return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups}))))
 }
 
-// stood is m once its list, or the prompt over it, has stood a moment as it is.
+// stood is m once its list, or the prompt or card over it, has stood a moment as it is.
 func stood(m Model) Model {
 	m.pictures, m.resting, m.unheard = nil, time.Time{}, time.Time{}
+	folders := &m.newSession.list
+	folders.replaced, folders.changed, folders.resting = nil, time.Time{}, time.Time{}
 	return m
 }
 
-// bandText is the text of the band m's sessions page shows, "" with none, its
+// bandText is the text of the band m shows over its list, "" with none, its
 // rows run together.
 func bandText(m Model) string { return flattenNoticeBand(m.renderActiveNoticeBand()) }
 
-// headerText is the sessions page's header row.
+// headerText is the list's header row.
 func headerText(m Model) string { return ansi.Strip(m.sessionsHeader()) }
 
 func markedSet(names ...string) map[string]struct{} {

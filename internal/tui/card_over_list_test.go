@@ -1,12 +1,15 @@
 package tui
 
 import (
+	"errors"
+	"io"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/project"
 )
 
 // listWithCards is a list of six sessions, the first three of acme's projects, whose
@@ -229,4 +232,76 @@ func TestAnArrowInACardsRestEndsNone(t *testing.T) {
 	if typed.hold(rows, true, at(210)); typed.rests(at(210)) {
 		t.Error("Enter waits after typing that found the row highlighted")
 	}
+}
+
+// What was asked of a session and didn't happen is said wherever the user is as it
+// fails, and is still to be told until they have had time to read it.
+func TestASessionsActionThatFailsUnderACardIsSaidThere(t *testing.T) {
+	refused := errors.New("s01 isn't answering")
+	for name, asked := range map[string][]tea.KeyPressMsg{
+		"a kill":   {press('k'), press('y')},
+		"a snooze": {press('z')},
+		"a rename": {press('r'), press('2'), keyEnter},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := listWithCards(t)
+			p.sessionKiller, p.sessionSnoozer, p.sessionLabeller = &killerStub{err: refused}, &snoozerStub{err: refused}, &recordingLabeller{err: refused}
+			m, ask := pressKeys(p.Model, asked...)
+			p.Model, _ = pressKeys(m, press('n'))
+			p.Model = asModel(t, dropCmd(p.Update(ask())))
+			if view := drawn(p.Model); p.modal != modalNewSession || !strings.Contains(view, refused.Error()) {
+				t.Errorf("the card open, the screen is:\n%s\nwant it saying %q", view, refused)
+			}
+			p.keys(keyEsc)
+			if got := bandText(p.Model); !strings.Contains(got, refused.Error()) {
+				t.Errorf("back on the list, the band says %q, want %q", got, refused)
+			}
+			if owed := p.SeeThrough(io.Discard); len(owed) != 1 || !errors.Is(owed[0], refused) {
+				t.Errorf("closed at once, the picker leaves %v to be told, want %v", owed, refused)
+			}
+		})
+	}
+}
+
+// Nobody has seen the list under the card a command opens, so nothing pressed as the
+// card closes can be meant for the row it shows first.
+func TestTheKeysRestAsTheCardThePickerOpenedOnCloses(t *testing.T) {
+	now := testNow
+	m := Build(Deps{Lister: fakeLister{}, Creator: &recordingCreator{}, Command: []string{"make"}})
+	m.now = func() time.Time { return now }
+	m = resizedTo(t, m, 120, 40)
+	m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: workingSessions(3)})))
+	now = now.Add(time.Second)
+	m, _ = pressKeys(m, keyEsc)
+	if early, _ := pressKeys(m, keyEnter); early.Selected() != "" {
+		t.Errorf("Enter as the card closed opened %q", early.Selected())
+	}
+	now = now.Add(moveSettle)
+	if later, _ := pressKeys(m, keyEnter); later.Selected() != "s00" {
+		t.Errorf("Enter a moment after opened %q, want s00", later.Selected())
+	}
+}
+
+// With the projects unread, nothing tells a folder is no project's.
+func TestEditingAProjectThatCouldntBeReadSaysWhy(t *testing.T) {
+	const why = "Portal can't make sense of projects.json: Run portal doctor to see why"
+	unread := ProjectsLoadedMsg{Err: project.ErrMalformed}
+	t.Run("on the list", func(t *testing.T) {
+		m := resizedTo(t, New(fakeLister{}, WithProjectStore(noProjects{}), WithProjectEditor(stubProjectEditor{}), WithAliasEditor(stubAliasEditor{})), 120, 40)
+		m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: workingSessions(1)})))
+		m = asModel(t, dropCmd(m.Update(unread)))
+		if m, _ = pressKeys(m, press('e')); !strings.Contains(bandText(m), why) {
+			t.Errorf("e says %q, want %q", bandText(m), why)
+		}
+	})
+	t.Run("in the new-session card", func(t *testing.T) {
+		s := newCardStage()
+		m := resizedTo(t, s.model(t, s.deps()), 200, 44)
+		m = asModel(t, dropCmd(m.Update(SessionsMsg{})))
+		m = asModel(t, dropCmd(m.Update(unread)))
+		m, _ = pressKeys(m, press('n'), keyTab)
+		if m.newSession.note.text == "" || !strings.HasPrefix(m.newSession.note.text, why) {
+			t.Errorf("⇥ says %q, want %q", m.newSession.note.text, why)
+		}
+	})
 }

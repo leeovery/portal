@@ -444,7 +444,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("another session opened, the next picker opens saying so, and nothing says it again", func(t *testing.T) {
+	t.Run("another session opened, the next picker opens saying so, and Portal again where that is quit unread", func(t *testing.T) {
 		rec, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
 		rec.answer(outcome(attachkeys.Detach))
 
@@ -453,8 +453,8 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		if len(pickers.opened) != 2 || strings.Contains(pickers.opened[0], why) || !strings.Contains(pickers.opened[1], why) {
 			t.Errorf("the pickers opened on\n%s\nwant the second alone saying %q", strings.Join(pickers.opened, "\n"), why)
 		}
-		if stderr != "" || rec.onlyRun(t).Session != "blog-c3d4" {
-			t.Errorf("stderr = %q, attached %q; want nothing more said, and the pick attached", stderr, rec.runs[0].Session)
+		if stderr != why+"\n" || rec.onlyRun(t).Session != "blog-c3d4" {
+			t.Errorf("stderr = %q, attached %q; want %q, and the pick attached", stderr, rec.runs[0].Session, why)
 		}
 	})
 
@@ -485,22 +485,23 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("a failure the picker showed isn't said again", func(t *testing.T) {
+	t.Run("one the picker showed, and was quit at once, Portal says as it exits", func(t *testing.T) {
 		_, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typedAndLanded('y'), typed('q')})
-		if got := open(t); got != "" || !strings.Contains(pickers.shown[0][2], why) {
-			t.Errorf("stderr = %q, the picker showing\n%s\nwant it said there alone", got, pickers.shown[0][2])
+		if got := open(t); got != why+"\n" || !strings.Contains(pickers.shown[0][2], why) {
+			t.Errorf("stderr = %q, the picker showing\n%s\nwant %q in both", got, pickers.shown[0][2], why)
 		}
 	})
 }
 
-func TestUntoldFailures_FlashAfterWhatThePickerOpensSaying(t *testing.T) {
-	untold := &untoldFailures{}
-	untold.add([]error{errors.New("One."), errors.New("Two.")})
-	if got, want := untold.flashAfter("kill refused"), "kill refused One. Two."; got != want {
-		t.Errorf("flash = %q, want %q", got, want)
+func TestUntoldFailures_AreHandedOnOnce(t *testing.T) {
+	untold, one, two := &untoldFailures{}, errors.New("One."), errors.New("Two.")
+	untold.add([]error{one})
+	untold.add([]error{two})
+	if got := untold.take(); !slices.Equal(got, []error{one, two}) {
+		t.Errorf("took %v, want both in turn", got)
 	}
-	if got := untold.flashAfter(""); got != "" {
-		t.Errorf("flash = %q once told, want none", got)
+	if got := untold.take(); len(got) != 0 {
+		t.Errorf("took %v again, want none", got)
 	}
 }
 

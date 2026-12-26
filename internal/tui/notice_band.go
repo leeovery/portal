@@ -193,7 +193,7 @@ func noticeBandPadRight(seg string, segWidth, w int, tint theme.Token, th theme.
 	return padRightWithStyle(seg, segWidth, w, noticeBandTintStyle(tint, th, colourless))
 }
 
-// activeNoticeBand is the band the sessions page shows, one at a time: why
+// activeNoticeBand is the band shown over the list, one at a time: why
 // nothing opened, what is taking long to, a flash, then what stands until it
 // changes.
 func (m Model) activeNoticeBand() (role noticeBandRole, said notice, ok bool) {

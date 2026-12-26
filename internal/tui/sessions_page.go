@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"strings"
 
 	"charm.land/bubbles/v2/list"
@@ -38,8 +37,8 @@ func (m Model) sessionRows() sessionRows {
 	}
 }
 
-// sessionsHeight is the rows the sessions page has. Its footer sits on the
-// terminal's last row, so it keeps the gutter at the top alone.
+// sessionsHeight is the rows the list has, with its header and its footer. That
+// sits on the terminal's last row, so there is a gutter at the top alone.
 func (m Model) sessionsHeight() int {
 	_, h := m.termDims()
 	return h - (h-m.contentHeight())/2
@@ -137,9 +136,9 @@ func (m Model) fetchSessionsCmd() tea.Cmd {
 // applySessionsMsg takes in a listing. One begun before the last one taken in
 // was, and landing after it, is of the past, and changes no row. One that fails
 // before any answered ends the picker; once one has, a failed one keeps the rows
-// it gave and settles the page as a success would. A row action's failure
-// flashes over the listing's, being the more useful of the two, and either over
-// the action's own words.
+// it gave and settles the page as a success would. Why a row action failed is told
+// as any failure of what the user asked for is, and then nothing is said of the
+// listing's own, the less useful of the two.
 func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 	if msg.beforeRestore && m.activePage != PageLoading {
 		return m, nil
@@ -160,9 +159,11 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 		m.takeInStop(msg.Stop)
 		cmd = tea.Batch(m.applySessions(msg.Sessions), m.findPlaces())
 	}
-	switch failure := cmp.Or(msg.actionErr, msg.Err); {
-	case failure != nil:
-		cmd = tea.Batch(cmd, m.setFlash(failure.Error()))
+	switch {
+	case msg.actionErr != nil:
+		m.failures.add(msg.actionErr)
+	case msg.Err != nil:
+		cmd = tea.Batch(cmd, m.setFlash(msg.Err.Error()))
 	case msg.actionDone != notice{}:
 		cmd = tea.Batch(cmd, m.setDoneFlash(msg.actionDone))
 	}

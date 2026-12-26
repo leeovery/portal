@@ -751,7 +751,7 @@ func TestFixtureNamesIncludesSessionsSearchResults(t *testing.T) {
 }
 
 func TestSessionsSearchResultsFixture(t *testing.T) {
-	t.Run("it builds a search-opened model landing on the Sessions page with the term committed", func(t *testing.T) {
+	t.Run("it builds a search-opened model landing on the list with the term committed", func(t *testing.T) {
 		fx, err := capture.FixtureByName("sessions-search-results")
 		if err != nil {
 			t.Fatalf("FixtureByName(sessions-search-results): %v", err)

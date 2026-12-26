@@ -11,7 +11,7 @@ import (
 	"github.com/leeovery/portal/internal/tui"
 )
 
-// The world the sessions page was designed over: forty sessions of five
+// The world the list was designed over: forty sessions of five
 // groups' work, as the picked frames in testdata/picked have them.
 
 // fixtureNow is when every fixture is drawn, so its rows' ages never move.

@@ -10,7 +10,7 @@ import (
 	"github.com/leeovery/portal/internal/project"
 )
 
-// FoldPersister keeps what the sessions page has folded, changing it as it is
+// FoldPersister keeps what the list has folded, changing it as it is
 // kept now, which another picker may have changed since this one opened.
 type FoldPersister interface {
 	ChangeFolds(change func(prefs.Folds) prefs.Folds) error

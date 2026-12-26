@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -214,6 +215,34 @@ func TestATapAsAToldFailureGoesOpensWhatTheUserSaw(t *testing.T) {
 		p.after(moveSettle)
 		if m, _ := tapAt(t, p.Model, was); m.Selected() == "schema" {
 			t.Error("a tap once the list had stood a moment opened schema, which has moved")
+		}
+	})
+}
+
+// What a picker before this one left untold is told as this one's own is: over the
+// list once whatever it opens on is answered, each until it has been read.
+func TestAPickerTellsWhatTheOneBeforeItLeftUntold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := ticked(t, Build(Deps{
+			Lister: fakeLister{}, AskedKiller: &killerStub{}, KillAsk: "alpha",
+			Failures: []error{errors.New("One."), errors.New("Two.")},
+		}))
+		p.send(tea.WindowSizeMsg{Width: 108, Height: 44})
+		p.send(SessionsMsg{Sessions: []Session{{Name: "alpha"}, {Name: "bravo"}}})
+		p.after(2 * flashAutoClearDuration)
+		if p.modal != modalKillConfirm || p.owed() != 2 {
+			t.Fatalf("under modal %v, %d are left to tell, want both under the kill prompt", p.modal, p.owed())
+		}
+		p.press(press('d'))
+		for _, want := range []string{"One.", "Two."} {
+			if got := bandText(p.Model); !strings.Contains(got, want) {
+				t.Errorf("the band says %q, want %q", got, want)
+			}
+			p.after(2 * flashAutoClearDuration)
+			p.press(keyDown)
+		}
+		if p.owed() != 0 || p.flashText != "" || bandText(p.Model) != "" {
+			t.Errorf("each read, %d are left to tell and the band says %q", p.owed(), bandText(p.Model))
 		}
 	})
 }

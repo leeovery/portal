@@ -68,10 +68,6 @@ func TestRestylePath_RepointsListOwnedStyles(t *testing.T) {
 	restyleTo(&m, after)
 	l := &m.themePanel.list
 
-	assertRepointed(t, "Styles.HelpStyle",
-		l.Styles.HelpStyle.Render("x"),
-		tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
 	activeDot := l.Styles.ActivePaginationDot.String()
 	assertRepointed(t, "Styles.ActivePaginationDot foreground",
 		activeDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
@@ -105,17 +101,9 @@ func TestRestylePath_RepointsListOwnedStyles(t *testing.T) {
 	assertRepointed(t, "Styles.NoItems background",
 		noItems, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-	assertRepointed(t, "Styles.TitleBar",
-		l.Styles.TitleBar.Render("x"),
-		tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
 	assertRepointed(t, "Styles.PaginationStyle",
 		l.Styles.PaginationStyle.Render("x"),
 		tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
-	if titleRun := l.Styles.Title.Render("x"); strings.ContainsRune(titleRun, '\x1b') {
-		t.Errorf("Styles.Title emits colour %q — nothing paints the title box, so it must carry none", escSeq(titleRun))
-	}
 }
 
 func TestRestylePath_RepointsTheSessionRows(t *testing.T) {

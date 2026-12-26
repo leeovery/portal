@@ -80,7 +80,7 @@ func TestKillAsk_Opens(t *testing.T) {
 			t.Errorf("modal = %v, from inside %v; want the plain picker", m.modal, m.killFromInside)
 		}
 		if m.activePage != PageSessions {
-			t.Errorf("page = %v, want the sessions page", m.activePage)
+			t.Errorf("page = %v, want the list", m.activePage)
 		}
 	})
 
@@ -150,7 +150,7 @@ func TestKillAsk_Keys(t *testing.T) {
 
 		m, cmd := pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEscape})
 
-		assertFlashedAndOpen(t, m, cmd, "session bravo-d4e5f6 is not answering; nothing was opened", []string{"alpha-a1b2c3", "bravo-d4e5f6"})
+		assertSaidAndOpen(t, m, cmd, "session bravo-d4e5f6 is not answering; nothing was opened", []string{"alpha-a1b2c3", "bravo-d4e5f6"})
 	})
 
 	t.Run("Enter does nothing", func(t *testing.T) {

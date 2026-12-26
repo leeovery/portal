@@ -199,7 +199,7 @@ func (m Model) editChosenStart() (tea.Model, tea.Cmd) {
 	}
 	p, stored := m.projectAt(f.placed)
 	if !stored {
-		m.newSession.note = cardNote{text: fmt.Sprintf(notAProject, oneLine(f.name)), amiss: true}
+		m.newSession.note = cardNote{text: m.nothingToEdit(oneLine(f.name)), amiss: true}
 		return m, nil
 	}
 	return m.editProjectOf(p)
@@ -250,8 +250,7 @@ func (m Model) newSessionCard(pen cardPen) card {
 	}
 	c.note = m.cardSays(s.note)
 	if c.note.text == "" && m.projectsErr != nil {
-		message, hint := projectsFault(m.projectsErr)
-		c.note = cardNote{text: message + ": " + hint, amiss: true}
+		c.note = cardNote{text: projectsUnread(m.projectsErr), amiss: true}
 	}
 	if len(offered.folders) == 0 {
 		c.rows = 1
