@@ -25,7 +25,9 @@ func rowActionModel(t *testing.T, lister *rowActionLister, killer SessionKiller,
 	m := New(lister, WithKiller(killer), WithLabeller(labeller))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	updated, _ = updated.Update(SessionsMsg{Sessions: lister.sessions})
-	return updated.(Model)
+	m = updated.(Model)
+	m.moveSessionCursor(lister.sessions[0].Name)
+	return m
 }
 
 // pressKeys sends each key in turn, returning the model and the last key's command.
@@ -252,7 +254,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 
 		m, next := pressKeys(m, keyEnter)
 
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
+		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 
 	t.Run("k confirms, tries the kill and flashes the killer's words", func(t *testing.T) {
@@ -269,7 +271,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 		if killer.killedName != "wedged-Lp4s" {
 			t.Errorf("killed %q, want wedged-Lp4s tried", killer.killedName)
 		}
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; the kill may still land", []string{"wedged-Lp4s", "zulu"})
+		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; the kill may still land", []string{"zulu", "wedged-Lp4s"})
 	})
 
 	t.Run("r flashes the labeller's refusal", func(t *testing.T) {
@@ -279,7 +281,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 		m, cmd := pressKeys(m, press('r'), press('x'), keyEnter)
 		m, next := land(t, m, cmd)
 
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; its label is unchanged", []string{"wedged-Lp4s", "zulu"})
+		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; its label is unchanged", []string{"zulu", "wedged-Lp4s"})
 	})
 
 	t.Run("Enter from its preview flashes on the list and attaches nothing", func(t *testing.T) {
@@ -293,7 +295,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 		if m.ActivePage() != PageSessions {
 			t.Errorf("page = %v, want the list the refusal is read on", m.ActivePage())
 		}
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
+		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 
 	t.Run("the one marked session of a multi-select flashes and attaches nothing", func(t *testing.T) {
@@ -303,7 +305,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 
 		updated, next := m.handleMultiSelectEnter()
 
-		assertFlashedAndOpen(t, updated.(Model), next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
+		assertFlashedAndOpen(t, updated.(Model), next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 }
 

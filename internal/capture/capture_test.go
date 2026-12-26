@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/capture"
-	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/tui"
 )
@@ -22,10 +22,10 @@ func TestFixtureByName(t *testing.T) {
 		}
 	})
 
-	t.Run("sessions-flat carries the deterministic Paper-mock session set", func(t *testing.T) {
-		fx, err := capture.FixtureByName("sessions-flat")
+	t.Run("sessions-few carries the deterministic Paper-mock session set", func(t *testing.T) {
+		fx, err := capture.FixtureByName("sessions-few")
 		if err != nil {
-			t.Fatalf("FixtureByName(sessions-flat): %v", err)
+			t.Fatalf("FixtureByName(sessions-few): %v", err)
 		}
 
 		sessions, err := fx.Lister.ListSessions()
@@ -34,22 +34,21 @@ func TestFixtureByName(t *testing.T) {
 		}
 
 		type want struct {
-			name     string
-			attached bool
+			name string
 		}
 		wants := []want{
-			{"orchard-pipeline-code-based", true},
-			{"orchard-pipeline-codify", false},
-			{"kiln-relayx-explore", false},
-			{"lumen webhooks and watchers", false},
-			{"tessera-proxy-Vb3kQw", false},
-			{"atelier-web-m4TzpD", false},
-			{"lumen-sync-engine", false},
-			{"kiln-aws-migration", false},
-			{"relay-v1-api-Hq7wNe", false},
-			{"relayx-3RJDWA", false},
-			{"loom-p84cXa", false},
-			{"quill-Ue9fLr", false},
+			{"orchard-pipeline-code-based"},
+			{"orchard-pipeline-codify"},
+			{"kiln-relayx-explore"},
+			{"lumen webhooks and watchers"},
+			{"tessera-proxy-Vb3kQw"},
+			{"atelier-web-m4TzpD"},
+			{"lumen-sync-engine"},
+			{"kiln-aws-migration"},
+			{"relay-v1-api-Hq7wNe"},
+			{"relayx-3RJDWA"},
+			{"loom-p84cXa"},
+			{"quill-Ue9fLr"},
 		}
 
 		if len(sessions) != len(wants) {
@@ -63,16 +62,13 @@ func TestFixtureByName(t *testing.T) {
 			if got.NotAnswering {
 				t.Errorf("session[%d] does not answer (%s)", i, w.name)
 			}
-			if got.Attached != w.attached {
-				t.Errorf("session[%d].Attached = %t, want %t (%s)", i, got.Attached, w.attached, w.name)
-			}
 		}
 	})
 
 	t.Run("fixture deps build a real model via the shared tui.Build constructor", func(t *testing.T) {
-		fx, err := capture.FixtureByName("sessions-flat")
+		fx, err := capture.FixtureByName("sessions-few")
 		if err != nil {
-			t.Fatalf("FixtureByName(sessions-flat): %v", err)
+			t.Fatalf("FixtureByName(sessions-few): %v", err)
 		}
 
 		m := tui.Build(fx.Deps(darkBuiltinTheme(t)))
@@ -100,8 +96,8 @@ func TestSessionsEmptyFixture(t *testing.T) {
 	if m.ActivePage() != tui.PageSessions {
 		t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 	}
-	if got, want := m.SessionListTitle(), "Sessions"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in Flat mode)", got, want)
+	if got := fx.Deps(darkBuiltinTheme(t)).InitialMode; got != prefs.ModeByState {
+		t.Errorf("the fixture opens %q, want %q", got, prefs.ModeByState)
 	}
 }
 
@@ -193,151 +189,6 @@ func TestLoadingErrorFixture(t *testing.T) {
 	}
 }
 
-func TestSessionsByProjectFixture(t *testing.T) {
-	fx, err := capture.FixtureByName("sessions-by-project")
-	if err != nil {
-		t.Fatalf("FixtureByName(sessions-by-project): %v", err)
-	}
-
-	m := tui.Build(fx.Deps(darkBuiltinTheme(t)))
-	if m.ActivePage() != tui.PageSessions {
-		t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
-	}
-	if got, want := m.SessionListTitle(), "Sessions — by project"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in By-Project mode)", got, want)
-	}
-
-	catalog, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.Load()
-	if err != nil {
-		t.Fatalf("ProjectStore.Load: %v", err)
-	}
-	if len(catalog.Projects) < 2 {
-		t.Errorf("sessions-by-project fixture has %d projects, want >=2 (multiple group headings)", len(catalog.Projects))
-	}
-
-	idx := project.NewIndexBy(catalog, fx.Deps(darkBuiltinTheme(t)).DirKey)
-	sessions, err := fx.Lister.ListSessions()
-	if err != nil {
-		t.Fatalf("ListSessions: %v", err)
-	}
-	unknown := 0
-	for _, s := range sessions {
-		if _, _, ok := idx.Match(s.Dir); !ok {
-			unknown++
-		}
-	}
-	if unknown == 0 {
-		t.Error("sessions-by-project fixture has no Unknown catch-all member; the capture would not exercise the catch-all heading")
-	}
-}
-
-func TestFixtureNamesIncludesByProject(t *testing.T) {
-	found := false
-	for _, n := range capture.FixtureNames() {
-		if n == "sessions-by-project" {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("FixtureNames() %v does not include sessions-by-project", capture.FixtureNames())
-	}
-}
-
-// The frame shows each way a session comes by its group, and one in none.
-func TestSessionsByGroupFixtureExercisesEveryWayIntoAGroup(t *testing.T) {
-	fx, err := capture.FixtureByName("sessions-by-group")
-	if err != nil {
-		t.Fatalf("FixtureByName(sessions-by-group): %v", err)
-	}
-	deps := fx.Deps(darkBuiltinTheme(t))
-	if got, want := tui.Build(deps).SessionListTitle(), "Sessions — by group"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in By-Group mode)", got, want)
-	}
-	catalog, err := deps.ProjectStore.Load()
-	if err != nil {
-		t.Fatalf("ProjectStore.Load: %v", err)
-	}
-	sessions, err := fx.Lister.ListSessions()
-	if err != nil {
-		t.Fatalf("ListSessions: %v", err)
-	}
-
-	idx := project.NewIndexBy(catalog, deps.DirKey)
-	var own, folder, none bool
-	for _, s := range sessions {
-		p, _, _ := idx.Match(s.Dir)
-		switch {
-		case p.Group != "":
-			own = true
-		case idx.Group(s.Dir) != "":
-			folder = true
-		default:
-			none = true
-		}
-	}
-	if !own || !folder || !none {
-		t.Errorf("a session by its project's own group %v, by a linked folder %v, in none %v; want all three", own, folder, none)
-	}
-}
-
-func TestFixtureNamesIncludesByGroup(t *testing.T) {
-	found := false
-	for _, n := range capture.FixtureNames() {
-		if n == "sessions-by-group" {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("FixtureNames() %v does not include sessions-by-group", capture.FixtureNames())
-	}
-}
-
-func TestSessionsPagedFixture(t *testing.T) {
-	fx, err := capture.FixtureByName("sessions-paged")
-	if err != nil {
-		t.Fatalf("FixtureByName(sessions-paged): %v", err)
-	}
-
-	sessions, err := fx.Lister.ListSessions()
-	if err != nil {
-		t.Fatalf("ListSessions: %v", err)
-	}
-	const wantCount = 100
-	if len(sessions) != wantCount {
-		t.Fatalf("sessions-paged has %d sessions, want %d (multi-page determinism)", len(sessions), wantCount)
-	}
-	seen := map[string]bool{}
-	for i, s := range sessions {
-		if s.Name == "" {
-			t.Errorf("session[%d] has an empty name", i)
-		}
-		if seen[s.Name] {
-			t.Errorf("session[%d] name %q is a duplicate (must be deterministic & unique)", i, s.Name)
-		}
-		seen[s.Name] = true
-	}
-
-	m := tui.Build(fx.Deps(darkBuiltinTheme(t)))
-	if m.ActivePage() != tui.PageSessions {
-		t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
-	}
-	if got, want := m.SessionListTitle(), "Sessions"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in Flat mode)", got, want)
-	}
-}
-
-func TestFixtureNamesIncludesPaged(t *testing.T) {
-	found := false
-	for _, n := range capture.FixtureNames() {
-		if n == "sessions-paged" {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("FixtureNames() %v does not include sessions-paged", capture.FixtureNames())
-	}
-}
-
 func TestSessionsInlineFlashFixture(t *testing.T) {
 	fx, err := capture.FixtureByName("sessions-inline-flash")
 	if err != nil {
@@ -372,8 +223,8 @@ func TestSessionsInlineFlashFixture(t *testing.T) {
 	if m.ActivePage() != tui.PageSessions {
 		t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 	}
-	if got, want := m.SessionListTitle(), "Sessions"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in Flat mode)", got, want)
+	if got := fx.Deps(darkBuiltinTheme(t)).InitialMode; got != prefs.ModeByState {
+		t.Errorf("the fixture opens %q, want %q", got, prefs.ModeByState)
 	}
 }
 
@@ -399,8 +250,8 @@ func TestSessionsNoGroupsSignpostFixture(t *testing.T) {
 	if m.ActivePage() != tui.PageSessions {
 		t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 	}
-	if got, want := m.SessionListTitle(), "Sessions — by group"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in By-Group mode)", got, want)
+	if got := fx.Deps(darkBuiltinTheme(t)).InitialMode; got != prefs.ModeByGroup {
+		t.Errorf("the fixture opens %q, want %q", got, prefs.ModeByGroup)
 	}
 
 	catalog, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.Load()
@@ -424,14 +275,13 @@ func TestSessionsNoGroupsSignpostFixture(t *testing.T) {
 		t.Fatalf("ListSessions: %v", err)
 	}
 	type want struct {
-		name     string
-		attached bool
+		name string
 	}
 	wants := []want{
-		{"kiln-relayx-explore", true},
-		{"orchard-pipeline-codify", false},
-		{"relayx-3RJDWA", false},
-		{"tessera-proxy-Vb3kQw", false},
+		{"kiln-relayx-explore"},
+		{"orchard-pipeline-codify"},
+		{"relayx-3RJDWA"},
+		{"tessera-proxy-Vb3kQw"},
 	}
 	if len(sessions) != len(wants) {
 		t.Fatalf("sessions-no-groups-signpost has %d sessions, want %d (reference set)", len(sessions), len(wants))
@@ -443,9 +293,6 @@ func TestSessionsNoGroupsSignpostFixture(t *testing.T) {
 		}
 		if got.NotAnswering {
 			t.Errorf("session[%d] does not answer (%s)", i, w.name)
-		}
-		if got.Attached != w.attached {
-			t.Errorf("session[%d].Attached = %t, want %t (%s)", i, got.Attached, w.attached, w.name)
 		}
 	}
 }
@@ -521,8 +368,8 @@ func TestPreviewScreenFixture(t *testing.T) {
 	if m.ActivePage() != tui.PageSessions {
 		t.Errorf("ActivePage() = %d, want PageSessions (the tape presses Space to reach the preview)", m.ActivePage())
 	}
-	if got, want := m.SessionListTitle(), "Sessions"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in Flat mode)", got, want)
+	if got := fx.Deps(darkBuiltinTheme(t)).InitialMode; got != prefs.ModeByState {
+		t.Errorf("the fixture opens %q, want %q", got, prefs.ModeByState)
 	}
 
 	sessions, err := fx.Lister.ListSessions()
@@ -570,30 +417,29 @@ func TestSessionsMultiSelectActiveFixture(t *testing.T) {
 		t.Fatalf("ListSessions: %v", err)
 	}
 	type want struct {
-		name     string
-		attached bool
+		name string
 	}
 	wants := []want{
-		{"orchard-pipeline-code-based", true},
-		{"orchard-pipeline-codify", false},
-		{"kiln-relayx-explore", false},
-		{"lumen webhooks and watchers", false},
-		{"tessera-proxy-Vb3kQw", false},
-		{"atelier-web-m4TzpD", false},
-		{"lumen-sync-engine", false},
-		{"kiln-aws-migration", false},
-		{"relay-v1-api-Hq7wNe", false},
-		{"relayx-3RJDWA", false},
-		{"loom-p84cXa", false},
-		{"quill-Ue9fLr", false},
+		{"orchard-pipeline-code-based"},
+		{"orchard-pipeline-codify"},
+		{"kiln-relayx-explore"},
+		{"lumen webhooks and watchers"},
+		{"tessera-proxy-Vb3kQw"},
+		{"atelier-web-m4TzpD"},
+		{"lumen-sync-engine"},
+		{"kiln-aws-migration"},
+		{"relay-v1-api-Hq7wNe"},
+		{"relayx-3RJDWA"},
+		{"loom-p84cXa"},
+		{"quill-Ue9fLr"},
 	}
 	if len(sessions) != len(wants) {
-		t.Fatalf("sessions-multi-select-active has %d sessions, want %d (the sessions-flat set)", len(sessions), len(wants))
+		t.Fatalf("sessions-multi-select-active has %d sessions, want %d (the sessions-few set)", len(sessions), len(wants))
 	}
 	for i, w := range wants {
 		got := sessions[i]
-		if got.Name != w.name || got.NotAnswering || got.Attached != w.attached {
-			t.Errorf("session[%d] = {%q,notAnswering=%t,%t}, want {%q,notAnswering=false,%t}", i, got.Name, got.NotAnswering, got.Attached, w.name, w.attached)
+		if got.Name != w.name || got.NotAnswering {
+			t.Errorf("session[%d] = %q, not answering %t; want %q answering", i, got.Name, got.NotAnswering, w.name)
 		}
 	}
 
@@ -615,8 +461,8 @@ func TestSessionsMultiSelectActiveFixture(t *testing.T) {
 	if m.ActivePage() != tui.PageSessions {
 		t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 	}
-	if got, want := m.SessionListTitle(), "Sessions"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in Flat mode)", got, want)
+	if got := fx.Deps(darkBuiltinTheme(t)).InitialMode; got != prefs.ModeByState {
+		t.Errorf("the fixture opens %q, want %q", got, prefs.ModeByState)
 	}
 	if !m.MultiSelectActive() {
 		t.Error("MultiSelectActive() = false, want true (the fixture must open in multi-select mode)")
@@ -644,24 +490,23 @@ func TestFixtureNamesIncludesMultiSelectActive(t *testing.T) {
 }
 
 type flatFixtureWant struct {
-	name     string
-	attached bool
+	name string
 }
 
 func flatFixtureWants() []flatFixtureWant {
 	return []flatFixtureWant{
-		{"orchard-pipeline-code-based", true},
-		{"orchard-pipeline-codify", false},
-		{"kiln-relayx-explore", false},
-		{"lumen webhooks and watchers", false},
-		{"tessera-proxy-Vb3kQw", false},
-		{"atelier-web-m4TzpD", false},
-		{"lumen-sync-engine", false},
-		{"kiln-aws-migration", false},
-		{"relay-v1-api-Hq7wNe", false},
-		{"relayx-3RJDWA", false},
-		{"loom-p84cXa", false},
-		{"quill-Ue9fLr", false},
+		{"orchard-pipeline-code-based"},
+		{"orchard-pipeline-codify"},
+		{"kiln-relayx-explore"},
+		{"lumen webhooks and watchers"},
+		{"tessera-proxy-Vb3kQw"},
+		{"atelier-web-m4TzpD"},
+		{"lumen-sync-engine"},
+		{"kiln-aws-migration"},
+		{"relay-v1-api-Hq7wNe"},
+		{"relayx-3RJDWA"},
+		{"loom-p84cXa"},
+		{"quill-Ue9fLr"},
 	}
 }
 
@@ -673,12 +518,12 @@ func assertFlatFixtureSet(t *testing.T, fx *capture.Fixture) {
 	}
 	wants := flatFixtureWants()
 	if len(sessions) != len(wants) {
-		t.Fatalf("fixture has %d sessions, want %d (the sessions-flat set)", len(sessions), len(wants))
+		t.Fatalf("fixture has %d sessions, want %d (the sessions-few set)", len(sessions), len(wants))
 	}
 	for i, w := range wants {
 		got := sessions[i]
-		if got.Name != w.name || got.NotAnswering || got.Attached != w.attached {
-			t.Errorf("session[%d] = {%q,notAnswering=%t,%t}, want {%q,notAnswering=false,%t}", i, got.Name, got.NotAnswering, got.Attached, w.name, w.attached)
+		if got.Name != w.name || got.NotAnswering {
+			t.Errorf("session[%d] = %q, not answering %t; want %q answering", i, got.Name, got.NotAnswering, w.name)
 		}
 	}
 }
@@ -760,8 +605,8 @@ func TestSessionsUnsupportedNullFixture(t *testing.T) {
 	if !m.DetectedIdentity().IsNull() {
 		t.Error("DetectedIdentity().IsNull() = false, want true (empty BundleID → NULL)")
 	}
-	if got, want := m.SessionListTitle(), "Sessions"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (Flat — standard header, no banner)", got, want)
+	if got := fx.Deps(darkBuiltinTheme(t)).InitialMode; got != prefs.ModeByState {
+		t.Errorf("the fixture opens %q, want %q", got, prefs.ModeByState)
 	}
 	if m.MultiSelectActive() {
 		t.Error("MultiSelectActive() = true, want false (the NULL case is the normal list)")
@@ -848,9 +693,9 @@ func TestFixtureNamesIncludesBurstOpening(t *testing.T) {
 }
 
 func TestFakeSeamsAreInert(t *testing.T) {
-	fx, err := capture.FixtureByName("sessions-flat")
+	fx, err := capture.FixtureByName("sessions-few")
 	if err != nil {
-		t.Fatalf("FixtureByName(sessions-flat): %v", err)
+		t.Fatalf("FixtureByName(sessions-few): %v", err)
 	}
 	d := fx.Deps(darkBuiltinTheme(t))
 
@@ -941,19 +786,6 @@ func settleCommands(model tea.Model, cmd tea.Cmd, depth int) tea.Model {
 	return settleCommands(model, next, depth+1)
 }
 
-// searchResultsRow is the one frame line carrying name, so an assertion about
-// one row is not satisfied by another row's text.
-func searchResultsRow(t *testing.T, frame, name string) string {
-	t.Helper()
-	for line := range strings.SplitSeq(frame, "\n") {
-		if strings.Contains(line, name) {
-			return line
-		}
-	}
-	t.Fatalf("the frame carries no row for %s:\n%s", name, frame)
-	return ""
-}
-
 func TestFixtureNamesIncludesSessionsSearchResults(t *testing.T) {
 	if !slices.Contains(capture.FixtureNames(), "sessions-search-results") {
 		t.Errorf("FixtureNames() %v does not include sessions-search-results", capture.FixtureNames())
@@ -986,8 +818,8 @@ func TestSessionsSearchResultsFixture(t *testing.T) {
 		if m.ActivePage() != tui.PageSessions {
 			t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 		}
-		if got, want := m.SessionListTitle(), "Sessions"; got != want {
-			t.Errorf("SessionListTitle() = %q, want %q (the fixture opens in Flat mode)", got, want)
+		if deps.InitialMode != prefs.ModeByState {
+			t.Errorf("the fixture opens %q, want %q", deps.InitialMode, prefs.ModeByState)
 		}
 	})
 
@@ -1013,56 +845,12 @@ func TestSessionsSearchResultsFixture(t *testing.T) {
 		}
 	})
 
-	t.Run("it renders a home-abbreviated directory beside the session name", func(t *testing.T) {
-		frame := searchResultsFrame(t)
-		if !strings.Contains(frame, "portal-a1b2 ~/code/portal") {
-			t.Errorf("the frame does not carry the abbreviated directory one space after its session name:\n%s", frame)
-		}
-	})
-
-	t.Run("it renders a row matched only by its recorded directory", func(t *testing.T) {
-		frame := searchResultsFrame(t)
-		if !strings.Contains(frame, "api-work ~/code/portal-gateway") {
-			t.Errorf("the frame does not carry the directory-only match and its path:\n%s", frame)
-		}
-	})
-
-	t.Run("it renders an empty directory slot for a session carrying none", func(t *testing.T) {
-		row := searchResultsRow(t, searchResultsFrame(t), "legacy-port-shim")
-		if strings.Contains(row, "/") {
-			t.Errorf("the directory-less session's row carries a path:\n%s", row)
-		}
-	})
-
-	t.Run("it leaves a directory outside the home directory unabbreviated", func(t *testing.T) {
-		frame := searchResultsFrame(t)
-		if !strings.Contains(frame, "portal-notes /opt/portal-tools") {
-			t.Errorf("the frame does not carry the unabbreviated out-of-home path:\n%s", frame)
-		}
-	})
-
-	t.Run("it left-truncates the longest path in the frame", func(t *testing.T) {
-		row := searchResultsRow(t, searchResultsFrame(t), "portal-design-exports-review")
-		if !strings.Contains(row, "…/") {
-			t.Errorf("the deepest path is not left-truncated at the harness width; its truncation rung is uncaptured:\n%s", row)
-		}
-	})
-
-	t.Run("it renders the column in By Project and By Group", func(t *testing.T) {
-		byProject, byProjectModel := searchResultsFrameModel(t, tea.KeyPressMsg{Code: 's', Text: "s"})
-		if got, want := byProjectModel.SessionListTitle(), "Sessions — by project"; got != want {
-			t.Fatalf("SessionListTitle() = %q after one s, want %q — the press did not regroup", got, want)
-		}
-		if !strings.Contains(byProject, "~/code/portal") {
-			t.Errorf("the By Project frame carries no directory column:\n%s", byProject)
-		}
-
-		byGroup, byGroupModel := searchResultsFrameModel(t, tea.KeyPressMsg{Code: 's', Text: "s"}, tea.KeyPressMsg{Code: 's', Text: "s"})
-		if got, want := byGroupModel.SessionListTitle(), "Sessions — by group"; got != want {
-			t.Fatalf("SessionListTitle() = %q after two s presses, want %q — the presses did not regroup", got, want)
-		}
-		if !strings.Contains(byGroup, "~/code/portal") {
-			t.Errorf("the By Group frame carries no directory column:\n%s", byGroup)
+	t.Run("it keeps one list in every order", func(t *testing.T) {
+		want := searchResultsFrame(t)
+		for range 2 {
+			if got := searchResultsFrame(t, tea.KeyPressMsg{Code: 's', Text: "s"}); got != want {
+				t.Errorf("another order drew the results\n%s\nwant them as they were\n%s", got, want)
+			}
 		}
 	})
 }

@@ -1,15 +1,16 @@
 
-  P O R T A L ▌                                                                                        session manager
+  P O R T A L ▌   by state  by group  most recent                                                 4 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
   ▌ No groups yet — link a folder to one: portal group link <group> <folder>
 
-  Sessions 4 — by group                                                                                    / to filter
+    ▾ no group                                                                                     ? 1  ✓ 1  … 1  · 1
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                   asking                       10m
+    ✓ tessera-proxy-Vb3kQw                        tessera                            finished                      1h
+    … kiln-relayx-explore                         kiln                               working                       3m
+    · relayx-3RJDWA                               relayx                             idle                         31m
 
-  ▌ kiln-relayx-explore                                                                                            ●
-    orchard-pipeline-codify
-    relayx-3RJDWA
-    tessera-proxy-Vb3kQw
+
 
 
 
@@ -36,5 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ attach · / filter · ␣ preview · s switch view · x projects · t theme · m multi                              ? help
-
+  ⏎ open   ␣ preview   s order   → fold   g groups   h hide   e edit project   n new   / find                   ? help

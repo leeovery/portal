@@ -140,7 +140,7 @@ var (
 )
 
 func TestRelist_KillingTheLastRowHighlightsTheOneBefore(t *testing.T) {
-	for name, mode := range map[string]prefs.SessionListMode{"flat": prefs.ModeFlat, "grouped": prefs.ModeByProject} {
+	for name, mode := range map[string]prefs.SessionListMode{"flat": prefs.ModeByState, "by group": prefs.ModeByGroup} {
 		t.Run(name, func(t *testing.T) {
 			running(t, mode, logins(5), nil, func(t *testing.T, p *runningPicker) {
 				p.moveTo(t, "login-04")
@@ -156,7 +156,7 @@ func TestRelist_KillingTheLastRowHighlightsTheOneBefore(t *testing.T) {
 
 func TestRelist_DeletingTheLastProjectHighlightsTheOneBefore(t *testing.T) {
 	projects := []project.Project{{Path: "/code/api", Name: "api"}, {Path: "/code/web", Name: "web"}}
-	running(t, prefs.ModeFlat, nil, projects, func(t *testing.T, p *runningPicker) {
+	running(t, prefs.ModeByState, nil, projects, func(t *testing.T, p *runningPicker) {
 		p.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyRune('d'), keyRune('y'))
 		p.settle()
 		if pi, _ := p.selectedProjectItem(); pi.Project.Path != "/code/api" {
@@ -167,7 +167,7 @@ func TestRelist_DeletingTheLastProjectHighlightsTheOneBefore(t *testing.T) {
 
 func TestRelist_UnderAFilterPastTheFirstPage(t *testing.T) {
 	t.Run("a preview comes back to the session it showed", func(t *testing.T) {
-		running(t, prefs.ModeFlat, logins(40), nil, func(t *testing.T, p *runningPicker) {
+		running(t, prefs.ModeByState, logins(40), nil, func(t *testing.T, p *runningPicker) {
 			p.filter("login")
 			p.moveTo(t, "login-35")
 			p.press(spaceKey)
@@ -181,7 +181,7 @@ func TestRelist_UnderAFilterPastTheFirstPage(t *testing.T) {
 	})
 
 	t.Run("a kill leaves the cursor on the row that took the killed one's place", func(t *testing.T) {
-		running(t, prefs.ModeFlat, logins(40), nil, func(t *testing.T, p *runningPicker) {
+		running(t, prefs.ModeByState, logins(40), nil, func(t *testing.T, p *runningPicker) {
 			p.filter("login")
 			p.moveTo(t, "login-35")
 			p.press(killKeys...)
@@ -196,7 +196,7 @@ func TestRelist_UnderAFilterPastTheFirstPage(t *testing.T) {
 func TestRelist_AFilterKeepsItsMatchesWhateverIsOnScreen(t *testing.T) {
 	for name, next := range map[string]tea.KeyPressMsg{"a second kill prompt": keyRune('k'), "the preview": spaceKey, "the Projects page": keyRune('x')} {
 		t.Run(name, func(t *testing.T) {
-			running(t, prefs.ModeFlat, append(logins(12), Session{Name: "other"}), nil, func(t *testing.T, p *runningPicker) {
+			running(t, prefs.ModeByState, append(logins(12), Session{Name: "other"}), nil, func(t *testing.T, p *runningPicker) {
 				p.filter("login")
 				p.press(killKeys...)
 				p.press(next)
@@ -209,7 +209,7 @@ func TestRelist_AFilterKeepsItsMatchesWhateverIsOnScreen(t *testing.T) {
 	}
 
 	t.Run("matches of a key typed before the re-list bring back no row it dropped", func(t *testing.T) {
-		running(t, prefs.ModeFlat, logins(3), nil, func(t *testing.T, p *runningPicker) {
+		running(t, prefs.ModeByState, logins(3), nil, func(t *testing.T, p *runningPicker) {
 			p.press(keyRune('/'), keyRune('l'))
 			p.sessions = p.sessions[1:]
 			p.send(p.fetchSessionsCmd()())
@@ -222,7 +222,7 @@ func TestRelist_AFilterKeepsItsMatchesWhateverIsOnScreen(t *testing.T) {
 }
 
 func TestRelist_ARenameKeepsTheCursorOnTheSession(t *testing.T) {
-	running(t, prefs.ModeFlat, []Session{{Name: "alpha"}, {Name: "bravo"}, {Name: "carol"}, {Name: "delta"}}, nil, func(t *testing.T, p *runningPicker) {
+	running(t, prefs.ModeByState, []Session{{Name: "alpha"}, {Name: "bravo"}, {Name: "carol"}, {Name: "delta"}}, nil, func(t *testing.T, p *runningPicker) {
 		p.moveTo(t, "bravo")
 		was := p.sessionList.Index()
 		p.press(keyRune('r'), tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}, keyRune('z'), keyEnter)
@@ -238,20 +238,20 @@ func TestRelist_ARenameKeepsTheCursorOnTheSession(t *testing.T) {
 func TestRelist_TheOpeningCursorIsTheFirstRow(t *testing.T) {
 	t.Run("whatever the projects' arrival puts there", func(t *testing.T) {
 		p := &runningPicker{}
-		p.Model = Build(Deps{Lister: p, ProjectStore: p, InitialMode: prefs.ModeByProject, DirKey: func(dir string) string { return dir }})
+		p.Model = Build(Deps{Lister: p, ProjectStore: p, InitialMode: prefs.ModeByGroup, DirKey: func(dir string) string { return dir }})
 		p.send(tea.WindowSizeMsg{Width: 60, Height: 30})
 		p.send(SessionsMsg{Sessions: []Session{{Name: "alpha", Dir: "/code/web"}, {Name: "bravo", Dir: "/code/api"}}})
-		p.send(ProjectsLoadedMsg{Projects: []project.Project{{Path: "/code/api", Name: "api"}, {Path: "/code/web", Name: "web"}}})
+		p.send(ProjectsLoadedMsg{Projects: []project.Project{{Path: "/code/api", Name: "api", Group: "api"}, {Path: "/code/web", Name: "web", Group: "web"}}})
 		if got := p.cursorOn(); got != "bravo" {
-			t.Errorf("the cursor opens on %q, want bravo, first under the first project", got)
+			t.Errorf("the cursor opens on %q, want bravo, first under the first group", got)
 		}
 	})
 
 	t.Run("but a kill prompt opened on its session keeps the cursor there", func(t *testing.T) {
 		p := &runningPicker{}
-		p.Model = Build(Deps{Lister: p, AskedKiller: p, ProjectStore: p, KillAsk: "alpha", InitialMode: prefs.ModeByProject, DirKey: func(dir string) string { return dir }})
+		p.Model = Build(Deps{Lister: p, AskedKiller: p, ProjectStore: p, KillAsk: "alpha", InitialMode: prefs.ModeByGroup, DirKey: func(dir string) string { return dir }})
 		p.send(SessionsMsg{Sessions: []Session{{Name: "alpha", Dir: "/code/web"}, {Name: "bravo", Dir: "/code/api"}}})
-		p.send(ProjectsLoadedMsg{Projects: []project.Project{{Path: "/code/api", Name: "api"}, {Path: "/code/web", Name: "web"}}})
+		p.send(ProjectsLoadedMsg{Projects: []project.Project{{Path: "/code/api", Name: "api", Group: "api"}, {Path: "/code/web", Name: "web", Group: "web"}}})
 		if got := p.cursorOn(); p.modal != modalKillConfirm || got != "alpha" {
 			t.Errorf("modal %v, the cursor on %q; want the prompt with the cursor on alpha", p.modal, got)
 		}
@@ -301,7 +301,7 @@ func TestNoMatches_TheKeysTypeWhereverItIsReached(t *testing.T) {
 	})
 
 	t.Run("a kill of the last match", func(t *testing.T) {
-		running(t, prefs.ModeFlat, slices.Clone(sessions), nil, func(t *testing.T, p *runningPicker) {
+		running(t, prefs.ModeByState, slices.Clone(sessions), nil, func(t *testing.T, p *runningPicker) {
 			p.filter("alpha")
 			p.press(killKeys...)
 			p.settle()
@@ -324,7 +324,7 @@ func groupedWorld(names ...string) ([]Session, []project.Project) {
 	return sessions, projects
 }
 
-var allModes = map[string]prefs.SessionListMode{"flat": prefs.ModeFlat, "by project": prefs.ModeByProject, "by group": prefs.ModeByGroup}
+var allModes = map[string]prefs.SessionListMode{"by state": prefs.ModeByState, "by group": prefs.ModeByGroup, "most recent": prefs.ModeMostRecent}
 
 func (p *runningPicker) relisted(sessions []Session) {
 	p.sessions = sessions
@@ -420,7 +420,7 @@ func TestFilter_ASearchLandsOnTheFirstMatchAndTypingKeepsToIt(t *testing.T) {
 
 func TestFilter_TypingPutsTheProjectsCursorOnTheFirstMatch(t *testing.T) {
 	_, all := groupedWorld("app", "beta", "login", "logout")
-	running(t, prefs.ModeFlat, nil, all[3:], func(t *testing.T, p *runningPicker) {
+	running(t, prefs.ModeByState, nil, all[3:], func(t *testing.T, p *runningPicker) {
 		p.press(keyRune('/'), keyRune('l'))
 		p.projects = all
 		p.owed = append(p.owed, p.loadProjects())
@@ -443,15 +443,15 @@ func TestFilter_EscOnAnAppliedFilterKeepsTheCursorOnItsRow(t *testing.T) {
 				was, _ := p.selectedSessionItem()
 				p.press(keyEsc)
 				now, _ := p.selectedSessionItem()
-				if p.sessionList.IsFiltered() || now.Session.Name != was.Session.Name || now.GroupKey != was.GroupKey {
-					t.Errorf("the cursor is on %q under %q, want it kept on %q under %q", now.Session.Name, now.GroupKey, was.Session.Name, was.GroupKey)
+				if p.sessionList.FilterState() == list.FilterApplied || now.Session.Name != was.Session.Name || now.Place != was.Place {
+					t.Errorf("the cursor is on %q, want it kept on %q", now.Session.Name, was.Session.Name)
 				}
 			})
 		})
 	}
 
 	t.Run("projects", func(t *testing.T) {
-		running(t, prefs.ModeFlat, nil, projects, func(t *testing.T, p *runningPicker) {
+		running(t, prefs.ModeByState, nil, projects, func(t *testing.T, p *runningPicker) {
 			p.filter("log")
 			p.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEsc)
 			if pi, _ := p.selectedProjectItem(); pi.Project.Name != "logout" {
@@ -467,15 +467,11 @@ func TestRelist_AKillByGroupTakesTheNextSession(t *testing.T) {
 	for killed, want := range map[string]string{"alpha": "bravo", "bravo": "carol", "delta": "carol"} {
 		t.Run(killed, func(t *testing.T) {
 			running(t, prefs.ModeByGroup, slices.Clone(sessions), projects, func(t *testing.T, p *runningPicker) {
-				for i, row := range p.sessionList.Items() {
-					if si, ok := row.(SessionItem); ok && si.GroupKey == "api" && si.Session.Name == killed {
-						p.sessionList.Select(i)
-					}
-				}
+				p.sessionList.moveTo(lineID{lineSession, killed})
 				p.press(killKeys...)
 				p.settle()
-				if si, _ := p.selectedSessionItem(); si.Session.Name != want || si.GroupKey != "api" {
-					t.Errorf("the cursor is on %q under %q, want %q under api", si.Session.Name, si.GroupKey, want)
+				if si, _ := p.selectedSessionItem(); si.Session.Name != want {
+					t.Errorf("the cursor is on %q, want %q", si.Session.Name, want)
 				}
 			})
 		})

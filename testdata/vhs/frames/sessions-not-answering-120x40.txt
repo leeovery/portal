@@ -1,18 +1,19 @@
 
-  P O R T A L ▌                                                                                        session manager
+  P O R T A L ▌   by state  by group  most recent                                                 5 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  Sessions 5                                                                                               / to filter
+    ASKING  1
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
 
-  ▌ kiln-relayx-explore                                                                                  not answering
-    loom-p84cXa
-    lumen-sync-engine
-    orchard-pipeline-codify                                                                                        ●
-    quill-Ue9fLr                                                                                         not answering
+    IDLE  1
+    · lumen-sync-engine                           lumen                                                           31m
 
+    SHELL  1
+    $ loom-p84cXa                                 loom                                                             1h
 
-
-
+    NOT ANSWERING  2
+    ! kiln-relayx-explore
+    ! quill-Ue9fLr
 
 
 
@@ -36,5 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ attach · / filter · ␣ preview · s switch view · x projects · t theme · m multi                              ? help
-
+  ⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several                          ? help

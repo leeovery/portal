@@ -46,7 +46,7 @@ func TestSearchFormLanding(t *testing.T) {
 	}
 
 	t.Run("it lands a search term on the Sessions page with the filter committed", func(t *testing.T) {
-		m := searchLanding(t, prefs.ModeFlat, "myapp", sessions, nil)
+		m := searchLanding(t, prefs.ModeByState, "myapp", sessions, nil)
 
 		if m.activePage != PageSessions {
 			t.Errorf("activePage = %v, want PageSessions", m.activePage)
@@ -69,7 +69,7 @@ func TestSearchFormLanding(t *testing.T) {
 	})
 
 	t.Run("it puts the cursor on the first surviving session row", func(t *testing.T) {
-		m := searchLanding(t, prefs.ModeFlat, "myapp", sessions, nil)
+		m := searchLanding(t, prefs.ModeByState, "myapp", sessions, nil)
 
 		si, ok := m.sessionList.SelectedItem().(SessionItem)
 		if !ok {
@@ -84,7 +84,7 @@ func TestSearchFormLanding(t *testing.T) {
 		label string
 		mode  prefs.SessionListMode
 	}{
-		{"By Project", prefs.ModeByProject},
+		{"By Project", prefs.ModeByGroup},
 		{"By Group", prefs.ModeByGroup},
 	} {
 		t.Run("it puts the cursor on a session row rather than a group header in "+mode.label, func(t *testing.T) {
@@ -113,7 +113,7 @@ func TestSearchFormLanding(t *testing.T) {
 						sessionNames(m.sessionList.VisibleItems()), "other")
 				}
 			}
-			if _, isHeader := m.sessionList.SelectedItem().(HeaderItem); isHeader {
+			if _, isHeader := m.sessionList.SelectedItem().(GroupItem); isHeader {
 				t.Fatalf("selection rests on a group header, want a session row")
 			}
 			si, ok := m.sessionList.SelectedItem().(SessionItem)
@@ -127,7 +127,7 @@ func TestSearchFormLanding(t *testing.T) {
 	}
 
 	t.Run("it pins the Sessions page when no sessions are live", func(t *testing.T) {
-		m := searchLanding(t, prefs.ModeFlat, "myapp", nil, nil)
+		m := searchLanding(t, prefs.ModeByState, "myapp", nil, nil)
 
 		if m.activePage != PageSessions {
 			t.Errorf("activePage = %v, want PageSessions", m.activePage)
@@ -141,7 +141,7 @@ func TestSearchFormLanding(t *testing.T) {
 	})
 
 	t.Run("it pins the Sessions page when nothing survives the term", func(t *testing.T) {
-		m := searchLanding(t, prefs.ModeFlat, "zzqx", sessions, nil)
+		m := searchLanding(t, prefs.ModeByState, "zzqx", sessions, nil)
 
 		if m.activePage != PageSessions {
 			t.Errorf("activePage = %v, want PageSessions", m.activePage)
@@ -159,7 +159,7 @@ func TestSearchFormLanding(t *testing.T) {
 		m := Build(Deps{
 			Lister:        fakeLister{},
 			ProjectStore:  stubProjectStore{},
-			InitialMode:   prefs.ModeFlat,
+			InitialMode:   prefs.ModeByState,
 			InitialFilter: "myapp",
 		})
 		m = ingestLanding(t, m, sessions, nil)
@@ -189,7 +189,7 @@ func TestSearchFormLanding(t *testing.T) {
 		m := Build(Deps{
 			Lister:        fakeLister{},
 			ProjectStore:  stubProjectStore{},
-			InitialMode:   prefs.ModeFlat,
+			InitialMode:   prefs.ModeByState,
 			InitialFilter: "myapp",
 			Command:       []string{"claude"},
 		})
@@ -220,7 +220,7 @@ func TestSearchFormPrecedenceOverInitialFilter(t *testing.T) {
 		m := Build(Deps{
 			Lister:        fakeLister{},
 			ProjectStore:  stubProjectStore{},
-			InitialMode:   prefs.ModeFlat,
+			InitialMode:   prefs.ModeByState,
 			Search:        &SearchForm{Term: "myapp"},
 			InitialFilter: "other",
 		})

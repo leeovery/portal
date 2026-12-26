@@ -174,7 +174,7 @@ func TestLoadThemeKeys_NoValidationOrNormalisation(t *testing.T) {
 }
 
 func TestSave_PreservesThemeKeys(t *testing.T) {
-	const seeded = `{"session_list_mode":"flat","appearance":"dark","theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`
+	const seeded = `{"session_list_mode":"by-state","appearance":"dark","theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`
 	path := writePrefsFile(t, seeded)
 	store := prefs.NewStore(path)
 
@@ -201,7 +201,7 @@ func TestSave_PreservesThemeKeys(t *testing.T) {
 
 func TestSave_PreservesRawAppearance(t *testing.T) {
 	t.Run("an appearance pin survives ten successive saves byte-identically", func(t *testing.T) {
-		path := writePrefsFile(t, `{"session_list_mode":"flat","appearance":"dark"}`)
+		path := writePrefsFile(t, `{"session_list_mode":"by-state","appearance":"dark"}`)
 		store := prefs.NewStore(path)
 
 		var first []byte
@@ -229,7 +229,7 @@ func TestSave_PreservesRawAppearance(t *testing.T) {
 		path := writePrefsFile(t, `{"appearance":"sepia"}`)
 		store := prefs.NewStore(path)
 
-		if err := store.Save(prefs.ModeByProject); err != nil {
+		if err := store.Save(prefs.ModeMostRecent); err != nil {
 			t.Fatalf("unexpected Save error: %v", err)
 		}
 

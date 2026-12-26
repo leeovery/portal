@@ -36,14 +36,27 @@ type Deps struct {
 	// PreviewRefresh is how long an open preview shows a body before it reads
 	// its session again, so it shows the session live; zero reads it once.
 	PreviewRefresh time.Duration
-	// DirRunner finds the project of a session's cwd, which grouping falls
-	// back to for a session with no recorded directory.
+	// DirRunner finds the project of a session's cwd, for a session with no
+	// recorded directory.
 	DirRunner resolver.CommandRunner
 	// DirKey reduces a directory to the key sessions are matched to projects
 	// by. Nil takes project.CanonicalDirKey, which resolves symlinks on disk; a
 	// capture pins one that reads nothing.
-	DirKey         func(string) string
-	ModePersister  ModePersister
+	DirKey        func(string) string
+	ModePersister ModePersister
+	// Folds is what the list opens folded, and FoldPersister keeps what is
+	// folded since. Nil keeps it for this picker alone.
+	Folds         prefs.Folds
+	FoldPersister FoldPersister
+	// GroupHider hides groups; without one, none can be.
+	GroupHider GroupHider
+	// Watcher keeps the open list as its sessions are, looking every
+	// WatchEvery. Nil, or a zero WatchEvery, leaves it as its last listing.
+	Watcher    SessionWatcher
+	WatchEvery time.Duration
+	// AgesAsOf tells the time the rows' ages are given as of, nil for the
+	// picker's clock; a capture pins it, so no frame tells the time.
+	AgesAsOf       func() time.Time
 	ThemePersister ThemePersister
 	ThemeSource    ThemeSource
 	Detector       TerminalDetector
@@ -161,6 +174,19 @@ func Build(deps Deps) Model {
 		WithCreateFatal(deps.CreateFatal),
 		WithCWD(deps.CWD),
 	}
+	if deps.AgesAsOf != nil {
+		opts = append(opts, WithAgesAsOf(deps.AgesAsOf))
+	}
+	if deps.GroupHider != nil {
+		opts = append(opts, WithGroupHider(deps.GroupHider))
+	}
+	if deps.Watcher != nil {
+		opts = append(opts, WithSessionWatcher(deps.Watcher, deps.WatchEvery))
+	}
+	if deps.FoldPersister != nil {
+		opts = append(opts, WithFoldPersister(deps.FoldPersister))
+	}
+	opts = append(opts, WithFolds(deps.Folds))
 	if deps.Home != "" {
 		opts = append(opts, WithHome(deps.Home))
 	}
@@ -225,8 +251,6 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithInitialThemeCursor(deps.Capture.ThemeCursor))
 	opts = append(opts, WithInitialThemeCommitFailed(deps.Capture.ThemeCommitFailed))
 
-	// WithInitialGoneFlagged applies after WithInitialMultiSelect so its
-	// delegate refresh observes the seeded marked set.
 	opts = append(opts, WithInitialDetection(deps.Capture.Detection))
 	opts = append(opts, WithInitialGoneFlagged(deps.Capture.GoneFlagged))
 	opts = append(opts, WithInitialBurstOpening(deps.Capture.BurstOpening[0], deps.Capture.BurstOpening[1]))

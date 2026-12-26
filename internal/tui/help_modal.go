@@ -17,22 +17,22 @@ const (
 	helpKeyColumnWidth = 10
 )
 
-const attachedLegendLabel = "Session attached"
-
 // Deliberately not a keymapEntry: an indicator binds no key.
 type helpLegendEntry struct {
 	indicator string
 	label     string
 }
 
-// Rendered through the session row's own indicator renderer, in the row's
-// packing order, so the legend moves with any change to a glyph, token or the
-// NO_COLOR letter.
-func sessionsIndicatorLegend(th theme.Theme, colourless bool) []helpLegendEntry {
-	d := SessionDelegate{Theme: th, Colourless: colourless}
-	return []helpLegendEntry{
-		{indicator: d.indicatorCluster(rowIndicators{attached: true}, false), label: attachedLegendLabel},
+// sessionsMarkLegend is what each mark on the list says of its session, drawn
+// as the rows draw it.
+func sessionsMarkLegend(th theme.Theme, colourless bool) []helpLegendEntry {
+	legend := make([]helpLegendEntry, stateCount)
+	for state := range stateCount {
+		look := state.look()
+		mark := rowTokenStyle(lipgloss.NewStyle().Bold(look.ink.bold), look.ink.token(th), th, false, colourless)
+		legend[state] = helpLegendEntry{indicator: mark.Render(look.glyph), label: look.meaning}
 	}
+	return legend
 }
 
 func renderHelpModalContent(entries []keymapEntry, th theme.Theme, colourless bool, legend []helpLegendEntry) string {
@@ -199,7 +199,7 @@ func (m Model) helpModalEntries() ([]keymapEntry, []helpLegendEntry) {
 	if m.activePage == PageProjects {
 		return m.projectsHelpKeymap(), nil
 	}
-	return m.sessionsHelpKeymap(), sessionsIndicatorLegend(m.themeState.active, m.colourless)
+	return m.sessionsHelpKeymap(), sessionsMarkLegend(m.themeState.active, m.colourless)
 }
 
 func (m Model) viewHelpModal() string {

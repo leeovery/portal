@@ -31,6 +31,8 @@ type takenReadMsg struct {
 	session Session
 	found   bool
 	err     error
+	// read is when the read began, among every read the picker has made.
+	read uint64
 }
 
 // WithTakenWatch has the taken screen read its session every on while it is
@@ -83,8 +85,9 @@ func (m Model) readTaken(msg takenWatchTickMsg) tea.Cmd {
 	}
 	reader, name, gen := m.sessionReader, m.takenSession.Name, msg.gen
 	return func() tea.Msg {
+		read := m.readings.begin()
 		s, found, err := reader.ReadSession(name)
-		return takenReadMsg{gen: gen, session: s, found: found, err: err}
+		return takenReadMsg{gen: gen, session: s, found: found, err: err, read: read}
 	}
 }
 
@@ -100,7 +103,7 @@ func (m *Model) applyTakenRead(msg takenReadMsg) tea.Cmd {
 		return nil
 	}
 	switch {
-	case msg.err != nil:
+	case msg.err != nil, msg.read != 0 && msg.read < m.sessionsRead:
 	case !msg.found:
 		return m.endTaken()
 	default:

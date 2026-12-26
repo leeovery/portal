@@ -17,6 +17,7 @@ type posture struct {
 	modal       modalState
 	themePanel  bool
 	mode        prefs.SessionListMode
+	rows        int
 	multiSelect bool
 	warnings    int
 	flash       string
@@ -36,6 +37,7 @@ func (m Model) posture() posture {
 		modal:       m.modal,
 		themePanel:  m.themePanel.open,
 		mode:        m.sessionListMode,
+		rows:        len(m.sessionList.VisibleItems()),
 		multiSelect: m.multiSelectMode,
 		warnings:    len(m.bufferedWarnings),
 		flash:       m.flashText,
@@ -44,7 +46,14 @@ func (m Model) posture() posture {
 	}
 }
 
-func postureOf(l list.Model) listPosture {
+// filterable is what either page's list says of itself.
+type filterable interface {
+	Index() int
+	FilterState() list.FilterState
+	FilterValue() string
+}
+
+func postureOf(l filterable) listPosture {
 	return listPosture{row: l.Index(), state: l.FilterState(), filter: l.FilterValue()}
 }
 

@@ -49,6 +49,15 @@ func openedASettleAgo(m *Model) {
 	m.wheel.last = m.wheel.clock().Add(-wheelSettle)
 }
 
+func groupedPointerModel(t *testing.T, sessions []Session, projects []project.Project) Model {
+	t.Helper()
+	m := pointerSessionsModel(t, pointerTermH, sessions)
+	m.sessionListMode = prefs.ModeByGroup
+	m.setProjects(projects)
+	m.rebuildSessionList()
+	return m
+}
+
 func pointerProjectsModel(t *testing.T, projects []project.Project, creator SessionCreator) Model {
 	t.Helper()
 	m := pointerSessionsModel(t, pointerTermH, pointerSessions("alpha"))
@@ -148,17 +157,17 @@ func TestTapOpensTheSessionUnderIt(t *testing.T) {
 		}
 	})
 
-	t.Run("a row on a later page opens the session drawn there", func(t *testing.T) {
+	t.Run("a row of a list that has scrolled opens the session drawn there", func(t *testing.T) {
 		many := make([]string, 0, 40)
 		for i := range 40 {
 			many = append(many, fmt.Sprintf("sess-%02d", i))
 		}
 		m := pointerSessionsModel(t, pointerTermH, pointerSessions(many...))
 		m.sessionList.Select(len(many) - 1)
-		if m.sessionList.Paginator.Page == 0 {
-			t.Fatal("fixture: the list fits one page, so there is no later page to tap")
+		if m.sessionList.offset == 0 {
+			t.Fatal("fixture: the list hasn't scrolled")
 		}
-		target := many[m.sessionList.Paginator.Page*m.sessionList.Paginator.PerPage]
+		const target = "sess-30"
 		m, cmd := tapAt(t, m, screenRowOf(t, m, target))
 		requireOpened(t, m, cmd, target)
 	})
@@ -183,14 +192,11 @@ func TestTapOpensTheSessionUnderIt(t *testing.T) {
 
 	t.Run("in a grouped list a heading opens nothing and a session row opens", func(t *testing.T) {
 		dirA, dirB := t.TempDir(), t.TempDir()
-		projects := []project.Project{{Path: dirA, Name: "Orion"}, {Path: dirB, Name: "Vega"}}
+		projects := []project.Project{{Path: dirA, Name: "orion", Group: "Orion"}, {Path: dirB, Name: "vega", Group: "Vega"}}
 		sessions := []Session{{Name: "orion-1", Dir: dirA}, {Name: "vega-1", Dir: dirB}}
-		m := pointerSessionsModel(t, pointerTermH, sessions)
-		m.sessionListMode = prefs.ModeByProject
-		m.sessionList.SetItems(buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil))
-		m.ensureSessionRowSelected()
+		m := groupedPointerModel(t, sessions, projects)
 
-		headed, cmd := tapAt(t, m, screenRowOf(t, m, "Vega"))
+		headed, cmd := tapAt(t, m, screenRowOf(t, m, "Vega "))
 		requireNothingOpened(t, headed, cmd)
 
 		m, cmd = tapAt(t, m, screenRowOf(t, m, "vega-1"))
@@ -327,21 +333,17 @@ func TestSwipeMovesTheHighlightWithTheFinger(t *testing.T) {
 		}
 	})
 
-	t.Run("in a grouped list a step down skips the heading, and off the bottom wraps past the first", func(t *testing.T) {
+	t.Run("by group a step down stops on each group's line and session, and off the bottom wraps", func(t *testing.T) {
 		dirA, dirB := t.TempDir(), t.TempDir()
-		projects := []project.Project{{Path: dirA, Name: "Orion"}, {Path: dirB, Name: "Vega"}}
+		projects := []project.Project{{Path: dirA, Name: "orion", Group: "Orion"}, {Path: dirB, Name: "vega", Group: "Vega"}}
 		sessions := []Session{{Name: "orion-1", Dir: dirA}, {Name: "vega-1", Dir: dirB}}
-		m := pointerSessionsModel(t, pointerTermH, sessions)
-		m.sessionList.SetItems(buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil))
-		m.ensureSessionRowSelected()
+		m := groupedPointerModel(t, sessions, projects)
 
-		m, _ = pointerUpdate(t, m, fingerDown)
-		if si, ok := m.selectedSessionItem(); !ok || si.Session.Name != "vega-1" {
-			t.Fatalf("a swipe step down did not skip the heading onto vega-1 (selected %+v)", m.sessionList.SelectedItem())
-		}
-		m, _ = pointerUpdate(t, m, fingerDown)
-		if si, ok := m.selectedSessionItem(); !ok || si.Session.Name != "orion-1" {
-			t.Fatalf("a swipe step down off the bottom did not wrap to orion-1 (selected %+v)", m.sessionList.SelectedItem())
+		for _, want := range []lineID{{lineGroup, "vega"}, {lineSession, "vega-1"}, {lineGroup, "orion"}, {lineSession, "orion-1"}} {
+			m, _ = pointerUpdate(t, m, fingerDown)
+			if got := idOf(m.sessionList.SelectedItem()); got != want {
+				t.Fatalf("a swipe step down is on %+v, want %+v", got, want)
+			}
 		}
 	})
 

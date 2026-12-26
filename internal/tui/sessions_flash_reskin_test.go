@@ -169,12 +169,12 @@ func TestBuild_InitialFlash_RendersWarningBand(t *testing.T) {
 
 	lines := strings.Split(m.View().Content, "\n")
 	bandIdx := lineIndexContaining(lines, msg)
-	sectionIdx := lineIndexContaining(lines, "Sessions")
+	sectionIdx := lineIndexContaining(lines, sessions[0].Name)
 	if bandIdx < 0 || sectionIdx < 0 {
 		t.Fatalf("missing landmark: band=%d section=%d\n%s", bandIdx, sectionIdx, strings.Join(lines, "\n"))
 	}
 	if bandIdx >= sectionIdx {
-		t.Errorf("flash band index %d must be < section-header index %d (band above section header)", bandIdx, sectionIdx)
+		t.Errorf("flash band index %d must be < first row's %d", bandIdx, sectionIdx)
 	}
 	band := lines[bandIdx]
 	if !strings.Contains(ansi.Strip(band), flashWarningGlyph) {

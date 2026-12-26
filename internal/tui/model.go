@@ -76,15 +76,43 @@ type AliasEditor interface {
 }
 
 type Model struct {
-	sessionList list.Model
+	sessionList sessionList
 	sessions    []Session
-	catalog     project.Catalog
+	// asOf is when the ages the list shows are told as of. A view tells the
+	// time by it alone, so drawing again changes nothing.
+	asOf time.Time
+	// agesAsOf tells that time, nil for the picker's clock: now, itself nil for
+	// the wall's.
+	agesAsOf func() time.Time
+	now      func() time.Time
+	catalog  project.Catalog
 	// projectIndex is a derived cache: it must be rebuilt whenever catalog
 	// changes, so always replace both via setCatalog.
 	projectIndex    project.Index
 	dirKey          func(string) string
 	sessionListMode prefs.SessionListMode
 	modePersister   ModePersister
+	folds           folds
+	foldPersister   FoldPersister
+	groupHider      GroupHider
+	// sessionBandRows is the height of the notice band the list was last sized
+	// under.
+	sessionBandRows int
+	// underfoot is what the list has just moved under the user (underfoot.go).
+	underfoot underfoot
+	// readings numbers every read of the sessions and the projects, sessionsRead
+	// and projectsRead being the last of each to land; the stamps are what the
+	// files each reads stood at then.
+	readings                     *readings
+	sessionsRead, projectsRead   uint64
+	sessionsStamp, projectsStamp string
+	// watcher keeps the open list as its sessions are, looking every watchEvery
+	// (session_watch.go). watchGen numbers its watches, and stopWatch ends the
+	// one under way.
+	watcher    SessionWatcher
+	watchEvery time.Duration
+	watchGen   uint64
+	stopWatch  context.CancelFunc
 	// colourless is the NO_COLOR carve-out; canvas-dependent surfaces read it
 	// rather than re-deriving NO_COLOR. No canvas is painted and detection skips.
 	colourless      bool
@@ -120,9 +148,6 @@ type Model struct {
 	searchDecideInFlight bool
 	searchAttached       bool
 	searchErr            error
-	// searchItems holds the session fields the containment filter ranks its
-	// targets by; nil for every picker a search term did not open.
-	searchItems *searchItemSource
 	// listed is set once a session listing has answered; until then a failed
 	// one ends the picker with listErr, since there are no rows to keep.
 	listed  bool
@@ -237,23 +262,20 @@ type Model struct {
 	// its session again; zero reads it once, as it opens.
 	previewRefresh time.Duration
 
-	// dirRunner finds the project grouping falls back to. The derived
-	// directory is never written anywhere — a session's cwd can drift from the
-	// origin dir, and freezing that drift would permanently mis-group the
-	// session. Nil skips the pass.
+	// dirRunner finds the project of a session's cwd, for one with no directory
+	// recorded, and foundDirs is what it found, by cwd. That is a guess, never
+	// written anywhere and never put in Session.Dir: a cwd drifts from where the
+	// session was made, and a search must not come to find a session by a path
+	// it wasn't found by a moment earlier. Nil finds none.
 	dirRunner resolver.CommandRunner
-
-	// derivedDirs is the grouping-only companion to the recorded Session.Dir,
-	// keyed on session name: a guess derived from the session's cwd, canonicalised,
-	// and read by the grouped arms alone. It must never land in Session.Dir —
-	// a regroup would then make a session findable by a path it was not findable
-	// by a moment earlier. Cleared on every session-list refresh.
-	derivedDirs map[string]string
+	foundDirs map[string]string
 
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
 	// stale tick from a replaced flash cannot early-clear the current message.
 	flashText string
-	flashGen  uint64
+	// flashLabel is the part of it that stands out, empty for none.
+	flashLabel string
+	flashGen   uint64
 	// flashRole is how the flash is drawn: a warning, or what was done.
 	flashRole noticeBandRole
 	// flashOrigin is the precedence tier: reset by setFlash and stamped only by
@@ -262,18 +284,14 @@ type Model struct {
 	// openingFlashTicks arms the opening flash's clear in Init, where its tick
 	// can first be scheduled.
 	openingFlashTicks bool
-	// noGroupsSignpost is the "No groups yet" flag: By Group active with no
-	// group anywhere. Derived — recomputed on every rebuild, never set directly.
-	noGroupsSignpost bool
-
 	// selectedSessions is keyed on Session.Name. Lazily initialised;
 	// exitMultiSelect nils it back out.
 	multiSelectMode  bool
 	selectedSessions map[string]struct{}
 
-	// abortBannerText is a section-header claimant, not a ▌-barred band;
-	// goneFlagged is the transient gone-row set the delegate badges. Both clear on
-	// dismiss or refresh; survivors stay marked.
+	// abortBannerText is why a pre-flight opened nothing, and goneFlagged the
+	// sessions it found gone, whose rows say so. Both clear on the next key;
+	// survivors stay marked.
 	abortBannerText string
 	goneFlagged     map[string]struct{}
 
@@ -375,18 +393,18 @@ func New(lister SessionLister, opts ...Option) Model {
 		themeState: themeState{active: defaultDarkTheme()},
 		// Resolved once, here, and overwritten by WithHome: nothing downstream
 		// reads the environment's home.
-		home:   resolver.ProcessHome(),
-		dirKey: project.CanonicalDirKey,
+		home:     resolver.ProcessHome(),
+		dirKey:   project.CanonicalDirKey,
+		readings: &readings{},
 	}
 	for _, opt := range opts {
 		opt(&m)
 	}
-	// Sessions grouped before projects load match through the index too, so it
-	// is built once the options have given it its key.
+	// Sessions listed before the projects load are placed through the index too,
+	// so it is built once the options have given it its key.
+	m.dirKey = keptDirKey(m.dirKey)
 	m.setCatalog(project.Catalog{})
-	// Recompute now that mode / current session are known (newSessionList set the Flat
-	// default), so the first frame paints the correct mode heading.
-	m.setSessionListTitle()
+	m.rebuildSessionList()
 	// The NO_COLOR carve-out wins over every nomination shape: no canvas to
 	// select, so the gate is colourless and detection is skipped.
 	if m.colourless {
@@ -397,30 +415,32 @@ func New(lister SessionLister, opts ...Option) Model {
 		m.themeState.gate = newNominationGate(m.themeState.nomination)
 	}
 	m.syncResolvedMode()
-	m.installSearchFilter()
+	if m.searchForm && m.searchTerm != "" {
+		m.sessionList.filter = containing(m.searchTerm)
+	}
 	if m.searchForm && m.searchTerm == "" {
 		// A term-less form opens on the filter's box, whose every key is typed.
-		filterList(&m.sessionList, "", list.Filtering)
+		m.sessionList.filterTo("", list.Filtering)
 	}
 	m.wheel.startLost()
 	return m
 }
 
 func NewModelWithSessions(sessions []Session) Model {
-	items := ToListItems(sessions)
-	l := newSessionList(items)
-	pl := newProjectList()
 	m := Model{
 		sessions:    sessions,
 		listed:      true,
-		sessionList: l,
-		projectList: pl,
+		sessionList: newSessionList(nil),
+		projectList: newProjectList(),
+		readings:    &readings{},
 		activePage:  PageSessions,
 		// Seeded as New does: a zero Theme renders silently colourless. The
 		// zero-value gate is already resolved, so this model paints immediately.
 		themeState: themeState{active: defaultDarkTheme()},
 	}
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.asOf = m.agesTime()
+	m.rebuildSessionList()
+	m.applySessionListSize()
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	m.wheel.startLost()
 	return m
@@ -461,7 +481,52 @@ func (m Model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
+// Update takes in msg, then settles the list under what it brought: a notice
+// band come or gone, and what the message has moved under a user who asked for
+// none of it.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	was := m.sessionsDrawn()
+	next, cmd := m.update(msg)
+	next.fitSessionBand()
+	switch {
+	case !usersOwn(msg):
+		next.noteMoves(was)
+	case !next.sessionsDrawn().same(was):
+		next.underfoot = underfoot{}
+	}
+	return next, cmd
+}
+
+func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
+	next, cmd := m.route(msg)
+	return next.(Model), cmd
+}
+
+// usersOwn reports whether msg is the user's doing.
+func usersOwn(msg tea.Msg) bool {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg, tea.WindowSizeMsg:
+		return true
+	}
+	return false
+}
+
+func (m Model) clock() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
+}
+
+// agesTime is the time ages are given as of when the list next changes.
+func (m Model) agesTime() time.Time {
+	if m.agesAsOf != nil {
+		return m.agesAsOf()
+	}
+	return m.clock()
+}
+
+func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	m.noteRowSeen()
 	msg = keypadEnterAsReturn(msg)
 	if wsm, ok := msg.(tea.WindowSizeMsg); ok {
@@ -469,7 +534,7 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		m.termHeight = wsm.Height
 		// Lists size to the inset content region, not the full terminal, so
 		// the composed view fits inside the global gutter.
-		m.applySessionListSize(m.contentWidth(), m.contentHeight())
+		m.applySessionListSize()
 		m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 		// Sequenced after the two page lists: a forced panel close raises a notice
 		// band, which re-syncs the layouts they just set. Its command must neither
@@ -502,10 +567,15 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, nil
 	case list.FilterMatchesMsg:
 		// updateList has run this pass already. Coming late, its matches could be
-		// of rows a re-list has since replaced, or of the other list's.
+		// of rows a re-list has since replaced.
 		return m, nil
 	case SessionsMsg:
 		return m.applySessionsMsg(msg)
+	case watchedMsg:
+		return m.landWatched(msg)
+	case placesFoundMsg:
+		m.takeInPlaces(msg)
+		return m, nil
 	case openReadMsg:
 		return m.landOpenRead(msg)
 	case takenWatchTickMsg:

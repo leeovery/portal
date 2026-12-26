@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"time"
 
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/resolver"
 )
 
@@ -27,15 +28,30 @@ type Session struct {
 	// Created and PID, when it was made and the process it runs, tell the session
 	// from another made since under its name: zero when unknown, as they are of
 	// one asleep.
-	Created  time.Time
-	PID      int
+	Created time.Time
+	PID     int
+	// Attached is whether a terminal is on the session, which portal list tells
+	// and the picker doesn't.
 	Attached bool
+	// Doing is what the session's agent is doing, a shell with none, and since
+	// when the session has been in the state its row shows. A snooze puts it in
+	// another, and a restart doesn't.
+	Doing agents.Doing
 	// Asleep marks a saved session that isn't running, which is brought back
 	// as it is opened.
 	Asleep bool
 	// NotAnswering marks a session that is listed but did not answer, so
 	// nothing beyond its name is known.
 	NotAnswering bool
+}
+
+// same reports whether o shows as s does, and is the same session.
+func (s Session) same(o Session) bool {
+	if !s.Created.Equal(o.Created) || !s.Doing.Since.Equal(o.Doing.Since) {
+		return false
+	}
+	o.Created, o.Doing.Since = s.Created, s.Doing.Since
+	return s == o
 }
 
 // DisplayName is the text the session's row shows.

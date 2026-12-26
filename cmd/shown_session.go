@@ -51,24 +51,25 @@ func (s shownIndex) show(live backend.Session) tui.Session {
 	}
 }
 
-// showAttached is show of each of live, marked with whether a terminal is
-// attached to it. Where the terminals can't be told, none is.
-func (s shownIndex) showAttached(b backend.Backend, live ...backend.Session) []tui.Session {
+// all is running and asleep, each session marked with whether a terminal is
+// attached to it: none is, where the terminals can't be told.
+func (s shownIndex) all(ctx context.Context, b backend.Backend, live []backend.Session) []tui.Session {
+	sessions := s.runningAndAsleep(ctx, b, live)
 	attached, _ := b.Attached()
-	out := make([]tui.Session, 0, len(live))
-	for _, l := range live {
-		shown := s.show(l)
-		shown.Attached = l.Answered && attached[l.Name] > 0
-		out = append(out, shown)
+	for i, shown := range sessions {
+		sessions[i].Attached = !shown.NotAnswering && attached[shown.Name] > 0
 	}
-	return out
+	return sessions
 }
 
-// all is the sessions as shown, the live ones first, then those asleep beside
-// them.
-func (s shownIndex) all(ctx context.Context, b backend.Backend, live []backend.Session) []tui.Session {
+// runningAndAsleep is the sessions as shown, the live ones first, then those
+// asleep beside them.
+func (s shownIndex) runningAndAsleep(ctx context.Context, b backend.Backend, live []backend.Session) []tui.Session {
 	asleep := restore.Kept(ctx, s.idx.Entries(), live, restore.Keeping{Rule: s.rule, Names: b})
-	out := s.showAttached(b, live...)
+	out := make([]tui.Session, 0, len(live)+len(asleep))
+	for _, l := range live {
+		out = append(out, s.show(l))
+	}
 	for _, e := range asleep {
 		out = append(out, asleepSession(e))
 	}
@@ -90,31 +91,5 @@ func listShownSessions(ctx context.Context, b backend.Backend) ([]tui.Session, e
 		return nil, err
 	}
 	shown, _ := readShownIndex()
-	return shown.all(ctx, b, live), nil
-}
-
-// pickerLister serves the picker its rows.
-type pickerLister struct {
-	ctx context.Context
-	b   backend.Backend
-}
-
-func (l pickerLister) ListSessions() ([]tui.Session, error) {
-	return listShownSessions(l.ctx, l.b)
-}
-
-// ReadSession reads the one session name as its row shows it, asking no
-// other. A session an attach of it would find gone, held under no spelling or
-// only another, is not found; any other failure, such as a session not
-// answering, tells neither.
-func (l pickerLister) ReadSession(name string) (tui.Session, bool, error) {
-	live, err := l.b.Session(l.ctx, name)
-	if _, gone := sessionGoneError(name, err); gone {
-		return tui.Session{}, false, nil
-	}
-	if err != nil {
-		return tui.Session{}, false, err
-	}
-	shown, _ := readShownIndex()
-	return shown.showAttached(l.b, live)[0], true, nil
+	return shown.runningAndAsleep(ctx, b, live), nil
 }

@@ -556,15 +556,17 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	}
 
 	// A prefs path-resolution failure must not block opening the picker: degrade to
-	// a nil persister, zero keys (the shipped pair) and the Flat default.
+	// a nil persister, zero keys (the shipped pair) and the default order.
 	loadedPrefs, err := loadPrefsStore()
 	if err != nil {
 		loadedPrefs = prefsLoad{}
 	}
 	prefsStore := loadedPrefs.Store
-	initialMode := prefs.ModeFlat
+	var initialMode prefs.SessionListMode
+	var folds prefs.Folds
 	if prefsStore != nil {
 		initialMode, _ = prefsStore.Load()
+		folds, _ = prefsStore.LoadFolds()
 	}
 	themeLoader := buildThemeLoader()
 	resolution, themeKeys, err := themeResolution(loadedPrefs.Keys, themeLoader)
@@ -586,6 +588,10 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		Labeller:      pickerLabeller{ctx: cmd.Context(), b: b},
 		ProjectStore:  store,
 		ProjectEditor: store,
+		GroupHider:    store,
+		Watcher:       newPickerWatcher(zmx.DirFor(os.Environ())),
+		WatchEvery:    tui.WatchSessionsEvery,
+		Folds:         folds,
 		AliasEditor:   aliasStore,
 		Creator:       newIndexingCreator(cmd.Context(), store, b, "tui"),
 		History:       b,
@@ -614,6 +620,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	// every write. Wire only when the store actually loaded.
 	if prefsStore != nil {
 		deps.ModePersister = prefsStore
+		deps.FoldPersister = prefsStore
 		deps.ThemePersister = newThemePersister(prefsStore)
 	}
 
@@ -626,6 +633,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	m := buildTUIModel(deps, landing, launch.command)
 	finalModel, err := runProgramFunc(m)
 	model, ok := finalModel.(tui.Model)
+	model.StopWatching()
 	// Before the pick is connected, whose attach may exec over this process, and
 	// before Portal exits: either would cut a snooze under way short.
 	untold.add(snoozer.finish(model.Snoozing(), cmd.ErrOrStderr()))

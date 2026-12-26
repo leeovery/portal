@@ -744,7 +744,7 @@ func TestCommitSlotLoad_ConversionDoesNotMoveStartupCanvasHex(t *testing.T) {
 		if !slices.Contains(callers, "New") {
 			t.Fatalf("syncResolvedMode is called from %v; the scan found no known caller, so its absence proves nothing", callers)
 		}
-		if want := []string{"New", "Update", "armAppearanceDetection"}; !slices.Equal(callers, want) {
+		if want := []string{"New", "armAppearanceDetection", "route"}; !slices.Equal(callers, want) {
 			t.Errorf("syncResolvedMode is called from %v, want exactly %v — the startup-canvas anchor is captured there, so the conversion records its answer directly", callers, want)
 		}
 	})

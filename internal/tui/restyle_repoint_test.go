@@ -56,9 +56,6 @@ func populateRestyleProbe(t *testing.T, m Model) Model {
 	m.projectList.SetItems(ProjectsToListItems(projects))
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 
-	if m.sessionList.Paginator.TotalPages < 2 {
-		t.Fatalf("probe setup: want a multi-page session list, got TotalPages=%d", m.sessionList.Paginator.TotalPages)
-	}
 	if m.projectList.Paginator.TotalPages < 2 {
 		t.Fatalf("probe setup: want a multi-page project list, got TotalPages=%d", m.projectList.Paginator.TotalPages)
 	}
@@ -78,19 +75,6 @@ func restyleTo(m *Model, after theme.Theme) {
 	m.ApplyTheme(after)
 }
 
-type probedList struct {
-	name string
-	list *list.Model
-}
-
-// The panel's third list exists only while it is open; restyledSurfaces covers it.
-func probedLists(m *Model) []probedList {
-	return []probedList{
-		{"sessions", &m.sessionList},
-		{"projects", &m.projectList},
-	}
-}
-
 func assertRepointed(t *testing.T, what, rendered, want, stale string) {
 	t.Helper()
 	if !strings.Contains(rendered, want) {
@@ -106,55 +90,55 @@ func TestRestylePath_RepointsListOwnedStyles(t *testing.T) {
 	m := newRestyleProbeModel(t, before)
 	restyleTo(&m, after)
 
-	for _, pl := range probedLists(&m) {
-		t.Run(pl.name, func(t *testing.T) {
-			assertRepointed(t, pl.name+" Styles.HelpStyle",
-				pl.list.Styles.HelpStyle.Render("x"),
+	for name, l := range map[string]*list.Model{"projects": &m.projectList} {
+		t.Run(name, func(t *testing.T) {
+			assertRepointed(t, name+" Styles.HelpStyle",
+				l.Styles.HelpStyle.Render("x"),
 				tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-			activeDot := pl.list.Styles.ActivePaginationDot.String()
-			assertRepointed(t, pl.name+" Styles.ActivePaginationDot foreground",
+			activeDot := l.Styles.ActivePaginationDot.String()
+			assertRepointed(t, name+" Styles.ActivePaginationDot foreground",
 				activeDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
-			assertRepointed(t, pl.name+" Styles.ActivePaginationDot background",
+			assertRepointed(t, name+" Styles.ActivePaginationDot background",
 				activeDot, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-			inactiveDot := pl.list.Styles.InactivePaginationDot.String()
-			assertRepointed(t, pl.name+" Styles.InactivePaginationDot foreground",
+			inactiveDot := l.Styles.InactivePaginationDot.String()
+			assertRepointed(t, name+" Styles.InactivePaginationDot foreground",
 				inactiveDot, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
-			assertRepointed(t, pl.name+" Styles.InactivePaginationDot background",
+			assertRepointed(t, name+" Styles.InactivePaginationDot background",
 				inactiveDot, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
 			// list.New snapshots the dot strings from the styles at construction,
 			// so re-pointing only the styles leaves the old theme's dots forever.
-			assertRepointed(t, pl.name+" Paginator.ActiveDot",
-				pl.list.Paginator.ActiveDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
-			assertRepointed(t, pl.name+" Paginator.InactiveDot",
-				pl.list.Paginator.InactiveDot, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
+			assertRepointed(t, name+" Paginator.ActiveDot",
+				l.Paginator.ActiveDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
+			assertRepointed(t, name+" Paginator.InactiveDot",
+				l.Paginator.InactiveDot, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
 
 			// The paginator escalates to the arabic form whenever the dot row is
 			// wider than the list, so it must follow the swap like the dots.
-			arabic := pl.list.Styles.ArabicPagination.Render("x")
-			assertRepointed(t, pl.name+" Styles.ArabicPagination foreground",
+			arabic := l.Styles.ArabicPagination.Render("x")
+			assertRepointed(t, name+" Styles.ArabicPagination foreground",
 				arabic, tokenFgSeq(t, after.TextMuted), tokenFgSeq(t, before.TextMuted))
-			assertRepointed(t, pl.name+" Styles.ArabicPagination background",
+			assertRepointed(t, name+" Styles.ArabicPagination background",
 				arabic, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-			noItems := pl.list.Styles.NoItems.Render("x")
-			assertRepointed(t, pl.name+" Styles.NoItems foreground",
+			noItems := l.Styles.NoItems.Render("x")
+			assertRepointed(t, name+" Styles.NoItems foreground",
 				noItems, tokenFgSeq(t, after.TextMuted), tokenFgSeq(t, before.TextMuted))
-			assertRepointed(t, pl.name+" Styles.NoItems background",
+			assertRepointed(t, name+" Styles.NoItems background",
 				noItems, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-			assertRepointed(t, pl.name+" Styles.TitleBar",
-				pl.list.Styles.TitleBar.Render("x"),
+			assertRepointed(t, name+" Styles.TitleBar",
+				l.Styles.TitleBar.Render("x"),
 				tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-			assertRepointed(t, pl.name+" Styles.PaginationStyle",
-				pl.list.Styles.PaginationStyle.Render("x"),
+			assertRepointed(t, name+" Styles.PaginationStyle",
+				l.Styles.PaginationStyle.Render("x"),
 				tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-			if titleRun := pl.list.Styles.Title.Render("x"); strings.ContainsRune(titleRun, '\x1b') {
-				t.Errorf("%s Styles.Title emits colour %q — nothing paints the title box (the section header replaces the row), so it must carry none", pl.name, escSeq(titleRun))
+			if titleRun := l.Styles.Title.Render("x"); strings.ContainsRune(titleRun, '\x1b') {
+				t.Errorf("%s Styles.Title emits colour %q — nothing paints the title box (the section header replaces the row), so it must carry none", name, escSeq(titleRun))
 			}
 		})
 	}
@@ -168,14 +152,14 @@ func TestRestylePath_RepointsBothFilterInputs(t *testing.T) {
 	wantSeq := tokenFgSeq(t, after.AccentAttention)
 	staleSeq := tokenFgSeq(t, before.AccentAttention)
 
-	for _, pl := range probedLists(&m) {
-		t.Run(pl.name, func(t *testing.T) {
-			styles := pl.list.FilterInput.Styles()
-			assertRepointed(t, pl.name+" FilterInput Focused.Prompt",
+	for name, l := range map[string]*list.Model{"projects": &m.projectList} {
+		t.Run(name, func(t *testing.T) {
+			styles := l.FilterInput.Styles()
+			assertRepointed(t, name+" FilterInput Focused.Prompt",
 				styles.Focused.Prompt.Render(filterPromptPrefix), wantSeq, staleSeq)
-			assertRepointed(t, pl.name+" FilterInput Focused.Text",
+			assertRepointed(t, name+" FilterInput Focused.Text",
 				styles.Focused.Text.Render("query"), wantSeq, staleSeq)
-			assertRepointed(t, pl.name+" FilterInput Cursor.Color",
+			assertRepointed(t, name+" FilterInput Cursor.Color",
 				lipgloss.NewStyle().Foreground(styles.Cursor.Color).Render("x"), wantSeq, staleSeq)
 		})
 	}

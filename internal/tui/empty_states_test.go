@@ -18,7 +18,7 @@ func emptySessionsModel(t *testing.T, th theme.Theme) Model {
 	m := Build(Deps{Lister: fakeLister{}, Theme: theme.ConstantNomination(th)})
 	m.termWidth = filteringReskinWidth
 	m.termHeight = filteringReskinHeight
-	m.applySessions(nil)
+	m = asModel(t, dropCmd(m.Update(SessionsMsg{})))
 	if m.sessionList.FilterState() != list.Unfiltered {
 		t.Fatalf("precondition: filter state = %v, want Unfiltered (no active filter)", m.sessionList.FilterState())
 	}
@@ -46,19 +46,13 @@ func emptyProjectsModel(t *testing.T, th theme.Theme) Model {
 	return m
 }
 
-func TestEmptySessions_RendersGlyphMessageHint(t *testing.T) {
+func TestEmptySessions_SaysSo(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
 		m := emptySessionsModel(t, th)
 		vis := ansi.Strip(m.View().Content)
 
-		for _, want := range []string{
-			emptySessionsGlyph,
-			emptySessionsMessage,
-			emptySessionsHint,
-		} {
-			if !strings.Contains(vis, want) {
-				t.Errorf("[%v] empty-sessions body missing %q:\n%s", themeLabel(th), want, vis)
-			}
+		if !strings.Contains(vis, "No sessions. n starts one.") {
+			t.Errorf("[%v] the page doesn't say there are none:\n%s", themeLabel(th), vis)
 		}
 		if strings.Contains(vis, noMatchesGlyph) || strings.Contains(vis, "No sessions match") {
 			t.Errorf("[%v] empty-sessions state leaked the no-matches glyph/message:\n%s", themeLabel(th), vis)
@@ -66,53 +60,18 @@ func TestEmptySessions_RendersGlyphMessageHint(t *testing.T) {
 	}
 }
 
-func TestEmptySessions_ReplacesFooterFromDescriptor(t *testing.T) {
+func TestEmptySessions_NamesTheKeysThatStillWork(t *testing.T) {
 	m := emptySessionsModel(t, testDarkTheme(t))
 	vis := ansi.Strip(m.View().Content)
 
-	for _, want := range []string{"n new in cwd", "x projects", "/ filter", "? help"} {
+	for _, want := range []string{"n new", "t theme", "q quit", "? help"} {
 		if !strings.Contains(vis, want) {
 			t.Errorf("empty-sessions footer missing replaced entry %q:\n%s", want, vis)
 		}
 	}
-	for _, banned := range []string{"navigate", "attach", "preview", "switch view"} {
+	for _, banned := range []string{"open", "preview", "order", "find"} {
 		if strings.Contains(vis, banned) {
 			t.Errorf("empty-sessions footer must FULLY replace the standard footer (found %q):\n%s", banned, vis)
-		}
-	}
-}
-
-func TestEmptySessions_FooterCopyFromDescriptor(t *testing.T) {
-	footer := renderEmptySessionsFooter(referenceFooterWidth, testDarkTheme(t), false)
-	keyRow := footerVisible(strings.Split(footer, "\n")[1])
-
-	want := map[string]string{"n": "new in cwd", "x": "projects", "/": "filter", "?": "help"}
-	for key, action := range want {
-		entry := key + " " + action
-		if !strings.Contains(keyRow, entry) {
-			t.Errorf("empty-sessions footer missing descriptor entry %q:\n%s", entry, keyRow)
-		}
-	}
-	if !strings.HasSuffix(strings.TrimRight(keyRow, " "), "help") {
-		t.Errorf("? help must be the trailing right-aligned entry:\n%s", keyRow)
-	}
-}
-
-func TestEmptySessions_FooterTokenColours(t *testing.T) {
-	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		footer := renderEmptySessionsFooter(referenceFooterWidth, th, false)
-
-		if seq := tokenFgSeq(t, th.AccentKey); !strings.Contains(footer, seq) {
-			t.Errorf("[%v] empty-sessions footer missing accent.key key-glyph role %q", themeLabel(th), seq)
-		}
-		if seq := tokenFgSeq(t, th.TextMuted); !strings.Contains(footer, seq) {
-			t.Errorf("[%v] empty-sessions footer missing text.muted label role %q", themeLabel(th), seq)
-		}
-		if seq := tokenFgSeq(t, th.AccentPrimary); !strings.Contains(footer, seq) {
-			t.Errorf("[%v] empty-sessions footer missing accent.primary ? glyph role %q", themeLabel(th), seq)
-		}
-		if seq := tokenFgSeq(t, th.Border); !strings.Contains(footer, seq) {
-			t.Errorf("[%v] empty-sessions footer missing border rule role %q", themeLabel(th), seq)
 		}
 	}
 }
@@ -233,7 +192,7 @@ func TestEmptyStates_NotRenderedWhileFiltering(t *testing.T) {
 
 func TestEmptyStates_ColourRoles(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		body := renderEmptyStateBody(emptySessionsGlyph, emptySessionsMessage, emptySessionsHint, filteringReskinWidth, 20, th, false)
+		body := renderEmptyStateBody(emptyProjectsGlyph, emptyProjectsMessage, emptyProjectsHint, filteringReskinWidth, 20, th, false)
 
 		if seq := tokenFgSeq(t, th.TextFaint); !strings.Contains(body, seq) {
 			t.Errorf("[%v] empty-state glyph missing text.faint SGR %q:\n%s", themeLabel(th), seq, escSeq(body))
@@ -248,8 +207,8 @@ func TestEmptyStates_ColourRoles(t *testing.T) {
 }
 
 func TestEmptyStates_ColourlessLegibleOnNativeBg(t *testing.T) {
-	body := renderEmptyStateBody(emptySessionsGlyph, emptySessionsMessage, emptySessionsHint, filteringReskinWidth, 20, testDarkTheme(t), true)
-	for _, want := range []string{emptySessionsGlyph, emptySessionsMessage, emptySessionsHint} {
+	body := renderEmptyStateBody(emptyProjectsGlyph, emptyProjectsMessage, emptyProjectsHint, filteringReskinWidth, 20, testDarkTheme(t), true)
+	for _, want := range []string{emptyProjectsGlyph, emptyProjectsMessage, emptyProjectsHint} {
 		if !ansiContains(body, want) {
 			t.Errorf("colourless empty-state body dropped %q:\n%s", want, ansi.Strip(body))
 		}
@@ -263,15 +222,15 @@ func TestEmptyStates_ColourlessLegibleOnNativeBg(t *testing.T) {
 		}
 	}
 
-	footer := renderEmptySessionsFooter(referenceFooterWidth, testDarkTheme(t), true)
+	footer := renderEmptyProjectsFooter(referenceFooterWidth, testDarkTheme(t), true)
 	keyRow := footerVisible(strings.Split(footer, "\n")[1])
-	for _, want := range []string{"n new in cwd", "x projects", "/ filter", "? help"} {
+	for _, want := range []string{"n new in cwd", "x sessions", "/ filter", "? help"} {
 		if !strings.Contains(keyRow, want) {
-			t.Errorf("colourless empty-sessions footer dropped %q:\n%s", want, keyRow)
+			t.Errorf("colourless empty-projects footer dropped %q:\n%s", want, keyRow)
 		}
 	}
 	if seq := canvasSeq(t, testDarkTheme(t)); strings.Contains(footer, seq) {
-		t.Errorf("colourless empty-sessions footer still paints the canvas background %q", seq)
+		t.Errorf("colourless empty-projects footer still paints the canvas background %q", seq)
 	}
 }
 

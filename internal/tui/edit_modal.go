@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"sort"
@@ -8,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -418,13 +420,38 @@ func (m Model) handleEditProjectKey() (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
+	return m.editProjectOf(pi.Project)
+}
+
+// notAProject is said of a session whose folder no project is stored for, so
+// there is nothing to edit.
+const notAProject = "%s isn't a saved project, so there is nothing to edit"
+
+// handleEditSessionProjectKey edits the project of the session the cursor is
+// on.
+func (m Model) handleEditSessionProjectKey() (tea.Model, tea.Cmd) {
+	si, ok := m.chosenSession()
+	if !ok || m.projectEditor == nil || m.aliasEditor == nil {
+		return m, nil
+	}
+	if dir := m.projectDir(si.Session); dir != "" {
+		if stored, _, known := m.projectIndex.Match(dir); known {
+			return m.editProjectOf(stored)
+		}
+	}
+	name := cmp.Or(si.Place.Project, si.Session.DisplayName())
+	cmd := m.setFlash(fmt.Sprintf(notAProject, name))
+	return m, cmd
+}
+
+func (m Model) editProjectOf(p project.Project) (tea.Model, tea.Cmd) {
 	if m.projectEditor == nil || m.aliasEditor == nil {
 		return m, nil
 	}
 
 	m.modal = modalEditProject
-	m.editProject = pi.Project
-	m.editName = pi.Project.Name
+	m.editProject = p
+	m.editName = p.Name
 	m.editMode = editModeNavigate
 	m.editFocus = editFieldName
 	m.editChanged = false
@@ -440,7 +467,7 @@ func (m Model) handleEditProjectKey() (tea.Model, tea.Cmd) {
 	} else {
 		var matching []string
 		for name, path := range allAliases {
-			if path == pi.Project.Path {
+			if path == p.Path {
 				matching = append(matching, name)
 			}
 		}

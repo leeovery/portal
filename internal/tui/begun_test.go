@@ -22,7 +22,7 @@ type opening struct {
 
 var (
 	bothSessions = []Session{{Name: "alpha", Dir: "/code/web"}, {Name: "bravo", Dir: "/code/api"}}
-	bothProjects = []project.Project{{Path: "/code/api", Name: "api"}, {Path: "/code/web", Name: "web"}}
+	bothProjects = []project.Project{{Path: "/code/api", Name: "api", Group: "api"}, {Path: "/code/web", Name: "web", Group: "web"}}
 )
 
 func openedWith(deps Deps, cold bool) *runningPicker {
@@ -55,7 +55,7 @@ func notAnswering(sessions ...Session) []Session {
 var openings = map[string]opening{
 	"warm, the projects last": {
 		open: func(t *testing.T, deps Deps) *runningPicker {
-			deps.InitialMode = prefs.ModeByProject
+			deps.InitialMode = prefs.ModeByGroup
 			p := openedWith(deps, false)
 			p.send(SessionsMsg{Sessions: notAnswering(bothSessions...)})
 			return p
@@ -288,7 +288,7 @@ func TestSettling_ALaunchFilterGivesWayToTheUser(t *testing.T) {
 				p := o.open(t, deps(other))
 				p.press(keyRune('?'), keyEsc)
 				o.settle(p)
-				if got := p.cursorOn(); got != o.shown || p.sessionList.IsFiltered() {
+				if got := p.cursorOn(); got != o.shown || p.sessionList.FilterState() == list.FilterApplied {
 					t.Errorf("the cursor on %q, filter %v; want %q kept, unfiltered", got, p.sessionList.FilterState(), o.shown)
 				}
 			})
@@ -385,7 +385,7 @@ func TestSettling_ALaunchFilterLandsOverRowsNoOneSaw(t *testing.T) {
 		p.press(keyRune('?'), keyEsc)
 		p.send(SessionsMsg{Sessions: bothSessions})
 		p.send(ProjectsLoadedMsg{Projects: bothProjects})
-		if got := p.cursorOn(); got != "alpha" || p.sessionList.IsFiltered() {
+		if got := p.cursorOn(); got != "alpha" || p.sessionList.FilterState() == list.FilterApplied {
 			t.Errorf("the cursor on %q, filter %v; want alpha kept, unfiltered", got, p.sessionList.FilterState())
 		}
 	})

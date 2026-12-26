@@ -15,46 +15,72 @@ import (
 	"github.com/leeovery/portal/internal/resumemode"
 )
 
+// SessionListMode is the order the sessions page lists its sessions in.
 type SessionListMode int
 
 const (
-	ModeFlat SessionListMode = iota
-	ModeByProject
+	ModeByState SessionListMode = iota
 	ModeByGroup
+	ModeMostRecent
 )
 
 // Strings rather than ints keep prefs.json human-readable.
 const (
-	modeFlatString      = "flat"
-	modeByProjectString = "by-project"
-	modeByGroupString   = "by-group"
+	modeByStateString    = "by-state"
+	modeByGroupString    = "by-group"
+	modeMostRecentString = "most-recent"
 	// modeByTagString is what a prefs.json from before groups took tags' place
 	// calls by-group.
 	modeByTagString = "by-tag"
 )
 
 // String returns the canonical on-disk string; an out-of-range mode maps to the
-// flat default.
+// default, by state.
 func (m SessionListMode) String() string {
 	switch m {
-	case ModeByProject:
-		return modeByProjectString
 	case ModeByGroup:
 		return modeByGroupString
+	case ModeMostRecent:
+		return modeMostRecentString
 	default:
-		return modeFlatString
+		return modeByStateString
 	}
 }
 
+// parseMode reads any other string as the default, the retired flat and
+// by-project among them.
 func parseMode(s string) SessionListMode {
 	switch s {
-	case modeByProjectString:
-		return ModeByProject
 	case modeByGroupString, modeByTagString:
 		return ModeByGroup
+	case modeMostRecentString:
+		return ModeMostRecent
 	default:
-		return ModeFlat
+		return ModeByState
 	}
+}
+
+// Folds is what the sessions page remembers of its groups, each by its name,
+// and empty for the sessions in none.
+type Folds struct {
+	// Folded are the groups folded away.
+	Folded []string `json:"folded,omitempty"`
+	// AsleepOpen are the groups whose asleep sessions are shown, which are
+	// folded into one line otherwise.
+	AsleepOpen []string `json:"asleep_open,omitempty"`
+}
+
+// foldsValue decodes any JSON value without error: a field-level error would
+// zero the tolerant load's whole record.
+type foldsValue Folds
+
+func (v *foldsValue) UnmarshalJSON(data []byte) error {
+	var f Folds
+	if json.Unmarshal(data, &f) != nil {
+		f = Folds{}
+	}
+	*v = foldsValue(f)
+	return nil
 }
 
 // Decodes any JSON value without error: a field-level error would zero the
@@ -87,6 +113,8 @@ func (v *resumeModeValue) UnmarshalJSON(data []byte) error {
 
 type prefsFile struct {
 	SessionListMode string `json:"session_list_mode,omitempty"`
+	// A pointer, so an install that has folded nothing keeps no key.
+	Folds *foldsValue `json:"folds,omitempty"`
 	// Preserved verbatim, never parsed. Do not delete the field: an undeclared
 	// key is dropped on re-encode, erasing a downgraded binary's pin.
 	Appearance string `json:"appearance,omitempty"`
@@ -216,11 +244,11 @@ func (s *Store) mutate(fn func(f *prefsFile, existed bool) bool) error {
 }
 
 // Load reads the persisted session list mode; every degenerate file yields
-// ModeFlat with no error, and only a non-ErrNotExist read error propagates.
+// ModeByState with no error, and only a non-ErrNotExist read error propagates.
 func (s *Store) Load() (SessionListMode, error) {
 	f, _, err := s.readFile()
 	if err != nil {
-		return ModeFlat, err
+		return ModeByState, err
 	}
 	return parseMode(f.SessionListMode), nil
 }
@@ -278,7 +306,30 @@ func (s *Store) LoadThemeState() (ThemeKeys, MigrationState, error) {
 		nil
 }
 
-// Save persists the grouping mode, leaving every other key untouched; a
+// LoadFolds reads what the sessions page has folded, under the same tolerant
+// policy as Load.
+func (s *Store) LoadFolds() (Folds, error) {
+	f, _, err := s.readFile()
+	if err != nil || f.Folds == nil {
+		return Folds{}, err
+	}
+	return Folds(*f.Folds), nil
+}
+
+// SaveFolds persists what the sessions page has folded, leaving every other key
+// untouched, as Save does.
+func (s *Store) SaveFolds(folds Folds) error {
+	return s.mutate(func(f *prefsFile, _ bool) bool {
+		f.Folds = nil
+		if len(folds.Folded)+len(folds.AsleepOpen) > 0 {
+			v := foldsValue(folds)
+			f.Folds = &v
+		}
+		return true
+	})
+}
+
+// Save persists the sessions' order, leaving every other key untouched; a
 // malformed prefs.json aborts the write rather than overwriting it.
 func (s *Store) Save(mode SessionListMode) error {
 	return s.mutate(func(f *prefsFile, _ bool) bool {

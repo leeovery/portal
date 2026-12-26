@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 
@@ -68,19 +67,19 @@ func TestNoMatches_FooterStaysInputActiveForm(t *testing.T) {
 	m := enterNoMatches(t, testDarkTheme(t), "zzqx")
 	vis := ansi.Strip(m.View().Content)
 
-	for _, want := range []string{"type to filter", "esc clear"} {
+	for _, want := range []string{"esc clear", "? help"} {
 		if !strings.Contains(vis, want) {
 			t.Errorf("no-matches footer missing input-active entry %q:\n%s", want, vis)
 		}
 	}
-	if strings.Contains(vis, "browse results") {
-		t.Errorf("no-matches footer must DROP the browse-results entry (no results to browse):\n%s", vis)
+	if strings.Contains(vis, "browse") {
+		t.Errorf("no-matches footer names no key to browse with (no results to browse):\n%s", vis)
 	}
-	if strings.Contains(vis, "navigate") || strings.Contains(vis, "clear filter") {
+	if strings.Contains(vis, "move") || strings.Contains(vis, "open") {
 		t.Errorf("no-matches footer must NOT be the list-active footer:\n%s", vis)
 	}
-	if strings.Contains(vis, "switch view") {
-		t.Errorf("no-matches footer must replace the standard footer (found 'switch view'):\n%s", vis)
+	if strings.Contains(vis, "order") {
+		t.Errorf("no-matches footer must replace the standard footer (found 'order'):\n%s", vis)
 	}
 }
 
@@ -131,66 +130,6 @@ func TestNoMatches_OnlyRendersWithActiveNonEmptyQueryAndZeroItems(t *testing.T) 
 	empty.applySessions(nil)
 	if empty.sessionListNoMatches() {
 		t.Errorf("expected sessionListNoMatches()=false without an active query (empty-sessions, not no-matches)")
-	}
-}
-
-func TestNoMatchesFooterEntries_ExcludesBrowseResultsStructurally(t *testing.T) {
-	got := noMatchesFooterEntries(testDarkTheme(t))
-
-	for _, e := range got {
-		if e.BrowseResults {
-			t.Errorf("no-matches footer must exclude the browse-results entry (structurally tagged), found: %+v", e)
-		}
-	}
-
-	src := filteringFooterEntries(testDarkTheme(t))
-	want := make([]filterFooterEntry, 0, len(src))
-	for _, e := range src {
-		if e.BrowseResults {
-			continue
-		}
-		want = append(want, e)
-	}
-	if len(got) != len(want) {
-		t.Fatalf("no-matches footer entry count = %d, want %d (input-active minus browse-results)", len(got), len(want))
-	}
-	for i := range want {
-		if !reflect.DeepEqual(got[i], want[i]) {
-			t.Errorf("no-matches footer entry %d = %+v, want %+v", i, got[i], want[i])
-		}
-	}
-}
-
-func TestNoMatchesFooterEntries_DecoupledFromBrowseResultsCopy(t *testing.T) {
-	src := filteringFooterEntries(testDarkTheme(t))
-
-	tagged := 0
-	for _, e := range src {
-		if e.BrowseResults {
-			tagged++
-		}
-	}
-	if tagged != 1 {
-		t.Fatalf("expected exactly one browse-results-tagged entry, got %d", tagged)
-	}
-
-	reworded := append([]filterFooterEntry(nil), src...)
-	for i := range reworded {
-		if reworded[i].BrowseResults {
-			reworded[i].Label = "view the matches"
-		}
-	}
-	dropped := dropBrowseResults(reworded)
-	for _, e := range dropped {
-		if e.BrowseResults {
-			t.Errorf("reworded browse-results entry survived the structural filter: %+v", e)
-		}
-		if e.Label == "view the matches" {
-			t.Errorf("reworded browse-results entry leaked into no-matches footer by label: %+v", e)
-		}
-	}
-	if got, want := len(dropped), len(reworded)-1; got != want {
-		t.Errorf("dropBrowseResults returned %d entries, want %d (one dropped)", got, want)
 	}
 }
 

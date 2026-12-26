@@ -2,37 +2,37 @@
 
 
 
-
-
-
-
-
-
                                 ╭─────────────────────────────────────────────────────╮
                                 │  ? Keybindings                           esc close  │
                                 ├─────────────────────────────────────────────────────┤
-                                │  ↑/↓          Move selection                        │
-                                │  ^↑/↓         Next / prev page                      │
-                                │  ⏎            Open / attach session                 │
-                                │  /            Filter sessions                       │
-                                │  ␣            Preview scrollback                    │
-                                │  s            Switch view — flat / project / group  │
-                                │  n            New session in cwd                    │
-                                │  r            Rename session                        │
-                                │  z            Snooze session                        │
-                                │  k            Kill session                          │
-                                │  q            Quit                                  │
+                                │  ↑/↓          Move between sessions                 │
+                                │  ^↑/↓         Move a screenful                      │
+                                │  ⏎            Open the session                      │
+                                │  ␣            Preview the session                   │
+                                │  s            Order by state, group or most recent  │
+                                │  →            Fold or open a group, or its asleep   │
+                                │  h            Hide the group, when by group         │
+                                │  g            Show every hidden group               │
+                                │  n            New session in this folder            │
+                                │  /            Find a session                        │
+                                │  z            Snooze the session                    │
+                                │  r            Rename the session                    │
+                                │  k            Kill the session                      │
+                                │  e            Edit the session's project            │
+                                │  m            Pick several to open                  │
                                 │  x            Switch to Projects                    │
                                 │  t            Theme picker                          │
-                                │  m            Multi-select mode                     │
+                                │  q            Quit                                  │
+                                │  esc          Clear, cancel or quit                 │
                                 ├─────────────────────────────────────────────────────┤
-                                │  ●            Session attached                      │
+                                │  ?            Asking: it waits for you              │
+                                │  ✓            Finished, and not looked at since     │
+                                │  …            Working                               │
+                                │  ·            Idle                                  │
+                                │  $            No agent in it                        │
+                                │  z            Asleep: opening it brings it back     │
+                                │  !            Not answering                         │
                                 ╰─────────────────────────────────────────────────────╯
-
-
-
-
-
 
 
 

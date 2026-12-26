@@ -544,8 +544,8 @@ func TestTokenCoverage_TransientStatesHaveALocus(t *testing.T) {
 		{token: "text.on-attention", fixture: "sessions-inline-flash"},
 		{token: "accent.mode", fixture: "preview-screen"},
 		{token: "state.destructive", fixture: "loading-error"},
-		{token: "text.on-selection", fixture: "sessions-flat"},
-		{token: "text.subtle", fixture: "sessions-by-project"},
+		{token: "text.on-selection", fixture: "sessions-few"},
+		{token: "text.subtle", fixture: "sessions-by-group"},
 		{token: "bg.subtle", fixture: "loading-screen"},
 	} {
 		t.Run(tc.token, func(t *testing.T) {

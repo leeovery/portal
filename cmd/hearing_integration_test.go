@@ -330,7 +330,10 @@ func TestWhatASessionWasDoingGoesWithItAgainstZmx(t *testing.T) {
 	w := newBootWorld(t)
 	w.portal(t, "list")
 	a := w.heardAgent(t)
-	a.attach(t).typeIn(t, altD)
+	p := a.attach(t)
+	p.typeIn(t, altD)
+	// The detach is a look too, recorded by the time the picker shows.
+	p.awaitAfter(t, 0, pickerMark)
 	a.ask(t, "report state=done")
 	w.awaitDoing(t, a.session, agents.Finished)
 	looked := func() bool {

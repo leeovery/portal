@@ -25,14 +25,14 @@ func TestStagedMintProjectBand(t *testing.T) {
 	t.Run("it reports the wait in the projects band while a mint is staged, and shows the pending-command banner again once it is issued", func(t *testing.T) {
 		m := stagedMintBandModel(t, 80)
 
-		if role, message, ok := m.activeProjectNoticeBand(); !ok || role != bandCommand || message != commandBandText {
+		if role, message, ok := m.activeProjectNoticeBand(); !ok || role != bandCommand || message.text != commandBandText {
 			t.Fatalf("pre-stage band = (%v, %q, %v), want the pending-command banner", role, message, ok)
 		}
 
 		m, _ = m.createSession("/tmp/alpha")
 
 		role, message, ok := m.activeProjectNoticeBand()
-		if !ok || role != bandInfo || message != stagedMintBandText {
+		if !ok || role != bandInfo || message.text != stagedMintBandText {
 			t.Errorf("staged band = (%v, %q, %v), want the info-role wait %q", role, message, ok, stagedMintBandText)
 		}
 
@@ -40,7 +40,7 @@ func TestStagedMintProjectBand(t *testing.T) {
 		model, _ = model.Update(BootstrapCompleteMsg{})
 
 		role, message, ok = model.(Model).activeProjectNoticeBand()
-		if !ok || role != bandCommand || message != commandBandText {
+		if !ok || role != bandCommand || message.text != commandBandText {
 			t.Errorf("post-issue band = (%v, %q, %v), want the pending-command banner back", role, message, ok)
 		}
 	})

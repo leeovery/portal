@@ -395,7 +395,7 @@ func TestPicker_SeesASnoozeThroughAsItCloses(t *testing.T) {
 // A snooze is only known to have failed once the picker that began it has gone,
 // as on z then q.
 func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
-	// One not answering is listed under its name.
+	// One not answering is listed last, under its name, and asked about first.
 	const why = "Couldn't snooze api-x7Kd9a: it isn't answering. It's still running."
 	stage := func(t *testing.T, scripts ...[]pickerStep) (*attachRecorder, *realPickers) {
 		t.Helper()
@@ -413,14 +413,14 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	}
 
 	t.Run("the picker quit, Portal says so as it exits", func(t *testing.T) {
-		stage(t, []pickerStep{typed('z'), typed('q')})
+		stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typed('q')})
 		if got := open(t); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
 		}
 	})
 
 	t.Run("another session opened, the next picker opens saying so, and nothing says it again", func(t *testing.T) {
-		rec, pickers := stage(t, []pickerStep{typed('z'), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
+		rec, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
 		rec.answer(outcome(attachkeys.Detach))
 
 		stderr := open(t)
@@ -434,7 +434,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 
 	t.Run("another session opened, and left for the shell, Portal says so as it exits", func(t *testing.T) {
-		rec, _ := stage(t, []pickerStep{typed('z'), typedCode(tea.KeyEnter)})
+		rec, _ := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)})
 		rec.answer(outcome(attachkeys.DetachToShell))
 		if got := open(t); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
@@ -442,7 +442,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 
 	t.Run("another session opened by an exec, which runs nothing after it, Portal says so first", func(t *testing.T) {
-		rec, _ := stage(t, []pickerStep{typed('z'), typedCode(tea.KeyEnter)})
+		rec, _ := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)})
 		rec.answer(runResult{err: runner.ErrNoTerminal})
 		var said string
 		rec.onExec = func() { said = rootCmd.ErrOrStderr().(fmt.Stringer).String() }
@@ -454,16 +454,16 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	t.Run("begun by the snooze key, Portal says so as it exits", func(t *testing.T) {
 		fake, _, rec := stageSnoozable(t)
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Snooze}, ended: func() { fake.StopAnswering("api-x7Kd9a") }})
-		stageRealPickers(t, fake, []pickerStep{typed('q')})
+		stageRealPickers(t, fake, []pickerStep{typed('y'), typed('q')})
 		if got := open(t, "api-x7Kd9a"); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
 		}
 	})
 
 	t.Run("a failure the picker showed isn't said again", func(t *testing.T) {
-		_, pickers := stage(t, []pickerStep{typedAndLanded('z'), typed('q')})
-		if got := open(t); got != "" || !strings.Contains(pickers.shown[0][0], why) {
-			t.Errorf("stderr = %q, the picker showing\n%s\nwant it said there alone", got, pickers.shown[0][0])
+		_, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typedAndLanded('y'), typed('q')})
+		if got := open(t); got != "" || !strings.Contains(pickers.shown[0][2], why) {
+			t.Errorf("stderr = %q, the picker showing\n%s\nwant it said there alone", got, pickers.shown[0][2])
 		}
 	})
 }

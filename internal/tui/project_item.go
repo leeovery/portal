@@ -12,10 +12,6 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-// Non-colour attributes only — rowToken layers one token's foreground over the
-// selection-or-canvas background.
-var projectNameBase = lipgloss.NewStyle().Bold(true)
-
 type ProjectItem struct {
 	Project project.Project
 }
@@ -68,7 +64,7 @@ func (d ProjectDelegate) Render(w io.Writer, m list.Model, index int, item list.
 		pathTok = d.Theme.TextTertiary
 	}
 
-	line1 := d.renderRowLine(m, selected, d.rowToken(projectNameBase, nameTok, selected), pi.Project.Name)
+	line1 := d.renderRowLine(m, selected, d.rowToken(nameBase, nameTok, selected), pi.Project.Name)
 	line2 := d.renderRowLine(m, selected, d.rowToken(lipgloss.Style{}, pathTok, selected), pi.Project.Path)
 
 	_, _ = fmt.Fprintf(w, "%s\n%s", line1, line2)

@@ -287,7 +287,7 @@ func (p themePanel) rowItems() []list.Item {
 // PerPage from the height it is given, so a floor-sized list pins a one-row page.
 func (m *Model) applyThemePanelListStyles() {
 	m.themePanel.bandRows = m.pageBandHeight()
-	width, rows := themePanelListSize(m.themePanel, m.contentHeight())
+	width, rows := themePanelListSize(m.themePanel, m.pageHeight())
 	sizeList(&m.themePanel.list, width, rows)
 	m.applyThemePanelCanvasMode()
 }

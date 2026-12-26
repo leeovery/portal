@@ -139,9 +139,11 @@ func TestPanelFixture_MinHeightMessageFrame(t *testing.T) {
 	message := panelLineIndex(t, lines, "couldn't save theme")
 	footerStart, footerRows := footerBlock(t, lines, panelFooterRows)
 
-	t.Run("the body is the floor's one list row", func(t *testing.T) {
-		if got := message - body; got != 1 {
-			t.Errorf("the list body renders %d rows, want the ONE row the floor guarantees:\n%s", got, panelText(lines))
+	// The floor is one height for both pages, and the sessions page draws in the
+	// bottom gutter row the Projects page leaves blank.
+	t.Run("the body is the floor's one list row, and the sessions page's own", func(t *testing.T) {
+		if got := message - body; got != 1+tui.Vinset {
+			t.Errorf("the list body renders %d rows, want the ONE row the floor guarantees and the %d the page has beside it:\n%s", got, tui.Vinset, panelText(lines))
 		}
 	})
 

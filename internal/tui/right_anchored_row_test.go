@@ -99,9 +99,9 @@ func TestAssembleRightAnchoredRow_NoRightAnchorPadsLeft(t *testing.T) {
 func TestFooters_RouteThroughSharedAssembler_NarrowDegradeIdentical(t *testing.T) {
 	th := testDarkTheme(t)
 
-	core, helpEntry := splitFooterEntries(sessionsKeymap())
+	core, helpEntry := splitFooterEntries(projectsKeymap())
 	if helpEntry == nil {
-		t.Fatal("sessionsKeymap must carry the right-aligned ? help anchor")
+		t.Fatal("projectsKeymap must carry the right-aligned ? help anchor")
 	}
 	rightWidth := lipgloss.Width(renderFooterEntry(*helpEntry, th.AccentPrimary, th, false))
 
@@ -109,7 +109,7 @@ func TestFooters_RouteThroughSharedAssembler_NarrowDegradeIdentical(t *testing.T
 	clusters := map[string]string{
 		"standard":  renderFooterCluster(core, th, false),
 		"filtering": renderFilterCluster(filteringFooterEntries(th), th, false),
-		"applied":   renderFilterCluster(filterAppliedFooterEntries(th), th, false),
+		"applied":   renderFilterCluster(projectsFilterAppliedFooterEntries(th), th, false),
 	}
 	for name, left := range clusters {
 		leftWidth := lipgloss.Width(left)
@@ -130,9 +130,9 @@ func TestFooters_RouteThroughSharedAssembler_NarrowDegradeIdentical(t *testing.T
 
 	tinyWidth := rightWidth
 	renders := map[string]string{
-		"standard":  lastLine(renderSessionsFooter(sessionsKeymap(), tinyWidth, th, false)),
+		"standard":  lastLine(renderProjectsFooter(projectsKeymap(), tinyWidth, th, false)),
 		"filtering": lastLine(renderFilteringFooter(tinyWidth, th, false)),
-		"applied":   lastLine(renderFilterAppliedFooter(tinyWidth, th, false)),
+		"applied":   lastLine(renderProjectsFilterAppliedFooter(tinyWidth, th, false)),
 	}
 	for name, row := range renders {
 		if got := strings.TrimSpace(footerVisible(row)); got != "? help" {

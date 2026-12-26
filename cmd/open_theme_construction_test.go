@@ -304,7 +304,7 @@ func TestConstruction_NoColorLoadsBothSelectsDark(t *testing.T) {
 	m := buildTUIModel(deps, pickerLanding{}, nil)
 
 	assertPaintedCanvas(t, m, nil)
-	if content := m.View().Content; !strings.Contains(content, "Sessions") {
+	if content := m.View().Content; !strings.Contains(content, "by state") {
 		t.Errorf("the first NO_COLOR frame painted no real content; want the gate skipped rather than pending")
 	}
 }

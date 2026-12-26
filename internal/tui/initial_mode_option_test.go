@@ -19,18 +19,10 @@ func TestWithInitialMode(t *testing.T) {
 		}
 	})
 
-	t.Run("paints the mode-aware title on the first frame", func(t *testing.T) {
-		m := New(fakeLister{}, WithInitialMode(prefs.ModeByGroup))
-		want := sessionListTitleForMode(prefs.ModeByGroup, "", 0)
-		if got := m.sessionList.Title; got != want {
-			t.Errorf("sessionList.Title = %q, want %q", got, want)
-		}
-	})
-
-	t.Run("defaults to Flat when the option is omitted", func(t *testing.T) {
+	t.Run("is by state when the option is omitted", func(t *testing.T) {
 		m := New(fakeLister{})
-		if m.sessionListMode != prefs.ModeFlat {
-			t.Errorf("sessionListMode = %v, want ModeFlat", m.sessionListMode)
+		if m.sessionListMode != prefs.ModeByState {
+			t.Errorf("sessionListMode = %v, want ModeByState", m.sessionListMode)
 		}
 	})
 
@@ -41,16 +33,16 @@ func TestWithInitialMode(t *testing.T) {
 
 		m := New(fakeLister{}, WithInitialMode(prefs.ModeByGroup))
 		m.setProjects(projects)
-		m.applySessionListSize(80, 24)
+		m.applySessionListSize()
 
 		updated, _ := m.Update(SessionsMsg{Sessions: sessions})
 		mm := updated.(Model)
-		rows := sessionRows(mm.sessionList.Items())
+		rows := sessionsAmong(mm.sessionList.Items())
 		if len(rows) != 1 {
 			t.Fatalf("len(rows) = %d, want 1", len(rows))
 		}
-		if got := rows[0].GroupKey; got != "work" {
-			t.Errorf("GroupKey = %q, want %q (first ingestion did not group By Group)", got, "work")
+		if got := rows[0].Place.Group; got != "work" {
+			t.Errorf("the row is in %q, want %q", got, "work")
 		}
 	})
 }

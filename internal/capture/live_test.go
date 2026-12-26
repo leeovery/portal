@@ -17,12 +17,9 @@ import (
 // keyShiftTab is shift+tab, whose keycap is the widest the footer names.
 var keyShiftTab = tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 
-// lastRow is the screen's last row, the bottom gutter, as text alone, its
+// gutterRow is the screen's first row, the top gutter, as text alone, its
 // trailing blanks kept.
-func lastRow(p *player) string {
-	rows := p.rows()
-	return ansi.Strip(rows[len(rows)-1])
-}
+func gutterRow(p *player) string { return ansi.Strip(p.rows()[0]) }
 
 func TestKeysAreShownAsTheyrePressedTillTheyveHadTheirTime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -30,16 +27,16 @@ func TestKeysAreShownAsTheyrePressedTillTheyveHadTheirTime(t *testing.T) {
 
 		p.press(0, keyDown, keyDown)
 		p.press(typedFor-time.Millisecond, keyRune('s'))
-		if last := lastRow(p); !strings.HasSuffix(last, " ↓   ↓   s   ") {
-			t.Errorf("the last row reads %q, want the keys pressed, in turn, at its right", last)
+		if caps := gutterRow(p); !strings.HasSuffix(caps, " ↓   ↓   s   ") {
+			t.Errorf("the gutter row reads %q, want the keys pressed, in turn, at its right", caps)
 		}
 		p.until(2*typedFor - 2*time.Millisecond)
-		if last := lastRow(p); !strings.HasSuffix(last, " s   ") {
-			t.Errorf("as s has its time, the last row reads %q, want it still shown", last)
+		if caps := gutterRow(p); !strings.HasSuffix(caps, " s   ") {
+			t.Errorf("as s has its time, the gutter row reads %q, want it still shown", caps)
 		}
 		p.until(2*typedFor - time.Millisecond)
-		if last := lastRow(p); strings.TrimSpace(last) != "" {
-			t.Errorf("once the keys have had their time, the last row reads %q, want them gone", last)
+		if caps := gutterRow(p); strings.TrimSpace(caps) != "" {
+			t.Errorf("once the keys have had their time, the gutter row reads %q, want them gone", caps)
 		}
 	})
 }
@@ -89,9 +86,9 @@ func TestKeysAreNamedAsTheKeyLineNamesThem(t *testing.T) {
 	}
 }
 
-// The keycaps are drawn in the bottom gutter row alone, their right edge at the
+// The keycaps are drawn in the top gutter row alone, their right edge at the
 // gutter's inset, every other cell of the screen the picker's own.
-func TestKeycapsSitInTheBottomGutterRightAligned(t *testing.T) {
+func TestKeycapsSitInTheTopGutterRightAligned(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
 		p.press(0, keyRune('s'))
@@ -101,18 +98,17 @@ func TestKeycapsSitInTheBottomGutterRightAligned(t *testing.T) {
 		if len(rows) != harnessSize.Height || len(picker) != len(rows) {
 			t.Fatalf("the screen has %d rows, the picker's %d, want %d", len(rows), len(picker), harnessSize.Height)
 		}
-		last := len(rows) - 1
-		if !slices.Equal(rows[:last], picker[:last]) {
-			t.Error("the keycaps drew above the bottom gutter row, want every row above it the picker's")
+		if !slices.Equal(rows[1:], picker[1:]) {
+			t.Error("the keycaps drew under the top gutter row, want every row under it the picker's")
 		}
-		if want := strings.Repeat(" ", harnessSize.Width-tui.Hinset-len(" s ")) + " s " + strings.Repeat(" ", tui.Hinset); ansi.Strip(rows[last]) != want {
-			t.Errorf("the gutter row reads %q, want the keycap ending at the inset, %d cells from the right", ansi.Strip(rows[last]), tui.Hinset)
+		if want := strings.Repeat(" ", harnessSize.Width-tui.Hinset-len(" s ")) + " s " + strings.Repeat(" ", tui.Hinset); ansi.Strip(rows[0]) != want {
+			t.Errorf("the gutter row reads %q, want the keycap ending at the inset, %d cells from the right", ansi.Strip(rows[0]), tui.Hinset)
 		}
-		drawn, err := parse(rows[last])
+		drawn, err := parse(rows[0])
 		if err != nil {
 			t.Fatalf("parse the gutter row: %v", err)
 		}
-		own, err := parse(picker[last])
+		own, err := parse(picker[0])
 		if err != nil {
 			t.Fatalf("parse the picker's gutter row: %v", err)
 		}
@@ -145,16 +141,16 @@ func TestKeycapsNeverWidenTheRow(t *testing.T) {
 				p := playScenario(t, scenarioNamed(t, "portal-tour"), tt.size)
 				p.press(0, keys...)
 				rows := p.rows()
-				last := rows[len(rows)-1]
-				if width := ansi.StringWidth(last); width != tt.size.Width {
-					t.Errorf("the last row is %d cells wide, want the terminal's %d", width, tt.size.Width)
+				gutter := rows[0]
+				if width := ansi.StringWidth(gutter); width != tt.size.Width {
+					t.Errorf("the gutter row is %d cells wide, want the terminal's %d", width, tt.size.Width)
 				}
-				if shown := strings.Count(ansi.Strip(last), "shift-tab"); shown != tt.shown {
-					t.Errorf("the last row reads %q, %d keys shown, want %d", ansi.Strip(last), shown, tt.shown)
+				if shown := strings.Count(ansi.Strip(gutter), "shift-tab"); shown != tt.shown {
+					t.Errorf("the gutter row reads %q, %d keys shown, want %d", ansi.Strip(gutter), shown, tt.shown)
 				}
 				picker := strings.Split(p.scenarioModel().Picker().View().Content, "\n")
-				if tt.shown == 0 && last != picker[len(picker)-1] {
-					t.Errorf("with no key shown, the last row reads %q, want the picker's own", last)
+				if tt.shown == 0 && gutter != picker[0] {
+					t.Errorf("with no key shown, the gutter row reads %q, want the picker's own", gutter)
 				}
 			})
 		})
@@ -173,17 +169,15 @@ func TestKeycapsAreDrawnInTheThemeShown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
 		p.press(0, keyRune('s'))
-		rows := p.rows()
-		if last := rows[len(rows)-1]; !strings.Contains(last, sgr(48, tokyo.AccentKey)) || !strings.Contains(last, sgr(38, tokyo.Canvas)) {
-			t.Errorf("the keycap is drawn %q, want it the canvas on tokyo-night's accent.key, the theme shown", last)
+		if caps := p.rows()[0]; !strings.Contains(caps, sgr(48, tokyo.AccentKey)) || !strings.Contains(caps, sgr(38, tokyo.Canvas)) {
+			t.Errorf("the keycap is drawn %q, want it the canvas on tokyo-night's accent.key, the theme shown", caps)
 		}
 	})
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-tour").WithoutColour(), harnessSize)
 		p.press(0, keyRune('s'))
-		rows := p.rows()
-		if last := rows[len(rows)-1]; !strings.Contains(last, "\x1b[1;7m s ") || strings.Contains(last, "2;") {
-			t.Errorf("without colour, the keycap is drawn %q, want it bold in reverse, and no colour", last)
+		if caps := p.rows()[0]; !strings.Contains(caps, "\x1b[1;7m s ") || strings.Contains(caps, "2;") {
+			t.Errorf("without colour, the keycap is drawn %q, want it bold in reverse, and no colour", caps)
 		}
 	})
 }
@@ -199,10 +193,9 @@ func TestKeycapsFollowTheCanvasThePanelPreviews(t *testing.T) {
 		if slug := canvasSlug(t, p.model.View()); slug != "horizon" {
 			t.Fatalf("three rows up the panel, the screen is drawn in %s, want horizon previewed", slug)
 		}
-		rows := p.rows()
-		last := rows[len(rows)-1]
-		if !strings.Contains(last, sgr(48, horizon.AccentKey)) || !strings.Contains(last, sgr(38, horizon.Canvas)) || strings.Contains(last, sgr(48, tokyo.AccentKey)) {
-			t.Errorf("the keycaps are drawn %q, want them in horizon's accent.key and canvas, the theme previewed", last)
+		caps := p.rows()[0]
+		if !strings.Contains(caps, sgr(48, horizon.AccentKey)) || !strings.Contains(caps, sgr(38, horizon.Canvas)) || strings.Contains(caps, sgr(48, tokyo.AccentKey)) {
+			t.Errorf("the keycaps are drawn %q, want them in horizon's accent.key and canvas, the theme previewed", caps)
 		}
 	})
 }

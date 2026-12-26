@@ -11,11 +11,7 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-const emptySessionsGlyph = "▌ ▌ ▌"
-
-const emptySessionsMessage = "No sessions yet"
-
-const emptySessionsHint = "Press n to start one here · x for projects"
+const emptySessionsMessage = "No sessions. n starts one."
 
 const emptyProjectsGlyph = "▌ ▌ ▌"
 
@@ -56,12 +52,10 @@ func renderEmptyStateBody(glyph, message, hint string, width, height int, th the
 	)
 }
 
-// The Unfiltered guard keeps this distinct from the filtered no-matches state.
+// sessionListEmpty is whether there is no session to list at all. Those of
+// hidden groups are there, though none of them shows.
 func (m Model) sessionListEmpty() bool {
-	if m.sessionList.FilterState() != list.Unfiltered {
-		return false
-	}
-	return len(m.sessionList.VisibleItems()) == 0
+	return m.sessionList.FilterState() == list.Unfiltered && len(m.sessionList.all) == 0
 }
 
 func (m Model) projectListEmpty() bool {
@@ -119,10 +113,6 @@ func emptyFooterDescriptor(keymap []keymapEntry) []keymapEntry {
 		entries = append(entries, e)
 	}
 	return entries
-}
-
-func renderEmptySessionsFooter(width int, th theme.Theme, colourless bool) string {
-	return renderCondensedFooter(emptyFooterDescriptor(sessionsKeymap()), width, th, colourless)
 }
 
 func renderEmptyProjectsFooter(width int, th theme.Theme, colourless bool) string {

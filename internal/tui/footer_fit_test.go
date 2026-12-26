@@ -99,7 +99,7 @@ func TestFitClusterToWidth_EmptyClusterCount(t *testing.T) {
 func TestFitFilterCluster_MatchesSharedHelperAcrossWidths(t *testing.T) {
 	th := testDarkTheme(t)
 	const colourless = false
-	entries := multiSelectFooterEntries(th)
+	entries := filteringFooterEntries(th)
 
 	sep := renderFooterDetail(footerEntrySeparator, th, colourless)
 	ellipsis := renderFooterDetail(footerEllipsis, th, colourless)

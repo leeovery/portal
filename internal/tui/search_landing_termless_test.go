@@ -17,7 +17,7 @@ func TestSearchFormLanding_TermlessForm(t *testing.T) {
 	}
 
 	t.Run("it lands the term-less form on a focused empty sessions filter", func(t *testing.T) {
-		m := searchLanding(t, prefs.ModeFlat, "", sessions, nil)
+		m := searchLanding(t, prefs.ModeByState, "", sessions, nil)
 
 		if m.activePage != PageSessions {
 			t.Errorf("activePage = %v, want PageSessions", m.activePage)
@@ -31,7 +31,7 @@ func TestSearchFormLanding_TermlessForm(t *testing.T) {
 	})
 
 	t.Run("it keeps every live session visible under the empty focused filter", func(t *testing.T) {
-		m := searchLanding(t, prefs.ModeFlat, "", sessions, nil)
+		m := searchLanding(t, prefs.ModeByState, "", sessions, nil)
 
 		want := []string{"myapp-dev", "myapp-prod", "other"}
 		got := sessionNames(m.sessionList.VisibleItems())
@@ -45,7 +45,7 @@ func TestSearchFormLanding_TermlessForm(t *testing.T) {
 		label string
 		mode  prefs.SessionListMode
 	}{
-		{"By Project", prefs.ModeByProject},
+		{"By Project", prefs.ModeByGroup},
 		{"By Group", prefs.ModeByGroup},
 	} {
 		t.Run("it keeps every session visible in "+mode.label, func(t *testing.T) {
@@ -67,14 +67,14 @@ func TestSearchFormLanding_TermlessForm(t *testing.T) {
 
 			var headers int
 			for _, it := range m.sessionList.VisibleItems() {
-				if _, ok := it.(HeaderItem); ok {
+				if _, ok := it.(GroupItem); ok {
 					headers++
 				}
 			}
 			if headers == 0 {
 				t.Fatalf("precondition: the empty query left no group headers in %s", mode.label)
 			}
-			if _, isHeader := m.sessionList.SelectedItem().(HeaderItem); isHeader {
+			if _, isHeader := m.sessionList.SelectedItem().(GroupItem); isHeader {
 				t.Fatalf("selection rests on a group header, want a session row")
 			}
 			if _, ok := m.sessionList.SelectedItem().(SessionItem); !ok {
@@ -84,7 +84,7 @@ func TestSearchFormLanding_TermlessForm(t *testing.T) {
 	}
 
 	t.Run("it narrows on the first typed character", func(t *testing.T) {
-		m := searchLanding(t, prefs.ModeFlat, "", sessions, nil)
+		m := searchLanding(t, prefs.ModeByState, "", sessions, nil)
 
 		m = typeKeys(t, m, "o")
 
@@ -100,20 +100,20 @@ func TestSearchFormLanding_TermlessForm(t *testing.T) {
 	})
 
 	t.Run("it treats s as a filter character while the input is focused", func(t *testing.T) {
-		m := searchLanding(t, prefs.ModeFlat, "", sessions, nil)
+		m := searchLanding(t, prefs.ModeByState, "", sessions, nil)
 
 		m = typeKeys(t, m, "s")
 
 		if got := m.sessionList.FilterValue(); got != "s" {
 			t.Errorf("session filter value = %q, want %q", got, "s")
 		}
-		if got := m.sessionListMode; got != prefs.ModeFlat {
-			t.Errorf("session list mode = %v, want it unswitched (%v)", got, prefs.ModeFlat)
+		if got := m.sessionListMode; got != prefs.ModeByState {
+			t.Errorf("session list mode = %v, want it unswitched (%v)", got, prefs.ModeByState)
 		}
 	})
 
 	t.Run("it does not panic with zero live sessions", func(t *testing.T) {
-		m := searchLanding(t, prefs.ModeFlat, "", nil, nil)
+		m := searchLanding(t, prefs.ModeByState, "", nil, nil)
 		m.termWidth, m.termHeight = 120, 40
 
 		if m.activePage != PageSessions {

@@ -91,7 +91,7 @@ func renameModalFooterRow(th theme.Theme, colourless bool) string {
 }
 
 func (m Model) handleRenameKey() (tea.Model, tea.Cmd) {
-	si, ok := m.selectedSessionItem()
+	si, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}

@@ -58,26 +58,6 @@ func TestOuterFill_PaintsEveryCellTheCanvas(t *testing.T) {
 	})
 }
 
-func TestOuterFill_OutsideListHeightBudget(t *testing.T) {
-	const w, h = 90, 24
-	m := newCanvasTestModel(t, w, h, theme.MemberDark)
-
-	innerHeight := lipgloss.Height(m.viewSessionList())
-	wantPerPage := m.sessionList.Paginator.PerPage
-
-	full := m.View().Content
-
-	if got := m.sessionList.Paginator.PerPage; got != wantPerPage {
-		t.Errorf("list PerPage = %d, want %d (fill must not perturb the list budget)", got, wantPerPage)
-	}
-	if innerHeight > h {
-		t.Fatalf("inner view height %d already exceeds termH %d before the fill", innerHeight, h)
-	}
-	if got := lipgloss.Height(full); got != h {
-		t.Errorf("filled frame height = %d, want %d", got, h)
-	}
-}
-
 func TestOuterFill_RePadsToTermHOnVerticalChange(t *testing.T) {
 	const w, h = 90, 24
 	m := newCanvasTestModel(t, w, h, theme.MemberDark)
@@ -119,8 +99,8 @@ func TestOuterFill_PaginationInvariantPreserved(t *testing.T) {
 	if len(lines) > h {
 		lines = lines[:h]
 	}
-	if !strings.Contains(strings.Join(lines, "\n"), "Sessions") {
-		t.Errorf("title 'Sessions' not visible in the rendered frame under pagination")
+	if !strings.Contains(strings.Join(lines, "\n"), fullWordmark) {
+		t.Errorf("the header is not in the rendered frame of a list that outgrows it")
 	}
 }
 

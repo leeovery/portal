@@ -219,19 +219,19 @@ func (m Model) cancelBurst() (tea.Model, tea.Cmd) {
 	return m, m.burstPipe.receiver()
 }
 
-// Walks Items(), not VisibleItems, so marks survive an applied filter.
+// orderedMarkedSessions is the marked sessions in the order the list has them,
+// whatever a filter shows, then those folded away or in a hidden group.
 func (m Model) orderedMarkedSessions() []string {
 	var ordered []string
-	for _, item := range m.sessionList.Items() {
+	for _, item := range slices.Concat(m.sessionList.Items(), sessionItems(m.sessionList.all)) {
 		si, ok := item.(SessionItem)
 		if !ok {
 			continue
 		}
 		name := si.Session.Name
-		if _, marked := m.selectedSessions[name]; !marked {
-			continue
+		if isSelected(m.selectedSessions, name) && !slices.Contains(ordered, name) {
+			ordered = append(ordered, name)
 		}
-		ordered = append(ordered, name)
 	}
 	return ordered
 }

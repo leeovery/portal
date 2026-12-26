@@ -68,3 +68,9 @@ func (m Model) DetectedResolution() spawn.Resolution { return m.detectResolution
 func (m Model) DetectUnsupported() bool {
 	return m.detectResolved && m.detectResolution == spawn.ResolutionUnsupported
 }
+
+// unsupportedTerminal is whether the terminal is one Portal can name and opens
+// no windows in. Of one it can't name there is nothing to say that helps.
+func (m Model) unsupportedTerminal() bool {
+	return m.DetectUnsupported() && !m.detectIdentity.IsNull()
+}

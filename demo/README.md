@@ -20,10 +20,10 @@ demo/record.sh portal-cold loading    # the tapes named
 | Tape | Scenario or fixture | Size | Art |
 |---|---|---|---|
 | `portal-cold` | `portal-cold` | 120 × 40 | `art/portal-cold.webp`, `.mp4`: the README's lead: the first launch after a reboot, the loading page restoring twelve sessions, the picker landing on them, and a restored session's scrollback previewed |
-| `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list flat, by project and by group, the filter, the preview, and Projects |
+| `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list by state, by group and by most recent, the filter, the preview, and Projects |
 | `themes` | `themes` | 120 × 40 | `art/themes.webp`, `.mp4`: the theme panel, previewing each built-in over the sessions, from tokyo-night and back |
 | `loading` | `portal-cold` | 120 × 40 | `art/loading.webp`, a still: the loading page, 8 of 12 sessions restored |
-| `sessions-by-group` | fixture `sessions-by-group` | 120 × 40 | `art/sessions-by-group.webp`, a still: the sessions by group |
+| `sessions-by-group` | fixture `sessions-by-group` | 108 × 44 | `art/sessions-by-group.webp`, a still: the sessions by group |
 | `preview` | fixture `preview-screen` | 120 × 40 | `art/preview.webp`, a still: a session's scrollback, previewed |
 | `help-modal` | fixture `sessions-help` | 120 × 40 | `art/help-modal.webp`, a still: the keys, over the sessions |
 | `projects` | fixture `projects` | 120 × 40 | `art/projects.webp`, a still: the Projects page |
@@ -43,13 +43,13 @@ A scenario, in `internal/capture/scenarios.go`, is a fixture's world and its cue
 bootstrap streams to the loading page, each step at its offset in seconds from the start, and the
 moment the restore lands:
 
-- **`portal-cold`**, the flat page's twelve sessions as a reboot leaves them where every one has an
+- **`portal-cold`**, twelve sessions as a reboot leaves them where every one has an
   eager resume hook. zmx is checked at 0.25s; the saver's steps come at 0.5, 0.65 and 0.8; the
   sessions are restored one every 0.15s from 0.9, 8 of 12 at 1.95 as the loading frame draws it; the
   restore is done at 2.7 and the latch written at 2.8; and the bootstrap completes at 2.9. The
   lister lists no session before then and all twelve after, so the picker lands on them.
-- **`portal-tour`**, the by-group page's eight sessions, their projects in the groups work, client
-  and personal, opened flat, so `s` steps through every view.
+- **`portal-tour`**, eight sessions, most in the groups client, personal and work, opened by state, so
+  `s` steps through every order.
 - **`themes`**, the tour's world, with a theme source whose rows keep each built-in's own palette,
   so the panel previews each one as its cursor reaches it.
 
@@ -74,12 +74,12 @@ the same way every time: what it shows is set by its cues and the keys pressed. 
 same model plays on `testing/synctest`'s virtual clock, so a scenario's seconds pass in no time,
 with no clock seam added to `internal/tui`.
 
-Each key pressed is shown for a moment as a keycap in the bottom gutter row, right-aligned to the
+Each key pressed is shown for a moment as a keycap in the top gutter row, right-aligned to the
 gutter's inset, so a reader sees what was typed: the capture tool draws them, not the picker. A cap
 shows for 1.5 seconds after the last key, the latest four at most, each named as Portal's footer
 names keys (`⏎ ␣ ↑ ↓ ← → ^↑ ^↓ shift-tab`), bold, in the canvas colour on the theme's `accent.key`.
 They follow the theme the screen shows, the theme panel's previews included, and are drawn in
-reverse video under `NO_COLOR`. They never widen the row or touch the footer above it.
+reverse video under `NO_COLOR`. They never widen the row or touch the page under it.
 
 Each tape runs the capture tool under `TZ=UTC`, so the art never depends on the recording machine's
 zone.

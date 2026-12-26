@@ -204,7 +204,7 @@ func TestResolveTheme_NoFallbackOnFailure(t *testing.T) {
 		{name: "an absent file", arg: filepath.Join(dir, "absent.theme")},
 	}
 
-	fixtures := []string{"sessions-flat", capture.ContrastValidationFixture}
+	fixtures := []string{"sessions-few", capture.ContrastValidationFixture}
 
 	for _, ta := range args {
 		t.Run(ta.name, func(t *testing.T) {
@@ -306,9 +306,9 @@ func TestResolveModel(t *testing.T) {
 	pinned := themetest.Builtin(t, defaultThemeSlug)
 
 	t.Run("known fixture builds a sessions-page model", func(t *testing.T) {
-		m, err := resolveModel("sessions-flat", pinned, false)
+		m, err := resolveModel("sessions-few", pinned, false)
 		if err != nil {
-			t.Fatalf("resolveModel(sessions-flat): %v", err)
+			t.Fatalf("resolveModel(sessions-few): %v", err)
 		}
 		if m.ActivePage() != tui.PageSessions {
 			t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
@@ -320,7 +320,7 @@ func TestResolveModel(t *testing.T) {
 		if err == nil {
 			t.Fatal("resolveModel(nope) returned nil error, want error")
 		}
-		if !strings.Contains(err.Error(), "sessions-flat") {
+		if !strings.Contains(err.Error(), "sessions-few") {
 			t.Errorf("error %q does not list the available fixtures", err.Error())
 		}
 	})
@@ -335,9 +335,9 @@ func TestResolveModel(t *testing.T) {
 func TestResolveModel_PassesConstantNomination(t *testing.T) {
 	pinned := pathThemeForTest(t, "#1A2B3C")
 
-	m, err := resolveModel("sessions-flat", pinned, false)
+	m, err := resolveModel("sessions-few", pinned, false)
 	if err != nil {
-		t.Fatalf("resolveModel(sessions-flat): %v", err)
+		t.Fatalf("resolveModel(sessions-few): %v", err)
 	}
 
 	got := m.View().BackgroundColor
@@ -353,9 +353,9 @@ func TestResolveModel_NoColorWinsOverTheme(t *testing.T) {
 	pinned := pathThemeForTest(t, "#1A2B3C")
 
 	t.Run("NO_COLOR renders the colourless native-bg frame", func(t *testing.T) {
-		m, err := resolveModel("sessions-flat", pinned, true)
+		m, err := resolveModel("sessions-few", pinned, true)
 		if err != nil {
-			t.Fatalf("resolveModel(sessions-flat): %v", err)
+			t.Fatalf("resolveModel(sessions-few): %v", err)
 		}
 
 		if bg := m.View().BackgroundColor; bg != nil {
@@ -367,9 +367,9 @@ func TestResolveModel_NoColorWinsOverTheme(t *testing.T) {
 	})
 
 	t.Run("without NO_COLOR the pinned theme paints", func(t *testing.T) {
-		m, err := resolveModel("sessions-flat", pinned, false)
+		m, err := resolveModel("sessions-few", pinned, false)
 		if err != nil {
-			t.Fatalf("resolveModel(sessions-flat): %v", err)
+			t.Fatalf("resolveModel(sessions-few): %v", err)
 		}
 
 		if got, want := m.View().BackgroundColor, pinned.Canvas.Color(); got != want {
@@ -382,9 +382,9 @@ func TestResolveModel_EnvironmentCannotRecolourAColourlessFixture(t *testing.T) 
 	pinned := pathThemeForTest(t, "#1A2B3C")
 
 	t.Run("the colourless fixture renders colourless without NO_COLOR", func(t *testing.T) {
-		m, err := resolveModel("sessions-asleep-colourless", pinned, false)
+		m, err := resolveModel("sessions-by-state-colourless", pinned, false)
 		if err != nil {
-			t.Fatalf("resolveModel(sessions-asleep-colourless): %v", err)
+			t.Fatalf("resolveModel(sessions-by-state-colourless): %v", err)
 		}
 		if bg := m.View().BackgroundColor; bg != nil {
 			t.Errorf("View().BackgroundColor = %v, want nil — the fixture declares NO_COLOR itself", bg)
@@ -395,9 +395,9 @@ func TestResolveModel_EnvironmentCannotRecolourAColourlessFixture(t *testing.T) 
 	})
 
 	t.Run("its coloured sibling still paints the pinned theme", func(t *testing.T) {
-		m, err := resolveModel("sessions-asleep", pinned, false)
+		m, err := resolveModel("sessions-by-state", pinned, false)
 		if err != nil {
-			t.Fatalf("resolveModel(sessions-asleep): %v", err)
+			t.Fatalf("resolveModel(sessions-by-state): %v", err)
 		}
 		if got, want := m.View().BackgroundColor, pinned.Canvas.Color(); got != want {
 			t.Errorf("canvas = %v, want the pinned theme's %v", got, want)
@@ -413,9 +413,9 @@ func TestResolveProgram_ThemeDrivesBothBranches(t *testing.T) {
 		t.Fatalf("resolveTheme(%q): %v", path, err)
 	}
 
-	fixture, err := resolveProgram("sessions-flat", path, io.Discard, false)
+	fixture, err := resolveProgram("sessions-few", path, io.Discard, false)
 	if err != nil {
-		t.Fatalf("resolveProgram(sessions-flat, %q): %v", path, err)
+		t.Fatalf("resolveProgram(sessions-few, %q): %v", path, err)
 	}
 	if got, want := fixture.(tui.Model).View().BackgroundColor, pinned.Canvas.Color(); got != want {
 		t.Errorf("the fixture canvas = %v, want the resolved theme's %v", got, want)

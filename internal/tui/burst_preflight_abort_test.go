@@ -5,13 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/spawntest"
-	"github.com/leeovery/portal/internal/theme"
 )
 
 func TestBurstPreflightAbort_AbortsAtomicallyNoAdapterNoSelfAttach(t *testing.T) {
@@ -84,170 +81,16 @@ func TestBurstPreflightAbort_BannerNamesGoneSessionWithEscDismiss(t *testing.T) 
 		t.Errorf("abortBannerText = %q, want %q (byte-match the design copy)", rm.abortBannerText, want)
 	}
 
-	first := ansi.Strip(bannerFirstLine(rm))
+	first := ansi.Strip(rm.renderActiveNoticeBand())
 	wantLeft := flashWarningGlyph + " 'fen-flint-explore' is gone — nothing opened"
 	if !strings.Contains(first, wantLeft) {
-		t.Errorf("section-header row must read %q:\n%s", wantLeft, first)
+		t.Errorf("band must read %q:\n%s", wantLeft, first)
 	}
 	if !strings.Contains(first, "esc dismiss") {
-		t.Errorf("section-header row must show the right-aligned %q hint:\n%s", "esc dismiss", first)
+		t.Errorf("band must show the right-aligned %q hint:\n%s", "esc dismiss", first)
 	}
 	if strings.Contains(first, "selected") {
 		t.Errorf("abort banner must own the row over the multi-select banner:\n%s", first)
-	}
-}
-
-func TestPreflightAbortHeader_RedGlyphMessageDimHint(t *testing.T) {
-	const msg = "'fen-flint-explore' is gone — nothing opened"
-	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		header := renderPreflightAbortHeader(msg, sectionHeaderWidth, th, false)
-		wantLeft := flashWarningGlyph + " " + msg
-
-		if !strings.Contains(ansi.Strip(header), wantLeft) {
-			t.Errorf("abort banner missing %q:\n%s", wantLeft, ansi.Strip(header))
-		}
-		redRun := headerStyle(th.StateDestructive, th, false).Render(wantLeft)
-		if !strings.Contains(header, redRun) {
-			t.Errorf("abort banner missing the state.destructive %q run:\n%s", wantLeft, header)
-		}
-		detailRun := headerStyle(th.TextMuted, th, false).Render("esc dismiss")
-		if !strings.Contains(header, detailRun) {
-			t.Errorf("abort banner missing the text.muted %q run:\n%s", "esc dismiss", header)
-		}
-	}
-}
-
-func TestPreflightAbortHeader_RightAlignedOneRow(t *testing.T) {
-	header := renderPreflightAbortHeader("'x' is gone — nothing opened", sectionHeaderWidth, testDarkTheme(t), false)
-
-	if got := lipgloss.Height(header); got != 1 {
-		t.Errorf("abort banner height = %d, want exactly 1 row:\n%s", got, header)
-	}
-	if got := lipgloss.Width(header); got != sectionHeaderWidth {
-		t.Errorf("abort banner width = %d, want exactly %d (flex spacer to content width)", got, sectionHeaderWidth)
-	}
-	stripped := ansi.Strip(header)
-	msgIdx := strings.Index(stripped, "nothing opened")
-	hintIdx := strings.LastIndex(stripped, "esc dismiss")
-	if msgIdx < 0 || hintIdx < 0 {
-		t.Fatalf("banner missing a cluster: msgIdx=%d hintIdx=%d\n%s", msgIdx, hintIdx, stripped)
-	}
-	if hintIdx < msgIdx {
-		t.Errorf("hint (idx %d) appears before the message (idx %d); must be right-aligned", hintIdx, msgIdx)
-	}
-}
-
-func TestPreflightAbortHeader_ColourlessDropsHueAndCanvas(t *testing.T) {
-	header := renderPreflightAbortHeader("'x' is gone — nothing opened", sectionHeaderWidth, testDarkTheme(t), true)
-	stripped := ansi.Strip(header)
-
-	for _, sub := range []string{flashWarningGlyph, "nothing opened", "esc dismiss"} {
-		if !strings.Contains(stripped, sub) {
-			t.Errorf("colourless abort banner dropped %q:\n%s", sub, stripped)
-		}
-	}
-	if seq := canvasSeq(t, testDarkTheme(t)); strings.Contains(header, seq) {
-		t.Errorf("colourless abort banner still paints the canvas background %q", seq)
-	}
-	for _, tok := range []theme.Token{testDarkTheme(t).StateDestructive, testDarkTheme(t).TextMuted} {
-		if seq := tokenFgSeq(t, tok); strings.Contains(header, seq) {
-			t.Errorf("colourless abort banner still emits a foreground role sequence %q", seq)
-		}
-	}
-}
-
-func TestSessionRow_GoneFlaggedShowsRedWarningAndBadge(t *testing.T) {
-	d := SessionDelegate{
-		Theme:       testDarkTheme(t),
-		MultiSelect: true,
-		Selected:    markedSet("account-workflows-codify", "driftwood-web-r8suyU"),
-		GoneFlagged: markedSet("fen-flint-explore"),
-	}
-	items := flatItems(
-		Session{Name: "account-workflows-codify", Attached: true},
-		Session{Name: "fen-flint-explore", Attached: false},
-		Session{Name: "driftwood-web-r8suyU", Attached: true},
-	)
-
-	gone := renderRow(d, 80, items, 1, 1)
-	strippedGone := ansi.Strip(gone)
-
-	if col := visibleColOf(gone, flashWarningGlyph); col != 0 {
-		t.Errorf("gone row ⚠ must sit at left-bar col 0, got col %d: %q", col, strippedGone)
-	}
-	if strings.Contains(strippedGone, multiSelectMarker) {
-		t.Errorf("gone row must NOT render the ● marker (⚠ takes precedence): %q", strippedGone)
-	}
-	if !strings.Contains(strippedGone, goneBadge) {
-		t.Errorf("gone row must render the red %q badge: %q", goneBadge, strippedGone)
-	}
-	if strings.Contains(strippedGone, rowIndicatorGlyph) {
-		t.Errorf("gone row must NOT render the attached indicator: %q", strippedGone)
-	}
-	if seq := tokenFgSeq(t, testDarkTheme(t).StateDestructive); !strings.Contains(gone, seq) {
-		t.Errorf("gone row missing the state.destructive role sequence %q: %q", seq, escSeq(gone))
-	}
-
-	survivor := renderRow(d, 80, items, 0, 1)
-	if col := visibleColOf(survivor, multiSelectMarker); col != 0 {
-		t.Errorf("survivor row must keep its ● at col 0, got col %d: %q", col, ansi.Strip(survivor))
-	}
-	if strings.Contains(ansi.Strip(survivor), flashWarningGlyph) {
-		t.Errorf("survivor row must not render the ⚠: %q", ansi.Strip(survivor))
-	}
-	if seq := tokenFgSeq(t, testDarkTheme(t).AccentPrimary); !strings.Contains(survivor, seq) {
-		t.Errorf("survivor row missing the accent.primary ● role sequence %q: %q", seq, escSeq(survivor))
-	}
-}
-
-func TestSessionRow_GoneFlaggedWidthByteUnchanged(t *testing.T) {
-	const w = 80
-	items := flatItems(
-		Session{Name: "fen-flint-explore", Attached: false},
-		Session{Name: "driftwood-web-r8suyU", Attached: true},
-	)
-	gone := renderRow(SessionDelegate{Theme: testDarkTheme(t), MultiSelect: true, GoneFlagged: markedSet("fen-flint-explore")}, w, items, 0, 1)
-	normal := renderRow(SessionDelegate{Theme: testDarkTheme(t), MultiSelect: true}, w, items, 0, 1)
-
-	if gw, nw := lipgloss.Width(gone), lipgloss.Width(normal); gw != nw || gw != w {
-		t.Errorf("gone row width changed by the flag: gone=%d normal=%d, want %d", gw, nw, w)
-	}
-	const name = "fen-flint-explore"
-	gc, nc := visibleColOf(gone, name), visibleColOf(normal, name)
-	if gc < 0 || nc < 0 {
-		t.Fatalf("name missing: gone=%q normal=%q", ansi.Strip(gone), ansi.Strip(normal))
-	}
-	if gc != nc {
-		t.Errorf("name shifted by the gone flag: gone col %d, normal col %d", gc, nc)
-	}
-}
-
-func TestSessionRow_GoneFlaggedColourlessSurvives(t *testing.T) {
-	d := SessionDelegate{Theme: testDarkTheme(t), Colourless: true, MultiSelect: true, GoneFlagged: markedSet("fen-flint-explore")}
-	items := flatItems(Session{Name: "fen-flint-explore", Attached: false})
-	out := renderRow(d, 80, items, 0, 0)
-	stripped := ansi.Strip(out)
-
-	if !strings.Contains(stripped, flashWarningGlyph) {
-		t.Errorf("colourless gone row dropped the ⚠ glyph: %q", stripped)
-	}
-	if !strings.Contains(stripped, goneBadge) {
-		t.Errorf("colourless gone row dropped the %q badge: %q", goneBadge, stripped)
-	}
-	if seq := tokenFgSeq(t, testDarkTheme(t).StateDestructive); strings.Contains(out, seq) {
-		t.Errorf("colourless gone row still emits the state.destructive fg %q", seq)
-	}
-	if seq := canvasSeq(t, testDarkTheme(t)); strings.Contains(out, seq) {
-		t.Errorf("colourless gone row still paints the canvas background %q", seq)
-	}
-}
-
-func TestSessionRow_HeaderNeverGoneFlagged(t *testing.T) {
-	d := SessionDelegate{Theme: testDarkTheme(t), MultiSelect: true, GoneFlagged: markedSet("work")}
-	items := []list.Item{HeaderItem{Heading: "work", Count: 3, Key: "work"}}
-	out := renderRow(d, 80, items, 0, 0)
-	if strings.Contains(ansi.Strip(out), flashWarningGlyph) || strings.Contains(ansi.Strip(out), goneBadge) {
-		t.Errorf("HeaderItem must never carry the gone flag: %q", ansi.Strip(out))
 	}
 }
 
@@ -270,7 +113,7 @@ func TestBurstPreflightAbort_PrunesGoneKeepsSurvivorsMarked(t *testing.T) {
 	if !rm.MultiSelectActive() {
 		t.Error("prune must stay in multi-select mode")
 	}
-	view := ansi.Strip(rm.sessionList.View())
+	view := ansi.Strip(listView(rm))
 	if !strings.Contains(view, goneBadge) {
 		t.Errorf("the rendered list must show the %q badge on the gone row:\n%s", goneBadge, view)
 	}
@@ -323,8 +166,8 @@ func TestBurstPreflightAbort_EscDismissesWithoutExitingMode(t *testing.T) {
 		t.Error("the survivor must stay marked after dismissal")
 	}
 	am.termWidth = 120
-	if footer := footerVisible(am.renderSessionsFooterForFilterState()); !strings.Contains(footer, "m toggle") {
-		t.Errorf("after dismissal the multi-select footer must render (missing 'm toggle'):\n%s", footer)
+	if footer := footerVisible(renderSessionsFooter(am.footerEntries(), am.contentWidth(), am.themeState.active, am.colourless)); !strings.Contains(footer, "m pick") {
+		t.Errorf("after dismissal the multi-select footer must render (missing 'm pick'):\n%s", footer)
 	}
 
 	after2, _ := am.updateSessionList(tea.KeyPressMsg{Code: tea.KeyEscape})

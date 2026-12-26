@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -153,9 +154,6 @@ func TestColourless_StateStaysGlyphDistinct(t *testing.T) {
 			t.Errorf("colourless frame missing %q (state must stay glyph-distinct without colour)", want)
 		}
 	}
-	if line := strings.TrimRight(firstLineContaining(strings.Split(ansi.Strip(frame), "\n"), "alpha"), " "); !strings.HasSuffix(line, " "+attachedIndicatorLetter) {
-		t.Errorf("colourless attached row must end in its letter %q; got %q", attachedIndicatorLetter, line)
-	}
 	if !strings.Contains(frame, "▌") {
 		t.Errorf("colourless frame missing the selector bar glyph (state via glyph, not colour)")
 	}
@@ -173,9 +171,6 @@ func TestColourless_StructureMatchesColouredFrame(t *testing.T) {
 		if lw := lipgloss.Width(line); lw != w {
 			t.Errorf("colourless line %d width = %d, want exactly %d (padded to termW)", i, lw, w)
 		}
-	}
-	if !strings.Contains(frame, "Sessions") {
-		t.Errorf("colourless frame missing the 'Sessions' section header")
 	}
 }
 
@@ -199,7 +194,7 @@ func TestColourless_FilterParity(t *testing.T) {
 	colourless.SetSessionListFilter("charl")
 	coloured.SetSessionListFilter("charl")
 
-	if !colourless.sessionList.IsFiltered() {
+	if colourless.sessionList.FilterState() != list.FilterApplied {
 		t.Fatalf("colourless filter did not apply")
 	}
 	cl, co := visibleSessionNames(colourless), visibleSessionNames(coloured)

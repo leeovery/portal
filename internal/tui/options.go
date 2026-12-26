@@ -25,10 +25,9 @@ func (m Model) WithCommand(command []string) Model {
 }
 
 // WithCurrentSession names the session the picker runs inside, which the list
-// leaves out and the title names; empty, outside a session, does neither.
+// leaves out; empty, outside a session, leaves none out.
 func (m Model) WithCurrentSession(currentSession string) Model {
 	m.currentSession = currentSession
-	// Routed through rebuildSessionList so exclusion composes with grouping.
 	(&m).rebuildSessionList()
 	return m
 }
@@ -38,8 +37,14 @@ type Option func(*Model)
 // WithClock replaces the wall clock the model reads.
 func WithClock(now func() time.Time) Option {
 	return func(m *Model) {
-		m.wheel.now = now
+		m.now, m.wheel.now = now, now
 	}
+}
+
+// WithAgesAsOf tells the time the rows' ages are given as of by asOf, in place
+// of the picker's clock.
+func WithAgesAsOf(asOf func() time.Time) Option {
+	return func(m *Model) { m.agesAsOf = asOf }
 }
 
 func WithKiller(k SessionKiller) Option {
@@ -72,8 +77,7 @@ func WithSearchForm(term string) Option {
 	}
 }
 
-// Flat is a valid explicit value, so callers always pass the option. The mode is
-// re-applied on every session ingestion.
+// WithInitialMode opens the list in the order mode.
 func WithInitialMode(mode prefs.SessionListMode) Option {
 	return func(m *Model) {
 		m.sessionListMode = mode
@@ -206,8 +210,8 @@ func WithPreviewRefresh(every time.Duration) Option {
 	}
 }
 
-// WithDirRunner finds the project of a session's cwd, which grouping falls
-// back to for a session with no recorded directory.
+// WithDirRunner finds the project of a session's cwd, for a session with no
+// recorded directory.
 func WithDirRunner(runner resolver.CommandRunner) Option {
 	return func(m *Model) {
 		m.dirRunner = runner
@@ -258,8 +262,8 @@ func WithOpeningFlash(text string) Option {
 	}
 }
 
-// The names need not resolve to a loaded session yet — the delegate matches on
-// name as rows ingest.
+// The names need not resolve to a loaded session yet: a row is marked by its
+// name.
 func WithInitialMultiSelect(names []string) Option {
 	return func(m *Model) {
 		if len(names) == 0 {
@@ -270,7 +274,6 @@ func WithInitialMultiSelect(names []string) Option {
 		for _, n := range names {
 			m.selectedSessions[n] = struct{}{}
 		}
-		m.refreshSessionDelegate()
 	}
 }
 

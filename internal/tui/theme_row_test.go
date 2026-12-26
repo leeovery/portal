@@ -637,16 +637,15 @@ func TestThemeRow_CursorRowBoldsOnlyTheLabel(t *testing.T) {
 	}
 }
 
-func TestThemeRow_CursorRowLabelStyleMatchesSessionName(t *testing.T) {
+func TestThemeRow_CursorRowLabelStyleMatchesARowsName(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
 		for _, colourless := range []bool{false, true} {
 			panel := themeRowDelegate{Theme: th, Colourless: colourless, Width: themeRowTestPreferredWidth}
-			session := SessionDelegate{Theme: th, Colourless: colourless}
 
 			it := themeRowItem{Row: validThemeRow("nord")}
-			want := session.rowToken(nameBase, th.TextOnSelection, true).Render("sample")
+			want := rowTokenStyle(nameBase, th.TextOnSelection, th, true, colourless).Render("sample")
 			if got := panel.labelStyle(it, true).Render("sample"); got != want {
-				t.Errorf("[%v colourless=%v] the panel's selected label style renders %q, want the Sessions selected name's %q",
+				t.Errorf("[%v colourless=%v] the panel's selected label style renders %q, want a list row's %q",
 					themeLabel(th), colourless, escSeq(got), escSeq(want))
 			}
 		}

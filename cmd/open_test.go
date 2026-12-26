@@ -1347,9 +1347,6 @@ func TestBuildTUIModel(t *testing.T) {
 		if m.CurrentSession() != "my-session" {
 			t.Errorf("CurrentSession() = %q, want %q", m.CurrentSession(), "my-session")
 		}
-		if m.SessionListTitle() != "Sessions (current: my-session)" {
-			t.Errorf("SessionListTitle() = %q, want %q", m.SessionListTitle(), "Sessions (current: my-session)")
-		}
 	})
 
 	t.Run("cwd wired correctly", func(t *testing.T) {

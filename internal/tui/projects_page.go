@@ -6,7 +6,6 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -17,6 +16,10 @@ type ProjectsLoadedMsg struct {
 
 	// actionErr is the failure of the row action this load follows.
 	actionErr error
+	// read is when the load began, among every read the picker has made, and
+	// stamp what the files behind the list stood at then.
+	read  uint64
+	stamp Stamp
 }
 
 func newProjectList() list.Model {
@@ -79,31 +82,33 @@ func (m Model) loadProjects() tea.Cmd {
 // action the read follows, nil for none.
 func (m Model) readProjects(actionErr error) ProjectsLoadedMsg {
 	_, _ = m.projectStore.CleanStale()
+	read, stamp := m.readings.begin(), m.stamp()
 	c, err := m.projectStore.Load()
-	return ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups, Err: err, actionErr: actionErr}
+	return ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups, Err: err, actionErr: actionErr, read: read, stamp: stamp}
 }
 
 // applyProjectsLoaded takes in a load of the projects. A failed one keeps the
 // rows it gave, and flashes only over rows, since a page with none says it in
 // their place. A row action's failure flashes over the load's, being the more
-// useful of the two.
-func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (tea.Model, tea.Cmd) {
-	m.projectsErr = msg.Err
+// useful of the two. One that began before the last to land changes nothing.
+func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	failure := msg.actionErr
+	outrun := m.readings.outrun(&m.projectsRead, msg.read)
+	if !outrun {
+		m.projectsErr, m.projectsStamp = msg.Err, msg.stamp.Projects
+	}
 	switch {
+	case outrun:
 	case msg.Err == nil:
 		m.setCatalog(project.Catalog{Projects: msg.Projects, Groups: msg.Groups})
+		m.forgetFoldsGone()
 		relist(&m.projectList, ProjectsToListItems(msg.Projects), true)
 		if m.termWidth > 0 || m.termHeight > 0 {
 			m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 		}
-		// Sessions and projects load concurrently, so a SessionsMsg that arrived
-		// first grouped every session against empty projects and dumped them in
-		// the catch-all. Re-group now the records are cached.
-		grouped := m.sessionListMode == prefs.ModeByProject || m.sessionListMode == prefs.ModeByGroup
-		if grouped && len(m.sessions) > 0 {
-			(&m).rebuildSessionList()
-		}
+		// Sessions and projects load together, so sessions that came first were
+		// listed with no project known.
+		m.rebuildSessionList()
 	case failure == nil && len(m.projectList.Items()) > 0:
 		message, _ := projectsFault(msg.Err)
 		failure = errors.New(message)
@@ -114,7 +119,7 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (tea.Model, tea.Cmd) {
 	}
 	m.projectsLoaded = true
 	m.evaluateDefaultPage()
-	return m, cmd
+	return m, tea.Batch(cmd, m.watchSessions())
 }
 
 func (m Model) selectedProjectItem() (ProjectItem, bool) {

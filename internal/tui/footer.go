@@ -17,12 +17,6 @@ const (
 
 const footerEllipsis = "…"
 
-// Entries are a parameter, not a sessionsKeymap() call: the footer must be
-// filtered in lockstep with `?` help, which drops a blocked `t` or `m`.
-func renderSessionsFooter(entries []keymapEntry, width int, th theme.Theme, colourless bool) string {
-	return renderCondensedFooter(entries, width, th, colourless)
-}
-
 func renderProjectsFooter(entries []keymapEntry, width int, th theme.Theme, colourless bool) string {
 	return renderCondensedFooter(entries, width, th, colourless)
 }
@@ -41,39 +35,6 @@ func commandPendingFooterEntries(th theme.Theme) []filterFooterEntry {
 		})
 	}
 	return entries
-}
-
-const (
-	multiSelectNavGlyph     = "↑↓"
-	multiSelectNavLabel     = "navigate"
-	multiSelectToggleGlyph  = "m"
-	multiSelectToggleLabel  = "toggle"
-	multiSelectPreviewGlyph = "␣" // U+2423
-	multiSelectPreviewLabel = "preview"
-	multiSelectOpenGlyph    = "⏎" // U+23CE
-	multiSelectOpenLabel    = "open"
-	multiSelectCancelGlyph  = "esc"
-	multiSelectCancelLabel  = "cancel"
-)
-
-func multiSelectFooterEntries(th theme.Theme) []filterFooterEntry {
-	return []filterFooterEntry{
-		{Key: []keyGlyph{{multiSelectNavGlyph, th.AccentKey}}, Label: multiSelectNavLabel},
-		{Key: []keyGlyph{{multiSelectToggleGlyph, th.AccentKey}}, Label: multiSelectToggleLabel},
-		{Key: []keyGlyph{{multiSelectPreviewGlyph, th.AccentKey}}, Label: multiSelectPreviewLabel},
-		{Key: []keyGlyph{{multiSelectOpenGlyph, th.AccentKey}}, Label: multiSelectOpenLabel},
-		{Key: []keyGlyph{{multiSelectCancelGlyph, th.AccentKey}}, Label: multiSelectCancelLabel},
-	}
-}
-
-// The multi-select footer carries no `? help` anchor, so it cannot route
-// through renderFilterFooter/filterFooterRow (those hardcode one).
-func renderMultiSelectFooter(width int, th theme.Theme, colourless bool) string {
-	w := headerWidthOrFallback(width)
-	rule := footerTopRule(w, th, colourless)
-	left, leftWidth := fitFilterCluster(multiSelectFooterEntries(th), w, th, colourless)
-	row := assembleRightAnchoredRow(left, leftWidth, "", 0, w, th, colourless)
-	return lipgloss.JoinVertical(lipgloss.Left, rule, row)
 }
 
 func fitFilterCluster(entries []filterFooterEntry, w int, th theme.Theme, colourless bool) (string, int) {

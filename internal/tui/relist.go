@@ -77,8 +77,7 @@ func rowToHold(held, rows []list.Item) int {
 	return len(rows) - 1
 }
 
-// rowOf is where row is among rows, -1 where it isn't, whatever group it is
-// under in either.
+// rowOf is where row is among rows, -1 where it isn't.
 func rowOf(row list.Item, rows []list.Item) int {
 	id, ok := rowIDOf(row)
 	if !ok {
@@ -87,17 +86,10 @@ func rowOf(row list.Item, rows []list.Item) int {
 	return slices.IndexFunc(rows, func(r list.Item) bool { rid, _ := rowIDOf(r); return rid == id })
 }
 
-// rowIDOf is what row stands for across re-lists: a session, by name, or a
-// project, by path. It reports false for a group's heading, which the cursor
-// never rests on.
+// rowIDOf is what row stands for across re-lists: a project, by path.
 func rowIDOf(row list.Item) (string, bool) {
-	switch row := row.(type) {
-	case SessionItem:
-		return row.Session.Name, true
-	case ProjectItem:
-		return row.Project.Path, true
-	}
-	return "", false
+	project, ok := row.(ProjectItem)
+	return project.Project.Path, ok
 }
 
 // cursorHeld reports whether a re-list keeps the sessions' cursor on its
@@ -109,11 +101,9 @@ func (m Model) cursorHeld() bool {
 }
 
 // moveSessionCursor puts the cursor on the session name, leaving it where it is
-// when no row shows it.
+// when it isn't listed. One folded away has it on the line it folded into.
 func (m *Model) moveSessionCursor(name string) {
-	if i := rowOf(SessionItem{Session: Session{Name: name}}, m.sessionList.VisibleItems()); i >= 0 {
-		m.sessionList.Select(i)
-	}
+	m.sessionList.moveTo(lineID{lineSession, name})
 }
 
 // sizeList sizes l so its page count, and with it whether the pagination row

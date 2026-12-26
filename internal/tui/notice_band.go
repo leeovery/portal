@@ -1,16 +1,18 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/theme"
 )
 
 const noticeBarGlyph = "▌"
 
-// What tells the two bands apart under NO_COLOR: a warning carries it, and the
-// info band no glyph.
+// What tells a warning apart under NO_COLOR: no other band carries it.
 const flashWarningGlyph = "⚠"
 
 // bandInfo and bandCommand are the same element at the base — same bar, same
@@ -21,10 +23,19 @@ const (
 	bandWarning noticeBandRole = iota
 	bandInfo
 	bandCommand
+	// bandDone says what was just done, naming what it was done to in the
+	// attention colour.
+	bandDone
+	// bandUnsupported says Portal can open no windows in this terminal, and
+	// where to read of it.
+	bandUnsupported
 	// bandStartup is bandWarning cut to the page's height and naming the key
 	// that dismisses it, since it stays until then.
 	bandStartup
 )
+
+// escDismissHint names the key that takes down a band that stays till then.
+const escDismissHint = "esc dismiss"
 
 const commandBandCaret = "▸"
 
@@ -38,7 +49,7 @@ const noGroupsSignpostText = "No groups yet — link a folder to one: portal gro
 
 func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
 	switch r {
-	case bandWarning, bandStartup:
+	case bandWarning, bandStartup, bandDone, bandUnsupported:
 		return th.AccentAttention
 	default:
 		return th.AccentPrimary
@@ -56,7 +67,7 @@ func (r noticeBandRole) tintToken(th theme.Theme) theme.Token {
 
 func (r noticeBandRole) statusGlyph() string {
 	switch r {
-	case bandWarning, bandStartup:
+	case bandWarning, bandStartup, bandUnsupported:
 		return flashWarningGlyph
 	default:
 		return ""
@@ -92,16 +103,42 @@ func newBandBase(role noticeBandRole, th theme.Theme, colourless bool) bandBase 
 	tint := role.tintToken(th)
 	return bandBase{
 		tint: tint,
-		bar:  noticeBandFgStyle(role.barToken(th), tint, th, colourless).Render(noticeBarGlyph),
+		bar:  noticeBandFgStyle(role.barToken(th), tint, th, colourless).Bold(role == bandDone).Render(noticeBarGlyph),
 		gap:  noticeBandTintStyle(tint, th, colourless).Render(" "),
 	}
 }
 
+// notice is what a band says. label, where there is one, is the part of text
+// that stands out, and hint the key at its right.
+type notice struct{ text, label, hint string }
+
+// bandRows is a band's text as it is laid out: its rows, what of them stands
+// out, and a hint at the right end of the first, where link leads.
+type bandRows struct {
+	rows              []string
+	label, hint, link string
+}
+
 // The result is multi-line when the message does not fit the width left after
 // the prefix, so a caller budgeting rows must measure the rendered height.
-func renderNoticeBand(role noticeBandRole, message string, onBandText theme.Token, width int, th theme.Theme, colourless bool) string {
-	rows := wrappedLines(message, noticeBandTextWidth(role, width))
-	return renderNoticeBandRows(role, rows, "", onBandText, width, th, colourless)
+func renderNoticeBand(role noticeBandRole, said notice, width int, th theme.Theme, colourless bool) string {
+	rows := wrappedLines(said.text, noticeBandTextWidth(role, width))
+	return renderNoticeBandRows(role, bandRows{rows: rows, label: said.label, hint: said.hint}, width, th, colourless)
+}
+
+// renderBandText is a row's text, the label in it standing out. A label the
+// wrapping cut in two doesn't.
+func renderBandText(role noticeBandRole, text, label string, fg lipgloss.Style, tint theme.Token, th theme.Theme, colourless bool) string {
+	before, after, found := strings.Cut(text, label)
+	if label == "" || !found {
+		return fg.Render(text)
+	}
+	out := noticeBandFgStyle(role.barToken(th), tint, th, colourless).Bold(true)
+	drawn := fg.Render(before) + out.Render(label)
+	if after != "" {
+		drawn += fg.Render(after)
+	}
+	return drawn
 }
 
 // noticeBandTextWidth is the width a band's text wraps to, after its prefix. A
@@ -119,14 +156,17 @@ func noticeBandPrefixWidth(role noticeBandRole) int {
 	return width
 }
 
-// hint sits at the right end of the first row, whose text leaves it room.
-func renderNoticeBandRows(role noticeBandRole, rows []string, hint string, onBandText theme.Token, width int, th theme.Theme, colourless bool) string {
+func renderNoticeBandRows(role noticeBandRole, said bandRows, width int, th theme.Theme, colourless bool) string {
 	w := headerWidthOrFallback(width)
 	base := newBandBase(role, th, colourless)
 	tint := base.tint
 	gap := base.gap
 	bar := base.bar
-	fg := noticeBandFgStyle(onBandText, tint, th, colourless)
+	fg := noticeBandFgStyle(noticeBandOnBandText(role, th), tint, th, colourless)
+	hintStyle := fg
+	if said.link != "" {
+		hintStyle = fg.Hyperlink(said.link)
+	}
 
 	glyph := role.statusGlyph()
 	prefixWidth := noticeBandPrefixWidth(role)
@@ -137,8 +177,8 @@ func renderNoticeBandRows(role noticeBandRole, rows []string, hint string, onBan
 		contIndent = noticeBandTintStyle(tint, th, colourless).Render(strings.Repeat(" ", prefixWidth-barGapWidth))
 	}
 
-	lines := make([]string, 0, len(rows))
-	for i, text := range rows {
+	lines := make([]string, 0, len(said.rows))
+	for i, text := range said.rows {
 		segs := []string{bar, gap}
 		if i == 0 {
 			if glyph != "" {
@@ -147,10 +187,9 @@ func renderNoticeBandRows(role noticeBandRole, rows []string, hint string, onBan
 		} else if contIndent != "" {
 			segs = append(segs, contIndent)
 		}
-		segs = append(segs, fg.Render(text))
-		if i == 0 && hint != "" {
-			space := max(w-prefixWidth-lipgloss.Width(text)-lipgloss.Width(hint), 0)
-			segs = append(segs, noticeBandTintStyle(tint, th, colourless).Render(strings.Repeat(" ", space)), fg.Render(hint))
+		segs = append(segs, renderBandText(role, text, said.label, fg, tint, th, colourless))
+		if space := w - prefixWidth - lipgloss.Width(text) - lipgloss.Width(said.hint); i == 0 && said.hint != "" && space > 0 {
+			segs = append(segs, noticeBandTintStyle(tint, th, colourless).Render(strings.Repeat(" ", space)), hintStyle.Render(said.hint))
 		}
 
 		row := lipgloss.JoinHorizontal(lipgloss.Top, segs...)
@@ -191,76 +230,99 @@ func noticeBandPadRight(seg string, segWidth, w int, tint theme.Token, th theme.
 	return padRightWithStyle(seg, segWidth, w, noticeBandTintStyle(tint, th, colourless))
 }
 
-// The flash arm deliberately ignores m.multiSelectMode so a spawn-failure flash
-// co-renders with the `N selected` banner — do not add `&& !m.multiSelectMode`.
-// The filter line has no arm here: it claims the section-header row, a different
-// physical row, so the two co-render.
-func (m Model) activeNoticeBand() (role noticeBandRole, message string, ok bool) {
-	if role, message, live := m.flashSlotClaim(); live {
-		return role, message, true
+// activeNoticeBand is the band the sessions page shows, one at a time: why
+// nothing opened, a flash, then what stands until it changes.
+func (m Model) activeNoticeBand() (role noticeBandRole, said notice, ok bool) {
+	if m.abortBannerText != "" {
+		return bandWarning, notice{text: m.abortBannerText, hint: escDismissHint}, true
 	}
-	// unsupportedBannerActive is the same predicate applySectionHeader's
-	// claimant reads, so the suppression and the swap cannot drift.
-	if m.noGroupsSignpost && !m.multiSelectMode && !m.unsupportedBannerActive() {
-		return bandInfo, noGroupsSignpostText, true
+	if role, said, live := m.flashSlotClaim(); live {
+		return role, said, true
+	}
+	switch {
+	case m.multiSelectMode:
+	case m.unsupportedTerminal():
+		return bandUnsupported, notice{}, true
+	case m.noGroupsYet():
+		return bandInfo, notice{text: noGroupsSignpostText}, true
 	}
 	// ok=false, so the returned role is a never-rendered placeholder.
-	return bandWarning, "", false
+	return bandWarning, notice{}, false
 }
 
 // The slot is deliberately not scoped to a set of flash origins: closing the
 // theme panel discharges an outstanding failed-commit report whether or not a
 // flash rendered, so filtering by set-site would destroy it rather than defer it.
-func (m Model) activeProjectNoticeBand() (role noticeBandRole, message string, ok bool) {
-	if role, message, live := m.flashSlotClaim(); live {
-		return role, message, true
+func (m Model) activeProjectNoticeBand() (role noticeBandRole, said notice, ok bool) {
+	if role, said, live := m.flashSlotClaim(); live {
+		return role, said, true
 	}
 	// Above the commandPending arm: the banner asking for a pick is displaced
 	// once the pick is made.
 	if m.stagedMint {
-		return bandInfo, stagedMintBandText, true
+		return bandInfo, notice{text: stagedMintBandText}, true
 	}
 	if m.commandPending {
-		return bandCommand, commandBandText, true
+		return bandCommand, notice{text: commandBandText}, true
 	}
-	return bandWarning, "", false
+	return bandWarning, notice{}, false
 }
 
 func (m Model) renderActiveProjectNoticeBand() string {
-	role, message, ok := m.activeProjectNoticeBand()
+	role, said, ok := m.activeProjectNoticeBand()
 	if !ok {
 		return ""
 	}
-	return m.renderBand(role, message)
+	return m.renderBand(role, said)
 }
 
-// Two roles compose their own band from the model, so neither consumes the
-// message.
-func (m Model) renderBand(role noticeBandRole, message string) string {
+// Three roles compose their own band from the model, so none consumes what is
+// said.
+func (m Model) renderBand(role noticeBandRole, said notice) string {
 	th, width := m.themeState.active, m.contentWidth()
 	switch role {
 	case bandCommand:
 		return renderCommandBand(m.command, width, th, m.colourless)
 	case bandStartup:
 		fitted, _ := m.fittedStartupWarnings()
-		return renderNoticeBandRows(role, fitted.rows, fitted.hint, noticeBandOnBandText(role, th), width, th, m.colourless)
+		return renderNoticeBandRows(role, bandRows{rows: fitted.rows, hint: fitted.hint}, width, th, m.colourless)
+	case bandUnsupported:
+		return renderUnsupportedBand(m.detectIdentity, width, th, m.colourless)
 	default:
-		return renderNoticeBand(role, message, noticeBandOnBandText(role, th), width, th, m.colourless)
+		return renderNoticeBand(role, said, width, th, m.colourless)
 	}
 }
 
-func (m Model) flashClaim() (role noticeBandRole, message string, ok bool) {
-	if m.flashText == "" {
-		return bandWarning, "", false
+const (
+	unsupportedDocsHint = "see docs"
+	unsupportedDocsURL  = "https://github.com/leeovery/portal/blob/main/docs/custom-terminals.md"
+)
+
+// renderUnsupportedBand names the terminal, cut to its row, beside a link that
+// is a bare word in a terminal that draws none.
+func renderUnsupportedBand(id spawn.Identity, width int, th theme.Theme, colourless bool) string {
+	text := fmt.Sprintf("unsupported terminal — %s · %s", id.Name, id.BundleID)
+	room := noticeBandTextWidth(bandUnsupported, width)
+	if beside := room - lipgloss.Width(unsupportedDocsHint) - 1; beside > 0 {
+		room = beside
 	}
-	return m.flashRole, m.flashText, true
+	return renderNoticeBandRows(bandUnsupported, bandRows{
+		rows: []string{ansi.Truncate(text, room, "…")}, hint: unsupportedDocsHint, link: unsupportedDocsURL,
+	}, width, th, colourless)
+}
+
+func (m Model) flashClaim() (role noticeBandRole, said notice, ok bool) {
+	if m.flashText == "" {
+		return bandWarning, notice{}, false
+	}
+	return m.flashRole, notice{text: m.flashText, label: m.flashLabel}, true
 }
 
 // Reads the origin the flash carries and never the message text: precedence
 // keyed on wording would move a signal out of the tier on a copy edit.
-func (m Model) themeFlashClaim() (role noticeBandRole, message string, ok bool) {
+func (m Model) themeFlashClaim() (role noticeBandRole, said notice, ok bool) {
 	if m.flashOrigin != flashOriginTheme {
-		return bandWarning, "", false
+		return bandWarning, notice{}, false
 	}
 	return m.flashClaim()
 }
@@ -270,15 +332,13 @@ func (m Model) themeFlashClaim() (role noticeBandRole, message string, ok bool) 
 // away because it is granted at set time by setThemeFlash: a contender that can
 // stay live for a whole panel session belongs below it, as the start-up
 // warnings do. They come last of all: they stay, so a flash shown over them
-// passes and they show again. A theme signal reaches the band under any filter
-// state because the filter line claims the section-header row instead of
-// contending here.
-func (m Model) flashSlotClaim() (role noticeBandRole, message string, ok bool) {
-	if role, message, live := m.themeFlashClaim(); live {
-		return role, message, true
+// passes and they show again.
+func (m Model) flashSlotClaim() (role noticeBandRole, said notice, ok bool) {
+	if role, said, live := m.themeFlashClaim(); live {
+		return role, said, true
 	}
-	if role, message, live := m.flashClaim(); live {
-		return role, message, true
+	if role, said, live := m.flashClaim(); live {
+		return role, said, true
 	}
 	return m.startupWarningsClaim()
 }
@@ -292,11 +352,11 @@ func noticeBandOnBandText(role noticeBandRole, th theme.Theme) theme.Token {
 }
 
 func (m Model) renderActiveNoticeBand() string {
-	role, message, ok := m.activeNoticeBand()
+	role, said, ok := m.activeNoticeBand()
 	if !ok {
 		return ""
 	}
-	return m.renderBand(role, message)
+	return m.renderBand(role, said)
 }
 
 // Composition and height reserve both consume this, so the reserved row count is

@@ -136,6 +136,40 @@ func TestDoing(t *testing.T) {
 	}
 }
 
+func TestLast(t *testing.T) {
+	looked := since.Add(time.Minute)
+	tests := []struct {
+		name     string
+		held     agents.Record
+		lookedAt time.Time
+		want     agents.Doing
+	}{
+		{"working, its program gone", record(agents.Working), time.Time{}, agents.Doing{Mark: agents.Working, Since: since}},
+		{"finished, not looked at", record(agents.Finished), time.Time{}, agents.Doing{Mark: agents.Finished, Since: since}},
+		{"finished, looked at since", record(agents.Finished), looked, agents.Doing{Mark: agents.Idle, Since: looked}},
+		{"a shell", record(agents.Shell), time.Time{}, agents.Doing{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			write(t, dir, agents.Records{session: tt.held})
+			if !tt.lookedAt.IsZero() {
+				lookAt(t, dir, tt.lookedAt)
+			}
+			sessions, err := agents.In(dir).Reading(func(int) (proctable.Process, error) {
+				return proctable.Process{}, proctable.ErrGone
+			}).Read()
+			if err != nil {
+				t.Fatalf("Read = %v", err)
+			}
+			got := sessions.Last(session, created, sessionPID)
+			if got.Mark != tt.want.Mark || !got.Since.Equal(tt.want.Since) {
+				t.Errorf("Last = %s since %v, want %s since %v", got.Mark, got.Since, tt.want.Mark, tt.want.Since)
+			}
+		})
+	}
+}
+
 func TestDoingCountsForTheSessionsOwnCreation(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, agents.Records{session: record(agents.Finished)})

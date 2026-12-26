@@ -4,13 +4,11 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/leeovery/portal/internal/prefs"
 )
 
 // No fixture resolves its paths on disk: each one's deps match sessions to
-// projects by a DirKey that leaves a symlink as written, and each grouped
-// fixture's build reduces its paths through that key, not CanonicalDirKey.
+// projects by a DirKey that leaves a symlink as written, and each build with
+// projects reduces its paths through that key, not CanonicalDirKey.
 func TestNoFixtureResolvesItsPathsOnDisk(t *testing.T) {
 	dir := t.TempDir()
 	link := filepath.Join(dir, "link")
@@ -18,7 +16,7 @@ func TestNoFixtureResolvesItsPathsOnDisk(t *testing.T) {
 		t.Fatalf("Symlink: %v", err)
 	}
 	th := framesTheme(t)
-	grouped := 0
+	matched := 0
 	for _, build := range fixtureBuilders() {
 		f := build()
 		deps := f.Deps(th)
@@ -36,15 +34,15 @@ func TestNoFixtureResolvesItsPathsOnDisk(t *testing.T) {
 			return key(dir)
 		}
 		f.modelAt(deps, harnessSize.Width, harnessSize.Height)
-		if f.initialMode == prefs.ModeFlat {
+		if len(f.projectStore.projects) == 0 {
 			continue
 		}
-		grouped++
+		matched++
 		if reduced == 0 {
 			t.Errorf("%s: its build matched its projects without DirKey", f.Name())
 		}
 	}
-	if grouped == 0 {
-		t.Error("no fixture opens grouped, so nothing proves a build matches through DirKey")
+	if matched == 0 {
+		t.Error("no fixture has projects, so nothing proves a build matches through DirKey")
 	}
 }

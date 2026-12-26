@@ -40,7 +40,7 @@ func TestProjectsTransitionDispatchesRefresh(t *testing.T) {
 			lister := &stepListerStub{steps: [][]Session{{
 				{Name: "alpha", Attached: false},
 			}}}
-			m := newProjectsTransitionModel(t, lister, nil, prefs.ModeFlat)
+			m := newProjectsTransitionModel(t, lister, nil, prefs.ModeByState)
 
 			got, cmd := pressProjectsKey(t, m, key)
 
@@ -87,24 +87,23 @@ func TestProjectsTransitionRegroupsWithUpdatedTags(t *testing.T) {
 	}
 
 	items := final.sessionList.VisibleItems()
-	rows := sessionRows(items)
+	rows := sessionsAmong(items)
 	if len(rows) != 1 {
 		t.Fatalf("expected 1 visible session row after re-group, got %d (items=%v)", len(rows), items)
 	}
 	si := rows[0]
-	if si.GroupHeading != "work" || si.GroupKey != "work" {
-		t.Errorf("expected session re-grouped under heading %q, got heading=%q key=%q", "work", si.GroupHeading, si.GroupKey)
+	if si.Place.Group != "work" {
+		t.Errorf("the session is in group %q, want work", si.Place.Group)
 	}
-	headers := headerRows(items)
-	if len(headers) != 1 || headers[0].Heading != "work" {
-		t.Errorf("expected a single 'work' header, got %v", headers)
+	if got := idOf(items[0]); got != (lineID{lineGroup, "work"}) || len(items) != 2 {
+		t.Errorf("the list opens on %+v of %d items, want work's heading over its session", got, len(items))
 	}
 }
 
 func TestProjectsTransitionToleratesNilLister(t *testing.T) {
 	for _, key := range []rune{'x'} {
 		t.Run(string(key), func(t *testing.T) {
-			m := newProjectsTransitionModel(t, nil, nil, prefs.ModeFlat)
+			m := newProjectsTransitionModel(t, nil, nil, prefs.ModeByState)
 
 			got, cmd := pressProjectsKey(t, m, key)
 
@@ -124,7 +123,7 @@ func TestProjectsTransitionPreservesCommandPendingGuard(t *testing.T) {
 			lister := &stepListerStub{steps: [][]Session{{
 				{Name: "alpha", Attached: false},
 			}}}
-			m := newProjectsTransitionModel(t, lister, nil, prefs.ModeFlat)
+			m := newProjectsTransitionModel(t, lister, nil, prefs.ModeByState)
 			m.commandPending = true
 
 			got, cmd := pressProjectsKey(t, m, key)
@@ -146,7 +145,7 @@ func TestProjectsNonTransitionKeyDoesNotRefresh(t *testing.T) {
 	lister := &stepListerStub{steps: [][]Session{{
 		{Name: "alpha", Attached: false},
 	}}}
-	m := newProjectsTransitionModel(t, lister, nil, prefs.ModeFlat)
+	m := newProjectsTransitionModel(t, lister, nil, prefs.ModeByState)
 
 	got, cmd := pressProjectsKey(t, m, '?')
 

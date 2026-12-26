@@ -32,11 +32,9 @@ func (m *Model) raiseAbortBanner(refused spawn.PreflightResult) {
 	for _, name := range refused.Gone {
 		m.goneFlagged[name] = struct{}{}
 	}
-	m.refreshSessionDelegate()
 }
 
 func (m *Model) clearAbortBanner() {
 	m.abortBannerText = ""
 	m.goneFlagged = nil
-	m.refreshSessionDelegate()
 }

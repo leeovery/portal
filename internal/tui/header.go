@@ -82,21 +82,26 @@ func blankCanvasRow(w int, th theme.Theme, colourless bool) string {
 
 // Do not insert a blank row between band and rule: it reads taller than the
 // one-row gutter above the band and unbalances the wordmark. The trailing blank
-// belongs here — applySectionHeader's surgery assumes the title sits on line 0.
+// belongs here, so what follows the block starts on its first line.
 func renderHeaderBlock(width int, th theme.Theme, colourless bool) string {
 	w := headerWidthOrFallback(width)
-	band := headerBand(w, th, colourless)
+	return headerBlockUnder(headerBand(w, th, colourless), w, th, colourless)
+}
+
+// headerBlockUnder is the header block of a page whose header row is band.
+func headerBlockUnder(band string, w int, th theme.Theme, colourless bool) string {
 	rule := headerSeparatorRule(w, th, colourless)
 	blank := blankCanvasRow(w, th, colourless)
 	return lipgloss.JoinVertical(lipgloss.Left, band, rule, blank)
 }
 
+func headerWordmark(w int, caret lipgloss.Style, th theme.Theme, colourless bool) string {
+	wordmark := headerStyle(th.TextPrimary, th, colourless).Bold(true).Render(headerWordmarkFor(w) + " ")
+	return wordmark + caret.Render(headerCaret)
+}
+
 func headerBand(w int, th theme.Theme, colourless bool) string {
-	wordmark := headerStyle(th.TextPrimary, th, colourless).Bold(true).
-		Render(headerWordmarkFor(w))
-	caret := headerStyle(th.AccentPrimary, th, colourless).Render(headerCaret)
-	gap := headerCanvasBg(th, colourless).Render(" ")
-	left := lipgloss.JoinHorizontal(lipgloss.Top, wordmark, gap, caret)
+	left := headerWordmark(w, headerStyle(th.AccentPrimary, th, colourless), th, colourless)
 
 	leftWidth := lipgloss.Width(left)
 

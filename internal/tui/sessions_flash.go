@@ -39,14 +39,14 @@ func isActionableKey(msg tea.KeyPressMsg) bool {
 // setFlash raises text as a warning flash and returns the clear that takes it
 // down again, which every caller owes the program. The generation is bumped, for
 // an empty text too, so a clear of the flash before can't take down this one.
-func (m *Model) setFlash(text string) tea.Cmd { return m.raiseFlash(bandWarning, text) }
+func (m *Model) setFlash(text string) tea.Cmd { return m.raiseFlash(bandWarning, notice{text: text}) }
 
-// setInfoFlash is setFlash for text that warns of nothing: what was done.
-func (m *Model) setInfoFlash(text string) tea.Cmd { return m.raiseFlash(bandInfo, text) }
+// setDoneFlash is setFlash for what warns of nothing: what was done.
+func (m *Model) setDoneFlash(done notice) tea.Cmd { return m.raiseFlash(bandDone, done) }
 
-func (m *Model) raiseFlash(role noticeBandRole, text string) tea.Cmd {
+func (m *Model) raiseFlash(role noticeBandRole, said notice) tea.Cmd {
 	m.flashGen++
-	m.flashText, m.flashRole = text, role
+	m.flashText, m.flashLabel, m.flashRole = said.text, said.label, role
 	// Reset here so an unrelated message raised after a theme flash can't
 	// inherit its tier.
 	m.flashOrigin = flashOriginDefault
@@ -65,7 +65,7 @@ func (m *Model) setThemeFlash(text string) tea.Cmd {
 // Deliberately leaves flashGen untouched so in-flight ticks keep comparing
 // against the same monotonic sequence.
 func (m *Model) clearFlash() {
-	m.flashText = ""
+	m.flashText, m.flashLabel = "", ""
 	m.resyncPageLayouts()
 }
 

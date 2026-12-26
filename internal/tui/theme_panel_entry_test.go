@@ -77,7 +77,7 @@ func newEntryModel(t *testing.T, e ThemeSource, o entryModelOpts) (Model, *fakeT
 	m.setProjects(projects)
 	m.projectList.SetItems(ProjectsToListItems(projects))
 	m.projectList.Select(0)
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	m.activePage = o.page
 
@@ -577,7 +577,7 @@ func TestPanelRouting_KeyExclusive(t *testing.T) {
 			name:   "s does not cycle the grouping",
 			page:   PageSessions,
 			press:  tea.KeyPressMsg{Code: 's', Text: "s"},
-			effect: func(m Model, _ tea.Cmd) bool { return m.sessionListMode != prefs.ModeFlat },
+			effect: func(m Model, _ tea.Cmd) bool { return m.sessionListMode != prefs.ModeByState },
 			desc:   "the next grouping mode",
 		},
 		{

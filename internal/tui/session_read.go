@@ -107,7 +107,7 @@ func (m Model) opensAtOnce(name string) bool {
 // listing doesn't hold gets no row: only a listing adds one.
 func (m *Model) takeInRead(s Session) {
 	i := slices.IndexFunc(m.sessions, func(r Session) bool { return r.Name == s.Name })
-	if i < 0 || m.sessions[i] == s {
+	if i < 0 || m.sessions[i].same(s) {
 		return
 	}
 	// A copy, since earlier values of the model share the listing's array.

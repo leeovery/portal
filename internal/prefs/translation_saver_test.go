@@ -31,7 +31,7 @@ func onlyCommit(t *testing.T, made [][]byte) map[string]any {
 }
 
 func seedWithOneThemeKey(key, value string) string {
-	return fmt.Sprintf(`{"session_list_mode":"flat","appearance":"dark","%s":%q}`, key, value)
+	return fmt.Sprintf(`{"session_list_mode":"by-state","appearance":"dark","%s":%q}`, key, value)
 }
 
 func otherThemeKeys(key string) []string {
@@ -101,7 +101,7 @@ func TestSaveTranslation_ExistingKeySkipsThemeKeys(t *testing.T) {
 			assertWrittenValue(t, decoded, c.key, "nord")
 			assertKeysAbsent(t, decoded, otherThemeKeys(c.key)...)
 			assertMarkerOnDisk(t, path, true)
-			assertWrittenValue(t, decoded, "session_list_mode", "flat")
+			assertWrittenValue(t, decoded, "session_list_mode", "by-state")
 			assertWrittenValue(t, decoded, "appearance", "dark")
 		})
 	}
@@ -135,7 +135,7 @@ func TestSaveTranslation_AlreadyMigratedIsANoOp(t *testing.T) {
 	}{
 		{
 			name:    "a file with no theme key set",
-			content: `{"session_list_mode":"flat","appearance":"dark","theme_migrated":true}`,
+			content: `{"session_list_mode":"by-state","appearance":"dark","theme_migrated":true}`,
 		},
 		{
 			name:    "a file the user has since themed",
@@ -166,7 +166,7 @@ func TestSaveTranslation_AlreadyMigratedIsANoOp(t *testing.T) {
 }
 
 func TestSaveTranslation_EmptySlugIsMarkerOnly(t *testing.T) {
-	path := seedPrefsFile(t, `{"session_list_mode":"flat","appearance":"auto"}`)
+	path := seedPrefsFile(t, `{"session_list_mode":"by-state","appearance":"auto"}`)
 	commits := recordWrites(t)
 
 	persisted, err := NewStore(path).SaveTranslation("")
@@ -189,7 +189,7 @@ func TestSaveTranslation_EmptySlugIsMarkerOnly(t *testing.T) {
 
 func TestSaveTranslation_NoOpEvaluatedAtReRead(t *testing.T) {
 	t.Run("a theme committed after this instance's snapshot survives", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":"flat","appearance":"dark"}`)
+		path := seedPrefsFile(t, `{"session_list_mode":"by-state","appearance":"dark"}`)
 
 		instance := NewStore(path)
 		if err := NewStore(path).SaveTheme("nord"); err != nil {
@@ -214,7 +214,7 @@ func TestSaveTranslation_NoOpEvaluatedAtReRead(t *testing.T) {
 	})
 
 	t.Run("a marker recorded after this instance's snapshot is observed", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":"flat","appearance":"dark"}`)
+		path := seedPrefsFile(t, `{"session_list_mode":"by-state","appearance":"dark"}`)
 
 		instance := NewStore(path)
 		if _, err := NewStore(path).SaveTranslation(""); err != nil {
@@ -235,7 +235,7 @@ func TestSaveTranslation_NoOpEvaluatedAtReRead(t *testing.T) {
 }
 
 func TestSaveTranslation_SkipStillRecordsTheMarker(t *testing.T) {
-	path := seedPrefsFile(t, `{"session_list_mode":"flat","appearance":"dark","theme_dark":"nord"}`)
+	path := seedPrefsFile(t, `{"session_list_mode":"by-state","appearance":"dark","theme_dark":"nord"}`)
 	store := NewStore(path)
 
 	persisted, err := store.SaveTranslation("tokyo-night")

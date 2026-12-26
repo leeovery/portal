@@ -22,15 +22,16 @@ type SessionSnoozer interface {
 }
 
 const (
-	snoozeTitleGlyph  = "?"
-	snoozeTitle       = "Snooze session?"
-	snoozeConsequence = "Its agent is working. Snoozing stops it."
-	snoozeKeyConfirm  = "y"
-	snoozeLabel       = "snooze"
+	snoozeTitleGlyph = "?"
+	snoozeTitle      = "Snooze session?"
+	snoozeWorking    = "Its agent is working. Snoozing stops it."
+	snoozeUntold     = "It isn't answering, so Portal can't tell whether its agent is working. Snoozing stops it."
+	snoozeKeyConfirm = "y"
+	snoozeLabel      = "snooze"
 )
 
-func snoozedText(s Session) string {
-	return fmt.Sprintf("Snoozed %s. Open it to bring it back.", s.DisplayName())
+func snoozedNotice(s Session) notice {
+	return notice{text: fmt.Sprintf("Snoozed %s. Open it to bring it back.", s.DisplayName()), label: s.DisplayName()}
 }
 
 // WithSessionSnoozer has the picker snooze a session through z. Without it, z
@@ -57,21 +58,22 @@ type snoozedMsg struct {
 }
 
 func (m Model) handleSnoozeKey() (tea.Model, tea.Cmd) {
-	si, ok := m.selectedSessionItem()
+	si, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}
 	return m.askSnooze(si.Session, false)
 }
 
-// askSnooze snoozes s, asking first while its agent is working. One asleep, or
-// already being snoozed, is left as it is. fromInside is the snooze key's ask,
+// askSnooze snoozes s, asking first while its agent is working, or where the
+// listing got no answer from s, and so can't say. One asleep, or already being
+// snoozed, is left as it is. fromInside is the snooze key's ask,
 // from inside the session, whose cancel goes back into it.
 func (m Model) askSnooze(s Session, fromInside bool) (Model, tea.Cmd) {
 	switch {
 	case m.sessionSnoozer == nil, s.Asleep, m.snoozing[s.Name]:
 		return m, nil
-	case m.sessionSnoozer.Working(s):
+	case s.NotAnswering, m.sessionSnoozer.Working(s):
 		m.modal = modalSnooze
 		m.pendingSnooze, m.snoozeFromInside = s, fromInside
 		return m, nil
@@ -92,12 +94,12 @@ func (m Model) snooze(s Session) (Model, tea.Cmd) {
 		err := result()
 		listing := m.readListing()
 		listing.actionErr = err
-		listing.actionDone = snoozedText(s)
+		listing.actionDone = snoozedNotice(s)
 		return snoozedMsg{name: s.Name, listing: listing}
 	}
 }
 
-func (m Model) landSnoozed(msg snoozedMsg) (tea.Model, tea.Cmd) {
+func (m Model) landSnoozed(msg snoozedMsg) (Model, tea.Cmd) {
 	delete(m.snoozing, msg.name)
 	return m.applySessionsMsg(msg.listing)
 }
@@ -139,10 +141,14 @@ func (m *Model) applySnoozeAsk() tea.Cmd {
 // snoozeModalSpec asks about the session as the kill prompt does, titled in the
 // attention colour and in no destructive one, since nothing is lost.
 func snoozeModalSpec(s Session, th theme.Theme, colourless bool) destructiveConfirmSpec {
+	consequence := snoozeWorking
+	if s.NotAnswering {
+		consequence = snoozeUntold
+	}
 	return destructiveConfirmSpec{
 		header:       modalTitleIn(th.AccentAttention, snoozeTitleGlyph, snoozeTitle, th, colourless),
 		targetRows:   accentNameRows(s.DisplayName(), th, colourless),
-		consequence:  snoozeConsequence,
+		consequence:  consequence,
 		confirmKey:   snoozeKeyConfirm,
 		confirmLabel: snoozeLabel,
 	}

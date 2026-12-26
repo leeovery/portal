@@ -35,7 +35,8 @@ Portal folds that into two shell functions and a picker:
 - **Reboot-safe sessions.** After a reboot your sessions are all still in the list, asleep. Open one and it comes back in its last working directory, with its ANSI scrollback.
 - **Commands come back when you ask.** A session with a resume hook runs its command again as you open it, so a reboot doesn't start every dev server you ever left open. One you want back at once can be marked eager.
 - **A keyboard-driven picker.** It paints its own canvas, with a `?` keymap on every page. Six themes ship, matched to your terminal's background unless you pin one; drop-in `.theme` files restyle every screen, and `NO_COLOR` is honoured.
-- **Groups.** One key flips the list between flat, by project and by group. Link a folder to a group, and every project under it is in that group, a worktree's sessions with its repository's.
+- **What each session is doing.** The list says which agents are asking, finished, working or idle, and for how long, the ones waiting on you first, and follows them while it is open.
+- **Groups.** One key orders the list by state, by group or by most recent. Link a folder to a group, and every project under it is in that group, a worktree's sessions with its repository's.
 - **Scrollback preview.** `Space` peeks at any session's screen and scrollback, kept live while it's open, without attaching.
 - **Multi-window open.** `x work api db`, or sessions marked with `m` in the picker, open each in its own terminal window, so a post-reboot window layout is back in one command. Ghostty works out of the box; other terminals through a `terminals.json` recipe.
 - **One terminal at a time.** Opening a session takes it from any other terminal showing it, so it is drawn for yours from the first frame.
@@ -152,7 +153,7 @@ Every command and flag is in [Commands](docs/commands.md).
 
 ## Documentation
 
-- [The picker](docs/picker.md): its keys, filtering, the Projects page, groups, the scrollback preview, and multi-select
+- [The picker](docs/picker.md): its keys, the session list, filtering, the Projects page, groups, the scrollback preview, and multi-select
 - [Sessions](docs/sessions.md): opening a session, the search form, aliases and zoxide, keys in a session, and one terminal at a time
 - [Resume hooks](docs/resume.md): bringing commands back after a reboot
 - [How it works](docs/how-it-works.md): zmx and its directory, the saver, and restoration after a reboot

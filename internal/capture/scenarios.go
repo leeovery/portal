@@ -4,6 +4,8 @@ import (
 	"slices"
 
 	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/tui"
 )
 
 // scenarios are every scenario, at the frames' size: the README's demos. Each
@@ -28,8 +30,8 @@ const coldCompletes = 2.9
 // 0.9, 8 of 12 at 1.95, as the loading frame draws it; the restore done at 2.7
 // and the latch written at 2.8; and complete at 2.9, the picker then on its
 // restored sessions. demo/portal-cold.tape waits for Checking zmx, presses ↓↓
-// at 4.5, ␣ at 5.5 to preview kiln-relayx-explore's replayed scrollback, and ↓
-// at 8.5 to loom-p84cXa's, and hides at 10.5.
+// at 4.5, ␣ at 5.5 to preview quill-Ue9fLr's replayed scrollback, and ↓ at 8.5
+// to lumen webhooks and watchers', and hides at 10.5.
 func coldBoot() []bootCue {
 	return slices.Concat(
 		[]bootCue{checks(0.25), saverStep(0.5, 2), saverStep(0.65, 3), saverStep(0.8, 4)},
@@ -38,30 +40,50 @@ func coldBoot() []bootCue {
 	)
 }
 
-// coldWorld is the flat sessions page's twelve sessions as a reboot leaves
-// them where every resume command is eager: all restored, no client attached
-// to any.
-func coldWorld() *Fixture {
-	fx := sessionsFlatFixture()
-	for i := range fx.Lister.sessions {
-		fx.Lister.sessions[i].Attached = false
-	}
-	return fx
-}
+// coldWorld is the twelve sessions of sessions-few as a reboot leaves them where
+// every resume command is eager: all restored.
+func coldWorld() *Fixture { return sessionsFewFixture() }
 
-// tourWorld is the by-group page's world, its projects in work, client and
-// personal and lumen in none, opened flat, so s steps through every mode.
-// demo/portal-tour.tape presses s at 1.5, 3.5 and 5.5, by project, by group and
-// flat again; / at 7, typing a fuzzy term after it; esc at 9.5; ↓↓ at 10.5; ␣
-// at 11.5 to preview, ↓ at 13.5 to the next session's, ␣ at 15 back; x at 16 to
-// Projects and x at 18 back; and hides at 20, a row selected. Over the same
-// world, demo/themes.tape presses t to open the theme panel, arrows through
-// the six built-ins, each previewed as the cursor reaches it, and closes it
-// with esc: Enter would commit, through no persister.
+// tourWorld is eight sessions, their projects in the groups work, client and
+// personal and lumen in none, opened by state. demo/portal-tour.tape presses s
+// at 1.5, 3.5 and 5.5, by group, most recent and by state again; / at 7, typing
+// a fuzzy term after it; esc at 9.5; ↓↓ at 10.5; ␣ at 11.5 to preview, ↓ at 13.5
+// to the next session's, ␣ at 15 back; x at 16 to Projects and x at 18 back; and
+// hides at 20, a row selected. Over the same world, demo/themes.tape presses t
+// to open the theme panel, arrows through the six built-ins, each previewed as
+// the cursor reaches it, and closes it with esc: Enter would commit, through no
+// persister.
 func tourWorld() *Fixture {
-	fx := sessionsByGroupFixture()
-	fx.initialMode = prefs.ModeFlat
-	return fx
+	sessions := []tui.Session{
+		{Name: "orchard-pipeline-code-based", Dir: "/home/user/code/orchard-pipeline"},
+		{Name: "orchard-pipeline-codify", Dir: "/home/user/code/orchard-pipeline"},
+		{Name: "kiln-relayx-explore", Dir: "/home/user/code/kiln"},
+		{Name: "lumen webhooks and watchers", Dir: "/home/user/code/lumen"},
+		{Name: "tessera-proxy-Vb3kQw", Dir: "/home/user/code/tessera"},
+		{Name: "atelier-web-m4TzpD", Dir: "/home/user/code/atelier"},
+		{Name: "lumen-sync-engine", Dir: "/home/user/code/lumen"},
+		{Name: "kiln-aws-migration", Dir: "/home/user/code/kiln"},
+	}
+
+	projects := []project.Project{
+		{Path: "/home/user/code/orchard-pipeline", Name: "orchard-pipeline", Group: "work"},
+		{Path: "/home/user/code/kiln", Name: "kiln"},
+		{Path: "/home/user/code/tessera", Name: "tessera"},
+		{Path: "/home/user/code/atelier", Name: "atelier", Group: "personal"},
+		{Path: "/home/user/code/lumen", Name: "lumen"},
+	}
+	groups := []project.Group{
+		{Name: "client", Folders: []string{"/home/user/code/kiln", "/home/user/code/tessera"}},
+		{Name: "personal"},
+		{Name: "work"},
+	}
+
+	return &Fixture{
+		name:         "tour",
+		Lister:       &fakeLister{sessions: atWork(sessions)},
+		projectStore: &fakeProjectStore{projects: projects, groups: groups},
+		initialMode:  prefs.ModeByState,
+	}
 }
 
 // demoHistories are the scenarios' sessions' scrollback, by name, each its

@@ -66,7 +66,7 @@ func TestCanvasFill_PaintsThePerCellBackgroundInOnePlace(t *testing.T) {
 func preConsolidationFillCanvas(m Model, view string) string {
 	w, h := m.termDims()
 	contentW := m.contentWidth()
-	contentH := m.contentHeight()
+	contentH := m.pageHeight()
 	if m.colourless {
 		content := m.overlayThemePanelOnContent(fillColourless(view, contentW, contentH), contentW, contentH)
 		return insetColourless(content, w, h, contentW, contentH)

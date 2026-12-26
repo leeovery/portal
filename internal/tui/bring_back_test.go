@@ -29,15 +29,17 @@ var asleepRows = []Session{
 
 const stillAsleep = "Couldn't bring back Reading notes: refused. It's still asleep."
 
-// bringBackModel is the picker listing sessions, the cursor on the first,
-// bringing one back through restorer.
+// bringBackModel is the picker listing sessions, the cursor on the first
+// given, bringing one back through restorer.
 func bringBackModel(t *testing.T, sessions []Session, restorer *restorerStub) (Model, *rowActionLister) {
 	t.Helper()
 	lister := &rowActionLister{sessions: sessions}
 	m := New(lister, WithKiller(&killerStub{}), WithLabeller(&recordingLabeller{}), WithHistory(backendtest.New()), WithSessionRestorer(restorer))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	updated, _ = updated.Update(SessionsMsg{Sessions: sessions})
-	return updated.(Model), lister
+	m = updated.(Model)
+	m.moveSessionCursor(sessions[0].Name)
+	return m, lister
 }
 
 // landBringBack runs cmd, which must be the bring-back an open asked for, and

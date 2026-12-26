@@ -223,12 +223,12 @@ func TestViewSessionList_ComposesHeaderFirst(t *testing.T) {
 	if portalIdx < 0 {
 		t.Fatalf("Sessions view does not contain the header wordmark:\n%s", view)
 	}
-	titleIdx := strings.Index(view, "Sessions")
+	titleIdx := strings.Index(view, "alpha")
 	if titleIdx < 0 {
-		t.Fatalf("Sessions view does not contain the list title")
+		t.Fatalf("Sessions view does not contain the list")
 	}
 	if portalIdx > titleIdx {
-		t.Errorf("header wordmark (idx %d) appears after the list title (idx %d); header must be first", portalIdx, titleIdx)
+		t.Errorf("header wordmark (idx %d) appears after the list (idx %d); header must be first", portalIdx, titleIdx)
 	}
 }
 

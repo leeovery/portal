@@ -83,7 +83,7 @@ func TestThemeFlash_OriginDiscriminator(t *testing.T) {
 		(&m).setThemeFlash(themePanelNoColorFlash)
 
 		role, message, ok := m.themeFlashClaim()
-		if !ok || role != bandWarning || message != themePanelNoColorFlash {
+		if !ok || role != bandWarning || message.text != themePanelNoColorFlash {
 			t.Errorf("the theme tier = (role %v, message %q, ok %v), want (bandWarning, %q, true)", role, message, ok, themePanelNoColorFlash)
 		}
 	})
@@ -285,12 +285,14 @@ type themeFlashSurface struct {
 	name         string
 	page         page
 	query        string
-	band         func(Model) (noticeBandRole, string, bool)
+	band         func(Model) (noticeBandRole, notice, bool)
 	renderedBand func(Model) string
 	slot         func(Model) string
 	headerRow    func(Model) string
-	view         func(Model) string
-	filterState  func(Model) list.FilterState
+	// below is the row that stands under the band's slot.
+	below       func(Model) string
+	view        func(Model) string
+	filterState func(Model) list.FilterState
 }
 
 func sessionsFlashSurface() themeFlashSurface {
@@ -301,7 +303,8 @@ func sessionsFlashSurface() themeFlashSurface {
 		band:         Model.activeNoticeBand,
 		renderedBand: Model.renderActiveNoticeBand,
 		slot:         Model.renderSessionBandSlot,
-		headerRow:    func(m Model) string { return sectionHeaderRow(m.applySectionHeader(m.sessionList.View())) },
+		headerRow:    Model.sessionsHeader,
+		below:        func(m Model) string { return m.sessionListBody()[0] },
 		view:         Model.viewSessionList,
 		filterState:  func(m Model) list.FilterState { return m.sessionList.FilterState() },
 	}
@@ -315,10 +318,15 @@ func projectsFlashSurface() themeFlashSurface {
 		band:         Model.activeProjectNoticeBand,
 		renderedBand: Model.renderActiveProjectNoticeBand,
 		slot:         Model.renderProjectBandSlot,
-		headerRow:    func(m Model) string { return sectionHeaderRow(m.applyProjectsSectionHeader(m.projectList.View())) },
+		headerRow:    projectsHeaderRow,
+		below:        projectsHeaderRow,
 		view:         Model.viewProjectList,
 		filterState:  func(m Model) list.FilterState { return m.projectList.FilterState() },
 	}
+}
+
+func projectsHeaderRow(m Model) string {
+	return sectionHeaderRow(m.applyProjectsSectionHeader(m.projectList.View()))
 }
 
 func themeFlashSurfaces() []themeFlashSurface {
@@ -359,13 +367,13 @@ func applyThemeFlashFilter(t *testing.T, m Model, query string, locked bool) Mod
 	return m
 }
 
-// The scan stops at the section-header row: a selected list row draws its
-// cursor with the same glyph in the same column further down the page.
+// The scan stops at the row under the slot: a selected list row draws its cursor
+// with the same glyph in the same column further down the page.
 func noticeSlotBandRows(s themeFlashSurface, m Model) int {
 	lines := strings.Split(ansi.Strip(s.view(m)), "\n")
 	stop := len(lines)
-	if header := strings.TrimRight(ansi.Strip(s.headerRow(m)), " "); header != "" {
-		if idx := lineIndexContaining(lines, header); idx >= 0 {
+	if below := strings.TrimRight(ansi.Strip(s.below(m)), " "); below != "" {
+		if idx := lineIndexContaining(lines, below); idx >= 0 {
 			stop = idx
 		}
 	}
@@ -384,7 +392,7 @@ func requireBandOwnsTheSlot(t *testing.T, s themeFlashSurface, m Model, want str
 	if !ok {
 		t.Fatalf("%s: no band was arbitrated while %q was live", s.name, want)
 	}
-	if role != bandWarning || message != want {
+	if role != bandWarning || message.text != want {
 		t.Errorf("%s: the arbitrated band is (role %v, message %q), want (bandWarning, %q)", s.name, role, message, want)
 	}
 	view := s.view(m)
@@ -411,19 +419,19 @@ func requireFilterRowUnaffected(t *testing.T, s themeFlashSurface, m Model, base
 	}
 }
 
-func requireBandAboveTheFilterRow(t *testing.T, s themeFlashSurface, m Model, flash, query string) {
+func requireBandAboveThePage(t *testing.T, s themeFlashSurface, m Model, flash string) {
 	t.Helper()
 	lines := strings.Split(ansi.Strip(s.view(m)), "\n")
 	bandIdx := lineIndexContaining(lines, flash)
-	filterIdx := lineIndexContaining(lines, filterPromptPrefix+query)
-	if bandIdx < 0 || filterIdx < 0 {
-		t.Fatalf("%s: missing a landmark (band=%d filter=%d):\n%s", s.name, bandIdx, filterIdx, strings.Join(lines, "\n"))
+	belowIdx := lineIndexContaining(lines, strings.TrimRight(ansi.Strip(s.below(m)), " "))
+	if bandIdx < 0 || belowIdx < 0 {
+		t.Fatalf("%s: missing a landmark (band=%d below=%d):\n%s", s.name, bandIdx, belowIdx, strings.Join(lines, "\n"))
 	}
-	if filterIdx-bandIdx != 2 {
-		t.Errorf("%s: the filter row is %d rows below the band, want 2 (band → blank → filter row)", s.name, filterIdx-bandIdx)
+	if belowIdx-bandIdx != 2 {
+		t.Errorf("%s: the page goes on %d rows below the band, want 2, one of them blank", s.name, belowIdx-bandIdx)
 	}
 	if blank := lines[bandIdx+1]; strings.TrimSpace(blank) != "" {
-		t.Errorf("%s: the row between the band and the filter row must be blank, got %q", s.name, blank)
+		t.Errorf("%s: the row under the band must be blank, got %q", s.name, blank)
 	}
 }
 
@@ -461,7 +469,7 @@ func TestThemeFlash_ReachesBandUnderAppliedFilterOnSessions(t *testing.T) {
 
 	requireBandOwnsTheSlot(t, s, m, wantNoColorEntryFlash)
 	requireFilterRowUnaffected(t, s, m, baseline, s.query)
-	requireBandAboveTheFilterRow(t, s, m, wantNoColorEntryFlash, s.query)
+	requireBandAboveThePage(t, s, m, wantNoColorEntryFlash)
 	if got := s.filterState(m); got != list.FilterApplied {
 		t.Errorf("the flash moved the filter state to %v, want it left applied", got)
 	}
@@ -477,7 +485,7 @@ func TestThemeFlash_ReachesBandUnderLiveFilterOnSessions(t *testing.T) {
 
 	requireBandOwnsTheSlot(t, s, m, wantNoColorEntryFlash)
 	requireFilterRowUnaffected(t, s, m, baseline, s.query)
-	requireBandAboveTheFilterRow(t, s, m, wantNoColorEntryFlash, s.query)
+	requireBandAboveThePage(t, s, m, wantNoColorEntryFlash)
 	if got := s.filterState(m); got != list.Filtering {
 		t.Errorf("the flash moved the filter state to %v, want the input left focused", got)
 	}
@@ -498,7 +506,7 @@ func TestThemeFlash_ReachesBandUnderAppliedFilterOnProjects(t *testing.T) {
 
 			requireBandOwnsTheSlot(t, s, m, wantNoColorEntryFlash)
 			requireFilterRowUnaffected(t, s, m, baseline, s.query)
-			requireBandAboveTheFilterRow(t, s, m, wantNoColorEntryFlash, s.query)
+			requireBandAboveThePage(t, s, m, wantNoColorEntryFlash)
 			if got := s.filterState(m); got != tc.want {
 				t.Errorf("the flash moved the filter state to %v, want %v", got, tc.want)
 			}
@@ -577,7 +585,7 @@ func TestThemeFlash_NonThemeFlashUnchanged(t *testing.T) {
 				}
 				requireBandOwnsTheSlot(t, s, m, ordinary)
 				requireFilterRowUnaffected(t, s, m, baseline, s.query)
-				want := renderNoticeBand(bandWarning, ordinary, noticeBandOnBandText(bandWarning, m.themeState.active), m.contentWidth(), m.themeState.active, m.colourless)
+				want := renderNoticeBand(bandWarning, notice{text: ordinary}, m.contentWidth(), m.themeState.active, m.colourless)
 				if got := s.renderedBand(m); got != want {
 					t.Errorf("%s: an ordinary flash's band differs from the shared primitive's render:\n got %q\nwant %q", s.name, got, want)
 				}
@@ -586,16 +594,15 @@ func TestThemeFlash_NonThemeFlashUnchanged(t *testing.T) {
 	}
 
 	t.Run("it still outranks the persistent bands beneath it", func(t *testing.T) {
-		sessions := noticeBandModel("alpha-row")
-		sessions.noGroupsSignpost = true
+		sessions := byGroupWithoutGroups(t)
 		sessions.setFlash(ordinary)
-		if role, message, ok := sessions.activeNoticeBand(); !ok || role != bandWarning || message != ordinary {
+		if role, message, ok := sessions.activeNoticeBand(); !ok || role != bandWarning || message.text != ordinary {
 			t.Errorf("Sessions arbiter = (role %v, message %q, ok %v), want the ordinary flash over the signpost", role, message, ok)
 		}
 
 		projects := newCommandPendingTestModel(t, 90, 30, sampleProjects(), []string{"npm", "run", "dev"})
 		projects.setFlash(ordinary)
-		if role, message, ok := projects.activeProjectNoticeBand(); !ok || role != bandWarning || message != ordinary {
+		if role, message, ok := projects.activeProjectNoticeBand(); !ok || role != bandWarning || message.text != ordinary {
 			t.Errorf("Projects arbiter = (role %v, message %q, ok %v), want the ordinary flash over the command banner", role, message, ok)
 		}
 	})
@@ -674,7 +681,7 @@ func TestThemeFlash_ComposesWithMultiSelect(t *testing.T) {
 	m = raiseBlockedThemeFlash(t, m)
 
 	role, message, ok := m.activeNoticeBand()
-	if !ok || role != bandWarning || message != wantNoColorEntryFlash {
+	if !ok || role != bandWarning || message.text != wantNoColorEntryFlash {
 		t.Errorf("the arbitrated band is (role %v, message %q, ok %v), want the theme flash over the multi-select banner", role, message, ok)
 	}
 	if !m.MultiSelectActive() || m.SelectedSessionCount() != marked {
@@ -682,12 +689,12 @@ func TestThemeFlash_ComposesWithMultiSelect(t *testing.T) {
 	}
 	lines := strings.Split(ansi.Strip(m.viewSessionList()), "\n")
 	bandIdx := lineIndexContaining(lines, wantNoColorEntryFlash)
-	bannerIdx := lineIndexContaining(lines, "selected")
-	if bandIdx < 0 || bannerIdx < 0 {
-		t.Fatalf("missing a landmark (band=%d banner=%d):\n%s", bandIdx, bannerIdx, strings.Join(lines, "\n"))
+	countIdx := lineIndexContaining(lines, "1 selected")
+	if bandIdx < 0 || countIdx < 0 {
+		t.Fatalf("missing a landmark (band=%d count=%d):\n%s", bandIdx, countIdx, strings.Join(lines, "\n"))
 	}
-	if bannerIdx <= bandIdx {
-		t.Errorf("the multi-select banner is at row %d and the band at row %d; the band renders above it", bannerIdx, bandIdx)
+	if countIdx >= bandIdx {
+		t.Errorf("the header's count is at row %d and the band at row %d; the band renders below it", countIdx, bandIdx)
 	}
 	if got := noticeSlotBandRows(s, m); got != 1 {
 		t.Errorf("the notice slot carries %d band rows alongside the banner, want exactly 1", got)

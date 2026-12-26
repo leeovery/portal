@@ -16,9 +16,12 @@ func keySpaceMsg() tea.KeyPressMsg {
 
 func modelWithSeams(t *testing.T, sessions []Session, history HistoryReader) Model {
 	t.Helper()
-	items := ToListItems(sessions)
-	l := newSessionList(items)
-	l.SetSize(80, 24)
+	rows := make([]SessionItem, len(sessions))
+	for i, s := range sessions {
+		rows[i] = SessionItem{Session: s}
+	}
+	l := newSessionList(sessionItems(rows))
+	l.setSize(80, 24)
 	pl := newProjectList()
 	pl.SetSize(80, 24)
 	return Model{
@@ -130,8 +133,7 @@ func TestSpaceOnSessionsPageNoOpWhenSelectedItemNil(t *testing.T) {
 	sessions := []Session{{Name: "alpha"}}
 	history := historyFor(t, "hi", sessions)
 	m := modelWithSeams(t, sessions, history)
-	m.sessionList.SetFilterText("zzzzzzz")
-	m.sessionList.SetFilterState(list.FilterApplied)
+	m.sessionList.filterTo("zzzzzzz", list.FilterApplied)
 
 	if item := m.sessionList.SelectedItem(); item != nil {
 		t.Fatalf("test setup invariant: expected SelectedItem()==nil after filtering to no matches, got %v", item)

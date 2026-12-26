@@ -397,18 +397,11 @@ func (m *Model) openSessionPreview(s Session) (cmd tea.Cmd, ok bool) {
 // it, so a dismiss lands on the session last previewed and the filter is never
 // touched. With no other session to open, the preview stays where it is.
 func (m *Model) stepPreviewSession(delta int) tea.Cmd {
+	// The list moves while a preview is up, and its cursor with it.
+	m.moveSessionCursor(m.preview.session)
 	visible := m.sessionList.VisibleItems()
 	n := len(visible)
 	start := m.sessionList.Index()
-	// A late refresh can re-anchor the cursor away from the previewed session.
-	if cur, ok := m.selectedSessionItem(); !ok || cur.Session.Name != m.preview.session {
-		for i, it := range visible {
-			if si, ok := it.(SessionItem); ok && si.Session.Name == m.preview.session {
-				start = i
-				break
-			}
-		}
-	}
 	for step := 1; step < n; step++ {
 		i := ((start+delta*step)%n + n) % n
 		si, ok := visible[i].(SessionItem)

@@ -13,7 +13,9 @@ func rereadModel(t *testing.T, sessions []Session, reader SessionReader) Model {
 	m := New(&rowActionLister{sessions: sessions}, WithKiller(&killerStub{}), WithLabeller(&recordingLabeller{}), WithSessionReader(reader))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	updated, _ = updated.Update(SessionsMsg{Sessions: sessions})
-	return updated.(Model)
+	m = updated.(Model)
+	m.moveSessionCursor(sessions[0].Name)
+	return m
 }
 
 // landReread runs cmd, which must be the read an open asked for, and delivers
@@ -69,7 +71,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landReread(t, m, cmd)
 
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
+		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 
 	t.Run("a read found not answering flashes why and attaches nothing", func(t *testing.T) {
@@ -78,7 +80,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landReread(t, m, cmd)
 
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
+		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 
 	t.Run("a session read gone is opened, for the attach to say so as it does of any ended row", func(t *testing.T) {
@@ -124,7 +126,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 		reader := &takenReader{found: true}
 		m := rereadModel(t, sessions, reader)
 
-		m, cmd := pressKeys(m, keyDown, keyEnter)
+		m, cmd := pressKeys(m, keyUp, keyEnter)
 
 		if m.Selected() != "zulu" || !quits(cmd) || reader.reads != 0 {
 			t.Errorf("selected %q, quits %v, reads %d; want zulu picked unread", m.Selected(), quits(cmd), reader.reads)

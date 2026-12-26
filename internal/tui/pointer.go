@@ -16,7 +16,9 @@ import (
 // release lands on the same row of the same list, so a drag that ends elsewhere
 // opens nothing. The key catches a refresh that re-filled the row in between.
 type tapTarget struct {
-	page  page
+	page page
+	// index is the row's, on the projects page alone: a session's row may stand
+	// anywhere.
 	index int
 	key   string
 }
@@ -180,16 +182,12 @@ func (m Model) tapTargetAt(y int) (tapTarget, bool) {
 	}
 	switch m.activePage {
 	case PageSessions:
-		index, ok := m.listRowAt(m.sessionList, (&m).sessionBandHeight(), SessionDelegate{}, y)
-		if !ok {
+		// A heading and a line that folds are drawn as rows, but open nothing.
+		id := m.lineAt(y)
+		if id.kind != lineSession || m.underfoot.row(y, m.clock()) {
 			return tapTarget{}, false
 		}
-		// A group heading is drawn as a row but is never selectable.
-		si, ok := m.sessionList.VisibleItems()[index].(SessionItem)
-		if !ok {
-			return tapTarget{}, false
-		}
-		return tapTarget{page: PageSessions, index: index, key: si.Session.Name}, true
+		return tapTarget{page: PageSessions, key: id.key}, true
 	case PageProjects:
 		index, ok := m.listRowAt(m.projectList, m.projectBandHeight(), ProjectDelegate{}, y)
 		if !ok {
@@ -202,6 +200,25 @@ func (m Model) tapTargetAt(y int) (tapTarget, bool) {
 		return tapTarget{page: PageProjects, index: index, key: pi.Project.Path}, true
 	}
 	return tapTarget{}, false
+}
+
+// firstListRow is the terminal row the sessions' list is drawn from.
+func (m Model) firstListRow() int {
+	_, h := m.termDims()
+	top := h - m.sessionsHeight()
+	return top + m.headerHeight(m.contentWidth()) + m.sessionBandHeight()
+}
+
+// lineAt is what the sessions' list draws on terminal row y, none where it
+// draws nothing the cursor can rest on.
+func (m Model) lineAt(y int) lineID {
+	lines := m.sessionList.lines()
+	v := m.sessionList.view(lines)
+	i := v.from + y - m.firstListRow()
+	if i < v.from || i >= v.to {
+		return lineID{}
+	}
+	return lines[i].id
 }
 
 // Maps a terminal row to the visible item drawn on it. It walks the page's
@@ -241,7 +258,7 @@ func (m Model) openTapped(target tapTarget) (tea.Model, tea.Cmd) {
 		if m.abortBannerText != "" {
 			(&m).clearAbortBanner()
 		}
-		m.sessionList.Select(target.index)
+		m.moveSessionCursor(target.key)
 		if m.multiSelectMode {
 			return m.handleMultiSelectToggle()
 		}

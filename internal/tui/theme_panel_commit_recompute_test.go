@@ -110,7 +110,7 @@ func TestPanelRecompute_ReSortsThroughTheComparator(t *testing.T) {
 }
 
 func renderRecomputePanel(m Model) string {
-	return renderThemePanel(m.themePanel, m.contentHeight(), m.themeState.active, m.colourless)
+	return renderThemePanel(m.themePanel, m.pageHeight(), m.themeState.active, m.colourless)
 }
 
 // The bare `●` is counted as glyph occurrences minus the slot forms, because

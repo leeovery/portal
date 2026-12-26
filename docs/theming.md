@@ -49,8 +49,8 @@ against the selection tint rather than for a weight of its own.
 | `text.primary` | The brightest text. Session and project names, the `PORTAL` wordmark, active labels, modal titles, chip text. |
 | `text.secondary` | One step down. The meta line on the selected row, help-modal actions. |
 | `text.tertiary` | Mid-ramp. Completed loading steps, the path on the selected row. |
-| `text.muted` | Supporting detail, read at a glance rather than studied. Paths, counts, footer labels, subtitles, group headings. |
-| `text.subtle` | De-emphasised but still readable. The `··· N` count beside a group heading, loading steps not yet reached. |
+| `text.muted` | Supporting detail, read at a glance rather than studied. Paths, counts, ages, footer labels, subtitles, a sleeping session's name. |
+| `text.subtle` | De-emphasised but still readable. The asleep heading and line, `▼ 14 more`, loading steps not yet reached. |
 | `text.faint` | Decorative only. Inactive dots, the `+ add` slot. Never carries content a user must read. |
 | `text.on-selection` | The name on the selected row, and the copy of the banners drawn on the same tint. Choose it to read against `bg.selection`, the tint it sits on. |
 
@@ -67,11 +67,11 @@ one means knowing what the colour signifies.
 
 | Token | Role |
 |---|---|
-| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the active dot, the `?` key, a focused field label, the mode bar, the loading bar. |
+| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the order in use, group headings, the mark of a session picked, the active dot, the `?` key, a focused field label, the loading bar. |
 | `accent.key` | Key-hint glyphs — the keys named in the footer and in modal hints. |
-| `accent.mode` | Signals a distinct mode. The Sessions header, preview chrome, the tick of the step in progress. |
-| `accent.attention` | The warm one. The `/` filter query, edit mode, the `⚠` warning glyph. |
-| `state.positive` | Live, attached, done. The `●` attached dot, the Sessions count, the Projects label, `✓`. |
+| `accent.mode` | Something under way, or a distinct mode. A working session, preview chrome, the tick of the step in progress. |
+| `accent.attention` | The warm one. A session asking you something, the Projects page's `/` filter query, edit mode, the `⚠` warning glyph. |
+| `state.positive` | Done. A finished session, a loading step ticked off, the Projects label. |
 | `state.destructive` | Kill and delete emphasis, and the `▲` marker. |
 
 ### Surfaces

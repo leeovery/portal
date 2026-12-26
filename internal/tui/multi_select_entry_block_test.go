@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/spawn"
 )
 
@@ -100,33 +99,21 @@ func TestMultiSelectEntryBlock_FlashClearsOnNextActionableKey(t *testing.T) {
 	}
 }
 
-func TestMultiSelectEntryBlock_NamedTwoRowCoRender(t *testing.T) {
+func TestMultiSelectEntryBlock_FlashStandsOverTheTerminalsBand(t *testing.T) {
 	m := unsupportedResolvedModel(t, appleTerminalIdentity())
+	standing := bandText(m)
+	if !strings.Contains(standing, "unsupported terminal — Apple Terminal · com.apple.Terminal") || !strings.Contains(standing, "see docs") {
+		t.Fatalf("the band reads %q, want the terminal named beside where to read of it", standing)
+	}
+
 	m = pressSession(t, m, pressM)
-
-	if !m.unsupportedBannerActive() {
-		t.Fatal("a blocked m on a named terminal must keep the persistent banner active")
+	if got := bandText(m); !strings.Contains(got, "multi-select isn't available on this terminal") || strings.Contains(got, "Apple Terminal") {
+		t.Errorf("the band reads %q, want the flash in its place", got)
 	}
 
-	first := ansi.Strip(bannerFirstLine(m))
-	if !strings.Contains(first, flashWarningGlyph) {
-		t.Errorf("banner row must carry the %q glyph:\n%s", flashWarningGlyph, first)
-	}
-	if !strings.Contains(first, "unsupported terminal") {
-		t.Errorf("banner row must carry %q:\n%s", "unsupported terminal", first)
-	}
-
-	band := ansi.Strip(m.renderActiveNoticeBand())
-	if !strings.Contains(band, flashWarningGlyph) {
-		t.Errorf("notice band must carry the %q glyph:\n%s", flashWarningGlyph, band)
-	}
-	if !strings.Contains(band, "multi-select isn't available on this terminal") {
-		t.Errorf("notice band must carry the block flash string:\n%s", band)
-	}
-	for _, forbidden := range []string{"unsupported terminal", "Apple Terminal", "com.apple.Terminal", "see docs"} {
-		if strings.Contains(band, forbidden) {
-			t.Errorf("notice band must NOT repeat %q (the banner already supplies it):\n%s", forbidden, band)
-		}
+	m.clearFlash()
+	if got := bandText(m); got != standing {
+		t.Errorf("the band reads %q once the flash has gone, want %q back", got, standing)
 	}
 }
 

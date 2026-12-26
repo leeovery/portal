@@ -124,19 +124,25 @@ type Sessions struct {
 //   - One that finished counts whether it runs or not, until somebody looks at
 //     the session. From then it is idle, or gone.
 func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
+	last := s.Last(name, created, pid)
+	if last.Mark == Shell || last.Mark == Finished || Runs(s.judge.read, s.records[name].Program) {
+		return last
+	}
+	return Doing{}
+}
+
+// Last is what the agent of the session name, created at created and running
+// pid, was last known to be doing, whether or not the program that said so
+// still runs: all that can be said of a session that has ended.
+func (s Sessions) Last(name string, created time.Time, pid int) Doing {
 	held, ok := s.records.Of(name, created, pid)
 	if !ok || held.Mark == Shell {
 		return Doing{}
 	}
 	if held.Mark == Finished {
-		at, err := state.LookedAt(s.judge.dir, name)
-		if err != nil || at.Before(held.Since) {
-			return Doing{Mark: Finished, Since: held.Since}
+		if at, err := state.LookedAt(s.judge.dir, name); err == nil && !at.Before(held.Since) {
+			return Doing{Mark: Idle, Since: at}
 		}
-		held.Mark, held.Since = Idle, at
-	}
-	if !Runs(s.judge.read, held.Program) {
-		return Doing{}
 	}
 	return Doing{Mark: held.Mark, Since: held.Since}
 }

@@ -146,7 +146,6 @@ func (m *Model) applyCanvasMode() {
 	// The preview caches a whole palette at open; re-point it or its chrome
 	// keeps the theme that happened to be live when it was opened.
 	m.preview.th = m.themeState.active
-	applyPageListCanvasMode(&m.sessionList, m.sessionDelegate(), m.themeState.active, m.colourless)
 	m.applyProjectCanvasMode()
 	m.applyThemePanelCanvasMode()
 }

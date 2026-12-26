@@ -1,0 +1,172 @@
+package tui
+
+import (
+	"context"
+	"slices"
+	"sync/atomic"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// WatchSessionsEvery is how long an open list waits between its looks at what
+// it shows.
+const WatchSessionsEvery = time.Second
+
+// Stamp is what the files behind the list stand at. Two that are the same say
+// nothing there has changed; two that differ say only that something may have.
+type Stamp struct {
+	Sessions, Projects string
+}
+
+// SessionWatcher tells an open list what may have changed under it, at so
+// little cost that it can be asked every second. It asks no session anything.
+type SessionWatcher interface {
+	Stamp() Stamp
+	// Doing is sessions as they were given, each with what its agent is doing
+	// now.
+	Doing(sessions []Session) []Session
+}
+
+// WithSessionWatcher keeps the open list as its sessions are, looking through w
+// every so often. Without it, the list shows what its last listing found.
+func WithSessionWatcher(w SessionWatcher, every time.Duration) Option {
+	return func(m *Model) {
+		m.watcher, m.watchEvery = w, every
+	}
+}
+
+// readings numbers the picker's reads in the order they begin, so one that
+// lands late is told from the newer one it would undo. It is shared by every
+// copy of the model, and by the commands that read.
+type readings struct{ last atomic.Uint64 }
+
+func (r *readings) begin() uint64 {
+	if r == nil {
+		return 0
+	}
+	return r.last.Add(1)
+}
+
+// outrun reports whether one begun after read has landed already, and notes
+// read as the last to land where none has. A read with no number is taken as it
+// comes.
+func (*readings) outrun(landed *uint64, read uint64) bool {
+	if read != 0 && read < *landed {
+		return true
+	}
+	*landed = max(*landed, read)
+	return false
+}
+
+func (m Model) stamp() Stamp {
+	if m.watcher == nil {
+		return Stamp{}
+	}
+	return m.watcher.Stamp()
+}
+
+// watchedMsg is what a watch saw change. A nil found is an age, which the
+// clock alone tells.
+type watchedMsg struct {
+	gen   uint64
+	found tea.Msg
+}
+
+// sessionWatch is one watch of the list, begun as a listing lands. It ends with
+// the first change it sees, whose landing begins the next.
+type sessionWatch struct {
+	model    Model
+	sessions []Session
+	stamp    Stamp
+	// ages is when the first of the ages drawn reads otherwise.
+	ages time.Time
+}
+
+// watchSessions begins a watch of the sessions as last listed, in place of the
+// one before it. There is none until the picker has its sessions: those behind
+// a loading page are still being brought back.
+func (m *Model) watchSessions() tea.Cmd {
+	m.StopWatching()
+	if m.watcher == nil || m.watchEvery <= 0 || !m.sessionsLoaded {
+		return nil
+	}
+	m.watchGen++
+	ctx, stop := context.WithCancel(context.Background())
+	m.stopWatch = stop
+	watch := sessionWatch{
+		model: *m, sessions: m.sessions, ages: nextAge(m.sessions, m.asOf),
+		stamp: Stamp{Sessions: m.sessionsStamp, Projects: m.projectsStamp},
+	}
+	return func() tea.Msg { return watch.wait(ctx) }
+}
+
+// StopWatching ends the watch of the list, if one is under way. The picker's
+// caller calls it once the picker has ended, since nothing within one sees that.
+func (m *Model) StopWatching() {
+	if m.stopWatch != nil {
+		m.stopWatch()
+		m.stopWatch = nil
+	}
+}
+
+// wait looks every so often until something shown would change, and says
+// nothing until then: a message redraws the screen, and a list that nothing
+// happens to must cost next to nothing.
+func (w sessionWatch) wait(ctx context.Context) tea.Msg {
+	ticker := time.NewTicker(w.model.watchEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			if found, changed := w.look(); changed {
+				return watchedMsg{gen: w.model.watchGen, found: found}
+			}
+		}
+	}
+}
+
+// look is what has changed since the watch began, the sessions first: whether
+// there are others, what their agents are doing, their projects, then their
+// ages.
+func (w *sessionWatch) look() (found tea.Msg, changed bool) {
+	stamp := w.model.watcher.Stamp()
+	if stamp.Sessions != w.stamp.Sessions {
+		listing := w.model.readListing()
+		if listing.Err == nil {
+			w.stamp.Sessions = listing.stamp.Sessions
+			if !slices.EqualFunc(listing.Sessions, w.sessions, Session.same) {
+				return listing, true
+			}
+		}
+	}
+	if doing := w.model.watcher.Doing(w.sessions); !slices.EqualFunc(doing, w.sessions, Session.same) {
+		// Which sessions there are is still the last listing's word, so any listing
+		// begun since then outruns this, a kill's under way among them.
+		return SessionsMsg{Sessions: doing, read: w.model.sessionsRead, stamp: w.stamp}, true
+	}
+	if stamp.Projects != w.stamp.Projects && w.model.projectStore != nil {
+		return w.model.readProjects(nil), true
+	}
+	return nil, !w.ages.IsZero() && !w.model.agesTime().Before(w.ages)
+}
+
+// landWatched takes in what a watch saw, unless a listing has landed since that
+// watch began: that one began the next. Whatever this one saw, another goes on
+// from it.
+func (m Model) landWatched(msg watchedMsg) (Model, tea.Cmd) {
+	if msg.gen != m.watchGen {
+		return m, nil
+	}
+	if msg.found == nil {
+		m.asOf = m.agesTime()
+		return m, m.watchSessions()
+	}
+	m, cmd := m.update(msg.found)
+	if m.watchGen == msg.gen {
+		cmd = tea.Batch(cmd, m.watchSessions())
+	}
+	return m, cmd
+}

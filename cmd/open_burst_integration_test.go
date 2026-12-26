@@ -209,7 +209,7 @@ func TestOpenSeveral_ASessionNotAnsweringOpensNothingAgainstZmx(t *testing.T) {
 	picker.typeIn(t, "m")
 	picker.typeIn(t, "\x1b[B")
 	picker.typeIn(t, "m")
-	picker.awaitAfter(t, 0, "m toggle")
+	picker.awaitAfter(t, 0, "2 selected")
 	zmxtest.StopDaemon(t, w.b, "api-x7Kd9a")
 	picker.typeIn(t, "\r")
 	picker.awaitAfter(t, 0, refusal)

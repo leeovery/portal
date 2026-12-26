@@ -38,7 +38,7 @@ func killModalSpec(s Session, fromInside bool) destructiveConfirmSpec {
 }
 
 func (m Model) handleKillKey() (tea.Model, tea.Cmd) {
-	si, ok := m.selectedSessionItem()
+	si, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}

@@ -46,7 +46,7 @@ type markerWriterCase struct {
 
 func markerWriterCases() []markerWriterCase {
 	return []markerWriterCase{
-		{name: "Save", write: func(s *Store) error { return s.Save(ModeByProject) }},
+		{name: "Save", write: func(s *Store) error { return s.Save(ModeMostRecent) }},
 		{name: "SaveTheme", write: func(s *Store) error { return s.SaveTheme("nord") }},
 		{name: "SaveThemeSlot light", write: func(s *Store) error { return s.SaveThemeSlot("nord", SlotLight) }},
 		{name: "SaveThemeSlot dark", write: func(s *Store) error { return s.SaveThemeSlot("nord", SlotDark) }},
@@ -54,7 +54,7 @@ func markerWriterCases() []markerWriterCase {
 }
 
 func TestMigrationMarker_RoundTrips(t *testing.T) {
-	const seeded = `{"session_list_mode":"flat","appearance":"dark","theme_dark":"tokyo-night","theme_migrated":true}`
+	const seeded = `{"session_list_mode":"by-state","appearance":"dark","theme_dark":"tokyo-night","theme_migrated":true}`
 
 	for _, c := range markerWriterCases() {
 		t.Run(c.name, func(t *testing.T) {
@@ -76,8 +76,8 @@ func TestMigrationMarker_FalseIsAbsentOnDisk(t *testing.T) {
 			record prefsFile
 			want   bool
 		}{
-			{name: "false", record: prefsFile{SessionListMode: "flat"}, want: false},
-			{name: "true", record: prefsFile{SessionListMode: "flat", ThemeMigrated: true}, want: true},
+			{name: "false", record: prefsFile{SessionListMode: "by-state"}, want: false},
+			{name: "true", record: prefsFile{SessionListMode: "by-state", ThemeMigrated: true}, want: true},
 		}
 
 		for _, c := range cases {
@@ -126,7 +126,7 @@ func TestMigrationMarker_TolerantDecode(t *testing.T) {
 		{name: "an array", content: `{"theme_migrated":[]}`},
 		{name: "an object", content: `{"theme_migrated":{}}`},
 		{name: "a populated object", content: `{"theme_migrated":{"at":"yesterday"}}`},
-		{name: "absent", content: `{"session_list_mode":"flat"}`},
+		{name: "absent", content: `{"session_list_mode":"by-state"}`},
 	}
 
 	for _, c := range cases {
@@ -155,7 +155,7 @@ func TestMigrationMarker_TolerantDecode(t *testing.T) {
 				t.Errorf("readFileStrict marker = %v, want %v", strict.ThemeMigrated, c.want)
 			}
 
-			if err := store.Save(ModeByProject); err != nil {
+			if err := store.Save(ModeMostRecent); err != nil {
 				t.Fatalf("unexpected Save error: %v — a hand-edited marker must not lock the user out of their own prefs", err)
 			}
 			assertMarkerOnDisk(t, store.path, c.want)
@@ -204,12 +204,12 @@ func TestMigrationMarker_WrongTypeDoesNotZeroTheRecord(t *testing.T) {
 	t.Run("a subsequent write proceeds and preserves the record", func(t *testing.T) {
 		path := seedPrefsFile(t, content)
 
-		if err := NewStore(path).Save(ModeByProject); err != nil {
+		if err := NewStore(path).Save(ModeMostRecent); err != nil {
 			t.Fatalf("unexpected Save error: %v — a wrong-typed marker must not abort a write", err)
 		}
 
 		decoded := decodeWritten(t, path)
-		assertWrittenValue(t, decoded, "session_list_mode", "by-project")
+		assertWrittenValue(t, decoded, "session_list_mode", "most-recent")
 		assertWrittenValue(t, decoded, "appearance", "sepia")
 		assertWrittenValue(t, decoded, "theme", "nord")
 		assertWrittenValue(t, decoded, "theme_light", "tokyo-night-day")
@@ -240,7 +240,7 @@ func TestMigrationMarker_NotTouchedByThemeSavers(t *testing.T) {
 	t.Run("a theme saver never sets the marker", func(t *testing.T) {
 		for _, c := range themeSaverCases() {
 			t.Run(c.name, func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"flat"}`)
+				path := seedPrefsFile(t, `{"session_list_mode":"by-state"}`)
 
 				if err := c.save(NewStore(path), "nord"); err != nil {
 					t.Fatalf("unexpected save error: %v", err)
@@ -252,7 +252,7 @@ func TestMigrationMarker_NotTouchedByThemeSavers(t *testing.T) {
 	})
 
 	t.Run("clearing the theme keys by hand does not clear the marker", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":"flat","appearance":"dark","theme_migrated":true}`)
+		path := seedPrefsFile(t, `{"session_list_mode":"by-state","appearance":"dark","theme_migrated":true}`)
 
 		if err := NewStore(path).Save(ModeByGroup); err != nil {
 			t.Fatalf("unexpected Save error: %v", err)

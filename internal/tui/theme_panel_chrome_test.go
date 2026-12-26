@@ -36,7 +36,7 @@ func newChromePanelModel(t *testing.T) Model {
 func chromeFrame(t *testing.T, m Model) []string {
 	t.Helper()
 	lines := strings.Split(ansi.Strip(m.View().Content), "\n")
-	contentW, contentH := m.contentWidth(), m.contentHeight()
+	contentW, contentH := m.contentWidth(), m.pageHeight()
 	leftPad, _, topPad, _ := gutterPadding(m.termWidth, m.termHeight, contentW, contentH)
 
 	rows := make([]string, 0, contentH)
@@ -93,7 +93,7 @@ func chromeRuleRow(t *testing.T, rows []string) int {
 }
 
 func chromePanelFooterTop(m Model) int {
-	return m.contentHeight() - themePanelFooterHeight(themePanelKeymap())
+	return m.pageHeight() - themePanelFooterHeight(themePanelKeymap())
 }
 
 func chromeInkColumn(panel string) int {
@@ -108,64 +108,32 @@ func chromeInkColumn(panel string) int {
 	return -1
 }
 
-func TestPanelChrome_LabelSharesTheSectionHeaderRow(t *testing.T) {
-	m := newChromePanelModel(t)
+// chromeHeading is the first heading of the sessions' list, which the panel's
+// label stands beside. The theme rows go two under it, as the Projects list's do
+// under their own header.
+const chromeHeading = "SHELL"
+
+func requireLabelBesideTheHeading(t *testing.T, m Model) {
+	t.Helper()
 	rows := chromeFrame(t, m)
-
-	section := chromePageRow(m, rows, sectionLabel)
-	label := chromePanelRow(m, rows, themePanelHeaderLabel)
-	if section < 0 {
-		t.Fatalf("no content row carries the page's %q section header", sectionLabel)
+	heading, label := chromePageRow(m, rows, chromeHeading), chromePanelRow(m, rows, themePanelHeaderLabel)
+	if heading < 0 || label != heading {
+		t.Errorf("the panel's label is on content row %d and the list's first heading on %d, want them on one row", label, heading)
 	}
-	if label < 0 {
-		t.Fatalf("no content row carries the panel's %q label", themePanelHeaderLabel)
-	}
-	if label != section {
-		t.Errorf("the panel's %q label renders on content row %d and the page's %q header on row %d — the two columns run different rhythms",
-			themePanelHeaderLabel, label, sectionLabel, section)
-	}
-}
-
-func TestPanelChrome_ListsStartOnTheSameRow(t *testing.T) {
-	m := newChromePanelModel(t)
-	rows := chromeFrame(t, m)
-
-	session := chromePageRow(m, rows, chromeSessionNames()[0])
-	themeRow := chromePanelRow(m, rows, arrowSlug(0))
-	if session < 0 {
-		t.Fatalf("no content row carries the first session %q", chromeSessionNames()[0])
-	}
-	if themeRow < 0 {
-		t.Fatalf("no content row carries the first theme %q", arrowSlug(0))
-	}
-	if themeRow != session {
-		t.Errorf("the panel's first row renders on content row %d and the page's first session row on %d", themeRow, session)
-	}
-}
-
-func TestPanelChrome_ListsStayInStep(t *testing.T) {
-	m := newChromePanelModel(t)
-	rows := chromeFrame(t, m)
-
-	names := chromeSessionNames()
-	for i, name := range names {
-		session := chromePageRow(m, rows, name)
-		themeRow := chromePanelRow(m, rows, arrowSlug(i))
-		if session < 0 {
-			t.Fatalf("no content row carries session %q", name)
-		}
-		if themeRow < 0 {
-			t.Fatalf("no content row carries theme row %q", arrowSlug(i))
-		}
-		if themeRow != session {
-			t.Errorf("list row %d: the theme %q is on content row %d and the session %q on row %d", i, arrowSlug(i), themeRow, name, session)
+	for i := range chromeSessionNames() {
+		if got := chromePanelRow(m, rows, arrowSlug(i)); got != label+sectionHeaderBlockRows()+i {
+			t.Errorf("theme row %d is on content row %d, want %d", i, got, label+sectionHeaderBlockRows()+i)
 		}
 	}
 }
 
-// The band composes between the header block and the list, so the page's
-// section header — and every row under it — moves down by the slot's height. The
-// panel is page-aligned against those rows, so it has to travel with them.
+func TestPanelChrome_LabelStandsBesideTheFirstHeading(t *testing.T) {
+	requireLabelBesideTheHeading(t, newChromePanelModel(t))
+}
+
+// The band composes between the header block and the list, so the page's first
+// heading, and every row under it, moves down by the slot's height. The panel is
+// page-aligned against those rows, so it has to travel with them.
 const chromeBandFlash = "banded fixture"
 
 func newBandedChromePanelModel(t *testing.T) (Model, int) {
@@ -183,45 +151,9 @@ func newBandedChromePanelModel(t *testing.T) (Model, int) {
 	return m, band
 }
 
-func TestPanelChrome_BandedLabelSharesTheSectionHeaderRow(t *testing.T) {
-	m, band := newBandedChromePanelModel(t)
-	rows := chromeFrame(t, m)
-
-	if chromePageRow(m, rows, chromeBandFlash) < 0 {
-		t.Fatalf("no content row carries the %q band", chromeBandFlash)
-	}
-	section := chromePageRow(m, rows, sectionLabel)
-	label := chromePanelRow(m, rows, themePanelHeaderLabel)
-	if section < 0 {
-		t.Fatalf("no content row carries the page's %q section header", sectionLabel)
-	}
-	if label < 0 {
-		t.Fatalf("no content row carries the panel's %q label", themePanelHeaderLabel)
-	}
-	if label != section {
-		t.Errorf("under a %d-row band the panel's %q label renders on content row %d and the page's %q header on row %d — the band moved one column and not the other",
-			band, themePanelHeaderLabel, label, sectionLabel, section)
-	}
-}
-
-func TestPanelChrome_BandedListsStayInStep(t *testing.T) {
-	m, band := newBandedChromePanelModel(t)
-	rows := chromeFrame(t, m)
-
-	for i, name := range chromeSessionNames() {
-		session := chromePageRow(m, rows, name)
-		themeRow := chromePanelRow(m, rows, arrowSlug(i))
-		if session < 0 {
-			t.Fatalf("no content row carries session %q", name)
-		}
-		if themeRow < 0 {
-			t.Fatalf("no content row carries theme row %q", arrowSlug(i))
-		}
-		if themeRow != session {
-			t.Errorf("under a %d-row band list row %d: the theme %q is on content row %d and the session %q on row %d",
-				band, i, arrowSlug(i), themeRow, name, session)
-		}
-	}
+func TestPanelChrome_ABandMovesThePanelWithThePage(t *testing.T) {
+	m, _ := newBandedChromePanelModel(t)
+	requireLabelBesideTheHeading(t, m)
 }
 
 func TestPanelChrome_RulesShareOneLane(t *testing.T) {
@@ -312,7 +244,7 @@ func TestPanelChrome_InnerGutter(t *testing.T) {
 
 	t.Run("the key list", func(t *testing.T) {
 		top := chromePanelFooterTop(m)
-		for i := top; i < m.contentHeight(); i++ {
+		for i := top; i < m.pageHeight(); i++ {
 			_, panel := chromeSplit(m, rows[i])
 			if got := chromeInkColumn(panel); got != contentColumn {
 				t.Errorf("key list row %d starts at panel column %d, want %d: %q", i-top, got, contentColumn, panel)
@@ -346,12 +278,12 @@ func chromeMeasuredFloor(t *testing.T, m Model) int {
 func chromeMeasuredAffordance(t *testing.T, m Model) int {
 	t.Helper()
 	rows := chromeFrame(t, m)
-	first := chromePageRow(m, rows, chromeSessionNames()[0])
-	if first < 0 {
-		t.Fatalf("no content row carries the first session %q", chromeSessionNames()[0])
+	heading := chromePageRow(m, rows, chromeHeading)
+	if heading < 0 {
+		t.Fatalf("no content row carries the heading %q", chromeHeading)
 	}
 	const listRow, messageRow = 1, 1
-	return first + themePanelFooterHeight(themePanelKeymap()) + listRow + messageRow
+	return heading + sectionHeaderBlockRows() + themePanelFooterHeight(themePanelKeymap()) + listRow + messageRow
 }
 
 func TestPanelChrome_FloorFollowsTheHeader(t *testing.T) {
@@ -368,7 +300,7 @@ func TestPanelChrome_FloorFollowsTheHeader(t *testing.T) {
 
 	affordance := chromeMeasuredAffordance(t, m)
 	if got := themePanelHeaderRows(affordance, 0, false); got != affordance-themePanelFooterHeight(entries)-2 {
-		t.Errorf("at %d rows the header costs %d, want the rows the page spends before its first session row", affordance, got)
+		t.Errorf("at %d rows the header costs %d, want what the page spends above its heading, then the heading and a blank", affordance, got)
 	}
 	if got := themePanelHeaderRows(affordance-1, 0, false); got != wantPanelHeaderRows {
 		t.Errorf("one row below the page's rhythm the header costs %d, want the %d rows it draws", got, wantPanelHeaderRows)
@@ -421,7 +353,7 @@ func newChromeGateModel(t *testing.T, contentH int) Model {
 	m := Build(newArrowPanelDeps(t, rows, rows[0].Slug))
 	m.termWidth, m.termHeight = geometryTerm(chromeContentW, contentH)
 	m.applySessions([]Session{{Name: chromeSessionNames()[0]}})
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	if got := m.contentHeight(); got != contentH {
 		t.Fatalf("fixture: the content region is %d rows tall, want %d", got, contentH)
 	}

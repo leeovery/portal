@@ -7,8 +7,6 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/internal/prefs"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/themetest"
 )
@@ -26,7 +24,7 @@ const (
 )
 
 const (
-	arrowPagingTermH   = 15
+	arrowPagingTermH   = 14
 	arrowPagingPerPage = 2
 )
 
@@ -413,61 +411,24 @@ func TestPanelArrow_NoFileReadPerKeystroke(t *testing.T) {
 	}
 }
 
-// The derived-dir cache is emptied after the pre-render: a warm cache would make
-// "zero reads" vacuous.
-func newArrowRebuildProbeModel(t *testing.T, rows []theme.Row, runner *fakeDirRunner) Model {
-	t.Helper()
-
-	deps := newArrowPanelDeps(t, rows, rows[0].Slug)
-	deps.InitialMode = prefs.ModeByProject
-	deps.DirRunner = runner
-
-	projects := []project.Project{{Path: runner.gitRoot, Name: "Portal", Group: "work"}}
-	sessions := make([]Session, 0, swapProbeSessions)
-	for i := range swapProbeSessions {
-		sessions = append(sessions, Session{Name: nameN(i), Cwd: runner.gitRoot})
-	}
-
-	m := Build(deps)
-	m.termWidth, m.termHeight = arrowTermW, arrowTermH
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
-	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-	m.applySessions(sessions)
-	_ = m.viewSessionList()
-
-	m.derivedDirs = nil
-	return pressThemeKey(t, m)
-}
-
 func TestPanelArrow_DoesNotRebuildSessionList(t *testing.T) {
 	rows := arrowValidRows(t, 4)
-	runner := &fakeDirRunner{gitRoot: t.TempDir()}
-	m := newArrowRebuildProbeModel(t, rows, runner)
+	m := newArrowPanelModel(t, rows, rows[0].Slug)
+	markSwapProbe(&m)
 
-	runner.reads = nil
 	for range 10 {
 		m = pressPanelKey(t, m, arrowDown)
 		if arrowPanelIndex(m) == 0 {
-			t.Fatal("fixture: `↓` did not move the panel cursor, so a read count of zero says nothing about the preview path")
+			t.Fatal("fixture: `↓` did not move the panel cursor, so nothing was previewed")
 		}
 		m = pressPanelKey(t, m, arrowUp)
 	}
 
-	if len(runner.reads) != 0 {
-		t.Errorf("twenty arrow presses performed %d lazy git-root resolution(s) %v — a preview is the O(1) restyle, never the rebuild's dir-resolution pass", len(runner.reads), runner.reads)
+	if rebuiltSince(m) {
+		t.Error("previewing a theme rebuilt the list: it is the O(1) restyle")
 	}
 	if got := m.View().Content; !strings.Contains(got, tokenBgSeq(t, m.themeState.active.Canvas)) {
-		t.Errorf("the post-arrow frame does not carry the previewed canvas, so the zero above is a swap that never happened")
-	}
-	if len(runner.reads) != 0 {
-		t.Errorf("rendering after an arrow performed %d lazy git-root resolution(s) %v — the render path pays no reads either", len(runner.reads), runner.reads)
-	}
-
-	m.rebuildSessionList()
-	if len(runner.reads) == 0 {
-		t.Fatal("positive control: rebuildSessionList performed no git-root resolutions, so the counting DirRunner proves nothing about the arrow path")
+		t.Errorf("the post-arrow frame does not carry the previewed canvas")
 	}
 }
 

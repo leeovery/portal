@@ -119,6 +119,21 @@ var wantJoined = []tui.Session{
 	{Name: joinRecreated.Name, Cwd: "/work/web", Created: joinCreated.Add(time.Hour)},
 }
 
+// wantRows is the join's world as the picker's rows have it: a session with no
+// agent, a shell since it was made, and nothing said of its terminals.
+func wantRows() []tui.Session {
+	rows := slices.Clone(wantJoined)
+	for i := range rows {
+		rows[i] = rowOf(rows[i])
+	}
+	return rows
+}
+
+func rowOf(s tui.Session) tui.Session {
+	s.Attached, s.Doing.Since = false, s.Created
+	return s
+}
+
 // detached is s with no terminal attached to it.
 func detached(s tui.Session) tui.Session {
 	s.Attached = false
@@ -195,37 +210,23 @@ func TestPickerLister(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ListSessions: %v", err)
 		}
-		if !slices.Equal(got, wantJoined) {
-			t.Errorf("ListSessions =\n%+v\nwant\n%+v", got, wantJoined)
+		if want := wantRows(); !slices.Equal(got, want) {
+			t.Errorf("ListSessions =\n%+v\nwant\n%+v", got, want)
+		}
+		if asked := fake.CallsTo(backendtest.OpAttached); len(asked) != 0 {
+			t.Errorf("it asked who is attached %d times, which no row shows", len(asked))
 		}
 	})
 
 	t.Run("it lists every session by its name when the index cannot be read", func(t *testing.T) {
 		fake := backendtest.New(joinOwn)
-		fake.SetAttached(joinOwn.Name, 1)
 		blockStateDir(t)
 
 		got, err := pickerLister{ctx: context.Background(), b: fake}.ListSessions()
 
-		want := []tui.Session{{Name: joinOwn.Name, Cwd: joinOwn.Dir, Created: joinCreated, PID: 4242, Attached: true}}
+		want := []tui.Session{rowOf(tui.Session{Name: joinOwn.Name, Cwd: joinOwn.Dir, Created: joinCreated, PID: 4242})}
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("ListSessions = %+v, %v; want %+v", got, err, want)
-		}
-	})
-
-	t.Run("it shows no terminal attached where the terminals can't be told, the daemon's listener least of all", func(t *testing.T) {
-		fake := stageJoin(t)
-		if _, err := fake.Listen(t.Context(), joinUnindexed.Name); err != nil {
-			t.Fatalf("Listen = %v", err)
-		}
-		fake.Fail(backendtest.OpAttached, backend.ErrUnreadableClient)
-
-		got, err := pickerLister{ctx: context.Background(), b: fake}.ListSessions()
-
-		want := slices.Clone(wantJoined)
-		want[0] = detached(want[0])
-		if err != nil || !slices.Equal(got, want) {
-			t.Errorf("ListSessions =\n%+v, %v\nwant\n%+v", got, err, want)
 		}
 	})
 
@@ -250,8 +251,8 @@ func TestPickerLister_ReadSession(t *testing.T) {
 
 		got, found, err := read(fake, joinOwn.Name)
 
-		if err != nil || !found || got != wantJoined[0] {
-			t.Errorf("ReadSession = %+v, %v, %v; want %+v found", got, found, err, wantJoined[0])
+		if want := rowOf(wantJoined[0]); err != nil || !found || got != want {
+			t.Errorf("ReadSession = %+v, %v, %v; want %+v found", got, found, err, want)
 		}
 		if lists := fake.CallsTo(backendtest.OpList); len(lists) > 0 {
 			t.Errorf("the read listed every session: %+v", lists)
@@ -283,16 +284,38 @@ func TestPickerLister_ReadSession(t *testing.T) {
 
 	t.Run("a session read when the index cannot be read shows by its name", func(t *testing.T) {
 		fake := backendtest.New(joinOwn)
-		fake.SetAttached(joinOwn.Name, 1)
 		blockStateDir(t)
 
 		got, found, err := read(fake, joinOwn.Name)
 
-		want := tui.Session{Name: joinOwn.Name, Cwd: joinOwn.Dir, Created: joinCreated, PID: 4242, Attached: true}
+		want := rowOf(tui.Session{Name: joinOwn.Name, Cwd: joinOwn.Dir, Created: joinCreated, PID: 4242})
 		if err != nil || !found || got != want {
 			t.Errorf("ReadSession = %+v, %v, %v; want %+v found", got, found, err, want)
 		}
 	})
+}
+
+// Where the terminals can't be told no session has one attached, the daemon's
+// own listener least of all.
+func TestShownSessions_TerminalsThatCantBeTold(t *testing.T) {
+	fake := stageJoin(t)
+	if _, err := fake.Listen(t.Context(), joinUnindexed.Name); err != nil {
+		t.Fatalf("Listen = %v", err)
+	}
+	fake.Fail(backendtest.OpAttached, backend.ErrUnreadableClient)
+
+	live, err := userSessions(t.Context(), fake)
+	if err != nil {
+		t.Fatalf("userSessions: %v", err)
+	}
+	shown, err := readShownIndex()
+	got := shown.all(t.Context(), fake, live)
+
+	want := slices.Clone(wantJoined)
+	want[0] = detached(want[0])
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("all =\n%+v, %v\nwant\n%+v", got, err, want)
+	}
 }
 
 func TestSearchCandidates_JoinsTheIndex(t *testing.T) {
@@ -303,6 +326,7 @@ func TestSearchCandidates_JoinsTheIndex(t *testing.T) {
 		got, err := searchCandidates(context.Background(), fake)
 
 		want := slices.DeleteFunc(slices.Clone(wantJoined), func(s tui.Session) bool { return s.Name == joinUnindexed.Name })
+		want[0] = detached(want[0])
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("searchCandidates = %+v, %v; want %+v", got, err, want)
 		}
