@@ -1252,13 +1252,9 @@ func (s *stubAliasEditor) SetAndSave(name, path, _ string) error {
 	s.aliases[name] = path
 	return nil
 }
-func (s *stubAliasEditor) DeleteAndSave(name, _ string) (bool, error) {
-	_, ok := s.aliases[name]
-	if !ok {
-		return false, nil
-	}
+func (s *stubAliasEditor) DeleteNaming(name, _ string, _ func(string) bool) (string, error) {
 	delete(s.aliases, name)
-	return true, nil
+	return "", nil
 }
 
 func testPickerDeps() tui.Deps {

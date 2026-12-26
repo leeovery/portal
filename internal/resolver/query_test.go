@@ -196,6 +196,19 @@ func TestQueryResolver_Resolve(t *testing.T) {
 	}
 }
 
+func TestAnAliasWrittenFromHomeResolvesUnderIt(t *testing.T) {
+	t.Setenv("HOME", "/Users/leo")
+	aliases := &mockAliasLookup{aliases: map[string]string{"work": "~/Code/work"}}
+	dirs := &mockDirValidator{existing: map[string]bool{"/Users/leo/Code/work": true}}
+	qr := resolver.NewQueryResolver(&mockSessionLister{}, aliases, &mockZoxideQuerier{err: resolver.ErrNoMatch}, dirs)
+	for name, resolve := range map[string]func(string) (resolver.QueryResult, error){"x work": qr.Resolve, "x -a work": qr.ResolveAliasPin} {
+		got, err := resolve("work")
+		if pr, ok := got.(*resolver.PathResult); err != nil || !ok || pr.Path != "/Users/leo/Code/work" {
+			t.Errorf("%s = %+v, %v, want /Users/leo/Code/work", name, got, err)
+		}
+	}
+}
+
 func TestQueryResolver_Resolve_PathLikeArguments(t *testing.T) {
 	t.Run("path containing / resolved directly", func(t *testing.T) {
 		dir := t.TempDir()

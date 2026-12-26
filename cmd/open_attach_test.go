@@ -19,6 +19,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/tui"
@@ -377,7 +378,11 @@ func stageRealPickers(t *testing.T, b backend.Backend, scripts ...[]pickerStep) 
 		var model tea.Model = m
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{})
+		catalog, err := project.NewStore(os.Getenv("PORTAL_PROJECTS_FILE")).Load()
+		if err != nil {
+			t.Fatalf("read the projects: %v", err)
+		}
+		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: catalog.Projects})
 		p.opened = append(p.opened, frameOf(model))
 		p.shown = append(p.shown, nil)
 		if p.landed != nil {
@@ -616,7 +621,11 @@ func TestReopenPicker(t *testing.T) {
 			var model tea.Model = m
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 			model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{{Name: "api-x7Kd9a"}}})
-			model, _ = model.Update(tui.ProjectsLoadedMsg{})
+			catalog, err := project.NewStore(os.Getenv("PORTAL_PROJECTS_FILE")).Load()
+			if err != nil {
+				t.Fatalf("read the projects: %v", err)
+			}
+			model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: catalog.Projects})
 			opened = model.(tui.Model)
 			model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			return model, nil

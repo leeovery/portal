@@ -146,9 +146,9 @@ func (c *countingAliasEditor) SetAndSave(string, string, string) error {
 	return nil
 }
 
-func (c *countingAliasEditor) DeleteAndSave(string, string) (bool, error) {
+func (c *countingAliasEditor) DeleteNaming(string, string, func(string) bool) (string, error) {
 	c.calls++
-	return true, nil
+	return "", nil
 }
 
 type countingModePersister struct{ calls int }

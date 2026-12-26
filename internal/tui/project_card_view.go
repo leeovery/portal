@@ -59,8 +59,11 @@ func (m Model) viewProjectCard() string {
 
 func (m Model) projectCard(pen cardPen) card {
 	c := card{
-		title: []inkedText{{bold(textPrimary), projectCardTitle}, {bold(accentPrimary), m.edit.project.Name}},
+		title: []inkedText{{bold(textPrimary), projectCardTitle}, {bold(accentPrimary), oneLine(m.edit.project.Name)}},
 		note:  m.edit.note, keys: m.projectCardKeys(),
+	}
+	if saving := m.stillSaving(); c.note.text == "" && saving != "" {
+		c.note = cardNote{text: saving}
 	}
 	if m.edit.typing.on {
 		c.badge = editModeIndicator
@@ -71,7 +74,7 @@ func (m Model) projectCard(pen cardPen) card {
 
 func (m Model) nameField(pen cardPen) cardField {
 	focused := m.edit.focus == editFieldName
-	box := pen.lineBox(m.edit.name, projectBoxWidth, focused, m.edit.typing)
+	box := pen.lineBox(oneLine(m.edit.project.Name), projectBoxWidth, focused, m.edit.typing)
 	return pen.field(editLabelName, focused, box, 0, len(box))
 }
 
@@ -92,7 +95,7 @@ func (m Model) aliasesField(pen cardPen) cardField {
 
 func (m Model) groupField(pen cardPen) cardField {
 	names := m.groupsToChoose()
-	chosen := indexFold(names, m.edit.group.name)
+	chosen := indexFold(names, m.editedGroup().name)
 	var chips []chip
 	for i, name := range names {
 		state := boxAtRest
@@ -121,7 +124,7 @@ func (m Model) groupField(pen cardPen) cardField {
 func (m Model) groupHint() []inkedText {
 	says := func(text string) inkedText { return inkedText{plain(textMuted), text} }
 	folder := m.folderGroup(m.edit.project)
-	switch g := m.edit.group; {
+	switch g := m.editedGroup(); {
 	case g.name == "":
 		return []inkedText{says("In no group, and nor is its folder.")}
 	case !g.own:

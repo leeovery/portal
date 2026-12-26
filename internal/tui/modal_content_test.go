@@ -19,7 +19,7 @@ func renderDestructiveConfirm(spec destructiveConfirmSpec, th theme.Theme, colou
 }
 
 func renderRemoveModalContent(name, path string, th theme.Theme, colourless bool) string {
-	return renderDestructiveConfirm(projectRemoval(project.Project{Name: name, Path: path}).spec(th, colourless), th, colourless)
+	return renderDestructiveConfirm(projectRemoval(project.Project{Name: name}, path).spec(th, colourless), th, colourless)
 }
 
 func renderRenameModalContent(input textinput.Model, oldName string, th theme.Theme, colourless bool) string {

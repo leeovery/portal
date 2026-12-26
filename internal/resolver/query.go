@@ -170,7 +170,7 @@ func (qr *QueryResolver) Resolve(query string) (QueryResult, error) {
 	}
 
 	if path, ok := qr.aliases.Get(query); ok {
-		return qr.validatedPath(path, DomainAlias)
+		return qr.validatedPath(ExpandTilde(path), DomainAlias)
 	}
 
 	// A zoxide error (not installed, no match) falls through to the miss tail;
@@ -300,7 +300,7 @@ func (qr *QueryResolver) ResolveAliasPin(value string) (QueryResult, error) {
 	if !ok {
 		return nil, unknownAliasError(value)
 	}
-	return qr.validatedPath(path, DomainAlias)
+	return qr.validatedPath(ExpandTilde(path), DomainAlias)
 }
 
 // ResolveZoxidePin resolves query in the zoxide domain only. Unlike the bare

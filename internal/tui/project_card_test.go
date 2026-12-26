@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,26 +33,41 @@ func groupedCatalog() project.Catalog {
 	}
 }
 
-// memoryProjects is projects.json in memory, its writes failing with err.
+// memoryProjects is projects.json in memory, its writes failing with err, and
+// each waiting for held first, where there is one.
 type memoryProjects struct {
+	mu      sync.Mutex
 	catalog project.Catalog
 	err     error
+	held    chan struct{}
 	asked   []string
 }
 
 func (s *memoryProjects) Load() (project.Catalog, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	c := s.catalog
 	c.Projects, c.Groups = slices.Clone(c.Projects), slices.Clone(c.Groups)
 	return c, nil
 }
 func (s *memoryProjects) CleanStale() ([]project.Project, error) { return nil, nil }
 
+// lock is a write's hold of the file, until what it returns is called.
+func (s *memoryProjects) lock(asked string) func() {
+	if s.held != nil {
+		<-s.held
+	}
+	s.mu.Lock()
+	s.asked = append(s.asked, asked)
+	return s.mu.Unlock
+}
+
 func (s *memoryProjects) at(path string) int {
 	return slices.IndexFunc(s.catalog.Projects, func(p project.Project) bool { return p.Path == path })
 }
 
 func (s *memoryProjects) Remove(path, _ string) error {
-	s.asked = append(s.asked, "remove "+path)
+	defer s.lock("remove " + path)()
 	if s.err == nil {
 		s.catalog.Projects = slices.Delete(slices.Clone(s.catalog.Projects), s.at(path), s.at(path)+1)
 	}
@@ -59,15 +75,19 @@ func (s *memoryProjects) Remove(path, _ string) error {
 }
 
 func (s *memoryProjects) Rename(path, name, _ string) error {
-	s.asked = append(s.asked, "rename "+path+" "+name)
+	defer s.lock("rename " + path + " " + name)()
+	if s.at(path) < 0 {
+		return project.ErrProjectNotFound
+	}
 	if s.err == nil {
+		s.catalog.Projects = slices.Clone(s.catalog.Projects)
 		s.catalog.Projects[s.at(path)].Name = name
 	}
 	return s.err
 }
 
 func (s *memoryProjects) SetGroup(path, group, _ string) (project.GroupChange, error) {
-	s.asked = append(s.asked, "set "+path+" "+group)
+	defer s.lock("set " + path + " " + group)()
 	if s.err != nil {
 		return project.GroupChange{}, s.err
 	}
@@ -80,7 +100,7 @@ func (s *memoryProjects) SetGroup(path, group, _ string) (project.GroupChange, e
 }
 
 func (s *memoryProjects) ClearGroup(path, _ string) (project.GroupChange, error) {
-	s.asked = append(s.asked, "clear "+path)
+	defer s.lock("clear " + path)()
 	if s.err == nil {
 		s.catalog.Projects = slices.Clone(s.catalog.Projects)
 		s.catalog.Projects[s.at(path)].Group = ""
@@ -312,19 +332,20 @@ func TestTheGroupFieldStoresWhatIsChosen(t *testing.T) {
 // The group is stored off the update loop, one save at a time, so the last chosen
 // is the one kept however slow the disk.
 func TestAGroupChosenWhileOneIsBeingStoredIsStoredAfterIt(t *testing.T) {
-	store := &memoryProjects{catalog: groupedCatalog()}
+	store := &memoryProjects{catalog: groupedCatalog(), held: make(chan struct{})}
 	m := cardOn(t, store, "relay")
 	m, first := pressKeys(m, keyTab, keyTab, keyLeft, keyEnter)
 	m, second := pressKeys(m, keyRight, keyRight, keyEnter)
-	if first == nil || second != nil {
-		t.Fatalf("first save asked for: %v, second meanwhile: %v; want the second to wait", first != nil, second != nil)
+	if got := m.editedGroup(); got != (groupChoice{name: "personal", own: true}) {
+		t.Errorf("the card has %+v while they are stored, want personal", got)
 	}
-	m = settledAll(t, m, first)
+	close(store.held)
+	m = settledAll(t, m, second, first)
 	if want := []string{"set /code/harbour/relay harbour", "set /code/harbour/relay personal"}; !slices.Equal(store.asked, want) {
 		t.Errorf("stored %q, want %q", store.asked, want)
 	}
-	if m.edit.group != (groupChoice{name: "personal", own: true}) || len(m.groupSaves) != 0 {
-		t.Errorf("the card has %+v with %d saves to come, want personal and none", m.edit.group, len(m.groupSaves))
+	if got := m.editedGroup(); got != (groupChoice{name: "personal", own: true}) || len(m.saves) != 0 {
+		t.Errorf("the card has %+v with %d saves to come, want personal and none", got, len(m.saves))
 	}
 }
 
@@ -334,13 +355,13 @@ func TestAGroupThatCouldntBeStoredSaysWhyAndGoesBack(t *testing.T) {
 
 	m, cmd := pressKeys(m, keyTab, keyTab, keyLeft, keyEnter)
 	m = settledAll(t, m, cmd)
-	if !strings.Contains(drawn(m), errDisk.Error()) || m.edit.group.name != "orchard" {
-		t.Errorf("the card has group %q, want orchard kept, and why:\n%s", m.edit.group.name, drawn(m))
+	if !strings.Contains(drawn(m), errDisk.Error()) || m.editedGroup().name != "orchard" {
+		t.Errorf("the card has group %q, want orchard kept, and why:\n%s", m.editedGroup().name, drawn(m))
 	}
 
 	m, cmd = pressKeys(m, keyLeft, keyEsc)
 	m = settledAll(t, m, cmd)
-	if m.modal != modalNone || m.flashText != errDisk.Error() {
+	if m.modal != modalNone || !strings.HasSuffix(m.flashText, errDisk.Error()) {
 		t.Errorf("with the card closed the list flashes %q, want why", m.flashText)
 	}
 }
@@ -388,4 +409,106 @@ func TestAProjectIsRemovedOnlyFromItsPrompt(t *testing.T) {
 			t.Errorf("flash %q over %d projects, want %q over all 3", m.flashText, len(m.catalog.Projects), want)
 		}
 	})
+}
+
+func TestAGroupIsStoredOnlyWhereOneWasChosenInTheCard(t *testing.T) {
+	const api = "/code/harbour/api"
+	linked := func(c *project.Catalog) { c.Groups[2].Folders, c.Groups[0].Folders = c.Groups[0].Folders, nil }
+	set := func(group string) func(*project.Catalog) {
+		return func(c *project.Catalog) { c.Projects[1].Group = group }
+	}
+	for name, tt := range map[string]struct {
+		before, meanwhile func(*project.Catalog)
+		keys              []tea.KeyPressMsg
+		asked             []string
+	}{
+		"its folder put elsewhere meanwhile":          {meanwhile: linked, keys: []tea.KeyPressMsg{keyEsc}},
+		"set elsewhere meanwhile":                     {meanwhile: set("orchard"), keys: []tea.KeyPressMsg{keyEsc}},
+		"cleared elsewhere meanwhile":                 {before: set("orchard"), meanwhile: set(""), keys: []tea.KeyPressMsg{keyTab, keyTab, keyEsc}},
+		"back to its folder's":                        {keys: []tea.KeyPressMsg{keyTab, keyTab, keyRight, keyLeft, keyEsc}},
+		"back to its own":                             {before: set("harbour"), keys: []tea.KeyPressMsg{keyTab, keyTab, keyRight, keyLeft, keyEsc}},
+		"back to none":                                {before: func(c *project.Catalog) { c.Groups[0].Folders = nil }, keys: []tea.KeyPressMsg{keyTab, keyTab, keyRight, keyRight, keyLeft, keyLeft, keyEsc}},
+		"chosen here, though set elsewhere meanwhile": {meanwhile: set("orchard"), keys: []tea.KeyPressMsg{keyTab, keyTab, keyRight, keyEsc}, asked: []string{"set " + api + " personal"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &memoryProjects{catalog: groupedCatalog()}
+			if tt.before != nil {
+				tt.before(&store.catalog)
+			}
+			m := cardOn(t, store, "api")
+			if tt.meanwhile != nil {
+				tt.meanwhile(&store.catalog)
+				updated, _ := m.Update(m.readProjects(nil))
+				m = updated.(Model)
+			}
+			var saves []tea.Cmd
+			for _, key := range tt.keys {
+				var cmd tea.Cmd
+				m, cmd = pressKeys(m, key)
+				saves = append(saves, cmd)
+			}
+			m = settledAll(t, m, saves...)
+			if !slices.Equal(store.asked, tt.asked) || m.flashText != "" {
+				t.Errorf("the store was asked %q, flashing %q; want %q and nothing", store.asked, m.flashText, tt.asked)
+			}
+		})
+	}
+}
+
+func TestAFoldersKeyFoundWithTheCardOpenStoresNothing(t *testing.T) {
+	store := &memoryProjects{catalog: groupedCatalog()}
+	m := cardOn(t, store, "api")
+	updated, _ := m.Update(dirKeysMsg{answers{said: map[string]string{"/code/harbour/api": "/disk/api"}}})
+	m, cmd := pressKeys(updated.(Model), keyEsc)
+	m = settledAll(t, m, cmd)
+	if len(store.asked) != 0 || m.flashText != "" {
+		t.Errorf("the store was asked %q, flashing %q; want nothing", store.asked, m.flashText)
+	}
+}
+
+func TestARenamedProjectGoesByItsNewNameAtOnce(t *testing.T) {
+	store := &memoryProjects{catalog: groupedCatalog()}
+	m := cardOn(t, store, "api", WithHome("/code"))
+	m, save := pressKeys(m, keyEnter, press('2'), keyEnter)
+	if !strings.Contains(drawn(m), "Edit project api2") {
+		t.Errorf("the title isn't api2:\n%s", drawn(m))
+	}
+	m, _ = pressKeys(m, press('d'))
+	if view := drawn(m); !strings.Contains(view, " api2 ") || !strings.Contains(view, " ~/harbour/api ") {
+		t.Errorf("the prompt doesn't name api2 at ~/harbour/api:\n%s", view)
+	}
+	m = settledAll(t, m, save)
+	store.err = errDisk
+	m, cmd := pressKeys(m, press('y'))
+	if m = settledAll(t, m, cmd); !strings.Contains(m.flashText, "api2") {
+		t.Errorf("the flash is %q, want api2 named", m.flashText)
+	}
+}
+
+func TestRenamingAProjectNoLongerStoredSaysSoAndKeepsItsName(t *testing.T) {
+	store := &memoryProjects{catalog: groupedCatalog()}
+	m := cardOn(t, store, "api")
+	store.catalog.Projects = store.catalog.Projects[:1]
+	m, save := pressKeys(m, keyEnter, press('2'), keyEnter)
+	m = settledAll(t, m, save)
+	if view := drawn(m); !strings.Contains(view, "couldn't rename api: project not found") || !strings.Contains(view, "Edit project api ") {
+		t.Errorf("the card doesn't say api is gone, under its own name:\n%s", view)
+	}
+}
+
+func TestAnAliasThatNamesAnotherFolderNowIsKept(t *testing.T) {
+	aliases := &smAliasEditor{aliases: map[string]string{"a": "/code/harbour/api", "b": "~/harbour/api", "c": "/code/loom"}}
+	m := cardOn(t, &memoryProjects{catalog: groupedCatalog()}, "api", WithAliasEditor(aliases), WithHome("/code"))
+	if !slices.Equal(m.edit.aliases, []string{"a", "b"}) {
+		t.Fatalf("the aliases are %q, want a, and b, written by hand from home", m.edit.aliases)
+	}
+	aliases.aliases["a"] = "/code/loom"
+	m, _ = pressKeys(m, keyTab, keyLeft, keyLeft, press('x'))
+	if view := drawn(m); aliases.aliases["a"] != "/code/loom" || !strings.Contains(view, "alias a names ~/loom now, so it was kept") {
+		t.Errorf("a names %q:\n%s", aliases.aliases["a"], view)
+	}
+	m, _ = pressKeys(m, press('x'))
+	if _, there := aliases.aliases["b"]; there || len(m.edit.aliases) != 0 {
+		t.Errorf("the aliases are %v and the card has %q, want b gone", aliases.aliases, m.edit.aliases)
+	}
 }

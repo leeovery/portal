@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -142,15 +143,15 @@ func typeInCard(t *testing.T, m Model, text string) Model {
 
 func startNames(m Model) []string {
 	var names []string
-	for _, f := range m.startFolders() {
-		names = append(names, f.name)
+	for _, f := range m.workOutOffered().folders {
+		names = append(names, m.told(f).name)
 	}
 	return names
 }
 
 func startDirs(m Model) []string {
 	var dirs []string
-	for _, f := range m.startFolders() {
+	for _, f := range m.workOutOffered().folders {
 		dirs = append(dirs, strings.TrimPrefix(f.dir, cardHome+"/"))
 	}
 	return dirs
@@ -449,8 +450,9 @@ func TestTabInTheNewSessionCardOpensTheProjectsCardAndEscComesBack(t *testing.T)
 	if m.modal != modalEditProject || m.edit.project.Name != "loom" {
 		t.Fatalf("⇥ opened modal %v on %q, want loom's card", m.modal, m.edit.project.Name)
 	}
-	m, cmd := pressKeys(m, keyEnter, press('y'), keyEnter, keyEsc)
-	m = settledAll(t, m, cmd)
+	m, saved := pressKeys(m, keyEnter, press('y'), keyEnter)
+	m, cmd := pressKeys(m, keyEsc)
+	m = settledAll(t, m, saved, cmd)
 	if m.modal != modalNewSession || m.newSession.input.Value() != "loo" || !slices.Equal(startNames(m), []string{"loomy"}) {
 		t.Errorf("esc went to modal %v with %q typed, offering %q; want what was there, renamed", m.modal, m.newSession.input.Value(), startNames(m))
 	}
@@ -550,5 +552,141 @@ func TestTheNewSessionCardSaysWhyItHasNoProjects(t *testing.T) {
 	updated, _ := m.Update(ProjectsLoadedMsg{Err: project.ErrMalformed, Projects: nil})
 	if m = updated.(Model); !strings.Contains(strings.Join(strings.Fields(drawn(m)), " "), projectsMalformedMessage) {
 		t.Errorf("the card doesn't say the projects can't be read:\n%s", drawn(m))
+	}
+}
+
+func TestAfterAResizeATapCountsOnlyOnARowStillWhereItWas(t *testing.T) {
+	const web = "/home/user/code/harbour/web"
+	rowOf := func(m Model) int {
+		return slices.IndexFunc(strings.Split(drawn(m), "\n"), func(row string) bool { return strings.Contains(row, "harbour/web") })
+	}
+	tap := func(m Model, y int) string {
+		updated, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 40, Y: y})
+		updated, _ = updated.(Model).Update(tea.MouseReleaseMsg{Button: tea.MouseLeft, X: 40, Y: y})
+		return updated.(Model).newSession.start.dir
+	}
+	s := newCardStage()
+	m := s.open(t)
+	s.later()
+	moved := 0
+	for h := 43; h >= 30; h-- {
+		small, y, want := resizedTo(t, m, 108, h), rowOf(m), web
+		if rowOf(small) != y {
+			want = ""
+			moved++
+		}
+		if got := tap(small, y); got != want {
+			t.Errorf("%d rows tall, a tap where web was started a session in %q, want %q", h, got, want)
+		}
+		s.later()
+		if got := tap(small, rowOf(small)); got != web {
+			t.Errorf("%d rows tall a while, a tap on web started a session in %q", h, got)
+		}
+	}
+	if moved == 0 {
+		t.Error("no size moved the row")
+	}
+}
+
+func TestACardOpenedWithSomethingTypedHighlightsNothingBeforeTheProjectsAreRead(t *testing.T) {
+	s := newCardStage()
+	deps := s.deps()
+	deps.CWD, deps.Command, deps.InitialFilter = "/home/user/code/api-docs", []string{"make"}, "api"
+	m := s.model(t, deps)
+	if _, start := pressKeys(m, keyEnter); start != nil || m.newSession.list.at != "" {
+		t.Errorf("%q is highlighted before the projects are read, want nothing", m.newSession.list.at)
+	}
+	updated, _ := m.Update(m.readProjects(nil))
+	m = updated.(Model)
+	if m.newSession.list.at != "/home/user/code/harbour/api" {
+		t.Errorf("%q is highlighted once they are, want the project called what's typed", m.newSession.list.at)
+	}
+	if _, start := pressKeys(m, keyEnter); start != nil {
+		t.Error("Enter as they came started a session")
+	}
+	s.later()
+	if _, start := pressKeys(m, keyEnter); start == nil {
+		t.Error("Enter a moment after started nothing")
+	}
+}
+
+func TestAnArrowSoonAfterTheHighlightIsMovedForTheUserLeavesEnterResting(t *testing.T) {
+	s := newCardStage()
+	m := typeInCard(t, s.open(t), "~/code/")
+	m, asked := pressKeys(m, press('l'))
+	s.later()
+	if m = settledAll(t, m, asked); m.newSession.list.at == "" {
+		t.Fatal("nothing is highlighted once the path typed isn't there")
+	}
+	if _, start := pressKeys(m, down(), keyEnter); start != nil {
+		t.Error("↓ on its way as a row was highlighted, then Enter, started a session")
+	}
+	m, _ = pressKeys(m, down())
+	s.later()
+	if _, start := pressKeys(m, keyEnter); start == nil {
+		t.Error("Enter a moment after started nothing")
+	}
+}
+
+func TestAFoldersNameTakesOneLineWhateverItHolds(t *testing.T) {
+	s := newCardStage()
+	s.folders.there = append(s.folders.there, "/home/user/code/bad\nname", "/home/user/code/bad\x1b[31mred", "/home/user/code/bad\tidea")
+	m := typeInCard(t, s.open(t), "~/code/bad")
+	view := drawn(m)
+	if problem := borderProblem(view, 44); problem != "" || !strings.Contains(view, "bad name") || !strings.Contains(view, "~/code/badred") {
+		t.Errorf("%s:\n%s", problem, view)
+	}
+	m, _ = pressKeys(m, down(), keyEnter)
+	if problem := borderProblem(drawn(m), 44); problem != "" {
+		t.Errorf("starting one, %s:\n%s", problem, drawn(m))
+	}
+}
+
+func TestAStartThatFailsAfterEscIsSaidOnTheCardOpen(t *testing.T) {
+	s := newCardStage()
+	s.creator = failingCreator{errors.New("boom")}
+	m, start := pressKeys(s.open(t), keyEnter)
+	m, _ = pressKeys(m, keyEsc, press('n'))
+	m, _ = land(t, m, start)
+	if want := fmt.Sprintf(MintFailedFlash, "boom"); m.modal != modalNewSession || !strings.Contains(drawn(m), want) {
+		t.Errorf("the card doesn't say %q:\n%s", want, drawn(m))
+	}
+}
+
+func TestAnAliasWrittenFromHomeIsOffered(t *testing.T) {
+	s := newCardStage()
+	s.aliases.aliases = map[string]string{"inbox": "~/downloads"}
+	m := typeInCard(t, s.open(t), "inbox")
+	if got := startDirs(m); !slices.Equal(got, []string{"downloads"}) {
+		t.Errorf("inbox offers %q, want downloads", got)
+	}
+}
+
+// The folders are worked out once a message however many use them, and one beside
+// a path typed takes no more than its place in the list until it is drawn.
+func TestAFolderOfThousandsHoldsNoKey(t *testing.T) {
+	s := newCardStage()
+	m := typeInCard(t, s.open(t), "~/big/")
+	folders := make([]string, 10_000)
+	for i := range folders {
+		folders[i] = fmt.Sprintf("/home/user/big/folder-%05d", i)
+	}
+	updated, _ := m.Update(insideMsg{"/home/user/big", folders})
+	m = updated.(Model)
+	const keys = 5
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for range keys {
+		m, _ = pressKeys(m, down())
+		_ = m.View()
+	}
+	runtime.ReadMemStats(&after)
+	// Working them out again for each use, or naming each, takes several times as
+	// much.
+	if each := (after.TotalAlloc - before.TotalAlloc) / keys / uint64(len(folders)); each > 500 {
+		t.Errorf("a key and its frame took %d bytes for each of %d folders, want 500 at most", each, len(folders))
+	}
+	if rows := strings.Count(drawn(m), "~/big/folder-"); rows != mostStarts {
+		t.Errorf("%d of them are drawn, want %d", rows, mostStarts)
 	}
 }

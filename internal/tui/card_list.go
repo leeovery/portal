@@ -18,10 +18,12 @@ type cardList struct {
 	// asked is that the user has just asked for the rows there are, so the first of
 	// them is what they asked for.
 	asked bool
-	// drawn is the rows as they are on screen, changed when something other than the
-	// user last changed them, and resting until when Enter waits, since it may have
-	// been meant for the row highlighted before.
+	// drawn is the rows as they are on screen, and replaced what they were before
+	// each change that was none of the user's. changed is when such a change last
+	// was of the rows there are or the one highlighted, and resting until when Enter
+	// waits, since it may have been meant for the row highlighted before.
 	drawn            picture
+	replaced         []picture
 	changed, resting time.Time
 	// pressed is the key of the row a press landed on, awaiting its release.
 	pressed string
@@ -51,7 +53,7 @@ func (l *cardList) hold(keys []string, ready bool, now time.Time) {
 		if ready && len(keys) > 0 {
 			l.at = keys[0]
 			if !l.asked {
-				l.resting = now.Add(moveSettle)
+				l.changed, l.resting = now, now.Add(moveSettle)
 			}
 		}
 	}
@@ -61,7 +63,16 @@ func (l *cardList) hold(keys []string, ready bool, now time.Time) {
 // saw notes the rows as they are drawn now, own being that the user's own doing
 // changed them.
 func (l *cardList) saw(drawn picture, own bool, now time.Time) {
-	if !own && !slices.Equal(drawn.lines, l.drawn.lines) {
+	others := !slices.Equal(drawn.lines, l.drawn.lines)
+	switch {
+	case own && others:
+		l.replaced = nil
+	case !own && len(l.drawn.lines) > 0 && !drawn.same(l.drawn):
+		was := l.drawn
+		was.at = now
+		l.replaced = append(replacedSince(now.Add(-moveSettle), l.replaced), was)
+	}
+	if !own && others {
 		l.changed = now
 	}
 	l.drawn = drawn
@@ -112,13 +123,16 @@ func (l *cardList) release(msg tea.MouseReleaseMsg, now time.Time) bool {
 }
 
 // on is the key of the row drawn on the row y of the screen, empty for none, and
-// while the rows have only now changed, since the finger may have been on its way
-// to another.
+// where another was a moment ago, since the finger may have been on its way to
+// that.
 func (l cardList) on(y int, now time.Time) string {
-	if now.Before(l.changed.Add(moveSettle)) {
-		return ""
+	row := l.drawn.on(y)
+	for _, was := range replacedSince(now.Add(-moveSettle), l.replaced) {
+		if was.on(y) != row {
+			return ""
+		}
 	}
-	return l.drawn.on(y).key
+	return row.key
 }
 
 // lists has the card's body be the rows of l, whose keys are keys, each drawn by

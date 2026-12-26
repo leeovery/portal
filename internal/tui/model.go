@@ -75,7 +75,9 @@ type ProjectEditor interface {
 type AliasEditor interface {
 	Load() (map[string]string, error)
 	SetAndSave(name, path, via string) error
-	DeleteAndSave(name, via string) (bool, error)
+	// DeleteNaming deletes the alias name where ours holds of the path it names in
+	// the file as it is now. One naming another is kept, elsewhere being where.
+	DeleteNaming(name, via string, ours func(path string) bool) (elsewhere string, err error)
 }
 
 type Model struct {
@@ -220,9 +222,9 @@ type Model struct {
 	newSession newSession
 	edit       projectEdit
 	removing   removal
-	// groupSaves are the projects' groups still to be stored, the first of them
-	// being so now.
-	groupSaves []groupSave
+	// saves are the user's changes to the projects whose end is still to be said,
+	// each begun after the one before it.
+	saves []*projectSave
 	// folders reads the disk for the new-session card.
 	folders FolderReader
 	// command is what every session the picker makes runs, nil for a shell.
@@ -571,8 +573,11 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case insideMsg:
 		m.takeInInside(msg)
 		return m, nil
-	case groupSavedMsg:
-		return m.landGroupSaved(msg)
+	case projectSavedMsg:
+		return m.landProjectSaved(msg)
+	case saveLateMsg:
+		msg.save.late = true
+		return m, nil
 	case takenWatchTickMsg:
 		return m, m.readTaken(msg)
 	case takenReadMsg:

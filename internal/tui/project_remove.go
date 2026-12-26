@@ -27,7 +27,7 @@ func (m Model) askRemoveProject(p project.Project, ownCard bool) (tea.Model, tea
 	if m.projectStore == nil {
 		return m, nil
 	}
-	r := projectRemoval(p)
+	r := projectRemoval(p, m.shortDir(p.Path))
 	r.ownCard = ownCard
 	r.remove = func() error {
 		if err := m.projectStore.Remove(p.Path, "cli"); err != nil {
@@ -38,6 +38,7 @@ func (m Model) askRemoveProject(p project.Project, ownCard bool) (tea.Model, tea
 	return m.askRemoval(r)
 }
 
-func projectRemoval(p project.Project) removal {
-	return removal{title: removeTitle, name: p.Name, of: p.Path, consequence: removeConsequence, label: removeLabelConfirm}
+// projectRemoval asks to remove p, its folder said as path.
+func projectRemoval(p project.Project, path string) removal {
+	return removal{title: removeTitle, name: p.Name, of: path, consequence: removeConsequence, label: removeLabelConfirm}
 }

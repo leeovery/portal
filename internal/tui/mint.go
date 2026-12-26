@@ -32,8 +32,8 @@ func (m Model) landCreated(msg SessionCreatedMsg) (Model, tea.Cmd) {
 // the backend made speaking a protocol Portal can't talk to, ends the run on
 // the error frame, as one bootstrap's fatal does: any later mint would fail
 // alike. The frame keeps the steps a loading page ran, and shows the fatal
-// alone where none did. Any other failure is said in the card that asked, or
-// flashed once it has gone, and the picker stays open.
+// alone where none did. Any other failure leaves the picker open, saying it, and
+// the card that asked takes keys again.
 func (m Model) mintFailed(err error, start uint64) (Model, tea.Cmd) {
 	if m.createFatal != nil {
 		if fatal := m.createFatal(err); fatal != nil {
@@ -42,10 +42,9 @@ func (m Model) mintFailed(err error, start uint64) (Model, tea.Cmd) {
 		}
 	}
 	if m.startWanted(start) {
-		m.startFailed(err)
-		return m, nil
+		m.newSession.start = startAsked{}
 	}
-	cmd := m.setFlash(fmt.Sprintf(MintFailedFlash, err))
+	cmd := m.sayFailed(fmt.Errorf(MintFailedFlash, err)) //nolint:staticcheck // user-facing message
 	return m, cmd
 }
 

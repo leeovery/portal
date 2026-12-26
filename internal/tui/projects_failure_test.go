@@ -37,7 +37,7 @@ func TestProjectsPage_AFailedDeleteFlashesAndKeepsTheRows(t *testing.T) {
 
 	t.Run("the delete's own words", func(t *testing.T) {
 		m, cmd := pressKeys(open(t, refusingProjects{projects: projects}), press('d'), press('y'))
-		m, _ = land(t, m, cmd)
+		m = settledAll(t, m, cmd)
 
 		view := ansi.Strip(m.View().Content)
 		if want := "couldn't remove project api: no space left on device"; !strings.Contains(view, want) {
@@ -50,7 +50,7 @@ func TestProjectsPage_AFailedDeleteFlashesAndKeepsTheRows(t *testing.T) {
 
 	t.Run("over those of a read that then fails too", func(t *testing.T) {
 		m, cmd := pressKeys(open(t, refusingProjects{listErr: project.ErrMalformed}), press('d'), press('y'))
-		m, _ = land(t, m, cmd)
+		m = settledAll(t, m, cmd)
 		if !strings.HasPrefix(m.flashText, "couldn't remove project api") || len(m.projectList.Items()) != 2 {
 			t.Errorf("flash %q over %d rows, want the delete's failure over both", m.flashText, len(m.projectList.Items()))
 		}
@@ -72,7 +72,7 @@ func TestAnEditTheProjectCardDidntKeepSaysWhy(t *testing.T) {
 	for name, tt := range map[string]edit{
 		"a rename": {
 			editor: smProjectEditor{renameErr: errDisk}, field: editFieldName, keys: []tea.KeyPressMsg{enter, press('x'), enter},
-			want: "couldn't rename the project: no space left on device", wantAliases: []string{"a"},
+			want: "couldn't rename proj: no space left on device", wantAliases: []string{"a"},
 		},
 		"an alias naming another directory": {
 			aliases: smAliasEditor{aliases: map[string]string{"b": "/home/user/code/web"}}, field: editFieldAliases, cursor: 1, keys: []tea.KeyPressMsg{enter, press('b'), enter},
@@ -106,14 +106,15 @@ func TestAnEditTheProjectCardDidntKeepSaysWhy(t *testing.T) {
 			m.edit.focus = tt.field
 			m.edit.aliasAt = tt.cursor
 
-			m, _ = pressKeys(m, tt.keys...)
+			m, cmd := pressKeys(m, tt.keys...)
+			m = settledAll(t, m, cmd)
 
 			view := strings.Join(strings.Fields(ansi.Strip(m.viewProjectCard())), " ")
 			if !strings.Contains(view, flashWarningGlyph+" "+tt.want) {
 				t.Errorf("the modal lacks %q:\n%s", tt.want, ansi.Strip(m.viewProjectCard()))
 			}
-			if !slices.Equal(m.edit.aliases, tt.wantAliases) || m.edit.name != "proj" {
-				t.Errorf("name %q, aliases %q; want proj, %q", m.edit.name, m.edit.aliases, tt.wantAliases)
+			if !slices.Equal(m.edit.aliases, tt.wantAliases) || m.edit.project.Name != "proj" {
+				t.Errorf("name %q, aliases %q; want proj, %q", m.edit.project.Name, m.edit.aliases, tt.wantAliases)
 			}
 			if m.edit.typing.on {
 				t.Error("still editing, want the field gone back")

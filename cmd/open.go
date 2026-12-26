@@ -142,7 +142,7 @@ in host-terminal windows.`,
 		path, _ := cmd.Flags().GetString(cwdFileFlag)
 		left := withLeftDir(cmd, path)
 		defer left.write(cmd.Context())
-		defer withUntoldSnoozes(cmd).write(cmd.ErrOrStderr())
+		defer withUntoldFailures(cmd).write(cmd.ErrOrStderr())
 		return dispatchOpen(cmd, args)
 	},
 }
@@ -629,7 +629,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	deps.CurrentSession = b.Current()
 	deps.Transcripts = pickerTranscripts()
 
-	untold := untoldSnoozesOf(cmd)
+	untold := untoldFailuresOf(cmd)
 	landing := launch.landing
 	landing.flash = untold.flashAfter(landing.flash)
 	m := buildTUIModel(deps, landing, launch.command)
@@ -637,7 +637,8 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	model, ok := finalModel.(tui.Model)
 	model.StopWatching()
 	// Before the pick is connected, whose attach may exec over this process, and
-	// before Portal exits: either would cut a snooze under way short.
+	// before Portal exits: either would cut a save or a snooze under way short.
+	untold.add(model.FinishSaves(cmd.ErrOrStderr()))
 	untold.add(snoozer.finish(model.Snoozing(), cmd.ErrOrStderr()))
 	if err != nil {
 		return err

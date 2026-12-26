@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"strings"
 	"testing"
@@ -2369,20 +2370,8 @@ func TestDeleteProject(t *testing.T) {
 		})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-
-		if cmd == nil {
-			t.Fatal("expected command from delete confirmation, got nil")
-		}
-
-		msg := cmd()
-		loadedMsg, ok := msg.(tui.ProjectsLoadedMsg)
-		if !ok {
-			t.Fatalf("expected ProjectsLoadedMsg, got %T", msg)
-		}
-		if loadedMsg.Err != nil {
-			t.Fatalf("unexpected error: %v", loadedMsg.Err)
-		}
+		model, _ = model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		assertSaved(t, model)
 
 		if !store.removeCalled {
 			t.Error("expected store.Remove to be called")
@@ -2548,8 +2537,7 @@ func TestDeleteProject(t *testing.T) {
 			t.Fatal("expected command from delete confirmation, got nil")
 		}
 
-		msg := cmd()
-		model, _ = model.Update(msg)
+		model, _ = model.Update(cmd().(tea.BatchMsg)[0]())
 
 		view := model.View().Content
 		if !strings.Contains(view, "No projects yet") {
@@ -2622,16 +2610,8 @@ func TestDeleteProject(t *testing.T) {
 			t.Errorf("expected the target project 'webapp' in the delete panel, got:\n%s", view)
 		}
 
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-		if cmd == nil {
-			t.Fatal("expected command from delete confirmation, got nil")
-		}
-
-		msg := cmd()
-		_, ok := msg.(tui.ProjectsLoadedMsg)
-		if !ok {
-			t.Fatalf("expected ProjectsLoadedMsg, got %T", msg)
-		}
+		model, _ = model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		assertSaved(t, model)
 		if store.removedPath != "/code/webapp" {
 			t.Errorf("expected Remove(%q), got Remove(%q)", "/code/webapp", store.removedPath)
 		}
@@ -3011,6 +2991,14 @@ func TestEscProgressiveBack(t *testing.T) {
 	})
 }
 
+// assertSaved waits for the saves m has begun, none of them failing.
+func assertSaved(t *testing.T, m tea.Model) {
+	t.Helper()
+	if failed := m.(tui.Model).FinishSaves(io.Discard); len(failed) != 0 {
+		t.Errorf("saves failed: %v", failed)
+	}
+}
+
 type mockProjectEditor struct {
 	renamedPath string
 	renamedName string
@@ -3070,18 +3058,18 @@ func (m *mockAliasEditor) SetAndSave(name, path, via string) error {
 	return nil
 }
 
-func (m *mockAliasEditor) DeleteAndSave(name, via string) (bool, error) {
+func (m *mockAliasEditor) DeleteNaming(name, via string, ours func(string) bool) (string, error) {
+	path, ok := m.aliases[name]
+	if ok && !ours(path) {
+		return path, nil
+	}
 	m.deleted = append(m.deleted, name)
-	_, ok := m.aliases[name]
 	if !ok {
-		return false, nil
+		return "", nil
 	}
 	delete(m.aliases, name)
 	m.saveCalled = true
-	if m.saveErr != nil {
-		return true, m.saveErr
-	}
-	return true, nil
+	return "", m.saveErr
 }
 
 func setupEditModel(store *mockProjectStore, editor *mockProjectEditor, aliases *mockAliasEditor) tea.Model {
@@ -3187,6 +3175,7 @@ func TestEditProject(t *testing.T) {
 		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'X', Text: "X"})
 		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		assertSaved(t, model)
 
 		if editor.renamedPath != "/code/portal" {
 			t.Errorf("expected Rename path '/code/portal', got %q", editor.renamedPath)
@@ -3215,19 +3204,17 @@ func TestEditProject(t *testing.T) {
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
 		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'Y', Text: "Y"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		model, saved := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-		model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+		store.projects = []project.Project{{Path: "/code/portal", Name: "portalY"}}
+		model, _ = model.Update(saved().(tea.BatchMsg)[0]())
+		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 		if editor.renamedName != "portalY" {
 			t.Errorf("saved name should survive Esc; Rename name = %q", editor.renamedName)
 		}
-		if cmd == nil {
-			t.Fatal("Esc after a live edit should return a refresh command, got nil")
-		}
-		msg := cmd()
-		if _, ok := msg.(tui.ProjectsLoadedMsg); !ok {
-			t.Fatalf("expected ProjectsLoadedMsg, got %T", msg)
+		if view := model.View().Content; !strings.Contains(view, "portalY") {
+			t.Errorf("the list should have the new name after a live edit, got:\n%s", view)
 		}
 		view := model.View().Content
 		if strings.Contains(view, "NAME") {
@@ -3339,7 +3326,7 @@ func TestEditProject(t *testing.T) {
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
 
 		if len(aliases.deleted) != 1 {
-			t.Fatalf("x should DeleteAndSave immediately, got %d deletes", len(aliases.deleted))
+			t.Fatalf("x should delete immediately, got %d deletes", len(aliases.deleted))
 		}
 		if !aliases.saveCalled {
 			t.Error("expected Save on immediate alias delete")

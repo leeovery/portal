@@ -18,7 +18,7 @@
                          │  ▲ Remove project?                                     │
                          ├────────────────────────────────────────────────────────┤
                          │  relay                                                 │
-                         │  /home/user/Code/relay                                 │
+                         │  ~/Code/relay                                          │
                          │                                                        │
                          │  Removes its name and group from Portal. Its aliases,  │
                          │  your sessions and your files stay.                    │

@@ -32,7 +32,7 @@ Portal resolves its config directory using XDG: `$XDG_CONFIG_HOME/portal/` if se
 
 ### `aliases`
 
-Path aliases, `key=value`, one per line. `xctl alias` writes it, changing only the line of the alias it sets or removes, so any other line, a comment included, stays as you wrote it. A name can't hold `=` or a line break. See [Aliases](sessions.md#aliases).
+Path aliases, `key=value`, one per line. `xctl alias` writes it, changing only the line of the alias it sets or removes, so any other line, a comment included, stays as you wrote it. A name can't hold `=` or a line break, and a path you write by hand can start with `~/`. See [Aliases](sessions.md#aliases).
 
 ### `projects.json`
 

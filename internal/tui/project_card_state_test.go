@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"io"
 	"maps"
 	"reflect"
 	"testing"
@@ -68,25 +69,25 @@ func (e *smAliasEditor) SetAndSave(name, path, via string) error {
 	return nil
 }
 
-func (e *smAliasEditor) DeleteAndSave(name, via string) (bool, error) {
+func (e *smAliasEditor) DeleteNaming(name, via string, ours func(string) bool) (string, error) {
 	if e.deleteErr != nil {
-		return false, e.deleteErr
+		return "", e.deleteErr
+	}
+	if path, ok := e.aliases[name]; ok && !ours(path) {
+		return path, nil
 	}
 	e.deleted = append(e.deleted, name)
-	_, ok := e.aliases[name]
 	delete(e.aliases, name)
-	return ok, nil
+	return "", nil
 }
 
 func smModel(t *testing.T, ed *smProjectEditor, al *smAliasEditor, aliases []string) Model {
 	t.Helper()
-	return Model{
-		themeState:    themeState{active: testDarkTheme(t)},
-		modal:         modalEditProject,
-		edit:          projectEdit{name: "proj", project: project.Project{Path: "/p/one", Name: "proj"}, aliases: aliases},
-		projectEditor: ed,
-		aliasEditor:   al,
-	}
+	m := New(fakeLister{}, WithProjectStore(smProjectStore{}), WithProjectEditor(ed), WithAliasEditor(al))
+	m.themeState = themeState{active: testDarkTheme(t)}
+	p := project.Project{Path: "/p/one", Name: "proj"}
+	m.modal, m.edit = modalEditProject, projectEdit{project: p, stored: p, aliases: aliases}
+	return m
 }
 
 func smKey(t *testing.T, m Model, msg tea.KeyPressMsg) Model {
@@ -208,7 +209,7 @@ func TestSM_XDeletesFocusedAliasImmediately(t *testing.T) {
 		t.Errorf("editAliases = %v, want [b]", m.edit.aliases)
 	}
 	if !reflect.DeepEqual(al.deleted, []string{"a"}) {
-		t.Errorf("DeleteAndSave calls = %v, want [a]", al.deleted)
+		t.Errorf("deleted aliases = %v, want [a]", al.deleted)
 	}
 }
 
@@ -224,7 +225,7 @@ func TestSM_XOnAddSlotIsNoOpInNavigate(t *testing.T) {
 		t.Errorf("editAliases = %v, want [work] (x on add slot deletes nothing)", m.edit.aliases)
 	}
 	if len(al.deleted) != 0 {
-		t.Errorf("DeleteAndSave calls = %v, want none", al.deleted)
+		t.Errorf("deleted aliases = %v, want none", al.deleted)
 	}
 }
 
@@ -430,9 +431,10 @@ func TestSM_CommitNamePersistsViaRename(t *testing.T) {
 	if m.edit.typing.on {
 		t.Errorf("typing %v, want it not after commit", m.edit.typing.on)
 	}
-	if m.edit.name != "projX" {
-		t.Errorf("editName = %q, want projX", m.edit.name)
+	if m.edit.project.Name != "projX" {
+		t.Errorf("editName = %q, want projX", m.edit.project.Name)
 	}
+	m.FinishSaves(io.Discard)
 	wantRn := []smRename{{"/p/one", "projX", "cli"}}
 	if !reflect.DeepEqual(ed.renames, wantRn) {
 		t.Errorf("Rename calls = %v, want %v", ed.renames, wantRn)
@@ -494,7 +496,7 @@ func TestSM_EditExistingAliasCommitsViaDeleteThenSet(t *testing.T) {
 		t.Errorf("editAliases = %v, want [b]", m.edit.aliases)
 	}
 	if !reflect.DeepEqual(al.deleted, []string{"a"}) {
-		t.Errorf("DeleteAndSave calls = %v, want [a]", al.deleted)
+		t.Errorf("deleted aliases = %v, want [a]", al.deleted)
 	}
 	wantSet := []smAliasSet{{"b", "/p/one", "cli"}}
 	if !reflect.DeepEqual(al.setCalls, wantSet) {
@@ -518,7 +520,7 @@ func TestSM_ExistingChipCommittedEmptyIsDeleted(t *testing.T) {
 		t.Errorf("editAliases = %v, want empty (empty-on-commit = delete)", m.edit.aliases)
 	}
 	if !reflect.DeepEqual(al.deleted, []string{"a"}) {
-		t.Errorf("DeleteAndSave calls = %v, want [a]", al.deleted)
+		t.Errorf("deleted aliases = %v, want [a]", al.deleted)
 	}
 }
 
@@ -533,8 +535,8 @@ func TestSM_EmptyNameCommitRevertsToPrior(t *testing.T) {
 
 	m = smKey(t, m, keyEnter)
 
-	if m.edit.name != "proj" {
-		t.Errorf("editName = %q, want proj (empty Name reverts to prior)", m.edit.name)
+	if m.edit.project.Name != "proj" {
+		t.Errorf("editName = %q, want proj (empty Name reverts to prior)", m.edit.project.Name)
 	}
 	if len(ed.renames) != 0 {
 		t.Errorf("Rename calls = %v, want none (empty Name does not persist)", ed.renames)

@@ -11,7 +11,7 @@ const removalConfirmKey = "y"
 // removal is what a prompt asks to remove, and how.
 type removal struct {
 	title, name, consequence, label string
-	// of is what names it to the store, and is said under its name: a project's
+	// of is said under its name, telling it from another of that name: a project's
 	// folder.
 	of string
 	// remove takes it away, and its error is the user's to read.
@@ -23,7 +23,7 @@ type removal struct {
 func (r removal) spec(th theme.Theme, colourless bool) destructiveConfirmSpec {
 	return destructiveConfirmSpec{
 		title:         r.title,
-		targetName:    r.name,
+		targetName:    oneLine(r.name),
 		extraBodyRows: []string{removalOfRow(r.of, th, colourless)},
 		consequence:   r.consequence,
 		confirmKey:    removalConfirmKey,
@@ -32,7 +32,7 @@ func (r removal) spec(th theme.Theme, colourless bool) destructiveConfirmSpec {
 }
 
 func removalOfRow(of string, th theme.Theme, colourless bool) string {
-	return headerStyle(th.TextMuted, th, colourless).Render(ansi.Truncate(of, destructiveBodyWidth, "…"))
+	return headerStyle(th.TextMuted, th, colourless).Render(ansi.Truncate(oneLine(of), destructiveBodyWidth, "…"))
 }
 
 // askRemoval asks before what r names goes, over whatever is open, which Esc goes
@@ -61,16 +61,10 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if asked.ownCard {
 			cmd = tea.Batch(cmd, m.closeCard())
 		}
-		return m, tea.Batch(cmd, m.removeThenRead(asked))
+		return m, tea.Batch(cmd, m.saveProjects("the removal of "+asked.name, asked.remove))
 	case keyIsCode(pressed, tea.KeyEscape):
 		m.removing = removal{}
 		return m, m.closeCard()
 	}
 	return m, nil
-}
-
-// removeThenRead removes what was asked, then reads the projects again whatever
-// its outcome.
-func (m Model) removeThenRead(asked removal) tea.Cmd {
-	return func() tea.Msg { return m.readProjects(asked.remove()) }
 }

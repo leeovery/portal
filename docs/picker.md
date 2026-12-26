@@ -110,7 +110,7 @@ Type to narrow the list: what you type can be part of a project's name, alias, g
 | `Ctrl+↑` / `Ctrl+↓` | Move a screenful |
 | `Enter` | Start a session in the highlighted folder |
 | `Tab` | Open the project's card; see [Editing a project](#editing-a-project) |
-| `Esc` | Back to the list |
+| `Esc` | Back to the list. While the card says it is starting a session, that session still starts, and shows in the list, but isn't opened |
 
 `x -e "make dev"` or `x -- make dev`, with no target, opens the picker on this card, and the session you start runs the command. Add `-f api` to have `api` typed in it already. `Esc` goes back to the list, and `n` there opens the card again with the command still to run. A session you attach to instead never runs it.
 
@@ -139,11 +139,11 @@ Type to narrow the list: what you type can be part of a project's name, alias, g
 
 - `Tab` (or `↑`/`↓`) moves between the fields, and `←`/`→` along the aliases or the groups.
 - To add an alias, land on `+ add`, press `Enter` (or `+`), type it, and press `Enter` to save.
-- Press `x` on an alias to remove it.
+- Press `x` on an alias to remove it. One you have since pointed at another directory is kept, and the card says so.
 - An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken. Nor is any edit that can't be saved. The field goes back, and a line above the card's keys says why until your next key.
 - A group chosen is set on this project alone, and saved as you leave the field. `+ new` makes one. `f` goes back to its folder's group, and the line under the groups says which that is.
 - `d` removes the project, after a prompt: Portal forgets its name and group. Its sessions, its aliases and your files stay, and so do the folders linked to its group.
-- Every edit saves with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the card.
+- Every edit saves with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the card. Quit while one is still saving and Portal waits for it, for six seconds at most, and says so if it wasn't saved.
 
 ## Groups
 

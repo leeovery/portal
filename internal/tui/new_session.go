@@ -2,9 +2,9 @@ package tui
 
 import (
 	"fmt"
-	"maps"
 	"strings"
 	"time"
+	"unicode"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -14,13 +14,16 @@ import (
 // newSession is the card that starts a session: what is typed in it, what the
 // disk has said of the folders it offers, and the session it is starting.
 type newSession struct {
-	input   textinput.Model
+	input textinput.Model
+	// aliases are the folders the aliases name, each by the alias.
 	aliases map[string]string
 	// asOf is when the ages it shows are told as of.
 	asOf time.Time
 
-	// list is the folders offered, each by its path.
-	list cardList
+	// offered are the folders it offers, worked out once for each message, and list
+	// which of them is highlighted, each told by its path.
+	offered offeredFolders
+	list    cardList
 
 	// looks is what is at each path asked after, and inside the folders in each
 	// folder read. asking and askingTyped are the reads that have yet to answer, of
@@ -87,7 +90,12 @@ func (m *Model) readAliases() {
 	if err != nil {
 		m.newSession.note = cardNote{text: fmt.Sprintf("couldn't read the aliases: %v", err), amiss: true}
 	}
-	m.newSession.aliases = maps.Clone(aliases)
+	m.newSession.aliases = make(map[string]string, len(aliases))
+	for name, path := range aliases {
+		if dir, ok := m.fullPath(path); ok {
+			m.newSession.aliases[name] = dir
+		}
+	}
 }
 
 // cleared is the card with nothing on it but the reads still to answer.
@@ -113,7 +121,7 @@ func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.editChosenStart()
 		}
 		if by, ok := moveOf(pressed); ok {
-			m.newSession.list.step(dirsOf(m.startFolders()), by, m.clock())
+			m.newSession.list.step(m.offers().dirs, by, m.clock())
 			return m, nil
 		}
 	}
@@ -154,7 +162,7 @@ func (m Model) startChosen() (tea.Model, tea.Cmd) {
 func (m *Model) startAsked() tea.Cmd {
 	s := &m.newSession
 	s.start.staged = false
-	s.note = cardNote{text: fmt.Sprintf(startingNote, m.shortDir(s.start.dir))}
+	s.note = cardNote{text: fmt.Sprintf(startingNote, oneLine(m.shortDir(s.start.dir)))}
 	return m.mintSession(s.start.dir, s.start.gen)
 }
 
@@ -173,84 +181,88 @@ func (m Model) startWanted(gen uint64) bool {
 	return m.newSession.start.dir != "" && m.newSession.start.gen == gen
 }
 
-// startFailed says in the card why it started nothing, its keys taken again.
-func (m *Model) startFailed(err error) {
-	m.newSession.start = startAsked{}
-	m.newSession.note = cardNote{text: fmt.Sprintf(MintFailedFlash, err), amiss: true}
-}
-
 func (m Model) editChosenStart() (tea.Model, tea.Cmd) {
 	f, ok := m.chosenStart()
 	if !ok || m.projectEditor == nil || m.aliasEditor == nil {
 		return m, nil
 	}
-	if !f.stored {
-		m.newSession.note = cardNote{text: fmt.Sprintf(notAProject, f.name), amiss: true}
+	p, _, stored := m.projectIndex.Match(f.placed)
+	if !stored {
+		m.newSession.note = cardNote{text: fmt.Sprintf(notAProject, oneLine(f.name)), amiss: true}
 		return m, nil
 	}
-	return m.editProjectOf(f.project)
+	return m.editProjectOf(p)
 }
 
 // chosenStart is the folder a key acts on: the one highlighted, unless something
 // other than the user has only now put it there. The very path typed is always
 // what they meant.
 func (m Model) chosenStart() (startFolder, bool) {
-	folders := m.startFolders()
-	i := m.newSession.list.row(dirsOf(folders))
+	offered := m.offers()
+	i := m.newSession.list.row(offered.dirs)
 	if i < 0 {
 		return startFolder{}, false
 	}
-	f := folders[i]
+	f := m.told(offered.folders[i])
 	return f, f.typed || !m.newSession.list.rests(m.clock())
 }
 
 // settleNewSession settles the card under what msg brought, returning what it has
-// to ask of the disk. A path typed that has yet to answer highlights nothing.
+// to ask of the disk. A path typed that has yet to answer highlights nothing, and
+// nor does anything typed before the projects it may be meant for are read.
 func (m *Model) settleNewSession(msg tea.Msg) tea.Cmd {
-	l, folders := &m.newSession.list, m.startFolders()
-	if i := m.startAt(folders, l.at); i >= 0 {
-		l.at = folders[i].dir
+	m.newSession.offered = m.workOutOffered()
+	l, offered := &m.newSession.list, m.newSession.offered
+	if i := m.startAt(offered.folders, l.at); i >= 0 {
+		l.at = offered.dirs[i]
 	}
-	m.settleList(l, dirsOf(folders), !m.typedPathUntold(), func() cardView { return m.newSessionView(folders) }, msg)
+	m.settleList(l, offered.dirs, !m.typedPathUntold() && !m.projectsToCome(), m.newSessionView, msg)
 	return m.askFolders()
 }
 
-func (m Model) viewNewSession() string { return m.viewCard(m.newSessionView(m.startFolders())) }
+func (m Model) viewNewSession() string { return m.viewCard(m.newSessionView()) }
 
 // newSessionView is the card as the screen has room for it.
-func (m Model) newSessionView(folders []startFolder) cardView {
+func (m Model) newSessionView() cardView {
 	pen := m.cardPen(newSessionWidth)
-	return pen.view(m.newSessionCard(pen, folders), modalRoom(m.contentHeight()))
+	return pen.view(m.newSessionCard(pen), modalRoom(m.contentHeight()))
 }
 
-func (m Model) newSessionCard(pen cardPen, folders []startFolder) card {
-	s := m.newSession
+func (m Model) newSessionCard(pen cardPen) card {
+	s, offered := m.newSession, m.offers()
 	c := card{
 		title: []inkedText{{bold(textPrimary), newSessionTitle}}, head: []string{m.newSessionBox(pen)},
 		most: mostStarts, note: s.note, keys: newSessionKeys,
 	}
 	if len(m.command) > 0 {
-		c.title = append(c.title, inkedText{plain(textMuted), " to run "}, inkedText{plain(accentAttention), oneLine(m.command)})
+		c.title = append(c.title, inkedText{plain(textMuted), " to run "}, inkedText{plain(accentAttention), oneLine(strings.Join(m.command, " "))})
 	}
 	if c.note.text == "" && m.projectsErr != nil {
 		message, hint := projectsFault(m.projectsErr)
 		c.note = cardNote{text: message + ": " + hint, amiss: true}
 	}
-	if len(folders) == 0 {
+	if len(offered.folders) == 0 {
 		c.rows = 1
 		c.row = func(int) string { return pen.says(inkedText{plain(textMuted), " " + m.nothingToStart()}) }
 		return c
 	}
-	columns := m.startColumns(pen)
-	c.lists(s.list, dirsOf(folders), func(i int) string {
-		f := folders[i]
+	columns := offered.columns(pen)
+	c.lists(s.list, offered.dirs, func(i int) string {
+		f := m.told(offered.folders[i])
 		return pen.listed(f.dir == s.list.at, func(row *rowCells) { m.drawStart(row, f, columns) })
 	})
 	return c
 }
 
-func oneLine(command []string) string {
-	return strings.Join(strings.Fields(ansi.Strip(strings.Join(command, " "))), " ")
+// oneLine is text with nothing in it that would move what is drawn around it.
+func oneLine(text string) string {
+	printed := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, ansi.Strip(text))
+	return strings.Join(strings.Fields(printed), " ")
 }
 
 func (m Model) newSessionBox(pen cardPen) string {

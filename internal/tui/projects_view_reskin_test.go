@@ -91,7 +91,7 @@ func TestViewProjectList_HeaderSectionRowsShareLeftEdge(t *testing.T) {
 func TestViewProjectList_ModalClearsToCanvas(t *testing.T) {
 	m := newProjectsPageTestModel(t, 90, 24, testDarkTheme(t), sampleProjects())
 	m.modal = modalRemove
-	m.removing = projectRemoval(project.Project{Name: "portal", Path: "/home/user/code/portal"})
+	m.removing = projectRemoval(project.Project{Name: "portal"}, "/home/user/code/portal")
 	view := m.viewString()
 	visible := ansi.Strip(view)
 

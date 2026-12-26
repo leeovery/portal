@@ -21,9 +21,11 @@ func (projectsParityStore) Remove(string, string) error            { return nil 
 
 type stubAliasEditor struct{}
 
-func (stubAliasEditor) Load() (map[string]string, error)        { return map[string]string{}, nil }
-func (stubAliasEditor) SetAndSave(_, _, _ string) error         { return nil }
-func (stubAliasEditor) DeleteAndSave(_, _ string) (bool, error) { return false, nil }
+func (stubAliasEditor) Load() (map[string]string, error) { return map[string]string{}, nil }
+func (stubAliasEditor) SetAndSave(_, _, _ string) error  { return nil }
+func (stubAliasEditor) DeleteNaming(string, string, func(string) bool) (string, error) {
+	return "", nil
+}
 
 // noGroupEdits is a project editor's half that nothing here asks for.
 type noGroupEdits struct{}

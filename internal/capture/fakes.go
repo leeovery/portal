@@ -240,7 +240,9 @@ func (f fakeAliasEditor) Load() (map[string]string, error) {
 
 func (fakeAliasEditor) SetAndSave(string, string, string) error { return nil }
 
-func (fakeAliasEditor) DeleteAndSave(string, string) (bool, error) { return true, nil }
+func (fakeAliasEditor) DeleteNaming(string, string, func(string) bool) (string, error) {
+	return "", nil
+}
 
 // fakeHistory answers a session's History with its own content where histories
 // holds some, and otherwise every session's with the same content, or with

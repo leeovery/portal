@@ -8,20 +8,22 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
-	"github.com/leeovery/portal/internal/resolver"
 )
 
 // projectEdit is a project's card: its name, its aliases and its group. Nothing
 // waits to be saved but a group being chosen, which is as the field is left.
 type projectEdit struct {
-	project project.Project
-	focus   editField
-	name    string
-	aliases []string
+	// project is as the card has it, with what is still being saved, and stored as
+	// it was last known to be.
+	project, stored project.Project
+	focus           editField
+	aliases         []string
 	// aliasAt is the alias the keys are for, one past the last being the + add
 	// slot.
 	aliasAt int
-	group   groupChoice
+	// group is the one chosen in the card, where chose is that one has been.
+	group groupChoice
+	chose bool
 	// onNewGroup is that the keys are for the + new slot, not for the group.
 	onNewGroup bool
 	// typing is what is typed in what the keys are for.
@@ -74,7 +76,7 @@ func (m Model) editProjectOf(p project.Project) (tea.Model, tea.Cmd) {
 	if m.projectEditor == nil || m.aliasEditor == nil {
 		return m, nil
 	}
-	m.edit = projectEdit{project: p, name: p.Name, group: m.storedGroup(p)}
+	m.edit = projectEdit{project: p, stored: p}
 	m.openCard(modalEditProject)
 
 	all, err := m.aliasEditor.Load()
@@ -82,7 +84,7 @@ func (m Model) editProjectOf(p project.Project) (tea.Model, tea.Cmd) {
 		m.faultEdit("couldn't read the aliases", err)
 		return m, nil
 	}
-	maps.DeleteFunc(all, func(_, path string) bool { return path != p.Path })
+	maps.DeleteFunc(all, func(_, path string) bool { return !m.namesFolder(path, p.Path) })
 	m.edit.aliases = slices.Sorted(maps.Keys(all))
 	return m, nil
 }
@@ -192,7 +194,7 @@ func (m *Model) typeInElement() {
 	value := ""
 	switch {
 	case m.edit.focus == editFieldName:
-		value = m.edit.name
+		value = m.edit.project.Name
 	case m.focusedOnChip():
 		value = m.edit.aliases[m.edit.aliasAt]
 	}
@@ -205,7 +207,7 @@ func (m Model) commitEdit() (tea.Model, tea.Cmd) {
 	value := m.edit.typing.value()
 	switch m.edit.focus {
 	case editFieldName:
-		m.commitName(value)
+		return m, m.commitName(value)
 	case editFieldAliases:
 		m.commitAlias(value)
 	case editFieldGroup:
@@ -220,15 +222,30 @@ func (m *Model) faultEdit(what string, err error) {
 }
 
 // commitName renames the project, unless to nothing or to what it is called.
-func (m *Model) commitName(value string) {
-	if value == "" || value == m.edit.name {
+func (m *Model) commitName(value string) tea.Cmd {
+	was, editor := m.edit.project, m.projectEditor
+	if value == "" || value == was.Name {
+		return nil
+	}
+	m.edit.project.Name = value
+	return m.saveProjects(was.Name+"'s new name", func() error {
+		if err := editor.Rename(was.Path, value, "cli"); err != nil {
+			return fmt.Errorf("couldn't rename %s: %w", was.Name, err)
+		}
+		return nil
+	})
+}
+
+// refreshProjectCard has the card open say its project as it is stored now, once
+// nothing of the user's own is still being saved.
+func (m *Model) refreshProjectCard() {
+	if m.edit.project.Path == "" || len(m.saves) > 0 {
 		return
 	}
-	if err := m.projectEditor.Rename(m.edit.project.Path, value, "cli"); err != nil {
-		m.faultEdit("couldn't rename the project", err)
-		return
+	if stored, _, ok := m.projectIndex.Match(m.edit.project.Path); ok {
+		m.edit.stored = stored
 	}
-	m.edit.name, m.edit.changed = value, true
+	m.edit.project = m.edit.stored
 }
 
 // Empty deletes the chip, and a duplicate dedupes silently: an edited chip goes,
@@ -267,8 +284,8 @@ func (m *Model) storeAlias(name string) error {
 	if err != nil {
 		return fmt.Errorf("couldn't save alias %s: %w", name, err)
 	}
-	if path, held := all[name]; held && path != m.edit.project.Path {
-		return fmt.Errorf("alias %s already names %s", name, resolver.AbbreviateHome(m.home, path))
+	if path, held := all[name]; held && !m.namesFolder(path, m.edit.project.Path) {
+		return fmt.Errorf("alias %s already names %s", name, m.shortDir(path))
 	}
 	if err := m.aliasEditor.SetAndSave(name, m.edit.project.Path, "cli"); err != nil {
 		return fmt.Errorf("couldn't save alias %s: %w", name, err)
@@ -284,17 +301,28 @@ func (m *Model) dropAlias(idx int) {
 	}
 }
 
-// removeAlias deletes the alias at idx from the store and the card. One the
-// store keeps keeps its chip.
+// removeAlias deletes the alias at idx from the store and the card. One the store
+// can't delete keeps its chip. One that has come to name another folder loses it
+// alone, since it is no longer the project's.
 func (m *Model) removeAlias(idx int) bool {
-	name := m.edit.aliases[idx]
-	if _, err := m.aliasEditor.DeleteAndSave(name, "cli"); err != nil {
+	name, folder := m.edit.aliases[idx], m.edit.project.Path
+	elsewhere, err := m.aliasEditor.DeleteNaming(name, "cli", func(path string) bool { return m.namesFolder(path, folder) })
+	if err != nil {
 		m.faultEdit("couldn't remove alias "+name, err)
 		return false
+	}
+	if elsewhere != "" {
+		m.edit.note = cardNote{text: fmt.Sprintf("alias %s names %s now, so it was kept", name, m.shortDir(elsewhere)), amiss: true}
 	}
 	m.edit.aliases = slices.Delete(slices.Clone(m.edit.aliases), idx, idx+1)
 	m.edit.changed = true
 	return true
+}
+
+// namesFolder reports whether path, as an alias has it, is folder.
+func (m Model) namesFolder(path, folder string) bool {
+	named, ok := m.fullPath(path)
+	return ok && m.keyOf(named) == m.keyOf(folder)
 }
 
 func clampInt(v, lo, hi int) int { return max(min(v, hi), lo) }

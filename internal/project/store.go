@@ -257,12 +257,13 @@ func (s *Store) removeUnused(stale []Project) ([]Project, error) {
 }
 
 // Rename updates the display name of the project matched by path, leaving
-// LastUsed untouched. An absent path is a silent no-op: no write, no breadcrumb.
+// LastUsed untouched. One for an absent path is ErrProjectNotFound: no write, no
+// breadcrumb.
 func (s *Store) Rename(path, newName, via string) error {
 	_, _, err := s.mutate(change{op: "modify", path: path}, via, func(c *Catalog) (*change, error) {
 		i := c.projectAt(path)
 		if i < 0 {
-			return nil, nil
+			return nil, ErrProjectNotFound
 		}
 		c.Projects[i].Name = newName
 		return &change{op: "modify", path: path, attrs: []any{"project", newName, "value", newName}}, nil

@@ -92,14 +92,18 @@ func (m *Model) restKeys() { m.resting = m.clock().Add(moveSettle) }
 
 // lately is the pictures replaced less than a moment ago, the oldest first.
 func (m Model) lately() []picture {
-	now := m.clock()
-	var lately []picture
-	for _, p := range m.pictures {
-		if now.Sub(p.at) < moveSettle {
-			lately = append(lately, p)
+	return replacedSince(m.clock().Add(-moveSettle), m.pictures)
+}
+
+// replacedSince is those of pictures replaced after at, the oldest first.
+func replacedSince(at time.Time, pictures []picture) []picture {
+	var since []picture
+	for _, p := range pictures {
+		if p.at.After(at) {
+			since = append(since, p)
 		}
 	}
-	return lately
+	return since
 }
 
 // highlighted is what the cursor of the page on screen is on, nil for none.

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -29,6 +30,21 @@ func (m Model) storedGroup(p project.Project) groupChoice {
 	return groupChoice{name: m.folderGroup(p)}
 }
 
+// editedGroup is the group the card shows its project in: the one chosen there,
+// or else the one it is in.
+func (m Model) editedGroup() groupChoice {
+	if m.edit.chose {
+		return m.edit.group
+	}
+	return m.storedGroup(m.edit.project)
+}
+
+// chooseGroup chooses g, or unless it differs from the group the project is in,
+// nothing.
+func (m *Model) chooseGroup(g groupChoice) {
+	m.edit.onNewGroup, m.edit.group, m.edit.chose = false, g, !g.same(m.storedGroup(m.edit.project))
+}
+
 // groupsToChoose are the groups there are, hidden ones too, and one only now
 // named, until it is stored.
 func (m Model) groupsToChoose() []string {
@@ -36,7 +52,7 @@ func (m Model) groupsToChoose() []string {
 	for _, g := range m.catalog.Groups {
 		names = append(names, g.Name)
 	}
-	if name := m.edit.group.name; name != "" && !containsFold(names, name) {
+	if name := m.editedGroup().name; name != "" && !containsFold(names, name) {
 		names = append(names, name)
 	}
 	return names
@@ -49,25 +65,31 @@ func indexFold(names []string, name string) int {
 }
 
 // moveGroup chooses the group delta along, or the + new slot past the last, which
-// leaves the project in the group it is in.
+// chooses none. Coming back to the group the project is in chooses none either,
+// however it is in it, and where it is in none so does going back past the first.
 func (m *Model) moveGroup(delta int) {
-	names := m.groupsToChoose()
-	at := indexFold(names, m.edit.group.name)
+	names, in := m.groupsToChoose(), m.storedGroup(m.edit.project)
+	at, first := indexFold(names, m.editedGroup().name), 0
+	if in.name == "" {
+		first = -1
+	}
 	if m.edit.onNewGroup {
 		at = len(names)
 	}
-	switch to := clampInt(at+delta, 0, len(names)); {
-	case at < 0 && delta < 0, to == at:
-	case to == len(names):
-		m.edit.onNewGroup, m.edit.group = true, m.storedGroup(m.edit.project)
+	to := clampInt(at+delta, first, len(names))
+	switch {
+	case to == at:
+	case to < 0, to == len(names), strings.EqualFold(names[to], in.name):
+		m.chooseGroup(in)
+		m.edit.onNewGroup = to == len(names)
 	default:
-		m.edit.onNewGroup, m.edit.group = false, groupChoice{name: names[to], own: true}
+		m.chooseGroup(groupChoice{name: names[to], own: true})
 	}
 }
 
 // useFolderGroup puts the project back in its folder's group.
 func (m *Model) useFolderGroup() tea.Cmd {
-	m.edit.onNewGroup, m.edit.group = false, groupChoice{name: m.folderGroup(m.edit.project)}
+	m.chooseGroup(groupChoice{name: m.folderGroup(m.edit.project)})
 	return m.saveGroupChosen()
 }
 
@@ -76,66 +98,31 @@ func (m *Model) nameGroup(name string) tea.Cmd {
 	if name == "" {
 		return nil
 	}
-	m.edit.onNewGroup, m.edit.group = false, groupChoice{name: name, own: true}
+	m.chooseGroup(groupChoice{name: name, own: true})
 	return m.saveGroupChosen()
 }
 
-// groupSave is a project's group to be stored.
-type groupSave struct {
-	path  string
-	group groupChoice
-}
-
-// groupSavedMsg is the end of the group save at the head of the queue.
-type groupSavedMsg struct{ projects ProjectsLoadedMsg }
-
-// saveGroupChosen stores the group chosen, nil where it is the one stored.
+// saveGroupChosen stores the group chosen, nil where none has been.
 func (m *Model) saveGroupChosen() tea.Cmd {
-	if m.edit.group.same(m.storedGroup(m.edit.project)) {
+	if !m.edit.chose {
 		return nil
 	}
-	m.edit.project.Group = ""
-	if m.edit.group.own {
-		m.edit.project.Group = m.edit.group.name
+	group, p, editor := m.edit.group, &m.edit.project, m.projectEditor
+	m.edit.chose, p.Group = false, ""
+	if group.own {
+		p.Group = group.name
 	}
-	save := groupSave{path: m.edit.project.Path, group: m.edit.group}
-	m.groupSaves = append(slices.Clone(m.groupSaves), save)
-	if len(m.groupSaves) > 1 {
-		return nil
-	}
-	return m.storeGroup(save)
-}
-
-// storeGroup stores one off the update loop, since it waits for the projects'
-// lock and reads the disk. The rest wait for it, so the last chosen is the one
-// kept.
-func (m Model) storeGroup(save groupSave) tea.Cmd {
-	return func() tea.Msg {
+	name, path := p.Name, p.Path
+	return m.saveProjects(name+"'s group", func() error {
 		var err error
-		if save.group.own {
-			_, err = m.projectEditor.SetGroup(save.path, save.group.name, "tui")
+		if group.own {
+			_, err = editor.SetGroup(path, group.name, "tui")
 		} else {
-			_, err = m.projectEditor.ClearGroup(save.path, "tui")
+			_, err = editor.ClearGroup(path, "tui")
 		}
-		return groupSavedMsg{m.readProjects(err)}
-	}
-}
-
-// landGroupSaved takes in the projects as a save left them. Where that is the
-// last of them, an open card has its project's group as it is stored now.
-func (m Model) landGroupSaved(msg groupSavedMsg) (tea.Model, tea.Cmd) {
-	saved := m.groupSaves[0]
-	m.groupSaves = m.groupSaves[1:]
-	m, cmd := m.applyProjectsLoaded(msg.projects)
-	if len(m.groupSaves) > 0 {
-		return m, tea.Batch(cmd, m.storeGroup(m.groupSaves[0]))
-	}
-	if stored, _, ok := m.projectIndex.Match(saved.path); ok && m.modal == modalEditProject && m.edit.project.Path == saved.path {
-		chosenSince := !m.edit.group.same(m.storedGroup(m.edit.project))
-		m.edit.project.Group = stored.Group
-		if !chosenSince {
-			m.edit.group = m.storedGroup(m.edit.project)
+		if err != nil {
+			return fmt.Errorf("couldn't save %s's group: %w", name, err)
 		}
-	}
-	return m, cmd
+		return nil
+	})
 }

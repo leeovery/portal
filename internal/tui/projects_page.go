@@ -125,6 +125,7 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 		message, _ := projectsFault(msg.Err)
 		failure = errors.New(message)
 	}
+	m.refreshProjectCard()
 	var cmd tea.Cmd
 	if failure != nil {
 		cmd = m.sayFailed(failure)
