@@ -152,7 +152,7 @@ Until the session is asleep, opening it or pressing `z` again only says that it 
 
 `k` on the list asks to confirm before it kills the highlighted session: `y` kills it, and `Esc` keeps it. On a sleeping session it asks the same way before it deletes what was saved. The highlight then moves to the next session at once. Until the one killed has gone, a key on it only says that it is being killed. A kill is final, as [`xctl kill`](commands.md#xctl-kill) is: see [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt).
 
-**Quit straight after a kill, a snooze or a rename,** and Portal sees it through, for six seconds at most in all. After a second it says what it is waiting for, and it says if anything failed or it gave up. Open another session instead, and it goes on beside that: if it fails, the next picker says so, or Portal as it exits.
+**Quit straight after a kill, a snooze or a rename,** or close the window, and Portal sees it through, for six seconds at most in all. After a second it says what it is waiting for, and it says if anything failed or it gave up. Open another session instead, and it goes on beside that. If it is still going when you're next in the picker, the picker says so and tells you if it fails.
 
 `Alt+Q` inside a session asks too, on a prompt with keys of its own; see [Keys in a session](sessions.md#keys-in-a-session).
 
