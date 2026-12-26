@@ -320,3 +320,22 @@ func TestAStopThatCantBeKeptAsToldStaysDownHere(t *testing.T) {
 		t.Errorf("the band reads %q, want it down", bandText(m))
 	}
 }
+
+// Each look at the list needs the rows over it. Counting them draws the header, both
+// footers and the band, so a key does that once, not at each look.
+func TestTheStopBandAddsLittleToAKey(t *testing.T) {
+	allocs := func(untold bool) float64 {
+		sessions := append(workingSessions(30), ran("zed", agents.Idle, time.Hour))
+		stop := restartedAt(testNow.Add(-time.Hour))
+		stop.Untold = untold
+		p := watchedList(t, sessions...)
+		p.Model = stood(asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: sessions, Stop: stop}))))
+		if shows := bandText(p.Model) != ""; shows != untold {
+			t.Fatalf("setup: the band shows %v, want %v", shows, untold)
+		}
+		return testing.AllocsPerRun(20, func() { pressKeys(p.Model, keyDown) })
+	}
+	if with, without := allocs(true), allocs(false); with > 1.5*without {
+		t.Errorf("a key allocates %.0f times under the band, and %.0f without it", with, without)
+	}
+}

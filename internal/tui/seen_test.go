@@ -842,6 +842,65 @@ func TestTakingAFilterAwayChoosesNoLine(t *testing.T) {
 	})
 }
 
+// A match no longer in view once its filter is taken away, in a hidden group or
+// folded, takes the highlight off it, which is no choice of the user's, whichever way
+// the filter came to be applied.
+func TestTakingAnAppliedFilterAwayFromAMatchOffTheList(t *testing.T) {
+	filtered := func(term string) func(*Model) { return func(m *Model) { m.initialFilter = term } }
+	searched := func(term string) func(*Model) {
+		return func(m *Model) { m.searchForm, m.searchTerm = true, term }
+	}
+	typed := func(term string) []tea.KeyPressMsg {
+		keys := []tea.KeyPressMsg{keySlash}
+		for _, r := range term {
+			keys = append(keys, press(r))
+		}
+		return append(keys, keyTab)
+	}
+	for name, tt := range map[string]struct {
+		stage func(*Model)
+		keys  []tea.KeyPressMsg
+		on    lineID
+		rests bool
+	}{
+		"typed, in a hidden group":           {func(*Model) {}, typed("chart"), lineID{lineSession, "ledger"}, true},
+		"typed and its box opened again":     {func(*Model) {}, append(typed("chart"), keySlash), lineID{lineSession, "ledger"}, true},
+		"-f, in a hidden group":              {filtered("chart"), nil, lineID{lineSession, "banner"}, true},
+		"a term, in a hidden group":          {searched("chart"), nil, lineID{lineSession, "banner"}, true},
+		"typed, folded into its asleep line": {func(*Model) {}, typed("dock"), lineID{lineAsleep, "acme"}, true},
+		"typed, on the list":                 {func(*Model) {}, typed("hero"), lineID{lineSession, "hero"}, false},
+		"a term, on the list":                {searched("hero"), nil, lineID{lineSession, "hero"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedListOn(t, func(m *Model) {
+				m.sessionListMode = prefs.ModeByGroup
+				tt.stage(m)
+			}, orderedSessions()...)
+			hidden := orderedCatalog("Lumen")
+			p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: hidden.Projects, Groups: hidden.Groups})))
+			if len(tt.keys) > 0 {
+				p.moveSessionCursor("ledger")
+			}
+			p.Model, _ = pressKeys(stood(p.Model), tt.keys...)
+			if p.sessionList.FilterState() == list.Unfiltered {
+				t.Fatal("setup: no filter stands")
+			}
+			m, _ := pressKeys(p.Model, keyEsc)
+			requireOn(t, m, tt.on)
+			if m.keysRest() != tt.rests {
+				t.Fatalf("the keys rest: %v, want %v", m.keysRest(), tt.rests)
+			}
+			if tt.rests {
+				requireKeysRest(t, m)
+			}
+			*p.now = p.now.Add(moveSettle)
+			if m.chosenItem() == nil {
+				t.Error("a moment later the keys still rest")
+			}
+		})
+	}
+}
+
 // Where the box goes back to is still there, however it came to be open, so the keys
 // are awake on it.
 func TestAFilterTakenAwayGoesBackToALineStillThere(t *testing.T) {

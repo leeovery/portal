@@ -4,7 +4,7 @@ This page explains how Portal sits on zmx: how it opens sessions, how it saves t
 
 ```
   OPEN    x                       ──▶  the picker
-          x /term                 ──▶  search: one match attaches, more open the picker
+          x /term                 ──▶  search: one sure match attaches, else the picker
           x <session | glob>      ──▶  attach, or switch inside a session
           x <path | alias | zox>  ──▶  new session at the git root
 

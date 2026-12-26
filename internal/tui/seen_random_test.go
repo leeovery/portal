@@ -31,8 +31,8 @@ type walk struct {
 	hand
 	seed     uint64
 	foldedIn lineID // the session a line folded, taking its highlight
-	boxOn    lineID // what a filter began on, or the last arrow in its box stepped to
-	head     lineID // the head of the projects as a filter began
+	boxOn    lineID // what a filter began on
+	chosen   lineID // the last match an arrow in its box stepped to, none for none
 	page     page
 	sessions []Session
 	projects []project.Project
@@ -74,7 +74,10 @@ func newWalk(t *testing.T, seed uint64, page page) *walk {
 	if w.covered() {
 		w.opensOn(idOf(w.highlighted()))
 	}
-	w.boxOn, w.head = w.sessionList.resting, idOf(w.projectList.Items()[0])
+	w.boxOn = w.sessionList.began
+	if page == PageProjects {
+		w.boxOn = idOf(w.projectList.Items()[0])
+	}
 	return w
 }
 
@@ -332,7 +335,7 @@ func (w *walk) arrow() {
 	}
 	w.viewed(is, w.frame())
 	if is.typing {
-		w.boxOn = cmp.Or(want, w.boxOn)
+		w.chosen = cmp.Or(want, w.chosen)
 		w.tally["arrows in the box"]++
 	}
 	w.tally["arrows"]++
@@ -463,36 +466,68 @@ func (w *walk) mark() {
 func (w *walk) chooses(name string, key tea.KeyPressMsg) {
 	was := w.frame()
 	w.say("%s", name)
-	if name == "/" {
-		w.boxOn = cmp.Or(w.foldedIn, was.high)
-	}
-	if w.page == PageProjects && w.projectList.FilterState() == list.Unfiltered {
-		w.head = idOf(w.projectList.Items()[0])
+	switch {
+	case w.page == PageProjects:
+		if w.projectList.FilterState() == list.Unfiltered {
+			w.boxOn = was.lines[0]
+		}
+	case name != "/":
+	case w.sessionList.FilterState() == list.Unfiltered:
+		w.boxOn, w.chosen = cmp.Or(w.foldedIn, was.high), lineID{}
+	default:
+		w.chosen = was.high
 	}
 	w.send(key)
 	is := w.frame()
 	if w.page == PageSessions && was.typing && !is.typing {
 		w.forget()
 	}
-	w.chose(was, is, w.back(is))
-	if was.filter != "" && is.filter == "" && was.typing {
-		was.high = w.boxOn // An emptied box puts the highlight back.
+	if !takenAway(was, is) {
+		w.chose(was, is, is.high)
+		w.noteFold(was, is)
+		return
 	}
+	left := w.chosen
+	if !was.typing {
+		left = was.high
+		w.tally["filters cleared"]++
+	}
+	from := left
+	if w.lineOf(is, left) == (lineID{}) {
+		from = w.boxOn
+	}
+	to := w.lineOf(is, from)
+	if w.page == PageProjects && was.typing {
+		to = is.lines[0]
+	}
+	if to != (lineID{}) && is.high != to {
+		w.failf("the filter taken away, the highlight went to %v, want %v", is.high, to)
+	}
+	awake := cmp.Or(left, w.lineOf(is, w.boxOn), w.boxOn)
+	if left != (lineID{}) && is.high != left {
+		w.tally["left the match"]++
+	}
+	w.chose(was, is, awake)
+	was.high = from
 	w.noteFold(was, is)
 }
 
-// back is where the box goes back to on the list as it is, no line of it where that
-// has gone, or its group is hidden.
-func (w *walk) back(is frame) lineID {
-	if w.page == PageProjects {
-		return w.head
+// lineOf is the line of is that id is on or has folded into, none where it has gone
+// or is in a hidden group.
+func (w *walk) lineOf(is frame, id lineID) lineID {
+	if is.has(id) {
+		return id
 	}
-	folded := is.high.kind == lineGroup || is.high.kind == lineAsleep
-	into := func(row SessionItem) bool { return row.lineID() == w.boxOn && foldKey(row.Place.Group) == is.high.key }
-	if folded && slices.ContainsFunc(w.sessionList.all, into) {
-		return is.high
+	if i := slices.IndexFunc(w.sessionList.all, func(row SessionItem) bool { return row.lineID() == id }); i >= 0 {
+		row := w.sessionList.all[i]
+		for _, kind := range []lineKind{lineAsleep, lineGroup} {
+			into := lineID{kind, foldKey(row.Place.Group)}
+			if is.has(into) && (kind == lineGroup || row.Session.Asleep) {
+				return into
+			}
+		}
 	}
-	return w.boxOn
+	return lineID{}
 }
 
 // snooze presses z, which asks first of a session at work, or that nothing can
@@ -773,6 +808,7 @@ var mustCover = map[page][]string{
 		"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
 		"opened on a filter", "opened on a filter nothing matches",
 		"arrows in the box", "opened from the box", "help over the box", "bands",
+		"filters cleared", "left the match",
 	},
 	PageProjects: {"arrows", "acted", "taps", "covers", "opened on a filter", "opened on a filter nothing matches"},
 }

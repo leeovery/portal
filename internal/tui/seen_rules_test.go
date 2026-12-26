@@ -22,7 +22,7 @@ import (
 //     highlighted as it opened.
 //  3. A key of the user's that gives them another list, a filter, an order, a
 //     fold, a group hidden or shown, or a rename, forgets every picture there is. So
-//     does Tab or Esc closing the sessions' find box, and Esc taking down the band
+//     does closing the sessions' find box, by Tab, by Esc or by Enter in a pick, and Esc taking down the band
 //     that tells of a stop.
 //  4. The keys that act on the highlight act on its line, Enter in the sessions'
 //     find box among them. They rest for 300 ms once anything but the user has moved
@@ -34,11 +34,15 @@ import (
 //     ends nothing. Nor does an arrow, in the box or out of it: pressed in a rest, it
 //     rests the keys for 300 ms from itself, but never past 600 ms after that rest
 //     began.
-//  6. Taking a filter away chooses no line. In its box, it puts the highlight back
-//     where it was as the filter began or, on the sessions, where the last arrow in
-//     the box stepped to, or on the line that has folded into, and on Projects at the
-//     head of the list. That ends no rest. Where that line has gone, so the list picks
-//     another, the keys rest from then, however long ago it went.
+//  6. Taking a filter away chooses no line, and ends no rest. The highlight goes back
+//     to the match the user left it on: the one it is on once the box has closed or,
+//     in the sessions' box, the last an arrow stepped to. Where that isn't on the
+//     list, being in a hidden group or gone, or an arrow chose none, it goes to the
+//     line the filter began on: on Projects, the head of the list. Either may have
+//     folded into its group's line, which is then where it goes. The keys rest from
+//     then where the highlight isn't on the match the user left it on or, with none
+//     chosen, where the line the filter began on has gone, so the list picks, or on
+//     Projects is the head of the list no more.
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same a rest begins, if there is none. A snooze steps
@@ -217,8 +221,7 @@ func (h *hand) replace(was, is frame) {
 }
 
 // chose is a key of the user's, no arrow, that left the list as it is now.
-// back is where taking away a filter in its box puts the highlight, none for a line
-// that has gone.
+// back is the line that taking a filter away leaves the keys awake on.
 func (h *hand) chose(was, is frame, back lineID) {
 	another := was.filter != is.filter || !slices.Equal(was.lines, is.lines)
 	if another {
@@ -227,7 +230,7 @@ func (h *hand) chose(was, is frame, back lineID) {
 		h.viewed(was, is)
 	}
 	typed, moved := was.filter != is.filter, was.high != is.high
-	switch emptied := was.typing && is.filter == "" && (typed || moved && !is.typing); {
+	switch emptied := takenAway(was, is); {
 	case was.typing && typed && is.filter != "":
 		h.put(is.high)
 	case emptied && is.high != back:
@@ -239,6 +242,13 @@ func (h *hand) chose(was, is frame, back lineID) {
 		h.kept = true
 		h.aimAt(is.high)
 	}
+}
+
+// takenAway is whether a key of the user's took the filter was had, or its box,
+// away.
+func takenAway(was, is frame) bool {
+	typed := was.filter != is.filter
+	return is.filter == "" && (typed || was.typing && !is.typing && was.high != is.high)
 }
 
 // viewed notes whether a key or a tap of the user's moved what is in view.

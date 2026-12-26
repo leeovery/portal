@@ -59,6 +59,8 @@ The term is matched **case-folded, as a contiguous run**, against the label, nam
 | several | the picker opens pre-filtered by the term, cursor on the first match |
 | none | the picker opens on the term with nothing surviving it, the text still yours to edit: a filter result, not an error, so `Esc` shows your sessions |
 
+One match opens the picker too when a folder of one of your sessions, such as one on a drive that has gone, hasn't answered within 2 seconds, since its answer could change what matches.
+
 A session list zmx can't give is not a zero match: the search reports the error and exits non-zero rather than opening an empty picker that would suggest your sessions are gone.
 
 `x /`, the slash with no term, opens the picker with its [finding box](picker.md#finding-a-session) open, empty and ready to type. It is not an error, and it does not mean "mint at root".

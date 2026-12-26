@@ -58,9 +58,7 @@ func (m *Model) applySessionListSize() {
 	m.sessionList.setSize(width, max(m.sessionsHeight()-reserved, 0))
 }
 
-func (m Model) sessionFooterHeight(width int) int {
-	return lipgloss.Height(renderSessionsFooter(nil, width, m.themeState.active, m.colourless))
-}
+func (m Model) sessionFooterHeight(width int) int { return m.chromeAt(width).sessionFooter }
 
 // sessionBandHeight is measured off the very rows viewSessionList composes, so
 // what is reserved is what is drawn.
@@ -72,10 +70,15 @@ func (m Model) sessionBandHeight() int {
 	return lipgloss.Height(slot)
 }
 
-// fitSessionBand gives the list its room again once the band over it has come
-// or gone.
+// fitSessionBand notes the rows of the band over the list, and gives the list its
+// room again once that has come or gone.
 func (m *Model) fitSessionBand() {
-	if m.sessionList.Width() > 0 && m.sessionBandHeight() != m.sessionBandRows {
+	rows := m.sessionBandHeight()
+	if rows == m.sessionBandRows {
+		return
+	}
+	m.sessionBandRows = rows
+	if m.sessionList.Width() > 0 {
 		m.applySessionListSize()
 	}
 }

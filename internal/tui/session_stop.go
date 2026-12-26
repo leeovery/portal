@@ -141,7 +141,7 @@ func (m Model) tellsOfStop() bool {
 		slices.ContainsFunc(m.sessionList.all, func(row SessionItem) bool {
 			return row.Session.state() == stateAsleep && row.Session.Slept != SleptSince
 		}) &&
-		m.stopBandRows() > 0 // Last, since it draws the header and the footer to measure them.
+		m.stopBandRows() > 0
 }
 
 // stopBandRows is how many rows of text the stop's band may take.

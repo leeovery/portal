@@ -183,7 +183,7 @@ func (m Model) takesTaps() bool {
 func (m Model) firstListRow() int {
 	_, h := m.termDims()
 	top := h - m.sessionsHeight()
-	return top + m.headerHeight(m.contentWidth()) + m.sessionBandHeight()
+	return top + m.headerHeight(m.contentWidth()) + m.sessionBandRows
 }
 
 // firstProjectRow is the terminal row the projects are drawn from. It walks the

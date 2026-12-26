@@ -21,10 +21,12 @@ type sessionList struct {
 	matches []list.Item
 	input   textinput.Model
 	state   list.FilterState
-	// resting is what the user last chose, before the filter's box opened or in it,
-	// which the cursor goes back to if nothing comes of what is typed.
-	resting lineID
-	cursor  int
+	// began is what the cursor was on as the filter began, and chosen the match the
+	// user last left it on, by an arrow in the filter's box or as that opened again,
+	// none for none. The cursor goes back to chosen, else to began, once the filter is
+	// taken away.
+	began, chosen lineID
+	cursor        int
 	// away is the session the cursor is on the line of only because it is folded
 	// into it, which it goes back to once that is in view, until the user moves.
 	away lineID
@@ -253,7 +255,7 @@ func (l *sessionList) focusFilter() {
 
 // filterTo filters the list to text, in the state given.
 func (l *sessionList) filterTo(text string, state list.FilterState) {
-	l.resting = l.held()
+	l.began, l.chosen = l.held(), lineID{}
 	l.input.SetValue(text)
 	if state == list.Filtering {
 		l.focusFilter()
@@ -275,27 +277,35 @@ func (l *sessionList) applyFilter() {
 	}
 }
 
-// ResetFilter shows the whole list again, the cursor on the match it was on, or
-// where it was before the box opened when none had been chosen.
+// ResetFilter shows the whole list again.
 func (l *sessionList) ResetFilter() {
-	back := l.resting
-	if l.state == list.FilterApplied {
-		back = idOf(l.SelectedItem())
-	}
+	l.chosen = l.leftOn()
 	l.input.Reset()
 	l.input.Blur()
-	l.state, l.matches, l.resting = list.Unfiltered, nil, lineID{}
+	l.state, l.matches = list.Unfiltered, nil
 	l.offset = 0
-	if !l.moveTo(back) {
+	l.goBack()
+}
+
+// leftOn is the match the user left the cursor on, none where they have only typed.
+func (l sessionList) leftOn() lineID {
+	if l.state == list.FilterApplied {
+		return idOf(l.SelectedItem())
+	}
+	return l.chosen
+}
+
+// goBack puts the cursor, the filter taken away, where the user last had it.
+func (l *sessionList) goBack() {
+	if !l.moveTo(l.chosen) && !l.moveTo(l.began) {
 		l.selectFirst()
 	}
 }
 
-// noteChosen has the box, if it is open, go back to what an arrow has just stepped
-// to in it.
+// noteChosen notes what an arrow has just stepped to in the box, if it is open.
 func (l *sessionList) noteChosen() {
 	if l.SettingFilter() && l.SelectedItem() != nil {
-		l.resting = l.held()
+		l.chosen = l.held()
 	}
 }
 
@@ -315,7 +325,10 @@ func (l sessionList) Update(msg tea.Msg) (sessionList, tea.Cmd) {
 			l.ResetFilter()
 		}
 	case key.Matches(pressed, l.keys.Filter):
-		l.resting = l.held()
+		l.chosen = l.leftOn()
+		if l.state == list.Unfiltered {
+			l.began, l.chosen = l.held(), lineID{}
+		}
 		l.focusFilter()
 	}
 	return l, nil

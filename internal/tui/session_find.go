@@ -96,8 +96,10 @@ func (l sessionList) updateFilter(msg tea.Msg) (sessionList, tea.Cmd) {
 		return l, cmd
 	}
 	l.runFilter()
-	if l.searching() || !l.moveTo(l.resting) {
+	if l.searching() {
 		l.selectFirst()
+	} else {
+		l.goBack()
 	}
 	return l, cmd
 }

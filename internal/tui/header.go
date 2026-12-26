@@ -147,8 +147,4 @@ func (m Model) renderHeader() string {
 	return renderHeaderBlock(m.contentWidth(), m.themeState.active, m.colourless)
 }
 
-// Measured against the same width and mode the render uses, so the reserved
-// budget and the render agree exactly.
-func (m Model) headerHeight(width int) int {
-	return lipgloss.Height(renderHeaderBlock(width, m.themeState.active, m.colourless))
-}
+func (m Model) headerHeight(width int) int { return m.chromeAt(width).header }

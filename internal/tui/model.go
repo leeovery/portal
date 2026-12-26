@@ -105,6 +105,8 @@ type Model struct {
 	folds         folds
 	foldPersister FoldPersister
 	groupHider    GroupHider
+	// chrome is the rows of what stands about the lists, worked out once an update.
+	chrome chromeRows
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
@@ -494,6 +496,7 @@ func (m Model) Init() tea.Cmd {
 // Update takes in msg, then settles the list under what it brought: a notice
 // band come or gone, and a list changed under a user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.chrome = m.measureChrome(m.contentWidth())
 	was := m.look()
 	next, cmd := m.update(msg)
 	next.fitSessionBand()
