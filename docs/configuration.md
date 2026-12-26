@@ -59,6 +59,7 @@ UI preferences:
 | Key | What it holds |
 |---|---|
 | `session_list_mode` | the session list's [order](picker.md#the-session-list) last used: `by-state`, `by-group` or `most-recent` |
+| `preview_open` | whether you left the [preview](picker.md#scrollback-preview) open beside the list |
 | `folds` | the groups you have [folded](picker.md#by-group), and those whose sleeping sessions you have opened |
 | `theme`, or `theme_light` / `theme_dark` | a pinned theme, or the light/dark pair; see [Theme](#theme) |
 | `resume_mode` | `eager` or `lazy`: the install-wide default a resume hook that names no mode of its own inherits; see [Lazy or eager](resume.md#lazy-or-eager) |

@@ -2,7 +2,6 @@ package tui
 
 import (
 	"charm.land/bubbles/v2/list"
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
 
@@ -80,18 +79,6 @@ func (m Model) contentWidth() int {
 	return insetRegion(w, Hinset)
 }
 
-// Rewrites a resize to the inset content-region size so a sub-model that frames
-// its own view sits inside the gutter. Any other message passes through.
-func insetWindowSizeMsg(msg tea.Msg, contentW, contentH int) tea.Msg {
-	wsm, ok := msg.(tea.WindowSizeMsg)
-	if !ok {
-		return msg
-	}
-	wsm.Width = contentW
-	wsm.Height = contentH
-	return wsm
-}
-
 // The vertical inset is subtracted in addition to what the list budget reserves.
 func (m Model) contentHeight() int {
 	_, h := m.termDims()
@@ -101,10 +88,23 @@ func (m Model) contentHeight() int {
 // pageHeight is the rows of the page on screen: a modal over it is placed in
 // the gutter's bounds, whatever page is beneath.
 func (m Model) pageHeight() int {
-	if m.activePage == PageSessions && m.modal == modalNone {
+	switch {
+	case m.previewCovers():
+		_, h := m.termDims()
+		return h
+	case m.activePage == PageSessions && m.modal == modalNone:
 		return m.sessionsHeight()
 	}
 	return m.contentHeight()
+}
+
+// pageWidth is the columns of the page on screen.
+func (m Model) pageWidth() int {
+	if m.previewCovers() {
+		w, _ := m.termDims()
+		return w
+	}
+	return m.contentWidth()
 }
 
 // chromeRows is how many rows the header and each page's footer take at a width.

@@ -68,9 +68,9 @@ func listModel(t *testing.T, order prefs.SessionListMode, w, h int, sessions []S
 	return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups}))))
 }
 
-// stood is m once its list has stood a moment as it is.
+// stood is m once its list, or the prompt over it, has stood a moment as it is.
 func stood(m Model) Model {
-	m.pictures, m.resting = nil, time.Time{}
+	m.pictures, m.resting, m.unheard = nil, time.Time{}, time.Time{}
 	return m
 }
 

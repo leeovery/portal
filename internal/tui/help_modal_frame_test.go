@@ -162,7 +162,7 @@ func TestHelpModalBodyContiguousRows(t *testing.T) {
 		if moveIdx < 0 && strings.Contains(line, "Move between sessions") {
 			moveIdx = i
 		}
-		if nextIdx < 0 && strings.Contains(line, "Move a screenful") {
+		if nextIdx < 0 && strings.Contains(line, "Page the list, or the preview if open") {
 			nextIdx = i
 		}
 	}
@@ -170,6 +170,6 @@ func TestHelpModalBodyContiguousRows(t *testing.T) {
 		t.Fatalf("could not locate body rows; move=%d next=%d", moveIdx, nextIdx)
 	}
 	if nextIdx-moveIdx != 1 {
-		t.Errorf("body rows must be contiguous (1-row rhythm); 'Move between sessions' at %d, 'Move a screenful' at %d (gap %d)", moveIdx, nextIdx, nextIdx-moveIdx)
+		t.Errorf("body rows must be contiguous (1-row rhythm); 'Move between sessions' at %d, 'Page the list, or the preview if open' at %d (gap %d)", moveIdx, nextIdx, nextIdx-moveIdx)
 	}
 }

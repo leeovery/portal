@@ -262,6 +262,11 @@ func (t fakeTranscripts) Transcript(name string) ([]byte, error) {
 	return []byte(vt), nil
 }
 
+func (t fakeTranscripts) Stamp(name string) (string, error) {
+	vt, err := t.Transcript(name)
+	return string(vt), err
+}
+
 // zmxHistoryFile is a History answer zmx itself serialised, recorded by the zmx
 // package's integration test. It is found beside this source file rather than
 // from the working directory, which differs between capturetool's live view

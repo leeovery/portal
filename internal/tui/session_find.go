@@ -130,13 +130,13 @@ func (m Model) findBox(room int) string {
 		input.SetWidth(max(min(room-1, ansi.StringWidth(input.Value())), 1))
 		// The box scrolls only as its cursor is set, not as its width is.
 		input.SetCursor(input.Position())
-		return m.findPrompt() + ansi.Truncate(input.View(), max(room, 0), "")
+		return m.findPrompt() + cutCells(input.View(), max(room, 0), "")
 	}
 	th := m.themeState.active
 	box := m.findPrompt() +
 		headerStyle(th.TextPrimary, th, m.colourless).Bold(true).Render(endOf(input.Value(), room-ansi.StringWidth(findCursor))) +
 		headerStyle(th.AccentPrimary, th, m.colourless).Bold(true).Render(findCursor)
-	return ansi.Truncate(box, len(findPrompt)+room, "")
+	return cutCells(box, len(findPrompt)+room, "")
 }
 
 // endOf is the end of text that fits cells, marked where it is cut and there is
@@ -166,7 +166,7 @@ func (m Model) findPrompt() string {
 func (m Model) foundText(room int) string {
 	th := m.themeState.active
 	text := headerStyle(th.TextPrimary, th, m.colourless).Bold(true).Render(m.sessionList.FilterValue())
-	return ansi.Truncate(m.findPrompt()+text, room, "…")
+	return cutCells(m.findPrompt()+text, room, "…")
 }
 
 // finding reports whether what the header shows is what the list is found by.

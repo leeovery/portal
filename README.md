@@ -37,7 +37,7 @@ Portal folds that into two shell functions and a picker:
 - **A keyboard-driven picker.** It paints its own canvas, with a `?` keymap on every page. Six themes ship, matched to your terminal's background unless you pin one; drop-in `.theme` files restyle every screen, and `NO_COLOR` is honoured.
 - **What each session is doing.** The list says which agents are asking, finished, working or idle, and for how long, the ones waiting on you first, and follows them while it is open.
 - **Groups.** One key orders the list by state, by group or by most recent. Link a folder to a group, and every project under it is in that group, a worktree's sessions with its repository's.
-- **Scrollback preview.** `Space` peeks at any session's screen and scrollback, kept live while it's open, without attaching.
+- **Scrollback preview.** `Space` opens any session's screen and scrollback beside the list, kept live while it's open, without attaching.
 - **Multi-window open.** `x work api db`, or sessions marked with `m` in the picker, open each in its own terminal window, so a post-reboot window layout is back in one command. Ghostty works out of the box; other terminals through a `terminals.json` recipe.
 - **One terminal at a time.** Opening a session takes it from any other terminal showing it, so it is drawn for yours from the first frame.
 
@@ -51,7 +51,7 @@ The full tour: grouping, finding a session, scrollback preview, projects. Stills
 
 |  |  |
 |:---:|:---:|
-| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="Scrollback preview" width="430"></a><br>**Peek-mode scrollback preview** |
+| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="Scrollback preview" width="430"></a><br>**Scrollback preview, beside the list** |
 | <a href="docs/how-it-works.md#bootstrap-and-restoration"><img src="art/loading.webp" alt="Honest loading screen" width="430"></a><br>**Concurrent cold-boot loading** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Per-page `?` keymap** |
 | <a href="docs/picker.md#projects"><img src="art/projects.webp" alt="Projects page" width="430"></a><br>**Projects** | <a href="docs/picker.md#projects"><img src="art/edit-project.webp" alt="Edit project modal" width="430"></a><br>**Edit project: name, aliases** |
 | <a href="docs/picker.md#finding-a-session"><img src="art/filtering.webp" alt="Finding a session" width="430"></a><br>**Find as you type** | <a href="docs/picker.md#killing-a-session"><img src="art/kill-confirm.webp" alt="Kill confirmation modal" width="430"></a><br>**Destructive confirm** |

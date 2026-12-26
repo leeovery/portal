@@ -25,6 +25,10 @@ const (
 	takenBy    = "Taken by "
 )
 
+// takenDeaf is how long the taken screen takes no key for as it opens, counted
+// from before it is drawn.
+const takenDeaf = 300 * time.Millisecond
+
 // The environments a take reads where the session went from: over SSH, and
 // in Ghostty on this Mac, an SSH_CONNECTION the developer's own shell may
 // export blanked.
@@ -69,7 +73,8 @@ func (w *portalWorld) awaitReportedSize(t *testing.T, session, want string) {
 }
 
 // awaitTaken waits for p's terminal to show, after mark, the screen saying
-// another terminal took session, and where it went when by is not empty.
+// another terminal took session, and where it went when by is not empty, and for
+// it to have begun taking keys.
 func (p *portalTerm) awaitTaken(t *testing.T, mark int, session, by string) {
 	t.Helper()
 	p.awaitAfter(t, mark, takenTitle)
@@ -77,6 +82,7 @@ func (p *portalTerm) awaitTaken(t *testing.T, mark int, session, by string) {
 	if by != "" {
 		p.awaitAfter(t, mark, takenBy+by+".")
 	}
+	time.Sleep(takenDeaf)
 }
 
 // endingRunner is a listed runner whose session ends as a take asks for it.
@@ -125,7 +131,7 @@ func TestPortalOpenTakesTheSessionAgainstZmx(t *testing.T) {
 
 		mark = first.mark()
 		first.typeIn(t, " ")
-		first.awaitAfter(t, mark, "◉ preview")
+		first.awaitAfter(t, mark, "─ preview ")
 		if err := pty.Setsize(second.tty, &pty.Winsize{Rows: 25, Cols: 90}); err != nil {
 			t.Fatalf("resize the second terminal: %v", err)
 		}

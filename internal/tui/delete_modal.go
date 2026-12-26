@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -28,7 +27,7 @@ func deleteModalSpec(name, path string, th theme.Theme, colourless bool) destruc
 }
 
 func deleteModalPathRow(path string, th theme.Theme, colourless bool) string {
-	visible := ansi.Truncate(path, destructiveBodyWidth, "…")
+	visible := cutCells(path, destructiveBodyWidth, "…")
 	return headerStyle(th.TextMuted, th, colourless).Render(visible)
 }
 

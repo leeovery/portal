@@ -142,15 +142,14 @@ func TestMultiSelectPreviewRoundTripKeepsSelection(t *testing.T) {
 		{Name: "bravo"},
 		{Name: "charlie"},
 	}
-	lister := &stepListerStub{steps: [][]Session{sessions}}
-	m := modelWithSeamsAndLister(t, sessions, historyFor(t, "hi", sessions), lister)
+	m := modelWithSeams(t, sessions, historyFor(t, "hi", sessions))
 
 	m = markTwoFlatSessions(t, m, 0, 2)
 
-	got := pressSpaceThenEscWithRefresh(t, m)
+	got, _ := pressKeys(openPreviewOn(t, m), tea.KeyPressMsg{Code: tea.KeyEscape})
 
-	if got.activePage != PageSessions {
-		t.Errorf("preview round-trip must return to the Sessions page; active page = %d", got.activePage)
+	if previewing(got) {
+		t.Error("Esc must close the preview")
 	}
 	if !got.MultiSelectActive() {
 		t.Errorf("preview round-trip must return in multi-select mode")
@@ -177,18 +176,17 @@ func TestMultiSelectPrunesExternallyKilledSession(t *testing.T) {
 		{Name: "bravo"},
 		{Name: "charlie"},
 	}
-	lister := &stepListerStub{steps: [][]Session{postKill}}
-	m := modelWithSeamsAndLister(t, first, historyFor(t, "hi", first), lister)
+	m := modelWithSeams(t, first, historyFor(t, "hi", first))
 
 	m = markTwoFlatSessions(t, m, 0, 2)
 	if !m.IsSessionSelected("alpha") || !m.IsSessionSelected("charlie") {
 		t.Fatalf("precondition: expected alpha and charlie marked")
 	}
 
-	got := pressSpaceThenEscWithRefresh(t, m)
+	got := deliver(t, m, SessionsMsg{Sessions: postKill})
 
 	if !got.MultiSelectActive() {
-		t.Errorf("the round-trip refresh must stay in multi-select mode")
+		t.Errorf("the refresh must stay in multi-select mode")
 	}
 	if got.IsSessionSelected("alpha") {
 		t.Errorf("the externally-killed alpha must be pruned from the selection")

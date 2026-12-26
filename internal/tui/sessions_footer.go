@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -11,8 +12,8 @@ import (
 // The keys the sessions page's footer names, most wanted first, since they go
 // from the right where they don't fit. Each is worded by the page's keymap.
 var (
-	footerKeys        = []string{"⏎", "␣", "s", groupsKey, "n", "z", "/", "m"}
-	groupedFooterKeys = []string{"⏎", "␣", "s", "→", groupsKey, "h", "e", "n", "/"}
+	footerKeys        = []string{"⏎", previewKeyGlyph, "s", groupsKey, "n", "z", "/", "m"}
+	groupedFooterKeys = []string{"⏎", previewKeyGlyph, "s", "→", groupsKey, "h", "e", "n", "/"}
 	emptyListKeys     = []string{"n", "t", "q"}
 )
 
@@ -22,12 +23,26 @@ var (
 	noMatchKeys     = []keymapEntry{{Key: "esc", Action: "clear"}}
 	findingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "clear"}}
 	pickFindingKeys = []keymapEntry{{Key: "⏎", Action: "browse"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "clear"}}
-	pickingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "m", Action: "pick"}, {Key: "␣", Action: "preview"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "cancel"}}
+	pickingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "m", Action: "pick"}, {Key: previewKeyGlyph, Action: "preview"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "cancel"}}
 )
 
-// footerEntries are the keys the footer names now. The box owns the keyboard
-// while it is open, so it comes before a pick under way.
+// footerEntries are the keys the footer names now.
 func (m Model) footerEntries() []keymapEntry {
+	entries := m.keysForNow()
+	if m.previewForm() != previewBeside {
+		return entries
+	}
+	entries = slices.Clone(entries)
+	for i := range entries {
+		if entries[i].Key == previewKeyGlyph {
+			entries[i].Action = "close preview"
+		}
+	}
+	return entries
+}
+
+// The box owns the keyboard while it is open, so it comes before a pick under way.
+func (m Model) keysForNow() []keymapEntry {
 	switch {
 	case m.sessionListNoMatches():
 		return noMatchKeys

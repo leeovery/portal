@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,4 +42,29 @@ func isAnsiWrapCall(call *ast.CallExpr) bool {
 	}
 	pkg, ok := sel.X.(*ast.Ident)
 	return ok && pkg.Name == "ansi"
+}
+
+// ansi's own cuts miscount a keycap, so none is made past cutCells.
+func TestCutsThroughOneImplementation(t *testing.T) {
+	banned := []string{"Truncate", "TruncateWc", "TruncateLeft", "TruncateLeftWc", "Cut", "CutWc", "Hardwrap", "HardwrapWc"}
+	calls := 0
+	for _, source := range sourceguardtest.ParsePackageSources(t, ".", false) {
+		ast.Inspect(source.File, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if pkg, ok := sel.X.(*ast.Ident); !ok || pkg.Name != "ansi" {
+				return true
+			}
+			calls++
+			if slices.Contains(banned, sel.Sel.Name) {
+				t.Errorf("%s:%d uses ansi.%s; cut through cutCells or dropCells, in text_cut.go", filepath.Base(source.Path), source.Position(sel.Pos()).Line, sel.Sel.Name)
+			}
+			return true
+		})
+	}
+	if calls == 0 {
+		t.Fatal("found no use of ansi in the package")
+	}
 }

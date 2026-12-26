@@ -61,9 +61,9 @@ func (m Model) shownInHeader(room int) string {
 	case m.sessionList.SettingFilter():
 		return m.findBox(room)
 	case m.burstPending && m.burstTotal > 0:
-		return ansi.Truncate(accent.Render(fmt.Sprintf(" Opening %d of %d…", m.burstDone, m.burstTotal)), room, "…")
+		return cutCells(accent.Render(fmt.Sprintf(" Opening %d of %d…", m.burstDone, m.burstTotal)), room, "…")
 	case m.multiSelectMode:
-		return ansi.Truncate(accent.Render(fmt.Sprintf(" %d selected", len(m.selectedSessions))), room, "…")
+		return cutCells(accent.Render(fmt.Sprintf(" %d selected", len(m.selectedSessions))), room, "…")
 	case m.finding():
 		return m.foundText(room)
 	}
@@ -84,7 +84,7 @@ func (m Model) ordersInHeader(room int) string {
 	if lipgloss.Width(all.String()) <= room {
 		return all.String()
 	}
-	return ansi.Truncate(inUse.String(), room, "")
+	return cutCells(inUse.String(), room, "")
 }
 
 // Without colour the order in use is told by its brackets, in the cells the

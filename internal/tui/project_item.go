@@ -7,7 +7,6 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -83,7 +82,7 @@ func (d ProjectDelegate) renderRowLine(m list.Model, selected bool, textStyle li
 	}
 
 	textWidth := max(total-leftBarColumnWidth, 1)
-	visible := ansi.Truncate(text, textWidth, "…")
+	visible := cutCells(text, textWidth, "…")
 	body := textStyle.Render(visible)
 	pad := bg.Render(padTo("", textWidth-lipgloss.Width(visible)))
 
@@ -91,7 +90,7 @@ func (d ProjectDelegate) renderRowLine(m list.Model, selected bool, textStyle li
 
 	// At pathological narrow widths the bar column plus the 1-cell floored
 	// text can exceed total; a no-op on the happy path.
-	return ansi.Truncate(line, total, "…")
+	return cutCells(line, total, "…")
 }
 
 func ProjectsToListItems(projects []project.Project) []list.Item {

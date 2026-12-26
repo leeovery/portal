@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -27,7 +28,7 @@ func TestAKeyMeantForWhatWasThereDoesNothing(t *testing.T) {
 			p.sessionSnoozer, p.sessionKiller, p.sessionLabeller = snoozer, &killerStub{}, &recordingLabeller{}
 			p.history, p.projectEditor, p.aliasEditor = newPreviewHistory(keymapParityHistory{}), stubProjectEditor{}, stubAliasEditor{}
 			did := func() bool {
-				return p.Selected() != "" || p.modal != modalNone || p.activePage != PageSessions ||
+				return p.Selected() != "" || p.modal != modalNone || previewing(p.Model) ||
 					len(snoozer.asked) != 0 || len(p.selectedSessions) != 0 || p.flashText != ""
 			}
 
@@ -178,8 +179,6 @@ func TestTheHighlightMovedBehindAPrompt(t *testing.T) {
 	}{
 		"help, its session gone":             {press('?'), keyEsc, without(sessions, "s01"), ""},
 		"help, its session where it was":     {press('?'), keyEsc, without(sessions, "s00"), "s01"},
-		"the preview, its session gone":      {keySpace, previewDismissedMsg{}, without(sessions, "s01"), ""},
-		"the preview, its session still":     {keySpace, previewDismissedMsg{}, without(sessions, "s00"), "s01"},
 		"the theme panel, its session gone":  {press('t'), keyEsc, without(sessions, "s01"), ""},
 		"the theme panel, its session still": {press('t'), keyEsc, without(sessions, "s00"), "s01"},
 	} {
@@ -385,8 +384,8 @@ func TestAStopToldOfElsewhereIsAChange(t *testing.T) {
 	row := p.firstListRow() + screenRow(t, p.Model, "mast")
 
 	stop.Untold = false
-	opened := []Session{doing("ledger", agents.Shell, 0), rows[1], rows[2]}
-	p.Model = asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: opened, Stop: stop})))
+	since := []Session{doing("ledger", agents.Shell, 0), rows[1], rows[2]}
+	p.Model = asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: since, Stop: stop})))
 	if m, _ := pressKeys(p.Model, keyDown); selectedSessionName(t, m) != "mast" {
 		t.Errorf("the arrow went to %s, want mast, which was below as it was pressed", selectedSessionName(t, m))
 	}
@@ -395,32 +394,54 @@ func TestAStopToldOfElsewhereIsAChange(t *testing.T) {
 	if cmd == nil {
 		t.Fatalf("the tap on mast's row did nothing, the picker's pick %q", m.Selected())
 	}
-	if msg, ok := cmd().(broughtBackMsg); !ok || msg.name != "mast" {
+	if msg, ok := opened(cmd).(broughtBackMsg); !ok || msg.name != "mast" {
 		t.Errorf("the tap brought back %+v, want mast, drawn there as the finger came down", msg)
 	}
 }
 
-// The band that tells of the stop stands under the preview too, so opening that
-// moves no row, and a tap goes on meaning the line drawn there a moment ago.
+// The band that tells of the stop stands over the list beside the preview, and under
+// one over the whole screen, so opening that and closing it moves no row: a tap means
+// the line drawn there, and the box is as tall as the list.
 func TestATapAfterThePreviewUnderTheStopsBand(t *testing.T) {
 	sessions := append(workingSessions(5), ran("zed", agents.Idle, time.Hour))
-	stop := restartedAt(testNow.Add(-time.Hour))
-	p := watchedList(t, sessions...)
-	p.history = newPreviewHistory(keymapParityHistory{})
-	p.Model = stood(asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: sessions, Stop: stop}))))
-	if bandText(p.Model) == "" {
-		t.Fatal("no band stands, want the stop's")
+	for form, width := range map[previewForm]int{previewBeside: 120, previewWhole: 73} {
+		t.Run(fmt.Sprintf("at %d cells", width), func(t *testing.T) {
+			p := watchedList(t, sessions...)
+			p.history = newPreviewHistory(keymapParityHistory{})
+			p.Model = resizedTo(t, p.Model, width, 36)
+			p.Model = stood(asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: sessions, Stop: restartedAt(testNow.Add(-time.Hour))}))))
+			if bandText(p.Model) == "" {
+				t.Fatal("no band stands, want the stop's")
+			}
+			row := screenRowOf(t, p.Model, "s02")
+			opened, _ := pressKeys(p.Model, keySpace)
+			if opened.previewForm() != form || len(screen(opened)) != 36 {
+				t.Fatalf("setup: the preview is in form %d, the screen %d rows", opened.previewForm(), len(screen(opened)))
+			}
+			if form == previewBeside {
+				if m, _ := tapAt(t, opened, row); m.Selected() != "s02" {
+					t.Errorf("beside the preview a tap on s02 opened %q", m.Selected())
+				}
+			}
+			shut, _ := pressKeys(opened, keySpace)
+			if now := screenRowOf(t, shut, "s02"); now != row {
+				t.Errorf("s02 is drawn on row %d, want %d still", now, row)
+			}
+			if m, _ := tapAt(t, shut, row); m.Selected() != "s02" {
+				t.Errorf("the tap opened %q, want s02, drawn there", m.Selected())
+			}
+		})
 	}
-	p.moveSessionCursor("s00")
-	row := p.firstListRow() + screenRow(t, p.Model, "s02")
-	p.Model = asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: at(sessions, "s04", agents.Working, 150*time.Second), Stop: stop})))
-	m, _ := pressKeys(p.Model, keySpace)
-	if m.activePage != pagePreview {
-		t.Fatal("setup: space opened no preview")
-	}
-	m = asModel(t, dropCmd(m.Update(previewDismissedMsg{})))
-	if m, _ = tapAt(t, m, row); m.Selected() != "s02" {
-		t.Errorf("the tap opened %q, want s02, drawn there as the finger came down", m.Selected())
+}
+
+// An arrow with no match to go to means nothing on the list before the screen
+// changed size and nothing on this one, so it rests no key.
+func TestAnArrowOverNoMatchesRestsNothing(t *testing.T) {
+	p := watchedList(t, workingSessions(5)...)
+	p.Model, _ = pressKeys(p.Model, keySlash, press('q'))
+	p.Model = resizedTo(t, p.Model, 90, 30)
+	if m, _ := pressKeys(p.Model, keyDown, keyEsc, keyEnter); m.Selected() != "s00" {
+		t.Errorf("Enter opened %q, want s00, which the filter began on", m.Selected())
 	}
 }
 
@@ -699,7 +720,6 @@ func TestTheListLastSeenBehindACover(t *testing.T) {
 	sessions := workingSessions(4)
 	between := append(slices.Clone(sessions), doing("new", agents.Working, 150*time.Second))
 	for name, tt := range map[string]struct{ open, shut tea.Msg }{
-		"the preview":     {keySpace, previewDismissedMsg{}},
 		"help":            {press('?'), keyEsc},
 		"the theme panel": {press('t'), keyEsc},
 	} {
@@ -753,7 +773,7 @@ func TestATapAfterTheUserScrolled(t *testing.T) {
 	}
 	for _, y := range []int{3, 6} {
 		row := m.firstListRow() + y
-		want := m.look().on(row)
+		want := m.look().on(pointerX, row).id
 		if opened, _ := tapAt(t, m, row); want.kind != lineSession || opened.Selected() != want.key {
 			t.Errorf("a tap on %q opened %q", want.key, opened.Selected())
 		}
@@ -1025,13 +1045,15 @@ func TestASessionThatWentBehindWhatThePickerOpenedOn(t *testing.T) {
 		before, close []tea.Msg
 		// opens is whether tt.close would leave for the session, were it still there.
 		opens bool
+		// wait is how long the prompt takes no key for, having come up by itself.
+		wait time.Duration
 	}{
-		"the kill key's prompt":   {func(m *Model) { m.killAsk = "s02" }, nil, []tea.Msg{press('d')}, false},
-		"the snooze key's prompt": {func(m *Model) { m.snoozeAsk = "s02" }, nil, []tea.Msg{press('y')}, false},
-		"the taken screen":        {func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, nil, []tea.Msg{keyEnter}, true},
-		"the taken screen, esc":   {func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, nil, []tea.Msg{keyEsc}, false},
+		"the kill key's prompt":   {func(m *Model) { m.killAsk = "s02" }, nil, []tea.Msg{press('d')}, false, 0},
+		"the snooze key's prompt": {func(m *Model) { m.snoozeAsk = "s02" }, nil, []tea.Msg{press('y')}, false, 0},
+		"the taken screen":        {func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, nil, []tea.Msg{keyEnter}, true, 0},
+		"the taken screen, esc":   {func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, nil, []tea.Msg{keyEsc}, false, 0},
 		"the watch over the taken screen": {
-			func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, []tea.Msg{keySpace}, []tea.Msg{keyEnter}, true,
+			func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, []tea.Msg{keySpace}, []tea.Msg{keyEnter}, true, moveSettle,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1050,7 +1072,9 @@ func TestASessionThatWentBehindWhatThePickerOpenedOn(t *testing.T) {
 				return m
 			}
 			covered := send(p.Model, tt.before)
-			gone := send(listed(t, covered, left), tt.close)
+			gone := listed(t, covered, left)
+			*p.now = p.now.Add(tt.wait)
+			gone = send(gone, tt.close)
 			if gone.modal != modalNone || gone.activePage != PageSessions {
 				t.Fatalf("setup: modal %v is still up", gone.modal)
 			}
@@ -1186,9 +1210,8 @@ func TestEnterOpensWhatThePreviewWasSteppedTo(t *testing.T) {
 	p := watchedList(t, workingSessions(4)...)
 	p.history = newPreviewHistory(keymapParityHistory{})
 	p.moveSessionCursor("s01")
-	p.Model, _ = pressKeys(p.Model, keySpace)
-	p.Model = pressPreviewStep(t, p.Model, tea.KeyDown)
-	p.Model = asModel(t, dropCmd(p.Update(previewDismissedMsg{})))
+	p.Model = stood(resizedTo(t, p.Model, 73, 36))
+	p.Model, _ = pressKeys(p.Model, keySpace, keyDown, keySpace)
 	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "s02" {
 		t.Errorf("Enter opened %q, want s02, which the preview was stepped to", m.Selected())
 	}

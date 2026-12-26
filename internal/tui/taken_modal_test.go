@@ -65,7 +65,7 @@ func takenPicker(t *testing.T, taken Taken, sessions []Session) Model {
 func takenModel(t *testing.T, taken Taken, sessions []Session) Model {
 	t.Helper()
 	m := deliver(t, takenPicker(t, taken, sessions), SessionsMsg{Sessions: sessions})
-	return deliver(t, m, ProjectsLoadedMsg{})
+	return stood(deliver(t, m, ProjectsLoadedMsg{}))
 }
 
 var takenOverSSHAsk = Taken{Session: "bravo-d4e5f6", By: "SSH from 192.168.1.20"}
@@ -217,8 +217,8 @@ func TestTaken_Watch(t *testing.T) {
 		t.Helper()
 		m := takenModel(t, takenOverSSHAsk, takenSessions)
 		m, read := pressKeys(m, keySpaceMsg())
-		if m.activePage != pagePreview || m.modal != modalNone || m.preview.session != "bravo-d4e5f6" {
-			t.Fatalf("page %v, modal %v, previewing %q; want the taken session's preview", m.activePage, m.modal, m.preview.session)
+		if !previewing(m) || m.modal != modalNone || m.preview.session != "bravo-d4e5f6" {
+			t.Fatalf("modal %v, previewing %q; want the taken session's preview", m.modal, m.preview.session)
 		}
 		return landRead(t, m, read)
 	}
@@ -226,7 +226,7 @@ func TestTaken_Watch(t *testing.T) {
 	t.Run("Space shows the session read-only, as the preview does", func(t *testing.T) {
 		m := watching(t)
 
-		if body := lastBodyRow(m.preview); body != "the session's screen" {
+		if body := lastBodyRow(m); body != "the session's screen" {
 			t.Errorf("body = %q, want the session's history", body)
 		}
 		if m.Selected() != "" {
@@ -235,10 +235,10 @@ func TestTaken_Watch(t *testing.T) {
 	})
 
 	t.Run("Esc from the watch goes back to the modal, the cursor on the session's row", func(t *testing.T) {
-		m := dismissPreview(t, watching(t))
+		m, _ := pressKeys(watching(t), keyEsc)
 
-		if m.activePage != PageSessions || m.modal != modalTaken || m.takenSession.Name != "bravo-d4e5f6" || m.takenBy != takenOverSSHAsk.By {
-			t.Fatalf("page %v, modal %v on %q by %q; want the taken modal again", m.activePage, m.modal, m.takenSession.Name, m.takenBy)
+		if m.modal != modalTaken || m.takenSession.Name != "bravo-d4e5f6" || m.takenBy != takenOverSSHAsk.By {
+			t.Fatalf("modal %v on %q by %q; want the taken modal again", m.modal, m.takenSession.Name, m.takenBy)
 		}
 		if got := selectedSessionName(t, m); got != "bravo-d4e5f6" {
 			t.Errorf("cursor on %q, want the taken session's row", got)
@@ -251,13 +251,12 @@ func TestTaken_Watch(t *testing.T) {
 	})
 
 	t.Run("Esc from a watch stepped to another session goes back to the modal on the taken one", func(t *testing.T) {
-		m, read := pressStep(t, watching(t))
-		m = landRead(t, m, read)
+		m := stepPreview(t, watching(t), tea.KeyPressMsg{Code: tea.KeyDown})
 		if m.preview.session == "bravo-d4e5f6" {
 			t.Fatalf("stepped to %q, want another session", m.preview.session)
 		}
 
-		m = dismissPreview(t, m)
+		m, _ = pressKeys(m, keyEsc)
 
 		if m.modal != modalTaken || selectedSessionName(t, m) != "bravo-d4e5f6" {
 			t.Errorf("modal %v, cursor on %q; want the taken modal on the taken session", m.modal, selectedSessionName(t, m))
@@ -265,8 +264,7 @@ func TestTaken_Watch(t *testing.T) {
 	})
 
 	t.Run("Enter from the watch takes the session back, done with the modal", func(t *testing.T) {
-		m, open := pressKeys(watching(t), tea.KeyPressMsg{Code: tea.KeyEnter})
-		m, cmd := land(t, m, open)
+		m, cmd := pressKeys(watching(t), tea.KeyPressMsg{Code: tea.KeyEnter})
 
 		if m.Selected() != "bravo-d4e5f6" || !quits(cmd) || m.watchingTaken || m.takenSession.Name != "" {
 			t.Errorf("selected %q, quits %v, watching %v, taken %q; want the session picked and the modal done", m.Selected(), quits(cmd), m.watchingTaken, m.takenSession.Name)
@@ -277,7 +275,7 @@ func TestTaken_Watch(t *testing.T) {
 		m, _ := pressKeys(takenModel(t, takenOverSSHAsk, takenSessions), tea.KeyPressMsg{Code: tea.KeyEscape})
 		m = openPreviewOn(t, m)
 
-		if m = dismissPreview(t, m); m.modal != modalNone {
+		if m, _ = pressKeys(m, keyEsc); m.modal != modalNone {
 			t.Errorf("modal = %v, want the plain picker", m.modal)
 		}
 	})
@@ -345,7 +343,7 @@ func watchedTakenModel(t *testing.T, taken Taken, lister *rowActionLister, reade
 	})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = deliver(t, updated.(Model), SessionsMsg{Sessions: lister.sessions})
-	return deliver(t, m, ProjectsLoadedMsg{})
+	return stood(deliver(t, m, ProjectsLoadedMsg{}))
 }
 
 // recheckTaken delivers the watch's tick and lands the read it starts,

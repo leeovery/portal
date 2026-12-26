@@ -27,8 +27,8 @@ const (
 	edgeCells = 1
 )
 
-// The least widths of the terminal at which a row says where its session lives,
-// and gives its state a word.
+// The least widths of the list, its margins among them, at which a row says where
+// its session lives, and gives its state a word.
 const (
 	placeWidth = 56
 	wordWidth  = 100
@@ -47,9 +47,6 @@ type sessionRows struct {
 	theme theme.Theme
 	// colourless is the NO_COLOR carve-out: bold and glyphs alone tell anything.
 	colourless bool
-	// terminal is the terminal's width, which decides what a row has room to
-	// say.
-	terminal int
 	// now is when ages are told as of.
 	now time.Time
 	// picked are the sessions marked to open together, and gone those a
@@ -145,7 +142,7 @@ func (r *rowCells) to(column int) {
 // putWithin draws text, cut to end before column.
 func (r *rowCells) putWithin(column int, i ink, text string) {
 	if room := column - r.at; room > 0 {
-		r.put(i, ansi.Truncate(text, room, "…"))
+		r.put(i, cutCells(text, room, "…"))
 	}
 }
 
@@ -177,7 +174,7 @@ func (r *rowCells) end(parts ...inkedText) {
 
 func (r *rowCells) String() string {
 	r.to(r.width)
-	return ansi.Truncate(r.cells.String(), r.width, "")
+	return cutCells(r.cells.String(), r.width, "")
 }
 
 // ageCells is the room every row keeps for its age, so a short one and a long
@@ -272,14 +269,15 @@ const wasCells = len("was finished")
 // before end.
 func (r *rowCells) columnsFor(look rowLook, end int) rowColumns {
 	at := rowColumns{nameEnd: end, end: end}
+	across := r.width + 2*Hinset
 	placed := nameColumn + max(leastNameCells, r.width*38/100)
 	switch beside := end - wasCells; {
-	case look.word.text != "" && r.terminal >= wordWidth:
+	case look.word.text != "" && across >= wordWidth:
 		at.word = r.width * 72 / 100
 		at.place, at.placeEnd = placed, at.word-cellGap
 	case look.saysWord && beside-cellGap-nameColumn >= leastCutName:
 		at.word = min(placed, beside)
-	case r.terminal >= placeWidth:
+	case across >= placeWidth:
 		at.place, at.placeEnd = placed, end
 	}
 	for _, next := range []int{at.word, at.place} {

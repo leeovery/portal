@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   by state  by group  most recent                                   16 running · 24 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+  ▌ ▾ harbour         ? 1  ✓ 1  … 2  · 1  z 9  ╭─ preview ───────────────────────────────────────────────╮
+    ? duplicate invoices                   4m  │ (no session here)                                       │
+    ✓ move secrets out of the cluster     22m  │                                                         │
+    … worker shutdown breaks jobs          3m  │                                                         │
+    … sign-in redirects twice             11m  │                                                         │
+    · upgrade the engine                   2h  │                                                         │
+    z 9 asleep                              ▸  │                                                         │
+                                               │                                                         │
+    ▾ orchard                   ? 1  ✓ 2  z 4  │                                                         │
+    ? checkout on small screens            1h  │                                                         │
+    ✓ compare the two models               2h  │                                                         │
+    ✓ why messages arrive twice            3h  │                                                         │
+    z 4 asleep                              ▸  │                                                         │
+                                               │                                                         │
+    ▾ personal        ? 1  ✓ 1  … 2  · 2  z 9  │                                                         │
+    ? new look for settings               12m  │                                                         │
+    ✓ cut the start-up time               35m  │                                                         │
+    … shape the importer                   1m  │                                                         │
+    … tidy the shell setup                26m  │                                                         │
+    · pick the icons                       4h  │                                                         │
+    · reading list                         6h  │                                                         │
+    z 9 asleep                              ▸  │                                                         │
+                                               │                                                         │
+    ▾ no group                            $ 1  │                                                         │
+    $ dev server                           2m  │                                                         │
+                                               │                                                         │
+    1 group hidden: lumen   g groups           │                                                         │
+                                               │                                                         │
+                                               │                                                         │
+                                               │                                                         │
+                                               │                                                         │
+                                               │                                                         │
+                                               │                                                         │
+                                               │                                                         │
+                                               │                                                         │
+                                               │                                                         │
+                                               ╰─────────────────────────────────────────────────────────╯
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ close preview   s order   → fold   g show hidden   h hide   e edit project   n new     ? help

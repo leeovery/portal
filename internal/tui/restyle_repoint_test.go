@@ -186,15 +186,11 @@ func TestRestylePath_RepointsPreviewChrome(t *testing.T) {
 	before, after := probeThemeBefore(t), probeThemeAfter(t)
 	m := newRestyleProbeModel(t, before)
 
-	pv := newPreviewModelForHelpers(t, "alpha")
-	pv.th = before
-	m.preview = pv
-
+	m.preview.open(true)
 	restyleTo(&m, after)
 
-	assertRepointed(t, "previewModel chrome (accent.mode marker)",
-		chromeLineForTest(m.preview),
-		tokenFgSeq(t, after.AccentMode), tokenFgSeq(t, before.AccentMode))
+	assertRepointed(t, "the preview's border", m.previewBox(40, 10)[1],
+		tokenFgSeq(t, after.Border), tokenFgSeq(t, before.Border))
 }
 
 // Enough rows to paginate at the probe height: without the dot row on the

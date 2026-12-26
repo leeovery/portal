@@ -389,21 +389,22 @@ func mustEntryModel(t *testing.T, contentW, contentH int) Model {
 }
 
 func TestPanelEntry_SilentOnPreviewAndLoading(t *testing.T) {
-	t.Run("preview", func(t *testing.T) {
+	t.Run("a preview over the whole screen", func(t *testing.T) {
 		m, rec := newUnblockedEntryModel(t, PageSessions)
 		m = pressPanelKey(t, m, tea.KeyPressMsg{Code: tea.KeySpace})
-		if m.activePage != pagePreview {
-			t.Fatalf("fixture: Space landed page %d, want the preview page", m.activePage)
+		m = asModel(t, dropCmd(m.Update(tea.WindowSizeMsg{Width: besideWidth - 1, Height: 40})))
+		if m.previewForm() != previewWhole {
+			t.Fatalf("fixture: the preview is in form %d, want it over the whole screen", m.previewForm())
 		}
 
 		m, cmd := pressThemeKeyCmd(t, m)
 
-		requireSilentRefusal(t, m, rec, "the preview page")
+		requireSilentRefusal(t, m, rec, "the preview")
 		if cmd != nil {
-			t.Error("t on the preview page returned a command; it is not bound there at all")
+			t.Error("t on the preview returned a command; it is not bound there at all")
 		}
-		if m.activePage != pagePreview {
-			t.Errorf("t moved the preview page to %d", m.activePage)
+		if m.previewForm() != previewWhole {
+			t.Error("t closed the preview")
 		}
 	})
 

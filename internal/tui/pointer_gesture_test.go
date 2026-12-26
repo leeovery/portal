@@ -67,7 +67,7 @@ func gesturePreviewModel(t *testing.T) (Model, *wheelClock) {
 	m := modelWithSeams(t, sessions, historyFor(t, strings.Join(lines, "\n"), sessions))
 	clock := stageWheelClock(&m)
 	m = openPreviewOn(t, m)
-	if m.activePage != pagePreview {
+	if !previewing(m) {
 		t.Fatal("fixture: Space did not open the preview")
 	}
 	return m, clock
@@ -78,14 +78,14 @@ func gesturePreviewModel(t *testing.T) (Model, *wheelClock) {
 func scrolledThenClosed(t *testing.T, key tea.KeyPressMsg) (Model, *wheelClock) {
 	t.Helper()
 	m, clock := gesturePreviewModel(t)
-	before := m.preview.viewport.YOffset()
+	before := previewTop(m)
 	m = swipe(t, m, clock, 5)
-	if m.preview.viewport.YOffset() >= before {
+	if previewTop(m) >= before {
 		t.Fatal("fixture: the swipe did not scroll the preview")
 	}
 	m = applyKey(t, m, key)
-	if m.activePage != PageSessions {
-		t.Fatalf("fixture: the close key left page %v, want the sessions list", m.activePage)
+	if previewing(m) {
+		t.Fatal("fixture: the close key left the preview open")
 	}
 	requireSessionIndex(t, m, 0, "fixture: after the close")
 	return m, clock
@@ -150,9 +150,9 @@ func TestWheelMomentumAfterThePreviewOpensNeverScrollsIt(t *testing.T) {
 	requireSessionIndex(t, m, 1, "fixture: the swipe on the list")
 
 	m = openPreviewOn(t, m)
-	before := m.preview.viewport.YOffset()
+	before := previewTop(m)
 	m = swipe(t, m, clock, 10)
-	if got := m.preview.viewport.YOffset(); got != before {
+	if got := previewTop(m); got != before {
 		t.Fatalf("momentum from the list scrolled the preview from %d to %d", before, got)
 	}
 }
@@ -258,7 +258,7 @@ func TestWheelMomentumAfterThePanelOpensNeverMovesItsCursor(t *testing.T) {
 
 func requirePreviewOffset(t *testing.T, m Model, want int, why string) {
 	t.Helper()
-	if got := m.preview.viewport.YOffset(); got != want {
+	if got := previewTop(m); got != want {
 		t.Fatalf("%s: the preview is at offset %d, want %d", why, got, want)
 	}
 }
@@ -267,11 +267,11 @@ func TestWheelMomentumNeverReachesAnotherSessionsPreview(t *testing.T) {
 	t.Run("stepped to with Down", func(t *testing.T) {
 		m, clock := gesturePreviewModel(t)
 		m = swipe(t, m, clock, 5)
-		m = pressPreviewStep(t, m, tea.KeyDown)
+		m = stepPreview(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 		if m.preview.session != "bravo" {
 			t.Fatalf("fixture: Down previewed %q, want bravo", m.preview.session)
 		}
-		tail := m.preview.viewport.YOffset()
+		tail := previewTop(m)
 		m = swipe(t, m, clock, 10)
 		requirePreviewOffset(t, m, tail, "momentum from alpha's preview")
 	})
@@ -281,7 +281,7 @@ func TestWheelMomentumNeverReachesAnotherSessionsPreview(t *testing.T) {
 		m = swipe(t, m, clock, 5)
 		m = applyKey(t, m, tea.KeyPressMsg{Code: tea.KeyEscape})
 		m = openPreviewOn(t, m)
-		tail := m.preview.viewport.YOffset()
+		tail := previewTop(m)
 		m = swipe(t, m, clock, 10)
 		requirePreviewOffset(t, m, tail, "momentum from the preview before")
 	})
@@ -305,13 +305,13 @@ func TestWheelGestureBegunOverThePreviewsHelpNeverScrollsThePreview(t *testing.T
 	m, clock := gesturePreviewModel(t)
 	help := tea.KeyPressMsg{Code: '?', Text: "?"}
 	m = applyKey(t, m, help)
-	if !m.preview.helpOpen {
+	if m.modal != modalHelp {
 		t.Fatal("fixture: ? did not open the preview's help")
 	}
-	tail := m.preview.viewport.YOffset()
+	tail := previewTop(m)
 	m = swipe(t, m, clock, 5)
 	m = applyKey(t, m, help)
-	if m.preview.helpOpen {
+	if m.modal != modalNone {
 		t.Fatal("fixture: ? did not close the preview's help")
 	}
 	m = swipe(t, m, clock, 10)

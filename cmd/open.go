@@ -564,9 +564,11 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	prefsStore := loadedPrefs.Store
 	var initialMode prefs.SessionListMode
 	var folds prefs.Folds
+	var previewOpen bool
 	if prefsStore != nil {
 		initialMode, _ = prefsStore.Load()
 		folds, _ = prefsStore.LoadFolds()
+		previewOpen, _ = prefsStore.LoadPreviewOpen()
 	}
 	themeLoader := buildThemeLoader()
 	resolution, themeKeys, err := themeResolution(loadedPrefs.Keys, themeLoader)
@@ -597,6 +599,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		AliasEditor:   aliasStore,
 		Creator:       newIndexingCreator(cmd.Context(), store, b, "tui"),
 		History:       b,
+		PreviewOpen:   previewOpen,
 		DirRunner:     resolver.NewGitRunner(cmd.Context()),
 		InitialMode:   initialMode,
 		Theme:         resolution.Nomination,
@@ -623,6 +626,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	if prefsStore != nil {
 		deps.ModePersister = prefsStore
 		deps.FoldPersister = prefsStore
+		deps.PreviewPersister = prefsStore
 		deps.ThemePersister = newThemePersister(prefsStore)
 	}
 

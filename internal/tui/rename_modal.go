@@ -4,7 +4,6 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -82,7 +81,7 @@ func renameInputView(input textinput.Model, th theme.Theme, colourless bool) str
 // Truncated within the budget left by the prefix so a long name never overflows.
 func renameModalWasRow(oldName string, th theme.Theme, colourless bool) string {
 	nameBudget := max(renameInputInnerWidth-lipgloss.Width(renameWasPrefix), 1)
-	name := ansi.Truncate(oldName, nameBudget, "…")
+	name := cutCells(oldName, nameBudget, "…")
 	return headerStyle(th.TextMuted, th, colourless).Render(renameWasPrefix + name)
 }
 

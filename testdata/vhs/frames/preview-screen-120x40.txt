@@ -1,40 +1,40 @@
 
-  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-  │  ◉ preview tessera-proxy-Vb3kQw                                                                                  │
-  ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-  │  $ kubectl rollout status deploy/tessera-proxy                                                                   │
-  │  deployment "tessera-proxy" successfully rolled out                                                              │
-  │  $ make build                                                                                                    │
-  │  go build -o bin/tessera-proxy ./cmd/tessera-proxy                                                               │
-  │  build complete in 4.2s                                                                                          │
-  │  $ ./bin/tessera-proxy --check                                                                                   │
-  │  config ok · 3 routes · listening on :8080                                                                       │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-  │  ↑↓ session  ⏎ attach  ␣ back                                                                                    │
-  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  P O R T A L ▌   by state  by group  most recent                                                 4 running · 0 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
+    ASKING  1                                  ╭─ preview tessera-proxy-Vb3kQw ─────────────────────── … working 3m ─╮
+    ? orchard-pipeline-code-based         10m  │$ kubectl rollout status deploy/tessera-proxy                        │
+                                               │deployment "tessera-proxy" successfully rolled out                   │
+    FINISHED  1                                │$ make build                                                         │
+    ✓ lumen-sync-engine                    1h  │go build -o bin/tessera-proxy ./cmd/tessera-proxy                    │
+                                               │build complete in 4.2s                                               │
+    WORKING  1                                 │$ ./bin/tessera-proxy --check                                        │
+  ▌ … tessera-proxy-Vb3kQw                 3m  │config ok · 3 routes · listening on :8080                            │
+                                               │                                                                     │
+    IDLE  1                                    │                                                                     │
+    · kiln-relayx-explore                 31m  │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               ╰─────────────────────────────────────────────────────────────────────╯
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ close preview   s order   n new   z snooze   / find   m pick several                               ? help

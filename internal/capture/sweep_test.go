@@ -41,11 +41,13 @@ var sweptFully = map[string]string{
 	"sessions-most-recent":      "the list by most recent",
 	"sessions-few":              "a list that fits",
 	"sessions-search-results":   "a session search",
+	"sessions-no-matches":       "a filter nothing matches, beside the preview",
 	"sessions-finding":          "the list while finding",
 	"sessions-restarted":        "the list after a restart",
 	"sessions-startup-warnings": "a page under the start-up warnings",
 	"projects":                  "the Projects page",
-	"preview-screen":            "the preview",
+	"preview-screen":            "the preview of a short screen",
+	"preview-beside":            "the preview of a full one",
 	"loading-screen":            "the loading page",
 	"theme-panel-adaptive-pair": "the theme panel",
 }
@@ -79,7 +81,7 @@ type swept struct {
 // sweptFresh are the drawings whose list is filtered as they're built, read
 // built at each size as well as resized to it: a filter's matches are laid out
 // on a path a resize doesn't take.
-var sweptFresh = []string{"sessions-filtering", "sessions-finding", "sessions-search-results", "sessions-search-home"}
+var sweptFresh = []string{"sessions-filtering", "sessions-no-matches", "sessions-finding", "sessions-search-results", "sessions-search-home"}
 
 // reading is a draw as the rules read it: how it misfits its terminal, ""
 // where it fits; its rows as plain text; and its cursor's row, as cursorOf
@@ -293,7 +295,7 @@ func selectedRun(row []cell, selection colour) string {
 			continue
 		}
 		if c.glyph != continuation {
-			run.WriteRune(c.glyph)
+			run.WriteString(c.glyph)
 		}
 	}
 	return strings.TrimSpace(run.String())
@@ -302,7 +304,8 @@ func selectedRun(row []cell, selection colour) string {
 // barRun is the row from its selector bar on.
 func barRun(row []cell) string {
 	if _, bar, ok := strings.Cut(grid{row}.text()[0], "▌"); ok {
-		return strings.TrimSpace("▌" + bar)
+		row, _, _ := strings.Cut(bar, "│")
+		return strings.TrimSpace("▌" + row)
 	}
 	return ""
 }
@@ -370,7 +373,7 @@ func TestNoPageDrawsOnItsChromeAtAnySweptHeight(t *testing.T) {
 			return ""
 		}
 		rows, tall := d.at[at].rows, d.tall[at.Width].rows
-		header, foot := tui.Vinset, footGutter(tall)
+		header, foot := headGutter(tall), footGutter(tall)
 		footer, tallFooter := at.Height-1-foot, tallest-1-foot
 		switch {
 		case rows[header] != tall[header]:
@@ -382,10 +385,22 @@ func TestNoPageDrawsOnItsChromeAtAnySweptHeight(t *testing.T) {
 	})
 }
 
+// coversScreen is whether a page is a preview over the whole screen, whose box
+// begins on the terminal's first row and whose keys are on its last.
+func coversScreen(tall []string) bool { return strings.HasPrefix(tall[0], "╭") }
+
+// headGutter is the rows a page keeps clear over its header, by its tall draw.
+func headGutter(tall []string) int {
+	if coversScreen(tall) {
+		return 0
+	}
+	return tui.Vinset
+}
+
 // footGutter is the rows a page keeps clear under its footer, by its tall draw:
 // none on the sessions page, whose keys are on the terminal's last row.
 func footGutter(tall []string) int {
-	if isFooterRule(pageOf(tall[len(tall)-2])) {
+	if coversScreen(tall) || isFooterRule(pageOf(tall[len(tall)-2])) {
 		return 0
 	}
 	return tui.Vinset
@@ -458,7 +473,7 @@ func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, rea
 		first = tui.Vinset + headerRows + bandRows(tall)
 		last = lastSession(tall[:last+1])
 	}
-	if !ok || slices.ContainsFunc(tall[first:tallRule], saysMore) {
+	if !ok || slices.ContainsFunc(tall[first:tallRule], saysMore) || slices.ContainsFunc(tall, saysNoneMatch) {
 		return "", false
 	}
 	band, tallBand := bandRows(rows), bandRows(tall)
@@ -542,6 +557,10 @@ func pageOf(row string) string {
 func isFooterRule(text string) bool {
 	return text != "" && strings.Trim(text, "▔") == ""
 }
+
+// saysNoneMatch reports whether the row is the sign over what says a filter
+// matches nothing, which stands where the list would and is none.
+func saysNoneMatch(row string) bool { return pageOf(row) == "∅" }
 
 // saysMore reports whether the row says there is more of the list than is
 // drawn: a sessions list's count of those below, the dots of any other's pages,

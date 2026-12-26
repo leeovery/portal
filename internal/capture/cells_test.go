@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"image/color"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,13 +18,13 @@ import (
 // cell is a terminal's cell as a frame draws it: its glyph, in the pen it's
 // drawn with.
 type cell struct {
-	glyph rune
+	glyph string
 	pen
 }
 
 // continuation is the glyph of the cell a wide glyph covers after its own, in
-// the wide glyph's pen, as a terminal draws it. No decoded rune is negative.
-const continuation rune = -1
+// the wide glyph's pen, as a terminal draws it. No glyph is empty.
+const continuation = ""
 
 func (c cell) String() string {
 	if c.glyph == continuation {
@@ -41,7 +42,7 @@ func (c cell) String() string {
 	if c.link != "" {
 		link = " linked to " + c.link
 	}
-	return fmt.Sprintf("%q %s on %s%s%s%s", c.glyph, c.fg, c.bg, weight, reversed, link)
+	return fmt.Sprintf("'%s' %s on %s%s%s%s", c.glyph, c.fg, c.bg, weight, reversed, link)
 }
 
 // pen is what a glyph is drawn in: its colours, whether it's bold, whether
@@ -111,7 +112,7 @@ func (g grid) text() []string {
 		var line strings.Builder
 		for _, c := range row {
 			if c.glyph != continuation {
-				line.WriteRune(c.glyph)
+				line.WriteString(c.glyph)
 			}
 		}
 		lines[i] = strings.TrimRight(line.String(), " ")
@@ -127,8 +128,8 @@ func (g grid) text() []string {
 // end in one or not. Anything else, an escape that is neither SGR nor a
 // hyperlink, an SGR attribute but bold or reversed, a colour neither 24-bit nor a palette
 // index, a control character, a glyph neither one cell wide nor two, or one of
-// a cluster of code points, whose width a terminal takes from the cluster
-// rather than from each, is an error, rather than read otherwise than a
+// a cluster of code points but a keycap's, whose width a terminal takes from the
+// cluster rather than from each, is an error, rather than read otherwise than a
 // terminal shows it.
 func parse(frame string) (grid, error) {
 	g := grid{nil}
@@ -145,13 +146,17 @@ func parse(frame string) (grid, error) {
 			err = errors.New("not UTF-8")
 		case r < ' ' || r == '\x7f':
 			err = fmt.Errorf("control character %q", r)
+		case keycap.MatchString(frame[i:]):
+			glyph := keycap.FindString(frame[i:])
+			size = len(glyph)
+			g[len(g)-1] = append(g[len(g)-1], cell{glyph: glyph, pen: p}, cell{glyph: continuation, pen: p})
 		case clusterOfMany(frame[i:]):
 			cluster, _ := ansi.FirstGraphemeCluster(frame[i:], ansi.GraphemeWidth)
 			err = fmt.Errorf("%q is a cluster of %d code points, where a glyph is read as one", cluster, utf8.RuneCountInString(cluster))
 		case ansi.StringWidth(string(r)) == 1:
-			g[len(g)-1] = append(g[len(g)-1], cell{glyph: r, pen: p})
+			g[len(g)-1] = append(g[len(g)-1], cell{glyph: string(r), pen: p})
 		case ansi.StringWidth(string(r)) == 2:
-			g[len(g)-1] = append(g[len(g)-1], cell{glyph: r, pen: p}, cell{glyph: continuation, pen: p})
+			g[len(g)-1] = append(g[len(g)-1], cell{glyph: string(r), pen: p}, cell{glyph: continuation, pen: p})
 		default:
 			err = fmt.Errorf("%q is %d cells wide, where a glyph takes one or two", r, ansi.StringWidth(string(r)))
 		}
@@ -165,6 +170,9 @@ func parse(frame string) (grid, error) {
 	}
 	return g, nil
 }
+
+// keycap is a digit, # or * in its key, two cells wide.
+var keycap = regexp.MustCompile("^[0-9#*]\ufe0f\u20e3")
 
 // clusterOfMany reports whether the grapheme cluster s starts with holds more
 // than one code point.
@@ -348,7 +356,7 @@ func compare(frame, drawn grid, canvas colour) ([]difference, error) {
 // filled is row, with blank, unpainted cells after it to width, which is no
 // less than its own.
 func filled(row []cell, width int) []cell {
-	return slices.Concat(row, slices.Repeat([]cell{{glyph: ' '}}, width-len(row)))
+	return slices.Concat(row, slices.Repeat([]cell{{glyph: " "}}, width-len(row)))
 }
 
 // alike reports whether cells a and b look and act the same on a terminal
@@ -358,7 +366,7 @@ func alike(a, b cell, canvas colour) bool {
 	if a.glyph != b.glyph || a.bg.or(canvas) != b.bg.or(canvas) || a.link != b.link || a.reversed != b.reversed {
 		return false
 	}
-	inked := a.glyph != ' '
+	inked := a.glyph != " "
 	return (!inked || a.bold == b.bold) && (!inked && !a.reversed || a.fg == b.fg)
 }
 
@@ -434,9 +442,14 @@ func TestParseReadsSGRAsATerminalDoes(t *testing.T) {
 			frame: "A\x1b[48;2;11;12;20m世\x1b[0mB",
 			want: grid{slices.Concat(
 				inked("A", pen{}),
-				[]cell{{glyph: '世', pen: pen{bg: canvas}}, {glyph: continuation, pen: pen{bg: canvas}}},
+				[]cell{{glyph: "世", pen: pen{bg: canvas}}, {glyph: continuation, pen: pen{bg: canvas}}},
 				inked("B", pen{}),
 			)},
+		},
+		{
+			name:  "a keycap, which starts with an ASCII digit, covering the cell after it",
+			frame: "1\ufe0f\u20e3 1",
+			want:  grid{slices.Concat([]cell{{glyph: "1\ufe0f\u20e3"}, {glyph: continuation}}, inked(" 1", pen{}))},
 		},
 		{
 			name:  "reversed, carried until turned off alone or reset",
@@ -520,7 +533,7 @@ func TestCompareHoldsEachCellToItsFrame(t *testing.T) {
 		want [][2]int
 	}{
 		{name: "the frame itself", change: func(grid) {}},
-		{name: "a glyph changed", change: func(g grid) { g[0][1].glyph = 'B' }, want: [][2]int{{1, 2}}},
+		{name: "a glyph changed", change: func(g grid) { g[0][1].glyph = "B" }, want: [][2]int{{1, 2}}},
 		{name: "a foreground a channel apart", change: func(g grid) { g[0][3].fg.g++ }, want: [][2]int{{1, 4}}},
 		{name: "a background a channel apart", change: func(g grid) { g[1][1].bg.r-- }, want: [][2]int{{2, 2}}},
 		{name: "bold changed", change: func(g grid) { g[1][3].bold = true }, want: [][2]int{{2, 4}}},
@@ -589,12 +602,12 @@ func TestCompareFillsAShortRowAsATerminalShowsIt(t *testing.T) {
 		{
 			name:  "a glyph in the frame past it",
 			frame: slices.Concat(inked("ab", pen{fg: ink, bg: canvas, bold: true}), inked(" c", pen{fg: ink, bg: canvas, bold: false})),
-			want:  map[int]cell{4: {glyph: ' '}},
+			want:  map[int]cell{4: {glyph: " "}},
 		},
 		{
 			name:  "another background in the frame past it",
 			frame: slices.Concat(inked("ab", pen{fg: ink, bg: canvas, bold: true}), inked(" ", pen{fg: ink, bg: canvas, bold: false}), inked(" ", pen{fg: ink, bg: other, bold: false})),
-			want:  map[int]cell{4: {glyph: ' '}},
+			want:  map[int]cell{4: {glyph: " "}},
 		},
 	}
 	for _, tt := range tests {
@@ -638,8 +651,8 @@ func TestCompareRefusesAGridOfAnotherSize(t *testing.T) {
 }
 
 func TestDescribeNamesEachCellThenCountsTheRest(t *testing.T) {
-	frame := cell{glyph: 'b', pen: pen{fg: rgb(1, 2, 3), bg: rgb(11, 12, 20)}}
-	drawn := cell{glyph: 'x', pen: pen{bold: true}}
+	frame := cell{glyph: "b", pen: pen{fg: rgb(1, 2, 3), bg: rgb(11, 12, 20)}}
+	drawn := cell{glyph: "x", pen: pen{bold: true}}
 	diffs := make([]difference, shown+3)
 	for i := range diffs {
 		diffs[i] = difference{row: 2, col: i + 1, frame: frame, drawn: drawn}
@@ -657,7 +670,7 @@ func TestDescribeNamesEachCellThenCountsTheRest(t *testing.T) {
 	if last := got[len(got)-1]; len(got) != shown+2 || last != "  and 3 more" {
 		t.Errorf("describe is %d lines, the last %q, want %d, the last %q", len(got), last, shown+2, "  and 3 more")
 	}
-	reversed := describe("sessions-filtering-120x40", []difference{{row: 5, col: 10, frame: cell{glyph: ' ', pen: pen{reversed: true}}, drawn: cell{glyph: ' '}}})
+	reversed := describe("sessions-filtering-120x40", []difference{{row: 5, col: 10, frame: cell{glyph: " ", pen: pen{reversed: true}}, drawn: cell{glyph: " "}}})
 	if want := "  row 5, column 10: the frame's ' ' default on default reversed, drawn ' ' default on default"; !strings.HasSuffix(reversed, want) {
 		t.Errorf("describe of a reversed cell says %q, want it to end %q", reversed, want)
 	}
@@ -670,7 +683,7 @@ func TestDescribeNamesEachCellThenCountsTheRest(t *testing.T) {
 func inked(text string, p pen) []cell {
 	var row []cell
 	for _, r := range text {
-		row = append(row, cell{glyph: r, pen: p})
+		row = append(row, cell{glyph: string(r), pen: p})
 	}
 	return row
 }

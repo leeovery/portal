@@ -18,12 +18,18 @@ type posture struct {
 	themePanel  bool
 	mode        prefs.SessionListMode
 	rows        int
+	preview     previewPosture
 	multiSelect bool
 	warnings    int
 	untold      bool
 	flash       string
 	sessions    listPosture
 	projects    listPosture
+}
+
+type previewPosture struct {
+	form previewForm
+	top  int
 }
 
 type listPosture struct {
@@ -39,6 +45,7 @@ func (m Model) posture() posture {
 		themePanel:  m.themePanel.open,
 		mode:        m.sessionListMode,
 		rows:        len(m.sessionList.VisibleItems()),
+		preview:     previewPosture{m.previewForm(), m.preview.top},
 		multiSelect: m.multiSelectMode,
 		warnings:    len(m.bufferedWarnings),
 		untold:      m.stop.Untold,

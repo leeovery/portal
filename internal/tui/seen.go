@@ -14,29 +14,36 @@ import (
 // already.
 const moveSettle = 300 * time.Millisecond
 
-// look is what of a page's list bears on what a key or a tap means. Under the
-// preview it is the sessions' list still.
+// look is what of a page's list bears on what a key or a tap means. The preview over
+// the whole screen covers nothing: it is a list of one line, the session it shows.
 type look struct {
 	picture
-	page        page
-	highlighted lineID
-	filter      string
-	typing      bool
+	page page
+	// highlighted is what the keys act on, and cursor the line the list has its own on,
+	// which is another only where a session watched has no line.
+	highlighted, cursor lineID
+	filter              string
+	typing              bool
 	// leftOn is the match the user left the highlight on, none for none, and began
 	// what a filter began on.
 	leftOn, began lineID
-	// read is whether the list has been, and covered whether a prompt, help, a panel
-	// or the preview is over it.
+	// read is whether the list has been, and covered whether a prompt, help or a panel
+	// is over it, prompt being which.
 	read, covered bool
+	prompt        modalState
 }
 
 func (m Model) look() look {
-	l := look{page: m.listPage(), highlighted: idOf(m.highlighted())}
+	l := look{page: m.activePage, highlighted: idOf(m.highlighted()), prompt: m.modal}
 	switch l.page {
 	case PageSessions:
 		l.picture, l.read = m.sessionList.picture(), m.listReady()
 		l.filter, l.typing = m.sessionList.query(), m.sessionList.SettingFilter()
 		l.top, l.leftOn, l.began = m.firstListRow(), m.sessionList.leftOn(), m.sessionList.began
+		l.cursor, l.form = idOf(m.sessionList.SelectedItem()), m.previewForm()
+		if l.form == previewWhole {
+			l.shown, l.foot = l.highlighted, m.placedPreviewKeys()
+		}
 	case PageProjects:
 		l.picture, l.read = projectPicture(m.projectList), m.projectsLoaded
 		l.filter, l.typing = m.projectList.FilterValue(), m.projectList.SettingFilter()
@@ -45,17 +52,10 @@ func (m Model) look() look {
 			l.leftOn = l.highlighted
 		}
 	}
-	_, l.height = m.termDims()
-	l.covered = m.modal != modalNone || m.themePanel.open || m.activePage == pagePreview
+	l.width, l.height = m.termDims()
+	l.edge = m.listEdge()
+	l.covered = m.modal != modalNone || m.themePanel.open
 	return l
-}
-
-// listPage is the page whose list is on screen, or under what covers it.
-func (m Model) listPage() page {
-	if m.activePage == pagePreview {
-		return PageSessions
-	}
-	return m.activePage
 }
 
 // noteChange notes what msg changed of the list as was had it.
@@ -74,23 +74,43 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 	case was.read && !was.covered && !now.covered:
 		m.replace(was, now)
 	}
-	if now.covered && !was.covered {
-		m.cover(was, now)
+	if !own && now.cameUp(was) {
+		m.unheard = m.clock().Add(moveSettle)
+	}
+	switch {
+	case now.takenUp(was) && m.lastDrawn != nil:
+		m.cover(*m.lastDrawn, now, own)
+	case now.covered && !was.covered:
+		m.cover(was, now, own)
 	}
 	m.uncover()
 }
 
+// takenUp is whether the prompt of a session taken elsewhere has come up since was.
+func (l look) takenUp(was look) bool {
+	return l.prompt == modalTaken && was.prompt != modalTaken
+}
+
+// cameUp is whether a screen whose keys mean other things came up in place of
+// was: the prompt of a session taken elsewhere, or the list as a preview over the
+// whole of it went. The other prompts are the user's asking, the kill and snooze
+// keys' among them, though it is the listing that opens those.
+func (l look) cameUp(was look) bool {
+	gone := l.prompt == modalNone && was.form == previewWhole && l.form != previewWhole
+	return gone || l.takenUp(was)
+}
+
 // noteOwn notes what the user's own key or tap changed. One that gives them another
-// list forgets every picture, and one that moves what is in view leaves no picture's
-// rows to be tapped. Typing that leaves text in the filter's box puts the highlight
-// on a match, which ends a rest. Taking the filter away ends none, and begins one
-// where the highlight isn't on the match the user left it on or, that being none, on
-// what the filter began on. An arrow or a tap has seen to the rest itself, and any
-// other key leaves it.
+// list, or opens or closes the preview, forgets every picture, and one that moves what
+// is in view leaves no picture's rows to be tapped. Typing that leaves text in the
+// filter's box puts the highlight on a match, which ends a rest. Taking the filter away
+// ends none, and begins one where the highlight isn't on the match the user left it on
+// or, that being none, on what the filter began on. An arrow or a tap has seen to the
+// rest itself, and any other key leaves it.
 func (m *Model) noteOwn(was, now look) {
 	typed := was.filter != now.filter
 	switch {
-	case typed || !slices.Equal(was.lines, now.lines):
+	case typed || was.form != now.form || !slices.Equal(was.lines, now.lines):
 		m.forgetPictures()
 	case !was.same(now.picture):
 		m.pictures = m.lately()
@@ -110,21 +130,32 @@ func (m *Model) noteOwn(was, now look) {
 // lineOf is the line of the page on screen that id is on or has folded into, no line
 // for a session that has gone. A project's is its own.
 func (m Model) lineOf(id lineID) lineID {
-	if m.listPage() == PageSessions {
+	if m.activePage == PageSessions {
 		return m.sessionList.lineOf(id)
 	}
 	return id
 }
 
 // cover keeps the list as it was last drawn, under what has just covered it. One the
-// picker opens on covers a list no one has seen: only its highlight says anything,
-// since what covers it names that.
-func (m *Model) cover(was, now look) {
-	if !was.read || was.page != now.page {
+// picker opens on covers a list no one has seen, and one a watch closes to covers a
+// list seen too long ago: only its highlight says anything, since what covers it
+// names that. The taken prompt names a session that may have no line, and the list's
+// cursor is then the last one seen.
+func (m *Model) cover(was, now look, own bool) {
+	seen := now.highlighted
+	if now.prompt == modalTaken {
+		switch line := m.lineOf(lineID{lineSession, m.takenSession.Name}); {
+		case line != lineID{}:
+			seen = line
+		case !own && was.read:
+			seen = was.cursor
+		}
+	}
+	if !was.read || was.page != now.page || was.form != now.form {
 		was = now
 		was.read = false
 	}
-	was.highlighted = now.highlighted
+	was.highlighted, was.cursor = seen, seen
 	m.lastDrawn = &was
 }
 
@@ -146,8 +177,8 @@ func (m *Model) uncover() {
 	}
 }
 
-// sawHighlighted has the list last drawn with its highlight on id, where the user
-// has stepped to since from the preview over it.
+// sawHighlighted has the list last drawn with its highlight on id, which what covers
+// it names.
 func (m *Model) sawHighlighted(id lineID) {
 	if m.lastDrawn == nil {
 		return
@@ -205,10 +236,14 @@ func (m Model) lately() []picture {
 	return lately
 }
 
-// highlighted is what the cursor of the page on screen is on, nil for none.
+// highlighted is what the keys act on: what the cursor of the page on screen is on,
+// or the taken session a watch is of, which may have no line; nil for none.
 func (m Model) highlighted() list.Item {
-	switch m.listPage() {
+	switch m.activePage {
 	case PageSessions:
+		if m.watchesTaken() {
+			return SessionItem{Session: m.takenSession}
+		}
 		return m.sessionList.SelectedItem()
 	case PageProjects:
 		return m.projectList.SelectedItem()
@@ -258,20 +293,19 @@ func (m Model) rowsSeen() []picture {
 	return slices.DeleteFunc(m.lately(), func(p picture) bool { return p.scrolled })
 }
 
-// tapped is what a tap on the row y of the screen is meant for, and the picture
-// it was seen in. Once the screen has changed size, only a row that shows the same
-// still can be told.
-func (m Model) tapped(y int) (lineID, picture) {
+// tapped is what a tap at x, y is meant for, and the picture it was seen in. Once the
+// screen has changed size, only a place that shows the same still can be told.
+func (m Model) tapped(x, y int) (place, picture) {
 	now, seen := m.look().picture, m.rowsSeen()
 	if len(seen) == 0 {
-		return now.on(y), now
+		return now.on(x, y), now
 	}
-	resized := slices.ContainsFunc(seen, func(p picture) bool { return p.height != now.height })
-	moved := slices.ContainsFunc(seen, func(p picture) bool { return p.on(y) != now.on(y) })
+	resized := slices.ContainsFunc(seen, func(p picture) bool { return p.width != now.width || p.height != now.height })
+	moved := slices.ContainsFunc(seen, func(p picture) bool { return p.on(x, y) != now.on(x, y) })
 	if resized && moved {
-		return lineID{}, now
+		return place{}, now
 	}
-	return seen[0].on(y), seen[0]
+	return seen[0].on(x, y), seen[0]
 }
 
 // step moves the highlight to where by goes on the list as the user saw it. Where
@@ -283,6 +317,10 @@ func (m *Model) step(by move) {
 	m.restOn()
 	seen, now := m.seen(), m.look()
 	from := now.highlighted
+	if !now.holds(from) {
+		// A taken session whose group is hidden is watched from no line.
+		from = now.cursor
+	}
 	to, meant := now.after(from, by), seen.after(from, by)
 	nowhere := meant == from && by != pastSnoozed
 	switch {
@@ -298,5 +336,7 @@ func (m *Model) step(by move) {
 		m.sessionList.page(to, by)
 		return
 	}
-	m.highlight(to)
+	if m.highlight(to) && to.kind == lineSession {
+		m.watchedOff = to.key != m.takenSession.Name
+	}
 }

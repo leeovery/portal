@@ -80,7 +80,7 @@ func TestTheHelpModalsArrowsScrollItsKeys(t *testing.T) {
 	}
 
 	once := pressed(t, top, down())
-	if strings.Contains(drawn(once), "Move between sessions") || !strings.Contains(drawn(once), "Move a screenful") {
+	if strings.Contains(drawn(once), "Move between sessions") || !strings.Contains(drawn(once), "Page the list, or the preview if open") {
 		t.Errorf("↓ doesn't scroll the keys a row:\n%s", drawn(once))
 	}
 

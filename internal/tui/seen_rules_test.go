@@ -14,7 +14,7 @@ import (
 //     forgotten 300 ms after it was replaced, always, and the oldest one left is
 //     the one read. Nothing acts through it but by what a line stood for, and only
 //     on what is a line of the list now.
-//  2. What covers the list, a prompt, help, a panel or the preview, hides changes,
+//  2. What covers the list, a prompt, help or a panel, hides changes,
 //     not what was last seen. As it closes, the list as it was last drawn is the
 //     picture replaced at that moment, if it differs from the list now. That is
 //     judged before the closing key does anything more. What the picker opens on
@@ -45,25 +45,79 @@ import (
 //     Projects is the head of the list no more.
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
-//     and unless the picture means the same a rest begins, if there is none. A snooze steps
-//     so too, down to the next session, and never round, but only from the session
-//     snoozed: with the highlight moved off it already, it stays.
+//     and unless the picture means the same, which may be nowhere, a rest begins, if
+//     there is none. A snooze steps so too, down to the next session, and never round,
+//     but only from the session snoozed: with the highlight moved off it already, it
+//     stays.
 //  8. A tap means the line drawn on its row in the picture. After the screen has
 //     changed size it acts only where every picture and the list agree, and once
 //     the user's own key or wheel has moved what is in view, no picture there was
 //     says anything of a row.
+//  9. The preview over the whole screen covers nothing. It is a list of one line, the
+//     session it shows, and that is what is highlighted. Opening it or closing it
+//     gives the user another list. Its arrows step by rule 7, round, over every line
+//     that is no session's, and stay where there is no other.
+//  10. A tap on that preview means the key its footer drew there, on the session that
+//     showed: with another showing as the finger lifts, however long that takes, it does
+//     nothing. The way back is of no session, and always works. A tap on open or
+//     snooze puts the highlight on the session, as one on its row does; one on the
+//     arrows is an arrow.
+//  11. The watch of a taken session shows that session, whether or not the list has its
+//     line, until an arrow goes to another, and again once one comes back. Where it has
+//     no line, an arrow goes from the list's own cursor. The prompt names the session,
+//     so opening the watch from it moves nothing. A prompt a watch closes to covers a
+//     list seen too long ago to be a picture: what was highlighted is the line the
+//     session is on, or has folded into. Where it has none, that is where the list's
+//     cursor was: as the user left it, or before the change that closed the watch.
+//  12. A screen that comes up by itself, the taken prompt or the list as the preview
+//     over the whole of it goes, takes no key for 300 ms, whatever the key does, but
+//     ctrl+c. Only time ends that. It is no rest: it neither begins nor ends one, and
+//     a tap is no key.
 
 // frame is a page's list as it stands: what each of its lines is, those from
-// from up to to being on screen, the first on the row top of a screen height
-// rows high.
+// from up to to being on screen, the first on the row top of a screen height rows
+// high, up to the column edge of its width. high is what is highlighted, and cursor
+// the list's own.
 type frame struct {
 	lines             []lineID
 	from, to          int
 	top, height       int
+	edge, width       int
 	screenful, onPage int
-	high              lineID
+	high, cursor      lineID
 	filter            string
 	typing            bool
+	form              previewForm
+	// foot is the keys the last row of a preview over the whole screen draws.
+	foot []footKey
+}
+
+// footKey is a key drawn from the column from up to to.
+type footKey struct {
+	name     string
+	from, to int
+}
+
+// spot is what a place on the screen is of: a line, or a key beside the session that
+// shows.
+type spot struct {
+	id  lineID
+	key string
+}
+
+func (f frame) on(x, y int) spot {
+	if f.form != previewWhole {
+		if x >= f.edge {
+			return spot{}
+		}
+		return spot{id: f.row(y)}
+	}
+	for _, k := range f.foot { // A finger is no finer than a cell each way.
+		if x >= k.from-1 && x <= k.to && (y == f.height-1 || y == f.height-2) {
+			return spot{f.high, k.name}
+		}
+	}
+	return spot{}
 }
 
 func (f frame) row(y int) lineID {
@@ -76,7 +130,19 @@ func (f frame) row(y int) lineID {
 func (f frame) has(id lineID) bool { return id != lineID{} && slices.Contains(f.lines, id) }
 
 func (f frame) samePlaces(o frame) bool {
-	return f.from == o.from && f.to == o.to && f.top == o.top && slices.Equal(f.lines, o.lines)
+	if f.form == previewWhole && (f.high != o.high || f.height != o.height) {
+		return false
+	}
+	return f.from == o.from && f.to == o.to && f.top == o.top && f.edge == o.edge && slices.Equal(f.lines, o.lines) &&
+		f.form == o.form && slices.Equal(f.foot, o.foot)
+}
+
+// head is the first line, none of an empty list.
+func (f frame) head() lineID {
+	if len(f.lines) == 0 {
+		return lineID{}
+	}
+	return f.lines[0]
 }
 
 // stops is each line the highlight can be on, in order.
@@ -107,6 +173,14 @@ func (f frame) after(from lineID, by move) (lineID, bool) {
 	case pastSnoozed:
 		for _, id := range stops[at+1:] {
 			if id.kind == lineSession {
+				return id, true
+			}
+		}
+		return from, true
+	case sessionAbove, sessionBelow:
+		way := map[move]int{sessionAbove: n - 1, sessionBelow: 1}[by]
+		for i := 1; i <= n; i++ {
+			if id := stops[(at+way*i)%n]; id.kind == lineSession {
 				return id, true
 			}
 		}
@@ -172,6 +246,8 @@ type hand struct {
 	// and unseen whether that covered it before anyone saw it.
 	last   *frame
 	unseen bool
+	// deaf is until when a screen that came up by itself takes no key.
+	deaf time.Time
 }
 
 func (h *hand) pass(d time.Duration) {
@@ -185,10 +261,17 @@ func (h *hand) pass(d time.Duration) {
 func (h *hand) rest()         { h.began, h.rested, h.kept = h.now, h.now.Add(moveSettle), false }
 func (h *hand) resting() bool { return h.now.Before(h.rested) }
 
+func (h *hand) cameUp()     { h.deaf = h.now.Add(moveSettle) }
+func (h *hand) heard() bool { return !h.now.Before(h.deaf) }
+
 // changed is a change of none of the user's doing.
 func (h *hand) changed(was, is frame) {
-	if h.last == nil {
-		h.replace(was, is)
+	if h.last != nil {
+		return
+	}
+	h.replace(was, is)
+	if was.form == previewWhole && is.form != previewWhole {
+		h.cameUp()
 	}
 }
 
@@ -202,7 +285,9 @@ func (h *hand) uncovers(is frame) {
 	last := *h.last
 	h.last = nil
 	if h.unseen {
-		last.from, last.to, last.top, last.lines = is.from, is.to, is.top, is.lines
+		high := last.high
+		last = is
+		last.high = high
 	}
 	h.replace(last, is)
 }
@@ -223,7 +308,7 @@ func (h *hand) replace(was, is frame) {
 // chose is a key of the user's, no arrow, that left the list as it is now.
 // back is the line that taking a filter away leaves the keys awake on.
 func (h *hand) chose(was, is frame, back lineID) {
-	another := was.filter != is.filter || !slices.Equal(was.lines, is.lines)
+	another := was.filter != is.filter || was.form != is.form || !slices.Equal(was.lines, is.lines)
 	if another {
 		h.forget()
 	} else {
@@ -239,8 +324,7 @@ func (h *hand) chose(was, is frame, back lineID) {
 	case !h.resting() && (another || moved):
 		h.put(is.high)
 	case moved:
-		h.kept = true
-		h.aimAt(is.high)
+		h.goesTo(is.high)
 	}
 }
 
@@ -270,6 +354,13 @@ func (h *hand) put(id lineID) {
 	h.aimAt(id)
 }
 
+// goesTo is a key of the user's taking the highlight to the line id, which leaves a
+// rest standing.
+func (h *hand) goesTo(id lineID) {
+	h.kept = h.resting()
+	h.aimAt(id)
+}
+
 // aimAt is a key of the user's that takes the highlight to the line id in any list.
 func (h *hand) aimAt(id lineID) {
 	for _, frames := range [][]replacedFrame{h.older, h.frames} {
@@ -285,7 +376,13 @@ func (h *hand) step(is frame, from lineID, by move) lineID {
 		h.rested = h.now.Add(min(moveSettle, 2*moveSettle-h.now.Sub(h.began)))
 	}
 	h.follow()
+	if !is.has(from) {
+		from = is.cursor
+	}
 	to := h.stepTo(is, from, by)
+	if (by == sessionAbove || by == sessionBelow) && to.kind != lineSession {
+		to = is.high
+	}
 	h.kept = h.resting()
 	return to
 }
@@ -322,7 +419,7 @@ func (h *hand) stepTo(is frame, from lineID, by move) lineID {
 	}
 	meant, told := h.frames[0].after(from, by)
 	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == pastSnoozed; {
-	case told && ok && meant == to:
+	case told == ok && (!ok || meant == to):
 	case told && !paged && moves && is.has(meant):
 		return meant
 	case !h.resting():
@@ -331,25 +428,25 @@ func (h *hand) stepTo(is frame, from lineID, by move) lineID {
 	return to
 }
 
-// tapped is what a tap on the row y is meant for, on a line now or not, and
-// whether every list it may have been aimed at has the same there.
-func (h *hand) tapped(is frame, y int) (id lineID, agreed bool) {
-	id, agreed = is.row(y), true
+// tapped is what a tap at x, y is meant for, there now or not, and whether every
+// screen it may have been aimed at has the same there.
+func (h *hand) tapped(is frame, x, y int) (at spot, agreed bool) {
+	at, agreed = is.on(x, y), true
 	resized, first := false, true
 	for _, f := range h.frames {
 		if f.scrolled {
 			continue
 		}
 		if first {
-			id, first = f.row(y), false
+			at, first = f.on(x, y), false
 		}
-		agreed = agreed && f.row(y) == is.row(y)
-		resized = resized || f.height != is.height
+		agreed = agreed && f.on(x, y) == is.on(x, y)
+		resized = resized || f.height != is.height || f.width != is.width
 	}
-	if resized && !agreed || id.kind != lineSession && id.kind != lineProject {
-		return lineID{}, agreed
+	if resized && !agreed || at.id.kind != lineSession && at.id.kind != lineProject {
+		return spot{}, agreed
 	}
-	return id, agreed
+	return at, agreed
 }
 
 // agreed is whether every list the user may have been looking at has the same line
