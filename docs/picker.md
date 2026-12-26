@@ -29,7 +29,8 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. The b
 | `Space` | Open or close the [preview](#scrollback-preview) of the highlighted session |
 | `Shift+↑` / `Shift+↓`, `Home` / `End` | Scroll the preview while it's open, or go to its top or foot |
 | `/` | [Find a session](#finding-a-session) |
-| `s` | Change the [order](#the-session-list): by state, by group, most recent (not while finding) |
+| `s`, `Tab` | Change the [order](#the-session-list): by state, by group, most recent (not while finding, when `Tab` [does something else](#finding-a-session)) |
+| `Shift+Tab` | Go back an order |
 | `→` | [By group](#by-group), fold or open the group, or its sleeping sessions |
 | `h` | By group, hide the group |
 | `g` | Open the [groups card](#the-groups-card), to show one group alone or change your groups (not while finding) |
@@ -59,6 +60,7 @@ A scroll stays with what it began on. Momentum still running as you close the pr
 | A folder in the [new-session card](#starting-a-session) | Starts a session there |
 | A group in the [groups card](#the-groups-card) | Highlights it |
 | A folder offered to link to a group | Links it. One linked to another group moves on a second tap |
+| An order's name, at the top | Puts the list in that order |
 | A heading, or the preview beside the list | Nothing |
 | A key named on the last line of a preview that has the whole screen | Presses it, `␣ back to the list` among them |
 
@@ -85,7 +87,7 @@ A narrow terminal leaves out the word, then the place. The top right counts what
 | `z` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
 | `!` | Isn't answering Portal. It keeps its label and its place |
 
-Press **`s`** to change the order. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
+Press **`s`** or **`Tab`** to change the order, `Shift+Tab` to go back one, or tap an order's name at the top. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
 
 - **By state**: what waits on you first. Each state has a heading: asking, finished, working, idle, shell and asleep. Under it are its sessions, the newest change first.
 - **By group**: a heading for each [group](#groups), by name, then `no group`. See below.

@@ -6,6 +6,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/leeovery/portal/internal/prefs"
 )
 
 // SessionsMsg is one read of the picker's rows.
@@ -296,8 +297,10 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m.handleEditSessionProjectKey()
-		case isRuneKey(msg, "s"):
-			return m.handleOrderKey()
+		case isRuneKey(msg, "s"), keyIsCode(msg, tea.KeyTab):
+			return m.handleOrderKey(nextOrder(m.sessionListMode))
+		case keyIsShiftTab(msg):
+			return m.handleOrderKey(orderBefore(m.sessionListMode))
 		case keyIsCode(msg, tea.KeyRight):
 			return m.handleFoldKey()
 		case isRuneKey(msg, hideKey):
@@ -332,19 +335,27 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// handleOrderKey steps the list to its next order, the cursor staying on its
-// session. Behind a filter no order shows, so it does nothing. Keeping the
-// order is best-effort: a write that fails must not stop the step.
-func (m Model) handleOrderKey() (tea.Model, tea.Cmd) {
+// handleOrderKey puts the list in order to. Behind a filter no order shows, so it does
+// nothing.
+func (m Model) handleOrderKey(to prefs.SessionListMode) (tea.Model, tea.Cmd) {
 	if m.sessionList.searching() {
 		return m, nil
 	}
-	m.sessionListMode = nextOrder(m.sessionListMode)
-	m.rebuildSessionList()
-	if m.modePersister != nil {
-		_ = m.modePersister.Save(m.sessionListMode)
+	return m.putInOrder(to), nil
+}
+
+// putInOrder steps the list to order, by every one between: what the cursor goes to
+// where its line is in only some of them turns on the way there. Keeping the order is
+// best-effort: a write that fails must not stop the change.
+func (m Model) putInOrder(order prefs.SessionListMode) Model {
+	for m.sessionListMode != order {
+		m.sessionListMode = nextOrder(m.sessionListMode)
+		m.rebuildSessionList()
 	}
-	return m, nil
+	if m.modePersister != nil {
+		_ = m.modePersister.Save(order)
+	}
+	return m
 }
 
 func (m Model) handleSessionListEnter() (tea.Model, tea.Cmd) {

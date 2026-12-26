@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,6 +11,7 @@ import (
 // into wheel steps and a tap into a click. A wheel step is an arrow press in the
 // direction the finger moved, so every list scrolls through the navigation its
 // keyboard already drives; a tap on a list row does what Enter on that row does.
+// One on an order the header names puts the list in it, as s would.
 // One on the box beside the list does nothing, and one on a key the whole-screen
 // preview's footer names does what that key does.
 
@@ -43,8 +45,11 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if press == nil || !m.takesTaps() || press.seen.on(msg.X, msg.Y) != press.place {
 			return m, nil
 		}
-		if press.press != (tea.KeyPressMsg{}) {
+		switch {
+		case press.press != (tea.KeyPressMsg{}):
 			return m.keyTapped(press.place)
+		case press.order != (namedOrder{}):
+			return m.orderTapped(press.order)
 		}
 		return m.openTapped(press.id)
 	}
@@ -55,7 +60,7 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 // heading and a line that folds are drawn as rows, but open nothing.
 func (m Model) tapAt(x, y int) *tapTarget {
 	meant, seen := m.tapped(x, y)
-	if meant.id.kind != lineSession {
+	if meant.id.kind != lineSession && meant.order == (namedOrder{}) {
 		return nil
 	}
 	return &tapTarget{place: meant, seen: seen}
@@ -217,11 +222,27 @@ func (m Model) takesTaps() bool {
 	return m.activePage == PageSessions && !m.themePanel.open && m.modal == modalNone && !m.burstPending
 }
 
-// firstListRow is the terminal row the sessions' list is drawn from.
-func (m Model) firstListRow() int {
+// headerRowAt is the terminal row the list's header is drawn on, and firstListRow
+// the one its list is drawn from.
+func (m Model) headerRowAt() int {
 	_, h := m.termDims()
-	top := h - m.sessionsHeight()
-	return top + headerRows + m.sessionBandRows
+	return h - m.sessionsHeight()
+}
+
+func (m Model) firstListRow() int { return m.headerRowAt() + headerRows + m.sessionBandRows }
+
+// orderTapped puts the list in the order tapped, as s would, and nothing where that is
+// the one in use, or the header no longer names it.
+func (m Model) orderTapped(tapped namedOrder) (tea.Model, tea.Cmd) {
+	named := slices.ContainsFunc(m.look().orders, func(o placedOrder) bool { return o.namedOrder == tapped })
+	if !named || tapped.order == m.sessionListMode || m.landingPending() {
+		return m, nil
+	}
+	if m.abortBannerText != "" {
+		m.clearAbortBanner()
+	}
+	m.clearNotice(tea.KeyPressMsg{Code: 's', Text: "s"})
+	return m.putInOrder(tapped.order), nil
 }
 
 // A tap in multi-select marks the row, as m does: Enter there commits the whole

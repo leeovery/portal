@@ -26,6 +26,11 @@ type picture struct {
 	// of it.
 	shown lineID
 	foot  []placedKey
+	// orders are those the header named, on the row head, none where the list wasn't
+	// drawn. They are no part of whether two pictures are the same: only the user's own
+	// doing changes them, but for a resize.
+	orders []placedOrder
+	head   int
 	// screenful is how many lines a page of it is.
 	screenful int
 	// width and height are the screen's, and at when the list was replaced.
@@ -41,10 +46,11 @@ func (p picture) same(o picture) bool {
 		p.form == o.form && p.shown == o.shown && slices.Equal(p.foot, o.foot) && (p.form != previewWhole || p.height == o.height)
 }
 
-// place is what a place on the screen stood for: a line of the list, or a key the
-// whole-screen preview named beside the session it showed.
+// place is what a place on the screen stood for: a line of the list, an order the
+// header named, or a key the whole-screen preview named beside the session it showed.
 type place struct {
 	id    lineID
+	order namedOrder
 	press tea.KeyPressMsg
 }
 
@@ -54,10 +60,17 @@ func (p picture) on(x, y int) place {
 	if p.form == previewWhole {
 		for _, k := range p.foot {
 			if x >= k.from-1 && x <= k.to && y >= p.height-2 && y < p.height {
-				return place{p.shown, k.press}
+				return place{id: p.shown, press: k.press}
 			}
 		}
 		return place{}
+	}
+	if y == p.head {
+		for _, o := range p.orders {
+			if x >= o.from && x < o.to {
+				return place{order: o.namedOrder}
+			}
+		}
 	}
 	if i := p.from + y - p.top; x < p.edge && i >= p.from && i < p.to {
 		return place{id: p.lines[i]}
