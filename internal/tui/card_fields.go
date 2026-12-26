@@ -3,6 +3,7 @@ package tui
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -61,6 +62,40 @@ type typing struct {
 	input textinput.Model
 	// opened is what it held as it opened.
 	opened string
+	// saving is that what was typed is a group's name being saved, which the box
+	// shows until that is over, the keys moving on from it meanwhile.
+	saving bool
+	// refusal is why a name typed in it couldn't be saved. asRefused is that it holds
+	// that name still, and told when the card said what Enter on it now does.
+	refusal   error
+	asRefused bool
+	told      time.Time
+}
+
+// reopen has what it holds typed in again.
+func (t *typing) reopen() { t.on, t.saving = true, false }
+
+// refused has a name that couldn't be saved, why saying so, typed in again.
+func (t *typing) refused(why error) {
+	t.reopen()
+	t.refusal, t.asRefused, t.told = why, true, time.Time{}
+}
+
+// unanswered reports whether Enter, at now, may have been pressed before the user
+// could read what it does to a name refused.
+func (t *typing) unanswered(now time.Time) bool {
+	if t.asRefused && t.told.IsZero() {
+		t.told = now
+	}
+	return t.asRefused && now.Before(t.told.Add(moveSettle))
+}
+
+// atRest is what the box holds while no key goes to it: text, or a name being saved.
+func (t typing) atRest(text string) string {
+	if t.saving {
+		return t.value()
+	}
+	return text
 }
 
 // start has the box typed in, value in it already.
@@ -69,8 +104,22 @@ func (t *typing) start(value string) {
 	input.Focus()
 	input.SetValue(value)
 	input.CursorEnd()
-	t.on, t.input = true, input
+	*t = typing{on: true, input: input}
 	t.opened = t.value()
+}
+
+const promptMark = "/ "
+
+// promptBox is a card's one line typed into, over the list it narrows, placeholder
+// standing in it while it is empty.
+func (p cardPen) promptBox(input textinput.Model, placeholder string) string {
+	row := p.row(p.room(), false)
+	row.put(bold(accentKey), promptMark)
+	row.cells.WriteString(p.typed(input.Value(), input.Position(), p.room()-row.at, bold(accentPrimary)))
+	if input.Value() == "" {
+		row.put(plain(textSubtle), " "+placeholder)
+	}
+	return p.holds(cutCells(row.cells.String(), p.room(), ""))
 }
 
 // typingStep is what a message did to what is typed.
@@ -99,8 +148,10 @@ func (t *typing) step(msg tea.Msg) (typingStep, tea.Cmd) {
 			return typingKept, nil
 		}
 	}
+	was := t.input.Value()
 	var cmd tea.Cmd
 	t.input, cmd = t.input.Update(msg)
+	t.asRefused = t.asRefused && t.input.Value() == was
 	return typingGoesOn, cmd
 }
 
@@ -197,6 +248,9 @@ func (p cardPen) chip(text string, state boxState, t typing) chip {
 	if state == boxFocused && t.on {
 		return p.boxedChip(p.typing(t, p.room()-boxEdges), boxTyped)
 	}
+	if state == boxFocused {
+		text = t.atRest(text)
+	}
 	return p.boxedChip(p.inked(i, cutCells(text, p.room()-boxEdges, "…")), state)
 }
 
@@ -224,7 +278,7 @@ func (p cardPen) lineBox(text string, wanted int, focused bool, t typing) []stri
 	case focused && t.on:
 		state, content = boxTyped, p.typing(t, width-boxEdges)
 	case focused:
-		state = boxFocused
+		state, content = boxFocused, p.inked(bold(textPrimary), t.atRest(text))
 	}
 	return p.box(content, width, lipgloss.RoundedBorder(), state)
 }
@@ -242,6 +296,16 @@ func (r chipRow) onSlot() bool { return r.at == len(r.values) }
 func (r *chipRow) toSlot() { r.at = len(r.values) }
 
 func (r *chipRow) move(delta int) { r.at = clampInt(r.at+delta, 0, len(r.values)) }
+
+// follow has the row hold values, the keys staying for the one they are for, or once
+// that has gone, for the slot.
+func (r *chipRow) follow(values []string) {
+	at := slices.Index(values, r.value())
+	r.values = values
+	if r.at = at; at < 0 {
+		r.toSlot()
+	}
+}
 
 // value is what the box the keys are for opens on, empty for the slot.
 func (r chipRow) value() string {

@@ -45,6 +45,13 @@ func cardProjects() []cardProject {
 		{place: "orchard/lab", ago: 5 * day},
 		{place: "lumen/api", ago: 7 * day},
 	}
+	return projects
+}
+
+// everyCardProject is cardProjects and as many small ones again as the new-session
+// card was drawn over.
+func everyCardProject() []cardProject {
+	projects := cardProjects()
 	for week := 1; len(projects) < 87; week++ {
 		projects = append(projects, cardProject{place: fmt.Sprintf("studies/week-%02d", week), ago: time.Duration(week+1) * 7 * day})
 	}
@@ -54,6 +61,10 @@ func cardProjects() []cardProject {
 // overDesignedWorld is a fixture of the designed sessions with every one of the
 // cards' projects, run from tessera.
 func overDesignedWorld(name string, keys ...tea.KeyPressMsg) *Fixture {
+	return overProjects(name, everyCardProject(), keys...)
+}
+
+func overProjects(name string, projects []cardProject, keys ...tea.KeyPressMsg) *Fixture {
 	fx := sessionsByStateFixture()
 	fx.name, fx.cwd = name, fixtureHome+"/Code/tessera"
 	fx.projectStore = designedProjects("lumen")
@@ -63,7 +74,7 @@ func overDesignedWorld(name string, keys ...tea.KeyPressMsg) *Fixture {
 		return cmp.Compare(slices.Index(groups, a.Name), slices.Index(groups, b.Name))
 	})
 	fx.projectStore.projects = nil
-	for _, p := range cardProjects() {
+	for _, p := range projects {
 		dir := designedDir(p.place)
 		fx.projectStore.projects = append(fx.projectStore.projects, project.Project{
 			Path: dir, Name: project.DefaultName(dir), Group: p.group, LastUsed: fixtureNow.Add(-p.ago),
@@ -167,5 +178,139 @@ func projectCardColourlessFixture() *Fixture {
 func projectRemoveFixture() *Fixture {
 	fx := projectCardFixture()
 	fx.name, fx.captureKeys = "project-remove", keysTyping("ed")
+	return fx
+}
+
+// The groups card on harbour, whose session the cursor is on.
+func groupsFixture() *Fixture { return overProjects("groups", cardProjects(), keyRune('g')) }
+
+func groupsPhoneFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name, fx.frame = "groups-phone", phoneSize
+	return fx
+}
+
+// With no room for the folders, nor for how many projects there are.
+func groupsNarrowFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name, fx.frame = "groups-narrow", Size{Width: 50, Height: 30}
+	return fx
+}
+
+func groupsColourlessFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name, fx.noColor = "groups-colourless", true
+	return fx
+}
+
+// The one hidden, which h shows again.
+func groupsHiddenFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name, fx.captureKeys = "groups-hidden", []tea.KeyPressMsg{keyRune('g'), arrowDown(), arrowDown(), arrowDown()}
+	return fx
+}
+
+func groupsNoneFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name, fx.projectStore.groups = "groups-none", nil
+	for i := range fx.projectStore.projects {
+		fx.projectStore.projects[i].Group = ""
+	}
+	return fx
+}
+
+// More groups than the screen has room for, the last of them in view.
+func groupsManyFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name, fx.captureKeys, fx.frame = "groups-many", []tea.KeyPressMsg{keyRune('g'), keyPageDown()}, Size{Width: 108, Height: 24}
+	for n := 1; n <= 26; n++ {
+		name := fmt.Sprintf("client %02d", n)
+		fx.projectStore.groups = append(fx.projectStore.groups, project.Group{
+			Name: name, Folders: []string{designedDir("clients/" + name), fixtureHome + "/Sites/" + name}, Hidden: n%7 == 0,
+		})
+	}
+	return fx
+}
+
+func groupDeleteFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name, fx.captureKeys = "group-delete", keysTyping("gd")
+	return fx
+}
+
+// The prompt to delete a group whose name takes more than a row of it.
+func groupDeleteLongFixture() *Fixture {
+	fx := overProjects("group-delete-long", cardProjects(), keysTyping("gd")...)
+	fx.frame = Size{Width: 50, Height: 30}
+	fx.projectStore.groups[0].Name = longGroupName
+	for i := range fx.projectStore.projects {
+		if p := &fx.projectStore.projects[i]; p.Group == "harbour" {
+			p.Group = longGroupName
+		}
+	}
+	return fx
+}
+
+const longGroupName = "harbour and every yard along the north shore, the old town side"
+
+// harbour's card, the keys for the one folder linked to it.
+func groupCardFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name, fx.captureKeys = "group-card", []tea.KeyPressMsg{keyRune('g'), keyRune('e'), keyTab(), arrowLeft()}
+	return fx
+}
+
+func groupCardColourlessFixture() *Fixture {
+	fx := groupCardFixture()
+	fx.name, fx.noColor = "group-card-colourless", true
+	return fx
+}
+
+// A card with more folders than it has room for, scrolled to the slot past the last.
+func groupCardFoldersFixture() *Fixture {
+	fx := groupCardFixture()
+	fx.name, fx.captureKeys, fx.frame = "group-card-folders", []tea.KeyPressMsg{keyRune('g'), keyRune('e'), keyTab()}, Size{Width: 108, Height: 24}
+	for n := 1; n <= 12; n++ {
+		fx.projectStore.groups[0].Folders = append(fx.projectStore.groups[0].Folders, fixtureHome+fmt.Sprintf("/Sites/harbour/wharf-%02d", n))
+	}
+	return fx
+}
+
+// A group being named that another is called already, refused, saying why.
+func groupNewFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name = "group-new"
+	fx.captureKeys = slices.Concat(keysTyping("gnOrchard"), []tea.KeyPressMsg{keyEnter()})
+	return fx
+}
+
+// harbour being renamed, which hasn't been stored, and a key refused meanwhile.
+func groupNamingFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name, fx.landsEveryRead = "group-naming", false
+	fx.captureKeys = slices.Concat(keysTyping("ge"), []tea.KeyPressMsg{keyEnter()}, keysTyping(" yard"), []tea.KeyPressMsg{keyEnter(), keyEnter()})
+	return fx
+}
+
+// A folder being typed, one of those it may be linked to another group.
+func linkFolderFixture() *Fixture {
+	fx := groupCardFixture()
+	fx.name = "link-folder"
+	fx.folders = fakeFolders{inside: map[string][]string{fixtureHome + "/Code": {"atelier", "harbour", "kiln", "loom", "lumen", "marlow", "orchard", "pebble", "quill", "relay", "tessera"}}}
+	fx.captureKeys = slices.Concat([]tea.KeyPressMsg{keyRune('g'), keyRune('e'), keyTab(), keyEnter()}, keysTyping("~/Code/"))
+	return fx
+}
+
+func linkFolderNarrowFixture() *Fixture {
+	fx := linkFolderFixture()
+	fx.name, fx.frame = "link-folder-narrow", Size{Width: 50, Height: 30}
+	return fx
+}
+
+// One linked to another group, which a second press moves.
+func linkFolderElsewhereFixture() *Fixture {
+	fx := linkFolderFixture()
+	fx.name = "link-folder-elsewhere"
+	fx.captureKeys = slices.Concat(fx.captureKeys, keysTyping("orchard"), []tea.KeyPressMsg{keyEnter()})
 	return fx
 }

@@ -17,6 +17,10 @@ type cardKind struct {
 	// loaded is for each time the projects are read, or are shown otherwise, whatever
 	// is open over the card.
 	loaded func(*Model)
+	// naming is what a group is named in, and named for as a name given to one here
+	// is stored, before loaded.
+	naming func(*Model) *typing
+	named  func(*Model, naming)
 	// back is for as the card is shown again, what was open over it having closed,
 	// and clear leaves nothing of it as it closes itself.
 	back, clear func(*Model)
@@ -24,7 +28,8 @@ type cardKind struct {
 	// whether a key now goes into a field of it.
 	note   func(*Model) *cardNote
 	typing func(Model) bool
-	// list is what a wheel and a tap go to, and tapped what a tap on its row does.
+	// list is what a wheel and a tap go to, and tapped what a tap on its row does,
+	// nil where it only highlights it.
 	list   func(*Model) *cardList
 	tapped func(Model) (tea.Model, tea.Cmd)
 }
@@ -37,7 +42,7 @@ func cardOf(open modalState) (cardKind, bool) {
 		return cardKind{
 			view: Model.viewNewSession, update: Model.updateNewSession, settle: (*Model).settleNewSession,
 			back:   (*Model).uncoverNewSession,
-			clear:  func(m *Model) { m.newSession = m.newSession.cleared() },
+			clear:  func(m *Model) { m.newSession, m.reads = m.newSession.cleared(), m.reads.cleared() },
 			note:   func(m *Model) *cardNote { return &m.newSession.note },
 			typing: func(m Model) bool { return m.newSession.start.dir == "" },
 			list:   func(m *Model) *cardList { return &m.newSession.list },
@@ -46,13 +51,41 @@ func cardOf(open modalState) (cardKind, bool) {
 	case modalEditProject:
 		return cardKind{
 			view: Model.viewProjectCard, update: Model.updateProjectCard, loaded: (*Model).refreshProjectCard,
+			naming: func(m *Model) *typing { return &m.edit.typing },
+			named:  (*Model).leaveNewGroupMade,
 			clear:  func(m *Model) { m.edit = projectEdit{} },
 			note:   func(m *Model) *cardNote { return &m.edit.note },
 			typing: func(m Model) bool { return m.edit.typing.on },
 		}, true
+	case modalGroups:
+		return cardKind{
+			view: Model.viewGroups, update: Model.updateGroups, settle: (*Model).settleGroups,
+			named: (*Model).renameGroupRow,
+			clear: func(m *Model) { m.groups = groupsCard{} },
+			note:  func(m *Model) *cardNote { return &m.groups.note },
+			list:  func(m *Model) *cardList { return &m.groups.list },
+		}, true
+	case modalEditGroup:
+		return cardKind{
+			view: Model.viewGroupCard, update: Model.updateGroupCard, loaded: (*Model).refreshGroupCard,
+			naming: func(m *Model) *typing { return &m.group.typing },
+			named:  (*Model).nameCardsGroup,
+			clear:  func(m *Model) { m.group = groupEdit{} },
+			note:   func(m *Model) *cardNote { return &m.group.note },
+			typing: func(m Model) bool { return m.group.typing.on },
+		}, true
+	case modalLinkFolder:
+		return cardKind{
+			view: Model.viewLinkCard, update: Model.updateLinkCard, settle: (*Model).settleLinkCard,
+			clear:  func(m *Model) { m.link, m.reads = folderLink{}, m.reads.cleared() },
+			note:   func(m *Model) *cardNote { return &m.link.note },
+			typing: func(Model) bool { return true },
+			list:   func(m *Model) *cardList { return &m.link.list },
+			tapped: Model.linkTapped,
+		}, true
 	case modalRemove:
 		return cardKind{
-			view: Model.viewRemoval, update: Model.updateRemoval,
+			view: Model.viewRemoval, update: Model.updateRemoval, loaded: (*Model).followRemoval,
 			clear: func(m *Model) { m.removing = removal{} },
 		}, true
 	}
@@ -76,8 +109,12 @@ func (m *Model) closeCard() tea.Cmd {
 	if last := len(m.under) - 1; last >= 0 {
 		m.modal, m.under = m.under[last], m.under[:last]
 	}
-	if kind, _ := cardOf(m.modal); kind.back != nil {
+	kind, _ := cardOf(m.modal)
+	if kind.back != nil {
 		kind.back(m)
+	}
+	if kind.list != nil {
+		kind.list(m).uncovered = true
 	}
 	if m.modal == modalNone && m.listErr != nil {
 		return tea.Quit
@@ -135,16 +172,28 @@ func (m *Model) noteCard() *cardNote {
 }
 
 // cardSays is what a card with own to say says: that, being about the last key
-// pressed in it, or else why something before that failed, or what is still being
-// saved.
+// pressed in it, or else why one was refused, why something before that failed, or
+// what is still being saved.
 func (m Model) cardSays(own cardNote) cardNote {
-	switch failed := m.failures.said(); {
+	switch refused, failed := m.saysForName(), m.failures.said(); {
 	case own.text != "":
 		return own
+	case refused != "":
+		return cardNote{text: refused}
 	case failed != "":
 		return cardNote{text: failed, amiss: true}
 	}
 	return cardNote{text: m.stillSaving()}
+}
+
+// cardSaysOfProjects is cardSays, or with nothing to say, why the projects a card
+// lists couldn't be read.
+func (m Model) cardSaysOfProjects(own cardNote) cardNote {
+	note := m.cardSays(own)
+	if note.text == "" && m.projectsErr != nil {
+		note = cardNote{text: projectsUnread(m.projectsErr), amiss: true}
+	}
+	return note
 }
 
 func (m *Model) settleCard(msg tea.Msg) tea.Cmd {
@@ -164,7 +213,7 @@ func (m Model) pointAtCard(kind cardKind, msg tea.MouseMsg) (tea.Model, tea.Cmd)
 	case tea.MouseClickMsg:
 		l.press(msg, m.clock())
 	case tea.MouseReleaseMsg:
-		if l.release(msg, m.clock()) {
+		if l.release(msg, m.clock()) && kind.tapped != nil {
 			return kind.tapped(m)
 		}
 	}

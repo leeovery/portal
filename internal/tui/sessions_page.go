@@ -44,8 +44,9 @@ func (m Model) sessionsHeight() int {
 	return h - (h-m.contentHeight())/2
 }
 
-// blankOverFooter parts the list from the footer's rule.
-const blankOverFooter = 1
+// blankOverFooter parts the list from the footer's rule, and blankUnderBand the
+// notice band from the list.
+const blankOverFooter, blankUnderBand = 1, 1
 
 // applySessionListSize gives the list the rows the page's header, notice band
 // and footer leave it, and the width its preview does.
@@ -107,7 +108,7 @@ func (m *Model) rebuildSessionList() {
 	for i, s := range sessions {
 		rows[i] = SessionItem{Session: s, Place: m.places.placeOf(s), Home: m.home}
 	}
-	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds, m.hiddenGroups()), m.cursorHeld())
+	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds, m.hiddenGroups(), m.alone), m.cursorHeld())
 	m.applySessionListSize()
 }
 
@@ -226,6 +227,10 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if dismissEsc {
 				return m, nil
 			}
+		}
+		if m.answersAlone(msg) {
+			m.showAlone(groupAlone{})
+			return m, nil
 		}
 		if m.answersStop(msg) {
 			return m.answerStop(), nil
@@ -407,6 +412,14 @@ func (m Model) viewSessionList() string {
 	return strings.Join(rows, "\n")
 }
 
+// saysInList is text in place of the list's rows, height of them.
+func (m Model) saysInList(text string, height int) []string {
+	row := m.sessionRows().row(m.listWidth(), false)
+	row.to(markColumn)
+	row.putWithin(row.width, plain(textMuted), text)
+	return append([]string{row.String()}, make([]string, height-1)...)
+}
+
 // sessionListBody is the list's rows, or what stands in their place when there
 // are none.
 func (m Model) sessionListBody() []string {
@@ -418,10 +431,9 @@ func (m Model) sessionListBody() []string {
 		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.listWidth(), height, th, m.colourless)
 		return strings.Split(body, "\n")
 	case m.sessionListEmpty() && m.listReady():
-		row := m.sessionRows().row(m.listWidth(), false)
-		row.to(markColumn)
-		row.putWithin(row.width, plain(textMuted), emptySessionsMessage)
-		return append([]string{row.String()}, make([]string, height-1)...)
+		return m.saysInList(emptySessionsMessage, height)
+	case m.emptyAlone() != "":
+		return m.saysInList(m.emptyAlone(), height)
 	}
 	return m.sessionRows().draw(m.sessionList)
 }

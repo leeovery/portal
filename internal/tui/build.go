@@ -56,8 +56,8 @@ type Deps struct {
 	// folded since. Nil keeps it for this picker alone.
 	Folds         prefs.Folds
 	FoldPersister FoldPersister
-	// GroupHider hides groups; without one, none can be.
-	GroupHider GroupHider
+	// GroupEditor changes the groups; without one, none can be.
+	GroupEditor GroupEditor
 	// StopKeeper tells what ran until the sessions last stopped. Nil tells of no
 	// stop.
 	StopKeeper StopKeeper
@@ -194,8 +194,8 @@ func Build(deps Deps) Model {
 	if deps.AgesAsOf != nil {
 		opts = append(opts, WithAgesAsOf(deps.AgesAsOf))
 	}
-	if deps.GroupHider != nil {
-		opts = append(opts, WithGroupHider(deps.GroupHider))
+	if deps.GroupEditor != nil {
+		opts = append(opts, WithGroupEditor(deps.GroupEditor))
 	}
 	if deps.StopKeeper != nil {
 		opts = append(opts, WithStopKeeper(deps.StopKeeper))

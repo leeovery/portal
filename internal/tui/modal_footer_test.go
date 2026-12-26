@@ -62,7 +62,7 @@ func TestRenderKeyHint(t *testing.T) {
 	}
 }
 
-func TestRenderConfirmCancelFooter(t *testing.T) {
+func TestRenderModalFooter(t *testing.T) {
 	cases := []struct {
 		name                                             string
 		confirmKey, confirmLabel, cancelKey, cancelLabel string
@@ -87,30 +87,10 @@ func TestRenderConfirmCancelFooter(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := renderConfirmCancelFooter(tc.confirmKey, tc.confirmLabel, tc.cancelKey, tc.cancelLabel, tc.th, tc.colourless)
+			got := renderModalFooter([]footerHintGroup{{tc.confirmKey, tc.confirmLabel}, {tc.cancelKey, tc.cancelLabel}}, tc.th, tc.colourless)
 			if got != tc.want {
-				t.Errorf("renderConfirmCancelFooter mismatch\n got: %q\nwant: %q", got, tc.want)
+				t.Errorf("renderModalFooter mismatch\n got: %q\nwant: %q", got, tc.want)
 			}
 		})
-	}
-}
-
-func TestRenameModalFooterRow(t *testing.T) {
-	modes := builtinThemeCases(t)
-
-	for _, md := range modes {
-		for _, cl := range []bool{false, true} {
-			got := renameModalFooterRow(md.th, cl)
-			exp := goldenRenameFooterDark
-			if md.name == "light" {
-				exp = goldenRenameFooterLight
-			}
-			if cl {
-				exp = goldenRenameFooterNoCol
-			}
-			if got != exp {
-				t.Errorf("renameModalFooterRow %s colourless=%v drift\n got: %q\nwant: %q", md.name, cl, got, exp)
-			}
-		}
 	}
 }

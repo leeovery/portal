@@ -63,11 +63,27 @@ func (m Model) shownInHeader(room int) string {
 	case m.burstPending && m.burstTotal > 0:
 		return cutCells(accent.Render(fmt.Sprintf(" Opening %d of %d…", m.burstDone, m.burstTotal)), room, "…")
 	case m.multiSelectMode:
-		return cutCells(accent.Render(fmt.Sprintf(" %d selected", len(m.selectedSessions))), room, "…")
+		return cutCells(accent.Render(" "+m.pickedNote()), room, "…")
 	case m.finding():
 		return m.foundText(room)
 	}
 	return m.ordersInHeader(room)
+}
+
+// pickedNote is how many sessions are marked, and how many of those the list has no
+// row for, since Enter opens them all the same.
+func (m Model) pickedNote() string {
+	missing := 0
+	for name := range m.selectedSessions {
+		if indexOf(lineID{lineSession, name}, m.sessionList.VisibleItems()) < 0 {
+			missing++
+		}
+	}
+	note := fmt.Sprintf("%d selected", len(m.selectedSessions))
+	if missing > 0 {
+		note += fmt.Sprintf(", %d not shown", missing)
+	}
+	return note
 }
 
 // ordersInHeader is the three orders, the one in use as a chip, which stands
@@ -101,27 +117,30 @@ func (m Model) orderInHeader(name string, inUse bool) string {
 }
 
 // sessionsNote is how many sessions run and how many are asleep, hidden ones
-// included: empty with none, and under the width that has room for it. While
-// finding, it is how many are found.
+// included, or of the group shown alone: empty with none, and under the width that
+// has room for it. While finding, it is how many are found.
 func (m Model) sessionsNote() string {
 	if m.sessionList.searching() {
 		return m.sessionList.matchesNote()
 	}
-	w, _ := m.termDims()
-	rows := m.filteredSessions()
-	if w < wordWidth || len(rows) == 0 {
-		return ""
-	}
-	asleep := 0
-	for _, s := range rows {
-		if s.Asleep {
+	running, asleep := 0, 0
+	for _, row := range m.sessionList.all {
+		switch {
+		case m.alone.on && !m.alone.is(row.Place.Group):
+		case row.Session.Asleep:
 			asleep++
+		default:
+			running++
 		}
 	}
-	if asleep == len(rows) {
+	w, _ := m.termDims()
+	switch {
+	case w < wordWidth, running+asleep == 0:
+		return ""
+	case running == 0:
 		return fmt.Sprintf("%d asleep", asleep)
 	}
-	return fmt.Sprintf("%d running · %d asleep", len(rows)-asleep, asleep)
+	return fmt.Sprintf("%d running · %d asleep", running, asleep)
 }
 
 func (m Model) filterStyles(styles textinput.Styles) textinput.Styles {

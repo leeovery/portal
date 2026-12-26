@@ -65,6 +65,8 @@ type ThemePersister interface {
 type ProjectEditor interface {
 	Rename(path, newName, via string) error
 	SetGroup(path, group, via string) (project.GroupChange, error)
+	// SetNewGroup is SetGroup for a group it makes, refusing one there is.
+	SetNewGroup(path, group, via string) (project.GroupChange, error)
 	ClearGroup(path, via string) (project.GroupChange, error)
 }
 
@@ -107,7 +109,8 @@ type Model struct {
 	stopAnswered  bool
 	folds         folds
 	foldPersister FoldPersister
-	groupHider    GroupHider
+	alone         groupAlone
+	groupEditor   GroupEditor
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
@@ -225,17 +228,23 @@ type Model struct {
 	// under is what is open beneath modal, the last opened last.
 	under []modalState
 	// newSession and edit are the cards that start a session and edit a project,
-	// and removing what the prompt asks to remove.
+	// groups that of every group, group that of one, link that of a folder to link
+	// to it, and removing what the prompt asks to remove.
 	newSession newSession
 	edit       projectEdit
+	groups     groupsCard
+	group      groupEdit
+	link       folderLink
 	removing   removal
 	// saves are the user's changes to the projects still under way, each begun once
 	// the one before it has ended, and starts the sessions being started. failures
 	// is why any that failed did, until that has been told.
 	saves, starts []*underWay
 	failures      failures
-	// folders reads the disk for the new-session card.
+	// folders reads the disk for the cards that offer folders, and reads is what it
+	// has said since one of them was opened.
 	folders FolderReader
+	reads   folderReads
 	// command is what every session the picker makes runs, nil for a shell.
 	command []string
 
@@ -288,9 +297,10 @@ type Model struct {
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
 	// stale tick from a replaced flash cannot early-clear the current message.
 	flashText string
-	// flashLabel is the part of it that stands out, empty for none.
-	flashLabel string
-	flashGen   uint64
+	// flashLabel is the part of it that stands out, empty for none, and flashBefore
+	// what comes ahead of that.
+	flashBefore, flashLabel string
+	flashGen                uint64
 	// flashRole is how the flash is drawn: a warning, or what was done.
 	flashRole noticeBandRole
 	// flashOrigin is the precedence tier: reset by setFlash and stamped only by

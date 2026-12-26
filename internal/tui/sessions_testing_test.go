@@ -127,6 +127,7 @@ func byGroupWithoutGroups(t *testing.T) Model {
 // groupHiderStub records each change made to the groups: the group hidden, or
 // "every" for them all shown.
 type groupHiderStub struct {
+	GroupEditor
 	asked []string
 	err   error
 }
@@ -168,7 +169,7 @@ func selectionBgParams(t *testing.T, th theme.Theme) string {
 
 // sessionsFooterKeys is what the footer names with nothing blocked or hidden.
 func sessionsFooterKeys() []keymapEntry {
-	return keysNamed(dropKeymapKey(sessionsKeymap(), groupsKey), footerKeys)
+	return keysNamed(sessionsKeymap(), footerKeys)
 }
 
 func (m Model) selectedSessionItem() (SessionItem, bool) {

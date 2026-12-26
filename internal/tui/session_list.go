@@ -71,6 +71,34 @@ func (i SessionItem) lineID() lineID { return lineID{lineSession, i.Session.Name
 func (i GroupItem) lineID() lineID   { return lineID{lineGroup, foldKey(i.Group)} }
 func (i AsleepItem) lineID() lineID  { return lineID{lineAsleep, foldKey(i.Group)} }
 
+// renamed is id, a line of the group n names being that group's under its new name.
+func (id lineID) renamed(n naming) lineID {
+	if (id.kind == lineGroup || id.kind == lineAsleep) && id.key == foldKey(n.was) {
+		id.key = foldKey(n.now)
+	}
+	return id
+}
+
+// renameGroup has the cursor stay on the line it is on as its group's name changes,
+// the list still to be arranged again.
+func (l *sessionList) renameGroup(n naming) {
+	l.items = slices.Clone(l.items)
+	for i, item := range l.items {
+		if id := idOf(item); id == id.renamed(n) {
+			continue
+		}
+		switch line := item.(type) {
+		case GroupItem:
+			line.Group = n.now
+			l.items[i] = line
+		case AsleepItem:
+			line.Group = n.now
+			l.items[i] = line
+		}
+	}
+	l.began, l.chosen = l.began.renamed(n), l.chosen.renamed(n)
+}
+
 func idOf(item list.Item) lineID {
 	if item, ok := item.(lineIDer); ok {
 		return item.lineID()
@@ -102,6 +130,9 @@ func (l sessionList) query() string { return strings.TrimSpace(l.input.Value()) 
 func (l sessionList) searching() bool { return l.state != list.Unfiltered && l.query() != "" }
 
 func (l sessionList) byGroup() bool { return l.order == prefs.ModeByGroup && !l.searching() }
+
+// groupSaid is whether something over a session says its group already.
+func (l sessionList) groupSaid() bool { return l.byGroup() || l.alone.on && !l.searching() }
 
 func (l sessionList) Index() int                    { return l.cursor }
 func (l sessionList) Width() int                    { return l.width }

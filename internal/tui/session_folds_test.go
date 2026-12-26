@@ -2,12 +2,15 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/prefs"
@@ -36,7 +39,7 @@ func byGroupModel(t *testing.T, hidden ...string) (Model, *foldKeeper, *groupHid
 	t.Helper()
 	m := listModel(t, prefs.ModeByGroup, 100, 40, orderedSessions(), orderedCatalog(hidden...))
 	keeper, hider := &foldKeeper{}, &groupHiderStub{}
-	m.foldPersister, m.groupHider, m.projectStore = keeper, hider, stubProjectStore{}
+	m.foldPersister, m.groupEditor, m.projectStore = keeper, hider, stubProjectStore{}
 	return m, keeper, hider
 }
 
@@ -323,23 +326,6 @@ func TestHidingAGroup(t *testing.T) {
 	})
 }
 
-func TestTheGroupsKey(t *testing.T) {
-	m, _, hider := byGroupModel(t, "Lumen")
-	m, _ = pressKeys(m, keyG)
-	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "Lumen") {
-		t.Errorf("the list holds %q, want Lumen back", got)
-	}
-	if m.SeeThrough(io.Discard); !slices.Equal(hider.asked, []string{"every"}) {
-		t.Errorf("g asked for %q, want every group back", hider.asked)
-	}
-
-	m, _, hider = byGroupModel(t)
-	m, _ = pressKeys(m, keyG)
-	if len(hider.asked) != 0 || bandText(m) != noGroupHidden {
-		t.Errorf("with none hidden g asked for %q and said %q", hider.asked, bandText(m))
-	}
-}
-
 // A group that can't be changed says why, and the list stays.
 func TestAGroupThatCantBeHiddenSaysWhy(t *testing.T) {
 	m, _, hider := byGroupModel(t)
@@ -388,16 +374,121 @@ func TestFoldsAsSaved(t *testing.T) {
 	}
 }
 
-// Behind a filter, which finds the sessions of hidden groups too, showing them
-// again would change nothing the user can see.
-func TestTheShowHiddenKeyDoesNothingBehindAFilter(t *testing.T) {
-	m, _, hider := byGroupModel(t, "Lumen")
-	if _, cmd := pressKeys(m, keyG); cmd == nil {
-		t.Fatal("g does nothing with a group hidden and no filter, so this proves nothing")
+// Behind a filter no order or group shows, and the footer doesn't name g.
+func TestTheGroupsCardOpensOnlyOverTheWholeList(t *testing.T) {
+	m, _, _ := byGroupModel(t, "Lumen")
+	if over, _ := pressKeys(m, keyG); over.modal != modalGroups {
+		t.Fatalf("g opened modal %v, want the groups card", over.modal)
 	}
 	m, _ = pressKeys(m, keySlash, press('d'), keyEnter)
-	if _, cmd := pressKeys(m, keyG); cmd != nil {
-		cmd()
-		t.Errorf("g ran a command behind the filter, asking %q", hider.asked)
+	if over, _ := pressKeys(m, keyG); over.modal != modalNone {
+		t.Errorf("behind a filter g opened modal %v", over.modal)
+	}
+}
+
+// The picker's part in it is over as it closes, so what stores the change moves the
+// fold.
+func TestAFoldGoesWithItsGroup(t *testing.T) {
+	fold := prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"harbour"}}
+	const folded = `{"folds":{"folded":["harbour"],"asleep_open":["harbour"]}}`
+	for name, tt := range map[string]struct {
+		keys []tea.KeyPressMsg
+		want prefs.Folds
+	}{
+		"renamed":                {slices.Concat([]tea.KeyPressMsg{keyG, keyDown, press('e')}, renamingTo("quay")), prefs.Folds{Folded: []string{"quay"}, AsleepOpen: []string{"quay"}}},
+		"deleted":                {[]tea.KeyPressMsg{keyG, keyDown, press('d'), press('y')}, prefs.Folds{}},
+		"deleted and made again": {slices.Concat([]tea.KeyPressMsg{keyG, keyDown, press('d'), press('y'), press('n')}, entering("harbour")), prefs.Folds{}},
+	} {
+		for _, closed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, closed first %v", name, closed), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					c := contest(t)
+					store := prefs.NewStore(writtenPrefsFile(t, folded))
+					c.foldPersister, c.folds = store, foldsFrom(fold)
+					c.press(tt.keys...)
+					if closed {
+						close(c.store.held)
+						c.SeeThrough(io.Discard)
+						for _, answer := range c.parked {
+							<-answer
+						}
+					} else {
+						c.release()
+						if got := c.folds.saved(); fmt.Sprint(got) != fmt.Sprint(tt.want) {
+							c.Errorf("here %+v is folded, want %+v", got, tt.want)
+						}
+					}
+					if got, err := store.LoadFolds(); err != nil || fmt.Sprint(got) != fmt.Sprint(tt.want) {
+						c.Errorf("kept %+v, %v; want %+v", got, err, tt.want)
+					}
+				})
+			})
+		}
+	}
+
+	t.Run("one that couldn't be deleted keeps it", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := contest(t)
+			keeper := &foldKeeper{was: fold}
+			c.foldPersister, c.folds, c.store.deleteErr = keeper, foldsFrom(fold), errDisk
+			c.press(keyG, keyDown, press('d'), press('y'))
+			c.reads()
+			c.release()
+			if len(keeper.kept) != 0 || !c.folds.folded["harbour"] {
+				c.Errorf("kept %+v, and here %+v is folded; want harbour folded still", keeper.kept, c.folds.saved())
+			}
+		})
+	})
+
+	t.Run("one made has none of an old one's", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := contest(t)
+			keeper := &foldKeeper{was: prefs.Folds{Folded: []string{"", "acme"}}}
+			c.foldPersister = keeper
+			c.press(before(entering("acme"), keyG, press('n'))...)
+			c.release()
+			if want := (prefs.Folds{Folded: []string{""}}); fmt.Sprint(keeper.was) != fmt.Sprint(want) {
+				c.Errorf("kept %+v, want %+v", keeper.was, want)
+			}
+		})
+	})
+}
+
+func writtenPrefsFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestAGroupRenamedKeepsItsFold(t *testing.T) {
+	for name, tt := range map[string]struct {
+		refused bool
+		want    prefs.Folds
+	}{
+		"stored":  {false, prefs.Folds{Folded: []string{"quay"}, AsleepOpen: []string{"quay"}}},
+		"refused": {true, prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"harbour"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := contest(t)
+				kept := prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"harbour"}}
+				keeper := &foldKeeper{was: kept}
+				c.foldPersister, c.folds = keeper, foldsFrom(kept)
+				c.renameToQuay()
+				if len(keeper.kept) != 0 || !c.folds.folded["harbour"] {
+					c.Errorf("kept %+v before it is stored, and folded are %+v", keeper.kept, c.folds.folded)
+				}
+				if tt.refused {
+					c.elsewhere(addQuay(c.home))
+				}
+				c.release()
+				if fmt.Sprint(keeper.was) != fmt.Sprint(tt.want) || fmt.Sprint(c.folds.saved()) != fmt.Sprint(tt.want) {
+					c.Errorf("kept are %+v, and here %+v; want %+v", keeper.was, c.folds.saved(), tt.want)
+				}
+			})
+		})
 	}
 }

@@ -95,6 +95,18 @@ func (s *memoryProjects) Rename(path, name, _ string) error {
 
 func (s *memoryProjects) SetGroup(path, group, _ string) (project.GroupChange, error) {
 	defer s.lock("set " + path + " " + group)()
+	return s.setGroup(path, group)
+}
+
+func (s *memoryProjects) SetNewGroup(path, group, _ string) (project.GroupChange, error) {
+	defer s.lock("set " + path + " new " + group)()
+	if _, err := s.catalog.FreeGroupName(group, ""); err != nil {
+		return project.GroupChange{}, err
+	}
+	return s.setGroup(path, group)
+}
+
+func (s *memoryProjects) setGroup(path, group string) (project.GroupChange, error) {
 	if s.err != nil {
 		return project.GroupChange{}, s.err
 	}
@@ -116,22 +128,6 @@ func (s *memoryProjects) ClearGroup(path, _ string) (project.GroupChange, error)
 		s.catalog.Projects[s.at(path)].Group = ""
 	}
 	return project.GroupChange{}, s.err
-}
-
-func (s *memoryProjects) HideGroup(group string, hidden bool, _ string) error {
-	defer s.lock("hide " + group)()
-	if s.err == nil {
-		s.catalog = s.catalog.GroupHidden(group, hidden)
-	}
-	return s.err
-}
-
-func (s *memoryProjects) ShowEveryGroup(string) error {
-	defer s.lock("show every group")()
-	if s.err == nil {
-		s.catalog = s.catalog.EveryGroupShown()
-	}
-	return s.err
 }
 
 // cardOn is the list with the card of the project called name open over it.
@@ -334,7 +330,7 @@ func TestTheGroupFieldStoresWhatIsChosen(t *testing.T) {
 		"its folder's, by f, which it is in":     {project: "api", keys: then(press('f')), hint: "From its folder."},
 		"no more than one is stored for a walk":  {project: "api", keys: then(keyRight, keyRight, keyLeft, keyEnter), asked: []string{"set " + api + " orchard"}, hint: "Its folder would make it harbour."},
 		"nothing by reaching the slot for a new": {project: "relay", keys: then(keyRight, keyRight, keyTab), hint: "Its folder would make it harbour."},
-		"a new one, named":                       {project: "relay", keys: then(keyRight, keyRight, keyEnter, press('f'), press('x'), keyEnter), asked: []string{"set " + relay + " fx"}, hint: "Its folder would make it harbour."},
+		"a new one, named":                       {project: "relay", keys: then(keyRight, keyRight, keyEnter, press('f'), press('x'), keyEnter), asked: []string{"set " + relay + " new fx"}, hint: "Its folder would make it harbour."},
 		"a new one, given up":                    {project: "relay", keys: then(keyRight, keyRight, keyEnter, press('f'), keyEsc, keyEsc)},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -537,4 +533,53 @@ func TestAnAliasThatNamesAnotherFolderNowIsKept(t *testing.T) {
 	if _, there := aliases.aliases["b"]; there || len(m.edit.aliases.values) != 0 {
 		t.Errorf("the aliases are %v and the card has %q, want b gone", aliases.aliases, m.edit.aliases.values)
 	}
+}
+
+// change makes a change to the groups, as the catalog has it.
+func (s *memoryProjects) change(asked string, made func(project.Catalog) project.Catalog) error {
+	defer s.lock(asked)()
+	if s.err == nil {
+		s.catalog = made(s.catalog)
+	}
+	return s.err
+}
+
+func (s *memoryProjects) HideGroup(group string, hidden bool, _ string) error {
+	asked := "show "
+	if hidden {
+		asked = "hide "
+	}
+	return s.change(asked+group, func(c project.Catalog) project.Catalog { return c.GroupHidden(group, hidden) })
+}
+
+func (s *memoryProjects) ShowEveryGroup(string) error {
+	return s.change("show every group", project.Catalog.EveryGroupShown)
+}
+
+func (s *memoryProjects) AddGroup(name, _ string) error {
+	return s.change("add "+name, func(c project.Catalog) project.Catalog { return c.GroupAdded(name) })
+}
+
+func (s *memoryProjects) RenameGroup(group, to, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, s.change("call "+group+" "+to, func(c project.Catalog) project.Catalog { return c.GroupRenamed(group, to) })
+}
+
+func (s *memoryProjects) DeleteGroup(group, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, s.change("delete "+group, func(c project.Catalog) project.Catalog { return c.GroupDeleted(group) })
+}
+
+func (s *memoryProjects) ReplaceFolder(was, folder, from, group, _ string) (bool, error) {
+	return true, s.change("put "+folder+" from ["+from+"] in place of "+was+" in "+group, func(c project.Catalog) project.Catalog {
+		return c.FolderReplaced(was, folder, from, group, project.SpelledDirKey)
+	})
+}
+
+func (s *memoryProjects) MoveFolder(folder, from, to, _ string) (bool, error) {
+	moved := false
+	err := s.change("move "+folder+" from ["+from+"] to ["+to+"]", func(c project.Catalog) project.Catalog {
+		after := c.FolderMoved(folder, from, to, project.SpelledDirKey)
+		moved = !reflect.DeepEqual(after, c)
+		return after
+	})
+	return moved, err
 }

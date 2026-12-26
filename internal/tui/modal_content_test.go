@@ -20,15 +20,15 @@ func renderKillModalContent(name string, fromInside bool, th theme.Theme, colour
 }
 
 func renderDestructiveConfirm(spec destructiveConfirmSpec, th theme.Theme, colourless bool) string {
-	return joinedPanel(destructiveConfirmLayout(spec, th, colourless).compartments, th.Border, th, colourless)
+	return joinedPanel(destructiveConfirmLayout(spec, 120, th, colourless).compartments, th.Border, th, colourless)
 }
 
 func renderRemoveModalContent(name, path string, th theme.Theme, colourless bool) string {
-	return renderDestructiveConfirm(projectRemoval(project.Project{Name: name}, path).spec(th, colourless), th, colourless)
+	return renderDestructiveConfirm(projectRemoval(project.Project{Name: name}, path).spec(), th, colourless)
 }
 
 func renderRenameModalContent(input textinput.Model, oldName string, th theme.Theme, colourless bool) string {
-	return joinedPanel(renameModalLayout(input, oldName, th, colourless).compartments, th.Border, th, colourless)
+	return joinedPanel(renameModalLayout(input, oldName, 120, th, colourless).compartments, th.Border, th, colourless)
 }
 
 func helpModalBody(entries []keymapEntry, th theme.Theme, colourless bool) string {

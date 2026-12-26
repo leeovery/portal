@@ -23,6 +23,9 @@ type noGroupEdits struct{}
 func (noGroupEdits) SetGroup(string, string, string) (project.GroupChange, error) {
 	return project.GroupChange{}, nil
 }
+func (noGroupEdits) SetNewGroup(string, string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
 func (noGroupEdits) ClearGroup(string, string) (project.GroupChange, error) {
 	return project.GroupChange{}, nil
 }

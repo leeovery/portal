@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 
@@ -14,13 +13,6 @@ import (
 // kept now, which another picker may have changed since this one opened.
 type FoldPersister interface {
 	ChangeFolds(change func(prefs.Folds) prefs.Folds) error
-}
-
-// GroupHider takes a group's sessions off the list, and puts every hidden
-// group's back.
-type GroupHider interface {
-	HideGroup(group string, hidden bool, via string) error
-	ShowEveryGroup(via string) error
 }
 
 // folds is what the list has folded, each group by its foldKey, so it follows
@@ -72,6 +64,21 @@ func (f folds) withAsleepOpen(group string, open bool) folds {
 	return f
 }
 
+// without is f with nothing of group.
+func (f folds) without(group string) folds {
+	return f.withFolded(group, false).withAsleepOpen(group, false)
+}
+
+// renamed is f with what it has of the group n names under its new name. One made
+// has nothing of an old one's of the name.
+func (f folds) renamed(n naming) folds {
+	if n.was == "" {
+		return f.without(n.now)
+	}
+	folded, open := f.folded[foldKey(n.was)], f.asleepOpen[foldKey(n.was)]
+	return f.without(n.was).withFolded(n.now, folded).withAsleepOpen(n.now, open)
+}
+
 // notIn is what f remembers of that names no group of c, so a group made later
 // under an old one's name opens as any new one does.
 func (f folds) notIn(c project.Catalog) []string {
@@ -99,11 +106,6 @@ func WithFolds(saved prefs.Folds) Option {
 // as long as the picker.
 func WithFoldPersister(p FoldPersister) Option {
 	return func(m *Model) { m.foldPersister = p }
-}
-
-// WithGroupHider hides groups through h. Without it, none can be.
-func WithGroupHider(h GroupHider) Option {
-	return func(m *Model) { m.groupHider = h }
 }
 
 // handleFoldKey folds or opens what the cursor is on, or in: the group's asleep
@@ -140,24 +142,30 @@ func (m *Model) foldAsleep(group string) {
 	m.rebuildSessionList()
 }
 
-// changeFolds makes one change to the folds, here and as they are kept. Keeping
-// it is best-effort, as keeping the order is.
+// changeFolds makes one change to the folds, here and as they are kept.
 func (m *Model) changeFolds(change func(folds) folds) {
 	m.folds = change(m.folds)
-	if m.foldPersister != nil {
-		_ = m.foldPersister.ChangeFolds(func(kept prefs.Folds) prefs.Folds { return change(foldsFrom(kept)).saved() })
+	keepFolds(m.foldPersister, change)
+}
+
+// keepFolds makes change to the folds as p keeps them, nil keeping none. It is
+// best-effort, as keeping the order is.
+func keepFolds(p FoldPersister, change func(folds) folds) {
+	if p != nil {
+		_ = p.ChangeFolds(func(kept prefs.Folds) prefs.Folds { return change(foldsFrom(kept)).saved() })
 	}
 }
 
-// forgetFoldsGone drops the folds of groups the projects no longer name.
+// forgetFoldsGone drops the folds of groups the projects no longer name. One being
+// deleted here is there until that is stored.
 func (m *Model) forgetFoldsGone() {
-	gone := m.folds.notIn(m.catalog)
+	gone := m.folds.notIn(m.storedCatalog)
 	if len(gone) == 0 {
 		return
 	}
 	m.changeFolds(func(f folds) folds {
 		for _, group := range gone {
-			f = f.withFolded(group, false).withAsleepOpen(group, false)
+			f = f.without(group)
 		}
 		return f
 	})
@@ -178,42 +186,10 @@ func (m Model) hiddenGroups() []string {
 // group, so there is nothing to hide.
 func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
 	group := groupOf(m.chosenItem())
-	if m.groupHider == nil || !m.sessionList.byGroup() || group == "" {
+	if m.groupEditor == nil || !m.sessionList.byGroup() || group == "" {
 		return m, nil
 	}
-	hider := m.groupHider
-	cmd := m.saveProjects(act{group, "hiding", "hidden"},
-		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupHidden(group, true) },
-		func() error {
-			if err := hider.HideGroup(group, true, "tui"); err != nil {
-				return fmt.Errorf("couldn't hide %s: %w", group, err)
-			}
-			return nil
-		})
-	return m, cmd
-}
-
-const noGroupHidden = "No group is hidden"
-
-// handleGroupsKey puts back every group hidden, until the groups have a card of
-// their own to be shown from.
-func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
-	switch {
-	case m.groupHider == nil, m.sessionList.searching():
-		return m, nil
-	case len(m.hiddenGroups()) == 0:
-		cmd := m.setDoneFlash(notice{text: noGroupHidden})
-		return m, cmd
-	}
-	hider := m.groupHider
-	cmd := m.saveProjects(act{"every group", "showing", "shown"},
-		func(c project.Catalog, _ func(string) string) project.Catalog { return c.EveryGroupShown() },
-		func() error {
-			if err := hider.ShowEveryGroup("tui"); err != nil {
-				return fmt.Errorf("couldn't show every group: %w", err)
-			}
-			return nil
-		})
+	cmd := m.hideGroup(group, true)
 	return m, cmd
 }
 

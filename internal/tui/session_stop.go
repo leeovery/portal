@@ -145,7 +145,7 @@ func (m Model) tellsOfStop() bool {
 }
 
 // stopBandRows is how many rows of text the stop's band may take.
-func (m Model) stopBandRows() int { return m.stayingBandRows() - 1 }
+func (m Model) stopBandRows() int { return m.stayingBandRows() - blankUnderBand }
 
 func (m Model) stopNotice() notice {
 	what, left := "Your sessions stopped", "Everything"

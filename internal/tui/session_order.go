@@ -17,18 +17,23 @@ type arrangement struct {
 	// all is every session, one flat list in state order, which a filter looks
 	// through: those folded away and those of hidden groups among them.
 	all []SessionItem
-	// hidden are the groups left off the list, by name.
+	// hidden are the groups left off the list, by name, and alone the one it shows
+	// in place of all of them.
 	hidden []string
+	alone  groupAlone
 	// sinceStop is whether any session listed ran until the sessions' last stop
 	// and has slept since.
 	sinceStop bool
 }
 
 // arrange puts rows in the order given, folded as folds has it, less the groups
-// hidden.
-func arrange(rows []SessionItem, order prefs.SessionListMode, folds folds, hidden []string) arrangement {
-	a := arrangement{order: order, all: slices.SortedFunc(slices.Values(rows), byState), hidden: hidden}
+// hidden, or those of the group alone where there is one.
+func arrange(rows []SessionItem, order prefs.SessionListMode, folds folds, hidden []string, alone groupAlone) arrangement {
+	a := arrangement{order: order, all: slices.SortedFunc(slices.Values(rows), byState), hidden: hidden, alone: alone}
 	shown := slices.DeleteFunc(slices.Clone(a.all), func(row SessionItem) bool {
+		if alone.on {
+			return !alone.is(row.Place.Group)
+		}
 		return row.Place.Group != "" && slices.Contains(hidden, row.Place.Group)
 	})
 	switch order {

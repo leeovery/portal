@@ -58,19 +58,40 @@ func (l *cardList) hold(keys []string, ready bool, now time.Time) {
 	if l.row(keys) < 0 {
 		l.at = ""
 		if ready && len(keys) > 0 {
-			l.at = keys[0]
-			if !l.asked {
-				l.changed = now
-				l.rest(now)
+			if l.at = keys[0]; !l.asked {
+				l.put(keys[0], now)
 			}
 		}
 	}
 	l.asked = false
 }
 
+// near puts the highlight on the row now where the one it was on stood, that having
+// gone: beside what the user was at, not back at the first. Enter waits unless it
+// went by their own doing as they looked at it.
+func (l *cardList) near(keys []string, own bool, now time.Time) {
+	stood := slices.Index(l.drawn.lines, lineID{key: l.at})
+	if l.at == "" || stood < 0 || len(keys) == 0 || l.row(keys) >= 0 {
+		return
+	}
+	at := keys[min(l.offset+stood, len(keys)-1)]
+	if own && !l.uncovered {
+		l.at = at
+		return
+	}
+	l.put(at, now)
+}
+
+// put has the row of key highlighted by none of the user's doing, so Enter waits.
+func (l *cardList) put(key string, now time.Time) {
+	l.at, l.changed = key, now
+	l.rest(now)
+}
+
 // saw notes the rows as they are drawn now, own being that the user's own doing
 // changed them.
 func (l *cardList) saw(drawn picture, own bool, now time.Time) {
+	own, l.uncovered = own && !l.uncovered, false
 	others := !slices.Equal(drawn.lines, l.drawn.lines)
 	switch {
 	case own && others:
@@ -168,6 +189,5 @@ func (m Model) settleList(l *cardList, keys []string, ready bool, view func() ca
 		drawn.lines = append(drawn.lines, lineID{key: k})
 	}
 	drawn.to = len(drawn.lines)
-	l.saw(drawn, usersOwn(msg) && !l.uncovered, now)
-	l.uncovered = false
+	l.saw(drawn, usersOwn(msg), now)
 }

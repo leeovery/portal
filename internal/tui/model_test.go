@@ -1558,6 +1558,10 @@ func (m *mockProjectEditor) SetGroup(string, string, string) (project.GroupChang
 	return project.GroupChange{}, m.err
 }
 
+func (m *mockProjectEditor) SetNewGroup(string, string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, m.err
+}
+
 func (m *mockProjectEditor) ClearGroup(string, string) (project.GroupChange, error) {
 	return project.GroupChange{}, m.err
 }

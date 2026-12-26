@@ -32,5 +32,5 @@ func (m Model) askRemoveProject(p project.Project) (tea.Model, tea.Cmd) {
 
 // projectRemoval asks to remove p, its folder said as path.
 func projectRemoval(p project.Project, path string) removal {
-	return removal{title: removeTitle, name: p.Name, of: path, consequence: removeConsequence, label: removeLabelConfirm}
+	return removal{title: removeTitle, name: oneLine(p.Name), of: path, consequence: removeConsequence, label: removeLabelConfirm}
 }

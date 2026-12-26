@@ -607,7 +607,7 @@ func TestThemePanel_OverlayCutsMidLabel(t *testing.T) {
 	if got, want := string(covered[:cut]), string(full[:cut]); got != want {
 		t.Errorf("the covered footer reflowed: got %q, want the unreduced footer's first %d cells %q", got, cut, want)
 	}
-	if want := "z snoo"; !strings.HasSuffix(string(covered[:cut]), want) {
+	if want := "n n"; !strings.HasSuffix(string(covered[:cut]), want) {
 		t.Errorf("the cut does not land mid-label: %q does not end in %q", string(covered[:cut]), want)
 	}
 	if strings.Contains(string(covered), "? help") {

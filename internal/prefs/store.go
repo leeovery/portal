@@ -9,7 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
+	"sync"
 
 	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/resumemode"
@@ -232,9 +234,15 @@ func (s *Store) readFileStrict() (prefsFile, bool, error) {
 	return f, true, nil
 }
 
+// changing holds each change in this process to its own turn, from its read to its
+// write: the picker makes some off its update loop.
+var changing sync.Mutex
+
 // The strict re-read happens at write time, not load: a stale snapshot would
 // silently revert another instance's commit.
 func (s *Store) mutate(fn func(f *prefsFile, existed bool) bool) error {
+	changing.Lock()
+	defer changing.Unlock()
 	f, existed, err := s.readFileStrict()
 	if err != nil {
 		return err
@@ -320,7 +328,7 @@ func (s *Store) LoadFolds() (Folds, error) {
 
 // ChangeFolds changes what the picker has folded, as the file has it now,
 // so what another picker folded stays. Every other key is left untouched, as
-// Save leaves it.
+// Save leaves it, and with nothing changed so is the file.
 func (s *Store) ChangeFolds(change func(Folds) Folds) error {
 	return s.mutate(func(f *prefsFile, _ bool) bool {
 		var kept Folds
@@ -328,6 +336,9 @@ func (s *Store) ChangeFolds(change func(Folds) Folds) error {
 			kept = Folds(*f.Folds)
 		}
 		folds := change(kept)
+		if slices.Equal(folds.Folded, kept.Folded) && slices.Equal(folds.AsleepOpen, kept.AsleepOpen) {
+			return false
+		}
 		f.Folds = nil
 		if len(folds.Folded)+len(folds.AsleepOpen) > 0 {
 			v := foldsValue(folds)

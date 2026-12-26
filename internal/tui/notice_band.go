@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	"charm.land/lipgloss/v2"
 	"github.com/leeovery/portal/internal/spawn"
@@ -24,6 +25,8 @@ const (
 	bandDone
 	// bandStopped tells of the sessions' last stop, until Esc or an open.
 	bandStopped
+	// bandAlone says only one group is shown, until Esc.
+	bandAlone
 	// bandUnsupported says Portal can open no windows in this terminal, and
 	// where to read of it.
 	bandUnsupported
@@ -39,7 +42,7 @@ const noGroupsSignpostText = "No groups yet — link a folder to one: portal gro
 
 func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
 	switch r {
-	case bandWarning, bandStartup, bandDone, bandStopped, bandUnsupported:
+	case bandWarning, bandStartup, bandDone, bandStopped, bandAlone, bandUnsupported:
 		return th.AccentAttention
 	default:
 		return th.AccentPrimary
@@ -93,38 +96,70 @@ func newBandBase(role noticeBandRole, th theme.Theme, colourless bool) bandBase 
 	tint := role.tintToken(th)
 	return bandBase{
 		tint: tint,
-		bar:  noticeBandFgStyle(role.barToken(th), tint, th, colourless).Bold(role == bandDone || role == bandStopped).Render(noticeBarGlyph),
+		bar:  noticeBandFgStyle(role.barToken(th), tint, th, colourless).Bold(role == bandDone || role == bandStopped || role == bandAlone).Render(noticeBarGlyph),
 		gap:  noticeBandTintStyle(tint, th, colourless).Render(" "),
 	}
 }
 
 // notice is what a band says. label, where there is one, is the part of text
-// that stands out, and hint the key at its right.
-type notice struct{ text, label, hint string }
+// that stands out, before being what comes ahead of it, and hint what is at its right,
+// after the key it says the use of where key names one.
+type notice struct{ text, before, label, key, hint string }
+
+// noticeOf says label between before and after, standing out.
+func noticeOf(before, label, after string) notice {
+	return notice{text: before + label + after, before: before, label: label}
+}
+
+// lettersIn is how many characters text has that wrapping leaves be: all but spaces.
+func lettersIn(text string) int { return len([]rune(strings.Join(strings.Fields(text), ""))) }
 
 // bandRows is a band's text as it is laid out: its rows, what of them stands
-// out, and a hint at the right end of the first, where link leads.
+// out, and a hint at the right end of the first, after its key, where link leads.
 type bandRows struct {
-	rows              []string
-	label, hint, link string
+	rows                           []string
+	before, label, key, hint, link string
+}
+
+// labelled is text, the row that is the band's row'th, about its label, which stands
+// out. ok is false where it isn't in that row, or not whole.
+func (b bandRows) labelled(row int) (before, after string, ok bool) {
+	at, text := lettersIn(b.before), b.rows[row]
+	for _, above := range b.rows[:row] {
+		at -= lettersIn(above)
+	}
+	if b.label == "" || at < 0 {
+		return "", "", false
+	}
+	for i, r := range text {
+		if unicode.IsSpace(r) {
+			continue
+		}
+		if at == 0 {
+			after, ok = strings.CutPrefix(text[i:], b.label)
+			return text[:i], after, ok
+		}
+		at--
+	}
+	return "", "", false
 }
 
 // The result is multi-line when the message does not fit the width left after
 // the prefix, so a caller budgeting rows must measure the rendered height.
 func renderNoticeBand(role noticeBandRole, said notice, width int, th theme.Theme, colourless bool) string {
 	rows := wrappedLines(said.text, noticeBandTextWidth(role, width))
-	return renderNoticeBandRows(role, bandRows{rows: rows, label: said.label, hint: said.hint}, width, th, colourless)
+	return renderNoticeBandRows(role, bandRows{rows: rows, before: said.before, label: said.label, hint: said.hint}, width, th, colourless)
 }
 
-// renderBandText is a row's text, the label in it standing out. A label the
-// wrapping cut in two doesn't.
-func renderBandText(role noticeBandRole, text, label string, fg lipgloss.Style, tint theme.Token, th theme.Theme, colourless bool) string {
-	before, after, found := strings.Cut(text, label)
-	if label == "" || !found {
-		return fg.Render(text)
+// renderBandText is the text of said's row'th row, the label in it standing out. A
+// label the wrapping cut in two doesn't.
+func renderBandText(role noticeBandRole, said bandRows, row int, fg lipgloss.Style, tint theme.Token, th theme.Theme, colourless bool) string {
+	before, after, found := said.labelled(row)
+	if !found {
+		return fg.Render(said.rows[row])
 	}
 	out := noticeBandFgStyle(role.barToken(th), tint, th, colourless).Bold(true)
-	drawn := fg.Render(before) + out.Render(label)
+	drawn := fg.Render(before) + out.Render(said.label)
 	if after != "" {
 		drawn += fg.Render(after)
 	}
@@ -157,6 +192,10 @@ func renderNoticeBandRows(role noticeBandRole, said bandRows, width int, th them
 	if said.link != "" {
 		hintStyle = fg.Hyperlink(said.link)
 	}
+	hint := hintStyle.Render(said.hint)
+	if said.key != "" {
+		hint = noticeBandFgStyle(th.AccentKey, tint, th, colourless).Bold(true).Render(said.key) + fg.Render(" "+said.hint+" ")
+	}
 
 	glyph := role.statusGlyph()
 	prefixWidth := noticeBandPrefixWidth(role)
@@ -177,9 +216,9 @@ func renderNoticeBandRows(role noticeBandRole, said bandRows, width int, th them
 		} else if contIndent != "" {
 			segs = append(segs, contIndent)
 		}
-		segs = append(segs, renderBandText(role, text, said.label, fg, tint, th, colourless))
-		if space := w - prefixWidth - lipgloss.Width(text) - lipgloss.Width(said.hint); i == 0 && said.hint != "" && space > 0 {
-			segs = append(segs, noticeBandTintStyle(tint, th, colourless).Render(strings.Repeat(" ", space)), hintStyle.Render(said.hint))
+		segs = append(segs, renderBandText(role, said, i, fg, tint, th, colourless))
+		if space := w - prefixWidth - lipgloss.Width(text) - lipgloss.Width(hint); i == 0 && said.hint != "" && space > 0 {
+			segs = append(segs, noticeBandTintStyle(tint, th, colourless).Render(strings.Repeat(" ", space)), hint)
 		}
 
 		row := lipgloss.JoinHorizontal(lipgloss.Top, segs...)
@@ -231,6 +270,8 @@ func (m Model) renderBand(role noticeBandRole, said notice) string {
 		text := noticeBandTextWidth(role, width)
 		rows := capRows(wrappedRows(said.text, text), text, m.stopBandRows(), "…")
 		return renderNoticeBandRows(role, bandRows{rows: rows}, width, th, m.colourless)
+	case bandAlone:
+		return renderNoticeBandRows(role, m.aloneRows(said, width), width, th, m.colourless)
 	case bandUnsupported:
 		return renderUnsupportedBand(m.detectIdentity, width, th, m.colourless)
 	default:
@@ -260,7 +301,7 @@ func (m Model) flashClaim() (role noticeBandRole, said notice, ok bool) {
 	if m.flashText == "" {
 		return bandWarning, notice{}, false
 	}
-	return m.flashRole, notice{text: m.flashText, label: m.flashLabel}, true
+	return m.flashRole, notice{text: m.flashText, before: m.flashBefore, label: m.flashLabel}, true
 }
 
 // Reads the origin the flash carries and never the message text: precedence
@@ -276,17 +317,32 @@ func (m Model) themeFlashClaim() (role noticeBandRole, said notice, ok bool) {
 // their order changes no rendered outcome. The tier is kept rather than folded
 // away because it is granted at set time by setThemeFlash: a contender that can
 // stay live for a whole panel session belongs below it, as a failure that is still
-// to be told and the start-up warnings do. They come last of all: they stay, so a
-// flash shown over them passes and they show again.
-func (m Model) flashSlotClaim() (role noticeBandRole, said notice, ok bool) {
+// to be told does.
+func (m Model) passingClaim() (role noticeBandRole, said notice, ok bool) {
 	if role, said, live := m.themeFlashClaim(); live {
 		return role, said, true
 	}
 	if role, said, live := m.flashClaim(); live {
 		return role, said, true
 	}
+	if said := m.saysForName(); said != "" {
+		return bandInfo, notice{text: said}, true
+	}
 	if said := m.failures.said(); said != "" {
 		return bandWarning, notice{text: said}, true
+	}
+	return bandWarning, notice{}, false
+}
+
+// flashSlotClaim is what passes, or else what stays under it until Esc: that one
+// group is shown alone, since nothing else says why the other sessions are missing,
+// and then the start-up warnings.
+func (m Model) flashSlotClaim() (role noticeBandRole, said notice, ok bool) {
+	if role, said, live := m.passingClaim(); live {
+		return role, said, true
+	}
+	if role, said, live := m.aloneClaim(); live {
+		return role, said, true
 	}
 	return m.startupWarningsClaim()
 }
