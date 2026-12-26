@@ -284,6 +284,7 @@ func TestPersistentPreRunE_RunsAnInjectedOrchestrator(t *testing.T) {
 			{name: "current", argv: []string{"current"}},
 			{name: "completion zsh", argv: []string{"completion", "zsh"}},
 			{name: "rename", argv: []string{"rename", "api work"}},
+			{name: "group list", argv: []string{"group", "list"}},
 		}
 
 		for _, tt := range tests {
@@ -418,6 +419,12 @@ func TestExecute_ALineCobraRefusesIsAUsageError(t *testing.T) {
 		"too few arguments":           {[]string{"kill"}, "accepts 1 arg(s), received 0"},
 		"an argument it doesn't take": {[]string{"current", "extra"}, `unknown command "extra" for "portal current"`},
 		"an argument to list":         {[]string{"list", "foo"}, `unknown command "foo" for "portal list"`},
+		"a group subcommand mistyped": {[]string{"group", "lnk", "work", "/code"}, `unknown command "lnk" for "portal group"`},
+		"an alias one":                {[]string{"alias", "ls"}, `unknown command "ls" for "portal alias"`},
+		"a hook one":                  {[]string{"hooks", "add"}, `unknown command "add" for "portal hook"`},
+		"a theme one":                 {[]string{"theme", "exprt"}, `unknown command "exprt" for "portal theme"`},
+		"a state one":                 {[]string{"state", "demon"}, `unknown command "demon" for "portal state"`},
+		"a shell with no completion":  {[]string{"completion", "tcsh"}, `unknown command "tcsh" for "portal completion"`},
 		"a required flag missing":     {[]string{"hook", "rm"}, `required flag(s) "on-resume" not set`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -429,6 +436,21 @@ func TestExecute_ALineCobraRefusesIsAUsageError(t *testing.T) {
 
 			if _, ok := errors.AsType[*UsageError](err); !ok || err.Error() != tc.want {
 				t.Errorf("Execute = %T (%v), want the *UsageError %q", err, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestExecute_ACommandThatOnlyHoldsOthersPrintsItsHelp(t *testing.T) {
+	for _, name := range []string{"alias", "completion", "group", "hook", "state", "theme"} {
+		t.Run(name, func(t *testing.T) {
+			withBootstrapDeps(t, BootstrapDeps{Orchestrator: &errRunner{err: errors.New("the bootstrap ran")}})
+			resetRootCmd()
+			var out bytes.Buffer
+			rootCmd.SetOut(&out)
+			rootCmd.SetArgs([]string{name})
+			if err := Execute(); err != nil || !strings.Contains(out.String(), "Usage:\n  portal "+name) {
+				t.Errorf("Execute = %v, printed %q; want its help", err, out.String())
 			}
 		})
 	}

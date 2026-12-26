@@ -953,6 +953,18 @@ func TestDoctorStaleProjectsCheck(t *testing.T) {
 		assertCheck(t, findCheck(t, diagnose(t, staleDeps(t, projectStore)), "stale projects"), checkFail, "2 stale projects")
 	})
 
+	t.Run("one on a volume that's away is not stale, nor pruned", func(t *testing.T) {
+		const away = "/Volumes/portal-test-not-mounted/api"
+		projectStore, projectsPath := seedProjectsJSON(t, t.TempDir(), away)
+		out, _, err := runDoctorWith(t, staleDeps(t, projectStore), "--fix")
+		if err != nil || strings.Contains(out.String(), "Pruned stale project") {
+			t.Errorf("doctor --fix = %v, want nothing to prune:\n%s", err, out)
+		}
+		if after := string(readFileBytes(t, projectsPath)); !strings.Contains(after, away) {
+			t.Errorf("projects.json = %s, want %s kept", after, away)
+		}
+	})
+
 	t.Run("all live passes", func(t *testing.T) {
 		projectStore, _ := seedProjectsJSON(t, t.TempDir())
 		assertCheck(t, findCheck(t, diagnose(t, staleDeps(t, projectStore)), "stale projects"), checkPass, "no stale projects")

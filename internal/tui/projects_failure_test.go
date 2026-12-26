@@ -18,7 +18,9 @@ type refusingProjects struct {
 	listErr  error
 }
 
-func (s refusingProjects) List() ([]project.Project, error)       { return s.projects, s.listErr }
+func (s refusingProjects) Load() (project.Catalog, error) {
+	return project.Catalog{Projects: s.projects}, s.listErr
+}
 func (s refusingProjects) CleanStale() ([]project.Project, error) { return nil, nil }
 func (s refusingProjects) Remove(string, string) error            { return errDisk }
 
@@ -63,57 +65,45 @@ func TestEditModal_AnEditNotKeptSaysWhy(t *testing.T) {
 		cursor  int
 		keys    []tea.KeyPressMsg
 		want    string
-		// wantAliases and wantTags are the chips after.
-		wantAliases, wantTags []string
+		// wantAliases are the chips after.
+		wantAliases []string
 	}
 	for name, tt := range map[string]edit{
 		"a rename": {
 			editor: smProjectEditor{renameErr: errDisk}, field: editFieldName, keys: []tea.KeyPressMsg{enter, press('x'), enter},
-			want: "couldn't rename the project: no space left on device", wantAliases: []string{"a"}, wantTags: []string{"work"},
+			want: "couldn't rename the project: no space left on device", wantAliases: []string{"a"},
 		},
 		"an alias naming another directory": {
 			aliases: smAliasEditor{aliases: map[string]string{"b": "/home/user/code/web"}}, field: editFieldAliases, cursor: 1, keys: []tea.KeyPressMsg{enter, press('b'), enter},
-			want: "alias b already names ~/code/web", wantAliases: []string{"a"}, wantTags: []string{"work"},
+			want: "alias b already names ~/code/web", wantAliases: []string{"a"},
 		},
 		"an alias its line can't hold": {
 			aliases: smAliasEditor{setErr: alias.ErrUnstorable}, field: editFieldAliases, cursor: 1, keys: []tea.KeyPressMsg{enter, press('='), enter},
-			want: "couldn't save alias =: an alias is one name=path line", wantAliases: []string{"a"}, wantTags: []string{"work"},
+			want: "couldn't save alias =: an alias is one name=path line", wantAliases: []string{"a"},
 		},
 		"an alias with the aliases unread": {
 			aliases: smAliasEditor{loadErr: errDisk}, field: editFieldAliases, cursor: 1, keys: []tea.KeyPressMsg{enter, press('b'), enter},
-			want: "couldn't save alias b: no space left on device", wantAliases: []string{"a"}, wantTags: []string{"work"},
+			want: "couldn't save alias b: no space left on device", wantAliases: []string{"a"},
 		},
 		"an alias renamed, the old one not removed": {
 			aliases: smAliasEditor{deleteErr: errDisk}, field: editFieldAliases, keys: []tea.KeyPressMsg{enter, press('b'), enter},
-			want: "couldn't remove alias a: no space left on device", wantAliases: []string{"ab", "a"}, wantTags: []string{"work"},
+			want: "couldn't remove alias a: no space left on device", wantAliases: []string{"ab", "a"},
 		},
 		"an alias removed": {
 			aliases: smAliasEditor{deleteErr: errDisk}, field: editFieldAliases, keys: []tea.KeyPressMsg{press('x')},
-			want: "couldn't remove alias a: no space left on device", wantAliases: []string{"a"}, wantTags: []string{"work"},
+			want: "couldn't remove alias a: no space left on device", wantAliases: []string{"a"},
 		},
 		"an alias emptied": {
 			aliases: smAliasEditor{deleteErr: errDisk}, field: editFieldAliases, keys: []tea.KeyPressMsg{enter, backspace, enter},
-			want: "couldn't remove alias a: no space left on device", wantAliases: []string{"a"}, wantTags: []string{"work"},
-		},
-		"a new tag": {
-			editor: smProjectEditor{addErr: errDisk}, field: editFieldTags, cursor: 1, keys: []tea.KeyPressMsg{enter, press('b'), enter},
-			want: "couldn't save tag b: no space left on device", wantAliases: []string{"a"}, wantTags: []string{"work"},
-		},
-		"a tag replaced": {
-			editor: smProjectEditor{replaceErr: errDisk}, field: editFieldTags, keys: []tea.KeyPressMsg{enter, press('s'), enter},
-			want: "couldn't save tag works: no space left on device", wantAliases: []string{"a"}, wantTags: []string{"work"},
-		},
-		"a tag removed": {
-			editor: smProjectEditor{removeErr: errDisk}, field: editFieldTags, keys: []tea.KeyPressMsg{press('x')},
-			want: "couldn't remove tag work: no space left on device", wantAliases: []string{"a"}, wantTags: []string{"work"},
+			want: "couldn't remove alias a: no space left on device", wantAliases: []string{"a"},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			m := smModel(t, &tt.editor, &tt.aliases, []string{"a"}, []string{"work"})
+			m := smModel(t, &tt.editor, &tt.aliases, []string{"a"})
 			m.activePage, m.home = PageProjects, "/home/user"
 			m.termWidth, m.termHeight = 100, 40
 			m.editFocus = tt.field
-			m.editAliasCursor, m.editTagCursor = tt.cursor, tt.cursor
+			m.editAliasCursor = tt.cursor
 			whole := editModalWidth(m)
 
 			m, _ = pressKeys(m, tt.keys...)
@@ -125,8 +115,8 @@ func TestEditModal_AnEditNotKeptSaysWhy(t *testing.T) {
 			if got := editModalWidth(m); got != whole {
 				t.Errorf("the modal is %d cells wide, want it kept at %d", got, whole)
 			}
-			if !slices.Equal(m.editAliases, tt.wantAliases) || !slices.Equal(m.editTags, tt.wantTags) || m.editName != "proj" {
-				t.Errorf("name %q, aliases %q, tags %q; want proj, %q, %q", m.editName, m.editAliases, m.editTags, tt.wantAliases, tt.wantTags)
+			if !slices.Equal(m.editAliases, tt.wantAliases) || m.editName != "proj" {
+				t.Errorf("name %q, aliases %q; want proj, %q", m.editName, m.editAliases, tt.wantAliases)
 			}
 			if m.editMode != editModeNavigate {
 				t.Error("still editing, want the field gone back")

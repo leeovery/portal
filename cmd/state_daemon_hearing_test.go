@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -19,47 +20,70 @@ import (
 
 func reported(body string) string { return "\x1b]7501;" + body + "\x1b\\" }
 
-// Whatever hearing the sessions costs, the daemon's own work goes on at its own
-// pace.
-func TestDaemonNeverWaitsOnItsHearing(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		flushed := time.Time{}
-		s := &fakeSaver{onFlush: func(context.Context) (saver.Result, error) {
-			flushed = time.Now()
-			return saver.Result{}, nil
-		}}
-		deps, fake := newTestDaemon(t, s)
-		// The test ends with the goroutine, which a real daemon's exit ends.
-		release := make(chan struct{})
-		deps.Hear = func(context.Context) { <-release }
-		ticks, signals := make(chan time.Time), make(chan os.Signal, 1)
-		deps.Ticks, deps.Signals = ticks, signals
-		loop := startLoop(t, deps)
+// Whatever hearing the sessions and recording their projects cost, the daemon's
+// own work goes on at its own pace, its flush included. Only then is the hearing
+// waited for, a moment, for the last of what it heard. A project left
+// unrecorded is found the next time, so nothing waits for that.
+func TestDaemonNeverWaitsOnWhatRunsBesideItsLoop(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// beside is either job, until it ends.
+		beside func(ctx context.Context, release <-chan struct{})
+		ends   time.Duration
+	}{
+		{"neither ever ending", func(_ context.Context, release <-chan struct{}) { <-release }, lastHearing},
+		{"both ending with it", func(ctx context.Context, _ <-chan struct{}) { <-ctx.Done() }, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) { runBeside(t, tc.beside, tc.ends) })
+		})
+	}
+}
 
-		for n := range 11 {
-			ticks <- second(n)
-		}
-		synctest.Wait()
-		if polls, _ := s.counts(); polls != 3 {
-			t.Errorf("%d polls in 11 ticks, want 3", polls)
-		}
-		if checks := len(fake.CallsTo(backendtest.OpSession)); checks != 11 {
-			t.Errorf("%d self-checks in 11 ticks, want 11", checks)
-		}
+// runBeside runs a daemon whose hearing and whose recording of projects are each
+// beside, and holds it to its pace and to ending within ends of its signal.
+func runBeside(t *testing.T, beside func(context.Context, <-chan struct{}), ends time.Duration) {
+	flushed := time.Time{}
+	s := &fakeSaver{onFlush: func(context.Context) (saver.Result, error) {
+		flushed = time.Now()
+		return saver.Result{}, nil
+	}}
+	deps, fake := newTestDaemon(t, s)
+	// The test ends with the goroutines, which a real daemon's exit ends.
+	release := make(chan struct{})
+	defer close(release)
+	var began atomic.Int32
+	job := func(ctx context.Context) { began.Add(1); beside(ctx, release) }
+	deps.Hear, deps.RecordProjects = job, job
+	ticks, signals := make(chan time.Time), make(chan os.Signal, 1)
+	deps.Ticks, deps.Signals = ticks, signals
+	loop := startLoop(t, deps)
 
-		signalled := time.Now()
-		signals <- syscall.SIGTERM
-		if err := loop.awaitReturn(t, time.Minute); err != nil {
-			t.Errorf("runLoop = %v, want nil", err)
-		}
-		if !flushed.Equal(signalled) {
-			t.Errorf("the flush began %s after the signal, want at once", flushed.Sub(signalled))
-		}
-		if took := time.Since(signalled); took != lastHearing {
-			t.Errorf("the daemon ended %s after its signal, want %s for a hearing that never ends", took, lastHearing)
-		}
-		close(release)
-	})
+	for n := range 11 {
+		ticks <- second(n)
+	}
+	synctest.Wait()
+	if n := began.Load(); n != 2 {
+		t.Errorf("%d jobs began beside the loop, want both", n)
+	}
+	if polls, _ := s.counts(); polls != 3 {
+		t.Errorf("%d polls in 11 ticks, want 3", polls)
+	}
+	if checks := len(fake.CallsTo(backendtest.OpSession)); checks != 11 {
+		t.Errorf("%d self-checks in 11 ticks, want 11", checks)
+	}
+
+	signalled := time.Now()
+	signals <- syscall.SIGTERM
+	if err := loop.awaitReturn(t, time.Minute); err != nil {
+		t.Errorf("runLoop = %v, want nil", err)
+	}
+	if !flushed.Equal(signalled) {
+		t.Errorf("the flush began %s after the signal, want at once", flushed.Sub(signalled))
+	}
+	if took := time.Since(signalled); took != ends {
+		t.Errorf("the daemon ended %s after its signal, want %s", took, ends)
+	}
 }
 
 func TestDaemonHearsItsSessions(t *testing.T) {

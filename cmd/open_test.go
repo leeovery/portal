@@ -1201,7 +1201,9 @@ type stubProjectStore struct {
 	projects []project.Project
 }
 
-func (s *stubProjectStore) List() ([]project.Project, error) { return s.projects, nil }
+func (s *stubProjectStore) Load() (project.Catalog, error) {
+	return project.Catalog{Projects: s.projects}, nil
+}
 func (s *stubProjectStore) CleanStale() ([]project.Project, error) {
 	return s.projects, nil
 }
@@ -1224,12 +1226,6 @@ func (s *stubTUISessionCreator) CreateFromDir(_ string, _ []string) (string, err
 type stubProjectEditor struct{}
 
 func (s *stubProjectEditor) Rename(_, _, _ string) error { return nil }
-
-func (s *stubProjectEditor) AddTag(_, _ string) error { return nil }
-
-func (s *stubProjectEditor) RemoveTag(_, _ string) error { return nil }
-
-func (s *stubProjectEditor) ReplaceTag(_, _, _ string) error { return nil }
 
 type stubAliasEditor struct {
 	aliases map[string]string

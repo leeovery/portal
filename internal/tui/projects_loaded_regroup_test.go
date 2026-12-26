@@ -49,12 +49,12 @@ func TestProjectsLoadedRegroup(t *testing.T) {
 		}
 	})
 
-	t.Run("re-groups By Tag when ProjectsLoadedMsg arrives after sessions", func(t *testing.T) {
+	t.Run("re-groups By Group when ProjectsLoadedMsg arrives after sessions", func(t *testing.T) {
 		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
+		projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 		sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-		m := newProjectsLoadedRegroupModel(t, prefs.ModeByTag, sessions)
+		m := newProjectsLoadedRegroupModel(t, prefs.ModeByGroup, sessions)
 
 		updated, _ := m.Update(ProjectsLoadedMsg{Projects: projects})
 		got := updated.(Model)
@@ -65,7 +65,7 @@ func TestProjectsLoadedRegroup(t *testing.T) {
 		}
 		si := rows[0]
 		if si.GroupHeading != "work" || si.GroupKey != "work" {
-			t.Errorf("expected session under tag heading %q, got heading=%q key=%q", "work", si.GroupHeading, si.GroupKey)
+			t.Errorf("expected session under heading %q, got heading=%q key=%q", "work", si.GroupHeading, si.GroupKey)
 		}
 	})
 
@@ -163,8 +163,8 @@ func TestProjectsLoadedRegroup(t *testing.T) {
 		if !got.projectsLoaded {
 			t.Error("expected projectsLoaded = true")
 		}
-		if len(got.projects) != 1 {
-			t.Errorf("cached projects = %d, want 1", len(got.projects))
+		if len(got.catalog.Projects) != 1 {
+			t.Errorf("cached projects = %d, want 1", len(got.catalog.Projects))
 		}
 	})
 }

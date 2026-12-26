@@ -14,20 +14,22 @@ import (
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/warning"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // Bootstrap must not run for these: it would heal doctor's subject, build what
 // uninstall then tears down, run again inside the saver and the helpers its
-// `state` subcommands are, and run on every __complete TAB; the rest only read
-// or label sessions. A match anywhere in the parent chain exempts the
-// invocation, keyed on cobra's canonical Name() so the silent `hooks` alias
-// rides on "hook".
+// `state` subcommands are, and run on every __complete TAB; the rest do no more
+// to a session than read or label it. A match anywhere in the parent chain
+// exempts the invocation, keyed on cobra's canonical Name() so the silent
+// `hooks` alias rides on "hook".
 var bootstrapExempt = map[string]bool{
 	"__complete": true,
 	"alias":      true,
 	"completion": true,
 	"current":    true,
 	"doctor":     true,
+	"group":      true,
 	"help":       true,
 	"hook":       true,
 	"init":       true,
@@ -244,6 +246,28 @@ func createFatal(err error) error {
 	return nil
 }
 
+// refuseUnknownSubcommands has each command that only holds others refuse a
+// name none of them has, as the root does. Cobra would print the help and
+// succeed, which a script reads as done. One given nothing still prints it.
+func refuseUnknownSubcommands(root *cobra.Command) {
+	root.InitDefaultCompletionCmd()
+	for _, parent := range root.Commands() {
+		if parent.Runnable() || !parent.HasSubCommands() {
+			continue
+		}
+		parent.DisableFlagsInUseLine = true
+		parent.Args = func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return pflag.ErrHelp
+			}
+			return fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())
+		}
+		// Cobra checks the arguments of a command that runs alone. Args never
+		// passes, so this never does.
+		parent.Run = func(*cobra.Command, []string) {}
+	}
+}
+
 // Execute writes a *bootstrap.FatalError's UserMessage to stderr before
 // returning it, and never calls os.Exit — the caller maps the returned error to
 // the process exit code. A command line Cobra refuses is a *UsageError. A
@@ -254,6 +278,7 @@ func createFatal(err error) error {
 // why goes to the log, which is stderr where no log can be written.
 func Execute() error {
 	commandLineAccepted = false
+	refuseUnknownSubcommands(rootCmd)
 	ran, err := rootCmd.ExecuteC()
 	if err == nil {
 		return nil

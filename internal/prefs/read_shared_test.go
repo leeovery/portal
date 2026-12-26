@@ -29,7 +29,7 @@ func TestReadBytes_SharedReadPolicy(t *testing.T) {
 	})
 
 	t.Run("a present file hands back its exact bytes", func(t *testing.T) {
-		const content = `{"session_list_mode":"by-tag","theme":"nord"}`
+		const content = `{"session_list_mode":"by-group","theme":"nord"}`
 		path := seedPrefsFile(t, content)
 
 		data, present, err := NewStore(path).readBytes()

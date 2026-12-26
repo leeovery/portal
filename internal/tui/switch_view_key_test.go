@@ -30,8 +30,8 @@ func newSwitchViewTestModel(t *testing.T, mode prefs.SessionListMode, persister 
 	m := Model{
 		themeState:      themeState{active: testDarkTheme(t)},
 		sessions:        sessions,
-		projects:        projects,
-		projectIndex:    project.NewIndex(projects),
+		catalog:         project.Catalog{Projects: projects},
+		projectIndex:    project.NewIndex(project.Catalog{Projects: projects}),
 		sessionList:     newSessionList(nil),
 		projectList:     newProjectList(),
 		activePage:      PageSessions,
@@ -49,8 +49,8 @@ func TestNextSessionListMode(t *testing.T) {
 		want prefs.SessionListMode
 	}{
 		{prefs.ModeFlat, prefs.ModeByProject},
-		{prefs.ModeByProject, prefs.ModeByTag},
-		{prefs.ModeByTag, prefs.ModeFlat},
+		{prefs.ModeByProject, prefs.ModeByGroup},
+		{prefs.ModeByGroup, prefs.ModeFlat},
 		{prefs.SessionListMode(99), prefs.ModeFlat},
 	}
 	for _, c := range cases {
@@ -61,11 +61,11 @@ func TestNextSessionListMode(t *testing.T) {
 }
 
 func TestSwitchViewKey(t *testing.T) {
-	t.Run("cycles Flat to By Project to By Tag to Flat on successive s presses", func(t *testing.T) {
+	t.Run("cycles Flat to By Project to By Group to Flat on successive s presses", func(t *testing.T) {
 		persister := &fakeModePersister{}
 		m := newSwitchViewTestModel(t, prefs.ModeFlat, persister, nil, nil)
 
-		want := []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByTag, prefs.ModeFlat}
+		want := []prefs.SessionListMode{prefs.ModeByProject, prefs.ModeByGroup, prefs.ModeFlat}
 		var cur tea.Model = m
 		for i, expected := range want {
 			updated, _ := cur.Update(keyS)
@@ -89,7 +89,7 @@ func TestSwitchViewKey(t *testing.T) {
 		}
 	})
 
-	t.Run("cycles unconditionally with zero tags", func(t *testing.T) {
+	t.Run("cycles unconditionally with no groups", func(t *testing.T) {
 		dir := t.TempDir()
 		projects := []project.Project{{Path: dir, Name: "Portal"}}
 		sessions := []Session{{Name: "portal-abc", Dir: dir}}
@@ -98,8 +98,8 @@ func TestSwitchViewKey(t *testing.T) {
 		m := newSwitchViewTestModel(t, prefs.ModeByProject, persister, sessions, projects)
 
 		updated, _ := m.Update(keyS)
-		if got := updated.(Model).sessionListMode; got != prefs.ModeByTag {
-			t.Errorf("sessionListMode = %v, want ModeByTag (cycle must include By Tag with zero tags)", got)
+		if got := updated.(Model).sessionListMode; got != prefs.ModeByGroup {
+			t.Errorf("sessionListMode = %v, want ModeByGroup (cycle must include By Group with no groups)", got)
 		}
 	})
 
@@ -120,8 +120,8 @@ func TestSwitchViewKey(t *testing.T) {
 		if persister.calls != 2 {
 			t.Errorf("persister.calls = %d after two presses, want 2", persister.calls)
 		}
-		if persister.last != prefs.ModeByTag {
-			t.Errorf("persister.last = %v, want ModeByTag", persister.last)
+		if persister.last != prefs.ModeByGroup {
+			t.Errorf("persister.last = %v, want ModeByGroup", persister.last)
 		}
 	})
 

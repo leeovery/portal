@@ -91,7 +91,7 @@ func TestHeaderPadRight_DelegatesToPadRightWithStyle(t *testing.T) {
 }
 
 func TestNoticeBandPadRight_DelegatesToPadRightWithStyle(t *testing.T) {
-	const seg = "▌ no tags yet"
+	const seg = "▌ no groups yet"
 	segWidth := lipgloss.Width(seg)
 	tintRoles := []string{"bg.selection", "bg.attention"}
 	for _, tintRole := range tintRoles {

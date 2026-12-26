@@ -172,7 +172,7 @@ func fixThemeFixture(t *testing.T) (root, prefsPath string) {
 	t.Setenv("PORTAL_THEMES_DIR", themesDir)
 
 	prefsPath = filepath.Join(root, "prefs.json")
-	if err := os.WriteFile(prefsPath, []byte(`{"session_list_mode":"by-tag","appearance":"light"}`), 0o600); err != nil {
+	if err := os.WriteFile(prefsPath, []byte(`{"session_list_mode":"by-group","appearance":"light"}`), 0o600); err != nil {
 		t.Fatalf("seed prefs.json: %v", err)
 	}
 	t.Setenv("PORTAL_PREFS_FILE", prefsPath)

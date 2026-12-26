@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/leeovery/portal/internal/project"
@@ -8,17 +9,20 @@ import (
 )
 
 // GroupingDir derives the directory a session with no recorded one groups
-// under: the git root of its working directory, reduced to the project store's
-// canonical key. ok is false when there is none to derive: an empty cwd, or
-// one gone from disk.
+// under: the project its working directory is in, or that directory itself when
+// git gives no answer, reduced to the project store's canonical key. ok is
+// false when there is none to derive: an empty cwd, or one gone from disk.
 func GroupingDir(cwd string, runner resolver.CommandRunner) (string, bool) {
-	// Guard before ResolveGitRoot, which would os.Stat("") and error.
+	// An empty path would be read as Portal's own directory.
 	if strings.TrimSpace(cwd) == "" {
 		return "", false
 	}
-	gitRoot, err := resolver.ResolveGitRoot(cwd, runner)
-	if err != nil {
+	dir, err := resolver.ResolveProject(cwd, runner)
+	if errors.Is(err, resolver.ErrDirGone) {
 		return "", false
 	}
-	return project.CanonicalDirKey(gitRoot), true
+	if err != nil {
+		dir = cwd
+	}
+	return project.CanonicalDirKey(dir), true
 }

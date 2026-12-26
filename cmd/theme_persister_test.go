@@ -24,7 +24,7 @@ func prefsStoreForTest(t *testing.T) *prefs.Store {
 }
 
 func TestThemePersister_CommitTheme(t *testing.T) {
-	path := setPrefsFile(t, `{"session_list_mode":"by-tag","appearance":"dark","theme_light":"`+theme.DefaultLightSlug+`","theme_dark":"`+theme.DefaultDarkSlug+`"}`)
+	path := setPrefsFile(t, `{"session_list_mode":"by-group","appearance":"dark","theme_light":"`+theme.DefaultLightSlug+`","theme_dark":"`+theme.DefaultDarkSlug+`"}`)
 	persister := newThemePersister(prefsStoreForTest(t))
 
 	if err := persister.CommitTheme(nordSlug); err != nil {
@@ -32,7 +32,7 @@ func TestThemePersister_CommitTheme(t *testing.T) {
 	}
 
 	assertPrefsOnDisk(t, path, prefsOnDisk{
-		SessionListMode: "by-tag",
+		SessionListMode: "by-group",
 		Appearance:      "dark",
 		Theme:           nordSlug,
 	})
@@ -76,7 +76,7 @@ func TestThemePersister_MemberToPrefsSlot(t *testing.T) {
 }
 
 func TestThemePersister_FailedCommitLogsAndReturns(t *testing.T) {
-	const malformed = `{"session_list_mode":"by-tag",`
+	const malformed = `{"session_list_mode":"by-group",`
 	path := setPrefsFile(t, malformed)
 	persister := newThemePersister(prefsStoreForTest(t))
 	sink := logtest.Install(t)
@@ -178,7 +178,7 @@ func TestThemePersister_CommitFailedAttrs(t *testing.T) {
 
 // The failing commit at the end is the sink's positive control.
 func TestThemePersister_SuccessIsSilent(t *testing.T) {
-	path := setPrefsFile(t, `{"session_list_mode":"by-tag"}`)
+	path := setPrefsFile(t, `{"session_list_mode":"by-group"}`)
 	persister := newThemePersister(prefsStoreForTest(t))
 	sink := logtest.Install(t)
 
@@ -203,21 +203,21 @@ func TestThemePersister_SuccessIsSilent(t *testing.T) {
 }
 
 func TestThemePersister_PerInstanceLastWriteWins(t *testing.T) {
-	path := setPrefsFile(t, `{"session_list_mode":"by-tag","appearance":"dark"}`)
+	path := setPrefsFile(t, `{"session_list_mode":"by-group","appearance":"dark"}`)
 	first := newThemePersister(prefsStoreForTest(t))
 	second := newThemePersister(prefsStoreForTest(t))
 
 	if err := first.CommitTheme(nordSlug); err != nil {
 		t.Fatalf("first instance CommitTheme: %v", err)
 	}
-	assertPrefsOnDisk(t, path, prefsOnDisk{SessionListMode: "by-tag", Appearance: "dark", Theme: nordSlug})
+	assertPrefsOnDisk(t, path, prefsOnDisk{SessionListMode: "by-group", Appearance: "dark", Theme: nordSlug})
 
 	if err := second.CommitThemeSlot(theme.DefaultLightSlug, theme.MemberLight); err != nil {
 		t.Fatalf("second instance CommitThemeSlot: %v", err)
 	}
 
 	assertPrefsOnDisk(t, path, prefsOnDisk{
-		SessionListMode: "by-tag",
+		SessionListMode: "by-group",
 		Appearance:      "dark",
 		ThemeLight:      theme.DefaultLightSlug,
 	})

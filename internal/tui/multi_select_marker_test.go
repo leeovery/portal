@@ -93,28 +93,6 @@ func TestSessionRow_MarkedAlignmentByteUnchanged(t *testing.T) {
 	}
 }
 
-func TestSessionRow_ByTagMarkedBulletOnEveryRow(t *testing.T) {
-	sess := Session{Name: "portal-abc", Attached: false}
-	items := []list.Item{
-		SessionItem{Session: sess, GroupKey: "work", GroupHeading: "work"},
-		SessionItem{Session: sess, GroupKey: "infra", GroupHeading: "infra"},
-	}
-	d := SessionDelegate{Theme: testDarkTheme(t), MultiSelect: true, Selected: markedSet("portal-abc")}
-
-	for _, tc := range []struct{ index, sel int }{{0, 1}, {1, 0}} {
-		out := renderRow(d, 80, items, tc.index, tc.sel)
-		bulletCol := visibleColOf(out, multiSelectMarker)
-		nameCol := visibleColOf(out, "portal-abc")
-		if bulletCol < 0 {
-			t.Errorf("By-Tag row %d of a marked multi-tag session missing the ●: %q", tc.index, ansi.Strip(out))
-			continue
-		}
-		if bulletCol >= nameCol {
-			t.Errorf("By-Tag row %d ● (col %d) must sit left of the name (col %d): %q", tc.index, bulletCol, nameCol, ansi.Strip(out))
-		}
-	}
-}
-
 func TestSessionRow_HeaderNeverRendersBullet(t *testing.T) {
 	d := SessionDelegate{Theme: testDarkTheme(t), MultiSelect: true, Selected: markedSet("work")}
 	items := []list.Item{HeaderItem{Heading: "work", Count: 3, Key: "work"}}

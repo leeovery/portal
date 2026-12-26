@@ -12,49 +12,16 @@ import (
 
 type smProjectEditor struct {
 	renames   []smRename
-	added     []smTagCall
-	removed   []smTagCall
 	renameErr error
-	addErr    error
-	removeErr error
-
-	replaced   []smTagReplace
-	replaceErr error
 }
 
 type smRename struct{ path, name, via string }
-type smTagCall struct{ path, tag string }
-type smTagReplace struct{ path, old, tag string }
 
 func (e *smProjectEditor) Rename(path, name, via string) error {
 	if e.renameErr != nil {
 		return e.renameErr
 	}
 	e.renames = append(e.renames, smRename{path, name, via})
-	return nil
-}
-
-func (e *smProjectEditor) AddTag(path, tag string) error {
-	if e.addErr != nil {
-		return e.addErr
-	}
-	e.added = append(e.added, smTagCall{path, tag})
-	return nil
-}
-
-func (e *smProjectEditor) RemoveTag(path, tag string) error {
-	if e.removeErr != nil {
-		return e.removeErr
-	}
-	e.removed = append(e.removed, smTagCall{path, tag})
-	return nil
-}
-
-func (e *smProjectEditor) ReplaceTag(path, old, tag string) error {
-	if e.replaceErr != nil {
-		return e.replaceErr
-	}
-	e.replaced = append(e.replaced, smTagReplace{path, old, tag})
 	return nil
 }
 
@@ -73,7 +40,9 @@ type smProjectStore struct {
 	projects []project.Project
 }
 
-func (s smProjectStore) List() ([]project.Project, error)       { return s.projects, nil }
+func (s smProjectStore) Load() (project.Catalog, error) {
+	return project.Catalog{Projects: s.projects}, nil
+}
 func (s smProjectStore) CleanStale() ([]project.Project, error) { return s.projects, nil }
 func (s smProjectStore) Remove(_, _ string) error               { return nil }
 
@@ -108,7 +77,7 @@ func (e *smAliasEditor) DeleteAndSave(name, via string) (bool, error) {
 	return ok, nil
 }
 
-func smModel(t *testing.T, ed *smProjectEditor, al *smAliasEditor, aliases, tags []string) Model {
+func smModel(t *testing.T, ed *smProjectEditor, al *smAliasEditor, aliases []string) Model {
 	t.Helper()
 	return Model{
 		themeState:    themeState{active: testDarkTheme(t)},
@@ -118,7 +87,6 @@ func smModel(t *testing.T, ed *smProjectEditor, al *smAliasEditor, aliases, tags
 		editName:      "proj",
 		editProject:   project.Project{Path: "/p/one", Name: "proj"},
 		editAliases:   aliases,
-		editTags:      tags,
 		projectEditor: ed,
 		aliasEditor:   al,
 	}
@@ -157,115 +125,30 @@ func typeRunes(t *testing.T, m Model, s string) Model {
 	return m
 }
 
-func TestSM_TabMovesBetweenFields(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
+func TestSM_FieldKeysMoveBetweenTheTwoFields(t *testing.T) {
+	for name, key := range map[string]tea.KeyPressMsg{"tab": keyTab, "shift+tab": keyShiftTab, "down": keyDown, "up": keyUp} {
+		t.Run(name, func(t *testing.T) {
+			m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a", "b"})
 
-	m = smKey(t, m, keyTab)
-	if m.editFocus != editFieldAliases {
-		t.Fatalf("after Tab from Name, focus = %d, want Aliases", m.editFocus)
-	}
-	m = smKey(t, m, keyTab)
-	if m.editFocus != editFieldTags {
-		t.Fatalf("after Tab from Aliases, focus = %d, want Tags", m.editFocus)
-	}
-	m = smKey(t, m, keyTab)
-	if m.editFocus != editFieldName {
-		t.Fatalf("after Tab from Tags, focus = %d, want Name (wrap)", m.editFocus)
-	}
-}
-
-func TestSM_ShiftTabMovesBackwards(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
-
-	m = smKey(t, m, keyShiftTab)
-	if m.editFocus != editFieldTags {
-		t.Fatalf("after Shift+Tab from Name, focus = %d, want Tags (wrap back)", m.editFocus)
-	}
-	m = smKey(t, m, keyShiftTab)
-	if m.editFocus != editFieldAliases {
-		t.Fatalf("after Shift+Tab, focus = %d, want Aliases", m.editFocus)
-	}
-	m = smKey(t, m, keyShiftTab)
-	if m.editFocus != editFieldName {
-		t.Fatalf("after Shift+Tab, focus = %d, want Name", m.editFocus)
-	}
-}
-
-func TestSM_EnteringChipFieldLandsOnAddSlot(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a", "b"}, nil)
-	m.editAliasCursor = 0
-
-	m = smKey(t, m, keyTab)
-	if m.editFocus != editFieldAliases {
-		t.Fatalf("focus = %d, want Aliases", m.editFocus)
-	}
-	if m.editAliasCursor != len(m.editAliases) {
-		t.Errorf("alias element index = %d, want %d (+ add slot)", m.editAliasCursor, len(m.editAliases))
-	}
-
-	m = smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, []string{"work"})
-	m.editFocus = editFieldAliases
-	m.editTagCursor = 0
-	m = smKey(t, m, keyTab)
-	if m.editFocus != editFieldTags {
-		t.Fatalf("focus = %d, want Tags", m.editFocus)
-	}
-	if m.editTagCursor != len(m.editTags) {
-		t.Errorf("tag element index = %d, want %d (+ add slot)", m.editTagCursor, len(m.editTags))
-	}
-}
-
-func TestSM_DownMovesBetweenFields(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
-
-	m = smKey(t, m, keyDown)
-	if m.editFocus != editFieldAliases {
-		t.Fatalf("after Down from Name, focus = %d, want Aliases", m.editFocus)
-	}
-	m = smKey(t, m, keyDown)
-	if m.editFocus != editFieldTags {
-		t.Fatalf("after Down from Aliases, focus = %d, want Tags", m.editFocus)
-	}
-	m = smKey(t, m, keyDown)
-	if m.editFocus != editFieldName {
-		t.Fatalf("after Down from Tags, focus = %d, want Name (wrap)", m.editFocus)
-	}
-}
-
-func TestSM_UpMovesBetweenFieldsBackwards(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
-
-	m = smKey(t, m, keyUp)
-	if m.editFocus != editFieldTags {
-		t.Fatalf("after Up from Name, focus = %d, want Tags (wrap back)", m.editFocus)
-	}
-	m = smKey(t, m, keyUp)
-	if m.editFocus != editFieldAliases {
-		t.Fatalf("after Up, focus = %d, want Aliases", m.editFocus)
-	}
-	m = smKey(t, m, keyUp)
-	if m.editFocus != editFieldName {
-		t.Fatalf("after Up, focus = %d, want Name", m.editFocus)
-	}
-}
-
-func TestSM_DownEnteringChipFieldLandsOnAddSlot(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a", "b"}, nil)
-	m.editAliasCursor = 0
-
-	m = smKey(t, m, keyDown)
-	if m.editFocus != editFieldAliases {
-		t.Fatalf("focus = %d, want Aliases", m.editFocus)
-	}
-	if m.editAliasCursor != len(m.editAliases) {
-		t.Errorf("alias element index = %d, want %d (+ add slot)", m.editAliasCursor, len(m.editAliases))
+			m = smKey(t, m, key)
+			if m.editFocus != editFieldAliases {
+				t.Fatalf("from Name, focus = %d, want Aliases", m.editFocus)
+			}
+			if m.editAliasCursor != len(m.editAliases) {
+				t.Errorf("alias element index = %d, want %d (+ add slot)", m.editAliasCursor, len(m.editAliases))
+			}
+			m = smKey(t, m, key)
+			if m.editFocus != editFieldName {
+				t.Fatalf("from Aliases, focus = %d, want Name", m.editFocus)
+			}
+		})
 	}
 }
 
 func TestSM_UpDownIgnoredInEditMode(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
-	m.editFocus = editFieldTags
-	m.editTagCursor = len(m.editTags)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
+	m.editFocus = editFieldAliases
+	m.editAliasCursor = len(m.editAliases)
 	m = smKey(t, m, keyEnter)
 	m = typeRunes(t, m, "ab")
 
@@ -275,8 +158,8 @@ func TestSM_UpDownIgnoredInEditMode(t *testing.T) {
 	if m.editMode != editModeEdit {
 		t.Errorf("editMode = %d, want editModeEdit (↑/↓ must not exit edit)", m.editMode)
 	}
-	if m.editFocus != editFieldTags {
-		t.Errorf("editFocus = %d, want Tags (↑/↓ must not move fields in edit)", m.editFocus)
+	if m.editFocus != editFieldAliases {
+		t.Errorf("editFocus = %d, want Aliases (↑/↓ must not move fields in edit)", m.editFocus)
 	}
 	if m.editBuffer != "ab" {
 		t.Errorf("editBuffer = %q, want %q (↑/↓ must not alter the buffer)", m.editBuffer, "ab")
@@ -284,7 +167,7 @@ func TestSM_UpDownIgnoredInEditMode(t *testing.T) {
 }
 
 func TestSM_LeftRightMovesAcrossChipsAndAddSlot(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a", "b"}, nil)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a", "b"})
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = len(m.editAliases)
 
@@ -316,7 +199,7 @@ func TestSM_LeftRightMovesAcrossChipsAndAddSlot(t *testing.T) {
 
 func TestSM_XDeletesFocusedAliasImmediately(t *testing.T) {
 	al := &smAliasEditor{aliases: map[string]string{"a": "/p/one", "b": "/p/one"}}
-	m := smModel(t, &smProjectEditor{}, al, []string{"a", "b"}, nil)
+	m := smModel(t, &smProjectEditor{}, al, []string{"a", "b"})
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = 0
 
@@ -330,41 +213,24 @@ func TestSM_XDeletesFocusedAliasImmediately(t *testing.T) {
 	}
 }
 
-func TestSM_XDeletesFocusedTagImmediately(t *testing.T) {
-	ed := &smProjectEditor{}
-	m := smModel(t, ed, &smAliasEditor{}, nil, []string{"work", "home"})
-	m.editFocus = editFieldTags
-	m.editTagCursor = 1
-
-	m = smKey(t, m, runeKey("x"))
-
-	if !reflect.DeepEqual(m.editTags, []string{"work"}) {
-		t.Errorf("editTags = %v, want [work]", m.editTags)
-	}
-	wantRm := []smTagCall{{"/p/one", "home"}}
-	if !reflect.DeepEqual(ed.removed, wantRm) {
-		t.Errorf("RemoveTag calls = %v, want %v", ed.removed, wantRm)
-	}
-}
-
 func TestSM_XOnAddSlotIsNoOpInNavigate(t *testing.T) {
-	ed := &smProjectEditor{}
-	m := smModel(t, ed, &smAliasEditor{}, nil, []string{"work"})
-	m.editFocus = editFieldTags
-	m.editTagCursor = len(m.editTags)
+	al := &smAliasEditor{aliases: map[string]string{"work": "/p/one"}}
+	m := smModel(t, &smProjectEditor{}, al, []string{"work"})
+	m.editFocus = editFieldAliases
+	m.editAliasCursor = len(m.editAliases)
 
 	m = smKey(t, m, runeKey("x"))
 
-	if !reflect.DeepEqual(m.editTags, []string{"work"}) {
-		t.Errorf("editTags = %v, want [work] (x on add slot deletes nothing)", m.editTags)
+	if !reflect.DeepEqual(m.editAliases, []string{"work"}) {
+		t.Errorf("editAliases = %v, want [work] (x on add slot deletes nothing)", m.editAliases)
 	}
-	if len(ed.removed) != 0 {
-		t.Errorf("RemoveTag calls = %v, want none", ed.removed)
+	if len(al.deleted) != 0 {
+		t.Errorf("DeleteAndSave calls = %v, want none", al.deleted)
 	}
 }
 
 func TestSM_EnterOnNameEntersEditMode(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
 	m.editFocus = editFieldName
 
 	m = smKey(t, m, keyEnter)
@@ -375,7 +241,7 @@ func TestSM_EnterOnNameEntersEditMode(t *testing.T) {
 }
 
 func TestSM_EOnNameEntersEditMode(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
 	m.editFocus = editFieldName
 
 	m = smKey(t, m, runeKey("e"))
@@ -389,7 +255,7 @@ func TestSM_EOnNameEntersEditMode(t *testing.T) {
 }
 
 func TestSM_EOnNameInEditModeIsLiteralChar(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
 	m.editFocus = editFieldName
 	m = smKey(t, m, keyEnter)
 
@@ -401,7 +267,7 @@ func TestSM_EOnNameInEditModeIsLiteralChar(t *testing.T) {
 }
 
 func TestSM_EnterOnChipEntersEditMode(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"}, nil)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"})
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = 0
 
@@ -416,7 +282,7 @@ func TestSM_EnterOnChipEntersEditMode(t *testing.T) {
 }
 
 func TestSM_EOnChipEntersEditMode(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"}, nil)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"})
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = 0
 
@@ -431,7 +297,7 @@ func TestSM_EOnChipEntersEditMode(t *testing.T) {
 }
 
 func TestSM_EnterOnAddSlotSpawnsNewEmptyChipInEditMode(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"}, nil)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"})
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = len(m.editAliases)
 
@@ -449,9 +315,9 @@ func TestSM_EnterOnAddSlotSpawnsNewEmptyChipInEditMode(t *testing.T) {
 }
 
 func TestSM_PlusOnAddSlotSpawnsNewEmptyChipInEditMode(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
-	m.editFocus = editFieldTags
-	m.editTagCursor = len(m.editTags)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
+	m.editFocus = editFieldAliases
+	m.editAliasCursor = len(m.editAliases)
 
 	m = smKey(t, m, runeKey("+"))
 
@@ -464,13 +330,13 @@ func TestSM_PlusOnAddSlotSpawnsNewEmptyChipInEditMode(t *testing.T) {
 }
 
 func TestSM_LandingOnAddSlotIsNavigateOnly(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
 	m = smKey(t, m, keyTab)
 	if m.editMode != editModeNavigate {
 		t.Errorf("editMode = %d, want navigate (landing on add slot must not auto-edit)", m.editMode)
 	}
 
-	m = smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"}, nil)
+	m = smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"})
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = 0
 	m = smKey(t, m, keyRight)
@@ -480,9 +346,9 @@ func TestSM_LandingOnAddSlotIsNavigateOnly(t *testing.T) {
 }
 
 func TestSM_TypingEditsTheLiveValue(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
-	m.editFocus = editFieldTags
-	m.editTagCursor = len(m.editTags)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
+	m.editFocus = editFieldAliases
+	m.editAliasCursor = len(m.editAliases)
 	m = smKey(t, m, keyEnter)
 
 	m = typeRunes(t, m, "abc")
@@ -496,9 +362,9 @@ func TestSM_TypingEditsTheLiveValue(t *testing.T) {
 }
 
 func TestSM_LeftRightMovesTextCursorInEditMode(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
-	m.editFocus = editFieldTags
-	m.editTagCursor = len(m.editTags)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
+	m.editFocus = editFieldAliases
+	m.editAliasCursor = len(m.editAliases)
 	m = smKey(t, m, keyEnter)
 	m = typeRunes(t, m, "abc")
 
@@ -526,9 +392,9 @@ func TestSM_LeftRightMovesTextCursorInEditMode(t *testing.T) {
 }
 
 func TestSM_TabIsIgnoredInEditMode(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
-	m.editFocus = editFieldTags
-	m.editTagCursor = len(m.editTags)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
+	m.editFocus = editFieldAliases
+	m.editAliasCursor = len(m.editAliases)
 	m = smKey(t, m, keyEnter)
 	m = typeRunes(t, m, "ab")
 
@@ -538,8 +404,8 @@ func TestSM_TabIsIgnoredInEditMode(t *testing.T) {
 	if m.editMode != editModeEdit {
 		t.Errorf("editMode = %d, want editModeEdit (Tab must not exit edit)", m.editMode)
 	}
-	if m.editFocus != editFieldTags {
-		t.Errorf("editFocus = %d, want Tags (Tab must not move fields in edit)", m.editFocus)
+	if m.editFocus != editFieldAliases {
+		t.Errorf("editFocus = %d, want Aliases (Tab must not move fields in edit)", m.editFocus)
 	}
 	if m.editBuffer != "ab" {
 		t.Errorf("editBuffer = %q, want %q (Tab must not alter the buffer)", m.editBuffer, "ab")
@@ -547,9 +413,9 @@ func TestSM_TabIsIgnoredInEditMode(t *testing.T) {
 }
 
 func TestSM_XInEditModeIsALiteralChar(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
-	m.editFocus = editFieldTags
-	m.editTagCursor = len(m.editTags)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
+	m.editFocus = editFieldAliases
+	m.editAliasCursor = len(m.editAliases)
 	m = smKey(t, m, keyEnter)
 
 	m = typeRunes(t, m, "x")
@@ -561,7 +427,7 @@ func TestSM_XInEditModeIsALiteralChar(t *testing.T) {
 
 func TestSM_CommitNamePersistsViaRename(t *testing.T) {
 	ed := &smProjectEditor{}
-	m := smModel(t, ed, &smAliasEditor{}, nil, nil)
+	m := smModel(t, ed, &smAliasEditor{}, nil)
 	m.editFocus = editFieldName
 	m = smKey(t, m, keyEnter)
 	m = typeRunes(t, m, "X")
@@ -582,7 +448,7 @@ func TestSM_CommitNamePersistsViaRename(t *testing.T) {
 
 func TestSM_CommitNewAliasPersistsViaSetAndSave(t *testing.T) {
 	al := &smAliasEditor{aliases: map[string]string{}}
-	m := smModel(t, &smProjectEditor{}, al, nil, nil)
+	m := smModel(t, &smProjectEditor{}, al, nil)
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = 0
 	m = smKey(t, m, keyEnter)
@@ -601,7 +467,7 @@ func TestSM_CommitNewAliasPersistsViaSetAndSave(t *testing.T) {
 
 func TestSM_NewAliasCollisionWithAnotherProjectIsSilentRevert(t *testing.T) {
 	al := &smAliasEditor{aliases: map[string]string{"w": "/p/other"}}
-	m := smModel(t, &smProjectEditor{}, al, nil, nil)
+	m := smModel(t, &smProjectEditor{}, al, nil)
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = 0
 	m = smKey(t, m, keyEnter)
@@ -620,28 +486,9 @@ func TestSM_NewAliasCollisionWithAnotherProjectIsSilentRevert(t *testing.T) {
 	}
 }
 
-func TestSM_CommitNewTagPersistsViaAddTag(t *testing.T) {
-	ed := &smProjectEditor{}
-	m := smModel(t, ed, &smAliasEditor{}, nil, nil)
-	m.editFocus = editFieldTags
-	m.editTagCursor = 0
-	m = smKey(t, m, keyEnter)
-	m = typeRunes(t, m, "design")
-
-	m = smKey(t, m, keyEnter)
-
-	if !reflect.DeepEqual(m.editTags, []string{"design"}) {
-		t.Errorf("editTags = %v, want [design]", m.editTags)
-	}
-	wantAdd := []smTagCall{{"/p/one", "design"}}
-	if !reflect.DeepEqual(ed.added, wantAdd) {
-		t.Errorf("AddTag calls = %v, want %v", ed.added, wantAdd)
-	}
-}
-
 func TestSM_EditExistingAliasCommitsViaDeleteThenSet(t *testing.T) {
 	al := &smAliasEditor{aliases: map[string]string{"a": "/p/one"}}
-	m := smModel(t, &smProjectEditor{}, al, []string{"a"}, nil)
+	m := smModel(t, &smProjectEditor{}, al, []string{"a"})
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = 0
 	m = smKey(t, m, keyEnter)
@@ -662,31 +509,9 @@ func TestSM_EditExistingAliasCommitsViaDeleteThenSet(t *testing.T) {
 	}
 }
 
-func TestSM_EditExistingTagIsReplacedInOneWrite(t *testing.T) {
-	ed := &smProjectEditor{}
-	m := smModel(t, ed, &smAliasEditor{}, nil, []string{"work"})
-	m.editFocus = editFieldTags
-	m.editTagCursor = 0
-	m = smKey(t, m, keyEnter)
-	for range "work" {
-		m = smKey(t, m, tea.KeyPressMsg{Code: tea.KeyBackspace})
-	}
-	m = typeRunes(t, m, "home")
-
-	m = smKey(t, m, keyEnter)
-
-	if !reflect.DeepEqual(m.editTags, []string{"home"}) {
-		t.Errorf("editTags = %v, want [home]", m.editTags)
-	}
-	want := []smTagReplace{{"/p/one", "work", "home"}}
-	if !reflect.DeepEqual(ed.replaced, want) || len(ed.removed)+len(ed.added) != 0 {
-		t.Errorf("replaced %v, removed %v, added %v; want %v alone", ed.replaced, ed.removed, ed.added, want)
-	}
-}
-
 func TestSM_ExistingChipCommittedEmptyIsDeleted(t *testing.T) {
 	al := &smAliasEditor{aliases: map[string]string{"a": "/p/one"}}
-	m := smModel(t, &smProjectEditor{}, al, []string{"a"}, nil)
+	m := smModel(t, &smProjectEditor{}, al, []string{"a"})
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = 0
 	m = smKey(t, m, keyEnter)
@@ -706,7 +531,7 @@ func TestSM_ExistingChipCommittedEmptyIsDeleted(t *testing.T) {
 
 func TestSM_EmptyNameCommitRevertsToPrior(t *testing.T) {
 	ed := &smProjectEditor{}
-	m := smModel(t, ed, &smAliasEditor{}, nil, nil)
+	m := smModel(t, ed, &smAliasEditor{}, nil)
 	m.editFocus = editFieldName
 	m = smKey(t, m, keyEnter)
 	for range "proj" {
@@ -727,47 +552,28 @@ func TestSM_EmptyNameCommitRevertsToPrior(t *testing.T) {
 }
 
 func TestSM_DuplicateChipCommitIsSilentNoOp(t *testing.T) {
-	ed := &smProjectEditor{}
-	m := smModel(t, ed, &smAliasEditor{}, nil, []string{"work"})
-	m.editFocus = editFieldTags
-	m.editTagCursor = len(m.editTags)
+	al := &smAliasEditor{aliases: map[string]string{"work": "/p/one"}}
+	m := smModel(t, &smProjectEditor{}, al, []string{"work"})
+	m.editFocus = editFieldAliases
+	m.editAliasCursor = len(m.editAliases)
 	m = smKey(t, m, keyEnter)
 	m = typeRunes(t, m, "work")
 
 	m = smKey(t, m, keyEnter)
 
-	if !reflect.DeepEqual(m.editTags, []string{"work"}) {
-		t.Errorf("editTags = %v, want [work] (duplicate dedupes, nothing added)", m.editTags)
+	if !reflect.DeepEqual(m.editAliases, []string{"work"}) {
+		t.Errorf("editAliases = %v, want [work] (duplicate dedupes, nothing added)", m.editAliases)
 	}
-	if len(ed.added) != 0 {
-		t.Errorf("AddTag calls = %v, want none (duplicate is a no-op)", ed.added)
+	if len(al.setCalls) != 0 {
+		t.Errorf("SetAndSave calls = %v, want none (duplicate is a no-op)", al.setCalls)
 	}
 	if m.editMode != editModeNavigate {
 		t.Errorf("editMode = %d, want navigate", m.editMode)
 	}
 }
 
-func TestSM_DuplicateTagIsCaseSensitive(t *testing.T) {
-	ed := &smProjectEditor{}
-	m := smModel(t, ed, &smAliasEditor{}, nil, []string{"work"})
-	m.editFocus = editFieldTags
-	m.editTagCursor = len(m.editTags)
-	m = smKey(t, m, keyEnter)
-	m = typeRunes(t, m, "WORK")
-
-	m = smKey(t, m, keyEnter)
-
-	if !reflect.DeepEqual(m.editTags, []string{"work", "WORK"}) {
-		t.Errorf("editTags = %v, want [work WORK] (case-sensitive distinct)", m.editTags)
-	}
-	wantAdd := []smTagCall{{"/p/one", "WORK"}}
-	if !reflect.DeepEqual(ed.added, wantAdd) {
-		t.Errorf("AddTag calls = %v, want %v", ed.added, wantAdd)
-	}
-}
-
 func TestSM_NewEmptyChipVanishesOnEsc(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"}, nil)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"})
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = len(m.editAliases)
 	m = smKey(t, m, keyEnter)
@@ -787,7 +593,7 @@ func TestSM_NewEmptyChipVanishesOnEsc(t *testing.T) {
 
 func TestSM_EscOnExistingChipDiscardsEditKeepsPriorValue(t *testing.T) {
 	al := &smAliasEditor{aliases: map[string]string{"a": "/p/one"}}
-	m := smModel(t, &smProjectEditor{}, al, []string{"a"}, nil)
+	m := smModel(t, &smProjectEditor{}, al, []string{"a"})
 	m.editFocus = editFieldAliases
 	m.editAliasCursor = 0
 	m = smKey(t, m, keyEnter)
@@ -807,12 +613,11 @@ func TestSM_EscOnExistingChipDiscardsEditKeepsPriorValue(t *testing.T) {
 }
 
 func TestSM_EscInNavigateClosesWithoutDiscardingSavedWork(t *testing.T) {
-	ed := &smProjectEditor{}
 	al := &smAliasEditor{}
-	m := smModel(t, ed, al, nil, nil)
+	m := smModel(t, &smProjectEditor{}, al, nil)
 	m.projectStore = smProjectStore{projects: []project.Project{{Path: "/p/one", Name: "proj"}}}
-	m.editFocus = editFieldTags
-	m.editTagCursor = 0
+	m.editFocus = editFieldAliases
+	m.editAliasCursor = 0
 	m = smKey(t, m, keyEnter)
 	m = typeRunes(t, m, "work")
 	m = smKey(t, m, keyEnter)
@@ -822,8 +627,8 @@ func TestSM_EscInNavigateClosesWithoutDiscardingSavedWork(t *testing.T) {
 	if m.modal != modalNone {
 		t.Errorf("modal = %v, want modalNone (Esc in navigate closes)", m.modal)
 	}
-	if len(ed.added) != 1 {
-		t.Errorf("AddTag calls = %d, want 1 (saved work must survive the close)", len(ed.added))
+	if len(al.setCalls) != 1 {
+		t.Errorf("SetAndSave calls = %d, want 1 (saved work must survive the close)", len(al.setCalls))
 	}
 	if cmd == nil {
 		t.Errorf("Esc-close after a live edit should refresh projects (non-nil cmd)")
@@ -831,7 +636,7 @@ func TestSM_EscInNavigateClosesWithoutDiscardingSavedWork(t *testing.T) {
 }
 
 func TestSM_EscInNavigateWithNoChangesClosesWithoutRefresh(t *testing.T) {
-	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil, nil)
+	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
 	m.editFocus = editFieldName
 
 	m, cmd := smKeyCmd(t, m, keyEsc)

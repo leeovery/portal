@@ -22,6 +22,8 @@ func TestAttached(t *testing.T) {
 	at := func(name string) string { return filepath.Join(dir, name) }
 	zmxRun := client(20, []string{"zmx", "run", "dev", "true"})
 	zmxRun.Connected = []string{at("dev")}
+	zmxCreate := client(26, []string{"zmx", "create", "dev"})
+	zmxCreate.Connected = []string{at("dev")}
 	daemon := attachedTo(21, "", "dev")
 	daemon.Terminal = false
 	portal := otherProgram(22, []string{"portal", "state", "daemon"})
@@ -43,13 +45,14 @@ func TestAttached(t *testing.T) {
 		attachedTo(13, at("moved-to"), "left"),
 		attachedTo(14, "", "dropped"),
 		attachedTo(15, filepath.Join(other, "dev"), "dev"),
-		zmxRun, daemon, portal, named, exited, exitedSince,
+		zmxRun, zmxCreate, daemon, portal, named, exited, exitedSince,
 	}, nil)
 
 	// 10 and 11 are on dev, its directory spelt either way, 12 on api with no
 	// terminal of its own, and 13 where zmx moved it. 14's session dropped it,
-	// and 15 is in another directory. No run, daemon, process of another program,
-	// whatever it calls itself, or one that exited as it was read is a terminal.
+	// and 15 is in another directory. No run, create, daemon, process of another
+	// program, whatever it calls itself, or one that exited as it was read is a
+	// terminal.
 	want := map[string]int{"dev": 2, "api": 1, "moved-to": 1}
 	if got, err := b.Attached(); err != nil || !maps.Equal(got, want) {
 		t.Errorf("Attached = %v, %v; want %v", got, err, want)

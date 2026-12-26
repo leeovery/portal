@@ -757,7 +757,7 @@ func projectPaths(t *testing.T, store *project.Store) []string {
 		t.Fatalf("load projects: %v", err)
 	}
 	var paths []string
-	for _, p := range loaded {
+	for _, p := range loaded.Projects {
 		paths = append(paths, p.Path)
 	}
 	return paths

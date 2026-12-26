@@ -144,7 +144,7 @@ func TestCatchAllHeadings_UseSameHeadingStyle(t *testing.T) {
 		detail := tokenFgSeq(t, th.TextMuted)
 		dim := tokenFgSeq(t, th.TextSubtle)
 
-		for _, heading := range []string{"Unknown", "Untagged"} {
+		for _, heading := range []string{"Unknown", "No group"} {
 			out := renderHeaderRow(d, 80, HeaderItem{Heading: heading, Count: 3, Key: heading})
 			if !strings.Contains(out, detail) {
 				t.Errorf("[%v] catch-all %q heading missing text.muted fg %q: %q", themeLabel(th), heading, detail, escSeq(out))
@@ -167,7 +167,7 @@ func TestCatchAllRow_IndentsLikeResolvableGroupRow(t *testing.T) {
 		{Name: "known-1", Dir: dir},
 		{Name: "orphan-1", Dir: "/nope/elsewhere"},
 	}
-	items := buildByProject(sessions, project.NewIndex(projects), nil)
+	items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 	var idx = -1
 	for i, it := range items {
@@ -246,7 +246,7 @@ func TestGroupingMachineryPreserved(t *testing.T) {
 			{Name: "bravo-1", Dir: dirB},
 			{Name: "orphan-1", Dir: "/nowhere"},
 		}
-		items := buildByProject(sessions, project.NewIndex(projects), nil)
+		items := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		var shape []string
 		for _, it := range items {
@@ -267,18 +267,18 @@ func TestGroupingMachineryPreserved(t *testing.T) {
 		}
 	})
 
-	t.Run("By Tag: Pattern B repeats a multi-tag session under each tag, Untagged pinned last", func(t *testing.T) {
+	t.Run("By Group: a session under its group, No group pinned last", func(t *testing.T) {
 		dir := t.TempDir()
 		other := t.TempDir()
 		projects := []project.Project{
-			{Path: dir, Name: "Portal", Tags: []string{"infra", "work"}},
+			{Path: dir, Name: "Portal", Group: "infra"},
 			{Path: other, Name: "Other"},
 		}
 		sessions := []Session{
 			{Name: "portal-1", Dir: dir},
 			{Name: "other-1", Dir: other},
 		}
-		items := buildByTag(sessions, project.NewIndex(projects), nil)
+		items := buildByGroup(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 
 		var shape []string
 		for _, it := range items {
@@ -291,16 +291,15 @@ func TestGroupingMachineryPreserved(t *testing.T) {
 		}
 		want := []string{
 			"H:infra", "S:portal-1",
-			"H:work", "S:portal-1",
-			"H:Untagged", "S:other-1",
+			"H:No group", "S:other-1",
 		}
 		if strings.Join(shape, "|") != strings.Join(want, "|") {
-			t.Errorf("By-Tag shape = %v, want %v", shape, want)
+			t.Errorf("By-Group shape = %v, want %v", shape, want)
 		}
 	})
 }
 
-func TestNoTagsSignpostPathUnchanged(t *testing.T) {
+func TestNoGroupsSignpostPathUnchanged(t *testing.T) {
 	dir := t.TempDir()
 	projects := []project.Project{{Path: dir, Name: "Portal"}}
 	sessions := []Session{{Name: "portal-1", Dir: dir}}
@@ -308,12 +307,12 @@ func TestNoTagsSignpostPathUnchanged(t *testing.T) {
 	m := Model{
 		themeState:      themeState{active: testDarkTheme(t)},
 		sessions:        sessions,
-		projects:        projects,
-		projectIndex:    project.NewIndex(projects),
+		catalog:         project.Catalog{Projects: projects},
+		projectIndex:    project.NewIndex(project.Catalog{Projects: projects}),
 		sessionList:     newSessionList(nil),
 		projectList:     newProjectList(),
 		activePage:      PageSessions,
-		sessionListMode: prefs.ModeByTag,
+		sessionListMode: prefs.ModeByGroup,
 		termWidth:       100,
 		termHeight:      30,
 	}
@@ -322,12 +321,12 @@ func TestNoTagsSignpostPathUnchanged(t *testing.T) {
 
 	for _, it := range m.sessionList.Items() {
 		if _, ok := it.(HeaderItem); ok {
-			t.Fatalf("zero-tags By-Tag injected a group header; the signpost path must be taken instead")
+			t.Fatalf("By-Group with no groups injected a group header; the signpost path must be taken instead")
 		}
 	}
 
 	view := m.viewSessionList()
-	if !strings.Contains(ansi.Strip(view), byTagSignpostText) {
-		t.Errorf("zero-tags By-Tag view missing the No-tags signpost %q", byTagSignpostText)
+	if !strings.Contains(ansi.Strip(view), noGroupsSignpostText) {
+		t.Errorf("By-Group with no groups lacks the signpost %q", noGroupsSignpostText)
 	}
 }

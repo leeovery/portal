@@ -207,15 +207,15 @@ func TestSessionsByProjectFixture(t *testing.T) {
 		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in By-Project mode)", got, want)
 	}
 
-	projects, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.List()
+	catalog, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.Load()
 	if err != nil {
-		t.Fatalf("ProjectStore.List: %v", err)
+		t.Fatalf("ProjectStore.Load: %v", err)
 	}
-	if len(projects) < 2 {
-		t.Errorf("sessions-by-project fixture has %d projects, want >=2 (multiple group headings)", len(projects))
+	if len(catalog.Projects) < 2 {
+		t.Errorf("sessions-by-project fixture has %d projects, want >=2 (multiple group headings)", len(catalog.Projects))
 	}
 
-	idx := project.NewIndexBy(projects, fx.Deps(darkBuiltinTheme(t)).DirKey)
+	idx := project.NewIndexBy(catalog, fx.Deps(darkBuiltinTheme(t)).DirKey)
 	sessions, err := fx.Lister.ListSessions()
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
@@ -243,82 +243,52 @@ func TestFixtureNamesIncludesByProject(t *testing.T) {
 	}
 }
 
-func TestSessionsByTagFixtureExercisesMultiTagAndUntagged(t *testing.T) {
-	fx, err := capture.FixtureByName("sessions-by-tag")
+// The frame shows each way a session comes by its group, and one in none.
+func TestSessionsByGroupFixtureExercisesEveryWayIntoAGroup(t *testing.T) {
+	fx, err := capture.FixtureByName("sessions-by-group")
 	if err != nil {
-		t.Fatalf("FixtureByName(sessions-by-tag): %v", err)
+		t.Fatalf("FixtureByName(sessions-by-group): %v", err)
 	}
-	projects, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.List()
+	deps := fx.Deps(darkBuiltinTheme(t))
+	if got, want := tui.Build(deps).SessionListTitle(), "Sessions — by group"; got != want {
+		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in By-Group mode)", got, want)
+	}
+	catalog, err := deps.ProjectStore.Load()
 	if err != nil {
-		t.Fatalf("ProjectStore.List: %v", err)
+		t.Fatalf("ProjectStore.Load: %v", err)
 	}
-
-	multiTag := false
-	tagged := map[string]bool{}
-	for _, p := range projects {
-		if len(p.Tags) >= 2 {
-			multiTag = true
-		}
-		if len(p.Tags) > 0 {
-			tagged[p.Path] = true
-		}
-	}
-	if !multiTag {
-		t.Error("sessions-by-tag fixture has no multi-tag project; the Pattern B repeat (a session under each of its tags) is not exercised")
-	}
-
 	sessions, err := fx.Lister.ListSessions()
 	if err != nil {
 		t.Fatalf("ListSessions: %v", err)
 	}
-	untagged := false
+
+	idx := project.NewIndexBy(catalog, deps.DirKey)
+	var own, folder, none bool
 	for _, s := range sessions {
-		if !tagged[s.Dir] {
-			untagged = true
-			break
+		p, _, _ := idx.Match(s.Dir)
+		switch {
+		case p.Group != "":
+			own = true
+		case idx.Group(s.Dir) != "":
+			folder = true
+		default:
+			none = true
 		}
 	}
-	if !untagged {
-		t.Error("sessions-by-tag fixture has no untagged-directory session; the Untagged catch-all heading is not exercised")
+	if !own || !folder || !none {
+		t.Errorf("a session by its project's own group %v, by a linked folder %v, in none %v; want all three", own, folder, none)
 	}
 }
 
-func TestSessionsByTagFixture(t *testing.T) {
-	fx, err := capture.FixtureByName("sessions-by-tag")
-	if err != nil {
-		t.Fatalf("FixtureByName(sessions-by-tag): %v", err)
-	}
-
-	m := tui.Build(fx.Deps(darkBuiltinTheme(t)))
-	if got, want := m.SessionListTitle(), "Sessions — by tag"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in By-Tag mode)", got, want)
-	}
-
-	projects, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.List()
-	if err != nil {
-		t.Fatalf("ProjectStore.List: %v", err)
-	}
-	tagged := false
-	for _, p := range projects {
-		if len(p.Tags) > 0 {
-			tagged = true
-			break
-		}
-	}
-	if !tagged {
-		t.Error("sessions-by-tag fixture has no tagged project; the By-Tag view would degrade to the signpost")
-	}
-}
-
-func TestFixtureNamesIncludesByTag(t *testing.T) {
+func TestFixtureNamesIncludesByGroup(t *testing.T) {
 	found := false
 	for _, n := range capture.FixtureNames() {
-		if n == "sessions-by-tag" {
+		if n == "sessions-by-group" {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("FixtureNames() %v does not include sessions-by-tag", capture.FixtureNames())
+		t.Errorf("FixtureNames() %v does not include sessions-by-group", capture.FixtureNames())
 	}
 }
 
@@ -419,31 +389,34 @@ func TestFixtureNamesIncludesInlineFlash(t *testing.T) {
 	}
 }
 
-func TestSessionsNoTagsSignpostFixture(t *testing.T) {
-	fx, err := capture.FixtureByName("sessions-no-tags-signpost")
+func TestSessionsNoGroupsSignpostFixture(t *testing.T) {
+	fx, err := capture.FixtureByName("sessions-no-groups-signpost")
 	if err != nil {
-		t.Fatalf("FixtureByName(sessions-no-tags-signpost): %v", err)
+		t.Fatalf("FixtureByName(sessions-no-groups-signpost): %v", err)
 	}
 
 	m := tui.Build(fx.Deps(darkBuiltinTheme(t)))
 	if m.ActivePage() != tui.PageSessions {
 		t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 	}
-	if got, want := m.SessionListTitle(), "Sessions — by tag"; got != want {
-		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in By-Tag mode)", got, want)
+	if got, want := m.SessionListTitle(), "Sessions — by group"; got != want {
+		t.Errorf("SessionListTitle() = %q, want %q (fixture opens in By-Group mode)", got, want)
 	}
 
-	projects, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.List()
+	catalog, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.Load()
 	if err != nil {
-		t.Fatalf("ProjectStore.List: %v", err)
+		t.Fatalf("ProjectStore.Load: %v", err)
 	}
-	if len(projects) == 0 {
-		t.Fatal("sessions-no-tags-signpost fixture has no projects; the signpost gate needs a session→dir→project mapping to be meaningful")
+	if len(catalog.Projects) == 0 {
+		t.Fatal("sessions-no-groups-signpost fixture has no projects; the signpost gate needs a session→dir→project mapping to be meaningful")
 	}
-	for _, p := range projects {
-		if len(p.Tags) > 0 {
-			t.Errorf("project %q carries tags %v; the signpost fixture must have ZERO tags anywhere so anyTagsExist is false", p.Name, p.Tags)
+	for _, p := range catalog.Projects {
+		if p.Group != "" {
+			t.Errorf("project %q is in %q; the signpost shows only with no group anywhere", p.Name, p.Group)
 		}
+	}
+	if len(catalog.Groups) > 0 {
+		t.Errorf("the fixture has groups %v; the signpost shows only with none", catalog.Groups)
 	}
 
 	sessions, err := fx.Lister.ListSessions()
@@ -461,7 +434,7 @@ func TestSessionsNoTagsSignpostFixture(t *testing.T) {
 		{"tessera-proxy-Vb3kQw", false},
 	}
 	if len(sessions) != len(wants) {
-		t.Fatalf("sessions-no-tags-signpost has %d sessions, want %d (reference set)", len(sessions), len(wants))
+		t.Fatalf("sessions-no-groups-signpost has %d sessions, want %d (reference set)", len(sessions), len(wants))
 	}
 	for i, w := range wants {
 		got := sessions[i]
@@ -477,15 +450,15 @@ func TestSessionsNoTagsSignpostFixture(t *testing.T) {
 	}
 }
 
-func TestFixtureNamesIncludesNoTagsSignpost(t *testing.T) {
+func TestFixtureNamesIncludesNoGroupsSignpost(t *testing.T) {
 	found := false
 	for _, n := range capture.FixtureNames() {
-		if n == "sessions-no-tags-signpost" {
+		if n == "sessions-no-groups-signpost" {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("FixtureNames() %v does not include sessions-no-tags-signpost", capture.FixtureNames())
+		t.Errorf("FixtureNames() %v does not include sessions-no-groups-signpost", capture.FixtureNames())
 	}
 }
 
@@ -500,16 +473,16 @@ func TestProjectsFixture(t *testing.T) {
 		t.Errorf("ActivePage() = %d, want PageSessions (the tape types x to reach Projects)", m.ActivePage())
 	}
 
-	projects, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.List()
+	catalog, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.Load()
 	if err != nil {
-		t.Fatalf("ProjectStore.List: %v", err)
+		t.Fatalf("ProjectStore.Load: %v", err)
 	}
 	const wantCount = 14
-	if len(projects) != wantCount {
-		t.Fatalf("projects fixture has %d projects, want %d (matches the reference count)", len(projects), wantCount)
+	if len(catalog.Projects) != wantCount {
+		t.Fatalf("projects fixture has %d projects, want %d (matches the reference count)", len(catalog.Projects), wantCount)
 	}
 	seen := map[string]bool{}
-	for i, p := range projects {
+	for i, p := range catalog.Projects {
 		if p.Name == "" {
 			t.Errorf("project[%d] has an empty name", i)
 		}
@@ -521,8 +494,8 @@ func TestProjectsFixture(t *testing.T) {
 		}
 		seen[p.Name] = true
 	}
-	if projects[0].Name != "relay-v1-api" {
-		t.Errorf("projects fixture first project = %q, want %q (the reference cursor row)", projects[0].Name, "relay-v1-api")
+	if catalog.Projects[0].Name != "relay-v1-api" {
+		t.Errorf("projects fixture first project = %q, want %q (the reference cursor row)", catalog.Projects[0].Name, "relay-v1-api")
 	}
 }
 
@@ -1075,7 +1048,7 @@ func TestSessionsSearchResultsFixture(t *testing.T) {
 		}
 	})
 
-	t.Run("it renders the column in By Project and By Tag", func(t *testing.T) {
+	t.Run("it renders the column in By Project and By Group", func(t *testing.T) {
 		byProject, byProjectModel := searchResultsFrameModel(t, tea.KeyPressMsg{Code: 's', Text: "s"})
 		if got, want := byProjectModel.SessionListTitle(), "Sessions — by project"; got != want {
 			t.Fatalf("SessionListTitle() = %q after one s, want %q — the press did not regroup", got, want)
@@ -1084,12 +1057,12 @@ func TestSessionsSearchResultsFixture(t *testing.T) {
 			t.Errorf("the By Project frame carries no directory column:\n%s", byProject)
 		}
 
-		byTag, byTagModel := searchResultsFrameModel(t, tea.KeyPressMsg{Code: 's', Text: "s"}, tea.KeyPressMsg{Code: 's', Text: "s"})
-		if got, want := byTagModel.SessionListTitle(), "Sessions — by tag"; got != want {
+		byGroup, byGroupModel := searchResultsFrameModel(t, tea.KeyPressMsg{Code: 's', Text: "s"}, tea.KeyPressMsg{Code: 's', Text: "s"})
+		if got, want := byGroupModel.SessionListTitle(), "Sessions — by group"; got != want {
 			t.Fatalf("SessionListTitle() = %q after two s presses, want %q — the presses did not regroup", got, want)
 		}
-		if !strings.Contains(byTag, "~/code/portal") {
-			t.Errorf("the By Tag frame carries no directory column:\n%s", byTag)
+		if !strings.Contains(byGroup, "~/code/portal") {
+			t.Errorf("the By Group frame carries no directory column:\n%s", byGroup)
 		}
 	})
 }

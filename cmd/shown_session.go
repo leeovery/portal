@@ -43,6 +43,7 @@ func (s shownIndex) show(live backend.Session) tui.Session {
 		Name:         live.Name,
 		Label:        entry.Label,
 		Dir:          entry.Dir,
+		Project:      entry.Project,
 		Cwd:          live.Dir,
 		Created:      live.Created,
 		PID:          live.PID,
@@ -77,7 +78,7 @@ func (s shownIndex) all(ctx context.Context, b backend.Backend, live []backend.S
 // asleepSession is the asleep session of the entry e as every surface shows
 // it.
 func asleepSession(e sessionindex.Entry) tui.Session {
-	return tui.Session{Name: e.Name, Label: e.ShownLabel(), Dir: e.Dir, Cwd: e.Cwd, Asleep: true}
+	return tui.Session{Name: e.Name, Label: e.ShownLabel(), Dir: e.Dir, Project: e.Project, Cwd: e.Cwd, Asleep: true}
 }
 
 // listShownSessions is the user's sessions as shown, asleep ones last. An

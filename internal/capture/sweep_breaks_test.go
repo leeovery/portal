@@ -115,7 +115,7 @@ func extremeBreaks() []knownBreak {
 			why: "20 cells wide, a group's heading row draws wider than the terminal",
 		},
 		{
-			fixture: "sessions-by-tag", rule: ruleFits, class: extreme, sizes: sizesOf([]int{20}, sweptHeights...),
+			fixture: "sessions-by-group", rule: ruleFits, class: extreme, sizes: sizesOf([]int{20}, sweptHeights...),
 			why: "20 cells wide, a group's heading row draws wider than the terminal",
 		},
 		{

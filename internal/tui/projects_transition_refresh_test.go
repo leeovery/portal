@@ -12,8 +12,8 @@ func newProjectsTransitionModel(t *testing.T, lister SessionLister, projects []p
 	t.Helper()
 	m := Model{
 		themeState:      themeState{active: testDarkTheme(t)},
-		projects:        projects,
-		projectIndex:    project.NewIndex(projects),
+		catalog:         project.Catalog{Projects: projects},
+		projectIndex:    project.NewIndex(project.Catalog{Projects: projects}),
 		projectList:     newProjectList(),
 		sessionList:     newSessionList(nil),
 		activePage:      PageProjects,
@@ -63,13 +63,13 @@ func TestProjectsTransitionDispatchesRefresh(t *testing.T) {
 
 func TestProjectsTransitionRegroupsWithUpdatedTags(t *testing.T) {
 	projects := []project.Project{
-		{Path: "/p/one", Name: "one", Tags: []string{"work"}},
+		{Path: "/p/one", Name: "one", Group: "work"},
 	}
 	sessions := []Session{
 		{Name: "alpha", Attached: false, Dir: "/p/one"},
 	}
 	lister := &stepListerStub{steps: [][]Session{sessions}}
-	m := newProjectsTransitionModel(t, lister, projects, prefs.ModeByTag)
+	m := newProjectsTransitionModel(t, lister, projects, prefs.ModeByGroup)
 
 	got, cmd := pressProjectsKey(t, m, 'x')
 	if cmd == nil {
@@ -93,7 +93,7 @@ func TestProjectsTransitionRegroupsWithUpdatedTags(t *testing.T) {
 	}
 	si := rows[0]
 	if si.GroupHeading != "work" || si.GroupKey != "work" {
-		t.Errorf("expected session re-grouped under tag heading %q, got heading=%q key=%q", "work", si.GroupHeading, si.GroupKey)
+		t.Errorf("expected session re-grouped under heading %q, got heading=%q key=%q", "work", si.GroupHeading, si.GroupKey)
 	}
 	headers := headerRows(items)
 	if len(headers) != 1 || headers[0].Heading != "work" {

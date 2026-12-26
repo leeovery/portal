@@ -7,8 +7,6 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/leeovery/portal/internal/prefs"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -223,29 +221,6 @@ func TestApplySectionHeader_CountUpdatesLive(t *testing.T) {
 	}
 }
 
-func TestApplySectionHeader_ByTagMultiMembershipCountsOnce(t *testing.T) {
-	dir := t.TempDir()
-	projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work", "infra"}}}
-	sessions := []Session{{Name: "portal-abc", Dir: dir}}
-
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
-	m.termWidth = 80
-	m.termHeight = 24
-	m.rebuildSessionList()
-
-	rows := sessionRowIndices(m.sessionList.Items())
-	if len(rows) != 2 {
-		t.Fatalf("precondition: multi-tag session must span 2 rows; got %d", len(rows))
-	}
-
-	m.sessionList.Select(rows[0])
-	m = pressSession(t, m, pressM)
-
-	if got := ansi.Strip(bannerFirstLine(m)); !strings.Contains(got, "1 selected") {
-		t.Errorf("a multi-tag session marked once must count as 1 in the banner:\n%s", got)
-	}
-}
-
 func TestActiveNoticeBand_SuppressesSignpostInMultiSelect(t *testing.T) {
 	m := signpostModel(t)
 	if _, _, ok := m.activeNoticeBand(); !ok {
@@ -254,7 +229,7 @@ func TestActiveNoticeBand_SuppressesSignpostInMultiSelect(t *testing.T) {
 
 	m.multiSelectMode = true
 	if _, _, ok := m.activeNoticeBand(); ok {
-		t.Errorf("multi-select mode must suppress the By-Tag signpost notice band")
+		t.Errorf("multi-select mode must suppress the By-Group signpost notice band")
 	}
 }
 

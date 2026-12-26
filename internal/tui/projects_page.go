@@ -12,6 +12,7 @@ import (
 
 type ProjectsLoadedMsg struct {
 	Projects []project.Project
+	Groups   []project.Group
 	Err      error
 
 	// actionErr is the failure of the row action this load follows.
@@ -61,10 +62,10 @@ func (m Model) projectBandHeight() int {
 	return lipgloss.Height(slot)
 }
 
-// Always mutate projects through this, or the derived index goes stale.
-func (m *Model) setProjects(projects []project.Project) {
-	m.projects = projects
-	m.projectIndex = project.NewIndexBy(projects, m.dirKey)
+// Always replace the catalog through this, or the derived index goes stale.
+func (m *Model) setCatalog(c project.Catalog) {
+	m.catalog = c
+	m.projectIndex = project.NewIndexBy(c, m.dirKey)
 }
 
 func (m Model) loadProjects() tea.Cmd {
@@ -78,8 +79,8 @@ func (m Model) loadProjects() tea.Cmd {
 // action the read follows, nil for none.
 func (m Model) readProjects(actionErr error) ProjectsLoadedMsg {
 	_, _ = m.projectStore.CleanStale()
-	projects, err := m.projectStore.List()
-	return ProjectsLoadedMsg{Projects: projects, Err: err, actionErr: actionErr}
+	c, err := m.projectStore.Load()
+	return ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups, Err: err, actionErr: actionErr}
 }
 
 // applyProjectsLoaded takes in a load of the projects. A failed one keeps the
@@ -91,7 +92,7 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (tea.Model, tea.Cmd) {
 	failure := msg.actionErr
 	switch {
 	case msg.Err == nil:
-		m.setProjects(msg.Projects)
+		m.setCatalog(project.Catalog{Projects: msg.Projects, Groups: msg.Groups})
 		relist(&m.projectList, ProjectsToListItems(msg.Projects), true)
 		if m.termWidth > 0 || m.termHeight > 0 {
 			m.applyProjectListSize(m.contentWidth(), m.contentHeight())
@@ -99,7 +100,7 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (tea.Model, tea.Cmd) {
 		// Sessions and projects load concurrently, so a SessionsMsg that arrived
 		// first grouped every session against empty projects and dumped them in
 		// the catch-all. Re-group now the records are cached.
-		grouped := m.sessionListMode == prefs.ModeByProject || m.sessionListMode == prefs.ModeByTag
+		grouped := m.sessionListMode == prefs.ModeByProject || m.sessionListMode == prefs.ModeByGroup
 		if grouped && len(m.sessions) > 0 {
 			(&m).rebuildSessionList()
 		}
@@ -164,7 +165,7 @@ func (m Model) updateProjectsPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			m.activePage = PageSessions
-			// Read again so tag edits in the projects modal show on return.
+			// Read again, so what changed meanwhile shows on return.
 			return m, m.fetchSessionsCmd()
 		case isRuneKey(msg, "n"):
 			return m.handleNewInCWD()

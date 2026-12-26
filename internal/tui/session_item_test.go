@@ -327,7 +327,7 @@ func TestSessionDelegateGroupHeadings(t *testing.T) {
 		}
 	})
 
-	t.Run("renders a per-tag count of 1 for each of a multi-tag session's headers", func(t *testing.T) {
+	t.Run("renders a count of 1 for a group of one session", func(t *testing.T) {
 		d := tui.SessionDelegate{}
 		m := list.New(nil, d, 80, 10)
 
@@ -365,14 +365,14 @@ func TestSessionDelegateGroupHeadings(t *testing.T) {
 		}
 	})
 
-	t.Run("renders the catch-all (Untagged) HeaderItem with its group count", func(t *testing.T) {
+	t.Run("renders the catch-all (No group) HeaderItem with its group count", func(t *testing.T) {
 		d := tui.SessionDelegate{}
 		m := list.New(nil, d, 80, 10)
 
 		var last bytes.Buffer
-		d.Render(&last, m, 0, tui.HeaderItem{Heading: "Untagged", Count: 3, Key: "Untagged"})
-		if vis := ansi.Strip(last.String()); !strings.Contains(vis, "Untagged "+groupSeparator+" 3") {
-			t.Errorf("expected 'Untagged %s 3', got: %q", groupSeparator, vis)
+		d.Render(&last, m, 0, tui.HeaderItem{Heading: "No group", Count: 3, Key: "No group"})
+		if vis := ansi.Strip(last.String()); !strings.Contains(vis, "No group "+groupSeparator+" 3") {
+			t.Errorf("expected 'No group %s 3', got: %q", groupSeparator, vis)
 		}
 	})
 
@@ -395,12 +395,12 @@ func TestSessionDelegateFlattenOnFilter(t *testing.T) {
 		}
 	}
 
-	tagItems := func() []list.Item {
+	groupItems := func() []list.Item {
 		return []list.Item{
 			tui.HeaderItem{Heading: "personal", Count: 1, Key: "personal"},
 			tui.SessionItem{Session: tui.Session{Name: "dev"}, GroupKey: "personal", GroupHeading: "personal"},
 			tui.HeaderItem{Heading: "work", Count: 1, Key: "work"},
-			tui.SessionItem{Session: tui.Session{Name: "dev"}, GroupKey: "work", GroupHeading: "work"},
+			tui.SessionItem{Session: tui.Session{Name: "dev-work"}, GroupKey: "work", GroupHeading: "work"},
 		}
 	}
 
@@ -437,14 +437,14 @@ func TestSessionDelegateFlattenOnFilter(t *testing.T) {
 		}
 	})
 
-	t.Run("the built-in filter drops all headers in By Tag mode", func(t *testing.T) {
+	t.Run("the built-in filter drops all headers in By Group mode", func(t *testing.T) {
 		d := tui.SessionDelegate{}
-		m := list.New(tagItems(), d, 80, 10)
+		m := list.New(groupItems(), d, 80, 10)
 		m.SetFilterText("dev")
 
 		visible := m.VisibleItems()
 		if countHeaders(visible) != 0 {
-			t.Errorf("expected no HeaderItems while filtering By Tag, got %d in %v", countHeaders(visible), visible)
+			t.Errorf("expected no HeaderItems while filtering By Group, got %d in %v", countHeaders(visible), visible)
 		}
 	})
 
@@ -490,9 +490,9 @@ func TestSessionDelegateFlattenOnFilter(t *testing.T) {
 		}
 	})
 
-	t.Run("the current mode's headers return on clear (By Tag tags, not By Project)", func(t *testing.T) {
+	t.Run("the current mode's headers return on clear (By Group, not By Project)", func(t *testing.T) {
 		d := tui.SessionDelegate{}
-		m := list.New(tagItems(), d, 80, 10)
+		m := list.New(groupItems(), d, 80, 10)
 
 		m.SetFilterText("dev")
 		_ = m.VisibleItems()
@@ -505,24 +505,10 @@ func TestSessionDelegateFlattenOnFilter(t *testing.T) {
 		}
 		out := ansi.Strip(buf.String())
 		if !strings.Contains(out, "personal "+groupSeparator) {
-			t.Errorf("expected By Tag heading 'personal' to return on clear, got: %q", out)
+			t.Errorf("expected By Group heading 'personal' to return on clear, got: %q", out)
 		}
 		if !strings.Contains(out, "work "+groupSeparator) {
-			t.Errorf("expected By Tag heading 'work' to return on clear, got: %q", out)
-		}
-	})
-
-	t.Run("may surface duplicate session rows when filtering in By Tag mode", func(t *testing.T) {
-		d := tui.SessionDelegate{}
-		m := list.New(tagItems(), d, 80, 10)
-		m.SetFilterText("dev")
-
-		visible := m.VisibleItems()
-		if countSessions(visible) < 2 {
-			t.Errorf("expected duplicate 'dev' rows (one per matching tag instance), got %d", countSessions(visible))
-		}
-		if countHeaders(visible) != 0 {
-			t.Errorf("expected no headers around the duplicate rows, got %d", countHeaders(visible))
+			t.Errorf("expected By Group heading 'work' to return on clear, got: %q", out)
 		}
 	})
 }

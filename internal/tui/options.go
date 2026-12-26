@@ -206,7 +206,7 @@ func WithPreviewRefresh(every time.Duration) Option {
 	}
 }
 
-// WithDirRunner resolves the git root of a session's cwd, which grouping falls
+// WithDirRunner finds the project of a session's cwd, which grouping falls
 // back to for a session with no recorded directory.
 func WithDirRunner(runner resolver.CommandRunner) Option {
 	return func(m *Model) {

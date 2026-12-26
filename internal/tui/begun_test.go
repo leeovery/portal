@@ -118,8 +118,8 @@ func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 			"help opened and shut": {do: pressing(keyRune('?'), keyEsc)},
 			"a mark":               {do: pressing(keyRune('m'))},
 			"to Projects and back": {do: pressing(keyRune('x'), keyRune('x'))},
-			// From By Tag with no tags, flat already, only the view's name changes.
-			"another view": {deps: Deps{InitialMode: prefs.ModeByTag}, do: pressing(keyRune('s'))},
+			// From By Group with no groups, flat already, only the view's name changes.
+			"another view": {deps: Deps{InitialMode: prefs.ModeByGroup}, do: pressing(keyRune('s'))},
 			"the theme panel opened": {deps: Deps{ThemeSource: newOpenThemeSource(themeOpenTestUnion())}, do: func(t *testing.T, p *runningPicker) {
 				if p.press(keyRune('t')); !p.themePanel.open {
 					t.Fatal("setup: the theme panel didn't open")

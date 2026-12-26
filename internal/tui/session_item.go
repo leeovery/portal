@@ -65,20 +65,18 @@ const (
 	groupRowIndent = "  "
 )
 
-// Two SessionItems sharing a Session but differing in GroupKey are independently
-// selectable views of one session, not distinct attach targets — selection and
-// attach key on Session.Name.
+// SessionItem is a session's row, one to a session in every mode.
 type SessionItem struct {
 	Session Session
 
 	// GroupKey is the canonical sort/boundary key: canonical directory path
-	// (By Project), tag (By Tag), empty for Flat.
+	// (By Project), the group's name in lower case (By Group), empty for Flat.
 	GroupKey string
 
 	// GroupHeading is the label shown at a group boundary; empty for Flat.
 	GroupHeading string
 
-	// CatchAll marks an Unknown / Untagged bucket instance, pinning it last
+	// CatchAll marks an Unknown / No group bucket instance, pinning it last
 	// without string-matching the heading.
 	CatchAll bool
 
@@ -129,8 +127,7 @@ type SessionDelegate struct {
 	// directory, and it stays on for that picker's life however the filter text
 	// is edited afterwards.
 	ShowDir bool
-	// Selected is keyed on Session.Name, so a multi-tag By-Tag session marked
-	// once shows the ● on every one of its rows. Nil marks nothing.
+	// Selected is keyed on Session.Name. Nil marks nothing.
 	Selected map[string]struct{}
 	// GoneFlagged is the transient pre-flight abort set, keyed on Session.Name.
 	GoneFlagged map[string]struct{}

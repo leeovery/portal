@@ -12,6 +12,7 @@ The examples use the default `x` / `xctl` function names that [`portal init`](#p
 | | [`xctl rename`](#xctl-rename) | Sets the current session's label. |
 | | [`xctl current`](#xctl-current) | Prints the current session's label. |
 | [Paths](#paths) | [`xctl alias`](#xctl-alias) | Sets, removes and lists path aliases. |
+| [Groups](#groups) | [`xctl group`](#xctl-group) | Puts projects in groups, one at a time or a folder at a time. |
 | [Resume hooks](#resume-hooks) | [`xctl hook`](#xctl-hook) | Registers, removes and lists resume hooks. |
 | [Health](#health) | [`xctl doctor`](#xctl-doctor) | Reports Portal's health. `--fix` makes the low-stakes repairs, and deletes every log from before today. |
 | | [`xctl version`](#xctl-version) | Prints Portal's version. |
@@ -120,6 +121,35 @@ xctl alias set work ~/Code/work      # create alias
 xctl alias rm work                   # remove alias
 xctl alias list                      # list all aliases
 ```
+
+## Groups
+
+### `xctl group`
+
+Puts projects in groups, which the picker lists sessions by. See [Groups](picker.md#groups).
+
+```bash
+xctl group link harbour ~/Code/harbour   # put every project under a folder in a group
+xctl group unlink ~/Code/harbour         # unlink the folder
+xctl group add work api                  # put one project in a group, whatever its folder's
+xctl group remove api                    # clear its own group, leaving it in its folder's, if any
+xctl group rename work billing           # rename a group
+xctl group delete billing                # delete a group, leaving its projects
+xctl group list                          # list groups and projects
+```
+
+- **`link`** and **`add`** make the group if it's new. A folder is linked to one group, so linking it to another moves it.
+- **`unlink`** works on a folder that has gone too. One linked to no group is refused, with the folders that are linked.
+- **`add`** and **`remove`** take a project Portal remembers, by its name or its path. When several share the name, they change nothing and list the paths to pick from.
+- **`rename`** refuses the name of another group.
+- Each prints one line on what changed, such as `harbour is new, with 6 projects`. Asking for what is so already changes nothing and says so. Asking to clear or unlink what isn't there, or for a group or project there isn't, exits non-zero.
+- **`list`** prints one thing to a line, tab-separated, for scripts to read. The first column says what the line is, and the second is the group:
+
+| First column | Then |
+|---|---|
+| `group` | the group |
+| `folder` | the group, and a folder linked to it |
+| `project` | the group the project is in, by its own or its folder's (empty for none), the project's name, and its path |
 
 ## Resume hooks
 

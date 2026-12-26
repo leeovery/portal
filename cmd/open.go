@@ -411,6 +411,14 @@ func (r *resolverAdapter) Resolve(dir string) (string, error) {
 	return resolver.ResolveGitRoot(dir, &resolver.RealCommandRunner{})
 }
 
+func (r *resolverAdapter) Project(ctx context.Context, dir string) (string, error) {
+	found, err := resolver.ResolveProject(dir, resolver.NewGitRunner(ctx))
+	if err != nil {
+		indexLogger.Warn("project unresolved", "path", dir, "error", err)
+	}
+	return found, err
+}
+
 // noColorEnabled honours the NO_COLOR convention: the variable must be present
 // and non-empty, so a set-but-empty value does not enable it.
 func noColorEnabled() bool {
@@ -581,7 +589,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		AliasEditor:   aliasStore,
 		Creator:       newIndexingCreator(cmd.Context(), store, b, "tui"),
 		History:       b,
-		DirRunner:     &resolver.RealCommandRunner{},
+		DirRunner:     resolver.NewGitRunner(cmd.Context()),
 		InitialMode:   initialMode,
 		Theme:         resolution.Nomination,
 		ThemeKeys:     themeKeys,

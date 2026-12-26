@@ -138,7 +138,7 @@ a filter's matches are paged on a path a resize doesn't take.
 **The grid.** Every drawing is swept at the owner's terminals (`ownersSizes`): 73x61 and 73x36 (a
 phone upright), 138x30 and 138x15 (a phone on its side), 108x44 and 108x24 (an iPad), 173x53 (a
 desktop) and 109x53 (a MacBook's side screen). One drawing for each kind of page is swept across the
-whole grid as well: the flat, by-project, by-tag and paged lists, a session search, Projects, the
+whole grid as well: the flat, by-project, by-group and paged lists, a session search, Projects, the
 preview, the loading page and the theme panel (`sweptFully`). The grid is every pairing of these:
 
 | | |
@@ -156,7 +156,7 @@ preview, the loading page and the theme panel (`sweptFully`). The grid is every 
 - **R3, showing the cursor's session:** a picker page with a session or project under its cursor at
   60 rows shows that row.
 - **R4, no name cut with room:** no name the fixture's world gives (a session's name, label or
-  directory, a project's name, path or tag) is cut with `…` on a row whose blank cells at its end
+  directory, a project's name, path or group) is cut with `…` on a row whose blank cells at its end
   outnumber what the cut took.
 - **R5, no panic:** each drawing swept fully is resized through every width from 1 to 240 at its
   frame's height, then takes a key at every fourth width (↑ ↓ ^↑ ^↓ ⏎ / ␣ s n r k q x t m ? e d l y

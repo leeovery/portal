@@ -198,8 +198,11 @@ func (c attachConnector) attachRunning(name string, listing runnerListing) (runn
 	attached, ended := context.WithCancel(ctx)
 	defer ended()
 	listed, begun := cfg.Began, false
+	recorded := func() {}
+	defer func() { recorded() }()
 	cfg.Began = func() {
 		begun = true
+		recorded = recordOpenedProject(attached, name)
 		if listed != nil {
 			listed()
 		}

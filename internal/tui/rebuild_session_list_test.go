@@ -13,8 +13,8 @@ func newRebuildTestModel(t *testing.T, mode prefs.SessionListMode, sessions []Se
 	m := Model{
 		themeState:      themeState{active: testDarkTheme(t)},
 		sessions:        sessions,
-		projects:        projects,
-		projectIndex:    project.NewIndex(projects),
+		catalog:         project.Catalog{Projects: projects},
+		projectIndex:    project.NewIndex(project.Catalog{Projects: projects}),
 		sessionList:     newSessionList(nil),
 		projectList:     newProjectList(),
 		activePage:      PageSessions,
@@ -78,7 +78,7 @@ func TestRebuildSessionList(t *testing.T) {
 		m.rebuildSessionList()
 
 		items := m.sessionList.Items()
-		want := buildByProject(sessions, project.NewIndex(projects), nil)
+		want := buildByProject(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 		if len(items) != len(want) {
 			t.Fatalf("len(items) = %d, want %d", len(items), len(want))
 		}
@@ -95,27 +95,22 @@ func TestRebuildSessionList(t *testing.T) {
 		}
 	})
 
-	t.Run("builds By Tag items when the mode is By Tag", func(t *testing.T) {
+	t.Run("builds By Group items when the mode is By Group", func(t *testing.T) {
 		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work", "infra"}}}
+		projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 		sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-		m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+		m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 		m.rebuildSessionList()
 
 		items := m.sessionList.Items()
-		want := buildByTag(sessions, project.NewIndex(projects), nil)
+		want := buildByGroup(sessions, project.NewIndex(project.Catalog{Projects: projects}), nil)
 		if len(items) != len(want) {
 			t.Fatalf("len(items) = %d, want %d", len(items), len(want))
 		}
 		rows := sessionRows(items)
-		if len(rows) != 2 {
-			t.Fatalf("len(rows) = %d, want 2 (one per tag)", len(rows))
-		}
-		for _, si := range rows {
-			if si.GroupKey == "" {
-				t.Errorf("By Tag item has empty GroupKey (canonical tag): %+v", si)
-			}
+		if len(rows) != 1 || rows[0].GroupHeading != "work" {
+			t.Errorf("rows = %+v, want the session under work", rows)
 		}
 	})
 
@@ -142,7 +137,7 @@ func TestRebuildSessionList(t *testing.T) {
 	})
 
 	t.Run("produces an empty list for zero live sessions in every mode", func(t *testing.T) {
-		modes := []prefs.SessionListMode{prefs.ModeFlat, prefs.ModeByProject, prefs.ModeByTag}
+		modes := []prefs.SessionListMode{prefs.ModeFlat, prefs.ModeByProject, prefs.ModeByGroup}
 		for _, mode := range modes {
 			m := newRebuildTestModel(t, mode, nil, nil)
 			m.rebuildSessionList()
@@ -154,10 +149,10 @@ func TestRebuildSessionList(t *testing.T) {
 
 	t.Run("is idempotent when re-rendering the same mode with the same inputs", func(t *testing.T) {
 		dir := t.TempDir()
-		projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
+		projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 		sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-		m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+		m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 		m.rebuildSessionList()
 		first := append([]list.Item(nil), m.sessionList.Items()...)
 
@@ -245,13 +240,13 @@ func TestWithCurrentSessionRoutesThroughRebuild(t *testing.T) {
 	})
 
 	t.Run("preserves construction behaviour: empty sessions yields empty list and mode-aware current-session title", func(t *testing.T) {
-		m := newRebuildTestModel(t, prefs.ModeByTag, nil, nil)
+		m := newRebuildTestModel(t, prefs.ModeByGroup, nil, nil)
 		m = m.WithCurrentSession("current")
 
 		if got := len(m.sessionList.Items()); got != 0 {
 			t.Fatalf("len(items) = %d, want 0 for empty sessions at construction", got)
 		}
-		want := "Sessions — by tag (current: current)"
+		want := "Sessions — by group (current: current)"
 		if got := m.sessionList.Title; got != want {
 			t.Errorf("title = %q, want %q", got, want)
 		}

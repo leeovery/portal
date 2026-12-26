@@ -80,7 +80,7 @@ xctl alias rm work                   # remove alias
 xctl alias list                      # list all aliases
 ```
 
-They are kept in the `aliases` file, one `key=value` to a line; see [Configuration](configuration.md#where-portal-keeps-its-files). A project's aliases can also be edited in the picker's [edit modal](picker.md#managing-tags).
+They are kept in the `aliases` file, one `key=value` to a line; see [Configuration](configuration.md#where-portal-keeps-its-files). A project's aliases can also be edited in the picker's [edit modal](picker.md#editing-a-project).
 
 ## zoxide
 

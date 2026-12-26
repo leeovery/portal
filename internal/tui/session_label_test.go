@@ -62,7 +62,7 @@ func TestSearchMatchesLabels(t *testing.T) {
 
 func TestRowsOrderByDisplayName(t *testing.T) {
 	dir := "/home/user/code/portal"
-	projects := []project.Project{{Path: dir, Name: "portal", Tags: []string{"work"}}}
+	projects := []project.Project{{Path: dir, Name: "portal", Group: "work"}}
 	// zeta's label reads first; alpha and beta show the same text, so their
 	// names settle their order; the catch-all sorts the same way.
 	sessions := []Session{
@@ -82,7 +82,7 @@ func TestRowsOrderByDisplayName(t *testing.T) {
 	}{
 		{prefs.ModeFlat, []string{"loose-b", "zeta", "loose-a", "mid", "alpha", "beta"}},
 		{prefs.ModeByProject, slices.Concat(inGroup, catchAll)},
-		{prefs.ModeByTag, slices.Concat(inGroup, catchAll)},
+		{prefs.ModeByGroup, slices.Concat(inGroup, catchAll)},
 	} {
 		t.Run(tc.mode.String(), func(t *testing.T) {
 			m := newRebuildTestModel(t, tc.mode, sessions, projects)
@@ -95,11 +95,11 @@ func TestRowsOrderByDisplayName(t *testing.T) {
 	}
 
 	t.Run("the signpost's flat list too", func(t *testing.T) {
-		m := newRebuildTestModel(t, prefs.ModeByTag, sessions, []project.Project{{Path: dir, Name: "portal"}})
+		m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, []project.Project{{Path: dir, Name: "portal"}})
 		m.rebuildSessionList()
 
-		if !m.byTagSignpost {
-			t.Fatal("precondition: no tags anywhere must raise the signpost")
+		if !m.noGroupsSignpost {
+			t.Fatal("precondition: no groups anywhere must raise the signpost")
 		}
 		if got, want := rowNames(m.sessionList.Items()), []string{"loose-b", "zeta", "loose-a", "mid", "alpha", "beta"}; !slices.Equal(got, want) {
 			t.Errorf("rows = %v, want %v", got, want)
@@ -142,7 +142,7 @@ func TestLongCurrentLabelStaysWithinTheScreen(t *testing.T) {
 		{Name: "api-x7Kd9a", Label: long},
 		{Name: "web-Qm3pLz"},
 	}
-	for _, mode := range []prefs.SessionListMode{prefs.ModeFlat, prefs.ModeByProject, prefs.ModeByTag} {
+	for _, mode := range []prefs.SessionListMode{prefs.ModeFlat, prefs.ModeByProject, prefs.ModeByGroup} {
 		t.Run(mode.String(), func(t *testing.T) {
 			m := Build(Deps{Lister: fakeLister{}, CurrentSession: "api-x7Kd9a", InitialMode: mode})
 			m = asModel(t, dropCmd(m.Update(tea.WindowSizeMsg{Width: width, Height: height})))

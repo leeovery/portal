@@ -40,12 +40,12 @@ func helpOpenAt(t *testing.T, w, h int) Model {
 	return pressed(t, m, tea.KeyPressMsg{Code: '?', Text: "?"})
 }
 
-// projectsAt is the Projects page at w×h, listing a project with tags.
+// projectsAt is the Projects page at w×h, listing a project.
 func projectsAt(t *testing.T, w, h int) Model {
 	t.Helper()
 	m := New(fakeLister{})
-	m.projectEditor, m.aliasEditor = stubTagsProjectEditor{}, stubTagsAliasEditor{}
-	updated, _ := m.Update(ProjectsLoadedMsg{Projects: []project.Project{{Path: "/p/one", Name: "one", Tags: []string{"web", "api"}}}})
+	m.projectEditor, m.aliasEditor = stubProjectEditor{}, stubAliasEditor{}
+	updated, _ := m.Update(ProjectsLoadedMsg{Projects: []project.Project{{Path: "/p/one", Name: "one", Group: "web"}}})
 	m = resizedTo(t, updated.(Model), w, h)
 	m.activePage = PageProjects
 	return m
@@ -125,7 +125,7 @@ func TestAModalSignsHiddenRowsOnlyWhileItHidesThem(t *testing.T) {
 	mid := pressed(t, top, down())
 	end := pressed(t, top, slices.Repeat([]tea.KeyPressMsg{down()}, 30)...)
 	editTop := editOpenAt(t, shortModalWidth, shortModalHeight)
-	editEnd := pressed(t, editTop, tab(), tab())
+	editEnd := pressed(t, editTop, tab())
 	for _, tt := range []struct {
 		name string
 		m    Model

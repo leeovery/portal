@@ -287,7 +287,7 @@ func TestProjectsFlash_TickClearsWithGenerationGuard(t *testing.T) {
 
 func TestProjectsFlash_OnlyTheFlashContender(t *testing.T) {
 	m := newProjectsFlashModel(t, 90, 30, WithInitialBurstOpening(1, 3))
-	m.byTagSignpost = true
+	m.noGroupsSignpost = true
 	m.multiSelectMode = true
 	m.selectedSessions = map[string]struct{}{"alpha": {}}
 	m.detectResolved = true
@@ -304,7 +304,7 @@ func TestProjectsFlash_OnlyTheFlashContender(t *testing.T) {
 	if got := bandSlotRowCount(view); got != 0 {
 		t.Errorf("Projects notice slot carries %d `%s` band rows with no flash live, want 0", got, noticeBarGlyph)
 	}
-	for _, banned := range []string{byTagSignpostText, "selected", multiSelectCancelHint, unsupportedDocsHint, "Opening"} {
+	for _, banned := range []string{noGroupsSignpostText, "selected", multiSelectCancelHint, unsupportedDocsHint, "Opening"} {
 		if strings.Contains(ansi.Strip(view), banned) {
 			t.Errorf("Sessions-only contender copy %q leaked onto the Projects page:\n%s", banned, ansi.Strip(view))
 		}

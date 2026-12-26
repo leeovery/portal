@@ -211,7 +211,7 @@ func TestMultiSelectPrunesExternallyKilledSession(t *testing.T) {
 
 func TestMultiSelectMarkedSessionSurvivesBucketMove(t *testing.T) {
 	dir := t.TempDir()
-	projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
+	projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 	sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
 	m := newSwitchViewTestModel(t, prefs.ModeByProject, nil, sessions, projects)
@@ -230,8 +230,8 @@ func TestMultiSelectMarkedSessionSurvivesBucketMove(t *testing.T) {
 	}
 
 	m = pressSession(t, m, keyS)
-	if m.sessionListMode != prefs.ModeByTag {
-		t.Fatalf("precondition: expected ModeByTag after regroup, got %v", m.sessionListMode)
+	if m.sessionListMode != prefs.ModeByGroup {
+		t.Fatalf("precondition: expected ModeByGroup after regroup, got %v", m.sessionListMode)
 	}
 	moved := sessionRows(m.sessionList.Items())
 	if len(moved) != 1 || moved[0].GroupHeading != "work" {
