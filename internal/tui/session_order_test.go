@@ -226,7 +226,7 @@ func TestTheOrderKeyDoesNothingBehindAFilter(t *testing.T) {
 	m := listModel(t, prefs.ModeByState, 100, 40, orderedSessions(), orderedCatalog())
 	kept := &fakeModePersister{}
 	m.modePersister = kept
-	m, _ = pressKeys(m, keySlash, press('d'), keyEnter)
+	m, _ = pressKeys(m, keySlash, press('d'), keyTab)
 	if m.sessionList.FilterState() != list.FilterApplied {
 		t.Fatal("no filter is applied, so this proves nothing")
 	}

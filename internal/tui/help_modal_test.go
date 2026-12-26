@@ -101,7 +101,7 @@ func TestHelpModalClose(t *testing.T) {
 		m = m2.(Model)
 		m2, _ = m.updateSessionList(tea.KeyPressMsg{Code: 'a', Text: "a"})
 		m = m2.(Model)
-		m2, _ = m.updateSessionList(tea.KeyPressMsg{Code: tea.KeyEnter})
+		m2, _ = m.updateSessionList(keyTab)
 		m = m2.(Model)
 		filterBefore := m.sessionList.FilterState()
 		m.modal = modalHelp

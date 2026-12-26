@@ -1,0 +1,137 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"unicode/utf8"
+
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/list"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/resolver"
+)
+
+// Finding: / opens a box where the orders were, and the sessions whose label,
+// name, folder, project or group holds what is typed take the list's place, one
+// list in state order, those asleep or of a hidden group among them.
+
+// findIn is those of rows that text finds, in the order they are in.
+func findIn(rows []SessionItem, text string) []SessionItem {
+	text = strings.TrimSpace(text)
+	var found []SessionItem
+	for _, row := range rows {
+		if row.holds(text) {
+			found = append(found, row)
+		}
+	}
+	return found
+}
+
+// holds reports whether one of the texts the session is found by holds term,
+// whatever case either is in. Its place is searched as its row shows it.
+func (i SessionItem) holds(term string) bool {
+	return resolver.MatchesSearchTerm(i.Home, term, i.Session.SearchSubject()) ||
+		strings.Contains(strings.ToLower(i.Place.String()), strings.ToLower(term))
+}
+
+// updateFilter takes a key while the box is open. The arrows move over the
+// matches, the box keeping the keys, so a letter typed after one is still text;
+// Tab hands them back to the list, and so does Enter where the page has it open
+// nothing.
+func (l sessionList) updateFilter(msg tea.Msg) (sessionList, tea.Cmd) {
+	if pressed, ok := msg.(tea.KeyPressMsg); ok {
+		switch {
+		case key.Matches(pressed, l.keys.CancelWhileFiltering):
+			l.ResetFilter()
+			return l, nil
+		case l.navigate(pressed):
+			l.resting = l.held()
+			return l, nil
+		case key.Matches(pressed, l.keys.AcceptWhileFiltering):
+			if !l.searching() || len(l.matches) > 0 {
+				l.applyFilter()
+			}
+			return l, nil
+		}
+	}
+	was := l.input.Value()
+	var cmd tea.Cmd
+	l.input, cmd = l.input.Update(msg)
+	if l.input.Value() == was {
+		return l, cmd
+	}
+	l.runFilter()
+	if l.searching() || !l.moveTo(l.resting) {
+		l.selectFirst()
+	}
+	return l, cmd
+}
+
+// matchesNote is how many of the sessions are found, of how many there are.
+func (l sessionList) matchesNote() string {
+	return fmt.Sprintf("%d of %d", len(l.matches), len(l.all))
+}
+
+const (
+	findPrompt = " / "
+	findCursor = "█"
+	// noteGap parts what is typed from how many it finds.
+	noteGap = 2
+	// leastFindCells is what the box keeps before the note gives way to it.
+	leastFindCells = len(findPrompt) + 8
+)
+
+// findBox is the box and what is typed in it, in room cells: its end, where it
+// outgrows them.
+func (m Model) findBox(room int) string {
+	input := m.sessionList.input
+	room -= len(findPrompt)
+	if input.Position() < len([]rune(input.Value())) {
+		input.Prompt = ""
+		input.SetStyles(m.filterStyles(input.Styles()))
+		// The box draws its cursor in a cell past its width.
+		input.SetWidth(max(min(room-1, ansi.StringWidth(input.Value())), 1))
+		// The box scrolls only as its cursor is set, not as its width is.
+		input.SetCursor(input.Position())
+		return m.findPrompt() + ansi.Truncate(input.View(), max(room, 0), "")
+	}
+	th := m.themeState.active
+	box := m.findPrompt() +
+		headerStyle(th.TextPrimary, th, m.colourless).Bold(true).Render(endOf(input.Value(), room-ansi.StringWidth(findCursor))) +
+		headerStyle(th.AccentPrimary, th, m.colourless).Bold(true).Render(findCursor)
+	return ansi.Truncate(box, len(findPrompt)+room, "")
+}
+
+// endOf is the end of text that fits cells, marked where it is cut and there is
+// room to say so.
+func endOf(text string, cells int) string {
+	mark := "…"
+	if ansi.StringWidth(text) <= cells {
+		return text
+	}
+	if cells < 4 {
+		mark = ""
+	}
+	for text != "" && ansi.StringWidth(mark+text) > cells {
+		_, first := utf8.DecodeRuneInString(text)
+		text = text[first:]
+	}
+	return mark + text
+}
+
+func (m Model) findPrompt() string {
+	th := m.themeState.active
+	return headerStyle(th.AccentKey, th, m.colourless).Bold(true).Render(findPrompt)
+}
+
+// foundText is what an applied filter is for, no cursor on it, since the keys
+// are the list's.
+func (m Model) foundText(room int) string {
+	th := m.themeState.active
+	text := headerStyle(th.TextPrimary, th, m.colourless).Bold(true).Render(m.sessionList.FilterValue())
+	return ansi.Truncate(m.findPrompt()+text, room, "…")
+}
+
+// finding reports whether what the header shows is what the list is found by.
+func (m Model) finding() bool { return m.sessionList.FilterState() != list.Unfiltered }

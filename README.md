@@ -44,17 +44,17 @@ Portal folds that into two shell functions and a picker:
 ## Screenshots
 
 <div align="center">
-<img src="art/portal-tour.webp" alt="Portal feature tour: grouping, fuzzy filter, scrollback preview, projects" width="840">
+<img src="art/portal-tour.webp" alt="Portal feature tour: grouping, finding a session, scrollback preview, projects" width="840">
 </div>
 
-The full tour: grouping, fuzzy filter, scrollback preview, projects. Stills below; each opens the page that covers it.
+The full tour: grouping, finding a session, scrollback preview, projects. Stills below; each opens the page that covers it.
 
 |  |  |
 |:---:|:---:|
 | <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="Scrollback preview" width="430"></a><br>**Peek-mode scrollback preview** |
 | <a href="docs/how-it-works.md#bootstrap-and-restoration"><img src="art/loading.webp" alt="Honest loading screen" width="430"></a><br>**Concurrent cold-boot loading** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Per-page `?` keymap** |
 | <a href="docs/picker.md#projects"><img src="art/projects.webp" alt="Projects page" width="430"></a><br>**Projects** | <a href="docs/picker.md#projects"><img src="art/edit-project.webp" alt="Edit project modal" width="430"></a><br>**Edit project: name, aliases** |
-| <a href="docs/picker.md#filtering"><img src="art/filtering.webp" alt="Live filter" width="430"></a><br>**Live fuzzy filter** | <a href="docs/picker.md#killing-a-session"><img src="art/kill-confirm.webp" alt="Kill confirmation modal" width="430"></a><br>**Destructive confirm** |
+| <a href="docs/picker.md#finding-a-session"><img src="art/filtering.webp" alt="Finding a session" width="430"></a><br>**Find as you type** | <a href="docs/picker.md#killing-a-session"><img src="art/kill-confirm.webp" alt="Kill confirmation modal" width="430"></a><br>**Destructive confirm** |
 | <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | |
 
 <div align="center">
@@ -86,7 +86,7 @@ To take Portal off again, see [Removing Portal](docs/commands.md#removing-portal
 ```bash
 eval "$(portal init zsh)"              # in ~/.zshrc — defines x and xctl (bash and fish below)
 
-x                                      # the picker: ↑/↓ move, / filter, Space preview, Enter attach
+x                                      # the picker: ↑/↓ move, / find, Space preview, Enter attach
 x ~/Code/api                           # new session at the repo's git root
 x ~/Code/api -e "make dev"             # ...with a command running in it
 x /api                                 # later: search your sessions by name or directory
@@ -153,7 +153,7 @@ Every command and flag is in [Commands](docs/commands.md).
 
 ## Documentation
 
-- [The picker](docs/picker.md): its keys, the session list, filtering, the Projects page, groups, the scrollback preview, and multi-select
+- [The picker](docs/picker.md): its keys, the session list, finding a session, the Projects page, groups, the scrollback preview, and multi-select
 - [Sessions](docs/sessions.md): opening a session, the search form, aliases and zoxide, keys in a session, and one terminal at a time
 - [Resume hooks](docs/resume.md): bringing commands back after a reboot
 - [How it works](docs/how-it-works.md): zmx and its directory, the saver, and restoration after a reboot

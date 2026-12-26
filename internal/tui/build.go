@@ -50,6 +50,9 @@ type Deps struct {
 	FoldPersister FoldPersister
 	// GroupHider hides groups; without one, none can be.
 	GroupHider GroupHider
+	// StopKeeper tells what ran until the sessions last stopped. Nil tells of no
+	// stop.
+	StopKeeper StopKeeper
 	// Watcher keeps the open list as its sessions are, looking every
 	// WatchEvery. Nil, or a zero WatchEvery, leaves it as its last listing.
 	Watcher    SessionWatcher
@@ -179,6 +182,9 @@ func Build(deps Deps) Model {
 	}
 	if deps.GroupHider != nil {
 		opts = append(opts, WithGroupHider(deps.GroupHider))
+	}
+	if deps.StopKeeper != nil {
+		opts = append(opts, WithStopKeeper(deps.StopKeeper))
 	}
 	if deps.Watcher != nil {
 		opts = append(opts, WithSessionWatcher(deps.Watcher, deps.WatchEvery))

@@ -55,13 +55,11 @@ The term is matched **case-folded, as a contiguous run**, against the label, nam
 |---|---|
 | exactly one | that session is attached outright, brought back first if it is asleep, no picker |
 | several | the picker opens pre-filtered by the term, cursor on the first match |
-| none | the picker opens on the term with nothing surviving it, the filter still yours to edit: a filter result, not an error, so `Esc` shows your sessions |
+| none | the picker opens on the term with nothing surviving it, the text still yours to edit: a filter result, not an error, so `Esc` shows your sessions |
 
-In a picker a search opened, each row shows its recorded directory beside its label, so a row that matched on its directory says why it is there. A narrow terminal cuts the directory from its start, or leaves it out. The column stays for that picker's life, however you edit the filter afterwards. A session list zmx can't give is not a zero match: the search reports the error and exits non-zero rather than opening an empty picker that would suggest your sessions are gone.
+The picker finds by a session's group and project as well, so it can list more than the search counted. A session list zmx can't give is not a zero match: the search reports the error and exits non-zero rather than opening an empty picker that would suggest your sessions are gone.
 
-`x /`, the slash with no term, opens the picker with the filter empty, focused and ready to type. It is not an error, and it does not mean "mint at root".
-
-**Stricter than the picker's filter.** The picker's own hand-typed `/` filter is fuzzy: scattered letters anywhere. The search form is deliberately stricter, because it can attach a lone match without ever showing it to you: a fuzzy `/port` could land you in `~/Projects/rust-tools` sight unseen.
+`x /`, the slash with no term, opens the picker with its [finding box](picker.md#finding-a-session) open, empty and ready to type. It is not an error, and it does not mean "mint at root".
 
 **The cost.** A single-segment absolute directory typed without a trailing slash, such as `x /tmp` or `x /opt`, searches rather than minting. Mint there with the pin that exists for it: `x -p /tmp`.
 

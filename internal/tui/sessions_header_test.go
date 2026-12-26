@@ -77,7 +77,7 @@ func TestALongFilterFitsTheHeader(t *testing.T) {
 			if got := lipgloss.Width(m.sessionsHeader()); got != m.contentWidth() {
 				t.Errorf("at %d cells the header is %d wide, want %d", width, got, m.contentWidth())
 			}
-			if state == list.Filtering && !strings.HasSuffix(strings.TrimRight(headerText(m), " "), "D") {
+			if state == list.Filtering && !strings.Contains(headerText(m), "D"+findCursor) {
 				t.Errorf("at %d cells the box shows %q, want what is being typed in view", width, headerText(m))
 			}
 		}

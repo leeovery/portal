@@ -73,7 +73,7 @@ func enterListActive(t *testing.T, th theme.Theme) Model {
 	t.Helper()
 	m := enterInputActive(t, th)
 	var model tea.Model = m
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model, _ = model.Update(keyTab)
 	out := model.(Model)
 	if out.sessionList.FilterState() != list.FilterApplied {
 		t.Fatalf("precondition: filter state = %v, want FilterApplied (list-active)", out.sessionList.FilterState())
@@ -100,28 +100,11 @@ func TestFiltering_TheHeaderHoldsTheQuery(t *testing.T) {
 	}
 }
 
-func TestFiltering_InputActiveNoRowSelected(t *testing.T) {
-	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := enterInputActive(t, th)
-		view := m.View().Content
-
-		selBg := selectionBgParams(t, th)
-		if strings.Contains(view, selBg) {
-			t.Errorf("[%v] input-active frame must NOT paint a selected row (bg.selection %q present):\n%s", themeLabel(th), selBg, escSeq(view))
-		}
-		for line := range strings.SplitSeq(ansi.Strip(view), "\n") {
-			if strings.Contains(line, "fen") && !strings.Contains(line, "/ fen") && strings.Contains(line, selectorBar) {
-				t.Errorf("[%v] input-active session row must NOT render the selector bar %q while typing:\n%s", themeLabel(th), selectorBar, line)
-			}
-		}
-	}
-}
-
 func TestFiltering_InputActiveFooter(t *testing.T) {
 	m := enterInputActive(t, testDarkTheme(t))
 	view := ansi.Strip(m.View().Content)
 
-	for _, want := range []string{"⏎ browse", "esc clear"} {
+	for _, want := range []string{"⏎ open", "↑↓ move", "esc clear"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("input-active footer missing %q:\n%s", want, view)
 		}
@@ -190,26 +173,6 @@ func TestFiltering_ListActiveFooter(t *testing.T) {
 	}
 }
 
-func TestFiltering_EnterOrDownCommitsInputToList(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		key  tea.KeyPressMsg
-	}{
-		{"enter", tea.KeyPressMsg{Code: tea.KeyEnter}},
-		{"down", tea.KeyPressMsg{Code: tea.KeyDown}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			m := enterInputActive(t, testDarkTheme(t))
-			var model tea.Model = m
-			model, _ = model.Update(tc.key)
-			out := model.(Model)
-			if out.sessionList.FilterState() != list.FilterApplied {
-				t.Errorf("after %s: filter state = %v, want FilterApplied", tc.name, out.sessionList.FilterState())
-			}
-		})
-	}
-}
-
 func TestFiltering_EscClearsFromEitherMode(t *testing.T) {
 	t.Run("from input-active", func(t *testing.T) {
 		m := enterInputActive(t, testDarkTheme(t))
@@ -268,21 +231,4 @@ func TestFiltering_SLiteralWhileInputActive(t *testing.T) {
 	if !strings.Contains(m.sessionList.FilterValue(), "s") {
 		t.Errorf("`s` while filtering did not append to the query; filter value = %q", m.sessionList.FilterValue())
 	}
-}
-
-func TestFiltering_NoMatchCountShown(t *testing.T) {
-	t.Run("input-active", func(t *testing.T) {
-		m := enterInputActive(t, testDarkTheme(t))
-		vis := ansi.Strip(m.View().Content)
-		if strings.Contains(vis, "filtered") || strings.Contains(vis, "matched") {
-			t.Errorf("input-active frame shows a match-count:\n%s", vis)
-		}
-	})
-	t.Run("list-active", func(t *testing.T) {
-		m := enterListActive(t, testDarkTheme(t))
-		vis := ansi.Strip(m.View().Content)
-		if strings.Contains(vis, "filtered") || strings.Contains(vis, "matched") {
-			t.Errorf("list-active frame shows a match-count:\n%s", vis)
-		}
-	})
 }

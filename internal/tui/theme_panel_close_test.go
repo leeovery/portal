@@ -320,7 +320,7 @@ func TestPanelClose_DoesNotClearTheFilter(t *testing.T) {
 
 	m = pressPanelKey(t, m, tea.KeyPressMsg{Code: '/', Text: "/"})
 	m = pressPanelKey(t, m, tea.KeyPressMsg{Code: 'a', Text: "a"})
-	m = pressPanelKey(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = pressPanelKey(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
 	if got := m.sessionList.FilterState(); got != list.FilterApplied {
 		t.Fatalf("precondition: the sessions filter state is %v, want FilterApplied", got)
 	}

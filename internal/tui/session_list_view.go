@@ -12,9 +12,9 @@ const (
 	lineSession
 	lineGroup
 	lineAsleep
-	// lineState is a state's heading, and lineHidden what is said of the groups
+	// lineSection is a section's heading, and lineHidden what is said of the groups
 	// left off. The cursor rests on neither, nor on a blank.
-	lineState
+	lineSection
 	lineHidden
 	// lineProject is a project's row, on the projects' own list.
 	lineProject
@@ -26,11 +26,11 @@ type listLine struct {
 	// and none for a line that draws no item.
 	item int
 	id   lineID
-	// state is what a lineState heads, and count how many sessions the line
-	// stands for: those under a state's heading or folded into it, one for a
+	// section is what a lineSection heads, and count how many sessions the line
+	// stands for: those under a section's heading or folded into it, one for a
 	// session's own.
-	state sessionState
-	count int
+	section section
+	count   int
 }
 
 // lines is the whole list, a line an item with the headings and blanks between
@@ -45,14 +45,14 @@ func (l sessionList) lines() []listLine {
 		line.lineKind = line.id.kind
 		switch item := item.(type) {
 		case SessionItem:
-			state := item.Session.state()
 			if !byState {
 				break
 			}
-			if heading < 0 || lines[heading].state != state {
+			in := sectionOf(item.Session, l.sinceStop)
+			if heading < 0 || lines[heading].section != in {
 				lines = appendBlank(lines)
 				heading = len(lines)
-				lines = append(lines, listLine{lineKind: lineState, item: -1, state: state})
+				lines = append(lines, listLine{lineKind: lineSection, item: -1, section: in})
 			}
 			lines[heading].count++
 		case GroupItem:
@@ -93,8 +93,8 @@ func appendBlank(lines []listLine) []listLine {
 }
 
 // view is the lines in view, from from up to to, and what is said of those
-// below: how many sessions they hold, on the line at note, or, with note -1, on
-// a row of its own under them.
+// below: how many sessions they hold, on the line at note, a heading with room
+// for it, or, with note -1, on a row of its own under them.
 type view struct {
 	from, to int
 	below    int
@@ -111,9 +111,12 @@ func (l sessionList) view(lines []listLine) view {
 		return v
 	}
 	for i := v.from; i < v.to; i++ {
-		if lines[i].lineKind == lineState {
+		if lines[i].lineKind == lineSection {
 			v.note = i
 		}
+	}
+	if v.note >= 0 && markColumn+lines[v.note].headingCells()+cellGap+noteCells(v.below)+edgeCells > l.width {
+		v.note = -1
 	}
 	switch {
 	case v.note >= 0:
@@ -141,7 +144,7 @@ func (l sessionList) rows() []lineID {
 func sessionsIn(lines []listLine) int {
 	n := 0
 	for _, line := range lines {
-		if line.lineKind != lineState {
+		if line.lineKind != lineSection {
 			n += line.count
 		}
 	}
@@ -149,7 +152,7 @@ func sessionsIn(lines []listLine) int {
 }
 
 // scrollToCursor brings the cursor's line into view, moving the list no more
-// than that takes. The first session under a state brings its heading with it,
+// than that takes. The first session under a heading brings its heading with it,
 // and the last item what follows it.
 func (l *sessionList) scrollToCursor() {
 	lines := l.lines()
@@ -159,7 +162,7 @@ func (l *sessionList) scrollToCursor() {
 		return
 	}
 	first := at
-	if at > 0 && lines[at-1].lineKind == lineState {
+	if at > 0 && lines[at-1].lineKind == lineSection {
 		first--
 	}
 	l.offset = min(l.offset, first)

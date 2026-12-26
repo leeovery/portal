@@ -56,15 +56,15 @@ func readAgents() agents.Sessions {
 	return doing
 }
 
-// doing is sessions, each with what its agent is doing and since when it has
-// been in the state its row shows.
+// doing is sessions, each with what its agent is doing, since when it has been
+// in the state its row shows and, asleep, when it went to sleep.
 func (s shownIndex) doing(heard agents.Sessions, sessions []tui.Session) []tui.Session {
 	for i := range sessions {
 		row := &sessions[i]
 		if !row.Asleep {
 			row.Doing = runningDoing(heard, *row)
 		} else if entry, ok := s.idx.Lookup(row.Name); ok {
-			row.Doing = asleepDoing(heard, entry)
+			row.Doing, row.Slept = asleepDoing(heard, entry), sleptIn(s.idx.Stop(), entry)
 		}
 	}
 	return sessions

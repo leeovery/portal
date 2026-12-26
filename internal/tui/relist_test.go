@@ -107,7 +107,7 @@ func (p *runningPicker) filter(text string) {
 		p.press(keyRune(r))
 	}
 	p.settle()
-	p.press(keyEnter)
+	p.press(keyTab)
 	p.settle()
 }
 
@@ -335,6 +335,8 @@ func (p *runningPicker) relisted(sessions []Session) {
 	p.settle()
 }
 
+// A letter typed goes to the first match, whatever came before it, and a match
+// that comes above it by itself moves the cursor off nothing.
 func TestFilter_TypingPutsTheCursorOnTheFirstMatch(t *testing.T) {
 	all, projects := groupedWorld("app", "beta", "login", "logout")
 	later := all[1:]
@@ -369,7 +371,7 @@ func TestFilter_TypingPutsTheCursorOnTheFirstMatch(t *testing.T) {
 			"a listing mid-word": {later[2:], func(p *runningPicker) {
 				p.press(keyRune('/'), keyRune('l'))
 				p.relisted(all)
-			}, "login"},
+			}, "logout"},
 			"a listing mid-word, then more of it": {later[2:], func(p *runningPicker) {
 				p.press(keyRune('/'), keyRune('l'))
 				p.relisted(all)
@@ -379,15 +381,18 @@ func TestFilter_TypingPutsTheCursorOnTheFirstMatch(t *testing.T) {
 				p.press(keyRune('/'), keyRune('l'), keyRune('z'))
 				p.press(backspace)
 				p.relisted(all)
-			}, "login"},
+			}, "logout"},
 		} {
 			t.Run(mode+"/"+name, func(t *testing.T) {
 				running(t, m, tt.listed, projects, func(t *testing.T, p *runningPicker) {
 					tt.run(p)
 					p.settle()
+					if got := p.cursorOn(); got != tt.want {
+						t.Errorf("the cursor is on %q of %q, want %q", got, visibleSessionNames(p.Model), tt.want)
+					}
 					p.press(keyEnter)
-					if got := p.cursorOn(); got != tt.want || p.sessionList.Index() != 0 {
-						t.Errorf("the cursor is on %q at row %d of %q, want %q, the first match", got, p.sessionList.Index(), visibleSessionNames(p.Model), tt.want)
+					if p.selected != tt.want {
+						t.Errorf("⏎ opened %q, want %q, the match under the cursor", p.selected, tt.want)
 					}
 				})
 			})
@@ -411,10 +416,14 @@ func TestFilter_ASearchLandsOnTheFirstMatchAndTypingKeepsToIt(t *testing.T) {
 		} {
 			t.Run(mode+"/"+name, func(t *testing.T) {
 				picker := Build(Deps{Lister: fakeLister{}, ProjectStore: stubProjectStore{}, InitialMode: m, Search: &SearchForm{Term: tt.term}, DirKey: func(dir string) string { return dir }})
-				picker, _ = pressKeys(ingestLanding(t, resizedTo(t, picker, 60, 30), all, projects), tt.keys...)
-				picker, _ = pressKeys(picker, keyEnter)
+				picker = ingestLanding(t, resizedTo(t, picker, 60, 30), all, projects)
+				picker.now = func() time.Time { return time.Now().Add(moveSettle) }
+				picker, _ = pressKeys(picker, tt.keys...)
 				if si, _ := picker.selectedSessionItem(); si.Session.Name != tt.want || picker.sessionList.Index() != 0 {
 					t.Errorf("the cursor is on %q at row %d, want %q, the first match", si.Session.Name, picker.sessionList.Index(), tt.want)
+				}
+				if picker, _ = pressKeys(picker, keyEnter); picker.selected != tt.want {
+					t.Errorf("⏎ opened %q, want %q", picker.selected, tt.want)
 				}
 			})
 		}

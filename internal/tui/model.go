@@ -96,9 +96,14 @@ type Model struct {
 	dirsAsked       map[string]bool
 	sessionListMode prefs.SessionListMode
 	modePersister   ModePersister
-	folds           folds
-	foldPersister   FoldPersister
-	groupHider      GroupHider
+	// stopKeeper reads the sessions' last stop, stop is as it was last read, and
+	// stopAnswered that the user has answered it here (session_stop.go).
+	stopKeeper    StopKeeper
+	stop          Stop
+	stopAnswered  bool
+	folds         folds
+	foldPersister FoldPersister
+	groupHider    GroupHider
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
@@ -417,9 +422,6 @@ func New(lister SessionLister, opts ...Option) Model {
 		m.themeState.gate = newNominationGate(m.themeState.nomination)
 	}
 	m.syncResolvedMode()
-	if m.searchForm && m.searchTerm != "" {
-		m.sessionList.filter = containing(m.searchTerm)
-	}
 	if m.searchForm && m.searchTerm == "" {
 		// A term-less form opens on the filter's box, whose every key is typed.
 		m.sessionList.filterTo("", list.Filtering)

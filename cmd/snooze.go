@@ -11,6 +11,7 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/fileutil"
+	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/saver"
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -53,7 +54,7 @@ func stopPanel(ctx context.Context, b backend.Backend, dir, name string) error {
 	if err != nil {
 		return err
 	}
-	cfg.By, cfg.Via = sessionindex.AsleepByStop, "internal"
+	cfg.By, cfg.Marked, cfg.Via = sessionindex.AsleepByStop, restore.LeftOnPanel, "internal"
 	return snooze.New(cfg).Snooze(ctx, name)
 }
 

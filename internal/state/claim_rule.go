@@ -24,6 +24,16 @@ const BootTimeEnv = "PORTAL_TEST_BOOT_TIME"
 
 var bootTime = sandboxBootTime(bootid.BootTime)
 
+// BootTime is when the machine's current boot began, as the claim rule reads
+// it, zero when it can't be read.
+func BootTime() time.Time {
+	booted, err := bootTime()
+	if err != nil {
+		return time.Time{}
+	}
+	return booted
+}
+
 // warnedNoBootTime holds the warning to one per process: every claim and every
 // listing builds the rule, and a boot time that can't be read fails each time.
 var warnedNoBootTime atomic.Bool

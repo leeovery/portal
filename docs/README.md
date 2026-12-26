@@ -2,7 +2,7 @@
 
 The user's guide, a page for each subject:
 
-- [The picker](picker.md): its keys, the session list, filtering, the Projects page, groups, the scrollback preview, and multi-select
+- [The picker](picker.md): its keys, the session list, finding a session, the Projects page, groups, the scrollback preview, and multi-select
 - [Sessions](sessions.md): opening a session, the search form, aliases and zoxide, keys in a session, and one terminal at a time
 - [Resume hooks](resume.md): bringing commands back after a reboot
 - [How it works](how-it-works.md): zmx and its directory, the saver, and restoration after a reboot

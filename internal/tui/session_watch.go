@@ -106,6 +106,7 @@ type sessionWatch struct {
 	model    Model
 	sessions []Session
 	stamp    Stamp
+	stop     Stop
 	// ages is when the first of the ages drawn reads otherwise.
 	ages time.Time
 }
@@ -122,7 +123,7 @@ func (m *Model) watchSessions() tea.Cmd {
 	ctx, stop := context.WithCancel(context.Background())
 	m.stopWatch = stop
 	watch := sessionWatch{
-		model: *m, sessions: m.sessions, ages: nextAge(m.sessions, m.asOf),
+		model: *m, sessions: m.sessions, stop: m.stop, ages: nextAge(m.sessions, m.asOf),
 		stamp: Stamp{Sessions: m.sessionsStamp, Projects: m.projectsStamp},
 	}
 	return func() tea.Msg { return watch.wait(ctx) }
@@ -164,7 +165,7 @@ func (w *sessionWatch) look() (found tea.Msg, changed bool) {
 		listing := w.model.readListing()
 		if listing.Err == nil {
 			w.stamp.Sessions = listing.stamp.Sessions
-			if !slices.EqualFunc(listing.Sessions, w.sessions, Session.same) {
+			if listing.Stop != w.stop || !slices.EqualFunc(listing.Sessions, w.sessions, Session.same) {
 				return listing, true
 			}
 		}
@@ -172,7 +173,7 @@ func (w *sessionWatch) look() (found tea.Msg, changed bool) {
 	if doing := w.model.watcher.Doing(w.sessions); !slices.EqualFunc(doing, w.sessions, Session.same) {
 		// Which sessions there are is still the last listing's word, so any listing
 		// begun since then outruns this, a kill's under way among them.
-		return SessionsMsg{Sessions: doing, read: w.model.sessionsRead, stamp: w.stamp}, true
+		return SessionsMsg{Sessions: doing, read: w.model.sessionsRead, stamp: w.stamp, Stop: w.stop}, true
 	}
 	if stamp.Projects != w.stamp.Projects && w.model.projectStore != nil {
 		return w.model.readProjects(nil), true

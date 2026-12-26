@@ -176,6 +176,7 @@ func (s *Saver) Flush(ctx context.Context) (Result, error) {
 	if err := s.standDown(); err != nil {
 		return Result{}, err
 	}
+	s.saw(s.now())
 	idx, err := sessionindex.Read(s.dir)
 	if err != nil {
 		return Result{}, fmt.Errorf("read the session index: %w", err)
@@ -243,6 +244,7 @@ func (s *Saver) list(ctx context.Context) (listing, error) {
 		return listing{}, fmt.Errorf("list sessions: %w", err)
 	}
 	l.ended = s.now()
+	s.saw(l.ended)
 	l.names = make(map[string]bool, len(sessions))
 	for _, live := range sessions {
 		l.names[live.Name] = true
@@ -251,6 +253,13 @@ func (s *Saver) list(ctx context.Context) (listing, error) {
 		}
 	}
 	return l, nil
+}
+
+// saw records that the saver, running, saw the sessions at at.
+func (s *Saver) saw(at time.Time) {
+	if err := state.SaverSaw(s.dir, at); err != nil {
+		logger.Debug("saw-unrecorded", "op", "saw-unrecorded", "error", err, "via", via)
+	}
 }
 
 // lookAt removes the resume command of each program that was left, and returns

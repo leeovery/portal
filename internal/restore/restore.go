@@ -74,9 +74,10 @@ type Restorer struct {
 	eager    func() (func(session string) bool, error)
 	logger   *slog.Logger
 	progress func(n, m int)
-	// claimRule, now and wait are state.ClaimRule over the backend's names,
-	// time.Now and a wait on a timer but in tests.
+	// claimRule, bootTime, now and wait are state.ClaimRule over the backend's
+	// names, state.BootTime, time.Now and a wait on a timer but in tests.
 	claimRule func(dir string) sessionindex.Rule
+	bootTime  func() time.Time
 	now       func() time.Time
 	wait      func(ctx context.Context, d time.Duration) error
 }
@@ -122,7 +123,7 @@ func New(cfg Config) (*Restorer, error) {
 	return &Restorer{
 		backend: cfg.Backend, dir: cfg.StateDir, exe: cfg.Exe, eager: cfg.Eager, logger: log.OrDiscard(cfg.Logger),
 		claimRule: func(dir string) sessionindex.Rule { return state.ClaimRule(dir, cfg.Backend.ValidateName) },
-		now:       time.Now, wait: backend.Pause,
+		bootTime:  state.BootTime, now: time.Now, wait: backend.Pause,
 	}, nil
 }
 
@@ -140,11 +141,11 @@ var ErrIndexUnread = errors.New("the saved sessions can't be read")
 // saver saw them end, and each stays for a restore to bring back, this boot's
 // included, until the helper of one restore makes finishes, or the saver finds
 // one live after all. Each it finds newly ended records one moment, this one,
-// as when it stopped, so those one stop ended can be told together; one asleep
-// already keeps its own. It fails, marking nothing, when the index can't be
-// read, wrapping ErrIndexUnread: a saver started over entries it never marked
-// would drop them once the file could be read again. It fails too when the
-// backend can't be listed or the marks can't be written.
+// as when it stopped, and the index the stop that ended them, by which they are
+// told together; one asleep already keeps its own. It fails, marking nothing,
+// when the index can't be read, wrapping ErrIndexUnread: a saver started over
+// entries it never marked would drop them once the file could be read again. It
+// fails too when the backend can't be listed or the marks can't be written.
 func (r *Restorer) MarkOwed(ctx context.Context) error {
 	if _, err := sessionindex.Read(r.dir); err != nil {
 		return fmt.Errorf("%w: %w", ErrIndexUnread, err)
@@ -154,11 +155,16 @@ func (r *Restorer) MarkOwed(ctx context.Context) error {
 		return fmt.Errorf("list sessions: %w", err)
 	}
 	listed, stopped := names(live), r.now()
+	how := ending{booted: r.bootTime(), seen: state.SaverSawAt(r.dir), predates: r.claimRule(r.dir).MayPredateBoot}
 	_, err = sessionindex.Update(r.dir, via, func(idx *sessionindex.Index) error {
+		var ended []sessionindex.Entry
 		for _, e := range idx.Entries() {
-			if owedWithNoSaver(e, listed) {
-				idx.Owe(e.Name, stopped)
+			if owedWithNoSaver(e, listed) && idx.Owe(e.Name, stopped) && !e.LeftAsleep() {
+				ended = append(ended, e)
 			}
+		}
+		if stop, another := how.follows(idx.Stop(), ended, stopped); another && idx.Len() > 0 {
+			idx.RecordStop(stop)
 		}
 		return nil
 	})
