@@ -197,8 +197,8 @@ func TestAttach_ASwitchAttachesTheSessionItNames(t *testing.T) {
 		if want := []string{"api-x7Kd9a", "blog-c3d4"}; !slices.Equal(ranSessions(rec), want) {
 			t.Errorf("attached %q, want %q", ranSessions(rec), want)
 		}
-		if len(picker.flashes) != 0 {
-			t.Errorf("the picker opened %d times, want never", len(picker.flashes))
+		if len(picker.failed) != 0 {
+			t.Errorf("the picker opened %d times, want never", len(picker.failed))
 		}
 		if want := []string{"listed api-x7Kd9a", "ended", "moved blog-c3d4", "ended", "unlisted"}; !slices.Equal(rec.runners.events, want) {
 			t.Errorf("listing = %q, want %q", rec.runners.events, want)
@@ -209,7 +209,7 @@ func TestAttach_ASwitchAttachesTheSessionItNames(t *testing.T) {
 		for _, tc := range []struct {
 			name, target string
 			stage        func(*backendtest.Fake)
-			flash        string
+			why          string
 		}{
 			{"gone", "gone-a1b2c3", func(*backendtest.Fake) {}, "No session found: gone-a1b2c3"},
 			{"held under another spelling", "BLOG-c3d4", func(*backendtest.Fake) {}, "No session found: BLOG-c3d4; did you mean blog-c3d4?"},
@@ -228,8 +228,8 @@ func TestAttach_ASwitchAttachesTheSessionItNames(t *testing.T) {
 				if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 					t.Fatalf("openSession = %v, want the picker's pick attached", err)
 				}
-				if want := []string{tc.flash}; !slices.Equal(picker.flashes, want) {
-					t.Errorf("the picker's flashes = %q, want %q", picker.flashes, want)
+				if want := []string{tc.why}; !slices.Equal(picker.failed, want) {
+					t.Errorf("the pickers open to tell %q, want %q", picker.failed, want)
 				}
 				if want := []string{"api-x7Kd9a", "docs-e5f6"}; !slices.Equal(ranSessions(rec), want) {
 					t.Errorf("attached %q, want %q", ranSessions(rec), want)
@@ -254,8 +254,8 @@ func TestAttach_ASwitchAttachesTheSessionItNames(t *testing.T) {
 				if err := openSession(contextCommand(), "api-x7Kd9a"); !errors.Is(err, failure) {
 					t.Errorf("openSession = %v, want the switched attach's own %v", err, failure)
 				}
-				if len(picker.flashes) != 0 {
-					t.Errorf("the picker opened with %q, want it never opened", picker.flashes)
+				if len(picker.failed) != 0 {
+					t.Errorf("the picker opened with %q, want it never opened", picker.failed)
 				}
 				if events := rec.runners.events; len(events) == 0 || events[len(events)-1] != "unlisted" {
 					t.Errorf("listing = %q, want the runner unlisted as Portal exits", events)

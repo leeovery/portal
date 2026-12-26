@@ -93,7 +93,10 @@ func (p *tickedPicker) press(keys ...tea.KeyPressMsg) {
 func (p *tickedPicker) says(text string) bool { return strings.Contains(drawn(p.Model), text) }
 
 // owed is what the picker would leave still to be said.
-func (p *tickedPicker) owed() int { return len(p.SeeThrough(io.Discard)) }
+func (p *tickedPicker) owed() int {
+	failed, _ := p.SeeThrough(io.Discard)
+	return len(failed)
+}
 
 func TestAFailedSaveIsToldOnlyOnceReadAndAnswered(t *testing.T) {
 	for name, tt := range map[string]struct {

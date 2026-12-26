@@ -3,6 +3,7 @@ package cmd
 import (
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -94,7 +95,21 @@ func TestPickerStops(t *testing.T) {
 			t.Errorf("LastStop = %+v, want a restart at %v, untold %v", got, testBoot, untold)
 		}
 		stops.TellStop()
-		stops.finish()
+		stops.finish(time.Now())
+	}
+}
+
+// The wait is from when the picker closed, so what is waited for first takes no longer
+// for one that is never kept.
+func TestPickerStops_AreWaitedForASecondFromWhenThePickerClosed(t *testing.T) {
+	for since, want := range map[time.Duration]time.Duration{0: time.Second, 400 * time.Millisecond: 600 * time.Millisecond, 6 * time.Second: 0} {
+		synctest.Test(t, func(t *testing.T) {
+			stops, began := &pickerStops{telling: []chan struct{}{make(chan struct{})}}, time.Now()
+			stops.finish(began.Add(-since))
+			if waited := time.Since(began); waited != want {
+				t.Errorf("%v after it closed, waited %v more, want %v", since, waited, want)
+			}
+		})
 	}
 }
 

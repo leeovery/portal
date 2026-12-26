@@ -82,8 +82,8 @@ func TestOpen_BringsBackAnAsleepSession(t *testing.T) {
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landBringBack(t, m, cmd)
 
-		if m.Selected() != "" || quits(next) || m.flashText != stillAsleep {
-			t.Errorf("selected %q, quits %v, flash %q; want the picker kept, saying %q", m.Selected(), quits(next), m.flashText, stillAsleep)
+		if m.Selected() != "" || quits(next) || m.failures.said() != stillAsleep {
+			t.Errorf("selected %q, quits %v, says %q; want the picker kept, saying %q", m.Selected(), quits(next), m.failures.said(), stillAsleep)
 		}
 		if view := drawn(m); !strings.Contains(view, "Reading notes") || !strings.Contains(view, "still asleep") {
 			t.Errorf("the picker shows\n%s\nwant the row and why", view)
@@ -184,8 +184,8 @@ func TestBurst_AnAsleepTriggerIsBroughtBackOnceTheOthersOpened(t *testing.T) {
 
 		m, next := landBringBack(t, m, cmd)
 
-		if m.Selected() != "" || quits(next) || m.flashText != stillAsleep {
-			t.Errorf("selected %q, quits %v, flash %q; want the picker kept, saying why", m.Selected(), quits(next), m.flashText)
+		if m.Selected() != "" || quits(next) || m.failures.said() != stillAsleep {
+			t.Errorf("selected %q, quits %v, says %q; want the picker kept, saying why", m.Selected(), quits(next), m.failures.said())
 		}
 		if _, marked := m.selectedSessions["charlie"]; !marked || m.SelectedSessionCount() != 1 {
 			t.Errorf("marked %v, want the trigger alone, for Enter to try again", m.selectedSessions)

@@ -46,7 +46,8 @@ func TestAPickerThatClosesSeesTheProjectsSavesThrough(t *testing.T) {
 		}()
 		var w strings.Builder
 		began := time.Now()
-		for _, err := range quitSaving(t, store, leave...).SeeThrough(&w) {
+		told, _ := quitSaving(t, store, leave...).SeeThrough(&w)
+		for _, err := range told {
 			failed = append(failed, err.Error())
 		}
 		took = time.Since(began)
@@ -144,7 +145,7 @@ func TestAProjectRemovedIsRemovedThoughThePickerIsQuitAtOnce(t *testing.T) {
 	store := &memoryProjects{catalog: groupedCatalog()}
 	m := cardOn(t, store, "api")
 	m, _ = pressKeys(m, press('d'), press('y'), press('q'))
-	if failed := m.SeeThrough(&strings.Builder{}); failed != nil || !slices.Equal(store.changes(), []string{"remove /code/harbour/api"}) {
+	if failed, _ := m.SeeThrough(&strings.Builder{}); failed != nil || !slices.Equal(store.changes(), []string{"remove /code/harbour/api"}) {
 		t.Errorf("asked %q, failing %v; want api removed", store.changes(), failed)
 	}
 }
@@ -178,7 +179,7 @@ func TestASessionEscapedFromIsSeenThroughAsThePickerCloses(t *testing.T) {
 		m, _ = pressKeys(m, keyEnter)
 		m, _ = pressKeys(m, keyEsc, press('q'))
 		var w strings.Builder
-		failed = m.SeeThrough(&w)
+		failed, _ = m.SeeThrough(&w)
 		time.Sleep(time.Minute)
 		select {
 		case made = <-creator.made:

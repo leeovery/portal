@@ -367,8 +367,8 @@ func TestTake_ASessionGoneIsNotAttached(t *testing.T) {
 		if err := openSession(contextCommand(), takenSession); err != nil {
 			t.Fatalf("openSession = %v, want the picker", err)
 		}
-		if want := []string{"", "No session found: " + picked}; !slices.Equal(picker.flashes, want) {
-			t.Errorf("the picker's flashes = %q, want %q", picker.flashes, want)
+		if want := []string{"", "No session found: " + picked}; !slices.Equal(picker.failed, want) {
+			t.Errorf("the pickers open to tell %q, want %q", picker.failed, want)
 		}
 		if want := []string{takenSession}; !slices.Equal(ranSessions(rec), want) {
 			t.Errorf("attached %q, want %q alone", ranSessions(rec), want)

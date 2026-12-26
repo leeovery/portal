@@ -1,0 +1,110 @@
+package tui
+
+import (
+	"io"
+	"slices"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// sessionAct is something the user asked of one session: a kill, a snooze or a
+// rename. It begins as it is asked for, whatever else is under way, but once what was
+// asked of the same session before it is over.
+type sessionAct struct {
+	underWay
+	session Session
+	fate    fate
+	// said is what is said of it once it is done, if anything.
+	said notice
+}
+
+// fate is what an act makes of its session.
+type fate int
+
+const (
+	stays fate = iota
+	sleeps
+	dies
+)
+
+// sessionActedMsg is the end of an act, and the listing taken after it.
+type sessionActedMsg struct {
+	act     *sessionAct
+	listing SessionsMsg
+}
+
+// actOn has do make a happen, off the update loop, and reads the rows again once it
+// is over, whatever its outcome: a kill that failed may still have ended the session,
+// or found it gone. A highlight on a session that is to end moves on to the next at
+// once. One that left it already, as it went from behind a prompt, stays where it is.
+func (m Model) actOn(a *sessionAct, do func() error) (Model, tea.Cmd) {
+	var before *underWay
+	for _, asked := range m.acts {
+		if asked.session.Name == a.session.Name {
+			before = &asked.underWay
+		}
+	}
+	a.begin(before, do)
+	m.acts = append(slices.Clone(m.acts), a)
+	if a.fate != stays && idOf(m.highlighted()) == (lineID{lineSession, a.session.Name}) {
+		m.step(onward)
+	}
+	reader := m
+	return m, func() tea.Msg {
+		<-a.ended
+		return sessionActedMsg{act: a, listing: reader.readListing()}
+	}
+}
+
+func (m Model) landSessionActed(msg sessionActedMsg) (Model, tea.Cmd) {
+	m.acts = slices.DeleteFunc(slices.Clone(m.acts), func(a *sessionAct) bool { return a == msg.act })
+	if msg.act.err != nil {
+		m.failures.add(msg.act.err)
+	}
+	m, cmd := m.applySessionsMsg(msg.listing)
+	if msg.act.said != (notice{}) && msg.act.err == nil && msg.listing.Err == nil {
+		cmd = tea.Batch(cmd, m.setDoneFlash(msg.act.said))
+	}
+	return m, cmd
+}
+
+// ending is the last thing asked of the session name that has one of fates for it,
+// nil for none.
+func (m Model) ending(name string, fates ...fate) *sessionAct {
+	for _, a := range slices.Backward(m.acts) {
+		if a.session.Name == name && slices.Contains(fates, a.fate) {
+			return a
+		}
+	}
+	return nil
+}
+
+// sayEnding says that a's session is on its way out, in answer to what can't be done
+// to one that is.
+func (m Model) sayEnding(a *sessionAct) (Model, tea.Cmd) {
+	cmd := m.setDoneFlash(noticeOf("", a.what, " is being "+a.done+"."))
+	return m, cmd
+}
+
+// Unfinished is what a picker that closed on a pick was still doing to sessions,
+// which goes on beside the attach of it. The zero value is nothing.
+type Unfinished struct {
+	acts []*sessionAct
+	// left is how much of the picker's wait for what it left is to come.
+	left time.Duration
+}
+
+// SeeThrough is Model.SeeThrough for what u holds, over what was left of its wait.
+// Portal calls it before it opens another picker or goes.
+func (u Unfinished) SeeThrough(w io.Writer) []error {
+	return seeThrough(w, u.left, underWayOf(u.acts))
+}
+
+func underWayOf(acts []*sessionAct) []*underWay {
+	begun := make([]*underWay, len(acts))
+	for i, a := range acts {
+		begun[i] = &a.underWay
+	}
+	return begun
+}

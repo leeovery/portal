@@ -358,8 +358,8 @@ func TestCloseReport_ReachesBandUnderAppliedFilter(t *testing.T) {
 
 func TestCloseReport_SingleClosePath(t *testing.T) {
 	t.Run("one close, one report site", func(t *testing.T) {
-		if got, want := themePanelSeamCallers(t, "closeThemePanel"), []string{"resizeThemePanel", "updateThemePanel"}; !slices.Equal(got, want) {
-			t.Errorf("closeThemePanel is called from %v, want exactly %v — the forced close and `Esc` route through the one close", got, want)
+		if got, want := themePanelSeamCallers(t, "closeThemePanel"), []string{"enterFatal", "resizeThemePanel", "updateThemePanel"}; !slices.Equal(got, want) {
+			t.Errorf("closeThemePanel is called from %v, want exactly %v — a fatal, the forced close and `Esc` route through the one close", got, want)
 		}
 		if got, want := themePanelSeamCallers(t, "reportOutstandingCommitFailure"), []string{"closeThemePanel"}; !slices.Equal(got, want) {
 			t.Errorf("the close report is raised from %v, want exactly %v — it is a step of the single close, never a second raise beside it", got, want)

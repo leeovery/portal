@@ -54,11 +54,11 @@ func TestKillConfirm_YConfirmsParity(t *testing.T) {
 		t.Errorf("y must clear pendingKillName; got %q", afterY.pendingKill.Name)
 	}
 	if cmd == nil {
-		t.Fatalf("y must emit the killAndRefresh cmd; got nil")
+		t.Fatalf("y must emit the kill's cmd; got nil")
 	}
 	_ = cmd()
 	if killer.killedName != "bravo" {
-		t.Errorf("killAndRefresh must kill the stored name; KillSession(%q), want %q", killer.killedName, "bravo")
+		t.Errorf("y must kill the stored name; KillSession(%q), want %q", killer.killedName, "bravo")
 	}
 }
 

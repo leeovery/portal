@@ -390,7 +390,7 @@ func TestARefusalIsToldWhateverKeyClearsIt(t *testing.T) {
 					if key != "ctrl+c" {
 						c.says(why)
 					}
-					if told := c.SeeThrough(&strings.Builder{}); len(told) != 1 || !strings.Contains(told[0].Error(), why) {
+					if told, _ := c.SeeThrough(&strings.Builder{}); len(told) != 1 || !strings.Contains(told[0].Error(), why) {
 						c.Errorf("as the picker closes it says %q, want why quay was refused", told)
 					}
 				})
@@ -886,7 +886,8 @@ func TestARefusedRenameIsToldAsThePickerCloses(t *testing.T) {
 		c.elsewhere(addQuay(c.home))
 		close(c.store.held)
 		var failed []string
-		for _, err := range c.SeeThrough(&strings.Builder{}) {
+		told, _ := c.SeeThrough(&strings.Builder{})
+		for _, err := range told {
 			failed = append(failed, err.Error())
 		}
 		if want := []string{refusedQuay}; !slices.Equal(failed, want) {
@@ -972,7 +973,7 @@ func TestAGroupChosenThatGoesIsNotMadeAgain(t *testing.T) {
 		c.reads()
 		c.says("⚠ couldn't save loom's group: harbour has gone already")
 		c.press(keyEsc)
-		if told := c.SeeThrough(&strings.Builder{}); len(told) != 1 {
+		if told, _ := c.SeeThrough(&strings.Builder{}); len(told) != 1 {
 			c.Errorf("the card closed on it, it says %q, want why", told)
 		}
 		c.want()

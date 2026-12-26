@@ -38,16 +38,16 @@ func (m Model) bringBack(s Session) (tea.Model, tea.Cmd) {
 	})
 }
 
-// landBroughtBack attaches the session an open brought back, or says why it
-// couldn't be, with the rows read again. Once the user has moved on it says
+// landBroughtBack attaches the session an open brought back, or has why it
+// couldn't be told, with the rows read again. Once the user has moved on it says
 // nothing: one that comes back runs all the same, and its row shows which it is.
 func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
 	if !m.landOpen(msg.gen) {
 		return m, m.fetchSessionsCmd()
 	}
 	if msg.err != nil {
-		cmd := m.setFlash(msg.err.Error())
-		return m, tea.Batch(cmd, m.fetchSessionsCmd())
+		m, said := m.notOpened(msg.err)
+		return m, tea.Batch(said, m.fetchSessionsCmd())
 	}
 	m.selected = msg.name
 	return m, tea.Quit

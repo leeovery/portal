@@ -80,9 +80,6 @@ type Deps struct {
 	SpawnExe    spawn.ExecutableResolver
 	SpawnEnv    spawn.WindowEnv
 	SpawnLogger *slog.Logger
-	// Flash is a warning the picker opens on, such as why the attach before it
-	// failed to do what was asked.
-	Flash string
 	// Failures are why what was asked of a picker before it didn't happen, each to be
 	// told.
 	Failures []error
@@ -261,7 +258,6 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithSpawnExe(deps.SpawnExe))
 	opts = append(opts, WithSpawnEnv(deps.SpawnEnv))
 	opts = append(opts, WithSpawnLogger(deps.SpawnLogger))
-	opts = append(opts, WithOpeningFlash(deps.Flash))
 	opts = append(opts, WithFailures(deps.Failures))
 	opts = append(opts, WithKillAsk(deps.KillAsk))
 	opts = append(opts, WithSnoozeAsk(deps.SnoozeAsk))

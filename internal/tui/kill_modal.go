@@ -45,6 +45,9 @@ func (m Model) handleKillKey() (tea.Model, tea.Cmd) {
 	if m.sessionKiller == nil {
 		return m, nil
 	}
+	if a := m.ending(si.Session.Name, dies); a != nil {
+		return m.sayEnding(a)
+	}
 	m.modal = modalKillConfirm
 	m.pendingKill = si.Session
 	return m, nil
@@ -56,18 +59,18 @@ func (m Model) updateKillConfirmModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	name, fromInside := m.pendingKill.Name, m.killFromInside
+	s, fromInside := m.pendingKill, m.killFromInside
 	switch {
 	case isRuneKey(keyMsg, "y"):
 		killer := m.sessionKiller
 		if fromInside {
 			killer = m.askedKiller
 		}
-		m = m.closeKillConfirm()
-		return m, m.actAndRefresh(func() error { return killer.KillSession(name) })
+		kill := &sessionAct{underWay: underWay{act: act{s.DisplayName(), "killing", "killed"}}, session: s, fate: dies}
+		return m.closeKillConfirm().actOn(kill, func() error { return killer.KillSession(s.Name) })
 	case fromInside && keyIsCode(keyMsg, tea.KeyEscape):
 		// Cancel puts the user back where they were: in the session.
-		return m.closeKillConfirm().openSession(name)
+		return m.closeKillConfirm().openSession(s.Name)
 	case keyIsCode(keyMsg, tea.KeyEscape), fromInside && isRuneKey(keyMsg, killKeyDetach):
 		// k's cancel and the kill key's d both stay in the picker; `n` falls
 		// through to the ignore-all tail.

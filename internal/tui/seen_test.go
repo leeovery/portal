@@ -29,7 +29,7 @@ func TestAKeyMeantForWhatWasThereDoesNothing(t *testing.T) {
 			p.history, p.projectEditor, p.aliasEditor = newPreviewHistory(keymapParityHistory{}), stubProjectEditor{}, stubAliasEditor{}
 			did := func() bool {
 				return p.Selected() != "" || p.modal != modalNone || previewing(p.Model) ||
-					len(snoozer.asked) != 0 || len(p.selectedSessions) != 0 || p.flashText != ""
+					len(snoozer.snoozed(p.Model)) != 0 || len(p.selectedSessions) != 0 || p.flashText != ""
 			}
 
 			p.moveSessionCursor("s01")
@@ -126,8 +126,8 @@ func TestAnArrowStepsByTheListTheUserSaw(t *testing.T) {
 			if tt.opens {
 				want = tt.to
 			}
-			pressKeys(p.Model, press('z'))
-			if got := strings.Join(snoozer.asked, " "); got != want {
+			zed, _ := pressKeys(p.Model, press('z'))
+			if got := strings.Join(snoozer.snoozed(zed), " "); got != want {
 				t.Errorf("straight after, z snoozed %q, want %q", got, want)
 			}
 			if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != want {
@@ -478,8 +478,8 @@ func TestSnoozingDownTheListTheUserSaw(t *testing.T) {
 	p.sessionSnoozer = snoozer
 	p.moveSessionCursor("s01")
 	p.Model = listed(t, p.Model, at(sessions, "s04", agents.Working, 150*time.Second))
-	pressKeys(p.Model, press('z'), press('z'))
-	if got := strings.Join(snoozer.asked, " "); got != "s01 s02" {
+	m, _ := pressKeys(p.Model, press('z'), press('z'))
+	if got := strings.Join(snoozer.snoozed(m), " "); got != "s01 s02" {
 		t.Errorf("snoozed %q, want s01 and s02", got)
 	}
 }
@@ -609,8 +609,8 @@ func TestClearingAFilterEndsNoRest(t *testing.T) {
 	if opened, _ := pressKeys(m, keyEnter); opened.Selected() != "" {
 		t.Errorf("Enter opened %q, want nothing", opened.Selected())
 	}
-	if pressKeys(m, press('z')); len(snoozer.asked) != 0 {
-		t.Errorf("z snoozed %q, want nothing", snoozer.asked)
+	if zed, _ := pressKeys(m, press('z')); len(snoozer.snoozed(zed)) != 0 {
+		t.Errorf("z snoozed %q, want nothing", snoozer.snoozed(zed))
 	}
 }
 
@@ -652,8 +652,8 @@ func TestSnoozingSeveralThatAskFirst(t *testing.T) {
 	snoozer := &snoozerStub{working: []string{"s01"}, untold: []string{"s02"}}
 	p.sessionSnoozer = snoozer
 	p.moveSessionCursor("s01")
-	pressKeys(p.Model, press('z'), press('y'), press('z'), press('y'))
-	if got := strings.Join(snoozer.asked, " "); got != "s01 s02" {
+	m, _ := pressKeys(p.Model, press('z'), press('y'), press('z'), press('y'))
+	if got := strings.Join(snoozer.snoozed(m), " "); got != "s01 s02" {
 		t.Errorf("z y z y snoozed %q, want s01 and s02", got)
 	}
 }
@@ -702,8 +702,8 @@ func requireKeysRest(t *testing.T, m Model) {
 	if opened, _ := pressKeys(m, keyEnter); opened.Selected() != "" {
 		t.Errorf("Enter opened %q, want nothing", opened.Selected())
 	}
-	if pressKeys(m, press('z')); len(snoozer.asked) != 0 {
-		t.Errorf("z snoozed %q, want nothing", snoozer.asked)
+	if zed, _ := pressKeys(m, press('z')); len(snoozer.snoozed(zed)) != 0 {
+		t.Errorf("z snoozed %q, want nothing", snoozer.snoozed(zed))
 	}
 }
 

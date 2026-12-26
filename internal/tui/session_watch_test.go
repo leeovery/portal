@@ -401,12 +401,16 @@ func TestNoWatchBeforeTheSessionsAreIn(t *testing.T) {
 func TestAnOlderReadingUndoesNothing(t *testing.T) {
 	sessions := workingSessions(3)
 	left := without(sessions, "s01")
+	killed := func(p *watchedPicker) tea.Msg {
+		_, over := p.actOn(&sessionAct{session: sessions[1], fate: dies}, func() error { return nil })
+		return over()
+	}
 
 	t.Run("a listing begun before the kill, landing after it", func(t *testing.T) {
 		p := watchedList(t, sessions...)
 		older := p.readListing()
 		p.lister.sessions = left
-		p.Model = listedAs(t, p.Model, p.actAndRefresh(func() error { return nil })())
+		p.Model = listedAs(t, p.Model, killed(p))
 		p.Model = listedAs(t, p.Model, older)
 		if got := itemsOf(p.sessionList.Items()); got != "s00 s02" {
 			t.Errorf("the list holds %q, want s01 gone for good", got)
@@ -418,7 +422,7 @@ func TestAnOlderReadingUndoesNothing(t *testing.T) {
 		w, gen := p.watch(), p.watchGen
 		seen, _ := w.look()
 		p.lister.sessions = left
-		p.Model = listedAs(t, p.Model, p.actAndRefresh(func() error { return nil })())
+		p.Model = listedAs(t, p.Model, killed(p))
 		p.Model = listedAs(t, p.Model, watchedMsg{gen: gen, found: seen})
 		if got := itemsOf(p.sessionList.Items()); got != "s00 s02" {
 			t.Errorf("the list holds %q, want s01 gone for good", got)
@@ -427,12 +431,12 @@ func TestAnOlderReadingUndoesNothing(t *testing.T) {
 	t.Run("the kill's own listing, landing after an agent's change seen since", func(t *testing.T) {
 		p := watchedList(t, sessions...)
 		p.lister.sessions = left
-		killed := p.actAndRefresh(func() error { return nil })()
+		over := killed(p)
 		p.watcher.doing = map[string]agents.Doing{"s02": {Mark: agents.Asking, Since: testNow}}
 		w := p.watch()
 		seen, _ := w.look()
 		p.takeIn(t, seen)
-		p.Model = listedAs(t, p.Model, killed)
+		p.Model = listedAs(t, p.Model, over)
 		if got := itemsOf(p.sessionList.Items()); got != "s00 s02" {
 			t.Errorf("the list holds %q, want s01 gone as its kill lands", got)
 		}

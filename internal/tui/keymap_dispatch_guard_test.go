@@ -134,7 +134,7 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			snoozer := &snoozerStub{}
 			m.sessionSnoozer = snoozer
 			m = pressSession(t, m, tea.KeyPressMsg{Code: 'z', Text: "z"})
-			return m.activePage == PageSessions && len(snoozer.asked) == 1
+			return m.activePage == PageSessions && len(snoozer.snoozed(m)) == 1
 		}},
 		"k": {press: tea.KeyPressMsg{Code: 'k', Text: "k"}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
@@ -192,8 +192,8 @@ func TestPreviewDescriptorDispatchParity(t *testing.T) {
 			m := scrolledUpGuardModel(t, previewWhole)
 			snoozer := &snoozerStub{}
 			m.sessionSnoozer = snoozer
-			pressKeys(m, keyRune('z'))
-			return len(snoozer.asked) == 1
+			m, _ = pressKeys(m, keyRune('z'))
+			return len(snoozer.snoozed(m)) == 1
 		}},
 		"␣": {press: keySpaceMsg(), honour: func(t *testing.T) bool {
 			m, cmd := pressKeys(scrolledUpGuardModel(t, previewWhole), keySpaceMsg())

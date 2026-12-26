@@ -46,9 +46,9 @@ import (
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
-//     there is none. A snooze steps so too, down to the next session, and never round,
-//     but only from the session snoozed: with the highlight moved off it already, it
-//     stays.
+//     there is none. A snooze or a kill steps so too, down to the next session, and never
+//     round, but only from the session it is of: with the highlight moved off it already,
+//     it stays.
 //  8. A tap means the line drawn on its row in the picture. After the screen has
 //     changed size it acts only where every picture and the list agree, and once
 //     the user's own key or wheel has moved what is in view, no picture there was
@@ -200,7 +200,7 @@ func (f frame) after(from lineID, by move) (lineID, bool) {
 		return stops[(at+n-1)%n], true
 	case lineDown:
 		return stops[(at+1)%n], true
-	case pastSnoozed:
+	case onward:
 		for _, id := range stops[at+1:] {
 			if id.kind == lineSession {
 				return id, true
@@ -462,7 +462,7 @@ func (h *hand) stepTo(is frame, from lineID, by move) lineID {
 		return to
 	}
 	meant, told := h.frames[0].after(from, by)
-	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == pastSnoozed; {
+	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == onward; {
 	case told == ok && (!ok || meant == to):
 	case told && !paged && moves && is.has(meant):
 		return meant

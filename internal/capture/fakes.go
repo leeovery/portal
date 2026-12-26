@@ -52,10 +52,14 @@ func loadingFatalReceiver(events []tui.BootstrapProgressMsg, fatal tui.Bootstrap
 }
 
 type fakeLister struct {
+	// mu guards the sessions, which a snooze under way changes as they are listed.
+	mu       sync.Mutex
 	sessions []tui.Session
 }
 
 func (f *fakeLister) asleep() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	var names []string
 	for _, s := range f.sessions {
 		if s.Asleep {
@@ -65,7 +69,21 @@ func (f *fakeLister) asleep() []string {
 	return names
 }
 
+// snooze lists the session name as asleep from here on.
+func (f *fakeLister) snooze(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.sessions {
+		if f.sessions[i].Name == name {
+			f.sessions[i].Asleep = true
+			f.sessions[i].Doing = being(agents.Shell, 0)
+		}
+	}
+}
+
 func (f *fakeLister) ListSessions() ([]tui.Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	// Copy: a caller mutating the slice must not perturb the fixture across rebuilds.
 	out := make([]tui.Session, len(f.sessions))
 	copy(out, f.sessions)
@@ -128,14 +146,9 @@ func (f fakeSnoozer) Work(s tui.Session) agents.Work {
 	return agents.NotAtWork
 }
 
-func (f fakeSnoozer) Snooze(s tui.Session) (result func() error) {
-	for i := range f.lister.sessions {
-		if f.lister.sessions[i].Name == s.Name {
-			f.lister.sessions[i].Asleep = true
-			f.lister.sessions[i].Doing = being(agents.Shell, 0)
-		}
-	}
-	return func() error { return nil }
+func (f fakeSnoozer) Snooze(s tui.Session) error {
+	f.lister.snooze(s.Name)
+	return nil
 }
 
 // fakeStopKeeper keeps the sessions' last stop, and that it was answered, no

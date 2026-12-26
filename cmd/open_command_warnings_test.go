@@ -47,8 +47,8 @@ func TestFinishTUI_ColdCommandRoute(t *testing.T) {
 		warnings := soakedWarnings()
 		model := coldCommandModel(t, tui.BootstrapCompleteMsg{Warnings: warnings})
 
-		var canvas, stderr bytes.Buffer
-		if err := finishTUI(model, &observingConnector{onConnect: func() {}}, &canvas, &stderr); err != nil {
+		var stderr bytes.Buffer
+		if err := finishTUI(model, &observingConnector{onConnect: func() {}}, &stderr); err != nil {
 			t.Fatalf("finishTUI: %v", err)
 		}
 
@@ -60,8 +60,8 @@ func TestFinishTUI_ColdCommandRoute(t *testing.T) {
 	t.Run("it writes nothing at teardown when the bootstrap warned about nothing", func(t *testing.T) {
 		model := coldCommandModel(t, tui.BootstrapCompleteMsg{Warnings: []warning.Warning{}})
 
-		var canvas, stderr bytes.Buffer
-		if err := finishTUI(model, &observingConnector{onConnect: func() {}}, &canvas, &stderr); err != nil {
+		var stderr bytes.Buffer
+		if err := finishTUI(model, &observingConnector{onConnect: func() {}}, &stderr); err != nil {
 			t.Fatalf("finishTUI: %v", err)
 		}
 
@@ -78,8 +78,8 @@ func TestFinishTUI_ColdCommandRoute(t *testing.T) {
 			t.Fatal("FatalError() is nil; the process would exit 0 on a failed bootstrap")
 		}
 
-		var canvas, stderr bytes.Buffer
-		err := finishTUI(model, &refusingConnector{t: t}, &canvas, &stderr)
+		var stderr bytes.Buffer
+		err := finishTUI(model, &refusingConnector{t: t}, &stderr)
 		if !errors.Is(err, fatal) {
 			t.Errorf("finishTUI err = %v, want the orchestrator's %v", err, fatal)
 		}

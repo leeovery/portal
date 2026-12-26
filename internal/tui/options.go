@@ -259,15 +259,6 @@ func WithFailures(failed []error) Option {
 	return func(m *Model) { m.failures.untold = failed }
 }
 
-// WithOpeningFlash opens the picker on a warning flash, which clears as a
-// raised one does: on its tick, or on the next actionable key.
-func WithOpeningFlash(text string) Option {
-	return func(m *Model) {
-		WithInitialFlash(text)(m)
-		m.openingFlashTicks = text != ""
-	}
-}
-
 // The names need not resolve to a loaded session yet: a row is marked by its
 // name.
 func WithInitialMultiSelect(names []string) Option {

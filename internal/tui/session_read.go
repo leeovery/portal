@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
@@ -40,10 +41,10 @@ type openReadMsg struct {
 // the listing may be long out of date: a picker opened by a take lists its
 // sessions as the taking terminal's take detaches every client of the session,
 // its probe among them. With no reader to ask, it is refused on the listing's
-// word. One being snoozed is left to end: an open would find it gone.
+// word. One on its way out is left to go, an open of it finding it gone.
 func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
-	if m.snoozing[name] {
-		return m, nil
+	if a := m.ending(name, sleeps, dies); a != nil {
+		return m.sayEnding(a)
 	}
 	if m.opensAtOnce(name) {
 		m.selected = name
@@ -81,9 +82,22 @@ func (m Model) landOpenRead(msg openReadMsg) (tea.Model, tea.Cmd) {
 	return m, tea.Quit
 }
 
-// refuseNotAnswering flashes why the session name was not opened.
+// refuseNotAnswering has why the session name was not opened told, naming it as its
+// row does, for as long as it has one.
 func (m Model) refuseNotAnswering(name string) (tea.Model, tea.Cmd) {
-	return m.flashError(fmt.Errorf("session %s is not answering; nothing was opened", name))
+	shown := cmp.Or(m.rowOf(name).DisplayName(), name)
+	return m.notOpened(fmt.Errorf("session %s is not answering; nothing was opened", shown))
+}
+
+// notOpened has err, why an open the user waited on came to nothing, told: as a flash
+// over the whole-screen preview, which shows no failure of its own.
+func (m Model) notOpened(err error) (Model, tea.Cmd) {
+	if m.previewCovers() {
+		cmd := m.setFlash(err.Error())
+		return m, cmd
+	}
+	m.failures.add(err)
+	return m, nil
 }
 
 // opensAtOnce reports whether the session name can be attached as it was

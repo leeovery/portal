@@ -42,8 +42,14 @@ type walk struct {
 	failure uint64
 	escaped string
 	// stop is the sessions' last stop, as anything read now has it.
-	stop     Stop
-	landing  []func()
+	stop    Stop
+	landing []func()
+	// doing is what the walk has asked of sessions, held what of it has begun, by what it
+	// is, and how to have it end, and fails how many have failed.
+	doing    []walkAct
+	hands    heldActs
+	held     map[string]chan error
+	fails    int
 	made     int
 	snoozer  *snoozerStub
 	restorer *restorerStub
@@ -59,7 +65,7 @@ type walk struct {
 }
 
 func newWalk(t *testing.T, seed uint64) *walk {
-	w := &walk{snoozer: &snoozerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, tally: map[string]int{}, foots: map[string][]footKey{}, saved: map[*underWay]bool{}}
+	w := &walk{snoozer: &snoozerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, tally: map[string]int{}, foots: map[string][]footKey{}, saved: map[*underWay]bool{}, held: map[string]chan error{}, hands: heldActs{make(chan heldAct, 1000)}}
 	w.stored = &memoryProjects{catalog: orderedCatalog()}
 	w.dirs = []string{acmeAPI, acmeSite, lumenApp, notes, ""}
 	if w.IntN(2) == 0 { // Each in a project, one group can hold them all.
@@ -71,10 +77,10 @@ func newWalk(t *testing.T, seed uint64) *walk {
 	w.stop = restartedAt(testNow.Add(-time.Hour))
 	w.watchedPicker = watchedListOn(t, w.landsOn, w.sessions...)
 	w.restorer = &restorerStub{}
-	w.sessionLabeller, w.themeState.source = &recordingLabeller{}, newOpenThemeSource(themeOpenTestUnion())
-	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozer, w.restorer, quietCreator{}
+	w.sessionLabeller, w.themeState.source = w.hands, newOpenThemeSource(themeOpenTestUnion())
+	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozes(), w.restorer, quietCreator{}
 	w.projectStore, w.projectEditor, w.groupEditor, w.aliasEditor = w.stored, w.stored, w.stored, &smAliasEditor{}
-	w.sessionKiller, w.history = &killerStub{}, newPreviewHistory(keymapParityHistory{})
+	w.sessionKiller, w.history = w.hands, newPreviewHistory(keymapParityHistory{})
 	w.sessionListMode = []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent}[w.IntN(3)]
 	was := w.frame()
 	w.Model = asModel(t, dropCmd(w.Update(w.listing())))
@@ -119,7 +125,7 @@ func (w *walk) landsOn(m *Model) {
 	if awake < 0 {
 		return
 	}
-	m.sessionSnoozer, m.askedKiller = w.snoozer, &killerStub{}
+	m.sessionSnoozer, m.askedKiller = w.snoozes(), w.hands
 	switch name := w.sessions[awake].Name; w.seed % landings {
 	case 1:
 		m.killAsk = name
@@ -133,6 +139,8 @@ func (w *walk) landsOn(m *Model) {
 		w.tally["opened on the taken screen"]++
 	}
 }
+
+func (w *walk) snoozes() heldSnoozer { return heldSnoozer{w.snoozer, w.hands} }
 
 // width is one with the preview over the whole screen, or beside either width of
 // list.
@@ -393,13 +401,16 @@ func (w *walk) stops() {
 }
 
 // saidOver is whether anything that passes is said in the band's place.
-func (w *walk) saidOver() bool { return w.failing() || w.flashText != "" || w.saysForName() != "" }
+func (w *walk) saidOver() bool { return w.failing() || w.flashed() }
+
+// flashed is whether anything is said there over any failure.
+func (w *walk) flashed() bool { return w.flashText != "" || w.saysForName() != "" }
 
 func (w *walk) failing() bool { return w.failures.said() != "" }
 
 // escs presses Esc on the list, noting which failure has it, if one is what is said.
 func (w *walk) escs() tea.Cmd {
-	if w.flashText == "" && w.saysForName() == "" {
+	if !w.flashed() {
 		w.escaped = w.failures.said()
 	}
 	return w.send(keyEsc)
@@ -427,8 +438,8 @@ func (w *walk) answers() {
 	w.tally["bands"]++
 }
 
-// ends is the taken session ending while its watch is up, and maybe a neighbour.
-func (w *walk) ends() {
+// takenEnds is the taken session ending while its watch is up, and maybe a neighbour.
+func (w *walk) takenEnds() {
 	w.sessions = without(w.sessions, w.takenSession.Name)
 	if len(w.sessions) > 2 && w.IntN(2) == 0 {
 		w.sessions = without(w.sessions, w.frame().cursor.key)
@@ -486,8 +497,8 @@ func (w *walk) opened(m Model, cmd tea.Cmd) lineID {
 	if m.Selected() != "" {
 		return lineID{lineSession, m.Selected()}
 	}
-	if cmd == nil {
-		return lineID{}
+	if m.opening.gen == w.opening.gen {
+		return lineID{} // It asked for no open, whatever else it did.
 	}
 	switch msg := opened(cmd).(type) {
 	case broughtBackMsg:
@@ -517,8 +528,8 @@ func (w *walk) probe() {
 	case w.cardUp():
 		w.probeCard()
 		return
-	case w.multiSelectMode && !w.whole() || w.covered() || w.snoozing[is.high.key]:
-		return // One going to sleep is not opened.
+	case w.multiSelectMode && !w.whole() || w.covered():
+		return
 	}
 	w.probeKeys(is)
 	w.probeTap(is)
@@ -537,8 +548,13 @@ func (w *walk) probeDeaf(is frame) {
 
 func (w *walk) probeKeys(is frame) {
 	want := w.aimed(is)
-	if m, cmd := pressKeys(w.Model, keyEnter); w.opened(m, cmd) != want {
-		w.failf("Enter opened %v, want %v", w.opened(m, cmd), want)
+	m, cmd := pressKeys(w.Model, keyEnter)
+	if says := w.goingAtAll(want.key); says != "" {
+		w.requireLeft(m, says)
+		return
+	}
+	if got := w.opened(m, cmd); got != want {
+		w.failf("Enter opened %v, want %v", got, want)
 	}
 	if !is.typing {
 		w.probeKill(is, want)
@@ -604,10 +620,11 @@ func (w *walk) probeTap(is frame) {
 	case meant.key != "" && meant.key != "open":
 		return // finger taps those.
 	}
-	if w.snoozing[want.key] {
+	updated, cmd := w.tap(x, y)
+	if says := w.goingAtAll(want.key); says != "" {
+		w.requireLeft(updated, says)
 		return
 	}
-	updated, cmd := w.tap(x, y)
 	if got := w.opened(updated, cmd); got != want {
 		w.failf("a tap at %d, %d, meant for %v, opened %v, want %v", x, y, meant, got, want)
 	}
@@ -639,19 +656,20 @@ func (w *walk) finger() {
 	}
 	w.say("and up, on %v", is.high)
 	up := tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft}
-	going := w.snoozing[is.high.key] && meant.key != "next"
+	says := w.goingAtAll(is.high.key)
+	going := says != "" && meant.key != "next"
 	switch {
 	case w.whole() && meant.key == "back":
 		w.shuts(up)
 		return
 	case !w.whole() || meant.key == "" || meant.id != is.high || going:
-		w.snoozer.asked = nil
 		w.send(up)
-		if got := w.frame(); got.high != is.high || got.form != is.form || w.Selected() != "" || len(w.snoozer.asked) > 0 {
+		if got := w.frame(); got.high != is.high || got.form != is.form || w.Selected() != "" || len(w.acts) != len(w.doing) {
 			w.failf("the tap meant for %v acted, over %v", meant, is.high)
 		}
 		if w.whole() && going && meant.key != "" && meant.id == is.high {
-			w.put(meant.id) // Chosen, though one on its way to sleep is neither opened nor snoozed.
+			w.requireLeft(w.Model, says)
+			w.put(meant.id) // Chosen, though one on its way out is neither opened nor snoozed.
 		}
 		return
 	}
@@ -672,7 +690,7 @@ func (w *walk) finger() {
 		w.stepped(is)
 	case "snooze":
 		w.put(meant.id)
-		w.snoozes(is, meant.id, up)
+		w.asksSnooze(is, meant.id, up)
 	}
 }
 
@@ -836,19 +854,21 @@ func (w *walk) lineOf(is frame, id lineID) lineID {
 // snooze presses z, which asks first of a session at work, or that nothing can
 // tell of.
 func (w *walk) snooze() {
+	if w.refused(press('z'), "kill", "snooze") {
+		return
+	}
 	is := w.frame()
 	want := w.aimed(is)
 	w.say("z on %v, for %v", is.high, want)
-	w.snoozes(is, want, press('z'))
+	w.asksSnooze(is, want, press('z'))
 }
 
-// snoozes is by snoozing want, or asking of it, but leaving one asleep, or on its
-// way there, as it is.
-func (w *walk) snoozes(is frame, want lineID, by tea.Msg) {
-	if w.asleep(want.key) || w.snoozing[want.key] {
+// asksSnooze is by snoozing want, or asking of it, but leaving one asleep as it is.
+func (w *walk) asksSnooze(is frame, want lineID, by tea.Msg) {
+	if w.asleep(want.key) {
 		want = lineID{}
 	}
-	w.snoozer.asked = nil
+	before, shown := len(w.acts), w.rowOf(want.key).DisplayName()
 	w.send(by)
 	if w.modal == modalSnooze {
 		if w.pendingSnooze.Name != want.key {
@@ -858,42 +878,27 @@ func (w *walk) snoozes(is frame, want lineID, by tea.Msg) {
 		w.tally["asked"]++
 		return
 	}
-	w.snoozed(is, want)
+	w.snoozed(is, want, before, shown)
 }
 
 func (w *walk) asleep(name string) bool {
 	return slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == name && s.Asleep })
 }
 
-// snoozed holds the key just pressed on the list is to having snoozed want, none
-// for nothing, and stepped on.
-func (w *walk) snoozed(is frame, want lineID) {
-	if got := strings.Join(w.snoozer.asked, " "); got != want.key {
-		w.failf("it snoozed %q, want %q", got, want.key)
-	}
+// snoozed holds the key just pressed on the list is to having begun to snooze want, shown
+// as shown, or nothing for none, and stepped on. before is how many things were under
+// way.
+func (w *walk) snoozed(is frame, want lineID, before int, shown string) {
 	w.viewed(is, w.frame())
 	if want == (lineID{}) {
+		if len(w.acts) != before {
+			w.failf("it snoozed %q, want nothing", w.acts[before].session.Name)
+		}
 		return
 	}
-	to := is.high
-	if to == want {
-		to = w.step(is, is.high, pastSnoozed)
-		w.foldedIn = lineID{}
-	}
-	if w.frame().high != to {
-		w.failf("the snooze went on to %v, want %v", w.frame().high, to)
-	}
+	w.began(before, "snooze", want.key, shown)
+	w.goesOn(is, want)
 	w.tally["snoozes"]++
-	w.landing = append(w.landing, func() {
-		w.sessions = slices.Clone(w.sessions)
-		for i := range w.sessions {
-			if w.sessions[i].Name == want.key {
-				w.sessions[i].Asleep, w.sessions[i].Slept = true, SleptSince
-			}
-		}
-		w.say("%s is asleep", want.key)
-		w.lands(snoozedMsg{name: want.key, listing: w.listing()})
-	})
 }
 
 // hides asks for a group to go, or on the groups card for every one back. It shows
@@ -928,7 +933,10 @@ func (w *walk) opens() {
 		w.opensGroups()
 		return
 	}
-	key := []tea.KeyPressMsg{press('?'), press('t'), press('k'), press('r'), press('r')}[w.IntN(5)]
+	key := []tea.KeyPressMsg{press('?'), press('t'), press('k'), press('k'), press('r'), press('r')}[w.IntN(6)]
+	if (key == press('k') || key == press('r')) && w.refused(key, "kill") {
+		return
+	}
 	w.puts(key)
 }
 
@@ -965,19 +973,17 @@ func (w *walk) closes() {
 		return
 	case w.modal == modalSnooze && (yes || w.snoozeFromInside):
 		w.say("y, on %v", is.high)
-		w.snoozer.asked = nil
-		pending := lineID{lineSession, w.pendingSnooze.Name}
+		before, pending := len(w.acts), w.pendingSnooze
 		w.send(press('y'))
 		w.uncovers(is)
-		w.snoozed(is, pending)
+		w.snoozed(is, lineID{lineSession, pending.Name}, before, pending.DisplayName())
 		return
 	case w.modal == modalRename && yes:
-		w.confirmRename()
-		w.uncovers(is)
-		w.forget()
+		w.confirmRename(is)
 		return
 	case w.modal == modalKillConfirm && yes:
-		w.confirmKill()
+		w.confirmKill(is)
+		return
 	case w.killFromInside:
 		w.send(press('d'))
 	default:
@@ -985,32 +991,6 @@ func (w *walk) closes() {
 	}
 	w.uncovers(is)
 	w.say("and closed, on %v", w.frame().high)
-}
-
-func (w *walk) confirmRename() {
-	name := w.renameTarget.Name
-	w.send(keyEnter)
-	w.tally["renames"]++
-	w.landing = append(w.landing, func() {
-		w.sessions = slices.Clone(w.sessions)
-		for i := range w.sessions {
-			if w.sessions[i].Name == name {
-				w.sessions[i].Label = "renamed " + name
-			}
-		}
-		w.say("%s is renamed", name)
-		w.lands(w.listing())
-	})
-}
-
-func (w *walk) confirmKill() {
-	name := w.pendingKill.Name
-	w.send(press('y'))
-	w.landing = append(w.landing, func() {
-		w.sessions = without(w.sessions, name)
-		w.say("%s is killed", name)
-		w.lands(w.listing())
-	})
 }
 
 func (w *walk) act() {
@@ -1022,6 +1002,8 @@ func (w *walk) act() {
 	case n < 26:
 		w.say("resized")
 		w.lands(tea.WindowSizeMsg{Width: w.width(), Height: 14 + w.IntN(26)})
+	case len(w.doing) > 0 && n < 33:
+		w.landsEnd()
 	case len(w.landing) > 0 && n < 40:
 		land := w.landing[0]
 		w.landing = w.landing[1:]
@@ -1040,7 +1022,7 @@ func (w *walk) act() {
 		case n < 74:
 			w.finger()
 		case n < 86 && w.watchingTaken:
-			w.ends()
+			w.takenEnds()
 		case n < 86 && !w.multiSelectMode:
 			w.snooze()
 		case n < 90:
@@ -1115,6 +1097,7 @@ func (w *walk) types() {
 // mustCover is what the walks must have done, or the rules went untried.
 var mustCover = []string{
 	"arrows", "acted", "taps", "covers", "marks", "snoozes", "asked", "renames",
+	"kills", "asked for on its way out", "acts failed", "quit with sessions acted on", "left for a session with sessions acted on",
 	"previews", "acted over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
 	"opened on a filter", "opened on a filter nothing matches",
@@ -1162,4 +1145,5 @@ func (w *walk) walk() {
 		}
 		w.probe()
 	}
+	w.leaves()
 }

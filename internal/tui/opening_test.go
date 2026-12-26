@@ -85,6 +85,8 @@ func TestOpening_IsDroppedOnceTheUserMovesOn(t *testing.T) {
 		"to the help, and back":             {120, []tea.KeyPressMsg{keyRune('?'), keyEsc}},
 		"to a card, and back":               {120, []tea.KeyPressMsg{keyRune('n'), keyEsc}},
 		"to a filter that keeps the cursor": {120, []tea.KeyPressMsg{keySlash, keyRune('r')}},
+		"to a pick":                         {120, []tea.KeyPressMsg{keyRune('m')}},
+		"to a pick, and back":               {120, []tea.KeyPressMsg{keyRune('m'), keyEsc}},
 	} {
 		for _, failing := range []error{nil, errors.New("Couldn't bring back reading notes")} {
 			t.Run(name, func(t *testing.T) {
@@ -109,6 +111,18 @@ func TestOpening_IsDroppedOnceTheUserMovesOn(t *testing.T) {
 			})
 		}
 	}
+}
+
+// One marked is opened as any session is, and marking another goes on with the pick.
+func TestOpening_InAPickIsDroppedOnceAnotherIsMarked(t *testing.T) {
+	opensSlowly(t, 120, nil, func(p *livePicker, _ *slowRestorer) {
+		p.press(keyRune('m'), keyEnter)
+		p.press(keyRune('m'))
+		p.wait(2 * time.Second)
+		if p.Selected() != "" || !p.MultiSelectActive() {
+			t.Errorf("it opened %q, picking %v; want nothing, the pick going on", p.Selected(), p.MultiSelectActive())
+		}
+	})
 }
 
 func TestOpening_EscDropsItOnceItIsSaid(t *testing.T) {

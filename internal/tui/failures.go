@@ -29,7 +29,17 @@ type failures struct {
 // to read.
 type failureLastedMsg struct{ gen uint64 }
 
-func (f *failures) add(err error) { f.untold = append(slices.Clip(f.untold), err) }
+// add has err told. It takes the place of one in the same words, so what fails, is
+// asked for again and fails again is told once, afresh.
+func (f *failures) add(err error) {
+	for _, was := range f.untold {
+		if was.Error() == err.Error() {
+			f.drop(was)
+			break
+		}
+	}
+	f.untold = append(slices.Clip(f.untold), err)
+}
 
 // drop lets go of err, where it is still to be told.
 func (f *failures) drop(err error) {

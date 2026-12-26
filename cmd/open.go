@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/backend"
@@ -466,7 +467,7 @@ func buildTUIModel(deps tui.Deps, landing pickerLanding, command []string) tui.M
 	deps.PreviewRefresh = tui.PreviewRefreshEvery
 	deps.TakenRecheck = tui.TakenRecheckEvery
 	deps.Command = command
-	deps.Flash, deps.KillAsk, deps.SnoozeAsk, deps.Taken = landing.flash, landing.kill, landing.snooze, landing.taken
+	deps.KillAsk, deps.SnoozeAsk, deps.Taken = landing.kill, landing.snooze, landing.taken
 	if landing.search != nil {
 		deps.Search = landing.search
 	} else {
@@ -497,10 +498,7 @@ func processTUIResult(model tui.Model, connector SessionConnector) error {
 }
 
 // finishTUI runs the teardown tail in its load-bearing order.
-func finishTUI(model tui.Model, connector SessionConnector, canvas, warnings io.Writer) error {
-	// Before the attach handoff, while the screen is still ours: terminals that
-	// ignore Bubble Tea's OSC 111 reset keep the canvas colour after Portal quits.
-	tui.RestoreTerminalBackground(canvas, model)
+func finishTUI(model tui.Model, connector SessionConnector, warnings io.Writer) error {
 	// Before the connect: an attach Portal cannot run itself execs and never
 	// returns.
 	tui.WriteBootstrapWarnings(warnings, model.WarningsOwedAtTeardown())
@@ -535,6 +533,11 @@ type pickerLaunch struct {
 // picker holds and so runs only once the picker has shut down. A picker with
 // a bootstrap to run opens on its loading page while it runs.
 func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, connector SessionConnector) error {
+	untold := untoldFailuresOf(cmd)
+	if launch.landing.failed != nil {
+		untold.add(launch.landing.failed)
+	}
+
 	var pipe *bootstrapProgressPipe
 	if launch.bootstrap != nil {
 		pipe = newBootstrapProgressPipe()
@@ -580,7 +583,6 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 
 	spawnSeams := buildProductionSpawnSeams(cmd.Context(), b, stateRunners{})
 
-	snoozer := &pickerSnoozer{ctx: cmd.Context(), b: b}
 	stops := &pickerStops{}
 	lister := pickerLister{ctx: cmd.Context(), b: b}
 	deps := tui.Deps{
@@ -589,7 +591,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		Killer:        pickerKiller{ctx: cmd.Context(), b: b},
 		Restorer:      pickerRestorer{ctx: cmd.Context()},
 		AskedKiller:   askedKiller(cmd.Context(), b),
-		Snoozer:       snoozer,
+		Snoozer:       pickerSnoozer{ctx: cmd.Context(), b: b},
 		Labeller:      pickerLabeller{ctx: cmd.Context(), b: b},
 		ProjectStore:  store,
 		ProjectEditor: store,
@@ -636,18 +638,23 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	deps.CurrentSession = b.Current()
 	deps.Transcripts = pickerTranscripts()
 
-	untold := untoldFailuresOf(cmd)
-	deps.Failures = untold.take()
+	deps.Failures = untold.take(cmd.ErrOrStderr())
 	m := buildTUIModel(deps, launch.landing, launch.command)
 	finalModel, err := runProgramFunc(m)
+	closed := time.Now()
 	model, ok := finalModel.(tui.Model)
+	// While the screen is still ours, and before any wait, which a ctrl+c may end
+	// Portal in: terminals that ignore Bubble Tea's OSC 111 reset keep the canvas
+	// colour after Portal quits.
+	tui.RestoreTerminalBackground(os.Stdout, model)
 	model.StopWatching()
 	// Before the pick is connected, whose attach may exec over this process, and
-	// before Portal exits: either would cut a save or a snooze under way short, or
-	// lose what was dismissed.
-	untold.add(model.SeeThrough(cmd.ErrOrStderr()))
-	untold.add(snoozer.finish(model.Snoozing(), cmd.ErrOrStderr()))
-	stops.finish()
+	// before Portal exits: either would cut what is under way short, or lose what was
+	// dismissed.
+	failed, rest := model.SeeThrough(cmd.ErrOrStderr())
+	untold.add(failed...)
+	untold.rest = rest
+	stops.finish(closed)
 	if err != nil {
 		return err
 	}
@@ -655,7 +662,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		return fmt.Errorf("unexpected model type: %T", finalModel)
 	}
 
-	return finishTUI(model, connector, os.Stdout, cmd.ErrOrStderr())
+	return finishTUI(model, connector, cmd.ErrOrStderr())
 }
 
 func buildQueryResolver(cmd *cobra.Command) (*resolver.QueryResolver, error) {

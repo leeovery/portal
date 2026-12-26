@@ -165,13 +165,12 @@ func (w *walk) inCard() {
 // reaches nothing under them, but that what it does to the projects changes the list,
 // as the user's own doing.
 func (w *walk) keyed(key tea.KeyPressMsg, closes int) {
-	was, top := w.frame(), w.modal
-	w.snoozer.asked = nil
+	was, top, before := w.frame(), w.modal, len(w.acts)
 	w.say("%q in modal %v", key.String(), top)
 	w.send(key)
 	is := w.frame()
-	if w.Selected() != "" || len(w.snoozer.asked) > 0 {
-		w.failf("typed in a card, it selected %q and snoozed %q", w.Selected(), w.snoozer.asked)
+	if w.Selected() != "" || len(w.acts) != before {
+		w.failf("typed in a card, it selected %q and began %d things on sessions", w.Selected(), len(w.acts)-before)
 	}
 	w.requireKept(was, is)
 	w.noteFold(was, is)

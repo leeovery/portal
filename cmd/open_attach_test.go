@@ -27,11 +27,11 @@ import (
 )
 
 // pickerScript stands in for the picker an attach's end asks for: it records
-// the flash each opens on, and the session whose kill prompt or taken screen
+// why the attach before each failed, and the session whose kill prompt or taken screen
 // it opens on or that it opens to snooze, and answers with picks in turn, quitting once they run out.
 type pickerScript struct {
 	picks   []string
-	flashes []string
+	failed  []string
 	kills   []string
 	snoozes []string
 	taken   []tui.Taken
@@ -40,11 +40,18 @@ type pickerScript struct {
 	onOpen func()
 }
 
+func whyOf(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
 func stagePicker(t *testing.T, picks ...string) *pickerScript {
 	t.Helper()
 	p := &pickerScript{picks: picks}
 	withFuncSeam(t, &reopenPickerFunc, func(_ *cobra.Command, _ backend.Backend, landing pickerLanding) (string, error) {
-		p.flashes = append(p.flashes, landing.flash)
+		p.failed = append(p.failed, whyOf(landing.failed))
 		p.kills = append(p.kills, landing.kill)
 		p.snoozes = append(p.snoozes, landing.snooze)
 		p.taken = append(p.taken, landing.taken)
@@ -110,8 +117,8 @@ func TestAttach_AnEndThatExitsToTheShell(t *testing.T) {
 			case err != nil:
 				t.Errorf("openSession = %v, want nil", err)
 			}
-			if len(picker.flashes) != 0 {
-				t.Errorf("the picker opened %d times, want never", len(picker.flashes))
+			if len(picker.failed) != 0 {
+				t.Errorf("the picker opened %d times, want never", len(picker.failed))
 			}
 			rec.onlyRun(t)
 		})
@@ -130,8 +137,8 @@ func TestAttach_PickerLoop(t *testing.T) {
 		if want := []string{"api-x7Kd9a", "blog-c3d4"}; !slices.Equal(ranSessions(rec), want) {
 			t.Errorf("attached %q, want %q", ranSessions(rec), want)
 		}
-		if want := []string{""}; !slices.Equal(picker.flashes, want) {
-			t.Errorf("picker flashes = %q, want one picker with no flash", picker.flashes)
+		if want := []string{""}; !slices.Equal(picker.failed, want) {
+			t.Errorf("the pickers open to tell %q, want one with nothing to", picker.failed)
 		}
 	})
 
@@ -143,8 +150,8 @@ func TestAttach_PickerLoop(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Errorf("openSession = %v, want nil", err)
 		}
-		if len(picker.flashes) != 1 || len(rec.runs) != 1 {
-			t.Errorf("pickers %d, attaches %d; want one of each", len(picker.flashes), len(rec.runs))
+		if len(picker.failed) != 1 || len(rec.runs) != 1 {
+			t.Errorf("pickers %d, attaches %d; want one of each", len(picker.failed), len(rec.runs))
 		}
 	})
 
@@ -159,8 +166,8 @@ func TestAttach_PickerLoop(t *testing.T) {
 		if want := []string{"api-x7Kd9a", "blog-c3d4", "api-x7Kd9a"}; !slices.Equal(ranSessions(rec), want) {
 			t.Errorf("attached %q, want %q", ranSessions(rec), want)
 		}
-		if len(picker.flashes) != 3 {
-			t.Errorf("pickers = %d, want 3", len(picker.flashes))
+		if len(picker.failed) != 3 {
+			t.Errorf("pickers = %d, want 3", len(picker.failed))
 		}
 	})
 
@@ -175,8 +182,8 @@ func TestAttach_PickerLoop(t *testing.T) {
 		if want := []string{"blog-c3d4"}; !slices.Equal(picker.kills, want) {
 			t.Errorf("picker kill prompts = %q, want one on %q, the session switched to", picker.kills, want)
 		}
-		if want := []string{""}; !slices.Equal(picker.flashes, want) {
-			t.Errorf("picker flashes = %q, want none", picker.flashes)
+		if want := []string{""}; !slices.Equal(picker.failed, want) {
+			t.Errorf("the pickers open to tell %q, want nothing", picker.failed)
 		}
 		if kills := fake.CallsTo(backendtest.OpKill); len(kills) != 0 {
 			t.Errorf("Kill calls = %+v, want none before the prompt is answered", kills)
@@ -192,8 +199,8 @@ func TestAttach_PickerLoop(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if want := []string{refused.Error()}; !slices.Equal(picker.flashes, want) {
-			t.Errorf("picker flashes = %q, want %q", picker.flashes, want)
+		if want := []string{refused.Error()}; !slices.Equal(picker.failed, want) {
+			t.Errorf("the pickers open to tell %q, want %q", picker.failed, want)
 		}
 		if want := []string{""}; !slices.Equal(picker.kills, want) {
 			t.Errorf("picker kill prompts = %q, want none", picker.kills)
@@ -208,8 +215,8 @@ func TestAttach_PickerLoop(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession = %v, want the second pick attached", err)
 		}
-		if want := []string{"", "No session found: gone-a1b2c3"}; !slices.Equal(picker.flashes, want) {
-			t.Errorf("picker flashes = %q, want %q", picker.flashes, want)
+		if want := []string{"", "No session found: gone-a1b2c3"}; !slices.Equal(picker.failed, want) {
+			t.Errorf("the pickers open to tell %q, want %q", picker.failed, want)
 		}
 		if want := []string{"api-x7Kd9a", "blog-c3d4"}; !slices.Equal(ranSessions(rec), want) {
 			t.Errorf("attached %q, want %q", ranSessions(rec), want)
@@ -225,8 +232,8 @@ func TestAttach_PickerLoop(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); !errors.Is(err, boom) {
 			t.Errorf("openSession = %v, want the pick's %v", err, boom)
 		}
-		if len(picker.flashes) != 1 {
-			t.Errorf("pickers = %d, want the one the pick came from", len(picker.flashes))
+		if len(picker.failed) != 1 {
+			t.Errorf("pickers = %d, want the one the pick came from", len(picker.failed))
 		}
 	})
 
@@ -630,14 +637,14 @@ func TestReopenPicker(t *testing.T) {
 			model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			return model, nil
 		})
-		name, err := reopenPicker(cmd, fake, pickerLanding{flash: why})
+		name, err := reopenPicker(cmd, fake, pickerLanding{failed: errors.New(why)})
 		if err != nil {
 			t.Fatalf("reopenPicker: %v", err)
 		}
 		return opened, name
 	}
 
-	t.Run("it opens on the flash it is handed", func(t *testing.T) {
+	t.Run("it opens saying why the attach before it failed", func(t *testing.T) {
 		opened, _ := reopen(t)
 
 		if view := ansi.Strip(opened.View().Content); !strings.Contains(view, why) {
@@ -782,16 +789,4 @@ func TestAttach_KeyConfig(t *testing.T) {
 			t.Errorf("key config records = %+v, want none", got)
 		}
 	})
-}
-
-func TestBuildTUIModel_OpensOnTheLandingsFlash(t *testing.T) {
-	const why = "session api-x7Kd9a is not answering; the kill may still land"
-	m := landPicker(t, buildTUIModel(testPickerDeps(), pickerLanding{flash: why}, nil))
-
-	if view := ansi.Strip(m.View().Content); !strings.Contains(view, why) {
-		t.Errorf("the picker shows no %q:\n%s", why, view)
-	}
-	if m.SessionListFilterValue() != "" || m.StartingSession() {
-		t.Errorf("filter %q, on the new-session card %v; want a plain picker", m.SessionListFilterValue(), m.StartingSession())
-	}
 }

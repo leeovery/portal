@@ -57,9 +57,9 @@ func completingPreDashPositional(cmd *cobra.Command, args []string) bool {
 type pickerLanding struct {
 	filter string
 	search *tui.SearchForm
-	// flash is a warning the picker opens on: why the attach that asked for it
-	// failed to do what was asked.
-	flash string
+	// failed is why the attach that asked for it failed to do what was asked, for
+	// the picker to tell.
+	failed error
 	// kill is the session the kill key asked to kill from inside it: the
 	// picker opens on its kill prompt, whose Esc attaches it again.
 	kill string

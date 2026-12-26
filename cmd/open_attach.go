@@ -126,7 +126,7 @@ func (c attachConnector) next(name string, out runner.Outcome, listing runnerLis
 	if !out.Picker() {
 		return "", exitStatus(out.ExitCode)
 	}
-	landing := pickerLanding{flash: flashOf(out.Err)}
+	landing := pickerLanding{failed: out.Err}
 	if out.AsksKill() {
 		landing.kill = name
 	}
@@ -255,7 +255,7 @@ func (c attachConnector) leader(ctx context.Context, session string) string {
 }
 
 // exec hands the terminal to command, replacing this process, which so runs
-// no deferred write of the cwd file, nor of the snoozes that failed: both are
+// no deferred write of the cwd file, nor of what the picker left untold: both are
 // written first. Within one run an attach's terminal and whether it switches
 // don't change, so a session left before an exec is rare; the cwd file's write
 // is a cheap guard for it. The command opens name, which nothing says the end of.
@@ -267,13 +267,6 @@ func (c attachConnector) exec(name string, command backend.Command) error {
 	untoldFailuresOf(c.cmd).write(c.cmd.ErrOrStderr())
 	logExecHandoff(command.Argv)
 	return c.execer.Exec(command.Argv[0], command.Argv, command.Env)
-}
-
-func flashOf(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
 }
 
 // exitStatus ends Portal with code, silently; zero ends it with no error.

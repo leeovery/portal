@@ -846,24 +846,20 @@ func TestKillSession(t *testing.T) {
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		model, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 
 		if cmd == nil {
 			t.Fatal("expected command from kill confirmation, got nil")
 		}
 
-		msg := cmd()
-		sessionsMsg, ok := msg.(tui.SessionsMsg)
-		if !ok {
-			t.Fatalf("expected SessionsMsg, got %T", msg)
-		}
+		lister.sessions = sessions[1:]
+		model, _ = model.Update(cmd())
 
 		if killer.killedName != "alpha" {
 			t.Errorf("expected kill of %q, got %q", "alpha", killer.killedName)
 		}
-
-		if sessionsMsg.Err != nil {
-			t.Fatalf("unexpected error: %v", sessionsMsg.Err)
+		if items := model.(tui.Model).SessionListItems(); len(items) != 1 {
+			t.Errorf("expected the list read again without alpha, got %d items", len(items))
 		}
 	})
 
@@ -2165,7 +2161,7 @@ func TestEscProgressiveBack(t *testing.T) {
 // assertSaved waits for the saves m has begun, none of them failing.
 func assertSaved(t *testing.T, m tea.Model) {
 	t.Helper()
-	if failed := m.(tui.Model).SeeThrough(io.Discard); len(failed) != 0 {
+	if failed, _ := m.(tui.Model).SeeThrough(io.Discard); len(failed) != 0 {
 		t.Errorf("saves failed: %v", failed)
 	}
 }

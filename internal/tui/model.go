@@ -186,11 +186,10 @@ type Model struct {
 	killFromInside bool
 	// killAsk is the session the kill key asked to kill, whose prompt opens
 	// as the list is first drawn; empty once it has.
-	killAsk string
-	// sessionSnoozer puts sessions to sleep, and snoozing holds the name of
-	// each it is putting to sleep now.
+	killAsk        string
 	sessionSnoozer SessionSnoozer
-	snoozing       map[string]bool
+	// acts are what the user asked of sessions, each until its end is taken in.
+	acts []*sessionAct
 	// snoozeAsk is the session the snooze key asked to snooze, snoozed as the
 	// list is first drawn; empty once it has.
 	snoozeAsk string
@@ -306,9 +305,6 @@ type Model struct {
 	// flashOrigin is the precedence tier: reset by setFlash and stamped only by
 	// setThemeFlash, so an unrelated message cannot inherit it.
 	flashOrigin flashOrigin
-	// openingFlashTicks arms the opening flash's clear in Init, where its tick
-	// can first be scheduled.
-	openingFlashTicks bool
 	// selectedSessions is keyed on Session.Name. Lazily initialised;
 	// exitMultiSelect nils it back out.
 	multiSelectMode  bool
@@ -454,9 +450,6 @@ func (m Model) Init() tea.Cmd {
 	detectTimeout := m.themeState.gate.timeoutCmd()
 
 	cmds := []tea.Cmd{requestBg, detectTimeout, m.pruneProjects()}
-	if m.openingFlashTicks {
-		cmds = append(cmds, flashTickCmd(m.flashGen))
-	}
 
 	if m.activePage == PageLoading {
 		loadingPadTick := tea.Tick(LoadingMinDuration, func(time.Time) tea.Msg {
@@ -593,8 +586,8 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case takenReadMsg:
 		cmd := m.applyTakenRead(msg)
 		return m, cmd
-	case snoozedMsg:
-		return m.landSnoozed(msg)
+	case sessionActedMsg:
+		return m.landSessionActed(msg)
 	case broughtBackMsg:
 		return m.landBroughtBack(msg)
 	case LoadingMinElapsedMsg:

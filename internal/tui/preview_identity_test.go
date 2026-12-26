@@ -54,8 +54,7 @@ func TestWholePreview_AFingerHeldDownIsOnTheSessionItCameDownOn(t *testing.T) {
 				if got := finger("open").Selected(); got != tt.snoozes {
 					t.Errorf("let go on open, it opened %q, want %q", got, tt.snoozes)
 				}
-				finger("snooze")
-				if got := strings.Join(snoozer.asked, " "); got != tt.snoozes {
+				if got := strings.Join(snoozer.snoozed(finger("snooze")), " "); got != tt.snoozes {
 					t.Errorf("let go on snooze, it snoozed %q, want %q", got, tt.snoozes)
 				}
 				if previewing(finger("back")) {
@@ -72,8 +71,8 @@ func TestWholePreview_TheKeysRestAsItTurnsToAnother(t *testing.T) {
 	p.moveSessionCursor("s01")
 	p.Model = listed(t, openPreviewOn(t, p.Model), without(sessions, "s01"))
 
-	if m, _ := pressKeys(p.Model, press('z'), keyEnter); m.Selected() != "" || len(snoozer.asked) != 0 {
-		t.Errorf("as it turned, z and Enter snoozed %v and opened %q, want nothing", snoozer.asked, m.Selected())
+	if m, _ := pressKeys(p.Model, press('z'), keyEnter); m.Selected() != "" || len(snoozer.snoozed(m)) != 0 {
+		t.Errorf("as it turned, z and Enter snoozed %v and opened %q, want nothing", snoozer.snoozed(m), m.Selected())
 	}
 	*p.now = p.now.Add(moveSettle)
 	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() == "" || m.Selected() != p.preview.session {

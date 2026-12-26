@@ -104,7 +104,7 @@ func (w *walk) goesOver(held lineID, is frame) {
 // takes down alone.
 func (w *walk) showsEvery() {
 	is := w.frame()
-	held, over := cmp.Or(w.foldedIn, is.cursor), w.saidOver() && w.escaped == ""
+	held, over := cmp.Or(w.foldedIn, is.cursor), w.flashed() || w.failing() && w.escaped == ""
 	w.say("esc, with %q alone, something said over it %v", *w.only, over)
 	w.escs()
 	now := w.frame()
@@ -217,11 +217,12 @@ func (w *walk) showsAlone() bool {
 }
 
 func (w *walk) tapsGroup(is folders) {
-	x, y := w.IntN(w.termWidth), w.IntN(w.termHeight)
+	was, x, y := w.frame(), w.IntN(w.termWidth), w.IntN(w.termHeight)
 	want := w.cards.tapped(is, x, y, w.hand.now)
 	w.say("a tap at %d, %d on the groups, for %q", x, y, want)
 	w.send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
 	w.send(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+	w.choseBehind(was, w.frame()) // It may have answered a failure, which goes from over the list.
 	if want != "" {
 		w.cards.at, w.cards.rested = want, time.Time{}
 		w.tally["groups tapped"]++

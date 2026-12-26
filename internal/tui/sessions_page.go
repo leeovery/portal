@@ -17,10 +17,6 @@ type SessionsMsg struct {
 	// beforeRestore marks the listing the loading page opened with, which
 	// nothing but that page may take.
 	beforeRestore bool
-	// actionErr is the failure of the row action this listing follows, and
-	// actionDone what to say of one that didn't fail, if anything.
-	actionErr  error
-	actionDone notice
 	// read is when the listing began, among every read the picker has made, and
 	// stamp what the files behind the list stood at then.
 	read  uint64
@@ -137,9 +133,8 @@ func (m Model) fetchSessionsCmd() tea.Cmd {
 // applySessionsMsg takes in a listing. One begun before the last one taken in
 // was, and landing after it, is of the past, and changes no row. One that fails
 // before any answered ends the picker; once one has, a failed one keeps the rows
-// it gave and settles the page as a success would. Why a row action failed is told
-// as any failure of what the user asked for is, and then nothing is said of the
-// listing's own, the less useful of the two.
+// it gave and settles the page as a success would, saying why, but not over a failure
+// of what the user asked for, the more useful of the two.
 func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 	if msg.beforeRestore && m.activePage != PageLoading {
 		return m, nil
@@ -160,13 +155,8 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 		m.takeInStop(msg.Stop)
 		cmd = tea.Batch(m.applySessions(msg.Sessions), m.findPlaces())
 	}
-	switch {
-	case msg.actionErr != nil:
-		m.failures.add(msg.actionErr)
-	case msg.Err != nil:
+	if msg.Err != nil && m.failures.said() == "" {
 		cmd = tea.Batch(cmd, m.setFlash(msg.Err.Error()))
-	case msg.actionDone != notice{}:
-		cmd = tea.Batch(cmd, m.setDoneFlash(msg.actionDone))
 	}
 
 	// Behind a loading page only the listing taken after the restore settles the
@@ -355,17 +345,6 @@ func (m Model) handleOrderKey() (tea.Model, tea.Cmd) {
 		_ = m.modePersister.Save(m.sessionListMode)
 	}
 	return m, nil
-}
-
-// actAndRefresh runs a row action, then re-reads the rows whatever its
-// outcome: a failed kill may still have ended the session, or found it gone.
-func (m Model) actAndRefresh(action func() error) tea.Cmd {
-	return func() tea.Msg {
-		actionErr := action()
-		listing := m.readListing()
-		listing.actionErr = actionErr
-		return listing
-	}
 }
 
 func (m Model) handleSessionListEnter() (tea.Model, tea.Cmd) {

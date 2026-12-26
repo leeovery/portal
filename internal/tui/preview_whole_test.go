@@ -64,8 +64,8 @@ func TestWholePreview_ATapDoesWhatTheKeyItLandsOnDoes(t *testing.T) {
 			t.Errorf("row %d: a tap on back to the list left it open, or opened %q", y, got.Selected())
 		}
 	}
-	if tapped(column("snooze"), foot); len(snoozer.asked) != 1 {
-		t.Errorf("a tap on snooze asked for %v, want alpha snoozed", snoozer.asked)
+	if got := snoozer.snoozed(tapped(column("snooze"), foot)); len(got) != 1 {
+		t.Errorf("a tap on snooze asked for %v, want alpha snoozed", got)
 	}
 	for y := range foot - 1 {
 		if got := tapped(10, y); got.Selected() != "" || !previewing(got) || got.preview.session != "alpha" {
@@ -168,8 +168,8 @@ func TestWholePreview_SnoozeGoesOnToTheNextSession(t *testing.T) {
 	snoozer := &snoozerStub{}
 	m.sessionSnoozer = snoozer
 	m, _ = pressKeys(openPreviewOn(t, m), keyRune('z'))
-	if len(snoozer.asked) != 1 || m.preview.session != "bravo" || !previewing(m) {
-		t.Errorf("snoozed %v, now previewing %q; want alpha snoozed and bravo shown", snoozer.asked, m.preview.session)
+	if len(snoozer.snoozed(m)) != 1 || m.preview.session != "bravo" || !previewing(m) {
+		t.Errorf("snoozed %v, now previewing %q; want alpha snoozed and bravo shown", snoozer.snoozed(m), m.preview.session)
 	}
 }
 

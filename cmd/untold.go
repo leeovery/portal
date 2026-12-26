@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
 )
 
@@ -16,7 +17,11 @@ const untoldFailuresKey contextKey = "untoldFailures"
 // of it failed, worded for the user: something done to a session, a change to the
 // projects or a session started. Each is kept until something says it: the next
 // picker the run opens, or Portal as it exits.
-type untoldFailures struct{ failed []error }
+type untoldFailures struct {
+	failed []error
+	// rest is what the run's last picker left under way as it closed.
+	rest tui.Unfinished
+}
 
 // withUntoldFailures hands cmd's context, for this run, the untoldFailures it
 // returns.
@@ -37,18 +42,20 @@ func untoldFailuresOf(cmd *cobra.Command) *untoldFailures {
 	return &untoldFailures{}
 }
 
-func (u *untoldFailures) add(failed []error) { u.failed = append(u.failed, failed...) }
+func (u *untoldFailures) add(failed ...error) { u.failed = append(u.failed, failed...) }
 
-// take is every failure not yet told, for whoever is about to tell them.
-func (u *untoldFailures) take() []error {
-	failed := u.failed
-	u.failed = nil
+// take is every failure not yet told, for whoever is about to tell them, once what
+// the last picker left under way has been seen through, one that takes a while named
+// on w.
+func (u *untoldFailures) take(w io.Writer) []error {
+	failed := append(u.failed, u.rest.SeeThrough(w)...)
+	u.failed, u.rest = nil, tui.Unfinished{}
 	return failed
 }
 
 // write says each failure on w, a line each.
 func (u *untoldFailures) write(w io.Writer) {
-	for _, err := range u.take() {
+	for _, err := range u.take(w) {
 		_, _ = fmt.Fprintln(w, err)
 	}
 }
