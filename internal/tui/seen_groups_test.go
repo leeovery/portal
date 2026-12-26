@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -10,10 +11,25 @@ import (
 	"github.com/leeovery/portal/internal/project"
 )
 
-// groupsChange is a group come or gone elsewhere: any, or the one a prompt is of.
+// groupsChange is a group come or gone elsewhere: any, or the one a prompt is of, and as
+// often as not the one shown alone. Now and then every project there can be is put in one, or in none.
 func (w *walk) groupsChange() {
 	c := &w.stored.catalog
+	if w.asked == "" && w.IntN(3) == 0 {
+		name := []string{"acme", "Lumen", ""}[w.IntN(3)]
+		w.say("every project is in %q now", name)
+		for _, dir := range []string{acmeAPI, acmeSite, lumenApp, notes} {
+			if w.stored.at(dir) < 0 {
+				c.Projects = append(c.Projects, project.Project{Path: dir, Name: path.Base(dir), LastUsed: w.hand.now})
+			}
+			*c = c.Grouped(dir, name, project.SpelledDirKey)
+		}
+		return
+	}
 	name := cmp.Or(w.asked, []string{"acme", "Lumen", "spare"}[w.IntN(3)])
+	if w.asked == "" && w.only != nil && w.IntN(2) == 0 {
+		name = cmp.Or(*w.only, name)
+	}
 	if _, there := groupIn(*c, name); there {
 		w.say("there is no %s now", name)
 		*c = c.GroupDeleted(name)
@@ -30,6 +46,9 @@ func (w *walk) groupsChange() {
 func (w *walk) followGroups() {
 	there := func(name string) bool { _, there := groupIn(w.catalog, name); return there }
 	if w.only != nil && !there(*w.only) && (*w.only != "" || len(w.catalog.Groups) == 0) {
+		if !slices.Contains(w.failures.untold, error(aloneGone{*w.only})) {
+			w.failf("%q has gone from the list alone, and nothing is to be told of it", *w.only)
+		}
 		w.only = nil
 		w.tally["alone, gone elsewhere"]++
 	}
@@ -146,9 +165,9 @@ func (w *walk) inGroups() {
 		w.keyed(walkKeys[by], 0)
 	case n < 11:
 		w.tapsGroup(was)
-	case n < 13:
+	case n < 14:
 		w.hidesOnCard()
-	case n < 15:
+	case n < 16:
 		if w.asksToDelete(was) {
 			return
 		}
@@ -183,8 +202,16 @@ func (w *walk) showsAlone() bool {
 	if w.only = &row.name; row.every {
 		w.only = nil
 	}
+	was := w.frame()
 	w.keyed(keyEnter, 1)
-	w.goesOver(held, w.frame())
+	is := w.frame()
+	w.goesOver(held, is)
+	if !row.every && w.folds.folded[foldKey(row.name)] {
+		w.failf("%q is folded, though asked for", row.name)
+	}
+	if slices.Equal(was.lines, is.lines) && !was.samePlaces(is) {
+		w.tally["alone, every line the same"]++
+	}
 	w.tally["groups shown alone"]++
 	return true
 }

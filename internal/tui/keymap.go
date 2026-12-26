@@ -38,7 +38,7 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "s", Action: "order", HelpAction: "Order by state, group or most recent"},
 		{Key: "→", Action: "fold", HelpAction: "Fold or open a group, or its asleep"},
 		{Key: "h", Action: "hide", HelpAction: "Hide the group, when by group"},
-		{Key: groupsKey, Action: "groups", HelpAction: "Show, hide and edit groups"},
+		{Key: groupsKey, Action: "groups", HelpAction: "Show one group, hide or edit them"},
 		{Key: "n", Action: "new", HelpAction: "Start a new session"},
 		{Key: "/", Action: "find", HelpAction: "Find a session"},
 		{Key: "z", Action: "snooze", HelpAction: "Snooze the session"},

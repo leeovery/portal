@@ -262,14 +262,11 @@ func TestShowingTheHiddenGroupShownAloneChangesNothingShown(t *testing.T) {
 }
 
 func TestAGroupShownAloneThatGoes(t *testing.T) {
-	remove := func(s cardStage) {
-		s.store.catalog.Groups = slices.DeleteFunc(slices.Clone(s.store.catalog.Groups), func(g project.Group) bool { return g.Name == "harbour" })
-	}
-	const gone = "⚠ harbour has gone, so every group is shown"
+	const gone = "⚠ " + harbourGone
 	t.Run("elsewhere, every group is shown, and why is said", func(t *testing.T) {
 		s := groupsStage()
 		m := s.alone(t, "queue", "harbour")
-		remove(s)
+		s.removes("harbour")
 		m = s.read(t, m)
 		wantShown(t, m, everySession, gone)
 		if got := selectedSessionName(t, m); got != "queue" {
@@ -279,7 +276,7 @@ func TestAGroupShownAloneThatGoes(t *testing.T) {
 	t.Run("elsewhere, behind a card, the card says so", func(t *testing.T) {
 		s := groupsStage()
 		m := does(t, s.alone(t, "queue", "harbour"), keyG)
-		remove(s)
+		s.removes("harbour")
 		if m = s.read(t, m); !strings.Contains(says(m), gone) {
 			t.Errorf("the card is\n%s", drawn(m))
 		}
@@ -288,13 +285,12 @@ func TestAGroupShownAloneThatGoes(t *testing.T) {
 		m := does(t, groupsStage().alone(t, "queue", "harbour"), keyG, press('d'), press('y'), keyEsc)
 		wantShown(t, m, everySession, "")
 	})
-	t.Run("the last of them, those in none are every session", func(t *testing.T) {
+	t.Run("spelled anew elsewhere, it is by that", func(t *testing.T) {
 		s := groupsStage()
-		m := s.alone(t, "shuttle", "no group")
-		s.store.catalog.Groups = nil
-		if m = s.read(t, m); m.alone.on || bandSays(m) != "" {
-			t.Errorf("shown is %+v, under %q", m.alone, bandSays(m))
-		}
+		m := s.alone(t, "queue", "harbour")
+		s.store.catalog.Groups = slices.Clone(s.store.catalog.Groups)
+		s.store.catalog.Groups[0].Name = "Harbour"
+		wantShown(t, s.read(t, m), harbourAlone, "Showing Harbour only. esc show all")
 	})
 }
 
@@ -353,7 +349,246 @@ func TestGIsNamedWhateverIsHidden(t *testing.T) {
 		t.Errorf("the footer is %q, want g named", row)
 	}
 	help, _ := pressKeys(m, tea.KeyPressMsg{Code: '?', Text: "?"})
-	if view := drawn(help); !strings.Contains(view, "Show, hide and edit groups") {
+	if view := drawn(help); !strings.Contains(view, "Show one group, hide or edit them") {
 		t.Errorf("help doesn't name g:\n%s", view)
+	}
+}
+
+// Esc answers only what is on the screen: with one group's band there, the warnings
+// under it are neither dismissed nor in the way of what else Esc is for.
+func TestEscLeavesTheWarningsUnderTheGroupAlone(t *testing.T) {
+	for name, tt := range map[string]struct {
+		in   tea.KeyPressMsg
+		left func(m Model) bool
+	}{
+		"a pick":           {press('m'), func(m Model) bool { return !m.multiSelectMode }},
+		"an empty box":     {keySlash, func(m Model) bool { return !m.finding() }},
+		"the list, at all": {keyDown, func(m Model) bool { return !m.alone.on }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := groupsStage().alone(t, "queue", "harbour")
+			m.bufferedWarnings = []BootstrapWarning{{Lines: []string{"the restore is unfinished"}}}
+			m, cmd := pressKeys(m, tt.in, keyEsc)
+			if len(m.bufferedWarnings) != 1 || !tt.left(m) || quits(cmd) {
+				t.Errorf("esc left %d warnings, having done its work %v:\n%s", len(m.bufferedWarnings), tt.left(m), drawn(m))
+			}
+		})
+	}
+}
+
+func TestEscOnAFailureLeavesTheWarningsUnderIt(t *testing.T) {
+	m, _ := pressKeys(groupsStage().openGroups(t, "queue"), keyEsc)
+	m.bufferedWarnings = []BootstrapWarning{{Lines: []string{"the restore is unfinished"}}}
+	m.failures.add(errDisk)
+	if m, _ = pressKeys(m, keyEsc); len(m.bufferedWarnings) != 1 {
+		t.Error("esc on the failure dismissed the warnings unseen")
+	}
+}
+
+// tapsOn is what a tap on the row that names session opens, as the screen has it now.
+func tapsOn(t *testing.T, m Model, session string) string {
+	t.Helper()
+	y := slices.IndexFunc(strings.Split(drawn(m), "\n"), func(row string) bool { return strings.Contains(row, session) })
+	if y < 0 {
+		t.Fatalf("no row names %s:\n%s", session, drawn(m))
+	}
+	tapped, _ := tapAt(t, m, y)
+	return tapped.Selected()
+}
+
+// The group shown alone having held the whole list, its band alone moves the rows, by
+// the user's own key.
+func TestATapGoesByTheRowsTheGroupsCardLeft(t *testing.T) {
+	s := groupsStage()
+	s.store.catalog = s.store.catalog.EveryGroupShown()
+	m, _ := pressKeys(s.openGroups(t, "queue"), keyEsc)
+	updated, _ := m.Update(SessionsMsg{Sessions: sessionsInGroups()[:4]})
+	m, _ = pressKeys(stood(updated.(Model)), keyG, keyEnter)
+	wantShown(t, m, harbourAlone, showingHarbour+" esc show all")
+	if got := tapsOn(t, m, "queue"); got != "queue" {
+		t.Errorf("as harbour is shown alone, a tap on queue opened %q", got)
+	}
+	m, _ = pressKeys(stood(m), keyG, keyUp, keyEnter)
+	wantShown(t, m, harbourAlone, "")
+	if got := tapsOn(t, m, "queue"); got != "queue" {
+		t.Errorf("as every group is shown, a tap on queue opened %q", got)
+	}
+}
+
+// removes takes the group called name from the store, or every one for "".
+func (s cardStage) removes(name string) {
+	s.store.catalog.Groups = slices.DeleteFunc(slices.Clone(s.store.catalog.Groups), func(g project.Group) bool {
+		return name == "" || g.Name == name
+	})
+}
+
+const (
+	harbourGone = "harbour has gone, so every group is shown"
+	noneLeft    = "No group is left, so every session is shown"
+)
+
+func TestWhyEveryGroupIsBackIsToldLikeAFailure(t *testing.T) {
+	timedOut := func(m Model) Model {
+		updated, _ := m.Update(flashTickMsg{Gen: m.flashGen})
+		return updated.(Model)
+	}
+	t.Run("an esc meant to show every group answers it alone", func(t *testing.T) {
+		s := groupsStage()
+		m := s.alone(t, "queue", "harbour")
+		s.removes("harbour")
+		m, cmd := pressKeys(s.read(t, m), keyEsc)
+		if quits(cmd) || bandSays(m) != "⚠ "+harbourGone {
+			t.Errorf("esc quit %v, the band saying %q", quits(cmd), bandSays(m))
+		}
+		updated, _ := m.Update(failureLastedMsg{m.failures.gen})
+		if m = updated.(Model); bandSays(m) != "" {
+			t.Errorf("answered, and up for as long as it takes to read, it says %q still", bandSays(m))
+		}
+		if _, cmd := pressKeys(m, keyEsc); !quits(cmd) {
+			t.Error("with nothing left to answer, esc doesn't quit")
+		}
+	})
+	for name, tt := range map[string]struct{ open, leave tea.KeyPressMsg }{
+		"help":   {tea.KeyPressMsg{Code: '?', Text: "?"}, keyEsc},
+		"prompt": {press('k'), keyEsc},
+	} {
+		t.Run("behind a "+name+", once that closes", func(t *testing.T) {
+			s := groupsStage()
+			m, _ := pressKeys(s.alone(t, "queue", "harbour"), tt.open)
+			s.removes("harbour")
+			m, _ = pressKeys(timedOut(s.read(t, m)), tt.leave)
+			if got := bandSays(m); got != "⚠ "+harbourGone {
+				t.Errorf("the band says %q", got)
+			}
+		})
+	}
+	t.Run("in a card typed in", func(t *testing.T) {
+		s := groupsStage()
+		m, _ := pressKeys(s.alone(t, "queue", "harbour"), press('n'))
+		s.removes("harbour")
+		m, _ = pressKeys(s.read(t, m), press('a'))
+		if !strings.Contains(says(m), harbourGone) {
+			t.Errorf("a letter took it down:\n%s", drawn(m))
+		}
+	})
+	t.Run("of those in no group, once there is none", func(t *testing.T) {
+		s := groupsStage()
+		m := s.alone(t, "shuttle", "no group")
+		s.removes("")
+		if m = s.read(t, m); m.alone.on || bandSays(m) != "⚠ "+noneLeft {
+			t.Errorf("shown is %+v, under %q", m.alone, bandSays(m))
+		}
+	})
+}
+
+func TestThePickSaysHowManyMarkedAreNotShown(t *testing.T) {
+	marks := func(t *testing.T, on string) Model {
+		m, _ := pressKeys(groupsStage().openGroups(t, on), keyEsc)
+		m, _ = pressKeys(stood(m), press('m'), keyDown, press('m'))
+		return m
+	}
+	for name, tt := range map[string]struct {
+		keys []tea.KeyPressMsg
+		want string
+	}{
+		"every one shown":         {nil, "2 selected"},
+		"another group alone":     {[]tea.KeyPressMsg{keyG, keyDown, keyDown, keyEnter}, "2 selected, 2 not shown"},
+		"found one of them":       {append(before(letters("queue"), keySlash), keyEnter), "2 selected, 1 not shown"},
+		"their group folded away": {[]tea.KeyPressMsg{press('s'), keyRight}, "2 selected, 2 not shown"},
+		"their group hidden":      {[]tea.KeyPressMsg{press('s'), keyH}, "2 selected, 2 not shown"},
+		"hidden, and shown again": {[]tea.KeyPressMsg{press('s'), keyRight, keyRight}, "2 selected"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := does(t, marks(t, "invoices"), tt.keys...)
+			if got := headerText(m); !strings.Contains(got+" ", " "+tt.want+" ") {
+				t.Errorf("the header is %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// Enter on a group's card row asks to see it.
+func TestAGroupFoldedIsOpenedAsItIsShownAlone(t *testing.T) {
+	s := groupsStage()
+	m := does(t, s.openGroups(t, "queue"), keyEsc, press('s'), keyRight, keyG, keyEnter)
+	wantShown(t, m, "[harbour] invoices queue sign-in z1", showingHarbour+" esc show all")
+	m = does(t, m, keyEsc)
+	if got := itemsOf(m.sessionList.VisibleItems()); !strings.HasPrefix(got, "[harbour] invoices") {
+		t.Errorf("every group shown again, it folded: %q", got)
+	}
+	m.moveSessionCursor("shuttle")
+	m = does(t, m, keyRight, keyG, keyDown, keyEnter)
+	if got := itemsOf(m.sessionList.VisibleItems()); !strings.HasSuffix(got, " []") {
+		t.Errorf("all groups opened one that was folded: %q", got)
+	}
+}
+
+// Said once every group is back, it is so no more with another shown alone, nor past
+// the picker.
+func TestWhyEveryGroupIsBackIsToldOnlyWhileItIsSo(t *testing.T) {
+	s := groupsStage()
+	m := s.alone(t, "queue", "harbour")
+	s.removes("harbour")
+	m = s.read(t, m)
+	if failed := m.SeeThrough(&strings.Builder{}); len(failed) != 0 {
+		t.Errorf("closing, the picker leaves %q to tell", failed)
+	}
+	m.failures.add(errDisk)
+	m, _ = pressKeys(m, keyG, keyUp, keyUp, keyEnter)
+	if !m.alone.is("lumen") || len(m.failures.untold) != 1 || m.failures.said() != errDisk.Error() {
+		t.Errorf("with %+v alone, it has %q to tell", m.alone, m.failures.untold)
+	}
+}
+
+// A group with no session leaves no row for a key to act on.
+func TestTheFooterOfAnEmptyGroupNamesWhatWorks(t *testing.T) {
+	m := groupsStage().alone(t, "queue", "orchard")
+	for name, tt := range map[string]struct {
+		keys []tea.KeyPressMsg
+		want string
+	}{
+		"the list":     {nil, "s order   g groups   n new   / find   t theme   q quit"},
+		"by group":     {[]tea.KeyPressMsg{press('s')}, "s order   g groups   n new   / find   t theme   q quit"},
+		"an empty box": {[]tea.KeyPressMsg{keySlash}, "esc clear"},
+		"a pick":       {[]tea.KeyPressMsg{press('m')}, "⏎ open   esc cancel"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := pressKeys(m, tt.keys...)
+			if got, _ := splitFooterRow(footerRowVisible(t, sessionsFooterOf(m))); strings.TrimSpace(got) != tt.want {
+				t.Errorf("the footer names %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// The label is lit where the band says it, not where its letters first come.
+func TestABandLightsItsLabelAlone(t *testing.T) {
+	for _, tt := range []struct {
+		said  notice
+		width int
+		want  string
+	}{
+		{noticeOf("Showing ", "in", " only."), 60, "in only."},
+		{noticeOf("Showing ", "in", " only."), 11, "in"},
+		{noticeOf("Showing ", "in", " only."), 9, "in only."},
+		{noticeOf("Snoozed ", "zed", ". Open it to bring it back."), 60, "zed. Open it to bring it back."},
+		{noticeOf("Opening ", "a very long one", "…"), 18, ""},
+	} {
+		b := bandRows{rows: wrappedLines(tt.said.text, tt.width), before: tt.said.before, label: tt.said.label}
+		var lit []string
+		for row := range b.rows {
+			if _, after, ok := b.labelled(row); ok {
+				lit = append(lit, b.label+after)
+			}
+		}
+		if got := strings.Join(lit, "|"); got != tt.want {
+			t.Errorf("of %q it lights %q, want %q", b.rows, got, tt.want)
+		}
+	}
+	var m Model
+	said := noticeOf("Snoozed ", "zed", ".")
+	m.setDoneFlash(said)
+	if _, flashed, _ := m.flashClaim(); flashed != said {
+		t.Errorf("flashed, %+v is %+v", said, flashed)
 	}
 }

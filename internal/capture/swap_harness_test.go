@@ -46,6 +46,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-by-group-folded", page: tui.PageSessions, present: []string{"▸", "▾"}, absent: []string{"ASKING"}},
 		{fixture: "sessions-one-group", page: tui.PageSessions, present: []string{"Showing harbour only.", "esc show all", "5 running · 9 asleep", "ASLEEP  9"}, absent: []string{"harbour/", "orchard", "hidden"}},
 		{fixture: "sessions-one-group-empty", page: tui.PageSessions, present: []string{"Showing quarry only.", "No session is in quarry."}, absent: []string{"No sessions.", "hidden", "running"}},
+		{fixture: "sessions-pick-not-shown", page: tui.PageSessions, present: []string{"2 selected, 1 not shown", "Showing harbour only."}, absent: []string{"esc show all", "new look for settings"}},
 		{fixture: "sessions-snoozed", page: tui.PageSessions, present: []string{"Snoozed pick the icons. Open it to bring it back."}, absent: []string{"⚠", "Snooze session?"}},
 		{fixture: "sessions-finding", page: tui.PageSessions, present: []string{"/ harb█", "14 of 40", "cost alert overnight", "asleep"}, absent: []string{"pebble", "by state"}},
 		{fixture: "sessions-finding-phone", page: tui.PageSessions, present: []string{"/ harb█", "14 of 40", "cost alert overnight"}, absent: []string{"pebble"}},

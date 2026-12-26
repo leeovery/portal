@@ -22,9 +22,9 @@ import (
 //     highlighted as it opened.
 //  3. A key of the user's that gives them another list, a filter, an order, a
 //     fold, a group hidden, shown or shown alone, or a rename, forgets every picture
-//     there is. So
-//     does closing the find box, by Tab, by Esc or by Enter in a pick, and Esc taking down
-//     the band that tells of a stop.
+//     there is. So does closing the find box, by Tab, by Esc or by Enter in a pick, and
+//     Esc taking down the band that tells of a stop. Esc on a failure still being told
+//     does none of what it is for otherwise.
 //  4. The keys that act on the highlight act on its line, Enter in the find
 //     box among them. They rest for 300 ms once anything but the user has moved
 //     it: a change, or one behind a cover, from when that closes.
@@ -76,8 +76,10 @@ import (
 //  13. A card is such a cover, and so is one over another: only the last to close
 //     uncovers the list. What the user's own key does there to the list, as a group
 //     chosen or a project removed does, gives them another (3), so it leaves no
-//     picture as the card closes. The highlight it moved is where they left it, but
-//     for one that anything else had moved behind the card before. The card a
+//     picture as the card closes. One it only moved on the screen, a band over it come
+//     or gone, leaves a picture that says nothing of a row, as in 8. The highlight it
+//     moved is where they left it, but for one that anything else had moved behind the
+//     card before. The card a
 //     command opens is up before there is a list, so no line was highlighted as it
 //     opened (2), and the keys rest as it closes.
 //  14. The new-session card has a list of its own, and what a key or a tap means there
@@ -100,11 +102,13 @@ import (
 //  18. Enter there shows one group alone, hidden or not, or every one but those hidden.
 //     So does Esc on the list, with nothing said over the band that tells of it. Each
 //     gives the user another list: the highlight stays on its line where that is shown,
-//     and is on the first session where it isn't. Every line is then of that group.
+//     and is on the first session where it isn't. Every line is then of that group,
+//     which Enter opens if it was folded.
 //     Finding is among every group's still, and 6 goes back to a list of the one, which
 //     has no line for a match of another.
 //  19. A group shown alone is so no more once it is hidden or deleted, the user's own
-//     doing as in 13, or once it goes elsewhere, which is none of it. The prompt that
+//     doing as in 13, or once it goes elsewhere, which is none of it, and which is then
+//     told as a failure is. The prompt that
 //     asks before one is deleted is of that very group: one that has come since by its
 //     name is another.
 
@@ -266,6 +270,8 @@ type hand struct {
 	// anyone saw it, or the user has made another of it since.
 	last   *frame
 	unseen bool
+	// moved is whether a key of the user's has moved its rows since, and no more.
+	moved bool
 	// deaf is until when a screen that came up by itself takes no key.
 	deaf time.Time
 }
@@ -299,6 +305,8 @@ func (h *hand) changed(was, is frame) {
 // was to is.
 func (h *hand) choseBehind(was, is frame) {
 	if slices.Equal(was.lines, is.lines) {
+		h.viewed(was, is)
+		h.moved = h.moved || !was.samePlaces(is)
 		return
 	}
 	h.chose(was, is, is.high)
@@ -308,7 +316,7 @@ func (h *hand) choseBehind(was, is frame) {
 	}
 }
 
-func (h *hand) covers(was frame) { h.last, h.unseen = &was, false }
+func (h *hand) covers(was frame) { h.last, h.unseen, h.moved = &was, false, false }
 
 // opensOn is a prompt the picker opens on, the highlight on the line it asks of.
 func (h *hand) opensOn(id lineID) { h.last, h.unseen = &frame{high: id}, true }
@@ -319,7 +327,9 @@ func (h *hand) uncovers(is frame) {
 	h.last = nil
 	switch {
 	case !h.unseen:
-		h.replace(last, is)
+		if h.replace(last, is); h.moved && !last.samePlaces(is) {
+			h.frames[len(h.frames)-1].scrolled = true
+		}
 	case last.high != is.high:
 		h.older = append(h.older, replacedFrame{at: h.now, aim: last.high})
 		h.rest()

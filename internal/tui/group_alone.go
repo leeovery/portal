@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -26,11 +27,14 @@ func (g groupAlone) renamed(n naming) groupAlone {
 	return g
 }
 
-// within is g, or none where c has no such group. With no group at all, those in
-// none are every session.
+// within is g as c spells it, or none where c has no such group. With no group at all,
+// those in none are every session.
 func (g groupAlone) within(c project.Catalog) groupAlone {
-	_, there := groupIn(c, g.name)
-	if g.on && (there || g.name == "" && len(c.Groups) > 0) {
+	switch group, there := groupIn(c, g.name); {
+	case !g.on:
+	case there:
+		return groupAlone{on: true, name: group.Name}
+	case g.name == "" && len(c.Groups) > 0:
 		return g
 	}
 	return groupAlone{}
@@ -41,6 +45,7 @@ func (g groupAlone) within(c project.Catalog) groupAlone {
 func (m *Model) showAlone(g groupAlone) {
 	on := idOf(m.sessionList.SelectedItem())
 	m.alone = g
+	m.failures.dropAloneGone()
 	m.rebuildSessionList()
 	if m.sessionList.find(on) < 0 {
 		m.sessionList.selectFirst()
@@ -48,19 +53,43 @@ func (m *Model) showAlone(g groupAlone) {
 }
 
 // showChosenGroup is Enter on the groups card, which closes on the group of row
-// shown alone, or for all the groups, on every one but those hidden.
+// shown alone, opened if it was folded, or for all the groups, on every one but those
+// hidden.
 func (m Model) showChosenGroup(row groupRow) (tea.Model, tea.Cmd) {
+	if !row.every && m.folds.folded[foldKey(row.name)] {
+		m.foldGroup(row.name)
+	}
 	m.showAlone(groupAlone{on: !row.every, name: row.name})
 	cmd := m.closeCard()
 	return m, cmd
 }
 
-// sayAloneGone says why every group is shown again, was having been shown alone.
-func (m *Model) sayAloneGone(was groupAlone) tea.Cmd {
-	if !was.on || m.alone.on || was.name == "" {
-		return nil
+// aloneGone is why every group is shown again: the one shown alone, group, has gone,
+// or where that was those in none, every group has. It is told as a failure is, so it
+// can't pass unread, but only for as long as it is so: until the user has other groups
+// shown, or the picker closes, the next showing every one anyway.
+type aloneGone struct{ group string }
+
+func (g aloneGone) Error() string {
+	if g.group == "" {
+		return "No group is left, so every session is shown"
 	}
-	return m.sayFailed(fmt.Errorf(aloneGone, was.name))
+	return g.group + " has gone, so every group is shown"
+}
+
+func (f *failures) dropAloneGone() {
+	for _, err := range slices.Clone(f.untold) {
+		if gone, is := err.(aloneGone); is { //nolint:errorlint // only ever added bare
+			f.drop(gone)
+		}
+	}
+}
+
+// tellAloneGone has why every group is shown again told, was having been shown alone.
+func (m *Model) tellAloneGone(was groupAlone) {
+	if was.on && !m.alone.on {
+		m.failures.add(aloneGone{was.name})
+	}
 }
 
 // escShowsEvery reports whether Esc, with nothing said over the band, shows every
@@ -74,9 +103,7 @@ func (m Model) answersAlone(pressed tea.KeyPressMsg) bool {
 }
 
 const (
-	aloneShown = "Showing %s only."
-	aloneNone  = "Showing what's in no group only."
-	aloneGone  = "%s has gone, so every group is shown"
+	aloneNone = "Showing what's in no group only."
 
 	aloneEmpty     = "No session is in %s."
 	aloneNoneEmpty = "Every session is in a group."
@@ -99,7 +126,7 @@ func (m Model) aloneClaim() (role noticeBandRole, said notice, ok bool) {
 	}
 	said = notice{text: aloneNone}
 	if name := m.alone.name; name != "" {
-		said = notice{text: fmt.Sprintf(aloneShown, name), label: name}
+		said = noticeOf("Showing ", name, " only.")
 	}
 	if m.escShowsEvery() {
 		said.key, said.hint = "esc", "show all"
@@ -110,7 +137,7 @@ func (m Model) aloneClaim() (role noticeBandRole, said notice, ok bool) {
 // aloneRows is said as its band has room for it: clear of its hint, but where that
 // would leave the text no room to be read.
 func (m Model) aloneRows(said notice, width int) bandRows {
-	laid, room := bandRows{label: said.label, key: said.key, hint: said.hint}, noticeBandTextWidth(bandAlone, width)
+	laid, room := bandRows{before: said.before, label: said.label, key: said.key, hint: said.hint}, noticeBandTextWidth(bandAlone, width)
 	if beside := room - ansi.StringWidth(said.key+" "+said.hint) - 2*cellGap; beside >= readableWarning {
 		room = beside
 	} else {

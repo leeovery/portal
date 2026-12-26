@@ -130,7 +130,7 @@ func TestHelpModalContent(t *testing.T) {
 			"Order by state, group or most recent",
 			"Fold or open a group, or its asleep",
 			"Hide the group, when by group",
-			"Show, hide and edit groups",
+			"Show one group, hide or edit them",
 			"Start a new session",
 			"Find a session",
 			"Snooze the session",

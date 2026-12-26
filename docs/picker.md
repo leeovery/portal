@@ -88,7 +88,7 @@ After a logout or a crash that ended your sessions, the band says when they stop
 A group's heading counts its sessions in each state. Its sleeping sessions are folded into one line under the others, `z 9 asleep`.
 
 - **`→`** folds the group the highlight is in, or opens it again. On the asleep line it opens the sleeping sessions, and in among them it folds them away.
-- **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, and **`g`** opens the [groups card](#the-groups-card), which shows them again.
+- **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, but not while [one group is shown alone](#the-groups-card), and **`g`** opens the [groups card](#the-groups-card), which shows them again.
 - On a heading or an asleep line, `Enter`, `z` and `k` do nothing.
 
 Portal remembers what you fold and hide. With no groups at all, everything is under `no group`, with a hint on making one.
@@ -185,7 +185,9 @@ xctl group add personal blog             # the project blog is in personal, wher
 | `d` | Delete the group, after a confirmation |
 | `Esc` | Back to the list |
 
-**One group alone.** The list shows only that group's sessions, in any order, even where the group is hidden, and the top right counts those alone. A band says `Showing harbour only.` until `Esc` shows every group again. `no group` can be shown alone too. It lasts until you close the picker. [Finding](#finding-a-session) still looks in every group, and goes back to the one shown. Hide that group, and it goes off the list with the others back. Delete it, or have another program rename or delete it, and every group is shown.
+**One group alone.** The list shows only that group's sessions, in any order, even where the group is hidden, and the top right counts those alone. A band says `Showing harbour only.` until `Esc` shows every group again. `no group` can be shown alone too. It lasts until you close the picker. [Finding](#finding-a-session) still looks in every group, and goes back to the one shown. Hide that group, and it goes off the list with the others back. Delete it, and every group is shown. So it is when another program renames or deletes it, and the picker says why. A session you start for another group is made, and waits off the list until every group is shown.
+
+A group you had [folded](#by-group) opens as you show it alone.
 
 A group's name is its own once it's saved. Until then Portal changes no group, and says it is still saving. A name another program has given a group meanwhile is refused, and stays in its box for you to change.
 
@@ -249,7 +251,7 @@ Press **`Enter`** to open every marked session at once, each attached in its own
 | `Esc` | Cancel and clear the selection |
 | `z`, `r`, `k`, `n`, `e` | Nothing, until you leave the mode |
 
-Marks are sticky across filtering, scrolling, reordering, and the `Space`-preview round-trip; a session killed elsewhere while you were in the mode drops out of the selection. While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
+Marks are sticky across filtering, scrolling, reordering, hiding a group, [showing one alone](#the-groups-card), and the `Space`-preview round-trip, and `Enter` opens every one, shown or not. The top left says how many aren't, as `2 selected, 1 not shown`; a session killed elsewhere while you were in the mode drops out of the selection. While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
 
 Before any window opens, Portal asks each marked session whether it is there. If one has gone or isn't answering, nothing opens, and the line above the list names it. One that has gone loses its mark; one not answering keeps it, so `Enter` asks it again.
 

@@ -63,11 +63,27 @@ func (m Model) shownInHeader(room int) string {
 	case m.burstPending && m.burstTotal > 0:
 		return cutCells(accent.Render(fmt.Sprintf(" Opening %d of %d…", m.burstDone, m.burstTotal)), room, "…")
 	case m.multiSelectMode:
-		return cutCells(accent.Render(fmt.Sprintf(" %d selected", len(m.selectedSessions))), room, "…")
+		return cutCells(accent.Render(" "+m.pickedNote()), room, "…")
 	case m.finding():
 		return m.foundText(room)
 	}
 	return m.ordersInHeader(room)
+}
+
+// pickedNote is how many sessions are marked, and how many of those the list has no
+// row for, since Enter opens them all the same.
+func (m Model) pickedNote() string {
+	missing := 0
+	for name := range m.selectedSessions {
+		if indexOf(lineID{lineSession, name}, m.sessionList.VisibleItems()) < 0 {
+			missing++
+		}
+	}
+	note := fmt.Sprintf("%d selected", len(m.selectedSessions))
+	if missing > 0 {
+		note += fmt.Sprintf(", %d not shown", missing)
+	}
+	return note
 }
 
 // ordersInHeader is the three orders, the one in use as a chip, which stands

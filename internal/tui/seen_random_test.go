@@ -33,6 +33,7 @@ type walk struct {
 	boxOn    lineID // what a filter began on
 	chosen   lineID // the last match an arrow in its box stepped to, none for none
 	sessions []Session
+	dirs     []string // where a session may be
 	stored   *memoryProjects
 	// saved counts the saves whose end is on its way or has landed.
 	saved map[*underWay]bool
@@ -58,6 +59,10 @@ type walk struct {
 func newWalk(t *testing.T, seed uint64) *walk {
 	w := &walk{snoozer: &snoozerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, tally: map[string]int{}, foots: map[string][]footKey{}, saved: map[*underWay]bool{}}
 	w.stored = &memoryProjects{catalog: orderedCatalog()}
+	w.dirs = []string{acmeAPI, acmeSite, lumenApp, notes, ""}
+	if w.IntN(2) == 0 { // Each in a project, one group can hold them all.
+		w.dirs = w.dirs[:4]
+	}
 	for range 3 + w.IntN(20) {
 		w.sessions = append(w.sessions, w.makes())
 	}
@@ -134,7 +139,7 @@ func (w *walk) width() int { return []int{73, 73, 110, 160}[w.IntN(4)] }
 func (w *walk) makes() Session {
 	w.made++
 	s := Session{Name: fmt.Sprintf("s%02d", w.made)}
-	s.Project = []string{acmeAPI, acmeSite, lumenApp, notes, ""}[w.IntN(5)]
+	s.Project = w.dirs[w.IntN(len(w.dirs))]
 	w.remark(&s)
 	switch w.IntN(5) {
 	case 0:
@@ -345,7 +350,7 @@ func (w *walk) foldedInto(id, line lineID) bool {
 
 // change is something elsewhere: up to three things at once.
 func (w *walk) change() {
-	if w.IntN(5) == 0 || w.asked != "" && w.IntN(2) == 0 {
+	if w.IntN(4) == 0 || w.asked != "" && w.IntN(2) == 0 {
 		w.projectsChange()
 		return
 	}
@@ -729,8 +734,28 @@ func (w *walk) mark() {
 	w.tally["marks"]++
 }
 
+// clears is Esc on a failure still being told, whatever else Esc is for there,
+// reporting whether there is one.
+func (w *walk) clears() bool {
+	if w.flashText != "" || w.saysForName() != "" || w.failures.said() == "" {
+		return false
+	}
+	is, picking := w.frame(), w.multiSelectMode
+	w.say("esc, on %q", w.failures.said())
+	w.send(keyEsc)
+	if now := w.frame(); now.high != is.high || now.filter != is.filter || now.typing != is.typing || w.multiSelectMode != picking || !slices.Equal(now.lines, is.lines) {
+		w.failf("esc on a failure did more, from %v to %v", is.high, now.high)
+	}
+	w.viewed(is, w.frame())
+	w.tally["failures answered"]++
+	return true
+}
+
 // chooses is a key of the user's that may give them another list.
 func (w *walk) chooses(name string, key tea.KeyPressMsg) {
+	if key == keyEsc && w.clears() {
+		return
+	}
 	was := w.frame()
 	w.say("%s", name)
 	switch {
@@ -1007,7 +1032,8 @@ func (w *walk) act() {
 		}
 	case w.typing():
 		w.types()
-	case w.only != nil && !w.multiSelectMode && !w.filtered() && n < 48:
+	case w.failures.said() != "" && n < 60 && w.clears():
+	case w.only != nil && !w.multiSelectMode && !w.filtered() && n < 46:
 		w.showsEvery()
 	case w.only == nil && w.tellsOfStop() && n < 45:
 		w.answers()
@@ -1078,7 +1104,7 @@ var mustCover = []string{
 	"arrows in the box", "opened from the box", "help over the box", "bands",
 	"filters cleared", "left the match",
 	"cards", "cards over cards", "folders started in", "folders tapped", "folders rested", "folders typed for", "arrows over the folders",
-	"groups shown alone", "every group shown", "alone, gone elsewhere", "alone, hidden",
+	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",
 	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",
 	"projects edited", "groups chosen", "projects renamed", "projects removed", "projects changed elsewhere",
 }
@@ -1087,7 +1113,7 @@ var mustCover = []string{
 // ever acts on what the user can't have meant, and none does nothing where the
 // lists they may have been looking at agree on what it means.
 func TestAListThatMovesUnderTheUser(t *testing.T) {
-	const enough = 200
+	const enough = 400
 	if *seenSeed != 0 {
 		newWalk(t, *seenSeed).walk()
 		return

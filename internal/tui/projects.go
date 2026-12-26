@@ -92,7 +92,7 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 		m.projectsRead = max(m.projectsRead, msg.read)
 		m.setCatalog(project.Catalog{Projects: msg.Projects, Groups: msg.Groups})
 		m.forgetFoldsGone()
-		cmd = m.sayAloneGone(alone)
+		m.tellAloneGone(alone)
 	case m.failures.said() == "" && len(m.catalog.Projects) > 0:
 		message, _ := projectsFault(msg.Err)
 		cmd = m.sayFailed(errors.New(message))

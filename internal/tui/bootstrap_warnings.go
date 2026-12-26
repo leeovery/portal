@@ -134,23 +134,32 @@ func hintColumn(more, width int) int {
 
 // clearNotice takes down what the notice band shows, as key asks: any
 // actionable key clears a flash, and Esc alone the start-up warnings. It
-// reports whether that is all the key does. Esc with warnings up, a stop to tell
-// of, or one group shown alone, does nothing more, so one Esc never both uncovers or
-// dismisses them and leaves the page.
+// reports whether that is all the key does. Esc on a failure still to be told, or
+// with anything under what passes that is Esc's to answer, does nothing more, so one
+// Esc never both uncovers or dismisses it and leaves the page.
 func (m *Model) clearNotice(key tea.KeyPressMsg) (spent bool) {
 	if !isActionableKey(key) {
 		return false
 	}
-	_, _, warned := m.startupWarningsClaim()
-	spent = (warned || m.tellsOfStop() || m.escShowsEvery()) && keyIsCode(key, tea.KeyEscape)
-	switch {
+	spent = keyIsCode(key, tea.KeyEscape) && (m.failures.said() != "" || m.escAnswersStanding())
+	switch role, _, _ := m.flashSlotClaim(); {
 	case m.flashText != "":
 		m.clearFlash()
-	case m.failureOnScreen():
 	case m.saysForName() != "":
 		m.beingNamed().refused = !spent
-	case spent:
+	case spent && role == bandStartup:
 		m.dismissStartupWarnings()
 	}
 	return spent
+}
+
+// escAnswersStanding reports whether Esc answers what the band says, or would with
+// nothing that passes over it. One group's band, there while Esc has another use, keeps
+// what is under it from being answered unseen.
+func (m Model) escAnswersStanding() bool {
+	if _, _, alone := m.aloneClaim(); alone {
+		return m.escShowsEvery()
+	}
+	_, _, warned := m.startupWarningsClaim()
+	return warned || m.tellsOfStop() || m.escShowsEvery()
 }

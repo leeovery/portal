@@ -297,9 +297,10 @@ type Model struct {
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
 	// stale tick from a replaced flash cannot early-clear the current message.
 	flashText string
-	// flashLabel is the part of it that stands out, empty for none.
-	flashLabel string
-	flashGen   uint64
+	// flashLabel is the part of it that stands out, empty for none, and flashBefore
+	// what comes ahead of that.
+	flashBefore, flashLabel string
+	flashGen                uint64
 	// flashRole is how the flash is drawn: a warning, or what was done.
 	flashRole noticeBandRole
 	// flashOrigin is the precedence tier: reset by setFlash and stamped only by

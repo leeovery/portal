@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"maps"
 	"slices"
 
@@ -32,7 +31,7 @@ const (
 )
 
 func snoozedNotice(s Session) notice {
-	return notice{text: fmt.Sprintf("Snoozed %s. Open it to bring it back.", s.DisplayName()), label: s.DisplayName()}
+	return noticeOf("Snoozed ", s.DisplayName(), ". Open it to bring it back.")
 }
 
 // WithSessionSnoozer has the picker snooze a session through z. Without it, z

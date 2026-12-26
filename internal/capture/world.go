@@ -219,6 +219,14 @@ func sessionsOneGroupEmptyFixture() *Fixture {
 	return fx
 }
 
+// Two marked, one of them in another group than the one then shown alone.
+func sessionsPickNotShownFixture() *Fixture {
+	fx := sessionsOneGroupFixture()
+	fx.name = "sessions-pick-not-shown"
+	fx.captureKeys = slices.Concat(keysTyping("m"), []tea.KeyPressMsg{arrowDown()}, keysTyping("m"), []tea.KeyPressMsg{{Code: tea.KeyUp}}, fx.captureKeys)
+	return fx
+}
+
 // A session just snoozed: the band saying so and how it comes back, the session
 // at the head of the asleep ones, and the cursor on the next.
 func sessionsSnoozedFixture() *Fixture {

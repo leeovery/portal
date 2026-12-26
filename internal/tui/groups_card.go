@@ -109,9 +109,8 @@ func groupRowKeys(rows []groupRow) []string {
 	return keys
 }
 
-// handleGroupsKey opens the groups card on the group shown alone, or that the cursor
-// is in. Behind a
-// filter no group shows, so it does nothing.
+// handleGroupsKey opens the groups card on the group shown alone, or else the one the
+// cursor is in. Behind a filter no group shows, so it does nothing.
 func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 	if m.groupEditor == nil || m.sessionList.searching() {
 		return m, nil

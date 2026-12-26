@@ -162,6 +162,7 @@ func (m Model) SeeThrough(w io.Writer) []error {
 	late, over := make(chan struct{}), make(chan struct{})
 	defer time.AfterFunc(lateNotice, func() { close(late) }).Stop()
 	defer time.AfterFunc(project.LockWait+time.Second, func() { close(over) }).Stop()
+	m.failures.dropAloneGone()
 	failed := slices.Clone(m.failures.untold)
 	for _, u := range slices.Concat(m.saves, m.starts) {
 		if err := u.seenThrough(w, late, over); err != nil {
