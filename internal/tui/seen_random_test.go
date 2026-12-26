@@ -28,22 +28,13 @@ type walk struct {
 	*rand.Rand
 	*watchedPicker
 	hand
+	sitting
 	seed     uint64
-	foldedIn lineID // the session a line folded, taking its highlight
-	boxOn    lineID // what a filter began on
-	chosen   lineID // the last match an arrow in its box stepped to, none for none
 	sessions []Session
 	dirs     []string // where a session may be
 	stored   *memoryProjects
-	// saved counts the saves whose end is on its way or has landed.
-	saved map[*underWay]bool
-	// failure is the last failure on screen that is to last, by its gen, and escaped
-	// what the one that has had its Esc says.
-	failure uint64
-	escaped string
 	// stop is the sessions' last stop, as anything read now has it.
-	stop    Stop
-	landing []func()
+	stop Stop
 	// doing is what the walk has asked of sessions, held what of it has begun, by what it
 	// is, and how to have it end, and fails how many have failed.
 	doing    []walkAct
@@ -53,19 +44,33 @@ type walk struct {
 	made     int
 	snoozer  *snoozerStub
 	restorer *restorerStub
-	cards    cardHand
-	only     *string      // the group shown alone, nil for none
-	asked    string       // the group a prompt asks to delete
-	gone     bool         // whether that has gone since
-	stack    []modalState // the cards open, the last on top
-	watch    lineID       // the taken session, for as long as the watch shows it
 	foots    map[string][]footKey
 	trace    []string
 	tally    map[string]int
 }
 
+// sitting is what the walk knows of the picker it is at, and of none after it.
+type sitting struct {
+	foldedIn lineID // the session a line folded, taking its highlight
+	boxOn    lineID // what a filter began on
+	chosen   lineID // the last match an arrow in its box stepped to, none for none
+	// saved counts the saves whose end is on its way or has landed.
+	saved map[*underWay]bool
+	// failure is the last failure on screen that is to last, by its gen, and escaped
+	// what the one that has had its Esc says.
+	failure uint64
+	escaped string
+	landing []func()
+	cards   cardHand
+	only    *string      // the group shown alone, nil for none
+	asked   string       // the group a prompt asks to delete
+	gone    bool         // whether that has gone since
+	stack   []modalState // the cards open, the last on top
+	taken   lineID       // the taken session, for as long as the watch shows it
+}
+
 func newWalk(t *testing.T, seed uint64) *walk {
-	w := &walk{snoozer: &snoozerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, tally: map[string]int{}, foots: map[string][]footKey{}, saved: map[*underWay]bool{}, held: map[string]chan error{}, hands: heldActs{make(chan heldAct, 1000)}}
+	w := &walk{snoozer: &snoozerStub{}, restorer: &restorerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, tally: map[string]int{}, foots: map[string][]footKey{}, held: map[string]chan error{}, hands: heldActs{make(chan heldAct, 1000)}}
 	w.stored = &memoryProjects{catalog: orderedCatalog()}
 	w.dirs = []string{acmeAPI, acmeSite, lumenApp, notes, ""}
 	if w.IntN(2) == 0 { // Each in a project, one group can hold them all.
@@ -75,8 +80,15 @@ func newWalk(t *testing.T, seed uint64) *walk {
 		w.sessions = append(w.sessions, w.makes())
 	}
 	w.stop = restartedAt(testNow.Add(-time.Hour))
-	w.watchedPicker = watchedListOn(t, w.landsOn, w.sessions...)
-	w.restorer = &restorerStub{}
+	w.sits(w.landsOn)
+	return w
+}
+
+// sits opens a picker, staged by landsOn before its first list is read.
+func (w *walk) sits(landsOn func(*Model)) {
+	t := w.T
+	w.sitting, w.hand = sitting{saved: map[*underWay]bool{}}, hand{}
+	w.watchedPicker = watchedListOn(t, landsOn, w.sessions...)
 	w.sessionLabeller, w.themeState.source = w.hands, newOpenThemeSource(themeOpenTestUnion())
 	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozes(), w.restorer, quietCreator{}
 	w.projectStore, w.projectEditor, w.groupEditor, w.aliasEditor = w.stored, w.stored, w.stored, &smAliasEditor{}
@@ -97,7 +109,6 @@ func newWalk(t *testing.T, seed uint64) *walk {
 		w.opensOn(idOf(w.highlighted()))
 	}
 	w.boxOn = w.sessionList.began
-	return w
 }
 
 // landings is how many ways a walk's picker opens: on its list, on a filter that
@@ -323,10 +334,10 @@ func (w *walk) lands(msg tea.Msg) {
 		w.tally["watches closed by the list"]++
 		return
 	}
-	if w.watch == (lineID{}) || w.covered() {
+	if w.taken == (lineID{}) || w.covered() {
 		w.requireKept(was, is)
-	} else if is.high != w.watch || is.form != previewWhole {
-		w.failf("the watch of %v turned to %v by itself", w.watch, is.high)
+	} else if is.high != w.taken || is.form != previewWhole {
+		w.failf("the watch of %v turned to %v by itself", w.taken, is.high)
 	}
 	w.noteFold(was, is)
 	w.changed(was, is)
@@ -338,7 +349,7 @@ func (w *walk) closedWatch(is frame, seen lineID) {
 	line := w.sessionList.lineOf(lineID{lineSession, w.takenSession.Name})
 	w.opensOn(cmp.Or(line, seen))
 	w.goesTo(w.last.high)
-	w.watch = lineID{}
+	w.taken = lineID{}
 }
 
 // requireKept holds a change to leaving the highlight on its line, wherever that
@@ -493,9 +504,9 @@ func (w *walk) stepped(is frame) {
 	if !w.watchingTaken {
 		return
 	}
-	w.watch = lineID{}
+	w.taken = lineID{}
 	if taken := w.takenSession.Name; now.high.key == taken {
-		w.watch = now.high
+		w.taken = now.high
 	} else {
 		w.tally["steps off a watch"]++
 	}
@@ -621,6 +632,8 @@ func (w *walk) probeKeys(is frame) {
 		case w.aimedAt(is):
 		case w.mixed:
 			w.tally["between two pictures"]++
+		case w.spent():
+			w.tally["awake once a rest had lasted all it may"]++
 		default:
 			w.failf("Enter acts on %v, highlighted in no list the user may have seen", want)
 		}
@@ -690,6 +703,14 @@ func (w *walk) tap(x, y int) (Model, tea.Cmd) {
 	return pointerUpdate(w.T, m, tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
 }
 
+// presses is the finger down at x, y, which may answer a failure, and that then goes
+// from over the list.
+func (w *walk) presses(x, y int) {
+	was := w.frame()
+	w.send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	w.viewed(was, w.frame())
+}
+
 // finger taps a key of the whole-screen preview's footer, the list free to change
 // while the finger is down, for however long.
 func (w *walk) finger() {
@@ -697,7 +718,7 @@ func (w *walk) finger() {
 	x, y := w.somewhere(is)
 	meant, _ := w.tapped(is, x, y)
 	w.say("a finger down at %d, %d, for %v", x, y, meant)
-	w.send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	w.presses(x, y)
 	if w.IntN(2) == 0 {
 		w.pass([]time.Duration{0, 100, 1000}[w.IntN(3)] * time.Millisecond)
 		*w.watchedPicker.now = w.hand.now
@@ -791,7 +812,7 @@ func (w *walk) mark() {
 	meant, _ := w.tapped(w.frame(), pointerX, y)
 	id := meant.id
 	w.say("a finger down on row %d, for %v", y, id)
-	w.send(tea.MouseClickMsg{X: pointerX, Y: y, Button: tea.MouseLeft})
+	w.presses(pointerX, y)
 	if w.IntN(3) == 0 {
 		w.pass(time.Duration(w.IntN(400)) * time.Millisecond)
 		*w.watchedPicker.now = w.hand.now
@@ -1014,16 +1035,16 @@ func (w *walk) closes() {
 	is, yes := w.frame(), w.IntN(2) == 0
 	switch {
 	case w.modal == modalTaken && !w.takenEnded && (yes || w.tally["watched"] < 2):
-		w.watch = lineID{lineSession, w.takenSession.Name}
+		w.taken = lineID{lineSession, w.takenSession.Name}
 		w.send(keySpace)
 		w.say("the taken session watched")
 		w.tally["watched"]++
-		if now := w.frame(); now.high != w.watch || !w.whole() {
-			w.failf("the watch of %v shows %v", w.watch, now.high)
+		if now := w.frame(); now.high != w.taken || !w.whole() {
+			w.failf("the watch of %v shows %v", w.taken, now.high)
 		}
 		w.last = nil
 		w.forget()
-		w.goesTo(w.watch)
+		w.goesTo(w.taken)
 		return
 	case w.modal == modalSnooze && (yes || w.snoozeFromInside):
 		w.say("y, on %v", is.high)
@@ -1153,7 +1174,7 @@ func (w *walk) types() {
 // mustCover is what the walks must have done, or the rules went untried.
 var mustCover = []string{
 	"arrows", "acted", "taps", "covers", "marks", "snoozes", "asked", "renames",
-	"kills", "asked for on its way out", "acts failed", "quit with sessions acted on", "left for a session with sessions acted on",
+	"kills", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
 	"previews", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
 	"opened on a filter", "opened on a filter nothing matches",
@@ -1193,7 +1214,16 @@ func TestAListThatMovesUnderTheUser(t *testing.T) {
 }
 
 func (w *walk) walk() {
-	for i := range 200 {
+	w.goes(200)
+	for tries := 30; tries > 0 && !w.comesBack(); tries-- {
+		w.goes(1)
+	}
+	w.goes(100)
+	w.leaves()
+}
+
+func (w *walk) goes(steps int) {
+	for i := range steps {
 		w.act()
 		w.requireOnly()
 		if i%25 == 0 && !w.covered() {
@@ -1201,5 +1231,4 @@ func (w *walk) walk() {
 		}
 		w.probe()
 	}
-	w.leaves()
 }

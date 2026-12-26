@@ -47,7 +47,7 @@ func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
 	}
 	if m.opensAtOnce(name) {
 		m.selected = name
-		return m, tea.Quit
+		return m.quit()
 	}
 	if row := m.rowOf(name); m.asleep(row) {
 		return m.bringBack(row)
@@ -78,12 +78,12 @@ func (m Model) landOpenRead(msg openReadMsg) (tea.Model, tea.Cmd) {
 		return m.refuseNotAnswering(msg.name)
 	}
 	m.selected = msg.name
-	return m, tea.Quit
+	return m.quit()
 }
 
 // refuseNotAnswering has why the session name was not opened told.
 func (m Model) refuseNotAnswering(name string) (tea.Model, tea.Cmd) {
-	m.failures.add(fmt.Errorf("session %s is not answering; nothing was opened", m.calledOnRow(name)))
+	m.failures.add(FailureOf(name, fmt.Errorf("session %s is not answering; nothing was opened", m.calledOnRow(name))))
 	return m, nil
 }
 

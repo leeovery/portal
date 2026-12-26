@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -508,12 +507,12 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 
 func TestUntoldFailures_AreHandedOnOnce(t *testing.T) {
 	untold, one, two := &untoldFailures{}, errors.New("One."), errors.New("Two.")
-	untold.add(one)
-	untold.add(two)
-	if got := untold.take(io.Discard); !slices.Equal(got, []error{one, two}) {
-		t.Errorf("took %v, want both in turn", got)
+	untold.add(two, one)
+	untold.add(errors.New("Two."))
+	if got, _ := untold.take(); len(got) != 2 || !errors.Is(got[0], one) || got[1].Error() != two.Error() {
+		t.Errorf("took %v, want each once, the one that failed last behind", got)
 	}
-	if got := untold.take(io.Discard); len(got) != 0 {
+	if got, _ := untold.take(); len(got) != 0 {
 		t.Errorf("took %v again, want none", got)
 	}
 }

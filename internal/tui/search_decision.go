@@ -50,7 +50,7 @@ func (m Model) searchDecisionCmd() tea.Cmd {
 	}
 }
 
-// applySearchDecision acts on the answered classification: tea.Quit without a
+// applySearchDecision acts on the answered classification: the picker quits without a
 // picker frame for an attach or a read failure, and today's dismissal sequence
 // for anything else, the picker telling why a match couldn't be brought back.
 func (m Model) applySearchDecision(msg searchDecisionMsg) (Model, tea.Cmd) {
@@ -59,14 +59,14 @@ func (m Model) applySearchDecision(msg searchDecisionMsg) (Model, tea.Cmd) {
 	switch {
 	case msg.err != nil:
 		m.searchErr = msg.err
-		return m, tea.Quit
+		return m.quit()
 	case msg.notBack != nil:
-		m.failures.add(msg.notBack)
+		m.failures.add(FailureOf(msg.name, msg.notBack))
 		return m.completeLoadingDismissal()
 	case msg.name != "":
 		m.selected = msg.name
 		m.searchAttached = true
-		return m, tea.Quit
+		return m.quit()
 	}
 	return m.completeLoadingDismissal()
 }

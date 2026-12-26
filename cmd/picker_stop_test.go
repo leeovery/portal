@@ -128,7 +128,7 @@ func TestPicker_KeepsWhatWasDismissedAsItCloses(t *testing.T) {
 		})
 		recordStop(t, dir, restarted)
 		picker := &playedPicker{said: make(chan tea.Msg, 64)}
-		withFuncSeam(t, &runProgramFunc, func(m tui.Model) (tea.Model, error) {
+		withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
 			picker.model, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 			picker.run(m.Init())
 			picker.awaitFrame(t, "This Mac restarted")

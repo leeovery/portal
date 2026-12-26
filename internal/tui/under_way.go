@@ -38,10 +38,15 @@ type underWay struct {
 type shownChange func(c project.Catalog, key func(string) string) project.Catalog
 
 // act is how something under way is told of, as in "api's group", "saving" and
-// "saved".
-type act struct{ what, doing, done string }
+// "saved". of names what it is of for certain, where another may be called the same.
+type act struct{ what, doing, done, of string }
 
-func saving(what string) act { return act{what, "saving", "saved"} }
+func saving(what string) act { return act{what: what, doing: "saving", done: "saved"} }
+
+// savingOf is saving for what is the project p's.
+func savingOf(p project.Project, what string) act {
+	return act{what: p.Name + "'s " + what, doing: "saving", done: "saved", of: p.Path}
+}
 
 // begin has do run at once, or once before has ended, where that isn't nil.
 func (u *underWay) begin(before *underWay, do func() error) {
@@ -52,7 +57,7 @@ func (u *underWay) begin(before *underWay, do func() error) {
 			<-before.ended
 		}
 		if u.taken.CompareAndSwap(false, true) {
-			u.err = do()
+			u.err = FailureOf(u.of, do())
 		}
 	}()
 }
@@ -155,9 +160,9 @@ func (m Model) stillSaving() string {
 	return ""
 }
 
-// seeThroughWait is how long a picker that has closed is waited for, in all: as long
+// SeeThroughWait is how long a picker that has closed is waited for, in all: as long
 // as a save may wait for the projects' lock, and a second over.
-const seeThroughWait = project.LockWait + time.Second
+const SeeThroughWait = project.LockWait + time.Second
 
 // SeeThrough waits, the picker having closed, for what is still under way, and
 // returns every failure the picker hasn't told of, and what it gave up on. One that
@@ -169,11 +174,11 @@ func (m Model) SeeThrough(w io.Writer) (failed []error, rest Unfinished) {
 	failed, begun := slices.Clone(m.failures.untold), slices.Concat(m.saves, m.starts)
 	if m.selected == "" {
 		begun = append(begun, underWayOf(m.acts)...)
-		return append(failed, seeThrough(w, seeThroughWait, begun)...), Unfinished{}
+		return AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...), Unfinished{}
 	}
 	from := time.Now()
-	failed = append(failed, seeThrough(w, seeThroughWait, begun)...)
-	return failed, Unfinished{acts: m.acts, left: seeThroughWait - time.Since(from)}
+	failed = AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...)
+	return failed, Unfinished{acts: m.acts, left: SeeThroughWait - time.Since(from)}
 }
 
 // seeThrough waits for each of begun, for wait in all, and returns why each that
@@ -208,9 +213,9 @@ func (u *underWay) seenThrough(w io.Writer, late, over <-chan struct{}) error {
 	case closed(u.ended):
 		return u.err
 	case u.taken.CompareAndSwap(false, true):
-		return fmt.Errorf("Portal stopped waiting before it could begin on %s, so it won't be %s.", u.what, u.done) //nolint:staticcheck // user-facing message
+		return FailureOf(u.of, fmt.Errorf("Portal stopped waiting before it could begin on %s, so it won't be %s.", u.what, u.done)) //nolint:staticcheck // user-facing message
 	}
-	return fmt.Errorf("Portal stopped waiting for %s to be %s, and doesn't know whether it was.", u.what, u.done) //nolint:staticcheck // user-facing message
+	return FailureOf(u.of, fmt.Errorf("Portal stopped waiting for %s to be %s, and doesn't know whether it was.", u.what, u.done)) //nolint:staticcheck // user-facing message
 }
 
 func closed(c <-chan struct{}) bool {

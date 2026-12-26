@@ -169,7 +169,7 @@ func (m Model) openBurstTrigger() (tea.Model, tea.Cmd) {
 		return m.bringBack(row)
 	}
 	m.selected = trigger
-	return m, tea.Quit
+	return m.quit()
 }
 
 func (m *Model) resetBurstState() {

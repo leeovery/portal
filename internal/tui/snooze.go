@@ -79,10 +79,9 @@ func (m Model) askSnooze(s Session, fromInside bool) (Model, tea.Cmd) {
 
 func (m Model) snooze(s Session) (Model, tea.Cmd) {
 	snoozer := m.sessionSnoozer
-	return m.actOn(&sessionAct{
-		underWay: underWay{act: act{s.DisplayName(), "snoozing", "snoozed"}},
-		session:  s, fate: sleeps, said: snoozedNotice(s),
-	}, func() error { return snoozer.Snooze(s) })
+	a := actOf(s, "snoozing", "snoozed", sleeps)
+	a.said = snoozedNotice(s)
+	return m.actOn(a, func() error { return snoozer.Snooze(s) })
 }
 
 // applySnoozeAsk snoozes the session the snooze key asked to as the list

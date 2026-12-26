@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -32,6 +33,8 @@ type heldSnoozer struct {
 }
 
 func (z heldSnoozer) Snooze(s Session) error { return z.acts.do("snooze " + s.Name) }
+
+const leftWithActs = "left for a session with sessions acted on"
 
 // walkAct is what the walk has asked of a session, its end still to come.
 type walkAct struct {
@@ -185,7 +188,7 @@ func (w *walk) with(did walkAct) []Session {
 func (w *walk) landsEnd() {
 	did, why := w.ends()
 	w.lands(sessionActedMsg{act: did.act, listing: w.listing()})
-	if why != nil && !slices.Contains(w.failures.untold, why) {
+	if why != nil && !slices.ContainsFunc(w.failures.untold, func(err error) bool { return errors.Is(err, why) }) {
 		w.failf("%q isn't among what is to be told, %v", why, w.failures.untold)
 	}
 }
@@ -211,20 +214,53 @@ func (w *walk) confirmRename(is frame) {
 	w.tally["renames"]++
 }
 
+// comesBack leaves for the session highlighted, where there is one and something is
+// under way, and opens another picker once some of that is over, reporting whether it
+// could. The new one has all the rest, and what failed to tell.
+func (w *walk) comesBack() bool {
+	if w.covered() || len(w.doing) == 0 {
+		return false
+	}
+	left, _ := pressKeys(w.Model, keyEnter)
+	if left.Selected() == "" {
+		return false
+	}
+	w.tally[leftWithActs]++
+	failed, rest := left.SeeThrough(io.Discard)
+	want := sortedWords(failed)
+	for range w.IntN(len(w.doing) + 1) {
+		if _, why := w.ends(); why != nil {
+			want = append(want, why.Error())
+		}
+	}
+	w.say("back from %s in another picker, with %d things under way for sessions", left.Selected(), len(w.doing))
+	w.sits(func(m *Model) {
+		WithFailures(failed)(m)
+		WithUnfinished(rest)(m)
+	})
+	slices.Sort(want)
+	if got := sortedWords(w.failures.untold); len(w.acts) != len(w.doing) || !slices.Equal(got, want) {
+		w.failf("the picker has %d things under way for sessions and tells of %q, want %d and %q", len(w.acts), got, len(w.doing), want)
+	}
+	if len(w.doing) > 0 {
+		w.tally["came back to sessions acted on"]++
+	}
+	return true
+}
+
 // leaves closes the picker with whatever is under way, on the session highlighted or on
 // none, and holds what is seen through then to all of it, and to telling of each thing
 // that failed, once.
 func (w *walk) leaves() {
-	left, how := w.Model, "quit"
+	left, how := w.Model, "quit with sessions acted on"
 	if !w.covered() && w.IntN(2) == 0 {
 		if m, _ := pressKeys(w.Model, keyEnter); m.Selected() != "" {
-			left, how = m, "left for a session"
+			left, how = m, leftWithActs
 		}
 	}
 	under := len(w.doing)
-	w.say("%s, with %d things under way for sessions", how, under)
-	if under > 0 {
-		w.tally[how+" with sessions acted on"]++
+	if w.say("%s: %d", how, under); under > 0 {
+		w.tally[how]++
 	}
 	type told struct {
 		failed []error

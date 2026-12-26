@@ -166,7 +166,7 @@ func TestOpenSession_InsideASessionSwitchesThroughTheRegistry(t *testing.T) {
 		t.Setenv("PORTAL_PROJECTS_FILE", filepath.Join(t.TempDir(), "projects.json"))
 		t.Setenv("PORTAL_ALIASES_FILE", filepath.Join(t.TempDir(), "aliases"))
 		setPrefsFile(t, `{"theme":"nord"}`)
-		withFuncSeam(t, &runProgramFunc, func(m tui.Model) (tea.Model, error) {
+		withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
 			var model tea.Model = m
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 			model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{{Name: "blog-c3d4"}}})

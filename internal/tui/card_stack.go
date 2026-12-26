@@ -116,10 +116,11 @@ func (m *Model) closeCard() tea.Cmd {
 	if kind.list != nil {
 		kind.list(m).uncovered = true
 	}
+	var cmd tea.Cmd
 	if m.modal == modalNone && m.listErr != nil {
-		return tea.Quit
+		*m, cmd = m.quit()
 	}
-	return nil
+	return cmd
 }
 
 // closeEveryCard leaves nothing open.
@@ -213,7 +214,7 @@ func (m Model) pointAtCard(kind cardKind, msg tea.MouseMsg) (tea.Model, tea.Cmd)
 	case tea.MouseClickMsg:
 		l.press(msg, m.clock())
 	case tea.MouseReleaseMsg:
-		if l.release(msg, m.clock()) && kind.tapped != nil {
+		if l.release(msg) && kind.tapped != nil {
 			return kind.tapped(m)
 		}
 	}

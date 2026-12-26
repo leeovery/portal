@@ -19,7 +19,8 @@ const untoldFailuresKey contextKey = "untoldFailures"
 // picker the run opens, or Portal as it exits.
 type untoldFailures struct {
 	failed []error
-	// rest is what the run's last picker left under way as it closed.
+	// rest is what the run's last picker left under way as it closed: the next one's
+	// to go on with, or Portal's to see through as it goes.
 	rest tui.Unfinished
 }
 
@@ -42,20 +43,21 @@ func untoldFailuresOf(cmd *cobra.Command) *untoldFailures {
 	return &untoldFailures{}
 }
 
-func (u *untoldFailures) add(failed ...error) { u.failed = append(u.failed, failed...) }
+func (u *untoldFailures) add(failed ...error) { u.failed = tui.AddFailures(u.failed, failed...) }
 
-// take is every failure not yet told, for whoever is about to tell them, once what
-// the last picker left under way has been seen through, one that takes a while named
-// on w.
-func (u *untoldFailures) take(w io.Writer) []error {
-	failed := append(u.failed, u.rest.SeeThrough(w)...)
+// take is every failure not yet told, and what is still under way, for whoever is
+// about to tell of them.
+func (u *untoldFailures) take() (failed []error, rest tui.Unfinished) {
+	failed, rest = u.failed, u.rest
 	u.failed, u.rest = nil, tui.Unfinished{}
-	return failed
+	return failed, rest
 }
 
-// write says each failure on w, a line each.
+// write sees what is still under way through, one that takes a while named on w, and
+// says each failure there, a line each.
 func (u *untoldFailures) write(w io.Writer) {
-	for _, err := range u.take(w) {
+	failed, rest := u.take()
+	for _, err := range tui.AddFailures(failed, rest.SeeThrough(w)...) {
 		_, _ = fmt.Fprintln(w, err)
 	}
 }

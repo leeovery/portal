@@ -2,14 +2,18 @@ package tui
 
 import (
 	"errors"
+	"image/color"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -247,7 +251,7 @@ func TestAnActThatFailedIsToldUntilItIsRead(t *testing.T) {
 	t.Run("one it closed before", func(t *testing.T) {
 		acting(t, &slowActs{err: refused}, func(p *livePicker) {
 			p.press(press('k'), press('y'))
-			if told, _ := p.SeeThrough(io.Discard); !slices.Equal(told, []error{refused}) {
+			if told, _ := p.SeeThrough(io.Discard); len(told) != 1 || !errors.Is(told[0], refused) {
 				t.Errorf("told %v, want %v", told, refused)
 			}
 		})
@@ -367,6 +371,175 @@ func TestAnOpenThatFailedIsToldUntilItIsRead(t *testing.T) {
 				t.Errorf("read and answered, it is up still:\n%s", strings.Join(screen(p.Model), "\n"))
 			}
 		})
+	})
+}
+
+// Nothing that reaches a picker on its way out changes where it goes, but for the colour
+// it is to give the terminal back.
+func TestAPickerOnItsWayOutTakesNothingMoreIn(t *testing.T) {
+	for how, tt := range map[string]struct {
+		key   tea.KeyPressMsg
+		picks string
+	}{"picked": {keyEnter, "alpha"}, "quit": {press('q'), ""}} {
+		for what, too := range map[string]func(t *testing.T, m Model) Model{
+			"a key": func(_ *testing.T, m Model) Model { m, _ = pressKeys(m, keyDown, keyEnter); return m },
+			"a tap": func(t *testing.T, m Model) Model {
+				m, _ = tapAt(t, m, slices.IndexFunc(screen(m), func(row string) bool { return strings.Contains(row, "bravo") }))
+				return m
+			},
+			"an open read since": func(t *testing.T, m Model) Model {
+				return deliver(t, m, openReadMsg{gen: m.opening.gen, name: "bravo", session: Session{Name: "bravo"}, found: true})
+			},
+			"a session made since": func(t *testing.T, m Model) Model {
+				return deliver(t, m, SessionCreatedMsg{SessionName: "bravo", start: m.newSession.start.gen})
+			},
+		} {
+			t.Run(how+", then "+what, func(t *testing.T) {
+				m := listModel(t, prefs.ModeMostRecent, 120, 30, stepSessions("alpha", "bravo"), project.Catalog{})
+				m.moveSessionCursor("alpha")
+				waits, _ := m.beginOpen("bravo", nil)
+				if quit, cmd := pressKeys(waits.(Model), tt.key); !quits(cmd) || too(t, quit).Selected() != tt.picks {
+					t.Errorf("quit %v, it goes to %q, want %q", quits(cmd), too(t, quit).Selected(), tt.picks)
+				}
+			})
+		}
+	}
+	m, _ := pressKeys(listModel(t, prefs.ModeMostRecent, 120, 30, stepSessions("alpha"), project.Catalog{}), press('q'))
+	if answered := deliver(t, m, tea.BackgroundColorMsg{Color: color.White}); answered.originalBg == "" {
+		t.Error("the terminal's own colour, told as the picker went, was not taken in")
+	}
+}
+
+// leftFor closes p on bravo, with first asked of alpha, and is the picker after, on the
+// same sessions, once meanwhile has gone by.
+func (p *livePicker) leftFor(acts *slowActs, meanwhile time.Duration, first ...tea.KeyPressMsg) *livePicker {
+	p.t.Helper()
+	p.press(first...)
+	p.moveSessionCursor("bravo")
+	p.press(keyEnter)
+	failed, rest := p.SeeThrough(io.Discard)
+	if p.Selected() != "bravo" || len(failed) != 0 {
+		p.t.Fatalf("picked %q, told %v; want bravo picked and nothing told", p.Selected(), failed)
+	}
+	time.Sleep(meanwhile)
+	m := Build(Deps{Lister: acts, Killer: acts, Labeller: acts, Snoozer: &slowSnoozer{acts: acts}, History: p.history, InitialMode: prefs.ModeMostRecent, Failures: failed, Unfinished: rest})
+	next := &livePicker{t: p.t, Model: resizedTo(p.t, m, 120, 30), history: p.history, msgs: make(chan tea.Msg, 100)}
+	next.run(next.Init())
+	next.wait(time.Millisecond)
+	next.moveSessionCursor("alpha")
+	return next
+}
+
+// What a picker left under way for a session is the next one's too: it refuses what it
+// would there, has what is asked next wait for it, and tells how it ended.
+func TestTheNextPickerHasWhatTheLastLeftUnderWay(t *testing.T) {
+	kill, snooze := []tea.KeyPressMsg{press('k'), press('y')}, []tea.KeyPressMsg{press('z')}
+	t.Run("a session being killed is opened, snoozed, renamed and killed no more", func(t *testing.T) {
+		acts := &slowActs{takes: map[string]time.Duration{"kill alpha": 20 * time.Second}}
+		acting(t, acts, func(p *livePicker) {
+			next := p.leftFor(acts, time.Second, kill...)
+			for _, key := range []tea.KeyPressMsg{keyEnter, press('z'), press('r'), press('k')} {
+				next.press(key)
+				if !next.says("auth notes is being killed.") || next.Selected() != "" || next.modal != modalNone || len(acts.begun()) != 1 {
+					t.Errorf("%s picked %q and opened modal %v, %q begun; want only that it is being killed:\n%s", key, next.Selected(), next.modal, acts.begun(), strings.Join(screen(next.Model), "\n"))
+				}
+				next.wait(flashAutoClearDuration)
+			}
+			if next.wait(20 * time.Second); next.says("auth notes") || len(next.acts) != 0 {
+				t.Errorf("killed, it is listed still:\n%s", strings.Join(screen(next.Model), "\n"))
+			}
+		})
+	})
+	t.Run("one snoozed is said to be", func(t *testing.T) {
+		acts := &slowActs{takes: map[string]time.Duration{"snooze alpha": 3 * time.Second}}
+		acting(t, acts, func(p *livePicker) {
+			next := p.leftFor(acts, time.Second, snooze...)
+			if next.wait(3 * time.Second); !next.says("Snoozed auth notes.") {
+				t.Errorf("it doesn't say so:\n%s", strings.Join(screen(next.Model), "\n"))
+			}
+			next.wait(5 * time.Second)
+		})
+	})
+	t.Run("one asleep before it opened has no more said of it", func(t *testing.T) {
+		acts := &slowActs{takes: map[string]time.Duration{"snooze alpha": time.Second}}
+		acting(t, acts, func(p *livePicker) {
+			next := p.leftFor(acts, 5*time.Second, snooze...)
+			if next.wait(time.Second); next.says("Snoozed") || len(next.acts) != 0 {
+				t.Errorf("it is news still:\n%s", strings.Join(screen(next.Model), "\n"))
+			}
+		})
+	})
+	t.Run("what is asked of it next waits its turn", func(t *testing.T) {
+		acts := &slowActs{takes: map[string]time.Duration{"label alpha auth notes1": 5 * time.Second}}
+		acting(t, acts, func(p *livePicker) {
+			next := p.leftFor(acts, time.Second, press('r'), press('1'), keyEnter)
+			next.press(kill...)
+			next.wait(10 * time.Second)
+			if want := []string{"label alpha auth notes1", "kill alpha"}; !slices.Equal(acts.done(), want) {
+				t.Errorf("done %q, want %q", acts.done(), want)
+			}
+		})
+	})
+	t.Run("why it failed is told, once", func(t *testing.T) {
+		for name, meanwhile := range map[string]time.Duration{"since": 100 * time.Millisecond, "before it opened": 5 * time.Second} {
+			t.Run(name, func(t *testing.T) {
+				acts := &slowActs{err: errDisk}
+				acting(t, acts, func(p *livePicker) {
+					next := p.leftFor(acts, meanwhile, kill...)
+					next.wait(2 * time.Second)
+					if told, _ := next.SeeThrough(io.Discard); !next.says(errDisk.Error()) || len(told) != 1 || len(next.acts) != 0 {
+						t.Errorf("%v are left to tell; want it, on screen:\n%s", told, strings.Join(screen(next.Model), "\n"))
+					}
+				})
+			})
+		}
+	})
+	t.Run("a session killed from inside it is not asked about again", func(t *testing.T) {
+		acts := &slowActs{}
+		acting(t, acts, func(p *livePicker) {
+			p.press(kill...)
+			p.askedKiller, p.killAsk = acts, "alpha"
+			p.send(SessionsMsg{Sessions: actedOn()})
+			if p.modal != modalNone || !p.says("auth notes is being killed.") {
+				t.Errorf("it opened modal %v:\n%s", p.modal, strings.Join(screen(p.Model), "\n"))
+			}
+		})
+	})
+}
+
+// The same thing failing in the same words is one failure, and another called the same
+// is not.
+func TestFailuresAreToldApartByWhatFailed(t *testing.T) {
+	alike := []Session{{Name: "s1", Label: "api"}, {Name: "s2", Label: "api"}}
+	refused := errors.New("session api is not answering; the kill may still land")
+	synctest.Test(t, func(t *testing.T) {
+		m := NewModelWithSessions(alike)
+		var held []*underWay
+		for _, s := range []Session{alike[0], alike[1], alike[0]} {
+			failed := actOf(s, "killing", "killed", dies)
+			failed.begin(nil, func() error { return refused })
+			stuck := actOf(s, "renaming", "renamed", stays)
+			stuck.begin(nil, func() error { time.Sleep(time.Hour); return nil })
+			held = append(held, &failed.underWay, &stuck.underWay)
+			m.acts = append(m.acts, failed, stuck)
+		}
+		for _, folder := range []string{"/code/api", "/work/api", "/code/api"} {
+			save := &underWay{act: savingOf(project.Project{Name: "api", Path: folder}, "group")}
+			save.begin(nil, func() error { return errDisk })
+			m.saves = append(m.saves, save)
+		}
+		told, _ := m.SeeThrough(io.Discard)
+		counts := map[string]int{}
+		for _, err := range told {
+			counts[err.Error()]++
+		}
+		want := map[string]int{errDisk.Error(): 2, refused.Error(): 2, "Portal stopped waiting for api to be renamed, and doesn't know whether it was.": 2}
+		if !maps.Equal(counts, want) {
+			t.Errorf("told %v, want each of two sessions and two projects called the same once: %v", counts, want)
+		}
+		for _, u := range held {
+			<-u.ended
+		}
 	})
 }
 

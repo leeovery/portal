@@ -189,8 +189,11 @@ type Model struct {
 	// as the list is first drawn; empty once it has.
 	killAsk        string
 	sessionSnoozer SessionSnoozer
-	// acts are what the user asked of sessions, each until its end is taken in.
+	// acts are what the user asked of sessions, here or in a picker before this one,
+	// each until its end is taken in.
 	acts []*sessionAct
+	// leaving is that the picker is on its way out.
+	leaving bool
 	// snoozeAsk is the session the snooze key asked to snooze, snoozed as the
 	// list is first drawn; empty once it has.
 	snoozeAsk string
@@ -461,6 +464,10 @@ func (m Model) Init() tea.Cmd {
 		cmds = append(cmds, m.fetchSessionsCmd(), m.loadProjects())
 	}
 
+	for _, a := range m.acts {
+		cmds = append(cmds, m.awaitAct(a))
+	}
+
 	// Both subscribe from here, so a branch added later cannot silently
 	// drop the bootstrap's warnings and its fatal by omitting the rule. A nil
 	// receiver — a picker with no bootstrap behind it, so no loading page — is
@@ -473,6 +480,9 @@ func (m Model) Init() tea.Cmd {
 // that follows the cursor, a notice band come or gone, and a list changed under a
 // user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.passes(msg) {
+		return m, nil
+	}
 	was, answered := m.look(), m.answersFailure(msg)
 	next, cmd := m.update(msg)
 	next.dropOpenLeft(m, msg)
@@ -700,7 +710,7 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// ahead, it is dropped.
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.landingPending() {
 		if keyIsCtrlC(keyMsg) {
-			return m, tea.Quit
+			return m.quit()
 		}
 		return m, nil
 	}
@@ -728,12 +738,12 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case PageLoading:
 		keyMsg, isKey := msg.(tea.KeyPressMsg)
 		if isKey && keyIsCtrlC(keyMsg) {
-			return m, tea.Quit
+			return m.quit()
 		}
 		// Outside the fatal state the loading page stays inert (animation
 		// only) for race containment, so q/Esc quit only once it is active.
 		if m.fatalActive && isKey && (isRuneKey(keyMsg, "q") || keyIsCode(keyMsg, tea.KeyEscape)) {
-			return m, tea.Quit
+			return m.quit()
 		}
 		if m.modal != modalNone {
 			return m.updateModal(msg)

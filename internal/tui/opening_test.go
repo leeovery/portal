@@ -24,6 +24,14 @@ func (r *slowRestorer) BringBack(s Session) error {
 	return r.err
 }
 
+// slowReader finds each session answering, after a while.
+type slowReader struct{ takes time.Duration }
+
+func (r *slowReader) ReadSession(name string) (Session, bool, error) {
+	time.Sleep(r.takes)
+	return Session{Name: name}, true, nil
+}
+
 // opensSlowly runs test on a picker over three sessions, alpha asleep and under
 // the cursor, that takes a second to come back.
 func opensSlowly(t *testing.T, w int, err error, test func(p *livePicker, restorer *slowRestorer)) {
@@ -69,6 +77,44 @@ func TestOpening_SaysSoOnceItHasTakenAWhile(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The last row has none below for a snooze to go on to, so the highlight, and with it
+// the user, stays.
+func TestOpening_IsDroppedAsItsSessionIsSnoozed(t *testing.T) {
+	silent := []Session{{Name: "alpha", NotAnswering: true}}
+	stage := func(t *testing.T, test func(p *livePicker)) {
+		t.Helper()
+		live(t, 120, silent, func(p *livePicker) {
+			acts := &slowActs{takes: map[string]time.Duration{"snooze alpha": 3 * time.Second}}
+			p.sessionLister, p.sessionSnoozer = &rowActionLister{sessions: silent}, &slowSnoozer{acts: acts}
+			p.sessionReader = &slowReader{takes: time.Second}
+			test(p)
+			p.wait(10 * time.Second)
+		})
+	}
+	t.Run("on the only row", func(t *testing.T) {
+		stage(t, func(p *livePicker) {
+			p.press(keyEnter)
+			p.wait(openingSaidAfter)
+			if p.press(press('z')); p.says("Opening") {
+				t.Errorf("it is said to be opening still:\n%s", strings.Join(screen(p.Model), "\n"))
+			}
+			if p.wait(2 * time.Second); p.Selected() != "" {
+				t.Errorf("read to answer, %q was opened as it is snoozed", p.Selected())
+			}
+		})
+	})
+	t.Run("asked again as it lands", func(t *testing.T) {
+		stage(t, func(p *livePicker) {
+			p.press(press('z'))
+			opening, _ := p.beginOpen("alpha", nil)
+			p.Model = opening.(Model)
+			if p.send(openReadMsg{gen: p.opening.gen, name: "alpha", session: Session{Name: "alpha"}, found: true}); p.Selected() != "" {
+				t.Errorf("%q was opened, on its way asleep", p.Selected())
+			}
+		})
+	})
 }
 
 func TestOpening_NamesASessionThatHasNoRowAnyMore(t *testing.T) {

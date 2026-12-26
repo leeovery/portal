@@ -100,6 +100,8 @@ type portalTerm struct {
 
 	mu  sync.Mutex
 	out bytes.Buffer
+	// recorded closes once nothing reads tty any more.
+	recorded chan struct{}
 	// exited closes once the process is reaped, with its error in waitErr.
 	exited  chan struct{}
 	waitErr error
@@ -126,7 +128,7 @@ func (w *portalWorld) startSized(t *testing.T, size pty.Winsize, env []string, a
 	if err != nil {
 		t.Fatalf("start %s on a terminal: %v", argv[0], err)
 	}
-	p := &portalTerm{portalWorld: w, cmd: cmd, tty: tty, exited: make(chan struct{})}
+	p := &portalTerm{portalWorld: w, cmd: cmd, tty: tty, recorded: make(chan struct{}), exited: make(chan struct{})}
 	go p.record()
 	go func() {
 		p.waitErr = cmd.Wait()
@@ -186,6 +188,7 @@ func (p *portalTerm) awaitLeading(t *testing.T, session string) {
 }
 
 func (p *portalTerm) record() {
+	defer close(p.recorded)
 	buf := make([]byte, 4096)
 	for {
 		n, err := p.tty.Read(buf)

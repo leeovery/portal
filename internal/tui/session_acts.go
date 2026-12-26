@@ -19,6 +19,11 @@ type sessionAct struct {
 	said notice
 }
 
+// actOf is an act on s, told of as doing and done.
+func actOf(s Session, doing, done string, fate fate) *sessionAct {
+	return &sessionAct{underWay: underWay{act: act{what: s.DisplayName(), doing: doing, done: done, of: s.Name}}, session: s, fate: fate}
+}
+
 // fate is what an act makes of its session.
 type fate int
 
@@ -38,6 +43,7 @@ type sessionActedMsg struct {
 // is over, whatever its outcome: a kill that failed may still have ended the session,
 // or found it gone. A highlight on a session that is to end moves on to the next at
 // once. One that left it already, as it went from behind a prompt, stays where it is.
+// An open of the session under way is dropped, or it would wake one just snoozed.
 func (m Model) actOn(a *sessionAct, do func() error) (Model, tea.Cmd) {
 	var before *underWay
 	for _, asked := range m.acts {
@@ -47,13 +53,19 @@ func (m Model) actOn(a *sessionAct, do func() error) (Model, tea.Cmd) {
 	}
 	a.begin(before, do)
 	m.acts = append(slices.Clone(m.acts), a)
+	if m.opening.name == a.session.Name {
+		m.dropOpen()
+	}
 	if a.fate != stays && idOf(m.highlighted()) == (lineID{lineSession, a.session.Name}) {
 		m.step(onward)
 	}
-	reader := m
-	return m, func() tea.Msg {
+	return m, m.awaitAct(a)
+}
+
+func (m Model) awaitAct(a *sessionAct) tea.Cmd {
+	return func() tea.Msg {
 		<-a.ended
-		return sessionActedMsg{act: a, listing: reader.readListing()}
+		return sessionActedMsg{act: a, listing: m.readListing()}
 	}
 }
 
@@ -100,16 +112,17 @@ func (m Model) sayEnding(a *sessionAct) (Model, tea.Cmd) {
 	return m, cmd
 }
 
-// Unfinished is what a picker that closed on a pick was still doing to sessions,
-// which goes on beside the attach of it. The zero value is nothing.
+// Unfinished is what a picker that closed on a pick was still doing to sessions. It
+// goes on beside the attach of it, and in the picker after, whose own it then is
+// (WithUnfinished). The zero value is nothing.
 type Unfinished struct {
 	acts []*sessionAct
 	// left is how much of the picker's wait for what it left is to come.
 	left time.Duration
 }
 
-// SeeThrough is Model.SeeThrough for what u holds, over what was left of its wait.
-// Portal calls it before it opens another picker or goes.
+// SeeThrough is Model.SeeThrough for what u holds, over what was left of its wait,
+// for Portal to call as it goes.
 func (u Unfinished) SeeThrough(w io.Writer) []error {
 	return seeThrough(w, u.left, underWayOf(u.acts))
 }

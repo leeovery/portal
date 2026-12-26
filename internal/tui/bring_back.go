@@ -47,11 +47,11 @@ func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
 		return m, m.fetchSessionsCmd()
 	}
 	if msg.err != nil {
-		m.failures.add(msg.err)
+		m.failures.add(FailureOf(msg.name, msg.err))
 		return m, m.fetchSessionsCmd()
 	}
 	m.selected = msg.name
-	return m, tea.Quit
+	return m.quit()
 }
 
 // rowOf is the row of the session name as last listed, and the zero Session

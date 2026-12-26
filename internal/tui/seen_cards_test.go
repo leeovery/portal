@@ -59,7 +59,9 @@ func (w *walk) projectsChange() {
 	case i < 0:
 		w.say("%s is now a project", dir)
 		c.Projects = append(c.Projects, project.Project{Path: dir, Name: path.Base(dir), LastUsed: w.hand.now})
-	case w.IntN(3) == 0 && dir != w.edit.project.Path && len(c.Projects) > 2:
+	// One gone as a group is being named is shown until that lands, and its card opens
+	// still, on a project it can keep nothing of.
+	case w.IntN(3) == 0 && dir != w.edit.project.Path && w.beingNamed() == nil && len(c.Projects) > 2:
 		w.say("%s is no project now", dir)
 		c.Projects = slices.Delete(c.Projects, i, i+1)
 	case w.IntN(2) == 0:

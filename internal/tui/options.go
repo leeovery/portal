@@ -263,6 +263,23 @@ func WithFailures(failed []error) Option {
 	}
 }
 
+// WithUnfinished opens the picker on what the one before it was still doing to
+// sessions, as its own from here on: what a session on its way out can't have done to it
+// is refused, more asked of one waits its turn, and its end is told. One that is over is
+// only told of, where it failed.
+func WithUnfinished(u Unfinished) Option {
+	return func(m *Model) {
+		for _, a := range u.acts {
+			switch {
+			case !closed(a.ended):
+				m.acts = append(m.acts, a)
+			case a.err != nil:
+				m.failures.add(a.err)
+			}
+		}
+	}
+}
+
 // The names need not resolve to a loaded session yet: a row is marked by its
 // name.
 func WithInitialMultiSelect(names []string) Option {

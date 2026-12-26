@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -29,16 +30,46 @@ type failures struct {
 // to read.
 type failureLastedMsg struct{ gen uint64 }
 
-// add has err told. It takes the place of one in the same words, so what fails, is
-// asked for again and fails again is told once, afresh.
-func (f *failures) add(err error) {
-	for _, was := range f.untold {
-		if was.Error() == err.Error() {
-			f.drop(was)
-			break
-		}
+// failureOf is an error about of alone, whatever else is called the same.
+type failureOf struct {
+	of string
+	error
+}
+
+func (e failureOf) Unwrap() error { return e.error }
+
+// FailureOf is err as a failure of what of names for certain: a session by its name, a
+// project by its folder. It is nil where err is.
+func FailureOf(of string, err error) error {
+	if err == nil {
+		return nil
 	}
-	f.untold = append(slices.Clip(f.untold), err)
+	return failureOf{of, err}
+}
+
+// sameFailure reports whether a and b are the one thing failing alike.
+func sameFailure(a, b error) bool {
+	aOf, _ := errors.AsType[failureOf](a)
+	bOf, _ := errors.AsType[failureOf](b)
+	return aOf.of == bOf.of && a.Error() == b.Error()
+}
+
+// AddFailures is failed with each of more to tell too. One takes the place of the same
+// failure before it, so what fails, is asked for again and fails again is told once,
+// afresh.
+func AddFailures(failed []error, more ...error) []error {
+	failed = slices.Clone(failed)
+	for _, err := range more {
+		failed = append(slices.DeleteFunc(failed, func(was error) bool { return sameFailure(was, err) }), err)
+	}
+	return failed
+}
+
+func (f *failures) add(err error) {
+	if i := slices.IndexFunc(f.untold, func(was error) bool { return sameFailure(was, err) }); i >= 0 {
+		f.drop(f.untold[i])
+	}
+	f.untold = AddFailures(f.untold, err)
 }
 
 // drop lets go of err, where it is still to be told.

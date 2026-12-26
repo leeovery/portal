@@ -149,7 +149,7 @@ func (m Model) updateWholePreview(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch {
 	case keyIsCtrlC(key):
-		return m, tea.Quit
+		return m.quit()
 	case m.scrollPreview(key):
 		return m, nil
 	case isRuneKey(key, "?"):

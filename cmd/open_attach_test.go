@@ -373,7 +373,7 @@ func stageRealPickers(t *testing.T, b backend.Backend, scripts ...[]pickerStep) 
 	// the light/dark query.
 	setPrefsFile(t, `{"theme":"nord"}`)
 	p := &realPickers{scripts: scripts}
-	withFuncSeam(t, &runProgramFunc, func(m tui.Model) (tea.Model, error) {
+	withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
 		n := len(p.opened)
 		if n == len(p.scripts) {
 			t.Fatalf("picker %d opened, want %d", n+1, len(p.scripts))
@@ -623,7 +623,7 @@ func TestReopenPicker(t *testing.T) {
 		cmd := contextCommand()
 		cmd.SetContext(context.WithValue(cmd.Context(), deferredBootstrapKey, &deferredBootstrap{runner: nopRunner{}}))
 
-		withFuncSeam(t, &runProgramFunc, func(m tui.Model) (tea.Model, error) {
+		withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
 			opened = m
 			var model tea.Model = m
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})

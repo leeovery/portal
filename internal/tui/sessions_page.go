@@ -145,7 +145,7 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 			// A card needs no list, and closing the last one ends the picker.
 			return m, nil
 		}
-		return m, tea.Quit
+		return m.quit()
 	}
 	var cmd tea.Cmd
 	if msg.Err == nil && !outrun(m.sessionsRead, msg.read) {
@@ -232,7 +232,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if keyIsCtrlC(msg) {
-			return m, tea.Quit
+			return m.quit()
 		}
 		if m.scrollPreview(msg) {
 			return m, nil
@@ -265,9 +265,9 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.sessionList.FilterState() == list.FilterApplied {
 				break
 			}
-			return m, tea.Quit
+			return m.quit()
 		case isRuneKey(msg, "q"):
-			return m, tea.Quit
+			return m.quit()
 		// Multi-select suppresses the row actions k/z/r/n/e — none compose with a
 		// marked set, and n would quit the picker, silently discarding it. The arms
 		// stay present so default-mode dispatch is unchanged.

@@ -3,12 +3,14 @@ package tui
 import (
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/prefs"
 )
 
 // failedCard is api's card, the save of a new name for it having failed, with the
@@ -170,6 +172,31 @@ func TestFailuresAreSaidOneAfterTheOther(t *testing.T) {
 		}
 		if p.after(3 * time.Second); p.says(second) || p.owed() != 0 {
 			t.Errorf("with both told, %d are owed and it draws:\n%s", p.owed(), drawn(p.Model))
+		}
+	})
+}
+
+// The press answers it, and it goes from over the rows before the finger lifts.
+func TestATapThatAnswersAFailureOnACardIsOnTheRowItWasPressedOn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		p := ticked(t, listModel(t, prefs.ModeByGroup, 108, 45, stepSessions("alpha"), groupedCatalog()))
+		p.projectStore, p.groupEditor = &memoryProjects{catalog: groupedCatalog()}, &groupHiderStub{}
+		p.press(press('g'))
+		p.failures.add(errDisk)
+		p.send(ProjectsLoadedMsg{Projects: groupedCatalog().Projects, Groups: groupedCatalog().Groups})
+		p.after(4 * time.Second) // It has been read.
+		if !p.says(errDisk.Error()) {
+			t.Fatalf("the card doesn't say it:\n%s", drawn(p.Model))
+		}
+		rows := p.groupRows()
+		group := rows[slices.IndexFunc(rows, groupRow.aGroup)]
+		was := slices.IndexFunc(screen(p.Model), func(row string) bool { return strings.Contains(row, group.name) })
+		p.Model, _ = tapAt(t, p.Model, was)
+		if is := slices.IndexFunc(screen(p.Model), func(row string) bool { return strings.Contains(row, group.name) }); is == was || p.says(errDisk.Error()) {
+			t.Fatalf("the row is drawn on %d as on %d, the failure gone as it was pressed:\n%s", is, was, drawn(p.Model))
+		}
+		if want := groupKey(group.name); p.groups.list.at != want {
+			t.Errorf("the tap on %s has %q highlighted", want, p.groups.list.at)
 		}
 	})
 }

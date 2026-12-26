@@ -107,11 +107,12 @@ func (c attachConnector) connect(name string, first func(string, runnerListing) 
 func (c attachConnector) attachOrPicker(name string, listing runnerListing) (runner.Outcome, error) {
 	called := recordedSession(name).DisplayName() // What ends the session may take its entry.
 	out, err := c.attach(name, listing)
+	fault, ok := sessionFault(called, err, "nothing was opened")
 	if isStillAsleep(err) {
-		return runner.Outcome{Action: attachkeys.Detach, Err: err}, nil
+		fault, ok = err, true
 	}
-	if fault, ok := sessionFault(called, err, "nothing was opened"); ok {
-		return runner.Outcome{Action: attachkeys.Detach, Err: fault}, nil
+	if ok {
+		return runner.Outcome{Action: attachkeys.Detach, Err: tui.FailureOf(name, fault)}, nil
 	}
 	return out, err
 }

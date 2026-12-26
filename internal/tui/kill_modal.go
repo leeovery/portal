@@ -66,8 +66,7 @@ func (m Model) updateKillConfirmModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if fromInside {
 			killer = m.askedKiller
 		}
-		kill := &sessionAct{underWay: underWay{act: act{s.DisplayName(), "killing", "killed"}}, session: s, fate: dies}
-		return m.closeKillConfirm().actOn(kill, func() error { return killer.KillSession(s.Name) })
+		return m.closeKillConfirm().actOn(actOf(s, "killing", "killed", dies), func() error { return killer.KillSession(s.Name) })
 	case fromInside && keyIsCode(keyMsg, tea.KeyEscape):
 		// Cancel puts the user back where they were: in the session.
 		return m.closeKillConfirm().openSession(s.Name)

@@ -128,7 +128,7 @@ func (m *Model) nameGroup(typed string) tea.Cmd {
 		return nil
 	}
 	p, editor := m.edit.project, m.projectEditor
-	return m.saveName(naming{now: name}, &m.edit.typing, saving(p.Name+"'s group"),
+	return m.saveName(naming{now: name}, &m.edit.typing, savingOf(p, "group"),
 		func(c project.Catalog, key func(string) string) project.Catalog { return c.Grouped(p.Path, name, key) },
 		func() error {
 			_, err := editor.SetNewGroup(p.Path, name, "tui")
@@ -154,7 +154,7 @@ func (m *Model) saveGroupChosen() tea.Cmd {
 	if m.edit.group.own {
 		own = m.edit.group.name
 	}
-	return m.saveGroups(saving(p.Name+"'s group"),
+	return m.saveGroups(savingOf(p, "group"),
 		func(c project.Catalog, key func(string) string) project.Catalog {
 			if _, there := groupIn(c, own); own != "" && !there { // Gone since, and Grouped would show it made again.
 				return c

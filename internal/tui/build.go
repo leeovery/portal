@@ -83,6 +83,8 @@ type Deps struct {
 	// Failures are why what was asked of a picker before it didn't happen, each to be
 	// told.
 	Failures []error
+	// Unfinished is what the picker before this one was still doing to sessions.
+	Unfinished Unfinished
 	// KillAsk is the session the kill key asked to kill from inside it: the
 	// picker opens on its kill prompt once its row is listed, whose Esc
 	// attaches it again. Keys typed before then are dropped.
@@ -259,6 +261,7 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithSpawnEnv(deps.SpawnEnv))
 	opts = append(opts, WithSpawnLogger(deps.SpawnLogger))
 	opts = append(opts, WithFailures(deps.Failures))
+	opts = append(opts, WithUnfinished(deps.Unfinished))
 	opts = append(opts, WithKillAsk(deps.KillAsk))
 	opts = append(opts, WithSnoozeAsk(deps.SnoozeAsk))
 	opts = append(opts, WithTaken(deps.Taken))

@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"image/color"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -186,16 +189,16 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 	}
 
 	for name, tt := range doneToSessions {
-		t.Run(name+", seen through before the next picker opens", func(t *testing.T) {
+		t.Run(name+", and beside the next picker, which waits for none of it", func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				a := stage(t, thenKeys(tt.keys, tt.open), outcome(attachkeys.Detach))
-				a.pickers.landed = func() {
-					if len(a.pickers.opened) == 2 {
-						tt.is(t, a.fake, a.dir)
-					}
-				}
-				if said := open(t); said != "" || a.began != 0 || a.rec.onlyRun(t).Session != "blog-c3d4" || len(a.pickers.opened) != 2 {
-					t.Errorf("attached %q after %v, saying %q, over %d pickers; want blog at once, nothing said, and then another picker", ranSessions(a.rec), a.began, said, len(a.pickers.opened))
+				var next time.Duration
+				start := time.Now()
+				a.pickers.landed = func() { next = time.Since(start) }
+				said := open(t)
+				tt.is(t, a.fake, a.dir)
+				if said != "" || a.began != 0 || a.rec.onlyRun(t).Session != "blog-c3d4" || len(a.pickers.opened) != 2 || next != attached {
+					t.Errorf("attached %q after %v, saying %q, the last of %d pickers up after %v; want blog at once, nothing said, and another picker as it is left", ranSessions(a.rec), a.began, said, len(a.pickers.opened), next)
 				}
 			})
 		})
@@ -220,9 +223,10 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 	}
 
 	const why = "session api work is not answering; the kill may still land"
-	t.Run("the next picker says why one failed, and it is said once", func(t *testing.T) {
+	t.Run("the next picker says why one had failed, and it is said once", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			a := stage(t, thenKeys(killKeys, doneToSessions["a kill"].open), outcome(attachkeys.Detach))
+			stageSlow(t, a.fake, time.Second)
 			a.fake.Fail(backendtest.OpKill, backend.ErrTimeout)
 			said := open(t)
 			if len(a.pickers.opened) != 2 || !strings.Contains(a.pickers.opened[1], why) {
@@ -253,6 +257,29 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 	})
 }
 
+func TestOpen_TellsWhyEachOfTwoThatLookAlikeWasNotAttached(t *testing.T) {
+	down, enter := typedCode(tea.KeyDown), typedCode(tea.KeyEnter)
+	for name, tt := range map[string]struct {
+		then []pickerStep
+		says int
+	}{"one after the other": {[]pickerStep{enter}, 2}, "one of them twice": {[]pickerStep{down, enter}, 1}} {
+		t.Run(name, func(t *testing.T) {
+			fake, dir, rec := stageSnoozable(t)
+			blog, _ := fake.Held("blog-c3d4")
+			saveIndex(t, dir, sessionindex.Entry{Name: "api-x7Kd9a", Label: "work", CreatedAt: joinCreated, PID: 4242}, sessionindex.Entry{Name: "blog-c3d4", Label: "work", CreatedAt: blog.Created, PID: blog.PID})
+			rec.answer(runResult{err: backend.ErrTimeout}, runResult{err: backend.ErrTimeout})
+			stageRealPickers(t, fake, []pickerStep{down, enter}, tt.then, []pickerStep{typed('q')})
+
+			_, stderr, err := runRootCmd(t, "open")
+
+			const why = "session work is not answering; nothing was opened\n"
+			if said := stderr.String(); err != nil || said != strings.Repeat(why, tt.says) {
+				t.Errorf("open = %v, saying %q, want %q %d times", err, said, why, tt.says)
+			}
+		})
+	}
+}
+
 // A picker its attach has failed comes back to tell why, until that has been read.
 func TestOpen_WhyAnAttachFailedStaysUntilItIsRead(t *testing.T) {
 	const why = "No session found: blog-c3d4"
@@ -281,8 +308,8 @@ func TestOpen_PutsTheBackgroundBackBeforeItWaits(t *testing.T) {
 		fake, _, _ := stageSnoozable(t)
 		stageRealPickers(t, fake, thenKeys(killKeys, []pickerStep{typed('q')}))
 		run := runProgramFunc
-		withFuncSeam(t, &runProgramFunc, func(m tui.Model) (tea.Model, error) {
-			quit, _ := run(m)
+		withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
+			quit, _ := run(m, nil)
 			answered, _ := quit.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 0x12, G: 0x34, B: 0x56, A: 0xff}})
 			return answered, ended
 		})
@@ -316,6 +343,207 @@ func TestOpen_PutsTheBackgroundBackBeforeItWaits(t *testing.T) {
 			boom := errors.New("boom")
 			if then, err := open(t, boom); !errors.Is(err, boom) || then != setBack {
 				t.Errorf("open = %v, stdout holding %q in the wait, want %v and %q", err, then, boom, setBack)
+			}
+		})
+	})
+}
+
+// typing is keys typed in one go, a while after whatever was typed before.
+type typing struct {
+	after time.Duration
+	keys  string
+}
+
+// stageTypedPickers has each picker Portal opens run as it does, but on a terminal that
+// is only what it drew, each typed in by its script in turn. Call it in a bubble.
+func stageTypedPickers(t *testing.T, scripts ...[]typing) (opened *[]time.Duration, drawn func() string) {
+	t.Helper()
+	stageRealPickers(t, nil)
+	began, screen := time.Now(), &syncBuffer{}
+	opened = &[]time.Duration{}
+	withFuncSeam(t, &runProgramFunc, func(m tui.Model, closed <-chan struct{}) (tea.Model, error) {
+		n := len(*opened)
+		if n == len(scripts) {
+			t.Fatalf("picker %d opened, want %d", n+1, len(scripts))
+		}
+		*opened = append(*opened, time.Since(began))
+		keyboard, typed := io.Pipe()
+		// Bubble Tea can't cancel a read of a pipe, only of a terminal.
+		defer func() { _ = typed.Close() }()
+		go func() {
+			for _, step := range scripts[n] {
+				time.Sleep(step.after)
+				if _, err := io.WriteString(typed, step.keys); err != nil {
+					return
+				}
+			}
+		}()
+		return runProgram(m, closed, tea.WithInput(keyboard), tea.WithOutput(screen), tea.WithWindowSize(120, 40), tea.WithoutSignalHandler())
+	})
+	return opened, func() string { return ansi.Strip(screen.String()) }
+}
+
+// A kill that goes on for longer than anything is waited for can't land under the user:
+// the picker they come back to knows of it, and won't open its session.
+func TestOpen_TheNextPickerHasWhatTheLastLeftUnderWay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fake, dir, rec := stageSnoozable(t)
+		stageSlow(t, fake, 30*time.Second)
+		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Detach}, ended: func() { time.Sleep(time.Second) }})
+		opened, drawn := stageTypedPickers(t,
+			[]typing{{time.Second, "k"}, {time.Second, "y"}, {time.Second, "\r"}},
+			[]typing{{10 * time.Second, "\r"}, {time.Minute, "q"}})
+
+		_, stderr, err := runRootCmd(t, "open")
+
+		if want := []time.Duration{0, 4 * time.Second}; err != nil || !slices.Equal(*opened, want) {
+			t.Errorf("open = %v, its pickers up after %v, want %v", err, *opened, want)
+		}
+		if ran := ranSessions(rec); !slices.Equal(ran, []string{"blog-c3d4"}) || !strings.Contains(drawn(), "api work is being killed.") {
+			t.Errorf("it attached %q, drawing\n%s\nwant blog alone, and why not api", ran, drawn())
+		}
+		assertKilled(t, fake, dir)
+		if said := stderr.String(); said != "" {
+			t.Errorf("stderr = %q, want nothing, the kill having ended in the picker", said)
+		}
+	})
+}
+
+// The same failure is told once however many pickers it came from, but of two sessions
+// that look alike each is told.
+func TestOpen_TellsEachFailureOnce(t *testing.T) {
+	const why = "session api work is not answering; the kill may still land\n"
+	for name, tt := range map[string]struct {
+		blog string // its label
+		then []pickerStep
+		want string
+	}{
+		"the same session, killed again":         {"blog", killKeys, why},
+		"another labelled the same, killed next": {"api work", thenKeys([]pickerStep{typedCode(tea.KeyDown)}, killKeys), why + why},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				fake, dir, rec := stageSnoozable(t)
+				blog, _ := fake.Held("blog-c3d4")
+				saveIndex(t, dir, sessionindex.Entry{Name: "api-x7Kd9a", Label: "api work", CreatedAt: joinCreated, PID: 4242}, sessionindex.Entry{Name: "blog-c3d4", Label: tt.blog, CreatedAt: blog.Created, PID: blog.PID})
+				rec.answer(outcome(attachkeys.Detach))
+				fake.Fail(backendtest.OpKill, backend.ErrTimeout)
+				stageRealPickers(t, fake, thenKeys(killKeys, []pickerStep{typedCode(tea.KeyEnter)}), append(tt.then, typed('q')))
+				stageSlow(t, fake, 0)
+
+				_, stderr, err := runRootCmd(t, "open")
+
+				if said := stderr.String(); err != nil || said != tt.want {
+					t.Errorf("open = %v, saying %q, want %q", err, said, tt.want)
+				}
+			})
+		})
+	}
+}
+
+// Its window closing quits the picker as q does, and what it was doing is seen through,
+// but no longer than anything is.
+func TestOpen_SeesWhatItDoesThroughAsItsWindowCloses(t *testing.T) {
+	// outlast has the 6 s of every window that closed be over.
+	outlast := func() {
+		time.Sleep(time.Minute)
+		synctest.Wait()
+	}
+	stage := func(t *testing.T, takes time.Duration) (fake *backendtest.Fake, dir string, signalled *[]time.Duration) {
+		t.Helper()
+		fake, dir, _ = stageSnoozable(t)
+		stageSlow(t, fake, takes)
+		stageTypedPickers(t, []typing{{time.Second, "k"}, {time.Second, "y"}})
+		withFuncSeam(t, &catchHangups, func(c chan<- os.Signal) (stop func()) {
+			go func() {
+				time.Sleep(2500 * time.Millisecond)
+				c <- syscall.SIGHUP
+			}()
+			return func() {}
+		})
+		began := time.Now()
+		signalled = &[]time.Duration{}
+		withFuncSeam(t, &signalProcess, func(pid int, sig syscall.Signal) error {
+			if pid != os.Getpid() || sig != syscall.SIGHUP {
+				t.Errorf("sent %v to %d, want Portal's own SIGHUP", sig, pid)
+			}
+			*signalled = append(*signalled, time.Since(began))
+			return nil
+		})
+		return fake, dir, signalled
+	}
+	open := func(t *testing.T) (took time.Duration) {
+		t.Helper()
+		began := time.Now()
+		_, _, err := runRootCmd(t, "open")
+		if err != nil {
+			t.Errorf("open: %v", err)
+		}
+		return time.Since(began)
+	}
+
+	t.Run("a kill is seen through", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			fake, dir, _ := stage(t, 3*time.Second)
+			took := open(t)
+			assertKilled(t, fake, dir)
+			if took != 5*time.Second {
+				t.Errorf("Portal went after %v, want as the kill ends, after 5s", took)
+			}
+			outlast()
+		})
+	})
+	t.Run("the signal is let end Portal 6s on, whatever holds it up", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			_, _, signalled := stage(t, time.Minute)
+			open(t)
+			outlast()
+			if want := []time.Duration{8500 * time.Millisecond}; !slices.Equal(*signalled, want) {
+				t.Errorf("the signal was sent on after %v, want once, 6s after it came", *signalled)
+			}
+		})
+	})
+
+	// pick has api killed and blog picked, the window closing as it is where closes, and
+	// is how often a SIGHUP was let do as it would as blog was attached, -1 for never.
+	pick := func(t *testing.T, closes bool) (stops, atAttach int) {
+		t.Helper()
+		fake, dir, rec := stageSnoozable(t)
+		stageRealPickers(t, fake, thenKeys(killKeys, []pickerStep{typedCode(tea.KeyEnter)}))
+		stageSlow(t, fake, 3*time.Second)
+		atAttach = -1
+		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.DetachToShell}, ended: func() { atAttach = stops }})
+		var hangups chan<- os.Signal
+		withFuncSeam(t, &catchHangups, func(c chan<- os.Signal) (stop func()) {
+			hangups = c
+			return func() { stops++ }
+		})
+		withFuncSeam(t, &signalProcess, func(int, syscall.Signal) error { return nil })
+		run := runProgramFunc
+		withFuncSeam(t, &runProgramFunc, func(m tui.Model, closed <-chan struct{}) (tea.Model, error) {
+			picked, err := run(m, closed)
+			if closes {
+				hangups <- syscall.SIGHUP
+				<-closed
+			}
+			return picked, err
+		})
+		open(t)
+		assertKilled(t, fake, dir)
+		outlast()
+		return stops, atAttach
+	}
+	t.Run("a session picked as it closed isn't attached, and no other signal cuts the kill short", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			if stops, atAttach := pick(t, true); atAttach >= 0 || stops != 0 {
+				t.Errorf("attached with %d stops of %d, want no attach and a SIGHUP caught to the end", atAttach, stops)
+			}
+		})
+	})
+	t.Run("an attach has the signal to itself", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			if stops, atAttach := pick(t, false); atAttach != 1 || stops != 1 {
+				t.Errorf("attached with %d stops of %d, want the picker's hold of a SIGHUP let go before", atAttach, stops)
 			}
 		})
 	})

@@ -291,6 +291,13 @@ func (h *hand) pass(d time.Duration) {
 func (h *hand) rest()         { h.began, h.rested, h.kept = h.now, h.now.Add(moveSettle), false }
 func (h *hand) resting() bool { return h.now.Before(h.rested) }
 
+// spent is whether an arrow just pressed rests the keys no more, the rest it came in
+// having lasted all it may. One that finds the list changed again begins no other (rules
+// 5 and 7), so the keys may then act on a line of no picture's.
+func (h *hand) spent() bool {
+	return h.rested.Equal(h.began.Add(2*moveSettle)) && h.now.Sub(h.arrowed) < moveSettle
+}
+
 func (h *hand) cameUp()     { h.deaf = h.now.Add(moveSettle) }
 func (h *hand) heard() bool { return !h.now.Before(h.deaf) }
 

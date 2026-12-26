@@ -54,13 +54,14 @@ func (m *Model) dropOpen() { m.opening.name = "" }
 
 // landOpen takes in that the open numbered gen is done, reporting whether it is
 // still the user's: the last asked for and not dropped, with the picker on its
-// list and nothing over it.
+// list and nothing over it, and its session not on its way out.
 func (m *Model) landOpen(gen uint64) bool {
-	awaited := gen == m.opening.gen && m.opening.name != ""
+	name := m.opening.name
+	awaited := gen == m.opening.gen && name != ""
 	if awaited {
 		m.dropOpen()
 	}
-	return awaited && m.activePage == PageSessions && m.modal == modalNone
+	return awaited && m.activePage == PageSessions && m.modal == modalNone && m.ending(name, openKeyGlyph) == nil
 }
 
 func (m *Model) sayOpening(late openingLateMsg) {

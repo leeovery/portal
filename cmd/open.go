@@ -37,12 +37,7 @@ var openPathFunc = openPath
 
 var openSessionFunc = openSession
 
-var runProgramFunc = runProgram
-
-// runProgram runs the picker on the terminal until it quits.
-func runProgram(m tui.Model) (tea.Model, error) {
-	return tui.NewProgram(m).Run()
-}
+var runProgramFunc = func(m tui.Model, closed <-chan struct{}) (tea.Model, error) { return runProgram(m, closed) }
 
 var openDeps *OpenDeps
 
@@ -638,9 +633,10 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	deps.CurrentSession = b.Current()
 	deps.Transcripts = pickerTranscripts()
 
-	deps.Failures = untold.take(cmd.ErrOrStderr())
+	deps.Failures, deps.Unfinished = untold.take()
 	m := buildTUIModel(deps, launch.landing, launch.command)
-	finalModel, err := runProgramFunc(m)
+	window := watchWindow()
+	finalModel, err := runProgramFunc(m, window.closed)
 	closed := time.Now()
 	model, ok := finalModel.(tui.Model)
 	// While the screen is still ours, and before any wait, which a ctrl+c may end
@@ -655,7 +651,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	untold.add(failed...)
 	untold.rest = rest
 	stops.finish(closed)
-	if err != nil {
+	if window.hasClosed() || err != nil {
 		return err
 	}
 	if !ok {

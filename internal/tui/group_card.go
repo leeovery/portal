@@ -174,7 +174,7 @@ func (m Model) nameGroupTyped() (tea.Model, tea.Cmd) {
 // makeGroup makes a group called name.
 func (m *Model) makeGroup(name string) tea.Cmd {
 	editor := m.groupEditor
-	return m.saveName(naming{now: name}, &m.group.typing, act{name, "making", "made"},
+	return m.saveName(naming{now: name}, &m.group.typing, act{what: name, doing: "making", done: "made"},
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupAdded(name) },
 		func() error {
 			if err := editor.AddGroup(name, "tui"); err != nil {

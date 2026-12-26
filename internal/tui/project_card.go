@@ -231,7 +231,7 @@ func (m *Model) commitName(value string) tea.Cmd {
 		return nil
 	}
 	was, editor := m.edit.project, m.projectEditor
-	return m.saveProjects(saving(was.Name+"'s new name"),
+	return m.saveProjects(savingOf(was, "new name"),
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.Renamed(was.Path, value) },
 		func() error {
 			if err := editor.Rename(was.Path, value, "tui"); err != nil {
@@ -268,7 +268,7 @@ func (m *Model) refreshProjectCard() {
 	}
 	if _, there := groupIn(m.catalog, m.edit.group.name); m.edit.chose && m.edit.group.own && !there {
 		m.edit.chose = false
-		m.failures.add(groupUnsaved(m.edit.project, project.GroupGone(m.edit.group.name)))
+		m.failures.add(FailureOf(m.edit.project.Path, groupUnsaved(m.edit.project, project.GroupGone(m.edit.group.name))))
 	}
 }
 
