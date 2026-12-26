@@ -117,6 +117,24 @@ func TestEndDaemon_EndsADaemonWhosePidIsReusedOnceItExits(t *testing.T) {
 	}
 }
 
+func TestEndDaemon_EndsADaemonZmxCreateMade(t *testing.T) {
+	for _, verb := range []string{"create", "new"} {
+		t.Run(verb, func(t *testing.T) {
+			w := newEndingWorld(t)
+			d := daemonOf(100, w.dir, "work")
+			d.Args.Argv = []string{"/opt/bin/zmx", verb, "--labels", "k=v", "work", "/bin/sh"}
+			w.table(d)
+
+			if err := w.b.EndDaemon(t.Context(), "work", w.signalled(func() { w.unlink(t); w.table() })); err != nil {
+				t.Errorf("EndDaemon(work) = %v", err)
+			}
+			if got := w.signals(); len(got) != 1 || got[0] != syscall.SIGTERM {
+				t.Errorf("signals sent = %v, want one SIGTERM", got)
+			}
+		})
+	}
+}
+
 func TestEndDaemon_SignalsNothingWithoutTheProof(t *testing.T) {
 	probe := socketDir(t)
 	inDir := func(dir string) string { return "ZMX_DIR=" + dir }
@@ -145,6 +163,7 @@ func TestEndDaemon_SignalsNothingWithoutTheProof(t *testing.T) {
 			p.Args.Env = append(p.Args.Env, "ZMX_SESSION_PREFIX=p-")
 		})}},
 		{"a zmx command that starts no daemon", []func(string) zmx.Process{daemon(100, func(p *zmx.Process) { p.Args.Argv = []string{"zmx", "kill", "work"} })}},
+		{"a zmx create past a flag Portal doesn't know", []func(string) zmx.Process{daemon(100, func(p *zmx.Process) { p.Args.Argv = []string{"zmx", "create", "--quiet", "work"} })}},
 		{"a process it can't read", []func(string) zmx.Process{daemon(100, func(p *zmx.Process) { p.Err = errors.New("operation not permitted") })}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
