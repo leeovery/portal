@@ -86,7 +86,8 @@ func smModel(t *testing.T, ed *smProjectEditor, al *smAliasEditor, aliases []str
 	m := New(fakeLister{}, WithProjectStore(smProjectStore{}), WithProjectEditor(ed), WithAliasEditor(al))
 	m.themeState = themeState{active: testDarkTheme(t)}
 	p := project.Project{Path: "/p/one", Name: "proj"}
-	m.modal, m.edit = modalEditProject, projectEdit{project: p, stored: p, aliases: aliases}
+	m.setCatalog(project.Catalog{Projects: []project.Project{p}})
+	m.modal, m.edit = modalEditProject, projectEdit{project: p, aliases: aliases}
 	return m
 }
 
@@ -434,7 +435,7 @@ func TestSM_CommitNamePersistsViaRename(t *testing.T) {
 	if m.edit.project.Name != "projX" {
 		t.Errorf("editName = %q, want projX", m.edit.project.Name)
 	}
-	m.FinishSaves(io.Discard)
+	m.SeeThrough(io.Discard)
 	wantRn := []smRename{{"/p/one", "projX", "cli"}}
 	if !reflect.DeepEqual(ed.renames, wantRn) {
 		t.Errorf("Rename calls = %v, want %v", ed.renames, wantRn)

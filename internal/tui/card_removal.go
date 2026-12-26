@@ -3,6 +3,7 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -14,7 +15,8 @@ type removal struct {
 	// of is said under its name, telling it from another of that name: a project's
 	// folder.
 	of string
-	// remove takes it away, and its error is the user's to read.
+	// show takes it off a catalog, and remove away, its error the user's to read.
+	show   func(c project.Catalog, key func(string) string) project.Catalog
 	remove func() error
 	// ownCard is that the card asked from is its own, which goes with it.
 	ownCard bool
@@ -61,7 +63,8 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if asked.ownCard {
 			cmd = tea.Batch(cmd, m.closeCard())
 		}
-		return m, tea.Batch(cmd, m.saveProjects("the removal of "+asked.name, asked.remove))
+		saved := m.saveProjects(act{asked.name, "removing", "removed"}, asked.show, asked.remove)
+		return m, tea.Batch(cmd, saved)
 	case keyIsCode(pressed, tea.KeyEscape):
 		m.removing = removal{}
 		return m, m.closeCard()

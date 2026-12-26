@@ -16,8 +16,10 @@ type cardKind struct {
 	settle func(*Model, tea.Msg) tea.Cmd
 	// back is for as the card is shown again, what was open over it having closed.
 	back func(*Model)
-	// note is where the card says why what was asked of it didn't happen.
-	note func(*Model) *cardNote
+	// note is where the card says why what was asked of it didn't happen, and typing
+	// whether a key now goes into a field of it.
+	note   func(*Model) *cardNote
+	typing func(Model) bool
 	// list is what a wheel and a tap go to, and tapped what a tap on its row does.
 	list   func(*Model) *cardList
 	tapped func(Model) (tea.Model, tea.Cmd)
@@ -32,13 +34,15 @@ func cardOf(open modalState) (cardKind, bool) {
 			view: Model.viewNewSession, update: Model.updateNewSession, settle: (*Model).settleNewSession,
 			back:   (*Model).readAliases,
 			note:   func(m *Model) *cardNote { return &m.newSession.note },
+			typing: func(m Model) bool { return m.newSession.start.dir == "" },
 			list:   func(m *Model) *cardList { return &m.newSession.list },
 			tapped: Model.tapInNewSession,
 		}, true
 	case modalEditProject:
 		return cardKind{
 			view: Model.viewProjectCard, update: Model.updateProjectCard,
-			note: func(m *Model) *cardNote { return &m.edit.note },
+			note:   func(m *Model) *cardNote { return &m.edit.note },
+			typing: func(m Model) bool { return m.edit.typing.on },
 		}, true
 	case modalRemove:
 		return cardKind{view: Model.viewRemoval, update: Model.updateRemoval}, true
@@ -101,6 +105,19 @@ func (m *Model) noteCard() *cardNote {
 		}
 	}
 	return nil
+}
+
+// cardSays is what a card with own to say says: that, being about the last key
+// pressed in it, or else why something before that failed, or what is still being
+// saved.
+func (m Model) cardSays(own cardNote) cardNote {
+	switch failed := m.failures.said(); {
+	case own.text != "":
+		return own
+	case failed != "":
+		return cardNote{text: failed, amiss: true}
+	}
+	return cardNote{text: m.stillSaving()}
 }
 
 func (m *Model) settleCard(msg tea.Msg) tea.Cmd {

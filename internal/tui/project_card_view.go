@@ -60,10 +60,7 @@ func (m Model) viewProjectCard() string {
 func (m Model) projectCard(pen cardPen) card {
 	c := card{
 		title: []inkedText{{bold(textPrimary), projectCardTitle}, {bold(accentPrimary), oneLine(m.edit.project.Name)}},
-		note:  m.edit.note, keys: m.projectCardKeys(),
-	}
-	if saving := m.stillSaving(); c.note.text == "" && saving != "" {
-		c.note = cardNote{text: saving}
+		note:  m.cardSays(m.edit.note), keys: m.projectCardKeys(),
 	}
 	if m.edit.typing.on {
 		c.badge = editModeIndicator
@@ -123,7 +120,7 @@ func (m Model) groupField(pen cardPen) cardField {
 // groupHint says what puts the project in the group it is in.
 func (m Model) groupHint() []inkedText {
 	says := func(text string) inkedText { return inkedText{plain(textMuted), text} }
-	folder := m.folderGroup(m.edit.project)
+	folder := m.folderGroup()
 	switch g := m.editedGroup(); {
 	case g.name == "":
 		return []inkedText{says("In no group, and nor is its folder.")}

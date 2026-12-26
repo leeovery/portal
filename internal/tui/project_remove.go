@@ -29,6 +29,7 @@ func (m Model) askRemoveProject(p project.Project, ownCard bool) (tea.Model, tea
 	}
 	r := projectRemoval(p, m.shortDir(p.Path))
 	r.ownCard = ownCard
+	r.show = func(c project.Catalog, _ func(string) string) project.Catalog { return c.Removed(p.Path) }
 	r.remove = func() error {
 		if err := m.projectStore.Remove(p.Path, "cli"); err != nil {
 			return fmt.Errorf("couldn't remove project %s: %w", p.Name, err)

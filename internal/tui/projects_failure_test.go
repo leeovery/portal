@@ -51,8 +51,8 @@ func TestProjectsPage_AFailedDeleteFlashesAndKeepsTheRows(t *testing.T) {
 	t.Run("over those of a read that then fails too", func(t *testing.T) {
 		m, cmd := pressKeys(open(t, refusingProjects{listErr: project.ErrMalformed}), press('d'), press('y'))
 		m = settledAll(t, m, cmd)
-		if !strings.HasPrefix(m.flashText, "couldn't remove project api") || len(m.projectList.Items()) != 2 {
-			t.Errorf("flash %q over %d rows, want the delete's failure over both", m.flashText, len(m.projectList.Items()))
+		if m.flashText != "" || !strings.HasPrefix(m.failures.said(), "couldn't remove project api") || len(m.projectList.Items()) != 2 {
+			t.Errorf("flash %q over %d rows, want the delete's failure alone over both", m.flashText, len(m.projectList.Items()))
 		}
 	})
 }

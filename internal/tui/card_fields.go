@@ -59,6 +59,8 @@ func (p cardPen) inked(i ink, text string) string { return p.row(0, false).style
 type typing struct {
 	on    bool
 	input textinput.Model
+	// opened is what it held as it opened.
+	opened string
 }
 
 // start has the box typed in, value in it already.
@@ -68,6 +70,7 @@ func (t *typing) start(value string) {
 	input.SetValue(value)
 	input.CursorEnd()
 	t.on, t.input = true, input
+	t.opened = t.value()
 }
 
 // typingStep is what a message did to what is typed.
@@ -75,7 +78,8 @@ type typingStep int
 
 const (
 	typingGoesOn typingStep = iota
-	// typingKept is that Enter ended it, and typingDropped that Esc did.
+	// typingKept is that Enter ended it, and typingDropped that Esc did, or Enter
+	// with nothing in it changed.
 	typingKept
 	typingDropped
 )
@@ -89,6 +93,9 @@ func (t *typing) step(msg tea.Msg) (typingStep, tea.Cmd) {
 			return typingDropped, nil
 		case keyIsCode(pressed, tea.KeyEnter):
 			t.on = false
+			if t.value() == t.opened {
+				return typingDropped, nil
+			}
 			return typingKept, nil
 		}
 	}

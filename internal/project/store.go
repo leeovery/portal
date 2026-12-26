@@ -275,12 +275,7 @@ func (s *Store) Rename(path, newName, via string) error {
 // the path is absent, so the breadcrumb is emitted either way.
 func (s *Store) Remove(path, via string) error {
 	_, _, err := s.mutate(change{op: "rm", path: path}, via, func(c *Catalog) (*change, error) {
-		var name string
-		if i := c.projectAt(path); i >= 0 {
-			name = c.Projects[i].Name
-			c.Projects = slices.Delete(c.Projects, i, i+1)
-		}
-		return &change{op: "rm", path: path, attrs: []any{"project", name}}, nil
+		return &change{op: "rm", path: path, attrs: []any{"project", c.remove(path)}}, nil
 	})
 	return err
 }

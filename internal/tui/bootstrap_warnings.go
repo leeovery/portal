@@ -145,6 +145,7 @@ func (m *Model) clearNotice(key tea.KeyPressMsg) (spent bool) {
 	switch {
 	case m.flashText != "":
 		m.clearFlash()
+	case m.failureOnScreen():
 	case spent:
 		m.dismissStartupWarnings()
 	}

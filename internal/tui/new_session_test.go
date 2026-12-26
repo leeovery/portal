@@ -117,7 +117,7 @@ func (s cardStage) open(t *testing.T) Model {
 	t.Helper()
 	m := s.model(t, s.deps())
 	m = ingestLanding(t, m, nil, nil)
-	updated, cmd := m.Update(m.readProjects(nil))
+	updated, cmd := m.Update(m.readProjects())
 	m = settledAll(t, updated.(Model), cmd)
 	m, cmd = pressKeys(m, press('n'))
 	if m.modal != modalNewSession {
@@ -176,7 +176,7 @@ func TestAProjectPortalIsRunFromIsListedOnce(t *testing.T) {
 	deps := s.deps()
 	deps.CWD = "/home/user/code/loom"
 	m := settledAll(t, ingestLanding(t, s.model(t, deps), nil, nil))
-	updated, _ := m.Update(m.readProjects(nil))
+	updated, _ := m.Update(m.readProjects())
 	m, _ = pressKeys(updated.(Model), press('n'))
 	if got, want := startNames(m), []string{"loom", "api", "web"}; !slices.Equal(got, want) {
 		t.Errorf("the card lists %q, want %q", got, want)
@@ -269,7 +269,7 @@ func TestEnterWaitsWhereALateAnswerMovedTheHighlight(t *testing.T) {
 	if _, cmd := pressKeys(m, keyEnter); cmd != nil {
 		t.Fatal("Enter with nothing found started something")
 	}
-	updated, _ := m.Update(m.readProjects(nil))
+	updated, _ := m.Update(m.readProjects())
 	m = updated.(Model)
 	if _, cmd := pressKeys(m, keyEnter); cmd != nil {
 		t.Error("Enter as the projects landed started a session in the first of them")
@@ -285,7 +285,7 @@ func TestTheHighlightStaysOnItsFolderAsOthersCome(t *testing.T) {
 	m := s.open(t)
 	m, _ = pressKeys(m, down(), down())
 	s.store.catalog.Projects = slices.Insert(s.store.catalog.Projects, 0, project.Project{Path: "/home/user/code/new", Name: "new"})
-	updated, _ := m.Update(m.readProjects(nil))
+	updated, _ := m.Update(m.readProjects())
 	if got := updated.(Model).newSession.list.at; got != "/home/user/code/harbour/web" {
 		t.Errorf("the highlight went to %q, want it kept on web", got)
 	}
@@ -296,7 +296,7 @@ func TestAProjectGoneFromUnderTheHighlightRestsEnter(t *testing.T) {
 	m := s.open(t)
 	m, _ = pressKeys(m, down())
 	s.store.catalog.Projects = s.store.catalog.Projects[1:]
-	updated, _ := m.Update(m.readProjects(nil))
+	updated, _ := m.Update(m.readProjects())
 	m = updated.(Model)
 	if _, cmd := pressKeys(m, keyEnter); cmd != nil {
 		t.Error("Enter started a session in the folder that took the gone one's place")
@@ -596,7 +596,7 @@ func TestACardOpenedWithSomethingTypedHighlightsNothingBeforeTheProjectsAreRead(
 	if _, start := pressKeys(m, keyEnter); start != nil || m.newSession.list.at != "" {
 		t.Errorf("%q is highlighted before the projects are read, want nothing", m.newSession.list.at)
 	}
-	updated, _ := m.Update(m.readProjects(nil))
+	updated, _ := m.Update(m.readProjects())
 	m = updated.(Model)
 	if m.newSession.list.at != "/home/user/code/harbour/api" {
 		t.Errorf("%q is highlighted once they are, want the project called what's typed", m.newSession.list.at)

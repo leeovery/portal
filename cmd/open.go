@@ -638,7 +638,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	model.StopWatching()
 	// Before the pick is connected, whose attach may exec over this process, and
 	// before Portal exits: either would cut a save or a snooze under way short.
-	untold.add(model.FinishSaves(cmd.ErrOrStderr()))
+	untold.add(model.SeeThrough(cmd.ErrOrStderr()))
 	untold.add(snoozer.finish(model.Snoozing(), cmd.ErrOrStderr()))
 	if err != nil {
 		return err

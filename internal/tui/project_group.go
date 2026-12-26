@@ -20,14 +20,15 @@ func (g groupChoice) same(o groupChoice) bool {
 	return g.own == o.own && strings.EqualFold(g.name, o.name)
 }
 
-// folderGroup is the group p's folder puts it in, whatever is set on p.
-func (m Model) folderGroup(p project.Project) string { return m.projectIndex.FolderGroup(p.Path) }
+// folderGroup is the group the card's project is in by its folder, whatever is set
+// on it.
+func (m Model) folderGroup() string { return m.projectIndex.FolderGroup(m.edit.project.Path) }
 
-func (m Model) storedGroup(p project.Project) groupChoice {
-	if p.Group != "" {
-		return groupChoice{name: p.Group, own: true}
+func (m Model) storedGroup() groupChoice {
+	if own := m.projectIndex.OwnGroup(m.edit.project.Path); own != "" {
+		return groupChoice{name: own, own: true}
 	}
-	return groupChoice{name: m.folderGroup(p)}
+	return groupChoice{name: m.folderGroup()}
 }
 
 // editedGroup is the group the card shows its project in: the one chosen there,
@@ -36,13 +37,13 @@ func (m Model) editedGroup() groupChoice {
 	if m.edit.chose {
 		return m.edit.group
 	}
-	return m.storedGroup(m.edit.project)
+	return m.storedGroup()
 }
 
 // chooseGroup chooses g, or unless it differs from the group the project is in,
 // nothing.
 func (m *Model) chooseGroup(g groupChoice) {
-	m.edit.onNewGroup, m.edit.group, m.edit.chose = false, g, !g.same(m.storedGroup(m.edit.project))
+	m.edit.onNewGroup, m.edit.group, m.edit.chose = false, g, !g.same(m.storedGroup())
 }
 
 // groupsToChoose are the groups there are, hidden ones too, and one only now
@@ -68,7 +69,7 @@ func indexFold(names []string, name string) int {
 // chooses none. Coming back to the group the project is in chooses none either,
 // however it is in it, and where it is in none so does going back past the first.
 func (m *Model) moveGroup(delta int) {
-	names, in := m.groupsToChoose(), m.storedGroup(m.edit.project)
+	names, in := m.groupsToChoose(), m.storedGroup()
 	at, first := indexFold(names, m.editedGroup().name), 0
 	if in.name == "" {
 		first = -1
@@ -89,7 +90,7 @@ func (m *Model) moveGroup(delta int) {
 
 // useFolderGroup puts the project back in its folder's group.
 func (m *Model) useFolderGroup() tea.Cmd {
-	m.chooseGroup(groupChoice{name: m.folderGroup(m.edit.project)})
+	m.chooseGroup(groupChoice{name: m.folderGroup()})
 	return m.saveGroupChosen()
 }
 
@@ -107,22 +108,23 @@ func (m *Model) saveGroupChosen() tea.Cmd {
 	if !m.edit.chose {
 		return nil
 	}
-	group, p, editor := m.edit.group, &m.edit.project, m.projectEditor
-	m.edit.chose, p.Group = false, ""
-	if group.own {
-		p.Group = group.name
+	m.edit.chose = false
+	own, p, editor := "", m.edit.project, m.projectEditor
+	if m.edit.group.own {
+		own = m.edit.group.name
 	}
-	name, path := p.Name, p.Path
-	return m.saveProjects(name+"'s group", func() error {
-		var err error
-		if group.own {
-			_, err = editor.SetGroup(path, group.name, "tui")
-		} else {
-			_, err = editor.ClearGroup(path, "tui")
-		}
-		if err != nil {
-			return fmt.Errorf("couldn't save %s's group: %w", name, err)
-		}
-		return nil
-	})
+	return m.saveProjects(saving(p.Name+"'s group"),
+		func(c project.Catalog, key func(string) string) project.Catalog { return c.Grouped(p.Path, own, key) },
+		func() error {
+			var err error
+			if own != "" {
+				_, err = editor.SetGroup(p.Path, own, "tui")
+			} else {
+				_, err = editor.ClearGroup(p.Path, "tui")
+			}
+			if err != nil {
+				return fmt.Errorf("couldn't save %s's group: %w", p.Name, err)
+			}
+			return nil
+		})
 }

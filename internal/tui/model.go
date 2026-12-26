@@ -90,10 +90,11 @@ type Model struct {
 	// the wall's.
 	agesAsOf func() time.Time
 	now      func() time.Time
-	catalog  project.Catalog
-	// projectIndex is a derived cache: it must be rebuilt whenever catalog
-	// changes, so always replace both via setCatalog.
-	projectIndex project.Index
+	// storedCatalog is the projects as last read, and catalog as they will be once
+	// what is being saved of them is, which is what everything reads. projectIndex
+	// is worked out from that. Only showCatalog replaces either.
+	storedCatalog, catalog project.Catalog
+	projectIndex           project.Index
 	// dirKey reads a folder's key from the disk, off the update loop. dirKeys is
 	// those found, and dirsAsked every folder asked after (session_place.go).
 	dirKey          func(string) string
@@ -222,9 +223,11 @@ type Model struct {
 	newSession newSession
 	edit       projectEdit
 	removing   removal
-	// saves are the user's changes to the projects whose end is still to be said,
-	// each begun after the one before it.
-	saves []*projectSave
+	// saves are the user's changes to the projects still under way, each begun once
+	// the one before it has ended, and starts the sessions being started. failures
+	// is why any that failed did, until that has been told.
+	saves, starts []*underWay
+	failures      failures
 	// folders reads the disk for the new-session card.
 	folders FolderReader
 	// command is what every session the picker makes runs, nil for a shell.
@@ -474,11 +477,12 @@ func (m Model) Init() tea.Cmd {
 // Update takes in msg, then settles the list under what it brought: a notice
 // band come or gone, and a list changed under a user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	was := m.look()
+	was, answered := m.look(), m.answersFailure(msg)
 	next, cmd := m.update(msg)
 	next.fitSessionBand()
 	next.noteChange(was, msg)
-	return next, tea.Batch(cmd, next.settleCard(msg))
+	reads := next.settleCard(msg)
+	return next, tea.Batch(cmd, reads, next.followFailure(answered))
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
@@ -578,6 +582,9 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case saveLateMsg:
 		msg.save.late = true
 		return m, nil
+	case failureLastedMsg:
+		m.noteFailureLasted(msg)
+		return m, nil
 	case takenWatchTickMsg:
 		return m, m.readTaken(msg)
 	case takenReadMsg:
@@ -637,7 +644,7 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case SessionCreatedMsg:
 		return m.landCreated(msg)
 	case sessionCreateErrMsg:
-		return m.mintFailed(msg.Err, msg.start)
+		return m.mintFailed(msg)
 	case previewDismissedMsg:
 		cmd := m.exitPreviewToSessions()
 		return m, cmd

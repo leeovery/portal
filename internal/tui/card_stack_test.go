@@ -14,7 +14,7 @@ func TestAFailedFirstListLeavesEveryCardUpAndEndsThePickerWithTheLast(t *testing
 	deps := s.deps()
 	deps.Command = []string{"make"}
 	m := s.model(t, deps)
-	updated, _ := m.Update(m.readProjects(nil))
+	updated, _ := m.Update(m.readProjects())
 	s.later()
 	m, _ = pressKeys(updated.(Model), down(), keyTab, press('d'))
 	open := []modalState{modalRemove, modalEditProject, modalNewSession}

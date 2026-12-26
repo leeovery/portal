@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -62,21 +63,17 @@ func TestAFoldMeantForAnotherLineDoesNothing(t *testing.T) {
 			m.now = func() time.Time { return now }
 			m.moveSessionCursor("chart")
 			m = listed(t, m, without(sessions, "chart"))
-			did := func() bool { return len(keeper.kept) != 0 || len(hider.asked) != 0 }
-
-			m, cmd := pressKeys(m, key)
-			if cmd != nil {
-				cmd()
+			did := func(m Model) bool {
+				m.SeeThrough(io.Discard)
+				return len(keeper.kept) != 0 || len(hider.asked) != 0
 			}
-			if did() {
+
+			m, _ = pressKeys(m, key)
+			if did(m) {
 				t.Fatalf("pressed as chart went, it acted on %+v", idOf(m.sessionList.SelectedItem()))
 			}
 			now = now.Add(moveSettle)
-			_, cmd = pressKeys(m, key)
-			if cmd != nil {
-				cmd()
-			}
-			if !did() {
+			if m, _ = pressKeys(m, key); !did(m) {
 				t.Error("pressed once the list had stood a moment, it did nothing")
 			}
 		})

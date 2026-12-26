@@ -62,6 +62,13 @@ func (s *memoryProjects) lock(asked string) func() {
 	return s.mu.Unlock
 }
 
+// changes are the writes asked of it so far.
+func (s *memoryProjects) changes() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.asked)
+}
+
 func (s *memoryProjects) at(path string) int {
 	return slices.IndexFunc(s.catalog.Projects, func(p project.Project) bool { return p.Path == path })
 }
@@ -119,7 +126,7 @@ func cardOn(t *testing.T, store *memoryProjects, name string, opts ...Option) Mo
 	at := slices.IndexFunc(store.catalog.Projects, func(p project.Project) bool { return p.Name == name })
 	var model tea.Model = m
 	model, _ = model.Update(SessionsMsg{Sessions: []Session{{Name: "s1", Dir: store.catalog.Projects[at].Path}}})
-	model, _ = model.Update(m.readProjects(nil))
+	model, _ = model.Update(m.readProjects())
 	m, _ = pressKeys(model.(Model), press('e'))
 	if m.modal != modalEditProject || m.edit.project.Name != name {
 		t.Fatalf("e opened modal %v on %q, want %s's card", m.modal, m.edit.project.Name, name)
@@ -361,8 +368,8 @@ func TestAGroupThatCouldntBeStoredSaysWhyAndGoesBack(t *testing.T) {
 
 	m, cmd = pressKeys(m, keyLeft, keyEsc)
 	m = settledAll(t, m, cmd)
-	if m.modal != modalNone || !strings.HasSuffix(m.flashText, errDisk.Error()) {
-		t.Errorf("with the card closed the list flashes %q, want why", m.flashText)
+	if m.modal != modalNone || !strings.HasSuffix(bandText(m), errDisk.Error()) {
+		t.Errorf("with the card closed the list says %q, want why", bandText(m))
 	}
 }
 
@@ -405,8 +412,8 @@ func TestAProjectIsRemovedOnlyFromItsPrompt(t *testing.T) {
 		_, m := open(t, errors.New("disk full"))
 		m, cmd := pressKeys(m, press('y'))
 		m = settledAll(t, m, cmd)
-		if want := "couldn't remove project relay: disk full"; m.flashText != want || len(m.catalog.Projects) != 3 {
-			t.Errorf("flash %q over %d projects, want %q over all 3", m.flashText, len(m.catalog.Projects), want)
+		if want := "couldn't remove project relay: disk full"; bandText(m) != "⚠ "+want || len(m.catalog.Projects) != 3 {
+			t.Errorf("the band says %q over %d projects, want %q over all 3", bandText(m), len(m.catalog.Projects), want)
 		}
 	})
 }
@@ -438,7 +445,7 @@ func TestAGroupIsStoredOnlyWhereOneWasChosenInTheCard(t *testing.T) {
 			m := cardOn(t, store, "api")
 			if tt.meanwhile != nil {
 				tt.meanwhile(&store.catalog)
-				updated, _ := m.Update(m.readProjects(nil))
+				updated, _ := m.Update(m.readProjects())
 				m = updated.(Model)
 			}
 			var saves []tea.Cmd
@@ -480,8 +487,8 @@ func TestARenamedProjectGoesByItsNewNameAtOnce(t *testing.T) {
 	m = settledAll(t, m, save)
 	store.err = errDisk
 	m, cmd := pressKeys(m, press('y'))
-	if m = settledAll(t, m, cmd); !strings.Contains(m.flashText, "api2") {
-		t.Errorf("the flash is %q, want api2 named", m.flashText)
+	if m = settledAll(t, m, cmd); !strings.Contains(bandText(m), "api2") {
+		t.Errorf("the band says %q, want api2 named", bandText(m))
 	}
 }
 
@@ -511,4 +518,20 @@ func TestAnAliasThatNamesAnotherFolderNowIsKept(t *testing.T) {
 	if _, there := aliases.aliases["b"]; there || len(m.edit.aliases) != 0 {
 		t.Errorf("the aliases are %v and the card has %q, want b gone", aliases.aliases, m.edit.aliases)
 	}
+}
+
+func (s *memoryProjects) HideGroup(group string, hidden bool, _ string) error {
+	defer s.lock("hide " + group)()
+	if s.err == nil {
+		s.catalog = s.catalog.GroupHidden(group, hidden)
+	}
+	return s.err
+}
+
+func (s *memoryProjects) ShowEveryGroup(string) error {
+	defer s.lock("show every group")()
+	if s.err == nil {
+		s.catalog = s.catalog.EveryGroupShown()
+	}
+	return s.err
 }

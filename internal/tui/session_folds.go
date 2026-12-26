@@ -180,8 +180,11 @@ func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
 	if m.groupHider == nil || !m.sessionList.byGroup() || group == "" {
 		return m, nil
 	}
-	m.forgetPictures()
-	return m, m.changeGroups(func(h GroupHider) error { return h.HideGroup(group, true, "tui") })
+	hider := m.groupHider
+	cmd := m.saveProjects(act{group, "hiding", "hidden"},
+		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupHidden(group, true) },
+		func() error { return hider.HideGroup(group, true, "tui") })
+	return m, cmd
 }
 
 const noGroupHidden = "No group is hidden"
@@ -196,14 +199,11 @@ func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 		cmd := m.setDoneFlash(notice{text: noGroupHidden})
 		return m, cmd
 	}
-	m.forgetPictures()
-	return m, m.changeGroups(func(h GroupHider) error { return h.ShowEveryGroup("tui") })
-}
-
-// changeGroups makes a change to the groups off the update loop, since it
-// waits for the projects' lock, and reads them again.
-func (m Model) changeGroups(change func(GroupHider) error) tea.Cmd {
-	return func() tea.Msg { return m.readProjects(change(m.groupHider)) }
+	hider := m.groupHider
+	cmd := m.saveProjects(act{"every group", "showing", "shown"},
+		func(c project.Catalog, _ func(string) string) project.Catalog { return c.EveryGroupShown() },
+		func() error { return hider.ShowEveryGroup("tui") })
+	return m, cmd
 }
 
 // groupOf is the group item is of, empty for none.

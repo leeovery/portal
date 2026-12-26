@@ -155,7 +155,8 @@ func (m Model) startChosen() (tea.Model, tea.Cmd) {
 		s.note = cardNote{text: startStagedNote}
 		return m, nil
 	}
-	return m, m.startAsked()
+	cmd := m.startAsked()
+	return m, cmd
 }
 
 // startAsked makes the session the card asked for.
@@ -232,11 +233,12 @@ func (m Model) newSessionCard(pen cardPen) card {
 	s, offered := m.newSession, m.offers()
 	c := card{
 		title: []inkedText{{bold(textPrimary), newSessionTitle}}, head: []string{m.newSessionBox(pen)},
-		most: mostStarts, note: s.note, keys: newSessionKeys,
+		most: mostStarts, keys: newSessionKeys,
 	}
 	if len(m.command) > 0 {
 		c.title = append(c.title, inkedText{plain(textMuted), " to run "}, inkedText{plain(accentAttention), oneLine(strings.Join(m.command, " "))})
 	}
+	c.note = m.cardSays(s.note)
 	if c.note.text == "" && m.projectsErr != nil {
 		message, hint := projectsFault(m.projectsErr)
 		c.note = cardNote{text: message + ": " + hint, amiss: true}

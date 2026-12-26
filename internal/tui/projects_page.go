@@ -14,8 +14,6 @@ type ProjectsLoadedMsg struct {
 	Groups   []project.Group
 	Err      error
 
-	// actionErr is the failure of the row action this load follows.
-	actionErr error
 	// read is when the load began, among every read the picker has made, and
 	// stamp what the files behind the list stood at then.
 	read  uint64
@@ -65,17 +63,35 @@ func (m Model) projectBandHeight() int {
 	return lipgloss.Height(slot)
 }
 
-// Always replace the catalog through this, or the derived index goes stale.
-func (m *Model) setCatalog(c project.Catalog) {
-	m.catalog = c
-	m.projectIndex = project.NewIndexBy(c, m.keyOf)
+// setCatalog takes in the projects as they are stored.
+func (m *Model) setCatalog(stored project.Catalog) {
+	m.storedCatalog = stored
+	m.showCatalog()
+}
+
+// showCatalog has everything read the projects with what is being saved of them
+// made, and what is worked out from them follow.
+func (m *Model) showCatalog() {
+	m.catalog = m.storedCatalog
+	for _, save := range m.saves {
+		m.catalog = save.show(m.catalog, m.keyOf)
+	}
+	m.projectIndex = project.NewIndexBy(m.catalog, m.keyOf)
+	m.refreshProjectCard()
+}
+
+// showProjects is showCatalog, both pages' rows following.
+func (m *Model) showProjects() {
+	m.showCatalog()
+	relist(&m.projectList, ProjectsToListItems(m.catalog.Projects), true)
+	m.rebuildSessionList()
 }
 
 func (m Model) loadProjects() tea.Cmd {
 	if m.projectStore == nil {
 		return nil
 	}
-	return func() tea.Msg { return m.readProjects(nil) }
+	return func() tea.Msg { return m.readProjects() }
 }
 
 // pruneProjects drops the projects whose folder has gone, and reads them again
@@ -89,24 +105,23 @@ func (m Model) pruneProjects() tea.Cmd {
 		if gone, err := m.projectStore.CleanStale(); err != nil || len(gone) == 0 {
 			return nil
 		}
-		return m.readProjects(nil)
+		return m.readProjects()
 	}
 }
 
-// readProjects is the projects as stored now, with the failure of the row
-// action the read follows, nil for none.
-func (m Model) readProjects(actionErr error) ProjectsLoadedMsg {
+// readProjects is the projects as stored now.
+func (m Model) readProjects() ProjectsLoadedMsg {
 	read, stamp := m.readings.begin(), m.stamp()
 	c, err := m.projectStore.Load()
-	return ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups, Err: err, actionErr: actionErr, read: read, stamp: stamp}
+	return ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups, Err: err, read: read, stamp: stamp}
 }
 
 // applyProjectsLoaded takes in a load of the projects. A failed one keeps the
 // rows it gave, and flashes only over rows, since a page with none says it in
-// their place. A row action's failure flashes over the load's, being the more
-// useful of the two. One that began before the last to land changes nothing.
+// their place, and where no save's failure is to be said, which is the more useful
+// of the two. One that began before the last to land changes nothing.
 func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
-	failure := msg.actionErr
+	var failure error
 	m.projectsLoaded = true
 	outrun := m.readings.outrun(&m.projectsRead, msg.read)
 	if !outrun {
@@ -117,15 +132,14 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	case msg.Err == nil:
 		m.setCatalog(project.Catalog{Projects: msg.Projects, Groups: msg.Groups})
 		m.forgetFoldsGone()
-		relist(&m.projectList, ProjectsToListItems(msg.Projects), true)
+		relist(&m.projectList, ProjectsToListItems(m.catalog.Projects), true)
 		if m.termWidth > 0 || m.termHeight > 0 {
 			m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 		}
-	case failure == nil && len(m.projectList.Items()) > 0:
+	case m.failures.said() == "" && len(m.projectList.Items()) > 0:
 		message, _ := projectsFault(msg.Err)
 		failure = errors.New(message)
 	}
-	m.refreshProjectCard()
 	var cmd tea.Cmd
 	if failure != nil {
 		cmd = m.sayFailed(failure)
@@ -212,7 +226,8 @@ func (m Model) handleProjectEnter() (tea.Model, tea.Cmd) {
 	if m.sessionCreator == nil {
 		return m, nil
 	}
-	return m, m.mintSession(pi.Project.Path, 0)
+	cmd := m.mintSession(pi.Project.Path, 0)
+	return m, cmd
 }
 
 // With a modal open the page chrome is not composed at all: only the centred

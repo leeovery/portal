@@ -158,7 +158,7 @@ func (m *Model) takeInKeys(msg dirKeysMsg) tea.Cmd {
 	}
 	if news {
 		m.dirKeys = joined(m.dirKeys, msg.said)
-		m.setCatalog(m.catalog)
+		m.showCatalog()
 		m.rebuildSessionList()
 	}
 	if msg.left == 0 {

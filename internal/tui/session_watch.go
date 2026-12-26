@@ -175,7 +175,7 @@ func (w *sessionWatch) look() (found tea.Msg, changed bool) {
 		return SessionsMsg{Sessions: doing, read: w.model.sessionsRead, stamp: w.stamp}, true
 	}
 	if stamp.Projects != w.stamp.Projects && w.model.projectStore != nil {
-		return w.model.readProjects(nil), true
+		return w.model.readProjects(), true
 	}
 	return nil, !w.ages.IsZero() && !w.model.agesTime().Before(w.ages)
 }

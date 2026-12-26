@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"io"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -267,14 +268,13 @@ func TestHidingAGroup(t *testing.T) {
 	} {
 		m, _, hider := byGroupModel(t)
 		m.sessionList.moveTo(from)
-		m, cmd := pressKeys(m, keyH)
-		if cmd == nil || len(hider.asked) != 0 {
-			t.Fatalf("%s: h hid %v on the update loop, want it left to a command", name, hider.asked)
+		m, _ = pressKeys(m, keyH)
+		if got := itemsOf(m.sessionList.Items()); strings.Contains(got, "Lumen") {
+			t.Errorf("%s: the list holds %q, want Lumen gone", name, got)
 		}
-		if _, ok := cmd().(ProjectsLoadedMsg); !ok || !slices.Equal(hider.asked, []string{"Lumen"}) {
-			t.Errorf("%s: h hid %q, want Lumen, and the projects read again", name, hider.asked)
+		if m.SeeThrough(io.Discard); !slices.Equal(hider.asked, []string{"Lumen"}) {
+			t.Errorf("%s: h hid %q, want Lumen", name, hider.asked)
 		}
-		_ = m
 	}
 
 	t.Run("those in no group are none to hide", func(t *testing.T) {
@@ -305,11 +305,11 @@ func TestHidingAGroup(t *testing.T) {
 
 func TestTheGroupsKey(t *testing.T) {
 	m, _, hider := byGroupModel(t, "Lumen")
-	_, cmd := pressKeys(m, keyG)
-	if cmd == nil {
-		t.Fatal("g did nothing with a group hidden")
+	m, _ = pressKeys(m, keyG)
+	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "Lumen") {
+		t.Errorf("the list holds %q, want Lumen back", got)
 	}
-	if cmd(); !slices.Equal(hider.asked, []string{"every"}) {
+	if m.SeeThrough(io.Discard); !slices.Equal(hider.asked, []string{"every"}) {
 		t.Errorf("g asked for %q, want every group back", hider.asked)
 	}
 
@@ -325,7 +325,7 @@ func TestAGroupThatCantBeHiddenSaysWhy(t *testing.T) {
 	m, _, hider := byGroupModel(t)
 	hider.err = errors.New("projects.json is held by another program")
 	m, cmd := pressKeys(m, keyH)
-	m, _ = land(t, m, cmd)
+	m = settledAll(t, m, cmd)
 	if !strings.Contains(bandText(m), hider.err.Error()) {
 		t.Errorf("the band reads %q, want why", bandText(m))
 	}

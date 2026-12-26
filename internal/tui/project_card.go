@@ -13,11 +13,9 @@ import (
 // projectEdit is a project's card: its name, its aliases and its group. Nothing
 // waits to be saved but a group being chosen, which is as the field is left.
 type projectEdit struct {
-	// project is as the card has it, with what is still being saved, and stored as
-	// it was last known to be.
-	project, stored project.Project
-	focus           editField
-	aliases         []string
+	project project.Project
+	focus   editField
+	aliases []string
 	// aliasAt is the alias the keys are for, one past the last being the + add
 	// slot.
 	aliasAt int
@@ -76,7 +74,7 @@ func (m Model) editProjectOf(p project.Project) (tea.Model, tea.Cmd) {
 	if m.projectEditor == nil || m.aliasEditor == nil {
 		return m, nil
 	}
-	m.edit = projectEdit{project: p, stored: p}
+	m.edit = projectEdit{project: p}
 	m.openCard(modalEditProject)
 
 	all, err := m.aliasEditor.Load()
@@ -134,7 +132,8 @@ func (m Model) moveInProjectCard(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case isRuneKey(pressed, "x") && m.focusedOnChip():
 		m.removeAlias(m.edit.aliasAt)
 	case isRuneKey(pressed, "f") && m.edit.focus == editFieldGroup:
-		return m, m.useFolderGroup()
+		cmd := m.useFolderGroup()
+		return m, cmd
 	case isRuneKey(pressed, "d"):
 		return m.askRemoveProject(m.edit.project, true)
 	}
@@ -184,7 +183,8 @@ func (m Model) focusedOnSlot() bool {
 // to be typed in.
 func (m Model) actOnElement() (tea.Model, tea.Cmd) {
 	if m.edit.focus == editFieldGroup && !m.edit.onNewGroup {
-		return m, m.saveGroupChosen()
+		cmd := m.saveGroupChosen()
+		return m, cmd
 	}
 	m.typeInElement()
 	return m, nil
@@ -207,11 +207,13 @@ func (m Model) commitEdit() (tea.Model, tea.Cmd) {
 	value := m.edit.typing.value()
 	switch m.edit.focus {
 	case editFieldName:
-		return m, m.commitName(value)
+		cmd := m.commitName(value)
+		return m, cmd
 	case editFieldAliases:
 		m.commitAlias(value)
 	case editFieldGroup:
-		return m, m.nameGroup(value)
+		cmd := m.nameGroup(value)
+		return m, cmd
 	}
 	return m, nil
 }
@@ -221,31 +223,36 @@ func (m *Model) faultEdit(what string, err error) {
 	m.edit.note = cardNote{text: fmt.Sprintf("%s: %v", what, err), amiss: true}
 }
 
-// commitName renames the project, unless to nothing or to what it is called.
+// commitName renames the project, unless to nothing.
 func (m *Model) commitName(value string) tea.Cmd {
-	was, editor := m.edit.project, m.projectEditor
-	if value == "" || value == was.Name {
+	if value == "" {
 		return nil
 	}
-	m.edit.project.Name = value
-	return m.saveProjects(was.Name+"'s new name", func() error {
-		if err := editor.Rename(was.Path, value, "cli"); err != nil {
-			return fmt.Errorf("couldn't rename %s: %w", was.Name, err)
-		}
-		return nil
-	})
+	was, editor := m.edit.project, m.projectEditor
+	return m.saveProjects(saving(was.Name+"'s new name"),
+		func(c project.Catalog, _ func(string) string) project.Catalog { return c.Renamed(was.Path, value) },
+		func() error {
+			if err := editor.Rename(was.Path, value, "cli"); err != nil {
+				return fmt.Errorf("couldn't rename %s: %w", was.Name, err)
+			}
+			return nil
+		})
 }
 
-// refreshProjectCard has the card open say its project as it is stored now, once
-// nothing of the user's own is still being saved.
+func (m Model) projectSpelled(path string) (project.Project, bool) {
+	i := slices.IndexFunc(m.catalog.Projects, func(p project.Project) bool { return p.Path == path })
+	if i < 0 {
+		return project.Project{}, false
+	}
+	return m.catalog.Projects[i], true
+}
+
+// refreshProjectCard has the card say its project as the projects have it now.
+// One no longer there stays as it was last.
 func (m *Model) refreshProjectCard() {
-	if m.edit.project.Path == "" || len(m.saves) > 0 {
-		return
+	if p, ok := m.projectSpelled(m.edit.project.Path); ok {
+		m.edit.project = p
 	}
-	if stored, _, ok := m.projectIndex.Match(m.edit.project.Path); ok {
-		m.edit.stored = stored
-	}
-	m.edit.project = m.edit.stored
 }
 
 // Empty deletes the chip, and a duplicate dedupes silently: an edited chip goes,

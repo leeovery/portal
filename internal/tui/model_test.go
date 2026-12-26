@@ -2994,7 +2994,7 @@ func TestEscProgressiveBack(t *testing.T) {
 // assertSaved waits for the saves m has begun, none of them failing.
 func assertSaved(t *testing.T, m tea.Model) {
 	t.Helper()
-	if failed := m.(tui.Model).FinishSaves(io.Discard); len(failed) != 0 {
+	if failed := m.(tui.Model).SeeThrough(io.Discard); len(failed) != 0 {
 		t.Errorf("saves failed: %v", failed)
 	}
 }

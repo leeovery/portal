@@ -457,12 +457,13 @@ func (w *walk) opened(m Model, cmd tea.Cmd) lineID {
 	if cmd == nil {
 		return lineID{}
 	}
-	w.creator.dir = ""
 	switch msg := cmd().(type) {
 	case broughtBackMsg:
 		return lineID{lineSession, msg.name}
 	default:
-		return lineID{lineProject, w.creator.dir}
+		dir := w.creator.dir
+		w.creator.dir = ""
+		return lineID{lineProject, dir}
 	}
 }
 
