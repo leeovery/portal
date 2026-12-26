@@ -146,20 +146,17 @@ func openPresence(ctx context.Context, live func(string) spawn.Presence) func(st
 // by a run that died, restoring would stand the saver down until the next
 // bootstrap, which a warm command never runs.
 func bringBack(ctx context.Context, name string) (restore.Brought, error) {
-	b, err := attachingBackend()
-	if err != nil {
-		return 0, err
-	}
-	return bringBackIn(ctx, b, name)
+	return bringBackFor(ctx, name, false)
 }
 
-// bringBackIn is bringBack, the session made through b.
-func bringBackIn(ctx context.Context, b backend.Backend, name string) (restore.Brought, error) {
+// bringBackFor is bringBack for a session somebody is opening, or, unopened,
+// for one nobody is.
+func bringBackFor(ctx context.Context, name string, unopened bool) (restore.Brought, error) {
 	dir, err := state.Dir()
 	if err != nil {
 		return 0, err
 	}
-	restorer, err := keptRestorer(b, dir)
+	restorer, err := keptRestorer(dir, unopened)
 	if err != nil {
 		return 0, err
 	}
@@ -172,12 +169,16 @@ func bringBackIn(ctx context.Context, b backend.Backend, name string) (restore.B
 }
 
 // keptRestorer is the restorer over the state directory dir that brings back
-// a kept session in b, running bootstrapExe as its helper, as the bootstrap's
-// restore runs it.
-func keptRestorer(b backend.Backend, dir string) (*restore.Restorer, error) {
+// a kept session in the backend that creates, running bootstrapExe as its
+// helper, as the bootstrap's restore runs it.
+func keptRestorer(dir string, unopened bool) (*restore.Restorer, error) {
+	b, err := attachingBackend()
+	if err != nil {
+		return nil, err
+	}
 	exe, err := bootstrapExe()
 	if err != nil {
 		return nil, fmt.Errorf("find Portal's own executable: %w", err)
 	}
-	return restore.New(restore.Config{Backend: b, StateDir: dir, Exe: exe, Logger: restoreLogger})
+	return restore.New(restore.Config{Backend: b, StateDir: dir, Exe: exe, Unopened: unopened, Logger: restoreLogger})
 }

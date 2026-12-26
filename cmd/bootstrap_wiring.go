@@ -89,7 +89,7 @@ func (p *productionBootstrap) runner() (bootstrap.Runner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find Portal's own executable: %w", err)
 	}
-	restorer, err := restore.New(restore.Config{Backend: p.backend, StateDir: p.dir, Exe: exe, Eager: eagerSessions, Logger: restoreLogger})
+	restorer, err := restore.New(restore.Config{Backend: p.backend, StateDir: p.dir, Exe: exe, Eager: eagerSessions, Unopened: true, Logger: restoreLogger})
 	if err != nil {
 		return nil, err
 	}

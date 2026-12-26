@@ -131,7 +131,7 @@ The four pins can be repeated and mixed. Targets with no flag are started first,
 
 - **A target that finds nothing starts none of them**, and the error names each one that missed. Nor does a line Portal refuses, such as a label for two sessions.
 - **One that fails as it starts doesn't stop the rest.** Why goes to standard error, and the exit code is non-zero. A session whose label couldn't be saved is running, and `start` says it has none, the same way.
-- **Don't count on the session having your environment.** One that opens at a shell starts from what a login has (`PATH`, `HOME` and the like, and Portal's own variables), and its shell reads your profile. So put a variable for the command in the command: `-- env NAME=value program`.
+- **Don't count on the session having your environment.** One `start` makes is what a new terminal window gives: it starts from what a login has (`PATH`, `HOME` and the like, and Portal's own variables), and its command, then its shell, read your profile. So put a variable for the command in the command: `-- env NAME=value program`. One it brings back runs its [resume command](resume.md) in the environment `start` was run in, and only the shell after it starts afresh.
 - **A program is heard with nobody watching.** A coding agent asks once, as it starts, whether its terminal reads what it says it's doing. So Portal attaches a terminal of its own that nobody sees, answers, and leaves. That takes until the program asks, and at most 10 seconds, so a command that never asks holds `start` up for all 10. Open the session meanwhile and it is yours at once. For those seconds `xctl list --long` shows it `attached`, and a raw `zmx attach` you switch into it is drawn at 120 by 24 until you press a key.
 
 ### `xctl snooze`

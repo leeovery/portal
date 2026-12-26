@@ -363,12 +363,7 @@ func (s *starter) already(name string) error {
 // brought back first is running already, and one gone since it was found is no
 // session found: a name that was a session's is never taken for a folder's.
 func (s *starter) bringBack(name string) error {
-	runs := hasResumeCommand(name)
-	bring := bringBackFunc
-	if !runs {
-		bring = bringBackUnopened
-	}
-	brought, err := broughtBack(noticingWaits(s.cmd), name, bring)
+	brought, err := broughtBack(noticingWaits(s.cmd), name, bringBackUnopened)
 	switch {
 	case err != nil:
 		return err
@@ -378,7 +373,7 @@ func (s *starter) bringBack(name string) error {
 	case brought == restore.AlreadyLive:
 		return s.already(name)
 	}
-	if runs {
+	if hasResumeCommand(name) {
 		s.unseen.attach(s.cmd.Context(), name)
 	}
 	shown, _ := readShownIndex()
@@ -386,14 +381,9 @@ func (s *starter) bringBack(name string) error {
 	return s.say(name, shownFolder(asleepSession(entry)), startedAgain)
 }
 
-// bringBackUnopened is bringBack for a session that comes back at a login shell
-// with nobody opening it.
+// bringBackUnopened is bringBack for a session nobody is opening.
 var bringBackUnopened = func(ctx context.Context, name string) (restore.Brought, error) {
-	b, err := attachingBackend()
-	if err != nil {
-		return 0, err
-	}
-	return bringBackIn(ctx, unopened(b), name)
+	return bringBackFor(ctx, name, true)
 }
 
 // hasResumeCommand reports whether the session name has a command to start as it
@@ -414,18 +404,14 @@ func (s *starter) make(dir string) error {
 	if err != nil {
 		return err
 	}
-	runs := len(s.line.command) > 0
-	b := s.backend
-	if !runs {
-		b = unopened(b)
-	}
-	creator := newIndexingCreator(context.WithoutCancel(s.cmd.Context()), store, b, "cli")
+	creator := newIndexingCreator(context.WithoutCancel(s.cmd.Context()), store, unopened(s.backend), "cli")
+	creator.minter = creator.minter.InLoginShell()
 	creator.label = s.line.label
 	created, unrecorded, err := creator.create(dir, s.line.command)
 	if err != nil {
 		return fmt.Errorf("start a session in %s: %w", dir, err)
 	}
-	if runs {
+	if len(s.line.command) > 0 {
 		s.unseen.attach(s.cmd.Context(), created.Name)
 	}
 	err = s.say(created.Name, created.Dir, startedNew)

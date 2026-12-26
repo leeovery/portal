@@ -38,12 +38,14 @@ const (
 	hydrateSessionBound = 2 * time.Second
 )
 
-// The helper's flags: the session it restores, its saved transcript, and that
-// the session is being opened, so waits for the terminal about to attach it.
+// The helper's flags: the session it restores, its saved transcript, that it
+// waits for the terminal about to attach, and that nobody is opening the
+// session.
 const (
 	hydrateFlagSession       = "session"
 	hydrateFlagFile          = "file"
 	hydrateFlagAwaitTerminal = "await-terminal"
+	hydrateFlagUnopened      = "unopened"
 )
 
 type hydrateConfig struct {
@@ -65,6 +67,9 @@ type hydrateConfig struct {
 	TerminalWait  time.Duration
 	Held          func(ctx context.Context, session string) (bool, error)
 	HoldInput     func() (release func() error, err error)
+	// Unset names the variables the session's login shell starts without. Its
+	// resume command has them all the same.
+	Unset []string
 
 	Stdout    io.Writer
 	Logger    *slog.Logger
@@ -109,7 +114,7 @@ func runHydrate(ctx context.Context, cfg hydrateConfig) {
 	cfg.Logger = hydrateLoggerOrDefault(cfg.Logger)
 	if err := sessionNameRefusal(cfg.Session, cfg.Current); err != nil {
 		cfg.Logger.Warn("not run in the session it restores, so no hook", "session", cfg.Session, "error", err)
-		handOffToHookOrShell(cfg.Logger, cfg.ExecShell, "")
+		handOffToHookOrShell(cfg.Logger, cfg.ExecShell, "", cfg.Unset)
 		return
 	}
 	release := func() {}
@@ -129,7 +134,7 @@ func runHydrate(ctx context.Context, cfg hydrateConfig) {
 	}
 	command := resumeCommand(cfg)
 	release()
-	handOffToHookOrShell(cfg.Logger, cfg.ExecShell, command)
+	handOffToHookOrShell(cfg.Logger, cfg.ExecShell, command, cfg.Unset)
 }
 
 // replayFailedNotice is the line a session whose saved scrollback couldn't be
@@ -399,6 +404,10 @@ var stateHydrateCmd = &cobra.Command{
 		session, _ := cmd.Flags().GetString(hydrateFlagSession)
 		file, _ := cmd.Flags().GetString(hydrateFlagFile)
 		await, _ := cmd.Flags().GetBool(hydrateFlagAwaitTerminal)
+		var unset []string
+		if unopened, _ := cmd.Flags().GetBool(hydrateFlagUnopened); unopened {
+			unset = callersVariables(os.Environ())
+		}
 
 		// A nil store degrades the hook lookup to a bare shell, which beats
 		// failing the per-session helper closed.
@@ -412,6 +421,7 @@ var stateHydrateCmd = &cobra.Command{
 			TerminalWait:  terminalWait,
 			Held:          sessionHeld,
 			HoldInput:     holdStdinInput,
+			Unset:         unset,
 			Stdout:        cmd.OutOrStdout(),
 			Logger:        hydrateLogger,
 			HookStore:     store,
@@ -426,6 +436,7 @@ func init() {
 	// Optional: a session that saved no transcript is restored with none.
 	stateHydrateCmd.Flags().String(hydrateFlagFile, "", "Absolute path to the session's saved scrollback")
 	stateHydrateCmd.Flags().Bool(hydrateFlagAwaitTerminal, false, "Wait for a terminal to hold the session before starting its command")
+	stateHydrateCmd.Flags().Bool(hydrateFlagUnopened, false, "Nobody is opening the session, so its login shell takes nothing of its caller's environment")
 	_ = stateHydrateCmd.MarkFlagRequired(hydrateFlagSession)
 
 	stateCmd.AddCommand(stateHydrateCmd)

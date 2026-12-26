@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -28,10 +29,21 @@ func TestShellCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("in a login shell, both of its shells are login shells", func(t *testing.T) {
+		got := session.LoginShellCommand([]string{"npm", "start"}, "/bin/zsh")
+		want := []string{"/bin/zsh", "-lic", "npm start\nexec '/bin/zsh' -l"}
+		if !slices.Equal(got, want) {
+			t.Errorf("LoginShellCommand = %q, want %q", got, want)
+		}
+	})
+
 	t.Run("no command is no argv, the backend's own shell", func(t *testing.T) {
 		for _, command := range [][]string{nil, {}} {
 			if got := session.ShellCommand(command, "/bin/zsh"); got != nil {
 				t.Errorf("ShellCommand(%q) = %q, want nil", command, got)
+			}
+			if got := session.LoginShellCommand(command, "/bin/zsh"); got != nil {
+				t.Errorf("LoginShellCommand(%q) = %q, want nil", command, got)
 			}
 		}
 	})
@@ -60,6 +72,44 @@ func TestShellCommand(t *testing.T) {
 			shell := stageFakeShell(t, t.TempDir())
 			if got := runShellCommand(t, command, shell); !strings.HasSuffix(got, "reexec="+shell+"\n") {
 				t.Errorf("printed %q, want it to end in the shell's re-exec", got)
+			}
+		})
+	}
+}
+
+// Each shell here reads the flags its own way, so the line is run in the real
+// ones, with a login file of a throwaway home.
+func TestLoginShellCommand_InRealShells(t *testing.T) {
+	for shell, file := range map[string]string{
+		"/bin/zsh":  ".zprofile",
+		"/bin/bash": ".bash_profile",
+		"/bin/sh":   ".profile",
+		"/bin/tcsh": ".cshrc",
+	} {
+		t.Run(filepath.Base(shell), func(t *testing.T) {
+			if _, err := os.Stat(shell); err != nil {
+				t.Skipf("no %s here", shell)
+			}
+			home := t.TempDir()
+			set := "export FROM_PROFILE=yes\n"
+			if file == ".cshrc" {
+				set = "setenv FROM_PROFILE yes\n"
+			}
+			if err := os.WriteFile(filepath.Join(home, file), []byte(set), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			argv := session.LoginShellCommand([]string{`echo "command-$FROM_PROFILE"`}, shell)
+			run := exec.Command(argv[0], argv[1:]...)
+			run.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "TERM=dumb"}
+			// The login shell after the command reads this. An interactive shell
+			// in a session of its own can take no terminal from the test's.
+			run.Stdin = strings.NewReader("echo \"after-$FROM_PROFILE\"\n")
+			run.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+
+			out, err := run.Output()
+
+			if err != nil || !strings.Contains(string(out), "command-yes\n") || !strings.Contains(string(out), "after-yes\n") {
+				t.Errorf("printed %q, %v; want the command, then the shell after it, each with the profile's variable", out, err)
 			}
 		})
 	}

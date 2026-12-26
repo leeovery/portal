@@ -71,3 +71,12 @@ func TestBootstrapSaverIsMadeUnopened(t *testing.T) {
 	}
 	assertUnopenedEnv(t, made[0])
 }
+
+func TestCallersVariables(t *testing.T) {
+	got := callersVariables([]string{
+		"PATH=/bin", "GIT_EDITOR=true", "ZMX_SESSION=api", "ZMX_DIR=/zmx", "LC_ALL=C", "TOKEN=a=b", "=C:=x", "stray", "PORTAL_STATE_DIR=/s",
+	})
+	if want := []string{"GIT_EDITOR", "TOKEN"}; !slices.Equal(got, want) {
+		t.Errorf("callersVariables = %q, want %q", got, want)
+	}
+}

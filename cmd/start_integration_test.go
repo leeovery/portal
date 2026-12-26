@@ -213,11 +213,88 @@ func TestASessionNobodyOpensTakesNoneOfItsCallersEnvironmentAgainstZmx(t *testin
 		t.Fatal(err)
 	}
 	if slices.Contains(saver.Env, "GIT_EDITOR=true") || !slices.Contains(saver.Env, "COLORTERM=truecolor") {
-		t.Errorf("the saver's environment is %q, want a login's alone", saver.Env)
+		var names []string
+		for _, kv := range saver.Env {
+			name, _, _ := strings.Cut(kv, "=")
+			names = append(names, name)
+		}
+		t.Errorf("the saver's environment holds %q, want a login's alone", names)
 	}
 	for session, want := range map[string]string{name: "editor-none truecolor", theirs: "editor-true truecolor"} {
 		zmxtest.Attach(t, w.dir.Backend, session).Type(t, "echo \"editor-${GIT_EDITOR-none} $COLORTERM\"\r")
 		awaitSessionHistory(t, w.dir.Backend, session, want, func(h string) bool { return strings.Contains(ansi.Strip(h), want) })
+	}
+}
+
+// A command start runs has what the user's profile sets, as in a new terminal
+// window, and nothing of its caller's. So does the login shell after it.
+func TestStartedCommandHasTheUsersProfileAgainstZmx(t *testing.T) {
+	for shell, profile := range map[string]string{"/bin/zsh": ".zprofile", "/bin/bash": ".bash_profile"} {
+		t.Run(filepath.Base(shell), func(t *testing.T) {
+			w := newBootWorld(t)
+			home := t.TempDir()
+			w.env = append(w.env, "HOME="+home, "SHELL="+shell, "GIT_EDITOR=true")
+			reads, saw := filepath.Join(home, "reads"), filepath.Join(home, "saw")
+			if err := os.WriteFile(filepath.Join(home, profile), []byte("export FROM_PROFILE=yes\necho read >> '"+reads+"'\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			name, _, _ := startedColumns(t, w.portal(t, "start", "-p", t.TempDir(), "--",
+				`echo "$FROM_PROFILE ${GIT_EDITOR-none}" > '`+saw+`.new'; mv '`+saw+`.new' '`+saw+`'`))
+
+			w.awaitFile(t, saw, "the command's variables")
+			if got, err := os.ReadFile(saw); err != nil || string(got) != "yes none\n" {
+				t.Errorf("the command saw %q, %v; want the profile's variable and not the caller's", got, err)
+			}
+			zmxtest.Attach(t, w.dir.Backend, name).Type(t, "echo \"after-$FROM_PROFILE-${GIT_EDITOR-none}\"\r")
+			awaitSessionHistory(t, w.dir.Backend, name, "the shell after it", func(h string) bool { return strings.Contains(ansi.Strip(h), "after-yes-none") })
+			if got, err := os.ReadFile(reads); err != nil || strings.Count(string(got), "read") != 2 {
+				t.Errorf("the profile was read as %q, %v; want once for the command and once for the login shell after it", got, err)
+			}
+		})
+	}
+}
+
+// A resume command has the environment its session is made in, whoever brings
+// it back, since its shell reads no profile. The login shell after it reads one,
+// so in a session nobody opened it has nothing of the caller's.
+func TestOnlyASessionAPersonOpensKeepsTheirEnvironmentPastItsResumeCommandAgainstZmx(t *testing.T) {
+	const ask = "echo \"editor-${GIT_EDITOR-none}\"\r"
+	typeInto := func(t *testing.T, w *bootWorld, name string) { zmxtest.Attach(t, w.dir.Backend, name).Type(t, ask) }
+	for name, tc := range map[string]struct {
+		mode  string
+		bring func(t *testing.T, w *bootWorld, name string) (typeIn func())
+		after string
+	}{
+		"by a bootstrap": {"eager", func(t *testing.T, w *bootWorld, name string) func() {
+			w.portal(t, "list")
+			return func() { typeInto(t, w, name) }
+		}, "editor-none"},
+		"by portal start": {"lazy", func(t *testing.T, w *bootWorld, name string) func() {
+			w.portal(t, "start", "-s", name)
+			return func() { typeInto(t, w, name) }
+		}, "editor-none"},
+		"by a person opening it": {"lazy", func(t *testing.T, w *bootWorld, name string) func() {
+			p := w.terminal(t, "open", "-s", name)
+			return func() { p.typeIn(t, ask) }
+		}, "editor-true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newBootWorld(t)
+			w.env = append(w.env, "GIT_EDITOR=true")
+			w.save(t, "work")
+			saw := filepath.Join(t.TempDir(), "saw")
+			w.hook(t, "work", `echo "${GIT_EDITOR-none}" > '`+saw+`.new'; mv '`+saw+`.new' '`+saw+`'`, tc.mode)
+
+			typeIn := tc.bring(t, w, "work")
+
+			w.awaitFile(t, saw, "the resume command's variable")
+			if got, err := os.ReadFile(saw); err != nil || string(got) != "true\n" {
+				t.Errorf("the resume command saw %q, %v; want the caller's", got, err)
+			}
+			typeIn()
+			awaitSessionHistory(t, w.dir.Backend, "work", tc.after, func(h string) bool { return strings.Contains(ansi.Strip(h), tc.after) })
+		})
 	}
 }
 

@@ -209,14 +209,12 @@ func TestStart_ACommand(t *testing.T) {
 			lines, err := w.start(t, append([]string{"-p", w.proj, "--label", "api work", "--"}, tc.argv...)...)
 
 			assertStarted(t, lines, err, w.proj+" new")
-			want := slices.Concat([]string{keptExe, "state", "await-terminal", "--"}, session.ShellCommand([]string{tc.line}, "/bin/zsh"))
+			want := slices.Concat([]string{keptExe, "state", "await-terminal", "--"}, session.LoginShellCommand([]string{tc.line}, "/bin/zsh"))
 			made := w.created()
 			if len(made) != 1 || !slices.Equal(made[0].Command, want) {
 				t.Fatalf("Create calls = %+v, want it run under the helper as %q", made, want)
 			}
-			if made[0].Keeps != nil {
-				t.Error("a command runs in a shell that doesn't read the whole profile: it was made without its caller's environment")
-			}
+			assertUnopenedEnv(t, made[0])
 			if got := w.attended(); !slices.Equal(got, []string{lines[0][0]}) {
 				t.Errorf("unseen terminals on %q, want one on the new session", got)
 			}
@@ -253,10 +251,8 @@ func TestStart_ASleepingSessionIsBroughtBack(t *testing.T) {
 			if len(made) != 1 {
 				t.Fatalf("Create calls = %+v, want one", made)
 			}
-			if tc.attended == nil {
-				assertUnopenedEnv(t, made[0])
-			} else if made[0].Keeps != nil {
-				t.Error("a resume command runs in a shell that reads no profile: it was made without its caller's environment")
+			if made[0].Keeps != nil || !slices.Contains(made[0].Command, "--unopened") {
+				t.Errorf("Create = %+v, want its caller's environment, for a resume command to have, and its helper told nobody is opening it", made[0])
 			}
 		})
 	}
@@ -474,6 +470,8 @@ type spoilsIndex struct {
 	dir string
 }
 
+func (b *spoilsIndex) KeepingEnv(func(string) bool) backend.Backend { return b }
+
 func (b *spoilsIndex) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
 	writeSessionsJSON(b.t, b.dir, []byte("{"))
 	return b.Fake.Create(ctx, name, dir, command, env...)
@@ -485,6 +483,8 @@ type signalledAsItMakes struct {
 	sig  syscall.Signal
 	sent bool
 }
+
+func (b *signalledAsItMakes) KeepingEnv(func(string) bool) backend.Backend { return b }
 
 func (b *signalledAsItMakes) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
 	if !b.sent {

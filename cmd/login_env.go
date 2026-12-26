@@ -17,6 +17,10 @@ var loginVariables = []string{
 	"TERM", "COLORTERM", "__CF_USER_TEXT_ENCODING",
 }
 
+// sessionVariables are what the backend gives each session: which it is, and the
+// directory it is in.
+var sessionVariables = []string{"ZMX_SESSION", "ZMX_DIR"}
+
 // testVariablePrefix begins every variable that only an integration build
 // reads. One that lost them would leave its tests' sandboxes.
 const testVariablePrefix = "PORTAL_TEST_"
@@ -35,7 +39,21 @@ func keptUnopened(name string) bool {
 }
 
 // unopened is b for making a session that nobody is opening, which starts from
-// a login's environment. It is only for one whose program needs none of the
-// user's profile, or is a login shell, which reads it: a session's command runs
-// in a shell that doesn't, and would lose what the profile exports.
+// a login's environment: the saver, or one whose every shell is a login shell,
+// which reads the user's profile. A resume command's isn't, so the session it
+// brings back is made with its caller's, and only its login shell goes without.
 func unopened(b backend.Backend) backend.Backend { return b.KeepingEnv(keptUnopened) }
+
+// callersVariables names the variables of environ, a session's own, that a
+// session nobody is opening goes without: all but those keptUnopened keeps and
+// the sessionVariables.
+func callersVariables(environ []string) []string {
+	var names []string
+	for _, kv := range environ {
+		name, _, set := strings.Cut(kv, "=")
+		if set && name != "" && !slices.Contains(sessionVariables, name) && !keptUnopened(name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}

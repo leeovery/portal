@@ -41,6 +41,22 @@ func ShellCommand(command []string, shell string) []string {
 	return []string{shell, "-ic", strings.Join(command, " ") + "\nexec " + shellquote.Single(shell)}
 }
 
+// LoginShellCommand is ShellCommand with each of its shells a login shell, as a
+// new terminal window's is, so the command has all that the user's profile sets.
+// A csh takes -l with no other flag, so there the command runs in a shell that
+// reads .cshrc alone, and only the one after it is a login shell.
+func LoginShellCommand(command []string, shell string) []string {
+	argv := ShellCommand(command, shell)
+	if argv == nil {
+		return nil
+	}
+	flags := "-lic"
+	if name := filepath.Base(shell); name == "csh" || name == "tcsh" {
+		flags = "-ic"
+	}
+	return []string{shell, flags, argv[2] + " -l"}
+}
+
 // GitResolver asks git about a directory. Resolve is its git root, a worktree's
 // being its own, and Project the project a session made there belongs to, a
 // worktree's being the repository it was made from. A Project that fails has no
@@ -84,6 +100,8 @@ type SessionCreator struct {
 	backend Backend
 	gen     IDGenerator
 	shell   string
+	// wrap is the argv that runs a command in shell.
+	wrap func(command []string, shell string) []string
 	// under is the argv every command runs under, its own following it.
 	under []string
 }
@@ -96,6 +114,7 @@ func NewSessionCreator(git GitResolver, store ProjectStore, b Backend, gen IDGen
 		backend: b,
 		gen:     gen,
 		shell:   ShellFromEnv(),
+		wrap:    ShellCommand,
 	}
 }
 
@@ -105,6 +124,13 @@ func NewSessionCreator(git GitResolver, store ProjectStore, b Backend, gen IDGen
 func (sc *SessionCreator) Under(helper ...string) *SessionCreator {
 	c := *sc
 	c.under = helper
+	return &c
+}
+
+// InLoginShell is a copy of sc that runs each session's command in a login shell.
+func (sc *SessionCreator) InLoginShell() *SessionCreator {
+	c := *sc
+	c.wrap = LoginShellCommand
 	return &c
 }
 
@@ -119,7 +145,7 @@ func (sc *SessionCreator) Create(ctx context.Context, dir string, command []stri
 	if err != nil {
 		found = ""
 	}
-	argv := ShellCommand(command, sc.shell)
+	argv := sc.wrap(command, sc.shell)
 	if len(argv) > 0 {
 		argv = slices.Concat(sc.under, argv)
 	}

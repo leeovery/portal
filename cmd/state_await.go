@@ -10,10 +10,10 @@ import (
 
 const awaitTerminalName = "await-terminal"
 
-// awaitTerminalHelper is the argv a new session runs its command under, exe being Portal's own binary. The command must not start
-// before a terminal has come: a program asks once, as it starts, whether its
-// reports are read, and with none attached the backend answers that they
-// aren't.
+// awaitTerminalHelper is the argv a new session runs its command under, exe
+// being Portal's own binary. The command must not start before a terminal has
+// come: a program asks once, as it starts, whether its reports are read, and
+// with none attached the backend answers that they aren't.
 func awaitTerminalHelper(exe string) []string {
 	return []string{exe, stateCmd.Name(), awaitTerminalName, "--"}
 }
