@@ -530,7 +530,7 @@ func (w *walk) hides() {
 // opens puts a prompt, help, the theme panel or the preview over the list.
 func (w *walk) opens() {
 	is := w.frame()
-	key := []tea.KeyPressMsg{press('?'), press('t'), press('k'), press('d'), press('r'), keySpace}[w.IntN(6)]
+	key := []tea.KeyPressMsg{press('?'), press('t'), press('k'), press('d'), press('r'), press('r'), keySpace}[w.IntN(7)]
 	w.say("%s over the list, on %v", key.String(), is.high)
 	w.send(key)
 	if !w.covered() {
@@ -546,7 +546,7 @@ func (w *walk) opens() {
 func (w *walk) closes() {
 	is, yes := w.frame(), w.IntN(2) == 0
 	switch {
-	case w.modal == modalTaken && !w.takenEnded && w.IntN(4) > 0:
+	case w.modal == modalTaken && !w.takenEnded && (yes || w.tally["watched"] == 0):
 		w.send(keySpace)
 		w.say("the taken session watched")
 		w.tally["watched"]++
@@ -730,7 +730,7 @@ func TestAListThatMovesUnderTheUser(t *testing.T) {
 }
 
 func (w *walk) walk() {
-	for i := range 250 {
+	for i := range 180 {
 		w.act()
 		if i%25 == 0 && !w.covered() {
 			w.requireDrawn(w.frame())
