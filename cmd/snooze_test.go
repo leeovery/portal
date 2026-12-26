@@ -449,16 +449,17 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		return errs.String()
 	}
 
-	t.Run("the picker quit, Portal says so as it exits", func(t *testing.T) {
+	runInBubble(t, "the picker quit, Portal says so as it exits", func(t *testing.T) {
 		stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typed('q')})
 		if got := open(t); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
 		}
 	})
 
-	t.Run("another session opened, the next picker opens saying so, and Portal again where that is quit unread", func(t *testing.T) {
+	runInBubble(t, "another session opened, the next picker opens saying so, and Portal again where that is quit unread", func(t *testing.T) {
 		rec, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
-		rec.answer(outcome(attachkeys.Detach))
+		// The snooze has failed by the time blog is left.
+		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Detach}, ended: synctest.Wait})
 
 		stderr := open(t)
 
@@ -470,7 +471,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("another session opened, and left for the shell, Portal says so as it exits", func(t *testing.T) {
+	runInBubble(t, "another session opened, and left for the shell, Portal says so as it exits", func(t *testing.T) {
 		rec, _ := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)})
 		rec.answer(outcome(attachkeys.DetachToShell))
 		if got := open(t); got != why+"\n" {
@@ -478,7 +479,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("another session opened by an exec, which runs nothing after it, Portal says so first", func(t *testing.T) {
+	runInBubble(t, "another session opened by an exec, which runs nothing after it, Portal says so first", func(t *testing.T) {
 		rec, _ := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)})
 		rec.answer(runResult{err: runner.ErrNoTerminal})
 		var said string
@@ -488,7 +489,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("begun by the snooze key, Portal says so as it exits", func(t *testing.T) {
+	runInBubble(t, "begun by the snooze key, Portal says so as it exits", func(t *testing.T) {
 		fake, _, rec := stageSnoozable(t)
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Snooze}, ended: func() { fake.StopAnswering("api-x7Kd9a") }})
 		stageRealPickers(t, fake, []pickerStep{typed('y'), typed('q')})
@@ -497,7 +498,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 		}
 	})
 
-	t.Run("one the picker showed, and was quit at once, Portal says as it exits", func(t *testing.T) {
+	runInBubble(t, "one the picker showed, and was quit at once, Portal says as it exits", func(t *testing.T) {
 		_, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), typedAndLanded('y'), typed('q')})
 		if got := open(t); got != why+"\n" || !strings.Contains(pickers.shown[0][2], why) {
 			t.Errorf("stderr = %q, the picker showing\n%s\nwant %q in both", got, pickers.shown[0][2], why)

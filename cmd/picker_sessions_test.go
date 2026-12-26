@@ -208,6 +208,24 @@ type playedPicker struct {
 	running sync.WaitGroup
 }
 
+// playPicker has the test wait at its end for the picker to stop looking. One left
+// at it forks, and a child holds any lock file open until it execs: for a moment, but
+// all of the wait of a later test in a bubble, whose clock jumps.
+func playPicker(t *testing.T) *playedPicker {
+	t.Helper()
+	p := &playedPicker{said: make(chan tea.Msg, 64)}
+	t.Cleanup(func() {
+		closed := make(chan struct{})
+		go func() { p.running.Wait(); close(closed) }()
+		select {
+		case <-closed:
+		case <-time.After(10 * time.Second):
+			t.Error("the closed picker still looks at its sessions")
+		}
+	})
+	return p
+}
+
 func (p *playedPicker) run(cmd tea.Cmd) {
 	if cmd == nil {
 		return
@@ -244,7 +262,7 @@ func (p *playedPicker) awaitFrame(t *testing.T, until string) {
 func TestPicker_KeepsItsListAsItsSessionsAre(t *testing.T) {
 	fake, dir, _ := stageSnoozable(t)
 	stageRealPickers(t, fake)
-	picker := &playedPicker{said: make(chan tea.Msg, 64)}
+	picker := playPicker(t)
 	withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
 		picker.model, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 		picker.run(m.Init())
@@ -262,12 +280,5 @@ func TestPicker_KeepsItsListAsItsSessionsAre(t *testing.T) {
 
 	if _, _, err := runRootCmd(t, "open"); err != nil {
 		t.Fatalf("open: %v", err)
-	}
-	closed := make(chan struct{})
-	go func() { picker.running.Wait(); close(closed) }()
-	select {
-	case <-closed:
-	case <-time.After(10 * time.Second):
-		t.Error("the closed picker still looks at its sessions")
 	}
 }

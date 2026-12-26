@@ -416,6 +416,31 @@ func TestOpen_TheNextPickerHasWhatTheLastLeftUnderWay(t *testing.T) {
 	})
 }
 
+func TestOpen_TheNextPickerSaysWhyAnActFailsWithItUp(t *testing.T) {
+	const why = "session api work is not answering; the kill may still land"
+	synctest.Test(t, func(t *testing.T) {
+		fake, _, rec := stageSnoozable(t)
+		stageSlow(t, fake, 30*time.Second)
+		fake.Fail(backendtest.OpKill, backend.ErrTimeout)
+		rec.answer(outcome(attachkeys.Detach))
+		opened, drawn := stageTypedPickers(t,
+			[]typing{{time.Second, "k"}, {time.Second, "y"}, {time.Second, "\r"}},
+			[]typing{{time.Minute, "q"}})
+		var before, after string
+		time.AfterFunc(31*time.Second, func() { before = drawn() }) // The kill was asked for 2 s in.
+		time.AfterFunc(33*time.Second, func() { after = drawn() })
+
+		_, stderr, err := runRootCmd(t, "open")
+
+		if err != nil || len(*opened) != 2 || strings.Contains(before, why) || !strings.Contains(after, why) {
+			t.Errorf("open = %v after %d pickers, the second having drawn\n%s\nwant it to say %q as the kill fails, and not before", err, len(*opened), after, why)
+		}
+		if said := stderr.String(); said != "" {
+			t.Errorf("stderr = %q, want nothing, the picker having said it", said)
+		}
+	})
+}
+
 // The same failure is told once however many pickers it came from, but of two sessions
 // that look alike each is told.
 func TestOpen_TellsEachFailureOnce(t *testing.T) {

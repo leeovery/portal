@@ -127,7 +127,7 @@ func TestPicker_KeepsWhatWasDismissedAsItCloses(t *testing.T) {
 			Asleep: sessionindex.Asleep{At: restarted.To, By: sessionindex.AsleepByStop, CreatedAt: testBoot.Add(-time.Hour), PID: 7},
 		})
 		recordStop(t, dir, restarted)
-		picker := &playedPicker{said: make(chan tea.Msg, 64)}
+		picker := playPicker(t)
 		withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
 			picker.model, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 			picker.run(m.Init())

@@ -25,7 +25,7 @@ func TestOpen_SeesTheProjectsSavesThroughAsItsPickerCloses(t *testing.T) {
 		return pickers
 	}
 
-	t.Run("before Portal exits", func(t *testing.T) {
+	runInBubble(t, "before Portal exits", func(t *testing.T) {
 		stage(t)
 		_, stderr, err := runRootCmd(t, "open")
 		if err != nil {
@@ -37,7 +37,7 @@ func TestOpen_SeesTheProjectsSavesThroughAsItsPickerCloses(t *testing.T) {
 		}
 	})
 
-	t.Run("saying why one failed", func(t *testing.T) {
+	runInBubble(t, "saying why one failed", func(t *testing.T) {
 		stage(t).landed = func() {
 			if err := os.WriteFile(os.Getenv("PORTAL_PROJECTS_FILE"), []byte("{"), 0o600); err != nil {
 				t.Fatal(err)

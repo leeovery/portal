@@ -20,7 +20,7 @@ func TestPicker_OpensWithItsPreviewAsItWasLeft(t *testing.T) {
 		{opensWith: "␣ preview", then: "␣ close preview"},
 	} {
 		withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
-			picker := &playedPicker{said: make(chan tea.Msg, 64)}
+			picker := playPicker(t)
 			picker.model, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 			picker.run(m.Init())
 			picker.awaitFrame(t, tt.opensWith)
