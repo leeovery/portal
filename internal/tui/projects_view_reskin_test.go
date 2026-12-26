@@ -90,12 +90,12 @@ func TestViewProjectList_HeaderSectionRowsShareLeftEdge(t *testing.T) {
 
 func TestViewProjectList_ModalClearsToCanvas(t *testing.T) {
 	m := newProjectsPageTestModel(t, 90, 24, testDarkTheme(t), sampleProjects())
-	m.modal = modalDeleteProject
-	m.pendingDeleteName = "portal"
-	view := m.viewProjectList()
+	m.modal = modalRemoveProject
+	m.removing.Name = "portal"
+	view := m.viewString()
 	visible := ansi.Strip(view)
 
-	if !strings.Contains(visible, "▲ Delete project?") {
+	if !strings.Contains(visible, "▲ Remove project?") {
 		t.Errorf("delete modal header not rendered on the cleared canvas:\n%s", visible)
 	}
 	if !strings.Contains(visible, "portal") {

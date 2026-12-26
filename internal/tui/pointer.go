@@ -21,6 +21,9 @@ type tapTarget struct {
 }
 
 func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if _, wheel := msg.(tea.MouseWheelMsg); !wheel && m.modal == modalNewSession {
+		return m.newSessionPointer(msg)
+	}
 	switch msg := msg.(type) {
 	case tea.MouseWheelMsg:
 		return m.updateWheel(msg)
@@ -77,6 +80,8 @@ func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.preview, cmd = m.preview.Update(msg)
 		return m, cmd
+	case m.modal == modalNewSession:
+		// The card's folders take the step as the arrow it stands for.
 	case m.modal != modalNone || m.burstPending:
 		return m, nil
 	case m.filterFocused():

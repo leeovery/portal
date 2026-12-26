@@ -43,6 +43,8 @@ var sweptFully = map[string]string{
 	"sessions-search-results":   "a session search",
 	"sessions-startup-warnings": "a page under the start-up warnings",
 	"projects":                  "the Projects page",
+	"new-session":               "the new-session card",
+	"project-card":              "a project's card",
 	"preview-screen":            "the preview",
 	"loading-screen":            "the loading page",
 	"theme-panel-adaptive-pair": "the theme panel",

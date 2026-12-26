@@ -487,7 +487,7 @@ func (w *walk) probe() {
 			w.failf("Enter opened %v, want %v", w.opened(m, cmd), want)
 		}
 		ends, _ := pressKeys(w.Model, press(map[page]rune{PageSessions: 'k', PageProjects: 'd'}[w.page]))
-		if asked := ends.pendingKill.Name + ends.pendingDeletePath; asked != want.key {
+		if asked := ends.pendingKill.Name + ends.removing.Path; asked != want.key {
 			w.failf("the kill key asked of %q, want %q", asked, want.key)
 		}
 		w.tally["keys"]++

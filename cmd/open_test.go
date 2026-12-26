@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/log"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/project"
@@ -1227,6 +1228,14 @@ type stubProjectEditor struct{}
 
 func (s *stubProjectEditor) Rename(_, _, _ string) error { return nil }
 
+func (s *stubProjectEditor) SetGroup(_, _, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
+
+func (s *stubProjectEditor) ClearGroup(_, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
+
 type stubAliasEditor struct {
 	aliases map[string]string
 }
@@ -1275,8 +1284,8 @@ func TestBuildTUIModel(t *testing.T) {
 		if m.InitialFilter() != "" {
 			t.Errorf("InitialFilter() = %q, want empty", m.InitialFilter())
 		}
-		if m.CommandPending() {
-			t.Error("CommandPending() = true, want false")
+		if m.StartingSession() {
+			t.Error("StartingSession() = true, want false")
 		}
 		if m.CurrentSession() != "" {
 			t.Errorf("CurrentSession() = %q, want empty", m.CurrentSession())
@@ -1286,16 +1295,16 @@ func TestBuildTUIModel(t *testing.T) {
 		}
 	})
 
-	t.Run("command creates model in command-pending mode", func(t *testing.T) {
+	t.Run("a command opens it on the new-session card", func(t *testing.T) {
 		deps := testPickerDeps()
 
 		m := buildTUIModel(deps, pickerLanding{}, []string{"claude"})
 
-		if !m.CommandPending() {
-			t.Error("CommandPending() = false, want true")
+		if !m.StartingSession() {
+			t.Error("StartingSession() = false, want true")
 		}
-		if m.ActivePage() != tui.PageProjects {
-			t.Errorf("ActivePage() = %d, want PageProjects (1)", m.ActivePage())
+		if m.ActivePage() != tui.PageSessions {
+			t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 		}
 		wantCmd := []string{"claude"}
 		gotCmd := m.Command()
@@ -1317,24 +1326,25 @@ func TestBuildTUIModel(t *testing.T) {
 		if m.InitialFilter() != "myapp" {
 			t.Errorf("InitialFilter() = %q, want %q", m.InitialFilter(), "myapp")
 		}
-		if m.CommandPending() {
-			t.Error("CommandPending() = true, want false")
+		if m.StartingSession() {
+			t.Error("StartingSession() = true, want false")
 		}
 	})
 
-	t.Run("command and filter combines both", func(t *testing.T) {
+	t.Run("a command and a filter open it on the card with the filter typed", func(t *testing.T) {
 		deps := testPickerDeps()
 
 		m := buildTUIModel(deps, pickerLanding{filter: "myapp"}, []string{"claude"})
 
-		if m.InitialFilter() != "myapp" {
-			t.Errorf("InitialFilter() = %q, want %q", m.InitialFilter(), "myapp")
+		sized, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+		if view := ansi.Strip(sized.View().Content); m.InitialFilter() != "" || !strings.Contains(view, "/ myapp") {
+			t.Errorf("InitialFilter() = %q, want the filter typed in the card:\n%s", m.InitialFilter(), view)
 		}
-		if !m.CommandPending() {
-			t.Error("CommandPending() = false, want true")
+		if !m.StartingSession() {
+			t.Error("StartingSession() = false, want true")
 		}
-		if m.ActivePage() != tui.PageProjects {
-			t.Errorf("ActivePage() = %d, want PageProjects (1)", m.ActivePage())
+		if m.ActivePage() != tui.PageSessions {
+			t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 		}
 	})
 
@@ -1383,7 +1393,7 @@ func TestBuildTUIModel(t *testing.T) {
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
 
 		view := model.View().Content
-		if !strings.Contains(view, "Edit Project") {
+		if !strings.Contains(view, "Edit project") {
 			t.Errorf("expected edit modal to open when editors are wired, got view:\n%s", view)
 		}
 	})

@@ -599,12 +599,6 @@ func TestThemeFlash_NonThemeFlashUnchanged(t *testing.T) {
 		if role, message, ok := sessions.activeNoticeBand(); !ok || role != bandWarning || message.text != ordinary {
 			t.Errorf("Sessions arbiter = (role %v, message %q, ok %v), want the ordinary flash over the signpost", role, message, ok)
 		}
-
-		projects := newCommandPendingTestModel(t, 90, 30, sampleProjects(), []string{"npm", "run", "dev"})
-		projects.setFlash(ordinary)
-		if role, message, ok := projects.activeProjectNoticeBand(); !ok || role != bandWarning || message.text != ordinary {
-			t.Errorf("Projects arbiter = (role %v, message %q, ok %v), want the ordinary flash over the command banner", role, message, ok)
-		}
 	})
 
 	t.Run("its lifecycle is the shared one", func(t *testing.T) {

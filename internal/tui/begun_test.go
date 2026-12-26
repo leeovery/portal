@@ -206,7 +206,7 @@ func TestSettling_LeavesAPickerTheUserHasTakenToProjectsThere(t *testing.T) {
 			p := o.open(t, Deps{})
 			p.press(keyRune('x'), keyRune('d'))
 			o.settle(p)
-			if p.activePage != PageProjects || p.modal != modalDeleteProject {
+			if p.activePage != PageProjects || p.modal != modalRemoveProject {
 				t.Errorf("on page %v with modal %v, want the prompt still up on Projects", p.activePage, p.modal)
 			}
 		})
@@ -220,8 +220,8 @@ func TestSettling_AKeyThatDoesNothingIsNoBeginning(t *testing.T) {
 	p.dismissLoading()
 	p.press(keyRune('z'), keyRune('k'), keyEnter)
 	p.send(SessionsMsg{afterRestore: true})
-	if p.activePage != PageProjects {
-		t.Errorf("on page %v, want Projects: nothing is running and nothing was done", p.activePage)
+	if p.activePage != PageSessions || p.begun {
+		t.Errorf("on page %v, begun %v; want the list and nothing begun", p.activePage, p.begun)
 	}
 }
 
@@ -372,26 +372,6 @@ func TestSettling_ALaunchFilterLandsOverRowsNoOneSaw(t *testing.T) {
 					list(p, bothSessions)
 					if got := visibleSessionNames(p.Model); !p.begun || !slices.Equal(got, []string{"bravo"}) || p.cursorOn() != "bravo" {
 						t.Errorf("begun %v, rows %q; want bravo alone", p.begun, got)
-					}
-				})
-			}
-
-			for order, projectsFirst := range map[string]bool{"the projects landing last": false, "the listing last": true} {
-				if projectsFirst && act == "to Projects" {
-					continue // The projects' rows were on screen.
-				}
-				t.Run(start+"/"+act+"/-f on the projects, "+order, func(t *testing.T) {
-					p := open(Deps{InitialFilter: "web"})
-					p.press(keys...)
-					if projectsFirst {
-						p.send(ProjectsLoadedMsg{Projects: bothProjects})
-						list(p, nil)
-					} else {
-						list(p, nil)
-						p.send(ProjectsLoadedMsg{Projects: bothProjects})
-					}
-					if pi := projectAt(p.projectList); len(p.projectList.VisibleItems()) != 1 || pi.Project.Name != "web" {
-						t.Errorf("%d rows, the cursor on %q; want web alone", len(p.projectList.VisibleItems()), pi.Project.Name)
 					}
 				})
 			}

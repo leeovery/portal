@@ -227,7 +227,7 @@ func TestColdBoot_NPositive_LandsOnSessions(t *testing.T) {
 		fmt.Sprintf("expected all %d restored names visible", len(want)))
 }
 
-func TestColdBoot_ZeroSessions_LandsOnProjects(t *testing.T) {
+func TestColdBoot_ZeroSessions_LandsOnTheList(t *testing.T) {
 	stale := []Session{}
 	lister := &coldBootStepLister{steps: [][]Session{{}}}
 
@@ -238,8 +238,8 @@ func TestColdBoot_ZeroSessions_LandsOnProjects(t *testing.T) {
 
 	final := driveColdBootWithProjects(t, m, stale)
 
-	if final.ActivePage() != PageProjects {
-		t.Fatalf("AC2: cold boot whose post-restore refetch returns ZERO sessions must land on PageProjects, got %v", final.ActivePage())
+	if final.ActivePage() != PageSessions {
+		t.Fatalf("a cold boot with no sessions landed on page %v, want the list", final.ActivePage())
 	}
 
 	if got := visibleSessionNames(final); len(got) != 0 {
@@ -279,29 +279,6 @@ func TestColdBoot_InitialFilter_RoutesToSessions(t *testing.T) {
 
 	if got := final.InitialFilter(); got != "" {
 		t.Errorf("AC3: initialFilter must be zeroed after the deferred decision consumes it, got %q", got)
-	}
-}
-
-func TestCommandPending_LandsOnProjects_NoInterimFlash(t *testing.T) {
-	sessions := []Session{{Name: "live-session"}}
-	lister := &coldBootStepLister{steps: [][]Session{sessions}}
-
-	m := New(lister,
-		WithBootstrapping(idleBootstrap),
-	).WithCommand([]string{"echo", "hi"})
-
-	if m.ActivePage() != PageProjects {
-		t.Fatalf("setup invariant: WithCommand must set activePage = PageProjects, got %v", m.ActivePage())
-	}
-
-	var model tea.Model = m
-	model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-
-	model, _ = model.Update(ProjectsLoadedMsg{Projects: oneProjectLoaded()})
-
-	final := model.(Model)
-	if final.ActivePage() != PageProjects {
-		t.Fatalf("AC6: commandPending launch must land on PageProjects regardless of session count, got %v", final.ActivePage())
 	}
 }
 
@@ -418,8 +395,8 @@ func TestColdBoot_RefetchError_FlashesAndSettlesOnTheInterim(t *testing.T) {
 	if !got.sessionsLoaded || !got.defaultPageEvaluated {
 		t.Errorf("sessionsLoaded = %v, defaultPageEvaluated = %v; want the landing settled", got.sessionsLoaded, got.defaultPageEvaluated)
 	}
-	if got.ActivePage() != want.ActivePage() || got.ActivePage() != PageProjects {
-		t.Errorf("page = %v, want %v as an answered refetch lands: an empty list lands on Projects", got.ActivePage(), want.ActivePage())
+	if got.ActivePage() != want.ActivePage() || got.ActivePage() != PageSessions {
+		t.Errorf("page = %v, want %v as an answered refetch lands: on the list", got.ActivePage(), want.ActivePage())
 	}
 	if got.flashText != "zmx: listing timed out" {
 		t.Errorf("flash = %q, want the listing's own words", got.flashText)

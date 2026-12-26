@@ -74,7 +74,6 @@ func TestFlashSlotClaim_BothArbitersOpenWithIt(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := byGroupWithoutGroups(t)
-			m.commandPending = true
 			tc.set(&m)
 
 			wantRole, wantMessage, wantOK := m.flashSlotClaim()

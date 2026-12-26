@@ -21,22 +21,6 @@ func renderProjectsFooter(entries []keymapEntry, width int, th theme.Theme, colo
 	return renderCondensedFooter(entries, width, th, colourless)
 }
 
-func renderCommandPendingFooter(width int, th theme.Theme, colourless bool) string {
-	return renderFilterFooter(commandPendingFooterEntries(th), width, th, colourless)
-}
-
-func commandPendingFooterEntries(th theme.Theme) []filterFooterEntry {
-	descriptor := commandPendingKeymap()
-	entries := make([]filterFooterEntry, 0, len(descriptor))
-	for _, e := range descriptor {
-		entries = append(entries, filterFooterEntry{
-			Key:   []keyGlyph{{helpKeyGlyph(e), th.AccentKey}},
-			Label: e.Action,
-		})
-	}
-	return entries
-}
-
 func fitFilterCluster(entries []filterFooterEntry, w int, th theme.Theme, colourless bool) (string, int) {
 	sep := renderFooterDetail(footerEntrySeparator, th, colourless)
 	ellipsis := renderFooterDetail(footerEllipsis, th, colourless)

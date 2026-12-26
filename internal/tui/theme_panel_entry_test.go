@@ -446,7 +446,7 @@ func TestPanelEntry_ModalKeepsTheKey(t *testing.T) {
 	}{
 		{name: "sessions help", page: PageSessions, press: tea.KeyPressMsg{Code: '?', Text: "?"}, modal: modalHelp},
 		{name: "sessions kill", page: PageSessions, press: tea.KeyPressMsg{Code: 'k', Text: "k"}, modal: modalKillConfirm},
-		{name: "projects delete", page: PageProjects, press: tea.KeyPressMsg{Code: 'd', Text: "d"}, modal: modalDeleteProject},
+		{name: "projects delete", page: PageProjects, press: tea.KeyPressMsg{Code: 'd', Text: "d"}, modal: modalRemoveProject},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, rec := newUnblockedEntryModel(t, tc.page)
@@ -589,11 +589,11 @@ func TestPanelRouting_KeyExclusive(t *testing.T) {
 			desc:   "the project edit modal",
 		},
 		{
-			name:   "n mints nothing",
+			name:   "n opens no card",
 			page:   PageSessions,
 			press:  tea.KeyPressMsg{Code: 'n', Text: "n"},
-			effect: func(_ Model, cmd tea.Cmd) bool { return cmd != nil },
-			desc:   "the new-session-in-cwd command",
+			effect: func(m Model, _ tea.Cmd) bool { return m.modal == modalNewSession },
+			desc:   "the new-session card",
 		},
 		{
 			name:   "r opens no rename",
@@ -639,7 +639,7 @@ func TestPanelRouting_PanelOwnedKeysNeverReachThePage(t *testing.T) {
 
 		closed, _ := newUnblockedEntryModel(t, PageProjects)
 		control, _ := closed.Update(press)
-		if control.(Model).modal != modalDeleteProject {
+		if control.(Model).modal != modalRemoveProject {
 			t.Fatal("precondition: `d` opens no delete modal with the panel CLOSED, so the absence below proves nothing")
 		}
 

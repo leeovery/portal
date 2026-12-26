@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -33,8 +34,11 @@ type Fixture struct {
 	projectStore  *fakeProjectStore
 	projectEditor tui.ProjectEditor
 	aliasEditor   tui.AliasEditor
-	initialMode   prefs.SessionListMode
-	folds         prefs.Folds
+	folders       fakeFolders
+	// cwd is the folder the picker was run from, empty for the home directory.
+	cwd         string
+	initialMode prefs.SessionListMode
+	folds       prefs.Folds
 	// search non-nil opens the picker as a session search did, with the term
 	// committed as the list's filter.
 	search *tui.SearchForm
@@ -87,7 +91,10 @@ type Fixture struct {
 	// returns, as a running program would: the preview's body arrives that way.
 	// It delivers only that command's own message, not any it leads to.
 	landsLastKeyRead bool
-	noColor          bool
+	// landsEveryRead delivers what each capture key leads to, to the end, before the
+	// next: what a card asks of the disk. Only for keys that lead to no timer.
+	landsEveryRead bool
+	noColor        bool
 }
 
 // Deps hands the palette to two seams that must agree — the constant nomination
@@ -113,6 +120,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		Folds:         f.folds,
 		ProjectEditor: f.projectEditor,
 		AliasEditor:   f.aliasEditor,
+		Folders:       f.folders,
 		History:       fakeHistory{content: f.history, file: f.historyFile, asleep: f.Lister.asleep()},
 		Transcripts:   f.transcriptReader(),
 		// DirRunner stays nil, so the git fallback resolves nothing and a
@@ -127,7 +135,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		KillAsk:     f.killAsk,
 		Taken:       f.taken,
 		Command:     f.command,
-		CWD:         fixtureHome,
+		CWD:         cmp.Or(f.cwd, fixtureHome),
 		Home:        fixtureHome,
 		NoColor:     f.noColor,
 		Capture: tui.CaptureSeeds{
@@ -215,9 +223,21 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsNotAnsweringFixture,
 		projectsFixture,
 		projectsUnreadableFixture,
-		projectsCommandPendingFixture,
-		projectsEditFixture,
-		projectsEditRefusedFixture,
+		newSessionFixture,
+		newSessionPhoneFixture,
+		newSessionNarrowFixture,
+		newSessionTypingFixture,
+		newSessionPathFixture,
+		newSessionNoMatchFixture,
+		newSessionNoProjectsFixture,
+		newSessionUnreadableFixture,
+		newSessionCommandFixture,
+		newSessionColourlessFixture,
+		projectCardFixture,
+		projectCardNameFixture,
+		projectCardRefusedFixture,
+		projectCardColourlessFixture,
+		projectRemoveFixture,
 		themePanelAdaptivePairFixture,
 		themePanelConstantPreviewingFixture,
 		themePanelOpenFixture,
@@ -299,9 +319,6 @@ func sessionsEmptyFixture() *Fixture {
 		Lister:       &fakeLister{sessions: nil},
 		projectStore: &fakeProjectStore{projects: nil},
 		initialMode:  prefs.ModeByState,
-		// With zero sessions the default-page rule routes to Projects; `x` lands
-		// the model on the empty Sessions screen this fixture captures.
-		captureKeys: []tea.KeyPressMsg{keyRune('x')},
 	}
 }
 
@@ -881,12 +898,9 @@ func projectsFixture() *Fixture {
 	}
 
 	return &Fixture{
-		name:         "projects",
-		Lister:       &fakeLister{sessions: atWork(sessions)},
-		projectStore: &fakeProjectStore{projects: projects},
-		// Both editors wired so `e` opens the edit modal (nil-guarded otherwise);
-		// aliases are keyed to the same path the project record carries so the
-		// modal's per-project lookup matches.
+		name:          "projects",
+		Lister:        &fakeLister{sessions: atWork(sessions)},
+		projectStore:  &fakeProjectStore{projects: projects},
 		projectEditor: fakeProjectEditor{},
 		aliasEditor: fakeAliasEditor{aliases: map[string]string{
 			"rapi": relayPath,
@@ -905,37 +919,8 @@ func projectsUnreadableFixture() *Fixture {
 		Lister:       &fakeLister{sessions: nil},
 		projectStore: &fakeProjectStore{err: project.ErrMalformed},
 		initialMode:  prefs.ModeByState,
+		captureKeys:  []tea.KeyPressMsg{keyRune('x')},
 	}
-}
-
-// The seeded command stays generic: no fixture may reference a specific tool.
-func projectsCommandPendingFixture() *Fixture {
-	fx := projectsFixture()
-	fx.name = "projects-command-pending"
-	fx.command = []string{"npm", "run", "dev"}
-	return fx
-}
-
-// Projects opens with the cursor on relay-v1-api, whose seeded
-// aliases are the modal's chips.
-func projectsEditFixture() *Fixture {
-	fx := projectsFixture()
-	fx.name = "projects-edit"
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('x'), keyRune('e')}
-	return fx
-}
-
-// Saving an alias that already names another project's directory, which the
-// modal refuses, saying why.
-func projectsEditRefusedFixture() *Fixture {
-	fx := projectsEditFixture()
-	fx.name = "projects-edit-refused"
-	fx.captureKeys = append(fx.captureKeys, tea.KeyPressMsg{Code: tea.KeyTab}, keyEnter())
-	for _, r := range "loom" {
-		fx.captureKeys = append(fx.captureKeys, keyRune(r))
-	}
-	fx.captureKeys = append(fx.captureKeys, keyEnter())
-	return fx
 }
 
 // The history stays generic terminal output: no fixture may reference a

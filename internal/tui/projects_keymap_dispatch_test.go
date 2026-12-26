@@ -25,9 +25,20 @@ func (stubAliasEditor) Load() (map[string]string, error)        { return map[str
 func (stubAliasEditor) SetAndSave(_, _, _ string) error         { return nil }
 func (stubAliasEditor) DeleteAndSave(_, _ string) (bool, error) { return false, nil }
 
-type stubProjectEditor struct{}
+// noGroupEdits is a project editor's half that nothing here asks for.
+type noGroupEdits struct{}
+
+func (noGroupEdits) SetGroup(string, string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
+func (noGroupEdits) ClearGroup(string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
+
+type stubProjectEditor struct{ noGroupEdits }
 
 func (stubProjectEditor) Rename(_, _, _ string) error { return nil }
+
 func projectsDispatchModel(t *testing.T) Model {
 	t.Helper()
 	projects := []project.Project{
@@ -185,33 +196,26 @@ func TestProjectsRetainedActionParity(t *testing.T) {
 		if m.modal != modalEditProject {
 			t.Errorf("e must open the edit project modal; modal = %v", m.modal)
 		}
-		if m.editProject.Name != "one" {
-			t.Errorf("edit target = %q, want one", m.editProject.Name)
+		if m.edit.project.Name != "one" {
+			t.Errorf("edit target = %q, want one", m.edit.project.Name)
 		}
 	})
 
 	t.Run("d routes to delete (opens the delete project confirm modal)", func(t *testing.T) {
 		m := projectsDispatchModel(t)
 		m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 'd', Text: "d"})
-		if m.modal != modalDeleteProject {
+		if m.modal != modalRemoveProject {
 			t.Errorf("d must open the delete confirm modal; modal = %v", m.modal)
 		}
-		if m.pendingDeleteName != "one" {
-			t.Errorf("delete target = %q, want one", m.pendingDeleteName)
+		if m.removing.Name != "one" {
+			t.Errorf("delete target = %q, want one", m.removing.Name)
 		}
 	})
 
-	t.Run("n routes to new-in-cwd (createSession dispatch)", func(t *testing.T) {
-		m := projectsDispatchModel(t)
-		m, cmd := pressProject(t, m, tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if m.modal != modalNone {
-			t.Errorf("n must not open a modal; modal = %v", m.modal)
-		}
-		if m.activePage != PageProjects {
-			t.Errorf("n must stay on Projects; active page = %d", m.activePage)
-		}
-		if cmd == nil {
-			t.Errorf("n must produce a createSession cmd (sessionCreator wired), got nil")
+	t.Run("n opens the new-session card", func(t *testing.T) {
+		m, _ := pressProject(t, projectsDispatchModel(t), tea.KeyPressMsg{Code: 'n', Text: "n"})
+		if m.modal != modalNewSession || m.activePage != PageProjects {
+			t.Errorf("modal %v on page %d, want the new-session card over Projects", m.modal, m.activePage)
 		}
 	})
 
@@ -273,40 +277,13 @@ func TestProjectsRetainedActionParity(t *testing.T) {
 	})
 }
 
-func TestProjectsCommandPendingGatingUnchanged(t *testing.T) {
-	t.Run("x is a no-op in command-pending mode", func(t *testing.T) {
-		m := projectsDispatchModel(t)
-		m.commandPending = true
-		m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 'x', Text: "x"})
-		if m.activePage != PageProjects {
-			t.Errorf("x must be a no-op in command-pending mode; active page = %d", m.activePage)
-		}
-	})
+type recordingCreator struct {
+	dir     string
+	command []string
+}
 
-	t.Run("e is a no-op in command-pending mode", func(t *testing.T) {
-		m := projectsDispatchModel(t)
-		m.commandPending = true
-		m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 'e', Text: "e"})
-		if m.modal != modalNone {
-			t.Errorf("e must be a no-op in command-pending mode; modal = %v", m.modal)
-		}
-	})
-
-	t.Run("d is a no-op in command-pending mode", func(t *testing.T) {
-		m := projectsDispatchModel(t)
-		m.commandPending = true
-		m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 'd', Text: "d"})
-		if m.modal != modalNone {
-			t.Errorf("d must be a no-op in command-pending mode; modal = %v", m.modal)
-		}
-	})
-
-	t.Run("s is a no-op in command-pending mode (still no page toggle)", func(t *testing.T) {
-		m := projectsDispatchModel(t)
-		m.commandPending = true
-		m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 's', Text: "s"})
-		if m.activePage != PageProjects {
-			t.Errorf("s must stay on Projects in command-pending mode; active page = %d", m.activePage)
-		}
-	})
+func (c *recordingCreator) CreateFromDir(dir string, command []string) (string, error) {
+	c.dir = dir
+	c.command = command
+	return "myapp-abc123", nil
 }

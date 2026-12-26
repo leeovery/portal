@@ -125,36 +125,6 @@ func TestMultiSelectSuppressesNewInCWD(t *testing.T) {
 	}
 }
 
-func TestOutOfModeNewInCWDUnchanged(t *testing.T) {
-	m := NewModelWithSessions(twoFlatSessions())
-	creator := &recordingCreator{}
-	m.sessionCreator = creator
-	m.cwd = "/home/user/mydir"
-
-	updated, cmd := m.updateSessionList(keyN)
-	mm := updated.(Model)
-
-	if cmd == nil {
-		t.Fatalf("out of mode, n must dispatch createSessionInCWD; got nil cmd")
-	}
-	created, ok := cmd().(SessionCreatedMsg)
-	if !ok {
-		t.Fatalf("out of mode, n must produce a SessionCreatedMsg")
-	}
-	if creator.dir != "/home/user/mydir" {
-		t.Errorf("out of mode, n must create in the cwd; CreateFromDir dir = %q, want %q", creator.dir, "/home/user/mydir")
-	}
-
-	final, quitCmd := mm.Update(created)
-	fm := final.(Model)
-	if !isQuitCmd(quitCmd) {
-		t.Errorf("out of mode, the SessionCreatedMsg must quit the picker")
-	}
-	if fm.selected != created.SessionName {
-		t.Errorf("selected session = %q, want %q", fm.selected, created.SessionName)
-	}
-}
-
 func TestMultiSelectKeepsCoexistingKeysLive(t *testing.T) {
 	t.Run("Space opens the preview in mode", func(t *testing.T) {
 		m := NewModelWithSessions(twoFlatSessions())

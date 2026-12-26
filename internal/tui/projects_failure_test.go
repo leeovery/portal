@@ -31,7 +31,8 @@ func TestProjectsPage_AFailedDeleteFlashesAndKeepsTheRows(t *testing.T) {
 	open := func(t *testing.T, store ProjectStore) Model {
 		t.Helper()
 		m := resizedTo(t, New(fakeLister{}, WithProjectStore(store)), 100, 30)
-		return ingestLanding(t, m, nil, projects)
+		m, _ = pressKeys(ingestLanding(t, m, nil, projects), press('x'))
+		return m
 	}
 
 	t.Run("the delete's own words", func(t *testing.T) {
@@ -39,7 +40,7 @@ func TestProjectsPage_AFailedDeleteFlashesAndKeepsTheRows(t *testing.T) {
 		m, _ = land(t, m, cmd)
 
 		view := ansi.Strip(m.View().Content)
-		if want := "couldn't delete project api: no space left on device"; !strings.Contains(view, want) {
+		if want := "couldn't remove project api: no space left on device"; !strings.Contains(view, want) {
 			t.Errorf("the page lacks %q:\n%s", want, view)
 		}
 		if got := len(m.projectList.Items()); got != 2 || m.activePage != PageProjects {
@@ -50,13 +51,13 @@ func TestProjectsPage_AFailedDeleteFlashesAndKeepsTheRows(t *testing.T) {
 	t.Run("over those of a read that then fails too", func(t *testing.T) {
 		m, cmd := pressKeys(open(t, refusingProjects{listErr: project.ErrMalformed}), press('d'), press('y'))
 		m, _ = land(t, m, cmd)
-		if !strings.HasPrefix(m.flashText, "couldn't delete project api") || len(m.projectList.Items()) != 2 {
+		if !strings.HasPrefix(m.flashText, "couldn't remove project api") || len(m.projectList.Items()) != 2 {
 			t.Errorf("flash %q over %d rows, want the delete's failure over both", m.flashText, len(m.projectList.Items()))
 		}
 	})
 }
 
-func TestEditModal_AnEditNotKeptSaysWhy(t *testing.T) {
+func TestAnEditTheProjectCardDidntKeepSaysWhy(t *testing.T) {
 	enter, backspace := keyEnter, tea.KeyPressMsg{Code: tea.KeyBackspace}
 	type edit struct {
 		editor  smProjectEditor
@@ -102,41 +103,33 @@ func TestEditModal_AnEditNotKeptSaysWhy(t *testing.T) {
 			m := smModel(t, &tt.editor, &tt.aliases, []string{"a"})
 			m.activePage, m.home = PageProjects, "/home/user"
 			m.termWidth, m.termHeight = 100, 40
-			m.editFocus = tt.field
-			m.editAliasCursor = tt.cursor
-			whole := editModalWidth(m)
+			m.edit.focus = tt.field
+			m.edit.aliasAt = tt.cursor
 
 			m, _ = pressKeys(m, tt.keys...)
 
-			view := strings.Join(strings.Fields(ansi.Strip(m.viewProjectList())), " ")
+			view := strings.Join(strings.Fields(ansi.Strip(m.viewProjectCard())), " ")
 			if !strings.Contains(view, flashWarningGlyph+" "+tt.want) {
-				t.Errorf("the modal lacks %q:\n%s", tt.want, ansi.Strip(m.viewProjectList()))
+				t.Errorf("the modal lacks %q:\n%s", tt.want, ansi.Strip(m.viewProjectCard()))
 			}
-			if got := editModalWidth(m); got != whole {
-				t.Errorf("the modal is %d cells wide, want it kept at %d", got, whole)
+			if !slices.Equal(m.edit.aliases, tt.wantAliases) || m.edit.name != "proj" {
+				t.Errorf("name %q, aliases %q; want proj, %q", m.edit.name, m.edit.aliases, tt.wantAliases)
 			}
-			if !slices.Equal(m.editAliases, tt.wantAliases) || m.editName != "proj" {
-				t.Errorf("name %q, aliases %q; want proj, %q", m.editName, m.editAliases, tt.wantAliases)
-			}
-			if m.editMode != editModeNavigate {
+			if m.edit.mode != editModeNavigate {
 				t.Error("still editing, want the field gone back")
 			}
 
-			if m, _ = pressKeys(m, tea.KeyPressMsg{Code: tea.KeyTab}); m.editFault != "" {
-				t.Errorf("the next key left %q up", m.editFault)
+			if m, _ = pressKeys(m, tea.KeyPressMsg{Code: tea.KeyTab}); m.edit.note.text != "" {
+				t.Errorf("the next key left %q up", m.edit.note.text)
 			}
 		})
 	}
 }
 
-func editModalWidth(m Model) int {
-	return ansi.StringWidth(strings.Split(m.renderEditProjectContent(), "\n")[0])
-}
-
-func TestEditModal_OpenedOnAliasesItCannotReadSaysSo(t *testing.T) {
+func TestTheProjectCardOpenedOnAliasesItCannotReadSaysSo(t *testing.T) {
 	m := New(fakeLister{}, WithProjectStore(stubProjectStore{}), WithProjectEditor(&smProjectEditor{}), WithAliasEditor(&smAliasEditor{loadErr: errDisk}))
 	m = ingestLanding(t, resizedTo(t, m, 100, 40), nil, oneProjectLoaded())
-	m, _ = pressKeys(m, press('e'))
+	m, _ = pressKeys(m, press('x'), press('e'))
 	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "couldn't read the aliases: no space left on device") {
 		t.Errorf("the modal doesn't say why it shows no aliases:\n%s", view)
 	}

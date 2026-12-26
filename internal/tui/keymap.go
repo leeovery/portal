@@ -44,7 +44,7 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "→", Action: "fold", HelpAction: "Fold or open a group, or its asleep"},
 		{Key: "h", Action: "hide", HelpAction: "Hide the group, when by group"},
 		{Key: groupsKey, Action: "show hidden", HelpAction: "Show hidden groups"},
-		{Key: "n", Action: "new", HelpAction: "New session in this folder"},
+		{Key: "n", Action: "new", HelpAction: "Start a new session"},
 		{Key: "/", Action: "find", HelpAction: "Find a session"},
 		{Key: "z", Action: "snooze", HelpAction: "Snooze the session"},
 		{Key: "r", Action: "rename", HelpAction: "Rename the session"},
@@ -68,7 +68,7 @@ func projectsKeymap() []keymapEntry {
 		{Key: "/", Action: "filter", HelpAction: "Filter projects", Core: true},
 		{Key: "t", Action: "theme", HelpAction: "Theme picker", Core: true},
 		{Key: "d", Action: "delete", HelpAction: "Delete project", Destructive: true},
-		{Key: "n", Action: "new in cwd", HelpAction: "New session in cwd"},
+		{Key: "n", Action: "new", HelpAction: "Start a new session"},
 		{Key: "q", Action: "quit", HelpAction: "Quit"},
 		{Key: "esc", Action: "back", HelpAction: "Back / quit"},
 		{Key: "?", Action: "help", HelpAction: "Show this help", Core: true, RightAligned: true},
@@ -96,15 +96,6 @@ func helpModalKeymap() []keymapEntry {
 	return []keymapEntry{
 		{Key: helpScrollKey, Action: "scroll", HelpAction: "Scroll the keys"},
 		{Key: "esc", Action: "close", HelpAction: "Close this help"},
-	}
-}
-
-// A footer-copy source, not a help reference — no Core/RightAligned flags.
-func commandPendingKeymap() []keymapEntry {
-	return []keymapEntry{
-		{Key: "enter", HelpKey: "⏎", Action: "run here"},
-		{Key: "n", Action: "run in cwd"},
-		{Key: "esc", Action: "cancel"},
 	}
 }
 

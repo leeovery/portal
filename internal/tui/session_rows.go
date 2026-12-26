@@ -158,8 +158,11 @@ func cellsOf(parts []inkedText) int {
 }
 
 // end draws parts at the row's right, where what is drawn leaves them room.
-func (r *rowCells) end(parts ...inkedText) {
-	from := r.width - edgeCells - cellsOf(parts)
+func (r *rowCells) end(parts ...inkedText) { r.endBy(r.width-edgeCells, parts...) }
+
+// endBy is end, the last of parts ending before column.
+func (r *rowCells) endBy(column int, parts ...inkedText) {
+	from := column - cellsOf(parts)
 	if from < r.at {
 		return
 	}

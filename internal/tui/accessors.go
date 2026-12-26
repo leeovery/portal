@@ -116,9 +116,8 @@ func (m Model) WarningsOwedAtTeardown() []BootstrapWarning {
 	return slices.Concat(m.bufferedWarnings, m.pendingBootstrapWarnings)
 }
 
-func (m Model) CommandPending() bool {
-	return m.commandPending
-}
+// StartingSession reports whether the new-session card is open.
+func (m Model) StartingSession() bool { return m.modal == modalNewSession }
 
 func (m Model) Command() []string {
 	return m.command

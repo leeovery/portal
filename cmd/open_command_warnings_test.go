@@ -11,10 +11,10 @@ import (
 	"github.com/leeovery/portal/internal/warning"
 )
 
-// coldCommandPendingModel is the model `portal open -- <command>` builds on a
+// coldCommandModel is the model `portal open -- <command>` builds on a
 // cold or version-unlatched server: a picker with a command to run alongside a
 // bootstrap still running behind it.
-func coldCommandPendingModel(t *testing.T, terminal tea.Msg) tui.Model {
+func coldCommandModel(t *testing.T, terminal tea.Msg) tui.Model {
 	t.Helper()
 
 	receiver := tea.Cmd(func() tea.Msg { return tui.BootstrapProgressMsg{Index: 1} })
@@ -42,10 +42,10 @@ func (c *refusingConnector) Connect(name string) error {
 	return nil
 }
 
-func TestFinishTUI_ColdCommandPendingRoute(t *testing.T) {
-	t.Run("it writes a down-daemon warning once at teardown on the cold command-pending route", func(t *testing.T) {
+func TestFinishTUI_ColdCommandRoute(t *testing.T) {
+	t.Run("it writes a down-daemon warning once at teardown on the cold route with a command", func(t *testing.T) {
 		warnings := soakedWarnings()
-		model := coldCommandPendingModel(t, tui.BootstrapCompleteMsg{Warnings: warnings})
+		model := coldCommandModel(t, tui.BootstrapCompleteMsg{Warnings: warnings})
 
 		var canvas, stderr bytes.Buffer
 		if err := finishTUI(model, &observingConnector{onConnect: func() {}}, &canvas, &stderr); err != nil {
@@ -58,7 +58,7 @@ func TestFinishTUI_ColdCommandPendingRoute(t *testing.T) {
 	})
 
 	t.Run("it writes nothing at teardown when the bootstrap warned about nothing", func(t *testing.T) {
-		model := coldCommandPendingModel(t, tui.BootstrapCompleteMsg{Warnings: []warning.Warning{}})
+		model := coldCommandModel(t, tui.BootstrapCompleteMsg{Warnings: []warning.Warning{}})
 
 		var canvas, stderr bytes.Buffer
 		if err := finishTUI(model, &observingConnector{onConnect: func() {}}, &canvas, &stderr); err != nil {
@@ -70,9 +70,9 @@ func TestFinishTUI_ColdCommandPendingRoute(t *testing.T) {
 		}
 	})
 
-	t.Run("it reports a non-nil FatalError at teardown for a command-pending fatal", func(t *testing.T) {
+	t.Run("it reports a non-nil FatalError at teardown for a fatal with a command to run", func(t *testing.T) {
 		fatal := errors.New("clear @portal-restoring: no server")
-		model := coldCommandPendingModel(t, tui.BootstrapFatalMsg{FailedStep: 8, Message: "bootstrap failed", Err: fatal})
+		model := coldCommandModel(t, tui.BootstrapFatalMsg{FailedStep: 8, Message: "bootstrap failed", Err: fatal})
 
 		if model.FatalError() == nil {
 			t.Fatal("FatalError() is nil; the process would exit 0 on a failed bootstrap")

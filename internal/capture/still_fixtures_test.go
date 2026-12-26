@@ -57,16 +57,16 @@ func TestSessionsHelpFixture_DrawsTheKeybindingsModal(t *testing.T) {
 	}
 }
 
-func TestProjectsEditFixture_DrawsTheSeededProjectsChips(t *testing.T) {
-	m, frame := stillFrame(t, "projects-edit")
+func TestProjectCardFixture_DrawsItsProjectsFields(t *testing.T) {
+	m, frame := stillFrame(t, "project-card")
 
-	if m.ActivePage() != tui.PageProjects {
-		t.Errorf("ActivePage() = %d, want the Projects page the modal opens over", m.ActivePage())
+	if m.ActivePage() != tui.PageSessions {
+		t.Errorf("ActivePage() = %d, want the sessions the card opens over", m.ActivePage())
 	}
-	assertLineHolds(t, frame, "Edit Project", "relay-v1-api")
-	assertLineHolds(t, frame, "│ relay-v1-api", "│")
-	assertLineHolds(t, frame, "│ rapi │", "│ v1 │", "+ add")
-	assertLineHolds(t, frame, "ALIASES")
+	assertLineHolds(t, frame, "Edit project relay")
+	assertLineHolds(t, frame, "│ relay", "│")
+	assertLineHolds(t, frame, "│ rl │", "+ add")
+	assertLineHolds(t, frame, "│ harbour │", "┃ orchard ┃", "+ new")
 }
 
 func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {

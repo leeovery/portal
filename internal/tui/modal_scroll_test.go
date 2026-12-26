@@ -102,15 +102,17 @@ func TestTheHelpModalsArrowsScrollItsKeys(t *testing.T) {
 	}
 }
 
-// Tab carries the edit modal's view to each field it focuses, every row of
+// Tab carries the project card's view to each field it focuses, every row of
 // the field shown, round to the first again.
-func TestTabKeepsTheEditModalsFocusedFieldInView(t *testing.T) {
+func TestTabKeepsTheProjectCardsFocusedFieldInView(t *testing.T) {
 	m := editOpenAt(t, shortModalWidth, shortModalHeight)
 	for i := range 4 {
 		view := drawn(m)
-		for _, row := range m.editModalFields(m.themeState.active, m.colourless)[m.editFocus] {
+		pen := m.cardPen(projectCardWidth)
+		field := []cardField{m.nameField(pen), m.aliasesField(pen), m.groupField(pen)}[m.edit.focus]
+		for _, row := range field.rows {
 			if shown := strings.TrimSpace(ansi.Strip(row)); !strings.Contains(view, shown) {
-				t.Errorf("after %d tabs, focused on field %d, its row %q isn't shown:\n%s", i, m.editFocus, shown, view)
+				t.Errorf("after %d tabs, focused on field %d, its row %q isn't shown:\n%s", i, m.edit.focus, shown, view)
 			}
 		}
 		m = pressed(t, m, tab())
@@ -125,7 +127,7 @@ func TestAModalSignsHiddenRowsOnlyWhileItHidesThem(t *testing.T) {
 	mid := pressed(t, top, down())
 	end := pressed(t, top, slices.Repeat([]tea.KeyPressMsg{down()}, 30)...)
 	editTop := editOpenAt(t, shortModalWidth, shortModalHeight)
-	editEnd := pressed(t, editTop, tab())
+	editEnd := pressed(t, editTop, tab(), tab())
 	for _, tt := range []struct {
 		name string
 		m    Model
@@ -178,7 +180,7 @@ func TestEveryModalDrawsItsBorderWithinThePage(t *testing.T) {
 		},
 		"delete": func(w, h int) Model {
 			m := projectsAt(t, w, h)
-			m.modal, m.pendingDeleteName, m.pendingDeletePath = modalDeleteProject, "one", "/p/one"
+			m.modal, m.removing = modalRemoveProject, project.Project{Name: "one", Path: "/p/one"}
 			return m
 		},
 	}

@@ -15,14 +15,11 @@ const noticeBarGlyph = "▌"
 // What tells a warning apart under NO_COLOR: no other band carries it.
 const flashWarningGlyph = "⚠"
 
-// bandInfo and bandCommand are the same element at the base — same bar, same
-// tint — with bandCommand only layering a caret + chip on top.
 type noticeBandRole int
 
 const (
 	bandWarning noticeBandRole = iota
 	bandInfo
-	bandCommand
 	// bandDone says what was just done, naming what it was done to in the
 	// attention colour.
 	bandDone
@@ -37,14 +34,6 @@ const (
 // escDismissHint names the key that takes down a band that stays till then.
 const escDismissHint = "esc dismiss"
 
-const commandBandCaret = "▸"
-
-const commandBandText = "Pick a project to run"
-
-// The wait a pick taken while the concurrent bootstrap is still running
-// announces: the keypress was taken, and the mint follows the bootstrap.
-const stagedMintBandText = "Finishing startup — your pick will run when it's done"
-
 const noGroupsSignpostText = "No groups yet — link a folder to one: portal group link <group> <folder>"
 
 func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
@@ -58,7 +47,7 @@ func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
 
 func (r noticeBandRole) tintToken(th theme.Theme) theme.Token {
 	switch r {
-	case bandInfo, bandCommand:
+	case bandInfo:
 		return th.BgSelection
 	default:
 		return th.BgAttention
@@ -199,33 +188,6 @@ func renderNoticeBandRows(role noticeBandRole, said bandRows, width int, th them
 	return strings.Join(lines, "\n")
 }
 
-const commandChipPadX = 1
-
-func renderCommandBand(command []string, width int, th theme.Theme, colourless bool) string {
-	w := headerWidthOrFallback(width)
-	base := newBandBase(bandCommand, th, colourless)
-
-	caret := noticeBandFgStyle(bandCommand.barToken(th), base.tint, th, colourless).Render(commandBandCaret)
-	text := noticeBandFgStyle(th.TextOnSelection, base.tint, th, colourless).Render(commandBandText)
-	chip := renderCommandChip(strings.Join(command, " "), th, colourless)
-
-	row := lipgloss.JoinHorizontal(lipgloss.Top, base.bar, base.gap, caret, base.gap, text, base.gap, chip)
-	return noticeBandPadRight(row, lipgloss.Width(row), w, base.tint, th, colourless)
-}
-
-func renderCommandChip(command string, th theme.Theme, colourless bool) string {
-	if colourless {
-		pad := strings.Repeat(" ", commandChipPadX)
-		return pad + command + pad
-	}
-	chip := lipgloss.NewStyle().
-		Foreground(th.AccentAttention.Color()).
-		Background(th.BgAttention.Color()).
-		Padding(0, commandChipPadX).
-		Render(command)
-	return chip
-}
-
 func noticeBandPadRight(seg string, segWidth, w int, tint theme.Token, th theme.Theme, colourless bool) string {
 	return padRightWithStyle(seg, segWidth, w, noticeBandTintStyle(tint, th, colourless))
 }
@@ -257,14 +219,6 @@ func (m Model) activeProjectNoticeBand() (role noticeBandRole, said notice, ok b
 	if role, said, live := m.flashSlotClaim(); live {
 		return role, said, true
 	}
-	// Above the commandPending arm: the banner asking for a pick is displaced
-	// once the pick is made.
-	if m.stagedMint {
-		return bandInfo, notice{text: stagedMintBandText}, true
-	}
-	if m.commandPending {
-		return bandCommand, notice{text: commandBandText}, true
-	}
 	return bandWarning, notice{}, false
 }
 
@@ -281,8 +235,6 @@ func (m Model) renderActiveProjectNoticeBand() string {
 func (m Model) renderBand(role noticeBandRole, said notice) string {
 	th, width := m.themeState.active, m.contentWidth()
 	switch role {
-	case bandCommand:
-		return renderCommandBand(m.command, width, th, m.colourless)
 	case bandStartup:
 		fitted, _ := m.fittedStartupWarnings()
 		return renderNoticeBandRows(role, bandRows{rows: fitted.rows, hint: fitted.hint}, width, th, m.colourless)

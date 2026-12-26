@@ -11,35 +11,17 @@ func (m *Model) evaluateDefaultPage() {
 	if m.defaultPageEvaluated {
 		return
 	}
-	if m.commandPending {
-		if !m.projectsLoaded {
-			return
-		}
-	} else if !m.sessionsLoaded || !m.projectsLoaded {
+	if !m.sessionsLoaded || !m.projectsLoaded {
 		return
 	}
 	m.defaultPageEvaluated = true
-	opening := m.openingPage()
 	if !m.begun {
-		m.activePage = opening
+		m.activePage = PageSessions
 	}
 
-	m.applyInitialFilter(opening)
+	m.applyInitialFilter()
 	m.applySearchLanding()
 	m.applyInitialCursor()
-}
-
-func (m Model) openingPage() page {
-	switch {
-	case m.commandPending:
-		return PageProjects
-	// A search is session-domain by declaration: a term matching nothing, and a
-	// machine with no live sessions, still land on Sessions.
-	case m.searchForm || len(m.sessionList.all) > 0:
-		return PageSessions
-	default:
-		return PageProjects
-	}
 }
 
 // Build wires no initial filter alongside a search form, so exactly one of the
@@ -50,13 +32,8 @@ func (m *Model) applySearchLanding() {
 	}
 }
 
-func (m *Model) applyInitialFilter(opening page) {
-	if m.initialFilter == "" {
-		return
-	}
-	if opening == PageProjects {
-		m.landProjectFilter(m.initialFilter)
-	} else {
+func (m *Model) applyInitialFilter() {
+	if m.initialFilter != "" {
 		m.landSessionFilter(m.initialFilter)
 	}
 	m.initialFilter = ""
@@ -81,26 +58,6 @@ func (m *Model) landSessionFilter(text string) {
 		l.Select(at)
 	default:
 		*l = was
-	}
-}
-
-// landProjectFilter is landSessionFilter for the projects.
-func (m *Model) landProjectFilter(text string) {
-	l := &m.projectList
-	if m.begun && l.FilterState() != list.Unfiltered {
-		return
-	}
-	held, row := l.SelectedItem(), l.Index()
-	filterList(l, text, list.FilterApplied)
-	switch at := indexOf(idOf(held), l.VisibleItems()); {
-	case !m.begun || !m.projectsSeen || held == nil:
-		focusUnmatchedFilter(l)
-	case at >= 0:
-		l.Select(at)
-	default:
-		l.ResetFilter()
-		syncPagination(l)
-		l.Select(row)
 	}
 }
 

@@ -15,7 +15,7 @@ This page covers the TUI that `x` opens: its keys, the session list and its thre
 - [Multi-select and new windows](#multi-select-and-new-windows)
 - [Themes](#themes)
 
-The TUI has three views: the session list, the Projects page, and the scrollback preview. It paints its own canvas in the colours of the active theme. It opens on the session list, or on Projects when there are no sessions to list. Inside a session, the list leaves out the one you're in.
+The TUI has three views: the session list, the Projects page, and the scrollback preview. It paints its own canvas in the colours of the active theme. It opens on the session list. Inside a session, the list leaves out the one you're in.
 
 ## Keys
 
@@ -38,17 +38,17 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 | `r` | Rename session (sets its [label](sessions.md#labels)) (sessions list only) |
 | `z` | [Snooze](sessions.md#snoozing-a-session) the highlighted session (sessions list only) |
 | `k` | Kill session, after a confirmation (sessions list only) |
-| `e` | Edit the highlighted project, or the highlighted session's: name, aliases |
+| `e` | Edit the highlighted project, or the highlighted session's: [name, aliases, group](#editing-a-project) |
 | `d` | Delete the highlighted project, after a confirmation (Projects only) |
-| `n` | New session at the current directory's git root |
+| `n` | [Start a session](#starting-a-session) |
 | `?` | Show the current page's keys |
 | `q` / `Esc` | Quit (`Esc` clears an active filter first) |
 
 ## Mouse and touch
 
-The picker reads the mouse, so a wheel, a trackpad, or a swipe on a touch terminal moves the highlight through the sessions, projects and theme lists and scrolls the preview. A scroll stays with what it began on: momentum still running as you close the preview or a panel doesn't carry into the list behind it.
+The picker reads the mouse, so a wheel, a trackpad, or a swipe on a touch terminal moves the highlight through the sessions, projects and theme lists and the folders of the new-session card, and scrolls the preview. A scroll stays with what it began on: momentum still running as you close the preview or a panel doesn't carry into the list behind it.
 
-Tapping a session or project row opens it, as `Enter` would; in multi-select a tap marks the row instead, as `m` would. Tapping a heading does nothing. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
+Tapping a session or project row opens it, as `Enter` would, and tapping a folder in the new-session card starts a session there; in multi-select a tap marks the row instead, as `m` would. Tapping a heading does nothing. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
 
 ## The session list
 
@@ -98,6 +98,22 @@ Portal remembers what you fold and hide. With no groups at all, everything is un
 
 `k` on the sessions list asks to confirm before it kills the highlighted session: `y` kills it, and `Esc` keeps it. On a sleeping session it asks the same way before it deletes what was saved. A kill is final, as [`xctl kill`](commands.md#xctl-kill) is: see [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt). `Alt+Q` inside a session asks too, on a prompt with keys of its own; see [Keys in a session](sessions.md#keys-in-a-session).
 
+## Starting a session
+
+`n` opens a card to start a session in. It lists the folder you ran `x` from, then your projects, most recently used first, each with its group, its folder and how long ago you last started a session there. A project of a [hidden group](#by-group) shows only once you type for it.
+
+Type to narrow the list: what you type can be part of a project's name, alias, group or folder. Type a path, such as `~/Code/new`, and its folder is offered once Portal has found one there, with the folders you could go on to under it. A folder inside a git repository starts its session at the repository's root, as [`xctl open -p`](commands.md) does.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Move up / down |
+| `Ctrl+↑` / `Ctrl+↓` | Move a screenful |
+| `Enter` | Start a session in the highlighted folder |
+| `Tab` | Open the project's card; see [Editing a project](#editing-a-project) |
+| `Esc` | Back to the list |
+
+`x -e "make dev"` or `x -- make dev`, with no target, opens the picker on this card, and the session you start runs the command. Add `-f api` to have `api` typed in it already. `Esc` goes back to the list, and `n` there opens the card again with the command still to run. A session you attach to instead never runs it.
+
 ## Projects
 
 `x` switches between the sessions list and the Projects page, which lists the directories Portal remembers, most recently used first. Projects are remembered as you create sessions, and a project whose directory is gone, rather than on a disk that isn't mounted, is dropped as the picker opens; see [`projects.json`](configuration.md#projectsjson).
@@ -108,26 +124,26 @@ Portal remembers what you fold and hide. With no groups at all, everything is un
 | `Ctrl+↑` / `Ctrl+↓` | Page up / down |
 | `Enter` | New session from the highlighted project |
 | `x` | Switch to Sessions |
-| `e` | Edit the project: its name and aliases; see [Editing a project](#editing-a-project) |
+| `e` | Edit the project: its name, aliases and group; see [Editing a project](#editing-a-project) |
 | `/` | Filter projects |
 | `t` | Theme picker |
 | `d` | Delete the project, after a confirmation; one that fails says why above the list |
-| `n` | New session at the current directory's git root |
+| `n` | [Start a session](#starting-a-session) |
 | `q` | Quit |
 | `Esc` | Clear an applied filter; with none, quit |
 | `?` | Show this page's keys |
 
-A command with no target, `x -e "make dev"` or `x -- make dev`, opens this page to ask where to run it. `Enter` runs it in a new session at the highlighted project, and `n` at the current directory's git root. `x`, `e` and `d` do nothing there.
-
 ## Editing a project
 
-On the [Projects page](#projects), highlight a project and press `e`, or press it on one of the project's sessions in the session list. The edit modal has a **Name** and an **Aliases** field.
+`e` on a session in the list opens its project's card, as `Tab` does on a project in the [new-session card](#starting-a-session). It has a **Name**, **Aliases** and a **Group**.
 
-- `Tab` (or `↑`/`↓`) moves between the fields, and `←`/`→` moves between chips and the trailing `+ add` slot.
+- `Tab` (or `↑`/`↓`) moves between the fields, and `←`/`→` along the aliases or the groups.
 - To add an alias, land on `+ add`, press `Enter` (or `+`), type it, and press `Enter` to save.
-- Press `x` on a chip to remove it.
-- An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken. Nor is any edit that can't be saved. The field goes back, and a line above the modal's keys says why until your next key.
-- Every edit saves immediately, with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the modal.
+- Press `x` on an alias to remove it.
+- An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken. Nor is any edit that can't be saved. The field goes back, and a line above the card's keys says why until your next key.
+- A group chosen is set on this project alone, and saved as you leave the field. `+ new` makes one. `f` goes back to its folder's group, and the line under the groups says which that is.
+- `d` removes the project, after a prompt: Portal forgets its name and group. Its sessions, its aliases and your files stay, and so do the folders linked to its group.
+- Every edit saves with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the card.
 
 ## Groups
 
@@ -144,7 +160,7 @@ A group is a name, such as a client's or a team's. A project is in one group at 
 - **Its folder.** Link a folder to a group, and every project under it is in that group, those you open later included. With one linked folder inside another, the nearest wins.
 - **Its own.** Set a project's own group, and it wins over its folder's.
 
-[`xctl group`](commands.md#xctl-group) does both:
+A project's [card](#editing-a-project) sets its own group, and [`xctl group`](commands.md#xctl-group) does both:
 
 ```bash
 xctl group link harbour ~/Code/harbour   # everything under ~/Code/harbour is in harbour

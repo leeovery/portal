@@ -66,8 +66,7 @@ func (m Model) projectListEmpty() bool {
 }
 
 // emptyProjectsText is what a Projects page with no rows says in their place,
-// ok false when it says nothing. The guidance is left out while a command is
-// pending, when the user is being asked to pick a project; a fault never is.
+// ok false when it says nothing.
 func (m Model) emptyProjectsText() (message, hint string, ok bool) {
 	switch {
 	case !m.projectListEmpty():
@@ -75,8 +74,6 @@ func (m Model) emptyProjectsText() (message, hint string, ok bool) {
 	case m.projectsErr != nil:
 		message, hint = projectsFault(m.projectsErr)
 		return message, hint, true
-	case m.commandPending:
-		return "", "", false
 	default:
 		return emptyProjectsMessage, emptyProjectsHint, true
 	}

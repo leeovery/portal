@@ -181,33 +181,6 @@ func TestSearchFormLanding(t *testing.T) {
 		}
 	})
 
-	t.Run("it leaves the command-pending Projects redirect unchanged", func(t *testing.T) {
-		projects := []project.Project{
-			{Path: t.TempDir(), Name: "myapp"},
-			{Path: t.TempDir(), Name: "other"},
-		}
-		m := Build(Deps{
-			Lister:        fakeLister{},
-			ProjectStore:  stubProjectStore{},
-			InitialMode:   prefs.ModeByState,
-			InitialFilter: "myapp",
-			Command:       []string{"claude"},
-		})
-		m = ingestLanding(t, m, sessions, projects)
-
-		if m.activePage != PageProjects {
-			t.Errorf("activePage = %v, want PageProjects", m.activePage)
-		}
-		if got := m.projectList.FilterState(); got != list.FilterApplied {
-			t.Errorf("project filter state = %v, want FilterApplied", got)
-		}
-		if got := m.projectList.FilterValue(); got != "myapp" {
-			t.Errorf("project filter value = %q, want %q", got, "myapp")
-		}
-		if got := m.sessionList.FilterValue(); got != "" {
-			t.Errorf("session filter value = %q, want empty", got)
-		}
-	})
 }
 
 func TestSearchFormPrecedenceOverInitialFilter(t *testing.T) {

@@ -15,8 +15,9 @@ const (
 	modalTaken
 	modalSnooze
 	modalRename
-	modalDeleteProject
+	modalNewSession
 	modalEditProject
+	modalRemoveProject
 	modalHelp
 )
 
@@ -52,18 +53,26 @@ func renderKillModalOnClearedCanvas(s Session, fromInside bool, width, height in
 	return placeModal(destructiveConfirmLayout(killModalSpec(s, fromInside), th, colourless), 0, width, height, th, colourless)
 }
 
-func renderDeleteModalOnClearedCanvas(name, path string, width, height int, th theme.Theme, colourless bool) string {
-	return placeModal(destructiveConfirmLayout(deleteModalSpec(name, path, th, colourless), th, colourless), 0, width, height, th, colourless)
+func renderRemoveModalOnClearedCanvas(name, path string, width, height int, th theme.Theme, colourless bool) string {
+	return placeModal(destructiveConfirmLayout(removeModalSpec(name, path, th, colourless), th, colourless), 0, width, height, th, colourless)
 }
 
 func renderRenameModalOnClearedCanvas(input textinput.Model, oldName string, width, height int, th theme.Theme, colourless bool) string {
 	return placeModal(renameModalLayout(input, oldName, th, colourless), 0, width, height, th, colourless)
 }
 
-// The body scrolls to the focused field, so Tab carries the view with it.
-func renderEditModalOnClearedCanvas(m Model, width, height int, th theme.Theme, colourless bool) string {
-	layout := m.editModalLayout()
-	return placeModal(layout, m.editModalOffset(layout.room(modalRoom(height))), width, height, th, colourless)
+// viewOverPage is the card or the prompt that stands in place of whatever page is
+// open, false where none is.
+func (m Model) viewOverPage() (string, bool) {
+	switch m.modal {
+	case modalNewSession:
+		return m.viewCard(m.newSessionView(m.startFolders())), true
+	case modalEditProject:
+		return m.viewProjectCard(), true
+	case modalRemoveProject:
+		return renderRemoveModalOnClearedCanvas(m.removing.Name, m.removing.Path, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless), true
+	}
+	return "", false
 }
 
 func (m Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -80,10 +89,12 @@ func (m Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateSnoozeModal(msg)
 	case modalRename:
 		return m.updateRenameModal(msg)
-	case modalDeleteProject:
-		return m.updateDeleteProjectModal(msg)
+	case modalNewSession:
+		return m.updateNewSession(msg)
 	case modalEditProject:
 		return m.updateEditProjectModal(msg)
+	case modalRemoveProject:
+		return m.updateRemoveProjectModal(msg)
 	case modalHelp:
 		return m.updateHelpModal(msg)
 	default:

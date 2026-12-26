@@ -66,6 +66,8 @@ type ThemePersister interface {
 
 type ProjectEditor interface {
 	Rename(path, newName, via string) error
+	SetGroup(path, group, via string) (project.GroupChange, error)
+	ClearGroup(path, via string) (project.GroupChange, error)
 }
 
 // Mutations go through the audited combined methods, not raw Set/Delete/Save, so
@@ -208,31 +210,33 @@ type Model struct {
 	// initialTakenEnded lands the taken modal ended: a capture seed.
 	initialTakenEnded bool
 	// askedKiller kills on y at the prompt the kill key asked for.
-	askedKiller       SessionKiller
-	renameInput       textinput.Model
-	renameTarget      Session
-	pendingDeletePath string
-	pendingDeleteName string
-	command           []string
-	commandPending    bool
+	askedKiller  SessionKiller
+	renameInput  textinput.Model
+	renameTarget Session
+	// newSession and edit are the cards that start a session and edit a project.
+	// removing is the project the prompt asks to remove, and removeFrom what the
+	// prompt is over.
+	newSession newSession
+	edit       projectEdit
+	removing   project.Project
+	removeFrom modalState
+	// groupSaves are the projects' groups still to be stored, the first of them
+	// being so now.
+	groupSaves []groupSave
+	// folders reads the disk for the new-session card.
+	folders FolderReader
+	// command is what every session the picker makes runs, nil for a shell.
+	command []string
 
 	minElapsed        bool
 	bootstrapComplete bool
 
 	// Once fatalActive is set the model stays on the loading page and stops gating
-	// on BootstrapCompleteMsg, which will never arrive. A command-pending model
-	// has no loading page: it quits instead, and mints nothing on the way out.
+	// on BootstrapCompleteMsg, which will never arrive.
 	fatalActive  bool
 	fatalStep    int
 	fatalMessage string
 	fatalErr     error
-
-	// A pick taken while the bootstrap was still in flight, minted from the
-	// terminal complete event instead. stagedMint carries the claim so a staged
-	// empty directory — a model whose cwd never resolved — stays distinguishable
-	// from nothing staged.
-	stagedMint    bool
-	stagedMintDir string
 
 	// The bootstrap running behind the picker, nil when none runs: one blocking
 	// receive re-issued per event, which preserves exact event order even under
@@ -357,27 +361,6 @@ type Model struct {
 	// Which page's cursor has had a row under it on screen, before settling.
 	sessionsSeen, projectsSeen bool
 
-	// The two-mode (navigate/edit) immediate-persist state machine: no batch
-	// buffer and no dirty state, every element persists on exit-edit.
-	editProject project.Project
-	editMode    editMode
-	editFocus   editField
-	editName    string
-	editAliases []string
-	// editAliasCursor is the focused element's index within the aliases: chips
-	// occupy [0, len-1] and the trailing + add slot is at index len.
-	editAliasCursor int
-	// editChanged records that at least one field persisted, so Esc refreshes the
-	// cached records + grouping index. Not a dirty flag — it is already on disk.
-	editChanged bool
-	// editFault is why the last edit wasn't kept, shown until the next key.
-	editFault string
-
-	// Live-edit buffer (only meaningful while editMode == editModeEdit).
-	editBuffer    string
-	editCursor    int
-	editIsNewChip bool // the live chip is brand-new (vanishes on Esc-discard)
-
 	// The row a pointer press landed on, awaiting its release (pointer.go).
 	tapPress *tapTarget
 	// The wheel gesture under way and the surface it began on (pointer.go).
@@ -469,19 +452,16 @@ func (m Model) Init() tea.Cmd {
 		cmds = append(cmds, flashTickCmd(m.flashGen))
 	}
 
-	switch {
-	case m.commandPending:
-		cmds = append(cmds, m.loadProjects())
-	case m.activePage == PageLoading:
+	if m.activePage == PageLoading {
 		loadingPadTick := tea.Tick(LoadingMinDuration, func(time.Time) tea.Msg {
 			return LoadingMinElapsedMsg{}
 		})
 		cmds = append(cmds, m.listBeforeRestore(), loadingPadTick, m.loadProjects())
-	default:
+	} else {
 		cmds = append(cmds, m.fetchSessionsCmd(), m.loadProjects())
 	}
 
-	// Every branch subscribes from here, so a branch added later cannot silently
+	// Both subscribe from here, so a branch added later cannot silently
 	// drop the bootstrap's warnings and its fatal by omitting the rule. A nil
 	// receiver — a picker with no bootstrap behind it, so no loading page — is
 	// dropped by Batch along with any other nil above it.
@@ -496,7 +476,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	next.fitSessionBand()
 	next.noteChange(was, msg)
-	return next, cmd
+	return next, tea.Batch(cmd, next.settleNewSession(msg))
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
@@ -583,6 +563,16 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, cmd
 	case openReadMsg:
 		return m.landOpenRead(msg)
+	case folderLooksMsg:
+		return m, m.takeInLooks(msg)
+	case typedLookMsg:
+		m.takeInTypedLook(msg)
+		return m, nil
+	case insideMsg:
+		m.takeInInside(msg)
+		return m, nil
+	case groupSavedMsg:
+		return m.landGroupSaved(msg)
 	case takenWatchTickMsg:
 		return m, m.readTaken(msg)
 	case takenReadMsg:
@@ -626,28 +616,13 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// accumulate dead state on the model.
 		if m.activePage == PageLoading {
 			m.bufferedWarnings = msg.Warnings
-		} else if m.commandPending {
-			// No loading gate to hand these to, and this page's band is the
-			// pending-command banner's, so the teardown write is the route.
-			m.pendingBootstrapWarnings = append(m.pendingBootstrapWarnings, msg.Warnings...)
 		}
-		// Sequenced after the warnings append so what this event carried is staged
-		// for the teardown to write before the mint's connect takes the process.
-		// The fatalActive early return above is what denies a complete arriving
-		// after a fatal.
-		if m.stagedMint {
-			dir := m.stagedMintDir
-			m.stagedMint = false
-			m.stagedMintDir = ""
-			// The wait is over, so the band drops back to the pending-command banner.
-			(&m).resyncPageLayouts()
-			return m, m.mintSession(dir)
-		}
+		staged := m.startStaged()
 		if m.minElapsed && m.activePage == PageLoading {
 			m, cmd = m.dismissLoadingGate()
-			return m, cmd
+			return m, tea.Batch(staged, cmd)
 		}
-		return m, nil
+		return m, staged
 	case BootstrapFatalMsg:
 		// The loading page must stay on PageLoading — never a half-restored picker
 		// — and this is a terminal event, so the receiver is not re-issued.
@@ -655,10 +630,9 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case ProjectsLoadedMsg:
 		return m.applyProjectsLoaded(msg)
 	case SessionCreatedMsg:
-		m.selected = msg.SessionName
-		return m, tea.Quit
+		return m.landCreated(msg)
 	case sessionCreateErrMsg:
-		return m.mintFailed(msg.Err)
+		return m.mintFailed(msg.Err, msg.start)
 	case previewDismissedMsg:
 		cmd := m.exitPreviewToSessions()
 		return m, cmd
@@ -777,6 +751,9 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.fatalActive && isKey && (isRuneKey(keyMsg, "q") || keyIsCode(keyMsg, tea.KeyEscape)) {
 			return m, tea.Quit
 		}
+		if m.modal != modalNone {
+			return m.updateModal(msg)
+		}
 		return m, nil
 	case PageProjects:
 		return m.updateProjectsPage(msg)
@@ -819,6 +796,9 @@ func (m Model) View() tea.View {
 }
 
 func (m Model) viewString() string {
+	if over, ok := m.viewOverPage(); ok {
+		return over
+	}
 	switch m.activePage {
 	case PageLoading:
 		return m.viewLoading()

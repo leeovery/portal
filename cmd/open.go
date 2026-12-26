@@ -131,6 +131,8 @@ interactive form.
 
 A command to run in a freshly minted session is scoped with -e/--exec or after a
 -- separator; command scoping applies to mint outcomes only, never to an attach.
+With no target, the picker opens on a card asking where to start that session;
+with -f, <text> is typed in it already.
 
 Passing two or more targets (or one glob that expands to several sessions) opens a
 portal to each: this terminal becomes the first surface and the remaining N−1 open
@@ -592,6 +594,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		WatchEvery:    tui.WatchSessionsEvery,
 		Folds:         folds,
 		AliasEditor:   aliasStore,
+		Folders:       pickerFolders{},
 		Creator:       newIndexingCreator(cmd.Context(), store, b, "tui"),
 		History:       b,
 		DirRunner:     resolver.NewGitRunner(cmd.Context()),

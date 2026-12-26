@@ -27,7 +27,7 @@ demo/record.sh portal-cold loading    # the tapes named
 | `preview` | fixture `preview-screen` | 120 × 40 | `art/preview.webp`, a still: a session's scrollback, previewed |
 | `help-modal` | fixture `sessions-help` | 120 × 40 | `art/help-modal.webp`, a still: the keys, over the sessions |
 | `projects` | fixture `projects` | 120 × 40 | `art/projects.webp`, a still: the Projects page |
-| `edit-project` | fixture `projects-edit` | 120 × 40 | `art/edit-project.webp`, a still: a project's name and aliases, open to edit |
+| `edit-project` | fixture `project-card` | 108 × 44 | `art/edit-project.webp`, a still: a project's card, its name, aliases and group |
 | `filtering` | fixture `sessions-filtering` | 120 × 40 | `art/filtering.webp`, a still: the sessions narrowed as a filter is typed |
 | `kill-confirm` | fixture `sessions-kill-confirm` | 120 × 40 | `art/kill-confirm.webp`, a still: a kill, asked to confirm |
 | `theme-panel` | fixture `theme-panel-open` | 120 × 40 | `art/theme-panel.webp`, a still: the theme panel over the sessions, its cursor on tokyo-night |

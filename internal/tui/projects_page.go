@@ -127,7 +127,7 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	}
 	var cmd tea.Cmd
 	if failure != nil {
-		cmd = m.setFlash(failure.Error())
+		cmd = m.sayFailed(failure)
 	}
 	if !outrun {
 		// The sessions are placed by their projects, and wait for the first read.
@@ -178,23 +178,14 @@ func (m Model) updateProjectsPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case isRuneKey(msg, "q"):
 			return m, tea.Quit
 		case isRuneKey(msg, "x"):
-			if m.commandPending {
-				return m, nil
-			}
 			m.activePage = PageSessions
 			// Read again, so what changed meanwhile shows on return.
 			return m, m.fetchSessionsCmd()
 		case isRuneKey(msg, "n"):
-			return m.handleNewInCWD()
+			return m.handleNewSessionKey()
 		case isRuneKey(msg, "d"):
-			if m.commandPending {
-				return m, nil
-			}
 			return m.handleDeleteProjectKey()
 		case isRuneKey(msg, "e"):
-			if m.commandPending {
-				return m, nil
-			}
 			return m.handleEditProjectKey()
 		// Below the SettingFilter guard, so t stays a literal filter character
 		// while the / input is focused — as on Sessions.
@@ -220,19 +211,13 @@ func (m Model) handleProjectEnter() (tea.Model, tea.Cmd) {
 	if m.sessionCreator == nil {
 		return m, nil
 	}
-	m, cmd := m.createSession(pi.Project.Path)
-	return m, cmd
+	return m, m.mintSession(pi.Project.Path, 0)
 }
 
 // With a modal open the page chrome is not composed at all: only the centred
 // panel is returned, and the outer fill paints the cleared backdrop.
 func (m Model) viewProjectList() string {
-	switch m.modal {
-	case modalDeleteProject:
-		return renderDeleteModalOnClearedCanvas(m.pendingDeleteName, m.pendingDeletePath, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
-	case modalEditProject:
-		return renderEditModalOnClearedCanvas(m, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
-	case modalHelp:
+	if m.modal == modalHelp {
 		return m.viewHelpModal()
 	}
 	listView := m.projectList.View()
@@ -296,10 +281,6 @@ func (m Model) renderProjectsFooterForFilterState() string {
 	case list.FilterApplied:
 		return renderProjectsFilterAppliedFooter(m.contentWidth(), m.themeState.active, m.colourless)
 	default:
-		if m.commandPending {
-			return renderCommandPendingFooter(m.contentWidth(), m.themeState.active, m.colourless)
-		}
-		// Gated after command-pending so that footer wins.
 		if m.projectListEmpty() {
 			return renderEmptyProjectsFooter(m.contentWidth(), m.themeState.active, m.colourless)
 		}

@@ -39,7 +39,7 @@ While another Portal is starting, bringing a session back waits for it as a star
 
 ### Minting, and pinning a domain
 
-A new session is named after its project, with a short random ending, such as `api-Rf4TmZ`. A project takes its directory's name until you give it another on the picker's [Projects page](picker.md#projects).
+A new session is named after its project, with a short random ending, such as `api-Rf4TmZ`. A project takes its directory's name until you give it another on its [card in the picker](picker.md#editing-a-project).
 
 Directory targets always create. There is no find-or-create, so `x api` mints even while an `api-*` session runs; reach the existing one with the name, a glob, or `-s`.
 

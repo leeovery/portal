@@ -43,7 +43,7 @@ type BootstrapFatalMsg struct {
 // restoreUnlisted reports whether the picker opened on a loading page and the
 // listing taken after its restore is still to come.
 func (m Model) restoreUnlisted() bool {
-	return m.progressReceiver != nil && !m.commandPending && !m.sessionsLoaded
+	return m.progressReceiver != nil && !m.sessionsLoaded
 }
 
 func (m Model) listBeforeRestore() tea.Cmd {
@@ -111,17 +111,13 @@ func (m Model) bootstrapInFlight() bool {
 }
 
 // enterFatal parks the model in the error state, which ends the run non-zero
-// with message on the loading page's error frame. A command-pending picker
-// has no loading page to render the frame on, and nothing it can do, so it
-// ends the run at once: the teardown reports the fatal.
+// with message on the loading page's error frame, in place of any card over it.
 func (m Model) enterFatal(step int, message string, err error) (Model, tea.Cmd) {
 	m.fatalActive = true
 	m.fatalStep = step
 	m.fatalMessage = message
 	m.fatalErr = err
-	if m.commandPending {
-		return m, tea.Quit
-	}
+	m.modal, m.newSession = modalNone, m.newSession.cleared()
 	return m, nil
 }
 

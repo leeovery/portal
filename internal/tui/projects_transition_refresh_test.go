@@ -117,30 +117,6 @@ func TestProjectsTransitionToleratesNilLister(t *testing.T) {
 	}
 }
 
-func TestProjectsTransitionPreservesCommandPendingGuard(t *testing.T) {
-	for _, key := range []rune{'s', 'x'} {
-		t.Run(string(key), func(t *testing.T) {
-			lister := &stepListerStub{steps: [][]Session{{
-				{Name: "alpha", Attached: false},
-			}}}
-			m := newProjectsTransitionModel(t, lister, nil, prefs.ModeByState)
-			m.commandPending = true
-
-			got, cmd := pressProjectsKey(t, m, key)
-
-			if got.activePage != PageProjects {
-				t.Errorf("expected to stay on PageProjects in command-pending mode on %q, got %v", string(key), got.activePage)
-			}
-			if cmd != nil {
-				t.Errorf("expected no refresh cmd in command-pending mode on %q, got non-nil", string(key))
-			}
-			if lister.calls != 0 {
-				t.Errorf("expected no ListSessions call in command-pending mode on %q, got %d", string(key), lister.calls)
-			}
-		})
-	}
-}
-
 func TestProjectsNonTransitionKeyDoesNotRefresh(t *testing.T) {
 	lister := &stepListerStub{steps: [][]Session{{
 		{Name: "alpha", Attached: false},

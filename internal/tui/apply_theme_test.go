@@ -131,7 +131,10 @@ func (c *countingProjectStore) Remove(string, string) error {
 	return nil
 }
 
-type countingProjectEditor struct{ calls int }
+type countingProjectEditor struct {
+	noGroupEdits
+	calls int
+}
 
 func (c *countingProjectEditor) Rename(string, string, string) error { c.calls++; return nil }
 

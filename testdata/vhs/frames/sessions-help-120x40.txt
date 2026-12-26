@@ -13,7 +13,7 @@
                                 │  s            Order by state, group or most recent  │
                                 │  →            Fold or open a group, or its asleep   │
                                 │  h            Hide the group, when by group         │
-                                │  n            New session in this folder            │
+                                │  n            Start a new session                   │
                                 │  /            Find a session                        │
                                 │  z            Snooze the session                    │
                                 │  r            Rename the session                    │

@@ -104,25 +104,23 @@ func TestEmptyProjects_SayWhyTheProjectsCouldNotBeRead(t *testing.T) {
 		"a file that doesn't decode": {malformed, projectsMalformedMessage, projectsMalformedHint},
 		"a file it can't open":       {denied, projectsUnreadMessage, "permission denied"},
 	} {
-		for _, command := range [][]string{nil, {"make", "dev"}} {
-			t.Run(fmt.Sprintf("%s, command %v", name, command), func(t *testing.T) {
-				m := emptyProjectsModel(t, testDarkTheme(t)).WithCommand(command)
-				model, _ := m.Update(ProjectsLoadedMsg{Err: tc.err})
+		t.Run(name, func(t *testing.T) {
+			m := emptyProjectsModel(t, testDarkTheme(t))
+			model, _ := m.Update(ProjectsLoadedMsg{Err: tc.err})
 
-				vis := ansi.Strip(model.View().Content)
-				if !strings.Contains(vis, tc.message) || !strings.Contains(vis, tc.hint) {
-					t.Errorf("page doesn't say %q and %q:\n%s", tc.message, tc.hint, vis)
-				}
-				if strings.Contains(vis, emptyProjectsMessage) {
-					t.Errorf("page says %q of a file it couldn't read", emptyProjectsMessage)
-				}
+			vis := ansi.Strip(model.View().Content)
+			if !strings.Contains(vis, tc.message) || !strings.Contains(vis, tc.hint) {
+				t.Errorf("page doesn't say %q and %q:\n%s", tc.message, tc.hint, vis)
+			}
+			if strings.Contains(vis, emptyProjectsMessage) {
+				t.Errorf("page says %q of a file it couldn't read", emptyProjectsMessage)
+			}
 
-				model, _ = model.Update(ProjectsLoadedMsg{})
-				if vis := ansi.Strip(model.View().Content); strings.Contains(vis, tc.message) {
-					t.Errorf("page still says %q after a load that worked", tc.message)
-				}
-			})
-		}
+			model, _ = model.Update(ProjectsLoadedMsg{})
+			if vis := ansi.Strip(model.View().Content); strings.Contains(vis, tc.message) {
+				t.Errorf("page still says %q after a load that worked", tc.message)
+			}
+		})
 	}
 }
 
@@ -130,7 +128,7 @@ func TestEmptyProjects_ReplacesFooterFromProjectsDescriptor(t *testing.T) {
 	m := emptyProjectsModel(t, testDarkTheme(t))
 	vis := ansi.Strip(m.View().Content)
 
-	for _, want := range []string{"n new in cwd", "x sessions", "/ filter", "? help"} {
+	for _, want := range []string{"n new", "x sessions", "/ filter", "? help"} {
 		if !strings.Contains(vis, want) {
 			t.Errorf("empty-projects footer missing replaced entry %q:\n%s", want, vis)
 		}
@@ -138,7 +136,7 @@ func TestEmptyProjects_ReplacesFooterFromProjectsDescriptor(t *testing.T) {
 	if strings.Contains(vis, "x projects") {
 		t.Errorf("empty-projects footer must read `x sessions` (Projects descriptor), not `x projects`:\n%s", vis)
 	}
-	for _, banned := range []string{"navigate", "new session", "edit"} {
+	for _, banned := range []string{"navigate", "edit"} {
 		if strings.Contains(vis, banned) {
 			t.Errorf("empty-projects footer must FULLY replace the standard footer (found %q):\n%s", banned, vis)
 		}
@@ -224,7 +222,7 @@ func TestEmptyStates_ColourlessLegibleOnNativeBg(t *testing.T) {
 
 	footer := renderEmptyProjectsFooter(referenceFooterWidth, testDarkTheme(t), true)
 	keyRow := footerVisible(strings.Split(footer, "\n")[1])
-	for _, want := range []string{"n new in cwd", "x sessions", "/ filter", "? help"} {
+	for _, want := range []string{"n new", "x sessions", "/ filter", "? help"} {
 		if !strings.Contains(keyRow, want) {
 			t.Errorf("colourless empty-projects footer dropped %q:\n%s", want, keyRow)
 		}

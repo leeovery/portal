@@ -91,9 +91,6 @@ func filteredLaunches(t *testing.T) map[string]func(w, h int) Model {
 		"an initial filter on Sessions": func(w, h int) Model {
 			return launchedWith(t, New(fakeLister{}).WithInitialFilter(filterTerm), w, h, false)
 		},
-		"an initial filter on Projects": func(w, h int) Model {
-			return launchedWith(t, New(fakeLister{}).WithInitialFilter(filterTerm), w, h, true)
-		},
 		"a search": func(w, h int) Model {
 			m := Build(Deps{Lister: fakeLister{}, ProjectStore: stubProjectStore{}, Search: &SearchForm{Term: filterTerm}})
 			return launchedWith(t, m, w, h, false)

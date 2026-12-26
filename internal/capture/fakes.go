@@ -198,6 +198,36 @@ type fakeProjectEditor struct{}
 
 func (fakeProjectEditor) Rename(string, string, string) error { return nil }
 
+func (fakeProjectEditor) SetGroup(string, string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
+
+func (fakeProjectEditor) ClearGroup(string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
+
+// fakeFolders has every folder there but those gone, and in each folder those
+// inside names.
+type fakeFolders struct {
+	gone   []string
+	inside map[string][]string
+}
+
+func (f fakeFolders) Look(path string) tui.FolderLook {
+	if slices.Contains(f.gone, path) {
+		return tui.FolderGone
+	}
+	return tui.FolderThere
+}
+
+func (f fakeFolders) Folders(dir string) []string {
+	var folders []string
+	for _, name := range f.inside[dir] {
+		folders = append(folders, filepath.Join(dir, name))
+	}
+	return folders
+}
+
 type fakeAliasEditor struct {
 	aliases map[string]string
 }

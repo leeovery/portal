@@ -53,7 +53,7 @@ The full tour: grouping, fuzzy filter, scrollback preview, projects. Stills belo
 |:---:|:---:|
 | <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="Scrollback preview" width="430"></a><br>**Peek-mode scrollback preview** |
 | <a href="docs/how-it-works.md#bootstrap-and-restoration"><img src="art/loading.webp" alt="Honest loading screen" width="430"></a><br>**Concurrent cold-boot loading** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Per-page `?` keymap** |
-| <a href="docs/picker.md#projects"><img src="art/projects.webp" alt="Projects page" width="430"></a><br>**Projects** | <a href="docs/picker.md#projects"><img src="art/edit-project.webp" alt="Edit project modal" width="430"></a><br>**Edit project: name, aliases** |
+| <a href="docs/picker.md#projects"><img src="art/projects.webp" alt="Projects page" width="430"></a><br>**Projects** | <a href="docs/picker.md#editing-a-project"><img src="art/edit-project.webp" alt="A project's card" width="430"></a><br>**Edit project: name, aliases, group** |
 | <a href="docs/picker.md#filtering"><img src="art/filtering.webp" alt="Live filter" width="430"></a><br>**Live fuzzy filter** | <a href="docs/picker.md#killing-a-session"><img src="art/kill-confirm.webp" alt="Kill confirmation modal" width="430"></a><br>**Destructive confirm** |
 | <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | |
 

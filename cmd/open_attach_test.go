@@ -642,8 +642,8 @@ func TestReopenPicker(t *testing.T) {
 		if state := opened.SessionListFilterState(); state != list.Unfiltered {
 			t.Errorf("filter state = %v, want unfiltered: a filter or a search reached it", state)
 		}
-		if opened.CommandPending() {
-			t.Error("a command is pending")
+		if opened.StartingSession() {
+			t.Error("it opened on the new-session card")
 		}
 		if opened.Bootstrapping() || opened.ActivePage() != tui.PageSessions {
 			t.Errorf("bootstrapping %v, page %v; want the sessions page with no bootstrap behind it", opened.Bootstrapping(), opened.ActivePage())
@@ -782,7 +782,7 @@ func TestBuildTUIModel_OpensOnTheLandingsFlash(t *testing.T) {
 	if view := ansi.Strip(m.View().Content); !strings.Contains(view, why) {
 		t.Errorf("the picker shows no %q:\n%s", why, view)
 	}
-	if m.SessionListFilterValue() != "" || m.CommandPending() {
-		t.Errorf("filter %q, command pending %v; want a plain picker", m.SessionListFilterValue(), m.CommandPending())
+	if m.SessionListFilterValue() != "" || m.StartingSession() {
+		t.Errorf("filter %q, on the new-session card %v; want a plain picker", m.SessionListFilterValue(), m.StartingSession())
 	}
 }

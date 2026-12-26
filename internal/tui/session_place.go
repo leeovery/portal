@@ -99,6 +99,22 @@ func unasked(dirs []string, asked map[string]bool) ([]string, map[string]bool) {
 	return dirs, next
 }
 
+// withKey is m with v at key, and withoutKey m with nothing there, m itself unchanged.
+func withKey[V any](m map[string]V, key string, v V) map[string]V {
+	next := maps.Clone(m)
+	if next == nil {
+		next = map[string]V{}
+	}
+	next[key] = v
+	return next
+}
+
+func withoutKey[V any](m map[string]V, key string) map[string]V {
+	next := maps.Clone(m)
+	delete(next, key)
+	return next
+}
+
 // joined is known with said over it, neither changed.
 func joined(known, said map[string]string) map[string]string {
 	next := make(map[string]string, len(known)+len(said))
@@ -171,6 +187,10 @@ func (m *Model) findUnplaced() tea.Cmd {
 	if len(cwds) == 0 {
 		return nil
 	}
+	return m.findDirs(cwds)
+}
+
+func (m Model) findDirs(cwds []string) tea.Cmd {
 	runner := m.dirRunner
 	return func() tea.Msg {
 		return placesFoundMsg{askEach(cwds, func(cwd string) string {

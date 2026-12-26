@@ -74,3 +74,18 @@ func (m Model) flashError(err error) (tea.Model, tea.Cmd) {
 	cmd := m.setFlash(err.Error())
 	return m, cmd
 }
+
+// sayFailed says why what was asked didn't happen: in the card open, which covers
+// the list and its flash, or else as a flash.
+func (m *Model) sayFailed(err error) tea.Cmd {
+	note := cardNote{text: err.Error(), amiss: true}
+	switch m.modal {
+	case modalNewSession:
+		m.newSession.note = note
+	case modalEditProject:
+		m.edit.note = note
+	default:
+		return m.setFlash(err.Error())
+	}
+	return nil
+}

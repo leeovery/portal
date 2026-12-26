@@ -42,7 +42,10 @@ type Deps struct {
 	// DirKey reduces a directory to the key sessions are matched to projects
 	// by. Nil takes project.CanonicalDirKey, which resolves symlinks on disk; a
 	// capture pins one that reads nothing.
-	DirKey        func(string) string
+	DirKey func(string) string
+	// Folders reads the disk for the new-session card. Without it, the card offers
+	// only the folders Portal knows of.
+	Folders       FolderReader
 	ModePersister ModePersister
 	// Folds is what the list opens folded, and FoldPersister keeps what is
 	// folded since. Nil keeps it for this picker alone.
@@ -210,6 +213,9 @@ func Build(deps Deps) Model {
 	}
 	if deps.DirKey != nil {
 		opts = append(opts, WithDirKey(deps.DirKey))
+	}
+	if deps.Folders != nil {
+		opts = append(opts, WithFolderReader(deps.Folders))
 	}
 	if deps.Search != nil {
 		opts = append(opts, WithSearchForm(deps.Search.Term), WithSearchDecision(deps.Search.Decide))

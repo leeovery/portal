@@ -131,11 +131,15 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 	}
 	if msg.Err != nil && !m.listed {
 		m.listErr = msg.Err
+		if m.modal == modalNewSession {
+			// The card starts a session with no list, and closing it ends the picker.
+			return m, nil
+		}
 		return m, tea.Quit
 	}
 	var cmd tea.Cmd
 	if msg.Err == nil && !m.readings.outrun(&m.sessionsRead, msg.read) {
-		m.listed = true
+		m.listed, m.listErr = true, nil
 		m.sessionsStamp = msg.stamp.Sessions
 		cmd = tea.Batch(m.applySessions(msg.Sessions), m.findPlaces())
 	}
@@ -265,7 +269,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.multiSelectMode {
 				return m, nil
 			}
-			return m.handleNewInCWD()
+			return m.handleNewSessionKey()
 		case isRuneKey(msg, "e"):
 			if m.multiSelectMode {
 				return m, nil
@@ -355,8 +359,6 @@ func (m Model) viewSessionList() string {
 		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, m.pendingWork, width, height, th, m.colourless)
 	case modalRename:
 		return renderRenameModalOnClearedCanvas(m.renameInput, m.renameTarget.DisplayName(), width, height, th, m.colourless)
-	case modalEditProject:
-		return renderEditModalOnClearedCanvas(m, width, height, th, m.colourless)
 	case modalHelp:
 		return m.viewHelpModal()
 	}

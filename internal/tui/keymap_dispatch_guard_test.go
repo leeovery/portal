@@ -119,8 +119,7 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 		"n": {press: tea.KeyPressMsg{Code: 'n', Text: "n"}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
 			m.sessionCreator = sessionsGuardCreator{}
-			_, cmd := m.updateSessionList(tea.KeyPressMsg{Code: 'n', Text: "n"})
-			return cmd != nil
+			return pressSession(t, m, tea.KeyPressMsg{Code: 'n', Text: "n"}).modal == modalNewSession
 		}},
 		"r": {press: tea.KeyPressMsg{Code: 'r', Text: "r"}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
@@ -197,12 +196,11 @@ func TestProjectsDescriptorDispatchParity(t *testing.T) {
 		"d": {press: tea.KeyPressMsg{Code: 'd', Text: "d"}, honour: func(t *testing.T) bool {
 			m := projectsDispatchModel(t)
 			m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 'd', Text: "d"})
-			return m.modal == modalDeleteProject
+			return m.modal == modalRemoveProject
 		}},
 		"n": {press: tea.KeyPressMsg{Code: 'n', Text: "n"}, honour: func(t *testing.T) bool {
-			m := projectsDispatchModel(t)
-			_, cmd := m.updateProjectsPage(tea.KeyPressMsg{Code: 'n', Text: "n"})
-			return cmd != nil
+			m, _ := pressProject(t, projectsDispatchModel(t), tea.KeyPressMsg{Code: 'n', Text: "n"})
+			return m.modal == modalNewSession
 		}},
 		"q": {press: tea.KeyPressMsg{Code: 'q', Text: "q"}, honour: func(t *testing.T) bool {
 			m := projectsDispatchModel(t)

@@ -424,7 +424,7 @@ func TestFilter_ASearchLandsOnTheFirstMatchAndTypingKeepsToIt(t *testing.T) {
 func TestFilter_TypingPutsTheProjectsCursorOnTheFirstMatch(t *testing.T) {
 	_, all := groupedWorld("app", "beta", "login", "logout")
 	running(t, prefs.ModeByState, nil, all[3:], func(t *testing.T, p *runningPicker) {
-		p.press(keyRune('/'), keyRune('l'))
+		p.press(keyRune('x'), keyRune('/'), keyRune('l'))
 		p.projects = all
 		p.owed = append(p.owed, p.loadProjects())
 		p.settle()
@@ -455,6 +455,7 @@ func TestFilter_EscOnAnAppliedFilterKeepsTheCursorOnItsRow(t *testing.T) {
 
 	t.Run("projects", func(t *testing.T) {
 		running(t, prefs.ModeByState, nil, projects, func(t *testing.T, p *runningPicker) {
+			p.press(keyRune('x'))
 			p.filter("log")
 			p.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEsc)
 			if pi := projectAt(p.projectList); pi.Project.Name != "logout" {

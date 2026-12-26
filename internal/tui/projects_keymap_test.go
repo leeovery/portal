@@ -15,7 +15,7 @@ func TestProjectsKeymap(t *testing.T) {
 			{Key: "/", Action: "filter", HelpAction: "Filter projects", Core: true},
 			{Key: "t", Action: "theme", HelpAction: "Theme picker", Core: true},
 			{Key: "d", Action: "delete", HelpAction: "Delete project", Destructive: true},
-			{Key: "n", Action: "new in cwd", HelpAction: "New session in cwd"},
+			{Key: "n", Action: "new", HelpAction: "Start a new session"},
 			{Key: "q", Action: "quit", HelpAction: "Quit"},
 			{Key: "esc", Action: "back", HelpAction: "Back / quit"},
 			{Key: "?", Action: "help", HelpAction: "Show this help", Core: true, RightAligned: true},
@@ -73,7 +73,7 @@ func TestProjectsKeymap(t *testing.T) {
 		}
 		wantHelp := map[string]string{
 			"d":    "delete",
-			"n":    "new in cwd",
+			"n":    "new",
 			"↑↓":   "navigate",
 			"^↑/↓": "page",
 			"q":    "quit",

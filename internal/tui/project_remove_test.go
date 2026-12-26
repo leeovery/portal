@@ -8,15 +8,15 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-func deleteModalContains(content, s string) bool {
+func removeModalContains(content, s string) bool {
 	return strings.Contains(ansi.Strip(content), s)
 }
 
-func TestDeleteModal_Header(t *testing.T) {
+func TestRemoveProjectPrompt_Header(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", th, false)
-		if !deleteModalContains(content, "▲ Delete project?") {
-			t.Errorf("[%v] header must read '▲ Delete project?'; got:\n%s", themeLabel(th), content)
+		content := renderRemoveModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", th, false)
+		if !removeModalContains(content, "▲ Remove project?") {
+			t.Errorf("[%v] header must read '▲ Remove project?'; got:\n%s", themeLabel(th), content)
 		}
 		if seq := tokenFgSeq(t, th.StateDestructive); !strings.Contains(content, seq) {
 			t.Errorf("[%v] header ▲ + title must render in state.destructive SGR core %q; missing in:\n%s", themeLabel(th), seq, content)
@@ -24,15 +24,15 @@ func TestDeleteModal_Header(t *testing.T) {
 	}
 }
 
-func TestDeleteModal_BodyNameAndPath(t *testing.T) {
+func TestRemoveProjectPrompt_BodyNameAndPath(t *testing.T) {
 	const name = "fern-v1-api"
 	const path = "/Users/lucygray/Code/fennel/fernv1/fern-v1-api"
-	content := renderDeleteModalContent(name, path, testDarkTheme(t), false)
+	content := renderRemoveModalContent(name, path, testDarkTheme(t), false)
 
-	if !deleteModalContains(content, name) {
+	if !removeModalContains(content, name) {
 		t.Errorf("body must contain the project name %q; got:\n%s", name, content)
 	}
-	if !deleteModalContains(content, path) {
+	if !removeModalContains(content, path) {
 		t.Errorf("body must contain the project path %q; got:\n%s", path, content)
 	}
 	nameLine, pathLine := -1, -1
@@ -53,9 +53,9 @@ func TestDeleteModal_BodyNameAndPath(t *testing.T) {
 	}
 }
 
-func TestDeleteModal_BodyColourRoles(t *testing.T) {
+func TestRemoveProjectPrompt_BodyColourRoles(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", th, false)
+		content := renderRemoveModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", th, false)
 		if seq := tokenFgSeq(t, th.StateDestructive); !strings.Contains(content, seq) {
 			t.Errorf("[%v] project name must render in state.destructive SGR core %q; missing in:\n%s", themeLabel(th), seq, content)
 		}
@@ -65,24 +65,24 @@ func TestDeleteModal_BodyColourRoles(t *testing.T) {
 	}
 }
 
-func TestDeleteModal_ConsequenceLine(t *testing.T) {
-	content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", testDarkTheme(t), false)
+func TestRemoveProjectPrompt_ConsequenceLine(t *testing.T) {
+	content := renderRemoveModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", testDarkTheme(t), false)
 
-	if deleteModalContains(content, killConsequence) {
+	if removeModalContains(content, killConsequence) {
 		t.Errorf("delete consequence must NOT read as kill's, ending the session (record-only); got:\n%s", content)
 	}
 	for _, fragment := range []string{"Removes its name and group from Portal.", "Its aliases,", "your sessions and your files stay."} {
-		if !deleteModalContains(content, fragment) {
+		if !removeModalContains(content, fragment) {
 			t.Errorf("consequence must say what goes and what stays, %q; got:\n%s", fragment, content)
 		}
 	}
 }
 
-func TestDeleteModal_Footer(t *testing.T) {
+func TestRemoveProjectPrompt_Footer(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", th, false)
-		for _, frag := range []string{"y delete", "esc cancel"} {
-			if !deleteModalContains(content, frag) {
+		content := renderRemoveModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", th, false)
+		for _, frag := range []string{"y remove", "esc cancel"} {
+			if !removeModalContains(content, frag) {
 				t.Errorf("[%v] footer must contain %q; got:\n%s", themeLabel(th), frag, content)
 			}
 		}
@@ -92,8 +92,8 @@ func TestDeleteModal_Footer(t *testing.T) {
 	}
 }
 
-func TestDeleteModal_SingleToneJoinedPanel(t *testing.T) {
-	content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", testDarkTheme(t), false)
+func TestRemoveProjectPrompt_SingleToneJoinedPanel(t *testing.T) {
+	content := renderRemoveModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", testDarkTheme(t), false)
 
 	dividerCount := 0
 	for raw := range strings.SplitSeq(content, "\n") {
@@ -114,9 +114,9 @@ func TestDeleteModal_SingleToneJoinedPanel(t *testing.T) {
 	}
 }
 
-func TestDeleteModal_Colourless(t *testing.T) {
-	content := renderDeleteModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", testDarkTheme(t), true)
-	if !deleteModalContains(content, "▲ Delete project?") {
+func TestRemoveProjectPrompt_Colourless(t *testing.T) {
+	content := renderRemoveModalContent("fern-v1-api", "/Users/lucygray/Code/fennel", testDarkTheme(t), true)
+	if !removeModalContains(content, "▲ Remove project?") {
 		t.Errorf("colourless delete modal must keep the ▲ destructive glyph + title; got:\n%s", content)
 	}
 	if seq := tokenFgSeq(t, testDarkTheme(t).StateDestructive); strings.Contains(content, seq) {
@@ -130,9 +130,9 @@ func TestDeleteModal_Colourless(t *testing.T) {
 	}
 }
 
-func TestDeleteModal_LongPathTruncates(t *testing.T) {
+func TestRemoveProjectPrompt_LongPathTruncates(t *testing.T) {
 	longPath := "/Users/lucygray/" + strings.Repeat("really-long-directory-segment/", 8) + "end"
-	content := renderDeleteModalContent("fern-v1-api", longPath, testDarkTheme(t), false)
+	content := renderRemoveModalContent("fern-v1-api", longPath, testDarkTheme(t), false)
 	lines := strings.Split(content, "\n")
 
 	var pathLine string
@@ -149,7 +149,7 @@ func TestDeleteModal_LongPathTruncates(t *testing.T) {
 	if pathLine == "" {
 		t.Fatalf("could not locate a truncated path line; content:\n%s", content)
 	}
-	if deleteModalContains(content, longPath) {
+	if removeModalContains(content, longPath) {
 		t.Errorf("the full over-long path must not render verbatim (it must truncate); got:\n%s", content)
 	}
 	for _, raw := range lines {

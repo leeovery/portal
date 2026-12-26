@@ -111,45 +111,15 @@ func TestProjectsFlash_RecomputesListHeight(t *testing.T) {
 	}
 }
 
-func TestProjectsFlash_WinsTheSlotOverCommandPending(t *testing.T) {
-	const flash = "__OUTRANKS__"
-	m := newCommandPendingTestModel(t, 90, 30, sampleProjects(), []string{"npm", "run", "dev"})
-
-	role, _, ok := m.activeProjectNoticeBand()
-	if !ok || role != bandCommand {
-		t.Fatalf("baseline: activeProjectNoticeBand = (role %v, ok %v), want (bandCommand, true)", role, ok)
-	}
-
-	m.setFlash(flash)
-	role, message, ok := m.activeProjectNoticeBand()
-	if !ok {
-		t.Fatalf("no band arbitrated while a flash is live")
-	}
-	if role != bandWarning || message.text != flash {
-		t.Errorf("arbitrated band = (role %v, message %q), want (bandWarning, %q) — the flash outranks the banner", role, message, flash)
-	}
-
-	m.clearFlash()
-	role, _, ok = m.activeProjectNoticeBand()
-	if !ok || role != bandCommand {
-		t.Errorf("after the flash clears: activeProjectNoticeBand = (role %v, ok %v), want the banner back (bandCommand, true)", role, ok)
-	}
-}
-
 func TestProjectsFlash_SingleSlot(t *testing.T) {
 	const flash = "__SINGLE_SLOT__"
-	m := newCommandPendingTestModel(t, 90, 30, sampleProjects(), []string{"npm", "run", "dev"})
+	m := newProjectsFlashModel(t, 90, 30)
 	m.setFlash(flash)
 
 	view := m.viewProjectList()
 	visible := ansi.Strip(view)
 	if !strings.Contains(visible, flash) {
 		t.Errorf("flash must render while it holds the slot:\n%s", visible)
-	}
-	for _, banned := range []string{commandBandText, commandBandCaret, "npm run dev"} {
-		if strings.Contains(visible, banned) {
-			t.Errorf("command-pending banner element %q must NOT co-render with the flash:\n%s", banned, visible)
-		}
 	}
 	if got, want := bandSlotRowCount(view), lipgloss.Height(m.renderActiveProjectNoticeBand()); got != want {
 		t.Errorf("notice slot carries %d `%s` band rows, want %d (exactly one arbitrated band)", got, noticeBarGlyph, want)
@@ -230,7 +200,7 @@ func TestProjectsFlash_PageEnteredByMessageIsSized(t *testing.T) {
 	}
 }
 
-func TestProjectsFlash_ColdBootWarningsLandOnASizedProjectsFrame(t *testing.T) {
+func TestProjectsFlash_ColdBootWarningsAreSizedForOnProjects(t *testing.T) {
 	const warningLine = "the session saver is not running"
 
 	var model tea.Model = New(postloadStubLister{},
@@ -249,9 +219,9 @@ func TestProjectsFlash_ColdBootWarningsLandOnASizedProjectsFrame(t *testing.T) {
 	assertBand(t, interim, warningLine)
 
 	model, _ = interim.Update(SessionsMsg{afterRestore: true})
-	final := model.(Model)
+	final, _ := pressKeys(model.(Model), press('x'))
 	if final.ActivePage() != PageProjects {
-		t.Fatalf("route invariant: a zero-session cold boot must land on PageProjects, got %v", final.ActivePage())
+		t.Fatalf("x went to page %v, want Projects", final.ActivePage())
 	}
 	assertBand(t, final, warningLine)
 

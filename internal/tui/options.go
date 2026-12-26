@@ -9,17 +9,23 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-// The filter is applied to the session list after items load.
+// WithInitialFilter opens the list, once it has loaded, finding filter; or, with a
+// command, the new-session card with it typed.
 func (m Model) WithInitialFilter(filter string) Model {
+	if len(m.command) > 0 {
+		m.openNewSession(filter)
+		return m
+	}
 	m.initialFilter = filter
 	return m
 }
 
+// WithCommand opens the picker on the new-session card. Every session the picker
+// makes runs command, and none it opens does.
 func (m Model) WithCommand(command []string) Model {
 	m.command = command
 	if len(command) > 0 {
-		m.commandPending = true
-		m.activePage = PageProjects
+		m.openNewSession("")
 	}
 	return m
 }

@@ -61,11 +61,19 @@ func (idx Index) Group(dirPath string) string {
 	if dirPath == "" {
 		return ""
 	}
-	key := idx.keyOf(dirPath)
-	if own, ok := idx.own[key]; ok {
+	if own, ok := idx.own[idx.keyOf(dirPath)]; ok {
 		return own
 	}
-	for folder := key; ; folder = filepath.Dir(folder) {
+	return idx.FolderGroup(dirPath)
+}
+
+// FolderGroup is the group the project at dirPath is in by its folder alone, as
+// Group has it for one with none of its own.
+func (idx Index) FolderGroup(dirPath string) string {
+	if dirPath == "" {
+		return ""
+	}
+	for folder := idx.keyOf(dirPath); ; folder = filepath.Dir(folder) {
 		if group, ok := idx.linked[folder]; ok {
 			return group
 		}

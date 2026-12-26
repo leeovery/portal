@@ -24,6 +24,10 @@ func keyEnter() tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: tea.KeyEnter}
 }
 
+func keyTab() tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: tea.KeyTab}
+}
+
 // ModelAt drives the model to its captured state with no tea program running.
 // BootstrapCompleteMsg and LoadingMinElapsedMsg are deliberately never sent:
 // loading fixtures stay parked precisely because neither arrives.
@@ -68,11 +72,33 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 	var cmd tea.Cmd
 	for _, key := range f.captureKeys {
 		model, cmd = model.Update(key)
+		if f.landsEveryRead {
+			model, cmd = landed(model, cmd), nil
+		}
 	}
 	if f.landsLastKeyRead && cmd != nil {
 		model, _ = model.Update(cmd())
 	}
 	return model.(tui.Model)
+}
+
+// landed is the model once everything cmd leads to has come back.
+func landed(model tea.Model, cmd tea.Cmd) tea.Model {
+	for left := []tea.Cmd{cmd}; len(left) > 0; left = left[1:] {
+		if left[0] == nil {
+			continue
+		}
+		switch msg := left[0]().(type) {
+		case nil:
+		case tea.BatchMsg:
+			left = append(left, msg...)
+		default:
+			var next tea.Cmd
+			model, next = model.Update(msg)
+			left = append(left, next)
+		}
+	}
+	return model
 }
 
 // renderSize substitutes whichever dimension the fixture declares for the

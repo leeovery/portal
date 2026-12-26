@@ -20,8 +20,7 @@ func colourlessHelpStyles(l *list.Model) {
 	l.Styles.HelpStyle = l.Styles.HelpStyle.UnsetBackground()
 }
 
-// Re-pointed rather than unset because it reaches a rendered frame: the
-// command-pending + zero-projects frame would otherwise paint the library's grey.
+// Re-pointed rather than unset, or a frame that shows it paints the library's grey.
 func canvasNoItemsStyle(l *list.Model, th theme.Theme) {
 	l.Styles.NoItems = lipgloss.NewStyle().
 		Foreground(th.TextMuted.Color()).
