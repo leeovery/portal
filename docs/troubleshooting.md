@@ -81,7 +81,7 @@ Portal shows what the agent itself [says it is doing](how-it-works.md#hearing-ag
 
 **`$`, though an agent is running.** Portal hasn't heard from it. An agent asks once, as it starts, whether anyone reads its reports, and stays silent if nobody says so. Start the agent again in a session you have open through Portal. It has gone unheard if:
 
-- it was running already when you upgraded from 1.1.5;
+- it was running already when you upgraded from 1.1.5, and not reporting;
 - an [eager hook](resume.md#lazy-or-eager) started it, with nobody in the session;
 - it started in a session you opened with a plain `zmx attach`;
 - it never sends these reports, so it shows `$` for as long as it runs.

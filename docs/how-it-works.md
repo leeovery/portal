@@ -59,7 +59,7 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 
 - **An agent asks first whether anyone reads its reports.** While you are attached Portal answers that itself, so it works in any terminal. The question goes no further, and the reports still reach your terminal. [`xctl start`](commands.md#xctl-start) answers it for an agent started with nobody there.
 - **Portal keeps only which of those five it was, and when.** Whatever an agent says with a report is never kept, shown or logged. An agent can report on parts of its work too, such as another agent it started. Portal keeps the names of those hashed.
-- **An agent already running when you upgrade** is heard once you start it again.
+- **An agent already running when you upgrade from 1.1.5** is heard if it was making these reports by then. One that shows `$` is heard once you start it again.
 - **A report made as the daemon is replaced isn't heard**, as in the moment after an upgrade. The session shows what its agent said before that, until it reports again.
 - **The daemon is a client of every session**, and a raw `zmx list` counts it. It never leads one, types or resizes, and Portal leaves it out of what it calls attached.
 
