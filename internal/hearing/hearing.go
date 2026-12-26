@@ -14,7 +14,6 @@
 package hearing
 
 import (
-	"bytes"
 	"context"
 	"log/slog"
 	"slices"
@@ -32,7 +31,8 @@ const (
 	// lookEvery is how often the sessions there are to hear are looked for. What
 	// a program reports before its session is heard is lost until it reports
 	// again, so this is less than one takes to start and ask whether its reports
-	// are read. A look is one read of a directory.
+	// are read. A look reads one directory and stats each entry in it, which is
+	// what tells a socket file from the one before it.
 	lookEvery = 250 * time.Millisecond
 	// writeEvery is the least time between two writes of the states file.
 	writeEvery = time.Second
@@ -46,7 +46,7 @@ const (
 // Backend is what hearing asks of the session backend, as backend.Backend
 // describes it.
 type Backend interface {
-	Names() ([]string, error)
+	Sockets() (map[string]backend.SocketFile, error)
 	Session(ctx context.Context, name string) (backend.Session, error)
 	Listen(ctx context.Context, name string) (backend.Listening, error)
 	Foreground(sessions []backend.Session) (map[string]backend.Process, error)
@@ -70,7 +70,7 @@ type Config struct {
 // returns.
 func Run(ctx context.Context, cfg Config) {
 	cfg.Logger = log.OrDiscard(cfg.Logger)
-	k := &keeper{cfg: cfg, ears: map[string]context.CancelFunc{}, heard: make(chan struct{}, 1), sessions: map[string]*session{}}
+	k := &keeper{cfg: cfg, ears: map[string]*ear{}, heard: make(chan struct{}, 1), sessions: map[string]*session{}}
 	k.recall()
 	k.keep(ctx)
 	k.trace()
@@ -81,22 +81,28 @@ func Run(ctx context.Context, cfg Config) {
 // keeper is a Run.
 type keeper struct {
 	cfg Config
-	// ears is what stops each session's, by name, and listening is them all.
-	ears      map[string]context.CancelFunc
+	// ears is each socket file's, by its session's name, and listening is them
+	// all.
+	ears      map[string]*ear
 	listening sync.WaitGroup
 	// heard holds one wake while there is a report the loop is yet to take up.
 	heard chan struct{}
-	// written is what the states file holds, as far as it is known, and
-	// unwritten that the last write failed.
-	written   []byte
+	// unwritten is set once a write of the states file has failed, until one is
+	// made.
 	unwritten bool
 	wroteAt   time.Time
 	prunedAt  time.Time
+	// waiting is set while a write that is due waits for a report to be traced.
+	waiting bool
 
+	// mu guards the rest, and is held for no longer than it takes to read or
+	// change it.
 	mu sync.Mutex
-	// sessions is what is known of each session, by name, guarded by mu, which
-	// is held for no longer than it takes to read or change it.
+	// sessions is what is known of each session, by name.
 	sessions map[string]*session
+	// changed is set while that differs from what records last gave by more than
+	// when a state was last reported, or that a report is yet to be traced.
+	changed bool
 }
 
 // recall takes up what the last daemon heard, whose file outlived it.
@@ -109,7 +115,6 @@ func (k *keeper) recall() {
 	for name, r := range records {
 		k.sessions[name] = recalled(r)
 	}
-	k.written, _ = agents.Encode(k.records())
 }
 
 // keep is the loop, until ctx ends.
@@ -133,33 +138,42 @@ func (k *keeper) keep(ctx context.Context) {
 		}
 		k.trace()
 		if now := time.Now(); now.Sub(k.wroteAt) >= writeEvery {
-			k.write(now)
+			// A report yet to be traced would show as nothing until the next write,
+			// so it is given one more trace.
+			_, tracing := k.isChanged()
+			if k.waiting = tracing && !k.waiting; !k.waiting {
+				k.write(now)
+			}
 		}
 	}
 }
 
-// listen gives each of the user's sessions an ear, and ends that of a session
-// no longer there. Sessions that can't be read keep the ears they have.
+// listen gives each of the user's sessions an ear at its socket file, and ends
+// that of a file no longer there, or no longer its session's. Files that can't
+// be read keep the ears they have.
 func (k *keeper) listen(ctx context.Context) {
-	names, err := k.cfg.Backend.Names()
+	files, err := k.cfg.Backend.Sockets()
 	if err != nil {
 		k.cfg.Logger.Debug("the sessions to hear can't be read", "error", err)
 		return
 	}
-	names = slices.DeleteFunc(names, backend.IsPortalOwned)
-	for name, stop := range k.ears {
-		if !slices.Contains(names, name) {
-			stop()
+	for name, e := range k.ears {
+		if files[name] != e.file {
+			e.stop()
 			delete(k.ears, name)
 		}
 	}
-	for _, name := range names {
-		if k.ears[name] != nil {
+	for name, file := range files {
+		if k.ears[name] != nil || backend.IsPortalOwned(name) {
 			continue
 		}
 		ctx, stop := context.WithCancel(ctx)
-		k.ears[name] = stop
-		k.listening.Go(func() { k.hear(ctx, name) })
+		e := &ear{file: file, stop: stop}
+		k.ears[name] = e
+		k.listening.Go(func() {
+			k.hear(ctx, name)
+			e.ended.Store(true)
+		})
 	}
 }
 
@@ -174,7 +188,7 @@ func (k *keeper) prune(now time.Time) {
 	if err != nil {
 		return
 	}
-	kept := func(name string) bool { return k.ears[name] != nil || slices.Contains(entries, name) }
+	kept := func(name string) bool { return k.ears[name].listens() || slices.Contains(entries, name) }
 	k.forget(func(name string) bool { return !kept(name) })
 	if err := state.ForgetLooks(k.cfg.StateDir, kept); err != nil {
 		k.cfg.Logger.Debug("a look at a session gone is kept", "error", err)
@@ -213,20 +227,13 @@ func (k *keeper) trace() {
 
 // write writes the states file, when what it holds has changed.
 func (k *keeper) write(now time.Time) {
-	data, err := agents.Encode(k.records())
-	if err == nil {
-		if bytes.Equal(data, k.written) {
-			return
-		}
-		err = agents.Write(k.cfg.StateDir, data)
-	}
-	k.wroteAt = now
-	if err != nil {
-		if !k.unwritten {
-			k.cfg.Logger.Warn("what the agents are doing can't be written", "error", err)
-		}
-		k.unwritten = true
+	if changed, _ := k.isChanged(); !changed && !k.unwritten {
 		return
 	}
-	k.written, k.unwritten = data, false
+	k.wroteAt = now
+	err := agents.Write(k.cfg.StateDir, k.records())
+	if err != nil && !k.unwritten {
+		k.cfg.Logger.Warn("what the agents are doing can't be written", "error", err)
+	}
+	k.unwritten = err != nil
 }

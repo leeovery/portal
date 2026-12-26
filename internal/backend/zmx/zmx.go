@@ -87,6 +87,8 @@ type Backend struct {
 	// processes is the process table everything that isn't asked of a session
 	// is read from.
 	processes processTable
+	// refusals is what the process table is to judge, but for a List's.
+	refusals *refusals
 	// stat reads a directory WorkDir compares.
 	stat func(string) (fs.FileInfo, error)
 	// comparisons holds a value for each comparison of two directories under
@@ -110,6 +112,7 @@ func New(cfg Config) (*Backend, error) {
 		now:         time.Now,
 		limits:      defaultCeilings,
 		processes:   systemProcesses,
+		refusals:    &refusals{scanning: make(chan struct{}, 1)},
 		stat:        os.Stat,
 		comparisons: make(chan struct{}, comparisonsAtOnce),
 	}

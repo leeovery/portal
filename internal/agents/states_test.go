@@ -1,18 +1,18 @@
 package agents_test
 
 import (
-	"encoding/json"
 	"errors"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -20,23 +20,18 @@ const session, sessionPID = "api-x7Kd9a", 4100
 
 var (
 	created = time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
-	since   = created.Add(time.Hour)
-	program = backend.Process{PID: 4242, Started: created.Add(time.Minute)}
+	program = backend.Process{PID: 4242, Started: created}
 )
 
-// record is the session's, in mark since since, reported by program.
-func record(mark agents.Mark) agents.Record {
-	return agents.Record{Created: created, PID: sessionPID, Mark: mark, Since: since, Program: program}
+// record is the session's, of what program reported, one a minute from created.
+func record(reports ...programstatus.Report) agents.Record {
+	return agents.Record{Created: created, PID: sessionPID, Program: program, Said: said(reports...)}
 }
 
 // write writes the states file in dir.
 func write(t *testing.T, dir string, records agents.Records) {
 	t.Helper()
-	data, err := agents.Encode(records)
-	if err != nil {
-		t.Fatalf("Encode = %v", err)
-	}
-	if err := agents.Write(dir, data); err != nil {
+	if err := agents.Write(dir, records); err != nil {
 		t.Fatalf("Write = %v", err)
 	}
 }
@@ -56,89 +51,9 @@ func lookAt(t *testing.T, dir string, at time.Time) {
 	}
 }
 
-func TestDoing(t *testing.T) {
-	running := proctable.Process{PID: program.PID, Started: program.Started, Command: "agent"}
-	other, shell, exiting := running, running, running
-	other.Started = other.Started.Add(time.Second)
-	shell.Command = "zsh"
-	exiting.Gone = true
-	unread := errors.New("operation not permitted")
-	looked := since.Add(time.Minute)
-
-	type process struct {
-		name string
-		proctable.Process
-		err error
-	}
-	runs := process{"while its program runs", running, nil}
-	gone := []process{
-		{"once its program has exited", proctable.Process{}, proctable.ErrGone},
-		{"once its program is exiting", exiting, nil},
-		{"once its program's pid is another's", other, nil},
-		{"once its program has become the user's shell", shell, nil},
-		{"while its program can't be read", proctable.Process{}, unread},
-	}
-	type want struct {
-		mark  agents.Mark
-		since time.Time
-	}
-	assert := func(t *testing.T, held agents.Record, lookedAt time.Time, p process, want want) {
-		t.Helper()
-		dir := t.TempDir()
-		write(t, dir, agents.Records{session: held})
-		if !lookedAt.IsZero() {
-			lookAt(t, dir, lookedAt)
-		}
-		sessions, err := agents.In(dir).Reading(func(pid int) (proctable.Process, error) {
-			if pid != program.PID {
-				return proctable.Process{}, proctable.ErrGone
-			}
-			return p.Process, p.err
-		}).Read()
-		if err != nil {
-			t.Fatalf("Read = %v", err)
-		}
-		if got := sessions.Doing(session, created, sessionPID); got.Mark != want.mark || !got.Since.Equal(want.since) {
-			t.Errorf("Doing = %s since %v, want %s since %v", got.Mark, got.Since, want.mark, want.since)
-		}
-	}
-
-	for _, mark := range []agents.Mark{agents.Asking, agents.Working, agents.Idle} {
-		t.Run(mark.String()+" stands "+runs.name+", looked at or not", func(t *testing.T) {
-			assert(t, record(mark), time.Time{}, runs, want{mark, since})
-			assert(t, record(mark), looked, runs, want{mark, since})
-		})
-		for _, p := range gone {
-			t.Run(mark.String()+" goes "+p.name, func(t *testing.T) {
-				assert(t, record(mark), time.Time{}, p, want{})
-			})
-		}
-		t.Run(mark.String()+" by no program known never stands", func(t *testing.T) {
-			held := record(mark)
-			held.Program = backend.Process{}
-			assert(t, held, time.Time{}, runs, want{})
-		})
-	}
-
-	for _, p := range append(gone, runs) {
-		t.Run("finished and not looked at since stands "+p.name, func(t *testing.T) {
-			assert(t, record(agents.Finished), time.Time{}, p, want{agents.Finished, since})
-			assert(t, record(agents.Finished), since.Add(-time.Second), p, want{agents.Finished, since})
-		})
-	}
-	t.Run("finished and looked at since is idle from the look, while its program runs", func(t *testing.T) {
-		assert(t, record(agents.Finished), looked, runs, want{agents.Idle, looked})
-	})
-	for _, p := range gone {
-		t.Run("finished and looked at since goes "+p.name, func(t *testing.T) {
-			assert(t, record(agents.Finished), looked, p, want{})
-		})
-	}
-}
-
 func TestDoingCountsForTheSessionsOwnCreation(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, agents.Records{session: record(agents.Finished)})
+	write(t, dir, agents.Records{session: record(at(done, ""))})
 	sessions, err := agents.In(dir).Read()
 	if err != nil {
 		t.Fatalf("Read = %v", err)
@@ -175,7 +90,7 @@ func TestDoingReadsTheProcessesRunning(t *testing.T) {
 		t.Fatalf("Read = %v", err)
 	}
 	dir := t.TempDir()
-	held := record(agents.Working)
+	held := record(at(working, ""))
 	held.Program = backend.Process{PID: p.PID, Started: p.Started}
 	write(t, dir, agents.Records{session: held})
 	sessions, err := agents.In(dir).Read()
@@ -196,10 +111,13 @@ func TestDoingReadsTheProcessesRunning(t *testing.T) {
 func TestStatesFile(t *testing.T) {
 	t.Run("it reads back as it was written, for its owner's eyes alone", func(t *testing.T) {
 		dir := t.TempDir()
-		want := agents.Records{session: record(agents.Working), "web-Qm3pLz": {Created: created, PID: 7, Mark: agents.Finished, Since: since}}
+		want := agents.Records{
+			session:      record(at(done, ""), at(blocked, "a/b"), at(working, "c")),
+			"web-Qm3pLz": {Created: created, PID: 7, Said: said(at(done, "a"))},
+		}
 		write(t, dir, want)
 
-		if got, err := agents.Load(dir); err != nil || !maps.Equal(got, want) {
+		if got, err := agents.Load(dir); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("Load = %+v, %v; want %+v", got, err, want)
 		}
 		info, err := os.Stat(agents.Path(dir))
@@ -219,10 +137,21 @@ func TestStatesFile(t *testing.T) {
 		}
 	})
 
+	t.Run("one of the marks it once held is no agent, and no error", func(t *testing.T) {
+		dir := t.TempDir()
+		const body = `{"version":1,"sessions":{"api-x7Kd9a":{"created":"2026-12-26T09:00:00Z","pid":4100,"state":"finished","since":"2026-12-26T09:00:00Z","beneath":{"state":"working","since":"2026-12-26T09:00:00Z"},"root":true}}}`
+		if err := os.WriteFile(agents.Path(dir), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if sessions, err := agents.In(dir).Read(); err != nil || sessions.Doing(session, created, sessionPID) != (agents.Doing{}) {
+			t.Errorf("Read = %v, want no agent and no error", err)
+		}
+	})
+
 	for name, body := range map[string]string{
 		"cut short":                      `{"version":1,"sess`,
 		"of another version":             `{"version":2,"sessions":{}}`,
-		"naming a state this can't read": `{"version":1,"sessions":{"a":{"state":"napping"}}}`,
+		"naming a state this can't read": `{"version":1,"sessions":{"a":{"records":[{"state":"napping"}]}}}`,
 	} {
 		t.Run("one "+name+" is an error, and no agent anywhere", func(t *testing.T) {
 			dir := t.TempDir()
@@ -237,26 +166,22 @@ func TestStatesFile(t *testing.T) {
 	}
 }
 
-// The file is what other readers of a Portal's state see, so its words are held.
-func TestStatesFileSpellsEachState(t *testing.T) {
-	data, err := agents.Encode(agents.Records{
-		"a": {Mark: agents.Asking}, "f": {Mark: agents.Finished}, "i": {Mark: agents.Idle}, "w": {Mark: agents.Working},
-	})
+// A daemon reads what the one before it wrote, whichever version that was.
+func TestStatesFileAsItIsWritten(t *testing.T) {
+	dir := t.TempDir()
+	held := record(at(done, ""), at(blocked, "a"), at(blocked, "a"))
+	held.Said.GiveWay(minute(1))
+	held.Untraced = minute(2)
+	write(t, dir, agents.Records{session: held})
+
+	got, err := os.ReadFile(agents.Path(dir))
 	if err != nil {
-		t.Fatalf("Encode = %v", err)
+		t.Fatal(err)
 	}
-	var file struct {
-		Version  int
-		Sessions map[string]struct{ State string }
-	}
-	if err := json.Unmarshal(data, &file); err != nil {
-		t.Fatalf("decode %s: %v", data, err)
-	}
-	got := map[string]string{}
-	for name, s := range file.Sessions {
-		got[name] = s.State
-	}
-	if want := map[string]string{"a": "asking", "f": "finished", "i": "idle", "w": "working"}; file.Version != 1 || !maps.Equal(got, want) {
-		t.Errorf("version %d, states %v; want 1 and %v", file.Version, got, want)
+	const want = `{"version":1,"sessions":{"api-x7Kd9a":{"created":"2026-12-26T09:00:00Z","pid":4100,"program":{"pid":4242,"started":"2026-12-26T09:00:00Z"},"records":[` +
+		`{"id":"","state":"done","since":"2026-12-26T09:00:00Z","at":"2026-12-26T09:00:00Z","left":true},` +
+		`{"id":"ca978112ca1bbdca","state":"blocked","since":"2026-12-26T09:01:00Z","at":"2026-12-26T09:02:00Z"}],"untraced":"2026-12-26T09:02:00Z"}}}`
+	if string(got) != want {
+		t.Errorf("the states file = %s\nwant %s", got, want)
 	}
 }

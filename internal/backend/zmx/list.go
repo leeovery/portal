@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"sync"
+	"syscall"
 
 	"github.com/leeovery/portal/internal/backend"
 )
@@ -25,7 +26,7 @@ const maxProbes = 64
 // refusal it takes the table to judge, begun once the last socket is dialled,
 // and not waiting for those that connected to answer.
 func (b *Backend) List(ctx context.Context) ([]backend.Session, error) {
-	names, err := b.sockets()
+	sockets, err := b.sockets()
 	if err != nil {
 		return nil, fmt.Errorf("list zmx sessions: %w", err)
 	}
@@ -35,11 +36,11 @@ func (b *Backend) List(ctx context.Context) ([]backend.Session, error) {
 	// local; every other field is unaffected.
 	hostname, _ := b.hostname()
 	l := &listing{Backend: b, caller: ctx, ctx: probeCtx, hostname: hostname, slots: make(chan struct{}, maxProbes)}
-	l.dials.Add(len(names))
-	probes := make([]probed, len(names))
+	l.dials.Add(len(sockets))
+	probes := make([]probed, len(sockets))
 	var wg sync.WaitGroup
-	for i, name := range names {
-		wg.Go(func() { probes[i] = l.probe(name) })
+	for i, s := range sockets {
+		wg.Go(func() { probes[i] = l.probe(s.name) })
 	}
 	held, unread := l.judgeRefusals()
 	wg.Wait()
@@ -58,21 +59,30 @@ func (b *Backend) List(ctx context.Context) ([]backend.Session, error) {
 	return sessions, nil
 }
 
-// Names is the directory's sockets, a stale one's included, since only its
-// daemon or the process table can tell it from another.
-func (b *Backend) Names() ([]string, error) {
-	names, err := b.sockets()
+// Sockets is the directory's, a stale one included, since only its daemon or the
+// process table can tell it from another. A socket is written to as it is made
+// and never again, so the time it last was is when it was made.
+func (b *Backend) Sockets() (map[string]backend.SocketFile, error) {
+	sockets, err := b.sockets()
 	if err != nil {
-		return nil, fmt.Errorf("name zmx sessions: %w", err)
+		return nil, fmt.Errorf("find zmx's sockets: %w", err)
 	}
-	return names, nil
+	files := make(map[string]backend.SocketFile, len(sockets))
+	for _, s := range sockets {
+		file := backend.SocketFile{Made: s.info.ModTime().UnixNano()}
+		if st, ok := s.info.Sys().(*syscall.Stat_t); ok {
+			file.Device, file.Inode = uint64(st.Dev), st.Ino
+		}
+		files[s.name] = file
+	}
+	return files, nil
 }
 
-// sockets names the directory's sessions as zmx finds them: every entry whose
-// stat, following symlinks, is a unix socket with a path short enough to
-// connect to, in name order. zmx makes the directory with its first session,
-// so a missing one holds none.
-func (b *Backend) sockets() ([]string, error) {
+// sockets finds the directory's sessions as zmx does: every entry whose stat,
+// following symlinks, is a unix socket with a path short enough to connect to,
+// in name order. zmx makes the directory with its first session, so a missing
+// one holds none.
+func (b *Backend) sockets() ([]socket, error) {
 	entries, err := os.ReadDir(b.dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -80,17 +90,17 @@ func (b *Backend) sockets() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	var names []string
+	var sockets []socket
 	for _, e := range entries {
 		name := e.Name()
 		if len(name) > b.MaxNameLen() {
 			continue
 		}
 		if info, err := os.Stat(b.path(name)); err == nil && info.Mode().Type() == fs.ModeSocket {
-			names = append(names, name)
+			sockets = append(sockets, socket{name: name, info: info})
 		}
 	}
-	return names, nil
+	return sockets, nil
 }
 
 // listing is one List under way.

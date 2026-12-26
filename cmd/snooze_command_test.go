@@ -14,6 +14,7 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
 
@@ -143,15 +144,15 @@ func TestSnoozeCommand(t *testing.T) {
 }
 
 func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
-	stage := func(t *testing.T, mark agents.Mark) *backendtest.Fake {
+	stage := func(t *testing.T, state programstatus.State) *backendtest.Fake {
 		t.Helper()
 		fake, dir := stageSnoozeLine(t)
-		stageAgents(t, dir, agents.Records{"api-x7Kd9a": {Created: joinCreated, PID: 4242, Mark: mark, Since: joinCreated, Program: thisProcess(t)}})
+		stageAgents(t, dir, agents.Records{"api-x7Kd9a": heardRecord(state, joinCreated, thisProcess(t))})
 		return fake
 	}
 
 	t.Run("is left running and said to be, and the rest snoozed", func(t *testing.T) {
-		fake := stage(t, agents.Working)
+		fake := stage(t, programstatus.Working)
 
 		stdout, _, err := runRootCmd(t, "snooze", "api work", "web-aaaaaa")
 
@@ -168,7 +169,7 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 		"answered it with no creation in it": func(s *backend.Session) { s.Created, s.PID = time.Time{}, 0 },
 	} {
 		t.Run("is left running though its session "+name, func(t *testing.T) {
-			fake := stage(t, agents.Working)
+			fake := stage(t, programstatus.Working)
 			withBackendDeps(t, BackendDeps{Backend: &lateInListings{envBackend{Fake: fake, env: attachEnv}, missed}})
 
 			_, _, err := runRootCmd(t, "snooze", "api-x7Kd9a")
@@ -180,7 +181,7 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 	}
 
 	t.Run("one that isn't answering is left running, since nothing can tell", func(t *testing.T) {
-		fake := stage(t, agents.Working)
+		fake := stage(t, programstatus.Working)
 		fake.StopAnswering("api-x7Kd9a")
 
 		_, _, err := runRootCmd(t, "snooze", "api-x7Kd9a")
@@ -191,7 +192,7 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 	})
 
 	t.Run("one that ended since it was listed is said to be gone", func(t *testing.T) {
-		fake := stage(t, agents.Working)
+		fake := stage(t, programstatus.Working)
 		withBackendDeps(t, BackendDeps{Backend: &goneOnceListed{envBackend{Fake: fake, env: attachEnv}}})
 
 		_, _, err := runRootCmd(t, "snooze", "web-aaaaaa")
@@ -202,15 +203,15 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 	})
 
 	t.Run("goes with --force", func(t *testing.T) {
-		fake := stage(t, agents.Working)
+		fake := stage(t, programstatus.Working)
 		if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a", "--force"); err != nil || !slices.Equal(killed(fake), []string{"api-x7Kd9a"}) {
 			t.Errorf("error = %v, ended %q; want it snoozed", err, killed(fake))
 		}
 	})
 
-	for _, mark := range []agents.Mark{agents.Asking, agents.Finished, agents.Idle} {
-		t.Run("one "+mark.String()+" is snoozed", func(t *testing.T) {
-			fake := stage(t, mark)
+	for _, state := range []programstatus.State{programstatus.Blocked, programstatus.Error, programstatus.Done, programstatus.Idle} {
+		t.Run("one "+state.String()+" is snoozed", func(t *testing.T) {
+			fake := stage(t, state)
 			if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a"); err != nil || !slices.Equal(killed(fake), []string{"api-x7Kd9a"}) {
 				t.Errorf("error = %v, ended %q; want it snoozed", err, killed(fake))
 			}

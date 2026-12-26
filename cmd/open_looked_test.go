@@ -11,6 +11,7 @@ import (
 	"github.com/leeovery/portal/internal/attachkeys"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/state"
 )
@@ -178,7 +179,7 @@ func TestAFinishedAgentIsIdleOnceItsSessionIsOpened(t *testing.T) {
 	fake, _ := stageAttach(t)
 	fake.Add(backend.Session{Name: name, Created: joinCreated, PID: 4242})
 	dir := isolateStateDir(t)
-	stageAgents(t, dir, agents.Records{name: {Created: joinCreated, PID: 4242, Mark: agents.Finished, Since: before, Program: thisProcess(t)}})
+	stageAgents(t, dir, agents.Records{name: heardRecord(programstatus.Done, before, thisProcess(t))})
 	doing := func() agents.Mark {
 		t.Helper()
 		read, err := agents.In(dir).Read()

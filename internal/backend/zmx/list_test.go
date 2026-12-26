@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -424,4 +425,27 @@ func TestList(t *testing.T) {
 			t.Errorf("List with an ended context = %+v, %v; want its cause", got, err)
 		}
 	})
+}
+
+// A filesystem may give a new socket the inode of one that has gone, so the time
+// each was made tells them apart too.
+func TestSockets_AreToldByTheirFiles(t *testing.T) {
+	dir := socketDir(t)
+	refusing(t, dir, "dev")
+	if err := os.Symlink("dev", filepath.Join(dir, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "notes"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "dev"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := info.Sys().(*syscall.Stat_t)
+	file := backend.SocketFile{Device: uint64(st.Dev), Inode: st.Ino, Made: info.ModTime().UnixNano()}
+
+	if got, err := newBackend(t, dir).Sockets(); err != nil || !maps.Equal(got, map[string]backend.SocketFile{"dev": file, "link": file}) {
+		t.Errorf("Sockets = %v, %v; want dev, and the link to it, at %v", got, err, file)
+	}
 }

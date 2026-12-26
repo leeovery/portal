@@ -32,7 +32,7 @@ const (
 	OpLeaderEnv     Op = "LeaderEnv"
 	OpAttachClients Op = "AttachClients"
 	OpAttached      Op = "Attached"
-	OpNames         Op = "Names"
+	OpSockets       Op = "Sockets"
 	OpListen        Op = "Listen"
 	OpForeground    Op = "Foreground"
 	OpWorkDir       Op = "WorkDir"
@@ -76,9 +76,13 @@ type Fake struct {
 
 	mu       sync.Mutex
 	sessions map[string]backend.Session
-	history  map[string][]byte
-	leaders  map[string]backend.ClientEnv
-	clients  map[string][]backend.ClientProcess
+	// files is each session's socket file, and that of one whose daemon died,
+	// and made how many there have been.
+	files   map[string]backend.SocketFile
+	made    uint64
+	history map[string][]byte
+	leaders map[string]backend.ClientEnv
+	clients map[string][]backend.ClientProcess
 	// attached is how many terminals are attached to each session.
 	attached map[string]int
 	programs map[string]backend.Process
@@ -106,6 +110,7 @@ var _ backend.Backend = (*Fake)(nil)
 func New(sessions ...backend.Session) *Fake {
 	f := &Fake{
 		sessions:    map[string]backend.Session{},
+		files:       map[string]backend.SocketFile{},
 		history:     map[string][]byte{},
 		leaders:     map[string]backend.ClientEnv{},
 		clients:     map[string][]backend.ClientProcess{},
@@ -126,8 +131,10 @@ func New(sessions ...backend.Session) *Fake {
 }
 
 // Add puts s in the Fake as a session that answers, whatever its Answered
-// says, replacing any session of the same name. It panics on a name no zmx
-// session can have, which the driver could never report.
+// says, replacing any session of the same name: one of another creation as zmx
+// does when a socket is taken from a daemon that lives on, whose listeners stay
+// connected to it and hear nothing more. It panics on a name no zmx session can
+// have, which the driver could never report.
 func (f *Fake) Add(s backend.Session) {
 	if err := zmx.CheckLookup(s.Name); err != nil {
 		panic(fmt.Sprintf("backendtest: Add(%q): %v", s.Name, err))
@@ -135,8 +142,18 @@ func (f *Fake) Add(s backend.Session) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	s.Answered = true
+	if held, ok := f.sessions[s.Name]; !ok || held.PID != s.PID || !held.Created.Equal(s.Created) {
+		f.bind(s.Name)
+		delete(f.listening, s.Name)
+	}
 	f.sessions[s.Name] = s
 	delete(f.refusing, s.Name)
+}
+
+// bind gives name a socket file of its own. The caller holds mu.
+func (f *Fake) bind(name string) {
+	f.made++
+	f.files[name] = backend.SocketFile{Device: 1, Inode: f.made}
 }
 
 // StopAnswering makes a held session stop answering, as a stopped, wedged,
@@ -172,6 +189,20 @@ func (f *Fake) SpeakOtherProtocol() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.unsupported = true
+}
+
+// Crash drops a held session as its daemon's death does, leaving its socket
+// file, which no session is behind. It panics on a name the Fake does not hold.
+func (f *Fake) Crash(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.sessions[name]; !ok {
+		panic(fmt.Sprintf("backendtest: Crash(%q): no such session", name))
+	}
+	left := f.files[name]
+	f.hangUp(name, errDropped)
+	f.forget(name)
+	f.files[name] = left
 }
 
 // Remove drops a session as if it ended outside Portal.
@@ -387,6 +418,7 @@ func (f *Fake) create(ctx context.Context, call Call) (backend.Session, error) {
 		Command:  zmx.DisplayCommand(command),
 	}
 	f.sessions[name] = s
+	f.bind(name)
 	return s, nil
 }
 
@@ -528,14 +560,15 @@ func (f *Fake) Attached() (map[string]int, error) {
 	return attached, nil
 }
 
-// Names names every session the Fake holds.
-func (f *Fake) Names() ([]string, error) {
+// Sockets is the file of every session the Fake holds, and of each that Crash
+// dropped.
+func (f *Fake) Sockets() (map[string]backend.SocketFile, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.record(Call{Op: OpNames}); err != nil {
+	if err := f.record(Call{Op: OpSockets}); err != nil {
 		return nil, err
 	}
-	return slices.Sorted(maps.Keys(f.sessions)), nil
+	return maps.Clone(f.files), nil
 }
 
 // Foreground returns what SetForeground gave each session.
@@ -661,6 +694,7 @@ func (f *Fake) CommandBegins(shown string, start []string) bool {
 // holds mu.
 func (f *Fake) forget(name string) {
 	delete(f.sessions, name)
+	delete(f.files, name)
 	delete(f.history, name)
 	delete(f.leaders, name)
 	delete(f.clients, name)

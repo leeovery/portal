@@ -11,6 +11,7 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -175,7 +176,9 @@ func TestListCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 		lab, _ := fake.Held("claude-lab")
-		stageAgents(t, stateDir, agents.Records{"claude-lab": {Created: lab.Created, PID: lab.PID, Mark: agents.Asking, Since: joinCreated, Program: thisProcess(t)}})
+		heard := heardRecord(programstatus.Blocked, joinCreated, thisProcess(t))
+		heard.Created, heard.PID = lab.Created, lab.PID
+		stageAgents(t, stateDir, agents.Records{"claude-lab": heard})
 
 		want := "claude-lab    claude-lab    detached    /work/lab    asking    2026-10-30T09:15:00Z    2026-11-01T22:59:58Z\n" +
 			"flint-dev    flint-dev    attached    /work/flint" + openNow

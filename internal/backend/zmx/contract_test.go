@@ -51,7 +51,9 @@ func (s *daemonSubject) Backend() backend.Backend {
 	return b
 }
 
+// Hold takes the place of a socket left there, as zmx does a crashed session's.
 func (s *daemonSubject) Hold(t *testing.T, name string, state backendtest.State) backend.Session {
+	_ = os.Remove(filepath.Join(s.dir, name))
 	switch state {
 	case backendtest.Answering:
 		s.HoldPrinting(t, name)

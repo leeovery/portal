@@ -6,6 +6,7 @@ package agents
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/leeovery/portal/internal/programstatus"
 )
@@ -28,7 +29,7 @@ const (
 	Asking
 )
 
-// names is each mark as the states file spells it.
+// names is each mark as a reader is told it.
 var names = [...]string{Shell: "shell", Idle: "idle", Working: "working", Finished: "finished", Asking: "asking"}
 
 func (m Mark) String() string {
@@ -38,41 +39,24 @@ func (m Mark) String() string {
 	return fmt.Sprintf("Mark(%d)", uint8(m))
 }
 
-func (m Mark) MarshalText() ([]byte, error) { return []byte(m.String()), nil }
-
-// UnmarshalText refuses a mark this Portal doesn't know.
-func (m *Mark) UnmarshalText(text []byte) error {
-	for known, name := range names {
-		if string(text) == name {
-			*m = Mark(known)
-			return nil
-		}
-	}
-	return fmt.Errorf("%q is no state of an agent", text)
-}
-
-// MarkOf is the mark a session's reports give it, whoever else has reported in
-// it: one blocked anywhere asks, since it waits on the user whatever goes on
-// around it; then the root record, the program's own, speaks for it; and with
-// none, the record that presses the most.
-func MarkOf(reported *programstatus.Records) Mark {
-	if reported.Holds(programstatus.Blocked) {
-		return Asking
-	}
-	if root, ok := reported.Root(); ok {
-		return marks[root]
-	}
-	most := Shell
-	for state, mark := range marks {
-		if reported.Holds(programstatus.State(state)) {
-			most = max(most, mark)
-		}
-	}
-	return most
-}
-
-// marks is the mark each reported state gives.
+// marks is the mark each reported state gives, a done one until it is looked at.
 var marks = [...]Mark{
 	programstatus.Idle: Idle, programstatus.Working: Working, programstatus.Done: Finished,
-	programstatus.Blocked: Asking, programstatus.Error: Asking,
+	programstatus.Blocked: Asking, programstatus.Error: Asking, programstatus.Clear: Shell,
+}
+
+// Doing is what a session's agent is doing, and since when, zero with no agent.
+type Doing struct {
+	Mark  Mark
+	Since time.Time
+}
+
+// or is what d and other come to: what presses the most, begun with the first of
+// it while it goes on, and with the last once it is over.
+func (d Doing) or(other Doing) Doing {
+	over := d.Mark == Finished || d.Mark == Idle
+	if other.Mark > d.Mark || other.Mark == d.Mark && other.Since.After(d.Since) == over {
+		return other
+	}
+	return d
 }

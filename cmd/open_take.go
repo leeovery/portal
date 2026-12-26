@@ -27,24 +27,24 @@ const takeWait = 2 * time.Second
 // longer of another take's and a snooze's, each wait at its bound and each
 // backend call at its ceiling, zmx's pinned within saverhost's, with
 // takeLockSlack over. A take's is its asks of the session's runners, all at
-// once; its first read of what holds the session, the leader and then its
-// Info; its detach; its wait for the session to be alone, whose reads and
-// detaches that wait's bound cuts short; and its attach's wait to lead, whose
-// reads it cuts short too. An unseen terminal's hold is within a take's: a read
-// of what holds the session, one more of the session, and its attach's wait to
-// hold it. The bound is each waiter's own, from its own start,
-// and flock serves waiters in no order, so of three takes of a session at once
-// the third may wait out two holds and go on without the lock beside the
-// second, which is not stuck. A take that goes on without it is logged, and
-// its attach is at worst drawn for the other terminal until its first
-// keystroke.
+// once; its first read of what holds the session, which asks for the leader and
+// then reads the process table; its detach; its wait for the session to be
+// alone, whose asks and detaches that wait's bound cuts short; and its attach's
+// wait to lead, whose reads it cuts short too. An unseen terminal's hold is
+// within a take's: a read of what holds the session, one more of the session,
+// and its attach's wait to hold it. The bound is each waiter's own, from its own
+// start, and flock serves waiters in no order, so of three takes of a session at
+// once the third may wait out two holds and go on without the lock beside the
+// second, which is not stuck. A take that goes on without it is logged, and its
+// attach is at worst drawn for the other terminal until its first keystroke.
 func takeLockWait() time.Duration {
-	take := runnerreg.AskBound() + 2*saverhost.ReadCeiling + saverhost.DetachCeiling + 2*takeWait
+	take := runnerreg.AskBound() + saverhost.ReadCeiling + saverhost.DetachCeiling + 2*takeWait
 	return max(take, snooze.Hold()) + takeLockSlack
 }
 
 // takeLockSlack covers what no bound does: the registry's scan, the process
-// table's, the record's write and the attach's start.
+// table's, for each read of what holds the session, the record's write and the
+// attach's start.
 const takeLockSlack = 5 * time.Second
 
 // takePoll spaces the reads of the take's waits.

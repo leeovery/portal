@@ -13,6 +13,7 @@ import (
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hookstest"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -30,11 +31,13 @@ func reportingDoctorDeps(t *testing.T) *DoctorDeps {
 	program := thisProcess(t)
 	gone := program
 	gone.PID = 1 << 30
+	working := func(pid int, program backend.Process) agents.Record {
+		r := heardRecord(programstatus.Working, joinCreated, program)
+		r.PID = pid
+		return r
+	}
 	stageAgents(t, dir, agents.Records{
-		"api":           {Created: joinCreated, PID: 1, Mark: agents.Working, Since: joinCreated, Program: program},
-		"old":           {Created: joinCreated, PID: 3, Mark: agents.Working, Since: joinCreated, Program: gone},
-		"_portal-saver": {Created: joinCreated, PID: 4, Mark: agents.Working, Since: joinCreated, Program: program},
-		"ended":         {Created: joinCreated, PID: 5, Mark: agents.Working, Since: joinCreated, Program: program},
+		"api": working(1, program), "old": working(3, gone), "_portal-saver": working(4, program), "ended": working(5, program),
 	})
 	var sessions []backend.Session
 	for i, name := range []string{"api", "web", "old", "_portal-saver"} {

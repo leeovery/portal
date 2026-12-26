@@ -99,7 +99,7 @@ func TestDaemonHearsWhatAnAgentIsDoingAgainstZmx(t *testing.T) {
 	a.ask(t, "report state=working:message=U2VjcmV0")
 	w.awaitDoing(t, a.session, agents.Working)
 	w.assertNobodyHolds(t, a.session)
-	a.ask(t, "report state=blocked:kind=permission")
+	a.ask(t, "report state=blocked:kind=permission:id=lint-run")
 	w.awaitDoing(t, a.session, agents.Asking)
 	asking := w.doing(t, a.session)
 
@@ -109,15 +109,14 @@ func TestDaemonHearsWhatAnAgentIsDoingAgainstZmx(t *testing.T) {
 		t.Errorf("a daemon started since has it doing %+v, want what it was, %+v", now, asking)
 	}
 	w.staysDoing(t, a.session, agents.Asking)
+	a.ask(t, "report state=working:id=lint-run")
+	w.awaitDoing(t, a.session, agents.Working)
 	a.ask(t, "report state=done")
 	w.awaitDoing(t, a.session, agents.Finished)
 
 	p := a.attach(t)
 	w.awaitDoing(t, a.session, agents.Idle)
 	a.ask(t, "report state=done:message=VHdpY2U=")
-	a.ask(t, "report state=working")
-	w.awaitDoing(t, a.session, agents.Working)
-	a.ask(t, "report state=done")
 	w.awaitDoing(t, a.session, agents.Finished)
 	p.typeIn(t, altD)
 	p.awaitAfter(t, 0, pickerMark)
@@ -136,11 +135,26 @@ func TestDaemonHearsWhatAnAgentIsDoingAgainstZmx(t *testing.T) {
 	if info, err := os.Stat(agents.Path(w.dir.StateDir)); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("agents.json is %v, %v; want it its owner's alone", info.Mode(), err)
 	}
-	for _, word := range []string{"U2VjcmV0", "Secret", "permission", "VHdpY2U"} {
+	for _, word := range []string{"U2VjcmV0", "Secret", "permission", "lint-run", "VHdpY2U"} {
 		if bytes.Contains(held, []byte(word)) || strings.Contains(w.log(), word) {
 			t.Errorf("%q, a word of the agent's, was kept", word)
 		}
 	}
+}
+
+// What an agent finished stands after it, though it went with part of it still
+// asking.
+func TestAnAgentKilledAsPartOfItAsksHadFinishedAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.portal(t, "list")
+	a := w.heardAgent(t)
+	a.ask(t, "report state=done")
+	a.ask(t, "report state=blocked:id=helper")
+	w.awaitDoing(t, a.session, agents.Asking)
+
+	a.ask(t, "crash")
+	w.awaitDoing(t, a.session, agents.Finished)
+	w.staysDoing(t, a.session, agents.Finished)
 }
 
 // Every open is a take, which drops every client of the session, the daemon's
