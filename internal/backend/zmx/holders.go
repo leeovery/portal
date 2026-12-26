@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -73,6 +74,62 @@ func (b *Backend) holders(ctx context.Context, entries []string) (held map[strin
 	return held, nil
 }
 
+// refusals shares each scan of the process table between the refusals waiting
+// for one: many sockets refuse at once where a crash took many daemons.
+type refusals struct {
+	mu sync.Mutex
+	// next is the scan yet to begin, nil with nothing for it to judge.
+	next *refusalScan
+	// scanning holds a value while a scan runs.
+	scanning chan struct{}
+}
+
+// refusalScan is one scan, held complete once done is closed.
+type refusalScan struct {
+	entries []string
+	held    map[string]error
+	done    chan struct{}
+}
+
+// holding is why entry, whose socket has just refused, may be held, nil for one
+// proved held by no process. A refusal that comes while a scan runs, which may
+// prove nothing of it, waits for the next.
+func (b *Backend) holding(ctx context.Context, entry string) error {
+	b.refusals.mu.Lock()
+	scan := b.refusals.next
+	if scan == nil {
+		scan = &refusalScan{done: make(chan struct{})}
+		b.refusals.next = scan
+		go b.scanRefusals(scan)
+	}
+	scan.entries = append(scan.entries, entry)
+	b.refusals.mu.Unlock()
+	select {
+	case <-scan.done:
+		return scan.held[entry]
+	case <-ctx.Done():
+		return cutShort(ctx)
+	}
+}
+
+// scanRefusals runs scan once the one before it is done. It runs for whoever
+// waits on it, so by a read's ceiling and none of their contexts.
+func (b *Backend) scanRefusals(scan *refusalScan) {
+	b.refusals.scanning <- struct{}{}
+	defer func() { <-b.refusals.scanning }()
+	b.refusals.mu.Lock()
+	b.refusals.next = nil
+	b.refusals.mu.Unlock()
+	ctx, cancel := b.bound(context.Background(), b.limits.probe, "")
+	defer cancel()
+	scan.held, _ = b.holders(ctx, scan.entries)
+	close(scan.done)
+}
+
+func cutShort(ctx context.Context) error {
+	return fmt.Errorf("the scan for a process that may hold it was cut short: %w", context.Cause(ctx))
+}
+
 // starter is a process exec'd with args, a zmx command that starts a session's
 // daemon when none answers, and the session, before any prefix, it names.
 type starter struct {
@@ -111,7 +168,7 @@ func (b *Backend) starters(ctx context.Context) iter.Seq2[starter, error] {
 			// After each read, the last among them: ctx's end cuts a read short,
 			// and leaves the process unread.
 			if ctx.Err() != nil {
-				yield(starter{}, fmt.Errorf("the scan for a process that may hold it was cut short: %w", context.Cause(ctx)))
+				yield(starter{}, cutShort(ctx))
 				return
 			}
 		}

@@ -14,6 +14,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/saver"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
@@ -123,11 +124,11 @@ func TestDaemonHearsItsSessions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r, ok := records.Of(made.Name, made.Created, made.PID); !ok || r.Mark != agents.Working || !r.Program.Same(agent) {
+		if r, ok := records.Of(made.Name, made.Created, made.PID); !ok || len(r.Said) != 1 || r.Said[0].State != programstatus.Working || !r.Program.Same(agent) {
 			t.Errorf("%s = %+v, %v; want it working, by %+v", made.Name, r, ok, agent)
 		}
-		if r := records["kept"]; r.Mark != agents.Finished {
-			t.Errorf("kept = %+v, want it finished", r)
+		if r := records["kept"]; len(r.Said) != 1 || r.Said[0].State != programstatus.Done {
+			t.Errorf("kept = %+v, want it done", r)
 		}
 	})
 }

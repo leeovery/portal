@@ -82,7 +82,7 @@ Saved sessions and scrollback for automatic restoration on reboot. It holds:
 | `sessions.json` | the session index: each session's label, directories, project and creation |
 | `scrollback/*.bin` | each session's saved scrollback, a file per creation |
 | `scrollback/*.screen` | the last screen of a full-screen program a session was running, for its [preview](picker.md#scrollback-preview), a file per creation |
-| `agents.json` | what each session's agent last [said it was doing](how-it-works.md#hearing-agents), since when, and which process said so |
+| `agents.json` | what each session's agent, and each part of its work, last [said it was doing](how-it-works.md#hearing-agents), since when, and which process said so |
 | `looked/` | when you last opened or left each session |
 | `daemon.pid`, `daemon.version` | liveness markers |
 | `bootstrapped` | the record that the last bootstrap finished |

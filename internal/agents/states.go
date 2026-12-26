@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -25,18 +27,23 @@ const (
 func Path(dir string) string { return filepath.Join(dir, fileName) }
 
 // Record is what a session's agent last said it was doing, as the daemon heard
-// it. Only a Judge says whether it still holds. It keeps none of the agent's
-// words.
+// it. Only a Judge says what of it still holds.
 type Record struct {
 	// Created and PID are the session's creation, which tells it from another
 	// made since under its name.
 	Created time.Time `json:"created"`
 	PID     int       `json:"pid"`
-	Mark    Mark      `json:"state"`
-	// Since is when Mark came to be so.
-	Since time.Time `json:"since"`
-	// Program is the process that said so, zero when none could be told.
-	Program backend.Process `json:"program,omitzero"`
+	// Program is the process that reports, zero when none can be told.
+	Program backend.Process       `json:"program,omitzero"`
+	Said    programstatus.Records `json:"records"`
+	// Untraced is when the reports whose program is yet to be looked for began,
+	// zero with none. None of them is known to be Program's.
+	Untraced time.Time `json:"untraced,omitzero"`
+}
+
+// by reports whether said is known to be Program's own word.
+func (r Record) by(said programstatus.Record) bool {
+	return !said.Left && (r.Untraced.IsZero() || said.Since.Before(r.Untraced))
 }
 
 // Records is each session's Record, by name.
@@ -57,15 +64,14 @@ type states struct {
 	Sessions Records `json:"sessions"`
 }
 
-// Encode is records as the states file holds them, the same for the same
-// records.
-func Encode(records Records) ([]byte, error) {
-	return json.Marshal(states{Version: schemaVersion, Sessions: records})
+// Write replaces the states file in dir. Only its owner reads it.
+func Write(dir string, records Records) error {
+	data, err := json.Marshal(states{Version: schemaVersion, Sessions: records})
+	if err != nil {
+		return err
+	}
+	return fileutil.AtomicWrite0600(Path(dir), data)
 }
-
-// Write replaces the states file in dir with data, which Encode gave. Only its
-// owner reads it.
-func Write(dir string, data []byte) error { return fileutil.AtomicWrite0600(Path(dir), data) }
 
 // Load reads the states file in dir: no records and no error when there is
 // none, and an error for one of another version or that doesn't read as one.
@@ -87,21 +93,15 @@ func Load(dir string) (Records, error) {
 	return file.Sessions, nil
 }
 
-// Doing is what a session's agent is doing, and since when, zero with no agent.
-type Doing struct {
-	Mark  Mark
-	Since time.Time
-}
-
 // Judge says what each session's agent is doing in the state directory dir.
 type Judge struct {
 	dir string
-	// read reads one process, as proctable's Read does.
-	read func(pid int) (proctable.Process, error)
+	// Process reads one process, as proctable's Read does.
+	Process func(pid int) (proctable.Process, error)
 }
 
 // In judges by the state directory dir and the processes running now.
-func In(dir string) Judge { return Judge{dir: dir, read: proctable.Read} }
+func In(dir string) Judge { return Judge{dir: dir, Process: proctable.Read} }
 
 // Read reads the states file, to judge each session by. What can't be read
 // shows no agent anywhere.
@@ -118,33 +118,54 @@ type Sessions struct {
 }
 
 // Doing judges the session name, created at created and running pid, as it
-// stands now:
-//   - An agent asking, working or idle counts only while the program that said
-//     so runs, since one that is killed says nothing more.
-//   - One that finished counts whether it runs or not, until somebody looks at
-//     the session. From then it is idle, or gone.
+// stands now. What its agent finished counts until somebody looks at the
+// session, and is idle from then. Anything else counts only while the program
+// known to have reported it runs, since one that is killed says nothing more. Of
+// what counts, one blocked anywhere asks, since it waits on the user whatever
+// goes on around it; then the root record, the program's own, speaks for its
+// parts; and with none, what presses the most.
 func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
-	last := s.Last(name, created, pid)
-	if last.Mark == Shell || last.Mark == Finished || Runs(s.judge.read, s.records[name].Program) {
-		return last
-	}
-	return Doing{}
-}
-
-// Last is what the agent of the session name, created at created and running
-// pid, was last known to be doing, whether or not the program that said so
-// still runs: all that can be said of a session that has ended.
-func (s Sessions) Last(name string, created time.Time, pid int) Doing {
 	held, ok := s.records.Of(name, created, pid)
-	if !ok || held.Mark == Shell {
+	if !ok {
 		return Doing{}
 	}
-	if held.Mark == Finished {
-		if at, err := state.LookedAt(s.judge.dir, name); err == nil && !at.Before(held.Since) {
-			return Doing{Mark: Idle, Since: at}
+	runs := Runs(s.judge.Process, held.Program)
+	return s.judged(name, held, func(said programstatus.Record) bool { return runs && held.by(said) })
+}
+
+// Last is Doing with every report's program taken as running: what the agent
+// was last known to be doing, all that can be said once it has gone or its
+// session has ended.
+func (s Sessions) Last(name string, created time.Time, pid int) Doing {
+	held, ok := s.records.Of(name, created, pid)
+	if !ok {
+		return Doing{}
+	}
+	return s.judged(name, held, func(programstatus.Record) bool { return true })
+}
+
+// judged is what held says the agent of the session name does, stands telling
+// whether the program that reported a record is there still.
+func (s Sessions) judged(name string, held Record, stands func(programstatus.Record) bool) Doing {
+	// A look that can't be read is none.
+	looked, _ := state.LookedAt(s.judge.dir, name)
+	var blocked, root, parts Doing
+	for _, said := range held.Said {
+		doing := Doing{Mark: marks[said.State], Since: said.Since}
+		if doing.Mark == Finished && !looked.Before(said.Since) {
+			doing = Doing{Mark: Idle, Since: looked}
+		}
+		switch {
+		case doing.Mark != Finished && !stands(said):
+		case said.State == programstatus.Blocked:
+			blocked = blocked.or(doing)
+		case said.ID == "" && !said.Left:
+			root = doing
+		default:
+			parts = parts.or(doing)
 		}
 	}
-	return Doing{Mark: held.Mark, Since: held.Since}
+	return cmp.Or(blocked, root, parts)
 }
 
 // Runs reports whether the program that reported still runs, as read reads its

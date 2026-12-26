@@ -1,7 +1,9 @@
 package hearing
 
 import (
+	"context"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
@@ -11,19 +13,13 @@ import (
 
 // session is what is known of one session's agent.
 type session struct {
-	// created and pid are the creation it is known of, zero until one is.
-	created time.Time
-	pid     int
-	records programstatus.Records
-	mark    agents.Mark
-	since   time.Time
-	// recalled is set while mark is as the last daemon left it, the records
-	// behind it unknown.
-	recalled bool
-	// program is the process that reports, zero when none can be told.
-	program backend.Process
-	// untraced is when the last report was heard, zero once it is traced.
-	untraced time.Time
+	// Record is of no creation until one is known.
+	agents.Record
+	// last is when the latest report yet to be traced was heard, as Untraced is
+	// when the first was.
+	last time.Time
+	// given is Untraced as records last gave it.
+	given time.Time
 	// on is the connection the session is heard on.
 	on *connection
 }
@@ -36,63 +32,69 @@ type connection struct {
 	identified bool
 }
 
+// recalled is a session as the last daemon left it.
 func recalled(r agents.Record) *session {
-	return &session{created: r.Created, pid: r.PID, mark: r.Mark, since: r.Since, program: r.Program, recalled: true}
+	s := &session{Record: r, last: r.Untraced, given: r.Untraced}
+	for _, said := range r.Said {
+		if !r.Untraced.IsZero() && said.At.After(s.last) {
+			s.last = said.At
+		}
+	}
+	return s
 }
 
-// hear takes a report.
-func (s *session) hear(r programstatus.Report, now time.Time) {
-	if s.recalled && r.State == programstatus.Clear && r.ID != "" {
-		// One record among some unknown went, so what the rest say stands.
-		return
+// hear takes a report, and is false for one that says nothing new.
+func (s *session) hear(r programstatus.Report, now time.Time) bool {
+	if s.Untraced.IsZero() {
+		s.Untraced = now.UTC()
 	}
-	s.recalled = false
-	s.records.Apply(r, now)
-	s.untraced = now
-	s.remark(now)
-}
-
-// remark sets the mark the records give, new only when it differs.
-func (s *session) remark(now time.Time) {
-	if mark := agents.MarkOf(&s.records); mark != s.mark {
-		s.mark, s.since = mark, now.UTC()
-	}
+	s.last = now
+	return s.Said.Apply(r, now)
 }
 
 // become has the session be the creation live, which c is connected to. Of
-// another than it was known of, only what c heard is that one's.
-func (s *session) become(live backend.Session, c *connection, now time.Time) {
-	if s.created.Equal(live.Created) && s.pid == live.PID {
-		return
+// another than it was known of, only what c heard is that one's. It is false
+// when that changes nothing said.
+func (s *session) become(live backend.Session, c *connection) bool {
+	if s.Created.Equal(live.Created) && s.PID == live.PID {
+		return false
 	}
-	s.records.ForgetBefore(c.opened)
-	s.created, s.pid = live.Created.UTC(), live.PID
-	s.mark, s.since, s.recalled, s.program = agents.Shell, time.Time{}, false, backend.Process{}
-	s.remark(now)
+	said := len(s.Said) > 0
+	s.Created, s.PID, s.Program = live.Created.UTC(), live.PID, backend.Process{}
+	s.Said = slices.DeleteFunc(s.Said, func(held programstatus.Record) bool { return held.At.Before(c.opened) })
+	return said
 }
 
-// by has program be the process that reports. What was reported before it
-// started was another's, which it has taken the place of.
-func (s *session) by(program backend.Process, now time.Time) {
-	if program.Same(s.program) {
-		return
+// by has program be the process that reported all that isn't traced yet, none of
+// it from before it started. It is false when that is the one before it.
+func (s *session) by(program backend.Process) bool {
+	if program.Same(s.Program) {
+		return false
 	}
-	s.program = backend.Process{PID: program.PID, Started: program.Started.UTC()}
-	s.records.ForgetBefore(program.Started)
-	s.remark(now)
+	s.Program = backend.Process{PID: program.PID, Started: program.Started.UTC()}
+	if program.Started.After(s.Untraced) {
+		s.Said.GiveWay(program.Started)
+	} else {
+		s.Said.GiveWay(s.Untraced)
+	}
+	return true
 }
 
 // connected is a new connection to the session name, which takes the place of
-// any before it.
-func (k *keeper) connected(name string) *connection {
+// any before it. An ear stopped as it connected gets none: another may have the
+// session by now.
+func (k *keeper) connected(ctx context.Context, name string) (*connection, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if k.sessions[name] == nil {
 		k.sessions[name] = &session{}
 	}
 	c := &connection{name: name, opened: time.Now()}
 	k.sessions[name].on = c
-	return c
+	return c, nil
 }
 
 // on is the session c is the connection of, nil once another has taken its
@@ -107,8 +109,8 @@ func (k *keeper) on(c *connection) *session {
 // reported takes a report heard on c, and wakes the loop.
 func (k *keeper) reported(c *connection, r programstatus.Report) {
 	k.mu.Lock()
-	if s := k.on(c); s != nil {
-		s.hear(r, time.Now())
+	if s := k.on(c); s != nil && s.hear(r, time.Now()) {
+		k.changed = true
 	}
 	k.mu.Unlock()
 	k.wake()
@@ -117,8 +119,8 @@ func (k *keeper) reported(c *connection, r programstatus.Report) {
 func (k *keeper) identified(c *connection, live backend.Session) {
 	k.mu.Lock()
 	c.identified = true
-	if s := k.on(c); s != nil {
-		s.become(live, c, time.Now())
+	if s := k.on(c); s != nil && s.become(live, c) {
+		k.changed = true
 	}
 	k.mu.Unlock()
 	k.wake()
@@ -146,8 +148,8 @@ func (k *keeper) untraced() []untraced {
 	defer k.mu.Unlock()
 	var out []untraced
 	for _, s := range k.sessions {
-		if !s.untraced.IsZero() && s.on != nil && s.on.identified {
-			out = append(out, untraced{connection: s.on, pid: s.pid, program: s.program, heard: s.untraced})
+		if !s.last.IsZero() && s.on != nil && s.on.identified {
+			out = append(out, untraced{connection: s.on, pid: s.PID, program: s.Program, heard: s.last})
 		}
 	}
 	return out
@@ -162,29 +164,52 @@ func (k *keeper) traced(u untraced, program backend.Process) {
 	if s == nil {
 		return
 	}
-	s.by(program, time.Now())
-	if s.untraced.Equal(u.heard) {
-		s.untraced = time.Time{}
+	if s.by(program) || !s.given.IsZero() {
+		k.changed = true
+	}
+	if s.last.Equal(u.heard) {
+		s.Untraced, s.last = time.Time{}, time.Time{}
+	} else {
+		// When those since began isn't kept, but it was after that one.
+		s.Untraced = u.heard.Add(1).UTC()
 	}
 }
 
-// records is each session's as the states file holds it: one of a known
-// creation, with an agent.
+// records is each session's as the states file holds it.
 func (k *keeper) records() agents.Records {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.changed = false
 	records := agents.Records{}
 	for name, s := range k.sessions {
-		if s.mark != agents.Shell && !s.created.IsZero() {
-			records[name] = agents.Record{Created: s.created, PID: s.pid, Mark: s.mark, Since: s.since, Program: s.program}
+		s.given = s.Untraced
+		if r := s.Record; len(r.Said) > 0 {
+			// It is written while the ears go on changing the session's own.
+			r.Said = slices.Clone(r.Said)
+			records[name] = r
 		}
 	}
 	return records
+}
+
+// isChanged reports whether anything known of a session has changed since
+// records was last asked, and whether that is still to be traced in part.
+func (k *keeper) isChanged() (changed, tracing bool) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for _, s := range k.sessions {
+		tracing = tracing || !s.Untraced.IsZero() && !s.Untraced.Equal(s.given)
+	}
+	return k.changed || tracing, tracing
 }
 
 // forget drops what is known of each session gone names.
 func (k *keeper) forget(gone func(name string) bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	maps.DeleteFunc(k.sessions, func(name string, _ *session) bool { return gone(name) })
+	maps.DeleteFunc(k.sessions, func(name string, s *session) bool {
+		gone := gone(name)
+		k.changed = k.changed || gone && len(s.Said) > 0
+		return gone
+	})
 }

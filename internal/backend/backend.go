@@ -262,6 +262,15 @@ type Work struct {
 	Program int
 }
 
+// SocketFile is one socket file, == to itself alone: a session made again under
+// a name has another.
+type SocketFile struct {
+	Device, Inode uint64
+	// Made is when it was made, in nanoseconds since the epoch: a filesystem may
+	// give an inode again.
+	Made int64
+}
+
 // Listening is a connection to a session that reads what the session prints.
 type Listening interface {
 	// Hear hands report each program's report of what it is doing that the
@@ -291,10 +300,10 @@ type Backend interface {
 	// spelling is a *HeldAsError; a session that does not answer is
 	// ErrTimeout, never a Session with only its name.
 	Session(ctx context.Context, name string) (Session, error)
-	// Names is the name of every session the backend may hold, Portal's own
-	// included, in name order, asking none of them: so a session that doesn't
-	// answer is among them, and one whose daemon died may be.
-	Names() ([]string, error)
+	// Sockets is the socket file of every session the backend may hold, Portal's
+	// own included, by name, asking none of them: so a session that doesn't
+	// answer is among them, and one whose daemon died, leaving its socket.
+	Sockets() (map[string]SocketFile, error)
 	// Exists reports whether the backend holds a live session of exactly this
 	// name. A session it can tell neither live nor gone is ErrTimeout.
 	Exists(ctx context.Context, name string) (bool, error)
@@ -335,11 +344,11 @@ type Backend interface {
 	AttachClients(name string) ([]ClientProcess, error)
 	// Attached is how many terminals are attached to each session, those with
 	// none left out, as the processes and the connections each holds show it. It
-	// counts attaches alone, whoever asks: no reader's connection, nor the
-	// daemon's listener's, whether or not that daemon still runs. A terminal a
-	// Detach has just dropped may be counted for a moment. Where one that may be
-	// attached can't be read, it fails, with ErrUnreadableClient, beside what it
-	// could tell.
+	// counts attaches alone, whoever asks, and none without a terminal: no
+	// reader's connection, nor the daemon's listener's, whether or not that daemon
+	// still runs. A terminal a Detach has just dropped may be counted for a
+	// moment. Where one that may be attached can't be read, it fails, with
+	// ErrUnreadableClient, beside what it could tell.
 	Attached() (map[string]int, error)
 	// Listen connects to the live session of exactly this name to hear what it
 	// prints from then on, until ctx ends or the session drops the connection,

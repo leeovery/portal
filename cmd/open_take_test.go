@@ -475,9 +475,9 @@ func TestTake_Lock(t *testing.T) {
 	})
 
 	t.Run("its wait outlasts another take's longest hold", func(t *testing.T) {
-		hold := runnerreg.AskBound() + 2*saverhost.ReadCeiling + saverhost.DetachCeiling + 2*takeWait
+		hold := runnerreg.AskBound() + saverhost.ReadCeiling + saverhost.DetachCeiling + 2*takeWait
 		if got := takeLockWait(); got <= hold {
-			t.Errorf("takeLockWait() = %s, want past the %s a take holds its lock for at most: its asks, its first reads, its detach, and its two waits", got, hold)
+			t.Errorf("takeLockWait() = %s, want past the %s a take holds its lock for at most: its asks, its first read, its detach, and its two waits", got, hold)
 		}
 	})
 

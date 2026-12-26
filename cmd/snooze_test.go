@@ -21,6 +21,7 @@ import (
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/runnerreg"
@@ -80,19 +81,21 @@ func TestPickerSnoozerAsksOnlyOfAnAgentAtWork(t *testing.T) {
 	program := thisProcess(t)
 	gone := program
 	gone.Started = gone.Started.Add(-time.Hour)
-	api := agents.Record{Created: joinCreated, PID: 4242, Mark: agents.Working, Since: joinCreated, Program: program}
+	heard := func(state programstatus.State, program backend.Process) agents.Records {
+		return agents.Records{"api-x7Kd9a": heardRecord(state, joinCreated, program)}
+	}
 	for _, tc := range []struct {
 		name   string
 		staged agents.Records
 		of     tui.Session
 		want   bool
 	}{
-		{"at work", agents.Records{"api-x7Kd9a": api}, tui.Session{Created: joinCreated, PID: 4242}, true},
-		{"asking", agents.Records{"api-x7Kd9a": with(api, agents.Asking, program)}, tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"finished", agents.Records{"api-x7Kd9a": with(api, agents.Finished, program)}, tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"idle", agents.Records{"api-x7Kd9a": with(api, agents.Idle, program)}, tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"gone, its pid another program's since", agents.Records{"api-x7Kd9a": with(api, agents.Working, gone)}, tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"at work in an earlier session of the name", agents.Records{"api-x7Kd9a": api}, tui.Session{Created: joinCreated.Add(time.Minute), PID: 4243}, false},
+		{"at work", heard(programstatus.Working, program), tui.Session{Created: joinCreated, PID: 4242}, true},
+		{"asking", heard(programstatus.Blocked, program), tui.Session{Created: joinCreated, PID: 4242}, false},
+		{"finished", heard(programstatus.Done, program), tui.Session{Created: joinCreated, PID: 4242}, false},
+		{"idle", heard(programstatus.Idle, program), tui.Session{Created: joinCreated, PID: 4242}, false},
+		{"gone, its pid another program's since", heard(programstatus.Working, gone), tui.Session{Created: joinCreated, PID: 4242}, false},
+		{"at work in an earlier session of the name", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(time.Minute), PID: 4243}, false},
 		{"none", nil, tui.Session{Created: joinCreated, PID: 4242}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -117,8 +120,16 @@ func TestPickerSnoozerAsksOnlyOfAnAgentAtWork(t *testing.T) {
 	})
 }
 
-func with(r agents.Record, mark agents.Mark, program backend.Process) agents.Record {
-	r.Mark, r.Program = mark, program
+// heardRecord is of the session created at joinCreated and running 4242, whose
+// program reported state at at.
+func heardRecord(state programstatus.State, at time.Time, program backend.Process) agents.Record {
+	return heardOf(joinCreated, 4242, state, at, program)
+}
+
+// heardOf is what the agent of a session, created and running pid, reported.
+func heardOf(created time.Time, pid int, state programstatus.State, at time.Time, program backend.Process) agents.Record {
+	r := agents.Record{Created: created, PID: pid, Program: program}
+	r.Said.Apply(programstatus.Report{State: state}, at)
 	return r
 }
 
@@ -134,11 +145,7 @@ func thisProcess(t *testing.T) backend.Process {
 
 func stageAgents(t *testing.T, dir string, records agents.Records) {
 	t.Helper()
-	data, err := agents.Encode(records)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := agents.Write(dir, data); err != nil {
+	if err := agents.Write(dir, records); err != nil {
 		t.Fatal(err)
 	}
 }

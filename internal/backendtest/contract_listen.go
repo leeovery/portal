@@ -198,16 +198,49 @@ func listenContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 	})
 
-	t.Run("Names finds each session there is to listen to, answering or not", func(t *testing.T) {
+	t.Run("Sockets finds each session there is to listen to, answering or not, and what one whose daemon died left", func(t *testing.T) {
 		s := newSubject(t)
 		s.Hold(t, "work", Answering)
 		s.Hold(t, "_portal-own", Answering)
 		s.Hold(t, "silent", Silent)
+		s.Hold(t, "crashed", Crashed)
 
-		if got, err := s.Backend().Names(); err != nil || !slices.Equal(got, []string{"_portal-own", "silent", "work"}) {
-			t.Errorf("Names = %q, %v; want each session", got, err)
+		files := sockets(t, s.Backend())
+		if got := slices.Sorted(maps.Keys(files)); !slices.Equal(got, []string{"_portal-own", "crashed", "silent", "work"}) {
+			t.Errorf("Sockets = %q, want each session's", got)
+		}
+		if again := sockets(t, s.Backend()); !maps.Equal(again, files) {
+			t.Errorf("Sockets = %v with nothing made since, want %v as before", again, files)
 		}
 	})
+
+	t.Run("a session made again under a name has another socket file, whether the last ended or its daemon died", func(t *testing.T) {
+		s := newSubject(t)
+		s.Hold(t, "killed", Answering)
+		s.Hold(t, "crashed", Crashed)
+		before := sockets(t, s.Backend())
+		if err := s.Backend().Kill(t.Context(), "killed"); err != nil {
+			t.Fatalf("Kill = %v", err)
+		}
+		s.Hold(t, "killed", Answering)
+		s.Hold(t, "crashed", Answering)
+
+		after := sockets(t, s.Backend())
+		for name, file := range before {
+			if again, ok := after[name]; !ok || again == file {
+				t.Errorf("Sockets has %s at %v once made again, want another file than %v", name, again, file)
+			}
+		}
+	})
+}
+
+func sockets(t *testing.T, b backend.Backend) map[string]backend.SocketFile {
+	t.Helper()
+	files, err := b.Sockets()
+	if err != nil {
+		t.Fatalf("Sockets = %v", err)
+	}
+	return files
 }
 
 // reported is a report as a program prints it.

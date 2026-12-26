@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +13,7 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
@@ -28,15 +28,15 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 	entry := func(asleep sessionindex.Asleep) sessionindex.Entry {
 		return sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid, Owed: true, Asleep: asleep}
 	}
-	heard := func(t *testing.T, mark agents.Mark) agents.Records {
-		return agents.Records{"dock": {Created: made, PID: pid, Mark: mark, Since: changed, Program: thisProcess(t)}}
+	heard := func(t *testing.T, said programstatus.State) agents.Records {
+		return agents.Records{"dock": heardOf(made, pid, said, changed, thisProcess(t))}
 	}
 	live := []backend.Session{{Name: "dock", Created: made, PID: pid, Dir: "/work"}}
 
 	// left is dock's agent as it was last heard, its program gone since.
-	left := func(mark agents.Mark) func(t *testing.T) agents.Records {
+	left := func(said programstatus.State) func(t *testing.T) agents.Records {
 		return func(t *testing.T) agents.Records {
-			records := heard(t, mark)
+			records := heard(t, said)
 			dock := records["dock"]
 			dock.Program.Started = dock.Program.Started.Add(-time.Hour)
 			records["dock"] = dock
@@ -54,19 +54,19 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 		looked time.Time
 	}{
 		"running, its agent gone and nobody there since": {
-			live: live, entry: entry(sessionindex.Asleep{}), heard: left(agents.Working), looked: before, want: agents.Doing{Since: changed},
+			live: live, entry: entry(sessionindex.Asleep{}), heard: left(programstatus.Working), looked: before, want: agents.Doing{Since: changed},
 		},
 		"running, its agent gone and the session left since": {
-			live: live, entry: entry(sessionindex.Asleep{}), heard: left(agents.Idle), looked: after, want: agents.Doing{Since: after},
+			live: live, entry: entry(sessionindex.Asleep{}), heard: left(programstatus.Idle), looked: after, want: agents.Doing{Since: after},
 		},
 		"running, its agent finished, gone, and looked at": {
-			live: live, entry: entry(sessionindex.Asleep{}), heard: left(agents.Finished), looked: after, want: agents.Doing{Since: after},
+			live: live, entry: entry(sessionindex.Asleep{}), heard: left(programstatus.Done), looked: after, want: agents.Doing{Since: after},
 		},
 		"running, an agent there never was, whoever looked": {
 			live: live, entry: entry(sessionindex.Asleep{}), looked: after, want: agents.Doing{Since: made},
 		},
 		"running, its agent at work": {
-			live, entry(sessionindex.Asleep{}), func(t *testing.T) agents.Records { return heard(t, agents.Working) }, false,
+			live, entry(sessionindex.Asleep{}), func(t *testing.T) agents.Records { return heard(t, programstatus.Working) }, false,
 			agents.Doing{Mark: agents.Working, Since: changed}, time.Time{},
 		},
 		"running with no agent, a shell since it was made": {
@@ -74,11 +74,11 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 		},
 		"snoozed, asleep since": {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepBySnooze}),
-			func(t *testing.T) agents.Records { return heard(t, agents.Idle) }, true, agents.Doing{Since: stopped}, time.Time{},
+			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Since: stopped}, time.Time{},
 		},
 		"asleep since a stop, which changed nothing of its age": {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}),
-			func(t *testing.T) agents.Records { return heard(t, agents.Idle) }, true, agents.Doing{Mark: agents.Idle, Since: changed}, time.Time{},
+			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Mark: agents.Idle, Since: changed}, time.Time{},
 		},
 		"asleep since a stop with no agent, counted from when it was made": {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), nil, true, agents.Doing{Since: made}, time.Time{},
@@ -111,14 +111,12 @@ func lookedAt(t *testing.T, dir, name string, at time.Time) {
 	if err := state.Look(dir, name); err != nil {
 		t.Fatalf("Look: %v", err)
 	}
-	err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
-		if err == nil && strings.Contains(path, "looked") {
-			err = os.Chtimes(path, at, at)
-		}
-		return err
-	})
-	if got, readErr := state.LookedAt(dir, name); err != nil || readErr != nil || !got.Equal(at) {
-		t.Fatalf("looked at %v, %v, %v; want %v", got, err, readErr, at)
+	stem, err := state.SessionStem(name)
+	if err != nil {
+		t.Fatalf("SessionStem: %v", err)
+	}
+	if err := os.Chtimes(filepath.Join(dir, "looked", stem), at, at); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -128,9 +126,9 @@ func TestPickerWatcher_Doing(t *testing.T) {
 	made := testBoot.Add(time.Hour)
 	dir := isolateStateDir(t)
 	stageAgents(t, dir, agents.Records{
-		"dock": {Created: made, PID: 7, Mark: agents.Asking, Since: made.Add(time.Minute), Program: thisProcess(t)},
-		"gone": {Created: made, PID: 8, Mark: agents.Asking, Since: made.Add(time.Minute), Program: thisProcess(t)},
-		"mute": {Created: made, PID: 9, Mark: agents.Asking, Since: made.Add(time.Minute), Program: thisProcess(t)},
+		"dock": heardOf(made, 7, programstatus.Blocked, made.Add(time.Minute), thisProcess(t)),
+		"gone": heardOf(made, 8, programstatus.Blocked, made.Add(time.Minute), thisProcess(t)),
+		"mute": heardOf(made, 9, programstatus.Blocked, made.Add(time.Minute), thisProcess(t)),
 	})
 	slept := agents.Doing{Since: made.Add(time.Hour)}
 	given := []tui.Session{
@@ -246,9 +244,9 @@ func TestPicker_KeepsItsListAsItsSessionsAre(t *testing.T) {
 		picker.run(m.Init())
 		picker.awaitFrame(t, "SHELL  2")
 
-		stageAgents(t, dir, agents.Records{"api-x7Kd9a": {
-			Created: joinCreated, PID: 4242, Mark: agents.Asking, Since: joinCreated.Add(time.Minute), Program: thisProcess(t),
-		}})
+		stageAgents(t, dir, agents.Records{
+			"api-x7Kd9a": heardRecord(programstatus.Blocked, joinCreated.Add(time.Minute), thisProcess(t)),
+		})
 		picker.awaitFrame(t, "ASKING  1")
 
 		saveIndex(t, dir, sessionindex.Entry{Name: "api-x7Kd9a", Label: "renamed elsewhere", CreatedAt: joinCreated, PID: 4242})
