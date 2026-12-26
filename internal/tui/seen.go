@@ -169,7 +169,22 @@ func (m *Model) forgetPictures() { m.pictures = nil }
 
 // restKeys has the keys that act on the highlighted line do nothing for as long
 // as one may have been meant for another.
-func (m *Model) restKeys() { m.resting = m.clock().Add(moveSettle) }
+func (m *Model) restKeys() {
+	m.restBegan = m.clock()
+	m.resting = m.restBegan.Add(moveSettle)
+}
+
+func (m Model) keysRest() bool { return m.clock().Before(m.resting) }
+
+// restOn has a rest there is last as long again from now, though never past twice as
+// long as one lasts, so arrows held down can't keep the keys from ever acting.
+func (m *Model) restOn() {
+	if !m.keysRest() {
+		return
+	}
+	now := m.clock()
+	m.resting = now.Add(min(moveSettle, 2*moveSettle-now.Sub(m.restBegan)))
+}
 
 // lately is the pictures replaced less than a moment ago, the oldest first.
 func (m Model) lately() []picture {
@@ -216,7 +231,7 @@ func (m *Model) highlight(id lineID) bool {
 // chosenItem is what a key acts on: what is highlighted, or nothing while the
 // keys rest.
 func (m Model) chosenItem() list.Item {
-	if m.clock().Before(m.resting) {
+	if m.keysRest() {
 		return nil
 	}
 	return m.highlighted()
@@ -254,16 +269,11 @@ func (m Model) tapped(y int) (lineID, picture) {
 
 // step moves the highlight to where by goes on the list as the user saw it. Where
 // that is on no line now, and for a page, it goes by the list as it is now, and
-// unless both agree the keys rest, being on their way to something else. A rest ends
-// where nothing has changed lately, and otherwise begins again. No snooze steps in one:
-// z is dead then, and a prompt closed on a highlight that moved steps nowhere.
+// unless both agree the keys rest, being on their way to something else. It ends no
+// rest, since it steps from a line the user may never have chosen.
 func (m *Model) step(by move) {
 	m.uncover()
-	if len(m.lately()) == 0 {
-		m.resting = time.Time{}
-	} else if m.clock().Before(m.resting) {
-		m.restKeys()
-	}
+	m.restOn()
 	seen, now := m.seen(), m.look()
 	from := now.highlighted
 	to, meant := now.after(from, by), seen.after(from, by)
@@ -271,7 +281,9 @@ func (m *Model) step(by move) {
 	switch {
 	case meant == to:
 	case by.paged(), nowhere, !now.holds(meant):
-		m.restKeys()
+		if !m.keysRest() {
+			m.restKeys()
+		}
 	default:
 		to = meant
 	}

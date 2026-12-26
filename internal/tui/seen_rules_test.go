@@ -26,17 +26,17 @@ import (
 //     anything but the user has moved it: a change, or one behind a cover, from
 //     when that closes.
 //  5. A rest ends when its time is up, or when the user's own key or tap itself puts
-//     the highlight on a line: a tap, typing that leaves text in the filter's box, or
-//     an arrow with no picture remembered. A key that leaves the highlight where a
-//     change put it ends nothing. An arrow pressed in a rest with a picture remembered
-//     rests the keys from that arrow.
+//     the highlight on a line: a tap, or typing that leaves text in the filter's box. A
+//     key that leaves the highlight where a change put it ends nothing. Nor does an
+//     arrow: pressed in a rest, it rests the keys for 300 ms from itself, but never
+//     past 600 ms after that rest began.
 //  6. Taking a filter away chooses no line. In its box, it puts the highlight back
 //     where it was as the box opened, on Projects at the head of the list, and ends
 //     no rest. Where the highlight comes to be on any other line, the keys rest from
 //     then, however long ago that came about.
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
-//     and unless the picture means the same the keys rest from then. A snooze steps
+//     and unless the picture means the same a rest begins, if there is none. A snooze steps
 //     so too, down to the next session, and never round, but only from the session
 //     snoozed: with the highlight moved off it already, it stays.
 //  8. A tap means the line drawn on its row in the picture. After the screen has
@@ -149,8 +149,9 @@ type hand struct {
 	frames []replacedFrame
 	// older are forgotten, but what was highlighted in them is still what the user
 	// may take to be.
-	older  []replacedFrame
-	rested time.Time
+	older []replacedFrame
+	// began is when the rest that lasts until rested did.
+	began, rested time.Time
 	// kept is whether the rest is one an arrow began, or one a key of the user's that
 	// moved the highlight left standing.
 	kept bool
@@ -175,7 +176,7 @@ func (h *hand) pass(d time.Duration) {
 	h.older = slices.DeleteFunc(h.older, func(f replacedFrame) bool { return !f.meant(h.now) })
 }
 
-func (h *hand) rest()         { h.rested, h.kept = h.now.Add(moveSettle), false }
+func (h *hand) rest()         { h.began, h.rested, h.kept = h.now, h.now.Add(moveSettle), false }
 func (h *hand) resting() bool { return h.now.Before(h.rested) }
 
 // changed is a change of none of the user's doing.
@@ -266,10 +267,8 @@ func (h *hand) aimAt(id lineID) {
 
 // step is where by takes the highlight from the line from.
 func (h *hand) step(is frame, from lineID, by move) lineID {
-	if len(h.frames) == 0 {
-		h.rested = time.Time{}
-	} else if h.resting() {
-		h.rest()
+	if h.resting() {
+		h.rested = h.now.Add(min(moveSettle, 2*moveSettle-h.now.Sub(h.began)))
 	}
 	h.follow()
 	to := h.stepTo(is, from, by)
@@ -294,22 +293,25 @@ func (h *hand) stepTo(is frame, from lineID, by move) lineID {
 	if !ok {
 		to = is.high
 	}
-	if len(h.frames) == 0 {
+	if len(h.frames) == 0 && !h.resting() {
 		h.older = nil
 		return to
 	}
-	meant, told := h.frames[0].after(from, by)
 	for _, frames := range [][]replacedFrame{h.older, h.frames} {
 		for i, f := range frames {
 			frames[i].aim, _ = f.after(f.aim, by)
 			frames[i].aimedAt = h.now
 		}
 	}
+	if len(h.frames) == 0 {
+		return to
+	}
+	meant, told := h.frames[0].after(from, by)
 	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == pastSnoozed; {
 	case told && ok && meant == to:
 	case told && !paged && moves && is.has(meant):
 		return meant
-	default:
+	case !h.resting():
 		h.rest()
 	}
 	return to

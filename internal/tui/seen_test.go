@@ -145,8 +145,7 @@ func TestAnArrowStepsByTheListTheUserSaw(t *testing.T) {
 }
 
 // The keys rest from the arrow that went elsewhere, not from the change, which
-// may be nearly a moment old by then; and the next arrow, at a list that has
-// stood, ends it.
+// may be nearly a moment old by then; and on from the next arrow.
 func TestAnArrowThatWentElsewhereRestsTheKeys(t *testing.T) {
 	sessions := workingSessions(5)
 	p := watchedList(t, sessions...)
@@ -158,8 +157,13 @@ func TestAnArrowThatWentElsewhereRestsTheKeys(t *testing.T) {
 	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "" {
 		t.Errorf("Enter after it opened %q, want nothing", m.Selected())
 	}
-	if m, _ := pressKeys(p.Model, keyDown, keyEnter); m.Selected() != "s04" {
-		t.Errorf("another arrow, then Enter, opened %q, want s04", m.Selected())
+	p.Model, _ = pressKeys(p.Model, keyDown)
+	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "" {
+		t.Errorf("another arrow, then Enter, opened %q, want nothing", m.Selected())
+	}
+	*p.now = p.now.Add(moveSettle)
+	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "s04" {
+		t.Errorf("a moment later Enter opened %q, want s04", m.Selected())
 	}
 }
 
@@ -846,6 +850,56 @@ func TestAnArrowPressedInARest(t *testing.T) {
 		*p.now = p.now.Add(tt.wait)
 		if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != tt.want {
 			t.Errorf("%v after the change, Enter opened %q, want %q", p.now.Sub(testNow), m.Selected(), tt.want)
+		}
+	}
+}
+
+// Nor does one end a rest that no picture came with: it steps from a line the list
+// picked.
+func TestAnArrowPressedInARestWithNoPicture(t *testing.T) {
+	sessions := workingSessions(6)
+	for name, tt := range map[string]struct {
+		stage         func(*Model)
+		before, after []tea.KeyPressMsg
+		wait          time.Duration
+	}{
+		"a filter taken away, the line it goes back to gone": {
+			func(*Model) {}, []tea.KeyPressMsg{keySlash, press('0')}, []tea.KeyPressMsg{keyEsc}, time.Minute,
+		},
+		"an applied filter cleared, its line gone": {
+			func(*Model) {}, []tea.KeyPressMsg{keySlash, press('s'), keyEnter, keyDown, keyDown, keyDown}, []tea.KeyPressMsg{keyEsc}, 0,
+		},
+		"the prompt the picker opened on, its session gone": {
+			func(m *Model) { m.killAsk, m.askedKiller = "s03", &killerStub{} }, nil, []tea.KeyPressMsg{press('d')}, 0,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedListOn(t, tt.stage, sessions...)
+			p.moveSessionCursor("s03")
+			p.Model, _ = pressKeys(p.Model, tt.before...)
+			p.Model = listed(t, stood(p.Model), without(sessions, "s03"))
+			*p.now = p.now.Add(tt.wait)
+			m, _ := pressKeys(p.Model, append(tt.after, keyDown)...)
+			requireKeysRest(t, m)
+			*p.now = p.now.Add(moveSettle)
+			if m, _ := pressKeys(m, keyEnter); m.Selected() == "" {
+				t.Error("a moment after the arrow, Enter opened nothing")
+			}
+		})
+	}
+}
+
+// Arrows held down rest the keys no longer than 600 ms after the change.
+func TestSteadyArrowsDontKeepTheKeysResting(t *testing.T) {
+	sessions := workingSessions(9)
+	p := watchedList(t, sessions...)
+	p.moveSessionCursor("s01")
+	p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
+	for at := 50 * time.Millisecond; at <= 700*time.Millisecond; at += 50 * time.Millisecond {
+		*p.now = testNow.Add(at)
+		p.Model, _ = pressKeys(p.Model, keyDown)
+		if awake := p.chosenItem() != nil; awake != (at >= 2*moveSettle) {
+			t.Errorf("%v after the change, arrows held down, the keys awake: %v", at, awake)
 		}
 	}
 }
