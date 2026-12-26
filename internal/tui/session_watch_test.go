@@ -93,12 +93,7 @@ func watchedList(t *testing.T, sessions ...Session) *watchedPicker {
 }
 
 // watch is the watch the picker would begin now.
-func (p *watchedPicker) watch() sessionWatch {
-	return sessionWatch{
-		model: p.Model, sessions: p.sessions, ages: nextAge(p.sessions, p.asOf),
-		stamp: Stamp{Sessions: p.sessionsStamp, Projects: p.projectsStamp},
-	}
-}
+func (p *watchedPicker) watch() sessionWatch { return p.sessionWatch() }
 
 // takeIn lands what the watch under way found.
 func (p *watchedPicker) takeIn(t *testing.T, found tea.Msg) tea.Cmd {
@@ -147,7 +142,7 @@ func TestAWatchListsAgainEverySoOften(t *testing.T) {
 			}
 			*p.now = p.now.Add(time.Second)
 			// Nothing has changed, so nothing is said, and it waits its time out again.
-			w.ages = time.Time{}
+			w.reads = time.Time{}
 			for range 3 {
 				if found, changed := w.look(); changed {
 					t.Fatalf("with nothing changed a look found %T", found)

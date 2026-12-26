@@ -1,6 +1,8 @@
 package restore
 
 import (
+	"cmp"
+	"slices"
 	"time"
 
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -14,66 +16,76 @@ import (
 const stallWithin = 2 * time.Minute
 
 // ending is what is known of how the sessions came to stop as a bootstrap
-// finds no saver running: when the machine started and when a saver last saw
-// the sessions, each zero when nothing says.
+// finds no saver running: the id of the boot it runs in, when that began, and
+// the last a saver saw of the sessions, each zero when nothing says.
 type ending struct {
-	booted, seen time.Time
-	// predates reports whether the entry was saved before this boot.
-	predates func(sessionindex.Entry) bool
+	boot   string
+	booted time.Time
+	seen   state.Sighting
 }
 
-// follows is the stop a bootstrap records at now, having found no saver and
-// marked ended as stopped, last being the one recorded before it, and whether
-// it is another than last. A bootstrap that finds no saver may be finishing one
-// cut short, and then the stop is last still, with whatever has ended since. So
-// it is with nothing ended and no restart since: nothing has stopped.
-func (e ending) follows(last sessionindex.Stop, ended []sessionindex.Entry, now time.Time) (sessionindex.Stop, bool) {
-	thisBoot := !last.To.IsZero() && !last.To.Before(e.booted)
-	switch {
-	case len(ended) == 0 && (thisBoot || !e.restarted(last, ended)):
-		return last, false
-	case thisBoot && !last.To.Before(e.seen):
+// recordIn records in idx the stop that ended the sessions a bootstrap found
+// gone at now, marked reporting whether it marked any stopped just then, last
+// being the one recorded before it. One that stopped none leaves last as it
+// stands.
+func (e ending) recordIn(idx *sessionindex.Index, marked bool, now time.Time) {
+	last := idx.Stop()
+	stop := e.follows(last, now)
+	goneAlready := func(s sessionindex.Entry) bool { return stop.Took(s) && !last.Took(s) }
+	if marked || slices.ContainsFunc(idx.Entries(), goneAlready) {
+		idx.RecordStop(stop)
+	}
+}
+
+// follows is the stop that ended the sessions a bootstrap has marked at now,
+// after last: last itself, whatever has ended since in it too, where this
+// bootstrap finishes one cut short.
+func (e ending) follows(last sessionindex.Stop, now time.Time) sessionindex.Stop {
+	if e.finishes(last, now) {
 		last.To = now
-		return last, true
+		return last
 	}
-	stop := sessionindex.Stop{After: last.To, To: now}
-	if from := e.seen.Add(-stallWithin); !e.seen.IsZero() && from.After(stop.After) {
-		stop.After = from
+	stop := sessionindex.Stop{Boot: e.boot, At: e.seen.At, To: now}
+	if !e.seen.At.IsZero() {
+		stop.After = e.seen.At.Add(-stallWithin)
 	}
-	if stop.At = e.seen; e.restarted(last, ended) {
+	if last.To.After(stop.After) && last.To.Before(now) {
+		stop.After = last.To
+	}
+	if e.restartedSince(last) {
 		stop.Restarted, stop.At = true, e.booted
 	}
-	return stop, true
+	return stop
 }
 
-// restarted reports whether the machine has started again since last, or since
-// a saver last saw the sessions, or since one of ended was made.
-func (e ending) restarted(last sessionindex.Stop, ended []sessionindex.Entry) bool {
-	if e.booted.IsZero() {
-		return false
-	}
-	before := func(at time.Time) bool { return !at.IsZero() && at.Before(e.booted) }
-	if before(last.To) || before(e.seen) {
-		return true
-	}
-	for _, entry := range ended {
-		if !entry.CreatedAt.IsZero() && e.predates(entry) {
-			return true
-		}
-	}
-	return false
+// finishes reports whether the bootstrap finishes one cut short that recorded
+// last: it was in this boot, and no saver has seen the sessions since. One
+// recorded later than now says the clock was set back since, not that.
+func (e ending) finishes(last sessionindex.Stop, now time.Time) bool {
+	seenSince := e.seen.Boot == e.boot && e.seen.At.After(last.To)
+	return !last.None() && last.Boot == e.boot && !last.To.After(now) && !seenSince
+}
+
+// restartedSince reports whether the machine has started again since a saver
+// last saw the sessions, or, where none says, since last. Only a boot's id
+// tells: every time moves with the clock.
+func (e ending) restartedSince(last sessionindex.Stop) bool {
+	ran := cmp.Or(e.seen.Boot, last.Boot)
+	return ran != "" && e.boot != "" && ran != e.boot
 }
 
 // LeftOnPanel records in idx the stop that left a session waiting on an older
 // build's resume panel, once that session was put to sleep at at: that build
 // brought the session back after the stop, and kept no record of it. The stop
-// is taken for a restart of this boot's, which is what brings every session
+// is taken for a restart into this boot, which is what brings every session
 // back at once, and for one the user was told of, having used Portal since.
 func LeftOnPanel(idx *sessionindex.Index, at time.Time) {
-	last, booted := idx.Stop(), state.BootTime()
-	if last.To.IsZero() || last.To.Before(booted) {
-		last = sessionindex.Stop{At: booted, Restarted: !booted.IsZero(), After: at.Add(-time.Nanosecond), Told: true}
+	last, boot := idx.Stop(), state.BootID()
+	if last.None() || last.Boot != boot {
+		last = sessionindex.Stop{Boot: boot, At: state.BootTime(), Restarted: true, After: at.Add(-time.Nanosecond), Told: true}
 	}
-	last.To = at
+	if at.After(last.To) {
+		last.To = at
+	}
 	idx.RecordStop(last)
 }

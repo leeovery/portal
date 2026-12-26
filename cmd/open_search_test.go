@@ -536,6 +536,54 @@ func TestOpenCommand_SearchForm_AttachesASessionMatchedOnlyByItsRecordedDirector
 	}
 }
 
+// The picker finds a session by the project and the group it is in too, so the
+// one whose folder alone says the term is no only match beside those.
+func TestOpenCommand_SearchForm_CountsWhatThePickerWouldFind(t *testing.T) {
+	root := t.TempDir()
+	dir := func(name string) string { return filepath.Join(root, name) }
+	for name, tt := range map[string]struct {
+		terms    []string
+		attached string
+	}{
+		"several in the project or the group, and one whose folder says it": {[]string{"/harbour", "/coast"}, ""},
+		"one alone in its project": {[]string{"/lighthouse", "/ LIGHTHOUSE "}, "lamp"},
+		"one alone in its group":   {[]string{"/inland"}, "docs"},
+	} {
+		for _, term := range tt.terms {
+			t.Run(name+", by "+term, func(t *testing.T) {
+				sc := installSearchFormSeams(t)
+				t.Setenv("PORTAL_PROJECTS_FILE", filepath.Join(t.TempDir(), "projects.json"))
+				store, err := loadProjectStore()
+				if err != nil {
+					t.Fatal(err)
+				}
+				for path, project := range map[string]string{dir("boats"): "harbour", dir("lamps"): "lighthouse", dir("harbour-coast"): "docs"} {
+					if _, err := store.Upsert(path, project, "cli"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for group, folder := range map[string]string{"coast": dir("boats"), "inland": dir("harbour-coast")} {
+					if _, err := store.LinkFolder(group, folder, "cli"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var entries []sessionindex.Entry
+				for _, e := range []struct{ name, dir string }{{"tide", "boats"}, {"ebb", "boats"}, {"lamp", "lamps"}, {"docs", "harbour-coast"}} {
+					entries = append(entries, sessionindex.Entry{Name: e.name, Dir: dir(e.dir), CreatedAt: joinCreated})
+					sc.live(e.name)
+				}
+				seedIndex(t, entries...)
+
+				executeOpen(t, term)
+
+				if sc.attached != tt.attached || sc.tuiCalled != (tt.attached == "") {
+					t.Errorf("attached %q, the picker opened %v; want %q attached, or the picker for none", sc.attached, sc.tuiCalled, tt.attached)
+				}
+			})
+		}
+	}
+}
+
 func TestOpenCommand_SearchForm_OpensPickerWhenNothingMatches(t *testing.T) {
 	sc := installSearchFormSeams(t)
 	sc.live("blog-c3d4", "api-e5f6")

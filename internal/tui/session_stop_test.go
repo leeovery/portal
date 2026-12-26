@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -15,17 +14,15 @@ import (
 type stopKept struct {
 	last Stop
 	told int
-	err  error
+	// locked keeps nothing it is told.
+	locked bool
 }
 
 func (k *stopKept) LastStop() Stop { return k.last }
 
-func (k *stopKept) TellStop() error {
+func (k *stopKept) TellStop() {
 	k.told++
-	if k.err == nil {
-		k.last.Untold = false
-	}
-	return k.err
+	k.last.Untold = k.last.Untold && k.locked
 }
 
 // restartedAt is a restart nobody has been told of.
@@ -111,16 +108,17 @@ func TestAfterAStop_ByStateLeadsWithWhatRanUntilThen(t *testing.T) {
 // Each says what it was doing, in place of where it lives where there isn't room
 // for both, and gives way only to its own name.
 func TestAfterAStop_ARowSaysWhatItWasDoing(t *testing.T) {
-	session := in(acmeAPI, ran("ledger", agents.Asking, 40*time.Minute))
-	for _, tt := range []struct {
-		w          int
-		was, place bool
-	}{{120, true, true}, {73, true, false}, {50, true, false}, {40, false, false}} {
-		m, _ := stoppedList(t, prefs.ModeByState, tt.w, 30, restartedAt(testNow), session)
+	// The longest it was doing says whether any is cut, at every width: those
+	// either side of each at which a row starts to say something else among them.
+	session := in(acmeAPI, ran("ledger", agents.Finished, 40*time.Minute))
+	const leastWas, leastWasAndPlace = 45, 100
+	for w := 30; w <= 160; w++ {
+		m, _ := stoppedList(t, prefs.ModeByState, w, 30, restartedAt(testNow), session)
 		row := rowWith(t, m, "ledger")
+		was, place := w >= leastWas, w >= leastWasAndPlace
 		if !strings.Contains(row, "z ledger") || !strings.HasSuffix(row, "40m") ||
-			strings.Contains(row, "was asking") != tt.was || strings.Contains(row, "acme/api") != tt.place {
-			t.Errorf("at %d cells the row reads %q; want it asleep for 40m, was asking %v, where it lives %v", tt.w, row, tt.was, tt.place)
+			strings.Contains(row, "was finished") != was || strings.Contains(row, "acme/api") != place || strings.Contains(row, "…") {
+			t.Errorf("at %d cells the row reads %q; want it asleep for 40m, was finished %v, where it lives %v, neither cut", w, row, was, place)
 		}
 	}
 	for mark, want := range map[agents.Mark]string{
@@ -207,12 +205,12 @@ func TestEscTakesTheStopBandDownForGood(t *testing.T) {
 	restart := restartedAt(testNow.Add(-time.Hour))
 	m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restart, ran("ledger", agents.Idle, time.Hour))
 
+	listed := m.readListing()
 	m, cmd := pressKeys(m, keyEsc)
 	if quits(cmd) || bandText(m) != "" {
 		t.Fatalf("Esc quits %v, the band reads %q; want it down and the list open", quits(cmd), bandText(m))
 	}
-	listed := m.readListing()
-	if _, _ = land(t, m, cmd); kept.told != 1 {
+	if kept.told != 1 {
 		t.Fatalf("it was told %d times, want once", kept.told)
 	}
 	m = asModel(t, dropCmd(m.Update(listed)))
@@ -233,13 +231,50 @@ func TestEscTakesTheStopBandDownForGood(t *testing.T) {
 	}
 }
 
+// The band tells the day by the calendar, which turns at midnight whatever the
+// sessions' ages do.
+func TestTheStopBandSaysTheDayPastMidnight(t *testing.T) {
+	midnight := time.Date(testNow.Year(), testNow.Month(), testNow.Day()+1, 0, 0, 0, 0, testNow.Location())
+	open := func(t *testing.T, untold bool) *watchedPicker {
+		// Its age next reads otherwise after the next midnight.
+		p := watchedList(t, ran("ledger", agents.Idle, 400*24*time.Hour+time.Hour))
+		stop := restartedAt(testNow.Add(-time.Hour))
+		stop.Untold = untold
+		p.stopKeeper, p.stop = &stopKept{last: stop}, stop
+		return p
+	}
+
+	p := open(t, true)
+	w := p.watch()
+	*p.now = midnight.Add(-time.Second)
+	if _, changed := w.look(); changed || !strings.Contains(bandText(p.Model), "restarted at 11:00") {
+		t.Fatalf("before midnight the watch woke %v, the band %q; want it asleep and today's", changed, bandText(p.Model))
+	}
+	*p.now = midnight
+	found, changed := w.look()
+	if !changed {
+		t.Fatal("the watch slept through midnight")
+	}
+	p.takeIn(t, found)
+	if got := bandText(p.Model); !strings.Contains(got, "restarted yesterday at 11:00") {
+		t.Errorf("past midnight the band reads %q, want it yesterday's", got)
+	}
+
+	told := open(t, false)
+	w = told.watch()
+	*told.now = midnight
+	if _, changed := w.look(); changed {
+		t.Error("with no band shown the watch woke at midnight for nothing")
+	}
+}
+
 // Told of in another picker, or by a session opened anywhere, the band goes
 // from every open list.
 func TestTheStopBandGoesOnceToldOfElsewhere(t *testing.T) {
 	m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restartedAt(testNow), ran("ledger", agents.Idle, time.Hour))
 	watcher := &watcherStub{stamp: Stamp{Sessions: "s1"}}
 	m.watcher = watcher
-	watch := sessionWatch{model: m, sessions: m.sessions, stop: m.stop, ages: nextAge(m.sessions, m.asOf)}
+	watch := m.sessionWatch()
 
 	kept.last.Untold = false
 	watcher.stamp.Sessions = "s2"
@@ -278,9 +313,8 @@ func TestTheStopBandStandsAsideForFindingAndAPick(t *testing.T) {
 // one no more.
 func TestAStopThatCantBeKeptAsToldStaysDownHere(t *testing.T) {
 	m, kept := stoppedList(t, prefs.ModeByState, 120, 30, restartedAt(testNow), ran("ledger", agents.Idle, time.Hour))
-	kept.err = errors.New("the index is locked")
-	m, cmd := pressKeys(m, keyEsc)
-	m, _ = land(t, m, cmd)
+	kept.locked = true
+	m, _ = pressKeys(m, keyEsc)
 	m = asModel(t, dropCmd(m.Update(m.readListing())))
 	if bandText(m) != "" {
 		t.Errorf("the band reads %q, want it down", bandText(m))

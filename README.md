@@ -31,7 +31,7 @@ zmx keeps sessions alive; getting back into the right one is the chore. Finding 
 
 Portal folds that into two shell functions and a picker:
 
-- **One verb to get anywhere.** Open a project by path, alias or zoxide (`x work`), attach a session by name or glob (`x api`, `x 'api-*'`), or search your sessions by name or directory (`x /api`). New sessions start at the git root, and Portal remembers your projects.
+- **One verb to get anywhere.** Open a project by path, alias or zoxide (`x work`), attach a session by name or glob (`x api`, `x 'api-*'`), or search your sessions by name, directory or project (`x /api`). New sessions start at the git root, and Portal remembers your projects.
 - **Reboot-safe sessions.** After a reboot your sessions are all still in the list, asleep. Open one and it comes back in its last working directory, with its ANSI scrollback.
 - **Commands come back when you ask.** A session with a resume hook runs its command again as you open it, so a reboot doesn't start every dev server you ever left open. One you want back at once can be marked eager.
 - **A keyboard-driven picker.** It paints its own canvas, with a `?` keymap on every page. Six themes ship, matched to your terminal's background unless you pin one; drop-in `.theme` files restyle every screen, and `NO_COLOR` is honoured.
@@ -89,7 +89,7 @@ eval "$(portal init zsh)"              # in ~/.zshrc — defines x and xctl (bas
 x                                      # the picker: ↑/↓ move, / find, Space preview, Enter attach
 x ~/Code/api                           # new session at the repo's git root
 x ~/Code/api -e "make dev"             # ...with a command running in it
-x /api                                 # later: search your sessions by name or directory
+x /api                                 # later: search your sessions by name, directory or project
 xctl alias set work ~/Code/work        # alias a path...
 x work                                 # ...then open it by name
 xctl hook set --on-resume "make dev"   # in a session: bring its command back after a reboot

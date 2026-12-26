@@ -136,10 +136,7 @@ type fakeStopKeeper struct{ stop tui.Stop }
 
 func (f *fakeStopKeeper) LastStop() tui.Stop { return f.stop }
 
-func (f *fakeStopKeeper) TellStop() error {
-	f.stop.Untold = false
-	return nil
-}
+func (f *fakeStopKeeper) TellStop() { f.stop.Untold = false }
 
 type fakeKiller struct{}
 

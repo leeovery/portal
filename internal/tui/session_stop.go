@@ -21,10 +21,11 @@ type Stop struct {
 }
 
 // StopKeeper reads the sessions' last stop, and keeps that the user knows of
-// it.
+// it. TellStop begins that as it is called and returns at once, so a picker that
+// closes on it loses nothing: its caller finishes what is begun.
 type StopKeeper interface {
 	LastStop() Stop
-	TellStop() error
+	TellStop()
 }
 
 // Slept is when an asleep session went to sleep, by the sessions' last stop.
@@ -193,14 +194,10 @@ func (m Model) answersStop(pressed tea.KeyPressMsg) bool {
 
 // answerStop takes the band down for good. Keeping that is best-effort: one that
 // can't be kept is told again by the next picker.
-func (m Model) answerStop() (tea.Model, tea.Cmd) {
+func (m Model) answerStop() Model {
 	m.stop.Untold, m.stopAnswered = false, true
-	keeper := m.stopKeeper
-	if keeper == nil {
-		return m, nil
+	if m.stopKeeper != nil {
+		m.stopKeeper.TellStop()
 	}
-	return m, func() tea.Msg {
-		_ = keeper.TellStop()
-		return nil
-	}
+	return m
 }

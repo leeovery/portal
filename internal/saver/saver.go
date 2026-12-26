@@ -257,7 +257,7 @@ func (s *Saver) list(ctx context.Context) (listing, error) {
 
 // saw records that the saver, running, saw the sessions at at.
 func (s *Saver) saw(at time.Time) {
-	if err := state.SaverSaw(s.dir, at); err != nil {
+	if err := state.SaverSaw(s.dir, state.Sighting{At: at, Boot: state.BootID()}); err != nil {
 		logger.Debug("saw-unrecorded", "op", "saw-unrecorded", "error", err, "via", via)
 	}
 }

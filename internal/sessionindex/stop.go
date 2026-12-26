@@ -10,12 +10,22 @@ type Stop struct {
 	// otherwise as they were last seen running. Zero is a time nothing tells.
 	At        time.Time `json:"at,omitzero"`
 	Restarted bool      `json:"restarted,omitempty"`
+	// Boot is the id of the boot it was recorded in, empty when nothing told.
+	Boot string `json:"boot,omitempty"`
 	// After and To bound when the entries of the sessions it stopped were
 	// marked so: after the one, and no later than the other.
 	After time.Time `json:"after,omitzero"`
 	To    time.Time `json:"to"`
 	// Told is whether the user needs telling of it no more.
 	Told bool `json:"told,omitempty"`
+
+	kept kept
+}
+
+// None reports whether s is no stop, as one that can't be read is.
+func (s Stop) None() bool {
+	s.kept = kept{}
+	return s == Stop{}
 }
 
 // Took reports whether e's session was running until s stopped it, and hasn't
@@ -49,7 +59,7 @@ func (idx *Index) RecordStop(s Stop) {
 // TellStop records that the user needs telling of the last stop no more,
 // reporting whether they did.
 func (idx *Index) TellStop() bool {
-	if idx.stop == (Stop{}) || idx.stop.Told {
+	if idx.stop.None() || idx.stop.Told {
 		return false
 	}
 	idx.stop.Told = true

@@ -100,7 +100,7 @@ func newRebuildTestModel(t *testing.T, mode prefs.SessionListMode, sessions []Se
 		themeState:      themeState{active: testDarkTheme(t)},
 		sessions:        sessions,
 		catalog:         project.Catalog{Projects: projects},
-		projectIndex:    project.NewIndex(project.Catalog{Projects: projects}),
+		places:          places{index: project.NewIndex(project.Catalog{Projects: projects})},
 		sessionList:     newSessionList(nil),
 		projectList:     newProjectList(),
 		activePage:      PageSessions,

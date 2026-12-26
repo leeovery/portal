@@ -49,7 +49,7 @@ A domain pin (`-s`, `-p`, `-a`, `-z`) skips the chain and forces one domain, and
 
 A positional beginning with `/` and containing no further `/` is a search across your sessions rather than a target to resolve: `x /port`. The rule tests the shape of the argument alone and never asks the filesystem anything, so the same command line means the same thing on every machine. Any other argument holding a slash resolves as a target: `x ./port`, `x ~/port`, `x /Users/me/Code/portal` and `x /tmp/` are paths (in the last, the trailing slash is the second one).
 
-The term is matched **case-folded, as a contiguous run**, against the label, name and directory of each session, running or asleep, but the one you're in. The directory is the one Portal recorded when it made the session, so a session made outside Portal has none. It is matched home-abbreviated, as `~/Code/portal`. What happens depends on how many sessions match:
+The term is matched **case-folded, as a contiguous run**, against the label, name, directory, project and group of each session, running or asleep, but the one you're in: what the picker's [finding box](picker.md#finding-a-session) finds by, so a term opens a session outright only where the picker would show that one alone. The directory is the one Portal recorded when it made the session, so a session made outside Portal has none. It is matched home-abbreviated, as `~/Code/portal`. What happens depends on how many sessions match:
 
 | Matches | Outcome |
 |---|---|
@@ -57,7 +57,7 @@ The term is matched **case-folded, as a contiguous run**, against the label, nam
 | several | the picker opens pre-filtered by the term, cursor on the first match |
 | none | the picker opens on the term with nothing surviving it, the text still yours to edit: a filter result, not an error, so `Esc` shows your sessions |
 
-The picker finds by a session's group and project as well, so it can list more than the search counted. A session list zmx can't give is not a zero match: the search reports the error and exits non-zero rather than opening an empty picker that would suggest your sessions are gone.
+A session list zmx can't give is not a zero match: the search reports the error and exits non-zero rather than opening an empty picker that would suggest your sessions are gone.
 
 `x /`, the slash with no term, opens the picker with its [finding box](picker.md#finding-a-session) open, empty and ready to type. It is not an error, and it does not mean "mint at root".
 

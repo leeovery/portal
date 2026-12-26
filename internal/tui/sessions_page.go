@@ -97,7 +97,7 @@ func (m *Model) rebuildSessionList() {
 	sessions := m.filteredSessions()
 	rows := make([]SessionItem, len(sessions))
 	for i, s := range sessions {
-		rows[i] = SessionItem{Session: s, Place: m.placeOf(s), Home: m.home}
+		rows[i] = SessionItem{Session: s, Place: m.places.placeOf(s), Home: m.home}
 	}
 	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds, m.hiddenGroups()), m.cursorHeld())
 	m.applySessionListSize()
@@ -201,7 +201,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if m.answersStop(msg) {
-			return m.answerStop()
+			return m.answerStop(), nil
 		}
 		// One key, one intent: clear the flash as a side effect and fall through to
 		// the keystroke's normal handler, but for the Esc that answers the start-up

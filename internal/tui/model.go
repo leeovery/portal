@@ -86,9 +86,9 @@ type Model struct {
 	agesAsOf func() time.Time
 	now      func() time.Time
 	catalog  project.Catalog
-	// projectIndex is a derived cache: it must be rebuilt whenever catalog
-	// changes, so always replace both via setCatalog.
-	projectIndex project.Index
+	// places says where the sessions live, by catalog: always replace both via
+	// setCatalog.
+	places places
 	// dirKey reads a folder's key from the disk, off the update loop. dirKeys is
 	// those found, and dirsAsked every folder asked after (session_place.go).
 	dirKey          func(string) string
@@ -273,12 +273,8 @@ type Model struct {
 	previewRefresh time.Duration
 
 	// dirRunner finds the project of a session's cwd, for one with no directory
-	// recorded, and foundDirs is what it found, by cwd. That is a guess, never
-	// written anywhere and never put in Session.Dir: a cwd drifts from where the
-	// session was made, and a search must not come to find a session by a path
-	// it wasn't found by a moment earlier. Nil finds none.
+	// recorded, by places. Nil finds none.
 	dirRunner resolver.CommandRunner
-	foundDirs map[string]string
 
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
 	// stale tick from a replaced flash cannot early-clear the current message.

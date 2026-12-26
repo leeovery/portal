@@ -1,10 +1,14 @@
 package restore_test
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -42,11 +46,19 @@ func run(t *testing.T, idx *sessionindex.Index, name string) {
 	}
 }
 
-// saverSaw has a saver last see the sessions at at.
-func (w *world) saverSaw(t *testing.T, at time.Time) {
+// saverSaw has a saver last see the sessions at at, in the boot of id boot.
+func (w *world) saverSaw(t *testing.T, boot string, at time.Time) {
 	t.Helper()
-	if err := state.SaverSaw(w.dir, at); err != nil {
+	if err := state.SaverSaw(w.dir, state.Sighting{At: at, Boot: boot}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// assertNoStop checks that no stop is recorded.
+func (w *world) assertNoStop(t *testing.T) {
+	t.Helper()
+	if stop := w.savedIndex(t).Stop(); !stop.None() {
+		t.Errorf("recorded %+v, want no stop", stop)
 	}
 }
 
@@ -84,14 +96,15 @@ func TestMarkOwed_RecordsHowTheSessionsStopped(t *testing.T) {
 	t.Run("a restart, at the time the machine started", func(t *testing.T) {
 		w := newWorld(t)
 		w.save(t, entry(t, "work"), snoozedAt(entry(t, "nap"), saved.Add(time.Hour)))
-		w.saverSaw(t, booted.Add(-time.Minute))
+		w.saverSaw(t, bootBefore, booted.Add(-time.Minute))
 		w.markOwed(t)
 		w.assertStop(t, booted, true, "work")
 	})
 
-	t.Run("a restart, by the sessions made before it, with no saver's word", func(t *testing.T) {
+	t.Run("a restart, the clock set back meanwhile", func(t *testing.T) {
 		w := newWorld(t)
 		w.save(t, entry(t, "work"))
+		w.saverSaw(t, bootBefore, w.clock.Add(time.Hour))
 		w.markOwed(t)
 		w.assertStop(t, booted, true, "work")
 	})
@@ -100,14 +113,33 @@ func TestMarkOwed_RecordsHowTheSessionsStopped(t *testing.T) {
 		w := newWorld(t)
 		w.save(t, thisBoot(t, "work"))
 		seen := booted.Add(30 * time.Minute)
-		w.saverSaw(t, seen)
+		w.saverSaw(t, bootID, seen)
 		w.markOwed(t)
 		w.assertStop(t, seen, false, "work")
 	})
 
-	t.Run("one nothing tells the time of", func(t *testing.T) {
+	t.Run("a logout, the clock set forward since", func(t *testing.T) {
 		w := newWorld(t)
 		w.save(t, thisBoot(t, "work"))
+		seen := booted.Add(30 * time.Minute)
+		w.saverSaw(t, bootID, seen)
+		restore.JudgeByBoot(w.r, booted.Add(24*time.Hour))
+		w.clock = w.clock.Add(24 * time.Hour)
+		w.markOwed(t)
+		w.assertStop(t, seen, false, "work")
+	})
+
+	t.Run("a logout, the clock set back since", func(t *testing.T) {
+		w := newWorld(t)
+		w.save(t, thisBoot(t, "work"))
+		w.saverSaw(t, bootID, w.clock.Add(time.Hour))
+		w.markOwed(t)
+		w.assertStop(t, w.clock, false, "work")
+	})
+
+	t.Run("one nothing tells the time of", func(t *testing.T) {
+		w := newWorld(t)
+		w.save(t, entry(t, "work"))
 		w.markOwed(t)
 		w.assertStop(t, time.Time{}, false, "work")
 	})
@@ -116,36 +148,74 @@ func TestMarkOwed_RecordsHowTheSessionsStopped(t *testing.T) {
 		w := newWorld(t)
 		restore.JudgeByBoot(w.r, time.Time{})
 		w.save(t, entry(t, "work"))
-		w.saverSaw(t, booted)
+		w.saverSaw(t, bootBefore, booted)
+		w.markOwed(t)
+		w.assertStop(t, time.Time{}, true, "work")
+	})
+
+	t.Run("a machine that doesn't tell its boots apart", func(t *testing.T) {
+		w := newWorld(t)
+		restore.InBoot(w.r, "")
+		w.save(t, entry(t, "work"))
+		w.saverSaw(t, bootBefore, booted)
 		w.markOwed(t)
 		w.assertStop(t, booted, false, "work")
 	})
 
-	t.Run("a restart that stopped none, all being asleep", func(t *testing.T) {
+	t.Run("one the saver marked every session gone in, before it went", func(t *testing.T) {
+		w := newWorld(t)
+		seen := booted.Add(30 * time.Minute)
+		w.save(t, stoppedAt(thisBoot(t, "work"), seen.Add(-time.Minute)))
+		w.saverSaw(t, bootID, seen)
+		w.markOwed(t)
+		w.assertStop(t, seen, false, "work")
+	})
+}
+
+func TestMarkOwed_RecordsNoStopWhereNothingStopped(t *testing.T) {
+	t.Run("a first run, with nothing saved", func(t *testing.T) {
+		w := newWorld(t)
+		w.markOwed(t)
+		w.assertNoStop(t)
+	})
+
+	t.Run("a restart, all asleep already", func(t *testing.T) {
 		w := newWorld(t)
 		w.save(t, snoozedAt(entry(t, "nap"), saved.Add(time.Hour)))
-		w.saverSaw(t, booted.Add(-time.Minute))
+		w.saverSaw(t, bootBefore, booted.Add(-time.Minute))
 		w.markOwed(t)
-		w.assertStop(t, booted, true)
+		w.assertNoStop(t)
 	})
 
-	t.Run("nothing on a first run, with nothing saved", func(t *testing.T) {
-		w := newWorld(t)
-		w.markOwed(t)
-		if stop := w.savedIndex(t).Stop(); stop != (sessionindex.Stop{}) {
-			t.Errorf("recorded %+v, want no stop", stop)
-		}
-	})
-
-	t.Run("nothing where only the saver ended", func(t *testing.T) {
+	t.Run("the saver gone, all asleep already", func(t *testing.T) {
 		w := newWorld(t)
 		w.save(t, snoozedAt(thisBoot(t, "nap"), booted.Add(time.Minute)))
-		w.saverSaw(t, booted.Add(30*time.Minute))
+		w.saverSaw(t, bootID, booted.Add(30*time.Minute))
 		w.markOwed(t)
-		if stop := w.savedIndex(t).Stop(); stop != (sessionindex.Stop{}) {
-			t.Errorf("recorded %+v, want no stop: no session ended", stop)
-		}
+		w.assertNoStop(t)
 	})
+}
+
+// With a session running still, the saver ended alone: one that went while none
+// watched is asleep, and that is all.
+func TestMarkOwed_RecordsNoStopWithASessionRunning(t *testing.T) {
+	w := newWorld(t, backend.Session{Name: "work"}, backend.Session{Name: "_portal-saver"})
+	w.save(t, thisBoot(t, "work"), thisBoot(t, "closed"))
+	w.saverSaw(t, bootID, booted.Add(30*time.Minute))
+	w.markOwed(t)
+	w.assertNoStop(t)
+	idx := w.savedIndex(t)
+	if e, _ := idx.Lookup("closed"); !e.Owed || !e.LeftAsleep() {
+		t.Errorf("the one that went is %+v, want it asleep and owed", e)
+	}
+	if e, _ := idx.Lookup("work"); e.Owed || e.LeftAsleep() {
+		t.Errorf("the one running is %+v, want it left alone", e)
+	}
+
+	alone := newWorld(t, backend.Session{Name: "_portal-saver"})
+	alone.save(t, thisBoot(t, "closed"))
+	alone.markOwed(t)
+	alone.assertStop(t, time.Time{}, false, "closed")
 }
 
 // A bootstrap cut short leaves no saver for the next, which finishes the same
@@ -153,6 +223,7 @@ func TestMarkOwed_RecordsHowTheSessionsStopped(t *testing.T) {
 func TestMarkOwed_FinishesAStopABootstrapWasCutShortOver(t *testing.T) {
 	w := newWorld(t)
 	w.save(t, entry(t, "work"))
+	w.saverSaw(t, bootBefore, booted.Add(-time.Minute))
 	w.markOwed(t)
 
 	w.update(t, func(idx *sessionindex.Index) { run(t, idx, "agent") })
@@ -166,18 +237,31 @@ func TestMarkOwed_AfterAnotherStop(t *testing.T) {
 	nextBoot := booted.Add(24 * time.Hour)
 	restart := func(w *world) {
 		restore.JudgeByBoot(w.r, nextBoot)
+		restore.InBoot(w.r, "the next boot")
 		w.clock = nextBoot.Add(time.Hour)
+	}
+	// restarted is a world whose bootstrap recorded a restart, which stopped
+	// each session named.
+	restarted := func(t *testing.T, names ...string) *world {
+		t.Helper()
+		w := newWorld(t)
+		var entries []sessionindex.Entry
+		for _, name := range names {
+			entries = append(entries, entry(t, name))
+		}
+		w.save(t, entries...)
+		w.saverSaw(t, bootBefore, booted.Add(-time.Minute))
+		w.markOwed(t)
+		return w
 	}
 
 	t.Run("a restart takes those opened since the last, and tells of itself", func(t *testing.T) {
-		w := newWorld(t)
-		w.save(t, entry(t, "left"), entry(t, "opened"))
-		w.markOwed(t)
+		w := restarted(t, "left", "opened")
 		w.update(t, func(idx *sessionindex.Index) {
 			idx.TellStop()
 			run(t, idx, "opened")
 		})
-		w.saverSaw(t, nextBoot.Add(-time.Minute))
+		w.saverSaw(t, bootID, nextBoot.Add(-time.Minute))
 		restart(w)
 		w.markOwed(t)
 		w.assertStop(t, nextBoot, true, "opened")
@@ -186,23 +270,49 @@ func TestMarkOwed_AfterAnotherStop(t *testing.T) {
 		}
 	})
 
-	t.Run("a restart before any was opened leaves none it stopped", func(t *testing.T) {
-		w := newWorld(t)
-		w.save(t, entry(t, "work"))
-		w.markOwed(t)
-		w.saverSaw(t, booted.Add(2*time.Hour))
+	t.Run("a restart is one by the last stop's boot, no saver having run since", func(t *testing.T) {
+		w := restarted(t, "work")
+		w.update(t, func(idx *sessionindex.Index) { run(t, idx, "work") })
+		if err := os.Remove(filepath.Join(w.dir, "saver-seen")); err != nil {
+			t.Fatal(err)
+		}
 		restart(w)
 		w.markOwed(t)
-		w.assertStop(t, nextBoot, true)
+		w.assertStop(t, nextBoot, true, "work")
 	})
 
+	for _, told := range []bool{false, true} {
+		t.Run(fmt.Sprintf("a restart before any was opened leaves the last as it was, told %v", told), func(t *testing.T) {
+			w := restarted(t, "work")
+			if told {
+				w.update(t, func(idx *sessionindex.Index) { idx.TellStop() })
+			}
+			was := w.savedIndex(t).Stop()
+			w.saverSaw(t, bootID, booted.Add(2*time.Hour))
+			restart(w)
+			w.markOwed(t)
+			w.assertStop(t, booted, true, "work")
+			if got := w.savedIndex(t).Stop(); got != was {
+				t.Errorf("the last stop is %+v, want %+v as it stood", got, was)
+			}
+		})
+	}
+
 	t.Run("a crash in the same boot is one of its own", func(t *testing.T) {
-		w := newWorld(t)
-		w.save(t, entry(t, "left"), entry(t, "opened"))
-		w.markOwed(t)
+		w := restarted(t, "left", "opened")
 		w.update(t, func(idx *sessionindex.Index) { run(t, idx, "opened") })
 		seen := w.clock.Add(time.Hour)
-		w.saverSaw(t, seen)
+		w.saverSaw(t, bootID, seen)
+		w.clock = seen.Add(time.Minute)
+		w.markOwed(t)
+		w.assertStop(t, seen, false, "opened")
+	})
+
+	t.Run("so is one with the clock set back between them", func(t *testing.T) {
+		w := restarted(t, "left", "opened")
+		w.update(t, func(idx *sessionindex.Index) { run(t, idx, "opened") })
+		seen := w.clock.Add(-30 * time.Minute)
+		w.saverSaw(t, bootID, seen)
 		w.clock = seen.Add(time.Minute)
 		w.markOwed(t)
 		w.assertStop(t, seen, false, "opened")
@@ -216,7 +326,7 @@ func TestMarkOwed_TakesInWhatTheSaverMarkedAsTheMachineWentDown(t *testing.T) {
 	w := newWorld(t)
 	seen := booted.Add(-time.Minute)
 	w.save(t, stoppedAt(entry(t, "early"), seen.Add(-90*time.Second)), entry(t, "last"), stoppedAt(entry(t, "long-ago"), seen.Add(-time.Hour)))
-	w.saverSaw(t, seen)
+	w.saverSaw(t, bootBefore, seen)
 	w.markOwed(t)
 	w.assertStop(t, booted, true, "early", "last")
 }
@@ -250,10 +360,7 @@ func TestLeftOnPanel(t *testing.T) {
 
 	t.Run("they join the stop already recorded this boot, untold as it was", func(t *testing.T) {
 		now := time.Now()
-		was := sessionindex.Stop{At: now.Add(-time.Hour).UTC().Round(0), After: now.Add(-2 * time.Hour).UTC().Round(0), To: now.Add(-time.Second).UTC().Round(0)}
-		if was.To.Before(state.BootTime()) {
-			t.Skip("the machine started a moment ago")
-		}
+		was := sessionindex.Stop{Boot: state.BootID(), At: now.Add(-time.Hour).UTC().Round(0), After: now.Add(-2 * time.Hour).UTC().Round(0), To: now.Add(-time.Second).UTC().Round(0)}
 		w := newWorld(t)
 		w.save(t, stoppedAt(entry(t, "work"), now))
 		w.update(t, func(idx *sessionindex.Index) {
@@ -264,6 +371,22 @@ func TestLeftOnPanel(t *testing.T) {
 		was.To = now.UTC().Round(0)
 		if got := w.savedIndex(t).Stop(); got != was {
 			t.Errorf("the last stop is %+v, want %+v", got, was)
+		}
+	})
+
+	t.Run("one recorded in an earlier boot is another, whatever the clock said", func(t *testing.T) {
+		if state.BootID() == "" {
+			t.Skip("this machine doesn't tell its boots apart")
+		}
+		now := time.Now()
+		w := newWorld(t)
+		w.save(t, stoppedAt(entry(t, "work"), now))
+		w.update(t, func(idx *sessionindex.Index) {
+			idx.RecordStop(sessionindex.Stop{Boot: bootBefore, At: now.Add(-time.Hour), To: now.Add(time.Hour)})
+			restore.LeftOnPanel(idx, now)
+		})
+		if got := w.savedIndex(t).Stop(); got.Boot != state.BootID() || !got.Restarted || !got.Told {
+			t.Errorf("the last stop is %+v, want this boot's restart, told of", got)
 		}
 	})
 }

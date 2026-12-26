@@ -5,8 +5,11 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/attachkeys"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/commitlock"
+	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/tui"
@@ -14,7 +17,7 @@ import (
 
 // restarted is a restart of the machine at testBoot, whose bootstrap marked
 // what it stopped a minute on.
-var restarted = sessionindex.Stop{At: testBoot, Restarted: true, To: testBoot.Add(time.Minute)}
+var restarted = sessionindex.Stop{At: testBoot, Restarted: true, To: testBoot.Add(time.Minute + time.Millisecond)}
 
 func recordStop(t *testing.T, dir string, stop sessionindex.Stop) {
 	t.Helper()
@@ -42,6 +45,7 @@ func TestPickerRowsSayWhenTheirSessionsWentToSleep(t *testing.T) {
 		asleep("snoozed-since", sessionindex.AsleepBySnooze, restarted.To.Add(time.Hour)),
 		asleep("crashed-since", sessionindex.AsleepByStop, restarted.To.Add(time.Hour)),
 		{Name: "older-build", CreatedAt: testBoot.Add(-time.Hour), PID: 7, Owed: true},
+		{Name: "opened-since", CreatedAt: restarted.To.Truncate(time.Second), PID: 9, Owed: true},
 	}
 	slept := func(t *testing.T) map[string]tui.Slept {
 		t.Helper()
@@ -67,7 +71,7 @@ func TestPickerRowsSayWhenTheirSessionsWentToSleep(t *testing.T) {
 	got := slept(t)
 	for name, want := range map[string]tui.Slept{
 		"ran": tui.SleptAtStop, "snoozed-before": tui.SleptBefore, "older-build": tui.SleptBefore,
-		"snoozed-since": tui.SleptSince, "crashed-since": tui.SleptSince,
+		"snoozed-since": tui.SleptSince, "crashed-since": tui.SleptSince, "opened-since": tui.SleptSince,
 	} {
 		if got[name] != want {
 			t.Errorf("%s slept %v, want %v", name, got[name], want)
@@ -77,20 +81,73 @@ func TestPickerRowsSayWhenTheirSessionsWentToSleep(t *testing.T) {
 
 func TestPickerStops(t *testing.T) {
 	dir := seedIndex(t, sessionindex.Entry{Name: "dock", CreatedAt: testBoot, PID: 7})
-	if got := (pickerStops{}).LastStop(); got != (tui.Stop{}) {
+	if got := (&pickerStops{}).LastStop(); got != (tui.Stop{}) {
 		t.Errorf("with none recorded, LastStop = %+v, want none", got)
 	}
 	recordStop(t, dir, restarted)
 
 	for _, untold := range []bool{true, false} {
-		got := pickerStops{}.LastStop()
+		stops := &pickerStops{}
+		got := stops.LastStop()
 		if !got.At.Equal(testBoot) || !got.Restarted || got.Untold != untold {
 			t.Errorf("LastStop = %+v, want a restart at %v, untold %v", got, testBoot, untold)
 		}
-		if err := (pickerStops{}).TellStop(); err != nil {
-			t.Fatalf("TellStop: %v", err)
-		}
+		stops.TellStop()
+		stops.finish()
 	}
+}
+
+// A picker can close the moment its band is dismissed, none of what its update
+// asked for begun.
+func TestPicker_KeepsWhatWasDismissedAsItCloses(t *testing.T) {
+	stage := func(t *testing.T) (dir string, dismiss func() error) {
+		t.Helper()
+		fake := backendtest.New()
+		withBackendDeps(t, BackendDeps{Backend: fake})
+		withBootstrapDeps(t, BootstrapDeps{})
+		stageRealPickers(t, fake)
+		dir = seedIndex(t, sessionindex.Entry{
+			Name: "dock", CreatedAt: testBoot.Add(-time.Hour), PID: 7, Owed: true,
+			Asleep: sessionindex.Asleep{At: restarted.To, By: sessionindex.AsleepByStop},
+		})
+		recordStop(t, dir, restarted)
+		picker := &playedPicker{said: make(chan tea.Msg, 64)}
+		withFuncSeam(t, &runProgramFunc, func(m tui.Model) (tea.Model, error) {
+			picker.model, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+			picker.run(m.Init())
+			picker.awaitFrame(t, "This Mac restarted")
+			closed, _ := picker.model.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+			return closed, nil
+		})
+		return dir, func() error { _, _, err := runRootCmd(t, "open"); return err }
+	}
+
+	t.Run("written by the time it has", func(t *testing.T) {
+		dir, dismiss := stage(t)
+		if err := dismiss(); err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		if !lastStop(t, dir).Told {
+			t.Error("the stop is untold, want the dismissal kept")
+		}
+	})
+
+	t.Run("but not waited for without end", func(t *testing.T) {
+		dir, dismiss := stage(t)
+		lock := commitlock.HoldForTest(t, dir)
+		began := time.Now()
+		if err := dismiss(); err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		if took := time.Since(began); took > 4*time.Second {
+			t.Errorf("the picker took %v to close with the index's lock held, want it to give up sooner", took)
+		}
+		// The write outlives the picker here, as it wouldn't its process.
+		_ = lock.Close()
+		if !harnesstest.PollUntil(t, 5*time.Second, 10*time.Millisecond, func() bool { return lastStop(t, dir).Told }) {
+			t.Error("the stop is untold with the lock free again")
+		}
+	})
 }
 
 // One told of costs an open no write and no wait on the index's lock.

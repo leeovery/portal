@@ -85,7 +85,7 @@ Saved sessions and scrollback for automatic restoration on reboot. It holds:
 | `agents.json` | what each session's agent, and each part of its work, last [said it was doing](how-it-works.md#hearing-agents), since when, and which process said so |
 | `looked/` | when you last opened or left each session |
 | `daemon.pid`, `daemon.version` | liveness markers |
-| `saver-seen` | when the save daemon last saw your sessions running |
+| `saver-seen` | when the save daemon last saw your sessions running, and the id of the boot it was in |
 | `bootstrapped` | the record that the last bootstrap finished |
 | `zmx-dir` | the zmx directory this state belongs to; see [The zmx directory](how-it-works.md#the-zmx-directory) |
 | `restoring`, `hydrating/`, `snoozing/` | flags |

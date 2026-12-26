@@ -176,6 +176,22 @@ func TestFinding_TheKeys(t *testing.T) {
 		}
 	})
 
+	for name, m := range map[string]Model{
+		"typed, then Tab": func() Model { m, _ := pressKeys(finding(list1(t), "  "), keyTab); return m }(),
+		"opened on":       func() Model { m := list1(t); m.sessionList.filterTo("  ", list.FilterApplied); return m }(),
+	} {
+		t.Run("spaces alone, "+name+", are nothing to find", func(t *testing.T) {
+			next, _ := m.Update(SessionsMsg{Sessions: orderedSessions()})
+			got := next.(Model)
+			if got.sessionList.FilterState() != list.Unfiltered || got.sessionList.FilterValue() != "" || strings.Contains(headerText(got), "/ ") {
+				t.Errorf("after the list changed it is %v by %q, the header %q, want the list its own and nothing found by", got.sessionList.FilterState(), got.sessionList.FilterValue(), headerText(got))
+			}
+			if len(got.sessionList.VisibleItems()) != 10 {
+				t.Errorf("the list shows %q, want all of it", matchesOf(got))
+			}
+		})
+	}
+
 	t.Run("in a pick, Enter hands them back for the matches to be marked", func(t *testing.T) {
 		m, _ := pressKeys(list1(t), press('m'))
 		m, _ = pressKeys(finding(m, "led"), keyEnter)

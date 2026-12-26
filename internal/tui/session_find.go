@@ -1,14 +1,16 @@
 package tui
 
 import (
+	"context"
 	"fmt"
-	"strings"
+	"time"
 	"unicode/utf8"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
 )
 
@@ -18,7 +20,6 @@ import (
 
 // findIn is those of rows that text finds, in the order they are in.
 func findIn(rows []SessionItem, text string) []SessionItem {
-	text = strings.TrimSpace(text)
 	var found []SessionItem
 	for _, row := range rows {
 		if row.holds(text) {
@@ -28,11 +29,39 @@ func findIn(rows []SessionItem, text string) []SessionItem {
 	return found
 }
 
-// holds reports whether one of the texts the session is found by holds term,
-// whatever case either is in. Its place is searched as its row shows it.
+// holds reports whether one of the texts the session is found by holds term.
 func (i SessionItem) holds(term string) bool {
-	return resolver.MatchesSearchTerm(i.Home, term, i.Session.SearchSubject()) ||
-		strings.Contains(strings.ToLower(i.Place.String()), strings.ToLower(term))
+	s := i.Session
+	return resolver.MatchesSearchTerm(i.Home, term, resolver.SearchSubject{Label: s.Label, Name: s.Name, Dir: s.Dir, Place: i.Place.String()})
+}
+
+// Finder finds sessions as the picker's box does, for a caller with no picker
+// open. Home, Catalog and DirRunner are what Deps' Home, ProjectStore and
+// DirRunner give the picker, and Within how long it asks the disk where the
+// sessions live. A folder that hasn't answered by then stands as the picker has
+// it until it does.
+type Finder struct {
+	Home      string
+	Catalog   project.Catalog
+	DirRunner resolver.CommandRunner
+	Within    time.Duration
+}
+
+// Find is those of sessions that term finds, in the order they are in.
+func (f Finder) Find(ctx context.Context, term string, sessions []Session) []Session {
+	ctx, cancel := context.WithTimeout(ctx, f.Within)
+	defer cancel()
+	var at places
+	at.found = answersBy(ctx, at.unplaced(sessions), projectOf(f.DirRunner))
+	keys := answersBy(ctx, at.folders(sessions, f.Catalog), project.CanonicalDirKey)
+	at.index = project.NewIndexBy(f.Catalog, keyedBy(keys))
+	var found []Session
+	for _, s := range sessions {
+		if (SessionItem{Session: s, Place: at.placeOf(s), Home: f.Home}).holds(term) {
+			found = append(found, s)
+		}
+	}
+	return found
 }
 
 // updateFilter takes a key while the box is open. The arrows move over the

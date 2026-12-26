@@ -14,7 +14,7 @@ import (
 func TestTheSaverRecordsWhenItLastSawTheSessions(t *testing.T) {
 	w := newWorld(t)
 	w.live("work", 1)
-	seen := func() time.Time { return state.SaverSawAt(w.dir) }
+	seen := func() time.Time { return state.SaverLastSaw(w.dir, w.clock.now()).At }
 
 	w.poll()
 	if got := seen(); !got.Equal(w.clock.now()) {
@@ -35,5 +35,8 @@ func TestTheSaverRecordsWhenItLastSawTheSessions(t *testing.T) {
 	w.flush(t.Context())
 	if got := seen(); !got.Equal(w.clock.now()) {
 		t.Errorf("as it was told to end, last seen %v, want %v", got, w.clock.now())
+	}
+	if got := state.SaverLastSaw(w.dir, w.clock.now()).Boot; got != state.BootID() {
+		t.Errorf("they were seen in boot %q, want this one, %q", got, state.BootID())
 	}
 }

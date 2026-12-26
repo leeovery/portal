@@ -80,7 +80,7 @@ Opening a session that sleeps brings it back, alone or among those marked with `
 
 After your Mac restarts, your sessions are [asleep](sessions.md#sleeping-sessions), and a band says when it restarted. The first session you open, in any picker, takes the band down for good. So does `Esc`.
 
-By state then leads with **Running before the restart**: the sessions the restart stopped, those that were asking you something first, each saying what it was doing. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped. Another restart begins again: those you hadn't opened by then are among the ones asleep before it.
+By state then leads with **Running before the restart**: the sessions the restart stopped, those that were asking you something first, each saying what it was doing. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped. Another restart begins again: those you hadn't opened by then are among the ones asleep before it. One that found nothing running leaves the list as it was, still saying what the restart before it stopped.
 
 After a logout or a crash that ended your sessions, the band says when they stopped, and the heading is **Running before they stopped**.
 

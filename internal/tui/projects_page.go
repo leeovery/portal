@@ -68,7 +68,7 @@ func (m Model) projectBandHeight() int {
 // Always replace the catalog through this, or the derived index goes stale.
 func (m *Model) setCatalog(c project.Catalog) {
 	m.catalog = c
-	m.projectIndex = project.NewIndexBy(c, m.keyOf)
+	m.places.index = project.NewIndexBy(c, keyedBy(m.dirKeys))
 }
 
 func (m Model) loadProjects() tea.Cmd {

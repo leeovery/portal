@@ -40,6 +40,9 @@ func TestThePickerTellsOfARestartUntilASessionIsOpenedAgainstZmx(t *testing.T) {
 	w.save(t, "web-saved")
 	booted := time.Now().Add(-12 * time.Second)
 	w.env = append(w.env, state.BootTimeEnv+"="+booted.Format(time.RFC3339Nano))
+	if err := state.SaverSaw(w.dir.StateDir, state.Sighting{At: booted.Add(-time.Minute), Boot: "the boot before"}); err != nil {
+		t.Fatal(err)
+	}
 
 	p := w.terminal(t, "open")
 	p.awaitAfter(t, 0, " at "+booted.Format("15:04")+everythingAsleep)

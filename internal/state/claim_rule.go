@@ -18,11 +18,24 @@ const bootTolerance = 10 * time.Second
 
 // BootTimeEnv names the boot time, in RFC 3339, that an integration build's
 // ClaimRule judges by in place of the kernel's: a test can't reboot, so it
-// moves the boot past the entries it saved. Nothing in a production build
-// reads it.
+// moves the boot past the entries it saved. It stands for that boot's id too,
+// as BootID reads it. Nothing in a production build reads it.
 const BootTimeEnv = "PORTAL_TEST_BOOT_TIME"
 
-var bootTime = sandboxBootTime(bootid.BootTime)
+var (
+	bootTime = sandboxBootTime(bootid.BootTime)
+	bootID   = sandboxBootID(bootid.Read)
+)
+
+// BootID is the machine's current boot's id, empty when it can't be read. Two
+// boots differ by it whatever the clock was set to in either.
+func BootID() string {
+	id, err := bootID()
+	if err != nil {
+		return ""
+	}
+	return id
+}
 
 // BootTime is when the machine's current boot began, as the claim rule reads
 // it, zero when it can't be read.

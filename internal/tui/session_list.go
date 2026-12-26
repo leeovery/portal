@@ -95,11 +95,12 @@ func (l sessionList) VisibleItems() []list.Item {
 	return l.items
 }
 
-// searching is whether the filter has text, so its matches show in place of
+// query is what the filter finds by: its text, the spaces about it no part.
+func (l sessionList) query() string { return strings.TrimSpace(l.input.Value()) }
+
+// searching is whether the filter has a query, so its matches show in place of
 // the list.
-func (l sessionList) searching() bool {
-	return l.state != list.Unfiltered && strings.TrimSpace(l.input.Value()) != ""
-}
+func (l sessionList) searching() bool { return l.state != list.Unfiltered && l.query() != "" }
 
 func (l sessionList) byGroup() bool { return l.order == prefs.ModeByGroup && !l.searching() }
 
@@ -233,7 +234,7 @@ func (l sessionList) fromCursor() []lineID {
 func (l *sessionList) runFilter() {
 	l.matches = nil
 	if l.searching() {
-		l.matches = sessionItems(findIn(l.all, l.input.Value()))
+		l.matches = sessionItems(findIn(l.all, l.query()))
 	}
 }
 
@@ -264,12 +265,13 @@ func (l *sessionList) filterTo(text string, state list.FilterState) {
 	l.selectFirst()
 }
 
-// applyFilter hands the keys back to the list, filtered to the box's text; to
-// no text, it is not filtered at all.
+// applyFilter hands the keys back to the list, filtered to the query; with
+// none, it is not filtered at all.
 func (l *sessionList) applyFilter() {
 	l.input.Blur()
 	l.state = list.FilterApplied
-	if l.input.Value() == "" {
+	if l.query() == "" {
+		l.input.Reset()
 		l.state = list.Unfiltered
 	}
 }

@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
-	"github.com/leeovery/portal/internal/resolver"
 )
 
 // Session is one picker row's session, in Portal's terms rather than any
@@ -62,11 +61,6 @@ func (s Session) DisplayName() string {
 		return s.Label
 	}
 	return s.Name
-}
-
-// SearchSubject is what a filter or search matches the session by.
-func (s Session) SearchSubject() resolver.SearchSubject {
-	return resolver.SearchSubject{Label: s.Label, Name: s.Name, Dir: s.Dir}
 }
 
 // compareShown orders sessions by the text their rows show, then by name, so

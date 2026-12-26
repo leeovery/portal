@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/resolver"
@@ -161,16 +162,19 @@ func searchCandidates(ctx context.Context, b backend.Backend) ([]tui.Session, er
 	return tui.PickerSessions(sessions, b.Current()), nil
 }
 
-// searchMatches returns, in enumeration order, the sessions the term matches,
-// their directories abbreviated against home as the picker shows them.
-func searchMatches(home, term string, sessions []tui.Session) []tui.Session {
-	var matches []tui.Session
-	for _, s := range sessions {
-		if resolver.MatchesSearchTerm(home, term, s.SearchSubject()) {
-			matches = append(matches, s)
-		}
+// searchPlacesWait bounds how long a search asks the disk where the sessions
+// live, which a dead mount would hold for good.
+const searchPlacesWait = 2 * time.Second
+
+// searchMatches is the sessions term finds, in enumeration order: those the
+// picker would show opened on it. Projects that can't be read place none, as in
+// the picker.
+func searchMatches(ctx context.Context, term string, sessions []tui.Session) []tui.Session {
+	finder := tui.Finder{Home: resolver.ProcessHome(), DirRunner: resolver.NewGitRunner(ctx), Within: searchPlacesWait}
+	if store, err := loadProjectStore(); err == nil {
+		finder.Catalog, _ = store.Load()
 	}
-	return matches
+	return finder.Find(ctx, term, sessions)
 }
 
 // searchDecision classifies term against the session list: a single match is
@@ -185,7 +189,7 @@ func searchDecision(ctx context.Context, b backend.Backend, term string) func() 
 		if err != nil {
 			return tui.Session{}, err
 		}
-		if matches := searchMatches(resolver.ProcessHome(), term, sessions); len(matches) == 1 {
+		if matches := searchMatches(ctx, term, sessions); len(matches) == 1 {
 			return matches[0], nil
 		}
 		return tui.Session{}, nil

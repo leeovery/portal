@@ -277,10 +277,8 @@ func (r *rowCells) columnsFor(look rowLook, end int) rowColumns {
 	case look.word.text != "" && r.terminal >= wordWidth:
 		at.word = r.width * 72 / 100
 		at.place, at.placeEnd = placed, at.word-cellGap
-	case look.saysWord && r.terminal >= placeWidth:
-		at.word = placed
 	case look.saysWord && beside-cellGap-nameColumn >= leastCutName:
-		at.word = beside
+		at.word = min(placed, beside)
 	case r.terminal >= placeWidth:
 		at.place, at.placeEnd = placed, end
 	}
