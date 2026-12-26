@@ -134,7 +134,7 @@ func TestBurstInputLock_AdvancesOpeningCounter(t *testing.T) {
 		t.Errorf("BurstDone() = %d after the first progress msg, want 1", got)
 	}
 	if first := ansi.Strip(m.sessionsHeader()); !strings.Contains(first, "Opening 1 of 3…") {
-		t.Errorf("section-header row = %q, want it to contain %q", first, "Opening 1 of 3…")
+		t.Errorf("the header = %q, want it to contain %q", first, "Opening 1 of 3…")
 	}
 
 	updated, _ = m.Update(spawnProgressMsg{Done: 2, Total: 2})
@@ -143,7 +143,7 @@ func TestBurstInputLock_AdvancesOpeningCounter(t *testing.T) {
 		t.Errorf("BurstDone() = %d after the second progress msg, want 2", got)
 	}
 	if first := ansi.Strip(m.sessionsHeader()); !strings.Contains(first, "Opening 2 of 3…") {
-		t.Errorf("section-header row = %q, want it to contain %q", first, "Opening 2 of 3…")
+		t.Errorf("the header = %q, want it to contain %q", first, "Opening 2 of 3…")
 	}
 }
 
@@ -163,7 +163,7 @@ func TestBurstInputLock_HoldsDenominatorAtN(t *testing.T) {
 		}
 		first := ansi.Strip(m.sessionsHeader())
 		if strings.Contains(first, "/2") {
-			t.Errorf("section-header row = %q must not use the external denominator (/2)", first)
+			t.Errorf("the header = %q must not use the external denominator (/2)", first)
 		}
 	}
 	if strings.Contains(ansi.Strip(m.sessionsHeader()), "3/3") {

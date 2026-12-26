@@ -145,8 +145,8 @@ func TestLoadingInert_NoEnumerationBeforeComplete(t *testing.T) {
 		t.Error("model left PageLoading before terminal complete (not inert)")
 	}
 
-	model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-	if model.(tui.Model).ActivePage() != tui.PageLoading {
-		t.Error("page-nav key was honoured during loading; want inert")
+	model, _ = model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	if model.(tui.Model).ActivePage() != tui.PageLoading || model.(tui.Model).StartingSession() {
+		t.Error("a key was honoured during loading; want inert")
 	}
 }

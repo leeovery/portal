@@ -55,13 +55,10 @@ func TestThemePanelKeymap_DoesNotLeakIntoPageSurfaces(t *testing.T) {
 
 	pageDescriptors := map[string][]keymapEntry{
 		"sessionsKeymap": sessionsKeymap(),
-		"projectsKeymap": projectsKeymap(),
 	}
 	pageSurfaces := map[string]string{
 		"Sessions footer":    renderSessionsFooter(sessionsKeymap(), referenceFooterWidth, th, false),
-		"Projects footer":    renderProjectsFooter(projectsKeymap(), referenceFooterWidth, th, false),
 		"Sessions help body": helpModalBody(sessionsKeymap(), th, false),
-		"Projects help body": helpModalBody(projectsKeymap(), th, false),
 	}
 
 	t.Run("it leaves the page keymaps untouched", func(t *testing.T) {
@@ -76,7 +73,7 @@ func TestThemePanelKeymap_DoesNotLeakIntoPageSurfaces(t *testing.T) {
 		}
 	})
 
-	t.Run("no panel copy reaches either footer or either help body", func(t *testing.T) {
+	t.Run("no panel copy reaches the footer or help", func(t *testing.T) {
 		needles := []string{"set theme", "set as dark", "set as light"}
 		for _, e := range panelCore {
 			needles = append(needles, e.HelpAction, helpKeyGlyph(e)+" "+e.Action)

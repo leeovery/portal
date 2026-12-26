@@ -9,7 +9,6 @@ import (
 
 var (
 	keyK     = tea.KeyPressMsg{Code: 'k', Text: "k"}
-	keyX     = tea.KeyPressMsg{Code: 'x', Text: "x"}
 	keyR     = tea.KeyPressMsg{Code: 'r', Text: "r"}
 	keyQ     = tea.KeyPressMsg{Code: 'q', Text: "q"}
 	keyCtrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
@@ -63,20 +62,6 @@ func TestMultiSelectSuppressesRowActions(t *testing.T) {
 		}
 	})
 
-	t.Run("x does not switch to Projects in mode", func(t *testing.T) {
-		m := NewModelWithSessions(twoFlatSessions())
-		m = enterMultiSelect(t, m)
-
-		m = pressSession(t, m, keyX)
-
-		if m.activePage != PageSessions {
-			t.Errorf("x must be a no-op in multi-select mode; active page = %d, want PageSessions", m.activePage)
-		}
-		if !m.MultiSelectActive() {
-			t.Errorf("x must not exit multi-select mode")
-		}
-	})
-
 	t.Run("r opens no rename modal in mode", func(t *testing.T) {
 		m := NewModelWithSessions(twoFlatSessions())
 		m.sessionLabeller = keymapParityLabeller{}
@@ -121,37 +106,7 @@ func TestMultiSelectSuppressesNewInCWD(t *testing.T) {
 		t.Errorf("n must not exit multi-select mode")
 	}
 	if mm.activePage != PageSessions {
-		t.Errorf("n must not leave the Sessions page; active page = %d, want PageSessions", mm.activePage)
-	}
-}
-
-func TestOutOfModeNewInCWDUnchanged(t *testing.T) {
-	m := NewModelWithSessions(twoFlatSessions())
-	creator := &recordingCreator{}
-	m.sessionCreator = creator
-	m.cwd = "/home/user/mydir"
-
-	updated, cmd := m.updateSessionList(keyN)
-	mm := updated.(Model)
-
-	if cmd == nil {
-		t.Fatalf("out of mode, n must dispatch createSessionInCWD; got nil cmd")
-	}
-	created, ok := cmd().(SessionCreatedMsg)
-	if !ok {
-		t.Fatalf("out of mode, n must produce a SessionCreatedMsg")
-	}
-	if creator.dir != "/home/user/mydir" {
-		t.Errorf("out of mode, n must create in the cwd; CreateFromDir dir = %q, want %q", creator.dir, "/home/user/mydir")
-	}
-
-	final, quitCmd := mm.Update(created)
-	fm := final.(Model)
-	if !isQuitCmd(quitCmd) {
-		t.Errorf("out of mode, the SessionCreatedMsg must quit the picker")
-	}
-	if fm.selected != created.SessionName {
-		t.Errorf("selected session = %q, want %q", fm.selected, created.SessionName)
+		t.Errorf("n must not leave the list; active page = %d, want PageSessions", mm.activePage)
 	}
 }
 
@@ -350,16 +305,6 @@ func TestOutOfModeRowActionsUnchanged(t *testing.T) {
 		}
 		if m.pendingKill.Name != "alpha" {
 			t.Errorf("kill target = %q, want alpha", m.pendingKill.Name)
-		}
-	})
-
-	t.Run("x switches to the Projects page", func(t *testing.T) {
-		m := NewModelWithSessions([]Session{{Name: "alpha"}})
-
-		m = pressSession(t, m, keyX)
-
-		if m.activePage != PageProjects {
-			t.Errorf("out of mode, x must switch to Projects; active page = %d", m.activePage)
 		}
 	})
 

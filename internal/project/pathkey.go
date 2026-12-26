@@ -3,6 +3,8 @@ package project
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"time"
 
 	"github.com/leeovery/portal/internal/resolver"
 )
@@ -63,28 +65,62 @@ func realPath(abs string, links int) string {
 	return realPath(filepath.Clean(target), links-1)
 }
 
-// OnePerFolder is projects with one kept for each folder, the first, however
-// many spellings it is stored under.
-func OnePerFolder(projects []Project) []Project {
+// keysWait is how long the disk has to say how it spells some folders. A disk that
+// answers does so in a few milliseconds.
+const keysWait = time.Second
+
+// Keys is the CanonicalDirKey of each of paths, asked of the disk all at once and
+// for keysWait at most, since a dead mount never answers. One that hasn't answered
+// by then, or isn't among paths, has its SpelledDirKey.
+func Keys(paths []string) func(path string) string {
+	type answer struct{ path, key string }
+	asked := slices.Compact(slices.Sorted(slices.Values(paths)))
+	answers := make(chan answer, len(asked))
+	for _, path := range asked {
+		go func() { answers <- answer{path, CanonicalDirKey(path)} }()
+	}
+	wait := time.NewTimer(keysWait)
+	defer wait.Stop()
+	keys := make(map[string]string, len(asked))
+	for range asked {
+		select {
+		case a := <-answers:
+			keys[a.path] = a.key
+		case <-wait.C:
+			return keyIn(keys)
+		}
+	}
+	return keyIn(keys)
+}
+
+func keyIn(keys map[string]string) func(path string) string {
+	return func(path string) string {
+		if key, answered := keys[path]; answered {
+			return key
+		}
+		return SpelledDirKey(path)
+	}
+}
+
+// Keys is Keys of every folder c holds, and of others.
+func (c Catalog) Keys(others ...string) func(path string) string {
+	paths := append(c.folders(), others...)
+	for _, p := range c.Projects {
+		paths = append(paths, p.Path)
+	}
+	return Keys(paths)
+}
+
+// OnePerFolder is projects with one kept for each folder key tells apart, the
+// first, however many spellings it is stored under.
+func OnePerFolder(projects []Project, key func(string) string) []Project {
 	seen := map[string]bool{}
 	var kept []Project
 	for _, p := range projects {
-		if key := CanonicalDirKey(p.Path); !seen[key] {
-			seen[key] = true
+		if k := key(p.Path); !seen[k] {
+			seen[k] = true
 			kept = append(kept, p)
 		}
 	}
 	return kept
-}
-
-// sameFolder is key, a canonical path, and those of stored that are it by
-// another spelling.
-func sameFolder(key string, stored []string) map[string]bool {
-	same := map[string]bool{key: true}
-	for _, path := range stored {
-		if CanonicalDirKey(path) == key {
-			same[path] = true
-		}
-	}
-	return same
 }

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -34,7 +36,9 @@ func renameModalLayout(input textinput.Model, oldName string, th theme.Theme, co
 // Always editing — there is no navigate state — so the badge always shows.
 func renameModalHeaderRow(th theme.Theme, colourless bool) string {
 	title := headerStyle(th.TextPrimary, th, colourless).Bold(true).Render(renameTitle)
-	return renderHeaderWithBadge(title, renamePanelContentWidth(), true, editModeIndicator, th, colourless)
+	badge := headerStyle(th.AccentAttention, th, colourless).Bold(true).Render(editModeIndicator)
+	gap := spaces(renamePanelContentWidth() - lipgloss.Width(title) - lipgloss.Width(badge))
+	return title + headerCanvasBg(th, colourless).Render(gap) + badge
 }
 
 // The input box is the widest body element and anchors the panel width, so the
@@ -55,8 +59,11 @@ func renameModalLabelRow(th theme.Theme, colourless bool) string {
 }
 
 func renameModalInputBoxRows(input textinput.Model, th theme.Theme, colourless bool) []string {
-	value := renameInputView(input, th, colourless)
-	return renderInputBox(value, inputBoxEditing, true, renameInputInnerWidth, th, colourless)
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, boxPad).Width(renameInputInnerWidth)
+	if !colourless {
+		box = box.BorderForeground(th.AccentAttention.Color())
+	}
+	return strings.Split(box.Render(renameInputView(input, th, colourless)), "\n")
 }
 
 // Mutates only Prompt and Styles on the value copy. Blink is off so a captured

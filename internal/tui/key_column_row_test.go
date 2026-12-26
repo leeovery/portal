@@ -41,7 +41,6 @@ func preThemePanelFooterRow(e keymapEntry, width int, th theme.Theme, colourless
 func keyColumnRowEntries() []keymapEntry {
 	scopes := [][]keymapEntry{
 		sessionsKeymap(),
-		projectsKeymap(),
 		Model{}.previewKeymap(),
 		themePanelKeymap(),
 	}

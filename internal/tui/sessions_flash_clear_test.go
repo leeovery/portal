@@ -157,7 +157,7 @@ func TestSessionsFlashClear_EscWithActiveFlashClearsFlashAndQuits(t *testing.T) 
 		t.Fatalf("flashText after Esc: want empty, got %q", mm.flashText)
 	}
 	if cmd == nil {
-		t.Fatalf("Esc on Sessions page with no filter applied must return tea.Quit cmd; got nil")
+		t.Fatalf("Esc on the list with no filter applied must return tea.Quit cmd; got nil")
 	}
 }
 

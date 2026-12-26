@@ -264,7 +264,7 @@ func (c attachConnector) exec(name string, command backend.Command) error {
 	look(name)
 	openedSince(name)
 	c.left.write(c.cmd.Context())
-	untoldSnoozesOf(c.cmd).write(c.cmd.ErrOrStderr())
+	untoldFailuresOf(c.cmd).write(c.cmd.ErrOrStderr())
 	logExecHandoff(command.Argv)
 	return c.execer.Exec(command.Argv[0], command.Argv, command.Env)
 }

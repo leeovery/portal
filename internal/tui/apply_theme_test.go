@@ -35,15 +35,9 @@ func newSwapProbeModel(t *testing.T, before theme.Theme, mode prefs.SessionListM
 	m.termHeight = h
 	m.applySessionListSize()
 	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	m.applySessions(sessions)
 
-	m.activePage = PageSessions
 	_ = m.viewSessionList()
-	m.activePage = PageProjects
-	_ = m.viewProjectList()
-	m.activePage = PageSessions
 
 	markSwapProbe(&m)
 	return m
@@ -131,7 +125,10 @@ func (c *countingProjectStore) Remove(string, string) error {
 	return nil
 }
 
-type countingProjectEditor struct{ calls int }
+type countingProjectEditor struct {
+	noGroupEdits
+	calls int
+}
 
 func (c *countingProjectEditor) Rename(string, string, string) error { c.calls++; return nil }
 
@@ -143,9 +140,9 @@ func (c *countingAliasEditor) SetAndSave(string, string, string) error {
 	return nil
 }
 
-func (c *countingAliasEditor) DeleteAndSave(string, string) (bool, error) {
+func (c *countingAliasEditor) DeleteNaming(string, string, func(string) bool) (string, error) {
 	c.calls++
-	return true, nil
+	return "", nil
 }
 
 type countingModePersister struct{ calls int }
@@ -263,8 +260,6 @@ func newSwapFrameModel(t *testing.T, before theme.Theme, colourless bool) Model 
 	m.termHeight = h
 	m.applySessionListSize()
 	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	m.applySessions(sessions)
 
 	frame := m.View().Content

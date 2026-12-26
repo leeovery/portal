@@ -142,7 +142,5 @@ func (m *Model) ApplyTheme(th theme.Theme) {
 // frame; anything caching a colour needs a line here or it silently keeps the
 // previous theme's. Deliberately excluded: startupCanvasHex (see ApplyTheme).
 func (m *Model) applyCanvasMode() {
-	m.styleFilterInput()
-	m.applyProjectCanvasMode()
 	m.applyThemePanelCanvasMode()
 }

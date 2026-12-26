@@ -191,7 +191,7 @@ func TestScriptsCommandHasTheTerminalToItselfAgainstZmx(t *testing.T) {
 
 	t.Run("with no command it opens the picker, which Ctrl-C quits", func(t *testing.T) {
 		s := onTerminal(t, quick(t))
-		s.shows(t, "Projects")
+		s.shows(t, "No sessions. n starts one.")
 
 		s.typed(t, ctrlC)
 

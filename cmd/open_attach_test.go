@@ -19,6 +19,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/tui"
@@ -377,7 +378,11 @@ func stageRealPickers(t *testing.T, b backend.Backend, scripts ...[]pickerStep) 
 		var model tea.Model = m
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{})
+		catalog, err := project.NewStore(os.Getenv("PORTAL_PROJECTS_FILE")).Load()
+		if err != nil {
+			t.Fatalf("read the projects: %v", err)
+		}
+		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: catalog.Projects})
 		p.opened = append(p.opened, frameOf(model))
 		p.shown = append(p.shown, nil)
 		if p.landed != nil {
@@ -616,7 +621,11 @@ func TestReopenPicker(t *testing.T) {
 			var model tea.Model = m
 			model, _ = model.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 			model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{{Name: "api-x7Kd9a"}}})
-			model, _ = model.Update(tui.ProjectsLoadedMsg{})
+			catalog, err := project.NewStore(os.Getenv("PORTAL_PROJECTS_FILE")).Load()
+			if err != nil {
+				t.Fatalf("read the projects: %v", err)
+			}
+			model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: catalog.Projects})
 			opened = model.(tui.Model)
 			model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			return model, nil
@@ -642,11 +651,11 @@ func TestReopenPicker(t *testing.T) {
 		if state := opened.SessionListFilterState(); state != list.Unfiltered {
 			t.Errorf("filter state = %v, want unfiltered: a filter or a search reached it", state)
 		}
-		if opened.CommandPending() {
-			t.Error("a command is pending")
+		if opened.StartingSession() {
+			t.Error("it opened on the new-session card")
 		}
 		if opened.Bootstrapping() || opened.ActivePage() != tui.PageSessions {
-			t.Errorf("bootstrapping %v, page %v; want the sessions page with no bootstrap behind it", opened.Bootstrapping(), opened.ActivePage())
+			t.Errorf("bootstrapping %v, page %v; want the list with no bootstrap behind it", opened.Bootstrapping(), opened.ActivePage())
 		}
 	})
 
@@ -782,7 +791,7 @@ func TestBuildTUIModel_OpensOnTheLandingsFlash(t *testing.T) {
 	if view := ansi.Strip(m.View().Content); !strings.Contains(view, why) {
 		t.Errorf("the picker shows no %q:\n%s", why, view)
 	}
-	if m.SessionListFilterValue() != "" || m.CommandPending() {
-		t.Errorf("filter %q, command pending %v; want a plain picker", m.SessionListFilterValue(), m.CommandPending())
+	if m.SessionListFilterValue() != "" || m.StartingSession() {
+		t.Errorf("filter %q, on the new-session card %v; want a plain picker", m.SessionListFilterValue(), m.StartingSession())
 	}
 }

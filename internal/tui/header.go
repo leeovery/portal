@@ -11,7 +11,6 @@ const (
 	fullWordmark          = "P O R T A L"
 	headerCompactWordmark = "PORTAL"
 	headerCaret           = "▌"
-	headerSubtitle        = "session manager"
 	// Lower one-eighth block: sits at the bottom edge of its cell (unlike `─`)
 	// and draws as one continuous bar with no inter-cell dashing (unlike `_`).
 	headerRuleGlyph = "▁"
@@ -19,14 +18,9 @@ const (
 
 const headerFallbackWidth = 80
 
-const minTerminalWidth = 40
-
-// Sized to the rendered wordmark+caret and subtitle widths plus a gap; below
-// headerWordmarkMinWidth the wordmark collapses to the compact form.
-const (
-	headerSubtitleMinWidth = 30
-	headerWordmarkMinWidth = 13
-)
+// headerWordmarkMinWidth is the width below which the wordmark collapses to its
+// compact form: that of the wordmark and its caret.
+const headerWordmarkMinWidth = 13
 
 // The budget computation and the render must resolve width through here, or
 // they disagree on the header's height.
@@ -61,10 +55,6 @@ func headerWordmarkFor(width int) string {
 	return fullWordmark
 }
 
-func headerShowsSubtitle(width int) bool {
-	return width >= headerSubtitleMinWidth
-}
-
 // The panel's rule shares the page header's lane, so it renders here too — a
 // change of glyph or token must move both.
 func ruleOfWidth(w int, th theme.Theme, colourless bool) string {
@@ -80,15 +70,10 @@ func blankCanvasRow(w int, th theme.Theme, colourless bool) string {
 	return headerCanvasBg(th, colourless).Render(strings.Repeat(" ", w))
 }
 
-// Do not insert a blank row between band and rule: it reads taller than the
-// one-row gutter above the band and unbalances the wordmark. The trailing blank
-// belongs here, so what follows the block starts on its first line.
-func renderHeaderBlock(width int, th theme.Theme, colourless bool) string {
-	w := headerWidthOrFallback(width)
-	return headerBlockUnder(headerBand(w, th, colourless), w, th, colourless)
-}
-
-// headerBlockUnder is the header block of a page whose header row is band.
+// headerBlockUnder is the header block, band its row. No blank row parts the band
+// from the rule: it reads taller than the one-row gutter over the band and
+// unbalances the wordmark. The blank under it belongs here, so what follows the
+// block starts on its first line.
 func headerBlockUnder(band string, w int, th theme.Theme, colourless bool) string {
 	rule := headerSeparatorRule(w, th, colourless)
 	blank := blankCanvasRow(w, th, colourless)
@@ -98,27 +83,6 @@ func headerBlockUnder(band string, w int, th theme.Theme, colourless bool) strin
 func headerWordmark(w int, caret lipgloss.Style, th theme.Theme, colourless bool) string {
 	wordmark := headerStyle(th.TextPrimary, th, colourless).Bold(true).Render(headerWordmarkFor(w) + " ")
 	return wordmark + caret.Render(headerCaret)
-}
-
-func headerBand(w int, th theme.Theme, colourless bool) string {
-	left := headerWordmark(w, headerStyle(th.AccentPrimary, th, colourless), th, colourless)
-
-	leftWidth := lipgloss.Width(left)
-
-	if !headerShowsSubtitle(w) || leftWidth >= w {
-		return headerPadRight(left, leftWidth, w, th, colourless)
-	}
-
-	subtitle := headerStyle(th.TextMuted, th, colourless).Render(headerSubtitle)
-	subWidth := lipgloss.Width(subtitle)
-
-	if leftWidth+1+subWidth > w {
-		return headerPadRight(left, leftWidth, w, th, colourless)
-	}
-
-	spacerWidth := w - leftWidth - subWidth
-	spacer := headerCanvasBg(th, colourless).Render(strings.Repeat(" ", spacerWidth))
-	return lipgloss.JoinHorizontal(lipgloss.Top, left, spacer, subtitle)
 }
 
 func padRightWithStyle(seg string, segWidth, w int, fill lipgloss.Style) string {
@@ -141,10 +105,28 @@ func headerPadLeft(seg string, segWidth, w int, th theme.Theme, colourless bool)
 	return lipgloss.JoinHorizontal(lipgloss.Top, pad, seg)
 }
 
-// The composed view and the height budget must resolve the header here, against
-// the same width and mode.
-func (m Model) renderHeader() string {
-	return renderHeaderBlock(m.contentWidth(), m.themeState.active, m.colourless)
+// headerRow is a header's row, exactly width cells: left, and hint at its end where
+// there is room.
+func headerRow(left, hint string, width int, th theme.Theme, colourless bool) string {
+	w := headerWidthOrFallback(width)
+	leftWidth := lipgloss.Width(left)
+	hintWidth := lipgloss.Width(hint)
+
+	if leftWidth >= w || leftWidth+1+hintWidth > w {
+		return headerPadRight(left, leftWidth, w, th, colourless)
+	}
+
+	spacerWidth := w - leftWidth - hintWidth
+	spacer := headerCanvasBg(th, colourless).Render(strings.Repeat(" ", spacerWidth))
+	return lipgloss.JoinHorizontal(lipgloss.Top, left, spacer, hint)
 }
 
-func (m Model) headerHeight(width int) int { return m.chromeAt(width).header }
+// headerBandRows is the rows of the header over its rule.
+const headerBandRows = 1
+
+// headerRows is how many rows the header block takes, at any width, and footerRows
+// the footer: a rule and the keys.
+const (
+	headerRows = headerBandRows + 2
+	footerRows = 2
+)

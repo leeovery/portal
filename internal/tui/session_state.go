@@ -45,6 +45,7 @@ func textPrimary(th theme.Theme) theme.Token     { return th.TextPrimary }
 func textTertiary(th theme.Theme) theme.Token    { return th.TextTertiary }
 func textMuted(th theme.Theme) theme.Token       { return th.TextMuted }
 func textSubtle(th theme.Theme) theme.Token      { return th.TextSubtle }
+func borderInk(th theme.Theme) theme.Token       { return th.Border }
 func accentPrimary(th theme.Theme) theme.Token   { return th.AccentPrimary }
 func accentKey(th theme.Theme) theme.Token       { return th.AccentKey }
 func accentMode(th theme.Theme) theme.Token      { return th.AccentMode }
@@ -105,10 +106,13 @@ func ageUnit(age time.Duration) (unit time.Duration, letter string) {
 	}
 }
 
-// ageLabel is how long since the session came to be in its state, as of now,
-// in one unit; empty when that can't be told.
-func ageLabel(s Session, now time.Time) string {
-	since := s.since()
+// ageLabel is how long since the session came to be in its state, as of now;
+// empty when that can't be told.
+func ageLabel(s Session, now time.Time) string { return agoLabel(s.since(), now) }
+
+// agoLabel is how long since since, as of now, in one unit; empty where that is
+// no time.
+func agoLabel(since, now time.Time) string {
 	if since.IsZero() {
 		return ""
 	}

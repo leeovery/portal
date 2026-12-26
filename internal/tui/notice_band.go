@@ -14,14 +14,11 @@ const noticeBarGlyph = "▌"
 // What tells a warning apart under NO_COLOR: no other band carries it.
 const flashWarningGlyph = "⚠"
 
-// bandInfo and bandCommand are the same element at the base — same bar, same
-// tint — with bandCommand only layering a caret + chip on top.
 type noticeBandRole int
 
 const (
 	bandWarning noticeBandRole = iota
 	bandInfo
-	bandCommand
 	// bandDone says what was just done, naming what it was done to in the
 	// attention colour.
 	bandDone
@@ -38,14 +35,6 @@ const (
 // escDismissHint names the key that takes down a band that stays till then.
 const escDismissHint = "esc dismiss"
 
-const commandBandCaret = "▸"
-
-const commandBandText = "Pick a project to run"
-
-// The wait a pick taken while the concurrent bootstrap is still running
-// announces: the keypress was taken, and the mint follows the bootstrap.
-const stagedMintBandText = "Finishing startup — your pick will run when it's done"
-
 const noGroupsSignpostText = "No groups yet — link a folder to one: portal group link <group> <folder>"
 
 func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
@@ -59,7 +48,7 @@ func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
 
 func (r noticeBandRole) tintToken(th theme.Theme) theme.Token {
 	switch r {
-	case bandInfo, bandCommand:
+	case bandInfo:
 		return th.BgSelection
 	default:
 		return th.BgAttention
@@ -200,38 +189,11 @@ func renderNoticeBandRows(role noticeBandRole, said bandRows, width int, th them
 	return strings.Join(lines, "\n")
 }
 
-const commandChipPadX = 1
-
-func renderCommandBand(command []string, width int, th theme.Theme, colourless bool) string {
-	w := headerWidthOrFallback(width)
-	base := newBandBase(bandCommand, th, colourless)
-
-	caret := noticeBandFgStyle(bandCommand.barToken(th), base.tint, th, colourless).Render(commandBandCaret)
-	text := noticeBandFgStyle(th.TextOnSelection, base.tint, th, colourless).Render(commandBandText)
-	chip := renderCommandChip(strings.Join(command, " "), th, colourless)
-
-	row := lipgloss.JoinHorizontal(lipgloss.Top, base.bar, base.gap, caret, base.gap, text, base.gap, chip)
-	return noticeBandPadRight(row, lipgloss.Width(row), w, base.tint, th, colourless)
-}
-
-func renderCommandChip(command string, th theme.Theme, colourless bool) string {
-	if colourless {
-		pad := strings.Repeat(" ", commandChipPadX)
-		return pad + command + pad
-	}
-	chip := lipgloss.NewStyle().
-		Foreground(th.AccentAttention.Color()).
-		Background(th.BgAttention.Color()).
-		Padding(0, commandChipPadX).
-		Render(command)
-	return chip
-}
-
 func noticeBandPadRight(seg string, segWidth, w int, tint theme.Token, th theme.Theme, colourless bool) string {
 	return padRightWithStyle(seg, segWidth, w, noticeBandTintStyle(tint, th, colourless))
 }
 
-// activeNoticeBand is the band the sessions page shows, one at a time: why
+// activeNoticeBand is the band shown over the list, one at a time: why
 // nothing opened, what is taking long to, a flash, then what stands until it
 // changes.
 func (m Model) activeNoticeBand() (role noticeBandRole, said notice, ok bool) {
@@ -257,39 +219,11 @@ func (m Model) activeNoticeBand() (role noticeBandRole, said notice, ok bool) {
 	return bandWarning, notice{}, false
 }
 
-// The slot is deliberately not scoped to a set of flash origins: closing the
-// theme panel discharges an outstanding failed-commit report whether or not a
-// flash rendered, so filtering by set-site would destroy it rather than defer it.
-func (m Model) activeProjectNoticeBand() (role noticeBandRole, said notice, ok bool) {
-	if role, said, live := m.flashSlotClaim(); live {
-		return role, said, true
-	}
-	// Above the commandPending arm: the banner asking for a pick is displaced
-	// once the pick is made.
-	if m.stagedMint {
-		return bandInfo, notice{text: stagedMintBandText}, true
-	}
-	if m.commandPending {
-		return bandCommand, notice{text: commandBandText}, true
-	}
-	return bandWarning, notice{}, false
-}
-
-func (m Model) renderActiveProjectNoticeBand() string {
-	role, said, ok := m.activeProjectNoticeBand()
-	if !ok {
-		return ""
-	}
-	return m.renderBand(role, said)
-}
-
 // Some roles compose their own band from the model, and don't consume what is
 // said.
 func (m Model) renderBand(role noticeBandRole, said notice) string {
 	th, width := m.themeState.active, m.contentWidth()
 	switch role {
-	case bandCommand:
-		return renderCommandBand(m.command, width, th, m.colourless)
 	case bandStartup:
 		fitted, _ := m.fittedStartupWarnings()
 		return renderNoticeBandRows(role, bandRows{rows: fitted.rows, hint: fitted.hint}, width, th, m.colourless)
@@ -341,15 +275,18 @@ func (m Model) themeFlashClaim() (role noticeBandRole, said notice, ok bool) {
 // The model holds one flashText, so the first two arms return the same claim and
 // their order changes no rendered outcome. The tier is kept rather than folded
 // away because it is granted at set time by setThemeFlash: a contender that can
-// stay live for a whole panel session belongs below it, as the start-up
-// warnings do. They come last of all: they stay, so a flash shown over them
-// passes and they show again.
+// stay live for a whole panel session belongs below it, as a failure that is still
+// to be told and the start-up warnings do. They come last of all: they stay, so a
+// flash shown over them passes and they show again.
 func (m Model) flashSlotClaim() (role noticeBandRole, said notice, ok bool) {
 	if role, said, live := m.themeFlashClaim(); live {
 		return role, said, true
 	}
 	if role, said, live := m.flashClaim(); live {
 		return role, said, true
+	}
+	if said := m.failures.said(); said != "" {
+		return bandWarning, notice{text: said}, true
 	}
 	return m.startupWarningsClaim()
 }

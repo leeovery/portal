@@ -9,7 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// picture is a page's list as it was drawn. It is only ever read: nothing is
+// picture is a list as it was drawn. It is only ever read: nothing is
 // acted on through it but by what a line stood for, looked up on the list as it
 // is now.
 type picture struct {
@@ -26,9 +26,8 @@ type picture struct {
 	// of it.
 	shown lineID
 	foot  []placedKey
-	// screenful is how many lines a page is on the sessions' list, which scrolls,
-	// and perPage how many projects one is on theirs, which has pages.
-	screenful, perPage int
+	// screenful is how many lines a page of it is.
+	screenful int
 	// width and height are the screen's, and at when the list was replaced.
 	width, height int
 	at            time.Time
@@ -67,20 +66,6 @@ func (p picture) on(x, y int) place {
 }
 
 func (p picture) holds(id lineID) bool { return id != lineID{} && slices.Contains(p.lines, id) }
-
-// projectPicture is the projects' list as it is drawn, but for where on the
-// screen that is.
-func projectPicture(l list.Model) picture {
-	d := ProjectDelegate{}
-	rows := d.Height() + d.Spacing()
-	from, to := l.Paginator.GetSliceBounds(len(l.VisibleItems()))
-	p := picture{from: from * rows, to: to * rows, perPage: l.Paginator.PerPage}
-	for _, item := range l.VisibleItems() {
-		p.lines = append(p.lines, slices.Repeat([]lineID{idOf(item)}, d.Height())...)
-		p.lines = append(p.lines, make([]lineID, d.Spacing())...)
-	}
-	return p
-}
 
 // move is a way the user moves the highlight.
 type move int
@@ -160,22 +145,14 @@ func nextSession(stops []lineID, at, delta int) lineID {
 	return stops[at]
 }
 
-// stops is what the highlight can rest on, once each, a project taking two lines.
+// stops is what the highlight can rest on.
 func (p picture) stops() []lineID {
-	stops := slices.DeleteFunc(slices.Clone(p.lines), func(id lineID) bool { return id == lineID{} })
-	return slices.Compact(stops)
+	return slices.DeleteFunc(slices.Clone(p.lines), func(id lineID) bool { return id == lineID{} })
 }
 
-// paged is the stop a page up or down from the one at at: on a list of pages, as
-// far down the next, where there is one; on one that scrolls, the furthest within
-// a screenful.
+// paged is the stop a page up or down from the one at at: the furthest within a
+// screenful.
 func (p picture) paged(stops []lineID, at, delta int) lineID {
-	if p.perPage > 0 {
-		if page := at/p.perPage + delta; page < 0 || page*p.perPage >= len(stops) {
-			return stops[at]
-		}
-		return stops[min(at+delta*p.perPage, len(stops)-1)]
-	}
 	line, to := slices.Index(p.lines, stops[at]), stops[at]
 	for i := 1; i <= p.screenful; i++ {
 		if next := line + delta*i; next >= 0 && next < len(p.lines) && p.lines[next] != (lineID{}) {

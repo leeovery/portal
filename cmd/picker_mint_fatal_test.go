@@ -25,9 +25,9 @@ func TestBuildTUIModelMapsAMintRefusalToTheFatal(t *testing.T) {
 	var model tea.Model = buildTUIModel(deps, pickerLanding{}, nil)
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: []project.Project{{Name: "alpha", Path: "/srv/alpha"}}})
-	model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-	if page := model.(tui.Model).ActivePage(); page != tui.PageProjects {
-		t.Fatalf("ActivePage() = %d, want PageProjects", page)
+	model, _ = model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
+	if !model.(tui.Model).StartingSession() {
+		t.Fatal("n opened no card")
 	}
 
 	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})

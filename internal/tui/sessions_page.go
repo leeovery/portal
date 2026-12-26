@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"strings"
 
 	"charm.land/bubbles/v2/list"
@@ -38,8 +37,8 @@ func (m Model) sessionRows() sessionRows {
 	}
 }
 
-// sessionsHeight is the rows the sessions page has. Its footer sits on the
-// terminal's last row, so it keeps the gutter at the top alone.
+// sessionsHeight is the rows the list has, with its header and its footer. That
+// sits on the terminal's last row, so there is a gutter at the top alone.
 func (m Model) sessionsHeight() int {
 	_, h := m.termDims()
 	return h - (h-m.contentHeight())/2
@@ -52,12 +51,9 @@ const blankOverFooter = 1
 // and footer leave it, and the width its preview does.
 func (m *Model) applySessionListSize() {
 	m.sessionBandRows = m.sessionBandHeight()
-	width := m.contentWidth()
-	reserved := m.headerHeight(width) + m.sessionBandRows + blankOverFooter + m.sessionFooterHeight(width)
+	reserved := headerRows + m.sessionBandRows + blankOverFooter + footerRows
 	m.sessionList.setSize(m.listWidth(), max(m.sessionsHeight()-reserved, 0))
 }
-
-func (m Model) sessionFooterHeight(width int) int { return m.chromeAt(width).sessionFooter }
 
 // sessionBandHeight is measured off the very rows viewSessionList composes, so
 // what is reserved is what is drawn.
@@ -115,6 +111,20 @@ func (m *Model) rebuildSessionList() {
 	m.applySessionListSize()
 }
 
+// cursorHeld reports whether a re-list keeps the sessions' cursor on its
+// session. Until the picker has settled on what it opens with, a cursor was put on
+// the first row by no one, so it stays there whatever that comes to show, unless
+// the user has begun or a prompt has opened on its session.
+func (m Model) cursorHeld() bool {
+	return m.openingSettled || m.begun || m.modal != modalNone
+}
+
+// moveSessionCursor puts the cursor on the session name, leaving it where it is
+// when it isn't listed. One folded away has it on the line it folded into.
+func (m *Model) moveSessionCursor(name string) {
+	m.sessionList.moveTo(lineID{lineSession, name})
+}
+
 // A pure read — it never mutates state. Nil when no SessionLister is wired.
 func (m Model) fetchSessionsCmd() tea.Cmd {
 	if m.sessionLister == nil {
@@ -126,27 +136,34 @@ func (m Model) fetchSessionsCmd() tea.Cmd {
 // applySessionsMsg takes in a listing. One begun before the last one taken in
 // was, and landing after it, is of the past, and changes no row. One that fails
 // before any answered ends the picker; once one has, a failed one keeps the rows
-// it gave and settles the page as a success would. A row action's failure
-// flashes over the listing's, being the more useful of the two, and either over
-// the action's own words.
+// it gave and settles the page as a success would. Why a row action failed is told
+// as any failure of what the user asked for is, and then nothing is said of the
+// listing's own, the less useful of the two.
 func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 	if msg.beforeRestore && m.activePage != PageLoading {
 		return m, nil
 	}
 	if msg.Err != nil && !m.listed {
 		m.listErr = msg.Err
+		if m.cardUp() {
+			// A card needs no list, and closing the last one ends the picker.
+			return m, nil
+		}
 		return m, tea.Quit
 	}
 	var cmd tea.Cmd
-	if msg.Err == nil && !m.readings.outrun(&m.sessionsRead, msg.read) {
-		m.listed = true
+	if msg.Err == nil && !outrun(m.sessionsRead, msg.read) {
+		m.sessionsRead = max(m.sessionsRead, msg.read)
+		m.listed, m.listErr = true, nil
 		m.sessionsStamp = msg.stamp.Sessions
 		m.takeInStop(msg.Stop)
 		cmd = tea.Batch(m.applySessions(msg.Sessions), m.findPlaces())
 	}
-	switch failure := cmp.Or(msg.actionErr, msg.Err); {
-	case failure != nil:
-		cmd = tea.Batch(cmd, m.setFlash(failure.Error()))
+	switch {
+	case msg.actionErr != nil:
+		m.failures.add(msg.actionErr)
+	case msg.Err != nil:
+		cmd = tea.Batch(cmd, m.setFlash(msg.Err.Error()))
 	case msg.actionDone != notice{}:
 		cmd = tea.Batch(cmd, m.setDoneFlash(msg.actionDone))
 	}
@@ -158,7 +175,7 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 	}
 
 	m.sessionsLoaded = true
-	m.evaluateDefaultPage()
+	m.settleOpening()
 	landingCmd := m.applyLanding()
 	detectCmd := m.maybeDispatchDetectionCmd()
 	return m, tea.Batch(cmd, landingCmd, detectCmd, m.watchSessions())
@@ -256,7 +273,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case isRuneKey(msg, "q"):
 			return m, tea.Quit
-		// Multi-select suppresses the row actions k/z/r/n/e/x — none compose with a
+		// Multi-select suppresses the row actions k/z/r/n/e — none compose with a
 		// marked set, and n would quit the picker, silently discarding it. The arms
 		// stay present so default-mode dispatch is unchanged.
 		case isRuneKey(msg, "k"):
@@ -278,7 +295,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.multiSelectMode {
 				return m, nil
 			}
-			return m.handleNewInCWD()
+			return m.handleNewSessionKey()
 		case isRuneKey(msg, "e"):
 			if m.multiSelectMode {
 				return m, nil
@@ -298,12 +315,6 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the mode with the marked set unaffected.
 		case isRuneKey(msg, "t"):
 			return m.handleThemePanelKey()
-		case isRuneKey(msg, "x"):
-			if m.multiSelectMode {
-				return m, nil
-			}
-			m.activePage = PageProjects
-			return m, nil
 		case keyIsCode(msg, tea.KeyEnter):
 			if m.multiSelectMode {
 				return m.handleMultiSelectEnter()
@@ -373,8 +384,6 @@ func (m Model) viewSessionList() string {
 		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, m.pendingWork, width, height, th, m.colourless)
 	case modalRename:
 		return renderRenameModalOnClearedCanvas(m.renameInput, m.renameTarget.DisplayName(), width, height, th, m.colourless)
-	case modalEditProject:
-		return renderEditModalOnClearedCanvas(m, width, height, th, m.colourless)
 	case modalHelp:
 		return m.viewHelpModal()
 	}

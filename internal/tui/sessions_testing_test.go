@@ -42,7 +42,7 @@ func sessionsAmong(items []list.Item) []SessionItem {
 	return rows
 }
 
-// listView is the sessions page's list as its body draws it.
+// listView is the list as the picker's body draws it.
 func listView(m Model) string {
 	return strings.Join(m.sessionRows().draw(m.sessionList), "\n")
 }
@@ -68,17 +68,19 @@ func listModel(t *testing.T, order prefs.SessionListMode, w, h int, sessions []S
 	return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups}))))
 }
 
-// stood is m once its list, or the prompt over it, has stood a moment as it is.
+// stood is m once its list, or the prompt or card over it, has stood a moment as it is.
 func stood(m Model) Model {
 	m.pictures, m.resting, m.unheard = nil, time.Time{}, time.Time{}
+	folders := &m.newSession.list
+	folders.replaced, folders.changed, folders.resting = nil, time.Time{}, time.Time{}
 	return m
 }
 
-// bandText is the text of the band m's sessions page shows, "" with none, its
+// bandText is the text of the band m shows over its list, "" with none, its
 // rows run together.
 func bandText(m Model) string { return flattenNoticeBand(m.renderActiveNoticeBand()) }
 
-// headerText is the sessions page's header row.
+// headerText is the list's header row.
 func headerText(m Model) string { return ansi.Strip(m.sessionsHeader()) }
 
 func markedSet(names ...string) map[string]struct{} {
@@ -102,7 +104,6 @@ func newRebuildTestModel(t *testing.T, mode prefs.SessionListMode, sessions []Se
 		catalog:         project.Catalog{Projects: projects},
 		places:          places{index: project.NewIndex(project.Catalog{Projects: projects})},
 		sessionList:     newSessionList(nil),
-		projectList:     newProjectList(),
 		activePage:      PageSessions,
 		sessionListMode: mode,
 		projectsLoaded:  true,
@@ -160,24 +161,9 @@ var (
 
 func escSeq(s string) string { return strings.ReplaceAll(s, "\x1b", "\\e") }
 
-// leadingPrintableCol is the column line's first mark is in.
-func leadingPrintableCol(line string) int {
-	stripped := ansi.Strip(line)
-	return len(stripped) - len(strings.TrimLeft(stripped, " "))
-}
-
 func selectionBgParams(t *testing.T, th theme.Theme) string {
 	t.Helper()
 	return sgrParams(t, lipgloss.NewStyle().Background(th.BgSelection.Color()))
-}
-
-func lineHasBgParams(line, params string) bool {
-	for _, c := range scanCellBackgrounds(line) {
-		if c.set && c.params == params {
-			return true
-		}
-	}
-	return false
 }
 
 // sessionsFooterKeys is what the footer names with nothing blocked or hidden.

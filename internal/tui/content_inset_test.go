@@ -206,22 +206,11 @@ func TestContentInset_GroupedPaginationInvariant(t *testing.T) {
 	}
 }
 
-func TestContentInset_AppliesOnProjectsLoading(t *testing.T) {
+func TestContentInset_AppliesOnLoading(t *testing.T) {
 	const w, h = 90, 24
-
-	t.Run("projects", func(t *testing.T) {
-		m := newCanvasTestModel(t, w, h, theme.MemberDark)
-		m.activePage = PageProjects
-		view := m.View().Content
-		assertFramedAndInset(t, view, w, h)
-	})
-
-	t.Run("loading", func(t *testing.T) {
-		m := newCanvasTestModel(t, w, h, theme.MemberDark)
-		m.activePage = PageLoading
-		view := m.View().Content
-		assertFramedAndInset(t, view, w, h)
-	})
+	m := newCanvasTestModel(t, w, h, theme.MemberDark)
+	m.activePage = PageLoading
+	assertFramedAndInset(t, m.View().Content, w, h)
 }
 
 func assertFramedAndInset(t *testing.T, view string, w, h int) {

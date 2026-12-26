@@ -1,6 +1,7 @@
 package project_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"sort"
@@ -279,7 +280,7 @@ func TestRename(t *testing.T) {
 		}
 	})
 
-	t.Run("no error when renaming nonexistent path", func(t *testing.T) {
+	t.Run("renaming a project there isn't says so and changes nothing", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "projects.json")
 
@@ -290,8 +291,8 @@ func TestRename(t *testing.T) {
 
 		store := project.NewStore(filePath)
 
-		if err := store.Rename("/nonexistent", "new-name", "cli"); err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		if err := store.Rename("/nonexistent", "new-name", "cli"); !errors.Is(err, project.ErrProjectNotFound) {
+			t.Errorf("Rename = %v, want ErrProjectNotFound", err)
 		}
 
 		projects, err := loadProjects(store)

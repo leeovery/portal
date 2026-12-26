@@ -57,7 +57,7 @@ x work api ~/Code/new                # open three surfaces at once (see below)
 | `-z, --zoxide <query>` | zoxide | mint at the git root of zoxide's best match (errors if zoxide isn't installed) |
 | `-f, --filter <text>` | — | skip resolution, open the picker pre-filtered (mutually exclusive with any target or pin) |
 | `/<term>` *(positional, not a flag)* | — | open the picker pre-filtered by the term, or attach outright when exactly one session matches |
-| `-e, --exec <cmd>` / `-- <cmd>` | — | command to run in a **freshly minted** session (never an attach target); with no target, the picker's [Projects page](picker.md#projects) asks where |
+| `-e, --exec <cmd>` / `-- <cmd>` | — | command to run in a **freshly minted** session (never an attach target); with no target, the picker's [new-session card](picker.md#starting-a-session) asks where, `-f`'s text typed in it |
 
 **Where you land.** Leaving Portal leaves your shell in the directory of the last session you left, where its work runs as you leave Portal: your home directory if that has gone, and where you were if you attached nothing, such as a picker quit at once or a switch from inside a session. `x` does the `cd`, since Portal can't change its shell's directory, so calling `portal open` directly leaves you where you were.
 

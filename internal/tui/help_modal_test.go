@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -21,21 +20,6 @@ func helpModelSessions(t *testing.T, appearance theme.Member) Model {
 	return m
 }
 
-func helpModelProjects(t *testing.T, appearance theme.Member) Model {
-	t.Helper()
-	projects := []project.Project{
-		{Path: "/p/one", Name: "one"},
-	}
-	m := New(fakeLister{}, WithThemeNomination(testBuiltinPair(t)), WithCanvasMode(appearance))
-	m.termWidth = 90
-	m.termHeight = 30
-	m.activePage = PageProjects
-	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.projectList.Select(0)
-	return m
-}
-
 func TestHelpModalOpen(t *testing.T) {
 	t.Run("it opens the help modal on ? for Sessions", func(t *testing.T) {
 		m := helpModelSessions(t, theme.MemberDark)
@@ -45,18 +29,6 @@ func TestHelpModalOpen(t *testing.T) {
 			t.Errorf("? must open the help modal; modal = %v, want modalHelp", m.modal)
 		}
 		if m.activePage != PageSessions {
-			t.Errorf("? must not change the active page; got %d", m.activePage)
-		}
-	})
-
-	t.Run("it opens the help modal on ? for Projects", func(t *testing.T) {
-		m := helpModelProjects(t, theme.MemberDark)
-		updated, _ := m.updateProjectsPage(tea.KeyPressMsg{Code: '?', Text: "?"})
-		m = updated.(Model)
-		if m.modal != modalHelp {
-			t.Errorf("? must open the help modal; modal = %v, want modalHelp", m.modal)
-		}
-		if m.activePage != PageProjects {
 			t.Errorf("? must not change the active page; got %d", m.activePage)
 		}
 	})
@@ -140,28 +112,6 @@ func TestHelpModalClose(t *testing.T) {
 		}
 	})
 
-	t.Run("it closes on ? toggle from Projects too", func(t *testing.T) {
-		m := helpModelProjects(t, theme.MemberDark)
-		m.modal = modalHelp
-		updated, _ := m.updateProjectsPage(tea.KeyPressMsg{Code: '?', Text: "?"})
-		m = updated.(Model)
-		if m.modal != modalNone {
-			t.Errorf("? must toggle the open help modal closed on Projects; modal = %v", m.modal)
-		}
-	})
-
-	t.Run("it closes on Esc from Projects without falling through", func(t *testing.T) {
-		m := helpModelProjects(t, theme.MemberDark)
-		m.modal = modalHelp
-		updated, cmd := m.updateProjectsPage(tea.KeyPressMsg{Code: tea.KeyEscape})
-		m = updated.(Model)
-		if m.modal != modalNone {
-			t.Errorf("Esc must dismiss the help modal on Projects; modal = %v", m.modal)
-		}
-		if cmd != nil {
-			t.Errorf("Esc on Projects help must not fall through to quit; got a non-nil cmd")
-		}
-	})
 }
 
 func TestHelpModalContent(t *testing.T) {
@@ -180,14 +130,13 @@ func TestHelpModalContent(t *testing.T) {
 			"Order by state, group or most recent",
 			"Fold or open a group, or its asleep",
 			"Hide the group, when by group",
-			"New session in this folder",
+			"Start a new session",
 			"Find a session",
 			"Snooze the session",
 			"Rename the session",
 			"Kill the session",
 			"Edit the session's project",
 			"Pick several to open",
-			"Switch to Projects",
 			"Theme picker",
 			"Quit",
 			"Clear, cancel or quit",
@@ -219,27 +168,6 @@ func TestHelpModalContent(t *testing.T) {
 		}
 		if !strings.Contains(view, "␣") {
 			t.Errorf("Sessions help must show the ␣ glyph for the footer-core preview key; missing in:\n%s", view)
-		}
-	})
-
-	t.Run("it generates the Projects help content from the descriptor including help-only keys", func(t *testing.T) {
-		m := helpModelProjects(t, theme.MemberDark)
-		m.modal = modalHelp
-		view := m.viewProjectList()
-		for _, action := range []string{
-			"New session",
-			"Switch to Sessions",
-			"Edit project",
-			"Filter projects",
-			"Delete project",
-			"New session in cwd",
-			"Move selection",
-			"Theme picker",
-			"Quit",
-		} {
-			if !strings.Contains(view, action) {
-				t.Errorf("Projects help must list %q (complete keymap from descriptor), missing in:\n%s", action, view)
-			}
 		}
 	})
 

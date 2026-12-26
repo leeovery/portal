@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 
@@ -9,7 +10,7 @@ import (
 	"github.com/leeovery/portal/internal/project"
 )
 
-// FoldPersister keeps what the sessions page has folded, changing it as it is
+// FoldPersister keeps what the list has folded, changing it as it is
 // kept now, which another picker may have changed since this one opened.
 type FoldPersister interface {
 	ChangeFolds(change func(prefs.Folds) prefs.Folds) error
@@ -180,8 +181,16 @@ func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
 	if m.groupHider == nil || !m.sessionList.byGroup() || group == "" {
 		return m, nil
 	}
-	m.forgetPictures()
-	return m, m.changeGroups(func(h GroupHider) error { return h.HideGroup(group, true, "tui") })
+	hider := m.groupHider
+	cmd := m.saveProjects(act{group, "hiding", "hidden"},
+		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupHidden(group, true) },
+		func() error {
+			if err := hider.HideGroup(group, true, "tui"); err != nil {
+				return fmt.Errorf("couldn't hide %s: %w", group, err)
+			}
+			return nil
+		})
+	return m, cmd
 }
 
 const noGroupHidden = "No group is hidden"
@@ -196,14 +205,16 @@ func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 		cmd := m.setDoneFlash(notice{text: noGroupHidden})
 		return m, cmd
 	}
-	m.forgetPictures()
-	return m, m.changeGroups(func(h GroupHider) error { return h.ShowEveryGroup("tui") })
-}
-
-// changeGroups makes a change to the groups off the update loop, since it
-// waits for the projects' lock, and reads them again.
-func (m Model) changeGroups(change func(GroupHider) error) tea.Cmd {
-	return func() tea.Msg { return m.readProjects(change(m.groupHider)) }
+	hider := m.groupHider
+	cmd := m.saveProjects(act{"every group", "showing", "shown"},
+		func(c project.Catalog, _ func(string) string) project.Catalog { return c.EveryGroupShown() },
+		func() error {
+			if err := hider.ShowEveryGroup("tui"); err != nil {
+				return fmt.Errorf("couldn't show every group: %w", err)
+			}
+			return nil
+		})
+	return m, cmd
 }
 
 // groupOf is the group item is of, empty for none.

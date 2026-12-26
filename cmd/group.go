@@ -46,8 +46,9 @@ func groupLines(c project.Catalog) string {
 			line("folder", g.Name, folder)
 		}
 	}
-	idx := project.NewIndex(c)
-	for _, p := range project.OnePerFolder(c.Projects) {
+	key := c.Keys()
+	idx := project.NewIndexBy(c, key)
+	for _, p := range project.OnePerFolder(c.Projects, key) {
 		line("project", idx.Group(p.Path), p.Name, p.Path)
 	}
 	return out.String()
@@ -238,14 +239,14 @@ func namedProject(store *project.Store, arg string) (project.Project, error) {
 // projectsNamed is the projects arg names, one to a folder.
 func projectsNamed(c project.Catalog, arg string) []project.Project {
 	path := resolver.NormalisePath(arg)
+	key := c.Keys(path)
 	if named := projectsWhere(c, func(p project.Project) bool { return strings.EqualFold(p.Name, arg) }); len(named) > 0 {
-		return project.OnePerFolder(named)
+		return project.OnePerFolder(named, key)
 	}
 	if at := projectsWhere(c, func(p project.Project) bool { return p.Path == path }); len(at) > 0 {
 		return at
 	}
-	key := project.CanonicalDirKey(path)
-	return project.OnePerFolder(projectsWhere(c, func(p project.Project) bool { return project.CanonicalDirKey(p.Path) == key }))
+	return project.OnePerFolder(projectsWhere(c, func(p project.Project) bool { return key(p.Path) == key(path) }), key)
 }
 
 func projectsWhere(c project.Catalog, wanted func(project.Project) bool) []project.Project {
