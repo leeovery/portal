@@ -2,12 +2,14 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/prefs"
 )
 
 // Over the whole screen, what the keys and the footer's taps act on is the
@@ -206,4 +208,168 @@ func TestTaken_APromptThatOpensByItselfHearsNoKeyForAMoment(t *testing.T) {
 			t.Errorf("Enter opened %q, want the taken session", m.Selected())
 		}
 	})
+}
+
+// watchOfFolded is the watch of a session taken whose group is folded, as it opens.
+func watchOfFolded(t *testing.T) *watchedPicker {
+	t.Helper()
+	taken := in(acmeAPI, doing("taken", agents.Working, time.Hour))
+	p, _ := wholeList(t, append(workingSessions(3), taken)...)
+	p.sessionListMode = prefs.ModeByGroup
+	p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: orderedCatalog().Projects, Groups: orderedCatalog().Groups})))
+	p.moveSessionCursor("taken")
+	p.Model, _ = pressKeys(p.Model, keyRight)
+	p.takenAsk = Taken{Session: "taken"}
+	p.Model = stood(listed(t, p.Model, p.sessions))
+	requireOn(t, p.Model, lineID{lineGroup, "acme"})
+	p.Model, _ = pressKeys(p.Model, keySpace)
+	return p
+}
+
+// Closing the taken screen with nothing changed rests nothing, wherever its session's
+// line is.
+func TestTaken_ClosingAfterAWatchWithNothingChangedRestsNoKeys(t *testing.T) {
+	hidden := func(t *testing.T) *watchedPicker {
+		t.Helper()
+		p, _ := watchOfHidden(t)
+		return p
+	}
+	for name, watched := range map[string]func(*testing.T) *watchedPicker{"folded": watchOfFolded, "hidden": hidden} {
+		for back, keys := range map[string][]tea.KeyPressMsg{
+			"at once": {keyEsc, keyEsc}, "after a step": {keyDown, keyEsc, keyEsc}, "watched again": {keyEsc, keySpace, keyEsc, keyEsc},
+		} {
+			t.Run(name+", "+back, func(t *testing.T) {
+				p := watched(t)
+				if p.preview.session != "taken" || p.chosenItem() == nil {
+					t.Fatalf("setup: the watch shows %q, the keys awake %v", p.preview.session, p.chosenItem() != nil)
+				}
+				m, _ := pressKeys(p.Model, keys...)
+				if m.modal != modalNone || m.previewCovers() {
+					t.Fatalf("setup: modal %v is up", m.modal)
+				}
+				if m.chosenItem() == nil {
+					t.Error("the keys rest")
+				}
+			})
+		}
+	}
+}
+
+// An arrow over the whole screen ends no rest, and rests the keys on from itself, but
+// never past twice as long as one lasts.
+func TestWholePreview_AnArrowPressedInARest(t *testing.T) {
+	sessions := workingSessions(9)
+	p, _ := wholeList(t, sessions...)
+	p.moveSessionCursor("s01")
+	p.Model = listed(t, openPreviewOn(t, p.Model), without(sessions, "s01"))
+	changed := *p.now
+	for at := 50 * time.Millisecond; at <= 700*time.Millisecond; at += 50 * time.Millisecond {
+		*p.now = changed.Add(at)
+		p.Model, _ = pressKeys(p.Model, keyDown)
+		if awake := p.chosenItem() != nil; awake != (at >= 2*moveSettle) {
+			t.Errorf("%v after the change, arrows held down, the keys awake: %v", at, awake)
+		}
+	}
+	p.Model = listed(t, p.Model, without(sessions, p.preview.session))
+	p.Model, _ = pressKeys(p.Model, keyDown)
+	*p.now = p.now.Add(200 * time.Millisecond)
+	stepped := p.preview.session
+	p.Model, _ = tapAtColumn(t, p.Model, footerColumn(p.Model, "next"), 35)
+	*p.now = p.now.Add(200 * time.Millisecond)
+	if p.preview.session == stepped || p.chosenItem() != nil {
+		t.Errorf("a tap on the arrows in a rest went from %s to %s, the keys awake 200 ms on: %v", stepped, p.preview.session, p.chosenItem() != nil)
+	}
+}
+
+// What the taken prompt takes no key for is no rest: it ends when its time is up, and
+// ends with the keys awake on a list that has not changed.
+func TestTaken_APromptThatHearsNothingRestsNoKeys(t *testing.T) {
+	p, _ := watchOfHidden(t)
+	p.Model, _ = pressKeys(p.Model, keyDown)
+	p.Model = listed(t, p.Model, []Session{in(acmeAPI, doing("taken", agents.Working, time.Hour))})
+	*p.now = p.now.Add(moveSettle)
+	if m, _ := pressKeys(p.Model, keySpace); m.preview.session != "taken" || m.chosenItem() == nil {
+		t.Errorf("␣ a moment later shows %q, the keys awake %v; want the watch, and them awake", m.preview.session, m.chosenItem() != nil)
+	}
+}
+
+// The taken prompt names its session, so whoever closes it knows what is highlighted,
+// the line that session has folded into among them, and a tap means what is drawn then.
+func TestTaken_ClosingWhatAWatchClosedTo(t *testing.T) {
+	for name, tt := range map[string]struct {
+		help, byList bool
+	}{
+		"by the user":              {},
+		"by the list":              {byList: true},
+		"by the list, behind help": {help: true, byList: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchOfFolded(t)
+			taken := p.sessions[len(p.sessions)-1:]
+			p.Model, _ = pressKeys(p.Model, keyDown)
+			if tt.help {
+				p.Model, _ = pressKeys(p.Model, press('?'))
+			}
+			if tt.byList {
+				p.Model = listed(t, p.Model, slices.Clone(taken))
+			} else {
+				p.Model, _ = pressKeys(p.Model, keyEsc)
+			}
+			if p.modal != modalTaken || p.takenEnded {
+				t.Fatalf("setup: modal %v, ended %v", p.modal, p.takenEnded)
+			}
+			*p.now = p.now.Add(moveSettle)
+			p.Model, _ = pressKeys(p.Model, keyEsc)
+			requireOn(t, p.Model, lineID{lineGroup, "acme"})
+			if p.chosenItem() == nil {
+				t.Error("the keys rest")
+			}
+			if tt.byList {
+				return
+			}
+			if m, _ := tapAt(t, p.Model, p.firstListRow()+screenRow(t, p.Model, "s01")); m.Selected() != "s01" {
+				t.Errorf("a tap on s01 opened %q", m.Selected())
+			}
+		})
+	}
+}
+
+// Opening the watch is the user's own doing, so an arrow goes by the list as it is.
+func TestTaken_AWatchOpenedOnAListThatChangedBehindThePrompt(t *testing.T) {
+	sessions := workingSessions(4)
+	p, _ := wholeList(t, sessions...)
+	p.takenAsk = Taken{Session: "s01"}
+	p.Model = stood(listed(t, p.Model, sessions))
+	p.Model, _ = pressKeys(p.Model, keySpace, keyEsc, keyEsc)
+	p.modal, p.takenSession = modalTaken, sessions[1]
+	p.Model = stood(listed(t, p.Model, append(slices.Clone(sessions), doing("new", agents.Working, 150*time.Second))))
+	if m, _ := pressKeys(p.Model, keySpace, keyDown); m.preview.session != "new" {
+		t.Errorf("␣↓ went to %q, want new, below s01", m.preview.session)
+	}
+}
+
+// Its footer's keys are drawn elsewhere once the screen has changed size, so a tap on
+// its way then can't be told.
+func TestWholePreview_ATapAsTheScreenChangesSize(t *testing.T) {
+	for name, tt := range map[string]struct {
+		w, h, y int
+		at      string
+	}{
+		"narrower": {48, 36, 35, "back"},
+		"shorter":  {73, 30, 29, "open"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, _ := wholeList(t, workingSessions(4)...)
+			p.moveSessionCursor("s01")
+			p.Model = resizedTo(t, openPreviewOn(t, p.Model), tt.w, tt.h)
+			x := footerColumn(p.Model, tt.at) + 3
+			if m, _ := tapAtColumn(t, p.Model, x, tt.y); m.Selected() != "" || m.preview.session != "s01" || !m.previewCovers() {
+				t.Errorf("a tap at once opened %q, or left the preview on %q", m.Selected(), m.preview.session)
+			}
+			*p.now = p.now.Add(moveSettle)
+			if m, _ := tapAtColumn(t, p.Model, x, tt.y); m.Selected() == "" && m.previewCovers() {
+				t.Errorf("a tap on %s a moment later did nothing", tt.at)
+			}
+		})
+	}
 }

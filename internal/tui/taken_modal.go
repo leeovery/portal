@@ -180,6 +180,8 @@ func (m Model) watchTaken() (tea.Model, tea.Cmd) {
 	m.modal, m.watchingTaken = modalNone, true
 	m.watchedOff = false
 	m.preview.open(false)
+	m.sawHighlighted(idOf(m.highlighted())) // The prompt names it.
+	m.uncover()
 	return m, nil
 }
 

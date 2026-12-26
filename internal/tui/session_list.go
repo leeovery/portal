@@ -194,6 +194,15 @@ func (l *sessionList) moveTo(id lineID) bool {
 	return true
 }
 
+// lineOf is the line id stands for, or has folded into, none where it has gone.
+func (l sessionList) lineOf(id lineID) lineID {
+	i := l.find(id)
+	if i < 0 {
+		return lineID{}
+	}
+	return idOf(l.VisibleItems()[i])
+}
+
 func (l sessionList) find(id lineID) int {
 	items := l.VisibleItems()
 	if i := indexOf(id, items); i >= 0 || !l.byGroup() {
@@ -230,8 +239,11 @@ func (l *sessionList) relist(next arrangement, hold bool) {
 	} else {
 		l.offset += l.drift(was)
 	}
-	if !slices.ContainsFunc(held, l.moveTo) {
+	switch at := slices.IndexFunc(held, l.moveTo); {
+	case at < 0:
 		l.Select(len(l.VisibleItems()) - 1)
+	case at > 0: // Only its neighbour's line, so not to follow that off it.
+		l.away = lineID{}
 	}
 }
 

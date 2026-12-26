@@ -22,22 +22,24 @@ type picture struct {
 	edge int
 	form previewForm
 	// shown is the session a preview over the whole screen showed in the list's
-	// place, and foot the keys it named on the row footRow, all a tap can reach of it.
-	shown   lineID
-	foot    []placedKey
-	footRow int
+	// place, and foot the keys it named on the screen's last row, all a tap can reach
+	// of it.
+	shown lineID
+	foot  []placedKey
 	// screenful is how many lines a page is on the sessions' list, which scrolls,
 	// and perPage how many projects one is on theirs, which has pages.
 	screenful, perPage int
-	// at is when it was replaced, and resized whether by the screen's change of
-	// size, after which its places say nothing.
-	at      time.Time
-	resized bool
+	// width and height are the screen's, and at when the list was replaced.
+	width, height int
+	at            time.Time
+	// scrolled is whether the user has moved what is in view since, after which its
+	// rows say nothing.
+	scrolled bool
 }
 
 func (p picture) same(o picture) bool {
 	return p.from == o.from && p.to == o.to && p.top == o.top && p.edge == o.edge && slices.Equal(p.lines, o.lines) &&
-		p.form == o.form && p.shown == o.shown && p.footRow == o.footRow && slices.Equal(p.foot, o.foot)
+		p.form == o.form && p.shown == o.shown && slices.Equal(p.foot, o.foot) && (p.form != previewWhole || p.height == o.height)
 }
 
 // place is what a place on the screen stood for: a line of the list, or a key the
@@ -52,7 +54,7 @@ type place struct {
 func (p picture) on(x, y int) place {
 	if p.form == previewWhole {
 		for _, k := range p.foot {
-			if x >= k.from-1 && x <= k.to && y >= p.footRow-1 && y <= p.footRow {
+			if x >= k.from-1 && x <= k.to && y >= p.height-2 && y < p.height {
 				return place{p.shown, k.press}
 			}
 		}

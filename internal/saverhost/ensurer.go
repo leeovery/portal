@@ -211,23 +211,12 @@ func (h *Host) awaitReady(ctx context.Context, version string, whose *owner) err
 // passed, and returns the last reading and whether until held of it. It
 // fails only when ctx ends first.
 func (h *Host) watch(ctx context.Context, until func(readiness) bool) (readiness, bool, error) {
-	deadline := time.NewTimer(h.readyWait)
-	defer deadline.Stop()
-	tick := time.NewTicker(h.poll)
-	defer tick.Stop()
-	for {
-		r := h.readiness(ctx)
-		if until(r) {
-			return r, true, nil
-		}
-		select {
-		case <-ctx.Done():
-			return r, false, context.Cause(ctx)
-		case <-deadline.C:
-			return r, false, nil
-		case <-tick.C:
-		}
-	}
+	var r readiness
+	held, err := h.pollWithin(ctx, h.readyWait, func() bool {
+		r = h.readiness(ctx)
+		return until(r)
+	})
+	return r, held, err
 }
 
 // rejudgeEvery is how many readings an owner lets pass before it proves again

@@ -50,22 +50,23 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 // tapAt is what a press at x, y lands on, nil for nothing that a tap acts on. A
 // heading and a line that folds are drawn as rows, but open nothing.
 func (m Model) tapAt(x, y int) *tapTarget {
-	meant := m.tapped(x, y)
+	meant, seen := m.tapped(x, y)
 	if meant.id.kind != lineSession && meant.id.kind != lineProject {
 		return nil
 	}
-	return &tapTarget{place: meant, seen: m.seen(), page: m.activePage}
+	return &tapTarget{place: meant, seen: seen, page: m.activePage}
 }
 
 // keyTapped does what a key of the whole-screen preview's footer does, to the
 // session that showed as the finger came down, and nothing once another does. The
-// way back is of no session.
+// way back is of no session. A tap on a key that acts on the session chooses it, as
+// one on its row would.
 func (m Model) keyTapped(tapped place) (tea.Model, tea.Cmd) {
 	back := tapped.press == leavePreview.press
 	if !m.previewCovers() || !back && idOf(m.highlighted()) != tapped.id {
 		return m, nil
 	}
-	if !back {
+	if !back && tapped.press != stepPreviewed.press {
 		m.resting = time.Time{}
 	}
 	return m.dispatchInput(tapped.press)
