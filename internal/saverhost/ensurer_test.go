@@ -444,6 +444,25 @@ func TestEnsureSaver(t *testing.T) {
 		}
 	})
 
+	t.Run("a recycle waits for zmx to finish tearing the old saver's session down, then creates the new one", func(t *testing.T) {
+		dir := t.TempDir()
+		writeDaemon(t, dir, daemonPID, older)
+		fake := withSaver(daemonPID)
+		// EnsureSaver's own read comes in place of the stop's first.
+		b := &changingSaver{Backend: &startingDaemon{fake, dir, release}, changes: map[int]func(){
+			afterKillRead + 3: func() { fake.Remove(saver.SessionName) },
+		}}
+		p := newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake, turnedAway)})
+
+		if err := newEnsurer(t, b, p, dir, release).EnsureSaver(t.Context(), nil); err != nil {
+			t.Fatalf("EnsureSaver: %v", err)
+		}
+
+		if want := []string{string(backendtest.OpKill) + " " + saver.SessionName, string(backendtest.OpCreate) + " " + saver.SessionName}; !slices.Equal(ops(fake), want) {
+			t.Errorf("ops = %q, want %q", ops(fake), want)
+		}
+	})
+
 	t.Run("a recycle whose stop is refused creates nothing", func(t *testing.T) {
 		dir := t.TempDir()
 		writeDaemon(t, dir, daemonPID, older)

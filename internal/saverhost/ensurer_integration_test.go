@@ -4,7 +4,9 @@ package saverhost_test
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
@@ -156,6 +158,27 @@ func TestEnsureSaverAgainstZmx(t *testing.T) {
 		}
 	})
 
+	// zmx closes the session's socket, unlinks it, then waits half a second for
+	// its program before it exits. In a directory that refuses the unlink, the
+	// moment between the first two lasts until zmx exits.
+	t.Run("Stop waits for a session whose socket zmx has closed and not yet unlinked", func(t *testing.T) {
+		dir := portaltest.NewSaverDir(t)
+		h := realHost(t, dir)
+		pid := ensure(t, realEnsurer(t, dir, binary, binaryVersion(t, dir, binary)), dir)
+		keepUnlinksOut(t, dir.Backend.Dir())
+
+		if stopped, err := h.Stop(t.Context()); !stopped || err != nil {
+			t.Fatalf("Stop = %v, %v; want true, nil", stopped, err)
+		}
+
+		if err := zmxtest.Signal(dir.Backend, pid, 0); err == nil {
+			t.Errorf("the daemon %d still runs in the test's zmx directory", pid)
+		}
+		if _, err := os.Stat(filepath.Join(dir.Backend.Dir(), saver.SessionName)); err != nil {
+			t.Errorf("stat the session's socket: %v, want zmx refused its unlink, or Stop met no window", err)
+		}
+	})
+
 	t.Run("Stop stops the saver and ends its session, and finds none to stop after", func(t *testing.T) {
 		dir := portaltest.NewSaverDir(t)
 		h := realHost(t, dir)
@@ -173,6 +196,24 @@ func TestEnsureSaverAgainstZmx(t *testing.T) {
 		}
 		if stopped, err := h.Stop(t.Context()); stopped || err != nil {
 			t.Errorf("Stop again = %v, %v; want false, nil", stopped, err)
+		}
+	})
+}
+
+// keepUnlinksOut makes dir refuse the unlink of what it holds until the test's
+// end.
+func keepUnlinksOut(t *testing.T, dir string) {
+	t.Helper()
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(dir, info.Mode().Perm()); err != nil {
+			t.Errorf("let %s be written again: %v", dir, err)
 		}
 	})
 }

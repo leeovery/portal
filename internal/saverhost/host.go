@@ -35,6 +35,11 @@ const (
 	// killWait is how long a daemon sent SIGKILL, or found gone, has to finish
 	// exiting: it runs nothing more, and waits only on its reap.
 	killWait = 2 * time.Second
+	// teardownWait is how long the saver session has to go once its daemon has
+	// exited and its kill has failed: as long as a kill that lands has. zmx
+	// unlinks the session's socket as soon as it sees its program gone, so all
+	// of it is for a machine under heavy load.
+	teardownWait = KillCeiling
 	// pollEvery spaces the reads a wait makes.
 	pollEvery = 50 * time.Millisecond
 )
@@ -81,27 +86,29 @@ type Config struct {
 	Args     func(pid int) (proctable.Args, error)
 	Running  func(pid int) bool
 
-	// LockWait, TermWait, KillWait and ReadyWait bound the wait for saver.lock,
-	// for the daemon to exit after each signal, and for a new daemon to come
-	// up, and Poll spaces their reads; zero is the default.
-	LockWait, TermWait, KillWait, ReadyWait, Poll time.Duration
+	// LockWait, TermWait, KillWait, TeardownWait and ReadyWait bound the wait
+	// for saver.lock, for the daemon to exit after each signal, for its session
+	// to go once its kill has failed, and for a new daemon to come up, and Poll
+	// spaces their reads; zero is the default.
+	LockWait, TermWait, KillWait, TeardownWait, ReadyWait, Poll time.Duration
 }
 
 // Host runs the saver's lifecycle over one backend and state directory: its
 // stop, an Ensurer's bringing it up, and the proof of which process is its
 // daemon.
 type Host struct {
-	backend   backend.Backend
-	stateDir  string
-	stateMark string
-	proof     proof
-	signal    func(pid int, sig syscall.Signal) error
-	running   func(pid int) bool
-	lockWait  time.Duration
-	termWait  time.Duration
-	killWait  time.Duration
-	readyWait time.Duration
-	poll      time.Duration
+	backend      backend.Backend
+	stateDir     string
+	stateMark    string
+	proof        proof
+	signal       func(pid int, sig syscall.Signal) error
+	running      func(pid int) bool
+	lockWait     time.Duration
+	termWait     time.Duration
+	killWait     time.Duration
+	teardownWait time.Duration
+	readyWait    time.Duration
+	poll         time.Duration
 }
 
 // NewHost binds a Host to cfg. It refuses a Config without a backend, a state
@@ -128,13 +135,14 @@ func NewHost(cfg Config) (*Host, error) {
 			marks: cfg.Marks, stateDir: cfg.StateDir, state: stateMark, canonical: cfg.Canonical,
 			running: cfg.Running, identify: cfg.Identify, args: cfg.Args,
 		},
-		signal:    cfg.Signal,
-		running:   cfg.Running,
-		lockWait:  cfg.LockWait,
-		termWait:  cfg.TermWait,
-		killWait:  cfg.KillWait,
-		readyWait: cfg.ReadyWait,
-		poll:      cfg.Poll,
+		signal:       cfg.Signal,
+		running:      cfg.Running,
+		lockWait:     cfg.LockWait,
+		termWait:     cfg.TermWait,
+		killWait:     cfg.KillWait,
+		teardownWait: cfg.TeardownWait,
+		readyWait:    cfg.ReadyWait,
+		poll:         cfg.Poll,
 	}, nil
 }
 
@@ -155,7 +163,7 @@ func (c Config) withDefaults() Config {
 		def   time.Duration
 	}{
 		{&c.LockWait, LockWait}, {&c.TermWait, TermWait}, {&c.KillWait, killWait},
-		{&c.ReadyWait, ReadyWait}, {&c.Poll, pollEvery},
+		{&c.TeardownWait, teardownWait}, {&c.ReadyWait, ReadyWait}, {&c.Poll, pollEvery},
 	} {
 		if *d.bound == 0 {
 			*d.bound = d.def
@@ -319,14 +327,15 @@ func (h *Host) stop(ctx context.Context, pid int) error {
 }
 
 // stillSaver refuses pid when it is this process, or when the saver session
-// runs another. A session gone since pid was read leaves pid to its proof.
+// runs another. A session gone since pid was read leaves pid to its proof, as
+// does one that can't be read once pid has exited: zmx is tearing it down.
 func (h *Host) stillSaver(ctx context.Context, pid int) error {
 	if pid == os.Getpid() {
 		return refused(pid, fmt.Errorf("pid %d is this process", pid))
 	}
 	running, present, err := h.SaverPID(ctx)
 	switch {
-	case err != nil:
+	case err != nil && h.running(pid):
 		return err
 	case present && running != pid:
 		return refused(pid, fmt.Errorf("%w: pid %d, not %d", ErrReplaced, running, pid))
@@ -419,22 +428,58 @@ func (h *Host) awaitExit(ctx context.Context, pid int, bound time.Duration) (boo
 
 // killSession kills the saver session once its daemon pid has exited,
 // leaving one that runs another process. zmx tears the session down as its
-// process exits, so a kill that fails while it does, the session gone after,
-// has nothing left to do.
+// process exits, closing its socket a moment before it unlinks it: a kill
+// that lands between the two is refused, or cut off, by a session with
+// nothing left to do but go. So a kill that fails is no failure until the
+// session has had TeardownWait to.
 func (h *Host) killSession(ctx context.Context, pid int) error {
+	if over, _ := h.sessionOver(ctx, pid); over {
+		return nil
+	}
+	killErr := h.backend.Kill(ctx, saver.SessionName)
+	if killErr == nil || errors.Is(killErr, backend.ErrNoSuchSession) {
+		return nil
+	}
+	switch over, err := h.awaitTeardown(ctx, pid); {
+	case err != nil:
+		return fmt.Errorf("couldn't end the save daemon's session: %w, and %w", killErr, err)
+	case !over:
+		return fmt.Errorf("couldn't end the save daemon's session: %w", killErr)
+	}
+	return nil
+}
+
+// sessionOver reports whether the saver session that ran pid is over: gone,
+// or replaced by one running another process. It fails on a session that
+// can't be read, of which nothing is known.
+func (h *Host) sessionOver(ctx context.Context, pid int) (bool, error) {
 	session, err := h.backend.Session(ctx, saver.SessionName)
-	switch {
-	case errors.Is(err, backend.ErrNoSuchSession):
-		return nil
-	case err == nil && session.PID > 0 && session.PID != pid:
-		return nil
+	if errors.Is(err, backend.ErrNoSuchSession) {
+		return true, nil
 	}
-	err = h.backend.Kill(ctx, saver.SessionName)
-	if err == nil || errors.Is(err, backend.ErrNoSuchSession) {
-		return nil
+	return err == nil && session.PID > 0 && session.PID != pid, err
+}
+
+// awaitTeardown waits up to TeardownWait for the saver session that ran pid,
+// whose kill failed, to be over, and reports whether it is. One that answers
+// as pid's still is alive, not going, since zmx answers nothing once it has
+// begun to tear a session down: it isn't waited for. It fails only when ctx
+// ends first.
+func (h *Host) awaitTeardown(ctx context.Context, pid int) (bool, error) {
+	deadline := time.NewTimer(h.teardownWait)
+	defer deadline.Stop()
+	tick := time.NewTicker(h.poll)
+	defer tick.Stop()
+	for {
+		if over, err := h.sessionOver(ctx, pid); err == nil {
+			return over, nil
+		}
+		select {
+		case <-ctx.Done():
+			return false, fmt.Errorf("wait for it to go: %w", context.Cause(ctx))
+		case <-deadline.C:
+			return false, nil
+		case <-tick.C:
+		}
 	}
-	if _, readErr := h.backend.Session(ctx, saver.SessionName); errors.Is(readErr, backend.ErrNoSuchSession) {
-		return nil
-	}
-	return fmt.Errorf("couldn't end the save daemon's session: %w", err)
 }
