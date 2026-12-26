@@ -178,10 +178,10 @@ var searchFinder = func(ctx context.Context) tui.Finder {
 
 // searchDecision classifies term against the session list: a single match is
 // the session to attach; any other count, or one a folder still to answer may
-// change, is the zero Session and leaves the picker to it; and a failed enumeration is returned unchanged. It is a closure
-// because the moment it runs differs by route — here, or from inside the
-// picker, each of which brings back a match that is asleep and says in its own
-// place why one can't be.
+// change, is the zero Session and leaves the picker to it; and a failed
+// enumeration is returned unchanged. It is a closure because the moment it runs
+// differs by route — here, or from inside the picker, each of which brings back
+// a match that is asleep and says in its own place why one can't be.
 func searchDecision(ctx context.Context, b backend.Backend, term string) func() (tui.Session, error) {
 	return func() (tui.Session, error) {
 		sessions, err := searchCandidates(ctx, b)

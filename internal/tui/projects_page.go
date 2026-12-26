@@ -209,7 +209,16 @@ func (m Model) updateProjectsPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.step(by)
 		return m, nil
 	}
+	m.noteProjectsHead()
 	return m, updateList(&m.projectList, msg)
+}
+
+// noteProjectsHead notes the head of the projects while no filter is over them, for
+// a filter about to be.
+func (m *Model) noteProjectsHead() {
+	if items := m.projectList.Items(); m.projectList.FilterState() == list.Unfiltered && len(items) > 0 {
+		m.projectsHead = idOf(items[0])
+	}
 }
 
 func (m Model) handleProjectEnter() (tea.Model, tea.Cmd) {

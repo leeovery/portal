@@ -72,6 +72,13 @@ type watchedPicker struct {
 
 func watchedList(t *testing.T, sessions ...Session) *watchedPicker {
 	t.Helper()
+	return watchedListOn(t, func(*Model) {}, sessions...)
+}
+
+// watchedListOn is watchedList, staged before its first list is read, as what the
+// picker opens on is.
+func watchedListOn(t *testing.T, stage func(*Model), sessions ...Session) *watchedPicker {
+	t.Helper()
 	now := testNow
 	p := &watchedPicker{
 		watcher:  &watcherStub{stamp: Stamp{Sessions: "s1", Projects: "p1"}},
@@ -84,6 +91,7 @@ func watchedList(t *testing.T, sessions ...Session) *watchedPicker {
 		InitialMode: prefs.ModeByState, AgesAsOf: func() time.Time { return *p.now },
 	})
 	m.now = func() time.Time { return *p.now }
+	stage(&m)
 	m = resizedTo(t, m, 120, 40)
 	m = asModel(t, dropCmd(m.Update(m.readListing())))
 	p.Model = stood(asModel(t, dropCmd(m.Update(m.readProjects(nil)))))

@@ -89,10 +89,10 @@ func (l sessionList) updateFilter(msg tea.Msg) (sessionList, tea.Cmd) {
 			return l, nil
 		}
 	}
-	was := l.input.Value()
+	was := l.query()
 	var cmd tea.Cmd
 	l.input, cmd = l.input.Update(msg)
-	if l.input.Value() == was {
+	if l.query() == was {
 		return l, cmd
 	}
 	l.runFilter()

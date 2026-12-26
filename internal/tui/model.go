@@ -110,10 +110,14 @@ type Model struct {
 	sessionBandRows int
 	// pictures is the list as it was drawn before each change that was none of
 	// the user's doing, resting until when that has the acting keys do nothing, and
-	// coveredOn what was highlighted as a prompt or a panel last opened (seen.go).
-	pictures  []picture
-	resting   time.Time
-	coveredOn *lineID
+	// restBegan when that began. lastDrawn is the list as it was before what covers it
+	// now, nil with nothing over it, and projectsHead the head of the projects as they
+	// were last filtered, which is where that filter goes back to, taken away (seen.go).
+	pictures     []picture
+	resting      time.Time
+	restBegan    time.Time
+	lastDrawn    *look
+	projectsHead lineID
 	// readings numbers every read of the sessions and the projects, sessionsRead
 	// and projectsRead being the last of each to land; the stamps are what the
 	// files each reads stood at then.
@@ -412,7 +416,6 @@ func New(lister SessionLister, opts ...Option) Model {
 	for _, opt := range opts {
 		opt(&m)
 	}
-	// Sessions listed before the projects load are placed through the index too.
 	m.setCatalog(project.Catalog{})
 	m.rebuildSessionList()
 	// The NO_COLOR carve-out wins over every nomination shape: no canvas to

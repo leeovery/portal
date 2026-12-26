@@ -309,14 +309,12 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	finding := m.sessionList.SettingFilter()
 	if by, ok := moveOf(msg); ok {
 		m.step(by)
-		if finding {
-			m.sessionList.resting = m.sessionList.held()
-		}
+		m.sessionList.noteChosen()
 		return m, nil
 	}
+	finding := m.sessionList.SettingFilter()
 	var cmd tea.Cmd
 	m.sessionList, cmd = m.sessionList.Update(msg)
 	if finding && !m.sessionList.SettingFilter() {

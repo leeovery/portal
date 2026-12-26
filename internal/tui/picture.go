@@ -21,10 +21,12 @@ type picture struct {
 	// screenful is how many lines a page is on the sessions' list, which scrolls,
 	// and perPage how many projects one is on theirs, which has pages.
 	screenful, perPage int
-	// at is when it was replaced, and resized whether by the screen's change of
-	// size, after which its places say nothing.
-	at      time.Time
-	resized bool
+	// height is the screen's, and at when the list was replaced.
+	height int
+	at     time.Time
+	// scrolled is whether the user has moved what is in view since, after which its
+	// rows say nothing.
+	scrolled bool
 }
 
 func (p picture) same(o picture) bool {

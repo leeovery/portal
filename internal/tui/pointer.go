@@ -30,8 +30,8 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		// A heading and a line that folds are drawn as rows, but open nothing.
-		if id := m.tapped(msg.Y); id.kind == lineSession || id.kind == lineProject {
-			m.tapPress = &tapTarget{seen: m.seen(), page: m.activePage, id: id}
+		if id, seen := m.tapped(msg.Y); id.kind == lineSession || id.kind == lineProject {
+			m.tapPress = &tapTarget{seen: seen, page: m.activePage, id: id}
 		}
 		return m, nil
 	case tea.MouseReleaseMsg:

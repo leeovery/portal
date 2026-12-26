@@ -433,7 +433,7 @@ func (m *Model) exitPreviewToSessions() tea.Cmd {
 	if !m.takenEnded {
 		m.moveSessionCursor(land)
 	}
-	m.coveredOn = &lineID{lineSession, land}
+	m.sawHighlighted(lineID{lineSession, land})
 	return m.fetchSessionsCmd()
 }
 

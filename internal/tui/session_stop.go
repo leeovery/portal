@@ -136,11 +136,12 @@ func (m *Model) takeInStop(read Stop) {
 // it is answered, while a session it found running or asleep still sleeps. A
 // pick, or finding, has its own use for the band's place and for Esc.
 func (m Model) tellsOfStop() bool {
-	return m.stop.Untold && m.stopBandRows() > 0 && m.activePage == PageSessions && !m.multiSelectMode &&
+	return m.stop.Untold && m.listPage() == PageSessions && !m.multiSelectMode &&
 		m.sessionList.FilterState() == list.Unfiltered &&
 		slices.ContainsFunc(m.sessionList.all, func(row SessionItem) bool {
 			return row.Session.state() == stateAsleep && row.Session.Slept != SleptSince
-		})
+		}) &&
+		m.stopBandRows() > 0 // Last, since it draws the header and the footer to measure them.
 }
 
 // stopBandRows is how many rows of text the stop's band may take.
