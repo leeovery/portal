@@ -166,9 +166,11 @@ func (j Judge) LeftIn(b backend.Backend, store *hooks.Store) func(ctx context.Co
 // by name. The program a session's command in held belongs to is asked for its
 // own, since the terminal's foreground can be a wrapper that never moved, or
 // the shell the program is suspended under. Once whatever ran its hook is all
-// that has gone, or with no owner, it is where b finds the session's work.
+// that has gone, or with no owner, it is where b finds the session's work. In
+// a session just made no program is asked: it is where the session was
+// started, or left out when it records no directory.
 //
-// One left out keeps the directory it has: it couldn't be read, or the program
+// One left out keeps the directory it has: none could be told, or the program
 // has gone while its command stands, leaving a shell in the directory the
 // program was started in. So that is asked last: a program gone by then may
 // have been gone as its session's directory was read.

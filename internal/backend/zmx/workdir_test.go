@@ -284,6 +284,51 @@ func TestWorkDir(t *testing.T) {
 	})
 }
 
+func TestWorkDir_ASessionJustMade(t *testing.T) {
+	// helperDir is where macOS's path_helper has a login shell still starting.
+	const helperDir = "/private/etc/paths.d"
+	made := func(t *testing.T, info []byte) (b *zmx.Backend, lists *atomic.Int32) {
+		t.Helper()
+		dir := socketDir(t)
+		serve(t, dir, "work", anyRequest(info, []byte("screen")))
+		b, lists = newBackend(t, dir), &atomic.Int32{}
+		pid := fixtureListing(info, "work").PID
+		zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+			lists.Add(1)
+			return []zmx.Process{leading(pid, pid, "zsh", helperDir)}, nil
+		})
+		zmx.FakeNow(b, fixtureListing(info, "work").Created)
+		return b, lists
+	}
+
+	t.Run("is the directory it records, the table unread", func(t *testing.T) {
+		b, lists := made(t, withCwd(infoFrame(t), recordedDir))
+		if got, err := b.WorkDir(t.Context(), "work"); err != nil || got != recordedDir {
+			t.Errorf("WorkDir = %q, %v; want %q", got, err, recordedDir)
+		}
+		if n := lists.Load(); n != 0 {
+			t.Errorf("the table was read %d times, want none", n)
+		}
+	})
+
+	t.Run("is looked up when it records none, and left out of WorkDirs", func(t *testing.T) {
+		b, lists := made(t, infoFrame(t))
+		if got, err := b.WorkDir(t.Context(), "work"); err != nil || got != helperDir {
+			t.Errorf("WorkDir = %q, %v; want %q, where its shell is", got, err, helperDir)
+		}
+		if n := lists.Load(); n != 1 {
+			t.Errorf("the table was read %d times, want once", n)
+		}
+		session, err := b.Session(t.Context(), "work")
+		if err != nil {
+			t.Fatalf("Session = %v", err)
+		}
+		if got, err := b.WorkDirs(t.Context(), []backend.Work{{Session: session}}); err != nil || len(got) != 0 {
+			t.Errorf("WorkDirs = %v, %v; want it left out", got, err)
+		}
+	})
+}
+
 func TestWorkDirs(t *testing.T) {
 	// session is one a listing answered, its program pid, recording dir.
 	session := func(name string, pid int, dir string) backend.Work {

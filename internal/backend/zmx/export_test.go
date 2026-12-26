@@ -154,5 +154,8 @@ func FakeProcessesFrom(b *Backend, table func() ([]Process, error)) {
 // FakeStat has WorkDir read the directories it compares with stat.
 func FakeStat(b *Backend, stat func(string) (fs.FileInfo, error)) { b.stat = stat }
 
+// FakeNow has the Backend tell a session's age by now.
+func FakeNow(b *Backend, now time.Time) { b.now = func() time.Time { return now } }
+
 // OSC7 is the OSC 7 ReportDir sends for dir on the machine hostname.
 func OSC7(hostname, dir string) []byte { return osc7(hostname, dir) }

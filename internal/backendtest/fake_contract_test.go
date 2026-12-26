@@ -48,6 +48,13 @@ func (s fakeSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	return held
 }
 
+// HoldRecordingNone replaces the session held with one of no Dir.
+func (s fakeSubject) HoldRecordingNone(t *testing.T, name, dir string) {
+	held := s.HoldWorkingIn(t, name, dir)
+	held.Dir = ""
+	s.f.Add(held)
+}
+
 // RunIn has the Fake read dir for a pid of its own: it runs no process.
 func (s fakeSubject) RunIn(_ *testing.T, dir string) int {
 	const pid = 5000
@@ -56,6 +63,8 @@ func (s fakeSubject) RunIn(_ *testing.T, dir string) int {
 }
 
 func (s fakeSubject) SetCurrent(name string) { s.f.SetCurrent(name) }
+
+func (s fakeSubject) SetNow(now time.Time) { s.f.Now = func() time.Time { return now } }
 
 // Lead has the Fake report the variable for the session's leader: it runs no
 // client to mark.
