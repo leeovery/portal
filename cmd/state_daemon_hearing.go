@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/hearing"
-	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
 
@@ -19,7 +19,7 @@ const lastHearing = time.Second
 func hearSessions(dir string, b backend.Backend) func(context.Context) {
 	return func(ctx context.Context) {
 		hearing.Run(ctx, hearing.Config{
-			Backend: b, StateDir: dir, Process: proctable.Read, Logger: daemonLogger,
+			Backend: b, StateDir: dir, Processes: agents.Running(), Logger: daemonLogger,
 			Entries: func() ([]string, error) { return savedNames(dir) },
 		})
 	}

@@ -85,7 +85,7 @@ type Fake struct {
 	clients map[string][]backend.ClientProcess
 	// attached is how many terminals are attached to each session.
 	attached map[string]int
-	programs map[string]backend.Process
+	programs map[string][]backend.Process
 	// listening is each session's listeners, still connected.
 	listening map[string][]*listening
 	workDirs  map[string]string
@@ -115,7 +115,7 @@ func New(sessions ...backend.Session) *Fake {
 		leaders:     map[string]backend.ClientEnv{},
 		clients:     map[string][]backend.ClientProcess{},
 		attached:    map[string]int{},
-		programs:    map[string]backend.Process{},
+		programs:    map[string][]backend.Process{},
 		listening:   map[string][]*listening{},
 		workDirs:    map[string]string{},
 		programDirs: map[int]string{},
@@ -262,12 +262,12 @@ func (f *Fake) SetAttached(name string, terminals int) {
 	f.attached[name] = terminals
 }
 
-// SetForeground sets the program a session runs in the foreground of its
-// terminal, the zero Program for none but its shell.
-func (f *Fake) SetForeground(name string, program backend.Process) {
+// SetForeground sets the programs a session runs in the foreground of its
+// terminal, none for its shell alone.
+func (f *Fake) SetForeground(name string, programs ...backend.Process) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.programs[name] = program
+	f.programs[name] = programs
 }
 
 // SetAttachClients sets what AttachClients returns for a session: the
@@ -572,16 +572,16 @@ func (f *Fake) Sockets() (map[string]backend.SocketFile, error) {
 }
 
 // Foreground returns what SetForeground gave each session.
-func (f *Fake) Foreground(sessions []backend.Session) (map[string]backend.Process, error) {
+func (f *Fake) Foreground(sessions []backend.Session) (map[string][]backend.Process, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.record(Call{Op: OpForeground}); err != nil {
 		return nil, err
 	}
-	programs := map[string]backend.Process{}
+	programs := map[string][]backend.Process{}
 	for _, s := range sessions {
-		if p := f.programs[s.Name]; p != (backend.Process{}) {
-			programs[s.Name] = p
+		if p := f.programs[s.Name]; len(p) > 0 {
+			programs[s.Name] = slices.Clone(p)
 		}
 	}
 	return programs, nil

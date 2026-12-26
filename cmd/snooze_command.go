@@ -149,37 +149,31 @@ func snoozeNamed(ctx context.Context, b backend.Backend, s tui.Session, force bo
 	if s.Asleep {
 		return "already asleep", nil
 	}
-	if !force {
-		if err := leftAtWork(ctx, b, s); err != nil {
-			return "", err
-		}
+	refuse := leftAtWork
+	if force {
+		refuse = nil
 	}
-	return "snoozed", snoozeShown(ctx, b, s, "cli")
+	return "snoozed", snoozeShown(ctx, b, s, "cli", refuse)
 }
 
-// leftAtWork is why s is to be left running, nil when it isn't, by a read of the
-// session of its own: one the listing couldn't read in time shows no creation,
-// so nothing its program says could be told for its own. One that can't be read
-// whole can't be snoozed either, so --force isn't offered for it. One that has
-// ended is the snooze's to word.
-func leftAtWork(ctx context.Context, b backend.Backend, s tui.Session) error {
-	live, err := b.Session(ctx, s.Name)
-	switch {
-	case errors.Is(err, backend.ErrNoSuchSession):
-		return nil
-	case err != nil:
-		return notSnoozed(s, err)
-	case !live.Answered || live.Created.IsZero() || live.PID <= 0:
-		return notSnoozed(s, errors.New("it doesn't say when it was made"))
+// leftAtWork is why live is to be left running, nil when it isn't. It is judged
+// under the session's take lock, which a snooze may wait for while its program is
+// given work, and by the session as read then: one the listing couldn't read in
+// time shows no creation, so nothing its program says could be told for its own.
+// One that can't be read whole can't be snoozed either, so --force isn't offered
+// for it.
+func leftAtWork(live backend.Session) error {
+	if live.Created.IsZero() || live.PID <= 0 {
+		return errors.New("it doesn't say when it was made")
 	}
 	work, err := agentWork(live.Name, live.Created, live.PID)
 	switch {
 	case work == agents.AtWork:
-		return fmt.Errorf("%s was left running: its program is working. --force snoozes it all the same, cutting that short", s.Name)
+		return leftRunningError{fmt.Errorf("%s was left running: its program is working. --force snoozes it all the same, cutting that short", live.Name)}
 	case err != nil:
-		return fmt.Errorf("%s was left running: nothing says whether its program is working (%w). --force snoozes it all the same", s.Name, err)
+		return leftRunningError{fmt.Errorf("%s was left running: nothing says whether its program is working (%w). --force snoozes it all the same", live.Name, err)}
 	case work == agents.WorkUntold:
-		return fmt.Errorf("%s was left running: nothing says whether its program is working. --force snoozes it all the same", s.Name)
+		return leftRunningError{fmt.Errorf("%s was left running: nothing says whether its program is working. --force snoozes it all the same", live.Name)}
 	}
 	return nil
 }

@@ -42,7 +42,7 @@ type world struct {
 	fake    *backendtest.Fake
 	witness *flagWitness
 	sink    *logtest.Sink
-	r       *restore.Restorer
+	r       looking
 	slept   []time.Duration
 	clock   time.Time
 	// asleep, when set, runs in each wait.
@@ -53,6 +53,21 @@ type world struct {
 }
 
 func everyOne(string) bool { return true }
+
+// looking is a Restorer whose every caller looks at the sessions' folders before
+// it takes bootstrap.lock, as they all must. The look comes before a test's
+// cancelled context counts, as it does before a cancelled bootstrap's.
+type looking struct{ *restore.Restorer }
+
+func (r looking) Restore(ctx context.Context) restore.Result {
+	r.LookAhead(context.WithoutCancel(ctx))
+	return r.Restorer.Restore(ctx)
+}
+
+func (r looking) BringBack(ctx context.Context, name string) (restore.Brought, error) {
+	r.LookFor(context.WithoutCancel(ctx), name)
+	return r.Restorer.BringBack(ctx, name)
+}
 
 // eagerAlone has the restorer read only names' resume commands as eager.
 func (w *world) eagerAlone(names ...string) {
@@ -65,8 +80,8 @@ func (w *world) eagerAlone(names ...string) {
 func newWorld(t *testing.T, live ...backend.Session) *world {
 	t.Helper()
 	w := newWorldJudgingByState(t, live...)
-	restore.JudgeByBoot(w.r, booted)
-	restore.InBoot(w.r, bootID)
+	restore.JudgeByBoot(w.r.Restorer, booted)
+	restore.InBoot(w.r.Restorer, bootID)
 	return w
 }
 
@@ -94,7 +109,7 @@ func newWorldJudgingByState(t *testing.T, live ...backend.Session) *world {
 		}
 	})
 	restore.ClockWith(r, func() time.Time { return w.clock })
-	w.sink, w.r = sink, r
+	w.sink, w.r = sink, looking{r}
 	return w
 }
 

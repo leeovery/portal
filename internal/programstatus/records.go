@@ -86,6 +86,36 @@ func (r *Records) GiveWay(at time.Time) {
 	}
 }
 
+// Ending is all that r leaves another program that has the terminal: how its
+// work ended.
+func (r Records) Ending() Records {
+	var ending Records
+	for _, held := range r {
+		if held.State.Ended() {
+			held.Left = true
+			ending = append(ending, held)
+		}
+	}
+	return ending
+}
+
+// Resume has the terminal go back to a program that had it before, spoken being
+// what it has said, each report made since it took it back among them. What
+// another left stands beside that, but where the two are of one id.
+func (r *Records) Resume(spoken Records) {
+	resumed := slices.Clone(spoken)
+	for _, held := range *r {
+		i := slices.IndexFunc(resumed, func(said Record) bool { return said.ID == held.ID })
+		switch {
+		case i >= 0 && !held.Left && held.At.After(resumed[i].At):
+			resumed[i] = held
+		case i < 0 && len(resumed) < maxRecords:
+			resumed = append(resumed, held)
+		}
+	}
+	*r = resumed
+}
+
 // hashed is id with each segment hashed.
 func hashed(id string) string {
 	if id == "" {

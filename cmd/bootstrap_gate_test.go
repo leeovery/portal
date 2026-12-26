@@ -166,6 +166,24 @@ func TestProductionGate_ColdCommandReachesTheBootstrap(t *testing.T) {
 	}
 }
 
+// A restore looks at no folder itself, so a bootstrap that never looked ahead
+// would make no session.
+func TestProductionBootstrap_LooksAtFoldersAheadOfTheLock(t *testing.T) {
+	productionGate(t, false, false)
+	withFuncSeam(t, &bootstrapExe, func() (string, error) { return keptExe, nil })
+	p, err := newProductionBootstrap()
+	if err != nil {
+		t.Fatalf("newProductionBootstrap: %v", err)
+	}
+	runner, err := p.runner()
+	if err != nil {
+		t.Fatalf("runner: %v", err)
+	}
+	if runner.(bootstrap.Locked).LookAhead == nil {
+		t.Error("the bootstrap looks at no folder ahead of bootstrap.lock")
+	}
+}
+
 func TestProductionBootstrap_WarningsNameTheLogOfTheStateDirectoryInUse(t *testing.T) {
 	logPathOf := func(t *testing.T) string {
 		t.Helper()

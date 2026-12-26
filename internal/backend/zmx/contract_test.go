@@ -31,6 +31,7 @@ type daemonSubject struct {
 	mu       sync.Mutex
 	leaders  map[string][]byte
 	cwds     map[string]string
+	pids     map[string]int32
 	refusing []zmx.Process
 	working  []zmx.Process
 	attached map[string]zmx.Process
@@ -115,6 +116,23 @@ func (s *daemonSubject) HoldRecordingNone(t *testing.T, name, dir string) {
 	s.working = append(s.working, zmx.Process{Process: proctable.Process{PID: held.PID, PPID: 1, Started: held.Created, Command: "sleep"}, Cwd: dir})
 }
 
+// HoldRunningTogether has the process the session's Info names, one of its own,
+// be a shell with a job of two programs in the foreground.
+func (s *daemonSubject) HoldRunningTogether(t *testing.T, name string) {
+	const shell = 6000
+	s.Hold(t, name, backendtest.Answering)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pids[name] = shell
+	started := time.Now().Add(-time.Minute)
+	s.working = append(s.working, leading(shell, shell+1, "zsh", ""))
+	for _, pid := range []int{shell + 1, shell + 2} {
+		p := child(pid, shell, shell+1, "sleep", "")
+		p.Started = started
+		s.working = append(s.working, p)
+	}
+}
+
 // RunIn has a process of the fake process table run in dir.
 func (s *daemonSubject) RunIn(_ *testing.T, dir string) int {
 	const pid = 5000
@@ -129,14 +147,18 @@ func (s *daemonSubject) SetCurrent(name string) { s.current = name }
 func (s *daemonSubject) SetNow(now time.Time) { s.now = now }
 
 // infoOf is the fixture's Info frame, with the cwd the session last took from
-// an OSC 7 in its output.
+// an OSC 7 in its output, and the process it was given if any.
 func (s *daemonSubject) infoOf(session string) []byte {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	info := s.info
 	if cwd, ok := s.cwds[session]; ok {
-		return withCwd(s.info, cwd)
+		info = withCwd(info, cwd)
 	}
-	return s.info
+	if pid, ok := s.pids[session]; ok {
+		info = withPID(info, pid)
+	}
+	return info
 }
 
 // output records, verbatim, the cwd an OSC 7 that is the whole of an output
@@ -282,7 +304,7 @@ func TestContract(t *testing.T) {
 			backendtest.Contract(t, func(t *testing.T) backendtest.Subject {
 				return &daemonSubject{
 					t: t, dir: socketDir(t), info: infoFrame(t), broadcasts: zmxes.broadcasts,
-					leaders: map[string][]byte{}, cwds: map[string]string{}, attached: map[string]zmx.Process{}, now: time.Now(),
+					leaders: map[string][]byte{}, cwds: map[string]string{}, pids: map[string]int32{}, attached: map[string]zmx.Process{}, now: time.Now(),
 				}
 			})
 		})

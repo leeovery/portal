@@ -2,6 +2,7 @@ package proctable
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,6 +116,32 @@ func TestRead(t *testing.T) {
 		}
 		if _, err := Read(child.Process.Pid); !errors.Is(err, ErrGone) {
 			t.Errorf("Read(reaped) = %v, want ErrGone", err)
+		}
+	})
+}
+
+func TestDescribe(t *testing.T) {
+	t.Run("a process is told by its pid and the kernel's name for it, whatever its arguments", func(t *testing.T) {
+		child := exec.Command("/bin/sleep", "30")
+		child.Args[0] = "TOKEN=hunter2"
+		if err := child.Start(); err != nil {
+			t.Fatal(err)
+		}
+		reap(t, child)
+
+		if got, want := Describe(child.Process.Pid), fmt.Sprintf("process %d, a \"sleep\"", child.Process.Pid); got != want {
+			t.Errorf("Describe = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("one the kernel no longer reads is told by its pid alone", func(t *testing.T) {
+		child := exec.Command("/usr/bin/true")
+		if err := child.Run(); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, want := Describe(child.Process.Pid), fmt.Sprintf("process %d", child.Process.Pid); got != want {
+			t.Errorf("Describe = %q, want %q", got, want)
 		}
 	})
 }

@@ -121,7 +121,7 @@ func (p proof) daemonArgs(pid int) (proctable.Args, error) {
 	case err != nil:
 		return proctable.Args{}, fmt.Errorf("%w: %w", ErrUnreadable, err)
 	case !state.IsDaemonArgv(args.Argv):
-		return proctable.Args{}, fmt.Errorf("pid %d runs %q, no portal state daemon: %w", pid, args.Argv, ErrNotSaverDaemon)
+		return proctable.Args{}, fmt.Errorf("no portal state daemon but %s: %w", proctable.Describe(pid), ErrNotSaverDaemon)
 	}
 	return args, nil
 }

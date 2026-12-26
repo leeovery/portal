@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -23,6 +24,7 @@ import (
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
 )
 
@@ -806,5 +808,97 @@ func TestBringBack_UnderTheLock(t *testing.T) {
 		}
 		w.rec.assertNone(t)
 		w.assertKeptAsSaved(t)
+	})
+}
+
+// A session is never sent to another folder because its own is out of reach.
+func TestOpeningASessionWhoseDiskIsAway(t *testing.T) {
+	const onAwayDisk = "/Volumes/Portal Test Disk/code/api"
+	stillAsleep := func(label string) string {
+		return "Couldn't bring back " + label + ": its disk, Portal Test Disk, isn't connected. It's still asleep."
+	}
+	for name, open := range map[string]func(t *testing.T) error{
+		"by name": func(*testing.T) error { return runOpen("work") },
+		"from the list": func(t *testing.T) error {
+			return pickerRestorer{ctx: t.Context()}.BringBack(tui.Session{Name: "work", Label: "work label", Asleep: true})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newKeptWorld(t)
+			w.saved.Cwd = onAwayDisk
+			saveIndex(t, w.dir, w.saved)
+
+			if err := open(t); err == nil || err.Error() != stillAsleep("work label") {
+				t.Errorf("open = %v, want %q", err, stillAsleep("work label"))
+			}
+
+			w.rec.assertNone(t)
+			w.assertKeptAsSaved(t)
+			if creates := w.fake.CallsTo(backendtest.OpCreate); len(creates) != 0 {
+				t.Errorf("Create calls = %+v, want none", creates)
+			}
+		})
+	}
+
+	t.Run("by portal start, which starts the rest", func(t *testing.T) {
+		w := newStartWorld(t)
+		saveIndex(t, w.dir,
+			sessionindex.Entry{Name: "night-Rf4TmZ", Label: "night shift", Dir: onAwayDisk, CreatedAt: savedBeforeBoot, PID: 43},
+			sessionindex.Entry{Name: "day-Qm2pLs", Dir: w.proj, CreatedAt: savedBeforeBoot, PID: 44})
+
+		lines, err := w.start(t, "night-Rf4TmZ", "day-Qm2pLs")
+
+		if err == nil || err.Error() != stillAsleep("night shift") {
+			t.Errorf("start = %v, want %q", err, stillAsleep("night shift"))
+		}
+		assertStarted(t, lines, nil, w.proj+" brought back")
+	})
+}
+
+// Under the lock a folder's disk could hold up every other Portal.
+func TestBringBack_LooksAtTheFolderBeforeTheLock(t *testing.T) {
+	onceLocked := func(t *testing.T, then func()) {
+		t.Helper()
+		hold := holdBootstrapLock
+		withFuncSeam(t, &holdBootstrapLock, func(ctx context.Context, dir string) (func(), error) {
+			release, err := hold(ctx, dir)
+			if then != nil {
+				then()
+				then = nil
+			}
+			return release, err
+		})
+	}
+
+	t.Run("the folder it was in then is the one it starts in", func(t *testing.T) {
+		w := newKeptWorld(t)
+		onceLocked(t, func() {
+			if err := os.Remove(w.saved.Dir); err != nil {
+				t.Error(err)
+			}
+		})
+
+		if err := runOpen("work"); err != nil {
+			t.Fatalf("open: %v", err)
+		}
+
+		if creates := w.fake.CallsTo(backendtest.OpCreate); len(creates) != 1 || creates[0].Dir != w.saved.Dir {
+			t.Errorf("Create calls = %+v, want one in %s", creates, w.saved.Dir)
+		}
+	})
+
+	t.Run("one whose entry names another by the time it has the lock is looked at again", func(t *testing.T) {
+		w := newKeptWorld(t)
+		moved := w.saved
+		moved.Cwd = t.TempDir()
+		onceLocked(t, func() { saveIndex(t, w.dir, moved) })
+
+		if err := runOpen("work"); err != nil {
+			t.Fatalf("open: %v", err)
+		}
+
+		if creates := w.fake.CallsTo(backendtest.OpCreate); len(creates) != 1 || creates[0].Dir != moved.Cwd {
+			t.Errorf("Create calls = %+v, want one in %s", creates, moved.Cwd)
+		}
 	})
 }

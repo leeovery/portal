@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/printable"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
@@ -84,9 +85,9 @@ func (l longLister) format(s tui.Session) string {
 }
 
 // listColumn is text as one column: on one line, with no gap within it to read
-// as the next column's.
+// as the next column's, and nothing in it that would act on a terminal.
 func listColumn(text string) string {
-	text = tabbedColumn.Replace(text)
+	text = printable.Blanked(text)
 	for strings.Contains(text, listColumnGap) {
 		text = strings.ReplaceAll(text, listColumnGap, " ")
 	}

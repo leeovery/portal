@@ -63,7 +63,7 @@ func (b *Backend) holders(ctx context.Context, entries []string) (held map[strin
 		}
 		left = slices.DeleteFunc(left, func(entry string) bool {
 			if b.mayHold(s.args, s.session, entry) {
-				held[entry] = s.holding()
+				held[entry] = s.holding(entry)
 			}
 			return held[entry] != nil
 		})
@@ -133,17 +133,20 @@ func cutShort(ctx context.Context) error {
 // starter is a process exec'd with args, a zmx command that starts a session's
 // daemon when none answers, and the session, before any prefix, it names.
 type starter struct {
-	pid     int
+	proctable.Process
 	args    proctable.Args
 	session string
 }
 
-// holding says that s may hold a session.
-func (s starter) holding() error {
+// holding says that s may hold the session entry. It quotes none of s's
+// arguments: a command given to zmx is the user's own and may hold a secret,
+// and an error reaches the log.
+func (s starter) holding(entry string) error {
+	hidden := ""
 	if len(s.args.Env) == 0 {
-		return fmt.Errorf("process %d, which may hold it, runs %q with no environment the kernel shows", s.pid, s.args.Argv)
+		hidden = " whose environment the kernel doesn't show"
 	}
-	return fmt.Errorf("process %d may hold it: it runs %q", s.pid, s.args.Argv)
+	return fmt.Errorf("process %d, a %q%s, may hold session %q", s.PID, s.Command, hidden, entry)
 }
 
 // starters is every starter one scan of the process table reads, ending with
@@ -162,7 +165,7 @@ func (b *Backend) starters(ctx context.Context) iter.Seq2[starter, error] {
 				return
 			}
 			session, starts := startedName(args.Argv)
-			if read && starts && !yield(starter{pid: p.PID, args: args, session: session}, nil) {
+			if read && starts && !yield(starter{Process: p, args: args, session: session}, nil) {
 				return
 			}
 			// After each read, the last among them: ctx's end cuts a read short,

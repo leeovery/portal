@@ -608,7 +608,7 @@ func TestRestore_CountsWhatTheListingsShow(t *testing.T) {
 			if res, want := w.r.Restore(t.Context()), (restore.Result{Failed: 1}); res != want {
 				t.Errorf("Restore = %+v, want %+v", res, want)
 			}
-			if got, _ := w.lookup(t, "work"); got.Asleep != saved.Asleep || !got.Owed {
+			if got, _ := w.lookup(t, "work"); !got.Asleep.At.Equal(saved.Asleep.At) || got.Asleep.By != sessionindex.AsleepByStop || !got.Owed {
 				t.Errorf("entry = %+v, want it owed, and asleep as %+v", got, saved.Asleep)
 			}
 		})

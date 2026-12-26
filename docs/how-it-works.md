@@ -60,6 +60,11 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 - **An agent stopped by an error shows as asking**, since it can't go on without you, until it says something else.
 - **A part with a question for you shows first**, then what the agent says of itself: a part stopped by an error doesn't show while the agent goes on. With no word from the agent itself, the part that most needs you shows.
 - **An agent that has gone is doing nothing**, unless how it ended is news to you: one that finished stays finished, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count. Each time it says it is done, or stopped by an error, that is news again.
+- **An agent that shares the terminal** with another program, as in `agent | tee log` or a script that starts a helper beside it, can't be told from it. What it says counts until they have all ended or run on in the background, so its mark can outlast it. Among more than 16 programs at once, Portal can't tell at all: only that the agent has finished, or met an error, shows.
+- **An agent you suspend with `Ctrl+Z`** keeps what it said. Run another meanwhile, and the session shows what that one says. The first agent's mark is back once you bring it back with `fg`, or once the second has gone, though a finish or an error of the second's that you haven't seen can still show over it.
+- **An agent you put in the background with `bg`** may be at work whatever it said last, so snoozing its session asks first. What it says there may not show until it has the terminal back and says it again.
+- **Over ssh or in a container**, Portal sees the `ssh` or the container's command, never the agent itself. So an agent that ends there without saying so can go on showing as asking or working, and opening its session doesn't clear that. It clears once you leave ssh or the container. An agent started there since replaces what the first said of itself once it reports for itself, but not a question that a part of the first was asking: that shows until you leave, unless a report clears it. In the same way, a part of the first left working makes a snooze ask until you leave.
+- **A report made as the daemon is replaced isn't heard**, as in the moment after an upgrade. The session shows what its agent said before that, until it reports again.
 - **An agent already running when you upgrade** is heard once you start it again.
 - **The daemon is a client of every session**, and a raw `zmx list` counts it. It never leads one, types or resizes, and Portal leaves it out of what it calls attached.
 
@@ -68,13 +73,14 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 Whenever you run a command that needs your sessions, Portal checks that its save daemon is running and brings it back if it is not. Sessions a reboot ended, or a logout or crash that ended the saver with them, are then [asleep](sessions.md#sleeping-sessions): in the list, with nothing of them running, until you open them. The picker says when that was, and [which of them were running](picker.md#after-a-restart).
 
 - An opened session comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed. A full-screen program's saved last screen isn't put back in the session. If the last working directory has gone, the session starts in the one it was made in, or failing that your home directory.
+- A directory on a disk that isn't connected hasn't gone, so its session [stays asleep](sessions.md#sleeping-sessions) rather than start somewhere else. Portal can tell that only in `/Volumes`, where macOS mounts disks and shares: one mounted anywhere else reads as gone while it is away.
 - One with a [resume hook](resume.md) then runs its command, once your terminal is attached. Any other opens at a login shell.
 - A session whose hook's mode resolves `eager` is brought back in that same first step, without being opened, unless you [snoozed](sessions.md#snoozing-a-session) it; see [Lazy or eager](resume.md#lazy-or-eager).
 - While that step runs, the picker shows its loading page.
 
 ## What comes back, and what doesn't
 
-A session you [snooze](sessions.md#snoozing-a-session) comes back when you open it. Portal saves its scrollback and the directory it is working in one last time, and records it as asleep before it ends it, so a snooze cut short at any point loses nothing: the session is still running, or it is asleep.
+A session you [snooze](sessions.md#snoozing-a-session) comes back when you open it or [start](commands.md#xctl-start) it. Portal saves its scrollback and the directory it is working in one last time, and records it as asleep before it ends it, so a snooze cut short at any point loses nothing: the session is still running, or it is asleep.
 
 A kill in Portal is final at once. Killing a session with `k` in the picker, `Alt+Q` inside it or `xctl kill` removes its saved state, scrollback and resume hook for good, and killing a sleeping session, with `k` or `xctl kill`, discards it the same way.
 

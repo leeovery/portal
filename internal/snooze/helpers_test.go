@@ -2,6 +2,7 @@ package snooze_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -259,6 +260,69 @@ func (w *world) staleListing() staleListing {
 	}
 	return staleListing{Fake: w.fake, listed: listed}
 }
+
+// olderSaver is a saver from before sessions slept, 1.1.5's, still polling on
+// across an upgrade. Its commit repays the entry of a session its listing showed,
+// unless the session's hydrating flag is up as it commits, whatever the entry
+// says of sleep, which it keeps and can't read, and it drops an entry owed
+// nothing that has been missing for 2 minutes.
+type olderSaver struct {
+	w       *world
+	missing time.Time
+}
+
+// commit is the poll's, on a listing that showed the session or didn't.
+func (o *olderSaver) commit(listed bool) {
+	w := o.w
+	w.t.Helper()
+	var doc map[string]any
+	data, err := os.ReadFile(sessionindex.Path(w.dir))
+	if err == nil {
+		err = json.Unmarshal(data, &doc)
+	}
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	doc["sessions"] = slices.DeleteFunc(doc["sessions"].([]any), func(e any) bool {
+		saved := e.(map[string]any)
+		switch {
+		case saved["name"] != work:
+			return false
+		case listed:
+			o.missing = time.Time{}
+			if !w.hydrating() {
+				delete(saved, "owed")
+			}
+			return false
+		case o.missing.IsZero():
+			o.missing = w.clock
+		}
+		return saved["owed"] != true && w.clock.Sub(o.missing) >= dropAfter
+	})
+	if data, err = json.Marshal(doc); err == nil {
+		err = os.WriteFile(sessionindex.Path(w.dir), data, 0o600)
+	}
+	if err != nil {
+		w.t.Fatal(err)
+	}
+}
+
+// pollFor polls until d has passed, each listing as the sessions are then.
+func (o *olderSaver) pollFor(d time.Duration) {
+	o.w.t.Helper()
+	for range d / (5 * time.Second) {
+		o.w.clock = o.w.clock.Add(5 * time.Second)
+		o.commit(o.w.running())
+	}
+}
+
+// underOlderSaver has the snooze find an older saver in charge.
+func (w *world) underOlderSaver() *olderSaver {
+	w.cfg.OtherSaver = func() bool { return true }
+	return &olderSaver{w: w}
+}
+
+func (w *world) hydrating() bool { return state.Hydrating.Raised(w.dir, work) }
 
 func (w *world) update(fn func(*sessionindex.Index)) {
 	w.t.Helper()
