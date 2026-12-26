@@ -160,6 +160,24 @@ func TestSetupGuide_TheStartHook(t *testing.T) {
 	})
 }
 
+// Two hooks that both store the conversation overwrite each other's command.
+func TestSetupGuide_ReplacesAScriptOfTheUsersOnceTheyAgree(t *testing.T) {
+	flat := strings.Join(strings.Fields(setupGuide), " ")
+	for _, rule := range []string{
+		"Keep every setting and hook already there, but for one",
+		"Read what each SessionStart hook in the settings runs, and open the script",
+		"It does the same job if it runs portal hook set",
+		"If it has --from-hook, it is Portal's line already. Leave it.",
+		"show the user the hook and what its script does, and ask whether Portal's line may take its place",
+		"If they say yes, take that hook out of the settings, add Portal's line, and leave the script's file where it is.",
+		"If they say no, leave theirs and don't add Portal's.",
+	} {
+		if !strings.Contains(flat, rule) {
+			t.Errorf("the guide doesn't say %q", rule)
+		}
+	}
+}
+
 // The shell lines are run by hand by every user, so the guide gives README's.
 func TestSetupGuide_TheShellLines(t *testing.T) {
 	readme := repoFile(t, "README.md")

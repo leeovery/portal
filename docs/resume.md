@@ -48,7 +48,7 @@ Ask your agent to run [`portal setup`](commands.md#portal-setup-and-portal-agent
 
 `--from-hook` reads the JSON object the agent hands its hook, and fills each `{name}` in the command with that member's text. Portal quotes it for the shell, so write `{name}` with no quotes of your own. A `{name}` in backticks, or in a `$( )` inside double quotes, is refused, since the shell would run what the agent handed over. Another agent's line joins this page once it has been tried.
 
-Have the hook run Portal directly, as this line does. Portal knows the agent by the program that ran the hook, and a script in between, in Python say, hides which agent it was. If you had such a script, this line takes its place: remove the script from the agent's settings.
+Have the hook run Portal directly, as this line does. Portal knows the agent by the program that ran the hook, and a script in between, in Python say, hides which agent it was. If you had such a script, this line takes its place: remove the script from the agent's settings. `portal setup` has your agent find one, and ask you first.
 
 The line prints nothing on standard output, always exits 0, and does nothing outside a session. If it stores nothing, the log says why:
 
