@@ -18,9 +18,12 @@ are four spaces apart:
     3  terminal     attached if somebody has it open, or detached
     4  folder
     5  state        working, asking (it waits on the user), finished, idle,
-                    shell (no agent has said anything), or asleep
+                    shell, or asleep
     6  started      when it was made, or last brought back, in UTC
     7  last used    when somebody last had it open, in UTC
+
+shell says nothing of what runs there. It may be a plain shell, a build, a deploy or
+an agent Portal can't hear, so never take it for nothing going on.
 
 A - is a column that isn't known. A session that doesn't answer has only its name
 and "not answering": leave it alone, and tell the user.
@@ -47,7 +50,10 @@ Never pass a loose word, such as portal start api. It's looked up as a name, the
 path, an alias and a place the user has been, so it can start a session you didn't
 mean.
 
-What follows -- is the command a new session runs, each argument passed on as it is.
+What follows -- is the command a new session runs. Several arguments are passed on as
+they are, and one argument alone is a line of shell. A variable for the command goes in
+the command: -- env NAME=value program. Don't count on the session having yours.
+
 Give a new session a --label, so the user can tell what it's for. It prints a line for
 each session, tab-separated: its name, its folder, and new, brought back or already
 running. Tell the user the name and the folder. With a command it can take 10 seconds
@@ -57,8 +63,11 @@ To start Claude Code on a piece of work:
 
     portal start -p ~/Code/api --label "fix the login test" -- claude "Fix the login test"
 
-To fork the conversation you are in, if you are Claude Code, from the folder it was
-started in. The fork goes on from here, and yours is left as it is:
+In a folder it hasn't been trusted in, Claude Code asks the user first and waits, saying
+nothing that Portal can hear. Tell the user to open that session and answer.
+
+To fork the conversation you are in, if you are Claude Code. The fork goes on from here
+at the root of the repository, and yours is left as it is:
 
     portal start -p . --label "try it with a queue" -- claude --resume "$CLAUDE_CODE_SESSION_ID" --fork-session
 
@@ -71,6 +80,10 @@ This ends what the session runs and keeps the rest: its name, label, scrollback,
 and resume command. It comes back when the user opens it, or with portal start -s. It
 takes exact names or labels, several at once.
 
+Ask the user before you snooze a session that you didn't start and that says shell, since
+you can't tell what it would end. One that says attached is open in front of somebody:
+snooze it only when the user asks you to.
+
 A session whose agent is working is left running, and the line says so. Ask the user
 before you add --force. The session you are in sleeps only if you name it, and you end
 with it.
@@ -78,8 +91,12 @@ with it.
 
 Put a mistake right
 
-Started the wrong one? Snooze it. Never run portal kill unless the user asks you to
-kill that session: it deletes the session and all Portal saved of it, for good.
+Started the wrong one? If its line said new or brought back, snooze it. If it said
+already running, there is nothing to undo: you changed nothing, and snoozing it would end
+what the user has there.
+
+Never run portal kill unless the user asks you to kill that session: it deletes the
+session and all Portal saved of it, for good.
 
 
 Names and groups

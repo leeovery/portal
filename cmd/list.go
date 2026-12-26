@@ -78,19 +78,19 @@ func (l longLister) format(s tui.Session) string {
 		status = "attached"
 	}
 	return strings.Join([]string{
-		s.Name, listLabel(s), status, cmp.Or(shownFolder(s), listNone),
+		s.Name, listColumn(s.DisplayName()), status, cmp.Or(listColumn(shownFolder(s)), listNone),
 		l.state(s), listTime(l.started(s)), listTime(l.lastUsed(s)),
 	}, listColumnGap)
 }
 
-// listLabel is the session's label, no gap within it to read as the next
-// column's.
-func listLabel(s tui.Session) string {
-	label := s.DisplayName()
-	for strings.Contains(label, listColumnGap) {
-		label = strings.ReplaceAll(label, listColumnGap, " ")
+// listColumn is text as one column: on one line, with no gap within it to read
+// as the next column's.
+func listColumn(text string) string {
+	text = tabbedColumn.Replace(text)
+	for strings.Contains(text, listColumnGap) {
+		text = strings.ReplaceAll(text, listColumnGap, " ")
 	}
-	return label
+	return text
 }
 
 // state is the session's state in a word: asleep, or what its program says it is

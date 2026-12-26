@@ -194,12 +194,12 @@ func TestListCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("a label's spaces never read as the gap between columns", func(t *testing.T) {
-		fake := backendtest.New(backend.Session{Name: "api", Dir: "/work/api", Created: joinCreated})
+	t.Run("no label or folder shifts the columns after it", func(t *testing.T) {
+		fake := backendtest.New(backend.Session{Name: "api", Dir: "/work/a     b\nc\td", Created: joinCreated})
 		stateDir := stageList(t, fake, false)
 		api, _ := fake.Held("api")
 		labelSession(t, stateDir, api, "api         work")
-		if got := strings.Split(strings.TrimSpace(runList(t, "--long")), "    "); len(got) != 7 || got[3] != "/work/api" {
+		if got := strings.Split(strings.TrimSpace(runList(t, "--long")), "    "); len(got) != 7 || got[3] != "/work/a  b c d" {
 			t.Errorf("columns = %q, want 7, the folder fourth", got)
 		}
 	})

@@ -316,6 +316,11 @@ type Backend interface {
 	// same name can win, and this call then briefly attaches to its session
 	// and returns the same refusal.
 	Create(ctx context.Context, name, dir string, command []string, env ...string) (Session, error)
+	// KeepingEnv is this backend, but that each session its Create makes
+	// inherits, of this process's environment, only the variables keep reports
+	// by name. What Create is handed, and what the session is reached by, are
+	// set in it all the same.
+	KeepingEnv(keep func(name string) bool) Backend
 	// AttachCommand is the process that attaches the caller's terminal to the
 	// live session of exactly this name, or, run inside a session, switches
 	// that session's clients to it, as its Switches says.

@@ -53,6 +53,8 @@ type Call struct {
 	Command []string
 	Env     []string
 	Rows    int
+	// Keeps is what a Create through KeepingEnv was given, nil for any other.
+	Keeps func(name string) bool
 }
 
 // Fake is an in-memory Backend that keeps the driver's contract, as Contract
@@ -340,9 +342,27 @@ func (f *Fake) Exists(ctx context.Context, name string) (bool, error) {
 // the session's own working directory reads, and its Command rendered by
 // zmx.DisplayCommand.
 func (f *Fake) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
+	return f.create(ctx, Call{Name: name, Dir: dir, Command: slices.Clone(command), Env: slices.Clone(env)})
+}
+
+// keepingEnv is a Fake whose Create calls record what they keep.
+type keepingEnv struct {
+	*Fake
+	keeps func(name string) bool
+}
+
+func (f *Fake) KeepingEnv(keep func(name string) bool) backend.Backend { return keepingEnv{f, keep} }
+
+func (k keepingEnv) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
+	return k.create(ctx, Call{Name: name, Dir: dir, Command: slices.Clone(command), Env: slices.Clone(env), Keeps: k.keeps})
+}
+
+func (f *Fake) create(ctx context.Context, call Call) (backend.Session, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.record(Call{Op: OpCreate, Name: name, Dir: dir, Command: slices.Clone(command), Env: slices.Clone(env)}); err != nil {
+	call.Op = OpCreate
+	name, dir, command := call.Name, call.Dir, call.Command
+	if err := f.record(call); err != nil {
 		return backend.Session{}, err
 	}
 	if err := f.validate(name); err != nil {

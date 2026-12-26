@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -187,7 +188,7 @@ func (b *Backend) holder(ctx context.Context, name string) (string, error) {
 // keeps the last of a repeated variable.
 func (b *Backend) attach(ctx context.Context, name, dir string, command, extra []string) (string, error) {
 	cmd := exec.CommandContext(ctx, b.binary, append([]string{"attach", name}, command...)...)
-	cmd.Env = append(b.env(envSession, envPrefix), extra...)
+	cmd.Env = append(b.sessionEnv(), extra...)
 	cmd.Dir = dir
 	cmd.WaitDelay = pipeGrace
 	var stdout, stderr bytes.Buffer
@@ -200,4 +201,17 @@ func (b *Backend) attach(ctx context.Context, name, dir string, command, extra [
 		return stdout.String(), fmt.Errorf("zmx attach: %s: %w", msg, err)
 	}
 	return stdout.String(), fmt.Errorf("zmx attach: %w", err)
+}
+
+// sessionEnv is the environment a session is made in, the Backend's directory
+// among it whatever keeps says.
+func (b *Backend) sessionEnv() []string {
+	env := b.env(envSession, envPrefix)
+	if b.keeps == nil {
+		return env
+	}
+	return slices.DeleteFunc(env, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return name != envDir && !b.keeps(name)
+	})
 }

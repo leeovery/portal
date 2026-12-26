@@ -213,7 +213,14 @@ func TestAgentGuide_SendsAMistakeToSnooze(t *testing.T) {
 		"Run this before you start, snooze or name any session, every time",
 		"use the exact name from its first column",
 		"Never pass a loose word",
-		"Snooze it. Never run portal kill unless the user asks",
+		"If its line said new or brought back, snooze it. If it said already running, there is nothing to undo",
+		"attached is open in front of somebody: snooze it only when the user asks",
+		"Never run portal kill unless the user asks",
+		"shell says nothing of what runs there",
+		"Ask the user before you snooze a session that you didn't start and that says shell",
+		"one argument alone is a line of shell",
+		"-- env NAME=value program",
+		"hasn't been trusted in, Claude Code asks the user first",
 		"Ask the user before you add --force",
 	} {
 		if !strings.Contains(flat, rule) {

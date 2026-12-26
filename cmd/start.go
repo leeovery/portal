@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -35,10 +36,13 @@ These say which kind of target it is, and try no other:
   -p, --path      a folder that exists; always makes a new session
   -a, --alias     an alias, or a pattern of them; always makes a new session
   -z, --zoxide    zoxide's best match; always makes a new session
+Each can be given again. Targets with no flag are started first, in turn, then
+those of -s, of -p, of -a and of -z.
 
 What follows -- is the command a new session runs, its arguments passed on as
-they are. One argument alone is run as a line of shell. When the command ends,
-its session goes on in your shell.
+they are. One argument alone is run as a line of shell. A variable for the command
+goes in the command, as in -- env NAME=value program: don't count on the session
+having yours. When the command ends, its session goes on in your shell.
 
 It prints a line for each session, tab-separated: its name, its folder, and new,
 brought back or already running. Each line is there once its session runs, so
@@ -157,12 +161,11 @@ func runStart(cmd *cobra.Command, line startLine) error {
 	if err != nil {
 		return err
 	}
-	// The resolver takes sessions that can't be listed for none, and would go on
-	// to make one from a word that names one.
-	if _, err := userSessions(cmd.Context(), b); err != nil {
+	names, err := listNames(cmd.Context(), b)
+	if err != nil {
 		return err
 	}
-	qr, err := buildQueryResolver(cmd)
+	qr, err := queryResolverOver(names, names)
 	if err != nil {
 		return err
 	}
@@ -192,6 +195,35 @@ func runStart(cmd *cobra.Command, line startLine) error {
 	}
 	return errors.Join(failed...)
 }
+
+// listedNames is the user's sessions by name, as one listing had them, for every
+// target of a line to resolve against. The resolver takes sessions it can't read
+// for none, and would go on to make a new session from one's name.
+type listedNames struct{ running, asleep []string }
+
+func listNames(ctx context.Context, b backend.Backend) (listedNames, error) {
+	live, err := userSessions(ctx, b)
+	if err != nil {
+		return listedNames{}, err
+	}
+	shown, err := readShownIndex()
+	if err != nil {
+		return listedNames{}, err
+	}
+	var names listedNames
+	for _, s := range shown.all(ctx, b, live) {
+		if s.Asleep {
+			names.asleep = append(names.asleep, s.Name)
+		} else {
+			names.running = append(names.running, s.Name)
+		}
+	}
+	return names, nil
+}
+
+func (l listedNames) ListSessionNames() ([]string, error) { return l.running, nil }
+func (l listedNames) IsKept(name string) (bool, error)    { return slices.Contains(l.asleep, name), nil }
+func (l listedNames) KeptNames() ([]string, error)        { return l.asleep, nil }
 
 // resolveStart is what targets resolve to, by the resolver open takes them
 // through, each session once. Any that finds nothing fails them all, each saying
@@ -331,7 +363,12 @@ func (s *starter) already(name string) error {
 // brought back first is running already, and one gone since it was found is no
 // session found: a name that was a session's is never taken for a folder's.
 func (s *starter) bringBack(name string) error {
-	brought, err := broughtBack(noticingWaits(s.cmd), name)
+	runs := hasResumeCommand(name)
+	bring := bringBackFunc
+	if !runs {
+		bring = bringBackUnopened
+	}
+	brought, err := broughtBack(noticingWaits(s.cmd), name, bring)
 	switch {
 	case err != nil:
 		return err
@@ -341,12 +378,22 @@ func (s *starter) bringBack(name string) error {
 	case brought == restore.AlreadyLive:
 		return s.already(name)
 	}
-	if hasResumeCommand(name) {
+	if runs {
 		s.unseen.attach(s.cmd.Context(), name)
 	}
 	shown, _ := readShownIndex()
 	entry, _ := shown.idx.Lookup(name)
 	return s.say(name, shownFolder(asleepSession(entry)), startedAgain)
+}
+
+// bringBackUnopened is bringBack for a session that comes back at a login shell
+// with nobody opening it.
+var bringBackUnopened = func(ctx context.Context, name string) (restore.Brought, error) {
+	b, err := attachingBackend()
+	if err != nil {
+		return 0, err
+	}
+	return bringBackIn(ctx, unopened(b), name)
 }
 
 // hasResumeCommand reports whether the session name has a command to start as it
@@ -360,27 +407,32 @@ func hasResumeCommand(name string) bool {
 	return err != nil || onResume.Found
 }
 
-// make makes a new session in the folder dir.
+// make makes a new session in the folder dir. A signal leaves it to finish: one
+// cut short may have been made with nobody told its name.
 func (s *starter) make(dir string) error {
 	store, err := loadProjectStore()
 	if err != nil {
 		return err
 	}
-	exe, err := bootstrapExe()
-	if err != nil {
-		return fmt.Errorf("find Portal's own executable: %w", err)
+	runs := len(s.line.command) > 0
+	b := s.backend
+	if !runs {
+		b = unopened(b)
 	}
-	creator := newIndexingCreator(s.cmd.Context(), store, s.backend, "cli")
-	creator.minter = creator.minter.Under(awaitTerminalHelper(exe)...)
+	creator := newIndexingCreator(context.WithoutCancel(s.cmd.Context()), store, b, "cli")
 	creator.label = s.line.label
-	created, err := creator.create(dir, s.line.command)
+	created, unrecorded, err := creator.create(dir, s.line.command)
 	if err != nil {
 		return fmt.Errorf("start a session in %s: %w", dir, err)
 	}
-	if len(s.line.command) > 0 {
+	if runs {
 		s.unseen.attach(s.cmd.Context(), created.Name)
 	}
-	return s.say(created.Name, created.Dir, startedNew)
+	err = s.say(created.Name, created.Dir, startedNew)
+	if unrecorded != nil && s.line.label != "" {
+		err = errors.Join(err, fmt.Errorf("%s is running, but without its label %q, which couldn't be saved: %w", created.Name, s.line.label, unrecorded))
+	}
+	return err
 }
 
 // shownFolder is the folder a session is listed with: the one Portal made it in,

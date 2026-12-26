@@ -85,8 +85,10 @@ user before you change it: they can no longer type characters such as ∂ with t
 
     portal doctor
 
-It changes nothing, and exits 0 when nothing is wrong. On a new install it says the
-save daemon isn't running yet, which is right: the first x starts it.
+It changes nothing, and exits 0 when nothing is wrong. Before the first x, which starts
+Portal's save daemon, two answers are right. With no zmx sessions it says the daemon
+isn't running yet. With some already running it fails the saver checks and says to run
+portal open: that is the first x, and the user's to run.
 
 Then tell the user to start a new shell and type x. How to run Portal for them from
 here on is in:

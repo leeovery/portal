@@ -6,13 +6,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/zmxtest"
 )
 
@@ -190,5 +194,82 @@ func TestStartPassesItsCommandOnUntouchedAgainstZmx(t *testing.T) {
 	got, err := os.ReadFile(out)
 	if want := strings.Join(given, "\x00") + "\x00"; err != nil || string(got) != want {
 		t.Errorf("the program was given %q, %v; want %q", got, err, want)
+	}
+}
+
+// A session nobody opens takes a login's environment, not that of whoever ran
+// Portal, which may be an agent with an editor that answers for its user. What
+// a person opens keeps taking their shell's.
+func TestASessionNobodyOpensTakesNoneOfItsCallersEnvironmentAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.env = append(w.env, "GIT_EDITOR=true", "COLORTERM=truecolor")
+
+	// It starts the saver, as the first command after a restart does.
+	name, _, _ := startedColumns(t, w.portal(t, "start", "-p", t.TempDir()))
+	theirs := w.open(t)
+
+	saver, err := proctable.ReadArgs(w.saverPID(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(saver.Env, "GIT_EDITOR=true") || !slices.Contains(saver.Env, "COLORTERM=truecolor") {
+		t.Errorf("the saver's environment is %q, want a login's alone", saver.Env)
+	}
+	for session, want := range map[string]string{name: "editor-none truecolor", theirs: "editor-true truecolor"} {
+		zmxtest.Attach(t, w.dir.Backend, session).Type(t, "echo \"editor-${GIT_EDITOR-none} $COLORTERM\"\r")
+		awaitSessionHistory(t, w.dir.Backend, session, want, func(h string) bool { return strings.Contains(ansi.Strip(h), want) })
+	}
+}
+
+// Cut short while it waits for a program that never asks, start goes at once,
+// and what it made runs on.
+func TestStartCutShortLeavesWhatItMadeRunningAgainstZmx(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		t.Run(sig.String(), func(t *testing.T) {
+			w := newBootWorld(t)
+			w.portal(t, "list")
+			run := w.start(t, "start", "-p", t.TempDir(), "--", "exec sleep 600")
+			var name string
+			if !harnesstest.PollUntil(t, bootSettle, 10*time.Millisecond, func() bool {
+				name, _, _ = strings.Cut(run.read(t, run.stdout), "\t")
+				return name != ""
+			}) {
+				t.Fatalf("portal start printed nothing\n%s", run.read(t, run.stderr))
+			}
+			w.awaitHeld(t, name)
+
+			cut := time.Now()
+			if err := run.cmd.Process.Signal(sig); err != nil {
+				t.Fatal(err)
+			}
+			out, _, _ := run.wait(t)
+
+			if took := time.Since(cut); took >= startWait/2 {
+				t.Errorf("it went %s after the signal, want at once", took)
+			}
+			if made, _, did := startedColumns(t, out); made != name || did != "new" {
+				t.Errorf("it printed %q, want %s new", out, name)
+			}
+			w.assertRunning(t, name)
+			w.assertNobodyHolds(t, name)
+		})
+	}
+}
+
+// An agent opened with its session asks its question once the terminal opening
+// it is there to answer.
+func TestOpenedAgentAsksOnceItsTerminalIsThereAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.portal(t, "list")
+	a := w.standIn(t, "")
+	a.tell(t, "support")
+
+	p := w.terminal(t, "open", "-p", a.work, "-e", a.line)
+
+	p.awaitRaw(t, asksTerminal)
+	p.typeIn(t, "\x1b[?62;22c")
+	a.conversation(t)
+	if got := a.hear(t); got != toldItsReportsAreRead {
+		t.Errorf("the agent was told %s, want %s", got, toldItsReportsAreRead)
 	}
 }

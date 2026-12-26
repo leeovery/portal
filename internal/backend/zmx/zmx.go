@@ -81,6 +81,9 @@ type Backend struct {
 	// now is the clock a session's age is told by.
 	now    func() time.Time
 	limits ceilings
+	// keeps, when set, judges by name each variable of environ that a session
+	// Create makes inherits.
+	keeps func(name string) bool
 	// processes is the process table everything that isn't asked of a session
 	// is read from.
 	processes processTable
@@ -120,6 +123,12 @@ func New(cfg Config) (*Backend, error) {
 		b.booted = bootid.BootTime
 	}
 	return b, nil
+}
+
+func (b *Backend) KeepingEnv(keep func(name string) bool) backend.Backend {
+	c := *b
+	c.keeps = keep
+	return &c
 }
 
 // Dir is the zmx directory the Backend is bound to.

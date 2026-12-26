@@ -3,11 +3,13 @@ package cmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
@@ -161,6 +163,44 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 		}
 	})
 
+	for name, missed := range map[string]func(*backend.Session){
+		"missed the listing's probe":         func(s *backend.Session) { *s = backend.Session{Name: s.Name} },
+		"answered it with no creation in it": func(s *backend.Session) { s.Created, s.PID = time.Time{}, 0 },
+	} {
+		t.Run("is left running though its session "+name, func(t *testing.T) {
+			fake := stage(t, agents.Working)
+			withBackendDeps(t, BackendDeps{Backend: &lateInListings{envBackend{Fake: fake, env: attachEnv}, missed}})
+
+			_, _, err := runRootCmd(t, "snooze", "api-x7Kd9a")
+
+			if err == nil || !strings.Contains(err.Error(), "its program is working") || len(killed(fake)) != 0 {
+				t.Errorf("error = %v, ended %q; want it left at work", err, killed(fake))
+			}
+		})
+	}
+
+	t.Run("one that isn't answering is left running, since nothing can tell", func(t *testing.T) {
+		fake := stage(t, agents.Working)
+		fake.StopAnswering("api-x7Kd9a")
+
+		_, _, err := runRootCmd(t, "snooze", "api-x7Kd9a")
+
+		if err == nil || !strings.Contains(err.Error(), "nothing says whether its program is working") || len(killed(fake)) != 0 {
+			t.Errorf("error = %v, ended %q; want it left", err, killed(fake))
+		}
+	})
+
+	t.Run("one that ended since it was listed is said to be gone", func(t *testing.T) {
+		fake := stage(t, agents.Working)
+		withBackendDeps(t, BackendDeps{Backend: &goneOnceListed{envBackend{Fake: fake, env: attachEnv}}})
+
+		_, _, err := runRootCmd(t, "snooze", "web-aaaaaa")
+
+		if err == nil || strings.Contains(err.Error(), "left running") {
+			t.Errorf("error = %v, want it not said to be running", err)
+		}
+	})
+
 	t.Run("goes with --force", func(t *testing.T) {
 		fake := stage(t, agents.Working)
 		if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a", "--force"); err != nil || !slices.Equal(killed(fake), []string{"api-x7Kd9a"}) {
@@ -189,6 +229,27 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 			t.Errorf("with --force: error = %v, ended %q; want it snoozed", err, killed(fake))
 		}
 	})
+}
+
+// lateInListings lists every session as missed leaves it, each answering when it
+// is asked on its own.
+type lateInListings struct {
+	envBackend
+	missed func(*backend.Session)
+}
+
+func (b *lateInListings) List(ctx context.Context) ([]backend.Session, error) {
+	sessions, err := b.envBackend.List(ctx)
+	for i := range sessions {
+		b.missed(&sessions[i])
+	}
+	return sessions, err
+}
+
+type goneOnceListed struct{ envBackend }
+
+func (b *goneOnceListed) Session(ctx context.Context, name string) (backend.Session, error) {
+	return backend.Session{}, fmt.Errorf("read %s: %w", name, backend.ErrNoSuchSession)
 }
 
 // hangingUp has a kill of the current session hang this process up, as the end

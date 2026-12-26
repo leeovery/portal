@@ -91,8 +91,8 @@ The long form is for scripts and agents to read too. Its columns are four spaces
 | 1. Name | The session's name, which never changes |
 | 2. Label | Its [label](sessions.md#labels), or its name when it has none |
 | 3. Terminal | `attached` while a terminal has it open, else `detached` |
-| 4. Folder | The directory Portal made it in, or the one its work was last in when Portal didn't make it |
-| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, `finished` or `idle`. `shell` when nothing has said, and `asleep` for a [sleeping session](sessions.md#sleeping-sessions) |
+| 4. Folder | The directory Portal made it in, or the one its work was last in when Portal didn't make it. A newline or tab in it, or four or more spaces in a row, shows as fewer spaces, so it can't shift the columns after it |
+| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, `finished` or `idle`. `shell` when nothing has said, whatever runs there: a build, or an agent Portal can't hear. `asleep` for a [sleeping session](sessions.md#sleeping-sessions) |
 | 6. Started | When it was made, or last brought back |
 | 7. Last used | When a terminal last opened or left it: the moment of the listing while one has it open |
 
@@ -121,7 +121,7 @@ A target is what [`x`](#x-open) takes, found by the same rules, but for a search
 | `--label <text>` | Labels the session it makes; for one new session alone |
 | `-- <command>` | What a new session runs. Several arguments reach the program as they were given; one alone is a line of shell. It can't be given to a session there already |
 
-The four pins can be repeated and mixed. It prints one line for each session, tab-separated, as soon as that session runs:
+The four pins can be repeated and mixed. Targets with no flag are started first, in turn, then those of `-s`, of `-p`, of `-a` and of `-z`. `start` prints one line for each session, tab-separated, as soon as that session runs:
 
 | Column | What it holds |
 |---|---|
@@ -130,8 +130,9 @@ The four pins can be repeated and mixed. It prints one line for each session, ta
 | 3. What was done | `new`, `brought back` or `already running` |
 
 - **A target that finds nothing starts none of them**, and the error names each one that missed. Nor does a line Portal refuses, such as a label for two sessions.
-- **One that fails as it starts doesn't stop the rest.** Why goes to standard error, and the exit code is non-zero.
-- **A program is heard with nobody watching.** A coding agent asks once, as it starts, whether its terminal reads what it says it's doing. So Portal attaches a terminal of its own that nobody sees, answers, and leaves. That takes until the program asks, and at most 10 seconds, so a command that never asks holds `start` up for all 10. Open the session meanwhile and it is yours at once.
+- **One that fails as it starts doesn't stop the rest.** Why goes to standard error, and the exit code is non-zero. A session whose label couldn't be saved is running, and `start` says it has none, the same way.
+- **Don't count on the session having your environment.** One that opens at a shell starts from what a login has (`PATH`, `HOME` and the like, and Portal's own variables), and its shell reads your profile. So put a variable for the command in the command: `-- env NAME=value program`.
+- **A program is heard with nobody watching.** A coding agent asks once, as it starts, whether its terminal reads what it says it's doing. So Portal attaches a terminal of its own that nobody sees, answers, and leaves. That takes until the program asks, and at most 10 seconds, so a command that never asks holds `start` up for all 10. Open the session meanwhile and it is yours at once. For those seconds `xctl list --long` shows it `attached`, and a raw `zmx attach` you switch into it is drawn at 120 by 24 until you press a key.
 
 ### `xctl snooze`
 
@@ -147,7 +148,7 @@ xctl snooze "api tests" --force
 | `--force` | Snooze a session even while its agent is working |
 
 - **A session goes by its exact name or its exact label**, never by part of one or by a pattern. A label several sessions share snoozes none of them, and the error names them.
-- **One whose agent is working is left running**, since the command can't ask first as the picker does, and so is one when Portal can't read what its agent is doing. `--force` snoozes both.
+- **One whose agent is working is left running**, since the command can't ask first as the picker does, and so is one that isn't answering, or whose agent Portal can't read. `--force` snoozes both.
 - **The session it is run in** sleeps only if you name it, and goes last.
 - It prints one line for each session, tab-separated: the name, then `snoozed` or `already asleep`. Why one wasn't snoozed goes to standard error and stops none of the rest. It exits `0` only if every session you named is asleep.
 

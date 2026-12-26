@@ -653,3 +653,23 @@ func TestZmxRuns_LeaveTmuxsTerminalIdentityBehind(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepingEnv(t *testing.T) {
+	binary, log := fakeZmx(t, createdLine)
+	dir := socketDir(t)
+	b := newBackendRunning(t, binary, dir, "PATH=/usr/bin:/bin", "HOME=/Users/leo", "GIT_EDITOR=true", "ZMX_DIR=/elsewhere", "ZMX_SESSION=home")
+	kept := b.KeepingEnv(func(name string) bool { return name == "PATH" || name == "HOME" })
+
+	if _, err := kept.Create(t.Context(), "work", t.TempDir(), []string{"true"}, "MARK=1"); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	env := strings.Split(string(ran(t, log, "env")), "\x00")
+	for key, want := range map[string][]string{
+		"PATH": {"/usr/bin:/bin"}, "HOME": {"/Users/leo"}, "MARK": {"1"}, "ZMX_DIR": {dir}, "GIT_EDITOR": nil, "ZMX_SESSION": nil,
+	} {
+		if got := envValues(env, key); !slices.Equal(got, want) {
+			t.Errorf("the session's %s = %q, want %q", key, got, want)
+		}
+	}
+}

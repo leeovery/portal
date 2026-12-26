@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -38,30 +39,41 @@ func newIndexingCreator(ctx context.Context, store session.ProjectStore, b backe
 }
 
 func (c indexingCreator) CreateFromDir(dir string, command []string) (string, error) {
-	created, err := c.create(dir, command)
+	created, _, err := c.create(dir, command)
 	return created.Name, err
 }
 
-func (c indexingCreator) create(dir string, command []string) (session.Created, error) {
-	created, err := c.minter.Create(c.ctx, dir, command)
+// create makes a session and records it, unrecorded saying why it couldn't be:
+// the session runs all the same. A command waits for the terminal about to
+// attach.
+func (c indexingCreator) create(dir string, command []string) (created session.Created, unrecorded, err error) {
+	minter := c.minter
+	if len(command) > 0 {
+		exe, err := bootstrapExe()
+		if err != nil {
+			return session.Created{}, nil, fmt.Errorf("find Portal's own executable: %w", err)
+		}
+		minter = minter.Under(awaitTerminalHelper(exe)...)
+	}
+	created, err = minter.Create(c.ctx, dir, command)
 	if err != nil {
-		return session.Created{}, err
+		return session.Created{}, nil, err
 	}
 	live := claimed{Name: created.Name, Dir: created.Dir, Created: created.At, PID: created.PID}
 	if live.Created.IsZero() {
 		live = c.askAgain(live)
 	}
-	err = claimSession(c.via, c.b.ValidateName, live, func(idx *sessionindex.Index) error {
+	unrecorded = claimSession(c.via, c.b.ValidateName, live, func(idx *sessionindex.Index) error {
 		idx.RecordProject(created.Name, created.Dir, created.Project)
 		return idx.SetLabel(created.Name, c.label)
 	}, nil)
 	// The store warns of a failed write itself; one before it, taking the
 	// lock, reading the index or a claim the rule refuses, is the caller's to
 	// report.
-	if err != nil && !fileutil.IsWriteFailure(err) {
-		indexLogger.Warn("unrecorded", "op", "unrecorded", "session", created.Name, "via", c.via, "error", err)
+	if unrecorded != nil && !fileutil.IsWriteFailure(unrecorded) {
+		indexLogger.Warn("unrecorded", "op", "unrecorded", "session", created.Name, "via", c.via, "error", unrecorded)
 	}
-	return created, nil
+	return created, unrecorded, nil
 }
 
 // askAgain fills in the creation of the minted session live from a second

@@ -483,6 +483,27 @@ func creatingContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 	})
 
+	t.Run("made through KeepingEnv, keeping nothing, it is a session of the same backend", func(t *testing.T) {
+		s := newSubject(t)
+		if why := s.Lacks(Creating); why != "" {
+			t.Skip(why)
+		}
+		b, ctx := s.Backend(), t.Context()
+		kept := b.KeepingEnv(func(string) bool { return false })
+
+		made, err := kept.Create(ctx, "made", t.TempDir(), []string{"/bin/sleep", "1000"})
+		if err != nil {
+			t.Fatalf("Create = %v", err)
+		}
+
+		if got := listed(t, b, "made"); !got.Answered || got != made {
+			t.Errorf("the backend it came from lists %+v, want the session made, %+v", got, made)
+		}
+		if _, err := kept.Create(ctx, "made", t.TempDir(), nil); !errors.Is(err, backend.ErrSessionExists) {
+			t.Errorf("a second Create = %v, want ErrSessionExists", err)
+		}
+	})
+
 	t.Run("it reports the command it made a session running, each argument the shell would split quoted", func(t *testing.T) {
 		s := newSubject(t)
 		if why := s.Lacks(Creating); why != "" {

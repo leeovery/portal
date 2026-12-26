@@ -27,8 +27,10 @@ type Unseen struct {
 	Began func()
 }
 
-// unseenSize is the size the backend gives a session made with no terminal, so
-// one with nobody on it keeps the size it was made at.
+// unseenSize is the size zmx falls back to for a session made with no terminal
+// to size it by. One made from a command typed at a terminal had that terminal's
+// size until now, since zmx tries /dev/tty first; whoever opens it sizes it
+// again.
 var unseenSize = pty.Winsize{Cols: 120, Rows: 24}
 
 // askedLinger is how long the terminal stays once a program's question is

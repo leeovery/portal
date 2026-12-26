@@ -57,7 +57,7 @@ func newProductionBootstrap() (*productionBootstrap, error) {
 	if err != nil {
 		return nil, err
 	}
-	host, err := newSaverHost(b, dir)
+	host, err := newSaverHost(unopened(b), dir)
 	if err != nil {
 		return nil, err
 	}

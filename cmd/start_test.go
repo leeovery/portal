@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -136,6 +137,15 @@ func assertStarted(t *testing.T, lines [][]string, err error, want ...string) {
 	}
 }
 
+// assertUnopenedEnv checks the session made inherits a login's environment and
+// nothing of its caller's.
+func assertUnopenedEnv(t *testing.T, made backendtest.Call) {
+	t.Helper()
+	if made.Keeps == nil || !made.Keeps("PATH") || made.Keeps("GIT_EDITOR") {
+		t.Errorf("%s was made with its caller's environment, want a login's", made.Name)
+	}
+}
+
 func assertUsage(t *testing.T, err error, says string) {
 	t.Helper()
 	if _, ok := errors.AsType[*UsageError](err); !ok || !strings.Contains(err.Error(), says) {
@@ -161,8 +171,9 @@ func TestStart_AFolderGetsANewSession(t *testing.T) {
 			assertStarted(t, lines, err, w.proj+" new")
 			made := w.created()
 			if len(made) != 1 || made[0].Dir != w.proj || made[0].Name != lines[0][0] || made[0].Command != nil {
-				t.Errorf("Create calls = %+v, want one at %s with a plain shell", made, w.proj)
+				t.Fatalf("Create calls = %+v, want one at %s with a plain shell", made, w.proj)
 			}
+			assertUnopenedEnv(t, made[0])
 			if got := w.attended(); len(got) != 0 {
 				t.Errorf("unseen terminals on %q, want none for a shell, which asks nothing", got)
 			}
@@ -199,8 +210,12 @@ func TestStart_ACommand(t *testing.T) {
 
 			assertStarted(t, lines, err, w.proj+" new")
 			want := slices.Concat([]string{keptExe, "state", "await-terminal", "--"}, session.ShellCommand([]string{tc.line}, "/bin/zsh"))
-			if made := w.created(); len(made) != 1 || !slices.Equal(made[0].Command, want) {
-				t.Errorf("Create calls = %+v, want it run under the helper as %q", made, want)
+			made := w.created()
+			if len(made) != 1 || !slices.Equal(made[0].Command, want) {
+				t.Fatalf("Create calls = %+v, want it run under the helper as %q", made, want)
+			}
+			if made[0].Keeps != nil {
+				t.Error("a command runs in a shell that doesn't read the whole profile: it was made without its caller's environment")
 			}
 			if got := w.attended(); !slices.Equal(got, []string{lines[0][0]}) {
 				t.Errorf("unseen terminals on %q, want one on the new session", got)
@@ -234,6 +249,15 @@ func TestStart_ASleepingSessionIsBroughtBack(t *testing.T) {
 			if got := w.attended(); !slices.Equal(got, tc.attended) {
 				t.Errorf("unseen terminals on %q, want %q", got, tc.attended)
 			}
+			made := w.created()
+			if len(made) != 1 {
+				t.Fatalf("Create calls = %+v, want one", made)
+			}
+			if tc.attended == nil {
+				assertUnopenedEnv(t, made[0])
+			} else if made[0].Keeps != nil {
+				t.Error("a resume command runs in a shell that reads no profile: it was made without its caller's environment")
+			}
 		})
 	}
 
@@ -251,7 +275,7 @@ func TestStart_ASleepingSessionIsBroughtBack(t *testing.T) {
 
 	t.Run("one gone since it was found is said to be, and no folder's session is made for it", func(t *testing.T) {
 		w := newStartWorld(t)
-		withFuncSeam(t, &bringBackFunc, func(context.Context, string) (restore.Brought, error) { return restore.NoLongerKept, nil })
+		withFuncSeam(t, &bringBackUnopened, func(context.Context, string) (restore.Brought, error) { return restore.NoLongerKept, nil })
 
 		lines, err := w.start(t, "-s", "night-Rf4TmZ")
 
@@ -376,6 +400,119 @@ func TestStart_AMissStartsNothing(t *testing.T) {
 			t.Errorf("error = %v, created %+v; want the listing's failure and nothing made", err, w.created())
 		}
 	})
+}
+
+// Whatever becomes of the listings after the first, a session's name is never
+// taken for a folder's.
+func TestStart_ResolvesEveryTargetOnOneListing(t *testing.T) {
+	for _, name := range []string{"api-x7Kd9a", "night-Rf4TmZ"} {
+		t.Run(name, func(t *testing.T) {
+			w := newStartWorld(t)
+			withBackendDeps(t, BackendDeps{Backend: &listsOnce{envBackend: envBackend{Fake: w.fake, env: attachEnv}}})
+			withFuncSeam(t, &bringBackUnopened, func(context.Context, string) (restore.Brought, error) { return restore.BroughtBack, nil })
+
+			// zoxide would find a folder for either.
+			lines, err := w.start(t, name, "-p", w.proj)
+
+			if err != nil || len(lines) != 2 || lines[0][0] != name {
+				t.Errorf("start = %q, %v; want %s, then the folder's", lines, err, name)
+			}
+			if made := w.created(); len(made) != 1 {
+				t.Errorf("Create calls = %+v, want the folder's alone", made)
+			}
+		})
+	}
+}
+
+// listsOnce fails every listing after its first.
+type listsOnce struct {
+	envBackend
+	listed int
+}
+
+func (b *listsOnce) List(ctx context.Context) ([]backend.Session, error) {
+	if b.listed++; b.listed > 1 {
+		return nil, backend.ErrTimeout
+	}
+	return b.envBackend.List(ctx)
+}
+
+func TestStart_ALabelThatCannotBeSaved(t *testing.T) {
+	unread := func(t *testing.T, w *startWorld) {
+		t.Helper()
+		withBackendDeps(t, BackendDeps{Backend: &spoilsIndex{envBackend{Fake: w.fake, env: attachEnv}, t, w.dir}})
+	}
+
+	t.Run("is said, the session running", func(t *testing.T) {
+		w := newStartWorld(t)
+		unread(t, w)
+
+		lines, err := w.start(t, "-p", w.proj, "--label", "api work", "--", "npm", "start")
+
+		if len(lines) != 1 || lines[0][2] != "new" {
+			t.Fatalf("lines = %q, want the session it made", lines)
+		}
+		if err == nil || !strings.Contains(err.Error(), lines[0][0]+` is running, but without its label "api work"`) {
+			t.Errorf("error = %v, want it to say the label was lost", err)
+		}
+	})
+
+	t.Run("one that was asked for none loses nothing", func(t *testing.T) {
+		w := newStartWorld(t)
+		unread(t, w)
+		if lines, err := w.start(t, "-p", w.proj, "--", "npm", "start"); err != nil || len(lines) != 1 {
+			t.Errorf("start = %q, %v; want the session", lines, err)
+		}
+	})
+}
+
+// spoilsIndex leaves sessions.json unreadable as it makes a session, so the
+// session can't be claimed.
+type spoilsIndex struct {
+	envBackend
+	t   *testing.T
+	dir string
+}
+
+func (b *spoilsIndex) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
+	writeSessionsJSON(b.t, b.dir, []byte("{"))
+	return b.Fake.Create(ctx, name, dir, command, env...)
+}
+
+// signalledAsItMakes sends sig to this process as the first session is made.
+type signalledAsItMakes struct {
+	envBackend
+	sig  syscall.Signal
+	sent bool
+}
+
+func (b *signalledAsItMakes) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
+	if !b.sent {
+		b.sent = true
+		if err := syscall.Kill(os.Getpid(), b.sig); err != nil {
+			return backend.Session{}, err
+		}
+		<-startCmd.Context().Done()
+	}
+	return b.Fake.Create(ctx, name, dir, command, env...)
+}
+
+func TestStart_CutShort(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		t.Run(sig.String()+" as a session is made reports it, and starts nothing more", func(t *testing.T) {
+			w := newStartWorld(t)
+			withBackendDeps(t, BackendDeps{Backend: &signalledAsItMakes{envBackend: envBackend{Fake: w.fake, env: attachEnv}, sig: sig}})
+
+			lines, err := w.start(t, "-p", w.proj, "-a", "proj", "--", "npm", "start")
+
+			if err == nil || !strings.Contains(err.Error(), "stopped before every session was started") {
+				t.Errorf("error = %v, want it said to have stopped", err)
+			}
+			if made := w.created(); len(made) != 1 || len(lines) != 1 || lines[0][0] != made[0].Name || lines[0][2] != "new" {
+				t.Errorf("lines = %q, created %+v; want the one made, reported", lines, made)
+			}
+		})
+	}
 }
 
 func TestStart_RefusesAMistakenLine(t *testing.T) {
