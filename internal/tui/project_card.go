@@ -37,14 +37,6 @@ const (
 	editFields
 )
 
-func (m Model) handleEditProjectKey() (tea.Model, tea.Cmd) {
-	pi, ok := m.chosenProject()
-	if !ok {
-		return m, nil
-	}
-	return m.editProjectOf(pi.Project)
-}
-
 // notAProject is said of a session or a folder no project is stored for, so
 // there is nothing to edit.
 const notAProject = "%s isn't a saved project, so there is nothing to edit"
@@ -132,7 +124,7 @@ func (m Model) moveInProjectCard(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		cmd := m.useFolderGroup()
 		return m, cmd
 	case isRuneKey(pressed, "d"):
-		return m.askRemoveProject(m.edit.project, true)
+		return m.askRemoveProject(m.edit.project)
 	}
 	return m, nil
 }

@@ -5,15 +5,20 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/leeovery/portal/internal/theme"
 )
 
 const rightAnchoredCanvasWidth = 120
 
+func mutedText(s string, th theme.Theme) string {
+	return headerStyle(th.TextMuted, th, false).Render(s)
+}
+
 func TestAssembleRightAnchoredRow_WideEmitsClusterSpacerAnchor(t *testing.T) {
 	const w = rightAnchoredCanvasWidth
-	left := renderFooterDetail("left", testDarkTheme(t), false)
+	left := mutedText("left", testDarkTheme(t))
 	leftWidth := lipgloss.Width(left)
-	rightSeg := renderFooterDetail("? help", testDarkTheme(t), false)
+	rightSeg := mutedText("? help", testDarkTheme(t))
 	rightWidth := lipgloss.Width(rightSeg)
 
 	row := assembleRightAnchoredRow(left, leftWidth, rightSeg, rightWidth, w, testDarkTheme(t), false)
@@ -35,9 +40,9 @@ func TestAssembleRightAnchoredRow_WideEmitsClusterSpacerAnchor(t *testing.T) {
 }
 
 func TestAssembleRightAnchoredRow_NarrowDegradeKeepsAnchorDropsCluster(t *testing.T) {
-	left := renderFooterDetail("left", testDarkTheme(t), false)
+	left := mutedText("left", testDarkTheme(t))
 	leftWidth := lipgloss.Width(left)
-	rightSeg := renderFooterDetail("? help", testDarkTheme(t), false)
+	rightSeg := mutedText("? help", testDarkTheme(t))
 	rightWidth := lipgloss.Width(rightSeg)
 
 	w := leftWidth + rightWidth
@@ -64,9 +69,9 @@ func TestAssembleRightAnchoredRow_NarrowDegradeKeepsAnchorDropsCluster(t *testin
 
 func TestAssembleRightAnchoredRow_BelowAnchorRendersEmpty(t *testing.T) {
 	th := testDarkTheme(t)
-	left := renderFooterDetail("left", th, false)
+	left := mutedText("left", th)
 	leftWidth := lipgloss.Width(left)
-	rightSeg := renderFooterDetail("? help", th, false)
+	rightSeg := mutedText("? help", th)
 	rightWidth := lipgloss.Width(rightSeg)
 
 	w := rightWidth - 1
@@ -85,7 +90,7 @@ func TestAssembleRightAnchoredRow_BelowAnchorRendersEmpty(t *testing.T) {
 
 func TestAssembleRightAnchoredRow_NoRightAnchorPadsLeft(t *testing.T) {
 	const w = rightAnchoredCanvasWidth
-	left := renderFooterDetail("left", testDarkTheme(t), false)
+	left := mutedText("left", testDarkTheme(t))
 	leftWidth := lipgloss.Width(left)
 
 	row := assembleRightAnchoredRow(left, leftWidth, "", 0, w, testDarkTheme(t), false)
@@ -94,54 +99,4 @@ func TestAssembleRightAnchoredRow_NoRightAnchorPadsLeft(t *testing.T) {
 	if row != want {
 		t.Errorf("no-anchor row != headerPadRight(left, …):\n got=%q\nwant=%q", row, want)
 	}
-}
-
-func TestFooters_RouteThroughSharedAssembler_NarrowDegradeIdentical(t *testing.T) {
-	th := testDarkTheme(t)
-
-	core, helpEntry := splitFooterEntries(projectsKeymap())
-	if helpEntry == nil {
-		t.Fatal("projectsKeymap must carry the right-aligned ? help anchor")
-	}
-	rightWidth := lipgloss.Width(renderFooterEntry(*helpEntry, th.AccentPrimary, th, false))
-
-	rightSeg := renderFooterEntry(*helpEntry, th.AccentPrimary, th, false)
-	clusters := map[string]string{
-		"standard":  renderFooterCluster(core, th, false),
-		"filtering": renderFilterCluster(filteringFooterEntries(th), th, false),
-		"applied":   renderFilterCluster(projectsFilterAppliedFooterEntries(th), th, false),
-	}
-	for name, left := range clusters {
-		leftWidth := lipgloss.Width(left)
-		w := leftWidth + rightWidth
-		if leftWidth+1+rightWidth <= w {
-			t.Fatalf("[%s] setup width %d is not at/below the degrade boundary", name, w)
-		}
-
-		got := assembleRightAnchoredRow(left, leftWidth, rightSeg, rightWidth, w, th, false)
-		want := headerPadLeft(rightSeg, rightWidth, w, th, false)
-		if got != want {
-			t.Errorf("[%s w=%d] assembler degrade != headerPadLeft(rightSeg, …):\n got=%q\nwant=%q", name, w, got, want)
-		}
-		if !strings.Contains(footerVisible(got), "? help") {
-			t.Errorf("[%s w=%d] assembler degrade must KEEP the ? help anchor:\n%q", name, w, footerVisible(got))
-		}
-	}
-
-	tinyWidth := rightWidth
-	renders := map[string]string{
-		"standard":  lastLine(renderProjectsFooter(projectsKeymap(), tinyWidth, th, false)),
-		"filtering": lastLine(renderFilteringFooter(tinyWidth, th, false)),
-		"applied":   lastLine(renderProjectsFilterAppliedFooter(tinyWidth, th, false)),
-	}
-	for name, row := range renders {
-		if got := strings.TrimSpace(footerVisible(row)); got != "? help" {
-			t.Errorf("[%s w=%d] the anchor-width render = %q, want the bare %q", name, tinyWidth, got, "? help")
-		}
-	}
-}
-
-func lastLine(s string) string {
-	lines := strings.Split(s, "\n")
-	return lines[len(lines)-1]
 }

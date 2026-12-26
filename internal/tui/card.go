@@ -124,7 +124,7 @@ func (p cardPen) noteRows(n cardNote) []string {
 	}
 	indent := lipgloss.Width(lead)
 	var rows []string
-	for _, line := range wrapCappedAtSpaces(n.text, max(p.room()-indent, 1), cardNoteRows, footerEllipsis) {
+	for _, line := range wrapCappedAtSpaces(n.text, max(p.room()-indent, 1), cardNoteRows, "…") {
 		rows = append(rows, p.says(inkedText{i, lead + line}))
 		lead = spaces(indent)
 	}

@@ -689,7 +689,7 @@ const projectsReadPhrase = "could not read projects.json"
 
 // projectsFailureDetail gives a projects.json that does not decode its decoder's
 // reason, which names the field, the value or the byte at fault. The picker's
-// Projects page sends the user here for it.
+// new-session card sends the user here for it.
 func projectsFailureDetail(err error) string {
 	if errors.Is(err, project.ErrMalformed) {
 		return err.Error()

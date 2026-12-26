@@ -309,55 +309,6 @@ func TestFixtureNamesIncludesNoGroupsSignpost(t *testing.T) {
 	}
 }
 
-func TestProjectsFixture(t *testing.T) {
-	fx, err := capture.FixtureByName("projects")
-	if err != nil {
-		t.Fatalf("FixtureByName(projects): %v", err)
-	}
-
-	m := tui.Build(fx.Deps(darkBuiltinTheme(t)))
-	if m.ActivePage() != tui.PageSessions {
-		t.Errorf("ActivePage() = %d, want PageSessions (the tape types x to reach Projects)", m.ActivePage())
-	}
-
-	catalog, err := fx.Deps(darkBuiltinTheme(t)).ProjectStore.Load()
-	if err != nil {
-		t.Fatalf("ProjectStore.Load: %v", err)
-	}
-	const wantCount = 14
-	if len(catalog.Projects) != wantCount {
-		t.Fatalf("projects fixture has %d projects, want %d (matches the reference count)", len(catalog.Projects), wantCount)
-	}
-	seen := map[string]bool{}
-	for i, p := range catalog.Projects {
-		if p.Name == "" {
-			t.Errorf("project[%d] has an empty name", i)
-		}
-		if !strings.HasPrefix(p.Path, "/") {
-			t.Errorf("project[%d] %q path %q is not an absolute real-looking path", i, p.Name, p.Path)
-		}
-		if seen[p.Name] {
-			t.Errorf("project[%d] name %q is a duplicate (must be deterministic & unique)", i, p.Name)
-		}
-		seen[p.Name] = true
-	}
-	if catalog.Projects[0].Name != "relay-v1-api" {
-		t.Errorf("projects fixture first project = %q, want %q (the reference cursor row)", catalog.Projects[0].Name, "relay-v1-api")
-	}
-}
-
-func TestFixtureNamesIncludesProjects(t *testing.T) {
-	found := false
-	for _, n := range capture.FixtureNames() {
-		if n == "projects" {
-			found = true
-		}
-	}
-	if !found {
-		t.Errorf("FixtureNames() %v does not include projects", capture.FixtureNames())
-	}
-}
-
 func TestPreviewScreenFixture(t *testing.T) {
 	fx, err := capture.FixtureByName("preview-screen")
 	if err != nil {

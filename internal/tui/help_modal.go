@@ -124,8 +124,8 @@ func modalTitleIn(accent theme.Token, glyph, title string, th theme.Theme, colou
 func helpModalBodyRows(entries []keymapEntry, th theme.Theme, colourless bool) []string {
 	rows := make([]string, 0, len(entries))
 	for _, e := range entries {
-		// Skip the `?` self-entry — a help modal does not list its own open key.
-		if e.RightAligned {
+		// A help modal doesn't list the key that opens it.
+		if e.Key == helpKey {
 			continue
 		}
 		rows = append(rows, helpModalRow(e, th, colourless))
@@ -166,8 +166,8 @@ func isDestructiveHelpKey(e keymapEntry) bool {
 	return e.Destructive
 }
 
-// Key-exclusive: Esc must not fall through to the page's clear-filter/quit —
-// help opened over an applied filter dismisses the help only.
+// Key-exclusive: Esc must not fall through to the list's, which clears what is
+// found or quits: over a list being found in it closes the help alone.
 func (m Model) updateHelpModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if !ok {
@@ -196,10 +196,7 @@ func (m Model) helpScrolledBy(delta int) int {
 // active page: filtered through the same slice the footer renders from, so a
 // blocked key leaves both surfaces in lockstep.
 func (m Model) helpModalEntries() ([]keymapEntry, []helpLegendEntry) {
-	switch {
-	case m.activePage == PageProjects:
-		return m.projectsHelpKeymap(), nil
-	case m.previewForm() == previewWhole:
+	if m.previewForm() == previewWhole {
 		return m.previewKeymap(), nil
 	}
 	return m.sessionsHelpKeymap(), sessionsMarkLegend(m.themeState.active, m.colourless)

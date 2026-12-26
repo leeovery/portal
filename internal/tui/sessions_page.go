@@ -52,12 +52,9 @@ const blankOverFooter = 1
 // and footer leave it, and the width its preview does.
 func (m *Model) applySessionListSize() {
 	m.sessionBandRows = m.sessionBandHeight()
-	width := m.contentWidth()
-	reserved := m.headerHeight(width) + m.sessionBandRows + blankOverFooter + m.sessionFooterHeight(width)
+	reserved := headerRows + m.sessionBandRows + blankOverFooter + footerRows
 	m.sessionList.setSize(m.listWidth(), max(m.sessionsHeight()-reserved, 0))
 }
-
-func (m Model) sessionFooterHeight(width int) int { return m.chromeAt(width).sessionFooter }
 
 // sessionBandHeight is measured off the very rows viewSessionList composes, so
 // what is reserved is what is drawn.
@@ -115,6 +112,20 @@ func (m *Model) rebuildSessionList() {
 	m.applySessionListSize()
 }
 
+// cursorHeld reports whether a re-list keeps the sessions' cursor on its
+// session. Until the picker has settled on what it opens with, a cursor was put on
+// the first row by no one, so it stays there whatever that comes to show, unless
+// the user has begun or a prompt has opened on its session.
+func (m Model) cursorHeld() bool {
+	return m.openingSettled || m.begun || m.modal != modalNone
+}
+
+// moveSessionCursor puts the cursor on the session name, leaving it where it is
+// when it isn't listed. One folded away has it on the line it folded into.
+func (m *Model) moveSessionCursor(name string) {
+	m.sessionList.moveTo(lineID{lineSession, name})
+}
+
 // A pure read — it never mutates state. Nil when no SessionLister is wired.
 func (m Model) fetchSessionsCmd() tea.Cmd {
 	if m.sessionLister == nil {
@@ -163,7 +174,7 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 	}
 
 	m.sessionsLoaded = true
-	m.evaluateDefaultPage()
+	m.settleOpening()
 	landingCmd := m.applyLanding()
 	detectCmd := m.maybeDispatchDetectionCmd()
 	return m, tea.Batch(cmd, landingCmd, detectCmd, m.watchSessions())
@@ -261,7 +272,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case isRuneKey(msg, "q"):
 			return m, tea.Quit
-		// Multi-select suppresses the row actions k/z/r/n/e/x — none compose with a
+		// Multi-select suppresses the row actions k/z/r/n/e — none compose with a
 		// marked set, and n would quit the picker, silently discarding it. The arms
 		// stay present so default-mode dispatch is unchanged.
 		case isRuneKey(msg, "k"):
@@ -303,12 +314,6 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the mode with the marked set unaffected.
 		case isRuneKey(msg, "t"):
 			return m.handleThemePanelKey()
-		case isRuneKey(msg, "x"):
-			if m.multiSelectMode {
-				return m, nil
-			}
-			m.activePage = PageProjects
-			return m, nil
 		case keyIsCode(msg, tea.KeyEnter):
 			if m.multiSelectMode {
 				return m.handleMultiSelectEnter()

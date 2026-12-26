@@ -76,7 +76,7 @@ func (s *memoryProjects) at(path string) int {
 func (s *memoryProjects) Remove(path, _ string) error {
 	defer s.lock("remove " + path)()
 	if s.err == nil {
-		s.catalog.Projects = slices.Delete(slices.Clone(s.catalog.Projects), s.at(path), s.at(path)+1)
+		s.catalog = s.catalog.Removed(path)
 	}
 	return s.err
 }
@@ -116,6 +116,22 @@ func (s *memoryProjects) ClearGroup(path, _ string) (project.GroupChange, error)
 		s.catalog.Projects[s.at(path)].Group = ""
 	}
 	return project.GroupChange{}, s.err
+}
+
+func (s *memoryProjects) HideGroup(group string, hidden bool, _ string) error {
+	defer s.lock("hide " + group)()
+	if s.err == nil {
+		s.catalog = s.catalog.GroupHidden(group, hidden)
+	}
+	return s.err
+}
+
+func (s *memoryProjects) ShowEveryGroup(string) error {
+	defer s.lock("show every group")()
+	if s.err == nil {
+		s.catalog = s.catalog.EveryGroupShown()
+	}
+	return s.err
 }
 
 // cardOn is the list with the card of the project called name open over it.
@@ -521,20 +537,4 @@ func TestAnAliasThatNamesAnotherFolderNowIsKept(t *testing.T) {
 	if _, there := aliases.aliases["b"]; there || len(m.edit.aliases.values) != 0 {
 		t.Errorf("the aliases are %v and the card has %q, want b gone", aliases.aliases, m.edit.aliases.values)
 	}
-}
-
-func (s *memoryProjects) HideGroup(group string, hidden bool, _ string) error {
-	defer s.lock("hide " + group)()
-	if s.err == nil {
-		s.catalog = s.catalog.GroupHidden(group, hidden)
-	}
-	return s.err
-}
-
-func (s *memoryProjects) ShowEveryGroup(string) error {
-	defer s.lock("show every group")()
-	if s.err == nil {
-		s.catalog = s.catalog.EveryGroupShown()
-	}
-	return s.err
 }

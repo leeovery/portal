@@ -21,7 +21,6 @@
                                 │  k            Kill the session                       │
                                 │  e            Edit the session's project             │
                                 │  m            Pick several to open                   │
-                                │  x            Switch to Projects                     │
                                 │  t            Theme picker                           │
                                 │  q            Quit                                   │
                                 │  esc          Clear, cancel or quit                  │
@@ -34,6 +33,7 @@
                                 │  z            Asleep: opening it brings it back      │
                                 │  !            Not answering                          │
                                 ╰──────────────────────────────────────────────────────╯
+
 
 
 

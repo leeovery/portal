@@ -64,7 +64,7 @@ func TestFlashSlotClaim_TierOrder(t *testing.T) {
 	})
 }
 
-func TestFlashSlotClaim_BothArbitersOpenWithIt(t *testing.T) {
+func TestFlashSlotClaim_TheBandOpensWithIt(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		set  func(m *Model)
@@ -78,17 +78,12 @@ func TestFlashSlotClaim_BothArbitersOpenWithIt(t *testing.T) {
 
 			wantRole, wantMessage, wantOK := m.flashSlotClaim()
 			if !wantOK {
-				t.Fatal("the shared claim did not take the slot; the fixture is wrong")
+				t.Fatal("the claim did not take the slot; the fixture is wrong")
 			}
 
 			role, message, ok := m.activeNoticeBand()
 			if role != wantRole || message != wantMessage || ok != wantOK {
-				t.Errorf("Sessions band = (%v, %q, %v), want the shared claim's (%v, %q, %v)", role, message, ok, wantRole, wantMessage, wantOK)
-			}
-
-			role, message, ok = m.activeProjectNoticeBand()
-			if role != wantRole || message != wantMessage || ok != wantOK {
-				t.Errorf("Projects band = (%v, %q, %v), want the shared claim's (%v, %q, %v)", role, message, ok, wantRole, wantMessage, wantOK)
+				t.Errorf("the band = (%v, %q, %v), want the claim's (%v, %q, %v)", role, message, ok, wantRole, wantMessage, wantOK)
 			}
 		})
 	}

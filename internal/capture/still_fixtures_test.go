@@ -51,7 +51,7 @@ func TestSessionsHelpFixture_DrawsTheKeybindingsModal(t *testing.T) {
 
 	assertLineHolds(t, frame, "? Keybindings", "esc close")
 	assertLineHolds(t, frame, "/", "Find a session")
-	assertLineHolds(t, frame, "x", "Switch to Projects")
+	assertLineHolds(t, frame, "n", "Start a new session")
 	if strings.Contains(frame, "orchard-pipeline-code-based") {
 		t.Errorf("the modal draws over the sessions page alone, yet a session row shows:\n%s", frame)
 	}

@@ -7,17 +7,16 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-func (m *Model) evaluateDefaultPage() {
-	if m.defaultPageEvaluated {
+// settleOpening lands what the picker was opened with, once, when the sessions and
+// the projects have both been read.
+func (m *Model) settleOpening() {
+	if m.openingSettled {
 		return
 	}
 	if !m.sessionsLoaded || !m.projectsLoaded {
 		return
 	}
-	m.defaultPageEvaluated = true
-	if !m.begun {
-		m.activePage = PageSessions
-	}
+	m.openingSettled = true
 
 	m.applyInitialFilter()
 	m.applySearchLanding()

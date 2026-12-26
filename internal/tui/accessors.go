@@ -52,30 +52,6 @@ func (m *Model) SetSessionListFilter(text string) {
 	m.sessionList.filterTo(text, list.FilterApplied)
 }
 
-func (m Model) ProjectListFilterValue() string {
-	return m.projectList.FilterValue()
-}
-
-func (m Model) ProjectListItems() []list.Item {
-	return m.projectList.Items()
-}
-
-func (m Model) ProjectListSize() (int, int) {
-	return m.projectList.Width(), m.projectList.Height()
-}
-
-func (m Model) ProjectListFilterState() list.FilterState {
-	return m.projectList.FilterState()
-}
-
-func (m Model) ProjectListVisibleItems() []list.Item {
-	return m.projectList.VisibleItems()
-}
-
-func (m *Model) SetProjectListFilter(text string) {
-	filterList(&m.projectList, text, list.FilterApplied)
-}
-
 func (m Model) ActivePage() page {
 	return m.activePage
 }
@@ -100,12 +76,6 @@ func (m Model) FatalError() error {
 
 func (m Model) BufferedWarnings() []BootstrapWarning {
 	return m.bufferedWarnings
-}
-
-// PendingBootstrapWarnings returns the warnings no notice band holds, which the
-// teardown still owes the terminal.
-func (m Model) PendingBootstrapWarnings() []BootstrapWarning {
-	return m.pendingBootstrapWarnings
 }
 
 // WarningsOwedAtTeardown is the set the teardown still owes the terminal:

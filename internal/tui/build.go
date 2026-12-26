@@ -138,8 +138,7 @@ type Deps struct {
 }
 
 // SearchForm is the term a session search opened the picker with. It declares
-// the session domain, so its landing is the Sessions page whatever the term
-// matches.
+// the session domain, so it lands on the list whatever the term matches.
 type SearchForm struct {
 	Term string
 	// Decide classifies the search against the session list at the point that

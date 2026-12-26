@@ -48,7 +48,7 @@ func coldWorld() *Fixture { return sessionsFewFixture() }
 // personal and lumen in none, opened by state. demo/portal-tour.tape presses s
 // at 1.5, 3.5 and 5.5, by group, most recent and by state again; / at 7, typing
 // a term after it; esc at 9.5; ↓↓ at 10.5; ␣ at 11.5 to preview, ↓ at 13.5
-// to the next session's, ␣ at 15 back; x at 16 to Projects and x at 18 back; and
+// to the next session's, ␣ at 15 back; n at 16 to start a session and esc at 18; and
 // hides at 20, a row selected. Over the same world, demo/themes.tape presses t
 // to open the theme panel, arrows through the six built-ins, each previewed as
 // the cursor reaches it, and closes it with esc: Enter would commit, through no

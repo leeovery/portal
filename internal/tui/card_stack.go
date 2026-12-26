@@ -36,7 +36,7 @@ func cardOf(open modalState) (cardKind, bool) {
 	case modalNewSession:
 		return cardKind{
 			view: Model.viewNewSession, update: Model.updateNewSession, settle: (*Model).settleNewSession,
-			back:   (*Model).readAliases,
+			back:   (*Model).uncoverNewSession,
 			clear:  func(m *Model) { m.newSession = m.newSession.cleared() },
 			note:   func(m *Model) *cardNote { return &m.newSession.note },
 			typing: func(m Model) bool { return m.newSession.start.dir == "" },

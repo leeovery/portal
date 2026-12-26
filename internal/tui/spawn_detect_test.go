@@ -44,6 +44,7 @@ func dispatchWarmDetection(t *testing.T, det TerminalDetector, res spawn.Adapter
 	t.Helper()
 	m := New(fakeLister{},
 		WithProjectStore(stubProjectStore{}),
+		WithSessionCreator(&recordingCreator{}),
 		WithTerminalDetector(det),
 		WithResolve(res),
 	)
@@ -179,23 +180,18 @@ func TestDetection_FilterApplyClear_NoReDispatch(t *testing.T) {
 	assertNoReDispatch(t, model.(Model), det, res, "filter apply/clear")
 }
 
-func TestDetection_ProjectsEditReturn_NoReDispatch(t *testing.T) {
+func TestDetection_ACardClosed_NoReDispatch(t *testing.T) {
 	det := &fakeDetector{identity: ghosttyIdentity()}
 	res := &countingResolve{fn: nativeResolve()}
 	m := warmResolvedModel(t, det, res.resolve)
 	assertDetectionResolvedOnce(t, m, det, res)
 
-	var model tea.Model = m
-	model, _ = model.Update(press('x'))
-	if model.(Model).ActivePage() != PageProjects {
-		t.Fatalf("setup: x on Sessions must land on PageProjects, got %v", model.(Model).ActivePage())
+	model, _ := m.Update(press('n'))
+	if model.(Model).modal != modalNewSession {
+		t.Fatalf("setup: n opened modal %v, want the new-session card", model.(Model).modal)
 	}
-	model, cmd := model.Update(press('x'))
-	if model.(Model).ActivePage() != PageSessions {
-		t.Fatalf("setup: x on Projects must return to PageSessions, got %v", model.(Model).ActivePage())
-	}
-	final := drainBatchToModel(t, model.(Model), cmd)
-	assertNoReDispatch(t, final, det, res, "projects-edit→Sessions return")
+	model, cmd := model.Update(keyEsc)
+	assertNoReDispatch(t, drainBatchToModel(t, model.(Model), cmd), det, res, "a card closed")
 }
 
 func TestDetection_ColdLoadingToSessions_DispatchesOnce(t *testing.T) {

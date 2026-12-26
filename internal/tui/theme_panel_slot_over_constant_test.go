@@ -70,7 +70,7 @@ func TestSlotOverConstant_NilPersisterIsInert(t *testing.T) {
 		rows := arrowValidRows(t, 4)
 		persisted, target := rows[0].Slug, rows[2].Slug
 
-		m := openCommitPanel(t, newArrowPanelDeps(t, rows, persisted), PageSessions, persisted)
+		m := openCommitPanel(t, newArrowPanelDeps(t, rows, persisted), persisted)
 		if m.themeState.persister != nil {
 			t.Fatalf("fixture: the model holds persister %#v, want none", m.themeState.persister)
 		}

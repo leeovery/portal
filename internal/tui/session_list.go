@@ -67,9 +67,6 @@ type lineID struct {
 
 type lineIDer interface{ lineID() lineID }
 
-// lineID is a project by its path, on the projects' own list.
-func (i ProjectItem) lineID() lineID { return lineID{lineProject, i.Project.Path} }
-
 func (i SessionItem) lineID() lineID { return lineID{lineSession, i.Session.Name} }
 func (i GroupItem) lineID() lineID   { return lineID{lineGroup, foldKey(i.Group)} }
 func (i AsleepItem) lineID() lineID  { return lineID{lineAsleep, foldKey(i.Group)} }

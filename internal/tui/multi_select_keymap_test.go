@@ -9,7 +9,6 @@ import (
 
 var (
 	keyK     = tea.KeyPressMsg{Code: 'k', Text: "k"}
-	keyX     = tea.KeyPressMsg{Code: 'x', Text: "x"}
 	keyR     = tea.KeyPressMsg{Code: 'r', Text: "r"}
 	keyQ     = tea.KeyPressMsg{Code: 'q', Text: "q"}
 	keyCtrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
@@ -60,20 +59,6 @@ func TestMultiSelectSuppressesRowActions(t *testing.T) {
 		}
 		if !m.MultiSelectActive() {
 			t.Errorf("k must not exit multi-select mode")
-		}
-	})
-
-	t.Run("x does not switch to Projects in mode", func(t *testing.T) {
-		m := NewModelWithSessions(twoFlatSessions())
-		m = enterMultiSelect(t, m)
-
-		m = pressSession(t, m, keyX)
-
-		if m.activePage != PageSessions {
-			t.Errorf("x must be a no-op in multi-select mode; active page = %d, want PageSessions", m.activePage)
-		}
-		if !m.MultiSelectActive() {
-			t.Errorf("x must not exit multi-select mode")
 		}
 	})
 
@@ -320,16 +305,6 @@ func TestOutOfModeRowActionsUnchanged(t *testing.T) {
 		}
 		if m.pendingKill.Name != "alpha" {
 			t.Errorf("kill target = %q, want alpha", m.pendingKill.Name)
-		}
-	})
-
-	t.Run("x switches to the Projects page", func(t *testing.T) {
-		m := NewModelWithSessions([]Session{{Name: "alpha"}})
-
-		m = pressSession(t, m, keyX)
-
-		if m.activePage != PageProjects {
-			t.Errorf("out of mode, x must switch to Projects; active page = %d", m.activePage)
 		}
 	})
 

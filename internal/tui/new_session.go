@@ -49,6 +49,7 @@ type startAsked struct {
 
 const (
 	newSessionTitle       = "Start a new session"
+	newSessionPrompt      = "/ "
 	newSessionPlaceholder = "type a project, an alias or a path"
 	newSessionWidth       = 80
 	// mostStarts is how many folders the card shows at once.
@@ -82,6 +83,12 @@ func (m *Model) openNewSession(text string) {
 	m.newSession.list.ask()
 	m.readAliases()
 	m.openCard(modalNewSession)
+}
+
+// uncoverNewSession is the card shown again as one open over it closes.
+func (m *Model) uncoverNewSession() {
+	m.newSession.list.uncovered = true
+	m.readAliases()
 }
 
 func (m *Model) readAliases() {
@@ -139,7 +146,7 @@ func (m Model) typeInNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 	was := s.input.Value()
 	var cmd tea.Cmd
 	s.input, cmd = s.input.Update(msg)
-	if s.input.Value() != was {
+	if strings.TrimSpace(s.input.Value()) != strings.TrimSpace(was) {
 		s.list.ask()
 	}
 	return m, cmd
@@ -273,7 +280,7 @@ func oneLine(text string) string {
 func (m Model) newSessionBox(pen cardPen) string {
 	input := m.newSession.input
 	row := pen.row(pen.room(), false)
-	row.put(bold(accentKey), filterPromptPrefix)
+	row.put(bold(accentKey), newSessionPrompt)
 	row.cells.WriteString(pen.typed(input.Value(), input.Position(), pen.room()-row.at, bold(accentPrimary)))
 	if input.Value() == "" {
 		row.put(plain(textSubtle), " "+newSessionPlaceholder)

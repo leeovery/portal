@@ -75,13 +75,10 @@ func modelWithSeams(t *testing.T, sessions []Session, history HistoryReader) Mod
 	}
 	l := newSessionList(sessionItems(rows))
 	l.setSize(80, 24)
-	pl := newProjectList()
-	pl.SetSize(80, 24)
 	return Model{
 		themeState:  themeState{active: testDarkTheme(t)},
 		sessions:    sessions,
 		sessionList: l,
-		projectList: pl,
 		activePage:  PageSessions,
 		termWidth:   80,
 		termHeight:  24,

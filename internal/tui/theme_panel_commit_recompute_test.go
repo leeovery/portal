@@ -353,7 +353,7 @@ func newSplitPanelModel(t *testing.T, opened, reassembled []theme.Row, cursorSlu
 	persister := &fakeThemePersister{}
 	deps := stubPanelDeps(enumerator, theme.ConstantNomination(target.Theme), theme.RawKeys{Theme: cursorSlug})
 	deps.ThemePersister = persister
-	return openCommitPanel(t, deps, PageSessions, cursorSlug), enumerator, persister
+	return openCommitPanel(t, deps, cursorSlug), enumerator, persister
 }
 
 // The clamp lands on the first SELECTABLE row, which is why the reassembly

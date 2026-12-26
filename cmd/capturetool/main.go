@@ -15,7 +15,7 @@
 //	capturetool --fixture sessions-few --print --ansi --size 100x30
 //	capturetool --scenario portal-cold                             played full screen, in real time
 //	capturetool --frames testdata/vhs/frames                       every frame, written afresh
-//	capturetool --frames testdata/vhs/frames sessions-few projects
+//	capturetool --frames testdata/vhs/frames sessions-few loading-screen
 //
 // --theme names either a built-in slug or a path to a theme file. Both are an
 // input rather than config discovery: nothing here reads prefs, resolves the

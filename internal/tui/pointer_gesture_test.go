@@ -7,7 +7,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/leeovery/portal/internal/project"
 )
 
 // A trackpad's momentum steps arrive about this far apart.
@@ -332,9 +331,12 @@ func TestWheelGestureBegunUnderTheBurstLockNeverMovesTheList(t *testing.T) {
 	requireSessionIndex(t, m, 1, "a fresh swipe once the lock lifted")
 }
 
+// filterLetters are typed into a filter, each of them one of the list's commands.
+const filterLetters = "anqs"
+
 // typeAmidSwipes types each letter with a wheel step before it, and fails if any
-// letter ran as a command rather than reaching the page's filter.
-func typeAmidSwipes(t *testing.T, m Model, clock *wheelClock, page filterPage, letters string) Model {
+// letter ran as a command rather than reaching the filter.
+func typeAmidSwipes(t *testing.T, m Model, clock *wheelClock, letters string) Model {
 	t.Helper()
 	for _, r := range letters {
 		m = swipe(t, m, clock, 1)
@@ -343,118 +345,68 @@ func typeAmidSwipes(t *testing.T, m Model, clock *wheelClock, page filterPage, l
 		if isQuitCmd(cmd) {
 			t.Fatalf("%q after a wheel step quit the picker", r)
 		}
-		if m.activePage != page.page || !page.list(m).SettingFilter() {
-			t.Fatalf("%q after a wheel step left the filter input unfocused (page %v)", r, m.activePage)
+		if !m.sessionList.SettingFilter() {
+			t.Fatalf("%q after a wheel step left the filter input unfocused", r)
 		}
 	}
 	return m
 }
 
-// A filtering page, with letters each of which is one of its commands.
-type filterPage struct {
-	name    string
-	page    page
-	model   func(t *testing.T) Model
-	list    func(Model) pickerList
-	letters string
-}
-
-var filterPages = []filterPage{
-	{
-		name: "sessions",
-		page: PageSessions,
-		model: func(t *testing.T) Model {
-			return pointerSessionsModel(t, pointerTermH, pointerSessions("alpha", "bravo", "charlie"))
-		},
-		list:    func(m Model) pickerList { return m.sessionList },
-		letters: "anqs",
-	},
-	{
-		name: "projects",
-		page: PageProjects,
-		model: func(t *testing.T) Model {
-			projects := []project.Project{
-				{Path: "/work/orion", Name: "Orion"},
-				{Path: "/work/vega", Name: "Vega"},
-				{Path: "/work/lyra", Name: "Lyra"},
-			}
-			return pointerProjectsModel(t, projects, &recordingCreator{})
-		},
-		list:    func(m Model) pickerList { return m.projectList },
-		letters: "oxeq",
-	},
+func threeSessions(t *testing.T) Model {
+	t.Helper()
+	return pointerSessionsModel(t, pointerTermH, pointerSessions("alpha", "bravo", "charlie"))
 }
 
 func TestWheelStepsNeverReachTheListWhileItsFilterIsFocused(t *testing.T) {
 	slash := tea.KeyPressMsg{Code: '/', Text: "/"}
-	for _, fp := range filterPages {
-		t.Run(fp.name+": momentum from the list while typing", func(t *testing.T) {
-			m := fp.model(t)
-			clock := stageWheelClock(&m)
-			m = swipe(t, m, clock, 2)
-			m, _ = pointerUpdate(t, m, slash)
-			m = typeAmidSwipes(t, m, clock, fp, fp.letters)
-			if got := fp.list(m).FilterValue(); got != fp.letters {
-				t.Fatalf("the filter holds %q, want every letter typed", got)
-			}
-		})
-
-		t.Run(fp.name+": a fresh swipe while typing", func(t *testing.T) {
-			m := fp.model(t)
-			clock := stageWheelClock(&m)
-			m, _ = pointerUpdate(t, m, slash)
-			clock.at = clock.at.Add(wheelSettle)
-			m = typeAmidSwipes(t, m, clock, fp, fp.letters[:1])
-			clock.at = clock.at.Add(wheelSettle)
-			m = typeAmidSwipes(t, m, clock, fp, fp.letters[1:])
-			if got := fp.list(m).FilterValue(); got != fp.letters {
-				t.Fatalf("the filter holds %q, want every letter typed", got)
-			}
-		})
-
-		t.Run(fp.name+": a swipe begun in the filter, which then closes", func(t *testing.T) {
-			m := fp.model(t)
-			clock := stageWheelClock(&m)
-			m, _ = pointerUpdate(t, m, slash)
-			m = swipe(t, m, clock, 3)
-			m, _ = pointerUpdate(t, m, tea.KeyPressMsg{Code: tea.KeyEscape})
-			if fp.list(m).SettingFilter() {
-				t.Fatal("fixture: Esc left the filter focused")
-			}
-			m = swipe(t, m, clock, 4)
-			if got := fp.list(m).Index(); got != 0 {
-				t.Fatalf("momentum begun in the filter moved the cursor to %d", got)
-			}
-		})
-	}
-}
-
-func TestWheelGestureBegunOnAnotherPageNeverMovesThisOne(t *testing.T) {
-	t.Run("sessions to projects with x", func(t *testing.T) {
-		m := filterPages[1].model(t)
-		m.activePage = PageSessions
+	t.Run("momentum from the list while typing", func(t *testing.T) {
+		m := threeSessions(t)
 		clock := stageWheelClock(&m)
 		m = swipe(t, m, clock, 2)
-		m = applyKey(t, m, tea.KeyPressMsg{Code: 'x', Text: "x"})
-		if m.activePage != PageProjects {
-			t.Fatalf("fixture: x left page %v, want projects", m.activePage)
-		}
-		before := m.projectList.Index()
-		m = swipe(t, m, clock, 4)
-		if got := m.projectList.Index(); got != before {
-			t.Fatalf("momentum from the sessions page moved the project cursor from %d to %d", before, got)
+		m, _ = pointerUpdate(t, m, slash)
+		m = typeAmidSwipes(t, m, clock, filterLetters)
+		if got := m.sessionList.FilterValue(); got != filterLetters {
+			t.Fatalf("the filter holds %q, want every letter typed", got)
 		}
 	})
 
-	t.Run("loading to sessions", func(t *testing.T) {
-		m := pointerSessionsModel(t, pointerTermH, pointerSessions("alpha", "bravo", "charlie"))
+	t.Run("a fresh swipe while typing", func(t *testing.T) {
+		m := threeSessions(t)
 		clock := stageWheelClock(&m)
-		m.activePage = PageLoading
-		m = swipe(t, m, clock, 5)
-		m.activePage = PageSessions
-		m = swipe(t, m, clock, 4)
-		requireSessionIndex(t, m, 0, "momentum begun on the loading page")
+		m, _ = pointerUpdate(t, m, slash)
+		clock.at = clock.at.Add(wheelSettle)
+		m = typeAmidSwipes(t, m, clock, filterLetters[:1])
+		clock.at = clock.at.Add(wheelSettle)
+		m = typeAmidSwipes(t, m, clock, filterLetters[1:])
+		if got := m.sessionList.FilterValue(); got != filterLetters {
+			t.Fatalf("the filter holds %q, want every letter typed", got)
+		}
 	})
+
+	t.Run("a swipe begun in the filter, which then closes", func(t *testing.T) {
+		m := threeSessions(t)
+		clock := stageWheelClock(&m)
+		m, _ = pointerUpdate(t, m, slash)
+		m = swipe(t, m, clock, 3)
+		m, _ = pointerUpdate(t, m, tea.KeyPressMsg{Code: tea.KeyEscape})
+		if m.sessionList.SettingFilter() {
+			t.Fatal("fixture: Esc left the filter focused")
+		}
+		m = swipe(t, m, clock, 4)
+		if got := m.sessionList.Index(); got != 0 {
+			t.Fatalf("momentum begun in the filter moved the cursor to %d", got)
+		}
+	})
+}
+
+func TestWheelGestureBegunOnTheLoadingPageNeverMovesTheList(t *testing.T) {
+	m := threeSessions(t)
+	clock := stageWheelClock(&m)
+	m.activePage = PageLoading
+	m = swipe(t, m, clock, 5)
+	m.activePage = PageSessions
+	m = swipe(t, m, clock, 4)
+	requireSessionIndex(t, m, 0, "momentum begun on the loading page")
 }
 
 func TestWheelStreamRunningAsThePickerOpensNeverReachesIt(t *testing.T) {
@@ -464,7 +416,7 @@ func TestWheelStreamRunningAsThePickerOpensNeverReachesIt(t *testing.T) {
 		m := New(fakeLister{}, WithClock(clock.now))
 		m.termWidth, m.termHeight = pointerTermW, pointerTermH
 		m.applySessions(pointerSessions("alpha", "bravo", "charlie"))
-		m.resyncPageLayouts()
+		m.resyncLayout()
 		if m.activePage != PageSessions {
 			t.Fatalf("fixture: the picker opened on page %v, want sessions", m.activePage)
 		}

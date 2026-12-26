@@ -3,6 +3,7 @@ package tui_test
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,27 +32,32 @@ func unsupportedFatal(err error) error {
 
 var errRefusedCreate = fmt.Errorf("create session %q: %w", "alpha-x", backend.ErrUnsupportedProtocol)
 
-// warmProjectsModel is a picker past its bootstrap on the Projects page, its
-// mints failing with createErr.
-func warmProjectsModel(t *testing.T, createErr error) tea.Model {
+// warmCard is a picker past its bootstrap with the new-session card open, its mints
+// failing with createErr.
+func warmCard(t *testing.T, createErr error) tea.Model {
 	t.Helper()
-	deps := tui.Deps{
+	return cardOver(t, tui.Deps{
 		Lister:      &mockSessionLister{sessions: []tui.Session{}},
 		Creator:     &mockSessionCreator{err: createErr},
 		CreateFatal: unsupportedFatal,
 		CWD:         "/tmp/cwd",
-	}
-	var model tea.Model = tui.Build(deps)
-	model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: twoProjects})
-	model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-	if page := model.(tui.Model).ActivePage(); page != tui.PageProjects {
-		t.Fatalf("ActivePage() = %d, want PageProjects", page)
+	})
+}
+
+// cardOver is a picker of deps told msgs and then the projects, with the
+// new-session card opened over its list.
+func cardOver(t *testing.T, deps tui.Deps, msgs ...tea.Msg) tea.Model {
+	t.Helper()
+	msgs = slices.Concat([]tea.Msg{tea.WindowSizeMsg{Width: 100, Height: 30}}, msgs,
+		[]tea.Msg{tui.ProjectsLoadedMsg{Projects: twoProjects}, tea.KeyPressMsg{Code: 'n', Text: "n"}})
+	model, _ := update(tui.Build(deps), msgs...)
+	if !model.(tui.Model).StartingSession() {
+		t.Fatal("n didn't open the new-session card")
 	}
 	return model
 }
 
-// mint presses Enter on the first project and delivers the mint's answer.
+// mint presses Enter on the first folder and delivers the mint's answer.
 func mint(t *testing.T, model tea.Model) (tea.Model, tea.Cmd) {
 	t.Helper()
 	model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -65,11 +71,11 @@ func mint(t *testing.T, model tea.Model) (tea.Model, tea.Cmd) {
 func visible(model tea.Model) string { return ansi.Strip(model.(tui.Model).View().Content) }
 
 // A mint a zmx Portal can't talk to refused ends the run on the error frame,
-// as a bootstrap's fatal does; any other failure is flashed.
+// as a bootstrap's fatal does; any other failure is said in the card.
 func TestMintFailure(t *testing.T) {
 	// No loading step ran in a warm picker's process, so none is shown.
 	t.Run("a refused create in a warm picker shows the fatal alone, and ends the run with it", func(t *testing.T) {
-		model, _ := mint(t, warmProjectsModel(t, errRefusedCreate))
+		model, _ := mint(t, warmCard(t, errRefusedCreate))
 
 		got := model.(tui.Model)
 		if got.ActivePage() != tui.PageLoading || !errors.Is(got.FatalError(), errUnsupportedFatal) {
@@ -92,23 +98,16 @@ func TestMintFailure(t *testing.T) {
 			CWD:              "/tmp/cwd",
 			ProgressReceiver: tea.Cmd(func() tea.Msg { return tui.BootstrapProgressMsg{Index: 1} }),
 		}
-		var model tea.Model = tui.Build(deps)
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+		var ran []tea.Msg
 		for step := 1; step <= 6; step++ {
 			if step == 5 {
-				model, _ = model.Update(tui.BootstrapProgressMsg{Index: step, RestoreN: 1, RestoreM: 1})
+				ran = append(ran, tui.BootstrapProgressMsg{Index: step, RestoreN: 1, RestoreM: 1})
 			}
-			model, _ = model.Update(tui.BootstrapProgressMsg{Index: step})
+			ran = append(ran, tui.BootstrapProgressMsg{Index: step})
 		}
-		model, _ = model.Update(tui.LoadingMinElapsedMsg{})
-		model, _ = model.Update(tui.BootstrapCompleteMsg{})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: twoProjects})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		if page := model.(tui.Model).ActivePage(); page != tui.PageProjects {
-			t.Fatalf("ActivePage() = %d, want PageProjects", page)
-		}
+		ran = append(ran, tui.LoadingMinElapsedMsg{}, tui.BootstrapCompleteMsg{})
 
-		model, _ = mint(t, model)
+		model, _ := mint(t, cardOver(t, deps, ran...))
 
 		view := visible(model)
 		for _, want := range []string{errUnsupportedFatal.Error(), "✓   " + tui.LabelCheckingZmx, "✓   " + tui.LabelStartingTheSaver, "✓   " + tui.LabelRestoringSessions} {
@@ -128,48 +127,32 @@ func TestMintFailure(t *testing.T) {
 			CWD:              "/tmp/cwd",
 			ProgressReceiver: tea.Cmd(func() tea.Msg { return tui.BootstrapProgressMsg{Waiting: true} }),
 		}
-		var model tea.Model = tui.Build(deps)
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-		model, _ = model.Update(tui.BootstrapProgressMsg{Waiting: true})
-		model, _ = model.Update(tui.LoadingMinElapsedMsg{})
-		model, _ = model.Update(tui.BootstrapCompleteMsg{})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: twoProjects})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		if page := model.(tui.Model).ActivePage(); page != tui.PageProjects {
-			t.Fatalf("ActivePage() = %d, want PageProjects", page)
-		}
-
-		model, _ = mint(t, model)
+		model, _ := mint(t, cardOver(t, deps, tui.BootstrapProgressMsg{Waiting: true}, tui.LoadingMinElapsedMsg{}, tui.BootstrapCompleteMsg{}))
 
 		assertFatalAlone(t, model)
 	})
 
-	t.Run("any other failure flashes, and the picker stays open", func(t *testing.T) {
-		model, _ := mint(t, warmProjectsModel(t, errors.New("boom")))
+	t.Run("any other failure is said in the card, and the picker stays open", func(t *testing.T) {
+		model, _ := mint(t, warmCard(t, errors.New("boom")))
 
 		got := model.(tui.Model)
-		if got.FatalError() != nil || got.ActivePage() != tui.PageProjects || got.Selected() != "" {
-			t.Fatalf("FatalError %v, page %d, selected %q; want no fatal, the Projects page, nothing attached", got.FatalError(), got.ActivePage(), got.Selected())
+		if got.FatalError() != nil || !got.StartingSession() || got.Selected() != "" {
+			t.Fatalf("FatalError %v, the card open %v, selected %q; want no fatal, the card, nothing attached", got.FatalError(), got.StartingSession(), got.Selected())
 		}
 		if want := "Portal couldn't start that session: boom"; !strings.Contains(visible(model), want) {
-			t.Errorf("view lacks the flash %q:\n%s", want, visible(model))
+			t.Errorf("the card lacks %q:\n%s", want, visible(model))
 		}
 	})
 
-	t.Run("with no fatal mapped, a refused create flashes", func(t *testing.T) {
+	t.Run("with no fatal mapped, a refused create is said there too", func(t *testing.T) {
 		deps := tui.Deps{Lister: &mockSessionLister{sessions: []tui.Session{}}, Creator: &mockSessionCreator{err: errRefusedCreate}}
-		var model tea.Model = tui.Build(deps)
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: twoProjects})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		model, _ = mint(t, model)
+		model, _ := mint(t, cardOver(t, deps))
 
 		if got := model.(tui.Model).FatalError(); got != nil {
 			t.Errorf("FatalError = %v, want none with no mapping", got)
 		}
 		if want := "Portal couldn't start that session: "; !strings.Contains(visible(model), want) {
-			t.Errorf("view lacks the flash %q:\n%s", want, visible(model))
+			t.Errorf("the card lacks %q:\n%s", want, visible(model))
 		}
 	})
 

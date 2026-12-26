@@ -102,7 +102,6 @@ func newRebuildTestModel(t *testing.T, mode prefs.SessionListMode, sessions []Se
 		catalog:         project.Catalog{Projects: projects},
 		places:          places{index: project.NewIndex(project.Catalog{Projects: projects})},
 		sessionList:     newSessionList(nil),
-		projectList:     newProjectList(),
 		activePage:      PageSessions,
 		sessionListMode: mode,
 		projectsLoaded:  true,
@@ -160,24 +159,9 @@ var (
 
 func escSeq(s string) string { return strings.ReplaceAll(s, "\x1b", "\\e") }
 
-// leadingPrintableCol is the column line's first mark is in.
-func leadingPrintableCol(line string) int {
-	stripped := ansi.Strip(line)
-	return len(stripped) - len(strings.TrimLeft(stripped, " "))
-}
-
 func selectionBgParams(t *testing.T, th theme.Theme) string {
 	t.Helper()
 	return sgrParams(t, lipgloss.NewStyle().Background(th.BgSelection.Color()))
-}
-
-func lineHasBgParams(line, params string) bool {
-	for _, c := range scanCellBackgrounds(line) {
-		if c.set && c.params == params {
-			return true
-		}
-	}
-	return false
 }
 
 // sessionsFooterKeys is what the footer names with nothing blocked or hidden.

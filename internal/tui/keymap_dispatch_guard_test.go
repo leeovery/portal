@@ -29,9 +29,6 @@ func descriptorDispatchDrift(t *testing.T, entries []keymapEntry, probes map[str
 
 	descriptorKeys := map[string]bool{}
 	for _, e := range entries {
-		if e.RightAligned {
-			continue
-		}
 		descriptorKeys[e.Key] = true
 		probe, ok := probes[e.Key]
 		if !ok {
@@ -73,6 +70,9 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			m := sessionsGuardModel(t)
 			updated, cmd := m.updateSessionList(tea.KeyPressMsg{Code: tea.KeyEnter})
 			return isQuitCmd(cmd) && updated.(Model).selected == "alpha"
+		}},
+		"?": {press: keyRune('?'), honour: func(t *testing.T) bool {
+			return pressSession(t, sessionsGuardModel(t), keyRune('?')).modal == modalHelp
 		}},
 		"/": {press: tea.KeyPressMsg{Code: '/', Text: "/"}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
@@ -150,11 +150,6 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			_, cmd := m.updateSessionList(tea.KeyPressMsg{Code: 'q', Text: "q"})
 			return isQuitCmd(cmd)
 		}},
-		"x": {press: tea.KeyPressMsg{Code: 'x', Text: "x"}, honour: func(t *testing.T) bool {
-			m := sessionsGuardModel(t)
-			m = pressSession(t, m, tea.KeyPressMsg{Code: 'x', Text: "x"})
-			return m.activePage == PageProjects
-		}},
 		"t": {press: tea.KeyPressMsg{Code: 't', Text: "t"}, honour: func(t *testing.T) bool {
 			m := themeGuardModel(t, sessionsGuardModel(t))
 			m = pressSession(t, m, tea.KeyPressMsg{Code: 't', Text: "t"})
@@ -163,68 +158,6 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 	}
 
 	assertDescriptorDispatchParity(t, "sessions", sessionsKeymap(), probes)
-}
-
-func TestProjectsDescriptorDispatchParity(t *testing.T) {
-	probes := map[string]dispatchProbe{
-		"↑↓": {press: tea.KeyPressMsg{Code: tea.KeyDown}, honour: func(t *testing.T) bool {
-			m := projectsNavModel(t)
-			start := m.projectList.Index()
-			m, _ = pressProject(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
-			return m.projectList.Index() == start+1
-		}},
-		"^↑/↓": {press: tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModCtrl}, honour: func(t *testing.T) bool {
-			m := projectsNavModel(t)
-			return len(m.projectList.KeyMap.NextPage.Keys()) > 0 &&
-				len(m.projectList.KeyMap.PrevPage.Keys()) > 0
-		}},
-		"⏎": {press: tea.KeyPressMsg{Code: tea.KeyEnter}, honour: func(t *testing.T) bool {
-			m := projectsDispatchModel(t)
-			_, cmd := m.updateProjectsPage(tea.KeyPressMsg{Code: tea.KeyEnter})
-			return cmd != nil
-		}},
-		"x": {press: tea.KeyPressMsg{Code: 'x', Text: "x"}, honour: func(t *testing.T) bool {
-			m := projectsDispatchModel(t)
-			m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 'x', Text: "x"})
-			return m.activePage == PageSessions
-		}},
-		"e": {press: tea.KeyPressMsg{Code: 'e', Text: "e"}, honour: func(t *testing.T) bool {
-			m := projectsDispatchModel(t)
-			m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 'e', Text: "e"})
-			return m.modal == modalEditProject
-		}},
-		"/": {press: tea.KeyPressMsg{Code: '/', Text: "/"}, honour: func(t *testing.T) bool {
-			m := projectsDispatchModel(t)
-			m, _ = pressProject(t, m, tea.KeyPressMsg{Code: '/', Text: "/"})
-			return m.projectList.SettingFilter()
-		}},
-		"d": {press: tea.KeyPressMsg{Code: 'd', Text: "d"}, honour: func(t *testing.T) bool {
-			m := projectsDispatchModel(t)
-			m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 'd', Text: "d"})
-			return m.modal == modalRemove
-		}},
-		"n": {press: tea.KeyPressMsg{Code: 'n', Text: "n"}, honour: func(t *testing.T) bool {
-			m, _ := pressProject(t, projectsDispatchModel(t), tea.KeyPressMsg{Code: 'n', Text: "n"})
-			return m.modal == modalNewSession
-		}},
-		"q": {press: tea.KeyPressMsg{Code: 'q', Text: "q"}, honour: func(t *testing.T) bool {
-			m := projectsDispatchModel(t)
-			_, cmd := m.updateProjectsPage(tea.KeyPressMsg{Code: 'q', Text: "q"})
-			return isQuitCmd(cmd)
-		}},
-		"esc": {press: tea.KeyPressMsg{Code: tea.KeyEscape}, honour: func(t *testing.T) bool {
-			m := projectsDispatchModel(t)
-			_, cmd := m.updateProjectsPage(tea.KeyPressMsg{Code: tea.KeyEscape})
-			return isQuitCmd(cmd)
-		}},
-		"t": {press: tea.KeyPressMsg{Code: 't', Text: "t"}, honour: func(t *testing.T) bool {
-			m := themeGuardModel(t, projectsDispatchModel(t))
-			m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 't', Text: "t"})
-			return m.themePanel.open
-		}},
-	}
-
-	assertDescriptorDispatchParity(t, "projects", projectsKeymap(), probes)
 }
 
 func TestHelpModalDescriptorDispatchParity(t *testing.T) {
@@ -345,26 +278,13 @@ func themeGuardModel(t *testing.T, m Model) Model {
 func TestKeymapDispatchGuard_ThemeKeyProbe(t *testing.T) {
 	press := tea.KeyPressMsg{Code: 't', Text: "t"}
 
-	t.Run("sessions", func(t *testing.T) {
-		unwired := pressSession(t, sessionsGuardModel(t), press)
-		if unwired.themePanel.open {
-			t.Fatal("precondition: an unwired seam must leave t a silent no-op")
-		}
-		if wired := pressSession(t, themeGuardModel(t, sessionsGuardModel(t)), press); !wired.themePanel.open {
-			t.Error("t did not open the panel against a faked theme source — the guard's probe would be vacuous")
-		}
-	})
-
-	t.Run("projects", func(t *testing.T) {
-		unwired, _ := pressProject(t, projectsDispatchModel(t), press)
-		if unwired.themePanel.open {
-			t.Fatal("precondition: an unwired seam must leave t a silent no-op")
-		}
-		wired, _ := pressProject(t, themeGuardModel(t, projectsDispatchModel(t)), press)
-		if !wired.themePanel.open {
-			t.Error("t did not open the panel against a faked theme source — the guard's probe would be vacuous")
-		}
-	})
+	unwired := pressSession(t, sessionsGuardModel(t), press)
+	if unwired.themePanel.open {
+		t.Fatal("precondition: an unwired seam must leave t a silent no-op")
+	}
+	if wired := pressSession(t, themeGuardModel(t, sessionsGuardModel(t)), press); !wired.themePanel.open {
+		t.Error("t did not open the panel against a faked theme source — the guard's probe would be vacuous")
+	}
 }
 
 type sessionsGuardCreator struct{}

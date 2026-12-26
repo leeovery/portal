@@ -321,9 +321,10 @@ func TestAStopThatCantBeKeptAsToldStaysDownHere(t *testing.T) {
 	}
 }
 
-// Each look at the list needs the rows over it. Counting them draws the header, both
-// footers and the band, so a key does that once, not at each look.
-func TestTheStopBandAddsLittleToAKey(t *testing.T) {
+// Each look at the list needs the rows of the band over it, and counting them draws
+// it, so a key does that once, not at each look.
+func TestAKeyDrawsTheStopBandOnce(t *testing.T) {
+	drawn := 0.0
 	allocs := func(untold bool) float64 {
 		sessions := append(workingSessions(30), ran("zed", agents.Idle, time.Hour))
 		stop := restartedAt(testNow.Add(-time.Hour))
@@ -333,9 +334,12 @@ func TestTheStopBandAddsLittleToAKey(t *testing.T) {
 		if shows := bandText(p.Model) != ""; shows != untold {
 			t.Fatalf("setup: the band shows %v, want %v", shows, untold)
 		}
+		if untold {
+			drawn = testing.AllocsPerRun(20, func() { p.renderSessionBandSlot() })
+		}
 		return testing.AllocsPerRun(20, func() { pressKeys(p.Model, keyDown) })
 	}
-	if with, without := allocs(true), allocs(false); with > 1.5*without {
-		t.Errorf("a key allocates %.0f times under the band, and %.0f without it", with, without)
+	if with, without := allocs(true), allocs(false); with > without+1.5*drawn {
+		t.Errorf("a key allocates %.0f times under the band and %.0f without it, the band itself %.0f", with, without, drawn)
 	}
 }

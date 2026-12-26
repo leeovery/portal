@@ -307,6 +307,31 @@ func TestAProjectGoneFromUnderTheHighlightRestsEnter(t *testing.T) {
 	}
 }
 
+// What a project's card hides of the folders is no more the user's doing than it was
+// before: the keys that close it may be followed at once by those meant for the folders
+// they last saw.
+func TestTheFoldersChangedBehindAProjectsCard(t *testing.T) {
+	s := newCardStage()
+	m, _ := pressKeys(s.open(t), down(), keyTab)
+	s.store.catalog.Projects = slices.Insert(s.store.catalog.Projects, 0, project.Project{Path: "/home/user/code/new", Name: "new"})
+	updated, _ := m.Update(m.readProjects())
+	m, _ = pressKeys(updated.(Model), keyEsc, down())
+	if _, start := pressKeys(m, keyEnter); start != nil {
+		t.Error("↓ on its way as the card closed, then Enter, started a session")
+	}
+	s.later()
+	if _, start := pressKeys(m, keyEnter); start == nil {
+		t.Error("Enter a moment after started nothing")
+	}
+}
+
+func TestASpaceTypedInTheNewSessionCardChoosesNoFolder(t *testing.T) {
+	m, _ := pressKeys(newCardStage().open(t), down(), down(), press(' '))
+	if got := m.newSession.list.at; got != "/home/user/code/harbour/web" {
+		t.Errorf("the highlight went to %q, want it left on web", got)
+	}
+}
+
 // A path typed is offered only once the disk says it is a folder. Until then
 // nothing is highlighted, so Enter starts nothing in its place.
 func TestAPathTypedIsHighlightedOnlyOnceItIsKnownToBeAFolder(t *testing.T) {
@@ -650,15 +675,6 @@ func TestAStartThatFailsAfterEscIsSaidOnTheCardOpen(t *testing.T) {
 	m, _ = land(t, m, start)
 	if want := fmt.Sprintf(MintFailedFlash, "boom"); m.modal != modalNewSession || !strings.Contains(drawn(m), want) {
 		t.Errorf("the card doesn't say %q:\n%s", want, drawn(m))
-	}
-}
-
-// The projects page numbers none of its own.
-func TestAStartThatFailsElsewhereLeavesTheCardsAlone(t *testing.T) {
-	m, start := pressKeys(newCardStage().open(t), keyEnter)
-	updated, _ := m.Update(sessionCreateErrMsg{Err: errors.New("boom")})
-	if m, next := land(t, updated.(Model), start); m.Selected() == "" || !quits(next) {
-		t.Errorf("selected %q, quit %v; want the card's own session attached", m.Selected(), quits(next))
 	}
 }
 

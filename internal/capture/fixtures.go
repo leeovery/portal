@@ -240,8 +240,6 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsSearchResultsFixture,
 		sessionsSearchHomeFixture,
 		sessionsNotAnsweringFixture,
-		projectsFixture,
-		projectsUnreadableFixture,
 		newSessionFixture,
 		newSessionPhoneFixture,
 		newSessionNarrowFixture,
@@ -264,7 +262,6 @@ func fixtureBuilders() []func() *Fixture {
 		themePanelDirUnreadableFixture,
 		themePanelNarrowFixture,
 		themePanelPaginatedFixture,
-		themePanelProjectsFixture,
 		themePanelCommitFailedFixture,
 		themePanelMinHeightMessageFixture,
 		previewScreenFixture,
@@ -885,75 +882,6 @@ func themePanelPaginatedEntries() []theme.Entry {
 		entries = append(entries, themePanelDirEntry(slug+theme.FileExtension, slug))
 	}
 	return entries
-}
-
-// The overlay cuts the Projects page mid-label deliberately: the page beneath
-// is composed at the unreduced content width and not re-laid-out. Capture with
-// `--theme nord`, the row the open anchors the cursor to.
-func themePanelProjectsFixture() *Fixture {
-	fx := projectsFixture()
-	fx.name = "theme-panel-projects"
-	pair := themePanelAdaptivePairFixture()
-	fx.themeKeys = pair.themeKeys
-	fx.themeEnumeration = pair.themeEnumeration
-	fx.themeUnion = themePanelUnionFrom(fx.themeEnumeration, fx.themeKeys)
-	fx.themeSlots = pair.themeSlots
-	fx.initialThemeCursor = pair.initialThemeCursor
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('x'), keyRune('t')}
-	return fx
-}
-
-// Opens on Sessions (the production no-arg default); `x` reaches the Projects
-// page the capture is of.
-func projectsFixture() *Fixture {
-	sessions := []tui.Session{
-		{Name: "orchard-pipeline-code-based", Dir: "/home/user/code/orchard-pipeline"},
-		{Name: "portal", Dir: "/home/user/code/portal"},
-		{Name: "relayx-3RJDWA", Dir: "/home/user/code/loom/relayx"},
-	}
-
-	relayPath := "/home/user/code/loom/relayv1/relay-v1-api"
-	projects := []project.Project{
-		{Name: "relay-v1-api", Path: relayPath, Group: "Loom"},
-		{Name: "portal", Path: "/home/user/code/portal"},
-		{Name: "sorrel", Path: "/home/user/code/sorrel"},
-		{Name: "bramble", Path: "/home/user/code/bramble"},
-		{Name: "orchard-pipeline", Path: "/home/user/code/orchard-pipeline"},
-		{Name: "user", Path: "/home/user"},
-		{Name: "relayx", Path: "/home/user/code/loom/relayx"},
-		{Name: "atelier-web", Path: "/home/user/code/atelier/atelier-web"},
-		{Name: "lumen", Path: "/home/user/code/lumen"},
-		{Name: "tessera-proxy", Path: "/home/user/code/tessera"},
-		{Name: "kiln-aws-migration", Path: "/home/user/code/kiln"},
-		{Name: "quill", Path: "/home/user/code/quill"},
-		{Name: "loom", Path: "/home/user/code/loom"},
-		{Name: "lumen-sync-engine", Path: "/home/user/code/lumen-sync"},
-	}
-
-	return &Fixture{
-		name:          "projects",
-		Lister:        &fakeLister{sessions: atWork(sessions)},
-		projectStore:  &fakeProjectStore{projects: projects},
-		projectEditor: fakeProjectEditor{},
-		aliasEditor: fakeAliasEditor{aliases: map[string]string{
-			"rapi": relayPath,
-			"v1":   relayPath,
-			"loom": "/home/user/code/loom",
-		}},
-		initialMode: prefs.ModeByState,
-		captureKeys: []tea.KeyPressMsg{keyRune('x')},
-	}
-}
-
-// With zero sessions the default-page rule lands on Projects by itself.
-func projectsUnreadableFixture() *Fixture {
-	return &Fixture{
-		name:         "projects-unreadable",
-		Lister:       &fakeLister{sessions: nil},
-		projectStore: &fakeProjectStore{err: project.ErrMalformed},
-		initialMode:  prefs.ModeByState,
-		captureKeys:  []tea.KeyPressMsg{keyRune('x')},
-	}
 }
 
 // The history stays generic terminal output: no fixture may reference a

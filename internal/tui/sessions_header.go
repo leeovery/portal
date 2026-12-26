@@ -49,7 +49,7 @@ func (m Model) sessionsHeader() string {
 		}
 	}
 	left += m.shownInHeader(room)
-	return renderRightAnchoredSectionRow(left, headerStyle(th.TextMuted, th, m.colourless).Render(note), w, th, m.colourless)
+	return headerRow(left, headerStyle(th.TextMuted, th, m.colourless).Render(note), w, th, m.colourless)
 }
 
 // shownInHeader says what the list shows, in room cells: how many are picked,

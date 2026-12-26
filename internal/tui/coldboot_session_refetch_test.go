@@ -270,13 +270,6 @@ func TestColdBoot_InitialFilter_RoutesToSessions(t *testing.T) {
 		t.Errorf("AC3: session list filter state must be FilterApplied, got %v", got)
 	}
 
-	if got := final.ProjectListFilterValue(); got != "" {
-		t.Errorf("AC3: project list filter value must be untouched (empty), got %q", got)
-	}
-	if got := final.ProjectListFilterState(); got == list.FilterApplied {
-		t.Errorf("AC3: project list filter state must NOT be FilterApplied, got %v", got)
-	}
-
 	if got := final.InitialFilter(); got != "" {
 		t.Errorf("AC3: initialFilter must be zeroed after the deferred decision consumes it, got %q", got)
 	}
@@ -342,7 +335,7 @@ func TestColdBoot_LateProjectsLoadedMsg_StillLandsOnSessions(t *testing.T) {
 
 	model, _ = model.Update(ProjectsLoadedMsg{Projects: oneProjectLoaded()})
 	if model.(Model).ActivePage() != PageSessions {
-		t.Fatalf("ordering: a late ProjectsLoadedMsg in the interim window must NOT latch Projects against the stale list (evaluateDefaultPage early-returns on !sessionsLoaded), page must stay PageSessions, got %v", model.(Model).ActivePage())
+		t.Fatalf("ordering: a late ProjectsLoadedMsg in the interim window must not settle the opening on the stale list, got page %v", model.(Model).ActivePage())
 	}
 
 	model, _ = model.Update(SessionsMsg{Sessions: restored})
@@ -392,8 +385,8 @@ func TestColdBoot_RefetchError_FlashesAndSettlesOnTheInterim(t *testing.T) {
 	if quits(cmd) {
 		t.Error("a failing refetch quit the picker after the interim list was shown")
 	}
-	if !got.sessionsLoaded || !got.defaultPageEvaluated {
-		t.Errorf("sessionsLoaded = %v, defaultPageEvaluated = %v; want the landing settled", got.sessionsLoaded, got.defaultPageEvaluated)
+	if !got.sessionsLoaded || !got.openingSettled {
+		t.Errorf("sessionsLoaded = %v, openingSettled = %v; want the landing settled", got.sessionsLoaded, got.openingSettled)
 	}
 	if got.ActivePage() != want.ActivePage() || got.ActivePage() != PageSessions {
 		t.Errorf("page = %v, want %v as an answered refetch lands: on the list", got.ActivePage(), want.ActivePage())

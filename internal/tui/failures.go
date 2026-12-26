@@ -58,14 +58,8 @@ func (m Model) failureOnScreen() bool {
 	if m.modal != modalNone || m.themePanel.open || m.previewCovers() {
 		return false
 	}
-	var band notice
-	switch m.activePage {
-	case PageSessions:
-		_, band, _ = m.activeNoticeBand()
-	case PageProjects:
-		_, band, _ = m.activeProjectNoticeBand()
-	}
-	return band.text == said
+	_, band, _ := m.activeNoticeBand()
+	return m.activePage == PageSessions && band.text == said
 }
 
 // answersFailure reports whether msg is the user's answer to a failure on screen:
@@ -113,7 +107,7 @@ func (m *Model) followFailure(answered bool) tea.Cmd {
 		return nil
 	}
 	f.gen++
-	m.resyncPageLayouts()
+	m.resyncLayout()
 	if !f.shown || f.lasted {
 		return nil
 	}

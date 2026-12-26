@@ -12,7 +12,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
-	"github.com/leeovery/portal/internal/project"
 )
 
 // A key or a tap means what it meant on the list the user was looking at, or
@@ -593,123 +592,26 @@ func TestATapThatTheListMovedUnder(t *testing.T) {
 	}
 }
 
-// The Projects page moves under a hand as the sessions do.
-func TestAProjectIsTheOneTheUserSaw(t *testing.T) {
-	stored := []project.Project{{Path: "/code/one", Name: "one"}, {Path: "/code/two", Name: "two"}, {Path: "/code/three", Name: "three"}}
-	lost := func(path string) []project.Project {
-		return slices.DeleteFunc(slices.Clone(stored), func(p project.Project) bool { return p.Path == path })
-	}
-	added := slices.Insert(slices.Clone(stored), 1, project.Project{Path: "/code/new", Name: "new"})
-	for name, tt := range map[string]struct {
-		now  []project.Project
-		keys []tea.KeyPressMsg
-		tap  int // the project tapped, by its place, with no keys
-		want string
-	}{
-		"Enter on one that has gone":                   {lost("/code/one"), []tea.KeyPressMsg{keyEnter}, 0, ""},
-		"an arrow from one that has gone":              {lost("/code/one"), []tea.KeyPressMsg{keyDown, keyEnter}, 0, ""},
-		"an arrow past one come between":               {added, []tea.KeyPressMsg{keyDown, keyEnter}, 0, "/code/two"},
-		"a tap on one that moved":                      {added, nil, 1, "/code/two"},
-		"a tap on one that has gone":                   {lost("/code/two"), nil, 1, ""},
-		"delete, which asks of the one that was there": {lost("/code/one"), []tea.KeyPressMsg{press('d')}, 0, ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p := watchedList(t)
-			creator := &recordingCreator{}
-			p.sessionCreator, p.activePage = creator, PageProjects
-			p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: stored})))
-			p.projectList.Select(0)
-			p.Model = stood(p.Model)
-			row := screenRowOf(t, p.Model, stored[tt.tap].Path)
-			p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: tt.now})))
-
-			var cmd tea.Cmd
-			if tt.keys != nil {
-				p.Model, cmd = pressKeys(p.Model, tt.keys...)
-			} else {
-				p.Model, cmd = tapAt(t, p.Model, row)
-			}
-			if cmd != nil {
-				cmd()
-			}
-			if creator.dir != tt.want || p.modal != modalNone {
-				t.Errorf("a session was made in %q, modal %v; want %q", creator.dir, p.modal, tt.want)
-			}
-		})
-	}
-}
-
-// The filter's box open with nothing in it filters nothing, so a project come to
-// the head of the list leaves the highlight where it is.
-func TestAProjectIsKeptWithTheFiltersBoxOpen(t *testing.T) {
-	p := watchedList(t)
-	p.activePage = PageProjects
-	p.Model, _ = pressKeys(p.Model, keySlash)
-	was := idOf(p.projectList.SelectedItem())
-	stored := append([]project.Project{{Path: "/code/new", Name: "new"}}, orderedCatalog().Projects...)
-	p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: stored})))
-	if got := idOf(p.projectList.SelectedItem()); got != was {
-		t.Errorf("the highlight went to %v, want it left on %v", got, was)
-	}
-}
-
-// A page down that had a page to go to, as the screen grew to hold them all, went
-// nowhere, so what follows it at once does nothing.
-func TestAPageDownAsTheScreenGrew(t *testing.T) {
-	p := watchedList(t)
-	creator := &recordingCreator{}
-	p.sessionCreator, p.activePage = creator, PageProjects
-	p.Model = stood(resizedTo(t, p.Model, 110, 14))
-	if p.projectList.Paginator.OnLastPage() {
-		t.Fatal("setup: the projects fit on one page")
-	}
-	p.Model = resizedTo(t, p.Model, 110, 40)
-	if _, cmd := pressKeys(p.Model, pageDownKey, keyEnter); cmd != nil {
-		cmd()
-		t.Errorf("Enter opened %s, on the page the user was leaving", creator.dir)
-	}
-}
-
 // Clearing a filter leaves the highlight on the neighbour a change put it on, so
 // the keys go on resting.
 func TestClearingAFilterEndsNoRest(t *testing.T) {
-	t.Run("on the sessions", func(t *testing.T) {
-		sessions := workingSessions(4)
-		p := watchedList(t, sessions...)
-		snoozer := &snoozerStub{}
-		p.sessionSnoozer = snoozer
-		p.Model, _ = pressKeys(p.Model, keySlash, press('s'), keyTab)
-		p.moveSessionCursor("s01")
-		p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
-		m, _ := pressKeys(p.Model, keyEsc)
-		if m.sessionList.FilterState() != list.Unfiltered {
-			t.Fatal("setup: esc left the filter")
-		}
-		if opened, _ := pressKeys(m, keyEnter); opened.Selected() != "" {
-			t.Errorf("Enter opened %q, want nothing", opened.Selected())
-		}
-		if pressKeys(m, press('z')); len(snoozer.asked) != 0 {
-			t.Errorf("z snoozed %q, want nothing", snoozer.asked)
-		}
-	})
-	t.Run("on the projects", func(t *testing.T) {
-		p := watchedList(t)
-		creator := &recordingCreator{}
-		p.sessionCreator, p.activePage = creator, PageProjects
-		stored := orderedCatalog().Projects
-		p.Model, _ = pressKeys(p.Model, keySlash, press('c'), press('o'), press('d'), press('e'), keyEnter, keyDown)
-		gone := idOf(p.projectList.SelectedItem())
-		left := slices.DeleteFunc(slices.Clone(stored), func(q project.Project) bool { return q.Path == gone.key })
-		p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: left})))
-		m, _ := pressKeys(p.Model, keyEsc)
-		if m.projectList.FilterState() != list.Unfiltered || len(m.projectList.Items()) != len(stored)-1 {
-			t.Fatal("setup: esc left the filter, or no project went")
-		}
-		if _, cmd := pressKeys(m, keyEnter); cmd != nil {
-			cmd()
-			t.Errorf("Enter opened %s, want nothing", creator.dir)
-		}
-	})
+	sessions := workingSessions(4)
+	p := watchedList(t, sessions...)
+	snoozer := &snoozerStub{}
+	p.sessionSnoozer = snoozer
+	p.Model, _ = pressKeys(p.Model, keySlash, press('s'), keyTab)
+	p.moveSessionCursor("s01")
+	p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
+	m, _ := pressKeys(p.Model, keyEsc)
+	if m.sessionList.FilterState() != list.Unfiltered {
+		t.Fatal("setup: esc left the filter")
+	}
+	if opened, _ := pressKeys(m, keyEnter); opened.Selected() != "" {
+		t.Errorf("Enter opened %q, want nothing", opened.Selected())
+	}
+	if pressKeys(m, press('z')); len(snoozer.asked) != 0 {
+		t.Errorf("z snoozed %q, want nothing", snoozer.asked)
+	}
 }
 
 // What covers the list hides what changes, not what was last seen of it.
@@ -951,15 +853,6 @@ func TestAFilterTakenAwayGoesBackToALineStillThere(t *testing.T) {
 		m, _ := pressKeys(p.Model, keyEsc)
 		requireOpens(t, m, "s00")
 	})
-	t.Run("a filter of the projects' in between", func(t *testing.T) {
-		p := watchedList(t, sessions...)
-		p.moveSessionCursor("s04")
-		p.Model, _ = pressKeys(p.Model, keySlash, press('1'), keyTab, press('x'), keySlash, keyEsc, press('x'))
-		p.Model = listed(t, p.Model, without(sessions, "s01"))
-		*p.now = p.now.Add(time.Minute)
-		m, _ := pressKeys(p.Model, keyEsc)
-		requireOpens(t, m, "s04")
-	})
 	t.Run("folded into its group's line", func(t *testing.T) {
 		m, _, _ := byGroupModel(t)
 		m.moveSessionCursor("ledger")
@@ -983,38 +876,6 @@ func TestATapWithTheFiltersBoxOpenBeginsNoRest(t *testing.T) {
 	m, _ := tapAt(t, p.Model, p.firstListRow()+screenRow(t, p.Model, "s02"))
 	if got := idOf(m.chosenItem()).key; got != "s02" {
 		t.Errorf("the keys act on %q, want s02, which was tapped", got)
-	}
-}
-
-// The box on Projects opens at the head of the list, and goes back there.
-func TestTakingAFilterAwayFromTheProjects(t *testing.T) {
-	stored := []project.Project{{Path: "/code/one", Name: "one"}, {Path: "/code/two", Name: "two"}, {Path: "/code/six", Name: "six"}}
-	for name, tt := range map[string]struct {
-		left []project.Project
-		keys []tea.KeyPressMsg
-		wait time.Duration
-		want string
-	}{
-		"the box reopened as its one match went": {stored[:2], []tea.KeyPressMsg{keyEnter}, 0, ""},
-		"the head of the list gone a while":      {stored[1:], nil, time.Minute, ""},
-		"nothing gone":                           {stored, nil, time.Minute, "/code/one"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			p := watchedList(t)
-			creator := &recordingCreator{}
-			p.sessionCreator, p.activePage = creator, PageProjects
-			p.Model = stood(asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: stored}))))
-			p.Model, _ = pressKeys(p.Model, append([]tea.KeyPressMsg{keySlash, press('s'), press('i'), press('x')}, tt.keys...)...)
-			p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: tt.left})))
-			*p.now = p.now.Add(tt.wait)
-			_, cmd := pressKeys(p.Model, keyEsc, keyEnter)
-			if cmd != nil {
-				cmd()
-			}
-			if creator.dir != tt.want {
-				t.Errorf("esc⏎ opened %q, want %q", creator.dir, tt.want)
-			}
-		})
 	}
 }
 

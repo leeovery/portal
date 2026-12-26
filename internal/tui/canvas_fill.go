@@ -79,7 +79,7 @@ func (m Model) overlayThemePanelOnContent(content string, contentW, contentH int
 	// raised or cleared by a message the panel never sees would otherwise leave
 	// the panel a row out of step with the page under it.
 	p := m.themePanel
-	p.bandRows = m.pageBandHeight()
+	p.bandRows = m.sessionBandHeight()
 	panel := renderThemePanel(p, contentH, m.themeState.active, m.colourless)
 	return overlayThemePanel(content, panel, contentW)
 }

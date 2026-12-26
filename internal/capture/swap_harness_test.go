@@ -80,7 +80,6 @@ func capturedStates() []capturedStateWant {
 		{fixture: "theme-panel-dir-unreadable", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ dir unreadable", "solarized-dusk", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "theme-panel-narrow", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "theme-panel-paginated", page: tui.PageSessions, present: []string{sessionRow, "Themes", "vivid-01", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
-		{fixture: "theme-panel-projects", page: tui.PageProjects, present: []string{"relay-v1-api", "Projects", "Themes", "● light", "● dark"}},
 		{fixture: "theme-panel-commit-failed", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ couldn't save theme", "● light", "● dark", "set as dark"}, absent: []string{"No sessions. n starts one.", "confirm", "cancel"}},
 		// The floor's body is one list row, the first by the text rows show, so
 		// the light badge's row is off the frame rather than missing from it.
@@ -88,8 +87,6 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-search-results", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "work/portal ", "work/portal-gateway", "tools/portal-tools"}, absent: []string{"lumen-sync-engine", "No sessions. n starts one."}},
 		{fixture: "sessions-search-home", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "lumen-sync-engine"}, absent: []string{"legacy-port-shim", "portal-notes", "No sessions. n starts one."}},
 		{fixture: "sessions-not-answering", page: tui.PageSessions, present: []string{"! kiln-relayx-explore", "NOT ANSWERING  2", "orchard-pipeline-codify"}, absent: []string{"No sessions. n starts one."}},
-		{fixture: "projects", page: tui.PageProjects, present: []string{"relay-v1-api", "Projects"}},
-		{fixture: "projects-unreadable", page: tui.PageProjects, present: []string{"Portal can't make sense of projects.json", "portal doctor"}, absent: []string{"No projects yet"}},
 		{fixture: "new-session", page: tui.PageSessions, present: []string{"Start a new session", "you're here", "▼ 71 more"}, absent: []string{"P O R T A L"}},
 		{fixture: "new-session-phone", page: tui.PageSessions, present: []string{"~/Code/harbour/workflows", "▼ 71 more"}},
 		{fixture: "new-session-narrow", page: tui.PageSessions, present: []string{"Start a new session", "▼ 71 more"}},
@@ -231,9 +228,9 @@ func TestRenderSwapRender_MutatesASingleModel(t *testing.T) {
 	a, b := swapPalettes(t)
 
 	t.Run("state established before the swap survives it", func(t *testing.T) {
-		fx, err := capture.FixtureByName("projects")
+		fx, err := capture.FixtureByName("new-session-typing")
 		if err != nil {
-			t.Fatalf("FixtureByName(projects): %v", err)
+			t.Fatalf("FixtureByName(new-session-typing): %v", err)
 		}
 
 		before, after := fx.RenderSwapRender(a, b, harnessWidth, harnessHeight)
@@ -242,8 +239,8 @@ func TestRenderSwapRender_MutatesASingleModel(t *testing.T) {
 			frame string
 		}{{"before", before}, {"after", after}} {
 			visible := ansi.Strip(tc.frame)
-			if !strings.Contains(visible, "Projects 14") {
-				t.Errorf("the %s-frame is not on the Projects page; the captured state did not survive:\n%s", tc.name, visible)
+			if !strings.Contains(visible, "/ harb█") {
+				t.Errorf("the %s-frame lacks what was typed in the card; the captured state did not survive:\n%s", tc.name, visible)
 			}
 		}
 	})

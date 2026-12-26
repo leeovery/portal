@@ -219,24 +219,6 @@ func (m Model) activeNoticeBand() (role noticeBandRole, said notice, ok bool) {
 	return bandWarning, notice{}, false
 }
 
-// The slot is deliberately not scoped to a set of flash origins: closing the
-// theme panel discharges an outstanding failed-commit report whether or not a
-// flash rendered, so filtering by set-site would destroy it rather than defer it.
-func (m Model) activeProjectNoticeBand() (role noticeBandRole, said notice, ok bool) {
-	if role, said, live := m.flashSlotClaim(); live {
-		return role, said, true
-	}
-	return bandWarning, notice{}, false
-}
-
-func (m Model) renderActiveProjectNoticeBand() string {
-	role, said, ok := m.activeProjectNoticeBand()
-	if !ok {
-		return ""
-	}
-	return m.renderBand(role, said)
-}
-
 // Some roles compose their own band from the model, and don't consume what is
 // said.
 func (m Model) renderBand(role noticeBandRole, said notice) string {

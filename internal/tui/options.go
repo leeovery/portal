@@ -74,8 +74,8 @@ func WithLabeller(l SessionLabeller) Option {
 }
 
 // WithSearchForm declares that a session search opened the picker with term,
-// which lands on the Sessions page as the committed sessions filter — or, for
-// an empty term, as that filter opened focused and empty.
+// which the list lands finding by, the keys the list's — or, for an empty term, the
+// box open and empty.
 func WithSearchForm(term string) Option {
 	return func(m *Model) {
 		m.searchForm = true

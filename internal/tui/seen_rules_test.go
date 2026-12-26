@@ -22,27 +22,26 @@ import (
 //     highlighted as it opened.
 //  3. A key of the user's that gives them another list, a filter, an order, a
 //     fold, a group hidden or shown, or a rename, forgets every picture there is. So
-//     does closing the sessions' find box, by Tab, by Esc or by Enter in a pick, and Esc taking down the band
-//     that tells of a stop.
-//  4. The keys that act on the highlight act on its line, Enter in the sessions'
-//     find box among them. They rest for 300 ms once anything but the user has moved
+//     does closing the find box, by Tab, by Esc or by Enter in a pick, and Esc taking down
+//     the band that tells of a stop.
+//  4. The keys that act on the highlight act on its line, Enter in the find
+//     box among them. They rest for 300 ms once anything but the user has moved
 //     it: a change, or one behind a cover, from when that closes.
 //  5. A rest ends when its time is up, or when the user's own key or tap itself puts
 //     the highlight on a line: a tap, or typing that leaves text in the filter's box.
-//     In the sessions' box a space before or after the text is none of it. A key that
+//     A space before or after the text is none of it. A key that
 //     leaves the highlight where a change put it, Tab and the band's Esc among them,
 //     ends nothing. Nor does an arrow, in the box or out of it: pressed in a rest, it
 //     rests the keys for 300 ms from itself, but never past 600 ms after that rest
 //     began.
 //  6. Taking a filter away chooses no line, and ends no rest. The highlight goes back
 //     to the match the user left it on: the one it is on once the box has closed or,
-//     in the sessions' box, the last an arrow stepped to. Where that isn't on the
-//     list, being in a hidden group or gone, or an arrow chose none, it goes to the
-//     line the filter began on: on Projects, the head of the list. Either may have
-//     folded into its group's line, which is then where it goes. The keys rest from
-//     then where the highlight isn't on the match the user left it on or, with none
-//     chosen, where the line the filter began on has gone, so the list picks, or on
-//     Projects is the head of the list no more.
+//     in the box, the last an arrow stepped to. Where that isn't on the list, being in
+//     a hidden group or gone, or an arrow chose none, it goes to the line the filter
+//     began on. Either may have folded into its group's line, which is then where it
+//     goes. The keys rest from then where the highlight isn't on the match the user
+//     left it on or, with none chosen, where the line the filter began on has gone, so
+//     the list picks.
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
@@ -78,21 +77,34 @@ import (
 //     chosen or a project removed does, gives them another (3), so it leaves no
 //     picture as the card closes. The highlight it moved is where they left it, but
 //     for one that anything else had moved behind the card before.
+//  14. The new-session card has a list of its own, and what a key or a tap means there
+//     goes by that alone. The folder highlighted stays so for as long as it is offered.
+//     Where it is no more, or none was, the first is, and Enter and Tab, which act on
+//     it, rest for 300 ms from then. Typing asks for other folders: the first of them
+//     is the one meant, what was there before is forgotten, and a rest ends. A space
+//     before or after the text is none of it.
+//  15. An arrow there goes by the folders as they are, round, and ends no rest. In one
+//     it rests the keys as in 5. Within 300 ms of a change to those on screen, by none
+//     of the user's doing, it begins one, as it may have been meant for the ones before.
+//     A tap means the folder drawn there, and nothing where the screen had anything else
+//     there in the last 300 ms, unless the user's own key has scrolled them since.
+//  16. A card over that one hides what changes, as in 2: as it closes, the folders as
+//     they were last drawn are replaced at that moment, whatever changed them.
 
-// frame is a page's list as it stands: what each of its lines is, those from
+// frame is the list as it stands: what each of its lines is, those from
 // from up to to being on screen, the first on the row top of a screen height rows
 // high, up to the column edge of its width. high is what is highlighted, and cursor
 // the list's own.
 type frame struct {
-	lines             []lineID
-	from, to          int
-	top, height       int
-	edge, width       int
-	screenful, onPage int
-	high, cursor      lineID
-	filter            string
-	typing            bool
-	form              previewForm
+	lines        []lineID
+	from, to     int
+	top, height  int
+	edge, width  int
+	screenful    int
+	high, cursor lineID
+	filter       string
+	typing       bool
+	form         previewForm
 	// foot is the keys the last row of a preview over the whole screen draws.
 	foot []footKey
 }
@@ -142,19 +154,11 @@ func (f frame) samePlaces(o frame) bool {
 		f.form == o.form && slices.Equal(f.foot, o.foot)
 }
 
-// head is the first line, none of an empty list.
-func (f frame) head() lineID {
-	if len(f.lines) == 0 {
-		return lineID{}
-	}
-	return f.lines[0]
-}
-
 // stops is each line the highlight can be on, in order.
 func (f frame) stops() []lineID {
 	var stops []lineID
 	for _, id := range f.lines {
-		if id != (lineID{}) && !slices.Contains(stops, id) {
+		if id != (lineID{}) {
 			stops = append(stops, id)
 		}
 	}
@@ -197,13 +201,6 @@ func (f frame) after(from lineID, by move) (lineID, bool) {
 }
 
 func (f frame) pageFrom(stops []lineID, at, way int) lineID {
-	if f.onPage > 0 {
-		pages := (len(stops) + f.onPage - 1) / f.onPage
-		if page := at/f.onPage + way; page < 0 || page >= pages {
-			return stops[at]
-		}
-		return stops[min(at+way*f.onPage, len(stops)-1)]
-	}
 	line := slices.Index(f.lines, stops[at])
 	for reach := f.screenful; reach > 0; reach-- {
 		if to := line + way*reach; to >= 0 && to < len(f.lines) && f.lines[to] != (lineID{}) {
@@ -303,12 +300,13 @@ func (h *hand) opensOn(id lineID) { h.last, h.unseen = &frame{high: id}, true }
 func (h *hand) uncovers(is frame) {
 	last := *h.last
 	h.last = nil
-	if h.unseen {
-		high := last.high
-		last = is
-		last.high = high
+	switch {
+	case !h.unseen:
+		h.replace(last, is)
+	case last.high != is.high:
+		h.older = append(h.older, replacedFrame{at: h.now, aim: last.high})
+		h.rest()
 	}
-	h.replace(last, is)
 }
 
 func (h *hand) replace(was, is frame) {
@@ -462,7 +460,7 @@ func (h *hand) tapped(is frame, x, y int) (at spot, agreed bool) {
 		agreed = agreed && f.on(x, y) == is.on(x, y)
 		resized = resized || f.height != is.height || f.width != is.width
 	}
-	if resized && !agreed || at.id.kind != lineSession && at.id.kind != lineProject {
+	if resized && !agreed || at.id.kind != lineSession {
 		return spot{}, agreed
 	}
 	return at, agreed
@@ -479,4 +477,111 @@ func (h *hand) aimedAt(is frame) bool {
 	seen := slices.Concat(h.older, h.frames)
 	lately := func(f replacedFrame) bool { return h.now.Sub(f.at) < moveSettle }
 	return !slices.ContainsFunc(seen, lately) || slices.ContainsFunc(seen, func(f replacedFrame) bool { return f.aim == is.high })
+}
+
+// folders are those the new-session card offers, each by its path, from from up to to
+// being on screen, the first on the row top of a screen width cells wide.
+type folders struct {
+	dirs                 []string
+	from, to, top, width int
+}
+
+func (f folders) shown() []string { return f.dirs[f.from:f.to] }
+
+func (f folders) on(x, y int) string {
+	if i := y - f.top + f.from; x < f.width && f.from <= i && i < f.to {
+		return f.dirs[i]
+	}
+	return ""
+}
+
+func (f folders) first() string {
+	if len(f.dirs) == 0 {
+		return ""
+	}
+	return f.dirs[0]
+}
+
+type replacedFolders struct {
+	folders
+	at time.Time
+}
+
+// cardHand is what the user may be aiming at in the new-session card: the folder at
+// highlighted, what was on screen before, and until when Enter and Tab rest.
+type cardHand struct {
+	at                     string
+	before                 []replacedFolders
+	changed, began, rested time.Time
+	// under is the folders as they were last drawn, under another card, nil for none.
+	under *folders
+}
+
+func (c *cardHand) resting(now time.Time) bool { return now.Before(c.rested) }
+
+// acts is the folder Enter and Tab act on, none in a rest.
+func (c *cardHand) acts(now time.Time) string {
+	if c.resting(now) {
+		return ""
+	}
+	return c.at
+}
+
+// asked is the user asking for the folders is, by opening the card or typing in it.
+func (c *cardHand) asked(is folders) { *c = cardHand{at: is.first()} }
+
+// other is a change of none of the user's doing.
+func (c *cardHand) other(was, is folders, now time.Time) {
+	if !slices.Contains(is.dirs, c.at) {
+		if c.at = is.first(); c.at != "" {
+			c.changed, c.began, c.rested = now, now, now.Add(moveSettle)
+		}
+	}
+	if !slices.Equal(was.shown(), is.shown()) {
+		c.changed = now
+	}
+	if len(was.shown()) > 0 && (was.top != is.top || was.width != is.width || !slices.Equal(was.shown(), is.shown())) {
+		c.before = append(c.before, replacedFolders{was, now})
+	}
+}
+
+// own is a key of the user's that asks for nothing else.
+func (c *cardHand) own(was, is folders) {
+	if !slices.Equal(was.shown(), is.shown()) {
+		c.before = nil
+	}
+}
+
+// uncovers is the folders drawn again, as is, once nothing covers them.
+func (c *cardHand) uncovers(is folders, now time.Time) {
+	was := *c.under
+	c.under = nil
+	c.other(was, is, now)
+}
+
+// step is an arrow on the folders is.
+func (c *cardHand) step(is folders, by move, now time.Time) {
+	n := len(is.dirs)
+	if n == 0 {
+		return
+	}
+	at, screenful := slices.Index(is.dirs, c.at), max(is.to-is.from, 1)
+	to := map[move]int{lineUp: (at + n - 1) % n, lineDown: (at + 1) % n, pageUp: max(at-screenful, 0), pageDown: min(at+screenful, n-1)}
+	c.at = is.dirs[to[by]]
+	switch {
+	case c.resting(now):
+		c.rested = now.Add(min(moveSettle, 2*moveSettle-now.Sub(c.began)))
+	case now.Sub(c.changed) < moveSettle:
+		c.began, c.rested = now, now.Add(moveSettle)
+	}
+}
+
+// tapped is the folder a tap at x, y starts in, none for none.
+func (c *cardHand) tapped(is folders, x, y int, now time.Time) string {
+	for _, was := range c.before {
+		if now.Sub(was.at) < moveSettle && was.on(x, y) != is.on(x, y) {
+			return ""
+		}
+	}
+	return is.on(x, y)
 }

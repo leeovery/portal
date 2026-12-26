@@ -50,7 +50,7 @@ func (m *Model) raiseFlash(role noticeBandRole, said notice) tea.Cmd {
 	// Reset here so an unrelated message raised after a theme flash can't
 	// inherit its tier.
 	m.flashOrigin = flashOriginDefault
-	m.resyncPageLayouts()
+	m.resyncLayout()
 	return flashTickCmd(m.flashGen)
 }
 
@@ -66,7 +66,7 @@ func (m *Model) setThemeFlash(text string) tea.Cmd {
 // against the same monotonic sequence.
 func (m *Model) clearFlash() {
 	m.flashText, m.flashLabel = "", ""
-	m.resyncPageLayouts()
+	m.resyncLayout()
 }
 
 // flashError flashes err's own words, which are the user's to read.

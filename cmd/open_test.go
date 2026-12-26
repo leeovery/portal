@@ -1366,7 +1366,7 @@ func TestBuildTUIModel(t *testing.T) {
 		}
 	})
 
-	t.Run("project and alias editors wired enables edit modal", func(t *testing.T) {
+	t.Run("project and alias editors wired enables a project's card", func(t *testing.T) {
 		projects := []project.Project{
 			{Path: "/code/portal", Name: "portal"},
 		}
@@ -1382,15 +1382,15 @@ func TestBuildTUIModel(t *testing.T) {
 		// 11 detection resolves. Deliver the reply as the live program does, or the
 		// asserted content is never painted.
 		model, _ = model.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 0x0b, G: 0x0c, B: 0x14, A: 0xff}})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{{Name: "portal-a1b2", Dir: "/code/portal"}}})
 		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: projects})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
 
 		view := model.View().Content
 		if !strings.Contains(view, "Edit project") {
-			t.Errorf("expected edit modal to open when editors are wired, got view:\n%s", view)
+			t.Errorf("e opened no card with the editors wired:\n%s", view)
 		}
 	})
 }

@@ -17,8 +17,6 @@ type removal struct {
 	// show takes it off a catalog, and remove away, its error the user's to read.
 	show   func(c project.Catalog, key func(string) string) project.Catalog
 	remove func() error
-	// ownCard is that the card asked from is its own, which goes with it.
-	ownCard bool
 }
 
 func (r removal) spec(th theme.Theme, colourless bool) destructiveConfirmSpec {
@@ -39,7 +37,7 @@ func removalOfRow(of string, th theme.Theme, colourless bool) string {
 	return headerStyle(th.TextMuted, th, colourless).Render(cutCells(oneLine(of), destructiveBodyWidth, "…"))
 }
 
-// askRemoval asks before what r names goes, over whatever is open, which Esc goes
+// askRemoval asks before what r names goes, over the card of it, which Esc goes
 // back to.
 func (m Model) askRemoval(r removal) (tea.Model, tea.Cmd) {
 	m.removing = r
@@ -60,12 +58,10 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 	asked := m.removing
 	switch {
 	case isRuneKey(pressed, removalConfirmKey):
-		cmd := m.closeCard()
-		if asked.ownCard {
-			cmd = tea.Batch(cmd, m.closeCard())
-		}
+		prompt := m.closeCard()
+		itsCard := m.closeCard()
 		saved := m.saveProjects(act{asked.name, "removing", "removed"}, asked.show, asked.remove)
-		return m, tea.Batch(cmd, saved)
+		return m, tea.Batch(prompt, itsCard, saved)
 	case keyIsCode(pressed, tea.KeyEscape):
 		cmd := m.closeCard()
 		return m, cmd

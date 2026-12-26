@@ -21,7 +21,6 @@ type page int
 const (
 	PageLoading page = iota
 	PageSessions
-	PageProjects
 )
 
 type SessionLister interface {
@@ -109,8 +108,6 @@ type Model struct {
 	folds         folds
 	foldPersister FoldPersister
 	groupHider    GroupHider
-	// chrome is the rows of what stands about the lists, worked out once an update.
-	chrome chromeRows
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
@@ -118,14 +115,12 @@ type Model struct {
 	// the user's doing, resting until when that has the acting keys do nothing, and
 	// restBegan when that began. unheard is until when a screen that came up by itself
 	// takes no key. lastDrawn is the list as it was before what covers it now, nil with
-	// nothing over it, and projectsHead the head of the projects as they were last
-	// filtered, which is where that filter goes back to, taken away (seen.go).
-	pictures     []picture
-	resting      time.Time
-	restBegan    time.Time
-	unheard      time.Time
-	lastDrawn    *look
-	projectsHead lineID
+	// nothing over it (seen.go).
+	pictures  []picture
+	resting   time.Time
+	restBegan time.Time
+	unheard   time.Time
+	lastDrawn *look
 	// readings numbers every read of the sessions and the projects, sessionsRead
 	// and projectsRead being the last good one of each to land; the stamps are
 	// what the files each reads stood at then.
@@ -156,10 +151,9 @@ type Model struct {
 	cwd           string
 	home          string
 	activePage    page
-	projectList   list.Model
 	initialFilter string
 	// initialCursor is the capture-only cursor anchor, applied and cleared in
-	// evaluateDefaultPage after items ingest. Empty is a no-op.
+	// settleOpening after items ingest. Empty is a no-op.
 	initialCursor string
 	// searchForm and searchTerm describe the invocation rather than a pending
 	// action, so the landing never clears them.
@@ -357,15 +351,16 @@ type Model struct {
 	// snapshot is stashed — the marked set is re-derived at resolution.
 	pendingBurstEnter bool
 
-	sessionsLoaded       bool
-	projectsLoaded       bool
-	projectsErr          error // why the last load of the projects failed, nil once one succeeds
-	defaultPageEvaluated bool
-	// begun is that the user has done something in the picker, so the page and
-	// the cursor are theirs, and settling moves neither (begun.go).
+	sessionsLoaded bool
+	projectsLoaded bool
+	projectsErr    error // why the last load of the projects failed, nil once one succeeds
+	openingSettled bool
+	// begun is that the user has done something in the picker, so the cursor is
+	// theirs, and settling moves it no more (begun.go).
 	begun bool
-	// Which page's cursor has had a row under it on screen, before settling.
-	sessionsSeen, projectsSeen bool
+	// sessionsSeen is that the cursor has had a row under it on screen, before
+	// settling.
+	sessionsSeen bool
 
 	// The row a pointer press landed on, awaiting its release (pointer.go).
 	tapPress *tapTarget
@@ -384,7 +379,6 @@ func New(lister SessionLister, opts ...Option) Model {
 	m := Model{
 		sessionLister: lister,
 		sessionList:   newSessionList(nil),
-		projectList:   newProjectList(),
 		activePage:    PageSessions,
 		// Seeded before the options apply so a model constructed without Build is
 		// still themed — an empty Theme renders silently colourless. An injected
@@ -426,7 +420,6 @@ func NewModelWithSessions(sessions []Session) Model {
 		sessions:    sessions,
 		listed:      true,
 		sessionList: newSessionList(nil),
-		projectList: newProjectList(),
 		readings:    &readings{},
 		activePage:  PageSessions,
 		// Seeded as New does: a zero Theme renders silently colourless. The
@@ -436,7 +429,6 @@ func NewModelWithSessions(sessions []Session) Model {
 	m.asOf = m.agesTime()
 	m.rebuildSessionList()
 	m.applySessionListSize()
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	m.wheel.startLost()
 	return m
 }
@@ -477,7 +469,6 @@ func (m Model) Init() tea.Cmd {
 // that follows the cursor, a notice band come or gone, and a list changed under a
 // user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	m.chrome = m.measureChrome(m.contentWidth())
 	was, answered := m.look(), m.answersFailure(msg)
 	next, cmd := m.update(msg)
 	next.dropOpenLeft(m, msg)
@@ -526,12 +517,9 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	if wsm, ok := msg.(tea.WindowSizeMsg); ok {
 		m.termWidth = wsm.Width
 		m.termHeight = wsm.Height
-		// Lists size to the inset content region, not the full terminal, so
-		// the composed view fits inside the global gutter.
 		m.applySessionListSize()
-		m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-		// Sequenced after the two page lists: a forced panel close raises a notice
-		// band, which re-syncs the layouts they just set. Its command must neither
+		// Sequenced after the list: a forced panel close raises a notice band, which
+		// re-syncs the layout just set. Its command must neither
 		// be swallowed nor returned here — the message still has to reach the arms
 		// below — so it is deferred onto whichever return fires.
 		if closed := (&m).resizeThemePanel(); closed != nil {
@@ -751,8 +739,6 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.updateModal(msg)
 		}
 		return m, nil
-	case PageProjects:
-		return m.updateProjectsPage(msg)
 	default:
 		return m.updateSessionList(msg)
 	}
@@ -792,8 +778,6 @@ func (m Model) viewString() string {
 	switch m.activePage {
 	case PageLoading:
 		return m.viewLoading()
-	case PageProjects:
-		return m.viewProjectList()
 	default:
 		return m.viewSessionList()
 	}

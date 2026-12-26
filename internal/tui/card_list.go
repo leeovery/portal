@@ -28,10 +28,14 @@ type cardList struct {
 	changed, restBegan, resting time.Time
 	// pressed is the key of the row a press landed on, awaiting its release.
 	pressed string
+	// uncovered is that what was open over the card has just closed, so its rows may
+	// have changed unseen.
+	uncovered bool
 }
 
-// ask has the first of the rows to come highlighted as what the user asked for.
-func (l *cardList) ask() { l.at, l.offset, l.asked, l.resting = "", 0, true, time.Time{} }
+// ask has the first of the rows to come highlighted as what the user asked for, and
+// forgets those there were.
+func (l *cardList) ask() { *l = cardList{asked: true, drawn: l.drawn} }
 
 // row is where the row highlighted is among keys, -1 for none.
 func (l cardList) row(keys []string) int {
@@ -164,5 +168,6 @@ func (m Model) settleList(l *cardList, keys []string, ready bool, view func() ca
 		drawn.lines = append(drawn.lines, lineID{key: k})
 	}
 	drawn.to = len(drawn.lines)
-	l.saw(drawn, usersOwn(msg), now)
+	l.saw(drawn, usersOwn(msg) && !l.uncovered, now)
+	l.uncovered = false
 }
