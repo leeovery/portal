@@ -655,7 +655,7 @@ func TestReopenPicker(t *testing.T) {
 			t.Error("it opened on the new-session card")
 		}
 		if opened.Bootstrapping() || opened.ActivePage() != tui.PageSessions {
-			t.Errorf("bootstrapping %v, page %v; want the sessions page with no bootstrap behind it", opened.Bootstrapping(), opened.ActivePage())
+			t.Errorf("bootstrapping %v, page %v; want the list with no bootstrap behind it", opened.Bootstrapping(), opened.ActivePage())
 		}
 	})
 

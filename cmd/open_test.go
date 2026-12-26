@@ -1414,7 +1414,7 @@ func TestBuildTUIModel_Bootstrapping(t *testing.T) {
 		}
 	})
 
-	t.Run("not bootstrapping starts on sessions page", func(t *testing.T) {
+	t.Run("not bootstrapping starts on the list", func(t *testing.T) {
 		deps := testPickerDeps()
 
 		m := buildTUIModel(deps, pickerLanding{}, nil)
@@ -1427,7 +1427,7 @@ func TestBuildTUIModel_Bootstrapping(t *testing.T) {
 		}
 	})
 
-	t.Run("by default starts on sessions page", func(t *testing.T) {
+	t.Run("by default starts on the list", func(t *testing.T) {
 		deps := testPickerDeps()
 
 		m := buildTUIModel(deps, pickerLanding{}, nil)
@@ -2028,14 +2028,14 @@ func TestOpenCommand_CommandNoTarget_ExecFlag_OpensProjectsPicker(t *testing.T) 
 	}
 
 	if !tuiCalled {
-		t.Fatal("openTUIFunc must be called for a command with no target (Projects-mode picker)")
+		t.Fatal("openTUIFunc must be called for a command with no target (the picker on its new-session card)")
 	}
 	if got := shapeOfLanding(gotLanding); got != (landingShape{}) {
 		t.Errorf("landing = %+v, want the zero landing", got)
 	}
 	wantCmd := []string{"claude"}
 	if !slices.Equal(gotCommand, wantCmd) {
-		t.Errorf("command = %v, want %v (threaded into Projects mode)", gotCommand, wantCmd)
+		t.Errorf("command = %v, want %v (handed to the picker)", gotCommand, wantCmd)
 	}
 	if sessionCalled || pathCalled {
 		t.Error("no resolution outcome (attach/mint) may fire on the no-target command path — the command-on-attach guard must not run")
@@ -2085,14 +2085,14 @@ func TestOpenCommand_CommandNoTarget_DashDash_OpensProjectsPicker(t *testing.T) 
 	}
 
 	if !tuiCalled {
-		t.Fatal("openTUIFunc must be called for a -- command with no target (Projects-mode picker)")
+		t.Fatal("openTUIFunc must be called for a -- command with no target (the picker on its new-session card)")
 	}
 	if got := shapeOfLanding(gotLanding); got != (landingShape{}) {
 		t.Errorf("landing = %+v, want the zero landing", got)
 	}
 	wantCmd := []string{"claude"}
 	if !slices.Equal(gotCommand, wantCmd) {
-		t.Errorf("command = %v, want %v (threaded into Projects mode)", gotCommand, wantCmd)
+		t.Errorf("command = %v, want %v (handed to the picker)", gotCommand, wantCmd)
 	}
 	if sessionCalled || pathCalled {
 		t.Error("no resolution outcome (attach/mint) may fire on the no-target command path — the command-on-attach guard must not run")

@@ -34,7 +34,7 @@ func nextOrder(order prefs.SessionListMode) prefs.SessionListMode {
 	return prefs.ModeByState
 }
 
-// sessionsHeader is the sessions page's header row: the wordmark, then what the
+// sessionsHeader is the list's header row: the wordmark, then what the
 // list shows, and how many sessions there are where there is room.
 func (m Model) sessionsHeader() string {
 	th, w := m.themeState.active, m.contentWidth()

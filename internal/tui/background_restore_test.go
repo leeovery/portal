@@ -47,11 +47,11 @@ func TestInit_BatchesBackgroundColorQuery(t *testing.T) {
 		}
 	})
 
-	t.Run("command-pending path", func(t *testing.T) {
+	t.Run("with a command to run", func(t *testing.T) {
 		m := New(fakeLister{}, WithProjectStore(stubProjectStore{}), WithSessionCreator(stubCreator{})).
-			WithCommand([]string{"echo"})
+			WithCommand([]string{"echo"}, "")
 		if !initReturnsBatch(t, m) {
-			t.Error("Init did not batch the background-color query on the command-pending path")
+			t.Error("Init did not batch the background-color query with a command to run")
 		}
 	})
 

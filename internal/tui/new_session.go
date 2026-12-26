@@ -188,7 +188,7 @@ func (m Model) editChosenStart() (tea.Model, tea.Cmd) {
 	}
 	p, stored := m.projectAt(f.placed)
 	if !stored {
-		m.newSession.note = cardNote{text: fmt.Sprintf(notAProject, oneLine(f.name)), amiss: true}
+		m.newSession.note = cardNote{text: m.nothingToEdit(oneLine(f.name)), amiss: true}
 		return m, nil
 	}
 	return m.editProjectOf(p)

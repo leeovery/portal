@@ -29,7 +29,7 @@ func splitFooterRow(row string) (cluster, anchor string) {
 	return strings.TrimRight(row, " "), ""
 }
 
-// sessionsFooterAt is the sessions page's footer w cells wide, over every key
+// sessionsFooterAt is the list's footer w cells wide, over every key
 // its list names.
 func sessionsFooterAt(t *testing.T, w int) string {
 	t.Helper()
@@ -86,7 +86,7 @@ func footerRevisionSessionsModel(t *testing.T, colourless bool) Model {
 	return m
 }
 
-// sessionsFooterOf is the footer m's sessions page draws.
+// sessionsFooterOf is the footer m's list draws.
 func sessionsFooterOf(m Model) string {
 	return renderSessionsFooter(m.footerEntries(), m.contentWidth(), m.themeState.active, m.colourless)
 }

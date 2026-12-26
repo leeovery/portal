@@ -76,7 +76,9 @@ import (
 //     uncovers the list. What the user's own key does there to the list, as a group
 //     chosen or a project removed does, gives them another (3), so it leaves no
 //     picture as the card closes. The highlight it moved is where they left it, but
-//     for one that anything else had moved behind the card before.
+//     for one that anything else had moved behind the card before. The card a
+//     command opens is up before there is a list, so no line was highlighted as it
+//     opened (2), and the keys rest as it closes.
 //  14. The new-session card has a list of its own, and what a key or a tap means there
 //     goes by that alone. The folder highlighted stays so for as long as it is offered.
 //     Where it is no more, or none was, the first is, and Enter and Tab, which act on

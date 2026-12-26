@@ -17,7 +17,7 @@ import (
 	"github.com/leeovery/portal/internal/resumemode"
 )
 
-// SessionListMode is the order the sessions page lists its sessions in.
+// SessionListMode is the order the picker lists the sessions in.
 type SessionListMode int
 
 const (
@@ -62,7 +62,7 @@ func parseMode(s string) SessionListMode {
 	}
 }
 
-// Folds is what the sessions page remembers of its groups, each by its name,
+// Folds is what the picker remembers of its groups, each by its name,
 // and empty for the sessions in none.
 type Folds struct {
 	// Folded are the groups folded away.
@@ -316,7 +316,7 @@ func (s *Store) LoadThemeState() (ThemeKeys, MigrationState, error) {
 		nil
 }
 
-// LoadFolds reads what the sessions page has folded, under the same tolerant
+// LoadFolds reads what the picker has folded, under the same tolerant
 // policy as Load.
 func (s *Store) LoadFolds() (Folds, error) {
 	f, _, err := s.readFile()
@@ -326,7 +326,7 @@ func (s *Store) LoadFolds() (Folds, error) {
 	return Folds(*f.Folds), nil
 }
 
-// ChangeFolds changes what the sessions page has folded, as the file has it now,
+// ChangeFolds changes what the picker has folded, as the file has it now,
 // so what another picker folded stays. Every other key is left untouched, as
 // Save leaves it, and with nothing changed so is the file.
 func (s *Store) ChangeFolds(change func(Folds) Folds) error {

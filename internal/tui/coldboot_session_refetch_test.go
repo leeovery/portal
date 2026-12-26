@@ -351,7 +351,7 @@ func TestColdBoot_LateProjectsLoadedMsg_StillLandsOnSessions(t *testing.T) {
 }
 
 // coldBootInterim is a cold-boot picker past its loading page, showing stale
-// rows ahead of the post-restore refetch, with the landing page still owed.
+// rows ahead of the post-restore refetch, with what the picker opens on still to land.
 func coldBootInterim(t *testing.T, stale []Session) Model {
 	t.Helper()
 	m := New(&coldBootStepLister{steps: [][]Session{stale}},

@@ -53,9 +53,16 @@ func (m Model) handleEditSessionProjectKey() (tea.Model, tea.Cmd) {
 			return m.editProjectOf(stored)
 		}
 	}
-	name := cmp.Or(si.Place.Project, si.Session.DisplayName())
-	cmd := m.setFlash(fmt.Sprintf(notAProject, name))
+	cmd := m.setFlash(m.nothingToEdit(cmp.Or(si.Place.Project, si.Session.DisplayName())))
 	return m, cmd
+}
+
+// nothingToEdit is why there is no card for the project of what is called name.
+func (m Model) nothingToEdit(name string) string {
+	if m.projectsErr != nil {
+		return projectsUnread(m.projectsErr)
+	}
+	return fmt.Sprintf(notAProject, name)
 }
 
 // editProjectOf opens p's card over whatever is open, which it goes back to.

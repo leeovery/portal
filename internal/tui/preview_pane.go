@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// previewPane is the sessions page's one preview: the screen of the session
+// previewPane is the list's one preview: the screen of the session
 // under the cursor, in a box beside the list where there is room for both, and
 // over the whole screen where there isn't (preview_layout.go).
 type previewPane struct {

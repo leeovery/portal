@@ -191,8 +191,7 @@ func (m Model) cardSays(own cardNote) cardNote {
 func (m Model) cardSaysOfProjects(own cardNote) cardNote {
 	note := m.cardSays(own)
 	if note.text == "" && m.projectsErr != nil {
-		message, hint := projectsFault(m.projectsErr)
-		note = cardNote{text: message + ": " + hint, amiss: true}
+		note = cardNote{text: projectsUnread(m.projectsErr), amiss: true}
 	}
 	return note
 }

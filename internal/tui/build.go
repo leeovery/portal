@@ -83,6 +83,9 @@ type Deps struct {
 	// Flash is a warning the picker opens on, such as why the attach before it
 	// failed to do what was asked.
 	Flash string
+	// Failures are why what was asked of a picker before it didn't happen, each to be
+	// told.
+	Failures []error
 	// KillAsk is the session the kill key asked to kill from inside it: the
 	// picker opens on its kill prompt once its row is listed, whose Esc
 	// attaches it again. Keys typed before then are dropped.
@@ -124,6 +127,8 @@ type Deps struct {
 	// Search nil means the picker was not reached by a search form.
 	Search *SearchForm
 
+	// InitialFilter is what the picker opens finding or, with a Command to run, with
+	// typed in its new-session card.
 	InitialFilter string
 	Command       []string
 	// CurrentSession is the session the picker runs inside, empty outside one.
@@ -257,6 +262,7 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithSpawnEnv(deps.SpawnEnv))
 	opts = append(opts, WithSpawnLogger(deps.SpawnLogger))
 	opts = append(opts, WithOpeningFlash(deps.Flash))
+	opts = append(opts, WithFailures(deps.Failures))
 	opts = append(opts, WithKillAsk(deps.KillAsk))
 	opts = append(opts, WithSnoozeAsk(deps.SnoozeAsk))
 	opts = append(opts, WithTaken(deps.Taken))
@@ -280,10 +286,10 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithInitialStartupWarnings(deps.Capture.StartupWarnings))
 
 	m := New(deps.Lister, opts...)
-	if len(deps.Command) > 0 {
-		m = m.WithCommand(deps.Command)
-	}
-	if deps.Search == nil && deps.InitialFilter != "" {
+	switch {
+	case len(deps.Command) > 0:
+		m = m.WithCommand(deps.Command, deps.InitialFilter)
+	case deps.Search == nil && deps.InitialFilter != "":
 		m = m.WithInitialFilter(deps.InitialFilter)
 	}
 	if deps.CurrentSession != "" {

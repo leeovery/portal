@@ -380,7 +380,7 @@ cmd/capturetool/main.go     # the separate harness binary (package main; NOT a p
 internal/capture/           # fakes, fixtures and scenarios (test-only: the portal binary never links it)
   fakes.go                  #   every seam, faked: read seams return canned data; mutators change nothing
   fixtures.go               #   FixtureByName / FixtureNames + the deterministic fixture data
-  previews.go               #   the fixtures of the preview, over the world the sessions page was designed over
+  previews.go               #   the fixtures of the preview, over the world the list was designed over
   frames.go                 #   Drawing (a fixture or the swatch at its frame size), WriteFrame, Plain
   theme_fake.go             #   the faked theme enumeration a panel fixture declares its rows through
   harness.go                #   builds a fixture's model and replays its captureKeys

@@ -9,24 +9,19 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-// WithInitialFilter opens the list, once it has loaded, finding filter; or, with a
-// command, the new-session card with it typed.
+// WithInitialFilter opens the list, once it has loaded, finding filter.
 func (m Model) WithInitialFilter(filter string) Model {
-	if len(m.command) > 0 {
-		m.openNewSession(filter)
-		return m
-	}
 	m.initialFilter = filter
 	return m
 }
 
-// WithCommand opens the picker on the new-session card. Every session the picker
-// makes runs command, and none it opens does.
-func (m Model) WithCommand(command []string) Model {
+// WithCommand opens the picker on the new-session card, text typed in it. Every
+// session the picker makes runs command, and none it opens does.
+func (m Model) WithCommand(command []string, text string) Model {
 	m.command = command
-	if len(command) > 0 {
-		m.openNewSession("")
-	}
+	m.openNewSession(text)
+	unseen := m.look()
+	m.cover(unseen, unseen, false)
 	return m
 }
 
@@ -257,6 +252,11 @@ func WithTaken(taken Taken) Option {
 	return func(m *Model) {
 		m.takenAsk = taken
 	}
+}
+
+// WithFailures opens the picker with failed to tell, as those of its own are told.
+func WithFailures(failed []error) Option {
+	return func(m *Model) { m.failures.untold = failed }
 }
 
 // WithOpeningFlash opens the picker on a warning flash, which clears as a

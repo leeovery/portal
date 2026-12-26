@@ -106,7 +106,7 @@ func TestMultiSelectSuppressesNewInCWD(t *testing.T) {
 		t.Errorf("n must not exit multi-select mode")
 	}
 	if mm.activePage != PageSessions {
-		t.Errorf("n must not leave the Sessions page; active page = %d, want PageSessions", mm.activePage)
+		t.Errorf("n must not leave the list; active page = %d, want PageSessions", mm.activePage)
 	}
 }
 

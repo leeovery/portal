@@ -25,7 +25,7 @@ func TestPrintsAFixturesFrameAsTextAtItsSize(t *testing.T) {
 		t.Errorf("printed %d lines, want the frame's 40", len(lines))
 	}
 	if !strings.Contains(out, "P O R T A L") || !strings.Contains(out, "orchard-pipeline-codify") {
-		t.Errorf("printed\n%s\nwant the sessions page", out)
+		t.Errorf("printed\n%s\nwant the list", out)
 	}
 	if strings.ContainsRune(out, ansi.ESC) {
 		t.Errorf("printed escape codes:\n%q\nwant text alone", out)

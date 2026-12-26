@@ -1481,7 +1481,7 @@ func TestSessionListWithBubblesList(t *testing.T) {
 		}
 	})
 
-	t.Run("sessions page renders using list View", func(t *testing.T) {
+	t.Run("the list renders using list View", func(t *testing.T) {
 		m := tui.NewModelWithSessions([]tui.Session{
 			{Name: "dev", Attached: true},
 			{Name: "work", Attached: false},
@@ -1565,7 +1565,7 @@ func TestNewWithFunctionalOptions(t *testing.T) {
 		m := tui.New(lister,
 			tui.WithProjectStore(store),
 			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"test"})
+		).WithCommand([]string{"test"}, "")
 
 		view := applyInit(m).View().Content
 		if !strings.Contains(view, "myapp") {
@@ -1795,11 +1795,9 @@ func TestBuiltInFiltering(t *testing.T) {
 		var model tea.Model = tui.NewModelWithSessions(sessions)
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
-		var cmd tea.Cmd
 		for _, r := range "portal" {
-			model, cmd = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+			model, _ = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		}
-		model = drainFilterMatches(model, cmd)
 
 		if got := model.(tui.Model).SessionListFilterValue(); got != "portal" {
 			t.Fatalf("filter value = %q, want %q", got, "portal")
@@ -3375,24 +3373,6 @@ func TestWriteWarningsToWriter(t *testing.T) {
 // idleBootstrap is a bootstrap behind the picker that sends nothing, for a
 // test that drives the loading page's messages itself.
 func idleBootstrap() tea.Msg { return nil }
-
-// The list computes its matches in a tea.Cmd, batched with whatever else the
-// keypress produced; its FilterMatchesMsg has to be fed back before the visible
-// set reflects the typed query.
-func drainFilterMatches(model tea.Model, cmd tea.Cmd) tea.Model {
-	if cmd == nil {
-		return model
-	}
-	switch msg := cmd().(type) {
-	case tea.BatchMsg:
-		for _, c := range msg {
-			model = drainFilterMatches(model, c)
-		}
-	case list.FilterMatchesMsg:
-		model, _ = model.Update(msg)
-	}
-	return model
-}
 
 func TestThePickerReadsTheProjectsAsItOpens(t *testing.T) {
 	m := tui.New(&mockSessionLister{}, tui.WithProjectStore(&mockProjectStore{projects: twoProjects}))

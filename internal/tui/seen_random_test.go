@@ -69,7 +69,13 @@ func newWalk(t *testing.T, seed uint64) *walk {
 	w.Model = stood(resizedTo(t, asModel(t, dropCmd(w.Update(w.readProjects()))), w.width(), 14+w.IntN(26)))
 	w.hand.now = *w.watchedPicker.now
 	w.noteFold(was, w.frame())
-	if w.covered() {
+	switch {
+	case w.cardUp():
+		w.opensOn(lineID{})
+		w.opensCard(modalNewSession)
+		w.cards.asked(w.foldersShown())
+		w.requireFolder()
+	case w.covered():
 		w.opensOn(idOf(w.highlighted()))
 	}
 	w.boxOn = w.sessionList.began
@@ -77,9 +83,10 @@ func newWalk(t *testing.T, seed uint64) *walk {
 }
 
 // landings is how many ways a walk's picker opens: on its list, on a filter that
-// matches or doesn't, or on each prompt, the taken one twice, since nothing else leads
-// to a watch.
-const landings = 7
+// matches or doesn't, on the card a command opens, with nothing typed in it or
+// something, or on each prompt, the taken one twice, since nothing else leads to a
+// watch.
+const landings = 9
 
 func (w *walk) landsOn(m *Model) {
 	switch w.seed % landings {
@@ -89,6 +96,12 @@ func (w *walk) landsOn(m *Model) {
 	case 5:
 		m.initialFilter = "zz"
 		w.tally["opened on a filter nothing matches"]++
+	case 7:
+		*m = m.WithCommand([]string{"make"}, "")
+		w.tally["opened on the card"]++
+	case 8:
+		*m = m.WithCommand([]string{"make"}, "a")
+		w.tally["opened on the card typed in"]++
 	}
 	awake := slices.IndexFunc(w.sessions, func(s Session) bool { return !s.Asleep })
 	if awake < 0 {
@@ -1056,6 +1069,7 @@ var mustCover = []string{
 	"previews", "acted over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
 	"opened on a filter", "opened on a filter nothing matches",
+	"opened on the card", "opened on the card typed in",
 	"arrows in the box", "opened from the box", "help over the box", "bands",
 	"filters cleared", "left the match",
 	"cards", "cards over cards", "folders started in", "folders tapped", "folders rested", "folders typed for", "arrows over the folders",

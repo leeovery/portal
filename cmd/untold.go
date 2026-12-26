@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -13,10 +12,10 @@ import (
 // context, so every picker the run opens shares it.
 const untoldFailuresKey contextKey = "untoldFailures"
 
-// untoldFailures is why each thing a picker began and closed without telling the
-// end of failed, worded for the user: a snooze, a change to the projects or a
-// session started. Each is kept until something says it: the next picker the run
-// opens, or Portal as it exits.
+// untoldFailures is why each thing asked of a picker that closed without telling
+// of it failed, worded for the user: something done to a session, a change to the
+// projects or a session started. Each is kept until something says it: the next
+// picker the run opens, or Portal as it exits.
 type untoldFailures struct{ failed []error }
 
 // withUntoldFailures hands cmd's context, for this run, the untoldFailures it
@@ -45,18 +44,6 @@ func (u *untoldFailures) take() []error {
 	failed := u.failed
 	u.failed = nil
 	return failed
-}
-
-// flashAfter is what a picker opens saying: flash, then each failure.
-func (u *untoldFailures) flashAfter(flash string) string {
-	var said []string
-	if flash != "" {
-		said = append(said, flash)
-	}
-	for _, err := range u.take() {
-		said = append(said, err.Error())
-	}
-	return strings.Join(said, " ")
 }
 
 // write says each failure on w, a line each.
