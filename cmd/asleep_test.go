@@ -43,11 +43,11 @@ func TestAsleepSessionsAreListedAfterTheRunningOnes(t *testing.T) {
 		}
 	})
 
-	t.Run("portal list --long says so of each in a last column", func(t *testing.T) {
+	t.Run("portal list --long says so of each in its state", func(t *testing.T) {
 		stageAsleep(t)
-		want := "api    api    detached    /work/api\n" +
-			"notes    notes    detached    /work/notes    asleep\n" +
-			"figures    Quarterly figures    detached    /work/figures    asleep\n"
+		want := "api    api    detached    /work/api" + neverOpened +
+			"notes    notes    detached    /work/notes    asleep    2000-01-01T09:00:00Z    -\n" +
+			"figures    Quarterly figures    detached    /work/figures    asleep    " + listTime(testBoot.Add(time.Hour)) + "    -\n"
 		if got := runList(t, "--long"); got != want {
 			t.Errorf("list --long =\n%s\nwant\n%s", got, want)
 		}
@@ -140,7 +140,7 @@ func TestAsleepSessionShowsNoLabelAHandEditLeftUnprintable(t *testing.T) {
 
 		t.Run(what+" is kept from portal list and the picker's row", func(t *testing.T) {
 			fake := stage(t)
-			if got := runList(t, "--long"); !strings.HasSuffix(got, "\nfigures    figures    detached    /work/figures    asleep\n") {
+			if got := runList(t, "--long"); !strings.HasSuffix(got, "\nfigures    figures    detached    /work/figures    asleep    2000-01-01T09:00:00Z    -\n") {
 				t.Errorf("list --long = %q, want figures by its name", got)
 			}
 			rows, err := pickerLister{ctx: t.Context(), b: fake}.ListSessions()

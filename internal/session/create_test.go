@@ -11,12 +11,14 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/session"
+	"github.com/leeovery/portal/internal/shellquote"
 )
 
 func TestShellCommand(t *testing.T) {
@@ -28,10 +30,21 @@ func TestShellCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("in a login shell, both of its shells are login shells", func(t *testing.T) {
+		got := session.LoginShellCommand([]string{"npm", "start"}, "/bin/zsh")
+		want := []string{"/bin/zsh", "-lic", "npm start\nexec '/bin/zsh' -l"}
+		if !slices.Equal(got, want) {
+			t.Errorf("LoginShellCommand = %q, want %q", got, want)
+		}
+	})
+
 	t.Run("no command is no argv, the backend's own shell", func(t *testing.T) {
 		for _, command := range [][]string{nil, {}} {
 			if got := session.ShellCommand(command, "/bin/zsh"); got != nil {
 				t.Errorf("ShellCommand(%q) = %q, want nil", command, got)
+			}
+			if got := session.LoginShellCommand(command, "/bin/zsh"); got != nil {
+				t.Errorf("LoginShellCommand(%q) = %q, want nil", command, got)
 			}
 		}
 	})
@@ -60,6 +73,126 @@ func TestShellCommand(t *testing.T) {
 			shell := stageFakeShell(t, t.TempDir())
 			if got := runShellCommand(t, command, shell); !strings.HasSuffix(got, "reexec="+shell+"\n") {
 				t.Errorf("printed %q, want it to end in the shell's re-exec", got)
+			}
+		})
+	}
+}
+
+// Each shell here reads the flags its own way, so the line is run in the real
+// ones, with a login file of a throwaway home.
+func TestLoginShellCommand_InRealShells(t *testing.T) {
+	for shell, file := range map[string]string{
+		"/bin/zsh":  ".zprofile",
+		"/bin/bash": ".bash_profile",
+		"/bin/sh":   ".profile",
+		"/bin/tcsh": ".cshrc",
+	} {
+		t.Run(filepath.Base(shell), func(t *testing.T) {
+			if _, err := os.Stat(shell); err != nil {
+				t.Skipf("no %s here", shell)
+			}
+			home := t.TempDir()
+			set := "export FROM_PROFILE=yes\n"
+			if file == ".cshrc" {
+				set = "setenv FROM_PROFILE yes\n"
+			}
+			if err := os.WriteFile(filepath.Join(home, file), []byte(set), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			argv := session.LoginShellCommand([]string{`echo "command-$FROM_PROFILE"`}, shell)
+			run := exec.Command(argv[0], argv[1:]...)
+			run.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "TERM=dumb"}
+			// The login shell after the command reads this. An interactive shell
+			// in a session of its own can take no terminal from the test's.
+			run.Stdin = strings.NewReader("echo \"after-$FROM_PROFILE\"\n")
+			run.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+
+			out, err := run.Output()
+
+			if err != nil || !strings.Contains(string(out), "command-yes\n") || !strings.Contains(string(out), "after-yes\n") {
+				t.Errorf("printed %q, %v; want the command, then the shell after it, each with the profile's variable", out, err)
+			}
+		})
+	}
+}
+
+// A shell Portal can't quote for is never given the command: sh runs it, and the
+// user's own comes after, named as the backend names a login shell.
+func TestLoginShellCommand_OfAShellItCannotQuoteFor(t *testing.T) {
+	home := t.TempDir()
+	nu := filepath.Join(t.TempDir(), "my shells", "nu")
+	if err := os.Mkdir(filepath.Dir(nu), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Bash by another name still reads a login's files, and says its name.
+	if err := os.Symlink("/bin/bash", nu); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte("export FROM_PROFILE=yes\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, command := range map[string]string{
+		"once it ends":               `echo "command-$0-$FROM_PROFILE"`,
+		"once a Ctrl-C has ended it": `echo "command-$0-$FROM_PROFILE"; /bin/sh -c 'kill -INT 0'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			argv := session.LoginShellCommand([]string{command}, nu)
+			run := exec.Command(argv[0], argv[1:]...)
+			run.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "TERM=dumb"}
+			run.Stdin = strings.NewReader("echo \"after-$0-$FROM_PROFILE\"\n")
+			run.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+
+			out, err := run.Output()
+
+			if err != nil || string(out) != "command-/bin/sh-yes\nafter--nu-yes\n" {
+				t.Errorf("printed %q, %v; want sh's own, then the user's login shell's", out, err)
+			}
+		})
+	}
+}
+
+// hardArguments are what one shell or another reads as more than itself.
+var hardArguments = []string{
+	"it's", "$HOME", "`id`", "$(id)", "(id)", "a  b", "", "*", "?", "[a]", "{a,b}", "~", "#x", "%self", "=ls", "^a^b",
+	`back\slash`, `two\\of them`, `ends\`, `\'`, "\\\n", "line\nbreak", "a!b", "!!", `\!`, "!$", `"q"`, "a;b&c|d", "tab\tx", "A=b", "--label", "L",
+}
+
+// Several arguments reach the program as they were given, whichever shell is
+// the user's. A fish on PATH is tried too.
+func TestLoginShellCommand_PassesArgumentsOnInRealShells(t *testing.T) {
+	shells := []string{"/bin/zsh", "/bin/bash", "/bin/sh", "/bin/ksh", "/bin/dash", "/bin/tcsh", "/bin/csh"}
+	nu := filepath.Join(t.TempDir(), "nu")
+	if err := os.WriteFile(nu, []byte("#!/bin/sh\n[ $# -eq 0 ] || exit 64\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	shells = append(shells, nu)
+	if fish, err := exec.LookPath("fish"); err == nil {
+		shells = append(shells, fish)
+	}
+	for _, shell := range shells {
+		t.Run(filepath.Base(shell), func(t *testing.T) {
+			if _, err := os.Stat(shell); err != nil {
+				t.Skipf("no %s here", shell)
+			}
+			out := filepath.Join(t.TempDir(), "arguments")
+			given := append([]string{"/bin/sh", "-c", `printf '%s\0' "$@" > "$0"`, out}, hardArguments...)
+			home := t.TempDir()
+			// zsh expands a global alias wherever it stands.
+			if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte("alias -g L='| wc -l'\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			argv := session.LoginShellCommand([]string{shellquote.Line(session.LineShell(shell), given)}, shell)
+			run := exec.Command(argv[0], argv[1:]...)
+			run.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "TERM=dumb"}
+			// An interactive shell in a session of its own can take no terminal
+			// from the test's.
+			run.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+
+			said, err := run.CombinedOutput()
+
+			got, _ := os.ReadFile(out)
+			if want := strings.Join(hardArguments, "\x00") + "\x00"; err != nil || string(got) != want {
+				t.Errorf("the program was given %q, want %q (%v, the shell saying %q)", got, want, err, said)
 			}
 		})
 	}
@@ -213,6 +346,25 @@ func TestSessionCreator_Create(t *testing.T) {
 		want := session.ShellCommand([]string{"claude", "--resume"}, "/bin/zsh")
 		if calls := fake.CallsTo(backendtest.OpCreate); len(calls) != 1 || !slices.Equal(calls[0].Command, want) {
 			t.Errorf("Create calls = %+v, want command %q", calls, want)
+		}
+	})
+
+	t.Run("a command runs under the helper given, and a shell under none", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "portal")
+		fake := backendtest.New()
+		creator, _ := newCreator(t, root, fake, ids("abc123", "def456"))
+		creator = creator.Under("/opt/portal", "wait", "--")
+
+		for _, command := range [][]string{{"npm", "start"}, nil} {
+			if _, err := creator.Create(ctx, root, command); err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+		}
+
+		calls := fake.CallsTo(backendtest.OpCreate)
+		want := slices.Concat([]string{"/opt/portal", "wait", "--"}, session.ShellCommand([]string{"npm", "start"}, "/bin/zsh"))
+		if len(calls) != 2 || !slices.Equal(calls[0].Command, want) || calls[1].Command != nil {
+			t.Errorf("Create calls = %+v, want %q, then the backend's own shell", calls, want)
 		}
 	})
 

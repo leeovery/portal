@@ -105,7 +105,7 @@ func TestUpgradePutsASessionOnItsResumePanelToSleepAgainstZmx(t *testing.T) {
 		t.Errorf("the answered session runs under %d, want %d, never touched", got, daemon)
 	}
 	lines := strings.Split(strings.TrimSpace(listed), "\n")
-	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "waiting ") || !strings.HasSuffix(last, " asleep") {
+	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "waiting ") || !lastAsleep(listed) {
 		t.Errorf("portal list --long =\n%s\nwant waiting last, asleep", listed)
 	}
 	if e, held := w.entry("waiting"); !held || !e.Owed || e.Asleep.By != sessionindex.AsleepByStop || e.ScrollbackFile == "" {
@@ -171,7 +171,7 @@ func TestThePanelsLastStepLeavesItsSessionAsleepAgainstZmx(t *testing.T) {
 	if e, held := w.entry(name); !held || !e.Owed || e.Asleep.By != sessionindex.AsleepByStop {
 		t.Errorf("entry for %s = %+v, %v; want it kept, owed, a stop's\n--- portal.log ---\n%s", name, e, held, w.log())
 	}
-	if listed := w.portal(t, "list", "--long"); !strings.HasPrefix(listed, name+" ") || !strings.HasSuffix(listed, " asleep\n") {
+	if listed := w.portal(t, "list", "--long"); !strings.HasPrefix(listed, name+" ") || !lastAsleep(listed) {
 		t.Errorf("portal list --long = %q, want %s asleep", listed, name)
 	}
 }

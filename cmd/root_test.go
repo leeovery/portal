@@ -74,6 +74,17 @@ func resetRootCmd() {
 	// Execute would slice out of range. Re-Init restores it to -1 without
 	// disturbing the defined flags.
 	openCmd.Flags().Init(openCmd.Name(), pflag.ContinueOnError)
+	startCmd.Flags().Init(startCmd.Name(), pflag.ContinueOnError)
+	for _, c := range []*cobra.Command{startCmd, snoozeCmd} {
+		c.Flags().VisitAll(func(f *pflag.Flag) {
+			if list, ok := f.Value.(pflag.SliceValue); ok {
+				_ = list.Replace(nil)
+			} else {
+				_ = f.Value.Set(f.DefValue)
+			}
+			f.Changed = false
+		})
+	}
 	if f := hooksSetCmd.Flags().Lookup("on-resume"); f != nil {
 		_ = f.Value.Set("")
 		f.Changed = false

@@ -156,7 +156,7 @@ Portal persists session scrollback to `~/.config/portal/state/` (override with `
 - Same local-filesystem trust model as your shell history: anything visible in your terminal can end up in the saved state.
 - **No encryption at rest.** If a session displays secrets (tokens, credentials, diffs of sensitive files), they will be captured.
 - **The log records commands and config changes verbatim.** It holds no session scrollback, but redact it before you share it in a bug report. It holds:
-  - each Portal command you run, with all its arguments, but for the few logged only [when they fail](#logging);
+  - each Portal command you run, with its arguments, a command given to `-e` among them, though one after `--` is only counted, but for the few logged only [when they fail](#logging);
   - each resume command you register, and each one removed: by you, gone with its session, left with its agent, or swept as stale;
   - alias values and project paths.
 - **None of an agent's own words are recorded.** Of what an agent reports, Portal keeps [what it is doing](how-it-works.md#hearing-agents) and since when.

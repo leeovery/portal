@@ -110,6 +110,9 @@ func (k *keeper) recall() {
 	records, err := agents.Load(k.cfg.StateDir)
 	if err != nil {
 		k.cfg.Logger.Warn("what the agents were doing is lost", "error", err)
+		// Until the file reads again nothing can tell whether an agent is at work,
+		// and one may be long in reporting.
+		k.changed = true
 		return
 	}
 	for name, r := range records {

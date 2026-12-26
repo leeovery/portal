@@ -149,6 +149,24 @@ func TestRestore_MakesOnlyEagerSessions(t *testing.T) {
 		}
 	})
 
+	t.Run("nobody opening the sessions is said in each helper's argv, beside the rest", func(t *testing.T) {
+		w := newWorld(t)
+		w.save(t, entry(t, "agent"))
+		r, err := restore.New(restore.Config{Backend: w.witness, StateDir: w.dir, Exe: exe, Unopened: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		restore.JudgeByBoot(r, booted)
+
+		if _, err := r.BringBack(t.Context(), "agent"); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, want := w.onlyCreate(t).Command, []string{exe, "state", "hydrate", "--session", "agent", "--await-terminal", "--unopened"}; !slices.Equal(got, want) {
+			t.Errorf("helper = %q, want %q", got, want)
+		}
+	})
+
 	t.Run("an eager session's command waits for no terminal", func(t *testing.T) {
 		w := newWorld(t)
 		w.save(t, entry(t, "agent"))

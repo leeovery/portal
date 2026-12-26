@@ -65,10 +65,9 @@ func TestCopyInputTypesWhatIsOwedAheadOfTheInputItHasRead(t *testing.T) {
 	defer owed.close()
 	in, typed := pipe(t)
 	reads, session := pipe(t)
-	a := &attach{
-		cfg: Config{Scanner: owingScanner{owed}}, stopIn: stopIn, answers: owed, keys: make(chan attachkeys.Action, 1),
-		inFd: fd(t, in), ptmxFd: fd(t, session),
-	}
+	answered := 0
+	a := newAttach(Config{Scanner: owingScanner{owed}, Answered: func() { answered++ }})
+	a.stopIn, a.answers, a.inFd, a.ptmxFd = stopIn, owed, fd(t, in), fd(t, session)
 	if _, err := typed.WriteString("the terminal's answer"); err != nil {
 		t.Fatal(err)
 	}
@@ -79,6 +78,9 @@ func TestCopyInputTypesWhatIsOwedAheadOfTheInputItHasRead(t *testing.T) {
 	n, err := reads.Read(buf)
 	if got, want := string(buf[:n]), "yes;the terminal's answer"; got != want || err != nil {
 		t.Errorf("the session was typed %q, %v; want %q", got, err, want)
+	}
+	if answered != 1 {
+		t.Errorf("Answered was called %d times, want once for the answer typed", answered)
 	}
 }
 

@@ -1,0 +1,124 @@
+Using Portal
+
+Portal keeps terminal sessions on zmx: they run on with no terminal open, and
+come back after a restart. This guide is for a coding agent running Portal for the
+user. If Portal isn't set up yet, follow portal setup.
+
+
+Look first
+
+    portal list --long
+
+Run this before you start, snooze or name any session, every time: the user opens
+and ends sessions too. It prints a line for each, those running first. Its columns
+are four spaces apart:
+
+    1  name         never changes, and no two sessions share one
+    2  label        what the user calls it, or its name if it has none
+    3  terminal     attached if somebody has it open, or detached
+    4  folder
+    5  state        working, asking (it waits on the user), finished, idle,
+                    shell, or asleep
+    6  started      when it was made, or last brought back, in UTC
+    7  last used    when somebody last had it open, in UTC
+
+shell says nothing of what runs there. It may be a plain shell, a build, a deploy or
+an agent Portal can't hear, so never take it for nothing going on.
+
+A - is a column that isn't known. A session that doesn't answer has only its name
+and "not answering": leave it alone, and tell the user.
+
+The user says a label, or a rough name. Find its line, and use the exact name from
+its first column. If two lines could be it, ask which. portal current prints the
+label of the session you are in, and $ZMX_SESSION its name.
+
+
+Start one in the background
+
+    portal start -s api-Rf4TmZ
+    portal start -p ~/Code/api
+    portal start -p ~/Code/api --label "api tests" -- npm test
+
+This never opens a window and never moves the user's terminal. Always say which kind
+you mean:
+
+    -s <exact name>    a session that exists: a sleeping one is brought back, and one
+                       already running is left as it is
+    -p <exact folder>  always a new session, at the root of the folder's git repository
+
+Never pass a loose word, such as portal start api. It's looked up as a name, then a
+path, an alias and a place the user has been, so it can start a session you didn't
+mean.
+
+What follows -- is the command a new session runs. Several arguments are passed on as
+they are, and one argument alone is a line of shell. A variable for the command goes in
+the command: -- env NAME=value program. Don't count on the session having yours. Never
+put a secret there: other programs can read a command's line. The user's profile sets
+it, or a file the program reads.
+
+Give a new session a --label, so the user can tell what it's for. It prints a line for
+each session, tab-separated: its name, its folder, and new, brought back or already
+running. Tell the user the name and the folder. It can take 10 seconds to return, with a
+command or with a sleeping session that has a resume command to run. Each line holds
+from the moment it's printed, so don't start anything again meanwhile.
+
+To start Claude Code on a piece of work:
+
+    portal start -p ~/Code/api --label "fix the login test" -- claude "Fix the login test"
+
+In a folder it hasn't been trusted in, Claude Code asks the user first and waits, saying
+nothing that Portal can hear. Tell the user to open that session and answer.
+
+To fork the conversation you are in, if you are Claude Code. The fork goes on from here
+at the root of the repository, and yours is left as it is:
+
+    portal start -p . --label "try it with a queue" -- claude --resume "$CLAUDE_CODE_SESSION_ID" --fork-session
+
+
+Put one to sleep
+
+    portal snooze api-Rf4TmZ
+
+This ends what the session runs and keeps the rest: its name, label, scrollback, folder
+and resume command. It comes back when the user opens it, or with portal start -s. It
+takes exact names or labels, several at once.
+
+Ask the user before you snooze a session that you didn't start and that says shell, since
+you can't tell what it would end. One that says attached is open in front of somebody:
+snooze it only when the user asks you to.
+
+A session whose agent is working is left running, and so is one Portal can't tell of. The
+line says which. One that says asking, finished or idle can still have a part at work.
+Ask the user before you add --force. The session you are in sleeps only if you name it,
+and you end with it.
+
+
+Put a mistake right
+
+Started the wrong one? If its line said new or brought back, snooze it. If it said
+already running, there is nothing to undo: you changed nothing, and snoozing it would end
+what the user has there.
+
+Never run portal kill unless the user asks you to kill that session: it deletes the
+session and all Portal saved of it, for good.
+
+
+Names and groups
+
+    portal rename api tests                 labels the session you are in
+    portal group list                       the groups, their folders and projects
+    portal group link harbour ~/Code/harbour
+                                            puts every project under a folder in a group
+    portal group add work api               puts one project in a group
+
+
+Leave to the user
+
+- portal open takes over a terminal: the user runs it, as x. To hand them a session,
+  give them the line: x -s api-Rf4TmZ
+- zmx itself, and sessions whose names start with _, which are Portal's own.
+
+
+If something is wrong
+
+portal doctor says what, and changes nothing. portal <command> --help has every flag.

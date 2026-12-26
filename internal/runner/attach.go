@@ -79,6 +79,12 @@ func newAttach(cfg Config) *attach {
 	if cfg.Ending == nil {
 		cfg.Ending = func() {}
 	}
+	if cfg.Answered == nil {
+		cfg.Answered = func() {}
+	}
+	if cfg.Switched == nil {
+		cfg.Switched = func() {}
+	}
 	if cfg.Confirm == nil {
 		cfg.Confirm = func(context.Context) error { return errNothingConfirms }
 	}
@@ -483,7 +489,17 @@ func (a *attach) copyInput() {
 }
 
 // typeOwed types what the session is owed to it.
-func (a *attach) typeOwed() error { return writeAll(a.ptmxFd, a.answers.take(), a.stopIn.wait) }
+func (a *attach) typeOwed() error {
+	owed := a.answers.take()
+	if len(owed) == 0 {
+		return nil
+	}
+	if err := writeAll(a.ptmxFd, owed, a.stopIn.wait); err != nil {
+		return err
+	}
+	a.cfg.Answered()
+	return nil
+}
 
 // hangUp takes the end of the terminal's input as the hang-up a SIGHUP to
 // Portal reports, so whichever arrives first, the attach ends the same way.
@@ -533,6 +549,7 @@ func (a *attach) copyOutput() {
 		if !a.unsure.Load() && watch.scan(buf[:n]) {
 			a.unsure.Store(true)
 			logger.Debug("switch seen", "session", a.cfg.Session)
+			a.cfg.Switched()
 		}
 		passed, answers := questions.Take(buf[:n], time.Now())
 		a.answers.owe(answers)
