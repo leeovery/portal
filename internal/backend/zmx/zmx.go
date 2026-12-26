@@ -377,7 +377,7 @@ func SessionMarks(name string, reach []string) ([]string, error) {
 // session name speaks, read from the header of its answer to Info alone. Any
 // version but ProtocolVersion is unsupported. A daemon of a framing with no
 // version byte may give no answer, so ErrTimeout: it can read the request as
-// a frame still awaiting payload, and the output it broadcasts meanwhile is
+// a frame still awaiting payload, and any output it broadcasts meanwhile is
 // no answer. A socket that refuses connections is ErrRefusing.
 func (b *Backend) ProtocolVersion(ctx context.Context, name string) (int, error) {
 	ctx, cancel := b.bound(ctx, b.limits.probe, "")
@@ -443,7 +443,8 @@ func (b *Backend) bound(ctx context.Context, limit time.Duration, note string) (
 // to be inside the caller's tmux: so TMUX and TMUX_PANE go, and, when TMUX is
 // set, the terminal identity tmux gives its panes, TERM_PROGRAM,
 // TERM_PROGRAM_VERSION and a TERM naming tmux or screen. zmx keeps the
-// creator's TERM unless it is unset or dumb, when it sets its own.
+// creator's TERM unless it is unset, dumb or, from 1.0.2, empty, when it sets
+// its own.
 func (b *Backend) env(drop ...string) []string {
 	environ := b.environ()
 	_, inTmux := lookupSet(environ, envTmux)

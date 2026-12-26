@@ -650,9 +650,9 @@ func TestProtocolVersion(t *testing.T) {
 		}
 	})
 
-	// A daemon broadcasts its session's output to every client, a probe
-	// included, in its own frame layout: in one with no version byte, byte 1
-	// may be the low byte of the frame's length.
+	// A daemon may broadcast its session's output to every client, as zmx to
+	// 1.0.1 does, a probe included, in its own frame layout: in one with no
+	// version byte, byte 1 may be the low byte of the frame's length.
 	t.Run("it reads no version from output in a framing with no version byte", func(t *testing.T) {
 		dir := socketDir(t)
 		serve(t, dir, "unversioned", broadcastingUnversionedOutput(143))
