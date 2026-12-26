@@ -1,7 +1,7 @@
-# A still: the loading page restoring sessions, 8 of 12. capturetool plays the
-# portal-cold scenario (internal/capture/scenarios.go); its frame at 2s,
-# between the 8th session restored at 1.95s and the 9th at 2.1s, is the art, as
-# testdata/vhs/frames/loading-screen-120x40.txt draws it.
+# A still: the loading page bringing back the sessions whose resume commands are
+# eager, 2 of 3. capturetool plays the portal-cold scenario
+# (internal/capture/scenarios.go); its frame at 1.35s, between the 2nd session
+# at 1.2s and the 3rd at 1.5s, is the art, as testdata/vhs/frames/loading-screen-120x40.txt draws it.
 #
 # Record it, and make art/loading.webp:
 #   demo/record.sh loading
@@ -29,7 +29,7 @@ Enter
 Wait+Screen /Checking zmx/
 Show
 
-Sleep 2s
+Sleep 1350ms
 
 Hide
 Sleep 500ms

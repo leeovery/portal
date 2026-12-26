@@ -121,7 +121,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "preview-colourless", present: []string{"[by state]", "? asking 4m", "Which do you want?"}},
 		{fixture: "preview-not-answering", present: []string{"! not answering", "(session not answering)"}, absent: []string{"Which do you want?"}},
 		{fixture: "preview-cut", present: []string{"│漢字漢字", "字│", "漢 │"}},
-		{fixture: "loading-screen", page: tui.PageLoading, present: []string{"Restoring sessions", "8", "12"}},
+		{fixture: "loading-screen", page: tui.PageLoading, present: []string{"Restoring sessions  2 / 3"}},
 		{fixture: "loading-error", page: tui.PageLoading, present: []string{"✗", "Portal failed to remove the bootstrapped latch"}},
 	}
 }

@@ -52,10 +52,13 @@ func loadingFatalReceiver(events []tui.BootstrapProgressMsg, fatal tui.Bootstrap
 }
 
 type fakeLister struct {
+	mu       sync.Mutex
 	sessions []tui.Session
 }
 
 func (f *fakeLister) asleep() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	var names []string
 	for _, s := range f.sessions {
 		if s.Asleep {
@@ -66,10 +69,27 @@ func (f *fakeLister) asleep() []string {
 }
 
 func (f *fakeLister) ListSessions() ([]tui.Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	// Copy: a caller mutating the slice must not perturb the fixture across rebuilds.
-	out := make([]tui.Session, len(f.sessions))
-	copy(out, f.sessions)
-	return out, nil
+	return slices.Clone(f.sessions), nil
+}
+
+// change makes of the session name what become does.
+func (f *fakeLister) change(name string, become func(*tui.Session)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.sessions {
+		if f.sessions[i].Name == name {
+			become(&f.sessions[i])
+		}
+	}
+}
+
+func (f *fakeLister) add(s tui.Session) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sessions = append(f.sessions, s)
 }
 
 // timedLister lists a scenario's sessions as a cold start's listings read them
@@ -78,14 +98,14 @@ func (f *fakeLister) ListSessions() ([]tui.Session, error) {
 type timedLister struct {
 	elapsed    func() time.Duration
 	restoredAt time.Duration
-	sessions   []tui.Session
+	from       *fakeLister
 }
 
 func (l timedLister) ListSessions() ([]tui.Session, error) {
 	if l.elapsed() < l.restoredAt {
 		return nil, nil
 	}
-	return slices.Clone(l.sessions), nil
+	return l.from.ListSessions()
 }
 
 // bootReceiver is a scenario's bootstrap as the loading page receives it, one
@@ -129,12 +149,9 @@ func (f fakeSnoozer) Work(s tui.Session) agents.Work {
 }
 
 func (f fakeSnoozer) Snooze(s tui.Session) (result func() error) {
-	for i := range f.lister.sessions {
-		if f.lister.sessions[i].Name == s.Name {
-			f.lister.sessions[i].Asleep = true
-			f.lister.sessions[i].Doing = being(agents.Shell, 0)
-		}
-	}
+	f.lister.change(s.Name, func(s *tui.Session) {
+		s.Asleep, s.Slept, s.Doing = true, tui.SleptSince, being(agents.Shell, 0)
+	})
 	return func() error { return nil }
 }
 

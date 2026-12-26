@@ -28,22 +28,32 @@ func (s Scenario) Model() tea.Model {
 // read, so every cue counts from the scenario's first frame.
 func (s Scenario) begun(clock func() time.Time) ScenarioModel {
 	fx := s.world()
+	sessions := &fakeLister{sessions: slices.Clone(fx.Lister.sessions)}
 	began := clock()
-	elapsed := func() time.Duration { return clock().Sub(began) }
+	deps := s.deps(fx, sessions, func() time.Duration { return clock().Sub(began) })
 	return ScenarioModel{
-		picker:   tui.Build(s.deps(fx, elapsed)),
+		picker:   tui.Build(deps),
+		scenario: s,
+		deps:     deps,
+		sessions: sessions,
 		now:      clock,
 		palettes: append([]theme.Theme{s.theme}, builtinPalettes()...),
 		coloured: !s.colourless,
 	}
 }
 
-// ScenarioModel is the picker playing a scenario, and the keys pressed lately,
-// drawn as keycaps in the top gutter row, so a recording shows what was
-// typed.
+// ScenarioModel is the picker playing a scenario, or the session it opened, until
+// Portal's detach key goes back to the picker; and the keys pressed lately, drawn
+// as keycaps in the top gutter row, so a recording shows what was typed.
 type ScenarioModel struct {
 	picker tui.Model
-	now    func() time.Time
+	// opened is the session on the screen in the picker's place, nil for none.
+	opened   *openedSession
+	scenario Scenario
+	deps     tui.Deps
+	sessions *fakeLister
+	size     tea.WindowSizeMsg
+	now      func() time.Time
 	// palettes are the themes a screen can be drawn in, the scenario's first,
 	// then the built-ins the theme panel previews; coloured is whether it's
 	// drawn in colour.
@@ -78,26 +88,59 @@ func (m ScenarioModel) Init() tea.Cmd {
 	return m.picker.Init()
 }
 
-// Update takes in a message as the picker does, noting a key pressed to show.
+// Update takes in a message as the picker does, or as the session on the screen
+// does, noting a key pressed to show.
 func (m ScenarioModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var lapse tea.Cmd
 	switch msg := msg.(type) {
 	case typedMsg:
 		return m, nil
+	case tea.WindowSizeMsg:
+		m.size = msg
 	case tea.KeyPressMsg:
 		m.typed = m.typed.pressed(keyName(msg), m.now())
 		lapse = tea.Tick(typedFor, func(time.Time) tea.Msg { return typedMsg{} })
 	}
+	if m.opened != nil {
+		m, cmd := m.inSession(msg)
+		return m, tea.Batch(cmd, lapse)
+	}
 	next, cmd := m.picker.Update(msg)
 	m.picker = next.(tui.Model)
+	if name := m.picker.Selected(); name != "" {
+		// The picker quits on a pick, and Portal attaches it.
+		opened := m.scenario.opened(name, m.sessions)
+		m.opened, cmd = &opened, nil
+	}
 	return m, tea.Batch(cmd, lapse)
 }
 
-// View draws the picker, and in its top gutter row, which every page leaves
-// blank, the keys pressed lately, while they're shown. A terminal too short for
-// the gutter shows none, as the row is the page's own.
+// inSession takes in a message with a session on the screen: the detach key goes
+// back to the picker, its cursor on the session, and Ctrl+C ends the play. What the
+// picker that opened it still had under way is dropped.
+func (m ScenarioModel) inSession(msg tea.Msg) (ScenarioModel, tea.Cmd) {
+	key, ok := msg.(tea.KeyPressMsg)
+	switch {
+	case !ok:
+		return m, nil
+	case key.String() == "ctrl+c":
+		return m, tea.Quit
+	case key.String() != "alt+d":
+		return m, nil
+	}
+	deps := m.deps
+	deps.ProgressReceiver = nil
+	deps.Capture.Cursor = m.opened.name
+	picker, sized := tui.Build(deps).Update(m.size)
+	m.picker, m.opened = picker.(tui.Model), nil
+	return m, tea.Batch(sized, m.picker.Init())
+}
+
+// View draws the picker, or the session on the screen, and in its top gutter row,
+// which every page leaves blank, the keys pressed lately, while they're shown. A
+// terminal too short for the gutter shows none, as the row is the page's own.
 func (m ScenarioModel) View() tea.View {
-	v := m.picker.View()
+	v := m.page()
 	keys := m.typed.shown(m.now())
 	rows := strings.Split(v.Content, "\n")
 	if len(keys) == 0 || len(rows) <= 2*tui.Vinset {
@@ -105,6 +148,17 @@ func (m ScenarioModel) View() tea.View {
 	}
 	rows[0] = m.keycaps(rows[0], keys, v.BackgroundColor)
 	v.SetContent(strings.Join(rows, "\n"))
+	return v
+}
+
+func (m ScenarioModel) page() tea.View {
+	if m.opened == nil {
+		return m.picker.View()
+	}
+	v := m.opened.view(m.size)
+	if m.coloured {
+		v.BackgroundColor = m.scenario.theme.Canvas.Color()
+	}
 	return v
 }
 

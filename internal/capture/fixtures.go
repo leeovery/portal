@@ -992,9 +992,9 @@ func loadingScreenFixture() *Fixture {
 		{Index: 2},
 		{Index: 3},
 		{Index: 4},
-		// Sets the active "Restoring sessions" 8/12 counter without completing
+		// Sets the active "Restoring sessions" 2/3 counter without completing
 		// restore, so the page sits mid-restore.
-		{Index: 5, RestoreN: 8, RestoreM: 12},
+		{Index: 5, RestoreN: 2, RestoreM: 3},
 	}
 	return &Fixture{
 		name:          "loading-screen",

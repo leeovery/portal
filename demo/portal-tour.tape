@@ -1,12 +1,16 @@
-# The README's tour: the list's three orders, finding, the preview and a new session's card.
-# capturetool plays the portal-tour scenario (internal/capture/scenarios.go)
-# through the real picker, in real time, with every seam faked.
+# The README's tour: the list's three orders, the preview beside it, a session
+# snoozed, found and opened again, and one started from the card. capturetool
+# plays the portal-tour scenario (internal/capture/scenarios.go) through the real
+# picker, in real time, with every seam faked; a session it opens is a screen of
+# the scenario's own.
 #
-# Eight sessions, most in the groups client, personal and work, opened by state.
-# s at 1.5s, 3.5s and 5.5s: by group, most recent, by state again. / at 7s, sync typed
-# from 7.25s, and esc at 9.5s. ↓↓ at 10.5s, ␣ at 11.5s to preview, ↓ at 13.5s
-# to the next session's, ␣ at 15s back. n at 16s, a new session's card, and
-# esc at 18s. It ends on a selected row, at 20s, its keys faded.
+# Forty sessions in the groups harbour, lumen, orchard and personal, opened by
+# state. s at 2s, 4.5s and 5.5s: by group, most recent, by state again. ␣ at 7s to
+# preview a session asking something, ↓↓↓ from 9.5s to one finished, ␣ at 12.5s
+# back. z at 13.5s snoozes it. / at 16s finds it, and ⏎ at 17.5s opens it, into its
+# resume command; Alt+D at 20.5s goes back. n at 22s, a new session's card, a
+# project typed in it, ⏎ at 24.5s to start one there, and Alt+D at 26s back to the
+# list, the new one on it, till 28s.
 #
 # Record it, and make art/portal-tour.webp and art/portal-tour.mp4:
 #   demo/record.sh portal-tour
@@ -35,33 +39,39 @@ Wait+Screen /P O R T A L/
 Show
 
 # By group, most recent, then by state again.
-Sleep 1500ms
+Sleep 2s
 Type "s"
-Sleep 1950ms
+Sleep 2450ms
 Type "s"
-Sleep 1950ms
+Sleep 950ms
 Type "s"
 Sleep 1450ms
-# Finding: a term typed, then cleared.
+# The preview, of one that asks something and one that has finished.
+Space
+Sleep 2450ms
+Down@400ms 3
+Sleep 1800ms
+Space
+Sleep 950ms
+# Snoozed, found again, and opened.
+Type "z"
+Sleep 2450ms
 Type "/"
 Sleep 200ms
-Type "sync"
-Sleep 2050ms
-Escape
-Sleep 950ms
-# The preview, the next session's, and back.
-Down 2
+Type "secrets"
 Sleep 900ms
-Space
-Sleep 1950ms
-Down
+Enter
+Sleep 2950ms
+Alt+d
 Sleep 1450ms
-Space
-Sleep 950ms
-# A new session's card, and back.
+# A new session, from the card.
 Type "n"
-Sleep 1950ms
-Escape
+Sleep 950ms
+Type@100ms "web"
+Sleep 1200ms
+Enter
+Sleep 1450ms
+Alt+d
 Sleep 1950ms
 
 Hide

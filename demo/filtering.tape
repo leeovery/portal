@@ -1,6 +1,6 @@
-# A still: the sessions narrowed as a filter is typed. capturetool runs the
-# sessions-filtering fixture (internal/capture/fixtures.go) live; its last
-# frame is the art, as testdata/vhs/frames draws the fixture.
+# A still: the sessions found as a term is typed, those of a hidden group and
+# those asleep among them. capturetool runs the sessions-finding fixture
+# (internal/capture/world.go) live; its last frame is the art, as testdata/vhs/frames draws the fixture.
 #
 # Record it, and make art/filtering.webp:
 #   demo/record.sh filtering
@@ -12,9 +12,9 @@ Set FontFamily "JetBrains Mono"
 Set FontSize 17
 Set LetterSpacing 0
 Set LineHeight 1
-# 120 × 40 cells of 10 × 22 px, and the margins about them.
-Set Width 1260
-Set Height 924
+# 108 × 44 cells of 10 × 22 px, and the margins about them.
+Set Width 1140
+Set Height 1012
 Set Padding 16
 Set CursorBlink false
 Set Framerate 30
@@ -23,11 +23,11 @@ Set WaitTimeout 2m
 
 Hide
 # In UTC, so the art never depends on the recording machine's zone.
-Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture sessions-filtering"
+Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture sessions-finding"
 Enter
 Wait+Screen /P O R T A L/
-# Reached by sessions-filtering's keys, typed while hidden.
-Type "/relay"
+# Reached by sessions-finding's keys, typed while hidden.
+Type "/harb"
 Sleep 500ms
 Show
 

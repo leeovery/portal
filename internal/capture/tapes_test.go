@@ -72,47 +72,48 @@ var held = map[string]holding{
 	"portal-cold": {
 		plays: scenarioIn("portal-cold"),
 		checkpoints: []checkpoint{
-			{at: 0, shows: shows{says: []string{"Checking zmx", "Starting the saver"}, not: []string{"Restoring sessions", "12 running"}}},
-			{at: 3.5, shows: shows{says: []string{"12 running", "▌ ? orchard-pipeline-codify"}, not: []string{"Restoring sessions"}}},
-			{at: 5, shows: shows{says: []string{"12 running", "▌ ? quill-Ue9fLr"}}},
-			{at: 6.5, shows: shows{says: []string{"─ preview quill-Ue9fLr", "quill 2.4.0 built to pkg/quill-2.4.0.gem."}}},
+			{at: 0, shows: shows{says: []string{"Checking zmx", "Starting the saver"}, not: []string{"Restoring sessions", "3 running"}}},
+			{at: 3.5, shows: shows{says: []string{"3 running · 40 asleep", "This Mac restarted at 08:12", "RUNNING BEFORE THE RESTART  16", "▌ z duplicate invoices"}, not: []string{"Restoring sessions"}}},
+			{at: 5.5, shows: shows{says: []string{"─ preview duplicate invoices", "Which do you want?"}, not: []string{"agent --resume"}}},
 		},
-		ends: shows{says: []string{"─ preview lumen webhooks and watchers", "Tests: 42 passed, 42 total"}, not: []string{"preview quill-Ue9fLr"}},
+		ends: shows{says: []string{"Which do you want?", "$ agent --resume invoices"}, not: []string{"P O R T A L"}},
 	},
 	"portal-tour": {
 		plays: scenarioIn("portal-tour"),
 		checkpoints: []checkpoint{
-			{at: 1, shows: shows{says: []string{"ASKING  2", "▌ ? orchard-pipeline-codify"}}},
-			{at: 2.5, shows: shows{says: []string{"▾ client", "▾ personal", "▾ work", "▾ no group", "▌ ? orchard-pipeline-codify"}, not: []string{"ASKING"}}},
-			{at: 4.5, shows: shows{says: []string{"… orchard-pipeline-code-based", "▌ ? orchard-pipeline-codify"}, not: []string{"ASKING", "▾"}}},
-			{at: 6.5, shows: shows{says: []string{"ASKING  2", "▌ ? orchard-pipeline-codify"}}},
-			{at: 8.4, shows: shows{says: []string{"/ sync", "lumen-sync-engine"}, not: []string{"kiln-aws-migration"}}},
-			{at: 10, shows: shows{says: []string{"ASKING  2", "▌ ? orchard-pipeline-codify"}, not: []string{"/ sync"}}},
-			{at: 11, shows: shows{says: []string{"▌ ✓ lumen webhooks and watchers"}}},
-			{at: 12.5, shows: shows{says: []string{"─ preview lumen webhooks and watchers", "Tests: 42 passed, 42 total"}}},
-			{at: 14.25, shows: shows{says: []string{"─ preview orchard-pipeline-code-based", "pipeline finished in 12.6s"}}},
-			{at: 15.5, shows: shows{says: []string{"ASKING  2", "▌ … orchard-pipeline-code-based"}, not: []string{"─ preview"}}},
-			{at: 17, shows: shows{says: []string{"Start a new session", "▌ user", "atelier"}}},
+			{at: 1, shows: shows{says: []string{"ASKING  3", "FINISHED  4", "▌ ? duplicate invoices", "16 running · 24 asleep"}}},
+			{at: 4, shows: shows{says: []string{"▾ harbour", "▾ lumen", "▾ orchard", "z 9 asleep", "▌ ? duplicate invoices"}, not: []string{"ASKING"}}},
+			{at: 5.1, shows: shows{says: []string{"… shape the importer", "▌ ? duplicate invoices"}, not: []string{"ASKING", "▾"}}},
+			{at: 6.5, shows: shows{says: []string{"ASKING  3", "▌ ? duplicate invoices"}}},
+			{at: 9, shows: shows{says: []string{"─ preview duplicate invoices", "Which do you want?"}}},
+			{at: 11.5, shows: shows{says: []string{"─ preview move secrets out of the cluster", "41 passed"}}},
+			{at: 13, shows: shows{says: []string{"▌ ✓ move secrets out of the cluster"}, not: []string{"─ preview"}}},
+			{at: 14.75, shows: shows{says: []string{"Snoozed move secrets out of the cluster. Open it to bring it back.", "▌ ✓ cut the start-up time", "15 running · 25 asleep"}}},
+			{at: 17, shows: shows{says: []string{"/ secrets", "1 of 40", "▌ z move secrets out of the cluster"}}},
+			{at: 18.5, shows: shows{says: []string{"41 passed", "$ agent --resume secrets"}, not: []string{"P O R T A L"}}},
+			{at: 21, shows: shows{says: []string{"▌ · move secrets out of the cluster", "16 running · 24 asleep"}}},
+			{at: 24, shows: shows{says: []string{"Start a new session", "/ web", "▌ web           harbour"}}},
+			{at: 25.4, shows: shows{says: []string{"~/Code/harbour/web $"}, not: []string{"P O R T A L"}}},
 		},
-		ends: shows{says: []string{"ASKING  2", "▌ … orchard-pipeline-code-based"}, not: []string{"Start a new session"}},
+		ends: shows{says: []string{"▌ $ web-x7Kd9a", "17 running · 24 asleep"}, not: []string{"Start a new session"}},
 	},
 	"themes": {
 		plays: scenarioIn("themes"),
 		checkpoints: []checkpoint{
-			{at: 0.5, shows: shows{says: []string{"8 running"}, not: []string{"Themes"}, theme: "tokyo-night"}},
+			{at: 0.5, shows: shows{says: []string{"16 running"}, not: []string{"Themes"}, theme: "tokyo-night"}},
 			{at: 1.5, shows: shows{says: []string{"│ Themes", "▌ tokyo-night "}, theme: "tokyo-night"}},
 			{at: 2.4, shows: shows{says: []string{"▌ nord-wave"}, theme: "nord-wave"}},
 			{at: 4.8, shows: shows{says: []string{"▌ gitlab-dark-grey"}, theme: "gitlab-dark-grey"}},
 			{at: 9, shows: shows{says: []string{"▌ tokyo-night-day"}, theme: "tokyo-night-day"}},
 		},
-		ends: shows{says: []string{"8 running"}, not: []string{"Themes"}, theme: "tokyo-night"},
+		ends: shows{says: []string{"16 running"}, not: []string{"Themes"}, theme: "tokyo-night"},
 	},
 	"loading":           {plays: scenarioIn("portal-cold"), ends: shows{frame: "loading-screen"}},
 	"sessions-by-group": {plays: fixtureIn("sessions-by-group")},
-	"preview":           {plays: fixtureIn("preview-screen")},
+	"preview":           {plays: fixtureIn("preview-beside-tablet")},
 	"help-modal":        {plays: fixtureIn("sessions-help")},
 	"edit-project":      {plays: fixtureIn("project-card")},
-	"filtering":         {plays: fixtureIn("sessions-filtering")},
+	"filtering":         {plays: fixtureIn("sessions-finding")},
 	"kill-confirm":      {plays: fixtureIn("sessions-kill-confirm")},
 	"theme-panel":       {plays: fixtureIn("theme-panel-open")},
 }
@@ -591,7 +592,7 @@ type tightWindow struct {
 // tightCheckpoints are the tapes whose art sits closer than a quarter second
 // to the cues either side of it, by design, each with the window between them.
 var tightCheckpoints = map[string]tightWindow{
-	"loading": {from: 1.95, to: 2.1, why: "8 of 12 restored, as the loading frame draws it, shows from the 8th restore to the 9th"},
+	"loading": {from: 1.2, to: 1.5, why: "2 of 3 brought back, as the loading frame draws it, shows from the 2nd to the 3rd"},
 }
 
 // changesOf are the moments the tape's screen changes but for what its

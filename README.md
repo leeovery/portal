@@ -15,7 +15,7 @@ Fast, fuzzy session management from a bare shell, with project memory,
 
 <br>
 
-<img src="art/portal-cold.webp" alt="Portal's first launch after a reboot: the loading page brings back twelve sessions, the picker lands on them, and one's scrollback is previewed" width="840">
+<img src="art/portal-cold.webp" alt="Portal's first launch after a restart: the list with its sessions asleep, one previewed, then opened, where its resume command runs" width="840">
 
 </div>
 
@@ -46,17 +46,17 @@ Portal folds that into two shell functions and a picker:
 ## Screenshots
 
 <div align="center">
-<img src="art/portal-tour.webp" alt="Portal feature tour: grouping, finding a session, scrollback preview, starting one" width="840">
+<img src="art/portal-tour.webp" alt="Portal feature tour: the list by state and by group, the preview beside it, a session snoozed, found and opened again, and one started from the card" width="840">
 </div>
 
-The full tour: grouping, finding a session, scrollback preview, starting one. Stills below; each opens the page that covers it.
+The full tour: which sessions wait on you, the list by group, and a preview beside it. Then one session is snoozed, found and opened again, and another is started from the card. Each still below opens the page that covers it.
 
 |  |  |
 |:---:|:---:|
-| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="Scrollback preview" width="430"></a><br>**Scrollback preview, beside the list** |
-| <a href="docs/how-it-works.md#bootstrap-and-restoration"><img src="art/loading.webp" alt="Honest loading screen" width="430"></a><br>**Concurrent cold-boot loading** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Every key, on `?`** |
-| <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | <a href="docs/picker.md#editing-a-project"><img src="art/edit-project.webp" alt="A project's card" width="430"></a><br>**Edit project: name, aliases, group** |
-| <a href="docs/picker.md#finding-a-session"><img src="art/filtering.webp" alt="Finding a session" width="430"></a><br>**Find as you type** | <a href="docs/picker.md#killing-a-session"><img src="art/kill-confirm.webp" alt="Kill confirmation modal" width="430"></a><br>**Destructive confirm** |
+| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group, each group counting what its sessions are doing" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="A session asking a question, its screen previewed beside the list" width="430"></a><br>**Preview, beside the list** |
+| <a href="docs/resume.md#lazy-or-eager"><img src="art/loading.webp" alt="The loading screen, bringing back two of three sessions" width="430"></a><br>**After a restart, only what you marked eager** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Every key, on `?`** |
+| <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | <a href="docs/picker.md#editing-a-project"><img src="art/edit-project.webp" alt="A project's card, with its name, aliases and group" width="430"></a><br>**Edit project: name, aliases, group** |
+| <a href="docs/picker.md#finding-a-session"><img src="art/filtering.webp" alt="Finding a session, sleeping ones among them" width="430"></a><br>**Find as you type, asleep or not** | <a href="docs/picker.md#killing-a-session"><img src="art/kill-confirm.webp" alt="Kill confirmation modal" width="430"></a><br>**A kill asks first** |
 
 <div align="center">
 <img src="art/themes.webp" alt="The theme picker previewing each built-in theme over the sessions" width="840">
