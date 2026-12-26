@@ -304,6 +304,14 @@ func sessionsFoundPhoneFixture() *Fixture {
 	return fx
 }
 
+// The one session found killed, the keys still the list's.
+func sessionsFoundLastKilledFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.landsEveryRead = "sessions-found-last-killed", true
+	fx.captureKeys = slices.Concat(finding("duplicate"), []tea.KeyPressMsg{{Code: tea.KeyTab}}, keysTyping("ky"))
+	return fx
+}
+
 // The first look at the list after a restart: every session asleep, those that
 // ran until then first. Its groups are those the picked frame has, drawn before
 // folders of one's own were a group.

@@ -86,7 +86,7 @@ type swept struct {
 // sweptFresh are the drawings whose list is filtered as they're built, read
 // built at each size as well as resized to it: a filter's matches are laid out
 // on a path a resize doesn't take.
-var sweptFresh = []string{"sessions-filtering", "sessions-no-matches", "sessions-finding", "sessions-search-results", "sessions-search-home"}
+var sweptFresh = []string{"sessions-filtering", "sessions-no-matches", "sessions-finding", "sessions-found-last-killed", "sessions-search-results", "sessions-search-home"}
 
 // reading is a draw as the rules read it: how it misfits its terminal, ""
 // where it fits; its rows as plain text; and its cursor's row, as cursorOf

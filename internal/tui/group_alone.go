@@ -153,7 +153,7 @@ func (m Model) aloneRows(said notice, width int) bandRows {
 // alone has none, empty for anything else.
 func (m Model) emptyAlone() string {
 	switch {
-	case !m.alone.on || len(m.sessionList.VisibleItems()) > 0:
+	case !m.alone.on || m.sessionList.searching() || len(m.sessionList.VisibleItems()) > 0:
 		return ""
 	case m.alone.name == "":
 		return aloneNoneEmpty

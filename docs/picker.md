@@ -138,7 +138,9 @@ The matches are one list, in the order by state has them, each saying where it l
 | `Esc` | Clear it, back to the list as it was |
 | `?` | Show the keys |
 
-In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too, so you can pick among the matches. While nothing matches, the keys go on typing into the box, however you came to it. [`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, the keys the list's.
+In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too, so you can pick among the matches. While nothing in the box matches, `Tab` and `Enter` do nothing, and the keys go on typing. Once you've handed the keys back they stay the list's, even when the last match goes, as when you kill it: `/` types again, `Esc` clears it and `q` quits.
+
+[`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, the keys the list's, or in the box where nothing matches it.
 
 ## Snoozing a session
 

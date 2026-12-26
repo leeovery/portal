@@ -87,6 +87,12 @@ func (f *fakeLister) change(name string, become func(*tui.Session)) {
 	}
 }
 
+func (f *fakeLister) remove(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sessions = slices.DeleteFunc(f.sessions, func(s tui.Session) bool { return s.Name == name })
+}
+
 func (f *fakeLister) add(s tui.Session) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -164,9 +170,13 @@ func (f *fakeStopKeeper) LastStop() tui.Stop { return f.stop }
 
 func (f *fakeStopKeeper) TellStop() { f.stop.Untold = false }
 
-type fakeKiller struct{}
+// fakeKiller has the list without each session it kills from then on.
+type fakeKiller struct{ lister *fakeLister }
 
-func (fakeKiller) KillSession(string) error { return nil }
+func (f fakeKiller) KillSession(name string) error {
+	f.lister.remove(name)
+	return nil
+}
 
 // fakeLabeller refuses what the index refuses, on an index of its own that
 // nothing reads, and lands every other label nowhere.

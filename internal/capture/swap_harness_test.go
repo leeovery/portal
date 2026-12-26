@@ -56,6 +56,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-finding-nothing", page: tui.PageSessions, present: []string{"/ harbor█", "0 of 40"}, absent: []string{"harbour", "No sessions."}},
 		{fixture: "sessions-found", page: tui.PageSessions, present: []string{"/ harb ", "14 of 40", "z snooze", "/ type again"}, absent: []string{"pebble", "more keys"}},
 		{fixture: "sessions-found-phone", page: tui.PageSessions, present: []string{"/ harb ", "14 of 40", "z snooze", "/ type again"}, absent: []string{"pebble", "more keys"}},
+		{fixture: "sessions-found-last-killed", page: tui.PageSessions, present: []string{"/ duplicate ", "0 of 39", "/ to type again · esc to clear", "/ type again   esc clear"}, absent: []string{"duplicate█", "widen", "invoices"}},
 		{fixture: "sessions-restarted", page: tui.PageSessions, present: []string{"This Mac restarted at 08:12. Everything is asleep until you open it.", "RUNNING BEFORE THE RESTART  16", "was asking", "ASLEEP BEFORE THAT  24"}, absent: []string{"running ·"}},
 		{fixture: "sessions-restarted-phone", page: tui.PageSessions, present: []string{"This Mac restarted at 08:12.", "RUNNING BEFORE THE RESTART  16", "was asking"}},
 		{fixture: "sessions-restarted-eager", page: tui.PageSessions, present: []string{"This Mac restarted yesterday at 08:12. Everything else is asleep until you open it.", "RUNNING BEFORE THE RESTART  15", "WORKING  1", "1 running · 39 asleep"}},

@@ -712,14 +712,11 @@ func requireKeysRest(t *testing.T, m Model) {
 func TestTakingAFilterAwayChoosesNoLine(t *testing.T) {
 	sessions := workingSessions(6)
 	backspace := tea.KeyPressMsg{Code: tea.KeyBackspace}
-	t.Run("the box reopened by itself as its one match ended", func(t *testing.T) {
+	t.Run("its box closed, its one match ended", func(t *testing.T) {
 		p := watchedList(t, sessions...)
 		p.moveSessionCursor("s04")
 		p.Model, _ = pressKeys(p.Model, keySlash, press('1'), keyTab)
 		p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
-		if !p.sessionList.SettingFilter() {
-			t.Fatal("setup: the box stayed shut")
-		}
 		m, _ := pressKeys(p.Model, keyEsc)
 		requireCursorRow(t, m, "s04")
 		requireKeysRest(t, m)

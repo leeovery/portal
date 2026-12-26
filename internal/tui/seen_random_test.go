@@ -356,6 +356,12 @@ func (w *walk) closedWatch(is frame, seen lineID) {
 // now is, or with the session that folded into it, wherever that goes.
 func (w *walk) requireKept(was, is frame) {
 	w.Helper()
+	if was.typing != is.typing {
+		w.failf("the box went from open %v to %v by itself", was.typing, is.typing)
+	}
+	if w.filtered() && len(was.lines) > 0 && len(is.lines) == 0 {
+		w.tally["last matches gone"]++
+	}
 	followed := is.high == w.foldedIn || w.foldedInto(w.foldedIn, is.high)
 	if was.high != is.high && is.has(was.high) && !followed {
 		w.failf("the highlight went from %v to %v, though its line is still there", was.high, is.high)
@@ -387,6 +393,9 @@ func (w *walk) change() {
 		w.projectsChange()
 		return
 	}
+	if w.IntN(4) == 0 && w.matchesEnd() {
+		return
+	}
 	w.sessions = slices.Clone(w.sessions)
 	for len(w.sessions) < 2 {
 		w.sessions = append(w.sessions, w.makes())
@@ -408,6 +417,21 @@ func (w *walk) change() {
 	}
 	w.say("the sessions change, to %d", len(w.sessions))
 	w.lands(w.listing())
+}
+
+// matchesEnd ends every session a filter has found, reporting whether there was any, and
+// any other to leave.
+func (w *walk) matchesEnd() bool {
+	left := slices.DeleteFunc(slices.Clone(w.sessions), func(s Session) bool {
+		return indexOf(lineID{lineSession, s.Name}, w.sessionList.matches) >= 0
+	})
+	if len(left) == 0 || len(left) == len(w.sessions) {
+		return false
+	}
+	w.sessions = left
+	w.say("every match ends")
+	w.lands(w.listing())
+	return true
 }
 
 // stops is the last stop told of elsewhere, or, once it has been, another.
@@ -1180,7 +1204,7 @@ var mustCover = []string{
 	"opened on a filter", "opened on a filter nothing matches",
 	"opened on the card", "opened on the card typed in",
 	"arrows in the box", "opened from the box", "help over the box", "bands",
-	"filters cleared", "left the match",
+	"filters cleared", "left the match", "last matches gone",
 	"cards", "cards over cards", "folders started in", "folders tapped", "folders rested", "folders typed for", "arrows over the folders",
 	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",
 	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",

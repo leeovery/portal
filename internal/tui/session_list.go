@@ -229,7 +229,6 @@ func (l *sessionList) relist(next arrangement, hold bool) {
 	reordered := next.order != l.order
 	l.arrangement = next
 	l.runFilter()
-	l.focusUnmatched()
 	if !hold || len(held) == 0 {
 		l.selectFirst()
 		return
@@ -264,14 +263,6 @@ func (l *sessionList) runFilter() {
 	l.matches = nil
 	if l.searching() {
 		l.matches = sessionItems(findIn(l.all, l.query()))
-	}
-}
-
-// focusUnmatched puts an applied filter matching nothing back in its box, so
-// the keys type into it, as the no-match screen says they do.
-func (l *sessionList) focusUnmatched() {
-	if l.state == list.FilterApplied && len(l.matches) == 0 {
-		l.focusFilter()
 	}
 }
 

@@ -43,8 +43,12 @@ func multiSelectBlockedFlashText(id spawn.Identity) string {
 }
 
 // Entry or a toggle on a header row (or an empty list) marks nothing rather than
-// being special-cased.
+// being special-cased, but for a filter that has lost its last match, where there is
+// nothing to pick.
 func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
+	if m.sessionListNoMatches() {
+		return m, nil
+	}
 	if !m.multiSelectMode {
 		// Proactive block: on a resolved-unsupported terminal `m` must not open a
 		// walkable dead-end mode whose Enter can never fire a burst. Detection

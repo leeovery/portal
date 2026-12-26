@@ -60,8 +60,19 @@ func TestSessionsFooter_NamesTheKeysOfWhatIsShown(t *testing.T) {
 		"a filter open":            {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
 		"a pick's filter open":     {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("a", list.Filtering) }, "⏎ browse   ↑↓ move   esc clear"},
 		"no match":                 {func(m *Model) { m.sessionList.filterTo("zz", list.Filtering) }, "esc clear"},
-		"a filter kept":            {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ␣ preview   z snooze   / type again   esc clear   r rename   k kill   m pick several"},
-		"picking":                  {func(m *Model) { m.multiSelectMode = true }, "⏎ open   m pick   ␣ preview   ↑↓ move   esc cancel"},
+		"none left of a filter":    {func(m *Model) { m.sessionList.filterTo("zz", list.FilterApplied) }, "/ type again   esc clear"},
+		"none left, the preview": {func(m *Model) {
+			m.sessionList.filterTo("zz", list.FilterApplied)
+			m.history = newPreviewHistory(keymapParityHistory{})
+			m.preview.open(true)
+		}, "␣ close preview   / type again   esc clear"},
+		"none left, one group": {func(m *Model) {
+			m.alone = groupAlone{on: true, name: "acme"}
+			m.sessionList.filterTo("zz", list.FilterApplied)
+		}, "/ type again   esc clear"},
+		"none left, picking": {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("zz", list.FilterApplied) }, "⏎ open   esc cancel"},
+		"a filter kept":      {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ␣ preview   z snooze   / type again   esc clear   r rename   k kill   m pick several"},
+		"picking":            {func(m *Model) { m.multiSelectMode = true }, "⏎ open   m pick   ␣ preview   ↑↓ move   esc cancel"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := at(t, tt.change); got != tt.want {

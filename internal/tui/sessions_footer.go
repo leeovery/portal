@@ -58,8 +58,10 @@ func reworded(entries []keymapEntry, words map[string]string) []keymapEntry {
 // The box owns the keyboard while it is open, so it comes before a pick under way.
 func (m Model) keysForNow() []keymapEntry {
 	switch {
-	case m.sessionListNoMatches():
+	case m.sessionListNoMatches() && m.sessionList.SettingFilter():
 		return noMatchKeys
+	case m.sessionListNoMatches() && m.multiSelectMode:
+		return pickingNoneKeys
 	case m.sessionListEmpty():
 		return keysNamed(m.sessionsHelpKeymap(), emptyListKeys)
 	case m.emptyAlone() != "":

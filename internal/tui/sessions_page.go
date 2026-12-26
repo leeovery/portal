@@ -407,7 +407,7 @@ func (m Model) sessionListBody() []string {
 	case height <= 0:
 		return nil
 	case m.sessionListNoMatches():
-		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.listWidth(), height, th, m.colourless)
+		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.noMatchesWayOut(), m.listWidth(), height, th, m.colourless)
 		return strings.Split(body, "\n")
 	case m.sessionListEmpty() && m.listReady():
 		return m.saysInList(emptySessionsMessage, height)

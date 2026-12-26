@@ -29,7 +29,9 @@ import (
 //     list goes on telling of it.
 //  4. The keys that act on the highlight act on its line, Enter in the find
 //     box among them. They rest for 300 ms once anything but the user has moved
-//     it: a change, or one behind a cover, from when that closes.
+//     it: a change, or one behind a cover, from when that closes. Once a filter's box
+//     has closed they stay the list's until the user opens it again, though its last match
+//     goes: there is then no line for them to act on, until a change brings one.
 //  5. A rest ends when its time is up, or when the user's own key or tap itself puts
 //     the highlight on a line: a tap, or typing that leaves text in the filter's box.
 //     A space before or after the text is none of it. A key that
@@ -41,7 +43,7 @@ import (
 //     to the match the user left it on: the one it is on once the box has closed or,
 //     in the box, the last an arrow stepped to. Where that isn't on the list, being in
 //     a hidden group or gone, or an arrow chose none, it goes to the line the filter
-//     began on. Either may have folded into its group's line, which is then where it
+//     began on, as it does once the filter has no match left. Either may have folded into its group's line, which is then where it
 //     goes. The keys rest from then where the highlight isn't on the match the user
 //     left it on or, with none chosen, where the line the filter began on has gone, so
 //     the list picks.
