@@ -9,7 +9,8 @@ import (
 // would fail a bootstrap or uninstall that only had to wait.
 func TestLockWaitOutlastsAHoldersRun(t *testing.T) {
 	settle := ReadyWait + ReadCeiling
-	stop := ReadCeiling + TermWait + killWait + ReadCeiling + KillCeiling + teardownWait + ReadCeiling
+	toldOfSession := teardownWait + ReadCeiling
+	stop := ReadCeiling + TermWait + killWait + toldOfSession + KillCeiling + toldOfSession
 	up := CreateCeiling + RunGrace + JudgeRun + ReadyWait + ReadCeiling
 	const margin = 15 * time.Second
 

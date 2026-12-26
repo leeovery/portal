@@ -3,6 +3,8 @@
 package saverhost_test
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,6 +14,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/portalbintest"
@@ -28,12 +31,18 @@ import (
 // own zmx directory again as it signals it.
 func realHost(t *testing.T, dir portaltest.SaverDir) *saverhost.Host {
 	t.Helper()
+	return realHostOver(t, dir, dir.Backend)
+}
+
+// realHostOver is realHost asking b, over dir's Backend, of the sessions.
+func realHostOver(t *testing.T, dir portaltest.SaverDir, b backend.Backend) *saverhost.Host {
+	t.Helper()
 	marks, err := zmx.SessionMarks(saver.SessionName, dir.Backend.ReachEnv())
 	if err != nil {
 		t.Fatal(err)
 	}
 	h, err := saverhost.NewHost(saverhost.Config{
-		Backend:  dir.Backend,
+		Backend:  b,
 		StateDir: dir.StateDir,
 		Marks:    marks,
 		Signal:   func(pid int, sig syscall.Signal) error { return zmxtest.Signal(dir.Backend, pid, sig) },
@@ -163,11 +172,11 @@ func TestEnsureSaverAgainstZmx(t *testing.T) {
 	// moment between the first two lasts until zmx exits.
 	t.Run("Stop waits for a session whose socket zmx has closed and not yet unlinked", func(t *testing.T) {
 		dir := portaltest.NewSaverDir(t)
-		h := realHost(t, dir)
 		pid := ensure(t, realEnsurer(t, dir, binary, binaryVersion(t, dir, binary)), dir)
 		keepUnlinksOut(t, dir.Backend.Dir())
+		b := &refusalSeen{Backend: dir.Backend}
 
-		if stopped, err := h.Stop(t.Context()); !stopped || err != nil {
+		if stopped, err := realHostOver(t, dir, b).Stop(t.Context()); !stopped || err != nil {
 			t.Fatalf("Stop = %v, %v; want true, nil", stopped, err)
 		}
 
@@ -175,7 +184,10 @@ func TestEnsureSaverAgainstZmx(t *testing.T) {
 			t.Errorf("the daemon %d still runs in the test's zmx directory", pid)
 		}
 		if _, err := os.Stat(filepath.Join(dir.Backend.Dir(), saver.SessionName)); err != nil {
-			t.Errorf("stat the session's socket: %v, want zmx refused its unlink, or Stop met no window", err)
+			t.Errorf("stat the session's socket: %v, want zmx refused its unlink", err)
+		}
+		if !b.refused && !t.Failed() {
+			t.Skip("no read or kill was refused: zmx had exited before the stop asked, as on a machine that stalls for its half second, so this run shows nothing of the wait")
 		}
 	})
 
@@ -199,6 +211,27 @@ func TestEnsureSaverAgainstZmx(t *testing.T) {
 		}
 	})
 }
+
+// refusalSeen is a backend that notes whether zmx refused a read or a kill of a
+// session, its socket closed and not yet unlinked.
+type refusalSeen struct {
+	backend.Backend
+	refused bool
+}
+
+func (b *refusalSeen) Session(ctx context.Context, name string) (backend.Session, error) {
+	s, err := b.Backend.Session(ctx, name)
+	b.note(err)
+	return s, err
+}
+
+func (b *refusalSeen) Kill(ctx context.Context, name string) error {
+	err := b.Backend.Kill(ctx, name)
+	b.note(err)
+	return err
+}
+
+func (b *refusalSeen) note(err error) { b.refused = b.refused || errors.Is(err, zmx.ErrRefusing) }
 
 // keepUnlinksOut makes dir refuse the unlink of what it holds until the test's
 // end.

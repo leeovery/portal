@@ -36,9 +36,10 @@ const (
 	// exiting: it runs nothing more, and waits only on its reap.
 	killWait = 2 * time.Second
 	// teardownWait is how long the saver session has to go once its daemon has
-	// exited and its kill has failed: as long as a kill that lands has. zmx
-	// unlinks the session's socket as soon as it sees its program gone, so all
-	// of it is for a machine under heavy load.
+	// exited, or to answer still there, and how long again once its kill has
+	// failed: as long as a kill that lands has. zmx unlinks the session's
+	// socket as soon as it sees its program gone, so all of it is for a machine
+	// under heavy load.
 	teardownWait = KillCeiling
 	// pollEvery spaces the reads a wait makes.
 	pollEvery = 50 * time.Millisecond
@@ -88,8 +89,8 @@ type Config struct {
 
 	// LockWait, TermWait, KillWait, TeardownWait and ReadyWait bound the wait
 	// for saver.lock, for the daemon to exit after each signal, for its session
-	// to go once its kill has failed, and for a new daemon to come up, and Poll
-	// spaces their reads; zero is the default.
+	// to go or answer, once it has and again once its kill has failed, and for a
+	// new daemon to come up, and Poll spaces their reads; zero is the default.
 	LockWait, TermWait, KillWait, TeardownWait, ReadyWait, Poll time.Duration
 }
 
@@ -310,8 +311,8 @@ func (h *Host) stopHeld(ctx context.Context) (bool, error) {
 // pid the daemon and sends it SIGTERM, then waits TermWait for it to exit;
 // past that it proves it again and sends SIGKILL. A pid a proof finds gone
 // may still be exiting, so that too is waited for. Only once the daemon has
-// exited does it kill the session, which zmx ends with its process in any
-// case. A proof that fails or can't be read fails the stop, sending nothing
+// exited does it end the session, as killSession does, which zmx ends with its
+// process in any case. A proof that fails or can't be read fails the stop, sending nothing
 // more and killing no session; one that finds another state directory's
 // saver fails it carrying its *OtherStateDirError.
 func (h *Host) stop(ctx context.Context, pid int) error {
@@ -408,78 +409,87 @@ func (h *Host) AwaitExit(ctx context.Context, pid int) error {
 // awaitExit waits up to bound for pid to finish exiting, and reports whether
 // it did. It fails only when ctx ends first.
 func (h *Host) awaitExit(ctx context.Context, pid int, bound time.Duration) (bool, error) {
+	exited, err := h.pollWithin(ctx, bound, func() bool { return !h.running(pid) })
+	if err != nil {
+		return false, fmt.Errorf("wait for pid %d to exit: %w", pid, err)
+	}
+	return exited || !h.running(pid), nil
+}
+
+// pollWithin reads until a read is done, Poll apart, and reports whether one
+// was. It starts none once bound has passed, so a wait outlasts its bound by
+// one read at most. It fails, with ctx's cause, only when ctx ends first.
+func (h *Host) pollWithin(ctx context.Context, bound time.Duration, done func() bool) (bool, error) {
+	until := time.Now().Add(bound)
 	deadline := time.NewTimer(bound)
 	defer deadline.Stop()
 	tick := time.NewTicker(h.poll)
 	defer tick.Stop()
 	for {
-		if !h.running(pid) {
+		if done() {
 			return true, nil
 		}
 		select {
 		case <-ctx.Done():
-			return false, fmt.Errorf("wait for pid %d to exit: %w", pid, context.Cause(ctx))
+			return false, context.Cause(ctx)
 		case <-deadline.C:
-			return !h.running(pid), nil
+			return false, nil
 		case <-tick.C:
+			// A read slower than Poll leaves both due, and select takes either.
+			if !time.Now().Before(until) {
+				return false, nil
+			}
 		}
 	}
 }
 
-// killSession kills the saver session once its daemon pid has exited,
-// leaving one that runs another process. zmx tears the session down as its
-// process exits, closing its socket a moment before it unlinks it: a kill
-// that lands between the two is refused, or cut off, by a session with
-// nothing left to do but go. So a kill that fails is no failure until the
-// session has had TeardownWait to.
+// killSession ends the saver session once its daemon pid has exited. It kills
+// it by name, so only once a read has just named pid as its process: one that
+// can't be read may be another state directory's saver, made since. One that
+// runs another process is left. zmx tears the session down as its process
+// exits, closing its socket a moment before it unlinks it: a read or a kill
+// between the two is refused, or cut off, by a session with nothing left to do
+// but go. So neither is a failure until the session has had TeardownWait to.
 func (h *Host) killSession(ctx context.Context, pid int) error {
-	if over, _ := h.sessionOver(ctx, pid); over {
+	held, err := h.awaitAnswer(ctx, pid)
+	if err != nil {
+		return fmt.Errorf("couldn't end the save daemon's session: %w", err)
+	}
+	if !held {
 		return nil
 	}
 	killErr := h.backend.Kill(ctx, saver.SessionName)
 	if killErr == nil || errors.Is(killErr, backend.ErrNoSuchSession) {
 		return nil
 	}
-	switch over, err := h.awaitTeardown(ctx, pid); {
+	// A session that answers still is alive, not going: zmx answers nothing
+	// once it has begun to tear one down.
+	switch held, err := h.awaitAnswer(ctx, pid); {
 	case err != nil:
-		return fmt.Errorf("couldn't end the save daemon's session: %w, and %w", killErr, err)
-	case !over:
+		return fmt.Errorf("couldn't end the save daemon's session: %w, and then %w", killErr, err)
+	case held:
 		return fmt.Errorf("couldn't end the save daemon's session: %w", killErr)
 	}
 	return nil
 }
 
-// sessionOver reports whether the saver session that ran pid is over: gone,
-// or replaced by one running another process. It fails on a session that
-// can't be read, of which nothing is known.
-func (h *Host) sessionOver(ctx context.Context, pid int) (bool, error) {
-	session, err := h.backend.Session(ctx, saver.SessionName)
-	if errors.Is(err, backend.ErrNoSuchSession) {
-		return true, nil
+// awaitAnswer waits up to TeardownWait for a read to tell whether the saver
+// session still holds pid, exited, as its process, and reports whether it
+// does: not once it has gone, or runs another. It fails, as the last read did,
+// when none tells, and when ctx ends first.
+func (h *Host) awaitAnswer(ctx context.Context, pid int) (bool, error) {
+	var (
+		held    bool
+		readErr error
+	)
+	_, err := h.pollWithin(ctx, h.teardownWait, func() bool {
+		var running int
+		running, held, readErr = h.SaverPID(ctx)
+		held = held && running == pid
+		return readErr == nil
+	})
+	if err != nil {
+		return false, fmt.Errorf("wait for it to go: %w", err)
 	}
-	return err == nil && session.PID > 0 && session.PID != pid, err
-}
-
-// awaitTeardown waits up to TeardownWait for the saver session that ran pid,
-// whose kill failed, to be over, and reports whether it is. One that answers
-// as pid's still is alive, not going, since zmx answers nothing once it has
-// begun to tear a session down: it isn't waited for. It fails only when ctx
-// ends first.
-func (h *Host) awaitTeardown(ctx context.Context, pid int) (bool, error) {
-	deadline := time.NewTimer(h.teardownWait)
-	defer deadline.Stop()
-	tick := time.NewTicker(h.poll)
-	defer tick.Stop()
-	for {
-		if over, err := h.sessionOver(ctx, pid); err == nil {
-			return over, nil
-		}
-		select {
-		case <-ctx.Done():
-			return false, fmt.Errorf("wait for it to go: %w", context.Cause(ctx))
-		case <-deadline.C:
-			return false, nil
-		case <-tick.C:
-		}
-	}
+	return held, readErr
 }

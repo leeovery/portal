@@ -450,15 +450,15 @@ func TestEnsureSaver(t *testing.T) {
 		fake := withSaver(daemonPID)
 		// EnsureSaver's own read comes in place of the stop's first.
 		b := &changingSaver{Backend: &startingDaemon{fake, dir, release}, changes: map[int]func(){
-			afterKillRead + 3: func() { fake.Remove(saver.SessionName) },
+			beforeKillRead + 3: func() { fake.Remove(saver.SessionName) },
 		}}
-		p := newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake, turnedAway)})
+		p := newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake)})
 
 		if err := newEnsurer(t, b, p, dir, release).EnsureSaver(t.Context(), nil); err != nil {
 			t.Fatalf("EnsureSaver: %v", err)
 		}
 
-		if want := []string{string(backendtest.OpKill) + " " + saver.SessionName, string(backendtest.OpCreate) + " " + saver.SessionName}; !slices.Equal(ops(fake), want) {
+		if want := []string{string(backendtest.OpCreate) + " " + saver.SessionName}; !slices.Equal(ops(fake), want) {
 			t.Errorf("ops = %q, want %q", ops(fake), want)
 		}
 	})

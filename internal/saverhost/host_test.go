@@ -11,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -35,11 +36,21 @@ func (b *tornDown) Kill(ctx context.Context, name string) error {
 }
 
 // changingSaver is a backend whose saver session changes just before a read of
-// it, as that read's change says, the first read's under 1.
+// it, as that read's change says, the first read's under 1, and just before
+// its kill, as killing says. Each read takes slow.
 type changingSaver struct {
 	backend.Backend
 	changes map[int]func()
+	killing func()
+	slow    time.Duration
 	reads   int
+}
+
+func (b *changingSaver) Kill(ctx context.Context, name string) error {
+	if b.killing != nil {
+		b.killing()
+	}
+	return b.Backend.Kill(ctx, name)
 }
 
 func (b *changingSaver) Session(ctx context.Context, name string) (backend.Session, error) {
@@ -47,6 +58,7 @@ func (b *changingSaver) Session(ctx context.Context, name string) (backend.Sessi
 	if change := b.changes[b.reads]; change != nil {
 		change()
 	}
+	time.Sleep(b.slow)
 	return b.Backend.Session(ctx, name)
 }
 
@@ -60,15 +72,13 @@ const (
 )
 
 // goingWithItsDaemon is the saver's daemon, which exits on its SIGTERM, zmx
-// then tearing down the session fake holds: going stops it answering.
-func goingWithItsDaemon(fake *backendtest.Fake, going func(*backendtest.Fake)) *proc {
+// then tearing down the session fake holds, which turns every call away.
+func goingWithItsDaemon(fake *backendtest.Fake) *proc {
 	return daemon(func(p *proc, _ syscall.Signal) {
 		p.exited = true
-		going(fake)
+		fake.TurnAway(saver.SessionName)
 	})
 }
-
-func turnedAway(fake *backendtest.Fake) { fake.TurnAway(saver.SessionName) }
 
 // stop stops h's saver, failing the test unless it reports one stopped.
 func stop(t *testing.T, h *saverhost.Host) {
@@ -435,20 +445,37 @@ func TestStop(t *testing.T) {
 	// zmx closes a session's socket, then unlinks it, a moment apart that a
 	// loaded machine stretches: until it is unlinked, a process still holds
 	// the socket nothing is listening on.
+	t.Run("a session zmx is already tearing down is waited for, and sent no kill", func(t *testing.T) {
+		fake := withSaver(daemonPID)
+		b := &changingSaver{Backend: fake, changes: map[int]func(){
+			beforeKillRead + 3: func() { fake.Remove(saver.SessionName) },
+		}}
+		p := newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake)})
+
+		stop(t, newHost(t, b, p))
+
+		if got := p.signals(); !slices.Equal(got, []string{"SIGTERM 4242"}) {
+			t.Errorf("signals = %q, want the SIGTERM alone", got)
+		}
+		if got := kills(fake); len(got) != 0 {
+			t.Errorf("kills = %q, want none of a session no read named the daemon's", got)
+		}
+	})
+
 	for name, going := range map[string]func(*backendtest.Fake){
-		"turns the kill away":    turnedAway,
+		"turns the kill away":    func(f *backendtest.Fake) { f.TurnAway(saver.SessionName) },
 		"never answers the kill": func(f *backendtest.Fake) { f.StopAnswering(saver.SessionName) },
 		"resets the kill's connection": func(f *backendtest.Fake) {
 			f.StopAnswering(saver.SessionName)
 			f.Fail(backendtest.OpKill, syscall.ECONNRESET)
 		},
 	} {
-		t.Run("a session zmx is still tearing down, which "+name+", is waited for", func(t *testing.T) {
+		t.Run("a session zmx begins to tear down as its kill is sent, which "+name+", is waited for", func(t *testing.T) {
 			fake := withSaver(daemonPID)
-			b := &changingSaver{Backend: fake, changes: map[int]func(){
+			b := &changingSaver{Backend: fake, killing: func() { going(fake) }, changes: map[int]func(){
 				afterKillRead + 3: func() { fake.Remove(saver.SessionName) },
 			}}
-			p := newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake, going)})
+			p := newProcs(map[int]*proc{daemonPID: daemon(exitsOn(syscall.SIGTERM))})
 
 			stop(t, newHost(t, b, p))
 
@@ -461,10 +488,79 @@ func TestStop(t *testing.T) {
 		})
 	}
 
+	t.Run("a session that can't be read once its daemon has exited is killed when it answers as that daemon's", func(t *testing.T) {
+		fake := withSaver(daemonPID)
+		b := &changingSaver{Backend: fake, changes: map[int]func(){
+			beforeKillRead + 2: func() { fake.Add(backend.Session{Name: saver.SessionName, PID: daemonPID}) },
+		}}
+		p := newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake)})
+
+		stop(t, newHost(t, b, p))
+
+		if got := kills(fake); !slices.Equal(got, []string{saver.SessionName}) {
+			t.Errorf("kills = %q, want the saver session's, once", got)
+		}
+	})
+
+	// Another state directory's Portal on one zmx directory makes its saver
+	// under the same name, and saver.lock is each state directory's own.
+	for name, tc := range map[string]struct {
+		onSignal func(*proc, syscall.Signal)
+		// replaced is the read by which the daemon has exited and the other
+		// saver has taken its session's place.
+		replaced    int
+		wantSignals []string
+	}{
+		"by itself as its stop begins": {nil, stillSaverRead, nil},
+		"on its SIGTERM":               {exitsOn(syscall.SIGTERM), beforeKillRead, []string{"SIGTERM 4242"}},
+	} {
+		replace := func(d *proc, fake *backendtest.Fake) func() {
+			return func() {
+				d.exited = true
+				fake.Add(backend.Session{Name: saver.SessionName, PID: daemonPID + 1})
+				fake.StopAnswering(saver.SessionName)
+			}
+		}
+
+		t.Run("a saver made once the daemon has exited "+name+", slow to answer, is left", func(t *testing.T) {
+			d, fake := daemon(tc.onSignal), withSaver(daemonPID)
+			b := &changingSaver{Backend: fake, changes: map[int]func(){
+				tc.replaced:        replace(d, fake),
+				beforeKillRead + 1: func() { fake.Add(backend.Session{Name: saver.SessionName, PID: daemonPID + 1}) },
+			}}
+			p := newProcs(map[int]*proc{daemonPID: d})
+
+			stop(t, newHost(t, b, p))
+
+			if got := kills(fake); len(got) != 0 {
+				t.Errorf("kills = %q, want the new saver left", got)
+			}
+			if got := p.signals(); !slices.Equal(got, tc.wantSignals) {
+				t.Errorf("signals = %q, want %q", got, tc.wantSignals)
+			}
+		})
+
+		t.Run("a saver made once the daemon has exited "+name+", which never answers, is left, and fails the stop", func(t *testing.T) {
+			d, fake := daemon(tc.onSignal), withSaver(daemonPID)
+			b := &changingSaver{Backend: fake, changes: map[int]func(){tc.replaced: replace(d, fake)}}
+			p := newProcs(map[int]*proc{daemonPID: d})
+			cfg := config(b, p, t.TempDir())
+			cfg.TeardownWait = 30 * time.Millisecond
+
+			if _, err := hostOf(t, cfg).Stop(t.Context()); !errors.Is(err, backend.ErrTimeout) {
+				t.Errorf("Stop = %v, want the read's ErrTimeout", err)
+			}
+			if got := kills(fake); len(got) != 0 {
+				t.Errorf("kills = %q, want none of a session no read named the daemon's", got)
+			}
+		})
+	}
+
 	t.Run("a session still not gone TeardownWait after its kill failed fails the stop as the kill did", func(t *testing.T) {
 		fake := withSaver(daemonPID)
-		p := newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake, turnedAway)})
-		cfg := config(fake, p, t.TempDir())
+		b := &changingSaver{Backend: fake, killing: func() { fake.TurnAway(saver.SessionName) }}
+		p := newProcs(map[int]*proc{daemonPID: daemon(exitsOn(syscall.SIGTERM))})
+		cfg := config(b, p, t.TempDir())
 		cfg.TeardownWait = 30 * time.Millisecond
 		start := time.Now()
 
@@ -476,28 +572,29 @@ func TestStop(t *testing.T) {
 		}
 	})
 
-	t.Run("a saver made while its session's end is waited for is left", func(t *testing.T) {
+	t.Run("a saver made while the end of a session whose kill failed is waited for is left", func(t *testing.T) {
 		fake := withSaver(daemonPID)
-		b := &changingSaver{Backend: fake, changes: map[int]func(){afterKillRead + 1: func() {
-			fake.Add(backend.Session{Name: saver.SessionName, PID: daemonPID + 1})
-		}}}
-		p := newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake, turnedAway)})
+		b := &changingSaver{Backend: fake, killing: func() { fake.TurnAway(saver.SessionName) }, changes: map[int]func(){
+			afterKillRead + 1: func() { fake.Add(backend.Session{Name: saver.SessionName, PID: daemonPID + 1}) },
+		}}
+		p := newProcs(map[int]*proc{daemonPID: daemon(exitsOn(syscall.SIGTERM))})
 
 		stop(t, newHost(t, b, p))
 
 		if held, ok := fake.Held(saver.SessionName); !ok || held.PID != daemonPID+1 {
 			t.Errorf("the saver session = %+v, %v; want the new one left", held, ok)
 		}
-		if got := p.signals(); !slices.Equal(got, []string{"SIGTERM 4242"}) {
-			t.Errorf("signals = %q, want the SIGTERM alone", got)
+		if got := kills(fake); !slices.Equal(got, []string{saver.SessionName}) {
+			t.Errorf("kills = %q, want the old session's alone", got)
 		}
 	})
 
-	t.Run("a context that ends while its session's end is waited for fails the stop", func(t *testing.T) {
+	t.Run("a context that ends while the end of a session whose kill failed is waited for fails the stop", func(t *testing.T) {
 		fake := withSaver(daemonPID)
 		ctx, cancel := context.WithCancel(t.Context())
-		b := &changingSaver{Backend: fake, changes: map[int]func(){afterKillRead: cancel}}
-		p := newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake, turnedAway)})
+		b := &changingSaver{Backend: fake, killing: func() { fake.TurnAway(saver.SessionName) },
+			changes: map[int]func(){afterKillRead: cancel}}
+		p := newProcs(map[int]*proc{daemonPID: daemon(exitsOn(syscall.SIGTERM))})
 
 		if _, err := newHost(t, b, p).Stop(ctx); !errors.Is(err, context.Canceled) || !errors.Is(err, backend.ErrKillUnsent) {
 			t.Errorf("Stop = %v, want the kill's failure and the context's cause", err)
@@ -512,7 +609,7 @@ func TestStop(t *testing.T) {
 				d.exited = true
 				fake.TurnAway(saver.SessionName)
 			},
-			afterKillRead + 1: func() { fake.Remove(saver.SessionName) },
+			beforeKillRead + 1: func() { fake.Remove(saver.SessionName) },
 		}}
 		p := newProcs(map[int]*proc{daemonPID: d})
 
@@ -551,6 +648,55 @@ func TestStop(t *testing.T) {
 			t.Errorf("kills = %q, want the new saver left", got)
 		}
 	})
+}
+
+// Where a read takes longer than Poll, the wait's bound and its next read are
+// both due as it ends, and a select on the two takes either.
+func TestWaitsStartNoReadPastTheirBound(t *testing.T) {
+	const (
+		slow  = time.Second
+		bound = 2500 * time.Millisecond
+		// due is how many reads begin within bound, each as the last ends.
+		due = 3
+	)
+	for name, tc := range map[string]struct {
+		run func(t *testing.T, b *changingSaver, fake *backendtest.Fake) error
+		// before is how many reads the run makes ahead of the wait.
+		before  int
+		wantErr error
+	}{
+		"a stop's for its session to go": {func(t *testing.T, b *changingSaver, fake *backendtest.Fake) error {
+			fake.Add(backend.Session{Name: saver.SessionName, PID: daemonPID})
+			cfg := config(b, newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake)}), t.TempDir())
+			cfg.TeardownWait = bound
+			_, err := hostOf(t, cfg).Stop(t.Context())
+			return err
+		}, stillSaverRead, backend.ErrTimeout},
+		"an ensure's for its daemon to come up": {func(t *testing.T, b *changingSaver, _ *backendtest.Fake) error {
+			cfg := config(b, newProcs(nil), t.TempDir())
+			cfg.ReadyWait = bound
+			return ensurerOf(t, hostOf(t, cfg), release).EnsureSaver(t.Context(), nil)
+		}, 1, saverhost.ErrNotReady},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// A select picks at random, so one run may pass by luck.
+			for range 50 {
+				synctest.Test(t, func(t *testing.T) {
+					fake := backendtest.New()
+					b := &changingSaver{Backend: fake, slow: slow}
+
+					err := tc.run(t, b, fake)
+
+					if !errors.Is(err, tc.wantErr) {
+						t.Fatalf("the run = %v, want %v", err, tc.wantErr)
+					}
+					if got := b.reads - tc.before; got != due {
+						t.Fatalf("the wait made %d reads of %s each in %s, want %d", got, slow, bound, due)
+					}
+				})
+			}
+		})
+	}
 }
 
 func TestStopHoldsSaverLock(t *testing.T) {
