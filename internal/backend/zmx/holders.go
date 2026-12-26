@@ -16,6 +16,8 @@ import (
 
 // startingVerbs are the spellings of zmx's commands that fork a session's
 // daemon when its socket is missing or refuses: attach, run, write and create.
+// create and new, its other spelling, share attach's parser on zmx's main, and
+// are in no release yet.
 var startingVerbs = map[string]bool{
 	"attach": true, "a": true,
 	"run": true, "r": true,
@@ -23,8 +25,7 @@ var startingVerbs = map[string]bool{
 	"create": true, "new": true,
 }
 
-// createVerbs are the spellings of zmx's create, which is on zmx's main but in
-// no release up to 1.0.2.
+// createVerbs are the spellings of zmx's create command.
 var createVerbs = map[string]bool{"create": true, "new": true}
 
 // holders is why each of entries, directory entries whose sockets have refused,
@@ -60,7 +61,7 @@ func (b *Backend) holders(ctx context.Context, entries []string) (held map[strin
 			return held, err
 		}
 		left = slices.DeleteFunc(left, func(entry string) bool {
-			if slices.ContainsFunc(s.sessions, func(session string) bool { return b.mayHold(s.args, session, entry) }) {
+			if b.mayHold(s.args, s.session, entry) {
 				held[entry] = s.holding()
 			}
 			return held[entry] != nil
@@ -73,11 +74,11 @@ func (b *Backend) holders(ctx context.Context, entries []string) (held map[strin
 }
 
 // starter is a process exec'd with args, a zmx command that starts a session's
-// daemon when none answers, and the sessions, before any prefix, it may name.
+// daemon when none answers, and the session, before any prefix, it names.
 type starter struct {
-	pid      int
-	args     proctable.Args
-	sessions []string
+	pid     int
+	args    proctable.Args
+	session string
 }
 
 // holding says that s may hold a session.
@@ -103,8 +104,8 @@ func (b *Backend) starters(ctx context.Context) iter.Seq2[starter, error] {
 				yield(starter{}, fmt.Errorf("read process %d, which may hold it: %w", p.PID, err))
 				return
 			}
-			sessions := mayStart(args.Argv)
-			if read && len(sessions) > 0 && !yield(starter{pid: p.PID, args: args, sessions: sessions}, nil) {
+			session, starts := startedName(args.Argv)
+			if read && starts && !yield(starter{pid: p.PID, args: args, session: session}, nil) {
 				return
 			}
 			// After each read, the last among them: ctx's end cuts a read short,
@@ -149,23 +150,6 @@ func (b *Backend) mayHold(args proctable.Args, started, entry string) bool {
 		return started != "" && strings.HasSuffix(entry, started)
 	}
 	return lookup(args.Env, envPrefix)+started == entry && b.mayBeDir(DirFor(args.Env))
-}
-
-// mayStart is every session, before any prefix, whose daemon the zmx command
-// argv may start: the one startedName reads, or, where that begins with a
-// dash after create, every word there. create is in no release yet, so a dash
-// there is likelier a flag the release adds, taking a value or not, than the
-// name. Only a holder is read so widely: one miscounted costs a refusing
-// socket its proof, while the proof a signal rests on takes startedName alone.
-func mayStart(argv []string) []string {
-	name, ok := startedName(argv)
-	switch {
-	case !ok:
-		return nil
-	case createVerbs[argv[1]] && strings.HasPrefix(name, "-"):
-		return argv[2:]
-	}
-	return []string{name}
 }
 
 // startedName is the session, before any prefix, whose daemon the zmx

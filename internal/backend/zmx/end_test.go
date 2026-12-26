@@ -163,7 +163,6 @@ func TestEndDaemon_SignalsNothingWithoutTheProof(t *testing.T) {
 			p.Args.Env = append(p.Args.Env, "ZMX_SESSION_PREFIX=p-")
 		})}},
 		{"a zmx command that starts no daemon", []func(string) zmx.Process{daemon(100, func(p *zmx.Process) { p.Args.Argv = []string{"zmx", "kill", "work"} })}},
-		{"a zmx create past a flag Portal doesn't know", []func(string) zmx.Process{daemon(100, func(p *zmx.Process) { p.Args.Argv = []string{"zmx", "create", "--quiet", "work"} })}},
 		{"a process it can't read", []func(string) zmx.Process{daemon(100, func(p *zmx.Process) { p.Err = errors.New("operation not permitted") })}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
