@@ -192,8 +192,9 @@ const fileInfoSize = 24
 // a struct vnode_info_path.
 type vnodeFilePath [fileInfoSize + vnodeInfoSize + unix.PathMax]byte
 
-// terminalPath begins the path of every terminal: /dev/tty, each process's own,
-// and those of each one's name, as /dev/ttys012.
+// terminalPath begins the path of every terminal a person's program runs on:
+// /dev/tty, each process's own, and those of each one's name, as /dev/ttys012.
+// The console and a serial line called out on have others, and count as none.
 const terminalPath = "/dev/tty"
 
 // ReadsTerminal reports whether pid's standard input is a terminal, from the
