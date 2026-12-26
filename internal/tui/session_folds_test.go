@@ -367,3 +367,17 @@ func TestFoldsAsSaved(t *testing.T) {
 		t.Error("opening a group must open it in the folds given back, and leave the ones there were")
 	}
 }
+
+// Behind a filter, which finds the sessions of hidden groups too, showing them
+// again would change nothing the user can see.
+func TestTheShowHiddenKeyDoesNothingBehindAFilter(t *testing.T) {
+	m, _, hider := byGroupModel(t, "Lumen")
+	if _, cmd := pressKeys(m, keyG); cmd == nil {
+		t.Fatal("g does nothing with a group hidden and no filter, so this proves nothing")
+	}
+	m, _ = pressKeys(m, keySlash, press('d'), keyEnter)
+	if _, cmd := pressKeys(m, keyG); cmd != nil {
+		cmd()
+		t.Errorf("g ran a command behind the filter, asking %q", hider.asked)
+	}
+}
