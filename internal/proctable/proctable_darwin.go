@@ -2,9 +2,11 @@ package proctable
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"time"
 	"unsafe"
 
@@ -117,13 +119,15 @@ func Parent(pid int) (int, error) {
 
 // proc_info's calls and flavours: a process's working and root directories
 // (PROC_PIDVNODEPATHINFO) and its open files (PROC_PIDLISTFDS), and one of
-// those that is a socket (PROC_PIDFDSOCKETINFO).
+// those that has a path (PROC_PIDFDVNODEPATHINFO) or is a socket
+// (PROC_PIDFDSOCKETINFO).
 const (
-	procInfoCallPIDInfo   = 2
-	procInfoCallPIDFDInfo = 3
-	procPIDListFDs        = 1
-	procPIDFDSocketInfo   = 3
-	procPIDVnodePathInfo  = 9
+	procInfoCallPIDInfo    = 2
+	procInfoCallPIDFDInfo  = 3
+	procPIDListFDs         = 1
+	procPIDFDVnodePathInfo = 2
+	procPIDFDSocketInfo    = 3
+	procPIDVnodePathInfo   = 9
 )
 
 // procInfo reads flavor of pid, of its file fd for the call that reads one,
@@ -137,8 +141,9 @@ func procInfo(call, pid, flavor, fd int, buf []byte) (int, error) {
 	// x/sys wraps no proc_info and the module has no cgo for libproc's
 	// proc_pidinfo, so this traps into the kernel by syscall number, which
 	// Apple doesn't promise to keep. Proven by experiment on macOS 27 to read
-	// a live process's directory and sockets and refuse launchd's with EPERM;
-	// TestCwd and TestConnections hold it to that on every run.
+	// a live process's directory, input and sockets and refuse launchd's with
+	// EPERM; TestCwd, TestReadsTerminal and TestConnections hold it to that on
+	// every run.
 	n, _, errno := unix.Syscall6(unix.SYS_PROC_INFO, uintptr(call), uintptr(pid), uintptr(flavor), uintptr(fd), uintptr(at), uintptr(len(buf))) //nolint:staticcheck // no libSystem wrapper exists without cgo; the direct call is proven by experiment, above
 	if errno != 0 {
 		return 0, errno
@@ -177,6 +182,35 @@ func Cwd(pid int) (string, error) {
 		return "", fmt.Errorf("read the directory of process %d: the kernel answered %d bytes, want %d", pid, n, len(info))
 	}
 	return unix.ByteSliceToString(info[vnodeInfoSize : vnodeInfoSize+unix.PathMax]), nil
+}
+
+// fileInfoSize is the size of a struct proc_fileinfo, which comes first in what
+// the kernel answers of one open file.
+const fileInfoSize = 24
+
+// vnodeFilePath is a struct vnode_fdinfowithpath: a struct proc_fileinfo, then
+// a struct vnode_info_path.
+type vnodeFilePath [fileInfoSize + vnodeInfoSize + unix.PathMax]byte
+
+// terminalPath begins the path of every terminal: /dev/tty, each process's own,
+// and those of each one's name, as /dev/ttys012.
+const terminalPath = "/dev/tty"
+
+// ReadsTerminal reports whether pid's standard input is a terminal, from the
+// kernel as it is called. It fails as Cwd does.
+func ReadsTerminal(pid int) (bool, error) {
+	var info vnodeFilePath
+	n, err := procInfo(procInfoCallPIDFDInfo, pid, procPIDFDVnodePathInfo, unix.Stdin, info[:])
+	switch {
+	// A pipe, a socket or none at all, which have no path.
+	case errors.Is(err, unix.EBADF):
+		return false, nil
+	case err != nil:
+		return false, unreadable("input", pid, err)
+	case n != len(info):
+		return false, fmt.Errorf("read the input of process %d: the kernel answered %d bytes, want %d", pid, n, len(info))
+	}
+	return strings.HasPrefix(unix.ByteSliceToString(info[fileInfoSize+vnodeInfoSize:]), terminalPath), nil
 }
 
 // A struct proc_fdinfo is a file's descriptor and its kind, each an int32, the
