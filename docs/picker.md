@@ -71,7 +71,7 @@ One list, which scrolls. Each row is a session:
 - a mark for what it is doing;
 - its [label](sessions.md#labels);
 - the group and project it lives in;
-- a word for the mark, and how long it has been so. For one with no agent in it, that is how long since you were last there.
+- a word for the mark, and how long it has been so. For one with no agent heard in it, that is how long since you were last there.
 
 A narrow terminal leaves out the word, then the place. The top right counts what is running and what is asleep.
 

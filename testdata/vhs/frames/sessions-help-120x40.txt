@@ -30,7 +30,7 @@
                                 │  ✓            Finished, and not looked at since      │
                                 │  …            Working                                │
                                 │  ·            Idle                                   │
-                                │  $            No agent in it                         │
+                                │  $            No agent heard in it                   │
                                 │  z            Asleep: opening it brings it back      │
                                 │  !            Not answering                          │
                                 ╰──────────────────────────────────────────────────────╯
