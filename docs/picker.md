@@ -52,7 +52,7 @@ Tapping a session or project row opens it, as `Enter` would; in multi-select a t
 
 ## The session list
 
-One list, which scrolls. Each row is a session: a mark for what it is doing, its [label](sessions.md#labels), the group and project it lives in, a word for the mark, and how long it has been so. A narrow terminal leaves out the word, then the place. The top right counts what is running and what is asleep.
+One list, which scrolls. Each row is a session: a mark for what it is doing, its [label](sessions.md#labels), the group and project it lives in, a word for the mark, and how long it has been so, which for one with no agent in it is how long since you were last there. A narrow terminal leaves out the word, then the place. The top right counts what is running and what is asleep.
 
 | Mark | The session |
 |---|---|

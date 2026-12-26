@@ -274,6 +274,7 @@ type Model struct {
 	// it wasn't found by a moment earlier. Nil finds none.
 	dirRunner resolver.CommandRunner
 	foundDirs map[string]string
+	cwdsAsked map[string]bool
 
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
 	// stale tick from a replaced flash cannot early-clear the current message.
