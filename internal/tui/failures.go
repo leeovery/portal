@@ -55,7 +55,7 @@ func (m Model) failureOnScreen() bool {
 	if kind, ok := cardOf(m.modal); ok {
 		return kind.note != nil && m.cardSays(*kind.note(&m)).text == said
 	}
-	if m.modal != modalNone || m.themePanel.open {
+	if m.modal != modalNone || m.themePanel.open || m.previewCovers() {
 		return false
 	}
 	var band notice

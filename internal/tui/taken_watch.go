@@ -140,5 +140,6 @@ func (m *Model) endTaken() tea.Cmd {
 	if !m.watchingTaken {
 		return nil
 	}
-	return m.exitPreviewToSessions()
+	m.closeWatch()
+	return m.fetchSessionsCmd()
 }

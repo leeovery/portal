@@ -21,16 +21,17 @@ type cardList struct {
 	// drawn is the rows as they are on screen, and replaced what they were before
 	// each change that was none of the user's. changed is when such a change last
 	// was of the rows there are or the one highlighted, and resting until when Enter
-	// waits, since it may have been meant for the row highlighted before.
-	drawn            picture
-	replaced         []picture
-	changed, resting time.Time
+	// waits, since it may have been meant for the row highlighted before, restBegan
+	// being when that began.
+	drawn                       picture
+	replaced                    []picture
+	changed, restBegan, resting time.Time
 	// pressed is the key of the row a press landed on, awaiting its release.
 	pressed string
 }
 
 // ask has the first of the rows to come highlighted as what the user asked for.
-func (l *cardList) ask() { l.at, l.offset, l.asked = "", 0, true }
+func (l *cardList) ask() { l.at, l.offset, l.asked, l.resting = "", 0, true, time.Time{} }
 
 // row is where the row highlighted is among keys, -1 for none.
 func (l cardList) row(keys []string) int {
@@ -43,6 +44,8 @@ func (l cardList) row(keys []string) int {
 // rests reports whether Enter waits.
 func (l cardList) rests(now time.Time) bool { return now.Before(l.resting) }
 
+func (l *cardList) rest(now time.Time) { l.restBegan, l.resting = now, now.Add(moveSettle) }
+
 // hold keeps the highlight on its row for as long as keys has it. Where it no
 // longer does, or nothing was highlighted, the first row is, once ready; Enter
 // then waits unless the user asked for these rows, since they haven't seen it
@@ -53,7 +56,8 @@ func (l *cardList) hold(keys []string, ready bool, now time.Time) {
 		if ready && len(keys) > 0 {
 			l.at = keys[0]
 			if !l.asked {
-				l.changed, l.resting = now, now.Add(moveSettle)
+				l.changed = now
+				l.rest(now)
 			}
 		}
 	}
@@ -79,7 +83,8 @@ func (l *cardList) saw(drawn picture, own bool, now time.Time) {
 }
 
 // step moves the highlight, past either end to the other. One soon after the rows
-// changed may be on its way to another than it finds, so Enter waits.
+// changed may be on its way to another than it finds, so Enter waits. It ends no
+// wait there is, as on the page's list.
 func (l *cardList) step(keys []string, by move, now time.Time) {
 	if len(keys) == 0 {
 		return
@@ -97,16 +102,19 @@ func (l *cardList) step(keys []string, by move, now time.Time) {
 	case pageDown:
 		at = min(at+page, last)
 	}
-	l.at, l.asked, l.resting = keys[at], false, time.Time{}
-	if now.Before(l.changed.Add(moveSettle)) {
-		l.resting = now.Add(moveSettle)
+	l.at, l.asked = keys[at], false
+	switch {
+	case l.rests(now):
+		l.resting = restedOn(l.restBegan, now)
+	case now.Before(l.changed.Add(moveSettle)):
+		l.rest(now)
 	}
 }
 
 func (l *cardList) press(msg tea.MouseClickMsg, now time.Time) {
 	l.pressed = ""
 	if msg.Button == tea.MouseLeft {
-		l.pressed = l.on(msg.Y, now)
+		l.pressed = l.on(msg.X, msg.Y, now)
 	}
 }
 
@@ -115,24 +123,23 @@ func (l *cardList) press(msg tea.MouseClickMsg, now time.Time) {
 func (l *cardList) release(msg tea.MouseReleaseMsg, now time.Time) bool {
 	pressed := l.pressed
 	l.pressed = ""
-	if pressed == "" || l.on(msg.Y, now) != pressed {
+	if pressed == "" || l.on(msg.X, msg.Y, now) != pressed {
 		return false
 	}
 	l.at, l.asked, l.resting = pressed, false, time.Time{}
 	return true
 }
 
-// on is the key of the row drawn on the row y of the screen, empty for none, and
-// where another was a moment ago, since the finger may have been on its way to
-// that.
-func (l cardList) on(y int, now time.Time) string {
-	row := l.drawn.on(y)
+// on is the key of the row drawn at x, y of the screen, empty for none, and where
+// another was a moment ago, since the finger may have been on its way to that.
+func (l cardList) on(x, y int, now time.Time) string {
+	row := l.drawn.on(x, y)
 	for _, was := range replacedSince(now.Add(-moveSettle), l.replaced) {
-		if was.on(y) != row {
+		if was.on(x, y) != row {
 			return ""
 		}
 	}
-	return row.key
+	return row.id.key
 }
 
 // lists has the card's body be the rows of l, whose keys are keys, each drawn by
@@ -151,7 +158,8 @@ func (m Model) settleList(l *cardList, keys []string, ready bool, view func() ca
 	l.hold(keys, ready, now)
 	v := view()
 	l.offset = v.from
-	drawn := picture{top: m.cardTop(v)}
+	w, _ := m.termDims()
+	drawn := picture{top: m.cardTop(v), edge: w}
 	for _, k := range keys[min(v.from, len(keys)):min(v.to, len(keys))] {
 		drawn.lines = append(drawn.lines, lineID{key: k})
 	}

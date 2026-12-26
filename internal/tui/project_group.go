@@ -23,10 +23,10 @@ func (g groupChoice) same(o groupChoice) bool {
 
 // folderGroup is the group the card's project is in by its folder, whatever is set
 // on it.
-func (m Model) folderGroup() string { return m.projectIndex.FolderGroup(m.edit.project.Path) }
+func (m Model) folderGroup() string { return m.places.index.FolderGroup(m.edit.project.Path) }
 
 func (m Model) storedGroup() groupChoice {
-	if own := m.projectIndex.OwnGroup(m.edit.project.Path); own != "" {
+	if own := m.places.index.OwnGroup(m.edit.project.Path); own != "" {
 		return groupChoice{name: own, own: true}
 	}
 	return groupChoice{name: m.folderGroup()}

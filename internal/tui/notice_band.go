@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -23,6 +22,8 @@ const (
 	// bandDone says what was just done, naming what it was done to in the
 	// attention colour.
 	bandDone
+	// bandStopped tells of the sessions' last stop, until Esc or an open.
+	bandStopped
 	// bandUnsupported says Portal can open no windows in this terminal, and
 	// where to read of it.
 	bandUnsupported
@@ -38,7 +39,7 @@ const noGroupsSignpostText = "No groups yet — link a folder to one: portal gro
 
 func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
 	switch r {
-	case bandWarning, bandStartup, bandDone, bandUnsupported:
+	case bandWarning, bandStartup, bandDone, bandStopped, bandUnsupported:
 		return th.AccentAttention
 	default:
 		return th.AccentPrimary
@@ -92,7 +93,7 @@ func newBandBase(role noticeBandRole, th theme.Theme, colourless bool) bandBase 
 	tint := role.tintToken(th)
 	return bandBase{
 		tint: tint,
-		bar:  noticeBandFgStyle(role.barToken(th), tint, th, colourless).Bold(role == bandDone).Render(noticeBarGlyph),
+		bar:  noticeBandFgStyle(role.barToken(th), tint, th, colourless).Bold(role == bandDone || role == bandStopped).Render(noticeBarGlyph),
 		gap:  noticeBandTintStyle(tint, th, colourless).Render(" "),
 	}
 }
@@ -193,16 +194,22 @@ func noticeBandPadRight(seg string, segWidth, w int, tint theme.Token, th theme.
 }
 
 // activeNoticeBand is the band the sessions page shows, one at a time: why
-// nothing opened, a flash, then what stands until it changes.
+// nothing opened, what is taking long to, a flash, then what stands until it
+// changes.
 func (m Model) activeNoticeBand() (role noticeBandRole, said notice, ok bool) {
 	if m.abortBannerText != "" {
 		return bandWarning, notice{text: m.abortBannerText, hint: escDismissHint}, true
+	}
+	if said, live := m.openingClaim(); live {
+		return bandInfo, said, true
 	}
 	if role, said, live := m.flashSlotClaim(); live {
 		return role, said, true
 	}
 	switch {
 	case m.multiSelectMode:
+	case m.tellsOfStop():
+		return bandStopped, m.stopNotice(), true
 	case m.unsupportedTerminal():
 		return bandUnsupported, notice{}, true
 	case m.noGroupsYet():
@@ -230,7 +237,7 @@ func (m Model) renderActiveProjectNoticeBand() string {
 	return m.renderBand(role, said)
 }
 
-// Three roles compose their own band from the model, so none consumes what is
+// Some roles compose their own band from the model, and don't consume what is
 // said.
 func (m Model) renderBand(role noticeBandRole, said notice) string {
 	th, width := m.themeState.active, m.contentWidth()
@@ -238,6 +245,10 @@ func (m Model) renderBand(role noticeBandRole, said notice) string {
 	case bandStartup:
 		fitted, _ := m.fittedStartupWarnings()
 		return renderNoticeBandRows(role, bandRows{rows: fitted.rows, hint: fitted.hint}, width, th, m.colourless)
+	case bandStopped:
+		text := noticeBandTextWidth(role, width)
+		rows := capRows(wrappedRows(said.text, text), text, m.stopBandRows(), "…")
+		return renderNoticeBandRows(role, bandRows{rows: rows}, width, th, m.colourless)
 	case bandUnsupported:
 		return renderUnsupportedBand(m.detectIdentity, width, th, m.colourless)
 	default:
@@ -259,7 +270,7 @@ func renderUnsupportedBand(id spawn.Identity, width int, th theme.Theme, colourl
 		room = beside
 	}
 	return renderNoticeBandRows(bandUnsupported, bandRows{
-		rows: []string{ansi.Truncate(text, room, "…")}, hint: unsupportedDocsHint, link: unsupportedDocsURL,
+		rows: []string{cutCells(text, room, "…")}, hint: unsupportedDocsHint, link: unsupportedDocsURL,
 	}, width, th, colourless)
 }
 

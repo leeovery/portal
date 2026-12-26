@@ -41,11 +41,15 @@ var sweptFully = map[string]string{
 	"sessions-most-recent":      "the list by most recent",
 	"sessions-few":              "a list that fits",
 	"sessions-search-results":   "a session search",
+	"sessions-no-matches":       "a filter nothing matches, beside the preview",
+	"sessions-finding":          "the list while finding",
+	"sessions-restarted":        "the list after a restart",
 	"sessions-startup-warnings": "a page under the start-up warnings",
 	"projects":                  "the Projects page",
 	"new-session":               "the new-session card",
 	"project-card":              "a project's card",
-	"preview-screen":            "the preview",
+	"preview-screen":            "the preview of a short screen",
+	"preview-beside":            "the preview of a full one",
 	"loading-screen":            "the loading page",
 	"theme-panel-adaptive-pair": "the theme panel",
 }
@@ -79,7 +83,7 @@ type swept struct {
 // sweptFresh are the drawings whose list is filtered as they're built, read
 // built at each size as well as resized to it: a filter's matches are laid out
 // on a path a resize doesn't take.
-var sweptFresh = []string{"sessions-filtering", "sessions-search-results", "sessions-search-home"}
+var sweptFresh = []string{"sessions-filtering", "sessions-no-matches", "sessions-finding", "sessions-search-results", "sessions-search-home"}
 
 // reading is a draw as the rules read it: how it misfits its terminal, ""
 // where it fits; its rows as plain text; and its cursor's row, as cursorOf
@@ -258,7 +262,9 @@ func plainRows(content string, height int) []string {
 }
 
 // cursorOf is the text the picker's cursor row shows, as selectedRun reads
-// it, where it shows a name the world gives; "" where no row does.
+// it, or, with no row on the selection's background, as under NO_COLOR, as
+// barRun does, where it shows a name the world gives; "" where no row does. A
+// notice band has a bar of its own.
 func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 	if len(names) == 0 {
 		return "", nil
@@ -268,17 +274,19 @@ func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 		return "", err
 	}
 	selection := colourOf(th.BgSelection.Color())
-	for _, row := range g {
-		if text := selectedRun(row, selection); text != "" && showsAName(text, names) {
-			return text, nil
+	selected := func(row []cell) string { return selectedRun(row, selection) }
+	for _, read := range []func([]cell) string{selected, barRun} {
+		for _, row := range g {
+			if text := read(row); text != "" && showsAName(text, names) {
+				return text, nil
+			}
 		}
 	}
 	return "", nil
 }
 
 // selectedRun is the row's first run of cells on the selection's background,
-// as text, trimmed; or, where none is, as under NO_COLOR, the row from its
-// selector bar on.
+// as text, trimmed.
 func selectedRun(row []cell, selection colour) string {
 	var run strings.Builder
 	for _, c := range row {
@@ -289,14 +297,17 @@ func selectedRun(row []cell, selection colour) string {
 			continue
 		}
 		if c.glyph != continuation {
-			run.WriteRune(c.glyph)
+			run.WriteString(c.glyph)
 		}
 	}
-	if run.Len() > 0 {
-		return strings.TrimSpace(run.String())
-	}
+	return strings.TrimSpace(run.String())
+}
+
+// barRun is the row from its selector bar on.
+func barRun(row []cell) string {
 	if _, bar, ok := strings.Cut(grid{row}.text()[0], "▌"); ok {
-		return strings.TrimSpace("▌" + bar)
+		row, _, _ := strings.Cut(bar, "│")
+		return strings.TrimSpace("▌" + row)
 	}
 	return ""
 }
@@ -364,7 +375,7 @@ func TestNoPageDrawsOnItsChromeAtAnySweptHeight(t *testing.T) {
 			return ""
 		}
 		rows, tall := d.at[at].rows, d.tall[at.Width].rows
-		header, foot := tui.Vinset, footGutter(tall)
+		header, foot := headGutter(tall), footGutter(tall)
 		footer, tallFooter := at.Height-1-foot, tallest-1-foot
 		switch {
 		case rows[header] != tall[header]:
@@ -376,10 +387,22 @@ func TestNoPageDrawsOnItsChromeAtAnySweptHeight(t *testing.T) {
 	})
 }
 
+// coversScreen is whether a page is a preview over the whole screen, whose box
+// begins on the terminal's first row and whose keys are on its last.
+func coversScreen(tall []string) bool { return strings.HasPrefix(tall[0], "╭") }
+
+// headGutter is the rows a page keeps clear over its header, by its tall draw.
+func headGutter(tall []string) int {
+	if coversScreen(tall) {
+		return 0
+	}
+	return tui.Vinset
+}
+
 // footGutter is the rows a page keeps clear under its footer, by its tall draw:
 // none on the sessions page, whose keys are on the terminal's last row.
 func footGutter(tall []string) int {
-	if isFooterRule(pageOf(tall[len(tall)-2])) {
+	if coversScreen(tall) || isFooterRule(pageOf(tall[len(tall)-2])) {
 		return 0
 	}
 	return tui.Vinset
@@ -405,7 +428,7 @@ func TestEveryListSaysThereIsMoreExactlyWhenItsItemsOutgrowItsRows(t *testing.T)
 			if !ok {
 				continue
 			}
-			problem, read := moreMisdrawn(r.rows, tall, d.names, d.name == cutsItsBand)
+			problem, read := moreMisdrawn(r.rows, tall, d.names, slices.Contains(cutTheirBand, d.name))
 			if read {
 				judged++
 			}
@@ -420,9 +443,9 @@ func TestEveryListSaysThereIsMoreExactlyWhenItsItemsOutgrowItsRows(t *testing.T)
 	}
 }
 
-// cutsItsBand is the one drawing whose notice band takes fewer rows on a short
+// cutTheirBand are the drawings whose notice band takes fewer rows on a short
 // terminal, by design.
-const cutsItsBand = "sessions-startup-warnings"
+var cutTheirBand = []string{"sessions-startup-warnings", "sessions-restarted"}
 
 // drawnList is where a page draws its list: its first row, and the footer's
 // rule, two under the last.
@@ -434,7 +457,7 @@ func (l drawnList) room() int { return l.rule - 1 - l.from }
 // other than exactly when the items the tall draw shows outgrow the rows it
 // has. read is whether the page has a list the rule can read: a footer's rule in
 // both draws; in the tall one, rows over it showing a known name, with nothing
-// said of more; and in both the list at its top, uncovered by the theme panel
+// said of more, and more than word that nothing matches; and in both the list at its top, uncovered by the theme panel
 // where a row's right end says it. A notice band takes the rows it takes in the
 // tall draw, unless bandCut allows it fewer, starting the list that much higher.
 func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, read bool) {
@@ -443,13 +466,16 @@ func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, rea
 	if !isFooterRule(pageOf(tall[tallRule])) || !isFooterRule(pageOf(rows[rule])) {
 		return "", false
 	}
+	if slices.ContainsFunc(tall, func(row string) bool { return strings.Contains(row, "No sessions match") }) {
+		return "", false
+	}
 	first, last, ok := itemBlock(tall[:tallRule], names)
 	scrolls := foot == 0
 	if scrolls {
 		first = tui.Vinset + headerRows + bandRows(tall)
 		last = lastSession(tall[:last+1])
 	}
-	if !ok || slices.ContainsFunc(tall[first:tallRule], saysMore) {
+	if !ok || slices.ContainsFunc(tall[first:tallRule], saysMore) || slices.ContainsFunc(tall, saysNoneMatch) {
 		return "", false
 	}
 	band, tallBand := bandRows(rows), bandRows(tall)
@@ -533,6 +559,10 @@ func pageOf(row string) string {
 func isFooterRule(text string) bool {
 	return text != "" && strings.Trim(text, "▔") == ""
 }
+
+// saysNoneMatch reports whether the row is the sign over what says a filter
+// matches nothing, which stands where the list would and is none.
+func saysNoneMatch(row string) bool { return pageOf(row) == "∅" }
 
 // saysMore reports whether the row says there is more of the list than is
 // drawn: a sessions list's count of those below, the dots of any other's pages,

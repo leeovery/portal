@@ -173,8 +173,8 @@ func TestSessionsRetainedActionParity(t *testing.T) {
 		m := NewModelWithSessions([]Session{{Name: "alpha"}})
 		m.history = newPreviewHistory(keymapParityHistory{})
 		m = pressSession(t, m, tea.KeyPressMsg{Code: tea.KeySpace})
-		if m.activePage != pagePreview {
-			t.Errorf("space must open the preview page; active page = %d", m.activePage)
+		if !previewing(m) {
+			t.Error("space must open the preview")
 		}
 	})
 

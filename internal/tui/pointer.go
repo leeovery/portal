@@ -10,14 +10,16 @@ import (
 // into wheel steps and a tap into a click. A wheel step is an arrow press in the
 // direction the finger moved, so every list scrolls through the navigation its
 // keyboard already drives; a tap on a list row does what Enter on that row does.
+// One on the box beside the list does nothing, and one on a key the whole-screen
+// preview's footer names does what that key does.
 
-// tapTarget is what a press landed on, and the list as the user saw it there. The
-// tap completes only when the release lands on the same row of that, so a drag
-// that ends elsewhere opens nothing.
+// tapTarget is what a press landed on, and the screen as the user saw it there.
+// The tap completes only when the release lands on the same place of that, so a
+// drag that ends elsewhere opens nothing.
 type tapTarget struct {
+	place
 	seen picture
 	page page
-	id   lineID
 }
 
 func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
@@ -34,20 +36,59 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if msg.Button != tea.MouseLeft || !m.takesTaps() {
 			return m, nil
 		}
-		// A heading and a line that folds are drawn as rows, but open nothing.
-		if id := m.tapped(msg.Y); id.kind == lineSession || id.kind == lineProject {
-			m.tapPress = &tapTarget{seen: m.seen(), page: m.activePage, id: id}
-		}
+		m.tapPress = m.tapAt(msg.X, msg.Y)
 		return m, nil
 	case tea.MouseReleaseMsg:
 		press := m.tapPress
 		m.tapPress = nil
-		if press == nil || !m.takesTaps() || press.page != m.activePage || press.seen.on(msg.Y) != press.id {
+		if press == nil || !m.takesTaps() || press.page != m.activePage || press.seen.on(msg.X, msg.Y) != press.place {
 			return m, nil
+		}
+		if press.press != (tea.KeyPressMsg{}) {
+			return m.keyTapped(press.place)
 		}
 		return m.openTapped(press.id)
 	}
 	return m, nil
+}
+
+// tapAt is what a press at x, y lands on, nil for nothing that a tap acts on. A
+// heading and a line that folds are drawn as rows, but open nothing.
+func (m Model) tapAt(x, y int) *tapTarget {
+	meant, seen := m.tapped(x, y)
+	if meant.id.kind != lineSession && meant.id.kind != lineProject {
+		return nil
+	}
+	return &tapTarget{place: meant, seen: seen, page: m.activePage}
+}
+
+// keyTapped does what a key of the whole-screen preview's footer does, to the
+// session that showed as the finger came down, and nothing once another does. The
+// way back is of no session. A tap on a key that acts on the session chooses it, as
+// one on its row would.
+func (m Model) keyTapped(tapped place) (tea.Model, tea.Cmd) {
+	back := tapped.press == leavePreview.press
+	if !m.previewCovers() || !back && idOf(m.highlighted()) != tapped.id {
+		return m, nil
+	}
+	if !back && tapped.press != stepPreviewed.press {
+		m.resting = time.Time{}
+	}
+	return m.dispatchInput(tapped.press)
+}
+
+// listEdge is the column from which the screen is no longer the page's list's.
+func (m Model) listEdge() int {
+	if m.activePage == PageSessions {
+		switch m.previewForm() {
+		case previewWhole:
+			return 0
+		case previewBeside:
+			return Hinset + m.listWidth()
+		}
+	}
+	w, _ := m.termDims()
+	return w
 }
 
 // A list steps against the wheel. The wheel reports content scrolling — a
@@ -58,7 +99,8 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 // Wrapping past either end is the arrow's: the session and project lists scroll
 // infinitely, so a swipe off the bottom carries on from the top.
 func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
-	if !m.wheel.admit(m.wheelSurface()) {
+	onPreview := m.activePage == PageSessions && msg.X >= m.listEdge()
+	if !m.wheel.admit(m.wheelSurface(onPreview)) {
 		return m, nil
 	}
 	var code rune
@@ -75,19 +117,18 @@ func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case m.themePanel.open:
 		// The panel takes the step as the arrow it stands for.
-	case m.activePage == pagePreview:
-		// The viewport scrolls the captured scrollback itself.
-		if m.preview.helpOpen {
-			return m, nil
-		}
-		var cmd tea.Cmd
-		m.preview, cmd = m.preview.Update(msg)
-		return m, cmd
 	case card.list != nil:
 		// The card's list takes the step as the arrow it stands for.
 	case m.modal != modalNone || m.burstPending:
 		return m, nil
-	case m.filterFocused():
+	case onPreview:
+		lines := wheelLines
+		if msg.Button == tea.MouseWheelUp {
+			lines = -wheelLines
+		}
+		m.preview.scrollBy(lines, m.previewRoom())
+		return m, nil
+	case m.activePage == PageProjects && m.projectList.SettingFilter():
 		// The filter input owns the keyboard as a modal does: bubbles/list takes
 		// an arrow there as accepting the filter, which would hand the letters
 		// typed next to the page's commands.
@@ -104,20 +145,22 @@ func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 // they would land on whatever surface a key brought up meanwhile.
 const wheelSettle = 250 * time.Millisecond
 
+// wheelLines is how far a step of the wheel scrolls the preview.
+const wheelLines = 3
+
 // wheelSurface is what a wheel step would reach: each field one thing whose
-// change swaps the surface beneath the pointer. previewGen tells one preview
-// from the next, so stepping to another session or reopening one is a change.
+// change swaps the surface beneath the pointer. preview tells one session
+// previewed from the next, and is zero for a step on the list.
 type wheelSurface struct {
-	page            page
-	modal           modalState
-	burstPending    bool
-	filterFocused   bool
-	themePanel      bool
-	previewHelpOpen bool
-	previewGen      uint64
+	page          page
+	modal         modalState
+	burstPending  bool
+	filterFocused bool
+	themePanel    bool
+	preview       uint64
 }
 
-func (m Model) wheelSurface() wheelSurface {
+func (m Model) wheelSurface(onPreview bool) wheelSurface {
 	s := wheelSurface{
 		page:          m.activePage,
 		modal:         m.modal,
@@ -125,9 +168,8 @@ func (m Model) wheelSurface() wheelSurface {
 		filterFocused: m.filterFocused(),
 		themePanel:    m.themePanel.open,
 	}
-	if m.activePage == pagePreview {
-		s.previewHelpOpen = m.preview.helpOpen
-		s.previewGen = m.previewGen
+	if onPreview {
+		s.preview = m.preview.turns
 	}
 	return s
 }
@@ -191,7 +233,7 @@ func (m Model) takesTaps() bool {
 func (m Model) firstListRow() int {
 	_, h := m.termDims()
 	top := h - m.sessionsHeight()
-	return top + m.headerHeight(m.contentWidth()) + m.sessionBandHeight()
+	return top + m.headerHeight(m.contentWidth()) + m.sessionBandRows
 }
 
 // firstProjectRow is the terminal row the projects are drawn from. It walks the

@@ -294,6 +294,16 @@ func TestHistoryFixture(t *testing.T) {
 		if !bytes.Equal(vt, want) {
 			t.Errorf("History = %q, want %q; run with -update if zmx's pin moved", vt, want)
 		}
+
+		// A preview reads the end of it, and draws that in place of the whole.
+		bounded, err := b.History(t.Context(), "fixture", 5)
+		if err != nil {
+			t.Fatalf("History(5): %v", err)
+		}
+		_, rows, led := bytes.Cut(bounded, []byte("\x1b[?2004h"))
+		if !led || len(rows) == 0 || len(bounded) >= len(vt) || !bytes.HasSuffix(vt, rows) {
+			t.Errorf("History(5) = %q, want its modes, then the end of the whole, %q", bounded, vt)
+		}
 	})
 }
 

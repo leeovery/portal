@@ -31,15 +31,20 @@ func navKeymapEntries() []keymapEntry {
 // groupsKey is the key the list's last line names while a group is hidden.
 const groupsKey = "g"
 
+// previewKeyGlyph is the key that opens the preview, and closes it.
+const previewKeyGlyph = "␣"
+
 // Stays a pure static function: the `t`/`m` blocked-key filters are applied at
 // the call site, so the descriptor stays a complete statement of the bindings.
 // The footer names some of these, in an order of its own (sessions_footer.go).
 func sessionsKeymap() []keymapEntry {
 	return []keymapEntry{
 		{Key: "↑↓", HelpKey: "↑/↓", Action: "move", HelpAction: "Move between sessions"},
-		{Key: "^↑/↓", Action: "page", HelpAction: "Move a screenful"},
+		{Key: "^↑/↓", Action: "page", HelpAction: "Page the list, or the preview if open"},
 		{Key: "⏎", Action: "open", HelpAction: "Open the session"},
-		{Key: "␣", Action: "preview", HelpAction: "Preview the session"},
+		{Key: previewKeyGlyph, Action: "preview", HelpAction: "Open or close the preview"},
+		{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll the preview"},
+		{Key: "Home/End", Action: "top/foot", HelpAction: "Go to the preview's top or foot"},
 		{Key: "s", Action: "order", HelpAction: "Order by state, group or most recent"},
 		{Key: "→", Action: "fold", HelpAction: "Fold or open a group, or its asleep"},
 		{Key: "h", Action: "hide", HelpAction: "Hide the group, when by group"},
@@ -99,17 +104,19 @@ func helpModalKeymap() []keymapEntry {
 	}
 }
 
-// Line scroll is j/k, not ⌘↑/↓: the terminal keeps ⌘↑/↓ for itself, so it
-// would never reach Portal.
-func previewKeymap() []keymapEntry {
-	return []keymapEntry{
-		{Key: "j/k", Action: "scroll", HelpAction: "Scroll down / up"},
-		{Key: "^↑/↓", Action: "page", HelpAction: "Page up / down"},
-		{Key: "Home/End", Action: "top/bottom", HelpAction: "Jump to top / bottom"},
-		{Key: "↑↓", HelpKey: "↑/↓", Action: "session", HelpAction: "Prev / next session", Core: true},
-		{Key: "⏎", Action: "attach", HelpAction: "Attach this session", Core: true},
-		{Key: "␣", Action: "back", HelpAction: "Back to sessions", Core: true},
+// previewKeymap is every key the preview has over the whole screen: those its
+// footer names, and those that move it, as they do beside the list.
+func (m Model) previewKeymap() []keymapEntry {
+	var entries []keymapEntry
+	for _, k := range m.wholePreviewKeys() {
+		entries = append(entries, k.keymapEntry)
 	}
+	return append(entries,
+		keymapEntry{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll"},
+		keymapEntry{Key: "^↑/↓", Action: "page", HelpAction: "Page up or down"},
+		keymapEntry{Key: "Home/End", Action: "top/foot", HelpAction: "Go to the top or foot"},
+		keymapEntry{Key: "esc", Action: "back", HelpAction: "Back"},
+	)
 }
 
 // Filters the copy only, so the footer cannot advertise a key that can only flash.

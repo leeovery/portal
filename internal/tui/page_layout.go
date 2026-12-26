@@ -2,7 +2,6 @@ package tui
 
 import (
 	"charm.land/bubbles/v2/list"
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
 
@@ -80,18 +79,6 @@ func (m Model) contentWidth() int {
 	return insetRegion(w, Hinset)
 }
 
-// Rewrites a resize to the inset content-region size so a sub-model that frames
-// its own view sits inside the gutter. Any other message passes through.
-func insetWindowSizeMsg(msg tea.Msg, contentW, contentH int) tea.Msg {
-	wsm, ok := msg.(tea.WindowSizeMsg)
-	if !ok {
-		return msg
-	}
-	wsm.Width = contentW
-	wsm.Height = contentH
-	return wsm
-}
-
 // The vertical inset is subtracted in addition to what the list budget reserves.
 func (m Model) contentHeight() int {
 	_, h := m.termDims()
@@ -101,10 +88,51 @@ func (m Model) contentHeight() int {
 // pageHeight is the rows of the page on screen: a modal over it is placed in
 // the gutter's bounds, whatever page is beneath.
 func (m Model) pageHeight() int {
-	if m.activePage == PageSessions && m.modal == modalNone {
+	switch {
+	case m.previewCovers():
+		_, h := m.termDims()
+		return h
+	case m.activePage == PageSessions && m.modal == modalNone:
 		return m.sessionsHeight()
 	}
 	return m.contentHeight()
+}
+
+// pageWidth is the columns of the page on screen.
+func (m Model) pageWidth() int {
+	if m.previewCovers() {
+		w, _ := m.termDims()
+		return w
+	}
+	return m.contentWidth()
+}
+
+// chromeRows is how many rows the header and each page's footer take at a width.
+// Counting them draws them.
+type chromeRows struct {
+	width                                int
+	header, sessionFooter, projectFooter int
+}
+
+// measureChrome is measured off the very renderers View composes, so what is
+// reserved is what is drawn.
+func (m Model) measureChrome(width int) chromeRows {
+	th := m.themeState.active
+	return chromeRows{
+		width:         width,
+		header:        lipgloss.Height(renderHeaderBlock(width, th, m.colourless)),
+		sessionFooter: lipgloss.Height(renderSessionsFooter(nil, width, th, m.colourless)),
+		projectFooter: lipgloss.Height(renderProjectsFooter(m.projectsHelpKeymap(), width, th, m.colourless)),
+	}
+}
+
+// chromeAt is the chrome's rows at width, as this update has them already or, the
+// screen having just changed size, measured again.
+func (m Model) chromeAt(width int) chromeRows {
+	if m.chrome.width == width {
+		return m.chrome
+	}
+	return m.measureChrome(width)
 }
 
 // listFloor is the least height a page's list is worth drawing at: its title
@@ -116,9 +144,9 @@ const listFloor = 6
 // among them, so either page keeps its footer, its list's floor, and at least
 // half of the rows the two share.
 func (m Model) stayingBandRows() int {
-	width := m.contentWidth()
-	footer := max(blankOverFooter+m.sessionFooterHeight(width)-Vinset, m.projectFooterHeight(width))
-	shared := m.contentHeight() - m.headerHeight(width) - footer
+	chrome := m.chromeAt(m.contentWidth())
+	footer := max(blankOverFooter+chrome.sessionFooter-Vinset, chrome.projectFooter)
+	shared := m.contentHeight() - chrome.header - footer
 	return min(shared-listFloor, shared/2)
 }
 

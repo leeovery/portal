@@ -56,8 +56,7 @@ func (m Model) blankFrame() string {
 // composited on the way out so the fill never paints over a panel cell.
 func (m Model) fillCanvas(view string) string {
 	w, h := m.termDims()
-	contentW := m.contentWidth()
-	contentH := m.pageHeight()
+	contentW, contentH := m.pageWidth(), m.pageHeight()
 	filled := fillPaneCanvas(view, contentW, contentH, m.themeState.active, m.colourless)
 	content := m.overlayThemePanelOnContent(filled, contentW, contentH)
 	// NO_COLOR: keep the layout, but every gutter cell is a plain space with no

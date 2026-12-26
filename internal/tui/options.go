@@ -209,10 +209,10 @@ func WithHistory(r HistoryReader) Option {
 }
 
 // WithPreviewRefresh has an open preview read its session again every on,
-// so it shows the session live.
+// so it shows the session live. Zero reads it once.
 func WithPreviewRefresh(every time.Duration) Option {
 	return func(m *Model) {
-		m.previewRefresh = every
+		m.preview.every = every
 	}
 }
 

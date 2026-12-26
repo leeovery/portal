@@ -2,7 +2,6 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
@@ -37,7 +36,7 @@ func (r removal) spec(th theme.Theme, colourless bool) destructiveConfirmSpec {
 }
 
 func removalOfRow(of string, th theme.Theme, colourless bool) string {
-	return headerStyle(th.TextMuted, th, colourless).Render(ansi.Truncate(oneLine(of), destructiveBodyWidth, "…"))
+	return headerStyle(th.TextMuted, th, colourless).Render(cutCells(oneLine(of), destructiveBodyWidth, "…"))
 }
 
 // askRemoval asks before what r names goes, over whatever is open, which Esc goes

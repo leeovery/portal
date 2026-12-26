@@ -13,7 +13,7 @@ func newProjectsTransitionModel(t *testing.T, lister SessionLister, projects []p
 	m := Model{
 		themeState:      themeState{active: testDarkTheme(t)},
 		catalog:         project.Catalog{Projects: projects},
-		projectIndex:    project.NewIndex(project.Catalog{Projects: projects}),
+		places:          places{index: project.NewIndex(project.Catalog{Projects: projects})},
 		projectList:     newProjectList(),
 		sessionList:     newSessionList(nil),
 		activePage:      PageProjects,

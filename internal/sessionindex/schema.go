@@ -46,6 +46,7 @@ type Index struct {
 	SavedAt time.Time
 
 	sessions []Entry
+	stop     Stop
 	// changes are the mutations made through Index's methods since it was
 	// read, logged by Update once its write lands.
 	changes []change
@@ -106,6 +107,7 @@ type (
 	indexFields struct {
 		Version  int       `json:"version"`
 		SavedAt  time.Time `json:"saved_at"`
+		Stop     Stop      `json:"stop,omitzero"`
 		Sessions []Entry   `json:"sessions"`
 	}
 	entryFields Entry
@@ -117,7 +119,7 @@ var (
 )
 
 func (idx Index) MarshalJSON() ([]byte, error) {
-	return marshalWithUnknown(indexFields{Version: idx.Version, SavedAt: idx.SavedAt, Sessions: idx.sessions}, idx.unknown)
+	return marshalWithUnknown(indexFields{Version: idx.Version, SavedAt: idx.SavedAt, Stop: idx.stop, Sessions: idx.sessions}, idx.unknown)
 }
 
 func (idx *Index) UnmarshalJSON(data []byte) error {
@@ -126,7 +128,7 @@ func (idx *Index) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	*idx = Index{Version: fields.Version, SavedAt: fields.SavedAt, sessions: fields.Sessions, unknown: unknown}
+	*idx = Index{Version: fields.Version, SavedAt: fields.SavedAt, stop: fields.Stop, sessions: fields.Sessions, unknown: unknown}
 	return nil
 }
 

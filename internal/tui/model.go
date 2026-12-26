@@ -22,7 +22,6 @@ const (
 	PageLoading page = iota
 	PageSessions
 	PageProjects
-	pagePreview
 )
 
 type SessionLister interface {
@@ -91,10 +90,10 @@ type Model struct {
 	agesAsOf func() time.Time
 	now      func() time.Time
 	// storedCatalog is the projects as last read, and catalog as they will be once
-	// what is being saved of them is, which is what everything reads. projectIndex
-	// is worked out from that. Only showCatalog replaces either.
+	// what is being saved of them is, which is what everything reads. places says
+	// where the sessions live, by that. Only showCatalog replaces catalog.
 	storedCatalog, catalog project.Catalog
-	projectIndex           project.Index
+	places                 places
 	// dirKey reads a folder's key from the disk, off the update loop. dirKeys is
 	// those found, and dirsAsked every folder asked after (session_place.go).
 	dirKey          func(string) string
@@ -102,18 +101,31 @@ type Model struct {
 	dirsAsked       map[string]bool
 	sessionListMode prefs.SessionListMode
 	modePersister   ModePersister
-	folds           folds
-	foldPersister   FoldPersister
-	groupHider      GroupHider
+	// stopKeeper reads the sessions' last stop, stop is as it was last read, and
+	// stopAnswered that the user has answered it here (session_stop.go).
+	stopKeeper    StopKeeper
+	stop          Stop
+	stopAnswered  bool
+	folds         folds
+	foldPersister FoldPersister
+	groupHider    GroupHider
+	// chrome is the rows of what stands about the lists, worked out once an update.
+	chrome chromeRows
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
 	// pictures is the list as it was drawn before each change that was none of
 	// the user's doing, resting until when that has the acting keys do nothing, and
-	// coveredOn what was highlighted as a prompt or a panel last opened (seen.go).
-	pictures  []picture
-	resting   time.Time
-	coveredOn *lineID
+	// restBegan when that began. unheard is until when a screen that came up by itself
+	// takes no key. lastDrawn is the list as it was before what covers it now, nil with
+	// nothing over it, and projectsHead the head of the projects as they were last
+	// filtered, which is where that filter goes back to, taken away (seen.go).
+	pictures     []picture
+	resting      time.Time
+	restBegan    time.Time
+	unheard      time.Time
+	lastDrawn    *look
+	projectsHead lineID
 	// readings numbers every read of the sessions and the projects, sessionsRead
 	// and projectsRead being the last good one of each to land; the stamps are
 	// what the files each reads stood at then.
@@ -196,20 +208,20 @@ type Model struct {
 	takenAsk Taken
 	// takenSession is the session the taken modal shows, and takenBy where it
 	// went. watchingTaken is set while its preview, opened from the modal, is
-	// up: closing it goes back to the modal. takenEnded is set once the
-	// session has ended, which the modal then says instead.
+	// up: closing it goes back to the modal. watchedOff is set once the user has
+	// stepped off it to another session. takenEnded is set once the session has
+	// ended, which the modal then says instead.
 	takenSession  Session
 	takenBy       string
 	watchingTaken bool
+	watchedOff    bool
 	takenEnded    bool
 	// takenWatch reads the taken session again while its modal is open.
 	takenWatch takenWatch
 	// sessionReader reads one session afresh: the taken watch's reads, and
 	// an open of a session the listing found not answering.
 	sessionReader SessionReader
-	// openGen numbers the opens that wait on a read or on a session brought
-	// back, so only the last one asked acts.
-	openGen uint64
+	opening       waitingOpen
 	// initialTakenEnded lands the taken modal ended: a capture seed.
 	initialTakenEnded bool
 	// askedKiller kills on y at the prompt the kill key asked for.
@@ -265,29 +277,18 @@ type Model struct {
 	originalBg string
 
 	history previewHistory
-	// transcripts reads what was saved for a waiting session, which its preview
+	// transcripts reads what was saved for an asleep session, which its preview
 	// shows; nil leaves it nothing to preview.
 	transcripts TranscriptReader
-	preview     previewModel
-	// previewGen counts preview opens, so a read that lands after its preview
-	// has stepped on or closed is told apart from the one now showing.
-	previewGen uint64
-	// previewOpen lasts as long as the current open, whose reads it bounds,
-	// and endPreviewRead ends it, so a superseded read neither dials nor
-	// draws; nil when no read is under way.
-	previewOpen    context.Context
-	endPreviewRead context.CancelFunc
-	// previewRefresh is how long an open preview shows a body before it reads
-	// its session again; zero reads it once, as it opens.
-	previewRefresh time.Duration
+	// preview is the list's preview, and previewPersister what keeps whether it
+	// is open.
+	preview          previewPane
+	previewPersister PreviewPersister
 
 	// dirRunner finds the project of a session's cwd, for one with no directory
-	// recorded, and foundDirs is what it found, by cwd. That is a guess, never
-	// written anywhere and never put in Session.Dir: a cwd drifts from where the
-	// session was made, and a search must not come to find a session by a path
-	// it wasn't found by a moment earlier. Nil finds none.
+	// recorded, by places, and cwdsAsked is every cwd it was asked of. Nil finds
+	// none.
 	dirRunner resolver.CommandRunner
-	foundDirs map[string]string
 	cwdsAsked map[string]bool
 
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
@@ -394,11 +395,12 @@ func New(lister SessionLister, opts ...Option) Model {
 		home:     resolver.ProcessHome(),
 		dirKey:   project.CanonicalDirKey,
 		readings: &readings{},
+		preview:  previewPane{settle: previewSettle},
 	}
+	m.preview.open(false)
 	for _, opt := range opts {
 		opt(&m)
 	}
-	// Sessions listed before the projects load are placed through the index too.
 	m.setCatalog(project.Catalog{})
 	m.rebuildSessionList()
 	// The NO_COLOR carve-out wins over every nomination shape: no canvas to
@@ -411,9 +413,6 @@ func New(lister SessionLister, opts ...Option) Model {
 		m.themeState.gate = newNominationGate(m.themeState.nomination)
 	}
 	m.syncResolvedMode()
-	if m.searchForm && m.searchTerm != "" {
-		m.sessionList.filter = containing(m.searchTerm)
-	}
 	if m.searchForm && m.searchTerm == "" {
 		// A term-less form opens on the filter's box, whose every key is typed.
 		m.sessionList.filterTo("", list.Filtering)
@@ -474,17 +473,22 @@ func (m Model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// Update takes in msg, then settles the list under what it brought: a notice
-// band come or gone, and a list changed under a user who asked for none of it.
+// Update takes in msg, then settles the list under what it brought: a preview
+// that follows the cursor, a notice band come or gone, and a list changed under a
+// user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.chrome = m.measureChrome(m.contentWidth())
 	was, answered := m.look(), m.answersFailure(msg)
 	next, cmd := m.update(msg)
+	next.dropOpenLeft(m, msg)
+	next.placePreview()
 	// A failure coming or going moves the list, so before that is noted.
 	lasting := next.followFailure(answered)
-	next.fitSessionBand()
+	next.fitSessionList()
+	reads := next.followPreview()
 	next.noteChange(was, msg)
-	reads := next.settleCard(msg)
-	return next, tea.Batch(cmd, lasting, reads)
+	asks := next.settleCard(msg)
+	return next, tea.Batch(cmd, lasting, reads, asks)
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
@@ -518,7 +522,7 @@ func (m Model) agesTime() time.Time {
 
 func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	m.noteRowSeen()
-	msg = keypadEnterAsReturn(msg)
+	msg = keyAsPressed(msg)
 	if wsm, ok := msg.(tea.WindowSizeMsg); ok {
 		m.termWidth = wsm.Width
 		m.termHeight = wsm.Height
@@ -587,6 +591,9 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case failureLastedMsg:
 		m.noteFailureLasted(msg)
 		return m, nil
+	case openingLateMsg:
+		m.sayOpening(msg)
+		return m, nil
 	case takenWatchTickMsg:
 		return m, m.readTaken(msg)
 	case takenReadMsg:
@@ -647,38 +654,9 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m.landCreated(msg)
 	case sessionCreateErrMsg:
 		return m.mintFailed(msg)
-	case previewDismissedMsg:
-		cmd := m.exitPreviewToSessions()
-		return m, cmd
-	case previewStepSessionMsg:
-		// A dismiss can land between the key and this message.
-		if m.activePage != pagePreview {
-			return m, nil
-		}
-		cmd := m.stepPreviewSession(msg.delta)
-		return m, cmd
 	case previewBodyMsg:
-		if m.activePage != pagePreview || msg.gen != m.previewGen {
-			return m, nil
-		}
-		m.preview.land(msg.body, msg.kind)
-		return m, previewTick(msg.gen, m.previewRefresh)
-	case previewTickMsg:
-		if m.activePage != pagePreview || msg.gen != m.previewGen || m.previewOpen == nil {
-			return m, nil
-		}
-		return m, m.previewRead(m.previewOpen, m.preview.session, msg.gen)
-	case previewOpenMsg:
-		// Opening a session from the watch takes it back, so the taken modal
-		// is done with, and a refusal flashes on the list.
-		m = m.closeTaken()
-		if !m.opensAtOnce(msg.Session) {
-			// Why it can't be opened flashes on the list, where it can be read.
-			refresh := m.exitPreviewToSessions()
-			updated, flash := m.openSession(msg.Session)
-			return updated, tea.Batch(refresh, flash)
-		}
-		return m.openSession(msg.Session)
+		cmd := m.landPreview(msg)
+		return m, cmd
 	case flashTickMsg:
 		if msg.Gen == m.flashGen {
 			m.clearFlash()
@@ -738,6 +716,10 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	// One on its way as a screen came up by itself was meant for the last.
+	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && !keyIsCtrlC(keyMsg) && m.clock().Before(m.unheard) {
+		return m, nil
+	}
 
 	// Ahead of the slide-over and page arms: a wheel step re-enters Update as an
 	// arrow press, so it reaches whichever of them owns the keyboard.
@@ -771,12 +753,6 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case PageProjects:
 		return m.updateProjectsPage(msg)
-	case pagePreview:
-		// A WindowSizeMsg is rewritten to the inset content-region dims so the
-		// preview's chrome sits inside the global gutter.
-		var cmd tea.Cmd
-		m.preview, cmd = m.preview.Update(insetWindowSizeMsg(msg, m.contentWidth(), m.contentHeight()))
-		return m, cmd
 	default:
 		return m.updateSessionList(msg)
 	}
@@ -818,8 +794,6 @@ func (m Model) viewString() string {
 		return m.viewLoading()
 	case PageProjects:
 		return m.viewProjectList()
-	case pagePreview:
-		return m.preview.View()
 	default:
 		return m.viewSessionList()
 	}

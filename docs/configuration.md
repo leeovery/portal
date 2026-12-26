@@ -59,6 +59,7 @@ UI preferences:
 | Key | What it holds |
 |---|---|
 | `session_list_mode` | the session list's [order](picker.md#the-session-list) last used: `by-state`, `by-group` or `most-recent` |
+| `preview_open` | whether you left the [preview](picker.md#scrollback-preview) open beside the list |
 | `folds` | the groups you have [folded](picker.md#by-group), and those whose sleeping sessions you have opened |
 | `theme`, or `theme_light` / `theme_dark` | a pinned theme, or the light/dark pair; see [Theme](#theme) |
 | `resume_mode` | `eager` or `lazy`: the install-wide default a resume hook that names no mode of its own inherits; see [Lazy or eager](resume.md#lazy-or-eager) |
@@ -79,12 +80,13 @@ Saved sessions and scrollback for automatic restoration on reboot. It holds:
 
 | Entry | What it is |
 |---|---|
-| `sessions.json` | the session index: each session's label, directories, project and creation |
+| `sessions.json` | the session index: each session's label, directories, project and creation, and when a restart or a crash last stopped them |
 | `scrollback/*.bin` | each session's saved scrollback, a file per creation |
 | `scrollback/*.screen` | the last screen of a full-screen program a session was running, for its [preview](picker.md#scrollback-preview), a file per creation |
 | `agents.json` | what each session's agent, and each part of its work, last [said it was doing](how-it-works.md#hearing-agents), since when, and which process said so |
 | `looked/` | when you last opened or left each session |
 | `daemon.pid`, `daemon.version` | liveness markers |
+| `saver-seen` | when the save daemon last saw your sessions running, and the id of the boot it was in |
 | `bootstrapped` | the record that the last bootstrap finished |
 | `zmx-dir` | the zmx directory this state belongs to; see [The zmx directory](how-it-works.md#the-zmx-directory) |
 | `restoring`, `hydrating/`, `snoozing/` | flags |

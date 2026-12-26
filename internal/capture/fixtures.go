@@ -39,6 +39,9 @@ type Fixture struct {
 	cwd         string
 	initialMode prefs.SessionListMode
 	folds       prefs.Folds
+	// stop is the sessions' last stop, which the list tells of until it's
+	// answered.
+	stop tui.Stop
 	// search non-nil opens the picker as a session search did, with the term
 	// committed as the list's filter.
 	search *tui.SearchForm
@@ -73,7 +76,9 @@ type Fixture struct {
 	initialGoneFlagged       []string
 	// The in-burst Opening band as (done, total).
 	initialBurstOpening [2]int
-	initialFlash        string
+	// initialOpening is the session whose open is taking long.
+	initialOpening string
+	initialFlash   string
 	// startupWarnings are what a bootstrap behind the loading page left.
 	startupWarnings []tui.BootstrapWarning
 	command         []string
@@ -81,7 +86,9 @@ type Fixture struct {
 	historyFile     string
 	// transcripts are what was saved for a session, by its name, which an
 	// asleep session's preview shows, there being no History of it.
-	transcripts   map[string]string
+	transcripts map[string]string
+	// previewOpen has the preview left open beside the list by a picker before.
+	previewOpen   bool
 	loadingEvents []tui.BootstrapProgressMsg
 	fatalEvent    tui.BootstrapFatalMsg
 	// Tapes are scaffolding and do not live in the repository, so the post-load
@@ -116,6 +123,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		Creator:       fakeCreator{},
 		ProjectStore:  store,
 		GroupHider:    store,
+		StopKeeper:    &fakeStopKeeper{stop: f.stop},
 		AgesAsOf:      fixtureClock,
 		Folds:         f.folds,
 		ProjectEditor: f.projectEditor,
@@ -123,6 +131,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		Folders:       f.folders,
 		History:       fakeHistory{content: f.history, file: f.historyFile, asleep: f.Lister.asleep()},
 		Transcripts:   f.transcriptReader(),
+		PreviewOpen:   f.previewOpen,
 		// DirRunner stays nil, so the git fallback resolves nothing and a
 		// fixture session carrying no recorded directory groups into the
 		// sessions in no group; ModePersister and FoldPersister stay nil, so an order or
@@ -146,6 +155,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 			Detection:         f.initialDetection,
 			GoneFlagged:       f.initialGoneFlagged,
 			BurstOpening:      f.initialBurstOpening,
+			Opening:           f.initialOpening,
 			Flash:             f.initialFlash,
 			TakenEnded:        f.initialTakenEnded,
 			StartupWarnings:   f.startupWarnings,
@@ -187,7 +197,7 @@ func (f *Fixture) Name() string { return f.name }
 // names its own fixture, so a builder's name cannot be reachable by one lookup
 // and absent from the other.
 func fixtureBuilders() []func() *Fixture {
-	return []func() *Fixture{
+	return append([]func() *Fixture{
 		sessionsByStateFixture,
 		sessionsByStatePhoneFixture,
 		sessionsByStateWideFixture,
@@ -205,6 +215,14 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsRenameRefusedLabelFixture,
 		sessionsHelpFixture,
 		sessionsFilteringFixture,
+		sessionsNoMatchesFixture,
+		sessionsFindingFixture,
+		sessionsFindingPhoneFixture,
+		sessionsFindingNothingFixture,
+		sessionsRestartedFixture,
+		sessionsRestartedPhoneFixture,
+		sessionsRestartedEagerFixture,
+		sessionsStoppedFixture,
 		sessionsKillConfirmFixture,
 		sessionsKillAskFixture,
 		sessionsSnoozeAskFixture,
@@ -217,6 +235,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsUnsupportedNullFixture,
 		sessionsMultiSelectPreflightAbortFixture,
 		sessionsBurstOpeningFixture,
+		sessionsOpeningFixture,
 		sessionsNoGroupsSignpostFixture,
 		sessionsSearchResultsFixture,
 		sessionsSearchHomeFixture,
@@ -256,7 +275,7 @@ func fixtureBuilders() []func() *Fixture {
 		previewAsleepNothingSavedFixture,
 		loadingScreenFixture,
 		loadingErrorFixture,
-	}
+	}, previewFixtures()...)
 }
 
 func FixtureByName(name string) (*Fixture, error) {
@@ -384,20 +403,26 @@ func sessionsHelpFixture() *Fixture {
 }
 
 // The term is typed, not committed: the frame is the filter input still taking
-// keys, with the rows it has narrowed to beneath. The list narrows on the
-// command a keystroke returns, so without the last key's read landing every row
-// still shows.
+// keys, with the rows it has narrowed to beneath.
 func sessionsFilteringFixture() *Fixture {
 	fx := sessionsFewFixture()
 	fx.name = "sessions-filtering"
-	fx.captureKeys = slices.Concat([]tea.KeyPressMsg{keyRune('/')}, keysTyping(sessionsFilteringTerm))
-	fx.landsLastKeyRead = true
+	fx.captureKeys = finding(sessionsFilteringTerm)
 	return fx
 }
 
 // Matches the three relay sessions, one of them mid-name, and nothing else of
 // the fixture's.
 const sessionsFilteringTerm = "relay"
+
+// A filter nothing matches, too long for the list beside an open preview, whose
+// width all that stands in for the rows keeps to.
+func sessionsNoMatchesFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.frame, fx.previewOpen = "sessions-no-matches", tabletSize, true
+	fx.captureKeys = slices.Concat([]tea.KeyPressMsg{keyRune('/')}, keysTyping("something nobody has called anything yet, long as this one gets"))
+	return fx
+}
 
 func keysTyping(s string) []tea.KeyPressMsg {
 	keys := make([]tea.KeyPressMsg, 0, len(s))
@@ -505,6 +530,14 @@ func sessionsMultiSelectPreflightAbortFixture() *Fixture {
 	}
 	fx.initialCursor = "kiln-relayx-explore"
 	fx.initialGoneFlagged = []string{"kiln-relayx-explore"}
+	return fx
+}
+
+// An asleep session that is taking a while to come back.
+func sessionsOpeningFixture() *Fixture {
+	const slow = "cost alert overnight"
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialCursor, fx.initialOpening = "sessions-opening", slow, slow
 	return fx
 }
 

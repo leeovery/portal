@@ -192,3 +192,45 @@ func TestPicker_PreviewsAnAsleepSessionsTranscript(t *testing.T) {
 		})
 	}
 }
+
+// A save is told from the one before it without either being read.
+func TestIndexTranscripts_StampNamesASave(t *testing.T) {
+	const name = "api-x7Kd9a"
+	file := transcriptFile(t, name)
+	screen, err := state.SessionScreenFile(name, transcriptCreated, 4242)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := seedIndex(t, sessionindex.Entry{Name: name, CreatedAt: transcriptCreated, PID: 4242, ScrollbackFile: file, ScreenFile: screen})
+	saved := indexTranscripts{dir: dir}
+	if stamp, err := saved.Stamp(name); err == nil {
+		t.Errorf("Stamp with nothing saved = %q, want an error", stamp)
+	}
+
+	seen := map[string]string{}
+	stamped := func(save string) {
+		t.Helper()
+		stamp, err := saved.Stamp(name)
+		if err != nil {
+			t.Fatalf("%s: Stamp: %v", save, err)
+		}
+		if again, err := saved.Stamp(name); err != nil || again != stamp {
+			t.Errorf("%s: Stamp = %q, then %q, %v", save, stamp, again, err)
+		}
+		if before, taken := seen[stamp]; taken {
+			t.Errorf("%s has the stamp of %s", save, before)
+		}
+		seen[stamp] = save
+	}
+	writeTranscript(t, dir, file, "$ make")
+	stamped("a transcript")
+	writeTranscript(t, dir, file, "$ make all")
+	stamped("a longer one")
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(filepath.Join(dir, filepath.FromSlash(file)), later, later); err != nil {
+		t.Fatal(err)
+	}
+	stamped("one as long, saved later")
+	writeTranscript(t, dir, screen, "the editor")
+	stamped("one with a screen beside it")
+}

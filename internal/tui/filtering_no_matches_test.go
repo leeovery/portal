@@ -33,7 +33,7 @@ func TestNoMatches_RendersGlyphMessageHint(t *testing.T) {
 			noMatchesGlyph,
 			`No sessions match "zzqx"`,
 			"to widen the search",
-			"to clear the filter",
+			"esc to clear",
 		} {
 			if !strings.Contains(vis, want) {
 				t.Errorf("[%v] no-matches body missing %q:\n%s", themeLabel(th), want, vis)

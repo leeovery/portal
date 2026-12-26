@@ -332,3 +332,28 @@ func TestBlank(t *testing.T) {
 		})
 	}
 }
+
+func TestTail(t *testing.T) {
+	const red, reset = "\x1b[38;5;1m", "\x1b[0m"
+	for name, tc := range map[string]struct {
+		capture string
+		rows    int
+		want    string
+	}{
+		"the last rows":                        {"a\r\nb\r\nc", 2, "b\r\nc"},
+		"all of them where there are no more":  {"a\r\nb", 2, "a\r\nb"},
+		"all of them where fewer":              {"a\r\nb", 5, "a\r\nb"},
+		"all of them for 0":                    {"a\r\nb\r\nc", 0, "a\r\nb\r\nc"},
+		"in the pen set rows above":            {"\x1b[0m\x1b[1m" + red + "a\r\nb\r\nc", 1, "\x1b[1m" + red + "c"},
+		"in none, once that was put back":      {red + "a" + reset + "\r\nb\r\nc", 1, "c"},
+		"in the last pen, not one before it":   {red + "a\x1b[0m\x1b[4mb\r\nc", 1, "\x1b[4mc"},
+		"a pen put back by an empty parameter": {red + "a\x1b[m\r\nc", 1, "c"},
+		"of nothing":                           {"", 3, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := vtcapture.Tail([]byte(tc.capture), tc.rows); string(got) != tc.want {
+				t.Errorf("Tail(%q, %d) = %q, want %q", tc.capture, tc.rows, got, tc.want)
+			}
+		})
+	}
+}

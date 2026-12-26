@@ -47,11 +47,7 @@ func (m *Model) applyProjectListSize(width, height int) {
 	m.applyListSize(&m.projectList, width, height, reserved)
 }
 
-// Measured against the same entries, width and mode the render uses, so budget
-// and render agree exactly — blocked state included.
-func (m Model) projectFooterHeight(width int) int {
-	return lipgloss.Height(renderProjectsFooter(m.projectsHelpKeymap(), width, m.themeState.active, m.colourless))
-}
+func (m Model) projectFooterHeight(width int) int { return m.chromeAt(width).projectFooter }
 
 // Measured off renderProjectBandSlot — the same block viewProjectList composes —
 // so the reserved rows are by construction what is inserted.
@@ -76,7 +72,7 @@ func (m *Model) showCatalog() {
 	for _, save := range m.saves {
 		m.catalog = save.show(m.catalog, m.keyOf)
 	}
-	m.projectIndex = project.NewIndexBy(m.catalog, m.keyOf)
+	m.places.index = project.NewIndexBy(m.catalog, m.keyOf)
 	m.tellCards()
 }
 
@@ -217,7 +213,16 @@ func (m Model) updateProjectsPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.step(by)
 		return m, nil
 	}
+	m.noteProjectsHead()
 	return m, updateList(&m.projectList, msg)
+}
+
+// noteProjectsHead notes the head of the projects while no filter is over them, for
+// a filter about to be.
+func (m *Model) noteProjectsHead() {
+	if items := m.projectList.Items(); m.projectList.FilterState() == list.Unfiltered && len(items) > 0 {
+		m.projectsHead = idOf(items[0])
+	}
 }
 
 func (m Model) handleProjectEnter() (tea.Model, tea.Cmd) {

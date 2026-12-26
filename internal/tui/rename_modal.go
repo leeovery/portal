@@ -6,7 +6,6 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -89,7 +88,7 @@ func renameInputView(input textinput.Model, th theme.Theme, colourless bool) str
 // Truncated within the budget left by the prefix so a long name never overflows.
 func renameModalWasRow(oldName string, th theme.Theme, colourless bool) string {
 	nameBudget := max(renameInputInnerWidth-lipgloss.Width(renameWasPrefix), 1)
-	name := ansi.Truncate(oldName, nameBudget, "…")
+	name := cutCells(oldName, nameBudget, "…")
 	return headerStyle(th.TextMuted, th, colourless).Render(renameWasPrefix + name)
 }
 
@@ -125,6 +124,7 @@ func (m Model) updateRenameModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 			name, label := m.renameTarget.Name, m.renameInput.Value()
 			m.modal = modalNone
 			m.renameTarget = Session{}
+			m.uncover()
 			m.forgetPictures()
 			return m, m.actAndRefresh(func() error { return m.sessionLabeller.SetLabel(name, label) })
 		case tea.KeyEscape:

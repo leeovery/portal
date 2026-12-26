@@ -32,23 +32,22 @@ type broughtBackMsg struct {
 // bringBack makes the asleep session s again, off the update loop, which a
 // restore under way elsewhere would hold.
 func (m Model) bringBack(s Session) (tea.Model, tea.Cmd) {
-	m.openGen++
-	restorer, gen := m.sessionRestorer, m.openGen
-	return m, func() tea.Msg {
+	restorer := m.sessionRestorer
+	return m.beginOpen(s.Name, func(gen uint64) tea.Msg {
 		return broughtBackMsg{gen: gen, name: s.Name, err: restorer.BringBack(s)}
-	}
+	})
 }
 
 // landBroughtBack attaches the session an open brought back, or says why it
-// couldn't be, with the rows read again. One that comes back after the user
-// has moved on runs all the same, and its row says so.
+// couldn't be, with the rows read again. Once the user has moved on it says
+// nothing: one that comes back runs all the same, and its row shows which it is.
 func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
-	switch {
-	case msg.err != nil:
+	if !m.landOpen(msg.gen) {
+		return m, m.fetchSessionsCmd()
+	}
+	if msg.err != nil {
 		cmd := m.setFlash(msg.err.Error())
 		return m, tea.Batch(cmd, m.fetchSessionsCmd())
-	case !m.awaitsOpen(msg.gen):
-		return m, m.fetchSessionsCmd()
 	}
 	m.selected = msg.name
 	return m, tea.Quit

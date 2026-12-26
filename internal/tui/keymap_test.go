@@ -16,7 +16,7 @@ func TestSessionsKeymap(t *testing.T) {
 				t.Errorf("%q says nothing of what it does: %+v", e.Key, e)
 			}
 		}
-		want := []string{"↑↓", "^↑/↓", "⏎", "␣", "s", "→", "h", "g", "n", "/", "z", "r", "k", "e", "m", "x", "t", "q", "esc", "?"}
+		want := []string{"↑↓", "^↑/↓", "⏎", "␣", "⇧↑/↓", "Home/End", "s", "→", "h", "g", "n", "/", "z", "r", "k", "e", "m", "x", "t", "q", "esc", "?"}
 		if !slices.Equal(keys, want) {
 			t.Errorf("keys %q, want %q", keys, want)
 		}

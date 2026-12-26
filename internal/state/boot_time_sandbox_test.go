@@ -36,6 +36,23 @@ func TestBootTimeSandbox(t *testing.T) {
 		}
 	})
 
+	t.Run("a boot time named is a boot of its own", func(t *testing.T) {
+		bootID := sandboxBootID(func() (string, error) { return "the kernel's", nil })
+		t.Setenv(BootTimeEnv, "")
+		if got, err := bootID(); err != nil || got != "the kernel's" {
+			t.Errorf("boot id = %q, %v; want the one read while a test names none", got, err)
+		}
+		ids := map[string]bool{"the kernel's": true, "": true}
+		for _, at := range []time.Time{kernel, kernel.Add(time.Hour)} {
+			t.Setenv(BootTimeEnv, at.Format(time.RFC3339Nano))
+			got, err := bootID()
+			if err != nil || ids[got] {
+				t.Errorf("boot id at %v = %q, %v; want one of its own", at, got, err)
+			}
+			ids[got] = true
+		}
+	})
+
 	t.Run("the claim rule judges by it", func(t *testing.T) {
 		saved := sessionindex.Entry{Name: "work", CreatedAt: time.Now()}
 		t.Setenv(BootTimeEnv, time.Now().Add(time.Hour).Format(time.RFC3339Nano))

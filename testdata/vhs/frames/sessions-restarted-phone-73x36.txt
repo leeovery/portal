@@ -1,0 +1,36 @@
+
+  P O R T A L ▌   by state  by group  most recent
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+  ▌ This Mac restarted at 08:12. Everything is asleep until you open
+  ▌ it.
+
+    RUNNING BEFORE THE RESTART  16
+  ▌ z duplicate invoices               was asking                   4m
+    z new look for settings            was asking                  12m
+    z checkout on small screens        was asking                   1h
+    z move secrets out of the cluster  was finished                22m
+    z cut the start-up time            was finished                35m
+    z compare the two models           was finished                 2h
+    z why messages arrive twice        was finished                 3h
+    z shape the importer               was working                  1m
+    z worker shutdown breaks jobs      was working                  3m
+    z sign-in redirects twice          was working                 11m
+    z tidy the shell setup             was working                 26m
+    z upgrade the engine               was idle                     2h
+    z pick the icons                   was idle                     4h
+    z booking calendar                 was idle                     5h
+    z reading list                     was idle                     6h
+    z dev server                       was a shell                  2m
+
+    ASLEEP BEFORE THAT  24                                   ▼ 17 more
+    z cost alert overnight             harbour/infra                1d
+    z fix the feed                     pebble                       1d
+    z resize the node pool             harbour/k8s                  2d
+    z photo uploads                    orchard/shop                 2d
+    z release notes                    foxglove                     2d
+    z sync conflicts                   tessera                      2d
+    z retry failed webhooks            harbour/api                  3d
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ preview   s order   n new   z snooze   / find       ? help

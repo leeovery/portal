@@ -95,6 +95,9 @@ type Config struct {
 	// By is what the entry records as having left the session asleep: a snooze,
 	// or a stop where nobody asked for one.
 	By sessionindex.AsleepBy
+	// Marked is told of the index as the session is marked asleep in it, at at.
+	// Nil hears nothing.
+	Marked func(idx *sessionindex.Index, at time.Time)
 	// Via is the surface the snooze came from: cli, tui or internal.
 	Via string
 	Now func() time.Time
@@ -103,7 +106,7 @@ type Config struct {
 // Snoozer snoozes sessions, one or several at once.
 type Snoozer struct{ cfg Config }
 
-// New is a Snoozer working on cfg, of which only Save, Left and Now may be nil.
+// New is a Snoozer working on cfg, of which only Save, Left, Marked and Now may be nil.
 func New(cfg Config) Snoozer {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -256,7 +259,12 @@ func (s *snooze) unheld(ctx context.Context) error {
 }
 
 func (s *snooze) markIn(idx *sessionindex.Index) bool {
-	return idx.Sleep(s.live.Name, s.live.Created, s.live.PID, s.Now(), s.By)
+	at := s.Now()
+	marked := idx.Sleep(s.live.Name, s.live.Created, s.live.PID, at, s.By)
+	if marked && s.Marked != nil {
+		s.Marked(idx, at)
+	}
+	return marked
 }
 
 // workDir is the directory to reopen the session in, empty to keep the one

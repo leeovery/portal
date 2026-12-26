@@ -42,7 +42,7 @@ func (p cardPen) box(content string, width int, at lipgloss.Border, state boxSta
 		at, outline = lipgloss.ThickBorder(), bold(accentAttention)
 	}
 	inner := max(width-2, 0)
-	content = ansi.Truncate(content, max(inner-2*boxPad, 0), "…")
+	content = cutCells(content, max(inner-2*boxPad, 0), "…")
 	blank := headerCanvasBg(p.theme, p.colourless)
 	pad, rest := blank.Render(spaces(boxPad)), blank.Render(spaces(inner-lipgloss.Width(content)-boxPad))
 	return []string{
@@ -197,7 +197,7 @@ func (p cardPen) chip(text string, state boxState, t typing) chip {
 	if state == boxFocused && t.on {
 		return p.boxedChip(p.typing(t, p.room()-boxEdges), boxTyped)
 	}
-	return p.boxedChip(p.inked(i, ansi.Truncate(text, p.room()-boxEdges, "…")), state)
+	return p.boxedChip(p.inked(i, cutCells(text, p.room()-boxEdges, "…")), state)
 }
 
 // slot is where another is added. It has a box only while the keys are for it.

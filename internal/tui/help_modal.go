@@ -196,8 +196,11 @@ func (m Model) helpScrolledBy(delta int) int {
 // active page: filtered through the same slice the footer renders from, so a
 // blocked key leaves both surfaces in lockstep.
 func (m Model) helpModalEntries() ([]keymapEntry, []helpLegendEntry) {
-	if m.activePage == PageProjects {
+	switch {
+	case m.activePage == PageProjects:
 		return m.projectsHelpKeymap(), nil
+	case m.previewForm() == previewWhole:
+		return m.previewKeymap(), nil
 	}
 	return m.sessionsHelpKeymap(), sessionsMarkLegend(m.themeState.active, m.colourless)
 }

@@ -133,8 +133,8 @@ func TestMultiSelectKeepsCoexistingKeysLive(t *testing.T) {
 
 		m = pressSession(t, m, keySpace)
 
-		if m.activePage != pagePreview {
-			t.Errorf("Space must open the preview in multi-select mode; active page = %d, want pagePreview", m.activePage)
+		if !previewing(m) {
+			t.Error("Space must open the preview in multi-select mode")
 		}
 	})
 

@@ -42,7 +42,7 @@ func keyColumnRowEntries() []keymapEntry {
 	scopes := [][]keymapEntry{
 		sessionsKeymap(),
 		projectsKeymap(),
-		previewKeymap(),
+		Model{}.previewKeymap(),
 		themePanelKeymap(),
 	}
 	all := make([]keymapEntry, 0)

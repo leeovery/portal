@@ -32,8 +32,10 @@ type newSession struct {
 	inside              map[string][]string
 	asking, askingTyped map[string]bool
 
-	start startAsked
-	note  cardNote
+	// starts numbers the sessions asked for, the last being start.
+	starts uint64
+	start  startAsked
+	note   cardNote
 }
 
 // startAsked is a session asked for: the folder, and gen, which tells it from
@@ -98,9 +100,10 @@ func (m *Model) readAliases() {
 	}
 }
 
-// cleared is the card with nothing on it but the reads still to answer.
+// cleared is the card with nothing on it but the reads still to answer, and how
+// many sessions it has asked for.
 func (s newSession) cleared() newSession {
-	return newSession{asking: s.asking, askingTyped: s.askingTyped}
+	return newSession{asking: s.asking, askingTyped: s.askingTyped, starts: s.starts}
 }
 
 func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -148,9 +151,9 @@ func (m Model) startChosen() (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	m.openGen++
+	m.newSession.starts++
 	s := &m.newSession
-	s.start = startAsked{dir: f.dir, gen: m.openGen, staged: m.bootstrapInFlight()}
+	s.start = startAsked{dir: f.dir, gen: m.newSession.starts, staged: m.bootstrapInFlight()}
 	if s.start.staged {
 		s.note = cardNote{text: startStagedNote}
 		return m, nil
@@ -275,7 +278,7 @@ func (m Model) newSessionBox(pen cardPen) string {
 	if input.Value() == "" {
 		row.put(plain(textSubtle), " "+newSessionPlaceholder)
 	}
-	return pen.holds(ansi.Truncate(row.cells.String(), pen.room(), ""))
+	return pen.holds(cutCells(row.cells.String(), pen.room(), ""))
 }
 
 // nothingToStart says why the card offers no folder.

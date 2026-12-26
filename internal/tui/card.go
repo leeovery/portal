@@ -94,7 +94,7 @@ func (p cardPen) listed(chosen bool, draw func(*rowCells)) string {
 	row := p.row(max(p.width-2*cardListInset, 1), chosen)
 	draw(row)
 	side := headerCanvasBg(p.theme, p.colourless).Render(spaces(cardListInset))
-	return ansi.Truncate(side+row.String()+side, p.width, "")
+	return cutCells(side+row.String()+side, p.width, "")
 }
 
 func (p cardPen) titleRow(c card) string {

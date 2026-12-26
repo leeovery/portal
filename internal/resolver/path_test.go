@@ -173,8 +173,10 @@ func TestSearchTerm(t *testing.T) {
 	})
 
 	t.Run("it returns an empty term for a bare slash", func(t *testing.T) {
-		if got := resolver.SearchTerm("/"); got != "" {
-			t.Errorf("SearchTerm(%q) = %q, want an empty term", "/", got)
+		for _, bare := range []string{"/", "/  "} {
+			if got := resolver.SearchTerm(bare); got != "" {
+				t.Errorf("SearchTerm(%q) = %q, want an empty term", bare, got)
+			}
 		}
 	})
 }

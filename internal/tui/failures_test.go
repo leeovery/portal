@@ -170,21 +170,22 @@ func TestFailuresAreSaidOneAfterTheOther(t *testing.T) {
 	})
 }
 
-// A preview has nowhere to say it, so it waits for the list.
+// The preview over the whole screen has nowhere to say it, so it waits for the list.
 func TestAFailureBehindAPreviewIsSaidOnceTheListIsBack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &memoryProjects{catalog: groupedCatalog(), err: errDisk, held: make(chan struct{})}
 		p := tickedCard(t, store)
 		p.history = newPreviewHistory(keymapParityHistory{})
+		p.Model = resizedTo(t, p.Model, 73, 44)
 		p.press(keyEnter, press('2'), keyEnter, keyEsc, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
-		if p.activePage != pagePreview {
-			t.Fatalf("on page %v, want the preview", p.activePage)
+		if !p.previewCovers() {
+			t.Fatalf("the preview doesn't have the screen:\n%s", drawn(p.Model))
 		}
 		close(store.held)
 		p.after(10 * time.Second)
 		p.press(keyEsc)
-		if p.activePage != PageSessions || !p.says("couldn't rename api") || p.owed() != 1 {
-			t.Errorf("back on page %v %d are owed, and it draws:\n%s", p.activePage, p.owed(), drawn(p.Model))
+		if p.previewCovers() || !p.says("couldn't rename api") || p.owed() != 1 {
+			t.Errorf("back on the list %d are owed, and it draws:\n%s", p.owed(), drawn(p.Model))
 		}
 	})
 }

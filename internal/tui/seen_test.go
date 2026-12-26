@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"fmt"
 	"io"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
@@ -27,7 +29,7 @@ func TestAKeyMeantForWhatWasThereDoesNothing(t *testing.T) {
 			p.sessionSnoozer, p.sessionKiller, p.sessionLabeller = snoozer, &killerStub{}, &recordingLabeller{}
 			p.history, p.projectEditor, p.aliasEditor = newPreviewHistory(keymapParityHistory{}), stubProjectEditor{}, stubAliasEditor{}
 			did := func() bool {
-				return p.Selected() != "" || p.modal != modalNone || p.activePage != PageSessions ||
+				return p.Selected() != "" || p.modal != modalNone || previewing(p.Model) ||
 					len(snoozer.asked) != 0 || len(p.selectedSessions) != 0 || p.flashText != ""
 			}
 
@@ -141,8 +143,7 @@ func TestAnArrowStepsByTheListTheUserSaw(t *testing.T) {
 }
 
 // The keys rest from the arrow that went elsewhere, not from the change, which
-// may be nearly a moment old by then; and the next arrow, at a list that has
-// stood, ends it.
+// may be nearly a moment old by then; and on from the next arrow.
 func TestAnArrowThatWentElsewhereRestsTheKeys(t *testing.T) {
 	sessions := workingSessions(5)
 	p := watchedList(t, sessions...)
@@ -154,8 +155,13 @@ func TestAnArrowThatWentElsewhereRestsTheKeys(t *testing.T) {
 	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "" {
 		t.Errorf("Enter after it opened %q, want nothing", m.Selected())
 	}
-	if m, _ := pressKeys(p.Model, keyDown, keyEnter); m.Selected() != "s04" {
-		t.Errorf("another arrow, then Enter, opened %q, want s04", m.Selected())
+	p.Model, _ = pressKeys(p.Model, keyDown)
+	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "" {
+		t.Errorf("another arrow, then Enter, opened %q, want nothing", m.Selected())
+	}
+	*p.now = p.now.Add(moveSettle)
+	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "s04" {
+		t.Errorf("a moment later Enter opened %q, want s04", m.Selected())
 	}
 }
 
@@ -170,8 +176,6 @@ func TestTheHighlightMovedBehindAPrompt(t *testing.T) {
 	}{
 		"help, its session gone":             {press('?'), keyEsc, without(sessions, "s01"), ""},
 		"help, its session where it was":     {press('?'), keyEsc, without(sessions, "s00"), "s01"},
-		"the preview, its session gone":      {keySpace, previewDismissedMsg{}, without(sessions, "s01"), ""},
-		"the preview, its session still":     {keySpace, previewDismissedMsg{}, without(sessions, "s00"), "s01"},
 		"the theme panel, its session gone":  {press('t'), keyEsc, without(sessions, "s01"), ""},
 		"the theme panel, its session still": {press('t'), keyEsc, without(sessions, "s00"), "s01"},
 	} {
@@ -246,7 +250,7 @@ func TestAResizeForgetsNothing(t *testing.T) {
 	p.moveSessionCursor("s01")
 	moved, still := p.firstListRow()+screenRow(t, p.Model, "s03"), p.firstListRow()+screenRow(t, p.Model, "s00")
 	p.Model = resizedTo(t, listed(t, p.Model, without(sessions, "s01")), 120, 11)
-	if lately := p.lately(); len(lately) != 2 || !lately[1].resized {
+	if lately := p.lately(); len(lately) != 2 || lately[1].height == p.termHeight {
 		t.Fatal("setup: the resize left the list as it was")
 	}
 	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "" {
@@ -311,7 +315,7 @@ func TestAKeyAsThePickerOpens(t *testing.T) {
 	})
 }
 
-// The first Enter applies the filter, and the second was typed at no match.
+// Each Enter was typed at no match, though one has come since.
 func TestAFilterWhoseFirstMatchHasJustCome(t *testing.T) {
 	p := watchedList(t, workingSessions(3)...)
 	p.Model, _ = pressKeys(p.Model, keySlash, press('n'), press('e'), press('w'))
@@ -324,6 +328,119 @@ func TestAFilterWhoseFirstMatchHasJustCome(t *testing.T) {
 	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "new" {
 		t.Errorf("Enter a moment later opened %q, want new", m.Selected())
 	}
+}
+
+// What closes the box or takes the band down gives the user the list as it now
+// is, so an arrow after it goes by that. Typing does too, but a match that moves
+// by itself is a change like any other, and an arrow goes by what was there.
+func TestTheUsersOwnKeysForgetTheListBefore(t *testing.T) {
+	sessions := workingSessions(5)
+	between := at(sessions, "s04", agents.Working, 150*time.Second)
+	for name, tt := range map[string]struct {
+		before, after []tea.KeyPressMsg
+		to            string
+	}{
+		"nothing pressed since":       {[]tea.KeyPressMsg{keySlash, press('s')}, nil, "s02"},
+		"another letter":              {[]tea.KeyPressMsg{keySlash, press('s')}, []tea.KeyPressMsg{press('0')}, "s01"},
+		"tab":                         {[]tea.KeyPressMsg{keySlash, press('s')}, []tea.KeyPressMsg{keyTab}, "s04"},
+		"esc out of an empty box":     {[]tea.KeyPressMsg{keySlash}, []tea.KeyPressMsg{keyEsc}, "s04"},
+		"the band's esc":              {nil, []tea.KeyPressMsg{keyEsc}, "s04"},
+		"the band standing, no press": {nil, nil, "s02"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedList(t, sessions...)
+			stop := restartedAt(testNow.Add(-time.Hour))
+			with := func(rows []Session) SessionsMsg {
+				return SessionsMsg{Sessions: append(slices.Clone(rows), ran("zed", agents.Idle, time.Hour)), Stop: stop}
+			}
+			p.Model = stood(asModel(t, dropCmd(p.Update(with(sessions)))))
+			if bandText(p.Model) == "" {
+				t.Fatal("no band stands, want the stop's")
+			}
+			p.moveSessionCursor("s01")
+			p.Model, _ = pressKeys(p.Model, tt.before...)
+			p.moveSessionCursor("s01")
+			p.Model = asModel(t, dropCmd(p.Update(with(between))))
+			p.Model, _ = pressKeys(p.Model, tt.after...)
+			first := selectedSessionName(t, p.Model)
+			if p.Model, _ = pressKeys(p.Model, keyDown); selectedSessionName(t, p.Model) != tt.to {
+				t.Errorf("from %s the arrow went to %s, want %s", first, selectedSessionName(t, p.Model), tt.to)
+			}
+		})
+	}
+}
+
+// The stop told of in another picker, its sessions opened there, moves rows as
+// any change does: a key in that moment means the session it was pressed on.
+func TestAStopToldOfElsewhereIsAChange(t *testing.T) {
+	rows := []Session{ran("ledger", agents.Asking, time.Hour), ran("mast", agents.Idle, time.Hour), doing("dock", agents.Working, time.Hour)}
+	p := watchedList(t, rows...)
+	stop := restartedAt(testNow.Add(-time.Hour))
+	p.Model = stood(asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: rows, Stop: stop}))))
+	p.moveSessionCursor("ledger")
+	row := p.firstListRow() + screenRow(t, p.Model, "mast")
+
+	stop.Untold = false
+	since := []Session{doing("ledger", agents.Shell, 0), rows[1], rows[2]}
+	p.Model = asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: since, Stop: stop})))
+	if m, _ := pressKeys(p.Model, keyDown); selectedSessionName(t, m) != "mast" {
+		t.Errorf("the arrow went to %s, want mast, which was below as it was pressed", selectedSessionName(t, m))
+	}
+	p.sessionRestorer = &restorerStub{}
+	m, cmd := tapAt(t, p.Model, row)
+	if cmd == nil {
+		t.Fatalf("the tap on mast's row did nothing, the picker's pick %q", m.Selected())
+	}
+	if msg, ok := opened(cmd).(broughtBackMsg); !ok || msg.name != "mast" {
+		t.Errorf("the tap brought back %+v, want mast, drawn there as the finger came down", msg)
+	}
+}
+
+// The band that tells of the stop stands over the list beside the preview, and under
+// one over the whole screen, so opening that and closing it moves no row: a tap means
+// the line drawn there, and the box is as tall as the list.
+func TestATapAfterThePreviewUnderTheStopsBand(t *testing.T) {
+	sessions := append(workingSessions(5), ran("zed", agents.Idle, time.Hour))
+	for form, width := range map[previewForm]int{previewBeside: 120, previewWhole: 73} {
+		t.Run(fmt.Sprintf("at %d cells", width), func(t *testing.T) {
+			p := watchedList(t, sessions...)
+			p.history = newPreviewHistory(keymapParityHistory{})
+			p.Model = resizedTo(t, p.Model, width, 36)
+			p.Model = stood(asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: sessions, Stop: restartedAt(testNow.Add(-time.Hour))}))))
+			if bandText(p.Model) == "" {
+				t.Fatal("no band stands, want the stop's")
+			}
+			row := screenRowOf(t, p.Model, "s02")
+			opened, _ := pressKeys(p.Model, keySpace)
+			if opened.previewForm() != form || len(screen(opened)) != 36 {
+				t.Fatalf("setup: the preview is in form %d, the screen %d rows", opened.previewForm(), len(screen(opened)))
+			}
+			if form == previewBeside {
+				if m, _ := tapAt(t, opened, row); m.Selected() != "s02" {
+					t.Errorf("beside the preview a tap on s02 opened %q", m.Selected())
+				}
+			}
+			shut, _ := pressKeys(opened, keySpace)
+			if now := screenRowOf(t, shut, "s02"); now != row {
+				t.Errorf("s02 is drawn on row %d, want %d still", now, row)
+			}
+			if m, _ := tapAt(t, shut, row); m.Selected() != "s02" {
+				t.Errorf("the tap opened %q, want s02, drawn there", m.Selected())
+			}
+		})
+	}
+}
+
+// A space about what is typed finds nothing new, so it chooses no line: the
+// highlight stays on the one an arrow chose, and a rest goes on.
+func TestASpaceTypedInTheFindBoxChoosesNoLine(t *testing.T) {
+	sessions := workingSessions(5)
+	p := watchedList(t, sessions...)
+	p.Model, _ = pressKeys(p.Model, keySlash, press('s'), keyDown, keyDown, press(' '))
+	requireCursorRow(t, p.Model, "s02")
+	p.Model = listed(t, stood(p.Model), without(sessions, "s02"))
+	m, _ := pressKeys(p.Model, press(' '))
+	requireKeysRest(t, m)
 }
 
 // An arrow held down goes round the list as it is, not on at one that has gone.
@@ -539,5 +656,535 @@ func TestAPageDownAsTheScreenGrew(t *testing.T) {
 	if _, cmd := pressKeys(p.Model, pageDownKey, keyEnter); cmd != nil {
 		cmd()
 		t.Errorf("Enter opened %s, on the page the user was leaving", creator.dir)
+	}
+}
+
+// Clearing a filter leaves the highlight on the neighbour a change put it on, so
+// the keys go on resting.
+func TestClearingAFilterEndsNoRest(t *testing.T) {
+	t.Run("on the sessions", func(t *testing.T) {
+		sessions := workingSessions(4)
+		p := watchedList(t, sessions...)
+		snoozer := &snoozerStub{}
+		p.sessionSnoozer = snoozer
+		p.Model, _ = pressKeys(p.Model, keySlash, press('s'), keyTab)
+		p.moveSessionCursor("s01")
+		p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
+		m, _ := pressKeys(p.Model, keyEsc)
+		if m.sessionList.FilterState() != list.Unfiltered {
+			t.Fatal("setup: esc left the filter")
+		}
+		if opened, _ := pressKeys(m, keyEnter); opened.Selected() != "" {
+			t.Errorf("Enter opened %q, want nothing", opened.Selected())
+		}
+		if pressKeys(m, press('z')); len(snoozer.asked) != 0 {
+			t.Errorf("z snoozed %q, want nothing", snoozer.asked)
+		}
+	})
+	t.Run("on the projects", func(t *testing.T) {
+		p := watchedList(t)
+		creator := &recordingCreator{}
+		p.sessionCreator, p.activePage = creator, PageProjects
+		stored := orderedCatalog().Projects
+		p.Model, _ = pressKeys(p.Model, keySlash, press('c'), press('o'), press('d'), press('e'), keyEnter, keyDown)
+		gone := idOf(p.projectList.SelectedItem())
+		left := slices.DeleteFunc(slices.Clone(stored), func(q project.Project) bool { return q.Path == gone.key })
+		p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: left})))
+		m, _ := pressKeys(p.Model, keyEsc)
+		if m.projectList.FilterState() != list.Unfiltered || len(m.projectList.Items()) != len(stored)-1 {
+			t.Fatal("setup: esc left the filter, or no project went")
+		}
+		if _, cmd := pressKeys(m, keyEnter); cmd != nil {
+			cmd()
+			t.Errorf("Enter opened %s, want nothing", creator.dir)
+		}
+	})
+}
+
+// What covers the list hides what changes, not what was last seen of it.
+func TestTheListLastSeenBehindACover(t *testing.T) {
+	sessions := workingSessions(4)
+	between := append(slices.Clone(sessions), doing("new", agents.Working, 150*time.Second))
+	for name, tt := range map[string]struct{ open, shut tea.Msg }{
+		"help":            {press('?'), keyEsc},
+		"the theme panel": {press('t'), keyEsc},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedList(t, sessions...)
+			p.history = newPreviewHistory(keymapParityHistory{})
+			p.themeState.source = newOpenThemeSource(themeOpenTestUnion())
+			p.moveSessionCursor("s01")
+			row := p.firstListRow() + screenRow(t, p.Model, "s02")
+			p.Model = asModel(t, dropCmd(p.Update(tt.open)))
+			p.Model = listed(t, p.Model, between)
+			*p.now = p.now.Add(time.Minute)
+			p.Model = asModel(t, dropCmd(p.Update(tt.shut)))
+			if m, _ := pressKeys(p.Model, keyDown, keyEnter); m.Selected() != "s02" {
+				t.Errorf("↓⏎ opened %q, want s02, last seen below s01", m.Selected())
+			}
+			if m, _ := tapAt(t, p.Model, row); m.Selected() != "s02" {
+				t.Errorf("a tap where s02 was last seen opened %q", m.Selected())
+			}
+			*p.now = p.now.Add(moveSettle)
+			if m, _ := pressKeys(p.Model, keyDown, keyEnter); m.Selected() != "new" {
+				t.Errorf("a moment later ↓⏎ opened %q, want new", m.Selected())
+			}
+		})
+	}
+}
+
+// Each y steps on to the next session, which is no change behind the prompt.
+func TestSnoozingSeveralThatAskFirst(t *testing.T) {
+	p := watchedList(t, workingSessions(4)...)
+	snoozer := &snoozerStub{working: []string{"s01"}, untold: []string{"s02"}}
+	p.sessionSnoozer = snoozer
+	p.moveSessionCursor("s01")
+	pressKeys(p.Model, press('z'), press('y'), press('z'), press('y'))
+	if got := strings.Join(snoozer.asked, " "); got != "s01 s02" {
+		t.Errorf("z y z y snoozed %q, want s01 and s02", got)
+	}
+}
+
+// Once the user has moved what is in view, a row is what is on it now. An arrow
+// goes on by the list they saw.
+func TestATapAfterTheUserScrolled(t *testing.T) {
+	sessions := workingSessions(40)
+	p := watchedList(t, sessions...)
+	p.Model = stood(resizedTo(t, p.Model, 120, 20))
+	p.moveSessionCursor("s01")
+	p.Model = listed(t, p.Model, append(slices.Clone(sessions), doing("new", agents.Asking, 0)))
+	m, _ := pressKeys(p.Model, pageDownKey)
+	if m.sessionList.offset == p.sessionList.offset {
+		t.Fatal("setup: the page down left the view as it was")
+	}
+	for _, y := range []int{3, 6} {
+		row := m.firstListRow() + y
+		want := m.look().on(pointerX, row).id
+		if opened, _ := tapAt(t, m, row); want.kind != lineSession || opened.Selected() != want.key {
+			t.Errorf("a tap on %q opened %q", want.key, opened.Selected())
+		}
+	}
+}
+
+// What went from behind its own prompt rests the keys: the highlight is on a
+// neighbour the user never saw it on.
+func TestSnoozingASessionThatWentBehindItsPrompt(t *testing.T) {
+	sessions := workingSessions(5)
+	p := watchedList(t, sessions...)
+	snoozer := &snoozerStub{working: []string{"s01"}}
+	p.sessionSnoozer = snoozer
+	p.moveSessionCursor("s01")
+	p.Model, _ = pressKeys(p.Model, press('z'))
+	p.Model = listed(t, p.Model, without(sessions, "s01"))
+	if m, _ := pressKeys(p.Model, press('y'), keyEnter); m.Selected() != "" {
+		t.Errorf("z y⏎ opened %q, want nothing", m.Selected())
+	}
+}
+
+// requireKeysRest holds Enter and z to doing nothing on m's highlight.
+func requireKeysRest(t *testing.T, m Model) {
+	t.Helper()
+	snoozer := &snoozerStub{}
+	m.sessionSnoozer = snoozer
+	if opened, _ := pressKeys(m, keyEnter); opened.Selected() != "" {
+		t.Errorf("Enter opened %q, want nothing", opened.Selected())
+	}
+	if pressKeys(m, press('z')); len(snoozer.asked) != 0 {
+		t.Errorf("z snoozed %q, want nothing", snoozer.asked)
+	}
+}
+
+// Taking a filter away puts the highlight back where the user left it before they
+// typed, which chooses nothing.
+func TestTakingAFilterAwayChoosesNoLine(t *testing.T) {
+	sessions := workingSessions(6)
+	backspace := tea.KeyPressMsg{Code: tea.KeyBackspace}
+	t.Run("the box reopened by itself as its one match ended", func(t *testing.T) {
+		p := watchedList(t, sessions...)
+		p.moveSessionCursor("s04")
+		p.Model, _ = pressKeys(p.Model, keySlash, press('1'), keyTab)
+		p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
+		if !p.sessionList.SettingFilter() {
+			t.Fatal("setup: the box stayed shut")
+		}
+		m, _ := pressKeys(p.Model, keyEsc)
+		requireCursorRow(t, m, "s04")
+		requireKeysRest(t, m)
+	})
+	for name, taken := range map[string][]tea.KeyPressMsg{
+		"esc in the box":                    {keySlash, press('0'), press('0'), keyEsc},
+		"backspaced empty":                  {keySlash, press('0'), backspace, keyEsc},
+		"backspaced empty, its keys handed": {keySlash, press('0'), backspace, keyTab},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedList(t, sessions...)
+			p.moveSessionCursor("s02")
+			typed := slices.IndexFunc(taken[1:], func(k tea.KeyPressMsg) bool { return k.Text == "" }) + 1
+			p.Model, _ = pressKeys(p.Model, taken[:typed]...)
+			stays, _ := pressKeys(p.Model, taken[typed:]...)
+			if m, _ := pressKeys(stays, keyEnter); m.Selected() != "s02" {
+				t.Errorf("with nothing changed, Enter opened %q, want s02", m.Selected())
+			}
+			p.Model = listed(t, p.Model, without(sessions, "s02"))
+			*p.now = p.now.Add(time.Minute)
+			m, _ := pressKeys(p.Model, taken[typed:]...)
+			if m.sessionList.FilterValue() != "" {
+				t.Fatal("setup: the filter is still there")
+			}
+			requireKeysRest(t, m)
+			*p.now = p.now.Add(moveSettle)
+			if m, _ := pressKeys(m, keyEnter); m.Selected() == "" {
+				t.Error("a moment later Enter opened nothing")
+			}
+		})
+	}
+	t.Run("typing that leaves text", func(t *testing.T) {
+		p := watchedList(t, sessions...)
+		p.moveSessionCursor("s02")
+		p.Model = listed(t, stood(p.Model), without(sessions, "s02"))
+		if m, _ := pressKeys(p.Model, keySlash, press('0'), press('4'), keyEnter); m.Selected() != "s04" {
+			t.Errorf("Enter opened %q, want s04, which the user typed", m.Selected())
+		}
+	})
+}
+
+// A match no longer in view once its filter is taken away, in a hidden group or
+// folded, takes the highlight off it, which is no choice of the user's, whichever way
+// the filter came to be applied.
+func TestTakingAnAppliedFilterAwayFromAMatchOffTheList(t *testing.T) {
+	filtered := func(term string) func(*Model) { return func(m *Model) { m.initialFilter = term } }
+	searched := func(term string) func(*Model) {
+		return func(m *Model) { m.searchForm, m.searchTerm = true, term }
+	}
+	typed := func(term string) []tea.KeyPressMsg {
+		keys := []tea.KeyPressMsg{keySlash}
+		for _, r := range term {
+			keys = append(keys, press(r))
+		}
+		return append(keys, keyTab)
+	}
+	for name, tt := range map[string]struct {
+		stage func(*Model)
+		keys  []tea.KeyPressMsg
+		on    lineID
+		rests bool
+	}{
+		"typed, in a hidden group":           {func(*Model) {}, typed("chart"), lineID{lineSession, "ledger"}, true},
+		"typed and its box opened again":     {func(*Model) {}, append(typed("chart"), keySlash), lineID{lineSession, "ledger"}, true},
+		"-f, in a hidden group":              {filtered("chart"), nil, lineID{lineSession, "banner"}, true},
+		"a term, in a hidden group":          {searched("chart"), nil, lineID{lineSession, "banner"}, true},
+		"typed, folded into its asleep line": {func(*Model) {}, typed("dock"), lineID{lineAsleep, "acme"}, true},
+		"typed, on the list":                 {func(*Model) {}, typed("hero"), lineID{lineSession, "hero"}, false},
+		"a term, on the list":                {searched("hero"), nil, lineID{lineSession, "hero"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedListOn(t, func(m *Model) {
+				m.sessionListMode = prefs.ModeByGroup
+				tt.stage(m)
+			}, orderedSessions()...)
+			hidden := orderedCatalog("Lumen")
+			p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: hidden.Projects, Groups: hidden.Groups})))
+			if len(tt.keys) > 0 {
+				p.moveSessionCursor("ledger")
+			}
+			p.Model, _ = pressKeys(stood(p.Model), tt.keys...)
+			if p.sessionList.FilterState() == list.Unfiltered {
+				t.Fatal("setup: no filter stands")
+			}
+			m, _ := pressKeys(p.Model, keyEsc)
+			requireOn(t, m, tt.on)
+			if m.keysRest() != tt.rests {
+				t.Fatalf("the keys rest: %v, want %v", m.keysRest(), tt.rests)
+			}
+			if tt.rests {
+				requireKeysRest(t, m)
+			}
+			*p.now = p.now.Add(moveSettle)
+			if m.chosenItem() == nil {
+				t.Error("a moment later the keys still rest")
+			}
+		})
+	}
+}
+
+// Where the box goes back to is still there, however it came to be open, so the keys
+// are awake on it.
+func TestAFilterTakenAwayGoesBackToALineStillThere(t *testing.T) {
+	sessions := workingSessions(6)
+	backspace := tea.KeyPressMsg{Code: tea.KeyBackspace}
+	requireOpens := func(t *testing.T, m Model, want string) {
+		t.Helper()
+		if m.sessionList.FilterState() != list.Unfiltered {
+			t.Fatal("setup: the filter is still there")
+		}
+		if m, _ = pressKeys(m, keyEnter); m.Selected() != want {
+			t.Errorf("Enter opened %q, want %q", m.Selected(), want)
+		}
+	}
+	for name, keys := range map[string][]tea.KeyPressMsg{
+		"esc": {keyEsc}, "backspaced empty": {backspace, backspace, keyEsc},
+	} {
+		t.Run("opened on a filter nothing matches, "+name, func(t *testing.T) {
+			p := watchedListOn(t, func(m *Model) { m.initialFilter = "zz" }, sessions...)
+			if !p.sessionList.SettingFilter() {
+				t.Fatal("setup: the box is shut")
+			}
+			m, _ := pressKeys(p.Model, keys...)
+			requireOpens(t, m, "s00")
+		})
+	}
+	t.Run("opened on a filter whose match ended", func(t *testing.T) {
+		p := watchedListOn(t, func(m *Model) { m.initialFilter = "4" }, sessions...)
+		p.Model = listed(t, p.Model, without(sessions, "s04"))
+		*p.now = p.now.Add(time.Minute)
+		m, _ := pressKeys(p.Model, keyEsc)
+		requireOpens(t, m, "s00")
+	})
+	t.Run("a filter of the projects' in between", func(t *testing.T) {
+		p := watchedList(t, sessions...)
+		p.moveSessionCursor("s04")
+		p.Model, _ = pressKeys(p.Model, keySlash, press('1'), keyTab, press('x'), keySlash, keyEsc, press('x'))
+		p.Model = listed(t, p.Model, without(sessions, "s01"))
+		*p.now = p.now.Add(time.Minute)
+		m, _ := pressKeys(p.Model, keyEsc)
+		requireOpens(t, m, "s04")
+	})
+	t.Run("folded into its group's line", func(t *testing.T) {
+		m, _, _ := byGroupModel(t)
+		m.moveSessionCursor("ledger")
+		m, _ = pressKeys(m, keySlash, press('l'))
+		sessions := orderedSessions()
+		i := slices.IndexFunc(sessions, func(s Session) bool { return s.Name == "ledger" })
+		sessions[i] = in(acmeAPI, asleepFor("ledger", 0))
+		m, _ = pressKeys(stood(listed(t, m, sessions)), keyEsc)
+		requireOn(t, m, lineID{lineAsleep, "acme"})
+		if m.chosenItem() == nil {
+			t.Error("the keys rest")
+		}
+	})
+}
+
+// A tap chooses its line, whatever box is open over the list.
+func TestATapWithTheFiltersBoxOpenBeginsNoRest(t *testing.T) {
+	p := watchedList(t, workingSessions(4)...)
+	p.moveSessionCursor("s01")
+	p.Model, _ = pressKeys(p.Model, keySlash)
+	m, _ := tapAt(t, p.Model, p.firstListRow()+screenRow(t, p.Model, "s02"))
+	if got := idOf(m.chosenItem()).key; got != "s02" {
+		t.Errorf("the keys act on %q, want s02, which was tapped", got)
+	}
+}
+
+// The box on Projects opens at the head of the list, and goes back there.
+func TestTakingAFilterAwayFromTheProjects(t *testing.T) {
+	stored := []project.Project{{Path: "/code/one", Name: "one"}, {Path: "/code/two", Name: "two"}, {Path: "/code/six", Name: "six"}}
+	for name, tt := range map[string]struct {
+		left []project.Project
+		keys []tea.KeyPressMsg
+		wait time.Duration
+		want string
+	}{
+		"the box reopened as its one match went": {stored[:2], []tea.KeyPressMsg{keyEnter}, 0, ""},
+		"the head of the list gone a while":      {stored[1:], nil, time.Minute, ""},
+		"nothing gone":                           {stored, nil, time.Minute, "/code/one"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedList(t)
+			creator := &recordingCreator{}
+			p.sessionCreator, p.activePage = creator, PageProjects
+			p.Model = stood(asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: stored}))))
+			p.Model, _ = pressKeys(p.Model, append([]tea.KeyPressMsg{keySlash, press('s'), press('i'), press('x')}, tt.keys...)...)
+			p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: tt.left})))
+			*p.now = p.now.Add(tt.wait)
+			_, cmd := pressKeys(p.Model, keyEsc, keyEnter)
+			if cmd != nil {
+				cmd()
+			}
+			if creator.dir != tt.want {
+				t.Errorf("esc⏎ opened %q, want %q", creator.dir, tt.want)
+			}
+		})
+	}
+}
+
+// The picker opens on a prompt over a list nobody has seen, but the prompt names
+// the session highlighted. With that gone, its neighbour is no one's choice.
+func TestASessionThatWentBehindWhatThePickerOpenedOn(t *testing.T) {
+	sessions := workingSessions(5)
+	left := without(sessions, "s02")
+	for name, tt := range map[string]struct {
+		stage         func(*Model)
+		before, close []tea.Msg
+		// opens is whether tt.close would leave for the session, were it still there.
+		opens bool
+		// wait is how long the prompt takes no key for, having come up by itself.
+		wait time.Duration
+	}{
+		"the kill key's prompt":   {func(m *Model) { m.killAsk = "s02" }, nil, []tea.Msg{press('d')}, false, 0},
+		"the snooze key's prompt": {func(m *Model) { m.snoozeAsk = "s02" }, nil, []tea.Msg{press('y')}, false, 0},
+		"the taken screen":        {func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, nil, []tea.Msg{keyEnter}, true, 0},
+		"the taken screen, esc":   {func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, nil, []tea.Msg{keyEsc}, false, 0},
+		"the watch over the taken screen": {
+			func(m *Model) { m.takenAsk = Taken{Session: "s02"} }, []tea.Msg{keySpace}, []tea.Msg{keyEnter}, true, moveSettle,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedListOn(t, func(m *Model) {
+				m.askedKiller, m.sessionSnoozer = &killerStub{}, &snoozerStub{working: []string{"s02"}}
+				m.history = newPreviewHistory(keymapParityHistory{})
+				tt.stage(m)
+			}, sessions...)
+			if p.modal == modalNone {
+				t.Fatal("setup: the picker opened on no prompt")
+			}
+			send := func(m Model, msgs []tea.Msg) Model {
+				for _, msg := range msgs {
+					m = asModel(t, dropCmd(m.Update(msg)))
+				}
+				return m
+			}
+			covered := send(p.Model, tt.before)
+			gone := listed(t, covered, left)
+			*p.now = p.now.Add(tt.wait)
+			gone = send(gone, tt.close)
+			if gone.modal != modalNone || gone.activePage != PageSessions {
+				t.Fatalf("setup: modal %v is still up", gone.modal)
+			}
+			requireKeysRest(t, gone)
+			*p.now = p.now.Add(moveSettle)
+			if m, _ := pressKeys(gone, keyEnter); m.Selected() == "" {
+				t.Error("a moment later Enter opened nothing")
+			}
+			if !tt.opens && send(covered, tt.close).chosenItem() == nil {
+				t.Error("with nothing gone, the keys rest")
+			}
+		})
+	}
+}
+
+// No one has seen the list under what the picker opened on, so once it closes an
+// arrow goes by the list there is.
+func TestTheListUnderWhatThePickerOpenedOnWasNeverSeen(t *testing.T) {
+	sessions := workingSessions(5)
+	p := watchedListOn(t, func(m *Model) { m.killAsk, m.askedKiller = "s01", &killerStub{} }, sessions...)
+	p.Model = listed(t, p.Model, append(slices.Clone(sessions), doing("new", agents.Working, 150*time.Second)))
+	if m, _ := pressKeys(p.Model, press('d'), keyDown, keyEnter); m.Selected() != "new" {
+		t.Errorf("↓⏎ opened %q, want new, below s01", m.Selected())
+	}
+}
+
+// An arrow in a rest goes by the picture from a line the user never chose, so the
+// keys rest on from it.
+func TestAnArrowPressedInARest(t *testing.T) {
+	sessions := workingSessions(5)
+	p := watchedList(t, sessions...)
+	p.moveSessionCursor("s01")
+	p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
+	*p.now = p.now.Add(250 * time.Millisecond)
+	p.Model, _ = pressKeys(p.Model, keyDown)
+	for _, tt := range []struct {
+		wait time.Duration
+		want string
+	}{{60 * time.Millisecond, ""}, {239 * time.Millisecond, ""}, {time.Millisecond, "s03"}} {
+		*p.now = p.now.Add(tt.wait)
+		if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != tt.want {
+			t.Errorf("%v after the change, Enter opened %q, want %q", p.now.Sub(testNow), m.Selected(), tt.want)
+		}
+	}
+}
+
+// Nor does one end a rest that no picture came with: it steps from a line the list
+// picked.
+func TestAnArrowPressedInARestWithNoPicture(t *testing.T) {
+	sessions := workingSessions(6)
+	for name, tt := range map[string]struct {
+		stage         func(*Model)
+		before, after []tea.KeyPressMsg
+		wait          time.Duration
+	}{
+		"a filter taken away, the line it goes back to gone": {
+			func(*Model) {}, []tea.KeyPressMsg{keySlash, press('0')}, []tea.KeyPressMsg{keyEsc}, time.Minute,
+		},
+		"an applied filter cleared, its line gone": {
+			func(*Model) {}, []tea.KeyPressMsg{keySlash, press('s'), keyTab, keyDown, keyDown, keyDown}, []tea.KeyPressMsg{keyEsc}, 0,
+		},
+		"the prompt the picker opened on, its session gone": {
+			func(m *Model) { m.killAsk, m.askedKiller = "s03", &killerStub{} }, nil, []tea.KeyPressMsg{press('d')}, 0,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedListOn(t, tt.stage, sessions...)
+			p.moveSessionCursor("s03")
+			p.Model, _ = pressKeys(p.Model, tt.before...)
+			p.Model = listed(t, stood(p.Model), without(sessions, "s03"))
+			*p.now = p.now.Add(tt.wait)
+			m, _ := pressKeys(p.Model, append(tt.after, keyDown)...)
+			requireKeysRest(t, m)
+			*p.now = p.now.Add(moveSettle)
+			if m, _ := pressKeys(m, keyEnter); m.Selected() == "" {
+				t.Error("a moment after the arrow, Enter opened nothing")
+			}
+		})
+	}
+}
+
+// Arrows held down rest the keys no longer than 600 ms after the change.
+func TestSteadyArrowsDontKeepTheKeysResting(t *testing.T) {
+	sessions := workingSessions(9)
+	p := watchedList(t, sessions...)
+	p.moveSessionCursor("s01")
+	p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
+	for at := 50 * time.Millisecond; at <= 700*time.Millisecond; at += 50 * time.Millisecond {
+		*p.now = testNow.Add(at)
+		p.Model, _ = pressKeys(p.Model, keyDown)
+		if awake := p.chosenItem() != nil; awake != (at >= 2*moveSettle) {
+			t.Errorf("%v after the change, arrows held down, the keys awake: %v", at, awake)
+		}
+	}
+}
+
+// The highlight has moved on already from a session gone from behind its prompt.
+func TestSnoozingAGoneSessionStepsPastNoOther(t *testing.T) {
+	sessions := workingSessions(5)
+	p := watchedList(t, sessions...)
+	p.sessionSnoozer = &snoozerStub{working: []string{"s01"}}
+	p.moveSessionCursor("s01")
+	p.Model, _ = pressKeys(p.Model, press('z'))
+	p.Model = listed(t, p.Model, without(sessions, "s01"))
+	behind := idOf(p.highlighted())
+	m, _ := pressKeys(p.Model, press('y'))
+	if got := idOf(m.highlighted()); got != behind {
+		t.Errorf("y stepped on from %v to %v", behind, got)
+	}
+}
+
+// A rename changes what the list will show, so nothing is read from before it:
+// a tap means what is on its row, and not what was behind the prompt's.
+func TestARenameLeavesNoPictureBehind(t *testing.T) {
+	sessions := workingSessions(4)
+	p := watchedList(t, sessions...)
+	p.sessionLabeller = &recordingLabeller{}
+	p.moveSessionCursor("s01")
+	p.Model, _ = pressKeys(p.Model, press('r'))
+	p.Model = listed(t, p.Model, append(slices.Clone(sessions), doing("new", agents.Working, 150*time.Second)))
+	m, _ := pressKeys(p.Model, keyEnter)
+	if len(m.lately()) != 0 {
+		t.Error("the rename left a picture")
+	}
+	if opened, _ := pressKeys(m, keyDown, keyEnter); opened.Selected() != "new" {
+		t.Errorf("↓⏎ opened %q, want new, below s01", opened.Selected())
+	}
+}
+
+// Stepping the preview on is the user's own doing, so the keys are awake on the
+// session it leaves them on.
+func TestEnterOpensWhatThePreviewWasSteppedTo(t *testing.T) {
+	p := watchedList(t, workingSessions(4)...)
+	p.history = newPreviewHistory(keymapParityHistory{})
+	p.moveSessionCursor("s01")
+	p.Model = stood(resizedTo(t, p.Model, 73, 36))
+	p.Model, _ = pressKeys(p.Model, keySpace, keyDown, keySpace)
+	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "s02" {
+		t.Errorf("Enter opened %q, want s02, which the preview was stepped to", m.Selected())
 	}
 }

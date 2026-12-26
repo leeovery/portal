@@ -103,6 +103,32 @@ func Blank(capture []byte) bool {
 	return true
 }
 
+// pen is an SGR sequence, and penReset one that puts the pen back as it began.
+var (
+	pen      = regexp.MustCompile(sgr)
+	penReset = regexp.MustCompile(`\x1b\[0?m`)
+)
+
+// Tail is the end of capture from its last rows lines on, all of it for 0 or
+// where it holds no more, opened with the pen its first is drawn in: zmx writes
+// a pen as it changes, which can be any number of rows above.
+func Tail(capture []byte, rows int) []byte {
+	if rows <= 0 {
+		return capture
+	}
+	cut := len(capture)
+	for range rows {
+		if cut = bytes.LastIndexByte(capture[:cut], '\n'); cut < 0 {
+			return capture
+		}
+	}
+	above := capture[:cut+1]
+	if resets := penReset.FindAllIndex(above, -1); len(resets) > 0 {
+		above = above[resets[len(resets)-1][1]:]
+	}
+	return slices.Concat(bytes.Join(pen.FindAll(above, -1), nil), capture[cut+1:])
+}
+
 // The parts of the closing state below that recur: a pen (SGR) and a
 // hyperlink, opened or closed (OSC 8).
 const (

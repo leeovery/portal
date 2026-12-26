@@ -26,14 +26,15 @@ type SessionsMsg struct {
 	// stamp what the files behind the list stood at then.
 	read  uint64
 	stamp Stamp
+	// Stop is the sessions' last stop, as the listing read it.
+	Stop Stop
 }
 
 // sessionRows draws the list's rows as the model has it now.
 func (m Model) sessionRows() sessionRows {
-	w, _ := m.termDims()
 	return sessionRows{
-		theme: m.themeState.active, colourless: m.colourless, terminal: w, now: m.asOf,
-		picked: m.selectedSessions, gone: m.goneFlagged,
+		theme: m.themeState.active, colourless: m.colourless, now: m.asOf,
+		picked: m.selectedSessions, gone: m.goneFlagged, stop: m.stop,
 	}
 }
 
@@ -48,17 +49,15 @@ func (m Model) sessionsHeight() int {
 const blankOverFooter = 1
 
 // applySessionListSize gives the list the rows the page's header, notice band
-// and footer leave it.
+// and footer leave it, and the width its preview does.
 func (m *Model) applySessionListSize() {
 	m.sessionBandRows = m.sessionBandHeight()
 	width := m.contentWidth()
 	reserved := m.headerHeight(width) + m.sessionBandRows + blankOverFooter + m.sessionFooterHeight(width)
-	m.sessionList.setSize(width, max(m.sessionsHeight()-reserved, 0))
+	m.sessionList.setSize(m.listWidth(), max(m.sessionsHeight()-reserved, 0))
 }
 
-func (m Model) sessionFooterHeight(width int) int {
-	return lipgloss.Height(renderSessionsFooter(nil, width, m.themeState.active, m.colourless))
-}
+func (m Model) sessionFooterHeight(width int) int { return m.chromeAt(width).sessionFooter }
 
 // sessionBandHeight is measured off the very rows viewSessionList composes, so
 // what is reserved is what is drawn.
@@ -70,10 +69,15 @@ func (m Model) sessionBandHeight() int {
 	return lipgloss.Height(slot)
 }
 
-// fitSessionBand gives the list its room again once the band over it has come
-// or gone.
-func (m *Model) fitSessionBand() {
-	if m.sessionList.Width() > 0 && m.sessionBandHeight() != m.sessionBandRows {
+// fitSessionList notes the rows of the band over the list, and gives the list its
+// room again once that, or the preview beside it, has come or gone.
+func (m *Model) fitSessionList() {
+	rows := m.sessionBandHeight()
+	if rows == m.sessionBandRows && m.listWidth() == m.sessionList.Width() {
+		return
+	}
+	m.sessionBandRows = rows
+	if m.sessionList.Width() > 0 {
 		m.applySessionListSize()
 	}
 }
@@ -105,7 +109,7 @@ func (m *Model) rebuildSessionList() {
 	}
 	rows := make([]SessionItem, len(sessions))
 	for i, s := range sessions {
-		rows[i] = SessionItem{Session: s, Place: m.placeOf(s), Home: m.home}
+		rows[i] = SessionItem{Session: s, Place: m.places.placeOf(s), Home: m.home}
 	}
 	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds, m.hiddenGroups()), m.cursorHeld())
 	m.applySessionListSize()
@@ -142,6 +146,7 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 		m.sessionsRead = max(m.sessionsRead, msg.read)
 		m.listed, m.listErr = true, nil
 		m.sessionsStamp = msg.stamp.Sessions
+		m.takeInStop(msg.Stop)
 		cmd = tea.Batch(m.applySessions(msg.Sessions), m.findPlaces())
 	}
 	switch failure := cmp.Or(msg.actionErr, msg.Err); {
@@ -168,6 +173,7 @@ func (m Model) readListing() SessionsMsg {
 	m.readings.noteListing(m.clock())
 	msg := SessionsMsg{read: m.readings.begin(), stamp: m.stamp()}
 	msg.Sessions, msg.Err = m.sessionLister.ListSessions()
+	msg.Stop = m.readStop()
 	return msg
 }
 
@@ -192,6 +198,13 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if _, said := m.openingClaim(); said && keyIsCode(msg, tea.KeyEscape) {
+			m.dropOpen()
+			return m, nil
+		}
+		if m.previewForm() == previewWhole {
+			return m.updateWholePreview(msg)
+		}
 		// Esc dismisses the banner without falling through to the mode-exit branch,
 		// so a second Esc exits the mode; every other actionable key clears the
 		// banner and continues to its handler.
@@ -202,6 +215,9 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
+		if m.answersStop(msg) {
+			return m.answerStop(), nil
+		}
 		// One key, one intent: clear the flash as a side effect and fall through to
 		// the keystroke's normal handler, but for the Esc that answers the start-up
 		// warnings.
@@ -211,29 +227,26 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if keyIsCtrlC(msg) {
 			return m, tea.Quit
 		}
-		// While filtering, every key is a literal filter character — the rune
-		// cases below all depend on this guard.
-		if m.sessionList.SettingFilter() {
-			break
+		if m.scrollPreview(msg) {
+			return m, nil
 		}
-		// Opening our modal also consumes the key, so bubbles/list never toggles
-		// its own help.
+		// The footer names it while finding too, so there it is no text to find by.
 		if isRuneKey(msg, "?") {
 			m.modal, m.helpScroll = modalHelp, 0
 			return m, nil
 		}
+		// While finding, a letter is text to find by, and the rune cases below all
+		// depend on this guard. Enter opens the match under the cursor, but in a pick,
+		// where it hands the keys back to the list for the matches to be marked.
+		if m.sessionList.SettingFilter() {
+			if keyIsCode(msg, tea.KeyEnter) && !m.multiSelectMode {
+				return m.handleSessionListEnter()
+			}
+			break
+		}
 		// Bound before the rune handlers so it never collides with them.
 		if keyIsCode(msg, tea.KeySpace) {
-			si, ok := m.chosenSession()
-			if !ok {
-				return m, nil
-			}
-			cmd, ok := m.openSessionPreview(si.Session)
-			if !ok {
-				return m, nil
-			}
-			m.activePage = pagePreview
-			return m, cmd
+			return m.togglePreview()
 		}
 		switch {
 		case keyIsCode(msg, tea.KeyEscape):
@@ -304,12 +317,17 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	if by, ok := moveOf(msg); ok && !m.sessionList.SettingFilter() {
+	if by, ok := moveOf(msg); ok {
 		m.step(by)
+		m.sessionList.noteChosen()
 		return m, nil
 	}
+	finding := m.sessionList.SettingFilter()
 	var cmd tea.Cmd
 	m.sessionList, cmd = m.sessionList.Update(msg)
+	if finding && !m.sessionList.SettingFilter() {
+		m.forgetPictures()
+	}
 	return m, cmd
 }
 
@@ -363,11 +381,17 @@ func (m Model) viewSessionList() string {
 	case modalHelp:
 		return m.viewHelpModal()
 	}
+	if m.previewForm() == previewWhole {
+		return m.viewWholePreview()
+	}
 	rows := []string{headerBlockUnder(m.sessionsHeader(), width, th, m.colourless)}
 	if slot := m.renderSessionBandSlot(); slot != "" {
 		rows = append(rows, slot)
 	}
 	if list := m.sessionListBody(); len(list) > 0 {
+		if m.previewForm() == previewBeside {
+			list = m.besideList(list)
+		}
 		rows = append(rows, strings.Join(list, "\n"))
 	}
 	for range blankOverFooter {
@@ -385,10 +409,10 @@ func (m Model) sessionListBody() []string {
 	case height <= 0:
 		return nil
 	case m.sessionListNoMatches():
-		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.contentWidth(), height, th, m.colourless)
+		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.listWidth(), height, th, m.colourless)
 		return strings.Split(body, "\n")
 	case m.sessionListEmpty() && m.listReady():
-		row := m.sessionRows().row(m.contentWidth(), false)
+		row := m.sessionRows().row(m.listWidth(), false)
 		row.to(markColumn)
 		row.putWithin(row.width, plain(textMuted), emptySessionsMessage)
 		return append([]string{row.String()}, make([]string, height-1)...)

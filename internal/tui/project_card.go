@@ -56,7 +56,7 @@ func (m Model) handleEditSessionProjectKey() (tea.Model, tea.Cmd) {
 	if !ok || m.projectEditor == nil || m.aliasEditor == nil {
 		return m, nil
 	}
-	if dir := m.projectDir(si.Session); dir != "" {
+	if dir := m.places.projectDir(si.Session); dir != "" {
 		if stored, known := m.projectAt(dir); known {
 			return m.editProjectOf(stored)
 		}
@@ -242,7 +242,7 @@ func (m Model) projectAt(dir string) (project.Project, bool) {
 	if p, ok := m.projectSpelled(dir); ok {
 		return p, true
 	}
-	p, _, ok := m.projectIndex.Match(dir)
+	p, _, ok := m.places.index.Match(dir)
 	return p, ok
 }
 

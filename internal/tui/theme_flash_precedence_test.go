@@ -362,7 +362,7 @@ func applyThemeFlashFilter(t *testing.T, m Model, query string, locked bool) Mod
 		m = pressPanelKey(t, m, tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	if locked {
-		m = pressPanelKey(t, m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		m = pressPanelKey(t, m, tea.KeyPressMsg{Code: tea.KeyTab})
 	}
 	return m
 }
