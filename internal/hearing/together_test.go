@@ -1,6 +1,7 @@
 package hearing_test
 
 import (
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -399,37 +400,157 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 			// mark is what is news of it at the prompt, Shell for nothing.
 			mark agents.Mark
 		}{{"state=clear", agents.Shell}, {"state=idle", agents.Shell}, {"state=working", agents.Shell}, {"state=blocked", agents.Shell}, {"state=done", agents.Finished}, {"state=error", agents.Asking}} {
-			hearingTest(t, "the other's last word, "+last.says+", is none of its, "+was.says, func(t *testing.T, w *world) {
-				w.hear()
-				agent := w.runs(work, first)
-				w.reports(work, was.says)
-				before := w.assertShows(was.mark, was.work)
-				w.runs(work, second)
-				w.reports(work, "state=idle")
-				w.fake.Print(work, osc("state=idle"))
-				synctest.Wait()
-				w.fake.Print(work, osc(last.says))
-				synctest.Wait()
-				w.exits(work, second)
-				ended := time.Now()
-				settle()
+			for _, heard := range []bool{true, false} {
+				hearingTest(t, fmt.Sprintf("the other's last word, %s, is none of its, %s, the other's first told %v", last.says, was.says, heard), func(t *testing.T, w *world) {
+					w.hear()
+					agent := w.runs(work, first)
+					w.reports(work, was.says)
+					before := w.assertShows(was.mark, was.work)
+					if heard {
+						w.runs(work, second)
+						w.reports(work, "state=idle")
+						w.lastWord(second, "state=idle", last.says)
+					} else {
+						w.resting(was.says)
+						w.runs(work, second)
+						w.lastWord(second, last.says)
+					}
+					ended := time.Now()
+					settle()
 
-				want := before
-				if last.mark != agents.Shell {
-					want = agents.Doing{Mark: last.mark, Since: ended.UTC()}
-				}
-				if got := w.assertShows(want.Mark, was.work); got.Mark != want.Mark || !got.Since.Equal(want.Since) {
-					t.Errorf("at the prompt it is %+v, want %+v", got, want)
-				}
-				w.foreground(work, agent)
-				if got := w.assertShows(was.mark, was.work); got != before {
-					t.Errorf("once back it is %+v, want %+v as before", got, before)
-				}
-				w.reports(work, was.says)
-				if got := w.assertShows(was.mark, was.work); got != before {
-					t.Errorf("once it speaks it is %+v, want %+v as before", got, before)
-				}
-			})
+					want := before
+					if last.mark != agents.Shell {
+						want = agents.Doing{Mark: last.mark, Since: ended.UTC()}
+					}
+					if got := w.assertShows(want.Mark, was.work); got.Mark != want.Mark || !got.Since.Equal(want.Since) {
+						t.Errorf("at the prompt it is %+v, want %+v", got, want)
+					}
+					w.foreground(work, agent)
+					if got := w.assertShows(was.mark, was.work); got != before {
+						t.Errorf("once back it is %+v, want %+v as before", got, before)
+					}
+					w.reports(work, was.says)
+					if got := w.assertShows(was.mark, was.work); got != before {
+						t.Errorf("once it speaks it is %+v, want %+v as before", got, before)
+					}
+				})
+			}
 		}
+	}
+
+	hearingTest(t, "nor is one's last word the other's, suspended though it was the last to report", func(t *testing.T, w *world) {
+		w.hear()
+		one := w.runs(work, first)
+		w.reports(work, "state=idle")
+		two := w.runs(work, second)
+		w.reports(work, "state=working")
+		w.resting("state=working")
+		w.foreground(work, one)
+		time.Sleep(time.Millisecond)
+		w.lastWord(first, "state=clear")
+		settle()
+
+		w.assertShows(agents.Working, agents.AtWork)
+		w.foreground(work, two)
+		w.assertShows(agents.Working, agents.AtWork)
+	})
+
+	hearingTest(t, "on in the background, what it says is its own while it is the last to report", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, first)
+		w.reports(work, "state=idle")
+		w.foreground(work)
+		w.background(agent)
+		w.assertShows(agents.Idle, agents.WorkUntold)
+		w.reports(work, "state=working")
+		w.assertShows(agents.Working, agents.AtWork)
+		w.reports(work, "state=idle")
+		w.assertShows(agents.Idle, agents.WorkUntold)
+		w.foreground(work, agent)
+		w.assertShows(agents.Idle, agents.NotAtWork)
+	})
+
+	hearingTest(t, "and may be at work whatever it is given of another's", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, first)
+		w.reports(work, "state=working")
+		w.resting("state=working")
+		w.foreground(work)
+		w.background(agent)
+		w.runs(work, second)
+		w.lastWord(second, "state=clear")
+		settle()
+		w.assertShows(agents.Shell, agents.WorkUntold)
+	})
+
+	for _, last := range []string{"state=idle", "state=done", "state=blocked", "state=clear"} {
+		hearingTest(t, "on in the background after another, whether it is at work can't be told, though it last said "+last, func(t *testing.T, w *world) {
+			w.hear()
+			agent := w.runs(work, first)
+			w.reports(work, last)
+			w.runs(work, second)
+			w.reports(work, "state=idle")
+			w.exits(work, second)
+			w.background(agent)
+			w.reports(work, "state=working")
+			w.assertWork(agents.WorkUntold)
+			w.restarts()
+			w.assertWork(agents.WorkUntold)
+
+			w.foreground(work, agent)
+			w.reports(work, "state=working")
+			w.assertShows(agents.Working, agents.AtWork)
+		})
+	}
+}
+
+// Every process is listed once at most as the reports there are to trace are,
+// however many programs of however many sessions run on without the terminal.
+func TestHearingListsTheProcessesOnceATrace(t *testing.T) {
+	hearingTest(t, "for every program behind", func(t *testing.T, w *world) {
+		names := []string{work, "api-x7Kd9a", "docs-Rf4TmZ", "blog-Kd92mQ"}
+		for i, name := range names[1:] {
+			w.add(name, 200+i)
+		}
+		w.hear()
+		for i, name := range names {
+			agent := w.runsTogether(name, 5000+10*i, 5001+10*i)
+			w.reports(name, "state=working")
+			w.runs(name, 6000+i)
+			w.background(agent...)
+		}
+		before := w.listed()
+		for _, name := range names {
+			w.fake.Print(name, osc("state=idle"))
+		}
+		settle()
+		// The first heard may be traced before the rest are.
+		if got := w.listed() - before; got == 0 || got > 2 {
+			t.Errorf("listed %d times for four sessions, want once a trace", got)
+		}
+	})
+}
+
+// resting has the session print a report again, traced at once, so that what
+// comes next waits out the rest that follows.
+func (w *world) resting(says string) {
+	w.fake.Print(work, osc(says))
+	synctest.Wait()
+}
+
+// lastWord has the program of pid print reports, the last of them as it exits,
+// before it can be traced.
+func (w *world) lastWord(pid int, says ...string) {
+	for _, report := range says {
+		w.fake.Print(work, osc(report))
+		synctest.Wait()
+	}
+	w.exits(work, pid)
+}
+
+func (w *world) assertWork(want agents.Work) {
+	w.t.Helper()
+	if got := w.work(work); got != want {
+		w.t.Errorf("its work is %d, want %d\nwritten = %+v", got, want, w.written()[work])
 	}
 }

@@ -147,7 +147,7 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 	stage := func(t *testing.T, state programstatus.State) *backendtest.Fake {
 		t.Helper()
 		fake, dir := stageSnoozeLine(t)
-		stageAgents(t, dir, agents.Records{"api-x7Kd9a": heardRecord(state, joinCreated, thisProcess(t))})
+		stageAgents(t, dir, agents.Records{"api-x7Kd9a": heardRecord(state, joinCreated, suspendedProgram(t))})
 		return fake
 	}
 
@@ -177,7 +177,7 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 	} {
 		t.Run("at work "+name+", it is left running but for --force", func(t *testing.T) {
 			fake, dir := stageSnoozeLine(t)
-			stageAgents(t, dir, agents.Records{"api-x7Kd9a": tc.heard(heardRecord(programstatus.Working, joinCreated, thisProcess(t)))})
+			stageAgents(t, dir, agents.Records{"api-x7Kd9a": tc.heard(heardRecord(programstatus.Working, joinCreated, suspendedProgram(t)))})
 
 			_, _, err := runRootCmd(t, "snooze", "api-x7Kd9a")
 			if err == nil || !strings.Contains(err.Error(), "api-x7Kd9a was left running: "+tc.why) || len(killed(fake)) != 0 {
@@ -245,6 +245,14 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("one idle, running on in the background, is left running, since it may be at work", func(t *testing.T) {
+		fake, dir := stageSnoozeLine(t)
+		stageAgents(t, dir, agents.Records{"api-x7Kd9a": heardRecord(programstatus.Idle, joinCreated, backgroundProgram(t))})
+		if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a"); err == nil || !strings.Contains(err.Error(), "nothing says whether its program is working. --force") || len(killed(fake)) != 0 {
+			t.Errorf("error = %v, ended %q; want it left, since nothing can tell", err, killed(fake))
+		}
+	})
 
 	t.Run("one nothing can tell of is left running, but for --force", func(t *testing.T) {
 		fake, dir := stageSnoozeLine(t)

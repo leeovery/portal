@@ -50,7 +50,9 @@ type world struct {
 	// suspended, and on the session each process is of, its own among them.
 	holding map[string][]backend.Process
 	stopped map[int]bool
-	on      map[int]string
+	// listings is how often every process has been listed.
+	listings int
+	on       map[int]string
 }
 
 // saved sets the names there are entries for, and why they can't be read.
@@ -119,6 +121,7 @@ func (w *world) process(pid int) (proctable.Process, error) {
 func (w *world) processes() agents.Processes {
 	return agents.Processes{Read: w.process, List: func() ([]proctable.Process, error) {
 		w.mu.Lock()
+		w.listings++
 		pids := slices.Collect(maps.Keys(w.running))
 		w.mu.Unlock()
 		var procs []proctable.Process
@@ -129,6 +132,12 @@ func (w *world) processes() agents.Processes {
 		}
 		return procs, nil
 	}}
+}
+
+func (w *world) listed() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.listings
 }
 
 // restarts has the next daemon hear, a minute after the last stopped.
@@ -193,6 +202,15 @@ func (w *world) foreground(name string, programs ...backend.Process) {
 	}
 	w.mu.Unlock()
 	w.gives(name, programs)
+}
+
+// background has programs, suspended, run on without the terminal, as bg does.
+func (w *world) background(programs ...backend.Process) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, p := range programs {
+		delete(w.stopped, p.PID)
+	}
 }
 
 func (w *world) gives(name string, programs []backend.Process) {
@@ -309,7 +327,7 @@ func TestHearing(t *testing.T) {
 		w.reports(work, "state=done")
 		w.assertMark(work, agents.Finished, agent)
 		w.reports(work, "state=clear")
-		w.assertMark(work, agents.Shell, backend.Process{})
+		w.assertMark(work, agents.Shell, agent)
 	})
 
 	hearingTest(t, "a state reported again keeps when it began, and one come back to begins again", func(t *testing.T, w *world) {
@@ -466,15 +484,29 @@ func TestHearingTracesEachReportToItsProgram(t *testing.T) {
 		w.assertMark(work, agents.Working, suspended)
 	})
 
-	hearingTest(t, "a report heard while its program is behind the shell is still its own", func(t *testing.T, w *world) {
+	hearingTest(t, "a report heard while its program runs on behind the shell is still its own", func(t *testing.T, w *world) {
 		w.hear()
 		agent := w.runs(work, 4242)
 		w.reports(work, "state=working")
 		w.foreground(work)
+		w.background(agent)
 
 		w.reports(work, "state=idle")
 
 		w.assertMark(work, agents.Idle, agent)
+	})
+
+	hearingTest(t, "but suspended by the time it is traced it is nobody's, and what it said before stands", func(t *testing.T, w *world) {
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=working")
+		w.resting("state=working")
+		w.fake.Print(work, osc("state=idle"))
+		synctest.Wait()
+		w.foreground(work)
+		settle()
+
+		w.assertShows(agents.Working, agents.AtWork)
 	})
 
 	hearingTest(t, "a report nothing can be found behind is nobody's", func(t *testing.T, w *world) {

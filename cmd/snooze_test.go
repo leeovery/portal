@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,9 +20,11 @@ import (
 	"github.com/leeovery/portal/internal/attachkeys"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/proctest"
 	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runner"
@@ -78,7 +82,7 @@ func assertSnoozed(t *testing.T, fake *backendtest.Fake, dir string) {
 }
 
 func TestPickerSnoozerTellsWhatIsAtWork(t *testing.T) {
-	program := thisProcess(t)
+	program, inBackground := suspendedProgram(t), backgroundProgram(t)
 	gone := program
 	gone.Started = gone.Started.Add(-time.Hour)
 	heard := func(state programstatus.State, program backend.Process) agents.Records {
@@ -99,6 +103,7 @@ func TestPickerSnoozerTellsWhatIsAtWork(t *testing.T) {
 		{"asking", heard(programstatus.Blocked, program), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
 		{"finished", heard(programstatus.Done, program), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
 		{"idle", heard(programstatus.Idle, program), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
+		{"idle, running on in the background", heard(programstatus.Idle, inBackground), tui.Session{Created: joinCreated, PID: 4242}, agents.WorkUntold},
 		{"gone, its pid another program's since", heard(programstatus.Working, gone), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
 		{"at work in an earlier session of the name", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(time.Minute), PID: 4243}, agents.NotAtWork},
 		{"none", nil, tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
@@ -150,7 +155,44 @@ func heardOf(created time.Time, pid int, state programstatus.State, at time.Time
 	return r
 }
 
-// thisProcess stands in for a running agent.
+// suspendedProgram stands in for an agent suspended with ctrl-Z, whose last word
+// of its work can be taken.
+func suspendedProgram(t *testing.T) backend.Process {
+	t.Helper()
+	held, program := startProgram(t)
+	if err := held.Signal(held.PID(), syscall.SIGSTOP); err != nil {
+		t.Fatal(err)
+	}
+	if !harnesstest.PollUntil(t, 10*time.Second, time.Millisecond, func() bool {
+		p, err := proctable.Read(program.PID)
+		return err == nil && p.Stopped
+	}) {
+		t.Fatalf("process %d never stopped", program.PID)
+	}
+	return program
+}
+
+// backgroundProgram stands in for an agent that runs on without a terminal's
+// foreground, wherever the tests run.
+func backgroundProgram(t *testing.T) backend.Process {
+	t.Helper()
+	_, program := startProgram(t)
+	return program
+}
+
+func startProgram(t *testing.T) (*proctest.Held, backend.Process) {
+	t.Helper()
+	cmd := exec.Command("/bin/sleep", "60")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	held := proctest.Start(t, cmd, "")
+	p, err := proctable.Read(held.PID())
+	if err != nil {
+		t.Fatalf("read a program just started: %v", err)
+	}
+	return held, backend.Process{PID: p.PID, Started: p.Started}
+}
+
+// thisProcess stands in for a running agent, wherever it runs.
 func thisProcess(t *testing.T) backend.Process {
 	t.Helper()
 	p, err := proctable.Read(os.Getpid())

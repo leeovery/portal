@@ -256,6 +256,39 @@ func TestAnAgentSuspendedForAnotherIsWhatItWasOnceBackAgainstZmx(t *testing.T) {
 	w.assertAsksToSnooze(t, first.session)
 }
 
+// What an agent says from the background once another has reported may be
+// nobody's, so a snooze asks whatever it said last.
+func TestAnAgentInTheBackgroundMayBeAtWorkAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.portal(t, "list")
+	first, second := w.standIn(t, ""), w.standIn(t, "")
+	first.open(t)
+	second.session = first.session
+	p := first.attach(t)
+	p.typeIn(t, first.line+"\r")
+	first.conversation(t)
+	w.awaitHeard(t, first)
+	first.ask(t, "report state=idle")
+	w.awaitDoing(t, first.session, agents.Idle)
+
+	p.typeIn(t, ctrlZ)
+	p.typeIn(t, second.line+"\r")
+	second.conversation(t)
+	second.ask(t, "report state=blocked")
+	w.awaitDoing(t, first.session, agents.Asking)
+	second.ask(t, "exit")
+	w.awaitDoing(t, first.session, agents.Idle)
+	p.typeIn(t, "bg\r")
+	first.ask(t, "report state=working")
+	// Long enough for it to be traced: it is nobody's, so nothing shows it.
+	w.staysDoing(t, first.session, agents.Idle)
+
+	if out, err := w.command("snooze", first.session).CombinedOutput(); err == nil || !strings.Contains(string(out), "nothing says whether its program is working") {
+		t.Errorf("portal snooze = %v, %s; want it left, since nothing can tell", err, out)
+	}
+	w.assertRunning(t, first.session)
+}
+
 // What an agent finished stands after it, though it went with part of it still
 // asking.
 func TestAnAgentKilledAsPartOfItAsksHadFinishedAgainstZmx(t *testing.T) {

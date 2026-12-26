@@ -105,8 +105,7 @@ func (s *session) become(live backend.Session, c *connection) bool {
 }
 
 // reporters is who may have made a report: any of programs, none for nobody. In
-// group, known only where a crowd is, they had the terminal; with no programs
-// it is the crowd that did before.
+// group, known only where a crowd is, they had the terminal.
 type reporters struct {
 	programs []backend.Process
 	group    int
@@ -146,7 +145,8 @@ func (s *session) by(who reporters, running []agents.Record) bool {
 		s.Said.Resume(s.behind[i].spoken)
 		s.behind = slices.Delete(s.behind, i, i+1)
 	}
-	if len(was.Said) > 0 && among(was.Record) {
+	// One that has said nothing that is kept may yet be at work in the background.
+	if among(was.Record) {
 		s.behind = append([]*behind{was}, s.behind[:min(len(s.behind), maxBehind-1)]...)
 	}
 	s.name(who)
@@ -171,11 +171,8 @@ func latest(a, b time.Time) time.Time {
 // name has who be those that report, and is false when they were already.
 func (s *session) name(who reporters) bool {
 	programs, crowd := who.programs, 0
-	switch {
-	case len(programs) > agents.MaxTogether:
+	if len(programs) > agents.MaxTogether {
 		programs, crowd = nil, who.group
-	case len(programs) == 0:
-		crowd = who.group
 	}
 	were := s.Programs()
 	if s.Crowd == crowd && len(were) == len(programs) && !slices.ContainsFunc(programs, func(p backend.Process) bool { return !holds(were, p) }) {
@@ -317,7 +314,8 @@ func (k *keeper) records() agents.Records {
 	records := agents.Records{}
 	for name, s := range k.sessions {
 		s.given = s.Untraced
-		if r := s.Record; len(r.Said)+len(s.behind) > 0 {
+		// A program that has said nothing that is kept may yet be at work.
+		if r := s.Record; len(r.Said)+len(s.behind)+len(r.Programs()) > 0 {
 			// It is written while the ears go on changing the session's own.
 			r.Said, r.Behind = slices.Clone(r.Said), s.recordsBehind()
 			records[name] = r
