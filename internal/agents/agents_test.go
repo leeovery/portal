@@ -93,7 +93,7 @@ func TestDoingOfEachReport(t *testing.T) {
 	for _, tt := range []struct {
 		state programstatus.State
 		want  agents.Mark
-	}{{idle, agents.Idle}, {working, agents.Working}, {blocked, agents.Asking}, {failed, agents.Asking}} {
+	}{{idle, agents.Idle}, {working, agents.Working}, {blocked, agents.Asking}} {
 		held := record(at(tt.state, ""))
 		t.Run(tt.state.String()+" stands while its program runs, looked at or not", func(t *testing.T) {
 			assertDoing(t, doing(t, held, time.Time{}, programRuns()), tt.want, minute(0))
@@ -131,6 +131,60 @@ func TestDoingOfEachReport(t *testing.T) {
 	})
 }
 
+// An error waits on the user as a question does, but outlasts its program as a
+// finish does.
+func TestDoingOfAnError(t *testing.T) {
+	held, nobodys := record(at(failed, "")), record(at(failed, ""))
+	nobodys.Program = backend.Process{}
+
+	t.Run("it asks while its program runs, looked at or not", func(t *testing.T) {
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Asking, minute(0))
+		assertDoing(t, doing(t, held, minute(1), programRuns()), agents.Asking, minute(0))
+	})
+	for _, p := range programGone() {
+		t.Run("it asks until somebody looks, and is then gone, "+p.name, func(t *testing.T) {
+			assertDoing(t, doing(t, held, time.Time{}, p), agents.Asking, minute(0))
+			assertDoing(t, doing(t, held, minute(-1), p), agents.Asking, minute(0))
+			assertDoing(t, doing(t, held, minute(1), p), agents.Shell, time.Time{})
+		})
+	}
+	t.Run("and by no program known", func(t *testing.T) {
+		assertDoing(t, doing(t, nobodys, time.Time{}, programRuns()), agents.Asking, minute(0))
+		assertDoing(t, doing(t, nobodys, minute(1), programRuns()), agents.Shell, time.Time{})
+	})
+
+	gone := programGone()[0]
+	t.Run("said again after a look, it asks again", func(t *testing.T) {
+		again := record(at(failed, ""), at(working, "a"), at(failed, ""))
+		assertDoing(t, doing(t, again, minute(1), gone), agents.Asking, minute(2))
+		assertDoing(t, doing(t, again, minute(2), gone), agents.Shell, time.Time{})
+	})
+	t.Run("a part's asks once the root that spoke for it has gone", func(t *testing.T) {
+		part := record(at(failed, "a"), at(working, ""))
+		assertDoing(t, doing(t, part, time.Time{}, programRuns()), agents.Working, minute(1))
+		assertDoing(t, doing(t, part, time.Time{}, gone), agents.Asking, minute(0))
+	})
+	t.Run("it outlasts what its program is blocked on", func(t *testing.T) {
+		blockedToo := record(at(failed, "a"), at(blocked, "b"))
+		assertDoing(t, doing(t, blockedToo, minute(1), gone), agents.Shell, time.Time{})
+		assertDoing(t, doing(t, blockedToo, time.Time{}, gone), agents.Asking, minute(0))
+	})
+
+	// left is what an earlier program was stopped by as the one running reported.
+	left := func(reports ...programstatus.Report) agents.Record {
+		held := record(append([]programstatus.Report{at(failed, "")}, reports...)...)
+		held.Said.GiveWay(minute(1))
+		return held
+	}
+	t.Run("an earlier program's asks over the parts of a later one until it is looked at", func(t *testing.T) {
+		assertDoing(t, doing(t, left(at(working, "a")), time.Time{}, programRuns()), agents.Asking, minute(0))
+		assertDoing(t, doing(t, left(at(working, "a")), minute(2), programRuns()), agents.Working, minute(1))
+	})
+	t.Run("and goes at the later one's own word", func(t *testing.T) {
+		assertDoing(t, doing(t, left(at(working, "")), time.Time{}, programRuns()), agents.Working, minute(1))
+	})
+}
+
 func TestDoingOfSeveralRecords(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
@@ -163,7 +217,7 @@ func TestDoingOfSeveralRecords(t *testing.T) {
 }
 
 // A report whose program is yet to be looked for is known to be nobody's, so it
-// shows nothing but a finish, whichever program runs.
+// shows nothing but a finish or an error, whichever program runs.
 func TestDoingOfWhatIsUntraced(t *testing.T) {
 	// untraced is reports with those from the second on yet to be traced.
 	untraced := func(reports ...programstatus.Report) agents.Record {
@@ -171,7 +225,7 @@ func TestDoingOfWhatIsUntraced(t *testing.T) {
 		held.Untraced = minute(1)
 		return held
 	}
-	for _, state := range []programstatus.State{idle, working, blocked, failed} {
+	for _, state := range []programstatus.State{idle, working, blocked} {
 		t.Run(state.String()+" shows nothing", func(t *testing.T) {
 			assertDoing(t, doing(t, untraced(at(cleared, ""), at(state, "")), time.Time{}, programRuns()), agents.Shell, time.Time{})
 		})
@@ -179,6 +233,11 @@ func TestDoingOfWhatIsUntraced(t *testing.T) {
 	t.Run("done is finished, until somebody looks", func(t *testing.T) {
 		held := untraced(at(working, ""), at(done, ""))
 		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Finished, minute(1))
+		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Shell, time.Time{})
+	})
+	t.Run("an error asks, until somebody looks", func(t *testing.T) {
+		held := untraced(at(working, ""), at(failed, ""))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Asking, minute(1))
 		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Shell, time.Time{})
 	})
 	t.Run("what the program before it said shows beside it, while that runs", func(t *testing.T) {

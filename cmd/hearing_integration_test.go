@@ -157,6 +157,29 @@ func TestAnAgentKilledAsPartOfItAsksHadFinishedAgainstZmx(t *testing.T) {
 	w.staysDoing(t, a.session, agents.Finished)
 }
 
+// An agent stopped by an error with nobody there is news until its session is
+// opened, though it has gone and the daemon has started again since.
+func TestAnAgentsErrorOutlastsItUntilItsSessionIsOpenedAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.portal(t, "list")
+	a := w.heardAgent(t)
+	a.ask(t, "report state=error")
+	w.awaitDoing(t, a.session, agents.Asking)
+	erred := w.doing(t, a.session)
+
+	a.ask(t, "crash")
+	w.staysDoing(t, a.session, agents.Asking)
+	w.endSaver(t)
+	w.portal(t, "list")
+	if now := w.doing(t, a.session); now != erred {
+		t.Errorf("a daemon started since has it doing %+v, want what it was, %+v", now, erred)
+	}
+
+	a.attach(t)
+	w.awaitDoing(t, a.session, agents.Shell)
+	w.assertRunning(t, a.session)
+}
+
 // Every open is a take, which drops every client of the session, the daemon's
 // connection among them.
 func TestDaemonHearsOnThroughATakeAgainstZmx(t *testing.T) {
