@@ -493,6 +493,21 @@ func TestCtrlArrowsPageTheListWithThePreviewClosed(t *testing.T) {
 	}
 }
 
+// Typed in the box a space is text to find by, first or last, and with the keys
+// handed back to the list it opens the preview on the match.
+func TestPreview_ASpaceIsTheFindBoxsUntilItHandsTheKeysBack(t *testing.T) {
+	sessions := stepSessions("alpha", "bravo")
+	m := listModel(t, prefs.ModeMostRecent, 120, 30, sessions, project.Catalog{})
+	m.history = newPreviewHistory(historyFor(t, "hi", sessions))
+	m, _ = pressKeys(m, keyRune('/'), keySpaceMsg(), keyRune('b'), keyRune('r'), keySpaceMsg())
+	if got := m.sessionList.FilterValue(); got != " br " || m.previewForm() != previewNowhere {
+		t.Fatalf("the box holds %q, the preview in form %d; want both spaces typed and none open", got, m.previewForm())
+	}
+	if m, _ = pressKeys(m, keyTab, keySpaceMsg()); m.previewForm() != previewBeside || m.preview.session != "bravo" {
+		t.Errorf("Space on the list has the preview in form %d on %q, want it beside the list on bravo", m.previewForm(), m.preview.session)
+	}
+}
+
 // Home and End are the text's while it is typed; shift and an arrow are not.
 func TestPreview_ScrollsWhileFinding(t *testing.T) {
 	sessions := stepSessions("alpha", "bravo")
