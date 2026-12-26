@@ -381,6 +381,23 @@ func TestPoll_RecordsWhereASessionWorks(t *testing.T) {
 		p.assertCwd("api", worktree)
 	})
 
+	t.Run("a session just made is where it was started, until its login shell has had time to start", func(t *testing.T) {
+		w := newWorld(t)
+		s, err := w.fake.Create(t.Context(), "api", "/srv/api", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.fake.SetWorkDir("api", "/private/etc/paths.d")
+		p := &programs{world: w}
+
+		w.poll()
+		p.assertCwd("api", s.Dir)
+
+		w.fake.SetWorkDir("api", worktree)
+		w.after(5 * time.Second)
+		p.assertCwd("api", worktree)
+	})
+
 	t.Run("one that can't be read leaves the one recorded", func(t *testing.T) {
 		p := newPrograms(t, "api")
 		p.move("api", worktree)

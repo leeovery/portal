@@ -23,6 +23,7 @@ type daemonSubject struct {
 	dir     string
 	info    []byte
 	current string
+	now     time.Time
 
 	mu       sync.Mutex
 	leaders  map[string][]byte
@@ -41,6 +42,7 @@ func (s *daemonSubject) Backend() backend.Backend {
 		defer s.mu.Unlock()
 		return slices.Concat(s.refusing, s.working), nil
 	})
+	zmx.FakeNow(b, s.now)
 	return b
 }
 
@@ -95,6 +97,8 @@ func (s *daemonSubject) RunIn(_ *testing.T, dir string) int {
 }
 
 func (s *daemonSubject) SetCurrent(name string) { s.current = name }
+
+func (s *daemonSubject) SetNow(now time.Time) { s.now = now }
 
 // infoOf is the fixture's Info frame, with the cwd the session last took from
 // an OSC 7 in its output.
@@ -215,6 +219,6 @@ func folds(t *testing.T, dir, made, other, why string) string {
 
 func TestContract(t *testing.T) {
 	backendtest.Contract(t, func(t *testing.T) backendtest.Subject {
-		return &daemonSubject{t: t, dir: socketDir(t), info: infoFrame(t), leaders: map[string][]byte{}, cwds: map[string]string{}}
+		return &daemonSubject{t: t, dir: socketDir(t), info: infoFrame(t), leaders: map[string][]byte{}, cwds: map[string]string{}, now: time.Now()}
 	})
 }

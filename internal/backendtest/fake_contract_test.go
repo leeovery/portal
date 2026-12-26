@@ -57,6 +57,8 @@ func (s fakeSubject) RunIn(_ *testing.T, dir string) int {
 
 func (s fakeSubject) SetCurrent(name string) { s.f.SetCurrent(name) }
 
+func (s fakeSubject) SetNow(now time.Time) { s.f.Now = func() time.Time { return now } }
+
 // Lead has the Fake report the variable for the session's leader: it runs no
 // client to mark.
 func (s fakeSubject) Lead(_ *testing.T, session, variable, value string) {
