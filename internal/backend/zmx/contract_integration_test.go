@@ -28,12 +28,19 @@ import (
 // little.
 const contractCeiling = 500 * time.Millisecond
 
+// scanCeiling bounds every call beside a crashed session, whose socket is proved
+// to have no daemon by a read of every process on the machine: a busy one takes
+// longer over that than a zmx over its answer.
+const scanCeiling = 5 * time.Second
+
 // zmxSubject runs the driver over the pinned zmx build. It makes sessions
 // with zmx run, which takes names zmx attach reads as flags; a stopped daemon
 // is silent, and a SIGKILLed one leaves a socket that refuses.
 type zmxSubject struct {
-	t       *testing.T
-	b       *zmx.Backend
+	t *testing.T
+	b *zmx.Backend
+	// crashed is set once a crashed session is held.
+	crashed bool
 	current string
 	now     time.Time
 	// printing is what each session HoldPrinting holds prints and reads.
@@ -48,6 +55,11 @@ type printing struct {
 }
 
 func (s *zmxSubject) Backend() backend.Backend {
+	ceiling := contractCeiling
+	if s.crashed {
+		ceiling = scanCeiling
+	}
+	zmx.ShortenCeilings(s.b, ceiling)
 	if s.current == "" {
 		return s.b
 	}
@@ -58,7 +70,7 @@ func (s *zmxSubject) Backend() backend.Backend {
 			return []string{"PATH=/usr/bin:/bin", "ZMX_DIR=" + s.b.Dir(), "ZMX_SESSION=" + s.current}
 		},
 	})
-	zmx.ShortenCeilings(b, contractCeiling)
+	zmx.ShortenCeilings(b, ceiling)
 	zmx.FakeNow(b, s.now)
 	return b
 }
@@ -77,6 +89,7 @@ func (s *zmxSubject) Hold(t *testing.T, name string, state backendtest.State) ba
 		return backend.Session{Name: name}
 	case backendtest.Crashed:
 		crash(t, s.b, name)
+		s.crashed = true
 		return backend.Session{}
 	}
 	return backend.Session{Name: name, Answered: true, Dir: realDir(t, dir)}

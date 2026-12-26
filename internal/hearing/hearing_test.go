@@ -290,6 +290,40 @@ func TestHearingTracesEachReportToItsProgram(t *testing.T) {
 		w.assertMark(work, agents.Working, backend.Process{})
 	})
 
+	hearingTest(t, "what a program says as it ends is not the next one's, though that speaks before either is traced", func(t *testing.T, w *world) {
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=idle")
+		// As above, a report's rest leaves what follows it for the next look.
+		w.fake.Print(work, osc("state=idle"))
+		synctest.Wait()
+		w.fake.Print(work, osc("state=blocked:id=a"))
+		synctest.Wait()
+		time.Sleep(time.Millisecond)
+		w.exits(work, 4242)
+		second := w.runs(work, 4343)
+		w.fake.Print(work, osc("state=idle"))
+		settle()
+
+		w.assertMark(work, agents.Idle, second)
+	})
+
+	hearingTest(t, "nor is what one says while the next to speak is being found", func(t *testing.T, w *world) {
+		during := &interrupted{Fake: w.fake}
+		w.backend = during
+		w.hear()
+		w.runs(work, 4242)
+		during.next = func() {
+			w.exits(work, 4242)
+			time.Sleep(time.Millisecond)
+			w.fake.Print(work, osc("state=done"))
+			time.Sleep(time.Millisecond) // While it is heard.
+		}
+		w.reports(work, "state=blocked:id=a")
+
+		w.assertMark(work, agents.Finished, backend.Process{})
+	})
+
 	hearingTest(t, "a report heard while its program is behind the shell is still its own", func(t *testing.T, w *world) {
 		w.hear()
 		agent := w.runs(work, 4242)
@@ -409,6 +443,22 @@ func TestHearingASessionThatSaysWhichItIsLate(t *testing.T) {
 	})
 }
 
+// interrupted is a Fake that runs next once, between finding the programs it is
+// next asked for and saying what they are.
+type interrupted struct {
+	*backendtest.Fake
+	next func()
+}
+
+func (i *interrupted) Foreground(sessions []backend.Session) (map[string]backend.Process, error) {
+	found, err := i.Fake.Foreground(sessions)
+	if next := i.next; next != nil {
+		i.next = nil
+		next()
+	}
+	return found, err
+}
+
 // dropping is a Fake whose sessions, while drops is set, drop each listener as
 // it begins to hear.
 type dropping struct {
@@ -521,6 +571,81 @@ func TestHearingTakesUpWhatTheLastDaemonHeard(t *testing.T) {
 		w.assertMark(work, agents.Asking, agent)
 		w.reports(work, "state=working")
 		w.assertMark(work, agents.Working, agent)
+	})
+
+	// recalledAt has the program leave the session at body's state, and the daemon
+	// start again.
+	recalledAt := func(w *world, bodies ...string) (backend.Process, agents.Record) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		for _, body := range bodies {
+			w.reports(work, body)
+		}
+		again(w)
+		return agent, w.written()[work]
+	}
+
+	hearingTest(t, "whatever a part of the program says that presses less, until the program itself speaks", func(t *testing.T, w *world) {
+		agent, was := recalledAt(w, "state=blocked")
+		w.reports(work, "state=working:id=a")
+		if r := w.assertMark(work, agents.Asking, agent); !r.Since.Equal(was.Since) {
+			t.Errorf("it asks since %v, want %v as before", r.Since, was.Since)
+		}
+
+		w.reports(work, "state=working")
+		w.assertMark(work, agents.Working, agent)
+	})
+
+	hearingTest(t, "beside what a part of the program says that presses more, and after it", func(t *testing.T, w *world) {
+		agent, _ := recalledAt(w, "state=working")
+		w.reports(work, "state=blocked:id=a")
+		w.assertMark(work, agents.Asking, agent)
+
+		w.reports(work, "state=clear:id=a")
+		w.assertMark(work, agents.Working, agent)
+	})
+
+	hearingTest(t, "for the whole of a program that has spoken for itself, whatever a part of it has finished", func(t *testing.T, w *world) {
+		agent, was := recalledAt(w, "state=working")
+		w.reports(work, "state=done:id=a")
+		if r := w.assertMark(work, agents.Working, agent); r != was {
+			t.Errorf("written = %+v, want %+v as before", r, was)
+		}
+	})
+
+	hearingTest(t, "beside the other parts of one that hasn't", func(t *testing.T, w *world) {
+		agent, was := recalledAt(w, "state=working:id=b")
+		w.reports(work, "state=done:id=a")
+		if r := w.assertMark(work, agents.Finished, agent); r.Beneath.Mark != agents.Working || !r.Beneath.Since.Equal(was.Since) {
+			t.Errorf("written = %+v, want it finished over what it has worked at since %v", r, was.Since)
+		}
+	})
+
+	hearingTest(t, "until another program speaks, whichever part of it does", func(t *testing.T, w *world) {
+		recalledAt(w, "state=blocked")
+		w.exits(work, 4242)
+		second := w.runs(work, 4343)
+		w.reports(work, "state=working:id=a")
+
+		w.assertMark(work, agents.Working, second)
+	})
+
+	hearingTest(t, "from when it was so, though the program says it again", func(t *testing.T, w *world) {
+		for _, body := range []string{"state=working", "state=done"} {
+			_, was := recalledAt(w, body)
+			w.reports(work, body)
+			if r := w.written()[work]; !r.Since.Equal(was.Since) || r.Mark != was.Mark {
+				t.Errorf("%s said again after a restart is %s since %v, want %s since %v as before", body, r.Mark, r.Since, was.Mark, was.Since)
+			}
+			w.stop()
+		}
+	})
+
+	hearingTest(t, "with what it had finished beneath what a part of it asks", func(t *testing.T, w *world) {
+		agent, was := recalledAt(w, "state=done", "state=blocked:id=a")
+		if r := w.assertMark(work, agents.Asking, agent); r != was || r.Beneath.Mark != agents.Finished {
+			t.Errorf("written = %+v after a restart, want %+v as before, finished beneath", r, was)
+		}
 	})
 
 	hearingTest(t, "of another creation, not at all", func(t *testing.T, w *world) {
@@ -640,6 +765,199 @@ func TestHearingManySessions(t *testing.T) {
 		}
 		if !maps.Equal(got, want) {
 			t.Errorf("written = %v, want %v", got, want)
+		}
+	})
+}
+
+// A daemon that died leaves its socket, which nothing tells from a live one's
+// but a call on it, and each call costs a read of every process.
+func TestHearingListensAtASocketFileOnce(t *testing.T) {
+	tries := func(w *world, name string) int {
+		calls := w.fake.CallsTo(backendtest.OpListen)
+		return len(slices.DeleteFunc(calls, func(c backendtest.Call) bool { return c.Name != name }))
+	}
+
+	hearingTest(t, "with no session behind it, until another is made under the name, which is heard at once", func(t *testing.T, w *world) {
+		w.add("stale", 300)
+		w.fake.Crash("stale")
+		w.hear()
+		settleFor(time.Minute)
+		if n := tries(w, "stale"); n != 1 {
+			t.Errorf("it tried %d times in a minute to hear at a socket with no session behind it, want once", n)
+		}
+
+		w.add("stale", 301)
+		settleFor(300 * time.Millisecond)
+		if n := w.fake.Listeners("stale"); n != 1 {
+			t.Errorf("%d listeners a look after a session was made over the socket, want 1", n)
+		}
+	})
+
+	hearingTest(t, "once its daemon has died", func(t *testing.T, w *world) {
+		w.hear()
+		w.fake.Crash(work)
+		settleFor(time.Minute)
+
+		if n := tries(w, work); n != 2 {
+			t.Errorf("it listened %d times, want once while the session ran and once more to find it gone", n)
+		}
+	})
+
+	hearingTest(t, "which holds no record once its entry has gone", func(t *testing.T, w *world) {
+		w.saved(nil, work)
+		w.hear()
+		w.reports(work, "state=done")
+		w.fake.Crash(work)
+		settleFor(10 * time.Second)
+		if _, ok := w.written()[work]; !ok {
+			t.Error("its record went with its entry there, want it kept")
+		}
+		w.saved(nil)
+		settleFor(10 * time.Second)
+
+		if got, ok := w.written()[work]; ok {
+			t.Errorf("its record = %+v with its socket all that is left of it, want it gone", got)
+		}
+	})
+
+	hearingTest(t, "and at the one that takes its place while its daemon lives on", func(t *testing.T, w *world) {
+		w.hear()
+		w.add(work, 101)
+		settleFor(300 * time.Millisecond)
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=working")
+		w.assertMark(work, agents.Working, agent)
+
+		w.add(work, 102)
+		w.fake.SetForeground(work, backend.Process{})
+		settle()
+		w.reports(work, "state=done")
+		w.assertMark(work, agents.Finished, backend.Process{})
+	})
+
+	hearingTest(t, "but again and again at one that turns it away, whose session may yet hear", func(t *testing.T, w *world) {
+		held, _ := w.fake.Held(work)
+		w.fake.TurnAway(work)
+		w.hear()
+		settleFor(time.Minute)
+		w.fake.Add(held)
+		settleFor(6 * time.Second)
+
+		if n := w.fake.Listeners(work); n != 1 {
+			t.Errorf("%d listeners once the session took connections again, want 1", n)
+		}
+	})
+}
+
+// A finish that somebody looked at must not hide the next, whoever's it is.
+func TestHearingTellsOneFinishFromTheNext(t *testing.T) {
+	// assertLater holds the session to have finished again since first was written.
+	assertLater := func(w *world, first agents.Record, program backend.Process) {
+		w.t.Helper()
+		if again := w.assertMark(work, agents.Finished, program); !again.Since.After(first.Since) {
+			w.t.Errorf("it finished at %v, want later than the %v of the finish before", again.Since, first.Since)
+		}
+	}
+
+	hearingTest(t, "by another program", func(t *testing.T, w *world) {
+		w.hear()
+		first := w.runs(work, 4242)
+		w.reports(work, "state=done")
+		finished := w.assertMark(work, agents.Finished, first)
+		w.exits(work, 4242)
+		second := w.runs(work, 4343)
+		w.reports(work, "state=done")
+
+		assertLater(w, finished, second)
+	})
+
+	hearingTest(t, "by another program, neither of them there by the time it was looked for", func(t *testing.T, w *world) {
+		w.hear()
+		w.reports(work, "state=done")
+		finished := w.assertMark(work, agents.Finished, backend.Process{})
+		w.reports(work, "state=done")
+
+		assertLater(w, finished, backend.Process{})
+	})
+
+	hearingTest(t, "by another part of a program that reports no more than its parts", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=working:id=b")
+		w.reports(work, "state=done:id=a")
+		finished := w.assertMark(work, agents.Finished, agent)
+		w.reports(work, "state=done:id=b")
+
+		assertLater(w, finished, agent)
+	})
+
+	hearingTest(t, "but not from itself, once a part that asked meanwhile has its answer", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=done")
+		finished := w.assertMark(work, agents.Finished, agent)
+		w.reports(work, "state=blocked:id=a")
+		w.assertMark(work, agents.Asking, agent)
+		w.reports(work, "state=clear:id=a")
+
+		if again := w.assertMark(work, agents.Finished, agent); !again.Since.Equal(finished.Since) {
+			t.Errorf("it finished at %v, want %v as before", again.Since, finished.Since)
+		}
+	})
+}
+
+func TestHearingCountsWhatEachProgramHasBeenDoingFromItsOwnReport(t *testing.T) {
+	hearingTest(t, "though the one before was doing the same", func(t *testing.T, w *world) {
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=working")
+		w.exits(work, 4242)
+		second := w.runs(work, 4343)
+		before := time.Now()
+		w.reports(work, "state=working")
+
+		if r := w.assertMark(work, agents.Working, second); !r.Since.Equal(before) {
+			t.Errorf("it has worked since %v, want %v, when it said so", r.Since, before)
+		}
+	})
+}
+
+func TestHearingCountsNothingOfAProgramThatHasGone(t *testing.T) {
+	hearingTest(t, "against the finish of one since, itself gone before it was looked for", func(t *testing.T, w *world) {
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=blocked:id=a")
+		w.exits(work, 4242)
+		w.reports(work, "state=done")
+
+		if r := w.assertMark(work, agents.Finished, backend.Process{}); r.Beneath != (agents.Doing{}) {
+			t.Errorf("it is written with %+v beneath, want nothing of the program killed", r.Beneath)
+		}
+	})
+
+	hearingTest(t, "against one that ran before it, and speaks again", func(t *testing.T, w *world) {
+		w.hear()
+		suspended := w.runs(work, 4242)
+		w.reports(work, "state=idle")
+		w.runs(work, 4343)
+		w.reports(work, "state=blocked:id=a")
+		w.exits(work, 4343)
+		w.fake.SetForeground(work, suspended)
+		w.reports(work, "state=working")
+
+		w.assertMark(work, agents.Working, suspended)
+	})
+
+	hearingTest(t, "but that it had finished, beneath what a part of it still asks", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		finished := time.Now()
+		w.reports(work, "state=done")
+		w.reports(work, "state=blocked:id=a")
+
+		r := w.assertMark(work, agents.Asking, agent)
+		if r.Beneath.Mark != agents.Finished || !r.Beneath.Since.Equal(finished) {
+			t.Errorf("it is written with %+v beneath, want it finished at %v", r.Beneath, finished)
 		}
 	})
 }

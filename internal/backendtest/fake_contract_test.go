@@ -10,16 +10,13 @@ import (
 )
 
 // fakeSubject puts the Fake's sessions in each state the contract covers. The
-// Fake has no daemon to stay silent, refuse, hang up or die: one that died left
-// nothing, one that refuses is TurnAway, and each other StopAnswering.
+// Fake has no daemon to stay silent, refuse, hang up or die: one that died is
+// Crash, one that refuses TurnAway, and each other StopAnswering.
 type fakeSubject struct{ f *backendtest.Fake }
 
 func (s fakeSubject) Backend() backend.Backend { return s.f }
 
 func (s fakeSubject) Hold(_ *testing.T, name string, state backendtest.State) backend.Session {
-	if state == backendtest.Crashed {
-		return backend.Session{}
-	}
 	held := backend.Session{
 		Name:    name,
 		Dir:     "/srv/" + name,
@@ -33,6 +30,9 @@ func (s fakeSubject) Hold(_ *testing.T, name string, state backendtest.State) ba
 	case backendtest.Answering:
 		s.f.SetHistory(name, []byte("screen"))
 	case backendtest.Historyless:
+	case backendtest.Crashed:
+		s.f.Crash(name)
+		return backend.Session{}
 	case backendtest.Refusing:
 		s.f.TurnAway(name)
 		return backend.Session{Name: name}

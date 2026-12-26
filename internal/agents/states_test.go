@@ -126,6 +126,31 @@ func TestDoing(t *testing.T) {
 			assert(t, record(agents.Finished), since.Add(-time.Second), p, want{agents.Finished, since})
 		})
 	}
+	// over is top with a mark beneath it that began before it did, or after.
+	over := func(top agents.Mark, beneath agents.Mark, at time.Time) agents.Record {
+		held := record(top)
+		held.Beneath = agents.Doing{Mark: beneath, Since: at}
+		return held
+	}
+	finished := since.Add(-time.Minute)
+	t.Run("asking stands over what it had finished, while its program runs", func(t *testing.T) {
+		assert(t, over(agents.Asking, agents.Finished, finished), time.Time{}, runs, want{agents.Asking, since})
+		assert(t, over(agents.Asking, agents.Finished, finished), looked, runs, want{agents.Asking, since})
+	})
+	for _, p := range gone {
+		t.Run("asking, it had finished "+p.name+", unless somebody has looked", func(t *testing.T) {
+			assert(t, over(agents.Asking, agents.Finished, finished), time.Time{}, p, want{agents.Finished, finished})
+			assert(t, over(agents.Asking, agents.Finished, finished), looked, p, want{})
+		})
+		t.Run("finished with more under way, it is gone once looked at "+p.name, func(t *testing.T) {
+			assert(t, over(agents.Finished, agents.Working, finished), time.Time{}, p, want{agents.Finished, since})
+			assert(t, over(agents.Finished, agents.Working, finished), looked, p, want{})
+		})
+	}
+	t.Run("finished with more under way, it is working once looked at", func(t *testing.T) {
+		assert(t, over(agents.Finished, agents.Working, finished), time.Time{}, runs, want{agents.Finished, since})
+		assert(t, over(agents.Finished, agents.Working, finished), looked, runs, want{agents.Working, finished})
+	})
 	t.Run("finished and looked at since is idle from the look, while its program runs", func(t *testing.T) {
 		assert(t, record(agents.Finished), looked, runs, want{agents.Idle, looked})
 	})
@@ -196,7 +221,11 @@ func TestDoingReadsTheProcessesRunning(t *testing.T) {
 func TestStatesFile(t *testing.T) {
 	t.Run("it reads back as it was written, for its owner's eyes alone", func(t *testing.T) {
 		dir := t.TempDir()
-		want := agents.Records{session: record(agents.Working), "web-Qm3pLz": {Created: created, PID: 7, Mark: agents.Finished, Since: since}}
+		want := agents.Records{
+			session:       record(agents.Working),
+			"web-Qm3pLz":  {Created: created, PID: 7, Mark: agents.Finished, Since: since},
+			"docs-Rn4sTv": {Created: created, PID: 8, Mark: agents.Asking, Since: since, Beneath: agents.Doing{Mark: agents.Finished, Since: created}},
+		}
 		write(t, dir, want)
 
 		if got, err := agents.Load(dir); err != nil || !maps.Equal(got, want) {

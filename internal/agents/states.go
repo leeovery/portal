@@ -35,9 +35,49 @@ type Record struct {
 	Mark    Mark      `json:"state"`
 	// Since is when Mark came to be so.
 	Since time.Time `json:"since"`
+	// Beneath is what stands once Mark doesn't: that the agent had finished, once
+	// the program that asks has gone, or what else it is at, once somebody has
+	// looked at what it finished. It is zero with nothing beneath.
+	Beneath Doing `json:"beneath,omitzero"`
+	// Root is set when the program has reported for itself, not its parts alone.
+	Root bool `json:"root,omitzero"`
 	// Program is the process that said so, zero when none could be told.
 	Program backend.Process `json:"program,omitzero"`
 }
+
+// Record keeps t, false when there is no agent to keep anything of. The caller
+// adds whose it is.
+func (t Told) Record() (r Record, ok bool) {
+	top, beneath := t.Doing, Doing{}
+	if finished := (Doing{Mark: Finished, Since: t.Finished}); !t.Finished.IsZero() {
+		switch t.Doing.Mark {
+		case Asking:
+			beneath = finished
+		case Working:
+			top, beneath = finished, t.Doing
+		default:
+			// Looked at, what it finished is idle anyway.
+			top = finished
+		}
+	}
+	return Record{Mark: top.Mark, Since: top.Since, Beneath: beneath, Root: t.Root}, top.Mark != Shell
+}
+
+// Told is what r keeps.
+func (r Record) Told() Told {
+	told := Told{Root: r.Root}
+	for _, kept := range r.kept() {
+		if kept.Mark == Finished {
+			told.Finished = kept.Since
+		} else {
+			told = told.with(Told{Doing: kept})
+		}
+	}
+	return told
+}
+
+// kept is what r says the agent is doing, and what stands once that doesn't.
+func (r Record) kept() [2]Doing { return [2]Doing{{Mark: r.Mark, Since: r.Since}, r.Beneath} }
 
 // Records is each session's Record, by name.
 type Records map[string]Record
@@ -87,12 +127,6 @@ func Load(dir string) (Records, error) {
 	return file.Sessions, nil
 }
 
-// Doing is what a session's agent is doing, and since when, zero with no agent.
-type Doing struct {
-	Mark  Mark
-	Since time.Time
-}
-
 // Judge says what each session's agent is doing in the state directory dir.
 type Judge struct {
 	dir string
@@ -122,23 +156,31 @@ type Sessions struct {
 //   - An agent asking, working or idle counts only while the program that said
 //     so runs, since one that is killed says nothing more.
 //   - One that finished counts whether it runs or not, until somebody looks at
-//     the session. From then it is idle, or gone.
+//     the session. From then it is at whatever else it said it was, or idle, or
+//     gone.
 func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 	held, ok := s.records.Of(name, created, pid)
-	if !ok || held.Mark == Shell {
+	if !ok {
 		return Doing{}
 	}
-	if held.Mark == Finished {
-		at, err := state.LookedAt(s.judge.dir, name)
-		if err != nil || at.Before(held.Since) {
-			return Doing{Mark: Finished, Since: held.Since}
+	runs := Runs(s.judge.read, held.Program)
+	var idle Doing
+	for _, kept := range held.kept() {
+		switch {
+		case kept.Mark == Finished:
+			at, err := state.LookedAt(s.judge.dir, name)
+			if err != nil || at.Before(kept.Since) {
+				return kept
+			}
+			idle = Doing{Mark: Idle, Since: at}
+		case kept.Mark != Shell && runs:
+			return kept
 		}
-		held.Mark, held.Since = Idle, at
 	}
-	if !Runs(s.judge.read, held.Program) {
+	if !runs {
 		return Doing{}
 	}
-	return Doing{Mark: held.Mark, Since: held.Since}
+	return idle
 }
 
 // Runs reports whether the program that reported still runs, as read reads its

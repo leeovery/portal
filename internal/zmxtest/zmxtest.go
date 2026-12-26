@@ -89,17 +89,23 @@ func New(t *testing.T, opts ...Option) *zmx.Backend {
 	}
 	made.add(dir)
 	env := append(sessionEnv(os.Environ(), t.TempDir()), o.env...)
-	b, err := zmx.New(zmx.Config{
-		Binary:  binary,
-		Dir:     dir,
-		Environ: func() []string { return slices.Clone(env) },
-	})
-	if err != nil {
-		_ = os.RemoveAll(dir)
-		t.Fatal(err)
+	bound := func() *zmx.Backend {
+		b, err := zmx.New(zmx.Config{
+			Binary:  binary,
+			Dir:     dir,
+			Environ: func() []string { return slices.Clone(env) },
+		})
+		if err != nil {
+			_ = os.RemoveAll(dir)
+			t.Fatal(err)
+		}
+		return b
 	}
+	// Teardown has a Backend of its own, since a test may shorten its own's
+	// ceilings to less than a busy machine takes to end a session.
+	b, ender := bound(), bound()
 	t.Cleanup(func() {
-		teardown(context.WithoutCancel(t.Context()), t, b, settle)
+		teardown(context.WithoutCancel(t.Context()), t, ender, settle)
 		if err := os.RemoveAll(dir); err != nil {
 			t.Errorf("remove zmx dir %s: %v", dir, err)
 		}
@@ -210,7 +216,7 @@ func teardown(ctx context.Context, t harnesstest.TestingT, b *zmx.Backend, withi
 	if len(survivors) == 0 {
 		return
 	}
-	t.Errorf("zmxtest teardown: processes %v of %s survived their kill; sending SIGKILL", survivors, b.Dir())
+	t.Errorf("zmxtest teardown: processes %v of %s survived their kill; sending SIGKILL: %s", survivors, b.Dir(), describe(survivors))
 	for _, pid := range survivors {
 		_ = signalOwned(pid, b.Dir(), syscall.SIGKILL)
 	}

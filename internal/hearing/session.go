@@ -15,15 +15,15 @@ type session struct {
 	created time.Time
 	pid     int
 	records programstatus.Records
-	mark    agents.Mark
-	since   time.Time
-	// recalled is set while mark is as the last daemon left it, the records
-	// behind it unknown.
-	recalled bool
+	// recalled is what the last daemon left it at, the records behind it unknown.
+	// It counts beside the records heard since until the program reports for
+	// itself again, or another program reports.
+	recalled agents.Told
 	// program is the process that reports, zero when none can be told.
 	program backend.Process
-	// untraced is when the last report was heard, zero once it is traced.
-	untraced time.Time
+	// first and last are when the earliest and the latest report that isn't traced
+	// yet were heard, zero with none.
+	first, last time.Time
 	// on is the connection the session is heard on.
 	on *connection
 }
@@ -37,49 +37,63 @@ type connection struct {
 }
 
 func recalled(r agents.Record) *session {
-	return &session{created: r.Created, pid: r.PID, mark: r.Mark, since: r.Since, program: r.Program, recalled: true}
+	return &session{created: r.Created, pid: r.PID, recalled: r.Told(), program: r.Program}
 }
 
 // hear takes a report.
 func (s *session) hear(r programstatus.Report, now time.Time) {
-	if s.recalled && r.State == programstatus.Clear && r.ID != "" {
-		// One record among some unknown went, so what the rest say stands.
-		return
+	if r.ID == "" {
+		// Said again, what is recalled is no newer than it was.
+		if since := s.recalled.Since(r.State); !since.IsZero() {
+			s.records.Apply(r, since)
+		}
+		s.recalled = agents.Told{}
 	}
-	s.recalled = false
 	s.records.Apply(r, now)
-	s.untraced = now
-	s.remark(now)
-}
-
-// remark sets the mark the records give, new only when it differs.
-func (s *session) remark(now time.Time) {
-	if mark := agents.MarkOf(&s.records); mark != s.mark {
-		s.mark, s.since = mark, now.UTC()
+	if s.first.IsZero() {
+		s.first = now
 	}
+	s.last = now
 }
 
 // become has the session be the creation live, which c is connected to. Of
 // another than it was known of, only what c heard is that one's.
-func (s *session) become(live backend.Session, c *connection, now time.Time) {
+func (s *session) become(live backend.Session, c *connection) {
 	if s.created.Equal(live.Created) && s.pid == live.PID {
 		return
 	}
-	s.records.ForgetBefore(c.opened)
-	s.created, s.pid = live.Created.UTC(), live.PID
-	s.mark, s.since, s.recalled, s.program = agents.Shell, time.Time{}, false, backend.Process{}
-	s.remark(now)
+	s.created, s.pid, s.program = live.Created.UTC(), live.PID, backend.Process{}
+	s.countFrom(c.opened)
 }
 
-// by has program be the process that reports. What was reported before it
-// started was another's, which it has taken the place of.
-func (s *session) by(program backend.Process, now time.Time) {
-	if program.Same(s.program) {
+// by has program be the process that reported all that isn't traced yet. Of any
+// but the one before it, only that is its own, and none from before it started.
+// No two reports nobody can be told to have made are known to be the same
+// program's.
+func (s *session) by(program backend.Process) {
+	if program.PID != 0 && program.Same(s.program) {
 		return
 	}
 	s.program = backend.Process{PID: program.PID, Started: program.Started.UTC()}
-	s.records.ForgetBefore(program.Started)
-	s.remark(now)
+	if program.Started.After(s.first) {
+		s.countFrom(program.Started)
+	} else {
+		s.countFrom(s.first)
+	}
+}
+
+// countFrom has nothing reported before at count.
+func (s *session) countFrom(at time.Time) {
+	s.recalled = agents.Told{}
+	s.records.ForgetBefore(at)
+}
+
+// record is the session as the states file holds it, false for one of no known
+// creation, or with no agent.
+func (s *session) record() (agents.Record, bool) {
+	r, ok := agents.Tell(s.recalled, &s.records).Record()
+	r.Created, r.PID, r.Program = s.created, s.pid, s.program
+	return r, ok && !s.created.IsZero()
 }
 
 // connected is a new connection to the session name, which takes the place of
@@ -109,6 +123,7 @@ func (k *keeper) reported(c *connection, r programstatus.Report) {
 	k.mu.Lock()
 	if s := k.on(c); s != nil {
 		s.hear(r, time.Now())
+		k.changed = true
 	}
 	k.mu.Unlock()
 	k.wake()
@@ -118,7 +133,8 @@ func (k *keeper) identified(c *connection, live backend.Session) {
 	k.mu.Lock()
 	c.identified = true
 	if s := k.on(c); s != nil {
-		s.become(live, c, time.Now())
+		s.become(live, c)
+		k.changed = true
 	}
 	k.mu.Unlock()
 	k.wake()
@@ -146,8 +162,8 @@ func (k *keeper) untraced() []untraced {
 	defer k.mu.Unlock()
 	var out []untraced
 	for _, s := range k.sessions {
-		if !s.untraced.IsZero() && s.on != nil && s.on.identified {
-			out = append(out, untraced{connection: s.on, pid: s.pid, program: s.program, heard: s.untraced})
+		if !s.last.IsZero() && s.on != nil && s.on.identified {
+			out = append(out, untraced{connection: s.on, pid: s.pid, program: s.program, heard: s.last})
 		}
 	}
 	return out
@@ -162,29 +178,45 @@ func (k *keeper) traced(u untraced, program backend.Process) {
 	if s == nil {
 		return
 	}
-	s.by(program, time.Now())
-	if s.untraced.Equal(u.heard) {
-		s.untraced = time.Time{}
+	s.by(program)
+	k.changed = true
+	if s.last.Equal(u.heard) {
+		s.first, s.last = time.Time{}, time.Time{}
+	} else {
+		// When those since began isn't kept, but it was after that one.
+		s.first = u.heard.Add(1)
 	}
 }
 
-// records is each session's as the states file holds it: one of a known
-// creation, with an agent.
+// records is each session's as the states file holds it.
 func (k *keeper) records() agents.Records {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.changed = false
 	records := agents.Records{}
 	for name, s := range k.sessions {
-		if s.mark != agents.Shell && !s.created.IsZero() {
-			records[name] = agents.Record{Created: s.created, PID: s.pid, Mark: s.mark, Since: s.since, Program: s.program}
+		if r, ok := s.record(); ok {
+			records[name] = r
 		}
 	}
 	return records
+}
+
+// isChanged reports whether anything known of a session has changed since
+// records was last asked.
+func (k *keeper) isChanged() bool {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.changed
 }
 
 // forget drops what is known of each session gone names.
 func (k *keeper) forget(gone func(name string) bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	maps.DeleteFunc(k.sessions, func(name string, _ *session) bool { return gone(name) })
+	maps.DeleteFunc(k.sessions, func(name string, _ *session) bool {
+		gone := gone(name)
+		k.changed = k.changed || gone
+		return gone
+	})
 }

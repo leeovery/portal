@@ -26,10 +26,23 @@ func recorded(reports ...programstatus.Report) *programstatus.Records {
 // assertHolds holds r to records in each of want and in no other state.
 func assertHolds(t *testing.T, r *programstatus.Records, want ...programstatus.State) {
 	t.Helper()
+	held := map[programstatus.State]bool{}
+	for record := range r.All() {
+		held[record.State] = true
+	}
 	for state := programstatus.Idle; state <= programstatus.Clear; state++ {
-		if got := r.Holds(state); got != slices.Contains(want, state) {
-			t.Errorf("Holds(%s) = %v, want %v", state, got, !got)
+		if held[state] != slices.Contains(want, state) {
+			t.Errorf("a record in %s is held: %v, want %v", state, held[state], !held[state])
 		}
+	}
+}
+
+// assertRoot holds r to a root record in state since the second it was reported.
+func assertRoot(t *testing.T, r *programstatus.Records, state programstatus.State, second int) {
+	t.Helper()
+	want := programstatus.Held{State: state, Since: start.Add(time.Duration(second) * time.Second)}
+	if root, ok := r.Root(); !ok || root != want {
+		t.Errorf("Root = %v, %v; want %v", root, ok, want)
 	}
 }
 
@@ -37,9 +50,7 @@ func TestRecordsHoldTheLastStateOfEach(t *testing.T) {
 	r := recorded(report(programstatus.Working, ""), report(programstatus.Blocked, "a"), report(programstatus.Done, ""))
 
 	assertHolds(t, r, programstatus.Done, programstatus.Blocked)
-	if root, ok := r.Root(); !ok || root != programstatus.Done {
-		t.Errorf("Root = %v, %v; want done", root, ok)
-	}
+	assertRoot(t, r, programstatus.Done, 2)
 	if root, ok := recorded(report(programstatus.Blocked, "a")).Root(); ok {
 		t.Errorf("Root of a terminal with a child alone = %v, want none", root)
 	}
@@ -87,6 +98,26 @@ func TestRecordsGrowNoLargerThanATerminalHolds(t *testing.T) {
 	assertHolds(t, r, programstatus.Idle)
 }
 
+func TestRecordsKeepWhenEachStateBegan(t *testing.T) {
+	r := recorded(report(programstatus.Done, ""), report(programstatus.Working, "a"), report(programstatus.Done, ""))
+	assertRoot(t, r, programstatus.Done, 0)
+
+	r.Apply(report(programstatus.Working, ""), start.Add(time.Minute))
+	r.Apply(report(programstatus.Done, ""), start.Add(2*time.Minute))
+	assertRoot(t, r, programstatus.Done, 120)
+}
+
+// What a state began before is another's, so one said again since is new.
+func TestRecordsForgetWhenAStateBegan(t *testing.T) {
+	r := recorded(report(programstatus.Done, ""), report(programstatus.Working, "a"), report(programstatus.Done, ""), report(programstatus.Done, ""))
+	r.ForgetBefore(start.Add(2 * time.Second))
+	assertRoot(t, r, programstatus.Done, 3)
+
+	r = recorded(report(programstatus.Done, ""), report(programstatus.Done, ""))
+	r.ForgetBefore(start)
+	assertRoot(t, r, programstatus.Done, 0)
+}
+
 func TestRecordsForgetBefore(t *testing.T) {
 	r := recorded(report(programstatus.Working, "a"), report(programstatus.Blocked, "b"), report(programstatus.Done, ""), report(programstatus.Idle, "a"))
 	r.ForgetBefore(start.Add(2 * time.Second))
@@ -120,7 +151,7 @@ func FuzzRecords(f *testing.F) {
 			}
 		}
 		assertHolds(t, &r, slices.Collect(maps.Values(want))...)
-		if root, ok := r.Root(); root != want[""] || ok != (want[""] != 0) {
+		if root, ok := r.Root(); root.State != want[""] || ok != (want[""] != 0) {
 			t.Errorf("Root = %v, %v; want %v", root, ok, want[""])
 		}
 	})

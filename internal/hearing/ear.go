@@ -2,6 +2,8 @@ package hearing
 
 import (
 	"context"
+	"errors"
+	"sync/atomic"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -18,16 +20,32 @@ const (
 	steady = time.Second
 )
 
-// hear listens to the session until ctx ends, connecting again whenever the
-// session drops it: at once the first time, since each open of the session drops
-// every client and what is reported meanwhile is lost, and then waiting longer
-// each time that fails.
+// ear is one listener at one socket file.
+type ear struct {
+	file backend.SocketFile
+	stop context.CancelFunc
+	// ended is set once it has found no session at the file. It stays, so that
+	// none listens there again: telling a socket whose daemon died from one whose
+	// session is only busy takes a read of every process's arguments.
+	ended atomic.Bool
+}
+
+// listens reports whether there is a session e listens to, or yet may.
+func (e *ear) listens() bool { return e != nil && !e.ended.Load() }
+
+// hear listens to the session until ctx ends or there is no such session,
+// connecting again whenever the session drops it: at once the first time, since
+// each open of the session drops every client and what is reported meanwhile is
+// lost, and then waiting longer each time that fails.
 func (k *keeper) hear(ctx context.Context, name string) {
 	var wait retry
 	for ctx.Err() == nil {
 		lasted, err := k.hearOnce(ctx, name)
 		if ctx.Err() == nil {
 			k.cfg.Logger.Debug("the session isn't heard", "session", name, "error", err)
+		}
+		if errors.Is(err, backend.ErrNoSuchSession) {
+			return
 		}
 		if lasted >= steady {
 			wait = retry{}

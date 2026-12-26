@@ -143,6 +143,21 @@ func TestDaemonHearsWhatAnAgentIsDoingAgainstZmx(t *testing.T) {
 	}
 }
 
+// What an agent finished stands after it, though it went with part of it still
+// asking.
+func TestAnAgentKilledAsPartOfItAsksHadFinishedAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.portal(t, "list")
+	a := w.heardAgent(t)
+	a.ask(t, "report state=done")
+	a.ask(t, "report state=blocked:id=helper")
+	w.awaitDoing(t, a.session, agents.Asking)
+
+	a.ask(t, "crash")
+	w.awaitDoing(t, a.session, agents.Finished)
+	w.staysDoing(t, a.session, agents.Finished)
+}
+
 // Every open is a take, which drops every client of the session, the daemon's
 // connection among them.
 func TestDaemonHearsOnThroughATakeAgainstZmx(t *testing.T) {

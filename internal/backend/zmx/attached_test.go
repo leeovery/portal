@@ -48,12 +48,12 @@ func TestAttached(t *testing.T) {
 		zmxRun, zmxCreate, daemon, portal, named, exited, exitedSince,
 	}, nil)
 
-	// 10 and 11 are on dev, its directory spelt either way, 12 on api with no
-	// terminal of its own, and 13 where zmx moved it. 14's session dropped it,
-	// and 15 is in another directory. No run, create, daemon, process of another
-	// program, whatever it calls itself, or one that exited as it was read is a
-	// terminal.
-	want := map[string]int{"dev": 2, "api": 1, "moved-to": 1}
+	// 10 and 11 are on dev, its directory spelt either way, and 13 where zmx
+	// moved it. 12 has no terminal, as Create's own has none in the daemon, 14's
+	// session dropped it, and 15 is in another directory. No run, create, daemon,
+	// process of another program, whatever it calls itself, or one that exited as
+	// it was read is a terminal.
+	want := map[string]int{"dev": 2, "moved-to": 1}
 	if got, err := b.Attached(); err != nil || !maps.Equal(got, want) {
 		t.Errorf("Attached = %v, %v; want %v", got, err, want)
 	}

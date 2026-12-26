@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/leeovery/portal/internal/proctable"
@@ -51,6 +52,25 @@ func owned(dir string) ([]int, error) {
 		}
 	}
 	return mine, nil
+}
+
+// describe says what each of pids is, and each child of one: a daemon told to
+// end waits for its session's process, which can't be proved the directory's
+// while it is caught in an exec.
+func describe(pids []int) string {
+	procs, err := processes.List()
+	if err != nil {
+		return fmt.Sprintf("what they are can't be read: %v", err)
+	}
+	var said []string
+	for _, p := range procs {
+		if !slices.Contains(pids, p.PID) && !slices.Contains(pids, p.PPID) {
+			continue
+		}
+		args, err := processes.Args(p.PID)
+		said = append(said, fmt.Sprintf("%d, child of %d, is %s running %q (exiting %v, read %v)", p.PID, p.PPID, p.Command, args.Argv, p.Gone, err))
+	}
+	return strings.Join(said, "; ")
 }
 
 // checkProcessReader proves proctable reads this process's own argv, so an
