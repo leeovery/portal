@@ -11,17 +11,30 @@ import (
 	"github.com/leeovery/portal/cmd"
 	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/log"
+	"github.com/leeovery/portal/internal/scratch"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/xdg"
 )
 
 // Test seams; production never reassigns them.
 var (
-	executeFunc           = cmd.Execute
-	errOut      io.Writer = os.Stderr
+	executeFunc            = cmd.Execute
+	errOut       io.Writer = os.Stderr
+	released               = cmd.Released
+	checkScratch           = scratch.Check
 )
 
-func main() {
+func main() { os.Exit(start()) }
+
+// start readies the process and runs the CLI, returning its exit code.
+func start() int {
+	// First of all: a refused build must have opened, made and moved nothing,
+	// and what follows opens the log.
+	if err := refusal(); err != nil {
+		_, _ = fmt.Fprintln(errOut, err)
+		return 2
+	}
+
 	// Before anything resolves a path, so every process this one starts
 	// inherits the meaning a relative one has here. Its error is resolution's
 	// own, which every later resolution of that variable reports.
@@ -34,7 +47,16 @@ func main() {
 	processRole := log.ResolveProcessRole(os.Args[1:])
 	_ = log.Init(stateDir, cmd.Version(), processRole)
 
-	os.Exit(run())
+	return run()
+}
+
+// refusal is why this build may not run here, nil when it may: a release runs
+// anywhere, any other on scratch paths alone.
+func refusal() error {
+	if released() {
+		return nil
+	}
+	return checkScratch()
 }
 
 // run executes the CLI, recovering a panic, and writes the process's one

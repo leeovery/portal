@@ -61,3 +61,37 @@ func TestCompose(t *testing.T) {
 		}
 	})
 }
+
+func TestReleased(t *testing.T) {
+	const rev = "754e31b498e0d53ade03fb715056f2ec87a05190"
+
+	for _, tc := range []struct {
+		name     string
+		injected string
+		info     *debug.BuildInfo
+		want     bool
+	}{
+		{"a release build's injected version is one", "1.4.0", atModuleVersion("(devel)", "vcs.revision", rev), true},
+		{"a pre-release's is one", "1.4.0-rc.1", nil, true},
+		{"a module installed at a release is one", "dev", atModuleVersion("v1.4.0"), true},
+		{"a module installed at a commit is none", "dev", atModuleVersion("v0.0.0-20261104001632-754e31b498e0"), false},
+		{"a module installed at a commit past a release is none", "dev", atModuleVersion("v1.4.1-0.20261104001632-754e31b498e0"), false},
+		{"a checkout's build is none", "dev", atModuleVersion("(devel)", "vcs.revision", rev), false},
+		{"a checkout at a release's tag is none", "dev", atModuleVersion("v1.4.0", "vcs.revision", rev), false},
+		{"a checkout's build with no VCS stamp is none", "dev", atModuleVersion("(devel)"), false},
+		{"a build saying nothing is none", "dev", nil, false},
+		{"an injected version naming no release is none", "test", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := released(tc.injected, tc.info); got != tc.want {
+				t.Errorf("released(%q, %+v) = %t, want %t", tc.injected, tc.info, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReleased_NeverHoldsForAnIntegrationBuild(t *testing.T) {
+	if got := Released("1.4.0"); got == integrationBuild {
+		t.Errorf("Released(1.4.0) = %t with the integration tag %t, want only a build without it a release", got, integrationBuild)
+	}
+}

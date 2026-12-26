@@ -42,7 +42,15 @@ var errNothingConfirms = errors.New("nothing confirms the session")
 // grace bounds each of the runner's waits but the one for the terminal: for
 // the child to read what it was sent, to exit after a detach or each signal
 // that ends it, and for its last output to reach the terminal.
-var grace = 2 * time.Second
+var grace = standardGrace
+
+const standardGrace = 2 * time.Second
+
+// TearDownWait is the longest an attach takes to end once a signal to Portal
+// ends it, on a terminal that takes its output: a grace for the child to read
+// its input, one to exit detached, one after each signal that ends it, and one
+// for its last output. A wait added to the teardown joins the sum.
+const TearDownWait = 5 * standardGrace
 
 // Scanner finds Portal's bound keys in the terminal's input.
 type Scanner interface {

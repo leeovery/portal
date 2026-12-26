@@ -5,6 +5,7 @@ package devversion
 
 import (
 	"os"
+	"regexp"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -31,6 +32,29 @@ const (
 // every rebuild rewrites the executable, so its write time tells them apart
 // without hashing the binary.
 func String() string { return current() }
+
+var (
+	releaseVersion = regexp.MustCompile(`^v?\d+\.\d+\.\d+([-+][0-9A-Za-z.+-]+)?$`)
+	// commitVersion ends a pseudo-version: the module at a commit, which go
+	// install module@branch builds, and no release.
+	commitVersion = regexp.MustCompile(`[-.]\d{14}-[0-9a-f]{12}(\+.*)?$`)
+)
+
+// Released reports whether the running binary is a release: a build given a
+// release's version, injected, or one of the module at a release. Any other
+// isn't, and no build with the integration tag is, whatever its version.
+func Released(injected string) bool {
+	info, _ := debug.ReadBuildInfo()
+	return !integrationBuild && released(injected, info)
+}
+
+func released(injected string, info *debug.BuildInfo) bool {
+	return namesRelease(injected) || namesRelease(moduleRelease(info))
+}
+
+func namesRelease(version string) bool {
+	return releaseVersion.MatchString(version) && !commitVersion.MatchString(version)
+}
 
 var current = sync.OnceValue(func() string {
 	info, _ := debug.ReadBuildInfo()

@@ -1,15 +1,18 @@
 package portaltest_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/leeovery/portal/internal/portalbintest"
 	"github.com/leeovery/portal/internal/portaltest"
+	"github.com/leeovery/portal/internal/scratch"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/xdg"
 	"github.com/leeovery/portal/internal/zmxtest"
@@ -431,6 +434,19 @@ func TestPointsEveryPortalPathIntoTheScratchConfig(t *testing.T) {
 	}
 }
 
+// A portal that is no release refuses to start on anything else.
+func TestTheEnvIsAllScratch(t *testing.T) {
+	t.Setenv(scratch.RootVar, "/Users/dev/scratch")
+
+	env, _ := portaltest.IsolateStateForTest(t)
+
+	// No temporary directory of the system's: a process run with the isolation
+	// alone has no TMPDIR to know it by.
+	if err := (scratch.Machine{Environ: env, Home: "/var/empty"}).Check(); err != nil {
+		t.Errorf("a portal run with the env refuses to start: %v", err)
+	}
+}
+
 func TestPoisonsTheZmxEnv(t *testing.T) {
 	t.Setenv("ZMX_DIR", "/Users/dev/.local/state/zmx")
 	t.Setenv("ZMX_SESSION", "dotfiles-PpaTER")
@@ -438,8 +454,9 @@ func TestPoisonsTheZmxEnv(t *testing.T) {
 
 	env, _ := portaltest.IsolateStateForTest(t)
 
-	if got, _ := envValue(env, "ZMX_DIR"); got != zmxtest.PoisonedDir {
-		t.Errorf("ZMX_DIR = %q, want the poison %q", got, zmxtest.PoisonedDir)
+	dir, _ := envValue(env, "ZMX_DIR")
+	if _, err := os.ReadDir(dir); !errors.Is(err, syscall.ENOTDIR) {
+		t.Errorf("read ZMX_DIR %q = %v, want a poison no read takes for an empty directory", dir, err)
 	}
 	if n := envCount(env, "ZMX_DIR"); n != 1 {
 		t.Errorf("ZMX_DIR appears %d times, want once", n)

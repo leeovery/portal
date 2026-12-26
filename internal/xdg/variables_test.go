@@ -34,6 +34,39 @@ func TestVariables(t *testing.T) {
 	})
 }
 
+func TestPlaces(t *testing.T) {
+	t.Run("it places every variable, in order", func(t *testing.T) {
+		places, err := xdg.Places(xdg.EnvSlice([]string{"XDG_CONFIG_HOME=/tmp/config"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, p := range places {
+			got = append(got, p.Variable)
+		}
+		if !slices.Equal(got, xdg.Variables()) {
+			t.Errorf("Places() names %q, want each of Variables(), %q", got, xdg.Variables())
+		}
+	})
+
+	t.Run("it tells a path its variable names from a default", func(t *testing.T) {
+		places, err := xdg.Places(xdg.EnvSlice([]string{"XDG_CONFIG_HOME=/tmp/config", "PORTAL_STATE_DIR=/tmp/state"}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []xdg.Place{
+			{Variable: "XDG_CONFIG_HOME", Path: "/tmp/config", Named: true},
+			{Variable: "PORTAL_STATE_DIR", Path: "/tmp/state", Named: true},
+			{Variable: "PORTAL_HOOKS_FILE", Path: "/tmp/config/portal/hooks.json"},
+			{Variable: "PORTAL_THEMES_DIR", Path: "/tmp/config/portal/themes"},
+		} {
+			if !slices.Contains(places, want) {
+				t.Errorf("Places() = %+v, want %+v among them", places, want)
+			}
+		}
+	})
+}
+
 // declaredOverrides is the EnvVar of every ConfigFileID and ConfigDirID
 // literal in the package's own sources.
 func declaredOverrides(t *testing.T) []string {
