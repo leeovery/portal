@@ -143,7 +143,8 @@ func (c attachConnector) next(name string, out runner.Outcome, listing runnerLis
 
 // attach attaches the session named name, brought back first when it has gone
 // to sleep since it was found running: an attach that waits out a snooze of the
-// session finds it ended, and kept.
+// session finds it ended, and kept. It is left asleep once the run's window has
+// closed.
 func (c attachConnector) attach(name string, listing runnerListing) (runner.Outcome, error) {
 	out, err := c.attachRunning(name, listing)
 	if !errors.Is(err, backend.ErrNoSuchSession) {
@@ -151,6 +152,9 @@ func (c attachConnector) attach(name string, listing runnerListing) (runner.Outc
 	}
 	if kept, keptErr := resolverKept(c.cmd).IsKept(name); keptErr != nil || !kept {
 		return out, err
+	}
+	if c.windowClosed() {
+		return runner.Outcome{}, nil
 	}
 	there, broughtErr := bringBackNamed(c.cmd, name)
 	switch {
@@ -198,7 +202,7 @@ func (c attachConnector) attachRunning(name string, listing runnerListing) (runn
 		return runner.Outcome{}, err
 	}
 	defer release()
-	if untoldFailuresOf(c.cmd).window.hasClosed() {
+	if c.windowClosed() {
 		return runner.Outcome{}, nil
 	}
 	attached, ended := context.WithCancel(ctx)
@@ -265,20 +269,24 @@ func (c attachConnector) leader(ctx context.Context, session string) string {
 // written first. Within one run an attach's terminal and whether it switches
 // don't change, so a session left before an exec is rare; the cwd file's write
 // is a cheap guard for it. The command opens name, which nothing says the end
-// of. It isn't run in a window that closed as Portal waited.
+// of. In a window that closed as Portal waited nothing is run, nor told of as
+// opened.
 func (c attachConnector) exec(name string, command backend.Command) error {
+	c.left.write(c.cmd.Context())
+	untoldFailuresOf(c.cmd).write(c.cmd.ErrOrStderr())
+	if c.windowClosed() {
+		return nil
+	}
 	c.acked()
 	look(name)
 	openedSince(name)
-	c.left.write(c.cmd.Context())
-	untold := untoldFailuresOf(c.cmd)
-	untold.write(c.cmd.ErrOrStderr())
-	if untold.window.hasClosed() {
-		return nil
-	}
 	logExecHandoff(command.Argv)
 	return c.execer.Exec(command.Argv[0], command.Argv, command.Env)
 }
+
+// windowClosed reports whether the window the run's pickers have been up in has
+// closed, so that nothing is to be opened in it.
+func (c attachConnector) windowClosed() bool { return untoldFailuresOf(c.cmd).window.hasClosed() }
 
 // exitStatus ends Portal with code, silently; zero ends it with no error.
 func exitStatus(code int) error {

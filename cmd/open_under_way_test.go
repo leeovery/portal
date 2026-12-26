@@ -21,10 +21,13 @@ import (
 	"github.com/leeovery/portal/internal/attachkeys"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runner"
+	"github.com/leeovery/portal/internal/runnertoken"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/spawntest"
+	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -560,42 +563,73 @@ func (w *signalledWindow) hangUp() {
 }
 
 // A kill the picker left under way as blog was picked is seen through wherever Portal
-// has got to as its window closes, and nothing is attached to a terminal that has gone.
+// has got to as its window closes. Nothing is attached to a terminal that has gone, nor
+// taken from another or brought back for it, and nobody has looked at it there.
 func TestOpen_SeesWhatAPickerLeftThroughAsItsWindowCloses(t *testing.T) {
 	const hungUp = 128 + int(syscall.SIGHUP)
 	now := (*signalledWindow).hangUp
 	soon := func(w *signalledWindow) { time.AfterFunc(time.Second, w.hangUp) }
 	twice := func(w *signalledWindow) { now(w); soon(w) }
-	never := func(*signalledWindow) {}
 	for name, tt := range map[string]struct {
-		// Each is run as Portal gets that far.
-		picked, takingOver, attached func(w *signalledWindow)
-		attach                       runResult
-		runs, code                   int
+		at          string // how far Portal has got as closes is run
+		closes      func(w *signalledWindow)
+		attach      runResult
+		takes, runs int
+		code        int
+		looked      bool
 	}{
-		"as the picker closes":                        {now, never, never, runResult{}, 0, 0},
-		"before the attach":                           {never, now, never, runResult{}, 0, 0},
-		"before an exec":                              {never, never, soon, runResult{err: runner.ErrNoTerminal}, 1, 0},
-		"as Portal goes":                              {never, never, soon, outcome(attachkeys.DetachToShell), 1, 0},
-		"in the attach, and once more as Portal goes": {never, never, twice, runResult{out: runner.Outcome{ExitCode: hungUp}}, 1, hungUp},
+		"as the picker closes":                      {at: "picked", closes: now},
+		"before the take":                           {at: "directory", closes: now},
+		"as it waits for another take or a snooze":  {at: "lock", closes: now},
+		"as it takes the session":                   {at: "take", closes: now, takes: 1},
+		"as it takes a session gone to sleep since": {at: "asleep", closes: now, takes: 1},
+		"before an exec":                            {at: "attached", closes: soon, attach: runResult{err: runner.ErrNoTerminal}, takes: 1, runs: 1},
+		"as Portal goes":                            {at: "attached", closes: soon, attach: outcome(attachkeys.DetachToShell), takes: 1, runs: 1, looked: true},
+		"in the attach, and once more as Portal goes": {
+			at: "attached", closes: twice, attach: runResult{out: runner.Outcome{ExitCode: hungUp}}, takes: 1, runs: 1, code: hungUp, looked: true,
+		},
 	} {
 		for how, takes := range map[string]time.Duration{"": 3 * time.Second, ", for no more than 6s": time.Minute} {
 			t.Run(name+how, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					fake, dir, rec := stageSnoozable(t)
+					fake.Remove("blog-c3d4")
+					fake.Add(backend.Session{Name: "blog-c3d4", Dir: "/work/blog", Created: joinCreated, PID: 5151})
+					saveIndex(t, dir, sessionindex.Entry{Name: "api-x7Kd9a", Label: "api work", CreatedAt: joinCreated, PID: 4242}, sessionindex.Entry{Name: "blog-c3d4", CreatedAt: joinCreated, PID: 5151})
 					w := stageSignalledWindow(t)
+					reached := func(at string) {
+						if at == tt.at {
+							tt.closes(w)
+							synctest.Wait()
+						}
+					}
 					stageRealPickers(t, fake, thenKeys(killKeys, []pickerStep{typedCode(tea.KeyEnter)}))
-					withBackendDeps(t, BackendDeps{Backend: takenOverBackend{slowBackend{endingBy{Fake: fake}, takes}, func() { tt.takingOver(w) }}})
+					withBackendDeps(t, BackendDeps{Backend: reportingBackend{slowBackend{endingBy{Fake: fake}, takes}, func() { reached("directory") }}})
+					rec.runners.onLock = func(string) { reached("lock") }
+					rec.runners.onTake = func(name string) (int, error) {
+						reached("take")
+						if tt.at == "asleep" {
+							if err := snoozeSession(context.Background(), fake, name, "tui", nil); err != nil {
+								t.Error(err)
+							}
+							reached("asleep")
+						}
+						return 0, runnertoken.ErrNoRunner
+					}
+					withFuncSeam(t, &bringBackFunc, func(_ context.Context, name string) (restore.Brought, error) {
+						t.Errorf("%s was brought back", name)
+						return restore.BroughtBack, nil
+					})
 					run := runProgramFunc
 					withFuncSeam(t, &runProgramFunc, func(m tui.Model, closed <-chan struct{}) (tea.Model, error) {
-						defer synctest.Wait()
-						defer tt.picked(w)
+						defer reached("picked")
 						return run(m, closed)
 					})
-					tt.attach.ended = func() { tt.attached(w) }
+					tt.attach.ended = func() { reached("attached") }
 					rec.answer(tt.attach)
 
 					_, _, err := runRootCmd(t, "open")
+					w.hangUp() // It has still to write its last line of the log.
 
 					code := 0
 					if exit, ok := errors.AsType[*ExitCodeError](err); ok {
@@ -603,6 +637,12 @@ func TestOpen_SeesWhatAPickerLeftThroughAsItsWindowCloses(t *testing.T) {
 					}
 					if err != nil || code != tt.code || len(rec.runs) != tt.runs || len(rec.execs) != 0 {
 						t.Errorf("open = %v, %d, after %d attaches and %d execs; want %d after %d and none", err, code, len(rec.runs), len(rec.execs), tt.code, tt.runs)
+					}
+					if len(rec.runners.takes) != tt.takes {
+						t.Errorf("took %+v from other terminals, want %d takes", rec.runners.takes, tt.takes)
+					}
+					if looked, err := state.LookedAt(dir, "blog-c3d4"); err != nil || looked.IsZero() == tt.looked {
+						t.Errorf("blog was last looked at %v, %v; want it looked at %v", looked, err, tt.looked)
 					}
 					if how == "" {
 						assertKilled(t, fake, dir)
@@ -618,16 +658,15 @@ func TestOpen_SeesWhatAPickerLeftThroughAsItsWindowCloses(t *testing.T) {
 	}
 }
 
-// takenOverBackend is a slowBackend that runs takingOver as Portal gets a session ready
-// to attach.
-type takenOverBackend struct {
+// reportingBackend is a slowBackend that runs reports as Portal tells a session it is
+// about to attach where its work runs.
+type reportingBackend struct {
 	slowBackend
-	takingOver func()
+	reports func()
 }
 
-func (b takenOverBackend) WorkDir(ctx context.Context, name string) (string, error) {
-	b.takingOver()
-	synctest.Wait()
+func (b reportingBackend) WorkDir(ctx context.Context, name string) (string, error) {
+	b.reports()
 	return b.Fake.WorkDir(ctx, name)
 }
 
