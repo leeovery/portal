@@ -1228,7 +1228,7 @@ type stubProjectEditor struct{}
 
 func (s *stubProjectEditor) Rename(_, _, _ string) error { return nil }
 
-func (s *stubProjectEditor) SetGroup(_, _, _ string) (project.GroupChange, error) {
+func (s *stubProjectEditor) SetExistingGroup(_, _, _ string) (project.GroupChange, error) {
 	return project.GroupChange{}, nil
 }
 

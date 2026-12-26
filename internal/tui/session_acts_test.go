@@ -157,6 +157,25 @@ func TestASessionOnItsWayOutIsSaidToBe(t *testing.T) {
 	}
 }
 
+// Once it is over, that its session is on its way out isn't so, and hides why it failed.
+func TestThatASessionIsOnItsWayOutIsSaidOnlyWhileItIs(t *testing.T) {
+	const killing = "auth notes is being killed."
+	for name, why := range map[string]error{"killed": nil, "not killed": errDisk} {
+		t.Run(name, func(t *testing.T) {
+			acting(t, &slowActs{err: why}, func(p *livePicker) {
+				p.press(press('k'), press('y'), keyUp, press('k'))
+				if !p.says(killing) {
+					t.Fatalf("it doesn't say %q:\n%s", killing, strings.Join(screen(p.Model), "\n"))
+				}
+				p.wait(time.Second)
+				if p.says(killing) || why != nil && !p.says(why.Error()) {
+					t.Errorf("once it is over it draws:\n%s\nwant only why it failed, if it did", strings.Join(screen(p.Model), "\n"))
+				}
+			})
+		})
+	}
+}
+
 // What is asked of one session is done in the order it was asked for, and holds up
 // nothing asked of another.
 func TestWhatIsDoneToASessionWaitsForWhatWasAskedOfItBefore(t *testing.T) {
@@ -323,6 +342,14 @@ func TestAnOpenThatFailedIsToldUntilItIsRead(t *testing.T) {
 			})
 		})
 	}
+
+	t.Run("one that failed again once its picker had closed, once", func(t *testing.T) {
+		m := NewModelWithSessions(actedOn())
+		WithFailures([]error{errors.New(notAnswering), errDisk, errors.New(notAnswering)})(&m)
+		if told, _ := m.SeeThrough(io.Discard); len(told) != 2 || told[0].Error() != errDisk.Error() || told[1].Error() != notAnswering {
+			t.Errorf("the next is to tell of %v, want each once, the last to fail last", told)
+		}
+	})
 
 	t.Run("one tried again and failed again, once, from then", func(t *testing.T) {
 		acting(t, &slowActs{}, func(p *livePicker) {

@@ -102,7 +102,7 @@ func (m Model) handleMultiSelectEnter() (tea.Model, tea.Cmd) {
 	default:
 		marked := m.orderedMarkedSessions()
 		for _, name := range marked {
-			if a := m.ending(name, sleeps, dies); a != nil {
+			if a := m.ending(name, openKeyGlyph); a != nil {
 				return m.sayEnding(a)
 			}
 		}

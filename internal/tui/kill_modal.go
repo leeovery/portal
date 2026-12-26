@@ -45,7 +45,7 @@ func (m Model) handleKillKey() (tea.Model, tea.Cmd) {
 	if m.sessionKiller == nil {
 		return m, nil
 	}
-	if a := m.ending(si.Session.Name, dies); a != nil {
+	if a := m.ending(si.Session.Name, killKey); a != nil {
 		return m.sayEnding(a)
 	}
 	m.modal = modalKillConfirm

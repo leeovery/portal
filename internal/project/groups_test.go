@@ -145,6 +145,17 @@ func TestSetGroup(t *testing.T) {
 	}
 }
 
+func TestSetExistingGroupPutsTheProjectInIt(t *testing.T) {
+	store, _ := stageProjects(t, clients)
+	want := project.GroupChange{Group: "Harbour", Changed: true, Projects: 2}
+	if got, err := store.SetExistingGroup("/work/ferry/app", "harbour", "tui"); err != nil || got != want {
+		t.Errorf("SetExistingGroup = %+v, %v; want %+v", got, err, want)
+	}
+	if own := ownGroups(mustLoad(t, store))["/work/ferry/app"]; own != "Harbour" {
+		t.Errorf("its own group = %q, want Harbour", own)
+	}
+}
+
 func TestSetNewGroupMakesTheGroup(t *testing.T) {
 	store, _ := stageProjects(t, clients)
 	want := project.GroupChange{Group: "ferry", Made: true, Changed: true, Projects: 1}
@@ -243,6 +254,10 @@ func TestGroupChangesRefused(t *testing.T) {
 			_, err := s.SetNewGroup("/work/ferry/app", "harbour", "tui")
 			return err
 		}, nil, "there is a group called Harbour already"},
+		{"putting a project in a group that has gone, which it doesn't make again", func(s *project.Store) error {
+			_, err := s.SetExistingGroup("/work/ferry/app", "quay", "tui")
+			return err
+		}, nil, "quay has gone already"},
 		{"making a group with no name", func(s *project.Store) error { return s.AddGroup(" ", "cli") }, project.ErrGroupName, project.ErrGroupName.Error()},
 		{"moving a folder linked elsewhere since", func(s *project.Store) error {
 			_, err := s.MoveFolder("/work/harbour", "", "personal", "tui")

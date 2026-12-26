@@ -1,7 +1,6 @@
 
 
 
-
                                 ╭──────────────────────────────────────────────────────╮
                                 │  ? Keybindings                            esc close  │
                                 ├──────────────────────────────────────────────────────┤
@@ -17,6 +16,7 @@
                                 │  g            Show one group, hide or edit them      │
                                 │  n            Start a new session                    │
                                 │  /            Find a session                         │
+                                │  ⇥            Act on a match, when finding           │
                                 │  z            Snooze the session                     │
                                 │  r            Rename the session                     │
                                 │  k            Kill the session                       │

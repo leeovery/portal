@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 
@@ -43,7 +42,7 @@ type openReadMsg struct {
 // its probe among them. With no reader to ask, it is refused on the listing's
 // word. One on its way out is left to go, an open of it finding it gone.
 func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
-	if a := m.ending(name, sleeps, dies); a != nil {
+	if a := m.ending(name, openKeyGlyph); a != nil {
 		return m.sayEnding(a)
 	}
 	if m.opensAtOnce(name) {
@@ -82,21 +81,9 @@ func (m Model) landOpenRead(msg openReadMsg) (tea.Model, tea.Cmd) {
 	return m, tea.Quit
 }
 
-// refuseNotAnswering has why the session name was not opened told, naming it as its
-// row does, for as long as it has one.
+// refuseNotAnswering has why the session name was not opened told.
 func (m Model) refuseNotAnswering(name string) (tea.Model, tea.Cmd) {
-	shown := cmp.Or(m.rowOf(name).DisplayName(), name)
-	return m.notOpened(fmt.Errorf("session %s is not answering; nothing was opened", shown))
-}
-
-// notOpened has err, why an open the user waited on came to nothing, told: as a flash
-// over the whole-screen preview, which shows no failure of its own.
-func (m Model) notOpened(err error) (Model, tea.Cmd) {
-	if m.previewCovers() {
-		cmd := m.setFlash(err.Error())
-		return m, cmd
-	}
-	m.failures.add(err)
+	m.failures.add(fmt.Errorf("session %s is not answering; nothing was opened", m.calledOnRow(name)))
 	return m, nil
 }
 

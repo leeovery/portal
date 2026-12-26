@@ -41,4 +41,4 @@
                                                ╰─────────────────────────────────────────────────────────╯
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ close preview   s order   → fold   g groups   h hide   e edit project   n new          ? help
+  → fold   ␣ close preview   s order   g groups   h hide   n new   / find                           ? help

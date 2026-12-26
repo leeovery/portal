@@ -227,3 +227,37 @@ func TestBurstPreflight_ASessionNotAnsweringIsNeverCalledGone(t *testing.T) {
 		}
 	})
 }
+
+// Each message names a session as its row does.
+func TestBurstMessages_NameASessionByItsLabel(t *testing.T) {
+	sessions := []Session{{Name: "alpha", Label: "api work"}, {Name: "bravo", Label: "docs site"}, {Name: "charlie"}}
+	picking := func(t *testing.T) Model {
+		t.Helper()
+		m := enterMultiSelectEmpty(t, NewModelWithSessions(sessions))
+		for i := range sessions {
+			m = markRow(t, m, i)
+		}
+		m.burstPending = true
+		return m
+	}
+
+	t.Run("one gone and one not answering", func(t *testing.T) {
+		m := deliver(t, picking(t), spawnAbortMsg{Refused: spawn.PreflightResult{Gone: []string{"alpha", "charlie"}, NotAnswering: []string{"bravo"}}})
+		if want := "'api work', 'charlie' are gone, 'docs site' is not answering — nothing opened"; m.abortBannerText != want {
+			t.Errorf("the banner says %q, want %q", m.abortBannerText, want)
+		}
+		if _, badged := m.goneFlagged["alpha"]; !badged || m.IsSessionSelected("alpha") || !m.IsSessionSelected("bravo") {
+			t.Errorf("badged %v, marked %v; want alpha gone and unmarked by its name", m.goneFlagged, m.selectedSessions)
+		}
+	})
+
+	t.Run("a window that failed", func(t *testing.T) {
+		m, _ := injectComplete(t, picking(t), spawnCompleteMsg{Results: []spawn.WindowResult{
+			{Session: "alpha", Ack: spawn.AckTimeout, Result: spawn.Success("")},
+			{Session: "bravo", Ack: spawn.AckConfirmed, Result: spawn.Success("")},
+		}})
+		if want := "'api work' failed to open — others left open"; m.flashText != want {
+			t.Errorf("it says %q, want %q", m.flashText, want)
+		}
+	})
+}

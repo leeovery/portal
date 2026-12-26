@@ -101,15 +101,16 @@ func (c attachConnector) connect(name string, first func(string, runnerListing) 
 
 // attachOrPicker attaches a session chosen from inside Portal: a pick, or the
 // session a switch named. One that can't be attached for a fault of its own,
-// as kill words them, or brought back, ends as a detach does, the picker
-// following to show why. Any other failure is returned, as a first attach's
-// is.
+// as kill words them but by the text its row shows, or brought back, ends as a
+// detach does, the picker following to show why. Any other failure is returned,
+// as a first attach's is.
 func (c attachConnector) attachOrPicker(name string, listing runnerListing) (runner.Outcome, error) {
+	called := recordedSession(name).DisplayName() // What ends the session may take its entry.
 	out, err := c.attach(name, listing)
 	if isStillAsleep(err) {
 		return runner.Outcome{Action: attachkeys.Detach, Err: err}, nil
 	}
-	if fault, ok := sessionFault(name, err, "nothing was opened"); ok {
+	if fault, ok := sessionFault(called, err, "nothing was opened"); ok {
 		return runner.Outcome{Action: attachkeys.Detach, Err: fault}, nil
 	}
 	return out, err

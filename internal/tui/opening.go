@@ -72,7 +72,7 @@ func (m Model) openingClaim() (notice, bool) {
 	if !m.opening.said || m.opening.name == "" {
 		return notice{}, false
 	}
-	said := noticeOf("Opening ", m.rowOf(m.opening.name).DisplayName(), "…")
+	said := noticeOf("Opening ", m.calledOnRow(m.opening.name), "…")
 	said.hint = openingCancelHint
 	return said, true
 }

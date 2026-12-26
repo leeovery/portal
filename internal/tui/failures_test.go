@@ -174,8 +174,9 @@ func TestFailuresAreSaidOneAfterTheOther(t *testing.T) {
 	})
 }
 
-// The preview over the whole screen has nowhere to say it, so it waits for the list.
-func TestAFailureBehindAPreviewIsSaidOnceTheListIsBack(t *testing.T) {
+// Esc over the whole screen is the way back to the list, which goes on saying it until
+// it has been read.
+func TestAFailureSaidOverAPreviewIsSaidOnTheListItGoesBackTo(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &memoryProjects{catalog: groupedCatalog(), err: errDisk, held: make(chan struct{})}
 		p := tickedCard(t, store)
@@ -186,10 +187,16 @@ func TestAFailureBehindAPreviewIsSaidOnceTheListIsBack(t *testing.T) {
 			t.Fatalf("the preview doesn't have the screen:\n%s", drawn(p.Model))
 		}
 		close(store.held)
-		p.after(10 * time.Second)
+		p.after(2 * time.Second)
+		if !p.previewCovers() || !p.says("couldn't rename api") {
+			t.Errorf("over the preview it draws:\n%s", drawn(p.Model))
+		}
 		p.press(keyEsc)
 		if p.previewCovers() || !p.says("couldn't rename api") || p.owed() != 1 {
 			t.Errorf("back on the list %d are owed, and it draws:\n%s", p.owed(), drawn(p.Model))
+		}
+		if p.after(time.Second); p.says("couldn't rename api") || p.owed() != 0 {
+			t.Errorf("read for 3 s and answered, %d are owed, and it draws:\n%s", p.owed(), drawn(p.Model))
 		}
 	})
 }

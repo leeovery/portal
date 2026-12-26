@@ -256,7 +256,11 @@ func WithTaken(taken Taken) Option {
 
 // WithFailures opens the picker with failed to tell, as those of its own are told.
 func WithFailures(failed []error) Option {
-	return func(m *Model) { m.failures.untold = failed }
+	return func(m *Model) {
+		for _, err := range failed {
+			m.failures.add(err)
+		}
+	}
 }
 
 // The names need not resolve to a loaded session yet: a row is marked by its

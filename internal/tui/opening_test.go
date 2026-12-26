@@ -71,6 +71,18 @@ func TestOpening_SaysSoOnceItHasTakenAWhile(t *testing.T) {
 	}
 }
 
+func TestOpening_NamesASessionThatHasNoRowAnyMore(t *testing.T) {
+	opensSlowly(t, 120, nil, func(p *livePicker, _ *slowRestorer) {
+		p.press(keyEnter)
+		p.wait(openingSaidAfter)
+		p.send(SessionsMsg{Sessions: without(p.sessions, "alpha")})
+		if !p.says("Opening alpha…") {
+			t.Errorf("its row gone, it is opened as:\n%s", strings.Join(screen(p.Model), "\n"))
+		}
+		p.wait(5 * time.Second) // It is back, and nothing ticks.
+	})
+}
+
 // By the time a session is back its user may be on another: they asked for the
 // open of the one they were on.
 func TestOpening_IsDroppedOnceTheUserMovesOn(t *testing.T) {

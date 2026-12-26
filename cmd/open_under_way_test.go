@@ -219,7 +219,7 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 		})
 	}
 
-	const why = "session api-x7Kd9a is not answering; the kill may still land"
+	const why = "session api work is not answering; the kill may still land"
 	t.Run("the next picker says why one failed, and it is said once", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			a := stage(t, thenKeys(killKeys, doneToSessions["a kill"].open), outcome(attachkeys.Detach))

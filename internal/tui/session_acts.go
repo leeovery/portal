@@ -59,6 +59,9 @@ func (m Model) actOn(a *sessionAct, do func() error) (Model, tea.Cmd) {
 
 func (m Model) landSessionActed(msg sessionActedMsg) (Model, tea.Cmd) {
 	m.acts = slices.DeleteFunc(slices.Clone(m.acts), func(a *sessionAct) bool { return a == msg.act })
+	if m.flashText == msg.act.going().text {
+		m.clearFlash() // No longer so, and over why it failed.
+	}
 	if msg.act.err != nil {
 		m.failures.add(msg.act.err)
 	}
@@ -69,21 +72,31 @@ func (m Model) landSessionActed(msg sessionActedMsg) (Model, tea.Cmd) {
 	return m, cmd
 }
 
-// ending is the last thing asked of the session name that has one of fates for it,
-// nil for none.
-func (m Model) ending(name string, fates ...fate) *sessionAct {
+// uselessOnce are the fates that leave each key no use on a session: one gone to sleep
+// can still be renamed or killed.
+var uselessOnce = map[string][]fate{
+	openKeyGlyph: {sleeps, dies},
+	snoozeKey:    {sleeps, dies},
+	renameKey:    {dies},
+	killKey:      {dies},
+}
+
+// ending is the last thing asked of the session name that leaves key no use on it, nil
+// for none. The key says so and does nothing else, and no footer names it there.
+func (m Model) ending(name, key string) *sessionAct {
 	for _, a := range slices.Backward(m.acts) {
-		if a.session.Name == name && slices.Contains(fates, a.fate) {
+		if a.session.Name == name && slices.Contains(uselessOnce[key], a.fate) {
 			return a
 		}
 	}
 	return nil
 }
 
-// sayEnding says that a's session is on its way out, in answer to what can't be done
-// to one that is.
+// going is what is said of a's session while it is on its way out.
+func (a *sessionAct) going() notice { return noticeOf("", a.what, " is being "+a.done+".") }
+
 func (m Model) sayEnding(a *sessionAct) (Model, tea.Cmd) {
-	cmd := m.setDoneFlash(noticeOf("", a.what, " is being "+a.done+"."))
+	cmd := m.setDoneFlash(a.going())
 	return m, cmd
 }
 

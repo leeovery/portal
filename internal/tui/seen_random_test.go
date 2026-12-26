@@ -208,7 +208,9 @@ func (w *walk) frame() frame {
 // footOf reads the whole-screen preview's keys off the row that draws them, once for
 // each it can be.
 func (w *walk) footOf() []footKey {
-	row := fmt.Sprint(w.termWidth, w.multiSelectMode, w.watchingTaken)
+	shown := idOf(w.highlighted()).key
+	asleep := slices.ContainsFunc(w.Model.sessions, func(s Session) bool { return s.Name == shown && s.Asleep })
+	row := fmt.Sprint(w.termWidth, w.multiSelectMode, w.watchingTaken, len(w.selectedSessions), asleep, w.ending(shown, openKeyGlyph) != nil)
 	if _, read := w.foots[row]; !read {
 		w.foots[row] = w.readFoot()
 	}
@@ -220,8 +222,14 @@ func (w *walk) readFoot() []footKey {
 	bare.modal, bare.themePanel.open = modalNone, false
 	rows := strings.Split(ansi.Strip(bare.View().Content), "\n")
 	row := strings.TrimRight(rows[len(rows)-1], " ")
+	enter := "⏎ open"
+	if n := len(w.selectedSessions); w.multiSelectMode && n > 0 {
+		enter = fmt.Sprintf("⏎ open %d selected", n)
+	} else if w.multiSelectMode {
+		enter = "⏎ stop picking"
+	}
 	var foot []footKey
-	for name, drawn := range map[string]string{"open": "⏎ open", "next": "↑↓ next session", "snooze": "z snooze", "back": "␣ back"} {
+	for name, drawn := range map[string]string{"open": enter, "next": "↑↓ next session", "snooze": "z snooze", "back": "␣ back"} {
 		before, _, on := strings.Cut(row, drawn)
 		if !on {
 			continue
@@ -229,7 +237,8 @@ func (w *walk) readFoot() []footKey {
 		from := len([]rune(before))
 		k := footKey{name, from, from + len([]rune(drawn))}
 		if name == "back" { // It goes on to say where to.
-			k.to = len([]rune(row))
+			to, _, _ := strings.Cut(row[len(before):], "   ")
+			k.to = from + len([]rune(to))
 		}
 		foot = append(foot, k)
 	}
@@ -528,11 +537,49 @@ func (w *walk) probe() {
 	case w.cardUp():
 		w.probeCard()
 		return
-	case w.multiSelectMode && !w.whole() || w.covered():
+	case w.covered():
+		return
+	case w.multiSelectMode:
+		if !is.typing {
+			w.opensMarked(pressKeys(w.Model, keyEnter))
+		}
+		if w.whole() {
+			w.probeTap(is)
+		}
 		return
 	}
 	w.probeKeys(is)
 	w.probeTap(is)
+}
+
+// opensMarked holds Enter in a pick, or a tap on it, to have led to the opening of
+// those marked, or with none, to the pick being over.
+func (w *walk) opensMarked(m Model, cmd tea.Cmd) {
+	w.Helper()
+	marked := m.orderedMarkedSessions()
+	if i := slices.IndexFunc(marked, func(name string) bool { return w.goingAtAll(name) != "" }); i >= 0 {
+		w.requireLeft(m, w.goingAtAll(marked[i]))
+		w.tally["asked for among those marked, on its way out"]++
+		return
+	}
+	switch len(w.selectedSessions) {
+	case 0:
+		if m.multiSelectMode || m.Selected() != "" || quits(cmd) {
+			w.failf("with none marked Enter opened %q, still picking %v", m.Selected(), m.multiSelectMode)
+		}
+	case 1:
+		if got := w.opened(m, cmd); !w.IsSessionSelected(got.key) {
+			w.failf("Enter opened %v, want the one marked of %v", got, w.selectedSessions)
+		}
+	default:
+		if m.Selected() != "" || !m.pendingBurstEnter && !m.burstPending || len(marked) != len(w.selectedSessions) {
+			w.failf("Enter picked %q, opening %v; want all of %v opened", m.Selected(), marked, w.selectedSessions)
+		}
+	}
+	w.tally["opened those marked"]++
+	if w.whole() {
+		w.tally["opened those marked, over the whole screen"]++
+	}
 }
 
 // probeDeaf holds every key to doing nothing as a screen has come up by itself.
@@ -615,6 +662,9 @@ func (w *walk) probeTap(is frame) {
 	meant, agreed := w.tapped(is, x, y)
 	want := lineID{}
 	switch {
+	case meant.key == "open" && w.multiSelectMode:
+		w.opensMarked(w.tap(x, y))
+		return
 	case meant.key == "" && is.has(meant.id), meant.key == "open" && is.form == previewWhole && meant.id == is.high:
 		want = meant.id
 	case meant.key != "" && meant.key != "open":
@@ -661,6 +711,10 @@ func (w *walk) finger() {
 	switch {
 	case w.whole() && meant.key == "back":
 		w.shuts(up)
+		return
+	case w.whole() && meant.key == "open" && w.multiSelectMode:
+		w.opensMarked(pointerUpdate(w.T, w.Model, up))
+		w.tapPress = nil
 		return
 	case !w.whole() || meant.key == "" || meant.id != is.high || going:
 		w.send(up)
@@ -1043,8 +1097,10 @@ func (w *walk) act() {
 		w.chooses("/", keySlash)
 	case w.filtered() && n < 72:
 		w.chooses("esc, the filter cleared", keyEsc)
-	case w.multiSelectMode && n < 96:
+	case w.multiSelectMode && n < 90:
 		w.mark()
+	case w.multiSelectMode && n < 96:
+		w.toggles()
 	case w.multiSelectMode:
 		w.chooses("esc, picking no more", keyEsc)
 	case n < 68:
@@ -1098,7 +1154,7 @@ func (w *walk) types() {
 var mustCover = []string{
 	"arrows", "acted", "taps", "covers", "marks", "snoozes", "asked", "renames",
 	"kills", "asked for on its way out", "acts failed", "quit with sessions acted on", "left for a session with sessions acted on",
-	"previews", "acted over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
+	"previews", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
 	"opened on a filter", "opened on a filter nothing matches",
 	"opened on the card", "opened on the card typed in",

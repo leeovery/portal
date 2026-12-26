@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -46,8 +47,8 @@ func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
 		return m, m.fetchSessionsCmd()
 	}
 	if msg.err != nil {
-		m, said := m.notOpened(msg.err)
-		return m, tea.Batch(said, m.fetchSessionsCmd())
+		m.failures.add(msg.err)
+		return m, m.fetchSessionsCmd()
 	}
 	m.selected = msg.name
 	return m, tea.Quit
@@ -62,6 +63,9 @@ func (m Model) rowOf(name string) Session {
 	}
 	return m.sessions[i]
 }
+
+// calledOnRow is what its row calls the session name, or its name once it has none.
+func (m Model) calledOnRow(name string) string { return cmp.Or(m.rowOf(name).DisplayName(), name) }
 
 func (m Model) asleep(s Session) bool {
 	return s.Asleep && m.sessionRestorer != nil

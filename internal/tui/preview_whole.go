@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,7 +22,7 @@ type previewKey struct {
 
 var (
 	openPreviewed = previewKey{
-		keymapEntry{Key: "⏎", Action: "open", HelpAction: "Open the session"},
+		keymapEntry{Key: openKeyGlyph, Action: "open", HelpAction: "Open the session", OfSession: true},
 		tea.KeyPressMsg{Code: tea.KeyEnter},
 	}
 	stepPreviewed = previewKey{
@@ -29,7 +30,7 @@ var (
 		tea.KeyPressMsg{Code: tea.KeyDown},
 	}
 	snoozePreviewed = previewKey{
-		keymapEntry{Key: "z", Action: "snooze", HelpAction: "Snooze the session"},
+		keymapEntry{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze the session", OfSession: true},
 		tea.KeyPressMsg{Code: 'z', Text: "z"},
 	}
 	leavePreview = previewKey{
@@ -42,6 +43,17 @@ var (
 	}
 )
 
+// openMarked is Enter's key in a pick, where it is for those marked, as it is beside
+// the list, and not for the session previewed. It says how many it opens.
+func (m Model) openMarked() previewKey {
+	key := openPreviewed
+	key.Action, key.HelpAction, key.OfSession = "stop picking", "Stop picking", false
+	if n := len(m.selectedSessions); n > 0 {
+		key.Action, key.HelpAction = fmt.Sprintf("open %d selected", n), "Open those selected"
+	}
+	return key
+}
+
 // wholePreviewKeys are the keys the footer names, most wanted first, but for the
 // last, the way back.
 func (m Model) wholePreviewKeys() []previewKey {
@@ -49,7 +61,7 @@ func (m Model) wholePreviewKeys() []previewKey {
 	case m.watchingTaken:
 		return []previewKey{openPreviewed, stepPreviewed, leaveWatch}
 	case m.multiSelectMode:
-		return []previewKey{openPreviewed, stepPreviewed, leavePreview}
+		return []previewKey{m.openMarked(), stepPreviewed, leavePreview}
 	}
 	return []previewKey{openPreviewed, stepPreviewed, snoozePreviewed, leavePreview}
 }
@@ -60,33 +72,49 @@ type placedKey struct {
 	from, to int
 }
 
-// placedPreviewKeys are the footer's keys that fit the screen. The way back is
-// always one, since someone who only taps has no other.
+// placedPreviewKeys are the footer's keys that work and fit the screen. The way back
+// is always one, since someone who only taps has no other.
 func (m Model) placedPreviewKeys() []placedKey {
 	w, _ := m.termDims()
 	keys := m.wholePreviewKeys()
 	back := keys[len(keys)-1]
-	at, edge := Hinset, w-Hinset-back.cells()
-	var placed []placedKey
+	room := w - 2*Hinset - back.cells()
+	var fitting []previewKey
 	for _, k := range keys[:len(keys)-1] {
-		if at+k.cells()+footerKeyGap > edge {
+		if !m.worksHere(k.keymapEntry) {
+			continue
+		}
+		if room -= k.cells() + footerKeyGap; room < 0 {
 			break
 		}
+		fitting = append(fitting, k)
+	}
+	at := Hinset
+	var placed []placedKey
+	for _, k := range append(fitting, back) {
 		placed = append(placed, placedKey{k, at, at + k.cells()})
 		at += k.cells() + footerKeyGap
 	}
-	return append(placed, placedKey{back, at, at + back.cells()})
+	return placed
 }
 
 func (k previewKey) cells() int { return ansi.StringWidth(k.Key + " " + k.Action) }
 
-// wholeBand is the notice over the whole-screen preview: what a key pressed there
-// led to, and nothing that only stands over the list.
-func (m Model) wholeBand() []string {
-	role, said, ok := m.flashClaim()
+// wholeClaim is what is said over the whole-screen preview: what the user's keys
+// led to, or didn't, and nothing that only stands over the list.
+func (m Model) wholeClaim() (role noticeBandRole, said notice, ok bool) {
 	if opening, live := m.openingClaim(); live {
-		role, said, ok = bandInfo, opening, true
+		return bandInfo, opening, true
 	}
+	if role, said, live := m.flashClaim(); live {
+		return role, said, true
+	}
+	return m.failureClaim()
+}
+
+// wholeBand is the notice over the whole-screen preview.
+func (m Model) wholeBand() []string {
+	role, said, ok := m.wholeClaim()
 	if !ok {
 		return nil
 	}
@@ -139,9 +167,11 @@ func (m Model) updateWholePreview(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case keyIsCode(key, tea.KeyDown):
 		m.step(sessionBelow)
 		return m, nil
+	case keyIsCode(key, tea.KeyEnter) && m.multiSelectMode:
+		return m.handleMultiSelectEnter()
 	case keyIsCode(key, tea.KeyEnter):
 		return m.openPreviewed()
-	case isRuneKey(key, "z") && !m.watchingTaken && !m.multiSelectMode:
+	case isRuneKey(key, snoozeKey) && !m.watchingTaken && !m.multiSelectMode:
 		return m.handleSnoozeKey()
 	}
 	return m, nil

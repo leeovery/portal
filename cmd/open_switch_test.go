@@ -211,6 +211,7 @@ func TestAttach_ASwitchAttachesTheSessionItNames(t *testing.T) {
 			stage        func(*backendtest.Fake)
 			why          string
 		}{
+			{"not answering, and labelled", "wiki-j1k2", func(fake *backendtest.Fake) { fake.StopAnswering("wiki-j1k2") }, "session docs site is not answering; nothing was opened"},
 			{"gone", "gone-a1b2c3", func(*backendtest.Fake) {}, "No session found: gone-a1b2c3"},
 			{"held under another spelling", "BLOG-c3d4", func(*backendtest.Fake) {}, "No session found: BLOG-c3d4; did you mean blog-c3d4?"},
 			{"refusing connections", "blog-c3d4", func(fake *backendtest.Fake) {
@@ -219,7 +220,8 @@ func TestAttach_ASwitchAttachesTheSessionItNames(t *testing.T) {
 			{"not answering", "blog-c3d4", func(fake *backendtest.Fake) { fake.StopAnswering("blog-c3d4") }, "session blog-c3d4 is not answering; nothing was opened"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				fake, rec := stageAttach(t, "api-x7Kd9a", "blog-c3d4", "docs-e5f6")
+				fake, rec := stageAttach(t, "api-x7Kd9a", "blog-c3d4", "docs-e5f6", "wiki-j1k2")
+				storedLabel(t, isolateStateDir(t), "wiki-j1k2", "docs site")
 				rec.answer(runResult{out: runner.Outcome{Switch: tc.target}, ended: func() { tc.stage(fake) }})
 				picker := stagePicker(t, "docs-e5f6")
 				// A staged failure fails every attach command, the pick's too.

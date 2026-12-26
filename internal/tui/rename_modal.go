@@ -97,7 +97,7 @@ func (m Model) handleRenameKey() (tea.Model, tea.Cmd) {
 	if m.sessionLabeller == nil {
 		return m, nil
 	}
-	if a := m.ending(si.Session.Name, dies); a != nil {
+	if a := m.ending(si.Session.Name, renameKey); a != nil {
 		return m.sayEnding(a)
 	}
 	m.modal = modalRename

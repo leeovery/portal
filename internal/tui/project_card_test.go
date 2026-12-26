@@ -93,7 +93,7 @@ func (s *memoryProjects) Rename(path, name, _ string) error {
 	return s.err
 }
 
-func (s *memoryProjects) SetGroup(path, group, _ string) (project.GroupChange, error) {
+func (s *memoryProjects) SetExistingGroup(path, group, _ string) (project.GroupChange, error) {
 	defer s.lock("set " + path + " " + group)()
 	return s.setGroup(path, group)
 }

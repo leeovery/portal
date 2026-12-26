@@ -62,7 +62,7 @@ func (m Model) askSnooze(s Session, fromInside bool) (Model, tea.Cmd) {
 	if m.sessionSnoozer == nil {
 		return m, nil
 	}
-	if a := m.ending(s.Name, sleeps, dies); a != nil {
+	if a := m.ending(s.Name, snoozeKey); a != nil {
 		return m.sayEnding(a)
 	}
 	if s.Asleep {

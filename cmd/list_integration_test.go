@@ -93,7 +93,7 @@ func TestPortalListAgainstZmx(t *testing.T) {
 		}
 		want := "api-x7Kd9a    api-x7Kd9a    detached    " + workDir + "    shell    " + stamp(api.Created) + "    -\n" +
 			"web-Qm3pLz    web · checkout    attached    " + workDir + "    shell    " + stamp(web.Created) + "    " + used + "\n" +
-			"wedged-Lp4s    not answering\n"
+			"wedged-Lp4s    wedged-Lp4s    -    -    not answering    -    -\n"
 		if got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}

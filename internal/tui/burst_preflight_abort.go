@@ -27,7 +27,7 @@ func WithInitialGoneFlagged(names []string) Option {
 }
 
 func (m *Model) raiseAbortBanner(refused spawn.PreflightResult) {
-	m.abortBannerText = refused.Message()
+	m.abortBannerText = spawn.PreflightResult{Gone: m.calledOnRows(refused.Gone), NotAnswering: m.calledOnRows(refused.NotAnswering)}.Message()
 	m.goneFlagged = make(map[string]struct{}, len(refused.Gone))
 	for _, name := range refused.Gone {
 		m.goneFlagged[name] = struct{}{}
@@ -37,4 +37,12 @@ func (m *Model) raiseAbortBanner(refused spawn.PreflightResult) {
 func (m *Model) clearAbortBanner() {
 	m.abortBannerText = ""
 	m.goneFlagged = nil
+}
+
+func (m Model) calledOnRows(names []string) []string {
+	called := make([]string, len(names))
+	for i, name := range names {
+		called[i] = m.calledOnRow(name)
+	}
+	return called
 }

@@ -271,17 +271,17 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Multi-select suppresses the row actions k/z/r/n/e — none compose with a
 		// marked set, and n would quit the picker, silently discarding it. The arms
 		// stay present so default-mode dispatch is unchanged.
-		case isRuneKey(msg, "k"):
+		case isRuneKey(msg, killKey):
 			if m.multiSelectMode {
 				return m, nil
 			}
 			return m.handleKillKey()
-		case isRuneKey(msg, "z"):
+		case isRuneKey(msg, snoozeKey):
 			if m.multiSelectMode {
 				return m, nil
 			}
 			return m.handleSnoozeKey()
-		case isRuneKey(msg, "r"):
+		case isRuneKey(msg, renameKey):
 			if m.multiSelectMode {
 				return m, nil
 			}
@@ -300,7 +300,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleOrderKey()
 		case keyIsCode(msg, tea.KeyRight):
 			return m.handleFoldKey()
-		case isRuneKey(msg, "h"):
+		case isRuneKey(msg, hideKey):
 			return m.handleHideKey()
 		case isRuneKey(msg, groupsKey):
 			return m.handleGroupsKey()

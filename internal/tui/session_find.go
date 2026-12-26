@@ -38,18 +38,22 @@ func (i SessionItem) holds(term string) bool {
 // Finder finds sessions as the picker's box does, for a caller with no picker
 // open. Home, Catalog, DirRunner and DirKey are what Deps' Home, ProjectStore,
 // DirRunner and DirKey give the picker, and Within how long it asks the disk
-// where the sessions live.
+// where the sessions live. Unread is that the labels or the projects couldn't be
+// read, so any session may be one the term finds.
 type Finder struct {
 	Home      string
 	Catalog   project.Catalog
 	DirRunner resolver.CommandRunner
 	DirKey    func(string) string
 	Within    time.Duration
+	Unread    bool
 }
 
 // Find is those of sessions that term finds, in the order they are in. settled is
-// false while a folder is still to answer, which stands as the picker has it until
-// then: its answer may add a session, or take one of these away.
+// false where more may be told of them later. A folder still to answer stands as the
+// picker has it until then, and its answer may add a session or take one of these
+// away. A session that isn't answering, with nowhere recorded that it lives, may turn
+// out to be found as well.
 func (f Finder) Find(ctx context.Context, term string, sessions []Session) (found []Session, settled bool) {
 	ctx, cancel := context.WithTimeout(ctx, f.Within)
 	defer cancel()
@@ -64,12 +68,15 @@ func (f Finder) Find(ctx context.Context, term string, sessions []Session) (foun
 	projects, keys = projects.until(ctx), keys.until(ctx)
 	// A project found for a cwd is its own key.
 	at.found, at.index = projects.said, project.NewIndexBy(f.Catalog, keyedBy(keys.said))
+	settled = projects.left+keys.left == 0 && !f.Unread
 	for _, s := range sessions {
 		if (SessionItem{Session: s, Place: at.placeOf(s), Home: f.Home}).holds(term) {
 			found = append(found, s)
+		} else if s.NotAnswering && at.projectDir(s) == "" && s.Cwd == "" {
+			settled = false
 		}
 	}
-	return found, projects.left+keys.left == 0
+	return found, settled
 }
 
 // updateFilter takes a key while the box is open, but for the arrows, which move

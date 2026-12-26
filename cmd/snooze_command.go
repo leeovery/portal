@@ -69,13 +69,6 @@ func runSnooze(cmd *cobra.Command, named []string, force bool) error {
 		return err
 	}
 	sessions := shown.all(cmd.Context(), b, live)
-	for i, s := range sessions {
-		// One that doesn't answer shows no label, but may share the one named.
-		if s.NotAnswering {
-			entry, _ := shown.idx.Lookup(s.Name)
-			sessions[i].Label = entry.ShownLabel()
-		}
-	}
 	found, failed := sessionsNamed(sessions, named)
 	if i := slices.IndexFunc(found, func(s tui.Session) bool { return s.Name == b.Current() }); i >= 0 {
 		// Its end hangs this up, so it goes last, and the SIGHUP is caught: the
