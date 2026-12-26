@@ -119,17 +119,19 @@ func (m Model) readProjects() ProjectsLoadedMsg {
 // applyProjectsLoaded takes in a load of the projects. A failed one keeps the
 // rows it gave, and flashes only over rows, since a page with none says it in
 // their place, and where no save's failure is to be said, which is the more useful
-// of the two. One that began before the last to land changes nothing.
+// of the two. One that began before the last good one to land
+// changes nothing.
 func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	var failure error
 	m.projectsLoaded = true
-	outrun := m.readings.outrun(&m.projectsRead, msg.read)
-	if !outrun {
+	late := outrun(m.projectsRead, msg.read)
+	if !late {
 		m.projectsErr, m.projectsStamp = msg.Err, msg.stamp.Projects
 	}
 	switch {
-	case outrun:
+	case late:
 	case msg.Err == nil:
+		m.projectsRead = max(m.projectsRead, msg.read)
 		m.setCatalog(project.Catalog{Projects: msg.Projects, Groups: msg.Groups})
 		m.forgetFoldsGone()
 		relist(&m.projectList, ProjectsToListItems(m.catalog.Projects), true)
@@ -144,7 +146,7 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	if failure != nil {
 		cmd = m.sayFailed(failure)
 	}
-	if !outrun {
+	if !late {
 		// The sessions are placed by their projects, and wait for the first read.
 		m.rebuildSessionList()
 	}

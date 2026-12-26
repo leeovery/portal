@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -122,7 +123,8 @@ func (m *Model) saveGroupChosen() tea.Cmd {
 			} else {
 				_, err = editor.ClearGroup(p.Path, "tui")
 			}
-			if err != nil {
+			// One with none of its own is as asked for already.
+			if err != nil && !errors.Is(err, project.ErrNoOwnGroup) {
 				return fmt.Errorf("couldn't save %s's group: %w", p.Name, err)
 			}
 			return nil

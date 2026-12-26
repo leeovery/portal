@@ -283,8 +283,8 @@ func (m Model) themeFlashClaim() (role noticeBandRole, said notice, ok bool) {
 // their order changes no rendered outcome. The tier is kept rather than folded
 // away because it is granted at set time by setThemeFlash: a contender that can
 // stay live for a whole panel session belongs below it, as a failure that is still
-// to be told and the start-up warnings do. They come last of all: they stay, so a flash shown over them
-// passes and they show again.
+// to be told and the start-up warnings do. They come last of all: they stay, so a
+// flash shown over them passes and they show again.
 func (m Model) flashSlotClaim() (role noticeBandRole, said notice, ok bool) {
 	if role, said, live := m.themeFlashClaim(); live {
 		return role, said, true

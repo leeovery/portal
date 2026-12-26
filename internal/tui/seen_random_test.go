@@ -330,6 +330,15 @@ func (w *walk) frame() frame {
 	return f
 }
 
+// frameOnceUnflashed is the frame as a key moves in it: any key takes a flash down
+// first, so a page is as long as the room that leaves.
+func (w *walk) frameOnceUnflashed() frame {
+	flashed := w.Model
+	defer func() { w.Model = flashed }()
+	w.clearFlash()
+	return w.frame()
+}
+
 // requireDrawn holds the frame to what the screen shows.
 func (w *walk) requireDrawn(f frame) {
 	w.Helper()
@@ -438,7 +447,7 @@ var walkKeys = map[move]tea.KeyPressMsg{
 
 func (w *walk) arrow() {
 	by := []move{lineUp, lineDown, lineUp, lineDown, lineDown, pageUp, pageDown}[w.IntN(7)]
-	is := w.frame()
+	is := w.frameOnceUnflashed()
 	want := w.step(is, by)
 	w.foldedIn = lineID{}
 	w.say("arrow %d from %v, to %v", by, is.high, want)
@@ -604,7 +613,8 @@ func (w *walk) snooze() {
 	})
 }
 
-// hides asks for a group to go, or every one back, whose list comes later.
+// hides asks for a group to go, or every one back. It shows at once, and what is
+// stored comes later.
 func (w *walk) hides() {
 	key, hidden := keyG, []string(nil)
 	if len(w.hidden) == 0 {
@@ -622,9 +632,7 @@ func (w *walk) hides() {
 	if w.sessionList.searching() {
 		return
 	}
-	w.say("the hidden groups to be %q", hidden)
-	w.send(key)
-	w.forget()
+	w.chooses(fmt.Sprintf("the hidden groups to be %q", hidden), key)
 	w.landing = append(w.landing, func() {
 		w.hidden = hidden
 		w.say("the hidden groups are %q", hidden)

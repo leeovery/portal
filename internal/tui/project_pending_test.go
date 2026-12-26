@@ -162,7 +162,43 @@ func TestAGroupThatCouldntBeHiddenComesBack(t *testing.T) {
 	m, cmd := pressKeys(m, keyH)
 	close(store.held)
 	m = settledAll(t, m, cmd)
-	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "Lumen") || !strings.Contains(drawn(m), errDisk.Error()) {
+	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "Lumen") || !strings.Contains(drawn(m), "couldn't hide Lumen: "+errDisk.Error()) {
 		t.Errorf("the list holds %q, want Lumen back, and why:\n%s", got, drawn(m))
+	}
+}
+
+func TestGroupsThatCouldntBeShownStayHiddenAndSayWhy(t *testing.T) {
+	store := &memoryProjects{catalog: orderedCatalog("Lumen"), err: errDisk}
+	m := listModel(t, prefs.ModeByGroup, 100, 40, orderedSessions(), store.catalog)
+	m.groupHider, m.projectStore = store, store
+	m, cmd := pressKeys(m, keyG)
+	m = settledAll(t, m, cmd)
+	if got := itemsOf(m.sessionList.Items()); strings.Contains(got, "Lumen") || !strings.Contains(drawn(m), "couldn't show every group: "+errDisk.Error()) {
+		t.Errorf("the list holds %q, want Lumen hidden still, and why:\n%s", got, drawn(m))
+	}
+}
+
+func TestAGroupClearedAlreadyIsNoFailure(t *testing.T) {
+	store := &memoryProjects{catalog: groupedCatalog()}
+	m := cardOn(t, store, "relay")
+	m, _ = pressKeys(m, keyTab, keyTab)
+	store.catalog.Projects[0].Group = ""
+	m, cmd := pressKeys(m, press('f'))
+	m = settledAll(t, m, cmd)
+	if want := []string{"clear /code/harbour/relay"}; !slices.Equal(store.asked, want) || m.failures.said() != "" || m.editedGroup() != (groupChoice{name: "harbour"}) {
+		t.Errorf("stored %q, saying %q, the card with %+v; want its folder's group and nothing said", store.asked, m.failures.said(), m.editedGroup())
+	}
+}
+
+func TestAReadThatFailedAfterASaveDoesntHideWhatItSaved(t *testing.T) {
+	store := &memoryProjects{catalog: groupedCatalog()}
+	m := cardOn(t, store, "api")
+	m, _ = pressKeys(m, keyEnter, press('2'), keyEnter)
+	<-m.saves[0].ended
+	saved := projectSavedMsg{m.saves[0], m.readProjects()}
+	updated, _ := m.Update(ProjectsLoadedMsg{read: m.readings.begin(), Err: errDisk})
+	updated, _ = updated.Update(saved)
+	if m = updated.(Model); !strings.Contains(drawn(m), "Edit project api2 ") || m.projectsErr != nil {
+		t.Errorf("the save landed, the projects failing with %v, and the card is:\n%s", m.projectsErr, drawn(m))
 	}
 }

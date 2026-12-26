@@ -138,7 +138,8 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	var cmd tea.Cmd
-	if msg.Err == nil && !m.readings.outrun(&m.sessionsRead, msg.read) {
+	if msg.Err == nil && !outrun(m.sessionsRead, msg.read) {
+		m.sessionsRead = max(m.sessionsRead, msg.read)
 		m.listed, m.listErr = true, nil
 		m.sessionsStamp = msg.stamp.Sessions
 		cmd = tea.Batch(m.applySessions(msg.Sessions), m.findPlaces())

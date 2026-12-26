@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 
@@ -183,7 +184,12 @@ func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
 	hider := m.groupHider
 	cmd := m.saveProjects(act{group, "hiding", "hidden"},
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupHidden(group, true) },
-		func() error { return hider.HideGroup(group, true, "tui") })
+		func() error {
+			if err := hider.HideGroup(group, true, "tui"); err != nil {
+				return fmt.Errorf("couldn't hide %s: %w", group, err)
+			}
+			return nil
+		})
 	return m, cmd
 }
 
@@ -202,7 +208,12 @@ func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 	hider := m.groupHider
 	cmd := m.saveProjects(act{"every group", "showing", "shown"},
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.EveryGroupShown() },
-		func() error { return hider.ShowEveryGroup("tui") })
+		func() error {
+			if err := hider.ShowEveryGroup("tui"); err != nil {
+				return fmt.Errorf("couldn't show every group: %w", err)
+			}
+			return nil
+		})
 	return m, cmd
 }
 

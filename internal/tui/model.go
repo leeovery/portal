@@ -115,8 +115,8 @@ type Model struct {
 	resting   time.Time
 	coveredOn *lineID
 	// readings numbers every read of the sessions and the projects, sessionsRead
-	// and projectsRead being the last of each to land; the stamps are what the
-	// files each reads stood at then.
+	// and projectsRead being the last good one of each to land; the stamps are
+	// what the files each reads stood at then.
 	readings                     *readings
 	sessionsRead, projectsRead   uint64
 	sessionsStamp, projectsStamp string
@@ -479,10 +479,12 @@ func (m Model) Init() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	was, answered := m.look(), m.answersFailure(msg)
 	next, cmd := m.update(msg)
+	// A failure coming or going moves the list, so before that is noted.
+	lasting := next.followFailure(answered)
 	next.fitSessionBand()
 	next.noteChange(was, msg)
 	reads := next.settleCard(msg)
-	return next, tea.Batch(cmd, reads, next.followFailure(answered))
+	return next, tea.Batch(cmd, lasting, reads)
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {

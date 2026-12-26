@@ -653,6 +653,15 @@ func TestAStartThatFailsAfterEscIsSaidOnTheCardOpen(t *testing.T) {
 	}
 }
 
+// The projects page numbers none of its own.
+func TestAStartThatFailsElsewhereLeavesTheCardsAlone(t *testing.T) {
+	m, start := pressKeys(newCardStage().open(t), keyEnter)
+	updated, _ := m.Update(sessionCreateErrMsg{Err: errors.New("boom")})
+	if m, next := land(t, updated.(Model), start); m.Selected() == "" || !quits(next) {
+		t.Errorf("selected %q, quit %v; want the card's own session attached", m.Selected(), quits(next))
+	}
+}
+
 func TestAnAliasWrittenFromHomeIsOffered(t *testing.T) {
 	s := newCardStage()
 	s.aliases.aliases = map[string]string{"inbox": "~/downloads"}

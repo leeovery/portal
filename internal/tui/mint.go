@@ -48,11 +48,13 @@ func (m Model) mintFailed(msg sessionCreateErrMsg) (Model, tea.Cmd) {
 		}
 	}
 	err := notStarted(msg.Err)
-	if msg.start != 0 && !m.startWanted(msg.start) {
-		m.failures.add(err)
-		return m, nil
+	if msg.start != 0 {
+		if !m.startWanted(msg.start) {
+			m.failures.add(err)
+			return m, nil
+		}
+		m.newSession.start = startAsked{}
 	}
-	m.newSession.start = startAsked{}
 	cmd := m.sayFailed(err)
 	return m, cmd
 }

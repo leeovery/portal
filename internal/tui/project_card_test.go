@@ -108,6 +108,9 @@ func (s *memoryProjects) SetGroup(path, group, _ string) (project.GroupChange, e
 
 func (s *memoryProjects) ClearGroup(path, _ string) (project.GroupChange, error) {
 	defer s.lock("clear " + path)()
+	if s.catalog.Projects[s.at(path)].Group == "" {
+		return project.GroupChange{}, project.ErrNoOwnGroup
+	}
 	if s.err == nil {
 		s.catalog.Projects = slices.Clone(s.catalog.Projects)
 		s.catalog.Projects[s.at(path)].Group = ""
