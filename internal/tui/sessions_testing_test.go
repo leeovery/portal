@@ -70,7 +70,7 @@ func listModel(t *testing.T, order prefs.SessionListMode, w, h int, sessions []S
 
 // stood is m once its list has stood a moment as it is.
 func stood(m Model) Model {
-	m.replaced = nil
+	m.pictures, m.resting = nil, time.Time{}
 	return m
 }
 

@@ -72,7 +72,7 @@ Press **`s`** to change the order. Portal keeps the one in use, in [`prefs.json`
 
 When more is below than the screen holds, `▼ 14 more` says how many sessions.
 
-The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on wherever that goes. If a row has just moved as you press a key or tap, you still get the session you were looking at, wherever it has gone. If that one has ended, nothing happens.
+The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on wherever that goes. If a row has just moved as you press a key or tap, you get the session you were looking at, wherever it has gone, or nothing: a key pressed as the highlight's own session ends does nothing, and works again within a third of a second.
 
 Opening a session that sleeps brings it back, alone or among those marked with `m`. If it can't be brought back, the list stays and says why. Opening one that isn't answering asks it again. If it still doesn't answer, nothing opens, and the picker says so.
 

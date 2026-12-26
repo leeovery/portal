@@ -17,7 +17,7 @@ import (
 func placedBy(t *testing.T, key func(string) string) Model {
 	t.Helper()
 	m := Build(Deps{Lister: fakeLister{}, ProjectStore: stubProjectStore{}, InitialMode: prefs.ModeByGroup, DirKey: key})
-	return resizedTo(t, m, 120, 40)
+	return asModel(t, dropCmd(resizedTo(t, m, 120, 40).Update(ProjectsLoadedMsg{})))
 }
 
 // commands runs cmd and all it leads to beside the test, as a program would,

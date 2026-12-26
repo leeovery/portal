@@ -1188,6 +1188,7 @@ func TestKillSession(t *testing.T) {
 		m := tui.New(lister, tui.WithKiller(killer), tui.WithProjectStore(store), tui.WithSessionCreator(creator))
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
+		model, _ = model.Update(tui.ProjectsLoadedMsg{})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 		view := model.View().Content
@@ -1208,6 +1209,7 @@ func TestKillSession(t *testing.T) {
 		m := tui.New(lister, tui.WithKiller(killer), tui.WithProjectStore(store), tui.WithSessionCreator(creator))
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
+		model, _ = model.Update(tui.ProjectsLoadedMsg{})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 		view := model.View().Content
@@ -2238,6 +2240,7 @@ func TestNewWithFunctionalOptions(t *testing.T) {
 		)
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
+		model, _ = model.Update(tui.ProjectsLoadedMsg{})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 		view := model.View().Content

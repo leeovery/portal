@@ -88,7 +88,7 @@ func (m Model) snooze(s Session) (Model, tea.Cmd) {
 		m.snoozing = map[string]bool{}
 	}
 	m.snoozing[s.Name] = true
-	m.act(func(d *drawnList) tea.Cmd { d.sessions.selectPast(); return nil })
+	m.step(pastSnoozed)
 	result := m.sessionSnoozer.Snooze(s)
 	return m, func() tea.Msg {
 		err := result()
