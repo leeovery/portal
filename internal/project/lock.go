@@ -13,14 +13,16 @@ import (
 )
 
 // errLockHeld is a projects.json another Portal kept locked for the whole of
-// lockTimeout. Its text is the user's to read.
+// LockWait. Its text is the user's to read.
 var errLockHeld = errors.New("another Portal is changing projects.json; try again")
 
-// lockTimeout bounds a mutation's wait for the others': far above the few
+// LockWait bounds a mutation's wait for the others': far above the few
 // milliseconds each holds the lock, about 30 on a loaded machine, so a run of
 // commands at once all land, and short enough that a stuck holder delays a mint
 // rather than hangs it.
-var lockTimeout = 5 * time.Second
+const LockWait = 5 * time.Second
+
+var lockTimeout = LockWait
 
 const lockPoll = 5 * time.Millisecond
 

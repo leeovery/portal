@@ -15,8 +15,9 @@ const (
 	modalTaken
 	modalSnooze
 	modalRename
-	modalDeleteProject
+	modalNewSession
 	modalEditProject
+	modalRemove
 	modalHelp
 )
 
@@ -52,18 +53,8 @@ func renderKillModalOnClearedCanvas(s Session, fromInside bool, width, height in
 	return placeModal(destructiveConfirmLayout(killModalSpec(s, fromInside), th, colourless), 0, width, height, th, colourless)
 }
 
-func renderDeleteModalOnClearedCanvas(name, path string, width, height int, th theme.Theme, colourless bool) string {
-	return placeModal(destructiveConfirmLayout(deleteModalSpec(name, path, th, colourless), th, colourless), 0, width, height, th, colourless)
-}
-
 func renderRenameModalOnClearedCanvas(input textinput.Model, oldName string, width, height int, th theme.Theme, colourless bool) string {
 	return placeModal(renameModalLayout(input, oldName, th, colourless), 0, width, height, th, colourless)
-}
-
-// The body scrolls to the focused field, so Tab carries the view with it.
-func renderEditModalOnClearedCanvas(m Model, width, height int, th theme.Theme, colourless bool) string {
-	layout := m.editModalLayout()
-	return placeModal(layout, m.editModalOffset(layout.room(modalRoom(height))), width, height, th, colourless)
 }
 
 func (m Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -71,6 +62,9 @@ func (m Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 
+	if kind, ok := cardOf(m.modal); ok {
+		return kind.update(m, msg)
+	}
 	switch m.modal {
 	case modalKillConfirm:
 		return m.updateKillConfirmModal(msg)
@@ -80,10 +74,6 @@ func (m Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateSnoozeModal(msg)
 	case modalRename:
 		return m.updateRenameModal(msg)
-	case modalDeleteProject:
-		return m.updateDeleteProjectModal(msg)
-	case modalEditProject:
-		return m.updateEditProjectModal(msg)
 	case modalHelp:
 		return m.updateHelpModal(msg)
 	default:

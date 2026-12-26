@@ -11,17 +11,17 @@ import (
 
 const (
 	goldenKillModalDarkCol     = "\x1b[38;2;41;46;66m╭──────────────────────────────────────╮\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20m▲\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20mKill session?\x1b[m\x1b[48;2;11;12;20m                   \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m├──────────────────────────────────────┤\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20master-proxy-qNyfEO\x1b[m\x1b[48;2;11;12;20m                \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[48;2;11;12;20m\x1b[m\x1b[48;2;11;12;20m                                  \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mEnds the session. Can't be undone.\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m├──────────────────────────────────────┤\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20my\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mkill\x1b[m\x1b[48;2;11;12;20m   \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20mesc\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mcancel\x1b[m\x1b[48;2;11;12;20m               \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m╰──────────────────────────────────────╯\x1b[m"
-	goldenDeleteModalDarkCol   = "\x1b[38;2;41;46;66m╭────────────────────────────────────────────────────────╮\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20m▲\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20mDelete project?\x1b[m\x1b[48;2;11;12;20m                                   \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m├────────────────────────────────────────────────────────┤\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20mfern-v1-api\x1b[m\x1b[48;2;11;12;20m                                         \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20m/Users/lucygray/Code/fennel/fern-v1-api\x1b[m\x1b[48;2;11;12;20m             \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[48;2;11;12;20m\x1b[m\x1b[48;2;11;12;20m                                                    \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mRemoves its name and group from Portal. Its aliases,\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20myour sessions and your files stay.\x1b[m\x1b[48;2;11;12;20m                  \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m├────────────────────────────────────────────────────────┤\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20my\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mdelete\x1b[m\x1b[48;2;11;12;20m   \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20mesc\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mcancel\x1b[m\x1b[48;2;11;12;20m                               \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m╰────────────────────────────────────────────────────────╯\x1b[m"
+	goldenRemoveModalDarkCol   = "\x1b[38;2;41;46;66m╭────────────────────────────────────────────────────────╮\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20m▲\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20mRemove project?\x1b[m\x1b[48;2;11;12;20m                                   \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m├────────────────────────────────────────────────────────┤\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20mfern-v1-api\x1b[m\x1b[48;2;11;12;20m                                         \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20m/Users/lucygray/Code/fennel/fern-v1-api\x1b[m\x1b[48;2;11;12;20m             \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[48;2;11;12;20m\x1b[m\x1b[48;2;11;12;20m                                                    \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mRemoves its name and group from Portal. Its aliases,\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20myour sessions and your files stay.\x1b[m\x1b[48;2;11;12;20m                  \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m├────────────────────────────────────────────────────────┤\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20my\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mremove\x1b[m\x1b[48;2;11;12;20m   \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20mesc\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mcancel\x1b[m\x1b[48;2;11;12;20m                               \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m╰────────────────────────────────────────────────────────╯\x1b[m"
 	goldenKillModalLightCol    = "\x1b[38;2;201;205;219m╭──────────────────────────────────────╮\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231m▲\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231mKill session?\x1b[m\x1b[48;2;225;226;231m                   \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m├──────────────────────────────────────┤\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231master-proxy-qNyfEO\x1b[m\x1b[48;2;225;226;231m                \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[48;2;225;226;231m\x1b[m\x1b[48;2;225;226;231m                                  \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mEnds the session. Can't be undone.\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m├──────────────────────────────────────┤\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;45;92;202;48;2;225;226;231my\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mkill\x1b[m\x1b[48;2;225;226;231m   \x1b[m\x1b[38;2;45;92;202;48;2;225;226;231mesc\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mcancel\x1b[m\x1b[48;2;225;226;231m               \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m╰──────────────────────────────────────╯\x1b[m"
-	goldenDeleteModalLightCol  = "\x1b[38;2;201;205;219m╭────────────────────────────────────────────────────────╮\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231m▲\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231mDelete project?\x1b[m\x1b[48;2;225;226;231m                                   \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m├────────────────────────────────────────────────────────┤\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231mfern-v1-api\x1b[m\x1b[48;2;225;226;231m                                         \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231m/Users/lucygray/Code/fennel/fern-v1-api\x1b[m\x1b[48;2;225;226;231m             \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[48;2;225;226;231m\x1b[m\x1b[48;2;225;226;231m                                                    \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mRemoves its name and group from Portal. Its aliases,\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231myour sessions and your files stay.\x1b[m\x1b[48;2;225;226;231m                  \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m├────────────────────────────────────────────────────────┤\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;45;92;202;48;2;225;226;231my\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mdelete\x1b[m\x1b[48;2;225;226;231m   \x1b[m\x1b[38;2;45;92;202;48;2;225;226;231mesc\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mcancel\x1b[m\x1b[48;2;225;226;231m                               \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m╰────────────────────────────────────────────────────────╯\x1b[m"
+	goldenRemoveModalLightCol  = "\x1b[38;2;201;205;219m╭────────────────────────────────────────────────────────╮\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231m▲\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231mRemove project?\x1b[m\x1b[48;2;225;226;231m                                   \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m├────────────────────────────────────────────────────────┤\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231mfern-v1-api\x1b[m\x1b[48;2;225;226;231m                                         \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231m/Users/lucygray/Code/fennel/fern-v1-api\x1b[m\x1b[48;2;225;226;231m             \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[48;2;225;226;231m\x1b[m\x1b[48;2;225;226;231m                                                    \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mRemoves its name and group from Portal. Its aliases,\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231myour sessions and your files stay.\x1b[m\x1b[48;2;225;226;231m                  \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m├────────────────────────────────────────────────────────┤\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;45;92;202;48;2;225;226;231my\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mremove\x1b[m\x1b[48;2;225;226;231m   \x1b[m\x1b[38;2;45;92;202;48;2;225;226;231mesc\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mcancel\x1b[m\x1b[48;2;225;226;231m                               \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m╰────────────────────────────────────────────────────────╯\x1b[m"
 	goldenKillModalNoCol       = "╭──────────────────────────────────────╮\n│  \x1b[1m▲\x1b[m \x1b[1mKill session?\x1b[m                     │\n├──────────────────────────────────────┤\n│  \x1b[1master-proxy-qNyfEO\x1b[m                  │\n│                                      │\n│  Ends the session. Can't be undone.  │\n├──────────────────────────────────────┤\n│  y kill   esc cancel                 │\n╰──────────────────────────────────────╯"
-	goldenDeleteModalNoCol     = "╭────────────────────────────────────────────────────────╮\n│  \x1b[1m▲\x1b[m \x1b[1mDelete project?\x1b[m                                     │\n├────────────────────────────────────────────────────────┤\n│  \x1b[1mfern-v1-api\x1b[m                                           │\n│  /Users/lucygray/Code/fennel/fern-v1-api               │\n│                                                        │\n│  Removes its name and group from Portal. Its aliases,  │\n│  your sessions and your files stay.                    │\n├────────────────────────────────────────────────────────┤\n│  y delete   esc cancel                                 │\n╰────────────────────────────────────────────────────────╯"
+	goldenRemoveModalNoCol     = "╭────────────────────────────────────────────────────────╮\n│  \x1b[1m▲\x1b[m \x1b[1mRemove project?\x1b[m                                     │\n├────────────────────────────────────────────────────────┤\n│  \x1b[1mfern-v1-api\x1b[m                                           │\n│  /Users/lucygray/Code/fennel/fern-v1-api               │\n│                                                        │\n│  Removes its name and group from Portal. Its aliases,  │\n│  your sessions and your files stay.                    │\n├────────────────────────────────────────────────────────┤\n│  y remove   esc cancel                                 │\n╰────────────────────────────────────────────────────────╯"
 	goldenKillAskModalDarkCol  = "\x1b[38;2;41;46;66m╭──────────────────────────────────────╮\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20m▲\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20mKill session?\x1b[m\x1b[48;2;11;12;20m                   \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m├──────────────────────────────────────┤\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[1;38;2;247;118;142;48;2;11;12;20master-proxy-qNyfEO\x1b[m\x1b[48;2;11;12;20m                \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[48;2;11;12;20m\x1b[m\x1b[48;2;11;12;20m                                  \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mEnds the session. Can't be undone.\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m├──────────────────────────────────────┤\x1b[m\n\x1b[38;2;41;46;66m│\x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20my\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mkill\x1b[m\x1b[48;2;11;12;20m   \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20md\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mdetach\x1b[m\x1b[48;2;11;12;20m   \x1b[m\x1b[38;2;122;162;247;48;2;11;12;20mesc\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20mcancel\x1b[m\x1b[48;2;11;12;20m    \x1b[m\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;41;46;66m│\x1b[m\n\x1b[38;2;41;46;66m╰──────────────────────────────────────╯\x1b[m"
 	goldenKillAskModalLightCol = "\x1b[38;2;201;205;219m╭──────────────────────────────────────╮\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231m▲\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231mKill session?\x1b[m\x1b[48;2;225;226;231m                   \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m├──────────────────────────────────────┤\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[1;38;2;189;37;69;48;2;225;226;231master-proxy-qNyfEO\x1b[m\x1b[48;2;225;226;231m                \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[48;2;225;226;231m\x1b[m\x1b[48;2;225;226;231m                                  \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mEnds the session. Can't be undone.\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m├──────────────────────────────────────┤\x1b[m\n\x1b[38;2;201;205;219m│\x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;45;92;202;48;2;225;226;231my\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mkill\x1b[m\x1b[48;2;225;226;231m   \x1b[m\x1b[38;2;45;92;202;48;2;225;226;231md\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mdetach\x1b[m\x1b[48;2;225;226;231m   \x1b[m\x1b[38;2;45;92;202;48;2;225;226;231mesc\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231mcancel\x1b[m\x1b[48;2;225;226;231m    \x1b[m\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;201;205;219m│\x1b[m\n\x1b[38;2;201;205;219m╰──────────────────────────────────────╯\x1b[m"
 	goldenKillAskModalNoCol    = "╭──────────────────────────────────────╮\n│  \x1b[1m▲\x1b[m \x1b[1mKill session?\x1b[m                     │\n├──────────────────────────────────────┤\n│  \x1b[1master-proxy-qNyfEO\x1b[m                  │\n│                                      │\n│  Ends the session. Can't be undone.  │\n├──────────────────────────────────────┤\n│  y kill   d detach   esc cancel      │\n╰──────────────────────────────────────╯"
 )
 
-func TestKillDeleteModalContent_ByteIdenticalGolden(t *testing.T) {
+func TestKillAndRemoveModalContent_ByteIdenticalGolden(t *testing.T) {
 	const (
 		killName = "aster-proxy-qNyfEO"
 		delName  = "fern-v1-api"
@@ -72,23 +72,23 @@ func TestKillDeleteModalContent_ByteIdenticalGolden(t *testing.T) {
 		}
 	})
 
-	t.Run("delete", func(t *testing.T) {
+	t.Run("remove", func(t *testing.T) {
 		cases := []struct {
 			label      string
 			th         theme.Theme
 			colourless bool
 			want       string
 		}{
-			{"dark", testDarkTheme(t), false, goldenDeleteModalDarkCol},
-			{"light", testLightTheme(t), false, goldenDeleteModalLightCol},
-			{"dark colourless", testDarkTheme(t), true, goldenDeleteModalNoCol},
-			{"light colourless", testLightTheme(t), true, goldenDeleteModalNoCol},
+			{"dark", testDarkTheme(t), false, goldenRemoveModalDarkCol},
+			{"light", testLightTheme(t), false, goldenRemoveModalLightCol},
+			{"dark colourless", testDarkTheme(t), true, goldenRemoveModalNoCol},
+			{"light colourless", testLightTheme(t), true, goldenRemoveModalNoCol},
 		}
 		for _, tc := range cases {
 			t.Run(tc.label, func(t *testing.T) {
-				got := renderDeleteModalContent(delName, delPath, tc.th, tc.colourless)
+				got := renderRemoveModalContent(delName, delPath, tc.th, tc.colourless)
 				if got != tc.want {
-					t.Errorf("delete modal drift\n got: %q\nwant: %q", got, tc.want)
+					t.Errorf("remove modal drift\n got: %q\nwant: %q", got, tc.want)
 				}
 			})
 		}
@@ -124,14 +124,14 @@ func TestRenderDestructiveConfirm_KillSpec(t *testing.T) {
 	}
 }
 
-func TestRenderDestructiveConfirm_DeleteSpec(t *testing.T) {
+func TestRenderDestructiveConfirm_RemoveSpec(t *testing.T) {
 	spec := destructiveConfirmSpec{
-		title:         deleteTitle,
+		title:         removeTitle,
 		targetName:    "fern-v1-api",
-		extraBodyRows: []string{deleteModalPathRow("/Users/lucygray/Code/fennel/fern-v1-api", testDarkTheme(t), false)},
-		consequence:   deleteConsequence,
-		confirmKey:    deleteKeyConfirm,
-		confirmLabel:  deleteLabelConfirm,
+		extraBodyRows: []string{removalOfRow("/Users/lucygray/Code/fennel/fern-v1-api", testDarkTheme(t), false)},
+		consequence:   removeConsequence,
+		confirmKey:    removalConfirmKey,
+		confirmLabel:  removeLabelConfirm,
 	}
 	cases := []struct {
 		label      string
@@ -139,17 +139,17 @@ func TestRenderDestructiveConfirm_DeleteSpec(t *testing.T) {
 		colourless bool
 		want       string
 	}{
-		{"dark", testDarkTheme(t), false, goldenDeleteModalDarkCol},
-		{"light", testLightTheme(t), false, goldenDeleteModalLightCol},
-		{"dark colourless", testDarkTheme(t), true, goldenDeleteModalNoCol},
-		{"light colourless", testLightTheme(t), true, goldenDeleteModalNoCol},
+		{"dark", testDarkTheme(t), false, goldenRemoveModalDarkCol},
+		{"light", testLightTheme(t), false, goldenRemoveModalLightCol},
+		{"dark colourless", testDarkTheme(t), true, goldenRemoveModalNoCol},
+		{"light colourless", testLightTheme(t), true, goldenRemoveModalNoCol},
 	}
 	for _, tc := range cases {
 		t.Run(tc.label, func(t *testing.T) {
-			spec.extraBodyRows = []string{deleteModalPathRow("/Users/lucygray/Code/fennel/fern-v1-api", tc.th, tc.colourless)}
+			spec.extraBodyRows = []string{removalOfRow("/Users/lucygray/Code/fennel/fern-v1-api", tc.th, tc.colourless)}
 			got := renderDestructiveConfirm(spec, tc.th, tc.colourless)
 			if got != tc.want {
-				t.Errorf("delete spec drift\n got: %q\nwant: %q", got, tc.want)
+				t.Errorf("remove spec drift\n got: %q\nwant: %q", got, tc.want)
 			}
 		})
 	}
@@ -168,7 +168,7 @@ func TestDestructiveConsequenceRows_WordWrapAt52(t *testing.T) {
 		},
 		{
 			name: "delete consequence",
-			text: deleteConsequence,
+			text: removeConsequence,
 			want: []string{
 				"Removes its name and group from Portal. Its aliases,",
 				"your sessions and your files stay.",
@@ -200,7 +200,7 @@ func TestDestructiveConfirmSpec_TargetAndReportRows(t *testing.T) {
 	base := destructiveConfirmSpec{
 		title:        "Discard resume?",
 		targetName:   "the-single-name-row",
-		consequence:  deleteConsequence,
+		consequence:  removeConsequence,
 		confirmKey:   "y",
 		confirmLabel: "discard",
 	}

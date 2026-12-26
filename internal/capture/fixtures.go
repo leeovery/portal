@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -33,8 +34,11 @@ type Fixture struct {
 	projectStore  *fakeProjectStore
 	projectEditor tui.ProjectEditor
 	aliasEditor   tui.AliasEditor
-	initialMode   prefs.SessionListMode
-	folds         prefs.Folds
+	folders       fakeFolders
+	// cwd is the folder the picker was run from, empty for the home directory.
+	cwd         string
+	initialMode prefs.SessionListMode
+	folds       prefs.Folds
 	// stop is the sessions' last stop, which the list tells of until it's
 	// answered.
 	stop tui.Stop
@@ -94,7 +98,10 @@ type Fixture struct {
 	// returns, as a running program would: the preview's body arrives that way.
 	// It delivers only that command's own message, not any it leads to.
 	landsLastKeyRead bool
-	noColor          bool
+	// landsEveryRead delivers what each capture key leads to, to the end, before the
+	// next: what a card asks of the disk. Only for keys that lead to no timer.
+	landsEveryRead bool
+	noColor        bool
 }
 
 // Deps hands the palette to two seams that must agree — the constant nomination
@@ -121,6 +128,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		Folds:         f.folds,
 		ProjectEditor: f.projectEditor,
 		AliasEditor:   f.aliasEditor,
+		Folders:       f.folders,
 		History:       fakeHistory{content: f.history, file: f.historyFile, asleep: f.Lister.asleep()},
 		Transcripts:   f.transcriptReader(),
 		PreviewOpen:   f.previewOpen,
@@ -136,7 +144,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		KillAsk:     f.killAsk,
 		Taken:       f.taken,
 		Command:     f.command,
-		CWD:         fixtureHome,
+		CWD:         cmp.Or(f.cwd, fixtureHome),
 		Home:        fixtureHome,
 		NoColor:     f.noColor,
 		Capture: tui.CaptureSeeds{
@@ -232,11 +240,21 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsSearchResultsFixture,
 		sessionsSearchHomeFixture,
 		sessionsNotAnsweringFixture,
-		projectsFixture,
-		projectsUnreadableFixture,
-		projectsCommandPendingFixture,
-		projectsEditFixture,
-		projectsEditRefusedFixture,
+		newSessionFixture,
+		newSessionPhoneFixture,
+		newSessionNarrowFixture,
+		newSessionTypingFixture,
+		newSessionPathFixture,
+		newSessionNoMatchFixture,
+		newSessionNoProjectsFixture,
+		newSessionUnreadableFixture,
+		newSessionCommandFixture,
+		newSessionColourlessFixture,
+		projectCardFixture,
+		projectCardNameFixture,
+		projectCardRefusedFixture,
+		projectCardColourlessFixture,
+		projectRemoveFixture,
 		themePanelAdaptivePairFixture,
 		themePanelConstantPreviewingFixture,
 		themePanelOpenFixture,
@@ -244,7 +262,6 @@ func fixtureBuilders() []func() *Fixture {
 		themePanelDirUnreadableFixture,
 		themePanelNarrowFixture,
 		themePanelPaginatedFixture,
-		themePanelProjectsFixture,
 		themePanelCommitFailedFixture,
 		themePanelMinHeightMessageFixture,
 		previewScreenFixture,
@@ -318,9 +335,6 @@ func sessionsEmptyFixture() *Fixture {
 		Lister:       &fakeLister{sessions: nil},
 		projectStore: &fakeProjectStore{projects: nil},
 		initialMode:  prefs.ModeByState,
-		// With zero sessions the default-page rule routes to Projects; `x` lands
-		// the model on the empty Sessions screen this fixture captures.
-		captureKeys: []tea.KeyPressMsg{keyRune('x')},
 	}
 }
 
@@ -868,107 +882,6 @@ func themePanelPaginatedEntries() []theme.Entry {
 		entries = append(entries, themePanelDirEntry(slug+theme.FileExtension, slug))
 	}
 	return entries
-}
-
-// The overlay cuts the Projects page mid-label deliberately: the page beneath
-// is composed at the unreduced content width and not re-laid-out. Capture with
-// `--theme nord`, the row the open anchors the cursor to.
-func themePanelProjectsFixture() *Fixture {
-	fx := projectsFixture()
-	fx.name = "theme-panel-projects"
-	pair := themePanelAdaptivePairFixture()
-	fx.themeKeys = pair.themeKeys
-	fx.themeEnumeration = pair.themeEnumeration
-	fx.themeUnion = themePanelUnionFrom(fx.themeEnumeration, fx.themeKeys)
-	fx.themeSlots = pair.themeSlots
-	fx.initialThemeCursor = pair.initialThemeCursor
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('x'), keyRune('t')}
-	return fx
-}
-
-// Opens on Sessions (the production no-arg default); `x` reaches the Projects
-// page the capture is of.
-func projectsFixture() *Fixture {
-	sessions := []tui.Session{
-		{Name: "orchard-pipeline-code-based", Dir: "/home/user/code/orchard-pipeline"},
-		{Name: "portal", Dir: "/home/user/code/portal"},
-		{Name: "relayx-3RJDWA", Dir: "/home/user/code/loom/relayx"},
-	}
-
-	relayPath := "/home/user/code/loom/relayv1/relay-v1-api"
-	projects := []project.Project{
-		{Name: "relay-v1-api", Path: relayPath, Group: "Loom"},
-		{Name: "portal", Path: "/home/user/code/portal"},
-		{Name: "sorrel", Path: "/home/user/code/sorrel"},
-		{Name: "bramble", Path: "/home/user/code/bramble"},
-		{Name: "orchard-pipeline", Path: "/home/user/code/orchard-pipeline"},
-		{Name: "user", Path: "/home/user"},
-		{Name: "relayx", Path: "/home/user/code/loom/relayx"},
-		{Name: "atelier-web", Path: "/home/user/code/atelier/atelier-web"},
-		{Name: "lumen", Path: "/home/user/code/lumen"},
-		{Name: "tessera-proxy", Path: "/home/user/code/tessera"},
-		{Name: "kiln-aws-migration", Path: "/home/user/code/kiln"},
-		{Name: "quill", Path: "/home/user/code/quill"},
-		{Name: "loom", Path: "/home/user/code/loom"},
-		{Name: "lumen-sync-engine", Path: "/home/user/code/lumen-sync"},
-	}
-
-	return &Fixture{
-		name:         "projects",
-		Lister:       &fakeLister{sessions: atWork(sessions)},
-		projectStore: &fakeProjectStore{projects: projects},
-		// Both editors wired so `e` opens the edit modal (nil-guarded otherwise);
-		// aliases are keyed to the same path the project record carries so the
-		// modal's per-project lookup matches.
-		projectEditor: fakeProjectEditor{},
-		aliasEditor: fakeAliasEditor{aliases: map[string]string{
-			"rapi": relayPath,
-			"v1":   relayPath,
-			"loom": "/home/user/code/loom",
-		}},
-		initialMode: prefs.ModeByState,
-		captureKeys: []tea.KeyPressMsg{keyRune('x')},
-	}
-}
-
-// With zero sessions the default-page rule lands on Projects by itself.
-func projectsUnreadableFixture() *Fixture {
-	return &Fixture{
-		name:         "projects-unreadable",
-		Lister:       &fakeLister{sessions: nil},
-		projectStore: &fakeProjectStore{err: project.ErrMalformed},
-		initialMode:  prefs.ModeByState,
-	}
-}
-
-// The seeded command stays generic: no fixture may reference a specific tool.
-func projectsCommandPendingFixture() *Fixture {
-	fx := projectsFixture()
-	fx.name = "projects-command-pending"
-	fx.command = []string{"npm", "run", "dev"}
-	return fx
-}
-
-// Projects opens with the cursor on relay-v1-api, whose seeded
-// aliases are the modal's chips.
-func projectsEditFixture() *Fixture {
-	fx := projectsFixture()
-	fx.name = "projects-edit"
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('x'), keyRune('e')}
-	return fx
-}
-
-// Saving an alias that already names another project's directory, which the
-// modal refuses, saying why.
-func projectsEditRefusedFixture() *Fixture {
-	fx := projectsEditFixture()
-	fx.name = "projects-edit-refused"
-	fx.captureKeys = append(fx.captureKeys, tea.KeyPressMsg{Code: tea.KeyTab}, keyEnter())
-	for _, r := range "loom" {
-		fx.captureKeys = append(fx.captureKeys, keyRune(r))
-	}
-	fx.captureKeys = append(fx.captureKeys, keyEnter())
-	return fx
 }
 
 // The history stays generic terminal output: no fixture may reference a

@@ -47,7 +47,10 @@ type Deps struct {
 	// DirKey reduces a directory to the key sessions are matched to projects
 	// by. Nil takes project.CanonicalDirKey, which resolves symlinks on disk; a
 	// capture pins one that reads nothing.
-	DirKey        func(string) string
+	DirKey func(string) string
+	// Folders reads the disk for the new-session card. Without it, the card offers
+	// only the folders Portal knows of.
+	Folders       FolderReader
 	ModePersister ModePersister
 	// Folds is what the list opens folded, and FoldPersister keeps what is
 	// folded since. Nil keeps it for this picker alone.
@@ -80,6 +83,9 @@ type Deps struct {
 	// Flash is a warning the picker opens on, such as why the attach before it
 	// failed to do what was asked.
 	Flash string
+	// Failures are why what was asked of a picker before it didn't happen, each to be
+	// told.
+	Failures []error
 	// KillAsk is the session the kill key asked to kill from inside it: the
 	// picker opens on its kill prompt once its row is listed, whose Esc
 	// attaches it again. Keys typed before then are dropped.
@@ -121,6 +127,8 @@ type Deps struct {
 	// Search nil means the picker was not reached by a search form.
 	Search *SearchForm
 
+	// InitialFilter is what the picker opens finding or, with a Command to run, with
+	// typed in its new-session card.
 	InitialFilter string
 	Command       []string
 	// CurrentSession is the session the picker runs inside, empty outside one.
@@ -135,8 +143,7 @@ type Deps struct {
 }
 
 // SearchForm is the term a session search opened the picker with. It declares
-// the session domain, so its landing is the Sessions page whatever the term
-// matches.
+// the session domain, so it lands on the list whatever the term matches.
 type SearchForm struct {
 	Term string
 	// Decide classifies the search against the session list at the point that
@@ -227,6 +234,9 @@ func Build(deps Deps) Model {
 	if deps.DirKey != nil {
 		opts = append(opts, WithDirKey(deps.DirKey))
 	}
+	if deps.Folders != nil {
+		opts = append(opts, WithFolderReader(deps.Folders))
+	}
 	if deps.Search != nil {
 		opts = append(opts, WithSearchForm(deps.Search.Term), WithSearchDecision(deps.Search.Decide))
 	}
@@ -252,6 +262,7 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithSpawnEnv(deps.SpawnEnv))
 	opts = append(opts, WithSpawnLogger(deps.SpawnLogger))
 	opts = append(opts, WithOpeningFlash(deps.Flash))
+	opts = append(opts, WithFailures(deps.Failures))
 	opts = append(opts, WithKillAsk(deps.KillAsk))
 	opts = append(opts, WithSnoozeAsk(deps.SnoozeAsk))
 	opts = append(opts, WithTaken(deps.Taken))
@@ -275,10 +286,10 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithInitialStartupWarnings(deps.Capture.StartupWarnings))
 
 	m := New(deps.Lister, opts...)
-	if len(deps.Command) > 0 {
-		m = m.WithCommand(deps.Command)
-	}
-	if deps.Search == nil && deps.InitialFilter != "" {
+	switch {
+	case len(deps.Command) > 0:
+		m = m.WithCommand(deps.Command, deps.InitialFilter)
+	case deps.Search == nil && deps.InitialFilter != "":
 		m = m.WithInitialFilter(deps.InitialFilter)
 	}
 	if deps.CurrentSession != "" {

@@ -70,8 +70,8 @@ one means knowing what the colour signifies.
 | `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the order in use, group headings, the mark of a session picked, the active dot, the `?` key, a focused field label, the loading bar. |
 | `accent.key` | Key-hint glyphs — the keys named in the footer and in modal hints. |
 | `accent.mode` | Something under way, or a distinct mode. A working session, the tick of the step in progress. |
-| `accent.attention` | The warm one. A session asking you something, the Projects page's `/` filter query, edit mode, the `⚠` warning glyph. |
-| `state.positive` | Done. A finished session, a loading step ticked off, the Projects label. |
+| `accent.attention` | The warm one. A session asking you something, a notice's bar, edit mode, the `⚠` warning glyph. |
+| `state.positive` | Done. A finished session, a loading step ticked off. |
 | `state.destructive` | Kill and delete emphasis, and the `▲` marker. |
 
 ### Surfaces

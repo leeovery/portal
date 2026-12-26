@@ -29,7 +29,7 @@ func (m *Model) dismissStartupWarnings() {
 		m.pendingBootstrapWarnings = slices.Concat(m.bufferedWarnings, m.pendingBootstrapWarnings)
 	}
 	m.bufferedWarnings = nil
-	m.resyncPageLayouts()
+	m.resyncLayout()
 }
 
 // WithInitialStartupWarnings seeds what a bootstrap behind the loading page
@@ -146,6 +146,7 @@ func (m *Model) clearNotice(key tea.KeyPressMsg) (spent bool) {
 	switch {
 	case m.flashText != "":
 		m.clearFlash()
+	case m.failureOnScreen():
 	case spent:
 		m.dismissStartupWarnings()
 	}

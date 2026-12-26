@@ -135,7 +135,7 @@ func TestSnooze_Z(t *testing.T) {
 		m, cmd := pressKeys(m, keyZ)
 		m, next := land(t, m, cmd)
 
-		assertFlashedAndOpen(t, m, next, why, []string{"alpha-a1b2c3", "bravo-d4e5f6", "charlie-g7h8i9"})
+		assertSaidAndOpen(t, m, next, why, []string{"alpha-a1b2c3", "bravo-d4e5f6", "charlie-g7h8i9"})
 		if view := drawn(m); !strings.Contains(view, flashWarningGlyph) || strings.Contains(view, "Snoozed") {
 			t.Errorf("the picker shows\n%s\nwant a warning", view)
 		}

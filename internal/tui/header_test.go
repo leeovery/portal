@@ -10,42 +10,37 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-func TestHeaderBlock_RendersWordmarkCaretSubtitleRule(t *testing.T) {
+// headerAt is the header block of a page w cells wide, nothing beside its
+// wordmark.
+func headerAt(w int, th theme.Theme, colourless bool) string {
+	caret := headerStyle(th.AccentPrimary, th, colourless).Bold(true)
+	band := headerRow(headerWordmark(w, caret, th, colourless), "", w, th, colourless)
+	return headerBlockUnder(band, w, th, colourless)
+}
+
+func TestHeaderBlock_RendersWordmarkCaretRule(t *testing.T) {
 	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
 		const w = 80
-		header := renderHeaderBlock(w, th, false)
+		header := headerAt(w, th, false)
 
-		if !strings.Contains(header, "P O R T A L") {
-			t.Errorf("header does not contain the letter-spaced wordmark %q:\n%s", "P O R T A L", header)
+		for _, want := range []string{"P O R T A L", "▌"} {
+			if !strings.Contains(header, want) {
+				t.Errorf("header does not contain %q:\n%s", want, header)
+			}
 		}
-		if !strings.Contains(header, "▌") {
-			t.Errorf("header does not contain the block caret %q:\n%s", "▌", header)
-		}
-		if !strings.Contains(header, "session manager") {
-			t.Errorf("header does not contain the subtitle %q:\n%s", "session manager", header)
-		}
-
 		for _, want := range []struct {
 			role string
 			tok  theme.Token
 		}{
 			{"text.primary wordmark", th.TextPrimary},
 			{"accent.primary caret", th.AccentPrimary},
-			{"text.muted subtitle", th.TextMuted},
+			{"border rule", th.Border},
 		} {
 			if seq := tokenFgSeq(t, want.tok); !strings.Contains(header, seq) {
 				t.Errorf("header missing the %s foreground role sequence %q", want.role, seq)
 			}
 		}
-		if seq := tokenFgSeq(t, th.Border); !strings.Contains(header, seq) {
-			t.Errorf("header missing the border rule role sequence %q", seq)
-		}
-
-		lines := strings.Split(header, "\n")
-		if got := lipgloss.Height(header); got < 2 {
-			t.Errorf("header height = %d, want >= 2 (band + rule)", got)
-		}
-		for i, line := range lines {
+		for i, line := range strings.Split(header, "\n") {
 			if lw := lipgloss.Width(line); lw != w {
 				t.Errorf("header line %d width = %d, want exactly %d (full-width, no overflow)", i, lw, w)
 			}
@@ -59,7 +54,7 @@ func visibleContent(line string) string {
 
 func TestHeaderBlock_VerticalRhythm(t *testing.T) {
 	const w = 80
-	header := renderHeaderBlock(w, testDarkTheme(t), false)
+	header := headerAt(w, testDarkTheme(t), false)
 	lines := strings.Split(header, "\n")
 
 	if len(lines) != 3 {
@@ -73,7 +68,7 @@ func TestHeaderBlock_VerticalRhythm(t *testing.T) {
 		t.Errorf("line 1 should be the separator rule flush under the band, got %q", visibleContent(lines[1]))
 	}
 	if got := strings.TrimSpace(visibleContent(lines[2])); got != "" {
-		t.Errorf("line 2 should be blank (rule → section-header gap), got visible %q", got)
+		t.Errorf("line 2 should be blank (between the rule and the list), got visible %q", got)
 	}
 
 	for i, line := range lines {
@@ -85,7 +80,7 @@ func TestHeaderBlock_VerticalRhythm(t *testing.T) {
 
 func TestHeaderBlock_BlankRowsPaintCanvas(t *testing.T) {
 	const w = 80
-	header := renderHeaderBlock(w, testDarkTheme(t), false)
+	header := headerAt(w, testDarkTheme(t), false)
 	lines := strings.Split(header, "\n")
 	seq := canvasSeq(t, testDarkTheme(t))
 	for _, idx := range []int{2} {
@@ -94,7 +89,7 @@ func TestHeaderBlock_BlankRowsPaintCanvas(t *testing.T) {
 		}
 	}
 
-	colourless := renderHeaderBlock(w, testDarkTheme(t), true)
+	colourless := headerAt(w, testDarkTheme(t), true)
 	clLines := strings.Split(colourless, "\n")
 	if len(clLines) != 3 {
 		t.Fatalf("colourless header block has %d lines, want 3", len(clLines))
@@ -108,7 +103,7 @@ func TestHeaderBlock_BlankRowsPaintCanvas(t *testing.T) {
 
 func TestHeaderBlock_SeparatorRule(t *testing.T) {
 	const w = 80
-	header := renderHeaderBlock(w, testDarkTheme(t), false)
+	header := headerAt(w, testDarkTheme(t), false)
 	rule := headerSeparatorRule(w, testDarkTheme(t), false)
 	if got := lipgloss.Height(rule); got != 1 {
 		t.Errorf("separator rule height = %d, want 1 (single full-width heavy rule matching the frame)", got)
@@ -121,35 +116,19 @@ func TestHeaderBlock_SeparatorRule(t *testing.T) {
 	}
 }
 
-func TestHeaderBlock_NarrowDegradeProgressive(t *testing.T) {
-	full := renderHeaderBlock(120, testDarkTheme(t), false)
-	if !strings.Contains(full, "P O R T A L") {
-		t.Errorf("wide header missing full wordmark:\n%s", full)
+func TestHeaderBlock_NarrowTakesTheCompactWordmark(t *testing.T) {
+	if fits := headerAt(headerWordmarkMinWidth, testDarkTheme(t), false); !strings.Contains(fits, "P O R T A L") {
+		t.Errorf("a header with room for the whole wordmark lacks it:\n%s", fits)
 	}
-	if !strings.Contains(full, "session manager") {
-		t.Errorf("wide header missing subtitle:\n%s", full)
-	}
-
-	noSub := renderHeaderBlock(headerSubtitleMinWidth-1, testDarkTheme(t), false)
-	if strings.Contains(noSub, "session manager") {
-		t.Errorf("header at width %d still shows the subtitle (step-1 drop failed):\n%s", headerSubtitleMinWidth-1, noSub)
-	}
-	if !strings.Contains(noSub, "P O R T A L") {
-		t.Errorf("header at width %d dropped the full wordmark too early (step-2 before step-1):\n%s", headerSubtitleMinWidth-1, noSub)
-	}
-
-	compact := renderHeaderBlock(headerWordmarkMinWidth-1, testDarkTheme(t), false)
-	if strings.Contains(compact, "P O R T A L") {
-		t.Errorf("header at width %d still shows the full letter-spaced wordmark (compact collapse failed):\n%s", headerWordmarkMinWidth-1, compact)
-	}
-	if !strings.Contains(compact, headerCompactWordmark) {
-		t.Errorf("header at width %d missing the compact wordmark %q:\n%s", headerWordmarkMinWidth-1, headerCompactWordmark, compact)
+	compact := headerAt(headerWordmarkMinWidth-1, testDarkTheme(t), false)
+	if strings.Contains(compact, "P O R T A L") || !strings.Contains(compact, headerCompactWordmark) {
+		t.Errorf("header at width %d lacks the compact wordmark %q:\n%s", headerWordmarkMinWidth-1, headerCompactWordmark, compact)
 	}
 }
 
-func TestHeaderBlock_NeverOverflowsAtMinWidth(t *testing.T) {
-	for _, w := range []int{minTerminalWidth, headerWordmarkMinWidth - 1, headerSubtitleMinWidth - 1, 20, 8} {
-		header := renderHeaderBlock(w, testDarkTheme(t), false)
+func TestHeaderBlock_NeverOverflows(t *testing.T) {
+	for _, w := range []int{40, headerWordmarkMinWidth - 1, 20, 8} {
+		header := headerAt(w, testDarkTheme(t), false)
 		for i, line := range strings.Split(header, "\n") {
 			if lw := lipgloss.Width(line); lw > w {
 				t.Errorf("at width %d, header line %d width = %d (overflow)", w, i, lw)
@@ -160,7 +139,7 @@ func TestHeaderBlock_NeverOverflowsAtMinWidth(t *testing.T) {
 
 func TestHeaderBlock_PaintsOnCanvasNoEdgeBleed(t *testing.T) {
 	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
-		header := renderHeaderBlock(80, th, false)
+		header := headerAt(80, th, false)
 		seq := canvasSeq(t, th)
 		if !strings.Contains(header, seq) {
 			t.Errorf("header does not paint the canvas background sequence %q:\n%s", seq, header)
@@ -169,13 +148,10 @@ func TestHeaderBlock_PaintsOnCanvasNoEdgeBleed(t *testing.T) {
 }
 
 func TestHeaderBlock_ColourlessDropsHueAndCanvas(t *testing.T) {
-	header := renderHeaderBlock(80, testDarkTheme(t), true)
+	header := headerAt(80, testDarkTheme(t), true)
 
 	if !strings.Contains(header, "P O R T A L") {
 		t.Errorf("colourless header missing wordmark:\n%s", header)
-	}
-	if !strings.Contains(header, "session manager") {
-		t.Errorf("colourless header missing subtitle:\n%s", header)
 	}
 	if seq := canvasSeq(t, testDarkTheme(t)); strings.Contains(header, seq) {
 		t.Errorf("colourless header still paints the canvas background sequence %q", seq)
@@ -187,31 +163,14 @@ func TestHeaderBlock_ColourlessDropsHueAndCanvas(t *testing.T) {
 	}
 }
 
-func TestHeaderBlock_ZeroWidthFallsBackTo80(t *testing.T) {
-	header := renderHeaderBlock(0, testDarkTheme(t), false)
-	for i, line := range strings.Split(header, "\n") {
-		if lw := lipgloss.Width(line); lw != 80 {
-			t.Errorf("zero-width header line %d width = %d, want 80 fallback", i, lw)
-		}
+func TestHeaderRows_AreThree(t *testing.T) {
+	if headerRows != 3 {
+		t.Errorf("headerRows = %d, want 3 (band, rule, 1 blank)", headerRows)
 	}
-}
-
-func TestHeaderHeight_EqualsThreeRows(t *testing.T) {
-	const w = 80
-	for _, tc := range []struct {
-		name       string
-		colourless bool
-	}{
-		{"coloured", false},
-		{"colourless", true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			m := New(fakeLister{}, WithCanvasMode(theme.MemberDark))
-			m.colourless = tc.colourless
-			if got := m.headerHeight(w); got != 3 {
-				t.Errorf("headerHeight(%d) = %d, want 3 (band, rule, 1 blank)", w, got)
-			}
-		})
+	for _, colourless := range []bool{false, true} {
+		if got := lipgloss.Height(headerAt(80, testDarkTheme(t), colourless)); got != headerRows {
+			t.Errorf("colourless %t, the header block is %d rows, want the %d reserved", colourless, got, headerRows)
+		}
 	}
 }
 
@@ -243,11 +202,6 @@ func TestHeaderHeight_SubtractedFromListBudget(t *testing.T) {
 	m.termWidth = w
 	m.termHeight = h
 	m.applySessions(sessions)
-
-	headerH := lipgloss.Height(renderHeaderBlock(w, testDarkTheme(t), false))
-	if headerH <= 0 {
-		t.Fatalf("header height = %d, want > 0", headerH)
-	}
 
 	if got := lipgloss.Height(m.viewSessionList()); got > h {
 		t.Errorf("composed Sessions view height = %d, want <= %d (header folded into budget)", got, h)

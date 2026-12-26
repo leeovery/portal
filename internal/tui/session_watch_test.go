@@ -94,7 +94,7 @@ func watchedListOn(t *testing.T, stage func(*Model), sessions ...Session) *watch
 	stage(&m)
 	m = resizedTo(t, m, 120, 40)
 	m = asModel(t, dropCmd(m.Update(m.readListing())))
-	p.Model = stood(asModel(t, dropCmd(m.Update(m.readProjects(nil)))))
+	p.Model = stood(asModel(t, dropCmd(m.Update(m.readProjects()))))
 	t.Cleanup(func() { p.StopWatching() })
 	p.watcher.looks, p.lister.asked, p.projects.loads = 0, 0, 0
 	return p
@@ -439,11 +439,11 @@ func TestAnOlderReadingUndoesNothing(t *testing.T) {
 	})
 	t.Run("a project renamed, and a load begun before", func(t *testing.T) {
 		p := watchedList(t, in(acmeAPI, sessions[0]))
-		older := p.readProjects(nil)
+		older := p.readProjects()
 		older.Projects = slices.Clone(older.Projects)
 		p.projects.catalog = orderedCatalog()
 		p.projects.catalog.Projects[0].Name = "service"
-		p.Model = listedAs(t, p.Model, p.readProjects(nil))
+		p.Model = listedAs(t, p.Model, p.readProjects())
 		p.Model = listedAs(t, p.Model, older)
 		if row := rowWith(t, p.Model, "s00"); !containsWord(row, "acme/service") {
 			t.Errorf("the row is %q, want the new name kept", row)

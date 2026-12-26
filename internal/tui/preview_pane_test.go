@@ -36,7 +36,7 @@ func live(t *testing.T, w int, sessions []Session, test func(p *livePicker)) {
 			history.Add(backend.Session{Name: s.Name})
 			history.SetHistory(s.Name, []byte("the screen of "+s.Name))
 		}
-		m := Build(Deps{Lister: fakeLister{}, History: history, PreviewRefresh: PreviewRefreshEvery, InitialMode: prefs.ModeMostRecent})
+		m := Build(Deps{Lister: fakeLister{}, History: history, Creator: &recordingCreator{}, PreviewRefresh: PreviewRefreshEvery, InitialMode: prefs.ModeMostRecent})
 		m = resizedTo(t, m, w, 30)
 		m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: sessions})))
 		p := &livePicker{t: t, Model: stood(m), history: history, msgs: make(chan tea.Msg, 100)}
@@ -221,9 +221,9 @@ func TestPreview_AnIdleSessionIsReadOnceASecondAndDrawnNoMore(t *testing.T) {
 
 func TestPreview_ReadsNothingOffScreen(t *testing.T) {
 	for name, tt := range map[string]struct{ hide, back tea.KeyPressMsg }{
-		"under a modal":        {keyRune('?'), keyEsc},
-		"on the Projects page": {keyRune('x'), keyRune('x')},
-		"closed":               {keySpaceMsg(), keySpaceMsg()},
+		"under a modal": {keyRune('?'), keyEsc},
+		"under a card":  {keyRune('n'), keyEsc},
+		"closed":        {keySpaceMsg(), keySpaceMsg()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			live(t, 120, stepSessions("alpha"), func(p *livePicker) {

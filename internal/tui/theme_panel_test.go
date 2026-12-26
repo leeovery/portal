@@ -582,7 +582,7 @@ func TestThemePanel_OverlayCutsMidLabel(t *testing.T) {
 	footerLines := strings.Split(ansi.Strip(footer), "\n")
 	keyRow := footerLines[len(footerLines)-1]
 	if !strings.Contains(keyRow, "? help") || !strings.Contains(keyRow, "z snooze") {
-		t.Fatalf("the un-overlaid footer is not the sessions page's: %q", keyRow)
+		t.Fatalf("the un-overlaid footer is not the list's: %q", keyRow)
 	}
 
 	base := themePanelOverlayBase(contentW, contentH)

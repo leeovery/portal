@@ -14,14 +14,13 @@
                                 │  s            Order by state, group or most recent   │
                                 │  →            Fold or open a group, or its asleep    │
                                 │  h            Hide the group, when by group          │
-                                │  n            New session in this folder             │
+                                │  n            Start a new session                    │
                                 │  /            Find a session                         │
                                 │  z            Snooze the session                     │
                                 │  r            Rename the session                     │
                                 │  k            Kill the session                       │
                                 │  e            Edit the session's project             │
                                 │  m            Pick several to open                   │
-                                │  x            Switch to Projects                     │
                                 │  t            Theme picker                           │
                                 │  q            Quit                                   │
                                 │  esc          Clear, cancel or quit                  │
@@ -34,6 +33,7 @@
                                 │  z            Asleep: opening it brings it back      │
                                 │  !            Not answering                          │
                                 ╰──────────────────────────────────────────────────────╯
+
 
 
 

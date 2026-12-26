@@ -171,7 +171,24 @@ func (s *Store) DeleteAndSave(name, via string) (existed bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	return s.deleteFrom(lines, name, via)
+}
 
+// DeleteNaming is DeleteAndSave for an alias whose path, in the file as it stands
+// now, ours holds of. One naming any other is kept, elsewhere being that path.
+func (s *Store) DeleteNaming(name, via string, ours func(path string) bool) (elsewhere string, err error) {
+	lines, err := s.readForMutation("rm", name, via)
+	if err != nil {
+		return "", err
+	}
+	if path, ok := s.aliases[name]; ok && !ours(path) {
+		return path, nil
+	}
+	_, err = s.deleteFrom(lines, name, via)
+	return "", err
+}
+
+func (s *Store) deleteFrom(lines []string, name, via string) (existed bool, err error) {
 	if _, ok := s.aliases[name]; !ok {
 		return false, nil
 	}

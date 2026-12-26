@@ -9,8 +9,8 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-// The keys the sessions page's footer names, most wanted first, since they go
-// from the right where they don't fit. Each is worded by the page's keymap.
+// The keys the list's footer names, most wanted first, since they go from the
+// right where they don't fit. Each is worded by the page's keymap.
 var (
 	footerKeys        = []string{"⏎", previewKeyGlyph, "s", groupsKey, "n", "z", "/", "m"}
 	groupedFooterKeys = []string{"⏎", previewKeyGlyph, "s", "→", groupsKey, "h", "e", "n", "/"}

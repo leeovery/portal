@@ -86,6 +86,26 @@ func TestMutationsReadTheFileAgain(t *testing.T) {
 	assertAliasesFile(t, path, "a=/a\nb=/b\n")
 }
 
+// The alias is judged by the file as it is when it is deleted, not as it was read.
+func TestDeleteNamingKeepsAnAliasThatNamesAnotherPathByNow(t *testing.T) {
+	const before = "a=/a\nb=/b\n"
+	store, path := stageAliases(t, before)
+	mustSet(t, alias.NewStore(path), "a", "/elsewhere")
+	names := func(want string) func(string) bool { return func(path string) bool { return path == want } }
+
+	if elsewhere, err := store.DeleteNaming("a", "cli", names("/a")); elsewhere != "/elsewhere" || err != nil {
+		t.Errorf("DeleteNaming of an alias moved = %q, %v, want where it went", elsewhere, err)
+	}
+	assertAliasesFile(t, path, "a=/elsewhere\nb=/b\n")
+
+	for _, name := range []string{"b", "gone"} {
+		if elsewhere, err := store.DeleteNaming(name, "cli", names("/b")); elsewhere != "" || err != nil {
+			t.Errorf("DeleteNaming(%q) = %q, %v, want nothing said", name, elsewhere, err)
+		}
+	}
+	assertAliasesFile(t, path, "a=/elsewhere\n")
+}
+
 func TestSetAndSaveRefusesWhatItCouldNotReadBack(t *testing.T) {
 	const before = "a=/a\n"
 	for _, tc := range []struct{ name, path string }{

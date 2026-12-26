@@ -1,11 +1,7 @@
 package tui
 
-import (
-	"slices"
-)
-
 // Descriptors drive display only, not dispatch — a binding change must also be
-// made in the per-page Update switch.
+// made in updateSessionList's switch.
 type keymapEntry struct {
 	Key string
 	// HelpKey is the help-modal key form; empty falls back to Key.
@@ -13,23 +9,16 @@ type keymapEntry struct {
 	Action  string
 	// HelpAction is the help-modal label; empty falls back to Action.
 	HelpAction string
-	Core       bool
-	// RightAligned pins the entry to the footer's right edge; at most one
-	// entry sets it.
-	RightAligned bool
-	Destructive  bool
-}
-
-// Shared so the arrow glyphs and help labels cannot diverge between descriptors.
-func navKeymapEntries() []keymapEntry {
-	return []keymapEntry{
-		{Key: "↑↓", HelpKey: "↑/↓", Action: "navigate", HelpAction: "Move selection"},
-		{Key: "^↑/↓", Action: "page", HelpAction: "Next / prev page"},
-	}
+	// Core has the theme panel's footer name the key.
+	Core        bool
+	Destructive bool
 }
 
 // groupsKey is the key the list's last line names while a group is hidden.
 const groupsKey = "g"
+
+// helpKey opens help, and closes it.
+const helpKey = "?"
 
 // previewKeyGlyph is the key that opens the preview, and closes it.
 const previewKeyGlyph = "␣"
@@ -49,46 +38,31 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "→", Action: "fold", HelpAction: "Fold or open a group, or its asleep"},
 		{Key: "h", Action: "hide", HelpAction: "Hide the group, when by group"},
 		{Key: groupsKey, Action: "show hidden", HelpAction: "Show hidden groups"},
-		{Key: "n", Action: "new", HelpAction: "New session in this folder"},
+		{Key: "n", Action: "new", HelpAction: "Start a new session"},
 		{Key: "/", Action: "find", HelpAction: "Find a session"},
 		{Key: "z", Action: "snooze", HelpAction: "Snooze the session"},
 		{Key: "r", Action: "rename", HelpAction: "Rename the session"},
 		{Key: "k", Action: "kill", HelpAction: "Kill the session", Destructive: true},
 		{Key: "e", Action: "edit project", HelpAction: "Edit the session's project"},
 		{Key: "m", Action: "pick several", HelpAction: "Pick several to open"},
-		{Key: "x", Action: "projects", HelpAction: "Switch to Projects"},
 		{Key: "t", Action: "theme", HelpAction: "Theme picker"},
 		{Key: "q", Action: "quit", HelpAction: "Quit"},
 		{Key: "esc", Action: "back", HelpAction: "Clear, cancel or quit"},
-		{Key: "?", Action: "help", HelpAction: "Show this help", RightAligned: true},
+		{Key: helpKey, Action: "help", HelpAction: "Show this help"},
 	}
-}
-
-// Stays a pure static function: the `t` blocked-key filter is applied at the call site.
-func projectsKeymap() []keymapEntry {
-	return slices.Concat(navKeymapEntries(), []keymapEntry{
-		{Key: "⏎", Action: "new session", HelpAction: "New session from project", Core: true},
-		{Key: "x", Action: "sessions", HelpAction: "Switch to Sessions", Core: true},
-		{Key: "e", Action: "edit", HelpAction: "Edit project", Core: true},
-		{Key: "/", Action: "filter", HelpAction: "Filter projects", Core: true},
-		{Key: "t", Action: "theme", HelpAction: "Theme picker", Core: true},
-		{Key: "d", Action: "delete", HelpAction: "Delete project", Destructive: true},
-		{Key: "n", Action: "new in cwd", HelpAction: "New session in cwd"},
-		{Key: "q", Action: "quit", HelpAction: "Quit"},
-		{Key: "esc", Action: "back", HelpAction: "Back / quit"},
-		{Key: "?", Action: "help", HelpAction: "Show this help", Core: true, RightAligned: true},
-	})
 }
 
 // Complete scope — every key the panel dispatches, arrows and paging included.
 // Do not trim it to the Core keys the footer shows.
 func themePanelKeymap() []keymapEntry {
-	return slices.Concat(navKeymapEntries(), []keymapEntry{
+	return []keymapEntry{
+		{Key: "↑↓", HelpKey: "↑/↓", Action: "navigate", HelpAction: "Move selection"},
+		{Key: "^↑/↓", Action: "page", HelpAction: "Next / prev page"},
 		{Key: "⏎", Action: "set theme", HelpAction: "Set as the theme", Core: true},
 		{Key: "d", Action: "set as dark", HelpAction: "Assign to the dark slot", Core: true},
 		{Key: "l", Action: "set as light", HelpAction: "Assign to the light slot", Core: true},
 		{Key: "esc", Action: "close", HelpAction: "Close the theme picker", Core: true},
-	})
+	}
 }
 
 // helpScrollKey is the help modal's scroll binding, which its title names
@@ -101,15 +75,6 @@ func helpModalKeymap() []keymapEntry {
 	return []keymapEntry{
 		{Key: helpScrollKey, Action: "scroll", HelpAction: "Scroll the keys"},
 		{Key: "esc", Action: "close", HelpAction: "Close this help"},
-	}
-}
-
-// A footer-copy source, not a help reference — no Core/RightAligned flags.
-func commandPendingKeymap() []keymapEntry {
-	return []keymapEntry{
-		{Key: "enter", HelpKey: "⏎", Action: "run here"},
-		{Key: "n", Action: "run in cwd"},
-		{Key: "esc", Action: "cancel"},
 	}
 }
 
@@ -141,15 +106,6 @@ func (m Model) sessionsHelpKeymap() []keymapEntry {
 	}
 	if len(m.hiddenGroups()) == 0 {
 		entries = dropKeymapKey(entries, groupsKey)
-	}
-	return entries
-}
-
-// Filters `t` alone — `m` is a Sessions binding this page never lists.
-func (m Model) projectsHelpKeymap() []keymapEntry {
-	entries := projectsKeymap()
-	if m.themeKeyBlocked() {
-		entries = dropKeymapKey(entries, "t")
 	}
 	return entries
 }

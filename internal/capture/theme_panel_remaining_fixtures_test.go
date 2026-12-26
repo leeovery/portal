@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/capture"
@@ -19,7 +20,6 @@ func remainingPanelFixtureNames() []string {
 		panelFixtureNamePrefix + "dir-unreadable",
 		panelFixtureNamePrefix + "narrow",
 		panelFixtureNamePrefix + "paginated",
-		panelFixtureNamePrefix + "projects",
 		panelFixtureNamePrefix + "open",
 	}
 }
@@ -247,58 +247,33 @@ func panelCarriesDots(t *testing.T, frame string) bool {
 	return false
 }
 
-func TestPanelFixture_OverProjects(t *testing.T) {
+// The page beneath is composed at its own width and never laid out again, so the
+// panel cuts its footer wherever its border falls.
+func TestPanelFixture_CutsTheFooterOfThePageBeneath(t *testing.T) {
 	palette := themetest.Builtin(t, "nord")
-
-	fx, err := capture.FixtureByName("theme-panel-projects")
+	fx, err := capture.FixtureByName("theme-panel-adaptive-pair")
 	if err != nil {
-		t.Fatalf("FixtureByName(theme-panel-projects): %v", err)
+		t.Fatalf("FixtureByName(theme-panel-adaptive-pair): %v", err)
 	}
 	model := fx.ModelAt(palette, harnessWidth, harnessHeight)
-	frame := model.View().Content
-	visible := ansi.Strip(frame)
+	closed, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 
-	t.Run("the page beneath is Projects", func(t *testing.T) {
-		if model.ActivePage() != tui.PageProjects {
-			t.Errorf("ActivePage() = %d, want PageProjects — the `x` its captureKeys type never landed", model.ActivePage())
-		}
-		if !strings.Contains(visible, "relay-v1-api") {
-			t.Errorf("the frame carries no project rows:\n%s", visible)
-		}
-	})
-
-	t.Run("the panel is composited over it with its badges", func(t *testing.T) {
-		rows := panelRows(t, frame)
-		if got, want := rows["nord"].badge, "● dark"; got != want {
-			t.Errorf("the nord row's badge = %q, want %q", got, want)
-		}
-		if got, want := rows["tokyo-night-day"].badge, "● light"; got != want {
-			t.Errorf("the tokyo-night-day row's badge = %q, want %q", got, want)
-		}
-	})
-
-	t.Run("the Projects footer beneath is cut by the overlay", func(t *testing.T) {
-		plain := ansi.Strip(panelFixtureFrame(t, "projects", palette))
-		bare, covered := footerLine(t, plain), footerLine(t, visible)
-		if bare == covered {
-			t.Fatalf("the footer is identical with and without the panel, so nothing was covered:\n%s", covered)
-		}
-		if !strings.HasPrefix(bare, covered) {
-			t.Errorf("the covered footer %q is not a prefix cut of the bare footer %q; the overlay cuts wherever its border falls rather than reflowing", covered, bare)
-		}
-	})
+	covered, bare := pageFooter(t, model), pageFooter(t, closed)
+	if covered == bare || !strings.HasPrefix(bare, covered) {
+		t.Errorf("under the panel the footer reads %q, want a cut of %q", covered, bare)
+	}
 }
 
-func footerLine(t *testing.T, visible string) string {
+// pageFooter is the row of keys at the foot of the page m draws, up to the panel's
+// border where it has one.
+func pageFooter(t *testing.T, m tea.Model) string {
 	t.Helper()
-	for line := range strings.SplitSeq(visible, "\n") {
-		if !strings.Contains(line, "new session") {
-			continue
-		}
-		page, _, _ := strings.Cut(line, panelBorder)
-		return strings.TrimRight(page, " ")
+	rows := strings.Split(ansi.Strip(m.View().Content), "\n")
+	page, _, _ := strings.Cut(rows[len(rows)-1], panelBorder)
+	if footer := strings.TrimRight(page, " "); strings.Contains(footer, "open") {
+		return footer
 	}
-	t.Fatalf("no line carries the Projects footer:\n%s", visible)
+	t.Fatalf("the last row is no footer:\n%s", strings.Join(rows, "\n"))
 	return ""
 }
 

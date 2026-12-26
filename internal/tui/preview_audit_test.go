@@ -9,7 +9,7 @@ import (
 	"github.com/leeovery/portal/internal/sourceguardtest"
 )
 
-// Space is bound once on the Sessions page, so no second binding can shadow the
+// Space is bound once on the list, so no second binding can shadow the
 // preview's.
 func TestExactlyOneSpaceBranchInUpdateSessionList(t *testing.T) {
 	const handler = "updateSessionList"

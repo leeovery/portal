@@ -45,6 +45,18 @@ func TestIndexGroup(t *testing.T) {
 	}
 }
 
+func TestIndexFolderGroupPassesOverAProjectsOwn(t *testing.T) {
+	idx := project.NewIndex(project.Catalog{
+		Projects: []project.Project{{Path: "/code/harbour/loom", Group: "personal"}, {Path: "/srv/notes", Group: "personal"}},
+		Groups:   []project.Group{{Name: "harbour", Folders: []string{"/code/harbour"}}, {Name: "personal"}},
+	})
+	for dir, want := range map[string]string{"/code/harbour/loom": "harbour", "/code/harbour/api": "harbour", "/srv/notes": "", "": ""} {
+		if got := idx.FolderGroup(dir); got != want {
+			t.Errorf("FolderGroup(%q) = %q, want %q", dir, got, want)
+		}
+	}
+}
+
 func TestIndexGroup_ComparesFoldersAsTheDiskDoes(t *testing.T) {
 	base := t.TempDir()
 	real := filepath.Join(base, "Code", "Harbour")

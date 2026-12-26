@@ -182,7 +182,7 @@ func TestTaken_Keys(t *testing.T) {
 
 		m, cmd := pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 
-		assertFlashedAndOpen(t, m, cmd, "session bravo-d4e5f6 is not answering; nothing was opened", []string{"alpha-a1b2c3", "bravo-d4e5f6"})
+		assertSaidAndOpen(t, m, cmd, "session bravo-d4e5f6 is not answering; nothing was opened", []string{"alpha-a1b2c3", "bravo-d4e5f6"})
 	})
 
 	t.Run("Esc goes to the picker, read again, the cursor on the session's row", func(t *testing.T) {

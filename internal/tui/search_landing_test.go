@@ -45,7 +45,7 @@ func TestSearchFormLanding(t *testing.T) {
 		{Name: "myapp-prod"},
 	}
 
-	t.Run("it lands a search term on the Sessions page with the filter committed", func(t *testing.T) {
+	t.Run("it lands on the list finding the term, its keys running", func(t *testing.T) {
 		m := searchLanding(t, prefs.ModeByState, "myapp", sessions, nil)
 
 		if m.activePage != PageSessions {
@@ -126,7 +126,7 @@ func TestSearchFormLanding(t *testing.T) {
 		})
 	}
 
-	t.Run("it pins the Sessions page when no sessions are live", func(t *testing.T) {
+	t.Run("it lands on the list when no sessions are live", func(t *testing.T) {
 		m := searchLanding(t, prefs.ModeByState, "myapp", nil, nil)
 
 		if m.activePage != PageSessions {
@@ -135,12 +135,9 @@ func TestSearchFormLanding(t *testing.T) {
 		if got := m.sessionList.FilterValue(); got != "myapp" {
 			t.Errorf("session filter value = %q, want %q", got, "myapp")
 		}
-		if got := m.projectList.FilterValue(); got != "" {
-			t.Errorf("project filter value = %q, want empty", got)
-		}
 	})
 
-	t.Run("it pins the Sessions page when nothing survives the term", func(t *testing.T) {
+	t.Run("it lands on the list when nothing survives the term", func(t *testing.T) {
 		m := searchLanding(t, prefs.ModeByState, "zzqx", sessions, nil)
 
 		if m.activePage != PageSessions {
@@ -149,9 +146,6 @@ func TestSearchFormLanding(t *testing.T) {
 		if !m.sessionListNoMatches() {
 			t.Errorf("sessionListNoMatches() = false, want the no-matches state (state %v, %d visible)",
 				m.sessionList.FilterState(), len(m.sessionList.VisibleItems()))
-		}
-		if got := m.projectList.FilterValue(); got != "" {
-			t.Errorf("project filter value = %q, want empty", got)
 		}
 	})
 
@@ -176,38 +170,8 @@ func TestSearchFormLanding(t *testing.T) {
 		if got := m.initialFilter; got != "" {
 			t.Errorf("initialFilter = %q, want it consumed", got)
 		}
-		if got := m.projectList.FilterValue(); got != "" {
-			t.Errorf("project filter value = %q, want empty", got)
-		}
 	})
 
-	t.Run("it leaves the command-pending Projects redirect unchanged", func(t *testing.T) {
-		projects := []project.Project{
-			{Path: t.TempDir(), Name: "myapp"},
-			{Path: t.TempDir(), Name: "other"},
-		}
-		m := Build(Deps{
-			Lister:        fakeLister{},
-			ProjectStore:  stubProjectStore{},
-			InitialMode:   prefs.ModeByState,
-			InitialFilter: "myapp",
-			Command:       []string{"claude"},
-		})
-		m = ingestLanding(t, m, sessions, projects)
-
-		if m.activePage != PageProjects {
-			t.Errorf("activePage = %v, want PageProjects", m.activePage)
-		}
-		if got := m.projectList.FilterState(); got != list.FilterApplied {
-			t.Errorf("project filter state = %v, want FilterApplied", got)
-		}
-		if got := m.projectList.FilterValue(); got != "myapp" {
-			t.Errorf("project filter value = %q, want %q", got, "myapp")
-		}
-		if got := m.sessionList.FilterValue(); got != "" {
-			t.Errorf("session filter value = %q, want empty", got)
-		}
-	})
 }
 
 func TestSearchFormPrecedenceOverInitialFilter(t *testing.T) {

@@ -16,8 +16,6 @@ const (
 	// left off. The cursor rests on neither, nor on a blank.
 	lineSection
 	lineHidden
-	// lineProject is a project's row, on the projects' own list.
-	lineProject
 )
 
 type listLine struct {

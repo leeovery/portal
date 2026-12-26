@@ -22,33 +22,25 @@ func commitPanelProjects() []project.Project {
 
 // Takes the whole seam set rather than wiring a persister of its own: the nil
 // persister is a state under test.
-func openCommitPanel(t *testing.T, deps Deps, p page, cursorSlug string) Model {
+func openCommitPanel(t *testing.T, deps Deps, cursorSlug string) Model {
 	t.Helper()
 
 	m := Build(deps)
 	projects := commitPanelProjects()
 	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.projectList.Select(0)
-	m.activePage = p
 
 	m = openPanelForTest(t, m, arrowTermW-2*Hinset, arrowTermH-2*Vinset)
 	requireCursorOn(t, m, cursorSlug)
 	return m
 }
 
-func newCommitPanelModelAt(t *testing.T, rows []theme.Row, cursorSlug string, p page) (Model, *fakeThemePersister) {
+func newCommitPanelModel(t *testing.T, rows []theme.Row, cursorSlug string) (Model, *fakeThemePersister) {
 	t.Helper()
 
 	persister := &fakeThemePersister{}
 	deps := newArrowPanelDeps(t, rows, cursorSlug)
 	deps.ThemePersister = persister
-	return openCommitPanel(t, deps, p, cursorSlug), persister
-}
-
-func newCommitPanelModel(t *testing.T, rows []theme.Row, cursorSlug string) (Model, *fakeThemePersister) {
-	t.Helper()
-	return newCommitPanelModelAt(t, rows, cursorSlug, PageSessions)
+	return openCommitPanel(t, deps, cursorSlug), persister
 }
 
 // The dark slot is in force (the standing no-answer fallback), so the cursor
@@ -70,7 +62,7 @@ func newCommitPairPanelModel(t *testing.T, rows []theme.Row) (Model, *fakeThemeP
 	persister := &fakeThemePersister{}
 	deps := commitPairPanelDeps(t, rows)
 	deps.ThemePersister = persister
-	return openCommitPanel(t, deps, PageSessions, rows[1].Slug), persister
+	return openCommitPanel(t, deps, rows[1].Slug), persister
 }
 
 func pressCommitKey(t *testing.T, m Model) (Model, tea.Cmd) {
@@ -134,24 +126,17 @@ func TestPanelEnter_CommitsTheCursorSlug(t *testing.T) {
 }
 
 func TestPanelEnter_DoesNotClose(t *testing.T) {
-	for _, tc := range entryPages {
-		t.Run(tc.name, func(t *testing.T) {
-			rows := arrowValidRows(t, 4)
-			m, persister := newCommitPanelModelAt(t, rows, rows[0].Slug, tc.page)
+	rows := arrowValidRows(t, 4)
+	m, persister := newCommitPanelModel(t, rows, rows[0].Slug)
 
-			m, cmd := pressCommitKey(t, m)
+	m, cmd := pressCommitKey(t, m)
 
-			requireCommitted(t, persister, rows[0].Slug)
-			if !m.themePanel.open {
-				t.Error("`Enter` closed the panel; `Esc` is the ONLY way out")
-			}
-			if isQuitCmd(cmd) {
-				t.Error("`Enter` quit Portal from the open panel")
-			}
-			if m.activePage != tc.page {
-				t.Errorf("`Enter` moved the active page to %d, want it left on %d", m.activePage, tc.page)
-			}
-		})
+	requireCommitted(t, persister, rows[0].Slug)
+	if !m.themePanel.open {
+		t.Error("`Enter` closed the panel; `Esc` is the ONLY way out")
+	}
+	if isQuitCmd(cmd) {
+		t.Error("`Enter` quit Portal from the open panel")
 	}
 }
 
@@ -300,7 +285,7 @@ func TestPanelEnter_NilPersisterIsInert(t *testing.T) {
 	rows := arrowValidRows(t, 4)
 	persisted, target := rows[0].Slug, rows[2].Slug
 
-	m := openCommitPanel(t, newArrowPanelDeps(t, rows, persisted), PageSessions, persisted)
+	m := openCommitPanel(t, newArrowPanelDeps(t, rows, persisted), persisted)
 	if m.themeState.persister != nil {
 		t.Fatalf("fixture: the model holds persister %#v, want none", m.themeState.persister)
 	}

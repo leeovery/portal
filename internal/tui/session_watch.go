@@ -60,16 +60,9 @@ func (r *readings) begin() uint64 {
 	return r.last.Add(1)
 }
 
-// outrun reports whether one begun after read has landed already, and notes
-// read as the last to land where none has. A read with no number is taken as it
-// comes.
-func (*readings) outrun(landed *uint64, read uint64) bool {
-	if read != 0 && read < *landed {
-		return true
-	}
-	*landed = max(*landed, read)
-	return false
-}
+// outrun reports whether read began before landed, the last that landed and didn't
+// fail. A read with no number is taken as it comes.
+func outrun(landed, read uint64) bool { return read != 0 && read < landed }
 
 func (r *readings) noteListing(at time.Time) {
 	if r != nil {
@@ -202,7 +195,7 @@ func (w *sessionWatch) look() (found tea.Msg, changed bool) {
 		return SessionsMsg{Sessions: doing, read: w.model.sessionsRead, stamp: w.stamp, Stop: w.stop}, true
 	}
 	if stamp.Projects != w.stamp.Projects && w.model.projectStore != nil {
-		return w.model.readProjects(nil), true
+		return w.model.readProjects(), true
 	}
 	return nil, !w.reads.IsZero() && !w.model.agesTime().Before(w.reads)
 }

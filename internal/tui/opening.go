@@ -76,10 +76,9 @@ func (m Model) openingClaim() (notice, bool) {
 	return notice{text: "Opening " + label + "…", label: label, hint: openingCancelHint}, true
 }
 
-// attention is what the user has in front of them: the page and what is over
-// it, the row under their cursor, and what they filter for.
+// attention is what the user has in front of them: what is over the list, the row
+// under their cursor, and what they filter for.
 type attention struct {
-	page       page
 	modal      modalState
 	themePanel bool
 	whole      bool
@@ -90,7 +89,7 @@ type attention struct {
 
 func (m Model) attention() attention {
 	return attention{
-		page: m.activePage, modal: m.modal, themePanel: m.themePanel.open, whole: m.previewForm() == previewWhole,
+		modal: m.modal, themePanel: m.themePanel.open, whole: m.previewForm() == previewWhole,
 		on: idOf(m.highlighted()), state: m.sessionList.FilterState(), filter: m.sessionList.FilterValue(),
 	}
 }

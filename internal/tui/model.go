@@ -21,7 +21,6 @@ type page int
 const (
 	PageLoading page = iota
 	PageSessions
-	PageProjects
 )
 
 type SessionLister interface {
@@ -65,6 +64,8 @@ type ThemePersister interface {
 
 type ProjectEditor interface {
 	Rename(path, newName, via string) error
+	SetGroup(path, group, via string) (project.GroupChange, error)
+	ClearGroup(path, via string) (project.GroupChange, error)
 }
 
 // Mutations go through the audited combined methods, not raw Set/Delete/Save, so
@@ -72,7 +73,9 @@ type ProjectEditor interface {
 type AliasEditor interface {
 	Load() (map[string]string, error)
 	SetAndSave(name, path, via string) error
-	DeleteAndSave(name, via string) (bool, error)
+	// DeleteNaming deletes the alias name where ours holds of the path it names in
+	// the file as it is now. One naming another is kept, elsewhere being where.
+	DeleteNaming(name, via string, ours func(path string) bool) (elsewhere string, err error)
 }
 
 type Model struct {
@@ -85,10 +88,11 @@ type Model struct {
 	// the wall's.
 	agesAsOf func() time.Time
 	now      func() time.Time
-	catalog  project.Catalog
-	// places says where the sessions live, by catalog: always replace both via
-	// setCatalog.
-	places places
+	// storedCatalog is the projects as last read, and catalog as they will be once
+	// what is being saved of them is, which is what everything reads. places says
+	// where the sessions live, by that. Only showCatalog replaces catalog.
+	storedCatalog, catalog project.Catalog
+	places                 places
 	// dirKey reads a folder's key from the disk, off the update loop. dirKeys is
 	// those found, and dirsAsked every folder asked after (session_place.go).
 	dirKey          func(string) string
@@ -104,8 +108,6 @@ type Model struct {
 	folds         folds
 	foldPersister FoldPersister
 	groupHider    GroupHider
-	// chrome is the rows of what stands about the lists, worked out once an update.
-	chrome chromeRows
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
@@ -113,17 +115,15 @@ type Model struct {
 	// the user's doing, resting until when that has the acting keys do nothing, and
 	// restBegan when that began. unheard is until when a screen that came up by itself
 	// takes no key. lastDrawn is the list as it was before what covers it now, nil with
-	// nothing over it, and projectsHead the head of the projects as they were last
-	// filtered, which is where that filter goes back to, taken away (seen.go).
-	pictures     []picture
-	resting      time.Time
-	restBegan    time.Time
-	unheard      time.Time
-	lastDrawn    *look
-	projectsHead lineID
+	// nothing over it (seen.go).
+	pictures  []picture
+	resting   time.Time
+	restBegan time.Time
+	unheard   time.Time
+	lastDrawn *look
 	// readings numbers every read of the sessions and the projects, sessionsRead
-	// and projectsRead being the last of each to land; the stamps are what the
-	// files each reads stood at then.
+	// and projectsRead being the last good one of each to land; the stamps are
+	// what the files each reads stood at then.
 	readings                     *readings
 	sessionsRead, projectsRead   uint64
 	sessionsStamp, projectsStamp string
@@ -151,10 +151,9 @@ type Model struct {
 	cwd           string
 	home          string
 	activePage    page
-	projectList   list.Model
 	initialFilter string
 	// initialCursor is the capture-only cursor anchor, applied and cleared in
-	// evaluateDefaultPage after items ingest. Empty is a no-op.
+	// settleOpening after items ingest. Empty is a no-op.
 	initialCursor string
 	// searchForm and searchTerm describe the invocation rather than a pending
 	// action, so the landing never clears them.
@@ -220,31 +219,35 @@ type Model struct {
 	// initialTakenEnded lands the taken modal ended: a capture seed.
 	initialTakenEnded bool
 	// askedKiller kills on y at the prompt the kill key asked for.
-	askedKiller       SessionKiller
-	renameInput       textinput.Model
-	renameTarget      Session
-	pendingDeletePath string
-	pendingDeleteName string
-	command           []string
-	commandPending    bool
+	askedKiller  SessionKiller
+	renameInput  textinput.Model
+	renameTarget Session
+	// under is what is open beneath modal, the last opened last.
+	under []modalState
+	// newSession and edit are the cards that start a session and edit a project,
+	// and removing what the prompt asks to remove.
+	newSession newSession
+	edit       projectEdit
+	removing   removal
+	// saves are the user's changes to the projects still under way, each begun once
+	// the one before it has ended, and starts the sessions being started. failures
+	// is why any that failed did, until that has been told.
+	saves, starts []*underWay
+	failures      failures
+	// folders reads the disk for the new-session card.
+	folders FolderReader
+	// command is what every session the picker makes runs, nil for a shell.
+	command []string
 
 	minElapsed        bool
 	bootstrapComplete bool
 
 	// Once fatalActive is set the model stays on the loading page and stops gating
-	// on BootstrapCompleteMsg, which will never arrive. A command-pending model
-	// has no loading page: it quits instead, and mints nothing on the way out.
+	// on BootstrapCompleteMsg, which will never arrive.
 	fatalActive  bool
 	fatalStep    int
 	fatalMessage string
 	fatalErr     error
-
-	// A pick taken while the bootstrap was still in flight, minted from the
-	// terminal complete event instead. stagedMint carries the claim so a staged
-	// empty directory — a model whose cwd never resolved — stays distinguishable
-	// from nothing staged.
-	stagedMint    bool
-	stagedMintDir string
 
 	// The bootstrap running behind the picker, nil when none runs: one blocking
 	// receive re-issued per event, which preserves exact event order even under
@@ -348,36 +351,16 @@ type Model struct {
 	// snapshot is stashed — the marked set is re-derived at resolution.
 	pendingBurstEnter bool
 
-	sessionsLoaded       bool
-	projectsLoaded       bool
-	projectsErr          error // why the last load of the projects failed, nil once one succeeds
-	defaultPageEvaluated bool
-	// begun is that the user has done something in the picker, so the page and
-	// the cursor are theirs, and settling moves neither (begun.go).
+	sessionsLoaded bool
+	projectsLoaded bool
+	projectsErr    error // why the last load of the projects failed, nil once one succeeds
+	openingSettled bool
+	// begun is that the user has done something in the picker, so the cursor is
+	// theirs, and settling moves it no more (begun.go).
 	begun bool
-	// Which page's cursor has had a row under it on screen, before settling.
-	sessionsSeen, projectsSeen bool
-
-	// The two-mode (navigate/edit) immediate-persist state machine: no batch
-	// buffer and no dirty state, every element persists on exit-edit.
-	editProject project.Project
-	editMode    editMode
-	editFocus   editField
-	editName    string
-	editAliases []string
-	// editAliasCursor is the focused element's index within the aliases: chips
-	// occupy [0, len-1] and the trailing + add slot is at index len.
-	editAliasCursor int
-	// editChanged records that at least one field persisted, so Esc refreshes the
-	// cached records + grouping index. Not a dirty flag — it is already on disk.
-	editChanged bool
-	// editFault is why the last edit wasn't kept, shown until the next key.
-	editFault string
-
-	// Live-edit buffer (only meaningful while editMode == editModeEdit).
-	editBuffer    string
-	editCursor    int
-	editIsNewChip bool // the live chip is brand-new (vanishes on Esc-discard)
+	// sessionsSeen is that the cursor has had a row under it on screen, before
+	// settling.
+	sessionsSeen bool
 
 	// The row a pointer press landed on, awaiting its release (pointer.go).
 	tapPress *tapTarget
@@ -396,7 +379,6 @@ func New(lister SessionLister, opts ...Option) Model {
 	m := Model{
 		sessionLister: lister,
 		sessionList:   newSessionList(nil),
-		projectList:   newProjectList(),
 		activePage:    PageSessions,
 		// Seeded before the options apply so a model constructed without Build is
 		// still themed — an empty Theme renders silently colourless. An injected
@@ -438,7 +420,6 @@ func NewModelWithSessions(sessions []Session) Model {
 		sessions:    sessions,
 		listed:      true,
 		sessionList: newSessionList(nil),
-		projectList: newProjectList(),
 		readings:    &readings{},
 		activePage:  PageSessions,
 		// Seeded as New does: a zero Theme renders silently colourless. The
@@ -448,7 +429,6 @@ func NewModelWithSessions(sessions []Session) Model {
 	m.asOf = m.agesTime()
 	m.rebuildSessionList()
 	m.applySessionListSize()
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	m.wheel.startLost()
 	return m
 }
@@ -468,19 +448,16 @@ func (m Model) Init() tea.Cmd {
 		cmds = append(cmds, flashTickCmd(m.flashGen))
 	}
 
-	switch {
-	case m.commandPending:
-		cmds = append(cmds, m.loadProjects())
-	case m.activePage == PageLoading:
+	if m.activePage == PageLoading {
 		loadingPadTick := tea.Tick(LoadingMinDuration, func(time.Time) tea.Msg {
 			return LoadingMinElapsedMsg{}
 		})
 		cmds = append(cmds, m.listBeforeRestore(), loadingPadTick, m.loadProjects())
-	default:
+	} else {
 		cmds = append(cmds, m.fetchSessionsCmd(), m.loadProjects())
 	}
 
-	// Every branch subscribes from here, so a branch added later cannot silently
+	// Both subscribe from here, so a branch added later cannot silently
 	// drop the bootstrap's warnings and its fatal by omitting the rule. A nil
 	// receiver — a picker with no bootstrap behind it, so no loading page — is
 	// dropped by Batch along with any other nil above it.
@@ -492,15 +469,17 @@ func (m Model) Init() tea.Cmd {
 // that follows the cursor, a notice band come or gone, and a list changed under a
 // user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	m.chrome = m.measureChrome(m.contentWidth())
-	was := m.look()
+	was, answered := m.look(), m.answersFailure(msg)
 	next, cmd := m.update(msg)
 	next.dropOpenLeft(m, msg)
 	next.placePreview()
+	// A failure coming or going moves the list, so before that is noted.
+	lasting := next.followFailure(answered)
 	next.fitSessionList()
-	cmd = tea.Batch(cmd, next.followPreview())
+	reads := next.followPreview()
 	next.noteChange(was, msg)
-	return next, cmd
+	asks := next.settleCard(msg)
+	return next, tea.Batch(cmd, lasting, reads, asks)
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
@@ -538,12 +517,9 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	if wsm, ok := msg.(tea.WindowSizeMsg); ok {
 		m.termWidth = wsm.Width
 		m.termHeight = wsm.Height
-		// Lists size to the inset content region, not the full terminal, so
-		// the composed view fits inside the global gutter.
 		m.applySessionListSize()
-		m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-		// Sequenced after the two page lists: a forced panel close raises a notice
-		// band, which re-syncs the layouts they just set. Its command must neither
+		// Sequenced after the list: a forced panel close raises a notice band, which
+		// re-syncs the layout just set. Its command must neither
 		// be swallowed nor returned here — the message still has to reach the arms
 		// below — so it is deferred onto whichever return fires.
 		if closed := (&m).resizeThemePanel(); closed != nil {
@@ -571,10 +547,6 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.syncResolvedMode()
 		}
 		return m, nil
-	case list.FilterMatchesMsg:
-		// updateList has run this pass already. Coming late, its matches could be
-		// of rows a re-list has since replaced.
-		return m, nil
 	case SessionsMsg:
 		return m.applySessionsMsg(msg)
 	case watchedMsg:
@@ -587,6 +559,22 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, cmd
 	case openReadMsg:
 		return m.landOpenRead(msg)
+	case folderLooksMsg:
+		return m, m.takeInLooks(msg)
+	case typedLookMsg:
+		m.takeInTypedLook(msg)
+		return m, nil
+	case insideMsg:
+		m.takeInInside(msg)
+		return m, nil
+	case projectSavedMsg:
+		return m.landProjectSaved(msg)
+	case saveLateMsg:
+		msg.save.late = true
+		return m, nil
+	case failureLastedMsg:
+		m.noteFailureLasted(msg)
+		return m, nil
 	case openingLateMsg:
 		m.sayOpening(msg)
 		return m, nil
@@ -633,28 +621,13 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// accumulate dead state on the model.
 		if m.activePage == PageLoading {
 			m.bufferedWarnings = msg.Warnings
-		} else if m.commandPending {
-			// No loading gate to hand these to, and this page's band is the
-			// pending-command banner's, so the teardown write is the route.
-			m.pendingBootstrapWarnings = append(m.pendingBootstrapWarnings, msg.Warnings...)
 		}
-		// Sequenced after the warnings append so what this event carried is staged
-		// for the teardown to write before the mint's connect takes the process.
-		// The fatalActive early return above is what denies a complete arriving
-		// after a fatal.
-		if m.stagedMint {
-			dir := m.stagedMintDir
-			m.stagedMint = false
-			m.stagedMintDir = ""
-			// The wait is over, so the band drops back to the pending-command banner.
-			(&m).resyncPageLayouts()
-			return m, m.mintSession(dir)
-		}
+		staged := m.startStaged()
 		if m.minElapsed && m.activePage == PageLoading {
 			m, cmd = m.dismissLoadingGate()
-			return m, cmd
+			return m, tea.Batch(staged, cmd)
 		}
-		return m, nil
+		return m, staged
 	case BootstrapFatalMsg:
 		// The loading page must stay on PageLoading — never a half-restored picker
 		// — and this is a terminal event, so the receiver is not re-issued.
@@ -662,10 +635,9 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case ProjectsLoadedMsg:
 		return m.applyProjectsLoaded(msg)
 	case SessionCreatedMsg:
-		m.selected = msg.SessionName
-		return m, tea.Quit
+		return m.landCreated(msg)
 	case sessionCreateErrMsg:
-		return m.mintFailed(msg.Err)
+		return m.mintFailed(msg)
 	case previewBodyMsg:
 		cmd := m.landPreview(msg)
 		return m, cmd
@@ -759,9 +731,10 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.fatalActive && isKey && (isRuneKey(keyMsg, "q") || keyIsCode(keyMsg, tea.KeyEscape)) {
 			return m, tea.Quit
 		}
+		if m.modal != modalNone {
+			return m.updateModal(msg)
+		}
 		return m, nil
-	case PageProjects:
-		return m.updateProjectsPage(msg)
 	default:
 		return m.updateSessionList(msg)
 	}
@@ -795,11 +768,12 @@ func (m Model) View() tea.View {
 }
 
 func (m Model) viewString() string {
+	if kind, ok := cardOf(m.modal); ok {
+		return kind.view(m)
+	}
 	switch m.activePage {
 	case PageLoading:
 		return m.viewLoading()
-	case PageProjects:
-		return m.viewProjectList()
 	default:
 		return m.viewSessionList()
 	}

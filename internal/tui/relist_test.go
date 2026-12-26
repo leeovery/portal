@@ -111,14 +111,14 @@ func (p *runningPicker) filter(text string) {
 	p.settle()
 }
 
-// running opens a picker on sessions in mode, at 60x30, whose lists page, and
+// running opens a picker on sessions in mode, at 60x30, whose list outgrows it, and
 // runs test on it once it has settled.
 func running(t *testing.T, mode prefs.SessionListMode, sessions []Session, projects []project.Project, test func(t *testing.T, p *runningPicker)) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		p := &runningPicker{sessions: sessions, projects: projects}
 		p.Model = Build(Deps{
-			Lister: p, Killer: p, Labeller: p, ProjectStore: p, History: backendtest.New(), Home: "/home/user",
+			Lister: p, Killer: p, Labeller: p, ProjectStore: p, Creator: &recordingCreator{}, History: backendtest.New(), Home: "/home/user",
 			InitialMode: mode, DirKey: func(dir string) string { return dir },
 		})
 		p.send(tea.BackgroundColorMsg{})
@@ -157,17 +157,6 @@ func TestRelist_KillingTheLastRowHighlightsTheOneBefore(t *testing.T) {
 	}
 }
 
-func TestRelist_DeletingTheLastProjectHighlightsTheOneBefore(t *testing.T) {
-	projects := []project.Project{{Path: "/code/api", Name: "api"}, {Path: "/code/web", Name: "web"}}
-	running(t, prefs.ModeByState, nil, projects, func(t *testing.T, p *runningPicker) {
-		p.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyRune('d'), keyRune('y'))
-		p.settle()
-		if pi := projectAt(p.projectList); pi.Project.Path != "/code/api" {
-			t.Errorf("the cursor is on %q, want the project left", pi.Project.Path)
-		}
-	})
-}
-
 func TestRelist_UnderAFilterPastTheFirstPage(t *testing.T) {
 	t.Run("a preview comes back to the session it showed", func(t *testing.T) {
 		running(t, prefs.ModeByState, logins(40), nil, func(t *testing.T, p *runningPicker) {
@@ -197,7 +186,7 @@ func TestRelist_UnderAFilterPastTheFirstPage(t *testing.T) {
 }
 
 func TestRelist_AFilterKeepsItsMatchesWhateverIsOnScreen(t *testing.T) {
-	for name, next := range map[string]tea.KeyPressMsg{"a second kill prompt": keyRune('k'), "the preview": spaceKey, "the Projects page": keyRune('x')} {
+	for name, next := range map[string]tea.KeyPressMsg{"a second kill prompt": keyRune('k'), "the preview": spaceKey, "a card": keyRune('n')} {
 		t.Run(name, func(t *testing.T) {
 			running(t, prefs.ModeByState, append(logins(12), Session{Name: "other"}), nil, func(t *testing.T, p *runningPicker) {
 				p.filter("login")
@@ -430,20 +419,6 @@ func TestFilter_ASearchLandsOnTheFirstMatchAndTypingKeepsToIt(t *testing.T) {
 	}
 }
 
-func TestFilter_TypingPutsTheProjectsCursorOnTheFirstMatch(t *testing.T) {
-	_, all := groupedWorld("app", "beta", "login", "logout")
-	running(t, prefs.ModeByState, nil, all[3:], func(t *testing.T, p *runningPicker) {
-		p.press(keyRune('/'), keyRune('l'))
-		p.projects = all
-		p.owed = append(p.owed, p.loadProjects())
-		p.settle()
-		p.press(keyEnter)
-		if pi := projectAt(p.projectList); pi.Project.Name != "login" {
-			t.Errorf("the cursor is on %q, want login, the first match", pi.Project.Name)
-		}
-	})
-}
-
 func TestFilter_EscOnAnAppliedFilterKeepsTheCursorOnItsRow(t *testing.T) {
 	names := []string{"api", "app", "beta", "login", "logout"}
 	sessions, projects := groupedWorld(names...)
@@ -462,15 +437,6 @@ func TestFilter_EscOnAnAppliedFilterKeepsTheCursorOnItsRow(t *testing.T) {
 		})
 	}
 
-	t.Run("projects", func(t *testing.T) {
-		running(t, prefs.ModeByState, nil, projects, func(t *testing.T, p *runningPicker) {
-			p.filter("log")
-			p.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEsc)
-			if pi := projectAt(p.projectList); pi.Project.Name != "logout" {
-				t.Errorf("the cursor is on %q, want it kept on logout", pi.Project.Name)
-			}
-		})
-	})
 }
 
 func TestRelist_AKillByGroupTakesTheNextSession(t *testing.T) {
@@ -536,10 +502,4 @@ func TestRelist_ASessionPreviewedBeforeTheRestoreListsKeepsTheCursor(t *testing.
 			t.Errorf("the cursor is on %q, want it kept on bravo", got)
 		}
 	})
-}
-
-// projectAt is the project under l's cursor, zero for none.
-func projectAt(l list.Model) ProjectItem {
-	pi, _ := l.SelectedItem().(ProjectItem)
-	return pi
 }

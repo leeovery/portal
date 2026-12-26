@@ -55,9 +55,7 @@ func newClosePanelLayoutModel(t *testing.T) Model {
 	m, _ := newClosePanelStubModel(t, arrowValidRows(t, 4))
 	projects := []project.Project{{Path: "/p/one", Name: "one"}, {Path: "/p/two", Name: "two"}}
 	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
 	m.applySessionListSize()
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	return m
 }
 
@@ -388,74 +386,43 @@ func TestPanelClose_NestsOverMultiSelect(t *testing.T) {
 }
 
 func TestPanelClose_EscDoesNotQuit(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		page page
-	}{
-		{name: "sessions", page: PageSessions},
-		{name: "projects", page: PageProjects},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			m := newClosePanelLayoutModel(t)
-			m.activePage = tc.page
+	m := newClosePanelLayoutModel(t)
+	if _, control := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape}); !isQuitCmd(control) {
+		t.Fatal("precondition: Esc on the list with the panel closed does not quit, so the assertion below proves nothing")
+	}
 
-			_, control := m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
-			if !isQuitCmd(control) {
-				t.Fatalf("precondition: Esc on the closed %s page does not quit, so the assertion below proves nothing", tc.name)
-			}
+	m = pressThemeKey(t, m)
+	if !m.themePanel.open {
+		t.Fatal("precondition: `t` did not open the panel")
+	}
+	m, cmd := closePanelForTest(t, m)
 
-			m = pressThemeKey(t, m)
-			if !m.themePanel.open {
-				t.Fatalf("precondition: `t` did not open the panel on %s", tc.name)
-			}
-			m, cmd := closePanelForTest(t, m)
-
-			if isQuitCmd(cmd) {
-				t.Errorf("Esc quit Portal from the open panel on %s; it closes the panel and nothing else", tc.name)
-			}
-			if m.themePanel.open {
-				t.Errorf("Esc did not close the panel on %s", tc.name)
-			}
-			if m.activePage != tc.page {
-				t.Errorf("the close moved the active page to %d, want it left on %d", m.activePage, tc.page)
-			}
-		})
+	if isQuitCmd(cmd) {
+		t.Error("Esc quit Portal from the open panel; it closes the panel and nothing else")
+	}
+	if m.themePanel.open {
+		t.Error("Esc did not close the panel")
 	}
 }
 
 func TestPanelClose_PageLayoutUnchangedAcrossOpenAndClose(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		page page
-		size func(Model) (int, int)
-	}{
-		{name: "sessions", page: PageSessions, size: Model.SessionListSize},
-		{name: "projects", page: PageProjects, size: Model.ProjectListSize},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			m := newClosePanelLayoutModel(t)
-			m.activePage = tc.page
+	m := newClosePanelLayoutModel(t)
+	beforeW, beforeH := m.SessionListSize()
+	if beforeW <= 0 || beforeH <= 0 {
+		t.Fatalf("fixture: the list is sized %dx%d, so an unchanged size says nothing", beforeW, beforeH)
+	}
 
-			beforeW, beforeH := tc.size(m)
-			if beforeW <= 0 || beforeH <= 0 {
-				t.Fatalf("fixture: the %s list is sized %dx%d, so an unchanged size says nothing", tc.name, beforeW, beforeH)
-			}
+	m = pressThemeKey(t, m)
+	if !m.themePanel.open {
+		t.Fatal("precondition: `t` did not open the panel")
+	}
+	if w, h := m.SessionListSize(); w != beforeW || h != beforeH {
+		t.Errorf("the open re-laid-out the list to %dx%d, want the unreduced %dx%d", w, h, beforeW, beforeH)
+	}
 
-			m = pressThemeKey(t, m)
-			if !m.themePanel.open {
-				t.Fatalf("precondition: `t` did not open the panel on %s", tc.name)
-			}
-			duringW, duringH := tc.size(m)
-			if duringW != beforeW || duringH != beforeH {
-				t.Errorf("the open re-laid-out the %s list to %dx%d, want the unreduced %dx%d", tc.name, duringW, duringH, beforeW, beforeH)
-			}
-
-			m = closeThemePanelForTest(t, m)
-			afterW, afterH := tc.size(m)
-			if afterW != beforeW || afterH != beforeH {
-				t.Errorf("the close re-laid-out the %s list to %dx%d, want the unreduced %dx%d — the page was never reduced, so there is nothing to reclaim", tc.name, afterW, afterH, beforeW, beforeH)
-			}
-		})
+	m = closeThemePanelForTest(t, m)
+	if w, h := m.SessionListSize(); w != beforeW || h != beforeH {
+		t.Errorf("the close re-laid-out the list to %dx%d, want the unreduced %dx%d — the page was never reduced, so there is nothing to reclaim", w, h, beforeW, beforeH)
 	}
 }
 

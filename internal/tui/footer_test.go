@@ -97,9 +97,8 @@ func TestSessionsFooterHeight_SubtractedFromListBudget(t *testing.T) {
 	m.termHeight = h
 	m.applySessions(sessions)
 
-	footerH := m.sessionFooterHeight(m.contentWidth())
-	if footerH != 2 {
-		t.Errorf("condensed footer height = %d, want 2 (1px rule + single key row)", footerH)
+	if got := lipgloss.Height(renderSessionsFooter(nil, w, testDarkTheme(t), false)); footerRows != 2 || got != footerRows {
+		t.Errorf("the footer is %d rows and %d are reserved, want 2 (its rule and one row of keys)", got, footerRows)
 	}
 
 	if got := lipgloss.Height(m.viewSessionList()); got > h {

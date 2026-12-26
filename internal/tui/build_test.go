@@ -59,18 +59,18 @@ func TestBuild(t *testing.T) {
 		}
 	})
 
-	t.Run("command puts the model in command-pending mode", func(t *testing.T) {
+	t.Run("a command opens the new-session card over the list", func(t *testing.T) {
 		m := tui.Build(tui.Deps{
 			Lister:      &mockSessionLister{},
 			InitialMode: prefs.ModeByState,
 			Command:     []string{"claude"},
 		})
 
-		if !m.CommandPending() {
-			t.Error("CommandPending() = false, want true")
+		if !m.StartingSession() {
+			t.Error("StartingSession() = false, want true")
 		}
-		if m.ActivePage() != tui.PageProjects {
-			t.Errorf("ActivePage() = %d, want PageProjects", m.ActivePage())
+		if m.ActivePage() != tui.PageSessions {
+			t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 		}
 	})
 

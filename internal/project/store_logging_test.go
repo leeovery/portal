@@ -180,8 +180,8 @@ func TestRenameLogging(t *testing.T) {
 		}
 
 		sink := logtest.Install(t)
-		if err := store.Rename("/code/absent", "anything", "cli"); err != nil {
-			t.Fatalf("unexpected error on rename of absent path: %v", err)
+		if err := store.Rename("/code/absent", "anything", "cli"); !errors.Is(err, project.ErrProjectNotFound) {
+			t.Fatalf("Rename of absent path = %v, want ErrProjectNotFound", err)
 		}
 
 		if recs := sink.Records(); len(recs) != 0 {

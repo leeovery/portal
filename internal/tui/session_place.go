@@ -79,6 +79,8 @@ func keyedBy(keys map[string]string) func(dir string) string {
 	}
 }
 
+func (m Model) keyOf(dir string) string { return keyedBy(m.dirKeys)(dir) }
+
 // projectOf finds, by runner, the project a cwd is in, empty where there is
 // none to find.
 func projectOf(runner resolver.CommandRunner) func(cwd string) string {
@@ -175,6 +177,22 @@ func unasked(dirs []string, asked map[string]bool) ([]string, map[string]bool) {
 	return dirs, next
 }
 
+// withKey is m with v at key, and withoutKey m with nothing there, m itself unchanged.
+func withKey[V any](m map[string]V, key string, v V) map[string]V {
+	next := maps.Clone(m)
+	if next == nil {
+		next = map[string]V{}
+	}
+	next[key] = v
+	return next
+}
+
+func withoutKey[V any](m map[string]V, key string) map[string]V {
+	next := maps.Clone(m)
+	delete(next, key)
+	return next
+}
+
 // joined is known with said over it, neither changed.
 func joined(known, said map[string]string) map[string]string {
 	next := make(map[string]string, len(known)+len(said))
@@ -205,11 +223,11 @@ func (m *Model) findKeys() tea.Cmd {
 func (m *Model) takeInKeys(msg dirKeysMsg) tea.Cmd {
 	news := false
 	for dir, key := range msg.said {
-		news = news || key != keyedBy(m.dirKeys)(dir)
+		news = news || key != m.keyOf(dir)
 	}
 	if news {
 		m.dirKeys = joined(m.dirKeys, msg.said)
-		m.setCatalog(m.catalog)
+		m.showCatalog()
 		m.rebuildSessionList()
 	}
 	if msg.left == 0 {
@@ -233,6 +251,10 @@ func (m *Model) findUnplaced() tea.Cmd {
 	if len(cwds) == 0 {
 		return nil
 	}
+	return m.findDirs(cwds)
+}
+
+func (m Model) findDirs(cwds []string) tea.Cmd {
 	find := projectOf(m.dirRunner)
 	return func() tea.Msg { return placesFoundMsg{askEach(cwds, find)} }
 }

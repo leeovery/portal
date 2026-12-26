@@ -52,30 +52,6 @@ func (m *Model) SetSessionListFilter(text string) {
 	m.sessionList.filterTo(text, list.FilterApplied)
 }
 
-func (m Model) ProjectListFilterValue() string {
-	return m.projectList.FilterValue()
-}
-
-func (m Model) ProjectListItems() []list.Item {
-	return m.projectList.Items()
-}
-
-func (m Model) ProjectListSize() (int, int) {
-	return m.projectList.Width(), m.projectList.Height()
-}
-
-func (m Model) ProjectListFilterState() list.FilterState {
-	return m.projectList.FilterState()
-}
-
-func (m Model) ProjectListVisibleItems() []list.Item {
-	return m.projectList.VisibleItems()
-}
-
-func (m *Model) SetProjectListFilter(text string) {
-	filterList(&m.projectList, text, list.FilterApplied)
-}
-
 func (m Model) ActivePage() page {
 	return m.activePage
 }
@@ -102,12 +78,6 @@ func (m Model) BufferedWarnings() []BootstrapWarning {
 	return m.bufferedWarnings
 }
 
-// PendingBootstrapWarnings returns the warnings no notice band holds, which the
-// teardown still owes the terminal.
-func (m Model) PendingBootstrapWarnings() []BootstrapWarning {
-	return m.pendingBootstrapWarnings
-}
-
 // WarningsOwedAtTeardown is the set the teardown still owes the terminal:
 // everything the user hasn't seen whole and dismissed, whichever exit this was.
 // The buffer is emptied by the Esc that dismisses the notice band showing it,
@@ -116,9 +86,8 @@ func (m Model) WarningsOwedAtTeardown() []BootstrapWarning {
 	return slices.Concat(m.bufferedWarnings, m.pendingBootstrapWarnings)
 }
 
-func (m Model) CommandPending() bool {
-	return m.commandPending
-}
+// StartingSession reports whether the new-session card is open.
+func (m Model) StartingSession() bool { return m.modal == modalNewSession }
 
 func (m Model) Command() []string {
 	return m.command

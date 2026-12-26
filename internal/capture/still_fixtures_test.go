@@ -51,29 +51,29 @@ func TestSessionsHelpFixture_DrawsTheKeybindingsModal(t *testing.T) {
 
 	assertLineHolds(t, frame, "? Keybindings", "esc close")
 	assertLineHolds(t, frame, "/", "Find a session")
-	assertLineHolds(t, frame, "x", "Switch to Projects")
+	assertLineHolds(t, frame, "n", "Start a new session")
 	if strings.Contains(frame, "orchard-pipeline-code-based") {
-		t.Errorf("the modal draws over the sessions page alone, yet a session row shows:\n%s", frame)
+		t.Errorf("the modal draws over a cleared list, yet a session row shows:\n%s", frame)
 	}
 }
 
-func TestProjectsEditFixture_DrawsTheSeededProjectsChips(t *testing.T) {
-	m, frame := stillFrame(t, "projects-edit")
+func TestProjectCardFixture_DrawsItsProjectsFields(t *testing.T) {
+	m, frame := stillFrame(t, "project-card")
 
-	if m.ActivePage() != tui.PageProjects {
-		t.Errorf("ActivePage() = %d, want the Projects page the modal opens over", m.ActivePage())
+	if m.ActivePage() != tui.PageSessions {
+		t.Errorf("ActivePage() = %d, want the sessions the card opens over", m.ActivePage())
 	}
-	assertLineHolds(t, frame, "Edit Project", "relay-v1-api")
-	assertLineHolds(t, frame, "│ relay-v1-api", "│")
-	assertLineHolds(t, frame, "│ rapi │", "│ v1 │", "+ add")
-	assertLineHolds(t, frame, "ALIASES")
+	assertLineHolds(t, frame, "Edit project relay")
+	assertLineHolds(t, frame, "│ relay", "│")
+	assertLineHolds(t, frame, "│ rl │", "+ add")
+	assertLineHolds(t, frame, "│ harbour │", "┃ orchard ┃", "+ new")
 }
 
 func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {
 	m, frame := stillFrame(t, "sessions-filtering")
 
 	if m.ActivePage() != tui.PageSessions {
-		t.Errorf("ActivePage() = %d, want the Sessions page being filtered", m.ActivePage())
+		t.Errorf("ActivePage() = %d, want the list being filtered", m.ActivePage())
 	}
 	assertLineHolds(t, frame, "/ relay")
 	assertLineHolds(t, frame, "⏎ open", "↑↓ move", "esc clear")
@@ -95,7 +95,7 @@ func TestThemePanelOpenFixture_DrawsTheBuiltInsWithTheCursorOnTheThemePainted(t 
 	m, frame := stillFrame(t, "theme-panel-open")
 
 	if m.ActivePage() != tui.PageSessions {
-		t.Errorf("ActivePage() = %d, want the Sessions page the panel opens over", m.ActivePage())
+		t.Errorf("ActivePage() = %d, want the list the panel opens over", m.ActivePage())
 	}
 	assertLineHolds(t, frame, "ASKING  3", "│ Themes")
 	if listed := panelListRows(frame); !slices.Equal(listed, theme.BuiltinSlugs()) {

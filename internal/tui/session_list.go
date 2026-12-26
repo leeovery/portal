@@ -11,8 +11,8 @@ import (
 	"github.com/leeovery/portal/internal/prefs"
 )
 
-// sessionList is the sessions page's list: the sessions as arranged, a cursor
-// on one of them or on a line that folds, and the lines in view (session_list_view.go).
+// sessionList is the picker's list: the sessions as arranged, a cursor on one of
+// them or on a line that folds, and the lines in view (session_list_view.go).
 // It scrolls by lines and has no pages. Every change to what it holds keeps the
 // cursor on its session, wherever that comes to stand.
 type sessionList struct {
@@ -66,9 +66,6 @@ type lineID struct {
 }
 
 type lineIDer interface{ lineID() lineID }
-
-// lineID is a project by its path, on the projects' own list.
-func (i ProjectItem) lineID() lineID { return lineID{lineProject, i.Project.Path} }
 
 func (i SessionItem) lineID() lineID { return lineID{lineSession, i.Session.Name} }
 func (i GroupItem) lineID() lineID   { return lineID{lineGroup, foldKey(i.Group)} }

@@ -11,7 +11,7 @@ import (
 	"github.com/leeovery/portal/internal/tui"
 )
 
-// The world the sessions page was designed over: forty sessions of five
+// The world the list was designed over: forty sessions of five
 // groups' work, as the picked frames in testdata/picked have them.
 
 // fixtureNow is when every fixture is drawn, so its rows' ages never move.
@@ -29,11 +29,15 @@ const day = 24 * time.Hour
 // designedSession is a session of the designed world: where it lives, what its
 // label says it's on, and what it's doing or, with no mark, that it sleeps.
 func designedSession(place, label string, state agents.Doing, asleep bool) tui.Session {
-	dir := fixtureHome + "/Code/" + place
-	if place == "sundial" {
-		dir = fixtureHome + "/Sites/sundial"
-	}
+	dir := designedDir(place)
 	return tui.Session{Name: label, Label: label, Project: dir, Dir: dir, Doing: state, Asleep: asleep}
+}
+
+func designedDir(place string) string {
+	if place == "sundial" {
+		return fixtureHome + "/Sites/sundial"
+	}
+	return fixtureHome + "/Code/" + place
 }
 
 // designedSessions are the world's, those of one age in the order given.

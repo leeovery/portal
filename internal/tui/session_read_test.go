@@ -84,7 +84,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landReread(t, m, cmd)
 
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 
 	t.Run("a read found not answering flashes why and attaches nothing", func(t *testing.T) {
@@ -93,7 +93,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landReread(t, m, cmd)
 
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 
 	t.Run("a session read gone is opened, for the attach to say so as it does of any ended row", func(t *testing.T) {

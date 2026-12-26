@@ -1,12 +1,12 @@
-# The README's tour: the list's three orders, its filter, the preview and Projects.
+# The README's tour: the list's three orders, finding, the preview and a new session's card.
 # capturetool plays the portal-tour scenario (internal/capture/scenarios.go)
 # through the real picker, in real time, with every seam faked.
 #
 # Eight sessions, most in the groups client, personal and work, opened by state.
 # s at 1.5s, 3.5s and 5.5s: by group, most recent, by state again. / at 7s, sync typed
 # from 7.25s, and esc at 9.5s. ↓↓ at 10.5s, ␣ at 11.5s to preview, ↓ at 13.5s
-# to the next session's, ␣ at 15s back. x at 16s to Projects, x at 18s back. It
-# ends on a selected row, at 20s, its keys faded.
+# to the next session's, ␣ at 15s back. n at 16s, a new session's card, and
+# esc at 18s. It ends on a selected row, at 20s, its keys faded.
 #
 # Record it, and make art/portal-tour.webp and art/portal-tour.mp4:
 #   demo/record.sh portal-tour
@@ -58,10 +58,10 @@ Down
 Sleep 1450ms
 Space
 Sleep 950ms
-# Projects, and back.
-Type "x"
+# A new session's card, and back.
+Type "n"
 Sleep 1950ms
-Type "x"
+Escape
 Sleep 1950ms
 
 Hide
