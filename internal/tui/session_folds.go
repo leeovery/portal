@@ -130,13 +130,13 @@ func (m Model) handleFoldKey() (tea.Model, tea.Cmd) {
 func (m *Model) foldGroup(group string) {
 	folded := !m.folds.folded[foldKey(group)]
 	m.changeFolds(func(f folds) folds { return f.withFolded(group, folded) })
-	m.rearrange()
+	m.rebuildSessionList()
 }
 
 func (m *Model) foldAsleep(group string) {
 	open := !m.folds.asleepOpen[foldKey(group)]
 	m.changeFolds(func(f folds) folds { return f.withAsleepOpen(group, open) })
-	m.rearrange()
+	m.rebuildSessionList()
 }
 
 // changeFolds makes one change to the folds, here and as they are kept. Keeping
@@ -180,6 +180,7 @@ func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
 	if m.groupHider == nil || !m.sessionList.byGroup() || group == "" {
 		return m, nil
 	}
+	m.forgetPictures()
 	return m, m.changeGroups(func(h GroupHider) error { return h.HideGroup(group, true, "tui") })
 }
 
@@ -195,6 +196,7 @@ func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 		cmd := m.setDoneFlash(notice{text: noGroupHidden})
 		return m, cmd
 	}
+	m.forgetPictures()
 	return m, m.changeGroups(func(h GroupHider) error { return h.ShowEveryGroup("tui") })
 }
 

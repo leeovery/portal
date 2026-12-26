@@ -43,11 +43,6 @@ type previewPane struct {
 	asleep        bool
 	gen           uint64
 	every, settle time.Duration
-
-	// turned is when it last came to show another session, and reshaped when it
-	// last took another form, which was was, neither by a key of the user's.
-	turned, reshaped time.Time
-	was              previewForm
 }
 
 const (
@@ -295,9 +290,6 @@ func (m *Model) followPreview(msg tea.Msg) tea.Cmd {
 	s, _ := m.previewed()
 	var after time.Duration
 	if s.Name != p.session {
-		if !p.fresh && !usersOwn(msg) {
-			p.turned = m.clock()
-		}
 		if !p.fresh {
 			after = p.settle
 		}

@@ -25,6 +25,7 @@ import (
 // `hooks` alias rides on "hook".
 var bootstrapExempt = map[string]bool{
 	"__complete": true,
+	"agent":      true,
 	"alias":      true,
 	"completion": true,
 	"current":    true,
@@ -34,24 +35,28 @@ var bootstrapExempt = map[string]bool{
 	"hook":       true,
 	"init":       true,
 	"rename":     true,
+	"setup":      true,
 	"state":      true,
 	"theme":      true,
 	"uninstall":  true,
 	"version":    true,
 }
 
-// The state check spares version, init and completion, which read no state, so
-// a new shell's eval of a script keeps working on a state the check refuses;
+// The state check spares version, init, completion and the two guides, which
+// read no state, so a new shell's eval of a script keeps working on a state the
+// check refuses, and a guide prints before Portal is set up;
 // doctor, which reports an unusable sessions.json itself, and repairs nothing
 // on it; current, which only reads it and shows the name alone when it can't,
 // since footers run it on every refresh; and the hidden state commands, the
 // helpers a restored session runs: a refused helper exits, and the session it
 // runs in ends with it.
 var stateCheckExempt = map[string]bool{
+	"agent":      true,
 	"completion": true,
 	"current":    true,
 	"doctor":     true,
 	"init":       true,
+	"setup":      true,
 	"state":      true,
 	"version":    true,
 }
@@ -68,6 +73,11 @@ var exemptStateWriters = map[string]bool{
 	"hook set": true,
 	"rename":   true,
 }
+
+// These create and attach sessions, so with no zmx binary to run they fail
+// before anything is started or drawn: open's picker would otherwise fail only
+// at the pick.
+var attaches = map[string]bool{"open": true, "start": true}
 
 // refuseOtherZmxDir is the fatal of a state directory that belongs to another
 // zmx directory than this Portal's, or whose record can't be read. One that
@@ -143,9 +153,7 @@ var rootCmd = &cobra.Command{
 		if inChain(cmd, bootstrapExempt) {
 			return nil
 		}
-		// The picker creates and attaches too, so it fails here, before it
-		// draws, rather than at the pick.
-		if cmd.Name() == openCmd.Name() {
+		if attaches[pathBelowRoot(cmd)] {
 			if _, err := attachingBackend(); err != nil {
 				return err
 			}

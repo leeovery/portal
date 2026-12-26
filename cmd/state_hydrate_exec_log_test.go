@@ -43,7 +43,7 @@ func countLogLines(body, level, msg string) int {
 // registration looked up, then handed on.
 func execLookedUpRegistration(cfg hydrateConfig) {
 	cfg.Logger = hydrateLoggerOrDefault(cfg.Logger)
-	handOffToHookOrShell(cfg.Logger, cfg.ExecShell, resumeCommand(cfg))
+	handOffToHookOrShell(cfg.Logger, cfg.ExecShell, resumeCommand(cfg), nil)
 }
 
 // storeHolding stages a hooks.json holding body.

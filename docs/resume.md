@@ -22,7 +22,7 @@ The command runs as you open the session, once its scrollback is back and your t
 
 ## An agent's conversations
 
-A coding agent resumes a conversation by its id, which only the agent knows and which changes when you clear it. Agents run a hook of your own as a conversation starts and hand it that id, so one line in the agent's settings keeps the session's resume command up to date. For Claude Code, in `~/.claude/settings.json`:
+A coding agent resumes a conversation by its id, which only the agent knows and which changes when you clear it. Agents run a hook of your own as a conversation starts and hand it that id, so one line in the agent's settings keeps the session's resume command up to date. For Claude Code, in `~/.claude/settings.json` ([`portal setup`](commands.md#portal-setup-and-portal-agent) has your agent add it for you):
 
 ```json
 {
@@ -63,7 +63,8 @@ A command you set by hand, with no `--from-hook`, belongs to no program and stay
 A resume hook fires only when Portal makes a session again from saved state: after a reboot, or once a logout or crash has ended your sessions. Nothing happens on an ordinary detach and reattach, because the session and its process are still alive; running the command then would launch a second copy of a long-running one such as a dev server.
 
 - **What runs is what is registered at that moment.** A hook removed or replaced while its session slept is honoured, and a session with none opens at a login shell.
-- **It waits for your terminal.** A program can ask, as it starts, what the terminal showing it can do, so the command of a session you open starts once your terminal is attached. If none attaches within 10 seconds it starts anyway. What you type meanwhile goes to the command.
+- **The shell after the command** starts from your profile when nobody opened the session: one brought back by a restart, or by `xctl start`. It takes nothing from whatever ran Portal, which may have been an agent. The command itself reads no profile, so it runs in the environment Portal was run in.
+- **It waits for your terminal.** A program can ask, as it starts, what the terminal showing it can do, so the command of a session you open starts once your terminal is attached. If none attaches within 10 seconds it starts anyway. A session brought back with [`xctl start`](commands.md#xctl-start) has a terminal of Portal's own for that moment. What you type meanwhile goes to the command.
 
 ## Lazy or eager
 

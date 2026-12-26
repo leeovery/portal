@@ -115,20 +115,6 @@ func (m Model) viewWholePreview() string {
 	return strings.Join(append(rows, cutCells(footer.String(), w, "")), "\n")
 }
 
-// previewKeyAt is the footer's key at x, y, on it, beside it or on the border
-// over it, a finger being no finer than that.
-func (m Model) previewKeyAt(x, y int) (previewKey, bool) {
-	if _, h := m.termDims(); y < h-2 {
-		return previewKey{}, false
-	}
-	for _, k := range m.placedPreviewKeys() {
-		if x >= k.from-1 && x <= k.to {
-			return k.previewKey, true
-		}
-	}
-	return previewKey{}, false
-}
-
 func (m Model) updateWholePreview(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.flashText != "" && isActionableKey(key) {
 		m.clearFlash()
@@ -148,9 +134,11 @@ func (m Model) updateWholePreview(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m.togglePreview()
 	case keyIsCode(key, tea.KeyUp):
-		return m, m.act(func(d *drawnList) tea.Cmd { d.sessions.stepSession(-1); return nil })
+		m.step(sessionAbove)
+		return m, nil
 	case keyIsCode(key, tea.KeyDown):
-		return m, m.act(func(d *drawnList) tea.Cmd { d.sessions.stepSession(+1); return nil })
+		m.step(sessionBelow)
+		return m, nil
 	case keyIsCode(key, tea.KeyEnter):
 		return m.openPreviewed()
 	case isRuneKey(key, "z") && !m.watchingTaken && !m.multiSelectMode:
@@ -162,14 +150,14 @@ func (m Model) updateWholePreview(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // openPreviewed opens the session previewed. One watched from the taken modal is
 // taken back, so the modal is done with.
 func (m Model) openPreviewed() (tea.Model, tea.Cmd) {
-	if !m.watchingTaken {
-		return m.handleSessionListEnter()
-	}
-	watched, ok := m.previewed()
+	shown, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}
-	return m.closeTaken().openSession(watched.Name)
+	if m.watchingTaken {
+		m = m.closeTaken()
+	}
+	return m.openSession(shown.Session.Name)
 }
 
 // closeWatch goes back from the watch of a taken session to its modal, the

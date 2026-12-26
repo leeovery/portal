@@ -33,7 +33,7 @@ func asleepWorld(t *testing.T) (w *bootWorld, name, mark string) {
 	if err := os.WriteFile(transcript, []byte("$ make\r\n"+keptLine+"\r\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := w.portal(t, "list", "--long"), "    asleep\n"; !strings.HasPrefix(got, name+"    ") || !strings.HasSuffix(got, want) {
+	if got := w.portal(t, "list", "--long"); !strings.HasPrefix(got, name+"    ") || !lastAsleep(got) {
 		t.Fatalf("portal list --long = %q, want %s asleep", got, name)
 	}
 	w.assertRunning(t)

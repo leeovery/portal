@@ -44,6 +44,17 @@ func snoozeSession(ctx context.Context, b backend.Backend, name, via string) err
 	return snooze.New(cfg).Snooze(ctx, name)
 }
 
+// snoozeShown snoozes s for the surface via, one that fails logged and worded for
+// the user.
+func snoozeShown(ctx context.Context, b backend.Backend, s tui.Session, via string) error {
+	err := snoozeSession(ctx, b, s.Name, via)
+	if err == nil {
+		return nil
+	}
+	indexLogger.Warn("snooze failed", "op", "snooze", "session", s.Name, "error", err, "via", via)
+	return notSnoozed(s, err)
+}
+
 // stopPanel ends a session an older build's resume panel holds, in the state
 // directory dir, and leaves it asleep as the restart that stopped its work did:
 // nobody snoozed it, so an eager resume command brings it back. It saves
@@ -148,16 +159,22 @@ func (s *begunSnooze) over() bool {
 	}
 }
 
-// Working reports whether the session's agent is working, which a snooze would
-// cut short. One nothing can be told of isn't: the question is a courtesy, and
-// must never keep a session from being snoozed.
-func (*pickerSnoozer) Working(s tui.Session) bool {
+// Work is whether anything in s is at work, told of the row the picker shows.
+// One that isn't answering gives no creation, so nothing can tell of it.
+func (*pickerSnoozer) Work(s tui.Session) agents.Work {
+	work, _ := agentWork(s.Name, s.Created, s.PID)
+	return work
+}
+
+// agentWork is whether the agent in the session name, created at created and
+// running pid, is at work. An error is why nothing can tell.
+func agentWork(name string, created time.Time, pid int) (agents.Work, error) {
 	dir, err := state.Dir()
 	if err != nil {
-		return false
+		return agents.WorkUntold, err
 	}
-	doing, _ := agents.In(dir).Read()
-	return doing.Doing(s.Name, s.Created, s.PID).Mark == agents.Working
+	sessions, err := agents.In(dir).Read()
+	return sessions.Work(name, created, pid), err
 }
 
 func (p *pickerSnoozer) Snooze(s tui.Session) (result func() error) {
@@ -165,18 +182,9 @@ func (p *pickerSnoozer) Snooze(s tui.Session) (result func() error) {
 	p.begun = append(slices.DeleteFunc(p.begun, func(b *begunSnooze) bool { return b.session.Name == s.Name }), begun)
 	go func() {
 		defer close(begun.ended)
-		begun.err = p.snooze(s)
+		begun.err = snoozeShown(p.ctx, p.b, s, "tui")
 	}()
 	return begun.wait
-}
-
-func (p *pickerSnoozer) snooze(s tui.Session) error {
-	err := snoozeSession(p.ctx, p.b, s.Name, "tui")
-	if err == nil {
-		return nil
-	}
-	indexLogger.Warn("snooze failed", "op", "snooze", "session", s.Name, "error", err, "via", "tui")
-	return notSnoozed(s, err)
 }
 
 // snoozeNotice is how long a picker that has closed waits for its snoozes

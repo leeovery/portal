@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
@@ -70,31 +71,27 @@ func (s shownIndex) doing(heard agents.Sessions, sessions []tui.Session) []tui.S
 	return sessions
 }
 
-// runningDoing is what a running session's agent is doing. A shell, which says
-// nothing of itself, has been one since the session was made.
+// runningDoing is what a running session's agent is doing. A shell says nothing
+// of itself, so it counts from when somebody was last in it.
 func runningDoing(heard agents.Sessions, s tui.Session) agents.Doing {
 	doing := heard.Doing(s.Name, s.Created, s.PID)
 	if doing.Since.IsZero() {
-		doing.Since = cmp.Or(leftAt(heard, s), s.Created)
+		doing.Since = lastIn(heard, s)
 	}
 	return doing
 }
 
-// leftAt is when the agent that was in s was last there, as near as can be told:
-// as it last changed or, where that is later, as somebody last looked, since one
-// who quits an agent is in its session, and leaves it after. Zero where there
-// never was one.
-func leftAt(heard agents.Sessions, s tui.Session) time.Time {
-	last := heard.Last(s.Name, s.Created, s.PID).Since
-	if last.IsZero() {
-		return last
-	}
+// lastIn is when somebody was last in s, as near as can be told: the latest of
+// its making, its agent's last word, if it had one, and the last look, since one
+// who quits an agent is in its session, and leaves it after.
+func lastIn(heard agents.Sessions, s tui.Session) time.Time {
+	times := []time.Time{s.Created, heard.Last(s.Name, s.Created, s.PID).Since}
 	if dir, err := state.Dir(); err == nil {
-		if looked, err := state.LookedAt(dir, s.Name); err == nil && looked.After(last) {
-			return looked
-		}
+		// A look that can't be read is none.
+		looked, _ := state.LookedAt(dir, s.Name)
+		times = append(times, looked)
 	}
-	return last
+	return slices.MaxFunc(times, time.Time.Compare)
 }
 
 // asleepDoing is since when an asleep session has been as it is. A snooze put it

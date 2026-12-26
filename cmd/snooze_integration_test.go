@@ -178,7 +178,7 @@ func TestSnoozeOutlastsABootstrapAgainstZmx(t *testing.T) {
 	} {
 		before := w.bootstraps()
 		owe()
-		if got := w.portal(t, "list", "--long"); !strings.HasSuffix(got, "    asleep\n") || w.bootstraps() != before+1 {
+		if got := w.portal(t, "list", "--long"); !lastAsleep(got) || w.bootstraps() != before+1 {
 			t.Errorf("after a bootstrap owed %s, portal list --long = %q, want it asleep still", owed, got)
 		}
 		w.assertRunning(t)

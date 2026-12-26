@@ -39,16 +39,19 @@ const ComparisonsAtOnce = comparisonsAtOnce
 // Process is one process of a fake process table: its place in the list,
 // and the arguments it was exec'd with, or the error reading them fails with.
 // Reads, when set, fails its first reads of them. Cwd is the directory it
-// works in; a read of an empty one fails. Connected is the sockets it is
-// connected to, or ConnectedErr the error reading them fails with.
+// works in; a read of an empty one fails. ReadsTerminal is whether its input is
+// a terminal, or InputErr the error reading that fails with. Connected is the
+// sockets it is connected to, or ConnectedErr the error reading them fails with.
 type Process struct {
 	proctable.Process
-	Args         proctable.Args
-	Err          error
-	Reads        *FailingReads
-	Cwd          string
-	Connected    []string
-	ConnectedErr error
+	Args          proctable.Args
+	Err           error
+	Reads         *FailingReads
+	Cwd           string
+	ReadsTerminal bool
+	InputErr      error
+	Connected     []string
+	ConnectedErr  error
 }
 
 // FailingReads fails a process's reads of its arguments with each of its
@@ -155,6 +158,13 @@ func FakeProcessesFrom(b *Backend, table func() ([]Process, error)) {
 				return "", fmt.Errorf("read the directory of process %d: unreadable", pid)
 			}
 			return p.Cwd, nil
+		},
+		readsTerminal: func(pid int) (bool, error) {
+			p, ok := listed(pid)
+			if !ok {
+				return false, gone(pid)
+			}
+			return p.ReadsTerminal, p.InputErr
 		},
 		connections: func(pid int) ([]string, error) {
 			p, ok := listed(pid)

@@ -42,23 +42,75 @@ func (m Model) keyOf(dir string) string {
 // of where the sessions live.
 func (m *Model) findPlaces() tea.Cmd { return tea.Batch(m.findUnplaced(), m.findKeys()) }
 
-// keysTogether is how long the keys that come one after another are gathered,
-// to be taken in at once.
-const keysTogether = 20 * time.Millisecond
+// answersTogether is how long the answers that come one after another are
+// gathered, to be taken in at once.
+const answersTogether = 20 * time.Millisecond
 
-// dirKeysMsg is the keys found of some folders. left more are still being
-// looked for, each to come on rest.
-type dirKeysMsg struct {
-	keys map[string]string
-	rest <-chan foundKey
+// answers is what the disk said of some folders, by folder. left more are still
+// to answer, each to come on rest.
+type answers struct {
+	said map[string]string
+	rest <-chan answer
 	left int
 }
 
-type foundKey struct{ dir, key string }
+type answer struct{ dir, said string }
+
+// askEach asks of each of dirs beside the others, since a dead mount can hold
+// one for good, and those that answer wait for none that doesn't.
+func askEach(dirs []string, ask func(dir string) string) answers {
+	come := make(chan answer, len(dirs))
+	for _, dir := range dirs {
+		go func() { come <- answer{dir, ask(dir)} }()
+	}
+	return answers{rest: come, left: len(dirs)}.next()
+}
+
+// next waits for the first of those still to answer, and takes those that
+// follow close behind.
+func (a answers) next() answers {
+	next := answers{said: map[string]string{}, rest: a.rest, left: a.left}
+	var together <-chan time.Time
+	for next.left > 0 {
+		select {
+		case come := <-next.rest:
+			next.said[come.dir] = come.said
+			next.left--
+			if together == nil {
+				together = time.After(answersTogether)
+			}
+		case <-together:
+			return next
+		}
+	}
+	return next
+}
+
+// unasked is each of dirs not in asked, once, and asked with those in it too. The
+// asked given stays as it is, since earlier models share it.
+func unasked(dirs []string, asked map[string]bool) ([]string, map[string]bool) {
+	dirs = slices.Compact(slices.Sorted(slices.Values(dirs)))
+	dirs = slices.DeleteFunc(dirs, func(dir string) bool { return dir == "" || asked[dir] })
+	next := make(map[string]bool, len(asked)+len(dirs))
+	maps.Copy(next, asked)
+	for _, dir := range dirs {
+		next[dir] = true
+	}
+	return dirs, next
+}
+
+// joined is known with said over it, neither changed.
+func joined(known, said map[string]string) map[string]string {
+	next := make(map[string]string, len(known)+len(said))
+	maps.Copy(next, known)
+	maps.Copy(next, said)
+	return next
+}
+
+type dirKeysMsg struct{ answers }
 
 // findKeys asks the disk for the key of each folder there is to place a session
-// by, once each. A dead mount can hold one for good, so each is asked beside
-// the others, and those that answer wait for none that doesn't.
+// by, once each.
 func (m *Model) findKeys() tea.Cmd {
 	if m.dirKey == nil {
 		return nil
@@ -73,107 +125,68 @@ func (m *Model) findKeys() tea.Cmd {
 	for _, g := range m.catalog.Groups {
 		dirs = append(dirs, g.Folders...)
 	}
-	slices.Sort(dirs)
-	dirs = slices.DeleteFunc(slices.Compact(dirs), func(dir string) bool { return dir == "" || m.dirsAsked[dir] })
+	dirs, m.dirsAsked = unasked(dirs, m.dirsAsked)
 	if len(dirs) == 0 {
 		return nil
 	}
-	// Another map, since earlier models share the one there is.
-	asked := maps.Clone(m.dirsAsked)
-	if asked == nil {
-		asked = map[string]bool{}
-	}
-	found, key := make(chan foundKey, len(dirs)), m.dirKey
-	for _, dir := range dirs {
-		asked[dir] = true
-	}
-	m.dirsAsked = asked
-	return func() tea.Msg {
-		for _, dir := range dirs {
-			go func() { found <- foundKey{dir, key(dir)} }()
-		}
-		return gatherKeys(found, len(dirs))
-	}
-}
-
-// gatherKeys waits for the first of left keys to come on found, and takes those
-// that follow close behind.
-func gatherKeys(found <-chan foundKey, left int) tea.Msg {
-	keys := map[string]string{}
-	var together <-chan time.Time
-	for left > 0 {
-		select {
-		case f := <-found:
-			keys[f.dir] = f.key
-			left--
-			if together == nil {
-				together = time.After(keysTogether)
-			}
-		case <-together:
-			return dirKeysMsg{keys: keys, rest: found, left: left}
-		}
-	}
-	return dirKeysMsg{keys: keys}
+	key := m.dirKey
+	return func() tea.Msg { return dirKeysMsg{askEach(dirs, key)} }
 }
 
 // takeInKeys places the sessions by the keys found, where any isn't as its
 // folder was spelled, and waits for the rest.
 func (m *Model) takeInKeys(msg dirKeysMsg) tea.Cmd {
 	news := false
-	for dir, key := range msg.keys {
+	for dir, key := range msg.said {
 		news = news || key != m.keyOf(dir)
 	}
 	if news {
-		keys := maps.Clone(msg.keys)
-		maps.Copy(keys, m.dirKeys)
-		m.dirKeys = keys
+		m.dirKeys = joined(m.dirKeys, msg.said)
 		m.setCatalog(m.catalog)
 		m.rebuildSessionList()
 	}
 	if msg.left == 0 {
 		return nil
 	}
-	return func() tea.Msg { return gatherKeys(msg.rest, msg.left) }
+	return func() tea.Msg { return dirKeysMsg{msg.next()} }
 }
 
-// placesFoundMsg is the repository found for each cwd asked of.
-type placesFoundMsg struct{ dirs map[string]string }
+// placesFoundMsg is the repository found for each cwd asked of, empty for one
+// that has gone.
+type placesFoundMsg struct{ answers }
 
 // findUnplaced asks git for the project of each session with no directory
-// recorded, by its cwd, off the update loop, which a dead mount would hold.
+// recorded, by its cwd, once each.
 func (m *Model) findUnplaced() tea.Cmd {
 	if m.dirRunner == nil {
 		return nil
 	}
-	var asked []string
+	var cwds []string
 	for _, s := range m.sessions {
-		if m.projectDir(s) == "" && s.Cwd != "" {
-			asked = append(asked, s.Cwd)
+		if m.projectDir(s) == "" {
+			cwds = append(cwds, s.Cwd)
 		}
 	}
-	if len(asked) == 0 {
+	cwds, m.cwdsAsked = unasked(cwds, m.cwdsAsked)
+	if len(cwds) == 0 {
 		return nil
 	}
 	runner := m.dirRunner
 	return func() tea.Msg {
-		found := map[string]string{}
-		for _, cwd := range asked {
-			if dir, ok := session.GroupingDir(cwd, runner); ok {
-				found[cwd] = dir
-			}
-		}
-		return placesFoundMsg{dirs: found}
+		return placesFoundMsg{askEach(cwds, func(cwd string) string {
+			dir, _ := session.GroupingDir(cwd, runner)
+			return dir
+		})}
 	}
 }
 
+// takeInPlaces places the sessions by the repositories found, and waits for the
+// rest.
 func (m *Model) takeInPlaces(msg placesFoundMsg) tea.Cmd {
-	if len(msg.dirs) == 0 {
-		return nil
-	}
-	// Another map, since earlier models share the one there is.
-	dirs := maps.Clone(msg.dirs)
-	maps.Copy(dirs, m.foundDirs)
-	m.foundDirs = dirs
+	m.foundDirs = joined(m.foundDirs, msg.said)
 	m.rebuildSessionList()
-	return m.findKeys()
+	if msg.left == 0 {
+		return m.findKeys()
+	}
+	return tea.Batch(m.findKeys(), func() tea.Msg { return placesFoundMsg{msg.next()} })
 }

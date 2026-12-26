@@ -43,6 +43,8 @@ A new session is named after its project, with a short random ending, such as `a
 
 Directory targets always create. There is no find-or-create, so `x api` mints even while an `api-*` session runs; reach the existing one with the name, a glob, or `-s`.
 
+To have a session running with no terminal on it, make it or bring it back with [`xctl start`](commands.md#xctl-start).
+
 A domain pin (`-s`, `-p`, `-a`, `-z`) skips the chain and forces one domain, and a pin that misses hard-fails without popping the picker. A command given with `-e` or after `--` runs only in a freshly minted session, never in one attached. The table is in [Commands](commands.md#x-open).
 
 ## Searching your sessions
@@ -96,10 +98,10 @@ The picker's [multi-select](picker.md#multi-select-and-new-windows) opens severa
 
 ## Snoozing a session
 
-Snooze a session to end it now and come back to it later. `z` in the picker snoozes the highlighted session, and `Alt+Z` the one you're in, landing you in the picker. It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions) until you open it: under its own name and label, in the directory it was working in, with its scrollback and its [resume hook](resume.md). Nothing else wakes it, a restart included, even when its resume hook is [eager](resume.md#lazy-or-eager).
+Snooze a session to end it now and come back to it later. `z` in the picker snoozes the highlighted session, and `Alt+Z` the one you're in, landing you in the picker. [`xctl snooze`](commands.md#xctl-snooze) snoozes the ones you name. It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions) until you open it: under its own name and label, in the directory it was working in, with its scrollback and its [resume hook](resume.md). Nothing else wakes it, a restart included, even when its resume hook is [eager](resume.md#lazy-or-eager).
 
 - In the picker the highlight moves to the next session, and a line says it is done: `Snoozed api-x7Kd9a. Open it to bring it back.`
-- If the session's [agent says it is working](how-it-works.md#hearing-agents), the picker asks first: `y` snoozes it, and `Esc` leaves it running, going back into it if you came by `Alt+Z`.
+- If the session's [agent says it is working](how-it-works.md#hearing-agents), or any part of it does, the picker asks first, and so it does when Portal can't tell: `y` snoozes it, and `Esc` leaves it running, going back into it if you came by `Alt+Z`. The command can't ask, so it leaves the session running and says so, unless you give it `--force`.
 - What runs in the session ends as it does when a terminal window is closed, by a hangup. Only its scrollback and its resume hook bring anything of it back.
 - If you had already left the [agent](resume.md#an-agents-conversations) its resume hook was for, the hook goes, and the session comes back as a shell in the directory you were in.
 - A session open in another terminal is snoozed all the same, and the Portal attached there exits to the shell, as when any session ends.
@@ -192,6 +194,8 @@ The last line of the message reads `SSH from <address>` when the session was tak
 | `Enter` | Take the session back |
 | `Space` | Watch it in the [preview](picker.md#scrollback-preview), live and read-only; `Esc` comes back to this screen |
 | `Esc` | Go to the picker, its cursor on the session |
+
+It takes no key for a moment after it appears, so an `Enter` you were typing into the session doesn't take it back.
 
 A detach from anywhere else lands on the same screen, without the line saying where, only while another terminal has the session. One that leaves no terminal on it, such as `zmx detach` typed in the session, exits to the shell.
 

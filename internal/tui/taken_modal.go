@@ -178,7 +178,7 @@ func (m Model) watchTaken() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.modal, m.watchingTaken = modalNone, true
-	m.watchedFrom = idOf(m.sessionList.SelectedItem())
+	m.watchedOff = false
 	m.preview.open(false)
 	return m, nil
 }

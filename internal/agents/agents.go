@@ -60,3 +60,18 @@ func (d Doing) or(other Doing) Doing {
 	}
 	return d
 }
+
+// Work is whether anything of a session's agent is at work, which ending the
+// session would cut short. It is asked apart from Doing, whose one mark can hide
+// it: an agent that asks may have a part still working.
+type Work uint8
+
+const (
+	// WorkUntold is that nothing can say. A caller treats it as it would work.
+	WorkUntold Work = iota
+	// NotAtWork is an agent of which nothing says it works, or none.
+	NotAtWork
+	// AtWork is a program still running that says it works, or that a part of it
+	// does.
+	AtWork
+)

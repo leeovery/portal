@@ -57,6 +57,11 @@ func stateOf(word []byte) State {
 	return 0
 }
 
+// Ended reports whether s is how a piece of work ended, done or failed: news
+// that outlasts the program that reports it, and is new each time it is
+// reported. Any other state is what a program is at, and goes with it.
+func (s State) Ended() bool { return s == Done || s == Error }
+
 // Report is one report: a state, and the record it is of.
 type Report struct {
 	State State

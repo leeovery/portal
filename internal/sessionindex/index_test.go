@@ -79,6 +79,9 @@ func TestSetLabel(t *testing.T) {
 	} {
 		t.Run("a label holding "+name+" is refused and changes nothing", func(t *testing.T) {
 			idx := sessionindex.IndexOf([]sessionindex.Entry{{Name: "a", Label: "Alpha"}})
+			if err := sessionindex.CheckLabel(label); !errors.Is(err, sessionindex.ErrLabelUnprintable) {
+				t.Errorf("CheckLabel(%q) = %v, want ErrLabelUnprintable", label, err)
+			}
 			if err := idx.SetLabel("a", label); !errors.Is(err, sessionindex.ErrLabelUnprintable) {
 				t.Errorf("SetLabel(%q) = %v, want ErrLabelUnprintable", label, err)
 			}

@@ -75,15 +75,13 @@ func (m Model) previewRoom() int {
 	return max(rows-2, 0)
 }
 
-// previewed is the session the preview is of: the one under the cursor or, until
-// the cursor moves, the taken session a watch opened on, whose row its group may
-// hide.
+// watchesTaken is whether a watch is of the taken session: until the user steps
+// off it, whatever the list does, and again once they step back.
+func (m Model) watchesTaken() bool { return m.watchingTaken && !m.watchedOff }
+
+// previewed is the session the preview is of: the one highlighted.
 func (m Model) previewed() (s Session, ok bool) {
-	under := m.sessionList.SelectedItem()
-	if m.watchingTaken && idOf(under) == m.watchedFrom {
-		return m.takenSession, true
-	}
-	row, ok := under.(SessionItem)
+	row, ok := m.highlighted().(SessionItem)
 	return row.Session, ok
 }
 
@@ -103,23 +101,6 @@ func (m *Model) placePreview() {
 	}
 }
 
-// noteReshaped notes the preview taking another form than was without the user
-// asking it of msg, a key: what they do in the moment after was meant for the
-// screen as it was.
-func (m *Model) noteReshaped(was previewForm, msg tea.Msg) {
-	_, resized := msg.(tea.WindowSizeMsg)
-	if asked := usersOwn(msg) && !resized; !asked && m.previewForm() != was {
-		m.preview.reshaped, m.preview.was = m.clock(), was
-	}
-}
-
-// justReshaped is whether that was less than a moment ago.
-func (m Model) justReshaped() bool { return m.clock().Sub(m.preview.reshaped) < moveSettle }
-
-// justTurned is whether the preview came to show another session less than a
-// moment ago, by no key of the user's.
-func (m Model) justTurned() bool { return m.clock().Sub(m.preview.turned) < moveSettle }
-
 // togglePreview opens the preview on what is under the cursor, or closes it.
 // Whether it is open is kept only as it stands beside the list: over the whole
 // screen it is a look at one session, which no later picker should open on.
@@ -133,9 +114,6 @@ func (m Model) togglePreview() (tea.Model, tea.Cmd) {
 		}
 	}
 	m.preview.open(open)
-	// The list is drawn anew by the user's own hand, so nothing they do from here
-	// was meant for how it was.
-	m.replaced = nil
 	if m.roomBeside() {
 		m.preview.kept = open
 		if m.previewPersister != nil {
@@ -147,7 +125,7 @@ func (m Model) togglePreview() (tea.Model, tea.Cmd) {
 
 // scrollPreview moves the preview as key asks, reporting whether key is one of
 // its own. One pressed as the preview turned to another session was meant for
-// the last, so it does nothing.
+// the last, so it does nothing while the keys rest.
 func (m *Model) scrollPreview(key tea.KeyPressMsg) bool {
 	room := m.previewRoom()
 	page := max(room-1, 1)
@@ -173,7 +151,7 @@ func (m *Model) scrollPreview(key tea.KeyPressMsg) bool {
 	if scroll == nil {
 		return false
 	}
-	if !m.justTurned() {
+	if m.chosenItem() != nil {
 		scroll(&m.preview)
 	}
 	return true

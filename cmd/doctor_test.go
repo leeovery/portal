@@ -179,6 +179,8 @@ func TestDoctorAllChecksPassExitsZero(t *testing.T) {
 		"  ✓ stale hooks: no hooks\n" +
 		"  ✓ stale projects: no stale projects\n" +
 		"    asleep sessions: 0 sessions asleep\n" +
+		"    reported states: 0 of 1 running session\n" +
+		"    resume commands: 0 stored\n" +
 		defaultKeyConfigLine + "\n" +
 		"    host terminal: unsupported (remote session)\n" +
 		"    resume mode: " + installResumeModeOf(nil).String() + "\n" +
@@ -231,6 +233,8 @@ func TestDoctorFreshInstallIsHealthy(t *testing.T) {
 		"✓ state's zmx dir: not recorded yet",
 		"✓ sessions.json: no sessions indexed yet",
 		"  asleep sessions: 0 sessions asleep",
+		"  reported states: 0 of 0 running sessions",
+		"  resume commands: 0 stored",
 		"9 checks passed",
 	} {
 		if !strings.Contains(out, line) {
@@ -885,7 +889,7 @@ func TestDoctorHostTerminalNeverDrivesExit(t *testing.T) {
 
 func TestDoctorCheckOrder(t *testing.T) {
 	results := diagnose(t, withHealthyRuntime(t, &DoctorDeps{StateDir: t.TempDir()}))
-	want := []string{"zmx", "zmx dir", "sessions", "saver", "daemon", "state dir", "state's zmx dir", "sessions.json", "stale hooks", "stale projects", "asleep sessions", "key config", "host terminal", "resume mode"}
+	want := []string{"zmx", "zmx dir", "sessions", "saver", "daemon", "state dir", "state's zmx dir", "sessions.json", "stale hooks", "stale projects", "asleep sessions", "reported states", "resume commands", "key config", "host terminal", "resume mode"}
 	var got []string
 	for _, r := range results {
 		got = append(got, r.name)
@@ -1009,7 +1013,7 @@ func TestDoctorFix(t *testing.T) {
 		if !strings.Contains(out, "\n  10 of 11 checks passed\nPruned stale project: proj1 ("+goneDir+")\nPortal doctor:\n") {
 			t.Errorf("want the failing report, the prune, then the re-diagnosis:\n%s", out)
 		}
-		if !strings.HasSuffix(out, "✓ stale projects: no stale projects\n    asleep sessions: 0 sessions asleep\n"+defaultKeyConfigLine+"\n    host terminal: unsupported (remote session)\n    resume mode: "+installResumeModeOf(nil).String()+"\n  11 checks passed\n") {
+		if !strings.HasSuffix(out, "✓ stale projects: no stale projects\n    asleep sessions: 0 sessions asleep\n    reported states: 0 of 1 running session\n    resume commands: 0 stored\n"+defaultKeyConfigLine+"\n    host terminal: unsupported (remote session)\n    resume mode: "+installResumeModeOf(nil).String()+"\n  11 checks passed\n") {
 			t.Errorf("post-repair report not clean:\n%s", out)
 		}
 	})

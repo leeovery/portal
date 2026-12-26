@@ -483,6 +483,26 @@ func TestStateHydrateCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("a login shell goes without its caller's variables only when the argv says nobody is opening the session", func(t *testing.T) {
+		newHydrateWorld(t)
+		t.Setenv("GIT_EDITOR", "true")
+		var got hydrateConfig
+		withFuncSeam(t, &hydrateRunFunc, func(_ context.Context, cfg hydrateConfig) { got = cfg })
+
+		if _, _, err := runRootCmd(t, "state", "hydrate", "--session", hydrateSession); err != nil {
+			t.Fatal(err)
+		}
+		if got.Unset != nil {
+			t.Errorf("unset %q, want nothing: an older portal's argv says nothing of it", got.Unset)
+		}
+		if _, _, err := runRootCmd(t, "state", "hydrate", "--session", hydrateSession, "--unopened"); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(got.Unset, "GIT_EDITOR") || slices.Contains(got.Unset, "PATH") {
+			t.Errorf("unset %q, want the caller's GIT_EDITOR among them and not PATH", got.Unset)
+		}
+	})
+
 	t.Run("it runs on a version 1 sessions.json, as a helper a restored session runs must", func(t *testing.T) {
 		seedSessionsJSON(t, legacyIndexBody)
 		ran := false

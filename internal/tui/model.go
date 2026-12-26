@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
@@ -101,9 +102,14 @@ type Model struct {
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
-	// replaced is the lists drawn before the one there is now, each until
-	// something other than the user changed it (seen.go).
-	replaced []drawnList
+	// pictures is the list as it was drawn before each change that was none of
+	// the user's doing, resting until when that has the acting keys do nothing, and
+	// coveredOn what was highlighted as a prompt or a panel last opened (seen.go).
+	pictures  []picture
+	resting   time.Time
+	coveredOn *lineID
+	// unheard is until when a screen that came up by itself takes no key.
+	unheard time.Time
 	// readings numbers every read of the sessions and the projects, sessionsRead
 	// and projectsRead being the last of each to land; the stamps are what the
 	// files each reads stood at then.
@@ -166,32 +172,33 @@ type Model struct {
 	// asked for from inside the session, whose Esc attaches it again.
 	killFromInside bool
 	// killAsk is the session the kill key asked to kill, whose prompt opens
-	// as the first listing lands; empty once it has.
+	// as the list is first drawn; empty once it has.
 	killAsk string
 	// sessionSnoozer puts sessions to sleep, and snoozing holds the name of
 	// each it is putting to sleep now.
 	sessionSnoozer SessionSnoozer
 	snoozing       map[string]bool
 	// snoozeAsk is the session the snooze key asked to snooze, snoozed as the
-	// first listing lands; empty once it has.
+	// list is first drawn; empty once it has.
 	snoozeAsk string
-	// pendingSnooze is the session the snooze prompt asks about, and
-	// snoozeFromInside set while the snooze key asked, whose Esc attaches it
-	// again.
+	// pendingSnooze is the session the snooze prompt asks about, pendingWork what
+	// can be told of its work, and snoozeFromInside set while the snooze key asked,
+	// whose Esc attaches it again.
 	pendingSnooze    Session
+	pendingWork      agents.Work
 	snoozeFromInside bool
 	// takenAsk is the session another terminal took, whose modal opens as the
-	// first listing lands; empty once it has.
+	// list is first drawn; empty once it has.
 	takenAsk Taken
 	// takenSession is the session the taken modal shows, and takenBy where it
 	// went. watchingTaken is set while its preview, opened from the modal, is
-	// up: closing it goes back to the modal. watchedFrom is what the cursor was
-	// on as it opened. takenEnded is set once the session has ended, which the
+	// up: closing it goes back to the modal. watchedOff is
+	// set once the user has stepped off it to another session. takenEnded is set once the session has ended, which the
 	// modal then says instead.
 	takenSession  Session
 	takenBy       string
 	watchingTaken bool
-	watchedFrom   lineID
+	watchedOff    bool
 	takenEnded    bool
 	// takenWatch reads the taken session again while its modal is open.
 	takenWatch takenWatch
@@ -265,6 +272,7 @@ type Model struct {
 	// it wasn't found by a moment earlier. Nil finds none.
 	dirRunner resolver.CommandRunner
 	foundDirs map[string]string
+	cwdsAsked map[string]bool
 
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
 	// stale tick from a replaced flash cannot early-clear the current message.
@@ -480,14 +488,11 @@ func (m Model) Init() tea.Cmd {
 // that follows the cursor, a notice band come or gone, and a list changed under a
 // user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	was, form, listing := m.drawn(), m.previewForm(), len(m.sessionList.all) > 0
+	was := m.look()
 	next, cmd := m.update(msg)
 	next.dropOpenLeft(m, msg)
 	cmd = tea.Batch(cmd, next.followPreview(msg))
 	next.fitSessionList()
-	if listing {
-		next.noteReshaped(form, msg)
-	}
 	next.noteChange(was, msg)
 	return next, cmd
 }
@@ -500,7 +505,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 // usersOwn reports whether msg is the user's doing.
 func usersOwn(msg tea.Msg) bool {
 	switch msg.(type) {
-	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg, tea.WindowSizeMsg:
+	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg:
 		return true
 	}
 	return false
@@ -715,6 +720,10 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if keyIsCtrlC(keyMsg) {
 			return m, tea.Quit
 		}
+		return m, nil
+	}
+	// One on its way as a screen came up by itself was meant for the last.
+	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && !keyIsCtrlC(keyMsg) && m.clock().Before(m.unheard) {
 		return m, nil
 	}
 

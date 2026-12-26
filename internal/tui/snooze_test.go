@@ -7,21 +7,32 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/theme"
 )
 
 // snoozerStub snoozes whatever it is asked to, or fails with err, recording
-// each session as it is asked for. The agents of the sessions in working work.
+// each session as it is asked for. The sessions in working are at work, and nothing
+// can tell of those in untold.
 type snoozerStub struct {
 	err     error
 	working []string
+	untold  []string
 	asked   []string
 	// ended runs as a snooze's end is waited for.
 	ended func(name string)
 }
 
-func (z *snoozerStub) Working(s Session) bool { return slices.Contains(z.working, s.Name) }
+func (z *snoozerStub) Work(s Session) agents.Work {
+	switch {
+	case slices.Contains(z.untold, s.Name):
+		return agents.WorkUntold
+	case slices.Contains(z.working, s.Name):
+		return agents.AtWork
+	}
+	return agents.NotAtWork
+}
 
 func (z *snoozerStub) Snooze(s Session) func() error {
 	z.asked = append(z.asked, s.Name)
@@ -225,11 +236,9 @@ func TestSnooze_AsksFirstWhileTheAgentWorks(t *testing.T) {
 		}
 	})
 
-	t.Run("one that didn't answer is asked about too, saying Portal can't tell", func(t *testing.T) {
-		rows := slices.Clone(snoozeRows)
-		rows[1].NotAnswering = true
-		snoozer := &snoozerStub{}
-		m := snoozePicker(t, rows, snoozer, "bravo-d4e5f6")
+	t.Run("one nothing can tell of is asked about too, saying so", func(t *testing.T) {
+		snoozer := &snoozerStub{untold: []string{"bravo-d4e5f6"}}
+		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
 		m, cmd := pressKeys(m, keyZ)
 		if cmd != nil || len(snoozer.asked) != 0 || m.modal != modalSnooze {
 			t.Fatalf("modal %v, asked for %q; want the question first", m.modal, snoozer.asked)
@@ -315,11 +324,9 @@ func TestSnoozeAsk(t *testing.T) {
 		}
 	})
 
-	t.Run("one that doesn't answer is asked about", func(t *testing.T) {
-		rows := slices.Clone(snoozeRows)
-		rows[1].NotAnswering = true
-		snoozer := &snoozerStub{}
-		m := deliver(t, snoozeAskPicker(t, "bravo-d4e5f6", snoozer), SessionsMsg{Sessions: rows})
+	t.Run("one nothing can tell of is asked about", func(t *testing.T) {
+		snoozer := &snoozerStub{untold: []string{"bravo-d4e5f6"}}
+		m := deliver(t, snoozeAskPicker(t, "bravo-d4e5f6", snoozer), SessionsMsg{Sessions: snoozeRows})
 		if m.modal != modalSnooze || len(snoozer.asked) != 0 {
 			t.Errorf("modal %v, asked for %q; want the question first", m.modal, snoozer.asked)
 		}

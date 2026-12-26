@@ -885,6 +885,10 @@ func TestHearingTakesUpWhatTheLastDaemonHeard(t *testing.T) {
 		}
 		w.hear()
 		w.sink.Records().WithMessage("what the agents were doing is lost").Only(t, "a warning")
+		settle()
+		if held, err := agents.Load(w.dir); err != nil || len(held) != 0 {
+			t.Errorf("Load = %+v, %v with nothing yet reported; want a file that reads, of nothing", held, err)
+		}
 		agent := w.runs(work, 4242)
 		w.reports(work, "state=idle")
 		w.assertMark(work, agents.Idle, agent)
@@ -1192,6 +1196,91 @@ func TestHearingKeepsAFinishUntilItIsLookedAt(t *testing.T) {
 		w.reports(work, "state=working:id=a")
 
 		w.assertMark(work, agents.Working, suspended)
+	})
+}
+
+func TestHearingKeepsAnErrorUntilItIsLookedAt(t *testing.T) {
+	// errs has the session's agent report an error, and holds it to asking.
+	errs := func(w *world, pid int) (backend.Process, agents.Doing) {
+		w.t.Helper()
+		agent := w.runs(work, pid)
+		w.reports(work, "state=error")
+		return agent, w.assertMark(work, agents.Asking, agent)
+	}
+
+	for name, meanwhile := range map[string]func(w *world){
+		"after its program has gone":                         func(*world) {},
+		"after its program has gone, and a daemon's restart": (*world).restarts,
+	} {
+		hearingTest(t, name, func(t *testing.T, w *world) {
+			w.hear()
+			agent, erred := errs(w, 4242)
+			w.exits(work, 4242)
+			settle()
+			meanwhile(w)
+
+			if got := w.assertMark(work, agents.Asking, agent); got != erred {
+				t.Errorf("it is %+v, want %+v as before", got, erred)
+			}
+			w.look(work)
+			w.assertMark(work, agents.Shell, agent)
+		})
+	}
+
+	hearingTest(t, "but goes on asking while its program runs", func(t *testing.T, w *world) {
+		w.hear()
+		agent, erred := errs(w, 4242)
+		w.look(work)
+		if got := w.assertMark(work, agents.Asking, agent); got != erred {
+			t.Errorf("looked at, it is %+v, want %+v as before", got, erred)
+		}
+		w.exits(work, 4242)
+		w.assertMark(work, agents.Shell, agent)
+	})
+
+	hearingTest(t, "met again since by a program still running, as it goes", func(t *testing.T, w *world) {
+		w.hear()
+		agent, erred := errs(w, 4242)
+		w.look(work)
+		settleFor(time.Hour)
+		w.reports(work, "state=error")
+		w.exits(work, 4242)
+		w.restarts()
+
+		if again := w.assertMark(work, agents.Asking, agent); !again.Since.After(erred.Since) {
+			t.Errorf("it asks since %v, want later than the %v of the error looked at", again.Since, erred.Since)
+		}
+	})
+
+	hearingTest(t, "whichever program nobody can name meets it", func(t *testing.T, w *world) {
+		w.hear()
+		w.reports(work, "state=error")
+		seen := w.assertMark(work, agents.Asking, backend.Process{})
+		w.look(work)
+		w.assertMark(work, agents.Shell, backend.Process{})
+		w.reports(work, "state=error")
+
+		if again := w.assertMark(work, agents.Asking, backend.Process{}); !again.Since.After(seen.Since) {
+			t.Errorf("it asks since %v, want later than the %v of the error looked at", again.Since, seen.Since)
+		}
+	})
+
+	// As in a script that runs one agent after another, with nobody there.
+	hearingTest(t, "or a later program speaks for itself", func(t *testing.T, w *world) {
+		w.hear()
+		_, erred := errs(w, 4242)
+		w.exits(work, 4242)
+		second := w.runs(work, 4343)
+		w.reports(work, "state=working:id=a")
+		if got := w.assertMark(work, agents.Asking, second); got != erred {
+			t.Errorf("beside a part of the next, it is %+v, want %+v as before", got, erred)
+		}
+
+		w.reports(work, "state=working")
+		w.assertMark(work, agents.Working, second)
+		w.reports(work, "state=done")
+		w.exits(work, 4343)
+		w.assertMark(work, agents.Finished, second)
 	})
 }
 

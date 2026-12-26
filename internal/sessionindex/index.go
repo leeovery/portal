@@ -56,6 +56,13 @@ func labelFor(name, label string) (string, error) {
 	return label, nil
 }
 
+// CheckLabel refuses a label SetLabel would refuse of any session, for a caller
+// that must know before it makes one.
+func CheckLabel(label string) error {
+	_, err := labelFor("", label)
+	return err
+}
+
 // SetLabel sets the session's label as labelFor gives it, an empty one
 // clearing it back to the default. A session with no entry gets a bare one
 // only when it is given a label; clearing one with no entry changes nothing. A

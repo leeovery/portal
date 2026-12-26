@@ -215,10 +215,12 @@ func TestScriptsCommandHasTheTerminalToItselfAgainstZmx(t *testing.T) {
 		s.typed(t, sayDir+"\n")
 		dir := s.dir(t)
 
-		s.typed(t, "echo to interrupt; /bin/sleep 300\n")
+		// Each command says for itself that it runs: a bash loses a key typed as it
+		// starts one.
+		s.typed(t, "/bin/sh -c 'echo to interrupt; exec /bin/sleep 300'\n")
 		s.shows(t, "\nto interrupt")
 		s.typed(t, ctrlC)
-		s.typed(t, "echo to stop; /bin/sleep 301\n")
+		s.typed(t, "/bin/sh -c 'echo to stop; exec /bin/sleep 301'\n")
 		s.shows(t, "\nto stop")
 		s.typed(t, ctrlZ)
 		s.shows(t, "Stopped")

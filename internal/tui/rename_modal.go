@@ -117,6 +117,7 @@ func (m Model) updateRenameModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 			name, label := m.renameTarget.Name, m.renameInput.Value()
 			m.modal = modalNone
 			m.renameTarget = Session{}
+			m.forgetPictures()
 			return m, m.actAndRefresh(func() error { return m.sessionLabeller.SetLabel(name, label) })
 		case tea.KeyEscape:
 			m.modal = modalNone

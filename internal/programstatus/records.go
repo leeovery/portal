@@ -20,10 +20,10 @@ type Record struct {
 	ID    string `json:"id"`
 	State State  `json:"state"`
 	// Since is when it came to be in State, and At when it was last reported. They
-	// are alike for Done, each report of which is a new finish.
+	// are alike for a State that Ended, each report of which is a new end.
 	Since time.Time `json:"since"`
 	At    time.Time `json:"at"`
-	// Left is set on what a program finished once another reports.
+	// Left is set on how a program's work ended once another reports.
 	Left bool `json:"left,omitzero"`
 }
 
@@ -45,7 +45,7 @@ func (r *Records) Apply(report Report, heard time.Time) bool {
 	}
 	said := Record{ID: id, State: report.State, Since: heard, At: heard}
 	i := slices.IndexFunc(*r, func(held Record) bool { return held.ID == id })
-	again := i >= 0 && (*r)[i].State == said.State && said.State != Done
+	again := i >= 0 && (*r)[i].State == said.State && !said.State.Ended()
 	if again {
 		said.Since = (*r)[i].Since
 	}
@@ -71,11 +71,11 @@ func (r *Records) oldest() int {
 }
 
 // GiveWay hands the terminal to a program whose reports are those from at on.
-// The one before it takes all it said but what it finished, and what the two
+// The one before it takes all it said but how its work ended, and what the two
 // have both said began with the second.
 func (r *Records) GiveWay(at time.Time) {
 	at = at.Round(0).UTC()
-	*r = slices.DeleteFunc(*r, func(held Record) bool { return held.State != Done && held.At.Before(at) })
+	*r = slices.DeleteFunc(*r, func(held Record) bool { return !held.State.Ended() && held.At.Before(at) })
 	for i := range *r {
 		switch held := &(*r)[i]; {
 		case held.At.Before(at):

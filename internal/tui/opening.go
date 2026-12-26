@@ -91,14 +91,14 @@ type attention struct {
 func (m Model) attention() attention {
 	return attention{
 		page: m.activePage, modal: m.modal, themePanel: m.themePanel.open, whole: m.previewForm() == previewWhole,
-		on: idOf(m.sessionList.SelectedItem()), state: m.sessionList.FilterState(), filter: m.sessionList.FilterValue(),
+		on: idOf(m.highlighted()), state: m.sessionList.FilterState(), filter: m.sessionList.FilterValue(),
 	}
 }
 
 // dropOpenLeft drops the open under way before msg once msg, the user's own, has
 // taken them on to anything else.
 func (m *Model) dropOpenLeft(was Model, msg tea.Msg) {
-	if _, resized := msg.(tea.WindowSizeMsg); resized || !usersOwn(msg) || m.opening.gen != was.opening.gen {
+	if !usersOwn(msg) || m.opening.gen != was.opening.gen {
 		return
 	}
 	if m.attention() != was.attention() {

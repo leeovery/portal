@@ -62,8 +62,11 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 		"running, its agent finished, gone, and looked at": {
 			live: live, entry: entry(sessionindex.Asleep{}), heard: left(programstatus.Done), looked: after, want: agents.Doing{Since: after},
 		},
-		"running, an agent there never was, whoever looked": {
-			live: live, entry: entry(sessionindex.Asleep{}), looked: after, want: agents.Doing{Since: made},
+		"running, no record of an agent, and the session left since": {
+			live: live, entry: entry(sessionindex.Asleep{}), looked: after, want: agents.Doing{Since: after},
+		},
+		"running, last looked at before it was made, under its name": {
+			live: live, entry: entry(sessionindex.Asleep{}), looked: made.Add(-time.Minute), want: agents.Doing{Since: made},
 		},
 		"running, its agent at work": {
 			live, entry(sessionindex.Asleep{}), func(t *testing.T) agents.Records { return heard(t, programstatus.Working) }, false,

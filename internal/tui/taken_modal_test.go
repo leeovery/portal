@@ -65,7 +65,7 @@ func takenPicker(t *testing.T, taken Taken, sessions []Session) Model {
 func takenModel(t *testing.T, taken Taken, sessions []Session) Model {
 	t.Helper()
 	m := deliver(t, takenPicker(t, taken, sessions), SessionsMsg{Sessions: sessions})
-	return deliver(t, m, ProjectsLoadedMsg{})
+	return stood(deliver(t, m, ProjectsLoadedMsg{}))
 }
 
 var takenOverSSHAsk = Taken{Session: "bravo-d4e5f6", By: "SSH from 192.168.1.20"}
@@ -343,7 +343,7 @@ func watchedTakenModel(t *testing.T, taken Taken, lister *rowActionLister, reade
 	})
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	m = deliver(t, updated.(Model), SessionsMsg{Sessions: lister.sessions})
-	return deliver(t, m, ProjectsLoadedMsg{})
+	return stood(deliver(t, m, ProjectsLoadedMsg{}))
 }
 
 // recheckTaken delivers the watch's tick and lands the read it starts,

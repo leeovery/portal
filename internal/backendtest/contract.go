@@ -142,6 +142,10 @@ var perSession = []struct {
 		_, err := b.AttachCommand(ctx, name)
 		return err
 	}},
+	{"UnseenAttach", func(ctx context.Context, b backend.Backend, name string) error {
+		_, err := b.UnseenAttach(ctx, name)
+		return err
+	}},
 	{"History", func(ctx context.Context, b backend.Backend, name string) error {
 		_, err := b.History(ctx, name, 0)
 		return err
@@ -382,7 +386,7 @@ func nameContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 	})
 
-	t.Run("attach: a session named as zmx attach's own flag is reached by every call but AttachCommand", func(t *testing.T) {
+	t.Run("attach: a session named as zmx attach's own flag is reached by every call but the two that attach it", func(t *testing.T) {
 		s := newSubject(t)
 		s.Hold(t, "--labels", Answering)
 		b, ctx := s.Backend(), t.Context()
@@ -392,8 +396,8 @@ func nameContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 		for _, op := range perSession {
 			err := op.call(ctx, b, "--labels")
-			if refused := errors.Is(err, backend.ErrInvalidName); refused != (op.name == "AttachCommand") || (!refused && err != nil) {
-				t.Errorf("%s = %v; want ErrInvalidName from AttachCommand alone", op.name, err)
+			if refused := errors.Is(err, backend.ErrInvalidName); refused != (op.name == "AttachCommand" || op.name == "UnseenAttach") || (!refused && err != nil) {
+				t.Errorf("%s = %v; want ErrInvalidName from AttachCommand and UnseenAttach alone", op.name, err)
 			}
 		}
 	})
@@ -476,6 +480,27 @@ func creatingContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 		if exists, err := b.Exists(ctx, "made"); err != nil || !exists {
 			t.Errorf("Exists = %v, %v; want true", exists, err)
+		}
+	})
+
+	t.Run("made through KeepingEnv, keeping nothing, it is a session of the same backend", func(t *testing.T) {
+		s := newSubject(t)
+		if why := s.Lacks(Creating); why != "" {
+			t.Skip(why)
+		}
+		b, ctx := s.Backend(), t.Context()
+		kept := b.KeepingEnv(func(string) bool { return false })
+
+		made, err := kept.Create(ctx, "made", t.TempDir(), []string{"/bin/sleep", "1000"})
+		if err != nil {
+			t.Fatalf("Create = %v", err)
+		}
+
+		if got := listed(t, b, "made"); !got.Answered || got != made {
+			t.Errorf("the backend it came from lists %+v, want the session made, %+v", got, made)
+		}
+		if _, err := kept.Create(ctx, "made", t.TempDir(), nil); !errors.Is(err, backend.ErrSessionExists) {
+			t.Errorf("a second Create = %v, want ErrSessionExists", err)
 		}
 	})
 
@@ -679,6 +704,22 @@ func switchContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 				t.Fatalf("AttachCommand(work) = %+v, %v; want Switches %v", cmd, err, tt.switches)
 			}
 
+			t.Run("unseen, it attaches all the same, and refuses to in the session it runs in", func(t *testing.T) {
+				cmd, err := s.Backend().UnseenAttach(t.Context(), "work")
+				if tt.current == "work" {
+					if err == nil || errors.Is(err, backend.ErrNoSuchSession) || errors.Is(err, backend.ErrTimeout) {
+						t.Errorf("UnseenAttach(work) = %+v, %v; want a refusal that is no fault of work's", cmd, err)
+					}
+					return
+				}
+				if err != nil || len(cmd.Argv) == 0 || cmd.Switches {
+					t.Fatalf("UnseenAttach(work) = %+v, %v; want an attach that never switches", cmd, err)
+				}
+				if s.Lacks(AttachEnvironment) == "" && len(values(cmd.Env, "ZMX_SESSION")) != 0 {
+					t.Errorf("Env ZMX_SESSION = %q, want none: with it zmx switches the caller's session", values(cmd.Env, "ZMX_SESSION"))
+				}
+			})
+
 			t.Run("its environment pins the directory and keeps the caller's session only to switch it", func(t *testing.T) {
 				if why := s.Lacks(AttachEnvironment); why != "" {
 					t.Skip(why)
@@ -714,6 +755,10 @@ func switchContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 			s.Hold(t, "work", Answering)
 			s.Hold(t, "wedged", state.state)
 			s.SetCurrent("wedged")
+
+			if cmd, err := s.Backend().UnseenAttach(t.Context(), "work"); err != nil || cmd.Switches {
+				t.Errorf("UnseenAttach(work) = %+v, %v; want an attach, which asks nothing of the session it runs in", cmd, err)
+			}
 
 			cmd, err := s.Backend().AttachCommand(t.Context(), "work")
 

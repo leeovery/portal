@@ -14,15 +14,17 @@ import (
 
 // processTable is the part of internal/proctable the Backend reads.
 type processTable struct {
-	list        func() ([]proctable.Process, error)
-	read        func(pid int) (proctable.Process, error)
-	readArgs    func(pid int) (proctable.Args, error)
-	cwd         func(pid int) (string, error)
-	connections func(pid int) ([]string, error)
+	list          func() ([]proctable.Process, error)
+	read          func(pid int) (proctable.Process, error)
+	readArgs      func(pid int) (proctable.Args, error)
+	cwd           func(pid int) (string, error)
+	readsTerminal func(pid int) (bool, error)
+	connections   func(pid int) ([]string, error)
 }
 
 var systemProcesses = processTable{
-	list: proctable.List, read: proctable.Read, readArgs: proctable.ReadArgs, cwd: proctable.Cwd, connections: proctable.Connections,
+	list: proctable.List, read: proctable.Read, readArgs: proctable.ReadArgs,
+	cwd: proctable.Cwd, readsTerminal: proctable.ReadsTerminal, connections: proctable.Connections,
 }
 
 // settleEvery and settleWithin space and bound the reads of a process's

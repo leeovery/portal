@@ -68,6 +68,10 @@ const (
 	// each byte it reads from then on in the file readsEnv names, saying nothing
 	// on its terminal. It detaches as modeZmx does.
 	modePrinting = "printing"
+	// modeStarting is modePrinting waiting for nothing, as a program that starts
+	// with nobody at its terminal. The first line of its file is the terminal's
+	// size.
+	modeStarting = "starting"
 )
 
 const (
@@ -161,7 +165,11 @@ func fakeChild(mode string) int {
 	case modeSwitched:
 		writeSwitchTwice()
 	case modePrinting:
-		return printThenKeep()
+		await(0, unix.POLLIN)
+		_, _ = unix.Read(0, make([]byte, 4096))
+		return printThenKeep("")
+	case modeStarting:
+		return printThenKeep(fmt.Sprintf("%dx%d\n", cols, rows))
 	}
 	go reportSizes(winch)
 	return readInput(mode != modeDeaf && mode != modeStubborn && mode != modeHungUpClean)
@@ -177,10 +185,8 @@ func writeSwitchTwice() {
 	}
 }
 
-// printThenKeep is modePrinting, once ready.
-func printThenKeep() int {
-	await(0, unix.POLLIN)
-	_, _ = unix.Read(0, make([]byte, 4096))
+// printThenKeep is modePrinting, once ready, its file beginning with first.
+func printThenKeep(first string) int {
 	gap, _ := time.ParseDuration(os.Getenv(printsGapEnv))
 	for i, piece := range strings.Split(os.Getenv(printsEnv), ",") {
 		if i > 0 {
@@ -193,6 +199,7 @@ func printThenKeep() int {
 	if err != nil {
 		return 102
 	}
+	_, _ = kept.WriteString(first)
 	buf := make([]byte, 4096)
 	for {
 		await(0, unix.POLLIN)

@@ -1,10 +1,8 @@
 package tui
 
 import (
-	"slices"
 	"time"
 
-	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -15,16 +13,13 @@ import (
 // One on the box beside the list does nothing, and one on a key the whole-screen
 // preview's footer names does what that key does.
 
-// tapTarget is what a press landed on, and the list the user saw it on. The tap
-// completes only when the release lands on the same row of that list, so a drag
-// that ends elsewhere opens nothing.
+// tapTarget is what a press landed on, and the screen as the user saw it there.
+// The tap completes only when the release lands on the same place of that, so a
+// drag that ends elsewhere opens nothing.
 type tapTarget struct {
-	seen drawnList
-	id   lineID
-	// edge is the column the list ended at.
-	edge int
-	// key is the key of the preview's footer a press landed on, in place of a row.
-	key *previewKey
+	place
+	seen picture
+	page page
 }
 
 func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
@@ -41,47 +36,39 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	case tea.MouseReleaseMsg:
 		press := m.tapPress
 		m.tapPress = nil
-		switch {
-		case press == nil || !m.takesTaps() || press.seen.page != m.activePage:
-			return m, nil
-		case press.key != nil:
-			if key, on := m.previewKeyTapped(msg.X, msg.Y); on && key == *press.key {
-				return m.dispatchInput(key.press)
-			}
-			return m, nil
-		case msg.X >= press.edge || press.seen.at(msg.Y) != press.id:
+		if press == nil || !m.takesTaps() || press.page != m.activePage || press.seen.on(msg.X, msg.Y) != press.place {
 			return m, nil
 		}
-		return m.openTapped(*press)
+		if press.press != (tea.KeyPressMsg{}) {
+			return m.keyTapped(press.place)
+		}
+		return m.openTapped(press.id)
 	}
 	return m, nil
 }
 
-// tapAt is what a press at x, y lands on, nil for nothing that a tap acts on. One
-// on its way as the preview came, went or changed its form with no key of the
-// user's was meant for the screen before.
+// tapAt is what a press at x, y lands on, nil for nothing that a tap acts on. A
+// heading and a line that folds are drawn as rows, but open nothing.
 func (m Model) tapAt(x, y int) *tapTarget {
-	if m.activePage == PageSessions && m.justReshaped() {
+	meant := m.tapped(x, y)
+	if meant.id.kind != lineSession && meant.id.kind != lineProject {
 		return nil
 	}
-	seen := m.seen()
-	if key, on := m.previewKeyTapped(x, y); on {
-		return &tapTarget{seen: seen, key: &key}
-	}
-	// A heading and a line that folds are drawn as rows, but open nothing.
-	id, edge := seen.at(y), m.listEdge()
-	if x >= edge || id.kind != lineSession && id.kind != lineProject {
-		return nil
-	}
-	return &tapTarget{seen: seen, id: id, edge: edge}
+	return &tapTarget{place: meant, seen: m.seen(), page: m.activePage}
 }
 
-// previewKeyTapped is the key of the whole-screen preview's footer at x, y.
-func (m Model) previewKeyTapped(x, y int) (previewKey, bool) {
-	if !m.previewCovers() {
-		return previewKey{}, false
+// keyTapped does what a key of the whole-screen preview's footer does, to the
+// session that showed as the finger came down, and nothing once another does. The
+// way back is of no session.
+func (m Model) keyTapped(tapped place) (tea.Model, tea.Cmd) {
+	back := tapped.press == leavePreview.press
+	if !m.previewCovers() || !back && idOf(m.highlighted()) != tapped.id {
+		return m, nil
 	}
-	return m.previewKeyAt(x, y)
+	if !back {
+		m.resting = time.Time{}
+	}
+	return m.dispatchInput(tapped.press)
 }
 
 // listEdge is the column from which the screen is no longer the page's list's.
@@ -251,31 +238,19 @@ func (m Model) firstProjectRow() int {
 	return topPad + m.headerHeight(contentW) + m.projectBandHeight() + sectionHeaderBlockRows()
 }
 
-// projectRows is the project each terminal row of the page of l in view shows,
-// none for a row between two.
-func projectRows(l list.Model) []lineID {
-	d := ProjectDelegate{}
-	from, to := l.Paginator.GetSliceBounds(len(l.VisibleItems()))
-	rows := make([]lineID, 0, (to-from)*(d.Height()+d.Spacing()))
-	for _, item := range l.VisibleItems()[from:to] {
-		rows = append(rows, slices.Repeat([]lineID{idOf(item)}, d.Height())...)
-		rows = append(rows, make([]lineID, d.Spacing())...)
-	}
-	return rows
-}
-
 // A tap in multi-select marks the row, as m does: Enter there commits the whole
 // marked set, which a tap on one row must not. The handlers are called directly
 // rather than through a synthesised key, so a tap opens its row even while the
-// filter input holds the keyboard.
-func (m Model) openTapped(tapped tapTarget) (tea.Model, tea.Cmd) {
+// filter input holds the keyboard. One on no line of the list any more is left
+// alone.
+func (m Model) openTapped(tapped lineID) (tea.Model, tea.Cmd) {
+	if !m.highlight(tapped) {
+		return m, nil
+	}
+	m.resting = time.Time{}
 	if m.flashText != "" {
 		m.clearFlash()
 	}
-	// The finger came down on the list as it was then, whatever has replaced it.
-	tapped.seen.until = m.clock()
-	m.replaced = []drawnList{tapped.seen}
-	m.act(func(d *drawnList) tea.Cmd { d.moveTo(tapped.id); return nil })
 	if m.activePage == PageProjects {
 		return m.handleProjectEnter()
 	}
