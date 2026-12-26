@@ -27,7 +27,7 @@ func TestPickerActsOnAnAsleepSessionAgainstZmx(t *testing.T) {
 	p.typeIn(t, " ")
 	// The list never left the screen, so what closing it draws whole is the
 	// footer, whose keys move up as its word for ␣ shortens.
-	p.awaitAfter(t, at, "z snooze")
+	p.awaitAfter(t, at, "s order")
 
 	p.typeIn(t, "r")
 	p.typeIn(t, "night shift\r")
