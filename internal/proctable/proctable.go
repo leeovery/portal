@@ -62,6 +62,17 @@ var shells = map[string]bool{
 // Shell reports whether the process runs a shell, a shell script's included.
 func (p Process) Shell() bool { return shells[p.Command] }
 
+// Describe names pid for an error or the log, by the kernel's name for what it
+// runs while it can be read. It says nothing of its arguments, which are
+// somebody's own command and may hold a secret.
+func Describe(pid int) string {
+	p, err := Read(pid)
+	if err != nil {
+		return fmt.Sprintf("process %d", pid)
+	}
+	return fmt.Sprintf("process %d, a %q", pid, p.Command)
+}
+
 // Args is a process's argv and environment as the kernel keeps them from its
 // exec. A process that forked without exec, as a zmx daemon does, keeps its
 // parent's. macOS hides a platform binary's environment, /bin/sh's among

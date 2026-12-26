@@ -77,7 +77,7 @@ func TestSleep(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			idx := sessionindex.IndexOf([]sessionindex.Entry{tc.held})
 
-			if got := idx.Sleep("a", liveCreation, 4242, snoozedAt, cmp.Or(tc.by, sessionindex.AsleepBySnooze)); got != tc.marked {
+			if got := idx.Sleep("a", liveCreation, 4242, sessionindex.Asleep{At: snoozedAt, By: cmp.Or(tc.by, sessionindex.AsleepBySnooze)}); got != tc.marked {
 				t.Errorf("Sleep = %v, want %v", got, tc.marked)
 			}
 			if got, _ := idx.Lookup("a"); !sameEntry(got, tc.want) {
@@ -88,7 +88,7 @@ func TestSleep(t *testing.T) {
 
 	t.Run("a session with no entry gets none", func(t *testing.T) {
 		idx := sessionindex.IndexOf(nil)
-		if idx.Sleep("a", liveCreation, 4242, snoozedAt, sessionindex.AsleepBySnooze) || idx.Len() != 0 {
+		if idx.Sleep("a", liveCreation, 4242, sessionindex.Asleep{At: snoozedAt, By: sessionindex.AsleepBySnooze}) || idx.Len() != 0 {
 			t.Errorf("Sleep made %+v, want nothing: the entry may have gone to a kill", idx.Entries())
 		}
 	})
@@ -197,4 +197,64 @@ func TestAsleepIsStoredWithTheEntry(t *testing.T) {
 	if got := idx.Entries(); !slices.Equal(got, entries) {
 		t.Errorf("read back %+v, want %+v", got, entries)
 	}
+}
+
+// repaidByAnotherBuild is e as a saver that knows nothing of sleep leaves it:
+// owed no more, and recorded as left asleep still.
+func repaidByAnotherBuild(e sessionindex.Entry) sessionindex.Entry {
+	e.Owed = false
+	return e
+}
+
+// 1.1.5's saver polls on until an upgrade replaces it, and repays the entry of a
+// session it listed before the session was put to sleep.
+func TestAnEntryLeftAsleepIsOwed(t *testing.T) {
+	for _, asleep := range []sessionindex.Entry{stopped(keeping(liveCreation, 4242)), snoozed(keeping(liveCreation, 4242))} {
+		t.Run("a "+string(asleep.Asleep.By)+"'s reads as owed, whatever its owed member says", func(t *testing.T) {
+			dir := t.TempDir()
+			seedIndex(t, dir, repaidByAnotherBuild(asleep), sessionindex.Entry{Name: "b"})
+
+			idx, err := sessionindex.Read(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []sessionindex.Entry{asleep, {Name: "b"}}; !sameEntries(idx.Entries(), want) {
+				t.Errorf("read %+v, want %+v", idx.Entries(), want)
+			}
+		})
+
+		t.Run("a "+string(asleep.Asleep.By)+"'s is put right by the next update, whatever that changes", func(t *testing.T) {
+			dir := t.TempDir()
+			seedIndex(t, dir, repaidByAnotherBuild(asleep))
+
+			if _, err := sessionindex.Update(dir, "cli", func(*sessionindex.Index) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+
+			if saved := string(readFile(t, dir)); !strings.Contains(strings.Join(strings.Fields(saved), ""), `"owed":true`) {
+				t.Errorf("sessions.json = %s, want its entry owed there too, for a saver that reads nothing else", saved)
+			}
+		})
+	}
+
+	t.Run("its session made again by someone else keeps what it was saved with", func(t *testing.T) {
+		dir, remade := t.TempDir(), liveCreation.Add(time.Hour)
+		seedIndex(t, dir, repaidByAnotherBuild(stopped(keeping(liveCreation, 4242))))
+
+		outcome, err := sessionindex.Update(dir, "cli", func(idx *sessionindex.Index) error {
+			claimFor(t, idx, "a", "/a", remade, 5151)
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		idx, err := sessionindex.Read(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := idx.Lookup("a"); !sameEntry(got, keeping(remade, 5151)) || len(outcome.Dropped()) != 0 {
+			t.Errorf("entry = %+v, dropped %+v; want its label and scrollback kept, and nothing dropped", got, outcome.Dropped())
+		}
+	})
 }

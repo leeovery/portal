@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-var MountedUnder = mountedUnder
+var AwayUnder = awayUnder
 
 func SetLockTimeoutForTest(t *testing.T, d time.Duration) {
 	t.Helper()

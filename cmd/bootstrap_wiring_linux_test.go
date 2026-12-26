@@ -53,6 +53,7 @@ func (quietSteps) Raise() error                             { return nil }
 func (quietSteps) Lower() (bool, error)                     { return false, nil }
 func (quietSteps) SweepOrphanDaemons(context.Context) error { return nil }
 func (quietSteps) SweepStaleFlags(context.Context) error    { return nil }
+func (quietSteps) LowerShields()                            {}
 func (quietSteps) MarkOwed(context.Context) error           { return nil }
 func (quietSteps) Restore(context.Context) restore.Result   { return restore.Result{} }
 

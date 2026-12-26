@@ -123,7 +123,7 @@ func TestMarkOwed_RecordsHowTheSessionsStopped(t *testing.T) {
 		w.save(t, thisBoot(t, "work"))
 		seen := booted.Add(30 * time.Minute)
 		w.saverSaw(t, bootID, seen)
-		restore.JudgeByBoot(w.r, booted.Add(24*time.Hour))
+		restore.JudgeByBoot(w.r.Restorer, booted.Add(24*time.Hour))
 		w.clock = w.clock.Add(24 * time.Hour)
 		w.markOwed(t)
 		w.assertStop(t, seen, false, "work")
@@ -146,7 +146,7 @@ func TestMarkOwed_RecordsHowTheSessionsStopped(t *testing.T) {
 
 	t.Run("a machine that says nothing of when it started", func(t *testing.T) {
 		w := newWorld(t)
-		restore.JudgeByBoot(w.r, time.Time{})
+		restore.JudgeByBoot(w.r.Restorer, time.Time{})
 		w.save(t, entry(t, "work"))
 		w.saverSaw(t, bootBefore, booted)
 		w.markOwed(t)
@@ -155,7 +155,7 @@ func TestMarkOwed_RecordsHowTheSessionsStopped(t *testing.T) {
 
 	t.Run("a machine that doesn't tell its boots apart", func(t *testing.T) {
 		w := newWorld(t)
-		restore.InBoot(w.r, "")
+		restore.InBoot(w.r.Restorer, "")
 		w.save(t, entry(t, "work"))
 		w.saverSaw(t, bootBefore, booted)
 		w.markOwed(t)
@@ -236,8 +236,8 @@ func TestMarkOwed_FinishesAStopABootstrapWasCutShortOver(t *testing.T) {
 func TestMarkOwed_AfterAnotherStop(t *testing.T) {
 	nextBoot := booted.Add(24 * time.Hour)
 	restart := func(w *world) {
-		restore.JudgeByBoot(w.r, nextBoot)
-		restore.InBoot(w.r, "the next boot")
+		restore.JudgeByBoot(w.r.Restorer, nextBoot)
+		restore.InBoot(w.r.Restorer, "the next boot")
 		w.clock = nextBoot.Add(time.Hour)
 	}
 	// restarted is a world whose bootstrap recorded a restart, which stopped

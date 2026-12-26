@@ -10,6 +10,10 @@ import (
 type Asleep struct {
 	At time.Time `json:"at"`
 	By AsleepBy  `json:"by"`
+	// Flagged is a session whose hydrating flag was raised as it was left
+	// asleep, to keep another build's saver from repaying its entry. The flag of
+	// one that isn't is a restore's, yet to finish.
+	Flagged bool `json:"flagged,omitempty"`
 
 	kept kept
 }
@@ -50,25 +54,38 @@ func (idx *Index) Owe(name string, at time.Time) bool {
 	if idx.sessions[i].LeftAsleep() {
 		return owed
 	}
-	idx.setAsleep(i, at, AsleepByStop)
+	idx.setAsleep(i, Asleep{At: at, By: AsleepByStop})
 	return true
 }
 
+// oweAsleep marks owed each entry read that records its session as left asleep
+// and is owed nothing: a saver from before sessions slept, still running across
+// an upgrade, repays an entry and leaves that record where it is. Every reader
+// goes by the owed mark alone, so this is the one place it is put right, and the
+// next Update writes it.
+func (idx *Index) oweAsleep() {
+	for i, e := range idx.sessions {
+		if e.LeftAsleep() {
+			idx.owe(i, "its session was left asleep")
+		}
+	}
+}
+
 // Sleep marks the entry of the session created at created, running pid, owed a
-// restore and left asleep at at by by, reporting false, with nothing changed,
+// restore and left asleep as as says, reporting false, with nothing changed,
 // for a session whose own entry the index doesn't hold. It is made before the
 // session is ended, and stands from then, as every record of a session left
 // asleep does: no claim of that session and no helper of its repays it, since
 // either may speak of the session as it was before it ended. Only Wake, or the
 // session made again, takes it back. The snooze is its only caller, which a
 // guard holds to.
-func (idx *Index) Sleep(name string, created time.Time, pid int, at time.Time, by AsleepBy) bool {
+func (idx *Index) Sleep(name string, created time.Time, pid int, as Asleep) bool {
 	i := idx.indexOf(name)
 	if i < 0 || !idx.sessions[i].SameCreation(created, pid) {
 		return false
 	}
 	idx.owe(i, puttingToSleep)
-	idx.setAsleep(i, at, by)
+	idx.setAsleep(i, as)
 	return true
 }
 
@@ -90,10 +107,11 @@ func (idx *Index) Wake(name string, created time.Time, pid int, rule Rule) bool 
 	return true
 }
 
-func (idx *Index) setAsleep(i int, at time.Time, by AsleepBy) {
+func (idx *Index) setAsleep(i int, as Asleep) {
 	e := &idx.sessions[i]
-	e.Asleep = Asleep{At: at.UTC().Round(0), By: by}
-	idx.changes = append(idx.changes, change{op: "set-asleep", session: e.Name, value: e.Asleep.At.Format(time.RFC3339), detail: string(by)})
+	as.At = as.At.UTC().Round(0)
+	e.Asleep = as
+	idx.changes = append(idx.changes, change{op: "set-asleep", session: e.Name, value: as.At.Format(time.RFC3339), detail: string(as.By)})
 }
 
 // clearAsleep forgets when the entry at i was left asleep, its session live, and

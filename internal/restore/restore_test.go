@@ -18,6 +18,7 @@ import (
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -703,6 +704,34 @@ func TestRestore_FailedCreate(t *testing.T) {
 	}
 }
 
+// The command a session was made with is the user's own and may hold a secret,
+// and a failure reaches the log.
+func TestRestore_NamesWhatHoldsASessionsNameAndNothingOfItsCommand(t *testing.T) {
+	const secret = "TOKEN=hunter2"
+	self, err := proctable.Read(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newWorld(t)
+	w.save(t, entry(t, "work"))
+	w.createWith(func(_ context.Context, name, _ string, _ []string) (backend.Session, error) {
+		w.fake.Add(backend.Session{Name: name, PID: self.PID, Command: "deploy --now " + secret})
+		return backend.Session{}, errRefused
+	})
+
+	w.r.Restore(t.Context())
+
+	said := w.failureLogged(t, "work").ErrorAttr(t, "error").Error()
+	if want := fmt.Sprintf("runs process %d, a %q, not restore's helper", self.PID, self.Command); !strings.Contains(said, want) {
+		t.Errorf("the failure says %q, want it to say %s", said, want)
+	}
+	for _, word := range []string{secret, "deploy", "--now"} {
+		if strings.Contains(said, word) {
+			t.Errorf("the failure says %q, which quotes %q of its command", said, word)
+		}
+	}
+}
+
 func (w *world) assertFailedKeepingEntry(t *testing.T, saved sessionindex.Entry) {
 	t.Helper()
 	w.failureLogged(t, saved.Name)
@@ -825,7 +854,7 @@ func TestRestore_AsksAgainBeforeJudgingNoSession(t *testing.T) {
 		restore.JudgeByBoot(r, booted)
 		start := time.Now()
 
-		r.Restore(ctx)
+		looking{r}.Restore(ctx)
 
 		if took := time.Since(start); took < time.Second {
 			t.Errorf("Restore took %v, want at least the second between the asks", took)

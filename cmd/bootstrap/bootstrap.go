@@ -93,6 +93,9 @@ type RestoringFlag interface {
 // its error is logged, never surfaced.
 type FlagSweeper interface {
 	SweepStaleFlags(ctx context.Context) error
+	// LowerShields lowers the hydrating flags that kept another build's saver
+	// off an entry, once this build's is in charge.
+	LowerShields()
 }
 
 // Saver is the saver's lifecycle as the bootstrap asks for it.
@@ -154,6 +157,9 @@ type Orchestrator struct {
 	// to it show it.
 	LogPath string
 	Logger  *slog.Logger
+	// Pause waits d, or until ctx ends, returning its cause then: backend.Pause,
+	// as a nil one is.
+	Pause func(ctx context.Context, d time.Duration) error
 }
 
 // Run executes the steps in order and returns the soft warnings in step order.
@@ -329,7 +335,8 @@ func (p *pass) sweep(ctx context.Context) *FatalError {
 // judging one it makes before waiting for its daemon; the ensure refuses a
 // saver proved another state directory's. Restore runs only once a saver is
 // judged to speak Portal's protocol: Portal creates no session on a zmx it
-// hasn't proved it speaks.
+// hasn't proved it speaks. The flags that kept an older build's saver off the
+// entries come down once it is replaced, before restore raises its own.
 func (p *pass) ensureSaver(ctx context.Context) *FatalError {
 	kept, fatal := p.keepFound(ctx)
 	switch {
@@ -361,25 +368,26 @@ func (p *pass) ensureSaver(ctx context.Context) *FatalError {
 	}
 	if !p.judged {
 		p.leaveUnfinished(stepEnsureSaver, UnjudgedWarning(), errors.New("no saver came up to judge zmx's protocol by"))
+		return nil
 	}
+	p.FlagSweeper.LowerShields()
 	return nil
 }
 
 // keepFound judges the saver session it finds, and reports whether one runs
 // that the pass keeps. One that speaks Portal's protocol is kept, judged; one
-// it can't judge is kept, the restore left unfinished; one Portal can't use is
-// ended, so the pass goes on as if none ran. One it can't end is the fatal
+// it can't judge is kept, the restore left unfinished; one gone by its judgement
+// is none; one Portal can't use is ended, so the pass goes on as if none ran. One it can't end is the fatal
 // that names the way out, SaverLeftMessage: the judgement's own would send
 // the user to a zmx that leaves it there. One the end finds another state
 // directory's, which step 1 can't read on a protocol Portal can't use, is
 // that state directory's refusal: SaverLeftMessage would have the user end
 // it.
 func (p *pass) keepFound(ctx context.Context) (bool, *FatalError) {
-	if !p.saverPresent(ctx) {
-		return false, nil
-	}
-	unusable, err := p.judge(ctx)
+	present, unusable, err := p.judgeFound(ctx)
 	switch {
+	case !present:
+		return false, nil
 	case err != nil:
 		p.leaveUnfinished(stepEnsureSaver, UnjudgedWarning(), err)
 		return true, nil
@@ -395,6 +403,33 @@ func (p *pass) keepFound(ctx context.Context) (bool, *FatalError) {
 	}
 	p.logger.Info("saver ended", "detail", unusable.Cause.Error()+"; Portal ended the saver running on it")
 	return false, nil
+}
+
+// judgeFound judges the saver session there, as judge does, and reports whether
+// one is. zmx closes a session's socket a moment before the session goes, so
+// one that answers nothing may be going, and is asked once more,
+// backend.RecheckAfter on: gone by then, or by any judgement, it is a saver that
+// has ended, as one ended a moment sooner is.
+func (p *pass) judgeFound(ctx context.Context) (present bool, unusable *FatalError, err error) {
+	for again := false; ; again = true {
+		if !p.saverPresent(ctx) {
+			return false, nil, nil
+		}
+		unusable, err = p.judge(ctx)
+		switch {
+		case errors.Is(err, ErrSaverGone):
+			return false, nil, nil
+		case err == nil || again || p.pause(ctx) != nil:
+			return true, unusable, err
+		}
+	}
+}
+
+func (p *pass) pause(ctx context.Context) error {
+	if p.Pause == nil {
+		return backend.Pause(ctx, backend.RecheckAfter)
+	}
+	return p.Pause(ctx, backend.RecheckAfter)
 }
 
 // saverPresent reports whether the saver session is there. One whose

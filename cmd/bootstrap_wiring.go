@@ -111,12 +111,13 @@ func (p *productionBootstrap) runner() (bootstrap.Runner, error) {
 			Logger:    bootstrapLogger,
 		},
 		FlagSweeper: &bootstrap.FlagSweepCore{
-			Dir:        p.dir,
-			List:       p.backend.List,
-			RunsHelper: restorer.RunsHelper,
-			OnPanel:    bootstrap.OnPanel,
-			Stop:       func(ctx context.Context, name string) error { return stopPanel(ctx, p.backend, p.dir, name) },
-			Logger:     bootstrapLogger,
+			Dir:           p.dir,
+			List:          p.backend.List,
+			RunsHelper:    restorer.RunsHelper,
+			KeepsSaverOff: func(name string) bool { return keepsSaverOff(p.dir, name) },
+			OnPanel:       bootstrap.OnPanel,
+			Stop:          func(ctx context.Context, name string) error { return stopPanel(ctx, p.backend, p.dir, name) },
+			Logger:        bootstrapLogger,
 		},
 		Saver:    bootSaver{Ensurer: ensurer, host: p.host, saverDaemon: newSaverDaemon(p.dir)},
 		Protocol: zmx.ProtocolVersion,
@@ -124,7 +125,7 @@ func (p *productionBootstrap) runner() (bootstrap.Runner, error) {
 		LogPath:  resolver.AbbreviateHome(resolver.ProcessHome(), state.PortalLog(p.dir)),
 		Logger:   bootstrapLogger,
 	}
-	return bootstrap.Locked{Lock: bootstrapLock(p.dir), Owed: p.gate.Owed, Bootstrap: steps, Logger: bootstrapLogger}, nil
+	return bootstrap.Locked{LookAhead: restorer.LookAhead, Lock: bootstrapLock(p.dir), Owed: p.gate.Owed, Bootstrap: steps, Logger: bootstrapLogger}, nil
 }
 
 // holdBootstrapLock takes bootstrap.lock in the state directory dir alone, as

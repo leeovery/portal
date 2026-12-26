@@ -21,7 +21,7 @@ var panelSteps = []string{"resume-draw", "resume-wait"}
 // panel, leaving it asleep, and lowers every resume-pending flag but that of a
 // session it couldn't judge or end, for the next bootstrap to try again. It
 // returns how many flags it lowered.
-func (c *FlagSweepCore) sweepPanels(ctx context.Context, logger *slog.Logger, live map[string]backend.Session) int {
+func (c *FlagSweepCore) sweepPanels(ctx context.Context, logger *slog.Logger) int {
 	names, err := state.ResumePending.List(c.Dir)
 	if err != nil {
 		logger.Warn("flag sweep: flags unreadable, skipping", "error", err)
@@ -29,7 +29,7 @@ func (c *FlagSweepCore) sweepPanels(ctx context.Context, logger *slog.Logger, li
 	}
 	lowered := 0
 	for _, name := range names {
-		why, err := c.leavePanel(ctx, live, name)
+		why, err := c.leavePanel(ctx, name)
 		if err != nil {
 			logger.Warn("flag sweep: session left on its resume panel", "session", name, "error", err)
 			continue
@@ -47,8 +47,8 @@ var errSilent = errors.New("it isn't answering")
 
 // leavePanel says why the named session waits on no panel any more, once it
 // has ended one that did, or fails to tell or to end it.
-func (c *FlagSweepCore) leavePanel(ctx context.Context, live map[string]backend.Session, name string) (string, error) {
-	s, ok := live[name]
+func (c *FlagSweepCore) leavePanel(ctx context.Context, name string) (string, error) {
+	s, ok := c.live[name]
 	switch {
 	case !ok:
 		return "its session isn't live", nil
@@ -65,6 +65,7 @@ func (c *FlagSweepCore) leavePanel(ctx context.Context, live map[string]backend.
 	if err := c.Stop(ctx, name); err != nil {
 		return "", err
 	}
+	delete(c.live, name)
 	cleanLogger.Info("session put to sleep", "session", name, "detail", "it waited on an older version's resume panel")
 	return "its session is asleep", nil
 }

@@ -33,7 +33,7 @@ func (w *world) snoozing(name string, ago time.Duration) {
 func (w *world) marked(s backend.Session) sessionindex.Entry {
 	w.t.Helper()
 	w.update(func(idx *sessionindex.Index) {
-		if !idx.Sleep(s.Name, s.Created, s.PID, w.clock.now(), sessionindex.AsleepBySnooze) {
+		if !idx.Sleep(s.Name, s.Created, s.PID, sessionindex.Asleep{At: w.clock.now(), By: sessionindex.AsleepBySnooze}) {
 			w.t.Fatalf("no entry of %s to snooze", s.Name)
 		}
 	})
@@ -190,5 +190,29 @@ func TestPoll_AMassVanishRecordsWhenItStopped(t *testing.T) {
 	}
 	if got := len(w.calls(backendtest.OpKill, 0)); got != 0 {
 		t.Errorf("the saver killed %d sessions", got)
+	}
+}
+
+// A saver from before sessions slept repays the entry of a session put to sleep
+// since it listed it, and this one takes over from it.
+func TestPoll_NeverDropsAnEntryLeftAsleepThatIsOwedNothing(t *testing.T) {
+	for _, by := range []sessionindex.AsleepBy{sessionindex.AsleepByStop, sessionindex.AsleepBySnooze} {
+		t.Run(string(by), func(t *testing.T) {
+			w := newWorld(t)
+			gone := stageGone(w)
+			gone.Asleep = sessionindex.Asleep{At: w.clock.now(), By: by}
+			w.seed(entryOf(w.held("api")), entryOf(w.held("web")), gone)
+
+			w.pollFor(5 * dropWait)
+			w.restart()
+			w.pollFor(5 * dropWait)
+
+			if e, held := w.entry("gone"); !held || !e.Owed || e.Label != gone.Label {
+				t.Errorf("entry = %+v (%v), want it asleep still, and owed", e, held)
+			}
+			if saved, _ := w.read(gone.ScrollbackFile); saved != "gone's transcript" {
+				t.Errorf("its scrollback = %q, want it kept", saved)
+			}
+		})
 	}
 }

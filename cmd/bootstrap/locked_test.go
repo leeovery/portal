@@ -69,6 +69,30 @@ func TestLocked(t *testing.T) {
 		}
 	})
 
+	t.Run("it looks ahead before it takes the lock, which a disk that doesn't answer must not hold", func(t *testing.T) {
+		dir := t.TempDir()
+		looked := false
+		boot := runnerFunc(func(context.Context) ([]Warning, error) {
+			if !looked {
+				t.Error("the bootstrap ran before the look")
+			}
+			return nil, nil
+		})
+		look := func(ctx context.Context) {
+			looked = true
+			release, err := state.AcquireBootstrapLock(ctx, dir, 0)
+			if err != nil {
+				t.Errorf("the lock during the look: %v, want it free", err)
+				return
+			}
+			release()
+		}
+
+		if _, err := (Locked{LookAhead: look, Lock: lockIn(dir, time.Second), Owed: func(context.Context) bool { return true }, Bootstrap: boot}).Run(t.Context()); err != nil || !looked {
+			t.Errorf("Run = %v, looked = %v; want the look, then the bootstrap", err, looked)
+		}
+	})
+
 	t.Run("a second bootstrap waits for the first, then skips once none is owed", func(t *testing.T) {
 		dir := t.TempDir()
 		release := holdLock(t, dir)
@@ -231,6 +255,13 @@ func TestLockWait(t *testing.T) {
 		}
 	})
 
+	t.Run("it holds the saver step's every ask of a saver found, the second of one that didn't answer among them", func(t *testing.T) {
+		asked := saverhost.ReadCeiling + saverhost.JudgeRun + backend.RecheckAfter + 2*saverhost.ReadCeiling
+		if want := asked + saverhost.ReadCeiling + 2*saverhost.LockWait; saverRun < want {
+			t.Errorf("saverRun = %s, want at least %s", saverRun, want)
+		}
+	})
+
 	// A lookup of a name reads it, then, when another spelling the listing
 	// doesn't hold has it, reads whether that spelling answers.
 	lookup := 2 * saverhost.ReadCeiling
@@ -240,7 +271,9 @@ func TestLockWait(t *testing.T) {
 	// otherwise: a lookup, backend.RecheckAfter's wait and a lookup again.
 	refusal := saverhost.ReadCeiling + saverhost.KillCeiling + saverhost.RunGrace
 	askAgain := 2*lookup + backend.RecheckAfter
-	each := saverhost.CreateCeiling + saverhost.RunGrace + max(refusal, askAgain) + commitlock.Bound()
+	// Its restore records the folder it is sent to for want of its own before
+	// the Create, and what it made after, each under commit.lock.
+	each := saverhost.CreateCeiling + saverhost.RunGrace + max(refusal, askAgain) + 2*commitlock.Bound()
 
 	// Before its first session, restore may look up, for each entry, whether
 	// a live session holds its name under another spelling. Its last listing

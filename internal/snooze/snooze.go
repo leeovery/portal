@@ -87,11 +87,20 @@ type Config struct {
 	// has gone, which takes the command with it. Nil is one still there.
 	Left func(ctx context.Context, session string) (bool, error)
 	// WorkDir is the directory to reopen the session in while its resume
-	// command stays, empty to keep the one recorded.
+	// command stays, empty to keep the one recorded. Nil keeps it whether the
+	// command stays or not, for a session that has done no work where it is.
 	WorkDir func(ctx context.Context, session string) (string, error)
 	// Lock takes the lock every take of the session holds, so nothing attaches
 	// the session as it ends: zmx's attach would make a new one of its name.
 	Lock func(ctx context.Context, session string) (release func(), err error)
+	// Refuse is why live, as read under that lock, is to be left running, and nil
+	// when it isn't: Snooze's error, as it stands. Nil refuses none.
+	Refuse func(live backend.Session) error
+	// OtherSaver reports whether the saver in charge may be another build's. One
+	// from before sessions slept repays the entry of a session it listed, marked
+	// asleep since or not, and drops it once repaid, but for a session whose
+	// hydrating flag is up. Nil is one that isn't.
+	OtherSaver func() bool
 	// By is what the entry records as having left the session asleep: a snooze,
 	// or a stop where nobody asked for one.
 	By sessionindex.AsleepBy
@@ -106,7 +115,8 @@ type Config struct {
 // Snoozer snoozes sessions, one or several at once.
 type Snoozer struct{ cfg Config }
 
-// New is a Snoozer working on cfg, of which only Save, Left, Marked and Now may be nil.
+// New is a Snoozer working on cfg, of which only Save, Left, WorkDir, Refuse,
+// OtherSaver, Marked and Now may be nil.
 func New(cfg Config) Snoozer {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -135,6 +145,9 @@ func (s Snoozer) Snooze(ctx context.Context, name string) error {
 	live, err := s.cfg.Backend.Session(ctx, name)
 	if errors.Is(err, backend.ErrNoSuchSession) && s.asleep(name) {
 		return nil
+	}
+	if err == nil && s.cfg.Refuse != nil {
+		err = s.cfg.Refuse(live)
 	}
 	if err != nil {
 		return err
@@ -169,6 +182,11 @@ type snooze struct {
 	// never confirmed, less than its flag's life ago: that kill may land yet,
 	// whatever becomes of this one's.
 	another bool
+	// marked is the entry marked asleep, the write landed.
+	marked bool
+	// flagged is a hydrating flag that is a snooze's, this one's or an earlier
+	// one's, and unraised one this snooze has yet to raise.
+	flagged, unraised bool
 }
 
 func (s *snooze) run(ctx context.Context) error {
@@ -179,6 +197,9 @@ func (s *snooze) run(ctx context.Context) error {
 	if err := s.mark(ctx, last); err != nil {
 		if !s.another {
 			s.lower()
+		}
+		if s.marked {
+			s.unmark()
 		}
 		return err
 	}
@@ -195,6 +216,41 @@ func (s *snooze) raise() error {
 func (s *snooze) lower() {
 	if _, err := state.Snoozing.Clear(s.StateDir, s.live.Name); err != nil {
 		s.warn("its snoozing flag stays up until it lapses", err)
+	}
+}
+
+// planShield settles whether the session's hydrating flag is a snooze's, and
+// whether this one is to raise it: it does where another build's saver may be in
+// charge, unless the flag is up already.
+func (s *snooze) planShield(idx *sessionindex.Index) error {
+	e, _ := idx.Lookup(s.live.Name)
+	s.flagged = e.Asleep.Flagged
+	if s.OtherSaver == nil || !s.OtherSaver() {
+		return nil
+	}
+	up, err := state.Hydrating.Exists(s.StateDir, s.live.Name)
+	s.unraised = err == nil && !up
+	s.flagged = s.flagged || s.unraised
+	return err
+}
+
+// shield raises the flag planShield settled on, the mark having landed and the
+// commit lock held still. That saver reads the flag under the lock, so no poll of
+// its finds the mark without it, and a snooze that dies between the two leaves a
+// live session marked, which any saver that knows of sleep takes back, never one
+// flagged that nothing says a snooze flagged. The flag outlives the snooze, since
+// a poll that listed the session may be some way from its commit, and is for the
+// helper that brings the session back to lower, as any restore's is.
+func (s *snooze) shield() error {
+	if !s.unraised {
+		return nil
+	}
+	return state.Hydrating.Set(s.StateDir, s.live.Name)
+}
+
+func (s *snooze) lowerHydrating() {
+	if _, err := state.Hydrating.Clear(s.StateDir, s.live.Name); err != nil {
+		s.warn("its hydrating flag stays up, so it isn't saved until it ends", err)
 	}
 }
 
@@ -228,15 +284,22 @@ func (s *snooze) mark(ctx context.Context, last Capture) error {
 		if err := state.Snoozing.Set(s.StateDir, s.live.Name); err != nil {
 			return err
 		}
-		marked = s.markIn(idx)
 		last.Name(idx)
+		if err := s.planShield(idx); err != nil {
+			return err
+		}
+		marked = s.markIn(idx)
 		if marked && dir != "" {
 			idx.RecordCwd(s.live.Name, dir)
 		}
 		return nil
 	}, func(sessionindex.Outcome) error {
 		last.Landed()
-		return nil
+		s.marked = marked
+		if !marked {
+			return nil
+		}
+		return s.shield()
 	})
 	if err != nil || marked {
 		return err
@@ -246,9 +309,9 @@ func (s *snooze) mark(ctx context.Context, last Capture) error {
 
 // unheld is why the index holds no entry of the session to mark, by the session
 // asked again: a kill ends it before it removes its entry, so one still live was
-// never saved. One that can't be asked may be either.
+// never saved. One that never answers may be either.
 func (s *snooze) unheld(ctx context.Context) error {
-	now, err := s.Backend.Session(ctx, s.live.Name)
+	now, err := s.awaitAnswer(ctx)
 	switch {
 	case errors.Is(err, backend.ErrNoSuchSession), err == nil && !s.isLive(now):
 		return ErrKilled
@@ -260,7 +323,7 @@ func (s *snooze) unheld(ctx context.Context) error {
 
 func (s *snooze) markIn(idx *sessionindex.Index) bool {
 	at := s.Now()
-	marked := idx.Sleep(s.live.Name, s.live.Created, s.live.PID, at, s.By)
+	marked := idx.Sleep(s.live.Name, s.live.Created, s.live.PID, sessionindex.Asleep{At: at, By: s.By, Flagged: s.flagged})
 	if marked && s.Marked != nil {
 		s.Marked(idx, at)
 	}
@@ -272,6 +335,9 @@ func (s *snooze) markIn(idx *sessionindex.Index) bool {
 // its program works, or worked last. With the one of a program left removed, it
 // is where the session's work runs now, whoever left it having moved since.
 func (s *snooze) workDir(ctx context.Context, removed bool) string {
+	if s.WorkDir == nil {
+		return ""
+	}
 	read := s.WorkDir
 	if removed {
 		read = s.Backend.WorkDir
@@ -326,7 +392,7 @@ func (s *snooze) settle(ctx context.Context, killed error) error {
 	if killed == nil || errors.Is(killed, backend.ErrNoSuchSession) {
 		return s.ended()
 	}
-	now, err := s.Backend.Session(context.WithoutCancel(ctx), s.live.Name)
+	now, err := s.awaitAnswer(context.WithoutCancel(ctx))
 	switch {
 	case errors.Is(err, backend.ErrNoSuchSession), err == nil && !s.isLive(now):
 		return s.ended()
@@ -339,8 +405,24 @@ func (s *snooze) settle(ctx context.Context, killed error) error {
 		return untold{killed}
 	}
 	s.lower()
+	if s.flagged {
+		s.lowerHydrating()
+	}
 	s.unmark()
 	return killed
+}
+
+// awaitAnswer is the session read again, asked for up to AnswerWait while it
+// doesn't answer: zmx closes a session's socket a moment before the session goes,
+// and turns away or cuts off whoever asks between the two.
+func (s *snooze) awaitAnswer(ctx context.Context) (backend.Session, error) {
+	deadline := time.Now().Add(AnswerWait)
+	for {
+		now, err := s.Backend.Session(ctx, s.live.Name)
+		if !errors.Is(err, backend.ErrTimeout) || !time.Now().Before(deadline) || backend.Pause(ctx, answerPoll) != nil {
+			return now, err
+		}
+	}
 }
 
 func (s *snooze) isLive(now backend.Session) bool {

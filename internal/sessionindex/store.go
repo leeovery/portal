@@ -83,7 +83,8 @@ func outcomeOf(read []Entry, idx Index) Outcome {
 
 // Update reads the index in dir under the exclusive commit lock, the one the
 // state saver's commit cycle holds, and runs fn on it. When fn returns nil
-// having changed something through Index's methods, it stamps saved_at and
+// having changed something through Index's methods, or the read having put an
+// entry right (Decode), it stamps saved_at and
 // replaces sessions.json atomically, returning what that write dropped; when
 // fn changes nothing or errors, nothing is written, and fn's error is
 // returned as fn gave it. A lock not granted within the bound returns an error

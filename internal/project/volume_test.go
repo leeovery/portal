@@ -8,25 +8,55 @@ import (
 	"github.com/leeovery/portal/internal/project"
 )
 
-func TestMountedUnder(t *testing.T) {
+func TestAwayUnder(t *testing.T) {
 	root := t.TempDir()
 	if err := os.Mkdir(filepath.Join(root, "leftover"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, tt := range []struct {
-		name, root, path string
-		want             bool
-	}{
-		{"a folder outside the volumes is on the one that's always there", root, "/code/api", true},
-		{"nor does a name that only starts as theirs make it one of them", root, root + "-old/api", true},
-		{"a volume not there", root, filepath.Join(root, "away", "api"), false},
-		{"a volume whose folder outlasted it", root, filepath.Join(root, "leftover", "api"), false},
-		{"a volume mounted, /dev being one", "/", "/dev/api", true},
+	for _, tt := range []struct{ name, root, path, want string }{
+		{"a folder outside the volumes is on the one that's always there", root, "/code/api", ""},
+		{"nor does a name that only starts as theirs make it one of them", root, root + "-old/api", ""},
+		{"a volume not there", root, filepath.Join(root, "away", "api"), "away"},
+		{"a volume whose folder outlasted it", root, filepath.Join(root, "leftover", "api"), "leftover"},
+		{"a volume mounted, /dev being one", "/", "/dev/api", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := project.MountedUnder(tt.root, tt.path); got != tt.want {
-				t.Errorf("mountedUnder(%q, %q) = %v, want %v", tt.root, tt.path, got, tt.want)
+			if got := project.AwayUnder(tt.root, tt.path); got != tt.want {
+				t.Errorf("awayUnder(%q, %q) = %q, want %q", tt.root, tt.path, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestVolumeAway(t *testing.T) {
+	const onDisk = "/Volumes/Portal Test Disk/code/api"
+	link := filepath.Join(t.TempDir(), "code")
+	if err := os.Symlink(filepath.Dir(onDisk), link); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct{ name, dir, want string }{
+		{"a folder on a disk that isn't connected", onDisk, "Portal Test Disk"},
+		{"a folder reached by a link to one", filepath.Join(link, "api"), "Portal Test Disk"},
+		{"a folder that has gone from a disk that's there", filepath.Join(t.TempDir(), "gone"), ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := project.VolumeAway(tt.dir); got != tt.want || project.VolumeThere(tt.dir) != (tt.want == "") {
+				t.Errorf("VolumeAway(%q) = %q, there = %v; want %q", tt.dir, got, project.VolumeThere(tt.dir), tt.want)
+			}
+		})
+	}
+}
+
+func TestVolumeSpelled_ReadsNoDisk(t *testing.T) {
+	project.WatchResolvesForTest(t, func(path string) { t.Errorf("resolved %s", path) })
+	for dir, want := range map[string]string{
+		"/Volumes/Backup/code/api": "Backup",
+		"/Volumes/Backup":          "Backup",
+		"/Volumes":                 "",
+		"/srv/api":                 "",
+	} {
+		if got := project.VolumeSpelled(dir); got != want {
+			t.Errorf("VolumeSpelled(%q) = %q, want %q", dir, got, want)
+		}
 	}
 }

@@ -124,11 +124,33 @@ func (idx *Index) ClearScreen(name string) {
 
 func screenFile(e *Entry) *string { return &e.ScreenFile }
 
-// RecordCwd records the session's working directory. It changes only an
-// entry the session has, and logs at DEBUG: the saver records it on most
-// polls.
+// RecordCwd records the session's working directory, but for one restore only
+// sent it to for want of its own (RecordStandIn). It changes only an entry the
+// session has, and logs at DEBUG: the saver records it on most polls.
 func (idx *Index) RecordCwd(name, cwd string) {
+	e, _ := idx.Lookup(name)
+	if e.StandIn != "" && e.StandIn == cwd {
+		return
+	}
+	idx.setStandIn(name, "")
 	idx.setField(name, "record-cwd", cwd, slog.LevelDebug, func(e *Entry) *string { return &e.Cwd })
+}
+
+// RecordStandIn records dir, as the kernel spells it, as the folder restore is
+// about to start the session of the entry it read as read in, the one its work
+// last ran in having gone. The entry keeps that one while the session's work
+// stays in dir, so that a restore finds it again should it come back: work that
+// moves on from dir has a folder of its own, and RecordCwd records it. Empty is
+// a session starting in its own. It changes only an entry that still records
+// the creation read did.
+func (idx *Index) RecordStandIn(read Entry, dir string) {
+	if e, ok := idx.Lookup(read.Name); ok && e.RecordsCreationOf(read) {
+		idx.setStandIn(read.Name, dir)
+	}
+}
+
+func (idx *Index) setStandIn(name, dir string) {
+	idx.setField(name, "record-stand-in", dir, slog.LevelDebug, func(e *Entry) *string { return &e.StandIn })
 }
 
 // setField sets the field of name's entry to value, recording op when that

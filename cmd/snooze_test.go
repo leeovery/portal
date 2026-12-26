@@ -27,6 +27,7 @@ import (
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/snooze"
+	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -596,7 +597,7 @@ func TestAttach_BringsBackASessionSnoozedAsItWasOpened(t *testing.T) {
 		})
 		return rec, brought
 	}
-	snoozed := func(fake *backendtest.Fake) error { return snoozeSession(context.Background(), fake, name, "tui") }
+	snoozed := func(fake *backendtest.Fake) error { return snoozeSession(context.Background(), fake, name, "tui", nil) }
 	pick := func(t *testing.T) error {
 		b, err := attachingBackend()
 		if err != nil {
@@ -667,6 +668,44 @@ func TestAttach_BringsBackASessionSnoozedAsItWasOpened(t *testing.T) {
 			}
 			if !slices.Equal(picker.flashes, []string{why}) {
 				t.Errorf("the picker opened flashing %q, want %q", picker.flashes, why)
+			}
+		})
+	}
+}
+
+// The sweep lowers a hydrating flag its session no longer needs, and one a
+// restore raised is judged as ever.
+func TestKeepsSaverOff(t *testing.T) {
+	const name = "api-x7Kd9a"
+	flagged := sessionindex.Entry{Name: name, CreatedAt: joinCreated, Asleep: sessionindex.Asleep{At: joinCreated, By: sessionindex.AsleepByStop, Flagged: true}}
+	restoring := sessionindex.Entry{Name: name, CreatedAt: joinCreated, Owed: true}
+
+	for _, tc := range []struct {
+		name    string
+		version string
+		stage   func(t *testing.T, dir string)
+		want    bool
+	}{
+		{"another build's saver, the flag the snooze's", "1.1.5", func(t *testing.T, dir string) { saveIndex(t, dir, flagged) }, true},
+		{"another build's saver, the flag a restore's", "1.1.5", func(t *testing.T, dir string) { saveIndex(t, dir, restoring) }, false},
+		{"another build's saver, the entry gone", "1.1.5", func(t *testing.T, dir string) { saveIndex(t, dir) }, false},
+		{"another build's saver, the index unread", "1.1.5", func(t *testing.T, dir string) {
+			if err := os.WriteFile(sessionindex.Path(dir), []byte("{"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}, true},
+		{"a saver that names no build", "dev", func(t *testing.T, dir string) { saveIndex(t, dir, flagged) }, true},
+		{"this build's saver", Version(), func(t *testing.T, dir string) { saveIndex(t, dir, flagged) }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := isolateStateDir(t)
+			if err := state.WriteVersionFile(dir, tc.version, nil); err != nil {
+				t.Fatal(err)
+			}
+			tc.stage(t, dir)
+
+			if got := keepsSaverOff(dir, name); got != tc.want {
+				t.Errorf("keepsSaverOff = %v, want %v", got, tc.want)
 			}
 		})
 	}
