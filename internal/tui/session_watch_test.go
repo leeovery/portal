@@ -230,6 +230,14 @@ func TestATakenSessionsReadIsAReading(t *testing.T) {
 			t.Error("the agent's change was lost")
 		}
 	})
+	t.Run("one that finds nothing new leaves the watch to its work", func(t *testing.T) {
+		p := taken(t)
+		read(t, p)
+		gen := p.watchGen
+		if read(t, p); p.watchGen != gen {
+			t.Error("the watch of the list began again")
+		}
+	})
 	t.Run("a listing begun before it", func(t *testing.T) {
 		p := taken(t)
 		older := p.readListing()
