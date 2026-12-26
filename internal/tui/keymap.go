@@ -17,6 +17,8 @@ type keymapEntry struct {
 	Destructive bool
 }
 
+func (e keymapEntry) named() string { return e.Key }
+
 // groupsKey opens the groups card. The list's last line names it too while a group is
 // hidden.
 const groupsKey = "g"
@@ -32,6 +34,8 @@ const (
 	foldKeyGlyph = "→"
 	// hideKey hides the group the cursor is in.
 	hideKey = "h"
+	// snoozeKey snoozes the session under the cursor.
+	snoozeKey = "z"
 )
 
 // Stays a pure static function: the `t`/`m` blocked-key filters are applied at
@@ -52,7 +56,7 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "n", Action: "new", HelpAction: "Start a new session"},
 		{Key: "/", Action: "find", HelpAction: "Find a session"},
 		{Key: "⇥", Action: "more keys", HelpAction: "Act on a match, when finding"},
-		{Key: "z", Action: "snooze", HelpAction: "Snooze the session", OfSession: true},
+		{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze the session", OfSession: true},
 		{Key: "r", Action: "rename", HelpAction: "Rename the session", OfSession: true},
 		{Key: "k", Action: "kill", HelpAction: "Kill the session", OfSession: true, Destructive: true},
 		{Key: "e", Action: "edit project", HelpAction: "Edit the session's project", OfSession: true},

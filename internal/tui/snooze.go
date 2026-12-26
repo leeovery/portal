@@ -65,13 +65,15 @@ func (m Model) handleSnoozeKey() (tea.Model, tea.Cmd) {
 	return m.askSnooze(si.Session, false)
 }
 
+// snoozable reports whether s is one to snooze: neither asleep nor on its way there.
+func (m Model) snoozable(s Session) bool { return !s.Asleep && !m.snoozing[s.Name] }
+
 // askSnooze snoozes s, asking first while anything in it is at work, or where
 // nothing can tell, as of one that isn't answering. One asleep, or already being
 // snoozed, is left as it is. fromInside is the snooze key's ask,
 // from inside the session, whose cancel goes back into it.
 func (m Model) askSnooze(s Session, fromInside bool) (Model, tea.Cmd) {
-	switch {
-	case m.sessionSnoozer == nil, s.Asleep, m.snoozing[s.Name]:
+	if m.sessionSnoozer == nil || !m.snoozable(s) {
 		return m, nil
 	}
 	work := m.sessionSnoozer.Work(s)

@@ -9,8 +9,8 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-// The keys the list's footer names, most wanted first, since they go from the
-// right where they don't fit. Each is worded by the page's keymap.
+// The keys the list's footer names, most wanted first, since the last go where they
+// don't all fit. Each is worded by the page's keymap.
 var (
 	footerKeys        = []string{"⏎", previewKeyGlyph, "s", groupsKey, "n", "z", "/", "m"}
 	groupedFooterKeys = []string{"⏎", previewKeyGlyph, "s", foldKeyGlyph, groupsKey, hideKey, "e", "n", "/"}
@@ -26,7 +26,7 @@ var (
 // list.
 var (
 	noMatchKeys     = []keymapEntry{{Key: "esc", Action: "clear"}}
-	findingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "⇥", Action: "more keys"}, {Key: "esc", Action: "clear"}, {Key: "↑↓", Action: "move"}}
+	findingKeys     = []keymapEntry{{Key: "⏎", Action: "open", OfSession: true}, {Key: "⇥", Action: "more keys"}, {Key: "esc", Action: "clear"}, {Key: "↑↓", Action: "move"}}
 	pickFindingKeys = []keymapEntry{{Key: "⏎", Action: "browse"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "clear"}}
 	pickingNoneKeys = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "esc", Action: "cancel"}}
 	pickingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "m", Action: "pick", OfSession: true}, {Key: previewKeyGlyph, Action: "preview", OfSession: true}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "cancel"}}
@@ -69,20 +69,24 @@ func (m Model) keysForNow() []keymapEntry {
 	case m.multiSelectMode:
 		return m.workingHere(pickingKeys)
 	case m.sessionList.SettingFilter():
-		return findingKeys
+		return m.working(findingKeys)
 	case m.finding():
-		return reworded(keysNamed(m.sessionsHelpKeymap(), foundKeys), foundWords)
+		return reworded(m.working(keysNamed(m.sessionsHelpKeymap(), foundKeys)), foundWords)
 	case m.sessionListMode == prefs.ModeByGroup:
 		return m.workingHere(keysNamed(m.sessionsHelpKeymap(), groupedFooterKeys))
 	}
 	return m.workingHere(keysNamed(m.sessionsHelpKeymap(), footerKeys))
 }
 
-// workingHere is entries but for those that do nothing on the line under the cursor.
-// On one that is no session's, a heading or a group's asleep sessions, → comes first,
+// working is entries but for those that do nothing on the line under the cursor.
+func (m Model) working(entries []keymapEntry) []keymapEntry {
+	return slices.DeleteFunc(slices.Clone(entries), func(e keymapEntry) bool { return !m.worksHere(e) })
+}
+
+// workingHere is working where the line can fold. On one that is no session's, a heading or a group's asleep sessions, → comes first,
 // for what it does there.
 func (m Model) workingHere(entries []keymapEntry) []keymapEntry {
-	entries = slices.DeleteFunc(slices.Clone(entries), func(e keymapEntry) bool { return !m.worksHere(e) })
+	entries = m.working(entries)
 	f, folds := m.foldOf(m.highlighted())
 	if _, onSession := m.previewed(); !folds || onSession {
 		return entries
@@ -100,8 +104,22 @@ func (m Model) worksHere(e keymapEntry) bool {
 	case e.Key == previewKeyGlyph && m.previewForm() == previewBeside:
 		return true
 	}
-	_, onSession := m.previewed()
+	s, onSession := m.previewed()
+	if e.Key == snoozeKey {
+		return onSession && m.snoozable(s)
+	}
 	return !e.OfSession || onSession
+}
+
+// snoozeLast has z drawn after the rest of a footer's keys, however much sooner it is
+// wanted: it alone comes and goes from one session to the next, and so the rest keep
+// their places.
+func snoozeLast[K interface{ named() string }](keys []K) []K {
+	i := slices.IndexFunc(keys, func(k K) bool { return k.named() == snoozeKey })
+	if i < 0 {
+		return keys
+	}
+	return append(slices.Delete(slices.Clone(keys), i, i+1), keys[i])
 }
 
 // keysForNoRow are those of the ones keysForNow would name that do anything where the
@@ -137,26 +155,28 @@ const (
 )
 
 // renderSessionsFooter is the footer's rule and its row of keys, what each does
-// beside it. Those that don't fit w go from the right, the help key staying.
+// beside it. Those that don't fit w go, the least wanted first, the help key staying.
 func renderSessionsFooter(entries []keymapEntry, w int, th theme.Theme, colourless bool) string {
 	help := boldKeyHint(keymapEntry{Key: "?", Action: "help"}, th, colourless)
 	helpWidth := lipgloss.Width(help)
-	var row strings.Builder
-	at := 0
-	for i, e := range entries {
-		hint := boldKeyHint(e, th, colourless)
-		if i > 0 {
-			hint = headerCanvasBg(th, colourless).Render(spaces(footerKeyGap)) + hint
-		}
-		width := lipgloss.Width(hint)
-		if at+width > w-helpWidth-footerHelpGap {
-			break
-		}
-		row.WriteString(hint)
-		at += width
+	var hints []string
+	for _, e := range snoozeLast(footerFitting(entries, w-helpWidth-footerHelpGap)) {
+		hints = append(hints, boldKeyHint(e, th, colourless))
 	}
-	keys := assembleRightAnchoredRow(row.String(), at, help, helpWidth, w, th, colourless)
+	row := strings.Join(hints, headerCanvasBg(th, colourless).Render(spaces(footerKeyGap)))
+	keys := assembleRightAnchoredRow(row, lipgloss.Width(row), help, helpWidth, w, th, colourless)
 	return lipgloss.JoinVertical(lipgloss.Left, footerTopRule(w, th, colourless), keys)
+}
+
+// footerFitting are the first of entries, as many as room has the cells for.
+func footerFitting(entries []keymapEntry, room int) []keymapEntry {
+	at := -footerKeyGap
+	for i, e := range entries {
+		if at += footerKeyGap + lipgloss.Width(e.Key+" "+e.Action); at > room {
+			return entries[:i]
+		}
+	}
+	return entries
 }
 
 func boldKeyHint(e keymapEntry, th theme.Theme, colourless bool) string {

@@ -241,9 +241,10 @@ func groupOf(item any) string {
 	return ""
 }
 
-// noGroupsYet is whether the list goes by group with no group to go by.
+// noGroupsYet is whether the list goes by group with no group to go by. While finding
+// it goes by none.
 func (m Model) noGroupsYet() bool {
-	return m.sessionListMode == prefs.ModeByGroup && m.projectsLoaded && m.projectsErr == nil && !anyGroupsExist(m.catalog)
+	return m.sessionListMode == prefs.ModeByGroup && !m.finding() && m.projectsLoaded && m.projectsErr == nil && !anyGroupsExist(m.catalog)
 }
 
 // anyGroupsExist is whether any project could be in a group, whatever sessions

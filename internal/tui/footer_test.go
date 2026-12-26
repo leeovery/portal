@@ -60,7 +60,7 @@ func TestSessionsFooter_NamesTheKeysOfWhatIsShown(t *testing.T) {
 		"a filter open":            {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
 		"a pick's filter open":     {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("a", list.Filtering) }, "⏎ browse   ↑↓ move   esc clear"},
 		"no match":                 {func(m *Model) { m.sessionList.filterTo("zz", list.Filtering) }, "esc clear"},
-		"a filter kept":            {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ␣ preview   z snooze   / type again   esc clear   r rename   k kill   m pick several"},
+		"a filter kept":            {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ␣ preview   / type again   esc clear   r rename   k kill   m pick several   z snooze"},
 		"picking":                  {func(m *Model) { m.multiSelectMode = true }, "⏎ open   m pick   ␣ preview   ↑↓ move   esc cancel"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -71,12 +71,12 @@ func TestSessionsFooter_NamesTheKeysOfWhatIsShown(t *testing.T) {
 	}
 }
 
-// foldedList is by group: acme, with alpha awake and bravo asleep, and loose, in no
+// foldedList is by group: acme, with alpha awake and bravo asleep, and spare, in no
 // group. Every key has all it needs to act.
 func foldedList(t *testing.T, w int) Model {
 	t.Helper()
 	const folder = "/code/acme"
-	m := listModel(t, prefs.ModeByGroup, w, 30, []Session{{Name: "alpha", Project: folder}, {Name: "bravo", Project: folder, Asleep: true}, {Name: "loose"}}, project.Catalog{
+	m := listModel(t, prefs.ModeByGroup, w, 30, []Session{{Name: "alpha", Project: folder}, {Name: "bravo", Project: folder, Asleep: true}, {Name: "spare"}}, project.Catalog{
 		Projects: []project.Project{{Path: folder, Name: "api", Group: "acme"}},
 		Groups:   []project.Group{{Name: "acme"}},
 	})
@@ -125,7 +125,7 @@ func TestSessionsFooter_ByGroupNamesWhatWorksOnTheLine(t *testing.T) {
 		"those, listed":                  {line: asleep, open: true, fold: "fold asleep"},
 		"a session":                      {line: lineID{lineSession, "alpha"}, fold: "fold"},
 		"an asleep session":              {line: lineID{lineSession, "bravo"}, open: true, fold: "fold"},
-		"a session in no group":          {line: lineID{lineSession, "loose"}, fold: "fold"},
+		"a session in no group":          {line: lineID{lineSession, "spare"}, fold: "fold"},
 	} {
 		for shown, opens := range map[string]bool{"": false, ", the preview open": true} {
 			t.Run(name+shown, func(t *testing.T) {
@@ -193,6 +193,81 @@ func TestSessionsFooter_OnAFoldedLine(t *testing.T) {
 	}
 }
 
+// z does nothing to a session asleep, or going there, so no footer names it on one.
+// The keys that both rows have keep their places as the cursor crosses between.
+func TestSessionsFooter_NamesSnoozeOnlyWhereItSnoozes(t *testing.T) {
+	const awake, resting, going = "alpha", "bravo", "spare"
+	for name, tt := range map[string]struct {
+		width int
+		shown func(m *Model)
+		wide  bool
+	}{
+		"by state":              {173, func(m *Model) { m.sessionListMode = prefs.ModeByState }, true},
+		"by state, on a phone":  {73, func(m *Model) { m.sessionListMode = prefs.ModeByState }, false},
+		"most recent":           {173, func(m *Model) { m.sessionListMode = prefs.ModeMostRecent }, true},
+		"beside the preview":    {173, func(m *Model) { m.sessionListMode = prefs.ModeByState; m.preview.open(true) }, true},
+		"found":                 {173, func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, true},
+		"found, on a phone":     {73, func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, false},
+		"over the whole screen": {73, func(m *Model) { m.sessionListMode = prefs.ModeByState; m.preview.open(true) }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			footers := map[string]string{}
+			for _, session := range []string{awake, resting, going} {
+				m := foldedList(t, tt.width)
+				m.snoozing = map[string]bool{going: true}
+				tt.shown(&m)
+				m.rebuildSessionList()
+				if !m.highlight(lineID{lineSession, session}) {
+					t.Fatalf("%s isn't listed:\n%s", session, drawn(m))
+				}
+				m, _ = pressKeys(m, press('x')) // Its preview, open, is read.
+				rows := screen(m)
+				footer := strings.TrimSuffix(strings.TrimRight(rows[len(rows)-1], " "), wantFooterHelpAnchor)
+				footers[session] = strings.TrimRight(footer, " ")
+
+				snoozer := &snoozerStub{}
+				m.sessionSnoozer = snoozer
+				pressKeys(m, press('z'))
+				if named := strings.Contains(footer, "z snooze"); named != (len(snoozer.asked) == 1) {
+					t.Errorf("on %s the footer reads %q, and z snoozed %q", session, footer, snoozer.asked)
+				}
+			}
+			without := strings.TrimRight(strings.TrimSuffix(footers[awake], "z snooze"), " ")
+			for _, session := range []string{resting, going} {
+				if got := footers[session]; without == footers[awake] || !strings.HasPrefix(got, without) || tt.wide && got != without {
+					t.Errorf("crossing to %s the footer goes from %q to %q", session, footers[awake], got)
+				}
+			}
+		})
+	}
+}
+
+// With the box open and nothing typed the cursor may still be on a line that is no
+// session's, which Enter opens nothing from.
+func TestSessionsFooter_TheBoxNamesOpenOnlyOnASession(t *testing.T) {
+	for _, tt := range []struct {
+		line lineID
+		want string
+	}{
+		{lineID{lineGroup, "acme"}, "⇥ more keys   esc clear   ↑↓ move"},
+		{lineID{lineAsleep, "acme"}, "⇥ more keys   esc clear   ↑↓ move"},
+		{lineID{lineSession, "alpha"}, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
+	} {
+		m := foldedList(t, 108)
+		m.highlight(tt.line)
+		m, _ = pressKeys(m, keySlash)
+		if m.highlighted() == nil || idOf(m.highlighted()) != tt.line || !m.sessionList.SettingFilter() {
+			t.Fatalf("the box open, the cursor is on %v, want %v", m.highlighted(), tt.line)
+		}
+		if got, _ := splitFooterRow(footerRowVisible(t, sessionsFooterOf(m))); got != tt.want {
+			t.Errorf("on %v the footer names %q, want %q", tt.line, got, tt.want)
+		}
+		if opens := acts(m, keyEnter); opens != strings.HasPrefix(tt.want, "⏎") {
+			t.Errorf("on %v Enter does something: %v", tt.line, opens)
+		}
+	}
+}
+
 // On a phone the box still names the way out of it to the keys, and the matches it
 // is left for what is most wanted of one.
 func TestSessionsFooter_FindingOnAPhoneKeepsWhatMattersMost(t *testing.T) {
@@ -203,7 +278,7 @@ func TestSessionsFooter_FindingOnAPhoneKeepsWhatMattersMost(t *testing.T) {
 	}{
 		{73, list.Filtering, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
 		{50, list.Filtering, "⏎ open   ⇥ more keys   esc clear"},
-		{73, list.FilterApplied, "⏎ open   ␣ preview   z snooze   / type again   esc clear"},
+		{73, list.FilterApplied, "⏎ open   ␣ preview   / type again   esc clear   z snooze"},
 		{50, list.FilterApplied, "⏎ open   ␣ preview   z snooze"},
 	} {
 		m := listModel(t, prefs.ModeByState, tt.width, 30, pointerSessions("alpha", "bravo"), project.Catalog{})

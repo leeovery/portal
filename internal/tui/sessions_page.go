@@ -286,7 +286,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m.handleKillKey()
-		case isRuneKey(msg, "z"):
+		case isRuneKey(msg, snoozeKey):
 			if m.multiSelectMode {
 				return m, nil
 			}

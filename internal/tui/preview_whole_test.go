@@ -24,8 +24,8 @@ func footerOf(m Model) string {
 // rest go from the right as the screen narrows.
 func TestWholePreview_TheFooterAlwaysNamesTheWayBack(t *testing.T) {
 	for width, want := range map[int]string{
-		99: "  ⏎ open   ↑↓ next session   z snooze   ␣ back to the list",
-		60: "  ⏎ open   ↑↓ next session   z snooze   ␣ back to the list",
+		99: "  ⏎ open   ↑↓ next session   ␣ back to the list   z snooze",
+		60: "  ⏎ open   ↑↓ next session   ␣ back to the list   z snooze",
 		59: "  ⏎ open   ↑↓ next session   ␣ back to the list",
 		50: "  ⏎ open   ↑↓ next session   ␣ back to the list",
 		48: "  ⏎ open   ␣ back to the list",

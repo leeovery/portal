@@ -30,7 +30,7 @@ var (
 		tea.KeyPressMsg{Code: tea.KeyDown},
 	}
 	snoozePreviewed = previewKey{
-		keymapEntry{Key: "z", Action: "snooze", HelpAction: "Snooze the session"},
+		keymapEntry{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze the session"},
 		tea.KeyPressMsg{Code: 'z', Text: "z"},
 	}
 	leavePreview = previewKey{
@@ -72,22 +72,30 @@ type placedKey struct {
 	from, to int
 }
 
-// placedPreviewKeys are the footer's keys that fit the screen. The way back is
-// always one, since someone who only taps has no other.
+// placedPreviewKeys are the footer's keys that work and fit the screen. The way back
+// is always one, since someone who only taps has no other.
 func (m Model) placedPreviewKeys() []placedKey {
 	w, _ := m.termDims()
 	keys := m.wholePreviewKeys()
 	back := keys[len(keys)-1]
-	at, edge := Hinset, w-Hinset-back.cells()
-	var placed []placedKey
+	room := w - 2*Hinset - back.cells()
+	var fitting []previewKey
 	for _, k := range keys[:len(keys)-1] {
-		if at+k.cells()+footerKeyGap > edge {
+		if !m.worksHere(k.keymapEntry) {
+			continue
+		}
+		if room -= k.cells() + footerKeyGap; room < 0 {
 			break
 		}
+		fitting = append(fitting, k)
+	}
+	at := Hinset
+	var placed []placedKey
+	for _, k := range snoozeLast(append(fitting, back)) {
 		placed = append(placed, placedKey{k, at, at + k.cells()})
 		at += k.cells() + footerKeyGap
 	}
-	return append(placed, placedKey{back, at, at + back.cells()})
+	return placed
 }
 
 func (k previewKey) cells() int { return ansi.StringWidth(k.Key + " " + k.Action) }
@@ -163,7 +171,7 @@ func (m Model) updateWholePreview(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleMultiSelectEnter()
 	case keyIsCode(key, tea.KeyEnter):
 		return m.openPreviewed()
-	case isRuneKey(key, "z") && !m.watchingTaken && !m.multiSelectMode:
+	case isRuneKey(key, snoozeKey) && !m.watchingTaken && !m.multiSelectMode:
 		return m.handleSnoozeKey()
 	}
 	return m, nil

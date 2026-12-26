@@ -23,9 +23,14 @@ var picked = []string{
 	"sessions-finding", "sessions-finding-phone", "sessions-restarted",
 }
 
-// refooted are those whose footer has since come to name another key, so that row is
-// held by their golden frames alone.
-var refooted = []string{"sessions-finding", "sessions-finding-phone"}
+// refooted are those whose footer has since come to name other keys, ⇥ in the find
+// box, or z last and on no asleep session, so that row is held by their golden frames
+// alone.
+var refooted = []string{
+	"sessions-finding", "sessions-finding-phone",
+	"sessions-by-state", "sessions-most-recent", "sessions-one-group", "sessions-snoozed", "sessions-restarted",
+	"preview-beside", "preview-beside-tablet", "preview-phone",
+}
 
 func TestEachScreenIsAsItWasPicked(t *testing.T) {
 	result, rejection, found := theme.NewSilentLoader().LoadBuiltin(pickedThemeSlug)

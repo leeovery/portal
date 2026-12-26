@@ -2,6 +2,7 @@ package tui
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -9,7 +10,7 @@ import (
 )
 
 const (
-	wantSessionsFooterCluster = "⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several"
+	wantSessionsFooterCluster = "⏎ open   ␣ preview   s order   g groups   n new   / find   m pick several   z snooze"
 	wantFooterHelpAnchor      = "? help"
 )
 
@@ -43,10 +44,11 @@ func TestFooterRevision_SessionsPinnedCopy(t *testing.T) {
 	}
 }
 
-// A narrower footer loses its keys one at a time, whole, from the right, and
+// A narrower footer loses its keys one at a time, whole, the least wanted first, and
 // its help key last of all.
-func TestFooterRevision_SessionsKeysGoFromTheRight(t *testing.T) {
+func TestFooterRevision_SessionsKeysGoLeastWantedFirst(t *testing.T) {
 	previous := wantSessionsFooterCluster
+	wanted := []string{"⏎ open", "␣ preview", "s order", "g groups", "n new", "z snooze", "/ find", "m pick several"}
 	for w := referenceFooterWidth; w >= 0; w-- {
 		footer := sessionsFooterAt(t, max(w, 1))
 		for i, line := range strings.Split(footer, "\n") {
@@ -56,8 +58,10 @@ func TestFooterRevision_SessionsKeysGoFromTheRight(t *testing.T) {
 		}
 		cluster, anchor := splitFooterRow(footerRowVisible(t, footer))
 		if cluster != previous {
-			if cut := previous[:max(strings.LastIndex(previous, "   "), 0)]; cluster != cut {
-				t.Fatalf("at %d cells the footer reads %q after %q, want its last key alone gone", w, cluster, previous)
+			goes := wanted[len(wanted)-1]
+			wanted = wanted[:len(wanted)-1]
+			if want := strings.Join(slices.DeleteFunc(strings.Split(previous, "   "), func(key string) bool { return key == goes }), "   "); cluster != want {
+				t.Fatalf("at %d cells the footer reads %q after %q, want %q alone gone", w, cluster, previous, goes)
 			}
 			previous = cluster
 		}

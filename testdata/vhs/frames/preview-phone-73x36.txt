@@ -33,4 +33,4 @@
 │  ▸▸ auto mode on (shift+tab to cycle)                                 │
 │                                                                       │
 ╰───────────────────────────────────────────────────────────────────────╯
-  ⏎ open   ↑↓ next session   z snooze   ␣ back to the list
+  ⏎ open   ↑↓ next session   ␣ back to the list   z snooze

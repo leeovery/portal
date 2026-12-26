@@ -200,7 +200,9 @@ func (w *walk) frame() frame {
 // footOf reads the whole-screen preview's keys off the row that draws them, once for
 // each it can be.
 func (w *walk) footOf() []footKey {
-	row := fmt.Sprint(w.termWidth, w.multiSelectMode, w.watchingTaken, len(w.selectedSessions))
+	shown := idOf(w.highlighted()).key
+	sleeps := w.snoozing[shown] || slices.ContainsFunc(w.Model.sessions, func(s Session) bool { return s.Name == shown && s.Asleep })
+	row := fmt.Sprint(w.termWidth, w.multiSelectMode, w.watchingTaken, len(w.selectedSessions), sleeps)
 	if _, read := w.foots[row]; !read {
 		w.foots[row] = w.readFoot()
 	}
@@ -227,7 +229,8 @@ func (w *walk) readFoot() []footKey {
 		from := len([]rune(before))
 		k := footKey{name, from, from + len([]rune(drawn))}
 		if name == "back" { // It goes on to say where to.
-			k.to = len([]rune(row))
+			to, _, _ := strings.Cut(row[len(before):], "   ")
+			k.to = from + len([]rune(to))
 		}
 		foot = append(foot, k)
 	}

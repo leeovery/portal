@@ -179,6 +179,30 @@ func TestNoGroupsBand_SaysTheKeysThatMakeOne(t *testing.T) {
 	}
 }
 
+// While finding, g is typed, or once the box is closed does nothing.
+func TestNoGroupsBand_IsNotSaidWhileFinding(t *testing.T) {
+	m := listModel(t, prefs.ModeByGroup, 80, 24, stepSessions("alpha", "bravo"), project.Catalog{})
+	for _, step := range []struct {
+		does string
+		keys []tea.KeyPressMsg
+		says bool
+	}{
+		{does: "nothing", says: true},
+		{does: "the box opened", keys: []tea.KeyPressMsg{keySlash}},
+		{does: "typed in", keys: []tea.KeyPressMsg{press('a')}},
+		{does: "the box closed on what it found", keys: []tea.KeyPressMsg{keyTab}},
+		{does: "that cleared", keys: []tea.KeyPressMsg{keyEsc}, says: true},
+	} {
+		m, _ = pressKeys(m, step.keys...)
+		if says := strings.Contains(drawn(m), noGroupsSignpostText); says != step.says {
+			t.Errorf("%s, it is said %v, want %v:\n%s", step.does, says, step.says, drawn(m))
+		}
+		if again := resizedTo(t, m, 80, 24); drawn(again) != drawn(m) {
+			t.Errorf("%s, the page is laid out as\n%s\nwant\n%s", step.does, drawn(m), drawn(again))
+		}
+	}
+}
+
 func TestNoticeSlot_NeverBothBandsSimultaneously(t *testing.T) {
 	dir := t.TempDir()
 	projects := []project.Project{{Path: dir, Name: "Portal"}}

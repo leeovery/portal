@@ -55,7 +55,9 @@ func (s shownIndex) show(live backend.Session) tui.Session {
 // showSilent is show for a session that did not answer, by the entry under its
 // name. It reports no creation to tell the entry's by, but a name all but never
 // comes back for another session, and one a take has only just left is silent for
-// a moment. What acts on it proves it first all the same.
+// a moment. A label, a snooze and the picker's own open are still refused for one
+// that stays silent. x /term is not: it attaches the one session it finds by its
+// name alone, as x with that name does.
 func (s shownIndex) showSilent(name string) tui.Session {
 	entry, _ := s.idx.Lookup(name)
 	return tui.Session{
