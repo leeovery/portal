@@ -32,7 +32,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. Press
 | `s` | Change the [order](#the-session-list): by state, by group, most recent (not while finding) |
 | `→` | [By group](#by-group), fold or open the group, or its sleeping sessions |
 | `h` | By group, hide the group |
-| `g` | Show hidden groups again, offered while one is hidden |
+| `g` | Open the [groups card](#the-groups-card): show one group alone, or hide, show, make, edit and delete them (not while finding) |
 | `m` | Multi-select mode: enter marks the highlighted session, then toggle any row's mark |
 | `t` | Open the theme picker |
 | `r` | Rename session (sets its [label](sessions.md#labels)) |
@@ -41,13 +41,13 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. Press
 | `e` | Edit the highlighted session's project: [name, aliases, group](#editing-a-project) |
 | `n` | [Start a session](#starting-a-session) |
 | `?` | Show the keys |
-| `q` / `Esc` | Quit (`Esc` first clears what you're finding by, or a [restart's band](#after-a-restart)) |
+| `q` / `Esc` | Quit (`Esc` first clears what you're finding by, shows every group again after [one alone](#the-groups-card), or clears a [restart's band](#after-a-restart)) |
 
 ## Mouse and touch
 
-The picker reads the mouse, so a wheel, a trackpad, or a swipe on a touch terminal moves the highlight through the sessions, the themes and the folders of the new-session card, and scrolls the preview when the pointer is over it. A scroll stays with what it began on: momentum still running as you close the preview or a panel doesn't carry into the list behind it.
+The picker reads the mouse, so a wheel, a trackpad, or a swipe on a touch terminal moves the highlight through the sessions, the themes and the lists the cards have, and scrolls the preview when the pointer is over it. A scroll stays with what it began on: momentum still running as you close the preview or a panel doesn't carry into the list behind it.
 
-Tapping a session opens it, as `Enter` would, and tapping a folder in the new-session card starts a session there; in multi-select a tap marks the row instead, as `m` would. Tapping a heading, or the preview beside the list, does nothing. Where the preview has the whole screen, tap a key its last line names to press it, `␣ back to the list` among them. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
+Tapping a session opens it, as `Enter` would, and tapping a folder in the new-session card starts a session there; in multi-select a tap marks the row instead, as `m` would. In the groups card a tap highlights a group, and one on a folder offered to link links it, or, from another group, moves it on a second tap. Tapping a heading, or the preview beside the list, does nothing. Where the preview has the whole screen, tap a key its last line names to press it, `␣ back to the list` among them. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
 
 ## The session list
 
@@ -88,7 +88,7 @@ After a logout or a crash that ended your sessions, the band says when they stop
 A group's heading counts its sessions in each state. Its sleeping sessions are folded into one line under the others, `z 9 asleep`.
 
 - **`→`** folds the group the highlight is in, or opens it again. On the asleep line it opens the sleeping sessions, and in among them it folds them away.
-- **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, and **`g`** shows them all again.
+- **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, but not while [one group is shown alone](#the-groups-card), and **`g`** opens the [groups card](#the-groups-card), which shows them again.
 - On a heading or an asleep line, `Enter`, `z` and `k` do nothing.
 
 Portal remembers what you fold and hide. With no groups at all, everything is under `no group`, with a hint on making one.
@@ -140,8 +140,8 @@ Type to narrow the list: what you type can be part of a project's name, alias, g
 - `Tab` (or `↑`/`↓`) moves between the fields, and `←`/`→` along the aliases or the groups.
 - To add an alias, land on `+ add`, press `Enter` (or `+`), type it, and press `Enter` to save.
 - Press `x` on an alias to remove it. One you have since pointed at another directory is kept, and the card says so.
-- An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken. Nor is any edit that can't be saved. The field goes back, and a line above the card's keys says why. For an alias that lasts until your next key; for a name or a group, until it has been up three seconds and you have pressed a key that isn't typed into a field. Close the card or quit before then and it is said over the list, in the next picker, or as Portal exits.
-- A group chosen is set on this project alone, and saved as you leave the field; `Ctrl+C` before then drops it, as does an error that ends Portal. `+ new` makes one. `f` goes back to its folder's group, and the line under the groups says which that is.
+- An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken. Nor is any edit that can't be saved. The field goes back, but for a new group's name, which stays in its box for you to change, and a line above the card's keys says why. For an alias that lasts until your next key; for a name or a group, until it has been up three seconds and you have pressed a key that isn't typed into a field, or until the new group's name is saved after all. Close the card or quit before then and it is said over the list, in the next picker, or as Portal exits.
+- A group chosen is set on this project alone, and saved as you leave the field; `Ctrl+C` before then drops it, as does an error that ends Portal. `+ new` makes one, or picks the one shown by the name you type. `f` goes back to its folder's group, and the line under the groups says which that is.
 - `d` removes the project, after a prompt: Portal forgets its name and group. Its sessions, its aliases and your files stay, and so do the folders linked to its group.
 - Every edit saves with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the card. Quit while one is still saving, or while a session is starting, and Portal waits for it, for six seconds at most, and says so if it failed or was still going.
 
@@ -160,7 +160,7 @@ A group is a name, such as a client's or a team's. A project is in one group at 
 - **Its folder.** Link a folder to a group, and every project under it is in that group, those you open later included. With one linked folder inside another, the nearest wins.
 - **Its own.** Set a project's own group, and it wins over its folder's.
 
-A project's [card](#editing-a-project) sets its own group, and [`xctl group`](commands.md#xctl-group) does both:
+The [groups card](#the-groups-card) links folders, a project's [card](#editing-a-project) sets its own group, and [`xctl group`](commands.md#xctl-group) does both:
 
 ```bash
 xctl group link harbour ~/Code/harbour   # everything under ~/Code/harbour is in harbour
@@ -170,6 +170,33 @@ xctl group add personal blog             # the project blog is in personal, wher
 - A group's name is any printable text, with the spaces around it dropped. Names that differ only in case are one group: `Work` and `work` are the same.
 - A linked folder that isn't there for now, such as one on a disk you've unplugged, keeps its link.
 - Deleting a group deletes no project and no session.
+
+### The groups card
+
+`g` on the list opens a card of every group, on the one the highlight is in, or the one shown alone. Each has its folders, how many projects are in it, and how many of its sessions are in each state, those asleep left out. A hidden group says `hidden` in their place, even while one of its sessions is asking you something.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Move up / down |
+| `Enter` | Show only this group, or on `all groups`, every one but those hidden |
+| `h` | Hide the group, or show it again. On `all groups`, show every hidden one |
+| `n` | Make a group: type its name and press `Enter`, and its own card opens for its folders |
+| `e` | Open the group's own card, for its name and its folders |
+| `d` | Delete the group, after a confirmation |
+| `Esc` | Back to the list |
+
+**One group alone.** The list shows only that group's sessions, in any order, even where the group is hidden, and the top right counts those alone. A band says `Showing harbour only.` until `Esc` shows every group again. `no group` can be shown alone too. It lasts until you close the picker. [Finding](#finding-a-session) still looks in every group, and goes back to the one shown. Hide that group, and it goes off the list with the others back. Delete it, and every group is shown. So it is when another program renames or deletes it, and the picker says why. A session you start for another group is made, and waits off the list until every group is shown.
+
+A group you had [folded](#by-group) opens as you show it alone.
+
+A group's name is its own once it's saved. Until then Portal changes no group, and says it is still saving. A name another program has given a group meanwhile is refused, and stays in its box for you to change.
+
+A group's own card has a **Name** and its **Folders**. `Tab` moves between the two, and `←`/`→` along the folders.
+
+- To link a folder, land on `+ add` and press `Enter`, then type its path. The folder is offered once Portal has found it, with those you could go on to under it, and `Enter` links the highlighted one.
+- A folder is linked to one group. One linked to another says so, and moves only when you press `Enter` again.
+- `Enter` on a folder changes it for another, and `x` unlinks it. Its files are left alone.
+- Each change saves as you make it, as [a project's](#editing-a-project) do. If the group is renamed or deleted elsewhere while its card is open, the card says it has gone and changes nothing.
 
 **Groups took the place of tags.** Each tag you had is a group now, set on the projects that carried it. A project with several tags took the first; the log names the others.
 
@@ -224,7 +251,7 @@ Press **`Enter`** to open every marked session at once, each attached in its own
 | `Esc` | Cancel and clear the selection |
 | `z`, `r`, `k`, `n`, `e` | Nothing, until you leave the mode |
 
-Marks are sticky across filtering, scrolling, reordering, and the `Space`-preview round-trip; a session killed elsewhere while you were in the mode drops out of the selection. While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
+Marks are sticky across filtering, scrolling, reordering, hiding a group, [showing one alone](#the-groups-card), and the `Space`-preview round-trip, and `Enter` opens every one, shown or not. The top left says how many aren't, as `2 selected, 1 not shown`; a session killed elsewhere while you were in the mode drops out of the selection. While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
 
 Before any window opens, Portal asks each marked session whether it is there. If one has gone or isn't answering, nothing opens, and the line above the list names it. One that has gone loses its mark; one not answering keeps it, so `Enter` asks it again.
 

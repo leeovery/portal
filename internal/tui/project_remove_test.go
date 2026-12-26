@@ -142,7 +142,7 @@ func TestRemoveProjectPrompt_LongPathTruncates(t *testing.T) {
 		if frameWidth == 0 && strings.HasPrefix(strings.TrimSpace(line), panelFrameTopLeft) {
 			frameWidth = len([]rune(strings.TrimSpace(line)))
 		}
-		if strings.Contains(line, "…") && strings.Contains(line, "Users") {
+		if strings.Contains(line, "…") && strings.Contains(line, "segment/end ") {
 			pathLine = line
 		}
 	}

@@ -94,6 +94,11 @@ const listFloor = 6
 // among them, so the page keeps its footer, its list's floor, and at least half of
 // the rows the two share.
 func (m Model) stayingBandRows() int {
-	shared := m.sessionsHeight() - headerRows - blankOverFooter - footerRows
+	shared := m.sharedRows()
 	return min(shared-listFloor, shared/2)
+}
+
+// sharedRows is how many rows the notice band and the list have between them.
+func (m Model) sharedRows() int {
+	return m.sessionsHeight() - headerRows - blankOverFooter - footerRows
 }

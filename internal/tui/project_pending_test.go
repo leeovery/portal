@@ -138,7 +138,7 @@ func hidingList(t *testing.T) (Model, *memoryProjects) {
 	t.Helper()
 	store := &memoryProjects{catalog: orderedCatalog(), held: make(chan struct{})}
 	m := listModel(t, prefs.ModeByGroup, 100, 40, orderedSessions(), store.catalog)
-	m.groupHider, m.projectStore = store, store
+	m.groupEditor, m.projectStore = store, store
 	m.sessionList.moveTo(lineID{lineSession, "chart"})
 	return m, store
 }
@@ -170,8 +170,10 @@ func TestAGroupThatCouldntBeHiddenComesBack(t *testing.T) {
 func TestGroupsThatCouldntBeShownStayHiddenAndSayWhy(t *testing.T) {
 	store := &memoryProjects{catalog: orderedCatalog("Lumen"), err: errDisk}
 	m := listModel(t, prefs.ModeByGroup, 100, 40, orderedSessions(), store.catalog)
-	m.groupHider, m.projectStore = store, store
-	m, cmd := pressKeys(m, keyG)
+	m.groupEditor, m.projectStore = store, store
+	m, _ = pressKeys(m, keyG)
+	m.groups.list.at = everyGroupKey
+	m, cmd := pressKeys(m, keyH)
 	m = settledAll(t, m, cmd)
 	if got := itemsOf(m.sessionList.Items()); strings.Contains(got, "Lumen") || !strings.Contains(drawn(m), "couldn't show every group: "+errDisk.Error()) {
 		t.Errorf("the list holds %q, want Lumen hidden still, and why:\n%s", got, drawn(m))

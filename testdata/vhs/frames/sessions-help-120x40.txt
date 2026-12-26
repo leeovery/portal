@@ -14,6 +14,7 @@
                                 │  s            Order by state, group or most recent   │
                                 │  →            Fold or open a group, or its asleep    │
                                 │  h            Hide the group, when by group          │
+                                │  g            Show one group, hide or edit them      │
                                 │  n            Start a new session                    │
                                 │  /            Find a session                         │
                                 │  z            Snooze the session                     │
@@ -33,7 +34,6 @@
                                 │  z            Asleep: opening it brings it back      │
                                 │  !            Not answering                          │
                                 ╰──────────────────────────────────────────────────────╯
-
 
 
 

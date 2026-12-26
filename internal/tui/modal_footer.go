@@ -40,10 +40,6 @@ func keyColumnRow(glyph, label string, keyStyle, labelStyle lipgloss.Style, colu
 	return lipgloss.JoinHorizontal(lipgloss.Top, key, pad, gapSeg, labelStyle.Render(label))
 }
 
-func renderConfirmCancelFooter(confirmKey, confirmLabel, cancelKey, cancelLabel string, th theme.Theme, colourless bool) string {
-	return renderModalFooter([]footerHintGroup{{confirmKey, confirmLabel}, {cancelKey, cancelLabel}}, th, colourless)
-}
-
 // renderModalFooter lays a modal's key hints out on one row, modalFooterGap
 // apart.
 func renderModalFooter(groups []footerHintGroup, th theme.Theme, colourless bool) string {
@@ -55,6 +51,20 @@ func renderModalFooter(groups []footerHintGroup, th theme.Theme, colourless bool
 		parts = append(parts, renderKeyHint(g.key, g.label, th.AccentKey, th, colourless))
 	}
 	return lipgloss.JoinHorizontal(lipgloss.Top, parts...)
+}
+
+// modalFooterRows is renderModalFooter over as many rows as keep each to width, a
+// hint wider than that on its own.
+func modalFooterRows(groups []footerHintGroup, width int, th theme.Theme, colourless bool) []string {
+	var rows []string
+	from := 0
+	for to := 1; to <= len(groups); to++ {
+		if to == len(groups) || lipgloss.Width(renderModalFooter(groups[from:to+1], th, colourless)) > width {
+			rows = append(rows, renderModalFooter(groups[from:to], th, colourless))
+			from = to
+		}
+	}
+	return rows
 }
 
 const modalFooterGap = "   "

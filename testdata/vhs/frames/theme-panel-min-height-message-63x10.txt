@@ -7,4 +7,4 @@
     ? lumen-sync-engine              │ ⏎   set theme
                                      │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
-  ⏎ open   ␣ preview   s order   n ne│ esc close
+  ⏎ open   ␣ preview   s order   g gr│ esc close

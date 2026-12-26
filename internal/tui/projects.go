@@ -26,13 +26,15 @@ func (m *Model) setCatalog(stored project.Catalog) {
 }
 
 // showCatalog has everything read the projects with what is being saved of them
-// made, and what is worked out from them follow.
+// made, but for a group's name, and what is worked out from them follow.
 func (m *Model) showCatalog() {
 	m.catalog = m.storedCatalog
 	for _, save := range m.saves {
-		m.catalog = save.show(m.catalog, m.keyOf)
+		if save.naming == (naming{}) {
+			m.catalog = save.show(m.catalog, m.keyOf)
+		}
 	}
-	m.places.index = project.NewIndexBy(m.catalog, m.keyOf)
+	m.places.index, m.alone = project.NewIndexBy(m.catalog, m.keyOf), m.alone.within(m.catalog)
 	m.tellCards()
 }
 
@@ -75,20 +77,22 @@ func (m Model) readProjects() ProjectsLoadedMsg {
 // there are, saying so where there are any, since with none the new-session card
 // does in their place, and where no save's failure is to be said, which is the more
 // useful of the two. One that began before the last good one to land changes
-// nothing.
+// nothing, nor does one while a group is being named (group_naming.go).
 func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
-	m.projectsLoaded = true
-	late := outrun(m.projectsRead, msg.read)
+	late := m.beingNamed() != nil || outrun(m.projectsRead, msg.read)
 	if !late {
+		m.projectsLoaded = true
 		m.projectsErr, m.projectsStamp = msg.Err, msg.stamp.Projects
 	}
 	var cmd tea.Cmd
 	switch {
 	case late:
 	case msg.Err == nil:
+		alone := m.alone
 		m.projectsRead = max(m.projectsRead, msg.read)
 		m.setCatalog(project.Catalog{Projects: msg.Projects, Groups: msg.Groups})
 		m.forgetFoldsGone()
+		m.tellAloneGone(alone)
 	case m.failures.said() == "" && len(m.catalog.Projects) > 0:
 		message, _ := projectsFault(msg.Err)
 		cmd = m.sayFailed(errors.New(message))

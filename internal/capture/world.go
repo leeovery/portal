@@ -202,6 +202,31 @@ func sessionsByGroupFoldedFixture() *Fixture {
 	return fx
 }
 
+// One group shown alone, from the groups card, whose cursor opens on it.
+func sessionsOneGroupFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.projectStore = "sessions-one-group", designedProjects("lumen")
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('g'), keyEnter()}
+	return fx
+}
+
+// A group shown alone that no session is in.
+func sessionsOneGroupEmptyFixture() *Fixture {
+	fx := sessionsOneGroupFixture()
+	fx.name = "sessions-one-group-empty"
+	fx.projectStore.groups = slices.Insert(fx.projectStore.groups, 1, project.Group{Name: "quarry"})
+	fx.captureKeys = slices.Insert(fx.captureKeys, 1, arrowDown())
+	return fx
+}
+
+// Two marked, one of them in another group than the one then shown alone.
+func sessionsPickNotShownFixture() *Fixture {
+	fx := sessionsOneGroupFixture()
+	fx.name = "sessions-pick-not-shown"
+	fx.captureKeys = slices.Concat(keysTyping("m"), []tea.KeyPressMsg{arrowDown()}, keysTyping("m"), []tea.KeyPressMsg{{Code: tea.KeyUp}}, fx.captureKeys)
+	return fx
+}
+
 // A session just snoozed: the band saying so and how it comes back, the session
 // at the head of the asleep ones, and the cursor on the next.
 func sessionsSnoozedFixture() *Fixture {

@@ -97,7 +97,7 @@ func newCardStage() cardStage {
 
 func (s cardStage) deps() Deps {
 	return Deps{
-		Lister: fakeLister{}, Creator: s.creator, ProjectStore: s.store, ProjectEditor: s.store, AliasEditor: s.aliases,
+		Lister: fakeLister{}, Creator: s.creator, ProjectStore: s.store, ProjectEditor: s.store, GroupEditor: s.store, AliasEditor: s.aliases,
 		Folders: s.folders, DirKey: func(dir string) string { return dir }, Home: cardHome, CWD: "/home/user/code/tessera",
 	}
 }
@@ -401,7 +401,7 @@ func TestReadsOfWhatIsTypedAreFewAtOnce(t *testing.T) {
 	for _, r := range "abcdefghijklmnopqrstuvwxyz" {
 		m, _ = pressKeys(m, press(r), tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
-	if got := len(m.newSession.askingTyped); got < 2 || got > mostAsked+1 {
+	if got := len(m.reads.askingTyped); got < 2 || got > mostAsked+1 {
 		t.Errorf("%d reads are under way at once, want some, and no more than %d", got, mostAsked+1)
 	}
 }

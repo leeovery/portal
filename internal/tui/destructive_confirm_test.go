@@ -4,8 +4,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -126,12 +128,12 @@ func TestRenderDestructiveConfirm_KillSpec(t *testing.T) {
 
 func TestRenderDestructiveConfirm_RemoveSpec(t *testing.T) {
 	spec := destructiveConfirmSpec{
-		title:         removeTitle,
-		targetName:    "fern-v1-api",
-		extraBodyRows: []string{removalOfRow("/Users/lucygray/Code/fennel/fern-v1-api", testDarkTheme(t), false)},
-		consequence:   removeConsequence,
-		confirmKey:    removalConfirmKey,
-		confirmLabel:  removeLabelConfirm,
+		title:        removeTitle,
+		targetName:   "fern-v1-api",
+		under:        "/Users/lucygray/Code/fennel/fern-v1-api",
+		consequence:  removeConsequence,
+		confirmKey:   removalConfirmKey,
+		confirmLabel: removeLabelConfirm,
 	}
 	cases := []struct {
 		label      string
@@ -146,7 +148,6 @@ func TestRenderDestructiveConfirm_RemoveSpec(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.label, func(t *testing.T) {
-			spec.extraBodyRows = []string{removalOfRow("/Users/lucygray/Code/fennel/fern-v1-api", tc.th, tc.colourless)}
 			got := renderDestructiveConfirm(spec, tc.th, tc.colourless)
 			if got != tc.want {
 				t.Errorf("remove spec drift\n got: %q\nwant: %q", got, tc.want)
@@ -195,7 +196,7 @@ func TestDestructiveConsequenceRows_WordWrapAt52(t *testing.T) {
 	}
 }
 
-func TestDestructiveConfirmSpec_TargetAndReportRows(t *testing.T) {
+func TestDestructiveConfirmSpec_ReportRowsAndWidth(t *testing.T) {
 	th := testDarkTheme(t)
 	base := destructiveConfirmSpec{
 		title:        "Discard resume?",
@@ -204,23 +205,6 @@ func TestDestructiveConfirmSpec_TargetAndReportRows(t *testing.T) {
 		confirmKey:   "y",
 		confirmLabel: "discard",
 	}
-
-	t.Run("it renders targetRows in place of the single name row", func(t *testing.T) {
-		spec := base
-		spec.targetRows = []string{
-			headerStyle(th.StateDestructive, th, true).Render("first target row"),
-			headerStyle(th.StateDestructive, th, true).Render("second target row"),
-		}
-		body := destructiveConfirmCompartments(spec, destructiveBodyWidth, th, true)[1]
-		if got := []string{ansi.Strip(body[0]), ansi.Strip(body[1])}; got[0] != "first target row" || got[1] != "second target row" {
-			t.Errorf("the body opens with %q, want the two target rows", got)
-		}
-		for _, row := range body {
-			if strings.Contains(ansi.Strip(row), base.targetName) {
-				t.Errorf("the body still carries the single name row %q", ansi.Strip(row))
-			}
-		}
-	})
 
 	t.Run("it appends reportRows after the consequence rows", func(t *testing.T) {
 		spec := base
@@ -247,6 +231,79 @@ func TestDestructiveConfirmSpec_TargetAndReportRows(t *testing.T) {
 		want := []string{"Removes its name and", "group from Portal. Its", "aliases, your sessions", "and your files stay."}
 		if !reflect.DeepEqual(wrapped, want) {
 			t.Errorf("the consequence wraps\n got: %q\nwant: %q", wrapped, want)
+		}
+	})
+}
+
+// A prompt has to say which of two names that part only at their ends, or by a
+// space, it is of.
+func TestEveryPromptDrawsItsNameWholeAtEveryWidth(t *testing.T) {
+	long := strings.Repeat("observatory ", 6) + " for the harbour" + strings.Repeat("x", 60) + " north"
+	th := testDarkTheme(t)
+	s := Session{Name: "s1", Label: long}
+	gone := removal{title: removeTitle, name: long, of: "/code/" + long, consequence: removeConsequence, label: removeLabelConfirm}
+	prompts := map[string]func(w int) string{
+		"kill":        func(w int) string { return renderKillModalOnClearedCanvas(s, false, w, 40, th, true) },
+		"kill, asked": func(w int) string { return renderKillModalOnClearedCanvas(s, true, w, 40, th, true) },
+		"snooze":      func(w int) string { return renderSnoozeModalOnClearedCanvas(s, agents.AtWork, w, 40, th, true) },
+		"taken": func(w int) string {
+			return renderTakenModalOnClearedCanvas(long, "Ghostty on this Mac", false, w, 40, th, true)
+		},
+		"taken, ended": func(w int) string {
+			return renderTakenModalOnClearedCanvas(long, "Ghostty on this Mac", true, w, 40, th, true)
+		},
+		"a removal": func(w int) string {
+			m := groupsStage().openGroups(t, "invoices")
+			m = resizedTo(t, m, w+2*Hinset, 40+2*Vinset)
+			m.removing = gone
+			m.openCard(modalRemove)
+			return m.viewRemoval()
+		},
+	}
+	for name, draw := range prompts {
+		t.Run(name, func(t *testing.T) {
+			for width := 24; width <= 108; width++ {
+				view := ansi.Strip(draw(width))
+				var said strings.Builder
+				for row := range strings.SplitSeq(view, "\n") {
+					row = strings.TrimSpace(row)
+					if w := ansi.StringWidth(row); w > width || strings.HasPrefix(row, "╭") != strings.HasSuffix(row, "╮") || strings.HasPrefix(row, "│") != strings.HasSuffix(row, "│") {
+						t.Fatalf("at %d cells a row is %d wide, or isn't whole:\n%s", width, w, view)
+					}
+					said.WriteString(strings.TrimRight(strings.TrimPrefix(strings.Trim(row, "│"), "  "), " "))
+				}
+				if want := strings.ReplaceAll(long, " ", ""); !strings.Contains(strings.ReplaceAll(said.String(), " ", ""), want) {
+					t.Fatalf("at %d cells it doesn't say the name whole:\n%s", width, view)
+				}
+			}
+		})
+	}
+
+	t.Run("broken at a space of two cells", func(t *testing.T) {
+		const name = "observatory\u3000harbour\u3000lights\u2003\u2003north"
+		for width := 24; width <= 60; width++ {
+			view := ansi.Strip(renderKillModalOnClearedCanvas(Session{Name: "s1", Label: name}, false, width, 40, th, true))
+			if !utf8.ValidString(view) {
+				t.Fatalf("at %d cells it draws broken characters:\n%s", width, view)
+			}
+		}
+	})
+
+	t.Run("two that differ in a space", func(t *testing.T) {
+		const words = "observatory for the harbour lights"
+		for width := 24; width <= 60; width++ {
+			for i, r := range words {
+				if r != ' ' {
+					continue
+				}
+				wider := words[:i] + " " + words[i:]
+				draw := func(name string) string {
+					return renderKillModalOnClearedCanvas(Session{Name: "s1", Label: name}, false, width, 40, th, true)
+				}
+				if draw(words) == draw(wider) {
+					t.Fatalf("at %d cells %q and %q are drawn alike:\n%s", width, words, wider, draw(words))
+				}
+			}
 		}
 	})
 }

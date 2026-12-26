@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/leeovery/portal/internal/printable"
 )
@@ -57,6 +58,27 @@ func groupName(raw string) (string, error) {
 	return name, nil
 }
 
+// SameGroup reports whether two names are one group's: no two groups' differ only
+// in case.
+func SameGroup(a, b string) bool { return strings.EqualFold(a, b) }
+
+// GroupKey is name as groups are told apart by it: two names have one key exactly
+// where SameGroup has them one group's. A plain lower-casing has more, with İ, a
+// letter of its own, coming to i.
+func GroupKey(name string) string { return strings.Map(foldRune, name) }
+
+// foldRune is the one rune for r and each other that is r in another case.
+func foldRune(r rune) rune {
+	first := r
+	for other := unicode.SimpleFold(r); other != r; other = unicode.SimpleFold(other) {
+		first = min(first, other)
+	}
+	if lower := unicode.ToLower(first); strings.EqualFold(string(lower), string(first)) {
+		return lower
+	}
+	return first
+}
+
 // clone is a copy a change to which leaves c as it is.
 func (c Catalog) clone() Catalog {
 	c.Projects = slices.Clone(c.Projects)
@@ -69,7 +91,7 @@ func (c Catalog) clone() Catalog {
 
 // groupAt is the position of the group called name, in any case, or -1.
 func (c *Catalog) groupAt(name string) int {
-	return slices.IndexFunc(c.Groups, func(g Group) bool { return strings.EqualFold(g.Name, name) })
+	return slices.IndexFunc(c.Groups, func(g Group) bool { return SameGroup(g.Name, name) })
 }
 
 // ensureGroup is the position of the group called name, made when there is

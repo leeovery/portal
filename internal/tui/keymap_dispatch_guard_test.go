@@ -101,10 +101,7 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			return cmd != nil
 		}},
 		"g": {press: tea.KeyPressMsg{Code: 'g', Text: "g"}, honour: func(t *testing.T) bool {
-			m := groupedGuardModel(t)
-			m.catalog.Groups = []project.Group{{Name: "work", Hidden: true}}
-			_, cmd := m.updateSessionList(tea.KeyPressMsg{Code: 'g', Text: "g"})
-			return cmd != nil
+			return pressSession(t, groupedGuardModel(t), tea.KeyPressMsg{Code: 'g', Text: "g"}).modal == modalGroups
 		}},
 		"e": {press: tea.KeyPressMsg{Code: 'e', Text: "e"}, honour: func(t *testing.T) bool {
 			m := groupedGuardModel(t)
@@ -260,7 +257,7 @@ func groupedGuardModel(t *testing.T) Model {
 		Projects: []project.Project{{Path: folder, Name: "acme", Group: "work"}},
 		Groups:   []project.Group{{Name: "work"}},
 	})
-	m.groupHider, m.projectStore = &groupHiderStub{}, stubProjectStore{}
+	m.groupEditor, m.projectStore = &groupHiderStub{}, stubProjectStore{}
 	m.projectEditor, m.aliasEditor = &stubProjectEditor{}, &stubAliasEditor{}
 	m.sessionList.moveTo(lineID{lineGroup, "work"})
 	return m

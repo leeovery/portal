@@ -39,6 +39,7 @@ var sweptFully = map[string]string{
 	"sessions-by-state":         "the list by state",
 	"sessions-by-group":         "the list by group",
 	"sessions-most-recent":      "the list by most recent",
+	"sessions-one-group":        "one group alone",
 	"sessions-few":              "a list that fits",
 	"sessions-search-results":   "a session search",
 	"sessions-no-matches":       "a filter nothing matches, beside the preview",
@@ -47,6 +48,9 @@ var sweptFully = map[string]string{
 	"sessions-startup-warnings": "a page under the start-up warnings",
 	"new-session":               "the new-session card",
 	"project-card":              "a project's card",
+	"groups":                    "the groups card",
+	"group-card":                "a group's card",
+	"group-delete-long":         "a prompt",
 	"preview-screen":            "the preview of a short screen",
 	"preview-beside":            "the preview of a full one",
 	"loading-screen":            "the loading page",
@@ -443,7 +447,7 @@ func TestEveryListSaysThereIsMoreExactlyWhenItsItemsOutgrowItsRows(t *testing.T)
 
 // cutTheirBand are the drawings whose notice band takes fewer rows on a short
 // terminal, by design.
-var cutTheirBand = []string{"sessions-startup-warnings", "sessions-restarted"}
+var cutTheirBand = []string{"sessions-startup-warnings", "sessions-restarted", "sessions-one-group"}
 
 // drawnList is where a page draws its list: its first row, and the footer's
 // rule, two under the last.

@@ -204,13 +204,17 @@ func joined(known, said map[string]string) map[string]string {
 type dirKeysMsg struct{ answers }
 
 // findKeys asks the disk for the key of each folder there is to place a session
-// by, once each.
+// by.
 func (m *Model) findKeys() tea.Cmd {
+	return m.askKeys(m.places.folders(m.sessions, m.catalog))
+}
+
+// askKeys asks the disk for the key of each of dirs, once each.
+func (m *Model) askKeys(dirs []string) tea.Cmd {
 	if m.dirKey == nil {
 		return nil
 	}
-	dirs, asked := unasked(m.places.folders(m.sessions, m.catalog), m.dirsAsked)
-	m.dirsAsked = asked
+	dirs, m.dirsAsked = unasked(dirs, m.dirsAsked)
 	if len(dirs) == 0 {
 		return nil
 	}

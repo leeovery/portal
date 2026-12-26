@@ -149,7 +149,7 @@ func (m Model) typeInProjectCard(msg tea.Msg) (tea.Model, tea.Cmd) {
 // slot, and the group on the one the project is in.
 func (m Model) focusField(field editField) (tea.Model, tea.Cmd) {
 	save := m.saveGroupChosen()
-	m.edit.focus, m.edit.onNewGroup = field, false
+	m.edit.focus, m.edit.onNewGroup, m.edit.typing = field, false, typing{}
 	m.edit.aliases.toSlot()
 	if field == editFieldGroup {
 		m.edit.onNewGroup = len(m.groupsToChoose()) == 0
@@ -162,7 +162,9 @@ func (m *Model) moveElement(delta int) {
 	case editFieldAliases:
 		m.edit.aliases.move(delta)
 	case editFieldGroup:
-		m.moveGroup(delta)
+		if !m.refusedForName() {
+			m.moveGroup(delta)
+		}
 	}
 }
 
@@ -193,6 +195,10 @@ func (m *Model) typeInElement() {
 		value = m.edit.project.Name
 	case editFieldAliases:
 		value = m.edit.aliases.value()
+	case editFieldGroup:
+		if m.refusedForName() {
+			return
+		}
 	}
 	m.edit.typing.start(value)
 }
@@ -254,10 +260,15 @@ func (m Model) projectSpelled(path string) (project.Project, bool) {
 }
 
 // refreshProjectCard has the card say its project as the projects have it now.
-// One no longer there stays as it was last.
+// One no longer there stays as it was last. A group chosen that has gone is chosen
+// no more, and said to be, since to save it would make it again.
 func (m *Model) refreshProjectCard() {
 	if p, ok := m.projectSpelled(m.edit.project.Path); ok {
 		m.edit.project = p
+	}
+	if _, there := groupIn(m.catalog, m.edit.group.name); m.edit.chose && m.edit.group.own && !there {
+		m.edit.chose = false
+		m.failures.add(groupUnsaved(m.edit.project, fmt.Errorf(groupGoneAlready, m.edit.group.name)))
 	}
 }
 

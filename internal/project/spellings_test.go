@@ -126,7 +126,16 @@ func TestUnlinkFolder_FindsALinkByAnySpelling(t *testing.T) {
 // other Portal's change, and each new session, with it.
 func TestChangesResolveNoPathUnderTheLock(t *testing.T) {
 	for name, change := range map[string]func(s *project.Store, real string) error{
-		"link":        func(s *project.Store, real string) error { _, err := s.LinkFolder("quay", real, "cli"); return err },
+		"link": func(s *project.Store, real string) error { _, err := s.LinkFolder("quay", real, "cli"); return err },
+		"move": func(s *project.Store, real string) error {
+			_, err := s.MoveFolder(real, "clients", "", "cli")
+			return err
+		},
+		"replace": func(s *project.Store, real string) error {
+			_, err := s.ReplaceFolder(real, real+"/api", "", "clients", "cli")
+			return err
+		},
+		"add":         func(s *project.Store, _ string) error { return s.AddGroup("quay", "cli") },
 		"unlink":      func(s *project.Store, real string) error { _, err := s.UnlinkFolder(real, "cli"); return err },
 		"set-group":   func(s *project.Store, real string) error { _, err := s.SetGroup(real, "quay", "cli"); return err },
 		"clear-group": func(s *project.Store, real string) error { _, err := s.ClearGroup(real, "cli"); return err },

@@ -72,8 +72,9 @@ func (m Model) openingClaim() (notice, bool) {
 	if !m.opening.said || m.opening.name == "" {
 		return notice{}, false
 	}
-	label := m.rowOf(m.opening.name).DisplayName()
-	return notice{text: "Opening " + label + "…", label: label, hint: openingCancelHint}, true
+	said := noticeOf("Opening ", m.rowOf(m.opening.name).DisplayName(), "…")
+	said.hint = openingCancelHint
+	return said, true
 }
 
 // attention is what the user has in front of them: what is over the list, the row

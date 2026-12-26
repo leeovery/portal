@@ -267,6 +267,22 @@ func TestRenameModal_Colourless(t *testing.T) {
 	}
 }
 
+func TestRenameModal_FitsTheScreen(t *testing.T) {
+	th := testDarkTheme(t)
+	for width := 16; width <= 60; width++ {
+		view := ansi.Strip(renderRenameModalOnClearedCanvas(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", width, 40, th, true))
+		for row := range strings.SplitSeq(view, "\n") {
+			row = strings.TrimSpace(row)
+			if w := ansi.StringWidth(row); w > width || strings.HasPrefix(row, "╭") != strings.HasSuffix(row, "╮") || strings.HasPrefix(row, "│") != strings.HasSuffix(row, "│") {
+				t.Fatalf("at %d cells a row is %d wide, or isn't whole:\n%s", width, w, view)
+			}
+		}
+		if hint := renameKeyCancel + " " + renameLabelCancel; !strings.Contains(view, hint) {
+			t.Fatalf("at %d cells it doesn't say %q:\n%s", width, hint, view)
+		}
+	}
+}
+
 func TestRenameModal_LongOldNameTruncates(t *testing.T) {
 	longName := strings.Repeat("really-long-session-name-segment-", 6) + "end"
 	content := renderRenameModalContent(newRenameInput("short"), longName, testDarkTheme(t), false)

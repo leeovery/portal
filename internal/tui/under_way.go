@@ -15,9 +15,8 @@ import (
 // does next, quitting included: a change to the projects, or a session to start.
 type underWay struct {
 	act
-	// show makes the change to a catalog, telling folders apart by key, so that it
-	// is shown before it is stored. A session has none.
-	show func(c project.Catalog, key func(string) string) project.Catalog
+	// show makes the change to what is shown before it is stored. A session has none.
+	show shownChange
 	// taken is set by whichever comes first, it beginning or Portal giving up on it,
 	// and the other then doesn't happen.
 	taken atomic.Bool
@@ -26,7 +25,16 @@ type underWay struct {
 	err   error
 	// late is that it has taken long enough to say so.
 	late bool
+	// naming is the name a save gives a group, and refused that a key was for it
+	// (group_naming.go).
+	naming  naming
+	refused bool
+	// folds is what becomes of the folds as it is stored, nil for nothing.
+	folds func(folds) folds
 }
+
+// shownChange makes a change to a catalog, telling folders apart by key.
+type shownChange func(c project.Catalog, key func(string) string) project.Catalog
 
 // act is how something under way is told of, as in "api's group", "saving" and
 // "saved".
@@ -66,13 +74,23 @@ const lateNotice = time.Second
 // lock and reads the disk. It begins at once, but waits for those before it, so the
 // last made is the one kept. Until it lands everything shows the projects as show
 // has them.
-func (m *Model) saveProjects(a act, show func(c project.Catalog, key func(string) string) project.Catalog, change func() error) tea.Cmd {
-	save := &underWay{act: a, show: show}
+func (m *Model) saveProjects(a act, show shownChange, change func() error) tea.Cmd {
+	return m.save(&underWay{act: a, show: show}, change)
+}
+
+func (m *Model) save(save *underWay, change func() error) tea.Cmd {
 	var before *underWay
 	if n := len(m.saves); n > 0 {
 		before = m.saves[n-1]
 	}
-	save.begin(before, change)
+	folds := m.foldPersister
+	save.begin(before, func() error {
+		err := change()
+		if err == nil && save.folds != nil {
+			keepFolds(folds, save.folds)
+		}
+		return err
+	})
 	m.saves = append(slices.Clone(m.saves), save)
 	m.showProjects()
 	reader := *m
@@ -86,15 +104,22 @@ func (m *Model) saveProjects(a act, show func(c project.Catalog, key func(string
 }
 
 // landProjectSaved takes in the end of a save, and of any before it, whose own word
-// may come later.
+// may come later. One that was stored counts as stored from here, not only once the
+// read of it is taken in, so nothing shown goes back on it between the two.
 func (m Model) landProjectSaved(msg projectSavedMsg) (tea.Model, tea.Cmd) {
 	over := slices.Index(m.saves, msg.save) + 1
 	for _, save := range m.saves[:over] {
-		switch {
-		case save.err != nil:
-			m.failures.add(save.err)
-		case msg.projects.Err != nil:
-			// The read that would have had it failed.
+		if save.err != nil {
+			m.landFailed(save)
+			continue
+		}
+		if save.folds != nil {
+			m.folds = save.folds(m.folds)
+		}
+		if save.naming != (naming{}) {
+			m.follow(save.naming)
+		}
+		if msg.projects.read >= m.projectsRead {
 			m.storedCatalog = save.show(m.storedCatalog, m.keyOf)
 		}
 	}
@@ -106,12 +131,24 @@ func (m Model) landProjectSaved(msg projectSavedMsg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// landFailed has why save failed told.
+func (m *Model) landFailed(save *underWay) {
+	if save.naming != (naming{}) {
+		m.nameRefused(save.err)
+		return
+	}
+	m.failures.add(save.err)
+}
+
+// goesOn is what is said of u while it takes a while.
+func (u *underWay) goesOn() string { return fmt.Sprintf("Still %s %s…", u.doing, u.what) }
+
 // stillSaving is what a card says of a save that is taking a while, empty for
 // none.
 func (m Model) stillSaving() string {
 	for _, save := range m.saves {
 		if save.late {
-			return fmt.Sprintf("Still %s %s…", save.doing, save.what)
+			return save.goesOn()
 		}
 	}
 	return ""
@@ -125,6 +162,7 @@ func (m Model) SeeThrough(w io.Writer) []error {
 	late, over := make(chan struct{}), make(chan struct{})
 	defer time.AfterFunc(lateNotice, func() { close(late) }).Stop()
 	defer time.AfterFunc(project.LockWait+time.Second, func() { close(over) }).Stop()
+	m.failures.dropAloneGone()
 	failed := slices.Clone(m.failures.untold)
 	for _, u := range slices.Concat(m.saves, m.starts) {
 		if err := u.seenThrough(w, late, over); err != nil {

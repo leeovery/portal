@@ -182,20 +182,41 @@ func (f *fakeProjectStore) clone() *fakeProjectStore {
 	return &fakeProjectStore{projects: f.projects, groups: slices.Clone(f.groups), err: f.err}
 }
 
-func (f *fakeProjectStore) HideGroup(group string, hidden bool, _ string) error {
-	for i := range f.groups {
-		if f.groups[i].Name == group {
-			f.groups[i].Hidden = hidden
-		}
-	}
+// change makes a change to the groups, as the catalog has it.
+func (f *fakeProjectStore) change(made func(project.Catalog) project.Catalog) error {
+	c := made(project.Catalog{Projects: f.projects, Groups: f.groups})
+	f.projects, f.groups = c.Projects, c.Groups
 	return nil
 }
 
+func (f *fakeProjectStore) HideGroup(group string, hidden bool, _ string) error {
+	return f.change(func(c project.Catalog) project.Catalog { return c.GroupHidden(group, hidden) })
+}
+
 func (f *fakeProjectStore) ShowEveryGroup(string) error {
-	for i := range f.groups {
-		f.groups[i].Hidden = false
-	}
-	return nil
+	return f.change(project.Catalog.EveryGroupShown)
+}
+
+func (f *fakeProjectStore) AddGroup(name, _ string) error {
+	return f.change(func(c project.Catalog) project.Catalog { return c.GroupAdded(name) })
+}
+
+func (f *fakeProjectStore) RenameGroup(group, to, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, f.change(func(c project.Catalog) project.Catalog { return c.GroupRenamed(group, to) })
+}
+
+func (f *fakeProjectStore) DeleteGroup(group, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, f.change(func(c project.Catalog) project.Catalog { return c.GroupDeleted(group) })
+}
+
+func (f *fakeProjectStore) ReplaceFolder(was, folder, from, group, _ string) (bool, error) {
+	return true, f.change(func(c project.Catalog) project.Catalog {
+		return c.FolderReplaced(was, folder, from, group, filepath.Clean)
+	})
+}
+
+func (f *fakeProjectStore) MoveFolder(folder, from, to, _ string) (bool, error) {
+	return true, f.change(func(c project.Catalog) project.Catalog { return c.FolderMoved(folder, from, to, filepath.Clean) })
 }
 
 func (f *fakeProjectStore) CleanStale() ([]project.Project, error) { return nil, nil }
@@ -207,6 +228,10 @@ type fakeProjectEditor struct{}
 func (fakeProjectEditor) Rename(string, string, string) error { return nil }
 
 func (fakeProjectEditor) SetGroup(string, string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
+
+func (fakeProjectEditor) SetNewGroup(string, string, string) (project.GroupChange, error) {
 	return project.GroupChange{}, nil
 }
 

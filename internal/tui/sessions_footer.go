@@ -14,7 +14,10 @@ import (
 var (
 	footerKeys        = []string{"⏎", previewKeyGlyph, "s", groupsKey, "n", "z", "/", "m"}
 	groupedFooterKeys = []string{"⏎", previewKeyGlyph, "s", "→", groupsKey, "h", "e", "n", "/"}
-	emptyListKeys     = []string{"n", "t", "q"}
+	emptyListKeys     = []string{"n", groupsKey, "t", "q"}
+	// emptyGroupKeys are those that work with one group shown alone that has no
+	// session, though others do.
+	emptyGroupKeys = []string{"s", groupsKey, "n", "/", "t", "q"}
 )
 
 // Within a filter or a pick, a key does what these say, whatever it does on the
@@ -23,6 +26,7 @@ var (
 	noMatchKeys     = []keymapEntry{{Key: "esc", Action: "clear"}}
 	findingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "clear"}}
 	pickFindingKeys = []keymapEntry{{Key: "⏎", Action: "browse"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "clear"}}
+	pickingNoneKeys = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "esc", Action: "cancel"}}
 	pickingKeys     = []keymapEntry{{Key: "⏎", Action: "open"}, {Key: "m", Action: "pick"}, {Key: previewKeyGlyph, Action: "preview"}, {Key: "↑↓", Action: "move"}, {Key: "esc", Action: "cancel"}}
 )
 
@@ -48,6 +52,8 @@ func (m Model) keysForNow() []keymapEntry {
 		return noMatchKeys
 	case m.sessionListEmpty():
 		return keysNamed(m.sessionsHelpKeymap(), emptyListKeys)
+	case m.emptyAlone() != "":
+		return m.keysForNoRow()
 	case m.sessionList.SettingFilter() && m.multiSelectMode:
 		return pickFindingKeys
 	case m.multiSelectMode:
@@ -58,6 +64,18 @@ func (m Model) keysForNow() []keymapEntry {
 		return keysNamed(m.sessionsHelpKeymap(), groupedFooterKeys)
 	}
 	return keysNamed(m.sessionsHelpKeymap(), footerKeys)
+}
+
+// keysForNoRow are those of the ones keysForNow would name that do anything where the
+// one group shown has no session.
+func (m Model) keysForNoRow() []keymapEntry {
+	switch {
+	case m.sessionList.SettingFilter():
+		return noMatchKeys
+	case m.multiSelectMode:
+		return pickingNoneKeys
+	}
+	return keysNamed(m.sessionsHelpKeymap(), emptyGroupKeys)
 }
 
 // keysNamed are the entries of keymap for keys, in the order of keys. One the

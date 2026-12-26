@@ -32,6 +32,18 @@ type look struct {
 	prompt        modalState
 }
 
+// renamed is l with its lines of the group n names being that group's under its new
+// name.
+func (l look) renamed(n naming) look {
+	l.lines = slices.Clone(l.lines)
+	for i, id := range l.lines {
+		l.lines[i] = id.renamed(n)
+	}
+	l.highlighted, l.cursor = l.highlighted.renamed(n), l.cursor.renamed(n)
+	l.leftOn, l.began = l.leftOn.renamed(n), l.began.renamed(n)
+	return l
+}
+
 func (m Model) look() look {
 	l := look{highlighted: idOf(m.highlighted()), prompt: m.modal}
 	if m.activePage == PageSessions {
@@ -107,20 +119,25 @@ func (m *Model) noteOwn(was, now look) {
 	switch {
 	case was.typing && typed && now.filter != "":
 		m.resting = time.Time{}
-	case emptied && now.highlighted != cmp.Or(was.leftOn, m.sessionList.lineOf(was.began)):
+	case emptied && now.highlighted != cmp.Or(was.leftOn, m.sessionList.lineOf(was.began), was.began):
 		m.restKeys()
 	}
 }
 
-// noteOwnBehind notes what the user's own key did to the list behind a card, as a
-// group chosen there does: another list, whose highlight is where they left it,
-// unless anything else had moved it before.
+// noteOwnBehind notes what the user's own key did to the list behind a card, as noteOwn
+// does of one on the list. A group chosen there gives them another, whose highlight is
+// where they left it, unless anything else had moved it before. One whose lines are the
+// same, but not its rows, as where the band over them came or went, they moved.
 func (m *Model) noteOwnBehind(was, now look) {
-	if m.lastDrawn == nil || slices.Equal(was.lines, now.lines) {
+	if m.lastDrawn == nil || was.same(now.picture) {
 		return
 	}
 	last := *m.lastDrawn
-	last.read = false
+	if slices.Equal(was.lines, now.lines) {
+		last.scrolled = true
+	} else {
+		last.read = false
+	}
 	if last.highlighted == was.highlighted {
 		last.highlighted = now.highlighted
 	}

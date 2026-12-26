@@ -79,7 +79,7 @@ func (r sessionRows) draw(l sessionList) []string {
 		case lineSession:
 			item := items[line.item].(SessionItem)
 			byState := l.order == prefs.ModeByState && !l.searching()
-			row.session(item, l.byGroup(), rowLookOf(item.Session, !byState, byState && item.Session.stopped()))
+			row.session(item, l.groupSaid(), rowLookOf(item.Session, !byState, byState && item.Session.stopped()))
 		case lineGroup:
 			row.group(items[line.item].(GroupItem))
 		case lineAsleep:
@@ -221,9 +221,8 @@ func (l rowLook) chosen() rowLook {
 	return l
 }
 
-// session draws a session's row as look has it. underGroup leaves out the group
-// its heading names.
-func (r *rowCells) session(item SessionItem, underGroup bool, look rowLook) {
+// session draws a session's row as look has it, without its group where groupSaid.
+func (r *rowCells) session(item SessionItem, groupSaid bool, look rowLook) {
 	s := item.Session
 	if r.chosen {
 		look = look.chosen()
@@ -247,7 +246,7 @@ func (r *rowCells) session(item SessionItem, underGroup bool, look rowLook) {
 	r.putWithin(at.nameEnd, name, s.DisplayName())
 	if at.place > 0 {
 		place := item.Place
-		if underGroup {
+		if groupSaid {
 			place.Group = ""
 		}
 		r.to(at.place)
@@ -322,11 +321,17 @@ func (r *rowCells) group(item GroupItem) {
 	r.put(plain(textMuted), glyph+" ")
 	counts := stateCounts(item.Counts)
 	keep := r.at + min(ansi.StringWidth(name), leastGroupCells)
-	for len(counts) > 0 && r.width-edgeCells-cellsOf(counts) < keep {
-		counts = counts[:len(counts)-2]
-	}
+	counts = countsWithin(r.width-edgeCells-keep, counts)
 	r.putWithin(r.width-edgeCells-cellsOf(counts), nameInk, name)
 	r.end(counts...)
+}
+
+// countsWithin is counts, less the last of them where they outgrow room.
+func countsWithin(room int, counts []inkedText) []inkedText {
+	for len(counts) > 0 && cellsOf(counts) > room {
+		counts = counts[:len(counts)-2]
+	}
+	return counts
 }
 
 // stateCounts are the states counts holds any of, each by its mark.
@@ -355,8 +360,8 @@ func (r *rowCells) asleep(item AsleepItem) {
 	r.end(inkedText{text, glyph})
 }
 
-// hiddenGroups says which groups are left off the list, and the key that puts
-// them back.
+// hiddenGroups says which groups are left off the list, and the key of the card
+// that puts them back.
 func (r *rowCells) hiddenGroups(names []string) {
 	what := "1 group hidden: "
 	if len(names) != 1 {
