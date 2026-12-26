@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"math/rand/v2"
@@ -27,6 +28,7 @@ type frame struct {
 	screenful, onPage int
 	high              lineID
 	filter            string
+	typing            bool
 }
 
 func (f frame) row(y int) lineID {
@@ -121,9 +123,10 @@ type hand struct {
 	frames   []replacedFrame
 	older    []replacedFrame // forgotten, but a key just pressed was meant for them
 	dead     time.Time
-	held     bool   // an arrow has been pressed since, which ends no rest
+	stepped  bool   // the rest is one an arrow began, or left standing
 	behind   lineID // what was highlighted as a prompt opened
 	foldedIn lineID // the session a line folded, taking its highlight
+	boxOn    lineID // what was highlighted as the filter's box opened
 }
 
 func (h *hand) pass(d time.Duration) {
@@ -134,7 +137,7 @@ func (h *hand) pass(d time.Duration) {
 	h.older = slices.DeleteFunc(h.older, func(f replacedFrame) bool { return !f.meant(h.now) })
 }
 
-func (h *hand) rest()         { h.dead, h.held = h.now.Add(moveSettle), false }
+func (h *hand) rest()         { h.dead, h.stepped = h.now.Add(moveSettle), false }
 func (h *hand) resting() bool { return h.now.Before(h.dead) }
 
 // changed is a change of none of the user's doing, the list on screen.
@@ -169,9 +172,8 @@ func (h *hand) forget() { h.older, h.frames = append(h.older, h.frames...), nil 
 
 // step is where by takes the highlight on the list as it is.
 func (h *hand) step(is frame, by move) lineID {
-	was := h.resting()
 	to := h.stepTo(is, by)
-	h.held = was && h.resting()
+	h.stepped = h.resting()
 	return to
 }
 
@@ -201,8 +203,8 @@ func (h *hand) stepTo(is frame, by move) lineID {
 	return to
 }
 
-// tapped is what a tap on the row y is meant for, and whether every list it may
-// have been aimed at has the same there.
+// tapped is what a tap on the row y is meant for, on a line now or not, and
+// whether every list it may have been aimed at has the same there.
 func (h *hand) tapped(is frame, y int) (id lineID, agreed bool) {
 	id, agreed = is.row(y), true
 	resized := false
@@ -216,7 +218,7 @@ func (h *hand) tapped(is frame, y int) (id lineID, agreed bool) {
 	case len(h.frames) > 0:
 		id = h.frames[0].row(y)
 	}
-	if !is.has(id) || id.kind != lineSession && id.kind != lineProject {
+	if id.kind != lineSession && id.kind != lineProject {
 		return lineID{}, agreed
 	}
 	return id, agreed
@@ -242,6 +244,7 @@ type walk struct {
 	*rand.Rand
 	*watchedPicker
 	hand
+	seed     uint64
 	page     page
 	sessions []Session
 	projects []project.Project
@@ -256,7 +259,7 @@ type walk struct {
 }
 
 func newWalk(t *testing.T, seed uint64, page page) *walk {
-	w := &walk{T: t, Rand: rand.New(rand.NewPCG(seed, 0)), page: page, tally: map[string]int{}}
+	w := &walk{T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, page: page, tally: map[string]int{}}
 	w.projects = orderedCatalog().Projects
 	for range 3 + w.IntN(20) {
 		w.sessions = append(w.sessions, w.newSession())
@@ -304,12 +307,12 @@ func (w *walk) say(format string, args ...any) {
 
 func (w *walk) failf(format string, args ...any) {
 	w.Helper()
-	w.Fatalf("%s\n%s", fmt.Sprintf(format, args...), strings.Join(w.trace[max(len(w.trace)-20, 0):], "\n"))
+	w.Fatalf("%s\nreplay with -seen.seed=%d\n%s", fmt.Sprintf(format, args...), w.seed, strings.Join(w.trace[max(len(w.trace)-20, 0):], "\n"))
 }
 
 func (w *walk) frame() frame {
 	if w.page == PageProjects {
-		f := frame{top: w.firstProjectRow(), onPage: w.projectList.Paginator.PerPage, filter: w.projectList.FilterValue(), high: idOf(w.projectList.SelectedItem())}
+		f := frame{top: w.firstProjectRow(), onPage: w.projectList.Paginator.PerPage, filter: w.projectList.FilterValue(), typing: w.typing(), high: idOf(w.projectList.SelectedItem())}
 		for _, item := range w.projectList.VisibleItems() {
 			f.lines = append(f.lines, idOf(item), idOf(item))
 		}
@@ -320,7 +323,7 @@ func (w *walk) frame() frame {
 	l := w.sessionList
 	lines := l.lines()
 	v := l.view(lines)
-	f := frame{from: v.from, to: v.to, top: w.firstListRow(), screenful: max(l.Height()-1, 1), filter: l.FilterValue(), high: idOf(l.SelectedItem())}
+	f := frame{from: v.from, to: v.to, top: w.firstListRow(), screenful: max(l.Height()-1, 1), filter: l.FilterValue(), typing: w.typing(), high: idOf(l.SelectedItem())}
 	for _, line := range lines {
 		f.lines = append(f.lines, line.id)
 	}
@@ -472,7 +475,7 @@ func (w *walk) aimed(is frame) lineID {
 	return is.high
 }
 
-// probe presses the acting keys and taps every row, each on a copy.
+// probe presses the acting keys and taps a row, each on a copy.
 func (w *walk) probe() {
 	is := w.frame()
 	if w.multiSelectMode || w.covered() || w.snoozing[is.high.key] {
@@ -491,10 +494,11 @@ func (w *walk) probe() {
 		if want != (lineID{}) {
 			w.tally["acted"]++
 		} else if w.resting() && w.agreed(is) {
-			// An arrow ends no rest while a frame is remembered, even one that
-			// brings the highlight to where every list would have it.
-			if w.held {
-				w.tally["held"]++
+			// An arrow is judged from the highlight as it stands, and ends no rest
+			// while a frame is remembered. So several can come, in each list by its
+			// own way, to the one line, and leave the keys resting.
+			if w.stepped {
+				w.tally["rested on the line meant"]++
 			} else {
 				w.failf("Enter did nothing, though every list has %v highlighted", is.high)
 			}
@@ -502,6 +506,9 @@ func (w *walk) probe() {
 	}
 	y := w.IntN(w.termHeight)
 	want, agreed := w.tapped(is, y)
+	if !is.has(want) {
+		want = lineID{}
+	}
 	if w.snoozing[want.key] {
 		return
 	}
@@ -556,6 +563,12 @@ func (w *walk) chooses(name string, key tea.KeyPressMsg) {
 	w.send(key)
 	is := w.frame()
 	w.chose(was, is)
+	if name == "/" {
+		w.boxOn = cmp.Or(w.foldedIn, was.high)
+	}
+	if was.filter != "" && is.filter == "" && was.typing {
+		was.high = w.boxOn // An emptied box puts the highlight back.
+	}
 	w.noteFold(was, is)
 }
 
@@ -724,7 +737,6 @@ func TestAListThatMovesUnderTheUser(t *testing.T) {
 			tally := map[string]int{}
 			for _, seed := range seeds {
 				w := newWalk(t, seed, page)
-				w.trace = []string{fmt.Sprintf("replay with -seen.seed=%d", seed)}
 				for i := range 250 {
 					w.act()
 					if i%25 == 0 && !w.covered() {
