@@ -2,11 +2,13 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -22,7 +24,7 @@ type opening struct {
 
 var (
 	bothSessions = []Session{{Name: "alpha", Dir: "/code/web"}, {Name: "bravo", Dir: "/code/api"}}
-	bothProjects = []project.Project{{Path: "/code/api", Name: "api"}, {Path: "/code/web", Name: "web"}}
+	bothProjects = []project.Project{{Path: "/code/api", Name: "api", Group: "api"}, {Path: "/code/web", Name: "web", Group: "web"}}
 )
 
 func openedWith(deps Deps, cold bool) *runningPicker {
@@ -51,18 +53,9 @@ func notAnswering(sessions ...Session) []Session {
 	return stalled
 }
 
-// openings are the starts whose rows show before the picker settles.
+// openings are the starts whose rows show before the picker settles: a warm one
+// draws none until it has.
 var openings = map[string]opening{
-	"warm, the projects last": {
-		open: func(t *testing.T, deps Deps) *runningPicker {
-			deps.InitialMode = prefs.ModeByProject
-			p := openedWith(deps, false)
-			p.send(SessionsMsg{Sessions: notAnswering(bothSessions...)})
-			return p
-		},
-		settle: func(p *runningPicker) { p.send(ProjectsLoadedMsg{Projects: bothProjects}) },
-		shown:  "alpha",
-	},
 	"cold, the restore's listing last": {
 		open: func(t *testing.T, deps Deps) *runningPicker {
 			p := openedWith(deps, true)
@@ -118,7 +111,7 @@ func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 			"help opened and shut": {do: pressing(keyRune('?'), keyEsc)},
 			"a mark":               {do: pressing(keyRune('m'))},
 			"to Projects and back": {do: pressing(keyRune('x'), keyRune('x'))},
-			// From By Group with no groups, flat already, only the view's name changes.
+			// From by group, with no groups to head its list.
 			"another view": {deps: Deps{InitialMode: prefs.ModeByGroup}, do: pressing(keyRune('s'))},
 			"the theme panel opened": {deps: Deps{ThemeSource: newOpenThemeSource(themeOpenTestUnion())}, do: func(t *testing.T, p *runningPicker) {
 				if p.press(keyRune('t')); !p.themePanel.open {
@@ -152,14 +145,39 @@ func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 	}
 
 	t.Run("an arrow away and back", func(t *testing.T) {
-		o := openings["warm, the projects last"]
-		p := o.open(t, Deps{})
+		p := openedWith(Deps{}, true)
+		p.send(SessionsMsg{Sessions: bothSessions})
+		p.send(ProjectsLoadedMsg{Projects: bothProjects})
+		p.dismissLoading()
 		p.press(down, up)
-		o.settle(p)
-		if got := p.cursorOn(); got != o.shown {
-			t.Errorf("the cursor is on %q, want it kept on %q", got, o.shown)
+		p.send(SessionsMsg{Sessions: append([]Session{doing("asks", agents.Asking, 0)}, bothSessions...), afterRestore: true})
+		if got := p.cursorOn(); got != "alpha" {
+			t.Errorf("the cursor is on %q, want it kept on alpha", got)
 		}
 	})
+}
+
+// Nothing the user could aim at moves as the projects land behind the sessions,
+// or the sessions behind them.
+func TestAnOpeningListIsBlankUntilBothAreRead(t *testing.T) {
+	sessions, projects := SessionsMsg{Sessions: bothSessions}, ProjectsLoadedMsg{Projects: bothProjects}
+	for name, tt := range map[string]struct{ first, last tea.Msg }{
+		"the projects last":           {sessions, projects},
+		"the sessions last":           {projects, sessions},
+		"the projects last, and lost": {sessions, ProjectsLoadedMsg{Err: errDisk}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := openedWith(Deps{InitialMode: prefs.ModeByGroup}, false)
+			p.send(tt.first)
+			if got := listText(p.Model); got != "" || strings.Contains(p.View().Content, emptySessionsMessage) {
+				t.Errorf("with one read it lists\n%s\nwant nothing yet", got)
+			}
+			p.send(tt.last)
+			if len(visibleSessionNames(p.Model)) != 2 {
+				t.Errorf("with both read it lists %q, want both sessions", visibleSessionNames(p.Model))
+			}
+		})
+	}
 }
 
 func TestSettling_LeavesAPickerTheUserHasTakenToProjectsThere(t *testing.T) {
@@ -179,7 +197,7 @@ func TestSettling_LeavesAPickerTheUserHasTakenToProjectsThere(t *testing.T) {
 			p := o.open(t, Deps{})
 			p.press(keyRune('x'), tea.KeyPressMsg{Code: tea.KeyDown})
 			o.settle(p)
-			if pi, _ := p.selectedProjectItem(); p.activePage != PageProjects || pi.Project.Name != "web" {
+			if pi := projectAt(p.projectList); p.activePage != PageProjects || pi.Project.Name != "web" {
 				t.Errorf("on page %v, the cursor on %q; want web on Projects", p.activePage, pi.Project.Name)
 			}
 		})
@@ -288,7 +306,7 @@ func TestSettling_ALaunchFilterGivesWayToTheUser(t *testing.T) {
 				p := o.open(t, deps(other))
 				p.press(keyRune('?'), keyEsc)
 				o.settle(p)
-				if got := p.cursorOn(); got != o.shown || p.sessionList.IsFiltered() {
+				if got := p.cursorOn(); got != o.shown || p.sessionList.FilterState() == list.FilterApplied {
 					t.Errorf("the cursor on %q, filter %v; want %q kept, unfiltered", got, p.sessionList.FilterState(), o.shown)
 				}
 			})
@@ -372,7 +390,7 @@ func TestSettling_ALaunchFilterLandsOverRowsNoOneSaw(t *testing.T) {
 						list(p, nil)
 						p.send(ProjectsLoadedMsg{Projects: bothProjects})
 					}
-					if pi, _ := p.selectedProjectItem(); len(p.projectList.VisibleItems()) != 1 || pi.Project.Name != "web" {
+					if pi := projectAt(p.projectList); len(p.projectList.VisibleItems()) != 1 || pi.Project.Name != "web" {
 						t.Errorf("%d rows, the cursor on %q; want web alone", len(p.projectList.VisibleItems()), pi.Project.Name)
 					}
 				})
@@ -381,11 +399,13 @@ func TestSettling_ALaunchFilterLandsOverRowsNoOneSaw(t *testing.T) {
 	}
 
 	t.Run("but not over a row shown since, before the picker settled", func(t *testing.T) {
-		p := openedWith(Deps{InitialFilter: "bravo"}, false)
+		p := openedWith(Deps{InitialFilter: "bravo"}, true)
+		p.send(ProjectsLoadedMsg{Projects: bothProjects})
+		p.dismissLoading()
 		p.press(keyRune('?'), keyEsc)
 		p.send(SessionsMsg{Sessions: bothSessions})
-		p.send(ProjectsLoadedMsg{Projects: bothProjects})
-		if got := p.cursorOn(); got != "alpha" || p.sessionList.IsFiltered() {
+		p.send(SessionsMsg{Sessions: bothSessions, afterRestore: true})
+		if got := p.cursorOn(); got != "alpha" || p.sessionList.FilterState() == list.FilterApplied {
 			t.Errorf("the cursor on %q, filter %v; want alpha kept, unfiltered", got, p.sessionList.FilterState())
 		}
 	})

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/project"
 )
 
 type dispatchProbe struct {
@@ -59,8 +61,8 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 		}},
 		"^↑/↓": {press: tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModCtrl}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
-			return len(m.sessionList.KeyMap.NextPage.Keys()) > 0 &&
-				len(m.sessionList.KeyMap.PrevPage.Keys()) > 0
+			return len(m.sessionList.keys.NextPage.Keys()) > 0 &&
+				len(m.sessionList.keys.PrevPage.Keys()) > 0
 		}},
 		"⏎": {press: tea.KeyPressMsg{Code: tea.KeyEnter}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
@@ -83,6 +85,31 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			before := m.sessionListMode
 			m = pressSession(t, m, tea.KeyPressMsg{Code: 's', Text: "s"})
 			return m.activePage == PageSessions && m.sessionListMode != before
+		}},
+		"→": {press: tea.KeyPressMsg{Code: tea.KeyRight}, honour: func(t *testing.T) bool {
+			m := groupedGuardModel(t)
+			m = pressSession(t, m, tea.KeyPressMsg{Code: tea.KeyRight})
+			return m.folds.folded["work"]
+		}},
+		"h": {press: tea.KeyPressMsg{Code: 'h', Text: "h"}, honour: func(t *testing.T) bool {
+			_, cmd := groupedGuardModel(t).updateSessionList(tea.KeyPressMsg{Code: 'h', Text: "h"})
+			return cmd != nil
+		}},
+		"g": {press: tea.KeyPressMsg{Code: 'g', Text: "g"}, honour: func(t *testing.T) bool {
+			m := groupedGuardModel(t)
+			m.catalog.Groups = []project.Group{{Name: "work", Hidden: true}}
+			_, cmd := m.updateSessionList(tea.KeyPressMsg{Code: 'g', Text: "g"})
+			return cmd != nil
+		}},
+		"e": {press: tea.KeyPressMsg{Code: 'e', Text: "e"}, honour: func(t *testing.T) bool {
+			m := groupedGuardModel(t)
+			m.sessionList.moveTo(lineID{lineSession, "alpha"})
+			m = pressSession(t, m, tea.KeyPressMsg{Code: 'e', Text: "e"})
+			return m.modal == modalEditProject
+		}},
+		"esc": {press: tea.KeyPressMsg{Code: tea.KeyEscape}, honour: func(t *testing.T) bool {
+			_, cmd := sessionsGuardModel(t).updateSessionList(tea.KeyPressMsg{Code: tea.KeyEscape})
+			return isQuitCmd(cmd)
 		}},
 		"m": {press: tea.KeyPressMsg{Code: 'm', Text: "m"}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
@@ -266,6 +293,21 @@ func sessionsGuardModel(t *testing.T) Model {
 		{Name: "bravo"},
 		{Name: "charlie"},
 	})
+}
+
+// groupedGuardModel shows two sessions by group, the cursor on the heading of
+// alpha's.
+func groupedGuardModel(t *testing.T) Model {
+	t.Helper()
+	const folder = "/code/acme"
+	m := listModel(t, prefs.ModeByGroup, 100, 30, []Session{{Name: "alpha", Project: folder}, {Name: "bravo"}}, project.Catalog{
+		Projects: []project.Project{{Path: folder, Name: "acme", Group: "work"}},
+		Groups:   []project.Group{{Name: "work"}},
+	})
+	m.groupHider, m.projectStore = &groupHiderStub{}, stubProjectStore{}
+	m.projectEditor, m.aliasEditor = &stubProjectEditor{}, &stubAliasEditor{}
+	m.sessionList.moveTo(lineID{lineGroup, "work"})
+	return m
 }
 
 func previewGuardModel(t *testing.T) previewModel {

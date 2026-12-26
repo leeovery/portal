@@ -33,8 +33,8 @@ const attachSettle = 20 * time.Second
 // portalTermRows and portalTermCols size the terminal a portalTerm runs on.
 const portalTermRows, portalTermCols = 40, 120
 
-// pickerMark is on every picker page, and nowhere in a session.
-const pickerMark = "session manager"
+// pickerMark is on the picker's sessions page, and nowhere in a session.
+const pickerMark = "most recent"
 
 // killPrompt titles the picker's kill prompt.
 const killPrompt = "Kill session?"

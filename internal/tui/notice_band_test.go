@@ -29,7 +29,7 @@ func flattenNoticeBand(band string) string {
 
 func viewHasNoticeMessage(t *testing.T, m Model, role noticeBandRole, message string) bool {
 	t.Helper()
-	band := renderNoticeBand(role, message, noticeBandOnBandText(role, m.themeState.active), m.contentWidth(), m.themeState.active, m.colourless)
+	band := renderNoticeBand(role, notice{text: message}, m.contentWidth(), m.themeState.active, m.colourless)
 	view := ansi.Strip(m.View().Content)
 	for line := range strings.SplitSeq(ansi.Strip(band), "\n") {
 		frag := strings.TrimRight(strings.TrimLeft(strings.TrimPrefix(line, noticeBarGlyph), " "), " ")
@@ -69,7 +69,7 @@ func TestRenderNoticeBand_LeftBarInRoleColour(t *testing.T) {
 		{"info/violet", bandInfo, testDarkTheme(t).AccentPrimary, testDarkTheme(t).TextOnSelection},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			band := renderNoticeBand(tc.role, msg, tc.onBandTok, w, testDarkTheme(t), false)
+			band := renderNoticeBand(tc.role, notice{text: msg}, w, testDarkTheme(t), false)
 
 			if h := lipgloss.Height(band); h != 1 {
 				t.Errorf("band height = %d, want 1 (single line)", h)
@@ -101,7 +101,7 @@ func TestRenderNoticeBand_NoColor(t *testing.T) {
 		w   = 60
 		msg = "nocolor-band-probe"
 	)
-	band := renderNoticeBand(bandInfo, msg, testDarkTheme(t).TextOnSelection, w, testDarkTheme(t), true)
+	band := renderNoticeBand(bandInfo, notice{text: msg}, w, testDarkTheme(t), true)
 
 	stripped := ansi.Strip(band)
 	if !strings.HasPrefix(stripped, noticeBarGlyph) {
@@ -124,8 +124,8 @@ func TestNoticeSlot_SingleBand_TransientFlashWins(t *testing.T) {
 	m.termWidth = 80
 	m.termHeight = 24
 	m.rebuildSessionList()
-	if !m.noGroupsSignpost {
-		t.Fatalf("setup invariant: noGroupsSignpost = false, want true (signposted By Group)")
+	if !m.noGroupsYet() {
+		t.Fatalf("setup invariant: noGroupsYet() = false, want true (signposted By Group)")
 	}
 
 	const flash = "__TRANSIENT_FLASH__"
@@ -180,61 +180,11 @@ func TestNoticeSlot_NeverBothBandsSimultaneously(t *testing.T) {
 	if !ok {
 		t.Fatalf("activeNoticeBand reports no band while a flash is active")
 	}
-	if message != flash {
+	if message.text != flash {
 		t.Errorf("active band message = %q, want the transient flash %q", message, flash)
 	}
 	if role != bandWarning {
 		t.Errorf("active band role = %v, want bandWarning (transient flash)", role)
-	}
-}
-
-func TestNoticeBand_PlacedUnderSeparatorAboveSectionHeader(t *testing.T) {
-	m := noticeBandModel("alpha-row")
-	const flash = "__PLACEMENT_FLASH__"
-
-	beforeLines := strings.Split(m.View().Content, "\n")
-	beforeSection := lineIndexContaining(beforeLines, "Sessions")
-	beforeRow := lineIndexContaining(beforeLines, "alpha-row")
-	if beforeSection < 0 || beforeRow < 0 {
-		t.Fatalf("baseline render missing section header or session row")
-	}
-
-	m.setFlash(flash)
-	afterLines := strings.Split(m.View().Content, "\n")
-
-	ruleIdx := -1
-	for i, l := range afterLines {
-		if strings.Contains(ansi.Strip(l), strings.Repeat(headerRuleGlyph, 4)) {
-			ruleIdx = i
-			break
-		}
-	}
-	bandIdx := lineIndexContaining(afterLines, flash)
-	sectionIdx := lineIndexContaining(afterLines, "Sessions")
-	rowIdx := lineIndexContaining(afterLines, "alpha-row")
-	if ruleIdx < 0 || bandIdx < 0 || sectionIdx < 0 || rowIdx < 0 {
-		t.Fatalf("flash render missing a landmark: rule=%d band=%d section=%d row=%d\n%s",
-			ruleIdx, bandIdx, sectionIdx, rowIdx, strings.Join(afterLines, "\n"))
-	}
-	if bandIdx <= ruleIdx {
-		t.Errorf("band index %d must be > separator-rule index %d (band under the separator)", bandIdx, ruleIdx)
-	}
-	if sectionIdx <= bandIdx {
-		t.Errorf("section header index %d must be > band index %d (band above the section header)", sectionIdx, bandIdx)
-	}
-	if sectionIdx-bandIdx != 2 {
-		t.Errorf("section header is %d rows below the band, want 2 (band → blank → section header)", sectionIdx-bandIdx)
-	}
-	blankIdx := bandIdx + 1
-	blank := ansi.Strip(afterLines[blankIdx])
-	if strings.TrimSpace(blank) != "" {
-		t.Errorf("row between the band and section header must be blank, got %q", blank)
-	}
-	if sectionIdx-beforeSection != 2 {
-		t.Errorf("section header shift = %d, want +2 (band + blank push it down two rows)", sectionIdx-beforeSection)
-	}
-	if rowIdx-beforeRow != 2 {
-		t.Errorf("session row shift = %d, want +2 (band + blank push it down two rows)", rowIdx-beforeRow)
 	}
 }
 
@@ -307,7 +257,7 @@ const longBandMessage = noGroupsSignpostText
 
 func TestNoticeBand_WrapsLongMessage(t *testing.T) {
 	const w = 30
-	band := renderNoticeBand(bandInfo, longBandMessage, testDarkTheme(t).TextOnSelection, w, testDarkTheme(t), false)
+	band := renderNoticeBand(bandInfo, notice{text: longBandMessage}, w, testDarkTheme(t), false)
 
 	lines := strings.Split(band, "\n")
 	if len(lines) < 2 {
@@ -327,7 +277,7 @@ func TestNoticeBand_BarOnEveryWrappedLine(t *testing.T) {
 	const w = 30
 
 	t.Run("coloured/role-bar-every-line", func(t *testing.T) {
-		band := renderNoticeBand(bandWarning, longBandMessage, testDarkTheme(t).TextOnAttention, w, testDarkTheme(t), false)
+		band := renderNoticeBand(bandWarning, notice{text: longBandMessage}, w, testDarkTheme(t), false)
 		lines := strings.Split(band, "\n")
 		if len(lines) < 2 {
 			t.Fatalf("setup: message did not wrap (%d lines)", len(lines))
@@ -344,7 +294,7 @@ func TestNoticeBand_BarOnEveryWrappedLine(t *testing.T) {
 	})
 
 	t.Run("nocolor/bar-glyph-every-line", func(t *testing.T) {
-		band := renderNoticeBand(bandWarning, longBandMessage, testDarkTheme(t).TextOnAttention, w, testDarkTheme(t), true)
+		band := renderNoticeBand(bandWarning, notice{text: longBandMessage}, w, testDarkTheme(t), true)
 		lines := strings.Split(band, "\n")
 		if len(lines) < 2 {
 			t.Fatalf("setup: message did not wrap (%d lines)", len(lines))
@@ -362,7 +312,7 @@ func TestNoticeBand_BarOnEveryWrappedLine(t *testing.T) {
 
 func TestNoticeBand_ContinuationLinesAlignUnderMessage(t *testing.T) {
 	const w = 30
-	band := renderNoticeBand(bandWarning, longBandMessage, testDarkTheme(t).TextOnAttention, w, testDarkTheme(t), true)
+	band := renderNoticeBand(bandWarning, notice{text: longBandMessage}, w, testDarkTheme(t), true)
 	lines := strings.Split(ansi.Strip(band), "\n")
 	if len(lines) < 2 {
 		t.Fatalf("setup: message did not wrap (%d lines)", len(lines))
@@ -394,7 +344,7 @@ func TestNoticeBand_ContinuationLinesAlignUnderMessage(t *testing.T) {
 
 func TestNoticeBand_FlashTintSpansEveryWrappedLine(t *testing.T) {
 	const w = 30
-	band := renderNoticeBand(bandWarning, longBandMessage, testDarkTheme(t).TextOnAttention, w, testDarkTheme(t), false)
+	band := renderNoticeBand(bandWarning, notice{text: longBandMessage}, w, testDarkTheme(t), false)
 	lines := strings.Split(band, "\n")
 	if len(lines) < 2 {
 		t.Fatalf("setup: message did not wrap (%d lines)", len(lines))
@@ -412,7 +362,7 @@ func TestNoticeBand_FlashTintSpansEveryWrappedLine(t *testing.T) {
 
 func TestNoticeBand_ShortMessageSingleLine(t *testing.T) {
 	const w = 60
-	band := renderNoticeBand(bandWarning, "short notice", testDarkTheme(t).TextOnAttention, w, testDarkTheme(t), false)
+	band := renderNoticeBand(bandWarning, notice{text: "short notice"}, w, testDarkTheme(t), false)
 	if h := lipgloss.Height(band); h != 1 {
 		t.Errorf("short message band height = %d, want 1 (single line)\n%s", h, band)
 	}
@@ -430,8 +380,8 @@ func TestSessionBandHeight_TracksWrappedLineCount(t *testing.T) {
 	m.termWidth = 40
 	m.termHeight = 40
 	m.rebuildSessionList()
-	if !m.noGroupsSignpost {
-		t.Fatalf("setup invariant: noGroupsSignpost = false, want true")
+	if !m.noGroupsYet() {
+		t.Fatalf("setup invariant: noGroupsYet() = false, want true")
 	}
 
 	bandHeight := lipgloss.Height(m.renderActiveNoticeBand())
@@ -451,10 +401,10 @@ func TestNoticeBand_WrappedFrameHeightStaysTermH(t *testing.T) {
 	m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 	m.termWidth = 40
 	m.termHeight = 40
-	m.applySessionListSize(m.termWidth, m.termHeight)
+	m.applySessionListSize()
 	m.rebuildSessionList()
-	if !m.noGroupsSignpost {
-		t.Fatalf("setup invariant: noGroupsSignpost = false, want true")
+	if !m.noGroupsYet() {
+		t.Fatalf("setup invariant: noGroupsYet() = false, want true")
 	}
 	if h := lipgloss.Height(m.renderActiveNoticeBand()); h < 2 {
 		t.Fatalf("setup: signpost did not wrap at the narrow width (band height %d)", h)
@@ -486,9 +436,9 @@ func bandShippedCopy() []struct{ name, message string } {
 	}
 }
 
-func bandRows(t *testing.T, message string, width int) []string {
+func bandLines(t *testing.T, message string, width int) []string {
 	t.Helper()
-	return strings.Split(renderNoticeBand(bandWarning, message, testDarkTheme(t).TextOnAttention, width, testDarkTheme(t), true), "\n")
+	return strings.Split(renderNoticeBand(bandWarning, notice{text: message}, width, testDarkTheme(t), true), "\n")
 }
 
 func TestNoticeBand_RowsFitTheBand(t *testing.T) {
@@ -499,7 +449,7 @@ func TestNoticeBand_RowsFitTheBand(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				for width := 10; width <= 120; width++ {
-					for i, row := range bandRows(t, tc.message, width) {
+					for i, row := range bandLines(t, tc.message, width) {
 						if got := lipgloss.Width(row); got != width {
 							t.Errorf("at a band width of %d row %d renders at %d cells: %q", width, i, got, row)
 						}
@@ -515,7 +465,7 @@ func TestNoticeBand_RowsFitTheBand(t *testing.T) {
 				for width := 20; width <= 120; width++ {
 					want := bareWrapRows(tc.message, noticeBandAvail(width))
 					got := make([]string, 0, len(want))
-					for _, row := range bandRows(t, tc.message, width) {
+					for _, row := range bandLines(t, tc.message, width) {
 						got = append(got, bandRowBody(row))
 					}
 					if !slices.Equal(got, want) {
@@ -552,7 +502,7 @@ func TestNoticeBand_OverPackedMessageCostsAnotherRow(t *testing.T) {
 	const width = 19
 
 	t.Run("it costs one more row for a message that over-packs", func(t *testing.T) {
-		rows := bandRows(t, bandBundleMessage, width)
+		rows := bandLines(t, bandBundleMessage, width)
 		bare := bareWrapRows(bandBundleMessage, noticeBandAvail(width))
 		if want := len(bare) + 1; len(rows) != want {
 			t.Errorf("the band renders %d rows, want %d — the overshoot re-flowed rather than running off the row:\n%q", len(rows), want, rows)
@@ -570,12 +520,12 @@ func TestNoticeBand_OverPackedMessageCostsAnotherRow(t *testing.T) {
 		m := noticeBandModel("alpha-row")
 		m.termWidth = termWidthForContent(t, m, width)
 		m.termHeight = 24
-		m.applySessionListSize(m.termWidth, m.termHeight)
+		m.applySessionListSize()
 		m.setFlash(bandBundleMessage)
-		m.applySessionListSize(m.termWidth, m.termHeight)
+		m.applySessionListSize()
 
 		slot := lipgloss.Height(m.renderSessionBandSlot())
-		if want := len(bandRows(t, bandBundleMessage, width)) + 1; slot != want {
+		if want := len(bandLines(t, bandBundleMessage, width)) + 1; slot != want {
 			t.Fatalf("the band slot is %d rows, want the re-flowed band's %d plus its blank", slot, want)
 		}
 		if got := m.pageBandHeight(); got != slot {

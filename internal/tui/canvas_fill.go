@@ -57,7 +57,7 @@ func (m Model) blankFrame() string {
 func (m Model) fillCanvas(view string) string {
 	w, h := m.termDims()
 	contentW := m.contentWidth()
-	contentH := m.contentHeight()
+	contentH := m.pageHeight()
 	filled := fillPaneCanvas(view, contentW, contentH, m.themeState.active, m.colourless)
 	content := m.overlayThemePanelOnContent(filled, contentW, contentH)
 	// NO_COLOR: keep the layout, but every gutter cell is a plain space with no
@@ -90,8 +90,10 @@ func gutterPadding(w, h, contentW, contentH int) (leftPad, rightPad, topPad, bot
 	hGutter := w - contentW
 	leftPad = hGutter / 2
 	rightPad = hGutter - leftPad
+	// The sessions page keeps no gutter under its footer, so an odd row goes on
+	// top.
 	vGutter := h - contentH
-	topPad = vGutter / 2
+	topPad = (vGutter + 1) / 2
 	botPad = vGutter - topPad
 	return leftPad, rightPad, topPad, botPad
 }

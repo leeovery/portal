@@ -39,7 +39,7 @@ func (s Scenario) begun(clock func() time.Time) ScenarioModel {
 }
 
 // ScenarioModel is the picker playing a scenario, and the keys pressed lately,
-// drawn as keycaps in the bottom gutter row, so a recording shows what was
+// drawn as keycaps in the top gutter row, so a recording shows what was
 // typed.
 type ScenarioModel struct {
 	picker tui.Model
@@ -93,9 +93,9 @@ func (m ScenarioModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmd, lapse)
 }
 
-// View draws the picker, and in its bottom gutter row the keys pressed lately,
-// while they're shown. A terminal too short for the gutter shows none, as the
-// row is the page's own.
+// View draws the picker, and in its top gutter row, which every page leaves
+// blank, the keys pressed lately, while they're shown. A terminal too short for
+// the gutter shows none, as the row is the page's own.
 func (m ScenarioModel) View() tea.View {
 	v := m.picker.View()
 	keys := m.typed.shown(m.now())
@@ -103,8 +103,7 @@ func (m ScenarioModel) View() tea.View {
 	if len(keys) == 0 || len(rows) <= 2*tui.Vinset {
 		return v
 	}
-	last := len(rows) - 1
-	rows[last] = m.keycaps(rows[last], keys, v.BackgroundColor)
+	rows[0] = m.keycaps(rows[0], keys, v.BackgroundColor)
 	v.SetContent(strings.Join(rows, "\n"))
 	return v
 }
@@ -154,7 +153,7 @@ func keyName(key tea.KeyPressMsg) string {
 }
 
 // keycaps draws the latest of keys that fit as keycaps over row, the screen's
-// bottom gutter row, a cell apart, their right edge at the gutter's inset: in
+// top gutter row, a cell apart, their right edge at the gutter's inset: in
 // the theme the screen is drawn in, as its canvas says, or where it paints
 // none, in reverse. The row keeps its width, and keeps every cell the caps
 // don't cover; where not one key fits between the insets, it's left as it is.

@@ -1,8 +1,8 @@
 
-  P O R T A L ▌                                                                                        session manager
+  P O R T A L ▌   by state  by group  most recent
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  Sessions 0                                                                                               / to filter
+    No sessions. n starts one.
 
 
 
@@ -17,10 +17,11 @@
 
 
 
-                                                          ▌ ▌ ▌
 
-                                                     No sessions yet
-                                       Press n to start one here · x for projects
+
+
+
+
 
 
 
@@ -36,5 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  n new in cwd · x projects · / filter                                                                          ? help
-
+  n new   t theme   q quit                                                                                      ? help

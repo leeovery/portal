@@ -6,7 +6,6 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 )
 
@@ -17,6 +16,10 @@ type ProjectsLoadedMsg struct {
 
 	// actionErr is the failure of the row action this load follows.
 	actionErr error
+	// read is when the load began, among every read the picker has made, and
+	// stamp what the files behind the list stood at then.
+	read  uint64
+	stamp Stamp
 }
 
 func newProjectList() list.Model {
@@ -65,7 +68,7 @@ func (m Model) projectBandHeight() int {
 // Always replace the catalog through this, or the derived index goes stale.
 func (m *Model) setCatalog(c project.Catalog) {
 	m.catalog = c
-	m.projectIndex = project.NewIndexBy(c, m.dirKey)
+	m.projectIndex = project.NewIndexBy(c, m.keyOf)
 }
 
 func (m Model) loadProjects() tea.Cmd {
@@ -75,34 +78,48 @@ func (m Model) loadProjects() tea.Cmd {
 	return func() tea.Msg { return m.readProjects(nil) }
 }
 
+// pruneProjects drops the projects whose folder has gone, and reads them again
+// if any had. It looks at each on the disk, which a dead mount can hold for
+// good, so nothing waits for it.
+func (m Model) pruneProjects() tea.Cmd {
+	if m.projectStore == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		if gone, err := m.projectStore.CleanStale(); err != nil || len(gone) == 0 {
+			return nil
+		}
+		return m.readProjects(nil)
+	}
+}
+
 // readProjects is the projects as stored now, with the failure of the row
 // action the read follows, nil for none.
 func (m Model) readProjects(actionErr error) ProjectsLoadedMsg {
-	_, _ = m.projectStore.CleanStale()
+	read, stamp := m.readings.begin(), m.stamp()
 	c, err := m.projectStore.Load()
-	return ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups, Err: err, actionErr: actionErr}
+	return ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups, Err: err, actionErr: actionErr, read: read, stamp: stamp}
 }
 
 // applyProjectsLoaded takes in a load of the projects. A failed one keeps the
 // rows it gave, and flashes only over rows, since a page with none says it in
 // their place. A row action's failure flashes over the load's, being the more
-// useful of the two.
-func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (tea.Model, tea.Cmd) {
-	m.projectsErr = msg.Err
+// useful of the two. One that began before the last to land changes nothing.
+func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	failure := msg.actionErr
+	m.projectsLoaded = true
+	outrun := m.readings.outrun(&m.projectsRead, msg.read)
+	if !outrun {
+		m.projectsErr, m.projectsStamp = msg.Err, msg.stamp.Projects
+	}
 	switch {
+	case outrun:
 	case msg.Err == nil:
 		m.setCatalog(project.Catalog{Projects: msg.Projects, Groups: msg.Groups})
+		m.forgetFoldsGone()
 		relist(&m.projectList, ProjectsToListItems(msg.Projects), true)
 		if m.termWidth > 0 || m.termHeight > 0 {
 			m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-		}
-		// Sessions and projects load concurrently, so a SessionsMsg that arrived
-		// first grouped every session against empty projects and dumped them in
-		// the catch-all. Re-group now the records are cached.
-		grouped := m.sessionListMode == prefs.ModeByProject || m.sessionListMode == prefs.ModeByGroup
-		if grouped && len(m.sessions) > 0 {
-			(&m).rebuildSessionList()
 		}
 	case failure == nil && len(m.projectList.Items()) > 0:
 		message, _ := projectsFault(msg.Err)
@@ -112,17 +129,17 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (tea.Model, tea.Cmd) {
 	if failure != nil {
 		cmd = m.setFlash(failure.Error())
 	}
-	m.projectsLoaded = true
+	if !outrun {
+		// The sessions are placed by their projects, and wait for the first read.
+		m.rebuildSessionList()
+	}
 	m.evaluateDefaultPage()
-	return m, cmd
+	landingCmd := m.applyLanding()
+	return m, tea.Batch(cmd, landingCmd, m.findKeys(), m.watchSessions())
 }
 
-func (m Model) selectedProjectItem() (ProjectItem, bool) {
-	item := m.projectList.SelectedItem()
-	if item == nil {
-		return ProjectItem{}, false
-	}
-	pi, ok := item.(ProjectItem)
+func (m Model) chosenProject() (ProjectItem, bool) {
+	pi, ok := m.chosenItem().(ProjectItem)
 	return pi, ok
 }
 
@@ -188,11 +205,24 @@ func (m Model) updateProjectsPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
+	if by, ok := moveOf(msg); ok && !m.projectList.SettingFilter() {
+		m.step(by)
+		return m, nil
+	}
+	m.noteProjectsHead()
 	return m, updateList(&m.projectList, msg)
 }
 
+// noteProjectsHead notes the head of the projects while no filter is over them, for
+// a filter about to be.
+func (m *Model) noteProjectsHead() {
+	if items := m.projectList.Items(); m.projectList.FilterState() == list.Unfiltered && len(items) > 0 {
+		m.projectsHead = idOf(items[0])
+	}
+}
+
 func (m Model) handleProjectEnter() (tea.Model, tea.Cmd) {
-	pi, ok := m.selectedProjectItem()
+	pi, ok := m.chosenProject()
 	if !ok {
 		return m, nil
 	}

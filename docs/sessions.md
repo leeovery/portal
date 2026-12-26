@@ -30,7 +30,7 @@ This page covers getting into a session: how `x` resolves what you type, the sea
 
 A session Portal has saved that isn't running is asleep. After a reboot, or a logout or crash that ended your sessions, that is all of them, but for those whose [resume hook is eager](resume.md#lazy-or-eager), which come back by themselves. One you [snooze](#snoozing-a-session) is asleep too. A sleeping session stays, however long it sleeps and however often you reboot, until you open it or kill it. Nothing of it runs, so it isn't in `zmx list`.
 
-It is in the picker, dimmed and marked `asleep`, and in `xctl list` after the running ones. `x <name>`, `-s <name>`, a glob, a [search](#searching-your-sessions) and the picker open it as they open any session. It is made again under its own name, in its last working directory, its scrollback is put back, and its [resume hook](resume.md) runs once your terminal is attached.
+It is in the picker, dimmed and marked `z`, and in `xctl list` after the running ones. `x <name>`, `-s <name>`, a glob, a [search](#searching-your-sessions) and the picker open it as they open any session. It is made again under its own name, in its last working directory, its scrollback is put back, and its [resume hook](resume.md) runs once your terminal is attached.
 
 - `k` in the picker and `xctl kill` delete one for good.
 - One that can't be brought back stays asleep, and one line says why. In the picker the list stays, as it does for a search made while Portal is still starting.

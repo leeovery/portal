@@ -44,7 +44,7 @@ func TestFlashSlotClaim_TierOrder(t *testing.T) {
 		m.setFlash("__ORDINARY__")
 		(&m).setThemeFlash(themePanelNoColorFlash)
 
-		if _, message, ok := m.flashSlotClaim(); !ok || message != themePanelNoColorFlash {
+		if _, message, ok := m.flashSlotClaim(); !ok || message.text != themePanelNoColorFlash {
 			t.Errorf("flashSlotClaim = (%q, %v), want the live theme flash %q", message, ok, themePanelNoColorFlash)
 		}
 		if m.flashOrigin != flashOriginTheme {
@@ -73,8 +73,7 @@ func TestFlashSlotClaim_BothArbitersOpenWithIt(t *testing.T) {
 		{"ordinary flash", func(m *Model) { m.setFlash("__ORDINARY__") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m := noticeBandModel("alpha-row")
-			m.noGroupsSignpost = true
+			m := byGroupWithoutGroups(t)
 			m.commandPending = true
 			tc.set(&m)
 

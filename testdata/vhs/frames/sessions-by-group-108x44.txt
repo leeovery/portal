@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   by state  by group  most recent                                   16 running · 24 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ▾ harbour                                                                     ? 1  ✓ 1  … 2  · 1  z 9
+  ▌ ? duplicate invoices                     api                            asking                     4m
+    ✓ move secrets out of the cluster        infra                          finished                  22m
+    … worker shutdown breaks jobs            api                            working                    3m
+    … sign-in redirects twice                web                            working                   11m
+    · upgrade the engine                     workflows                      idle                       2h
+    z 9 asleep                                                                                          ▸
+
+    ▾ orchard                                                                               ? 1  ✓ 2  z 4
+    ? checkout on small screens              shop                           asking                     1h
+    ✓ compare the two models                 data                           finished                   2h
+    ✓ why messages arrive twice              relay                          finished                   3h
+    z 4 asleep                                                                                          ▸
+
+    ▾ personal                                                                    ? 1  ✓ 1  … 2  · 2  z 9
+    ? new look for settings                  atelier                        asking                    12m
+    ✓ cut the start-up time                  quill                          finished                  35m
+    … shape the importer                     tessera                        working                    1m
+    … tidy the shell setup                   kiln                           working                   26m
+    · pick the icons                         loom                           idle                       4h
+    · reading list                           marlow                         idle                       6h
+    z 9 asleep                                                                                          ▸
+
+    ▾ no group                                                                                        $ 1
+    $ dev server                             sundial                        shell                      2m
+
+    1 group hidden: lumen   g groups
+
+
+
+
+
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ preview   s order   → fold   g show hidden   h hide   e edit project   n new   / find  ? help

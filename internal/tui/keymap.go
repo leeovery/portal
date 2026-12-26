@@ -28,24 +28,35 @@ func navKeymapEntries() []keymapEntry {
 	}
 }
 
+// groupsKey is the key the list's last line names while a group is hidden.
+const groupsKey = "g"
+
 // Stays a pure static function: the `t`/`m` blocked-key filters are applied at
 // the call site, so the descriptor stays a complete statement of the bindings.
+// The footer names some of these, in an order of its own (sessions_footer.go).
 func sessionsKeymap() []keymapEntry {
-	return slices.Concat(navKeymapEntries(), []keymapEntry{
-		{Key: "⏎", HelpKey: "⏎", Action: "attach", HelpAction: "Open / attach session", Core: true},
-		{Key: "/", Action: "filter", HelpAction: "Filter sessions", Core: true},
-		{Key: "␣", HelpKey: "␣", Action: "preview", HelpAction: "Preview scrollback", Core: true},
-		{Key: "s", Action: "switch view", HelpAction: "Switch view — flat / project / group", Core: true},
-		{Key: "n", Action: "new in cwd", HelpAction: "New session in cwd"},
-		{Key: "r", Action: "rename", HelpAction: "Rename session"},
-		{Key: "z", Action: "snooze", HelpAction: "Snooze session"},
-		{Key: "k", Action: "kill", HelpAction: "Kill session", Destructive: true},
+	return []keymapEntry{
+		{Key: "↑↓", HelpKey: "↑/↓", Action: "move", HelpAction: "Move between sessions"},
+		{Key: "^↑/↓", Action: "page", HelpAction: "Move a screenful"},
+		{Key: "⏎", Action: "open", HelpAction: "Open the session"},
+		{Key: "␣", Action: "preview", HelpAction: "Preview the session"},
+		{Key: "s", Action: "order", HelpAction: "Order by state, group or most recent"},
+		{Key: "→", Action: "fold", HelpAction: "Fold or open a group, or its asleep"},
+		{Key: "h", Action: "hide", HelpAction: "Hide the group, when by group"},
+		{Key: groupsKey, Action: "show hidden", HelpAction: "Show hidden groups"},
+		{Key: "n", Action: "new", HelpAction: "New session in this folder"},
+		{Key: "/", Action: "find", HelpAction: "Find a session"},
+		{Key: "z", Action: "snooze", HelpAction: "Snooze the session"},
+		{Key: "r", Action: "rename", HelpAction: "Rename the session"},
+		{Key: "k", Action: "kill", HelpAction: "Kill the session", Destructive: true},
+		{Key: "e", Action: "edit project", HelpAction: "Edit the session's project"},
+		{Key: "m", Action: "pick several", HelpAction: "Pick several to open"},
+		{Key: "x", Action: "projects", HelpAction: "Switch to Projects"},
+		{Key: "t", Action: "theme", HelpAction: "Theme picker"},
 		{Key: "q", Action: "quit", HelpAction: "Quit"},
-		{Key: "x", Action: "projects", HelpAction: "Switch to Projects", Core: true},
-		{Key: "t", Action: "theme", HelpAction: "Theme picker", Core: true},
-		{Key: "m", Action: "multi", HelpAction: "Multi-select mode", Core: true},
-		{Key: "?", Action: "help", HelpAction: "Show this help", Core: true, RightAligned: true},
-	})
+		{Key: "esc", Action: "back", HelpAction: "Clear, cancel or quit"},
+		{Key: "?", Action: "help", HelpAction: "Show this help", RightAligned: true},
+	}
 }
 
 // Stays a pure static function: the `t` blocked-key filter is applied at the call site.
@@ -120,6 +131,9 @@ func (m Model) sessionsHelpKeymap() []keymapEntry {
 	}
 	if m.themeKeyBlocked() {
 		entries = dropKeymapKey(entries, "t")
+	}
+	if len(m.hiddenGroups()) == 0 {
+		entries = dropKeymapKey(entries, groupsKey)
 	}
 	return entries
 }

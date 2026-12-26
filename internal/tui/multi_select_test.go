@@ -100,26 +100,26 @@ func TestMultiSelectHeaderRowNoop(t *testing.T) {
 	m.rebuildSessionList()
 
 	m.sessionList.Select(0)
-	if _, isHeader := m.sessionList.SelectedItem().(HeaderItem); !isHeader {
-		t.Fatalf("precondition: index 0 must be a HeaderItem")
+	if _, isHeader := m.sessionList.SelectedItem().(GroupItem); !isHeader {
+		t.Fatalf("precondition: index 0 must be a GroupItem")
 	}
 
 	m = pressSession(t, m, pressM)
 
 	if !m.MultiSelectActive() {
-		t.Errorf("m on a HeaderItem must still enter multi-select mode")
+		t.Errorf("m on a GroupItem must still enter multi-select mode")
 	}
 	if got := m.SelectedSessionCount(); got != 0 {
-		t.Errorf("entering on a HeaderItem must mark nothing; count = %d, want 0", got)
+		t.Errorf("entering on a GroupItem must mark nothing; count = %d, want 0", got)
 	}
 
 	m = pressSession(t, m, pressM)
 
 	if got := m.SelectedSessionCount(); got != 0 {
-		t.Errorf("m on a HeaderItem must be a no-op; count = %d, want 0", got)
+		t.Errorf("m on a GroupItem must be a no-op; count = %d, want 0", got)
 	}
 	if !m.MultiSelectActive() {
-		t.Errorf("m on a HeaderItem must not leave multi-select mode")
+		t.Errorf("m on a GroupItem must not leave multi-select mode")
 	}
 }
 

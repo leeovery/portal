@@ -1,0 +1,202 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/theme"
+)
+
+// Each state is told by its glyph and its word, so both must be its own.
+func TestEveryStateHasAMarkOfItsOwn(t *testing.T) {
+	glyphs, words := map[string]sessionState{}, map[string]sessionState{}
+	for state := range stateCount {
+		look := state.look()
+		if other, taken := glyphs[look.glyph]; taken || ansi.StringWidth(look.glyph) != 1 {
+			t.Errorf("state %d's mark %q is state %d's too, or not one cell", state, look.glyph, other)
+		}
+		if other, taken := words[look.word]; taken {
+			t.Errorf("state %d's word %q is state %d's too", state, look.word, other)
+		}
+		glyphs[look.glyph], words[look.word] = state, state
+	}
+}
+
+// With no colour the page is glyphs, words and weight, and says the same.
+func TestWithoutColourARowSaysAllItDoesInColour(t *testing.T) {
+	for _, order := range []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
+		m := listModel(t, order, 120, 40, orderedSessions(), orderedCatalog("Lumen"))
+		coloured := listText(m)
+		m.colourless = true
+		if got := listText(m); got != coloured {
+			t.Errorf("%s without colour reads\n%s\nwant\n%s", order, got, coloured)
+		}
+		if drawn := listView(m) + m.sessionsHeader(); frameHasAnyForegroundSGR(t, drawn) || frameHasAnyBackgroundSGR(t, drawn) {
+			t.Errorf("%s without colour carries some: %q", order, escSeq(drawn))
+		}
+		if !strings.Contains(headerText(m), "["+orderNames[orderIndex(t, order)].name+"]") {
+			t.Errorf("%s without colour isn't told from the others: %q", order, headerText(m))
+		}
+	}
+}
+
+func orderIndex(t *testing.T, order prefs.SessionListMode) int {
+	t.Helper()
+	for i, o := range orderNames {
+		if o.order == order {
+			return i
+		}
+	}
+	t.Fatalf("no order %q", order)
+	return 0
+}
+
+func TestARowSaysMoreTheWiderTheTerminal(t *testing.T) {
+	sessions := []Session{in(acmeAPI, doing("schema", agents.Working, 9*time.Minute))}
+	for _, tt := range []struct {
+		width       int
+		place, word bool
+	}{{40, false, false}, {55, false, false}, {56, true, false}, {99, true, false}, {100, true, true}, {173, true, true}} {
+		m := listModel(t, prefs.ModeMostRecent, tt.width, 30, sessions, orderedCatalog())
+		row := rowWith(t, m, "schema")
+		if got := strings.Contains(row, "acme/api"); got != tt.place {
+			t.Errorf("at %d cells the row says where: %v, want %v: %q", tt.width, got, tt.place, row)
+		}
+		if got := strings.Contains(row, "working"); got != tt.word {
+			t.Errorf("at %d cells the row says its state: %v, want %v: %q", tt.width, got, tt.word, row)
+		}
+		if got := strings.Contains(headerText(m), "running"); got != tt.word {
+			t.Errorf("at %d cells the header counts the sessions: %v, want %v", tt.width, got, tt.word)
+		}
+		if !strings.HasSuffix(row, "9m") {
+			t.Errorf("at %d cells the row is %q, want its age at the right", tt.width, row)
+		}
+	}
+
+	m := listModel(t, prefs.ModeByState, 173, 30, sessions, orderedCatalog())
+	if row := rowWith(t, m, "schema"); strings.Contains(row, "working") {
+		t.Errorf("the row is %q, want no word its heading says already", row)
+	}
+}
+
+// Whatever its label and its project are called, a row is exactly the list's
+// width, its age whole, and no character on it cut in two.
+func TestARowFitsWhateverItsNamesAre(t *testing.T) {
+	labels := []string{
+		strings.Repeat("a very long name of a session ", 8),
+		strings.Repeat("設計書の見直し", 12),
+		strings.Repeat("👩‍💻🇯🇵é", 20),
+		"é",
+	}
+	for _, label := range labels {
+		s := in(acmeAPI, doing("one", agents.Working, 9*time.Minute))
+		s.Label = label
+		catalog := project.Catalog{
+			Projects: []project.Project{{Path: acmeAPI, Name: label, Group: label}}, Groups: []project.Group{{Name: label}},
+		}
+		for _, order := range []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent} {
+			for width := 40; width <= 180; width++ {
+				m := listModel(t, order, width, 20, []Session{s}, catalog)
+				for line := range strings.SplitSeq(listView(m), "\n") {
+					if line != "" && lipgloss.Width(line) != m.contentWidth() {
+						t.Fatalf("%s at %d: a line of %d cells, want %d: %q", order, width, lipgloss.Width(line), m.contentWidth(), ansi.Strip(line))
+					}
+				}
+				text := listText(m)
+				if strings.ContainsRune(text, '�') || !strings.Contains(text, "9m") {
+					t.Fatalf("%s at %d reads\n%s\nwant its age whole and no character cut", order, width, text)
+				}
+			}
+		}
+	}
+}
+
+func TestALongNameIsCutWithAnEllipsis(t *testing.T) {
+	s := in(acmeAPI, doing("one", agents.Working, 9*time.Minute))
+	s.Label = strings.Repeat("設計", 40)
+	for _, width := range []int{40, 56, 120} {
+		m := listModel(t, prefs.ModeByState, width, 20, []Session{s}, orderedCatalog())
+		row := rowWith(t, m, "設計")
+		name, rest, cut := strings.Cut(row[strings.Index(row, "設"):], "…")
+		if !cut || strings.Trim(name, "設計") != "" || !strings.HasPrefix(rest, "  ") {
+			t.Errorf("at %d cells the row is %q, want its name cut with … and parted from what follows", width, row)
+		}
+	}
+}
+
+func TestTheRowsOfAPick(t *testing.T) {
+	m := listModel(t, prefs.ModeByState, 120, 30, orderedSessions(), orderedCatalog())
+	m.multiSelectMode, m.selectedSessions = true, markedSet("draft", "chart")
+	m.goneFlagged = markedSet("chart")
+
+	if row := rowWith(t, m, "draft"); !strings.HasPrefix(row, " ● ?") && !strings.HasPrefix(row, " ●? draft") {
+		t.Errorf("a picked row is %q, want ● before its mark", row)
+	}
+	row := rowWith(t, m, "chart")
+	if !strings.Contains(row, flashWarningGlyph) || !strings.HasSuffix(row, goneBadge) || strings.Contains(row, "…") {
+		t.Errorf("the row of one a pre-flight found gone is %q, want ⚠ for its mark and %q for its age", row, goneBadge)
+	}
+	if row := rowWith(t, m, "ledger"); strings.Contains(row, pickedGlyph) {
+		t.Errorf("an unpicked row is %q, want no ●", row)
+	}
+}
+
+func TestAges(t *testing.T) {
+	for age, want := range map[time.Duration]string{
+		0: "now", 59 * time.Second: "now", -time.Minute: "now", time.Minute: "1m", 59*time.Minute + 59*time.Second: "59m",
+		time.Hour: "1h", 23*time.Hour + 59*time.Minute: "23h", 24 * time.Hour: "1d", 400 * 24 * time.Hour: "400d",
+	} {
+		if got := ageLabel(doing("one", agents.Idle, age), testNow); got != want {
+			t.Errorf("an age of %v reads %q, want %q", age, got, want)
+		}
+	}
+	for name, s := range map[string]Session{"not known": {Name: "one"}, "not answering": func() Session {
+		s := doing("one", agents.Idle, time.Hour)
+		s.NotAnswering = true
+		return s
+	}()} {
+		if got := ageLabel(s, testNow); got != "" {
+			t.Errorf("an age %s reads %q, want nothing", name, got)
+		}
+	}
+}
+
+// The moment nextAge names is the first at which an age drawn reads otherwise.
+func TestNextAge(t *testing.T) {
+	for _, age := range []time.Duration{0, 30 * time.Second, 59 * time.Minute, 90 * time.Minute, 23*time.Hour + time.Minute, 50 * time.Hour} {
+		s := doing("one", agents.Idle, age)
+		at := nextAge([]Session{{Name: "untold"}, s, doing("two", agents.Idle, 400*24*time.Hour)}, testNow)
+		if !at.After(testNow) || ageLabel(s, at) == ageLabel(s, testNow) || ageLabel(s, at.Add(-time.Nanosecond)) != ageLabel(s, testNow) {
+			t.Errorf("an age of %v next changes at %v, want the first moment it reads otherwise", age, at.Sub(testNow))
+		}
+	}
+	if at := nextAge([]Session{{Name: "untold"}}, testNow); !at.IsZero() {
+		t.Errorf("with no age drawn the next changes at %v, want never", at)
+	}
+}
+
+func TestTheCursorsRowIsTintedFromEdgeToEdge(t *testing.T) {
+	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
+		m := listModel(t, prefs.ModeByGroup, 120, 30, orderedSessions(), orderedCatalog())
+		m.themeState.active = th
+		for range len(m.sessionList.Items()) {
+			for line := range strings.SplitSeq(listView(m), "\n") {
+				if !strings.Contains(line, selectorBar) {
+					continue
+				}
+				for col, cell := range scanCellBackgrounds(line) {
+					if want := selectionBgParams(t, th); cell.params != want {
+						t.Fatalf("cell %d of the cursor's row is on %q, want %q: %q", col, cell.params, want, ansi.Strip(line))
+					}
+				}
+			}
+			m, _ = pressKeys(m, keyDown)
+		}
+	})
+}

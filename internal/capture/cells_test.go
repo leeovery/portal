@@ -645,10 +645,10 @@ func TestDescribeNamesEachCellThenCountsTheRest(t *testing.T) {
 		diffs[i] = difference{row: 2, col: i + 1, frame: frame, drawn: drawn}
 	}
 
-	got := strings.Split(describe("sessions-flat-120x40", diffs), "\n")
+	got := strings.Split(describe("sessions-few-120x40", diffs), "\n")
 
 	want := []string{
-		"sessions-flat-120x40 draws 23 cells otherwise than its frame:",
+		"sessions-few-120x40 draws 23 cells otherwise than its frame:",
 		"  row 2, column 1: the frame's 'b' #010203 on #0B0C14, drawn 'x' default on default bold",
 	}
 	if !slices.Equal(got[:2], want) {
@@ -661,7 +661,7 @@ func TestDescribeNamesEachCellThenCountsTheRest(t *testing.T) {
 	if want := "  row 5, column 10: the frame's ' ' default on default reversed, drawn ' ' default on default"; !strings.HasSuffix(reversed, want) {
 		t.Errorf("describe of a reversed cell says %q, want it to end %q", reversed, want)
 	}
-	if one := describe("sessions-flat-120x40", diffs[:1]); strings.Contains(one, "more") {
+	if one := describe("sessions-few-120x40", diffs[:1]); strings.Contains(one, "more") {
 		t.Errorf("describe of one cell says %q, want no count of more", one)
 	}
 }

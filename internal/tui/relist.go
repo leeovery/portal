@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"slices"
-
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 )
@@ -10,11 +8,11 @@ import (
 // relist gives l its items again, any filter applied to them at once. hold
 // keeps the cursor on the row it was on, wherever that now is, or, with that
 // row gone, on the nearest after it still there, else the last. Without hold,
-// or with the filter still being typed, no one has chosen a row, so the cursor
+// or with a filter still being typed, no one has chosen a row, so the cursor
 // goes to the first.
 func relist(l *list.Model, items []list.Item, hold bool) {
 	var held []list.Item
-	if hold && !l.SettingFilter() {
+	if typing := l.SettingFilter() && l.FilterValue() != ""; hold && !typing {
 		rows := l.VisibleItems()
 		held = rows[min(l.Index(), len(rows)):]
 	}
@@ -70,34 +68,11 @@ func rowToHold(held, rows []list.Item) int {
 		return -1
 	}
 	for _, row := range held {
-		if i := rowOf(row, rows); i >= 0 {
+		if i := indexOf(idOf(row), rows); i >= 0 {
 			return i
 		}
 	}
 	return len(rows) - 1
-}
-
-// rowOf is where row is among rows, -1 where it isn't, whatever group it is
-// under in either.
-func rowOf(row list.Item, rows []list.Item) int {
-	id, ok := rowIDOf(row)
-	if !ok {
-		return -1
-	}
-	return slices.IndexFunc(rows, func(r list.Item) bool { rid, _ := rowIDOf(r); return rid == id })
-}
-
-// rowIDOf is what row stands for across re-lists: a session, by name, or a
-// project, by path. It reports false for a group's heading, which the cursor
-// never rests on.
-func rowIDOf(row list.Item) (string, bool) {
-	switch row := row.(type) {
-	case SessionItem:
-		return row.Session.Name, true
-	case ProjectItem:
-		return row.Project.Path, true
-	}
-	return "", false
 }
 
 // cursorHeld reports whether a re-list keeps the sessions' cursor on its
@@ -109,11 +84,9 @@ func (m Model) cursorHeld() bool {
 }
 
 // moveSessionCursor puts the cursor on the session name, leaving it where it is
-// when no row shows it.
+// when it isn't listed. One folded away has it on the line it folded into.
 func (m *Model) moveSessionCursor(name string) {
-	if i := rowOf(SessionItem{Session: Session{Name: name}}, m.sessionList.VisibleItems()); i >= 0 {
-		m.sessionList.Select(i)
-	}
+	m.sessionList.moveTo(lineID{lineSession, name})
 }
 
 // sizeList sizes l so its page count, and with it whether the pagination row

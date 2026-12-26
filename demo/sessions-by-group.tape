@@ -1,6 +1,5 @@
 # A still: the sessions by group. capturetool runs the sessions-by-group
-# fixture (internal/capture/fixtures.go) live; its last frame is the art, as
-# testdata/vhs/frames draws the fixture.
+# fixture (internal/capture/fixtures.go) live; its last frame is the art.
 #
 # Record it, and make art/sessions-by-group.webp:
 #   demo/record.sh sessions-by-group
@@ -12,9 +11,9 @@ Set FontFamily "JetBrains Mono"
 Set FontSize 17
 Set LetterSpacing 0
 Set LineHeight 1
-# 120 × 40 cells of 10 × 22 px, and the margins about them.
-Set Width 1260
-Set Height 924
+# 108 × 44 cells of 10 × 22 px, and the margins about them.
+Set Width 1140
+Set Height 1012
 Set Padding 16
 Set CursorBlink false
 Set Framerate 30

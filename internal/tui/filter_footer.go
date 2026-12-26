@@ -10,12 +10,9 @@ type keyGlyph struct {
 	Tok  theme.Token
 }
 
-// BrowseResults tags the entry structurally so the no-matches footer drops it
-// by flag, not by display copy — rewording the label cannot re-admit it.
 type filterFooterEntry struct {
-	Key           []keyGlyph
-	Label         string
-	BrowseResults bool
+	Key   []keyGlyph
+	Label string
 }
 
 func filteringFooterEntries(th theme.Theme) []filterFooterEntry {
@@ -25,32 +22,11 @@ func filteringFooterEntries(th theme.Theme) []filterFooterEntry {
 			{"↵", th.AccentKey},
 			{" / ", th.TextMuted},
 			{"↓", th.AccentKey},
-		}, Label: "browse results", BrowseResults: true},
+		}, Label: "browse results"},
 		{Key: []keyGlyph{{"esc", th.TextMuted}}, Label: "clear"},
 	}
 }
 
-func dropBrowseResults(src []filterFooterEntry) []filterFooterEntry {
-	entries := make([]filterFooterEntry, 0, len(src))
-	for _, e := range src {
-		if e.BrowseResults {
-			continue
-		}
-		entries = append(entries, e)
-	}
-	return entries
-}
-
-func filterAppliedFooterEntries(th theme.Theme) []filterFooterEntry {
-	return []filterFooterEntry{
-		{Key: []keyGlyph{{"↵", th.AccentKey}}, Label: "attach"},
-		{Key: []keyGlyph{{"↑↓", th.AccentKey}}, Label: "navigate"},
-		{Key: []keyGlyph{{"esc", th.AccentAttention}}, Label: "clear filter"},
-	}
-}
-
-// Enter on Projects creates a session rather than attaching, so the Sessions
-// "attach" copy must not leak here.
 func projectsFilterAppliedFooterEntries(th theme.Theme) []filterFooterEntry {
 	return []filterFooterEntry{
 		{Key: []keyGlyph{{"↵", th.AccentKey}}, Label: "new session"},
@@ -61,10 +37,6 @@ func projectsFilterAppliedFooterEntries(th theme.Theme) []filterFooterEntry {
 
 func renderFilteringFooter(width int, th theme.Theme, colourless bool) string {
 	return renderFilterFooter(filteringFooterEntries(th), width, th, colourless)
-}
-
-func renderFilterAppliedFooter(width int, th theme.Theme, colourless bool) string {
-	return renderFilterFooter(filterAppliedFooterEntries(th), width, th, colourless)
 }
 
 func renderProjectsFilterAppliedFooter(width int, th theme.Theme, colourless bool) string {
@@ -78,11 +50,11 @@ func renderFilterFooter(entries []filterFooterEntry, width int, th theme.Theme, 
 	return lipgloss.JoinVertical(lipgloss.Left, rule, row)
 }
 
-// The `? help` anchor is sourced from the sessionsKeymap descriptor so its
+// The `? help` anchor is sourced from the projectsKeymap descriptor so its
 // glyph/label/colour cannot drift from the standard footer's.
 func filterFooterRow(entries []filterFooterEntry, w int, th theme.Theme, colourless bool) string {
 	// The anchor renders first so the left cluster fits around the space it reserves.
-	_, helpEntry := splitFooterEntries(sessionsKeymap())
+	_, helpEntry := splitFooterEntries(projectsKeymap())
 	rightSeg := ""
 	rightWidth := 0
 	if helpEntry != nil {

@@ -8,9 +8,9 @@ import (
 	"github.com/leeovery/portal/internal/spawn"
 )
 
-const multiSelectHelpLabel = "Multi-select mode"
+const multiSelectHelpLabel = "Pick several to open"
 
-const multiSelectFooterLabel = "m multi"
+const multiSelectFooterLabel = "m pick several"
 
 func keymapHasMKey(entries []keymapEntry) bool {
 	for _, e := range entries {
@@ -115,7 +115,7 @@ func TestSessionsFooter_ListsMultiOnlyWhenFunctional(t *testing.T) {
 				t.Fatal("precondition: must not be in multi-select mode")
 			}
 
-			footer := ansi.Strip(renderSessionsFooter(m.sessionsHelpKeymap(), referenceFooterWidth, m.themeState.active, m.colourless))
+			footer := ansi.Strip(sessionsFooterOf(widened(m)))
 			if got := strings.Contains(footer, multiSelectFooterLabel); got != tc.wantMulti {
 				t.Errorf("the condensed Sessions footer carries %q = %v, want %v (help lists it, the footer filters it where blocked):\n%s", multiSelectFooterLabel, got, tc.wantMulti, footer)
 			}

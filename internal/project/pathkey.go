@@ -18,12 +18,23 @@ import (
 // resolver.NormalisePath is not used: it deliberately does not evaluate
 // symlinks.
 func CanonicalDirKey(path string) string {
+	spelled := SpelledDirKey(path)
+	if !filepath.IsAbs(spelled) {
+		return spelled
+	}
+	return realPath(spelled, maxLinks)
+}
+
+// SpelledDirKey is path's key as far as its spelling alone tells, reading no
+// disk, for a caller that can't wait for CanonicalDirKey: the same where path
+// follows no symlink and is cased as the disk has it.
+func SpelledDirKey(path string) string {
 	expanded := resolver.ExpandTilde(path)
 	abs, err := filepath.Abs(expanded)
 	if err != nil {
 		return filepath.Clean(expanded)
 	}
-	return realPath(abs, maxLinks)
+	return abs
 }
 
 // maxLinks bounds the symlinks followed to what isn't there, as the disk bounds

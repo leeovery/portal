@@ -42,6 +42,8 @@ func TestMutationsRefuseAFileThatDoesNotParse(t *testing.T) {
 		{"SetGroup", "set-group", func(s *project.Store) error { _, err := s.SetGroup("/code/portal", "harbour", "cli"); return err }},
 		{"ClearGroup", "clear-group", func(s *project.Store) error { _, err := s.ClearGroup("/code/portal", "cli"); return err }},
 		{"RenameGroup", "rename-group", func(s *project.Store) error { _, err := s.RenameGroup("work", "harbour", "cli"); return err }},
+		{"HideGroup", "hide-group", func(s *project.Store) error { return s.HideGroup("work", true, "tui") }},
+		{"ShowEveryGroup", "show-group", func(s *project.Store) error { return s.ShowEveryGroup("tui") }},
 		{"DeleteGroup", "rm-group", func(s *project.Store) error { _, err := s.DeleteGroup("work", "cli"); return err }},
 	}
 	for _, content := range []string{trailingComma, "", `["not", "an", "object"]`, fromANewerPortal, `{"version":2,"projects":[]}`} {

@@ -122,7 +122,6 @@ func sectionHeaderBlockRows() int {
 }
 
 func (m *Model) styleFilterInput() {
-	m.styleListFilterInput(&m.sessionList)
 	m.styleListFilterInput(&m.projectList)
 }
 

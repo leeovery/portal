@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/spawn"
 )
 
@@ -29,7 +30,7 @@ func newSessionsFlashPeer(t *testing.T, w, h int) Model {
 	m := New(fakeLister{})
 	m.termWidth = w
 	m.termHeight = h
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	return m
 }
 
@@ -124,7 +125,7 @@ func TestProjectsFlash_WinsTheSlotOverCommandPending(t *testing.T) {
 	if !ok {
 		t.Fatalf("no band arbitrated while a flash is live")
 	}
-	if role != bandWarning || message != flash {
+	if role != bandWarning || message.text != flash {
 		t.Errorf("arbitrated band = (role %v, message %q), want (bandWarning, %q) — the flash outranks the banner", role, message, flash)
 	}
 
@@ -287,7 +288,7 @@ func TestProjectsFlash_TickClearsWithGenerationGuard(t *testing.T) {
 
 func TestProjectsFlash_OnlyTheFlashContender(t *testing.T) {
 	m := newProjectsFlashModel(t, 90, 30, WithInitialBurstOpening(1, 3))
-	m.noGroupsSignpost = true
+	m.sessionListMode = prefs.ModeByGroup
 	m.multiSelectMode = true
 	m.selectedSessions = map[string]struct{}{"alpha": {}}
 	m.detectResolved = true
@@ -304,7 +305,7 @@ func TestProjectsFlash_OnlyTheFlashContender(t *testing.T) {
 	if got := bandSlotRowCount(view); got != 0 {
 		t.Errorf("Projects notice slot carries %d `%s` band rows with no flash live, want 0", got, noticeBarGlyph)
 	}
-	for _, banned := range []string{noGroupsSignpostText, "selected", multiSelectCancelHint, unsupportedDocsHint, "Opening"} {
+	for _, banned := range []string{noGroupsSignpostText, "selected", unsupportedDocsHint, "Opening"} {
 		if strings.Contains(ansi.Strip(view), banned) {
 			t.Errorf("Sessions-only contender copy %q leaked onto the Projects page:\n%s", banned, ansi.Strip(view))
 		}
@@ -336,7 +337,7 @@ func TestProjectsFlash_SessionsBandUnchanged(t *testing.T) {
 		m.setFlash(flash)
 
 		role, message, ok := m.activeNoticeBand()
-		if !ok || role != bandWarning || message != flash {
+		if !ok || role != bandWarning || message.text != flash {
 			t.Errorf("Sessions arbiter = (role %v, message %q, ok %v), want the flash co-rendering with multi-select", role, message, ok)
 		}
 	})

@@ -69,10 +69,8 @@ func TestContentInset_AppliedToSessions(t *testing.T) {
 			t.Errorf("top gutter row %d is not blank: %q", i, stripSGRForTest(lines[i]))
 		}
 	}
-	for i := h - Vinset; i < h; i++ {
-		if !rowIsBlankGutter(t, lines[i]) {
-			t.Errorf("bottom gutter row %d is not blank: %q", i, stripSGRForTest(lines[i]))
-		}
+	if foot := stripSGRForTest(lines[h-1]); !strings.Contains(foot, "? help") {
+		t.Errorf("the last row is %q, want the footer's keys on it", foot)
 	}
 	firstContent := lines[Vinset]
 	if got := leadingGutterCells(t, firstContent); got != Hinset {
@@ -180,11 +178,8 @@ func TestContentInset_PaginationInvariantPreserved(t *testing.T) {
 	if !rowIsBlankGutter(t, lines[0]) {
 		t.Errorf("top gutter row not blank under pagination: %q", stripSGRForTest(lines[0]))
 	}
-	if !rowIsBlankGutter(t, lines[h-1]) {
-		t.Errorf("bottom gutter row not blank under pagination: %q", stripSGRForTest(lines[h-1]))
-	}
-	if !strings.Contains(stripSGRForTest(view), "Sessions") {
-		t.Errorf("title 'Sessions' not visible under pagination")
+	if !strings.Contains(stripSGRForTest(lines[h-1]), "? help") {
+		t.Errorf("the footer isn't on the last row of a list that outgrows its room: %q", stripSGRForTest(lines[h-1]))
 	}
 }
 
@@ -195,7 +190,7 @@ func TestContentInset_GroupedPaginationInvariant(t *testing.T) {
 	for i := range 30 {
 		sessions = append(sessions, Session{Name: nameN(i)})
 	}
-	m := New(fakeLister{}, WithCanvasMode(theme.MemberDark), WithInitialMode(prefs.ModeByProject))
+	m := New(fakeLister{}, WithCanvasMode(theme.MemberDark), WithInitialMode(prefs.ModeByGroup))
 	m.termWidth = w
 	m.termHeight = h
 	m.applySessions(sessions)

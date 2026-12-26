@@ -91,32 +91,6 @@ func TestView(t *testing.T) {
 			},
 		},
 		{
-			name: "shows attached indicator for attached sessions",
-			sessions: []tui.Session{
-				{Name: "dev", Attached: true},
-				{Name: "work", Attached: false},
-			},
-			checks: func(t *testing.T, view string) {
-				t.Helper()
-				lines := strings.Split(view, "\n")
-				var devLine, workLine string
-				for _, line := range lines {
-					if strings.Contains(line, "dev") {
-						devLine = line
-					}
-					if strings.Contains(line, "work") {
-						workLine = line
-					}
-				}
-				if !strings.Contains(devLine, "●") {
-					t.Errorf("attached session 'dev' line missing the '●' indicator: %q", devLine)
-				}
-				if strings.Contains(workLine, "●") {
-					t.Errorf("detached session 'work' line should not contain the '●' indicator: %q", workLine)
-				}
-			},
-		},
-		{
 			name: "cursor starts at first session",
 			sessions: []tui.Session{
 				{Name: "first", Attached: false},
@@ -146,15 +120,12 @@ func TestView(t *testing.T) {
 		{
 			name: "single session renders correctly",
 			sessions: []tui.Session{
-				{Name: "solo", Attached: true},
+				{Name: "solo"},
 			},
 			checks: func(t *testing.T, view string) {
 				t.Helper()
 				if !strings.Contains(view, "solo") {
 					t.Error("view missing session name 'solo'")
-				}
-				if !strings.Contains(view, "●") {
-					t.Error("view missing the '●' attached indicator")
 				}
 				if !strings.Contains(view, "▌") {
 					t.Error("view missing cursor indicator")
@@ -176,29 +147,6 @@ func TestView(t *testing.T) {
 				}
 				if !strings.Contains(view, "…") {
 					t.Errorf("truncated name should carry the ellipsis glyph:\n%s", view)
-				}
-			},
-		},
-		{
-			name: "sessions displayed in the order the lister returns them",
-			sessions: []tui.Session{
-				{Name: "zebra", Attached: false},
-				{Name: "alpha", Attached: false},
-				{Name: "middle", Attached: false},
-			},
-			checks: func(t *testing.T, view string) {
-				t.Helper()
-				zebraIdx := strings.Index(view, "zebra")
-				alphaIdx := strings.Index(view, "alpha")
-				middleIdx := strings.Index(view, "middle")
-				if zebraIdx == -1 || alphaIdx == -1 || middleIdx == -1 {
-					t.Fatal("not all session names found in view")
-				}
-				if zebraIdx >= alphaIdx {
-					t.Errorf("zebra (idx %d) should appear before alpha (idx %d)", zebraIdx, alphaIdx)
-				}
-				if alphaIdx >= middleIdx {
-					t.Errorf("alpha (idx %d) should appear before middle (idx %d)", alphaIdx, middleIdx)
 				}
 			},
 		},
@@ -976,7 +924,7 @@ func TestCurrentSessionExclusion(t *testing.T) {
 		}
 	})
 
-	t.Run("an empty current session name excludes nothing and leaves the title plain", func(t *testing.T) {
+	t.Run("an empty current session name excludes nothing", func(t *testing.T) {
 		sessions := []tui.Session{
 			{Name: "alpha"},
 			{Name: "bravo"},
@@ -985,40 +933,6 @@ func TestCurrentSessionExclusion(t *testing.T) {
 
 		if got := len(m.SessionListItems()); got != 2 {
 			t.Errorf("expected all 2 sessions listed outside a session, got %d", got)
-		}
-		if got := m.SessionListTitle(); got != "Sessions" {
-			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions")
-		}
-	})
-
-	t.Run("title shows current session name inside a session", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: false},
-			{Name: "my-project-x7k2m9", Attached: true},
-		}
-		m := tui.NewModelWithSessions(sessions).WithCurrentSession("my-project-x7k2m9")
-
-		title := m.SessionListTitle()
-		want := "Sessions (current: my-project-x7k2m9)"
-		if title != want {
-			t.Errorf("SessionListTitle() = %q, want %q", title, want)
-		}
-		view := m.View().Content
-		if !strings.Contains(view, "current: my-project-x7k2m9") {
-			t.Errorf("expected title with current session name in view, got:\n%s", view)
-		}
-	})
-
-	t.Run("title is Sessions outside a session", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: false},
-			{Name: "work", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-
-		title := m.SessionListTitle()
-		if title != "Sessions" {
-			t.Errorf("SessionListTitle() = %q, want %q", title, "Sessions")
 		}
 	})
 
@@ -1043,11 +957,6 @@ func TestCurrentSessionExclusion(t *testing.T) {
 		}
 		m := tui.NewModelWithSessions(sessions).WithCurrentSession("current-one")
 
-		title := m.SessionListTitle()
-		if !strings.Contains(title, "current-one") {
-			t.Errorf("expected title with current session name, got: %q", title)
-		}
-
 		view := m.View().Content
 		for _, name := range []string{"alpha", "bravo", "charlie"} {
 			if !strings.Contains(view, name) {
@@ -1063,23 +972,6 @@ func TestCurrentSessionExclusion(t *testing.T) {
 		}
 	})
 
-	t.Run("very long current session name is cut to the list's width", func(t *testing.T) {
-		longName := "my-extremely-long-project-name-that-goes-on-and-on-forever-x7k2m9"
-		sessions := []tui.Session{
-			{Name: longName, Attached: true},
-			{Name: "other", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions).WithCurrentSession(longName)
-		width, _ := m.SessionListSize()
-
-		title := m.SessionListTitle()
-		if lipgloss.Width(title) > width {
-			t.Errorf("SessionListTitle() = %q, %d cells, wider than the list's %d", title, lipgloss.Width(title), width)
-		}
-		if !strings.HasPrefix(title, "Sessions (current: my-extremely") || !strings.HasSuffix(title, "…)") {
-			t.Errorf("SessionListTitle() = %q, want the name cut with an ellipsis inside the parentheses", title)
-		}
-	})
 }
 
 func TestKillSession(t *testing.T) {
@@ -1296,6 +1188,7 @@ func TestKillSession(t *testing.T) {
 		m := tui.New(lister, tui.WithKiller(killer), tui.WithProjectStore(store), tui.WithSessionCreator(creator))
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
+		model, _ = model.Update(tui.ProjectsLoadedMsg{})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 		view := model.View().Content
@@ -1316,6 +1209,7 @@ func TestKillSession(t *testing.T) {
 		m := tui.New(lister, tui.WithKiller(killer), tui.WithProjectStore(store), tui.WithSessionCreator(creator))
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
+		model, _ = model.Update(tui.ProjectsLoadedMsg{})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 		view := model.View().Content
@@ -1387,7 +1281,7 @@ func TestKillSession(t *testing.T) {
 }
 
 func TestSessionListHelpBar(t *testing.T) {
-	t.Run("condensed footer shows the Core keys and omits the help-only keys", func(t *testing.T) {
+	t.Run("the footer shows the keys most reached for and leaves the rest to help", func(t *testing.T) {
 		sessions := []tui.Session{
 			{Name: "alpha", Attached: false},
 			{Name: "bravo", Attached: false},
@@ -1397,14 +1291,14 @@ func TestSessionListHelpBar(t *testing.T) {
 
 		view := updated.View().Content
 
-		for _, desc := range []string{"attach", "filter", "preview", "switch view", "projects", "theme", "multi", "help"} {
+		for _, desc := range []string{"open", "preview", "order", "new", "snooze", "find", "pick several", "help"} {
 			if !strings.Contains(view, desc) {
-				t.Errorf("condensed footer should contain Core key %q, got:\n%s", desc, view)
+				t.Errorf("the footer should contain %q, got:\n%s", desc, view)
 			}
 		}
-		for _, desc := range []string{"navigate", "rename", "kill", "new in cwd", "quit"} {
+		for _, desc := range []string{"move", "rename", "kill", "projects", "theme", "quit"} {
 			if strings.Contains(view, desc) {
-				t.Errorf("condensed footer must NOT contain help-only key %q, got:\n%s", desc, view)
+				t.Errorf("the footer must not contain %q, got:\n%s", desc, view)
 			}
 		}
 	})
@@ -2184,39 +2078,6 @@ func TestSessionListWithBubblesList(t *testing.T) {
 		}
 	})
 
-	t.Run("inside a session sets title with current session name", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "my-project", Attached: true},
-		}
-		m := tui.New(nil)
-		m = m.WithCurrentSession("my-project")
-
-		updated, _ := m.Update(tui.SessionsMsg{Sessions: sessions})
-		model := updated.(tui.Model)
-
-		title := model.SessionListTitle()
-		want := "Sessions (current: my-project)"
-		if title != want {
-			t.Errorf("SessionListTitle() = %q, want %q", title, want)
-		}
-	})
-
-	t.Run("outside a session sets title to Sessions", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: false},
-		}
-		m := tui.New(nil)
-
-		updated, _ := m.Update(tui.SessionsMsg{Sessions: sessions})
-		model := updated.(tui.Model)
-
-		title := model.SessionListTitle()
-		if title != "Sessions" {
-			t.Errorf("SessionListTitle() = %q, want %q", title, "Sessions")
-		}
-	})
-
 	t.Run("empty session list shows empty state", func(t *testing.T) {
 		m := tui.New(nil)
 		updated, _ := m.Update(tui.SessionsMsg{Sessions: []tui.Session{}})
@@ -2379,6 +2240,7 @@ func TestNewWithFunctionalOptions(t *testing.T) {
 		)
 		var model tea.Model = m
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
+		model, _ = model.Update(tui.ProjectsLoadedMsg{})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
 		view := model.View().Content
@@ -3503,16 +3365,6 @@ func TestDeleteProject(t *testing.T) {
 	})
 }
 
-func TestSessionsPageEmptyText(t *testing.T) {
-	t.Run("empty sessions page shows the empty-sessions message", func(t *testing.T) {
-		m := tui.NewModelWithSessions(nil)
-		view := m.View().Content
-		if !strings.Contains(view, "No sessions yet") {
-			t.Errorf("expected 'No sessions yet' on empty sessions page, got:\n%s", view)
-		}
-	})
-}
-
 func TestProjectsStubHelpBar(t *testing.T) {
 	t.Run("projects stub help bar includes s for sessions", func(t *testing.T) {
 		sessions := []tui.Session{
@@ -3527,21 +3379,6 @@ func TestProjectsStubHelpBar(t *testing.T) {
 		view := model.View().Content
 		if !strings.Contains(view, "sessions") {
 			t.Errorf("projects help bar should contain 'sessions', got:\n%s", view)
-		}
-	})
-}
-
-func TestSessionsPageHelpBarIncludesProjects(t *testing.T) {
-	t.Run("sessions page help bar includes p for projects", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		updated, _ := m.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-
-		view := updated.View().Content
-		if !strings.Contains(view, "projects") {
-			t.Errorf("sessions help bar should contain 'projects', got:\n%s", view)
 		}
 	})
 }
@@ -4426,33 +4263,6 @@ func TestPageSwitchingFilterIndependence(t *testing.T) {
 		}
 		if strings.Contains(view, "delete") {
 			t.Errorf("projects footer should not contain the deferred 'delete' help-only key, got:\n%s", view)
-		}
-	})
-
-	t.Run("sessions help bar still includes p for projects after projects page replacement", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{
-				{Name: "alpha", Attached: false},
-			}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{
-				{Name: "alpha", Attached: false},
-			},
-		})
-
-		view := model.View().Content
-		if !strings.Contains(view, "projects") {
-			t.Errorf("sessions help bar should contain 'projects', got:\n%s", view)
 		}
 	})
 }

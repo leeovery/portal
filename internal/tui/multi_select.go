@@ -5,8 +5,7 @@ import (
 	"github.com/leeovery/portal/internal/spawn"
 )
 
-// A set-difference on the aliased map, so the delegate drops their ● on the next
-// frame without a re-point.
+// pruneSelectionToLiveSessions unmarks each session no longer listed.
 func (m *Model) pruneSelectionToLiveSessions() {
 	if len(m.selectedSessions) == 0 {
 		return
@@ -54,13 +53,12 @@ func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
 		}
 		m.multiSelectMode = true
 		m.selectedSessions = map[string]struct{}{}
-		if si, ok := m.selectedSessionItem(); ok {
+		if si, ok := m.chosenSession(); ok {
 			m.selectedSessions[si.Session.Name] = struct{}{}
 		}
-		(&m).refreshSessionDelegate()
 		return m, nil
 	}
-	si, ok := m.selectedSessionItem()
+	si, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}
@@ -73,14 +71,12 @@ func (m Model) handleMultiSelectToggle() (tea.Model, tea.Cmd) {
 	} else {
 		m.selectedSessions[name] = struct{}{}
 	}
-	(&m).refreshSessionDelegate()
 	return m, nil
 }
 
 func (m Model) exitMultiSelect() Model {
 	m.multiSelectMode = false
 	m.selectedSessions = nil
-	(&m).refreshSessionDelegate()
 	return m
 }
 

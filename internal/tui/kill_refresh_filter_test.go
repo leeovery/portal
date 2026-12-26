@@ -33,9 +33,8 @@ func TestKillRefreshUnderFilterPreservesFilteredList(t *testing.T) {
 	m := modelWithSeamsAndLister(t, first, historyFor(t, "hi", first), lister)
 	m.sessionKiller = killer
 
-	m.sessionList.SetFilterText("alpha")
-	m.sessionList.SetFilterState(list.FilterApplied)
-	if !m.sessionList.IsFiltered() {
+	m.sessionList.filterTo("alpha", list.FilterApplied)
+	if m.sessionList.FilterState() != list.FilterApplied {
 		t.Fatalf("test setup invariant: expected IsFiltered()=true before kill keystrokes")
 	}
 	m.sessionList.Select(1)
@@ -88,7 +87,7 @@ func TestKillRefreshUnderFilterPreservesFilteredList(t *testing.T) {
 		t.Fatalf("expected Model after refilter drain, got %T", finalAny)
 	}
 
-	if !got.sessionList.IsFiltered() {
+	if got.sessionList.FilterState() != list.FilterApplied {
 		t.Errorf("expected IsFiltered()=true after kill-refresh, got false")
 	}
 	if val := got.sessionList.FilterValue(); val != "alpha" {

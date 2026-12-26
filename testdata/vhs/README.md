@@ -63,9 +63,9 @@ The README's art is made elsewhere, by the tapes in `demo/`, and kept in `art/`:
 
 One for each name `capture.FixtureNames()` lists: the picker fixtures and the contrast swatch. Each
 is kept by its stem, the fixture's name and the terminal size it's drawn at, as in
-`sessions-flat-120x40`. All are drawn in `tokyo-night`
+`sessions-few-120x40`. All are drawn in `tokyo-night`
 (`capture.FramesThemeSlug`, pinned as a literal so moving the shipped default rewrites nothing), in
-colour whatever `NO_COLOR` says: the `sessions-asleep-colourless` fixture is colourless by its own
+colour whatever `NO_COLOR` says: the `sessions-by-state-colourless` fixture is colourless by its own
 declaration.
 
 The size is the one the screen is designed for:
@@ -122,7 +122,7 @@ drawn at.
     `RUNEWIDTH_EASTASIAN=0` as the fix. Write frames with `--frames` from an environment without
     either.
 
-  No fixture renders the time, so the clock isn't pinned.
+  Rows give ages, so the fixtures pin the clock (`tui.Deps.Now`).
 - **A frame written is a frame held:** a test writes frames with the capture tool's writer, reads
   them back and holds each fixture to its own.
 
@@ -132,14 +132,14 @@ The frames hold each fixture at one size. The sweeps, in `internal/capture`'s `s
 `sweep_breaks_test.go`, draw every fixture but the contrast swatch at many more, and hold each draw
 to rules rather than to a frame. A fixture is drawn as captured, then its terminal resized to each
 size, past any size it declares, so a geometry fixture is swept like any other. One whose list is
-filtered as it's built (`sweptFresh`) is also built afresh at each size, for the paging rule, since
-a filter's matches are paged on a path a resize doesn't take.
+filtered as it's built (`sweptFresh`) is also built afresh at each size, for the rule on saying
+there is more, since a filter's matches are laid out on a path a resize doesn't take.
 
 **The grid.** Every drawing is swept at the owner's terminals (`ownersSizes`): 73x61 and 73x36 (a
 phone upright), 138x30 and 138x15 (a phone on its side), 108x44 and 108x24 (an iPad), 173x53 (a
 desktop) and 109x53 (a MacBook's side screen). One drawing for each kind of page is swept across the
-whole grid as well: the flat, by-project, by-group and paged lists, a session search, Projects, the
-preview, the loading page and the theme panel (`sweptFully`). The grid is every pairing of these:
+whole grid as well: the list in each of its three orders, one that fits, one under the start-up
+warnings, a session search, Projects, the preview, the loading page and the theme panel (`sweptFully`). The grid is every pairing of these:
 
 | | |
 |---|---|
@@ -160,10 +160,10 @@ preview, the loading page and the theme panel (`sweptFully`). The grid is every 
   outnumber what the cut took.
 - **R5, no panic:** each drawing swept fully is resized through every width from 1 to 240 at its
   frame's height, then takes a key at every fourth width (↑ ↓ ^↑ ^↓ ⏎ / ␣ s n r k q x t m ? e d l y
-  esc); every other drawing takes each of those keys at its frame's size. None may panic.
-- **R6, paging exactly when its items outgrow its rows:** from 12 rows up, a picker page whose list
-  fits on one page at 60 rows draws its pagination dots exactly when its items outgrow the rows its
-  list has.
+  → h g z esc); every other drawing takes each of those keys at its frame's size. None may panic.
+- **R6, saying there is more exactly when its items outgrow its rows:** from 12 rows up, a picker
+  page whose list fits at 60 rows draws its pagination dots, or on the sessions page its
+  `▼ 14 more`, exactly when its items outgrow the rows its list has.
 
 **The known breaks.** A break the sweep finds is fixed, or listed in `knownBreaks` with why, by
 class:
@@ -173,7 +173,7 @@ class:
 - **by design:** what the design draws that a rule reads as a break, such as the loading page's
   centred block reaching the header's row on a short terminal, the Projects page below 13 rows
   (a project row is two lines, so it can't hold one row, its pagination dots and its footer), or a
-  name cut where the row keeps its indicator slot so the indicator column holds still. A designed
+  name cut where the row keeps its columns so they hold still from row to row. A designed
   cut names the cuts it passes over, as `loom-p8…`, and passes over no others.
 - **extreme:** a break only at a size under 52 wide or under 12 tall.
 
@@ -193,7 +193,7 @@ deletes its entry in the same change. A break the list doesn't name fails as
 
 ```bash
 go run ./cmd/capturetool --frames testdata/vhs/frames                          # every fixture
-go run ./cmd/capturetool --frames testdata/vhs/frames sessions-flat projects   # those named
+go run ./cmd/capturetool --frames testdata/vhs/frames sessions-few projects   # those named
 ```
 
 `--frames` writes each named fixture's `.txt` and `.ansi`, at its own size, in `tokyo-night`: every
@@ -225,7 +225,7 @@ Without Homebrew, install `ttyd` and `ffmpeg` from your distro's package manager
 No tape needed to look at something:
 
 ```bash
-go run ./cmd/capturetool --fixture sessions-flat
+go run ./cmd/capturetool --fixture sessions-few
 go run ./cmd/capturetool --fixture theme-panel-open --theme nord
 ```
 
@@ -242,7 +242,7 @@ it for you. A fixture declares that sequence in `captureKeys`, which is what the
 --theme nord                      # a built-in slug (docs/theming.md lists them)
 --theme ./mytheme.theme           # a file: the only way to eyeball a drop-in
 --theme ~/themes/mytheme.txt      # any extension; a separator makes it a path
-NO_COLOR=1 go run ./cmd/capturetool --fixture sessions-flat
+NO_COLOR=1 go run ./cmd/capturetool --fixture sessions-few
 ```
 
 `--theme` defaults to `tokyo-night` and takes either a built-in slug or a path to a `.theme` file.
@@ -264,8 +264,8 @@ judge a theme's tints.
 ### `--print`
 
 ```bash
-go run ./cmd/capturetool --fixture sessions-flat --print                         # text, at its frame size
-go run ./cmd/capturetool --fixture sessions-flat --print --ansi --size 100x30    # in colour, at a size
+go run ./cmd/capturetool --fixture sessions-few --print                         # text, at its frame size
+go run ./cmd/capturetool --fixture sessions-few --print --ansi --size 100x30    # in colour, at a size
 ```
 
 `--print` draws the fixture once, with no terminal, after its keys are pressed: at its frame's size,
@@ -275,7 +275,7 @@ live, the terminal gives the size and the frame is drawn in colour. A fixture th
 dimension keeps it whatever `--size` asks.
 
 ```bash
-diff <(go run ./cmd/capturetool --fixture sessions-flat --print) testdata/vhs/frames/sessions-flat-120x40.txt
+diff <(go run ./cmd/capturetool --fixture sessions-few --print) testdata/vhs/frames/sessions-few-120x40.txt
 ```
 
 ## Running a tape

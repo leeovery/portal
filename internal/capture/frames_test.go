@@ -116,7 +116,7 @@ func TestFramesAreDeterministic(t *testing.T) {
 func TestAFrameWrittenFromItsFixtureIsHeldToIt(t *testing.T) {
 	dir := t.TempDir()
 	th := framesTheme(t)
-	written := []string{"sessions-flat", "theme-panel-min-height-message", ContrastValidationFixture}
+	written := []string{"sessions-few", "theme-panel-min-height-message", ContrastValidationFixture}
 	var stems []string
 	for _, name := range written {
 		d := drawingNamed(t, name)
@@ -152,7 +152,7 @@ func TestAStemNamesTheFixtureAndTheSizeItIsDrawnAt(t *testing.T) {
 	tests := []struct {
 		name, want string
 	}{
-		{name: "sessions-flat", want: "sessions-flat-" + harnessSize.String()},
+		{name: "sessions-few", want: "sessions-few-" + harnessSize.String()},
 		{name: "theme-panel-dir-unreadable", want: fmt.Sprintf("theme-panel-dir-unreadable-%dx%d", harnessSize.Width, themePanelDirUnreadableFrameHeight)},
 	}
 	for _, tt := range tests {
@@ -179,18 +179,18 @@ func TestAGeometryFixturesStemIsItsDeclaredSize(t *testing.T) {
 
 func TestDrawingByNameRefusesAnUnknownName(t *testing.T) {
 	_, err := DrawingByName("sessions-2")
-	if err == nil || !strings.Contains(err.Error(), `unknown fixture "sessions-2"`) || !strings.Contains(err.Error(), "sessions-flat") {
+	if err == nil || !strings.Contains(err.Error(), `unknown fixture "sessions-2"`) || !strings.Contains(err.Error(), "sessions-few") {
 		t.Errorf("DrawingByName(sessions-2) error = %v, want one naming it and listing the fixtures", err)
 	}
 }
 
 func TestDrawingSetRefusesANameGivenTwice(t *testing.T) {
 	defer func() {
-		if got, want := recover(), `capture: two drawings named "sessions-flat"`; got != want {
+		if got, want := recover(), `capture: two drawings named "sessions-few"`; got != want {
 			t.Errorf("drawingSet panicked with %v, want %q", got, want)
 		}
 	}()
-	drawingSet([]Drawing{{name: "sessions-flat"}, {name: "projects"}, {name: "sessions-flat"}})
+	drawingSet([]Drawing{{name: "sessions-few"}, {name: "projects"}, {name: "sessions-few"}})
 }
 
 // The picker and the swatch set the terminal's background to their canvas with
@@ -235,7 +235,7 @@ func TestEveryDrawingHoldsItsFrameWhateverTheProcessHome(t *testing.T) {
 func TestAColourlessFixturePaintedWithTheCanvasDiffers(t *testing.T) {
 	th := framesTheme(t)
 	canvas := colourOf(th.Canvas.Color())
-	d := drawingNamed(t, "sessions-asleep-colourless")
+	d := drawingNamed(t, "sessions-by-state-colourless")
 	frame, _ := keptFrame(t, framesDir, d.Stem())
 	painted, n := recoloured(frame, colour{}, canvas)
 	if n == 0 {
@@ -251,7 +251,7 @@ func TestAColourlessFixturePaintedWithTheCanvasDiffers(t *testing.T) {
 // background to its canvas, an unpainted cell shows it.
 func TestThePickerStrippedOfItsCanvasDrawsAlike(t *testing.T) {
 	th := framesTheme(t)
-	d := drawingNamed(t, "sessions-flat")
+	d := drawingNamed(t, "sessions-few")
 	frame, _ := keptFrame(t, framesDir, d.Stem())
 	stripped, n := recoloured(frame, colourOf(th.Canvas.Color()), colour{})
 	if n == 0 {

@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/prefs"
 )
 
 func stepSessions(names ...string) []Session {
@@ -139,13 +140,11 @@ func TestPreviewStep_CarriesTheActiveThemeAndColourMode(t *testing.T) {
 
 func TestPreviewStep_SkipsGroupHeadings(t *testing.T) {
 	m := stepModel(t, "alpha", "bravo", "charlie")
-	m.sessionList.SetItems([]list.Item{
-		HeaderItem{Heading: "one", Count: 2, Key: "one"},
-		SessionItem{Session: Session{Name: "alpha"}, GroupKey: "one"},
-		SessionItem{Session: Session{Name: "bravo"}, GroupKey: "one"},
-		HeaderItem{Heading: "two", Count: 1, Key: "two"},
-		SessionItem{Session: Session{Name: "charlie"}, GroupKey: "two"},
-	})
+	m.sessionList.arrangement = arrange([]SessionItem{
+		{Session: Session{Name: "alpha"}, Place: Place{Group: "one"}},
+		{Session: Session{Name: "bravo"}, Place: Place{Group: "one"}},
+		{Session: Session{Name: "charlie"}, Place: Place{Group: "two"}},
+	}, prefs.ModeByGroup, folds{}, nil)
 	m = openPreviewAt(t, m, 2)
 
 	m = pressPreviewStep(t, m, tea.KeyDown)
@@ -215,8 +214,7 @@ func TestPreviewStep_StaysPutWithNoOtherSession(t *testing.T) {
 
 func TestPreviewStep_WalksOnlyTheFilteredSessions(t *testing.T) {
 	m := stepModel(t, "alpha", "bravo", "alphabet")
-	m.sessionList.SetFilterText("alpha")
-	m.sessionList.SetFilterState(list.FilterApplied)
+	m.sessionList.filterTo("alpha", list.FilterApplied)
 	if n := len(m.sessionList.VisibleItems()); n != 2 {
 		t.Fatalf("setup: expected 2 visible sessions under the filter, got %d", n)
 	}
@@ -232,8 +230,8 @@ func TestPreviewStep_WalksOnlyTheFilteredSessions(t *testing.T) {
 	if m.preview.session != start {
 		t.Errorf("second step under filter opened %q; want a wrap back to %q", m.preview.session, start)
 	}
-	if !m.sessionList.IsFiltered() || m.sessionList.FilterValue() != "alpha" {
-		t.Errorf("stepping touched the filter: filtered=%t value=%q", m.sessionList.IsFiltered(), m.sessionList.FilterValue())
+	if m.sessionList.FilterState() != list.FilterApplied || m.sessionList.FilterValue() != "alpha" {
+		t.Errorf("stepping touched the filter: filtered=%t value=%q", m.sessionList.FilterState() == list.FilterApplied, m.sessionList.FilterValue())
 	}
 }
 

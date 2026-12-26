@@ -104,7 +104,7 @@ func TestDecodePaths_ShareTheReadAndSplitOnTheDecode(t *testing.T) {
 	})
 
 	t.Run("a corrupt file separates them", func(t *testing.T) {
-		store := NewStore(seedPrefsFile(t, `{"session_list_mode":"flat",}`))
+		store := NewStore(seedPrefsFile(t, `{"session_list_mode":"by-state",}`))
 
 		tolerant, tolerantOK, tolerantErr := store.readFile()
 		if tolerantErr != nil {

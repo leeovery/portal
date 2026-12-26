@@ -38,15 +38,15 @@ func WithInitialStartupWarnings(warnings []BootstrapWarning) Option {
 	return func(m *Model) { m.bufferedWarnings = warnings }
 }
 
-func (m Model) startupWarningsClaim() (role noticeBandRole, message string, ok bool) {
+func (m Model) startupWarningsClaim() (role noticeBandRole, said notice, ok bool) {
 	if _, ok := m.fittedStartupWarnings(); !ok {
-		return bandStartup, "", false
+		return bandStartup, notice{}, false
 	}
 	var texts []string
 	for _, w := range m.bufferedWarnings {
 		texts = append(texts, warningText(w))
 	}
-	return bandStartup, strings.Join(texts, "\n"), true
+	return bandStartup, notice{text: strings.Join(texts, "\n")}, true
 }
 
 func warningText(w BootstrapWarning) string { return strings.Join(w.Lines, "\n") }
@@ -112,7 +112,7 @@ func wholeWarnings(warnings []BootstrapWarning, width, rows int) (shown [][]stri
 // startupHint names the key that dismisses the warnings, and how many more
 // there are than show, in as few words as a narrow band has room for.
 func startupHint(more, width int) string {
-	dismiss, others := "esc dismiss", " more"
+	dismiss, others := escDismissHint, " more"
 	if width < narrowStartupBand {
 		dismiss, others = "esc", ""
 	}

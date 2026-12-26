@@ -78,13 +78,13 @@ func TestHelpModalDividerConnectsToBorders(t *testing.T) {
 	var bodyRow string
 	for raw := range strings.SplitSeq(panel, "\n") {
 		line := ansi.Strip(raw)
-		if strings.Contains(line, "Move selection") {
+		if strings.Contains(line, "Move between sessions") {
 			bodyRow = strings.TrimRight(line, " ")
 			break
 		}
 	}
 	if bodyRow == "" {
-		t.Fatalf("no 'Move selection' body row found; panel:\n%s", panel)
+		t.Fatalf("no 'Move between sessions' body row found; panel:\n%s", panel)
 	}
 	bl := strings.IndexRune(bodyRow, '│')
 	bodyInterior := bodyRow[bl+len("│"):]
@@ -127,7 +127,7 @@ func TestHelpModalFlushVerticalSpacing(t *testing.T) {
 
 	firstBodyIdx := -1
 	for i := dividerIdx + 1; i < len(lines); i++ {
-		if strings.Contains(ansi.Strip(lines[i]), "Move selection") {
+		if strings.Contains(ansi.Strip(lines[i]), "Move between sessions") {
 			firstBodyIdx = i
 			break
 		}
@@ -159,10 +159,10 @@ func TestHelpModalBodyContiguousRows(t *testing.T) {
 	moveIdx, nextIdx := -1, -1
 	for i, raw := range lines {
 		line := ansi.Strip(raw)
-		if moveIdx < 0 && strings.Contains(line, "Move selection") {
+		if moveIdx < 0 && strings.Contains(line, "Move between sessions") {
 			moveIdx = i
 		}
-		if nextIdx < 0 && strings.Contains(line, "Next / prev page") {
+		if nextIdx < 0 && strings.Contains(line, "Move a screenful") {
 			nextIdx = i
 		}
 	}
@@ -170,6 +170,6 @@ func TestHelpModalBodyContiguousRows(t *testing.T) {
 		t.Fatalf("could not locate body rows; move=%d next=%d", moveIdx, nextIdx)
 	}
 	if nextIdx-moveIdx != 1 {
-		t.Errorf("body rows must be contiguous (1-row rhythm); 'Move selection' at %d, 'Next / prev page' at %d (gap %d)", moveIdx, nextIdx, nextIdx-moveIdx)
+		t.Errorf("body rows must be contiguous (1-row rhythm); 'Move between sessions' at %d, 'Move a screenful' at %d (gap %d)", moveIdx, nextIdx, nextIdx-moveIdx)
 	}
 }

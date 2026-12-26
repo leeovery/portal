@@ -23,9 +23,9 @@ const (
 	// ruleCutWithRoom (R4) is a known name cut, as "kiln-rel…", on a row with
 	// more blank cells at its end than the cut took.
 	ruleCutWithRoom sweepRuleName = "a cut name with room"
-	// rulePaging (R6) is a list's pagination dots drawn, or not, otherwise
+	// ruleMore (R6) is a list saying there is more of it, or not, otherwise
 	// than as its items outgrow the rows it has.
-	rulePaging sweepRuleName = "paging exactly when its items outgrow its rows"
+	ruleMore sweepRuleName = "saying there is more exactly when its items outgrow its rows"
 )
 
 // breakClass is what a break is owed: a fix, where it falls at one of the
@@ -72,11 +72,6 @@ func owedBreaks() []knownBreak {
 	return nil
 }
 
-// Why a name is cut with room on a session's row: the row keeps its
-// indicator slot and right margin whether or not the session shows an
-// indicator, so the indicator column holds still down the list.
-const indicatorSlotKept = "the row keeps its indicator slot and margin, shown or not, so the indicator column holds still down the list"
-
 // designedBreaks are what the design draws that the sweep takes for a break.
 func designedBreaks() []knownBreak {
 	return []knownBreak{
@@ -88,42 +83,19 @@ func designedBreaks() []knownBreak {
 			fixture: "projects", rule: ruleChrome, class: byDesign, sizes: sizesOf(sweptWidths, 12),
 			why: "below 13 rows the Projects page can't hold one two-line project row, its pagination dots and its footer; a project row is two lines by design",
 		},
-		{
-			fixture: "theme-panel-adaptive-pair", rule: ruleChrome, class: byDesign, sizes: sizesOf(sweptWidths[1:], 12),
-			why: "below the page-aligned floor the panel takes its compact shape, its rule closing up onto the page's header row",
-		},
-		{
-			fixture: "theme-panel-adaptive-pair", rule: rulePaging, class: byDesign, sizes: sizesOf([]int{40}, 12, 15, 18),
-			why: "40 cells wide, the panel, an opaque layer over the page, covers the middle of the page's list, where its pagination dots are drawn",
-		},
-		{fixture: "sessions-flat", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p84…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
-		{fixture: "sessions-flat", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-Ue…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
-		{fixture: "sessions-startup-warnings", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p84…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
-		{fixture: "sessions-startup-warnings", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-Ue…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
-		{fixture: "sessions-paged", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"session-…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
-		{fixture: "sessions-search-results", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"portal-n…"}, sizes: sizesOf([]int{20}, sweptHeights[3:]...)},
-		{fixture: "theme-panel-adaptive-pair", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"loom-p84…"}, sizes: sizesOf([]int{20}, sweptHeights[5:]...)},
-		{fixture: "theme-panel-adaptive-pair", rule: ruleCutWithRoom, class: byDesign, why: indicatorSlotKept, cuts: []string{"quill-Ue…"}, sizes: sizesOf([]int{20}, sweptHeights[6:]...)},
 	}
 }
 
 // extremeBreaks are the breaks that fall only at extreme sizes.
 func extremeBreaks() []knownBreak {
+	const noRoom = "20 cells wide, a state's heading leaves no room for how many are below"
 	return []knownBreak{
+		{fixture: "sessions-by-state", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:11]...)},
+		{fixture: "sessions-few", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:6]...)},
+		{fixture: "sessions-startup-warnings", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:6]...)},
+		{fixture: "theme-panel-adaptive-pair", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:7]...)},
 		{
-			fixture: "sessions-by-project", rule: ruleFits, class: extreme, sizes: sizesOf([]int{20}, sweptHeights...),
-			why: "20 cells wide, a group's heading row draws wider than the terminal",
-		},
-		{
-			fixture: "sessions-by-group", rule: ruleFits, class: extreme, sizes: sizesOf([]int{20}, sweptHeights...),
-			why: "20 cells wide, a group's heading row draws wider than the terminal",
-		},
-		{
-			fixture: "theme-panel-adaptive-pair", rule: ruleChrome, class: extreme, sizes: []string{"20x12", "20x15"},
-			why: "20 cells wide, the notice band that closes the panel wraps to four rows the list's budget doesn't give up, so the footer goes off the foot",
-		},
-		{
-			fixture: "theme-panel-adaptive-pair", rule: ruleCursor, class: extreme, sizes: append(sizesOf(sweptWidths, 8), "20x10", "20x12"),
+			fixture: "theme-panel-adaptive-pair", rule: ruleCursor, class: extreme, sizes: append(sizesOf(slices.DeleteFunc(slices.Clone(sweptWidths), func(w int) bool { return w == 40 }), 8), "20x10", "20x12"),
 			why: "the notice band that closes the panel, too short or too narrow, takes every row the list had, the cursor's among them",
 		},
 	}
@@ -313,8 +285,8 @@ func TestAKnownBreakIsClassedAsDecision3ClassesIt(t *testing.T) {
 // fails, and a break it names that no longer breaks fails.
 func TestAKnownBreakPassesWhereItBreaksAndFailsWhereItsCleared(t *testing.T) {
 	known := []knownBreak{
-		{fixture: "sessions-flat", rule: ruleFits, class: extreme, sizes: []string{"20x8"}},
-		{fixture: "sessions-flat", rule: ruleChrome, class: owedAFix, sizes: []string{"73x61"}},
+		{fixture: "sessions-few", rule: ruleFits, class: extreme, sizes: []string{"20x8"}},
+		{fixture: "sessions-few", rule: ruleChrome, class: owedAFix, sizes: []string{"73x61"}},
 		{fixture: "projects", rule: ruleCursor, class: owedAFix, sizes: []string{"73x61"}},
 	}
 	fits, chrome, cursor := sweepBreak{rule: ruleFits}, sweepBreak{rule: ruleChrome}, sweepBreak{rule: ruleCursor}
@@ -324,13 +296,13 @@ func TestAKnownBreakPassesWhereItBreaksAndFailsWhereItsCleared(t *testing.T) {
 		unknown           []sweepBreak
 		cleared           []sweepRuleName
 	}{
-		{name: "breaking what's known", fixture: "sessions-flat", at: "20x8", found: []sweepBreak{fits}},
-		{name: "breaking what's known and more", fixture: "sessions-flat", at: "73x61", found: []sweepBreak{chrome, cursor}, unknown: []sweepBreak{cursor}},
-		{name: "breaking what's known elsewhere", fixture: "sessions-flat", at: "108x24", found: []sweepBreak{fits}, unknown: []sweepBreak{fits}},
-		{name: "breaking what another drawing is known for", fixture: "sessions-flat", at: "73x61", found: []sweepBreak{chrome, cursor}, unknown: []sweepBreak{cursor}},
+		{name: "breaking what's known", fixture: "sessions-few", at: "20x8", found: []sweepBreak{fits}},
+		{name: "breaking what's known and more", fixture: "sessions-few", at: "73x61", found: []sweepBreak{chrome, cursor}, unknown: []sweepBreak{cursor}},
+		{name: "breaking what's known elsewhere", fixture: "sessions-few", at: "108x24", found: []sweepBreak{fits}, unknown: []sweepBreak{fits}},
+		{name: "breaking what another drawing is known for", fixture: "sessions-few", at: "73x61", found: []sweepBreak{chrome, cursor}, unknown: []sweepBreak{cursor}},
 		{name: "breaking another rule than what's known", fixture: "projects", at: "73x61", found: []sweepBreak{fits}, unknown: []sweepBreak{fits}, cleared: []sweepRuleName{ruleCursor}},
-		{name: "no longer breaking what's known", fixture: "sessions-flat", at: "20x8", cleared: []sweepRuleName{ruleFits}},
-		{name: "breaking nothing, with nothing known", fixture: "sessions-flat", at: "108x24"},
+		{name: "no longer breaking what's known", fixture: "sessions-few", at: "20x8", cleared: []sweepRuleName{ruleFits}},
+		{name: "breaking nothing, with nothing known", fixture: "sessions-few", at: "108x24"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			unknown, cleared := judged(tt.found, brokenAt(known, tt.fixture, tt.at))
@@ -344,8 +316,8 @@ func TestAKnownBreakPassesWhereItBreaksAndFailsWhereItsCleared(t *testing.T) {
 // The design's cuts are passed over at the sizes it names them at alone,
 // and fail where none of them is drawn with room any longer.
 func TestADesignedCutPassesWhereItsDrawnAndFailsWhereItsNot(t *testing.T) {
-	designed := knownBreak{fixture: "sessions-flat", rule: ruleCutWithRoom, class: byDesign, why: "names at their most", cuts: []string{"kiln-relay…", "orchard-…"}, sizes: []string{"138x30"}}
-	known := []knownBreak{designed, {fixture: "sessions-flat", rule: ruleChrome, class: owedAFix, sizes: []string{"138x30"}}}
+	designed := knownBreak{fixture: "sessions-few", rule: ruleCutWithRoom, class: byDesign, why: "names at their most", cuts: []string{"kiln-relay…", "orchard-…"}, sizes: []string{"138x30"}}
+	known := []knownBreak{designed, {fixture: "sessions-few", rule: ruleChrome, class: owedAFix, sizes: []string{"138x30"}}}
 	drawn := func(cuts ...string) []nameCut {
 		var drawn []nameCut
 		for _, c := range cuts {
@@ -365,7 +337,7 @@ func TestADesignedCutPassesWhereItsDrawnAndFailsWhereItsNot(t *testing.T) {
 		{name: "at a size it names none", at: "73x61", drawn: drawn("kiln-relay…")},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			at := designedAt(known, "sessions-flat", tt.at)
+			at := designedAt(known, "sessions-few", tt.at)
 			if got, cleared := cutsOf(at), undrawn(at, tt.drawn); !slices.Equal(got, tt.excused) || len(cleared) != tt.cleared {
 				t.Errorf("excused %q and %d cleared, want %q and %d", got, len(cleared), tt.excused, tt.cleared)
 			}

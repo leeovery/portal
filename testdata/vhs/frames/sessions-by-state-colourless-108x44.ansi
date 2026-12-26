@@ -1,0 +1,44 @@
+                                                                                                            
+  [1mP O R T A L [m[1m▌[m  [1m[by state][m by group  most recent                                   16 running · 24 asleep  
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁  
+                                                                                                            
+    [1mASKING[m  3                                                                                               
+  [1m▌[m [1m?[m [1mduplicate invoices[m                     harbour/api                                               4m   
+    [1m?[m [1mnew look for settings[m                  personal/atelier                                         12m   
+    [1m?[m [1mcheckout on small screens[m              orchard/shop                                              1h   
+                                                                                                            
+    [1mFINISHED[m  4                                                                                             
+    [1m✓[m [1mmove secrets out of the cluster[m        harbour/infra                                            22m   
+    [1m✓[m [1mcut the start-up time[m                  personal/quill                                           35m   
+    [1m✓[m [1mcompare the two models[m                 orchard/data                                              2h   
+    [1m✓[m [1mwhy messages arrive twice[m              orchard/relay                                             3h   
+                                                                                                            
+    [1mWORKING[m  4                                                                                              
+    [1m…[m shape the importer                     personal/tessera                                          1m   
+    [1m…[m worker shutdown breaks jobs            harbour/api                                               3m   
+    [1m…[m sign-in redirects twice                harbour/web                                              11m   
+    [1m…[m tidy the shell setup                   personal/kiln                                            26m   
+                                                                                                            
+    IDLE  4                                                                                                 
+    · upgrade the engine                     harbour/workflows                                         2h   
+    · pick the icons                         personal/loom                                             4h   
+    · booking calendar                       lumen/web                                                 5h   
+    · reading list                           personal/marlow                                           6h   
+                                                                                                            
+    SHELL  1                                                                                                
+    $ dev server                             sundial                                                   2m   
+                                                                                                            
+    ASLEEP  24                                                                                  ▼ 14 more   
+    z cost alert overnight                   harbour/infra                                             1d   
+    z fix the feed                           personal/pebble                                           1d   
+    z resize the node pool                   harbour/k8s                                               2d   
+    z photo uploads                          orchard/shop                                              2d   
+    z release notes                          personal/foxglove                                         2d   
+    z sync conflicts                         personal/tessera                                          2d   
+    z retry failed webhooks                  harbour/api                                               3d   
+    z new billing page                       harbour/web                                               3d   
+    z usage page                             orchard/relay                                             3d   
+    z on-call runbook                        harbour/docs                                              4d   
+                                                                                                            
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  
+  [1m⏎[m open   [1m␣[m preview   [1ms[m order   [1mn[m new   [1mz[m snooze   [1m/[m find   [1mm[m pick several                         [1m?[m help  

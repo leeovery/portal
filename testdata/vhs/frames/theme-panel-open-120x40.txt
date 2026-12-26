@@ -1,27 +1,28 @@
 
-  P O R T A L ▌
+  P O R T A L ▌   by state  by group  most recent
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
-  Sessions 12                                                                           │ Themes
+    ASKING  3                                                                           │ Themes
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                      │
+    ? lumen-sync-engine                           lumen                                 │   gitlab-dark-grey
+    ? quill-Ue9fLr                                quill                                 │   horizon
+                                                                                        │   nord
+    FINISHED  2                                                                         │   nord-wave
+    ✓ lumen webhooks and watchers                 lumen                                 │ ▌ tokyo-night              ●
+    ✓ relay-v1-api-Hq7wNe                         relay                                 │   tokyo-night-day
                                                                                         │
-  ▌ atelier-web-m4TzpD                                                                  │   gitlab-dark-grey
-    kiln-aws-migration                                                                  │   horizon
-    kiln-relayx-explore                                                                 │   nord
-    loom-p84cXa                                                                         │   nord-wave
-    lumen webhooks and watchers                                                         │ ▌ tokyo-night              ●
-    lumen-sync-engine                                                                   │   tokyo-night-day
-    orchard-pipeline-code-based                                                         │
-    orchard-pipeline-codify                                                             │
-    quill-Ue9fLr                                                                        │
-    relay-v1-api-Hq7wNe                                                                 │
-    relayx-3RJDWA                                                                       │
-    tessera-proxy-Vb3kQw                                                                │
+    WORKING  3                                                                          │
+    … orchard-pipeline-code-based                 orchard-pipeline                      │
+    … atelier-web-m4TzpD                          atelier                               │
+    … loom-p84cXa                                 loom                                  │
                                                                                         │
+    IDLE  2                                                                             │
+    · kiln-relayx-explore                         kiln                                  │
+    · kiln-aws-migration                          kiln                                  │
                                                                                         │
-                                                                                        │
-                                                                                        │
-                                                                                        │
-                                                                                        │
+    SHELL  2                                                                            │
+    $ tessera-proxy-Vb3kQw                        tessera                               │
+    $ relayx-3RJDWA                               relayx                                │
                                                                                         │
                                                                                         │
                                                                                         │
@@ -36,5 +37,4 @@
                                                                                         │ ⏎   set theme
                                                                                         │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
-  ⏎ attach · / filter · ␣ preview · s switch view · x projects · t theme · m multi      │ esc close
-
+  ⏎ open   ␣ preview   s order   n new   z snooze   / find   m pick several             │ esc close

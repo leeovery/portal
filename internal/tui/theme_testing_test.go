@@ -25,7 +25,7 @@ func openPanelForTestWithSessions(t *testing.T, m Model, contentW, contentH int,
 
 	m.termWidth, m.termHeight = geometryTerm(contentW, contentH)
 	m.applySessions(sessions)
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 
 	if got := m.contentWidth(); got != contentW {
@@ -108,6 +108,7 @@ func requireCommitDoesNoOtherIO(
 		ThemePersister: persister,
 	})
 	m.termWidth, m.termHeight = arrowTermW, arrowTermH
+	m.projectsLoaded = true
 	m.applySessions(closePanelSessions())
 	m = pressThemeKey(t, m)
 	if !m.themePanel.open {

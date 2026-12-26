@@ -78,14 +78,14 @@ func TestPreviewEscPreservesNoFilterState(t *testing.T) {
 		{Name: "bravo", Attached: false},
 	}
 	m := modelWithSeams(t, sessions, historyFor(t, "hi", sessions))
-	if m.sessionList.IsFiltered() {
+	if m.sessionList.FilterState() == list.FilterApplied {
 		t.Fatalf("test setup invariant: expected IsFiltered()=false before Space")
 	}
 	beforeFilterValue := m.sessionList.FilterValue()
 
 	got := pressSpaceThenEsc(t, m)
 
-	if got.sessionList.IsFiltered() {
+	if got.sessionList.FilterState() == list.FilterApplied {
 		t.Errorf("expected IsFiltered()=false after Space->Esc, got true")
 	}
 	if got.sessionList.FilterValue() != beforeFilterValue {
@@ -100,9 +100,8 @@ func TestPreviewEscPreservesCommittedFilter(t *testing.T) {
 		{Name: "bravo", Attached: false},
 	}
 	m := modelWithSeams(t, sessions, historyFor(t, "hi", sessions))
-	m.sessionList.SetFilterText("alpha")
-	m.sessionList.SetFilterState(list.FilterApplied)
-	if !m.sessionList.IsFiltered() {
+	m.sessionList.filterTo("alpha", list.FilterApplied)
+	if m.sessionList.FilterState() != list.FilterApplied {
 		t.Fatalf("test setup invariant: expected IsFiltered()=true before Space")
 	}
 	if got := m.sessionList.FilterValue(); got != "alpha" {
@@ -111,7 +110,7 @@ func TestPreviewEscPreservesCommittedFilter(t *testing.T) {
 
 	got := pressSpaceThenEsc(t, m)
 
-	if !got.sessionList.IsFiltered() {
+	if got.sessionList.FilterState() != list.FilterApplied {
 		t.Errorf("expected IsFiltered()=true after Space->Esc, got false")
 	}
 	if val := got.sessionList.FilterValue(); val != "alpha" {
@@ -126,14 +125,13 @@ func TestSecondEscClearsCommittedFilterViaListDefault(t *testing.T) {
 		{Name: "bravo", Attached: false},
 	}
 	m := modelWithSeams(t, sessions, historyFor(t, "hi", sessions))
-	m.sessionList.SetFilterText("alpha")
-	m.sessionList.SetFilterState(list.FilterApplied)
+	m.sessionList.filterTo("alpha", list.FilterApplied)
 
 	afterFirstEsc := pressSpaceThenEsc(t, m)
 	if afterFirstEsc.activePage != PageSessions {
 		t.Fatalf("test setup invariant: expected PageSessions after first Esc, got %v", afterFirstEsc.activePage)
 	}
-	if !afterFirstEsc.sessionList.IsFiltered() {
+	if afterFirstEsc.sessionList.FilterState() != list.FilterApplied {
 		t.Fatalf("test setup invariant: expected committed filter to survive first Esc, got cleared")
 	}
 
@@ -142,7 +140,7 @@ func TestSecondEscClearsCommittedFilterViaListDefault(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected Model after second Esc, got %T", updated)
 	}
-	if got.sessionList.IsFiltered() {
+	if got.sessionList.FilterState() == list.FilterApplied {
 		t.Errorf("expected committed filter cleared by second Esc, got IsFiltered()=true")
 	}
 	if got.sessionList.FilterState() == list.FilterApplied {

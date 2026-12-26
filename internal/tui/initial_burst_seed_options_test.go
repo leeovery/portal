@@ -50,8 +50,8 @@ func TestWithInitialGoneFlagged(t *testing.T) {
 		if m.abortBannerText != want {
 			t.Errorf("abortBannerText = %q, want %q", m.abortBannerText, want)
 		}
-		if !isSelected(m.sessionDelegate().GoneFlagged, "fen-flint-explore") {
-			t.Error("sessionDelegate().GoneFlagged missing fen-flint-explore")
+		if !isSelected(m.sessionRows().gone, "fen-flint-explore") {
+			t.Error("sessionRows().gone missing fen-flint-explore")
 		}
 		if !m.multiSelectMode {
 			t.Error("multiSelectMode = false, want true (the abort seed keeps the mode)")

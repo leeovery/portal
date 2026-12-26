@@ -157,6 +157,42 @@ func (s *Store) DeleteGroup(group, via string) (GroupChange, error) {
 	return done.counting(before), err
 }
 
+// HideGroup takes the sessions of the group called group off the list, or, with
+// hidden false, puts them back.
+func (s *Store) HideGroup(group string, hidden bool, via string) error {
+	op := "show-group"
+	if hidden {
+		op = "hide-group"
+	}
+	_, _, err := s.mutate(change{op: op}, via, func(c *Catalog) (*change, error) {
+		i, err := c.existingGroup(group)
+		if err != nil || c.Groups[i].Hidden == hidden {
+			return nil, err
+		}
+		c.Groups[i].Hidden = hidden
+		return &change{op: op, attrs: []any{"value", c.Groups[i].Name}}, nil
+	})
+	return err
+}
+
+// ShowEveryGroup puts back the sessions of every group hidden.
+func (s *Store) ShowEveryGroup(via string) error {
+	_, _, err := s.mutate(change{op: "show-group"}, via, func(c *Catalog) (*change, error) {
+		var shown []string
+		for i := range c.Groups {
+			if c.Groups[i].Hidden {
+				c.Groups[i].Hidden = false
+				shown = append(shown, c.Groups[i].Name)
+			}
+		}
+		if len(shown) == 0 {
+			return nil, nil
+		}
+		return &change{op: "show-group", attrs: []any{"value", strings.Join(shown, ", ")}}, nil
+	})
+	return err
+}
+
 // movedTo are a record's attrs for something now in the group to, once in was.
 func movedTo(to, was string) []any {
 	attrs := []any{"value", to}

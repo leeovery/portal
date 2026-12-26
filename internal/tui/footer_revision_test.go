@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	wantSessionsFooterCluster = "⏎ attach · / filter · ␣ preview · s switch view · x projects · t theme · m multi"
+	wantSessionsFooterCluster = "⏎ open   ␣ preview   s order   n new   z snooze   / find   m pick several"
 	wantProjectsFooterCluster = "⏎ new session · x sessions · e edit · / filter · t theme"
 	wantFooterHelpAnchor      = "? help"
 )
@@ -33,15 +33,44 @@ func splitFooterRow(row string) (cluster, anchor string) {
 	return strings.TrimRight(row, " "), ""
 }
 
-func TestFooterRevision_SessionsPinnedCopy(t *testing.T) {
-	row := footerRowVisible(t, renderSessionsFooter(sessionsKeymap(), referenceFooterWidth, testDarkTheme(t), false))
-	cluster, anchor := splitFooterRow(row)
+// sessionsFooterAt is the sessions page's footer w cells wide, over every key
+// its list names.
+func sessionsFooterAt(t *testing.T, w int) string {
+	t.Helper()
+	return renderSessionsFooter(sessionsFooterKeys(), w, testDarkTheme(t), false)
+}
 
-	if cluster != wantSessionsFooterCluster {
-		t.Errorf("Sessions footer cluster:\n got  %q\n want %q", cluster, wantSessionsFooterCluster)
+func TestFooterRevision_SessionsPinnedCopy(t *testing.T) {
+	cluster, anchor := splitFooterRow(footerRowVisible(t, sessionsFooterAt(t, referenceFooterWidth)))
+	if cluster != wantSessionsFooterCluster || anchor != wantFooterHelpAnchor {
+		t.Errorf("the footer reads %q and %q, want %q and %q", cluster, anchor, wantSessionsFooterCluster, wantFooterHelpAnchor)
 	}
-	if anchor != wantFooterHelpAnchor {
-		t.Errorf("Sessions footer anchor = %q, want the right-aligned %q", anchor, wantFooterHelpAnchor)
+}
+
+// A narrower footer loses its keys one at a time, whole, from the right, and
+// its help key last of all.
+func TestFooterRevision_SessionsKeysGoFromTheRight(t *testing.T) {
+	previous := wantSessionsFooterCluster
+	for w := referenceFooterWidth; w >= 0; w-- {
+		footer := sessionsFooterAt(t, max(w, 1))
+		for i, line := range strings.Split(footer, "\n") {
+			if got := lipgloss.Width(line); got != max(w, 1) {
+				t.Fatalf("line %d of the footer for %d cells is %d wide", i, w, got)
+			}
+		}
+		cluster, anchor := splitFooterRow(footerRowVisible(t, footer))
+		if cluster != previous {
+			if cut := previous[:max(strings.LastIndex(previous, "   "), 0)]; cluster != cut {
+				t.Fatalf("at %d cells the footer reads %q after %q, want its last key alone gone", w, cluster, previous)
+			}
+			previous = cluster
+		}
+		if fits := w >= len(wantFooterHelpAnchor); (anchor != "") != fits {
+			t.Fatalf("at %d cells the footer's help reads %q", w, anchor)
+		}
+	}
+	if previous != "" {
+		t.Errorf("the narrowest footer still names %q", previous)
 	}
 }
 
@@ -66,12 +95,6 @@ func TestFooterRevision_NavigateIsNonCore(t *testing.T) {
 		entries []keymapEntry
 	}{
 		{
-			page:    "sessions",
-			footer:  footerRowVisible(t, renderSessionsFooter(sessionsKeymap(), referenceFooterWidth, th, false)),
-			help:    footerVisible(helpModalBody(sessionsKeymap(), th, false)),
-			entries: sessionsKeymap(),
-		},
-		{
 			page:    "projects",
 			footer:  footerRowVisible(t, renderProjectsFooter(projectsKeymap(), referenceFooterWidth, th, false)),
 			help:    footerVisible(helpModalBody(projectsKeymap(), th, false)),
@@ -94,21 +117,6 @@ func TestFooterRevision_NavigateIsNonCore(t *testing.T) {
 	}
 }
 
-func TestFooterRevision_MultiLabelIsShort(t *testing.T) {
-	th := testDarkTheme(t)
-	row := footerRowVisible(t, renderSessionsFooter(sessionsKeymap(), referenceFooterWidth, th, false))
-
-	if !strings.Contains(row, "m multi") {
-		t.Errorf("the Sessions footer must carry `m multi`:\n%s", row)
-	}
-	if strings.Contains(row, "multi-select") {
-		t.Errorf("the Sessions footer must NOT carry the long `m multi-select` label:\n%s", row)
-	}
-	if body := footerVisible(helpModalBody(sessionsKeymap(), th, false)); !strings.Contains(body, "Multi-select mode") {
-		t.Errorf("the help body keeps the long `Multi-select mode` label (only the FOOTER is shortened):\n%s", body)
-	}
-}
-
 func footerRevisionSessionsModel(t *testing.T, colourless bool) Model {
 	t.Helper()
 	m := NewModelWithSessions([]Session{
@@ -118,7 +126,7 @@ func footerRevisionSessionsModel(t *testing.T, colourless bool) Model {
 	m.termWidth = referenceFooterWidth + 2*Hinset
 	m.termHeight = 30 + 2*Vinset
 	m.colourless = colourless
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	if got := m.contentWidth(); got != referenceFooterWidth {
 		t.Fatalf("fixture: content width is %d, want the reference %d", got, referenceFooterWidth)
 	}
@@ -135,6 +143,11 @@ func footerRevisionProjectsModel(t *testing.T, colourless bool) Model {
 	m.activePage = PageProjects
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	return m
+}
+
+// sessionsFooterOf is the footer m's sessions page draws.
+func sessionsFooterOf(m Model) string {
+	return renderSessionsFooter(m.footerEntries(), m.contentWidth(), m.themeState.active, m.colourless)
 }
 
 func keymapHasKey(entries []keymapEntry, key string) bool {
@@ -164,7 +177,7 @@ func TestFooterRevision_BlockedThemeKeyFilteredInLockstep(t *testing.T) {
 			page:     "sessions",
 			model:    footerRevisionSessionsModel,
 			keymap:   Model.sessionsHelpKeymap,
-			footer:   Model.renderSessionsFooterForFilterState,
+			footer:   sessionsFooterOf,
 			view:     Model.viewSessionList,
 			clusters: wantSessionsFooterCluster,
 		},
@@ -205,6 +218,12 @@ func TestFooterRevision_BlockedThemeKeyFilteredInLockstep(t *testing.T) {
 	}
 }
 
+// widened is m with room for every key its footer names.
+func widened(m Model) Model {
+	m.termWidth = referenceFooterWidth + 2*Hinset
+	return m
+}
+
 func TestFooterRevision_BlockedMultiKeyFilteredInLockstep(t *testing.T) {
 	th := testDarkTheme(t)
 
@@ -212,9 +231,9 @@ func TestFooterRevision_BlockedMultiKeyFilteredInLockstep(t *testing.T) {
 	if !keymapHasKey(supported.sessionsHelpKeymap(), "m") {
 		t.Fatal("precondition: a supported terminal must keep the m entry")
 	}
-	supportedRow := footerRowVisible(t, renderSessionsFooter(supported.sessionsHelpKeymap(), referenceFooterWidth, th, false))
-	if !strings.Contains(supportedRow, "m multi") {
-		t.Errorf("a supported terminal's footer must carry `m multi`:\n%s", supportedRow)
+	supportedRow := footerRowVisible(t, sessionsFooterOf(widened(supported)))
+	if !strings.Contains(supportedRow, "m pick several") {
+		t.Errorf("a supported terminal's footer must carry `m pick several`:\n%s", supportedRow)
 	}
 
 	blocked := unsupportedResolvedModel(t, appleTerminalIdentity())
@@ -224,11 +243,11 @@ func TestFooterRevision_BlockedMultiKeyFilteredInLockstep(t *testing.T) {
 	if keymapHasKey(blocked.sessionsHelpKeymap(), "m") {
 		t.Error("the call-site keymap must DROP m on a resolved-unsupported terminal")
 	}
-	blockedRow := footerRowVisible(t, renderSessionsFooter(blocked.sessionsHelpKeymap(), referenceFooterWidth, th, false))
-	if strings.Contains(blockedRow, "m multi") {
-		t.Errorf("the blocked footer still advertises `m multi` (footer and help filter in lockstep):\n%s", blockedRow)
+	blockedRow := footerRowVisible(t, sessionsFooterOf(widened(blocked)))
+	if strings.Contains(blockedRow, "m pick several") {
+		t.Errorf("the blocked footer still advertises `m pick several` (footer and help filter in lockstep):\n%s", blockedRow)
 	}
-	if body := footerVisible(helpModalBody(blocked.sessionsHelpKeymap(), th, false)); strings.Contains(body, "Multi-select mode") {
+	if body := footerVisible(helpModalBody(blocked.sessionsHelpKeymap(), th, false)); strings.Contains(body, "Pick several to open") {
 		t.Errorf("the blocked help body still lists the multi-select row:\n%s", body)
 	}
 }
@@ -242,18 +261,6 @@ func TestFooterRevision_BudgetMatchesFilteredRender(t *testing.T) {
 		composed   func(m Model) string
 		budget     func(m Model) int
 	}{
-		{
-			page:  "sessions",
-			model: footerRevisionSessionsModel,
-			filtered: func(m Model) string {
-				return renderSessionsFooter(m.sessionsHelpKeymap(), m.contentWidth(), m.themeState.active, m.colourless)
-			},
-			unfiltered: func(m Model) string {
-				return renderSessionsFooter(sessionsKeymap(), m.contentWidth(), m.themeState.active, m.colourless)
-			},
-			composed: Model.renderSessionsFooterForFilterState,
-			budget:   func(m Model) int { return m.sessionFooterHeight(m.contentWidth()) },
-		},
 		{
 			page:  "projects",
 			model: footerRevisionProjectsModel,
@@ -321,9 +328,9 @@ func TestFooterRevision_StaticDescriptorsUnfiltered(t *testing.T) {
 
 func helpAnchorWidth(t *testing.T, th theme.Theme) int {
 	t.Helper()
-	_, anchor := splitFooterEntries(sessionsKeymap())
+	_, anchor := splitFooterEntries(projectsKeymap())
 	if anchor == nil {
-		t.Fatal("the Sessions descriptor must carry the right-aligned ? help anchor")
+		t.Fatal("the Projects descriptor must carry the right-aligned ? help anchor")
 	}
 	return lipgloss.Width(renderFooterEntry(*anchor, th.AccentPrimary, th, false))
 }
@@ -352,11 +359,11 @@ func footerClusterEntryCount(cluster string) int {
 func TestFooterRevision_HelpAnchorSurvivesNarrowing(t *testing.T) {
 	th := testDarkTheme(t)
 	anchorW := helpAnchorWidth(t, th)
-	allowed := allowedFooterClusters(sessionsKeymap())
+	allowed := allowedFooterClusters(projectsKeymap())
 
 	previous := -1
 	for w := 120; w >= anchorW; w-- {
-		row := footerRowVisible(t, renderSessionsFooter(sessionsKeymap(), w, th, false))
+		row := footerRowVisible(t, renderProjectsFooter(projectsKeymap(), w, th, false))
 		cluster, anchor := splitFooterRow(row)
 
 		if anchor != wantFooterHelpAnchor {
@@ -389,7 +396,7 @@ func TestFooterRevision_FirstDegradeWidthIsPinned(t *testing.T) {
 	th := testDarkTheme(t)
 	anchorW := helpAnchorWidth(t, th)
 
-	sessionsCore, _ := splitFooterEntries(sessionsKeymap())
+	projectsCore, _ := splitFooterEntries(projectsKeymap())
 	filtering := filteringFooterEntries(th)
 
 	for _, tc := range []struct {
@@ -399,10 +406,10 @@ func TestFooterRevision_FirstDegradeWidthIsPinned(t *testing.T) {
 		render  func(w int) string
 	}{
 		{
-			name:    "sessions",
-			cluster: footerVisible(renderFooterCluster(sessionsCore, th, false)),
-			count:   len(sessionsCore),
-			render:  func(w int) string { return renderSessionsFooter(sessionsKeymap(), w, th, false) },
+			name:    "projects",
+			cluster: footerVisible(renderFooterCluster(projectsCore, th, false)),
+			count:   len(projectsCore),
+			render:  func(w int) string { return renderProjectsFooter(projectsKeymap(), w, th, false) },
 		},
 		{
 			name:    "filtering",
@@ -438,7 +445,7 @@ func TestFooterRevision_ExtremeNarrowLadder(t *testing.T) {
 	anchorW := helpAnchorWidth(t, th)
 
 	t.Run("anchor alone", func(t *testing.T) {
-		footer := renderSessionsFooter(sessionsKeymap(), anchorW, th, false)
+		footer := renderProjectsFooter(projectsKeymap(), anchorW, th, false)
 		row := footerRowVisible(t, footer)
 		if got := strings.TrimSpace(row); got != wantFooterHelpAnchor {
 			t.Errorf("at width %d the row = %q, want the bare %q", anchorW, got, wantFooterHelpAnchor)
@@ -450,7 +457,7 @@ func TestFooterRevision_ExtremeNarrowLadder(t *testing.T) {
 
 	t.Run("empty below the anchor", func(t *testing.T) {
 		w := anchorW - 1
-		footer := renderSessionsFooter(sessionsKeymap(), w, th, false)
+		footer := renderProjectsFooter(projectsKeymap(), w, th, false)
 		row := footerRowVisible(t, footer)
 		if got := strings.TrimSpace(row); got != "" {
 			t.Errorf("at width %d the row = %q, want an empty row (below the anchor's width)", w, got)
@@ -468,9 +475,6 @@ func TestFooterRevision_LabelsAreNeverTruncated(t *testing.T) {
 		entries []keymapEntry
 		render  func(entries []keymapEntry, w int) string
 	}{
-		{page: "sessions", entries: sessionsKeymap(), render: func(e []keymapEntry, w int) string {
-			return renderSessionsFooter(e, w, th, false)
-		}},
 		{page: "projects", entries: projectsKeymap(), render: func(e []keymapEntry, w int) string {
 			return renderProjectsFooter(e, w, th, false)
 		}},

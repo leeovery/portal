@@ -19,6 +19,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -117,12 +118,21 @@ type fakeSnoozer struct {
 	working []string
 }
 
-func (f fakeSnoozer) Working(s tui.Session) bool { return slices.Contains(f.working, s.Name) }
+func (f fakeSnoozer) Work(s tui.Session) agents.Work {
+	switch {
+	case s.NotAnswering:
+		return agents.WorkUntold
+	case slices.Contains(f.working, s.Name):
+		return agents.AtWork
+	}
+	return agents.NotAtWork
+}
 
 func (f fakeSnoozer) Snooze(s tui.Session) (result func() error) {
 	for i := range f.lister.sessions {
 		if f.lister.sessions[i].Name == s.Name {
 			f.lister.sessions[i].Asleep = true
+			f.lister.sessions[i].Doing = being(agents.Shell, 0)
 		}
 	}
 	return func() error { return nil }
@@ -156,6 +166,28 @@ func (f *fakeProjectStore) Load() (project.Catalog, error) {
 		return project.Catalog{}, f.err
 	}
 	return project.Catalog{Projects: slices.Clone(f.projects), Groups: slices.Clone(f.groups)}, nil
+}
+
+// clone is a store of the picker's own, so a group a drawing hides shows in the
+// next.
+func (f *fakeProjectStore) clone() *fakeProjectStore {
+	return &fakeProjectStore{projects: f.projects, groups: slices.Clone(f.groups), err: f.err}
+}
+
+func (f *fakeProjectStore) HideGroup(group string, hidden bool, _ string) error {
+	for i := range f.groups {
+		if f.groups[i].Name == group {
+			f.groups[i].Hidden = hidden
+		}
+	}
+	return nil
+}
+
+func (f *fakeProjectStore) ShowEveryGroup(string) error {
+	for i := range f.groups {
+		f.groups[i].Hidden = false
+	}
+	return nil
 }
 
 func (f *fakeProjectStore) CleanStale() ([]project.Project, error) { return nil, nil }

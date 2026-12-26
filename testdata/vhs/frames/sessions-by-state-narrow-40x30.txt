@@ -1,0 +1,30 @@
+
+  P O R T A L ▌   by state
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ASKING  3
+  ▌ ? duplicate invoices           4m
+    ? new look for settings       12m
+    ? checkout on small screens    1h
+
+    FINISHED  4
+    ✓ move secrets out of the …   22m
+    ✓ cut the start-up time       35m
+    ✓ compare the two models       2h
+    ✓ why messages arrive twice    3h
+
+    WORKING  4
+    … shape the importer           1m
+    … worker shutdown breaks j…    3m
+    … sign-in redirects twice     11m
+    … tidy the shell setup        26m
+
+    IDLE  4                 ▼ 25 more
+    · upgrade the engine           2h
+    · pick the icons               4h
+    · booking calendar             5h
+    · reading list                 6h
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ preview   s order  ? help

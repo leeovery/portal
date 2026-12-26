@@ -33,7 +33,12 @@ func TestAsleepSessionKeepsItsProjectAndGroupAgainstZmx(t *testing.T) {
 			t.Errorf("entry for %s = %+v, %v; want it of %s, asleep %v", name, e, held, repo, asleep)
 		}
 		picker := w.terminal(t, "open")
-		picker.awaitAfter(t, 0, "evening work ··· 1")
+		picker.awaitAfter(t, 0, "evening work")
+		counted := "$ 1"
+		if asleep {
+			counted = "z 1"
+		}
+		picker.awaitAfter(t, 0, counted)
 		return picker
 	}
 	bringBack := func(t *testing.T) {

@@ -161,8 +161,8 @@ func TestPanelFixture_RowsBeneathDirRow(t *testing.T) {
 	rows := panelRows(t, frame)
 
 	t.Run("a built-in row renders beneath it", func(t *testing.T) {
-		if !rows["tokyo-night"].cursor {
-			t.Errorf("the built-in row tokyo-night does not carry the cursor; the parsed rows are %v", labelSet(rows))
+		if !rows["tokyo-night-day"].cursor {
+			t.Errorf("the built-in row tokyo-night-day does not carry the cursor; the parsed rows are %v", labelSet(rows))
 		}
 	})
 

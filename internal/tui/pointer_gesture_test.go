@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
 )
@@ -356,7 +355,7 @@ type filterPage struct {
 	name    string
 	page    page
 	model   func(t *testing.T) Model
-	list    func(Model) list.Model
+	list    func(Model) pickerList
 	letters string
 }
 
@@ -367,7 +366,7 @@ var filterPages = []filterPage{
 		model: func(t *testing.T) Model {
 			return pointerSessionsModel(t, pointerTermH, pointerSessions("alpha", "bravo", "charlie"))
 		},
-		list:    func(m Model) list.Model { return m.sessionList },
+		list:    func(m Model) pickerList { return m.sessionList },
 		letters: "anqs",
 	},
 	{
@@ -381,7 +380,7 @@ var filterPages = []filterPage{
 			}
 			return pointerProjectsModel(t, projects, &recordingCreator{})
 		},
-		list:    func(m Model) list.Model { return m.projectList },
+		list:    func(m Model) pickerList { return m.projectList },
 		letters: "oxeq",
 	},
 }

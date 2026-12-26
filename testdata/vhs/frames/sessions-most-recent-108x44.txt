@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   by state  by group  most recent                                   16 running · 24 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    … shape the importer                     personal/tessera               working                    1m
+    $ dev server                             sundial                        shell                      2m
+    … worker shutdown breaks jobs            harbour/api                    working                    3m
+  ▌ ? duplicate invoices                     harbour/api                    asking                     4m
+    … sign-in redirects twice                harbour/web                    working                   11m
+    ? new look for settings                  personal/atelier               asking                    12m
+    ✓ move secrets out of the cluster        harbour/infra                  finished                  22m
+    … tidy the shell setup                   personal/kiln                  working                   26m
+    ✓ cut the start-up time                  personal/quill                 finished                  35m
+    ? checkout on small screens              orchard/shop                   asking                     1h
+    · upgrade the engine                     harbour/workflows              idle                       2h
+    ✓ compare the two models                 orchard/data                   finished                   2h
+    ✓ why messages arrive twice              orchard/relay                  finished                   3h
+    · pick the icons                         personal/loom                  idle                       4h
+    · booking calendar                       lumen/web                      idle                       5h
+    · reading list                           personal/marlow                idle                       6h
+    z cost alert overnight                   harbour/infra                  asleep                     1d
+    z fix the feed                           personal/pebble                asleep                     1d
+    z resize the node pool                   harbour/k8s                    asleep                     2d
+    z photo uploads                          orchard/shop                   asleep                     2d
+    z release notes                          personal/foxglove              asleep                     2d
+    z sync conflicts                         personal/tessera               asleep                     2d
+    z retry failed webhooks                  harbour/api                    asleep                     3d
+    z new billing page                       harbour/web                    asleep                     3d
+    z usage page                             orchard/relay                  asleep                     3d
+    z on-call runbook                        harbour/docs                   asleep                     4d
+    z opening hours                          lumen/web                      asleep                     4d
+    z weather widget                         personal/thicket               asleep                     4d
+    z rate limits per key                    harbour/api                    asleep                     5d
+    z search ranking                         orchard/lab                    asleep                     5d
+    z print styles                           personal/quill                 asleep                     5d
+    z restore drill                          harbour/infra                  asleep                     6d
+    z keyboard shortcuts                     personal/atelier               asleep                     6d
+    z email templates                        lumen/api                      asleep                     7d
+    z nightly export                         harbour/workflows              asleep                     8d
+    z clean the import                       orchard/data                   asleep                     9d
+                                                                                                 ▼ 4 more
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ preview   s order   n new   z snooze   / find   m pick several                         ? help

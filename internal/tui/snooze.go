@@ -6,15 +6,16 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/theme"
 )
 
 // SessionSnoozer puts a running session to sleep: it ends, and opening it
 // makes it again.
 type SessionSnoozer interface {
-	// Working reports whether the session's agent is working, which a snooze
-	// stops, so the picker asks first.
-	Working(s Session) bool
+	// Work is whether anything in s is at work, which a snooze stops, so the
+	// picker asks first, as it does where nothing can tell.
+	Work(s Session) agents.Work
 	// Snooze begins snoozing s as it is called, so a picker that quits or
 	// attaches meanwhile leaves none undone, and returns at once: result waits
 	// for its end. Its error is the user's to read.
@@ -22,15 +23,16 @@ type SessionSnoozer interface {
 }
 
 const (
-	snoozeTitleGlyph  = "?"
-	snoozeTitle       = "Snooze session?"
-	snoozeConsequence = "Its agent is working. Snoozing stops it."
-	snoozeKeyConfirm  = "y"
-	snoozeLabel       = "snooze"
+	snoozeTitleGlyph = "?"
+	snoozeTitle      = "Snooze session?"
+	snoozeWorking    = "Its agent is working. Snoozing stops it."
+	snoozeUntold     = "Portal can't tell whether its agent is working. Snoozing stops it."
+	snoozeKeyConfirm = "y"
+	snoozeLabel      = "snooze"
 )
 
-func snoozedText(s Session) string {
-	return fmt.Sprintf("Snoozed %s. Open it to bring it back.", s.DisplayName())
+func snoozedNotice(s Session) notice {
+	return notice{text: fmt.Sprintf("Snoozed %s. Open it to bring it back.", s.DisplayName()), label: s.DisplayName()}
 }
 
 // WithSessionSnoozer has the picker snooze a session through z. Without it, z
@@ -57,47 +59,53 @@ type snoozedMsg struct {
 }
 
 func (m Model) handleSnoozeKey() (tea.Model, tea.Cmd) {
-	si, ok := m.selectedSessionItem()
+	si, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}
 	return m.askSnooze(si.Session, false)
 }
 
-// askSnooze snoozes s, asking first while its agent is working. One asleep, or
-// already being snoozed, is left as it is. fromInside is the snooze key's ask,
+// askSnooze snoozes s, asking first while anything in it is at work, or where
+// nothing can tell, as of one that isn't answering. One asleep, or already being
+// snoozed, is left as it is. fromInside is the snooze key's ask,
 // from inside the session, whose cancel goes back into it.
 func (m Model) askSnooze(s Session, fromInside bool) (Model, tea.Cmd) {
 	switch {
 	case m.sessionSnoozer == nil, s.Asleep, m.snoozing[s.Name]:
 		return m, nil
-	case m.sessionSnoozer.Working(s):
-		m.modal = modalSnooze
-		m.pendingSnooze, m.snoozeFromInside = s, fromInside
-		return m, nil
 	}
-	return m.snooze(s)
+	work := m.sessionSnoozer.Work(s)
+	if work == agents.NotAtWork {
+		return m.snooze(s)
+	}
+	m.modal = modalSnooze
+	m.pendingSnooze, m.pendingWork, m.snoozeFromInside = s, work, fromInside
+	return m, nil
 }
 
-// snooze begins snoozing s, the cursor moving on to the next session at once,
-// and reads the rows again once it ends, whatever its outcome.
+// snooze begins snoozing s, the cursor moving on from it to the next session at
+// once, and reads the rows again once it ends, whatever its outcome. A cursor that
+// left s already, as s went from behind the prompt, stays where it is.
 func (m Model) snooze(s Session) (Model, tea.Cmd) {
 	if m.snoozing == nil {
 		m.snoozing = map[string]bool{}
 	}
 	m.snoozing[s.Name] = true
-	m.moveCursorPast()
+	if idOf(m.highlighted()) == (lineID{lineSession, s.Name}) {
+		m.step(pastSnoozed)
+	}
 	result := m.sessionSnoozer.Snooze(s)
 	return m, func() tea.Msg {
 		err := result()
 		listing := m.readListing()
 		listing.actionErr = err
-		listing.actionDone = snoozedText(s)
+		listing.actionDone = snoozedNotice(s)
 		return snoozedMsg{name: s.Name, listing: listing}
 	}
 }
 
-func (m Model) landSnoozed(msg snoozedMsg) (tea.Model, tea.Cmd) {
+func (m Model) landSnoozed(msg snoozedMsg) (Model, tea.Cmd) {
 	delete(m.snoozing, msg.name)
 	return m.applySessionsMsg(msg.listing)
 }
@@ -106,20 +114,8 @@ func (m Model) landSnoozed(msg snoozedMsg) (tea.Model, tea.Cmd) {
 // closed, those whose outcome it never said.
 func (m Model) Snoozing() []string { return slices.Sorted(maps.Keys(m.snoozing)) }
 
-// moveCursorPast moves the cursor to the next session below; with none below,
-// it stays.
-func (m *Model) moveCursorPast() {
-	rows := m.sessionList.VisibleItems()
-	for i := m.sessionList.Index() + 1; i < len(rows); i++ {
-		if _, ok := rows[i].(SessionItem); ok {
-			m.sessionList.Select(i)
-			return
-		}
-	}
-}
-
-// applySnoozeAsk snoozes the session the snooze key asked to as the first
-// listing lands, its row taking the cursor first. A session no longer listed is
+// applySnoozeAsk snoozes the session the snooze key asked to as the list
+// is first drawn, its row taking the cursor first. A session no longer listed is
 // gone, and nothing is said of it.
 func (m *Model) applySnoozeAsk() tea.Cmd {
 	name := m.snoozeAsk
@@ -138,18 +134,22 @@ func (m *Model) applySnoozeAsk() tea.Cmd {
 
 // snoozeModalSpec asks about the session as the kill prompt does, titled in the
 // attention colour and in no destructive one, since nothing is lost.
-func snoozeModalSpec(s Session, th theme.Theme, colourless bool) destructiveConfirmSpec {
+func snoozeModalSpec(s Session, work agents.Work, th theme.Theme, colourless bool) destructiveConfirmSpec {
+	consequence := snoozeUntold
+	if work == agents.AtWork {
+		consequence = snoozeWorking
+	}
 	return destructiveConfirmSpec{
 		header:       modalTitleIn(th.AccentAttention, snoozeTitleGlyph, snoozeTitle, th, colourless),
 		targetRows:   accentNameRows(s.DisplayName(), th, colourless),
-		consequence:  snoozeConsequence,
+		consequence:  consequence,
 		confirmKey:   snoozeKeyConfirm,
 		confirmLabel: snoozeLabel,
 	}
 }
 
-func renderSnoozeModalOnClearedCanvas(s Session, width, height int, th theme.Theme, colourless bool) string {
-	return placeModal(destructiveConfirmLayout(snoozeModalSpec(s, th, colourless), th, colourless), 0, width, height, th, colourless)
+func renderSnoozeModalOnClearedCanvas(s Session, work agents.Work, width, height int, th theme.Theme, colourless bool) string {
+	return placeModal(destructiveConfirmLayout(snoozeModalSpec(s, work, th, colourless), th, colourless), 0, width, height, th, colourless)
 }
 
 func (m Model) updateSnoozeModal(msg tea.Msg) (tea.Model, tea.Cmd) {

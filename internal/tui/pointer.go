@@ -3,7 +3,6 @@ package tui
 import (
 	"time"
 
-	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -12,13 +11,13 @@ import (
 // direction the finger moved, so every list scrolls through the navigation its
 // keyboard already drives; a tap on a list row does what Enter on that row does.
 
-// tapTarget is the row a press landed on. The tap completes only when the
-// release lands on the same row of the same list, so a drag that ends elsewhere
-// opens nothing. The key catches a refresh that re-filled the row in between.
+// tapTarget is what a press landed on, and the list as the user saw it there. The
+// tap completes only when the release lands on the same row of that, so a drag
+// that ends elsewhere opens nothing.
 type tapTarget struct {
-	page  page
-	index int
-	key   string
+	seen picture
+	page page
+	id   lineID
 }
 
 func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
@@ -26,20 +25,22 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		return m.updateWheel(msg)
 	case tea.MouseClickMsg:
-		m.tapPressed = false
-		if msg.Button != tea.MouseLeft {
+		m.tapPress = nil
+		if msg.Button != tea.MouseLeft || !m.takesTaps() {
 			return m, nil
 		}
-		m.tapPress, m.tapPressed = m.tapTargetAt(msg.Y)
+		// A heading and a line that folds are drawn as rows, but open nothing.
+		if id, seen := m.tapped(msg.Y); id.kind == lineSession || id.kind == lineProject {
+			m.tapPress = &tapTarget{seen: seen, page: m.activePage, id: id}
+		}
 		return m, nil
 	case tea.MouseReleaseMsg:
-		press, pressed := m.tapPress, m.tapPressed
-		m.tapPressed = false
-		target, ok := m.tapTargetAt(msg.Y)
-		if !pressed || !ok || target != press {
+		press := m.tapPress
+		m.tapPress = nil
+		if press == nil || !m.takesTaps() || press.page != m.activePage || press.seen.on(msg.Y) != press.id {
 			return m, nil
 		}
-		return m.openTapped(target)
+		return m.openTapped(press.id)
 	}
 	return m, nil
 }
@@ -172,83 +173,51 @@ func (g *wheelGesture) admit(surface wheelSurface) bool {
 	return !g.lost
 }
 
-// The theme panel, a modal and the burst input-lock each own the input, so a
-// tap reaches no row beneath them.
-func (m Model) tapTargetAt(y int) (tapTarget, bool) {
-	if m.themePanel.open || m.modal != modalNone || m.burstPending {
-		return tapTarget{}, false
-	}
-	switch m.activePage {
-	case PageSessions:
-		index, ok := m.listRowAt(m.sessionList, (&m).sessionBandHeight(), SessionDelegate{}, y)
-		if !ok {
-			return tapTarget{}, false
-		}
-		// A group heading is drawn as a row but is never selectable.
-		si, ok := m.sessionList.VisibleItems()[index].(SessionItem)
-		if !ok {
-			return tapTarget{}, false
-		}
-		return tapTarget{page: PageSessions, index: index, key: si.Session.Name}, true
-	case PageProjects:
-		index, ok := m.listRowAt(m.projectList, m.projectBandHeight(), ProjectDelegate{}, y)
-		if !ok {
-			return tapTarget{}, false
-		}
-		pi, ok := m.projectList.VisibleItems()[index].(ProjectItem)
-		if !ok {
-			return tapTarget{}, false
-		}
-		return tapTarget{page: PageProjects, index: index, key: pi.Project.Path}, true
-	}
-	return tapTarget{}, false
+// takesTaps reports whether a tap reaches the page's list: the theme panel, a
+// modal and the burst input-lock each own the input.
+func (m Model) takesTaps() bool {
+	return !m.themePanel.open && m.modal == modalNone && !m.burstPending
 }
 
-// Maps a terminal row to the visible item drawn on it. It walks the page's
-// composition top-down — the gutter, the header block, the notice band, then the
-// list's title bar ahead of the current page's rows — measured off the same
-// renderers the height budgets use, so a band raised or cleared moves the rows
-// and this mapping together.
-func (m Model) listRowAt(l list.Model, bandRows int, d list.ItemDelegate, y int) (int, bool) {
+// firstListRow is the terminal row the sessions' list is drawn from.
+func (m Model) firstListRow() int {
+	_, h := m.termDims()
+	top := h - m.sessionsHeight()
+	return top + m.headerHeight(m.contentWidth()) + m.sessionBandHeight()
+}
+
+// firstProjectRow is the terminal row the projects are drawn from. It walks the
+// page's composition top-down — the gutter, the header block, the notice band,
+// then the list's title bar — measured off the same renderers the height budgets
+// use, so a band raised or cleared moves the rows and this together.
+func (m Model) firstProjectRow() int {
 	w, h := m.termDims()
 	contentW := m.contentWidth()
 	_, _, topPad, _ := gutterPadding(w, h, contentW, m.contentHeight())
-	row := y - topPad - m.headerHeight(contentW) - bandRows - sectionHeaderBlockRows()
-	if row < 0 {
-		return 0, false
-	}
-	stride := d.Height() + d.Spacing()
-	slot := row / stride
-	if row%stride >= d.Height() {
-		return 0, false
-	}
-	if slot >= l.Paginator.ItemsOnPage(len(l.VisibleItems())) {
-		return 0, false
-	}
-	return l.Paginator.Page*l.Paginator.PerPage + slot, true
+	return topPad + m.headerHeight(contentW) + m.projectBandHeight() + sectionHeaderBlockRows()
 }
 
 // A tap in multi-select marks the row, as m does: Enter there commits the whole
 // marked set, which a tap on one row must not. The handlers are called directly
 // rather than through a synthesised key, so a tap opens its row even while the
-// filter input holds the keyboard.
-func (m Model) openTapped(target tapTarget) (tea.Model, tea.Cmd) {
+// filter input holds the keyboard. One on no line of the list any more is left
+// alone.
+func (m Model) openTapped(tapped lineID) (tea.Model, tea.Cmd) {
+	if !m.highlight(tapped) {
+		return m, nil
+	}
+	m.resting = time.Time{}
 	if m.flashText != "" {
 		m.clearFlash()
 	}
-	switch target.page {
-	case PageSessions:
-		if m.abortBannerText != "" {
-			(&m).clearAbortBanner()
-		}
-		m.sessionList.Select(target.index)
-		if m.multiSelectMode {
-			return m.handleMultiSelectToggle()
-		}
-		return m.handleSessionListEnter()
-	case PageProjects:
-		m.projectList.Select(target.index)
+	if m.activePage == PageProjects {
 		return m.handleProjectEnter()
 	}
-	return m, nil
+	if m.abortBannerText != "" {
+		(&m).clearAbortBanner()
+	}
+	if m.multiSelectMode {
+		return m.handleMultiSelectToggle()
+	}
+	return m.handleSessionListEnter()
 }

@@ -56,7 +56,7 @@ func dispatchWarmDetection(t *testing.T, det TerminalDetector, res spawn.Adapter
 func warmResolvedModel(t *testing.T, det TerminalDetector, res spawn.AdapterResolver) Model {
 	t.Helper()
 	m, cmd := dispatchWarmDetection(t, det, res)
-	return drainBatchToModel(t, m, cmd)
+	return drainBatchToModel(t, asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{}))), cmd)
 }
 
 func TestDetection_WarmSessionsEntry_DispatchesOnce(t *testing.T) {

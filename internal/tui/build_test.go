@@ -42,15 +42,12 @@ func TestBuild(t *testing.T) {
 		if m.CWD() != "/home/user" {
 			t.Errorf("CWD() = %q, want /home/user", m.CWD())
 		}
-		if got, want := m.SessionListTitle(), "Sessions — by group"; got != want {
-			t.Errorf("SessionListTitle() = %q, want %q", got, want)
-		}
 	})
 
 	t.Run("a bootstrap behind the picker routes to the loading page", func(t *testing.T) {
 		m := tui.Build(tui.Deps{
 			Lister:           &mockSessionLister{},
-			InitialMode:      prefs.ModeFlat,
+			InitialMode:      prefs.ModeByState,
 			ProgressReceiver: idleBootstrap,
 		})
 
@@ -65,7 +62,7 @@ func TestBuild(t *testing.T) {
 	t.Run("command puts the model in command-pending mode", func(t *testing.T) {
 		m := tui.Build(tui.Deps{
 			Lister:      &mockSessionLister{},
-			InitialMode: prefs.ModeFlat,
+			InitialMode: prefs.ModeByState,
 			Command:     []string{"claude"},
 		})
 
@@ -77,39 +74,33 @@ func TestBuild(t *testing.T) {
 		}
 	})
 
-	t.Run("a current session name decorates the title", func(t *testing.T) {
+	t.Run("a current session name is threaded onto the model", func(t *testing.T) {
 		m := tui.Build(tui.Deps{
 			Lister:         &mockSessionLister{},
-			InitialMode:    prefs.ModeFlat,
+			InitialMode:    prefs.ModeByState,
 			CurrentSession: "current",
 		})
 
 		if got, want := m.CurrentSession(), "current"; got != want {
 			t.Errorf("CurrentSession() = %q, want %q", got, want)
 		}
-		if got, want := m.SessionListTitle(), "Sessions (current: current)"; got != want {
-			t.Errorf("SessionListTitle() = %q, want %q", got, want)
-		}
 	})
 
-	t.Run("no current session name leaves the title undecorated", func(t *testing.T) {
+	t.Run("no current session name leaves it empty", func(t *testing.T) {
 		m := tui.Build(tui.Deps{
 			Lister:      &mockSessionLister{},
-			InitialMode: prefs.ModeFlat,
+			InitialMode: prefs.ModeByState,
 		})
 
 		if got := m.CurrentSession(); got != "" {
 			t.Errorf("CurrentSession() = %q, want empty", got)
-		}
-		if got, want := m.SessionListTitle(), "Sessions"; got != want {
-			t.Errorf("SessionListTitle() = %q, want %q", got, want)
 		}
 	})
 
 	t.Run("initial filter is threaded onto the model", func(t *testing.T) {
 		m := tui.Build(tui.Deps{
 			Lister:        &mockSessionLister{},
-			InitialMode:   prefs.ModeFlat,
+			InitialMode:   prefs.ModeByState,
 			InitialFilter: "myapp",
 		})
 
@@ -122,7 +113,7 @@ func TestBuild(t *testing.T) {
 		id := spawn.Identity{Name: "Apple Terminal", BundleID: "com.apple.Terminal"}
 		m := tui.Build(tui.Deps{
 			Lister:      &mockSessionLister{},
-			InitialMode: prefs.ModeFlat,
+			InitialMode: prefs.ModeByState,
 			Capture:     tui.CaptureSeeds{Detection: &id},
 		})
 
@@ -141,7 +132,7 @@ func TestBuild(t *testing.T) {
 				{Name: "fen-flint-explore"},
 				{Name: "driftwood-web-r8suyU"},
 			}},
-			InitialMode: prefs.ModeFlat,
+			InitialMode: prefs.ModeByState,
 			Capture: tui.CaptureSeeds{
 				MultiSelect: []string{"account-workflows-codify", "fen-flint-explore", "driftwood-web-r8suyU"},
 				GoneFlagged: []string{"fen-flint-explore"},
@@ -173,7 +164,7 @@ func TestBuild(t *testing.T) {
 	t.Run("initial burst opening seeds the pending Opening band", func(t *testing.T) {
 		m := tui.Build(tui.Deps{
 			Lister:      &mockSessionLister{},
-			InitialMode: prefs.ModeFlat,
+			InitialMode: prefs.ModeByState,
 			Capture:     tui.CaptureSeeds{BurstOpening: [2]int{2, 3}},
 		})
 

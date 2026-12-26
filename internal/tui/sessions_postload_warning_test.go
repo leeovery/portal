@@ -48,7 +48,7 @@ func TestColdTUIWarnings_SurfaceAsPostLoadNoticeBand(t *testing.T) {
 	if role != bandStartup {
 		t.Errorf("post-load warning band role = %v, want bandStartup (orange/warning)", role)
 	}
-	if !strings.Contains(message, "saver is down") {
+	if !strings.Contains(message.text, "saver is down") {
 		t.Errorf("band message = %q, want it to carry the warning line", message)
 	}
 }
@@ -179,7 +179,7 @@ func assertBand(t *testing.T, m Model, want string) {
 	if m.activePage == PageProjects {
 		band = m.activeProjectNoticeBand
 	}
-	if _, message, _ := band(); message != want {
+	if _, message, _ := band(); message.text != want {
 		t.Errorf("the notice band says %q, want %q", message, want)
 	}
 }
@@ -199,7 +199,7 @@ func TestColdTUIWarnings_MultipleWarningsOrderPreserved(t *testing.T) {
 	wantOrder := []string{"saver is down", "restart to recover", "sessions.json corrupt"}
 	lastIdx := -1
 	for _, line := range wantOrder {
-		idx := strings.Index(message, line)
+		idx := strings.Index(message.text, line)
 		if idx < 0 {
 			t.Fatalf("band message missing line %q; message = %q", line, message)
 		}
@@ -244,7 +244,7 @@ func TestColdTUIWarnings_FitThePageAndSayHowToDismissThem(t *testing.T) {
 	for _, page := range []string{"sessions", "projects"} {
 		t.Run("cut on a short "+page+" page, saying how many more there are", func(t *testing.T) {
 			m := warnedAt(t, 138, 15)
-			rows, footer := []string{"alpha", "bravo"}, "attach"
+			rows, footer := []string{"alpha", "bravo"}, "open"
 			if page == "projects" {
 				m, _ = pressKeys(m, keyRune('x'))
 				rows, footer = []string{"api"}, "new session"

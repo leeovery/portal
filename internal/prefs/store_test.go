@@ -10,7 +10,7 @@ import (
 )
 
 func TestLoad(t *testing.T) {
-	t.Run("returns Flat for a missing prefs file", func(t *testing.T) {
+	t.Run("opens by state for a missing prefs file", func(t *testing.T) {
 		dir := t.TempDir()
 		store := prefs.NewStore(filepath.Join(dir, "nonexistent", "prefs.json"))
 
@@ -18,12 +18,12 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if mode != prefs.ModeFlat {
-			t.Errorf("mode = %v, want ModeFlat", mode)
+		if mode != prefs.ModeByState {
+			t.Errorf("mode = %v, want ModeByState", mode)
 		}
 	})
 
-	t.Run("returns Flat for an empty prefs file", func(t *testing.T) {
+	t.Run("opens by state for an empty prefs file", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "prefs.json")
 		if err := os.WriteFile(filePath, []byte(""), 0o644); err != nil {
@@ -35,12 +35,12 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if mode != prefs.ModeFlat {
-			t.Errorf("mode = %v, want ModeFlat", mode)
+		if mode != prefs.ModeByState {
+			t.Errorf("mode = %v, want ModeByState", mode)
 		}
 	})
 
-	t.Run("returns Flat for corrupt unparseable JSON", func(t *testing.T) {
+	t.Run("opens by state for corrupt unparseable JSON", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "prefs.json")
 		if err := os.WriteFile(filePath, []byte("{invalid json!!!"), 0o644); err != nil {
@@ -52,12 +52,12 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if mode != prefs.ModeFlat {
-			t.Errorf("mode = %v, want ModeFlat", mode)
+		if mode != prefs.ModeByState {
+			t.Errorf("mode = %v, want ModeByState", mode)
 		}
 	})
 
-	t.Run("returns Flat for an unrecognised mode value", func(t *testing.T) {
+	t.Run("opens by state for an unrecognised mode value", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "prefs.json")
 		if err := os.WriteFile(filePath, []byte(`{"session_list_mode":"by-galaxy"}`), 0o644); err != nil {
@@ -69,13 +69,25 @@ func TestLoad(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if mode != prefs.ModeFlat {
-			t.Errorf("mode = %v, want ModeFlat", mode)
+		if mode != prefs.ModeByState {
+			t.Errorf("mode = %v, want ModeByState", mode)
 		}
 	})
 }
 
 func TestRoundTrip(t *testing.T) {
+	for _, retired := range []string{"flat", "by-project"} {
+		t.Run("reads "+retired+", as an older Portal wrote it, as by state", func(t *testing.T) {
+			filePath := filepath.Join(t.TempDir(), "prefs.json")
+			if err := os.WriteFile(filePath, []byte(`{"session_list_mode":"`+retired+`"}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if mode, err := prefs.NewStore(filePath).Load(); err != nil || mode != prefs.ModeByState {
+				t.Errorf("Load = %v, %v, want ModeByState", mode, err)
+			}
+		})
+	}
+
 	t.Run("reads by-tag, as an older Portal wrote it, as by-group", func(t *testing.T) {
 		filePath := filepath.Join(t.TempDir(), "prefs.json")
 		if err := os.WriteFile(filePath, []byte(`{"session_list_mode":"by-tag"}`), 0o644); err != nil {
@@ -103,11 +115,11 @@ func TestRoundTrip(t *testing.T) {
 		}
 	})
 
-	t.Run("round-trips by-project through Save and Load", func(t *testing.T) {
+	t.Run("round-trips most recent through Save and Load", func(t *testing.T) {
 		dir := t.TempDir()
 		store := prefs.NewStore(filepath.Join(dir, "prefs.json"))
 
-		if err := store.Save(prefs.ModeByProject); err != nil {
+		if err := store.Save(prefs.ModeMostRecent); err != nil {
 			t.Fatalf("unexpected save error: %v", err)
 		}
 
@@ -115,8 +127,8 @@ func TestRoundTrip(t *testing.T) {
 		if err != nil {
 			t.Fatalf("unexpected load error: %v", err)
 		}
-		if mode != prefs.ModeByProject {
-			t.Errorf("mode = %v, want ModeByProject", mode)
+		if mode != prefs.ModeMostRecent {
+			t.Errorf("mode = %v, want ModeMostRecent", mode)
 		}
 	})
 }
@@ -159,8 +171,8 @@ func TestModeString(t *testing.T) {
 		mode prefs.SessionListMode
 		want string
 	}{
-		{prefs.ModeFlat, "flat"},
-		{prefs.ModeByProject, "by-project"},
+		{prefs.ModeByState, "by-state"},
+		{prefs.ModeMostRecent, "most-recent"},
 		{prefs.ModeByGroup, "by-group"},
 	}
 	for _, c := range cases {

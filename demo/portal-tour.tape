@@ -1,9 +1,9 @@
-# The README's tour: the picker's views, its filter, the preview and Projects.
+# The README's tour: the list's three orders, its filter, the preview and Projects.
 # capturetool plays the portal-tour scenario (internal/capture/scenarios.go)
 # through the real picker, in real time, with every seam faked.
 #
-# Eight sessions, their projects tagged work, client and personal, opened flat.
-# s at 1.5s, 3.5s and 5.5s: by project, by group, flat again. / at 7s, sync typed
+# Eight sessions, most in the groups client, personal and work, opened by state.
+# s at 1.5s, 3.5s and 5.5s: by group, most recent, by state again. / at 7s, sync typed
 # from 7.25s, and esc at 9.5s. ↓↓ at 10.5s, ␣ at 11.5s to preview, ↓ at 13.5s
 # to the next session's, ␣ at 15s back. x at 16s to Projects, x at 18s back. It
 # ends on a selected row, at 20s, its keys faded.
@@ -34,7 +34,7 @@ Enter
 Wait+Screen /P O R T A L/
 Show
 
-# By project, by group, then flat again.
+# By group, most recent, then by state again.
 Sleep 1500ms
 Type "s"
 Sleep 1950ms

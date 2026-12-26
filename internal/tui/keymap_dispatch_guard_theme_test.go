@@ -283,23 +283,6 @@ func TestKeymapGuard_PageDescriptorsUnchanged(t *testing.T) {
 		got  []keymapEntry
 		want []string
 	}{
-		{page: "sessions", got: sessionsKeymap(), want: []string{
-			"↑↓ core=false right=false destructive=false",
-			"^↑/↓ core=false right=false destructive=false",
-			"⏎ core=true right=false destructive=false",
-			"/ core=true right=false destructive=false",
-			"␣ core=true right=false destructive=false",
-			"s core=true right=false destructive=false",
-			"n core=false right=false destructive=false",
-			"r core=false right=false destructive=false",
-			"z core=false right=false destructive=false",
-			"k core=false right=false destructive=true",
-			"q core=false right=false destructive=false",
-			"x core=true right=false destructive=false",
-			"t core=true right=false destructive=false",
-			"m core=true right=false destructive=false",
-			"? core=true right=true destructive=false",
-		}},
 		{page: "projects", got: projectsKeymap(), want: []string{
 			"↑↓ core=false right=false destructive=false",
 			"^↑/↓ core=false right=false destructive=false",

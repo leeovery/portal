@@ -130,7 +130,7 @@ func TestWrap_LeakCasesReadAsBefore(t *testing.T) {
 
 func TestNoticeBand_DrawsATabWithinTheBand(t *testing.T) {
 	th := testDarkTheme(t)
-	band := renderNoticeBand(bandInfo, "abc\tdef\tghi jkl mno pqr stu vwx yz", th.TextOnSelection, 30, th, true)
+	band := renderNoticeBand(bandInfo, notice{text: "abc\tdef\tghi jkl mno pqr stu vwx yz"}, 30, th, true)
 	for i, row := range strings.Split(band, "\n") {
 		if w := lipgloss.Width(row); w > 30 {
 			t.Errorf("row %d is %d cells wide in a 30-cell band: %q", i, w, row)

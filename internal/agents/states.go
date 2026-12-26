@@ -152,6 +152,23 @@ func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 		return Doing{}
 	}
 	program := standingOf(s.judge.Process, held.Program)
+	return s.judged(name, held, func(said programstatus.Record) bool { return held.of(said, program) == running })
+}
+
+// Last is Doing with every report's program taken as running: what the agent
+// was last known to be doing, all that can be said once it has gone or its
+// session has ended.
+func (s Sessions) Last(name string, created time.Time, pid int) Doing {
+	held, ok := s.records.Of(name, created, pid)
+	if !ok {
+		return Doing{}
+	}
+	return s.judged(name, held, func(programstatus.Record) bool { return true })
+}
+
+// judged is what held says the agent of the session name does, stands telling
+// whether the program that reported a record is there still.
+func (s Sessions) judged(name string, held Record, stands func(programstatus.Record) bool) Doing {
 	// A look that can't be read is none.
 	looked, _ := state.LookedAt(s.judge.dir, name)
 	var blocked, root, parts Doing
@@ -162,7 +179,7 @@ func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 			doing = Doing{Mark: Idle, Since: looked}
 		}
 		switch {
-		case held.of(said, program) != running && (seen || !said.State.Ended()):
+		case !stands(said) && (seen || !said.State.Ended()):
 		case said.State == programstatus.Blocked:
 			blocked = blocked.or(doing)
 		case said.ID == "" && !said.Left:

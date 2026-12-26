@@ -62,7 +62,7 @@ func TestFixtureRenderSize_DeclaredSizeSubstitutesForTheCallers(t *testing.T) {
 
 	t.Run("a fixture that declares no size renders at the caller's", func(t *testing.T) {
 		const callerW, callerH = 100, 30
-		w, h := frameDims(t, "sessions-flat", palette, callerW, callerH)
+		w, h := frameDims(t, "sessions-few", palette, callerW, callerH)
 		if w != callerW || h != callerH {
 			t.Errorf("the frame renders %d×%d, want the caller's %d×%d", w, h, callerW, callerH)
 		}

@@ -50,7 +50,7 @@ func TestSessionsHelpFixture_DrawsTheKeybindingsModal(t *testing.T) {
 	_, frame := stillFrame(t, "sessions-help")
 
 	assertLineHolds(t, frame, "? Keybindings", "esc close")
-	assertLineHolds(t, frame, "/", "Filter sessions")
+	assertLineHolds(t, frame, "/", "Find a session")
 	assertLineHolds(t, frame, "x", "Switch to Projects")
 	if strings.Contains(frame, "orchard-pipeline-code-based") {
 		t.Errorf("the modal draws over the sessions page alone, yet a session row shows:\n%s", frame)
@@ -76,7 +76,7 @@ func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {
 		t.Errorf("ActivePage() = %d, want the Sessions page being filtered", m.ActivePage())
 	}
 	assertLineHolds(t, frame, "/ relay")
-	assertLineHolds(t, frame, "type to filter")
+	assertLineHolds(t, frame, "⏎ browse", "esc clear")
 	for _, row := range []string{"relay-v1-api-Hq7wNe", "relayx-3RJDWA", "kiln-relayx-explore"} {
 		if !strings.Contains(frame, row) {
 			t.Errorf("the filtered list is missing the matching row %q:\n%s", row, frame)
@@ -90,14 +90,14 @@ func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {
 }
 
 // The README's still of the panel lists the six built-ins and nothing else,
-// the constant tokyo-night marked and under the cursor, over the flat page.
+// the constant tokyo-night marked and under the cursor, over the list.
 func TestThemePanelOpenFixture_DrawsTheBuiltInsWithTheCursorOnTheThemePainted(t *testing.T) {
 	m, frame := stillFrame(t, "theme-panel-open")
 
 	if m.ActivePage() != tui.PageSessions {
 		t.Errorf("ActivePage() = %d, want the Sessions page the panel opens over", m.ActivePage())
 	}
-	assertLineHolds(t, frame, "Sessions 12", "│ Themes")
+	assertLineHolds(t, frame, "ASKING  3", "│ Themes")
 	if listed := panelListRows(frame); !slices.Equal(listed, theme.BuiltinSlugs()) {
 		t.Errorf("the panel lists %q, want the built-ins alone, %q:\n%s", listed, theme.BuiltinSlugs(), frame)
 	}

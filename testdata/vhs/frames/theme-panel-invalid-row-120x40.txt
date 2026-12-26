@@ -1,27 +1,28 @@
 
-  P O R T A L ▌
+  P O R T A L ▌   by state  by group  most recent
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
-  Sessions 12                                                                           │ Themes
+    ASKING  3                                                                           │ Themes
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                      │
+    ? lumen-sync-engine                           lumen                                 │   aurora-glow   ⚠ bad syntax
+    ? quill-Ue9fLr                                quill                                 │   gitlab-dark-grey
+                                                                                        │   horizon
+    FINISHED  2                                                                         │   My Gorgeous Midnight Pa… ⚠
+    ✓ lumen webhooks and watchers                 lumen                                 │   nord
+    ✓ relay-v1-api-Hq7wNe                         relay                                 │   nord-frost        ⚠ ● dark
+                                                                                        │   nord-wave
+    WORKING  3                                                                          │ ▌ tokyo-night
+    … orchard-pipeline-code-based                 orchard-pipeline                      │   tokyo-night-day    ● light
+    … atelier-web-m4TzpD                          atelier                               │
+    … loom-p84cXa                                 loom                                  │
                                                                                         │
-  ▌ atelier-web-m4TzpD                                                                  │   aurora-glow   ⚠ bad syntax
-    kiln-aws-migration                                                                  │   gitlab-dark-grey
-    kiln-relayx-explore                                                                 │   horizon
-    loom-p84cXa                                                                         │   My Gorgeous Midnight Pa… ⚠
-    lumen webhooks and watchers                                                         │   nord
-    lumen-sync-engine                                                                   │   nord-frost        ⚠ ● dark
-    orchard-pipeline-code-based                                                         │   nord-wave
-    orchard-pipeline-codify                                                             │ ▌ tokyo-night
-    quill-Ue9fLr                                                                        │   tokyo-night-day    ● light
-    relay-v1-api-Hq7wNe                                                                 │
-    relayx-3RJDWA                                                                       │
-    tessera-proxy-Vb3kQw                                                                │
+    IDLE  2                                                                             │
+    · kiln-relayx-explore                         kiln                                  │
+    · kiln-aws-migration                          kiln                                  │
                                                                                         │
-                                                                                        │
-                                                                                        │
-                                                                                        │
-                                                                                        │
-                                                                                        │
+    SHELL  2                                                                            │
+    $ tessera-proxy-Vb3kQw                        tessera                               │
+    $ relayx-3RJDWA                               relayx                                │
                                                                                         │
                                                                                         │
                                                                                         │
@@ -36,5 +37,4 @@
                                                                                         │ ⏎   set theme
                                                                                         │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
-  ⏎ attach · / filter · ␣ preview · s switch view · x projects · t theme · m multi      │ esc close
-
+  ⏎ open   ␣ preview   s order   n new   z snooze   / find   m pick several             │ esc close

@@ -11,27 +11,29 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-const swapProbeSessions = 12
+const (
+	swapProbeSessions = 12
+	swapProbeDir      = "/home/user/code/portal"
+)
 
-func newSwapProbeModel(t *testing.T, before theme.Theme, mode prefs.SessionListMode, runner *fakeDirRunner) Model {
+func newSwapProbeModel(t *testing.T, before theme.Theme, mode prefs.SessionListMode) Model {
 	t.Helper()
 	const w, h = 120, 40
 
-	projects := []project.Project{{Path: runner.gitRoot, Name: "Portal", Group: "work"}}
+	projects := []project.Project{{Path: swapProbeDir, Name: "Portal", Group: "work"}}
 	sessions := make([]Session, 0, swapProbeSessions)
 	for i := range swapProbeSessions {
-		sessions = append(sessions, Session{Name: nameN(i), Cwd: runner.gitRoot})
+		sessions = append(sessions, Session{Name: nameN(i), Dir: swapProbeDir})
 	}
 
 	m := Build(Deps{
 		Lister:      fakeLister{},
 		Theme:       theme.ConstantNomination(before),
 		InitialMode: mode,
-		DirRunner:   runner,
 	})
 	m.termWidth = w
 	m.termHeight = h
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	m.setProjects(projects)
 	m.projectList.SetItems(ProjectsToListItems(projects))
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
@@ -43,55 +45,35 @@ func newSwapProbeModel(t *testing.T, before theme.Theme, mode prefs.SessionListM
 	_ = m.viewProjectList()
 	m.activePage = PageSessions
 
-	// Re-arm the lazy pass: the pre-render derived each session's dir, and a warm
-	// cache would make "zero reads" true for the wrong reason.
-	m.derivedDirs = nil
+	markSwapProbe(&m)
 	return m
 }
 
-type swapProbeMode struct {
-	name         string
-	mode         prefs.SessionListMode
-	rebuildReads bool
-}
+// markSwapProbe takes m's sessions from under its list, which only a rebuild
+// would then show.
+func markSwapProbe(m *Model) { m.sessions = nil }
 
-func swapProbeGroupingModes() []swapProbeMode {
-	return []swapProbeMode{
-		{"flat", prefs.ModeFlat, false},
-		{"by-project", prefs.ModeByProject, true},
-		{"by-group", prefs.ModeByGroup, true},
-	}
-}
+// rebuiltSince reports whether m's list has been rebuilt since markSwapProbe.
+func rebuiltSince(m Model) bool { return len(m.sessionList.all) == 0 }
 
 func TestApplyTheme_RestylesWithoutRebuild(t *testing.T) {
 	before, after := probeThemeBefore(t), probeThemeAfter(t)
 
-	for _, tc := range swapProbeGroupingModes() {
-		t.Run(tc.name, func(t *testing.T) {
-			runner := &fakeDirRunner{gitRoot: t.TempDir()}
-			m := newSwapProbeModel(t, before, tc.mode, runner)
+	for _, o := range orderNames {
+		t.Run(o.name, func(t *testing.T) {
+			m := newSwapProbeModel(t, before, o.order)
 
-			runner.reads = nil
 			m.ApplyTheme(after)
-
-			if len(runner.reads) != 0 {
-				t.Errorf("ApplyTheme performed %d lazy git-root resolution(s) %v — a swap is the O(1) restyle, never the rebuild's dir-resolution pass", len(runner.reads), runner.reads)
-			}
-
 			frame := m.viewSessionList()
-			assertRepointed(t, tc.name+" sessions frame after ApplyTheme",
+
+			assertRepointed(t, o.name+" sessions frame after ApplyTheme",
 				frame, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
-			if len(runner.reads) != 0 {
-				t.Errorf("rendering after ApplyTheme performed %d lazy git-root resolution(s) %v — the render path pays no reads either", len(runner.reads), runner.reads)
-			}
-
-			if !tc.rebuildReads {
-				return
+			if rebuiltSince(m) {
+				t.Error("the swap rebuilt the list: it is the O(1) restyle")
 			}
 			m.rebuildSessionList()
-			if len(runner.reads) == 0 {
-				t.Fatal("positive control: rebuildSessionList performed no git-root resolutions, so the counting DirRunner proves nothing about ApplyTheme")
+			if !rebuiltSince(m) {
+				t.Fatal("positive control: a rebuild left the list as it was, so the probe proves nothing")
 			}
 		})
 	}
@@ -126,7 +108,7 @@ func (c countingStores) exercise() {
 	_, _ = c.projectStore.Load()
 	_ = c.projectEditor.Rename("/x", "y", "cli")
 	_, _ = c.aliasEditor.Load()
-	_ = c.modePersister.Save(prefs.ModeFlat)
+	_ = c.modePersister.Save(prefs.ModeByState)
 	_ = c.themePersister.CommitTheme("nord")
 	_, _ = c.history.History(context.Background(), "work", 0)
 	_, _ = c.lister.ListSessions()
@@ -224,7 +206,7 @@ func TestApplyTheme_PerformsNoFileRead(t *testing.T) {
 			History:        stores.history,
 		})
 		m.termWidth, m.termHeight = 120, 40
-		m.applySessionListSize(m.contentWidth(), m.contentHeight())
+		m.applySessionListSize()
 		_ = m.viewSessionList()
 
 		stores.reset()
@@ -279,7 +261,7 @@ func newSwapFrameModel(t *testing.T, before theme.Theme, colourless bool) Model 
 	})
 	m.termWidth = w
 	m.termHeight = h
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	m.setProjects(projects)
 	m.projectList.SetItems(ProjectsToListItems(projects))
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())

@@ -139,9 +139,9 @@ func (c undecodableCase) assertErr(t *testing.T, err error) {
 func undecodablePrefsCases() []undecodableCase {
 	return []undecodableCase{
 		{name: "a truncated object", content: `{`, errClass: classSyntax},
-		{name: "a trailing comma", content: `{"session_list_mode":"flat",}`, errClass: classSyntax},
+		{name: "a trailing comma", content: `{"session_list_mode":"by-state",}`, errClass: classSyntax},
 		{name: "junk that is not JSON at all", content: `not json`, errClass: classSyntax},
-		{name: "an unterminated object carrying real values", content: `{"session_list_mode":"flat","theme":"nord"`, errClass: classSyntax},
+		{name: "an unterminated object carrying real values", content: `{"session_list_mode":"by-state","theme":"nord"`, errClass: classSyntax},
 		{name: "a zero-byte file", content: ``, errClass: classSyntax},
 		{name: "a top-level array", content: `[1,2]`, errClass: classTopLevelTypeMismatch},
 		{name: "a top-level bare string", content: `"x"`, errClass: classTopLevelTypeMismatch},
@@ -201,7 +201,7 @@ func TestSave_AbortsOnUndecodable(t *testing.T) {
 }
 
 func TestSave_AbortsOnReadError(t *testing.T) {
-	path := seedPrefsFile(t, `{"session_list_mode":"flat","theme":"nord"}`)
+	path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"nord"}`)
 	before := readRaw(t, path)
 
 	if err := os.Chmod(path, 0o000); err != nil {
@@ -245,15 +245,15 @@ func TestSave_WrongTypedFieldDoesNotAbort(t *testing.T) {
 	})
 
 	t.Run("the offending field is normalised to its zero value, siblings survive", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":"flat","theme":5,"theme_dark":"nord","appearance":"dark"}`)
+		path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":5,"theme_dark":"nord","appearance":"dark"}`)
 		store := NewStore(path)
 
-		if err := store.Save(ModeByProject); err != nil {
+		if err := store.Save(ModeMostRecent); err != nil {
 			t.Fatalf("unexpected Save error: %v", err)
 		}
 
 		decoded := decodeWritten(t, path)
-		assertWrittenValue(t, decoded, "session_list_mode", "by-project")
+		assertWrittenValue(t, decoded, "session_list_mode", "most-recent")
 		assertWrittenValue(t, decoded, "theme_dark", "nord")
 		assertWrittenValue(t, decoded, "appearance", "dark")
 		if value, ok := decoded["theme"]; ok {
@@ -270,7 +270,7 @@ func TestSave_UnrecognisedValueIsNotUnusable(t *testing.T) {
 		{name: "an unrecognised session_list_mode", content: `{"session_list_mode":"sideways"}`},
 		{name: "an unrecognised appearance", content: `{"appearance":"sepia"}`},
 		{name: "an unrecognised theme slug", content: `{"theme":"../evil"}`},
-		{name: "a key the struct does not declare", content: `{"session_list_mode":"flat","made_up_key":"whatever"}`},
+		{name: "a key the struct does not declare", content: `{"session_list_mode":"by-state","made_up_key":"whatever"}`},
 	}
 
 	for _, c := range cases {
@@ -302,18 +302,18 @@ func TestWrite_OmitsAnUnsetSessionListMode(t *testing.T) {
 		t.Errorf("written JSON carries session_list_mode = %#v, want the key absent — it was never set", value)
 	}
 
-	// ModeFlat marshals as "flat", not the empty string omitempty swallows.
-	if err := NewStore(path).Save(ModeFlat); err != nil {
+	// ModeByState marshals as "by-state", not the empty string omitempty swallows.
+	if err := NewStore(path).Save(ModeByState); err != nil {
 		t.Fatalf("unexpected Save error: %v", err)
 	}
-	assertWrittenValue(t, decodeWritten(t, path), "session_list_mode", "flat")
+	assertWrittenValue(t, decodeWritten(t, path), "session_list_mode", "by-state")
 }
 
 func TestMutate_DecliningMutatorWritesNothing(t *testing.T) {
 	decline := func(*prefsFile, bool) bool { return false }
 
 	t.Run("a present file is left byte-identical", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":"flat","theme":"nord"}`)
+		path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"nord"}`)
 		before := readRaw(t, path)
 		store := NewStore(path)
 
@@ -342,7 +342,7 @@ func TestMutate_DecliningMutatorWritesNothing(t *testing.T) {
 
 func TestMutate_ReportsFileExistence(t *testing.T) {
 	t.Run("true for a present file", func(t *testing.T) {
-		store := NewStore(seedPrefsFile(t, `{"session_list_mode":"flat"}`))
+		store := NewStore(seedPrefsFile(t, `{"session_list_mode":"by-state"}`))
 
 		var got, called = false, false
 		if err := store.mutate(func(_ *prefsFile, existed bool) bool {

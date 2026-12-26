@@ -44,7 +44,6 @@ func (m *Model) applyBurstSelectionMutation(confirmed []string) {
 	for _, name := range confirmed {
 		delete(m.selectedSessions, name)
 	}
-	m.refreshSessionDelegate()
 }
 
 // A permission wall surfaces its Guidance once for the batch — every later

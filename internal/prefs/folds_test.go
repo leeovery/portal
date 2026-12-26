@@ -1,0 +1,79 @@
+package prefs_test
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/leeovery/portal/internal/prefs"
+)
+
+func writtenPrefs(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestFoldsRoundTripBesideEveryOtherKey(t *testing.T) {
+	path := writtenPrefs(t, `{"session_list_mode":"by-group","theme":"nord"}`)
+	store := prefs.NewStore(path)
+	want := prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"", "orchard"}}
+
+	if err := store.ChangeFolds(func(prefs.Folds) prefs.Folds { return want }); err != nil {
+		t.Fatalf("ChangeFolds: %v", err)
+	}
+
+	if got, err := store.LoadFolds(); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("LoadFolds = %+v, %v, want %+v", got, err, want)
+	}
+	if mode, err := store.Load(); err != nil || mode != prefs.ModeByGroup {
+		t.Errorf("Load after ChangeFolds = %v, %v, want by group", mode, err)
+	}
+	if keys, err := store.LoadThemeKeys(); err != nil || keys.Theme != "nord" {
+		t.Errorf("LoadThemeKeys after ChangeFolds = %+v, %v, want nord", keys, err)
+	}
+}
+
+func TestSavingNothingFoldedKeepsNoKey(t *testing.T) {
+	path := writtenPrefs(t, `{"folds":{"folded":["harbour"]}}`)
+	if err := prefs.NewStore(path).ChangeFolds(func(prefs.Folds) prefs.Folds { return prefs.Folds{} }); err != nil {
+		t.Fatalf("ChangeFolds: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "folds") {
+		t.Errorf("prefs.json = %s, want no folds key", data)
+	}
+}
+
+func TestFoldsSurviveTheOtherSavers(t *testing.T) {
+	path := writtenPrefs(t, `{"folds":{"folded":["harbour"]}}`)
+	store := prefs.NewStore(path)
+	if err := store.Save(prefs.ModeMostRecent); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if got, err := store.LoadFolds(); err != nil || !reflect.DeepEqual(got.Folded, []string{"harbour"}) {
+		t.Errorf("LoadFolds after Save = %+v, %v, want harbour folded", got, err)
+	}
+}
+
+func TestFoldsOfAnotherShapeReadAsNone(t *testing.T) {
+	for _, value := range []string{`7`, `["harbour"]`, `{"folded":"harbour"}`, `null`} {
+		t.Run(value, func(t *testing.T) {
+			store := prefs.NewStore(writtenPrefs(t, `{"session_list_mode":"by-group","folds":`+value+`}`))
+			if got, err := store.LoadFolds(); err != nil || !reflect.DeepEqual(got, prefs.Folds{}) {
+				t.Errorf("LoadFolds = %+v, %v, want none", got, err)
+			}
+			if mode, _ := store.Load(); mode != prefs.ModeByGroup {
+				t.Errorf("Load beside it = %v, want by group", mode)
+			}
+		})
+	}
+}

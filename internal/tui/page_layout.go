@@ -25,7 +25,7 @@ func (m *Model) resyncPageLayouts() {
 	if m.termWidth <= 0 || m.termHeight <= 0 {
 		return
 	}
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	// The band moves the panel's budget too, and a flash can be raised or
 	// cleared by a message arriving while the panel is open — leaving a stale
@@ -98,6 +98,15 @@ func (m Model) contentHeight() int {
 	return insetRegion(h, Vinset)
 }
 
+// pageHeight is the rows of the page on screen: a modal over it is placed in
+// the gutter's bounds, whatever page is beneath.
+func (m Model) pageHeight() int {
+	if m.activePage == PageSessions && m.modal == modalNone {
+		return m.sessionsHeight()
+	}
+	return m.contentHeight()
+}
+
 // listFloor is the least height a page's list is worth drawing at: its title
 // and a blank, a group's heading over a session or a project's two lines, and a
 // blank over the pagination dots.
@@ -108,7 +117,7 @@ const listFloor = 6
 // half of the rows the two share.
 func (m Model) stayingBandRows() int {
 	width := m.contentWidth()
-	footer := max(m.sessionFooterHeight(width), m.projectFooterHeight(width))
+	footer := max(blankOverFooter+m.sessionFooterHeight(width)-Vinset, m.projectFooterHeight(width))
 	shared := m.contentHeight() - m.headerHeight(width) - footer
 	return min(shared-listFloor, shared/2)
 }
@@ -120,5 +129,5 @@ func (m Model) pageBandHeight() int {
 	if m.activePage == PageProjects {
 		return m.projectBandHeight()
 	}
-	return (&m).sessionBandHeight()
+	return m.sessionBandHeight()
 }

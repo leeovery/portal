@@ -56,7 +56,7 @@ func newClosePanelLayoutModel(t *testing.T) Model {
 	projects := []project.Project{{Path: "/p/one", Name: "one"}, {Path: "/p/two", Name: "two"}}
 	m.setProjects(projects)
 	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	return m
 }

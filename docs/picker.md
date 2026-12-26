@@ -1,13 +1,13 @@
 # The picker
 
-This page covers the TUI that `x` opens: its keys, filtering, snoozing and killing a session, the session rows, the Projects page, groups, the scrollback preview, and multi-select with its new windows.
+This page covers the TUI that `x` opens: its keys, the session list and its three orders, filtering, snoozing and killing a session, the Projects page, groups, the scrollback preview, and multi-select with its new windows.
 
 - [Keys](#keys)
 - [Mouse and touch](#mouse-and-touch)
+- [The session list](#the-session-list)
 - [Filtering](#filtering)
 - [Snoozing a session](#snoozing-a-session)
 - [Killing a session](#killing-a-session)
-- [Session rows](#session-rows)
 - [Projects](#projects)
 - [Editing a project](#editing-a-project)
 - [Groups](#groups)
@@ -24,18 +24,21 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 | Key | Action |
 |---|---|
 | `↑` / `↓` | Move up / down |
-| `Ctrl+↑` / `Ctrl+↓` | Page up / down |
+| `Ctrl+↑` / `Ctrl+↓` | Move a screenful |
 | `Enter` | Attach to / open the highlighted session |
 | `Space` | Preview scrollback of highlighted session (sessions list only) |
 | `/` | Filter mode (fuzzy search) |
-| `s` | Switch view: cycle Flat → By Project → By Group (sessions list only) |
+| `s` | Change the [order](#the-session-list): by state, by group, most recent (sessions list only; not while filtering) |
+| `→` | [By group](#by-group), fold or open the group, or its sleeping sessions (sessions list only) |
+| `h` | By group, hide the group (sessions list only) |
+| `g` | Show hidden groups again, offered while one is hidden (sessions list only) |
 | `m` | Multi-select mode: enter marks the highlighted session, then toggle any row's mark (sessions list only) |
 | `x` | Toggle between Sessions and Projects |
 | `t` | Open the theme picker |
 | `r` | Rename session (sets its [label](sessions.md#labels)) (sessions list only) |
 | `z` | [Snooze](sessions.md#snoozing-a-session) the highlighted session (sessions list only) |
 | `k` | Kill session, after a confirmation (sessions list only) |
-| `e` | Edit the highlighted project: name, aliases (Projects only) |
+| `e` | Edit the highlighted project, or the highlighted session's: name, aliases |
 | `d` | Delete the highlighted project, after a confirmation (Projects only) |
 | `n` | New session at the current directory's git root |
 | `?` | Show the current page's keys |
@@ -45,27 +48,55 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 
 The picker reads the mouse, so a wheel, a trackpad, or a swipe on a touch terminal moves the highlight through the sessions, projects and theme lists and scrolls the preview. A scroll stays with what it began on: momentum still running as you close the preview or a panel doesn't carry into the list behind it.
 
-Tapping a session or project row opens it, as `Enter` would; in multi-select a tap marks the row instead, as `m` would. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
+Tapping a session or project row opens it, as `Enter` would; in multi-select a tap marks the row instead, as `m` would. Tapping a heading does nothing. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
+
+## The session list
+
+One list, which scrolls. Each row is a session: a mark for what it is doing, its [label](sessions.md#labels), the group and project it lives in, a word for the mark, and how long it has been so, which for one with no agent in it is how long since you were last there. A narrow terminal leaves out the word, then the place. The top right counts what is running and what is asleep.
+
+| Mark | The session |
+|---|---|
+| `?` | Its agent is asking you something |
+| `✓` | Its agent has finished, and you haven't looked since |
+| `…` | Its agent is working |
+| `·` | Its agent is idle |
+| `$` | Has no agent in it, as Portal [hears it](how-it-works.md#hearing-agents) |
+| `z` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
+| `!` | Isn't answering Portal |
+
+Press **`s`** to change the order. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
+
+- **By state**: what waits on you first. A heading for each state, asking, finished, working, idle, shell and asleep, and under it the sessions in it, the newest change first.
+- **By group**: a heading for each [group](#groups), by name, then `no group`. See below.
+- **Most recent**: one run of rows, the newest change first.
+
+When more is below than the screen holds, `▼ 14 more` says how many sessions.
+
+The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on wherever that goes. If a row has just moved as you press a key or tap, you get the session you were looking at, wherever it has gone, or nothing: a key pressed as the highlight's own session ends does nothing, and works again within a third of a second.
+
+Opening a session that sleeps brings it back, alone or among those marked with `m`. If it can't be brought back, the list stays and says why. Opening one that isn't answering asks it again. If it still doesn't answer, nothing opens, and the picker says so.
+
+### By group
+
+A group's heading counts its sessions in each state. Its sleeping sessions are folded into one line under the others, `z 9 asleep`.
+
+- **`→`** folds the group the highlight is in, or opens it again. On the asleep line it opens the sleeping sessions, and in among them it folds them away.
+- **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, and **`g`** shows them all again.
+- On a heading or an asleep line, `Enter`, `z` and `k` do nothing.
+
+Portal remembers what you fold and hide. With no groups at all, everything is under `no group`, with a hint on making one.
 
 ## Filtering
 
-`/` opens the filter on the sessions list or the Projects page. It is fuzzy: the letters you type can match scattered, and the list narrows as you type. A session matches on its label, its name and its recorded directory, though its row shows only the label. A project matches on its name, not its path. `Esc` clears an active filter before it quits. While nothing matches, the keys go on typing into the filter, however you came to it. In a grouped view the list flattens while the filter is active; see [Groups](#groups). [`x /term`](sessions.md#searching-your-sessions) is the stricter search from the command line.
+`/` opens the filter on the sessions list or the Projects page. It is fuzzy: the letters you type can match scattered, and the list narrows as you type. A session matches on its label, its name and its recorded directory, though its row shows only the label and where it lives. A project matches on its name, not its path. `Esc` clears an active filter before it quits. While nothing matches, the keys go on typing into the filter, however you came to it. The headings step aside while the filter is active, and return when it clears. [`x /term`](sessions.md#searching-your-sessions) is the stricter search from the command line.
 
 ## Snoozing a session
 
-`z` on the sessions list [snoozes](sessions.md#snoozing-a-session) the highlighted session: it ends now and is asleep until you open it. It asks first only when the session's [agent says it is working](how-it-works.md#hearing-agents), which a snooze would stop: `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. Leave the picker straight after `z` and Portal sees the snooze through first, saying so when it takes a while.
+`z` on the sessions list [snoozes](sessions.md#snoozing-a-session) the highlighted session: it ends now and is asleep until you open it. It asks first when the session's [agent says it is working](how-it-works.md#hearing-agents), or any part of it does, which a snooze would stop, and when Portal can't tell, as of a session that isn't answering: `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. Leave the picker straight after `z` and Portal sees the snooze through first, saying so when it takes a while.
 
 ## Killing a session
 
 `k` on the sessions list asks to confirm before it kills the highlighted session: `y` kills it, and `Esc` keeps it. On a sleeping session it asks the same way before it deletes what was saved. A kill is final, as [`xctl kill`](commands.md#xctl-kill) is: see [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt). `Alt+Q` inside a session asks too, on a prompt with keys of its own; see [Keys in a session](sessions.md#keys-in-a-session).
-
-## Session rows
-
-A session row ends in the **attached** dot when a client is attached to the session. Under `NO_COLOR` it renders as `A`. The `?` help on the sessions list carries the legend.
-
-A [sleeping session](sessions.md#sleeping-sessions) is dimmed and ends in `asleep`, in its usual place in the list. Opening it brings it back, alone or among the sessions marked with `m`. If it can't be brought back, the list stays and says why.
-
-A session that doesn't answer Portal shows `not answering` instead. Opening one asks it again. If it still doesn't answer, nothing opens, and the picker says so.
 
 ## Projects
 
@@ -90,7 +121,7 @@ A command with no target, `x -e "make dev"` or `x -- make dev`, opens this page 
 
 ## Editing a project
 
-On the [Projects page](#projects), highlight a project and press `e`. The edit modal has a **Name** and an **Aliases** field.
+On the [Projects page](#projects), highlight a project and press `e`, or press it on one of the project's sessions in the session list. The edit modal has a **Name** and an **Aliases** field.
 
 - `Tab` (or `↑`/`↓`) moves between the fields, and `←`/`→` moves between chips and the trailing `+ add` slot.
 - To add an alias, land on `+ add`, press `Enter` (or `+`), type it, and press `Enter` to save.
@@ -100,13 +131,7 @@ On the [Projects page](#projects), highlight a project and press `e`. The edit m
 
 ## Groups
 
-By default the session list is flat and alphabetical. Press **`s`** on the sessions list to cycle the view through three modes:
-
-- **Flat**: a single alphabetical list.
-- **By Project**: a heading per project, with its sessions under it. Useful with no setup at all. Sessions Portal can't place collect under a pinned **Unknown** heading.
-- **By Group**: a heading per group, with the sessions of its projects under it. Sessions in no group collect under a pinned **No group** heading. With no groups at all, the list stays flat, with a hint on making one.
-
-Portal remembers the last-used mode across launches in [`prefs.json`](configuration.md#prefsjson). Headings are dimmed, non-selectable, and show a count, and the cursor only ever lands on sessions. While the `/` filter is active the list flattens to matching sessions and the headings step aside, returning when the filter clears.
+A session is in its project, and its project may be in a group. The session list says both on each row, and one of its [orders](#the-session-list) is by group.
 
 ### Which project a session is in
 
@@ -171,7 +196,7 @@ Press **`Enter`** to open every marked session at once, each attached in its own
 | `Esc` | Cancel and clear the selection |
 | `k`, `r`, `n`, `x` | Nothing, until you leave the mode |
 
-Marks are sticky across filtering, paging, regrouping, and the `Space`-preview round-trip; a session killed elsewhere while you were in the mode drops out of the selection. While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
+Marks are sticky across filtering, scrolling, reordering, and the `Space`-preview round-trip; a session killed elsewhere while you were in the mode drops out of the selection. While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
 
 Before any window opens, Portal asks each marked session whether it is there. If one has gone or isn't answering, nothing opens, and the line above the list names it. One that has gone loses its mark; one not answering keeps it, so `Enter` asks it again.
 
@@ -184,7 +209,7 @@ Opening host windows needs a supported terminal. **Ghostty** works out of the bo
 macOS must allow windows to be opened in Ghostty, under System Settings → Privacy & Security → Automation. Without that, the burst stops at the first window and Portal says `Ghostty needs permission to open new windows`, and where to grant it.
 
 - On an unsupported terminal, Portal shows a banner naming the detected terminal and its bundle id, the key to copy into `terminals.json`.
-- A remote or mosh client has no local window to name, and nor does a session when Portal can't tell which terminal it is shown in (several raw `zmx attach` windows on it, say), so the header stays as normal, with no banner.
+- A remote or mosh client has no local window to name, and nor does a session when Portal can't tell which terminal it is shown in (several raw `zmx attach` windows on it, say), so there is no banner.
 
 On any of these, pressing **`m`** does **not** open multi-select. Portal shows a brief note that it isn't available (`over a remote connection`, `can't tell which terminal Portal is running in`, or `on this terminal`) rather than letting you mark sessions for a burst that can never run, and `m` drops out of the `?` help there. Opening a single session with `Enter` still works: it attaches in the current window and needs no host-window support. Run `xctl doctor` to see what Portal detects.
 

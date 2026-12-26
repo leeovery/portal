@@ -39,12 +39,8 @@ func TestWithInitialMultiSelect(t *testing.T) {
 				t.Errorf("selectedSessions missing %q", n)
 			}
 		}
-		d := m.sessionDelegate()
-		if !d.MultiSelect {
-			t.Error("sessionDelegate().MultiSelect = false, want true")
-		}
-		if !isSelected(d.Selected, "fen-flint-explore") {
-			t.Error("sessionDelegate().Selected missing fen-flint-explore")
+		if !isSelected(m.sessionRows().picked, "fen-flint-explore") {
+			t.Error("sessionRows().picked missing fen-flint-explore")
 		}
 	})
 
@@ -68,8 +64,8 @@ func TestWithInitialMultiSelect(t *testing.T) {
 
 func TestWithInitialCursor(t *testing.T) {
 	t.Run("positions the cursor on the named row after items load", func(t *testing.T) {
-		m := New(fakeLister{}, WithInitialMode(prefs.ModeFlat), WithInitialCursor("fen-flint-explore"))
-		m.applySessionListSize(80, 24)
+		m := New(fakeLister{}, WithInitialMode(prefs.ModeByState), WithInitialCursor("fen-flint-explore"))
+		m.applySessionListSize()
 
 		u, _ := m.Update(SessionsMsg{Sessions: multiSelectFixtureSessions()})
 		mm := u.(Model)
@@ -86,8 +82,8 @@ func TestWithInitialCursor(t *testing.T) {
 	})
 
 	t.Run("empty cursor name is a no-op (default index 0)", func(t *testing.T) {
-		m := New(fakeLister{}, WithInitialMode(prefs.ModeFlat))
-		m.applySessionListSize(80, 24)
+		m := New(fakeLister{}, WithInitialMode(prefs.ModeByState))
+		m.applySessionListSize()
 
 		u, _ := m.Update(SessionsMsg{Sessions: multiSelectFixtureSessions()})
 		mm := u.(Model)

@@ -44,9 +44,9 @@ func TestResolveProgramContrastValidation(t *testing.T) {
 }
 
 func TestResolveProgramSessionsFixture(t *testing.T) {
-	m, err := resolveProgram("sessions-flat", defaultThemeSlug, io.Discard, false)
+	m, err := resolveProgram("sessions-few", defaultThemeSlug, io.Discard, false)
 	if err != nil {
-		t.Fatalf("resolveProgram(sessions-flat, %s): %v", defaultThemeSlug, err)
+		t.Fatalf("resolveProgram(sessions-few, %s): %v", defaultThemeSlug, err)
 	}
 	if m == nil {
 		t.Fatal("resolveProgram returned a nil model")

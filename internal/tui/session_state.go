@@ -1,0 +1,139 @@
+package tui
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/theme"
+)
+
+// sessionState is the one state a session's row shows it in, in the order the
+// list puts them: what waits on the user first, what can't be told last.
+type sessionState int
+
+const (
+	stateAsking sessionState = iota
+	stateFinished
+	stateWorking
+	stateIdle
+	stateShell
+	stateAsleep
+	stateNotAnswering
+	stateCount
+)
+
+// stateLook is how a state is drawn. The glyph alone tells it from every other,
+// so it reads the same with no colour.
+type stateLook struct {
+	glyph, word, heading, meaning string
+	// ink is the mark's and the word's, headingInk the heading's, and nameInk a
+	// name's: how much its row wants the user.
+	ink, headingInk, nameInk ink
+}
+
+// ink is a foreground token and whether it's drawn bold.
+type ink struct {
+	token func(theme.Theme) theme.Token
+	bold  bool
+}
+
+func bold(token func(theme.Theme) theme.Token) ink  { return ink{token: token, bold: true} }
+func plain(token func(theme.Theme) theme.Token) ink { return ink{token: token} }
+
+func textPrimary(th theme.Theme) theme.Token     { return th.TextPrimary }
+func textTertiary(th theme.Theme) theme.Token    { return th.TextTertiary }
+func textMuted(th theme.Theme) theme.Token       { return th.TextMuted }
+func textSubtle(th theme.Theme) theme.Token      { return th.TextSubtle }
+func accentPrimary(th theme.Theme) theme.Token   { return th.AccentPrimary }
+func accentKey(th theme.Theme) theme.Token       { return th.AccentKey }
+func accentMode(th theme.Theme) theme.Token      { return th.AccentMode }
+func accentAttention(th theme.Theme) theme.Token { return th.AccentAttention }
+func statePositive(th theme.Theme) theme.Token   { return th.StatePositive }
+func stateDestructive(th theme.Theme) theme.Token {
+	return th.StateDestructive
+}
+
+func (s sessionState) look() stateLook {
+	return [stateCount]stateLook{
+		stateAsking:       {"?", "asking", "ASKING", "Asking: it waits for you", bold(accentAttention), bold(accentAttention), bold(textPrimary)},
+		stateFinished:     {"✓", "finished", "FINISHED", "Finished, and not looked at since", bold(statePositive), bold(statePositive), bold(textPrimary)},
+		stateWorking:      {"…", "working", "WORKING", "Working", bold(accentMode), bold(accentMode), plain(textPrimary)},
+		stateIdle:         {"·", "idle", "IDLE", "Idle", plain(textMuted), plain(textTertiary), plain(textTertiary)},
+		stateShell:        {"$", "shell", "SHELL", "No agent in it", plain(textMuted), plain(textTertiary), plain(textTertiary)},
+		stateAsleep:       {"z", "asleep", "ASLEEP", "Asleep: opening it brings it back", plain(textSubtle), plain(textSubtle), plain(textMuted)},
+		stateNotAnswering: {"!", "not answering", "NOT ANSWERING", "Not answering", plain(textMuted), plain(textMuted), plain(textMuted)},
+	}[s]
+}
+
+// markStates is the state each mark of a session's agent shows it in.
+var markStates = map[agents.Mark]sessionState{
+	agents.Asking: stateAsking, agents.Finished: stateFinished, agents.Working: stateWorking,
+	agents.Idle: stateIdle, agents.Shell: stateShell,
+}
+
+func (s Session) state() sessionState {
+	switch {
+	case s.NotAnswering:
+		return stateNotAnswering
+	case s.Asleep:
+		return stateAsleep
+	}
+	return markStates[s.Doing.Mark]
+}
+
+// since is when the session came to be in its state, zero when that can't be
+// told.
+func (s Session) since() time.Time {
+	if s.NotAnswering {
+		return time.Time{}
+	}
+	return s.Doing.Since
+}
+
+const day = 24 * time.Hour
+
+// ageUnit is the unit an age is given in.
+func ageUnit(age time.Duration) (unit time.Duration, letter string) {
+	switch {
+	case age < time.Hour:
+		return time.Minute, "m"
+	case age < day:
+		return time.Hour, "h"
+	default:
+		return day, "d"
+	}
+}
+
+// ageLabel is how long since the session came to be in its state, as of now,
+// in one unit; empty when that can't be told.
+func ageLabel(s Session, now time.Time) string {
+	since := s.since()
+	if since.IsZero() {
+		return ""
+	}
+	age := now.Sub(since)
+	if age < time.Minute {
+		return "now"
+	}
+	unit, letter := ageUnit(age)
+	return fmt.Sprintf("%d%s", age/unit, letter)
+}
+
+// nextAge is when the first of sessions' ages, as drawn at from, next reads
+// otherwise; zero when none ever will.
+func nextAge(sessions []Session, from time.Time) time.Time {
+	var next time.Time
+	for _, s := range sessions {
+		since := s.since()
+		if since.IsZero() {
+			continue
+		}
+		age := max(from.Sub(since), 0)
+		unit, _ := ageUnit(age)
+		if at := since.Add((age/unit + 1) * unit); next.IsZero() || at.Before(next) {
+			next = at
+		}
+	}
+	return next
+}

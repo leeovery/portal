@@ -204,9 +204,8 @@ func TestPreviewEscFilterStatePreservedAcrossDismissWithRefresh(t *testing.T) {
 	}
 	lister := &stepListerStub{steps: [][]Session{first}}
 	m := modelWithSeamsAndLister(t, first, historyFor(t, "hi", first), lister)
-	m.sessionList.SetFilterText("alpha")
-	m.sessionList.SetFilterState(list.FilterApplied)
-	if !m.sessionList.IsFiltered() {
+	m.sessionList.filterTo("alpha", list.FilterApplied)
+	if m.sessionList.FilterState() != list.FilterApplied {
 		t.Fatalf("test setup invariant: expected IsFiltered()=true before Space")
 	}
 	m.sessionList.Select(1)
@@ -214,7 +213,7 @@ func TestPreviewEscFilterStatePreservedAcrossDismissWithRefresh(t *testing.T) {
 
 	got := pressSpaceThenEscWithRefresh(t, m)
 
-	if !got.sessionList.IsFiltered() {
+	if got.sessionList.FilterState() != list.FilterApplied {
 		t.Errorf("expected IsFiltered()=true after dismiss-with-refresh, got false")
 	}
 	if val := got.sessionList.FilterValue(); val != "alpha" {

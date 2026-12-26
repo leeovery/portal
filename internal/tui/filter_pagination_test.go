@@ -109,19 +109,32 @@ func filteredLaunches(t *testing.T) map[string]func(w, h int) Model {
 	}
 }
 
+// pickerList is what either page's list says of its filter.
+type pickerList interface {
+	VisibleItems() []list.Item
+	FilterState() list.FilterState
+	FilterValue() string
+	SettingFilter() bool
+	Index() int
+}
+
 // shownList is the list of the page m shows.
-func shownList(m Model) list.Model {
+func shownList(m Model) pickerList {
 	if m.activePage == PageProjects {
 		return m.projectList
 	}
 	return m.sessionList
 }
 
-// dotsMisdrawn is how the list m shows pages other than a fresh sizing at
-// its size pages it, or draws its pagination dots other than exactly when its
-// visible items outgrow a page; "" where it doesn't.
+// dotsMisdrawn is how m's projects list pages other than a fresh sizing at its
+// size pages it, or draws its pagination dots other than exactly when its
+// visible items outgrow a page; "" where it doesn't, or the sessions page, whose
+// list has no pages, shows.
 func dotsMisdrawn(m Model) string {
-	l := shownList(m)
+	if m.activePage != PageProjects {
+		return ""
+	}
+	l := m.projectList
 	fresh := l
 	sizeList(&fresh, l.Width(), l.Height())
 	n, perPage := len(l.VisibleItems()), l.Paginator.PerPage
@@ -163,18 +176,16 @@ func TestAFilteredPageDrawsAsItsResizeDoes(t *testing.T) {
 // change of them: a filter keystroke, its matches, a filter set outright and
 // a filter cleared.
 func TestThePaginationDotsShowExactlyWhenTheItemsOutgrowAPage(t *testing.T) {
-	for _, pg := range []page{PageSessions, PageProjects} {
-		for height := resizeMinHeight; height <= 20; height++ {
-			t.Run(fmt.Sprintf("page %d at %d rows", pg, height), func(t *testing.T) {
-				dotsFollowEachChangeOfItems(t, pg, height)
-			})
-		}
+	for height := resizeMinHeight; height <= 20; height++ {
+		t.Run(fmt.Sprintf("at %d rows", height), func(t *testing.T) {
+			dotsFollowEachChangeOfItems(t, height)
+		})
 	}
 }
 
-func dotsFollowEachChangeOfItems(t *testing.T, pg page, height int) {
+func dotsFollowEachChangeOfItems(t *testing.T, height int) {
 	m := launchedWith(t, New(fakeLister{}), resizeWidth, height, false)
-	m.activePage = pg
+	m.activePage = PageProjects
 	check := func(step string, m Model) {
 		t.Helper()
 		if problem := dotsMisdrawn(m); problem != "" {
@@ -182,7 +193,7 @@ func dotsFollowEachChangeOfItems(t *testing.T, pg page, height int) {
 		}
 	}
 	check("launched", m)
-	if shownList(m).Paginator.TotalPages < 2 {
+	if m.projectList.Paginator.TotalPages < 2 {
 		t.Fatalf("the unfiltered list fits a page at %d rows: nothing to cross", height)
 	}
 	keyed, _ := m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
@@ -196,10 +207,6 @@ func dotsFollowEachChangeOfItems(t *testing.T, pg page, height int) {
 	}
 	check("after the filter's cleared", cleared)
 	set := cleared
-	if pg == PageProjects {
-		set.SetProjectListFilter(filterTerm)
-	} else {
-		set.SetSessionListFilter(filterTerm)
-	}
+	set.SetProjectListFilter(filterTerm)
 	check("after a filter's set outright", set)
 }

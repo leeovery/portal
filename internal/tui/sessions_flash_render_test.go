@@ -3,8 +3,6 @@ package tui
 import (
 	"strings"
 	"testing"
-
-	"charm.land/lipgloss/v2"
 )
 
 func lineIndexContaining(lines []string, substr string) int {
@@ -34,43 +32,23 @@ func flashModelWithSessions(names ...string) Model {
 
 func TestSessionsView_NoFlashRow_WhenFlashTextEmpty(t *testing.T) {
 	m := flashModelWithSessions("alpha-row")
-	if m.flashText != "" {
-		t.Fatalf("setup invariant: want empty flashText, got %q", m.flashText)
-	}
-
-	got := m.View().Content
-	header := m.renderHeader()
-	listView := m.applySectionHeader(m.sessionList.View())
-	footer := renderSessionsFooter(m.sessionsHelpKeymap(), m.contentWidth(), m.themeState.active, m.colourless)
-	want := m.fillCanvas(lipgloss.JoinVertical(lipgloss.Left, header, listView, footer))
-	if got != want {
-		t.Errorf("View() with empty flashText must equal fillCanvas(header + section-headed list.View() + manual footer)\nwant:\n%s\n\ngot:\n%s", want, got)
+	if got := bandSlotRowCount(m.View().Content); got != 0 {
+		t.Errorf("%d band rows with no flash raised, want none", got)
 	}
 }
 
-func TestSessionsView_FlashRow_AppearsAboveSectionHeader(t *testing.T) {
+func TestSessionsView_FlashRow_AppearsBetweenHeaderAndList(t *testing.T) {
 	m := flashModelWithSessions("alpha-row")
 	const flash = "session \"alpha\" no longer exists"
 	m.setFlash(flash)
 
 	lines := renderedSessionLines(t, m)
-	flashIdx := lineIndexContaining(lines, flash)
-	if flashIdx < 0 {
-		t.Fatalf("flash text %q not found in render:\n%s", flash, strings.Join(lines, "\n"))
-	}
-	titleIdx := lineIndexContaining(lines, "Sessions")
-	if titleIdx < 0 {
-		t.Fatalf("title %q not found in render:\n%s", "Sessions", strings.Join(lines, "\n"))
-	}
-	rowIdx := lineIndexContaining(lines, "alpha-row")
-	if rowIdx < 0 {
-		t.Fatalf("session row not found in render:\n%s", strings.Join(lines, "\n"))
-	}
-	if flashIdx >= titleIdx {
-		t.Errorf("flash index %d must be < section-header index %d (band above the section header)", flashIdx, titleIdx)
-	}
-	if rowIdx <= titleIdx {
-		t.Errorf("session row index %d should be > section-header index %d", rowIdx, titleIdx)
+	header := lineIndexContaining(lines, headerRuleGlyph)
+	band := lineIndexContaining(lines, flash)
+	row := lineIndexContaining(lines, "alpha-row")
+	if header < 0 || band != header+2 || row <= band {
+		t.Errorf("header's rule, band and first row on lines %d, %d and %d, want the band under a blank below the rule, and the row below it:\n%s",
+			header, band, row, strings.Join(lines, "\n"))
 	}
 }
 

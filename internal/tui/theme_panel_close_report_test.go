@@ -344,7 +344,7 @@ func TestCloseReport_ProjectsFlashSlot(t *testing.T) {
 			t.Fatalf("the close moved the active page to %d, want it left on Projects", m.activePage)
 		}
 		role, message, ok := m.activeProjectNoticeBand()
-		if !ok || role != bandWarning || message != wantThemeNotSavedFlash {
+		if !ok || role != bandWarning || message.text != wantThemeNotSavedFlash {
 			t.Errorf("the Projects band is (role %v, message %q, ok %v), want (bandWarning, %q, true)", role, message, ok, wantThemeNotSavedFlash)
 		}
 		if got := ansi.Strip(m.viewProjectList()); !strings.Contains(got, wantThemeNotSavedFlash) {
@@ -356,7 +356,7 @@ func TestCloseReport_ProjectsFlashSlot(t *testing.T) {
 func TestCloseReport_ReachesBandUnderAppliedFilter(t *testing.T) {
 	s := sessionsFlashSurface()
 	m, _ := newFailedCommitModel(t)
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 	m = closeThemePanelForTest(t, m)
 
@@ -383,7 +383,7 @@ func TestCloseReport_ReachesBandUnderAppliedFilter(t *testing.T) {
 	requireReportRaised(t, m)
 	requireBandOwnsTheSlot(t, s, m, wantThemeNotSavedFlash)
 	requireFilterRowUnaffected(t, s, m, baseline, s.query)
-	requireBandAboveTheFilterRow(t, s, m, wantThemeNotSavedFlash, s.query)
+	requireBandAboveThePage(t, s, m, wantThemeNotSavedFlash)
 	if got := s.filterState(m); got != list.FilterApplied {
 		t.Errorf("the report moved the filter state to %v, want it left applied", got)
 	}

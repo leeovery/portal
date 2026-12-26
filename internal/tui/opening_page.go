@@ -35,7 +35,7 @@ func (m Model) openingPage() page {
 		return PageProjects
 	// A search is session-domain by declaration: a term matching nothing, and a
 	// machine with no live sessions, still land on Sessions.
-	case m.searchForm || len(m.sessionList.Items()) > 0:
+	case m.searchForm || len(m.sessionList.all) > 0:
 		return PageSessions
 	default:
 		return PageProjects
@@ -46,7 +46,7 @@ func (m Model) openingPage() page {
 // two applies. A term-less form's box is focused from the start.
 func (m *Model) applySearchLanding() {
 	if m.searchForm && m.searchTerm != "" {
-		m.landFilter(&m.sessionList, m.sessionsSeen, m.searchTerm)
+		m.landSessionFilter(m.searchTerm)
 	}
 }
 
@@ -55,25 +55,46 @@ func (m *Model) applyInitialFilter(opening page) {
 		return
 	}
 	if opening == PageProjects {
-		m.landFilter(&m.projectList, m.projectsSeen, m.initialFilter)
+		m.landProjectFilter(m.initialFilter)
 	} else {
-		m.landFilter(&m.sessionList, m.sessionsSeen, m.initialFilter)
+		m.landSessionFilter(m.initialFilter)
 	}
 	m.initialFilter = ""
 }
 
-// landFilter opens the picker on l filtered to text: applied, the cursor on
-// the first match, or still being typed where nothing matches. Once the user
-// has begun, it gives way to a filter of theirs, and to a cursor on a row it
-// would hide, where seen says the row was on screen before the picker settled.
-func (m *Model) landFilter(l *list.Model, seen bool, text string) {
+// landSessionFilter opens the picker on the sessions filtered to text: applied,
+// the cursor on the first match, or still being typed where nothing matches.
+// Once the user has begun, it gives way to a filter of theirs, and to a cursor
+// on a row it would hide, where that row was on screen before the picker
+// settled.
+func (m *Model) landSessionFilter(text string) {
+	l := &m.sessionList
+	if m.begun && l.FilterState() != list.Unfiltered {
+		return
+	}
+	was, held := *l, l.SelectedItem()
+	l.filterTo(text, list.FilterApplied)
+	switch at := l.find(idOf(held)); {
+	case !m.begun || !m.sessionsSeen || held == nil:
+		l.focusUnmatched()
+	case at >= 0:
+		l.Select(at)
+	default:
+		*l = was
+	}
+}
+
+// landProjectFilter is landSessionFilter for the projects.
+func (m *Model) landProjectFilter(text string) {
+	l := &m.projectList
 	if m.begun && l.FilterState() != list.Unfiltered {
 		return
 	}
 	held, row := l.SelectedItem(), l.Index()
+	m.noteProjectsHead()
 	filterList(l, text, list.FilterApplied)
-	switch at := rowOf(held, l.VisibleItems()); {
-	case !m.begun || !seen || held == nil:
+	switch at := indexOf(idOf(held), l.VisibleItems()); {
+	case !m.begun || !m.projectsSeen || held == nil:
 		focusUnmatchedFilter(l)
 	case at >= 0:
 		l.Select(at)
@@ -93,24 +114,26 @@ func (m *Model) applyInitialCursor() {
 	m.initialCursor = ""
 }
 
-// applyLanding does what the picker was opened to, as the first listing lands,
+// applyLanding does what the picker was opened to, as its list is first drawn,
 // returning what it starts: the kill key's prompt; the snooze key's snooze; or a
 // taken session's modal, and its watch.
 func (m *Model) applyLanding() tea.Cmd {
+	if !m.sessionsLoaded || !m.listReady() {
+		return nil
+	}
 	m.applyKillAsk()
 	return tea.Batch(m.applySnoozeAsk(), m.applyTakenAsk())
 }
 
-// landingPending reports whether what the picker was opened to do waits for the
-// first listing.
+// landingPending reports whether what the picker was opened to do is still to
+// come.
 func (m Model) landingPending() bool {
 	return m.killAsk != "" || m.snoozeAsk != "" || m.takenAsk.Session != ""
 }
 
-// Runs as the first listing lands, not once the page is decided, so no key
-// waits on the projects: the asked session's row takes the cursor and the
-// prompt opens at once. A session no longer listed is gone, and nothing is
-// asked about it; nor is anything asked with nothing to kill it.
+// The asked session's row takes the cursor and the prompt opens. A session no
+// longer listed is gone, and nothing is asked about it; nor is anything asked
+// with nothing to kill it.
 func (m *Model) applyKillAsk() {
 	name := m.killAsk
 	m.killAsk = ""
@@ -139,8 +162,8 @@ func (m *Model) applyTakenAsk() tea.Cmd {
 }
 
 // landingRow is the listed session name, whose row takes the cursor, for what
-// the picker was opened to do to it as the first listing lands: none for a
-// session no longer listed, or off the sessions page.
+// the picker was opened to do to it: none for a session no longer listed, or off
+// the sessions page.
 func (m *Model) landingRow(name string) (Session, bool) {
 	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == name })
 	if i < 0 || m.activePage != PageSessions {

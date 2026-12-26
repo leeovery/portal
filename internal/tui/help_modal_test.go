@@ -61,14 +61,10 @@ func TestHelpModalOpen(t *testing.T) {
 		}
 	})
 
-	t.Run("it no longer lets bubbles/list self-toggle its own help on ?", func(t *testing.T) {
+	t.Run("it opens the help modal on ? for Sessions", func(t *testing.T) {
 		m := helpModelSessions(t, theme.MemberDark)
-		before := m.sessionList.ShowHelp()
 		updated, _ := m.updateSessionList(tea.KeyPressMsg{Code: '?', Text: "?"})
 		m = updated.(Model)
-		if m.sessionList.ShowHelp() != before {
-			t.Errorf("? must not toggle the list's own help; ShowHelp %v → %v", before, m.sessionList.ShowHelp())
-		}
 		if m.modal != modalHelp {
 			t.Errorf("? must open our help modal instead; modal = %v", m.modal)
 		}
@@ -175,18 +171,24 @@ func TestHelpModalContent(t *testing.T) {
 		view := m.viewSessionList()
 
 		for _, action := range []string{
-			"Move selection",
-			"Open / attach session",
-			"Filter sessions",
-			"Preview scrollback",
-			"Switch view",
+			"Move between sessions",
+			"Move a screenful",
+			"Open the session",
+			"Preview the session",
+			"Order by state, group or most recent",
+			"Fold or open a group, or its asleep",
+			"Hide the group, when by group",
+			"New session in this folder",
+			"Find a session",
+			"Snooze the session",
+			"Rename the session",
+			"Kill the session",
+			"Edit the session's project",
+			"Pick several to open",
 			"Switch to Projects",
-			"New session in cwd",
-			"Rename session",
-			"Kill session",
-			"Multi-select mode",
 			"Theme picker",
 			"Quit",
+			"Clear, cancel or quit",
 		} {
 			if !strings.Contains(view, action) {
 				t.Errorf("Sessions help must list %q (complete keymap from descriptor), missing in:\n%s", action, view)
@@ -194,11 +196,23 @@ func TestHelpModalContent(t *testing.T) {
 		}
 	})
 
+	t.Run("it names the key that shows hidden groups only while one is hidden", func(t *testing.T) {
+		m := helpModelSessions(t, theme.MemberDark)
+		m.modal = modalHelp
+		if view := m.viewSessionList(); strings.Contains(view, "Show hidden groups") {
+			t.Errorf("with none hidden, help offers to show them:\n%s", view)
+		}
+		m.setCatalog(orderedCatalog("Lumen"))
+		if view := m.viewSessionList(); !strings.Contains(view, "Show hidden groups") {
+			t.Errorf("with one hidden, help doesn't say what shows it:\n%s", view)
+		}
+	})
+
 	t.Run("it includes a footer-core key in the Sessions help (complete keymap)", func(t *testing.T) {
 		m := helpModelSessions(t, theme.MemberDark)
 		m.modal = modalHelp
 		view := m.viewSessionList()
-		if !strings.Contains(view, "Preview scrollback") {
+		if !strings.Contains(view, "Preview the session") {
 			t.Errorf("Sessions help must include the footer-core space/preview key; missing in:\n%s", view)
 		}
 		if !strings.Contains(view, "␣") {

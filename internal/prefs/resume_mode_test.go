@@ -139,7 +139,7 @@ func TestResumeMode_RoundTripsThroughEveryWriter(t *testing.T) {
 		// verbatim, never normalised through the recogniser.
 		for _, seeded := range []string{"eager", "lazy", "off"} {
 			t.Run(seeded, func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"flat","resume_mode":"`+seeded+`"}`)
+				path := seedPrefsFile(t, `{"session_list_mode":"by-state","resume_mode":"`+seeded+`"}`)
 
 				if err := NewStore(path).Save(ModeByGroup); err != nil {
 					t.Fatalf("unexpected Save error: %v", err)
@@ -153,7 +153,7 @@ func TestResumeMode_RoundTripsThroughEveryWriter(t *testing.T) {
 	})
 
 	t.Run("it drops a wrong-typed resume_mode and keeps its neighbours", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":"flat","theme":"nord","resume_mode":7}`)
+		path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"nord","resume_mode":7}`)
 
 		if err := NewStore(path).Save(ModeByGroup); err != nil {
 			t.Fatalf("unexpected Save error: %v", err)
@@ -168,7 +168,7 @@ func TestResumeMode_RoundTripsThroughEveryWriter(t *testing.T) {
 	t.Run("it preserves a hand-set resume_mode across a theme commit", func(t *testing.T) {
 		for _, c := range themeSaverCases() {
 			t.Run(c.name, func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"flat","resume_mode":"eager"}`)
+				path := seedPrefsFile(t, `{"session_list_mode":"by-state","resume_mode":"eager"}`)
 
 				if err := c.save(NewStore(path), "nord"); err != nil {
 					t.Fatalf("unexpected save error: %v", err)
@@ -184,7 +184,7 @@ func TestResumeMode_RoundTripsThroughEveryWriter(t *testing.T) {
 	t.Run("it omits resume_mode from a file that never set it", func(t *testing.T) {
 		for _, c := range markerWriterCases() {
 			t.Run(c.name, func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"flat"}`)
+				path := seedPrefsFile(t, `{"session_list_mode":"by-state"}`)
 
 				if err := c.write(NewStore(path)); err != nil {
 					t.Fatalf("unexpected write error: %v", err)

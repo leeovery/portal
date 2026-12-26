@@ -31,6 +31,8 @@ type takenReadMsg struct {
 	session Session
 	found   bool
 	err     error
+	// read is when the read began, among every read the picker has made.
+	read uint64
 }
 
 // WithTakenWatch has the taken screen read its session every on while it is
@@ -83,8 +85,9 @@ func (m Model) readTaken(msg takenWatchTickMsg) tea.Cmd {
 	}
 	reader, name, gen := m.sessionReader, m.takenSession.Name, msg.gen
 	return func() tea.Msg {
+		read := m.readings.begin()
 		s, found, err := reader.ReadSession(name)
-		return takenReadMsg{gen: gen, session: s, found: found, err: err}
+		return takenReadMsg{gen: gen, session: s, found: found, err: err, read: read}
 	}
 }
 
@@ -93,21 +96,26 @@ func (m Model) readTaken(msg takenWatchTickMsg) tea.Cmd {
 // its label included, so a row the listing caught not answering (the take
 // that opened the screen detaches every client of the session, the listing's
 // probe among them) answers once the session does; a read that could tell
-// neither changes nothing. Until the session has ended, the watch reads it
-// again.
+// neither, or begun before the last listing, changes nothing. One that corrects
+// the row is a reading as a listing is, so none begun before it puts the row
+// back, nor does the watch of the list, which begins again on the row as it is
+// now. Until the session has ended, it is read again.
 func (m *Model) applyTakenRead(msg takenReadMsg) tea.Cmd {
 	if msg.gen != m.takenWatch.gen || !m.takenLive() {
 		return nil
 	}
 	switch {
-	case msg.err != nil:
+	case msg.err != nil, msg.read != 0 && msg.read < m.sessionsRead:
+		return m.takenTick()
 	case !msg.found:
 		return m.endTaken()
-	default:
-		m.takenSession = msg.session
-		m.takeInRead(msg.session)
 	}
-	return m.takenTick()
+	m.takenSession = msg.session
+	if !m.takeInRead(msg.session) {
+		return m.takenTick()
+	}
+	m.sessionsRead = max(m.sessionsRead, msg.read)
+	return tea.Batch(m.takenTick(), m.watchSessions())
 }
 
 // reconcileTaken holds the taken screen to the listing just taken in: a

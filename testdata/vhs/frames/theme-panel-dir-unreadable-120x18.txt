@@ -1,18 +1,18 @@
 
-  P O R T A L ▌
+  P O R T A L ▌   by state  by group  most recent
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
                                                                                         │
-  Sessions 12                                                                           │ Themes
+    ASKING  3                                                                           │ Themes
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                      │
+    ? lumen-sync-engine                           lumen                                 │ ⚠ dir unreadable
+    ? quill-Ue9fLr                                quill                                 │   solarized-dusk   ⚠ ● light
+                                                                                        │   tokyo-night
+    FINISHED  2                                                                         │ ▌ tokyo-night-day
+    ✓ lumen webhooks and watchers                 lumen                                 │
+    ✓ relay-v1-api-Hq7wNe                         relay                                 │
                                                                                         │
-  ▌ atelier-web-m4TzpD                                                                  │ ⚠ dir unreadable
-    kiln-aws-migration                                                                  │   nord-wave
-    kiln-relayx-explore                                                                 │   solarized-dusk   ⚠ ● light
-    loom-p84cXa                                                                         │ ▌ tokyo-night
-    lumen webhooks and watchers                                                         │   tokyo-night-day
-    lumen-sync-engine                                                                   │
-    orchard-pipeline-code-based                                                         │              ••
-                                                                                        │ ⏎   set theme
-                                                           ••                           │ d   set as dark
+    WORKING  3                                                                          │              ••
+    … orchard-pipeline-code-based                 orchard-pipeline                      │ ⏎   set theme
+                                                                                        │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
-  ⏎ attach · / filter · ␣ preview · s switch view · x projects · t theme · m multi      │ esc close
-
+  ⏎ open   ␣ preview   s order   n new   z snooze   / find   m pick several             │ esc close

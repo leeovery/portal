@@ -56,11 +56,16 @@ func programGone() []process {
 // lookedAt, zero for never, with its program read as p.
 func doing(t *testing.T, held agents.Record, lookedAt time.Time, p process) agents.Doing {
 	t.Helper()
+	return reading(t, held, lookedAt, p).Doing(session, created, sessionPID)
+}
+
+func reading(t *testing.T, held agents.Record, lookedAt time.Time, p process) agents.Sessions {
+	t.Helper()
 	dir := t.TempDir()
 	if !lookedAt.IsZero() {
 		lookAt(t, dir, lookedAt)
 	}
-	return read(t, dir, held, p).Doing(session, created, sessionPID)
+	return read(t, dir, held, p)
 }
 
 // read is the states file in dir once held is the session's, with its program
@@ -295,6 +300,39 @@ func TestDoingOfWhatIsDoneAmongSeveral(t *testing.T) {
 	t.Run("and goes at the later one's own word", func(t *testing.T) {
 		assertDoing(t, doing(t, left(at(idle, "")), time.Time{}, programRuns()), agents.Idle, minute(1))
 	})
+}
+
+// What an agent that has gone was last at is judged as Doing would, were its
+// program there still.
+func TestLastOfAnAgentThatHasGone(t *testing.T) {
+	untraced := record(at(cleared, ""), at(working, ""))
+	untraced.Untraced = minute(1)
+	unknown := record(at(blocked, ""))
+	unknown.Program = backend.Process{}
+	for _, tt := range []struct {
+		name     string
+		held     agents.Record
+		lookedAt time.Time
+		want     agents.Mark
+		since    time.Time
+	}{
+		{"at work", record(at(working, "")), time.Time{}, agents.Working, minute(0)},
+		{"finished", record(at(done, "")), time.Time{}, agents.Finished, minute(0)},
+		{"finished, and looked at", record(at(done, "")), minute(1), agents.Idle, minute(1)},
+		{"stopped by an error, looked at or not", record(at(failed, "")), minute(1), agents.Asking, minute(0)},
+		{"at several things, one of which asks", record(at(done, ""), at(blocked, "a")), time.Time{}, agents.Asking, minute(1)},
+		{"at work, by a report not yet traced", untraced, time.Time{}, agents.Working, minute(1)},
+		{"asking, by no program known", unknown, time.Time{}, agents.Asking, minute(0)},
+		{"cleared", record(at(cleared, "")), time.Time{}, agents.Shell, time.Time{}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			sessions := reading(t, tt.held, tt.lookedAt, programGone()[0])
+			assertDoing(t, sessions.Last(session, created, sessionPID), tt.want, tt.since)
+			if got := sessions.Last(session, created, sessionPID+1); got != (agents.Doing{}) {
+				t.Errorf("Last of another session of the name = %+v, want none", got)
+			}
+		})
+	}
 }
 
 func TestWork(t *testing.T) {

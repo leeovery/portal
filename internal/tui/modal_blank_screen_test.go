@@ -19,7 +19,7 @@ func TestModalBlankScreen_ClearsListRowsBehindModal(t *testing.T) {
 	m := newCanvasTestModel(t, w, h, theme.MemberDark)
 
 	live := m.viewSessionList()
-	for _, row := range []string{"alpha", "bravo", "charlie", "Sessions"} {
+	for _, row := range []string{"alpha", "bravo", "charlie", "by group"} {
 		if !strings.Contains(live, row) {
 			t.Fatalf("pre-modal sanity: live view should contain %q, got:\n%s", row, live)
 		}
@@ -34,7 +34,7 @@ func TestModalBlankScreen_ClearsListRowsBehindModal(t *testing.T) {
 	if !strings.Contains(view, "alpha") {
 		t.Errorf("modal view should contain the kill target name 'alpha', got:\n%s", view)
 	}
-	for _, gone := range []string{"bravo", "charlie", "Sessions"} {
+	for _, gone := range []string{"bravo", "charlie", "by group"} {
 		if strings.Contains(view, gone) {
 			t.Errorf("modal view should NOT contain list/header text %q (page must be cleared), got:\n%s", gone, view)
 		}

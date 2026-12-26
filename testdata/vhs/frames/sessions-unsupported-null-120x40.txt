@@ -1,27 +1,28 @@
 
-  P O R T A L ▌                                                                                        session manager
+  P O R T A L ▌   by state  by group  most recent                                                12 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  Sessions 12                                                                                              / to filter
+    ASKING  3
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
+    ? lumen-sync-engine                           lumen                                                            4h
+    ? quill-Ue9fLr                                quill                                                           14h
 
-  ▌ atelier-web-m4TzpD
-    kiln-aws-migration
-    kiln-relayx-explore
-    loom-p84cXa
-    lumen webhooks and watchers
-    lumen-sync-engine
-    orchard-pipeline-code-based                                                                                    ●
-    orchard-pipeline-codify
-    quill-Ue9fLr
-    relay-v1-api-Hq7wNe
-    relayx-3RJDWA
-    tessera-proxy-Vb3kQw
+    FINISHED  2
+    ✓ lumen webhooks and watchers                 lumen                                                            1h
+    ✓ relay-v1-api-Hq7wNe                         relay                                                            7h
 
+    WORKING  3
+    … orchard-pipeline-code-based                 orchard-pipeline                                                 3m
+    … atelier-web-m4TzpD                          atelier                                                          2h
+    … loom-p84cXa                                 loom                                                            11h
 
+    IDLE  2
+    · kiln-relayx-explore                         kiln                                                            31m
+    · kiln-aws-migration                          kiln                                                             5h
 
-
-
-
+    SHELL  2
+    $ tessera-proxy-Vb3kQw                        tessera                                                          1h
+    $ relayx-3RJDWA                               relayx                                                           9h
 
 
 
@@ -36,5 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ attach · / filter · ␣ preview · s switch view · x projects · t theme                                        ? help
-
+  ⏎ open   ␣ preview   s order   n new   z snooze   / find                                                      ? help

@@ -29,7 +29,7 @@ func TestSaveTheme_ClearsBothSlots(t *testing.T) {
 	}{
 		{
 			name:    "a file holding the adaptive pair",
-			content: `{"session_list_mode":"flat","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`,
+			content: `{"session_list_mode":"by-state","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`,
 		},
 		{
 			name:    "a hand-edited file holding a constant and both slots",
@@ -116,7 +116,7 @@ func TestSaveThemeSlot_OtherSlotUnaffected(t *testing.T) {
 }
 
 func TestSaveThemeSlot_LightThenDarkYieldsBoth(t *testing.T) {
-	path := seedPrefsFile(t, `{"session_list_mode":"flat","theme":"gruvbox"}`)
+	path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"gruvbox"}`)
 	store := NewStore(path)
 
 	if err := store.SaveThemeSlot("nord", SlotLight); err != nil {
@@ -151,7 +151,7 @@ func recordWrites(t *testing.T) func() [][]byte {
 func TestSaveTheme_SingleAtomicWrite(t *testing.T) {
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, `{"session_list_mode":"flat","theme":"gruvbox","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`)
+			path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"gruvbox","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`)
 			commits := recordWrites(t)
 
 			if err := c.save(NewStore(path), "nord"); err != nil {
@@ -193,12 +193,12 @@ func TestThemeSavers_PreserveUnrelatedFields(t *testing.T) {
 	}
 }
 
-// The rendered content differs from the bare flat seed only in the given stale
+// The rendered content differs from the bare by-state seed only in the given stale
 // keys, so byte comparisons isolate the clear.
 func seedWithStaleKeys(t *testing.T, keys []string) string {
 	t.Helper()
 
-	content := map[string]string{"session_list_mode": "flat"}
+	content := map[string]string{"session_list_mode": "by-state"}
 	for _, key := range keys {
 		content[key] = "gruvbox"
 	}
@@ -229,7 +229,7 @@ func TestThemeSavers_ClearedKeysAreAbsent(t *testing.T) {
 	t.Run("clearing an already-absent key is not an error and lands the same bytes", func(t *testing.T) {
 		for _, c := range themeSaverCases() {
 			t.Run(c.name, func(t *testing.T) {
-				nothingToClear := seedPrefsFile(t, `{"session_list_mode":"flat"}`)
+				nothingToClear := seedPrefsFile(t, `{"session_list_mode":"by-state"}`)
 				somethingToClear := seedPrefsFile(t, seedWithStaleKeys(t, c.clearedKeys))
 
 				for _, path := range []string{nothingToClear, somethingToClear} {
@@ -252,7 +252,7 @@ func TestThemeSavers_ClearedKeysAreAbsent(t *testing.T) {
 func TestThemeSavers_RepeatedCommitIsByteIdentical(t *testing.T) {
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, `{"session_list_mode":"flat","appearance":"dark","theme":"gruvbox","theme_light":"tokyo-night-day"}`)
+			path := seedPrefsFile(t, `{"session_list_mode":"by-state","appearance":"dark","theme":"gruvbox","theme_light":"tokyo-night-day"}`)
 			store := NewStore(path)
 
 			var first []byte
@@ -315,7 +315,7 @@ func TestThemeSavers_InheritWritePathRules(t *testing.T) {
 func TestThemeSavers_RMWDoesNotLoseAnotherWritersField(t *testing.T) {
 	for _, c := range themeSaverCases() {
 		t.Run(c.name, func(t *testing.T) {
-			path := seedPrefsFile(t, `{"session_list_mode":"flat"}`)
+			path := seedPrefsFile(t, `{"session_list_mode":"by-state"}`)
 
 			instanceA := NewStore(path)
 			if err := NewStore(path).Save(ModeByGroup); err != nil {
@@ -346,7 +346,7 @@ func TestSaveThemeSlot_InvalidSlotWritesNothing(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Run("a present file is left byte-identical", func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"flat","theme":"gruvbox"}`)
+				path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"gruvbox"}`)
 				before := readRaw(t, path)
 
 				err := NewStore(path).SaveThemeSlot("nord", c.slot)
@@ -391,7 +391,7 @@ func TestThemeSavers_NoSlugKnowledge(t *testing.T) {
 	for _, c := range themeSaverCases() {
 		for _, slug := range slugs {
 			t.Run(c.name+" "+slug.name, func(t *testing.T) {
-				path := seedPrefsFile(t, `{"session_list_mode":"flat"}`)
+				path := seedPrefsFile(t, `{"session_list_mode":"by-state"}`)
 
 				if err := c.save(NewStore(path), slug.raw); err != nil {
 					t.Fatalf("unexpected save error: %v", err)

@@ -91,7 +91,7 @@ func renameModalFooterRow(th theme.Theme, colourless bool) string {
 }
 
 func (m Model) handleRenameKey() (tea.Model, tea.Cmd) {
-	si, ok := m.selectedSessionItem()
+	si, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}
@@ -118,6 +118,8 @@ func (m Model) updateRenameModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 			name, label := m.renameTarget.Name, m.renameInput.Value()
 			m.modal = modalNone
 			m.renameTarget = Session{}
+			m.uncover()
+			m.forgetPictures()
 			return m, m.actAndRefresh(func() error { return m.sessionLabeller.SetLabel(name, label) })
 		case tea.KeyEscape:
 			m.modal = modalNone

@@ -19,10 +19,6 @@ func (m Model) SessionListItems() []list.Item {
 	return m.sessionList.Items()
 }
 
-func (m Model) SessionListTitle() string {
-	return m.sessionList.Title
-}
-
 func (m Model) SessionListSize() (int, int) {
 	return m.sessionList.Width(), m.sessionList.Height()
 }
@@ -53,7 +49,7 @@ func (m Model) SelectedSessionCount() int {
 }
 
 func (m *Model) SetSessionListFilter(text string) {
-	filterList(&m.sessionList, text, list.FilterApplied)
+	m.sessionList.filterTo(text, list.FilterApplied)
 }
 
 func (m Model) ProjectListFilterValue() string {

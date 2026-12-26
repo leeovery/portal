@@ -6,11 +6,8 @@ import (
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/spawntest"
-	"github.com/leeovery/portal/internal/theme"
 )
 
 func burstPendingModel(t *testing.T, names ...string) (Model, *spawntest.FakeAdapter) {
@@ -136,8 +133,8 @@ func TestBurstInputLock_AdvancesOpeningCounter(t *testing.T) {
 	if got := m.BurstDone(); got != 1 {
 		t.Errorf("BurstDone() = %d after the first progress msg, want 1", got)
 	}
-	if first := ansi.Strip(bannerFirstLine(m)); !strings.Contains(first, "Opening 1/3…") {
-		t.Errorf("section-header row = %q, want it to contain %q", first, "Opening 1/3…")
+	if first := ansi.Strip(m.sessionsHeader()); !strings.Contains(first, "Opening 1 of 3…") {
+		t.Errorf("section-header row = %q, want it to contain %q", first, "Opening 1 of 3…")
 	}
 
 	updated, _ = m.Update(spawnProgressMsg{Done: 2, Total: 2})
@@ -145,8 +142,8 @@ func TestBurstInputLock_AdvancesOpeningCounter(t *testing.T) {
 	if got := m.BurstDone(); got != 2 {
 		t.Errorf("BurstDone() = %d after the second progress msg, want 2", got)
 	}
-	if first := ansi.Strip(bannerFirstLine(m)); !strings.Contains(first, "Opening 2/3…") {
-		t.Errorf("section-header row = %q, want it to contain %q", first, "Opening 2/3…")
+	if first := ansi.Strip(m.sessionsHeader()); !strings.Contains(first, "Opening 2 of 3…") {
+		t.Errorf("section-header row = %q, want it to contain %q", first, "Opening 2 of 3…")
 	}
 }
 
@@ -164,12 +161,12 @@ func TestBurstInputLock_HoldsDenominatorAtN(t *testing.T) {
 		if got := m.BurstTotal(); got != 3 {
 			t.Errorf("BurstTotal() = %d after progress Done=%d Total=2, want it held at 3", got, done)
 		}
-		first := ansi.Strip(bannerFirstLine(m))
+		first := ansi.Strip(m.sessionsHeader())
 		if strings.Contains(first, "/2") {
 			t.Errorf("section-header row = %q must not use the external denominator (/2)", first)
 		}
 	}
-	if strings.Contains(ansi.Strip(bannerFirstLine(m)), "3/3") {
+	if strings.Contains(ansi.Strip(m.sessionsHeader()), "3/3") {
 		t.Error("the Opening band must never reach 3/3 (the trigger self-attaches silently)")
 	}
 }
@@ -194,8 +191,8 @@ func TestBurstInputLock_OpeningBandPrecedence(t *testing.T) {
 		m.multiSelectMode = true
 		m.selectedSessions = markedSet("alpha", "bravo", "charlie")
 
-		first := ansi.Strip(bannerFirstLine(m))
-		if !strings.Contains(first, "Opening 1/3…") {
+		first := ansi.Strip(m.sessionsHeader())
+		if !strings.Contains(first, "Opening 1 of 3…") {
 			t.Errorf("burst-pending row = %q, want the Opening band", first)
 		}
 		if strings.Contains(first, "selected") {
@@ -203,71 +200,12 @@ func TestBurstInputLock_OpeningBandPrecedence(t *testing.T) {
 		}
 	})
 
-	t.Run("outranks the unsupported banner and the standard header", func(t *testing.T) {
-		m := newOpeningModel()
-		m.detectResolved = true
-		m.detectResolution = spawn.ResolutionUnsupported
-		m.detectIdentity = ghosttyIdentity()
-
-		first := ansi.Strip(bannerFirstLine(m))
-		if !strings.Contains(first, "Opening 1/3…") {
-			t.Errorf("burst-pending row = %q, want the Opening band", first)
-		}
-		if strings.Contains(first, unsupportedLabel) {
-			t.Errorf("burst-pending row = %q must NOT show the unsupported banner", first)
-		}
-		if strings.Contains(first, sectionLabel) {
-			t.Errorf("burst-pending row = %q must NOT show the standard %q header", first, sectionLabel)
-		}
-	})
-
 	t.Run("steps aside for the live filter input", func(t *testing.T) {
 		m := newOpeningModel()
-		m.sessionList.SetFilterState(list.Filtering)
+		m.sessionList.filterTo("", list.Filtering)
 
-		listView := m.sessionList.View()
-		got := m.applySectionHeader(listView)
-		if got != listView {
-			t.Errorf("the live filter input must own the row (Opening band steps aside); got:\n%s", got)
-		}
-		if strings.Contains(ansi.Strip(bannerFirstLine(m)), "Opening") {
+		if strings.Contains(ansi.Strip(m.sessionsHeader()), "Opening") {
 			t.Error("the Opening band must not render while the filter input is focused")
 		}
 	})
-}
-
-func TestOpeningBand_RendersVioletCounter(t *testing.T) {
-	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		band := renderOpeningBand(1, 3, sectionHeaderWidth, th, false)
-		if !strings.Contains(ansi.Strip(band), "Opening 1/3…") {
-			t.Errorf("band must read %q:\n%s", "Opening 1/3…", ansi.Strip(band))
-		}
-		violet := headerStyle(th.AccentPrimary, th, false).Render("Opening 1/3…")
-		if !strings.Contains(band, violet) {
-			t.Errorf("band missing the accent.primary %q run:\n%s", "Opening 1/3…", band)
-		}
-		if got := lipgloss.Height(band); got != 1 {
-			t.Errorf("band height = %d, want exactly 1 row:\n%s", got, band)
-		}
-		if got := lipgloss.Width(band); got != sectionHeaderWidth {
-			t.Errorf("band width = %d, want exactly %d (flex spacer to content width)", got, sectionHeaderWidth)
-		}
-		if seq := canvasSeq(t, th); !strings.Contains(band, seq) {
-			t.Errorf("band does not paint the canvas background sequence %q:\n%s", seq, band)
-		}
-	}
-}
-
-func TestOpeningBand_ColourlessDropsHueAndCanvas(t *testing.T) {
-	band := renderOpeningBand(2, 3, sectionHeaderWidth, testDarkTheme(t), true)
-
-	if !strings.Contains(band, "Opening 2/3…") {
-		t.Errorf("colourless band dropped the text:\n%s", band)
-	}
-	if seq := canvasSeq(t, testDarkTheme(t)); strings.Contains(band, seq) {
-		t.Errorf("colourless band still paints the canvas background sequence %q", seq)
-	}
-	if seq := tokenFgSeq(t, testDarkTheme(t).AccentPrimary); strings.Contains(band, seq) {
-		t.Errorf("colourless band still emits the accent.primary foreground sequence %q", seq)
-	}
 }

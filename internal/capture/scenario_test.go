@@ -202,17 +202,17 @@ func TestTheColdScenarioRestoresOntoTheSessionsPage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-cold"), harnessSize)
 		p.until(offset(coldCompletes) - time.Millisecond)
-		if screen := p.screen(); !strings.Contains(screen, tui.LabelRestoringSessions) || strings.Contains(screen, "Sessions 12") {
+		if screen := p.screen(); !strings.Contains(screen, tui.LabelRestoringSessions) || strings.Contains(screen, "12 running · 0 asleep") {
 			t.Errorf("as the restore lands, the screen is\n%s\nwant the loading page still", screen)
 		}
 		p.until(offset(coldCompletes))
 		screen := p.screen()
-		if !strings.Contains(screen, "Sessions 12") {
+		if !strings.Contains(screen, "12 running · 0 asleep") {
 			t.Fatalf("restored, the screen is\n%s\nwant the sessions page, its twelve sessions listed", screen)
 		}
 		for _, s := range fx.Lister.sessions {
-			if row := rowNaming(screen, s.Name); row == "" || strings.HasSuffix(row, "●") || strings.HasSuffix(row, "asleep") {
-				t.Errorf("restored, %s's row reads %q, want it listed, running and not attached", s.Name, row)
+			if row := rowNaming(screen, s.Name); row == "" || strings.Contains(row, "asleep") {
+				t.Errorf("restored, %s's row reads %q, want it listed, and running", s.Name, row)
 			}
 		}
 	})
