@@ -1232,6 +1232,10 @@ func (s *stubProjectEditor) SetGroup(_, _, _ string) (project.GroupChange, error
 	return project.GroupChange{}, nil
 }
 
+func (s *stubProjectEditor) SetNewGroup(_, _, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
+
 func (s *stubProjectEditor) ClearGroup(_, _ string) (project.GroupChange, error) {
 	return project.GroupChange{}, nil
 }

@@ -45,28 +45,22 @@ func (m *Model) chooseGroup(g groupChoice) {
 	m.edit.onNewGroup, m.edit.group, m.edit.chose = false, g, !g.same(m.storedGroup())
 }
 
-// renameGroupChosen has the group chosen, and not saved yet, go by the name it has
-// now. One with none was never made, so it is chosen no more.
-func (m *Model) renameGroupChosen(n naming) {
-	if m.edit.chose && project.SameGroup(m.edit.group.name, n.was) {
-		m.edit.group.name, m.edit.chose = n.now, n.now != ""
+// leaveNewGroupMade has the keys leave the + new slot for the group, which the
+// project is in now, that was typed there.
+func (m *Model) leaveNewGroupMade(naming) {
+	if m.edit.typing.saving {
+		m.edit.onNewGroup, m.edit.typing = false, typing{}
 	}
 }
 
-// groupsToChoose are the groups there are, hidden ones too, and one only now
-// named, until it is stored.
+// groupsToChoose are the groups there are, hidden ones too.
 func (m Model) groupsToChoose() []string {
-	var names []string
-	for _, g := range m.catalog.Groups {
-		names = append(names, g.Name)
-	}
-	if name := m.editedGroup().name; name != "" && !containsFold(names, name) {
-		names = append(names, name)
+	names := make([]string, len(m.catalog.Groups))
+	for i, g := range m.catalog.Groups {
+		names[i] = g.Name
 	}
 	return names
 }
-
-func containsFold(names []string, name string) bool { return indexFold(names, name) >= 0 }
 
 func indexFold(names []string, name string) int {
 	return slices.IndexFunc(names, func(n string) bool { return project.SameGroup(n, name) })
@@ -97,17 +91,45 @@ func (m *Model) moveGroup(delta int) {
 
 // useFolderGroup puts the project back in its folder's group.
 func (m *Model) useFolderGroup() tea.Cmd {
+	if m.refusedForName() {
+		return nil
+	}
 	m.chooseGroup(groupChoice{name: m.folderGroup()})
 	return m.saveGroupChosen()
 }
 
-// nameGroup puts the project in the group called name, made where there is none.
-func (m *Model) nameGroup(name string) tea.Cmd {
-	if name == "" {
+// nameGroup puts the project in the group typed: the one the card shows by that name,
+// or else one made with it. A name no group can have stays in its box, the card
+// saying why.
+func (m *Model) nameGroup(typed string) tea.Cmd {
+	if typed == "" {
 		return nil
 	}
-	m.chooseGroup(groupChoice{name: name, own: true})
-	return m.saveGroupChosen()
+	if g, there := groupIn(m.catalog, typed); there {
+		m.chooseGroup(groupChoice{name: g.Name, own: true})
+		return m.saveGroupChosen()
+	}
+	name, err := m.catalog.FreeGroupName(typed, "")
+	if err != nil {
+		m.edit.typing.refused()
+		m.edit.note = cardNote{text: err.Error(), amiss: true}
+		return nil
+	}
+	p, editor := m.edit.project, m.projectEditor
+	return m.saveName(naming{now: name}, &m.edit.typing, saving(p.Name+"'s group"),
+		func(c project.Catalog, key func(string) string) project.Catalog { return c.Grouped(p.Path, name, key) },
+		func() error {
+			_, err := editor.SetNewGroup(p.Path, name, "tui")
+			return groupUnsaved(p, err)
+		})
+}
+
+// groupUnsaved is why p's group couldn't be saved, nil where it was.
+func groupUnsaved(p project.Project, err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("couldn't save %s's group: %w", p.Name, err)
 }
 
 // saveGroupChosen stores the group chosen, nil where none has been.
@@ -120,7 +142,7 @@ func (m *Model) saveGroupChosen() tea.Cmd {
 	if m.edit.group.own {
 		own = m.edit.group.name
 	}
-	return m.saveProjects(saving(p.Name+"'s group"),
+	return m.saveGroups(saving(p.Name+"'s group"),
 		func(c project.Catalog, key func(string) string) project.Catalog { return c.Grouped(p.Path, own, key) },
 		func() error {
 			var err error
@@ -129,9 +151,6 @@ func (m *Model) saveGroupChosen() tea.Cmd {
 			} else {
 				_, err = editor.ClearGroup(p.Path, "tui")
 			}
-			if err != nil {
-				return fmt.Errorf("couldn't save %s's group: %w", p.Name, err)
-			}
-			return nil
-		}, own)
+			return groupUnsaved(p, err)
+		})
 }

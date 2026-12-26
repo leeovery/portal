@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -58,6 +59,11 @@ func (s *heldStore) ReplaceFolder(was, folder, from, group, via string) (bool, e
 func (s *heldStore) SetGroup(path, group, via string) (project.GroupChange, error) {
 	<-s.held
 	return s.Store.SetGroup(path, group, via)
+}
+
+func (s *heldStore) SetNewGroup(path, group, via string) (project.GroupChange, error) {
+	<-s.held
+	return s.Store.SetNewGroup(path, group, via)
 }
 
 // contested is a picker on its groups card, in a synctest bubble, over a file with
@@ -200,6 +206,70 @@ func (c *contested) renameToQuay() {
 	c.press(renamingTo("quay")...)
 }
 
+// loomHere has a project in no group, ~/quay's, called loom.
+func (c *contested) loomHere() {
+	c.Helper()
+	c.elsewhere(func(s *project.Store) error { _, err := s.Upsert(c.home+"/quay", "loom", "cli"); return err })
+	c.reads()
+}
+
+// openLoom opens loom's card, the keys for its group.
+func (c *contested) openLoom() {
+	c.Helper()
+	loom, there := c.projectAt(c.home + "/quay")
+	if !there {
+		c.Fatal("there is no loom")
+	}
+	opened, _ := c.editProjectOf(loom)
+	c.Model = opened.(Model)
+	c.press(keyTab, keyTab)
+}
+
+// putLoomInNew puts loom in a group made with name, on its card.
+func (c *contested) putLoomInNew(name string) {
+	c.Helper()
+	c.openLoom()
+	for range len(c.catalog.Groups) + 1 {
+		c.press(keyRight)
+	}
+	c.press(before(entering(name), keyEnter)...)
+}
+
+func (c *contested) wantLoomIn(group string) {
+	c.Helper()
+	for _, p := range catalogOf(c).Projects {
+		if p.Name == "loom" && p.Group != group {
+			c.Errorf("loom was put in %q, want %q", p.Group, group)
+		}
+	}
+}
+
+// rowOn highlights the row of group on the groups card, reporting whether it has
+// one.
+func (c *contested) rowOn(group string) bool {
+	c.Helper()
+	for range c.groupRows() {
+		if strings.HasPrefix(onRow(c.T, c.Model), group+" ") {
+			return true
+		}
+		c.press(keyDown)
+	}
+	return false
+}
+
+// lands has the first of what is parked end, the rest going on waiting.
+func (c *contested) lands() {
+	c.Helper()
+	c.store.held <- struct{}{}
+	c.deliver(<-c.parked[0])
+	c.parked = c.parked[1:]
+}
+
+func (c *contested) deletesQuayElsewhere() {
+	c.Helper()
+	c.elsewhere(func(s *project.Store) error { _, err := s.DeleteGroup("quay", "cli"); return err })
+}
+
 // Each way harbour is refused the name quay, that being another group's.
 var refusals = map[string]func(*contested){
 	"another program's, read before the refusal": func(c *contested) {
@@ -211,13 +281,17 @@ var refusals = map[string]func(*contested){
 		c.renameToQuay()
 		c.elsewhere(addQuay(c.home))
 	},
-	"one that couldn't be deleted here": func(c *contested) {
-		c.elsewhere(addQuay(c.home))
-		c.reads()
-		c.store.deleteErr = errDisk
-		c.press(keyG, keyDown, keyDown, press('d'), press('y'), keyUp, press('e'))
-		c.press(renamingTo("quay")...)
-	},
+	"one that couldn't be deleted here": deleteThenRenameToQuay,
+}
+
+// deleteThenRenameToQuay has another's quay deleted here, which will fail, and
+// harbour called that behind it.
+func deleteThenRenameToQuay(c *contested) {
+	c.elsewhere(addQuay(c.home))
+	c.reads()
+	c.store.deleteErr = errDisk
+	c.press(keyG, keyDown, keyDown, press('d'), press('y'), keyUp, press('e'))
+	c.press(renamingTo("quay")...)
 }
 
 // eachRefusal runs test over a picker whose rename of harbour to quay waits, before
@@ -231,10 +305,7 @@ func eachRefusal(t *testing.T, before []tea.KeyPressMsg, test func(*contested)) 
 				refuse(c)
 				c.press(before...)
 				c.release()
-				if c.store.deleteErr != nil {
-					c.failures.untold = slices.DeleteFunc(c.failures.untold, func(err error) bool { return errors.Is(err, errDisk) })
-					c.store.deleteErr = nil
-				}
+				c.store.deleteErr = nil
 				c.at = c.at.Add(time.Second)
 				test(c)
 			})
@@ -244,187 +315,403 @@ func eachRefusal(t *testing.T, before []tea.KeyPressMsg, test func(*contested)) 
 
 const refusedQuay = "couldn't rename harbour: there is a group called quay already"
 
-func TestARefusedRenameLeavesItsCardOnTheGroupItWasOf(t *testing.T) {
-	eachRefusal(t, nil, func(c *contested) {
-		c.says("Edit group harbour ")
-		c.says("~/harbour")
-		c.says(refusedQuay)
-		c.want(harbourGroup, theirQuay)
+func TestARefusedNameIsSaidWhereItWasTypedToBePutRight(t *testing.T) {
+	t.Run("a group's", func(t *testing.T) {
+		eachRefusal(t, nil, func(c *contested) {
+			c.says("Edit group harbour ")
+			c.says("~/harbour")
+			c.says("⚠ " + refusedQuay)
+			if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"quay" + cursorBlock}) {
+				c.Errorf("the keys are for %q, want quay to be put right", got)
+			}
+			c.want(harbourGroup, theirQuay)
+			c.press(entering("side")...)
+			c.says("Edit group quayside ")
+			c.want(project.Group{Name: "quayside", Folders: harbourGroup.Folders}, theirQuay)
+		})
+	})
+	t.Run("a new group's", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := contest(t)
+			c.press(before(entering("quay"), keyG, press('n'))...)
+			c.elsewhere(addQuay(c.home))
+			c.release()
+			c.says(newGroupTitle)
+			c.says("⚠ couldn't make quay: there is a group called quay already")
+			c.press(entering("side")...)
+			c.says("Edit group quayside ")
+			c.press(keyEsc)
+			if got := onRow(c.T, c.Model); !strings.HasPrefix(got, "quayside ") {
+				c.Errorf("the highlight is on %q, want the group made", got)
+			}
+			c.want(harbourGroup, theirQuay, project.Group{Name: "quayside"})
+		})
+	})
+	t.Run("one for a project", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := contest(t)
+			c.loomHere()
+			c.putLoomInNew("quay")
+			c.elsewhere(addQuay(c.home))
+			c.release()
+			c.says("⚠ couldn't save loom's group: there is a group called quay already")
+			c.wantLoomIn("")
+			c.press(entering("side")...)
+			c.wantLoomIn("quayside")
+			if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"quayside"}) {
+				c.Errorf("the keys are for %q, want the group it is in now", got)
+			}
+			c.want(harbourGroup, theirQuay, project.Group{Name: "quayside"})
+		})
 	})
 }
 
-func TestWhatFollowsARefusedRenameIsOfTheGroupItWasOf(t *testing.T) {
-	t.Run("its row", func(t *testing.T) {
-		eachRefusal(t, []tea.KeyPressMsg{keyEsc}, func(c *contested) {
-			if got := onRow(c.T, c.Model); !strings.HasPrefix(got, "harbour ") {
-				c.Errorf("the highlight is on %q, want harbour", got)
-			}
-			c.press(keyH)
-			c.want(project.Group{Name: "harbour", Folders: harbourGroup.Folders, Hidden: true}, theirQuay)
-		})
-	})
-	t.Run("its deletion", func(t *testing.T) {
-		eachRefusal(t, nil, func(c *contested) {
-			c.press(keyEsc, press('d'), press('y'))
-			c.want(theirQuay)
-		})
-	})
-	t.Run("the prompt open meanwhile", func(t *testing.T) {
-		eachRefusal(t, []tea.KeyPressMsg{keyEsc, press('d')}, func(c *contested) {
-			if c.modal != modalRemove || !strings.Contains(drawn(c.Model), " harbour ") || strings.Contains(drawn(c.Model), "quay") {
-				c.Errorf("the prompt is:\n%s", drawn(c.Model))
-			}
-			c.press(press('y'))
-			c.want(theirQuay)
-		})
-	})
-	t.Run("a second rename", func(t *testing.T) {
-		eachRefusal(t, nil, func(c *contested) {
-			c.press(renamingTo("jetty")...)
-			c.want(project.Group{Name: "jetty", Folders: harbourGroup.Folders}, theirQuay)
-		})
-	})
-	t.Run("the card that links a folder, open meanwhile", func(t *testing.T) {
-		eachRefusal(t, append([]tea.KeyPressMsg{keyTab, keyEnter}, letters("~/quay")...), func(c *contested) {
-			c.says("Link a folder to harbour")
-			c.press(keyEnter)
-			c.want(project.Group{Name: "harbour", Folders: []string{"~/harbour", "~/quay"}}, theirQuay)
-		})
-	})
-}
-
-// What was asked of quay before harbour was refused the name was asked of harbour.
-func TestWhatWasQueuedBehindARefusedRenameIsNotMade(t *testing.T) {
-	for name, tt := range map[string]struct {
-		keys []tea.KeyPressMsg
-		what string
-	}{
-		"a deletion":      {[]tea.KeyPressMsg{keyEsc, press('d'), press('y')}, "removing quay"},
-		"a second rename": {renamingTo("jetty"), "saving quay's new name"},
-		"a hide":          {[]tea.KeyPressMsg{keyEsc, keyH}, "hiding quay"},
-		"an unlinking":    {[]tea.KeyPressMsg{keyTab, keyLeft, press('x')}, "saving quay's folders"},
-		"a link":          {before(entering("~/quay"), keyTab, keyEnter), "saving quay's folders"},
-		"several, one behind another": {
-			slices.Concat(renamingTo("jetty"), []tea.KeyPressMsg{keyEsc, keyH}),
-			"saving quay's new name, hiding jetty",
-		},
+// Its box left, the refusal is a failure as any is, and the keys stay where they
+// are.
+func TestARefusedNameWhoseBoxIsLeftIsAFailure(t *testing.T) {
+	for name, left := range map[string][]tea.KeyPressMsg{
+		"for the next field": {keyTab}, "for the groups card": {keyEsc}, "and its card opened again": {keyEsc, press('e')},
 	} {
 		t.Run(name, func(t *testing.T) {
-			eachRefusal(t, tt.keys, func(c *contested) {
+			eachRefusal(t, left, func(c *contested) {
+				if c.group.typing.on || len(c.failures.untold) == 0 || c.failures.untold[len(c.failures.untold)-1].Error() != refusedQuay {
+					c.Errorf("typing: %v, still to be told %q; want %q told", c.group.typing.on, c.failures.untold, refusedQuay)
+				}
 				c.want(harbourGroup, theirQuay)
-				c.says(refusedQuay + ", so this wasn't done either: " + tt.what)
-				if len(c.failures.untold) != 1 || len(c.saves) != 0 {
-					c.Errorf("%d saves wait, and it has to say %q; want the refusal alone", len(c.saves), c.failures.untold)
+			})
+		})
+	}
+	t.Run("a project's", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := contest(t)
+			c.loomHere()
+			c.putLoomInNew("quay")
+			c.press(keyTab)
+			c.elsewhere(addQuay(c.home))
+			c.release()
+			if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"loom"}) || len(c.failures.untold) != 1 {
+				c.Errorf("the keys are for %q, still to be told %q; want loom's name, and why", got, c.failures.untold)
+			}
+		})
+	})
+}
+
+// What the picker goes on to is of harbour, as it was before quay was typed.
+func TestWhatFollowsARefusedRenameIsOfTheGroupItWasOf(t *testing.T) {
+	leave := []tea.KeyPressMsg{keyEsc, keyEsc}
+	for name, tt := range map[string]struct {
+		keys []tea.KeyPressMsg
+		want []project.Group
+	}{
+		"its row":      {append(leave, keyH), []project.Group{{Name: "harbour", Folders: harbourGroup.Folders, Hidden: true}, theirQuay}},
+		"its deletion": {append(leave, press('d'), press('y')), []project.Group{theirQuay}},
+		"its folders":  {slices.Concat([]tea.KeyPressMsg{keyEsc, keyTab, keyEnter}, entering("~/quay")), []project.Group{{Name: "harbour", Folders: []string{"~/harbour", "~/quay"}}, theirQuay}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			eachRefusal(t, nil, func(c *contested) {
+				c.press(tt.keys...)
+				c.want(tt.want...)
+			})
+		})
+	}
+}
+
+// changing is each way to ask for a change to a group: open goes to where it is
+// asked, from the groups card with the highlight on harbour, and asks are the keys
+// that ask.
+var changing = map[string]struct {
+	open func(*contested)
+	asks [][]tea.KeyPressMsg
+}{
+	"the groups card": {
+		func(*contested) {},
+		[][]tea.KeyPressMsg{{keyH}, {press('d')}, {press('d'), press('y')}, before(entering("acme"), press('n'))},
+	},
+	"its row for all groups": {
+		func(c *contested) { c.press(keyUp) },
+		[][]tea.KeyPressMsg{{keyH}, before(entering("acme"), press('n'))},
+	},
+	"a group's card": {
+		func(c *contested) { c.press(press('e')) },
+		[][]tea.KeyPressMsg{{keyEnter}, renamingTo("jetty"), before(renamingTo("jetty"), press('e'))},
+	},
+	"its folders": {
+		func(c *contested) { c.press(press('e'), keyTab, keyLeft) },
+		[][]tea.KeyPressMsg{{press('x')}, before(entering("~/pier"), keyEnter), before(entering("~/pier"), keyRight, keyEnter), before(entering("~/pier"), keyRight, press('+'))},
+	},
+	"a project's card": {
+		func(c *contested) { c.press(keyEsc); c.openLoom() },
+		[][]tea.KeyPressMsg{{keyLeft}, {keyRight}, {keyRight, keyEnter}, {keyRight, keyTab}, {keyRight, keyEsc}, {press('f')}},
+	},
+	"the list": {
+		func(c *contested) { c.press(keyEsc); c.byGroup("harbour", "harbour/api") },
+		[][]tea.KeyPressMsg{{keyH}},
+	},
+}
+
+// Until quay is stored as harbour's name, or refused, no group is changed.
+func TestNoGroupIsChangedWhileOneIsBeingNamed(t *testing.T) {
+	const saving = "Still saving harbour's new name…"
+	quay := project.Group{Name: "quay", Folders: harbourGroup.Folders}
+	lumen := project.Group{Name: "lumen", Hidden: true}
+	for where, tt := range changing {
+		for i, keys := range tt.asks {
+			for _, refused := range []bool{false, true} {
+				t.Run(fmt.Sprint(where, i, ", refused ", refused), func(t *testing.T) {
+					synctest.Test(t, func(t *testing.T) {
+						c := contest(t)
+						c.loomHere()
+						c.elsewhere(func(s *project.Store) error {
+							return errors.Join(s.AddGroup("lumen", "cli"), s.HideGroup("lumen", true, "cli"))
+						})
+						c.elsewhere(func(s *project.Store) error { _, err := s.SetGroup(c.home+"/quay", "lumen", "cli"); return err })
+						c.reads()
+						c.renameToQuay()
+						c.press(keyEsc)
+						tt.open(c)
+						if strings.Contains(drawn(c.Model), saving) {
+							c.Error("it says so before a key is refused")
+						}
+						c.press(keys...)
+						if !strings.Contains(drawn(c.Model), saving) {
+							c.Errorf("the keys refused, it doesn't say %q:\n%s", saving, drawn(c.Model))
+						}
+						if again := resizedTo(c.T, c.Model, 108, 44); drawn(again) != drawn(c.Model) {
+							c.Errorf("the page is laid out as\n%s\nwant\n%s", drawn(c.Model), drawn(again))
+						}
+						if len(c.saves) != 1 {
+							c.Errorf("%d saves are under way, want the name's alone", len(c.saves))
+						}
+						want := []project.Group{quay, lumen}
+						if refused {
+							c.elsewhere(addQuay(c.home))
+							want = []project.Group{harbourGroup, lumen, theirQuay}
+						}
+						c.release()
+						if strings.Contains(drawn(c.Model), saving) {
+							c.Errorf("it is over, and still said:\n%s", drawn(c.Model))
+						}
+						if again := resizedTo(c.T, c.Model, 108, 44); drawn(again) != drawn(c.Model) {
+							c.Errorf("the page is laid out as\n%s\nwant\n%s", drawn(c.Model), drawn(again))
+						}
+						c.press(keyEsc, keyEsc, keyEsc)
+						c.want(want...)
+						c.wantLoomIn("lumen")
+					})
+				})
+			}
+		}
+	}
+}
+
+// The box a name was typed in keeps it until it is stored, whatever is pressed.
+func TestANameBeingSavedStaysInItsBox(t *testing.T) {
+	for name, tt := range map[string]struct {
+		name func(*contested)
+		keys []tea.KeyPressMsg
+	}{
+		"a new group's": {func(c *contested) { c.press(before(entering("quay"), keyG, press('n'))...) }, []tea.KeyPressMsg{keyTab, keyEnter, press('x')}},
+		"a group's":     {func(c *contested) { c.renameToQuay() }, []tea.KeyPressMsg{keyEnter, press('e'), press('x')}},
+		"a project's":   {func(c *contested) { c.putLoomInNew("quay") }, []tea.KeyPressMsg{keyEnter, press('f'), keyLeft, press('+'), press('x')}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := contest(t)
+				c.loomHere()
+				tt.name(c)
+				c.press(tt.keys...)
+				if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"quay"}) {
+					c.Errorf("the keys are for %q, want quay being saved", got)
 				}
-				if c.modal == modalEditGroup {
-					c.press(keyEsc)
-				}
-				// From a group deleted it went to its neighbour, and stays.
-				if got := onRow(c.T, c.Model); !strings.HasPrefix(got, "harbour ") && name != "a deletion" || strings.HasPrefix(got, "quay ") {
-					c.Errorf("the highlight is on %q, want harbour", got)
+				c.elsewhere(addQuay(c.home))
+				c.release()
+				if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"quay" + cursorBlock}) {
+					c.Errorf("refused, the keys are for %q, want quay to be put right", got)
 				}
 			})
 		})
 	}
 }
 
-// acme is made here as another program makes its own.
-func TestAGroupRefusedAsItIsMadeIsNotTheOneOfItsName(t *testing.T) {
-	theirs := project.Group{Name: "acme", Folders: []string{"~/pier"}}
-	for name, tt := range map[string]struct {
-		keys []tea.KeyPressMsg
-		what string
-	}{
-		"nothing more": {},
-		"a link":       {before(entering("~/quay"), keyEnter), "saving acme's folders"},
-		"a rename":     {before(renamingTo("jetty"), keyTab), "saving acme's new name"},
-		"a hide":       {[]tea.KeyPressMsg{keyEsc, keyH}, "hiding acme"},
-		"a deletion":   {[]tea.KeyPressMsg{keyEsc, press('d'), press('y')}, "removing acme"},
-		"its prompt":   {[]tea.KeyPressMsg{keyEsc, press('d')}, ""},
-		"its own card": {[]tea.KeyPressMsg{keyEsc, press('e')}, ""},
-	} {
-		for _, read := range []bool{false, true} {
-			t.Run(name+map[bool]string{true: ", theirs read before"}[read], func(t *testing.T) {
+// Nor while one is being made, which nothing shows until it is.
+func TestAGroupBeingMadeIsNoneYet(t *testing.T) {
+	const saving = "Still saving loom's group…"
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		c.loomHere()
+		c.putLoomInNew("acme")
+		if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"acme"}) || c.editedGroup().name != "" {
+			c.Errorf("the keys are for %q, loom shown in %q; want acme waiting in its box", got, c.editedGroup().name)
+		}
+		c.press(keyEnter)
+		c.says(saving)
+		c.press(keyEsc, keyG)
+		if c.rowOn("acme") {
+			c.Errorf("the groups card has acme:\n%s", drawn(c.Model))
+		}
+		c.release()
+		if !c.rowOn("acme") {
+			c.Errorf("stored, the groups card hasn't acme:\n%s", drawn(c.Model))
+		}
+		c.wantLoomIn("acme")
+	})
+}
+
+func TestARefusedKeyIsSaidWithinTheProjectsPage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		c.loomHere()
+		c.activePage = PageProjects
+		c.putLoomInNew("acme")
+		c.press(keyEnter, keyEsc)
+		if again := resizedTo(c.T, c.Model, 108, 44); !strings.Contains(drawn(c.Model), "Still saving loom's group…") || drawn(again) != drawn(c.Model) {
+			c.Errorf("the page is\n%s\nwant\n%s", drawn(c.Model), drawn(again))
+		}
+		c.release()
+	})
+}
+
+// A name another group has isn't this one's to join, unless the card shows it.
+func TestAGroupTypedThatTheCardShowsIsPicked(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		c.loomHere()
+		close(c.store.held)
+		c.putLoomInNew("HARBOUR")
+		c.wantLoomIn("harbour")
+		c.want(harbourGroup)
+	})
+}
+
+// Moving, esc and quitting wait for no name.
+func TestThePickerGoesOnWhileAGroupIsBeingNamed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		c.renameToQuay()
+		c.press(keyTab)
+		if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{editAddSlot}) {
+			c.Errorf("⇥ went to %q, want the folders", got)
+		}
+		c.press(keyEsc, keyDown)
+		if got := onRow(c.T, c.Model); !strings.HasPrefix(got, noGroup) {
+			c.Errorf("↓ went to %q, want what is in no group", got)
+		}
+		c.press(keyEsc)
+		if _, quit := pressKeys(c.Model, press('q')); !quits(quit) || c.modal != modalNone {
+			c.Errorf("q didn't quit, modal %v open", c.modal)
+		}
+		c.release()
+	})
+}
+
+// A group made from a project's card, as another program makes one of the name.
+func TestAGroupOfAnothersIsNotTheOneMadeForAProject(t *testing.T) {
+	for name, keys := range map[string][]tea.KeyPressMsg{"deleted": {press('d'), press('y')}, "hidden": {keyH}} {
+		for when, first := range map[string]int{"before the refusal": len(keys), "after its first key": 1, "after it": 0} {
+			t.Run(name+" "+when, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					c := contest(t)
-					c.press(keyG, keyDown)
-					c.press(before(entering("acme"), press('n'))...)
-					c.press(tt.keys...)
-					c.elsewhere(func(s *project.Store) error { _, err := s.LinkFolder("acme", c.home+"/pier", "cli"); return err })
-					if read {
-						c.reads()
+					c.loomHere()
+					c.putLoomInNew("quay")
+					c.press(keyEsc, keyG)
+					var left []tea.KeyPressMsg
+					if c.rowOn("quay") {
+						c.press(keys[:first]...)
+						left = keys[first:]
 					}
+					c.elsewhere(addQuay(c.home))
 					c.release()
-					c.want(harbourGroup, theirs)
-					want := "couldn't make acme: there is a group called acme already"
-					if tt.what != "" {
-						want += ", so this wasn't done either: " + tt.what
-					}
-					c.says(want)
-					if c.modal == modalRemove {
-						c.Error("its prompt is still open")
-					}
-					if c.modal == modalGroups {
-						if m, _ := pressKeys(c.Model, keyH); len(m.saves) != 0 {
-							c.Error("h acted at once on the row the highlight went to")
-						}
-					}
-					if c.modal == modalEditGroup {
-						c.press(keyEnter, press('x'), keyTab, keyEnter, press('x'), keyEsc)
-					}
-					if got := onRow(c.T, c.Model); strings.HasPrefix(got, "acme") {
-						c.Errorf("the highlight is on %q", got)
-					}
-					c.want(harbourGroup, theirs)
+					c.press(left...)
+					c.want(harbourGroup, theirQuay)
+					c.wantLoomIn("")
 				})
 			})
 		}
 	}
 }
 
-// quay couldn't be deleted here, so harbour isn't called that, until another program
-// deletes it after all as harbour's rename is made.
-func TestARenameStoredThoughItLookedRefusedIsFollowed(t *testing.T) {
+// harbour, being renamed quay, frees no name until it is.
+func TestAGroupStillToBeRenamedKeepsItsName(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := contest(t)
-		refusals["one that couldn't be deleted here"](c)
-		c.store.held <- struct{}{}
-		c.deliver(<-c.parked[0])
-		c.parked = c.parked[1:]
+		c.loomHere()
+		c.renameToQuay()
+		c.press(keyEsc, keyEsc)
+		c.putLoomInNew("harbour")
+		c.press(keyEsc, keyEsc, keyG)
+		if c.rowOn("harbour") {
+			c.press(press('d'), press('y'))
+		}
+		c.elsewhere(addQuay(c.home))
+		c.release()
+		c.want(harbourGroup, theirQuay)
+	})
+}
+
+// quay couldn't be deleted here, so it is there again while harbour waits for its
+// name, and another program then deletes it.
+func TestADeletionTriedAgainIsNotOfTheGroupThatTookTheName(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		deleteThenRenameToQuay(c)
+		c.lands()
+		c.store.deleteErr = nil
+		c.press(keyEsc)
+		if !c.rowOn("quay") {
+			c.Fatalf("quay isn't there again:\n%s", drawn(c.Model))
+		}
+		c.press(press('d'), press('y'))
+		c.deletesQuayElsewhere()
+		c.release()
+		c.want(project.Group{Name: "quay", Folders: harbourGroup.Folders})
+	})
+}
+
+func TestARenameStoredIsFollowedByAllThatWentByTheOldName(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		// Stored, harbour comes after it.
+		c.elsewhere(func(s *project.Store) error { return s.AddGroup("lumen", "cli") })
+		c.reads()
+		c.byGroup("harbour", "harbour/api", "pier/web")
+		c.press(keyG, press('e'))
+		c.press(renamingTo("quay")...)
+		c.says("Edit group harbour ")
+		c.says("quay")
+		c.press(keyEsc)
+		if got := onRow(c.T, c.Model); !strings.HasPrefix(got, "harbour ") {
+			c.Errorf("the highlight is on %q before it is stored", got)
+		}
+		c.wantHeading("harbour")
+		c.press(press('e'))
+		c.release()
+		c.says("Edit group quay ")
+		c.says("~/harbour")
+		c.press(keyEsc)
+		if got := onRow(c.T, c.Model); !strings.HasPrefix(got, "quay ~/harbour") {
+			c.Errorf("the highlight is on %q, want quay", got)
+		}
+		c.press(keyEsc)
+		c.wantHeading("quay")
+		c.press(keyH)
+		c.want(project.Group{Name: "lumen"}, project.Group{Name: "quay", Folders: harbourGroup.Folders, Hidden: true})
+	})
+}
+
+// quay couldn't be deleted here, but another program deletes it after all as
+// harbour's rename is made.
+func TestARenameThatLookedToBeRefusedIsStored(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		deleteThenRenameToQuay(c)
+		c.lands()
 		c.says("Edit group harbour ")
 		c.store.deleteErr = nil
-		c.elsewhere(func(s *project.Store) error { _, err := s.DeleteGroup("quay", "cli"); return err })
+		c.deletesQuayElsewhere()
 		c.release()
 		c.says("Edit group quay ")
 		c.press(keyEsc, press('d'), press('y'))
 		c.want()
-	})
-}
-
-// The group chosen on a project's card, saved only as that closes.
-func TestAGroupChosenIsTheOneItWasWhateverItIsThenCalled(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		c := contest(t)
-		c.elsewhere(func(s *project.Store) error { _, err := s.Upsert(c.home+"/quay", "loom", "cli"); return err })
-		c.reads()
-		c.renameToQuay()
-		c.press(keyEsc, keyEsc)
-		loom, _ := c.projectAt(c.home + "/quay")
-		opened, _ := c.editProjectOf(loom)
-		c.Model = opened.(Model)
-		c.press(keyTab, keyTab, keyRight)
-		if got := c.editedGroup().name; got != "quay" {
-			c.Fatalf("chose %q, want quay, as harbour is called", got)
-		}
-		c.elsewhere(addQuay(c.home))
-		c.release()
-		c.press(keyEnter)
-		c.want(harbourGroup, theirQuay)
-		for _, p := range catalogOf(c).Projects {
-			if p.Name == "loom" && p.Group != "harbour" {
-				c.Errorf("loom was put in %q, want harbour", p.Group)
-			}
-		}
 	})
 }
 
@@ -446,54 +733,123 @@ func TestARenameLeavesTheKeysForItsHeading(t *testing.T) {
 	})
 }
 
-// A project put here in quay, as harbour is called until it is refused.
-func TestAProjectIsPutInNoGroupItsOwnWasRefusedTheNameOf(t *testing.T) {
+func TestARefusedRenameLeavesTheListAsItWas(t *testing.T) {
+	for name, meanwhile := range map[string][]tea.KeyPressMsg{"at rest": nil, "its filter opened": {keySlash}} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				c := contest(t)
+				c.byGroup("harbour", "harbour/api", "pier/web")
+				c.renameToQuay()
+				c.press(keyEsc, keyEsc)
+				c.press(meanwhile...)
+				c.elsewhere(addQuay(c.home))
+				c.release()
+				if meanwhile != nil {
+					c.press(keyEsc)
+				}
+				c.wantHeading("harbour")
+				c.press(keyH)
+				c.want(project.Group{Name: "harbour", Folders: harbourGroup.Folders, Hidden: true}, theirQuay)
+			})
+		})
+	}
+}
+
+// Quit before the refusal is heard of, the shell is told of it.
+func TestARefusedRenameIsToldAsThePickerCloses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := contest(t)
-		c.elsewhere(func(s *project.Store) error { _, err := s.Upsert(c.home+"/quay", "loom", "cli"); return err })
-		c.reads()
 		c.renameToQuay()
-		c.press(keyEsc, keyEsc)
-		loom, _ := c.projectAt(c.home + "/quay")
-		opened, _ := c.editProjectOf(loom)
-		c.Model = opened.(Model)
-		c.press(keyTab, keyTab, keyRight)
 		c.elsewhere(addQuay(c.home))
-		c.press(keyEnter)
-		c.release()
+		close(c.store.held)
+		var failed []string
+		for _, err := range c.SeeThrough(&strings.Builder{}) {
+			failed = append(failed, err.Error())
+		}
+		if want := []string{refusedQuay}; !slices.Equal(failed, want) {
+			c.Errorf("said %q, want %q", failed, want)
+		}
 		c.want(harbourGroup, theirQuay)
-		for _, p := range catalogOf(c).Projects {
-			if p.Group != "" {
-				c.Errorf("%s was put in %s", p.Name, p.Group)
-			}
+		for _, answer := range c.parked {
+			<-answer
 		}
 	})
 }
 
-// quay is renamed here to free the name for harbour, and is refused the new one: each
-// goes back to its own, though harbour's rename has still to be heard of.
-func TestANameFreedByARefusedRenameIsNotTheOneThatTookIt(t *testing.T) {
+// Read as it is stored, before that is heard of here, quay is no group gone and
+// another made.
+func TestARenameStoredIsFollowedWhateverIsReadMeanwhile(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		c.renameToQuay()
+		close(c.store.held)
+		time.Sleep(time.Second)
+		c.reads()
+		c.says("Edit group harbour ")
+		c.says("~/harbour")
+		for _, answer := range c.parked {
+			c.deliver(<-answer)
+		}
+		c.says("Edit group quay ")
+		c.press(keyEsc, keyH)
+		c.want(project.Group{Name: "quay", Folders: harbourGroup.Folders, Hidden: true})
+	})
+}
+
+// The first read, held back, leaves the projects still to be read, not read as none.
+func TestAGroupNamedBeforeTheProjectsAreReadLeavesThemToBe(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		first := New(fakeLister{}, WithProjectStore(c.store), WithGroupEditor(c.store))
+		updated, _ := resizedTo(t, first, 108, 44).Update(SessionsMsg{Sessions: []Session{{Name: "api"}}})
+		c.Model = updated.(Model)
+		c.press(before(entering("quay"), keyG, press('n'))...)
+		c.press(keyEsc)
+		c.reads()
+		if strings.Contains(drawn(c.Model), noGroupsMessage) || !c.projectsPending() {
+			c.Errorf("with the projects still to be read it says:\n%s", drawn(c.Model))
+		}
+		c.release()
+		if !c.rowOn("harbour") || !c.rowOn("quay") {
+			c.Errorf("the groups card is:\n%s", drawn(c.Model))
+		}
+	})
+}
+
+// A prompt asks of the group it named, and of no other that comes to be called so.
+func TestAPromptIsOfNoOtherGroupThanItsOwn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := contest(t)
 		c.elsewhere(addQuay(c.home))
 		c.reads()
-		c.press(keyG, keyDown, keyDown, press('e'))
-		c.press(renamingTo("jetty")...)
-		c.press(keyEsc, keyUp, press('e'))
-		c.press(renamingTo("quay")...)
-		c.press(keyEsc, press('d'))
-		c.elsewhere(func(s *project.Store) error { return s.AddGroup("jetty", "cli") })
+		c.press(keyG, keyDown, keyDown, press('d'))
+		c.deletesQuayElsewhere()
+		c.reads()
+		c.elsewhere(addQuay(c.home))
+		c.reads()
 		close(c.store.held)
-		time.Sleep(time.Second)
-		c.deliver(<-c.parked[0])
-		if !strings.Contains(drawn(c.Model), " harbour ") || strings.Contains(drawn(c.Model), "quay") {
-			c.Errorf("with one refusal heard of, the prompt is:\n%s", drawn(c.Model))
-		}
-		for _, answer := range c.parked[1:] {
-			c.deliver(<-answer)
-		}
 		c.press(press('y'))
-		c.want(theirQuay, project.Group{Name: "jetty"})
+		c.says("⚠ quay has gone already")
+		c.want(harbourGroup, theirQuay)
+	})
+}
+
+// A group chosen on a project's card, saved only as that closes, and gone by then.
+func TestAGroupChosenThatGoesIsNotMadeAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := contest(t)
+		c.loomHere()
+		close(c.store.held)
+		c.openLoom()
+		c.press(keyRight)
+		if got := c.editedGroup().name; got != "harbour" {
+			c.Fatalf("chose %q, want harbour", got)
+		}
+		c.elsewhere(func(s *project.Store) error { _, err := s.DeleteGroup("harbour", "cli"); return err })
+		c.reads()
+		c.press(keyEsc)
+		c.want()
+		c.wantLoomIn("")
 	})
 }
 
@@ -528,94 +884,4 @@ func (c *contested) wantHeading(group string) {
 	if got, heading := c.sessionList.SelectedItem().(GroupItem); !heading || got.Group != group {
 		c.Errorf("the cursor is on %+v, want the heading of %s", c.sessionList.SelectedItem(), group)
 	}
-}
-
-// The list's heading of harbour, called quay until that is refused.
-func TestARefusedRenameLeavesTheListOnTheGroupItWasOf(t *testing.T) {
-	for name, meanwhile := range map[string][]tea.KeyPressMsg{"at rest": nil, "its filter opened": {keySlash}} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				c := contest(t)
-				c.byGroup("harbour", "harbour/api", "pier/web")
-				c.press(keyG, press('e'))
-				c.press(renamingTo("quay")...)
-				c.press(keyEsc, keyEsc)
-				c.wantHeading("quay")
-				c.press(meanwhile...)
-				c.elsewhere(addQuay(c.home))
-				c.release()
-				if meanwhile != nil {
-					c.press(keyEsc)
-				}
-				c.wantHeading("harbour")
-				c.press(keyH)
-				c.want(project.Group{Name: "harbour", Folders: harbourGroup.Folders, Hidden: true}, theirQuay)
-			})
-		})
-	}
-}
-
-// The heading of acme, made here and then refused as another program has made its
-// own.
-func TestARefusedMakeLeavesTheListOnNoGroupOfItsName(t *testing.T) {
-	for name, meanwhile := range map[string][]tea.KeyPressMsg{"at rest": nil, "its filter opened": {keySlash}} {
-		t.Run(name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				c := contest(t)
-				c.press(before(entering("acme"), keyG, press('n'))...)
-				c.press(before(entering("~/quay"), keyEnter)...)
-				c.press(keyEsc, keyEsc)
-				c.byGroup("acme", "quay/app", "pier/web", "harbour/api")
-				c.press(meanwhile...)
-				c.elsewhere(func(s *project.Store) error { _, err := s.LinkFolder("acme", c.home+"/pier", "cli"); return err })
-				c.release()
-				if meanwhile != nil {
-					c.press(keyEsc)
-				}
-				if got := c.sessionList.SelectedItem(); strings.EqualFold(groupOf(got), "acme") && !isSessionItem(got) {
-					c.Errorf("the cursor is on %+v", got)
-				}
-			})
-		})
-	}
-}
-
-// Quit before the refusal is heard of, the shell is told of all of it at once.
-func TestARefusedRenameIsToldAsThePickerCloses(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		c := contest(t)
-		c.renameToQuay()
-		c.press(keyEsc, keyH, press('d'), press('y'))
-		c.elsewhere(addQuay(c.home))
-		close(c.store.held)
-		var failed []string
-		for _, err := range c.SeeThrough(&strings.Builder{}) {
-			failed = append(failed, err.Error())
-		}
-		if want := []string{refusedQuay + ", so this wasn't done either: hiding quay, removing quay"}; !slices.Equal(failed, want) {
-			c.Errorf("said %q, want %q", failed, want)
-		}
-		c.want(harbourGroup, theirQuay)
-		for _, answer := range c.parked {
-			<-answer
-		}
-	})
-}
-
-// A rename that is stored, the read after it still to come, is its group's still.
-func TestARenameStoredIsFollowedWhateverIsReadMeanwhile(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		c := contest(t)
-		c.renameToQuay()
-		close(c.store.held)
-		time.Sleep(time.Second)
-		c.reads()
-		c.says("Edit group quay ")
-		c.says("~/harbour")
-		for _, answer := range c.parked {
-			c.deliver(<-answer)
-		}
-		c.press(keyEsc, keyH)
-		c.want(project.Group{Name: "quay", Folders: harbourGroup.Folders, Hidden: true})
-	})
 }

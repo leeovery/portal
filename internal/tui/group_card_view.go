@@ -11,8 +11,7 @@ const (
 	groupCardWidth   = 64
 	groupLabelFolder = "FOLDERS"
 
-	groupGoneNote   = "%s has gone, so nothing here can be changed."
-	groupUnmadeNote = "%s wasn't made, so nothing here can be changed."
+	groupGoneNote = "%s has gone, so nothing here can be changed."
 	// hintRows is the most rows the line under the folders takes.
 	hintRows = 3
 )
@@ -30,10 +29,14 @@ func (m Model) groupCardKeys() []keymapEntry {
 	switch card := m.group; {
 	case card.gone != "":
 		return goneKeys
+	case card.name == "" && card.typing.saving:
+		return []keymapEntry{groupsBack}
 	case card.name == "":
 		return namingKeys
 	case card.typing.on:
 		return typingKeys
+	case card.typing.saving:
+		return groupNameKeys[1:]
 	case card.focus == groupFieldName:
 		return groupNameKeys
 	case card.folders.onSlot():

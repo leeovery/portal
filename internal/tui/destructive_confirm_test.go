@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
@@ -277,6 +278,16 @@ func TestEveryPromptDrawsItsNameWholeAtEveryWidth(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("broken at a space of two cells", func(t *testing.T) {
+		const name = "observatory\u3000harbour\u3000lights\u2003\u2003north"
+		for width := 24; width <= 60; width++ {
+			view := ansi.Strip(renderKillModalOnClearedCanvas(Session{Name: "s1", Label: name}, false, width, 40, th, true))
+			if !utf8.ValidString(view) {
+				t.Fatalf("at %d cells it draws broken characters:\n%s", width, view)
+			}
+		}
+	})
 
 	t.Run("two that differ in a space", func(t *testing.T) {
 		const words = "observatory for the harbour lights"

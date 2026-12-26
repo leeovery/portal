@@ -251,6 +251,7 @@ func fixtureBuilders() []func() *Fixture {
 		groupCardColourlessFixture,
 		groupCardFoldersFixture,
 		groupNewFixture,
+		groupNamingFixture,
 		linkFolderFixture,
 		linkFolderNarrowFixture,
 		linkFolderElsewhereFixture,

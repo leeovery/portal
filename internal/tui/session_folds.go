@@ -68,9 +68,6 @@ func (f folds) withAsleepOpen(group string, open bool) folds {
 func (f folds) renamed(n naming) folds {
 	folded, open := f.folded[foldKey(n.was)], f.asleepOpen[foldKey(n.was)]
 	f = f.withFolded(n.was, false).withAsleepOpen(n.was, false)
-	if n.now == "" {
-		return f
-	}
 	return f.withFolded(n.now, folded).withAsleepOpen(n.now, open)
 }
 

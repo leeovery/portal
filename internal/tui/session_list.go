@@ -114,30 +114,20 @@ func (id lineID) renamed(n naming) lineID {
 }
 
 // renameGroup has the cursor stay on the line it is on as its group's name changes,
-// the list still to be arranged again. From a line of a group with no name now, it
-// goes to the next that is no line of it.
+// the list still to be arranged again.
 func (l *sessionList) renameGroup(n naming) {
-	ofIt := func(id lineID) bool { return id != id.renamed(n) }
-	if n.now == "" {
-		for ofIt(idOf(l.SelectedItem())) {
-			l.cursor++
-		}
-		if ofIt(l.resting) {
-			l.resting = lineID{}
-		}
-		return
-	}
 	l.items = slices.Clone(l.items)
 	for i, item := range l.items {
-		if ofIt(idOf(item)) {
-			switch line := item.(type) {
-			case GroupItem:
-				line.Group = n.now
-				l.items[i] = line
-			case AsleepItem:
-				line.Group = n.now
-				l.items[i] = line
-			}
+		if id := idOf(item); id == id.renamed(n) {
+			continue
+		}
+		switch line := item.(type) {
+		case GroupItem:
+			line.Group = n.now
+			l.items[i] = line
+		case AsleepItem:
+			line.Group = n.now
+			l.items[i] = line
 		}
 	}
 	l.resting = l.resting.renamed(n)

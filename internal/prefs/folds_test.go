@@ -53,6 +53,26 @@ func TestSavingNothingFoldedKeepsNoKey(t *testing.T) {
 	}
 }
 
+func TestAChangeThatChangesNoFoldWritesNothing(t *testing.T) {
+	same := func(f prefs.Folds) prefs.Folds { return f }
+	const content = `{ "folds": {"folded":["harbour"]} }`
+	path := writtenPrefs(t, content)
+	if err := prefs.NewStore(path).ChangeFolds(same); err != nil {
+		t.Fatalf("ChangeFolds: %v", err)
+	}
+	if data, _ := os.ReadFile(path); string(data) != content {
+		t.Errorf("prefs.json = %s, want it as it was", data)
+	}
+
+	none := filepath.Join(t.TempDir(), "prefs.json")
+	if err := prefs.NewStore(none).ChangeFolds(same); err != nil {
+		t.Fatalf("ChangeFolds with no file: %v", err)
+	}
+	if _, err := os.Stat(none); !os.IsNotExist(err) {
+		t.Errorf("prefs.json was made, Stat: %v", err)
+	}
+}
+
 func TestFoldsSurviveTheOtherSavers(t *testing.T) {
 	path := writtenPrefs(t, `{"folds":{"folded":["harbour"]}}`)
 	store := prefs.NewStore(path)

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -381,8 +380,8 @@ func TestAGroupRenamedKeepsItsFold(t *testing.T) {
 				keeper := &foldKeeper{was: kept}
 				c.foldPersister, c.folds = keeper, foldsFrom(kept)
 				c.renameToQuay()
-				if folded := slices.Collect(maps.Keys(c.folds.folded)); !slices.Equal(folded, []string{"quay"}) {
-					c.Errorf("folded are %q before it is stored, want quay", folded)
+				if len(keeper.kept) != 0 || !c.folds.folded["harbour"] {
+					c.Errorf("kept %+v before it is stored, and folded are %+v", keeper.kept, c.folds.folded)
 				}
 				if tt.refused {
 					c.elsewhere(addQuay(c.home))

@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"strings"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -14,7 +15,7 @@ const (
 	// The most cells a row takes, however long the target's name, and what the panel
 	// takes round it.
 	destructiveBodyWidth   = 52
-	destructiveFrameWidth  = 2*panelRowInset + 2
+	promptFrameWidth       = 2*panelRowInset + 2
 	destructiveKeyCancel   = "esc"
 	destructiveLabelCancel = "cancel"
 )
@@ -58,9 +59,12 @@ func placeConfirmation(spec destructiveConfirmSpec, width, height int, th theme.
 // destructiveConfirmLayout is the framed confirmation in a region width cells wide:
 // its title and key hints hold still, and its body scrolls.
 func destructiveConfirmLayout(spec destructiveConfirmSpec, width int, th theme.Theme, colourless bool) panelLayout {
-	body := max(min(destructiveBodyWidth, width-destructiveFrameWidth), 1)
-	return panelLayout{compartments: destructiveConfirmCompartments(spec, body, th, colourless), head: 1, foot: 1}
+	return panelLayout{compartments: destructiveConfirmCompartments(spec, promptRoom(destructiveBodyWidth, width), th, colourless), head: 1, foot: 1}
 }
+
+// promptRoom is the cells of a prompt's row in a region width cells wide, wanted
+// where it has them.
+func promptRoom(wanted, width int) int { return max(min(wanted, width-promptFrameWidth), 1) }
 
 // destructiveConfirmCompartments are the confirmation's parts, no row of them wider
 // than wrapWidth.
@@ -108,10 +112,8 @@ func destructiveBodyRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Th
 func nameRows(name string, width int) []string {
 	var rows []string
 	for _, row := range wrappedRows(name, width) {
-		if len(row.gap) > 1 {
-			row.text = row.gap[1:] + row.text
-		}
-		rows = append(rows, strings.Split(ansi.Hardwrap(row.text, width, true), "\n")...)
+		_, broke := utf8.DecodeRuneInString(row.gap)
+		rows = append(rows, strings.Split(ansi.Hardwrap(row.gap[broke:]+row.text, width, true), "\n")...)
 	}
 	return rows
 }

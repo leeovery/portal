@@ -39,6 +39,9 @@ func (m Model) editGroup(name string) (tea.Model, tea.Cmd) {
 
 // nameNewGroup opens the card of a group to be made, its name being typed.
 func (m Model) nameNewGroup() (tea.Model, tea.Cmd) {
+	if m.refusedForName() {
+		return m, nil
+	}
 	m.group = groupEdit{}
 	m.group.typing.start("")
 	m.openCard(modalEditGroup)
@@ -58,22 +61,21 @@ func (m *Model) refreshGroupCard() {
 		card.folders.follow(g.Folders)
 		return
 	}
-	card.lose(groupGoneNote)
+	card.gone, card.typing = fmt.Sprintf(groupGoneNote, card.name), typing{}
 }
 
-// renameCardsGroup has the card be of its group by the name it has now, or of none.
-func (m *Model) renameCardsGroup(n naming) {
+// nameCardsGroup has the card be of its group by the name it has now. One that is
+// for a group to be made is then that group's, for its folders, and its row is the
+// one highlighted.
+func (m *Model) nameCardsGroup(n naming) {
 	switch card := &m.group; {
-	case card.gone != "", !project.SameGroup(card.name, n.was):
-	case n.now == "":
-		card.lose(groupUnmadeNote)
-	default:
-		card.name = n.now
+	case card.name == "" && card.typing.saving:
+		*card = groupEdit{name: n.now, focus: groupFieldFolders}
+		m.groups.list.at = groupKey(n.now)
+	case card.gone == "" && n.was != "" && project.SameGroup(card.name, n.was):
+		card.name, card.typing.saving = n.now, false
 	}
 }
-
-// lose has the card change nothing from here, for the reason why gives.
-func (g *groupEdit) lose(why string) { g.gone, g.typing.on = fmt.Sprintf(why, g.name), false }
 
 func (m Model) updateGroupCard(msg tea.Msg) (tea.Model, tea.Cmd) {
 	pressed, isKey := msg.(tea.KeyPressMsg)
@@ -97,6 +99,8 @@ func (m Model) moveInGroupCard(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		cmd := m.closeCard()
 		return m, cmd
 	case m.group.gone != "":
+	case m.group.name == "":
+		m.refusedForName()
 	case keyIsCode(pressed, tea.KeyTab), keyIsCode(pressed, tea.KeyDown):
 		m.focusGroupField((m.group.focus + 1) % groupFields)
 	case pressed.Code == tea.KeyTab && pressed.Mod == tea.ModShift, keyIsCode(pressed, tea.KeyUp):
@@ -117,13 +121,16 @@ func (m Model) moveInGroupCard(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // focusGroupField has the keys be for field, the folders opening on their + add
 // slot.
 func (m *Model) focusGroupField(field groupField) {
-	m.group.focus = field
+	m.group.focus, m.group.typing = field, typing{}
 	m.group.folders.toSlot()
 }
 
 // actOnGroupField has the name typed in, or a folder linked: another, or one in
 // place of the one the keys are for.
 func (m Model) actOnGroupField() (tea.Model, tea.Cmd) {
+	if m.refusedForName() {
+		return m, nil
+	}
 	if m.group.focus == groupFieldName {
 		m.group.typing.start(m.group.name)
 		return m, nil
@@ -152,7 +159,7 @@ func (m Model) nameGroupTyped() (tea.Model, tea.Cmd) {
 	}
 	name, err := m.catalog.FreeGroupName(typed, m.group.name)
 	if err != nil {
-		m.group.typing.on = true
+		m.group.typing.refused()
 		m.group.note = cardNote{text: err.Error(), amiss: true}
 		return m, nil
 	}
@@ -164,12 +171,10 @@ func (m Model) nameGroupTyped() (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// makeGroup makes a group called name, whose card this then is, for its folders.
+// makeGroup makes a group called name.
 func (m *Model) makeGroup(name string) tea.Cmd {
 	editor := m.groupEditor
-	m.group = groupEdit{name: name, focus: groupFieldFolders}
-	m.groups.list.at = groupKey(name)
-	return m.saveProjects(act{name, "making", "made"},
+	return m.saveName(naming{now: name}, &m.group.typing, act{name, "making", "made"},
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupAdded(name) },
 		func() error {
 			if err := editor.AddGroup(name, "tui"); err != nil {
@@ -181,21 +186,21 @@ func (m *Model) makeGroup(name string) tea.Cmd {
 
 func (m *Model) renameGroup(name string) tea.Cmd {
 	was, editor := m.group.name, m.groupEditor
-	return m.saveProjects(saving(was+"'s new name"),
+	return m.saveName(naming{was: was, now: name}, &m.group.typing, saving(was+"'s new name"),
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupRenamed(was, name) },
 		func() error {
 			if _, err := editor.RenameGroup(was, name, "tui"); err != nil {
 				return fmt.Errorf("couldn't rename %s: %w", was, err)
 			}
 			return nil
-		}, was)
+		})
 }
 
 // unlinkFolder unlinks the folder the keys are for, which are then for the next.
 func (m *Model) unlinkFolder() tea.Cmd {
 	at, folder, group, editor := m.group.folders.at, m.group.folders.value(), m.group.name, m.groupEditor
 	called := m.shortDir(folder)
-	cmd := m.saveProjects(saving(group+"'s folders"),
+	cmd := m.saveGroups(saving(group+"'s folders"),
 		func(c project.Catalog, key func(string) string) project.Catalog {
 			return c.FolderMoved(folder, group, "", key)
 		},
@@ -204,7 +209,7 @@ func (m *Model) unlinkFolder() tea.Cmd {
 				return fmt.Errorf("couldn't unlink %s from %s: %w", called, group, err)
 			}
 			return nil
-		}, group)
+		})
 	m.group.folders.at = min(at, len(m.group.folders.values))
 	return cmd
 }

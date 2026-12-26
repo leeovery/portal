@@ -292,6 +292,9 @@ func (m Model) flashSlotClaim() (role noticeBandRole, said notice, ok bool) {
 	if role, said, live := m.flashClaim(); live {
 		return role, said, true
 	}
+	if said := m.saysForName(); said != "" {
+		return bandInfo, notice{text: said}, true
+	}
 	if said := m.failures.said(); said != "" {
 		return bandWarning, notice{text: said}, true
 	}

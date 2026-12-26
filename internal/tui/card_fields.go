@@ -61,6 +61,20 @@ type typing struct {
 	input textinput.Model
 	// opened is what it held as it opened.
 	opened string
+	// saving is that what was typed is a group's name being saved, which the box
+	// shows until that is over, the keys moving on from it meanwhile.
+	saving bool
+}
+
+// refused has a name that couldn't be saved typed in again.
+func (t *typing) refused() { t.on, t.saving = true, false }
+
+// atRest is what the box holds while no key goes to it: text, or a name being saved.
+func (t typing) atRest(text string) string {
+	if t.saving {
+		return t.value()
+	}
+	return text
 }
 
 // start has the box typed in, value in it already.
@@ -69,7 +83,7 @@ func (t *typing) start(value string) {
 	input.Focus()
 	input.SetValue(value)
 	input.CursorEnd()
-	t.on, t.input = true, input
+	t.on, t.saving, t.input = true, false, input
 	t.opened = t.value()
 }
 
@@ -209,6 +223,9 @@ func (p cardPen) chip(text string, state boxState, t typing) chip {
 	if state == boxFocused && t.on {
 		return p.boxedChip(p.typing(t, p.room()-boxEdges), boxTyped)
 	}
+	if state == boxFocused {
+		text = t.atRest(text)
+	}
 	return p.boxedChip(p.inked(i, ansi.Truncate(text, p.room()-boxEdges, "…")), state)
 }
 
@@ -236,7 +253,7 @@ func (p cardPen) lineBox(text string, wanted int, focused bool, t typing) []stri
 	case focused && t.on:
 		state, content = boxTyped, p.typing(t, width-boxEdges)
 	case focused:
-		state = boxFocused
+		state, content = boxFocused, p.inked(bold(textPrimary), t.atRest(text))
 	}
 	return p.box(content, width, lipgloss.RoundedBorder(), state)
 }

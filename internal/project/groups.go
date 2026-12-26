@@ -111,6 +111,20 @@ func (s *Store) ReplaceFolder(was, folder, from, group, via string) (bool, error
 // folder's is, making the group when there is none. A folder stored under
 // several spellings is one project, so it is set on each.
 func (s *Store) SetGroup(path, group, via string) (GroupChange, error) {
+	return s.setGroup(path, group, via, func(Catalog, string) error { return nil })
+}
+
+// SetNewGroup is SetGroup for a group that is yet to be made: the name of one there
+// is already is refused, in any case.
+func (s *Store) SetNewGroup(path, group, via string) (GroupChange, error) {
+	return s.setGroup(path, group, via, func(c Catalog, name string) error {
+		_, err := c.FreeGroupName(name, "")
+		return err
+	})
+}
+
+// setGroup is SetGroup where allowed has nothing against the group's name.
+func (s *Store) setGroup(path, group, via string, allowed func(c Catalog, name string) error) (GroupChange, error) {
 	name, err := groupName(group)
 	if err != nil {
 		return GroupChange{}, err
@@ -121,6 +135,9 @@ func (s *Store) SetGroup(path, group, via string) (GroupChange, error) {
 		entries := c.projectsAt(path, key)
 		if len(entries) == 0 {
 			return nil, ErrProjectNotFound
+		}
+		if err := allowed(*c, name); err != nil {
+			return nil, err
 		}
 		i, made := c.ensureGroup(name)
 		done = GroupChange{Group: c.Groups[i].Name, Made: made, Was: ownGroup(entries)}

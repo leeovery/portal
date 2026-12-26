@@ -41,6 +41,8 @@ func (m Model) projectCardKeys() []keymapEntry {
 		switch {
 		case typing:
 			return typingKeys
+		case m.edit.typing.saving:
+			return newGroupKeys[2:]
 		case m.edit.onNewGroup:
 			return newGroupKeys
 		}
@@ -82,13 +84,13 @@ func (m Model) aliasesField(pen cardPen) cardField {
 }
 
 func (m Model) groupField(pen cardPen) cardField {
-	names := m.groupsToChoose()
+	names, typed := m.groupsToChoose(), m.edit.typing.on || m.edit.typing.saving
 	chosen := indexFold(names, m.editedGroup().name)
 	var chips []chip
 	for i, name := range names {
 		state := boxAtRest
 		switch {
-		case i != chosen || m.edit.onNewGroup && m.edit.typing.on:
+		case i != chosen || m.edit.onNewGroup && typed:
 		case m.edit.focus == editFieldGroup && !m.edit.onNewGroup:
 			state = boxFocused
 		default:

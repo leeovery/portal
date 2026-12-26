@@ -141,7 +141,7 @@ Type to narrow the list: what you type can be part of a project's name, alias, g
 - To add an alias, land on `+ add`, press `Enter` (or `+`), type it, and press `Enter` to save.
 - Press `x` on an alias to remove it. One you have since pointed at another directory is kept, and the card says so.
 - An alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it, isn't taken. Nor is any edit that can't be saved. The field goes back, and a line above the card's keys says why. For an alias that lasts until your next key; for a name or a group, until it has been up three seconds and you have pressed a key that isn't typed into a field. Close the card or quit before then and it is said over the list, in the next picker, or as Portal exits.
-- A group chosen is set on this project alone, and saved as you leave the field; `Ctrl+C` before then drops it, as does an error that ends Portal. `+ new` makes one. `f` goes back to its folder's group, and the line under the groups says which that is.
+- A group chosen is set on this project alone, and saved as you leave the field; `Ctrl+C` before then drops it, as does an error that ends Portal. `+ new` makes one, or picks the one shown by the name you type. `f` goes back to its folder's group, and the line under the groups says which that is.
 - `d` removes the project, after a prompt: Portal forgets its name and group. Its sessions, its aliases and your files stay, and so do the folders linked to its group.
 - Every edit saves with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the card. Quit while one is still saving, or while a session is starting, and Portal waits for it, for six seconds at most, and says so if it failed or was still going.
 
@@ -183,6 +183,8 @@ xctl group add personal blog             # the project blog is in personal, wher
 | `e` | Open the group's own card, for its name and its folders |
 | `d` | Delete the group, after a confirmation |
 | `Esc` | Back to the list |
+
+A group's name is its own once it's saved. Until then Portal changes no group, and says it is still saving. A name another program has given a group meanwhile is refused, and stays in its box for you to change.
 
 A group's own card has a **Name** and its **Folders**. `Tab` moves between the two, and `←`/`→` along the folders.
 

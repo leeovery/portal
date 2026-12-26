@@ -223,6 +223,10 @@ func (fakeProjectEditor) SetGroup(string, string, string) (project.GroupChange, 
 	return project.GroupChange{}, nil
 }
 
+func (fakeProjectEditor) SetNewGroup(string, string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
+
 func (fakeProjectEditor) ClearGroup(string, string) (project.GroupChange, error) {
 	return project.GroupChange{}, nil
 }

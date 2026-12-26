@@ -145,6 +145,17 @@ func TestSetGroup(t *testing.T) {
 	}
 }
 
+func TestSetNewGroupMakesTheGroup(t *testing.T) {
+	store, _ := stageProjects(t, clients)
+	want := project.GroupChange{Group: "ferry", Made: true, Changed: true, Projects: 1}
+	if got, err := store.SetNewGroup("/work/ferry/app", " ferry", "tui"); err != nil || got != want {
+		t.Errorf("SetNewGroup = %+v, %v; want %+v", got, err, want)
+	}
+	if own := ownGroups(mustLoad(t, store))["/work/ferry/app"]; own != "ferry" {
+		t.Errorf("its own group = %q, want ferry", own)
+	}
+}
+
 func TestClearGroup(t *testing.T) {
 	tests := []struct {
 		name, path string
@@ -228,6 +239,10 @@ func TestGroupChangesRefused(t *testing.T) {
 		{"renaming a group there isn't", func(s *project.Store) error { _, err := s.RenameGroup("quay", "dock", "cli"); return err }, nil, `no group is called "quay"`},
 		{"deleting a group there isn't", func(s *project.Store) error { _, err := s.DeleteGroup("quay", "cli"); return err }, nil, `no group is called "quay"`},
 		{"making a group there is, in any case", func(s *project.Store) error { return s.AddGroup("harbour", "cli") }, nil, "there is a group called Harbour already"},
+		{"making a group for a project of a name there is, in any case", func(s *project.Store) error {
+			_, err := s.SetNewGroup("/work/ferry/app", "harbour", "tui")
+			return err
+		}, nil, "there is a group called Harbour already"},
 		{"making a group with no name", func(s *project.Store) error { return s.AddGroup(" ", "cli") }, project.ErrGroupName, project.ErrGroupName.Error()},
 		{"moving a folder linked elsewhere since", func(s *project.Store) error {
 			_, err := s.MoveFolder("/work/harbour", "", "personal", "tui")

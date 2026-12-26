@@ -148,12 +148,12 @@ func (m *Model) linkFolder(dir, from string) tea.Cmd {
 		store = func() (bool, error) { return editor.ReplaceFolder(of, dir, from, group, "tui") }
 		failed = fmt.Sprintf("couldn't put %s in place of %s", m.shortDir(dir), m.shortDir(of))
 	}
-	return m.saveProjects(saving(group+"'s folders"), show, func() error {
+	return m.saveGroups(saving(group+"'s folders"), show, func() error {
 		if _, err := store(); err != nil {
 			return fmt.Errorf("%s: %w", failed, err)
 		}
 		return nil
-	}, group, from)
+	})
 }
 
 // chosenLink is the folder a key acts on, as chosenStart is the new-session card's.

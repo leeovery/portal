@@ -95,6 +95,18 @@ func (s *memoryProjects) Rename(path, name, _ string) error {
 
 func (s *memoryProjects) SetGroup(path, group, _ string) (project.GroupChange, error) {
 	defer s.lock("set " + path + " " + group)()
+	return s.setGroup(path, group)
+}
+
+func (s *memoryProjects) SetNewGroup(path, group, _ string) (project.GroupChange, error) {
+	defer s.lock("set " + path + " new " + group)()
+	if _, err := s.catalog.FreeGroupName(group, ""); err != nil {
+		return project.GroupChange{}, err
+	}
+	return s.setGroup(path, group)
+}
+
+func (s *memoryProjects) setGroup(path, group string) (project.GroupChange, error) {
 	if s.err != nil {
 		return project.GroupChange{}, s.err
 	}
@@ -315,7 +327,7 @@ func TestTheGroupFieldStoresWhatIsChosen(t *testing.T) {
 		"its folder's, by f, which it is in":     {project: "api", keys: then(press('f')), hint: "From its folder."},
 		"no more than one is stored for a walk":  {project: "api", keys: then(keyRight, keyRight, keyLeft, keyEnter), asked: []string{"set " + api + " orchard"}, hint: "Its folder would make it harbour."},
 		"nothing by reaching the slot for a new": {project: "relay", keys: then(keyRight, keyRight, keyTab), hint: "Its folder would make it harbour."},
-		"a new one, named":                       {project: "relay", keys: then(keyRight, keyRight, keyEnter, press('f'), press('x'), keyEnter), asked: []string{"set " + relay + " fx"}, hint: "Its folder would make it harbour."},
+		"a new one, named":                       {project: "relay", keys: then(keyRight, keyRight, keyEnter, press('f'), press('x'), keyEnter), asked: []string{"set " + relay + " new fx"}, hint: "Its folder would make it harbour."},
 		"a new one, given up":                    {project: "relay", keys: then(keyRight, keyRight, keyEnter, press('f'), keyEsc, keyEsc)},
 	} {
 		t.Run(name, func(t *testing.T) {

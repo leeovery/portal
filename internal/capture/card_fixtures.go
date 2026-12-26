@@ -284,6 +284,14 @@ func groupNewFixture() *Fixture {
 	return fx
 }
 
+// harbour being renamed, which hasn't been stored, and a key refused meanwhile.
+func groupNamingFixture() *Fixture {
+	fx := groupsFixture()
+	fx.name, fx.landsEveryRead = "group-naming", false
+	fx.captureKeys = slices.Concat(keysTyping("ge"), []tea.KeyPressMsg{keyEnter()}, keysTyping(" yard"), []tea.KeyPressMsg{keyEnter(), keyEnter()})
+	return fx
+}
+
 // A folder being typed, one of those it may be linked to another group.
 func linkFolderFixture() *Fixture {
 	fx := groupCardFixture()

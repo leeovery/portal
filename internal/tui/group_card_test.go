@@ -57,10 +57,13 @@ func TestAGroupIsNamedThenItsCardOpensForItsFolders(t *testing.T) {
 		t.Fatalf("n opens:\n%s", drawn(m))
 	}
 	m, make := pressKeys(m, entering(" Acme & Co")...)
+	if view := says(m); !strings.Contains(view, newGroupTitle) || !strings.Contains(view, "Acme & Co") || strings.Contains(view, "⏎") {
+		t.Errorf("being made, the card is:\n%s", drawn(m))
+	}
+	m = settledAll(t, m, make)
 	if got := heavyBoxes(drawn(m)); !strings.Contains(says(m), "Edit group Acme & Co") || !slices.Equal(got, []string{editAddSlot}) {
 		t.Errorf("made, the keys are for %q in:\n%s", got, drawn(m))
 	}
-	m = settledAll(t, m, make)
 	if want := []string{"add Acme & Co"}; !slices.Equal(s.store.changes(), want) {
 		t.Errorf("stored %q, want %q", s.store.changes(), want)
 	}
@@ -117,10 +120,13 @@ func TestAGroupIsRenamed(t *testing.T) {
 	s := groupsStage()
 	m := emptied(t, does(t, s.openHarbour(t), keyEnter))
 	m, rename := pressKeys(m, entering("Harbour")...)
-	if !strings.Contains(says(m), "Edit group Harbour") {
+	if view := says(m); !strings.Contains(view, "Edit group harbour ") || !strings.Contains(view, "┃ Harbour ") || strings.Contains(view, "⏎") {
 		t.Errorf("before it is stored the card is:\n%s", drawn(m))
 	}
 	m = settledAll(t, m, rename)
+	if !strings.Contains(says(m), "Edit group Harbour ") {
+		t.Errorf("stored, the card is:\n%s", drawn(m))
+	}
 	m = does(t, m, before(entering("side"), keyEnter)...)
 	if want := []string{"call harbour Harbour", "call Harbour Harbourside"}; !slices.Equal(s.store.changes(), want) {
 		t.Errorf("stored %q, want %q", s.store.changes(), want)
@@ -135,7 +141,7 @@ func TestACardFollowsItsGroupsNewName(t *testing.T) {
 	const gone = "has gone"
 	renamed := before(entering("2"), keyEnter)
 
-	t.Run("one that can't be stored goes back", func(t *testing.T) {
+	t.Run("one that can't be stored is kept to try again", func(t *testing.T) {
 		s := groupsStage()
 		m := s.openHarbour(t)
 		s.store.err = errors.New("disk full")
@@ -144,22 +150,9 @@ func TestACardFollowsItsGroupsNewName(t *testing.T) {
 			t.Fatalf("the card is:\n%s", drawn(m))
 		}
 		s.store.err = nil
-		does(t, m, renamed...)
+		does(t, m, keyEnter)
 		if got := s.store.changes(); got[len(got)-1] != "call harbour harbour2" {
 			t.Errorf("then stored %q, want harbour called harbour2", got)
-		}
-	})
-
-	t.Run("two stored one after another", func(t *testing.T) {
-		s := groupsStage()
-		s.store.held = make(chan struct{})
-		m := s.openHarbour(t)
-		m, first := pressKeys(m, renamed...)
-		m, second := pressKeys(m, renamed...)
-		close(s.store.held)
-		m = settledAll(t, m, second, first)
-		if view := says(m); !strings.Contains(view, "Edit group harbour22") || strings.Contains(view, gone) || strings.Contains(view, "⚠") {
-			t.Errorf("the card is:\n%s", drawn(m))
 		}
 	})
 
@@ -219,8 +212,8 @@ func TestAGroupThatCouldntBeMadeSaysWhy(t *testing.T) {
 	if view := says(m); !strings.Contains(view, "couldn't make acme: disk full") {
 		t.Errorf("the card is:\n%s", drawn(m))
 	}
-	if m = does(t, m, keyEnter); m.modal != modalEditGroup {
-		t.Errorf("enter opened modal %v for a group there isn't", m.modal)
+	if m = does(t, m, keyEsc); m.modal != modalGroups || strings.Contains(onRow(t, m), "acme") {
+		t.Errorf("esc went to modal %v, on %q", m.modal, onRow(t, m))
 	}
 }
 

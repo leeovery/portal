@@ -34,9 +34,6 @@ func WithGroupEditor(e GroupEditor) Option {
 type groupsCard struct {
 	list cardList
 	note cardNote
-	// before is the row highlighted as n was pressed, which the highlight goes back
-	// to from a group that couldn't be made.
-	before string
 }
 
 // groupRow is a row of the card: a group, or with neither a name nor every, what is
@@ -126,21 +123,11 @@ func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// renameGroupRow keeps the highlight on the row of the group n names. One with no
-// name now has none.
+// renameGroupRow keeps the highlight on the row of the group n names.
 func (m *Model) renameGroupRow(n naming) {
-	card := &m.groups
-	if card.before == groupKey(n.was) && n.now != "" {
-		card.before = groupKey(n.now)
+	if l := &m.groups.list; n.was != "" && l.at == groupKey(n.was) {
+		l.at = groupKey(n.now)
 	}
-	if card.list.at != groupKey(n.was) {
-		return
-	}
-	if n.now != "" {
-		card.list.at = groupKey(n.now)
-		return
-	}
-	card.list.put(card.before, m.clock())
 }
 
 func (m *Model) settleGroups(msg tea.Msg) tea.Cmd {
@@ -165,7 +152,6 @@ func (m Model) updateGroups(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd := m.closeCard()
 		return m, cmd
 	case isRuneKey(pressed, "n"):
-		m.groups.before = m.groups.list.at
 		return m.nameNewGroup()
 	}
 	row, ok := m.chosenGroupRow()
@@ -216,19 +202,19 @@ func (m *Model) hideGroup(group string, hidden bool) tea.Cmd {
 	if hidden {
 		what, verb = act{group, "hiding", "hidden"}, "hide"
 	}
-	return m.saveProjects(what,
+	return m.saveGroups(what,
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupHidden(group, hidden) },
 		func() error {
 			if err := editor.HideGroup(group, hidden, "tui"); err != nil {
 				return fmt.Errorf("couldn't %s %s: %w", verb, group, err)
 			}
 			return nil
-		}, group)
+		})
 }
 
 func (m *Model) showEveryGroup() tea.Cmd {
 	editor := m.groupEditor
-	return m.saveProjects(act{"every group", "showing", "shown"},
+	return m.saveGroups(act{"every group", "showing", "shown"},
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.EveryGroupShown() },
 		func() error {
 			if err := editor.ShowEveryGroup("tui"); err != nil {

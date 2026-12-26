@@ -109,6 +109,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "group-card-colourless", page: tui.PageSessions, present: []string{"┃ ~/Code/harbour ┃"}},
 		{fixture: "group-card-folders", page: tui.PageSessions, present: []string{"~/Sites/harbour/wharf-12", "┃ + add ┃", "in these folders"}},
 		{fixture: "group-new", page: tui.PageSessions, present: []string{"New group", "Orchard█", "⚠ there is a group called orchard already"}, absent: []string{"FOLDERS"}},
+		{fixture: "group-naming", page: tui.PageSessions, present: []string{"Edit group harbour ", "┃ harbour yard ", "Still saving harbour's new name…"}, absent: []string{"EDIT MODE", "⏎", "⚠"}},
 		{fixture: "link-folder", page: tui.PageSessions, present: []string{"Link a folder to harbour", "/ ~/Code/█", "▌ ~/Code ", "linked to orchard", "▼ 4 more"}},
 		{fixture: "link-folder-narrow", page: tui.PageSessions, present: []string{"▌ ~/Code ", "linked to orchard"}},
 		{fixture: "link-folder-elsewhere", page: tui.PageSessions, present: []string{"⚠ ~/Code/orchard is linked to orchard. ⏎ again moves it to harbour."}},

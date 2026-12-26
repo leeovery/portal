@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 
 	"github.com/leeovery/portal/internal/fileutil"
@@ -318,7 +319,7 @@ func (s *Store) LoadFolds() (Folds, error) {
 
 // ChangeFolds changes what the sessions page has folded, as the file has it now,
 // so what another picker folded stays. Every other key is left untouched, as
-// Save leaves it.
+// Save leaves it, and with nothing changed so is the file.
 func (s *Store) ChangeFolds(change func(Folds) Folds) error {
 	return s.mutate(func(f *prefsFile, _ bool) bool {
 		var kept Folds
@@ -326,6 +327,9 @@ func (s *Store) ChangeFolds(change func(Folds) Folds) error {
 			kept = Folds(*f.Folds)
 		}
 		folds := change(kept)
+		if slices.Equal(folds.Folded, kept.Folded) && slices.Equal(folds.AsleepOpen, kept.AsleepOpen) {
+			return false
+		}
 		f.Folds = nil
 		if len(folds.Folded)+len(folds.AsleepOpen) > 0 {
 			v := foldsValue(folds)

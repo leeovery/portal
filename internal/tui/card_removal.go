@@ -1,11 +1,16 @@
 package tui
 
 import (
+	"fmt"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
 )
 
-const removalConfirmKey = "y"
+const (
+	removalConfirmKey = "y"
+	groupGoneAlready  = "%s has gone already"
+)
 
 // removal is what a prompt asks to remove, and how. Its name is one line's text.
 type removal struct {
@@ -18,6 +23,9 @@ type removal struct {
 	remove func() error
 	// group is the group it is, empty for anything else.
 	group string
+	// gone is that the group has gone since. Another may come to have its name, and
+	// the prompt asks of none of that one.
+	gone bool
 	// ownCard is that the card asked from is its own, which goes with it.
 	ownCard bool
 }
@@ -36,20 +44,19 @@ func (r removal) spec() destructiveConfirmSpec {
 // askRemoval asks before what r names goes, over whatever is open, which Esc goes
 // back to.
 func (m Model) askRemoval(r removal) (tea.Model, tea.Cmd) {
+	if r.group != "" && m.refusedForName() {
+		return m, nil
+	}
 	m.removing = r
 	m.openCard(modalRemove)
 	return m, nil
 }
 
-// renameRemoval has the prompt ask of its group by the name it has now, or close
-// where that has none.
-func (m *Model) renameRemoval(n naming) {
-	switch {
-	case !project.SameGroup(m.removing.group, n.was):
-	case n.now == "":
-		m.closeCard()
-	default:
-		m.removing = m.groupRemoval(n.now)
+// followRemoval has the prompt know once its group has gone.
+func (m *Model) followRemoval() {
+	if r := &m.removing; r.group != "" {
+		_, there := groupIn(m.catalog, r.group)
+		r.gone = r.gone || !there
 	}
 }
 
@@ -69,8 +76,14 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if asked.ownCard {
 			cmd = tea.Batch(cmd, m.closeCard())
 		}
-		saved := m.saveProjects(act{asked.name, "removing", "removed"}, asked.show, asked.remove, asked.group)
-		return m, tea.Batch(cmd, saved)
+		save := m.saveProjects
+		switch {
+		case asked.gone:
+			return m, tea.Batch(cmd, m.sayFailed(fmt.Errorf(groupGoneAlready, asked.name)))
+		case asked.group != "":
+			save = m.saveGroups
+		}
+		return m, tea.Batch(cmd, save(act{asked.name, "removing", "removed"}, asked.show, asked.remove))
 	case keyIsCode(pressed, tea.KeyEscape):
 		cmd := m.closeCard()
 		return m, cmd

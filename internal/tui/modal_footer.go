@@ -40,10 +40,6 @@ func keyColumnRow(glyph, label string, keyStyle, labelStyle lipgloss.Style, colu
 	return lipgloss.JoinHorizontal(lipgloss.Top, key, pad, gapSeg, labelStyle.Render(label))
 }
 
-func renderConfirmCancelFooter(confirmKey, confirmLabel, cancelKey, cancelLabel string, th theme.Theme, colourless bool) string {
-	return renderModalFooter([]footerHintGroup{{confirmKey, confirmLabel}, {cancelKey, cancelLabel}}, th, colourless)
-}
-
 // renderModalFooter lays a modal's key hints out on one row, modalFooterGap
 // apart.
 func renderModalFooter(groups []footerHintGroup, th theme.Theme, colourless bool) string {

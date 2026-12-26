@@ -23,7 +23,7 @@ func renderRemoveModalContent(name, path string, th theme.Theme, colourless bool
 }
 
 func renderRenameModalContent(input textinput.Model, oldName string, th theme.Theme, colourless bool) string {
-	return renderJoinedPanel(renameModalLayout(input, oldName, th, colourless).compartments, th.Border, th, colourless)
+	return renderJoinedPanel(renameModalLayout(input, oldName, 120, th, colourless).compartments, th.Border, th, colourless)
 }
 
 func helpModalBody(entries []keymapEntry, th theme.Theme, colourless bool) string {
