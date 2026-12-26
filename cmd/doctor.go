@@ -305,7 +305,9 @@ const (
 	stateDirStandDownPhrase      = "could not resolve the state directory"
 	listStandDownPhrase          = "could not list sessions"
 	indexStandDownPhrase         = "could not read sessions.json"
+	statesStandDownPhrase        = "could not read agents.json"
 	otherStateStandDownPhrase    = "state's zmx dir failed"
+	hooksFileStandDownPhrase     = "stale hooks failed"
 	zmxDirStandDownPhrase        = "could not use the zmx dir"
 	noSessionsStandDownPhrase    = "no sessions listed or saved"
 	lockStandDownPhrase          = "hooks.json is locked"
@@ -432,6 +434,7 @@ func runDoctorDiagnosis(ctx context.Context, deps *DoctorDeps) []checkResult {
 
 	stateZmxDir := checkStateZmxDir(dir, dirErr, deps.ZmxDir)
 	saverRead := readSaverPresence(ctx, deps.Saver)
+	stored, storeErr := doctorHooks(deps.HookStore)
 
 	results := []checkResult{
 		checkZmxBinary(ctx, deps.Zmx),
@@ -442,11 +445,13 @@ func runDoctorDiagnosis(ctx context.Context, deps *DoctorDeps) []checkResult {
 		checkStateDirSane(dir, dirErr),
 		stateZmxDir,
 		checkSessionsJSON(dir, dirErr),
-		checkStaleHooks(ctx, deps.HookStore, hooksweep.Sources{List: listed, StateDir: dir}),
+		checkStaleHooks(ctx, stored, storeErr, hooksweep.Sources{List: listed, StateDir: dir}),
 		checkStaleProjects(deps.ProjectStore),
 		// The sessions were listed in the zmx dir doctor binds, which a failed
 		// check says is not the state dir's, or can't say is.
 		checkAsleep(ctx, dir, dirErr, sessions, listErr, stateZmxDir.status != checkFail, deps.Names, saverRead),
+		checkReportedStates(dir, dirErr, sessions, listErr, stateZmxDir.status != checkFail),
+		checkResumeCommands(stored, storeErr),
 		checkKeyConfig(deps.PrefsStore),
 	}
 	if deps.Detector != nil && deps.Resolve != nil {
@@ -626,19 +631,24 @@ func checkHostTerminal(detector TerminalDetector, resolve spawn.AdapterResolver)
 	return checkResult{name: name, status: checkInfo, detail: fmt.Sprintf("%s (supported)", id.Name)}
 }
 
-// checkStaleHooks counts the keys the daemon's sweep would remove, removing
-// none. The store is read first, and strictly: a hooks.json that can't be read
-// or doesn't parse is a defect, so it fails here as itself rather than reading
-// as no hooks or as whatever the other reads make of it. No other check reads
-// the file. Past it, the sweep's own judgement decides, stand-downs included,
-// so the count and the sweep never disagree on what is stale.
-func checkStaleHooks(ctx context.Context, store *hooks.Store, src hooksweep.Sources) checkResult {
-	const name = "stale hooks"
-	// No store to read is, to a user, the file that could not be read.
+// doctorHooks reads hooks.json once for every check that judges it, and
+// strictly, so one that doesn't parse isn't read as no hooks. No store to read
+// is, to a user, the file that could not be read.
+func doctorHooks(store *hooks.Store) (hooks.Snapshot, error) {
 	if store == nil {
-		return checkResult{name: name, status: checkFail, detail: storeReadPhrase}
+		return nil, errors.New("hooks.json could not be located")
 	}
-	persisted, err := store.LoadStrict(hooks.ViaDoctor)
+	return store.LoadStrict(hooks.ViaDoctor)
+}
+
+// checkStaleHooks counts the keys of persisted the daemon's sweep would remove,
+// removing none. A hooks.json that can't be read or doesn't parse, which err
+// says, is a defect, so it fails here as itself rather than reading as no hooks
+// or as whatever the other reads make of it. Past it, the sweep's own judgement
+// decides, stand-downs included, so the count and the sweep never disagree on
+// what is stale.
+func checkStaleHooks(ctx context.Context, persisted hooks.Snapshot, err error, src hooksweep.Sources) checkResult {
+	const name = "stale hooks"
 	if err != nil {
 		return checkResult{name: name, status: checkFail, detail: storeFailurePhrase(err)}
 	}
@@ -652,6 +662,23 @@ func checkStaleHooks(ctx context.Context, store *hooks.Store, src hooksweep.Sour
 		return checkResult{name: name, status: checkFail, detail: pluralCount(len(stale), "stale hook entry", "stale hook entries")}
 	}
 	return checkResult{name: name, status: checkPass, detail: "no stale hooks"}
+}
+
+// checkResumeCommands counts the resume commands persisted holds, stale ones
+// among them. What is wrong with a hooks.json that can't be read is the stale
+// hooks check's to say, once.
+func checkResumeCommands(persisted hooks.Snapshot, err error) checkResult {
+	const name = "resume commands"
+	if err != nil {
+		return checkResult{name: name, status: checkNotEvaluable, detail: hooksFileStandDownPhrase}
+	}
+	stored := 0
+	for _, events := range persisted {
+		if _, ok := events[hooks.EventOnResume.String()]; ok {
+			stored++
+		}
+	}
+	return checkResult{name: name, status: checkInfo, detail: fmt.Sprintf("%d stored", stored)}
 }
 
 func staleHooksNotEvaluable(name string, reason hooksweep.Reason) checkResult {

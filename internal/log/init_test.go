@@ -246,6 +246,37 @@ func TestInit_ProcessStartQuotesAnArgumentHoldingASpace(t *testing.T) {
 	}
 }
 
+func TestArgs(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"start", "-p", "my dir", "--label", "api", "--", "env", "TOKEN=secret", "npm start"}, "start -p 'my dir' --label api -- (3 arguments)"},
+		{[]string{"open", "--", "TOKEN=secret npm start"}, "open -- (1 argument)"},
+		{[]string{"state", "await-terminal", "--", "zsh", "-c", "a -- b"}, "state await-terminal -- (3 arguments)"},
+		{[]string{"open", "--"}, "open -- (0 arguments)"},
+		{[]string{"list", "--long"}, "list --long"},
+	} {
+		if got := Args(tc.args); got != tc.want {
+			t.Errorf("Args(%q) = %s, want %s", tc.args, got, tc.want)
+		}
+	}
+}
+
+func TestInit_ProcessStartLeavesOutTheUsersCommand(t *testing.T) {
+	snapshotInitState(t)
+	prevArgs := os.Args
+	t.Cleanup(func() { os.Args = prevArgs })
+	os.Args = []string{"/usr/local/bin/portal", "start", "--", "env", "TOKEN=secret", "npm"}
+	dir := t.TempDir()
+	if err := Init(dir, "0.5.0", "bootstrap"); err != nil {
+		t.Fatalf("Init returned error: %v", err)
+	}
+	if body := readPortalLog(t, dir); strings.Contains(body, "secret") || !strings.Contains(body, "3 arguments") {
+		t.Errorf("portal.log = %q, want the command counted and not shown", body)
+	}
+}
+
 func TestInit_StartCarriesTheCommandAndTheResolvedLevel(t *testing.T) {
 	snapshotInitState(t)
 	t.Setenv("PORTAL_LOG_LEVEL", "DEBUG")

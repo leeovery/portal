@@ -121,6 +121,26 @@ func TestCreate(t *testing.T) {
 		}
 	})
 
+	t.Run("a zmx that a signal ends before it says so has made the session it left", func(t *testing.T) {
+		for _, sig := range []string{"INT", "TERM"} {
+			dir := socketDir(t)
+			got := creation{probe: ceiling, kill: "exit 1", unsaid: sig}.run(t, dir, "work", func() { serve(t, dir, "work", answering(infoFrame(t))) })
+			if got.err != nil || got.session.Name != "work" || !got.session.Answered {
+				t.Errorf("Create cut short by SIG%s = %+v, %v; want the session zmx made", sig, got.session, got.err)
+			}
+		}
+	})
+
+	t.Run("one a signal ends having made nothing is its failure", func(t *testing.T) {
+		binary, _ := fakeZmx(t, "kill -INT $$")
+
+		s, err := newBackendRunning(t, binary, socketDir(t), "PATH=/usr/bin:/bin").Create(t.Context(), "x", t.TempDir(), nil)
+
+		if err == nil || errors.Is(err, backend.ErrSessionExists) || s.Name != "" {
+			t.Errorf("Create = %+v, %v; want zmx's failure", s, err)
+		}
+	})
+
 	t.Run("it refuses a live name without running zmx, which would join it", func(t *testing.T) {
 		binary, log := fakeZmx(t, createdLine)
 		dir := socketDir(t)
@@ -255,6 +275,9 @@ type creation struct {
 	// table is the process table the Backend reads; nil holds a zmx daemon
 	// holding the name in dir, and nothing else.
 	table func() ([]zmx.Process, error)
+	// unsaid is the signal zmx ends by in place of printing its created line,
+	// its daemon being up.
+	unsaid string
 	// cancelAtUp cancels Create's context as up runs, after zmx has printed
 	// its created line.
 	cancelAtUp bool
@@ -264,8 +287,12 @@ func (c creation) run(t *testing.T, dir, name string, up func()) createResult {
 	t.Helper()
 	scratch := t.TempDir()
 	ready, printed := filepath.Join(scratch, "up"), filepath.Join(scratch, "printed")
+	says, ends := createdLine, ""
+	if c.unsaid != "" {
+		says, ends = ":", "; kill -"+c.unsaid+" $$"
+	}
 	binary, log := fakeZmx(t, `if [ "$1" = kill ]; then `+c.kill+"; exit; fi; "+
-		createdLine+"; : > "+shellquote.Single(printed)+"; while [ ! -e "+shellquote.Single(ready)+" ]; do sleep 0.01; done")
+		says+"; : > "+shellquote.Single(printed)+"; while [ ! -e "+shellquote.Single(ready)+" ]; do sleep 0.01; done"+ends)
 	b := mustNew(t, zmx.Config{
 		Binary:   binary,
 		Dir:      dir,
@@ -605,6 +632,15 @@ func TestZmxRuns_LeaveTmuxsTerminalIdentityBehind(t *testing.T) {
 			}
 			return cmd.Env
 		},
+		"UnseenAttach": func(t *testing.T, environ []string) []string {
+			dir := socketDir(t)
+			serve(t, dir, "work", answering(infoFrame(t)))
+			cmd, err := newBackend(t, dir, environ...).UnseenAttach(t.Context(), "work")
+			if err != nil {
+				t.Fatalf("UnseenAttach: %v", err)
+			}
+			return cmd.Env
+		},
 	}
 	tmux := []string{"TMUX=/tmp/tmux-501/default,1,0", "TMUX_PANE=%1"}
 	identity := []string{"TERM_PROGRAM=tmux", "TERM_PROGRAM_VERSION=3.8"}
@@ -641,6 +677,26 @@ func TestZmxRuns_LeaveTmuxsTerminalIdentityBehind(t *testing.T) {
 					t.Errorf("env carries the caller's tmux: %q", values)
 				}
 			})
+		}
+	}
+}
+
+func TestKeepingEnv(t *testing.T) {
+	binary, log := fakeZmx(t, createdLine)
+	dir := socketDir(t)
+	b := newBackendRunning(t, binary, dir, "PATH=/usr/bin:/bin", "HOME=/Users/leo", "GIT_EDITOR=true", "ZMX_DIR=/elsewhere", "ZMX_SESSION=home")
+	kept := b.KeepingEnv(func(name string) bool { return name == "PATH" || name == "HOME" })
+
+	if _, err := kept.Create(t.Context(), "work", t.TempDir(), []string{"true"}, "MARK=1"); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	env := strings.Split(string(ran(t, log, "env")), "\x00")
+	for key, want := range map[string][]string{
+		"PATH": {"/usr/bin:/bin"}, "HOME": {"/Users/leo"}, "MARK": {"1"}, "ZMX_DIR": {dir}, "GIT_EDITOR": nil, "ZMX_SESSION": nil,
+	} {
+		if got := envValues(env, key); !slices.Equal(got, want) {
+			t.Errorf("the session's %s = %q, want %q", key, got, want)
 		}
 	}
 }

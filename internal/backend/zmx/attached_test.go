@@ -34,14 +34,18 @@ func TestAttached(t *testing.T) {
 	exited.ConnectedErr = fmt.Errorf("read the connections of process 23: %w", proctable.ErrGone)
 	exitedSince := attachedTo(24, at("dev"), "dev")
 	exitedSince.Err = fmt.Errorf("read arguments of process 24: %w", proctable.ErrGone)
-	piped := attachedTo(12, at("api"), "api")
-	piped.Terminal = false
+	detached := attachedTo(12, at("api"), "api")
+	detached.Terminal = false
+	creating := attachedTo(16, at("made"), "made")
+	creating.ReadsTerminal = false
+	exitedMeanwhile := attachedTo(17, at("dev"), "dev")
+	exitedMeanwhile.InputErr = fmt.Errorf("read the input of process 17: %w", proctable.ErrGone)
 
 	b := newBackend(t, dir)
 	zmx.FakeProcesses(b, []zmx.Process{
 		attachedTo(10, at("dev"), "dev"),
 		attachedTo(11, filepath.Join(link, "dev"), "dev"),
-		piped,
+		detached, creating, exitedMeanwhile,
 		attachedTo(13, at("moved-to"), "left"),
 		attachedTo(14, "", "dropped"),
 		attachedTo(15, filepath.Join(other, "dev"), "dev"),
@@ -49,10 +53,10 @@ func TestAttached(t *testing.T) {
 	}, nil)
 
 	// 10 and 11 are on dev, its directory spelt either way, and 13 where zmx
-	// moved it. 12 has no terminal, as Create's own has none in the daemon, 14's
-	// session dropped it, and 15 is in another directory. No run, create, daemon,
-	// process of another program, whatever it calls itself, or one that exited as
-	// it was read is a terminal.
+	// moved it. 12 has no terminal, as Create's own has none in the daemon, 16
+	// reads none, as Create's never does, 14's session dropped it, and 15 is in
+	// another directory. No run, create, daemon, process of another program,
+	// whatever it calls itself, or one that exited as it was read is a terminal.
 	want := map[string]int{"dev": 2, "moved-to": 1}
 	if got, err := b.Attached(); err != nil || !maps.Equal(got, want) {
 		t.Errorf("Attached = %v, %v; want %v", got, err, want)
@@ -67,8 +71,10 @@ func TestAttachedSaysWhatItCouldNotRead(t *testing.T) {
 	unreadArgs.Err = refused
 	unreadConnections := attachedTo(12, dir+"/web", "web")
 	unreadConnections.ConnectedErr = refused
+	unreadInput := attachedTo(13, dir+"/web", "web")
+	unreadInput.InputErr = refused
 
-	for name, unread := range map[string]zmx.Process{"its arguments": unreadArgs, "its connections": unreadConnections} {
+	for name, unread := range map[string]zmx.Process{"its arguments": unreadArgs, "its connections": unreadConnections, "its input": unreadInput} {
 		t.Run(name, func(t *testing.T) {
 			b := newBackend(t, dir)
 			zmx.FakeProcesses(b, []zmx.Process{unread, known}, nil)

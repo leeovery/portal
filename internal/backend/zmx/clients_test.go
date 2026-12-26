@@ -17,6 +17,8 @@ func client(pid int, argv []string, env ...string) zmx.Process {
 	return zmx.Process{
 		Process: proctable.Process{PID: pid, PPID: 1, Terminal: true, Command: "zmx"},
 		Args:    proctable.Args{Argv: argv, Env: env},
+		// As a person's does.
+		ReadsTerminal: true,
 	}
 }
 

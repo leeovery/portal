@@ -885,6 +885,10 @@ func TestHearingTakesUpWhatTheLastDaemonHeard(t *testing.T) {
 		}
 		w.hear()
 		w.sink.Records().WithMessage("what the agents were doing is lost").Only(t, "a warning")
+		settle()
+		if held, err := agents.Load(w.dir); err != nil || len(held) != 0 {
+			t.Errorf("Load = %+v, %v with nothing yet reported; want a file that reads, of nothing", held, err)
+		}
 		agent := w.runs(work, 4242)
 		w.reports(work, "state=idle")
 		w.assertMark(work, agents.Idle, agent)

@@ -199,6 +199,7 @@ var stateChildCommands = []*cobra.Command{
 	stateDaemonCmd,
 	stateHydrateCmd,
 	stateResumeRecoverCmd,
+	stateAwaitTerminalCmd,
 }
 
 func TestStateParentIsHidden(t *testing.T) {
@@ -212,8 +213,8 @@ func TestStateParentIsHidden(t *testing.T) {
 
 func TestStateHiddenSubcommandsAreHidden(t *testing.T) {
 	t.Run("it registers exactly three hidden state children", func(t *testing.T) {
-		if len(stateChildCommands) != 3 {
-			t.Fatalf("stateChildCommands has %d entries, want 3", len(stateChildCommands))
+		if len(stateChildCommands) != 4 {
+			t.Fatalf("stateChildCommands has %d entries, want 4", len(stateChildCommands))
 		}
 		for _, c := range stateChildCommands {
 			if !c.Hidden {

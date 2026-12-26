@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/harnesstest"
 )
 
@@ -30,15 +31,22 @@ type printing struct {
 
 func attachPrinting(t *testing.T, tm *terminal, gap time.Duration, pieces ...string) *printing {
 	t.Helper()
-	p := &printing{reads: filepath.Join(t.TempDir(), "reads")}
+	command, reads := printingCommand(t, modePrinting, gap, pieces...)
+	return &printing{harness: attachOn(t, t.Context(), tm, command), reads: reads}
+}
+
+// printingCommand is a child of mode that prints pieces, gap apart, and the file
+// it keeps what it reads in.
+func printingCommand(t *testing.T, mode string, gap time.Duration, pieces ...string) (command backend.Command, reads string) {
+	t.Helper()
+	reads = filepath.Join(t.TempDir(), "reads")
 	encoded := make([]string, len(pieces))
 	for i, piece := range pieces {
 		encoded[i] = hex.EncodeToString([]byte(piece))
 	}
-	command := fakeChildCommand(t, modePrinting)
-	command.Env = append(command.Env, printsEnv+"="+strings.Join(encoded, ","), printsGapEnv+"="+gap.String(), readsEnv+"="+p.reads)
-	p.harness = attachOn(t, t.Context(), tm, command)
-	return p
+	command = fakeChildCommand(t, mode)
+	command.Env = append(command.Env, printsEnv+"="+strings.Join(encoded, ","), printsGapEnv+"="+gap.String(), readsEnv+"="+reads)
+	return command, reads
 }
 
 func (p *printing) start(t *testing.T) {

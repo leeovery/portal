@@ -79,6 +79,8 @@ go install github.com/leeovery/portal@latest
 
 `go install` builds Portal alone: install zmx separately, with `brew install neurosnap/tap/zmx` or from [zmx's getting started guide](https://zmx.sh/getting-started).
 
+Or have your coding agent set it up: once Portal is installed, ask it to run `portal setup` and follow it.
+
 To take Portal off again, see [Removing Portal](docs/commands.md#removing-portal).
 
 ## Quick start
@@ -137,6 +139,8 @@ The examples use the default `x` / `xctl` names; with `--cmd p`, use `p` and `pc
 |---|---|
 | [`x`](docs/commands.md#x-open) | Opens the picker, or opens a session, a path, an alias or a zoxide match; several at once open several windows |
 | [`xctl list`](docs/commands.md#xctl-list) | Lists your sessions, running and asleep |
+| [`xctl start`](docs/commands.md#xctl-start) | Gets sessions running in the background, leaving your terminal where it is |
+| [`xctl snooze`](docs/commands.md#xctl-snooze) | Puts sessions to sleep, to come back when they're opened |
 | [`xctl kill`](docs/commands.md#xctl-kill) | Kills a session for good |
 | [`xctl rename`](docs/commands.md#xctl-rename) | Sets the current session's label |
 | [`xctl current`](docs/commands.md#xctl-current) | Prints the current session's label |
@@ -147,6 +151,8 @@ The examples use the default `x` / `xctl` names; with `--cmd p`, use `p` and `pc
 | [`xctl version`](docs/commands.md#xctl-version) | Prints Portal's version |
 | [`xctl theme export`](docs/commands.md#xctl-theme-export) | Prints a theme's file, to start your own from |
 | [`portal init`](docs/commands.md#portal-init) | Prints the shell integration |
+| [`portal setup`](docs/commands.md#portal-setup-and-portal-agent) | Prints how to set Portal up, for a coding agent to follow |
+| [`portal agent`](docs/commands.md#portal-setup-and-portal-agent) | Prints how to use Portal, for a coding agent to follow |
 | [`portal uninstall`](docs/commands.md#portal-uninstall) | Stops Portal's save daemon, leaving your sessions and config |
 
 Every command and flag is in [Commands](docs/commands.md).

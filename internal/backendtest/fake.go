@@ -25,6 +25,7 @@ const (
 	OpExists        Op = "Exists"
 	OpCreate        Op = "Create"
 	OpAttachCommand Op = "AttachCommand"
+	OpUnseenAttach  Op = "UnseenAttach"
 	OpKill          Op = "Kill"
 	OpDetach        Op = "Detach"
 	OpHistory       Op = "History"
@@ -39,7 +40,8 @@ const (
 	OpReportDir     Op = "ReportDir"
 )
 
-// AttachProgram is Argv[0] of every command AttachCommand returns.
+// AttachProgram is Argv[0] of every command AttachCommand and UnseenAttach
+// return.
 const AttachProgram = "backendtest-attach"
 
 // Call is one recorded Backend call. Dir is set for Create and ReportDir
@@ -51,6 +53,8 @@ type Call struct {
 	Command []string
 	Env     []string
 	Rows    int
+	// Keeps is what a Create through KeepingEnv was given, nil for any other.
+	Keeps func(name string) bool
 }
 
 // Fake is an in-memory Backend that keeps the driver's contract, as Contract
@@ -369,9 +373,27 @@ func (f *Fake) Exists(ctx context.Context, name string) (bool, error) {
 // the session's own working directory reads, and its Command rendered by
 // zmx.DisplayCommand.
 func (f *Fake) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
+	return f.create(ctx, Call{Name: name, Dir: dir, Command: slices.Clone(command), Env: slices.Clone(env)})
+}
+
+// keepingEnv is a Fake whose Create calls record what they keep.
+type keepingEnv struct {
+	*Fake
+	keeps func(name string) bool
+}
+
+func (f *Fake) KeepingEnv(keep func(name string) bool) backend.Backend { return keepingEnv{f, keep} }
+
+func (k keepingEnv) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
+	return k.create(ctx, Call{Name: name, Dir: dir, Command: slices.Clone(command), Env: slices.Clone(env), Keeps: k.keeps})
+}
+
+func (f *Fake) create(ctx context.Context, call Call) (backend.Session, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.record(Call{Op: OpCreate, Name: name, Dir: dir, Command: slices.Clone(command), Env: slices.Clone(env)}); err != nil {
+	call.Op = OpCreate
+	name, dir, command := call.Name, call.Dir, call.Command
+	if err := f.record(call); err != nil {
 		return backend.Session{}, err
 	}
 	if err := f.validate(name); err != nil {
@@ -413,6 +435,19 @@ func (f *Fake) AttachCommand(ctx context.Context, name string) (backend.Command,
 		return backend.Command{}, fmt.Errorf("attach session %q: session %s, which this runs in, is not answering; nothing was opened", name, f.current)
 	}
 	return backend.Command{Argv: []string{AttachProgram, name}, Switches: held}, nil
+}
+
+// UnseenAttach refuses the current session, as the driver's does.
+func (f *Fake) UnseenAttach(ctx context.Context, name string) (backend.Command, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.beginHeld(ctx, Call{Op: OpUnseenAttach, Name: name}, zmx.CheckAttach); err != nil {
+		return backend.Command{}, err
+	}
+	if name == f.current {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: this runs in it", name)
+	}
+	return backend.Command{Argv: []string{AttachProgram, name}}, nil
 }
 
 // Session returns the session as List lists it.

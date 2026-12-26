@@ -34,7 +34,7 @@ func runResumeRecover(cfg resumeRecoverConfig) {
 	case err != nil:
 		cfg.Logger.Warn("session not put to sleep, so it has its shell", "session", cfg.Session, "error", err)
 		leavePanel(cfg)
-		handOffToHookOrShell(cfg.Logger, cfg.ExecShell, "")
+		handOffToHookOrShell(cfg.Logger, cfg.ExecShell, "", nil)
 	case waiting:
 		cfg.Logger.Info("session put to sleep", "session", cfg.Session, "detail", "it waited on an older version's resume panel")
 	}

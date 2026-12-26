@@ -13,6 +13,7 @@ func TestResolveProcessRole(t *testing.T) {
 
 		{"state hydrate", []string{"state", "hydrate"}, "hydrate"},
 		{"state resume-recover", []string{"state", "resume-recover"}, "hydrate"},
+		{"state await-terminal", []string{"state", "await-terminal", "--", "zsh"}, "hydrate"},
 
 		{"hook set on-resume", []string{"hook", "set", "--on-resume", "x"}, "hooks_cli"},
 		{"hook alone", []string{"hook"}, "hooks_cli"},

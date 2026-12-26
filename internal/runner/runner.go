@@ -84,6 +84,13 @@ type Config struct {
 	// reads no request from then on, and on a terminal or a child that stalls
 	// it may be a long time returning. An attach that never began never ends.
 	Ending func()
+	// Answered, when set, is called each time what Run answers a program in
+	// the terminal's place has been typed to the session. It holds the
+	// attach's input up, so it must not wait on anything.
+	Answered func()
+	// Switched, when set, is called once the child's output first shows a
+	// switch. It holds the attach's output up, so it must not wait on anything.
+	Switched func()
 	// Confirm confirms through the backend that the terminal still shows
 	// Session, returning why not otherwise. Once the child's output shows a
 	// switch, zmx's reset then its screen clear, Run is unsure for the rest of
