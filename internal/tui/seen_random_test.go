@@ -18,225 +18,10 @@ import (
 	"github.com/leeovery/portal/internal/project"
 )
 
-var seenSeed = flag.Uint64("seen.seed", 0, "walk TestAListThatMovesUnderTheUser from this seed alone")
-
-// frame is a page's list as it stands: what each of its lines is, those from
-// from up to to being on screen, the first on the row top.
-type frame struct {
-	lines             []lineID
-	from, to, top     int
-	screenful, onPage int
-	high              lineID
-	filter            string
-	typing            bool
-}
-
-func (f frame) row(y int) lineID {
-	if i := y - f.top + f.from; f.from <= i && i < f.to {
-		return f.lines[i]
-	}
-	return lineID{}
-}
-
-func (f frame) has(id lineID) bool { return id != lineID{} && slices.Contains(f.lines, id) }
-
-func (f frame) samePlaces(o frame) bool {
-	return f.from == o.from && f.to == o.to && f.top == o.top && slices.Equal(f.lines, o.lines)
-}
-
-// stops is each line the highlight can be on, in order.
-func (f frame) stops() []lineID {
-	var stops []lineID
-	for _, id := range f.lines {
-		if id != (lineID{}) && !slices.Contains(stops, id) {
-			stops = append(stops, id)
-		}
-	}
-	return stops
-}
-
-// after is where by goes from the line from: false where the frame has no such
-// line.
-func (f frame) after(from lineID, by move) (lineID, bool) {
-	stops := f.stops()
-	at := slices.Index(stops, from)
-	if at < 0 {
-		return lineID{}, false
-	}
-	n := len(stops)
-	switch by {
-	case lineUp:
-		return stops[(at+n-1)%n], true
-	case lineDown:
-		return stops[(at+1)%n], true
-	case pastSnoozed:
-		for _, id := range stops[at+1:] {
-			if id.kind == lineSession {
-				return id, true
-			}
-		}
-		return from, true
-	case pageUp:
-		return f.pageFrom(stops, at, -1), true
-	}
-	return f.pageFrom(stops, at, 1), true
-}
-
-func (f frame) pageFrom(stops []lineID, at, way int) lineID {
-	if f.onPage > 0 {
-		pages := (len(stops) + f.onPage - 1) / f.onPage
-		if page := at/f.onPage + way; page < 0 || page >= pages {
-			return stops[at]
-		}
-		return stops[min(at+way*f.onPage, len(stops)-1)]
-	}
-	line := slices.Index(f.lines, stops[at])
-	for reach := f.screenful; reach > 0; reach-- {
-		if to := line + way*reach; to >= 0 && to < len(f.lines) && f.lines[to] != (lineID{}) {
-			return f.lines[to]
-		}
-	}
-	return stops[at]
-}
-
-// replacedFrame is a frame the user may still be aiming at. aim is what would be
-// highlighted had it stayed, by the user's keys since.
-type replacedFrame struct {
-	frame
-	at      time.Time
-	resized bool
-	aim     lineID
-	// aimedAt is when a key was last pressed that may have been meant for it: what
-	// follows at once was on its way with that key.
-	aimedAt time.Time
-}
-
-func (f replacedFrame) meant(now time.Time) bool {
-	return now.Sub(f.at) < moveSettle || now.Sub(f.aimedAt) < moveSettle
-}
-
-// hand is the rules of what a key and a tap mean, kept beside the picker's own
-// reading of them: what the user may still be aiming at, and until when the keys
-// that act on the highlight do nothing.
-type hand struct {
-	now      time.Time
-	frames   []replacedFrame
-	older    []replacedFrame // forgotten, but a key just pressed was meant for them
-	dead     time.Time
-	stepped  bool   // the rest is one an arrow began, or left standing
-	behind   lineID // what was highlighted as a prompt opened
-	foldedIn lineID // the session a line folded, taking its highlight
-	boxOn    lineID // what was highlighted as the filter's box opened
-}
-
-func (h *hand) pass(d time.Duration) {
-	h.now = h.now.Add(d)
-	for len(h.frames) > 0 && h.now.Sub(h.frames[0].at) >= moveSettle {
-		h.older, h.frames = append(h.older, h.frames[0]), h.frames[1:]
-	}
-	h.older = slices.DeleteFunc(h.older, func(f replacedFrame) bool { return !f.meant(h.now) })
-}
-
-func (h *hand) rest()         { h.dead, h.stepped = h.now.Add(moveSettle), false }
-func (h *hand) resting() bool { return h.now.Before(h.dead) }
-
-// changed is a change of none of the user's doing, the list on screen.
-func (h *hand) changed(was, is frame, resized bool) {
-	replaced := replacedFrame{frame: was, at: h.now, resized: resized, aim: was.high}
-	switch {
-	case !was.samePlaces(is):
-		h.frames = append(h.frames, replaced)
-	case was.high != is.high:
-		h.older = append(h.older, replaced)
-	}
-	if was.high != is.high {
-		h.rest()
-	}
-}
-
-// chose is a key or a tap of the user's that gave the list as it is now.
-func (h *hand) chose(was, is frame) {
-	switch {
-	case was.filter != is.filter, !slices.Equal(was.lines, is.lines) && was.high != is.high:
-		h.frames, h.older, h.dead = nil, nil, time.Time{}
-	case !slices.Equal(was.lines, is.lines):
-		h.forget()
-	case was.high != is.high && len(h.frames) == 0:
-		h.dead, h.older = time.Time{}, nil
-	}
-}
-
-// forget has nothing more read from the frames. What was highlighted in them is
-// still what the user may take to be.
-func (h *hand) forget() { h.older, h.frames = append(h.older, h.frames...), nil }
-
-// step is where by takes the highlight on the list as it is.
-func (h *hand) step(is frame, by move) lineID {
-	to := h.stepTo(is, by)
-	h.stepped = h.resting()
-	return to
-}
-
-func (h *hand) stepTo(is frame, by move) lineID {
-	to, ok := is.after(is.high, by)
-	if !ok {
-		to = is.high
-	}
-	if len(h.frames) == 0 {
-		h.dead, h.older = time.Time{}, nil
-		return to
-	}
-	meant, told := h.frames[0].after(is.high, by)
-	for _, frames := range [][]replacedFrame{h.older, h.frames} {
-		for i, f := range frames {
-			frames[i].aim, _ = f.after(f.aim, by)
-			frames[i].aimedAt = h.now
-		}
-	}
-	switch {
-	case told && meant == to && ok:
-	case told && is.has(meant) && by != pageUp && by != pageDown && (meant != is.high || by == pastSnoozed):
-		return meant
-	default:
-		h.rest()
-	}
-	return to
-}
-
-// tapped is what a tap on the row y is meant for, on a line now or not, and
-// whether every list it may have been aimed at has the same there.
-func (h *hand) tapped(is frame, y int) (id lineID, agreed bool) {
-	id, agreed = is.row(y), true
-	resized := false
-	for _, f := range h.frames {
-		agreed = agreed && f.row(y) == is.row(y)
-		resized = resized || f.resized
-	}
-	switch {
-	case resized && !agreed:
-		return lineID{}, false
-	case len(h.frames) > 0:
-		id = h.frames[0].row(y)
-	}
-	if id.kind != lineSession && id.kind != lineProject {
-		return lineID{}, agreed
-	}
-	return id, agreed
-}
-
-// agreed is whether every list the user may have been looking at has the same line
-// highlighted, after their keys since, as the list as it is.
-func (h *hand) agreed(is frame) bool {
-	elsewhere := func(f replacedFrame) bool { return f.aim != is.high }
-	return !slices.ContainsFunc(h.older, elsewhere) && !slices.ContainsFunc(h.frames, elsewhere)
-}
-
-func (h *hand) touched(id lineID) {
-	h.dead, h.older = time.Time{}, nil
-	for i := range h.frames {
-		h.frames[i].aim = id
-	}
-}
+var (
+	seenSeed  = flag.Uint64("seen.seed", 0, "walk TestAListThatMovesUnderTheUser from this seed alone")
+	seenWalks = flag.Int("seen.walks", 3, "the walks TestAListThatMovesUnderTheUser takes on each page, more if they leave out what it must cover")
+)
 
 // walk drives one page at random, holding each key and tap to the hand's rules.
 type walk struct {
@@ -245,6 +30,8 @@ type walk struct {
 	*watchedPicker
 	hand
 	seed     uint64
+	foldedIn lineID // the session a line folded, taking its highlight
+	boxOn    lineID // what was highlighted as the filter's box opened
 	page     page
 	sessions []Session
 	projects []project.Project
@@ -259,7 +46,7 @@ type walk struct {
 }
 
 func newWalk(t *testing.T, seed uint64, page page) *walk {
-	w := &walk{T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, page: page, tally: map[string]int{}}
+	w := &walk{snoozer: &snoozerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, page: page, tally: map[string]int{}}
 	w.projects = orderedCatalog().Projects
 	for range 3 + w.IntN(20) {
 		w.sessions = append(w.sessions, w.newSession())
@@ -268,7 +55,8 @@ func newWalk(t *testing.T, seed uint64, page page) *walk {
 		}
 	}
 	w.watchedPicker = watchedList(t, w.sessions...)
-	w.snoozer, w.restorer, w.creator = &snoozerStub{}, &restorerStub{}, &recordingCreator{}
+	w.restorer, w.creator = &restorerStub{}, &recordingCreator{}
+	w.sessionLabeller, w.themeState.source = &recordingLabeller{}, newOpenThemeSource(themeOpenTestUnion())
 	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozer, w.restorer, w.creator
 	w.sessionKiller, w.groupHider, w.history = &killerStub{}, &groupHiderStub{}, newPreviewHistory(keymapParityHistory{})
 	w.sessionListMode = []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent}[w.IntN(3)]
@@ -283,6 +71,12 @@ func (w *walk) newSession() Session {
 	s := Session{Name: fmt.Sprintf("s%02d", w.made)}
 	s.Project = []string{acmeAPI, acmeSite, lumenApp, notes, ""}[w.IntN(5)]
 	w.remark(&s)
+	switch w.IntN(5) {
+	case 0:
+		w.snoozer.working = append(w.snoozer.working, s.Name)
+	case 1:
+		w.snoozer.untold = append(w.snoozer.untold, s.Name)
+	}
 	return s
 }
 
@@ -312,7 +106,7 @@ func (w *walk) failf(format string, args ...any) {
 
 func (w *walk) frame() frame {
 	if w.page == PageProjects {
-		f := frame{top: w.firstProjectRow(), onPage: w.projectList.Paginator.PerPage, filter: w.projectList.FilterValue(), typing: w.typing(), high: idOf(w.projectList.SelectedItem())}
+		f := frame{height: w.termHeight, top: w.firstProjectRow(), onPage: w.projectList.Paginator.PerPage, filter: w.projectList.FilterValue(), typing: w.typing(), high: idOf(w.projectList.SelectedItem())}
 		for _, item := range w.projectList.VisibleItems() {
 			f.lines = append(f.lines, idOf(item), idOf(item))
 		}
@@ -323,7 +117,7 @@ func (w *walk) frame() frame {
 	l := w.sessionList
 	lines := l.lines()
 	v := l.view(lines)
-	f := frame{from: v.from, to: v.to, top: w.firstListRow(), screenful: max(l.Height()-1, 1), filter: l.FilterValue(), typing: w.typing(), high: idOf(l.SelectedItem())}
+	f := frame{from: v.from, to: v.to, height: w.termHeight, top: w.firstListRow(), screenful: max(l.Height()-1, 1), filter: l.FilterValue(), typing: w.typing(), high: idOf(l.SelectedItem())}
 	for _, line := range lines {
 		f.lines = append(f.lines, line.id)
 	}
@@ -355,7 +149,9 @@ func (w *walk) send(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-func (w *walk) covered() bool { return w.modal != modalNone || w.activePage == pagePreview }
+func (w *walk) covered() bool {
+	return w.modal != modalNone || w.activePage == pagePreview || w.themePanel.open
+}
 
 func (w *walk) typing() bool {
 	if w.page == PageProjects {
@@ -371,9 +167,7 @@ func (w *walk) lands(msg tea.Msg) {
 	is := w.frame()
 	w.requireKept(was, is)
 	w.noteFold(was, is)
-	if _, resized := msg.(tea.WindowSizeMsg); !w.covered() {
-		w.changed(was, is, resized)
-	}
+	w.changed(was, is)
 }
 
 // requireKept holds a change to leaving the highlight on its line, wherever that
@@ -394,8 +188,11 @@ func (w *walk) noteFold(was, is frame) {
 	if was.high == is.high {
 		return
 	}
-	w.foldedIn = lineID{}
-	if was.high.kind == lineSession && (is.high.kind == lineGroup || is.high.kind == lineAsleep) {
+	folds := func(id lineID) bool { return id.kind == lineGroup || id.kind == lineAsleep }
+	switch {
+	case !folds(is.high):
+		w.foldedIn = lineID{}
+	case was.high.kind == lineSession:
 		w.foldedIn = was.high
 	}
 }
@@ -415,13 +212,16 @@ func (w *walk) change() {
 		return
 	}
 	w.sessions = slices.Clone(w.sessions)
+	for len(w.sessions) < 2 {
+		w.sessions = append(w.sessions, w.newSession())
+	}
 	for range 1 + w.IntN(3) {
 		i := w.IntN(len(w.sessions))
 		switch w.IntN(4) {
 		case 0:
 			w.sessions = append(w.sessions, w.newSession())
 		case 1:
-			if len(w.sessions) > 2 {
+			if len(w.sessions) > 1 {
 				w.sessions = slices.Delete(w.sessions, i, i+1)
 			}
 		default:
@@ -439,13 +239,14 @@ var walkKeys = map[move]tea.KeyPressMsg{
 func (w *walk) arrow() {
 	by := []move{lineUp, lineDown, lineUp, lineDown, lineDown, pageUp, pageDown}[w.IntN(7)]
 	is := w.frame()
-	want := w.step(is, by)
+	want := w.step(is, is.high, by)
 	w.foldedIn = lineID{}
 	w.say("arrow %d from %v, to %v", by, is.high, want)
 	w.send(walkKeys[by])
 	if got := w.frame().high; got != want {
 		w.failf("the arrow went to %v, want %v", got, want)
 	}
+	w.viewed(is, w.frame())
 	w.tally["arrows"]++
 }
 
@@ -493,11 +294,22 @@ func (w *walk) probe() {
 		w.tally["keys"]++
 		if want != (lineID{}) {
 			w.tally["acted"]++
+			// Each of a run of arrows is read from the oldest picture there is, which
+			// may lapse between two, and the run then ends where neither has it.
+			switch {
+			case w.aimedAt(is):
+			case w.mixed:
+				w.tally["between two pictures"]++
+			case w.strayed:
+				w.tally["just after a rest an arrow was pressed in"]++
+			default:
+				w.failf("Enter acts on %v, highlighted in no list the user may have seen", want)
+			}
 		} else if w.resting() && w.agreed(is) {
 			// An arrow is judged from the highlight as it stands, and ends no rest
-			// while a frame is remembered. So several can come, in each list by its
+			// while a picture is remembered. So several can come, in each list by its
 			// own way, to the one line, and leave the keys resting.
-			if w.stepped {
+			if w.kept {
 				w.tally["rested on the line meant"]++
 			} else {
 				w.failf("Enter did nothing, though every list has %v highlighted", is.high)
@@ -551,7 +363,8 @@ func (w *walk) mark() {
 	if w.IsSessionSelected(id.key) == was || w.frame().high != id {
 		w.failf("the tap left %v as it was, the highlight on %v", id, w.frame().high)
 	}
-	w.touched(id)
+	w.viewed(is, w.frame())
+	w.put(id)
 	w.foldedIn = lineID{}
 	w.tally["marks"]++
 }
@@ -572,25 +385,45 @@ func (w *walk) chooses(name string, key tea.KeyPressMsg) {
 	w.noteFold(was, is)
 }
 
+// snooze presses z, which asks first of a session at work, or that nothing can
+// tell of.
 func (w *walk) snooze() {
 	is := w.frame()
 	want := w.aimed(is)
-	i := slices.IndexFunc(w.sessions, func(s Session) bool { return s.Name == want.key })
-	if i >= 0 && w.sessions[i].Asleep || w.snoozing[want.key] {
+	if w.asleep(want.key) || w.snoozing[want.key] {
 		want = lineID{}
 	}
-	w.snoozer.asked = nil
 	w.say("z on %v, for %v", is.high, want)
+	w.snoozer.asked = nil
 	w.send(press('z'))
+	if w.modal == modalSnooze {
+		if w.pendingSnooze.Name != want.key {
+			w.failf("z asks of %q, want %q", w.pendingSnooze.Name, want.key)
+		}
+		w.covers(is)
+		w.tally["asked"]++
+		return
+	}
+	w.snoozed(is, want)
+}
+
+func (w *walk) asleep(name string) bool {
+	return slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == name && s.Asleep })
+}
+
+// snoozed holds the key just pressed on the list is to having snoozed want, none
+// for nothing, and stepped on.
+func (w *walk) snoozed(is frame, want lineID) {
 	if got := strings.Join(w.snoozer.asked, " "); got != want.key {
-		w.failf("z snoozed %q, want %q", got, want.key)
+		w.failf("it snoozed %q, want %q", got, want.key)
 	}
 	if want == (lineID{}) {
 		return
 	}
-	if to := w.step(is, pastSnoozed); w.frame().high != to {
+	if to := w.step(is, is.high, pastSnoozed); w.frame().high != to {
 		w.failf("the snooze went on to %v, want %v", w.frame().high, to)
 	}
+	w.viewed(is, w.frame())
 	w.foldedIn = lineID{}
 	w.tally["snoozes"]++
 	w.landing = append(w.landing, func() {
@@ -607,7 +440,7 @@ func (w *walk) snooze() {
 func (w *walk) hides() {
 	key, hidden := keyG, []string(nil)
 	if len(w.hidden) == 0 {
-		group := groupOf(w.chosenItem())
+		group := groupOf(w.highlighted())
 		if w.resting() {
 			group = ""
 		}
@@ -631,33 +464,90 @@ func (w *walk) hides() {
 	})
 }
 
-// covers opens a prompt or the preview over the list.
-func (w *walk) covers() {
+// opens puts a prompt, help, the theme panel or the preview over the list.
+func (w *walk) opens() {
 	is := w.frame()
-	key := []tea.KeyPressMsg{press('?'), press('k'), press('d'), keySpace}[w.IntN(4)]
+	key := []tea.KeyPressMsg{press('?'), press('t'), press('k'), press('d'), press('r'), keySpace}[w.IntN(6)]
 	w.say("%s over the list, on %v", key.String(), is.high)
 	w.send(key)
-	if w.covered() {
-		w.behind = is.high
-		w.tally["prompts"]++
+	if !w.covered() {
+		w.chose(is, w.frame())
+		return
 	}
-	if w.activePage == pagePreview {
-		w.forget()
-	}
+	w.covers(is)
+	w.tally["covers"]++
 }
 
-func (w *walk) uncovers() {
-	if w.activePage == pagePreview {
+// closes answers what is over the list, or leaves it, or steps the preview on.
+func (w *walk) closes() {
+	is, yes := w.frame(), w.IntN(2) == 0
+	switch {
+	case w.activePage == pagePreview && yes:
+		w.send(previewStepSessionMsg{delta: 1 - 2*w.IntN(2)})
+		w.last.high = lineID{lineSession, w.preview.session}
+		w.put(w.last.high)
+		w.say("the preview goes on to %v", w.last.high)
+		return
+	case w.activePage == pagePreview:
 		w.send(previewDismissedMsg{})
-	} else {
+		w.noteFold(*w.last, w.frame())
+		is = w.frame()
+	case w.modal == modalSnooze && yes:
+		w.say("y, on %v", is.high)
+		w.snoozer.asked = nil
+		pending := lineID{lineSession, w.pendingSnooze.Name}
+		w.send(press('y'))
+		w.uncovers(is)
+		w.snoozed(is, pending)
+		return
+	case w.modal == modalRename && yes:
+		w.confirmRename()
+	case w.modal == modalKillConfirm && yes:
+		w.confirmKill()
+	case w.modal == modalDeleteProject && yes:
+		w.confirmDelete()
+	default:
 		w.send(keyEsc)
 	}
-	is := w.frame()
-	w.say("and closed, on %v", is.high)
-	if is.high != w.behind {
-		w.older = append(w.older, replacedFrame{aim: w.behind, aimedAt: w.hand.now})
-		w.rest()
-	}
+	w.uncovers(is)
+	w.say("and closed, on %v", w.frame().high)
+}
+
+func (w *walk) confirmRename() {
+	name := w.renameTarget.Name
+	w.send(keyEnter)
+	w.forget()
+	w.tally["renames"]++
+	w.landing = append(w.landing, func() {
+		w.sessions = slices.Clone(w.sessions)
+		for i := range w.sessions {
+			if w.sessions[i].Name == name {
+				w.sessions[i].Label = "renamed " + name
+			}
+		}
+		w.say("%s is renamed", name)
+		w.lands(SessionsMsg{Sessions: slices.Clone(w.sessions)})
+	})
+}
+
+func (w *walk) confirmKill() {
+	name := w.pendingKill.Name
+	w.send(press('y'))
+	w.landing = append(w.landing, func() {
+		w.sessions = without(w.sessions, name)
+		w.say("%s is killed", name)
+		w.lands(SessionsMsg{Sessions: slices.Clone(w.sessions)})
+	})
+}
+
+func (w *walk) confirmDelete() {
+	path := w.pendingDeletePath
+	w.send(press('y'))
+	w.landing = append(w.landing, func() {
+		w.projects = slices.DeleteFunc(slices.Clone(w.projects), func(p project.Project) bool { return p.Path == path })
+		w.say("%s is deleted", path)
+		w.lands(w.catalogNow())
+	})
 }
 
 func (w *walk) act() {
@@ -674,35 +564,35 @@ func (w *walk) act() {
 		w.landing = w.landing[1:]
 		land()
 	case w.covered():
-		if n < 70 {
-			w.uncovers()
+		if n < 80 {
+			w.closes()
 		}
 	case w.typing():
 		w.types()
-	case n < 68:
+	case n < 62:
 		w.arrow()
-	case n < 72:
+	case n < 66:
 		w.chooses("/", keySlash)
-	case w.filtered() && n < 78:
+	case w.filtered() && n < 72:
 		w.chooses("esc, the filter cleared", keyEsc)
 	case w.page == PageProjects:
 		if n < 88 {
-			w.covers()
+			w.opens()
 		}
-	case w.multiSelectMode && n < 94:
+	case w.multiSelectMode && n < 96:
 		w.mark()
 	case w.multiSelectMode:
 		w.chooses("esc, picking no more", keyEsc)
-	case n < 76:
+	case n < 69:
 		w.chooses("s", press('s'))
-	case n < 80:
+	case n < 72:
 		w.chooses("right", keyRight)
-	case n < 84:
+	case n < 75:
 		w.hides()
-	case n < 91:
+	case n < 86:
 		w.snooze()
-	case n < 96:
-		w.covers()
+	case n < 95:
+		w.opens()
 	default:
 		want := w.aimed(w.frame())
 		w.chooses("m", press('m'))
@@ -721,39 +611,49 @@ func (w *walk) types() {
 	w.chooses("typed "+key.String(), key)
 }
 
+// mustCover is what the walks on each page must have done, or the rules went
+// untried.
+var mustCover = map[page][]string{
+	PageSessions: {"arrows", "acted", "taps", "covers", "marks", "snoozes", "asked", "renames"},
+	PageProjects: {"arrows", "acted", "taps", "covers"},
+}
+
 // Changes, keys and taps at random, held to a model of the rules. No key or tap
 // ever acts on what the user can't have meant, and none does nothing where the
 // lists they may have been looking at agree on what it means.
 func TestAListThatMovesUnderTheUser(t *testing.T) {
-	seeds := []uint64{*seenSeed}
-	if *seenSeed == 0 {
-		seeds = make([]uint64, 12)
-		for i := range seeds {
-			seeds[i] = rand.Uint64()
-		}
-	}
+	const enough = 40
 	for name, page := range map[string]page{"sessions": PageSessions, "projects": PageProjects} {
 		t.Run(name, func(t *testing.T) {
+			if *seenSeed != 0 {
+				newWalk(t, *seenSeed, page).walk()
+				return
+			}
 			tally := map[string]int{}
-			for _, seed := range seeds {
-				w := newWalk(t, seed, page)
-				for i := range 250 {
-					w.act()
-					if i%25 == 0 && !w.covered() {
-						w.requireDrawn(w.frame())
-					}
-					w.probe()
-				}
+			covered := func() bool {
+				return !slices.ContainsFunc(mustCover[page], func(what string) bool { return tally[what] == 0 })
+			}
+			for i := 0; i < *seenWalks || !covered() && i < enough; i++ {
+				w := newWalk(t, rand.Uint64(), page)
+				w.walk()
 				for what, n := range w.tally {
 					tally[what] += n
 				}
 			}
 			t.Logf("%v", tally)
-			for _, what := range []string{"arrows", "acted", "taps", "prompts"} {
-				if tally[what] == 0 {
-					t.Errorf("no walk had any %s", what)
-				}
+			if !covered() {
+				t.Errorf("%d walks left out some of %q", enough, mustCover[page])
 			}
 		})
+	}
+}
+
+func (w *walk) walk() {
+	for i := range 250 {
+		w.act()
+		if i%25 == 0 && !w.covered() {
+			w.requireDrawn(w.frame())
+		}
+		w.probe()
 	}
 }

@@ -1,0 +1,324 @@
+package tui
+
+import (
+	"slices"
+	"time"
+)
+
+// What a key or a tap means on a list that moves under the user. The hand below
+// is written from these rules, not from the code, and the walk holds the picker to
+// it.
+//
+//  1. A change that is none of the user's doing leaves a picture of the list it
+//     replaced: what each line stood for, and which were on screen. It is
+//     forgotten 300 ms after it was replaced, always, and the oldest one left is
+//     the one read. Nothing acts through it but by what a line stood for, and only
+//     on what is a line of the list now.
+//  2. What covers the list, a prompt, help, a panel or the preview, hides changes,
+//     not what was last seen. As it closes, the list as it was last drawn is the
+//     picture replaced at that moment, if it differs from the list now. That is
+//     judged before the closing key does anything more.
+//  3. A key of the user's that gives them another list, a filter, an order, a
+//     fold, a group hidden or shown, or a rename, forgets every picture there is.
+//  4. The keys that act on the highlight act on its line. They rest for 300 ms once
+//     anything but the user has moved it: a change, or one behind a cover, from
+//     when that closes.
+//  5. A rest ends when its time is up, or when the user's own key or tap itself puts
+//     the highlight on a line: a tap, the filter's box, or an arrow with no picture
+//     remembered. A key that leaves the highlight where a change put it ends
+//     nothing, and nor does the step of a snooze answered at its prompt, where what
+//     moved behind it began the rest.
+//  6. An arrow steps to the neighbour of the highlighted line in the picture, if
+//     that is a line now. Otherwise, and for a page, it goes by the list as it is,
+//     and unless the picture means the same the keys rest from then. A snooze steps
+//     so too, down to the next session, and never round.
+//  7. A tap means the line drawn on its row in the picture. After the screen has
+//     changed size it acts only where every picture and the list agree, and once
+//     the user's own key or wheel has moved what is in view, no picture there was
+//     says anything of a row.
+
+// frame is a page's list as it stands: what each of its lines is, those from
+// from up to to being on screen, the first on the row top of a screen height
+// rows high.
+type frame struct {
+	lines             []lineID
+	from, to          int
+	top, height       int
+	screenful, onPage int
+	high              lineID
+	filter            string
+	typing            bool
+}
+
+func (f frame) row(y int) lineID {
+	if i := y - f.top + f.from; f.from <= i && i < f.to {
+		return f.lines[i]
+	}
+	return lineID{}
+}
+
+func (f frame) has(id lineID) bool { return id != lineID{} && slices.Contains(f.lines, id) }
+
+func (f frame) samePlaces(o frame) bool {
+	return f.from == o.from && f.to == o.to && f.top == o.top && slices.Equal(f.lines, o.lines)
+}
+
+// stops is each line the highlight can be on, in order.
+func (f frame) stops() []lineID {
+	var stops []lineID
+	for _, id := range f.lines {
+		if id != (lineID{}) && !slices.Contains(stops, id) {
+			stops = append(stops, id)
+		}
+	}
+	return stops
+}
+
+// after is where by goes from the line from: false where the frame has no such
+// line.
+func (f frame) after(from lineID, by move) (lineID, bool) {
+	stops := f.stops()
+	at := slices.Index(stops, from)
+	if at < 0 {
+		return lineID{}, false
+	}
+	n := len(stops)
+	switch by {
+	case lineUp:
+		return stops[(at+n-1)%n], true
+	case lineDown:
+		return stops[(at+1)%n], true
+	case pastSnoozed:
+		for _, id := range stops[at+1:] {
+			if id.kind == lineSession {
+				return id, true
+			}
+		}
+		return from, true
+	case pageUp:
+		return f.pageFrom(stops, at, -1), true
+	}
+	return f.pageFrom(stops, at, 1), true
+}
+
+func (f frame) pageFrom(stops []lineID, at, way int) lineID {
+	if f.onPage > 0 {
+		pages := (len(stops) + f.onPage - 1) / f.onPage
+		if page := at/f.onPage + way; page < 0 || page >= pages {
+			return stops[at]
+		}
+		return stops[min(at+way*f.onPage, len(stops)-1)]
+	}
+	line := slices.Index(f.lines, stops[at])
+	for reach := f.screenful; reach > 0; reach-- {
+		if to := line + way*reach; to >= 0 && to < len(f.lines) && f.lines[to] != (lineID{}) {
+			return f.lines[to]
+		}
+	}
+	return stops[at]
+}
+
+// replacedFrame is a frame the user may still be aiming at. aim is what would be
+// highlighted had it stayed, by the user's keys since.
+type replacedFrame struct {
+	frame
+	at  time.Time
+	aim lineID
+	// aimedAt is when a key was last pressed that may have been meant for it: what
+	// follows at once was on its way with that key.
+	aimedAt time.Time
+	// scrolled is whether the user has moved what is in view since.
+	scrolled bool
+}
+
+func (f replacedFrame) meant(now time.Time) bool {
+	return now.Sub(f.at) < moveSettle || now.Sub(f.aimedAt) < moveSettle
+}
+
+// hand is what the user may be aiming at, and until when the keys that act on the
+// highlight rest.
+type hand struct {
+	now    time.Time
+	frames []replacedFrame
+	// older are forgotten, but what was highlighted in them is still what the user
+	// may take to be.
+	older  []replacedFrame
+	rested time.Time
+	// kept is whether the rest is one an arrow began, or one a key of the user's that
+	// moved the highlight left standing.
+	kept bool
+	// read is the picture the last arrow was read from, and mixed whether the one
+	// before it, in the same moment, was read from another.
+	read, arrowed time.Time
+	mixed         bool
+	// strayed is whether an arrow was pressed while the keys rested, stepping from a
+	// line a change put the highlight on. The rest is counted from the change, not the
+	// arrow, so a key pressed just after that arrow can come once it is over.
+	strayed bool
+	// last is the list as it was last drawn, under what covers it, nil for nothing.
+	last *frame
+}
+
+func (h *hand) pass(d time.Duration) {
+	h.now = h.now.Add(d)
+	for len(h.frames) > 0 && h.now.Sub(h.frames[0].at) >= moveSettle {
+		h.older, h.frames = append(h.older, h.frames[0]), h.frames[1:]
+	}
+	h.older = slices.DeleteFunc(h.older, func(f replacedFrame) bool { return !f.meant(h.now) })
+	h.strayed = h.strayed && len(h.older)+len(h.frames) > 0
+}
+
+func (h *hand) rest()         { h.rested, h.kept = h.now.Add(moveSettle), false }
+func (h *hand) resting() bool { return h.now.Before(h.rested) }
+
+// changed is a change of none of the user's doing.
+func (h *hand) changed(was, is frame) {
+	if h.last == nil {
+		h.replace(was, is)
+	}
+}
+
+func (h *hand) covers(was frame) { h.last = &was }
+
+// uncovers is the list drawn again, as is before the closing key does any more.
+func (h *hand) uncovers(is frame) {
+	last := *h.last
+	h.last = nil
+	h.replace(last, is)
+}
+
+func (h *hand) replace(was, is frame) {
+	replaced := replacedFrame{frame: was, at: h.now, aim: was.high}
+	switch {
+	case !was.samePlaces(is):
+		h.frames = append(h.frames, replaced)
+	case was.high != is.high:
+		h.older = append(h.older, replaced)
+	}
+	if was.high != is.high {
+		h.rest()
+	}
+}
+
+// chose is a key of the user's, no arrow, that left the list as it is now.
+func (h *hand) chose(was, is frame) {
+	another := was.filter != is.filter || !slices.Equal(was.lines, is.lines)
+	if another {
+		h.forget()
+	} else {
+		h.viewed(was, is)
+	}
+	switch inBox := was.typing || is.typing; {
+	case inBox && (was.filter != is.filter || was.high != is.high):
+		h.put(is.high)
+	case another && !h.resting():
+		h.older = nil
+	case was.high != is.high:
+		h.kept = h.resting()
+	}
+}
+
+// viewed notes whether a key or a tap of the user's moved what is in view.
+func (h *hand) viewed(was, is frame) {
+	if was.samePlaces(is) {
+		return
+	}
+	for i := range h.frames {
+		h.frames[i].scrolled = true
+	}
+}
+
+// forget has nothing more read from the frames.
+func (h *hand) forget() { h.older, h.frames = append(h.older, h.frames...), nil }
+
+// put is the user's own key or tap putting the highlight on the line id.
+func (h *hand) put(id lineID) {
+	h.rested, h.older, h.mixed, h.strayed = time.Time{}, nil, false, false
+	for i := range h.frames {
+		h.frames[i].aim = id
+	}
+}
+
+// step is where by takes the highlight from the line from.
+func (h *hand) step(is frame, from lineID, by move) lineID {
+	h.strayed = h.strayed || h.resting()
+	if by != pastSnoozed && len(h.frames) == 0 {
+		h.rested = time.Time{}
+	}
+	h.follow()
+	to := h.stepTo(is, from, by)
+	h.kept = h.resting()
+	return to
+}
+
+// follow notes which picture an arrow is read from: the oldest may lapse between
+// one arrow and the next.
+func (h *hand) follow() {
+	var read time.Time
+	if len(h.frames) > 0 {
+		read = h.frames[0].at
+	}
+	quick := h.now.Sub(h.arrowed) < moveSettle
+	h.mixed = quick && (h.mixed || !read.Equal(h.read))
+	h.read, h.arrowed = read, h.now
+}
+
+func (h *hand) stepTo(is frame, from lineID, by move) lineID {
+	to, ok := is.after(from, by)
+	if !ok {
+		to = is.high
+	}
+	if len(h.frames) == 0 {
+		h.older = nil
+		return to
+	}
+	meant, told := h.frames[0].after(from, by)
+	for _, frames := range [][]replacedFrame{h.older, h.frames} {
+		for i, f := range frames {
+			frames[i].aim, _ = f.after(f.aim, by)
+			frames[i].aimedAt = h.now
+		}
+	}
+	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == pastSnoozed; {
+	case told && ok && meant == to:
+	case told && !paged && moves && is.has(meant):
+		return meant
+	default:
+		h.rest()
+	}
+	return to
+}
+
+// tapped is what a tap on the row y is meant for, on a line now or not, and
+// whether every list it may have been aimed at has the same there.
+func (h *hand) tapped(is frame, y int) (id lineID, agreed bool) {
+	id, agreed = is.row(y), true
+	resized, first := false, true
+	for _, f := range h.frames {
+		if f.scrolled {
+			continue
+		}
+		if first {
+			id, first = f.row(y), false
+		}
+		agreed = agreed && f.row(y) == is.row(y)
+		resized = resized || f.height != is.height
+	}
+	if resized && !agreed || id.kind != lineSession && id.kind != lineProject {
+		return lineID{}, agreed
+	}
+	return id, agreed
+}
+
+// agreed is whether every list the user may have been looking at has the same line
+// highlighted, after their keys since, as the list as it is; and aimedAt whether
+// any has, true where they can have seen no other list.
+func (h *hand) agreed(is frame) bool {
+	return !slices.ContainsFunc(slices.Concat(h.older, h.frames), func(f replacedFrame) bool { return f.aim != is.high })
+}
+
+func (h *hand) aimedAt(is frame) bool {
+	seen := slices.Concat(h.older, h.frames)
+	lately := func(f replacedFrame) bool { return h.now.Sub(f.at) < moveSettle }
+	return !slices.ContainsFunc(seen, lately) || slices.ContainsFunc(seen, func(f replacedFrame) bool { return f.aim == is.high })
+}

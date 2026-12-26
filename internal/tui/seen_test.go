@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
@@ -249,7 +250,7 @@ func TestAResizeForgetsNothing(t *testing.T) {
 	p.moveSessionCursor("s01")
 	moved, still := p.firstListRow()+screenRow(t, p.Model, "s03"), p.firstListRow()+screenRow(t, p.Model, "s00")
 	p.Model = resizedTo(t, listed(t, p.Model, without(sessions, "s01")), 120, 11)
-	if lately := p.lately(); len(lately) != 2 || !lately[1].resized {
+	if lately := p.lately(); len(lately) != 2 || lately[1].height == p.termHeight {
 		t.Fatal("setup: the resize left the list as it was")
 	}
 	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "" {
@@ -542,5 +543,128 @@ func TestAPageDownAsTheScreenGrew(t *testing.T) {
 	if _, cmd := pressKeys(p.Model, pageDownKey, keyEnter); cmd != nil {
 		cmd()
 		t.Errorf("Enter opened %s, on the page the user was leaving", creator.dir)
+	}
+}
+
+// Clearing a filter leaves the highlight on the neighbour a change put it on, so
+// the keys go on resting.
+func TestClearingAFilterEndsNoRest(t *testing.T) {
+	t.Run("on the sessions", func(t *testing.T) {
+		sessions := workingSessions(4)
+		p := watchedList(t, sessions...)
+		snoozer := &snoozerStub{}
+		p.sessionSnoozer = snoozer
+		p.Model, _ = pressKeys(p.Model, keySlash, press('s'), keyEnter)
+		p.moveSessionCursor("s01")
+		p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
+		m, _ := pressKeys(p.Model, keyEsc)
+		if m.sessionList.FilterState() != list.Unfiltered {
+			t.Fatal("setup: esc left the filter")
+		}
+		if opened, _ := pressKeys(m, keyEnter); opened.Selected() != "" {
+			t.Errorf("Enter opened %q, want nothing", opened.Selected())
+		}
+		if pressKeys(m, press('z')); len(snoozer.asked) != 0 {
+			t.Errorf("z snoozed %q, want nothing", snoozer.asked)
+		}
+	})
+	t.Run("on the projects", func(t *testing.T) {
+		p := watchedList(t)
+		creator := &recordingCreator{}
+		p.sessionCreator, p.activePage = creator, PageProjects
+		stored := orderedCatalog().Projects
+		p.Model, _ = pressKeys(p.Model, keySlash, press('c'), press('o'), press('d'), press('e'), keyEnter, keyDown)
+		gone := idOf(p.projectList.SelectedItem())
+		left := slices.DeleteFunc(slices.Clone(stored), func(q project.Project) bool { return q.Path == gone.key })
+		p.Model = asModel(t, dropCmd(p.Update(ProjectsLoadedMsg{Projects: left})))
+		m, _ := pressKeys(p.Model, keyEsc)
+		if m.projectList.FilterState() != list.Unfiltered || len(m.projectList.Items()) != len(stored)-1 {
+			t.Fatal("setup: esc left the filter, or no project went")
+		}
+		if _, cmd := pressKeys(m, keyEnter); cmd != nil {
+			cmd()
+			t.Errorf("Enter opened %s, want nothing", creator.dir)
+		}
+	})
+}
+
+// What covers the list hides what changes, not what was last seen of it.
+func TestTheListLastSeenBehindACover(t *testing.T) {
+	sessions := workingSessions(4)
+	between := append(slices.Clone(sessions), doing("new", agents.Working, 150*time.Second))
+	for name, tt := range map[string]struct{ open, shut tea.Msg }{
+		"the preview":     {keySpace, previewDismissedMsg{}},
+		"help":            {press('?'), keyEsc},
+		"the theme panel": {press('t'), keyEsc},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedList(t, sessions...)
+			p.history = newPreviewHistory(keymapParityHistory{})
+			p.themeState.source = newOpenThemeSource(themeOpenTestUnion())
+			p.moveSessionCursor("s01")
+			row := p.firstListRow() + screenRow(t, p.Model, "s02")
+			p.Model = asModel(t, dropCmd(p.Update(tt.open)))
+			p.Model = listed(t, p.Model, between)
+			*p.now = p.now.Add(time.Minute)
+			p.Model = asModel(t, dropCmd(p.Update(tt.shut)))
+			if m, _ := pressKeys(p.Model, keyDown, keyEnter); m.Selected() != "s02" {
+				t.Errorf("↓⏎ opened %q, want s02, last seen below s01", m.Selected())
+			}
+			if m, _ := tapAt(t, p.Model, row); m.Selected() != "s02" {
+				t.Errorf("a tap where s02 was last seen opened %q", m.Selected())
+			}
+			*p.now = p.now.Add(moveSettle)
+			if m, _ := pressKeys(p.Model, keyDown, keyEnter); m.Selected() != "new" {
+				t.Errorf("a moment later ↓⏎ opened %q, want new", m.Selected())
+			}
+		})
+	}
+}
+
+// Each y steps on to the next session, which is no change behind the prompt.
+func TestSnoozingSeveralThatAskFirst(t *testing.T) {
+	p := watchedList(t, workingSessions(4)...)
+	snoozer := &snoozerStub{working: []string{"s01"}, untold: []string{"s02"}}
+	p.sessionSnoozer = snoozer
+	p.moveSessionCursor("s01")
+	pressKeys(p.Model, press('z'), press('y'), press('z'), press('y'))
+	if got := strings.Join(snoozer.asked, " "); got != "s01 s02" {
+		t.Errorf("z y z y snoozed %q, want s01 and s02", got)
+	}
+}
+
+// Once the user has moved what is in view, a row is what is on it now. An arrow
+// goes on by the list they saw.
+func TestATapAfterTheUserScrolled(t *testing.T) {
+	sessions := workingSessions(40)
+	p := watchedList(t, sessions...)
+	p.Model = stood(resizedTo(t, p.Model, 120, 20))
+	p.moveSessionCursor("s01")
+	p.Model = listed(t, p.Model, append(slices.Clone(sessions), doing("new", agents.Asking, 0)))
+	m, _ := pressKeys(p.Model, pageDownKey)
+	if m.sessionList.offset == p.sessionList.offset {
+		t.Fatal("setup: the page down left the view as it was")
+	}
+	for _, y := range []int{3, 6} {
+		row := m.firstListRow() + y
+		want := m.look().on(row)
+		if opened, _ := tapAt(t, m, row); want.kind != lineSession || opened.Selected() != want.key {
+			t.Errorf("a tap on %q opened %q", want.key, opened.Selected())
+		}
+	}
+}
+
+// What went from behind its own prompt rests the keys, though the y that answers
+// it steps on: the step starts from a neighbour the user never saw highlighted.
+func TestSnoozingASessionThatWentBehindItsPrompt(t *testing.T) {
+	sessions := workingSessions(5)
+	p := watchedList(t, sessions...)
+	snoozer := &snoozerStub{working: []string{"s01"}}
+	p.sessionSnoozer = snoozer
+	p.moveSessionCursor("s01")
+	p.Model, _ = pressKeys(p.Model, press('z'))
+	p.Model = listed(t, p.Model, without(sessions, "s01"))
+	if m, _ := pressKeys(p.Model, press('y'), keyEnter); m.Selected() != "" {
+		t.Errorf("z y⏎ opened %q, want nothing", m.Selected())
 	}
 }
