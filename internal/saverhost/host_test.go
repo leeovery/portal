@@ -3,6 +3,7 @@ package saverhost_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -1017,6 +1018,30 @@ func TestProve(t *testing.T) {
 
 			if err := newHost(t, backendtest.New(), p).Prove(daemonPID); !errors.Is(err, saverhost.ErrNotSaverDaemon) {
 				t.Errorf("Prove of argv %q = %v, want ErrNotSaverDaemon", argv, err)
+			}
+		}
+	})
+
+	// Its arguments are somebody's own command, which may hold a secret, and the
+	// error reaches the log.
+	t.Run("a process whose argv names no daemon is named, and nothing of its arguments", func(t *testing.T) {
+		const secret = "TOKEN=hunter2"
+		self, err := proctable.Read(os.Getpid())
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := daemon(nil)
+		d.argv = []string{"/opt/bin/deploy", "--now", secret}
+		p := newProcs(map[int]*proc{self.PID: d})
+
+		err = newHost(t, backendtest.New(), p).Prove(self.PID)
+
+		if want := fmt.Sprintf("no portal state daemon but process %d, a %q", self.PID, self.Command); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("Prove = %v, want it to say %s", err, want)
+		}
+		for _, word := range []string{secret, "deploy", "--now"} {
+			if err != nil && strings.Contains(err.Error(), word) {
+				t.Errorf("Prove = %v, which quotes %q of its command line", err, word)
 			}
 		}
 	})

@@ -29,11 +29,13 @@ const (
 	// panel it ends besides.
 	sweepRun = 2 * saverhost.ReadCeiling
 	// saverRun is the read of whether a saver runs; the judgement of one
-	// found, and the end of one Portal can't use; the listing of the sessions
-	// to mark owed, whose write waits on commit.lock besides; then the wait
-	// for saver.lock, which an uninstall may hold, then the ensure's own run,
-	// which that wait outlasts.
-	saverRun = saverhost.ReadCeiling + saverhost.JudgeRun + saverhost.ReadCeiling + 2*saverhost.LockWait
+	// found, and the end of one Portal can't use; the second ask of one that
+	// gave no answer, the wait for it, then whether it runs and what it speaks;
+	// the listing of the sessions to mark owed, whose write waits on commit.lock
+	// besides; then the wait for saver.lock, which an uninstall may hold, then
+	// the ensure's own run, which that wait outlasts.
+	saverRun = saverhost.ReadCeiling + saverhost.JudgeRun + backend.RecheckAfter + 2*saverhost.ReadCeiling +
+		saverhost.ReadCeiling + 2*saverhost.LockWait
 	// restoreRun is restore's listings: before its first session, after its
 	// first pass, for a session made whose helper died, and once its retries
 	// end, for one made after all or remade whose helper died too. Its read of
@@ -89,6 +91,10 @@ const LockNotice = time.Second
 // work that must not race a bootstrap's restore, reading only Lock, Notice
 // and Logger.
 type Locked struct {
+	// LookAhead looks at the folders of the sessions the bootstrap may restore,
+	// before the lock is taken: a disk that doesn't answer must hold up none but
+	// this bootstrap. Nil looks at none.
+	LookAhead func(ctx context.Context)
 	// Lock takes bootstrap.lock, waiting within its bound, and returns its
 	// release.
 	Lock func(ctx context.Context) (release func(), err error)
@@ -103,12 +109,15 @@ type Locked struct {
 
 var _ Runner = Locked{}
 
-// Run takes the lock, then runs the bootstrap if one is still owed. A wait
-// for the lock past its notice is told to ctx's progress emitter, once. A lock
-// it can't take, another bootstrap holding it past its bound included, is
-// fatal, and nothing runs.
+// Run looks ahead, takes the lock, then runs the bootstrap if one is still
+// owed. A wait for the lock past its notice is told to ctx's progress emitter,
+// once. A lock it can't take, another bootstrap holding it past its bound
+// included, is fatal, and nothing runs.
 func (l Locked) Run(ctx context.Context) ([]Warning, error) {
 	start := time.Now()
+	if l.LookAhead != nil {
+		l.LookAhead(ctx)
+	}
 	release, err := l.Hold(ctx)
 	if err != nil {
 		return nil, err

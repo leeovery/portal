@@ -92,6 +92,15 @@ func SessionsUnlistedWarning() Warning {
 	}}
 }
 
+// UnlookedWarning is a restore that left sessions asleep, where they start never
+// having been looked at, for the next command to look again.
+func UnlookedWarning(logPath string) Warning {
+	return Warning{Lines: []string{
+		"Portal couldn't check the folders of some sessions — they were left asleep; it will try again on the next command.",
+		checkLog(logPath),
+	}}
+}
+
 // UnjudgedWarning is a saver whose zmx protocol Portal couldn't judge, or no
 // saver to judge it by, so restore is left for the next command.
 func UnjudgedWarning() Warning {

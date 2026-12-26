@@ -199,7 +199,7 @@ func (w *rebootWorld) bootEnv() []string {
 
 // restorer is a Restorer over b and the saved state, logging to a sink of its
 // own.
-func (w *rebootWorld) restorer(t *testing.T, b *zmx.Backend) (*restore.Restorer, *logtest.Sink) {
+func (w *rebootWorld) restorer(t *testing.T, b *zmx.Backend) (looking, *logtest.Sink) {
 	t.Helper()
 	logger, sink := logtest.NewCaptureLogger(t)
 	r, err := restore.New(restore.Config{Backend: b, StateDir: w.saver.StateDir, Exe: w.binary, Logger: logger, Eager: func() (func(string) bool, error) {
@@ -208,7 +208,7 @@ func (w *rebootWorld) restorer(t *testing.T, b *zmx.Backend) (*restore.Restorer,
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r, sink
+	return looking{r}, sink
 }
 
 func (w *rebootWorld) restore(t *testing.T, b *zmx.Backend) {

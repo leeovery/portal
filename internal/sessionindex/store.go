@@ -83,14 +83,14 @@ func outcomeOf(read []Entry, idx Index) Outcome {
 
 // Update reads the index in dir under the exclusive commit lock, the one the
 // state saver's commit cycle holds, and runs fn on it. When fn returns nil
-// having changed something through Index's methods, it stamps saved_at and
-// replaces sessions.json atomically, returning what that write dropped; when
-// fn changes nothing or errors, nothing is written, and fn's error is
-// returned as fn gave it. A lock not granted within the bound returns an error
-// wrapping commitlock.ErrHeld with nothing read or written, and an index that
-// cannot be read or decoded is returned as an error with fn never run. The
-// outcome is empty whenever nothing was written. via records the calling
-// surface: cli, tui or internal.
+// having changed something through Index's methods, or the read having put an
+// entry right (Decode), it stamps saved_at and replaces sessions.json
+// atomically, returning what that write dropped; when fn changes nothing or
+// errors, nothing is written, and fn's error is returned as fn gave it. A lock
+// not granted within the bound returns an error wrapping commitlock.ErrHeld
+// with nothing read or written, and an index that cannot be read or decoded is
+// returned as an error with fn never run. The outcome is empty whenever nothing
+// was written. via records the calling surface: cli, tui or internal.
 func Update(dir, via string, fn func(*Index) error) (Outcome, error) {
 	return UpdateThen(dir, via, fn, nil)
 }

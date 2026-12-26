@@ -86,9 +86,13 @@ type historian interface {
 // to leave alone, neither captured nor a capture of it named: one Portal is
 // restoring, whose screen may show a replay half done, and one being snoozed,
 // or left asleep already, whose snooze takes its last capture itself, into the
-// same files.
+// same files. A hydrating flag an earlier snooze raised is no restore's, so it
+// holds up no later one.
 func (sb *scrollback) withheld(session string, e sessionindex.Entry) bool {
-	return state.Hydrating.Raised(sb.dir, session) || !sb.forSnooze && (e.LeftAsleep() || state.Snoozing.Raised(sb.dir, session))
+	if sb.forSnooze {
+		return !e.Asleep.Flagged && state.Hydrating.Raised(sb.dir, session)
+	}
+	return e.LeftAsleep() || state.Hydrating.Raised(sb.dir, session) || state.Snoozing.Raised(sb.dir, session)
 }
 
 // overtaken is why a capture of the session isn't to land, asked as the last

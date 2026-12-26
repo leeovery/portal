@@ -370,12 +370,14 @@ type Backend interface {
 	// The caller closes the Listening. It fails as Session does, but that a
 	// session which doesn't answer is still listened to.
 	Listen(ctx context.Context, name string) (Listening, error)
-	// Foreground is the program each of sessions runs in the foreground of its
+	// Foreground is the programs each of sessions runs in the foreground of its
 	// terminal, by name, in one read of the processes and asking no session: the
-	// process WorkDir reads the directory of. One at its shell is left out,
-	// since a shell is no program, and so is one with several in the foreground,
-	// as a pipeline has. It fails when no process can be read.
-	Foreground(sessions []Session) (map[string]Process, error)
+	// first on the way down from its shells that is no shell, whose own children
+	// aren't told. It is one alone, or several that nothing tells apart, as the
+	// programs of a pipeline are, or a script's and a helper it started beside it.
+	// A session with nothing there but its shell is left out. It fails when no
+	// process can be read.
+	Foreground(sessions []Session) (map[string][]Process, error)
 	// ReachEnv is what another process needs in its environment, as NAME=value
 	// entries, to reach the sessions this backend reaches.
 	ReachEnv() []string

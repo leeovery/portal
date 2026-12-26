@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/leeovery/portal/internal/fileutil"
 )
 
 // gitBound is how long one git command that finds a project may run: a disk
@@ -34,28 +36,6 @@ var (
 	errNoWorkTree    = errors.New("in no git working tree")
 )
 
-// within is what ask answers, or ctx's error once ctx is done. A disk that has
-// gone away can hold a system call past any end put to it, so an ask that
-// doesn't answer in time is left behind.
-func within[T any](ctx context.Context, ask func() (T, error)) (T, error) {
-	type answer struct {
-		value T
-		err   error
-	}
-	answered := make(chan answer, 1)
-	go func() {
-		value, err := ask()
-		answered <- answer{value, err}
-	}()
-	select {
-	case a := <-answered:
-		return a.value, a.err
-	case <-ctx.Done():
-		var none T
-		return none, ctx.Err()
-	}
-}
-
 // GitRunner runs commands for ResolveProject, each ended once gitBound passes
 // or ctx is done.
 type GitRunner struct {
@@ -75,7 +55,7 @@ func (r GitRunner) Run(name string, args ...string) (string, error) {
 	// A process git leaves behind may hold its output open past its end.
 	cmd.WaitDelay = 100 * time.Millisecond
 
-	out, err := within(ctx, cmd.Output)
+	out, err := fileutil.Within(ctx, cmd.Output)
 	if ctx.Err() != nil {
 		return "", fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), ctx.Err())
 	}
@@ -148,7 +128,7 @@ func ResolveProject(dir string, runner CommandRunner) (string, error) {
 func lookFor(dir string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), diskBound)
 	defer cancel()
-	_, err := within(ctx, func() (os.FileInfo, error) { return stat(dir) })
+	_, err := fileutil.Within(ctx, func() (os.FileInfo, error) { return stat(dir) })
 	if errors.Is(err, fs.ErrNotExist) {
 		return ErrDirGone
 	}

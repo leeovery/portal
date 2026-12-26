@@ -52,6 +52,12 @@ func (s fakeSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	return held
 }
 
+// HoldRunningTogether has the Fake report two programs in the foreground.
+func (s fakeSubject) HoldRunningTogether(t *testing.T, name string) {
+	held := s.Hold(t, name, backendtest.Answering)
+	s.f.SetForeground(name, backend.Process{PID: 5002, Started: held.Created}, backend.Process{PID: 5003, Started: held.Created})
+}
+
 // HoldRecordingNone replaces the session held with one of no Dir.
 func (s fakeSubject) HoldRecordingNone(t *testing.T, name, dir string) {
 	held := s.HoldWorkingIn(t, name, dir)

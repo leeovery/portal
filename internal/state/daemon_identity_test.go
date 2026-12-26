@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"strings"
 	"testing"
 )
 
@@ -170,6 +171,24 @@ func TestIdentifyDaemon_TransientErrorWhenPSOutputIsSingleToken(t *testing.T) {
 	}
 	if got != 0 {
 		t.Errorf("got = %v; want 0 on transient error", got)
+	}
+}
+
+// What ps prints is a process's whole command line, which may hold a secret, and
+// the error reaches the log.
+func TestIdentifyDaemon_AnErrorQuotesNothingPSPrinted(t *testing.T) {
+	const secret = "TOKEN=hunter2"
+	for name, ps := range map[string]func(int) (string, error){
+		"a ps that failed part way": func(int) (string, error) { return "deploy deploy --now " + secret + "\n", psExited() },
+		"a line that doesn't parse": func(int) (string, error) { return secret + "\n", nil },
+	} {
+		t.Run(name, func(t *testing.T) {
+			withIdentifyPSFake(t, ps)
+
+			if _, err := IdentifyDaemon(1234); err == nil || strings.Contains(err.Error(), secret) {
+				t.Errorf("IdentifyDaemon = %v, want an error that quotes nothing ps printed", err)
+			}
+		})
 	}
 }
 

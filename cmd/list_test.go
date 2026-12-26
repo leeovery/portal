@@ -207,6 +207,14 @@ func TestListCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("nor does anything in one act on the terminal", func(t *testing.T) {
+		fake := backendtest.New(backend.Session{Name: "api", Dir: "/work/\x1b[2Ja\u009bb\u202ec\u2028d", Created: joinCreated})
+		stageList(t, fake, false)
+		if got := strings.Split(strings.TrimSpace(runList(t, "--long")), "    "); len(got) != 7 || got[3] != "/work/ [2Ja b c d" {
+			t.Errorf("columns = %q, want 7, the folder fourth, with nothing in it but what shows", got)
+		}
+	})
+
 	t.Run("it surfaces a listing error rather than printing an empty list", func(t *testing.T) {
 		fake := twoSessions()
 		sentinel := errors.New("zmx dir unreadable")

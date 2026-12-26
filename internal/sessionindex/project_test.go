@@ -74,7 +74,7 @@ func TestAnEntryKeepsItsProject(t *testing.T) {
 		}
 	}
 	sleep := func(idx *sessionindex.Index) error {
-		if !idx.Sleep("api", made, 41, made, sessionindex.AsleepBySnooze) {
+		if !idx.Sleep("api", made, 41, sessionindex.Asleep{At: made, By: sessionindex.AsleepBySnooze}) {
 			t.Error("Sleep marked nothing")
 		}
 		return nil

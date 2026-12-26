@@ -15,7 +15,10 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/programstatus"
+	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/tui"
 )
 
 // stageSnoozeLine is stageSnoozable with more in it: web runs too, both twin
@@ -147,7 +150,7 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 	stage := func(t *testing.T, state programstatus.State) *backendtest.Fake {
 		t.Helper()
 		fake, dir := stageSnoozeLine(t)
-		stageAgents(t, dir, agents.Records{"api-x7Kd9a": heardRecord(state, joinCreated, thisProcess(t))})
+		stageAgents(t, dir, agents.Records{"api-x7Kd9a": heardRecord(state, joinCreated, suspendedProgram(t))})
 		return fake
 	}
 
@@ -177,7 +180,7 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 	} {
 		t.Run("at work "+name+", it is left running but for --force", func(t *testing.T) {
 			fake, dir := stageSnoozeLine(t)
-			stageAgents(t, dir, agents.Records{"api-x7Kd9a": tc.heard(heardRecord(programstatus.Working, joinCreated, thisProcess(t)))})
+			stageAgents(t, dir, agents.Records{"api-x7Kd9a": tc.heard(heardRecord(programstatus.Working, joinCreated, suspendedProgram(t)))})
 
 			_, _, err := runRootCmd(t, "snooze", "api-x7Kd9a")
 			if err == nil || !strings.Contains(err.Error(), "api-x7Kd9a was left running: "+tc.why) || len(killed(fake)) != 0 {
@@ -246,6 +249,14 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 		})
 	}
 
+	t.Run("one idle, running on in the background, is left running, since it may be at work", func(t *testing.T) {
+		fake, dir := stageSnoozeLine(t)
+		stageAgents(t, dir, agents.Records{"api-x7Kd9a": heardRecord(programstatus.Idle, joinCreated, backgroundProgram(t))})
+		if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a"); err == nil || !strings.Contains(err.Error(), "nothing says whether its program is working. --force") || len(killed(fake)) != 0 {
+			t.Errorf("error = %v, ended %q; want it left, since nothing can tell", err, killed(fake))
+		}
+	})
+
 	t.Run("one nothing can tell of is left running, but for --force", func(t *testing.T) {
 		fake, dir := stageSnoozeLine(t)
 		if err := os.WriteFile(agents.Path(dir), []byte("{"), 0o600); err != nil {
@@ -258,6 +269,65 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 			t.Errorf("with --force: error = %v, ended %q; want it snoozed", err, killed(fake))
 		}
 	})
+}
+
+// A snooze can wait seconds for a session another terminal is opening, whose
+// program may be given work meanwhile.
+func TestSnooze_AProgramThatBeginsWorkingAsItsSessionIsLocked(t *testing.T) {
+	stage := func(t *testing.T) (b backend.Backend, fake *backendtest.Fake, dir string) {
+		t.Helper()
+		fake, dir = stageSnoozeLine(t)
+		stageAgents(t, dir, agents.Records{"api-x7Kd9a": heardRecord(programstatus.Idle, joinCreated, thisProcess(t))})
+		b = &worksOnceLocked{envBackend: envBackend{Fake: fake, env: attachEnv}, t: t, dir: dir}
+		withBackendDeps(t, BackendDeps{Backend: b})
+		return b, fake, dir
+	}
+
+	t.Run("is left running by the command, as it was", func(t *testing.T) {
+		_, fake, dir := stage(t)
+		before := entryOf(t, dir, "api-x7Kd9a")
+
+		_, _, err := runRootCmd(t, "snooze", "api-x7Kd9a")
+
+		if want := "api-x7Kd9a was left running: its program is working. --force snoozes it all the same, cutting that short"; err == nil || err.Error() != want {
+			t.Errorf("error = %v, want %q", err, want)
+		}
+		if after := entryOf(t, dir, "api-x7Kd9a"); after != before || len(killed(fake)) != 0 || state.Snoozing.Raised(dir, "api-x7Kd9a") {
+			t.Errorf("entry = %+v, ended %q; want nothing done", after, killed(fake))
+		}
+	})
+
+	t.Run("goes with --force", func(t *testing.T) {
+		_, fake, _ := stage(t)
+		if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a", "--force"); err != nil || !slices.Equal(killed(fake), []string{"api-x7Kd9a"}) {
+			t.Errorf("error = %v, ended %q; want it snoozed", err, killed(fake))
+		}
+	})
+
+	t.Run("goes from the list, whose question was answered", func(t *testing.T) {
+		b, fake, _ := stage(t)
+		result := (&pickerSnoozer{ctx: t.Context(), b: b}).Snooze(tui.Session{Name: "api-x7Kd9a", Label: "api work"})
+		if err := result(); err != nil || !slices.Equal(killed(fake), []string{"api-x7Kd9a"}) {
+			t.Errorf("error = %v, ended %q; want it snoozed", err, killed(fake))
+		}
+	})
+}
+
+// worksOnceLocked has api's program begin working as its session is read under
+// its take lock, and never before.
+type worksOnceLocked struct {
+	envBackend
+	t   *testing.T
+	dir string
+}
+
+func (b *worksOnceLocked) Session(ctx context.Context, name string) (backend.Session, error) {
+	if release, err := runnerreg.New(b.dir).LockTake(ctx, name, 0); err == nil {
+		release()
+	} else {
+		stageAgents(b.t, b.dir, agents.Records{"api-x7Kd9a": heardRecord(programstatus.Working, joinCreated, thisProcess(b.t))})
+	}
+	return b.envBackend.Session(ctx, name)
 }
 
 // lateInListings lists every session as missed leaves it, each answering when it

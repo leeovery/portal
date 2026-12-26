@@ -191,7 +191,7 @@ func (s *Saver) settleAsleep(idx *sessionindex.Index) {
 }
 
 func elsewhere(idx *sessionindex.Index) {
-	idx.Sleep("a", at, 0, at, sessionindex.AsleepBySnooze)
+	idx.Sleep("a", at, 0, sessionindex.Asleep{At: at, By: sessionindex.AsleepBySnooze})
 	idx.Wake("a", at, 0, sessionindex.Rule{})
 }
 `

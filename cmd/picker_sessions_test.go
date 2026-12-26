@@ -26,6 +26,9 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 	stopped := made.Add(time.Hour)
 
 	entry := func(asleep sessionindex.Asleep) sessionindex.Entry {
+		if asleep != (sessionindex.Asleep{}) {
+			asleep.CreatedAt, asleep.PID = made, pid
+		}
 		return sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid, Owed: true, Asleep: asleep}
 	}
 	heard := func(t *testing.T, said programstatus.State) agents.Records {
