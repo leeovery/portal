@@ -42,6 +42,9 @@ type Process struct {
 	// process's controlling terminal, the one the terminal's input reaches;
 	// meaningless without a terminal.
 	ForegroundGroup int
+	// Stopped reports a process that runs no further until it is continued, as
+	// one suspended with ctrl-Z doesn't.
+	Stopped bool
 	// Gone reports a process that has exited or is exiting, a zombie among
 	// them, which List still lists.
 	Gone bool
@@ -57,6 +60,38 @@ var shells = map[string]bool{
 	"sh": true, "bash": true, "zsh": true, "dash": true, "fish": true,
 	"ksh": true, "mksh": true, "tcsh": true, "csh": true,
 	"nu": true, "pwsh": true, "elvish": true,
+}
+
+// Table is a listing of the processes, by pid.
+type Table map[int]Process
+
+// TableOf is the listing procs as a Table.
+func TableOf(procs []Process) Table {
+	t := make(Table, len(procs))
+	for _, p := range procs {
+		t[p.PID] = p
+	}
+	return t
+}
+
+// HavingTerminal is every process that has the terminal p is on: each live one
+// in its foreground group, and each ancestor of one, as a program that waits on
+// a shell it runs, whose jobs have groups of their own, is. A process on no
+// terminal is on none that any has.
+func (t Table) HavingTerminal(p Process) map[int]bool {
+	having := map[int]bool{}
+	if !p.Terminal {
+		return having
+	}
+	for _, member := range t {
+		if member.Group != p.ForegroundGroup || member.Gone {
+			continue
+		}
+		for at := member.PID; at > 0 && !having[at]; at = t[at].PPID {
+			having[at] = true
+		}
+	}
+	return having
 }
 
 // Shell reports whether the process runs a shell, a shell script's included.

@@ -116,7 +116,7 @@ To end a session for good, kill it.
 
 ## Inside a session
 
-Portal runs `zmx attach` itself and stays running while you're attached, watching for [its own keys](#keys-in-a-session). Inside a session, Portal switches the terminal you typed in rather than attaching within it, so sessions never nest. When the session itself ends, Portal exits to the shell as plain `zmx attach` would.
+Portal runs `zmx attach` itself and stays running while you're attached, watching for [its own keys](#keys-in-a-session). Inside a session, Portal switches the terminal you typed in rather than attaching within it, so sessions never nest. Keys you type while it switches are dropped: they reach neither session. When the session itself ends, Portal exits to the shell as plain `zmx attach` would.
 
 ## Labels
 

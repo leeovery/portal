@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -14,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/logtest"
@@ -356,6 +359,26 @@ func TestStart_Several(t *testing.T) {
 
 		if !errors.Is(err, backend.ErrUnsupportedProtocol) || len(w.created()) != 1 {
 			t.Errorf("error = %v after %d creates, want the one refusal", err, len(w.created()))
+		}
+	})
+
+	t.Run("and what failed before it is still told", func(t *testing.T) {
+		w := newStartWorld(t)
+		w.fake.StopAnswering("api-x7Kd9a")
+		w.fake.Fail(backendtest.OpCreate, backend.ErrUnsupportedProtocol)
+		var stderr bytes.Buffer
+		withFuncSeam(t, &fatalErrorStderr, io.Writer(&stderr))
+		resetRootCmd()
+		rootCmd.SetArgs([]string{"start", "-s", "api-x7Kd9a", "-p", w.proj, "-a", "proj"})
+
+		err := Execute()
+
+		if _, ok := errors.AsType[*bootstrap.FatalError](err); !ok || !errors.Is(err, backend.ErrUnsupportedProtocol) || len(w.created()) != 1 {
+			t.Errorf("Execute = %v after %d creates, want the one fatal, carrying the refusal", err, len(w.created()))
+		}
+		told := strings.SplitN(stderr.String(), "\n", 2)
+		if len(told) != 2 || !strings.Contains(told[0], "api-x7Kd9a is not answering") || told[1] != bootstrap.UnsupportedCreateMessage+"\n" {
+			t.Errorf("stderr = %q, want why api-x7Kd9a failed, then the fatal", stderr.String())
 		}
 	})
 }

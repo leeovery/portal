@@ -36,7 +36,7 @@ type process struct {
 }
 
 func programRuns() process {
-	return process{"while its program runs", proctable.Process{PID: program.PID, Started: program.Started, Command: "agent"}, nil}
+	return process{"while its program runs", proctable.Process{PID: program.PID, Started: program.Started, Command: "agent", Group: program.PID, Terminal: true, ForegroundGroup: program.PID}, nil}
 }
 
 // programGone is each way the program can no longer be there.
@@ -74,7 +74,7 @@ func read(t *testing.T, dir string, held agents.Record, p process) agents.Sessio
 	t.Helper()
 	write(t, dir, agents.Records{session: held})
 	judge := agents.In(dir)
-	judge.Process = func(pid int) (proctable.Process, error) {
+	judge.Processes.Read = func(pid int) (proctable.Process, error) {
 		if pid != program.PID {
 			return proctable.Process{}, proctable.ErrGone
 		}
@@ -377,7 +377,7 @@ func TestWork(t *testing.T) {
 		{"one idle", record(at(idle, "")), programRuns(), agents.NotAtWork},
 		{"one that has finished", record(at(done, "")), programRuns(), agents.NotAtWork},
 		{"one that worked and has gone", record(at(working, "")), gone, agents.NotAtWork},
-		{"work that is nobody's", nobodys, programRuns(), agents.NotAtWork},
+		{"work by a program that had gone before it was looked for", nobodys, programRuns(), agents.NotAtWork},
 		{"what an earlier program left, beside an idle one", left, programRuns(), agents.NotAtWork},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

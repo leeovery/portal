@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/printable"
 	"github.com/leeovery/portal/internal/proctable"
 )
 
@@ -101,14 +102,14 @@ func (b *Backend) WorkDirs(ctx context.Context, works []backend.Work) (map[strin
 }
 
 // Foreground reads the process table once for all of sessions.
-func (b *Backend) Foreground(sessions []backend.Session) (map[string]backend.Process, error) {
+func (b *Backend) Foreground(sessions []backend.Session) (map[string][]backend.Process, error) {
 	jobs, err := b.processes.jobs()
 	if err != nil {
 		return nil, fmt.Errorf("find the programs the sessions run: %w", err)
 	}
-	programs := map[string]backend.Process{}
+	programs := map[string][]backend.Process{}
 	for _, s := range sessions {
-		if p, ok := jobs.foreground(s.PID); ok {
+		if p := jobs.foreground(s.PID); len(p) > 0 {
 			programs[s.Name] = p
 		}
 	}
@@ -195,7 +196,7 @@ func (t processTable) workDir(pid int) (string, error) {
 // jobs is one listing of the process table, by pid and by parent.
 type jobs struct {
 	procs    []proctable.Process
-	byPID    map[int]proctable.Process
+	byPID    proctable.Table
 	children map[int][]proctable.Process
 	cwd      func(pid int) (string, error)
 }
@@ -207,12 +208,11 @@ func (t processTable) jobs() (jobs, error) {
 	}
 	j := jobs{
 		procs:    procs,
-		byPID:    make(map[int]proctable.Process, len(procs)),
+		byPID:    proctable.TableOf(procs),
 		children: make(map[int][]proctable.Process, len(procs)),
 		cwd:      t.cwd,
 	}
 	for _, p := range procs {
-		j.byPID[p.PID] = p
 		j.children[p.PPID] = append(j.children[p.PPID], p)
 	}
 	return j, nil
@@ -242,15 +242,30 @@ func (j jobs) workDir(pid int) (string, error) {
 	return "", err
 }
 
-// foreground is the program in the foreground of the terminal of pid, the
-// session's own: the process walk stops at, unless that is a shell or has gone.
-func (j jobs) foreground(pid int) (backend.Process, bool) {
-	walked := j.walk(pid)
-	p, listed := j.byPID[walked[len(walked)-1]]
-	if !listed || p.Gone || p.Shell() {
-		return backend.Process{}, false
+// foreground is each program in the foreground of the terminal of pid, the
+// session's own, by pid: the first process that is no shell on each way down that
+// walk could take, which where a shell has several on the way is every one. A
+// listing holds no cycle, but it looks at each process at most once all the same.
+func (j jobs) foreground(pid int) []backend.Process {
+	program, listed := j.byPID[pid]
+	if !listed {
+		return nil
 	}
-	return backend.Process{PID: p.PID, Started: p.Started}, true
+	onTheWay := j.byPID.HavingTerminal(program)
+	var programs []backend.Process
+	for left, looks := []proctable.Process{program}, len(j.procs); len(left) > 0 && looks > 0; looks-- {
+		p := left[0]
+		left = left[1:]
+		switch {
+		case p.Gone:
+		case p.Shell():
+			left = append(left, childrenOnTheWay(j.children[p.PID], onTheWay)...)
+		default:
+			programs = append(programs, backend.Process{PID: p.PID, Started: p.Started})
+		}
+	}
+	slices.SortFunc(programs, func(p, q backend.Process) int { return p.PID - q.PID })
+	return programs
 }
 
 // walk goes from pid, the session's program, down each shell's foreground job,
@@ -262,7 +277,7 @@ func (j jobs) foreground(pid int) (backend.Process, bool) {
 // exiting is not followed. A listing holds no cycle, but the walk takes at most
 // a step per process all the same.
 func (j jobs) walk(pid int) []int {
-	onTheWay := j.towardsForeground(j.byPID[pid])
+	onTheWay := j.byPID.HavingTerminal(j.byPID[pid])
 	walked := []int{pid}
 	for range len(j.procs) {
 		next, ok := foregroundChild(j.byPID[pid], j.children[pid], onTheWay)
@@ -275,42 +290,25 @@ func (j jobs) walk(pid int) []int {
 	return walked
 }
 
-// towardsForeground is every process on the way to the foreground group of
-// program's terminal: each live process in that group, and each of its
-// ancestors. A program on no terminal has no foreground, so none.
-func (j jobs) towardsForeground(program proctable.Process) map[int]bool {
-	onTheWay := map[int]bool{}
-	if !program.Terminal {
-		return onTheWay
-	}
-	for _, p := range j.procs {
-		if p.Group != program.ForegroundGroup || p.Gone {
-			continue
-		}
-		for at := p.PID; at > 0 && !onTheWay[at]; at = j.byPID[at].PPID {
-			onTheWay[at] = true
-		}
-	}
-	return onTheWay
-}
-
 // foregroundChild is the child of p the walk moves to: when p is a shell, its
 // one child on the way to the foreground that is neither a zombie nor
 // exiting.
 func foregroundChild(p proctable.Process, children []proctable.Process, onTheWay map[int]bool) (proctable.Process, bool) {
-	if !p.Shell() {
+	found := childrenOnTheWay(children, onTheWay)
+	if !p.Shell() || len(found) != 1 {
 		return proctable.Process{}, false
 	}
+	return found[0], true
+}
+
+func childrenOnTheWay(children []proctable.Process, onTheWay map[int]bool) []proctable.Process {
 	var found []proctable.Process
 	for _, c := range children {
 		if onTheWay[c.PID] && !c.Gone {
 			found = append(found, c)
 		}
 	}
-	if len(found) != 1 {
-		return proctable.Process{}, false
-	}
-	return found[0], true
+	return found
 }
 
 // ReportDir sends the session, within the probe ceiling, one Output frame
@@ -372,8 +370,8 @@ func (c *conn) awaitEcho(sent []byte) error {
 
 // osc7 is the OSC 7 a shell on the machine hostname sends to say it works in
 // dir: file://<hostname><dir>, dir percent-encoded but for the bytes zmx's
-// toOsc7Cwd leaves as they are, so zmx's parseOsc7Cwd, and localDir, read dir
-// back exactly. Every control byte is encoded, so none ends the sequence
+// toOsc7Cwd leaves as they are, so zmx's parseOsc7Cwd, and reportedDir, read
+// dir back exactly. Every control byte is encoded, so none ends the sequence
 // early.
 func osc7(hostname, dir string) []byte {
 	var b strings.Builder
@@ -401,11 +399,20 @@ func pathByte(c byte) bool {
 }
 
 // localDir reads a session's cwd as zmx reports it, as a directory on this
-// machine, or "" when it names none here. zmx keeps the cwd as
+// machine, or "" when it names none here, or one holding what would act on a
+// terminal shown it or disguise it (printable): any program in a session can
+// print an OSC 7, and Portal shows and prints the directory. zmx keeps the cwd as
 // file://<host><percent-encoded path>, as a raw OSC 7 the shell sent (which
 // may be kitty-shell-cwd://), or as a plain path. OSC 7 crosses SSH, so a
 // cwd on another host names no directory here.
 func localDir(cwd, hostname string) string {
+	if dir := reportedDir(cwd, hostname); printable.Text(dir) {
+		return dir
+	}
+	return ""
+}
+
+func reportedDir(cwd, hostname string) string {
 	if strings.HasPrefix(cwd, "/") {
 		return cwd
 	}

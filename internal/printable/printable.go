@@ -1,5 +1,6 @@
-// Package printable is the one rule of the text a person may name a thing
-// with: a session's label, a group. Stdlib-only.
+// Package printable is the one rule of the text Portal shows and prints: what a
+// person may name a thing with, as a session's label or a group, and what a
+// session's folder may read as. Stdlib-only.
 package printable
 
 import (

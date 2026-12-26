@@ -19,6 +19,9 @@ const noDevice = -1
 // zombie is the p_stat of a process that has exited and not been reaped.
 const zombie = 5
 
+// stopped is the p_stat of a process a signal has suspended: SSTOP.
+const stopped = 4
+
 // exiting is the p_flag bit of a process working on exiting: P_WEXIT.
 const exiting = 0x2000
 
@@ -58,6 +61,7 @@ func processOf(p unix.KinfoProc) Process {
 		Group:           int(p.Eproc.Pgid),
 		Terminal:        p.Eproc.Tdev != noDevice,
 		ForegroundGroup: int(p.Eproc.Tpgid),
+		Stopped:         p.Proc.P_stat == stopped,
 		Gone:            goneFrom([]unix.KinfoProc{p}),
 		Command:         unix.ByteSliceToString(p.Proc.P_comm[:]),
 	}

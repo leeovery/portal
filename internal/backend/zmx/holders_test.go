@@ -104,6 +104,36 @@ func TestRefusingSocket_IsHeldByAProcessThatMayHoldItsSession(t *testing.T) {
 	}
 }
 
+// A command given to zmx after a session's name is the user's own, and may hold a
+// secret, while what an error says reaches the log and stderr.
+func TestRefusingSocket_SaysWhatMayHoldItAndNothingOfItsArguments(t *testing.T) {
+	const secret = "TOKEN=hunter2"
+	dir := socketDir(t)
+	refusing(t, dir, "dev")
+	seen := zmxProcess([]string{"/opt/bin/zmx", "attach", "dev", "--", "deploy", secret}, "ZMX_DIR="+dir)
+	hidden := zmxProcess([]string{"/opt/bin/tart", "run", "dev", secret})
+	hidden.Command = "tart"
+	for name, tt := range map[string]struct {
+		proc zmx.Process
+		want string
+	}{
+		"its environment shown":  {seen, `process 40, a "zmx", may hold session "dev"`},
+		"its environment hidden": {hidden, `process 40, a "tart" whose environment the kernel doesn't show, may hold session "dev"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := existsOver(t, dir, tt.proc)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Exists(dev) = %v, want it to say %s", err, tt.want)
+			}
+			for _, word := range []string{secret, "deploy", "attach", "run"} {
+				if err != nil && strings.Contains(err.Error(), word) {
+					t.Errorf("Exists(dev) = %v, which quotes %q of its command line", err, word)
+				}
+			}
+		})
+	}
+}
+
 func TestRefusingSocket_IsStaleWhenTheTableProvesNoProcessHoldsIt(t *testing.T) {
 	dir := socketDir(t)
 	refusing(t, dir, "dev")
