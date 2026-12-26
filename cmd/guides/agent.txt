@@ -52,12 +52,15 @@ mean.
 
 What follows -- is the command a new session runs. Several arguments are passed on as
 they are, and one argument alone is a line of shell. A variable for the command goes in
-the command: -- env NAME=value program. Don't count on the session having yours.
+the command: -- env NAME=value program. Don't count on the session having yours. Never
+put a secret there: other programs can read a command's line. The user's profile sets
+it, or a file the program reads.
 
 Give a new session a --label, so the user can tell what it's for. It prints a line for
 each session, tab-separated: its name, its folder, and new, brought back or already
-running. Tell the user the name and the folder. With a command it can take 10 seconds
-to return.
+running. Tell the user the name and the folder. It can take 10 seconds to return, with a
+command or with a sleeping session that has a resume command to run. Each line holds
+from the moment it's printed, so don't start anything again meanwhile.
 
 To start Claude Code on a piece of work:
 

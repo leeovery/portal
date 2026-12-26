@@ -17,18 +17,21 @@ import (
 // stay the statement immediately before the exec: the writer behind it is
 // unbuffered, so it reaches the kernel before the image is replaced, and a
 // marker emitted after the exec is never written at all. It records whether
-// the session carried a registered command.
-func execHandOff(logger *slog.Logger, execShell func(prog string, args []string), prog string, args []string, hookPresent bool) {
-	logger.Info("exec", "target", prog, "args", shellquote.Readable(args), "hook_present", hookPresent)
+// the session carried a registered command, and args as shown.
+func execHandOff(logger *slog.Logger, execShell func(prog string, args []string), prog string, args []string, shown string, hookPresent bool) {
+	logger.Info("exec", "target", prog, "args", shown, "hook_present", hookPresent)
 	execShell(prog, args)
 }
 
-// syscall.Exec returns only on failure, and that path must end through
-// log.Close(1, err) + osExit(1), or the just-emitted exec marker stands as a phantom
-// handoff.
-func defaultExecShell(prog string, args []string) {
+func defaultExecShell(prog string, args []string) { execShown(prog, args, shellquote.Readable(args)) }
+
+// execShown becomes prog, its args shown as shown in the record of a failure.
+// syscall.Exec returns only on one, and that path must end through
+// log.Close(1, err) + osExit(1), or the just-emitted exec marker stands as a
+// phantom handoff.
+func execShown(prog string, args []string, shown string) {
 	err := syscall.Exec(prog, args, os.Environ())
-	hydrateLogger.Warn("exec handoff failed", "target", prog, "args", shellquote.Readable(args), "error", err)
+	hydrateLogger.Warn("exec handoff failed", "target", prog, "args", shown, "error", err)
 	log.Close(1, err)
 	osExit(1)
 }
@@ -49,11 +52,11 @@ func handOffToHookOrShell(logger *slog.Logger, execShell func(prog string, args 
 		for _, name := range unset {
 			_ = os.Unsetenv(name)
 		}
-		execHandOff(logger, execShell, shell, loginShellArgv(shell), false)
+		execHandOff(logger, execShell, shell, loginShellArgv(shell), shellquote.Readable(loginShellArgv(shell)), false)
 		return
 	}
 	prog, args := hookExecArgs(command, shell, unset)
-	execHandOff(logger, execShell, prog, args, true)
+	execHandOff(logger, execShell, prog, args, shellquote.Readable(args), true)
 }
 
 // fallbackShell is the shell a session is handed when $SHELL names none: the

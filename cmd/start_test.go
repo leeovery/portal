@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -678,6 +679,34 @@ func TestAwaitThenExec(t *testing.T) {
 		}
 		if filepath.Base(got.prog) != "sh" || !filepath.IsAbs(got.prog) || !slices.Equal(got.argv, []string{"sh", "-c", "true"}) {
 			t.Errorf("exec = %+v, want sh by its path, its argv untouched", got)
+		}
+	})
+
+	t.Run("its log says how many arguments the command has, and none of them", func(t *testing.T) {
+		sink := logtest.Install(t)
+		cfg, _, _ := stage("work", func() (bool, error) { return true, nil })
+		cfg.Logger = slog.New(sink)
+
+		awaitThenExec(t.Context(), cfg, []string{"sh", "-c", "TOKEN=secret npm start"})
+
+		if got := sink.Records().WithMessage("exec").Only(t, "the exec marker").AttrString(t, "args"); got != "-- (3 arguments)" {
+			t.Errorf("args = %q, want them counted alone", got)
+		}
+	})
+
+	t.Run("nor does the record of an exec that fails", func(t *testing.T) {
+		newHydrateWorld(t).backend.SetCurrent("")
+		sink := logtest.Install(t)
+		withFuncSeam(t, &hydrateLogger, slog.New(sink))
+		withOsExitFake(t, func(int) { panic("osExit invoked") })
+
+		func() {
+			defer func() { _ = recover() }()
+			_, _, _ = runRootCmd(t, "state", "await-terminal", "--", "/nonexistent/portal-await-probe", "TOKEN=secret")
+		}()
+
+		if got := sink.Records().WithMessage("exec handoff failed").Only(t, "the exec failure WARN").AttrString(t, "args"); got != "-- (2 arguments)" {
+			t.Errorf("args = %q, want them counted alone", got)
 		}
 	})
 

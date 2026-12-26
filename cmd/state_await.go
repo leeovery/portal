@@ -5,6 +5,7 @@ import (
 	"context"
 	"os/exec"
 
+	"github.com/leeovery/portal/internal/log"
 	"github.com/spf13/cobra"
 )
 
@@ -30,7 +31,7 @@ var stateAwaitTerminalCmd = &cobra.Command{
 			Held:         sessionHeld,
 			HoldInput:    holdStdinInput,
 			Logger:       hydrateLogger,
-			ExecShell:    defaultExecShell,
+			ExecShell:    func(prog string, args []string) { execShown(prog, args, countedOnly(args)) },
 		}, args)
 		return nil
 	},
@@ -48,7 +49,11 @@ func awaitThenExec(ctx context.Context, cfg hydrateConfig, argv []string) {
 	// An exec searches no PATH. One that finds nothing ends the session, as the
 	// backend's own exec of argv would have.
 	prog, _ := exec.LookPath(argv[0])
-	execHandOff(cfg.Logger, cfg.ExecShell, cmp.Or(prog, argv[0]), argv, false)
+	execHandOff(cfg.Logger, cfg.ExecShell, cmp.Or(prog, argv[0]), argv, countedOnly(argv), false)
 }
+
+// countedOnly shows the user's own command in the log by how many arguments it
+// has, as the line that ran this helper with it is shown.
+func countedOnly(argv []string) string { return log.Args(append([]string{"--"}, argv...)) }
 
 func init() { stateCmd.AddCommand(stateAwaitTerminalCmd) }

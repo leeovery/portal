@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -27,8 +28,8 @@ func created(name string) string { return `session "` + name + `" created` + "\n
 
 // Create runs zmx attach, which joins a live session of the name, ignoring
 // the command, and replaces a socket that refuses. So a name held under any
-// spelling is refused first, and only zmx's created line counts as success,
-// whatever its exit code: when the command exits before the client connects,
+// spelling is refused first, and only zmx's created line counts as success, or
+// the session there once a signal has ended zmx, whatever its exit code: when the command exits before the client connects,
 // zmx reports the session made and then fails. A session made that gives no
 // Info within the read-back is judged once that is over, each step within
 // its own ceiling and past the create's (refuseUnsupported), so a judgement
@@ -44,7 +45,7 @@ func (b *Backend) Create(ctx context.Context, name, dir string, command []string
 		return backend.Session{}, err
 	}
 	stdout, runErr := b.attach(run, name, dir, command, env)
-	if strings.HasPrefix(stdout, created(name)) {
+	if strings.HasPrefix(stdout, created(name)) || b.madeBeforeSignal(run, name, runErr) {
 		s, other := b.made(run, name)
 		if s.Answered {
 			return s, nil
@@ -62,6 +63,21 @@ func (b *Backend) Create(ctx context.Context, name, dir string, command []string
 		return backend.Session{}, fmt.Errorf("create session %q: %w", name, errors.Join(runErr, err))
 	}
 	return backend.Session{}, notCreated(name, runErr, holder)
+}
+
+// madeBeforeSignal reports whether zmx, ended by a signal before it said so, had
+// made the session name: the Ctrl-C that reaches Portal at a terminal reaches it
+// too. Nobody held the name as zmx was run, so what holds it now is what zmx made.
+func (b *Backend) madeBeforeSignal(ctx context.Context, name string, runErr error) bool {
+	exit, ok := errors.AsType[*exec.ExitError](runErr)
+	if !ok || ctx.Err() != nil {
+		return false
+	}
+	if ended, ok := exit.Sys().(syscall.WaitStatus); !ok || !ended.Signaled() {
+		return false
+	}
+	holder, err := b.holder(ctx, name)
+	return err == nil && holder == name
 }
 
 // refuseUnsupported refuses the session name, just made, when its daemon

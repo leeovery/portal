@@ -220,6 +220,8 @@ func TestAgentGuide_SendsAMistakeToSnooze(t *testing.T) {
 		"Ask the user before you snooze a session that you didn't start and that says shell",
 		"one argument alone is a line of shell",
 		"-- env NAME=value program",
+		"Never put a secret there",
+		"with a command or with a sleeping session that has a resume command",
 		"hasn't been trusted in, Claude Code asks the user first",
 		"Ask the user before you add --force",
 	} {

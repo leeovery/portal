@@ -148,7 +148,11 @@ func snoozeNamed(ctx context.Context, b backend.Backend, s tui.Session, force bo
 		return "already asleep", nil
 	}
 	if !force {
-		switch working, err := workingNow(ctx, b, s.Name); {
+		working, err := workingNow(ctx, b, s.Name)
+		if cause, ok := errors.AsType[unread](err); ok {
+			return "", notSnoozed(s, cause.error)
+		}
+		switch {
 		case err != nil:
 			return "", fmt.Errorf("%s was left running: nothing says whether its program is working (%w). --force snoozes it all the same", s.Name, err)
 		case working:
@@ -158,20 +162,24 @@ func snoozeNamed(ctx context.Context, b backend.Backend, s tui.Session, force bo
 	return "snoozed", snoozeShown(ctx, b, s, "cli")
 }
 
+// unread is why a session couldn't be read whole.
+type unread struct{ error }
+
 // workingNow reports whether the program in the session name says it is working,
 // by a read of the session of its own: one the listing couldn't read in time
 // shows no creation, so what its program says would pass for an earlier
-// session's. An error says that nothing can be told. One that has ended works no
-// more, and is the snooze's to word.
+// session's. An error says that nothing can be told, an unread one that no snooze
+// could end the session either. One that has ended works no more, and is the
+// snooze's to word.
 func workingNow(ctx context.Context, b backend.Backend, name string) (bool, error) {
 	live, err := b.Session(ctx, name)
 	switch {
 	case errors.Is(err, backend.ErrNoSuchSession):
 		return false, nil
 	case err != nil:
-		return false, err
+		return false, unread{err}
 	case !live.Answered || live.Created.IsZero() || live.PID <= 0:
-		return false, errors.New("it said nothing of when it was made")
+		return false, unread{errors.New("it doesn't say when it was made")}
 	}
 	return programWorking(tui.Session{Name: live.Name, Created: live.Created, PID: live.PID})
 }

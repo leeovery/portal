@@ -118,3 +118,28 @@ func TestReadable(t *testing.T) {
 		}
 	})
 }
+
+// Each form was read back by the shell itself: fish 4.10, and macOS's tcsh.
+func TestSingleFor(t *testing.T) {
+	for _, tc := range []struct{ shell, arg, want string }{
+		{"/bin/zsh", `it's a \ !`, `'it'\''s a \ !'`},
+		{"/bin/sh", "a\nb", "'a\nb'"},
+		{"/opt/homebrew/bin/fish", `it's`, `'it\'s'`},
+		{"/opt/homebrew/bin/fish", `two\\ends\`, `'two\\\\ends\\'`},
+		{"/opt/homebrew/bin/fish", "! a\nb", "'! a\nb'"},
+		{"/bin/tcsh", `it's!`, `'it'\''s\!'`},
+		{"/bin/tcsh", `a\b\!`, `'a\b\\!'`},
+		{"/bin/csh", "a\nb", "'a\\\nb'"},
+	} {
+		if got := shellquote.SingleFor(tc.shell, tc.arg); got != tc.want {
+			t.Errorf("SingleFor(%s, %q) = %s, want %s", tc.shell, tc.arg, got, tc.want)
+		}
+	}
+}
+
+func TestReadableFor(t *testing.T) {
+	got := shellquote.ReadableFor("/usr/local/bin/fish", []string{"claude", `C:\dir`, "", "%self", "=ls", "a=b"})
+	if want := `claude 'C:\\dir' '' '%self' '=ls' a=b`; got != want {
+		t.Errorf("ReadableFor = %s, want %s", got, want)
+	}
+}

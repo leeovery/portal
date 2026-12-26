@@ -38,7 +38,7 @@ func ShellCommand(command []string, shell string) []string {
 	if len(command) == 0 {
 		return nil
 	}
-	return []string{shell, "-ic", strings.Join(command, " ") + "\nexec " + shellquote.Single(shell)}
+	return []string{shell, "-ic", strings.Join(command, " ") + "\nexec " + shellquote.SingleFor(shell, shell)}
 }
 
 // LoginShellCommand is ShellCommand with each of its shells a login shell, as a

@@ -11,10 +11,19 @@ import (
 )
 
 // loginVariables are the variables a login has before its shell reads the
-// user's profile, on macOS as a terminal gives them.
+// user's profile, as macOS sets them.
 var loginVariables = []string{
-	"HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "SSH_AUTH_SOCK",
-	"TERM", "COLORTERM", "__CF_USER_TEXT_ENCODING",
+	"HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "LANG", "SSH_AUTH_SOCK", "DISPLAY", "__CF_USER_TEXT_ENCODING",
+}
+
+// terminalVariables say which terminal it is, and are kept or left together: a
+// TERM that only a TERMINFO beside it defines, as Ghostty's and Kitty's are on
+// macOS, leaves a shell without it no arrow keys and nothing that can clear the
+// screen. One that names the caller's own window, as TERM_SESSION_ID does, isn't
+// among them: a shell keeps its history by that.
+var terminalVariables = []string{
+	"TERM", "COLORTERM", "TERMINFO", "TERMINFO_DIRS", "TERM_PROGRAM", "TERM_PROGRAM_VERSION",
+	"GHOSTTY_RESOURCES_DIR", "GHOSTTY_BIN_DIR", "GHOSTTY_SHELL_FEATURES",
 }
 
 // sessionVariables are what the backend gives each session: which it is, and the
@@ -26,12 +35,13 @@ var sessionVariables = []string{"ZMX_SESSION", "ZMX_DIR"}
 const testVariablePrefix = "PORTAL_TEST_"
 
 // keptUnopened reports whether a session nobody is opening inherits this
-// process's variable name: what a login needs, and what Portal resolves by, the
+// process's variable name: what a login needs, what says which terminal it is, and
+// what Portal resolves by, the
 // backend's own directory aside, which the backend sets. The rest is whoever's
 // ran Portal, which may be an agent, with an editor that answers for its user
 // and tokens of its own.
 func keptUnopened(name string) bool {
-	if slices.Contains(loginVariables, name) || strings.HasPrefix(name, "LC_") ||
+	if slices.Contains(loginVariables, name) || slices.Contains(terminalVariables, name) || strings.HasPrefix(name, "LC_") ||
 		slices.Contains(xdg.Variables(), name) || slices.Contains(log.Variables(), name) {
 		return true
 	}

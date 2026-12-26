@@ -21,7 +21,7 @@ func TestExecHandOff(t *testing.T) {
 
 		execHandOff(logger, func(string, []string) {
 			atExec = sink.Records().WithMessage("exec")
-		}, "/bin/zsh", []string{"zsh"}, true)
+		}, "/bin/zsh", []string{"zsh"}, "zsh", true)
 
 		if len(atExec) != 1 {
 			t.Fatalf("exec records captured when the hand-off ran = %d, want exactly 1", len(atExec))
@@ -44,7 +44,7 @@ func TestExecHandOff(t *testing.T) {
 	t.Run("it reports a hand-off carrying no registered command", func(t *testing.T) {
 		logger, sink := logtest.NewCaptureLogger(t)
 
-		execHandOff(logger, func(string, []string) {}, "/bin/sh", []string{"sh"}, false)
+		execHandOff(logger, func(string, []string) {}, "/bin/sh", []string{"sh"}, "sh", false)
 
 		rec := sink.Records().WithMessage("exec").Only(t, "the exec marker")
 		if got := rec.AttrString(t, "hook_present"); got != "false" {

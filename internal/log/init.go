@@ -2,10 +2,12 @@ package log
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,7 +53,7 @@ func emitStart(level slog.Level, source, raw string) {
 	start := slog.NewRecord(startTime, slog.LevelInfo, "start", 0)
 	start.Add(
 		"cmd", filepath.Base(os.Args[0]),
-		"args", shellquote.Readable(os.Args[1:]),
+		"args", Args(os.Args[1:]),
 		"resolved", levelString(level),
 		"source", source,
 		"raw", raw,
@@ -122,4 +124,18 @@ func oneLine(err error) string {
 
 func computeTook() time.Duration {
 	return time.Since(startTime)
+}
+
+// Args renders a command's arguments for a process line. What follows a -- is a
+// command of the user's own, which may hold anything, so it is only counted.
+func Args(args []string) string {
+	dash := slices.Index(args, "--")
+	if dash < 0 {
+		return shellquote.Readable(args)
+	}
+	counted := fmt.Sprintf("%d arguments", len(args)-dash-1)
+	if len(args)-dash == 2 {
+		counted = "1 argument"
+	}
+	return shellquote.Readable(args[:dash+1]) + " (" + counted + ")"
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/session"
+	"github.com/leeovery/portal/internal/shellquote"
 )
 
 func TestShellCommand(t *testing.T) {
@@ -110,6 +111,43 @@ func TestLoginShellCommand_InRealShells(t *testing.T) {
 
 			if err != nil || !strings.Contains(string(out), "command-yes\n") || !strings.Contains(string(out), "after-yes\n") {
 				t.Errorf("printed %q, %v; want the command, then the shell after it, each with the profile's variable", out, err)
+			}
+		})
+	}
+}
+
+// hardArguments are what one shell or another reads as more than itself.
+var hardArguments = []string{
+	"it's", "$HOME", "`id`", "$(id)", "(id)", "a  b", "", "*", "?", "[a]", "{a,b}", "~", "#x", "%self", "=ls", "^a^b",
+	`back\slash`, `two\\of them`, `ends\`, `\'`, "\\\n", "line\nbreak", "a!b", "!!", `\!`, "!$", `"q"`, "a;b&c|d", "tab\tx", "A=b", "--label",
+}
+
+// Several arguments reach the program as they were given, whichever shell is
+// the user's. A fish on PATH is tried too.
+func TestLoginShellCommand_PassesArgumentsOnInRealShells(t *testing.T) {
+	shells := []string{"/bin/zsh", "/bin/bash", "/bin/sh", "/bin/ksh", "/bin/dash", "/bin/tcsh", "/bin/csh"}
+	if fish, err := exec.LookPath("fish"); err == nil {
+		shells = append(shells, fish)
+	}
+	for _, shell := range shells {
+		t.Run(filepath.Base(shell), func(t *testing.T) {
+			if _, err := os.Stat(shell); err != nil {
+				t.Skipf("no %s here", shell)
+			}
+			out := filepath.Join(t.TempDir(), "arguments")
+			given := append([]string{"/bin/sh", "-c", `printf '%s\0' "$@" > "$0"`, out}, hardArguments...)
+			argv := session.LoginShellCommand([]string{shellquote.ReadableFor(shell, given)}, shell)
+			run := exec.Command(argv[0], argv[1:]...)
+			run.Env = []string{"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin", "TERM=dumb"}
+			// An interactive shell in a session of its own can take no terminal
+			// from the test's.
+			run.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+
+			said, err := run.CombinedOutput()
+
+			got, _ := os.ReadFile(out)
+			if want := strings.Join(hardArguments, "\x00") + "\x00"; err != nil || string(got) != want {
+				t.Errorf("the program was given %q, want %q (%v, the shell saying %q)", got, want, err, said)
 			}
 		})
 	}

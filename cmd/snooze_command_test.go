@@ -180,14 +180,16 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 		})
 	}
 
-	t.Run("one that isn't answering is left running, since nothing can tell", func(t *testing.T) {
-		fake := stage(t, programstatus.Working)
-		fake.StopAnswering("api-x7Kd9a")
+	t.Run("one that isn't answering is left running, and --force, which can't end it, isn't offered", func(t *testing.T) {
+		for _, args := range [][]string{nil, {"--force"}} {
+			fake := stage(t, programstatus.Working)
+			fake.StopAnswering("api-x7Kd9a")
 
-		_, _, err := runRootCmd(t, "snooze", "api-x7Kd9a")
+			_, _, err := runRootCmd(t, append([]string{"snooze", "api-x7Kd9a"}, args...)...)
 
-		if err == nil || !strings.Contains(err.Error(), "nothing says whether its program is working") || len(killed(fake)) != 0 {
-			t.Errorf("error = %v, ended %q; want it left", err, killed(fake))
+			if err == nil || !strings.Contains(err.Error(), "it isn't answering. It's still running.") || strings.Contains(err.Error(), "--force") || len(killed(fake)) != 0 {
+				t.Errorf("snooze %q = %v, ended %q; want it left, saying why alone", args, err, killed(fake))
+			}
 		}
 	})
 

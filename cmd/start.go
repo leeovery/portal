@@ -14,6 +14,7 @@ import (
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/restore"
+	"github.com/leeovery/portal/internal/session"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/shellquote"
 	"github.com/leeovery/portal/internal/tui"
@@ -42,7 +43,9 @@ those of -s, of -p, of -a and of -z.
 What follows -- is the command a new session runs, its arguments passed on as
 they are. One argument alone is run as a line of shell. A variable for the command
 goes in the command, as in -- env NAME=value program: don't count on the session
-having yours. When the command ends, its session goes on in your shell.
+having yours. Never put a secret there, since other programs can read a command's
+line: your profile sets it, or a file the program reads. When the command ends, its
+session goes on in your shell.
 
 It prints a line for each session, tab-separated: its name, its folder, and new,
 brought back or already running. Each line is there once its session runs, so
@@ -114,14 +117,15 @@ func startTargets(cmd *cobra.Command, args []string) []Target {
 	return targets
 }
 
-// shellWords has the session's shell read argv back as the arguments it is, a
-// word that needs no quotes left bare so an alias still answers to it. A command
-// that is one argument alone is a line of shell, as it is to open.
+// shellWords has the session's shell read argv back as the arguments it is,
+// whichever shell that is, a word that needs no quotes left bare so an alias
+// still answers to it. A command that is one argument alone is a line of shell,
+// as it is to open.
 func shellWords(argv []string) []string {
 	if len(argv) == 1 {
 		return argv
 	}
-	return []string{shellquote.Readable(argv)}
+	return []string{shellquote.ReadableFor(session.ShellFromEnv(), argv)}
 }
 
 // validateStartArgs refuses, before anything is bootstrapped, a line that names
