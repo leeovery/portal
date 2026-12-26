@@ -32,13 +32,13 @@ Portal resolves its config directory using XDG: `$XDG_CONFIG_HOME/portal/` if se
 
 ### `aliases`
 
-Path aliases, `key=value`, one per line. `xctl alias` writes it, changing only the line of the alias it sets or removes, so any other line, a comment included, stays as you wrote it. A name can't hold `=` or a line break. See [Aliases](sessions.md#aliases).
+Path aliases, `key=value`, one per line. `xctl alias` writes it, changing only the line of the alias it sets or removes, so any other line, a comment included, stays as you wrote it. A name can't hold `=` or a line break, and a path you write by hand can start with `~/`. See [Aliases](sessions.md#aliases).
 
 ### `projects.json`
 
 Remembered project directories, with their names, and your [groups](picker.md#groups): each one's name and linked folders, and the projects it is set on. Projects are added automatically when you create new sessions, and those whose directory is gone are pruned hourly by the daemon, as the picker opens, and by `xctl doctor --fix`. One on a disk under `/Volumes` that isn't mounted now is kept; a disk mounted anywhere else can't be told from a directory that's gone. A prune leaves groups and their folders alone. [Edit a project](picker.md#editing-a-project) in the picker, and change groups with [`xctl group`](commands.md#xctl-group).
 
-A new session in a remembered project is named from the project's name, and never changes it. Portal won't write to a `projects.json` it can't make sense of, whether the JSON is broken or a field isn't what it expects: sessions still open, the Projects page says so, [`xctl doctor`](troubleshooting.md#stale-projects) says why, and nothing is remembered until you mend it.
+A new session in a remembered project is named from the project's name, and never changes it. Portal won't write to a `projects.json` it can't make sense of, whether the JSON is broken or a field isn't what it expects: sessions still open, the picker's new-session card says so, [`xctl doctor`](troubleshooting.md#stale-projects) says why, and nothing is remembered until you mend it.
 
 Portal creates an empty `projects.json.lock` beside it on the first change, which it locks to keep concurrent writers from overwriting each other, and never removes.
 

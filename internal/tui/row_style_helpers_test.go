@@ -1,12 +1,9 @@
 package tui
 
 import (
-	"bytes"
 	"testing"
 
-	"charm.land/bubbles/v2/list"
 	"charm.land/lipgloss/v2"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -90,60 +87,6 @@ func TestRenderLeftBarColumn_MatchesPreRefactorGolden(t *testing.T) {
 				if got != want {
 					t.Errorf("renderLeftBarColumn(th=%v sel=%v col=%v) = %q, want %q", themeLabel(th), selected, colourless, got, want)
 				}
-			}
-		}
-	}
-}
-
-var projectRowGoldens = map[theme.Member]map[bool]struct{ sel, uns string }{
-	theme.MemberDark: {
-		false: {
-			sel: "\x1b[38;2;187;154;247;48;2;40;36;58m▌\x1b[m\x1b[48;2;40;36;58m \x1b[m\x1b[1;38;2;255;255;255;48;2;40;36;58mportal\x1b[m\x1b[48;2;40;36;58m                                                                        \x1b[m\n\x1b[38;2;187;154;247;48;2;40;36;58m▌\x1b[m\x1b[48;2;40;36;58m \x1b[m\x1b[38;2;130;139;184;48;2;40;36;58m/home/user/code/portal\x1b[m\x1b[48;2;40;36;58m                                                        \x1b[m",
-			uns: "\x1b[48;2;11;12;20m  \x1b[m\x1b[1;38;2;192;202;245;48;2;11;12;20mother\x1b[m\x1b[48;2;11;12;20m                                                                         \x1b[m\n\x1b[48;2;11;12;20m  \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20m/home/user/code/other\x1b[m\x1b[48;2;11;12;20m                                                         \x1b[m",
-		},
-		true: {
-			sel: "▌ \x1b[1mportal\x1b[m                                                                        \n▌ /home/user/code/portal                                                        ",
-			uns: "  \x1b[1mother\x1b[m                                                                         \n  /home/user/code/other                                                         ",
-		},
-	},
-	theme.MemberLight: {
-		false: {
-			sel: "\x1b[38;2;138;63;209;48;2;208;198;240m▌\x1b[m\x1b[48;2;208;198;240m \x1b[m\x1b[1;38;2;26;27;46;48;2;208;198;240mportal\x1b[m\x1b[48;2;208;198;240m                                                                        \x1b[m\n\x1b[38;2;138;63;209;48;2;208;198;240m▌\x1b[m\x1b[48;2;208;198;240m \x1b[m\x1b[38;2;76;84;120;48;2;208;198;240m/home/user/code/portal\x1b[m\x1b[48;2;208;198;240m                                                        \x1b[m",
-			uns: "\x1b[48;2;225;226;231m  \x1b[m\x1b[1;38;2;46;60;100;48;2;225;226;231mother\x1b[m\x1b[48;2;225;226;231m                                                                         \x1b[m\n\x1b[48;2;225;226;231m  \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231m/home/user/code/other\x1b[m\x1b[48;2;225;226;231m                                                         \x1b[m",
-		},
-		true: {
-			sel: "▌ \x1b[1mportal\x1b[m                                                                        \n▌ /home/user/code/portal                                                        ",
-			uns: "  \x1b[1mother\x1b[m                                                                         \n  /home/user/code/other                                                         ",
-		},
-	},
-}
-
-func renderProjectRowSnapshot(d ProjectDelegate, width int, items []list.Item, index, selIndex int) string {
-	m := list.New(items, d, width, 10)
-	m.Select(selIndex)
-	var buf bytes.Buffer
-	d.Render(&buf, m, index, items[index])
-	return buf.String()
-}
-
-func TestRenderRowLine_ByteIdenticalAcrossRefactor(t *testing.T) {
-	const w = 80
-	items := projectItems(
-		project.Project{Name: "portal", Path: "/home/user/code/portal"},
-		project.Project{Name: "other", Path: "/home/user/code/other"},
-	)
-	for _, appearance := range []theme.Member{theme.MemberDark, theme.MemberLight} {
-		for _, colourless := range []bool{false, true} {
-			d := ProjectDelegate{Theme: themeForAppearance(t, appearance), Colourless: colourless}
-			golden := projectRowGoldens[appearance][colourless]
-
-			if got := renderProjectRowSnapshot(d, w, items, 0, 0); got != golden.sel {
-				t.Errorf("[%v col=%v] selected project row drifted from pre-refactor golden\n got: %q\nwant: %q",
-					appearance, colourless, got, golden.sel)
-			}
-			if got := renderProjectRowSnapshot(d, w, items, 1, 0); got != golden.uns {
-				t.Errorf("[%v col=%v] unselected project row drifted from pre-refactor golden\n got: %q\nwant: %q",
-					appearance, colourless, got, golden.uns)
 			}
 		}
 	}

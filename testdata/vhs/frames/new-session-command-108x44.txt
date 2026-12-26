@@ -1,0 +1,44 @@
+
+
+
+
+
+
+
+
+
+
+              ╭──────────────────────────────────────────────────────────────────────────────╮
+              │  Start a new session to run npm run dev                                      │
+              ├──────────────────────────────────────────────────────────────────────────────┤
+              │  / █ type a project, an alias or a path                                      │
+              ├──────────────────────────────────────────────────────────────────────────────┤
+              │ ▌ tessera       personal    ~/Code/tessera                     you're here   │
+              │   sundial                   ~/Sites/sundial                             2m   │
+              │   api           harbour     ~/Code/harbour/api                          3m   │
+              │   web           harbour     ~/Code/harbour/web                         11m   │
+              │   atelier       personal    ~/Code/atelier                             12m   │
+              │   infra         harbour     ~/Code/harbour/infra                       22m   │
+              │   kiln          personal    ~/Code/kiln                                26m   │
+              │   quill         personal    ~/Code/quill                               35m   │
+              │   shop          orchard     ~/Code/orchard/shop                         1h   │
+              │   data          orchard     ~/Code/orchard/data                         2h   │
+              │   workflows     harbour     ~/Code/harbour/workflows                    2h   │
+              │   relay         orchard     ~/Code/relay                                3h   │
+              │   loom          personal    ~/Code/loom                                 4h   │
+              │   marlow        personal    ~/Code/marlow                               6h   │
+              │                                                                  ▼ 71 more   │
+              ├──────────────────────────────────────────────────────────────────────────────┤
+              │  ⏎ start   ↑↓ move   ⇥ edit project   esc back                               │
+              ╰──────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+

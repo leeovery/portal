@@ -139,7 +139,7 @@ there is more, since a filter's matches are laid out on a path a resize doesn't 
 phone upright), 138x30 and 138x15 (a phone on its side), 108x44 and 108x24 (an iPad), 173x53 (a
 desktop) and 109x53 (a MacBook's side screen). One drawing for each kind of page is swept across the
 whole grid as well: the list in each of its three orders, one that fits, one under the start-up
-warnings, a session search, Projects, the preview of a short screen and of a full one, the loading page and the theme panel (`sweptFully`). The grid is every pairing of these:
+warnings, a session search, one being found in, one after a restart, a new session's card, a project's, the preview of a short screen and of a full one, the loading page and the theme panel (`sweptFully`). The grid is every pairing of these:
 
 | | |
 |---|---|
@@ -153,7 +153,7 @@ warnings, a session search, Projects, the preview of a short screen and of a ful
 - **R2, keeping its chrome:** from 12 rows up (`chromeFloor`), a picker page draws its header's
   first row and its footer row as it draws them at 60 rows, so a short terminal never draws over
   its chrome.
-- **R3, showing the cursor's session:** a picker page with a session or project under its cursor at
+- **R3, showing the cursor's session:** a picker page with a session under its cursor at
   60 rows shows that row.
 - **R4, no name cut with room:** no name the fixture's world gives (a session's name, label or
   directory, a project's name, path or group) is cut with `…` on a row whose blank cells at its end
@@ -162,8 +162,7 @@ warnings, a session search, Projects, the preview of a short screen and of a ful
   frame's height, then takes a key at every fourth width (↑ ↓ ^↑ ^↓ ⏎ / ␣ s n r k q x t m ? e d l y
   → h g z esc); every other drawing takes each of those keys at its frame's size. None may panic.
 - **R6, saying there is more exactly when its items outgrow its rows:** from 12 rows up, a picker
-  page whose list fits at 60 rows draws its pagination dots, or on the sessions page its
-  `▼ 14 more`, exactly when its items outgrow the rows its list has.
+  page whose list fits at 60 rows draws its `▼ 14 more` exactly when its items outgrow the rows its list has.
 
 **The known breaks.** A break the sweep finds is fixed, or listed in `knownBreaks` with why, by
 class:
@@ -171,8 +170,7 @@ class:
 - **owed a fix:** a break at one of the owner's sizes or at an ordinary size, 80x24 or larger,
   listed only until the fix lands.
 - **by design:** what the design draws that a rule reads as a break, such as the loading page's
-  centred block reaching the header's row on a short terminal, the Projects page below 13 rows
-  (a project row is two lines, so it can't hold one row, its pagination dots and its footer), or a
+  centred block reaching the header's row on a short terminal, or a
   name cut where the row keeps its columns so they hold still from row to row. A designed
   cut names the cuts it passes over, as `loom-p8…`, and passes over no others.
 - **extreme:** a break only at a size under 52 wide or under 12 tall.
@@ -193,7 +191,7 @@ deletes its entry in the same change. A break the list doesn't name fails as
 
 ```bash
 go run ./cmd/capturetool --frames testdata/vhs/frames                          # every fixture
-go run ./cmd/capturetool --frames testdata/vhs/frames sessions-few projects   # those named
+go run ./cmd/capturetool --frames testdata/vhs/frames sessions-few loading-screen   # those named
 ```
 
 `--frames` writes each named fixture's `.txt` and `.ansi`, at its own size, in `tokyo-night`: every
@@ -232,7 +230,7 @@ go run ./cmd/capturetool --fixture theme-panel-open --theme nord
 The fixture runs full screen, at the size the terminal gives, until you quit it. An empty or
 unknown `--fixture` is an error that lists them all; `capture.FixtureNames()` is the same list.
 **The tool replays no keys of its own**, so a screen reached by a keystroke, such as the theme
-slide-over, the Projects page or the preview, is reached by pressing that key yourself. A tape types
+slide-over, a card or the preview, is reached by pressing that key yourself. A tape types
 it for you. A fixture declares that sequence in `captureKeys`, which is what the offline driver,
 `--print` and `--frames` replay.
 
@@ -382,7 +380,7 @@ cmd/capturetool/main.go     # the separate harness binary (package main; NOT a p
 internal/capture/           # fakes, fixtures and scenarios (test-only: the portal binary never links it)
   fakes.go                  #   every seam, faked: read seams return canned data; mutators change nothing
   fixtures.go               #   FixtureByName / FixtureNames + the deterministic fixture data
-  previews.go               #   the fixtures of the preview, over the world the sessions page was designed over
+  previews.go               #   the fixtures of the preview, over the world the list was designed over
   frames.go                 #   Drawing (a fixture or the swatch at its frame size), WriteFrame, Plain
   theme_fake.go             #   the faked theme enumeration a panel fixture declares its rows through
   harness.go                #   builds a fixture's model and replays its captureKeys

@@ -109,8 +109,7 @@ func chromeInkColumn(panel string) int {
 }
 
 // chromeHeading is the first heading of the sessions' list, which the panel's
-// label stands beside. The theme rows go two under it, as the Projects list's do
-// under their own header.
+// label stands beside. The theme rows go two under it.
 const chromeHeading = "SHELL"
 
 func requireLabelBesideTheHeading(t *testing.T, m Model) {
@@ -121,8 +120,8 @@ func requireLabelBesideTheHeading(t *testing.T, m Model) {
 		t.Errorf("the panel's label is on content row %d and the list's first heading on %d, want them on one row", label, heading)
 	}
 	for i := range chromeSessionNames() {
-		if got := chromePanelRow(m, rows, arrowSlug(i)); got != label+sectionHeaderBlockRows()+i {
-			t.Errorf("theme row %d is on content row %d, want %d", i, got, label+sectionHeaderBlockRows()+i)
+		if got := chromePanelRow(m, rows, arrowSlug(i)); got != label+themePanelLabelRows+i {
+			t.Errorf("theme row %d is on content row %d, want %d", i, got, label+themePanelLabelRows+i)
 		}
 	}
 }
@@ -283,7 +282,7 @@ func chromeMeasuredAffordance(t *testing.T, m Model) int {
 		t.Fatalf("no content row carries the heading %q", chromeHeading)
 	}
 	const listRow, messageRow = 1, 1
-	return heading + sectionHeaderBlockRows() + themePanelFooterHeight(themePanelKeymap()) + listRow + messageRow
+	return heading + themePanelLabelRows + themePanelFooterHeight(themePanelKeymap()) + listRow + messageRow
 }
 
 func TestPanelChrome_FloorFollowsTheHeader(t *testing.T) {

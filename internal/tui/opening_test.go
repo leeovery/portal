@@ -83,7 +83,7 @@ func TestOpening_IsDroppedOnceTheUserMovesOn(t *testing.T) {
 		"to another previewed":              {73, []tea.KeyPressMsg{keyDown}},
 		"to the list, out of the preview":   {73, []tea.KeyPressMsg{keySpaceMsg()}},
 		"to the help, and back":             {120, []tea.KeyPressMsg{keyRune('?'), keyEsc}},
-		"to the projects, and back":         {120, []tea.KeyPressMsg{keyRune('x'), keyRune('x')}},
+		"to a card, and back":               {120, []tea.KeyPressMsg{keyRune('n'), keyEsc}},
 		"to a filter that keeps the cursor": {120, []tea.KeyPressMsg{keySlash, keyRune('r')}},
 	} {
 		for _, failing := range []error{nil, errors.New("Couldn't bring back reading notes")} {

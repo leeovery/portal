@@ -190,7 +190,7 @@ func TestDrawingSetRefusesANameGivenTwice(t *testing.T) {
 			t.Errorf("drawingSet panicked with %v, want %q", got, want)
 		}
 	}()
-	drawingSet([]Drawing{{name: "sessions-few"}, {name: "projects"}, {name: "sessions-few"}})
+	drawingSet([]Drawing{{name: "sessions-few"}, {name: "loading-screen"}, {name: "sessions-few"}})
 }
 
 // The picker and the swatch set the terminal's background to their canvas with

@@ -528,8 +528,8 @@ func TestNoticeBand_OverPackedMessageCostsAnotherRow(t *testing.T) {
 		if want := len(bandLines(t, bandBundleMessage, width)) + 1; slot != want {
 			t.Fatalf("the band slot is %d rows, want the re-flowed band's %d plus its blank", slot, want)
 		}
-		if got := m.pageBandHeight(); got != slot {
-			t.Errorf("pageBandHeight = %d, want the rendered slot's %d rows", got, slot)
+		if got := m.sessionBandHeight(); got != slot {
+			t.Errorf("sessionBandHeight = %d, want the rendered slot's %d rows", got, slot)
 		}
 		if lines := strings.Split(m.View().Content, "\n"); len(lines) != m.termHeight {
 			t.Errorf("the composed frame is %d rows, want termHeight %d", len(lines), m.termHeight)

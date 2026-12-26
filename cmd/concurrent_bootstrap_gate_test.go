@@ -70,7 +70,7 @@ func TestIsTUIPath(t *testing.T) {
 			t.Fatalf("set --exec: %v", err)
 		}
 		if !isTUIPath(c, []string{}) {
-			t.Error("open -e cmd: isTUIPath = false, want true (opens the Projects picker)")
+			t.Error("open -e cmd: isTUIPath = false, want true (opens the new-session card)")
 		}
 	})
 
@@ -80,7 +80,7 @@ func TestIsTUIPath(t *testing.T) {
 			t.Fatalf("ParseFlags: %v", err)
 		}
 		if !isTUIPath(c, c.Flags().Args()) {
-			t.Error("open -- claude: isTUIPath = false, want true (opens the Projects picker)")
+			t.Error("open -- claude: isTUIPath = false, want true (opens the new-session card)")
 		}
 	})
 

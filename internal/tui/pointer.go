@@ -19,10 +19,14 @@ import (
 type tapTarget struct {
 	place
 	seen picture
-	page page
 }
 
 func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if _, wheel := msg.(tea.MouseWheelMsg); !wheel {
+		if kind, ok := cardOf(m.modal); ok {
+			return m.pointAtCard(kind, msg)
+		}
+	}
 	switch msg := msg.(type) {
 	case tea.MouseWheelMsg:
 		return m.updateWheel(msg)
@@ -36,7 +40,7 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	case tea.MouseReleaseMsg:
 		press := m.tapPress
 		m.tapPress = nil
-		if press == nil || !m.takesTaps() || press.page != m.activePage || press.seen.on(msg.X, msg.Y) != press.place {
+		if press == nil || !m.takesTaps() || press.seen.on(msg.X, msg.Y) != press.place {
 			return m, nil
 		}
 		if press.press != (tea.KeyPressMsg{}) {
@@ -51,10 +55,10 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 // heading and a line that folds are drawn as rows, but open nothing.
 func (m Model) tapAt(x, y int) *tapTarget {
 	meant, seen := m.tapped(x, y)
-	if meant.id.kind != lineSession && meant.id.kind != lineProject {
+	if meant.id.kind != lineSession {
 		return nil
 	}
-	return &tapTarget{place: meant, seen: seen, page: m.activePage}
+	return &tapTarget{place: meant, seen: seen}
 }
 
 // keyTapped does what a key of the whole-screen preview's footer does, to the
@@ -72,15 +76,13 @@ func (m Model) keyTapped(tapped place) (tea.Model, tea.Cmd) {
 	return m.dispatchInput(tapped.press)
 }
 
-// listEdge is the column from which the screen is no longer the page's list's.
+// listEdge is the column from which the screen is no longer the list's.
 func (m Model) listEdge() int {
-	if m.activePage == PageSessions {
-		switch m.previewForm() {
-		case previewWhole:
-			return 0
-		case previewBeside:
-			return Hinset + m.listWidth()
-		}
+	switch m.previewForm() {
+	case previewWhole:
+		return 0
+	case previewBeside:
+		return Hinset + m.listWidth()
 	}
 	w, _ := m.termDims()
 	return w
@@ -91,8 +93,8 @@ func (m Model) listEdge() int {
 // highlight moves, and the highlight should follow the finger. The preview's
 // scrollback does move, so it takes the wheel as reported.
 //
-// Wrapping past either end is the arrow's: the session and project lists scroll
-// infinitely, so a swipe off the bottom carries on from the top.
+// Wrapping past either end is the arrow's: a swipe off the bottom carries on from
+// the top.
 func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 	onPreview := m.activePage == PageSessions && msg.X >= m.listEdge()
 	if !m.wheel.admit(m.wheelSurface(onPreview)) {
@@ -108,9 +110,12 @@ func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	card, _ := cardOf(m.modal)
 	switch {
 	case m.themePanel.open:
 		// The panel takes the step as the arrow it stands for.
+	case card.list != nil:
+		// The card's list takes the step as the arrow it stands for.
 	case m.modal != modalNone || m.burstPending:
 		return m, nil
 	case onPreview:
@@ -120,12 +125,7 @@ func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 		}
 		m.preview.scrollBy(lines, m.previewRoom())
 		return m, nil
-	case m.activePage == PageProjects && m.projectList.SettingFilter():
-		// The filter input owns the keyboard as a modal does: bubbles/list takes
-		// an arrow there as accepting the filter, which would hand the letters
-		// typed next to the page's commands.
-		return m, nil
-	case m.activePage != PageSessions && m.activePage != PageProjects:
+	case m.activePage != PageSessions:
 		return m, nil
 	}
 	return m.Update(tea.KeyPressMsg{Code: code})
@@ -167,13 +167,7 @@ func (m Model) wheelSurface(onPreview bool) wheelSurface {
 }
 
 func (m Model) filterFocused() bool {
-	switch m.activePage {
-	case PageSessions:
-		return m.sessionList.SettingFilter()
-	case PageProjects:
-		return m.projectList.SettingFilter()
-	}
-	return false
+	return m.activePage == PageSessions && m.sessionList.SettingFilter()
 }
 
 // wheelGesture holds a wheel gesture to the surface it began on. Every step,
@@ -215,28 +209,17 @@ func (g *wheelGesture) admit(surface wheelSurface) bool {
 	return !g.lost
 }
 
-// takesTaps reports whether a tap reaches the page's list: the theme panel, a
+// takesTaps reports whether a tap reaches the list: the theme panel, a
 // modal and the burst input-lock each own the input.
 func (m Model) takesTaps() bool {
-	return !m.themePanel.open && m.modal == modalNone && !m.burstPending
+	return m.activePage == PageSessions && !m.themePanel.open && m.modal == modalNone && !m.burstPending
 }
 
 // firstListRow is the terminal row the sessions' list is drawn from.
 func (m Model) firstListRow() int {
 	_, h := m.termDims()
 	top := h - m.sessionsHeight()
-	return top + m.headerHeight(m.contentWidth()) + m.sessionBandRows
-}
-
-// firstProjectRow is the terminal row the projects are drawn from. It walks the
-// page's composition top-down — the gutter, the header block, the notice band,
-// then the list's title bar — measured off the same renderers the height budgets
-// use, so a band raised or cleared moves the rows and this together.
-func (m Model) firstProjectRow() int {
-	w, h := m.termDims()
-	contentW := m.contentWidth()
-	_, _, topPad, _ := gutterPadding(w, h, contentW, m.contentHeight())
-	return topPad + m.headerHeight(contentW) + m.projectBandHeight() + sectionHeaderBlockRows()
+	return top + headerRows + m.sessionBandRows
 }
 
 // A tap in multi-select marks the row, as m does: Enter there commits the whole
@@ -251,9 +234,6 @@ func (m Model) openTapped(tapped lineID) (tea.Model, tea.Cmd) {
 	m.resting = time.Time{}
 	if m.flashText != "" {
 		m.clearFlash()
-	}
-	if m.activePage == PageProjects {
-		return m.handleProjectEnter()
 	}
 	if m.abortBannerText != "" {
 		(&m).clearAbortBanner()

@@ -554,15 +554,8 @@ func TestPanelArrow_PanelListStylesRepointed(t *testing.T) {
 		l.Paginator.ActiveDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
 	assertRepointed(t, "the panel list's Paginator.InactiveDot",
 		l.Paginator.InactiveDot, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
-	assertRepointed(t, "the panel list's Styles.HelpStyle",
-		l.Styles.HelpStyle.Render("x"), tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-	assertRepointed(t, "the panel list's Styles.TitleBar",
-		l.Styles.TitleBar.Render("x"), tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 	assertRepointed(t, "the panel list's Styles.NoItems",
 		l.Styles.NoItems.Render("x"), tokenFgSeq(t, after.TextMuted), tokenFgSeq(t, before.TextMuted))
-	if titleRun := l.Styles.Title.Render("x"); strings.ContainsRune(titleRun, '\x1b') {
-		t.Errorf("the panel list's Styles.Title emits colour %q — nothing paints the title box", escSeq(titleRun))
-	}
 
 	assertRepointed(t, "the panel's row delegate (cursor-row label)",
 		panel, tokenFgSeq(t, after.TextOnSelection), tokenFgSeq(t, before.TextOnSelection))

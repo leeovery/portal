@@ -108,11 +108,6 @@ func TestFillCanvas_ComposesTheFrameTheInlineFillComposed(t *testing.T) {
 				m.flashText = "renamed"
 				return m
 			}},
-			{"projects", func(t *testing.T) Model {
-				m := newCanvasTestModel(t, w, h, theme.MemberDark)
-				m.activePage = PageProjects
-				return m
-			}},
 			{"a modal", func(t *testing.T) Model {
 				m := newCanvasTestModel(t, w, h, theme.MemberDark)
 				m.modal = modalHelp

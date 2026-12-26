@@ -26,7 +26,6 @@ func openPanelForTestWithSessions(t *testing.T, m Model, contentW, contentH int,
 	m.termWidth, m.termHeight = geometryTerm(contentW, contentH)
 	m.applySessions(sessions)
 	m.applySessionListSize()
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 
 	if got := m.contentWidth(); got != contentW {
 		t.Fatalf("fixture: the content region is %d columns wide, want %d", got, contentW)
@@ -385,21 +384,4 @@ func tokenNamed(t *testing.T, th theme.Theme, name string) theme.Token {
 	}
 	t.Fatalf("theme carries no token named %q", name)
 	return theme.Token{}
-}
-
-func testConstantFor(t *testing.T, appearance theme.Member) theme.Nomination {
-	t.Helper()
-	return theme.ConstantNomination(themeForAppearance(t, appearance))
-}
-
-func appearanceForTheme(t *testing.T, th theme.Theme) theme.Member {
-	t.Helper()
-	switch th.Canvas.Value {
-	case testLightTheme(t).Canvas.Value:
-		return theme.MemberLight
-	case testDarkTheme(t).Canvas.Value:
-		return theme.MemberDark
-	}
-	t.Fatalf("theme with canvas %q is neither built-in", th.Canvas.Value)
-	return theme.MemberDark
 }

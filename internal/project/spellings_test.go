@@ -142,7 +142,9 @@ func TestChangesResolveNoPathUnderTheLock(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer func() { _ = f.Close() }()
-				if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+				// Shared, since the paths are resolved all at once: it is the change's own
+				// lock this is refused by, never another path's look.
+				if err := unix.Flock(int(f.Fd()), unix.LOCK_SH|unix.LOCK_NB); err != nil {
 					t.Errorf("%s was resolved under projects.json.lock", resolved)
 				}
 			})

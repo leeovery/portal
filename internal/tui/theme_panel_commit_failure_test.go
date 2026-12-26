@@ -419,7 +419,7 @@ func TestCommitFailure_PanelEmitsNoThemeRecord(t *testing.T) {
 
 func TestCommitFailure_NilPersisterRaisesNothing(t *testing.T) {
 	rows := arrowValidRows(t, 4)
-	m := openCommitPanel(t, commitPairPanelDeps(t, rows), PageSessions, rows[1].Slug)
+	m := openCommitPanel(t, commitPairPanelDeps(t, rows), rows[1].Slug)
 	if m.themeState.persister != nil {
 		t.Fatalf("fixture: the model holds persister %#v, want none", m.themeState.persister)
 	}

@@ -154,8 +154,8 @@ func TestNoMatches_QueryWhittledToEmptyExitsState(t *testing.T) {
 	if !m.sessionListNoMatches() {
 		t.Fatalf("precondition: expected no-matches state for query %q", "z")
 	}
-	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
-	out := drainFilterCmd(updated, cmd).(Model)
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	out := updated.(Model)
 	if out.sessionListNoMatches() {
 		t.Errorf("query whittled to empty must exit the no-matches state; filter value = %q", out.sessionList.FilterValue())
 	}

@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -33,36 +34,36 @@ func (s *Store) LinkFolder(group, folder, via string) (GroupChange, error) {
 	if err != nil {
 		return GroupChange{}, err
 	}
-	folder = CanonicalDirKey(folder)
-	same := sameFolder(folder, s.linkedFolders())
+	key := s.keys(folder)
+	folder = key(folder)
 	var done GroupChange
 	_, after, err := s.mutate(change{op: "link", path: folder}, via, func(c *Catalog) (*change, error) {
 		i, made := c.ensureGroup(name)
-		done = GroupChange{Group: c.Groups[i].Name, Made: made, Was: c.unlink(same)}
+		done = GroupChange{Group: c.Groups[i].Name, Made: made, Was: c.unlink(folder, key)}
 		if done.Changed = done.Was != done.Group; !done.Changed {
 			return nil, nil
 		}
 		c.Groups[i].Folders = append(c.Groups[i].Folders, folder)
 		return &change{op: "link", path: folder, attrs: movedTo(done.Group, done.Was)}, nil
 	})
-	return done.counting(after), err
+	return done.counting(after, key), err
 }
 
 // UnlinkFolder unlinks folder from the group it is linked to, whether or not it
 // is there. One linked to none is refused, naming those that are.
 func (s *Store) UnlinkFolder(folder, via string) (GroupChange, error) {
-	folder = CanonicalDirKey(folder)
-	same := sameFolder(folder, s.linkedFolders())
+	key := s.keys(folder)
+	folder = key(folder)
 	var done GroupChange
 	_, after, err := s.mutate(change{op: "unlink", path: folder}, via, func(c *Catalog) (*change, error) {
-		group := c.unlink(same)
+		group := c.unlink(folder, key)
 		if group == "" {
 			return nil, c.notLinked(folder)
 		}
 		done = GroupChange{Group: group, Was: group, Changed: true}
 		return &change{op: "unlink", path: folder, attrs: []any{"value", group}}, nil
 	})
-	return done.counting(after), err
+	return done.counting(after, key), err
 }
 
 // SetGroup sets the own group of the project stored at path, whatever its
@@ -73,10 +74,10 @@ func (s *Store) SetGroup(path, group, via string) (GroupChange, error) {
 	if err != nil {
 		return GroupChange{}, err
 	}
-	same := sameFolder(CanonicalDirKey(path), s.projectPaths())
+	key := s.keys(path)
 	var done GroupChange
 	_, after, err := s.mutate(change{op: "set-group", path: path}, via, func(c *Catalog) (*change, error) {
-		entries := c.projectsAt(same)
+		entries := c.projectsAt(path, key)
 		if len(entries) == 0 {
 			return nil, ErrProjectNotFound
 		}
@@ -87,29 +88,33 @@ func (s *Store) SetGroup(path, group, via string) (GroupChange, error) {
 		}
 		return &change{op: "set-group", path: path, attrs: append([]any{"project", entries[0].Name}, movedTo(done.Group, done.Was)...)}, nil
 	})
-	return done.counting(after), err
+	return done.counting(after, key), err
 }
+
+// ErrNoOwnGroup refuses to clear the group of a project with none of its own, its
+// name before it.
+var ErrNoOwnGroup = errors.New("has no group of its own")
 
 // ClearGroup clears the own group of the project stored at path, under every
 // spelling it is stored by, leaving it in its folder's, if any. One with none
-// of its own is refused.
+// of its own is refused with ErrNoOwnGroup.
 func (s *Store) ClearGroup(path, via string) (GroupChange, error) {
-	same := sameFolder(CanonicalDirKey(path), s.projectPaths())
+	key := s.keys(path)
 	var done GroupChange
 	_, after, err := s.mutate(change{op: "clear-group", path: path}, via, func(c *Catalog) (*change, error) {
-		entries := c.projectsAt(same)
+		entries := c.projectsAt(path, key)
 		if len(entries) == 0 {
 			return nil, ErrProjectNotFound
 		}
 		was := ownGroup(entries)
 		if was == "" {
-			return nil, fmt.Errorf("%s has no group of its own", entries[0].Name)
+			return nil, fmt.Errorf("%s %w", entries[0].Name, ErrNoOwnGroup)
 		}
 		done = GroupChange{Group: was, Was: was, Changed: regroup(entries, "")}
 		return &change{op: "clear-group", path: path, attrs: []any{"project", entries[0].Name, "value", was}}, nil
 	})
-	done = done.counting(after)
-	done.Now = NewIndex(after).Group(path)
+	done = done.counting(after, key)
+	done.Now = NewIndexBy(after, key).Group(path)
 	return done, err
 }
 
@@ -137,7 +142,7 @@ func (s *Store) RenameGroup(group, to, via string) (GroupChange, error) {
 		regroup(c.projectsIn(done.Was), name)
 		return &change{op: "rename-group", attrs: movedTo(name, done.Was)}, nil
 	})
-	return done.counting(after), err
+	return done.counting(after, after.Keys()), err
 }
 
 // DeleteGroup deletes the group called group, clearing it from its projects,
@@ -154,7 +159,7 @@ func (s *Store) DeleteGroup(group, via string) (GroupChange, error) {
 		regroup(c.projectsIn(done.Was), "")
 		return &change{op: "rm-group", attrs: []any{"value", done.Was}}, nil
 	})
-	return done.counting(before), err
+	return done.counting(before, before.Keys()), err
 }
 
 // HideGroup takes the sessions of the group called group off the list, or, with
@@ -178,13 +183,7 @@ func (s *Store) HideGroup(group string, hidden bool, via string) error {
 // ShowEveryGroup puts back the sessions of every group hidden.
 func (s *Store) ShowEveryGroup(via string) error {
 	_, _, err := s.mutate(change{op: "show-group"}, via, func(c *Catalog) (*change, error) {
-		var shown []string
-		for i := range c.Groups {
-			if c.Groups[i].Hidden {
-				c.Groups[i].Hidden = false
-				shown = append(shown, c.Groups[i].Name)
-			}
-		}
+		shown := c.showEveryGroup()
 		if len(shown) == 0 {
 			return nil, nil
 		}
@@ -202,11 +201,12 @@ func movedTo(to, was string) []any {
 	return attrs
 }
 
-// counting is the change with how many of c's projects are in its group.
-func (g GroupChange) counting(c Catalog) GroupChange {
-	idx := NewIndex(c)
+// counting is the change with how many of c's projects are in its group, each
+// folder told by key.
+func (g GroupChange) counting(c Catalog, key func(string) string) GroupChange {
+	idx := NewIndexBy(c, key)
 	g.Projects = 0
-	for _, p := range OnePerFolder(c.Projects) {
+	for _, p := range OnePerFolder(c.Projects, key) {
 		if g.Group != "" && idx.Group(p.Path) == g.Group {
 			g.Projects++
 		}
@@ -222,22 +222,12 @@ func (c *Catalog) existingGroup(name string) (int, error) {
 	return i, nil
 }
 
-// linkedFolders is every folder linked, as stored, and projectPaths every
-// project's path: none when the file can't be read, which the change that asks
-// then meets itself. Both are read before the change takes the lock, for
-// sameFolder to reduce outside it.
-func (s *Store) linkedFolders() []string {
+// keys tells the folders stored apart, and path from them. It reads the disk, so
+// it is taken before a change takes the lock. A file that can't be read is the
+// change's own to meet.
+func (s *Store) keys(path string) func(string) string {
 	c, _ := s.Load()
-	return c.folders()
-}
-
-func (s *Store) projectPaths() []string {
-	c, _ := s.Load()
-	var paths []string
-	for _, p := range c.Projects {
-		paths = append(paths, p.Path)
-	}
-	return paths
+	return c.Keys(path)
 }
 
 func (c *Catalog) folders() []string {
@@ -257,9 +247,10 @@ func (c *Catalog) notLinked(folder string) error {
 	return fmt.Errorf("%s is linked to no group: the folders linked are %s", folder, strings.Join(folders, ", "))
 }
 
-// projectsAt is each project stored at one of paths.
-func (c *Catalog) projectsAt(paths map[string]bool) []*Project {
-	return c.projectsWhere(func(p Project) bool { return paths[p.Path] })
+// projectsAt is each project stored at path, by whatever spelling key has for it.
+func (c *Catalog) projectsAt(path string, key func(string) string) []*Project {
+	at := key(path)
+	return c.projectsWhere(func(p Project) bool { return key(p.Path) == at })
 }
 
 // projectsIn is each project whose own group is group.
@@ -300,13 +291,14 @@ func regroup(entries []*Project, group string) bool {
 	return changed
 }
 
-// unlink takes the folder stored as any of same off the groups, returning the
-// group it was linked to, empty for none.
-func (c *Catalog) unlink(same map[string]bool) string {
+// unlink takes folder off the groups, by whatever spelling key has for it,
+// returning the group it was linked to, empty for none.
+func (c *Catalog) unlink(folder string, key func(string) string) string {
+	at := key(folder)
 	var was string
 	for i := range c.Groups {
 		g := &c.Groups[i]
-		kept := slices.DeleteFunc(slices.Clone(g.Folders), func(f string) bool { return same[f] })
+		kept := slices.DeleteFunc(slices.Clone(g.Folders), func(f string) bool { return key(f) == at })
 		if len(kept) < len(g.Folders) && was == "" {
 			was = g.Name
 		}

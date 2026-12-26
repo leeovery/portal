@@ -9,18 +9,19 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-// The filter is applied to the session list after items load.
+// WithInitialFilter opens the list, once it has loaded, finding filter.
 func (m Model) WithInitialFilter(filter string) Model {
 	m.initialFilter = filter
 	return m
 }
 
-func (m Model) WithCommand(command []string) Model {
+// WithCommand opens the picker on the new-session card, text typed in it. Every
+// session the picker makes runs command, and none it opens does.
+func (m Model) WithCommand(command []string, text string) Model {
 	m.command = command
-	if len(command) > 0 {
-		m.commandPending = true
-		m.activePage = PageProjects
-	}
+	m.openNewSession(text)
+	unseen := m.look()
+	m.cover(unseen, unseen, false)
 	return m
 }
 
@@ -68,8 +69,8 @@ func WithLabeller(l SessionLabeller) Option {
 }
 
 // WithSearchForm declares that a session search opened the picker with term,
-// which lands on the Sessions page as the committed sessions filter — or, for
-// an empty term, as that filter opened focused and empty.
+// which the list lands finding by, the keys the list's — or, for an empty term, the
+// box open and empty.
 func WithSearchForm(term string) Option {
 	return func(m *Model) {
 		m.searchForm = true
@@ -251,6 +252,11 @@ func WithTaken(taken Taken) Option {
 	return func(m *Model) {
 		m.takenAsk = taken
 	}
+}
+
+// WithFailures opens the picker with failed to tell, as those of its own are told.
+func WithFailures(failed []error) Option {
+	return func(m *Model) { m.failures.untold = failed }
 }
 
 // WithOpeningFlash opens the picker on a warning flash, which clears as a

@@ -787,7 +787,7 @@ func TestCommitSlotLoad_AnswerIsIndependentOfTheLoad(t *testing.T) {
 			persisted, target := rows[0].Slug, rows[2].Slug
 			deps := newArrowPanelDeps(t, rows, persisted)
 			deps.ThemePersister = &fakeThemePersister{}
-			m := openCommitPanel(t, deps, PageSessions, persisted)
+			m := openCommitPanel(t, deps, persisted)
 			seam, ok := m.themeState.source.(*fakeThemeSource)
 			if !ok {
 				t.Fatalf("fixture: the seam is %T, want the recording fake", m.themeState.source)
@@ -817,7 +817,7 @@ func TestCommitSlotLoad_BrokenBuiltinDegrades(t *testing.T) {
 	persister := &fakeThemePersister{}
 	deps := newArrowPanelDeps(t, rows, persisted)
 	deps.ThemePersister = persister
-	m := openCommitPanel(t, deps, PageSessions, persisted)
+	m := openCommitPanel(t, deps, persisted)
 	seam, ok := m.themeState.source.(*fakeThemeSource)
 	if !ok {
 		t.Fatalf("fixture: the seam is %T, want the recording fake", m.themeState.source)

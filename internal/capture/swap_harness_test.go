@@ -80,7 +80,6 @@ func capturedStates() []capturedStateWant {
 		{fixture: "theme-panel-dir-unreadable", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ dir unreadable", "solarized-dusk", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "theme-panel-narrow", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "theme-panel-paginated", page: tui.PageSessions, present: []string{sessionRow, "Themes", "vivid-01", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
-		{fixture: "theme-panel-projects", page: tui.PageProjects, present: []string{"relay-v1-api", "Projects", "Themes", "● light", "● dark"}},
 		{fixture: "theme-panel-commit-failed", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ couldn't save theme", "● light", "● dark", "set as dark"}, absent: []string{"No sessions. n starts one.", "confirm", "cancel"}},
 		// The floor's body is one list row, the first by the text rows show, so
 		// the light badge's row is off the frame rather than missing from it.
@@ -88,11 +87,21 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-search-results", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "work/portal ", "work/portal-gateway", "tools/portal-tools"}, absent: []string{"lumen-sync-engine", "No sessions. n starts one."}},
 		{fixture: "sessions-search-home", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "lumen-sync-engine"}, absent: []string{"legacy-port-shim", "portal-notes", "No sessions. n starts one."}},
 		{fixture: "sessions-not-answering", page: tui.PageSessions, present: []string{"! kiln-relayx-explore", "NOT ANSWERING  2", "orchard-pipeline-codify"}, absent: []string{"No sessions. n starts one."}},
-		{fixture: "projects", page: tui.PageProjects, present: []string{"relay-v1-api", "Projects"}},
-		{fixture: "projects-unreadable", page: tui.PageProjects, present: []string{"Portal can't make sense of projects.json", "portal doctor"}, absent: []string{"No projects yet"}},
-		{fixture: "projects-command-pending", page: tui.PageProjects, present: []string{"relay-v1-api", "Pick a project to run", "npm run dev"}},
-		{fixture: "projects-edit", page: tui.PageProjects, present: []string{"Edit Project", "relay-v1-api", "rapi", "v1"}, absent: []string{"TAGS"}},
-		{fixture: "projects-edit-refused", page: tui.PageProjects, present: []string{"Edit Project", "⚠ alias loom already names ~/code/loom"}},
+		{fixture: "new-session", page: tui.PageSessions, present: []string{"Start a new session", "you're here", "▼ 71 more"}, absent: []string{"P O R T A L"}},
+		{fixture: "new-session-phone", page: tui.PageSessions, present: []string{"~/Code/harbour/workflows", "▼ 71 more"}},
+		{fixture: "new-session-narrow", page: tui.PageSessions, present: []string{"Start a new session", "▼ 71 more"}},
+		{fixture: "new-session-typing", page: tui.PageSessions, present: []string{"/ harb█", "docs"}, absent: []string{"tessera", " more"}},
+		{fixture: "new-session-path", page: tui.PageSessions, present: []string{"/ ~/Code/harbour/█", "charts", "mobile", "not there"}, absent: []string{"tessera"}},
+		{fixture: "new-session-no-match", page: tui.PageSessions, present: []string{"/ zebra█", "Nothing matches"}, absent: []string{"▌"}},
+		{fixture: "new-session-no-projects", page: tui.PageSessions, present: []string{"tessera", "you're here"}, absent: []string{" more", "⚠"}},
+		{fixture: "new-session-unreadable", page: tui.PageSessions, present: []string{"tessera", "⚠ Portal can't make sense of projects.json", "portal doctor"}},
+		{fixture: "new-session-command", page: tui.PageSessions, present: []string{"Start a new session to run npm run dev", "▼ 71 more"}},
+		{fixture: "new-session-colourless", page: tui.PageSessions, present: []string{"/ harb█", "▌ api"}},
+		{fixture: "project-card", page: tui.PageSessions, present: []string{"Edit project relay", "┃ orchard ┃", "Its folder would make it personal."}, absent: []string{"EDIT MODE"}},
+		{fixture: "project-card-name", page: tui.PageSessions, present: []string{"EDIT MODE", "relay two█", "⏎ save"}},
+		{fixture: "project-card-refused", page: tui.PageSessions, present: []string{"Edit project relay", "⚠ alias hw already names ~/Code/harbour/web"}},
+		{fixture: "project-card-colourless", page: tui.PageSessions, present: []string{"┃ orchard ┃", "│ harbour │"}},
+		{fixture: "project-remove", page: tui.PageSessions, present: []string{"▲ Remove project?", "relay", "y remove"}},
 		{fixture: "preview-screen", present: []string{"tessera-proxy-Vb3kQw", "kubectl rollout"}},
 		// The preview opens at the bottom of the buffer, so the top of it is off the frame.
 		{fixture: "preview-long-scrollback", present: []string{"tessera-proxy-Vb3kQw", "300  build step 300 complete"}, absent: []string{"  1  build step 1 complete"}},
@@ -219,9 +228,9 @@ func TestRenderSwapRender_MutatesASingleModel(t *testing.T) {
 	a, b := swapPalettes(t)
 
 	t.Run("state established before the swap survives it", func(t *testing.T) {
-		fx, err := capture.FixtureByName("projects")
+		fx, err := capture.FixtureByName("new-session-typing")
 		if err != nil {
-			t.Fatalf("FixtureByName(projects): %v", err)
+			t.Fatalf("FixtureByName(new-session-typing): %v", err)
 		}
 
 		before, after := fx.RenderSwapRender(a, b, harnessWidth, harnessHeight)
@@ -230,8 +239,8 @@ func TestRenderSwapRender_MutatesASingleModel(t *testing.T) {
 			frame string
 		}{{"before", before}, {"after", after}} {
 			visible := ansi.Strip(tc.frame)
-			if !strings.Contains(visible, "Projects 14") {
-				t.Errorf("the %s-frame is not on the Projects page; the captured state did not survive:\n%s", tc.name, visible)
+			if !strings.Contains(visible, "/ harb█") {
+				t.Errorf("the %s-frame lacks what was typed in the card; the captured state did not survive:\n%s", tc.name, visible)
 			}
 		}
 	})

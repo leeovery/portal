@@ -4,7 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// How the sessions page shares the screen between its list and its preview.
+// How the list shares the screen with its preview.
 
 // previewForm is where the preview is drawn.
 type previewForm int

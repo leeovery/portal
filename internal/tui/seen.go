@@ -14,11 +14,10 @@ import (
 // already.
 const moveSettle = 300 * time.Millisecond
 
-// look is what of a page's list bears on what a key or a tap means. The preview over
+// look is what of the list bears on what a key or a tap means. The preview over
 // the whole screen covers nothing: it is a list of one line, the session it shows.
 type look struct {
 	picture
-	page page
 	// highlighted is what the keys act on, and cursor the line the list has its own on,
 	// which is another only where a session watched has no line.
 	highlighted, cursor lineID
@@ -34,22 +33,14 @@ type look struct {
 }
 
 func (m Model) look() look {
-	l := look{page: m.activePage, highlighted: idOf(m.highlighted()), prompt: m.modal}
-	switch l.page {
-	case PageSessions:
+	l := look{highlighted: idOf(m.highlighted()), prompt: m.modal}
+	if m.activePage == PageSessions {
 		l.picture, l.read = m.sessionList.picture(), m.listReady()
 		l.filter, l.typing = m.sessionList.query(), m.sessionList.SettingFilter()
 		l.top, l.leftOn, l.began = m.firstListRow(), m.sessionList.leftOn(), m.sessionList.began
 		l.cursor, l.form = idOf(m.sessionList.SelectedItem()), m.previewForm()
 		if l.form == previewWhole {
 			l.shown, l.foot = l.highlighted, m.placedPreviewKeys()
-		}
-	case PageProjects:
-		l.picture, l.read = projectPicture(m.projectList), m.projectsLoaded
-		l.filter, l.typing = m.projectList.FilterValue(), m.projectList.SettingFilter()
-		l.top, l.began = m.firstProjectRow(), m.projectsHead
-		if !l.typing {
-			l.leftOn = l.highlighted
 		}
 	}
 	l.width, l.height = m.termDims()
@@ -62,15 +53,9 @@ func (m Model) look() look {
 func (m *Model) noteChange(was look, msg tea.Msg) {
 	now, own := m.look(), usersOwn(msg)
 	switch {
-	case now.page != was.page:
-		m.forgetPictures()
-		if own {
-			m.resting = time.Time{}
-		} else if was.read && !was.covered {
-			m.restKeys()
-		}
 	case own:
 		m.noteOwn(was, now)
+		m.noteOwnBehind(was, now)
 	case was.read && !was.covered && !now.covered:
 		m.replace(was, now)
 	}
@@ -122,18 +107,24 @@ func (m *Model) noteOwn(was, now look) {
 	switch {
 	case was.typing && typed && now.filter != "":
 		m.resting = time.Time{}
-	case emptied && now.highlighted != cmp.Or(was.leftOn, m.lineOf(was.began)):
+	case emptied && now.highlighted != cmp.Or(was.leftOn, m.sessionList.lineOf(was.began)):
 		m.restKeys()
 	}
 }
 
-// lineOf is the line of the page on screen that id is on or has folded into, no line
-// for a session that has gone. A project's is its own.
-func (m Model) lineOf(id lineID) lineID {
-	if m.activePage == PageSessions {
-		return m.sessionList.lineOf(id)
+// noteOwnBehind notes what the user's own key did to the list behind a card, as a
+// group chosen there does: another list, whose highlight is where they left it,
+// unless anything else had moved it before.
+func (m *Model) noteOwnBehind(was, now look) {
+	if m.lastDrawn == nil || slices.Equal(was.lines, now.lines) {
+		return
 	}
-	return id
+	last := *m.lastDrawn
+	last.read = false
+	if last.highlighted == was.highlighted {
+		last.highlighted = now.highlighted
+	}
+	m.lastDrawn = &last
 }
 
 // cover keeps the list as it was last drawn, under what has just covered it. One the
@@ -144,14 +135,14 @@ func (m Model) lineOf(id lineID) lineID {
 func (m *Model) cover(was, now look, own bool) {
 	seen := now.highlighted
 	if now.prompt == modalTaken {
-		switch line := m.lineOf(lineID{lineSession, m.takenSession.Name}); {
+		switch line := m.sessionList.lineOf(lineID{lineSession, m.takenSession.Name}); {
 		case line != lineID{}:
 			seen = line
 		case !own && was.read:
 			seen = was.cursor
 		}
 	}
-	if !was.read || was.page != now.page || was.form != now.form {
+	if !was.read || was.form != now.form {
 		was = now
 		was.read = false
 	}
@@ -172,9 +163,7 @@ func (m *Model) uncover() {
 	}
 	last := *m.lastDrawn
 	m.lastDrawn = nil
-	if last.page == now.page {
-		m.replace(last, now)
-	}
+	m.replace(last, now)
 }
 
 // sawHighlighted has the list last drawn with its highlight on id, which what covers
@@ -217,57 +206,53 @@ func (m Model) keysRest() bool { return m.clock().Before(m.resting) }
 // restOn has a rest there is last as long again from now, though never past twice as
 // long as one lasts, so arrows held down can't keep the keys from ever acting.
 func (m *Model) restOn() {
-	if !m.keysRest() {
-		return
+	if m.keysRest() {
+		m.resting = restedOn(m.restBegan, m.clock())
 	}
-	now := m.clock()
-	m.resting = now.Add(min(moveSettle, 2*moveSettle-now.Sub(m.restBegan)))
+}
+
+// restedOn is until when a rest that began at began lasts, an arrow pressed in it
+// now.
+func restedOn(began, now time.Time) time.Time {
+	return now.Add(min(moveSettle, 2*moveSettle-now.Sub(began)))
 }
 
 // lately is the pictures replaced less than a moment ago, the oldest first.
 func (m Model) lately() []picture {
-	now := m.clock()
-	var lately []picture
-	for _, p := range m.pictures {
-		if now.Sub(p.at) < moveSettle {
-			lately = append(lately, p)
-		}
-	}
-	return lately
+	return replacedSince(m.clock().Add(-moveSettle), m.pictures)
 }
 
-// highlighted is what the keys act on: what the cursor of the page on screen is on,
+// replacedSince is those of pictures replaced after at, the oldest first.
+func replacedSince(at time.Time, pictures []picture) []picture {
+	var since []picture
+	for _, p := range pictures {
+		if p.at.After(at) {
+			since = append(since, p)
+		}
+	}
+	return since
+}
+
+// highlighted is what the keys act on: what the cursor of the list on screen is on,
 // or the taken session a watch is of, which may have no line; nil for none.
 func (m Model) highlighted() list.Item {
-	switch m.activePage {
-	case PageSessions:
-		if m.watchesTaken() {
-			return SessionItem{Session: m.takenSession}
-		}
-		return m.sessionList.SelectedItem()
-	case PageProjects:
-		return m.projectList.SelectedItem()
+	switch {
+	case m.activePage != PageSessions:
+		return nil
+	case m.watchesTaken():
+		return SessionItem{Session: m.takenSession}
 	}
-	return nil
+	return m.sessionList.SelectedItem()
 }
 
 // highlight puts the cursor on the line id stands for, false when it is on none:
 // folded away, hidden, filtered out or gone.
 func (m *Model) highlight(id lineID) bool {
-	items := m.sessionList.VisibleItems()
-	if m.activePage == PageProjects {
-		items = m.projectList.VisibleItems()
-	}
-	i := indexOf(id, items)
-	switch {
-	case i < 0:
-		return false
-	case m.activePage == PageProjects:
-		m.projectList.Select(i)
-	default:
+	i := indexOf(id, m.sessionList.VisibleItems())
+	if i >= 0 {
 		m.sessionList.Select(i)
 	}
-	return true
+	return i >= 0
 }
 
 // chosenItem is what a key acts on: what is highlighted, or nothing while the
@@ -332,7 +317,7 @@ func (m *Model) step(by move) {
 	default:
 		to = meant
 	}
-	if by.paged() && m.activePage == PageSessions {
+	if by.paged() {
 		m.sessionList.page(to, by)
 		return
 	}

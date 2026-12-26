@@ -57,7 +57,7 @@ func TestBuild_NilThemePersisterIsTolerated(t *testing.T) {
 		model, _ = model.Update(ProjectsLoadedMsg{})
 		for _, key := range []tea.KeyPressMsg{
 			{Code: 's', Text: "s"},
-			{Code: 'x', Text: "x"},
+			{Code: 'n', Text: "n"},
 			{Code: '?', Text: "?"},
 		} {
 			model, _ = model.Update(key)

@@ -208,7 +208,7 @@ func TestTheColdScenarioRestoresOntoTheSessionsPage(t *testing.T) {
 		p.until(offset(coldCompletes))
 		screen := p.screen()
 		if !strings.Contains(screen, "12 running · 0 asleep") {
-			t.Fatalf("restored, the screen is\n%s\nwant the sessions page, its twelve sessions listed", screen)
+			t.Fatalf("restored, the screen is\n%s\nwant the list, its twelve sessions on it", screen)
 		}
 		for _, s := range fx.Lister.sessions {
 			if row := rowNaming(screen, s.Name); row == "" || strings.Contains(row, "asleep") {
