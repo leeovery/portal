@@ -198,9 +198,7 @@ type Model struct {
 	// sessionReader reads one session afresh: the taken watch's reads, and
 	// an open of a session the listing found not answering.
 	sessionReader SessionReader
-	// openGen numbers the opens that wait on a read or on a session brought
-	// back, so only the last one asked acts.
-	openGen uint64
+	opening       waitingOpen
 	// initialTakenEnded lands the taken modal ended: a capture seed.
 	initialTakenEnded bool
 	// askedKiller kills on y at the prompt the kill key asked for.
@@ -484,6 +482,7 @@ func (m Model) Init() tea.Cmd {
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	was, form, listing := m.drawn(), m.previewForm(), len(m.sessionList.all) > 0
 	next, cmd := m.update(msg)
+	next.dropOpenLeft(m, msg)
 	cmd = tea.Batch(cmd, next.followPreview(msg))
 	next.fitSessionList()
 	if listing {
@@ -577,6 +576,9 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, cmd
 	case openReadMsg:
 		return m.landOpenRead(msg)
+	case openingLateMsg:
+		m.sayOpening(msg)
+		return m, nil
 	case takenWatchTickMsg:
 		return m, m.readTaken(msg)
 	case takenReadMsg:

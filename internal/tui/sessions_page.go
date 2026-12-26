@@ -185,6 +185,10 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if _, said := m.openingClaim(); said && keyIsCode(msg, tea.KeyEscape) {
+			m.dropOpen()
+			return m, nil
+		}
 		if m.previewForm() == previewWhole {
 			return m.updateWholePreview(msg)
 		}

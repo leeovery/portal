@@ -230,10 +230,14 @@ func noticeBandPadRight(seg string, segWidth, w int, tint theme.Token, th theme.
 }
 
 // activeNoticeBand is the band the sessions page shows, one at a time: why
-// nothing opened, a flash, then what stands until it changes.
+// nothing opened, what is taking long to, a flash, then what stands until it
+// changes.
 func (m Model) activeNoticeBand() (role noticeBandRole, said notice, ok bool) {
 	if m.abortBannerText != "" {
 		return bandWarning, notice{text: m.abortBannerText, hint: escDismissHint}, true
+	}
+	if said, live := m.openingClaim(); live {
+		return bandInfo, said, true
 	}
 	if role, said, live := m.flashSlotClaim(); live {
 		return role, said, true

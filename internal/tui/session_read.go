@@ -55,22 +55,20 @@ func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
 	if m.sessionReader == nil {
 		return m.refuseNotAnswering(name)
 	}
-	m.openGen++
-	reader, gen := m.sessionReader, m.openGen
-	return m, func() tea.Msg {
+	reader := m.sessionReader
+	return m.beginOpen(name, func(gen uint64) tea.Msg {
 		s, found, err := reader.ReadSession(name)
 		return openReadMsg{gen: gen, name: name, session: s, found: found, err: err}
-	}
+	})
 }
 
-// landOpenRead acts on the read an open asked for, only if it is the last
-// open asked and the picker is still on its list with nothing over it, so a
-// read landing after the user moved on opens nothing. A session that
+// landOpenRead acts on the read an open asked for while that is still the
+// user's, so a read landing after they moved on opens nothing. A session that
 // answers is opened; so is one found gone, as an open of any row whose
 // session has since ended is, which the attach reports. One that still gives
 // no answer is refused, its row as the listing left it.
 func (m Model) landOpenRead(msg openReadMsg) (tea.Model, tea.Cmd) {
-	if !m.awaitsOpen(msg.gen) {
+	if !m.landOpen(msg.gen) {
 		return m, nil
 	}
 	switch {
@@ -86,12 +84,6 @@ func (m Model) landOpenRead(msg openReadMsg) (tea.Model, tea.Cmd) {
 // refuseNotAnswering flashes why the session name was not opened.
 func (m Model) refuseNotAnswering(name string) (tea.Model, tea.Cmd) {
 	return m.flashError(fmt.Errorf("session %s is not answering; nothing was opened", name))
-}
-
-// awaitsOpen reports whether the open numbered gen is still the user's: the
-// last one asked for, with the picker still on its list and nothing over it.
-func (m Model) awaitsOpen(gen uint64) bool {
-	return gen == m.openGen && m.activePage == PageSessions && m.modal == modalNone
 }
 
 // opensAtOnce reports whether the session name can be attached as it was

@@ -18,6 +18,16 @@ func rereadModel(t *testing.T, sessions []Session, reader SessionReader) Model {
 	return m
 }
 
+// opened runs the work of cmd, an open that waits on some, and not the wait
+// for that to have taken long.
+func opened(cmd tea.Cmd) tea.Msg {
+	batch, ok := cmd().(tea.BatchMsg)
+	if !ok || len(batch) == 0 {
+		return nil
+	}
+	return batch[0]()
+}
+
 // landReread runs cmd, which must be the read an open asked for, and delivers
 // what it read.
 func landReread(t *testing.T, m Model, cmd tea.Cmd) (Model, tea.Cmd) {
@@ -25,7 +35,7 @@ func landReread(t *testing.T, m Model, cmd tea.Cmd) (Model, tea.Cmd) {
 	if cmd == nil || quits(cmd) {
 		t.Fatal("want the session read again, got no read")
 	}
-	msg, ok := cmd().(openReadMsg)
+	msg, ok := opened(cmd).(openReadMsg)
 	if !ok {
 		t.Fatalf("the command read %T, want the session read again", msg)
 	}

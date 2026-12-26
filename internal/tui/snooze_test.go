@@ -161,7 +161,7 @@ func TestSnooze_Z(t *testing.T) {
 		if m, cmd = pressKeys(m, keyEnter); cmd == nil {
 			t.Error("Enter did nothing once it was asleep, want it brought back")
 		}
-		if msg, ok := cmd().(broughtBackMsg); !ok || msg.name != "bravo-d4e5f6" {
+		if msg, ok := opened(cmd).(broughtBackMsg); !ok || msg.name != "bravo-d4e5f6" {
 			t.Errorf("Enter led to %+v, want the session brought back", msg)
 		}
 	})

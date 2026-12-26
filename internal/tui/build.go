@@ -160,6 +160,8 @@ type CaptureSeeds struct {
 	GoneFlagged       []string
 	// BurstOpening is (done, total).
 	BurstOpening [2]int
+	// Opening is the session whose open is taking long.
+	Opening string
 	// TakenEnded lands the taken modal as it shows once its session has
 	// ended.
 	TakenEnded bool
@@ -261,6 +263,7 @@ func Build(deps Deps) Model {
 
 	opts = append(opts, WithInitialDetection(deps.Capture.Detection))
 	opts = append(opts, WithInitialGoneFlagged(deps.Capture.GoneFlagged))
+	opts = append(opts, WithInitialOpening(deps.Capture.Opening))
 	opts = append(opts, WithInitialBurstOpening(deps.Capture.BurstOpening[0], deps.Capture.BurstOpening[1]))
 	opts = append(opts, WithInitialTakenEnded(deps.Capture.TakenEnded))
 	opts = append(opts, WithInitialStartupWarnings(deps.Capture.StartupWarnings))

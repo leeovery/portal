@@ -221,7 +221,7 @@ func TestAKeyFindsItsSessionOffTheList(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("Enter did nothing, want two brought back from the line it is folded into")
 	}
-	if msg, ok := cmd().(broughtBackMsg); !ok || msg.name != "two" {
+	if msg, ok := opened(cmd).(broughtBackMsg); !ok || msg.name != "two" {
 		t.Errorf("Enter led to %+v, want two brought back", msg)
 	}
 }

@@ -49,7 +49,7 @@ func landBringBack(t *testing.T, m Model, cmd tea.Cmd) (Model, tea.Cmd) {
 	if cmd == nil || quits(cmd) {
 		t.Fatal("want the session brought back, got no command")
 	}
-	msg, ok := cmd().(broughtBackMsg)
+	msg, ok := opened(cmd).(broughtBackMsg)
 	if !ok {
 		t.Fatalf("the command ended in %T, want the session brought back", msg)
 	}

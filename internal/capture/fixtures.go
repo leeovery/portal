@@ -69,7 +69,9 @@ type Fixture struct {
 	initialGoneFlagged       []string
 	// The in-burst Opening band as (done, total).
 	initialBurstOpening [2]int
-	initialFlash        string
+	// initialOpening is the session whose open is taking long.
+	initialOpening string
+	initialFlash   string
 	// startupWarnings are what a bootstrap behind the loading page left.
 	startupWarnings []tui.BootstrapWarning
 	command         []string
@@ -141,6 +143,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 			Detection:         f.initialDetection,
 			GoneFlagged:       f.initialGoneFlagged,
 			BurstOpening:      f.initialBurstOpening,
+			Opening:           f.initialOpening,
 			Flash:             f.initialFlash,
 			TakenEnded:        f.initialTakenEnded,
 			StartupWarnings:   f.startupWarnings,
@@ -213,6 +216,7 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsUnsupportedNullFixture,
 		sessionsMultiSelectPreflightAbortFixture,
 		sessionsBurstOpeningFixture,
+		sessionsOpeningFixture,
 		sessionsNoGroupsSignpostFixture,
 		sessionsSearchResultsFixture,
 		sessionsSearchHomeFixture,
@@ -501,6 +505,14 @@ func sessionsMultiSelectPreflightAbortFixture() *Fixture {
 	}
 	fx.initialCursor = "kiln-relayx-explore"
 	fx.initialGoneFlagged = []string{"kiln-relayx-explore"}
+	return fx
+}
+
+// An asleep session that is taking a while to come back.
+func sessionsOpeningFixture() *Fixture {
+	const slow = "cost alert overnight"
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialCursor, fx.initialOpening = "sessions-opening", slow, slow
 	return fx
 }
 

@@ -84,6 +84,9 @@ func (k previewKey) cells() int { return ansi.StringWidth(k.Key + " " + k.Action
 // led to, and nothing that only stands over the list.
 func (m Model) wholeBand() []string {
 	role, said, ok := m.flashClaim()
+	if opening, live := m.openingClaim(); live {
+		role, said, ok = bandInfo, opening, true
+	}
 	if !ok {
 		return nil
 	}

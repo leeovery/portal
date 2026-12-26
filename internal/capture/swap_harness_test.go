@@ -62,6 +62,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-unsupported-terminal", page: tui.PageSessions, present: []string{sessionRow, "unsupported terminal", "com.apple.Terminal"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-unsupported-null", page: tui.PageSessions, present: []string{sessionRow}, absent: []string{"No sessions. n starts one.", "unsupported terminal"}},
 		{fixture: "sessions-multi-select-preflight-abort", page: tui.PageSessions, present: []string{sessionRow, "is gone", "nothing opened"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-opening", page: tui.PageSessions, present: []string{"Opening cost alert overnight…", "esc cancel"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-burst-opening", page: tui.PageSessions, present: []string{sessionRow, "Opening 2 of 3"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-startup-warnings", page: tui.PageSessions, present: []string{sessionRow, "⚠ Portal couldn't replace its save daemon", "esc dismiss", "couldn't restore 2 saved sessions"}, absent: []string{"more"}},
 		{fixture: "sessions-no-groups-signpost", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "No groups yet"}, absent: []string{"No sessions. n starts one."}},
