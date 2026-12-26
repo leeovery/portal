@@ -204,11 +204,11 @@ func TestProjectsRetainedActionParity(t *testing.T) {
 	t.Run("d routes to delete (opens the delete project confirm modal)", func(t *testing.T) {
 		m := projectsDispatchModel(t)
 		m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 'd', Text: "d"})
-		if m.modal != modalRemoveProject {
+		if m.modal != modalRemove {
 			t.Errorf("d must open the delete confirm modal; modal = %v", m.modal)
 		}
-		if m.removing.Name != "one" {
-			t.Errorf("delete target = %q, want one", m.removing.Name)
+		if m.removing.name != "one" {
+			t.Errorf("delete target = %q, want one", m.removing.name)
 		}
 	})
 

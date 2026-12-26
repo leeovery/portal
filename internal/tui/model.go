@@ -213,13 +213,13 @@ type Model struct {
 	askedKiller  SessionKiller
 	renameInput  textinput.Model
 	renameTarget Session
-	// newSession and edit are the cards that start a session and edit a project.
-	// removing is the project the prompt asks to remove, and removeFrom what the
-	// prompt is over.
+	// under is what is open beneath modal, the last opened last.
+	under []modalState
+	// newSession and edit are the cards that start a session and edit a project,
+	// and removing what the prompt asks to remove.
 	newSession newSession
 	edit       projectEdit
-	removing   project.Project
-	removeFrom modalState
+	removing   removal
 	// groupSaves are the projects' groups still to be stored, the first of them
 	// being so now.
 	groupSaves []groupSave
@@ -476,7 +476,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	next, cmd := m.update(msg)
 	next.fitSessionBand()
 	next.noteChange(was, msg)
-	return next, tea.Batch(cmd, next.settleNewSession(msg))
+	return next, tea.Batch(cmd, next.settleCard(msg))
 }
 
 func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
@@ -796,8 +796,8 @@ func (m Model) View() tea.View {
 }
 
 func (m Model) viewString() string {
-	if over, ok := m.viewOverPage(); ok {
-		return over
+	if kind, ok := cardOf(m.modal); ok {
+		return kind.view(m)
 	}
 	switch m.activePage {
 	case PageLoading:

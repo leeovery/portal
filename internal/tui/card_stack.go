@@ -1,0 +1,128 @@
+package tui
+
+import (
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// cardKind is what a card or its prompt is to the rest of the picker: all of it
+// but view and update may be nil, for one that has no such thing.
+type cardKind struct {
+	view   func(Model) string
+	update func(Model, tea.Msg) (tea.Model, tea.Cmd)
+	// settle is for after every message while the card is on top, returning what it
+	// has to ask.
+	settle func(*Model, tea.Msg) tea.Cmd
+	// back is for as the card is shown again, what was open over it having closed.
+	back func(*Model)
+	// note is where the card says why what was asked of it didn't happen.
+	note func(*Model) *cardNote
+	// list is what a wheel and a tap go to, and tapped what a tap on its row does.
+	list   func(*Model) *cardList
+	tapped func(Model) (tea.Model, tea.Cmd)
+}
+
+// cardOf is what open is as a card, false where it is no card. Every card, and
+// every prompt over one, is here and named nowhere else.
+func cardOf(open modalState) (cardKind, bool) {
+	switch open {
+	case modalNewSession:
+		return cardKind{
+			view: Model.viewNewSession, update: Model.updateNewSession, settle: (*Model).settleNewSession,
+			back:   (*Model).readAliases,
+			note:   func(m *Model) *cardNote { return &m.newSession.note },
+			list:   func(m *Model) *cardList { return &m.newSession.list },
+			tapped: Model.tapInNewSession,
+		}, true
+	case modalEditProject:
+		return cardKind{
+			view: Model.viewProjectCard, update: Model.updateProjectCard,
+			note: func(m *Model) *cardNote { return &m.edit.note },
+		}, true
+	case modalRemove:
+		return cardKind{view: Model.viewRemoval, update: Model.updateRemoval}, true
+	}
+	return cardKind{}, false
+}
+
+// openCard opens a card, or a prompt, over whatever is open, which closing it goes
+// back to.
+func (m *Model) openCard(open modalState) {
+	if m.modal != modalNone {
+		m.under = append(slices.Clone(m.under), m.modal)
+	}
+	m.modal = open
+}
+
+// closeCard goes back to what the card on top was opened over. A listing that
+// failed with a card up, and none before it, leaves no list to go back to.
+func (m *Model) closeCard() tea.Cmd {
+	m.modal = modalNone
+	if last := len(m.under) - 1; last >= 0 {
+		m.modal, m.under = m.under[last], m.under[:last]
+	}
+	if kind, _ := cardOf(m.modal); kind.back != nil {
+		kind.back(m)
+	}
+	if m.modal == modalNone && m.listErr != nil {
+		return tea.Quit
+	}
+	return nil
+}
+
+// closeEveryCard leaves nothing open.
+func (m *Model) closeEveryCard() {
+	m.modal, m.under = modalNone, nil
+	m.newSession, m.edit, m.removing = m.newSession.cleared(), projectEdit{}, removal{}
+}
+
+// cardUp reports whether a card is open.
+func (m Model) cardUp() bool {
+	return slices.ContainsFunc(m.opened(), func(open modalState) bool {
+		_, card := cardOf(open)
+		return card
+	})
+}
+
+// opened is every modal open, the one on top first.
+func (m Model) opened() []modalState {
+	opened := append(slices.Clone(m.under), m.modal)
+	slices.Reverse(opened)
+	return opened
+}
+
+// noteCard is where the topmost card that says things says them, nil where none
+// is open.
+func (m *Model) noteCard() *cardNote {
+	for _, open := range m.opened() {
+		if kind, _ := cardOf(open); kind.note != nil {
+			return kind.note(m)
+		}
+	}
+	return nil
+}
+
+func (m *Model) settleCard(msg tea.Msg) tea.Cmd {
+	if kind, _ := cardOf(m.modal); kind.settle != nil {
+		return kind.settle(m, msg)
+	}
+	return nil
+}
+
+// pointAtCard does with a card's list what a tap does with the page's.
+func (m Model) pointAtCard(kind cardKind, msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if kind.list == nil {
+		return m, nil
+	}
+	l := kind.list(&m)
+	switch msg := msg.(type) {
+	case tea.MouseClickMsg:
+		l.press(msg, m.clock())
+	case tea.MouseReleaseMsg:
+		if l.release(msg, m.clock()) {
+			return kind.tapped(m)
+		}
+	}
+	return m, nil
+}

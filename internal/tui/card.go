@@ -281,89 +281,10 @@ func (m Model) viewCard(v cardView) string {
 	return placeModalOnClearedCanvas(strings.Join(v.rows, "\n"), m.contentWidth(), m.contentHeight())
 }
 
-// cardRowAt is which of its rows a card has on the row y of the screen, -1 for
-// none.
-func (m Model) cardRowAt(v cardView, y int) int {
+// cardTop is the row of the screen the first of v's body rows is on.
+func (m Model) cardTop(v cardView) int {
 	w, h := m.termDims()
 	_, _, gutter, _ := gutterPadding(w, h, m.contentWidth(), m.contentHeight())
 	// Centred as lipgloss centres, the odd row under it.
-	at := y - gutter - max(m.contentHeight()-len(v.rows), 0)/2 - v.bodyAt
-	if at < 0 || at >= v.to-v.from {
-		return -1
-	}
-	return v.from + at
-}
-
-// boxState is how a box stands: at rest, the one the keys are for, or typed in.
-type boxState int
-
-const (
-	boxAtRest boxState = iota
-	// boxChosen is of the one chosen, while the keys are for something else.
-	boxChosen
-	boxFocused
-	boxTyped
-)
-
-// boxPad is the blank either side of what a box holds, and boxEdges what the box
-// takes of a row beside that.
-const (
-	boxPad   = 1
-	boxEdges = 2 + 2*boxPad
-)
-
-// box is content, already drawn, in an outline width cells wide. The outline
-// alone says how the box stands, by its weight and its colour: a border owns its
-// whole cell, so a fill would leave a gap or run past it.
-func (p cardPen) box(content string, width int, at lipgloss.Border, state boxState) []string {
-	outline := plain(borderInk)
-	switch state {
-	case boxChosen:
-		at, outline = lipgloss.ThickBorder(), plain(textMuted)
-	case boxFocused:
-		at, outline = lipgloss.ThickBorder(), bold(accentPrimary)
-	case boxTyped:
-		at, outline = lipgloss.ThickBorder(), bold(accentAttention)
-	}
-	inner := max(width-2, 0)
-	content = ansi.Truncate(content, max(inner-2*boxPad, 0), "…")
-	blank := headerCanvasBg(p.theme, p.colourless)
-	pad, rest := blank.Render(spaces(boxPad)), blank.Render(spaces(inner-lipgloss.Width(content)-boxPad))
-	return []string{
-		p.inked(outline, at.TopLeft+strings.Repeat(at.Top, inner)+at.TopRight),
-		p.inked(outline, at.Left) + pad + content + rest + p.inked(outline, at.Right),
-		p.inked(outline, at.BottomLeft+strings.Repeat(at.Bottom, inner)+at.BottomRight),
-	}
-}
-
-func (p cardPen) inked(i ink, text string) string { return p.row(0, false).style(i).Render(text) }
-
-// typed is value being typed, in room cells, its cursor a block over the letter
-// it is on.
-func (p cardPen) typed(value string, cursor, room int, at ink) string {
-	text, on := windowed(value, cursor, room)
-	runes := []rune(text)
-	if on == len(runes) {
-		return p.inked(bold(textPrimary), text) + p.inked(at, cursorBlock)
-	}
-	under := p.row(0, false).style(at).Reverse(true).Render(string(runes[on]))
-	return p.inked(bold(textPrimary), string(runes[:on])) + under + p.inked(bold(textPrimary), string(runes[on+1:]))
-}
-
-const cursorBlock = "█"
-
-// windowed is as much of value as shows in room cells with a cell for the
-// cursor, which stays in it, and where in that the cursor is.
-func windowed(value string, cursor, room int) (string, int) {
-	runes := []rune(value)
-	cursor = clampInt(cursor, 0, len(runes))
-	from := 0
-	for from < cursor && ansi.StringWidth(string(runes[from:cursor])) >= room {
-		from++
-	}
-	to := len(runes)
-	for to > cursor && ansi.StringWidth(string(runes[from:to])) >= room {
-		to--
-	}
-	return string(runes[from:to]), cursor - from
+	return gutter + max(m.contentHeight()-len(v.rows), 0)/2 + v.bodyAt
 }

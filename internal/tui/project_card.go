@@ -5,9 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
@@ -18,7 +16,6 @@ import (
 type projectEdit struct {
 	project project.Project
 	focus   editField
-	mode    editMode
 	name    string
 	aliases []string
 	// aliasAt is the alias the keys are for, one past the last being the + add
@@ -27,13 +24,11 @@ type projectEdit struct {
 	group   groupChoice
 	// onNewGroup is that the keys are for the + new slot, not for the group.
 	onNewGroup bool
-	// input is what is typed while mode is editModeEdit.
-	input textinput.Model
+	// typing is what is typed in what the keys are for.
+	typing typing
 	// changed is that the projects are to be read again as the card closes.
 	changed bool
 	note    cardNote
-	// from is the card this one was opened over, modalNone for the list.
-	from modalState
 }
 
 type editField int
@@ -43,13 +38,6 @@ const (
 	editFieldAliases
 	editFieldGroup
 	editFields
-)
-
-type editMode int
-
-const (
-	editModeNavigate editMode = iota
-	editModeEdit
 )
 
 func (m Model) handleEditProjectKey() (tea.Model, tea.Cmd) {
@@ -86,8 +74,8 @@ func (m Model) editProjectOf(p project.Project) (tea.Model, tea.Cmd) {
 	if m.projectEditor == nil || m.aliasEditor == nil {
 		return m, nil
 	}
-	m.edit = projectEdit{project: p, name: p.Name, from: m.modal, group: m.storedGroup(p)}
-	m.modal = modalEditProject
+	m.edit = projectEdit{project: p, name: p.Name, group: m.storedGroup(p)}
+	m.openCard(modalEditProject)
 
 	all, err := m.aliasEditor.Load()
 	if err != nil {
@@ -102,40 +90,29 @@ func (m Model) editProjectOf(p project.Project) (tea.Model, tea.Cmd) {
 // closeProjectCard goes back to what the card was opened over. Its changes are
 // on disk already, so the projects are only read again.
 func (m Model) closeProjectCard() (tea.Model, tea.Cmd) {
-	save := m.saveGroupChosen()
-	changed := m.edit.changed
-	m.leaveProjectCard()
-	if !changed {
-		return m, save
+	cmds := []tea.Cmd{m.saveGroupChosen()}
+	if m.edit.changed {
+		cmds = append(cmds, m.loadProjects())
 	}
-	return m, tea.Batch(save, m.loadProjects())
-}
-
-// leaveProjectCard shows what the card was opened over, which is to show its
-// changes.
-func (m *Model) leaveProjectCard() {
-	m.modal = m.edit.from
 	m.edit = projectEdit{}
-	if m.modal == modalNewSession {
-		m.readAliases()
-	}
+	return m, tea.Batch(append(cmds, m.closeCard())...)
 }
 
-func (m Model) updateEditProjectModal(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m Model) updateProjectCard(msg tea.Msg) (tea.Model, tea.Cmd) {
 	pressed, isKey := msg.(tea.KeyPressMsg)
 	if isKey {
 		m.edit.note = cardNote{}
 	}
 	switch {
-	case m.edit.mode == editModeEdit:
-		return m.updateEditModeKey(msg)
+	case m.edit.typing.on:
+		return m.typeInProjectCard(msg)
 	case isKey:
-		return m.updateNavigateModeKey(pressed)
+		return m.moveInProjectCard(pressed)
 	}
 	return m, nil
 }
 
-func (m Model) updateNavigateModeKey(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) moveInProjectCard(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case keyIsCode(pressed, tea.KeyEscape):
 		return m.closeProjectCard()
@@ -157,23 +134,16 @@ func (m Model) updateNavigateModeKey(pressed tea.KeyPressMsg) (tea.Model, tea.Cm
 	case isRuneKey(pressed, "f") && m.edit.focus == editFieldGroup:
 		return m, m.useFolderGroup()
 	case isRuneKey(pressed, "d"):
-		return m.askRemoveProject(m.edit.project)
+		return m.askRemoveProject(m.edit.project, true)
 	}
 	return m, nil
 }
 
-func (m Model) updateEditModeKey(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if pressed, ok := msg.(tea.KeyPressMsg); ok {
-		switch {
-		case keyIsCode(pressed, tea.KeyEscape):
-			m.edit.mode = editModeNavigate
-			return m, nil
-		case keyIsCode(pressed, tea.KeyEnter):
-			return m.commitEdit()
-		}
+func (m Model) typeInProjectCard(msg tea.Msg) (tea.Model, tea.Cmd) {
+	step, cmd := m.edit.typing.step(msg)
+	if step == typingKept {
+		return m.commitEdit()
 	}
-	var cmd tea.Cmd
-	m.edit.input, cmd = m.edit.input.Update(msg)
 	return m, cmd
 }
 
@@ -219,23 +189,20 @@ func (m Model) actOnElement() (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) typeInElement() {
-	input := stillInput()
-	input.Focus()
+	value := ""
 	switch {
 	case m.edit.focus == editFieldName:
-		input.SetValue(m.edit.name)
+		value = m.edit.name
 	case m.focusedOnChip():
-		input.SetValue(m.edit.aliases[m.edit.aliasAt])
+		value = m.edit.aliases[m.edit.aliasAt]
 	}
-	input.CursorEnd()
-	m.edit.input, m.edit.mode = input, editModeEdit
+	m.edit.typing.start(value)
 }
 
 // commitEdit keeps what was typed. A value that can't be kept leaves the field as
 // it was, the card saying why.
 func (m Model) commitEdit() (tea.Model, tea.Cmd) {
-	value := strings.TrimSpace(m.edit.input.Value())
-	m.edit.mode = editModeNavigate
+	value := m.edit.typing.value()
 	switch m.edit.focus {
 	case editFieldName:
 		m.commitName(value)

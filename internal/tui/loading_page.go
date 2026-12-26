@@ -117,7 +117,7 @@ func (m Model) enterFatal(step int, message string, err error) (Model, tea.Cmd) 
 	m.fatalStep = step
 	m.fatalMessage = message
 	m.fatalErr = err
-	m.modal, m.newSession = modalNone, m.newSession.cleared()
+	m.closeEveryCard()
 	return m, nil
 }
 

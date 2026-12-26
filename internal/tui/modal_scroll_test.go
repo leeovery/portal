@@ -180,7 +180,7 @@ func TestEveryModalDrawsItsBorderWithinThePage(t *testing.T) {
 		},
 		"delete": func(w, h int) Model {
 			m := projectsAt(t, w, h)
-			m.modal, m.removing = modalRemoveProject, project.Project{Name: "one", Path: "/p/one"}
+			m.modal, m.removing = modalRemove, projectRemoval(project.Project{Name: "one", Path: "/p/one"})
 			return m
 		},
 	}

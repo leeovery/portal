@@ -285,7 +285,7 @@ func TestTheHighlightStaysOnItsFolderAsOthersCome(t *testing.T) {
 	m, _ = pressKeys(m, down(), down())
 	s.store.catalog.Projects = slices.Insert(s.store.catalog.Projects, 0, project.Project{Path: "/home/user/code/new", Name: "new"})
 	updated, _ := m.Update(m.readProjects(nil))
-	if got := updated.(Model).newSession.at; got != "/home/user/code/harbour/web" {
+	if got := updated.(Model).newSession.list.at; got != "/home/user/code/harbour/web" {
 		t.Errorf("the highlight went to %q, want it kept on web", got)
 	}
 }
@@ -312,15 +312,15 @@ func TestAPathTypedIsHighlightedOnlyOnceItIsKnownToBeAFolder(t *testing.T) {
 	s := newCardStage()
 	m := typeInCard(t, s.open(t), "~/code/harbou")
 	m, cmd := pressKeys(m, press('r'))
-	if m.newSession.at != "" {
-		t.Errorf("%q is highlighted before the disk answers, want nothing", m.newSession.at)
+	if m.newSession.list.at != "" {
+		t.Errorf("%q is highlighted before the disk answers, want nothing", m.newSession.list.at)
 	}
 	if _, start := pressKeys(m, keyEnter); start != nil {
 		t.Error("Enter before the disk answers started a session")
 	}
 	m = settledAll(t, m, cmd)
-	if m.newSession.at != "/home/user/code/harbour" {
-		t.Errorf("%q is highlighted once it answers, want the path typed", m.newSession.at)
+	if m.newSession.list.at != "/home/user/code/harbour" {
+		t.Errorf("%q is highlighted once it answers, want the path typed", m.newSession.list.at)
 	}
 	m, cmd = pressKeys(m, keyEnter)
 	_, _ = land(t, m, cmd)
@@ -487,7 +487,7 @@ func TestTheWheelMovesTheNewSessionCardsHighlight(t *testing.T) {
 	m := s.open(t)
 	s.later()
 	updated, _ := m.Update(tea.MouseWheelMsg{Button: tea.MouseWheelUp})
-	if got := updated.(Model).newSession.at; got != "/home/user/code/harbour/api" {
+	if got := updated.(Model).newSession.list.at; got != "/home/user/code/harbour/api" {
 		t.Errorf("the finger drawn up highlights %q, want the row below", got)
 	}
 }

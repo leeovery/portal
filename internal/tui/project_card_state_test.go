@@ -91,13 +91,13 @@ func smModel(t *testing.T, ed *smProjectEditor, al *smAliasEditor, aliases []str
 
 func smKey(t *testing.T, m Model, msg tea.KeyPressMsg) Model {
 	t.Helper()
-	updated, _ := m.updateEditProjectModal(msg)
+	updated, _ := m.updateProjectCard(msg)
 	return updated.(Model)
 }
 
 func smKeyCmd(t *testing.T, m Model, msg tea.KeyPressMsg) (Model, tea.Cmd) {
 	t.Helper()
-	updated, cmd := m.updateEditProjectModal(msg)
+	updated, cmd := m.updateProjectCard(msg)
 	return updated.(Model), cmd
 }
 
@@ -154,14 +154,14 @@ func TestSM_UpDownIgnoredInEditMode(t *testing.T) {
 	m = smKey(t, m, keyDown)
 	m = smKey(t, m, keyUp)
 
-	if m.edit.mode != editModeEdit {
-		t.Errorf("editMode = %d, want editModeEdit (↑/↓ must not exit edit)", m.edit.mode)
+	if !m.edit.typing.on {
+		t.Errorf("typing %v, want it typed in (↑/↓ must not exit edit)", m.edit.typing.on)
 	}
 	if m.edit.focus != editFieldAliases {
 		t.Errorf("editFocus = %d, want Aliases (↑/↓ must not move fields in edit)", m.edit.focus)
 	}
-	if m.edit.input.Value() != "ab" {
-		t.Errorf("editBuffer = %q, want %q (↑/↓ must not alter the buffer)", m.edit.input.Value(), "ab")
+	if m.edit.typing.input.Value() != "ab" {
+		t.Errorf("editBuffer = %q, want %q (↑/↓ must not alter the buffer)", m.edit.typing.input.Value(), "ab")
 	}
 }
 
@@ -234,8 +234,8 @@ func TestSM_EnterOnNameEntersEditMode(t *testing.T) {
 
 	m = smKey(t, m, keyEnter)
 
-	if m.edit.mode != editModeEdit {
-		t.Errorf("editMode = %d, want editModeEdit after Enter on Name", m.edit.mode)
+	if !m.edit.typing.on {
+		t.Errorf("typing %v, want it typed in after Enter on Name", m.edit.typing.on)
 	}
 }
 
@@ -245,11 +245,11 @@ func TestSM_EOnNameEntersEditMode(t *testing.T) {
 
 	m = smKey(t, m, runeKey("e"))
 
-	if m.edit.mode != editModeEdit {
-		t.Errorf("editMode = %d, want editModeEdit after e on Name", m.edit.mode)
+	if !m.edit.typing.on {
+		t.Errorf("typing %v, want it typed in after e on Name", m.edit.typing.on)
 	}
-	if m.edit.input.Value() != "proj" {
-		t.Errorf("editBuffer = %q, want %q (seeded from the name)", m.edit.input.Value(), "proj")
+	if m.edit.typing.input.Value() != "proj" {
+		t.Errorf("editBuffer = %q, want %q (seeded from the name)", m.edit.typing.input.Value(), "proj")
 	}
 }
 
@@ -260,8 +260,8 @@ func TestSM_EOnNameInEditModeIsLiteralChar(t *testing.T) {
 
 	m = typeRunes(t, m, "e")
 
-	if m.edit.input.Value() != "proje" {
-		t.Errorf("editBuffer = %q, want %q (e is a literal char while editing the name)", m.edit.input.Value(), "proje")
+	if m.edit.typing.input.Value() != "proje" {
+		t.Errorf("editBuffer = %q, want %q (e is a literal char while editing the name)", m.edit.typing.input.Value(), "proje")
 	}
 }
 
@@ -272,11 +272,11 @@ func TestSM_EnterOnChipEntersEditMode(t *testing.T) {
 
 	m = smKey(t, m, keyEnter)
 
-	if m.edit.mode != editModeEdit {
-		t.Errorf("editMode = %d, want editModeEdit after Enter on chip", m.edit.mode)
+	if !m.edit.typing.on {
+		t.Errorf("typing %v, want it typed in after Enter on chip", m.edit.typing.on)
 	}
-	if m.edit.input.Value() != "a" {
-		t.Errorf("editBuffer = %q, want %q (seeded from the chip)", m.edit.input.Value(), "a")
+	if m.edit.typing.input.Value() != "a" {
+		t.Errorf("editBuffer = %q, want %q (seeded from the chip)", m.edit.typing.input.Value(), "a")
 	}
 }
 
@@ -287,11 +287,11 @@ func TestSM_EOnChipEntersEditMode(t *testing.T) {
 
 	m = smKey(t, m, runeKey("e"))
 
-	if m.edit.mode != editModeEdit {
-		t.Errorf("editMode = %d, want editModeEdit after e on chip", m.edit.mode)
+	if !m.edit.typing.on {
+		t.Errorf("typing %v, want it typed in after e on chip", m.edit.typing.on)
 	}
-	if m.edit.input.Value() != "a" {
-		t.Errorf("editBuffer = %q, want %q", m.edit.input.Value(), "a")
+	if m.edit.typing.input.Value() != "a" {
+		t.Errorf("editBuffer = %q, want %q", m.edit.typing.input.Value(), "a")
 	}
 }
 
@@ -302,11 +302,11 @@ func TestSM_EnterOnAddSlotSpawnsNewEmptyChipInEditMode(t *testing.T) {
 
 	m = smKey(t, m, keyEnter)
 
-	if m.edit.mode != editModeEdit {
-		t.Errorf("editMode = %d, want editModeEdit", m.edit.mode)
+	if !m.edit.typing.on {
+		t.Errorf("typing %v, want it typed in", m.edit.typing.on)
 	}
-	if m.edit.input.Value() != "" {
-		t.Errorf("editBuffer = %q, want empty (brand-new chip)", m.edit.input.Value())
+	if m.edit.typing.input.Value() != "" {
+		t.Errorf("editBuffer = %q, want empty (brand-new chip)", m.edit.typing.input.Value())
 	}
 }
 
@@ -317,24 +317,24 @@ func TestSM_PlusOnAddSlotSpawnsNewEmptyChipInEditMode(t *testing.T) {
 
 	m = smKey(t, m, runeKey("+"))
 
-	if m.edit.mode != editModeEdit {
-		t.Errorf("editMode = %d, want editModeEdit after + on add slot", m.edit.mode)
+	if !m.edit.typing.on {
+		t.Errorf("typing %v, want it typed in after + on add slot", m.edit.typing.on)
 	}
 }
 
 func TestSM_LandingOnAddSlotIsNavigateOnly(t *testing.T) {
 	m := smModel(t, &smProjectEditor{}, &smAliasEditor{}, nil)
 	m = smKey(t, m, keyTab)
-	if m.edit.mode != editModeNavigate {
-		t.Errorf("editMode = %d, want navigate (landing on add slot must not auto-edit)", m.edit.mode)
+	if m.edit.typing.on {
+		t.Errorf("typing %v, want it not (landing on add slot must not auto-edit)", m.edit.typing.on)
 	}
 
 	m = smModel(t, &smProjectEditor{}, &smAliasEditor{}, []string{"a"})
 	m.edit.focus = editFieldAliases
 	m.edit.aliasAt = 0
 	m = smKey(t, m, keyRight)
-	if m.edit.mode != editModeNavigate {
-		t.Errorf("editMode = %d, want navigate after right onto add slot", m.edit.mode)
+	if m.edit.typing.on {
+		t.Errorf("typing %v, want it not after right onto add slot", m.edit.typing.on)
 	}
 }
 
@@ -346,11 +346,11 @@ func TestSM_TypingEditsTheLiveValue(t *testing.T) {
 
 	m = typeRunes(t, m, "abc")
 
-	if m.edit.input.Value() != "abc" {
-		t.Errorf("editBuffer = %q, want %q", m.edit.input.Value(), "abc")
+	if m.edit.typing.input.Value() != "abc" {
+		t.Errorf("editBuffer = %q, want %q", m.edit.typing.input.Value(), "abc")
 	}
-	if m.edit.input.Position() != 3 {
-		t.Errorf("editCursor = %d, want 3", m.edit.input.Position())
+	if m.edit.typing.input.Position() != 3 {
+		t.Errorf("editCursor = %d, want 3", m.edit.typing.input.Position())
 	}
 }
 
@@ -362,25 +362,25 @@ func TestSM_LeftRightMovesTextCursorInEditMode(t *testing.T) {
 	m = typeRunes(t, m, "abc")
 
 	m = smKey(t, m, keyLeft)
-	if m.edit.input.Position() != 2 {
-		t.Fatalf("after left, editCursor = %d, want 2", m.edit.input.Position())
+	if m.edit.typing.input.Position() != 2 {
+		t.Fatalf("after left, editCursor = %d, want 2", m.edit.typing.input.Position())
 	}
 	m = smKey(t, m, keyLeft)
 	m = smKey(t, m, keyLeft)
-	if m.edit.input.Position() != 0 {
-		t.Fatalf("after 3 lefts, editCursor = %d, want 0", m.edit.input.Position())
+	if m.edit.typing.input.Position() != 0 {
+		t.Fatalf("after 3 lefts, editCursor = %d, want 0", m.edit.typing.input.Position())
 	}
 	m = smKey(t, m, keyLeft)
-	if m.edit.input.Position() != 0 {
-		t.Fatalf("left bounded at 0, editCursor = %d", m.edit.input.Position())
+	if m.edit.typing.input.Position() != 0 {
+		t.Fatalf("left bounded at 0, editCursor = %d", m.edit.typing.input.Position())
 	}
 	m = smKey(t, m, keyRight)
-	if m.edit.input.Position() != 1 {
-		t.Fatalf("after right, editCursor = %d, want 1", m.edit.input.Position())
+	if m.edit.typing.input.Position() != 1 {
+		t.Fatalf("after right, editCursor = %d, want 1", m.edit.typing.input.Position())
 	}
 	m = typeRunes(t, m, "X")
-	if m.edit.input.Value() != "aXbc" {
-		t.Errorf("editBuffer = %q, want %q (insert at cursor)", m.edit.input.Value(), "aXbc")
+	if m.edit.typing.input.Value() != "aXbc" {
+		t.Errorf("editBuffer = %q, want %q (insert at cursor)", m.edit.typing.input.Value(), "aXbc")
 	}
 }
 
@@ -394,14 +394,14 @@ func TestSM_TabIsIgnoredInEditMode(t *testing.T) {
 	m = smKey(t, m, keyTab)
 	m = smKey(t, m, keyShiftTab)
 
-	if m.edit.mode != editModeEdit {
-		t.Errorf("editMode = %d, want editModeEdit (Tab must not exit edit)", m.edit.mode)
+	if !m.edit.typing.on {
+		t.Errorf("typing %v, want it typed in (Tab must not exit edit)", m.edit.typing.on)
 	}
 	if m.edit.focus != editFieldAliases {
 		t.Errorf("editFocus = %d, want Aliases (Tab must not move fields in edit)", m.edit.focus)
 	}
-	if m.edit.input.Value() != "ab" {
-		t.Errorf("editBuffer = %q, want %q (Tab must not alter the buffer)", m.edit.input.Value(), "ab")
+	if m.edit.typing.input.Value() != "ab" {
+		t.Errorf("editBuffer = %q, want %q (Tab must not alter the buffer)", m.edit.typing.input.Value(), "ab")
 	}
 }
 
@@ -413,8 +413,8 @@ func TestSM_XInEditModeIsALiteralChar(t *testing.T) {
 
 	m = typeRunes(t, m, "x")
 
-	if m.edit.input.Value() != "x" {
-		t.Errorf("editBuffer = %q, want %q (x is a literal char in edit mode)", m.edit.input.Value(), "x")
+	if m.edit.typing.input.Value() != "x" {
+		t.Errorf("editBuffer = %q, want %q (x is a literal char in edit mode)", m.edit.typing.input.Value(), "x")
 	}
 }
 
@@ -427,8 +427,8 @@ func TestSM_CommitNamePersistsViaRename(t *testing.T) {
 
 	m = smKey(t, m, keyEnter)
 
-	if m.edit.mode != editModeNavigate {
-		t.Errorf("editMode = %d, want navigate after commit", m.edit.mode)
+	if m.edit.typing.on {
+		t.Errorf("typing %v, want it not after commit", m.edit.typing.on)
 	}
 	if m.edit.name != "projX" {
 		t.Errorf("editName = %q, want projX", m.edit.name)
@@ -474,8 +474,8 @@ func TestSM_NewAliasCollisionWithAnotherProjectIsSilentRevert(t *testing.T) {
 	if len(m.edit.aliases) != 0 {
 		t.Errorf("editAliases = %v, want empty (collision chip dropped silently)", m.edit.aliases)
 	}
-	if m.edit.mode != editModeNavigate {
-		t.Errorf("editMode = %d, want navigate (no blocking modal)", m.edit.mode)
+	if m.edit.typing.on {
+		t.Errorf("typing %v, want it not (no blocking modal)", m.edit.typing.on)
 	}
 }
 
@@ -539,8 +539,8 @@ func TestSM_EmptyNameCommitRevertsToPrior(t *testing.T) {
 	if len(ed.renames) != 0 {
 		t.Errorf("Rename calls = %v, want none (empty Name does not persist)", ed.renames)
 	}
-	if m.edit.mode != editModeNavigate {
-		t.Errorf("editMode = %d, want navigate (no blocking error)", m.edit.mode)
+	if m.edit.typing.on {
+		t.Errorf("typing %v, want it not (no blocking error)", m.edit.typing.on)
 	}
 }
 
@@ -560,8 +560,8 @@ func TestSM_DuplicateChipCommitIsSilentNoOp(t *testing.T) {
 	if len(al.setCalls) != 0 {
 		t.Errorf("SetAndSave calls = %v, want none (duplicate is a no-op)", al.setCalls)
 	}
-	if m.edit.mode != editModeNavigate {
-		t.Errorf("editMode = %d, want navigate", m.edit.mode)
+	if m.edit.typing.on {
+		t.Errorf("typing %v, want it not", m.edit.typing.on)
 	}
 }
 
@@ -576,8 +576,8 @@ func TestSM_NewEmptyChipVanishesOnEsc(t *testing.T) {
 	if !reflect.DeepEqual(m.edit.aliases, []string{"a"}) {
 		t.Errorf("editAliases = %v, want [a] (brand-new empty chip vanishes on Esc)", m.edit.aliases)
 	}
-	if m.edit.mode != editModeNavigate {
-		t.Errorf("editMode = %d, want navigate after Esc", m.edit.mode)
+	if m.edit.typing.on {
+		t.Errorf("typing %v, want it not after Esc", m.edit.typing.on)
 	}
 	if m.modal != modalEditProject {
 		t.Errorf("modal = %v, want modalEditProject (Esc in edit must not close)", m.modal)
@@ -600,8 +600,8 @@ func TestSM_EscOnExistingChipDiscardsEditKeepsPriorValue(t *testing.T) {
 	if len(al.setCalls) != 0 || len(al.deleted) != 0 {
 		t.Errorf("no persistence expected on discard; set=%v deleted=%v", al.setCalls, al.deleted)
 	}
-	if m.edit.mode != editModeNavigate {
-		t.Errorf("editMode = %d, want navigate after Esc-discard", m.edit.mode)
+	if m.edit.typing.on {
+		t.Errorf("typing %v, want it not after Esc-discard", m.edit.typing.on)
 	}
 }
 

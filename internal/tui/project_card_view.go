@@ -1,12 +1,5 @@
 package tui
 
-import (
-	"slices"
-
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
-)
-
 const (
 	projectCardTitle = "Edit project "
 	projectCardWidth = 64
@@ -34,7 +27,7 @@ var (
 )
 
 func (m Model) projectCardKeys() []keymapEntry {
-	typing := m.edit.mode == editModeEdit
+	typing := m.edit.typing.on
 	switch m.edit.focus {
 	case editFieldAliases:
 		switch {
@@ -67,71 +60,19 @@ func (m Model) viewProjectCard() string {
 func (m Model) projectCard(pen cardPen) card {
 	c := card{
 		title: []inkedText{{bold(textPrimary), projectCardTitle}, {bold(accentPrimary), m.edit.project.Name}},
-		note:  m.edit.note, keys: m.projectCardKeys(), airy: true,
+		note:  m.edit.note, keys: m.projectCardKeys(),
 	}
-	if m.edit.mode == editModeEdit {
+	if m.edit.typing.on {
 		c.badge = editModeIndicator
 	}
-	var rows []string
-	for i, f := range []cardField{m.nameField(pen), m.aliasesField(pen), m.groupField(pen)} {
-		if i > 0 {
-			rows = append(rows, pen.says())
-		}
-		if editField(i) == m.edit.focus {
-			c.from, c.to = len(rows)+f.from, len(rows)+f.to
-		}
-		rows = append(rows, f.rows...)
-	}
-	if m.edit.focus == editFieldGroup {
-		c.to = len(rows)
-	}
-	c.rows, c.row = len(rows), func(i int) string { return rows[i] }
+	c.fields(pen, []cardField{m.nameField(pen), m.aliasesField(pen), m.groupField(pen)}, int(m.edit.focus))
 	return c
 }
 
-// cardField is a field's rows, its label first, and which of them must be in view
-// while the keys are for it.
-type cardField struct {
-	rows     []string
-	from, to int
-}
-
-func (m Model) labelled(pen cardPen, label string, field editField, rows []string, from, to int) cardField {
-	i := plain(textMuted)
-	if m.edit.focus == field {
-		i = bold(accentPrimary)
-	}
-	f := cardField{rows: []string{pen.says(inkedText{i, label})}, from: from + 1, to: to + 1}
-	if from == 0 {
-		f.from = 0
-	}
-	for _, row := range rows {
-		f.rows = append(f.rows, pen.holds(row))
-	}
-	return f
-}
-
-// typingIn reports whether field is being typed in.
-func (m Model) typingIn(field editField) bool {
-	return m.edit.focus == field && m.edit.mode == editModeEdit
-}
-
 func (m Model) nameField(pen cardPen) cardField {
-	width := min(projectBoxWidth, pen.room())
-	var box []string
-	switch {
-	case m.typingIn(editFieldName):
-		box = pen.box(m.typedIn(pen, width-boxEdges), width, lipgloss.RoundedBorder(), boxTyped)
-	case m.edit.focus == editFieldName:
-		box = pen.box(pen.inked(bold(textPrimary), m.edit.name), width, lipgloss.RoundedBorder(), boxFocused)
-	default:
-		box = pen.box(pen.inked(bold(textPrimary), m.edit.name), width, lipgloss.RoundedBorder(), boxAtRest)
-	}
-	return m.labelled(pen, editLabelName, editFieldName, box, 0, len(box))
-}
-
-func (m Model) typedIn(pen cardPen, room int) string {
-	return pen.typed(m.edit.input.Value(), m.edit.input.Position(), room, bold(accentAttention))
+	focused := m.edit.focus == editFieldName
+	box := pen.lineBox(m.edit.name, projectBoxWidth, focused, m.edit.typing)
+	return pen.field(editLabelName, focused, box, 0, len(box))
 }
 
 func (m Model) aliasesField(pen cardPen) cardField {
@@ -141,12 +82,12 @@ func (m Model) aliasesField(pen cardPen) cardField {
 		if m.focusedOnChip() && i == m.edit.aliasAt {
 			state = boxFocused
 		}
-		chips = append(chips, m.chip(pen, alias, state))
+		chips = append(chips, pen.chip(alias, state, m.edit.typing))
 	}
 	onAdd := m.edit.focus == editFieldAliases && !m.focusedOnChip()
-	chips = append(chips, m.slot(pen, editAddSlot, onAdd))
+	chips = append(chips, pen.slot(editAddSlot, onAdd, m.edit.typing))
 	rows, from, to := pen.flow(chips, m.edit.aliasAt)
-	return m.labelled(pen, editLabelAliases, editFieldAliases, rows, from, to)
+	return pen.field(editLabelAliases, m.edit.focus == editFieldAliases, rows, from, to)
 }
 
 func (m Model) groupField(pen cardPen) cardField {
@@ -156,22 +97,23 @@ func (m Model) groupField(pen cardPen) cardField {
 	for i, name := range names {
 		state := boxAtRest
 		switch {
-		case i != chosen || m.edit.onNewGroup && m.edit.mode == editModeEdit:
+		case i != chosen || m.edit.onNewGroup && m.edit.typing.on:
 		case m.edit.focus == editFieldGroup && !m.edit.onNewGroup:
 			state = boxFocused
 		default:
 			state = boxChosen
 		}
-		chips = append(chips, m.chip(pen, name, state))
+		chips = append(chips, pen.chip(name, state, m.edit.typing))
 	}
-	chips = append(chips, m.slot(pen, editNewSlot, m.edit.onNewGroup))
+	chips = append(chips, pen.slot(editNewSlot, m.edit.onNewGroup, m.edit.typing))
 	at := max(chosen, 0)
 	if m.edit.onNewGroup {
 		at = len(names)
 	}
 	rows, from, to := pen.flow(chips, at)
-	f := m.labelled(pen, editLabelGroup, editFieldGroup, rows, from, to)
+	f := pen.field(editLabelGroup, m.edit.focus == editFieldGroup, rows, from, to)
 	f.rows = append(f.rows, pen.says(m.groupHint()...))
+	f.to = len(f.rows)
 	return f
 }
 
@@ -191,61 +133,4 @@ func (m Model) groupHint() []inkedText {
 	default:
 		return []inkedText{says("Set on this project. Its folder would make it "), {plain(textTertiary), folder}, says(".")}
 	}
-}
-
-// chip is one of a row of boxes: three rows, each width cells.
-type chip struct {
-	rows  []string
-	width int
-}
-
-func (m Model) chip(pen cardPen, text string, state boxState) chip {
-	i := plain(textTertiary)
-	if state != boxAtRest {
-		i = bold(textPrimary)
-	}
-	content := pen.inked(i, ansi.Truncate(text, pen.room()-boxEdges, "…"))
-	if state == boxFocused && m.edit.mode == editModeEdit {
-		content, state = m.typedIn(pen, pen.room()-boxEdges), boxTyped
-	}
-	return boxedChip(pen, content, state)
-}
-
-// slot is where another is added. It has a box only while the keys are for it.
-func (m Model) slot(pen cardPen, text string, focused bool) chip {
-	switch {
-	case focused && m.edit.mode == editModeEdit:
-		return boxedChip(pen, m.typedIn(pen, pen.room()-boxEdges), boxTyped)
-	case focused:
-		return boxedChip(pen, pen.inked(bold(textPrimary), text), boxFocused)
-	}
-	width := ansi.StringWidth(text)
-	blank := pen.inked(plain(textSubtle), spaces(width))
-	return chip{rows: []string{blank, pen.inked(plain(textSubtle), text), blank}, width: width}
-}
-
-func boxedChip(pen cardPen, content string, state boxState) chip {
-	width := lipgloss.Width(content) + boxEdges
-	return chip{rows: pen.box(content, width, lipgloss.NormalBorder(), state), width: width}
-}
-
-// flow sets chips side by side, on another row where they outgrow the card, and
-// gives the rows that the one at is on.
-func (p cardPen) flow(chips []chip, at int) (rows []string, from, to int) {
-	gap, room := p.inked(plain(textMuted), " "), p.room()
-	used := room
-	for i, c := range chips {
-		if i == 0 || used+1+c.width > room {
-			rows, used = append(rows, c.rows...), c.width
-		} else {
-			for j, row := range c.rows {
-				rows[len(rows)-len(c.rows)+j] += gap + row
-			}
-			used += 1 + c.width
-		}
-		if i == at {
-			from, to = len(rows)-len(c.rows), len(rows)
-		}
-	}
-	return slices.Clip(rows), from, to
 }

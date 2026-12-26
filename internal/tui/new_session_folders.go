@@ -312,6 +312,15 @@ func (m *Model) takeInInside(msg insideMsg) {
 	m.newSession.askingTyped = withoutKey(m.newSession.askingTyped, listing(msg.dir))
 }
 
+// dirsOf is where each of folders is, which the card's list tells them by.
+func dirsOf(folders []startFolder) []string {
+	dirs := make([]string, len(folders))
+	for i, f := range folders {
+		dirs[i] = f.dir
+	}
+	return dirs
+}
+
 // startColumns is where each of a row's parts begins, and those it has no room
 // for zero.
 type startColumns struct{ group, folder int }

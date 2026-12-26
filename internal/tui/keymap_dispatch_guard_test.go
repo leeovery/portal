@@ -196,7 +196,7 @@ func TestProjectsDescriptorDispatchParity(t *testing.T) {
 		"d": {press: tea.KeyPressMsg{Code: 'd', Text: "d"}, honour: func(t *testing.T) bool {
 			m := projectsDispatchModel(t)
 			m, _ = pressProject(t, m, tea.KeyPressMsg{Code: 'd', Text: "d"})
-			return m.modal == modalRemoveProject
+			return m.modal == modalRemove
 		}},
 		"n": {press: tea.KeyPressMsg{Code: 'n', Text: "n"}, honour: func(t *testing.T) bool {
 			m, _ := pressProject(t, projectsDispatchModel(t), tea.KeyPressMsg{Code: 'n', Text: "n"})

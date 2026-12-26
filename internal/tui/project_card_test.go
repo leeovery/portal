@@ -265,7 +265,7 @@ func TestAKeyTypedInTheProjectCardGoesToItsField(t *testing.T) {
 	}
 	updated, _ := m.Update(tea.PasteMsg{Content: "sm"})
 	m = updated.(Model)
-	if got := m.edit.input.Value(); got != "zkqnx/?defgsm" || m.modal != modalEditProject {
+	if got := m.edit.typing.input.Value(); got != "zkqnx/?defgsm" || m.modal != modalEditProject {
 		t.Errorf("the field holds %q under modal %v, want every key and the paste in it", got, m.modal)
 	}
 }
@@ -350,7 +350,7 @@ func TestAProjectIsRemovedOnlyFromItsPrompt(t *testing.T) {
 		store := &memoryProjects{catalog: groupedCatalog(), err: err}
 		m := cardOn(t, store, "relay")
 		m, cmd := pressKeys(m, press('d'))
-		if cmd != nil || m.modal != modalRemoveProject || !strings.Contains(drawn(m), "Remove project?") {
+		if cmd != nil || m.modal != modalRemove || !strings.Contains(drawn(m), "Remove project?") {
 			t.Fatalf("d opened modal %v, want the prompt:\n%s", m.modal, drawn(m))
 		}
 		return store, m

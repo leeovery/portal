@@ -206,7 +206,7 @@ func TestSettling_LeavesAPickerTheUserHasTakenToProjectsThere(t *testing.T) {
 			p := o.open(t, Deps{})
 			p.press(keyRune('x'), keyRune('d'))
 			o.settle(p)
-			if p.activePage != PageProjects || p.modal != modalRemoveProject {
+			if p.activePage != PageProjects || p.modal != modalRemove {
 				t.Errorf("on page %v with modal %v, want the prompt still up on Projects", p.activePage, p.modal)
 			}
 		})

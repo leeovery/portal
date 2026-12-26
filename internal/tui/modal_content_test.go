@@ -3,6 +3,7 @@ package tui
 import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -18,7 +19,7 @@ func renderDestructiveConfirm(spec destructiveConfirmSpec, th theme.Theme, colou
 }
 
 func renderRemoveModalContent(name, path string, th theme.Theme, colourless bool) string {
-	return renderDestructiveConfirm(removeModalSpec(name, path, th, colourless), th, colourless)
+	return renderDestructiveConfirm(projectRemoval(project.Project{Name: name, Path: path}).spec(th, colourless), th, colourless)
 }
 
 func renderRenameModalContent(input textinput.Model, oldName string, th theme.Theme, colourless bool) string {

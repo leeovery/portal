@@ -1,0 +1,146 @@
+package tui
+
+import (
+	"slices"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// cardList is the list of a card: which of its rows is highlighted, held by what
+// the row stands for however the rows come and go, and what a key or a tap means
+// as they do. Each row is told by a key of its own, never an empty one.
+type cardList struct {
+	// at is the key of the row highlighted, empty for none, and offset the first
+	// row in view.
+	at     string
+	offset int
+	// asked is that the user has just asked for the rows there are, so the first of
+	// them is what they asked for.
+	asked bool
+	// drawn is the rows as they are on screen, changed when something other than the
+	// user last changed them, and resting until when Enter waits, since it may have
+	// been meant for the row highlighted before.
+	drawn            picture
+	changed, resting time.Time
+	// pressed is the key of the row a press landed on, awaiting its release.
+	pressed string
+}
+
+// ask has the first of the rows to come highlighted as what the user asked for.
+func (l *cardList) ask() { l.at, l.offset, l.asked = "", 0, true }
+
+// row is where the row highlighted is among keys, -1 for none.
+func (l cardList) row(keys []string) int {
+	if l.at == "" {
+		return -1
+	}
+	return slices.Index(keys, l.at)
+}
+
+// rests reports whether Enter waits.
+func (l cardList) rests(now time.Time) bool { return now.Before(l.resting) }
+
+// hold keeps the highlight on its row for as long as keys has it. Where it no
+// longer does, or nothing was highlighted, the first row is, once ready; Enter
+// then waits unless the user asked for these rows, since they haven't seen it
+// there.
+func (l *cardList) hold(keys []string, ready bool, now time.Time) {
+	if l.row(keys) < 0 {
+		l.at = ""
+		if ready && len(keys) > 0 {
+			l.at = keys[0]
+			if !l.asked {
+				l.resting = now.Add(moveSettle)
+			}
+		}
+	}
+	l.asked = false
+}
+
+// saw notes the rows as they are drawn now, own being that the user's own doing
+// changed them.
+func (l *cardList) saw(drawn picture, own bool, now time.Time) {
+	if !own && !slices.Equal(drawn.lines, l.drawn.lines) {
+		l.changed = now
+	}
+	l.drawn = drawn
+}
+
+// step moves the highlight, past either end to the other. One soon after the rows
+// changed may be on its way to another than it finds, so Enter waits.
+func (l *cardList) step(keys []string, by move, now time.Time) {
+	if len(keys) == 0 {
+		return
+	}
+	at, last, page := l.row(keys), len(keys)-1, max(len(l.drawn.lines), 1)
+	switch by {
+	case lineUp:
+		if at--; at < 0 {
+			at = last
+		}
+	case lineDown:
+		at = (at + 1) % len(keys)
+	case pageUp:
+		at = max(at-page, 0)
+	case pageDown:
+		at = min(at+page, last)
+	}
+	l.at, l.asked, l.resting = keys[at], false, time.Time{}
+	if now.Before(l.changed.Add(moveSettle)) {
+		l.resting = now.Add(moveSettle)
+	}
+}
+
+func (l *cardList) press(msg tea.MouseClickMsg, now time.Time) {
+	l.pressed = ""
+	if msg.Button == tea.MouseLeft {
+		l.pressed = l.on(msg.Y, now)
+	}
+}
+
+// release ends a press, reporting whether it was a tap, on the row now
+// highlighted.
+func (l *cardList) release(msg tea.MouseReleaseMsg, now time.Time) bool {
+	pressed := l.pressed
+	l.pressed = ""
+	if pressed == "" || l.on(msg.Y, now) != pressed {
+		return false
+	}
+	l.at, l.asked, l.resting = pressed, false, time.Time{}
+	return true
+}
+
+// on is the key of the row drawn on the row y of the screen, empty for none, and
+// while the rows have only now changed, since the finger may have been on its way
+// to another.
+func (l cardList) on(y int, now time.Time) string {
+	if now.Before(l.changed.Add(moveSettle)) {
+		return ""
+	}
+	return l.drawn.on(y).key
+}
+
+// lists has the card's body be the rows of l, whose keys are keys, each drawn by
+// row.
+func (c *card) lists(l cardList, keys []string, row func(i int) string) {
+	at := max(l.row(keys), 0)
+	c.offset, c.from, c.to = l.offset, at, at+1
+	c.rows, c.row = len(keys), row
+}
+
+// settleList settles l under what msg brought. keys are its rows as they are now,
+// ready whether one of them may be highlighted where none is, and view the card
+// with them in it.
+func (m Model) settleList(l *cardList, keys []string, ready bool, view func() cardView, msg tea.Msg) {
+	now := m.clock()
+	l.hold(keys, ready, now)
+	v := view()
+	l.offset = v.from
+	drawn := picture{top: m.cardTop(v)}
+	for _, k := range keys[min(v.from, len(keys)):min(v.to, len(keys))] {
+		drawn.lines = append(drawn.lines, lineID{key: k})
+	}
+	drawn.to = len(drawn.lines)
+	l.saw(drawn, usersOwn(msg), now)
+}

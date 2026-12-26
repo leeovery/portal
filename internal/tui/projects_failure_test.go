@@ -115,7 +115,7 @@ func TestAnEditTheProjectCardDidntKeepSaysWhy(t *testing.T) {
 			if !slices.Equal(m.edit.aliases, tt.wantAliases) || m.edit.name != "proj" {
 				t.Errorf("name %q, aliases %q; want proj, %q", m.edit.name, m.edit.aliases, tt.wantAliases)
 			}
-			if m.edit.mode != editModeNavigate {
+			if m.edit.typing.on {
 				t.Error("still editing, want the field gone back")
 			}
 

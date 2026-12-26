@@ -3,7 +3,6 @@ package tui
 import (
 	"fmt"
 	"maps"
-	"slices"
 	"strings"
 	"time"
 
@@ -20,20 +19,8 @@ type newSession struct {
 	// asOf is when the ages it shows are told as of.
 	asOf time.Time
 
-	// at is the folder highlighted, empty for none, and offset the first one in
-	// view.
-	at     string
-	offset int
-	// typed is that the user has just typed, or opened the card, so the first folder
-	// found is what they asked for.
-	typed bool
-	// shown is the folders in view, changed when something other than the user last
-	// changed them, and resting until when Enter waits, since it may have been
-	// meant for the folder highlighted before.
-	shown            []string
-	changed, resting time.Time
-	// pressed is the folder a press landed on, awaiting its release.
-	pressed string
+	// list is the folders offered, each by its path.
+	list cardList
 
 	// looks is what is at each path asked after, and inside the folders in each
 	// folder read. asking and askingTyped are the reads that have yet to answer, of
@@ -86,9 +73,10 @@ func (m *Model) openNewSession(text string) {
 	input.Focus()
 	input.SetValue(text)
 	m.newSession = m.newSession.cleared()
-	m.newSession.input, m.newSession.asOf, m.newSession.typed = input, m.agesTime(), true
+	m.newSession.input, m.newSession.asOf = input, m.agesTime()
+	m.newSession.list.ask()
 	m.readAliases()
-	m.modal = modalNewSession
+	m.openCard(modalNewSession)
 }
 
 func (m *Model) readAliases() {
@@ -107,22 +95,12 @@ func (s newSession) cleared() newSession {
 	return newSession{asking: s.asking, askingTyped: s.askingTyped}
 }
 
-// closeNewSession goes back to the list. A listing that failed under the card,
-// with none before it, leaves no list to go back to.
-func (m Model) closeNewSession() (tea.Model, tea.Cmd) {
-	m.modal = modalNone
-	m.newSession = m.newSession.cleared()
-	if m.listErr != nil {
-		return m, tea.Quit
-	}
-	return m, nil
-}
-
 func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 	pressed, isKey := msg.(tea.KeyPressMsg)
 	if isKey {
 		if keyIsCode(pressed, tea.KeyEscape) {
-			return m.closeNewSession()
+			m.newSession = m.newSession.cleared()
+			return m, m.closeCard()
 		}
 		if m.newSession.start.dir != "" {
 			return m, nil
@@ -135,7 +113,7 @@ func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.editChosenStart()
 		}
 		if by, ok := moveOf(pressed); ok {
-			m.moveStart(by)
+			m.newSession.list.step(dirsOf(m.startFolders()), by, m.clock())
 			return m, nil
 		}
 	}
@@ -151,7 +129,7 @@ func (m Model) typeInNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	s.input, cmd = s.input.Update(msg)
 	if s.input.Value() != was {
-		s.at, s.offset, s.typed = "", 0, true
+		s.list.ask()
 	}
 	return m, cmd
 }
@@ -218,75 +196,26 @@ func (m Model) editChosenStart() (tea.Model, tea.Cmd) {
 // what they meant.
 func (m Model) chosenStart() (startFolder, bool) {
 	folders := m.startFolders()
-	i := m.startAt(folders, m.newSession.at)
+	i := m.newSession.list.row(dirsOf(folders))
 	if i < 0 {
 		return startFolder{}, false
 	}
 	f := folders[i]
-	return f, f.typed || !m.clock().Before(m.newSession.resting)
-}
-
-// moveStart moves the highlight, past either end to the other. One soon after
-// the folders changed may be on its way to another than it finds, so Enter waits.
-func (m *Model) moveStart(by move) {
-	folders := m.startFolders()
-	if len(folders) == 0 {
-		return
-	}
-	s := &m.newSession
-	at, last := m.startAt(folders, s.at), len(folders)-1
-	switch by {
-	case lineUp:
-		at--
-		if at < 0 {
-			at = last
-		}
-	case lineDown:
-		at = (at + 1) % len(folders)
-	case pageUp:
-		at = max(at-max(len(s.shown), 1), 0)
-	case pageDown:
-		at = min(at+max(len(s.shown), 1), last)
-	}
-	s.at, s.typed, s.resting = folders[at].dir, false, time.Time{}
-	if now := m.clock(); now.Before(s.changed.Add(moveSettle)) {
-		s.resting = now.Add(moveSettle)
-	}
+	return f, f.typed || !m.newSession.list.rests(m.clock())
 }
 
 // settleNewSession settles the card under what msg brought, returning what it has
-// to ask of the disk. What is highlighted stays so for as long as it is offered.
-// Where it no longer is, or nothing was, the first folder is; Enter then waits
-// unless the user has typed, since they haven't seen it there.
+// to ask of the disk. A path typed that has yet to answer highlights nothing.
 func (m *Model) settleNewSession(msg tea.Msg) tea.Cmd {
-	if m.modal != modalNewSession {
-		return nil
+	l, folders := &m.newSession.list, m.startFolders()
+	if i := m.startAt(folders, l.at); i >= 0 {
+		l.at = folders[i].dir
 	}
-	s := &m.newSession
-	folders := m.startFolders()
-	i := m.startAt(folders, s.at)
-	if i < 0 && len(folders) > 0 && !m.typedPathUntold() {
-		i = 0
-		if !s.typed {
-			s.resting = m.clock().Add(moveSettle)
-		}
-	}
-	s.at, s.typed = "", false
-	if i >= 0 {
-		s.at = folders[i].dir
-	}
-	v := m.newSessionView(folders)
-	s.offset = v.from
-	var shown []string
-	for _, f := range folders[min(v.from, len(folders)):min(v.to, len(folders))] {
-		shown = append(shown, f.dir)
-	}
-	if !usersOwn(msg) && !slices.Equal(shown, s.shown) {
-		s.changed = m.clock()
-	}
-	s.shown = shown
+	m.settleList(l, dirsOf(folders), !m.typedPathUntold(), func() cardView { return m.newSessionView(folders) }, msg)
 	return m.askFolders()
 }
+
+func (m Model) viewNewSession() string { return m.viewCard(m.newSessionView(m.startFolders())) }
 
 // newSessionView is the card as the screen has room for it.
 func (m Model) newSessionView(folders []startFolder) cardView {
@@ -296,10 +225,9 @@ func (m Model) newSessionView(folders []startFolder) cardView {
 
 func (m Model) newSessionCard(pen cardPen, folders []startFolder) card {
 	s := m.newSession
-	at := max(m.startAt(folders, s.at), 0)
 	c := card{
 		title: []inkedText{{bold(textPrimary), newSessionTitle}}, head: []string{m.newSessionBox(pen)},
-		most: mostStarts, offset: s.offset, from: at, to: at + 1, note: s.note, keys: newSessionKeys,
+		most: mostStarts, note: s.note, keys: newSessionKeys,
 	}
 	if len(m.command) > 0 {
 		c.title = append(c.title, inkedText{plain(textMuted), " to run "}, inkedText{plain(accentAttention), oneLine(m.command)})
@@ -314,11 +242,10 @@ func (m Model) newSessionCard(pen cardPen, folders []startFolder) card {
 		return c
 	}
 	columns := m.startColumns(pen)
-	c.rows = len(folders)
-	c.row = func(i int) string {
+	c.lists(s.list, dirsOf(folders), func(i int) string {
 		f := folders[i]
-		return pen.listed(f.dir == s.at, func(row *rowCells) { m.drawStart(row, f, columns) })
-	}
+		return pen.listed(f.dir == s.list.at, func(row *rowCells) { m.drawStart(row, f, columns) })
+	})
 	return c
 }
 
@@ -353,35 +280,12 @@ func (m Model) nothingToStart() string {
 	return "Nothing matches"
 }
 
-// newSessionPointer does with the card what a wheel and a tap do with a list.
-func (m Model) newSessionPointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
-	s := &m.newSession
-	switch msg := msg.(type) {
-	case tea.MouseClickMsg:
-		s.pressed = ""
-		if msg.Button == tea.MouseLeft {
-			s.pressed = m.startOn(msg.Y)
-		}
-	case tea.MouseReleaseMsg:
-		pressed := s.pressed
-		s.pressed = ""
-		if pressed == "" || s.start.dir != "" || m.startOn(msg.Y) != pressed {
-			return m, nil
-		}
-		s.at, s.note, s.resting = pressed, cardNote{}, time.Time{}
-		return m.startChosen()
+// tapInNewSession starts a session in the folder tapped, unless one is being
+// started.
+func (m Model) tapInNewSession() (tea.Model, tea.Cmd) {
+	if m.newSession.start.dir != "" {
+		return m, nil
 	}
-	return m, nil
-}
-
-// startOn is the folder on the row y of the screen, empty for none, and while the
-// folders have only now changed, since the finger may have been on its way to
-// another.
-func (m Model) startOn(y int) string {
-	folders := m.startFolders()
-	i := m.cardRowAt(m.newSessionView(folders), y)
-	if i < 0 || i >= len(folders) || m.clock().Before(m.newSession.changed.Add(moveSettle)) {
-		return ""
-	}
-	return folders[i].dir
+	m.newSession.note = cardNote{}
+	return m.startChosen()
 }

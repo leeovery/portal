@@ -131,8 +131,8 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 	}
 	if msg.Err != nil && !m.listed {
 		m.listErr = msg.Err
-		if m.modal == modalNewSession {
-			// The card starts a session with no list, and closing it ends the picker.
+		if m.cardUp() {
+			// A card needs no list, and closing the last one ends the picker.
 			return m, nil
 		}
 		return m, tea.Quit

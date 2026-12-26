@@ -170,9 +170,8 @@ func TestModalBlankScreen_ProjectsDeleteClearsList(t *testing.T) {
 		t.Fatalf("pre-modal sanity: projects view should contain a project row, got:\n%s", live)
 	}
 
-	m.modal = modalRemoveProject
-	m.removing.Name = "proj-keep"
-	m.removing.Path = "/home/user/code/keep"
+	m.modal = modalRemove
+	m.removing = projectRemoval(project.Project{Name: "proj-keep", Path: "/home/user/code/keep"})
 	view := m.viewString()
 
 	if !strings.Contains(view, "Remove project?") {

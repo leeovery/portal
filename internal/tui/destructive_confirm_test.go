@@ -128,9 +128,9 @@ func TestRenderDestructiveConfirm_RemoveSpec(t *testing.T) {
 	spec := destructiveConfirmSpec{
 		title:         removeTitle,
 		targetName:    "fern-v1-api",
-		extraBodyRows: []string{removeModalPathRow("/Users/lucygray/Code/fennel/fern-v1-api", testDarkTheme(t), false)},
+		extraBodyRows: []string{removalOfRow("/Users/lucygray/Code/fennel/fern-v1-api", testDarkTheme(t), false)},
 		consequence:   removeConsequence,
-		confirmKey:    removeKeyConfirm,
+		confirmKey:    removalConfirmKey,
 		confirmLabel:  removeLabelConfirm,
 	}
 	cases := []struct {
@@ -146,7 +146,7 @@ func TestRenderDestructiveConfirm_RemoveSpec(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.label, func(t *testing.T) {
-			spec.extraBodyRows = []string{removeModalPathRow("/Users/lucygray/Code/fennel/fern-v1-api", tc.th, tc.colourless)}
+			spec.extraBodyRows = []string{removalOfRow("/Users/lucygray/Code/fennel/fern-v1-api", tc.th, tc.colourless)}
 			got := renderDestructiveConfirm(spec, tc.th, tc.colourless)
 			if got != tc.want {
 				t.Errorf("remove spec drift\n got: %q\nwant: %q", got, tc.want)
