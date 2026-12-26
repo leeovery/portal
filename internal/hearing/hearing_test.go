@@ -400,6 +400,83 @@ func TestHearingTracesEachReportToItsProgram(t *testing.T) {
 		if got := w.assertMark(work, agents.Working, agent); !got.Since.Equal(reported) {
 			t.Errorf("it has worked since %v, want %v, when it said so", got.Since, reported)
 		}
+		if held := w.written()[work]; !held.Untraced.IsZero() {
+			t.Errorf("written = %+v, want nothing left untraced", held)
+		}
+	})
+}
+
+// talking is a Fake whose session work reports as it is asked for its programs,
+// so there is always a report yet to be traced.
+type talking struct {
+	*backendtest.Fake
+	says []string
+	n    int
+}
+
+func (f *talking) Foreground(sessions []backend.Session) (map[string]backend.Process, error) {
+	found, err := f.Fake.Foreground(sessions)
+	time.Sleep(time.Millisecond)
+	f.Print(work, osc(f.says[f.n%len(f.says)]))
+	f.n++
+	time.Sleep(time.Millisecond) // While it is heard.
+	return found, err
+}
+
+func TestHearingWritesOnceEachReportIsTraced(t *testing.T) {
+	hearingTest(t, "one heard as another is traced showing at no time as nothing", func(t *testing.T, w *world) {
+		during := &interrupted{Fake: w.fake}
+		w.backend = during
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=idle")
+		during.next = func() {
+			time.Sleep(time.Millisecond)
+			w.fake.Print(work, osc("state=blocked"))
+			time.Sleep(time.Millisecond) // While it is heard.
+		}
+		w.fake.Print(work, osc("state=working"))
+		for range 200 {
+			settleFor(10 * time.Millisecond)
+			if got := w.doing(work); got.Mark == agents.Shell {
+				t.Fatalf("it shows as nothing; written = %+v", w.written()[work])
+			}
+		}
+		w.assertMark(work, agents.Asking, agent)
+	})
+
+	hearingTest(t, "but not held up by one that reports without end", func(t *testing.T, w *world) {
+		w.backend = &talking{Fake: w.fake, says: []string{"state=working", "state=blocked"}}
+		w.add("quiet", 200)
+		w.hear()
+		w.runs(work, 4242)
+		quiet := w.runs("quiet", 4343)
+		w.reports(work, "state=idle")
+		w.reports("quiet", "state=blocked")
+		w.assertMark("quiet", agents.Asking, quiet)
+	})
+
+	hearingTest(t, "nor by one that can't be traced, which is written once", func(t *testing.T, w *world) {
+		w.saved(nil, work, "quiet")
+		w.add("quiet", 200)
+		w.hear()
+		w.fake.Fail(backendtest.OpSession, backend.ErrTimeout)
+		if err := w.fake.Detach(t.Context(), work); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		w.runs(work, 4242)
+		quiet := w.runs("quiet", 4343)
+		w.reports(work, "state=blocked")
+		first := w.stat()
+		settleFor(10 * time.Second)
+		if !os.SameFile(first, w.stat()) {
+			t.Error("the file was written again with nothing changed")
+		}
+
+		w.fake.Print("quiet", osc("state=working"))
+		settleFor(100 * time.Millisecond)
+		w.assertMark("quiet", agents.Working, quiet)
 	})
 }
 
@@ -700,6 +777,89 @@ func TestHearingTakesUpWhatTheLastDaemonHeard(t *testing.T) {
 
 		if got := w.assertMark(work, agents.Working, agent); got != was {
 			t.Errorf("said again after a restart it is %+v, want %+v as before", got, was)
+		}
+	})
+
+	// What isn't traced as a daemon ends is written beside the program before it,
+	// which it may be no report of.
+	for name, tt := range map[string]struct{ hinder, help func(w *world) }{
+		"with the processes unread": {
+			func(w *world) { w.fake.Fail(backendtest.OpForeground, errors.New("sysctl failed")) },
+			func(w *world) { w.fake.Fail(backendtest.OpForeground, nil) },
+		},
+		"with the session yet to say which creation it is": {
+			func(w *world) {
+				w.fake.Fail(backendtest.OpSession, backend.ErrTimeout)
+				if err := w.fake.Detach(w.t.Context(), work); err != nil {
+					w.t.Fatal(err)
+				}
+				synctest.Wait()
+			},
+			func(w *world) { w.fake.Fail(backendtest.OpSession, nil) },
+		},
+	} {
+		for _, before := range []string{"state=working", "state=blocked"} {
+			hearingTest(t, "with a report it couldn't trace, "+name+", from one that said "+before, func(t *testing.T, w *world) {
+				w.hear()
+				first := w.runs(work, 4242)
+				w.reports(work, before)
+				w.exits(work, 4242)
+				second := w.runs(work, 4343)
+				tt.hinder(w)
+				w.reports(work, "state=blocked")
+				w.assertMark(work, agents.Shell, first)
+				w.stop()
+
+				tt.help(w)
+				time.Sleep(time.Minute)
+				w.hear()
+				settle()
+				w.assertMark(work, agents.Asking, second)
+			})
+		}
+	}
+
+	hearingTest(t, "with a report it couldn't trace, as the same program's when it is", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=idle")
+		w.fake.Fail(backendtest.OpForeground, errors.New("sysctl failed"))
+		w.reports(work, "state=blocked")
+		w.assertMark(work, agents.Shell, agent)
+		w.stop()
+		w.fake.Fail(backendtest.OpForeground, nil)
+		w.restarts()
+
+		w.assertMark(work, agents.Asking, agent)
+	})
+
+	hearingTest(t, "with none, as the program's that made them, whichever is there now", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		another := w.runs(work, 4343)
+		w.fake.SetForeground(work, agent)
+		w.reports(work, "state=working")
+		w.fake.SetForeground(work, another)
+		w.restarts()
+
+		w.assertMark(work, agents.Working, agent)
+	})
+
+	hearingTest(t, "with reports of two programs it couldn't trace, as the later one's", func(t *testing.T, w *world) {
+		w.hear()
+		w.fake.Fail(backendtest.OpForeground, errors.New("sysctl failed"))
+		w.runs(work, 4242)
+		w.reports(work, "state=working:id=a")
+		w.exits(work, 4242)
+		second := w.runs(work, 4343)
+		w.reports(work, "state=idle")
+		w.stop()
+		w.fake.Fail(backendtest.OpForeground, nil)
+		w.restarts()
+
+		w.assertMark(work, agents.Idle, second)
+		if said := w.written()[work].Said; len(said) != 1 {
+			t.Errorf("written = %+v, want nothing of the program that has gone", said)
 		}
 	})
 

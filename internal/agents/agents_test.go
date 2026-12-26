@@ -155,6 +155,37 @@ func TestDoingOfSeveralRecords(t *testing.T) {
 	}
 }
 
+// A report whose program is yet to be looked for is known to be nobody's, so it
+// shows nothing but a finish, whichever program runs.
+func TestDoingOfWhatIsUntraced(t *testing.T) {
+	// untraced is reports with those from the second on yet to be traced.
+	untraced := func(reports ...programstatus.Report) agents.Record {
+		held := record(reports...)
+		held.Untraced = minute(1)
+		return held
+	}
+	for _, state := range []programstatus.State{idle, working, blocked, failed} {
+		t.Run(state.String()+" shows nothing", func(t *testing.T) {
+			assertDoing(t, doing(t, untraced(at(cleared, ""), at(state, "")), time.Time{}, programRuns()), agents.Shell, time.Time{})
+		})
+	}
+	t.Run("done is finished, until somebody looks", func(t *testing.T) {
+		held := untraced(at(working, ""), at(done, ""))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Finished, minute(1))
+		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Shell, time.Time{})
+	})
+	t.Run("what the program before it said shows beside it, while that runs", func(t *testing.T) {
+		held := untraced(at(working, ""), at(blocked, "a"))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Working, minute(0))
+		assertDoing(t, doing(t, held, time.Time{}, programGone()[0]), agents.Shell, time.Time{})
+	})
+	t.Run("and so does what both have said, as that program's", func(t *testing.T) {
+		held := untraced(at(blocked, ""), at(blocked, ""))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Asking, minute(0))
+		assertDoing(t, doing(t, held, time.Time{}, programGone()[0]), agents.Shell, time.Time{})
+	})
+}
+
 // What an agent finished stands for itself: beside what else it is at, and once
 // the rest has gone with its program.
 func TestDoingOfWhatIsDoneAmongSeveral(t *testing.T) {
@@ -188,6 +219,12 @@ func TestDoingOfWhatIsDoneAmongSeveral(t *testing.T) {
 		held := left(at(working, "a"))
 		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Finished, minute(0))
 		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Working, minute(1))
+	})
+	t.Run("and is no agent's once looked at, with nothing held of the later one's", func(t *testing.T) {
+		assertDoing(t, doing(t, left(at(working, "a"), at(cleared, "a")), minute(3), programRuns()), agents.Shell, time.Time{})
+	})
+	t.Run("and speaks for none of its parts", func(t *testing.T) {
+		assertDoing(t, doing(t, left(at(failed, "a")), time.Time{}, programRuns()), agents.Asking, minute(1))
 	})
 	t.Run("and goes at the later one's own word", func(t *testing.T) {
 		assertDoing(t, doing(t, left(at(idle, "")), time.Time{}, programRuns()), agents.Idle, minute(1))

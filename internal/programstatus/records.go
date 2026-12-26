@@ -52,7 +52,7 @@ func (r *Records) Apply(report Report, heard time.Time) bool {
 	switch {
 	case i >= 0:
 		(*r)[i] = said
-	case len(*r) == maxRecords:
+	case len(*r) >= maxRecords:
 		(*r)[r.oldest()] = said
 	default:
 		*r = append(*r, said)

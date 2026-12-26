@@ -146,6 +146,17 @@ func TestRecordsGrowNoLargerThanATerminalHolds(t *testing.T) {
 	assert()
 }
 
+// A file read may hold more than any terminal would.
+func TestRecordsOfTooManyGrowNoFurther(t *testing.T) {
+	r := make(programstatus.Records, 300)
+	for i := range 10 {
+		r.Apply(report(programstatus.Idle, fmt.Sprint(i)), second(i))
+	}
+	if len(r) > 300 {
+		t.Errorf("300 records grew to %d with 10 more reported, want no more", len(r))
+	}
+}
+
 func TestRecordsKeepWhenEachStateBegan(t *testing.T) {
 	r := recorded(report(programstatus.Working, ""), report(programstatus.Working, "a"), report(programstatus.Working, ""))
 	assertRoot(t, r, programstatus.Working, 0)

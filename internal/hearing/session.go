@@ -15,9 +15,11 @@ import (
 type session struct {
 	// Record is of no creation until one is known.
 	agents.Record
-	// first and last are when the earliest and the latest report that isn't traced
-	// yet were heard, zero with none.
-	first, last time.Time
+	// last is when the latest report yet to be traced was heard, as Untraced is
+	// when the first was.
+	last time.Time
+	// given is Untraced as records last gave it.
+	given time.Time
 	// on is the connection the session is heard on.
 	on *connection
 }
@@ -30,10 +32,21 @@ type connection struct {
 	identified bool
 }
 
+// recalled is a session as the last daemon left it.
+func recalled(r agents.Record) *session {
+	s := &session{Record: r, last: r.Untraced, given: r.Untraced}
+	for _, said := range r.Said {
+		if !r.Untraced.IsZero() && said.At.After(s.last) {
+			s.last = said.At
+		}
+	}
+	return s
+}
+
 // hear takes a report, and is false for one that says nothing new.
 func (s *session) hear(r programstatus.Report, now time.Time) bool {
-	if s.first.IsZero() {
-		s.first = now
+	if s.Untraced.IsZero() {
+		s.Untraced = now.UTC()
 	}
 	s.last = now
 	return s.Said.Apply(r, now)
@@ -49,7 +62,6 @@ func (s *session) become(live backend.Session, c *connection) bool {
 	said := len(s.Said) > 0
 	s.Created, s.PID, s.Program = live.Created.UTC(), live.PID, backend.Process{}
 	s.Said = slices.DeleteFunc(s.Said, func(held programstatus.Record) bool { return held.At.Before(c.opened) })
-	s.Said.GiveWay(c.opened)
 	return said
 }
 
@@ -60,10 +72,10 @@ func (s *session) by(program backend.Process) bool {
 		return false
 	}
 	s.Program = backend.Process{PID: program.PID, Started: program.Started.UTC()}
-	if program.Started.After(s.first) {
+	if program.Started.After(s.Untraced) {
 		s.Said.GiveWay(program.Started)
 	} else {
-		s.Said.GiveWay(s.first)
+		s.Said.GiveWay(s.Untraced)
 	}
 	return true
 }
@@ -152,14 +164,14 @@ func (k *keeper) traced(u untraced, program backend.Process) {
 	if s == nil {
 		return
 	}
-	if s.by(program) {
+	if s.by(program) || !s.given.IsZero() {
 		k.changed = true
 	}
 	if s.last.Equal(u.heard) {
-		s.first, s.last = time.Time{}, time.Time{}
+		s.Untraced, s.last = time.Time{}, time.Time{}
 	} else {
 		// When those since began isn't kept, but it was after that one.
-		s.first = u.heard.Add(1)
+		s.Untraced = u.heard.Add(1).UTC()
 	}
 }
 
@@ -170,6 +182,7 @@ func (k *keeper) records() agents.Records {
 	k.changed = false
 	records := agents.Records{}
 	for name, s := range k.sessions {
+		s.given = s.Untraced
 		if r := s.Record; len(r.Said) > 0 {
 			// It is written while the ears go on changing the session's own.
 			r.Said = slices.Clone(r.Said)
@@ -180,11 +193,14 @@ func (k *keeper) records() agents.Records {
 }
 
 // isChanged reports whether anything known of a session has changed since
-// records was last asked.
-func (k *keeper) isChanged() bool {
+// records was last asked, and whether that is still to be traced in part.
+func (k *keeper) isChanged() (changed, tracing bool) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	return k.changed
+	for _, s := range k.sessions {
+		tracing = tracing || !s.Untraced.IsZero() && !s.Untraced.Equal(s.given)
+	}
+	return k.changed || tracing, tracing
 }
 
 // forget drops what is known of each session gone names.

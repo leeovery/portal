@@ -92,6 +92,8 @@ type keeper struct {
 	unwritten bool
 	wroteAt   time.Time
 	prunedAt  time.Time
+	// waiting is set while a write that is due waits for a report to be traced.
+	waiting bool
 
 	// mu guards the rest, and is held for no longer than it takes to read or
 	// change it.
@@ -99,7 +101,7 @@ type keeper struct {
 	// sessions is what is known of each session, by name.
 	sessions map[string]*session
 	// changed is set while that differs from what records last gave by more than
-	// when a state was last reported.
+	// when a state was last reported, or that a report is yet to be traced.
 	changed bool
 }
 
@@ -111,7 +113,7 @@ func (k *keeper) recall() {
 		return
 	}
 	for name, r := range records {
-		k.sessions[name] = &session{Record: r}
+		k.sessions[name] = recalled(r)
 	}
 }
 
@@ -136,7 +138,12 @@ func (k *keeper) keep(ctx context.Context) {
 		}
 		k.trace()
 		if now := time.Now(); now.Sub(k.wroteAt) >= writeEvery {
-			k.write(now)
+			// A report yet to be traced would show as nothing until the next write,
+			// so it is given one more trace.
+			_, tracing := k.isChanged()
+			if k.waiting = tracing && !k.waiting; !k.waiting {
+				k.write(now)
+			}
 		}
 	}
 }
@@ -220,7 +227,7 @@ func (k *keeper) trace() {
 
 // write writes the states file, when what it holds has changed.
 func (k *keeper) write(now time.Time) {
-	if !k.unwritten && !k.isChanged() {
+	if changed, _ := k.isChanged(); !changed && !k.unwritten {
 		return
 	}
 	k.wroteAt = now

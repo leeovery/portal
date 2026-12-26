@@ -36,6 +36,14 @@ type Record struct {
 	// Program is the process that reports, zero when none can be told.
 	Program backend.Process       `json:"program,omitzero"`
 	Said    programstatus.Records `json:"records"`
+	// Untraced is when the reports whose program is yet to be looked for began,
+	// zero with none. None of them is known to be Program's.
+	Untraced time.Time `json:"untraced,omitzero"`
+}
+
+// by reports whether said is known to be Program's own word.
+func (r Record) by(said programstatus.Record) bool {
+	return !said.Left && (r.Untraced.IsZero() || said.Since.Before(r.Untraced))
 }
 
 // Records is each session's Record, by name.
@@ -112,10 +120,10 @@ type Sessions struct {
 // Doing judges the session name, created at created and running pid, as it
 // stands now. What its agent finished counts until somebody looks at the
 // session, and is idle from then. Anything else counts only while the program
-// that reported it runs, since one that is killed says nothing more. Of what
-// counts, one blocked anywhere asks, since it waits on the user whatever goes on
-// around it; then the root record, the program's own, speaks for its parts; and
-// with none, what presses the most.
+// known to have reported it runs, since one that is killed says nothing more. Of
+// what counts, one blocked anywhere asks, since it waits on the user whatever
+// goes on around it; then the root record, the program's own, speaks for its
+// parts; and with none, what presses the most.
 func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 	held, ok := s.records.Of(name, created, pid)
 	if !ok {
@@ -131,10 +139,10 @@ func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 			doing = Doing{Mark: Idle, Since: looked}
 		}
 		switch {
-		case doing.Mark != Finished && (said.Left || !runs):
+		case doing.Mark != Finished && (!runs || !held.by(said)):
 		case said.State == programstatus.Blocked:
 			blocked = blocked.or(doing)
-		case said.ID == "":
+		case said.ID == "" && !said.Left:
 			root = doing
 		default:
 			parts = parts.or(doing)

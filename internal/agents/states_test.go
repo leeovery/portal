@@ -171,6 +171,7 @@ func TestStatesFileAsItIsWritten(t *testing.T) {
 	dir := t.TempDir()
 	held := record(at(done, ""), at(blocked, "a"), at(blocked, "a"))
 	held.Said.GiveWay(minute(1))
+	held.Untraced = minute(2)
 	write(t, dir, agents.Records{session: held})
 
 	got, err := os.ReadFile(agents.Path(dir))
@@ -179,7 +180,7 @@ func TestStatesFileAsItIsWritten(t *testing.T) {
 	}
 	const want = `{"version":1,"sessions":{"api-x7Kd9a":{"created":"2026-12-26T09:00:00Z","pid":4100,"program":{"pid":4242,"started":"2026-12-26T09:00:00Z"},"records":[` +
 		`{"id":"","state":"done","since":"2026-12-26T09:00:00Z","at":"2026-12-26T09:00:00Z","left":true},` +
-		`{"id":"ca978112ca1bbdca","state":"blocked","since":"2026-12-26T09:01:00Z","at":"2026-12-26T09:02:00Z"}]}}}`
+		`{"id":"ca978112ca1bbdca","state":"blocked","since":"2026-12-26T09:01:00Z","at":"2026-12-26T09:02:00Z"}],"untraced":"2026-12-26T09:02:00Z"}}}`
 	if string(got) != want {
 		t.Errorf("the states file = %s\nwant %s", got, want)
 	}
