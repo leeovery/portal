@@ -519,8 +519,8 @@ func saverWarning(err error) Warning {
 // saver judged and the owed marks written, and lowers it once restore
 // returns, finished or cut short, when none of its creates is in flight. It
 // leaves the restore unfinished when sessions.json can't be read, the backend
-// can't be listed or ctx ends while it runs: the sessions it didn't make are
-// still to be restored.
+// can't be listed, a session's folder was never looked at or ctx ends while it
+// runs: the sessions it didn't make are still to be restored.
 func (p *pass) restore(ctx context.Context) *FatalError {
 	if err := p.Restoring.Raise(); err != nil {
 		return NewFatal("Portal failed to raise the restoring flag: "+err.Error(), err)

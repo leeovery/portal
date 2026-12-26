@@ -26,17 +26,21 @@ func VolumeAway(dir string) string { return awayUnder(volumesDir, CanonicalDirKe
 func VolumeSpelled(dir string) string { return volumeUnder(volumesDir, SpelledDirKey(dir)) }
 
 // awayUnder is the name of the volume path is on while that isn't mounted,
-// volumes being mounted in root, one to a folder; a path outside root is taken
-// for one on a volume that always is. A volume's folder can outlast it, an
-// ordinary one on root's own volume.
+// volumes being mounted in root, each in a folder of its own or deeper; a path
+// outside root is taken for one on a volume that always is. A volume's folder
+// can outlast it, an ordinary one on root's own volume, so one is there only
+// while path, or a folder it is in, is on another.
 func awayUnder(root, path string) string {
 	name := volumeUnder(root, path)
-	if name == "" {
-		return ""
+	var home unix.Stat_t
+	if name == "" || unix.Stat(root, &home) != nil {
+		return name
 	}
-	var home, volume unix.Stat_t
-	if unix.Stat(root, &home) == nil && unix.Stat(filepath.Join(root, name), &volume) == nil && volume.Dev != home.Dev {
-		return ""
+	for dir := path; volumeUnder(root, dir) != ""; dir = filepath.Dir(dir) {
+		var on unix.Stat_t
+		if unix.Stat(dir, &on) == nil && on.Dev != home.Dev {
+			return ""
+		}
 	}
 	return name
 }

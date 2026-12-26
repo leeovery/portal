@@ -3,6 +3,7 @@ package project_test
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/leeovery/portal/internal/project"
@@ -10,7 +11,7 @@ import (
 
 func TestAwayUnder(t *testing.T) {
 	root := t.TempDir()
-	if err := os.Mkdir(filepath.Join(root, "leftover"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "leftover", "media", "api"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct{ name, root, path, want string }{
@@ -19,6 +20,7 @@ func TestAwayUnder(t *testing.T) {
 		{"a volume not there", root, filepath.Join(root, "away", "api"), "away"},
 		{"a volume whose folder outlasted it", root, filepath.Join(root, "leftover", "api"), "leftover"},
 		{"the folder that outlasted one", root, filepath.Join(root, "leftover"), "leftover"},
+		{"one that outlasted a volume mounted deeper", root, filepath.Join(root, "leftover", "media", "api"), "leftover"},
 		{"a volume mounted, /dev being one", "/", "/dev/api", ""},
 		{"its own folder", "/", "/dev", ""},
 	} {
@@ -27,6 +29,24 @@ func TestAwayUnder(t *testing.T) {
 				t.Errorf("awayUnder(%q, %q) = %q, want %q", tt.root, tt.path, got, tt.want)
 			}
 		})
+	}
+}
+
+// A share can be mounted in a folder of an ordinary one, as /Volumes/nas/media
+// is. macOS mounts a volume so at /System/Volumes/Preboot.
+func TestAwayUnder_AVolumeMountedDeeperIsThere(t *testing.T) {
+	const deeper = "/System/Volumes/Preboot"
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS alone mounts a volume there")
+	}
+	for name, path := range map[string]string{
+		"its own folder":                 deeper,
+		"a folder on it":                 filepath.Join(deeper, "Cryptexes"),
+		"a folder that has gone from it": filepath.Join(deeper, "portal-test-gone", "api"),
+	} {
+		if got := project.AwayUnder("/", path); got != "" {
+			t.Errorf("%s, %s, is on %q, which is away; want it on a volume that is there", name, path, got)
+		}
 	}
 }
 
