@@ -22,6 +22,16 @@ type untoldFailures struct {
 	// rest is what the run's last picker left under way as it closed: the next one's
 	// to go on with, or Portal's to see through as it goes.
 	rest tui.Unfinished
+	// window is the one the run is in, listened to once a picker has been up in it.
+	window pickerWindow
+}
+
+// listen has the window's closing heard from here on.
+func (u *untoldFailures) listen() pickerWindow {
+	if u.window.closed == nil {
+		u.window = watchWindow()
+	}
+	return u.window
 }
 
 // withUntoldFailures hands cmd's context, for this run, the untoldFailures it

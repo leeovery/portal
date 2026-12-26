@@ -166,9 +166,10 @@ func (c attachConnector) attach(name string, listing runnerListing) (runner.Outc
 // its work runs in and the take has left no other terminal on it, holding the
 // session's take lock until the attach leads it, and records the session left
 // once an attach that began ends. Opening it and leaving it are each a look at
-// it, but for a leaving when zmx may have moved the terminal on before. A session
-// the take finds gone is not attached. An exec returns only if it fails, so
-// beside its error the outcome is the zero one.
+// it, but for a leaving when zmx may have moved the terminal on before. A
+// session the take finds gone is not attached, nor is any once the run's
+// window has closed. An exec returns only if it fails, so beside its error the
+// outcome is the zero one.
 func (c attachConnector) attachRunning(name string, listing runnerListing) (runner.Outcome, error) {
 	ctx := c.cmd.Context()
 	command, err := c.backend.AttachCommand(ctx, name)
@@ -197,6 +198,9 @@ func (c attachConnector) attachRunning(name string, listing runnerListing) (runn
 		return runner.Outcome{}, err
 	}
 	defer release()
+	if untoldFailuresOf(c.cmd).window.hasClosed() {
+		return runner.Outcome{}, nil
+	}
 	attached, ended := context.WithCancel(ctx)
 	defer ended()
 	listed, begun := cfg.Began, false
@@ -256,17 +260,22 @@ func (c attachConnector) leader(ctx context.Context, session string) string {
 	return leader.Token
 }
 
-// exec hands the terminal to command, replacing this process, which so runs
-// no deferred write of the cwd file, nor of what the picker left untold: both are
+// exec hands the terminal to command, replacing this process, which so runs no
+// deferred write of the cwd file, nor of what the picker left untold: both are
 // written first. Within one run an attach's terminal and whether it switches
 // don't change, so a session left before an exec is rare; the cwd file's write
-// is a cheap guard for it. The command opens name, which nothing says the end of.
+// is a cheap guard for it. The command opens name, which nothing says the end
+// of. It isn't run in a window that closed as Portal waited.
 func (c attachConnector) exec(name string, command backend.Command) error {
 	c.acked()
 	look(name)
 	openedSince(name)
 	c.left.write(c.cmd.Context())
-	untoldFailuresOf(c.cmd).write(c.cmd.ErrOrStderr())
+	untold := untoldFailuresOf(c.cmd)
+	untold.write(c.cmd.ErrOrStderr())
+	if untold.window.hasClosed() {
+		return nil
+	}
 	logExecHandoff(command.Argv)
 	return c.execer.Exec(command.Argv[0], command.Argv, command.Env)
 }

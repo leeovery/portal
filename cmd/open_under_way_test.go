@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -21,6 +23,8 @@ import (
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/spawn"
+	"github.com/leeovery/portal/internal/spawntest"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -503,48 +507,185 @@ func TestOpen_SeesWhatItDoesThroughAsItsWindowCloses(t *testing.T) {
 			}
 		})
 	})
+}
 
-	// pick has api killed and blog picked, the window closing as it is where closes, and
-	// is how often a SIGHUP was let do as it would as blog was attached, -1 for never.
-	pick := func(t *testing.T, closes bool) (stops, atAttach int) {
-		t.Helper()
-		fake, dir, rec := stageSnoozable(t)
-		stageRealPickers(t, fake, thenKeys(killKeys, []pickerStep{typedCode(tea.KeyEnter)}))
-		stageSlow(t, fake, 3*time.Second)
-		atAttach = -1
-		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.DetachToShell}, ended: func() { atAttach = stops }})
-		var hangups chan<- os.Signal
-		withFuncSeam(t, &catchHangups, func(c chan<- os.Signal) (stop func()) {
-			hangups = c
-			return func() { stops++ }
-		})
-		withFuncSeam(t, &signalProcess, func(int, syscall.Signal) error { return nil })
-		run := runProgramFunc
-		withFuncSeam(t, &runProgramFunc, func(m tui.Model, closed <-chan struct{}) (tea.Model, error) {
-			picked, err := run(m, closed)
-			if closes {
-				hangups <- syscall.SIGHUP
-				<-closed
-			}
-			return picked, err
-		})
-		open(t)
-		assertKilled(t, fake, dir)
-		outlast()
-		return stops, atAttach
-	}
-	t.Run("a session picked as it closed isn't attached, and no other signal cuts the kill short", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			if stops, atAttach := pick(t, true); atAttach >= 0 || stops != 0 {
-				t.Errorf("attached with %d stops of %d, want no attach and a SIGHUP caught to the end", atAttach, stops)
-			}
-		})
+// signalledWindow is a window whose SIGHUPs do as real ones would: what catches them
+// hears each, and one nothing catches ends Portal.
+type signalledWindow struct {
+	mu      sync.Mutex
+	hangups chan<- os.Signal
+	// ends is how often one ended Portal, uncaught, and sentOn how long after the first
+	// Portal sent itself another.
+	ends   int
+	sentOn []time.Duration
+	first  time.Time
+}
+
+func stageSignalledWindow(t *testing.T) *signalledWindow {
+	t.Helper()
+	w := &signalledWindow{}
+	withFuncSeam(t, &catchHangups, func(c chan<- os.Signal) (stop func()) {
+		w.catch(c)
+		return func() { w.catch(nil) }
 	})
-	t.Run("an attach has the signal to itself", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			if stops, atAttach := pick(t, false); atAttach != 1 || stops != 1 {
-				t.Errorf("attached with %d stops of %d, want the picker's hold of a SIGHUP let go before", atAttach, stops)
+	withFuncSeam(t, &signalProcess, func(int, syscall.Signal) error {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.sentOn = append(w.sentOn, time.Since(w.first))
+		return nil
+	})
+	return w
+}
+
+func (w *signalledWindow) catch(c chan<- os.Signal) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.hangups = c
+}
+
+func (w *signalledWindow) hangUp() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.first.IsZero() {
+		w.first = time.Now()
+	}
+	if w.hangups == nil {
+		w.ends++
+		return
+	}
+	select {
+	case w.hangups <- syscall.SIGHUP:
+	default:
+	}
+}
+
+// A kill the picker left under way as blog was picked is seen through wherever Portal
+// has got to as its window closes, and nothing is attached to a terminal that has gone.
+func TestOpen_SeesWhatAPickerLeftThroughAsItsWindowCloses(t *testing.T) {
+	const hungUp = 128 + int(syscall.SIGHUP)
+	now := (*signalledWindow).hangUp
+	soon := func(w *signalledWindow) { time.AfterFunc(time.Second, w.hangUp) }
+	twice := func(w *signalledWindow) { now(w); soon(w) }
+	never := func(*signalledWindow) {}
+	for name, tt := range map[string]struct {
+		// Each is run as Portal gets that far.
+		picked, takingOver, attached func(w *signalledWindow)
+		attach                       runResult
+		runs, code                   int
+	}{
+		"as the picker closes":                        {now, never, never, runResult{}, 0, 0},
+		"before the attach":                           {never, now, never, runResult{}, 0, 0},
+		"before an exec":                              {never, never, soon, runResult{err: runner.ErrNoTerminal}, 1, 0},
+		"as Portal goes":                              {never, never, soon, outcome(attachkeys.DetachToShell), 1, 0},
+		"in the attach, and once more as Portal goes": {never, never, twice, runResult{out: runner.Outcome{ExitCode: hungUp}}, 1, hungUp},
+	} {
+		for how, takes := range map[string]time.Duration{"": 3 * time.Second, ", for no more than 6s": time.Minute} {
+			t.Run(name+how, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					fake, dir, rec := stageSnoozable(t)
+					w := stageSignalledWindow(t)
+					stageRealPickers(t, fake, thenKeys(killKeys, []pickerStep{typedCode(tea.KeyEnter)}))
+					withBackendDeps(t, BackendDeps{Backend: takenOverBackend{slowBackend{endingBy{Fake: fake}, takes}, func() { tt.takingOver(w) }}})
+					run := runProgramFunc
+					withFuncSeam(t, &runProgramFunc, func(m tui.Model, closed <-chan struct{}) (tea.Model, error) {
+						defer synctest.Wait()
+						defer tt.picked(w)
+						return run(m, closed)
+					})
+					tt.attach.ended = func() { tt.attached(w) }
+					rec.answer(tt.attach)
+
+					_, _, err := runRootCmd(t, "open")
+
+					code := 0
+					if exit, ok := errors.AsType[*ExitCodeError](err); ok {
+						code, err = exit.Code, nil
+					}
+					if err != nil || code != tt.code || len(rec.runs) != tt.runs || len(rec.execs) != 0 {
+						t.Errorf("open = %v, %d, after %d attaches and %d execs; want %d after %d and none", err, code, len(rec.runs), len(rec.execs), tt.code, tt.runs)
+					}
+					if how == "" {
+						assertKilled(t, fake, dir)
+					}
+					time.Sleep(2 * time.Minute)
+					synctest.Wait()
+					if want := []time.Duration{tui.SeeThroughWait}; w.ends != 0 || !slices.Equal(w.sentOn, want) {
+						t.Errorf("%d signals ended Portal as they came, and it sent itself one after %v, want none and %v", w.ends, w.sentOn, want)
+					}
+				})
+			})
+		}
+	}
+}
+
+// takenOverBackend is a slowBackend that runs takingOver as Portal gets a session ready
+// to attach.
+type takenOverBackend struct {
+	slowBackend
+	takingOver func()
+}
+
+func (b takenOverBackend) WorkDir(ctx context.Context, name string) (string, error) {
+	b.takingOver()
+	synctest.Wait()
+	return b.Fake.WorkDir(ctx, name)
+}
+
+// The window may close as the picker is still starting.
+func TestAPickerStartingAsItsWindowClosesQuits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		closed := make(chan struct{})
+		close(closed)
+		for range 200 {
+			keyboard, typed := io.Pipe()
+			unheard := time.AfterFunc(time.Second, func() { _, _ = io.WriteString(typed, "q") })
+			began := time.Now()
+			_, err := runProgram(buildTUIModel(testPickerDeps(), pickerLanding{}, nil), closed, tea.WithInput(keyboard), tea.WithOutput(io.Discard), tea.WithWindowSize(120, 40), tea.WithoutSignalHandler())
+			unheard.Stop()
+			_ = typed.Close()
+			if took := time.Since(began); err != nil || took != 0 {
+				t.Fatalf("it ended after %v, %v; want it to quit at once", took, err)
 			}
+		}
+	})
+}
+
+// slowWindows opens each window in 3 s.
+type slowWindows struct{ opened atomic.Int32 }
+
+func (w *slowWindows) OpenWindow([]string) spawn.Result {
+	time.Sleep(3 * time.Second)
+	w.opened.Add(1)
+	return spawn.Success("")
+}
+
+// The picker's caller goes on, for days under an attach or for as long as something is
+// seen through, and no window is to open from behind it.
+func TestOpen_OpensNoMoreWindowsAsItsWindowCloses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		stageSnoozable(t)
+		window, terminal := stageSignalledWindow(t), &slowWindows{}
+		stageTypedPickers(t, []typing{{time.Second, "m"}, {time.Second, "\x1b[B"}, {time.Second, "m"}, {time.Second, "\x1b[B"}, {time.Second, "m"}, {time.Second, "\r"}})
+		run := runProgramFunc
+		withFuncSeam(t, &runProgramFunc, func(_ tui.Model, closed <-chan struct{}) (tea.Model, error) {
+			deps := testPickerDeps()
+			deps.Lister = fakePickerLister(backend.Session{Name: "alpha"}, backend.Session{Name: "bravo"}, backend.Session{Name: "charlie"})
+			deps.Detector = fakeTerminalDetector{id: ghosttyIdentity()}
+			deps.Resolve = func(spawn.Identity) (spawn.Adapter, spawn.Resolution) { return terminal, spawn.ResolutionNative }
+			deps.Presence = func(string) spawn.Presence { return spawn.Present }
+			deps.AckChannel = &spawntest.FakeAckChannel{}
+			deps.SpawnExe = func() (string, error) { return "/opt/portal", nil }
+			deps.SpawnEnv = func() (spawn.WindowEnvironment, error) { return spawn.WindowEnvironment{}, nil }
+			time.AfterFunc(7*time.Second, window.hangUp)
+			return run(buildTUIModel(deps, pickerLanding{}, nil), closed)
 		})
+
+		_, _, err := runRootCmd(t, "open")
+
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if opened := terminal.opened.Load(); err != nil || opened != 1 {
+			t.Errorf("open = %v, with %d windows opened; want the one it was opening as its own closed", err, opened)
+		}
 	})
 }
