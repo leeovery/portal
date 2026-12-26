@@ -67,33 +67,55 @@ The six built-in themes: Tokyo Night, Tokyo Night Day, Nord, Nord Wave, GitLab D
 
 ## Install
 
-You need macOS and **[zmx](https://github.com/neurosnap/zmx)** 1.0.1 or later. [How it works](docs/how-it-works.md) says what Portal refuses, and why. Building from source needs **Go** 1.26+.
+You need macOS. With [Homebrew](https://brew.sh), install Portal and [zmx](https://github.com/neurosnap/zmx), which keeps its sessions:
 
 ```bash
 brew install neurosnap/tap/zmx leeovery/tools/portal
 ```
 
-zmx lives in its own tap, which Homebrew won't add or trust for a dependency, so the command names it beside Portal. Or, with Go:
+Then paste this into Claude Code, or another coding agent:
 
-```bash
-go install github.com/leeovery/portal@latest
+```text
+Set Portal up on this Mac: run portal setup and
+follow it. If portal is missing, install it first:
+brew install neurosnap/tap/zmx leeovery/tools/portal
 ```
 
-`go install` builds Portal alone: install zmx separately, with `brew install neurosnap/tap/zmx` or from [zmx's getting started guide](https://zmx.sh/getting-started).
+Your agent does the rest. It leaves alone what's done already, and tells you what it changes:
 
-Once Portal is installed, your coding agent can do the rest: ask it to run `portal setup` and follow it.
+- **Your shell** gets the line that gives you `x` and `xctl`.
+- **The agent's own settings** get Portal's line, so [its conversations come back](docs/resume.md#an-agents-conversations) with their sessions. If a script of yours does that already, it asks before replacing it.
+- **A short skill** lets you ask it, from then on, to [list, start, snooze or group](docs/commands.md#portal-setup-and-portal-agent) your sessions.
+- **Your terminal's Option key** has to send Alt for [Portal's keys](docs/sessions.md#keys-in-a-session). It asks before it changes that.
 
-To take Portal off again, see [Removing Portal](docs/commands.md#removing-portal).
+Claude Code is the only agent we've tried this with. When it has finished, start a new shell and type `x`.
 
-## Quick start
+<details>
+<summary>Set it up yourself</summary>
 
-Add this to `~/.zshrc`, or [the line for bash or fish](#shell-integration), then start a new shell:
+Install Portal and zmx with the `brew` line above. zmx lives in its own tap, which Homebrew won't add or trust for a dependency, so the line names it beside Portal. Then add this to `~/.zshrc`, or [the line for bash or fish](#shell-integration), and start a new shell:
 
 ```bash
 eval "$(portal init zsh)"
 ```
 
-Then:
+To have an agent's conversations come back too, add [Portal's line](docs/resume.md#an-agents-conversations) to its settings.
+
+With Go 1.26 or later you can build Portal instead:
+
+```bash
+go install github.com/leeovery/portal@latest
+```
+
+That builds Portal alone. Install zmx 1.0.1 or later separately, with `brew install neurosnap/tap/zmx` or from [zmx's getting started guide](https://zmx.sh/getting-started). [How it works](docs/how-it-works.md) says which zmx Portal refuses, and why.
+
+</details>
+
+To take Portal off again, see [Removing Portal](docs/commands.md#removing-portal).
+
+## Quick start
+
+Once Portal is [set up](#install), in a new shell:
 
 ```bash
 # The picker. Its list is empty the first time:
