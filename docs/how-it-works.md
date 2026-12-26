@@ -57,17 +57,33 @@ Saved scrollback goes with its session. Portal keeps what it has lost track of, 
 A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, stopped by an error, done or idle. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working, and [`xctl list --long`](commands.md#xctl-list) says what each is doing.
 
 - **An agent asks first whether anyone reads its reports.** While you are attached Portal answers that itself, so it works in any terminal. The question goes no further, and the reports still reach your terminal. [`xctl start`](commands.md#xctl-start) answers it for an agent started with nobody there.
-- **Portal keeps only which of those it was, and when.** Whatever an agent says with a report is never kept, shown or logged. An agent can report on parts of its work too, and Portal keeps their names hashed.
-- **An agent stopped by an error shows as asking**, since it can't go on without you, until it says something else.
-- **A part with a question for you shows first**, then what the agent says of itself: a part stopped by an error doesn't show while the agent goes on. With no word from the agent itself, the part that most needs you shows.
-- **An agent that has gone is doing nothing**, unless how it ended is news to you: one that finished stays finished, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count. Each time it says it is done, or stopped by an error, that is news again.
-- **An agent that shares the terminal** with another program, as in `agent | tee log` or a script that starts a helper beside it, can't be told from it. What it says counts until they have all ended or run on in the background, so its mark can outlast it. Among more than 16 programs at once, Portal can't tell at all: only that the agent has finished, or met an error, shows.
-- **An agent you suspend with `Ctrl+Z`** keeps what it said. Run another meanwhile, and the session shows what that one says. The first agent's mark is back once you bring it back with `fg`, or once the second has gone, though a finish or an error of the second's that you haven't seen can still show over it.
-- **An agent you put in the background with `bg`** may be at work whatever it said last, so snoozing its session asks first. What it says there may not show until it has the terminal back and says it again.
-- **Over ssh or in a container**, Portal sees the `ssh` or the container's command, never the agent itself. So an agent that ends there without saying so can go on showing as asking or working, and opening its session doesn't clear that. It clears once you leave ssh or the container. An agent started there since replaces what the first said of itself once it reports for itself, but not a question that a part of the first was asking: that shows until you leave, unless a report clears it. In the same way, a part of the first left working makes a snooze ask until you leave.
-- **A report made as the daemon is replaced isn't heard**, as in the moment after an upgrade. The session shows what its agent said before that, until it reports again.
+- **Portal keeps only which of those five it was, and when.** Whatever an agent says with a report is never kept, shown or logged. An agent can report on parts of its work too, and Portal keeps their names hashed.
 - **An agent already running when you upgrade** is heard once you start it again.
+- **A report made as the daemon is replaced isn't heard**, as in the moment after an upgrade. The session shows what its agent said before that, until it reports again.
 - **The daemon is a client of every session**, and a raw `zmx list` counts it. It never leads one, types or resizes, and Portal leaves it out of what it calls attached.
+
+### What shows
+
+- **An agent stopped by an error shows as asking**, since it can't go on without you, until it says something else.
+- **A part with a question for you shows first**, then what the agent says of itself. So a part stopped by an error doesn't show while the agent goes on. With no word from the agent itself, the part that most needs you shows.
+- **An agent that has gone is doing nothing**, unless how it ended is news to you. One that finished stays finished, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count. Each time it says it is done, or stopped by an error, that is news again.
+
+### More than one program in a session
+
+**Sharing the terminal.** Portal can't tell an agent from a program that has the terminal with it, as in `agent | tee log`, or a script that starts a helper beside it. What the agent said counts until they have all ended, or run on in the background, so its mark can outlast it. With more than 16 programs at once, only that the agent has finished, or met an error, shows.
+
+**Suspended with `Ctrl+Z`.** The agent keeps what it said. Run another meanwhile, and the session shows what that one says. The first agent's mark is back once you bring it back with `fg`, or once the second has gone. A finish or an error of the second's that you haven't seen can still show over it.
+
+**In the background, with `bg`.** The agent may be at work whatever it said last, so snoozing its session asks first. What it says there may not show until it has the terminal back and says it again.
+
+### Over ssh or in a container
+
+Portal sees the `ssh`, or the container's command, never the agent itself. So an agent that ends there without saying so can go on showing as asking or working. Opening its session doesn't clear that; leaving ssh or the container does.
+
+Start another agent there, and what it reports of itself replaces what the first said of itself. Two things a part of the first said last until you leave, unless a report clears them:
+
+- a question it was asking still shows;
+- work it was doing still makes a snooze ask first.
 
 ## Bootstrap and restoration
 

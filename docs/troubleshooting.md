@@ -90,6 +90,8 @@ Portal shows what the agent itself [says it is doing](how-it-works.md#hearing-ag
 
 **`…`, though it looks finished.** A part of it, such as an agent it started, says it is still working.
 
+**`?` or `…`, though its agent has gone.** It ended without saying so, somewhere Portal can't see it end: [over ssh or in a container](how-it-works.md#over-ssh-or-in-a-container), or [beside another program](how-it-works.md#more-than-one-program-in-a-session) that runs on. The mark goes once you leave ssh or the container, or that program ends.
+
 **`✓` that stays.** It goes when you open the session or leave it. A [preview](picker.md#scrollback-preview) doesn't count.
 
 **`!`.** The session isn't answering Portal at all. Doctor's `sessions` line says why.
