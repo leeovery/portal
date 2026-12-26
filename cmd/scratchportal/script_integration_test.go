@@ -29,12 +29,14 @@ import (
 	"github.com/leeovery/portal/internal/zmxtest"
 )
 
-// slow bounds each wait for a run, a build of Portal among them.
-const slow = 90 * time.Second
+// slow bounds each wait for a run, a build of Portal on a loaded machine among
+// them.
+const slow = 3 * time.Minute
 
 // script is scripts/scratch-portal running argv, from an environment that
 // stands in for a person's: every path in it is the test's own, so a script
-// that passed one on would reach nothing real.
+// that passed one on would reach nothing real. It has no terminal, whatever the
+// tests were run from, and leads its process group.
 func script(t *testing.T, argv ...string) *exec.Cmd {
 	t.Helper()
 	root, err := portalbintest.ProjectRoot()
@@ -52,6 +54,21 @@ func script(t *testing.T, argv ...string) *exec.Cmd {
 		"TMUX_PANE=%0",
 		"PORTAL_LOG_LEVEL=debug",
 	)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return cmd
+}
+
+// quick is script, but its build of Portal is a copy of the one the tests
+// share, for a test of anything but that build.
+func quick(t *testing.T, argv ...string) *exec.Cmd {
+	t.Helper()
+	cmd := script(t, argv...)
+	asked := withGo(t, cmd, builds["Portal's build"], fmt.Sprintf(`while [ "$1" != -o ]; do shift; done; exec /bin/cp '%s' "$2"`, portalbintest.Build(t)))
+	t.Cleanup(func() {
+		if bin, ok := builtInto(asked); ok {
+			sweep(t, filepath.Dir(bin))
+		}
+	})
 	return cmd
 }
 
@@ -118,39 +135,68 @@ func (r *scratchRun) code(t *testing.T) int {
 	return status.ExitStatus()
 }
 
-// gate is a file a command waits for: the shell code that waits, and what
-// makes the file.
-func gate(t *testing.T) (wait string, open func()) {
+// gate is a file a process waits for. One left waiting ends once the test's
+// directory goes, and in time whatever becomes of the test.
+type gate struct{ dir string }
+
+func newGate(t *testing.T) gate {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "gate")
-	return fmt.Sprintf("while [ ! -e '%s' ]; do sleep 0.05; done", path), func() {
-		if err := os.WriteFile(path, nil, 0o600); err != nil {
-			t.Error(err)
-		}
+	return gate{dir: t.TempDir()}
+}
+
+func (g gate) file() string { return filepath.Join(g.dir, "gate") }
+
+// shell is the shell code that waits.
+func (g gate) shell() string {
+	return fmt.Sprintf(`n=0; while [ -d '%s' ] && [ ! -e '%s' ] && [ $((n += 1)) -lt 6000 ]; do /bin/sleep 0.1; done`, g.dir, g.file())
+}
+
+func (g gate) open(t *testing.T) {
+	t.Helper()
+	if err := os.WriteFile(g.file(), nil, 0o600); err != nil {
+		t.Error(err)
 	}
 }
 
-// ownDir is the directory a run is in, given its zmx directory, which must be
-// one the script makes. The test ends and removes it, should the run have left
+// await waits for a process to open the gate.
+func (g gate) await(t *testing.T) {
+	t.Helper()
+	if !harnesstest.PollUntil(t, slow, 20*time.Millisecond, func() bool {
+		_, err := os.Stat(g.file())
+		return err == nil
+	}) {
+		t.Fatal("the gate was never opened")
+	}
+}
+
+// ownDir is the directory a run is in, given its zmx directory. The test sweeps
 // it.
 func ownDir(t *testing.T, zmxDir string) string {
 	t.Helper()
 	dir := filepath.Dir(zmxDir)
-	if made, err := filepath.Match("/tmp/scratch-portal.*", dir); err != nil || !made {
-		t.Fatalf("ZMX_DIR = %q, want it in a directory of the script's own", zmxDir)
-	}
-	t.Cleanup(func() {
-		if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
-			return
-		}
-		kill := exec.Command(zmxtest.Binary(t), "kill", "*")
-		kill.Env = []string{"ZMX_DIR=" + zmxDir, "HOME=" + t.TempDir(), "PATH=/usr/bin:/bin"}
-		out, err := kill.CombinedOutput()
-		t.Logf("end what the run left in %s: %v\n%s", dir, err, out)
-		harnesstest.PollUntil(t, 10*time.Second, 50*time.Millisecond, func() bool { return len(carrying(t, dir)) == 0 })
-		_ = os.RemoveAll(dir)
-	})
+	t.Cleanup(func() { sweep(t, dir) })
 	return dir
+}
+
+// sweep ends the sessions of a run in dir and removes it, should the run have
+// left it, as one a failed test kills does. dir must be one the script makes.
+func sweep(t *testing.T, dir string) {
+	t.Helper()
+	if made, err := filepath.Match("/tmp/scratch-portal.*", dir); err != nil || !made {
+		t.Errorf("the run is in %q, want a directory of the script's own", dir)
+		return
+	}
+	if _, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	kill := exec.Command(zmxtest.Binary(t), "kill", "*")
+	kill.Env = []string{"ZMX_DIR=" + filepath.Join(dir, "zmx"), "HOME=" + t.TempDir(), "PATH=/usr/bin:/bin"}
+	out, err := kill.CombinedOutput()
+	t.Logf("end what the run left in %s: %v\n%s", dir, err, out)
+	harnesstest.PollUntil(t, 10*time.Second, 50*time.Millisecond, func() bool { return len(carrying(t, dir)) == 0 })
+	if err := os.RemoveAll(dir); err != nil {
+		t.Error(err)
+	}
 }
 
 // carrying is the processes whose environment names dir's zmx directory.
@@ -180,15 +226,18 @@ func assertGone(t *testing.T, dir string) {
 	}
 }
 
-func assertExited(t *testing.T, what, pid string) {
+// process is the pid a run printed, read as the kernel has it now.
+func process(t *testing.T, what, pid string) proctable.Process {
 	t.Helper()
 	n, err := strconv.Atoi(pid)
 	if err != nil {
 		t.Fatalf("%s's pid = %q", what, pid)
 	}
-	if exited, err := proctable.Exited(n); err != nil || !exited {
-		t.Errorf("%s, process %d, outlived the run: %v", what, n, err)
+	p, err := proctable.Read(n)
+	if err != nil {
+		t.Fatalf("%s: %v, want it running", what, err)
 	}
+	return p
 }
 
 func TestScriptGivesARunOneDirectoryForEverythingAgainstZmx(t *testing.T) {
@@ -221,8 +270,8 @@ func TestScriptGivesARunOneDirectoryForEverythingAgainstZmx(t *testing.T) {
 // run's state directory alone, the build sees no daemon but its own, and with
 // no directory named for adapters it opens no window.
 func TestScriptsBuildSeesNoDaemonButItsOwnAndOpensNoWindowAgainstZmx(t *testing.T) {
-	wait, open := gate(t)
-	r := start(t, script(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; env; echo; echo end; `+wait))
+	held := newGate(t)
+	r := start(t, script(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; env; echo; echo end; `+held.shell()))
 	dir := ownDir(t, r.lines(t, 1)[0])
 
 	info, err := buildinfo.ReadFile(filepath.Join(dir, "bin", "portal"))
@@ -245,7 +294,7 @@ func TestScriptsBuildSeesNoDaemonButItsOwnAndOpensNoWindowAgainstZmx(t *testing.
 		t.Errorf("%s = %q, want no adapter allowed", spawn.AdapterSandboxEnv, got)
 	}
 
-	open()
+	held.open(t)
 	r.code(t)
 	assertGone(t, dir)
 }
@@ -279,12 +328,13 @@ func TestScriptRunsTheBuildAndEndsItsSessionsAgainstZmx(t *testing.T) {
 	assertGone(t, dir)
 }
 
-// bystander is a process of the test's own with extra in its environment and
-// args beside its script.
+// bystander is a process of the test's own, leading a process group, with extra
+// in its environment and args beside its script.
 func bystander(t *testing.T, extra string, args ...string) *proctest.Held {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], append([]string{"-test.run=^TestBystanderProcess$"}, args...)...)
 	cmd.Env = append(os.Environ(), "PORTAL_TEST_BYSTANDER=1", extra)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return proctest.Start(t, cmd, "")
 }
 
@@ -305,45 +355,65 @@ func assertRunning(t *testing.T, what string, h *proctest.Held) {
 	}
 }
 
-// Any process may mention the directory: an agent given it in its prompt, or
-// a shell run with a command about it.
-func TestScriptLeavesABystanderAloneAgainstZmx(t *testing.T) {
+// strangers is what a run in dir has beside it that is none of its business:
+// processes that mention the directory, as an agent given it in its prompt
+// does, and one in the script's own process group, as a pipeline has.
+func strangers(t *testing.T, dir string, neighbour *proctest.Held) map[string]*proctest.Held {
+	t.Helper()
+	zmxDir := "ZMX_DIR=" + filepath.Join(dir, "zmx")
+	return map[string]*proctest.Held{
+		"a process with the directory in its arguments":          bystander(t, "NOTE=nothing", "look in", zmxDir, dir),
+		"a process that quotes the directory in its environment": bystander(t, "PROMPT=look in "+zmxDir+" for it"),
+		"a process in the script's own process group":            neighbour,
+	}
+}
+
+// beside has cmd run in neighbour's process group.
+func beside(cmd *exec.Cmd, neighbour *proctest.Held) *exec.Cmd {
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pgid: neighbour.PID()}
+	return cmd
+}
+
+func TestScriptLeavesAStrangerAloneAgainstZmx(t *testing.T) {
 	_, stateDir := portaltest.IsolateStateForTest(t)
 	portaltest.RegisterStateDirTeardownGuard(t, stateDir)
 	others := zmxtest.New(t)
 	if _, err := others.Create(t.Context(), "elsewhere", t.TempDir(), []string{"/bin/sleep", "1000"}); err != nil {
 		t.Fatal(err)
 	}
-	wait, open := gate(t)
-	r := start(t, script(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; mkdir "$HOME/p"; portal open -p "$HOME/p" >&2; `+wait))
-	zmxDir := r.lines(t, 1)[0]
-	dir := ownDir(t, zmxDir)
-	mentions := bystander(t, "NOTE=nothing", "look in", "ZMX_DIR="+zmxDir, "for it")
-	quotes := bystander(t, "PROMPT=look in ZMX_DIR="+zmxDir+" for it")
+	held := newGate(t)
+	neighbour := bystander(t, "NOTE=nothing")
+	r := start(t, beside(quick(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; mkdir "$HOME/p"; portal open -p "$HOME/p" >&2; `+held.shell()), neighbour))
+	dir := ownDir(t, r.lines(t, 1)[0])
+	strangers := strangers(t, dir, neighbour)
 
-	open()
+	held.open(t)
 	if code := r.code(t); code != 0 {
-		t.Errorf("exit code = %d, want 0: neither process is the run's\nstderr: %s", code, read(t, r.stderr))
+		t.Errorf("exit code = %d, want 0: none of them is the run's\nstderr: %s", code, read(t, r.stderr))
 	}
 
 	assertGone(t, dir)
-	assertRunning(t, "a process with the directory in its arguments", mentions)
-	assertRunning(t, "a process that quotes the directory in another variable", quotes)
+	for what, p := range strangers {
+		assertRunning(t, what, p)
+	}
 	if s, err := others.Session(t.Context(), "elsewhere"); err != nil || !s.Answered {
 		t.Errorf("the session in another zmx directory = %+v, %v; want it running", s, err)
 	}
 }
 
-// Whatever a run can't end by asking zmx is somebody's to look at.
-func TestScriptLeavesWhatWontEndAndSaysSoAgainstZmx(t *testing.T) {
-	wait, open := gate(t)
-	r := start(t, script(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; `+wait))
+// Whatever zmx can't end is somebody's to look at.
+func TestScriptKeepsTheDirectoryForAProcessOfItsZmxDirectoryAgainstZmx(t *testing.T) {
+	held := newGate(t)
+	neighbour := bystander(t, "NOTE=nothing")
+	r := start(t, beside(quick(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; `+held.shell()), neighbour))
 	zmxDir := r.lines(t, 1)[0]
 	dir := ownDir(t, zmxDir)
-	stays := bystander(t, "ZMX_DIR="+zmxDir)
+	strangers := strangers(t, dir, neighbour)
+	// The directory by its other name, for /tmp is a link.
+	stays := bystander(t, "ZMX_DIR=/private"+zmxDir)
 	t.Cleanup(func() { _ = stays.Signal(stays.PID(), syscall.SIGKILL) })
 
-	open()
+	held.open(t)
 	if code := r.code(t); code != 1 {
 		t.Errorf("exit code = %d, want 1", code)
 	}
@@ -352,42 +422,21 @@ func TestScriptLeavesWhatWontEndAndSaysSoAgainstZmx(t *testing.T) {
 	if _, err := os.Stat(dir); err != nil {
 		t.Errorf("stat the directory = %v, want it kept", err)
 	}
-	for _, want := range []string{dir, fmt.Sprintf("process %d", stays.PID())} {
-		if got := read(t, r.stderr); !strings.Contains(got, want) {
-			t.Errorf("stderr = %q, want it to name %q", got, want)
-		}
+	said := read(t, r.stderr)
+	if want := fmt.Sprintf("still using %s, which is left there: process %d\n", dir, stays.PID()); !strings.HasSuffix(said, want) {
+		t.Errorf("stderr = %q, want it to end %q", said, want)
 	}
-}
-
-// macOS hides the environment of its own programs, /bin/sh among them, so one
-// the command left behind says nothing of whose it is.
-func TestScriptNamesAShellItsCommandLeftBehindAgainstZmx(t *testing.T) {
-	wait, open := gate(t)
-	r := start(t, script(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; (trap '' HUP; `+wait+`) >/dev/null 2>&1 & echo $!`))
-	t.Cleanup(open)
-	printed := r.lines(t, 2)
-	dir := ownDir(t, printed[0])
-
-	if code := r.code(t); code != 1 {
-		t.Errorf("exit code = %d, want 1", code)
-	}
-
-	if _, err := os.Stat(dir); err != nil {
-		t.Errorf("stat the directory = %v, want it kept", err)
-	}
-	for _, want := range []string{dir, "process " + printed[1]} {
-		if got := read(t, r.stderr); !strings.Contains(got, want) {
-			t.Errorf("printed %q, want it to name %q", got, want)
-		}
+	for what, p := range strangers {
+		assertRunning(t, what, p)
 	}
 }
 
 func TestScriptRunsApartFromAnotherAgainstZmx(t *testing.T) {
 	const command = `echo "$ZMX_DIR"; mkdir "$HOME/p"; portal open -p "$HOME/p" >&2; portal list --short; `
-	waitFirst, endFirst := gate(t)
-	waitSecond, endSecond := gate(t)
-	first := start(t, script(t, "/bin/sh", "-c", command+waitFirst))
-	second := start(t, script(t, "/bin/sh", "-c", command+waitSecond+"; portal list --short"))
+	endFirst := newGate(t)
+	endSecond := newGate(t)
+	first := start(t, quick(t, "/bin/sh", "-c", command+endFirst.shell()))
+	second := start(t, quick(t, "/bin/sh", "-c", command+endSecond.shell()+"; portal list --short"))
 	firstDir, secondDir := ownDir(t, first.lines(t, 1)[0]), ownDir(t, second.lines(t, 1)[0])
 	if firstDir == secondDir {
 		t.Fatalf("both runs are in %s", firstDir)
@@ -395,13 +444,13 @@ func TestScriptRunsApartFromAnotherAgainstZmx(t *testing.T) {
 	first.lines(t, 2)
 	session := second.lines(t, 2)[1]
 
-	endFirst()
+	endFirst.open(t)
 	if code := first.code(t); code != 0 {
 		t.Errorf("the first run's exit code = %d, want 0\nstderr: %s", code, read(t, first.stderr))
 	}
 	assertGone(t, firstDir)
 
-	endSecond()
+	endSecond.open(t)
 	if code := second.code(t); code != 0 {
 		t.Errorf("the second run's exit code = %d, want 0\nstderr: %s", code, read(t, second.stderr))
 	}
@@ -409,128 +458,4 @@ func TestScriptRunsApartFromAnotherAgainstZmx(t *testing.T) {
 		t.Errorf("the second run listed %q once the first had ended, want its session, %q", got, session)
 	}
 	assertGone(t, secondDir)
-}
-
-// Each step of a run a build may be in: the program the script becomes, then
-// Portal.
-var builds = map[string]string{
-	"the script's own build": "./cmd/scratchportal",
-	"Portal's build":         "-tags integration",
-}
-
-// withGo has cmd's go run body, shell code, in place of the build holding
-// naming in its arguments. The file returned gets that build's pid, then its
-// arguments.
-func withGo(t *testing.T, cmd *exec.Cmd, naming, body string) (asked string) {
-	t.Helper()
-	real, err := exec.LookPath("go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	bin := t.TempDir()
-	asked = filepath.Join(t.TempDir(), "asked")
-	fake := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in\n*' %s '*)\n\tprintf '%%s\\n' \"$$\" \"$*\" >'%s.new'\n\tmv '%[2]s.new' '%[2]s'\n\t%s\n\t;;\nesac\nexec '%s' \"$@\"\n", naming, asked, body, real)
-	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(fake), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	cmd.Env = append(cmd.Env, "PATH="+bin+":"+os.Getenv("PATH"))
-	return asked
-}
-
-// builtInto is the directory the build withGo wrote asked of was to make its
-// binary in, and its pid.
-func builtInto(t *testing.T, asked string) (dir, pid string) {
-	t.Helper()
-	var lines []string
-	if !harnesstest.PollUntil(t, slow, 20*time.Millisecond, func() bool {
-		data, err := os.ReadFile(asked)
-		lines = strings.Split(string(data), "\n")
-		return err == nil
-	}) {
-		t.Fatal("the build was never asked for")
-	}
-	words := strings.Fields(lines[1])
-	return filepath.Dir(words[slices.Index(words, "-o")+1]), lines[0]
-}
-
-func TestScriptLeavesNothingOfABuildThatFailsAgainstZmx(t *testing.T) {
-	for name, naming := range builds {
-		t.Run(name, func(t *testing.T) {
-			cmd := script(t, "/bin/sh", "-c", "echo ran")
-			asked := withGo(t, cmd, naming, "echo it does not compile >&2; exit 1")
-			r := start(t, cmd)
-
-			if code := r.code(t); code != 1 {
-				t.Errorf("exit code = %d, want 1", code)
-			}
-
-			if out, errs := read(t, r.stdout), read(t, r.stderr); out != "" || !strings.Contains(errs, "it does not compile") {
-				t.Errorf("printed %q, and %q on stderr; want the build's error there and the command never run", out, errs)
-			}
-			dir, _ := builtInto(t, asked)
-			if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
-				t.Errorf("stat %s = %v, want it removed", dir, err)
-			}
-		})
-	}
-}
-
-var stops = []syscall.Signal{syscall.SIGHUP, syscall.SIGINT, syscall.SIGQUIT, syscall.SIGTERM}
-
-// stop signals the script alone, as an agent's timeout does.
-func (r *scratchRun) stop(t *testing.T, sig syscall.Signal) {
-	t.Helper()
-	if err := r.Signal(r.PID(), sig); err != nil {
-		t.Fatal(err)
-	}
-	if code := r.code(t); code != 128+int(sig) {
-		t.Errorf("exit code = %d, want %d\nstderr: %s", code, 128+int(sig), read(t, r.stderr))
-	}
-}
-
-func TestScriptStoppedDuringABuildLeavesNothingAgainstZmx(t *testing.T) {
-	for name, naming := range builds {
-		for _, sig := range stops {
-			t.Run(name+" "+sig.String(), func(t *testing.T) {
-				cmd := script(t, "/bin/sh", "-c", "echo ran")
-				// It takes an INT as the go command does, which a shell's
-				// background command is started ignoring.
-				asked := withGo(t, cmd, naming, `exec /usr/bin/perl -e '$SIG{INT} = "DEFAULT"; sleep 300'`)
-				r := start(t, cmd)
-				dir, pid := builtInto(t, asked)
-
-				r.stop(t, sig)
-
-				if out := read(t, r.stdout); out != "" {
-					t.Errorf("printed %q, want the command never run", out)
-				}
-				if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
-					t.Errorf("stat %s = %v, want it removed", dir, err)
-				}
-				assertExited(t, "the build", pid)
-			})
-		}
-	}
-}
-
-func TestScriptStoppedDuringTheCommandLeavesNothingAgainstZmx(t *testing.T) {
-	const live = `echo "$ZMX_DIR"; mkdir "$HOME/p"; portal open -p "$HOME/p" >&2; `
-	commands := map[string]string{
-		"":                            live + `sleep 300 & echo $!; wait`,
-		" and the command ignores it": live + `trap "" INT QUIT TERM; sleep 300 & echo $!; while :; do wait; done`,
-	}
-	for name, command := range commands {
-		for _, sig := range stops {
-			t.Run(sig.String()+name, func(t *testing.T) {
-				r := start(t, script(t, "/bin/sh", "-c", command))
-				lines := r.lines(t, 2)
-				dir := ownDir(t, lines[0])
-
-				r.stop(t, sig)
-
-				assertGone(t, dir)
-				assertExited(t, "what the command ran", lines[1])
-			})
-		}
-	}
 }

@@ -7,55 +7,32 @@
 # on PATH, so `scripts/scratch-portal portal doctor` and
 # `scripts/scratch-portal zsh` both reach it, and the pinned zmx, or the one
 # PORTAL_TEST_ZMX_BINARY names, after it. As it exits it ends the zmx sessions
-# in its directory and removes the directory.
+# in its directory and removes the directory, unless something still uses it:
+# then it keeps the directory, names both and fails.
 #
 # None of the caller's PORTAL_*, ZMX_* or TMUX* variables passes: set one for
 # the run with `scripts/scratch-portal env PORTAL_LOG_LEVEL=debug portal`. The
 # build has the integration tag, whose sandboxes let it see no daemon but its
 # own and open no window in your terminal.
 #
-# All of that is cmd/scratchportal's work, which this builds and becomes.
+# All of that is cmd/scratchportal's work, which this builds and becomes. It
+# signals nothing: a signal to it alone takes effect as its build ends.
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 cache="$root/.cache/scratch-portal"
-building=
 fresh=
-
-# On an INT the go command starts nothing more and waits for what it runs, so
-# nothing outlives it. Until it listens for one it ignores it, as a shell has
-# its background commands do, so it is sent a TERM if it hasn't gone.
-stop() {
-	trap '' HUP INT QUIT TERM
-	if [ -n "$building" ]; then
-		kill -INT "$building" 2>/dev/null || true
-		tries=0
-		while kill -0 "$building" 2>/dev/null && [ "$tries" -lt 20 ]; do
-			tries=$((tries + 1))
-			sleep 0.1
-		done
-		kill -TERM "$building" 2>/dev/null || true
-		wait "$building" 2>/dev/null || true
-	fi
-	[ -z "$fresh" ] || rm -rf "$fresh"
-	exit "$1"
-}
-trap 'stop 129' HUP
-trap 'stop 130' INT
-trap 'stop 131' QUIT
-trap 'stop 143' TERM
+trap '[ -z "$fresh" ] || rm -rf "$fresh"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 131' QUIT
+trap 'exit 143' TERM
 
 # Built aside and moved into place, so runs at once never write over a program
 # one of them is running.
 mkdir -p "$cache"
 fresh=$(mktemp -d "$cache/build.XXXXXX")
-GOTMPDIR="$fresh" go build -C "$root" -o "$fresh/scratchportal" ./cmd/scratchportal </dev/null &
-building=$!
-wait "$building" || {
-	building=
-	stop 1
-}
-building=
+GOTMPDIR="$fresh" go build -C "$root" -o "$fresh/scratchportal" ./cmd/scratchportal
 mv -f "$fresh/scratchportal" "$cache/scratchportal"
 rm -rf "$fresh"
 

@@ -32,5 +32,5 @@ func TestMain(m *testing.M) {
 		}
 	}
 	spawn.PoisonAdaptersForTest()
-	os.Exit(m.Run())
+	os.Exit(portalbintest.Run(m.Run))
 }

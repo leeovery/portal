@@ -4,14 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
+	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/proctable"
 )
 
@@ -19,37 +19,30 @@ const (
 	// leaving is the wait a run gives its processes to go once zmx has been
 	// asked to end its sessions. Portal's saver has about 5 s to save as it ends.
 	leaving = 10 * time.Second
-	// askAgain is how long zmx is given before it is asked again, for a session
-	// made while it was being asked.
-	askAgain = time.Second
+	// looking bounds one lsof, which reads every open file of every process.
+	looking = 30 * time.Second
 	// removing bounds the tries at removing the directory, which a shell may
 	// still write its history to as it goes.
 	removing = 2 * time.Second
 )
 
-// end ends the run's sessions, waits for its processes to go and removes its
-// directory. It signals nothing: with a process still there, or none to be
-// read, the directory stays and the error says where it is and what holds it.
+// end ends the run's sessions, waits for what uses its directory to go and
+// removes it. It signals nothing: with something still there, or no way to
+// tell, the directory stays and the error says where it is and what holds it.
 func (r *scratchRun) end() error {
-	look := r.look
-	if look == nil {
-		look = (&remains{zmxDir: r.dir.zmx(), group: r.group, found: map[process]bool{}}).look
-	}
-	// Before a session ends, while what started each process is there to say so.
-	left, err := look()
-	gone := poll(r.leaving, func() bool {
+	var using []int
+	var err error
+	unused := poll(r.leaving, func() bool {
 		r.endSessions()
-		return poll(askAgain, func() bool {
-			left, err = look()
-			return err == nil && len(left) == 0
-		})
+		using, err = r.look()
+		return err == nil && len(using) == 0
 	})
 	switch {
-	case gone:
+	case unused:
 	case err != nil:
-		return fmt.Errorf("can't tell what is still running in %s, so it is left there: %w", r.dir.path, err)
+		return fmt.Errorf("can't tell what still uses %s, so it is left there: %w", r.dir.path, err)
 	default:
-		return fmt.Errorf("still running in %s, which is left there: %s. Nothing was signalled", r.dir.path, pids(left))
+		return fmt.Errorf("still using %s, which is left there: %s", r.dir.path, processes(using))
 	}
 	if !poll(removing, func() bool { err = os.RemoveAll(r.dir.path); return err == nil }) {
 		return fmt.Errorf("remove %s: %w", r.dir.path, err)
@@ -57,17 +50,29 @@ func (r *scratchRun) end() error {
 	return nil
 }
 
-func pids(left []int) string {
-	words := make([]string, 0, len(left))
-	for _, pid := range left {
+func processes(pids []int) string {
+	words := make([]string, 0, len(pids))
+	for _, pid := range pids {
 		words = append(words, fmt.Sprintf("process %d", pid))
 	}
 	return strings.Join(words, ", ")
 }
 
+// poll asks done until it holds or within has passed, and reports whether it
+// held.
+func poll(within time.Duration, done func() bool) bool {
+	for deadline := time.Now().Add(within); ; time.Sleep(100 * time.Millisecond) {
+		if done() {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+	}
+}
+
 // endSessions asks zmx to end every session in the run's own zmx directory.
-// What it comes to is for the processes left to say: it fails when there is
-// none to end.
+// What it comes to is for look to say: it fails when there is none to end.
 func (r *scratchRun) endSessions() {
 	if r.zmx == "" {
 		return
@@ -76,73 +81,93 @@ func (r *scratchRun) endSessions() {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, r.zmx, "kill", "*")
 	cmd.Env = []string{"ZMX_DIR=" + r.dir.zmx(), "HOME=" + r.dir.home(), "PATH=/usr/bin:/bin"}
-	// Out of the terminal's reach, or a Ctrl-C would end it.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	_ = cmd.Run()
 }
 
-// remains finds what is still running of a run: each process whose environment
-// names zmxDir as its zmx directory, each left in the command's process group,
-// and all that either started. Their arguments say nothing, since any process
-// may mention the directory there.
-type remains struct {
-	zmxDir string
-	// group is the command's process group, 0 for none. It is read once, the
-	// first time: a later process may be given its number.
-	group int
-	// found is every process found so far. macOS hides the environment of its
-	// own programs, a session's shell among them, so once what started one has
-	// gone only this says it is the run's.
-	found map[process]bool
+// stillUsing is the pids of the processes that use the run's directory: the
+// command when it was left running, each whose environment names the run's zmx
+// directory, and each that has its working directory or an open file in the
+// run's. Nothing else makes a process the run's business. Any may mention the
+// directory in its arguments, and the caller's own programs share the process
+// group. One the command left running with nothing of the run's open, whose
+// environment macOS hides, is the person's to end, as after any command.
+func (r *scratchRun) stillUsing() ([]int, error) {
+	var using []int
+	for _, look := range []func() ([]int, error){r.carrying, r.holding, r.leftRunning} {
+		pids, err := look()
+		if err != nil {
+			return nil, err
+		}
+		using = append(using, pids...)
+	}
+	slices.Sort(using)
+	return slices.Compact(using), nil
 }
 
-// process is one process, told from a later one given its pid.
-type process struct {
-	pid     int
-	started time.Time
-}
-
-// look is the pids of the processes still running.
-func (r *remains) look() ([]int, error) {
+// carrying is the processes whose environment names the run's zmx directory.
+func (r *scratchRun) carrying() ([]int, error) {
 	procs, err := proctable.List()
 	if err != nil {
 		return nil, err
 	}
-	children, ours := map[int][]proctable.Process{}, []proctable.Process{}
+	dir := zmx.CanonicalDir(r.dir.zmx())
+	var pids []int
 	for _, p := range procs {
-		if p.Gone || p.PID == os.Getpid() {
+		args, err := proctable.ReadArgs(p.PID)
+		if errors.Is(err, proctable.ErrGone) {
 			continue
 		}
-		children[p.PPID] = append(children[p.PPID], p)
-		is, err := r.isOurs(p)
 		if err != nil {
 			return nil, err
 		}
-		if is {
-			ours = append(ours, p)
+		if named := value(args.Env, "ZMX_DIR"); named != "" && zmx.CanonicalDir(named) == dir {
+			pids = append(pids, p.PID)
 		}
 	}
-	r.group = 0
-	left := map[int]bool{}
-	for len(ours) > 0 {
-		p := ours[0]
-		ours = ours[1:]
-		if !left[p.PID] {
-			left[p.PID] = true
-			r.found[process{p.PID, p.Started}] = true
-			ours = append(ours, children[p.PID]...)
-		}
-	}
-	return slices.Sorted(maps.Keys(left)), nil
+	return pids, nil
 }
 
-func (r *remains) isOurs(p proctable.Process) (bool, error) {
-	if r.found[process{p.PID, p.Started}] || r.group != 0 && p.Group == r.group {
-		return true, nil
+// holding is the processes with their working directory or an open file in the
+// run's directory.
+func (r *scratchRun) holding() ([]int, error) {
+	// lsof exits 1 whatever it finds, so it is shown to have looked by finding
+	// this process, which holds the directory open.
+	held, err := os.Open(r.dir.path)
+	if err != nil {
+		return nil, err
 	}
-	args, err := proctable.ReadArgs(p.PID)
-	if errors.Is(err, proctable.ErrGone) {
-		return false, nil
+	defer func() { _ = held.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), looking)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-t", "+D", r.dir.path)
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	var pids []int
+	for line := range strings.FieldsSeq(string(out)) {
+		pid, err := strconv.Atoi(line)
+		if err != nil {
+			return nil, fmt.Errorf("lsof printed %q", line)
+		}
+		pids = append(pids, pid)
 	}
-	return slices.Contains(args.Env, "ZMX_DIR="+r.zmxDir), err
+	if exit, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || exit.ExitCode() != 1) {
+		return nil, fmt.Errorf("lsof: %w", err)
+	}
+	self := slices.Index(pids, os.Getpid())
+	if self < 0 {
+		return nil, errors.New("lsof missed this process, which holds it open")
+	}
+	return slices.Delete(pids, self, self+1), nil
+}
+
+// leftRunning is the command, when it couldn't be signalled and runs still.
+func (r *scratchRun) leftRunning() ([]int, error) {
+	if r.command == nil || r.command.cmd.Process == nil {
+		return nil, nil
+	}
+	running, err := r.command.running()
+	if err != nil || !running {
+		return nil, err
+	}
+	return []int{r.command.cmd.Process.Pid}, nil
 }

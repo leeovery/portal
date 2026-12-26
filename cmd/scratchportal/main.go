@@ -3,10 +3,12 @@
 // Portal uses in one temporary directory, then ends the zmx sessions there and
 // removes the directory. It is no part of the portal binary.
 //
-// It signals no process but the commands it starts, and the process groups
-// they lead. Sessions it ends by asking zmx to, in its own directory. When
-// something of the directory's is still running after that, it signals nothing,
-// leaves the directory and says so.
+// The command runs as any program a script runs does, in the script's own
+// process group. It alone is signalled, and only while it is unreaped, beside a
+// zmx or an lsof of this program's own that never answers. Sessions end by
+// asking zmx to end them, in the run's own directory. When something still uses
+// the directory after that, it stays, and the run says where it is and what
+// holds it.
 package main
 
 import (
@@ -19,13 +21,22 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/leeovery/portal/cmd/bootstrap"
+	"github.com/leeovery/portal/internal/runner"
+	"golang.org/x/sys/unix"
 )
+
+// patience is how long a signalled command is given to go before it is killed.
+// It outlasts Portal's own longest teardown: an attach's, or a picker's wait
+// for the bootstrap behind it.
+const patience = runner.TearDownWait + bootstrap.UnwindWait
 
 func main() { os.Exit(run(os.Args[1:])) }
 
 // run is scratchportal given the checkout's root and the command to run, the
 // picker when there is none, and returns its exit code: the command's own, or
-// 128 and the signal that ended the run.
+// 128 and the signal that stopped the run before the command began.
 func run(args []string) int {
 	if len(args) == 0 {
 		complain(errors.New("run scripts/scratch-portal, which names the checkout"))
@@ -40,13 +51,15 @@ func run(args []string) int {
 		return 1
 	}
 	r := &scratchRun{root: args[0], dir: dir, stops: stops, leaving: leaving}
-	code, err := r.do(args[1:])
-	if err != nil {
-		complain(err)
-	}
-	if err := r.end(); err != nil {
-		complain(err)
-		code = max(code, 1)
+	r.look = r.stillUsing
+	code, ran := r.do(args[1:])
+	// Said once all is done: a pager on stderr that has gone ends whoever writes
+	// to it.
+	for _, err := range []error{ran, r.end()} {
+		if err != nil {
+			complain(err)
+			code = max(code, 1)
+		}
 	}
 	return code
 }
@@ -72,16 +85,16 @@ type scratchRun struct {
 	stops <-chan os.Signal
 	// zmx is the zmx binary the run uses, once it is known.
 	zmx string
-	// group is the command's process group, once it has run.
-	group int
-	// leaving bounds end's wait for what look finds to go; look is remains's but
-	// in tests.
+	// command is what the run is for, once it has been started.
+	command *command
+	// leaving bounds end's wait for what look finds to go; look is stillUsing
+	// but in tests.
 	leaving time.Duration
 	look    func() ([]int, error)
 }
 
-// do builds Portal and runs command, returning the exit code to leave with.
-func (r *scratchRun) do(command []string) (int, error) {
+// do builds Portal and runs argv, returning the exit code to leave with.
+func (r *scratchRun) do(argv []string) (int, error) {
 	if code, err := r.findZmx(); code != 0 || err != nil {
 		return code, err
 	}
@@ -92,23 +105,18 @@ func (r *scratchRun) do(command []string) (int, error) {
 	if err != nil {
 		return 1, err
 	}
-	if len(command) == 0 {
-		command = []string{"portal", "open"}
+	if len(argv) == 0 {
+		argv = []string{"portal", "open"}
 	}
-	cmd := exec.Command(command[0], command[1:]...)
-	if program, err := lookPath(command[0], env); err != nil {
+	program, err := lookPath(argv[0], env)
+	if err != nil {
 		return 127, err
-	} else {
-		cmd.Path, cmd.Err = program, nil
 	}
-	cmd.Env = env
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	j := job{cmd: cmd, stops: r.stops, terminal: openTerminal()}
-	code, err := j.run()
-	if cmd.Process != nil {
-		r.group = j.group()
-	}
-	return code, err
+	cmd := &exec.Cmd{Path: program, Args: argv, Env: env, Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr}
+	t := openTerminal()
+	defer t.restore()
+	r.command = &command{cmd: cmd, stops: r.stops, typed: t != nil, patience: patience, signal: unix.Kill}
+	return r.command.run()
 }
 
 // lookPath finds program on env's PATH, not on this process's own.
@@ -133,19 +141,12 @@ func (r *scratchRun) findZmx() (int, error) {
 	if r.zmx = os.Getenv(zmxBinaryEnv); r.zmx != "" {
 		return 0, nil
 	}
-	out, err := os.Create(filepath.Join(r.dir.path, "zmx-path"))
-	if err != nil {
-		return 1, err
-	}
-	defer func() { _ = out.Close() }()
+	var path strings.Builder
 	cmd := exec.Command(filepath.Join(r.root, "scripts", "zmx-build"))
-	cmd.Stdout = out
-	if code, err := r.prepare(cmd); code != 0 || err != nil {
-		return code, err
-	}
-	path, err := os.ReadFile(out.Name())
-	r.zmx = strings.TrimSpace(string(path))
-	return 0, err
+	cmd.Stdout = &path
+	code, err := r.prepare(cmd)
+	r.zmx = strings.TrimSpace(path.String())
+	return code, err
 }
 
 // build builds the checkout with the integration tag, whose sandboxes have the
@@ -159,11 +160,28 @@ func (r *scratchRun) build() (int, error) {
 	return r.prepare(cmd)
 }
 
-// prepare runs cmd, a step before the command, which reads nothing. Whatever
-// signal ends the run, the step gets a TERM: a Go program answers a QUIT with
-// a dump of itself.
+// prepare runs cmd, a step before the command, to its end. It passes no signal
+// on: one that stops the run takes effect as the step ends, before anything
+// has started.
 func (r *scratchRun) prepare(cmd *exec.Cmd) (int, error) {
 	cmd.Stderr = os.Stderr
-	j := job{cmd: cmd, stops: r.stops, stopWith: syscall.SIGTERM}
-	return j.run()
+	err := cmd.Run()
+	select {
+	case sig := <-r.stops:
+		return 128 + int(sig.(syscall.Signal)), nil
+	default:
+	}
+	// The step has said why it failed.
+	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+		return exitCode(exit.Sys().(syscall.WaitStatus)), nil
+	}
+	return 0, err
+}
+
+// exitCode is the status a shell reports for a process that ended with status.
+func exitCode(status syscall.WaitStatus) int {
+	if status.Signaled() {
+		return 128 + int(status.Signal())
+	}
+	return status.ExitStatus()
 }

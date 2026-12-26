@@ -12,10 +12,6 @@ import (
 
 const bootstrapProgressBufferSize = 64
 
-// unwindWait bounds the wait, once the picker has quit, for the bootstrap it
-// ran to return on its context's end.
-const unwindWait = 2 * time.Second
-
 // Exactly one terminal event (Done) is sent, last, before the channel closes.
 type bootstrapProgress struct {
 	Step bootstrap.StepEvent
@@ -49,7 +45,7 @@ func newBootstrapProgressPipe() *bootstrapProgressPipe {
 	return &bootstrapProgressPipe{
 		ch:         make(chan bootstrapProgress, bootstrapProgressBufferSize),
 		done:       make(chan struct{}),
-		unwindWait: unwindWait,
+		unwindWait: bootstrap.UnwindWait,
 	}
 }
 
