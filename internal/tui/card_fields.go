@@ -3,6 +3,7 @@ package tui
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -64,10 +65,30 @@ type typing struct {
 	// saving is that what was typed is a group's name being saved, which the box
 	// shows until that is over, the keys moving on from it meanwhile.
 	saving bool
+	// refusal is why a name typed in it couldn't be saved. asRefused is that it holds
+	// that name still, and told when the card said what Enter on it now does.
+	refusal   error
+	asRefused bool
+	told      time.Time
 }
 
-// refused has a name that couldn't be saved typed in again.
-func (t *typing) refused() { t.on, t.saving = true, false }
+// reopen has what it holds typed in again.
+func (t *typing) reopen() { t.on, t.saving = true, false }
+
+// refused has a name that couldn't be saved, why saying so, typed in again.
+func (t *typing) refused(why error) {
+	t.reopen()
+	t.refusal, t.asRefused, t.told = why, true, time.Time{}
+}
+
+// unanswered reports whether Enter, at now, may have been pressed before the user
+// could read what it does to a name refused.
+func (t *typing) unanswered(now time.Time) bool {
+	if t.asRefused && t.told.IsZero() {
+		t.told = now
+	}
+	return t.asRefused && now.Before(t.told.Add(moveSettle))
+}
 
 // atRest is what the box holds while no key goes to it: text, or a name being saved.
 func (t typing) atRest(text string) string {
@@ -83,7 +104,7 @@ func (t *typing) start(value string) {
 	input.Focus()
 	input.SetValue(value)
 	input.CursorEnd()
-	t.on, t.saving, t.input = true, false, input
+	*t = typing{on: true, input: input}
 	t.opened = t.value()
 }
 
@@ -125,8 +146,10 @@ func (t *typing) step(msg tea.Msg) (typingStep, tea.Cmd) {
 			return typingKept, nil
 		}
 	}
+	was := t.input.Value()
 	var cmd tea.Cmd
 	t.input, cmd = t.input.Update(msg)
+	t.asRefused = t.asRefused && t.input.Value() == was
 	return typingGoesOn, cmd
 }
 

@@ -64,11 +64,19 @@ func (f folds) withAsleepOpen(group string, open bool) folds {
 	return f
 }
 
-// renamed is f with what it has of the group n names under its new name.
+// without is f with nothing of group.
+func (f folds) without(group string) folds {
+	return f.withFolded(group, false).withAsleepOpen(group, false)
+}
+
+// renamed is f with what it has of the group n names under its new name. One made
+// has nothing of an old one's of the name.
 func (f folds) renamed(n naming) folds {
+	if n.was == "" {
+		return f.without(n.now)
+	}
 	folded, open := f.folded[foldKey(n.was)], f.asleepOpen[foldKey(n.was)]
-	f = f.withFolded(n.was, false).withAsleepOpen(n.was, false)
-	return f.withFolded(n.now, folded).withAsleepOpen(n.now, open)
+	return f.without(n.was).withFolded(n.now, folded).withAsleepOpen(n.now, open)
 }
 
 // notIn is what f remembers of that names no group of c, so a group made later
@@ -134,24 +142,30 @@ func (m *Model) foldAsleep(group string) {
 	m.rebuildSessionList()
 }
 
-// changeFolds makes one change to the folds, here and as they are kept. Keeping
-// it is best-effort, as keeping the order is.
+// changeFolds makes one change to the folds, here and as they are kept.
 func (m *Model) changeFolds(change func(folds) folds) {
 	m.folds = change(m.folds)
-	if m.foldPersister != nil {
-		_ = m.foldPersister.ChangeFolds(func(kept prefs.Folds) prefs.Folds { return change(foldsFrom(kept)).saved() })
+	keepFolds(m.foldPersister, change)
+}
+
+// keepFolds makes change to the folds as p keeps them, nil keeping none. It is
+// best-effort, as keeping the order is.
+func keepFolds(p FoldPersister, change func(folds) folds) {
+	if p != nil {
+		_ = p.ChangeFolds(func(kept prefs.Folds) prefs.Folds { return change(foldsFrom(kept)).saved() })
 	}
 }
 
-// forgetFoldsGone drops the folds of groups the projects no longer name.
+// forgetFoldsGone drops the folds of groups the projects no longer name. One being
+// deleted here is there until that is stored.
 func (m *Model) forgetFoldsGone() {
-	gone := m.folds.notIn(m.catalog)
+	gone := m.folds.notIn(m.storedCatalog)
 	if len(gone) == 0 {
 		return
 	}
 	m.changeFolds(func(f folds) folds {
 		for _, group := range gone {
-			f = f.withFolded(group, false).withAsleepOpen(group, false)
+			f = f.without(group)
 		}
 		return f
 	})

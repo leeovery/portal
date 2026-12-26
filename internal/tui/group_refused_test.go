@@ -366,6 +366,127 @@ func TestARefusedNameIsSaidWhereItWasTypedToBePutRight(t *testing.T) {
 	})
 }
 
+// The refusal lands as a key pressed by habit is on its way, which clears what the
+// card says of the last one.
+func TestARefusalIsToldWhateverKeyClearsIt(t *testing.T) {
+	names := map[string]func(*contested){
+		"a rename":        func(c *contested) { c.renameToQuay() },
+		"a new group":     func(c *contested) { c.press(before(entering("quay"), keyG, press('n'))...) },
+		"one for project": func(c *contested) { c.putLoomInNew("quay") },
+	}
+	for name, asks := range names {
+		for key, pressed := range map[string]tea.KeyPressMsg{"esc": keyEsc, "ctrl+c": {Code: 'c', Mod: tea.ModCtrl}, "a letter": press('x')} {
+			t.Run(name+", "+key, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					c := contest(t)
+					c.loomHere()
+					asks(c)
+					c.elsewhere(addQuay(c.home))
+					c.release()
+					c.press(pressed)
+					const why = "there is a group called quay already"
+					if key != "ctrl+c" {
+						c.says(why)
+					}
+					if told := c.SeeThrough(&strings.Builder{}); len(told) != 1 || !strings.Contains(told[0].Error(), why) {
+						c.Errorf("as the picker closes it says %q, want why quay was refused", told)
+					}
+				})
+			})
+		}
+	}
+
+	t.Run("under a prompt", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := contest(t)
+			c.loomHere()
+			c.putLoomInNew("quay")
+			c.press(press('d'))
+			c.elsewhere(addQuay(c.home))
+			c.release()
+			c.press(press('y'))
+			c.says("couldn't save loom's group: there is a group called quay already")
+		})
+	})
+
+	t.Run("until it has been read and answered", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := contest(t)
+			c.renameToQuay()
+			c.elsewhere(addQuay(c.home))
+			c.release()
+			updated, _ := c.Update(failureLastedMsg{c.failures.gen})
+			c.Model = updated.(Model)
+			c.press(keyEsc)
+			if len(c.failures.untold) != 0 {
+				c.Errorf("answered after three seconds, it still has to say %q", c.failures.untold)
+			}
+		})
+	})
+
+	t.Run("until the name is stored", func(t *testing.T) {
+		for name, asks := range names {
+			synctest.Test(t, func(t *testing.T) {
+				c := contest(t)
+				c.loomHere()
+				asks(c)
+				c.elsewhere(addQuay(c.home))
+				c.release()
+				c.press(keyEnter)
+				if len(c.failures.untold) != 1 {
+					c.Errorf("%s refused twice has to say %q, want the one", name, c.failures.untold)
+				}
+				c.press(entering("side")...)
+				if len(c.failures.untold) != 0 {
+					c.Errorf("%s stored after all still has to say %q", name, c.failures.untold)
+				}
+			})
+		}
+	})
+}
+
+// An enter pressed before the refusal could be read answers it with nothing: quay is
+// another's group.
+func TestARefusedNameIsPickedOnlyOnceTheCardHasSaidWhoseItIs(t *testing.T) {
+	const asked = "There is a group called quay already. ⏎ again puts loom in it."
+	refused := func(t *testing.T) *contested {
+		c := contest(t)
+		c.loomHere()
+		c.putLoomInNew("quay")
+		c.elsewhere(addQuay(c.home))
+		c.release()
+		return c
+	}
+	enter := func(c *contested, after time.Duration) {
+		c.Helper()
+		c.at = c.at.Add(after - time.Second)
+		c.press(keyEnter)
+	}
+	synctest.Test(t, func(t *testing.T) {
+		c := refused(t)
+		enter(c, time.Millisecond)
+		c.says("⚠ " + asked)
+		enter(c, moveSettle-time.Millisecond)
+		c.says(asked)
+		c.wantLoomIn("")
+		if got := heavyBoxes(drawn(c.Model)); !slices.Equal(got, []string{"quay" + cursorBlock}) {
+			c.Errorf("the keys are for %q, want the name still", got)
+		}
+		enter(c, time.Millisecond)
+		c.wantLoomIn("quay")
+		if len(c.failures.untold) != 0 {
+			c.Errorf("put in quay after all, it still has to say %q", c.failures.untold)
+		}
+	})
+	t.Run("typed again, it is picked as any is", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := refused(t)
+			c.press(tea.KeyPressMsg{Code: tea.KeyBackspace}, press('y'), keyEnter)
+			c.wantLoomIn("quay")
+		})
+	})
+}
+
 // Its box left, the refusal is a failure as any is, and the keys stay where they
 // are.
 func TestARefusedNameWhoseBoxIsLeftIsAFailure(t *testing.T) {
@@ -847,7 +968,11 @@ func TestAGroupChosenThatGoesIsNotMadeAgain(t *testing.T) {
 		}
 		c.elsewhere(func(s *project.Store) error { _, err := s.DeleteGroup("harbour", "cli"); return err })
 		c.reads()
+		c.says("⚠ couldn't save loom's group: harbour has gone already")
 		c.press(keyEsc)
+		if told := c.SeeThrough(&strings.Builder{}); len(told) != 1 {
+			c.Errorf("the card closed on it, it says %q, want why", told)
+		}
 		c.want()
 		c.wantLoomIn("")
 	})

@@ -1,10 +1,13 @@
 package prefs_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/leeovery/portal/internal/prefs"
@@ -70,6 +73,31 @@ func TestAChangeThatChangesNoFoldWritesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(none); !os.IsNotExist(err) {
 		t.Errorf("prefs.json was made, Stat: %v", err)
+	}
+}
+
+func TestChangesMadeAtOnceAreAllKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	var under sync.WaitGroup
+	var want []string
+	for i := range 40 {
+		group := fmt.Sprintf("group %02d", i)
+		want = append(want, group)
+		under.Go(func() {
+			err := prefs.NewStore(path).ChangeFolds(func(f prefs.Folds) prefs.Folds {
+				f.Folded = append(slices.Clone(f.Folded), group)
+				return f
+			})
+			if err != nil {
+				t.Errorf("ChangeFolds: %v", err)
+			}
+		})
+	}
+	under.Wait()
+	got, err := prefs.NewStore(path).LoadFolds()
+	slices.Sort(got.Folded)
+	if err != nil || !slices.Equal(got.Folded, want) {
+		t.Errorf("kept %q, %v; want all %d", got.Folded, err, len(want))
 	}
 }
 

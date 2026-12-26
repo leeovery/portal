@@ -235,7 +235,8 @@ func (m Model) groupRemoval(group string) removal {
 	editor := m.groupEditor
 	return removal{
 		title: deleteGroupTitle, name: group, group: group, consequence: deleteGroupConsequence, label: deleteGroupLabel,
-		show: func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupDeleted(group) },
+		show:  func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupDeleted(group) },
+		folds: func(f folds) folds { return f.without(group) },
 		remove: func() error {
 			if _, err := editor.DeleteGroup(group, "tui"); err != nil {
 				return fmt.Errorf("couldn't delete %s: %w", group, err)

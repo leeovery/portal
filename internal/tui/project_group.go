@@ -8,6 +8,10 @@ import (
 	"github.com/leeovery/portal/internal/project"
 )
 
+// groupOfAnother is said of a name refused as another group has it, Enter pressed
+// on it again.
+const groupOfAnother = "There is a group called %s already. ⏎ again puts %s in it."
+
 // groupChoice is the group a project is in, empty for none, and whether that is
 // set on the project itself, over its folder's.
 type groupChoice struct {
@@ -100,18 +104,25 @@ func (m *Model) useFolderGroup() tea.Cmd {
 
 // nameGroup puts the project in the group typed: the one the card shows by that name,
 // or else one made with it. A name no group can have stays in its box, the card
-// saying why.
+// saying why. So does one just refused as it is another group's, until the card has
+// said that Enter now picks that group.
 func (m *Model) nameGroup(typed string) tea.Cmd {
 	if typed == "" {
 		return nil
 	}
 	if g, there := groupIn(m.catalog, typed); there {
+		if t := &m.edit.typing; t.unanswered(m.clock()) {
+			t.reopen()
+			m.edit.note = cardNote{text: fmt.Sprintf(groupOfAnother, g.Name, oneLine(m.edit.project.Name)), amiss: true}
+			return nil
+		}
+		m.failures.drop(m.edit.typing.refusal)
 		m.chooseGroup(groupChoice{name: g.Name, own: true})
 		return m.saveGroupChosen()
 	}
 	name, err := m.catalog.FreeGroupName(typed, "")
 	if err != nil {
-		m.edit.typing.refused()
+		m.edit.typing.reopen()
 		m.edit.note = cardNote{text: err.Error(), amiss: true}
 		return nil
 	}

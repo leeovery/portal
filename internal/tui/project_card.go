@@ -262,13 +262,14 @@ func (m Model) projectSpelled(path string) (project.Project, bool) {
 
 // refreshProjectCard has the card say its project as the projects have it now.
 // One no longer there stays as it was last. A group chosen that has gone is chosen
-// no more, since to save it would make it again.
+// no more, and said to be, since to save it would make it again.
 func (m *Model) refreshProjectCard() {
 	if p, ok := m.projectSpelled(m.edit.project.Path); ok {
 		m.edit.project = p
 	}
-	if _, there := groupIn(m.catalog, m.edit.group.name); m.edit.group.own && !there {
+	if _, there := groupIn(m.catalog, m.edit.group.name); m.edit.chose && m.edit.group.own && !there {
 		m.edit.chose = false
+		m.failures.add(groupUnsaved(m.edit.project, fmt.Errorf(groupGoneAlready, m.edit.group.name)))
 	}
 }
 

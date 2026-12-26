@@ -70,14 +70,17 @@ func (m *Model) saveGroups(a act, show shownChange, change func() error) tea.Cmd
 // stands there until it is stored or refused.
 func (m *Model) saveName(n naming, t *typing, a act, show shownChange, change func() error) tea.Cmd {
 	t.saving = true
-	return m.save(&underWay{act: a, show: show, naming: n}, change)
+	return m.save(&underWay{act: a, show: show, naming: n, folds: func(f folds) folds { return f.renamed(n) }}, change)
 }
 
 // follow has everything that goes by the name of the group n was stored for go by
-// the one it has now.
+// the one it has now, but for the folds, which its save changes. Why it was refused
+// before needs telling no more.
 func (m *Model) follow(n naming) {
+	if card, open := m.namingCard(); open {
+		m.failures.drop(card.naming(m).refusal)
+	}
 	if n.was != "" {
-		m.changeFolds(func(f folds) folds { return f.renamed(n) })
 		m.sessionList.renameGroup(n)
 		if on := m.coveredOn; on != nil {
 			renamed := on.renamed(n)
@@ -91,17 +94,24 @@ func (m *Model) follow(n naming) {
 	}
 }
 
-// refuseName says why a group wasn't given the name typed, in the card it was typed
-// in, the box it is still in open again. It reports whether that is open still.
-func (m *Model) refuseName(why error) bool {
-	for _, open := range m.opened() {
-		kind, _ := cardOf(open)
-		if kind.naming == nil || !kind.naming(m).saving {
-			continue
-		}
-		kind.naming(m).refused()
-		*kind.note(m) = cardNote{text: why.Error(), amiss: true}
-		return true
+// nameRefused has why a group wasn't given the name typed told, as any failure is,
+// and said in the card it was typed in, the box it is still in open again.
+func (m *Model) nameRefused(why error) {
+	if card, open := m.namingCard(); open {
+		m.failures.drop(card.naming(m).refusal)
+		card.naming(m).refused(why)
+		*card.note(m) = cardNote{text: why.Error(), amiss: true}
 	}
-	return false
+	m.failures.add(why)
+}
+
+// namingCard is the card whose box has the name still in it that is being saved,
+// false where that has been left.
+func (m *Model) namingCard() (cardKind, bool) {
+	for _, open := range m.opened() {
+		if kind, _ := cardOf(open); kind.naming != nil && kind.naming(m).saving {
+			return kind, true
+		}
+	}
+	return cardKind{}, false
 }

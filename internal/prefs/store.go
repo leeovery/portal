@@ -11,6 +11,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"sync"
 
 	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/resumemode"
@@ -231,9 +232,15 @@ func (s *Store) readFileStrict() (prefsFile, bool, error) {
 	return f, true, nil
 }
 
+// changing holds each change in this process to its own turn, from its read to its
+// write: the picker makes some off its update loop.
+var changing sync.Mutex
+
 // The strict re-read happens at write time, not load: a stale snapshot would
 // silently revert another instance's commit.
 func (s *Store) mutate(fn func(f *prefsFile, existed bool) bool) error {
+	changing.Lock()
+	defer changing.Unlock()
 	f, existed, err := s.readFileStrict()
 	if err != nil {
 		return err

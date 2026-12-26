@@ -23,6 +23,8 @@ type removal struct {
 	remove func() error
 	// group is the group it is, empty for anything else.
 	group string
+	// folds is underWay's.
+	folds func(folds) folds
 	// gone is that the group has gone since. Another may come to have its name, and
 	// the prompt asks of none of that one.
 	gone bool
@@ -76,14 +78,14 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if asked.ownCard {
 			cmd = tea.Batch(cmd, m.closeCard())
 		}
-		save := m.saveProjects
-		switch {
-		case asked.gone:
+		if asked.gone {
 			return m, tea.Batch(cmd, m.sayFailed(fmt.Errorf(groupGoneAlready, asked.name)))
-		case asked.group != "":
-			save = m.saveGroups
 		}
-		return m, tea.Batch(cmd, save(act{asked.name, "removing", "removed"}, asked.show, asked.remove))
+		if asked.group != "" && m.refusedForName() {
+			return m, cmd
+		}
+		save := &underWay{act: act{asked.name, "removing", "removed"}, show: asked.show, folds: asked.folds}
+		return m, tea.Batch(cmd, m.save(save, asked.remove))
 	case keyIsCode(pressed, tea.KeyEscape):
 		cmd := m.closeCard()
 		return m, cmd

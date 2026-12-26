@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -363,6 +364,83 @@ func TestTheGroupsCardOpensOnlyOverTheWholeList(t *testing.T) {
 	if over, _ := pressKeys(m, keyG); over.modal != modalNone {
 		t.Errorf("behind a filter g opened modal %v", over.modal)
 	}
+}
+
+// The picker's part in it is over as it closes, so what stores the change moves the
+// fold.
+func TestAFoldGoesWithItsGroup(t *testing.T) {
+	fold := prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"harbour"}}
+	const folded = `{"folds":{"folded":["harbour"],"asleep_open":["harbour"]}}`
+	for name, tt := range map[string]struct {
+		keys []tea.KeyPressMsg
+		want prefs.Folds
+	}{
+		"renamed":                {slices.Concat([]tea.KeyPressMsg{keyG, keyDown, press('e')}, renamingTo("quay")), prefs.Folds{Folded: []string{"quay"}, AsleepOpen: []string{"quay"}}},
+		"deleted":                {[]tea.KeyPressMsg{keyG, keyDown, press('d'), press('y')}, prefs.Folds{}},
+		"deleted and made again": {slices.Concat([]tea.KeyPressMsg{keyG, keyDown, press('d'), press('y'), press('n')}, entering("harbour")), prefs.Folds{}},
+	} {
+		for _, closed := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, closed first %v", name, closed), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					c := contest(t)
+					store := prefs.NewStore(writtenPrefsFile(t, folded))
+					c.foldPersister, c.folds = store, foldsFrom(fold)
+					c.press(tt.keys...)
+					if closed {
+						close(c.store.held)
+						c.SeeThrough(io.Discard)
+						for _, answer := range c.parked {
+							<-answer
+						}
+					} else {
+						c.release()
+						if got := c.folds.saved(); fmt.Sprint(got) != fmt.Sprint(tt.want) {
+							c.Errorf("here %+v is folded, want %+v", got, tt.want)
+						}
+					}
+					if got, err := store.LoadFolds(); err != nil || fmt.Sprint(got) != fmt.Sprint(tt.want) {
+						c.Errorf("kept %+v, %v; want %+v", got, err, tt.want)
+					}
+				})
+			})
+		}
+	}
+
+	t.Run("one that couldn't be deleted keeps it", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := contest(t)
+			keeper := &foldKeeper{was: fold}
+			c.foldPersister, c.folds, c.store.deleteErr = keeper, foldsFrom(fold), errDisk
+			c.press(keyG, keyDown, press('d'), press('y'))
+			c.reads()
+			c.release()
+			if len(keeper.kept) != 0 || !c.folds.folded["harbour"] {
+				c.Errorf("kept %+v, and here %+v is folded; want harbour folded still", keeper.kept, c.folds.saved())
+			}
+		})
+	})
+
+	t.Run("one made has none of an old one's", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			c := contest(t)
+			keeper := &foldKeeper{was: prefs.Folds{Folded: []string{"", "acme"}}}
+			c.foldPersister = keeper
+			c.press(before(entering("acme"), keyG, press('n'))...)
+			c.release()
+			if want := (prefs.Folds{Folded: []string{""}}); fmt.Sprint(keeper.was) != fmt.Sprint(want) {
+				c.Errorf("kept %+v, want %+v", keeper.was, want)
+			}
+		})
+	})
+}
+
+func writtenPrefsFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "prefs.json")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func TestAGroupRenamedKeepsItsFold(t *testing.T) {

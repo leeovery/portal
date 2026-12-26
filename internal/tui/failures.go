@@ -28,6 +28,18 @@ type failureLastedMsg struct{ gen uint64 }
 
 func (f *failures) add(err error) { f.untold = append(slices.Clip(f.untold), err) }
 
+// drop lets go of err, where it is still to be told.
+func (f *failures) drop(err error) {
+	i := slices.Index(f.untold, err)
+	if i < 0 {
+		return
+	}
+	if i == 0 {
+		f.shown, f.lasted, f.answered = false, false, false
+	}
+	f.untold = slices.Delete(slices.Clone(f.untold), i, i+1)
+}
+
 // said is the one to say, empty for none.
 func (f failures) said() string {
 	if len(f.untold) == 0 {
@@ -40,7 +52,7 @@ func (f failures) said() string {
 func (f *failures) settle() bool {
 	told := f.lasted && f.answered && len(f.untold) > 0
 	if told {
-		*f = failures{untold: f.untold[1:], gen: f.gen}
+		f.drop(f.untold[0])
 	}
 	return told
 }

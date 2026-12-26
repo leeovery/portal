@@ -29,6 +29,8 @@ type underWay struct {
 	// (group_naming.go).
 	naming  naming
 	refused bool
+	// folds is what becomes of the folds as it is stored, nil for nothing.
+	folds func(folds) folds
 }
 
 // shownChange makes a change to a catalog, telling folders apart by key.
@@ -81,7 +83,14 @@ func (m *Model) save(save *underWay, change func() error) tea.Cmd {
 	if n := len(m.saves); n > 0 {
 		before = m.saves[n-1]
 	}
-	save.begin(before, change)
+	folds := m.foldPersister
+	save.begin(before, func() error {
+		err := change()
+		if err == nil && save.folds != nil {
+			keepFolds(folds, save.folds)
+		}
+		return err
+	})
 	m.saves = append(slices.Clone(m.saves), save)
 	m.showProjects()
 	reader := *m
@@ -104,6 +113,9 @@ func (m Model) landProjectSaved(msg projectSavedMsg) (tea.Model, tea.Cmd) {
 			m.landFailed(save)
 			continue
 		}
+		if save.folds != nil {
+			m.folds = save.folds(m.folds)
+		}
 		if save.naming != (naming{}) {
 			m.follow(save.naming)
 		}
@@ -121,9 +133,11 @@ func (m Model) landProjectSaved(msg projectSavedMsg) (tea.Model, tea.Cmd) {
 
 // landFailed has why save failed told.
 func (m *Model) landFailed(save *underWay) {
-	if save.naming == (naming{}) || !m.refuseName(save.err) {
-		m.failures.add(save.err)
+	if save.naming != (naming{}) {
+		m.nameRefused(save.err)
+		return
 	}
+	m.failures.add(save.err)
 }
 
 // goesOn is what is said of u while it takes a while.

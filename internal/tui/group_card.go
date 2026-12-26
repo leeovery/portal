@@ -159,7 +159,7 @@ func (m Model) nameGroupTyped() (tea.Model, tea.Cmd) {
 	}
 	name, err := m.catalog.FreeGroupName(typed, m.group.name)
 	if err != nil {
-		m.group.typing.refused()
+		m.group.typing.reopen()
 		m.group.note = cardNote{text: err.Error(), amiss: true}
 		return m, nil
 	}
