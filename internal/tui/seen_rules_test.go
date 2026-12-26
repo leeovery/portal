@@ -354,7 +354,6 @@ func (h *hand) put(id lineID) {
 	h.aimAt(id)
 }
 
-// aimAt is a key of the user's that takes the highlight to the line id in any list.
 // goesTo is a key of the user's taking the highlight to the line id, which leaves a
 // rest standing.
 func (h *hand) goesTo(id lineID) {
@@ -362,6 +361,7 @@ func (h *hand) goesTo(id lineID) {
 	h.aimAt(id)
 }
 
+// aimAt is a key of the user's that takes the highlight to the line id in any list.
 func (h *hand) aimAt(id lineID) {
 	for _, frames := range [][]replacedFrame{h.older, h.frames} {
 		for i := range frames {
