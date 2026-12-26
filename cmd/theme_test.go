@@ -404,7 +404,7 @@ func assertNoThemeRecords(t *testing.T, run func()) []logtest.Record {
 func TestThemeExport_ReadsNoPrefs(t *testing.T) {
 	t.Run("it succeeds against an unreadable prefs.json", func(t *testing.T) {
 		prefsPath := filepath.Join(t.TempDir(), "prefs.json")
-		before := []byte(`{"session_list_mode":"by-tag","appearance":"light"}`)
+		before := []byte(`{"session_list_mode":"by-group","appearance":"light"}`)
 		if err := os.WriteFile(prefsPath, before, 0o600); err != nil {
 			t.Fatalf("seed prefs.json: %v", err)
 		}

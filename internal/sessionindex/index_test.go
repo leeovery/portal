@@ -79,6 +79,9 @@ func TestSetLabel(t *testing.T) {
 	} {
 		t.Run("a label holding "+name+" is refused and changes nothing", func(t *testing.T) {
 			idx := sessionindex.IndexOf([]sessionindex.Entry{{Name: "a", Label: "Alpha"}})
+			if err := sessionindex.CheckLabel(label); !errors.Is(err, sessionindex.ErrLabelUnprintable) {
+				t.Errorf("CheckLabel(%q) = %v, want ErrLabelUnprintable", label, err)
+			}
 			if err := idx.SetLabel("a", label); !errors.Is(err, sessionindex.ErrLabelUnprintable) {
 				t.Errorf("SetLabel(%q) = %v, want ErrLabelUnprintable", label, err)
 			}
@@ -173,23 +176,6 @@ func TestRemove(t *testing.T) {
 	}
 	if idx.Remove("b") {
 		t.Errorf("Remove of an absent entry = true, want false")
-	}
-}
-
-func TestOwe(t *testing.T) {
-	idx := sessionindex.IndexOf([]sessionindex.Entry{{Name: "a"}, {Name: "b"}})
-
-	if !idx.Owe("a") {
-		t.Error("Owe(a) = false, want true for the mark it made")
-	}
-	if idx.Owe("a") {
-		t.Error("Owe(a) again = true, want false: it was owed already")
-	}
-	if idx.Owe("c") {
-		t.Error("Owe(c) = true, want false for a session with no entry")
-	}
-	if got := idx.Entries(); len(got) != 2 || !got[0].Owed || got[1].Owed {
-		t.Errorf("sessions = %+v, want a owed and b not, and no entry made for c", got)
 	}
 }
 

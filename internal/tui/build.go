@@ -16,7 +16,10 @@ import (
 type Deps struct {
 	Lister SessionLister
 
-	Killer   SessionKiller
+	Killer SessionKiller
+	// Restorer brings an asleep session back as it is opened. Nil opens one as
+	// a running session is.
+	Restorer SessionRestorer
 	Labeller SessionLabeller
 	Creator  SessionCreator
 	// CreateFatal is the fatal a mint's failure is, nil for one that is none
@@ -27,29 +30,48 @@ type Deps struct {
 	ProjectEditor ProjectEditor
 	AliasEditor   AliasEditor
 	History       HistoryReader
-	// Transcripts reads what was saved for a waiting session, which its preview
+	// Transcripts reads what was saved for an asleep session, which its preview
 	// shows. Nil leaves it nothing to preview.
 	Transcripts TranscriptReader
 	// PreviewRefresh is how long an open preview shows a body before it reads
 	// its session again, so it shows the session live; zero reads it once.
 	PreviewRefresh time.Duration
-	// DirRunner resolves the git root of a session's cwd, which grouping falls
-	// back to for a session with no recorded directory.
+	// PreviewOpen is whether the preview was left open beside the list, and
+	// PreviewPersister keeps whether it is since. Nil keeps it for this picker
+	// alone.
+	PreviewOpen      bool
+	PreviewPersister PreviewPersister
+	// DirRunner finds the project of a session's cwd, for a session with no
+	// recorded directory.
 	DirRunner resolver.CommandRunner
 	// DirKey reduces a directory to the key sessions are matched to projects
 	// by. Nil takes project.CanonicalDirKey, which resolves symlinks on disk; a
 	// capture pins one that reads nothing.
-	DirKey        func(string) string
-	PendingReader PendingResumeReader
-	// Hydrating keeps the cold route re-reading the pending set until no
-	// restored session is still hydrating, for at most PendingSettleBound.
-	Hydrating          HydratingReader
-	PendingSettleBound time.Duration
-	ModePersister      ModePersister
-	ThemePersister     ThemePersister
-	ThemeSource        ThemeSource
-	Detector           TerminalDetector
-	Resolve            spawn.AdapterResolver
+	DirKey func(string) string
+	// Folders reads the disk for the new-session card. Without it, the card offers
+	// only the folders Portal knows of.
+	Folders       FolderReader
+	ModePersister ModePersister
+	// Folds is what the list opens folded, and FoldPersister keeps what is
+	// folded since. Nil keeps it for this picker alone.
+	Folds         prefs.Folds
+	FoldPersister FoldPersister
+	// GroupEditor changes the groups; without one, none can be.
+	GroupEditor GroupEditor
+	// StopKeeper tells what ran until the sessions last stopped. Nil tells of no
+	// stop.
+	StopKeeper StopKeeper
+	// Watcher keeps the open list as its sessions are, looking every
+	// WatchEvery. Nil, or a zero WatchEvery, leaves it as its last listing.
+	Watcher    SessionWatcher
+	WatchEvery time.Duration
+	// AgesAsOf tells the time the rows' ages are given as of, nil for the
+	// picker's clock; a capture pins it, so no frame tells the time.
+	AgesAsOf       func() time.Time
+	ThemePersister ThemePersister
+	ThemeSource    ThemeSource
+	Detector       TerminalDetector
+	Resolve        spawn.AdapterResolver
 
 	// The picker burst reuses Resolve above rather than taking a second resolver.
 	// Presence asks a marked session whether it is there to open.
@@ -58,9 +80,11 @@ type Deps struct {
 	SpawnExe    spawn.ExecutableResolver
 	SpawnEnv    spawn.WindowEnv
 	SpawnLogger *slog.Logger
-	// Flash is a warning the picker opens on, such as why the attach before it
-	// failed to do what was asked.
-	Flash string
+	// Failures are why what was asked of a picker before it didn't happen, each to be
+	// told.
+	Failures []error
+	// Unfinished is what the picker before this one was still doing to sessions.
+	Unfinished Unfinished
 	// KillAsk is the session the kill key asked to kill from inside it: the
 	// picker opens on its kill prompt once its row is listed, whose Esc
 	// attaches it again. Keys typed before then are dropped.
@@ -68,6 +92,12 @@ type Deps struct {
 	// AskedKiller kills on y at the prompt KillAsk opens; without one, no
 	// prompt opens.
 	AskedKiller SessionKiller
+	// Snoozer puts sessions to sleep; without one, none can be.
+	Snoozer SessionSnoozer
+	// SnoozeAsk is the session the snooze key asked to snooze from inside it:
+	// the picker snoozes it, as z does, once its row is listed. Keys typed
+	// before then are dropped.
+	SnoozeAsk string
 	// Taken is the session another terminal took from this one: the picker
 	// opens on its modal once its row is listed, whose Enter takes it back.
 	// Keys typed before then are dropped.
@@ -96,6 +126,8 @@ type Deps struct {
 	// Search nil means the picker was not reached by a search form.
 	Search *SearchForm
 
+	// InitialFilter is what the picker opens finding or, with a Command to run, with
+	// typed in its new-session card.
 	InitialFilter string
 	Command       []string
 	// CurrentSession is the session the picker runs inside, empty outside one.
@@ -110,15 +142,15 @@ type Deps struct {
 }
 
 // SearchForm is the term a session search opened the picker with. It declares
-// the session domain, so its landing is the Sessions page whatever the term
-// matches.
+// the session domain, so it lands on the list whatever the term matches.
 type SearchForm struct {
 	Term string
-	// Decide classifies the search against the live session list at the point
-	// that list can answer for it. A non-empty name is the session to attach,
-	// ("", nil) opens the picker, and a non-nil error is a failed session-list
-	// read. Nil leaves the classification unwired.
-	Decide func() (string, error)
+	// Decide classifies the search against the session list at the point that
+	// list can answer for it. A session named is the one to attach, brought back
+	// first when it is asleep, the zero Session opens the picker, and a non-nil
+	// error is a failed session-list read. Nil leaves the classification
+	// unwired.
+	Decide func() (Session, error)
 }
 
 // CaptureSeeds declares first-frame state a one-shot fixture render cannot
@@ -137,6 +169,8 @@ type CaptureSeeds struct {
 	GoneFlagged       []string
 	// BurstOpening is (done, total).
 	BurstOpening [2]int
+	// Opening is the session whose open is taking long.
+	Opening string
 	// TakenEnded lands the taken modal as it shows once its session has
 	// ended.
 	TakenEnded bool
@@ -147,13 +181,31 @@ type CaptureSeeds struct {
 func Build(deps Deps) Model {
 	opts := []Option{
 		WithKiller(deps.Killer),
+		WithSessionRestorer(deps.Restorer),
 		WithAskedKiller(deps.AskedKiller),
+		WithSessionSnoozer(deps.Snoozer),
 		WithLabeller(deps.Labeller),
 		WithProjectStore(deps.ProjectStore),
 		WithSessionCreator(deps.Creator),
 		WithCreateFatal(deps.CreateFatal),
 		WithCWD(deps.CWD),
 	}
+	if deps.AgesAsOf != nil {
+		opts = append(opts, WithAgesAsOf(deps.AgesAsOf))
+	}
+	if deps.GroupEditor != nil {
+		opts = append(opts, WithGroupEditor(deps.GroupEditor))
+	}
+	if deps.StopKeeper != nil {
+		opts = append(opts, WithStopKeeper(deps.StopKeeper))
+	}
+	if deps.Watcher != nil {
+		opts = append(opts, WithSessionWatcher(deps.Watcher, deps.WatchEvery))
+	}
+	if deps.FoldPersister != nil {
+		opts = append(opts, WithFoldPersister(deps.FoldPersister))
+	}
+	opts = append(opts, WithFolds(deps.Folds))
 	if deps.Home != "" {
 		opts = append(opts, WithHome(deps.Home))
 	}
@@ -167,7 +219,10 @@ func Build(deps Deps) Model {
 		opts = append(opts, WithAliasEditor(deps.AliasEditor))
 	}
 	if deps.History != nil {
-		opts = append(opts, WithHistory(deps.History), WithPreviewRefresh(deps.PreviewRefresh))
+		opts = append(opts, WithHistory(deps.History), WithPreviewRefresh(deps.PreviewRefresh), WithPreviewOpen(deps.PreviewOpen))
+	}
+	if deps.PreviewPersister != nil {
+		opts = append(opts, WithPreviewPersister(deps.PreviewPersister))
 	}
 	if deps.Transcripts != nil {
 		opts = append(opts, WithTranscripts(deps.Transcripts))
@@ -178,11 +233,8 @@ func Build(deps Deps) Model {
 	if deps.DirKey != nil {
 		opts = append(opts, WithDirKey(deps.DirKey))
 	}
-	if deps.PendingReader != nil {
-		opts = append(opts, WithPendingResumeReader(deps.PendingReader))
-	}
-	if deps.Hydrating != nil {
-		opts = append(opts, WithPendingSettle(deps.Hydrating, deps.PendingSettleBound))
+	if deps.Folders != nil {
+		opts = append(opts, WithFolderReader(deps.Folders))
 	}
 	if deps.Search != nil {
 		opts = append(opts, WithSearchForm(deps.Search.Term), WithSearchDecision(deps.Search.Decide))
@@ -208,8 +260,10 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithSpawnExe(deps.SpawnExe))
 	opts = append(opts, WithSpawnEnv(deps.SpawnEnv))
 	opts = append(opts, WithSpawnLogger(deps.SpawnLogger))
-	opts = append(opts, WithOpeningFlash(deps.Flash))
+	opts = append(opts, WithFailures(deps.Failures))
+	opts = append(opts, WithUnfinished(deps.Unfinished))
 	opts = append(opts, WithKillAsk(deps.KillAsk))
+	opts = append(opts, WithSnoozeAsk(deps.SnoozeAsk))
 	opts = append(opts, WithTaken(deps.Taken))
 	opts = append(opts, WithSessionReader(deps.SessionReader))
 	opts = append(opts, WithTakenWatch(deps.TakenRecheck))
@@ -223,19 +277,18 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithInitialThemeCursor(deps.Capture.ThemeCursor))
 	opts = append(opts, WithInitialThemeCommitFailed(deps.Capture.ThemeCommitFailed))
 
-	// WithInitialGoneFlagged applies after WithInitialMultiSelect so its
-	// delegate refresh observes the seeded marked set.
 	opts = append(opts, WithInitialDetection(deps.Capture.Detection))
 	opts = append(opts, WithInitialGoneFlagged(deps.Capture.GoneFlagged))
+	opts = append(opts, WithInitialOpening(deps.Capture.Opening))
 	opts = append(opts, WithInitialBurstOpening(deps.Capture.BurstOpening[0], deps.Capture.BurstOpening[1]))
 	opts = append(opts, WithInitialTakenEnded(deps.Capture.TakenEnded))
 	opts = append(opts, WithInitialStartupWarnings(deps.Capture.StartupWarnings))
 
 	m := New(deps.Lister, opts...)
-	if len(deps.Command) > 0 {
-		m = m.WithCommand(deps.Command)
-	}
-	if deps.Search == nil && deps.InitialFilter != "" {
+	switch {
+	case len(deps.Command) > 0:
+		m = m.WithCommand(deps.Command, deps.InitialFilter)
+	case deps.Search == nil && deps.InitialFilter != "":
 		m = m.WithInitialFilter(deps.InitialFilter)
 	}
 	if deps.CurrentSession != "" {

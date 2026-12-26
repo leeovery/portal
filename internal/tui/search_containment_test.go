@@ -2,10 +2,11 @@ package tui_test
 
 import (
 	"path/filepath"
-	"slices"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/prefs"
@@ -70,8 +71,8 @@ func assertVisible(t *testing.T, m tui.Model, want []string, context string) {
 	}
 }
 
-// scatteredSessions holds a session the fuzzy subsequence rule returns for the
-// term "port" (p·o·r·t across "Projects/rust-tools") but containment does not.
+// scatteredSessions holds a session with the letters of "port" in order, across
+// "Projects/rust-tools", but never the term whole.
 func scatteredSessions(t *testing.T) []tui.Session {
 	t.Helper()
 	home := t.TempDir()
@@ -88,56 +89,48 @@ func TestSearchContainmentNarrowsTheList(t *testing.T) {
 		sessions := scatteredSessions(t)
 
 		m := containmentPicker(t, tui.Deps{
-			InitialMode: prefs.ModeFlat,
+			InitialMode: prefs.ModeByState,
 			Search:      &tui.SearchForm{Term: "port"},
 		}, sessions, nil)
 
 		assertVisible(t, m, []string{"portal-a1b2"}, "search-opened picker")
 	})
 
-	t.Run("it returns that same session under -f, where the fuzzy rule applies", func(t *testing.T) {
+	t.Run("it finds the same under -f", func(t *testing.T) {
 		sessions := scatteredSessions(t)
 
-		fuzzy := containmentPicker(t, tui.Deps{
-			InitialMode:   prefs.ModeFlat,
+		m := containmentPicker(t, tui.Deps{
+			InitialMode:   prefs.ModeByState,
 			InitialFilter: "port",
 		}, sessions, nil)
 
-		assertVisible(t, fuzzy, []string{"portal-a1b2", "rust-tools"}, "-f picker")
+		assertVisible(t, m, []string{"portal-a1b2"}, "-f picker")
 	})
 }
 
+// Every way of finding keeps the list's own order, and needs what is typed
+// whole.
 func TestSearchContainmentPreservesListOrder(t *testing.T) {
-	// Fuzzy ranks "portal-a1b2" above "app-port"; the list order is the reverse.
-	sessions := []tui.Session{
-		{Name: "app-port"},
-		{Name: "portal-a1b2"},
-	}
+	sessions := []tui.Session{{Name: "app-port"}, {Name: "portal-a1b2"}, {Name: "pro-tools"}}
 
-	t.Run("it keeps the list's own order and re-ranks nothing", func(t *testing.T) {
-		m := containmentPicker(t, tui.Deps{
-			InitialMode: prefs.ModeFlat,
-			Search:      &tui.SearchForm{Term: "port"},
-		}, sessions, nil)
-
+	t.Run("the search form's", func(t *testing.T) {
+		m := containmentPicker(t, tui.Deps{Search: &tui.SearchForm{Term: "prt"}}, sessions, nil)
+		assertVisible(t, m, nil, "search-opened picker")
+		m = containmentPicker(t, tui.Deps{Search: &tui.SearchForm{Term: "port"}}, sessions, nil)
 		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "search-opened picker")
 	})
 
-	t.Run("it leaves a -f picker on the fuzzy rule", func(t *testing.T) {
-		m := containmentPicker(t, tui.Deps{
-			InitialMode:   prefs.ModeFlat,
-			InitialFilter: "port",
-		}, sessions, nil)
-
-		assertVisible(t, m, []string{"portal-a1b2", "app-port"}, "-f picker")
+	t.Run("-f's", func(t *testing.T) {
+		m := containmentPicker(t, tui.Deps{InitialFilter: "port"}, sessions, nil)
+		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "-f picker")
 	})
 
-	t.Run("it leaves a picker opened with no filter on the fuzzy rule", func(t *testing.T) {
-		m := containmentPicker(t, tui.Deps{InitialMode: prefs.ModeFlat}, sessions, nil)
-
+	t.Run("one typed in the picker", func(t *testing.T) {
+		m := containmentPicker(t, tui.Deps{}, sessions, nil)
 		m.SetSessionListFilter("port")
-
-		assertVisible(t, m, []string{"portal-a1b2", "app-port"}, "unfiltered picker")
+		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "unfiltered picker")
+		m.SetSessionListFilter("prt")
+		assertVisible(t, m, nil, "scattered letters")
 	})
 }
 
@@ -152,7 +145,7 @@ func TestSearchContainmentMatchesTheRecordedDirectory(t *testing.T) {
 	}
 
 	m := containmentPicker(t, tui.Deps{
-		InitialMode: prefs.ModeFlat,
+		InitialMode: prefs.ModeByState,
 		Search:      &tui.SearchForm{Term: "portal"},
 	}, sessions, nil)
 
@@ -165,7 +158,7 @@ func TestSearchContainmentMatchesASpacedNameOnItsOwnFields(t *testing.T) {
 	}
 
 	m := containmentPicker(t, tui.Deps{
-		InitialMode: prefs.ModeFlat,
+		InitialMode: prefs.ModeByState,
 		Search:      &tui.SearchForm{Term: "session /opt"},
 	}, sessions, nil)
 
@@ -185,8 +178,8 @@ func containmentHistory(sessions []tui.Session) *backendtest.Fake {
 func containmentVisibleHeadings(m tui.Model) []string {
 	var headings []string
 	for _, it := range m.SessionListVisibleItems() {
-		if h, ok := it.(tui.HeaderItem); ok {
-			headings = append(headings, h.Heading)
+		if h, ok := it.(tui.GroupItem); ok {
+			headings = append(headings, h.Group)
 		}
 	}
 	return headings
@@ -205,8 +198,8 @@ func groupedFixture(t *testing.T) ([]tui.Session, []project.Project) {
 	t.Helper()
 	dirA, dirB := t.TempDir(), t.TempDir()
 	projects := []project.Project{
-		{Path: dirA, Name: "Alpha", Tags: []string{"work"}},
-		{Path: dirB, Name: "Bravo", Tags: []string{"play"}},
+		{Path: dirA, Name: "Alpha", Group: "work"},
+		{Path: dirB, Name: "Bravo", Group: "play"},
 	}
 	sessions := []tui.Session{
 		{Name: "app-port", Dir: dirA},
@@ -217,16 +210,13 @@ func groupedFixture(t *testing.T) ([]tui.Session, []project.Project) {
 }
 
 func TestSearchContainmentAcrossGroupingModes(t *testing.T) {
-	// The survivors keep each mode's own row order, so By Tag ("play" before
-	// "work") lists them the other way round.
 	modes := []struct {
 		label string
 		mode  prefs.SessionListMode
-		want  []string
 	}{
-		{"Flat", prefs.ModeFlat, []string{"app-port", "portal-a1b2"}},
-		{"By Project", prefs.ModeByProject, []string{"app-port", "portal-a1b2"}},
-		{"By Tag", prefs.ModeByTag, []string{"portal-a1b2", "app-port"}},
+		{"by state", prefs.ModeByState},
+		{"by group", prefs.ModeByGroup},
+		{"most recent", prefs.ModeMostRecent},
 	}
 
 	for _, mode := range modes {
@@ -238,13 +228,8 @@ func TestSearchContainmentAcrossGroupingModes(t *testing.T) {
 				Search:      &tui.SearchForm{Term: "port"},
 			}, sessions, projects)
 
-			assertVisible(t, m, mode.want, mode.label)
+			assertVisible(t, m, []string{"app-port", "portal-a1b2"}, mode.label)
 			assertNoHeadings(t, m, mode.label)
-
-			sorted := slices.Sorted(slices.Values(containmentVisibleNames(m)))
-			if !slices.Equal(sorted, []string{"app-port", "portal-a1b2"}) {
-				t.Errorf("%s: containment set = %v, want the same set as every other mode", mode.label, sorted)
-			}
 		})
 	}
 }
@@ -254,22 +239,15 @@ func TestSearchContainmentSurvivesReRenders(t *testing.T) {
 		sessions, projects := groupedFixture(t)
 
 		m := containmentPicker(t, tui.Deps{
-			InitialMode: prefs.ModeFlat,
+			InitialMode: prefs.ModeByState,
 			Search:      &tui.SearchForm{Term: "port"},
 		}, sessions, projects)
 
-		regroups := []struct {
-			label string
-			want  []string
-		}{
-			{"after one s (By Project)", []string{"app-port", "portal-a1b2"}},
-			{"after two s (By Tag)", []string{"portal-a1b2", "app-port"}},
-		}
-		for _, regroup := range regroups {
+		for _, order := range []string{"after one s", "after two"} {
 			updated, cmd := m.Update(tea.KeyPressMsg{Code: 's', Text: "s"})
 			m = containmentDrain(t, updated, cmd).(tui.Model)
-			assertVisible(t, m, regroup.want, regroup.label)
-			assertNoHeadings(t, m, regroup.label)
+			assertVisible(t, m, []string{"app-port", "portal-a1b2"}, order)
+			assertNoHeadings(t, m, order)
 		}
 	})
 
@@ -277,15 +255,15 @@ func TestSearchContainmentSurvivesReRenders(t *testing.T) {
 		sessions, projects := groupedFixture(t)
 
 		m := containmentPicker(t, tui.Deps{
-			InitialMode: prefs.ModeFlat,
+			InitialMode: prefs.ModeByState,
 			Search:      &tui.SearchForm{Term: "port"},
 			History:     containmentHistory(sessions),
 		}, sessions, projects)
 
 		updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 		previewed := containmentDrain(t, updated, cmd).(tui.Model)
-		if previewed.ActivePage() == m.ActivePage() {
-			t.Fatalf("test setup invariant: Space did not enter the preview page")
+		if !strings.Contains(ansi.Strip(previewed.View().Content), "─ preview ") {
+			t.Fatalf("test setup invariant: Space did not open the preview")
 		}
 
 		updated2, cmd2 := previewed.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
@@ -301,7 +279,7 @@ func TestSearchContainmentSurvivesReRenders(t *testing.T) {
 		sessions = append(sessions, tui.Session{Name: "rust-tools", Dir: "/opt/projects/rust-tools"})
 
 		m := containmentPicker(t, tui.Deps{
-			InitialMode: prefs.ModeFlat,
+			InitialMode: prefs.ModeByState,
 			Search:      &tui.SearchForm{Term: "port"},
 		}, sessions, projects)
 		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "before the external kill")
@@ -322,17 +300,17 @@ func TestSearchContainmentHoldsOnTheFilterText(t *testing.T) {
 	searched := func(t *testing.T) tui.Model {
 		t.Helper()
 		return containmentPicker(t, tui.Deps{
-			InitialMode: prefs.ModeFlat,
+			InitialMode: prefs.ModeByState,
 			Search:      &tui.SearchForm{Term: "port"},
 		}, sessions, nil)
 	}
 
-	t.Run("it returns to the fuzzy rule when the filter text is edited", func(t *testing.T) {
+	t.Run("the text edited is what it finds by", func(t *testing.T) {
 		m := searched(t)
 
-		m.SetSessionListFilter("prt")
+		m.SetSessionListFilter("PRO")
 
-		assertVisible(t, m, []string{"pro-tools", "portal-a1b2", "app-port"}, "edited filter text")
+		assertVisible(t, m, []string{"pro-tools"}, "edited filter text")
 	})
 
 	t.Run("it restores containment when the text is edited back to the supplied term", func(t *testing.T) {
@@ -353,25 +331,24 @@ func TestSearchContainmentHoldsOnTheFilterText(t *testing.T) {
 	})
 }
 
-func TestSearchContainmentIsNotInstalledForATermLessForm(t *testing.T) {
+func TestATermLessFormFindsWhatIsTyped(t *testing.T) {
 	sessions := []tui.Session{
 		{Name: "app-port"},
 		{Name: "pro-tools"},
 	}
 
 	m := containmentPicker(t, tui.Deps{
-		InitialMode: prefs.ModeFlat,
+		InitialMode: prefs.ModeByState,
 		Search:      &tui.SearchForm{Term: ""},
 	}, sessions, nil)
 
 	var model tea.Model = m
-	for _, r := range "prt" {
+	for _, r := range "port" {
 		updated, cmd := model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		model = containmentDrain(t, updated, cmd)
 	}
 
-	// "pro-tools" is a fuzzy-only survivor: no run of "prt" appears in it.
-	assertVisible(t, model.(tui.Model), []string{"pro-tools", "app-port"}, "term-less form")
+	assertVisible(t, model.(tui.Model), []string{"app-port"}, "term-less form")
 }
 
 // The term matches only through the abbreviation against Deps.Home, never the

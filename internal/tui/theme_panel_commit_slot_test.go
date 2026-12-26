@@ -89,7 +89,7 @@ func newSlotSplitPanelModel(t *testing.T, opened, reassembled []theme.Row) (Mode
 	persister := &fakeThemePersister{}
 	deps := stubPanelDeps(enumerator, theme.ConstantNomination(dark.Theme), theme.RawKeys{Light: light.Slug, Dark: dark.Slug})
 	deps.ThemePersister = persister
-	return openCommitPanel(t, deps, PageSessions, dark.Slug), enumerator, persister
+	return openCommitPanel(t, deps, dark.Slug), enumerator, persister
 }
 
 func requireBothBadge(t *testing.T, m Model, label string) {
@@ -559,7 +559,7 @@ func TestPanelSlotCommit_NilPersisterIsInert(t *testing.T) {
 	rows := arrowValidRows(t, 4)
 	target := rows[2].Slug
 
-	m := openCommitPanel(t, commitPairPanelDeps(t, rows), PageSessions, rows[1].Slug)
+	m := openCommitPanel(t, commitPairPanelDeps(t, rows), rows[1].Slug)
 	if m.themeState.persister != nil {
 		t.Fatalf("fixture: the model holds persister %#v, want none", m.themeState.persister)
 	}

@@ -70,7 +70,7 @@ func newLoadPanelModel(t *testing.T, dir string, keys theme.RawKeys, loader them
 		ThemePersister: persister,
 	})
 	m.termWidth, m.termHeight = arrowTermW, arrowTermH
-	m.applySessions(closePanelSessions(), nil)
+	m.applySessions(closePanelSessions())
 	return m, persister
 }
 
@@ -744,7 +744,7 @@ func TestCommitSlotLoad_ConversionDoesNotMoveStartupCanvasHex(t *testing.T) {
 		if !slices.Contains(callers, "New") {
 			t.Fatalf("syncResolvedMode is called from %v; the scan found no known caller, so its absence proves nothing", callers)
 		}
-		if want := []string{"New", "Update", "armAppearanceDetection"}; !slices.Equal(callers, want) {
+		if want := []string{"New", "armAppearanceDetection", "route"}; !slices.Equal(callers, want) {
 			t.Errorf("syncResolvedMode is called from %v, want exactly %v — the startup-canvas anchor is captured there, so the conversion records its answer directly", callers, want)
 		}
 	})
@@ -787,7 +787,7 @@ func TestCommitSlotLoad_AnswerIsIndependentOfTheLoad(t *testing.T) {
 			persisted, target := rows[0].Slug, rows[2].Slug
 			deps := newArrowPanelDeps(t, rows, persisted)
 			deps.ThemePersister = &fakeThemePersister{}
-			m := openCommitPanel(t, deps, PageSessions, persisted)
+			m := openCommitPanel(t, deps, persisted)
 			seam, ok := m.themeState.source.(*fakeThemeSource)
 			if !ok {
 				t.Fatalf("fixture: the seam is %T, want the recording fake", m.themeState.source)
@@ -817,7 +817,7 @@ func TestCommitSlotLoad_BrokenBuiltinDegrades(t *testing.T) {
 	persister := &fakeThemePersister{}
 	deps := newArrowPanelDeps(t, rows, persisted)
 	deps.ThemePersister = persister
-	m := openCommitPanel(t, deps, PageSessions, persisted)
+	m := openCommitPanel(t, deps, persisted)
 	seam, ok := m.themeState.source.(*fakeThemeSource)
 	if !ok {
 		t.Fatalf("fixture: the seam is %T, want the recording fake", m.themeState.source)

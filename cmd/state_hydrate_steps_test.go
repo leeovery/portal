@@ -58,13 +58,6 @@ func (s *hydrateSteps) instrument(cfg *hydrateConfig, body string) {
 		}
 	})
 	cfg.Settle = func() { s.take("settle") }
-	cfg.SetPending = func(dir, name string) error {
-		s.take("raise resume-pending")
-		if !w.hydrating(t) {
-			t.Error("resume-pending was raised after the hydrating flag came down")
-		}
-		return state.ResumePending.Set(dir, name)
-	}
 	withBackendDeps(t, BackendDeps{Backend: stepBackend{Fake: w.backend, read: func() {
 		s.take("read creation")
 		if !w.hydrating(t) {
@@ -78,6 +71,14 @@ func (s *hydrateSteps) instrument(cfg *hydrateConfig, body string) {
 		}
 		return state.Hydrating.Clear(dir, name)
 	}
+	cfg.HoldInput = func() (func() error, error) {
+		s.take("hold terminal")
+		return func() error { s.take("release terminal"); return nil }, nil
+	}
+	cfg.Held = func(context.Context, string) (bool, error) {
+		s.take("await terminal")
+		return true, nil
+	}
 	exec := cfg.ExecShell
 	cfg.ExecShell = func(prog string, args []string) {
 		s.take("hand off")
@@ -89,31 +90,29 @@ func (s *hydrateSteps) instrument(cfg *hydrateConfig, body string) {
 }
 
 func TestHydrate_TakesItsStepsInOrder(t *testing.T) {
-	cases := []struct {
-		name string
-		mode resumemode.Mode
-		want []string
+	for _, tc := range []struct {
+		name  string
+		await bool
+		want  []string
 	}{
 		{
-			name: "a lazy session raises resume-pending before its creation is claimed and its restore ends",
-			mode: resumemode.Lazy,
-			want: []string{"replay", "settle", "raise resume-pending", "read creation", "lower hydrating", "hand off"},
-		},
-		{
-			name: "an eager session claims its creation before its restore ends",
-			mode: resumemode.Eager,
+			name: "an eager session claims its creation before its restore ends, and waits for no terminal",
 			want: []string{"replay", "settle", "read creation", "lower hydrating", "hand off"},
 		},
-	}
-	for _, tc := range cases {
+		{
+			name:  "a session being opened ends its restore before it waits for its terminal, which it holds from the start",
+			await: true,
+			want:  []string{"hold terminal", "replay", "settle", "read creation", "lower hydrating", "await terminal", "release terminal", "hand off"},
+		},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newHydrateWorld(t)
 			const body = "BEFORE REBOOT"
 			exec := &stubExecShell{}
 			cfg := w.config(exec)
 			cfg.File = transcript(t, body)
-			cfg.HookStore = hydrateStoreWithMode(t, hydrateSession, "echo hi", tc.mode)
-			cfg.ResolveExe = func() (string, error) { return lazyExe, nil }
+			cfg.HookStore = hydrateStoreWithMode(t, hydrateSession, "echo hi", resumemode.Unset)
+			cfg.AwaitTerminal, cfg.TerminalWait = tc.await, time.Minute
 			steps := &hydrateSteps{t: t, w: w}
 			steps.instrument(&cfg, body)
 
@@ -121,9 +120,6 @@ func TestHydrate_TakesItsStepsInOrder(t *testing.T) {
 
 			if !slices.Equal(steps.taken, tc.want) {
 				t.Errorf("steps = %q, want %q", steps.taken, tc.want)
-			}
-			if tc.mode == resumemode.Lazy && !flagRaised(t, w.stateDir, hydrateSession) {
-				t.Error("the waiting session's resume-pending flag is down at its hand-off")
 			}
 		})
 	}
@@ -159,7 +155,7 @@ func TestHydrate_RecordsTheSessionsCreation(t *testing.T) {
 	t.Run("it claims while the session is flagged hydrating, so an entry of this boot is adopted, never replaced", func(t *testing.T) {
 		w := newHydrateWorld(t)
 		withFuncSeam(t, &claimRule, func(dir string, names func(string) error) sessionindex.Rule {
-			return testClaimRuleRestoring(dir, names, func(name string) bool { return state.Flagged(dir, name) })
+			return testClaimRuleRestoring(dir, names, func(name string) bool { return state.Hydrating.Raised(dir, name) })
 		})
 		thisBoot := saved
 		thisBoot.CreatedAt = testBoot.Add(30 * time.Minute)
@@ -181,7 +177,7 @@ func TestHydrate_RecordsTheSessionsCreation(t *testing.T) {
 	t.Run("with its hydrating flag proved down it claims nothing, with one DEBUG, and hands the session on", func(t *testing.T) {
 		w := newHydrateWorld(t)
 		withFuncSeam(t, &claimRule, func(dir string, names func(string) error) sessionindex.Rule {
-			return testClaimRuleRestoring(dir, names, func(name string) bool { return state.Flagged(dir, name) })
+			return testClaimRuleRestoring(dir, names, func(name string) bool { return state.Hydrating.Raised(dir, name) })
 		})
 		thisBoot := saved
 		thisBoot.CreatedAt = testBoot.Add(30 * time.Minute)
@@ -402,14 +398,18 @@ func TestHydrate_ActsOnlyInTheSessionItRestores(t *testing.T) {
 			cfg.Current, cfg.Logger, cfg.Stdout = tc.current, logger, stdout
 			cfg.File = transcript(t, "OLD")
 			cfg.HookStore = hydrateStoreWithMode(t, hydrateSession, "echo hi", resumemode.Lazy)
-			cfg.ResolveExe = func() (string, error) { return lazyExe, nil }
+			cfg.AwaitTerminal = true
+			cfg.HoldInput = func() (func() error, error) {
+				t.Error("the helper held the terminal of a session that isn't its own")
+				return func() error { return nil }, nil
+			}
 
 			runHydrate(t.Context(), cfg)
 
 			if exec.target != "/bin/zsh" || !reflect.DeepEqual(exec.args, []string{"-zsh"}) {
 				t.Errorf("exec = %q %q, want the plain login shell", exec.target, exec.args)
 			}
-			warn := execLogLine(t, sink.Body(), "WARN", "not run in the session it restores, so no hook and no panel")
+			warn := execLogLine(t, sink.Body(), "WARN", "not run in the session it restores, so no hook")
 			if !strings.Contains(warn, "session="+hydrateSession) || !strings.Contains(warn, tc.cause) {
 				t.Errorf("WARN %q, want it to name the session and %s", warn, tc.cause)
 			}
@@ -422,8 +422,8 @@ func TestHydrate_ActsOnlyInTheSessionItRestores(t *testing.T) {
 			if stdout.Len() != 0 {
 				t.Errorf("stdout = %q, want nothing replayed", stdout.String())
 			}
-			if !w.hydrating(t) || flagRaised(t, w.stateDir, hydrateSession) {
-				t.Errorf("hydrating raised = %v, resume-pending raised = %v; want both left as restore left them", w.hydrating(t), flagRaised(t, w.stateDir, hydrateSession))
+			if !w.hydrating(t) {
+				t.Error("the hydrating flag is down, want it left as restore left it")
 			}
 			if after, _ := os.ReadFile(sessionindex.Path(w.stateDir)); !bytes.Equal(after, index) {
 				t.Errorf("sessions.json changed to %s", after)
@@ -464,6 +464,42 @@ func TestStateHydrateCommand(t *testing.T) {
 		if got.Session != hydrateSession || got.Current != "proj-current" || got.File != "/state/scrollback/x.bin" {
 			t.Errorf("session, current, file = %q, %q, %q; want %q, %q, %q",
 				got.Session, got.Current, got.File, hydrateSession, "proj-current", "/state/scrollback/x.bin")
+		}
+	})
+
+	t.Run("a session being opened is told so by its argv alone, and waits up to 10 seconds", func(t *testing.T) {
+		newHydrateWorld(t)
+		var got hydrateConfig
+		withFuncSeam(t, &hydrateRunFunc, func(_ context.Context, cfg hydrateConfig) { got = cfg })
+
+		for args, want := range map[string]bool{"--await-terminal": true, "": false} {
+			argv := slices.DeleteFunc([]string{"state", "hydrate", "--session", hydrateSession, args}, func(a string) bool { return a == "" })
+			if _, _, err := runRootCmd(t, argv...); err != nil {
+				t.Fatalf("%q: %v", argv, err)
+			}
+			if got.AwaitTerminal != want || got.TerminalWait != 10*time.Second {
+				t.Errorf("%q waits = %v, for %s; want %v, for 10s", argv, got.AwaitTerminal, got.TerminalWait, want)
+			}
+		}
+	})
+
+	t.Run("a login shell goes without its caller's variables only when the argv says nobody is opening the session", func(t *testing.T) {
+		newHydrateWorld(t)
+		t.Setenv("GIT_EDITOR", "true")
+		var got hydrateConfig
+		withFuncSeam(t, &hydrateRunFunc, func(_ context.Context, cfg hydrateConfig) { got = cfg })
+
+		if _, _, err := runRootCmd(t, "state", "hydrate", "--session", hydrateSession); err != nil {
+			t.Fatal(err)
+		}
+		if got.Unset != nil {
+			t.Errorf("unset %q, want nothing: an older portal's argv says nothing of it", got.Unset)
+		}
+		if _, _, err := runRootCmd(t, "state", "hydrate", "--session", hydrateSession, "--unopened"); err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Contains(got.Unset, "GIT_EDITOR") || slices.Contains(got.Unset, "PATH") {
+			t.Errorf("unset %q, want the caller's GIT_EDITOR among them and not PATH", got.Unset)
 		}
 	})
 

@@ -23,17 +23,18 @@ type Scenario struct {
 	Name string
 	// Size is the terminal it's made for.
 	Size Size
-	// world is the fixture it plays over: its sessions, their pending set, the
-	// projects and the mode the picker opens in.
+	// world is the fixture it plays over: its sessions, the projects and the
+	// mode the picker opens in.
 	world func() *Fixture
 	// boot is the bootstrap streamed to the loading page, ending in its
 	// complete; none opens the picker straight on its sessions.
 	boot []bootCue
-	// restoredAt is when the restore lands: the world's sessions and pending
-	// set are listed from then on, and none before.
+	// restoredAt is when the restore lands: the world's sessions are listed
+	// from then on, and none before.
 	restoredAt time.Duration
-	// histories are the sessions' scrollback, by name, as the preview reads it.
-	histories map[string]string
+	// histories are the sessions' scrollback, by name, as the preview reads it, and
+	// resumes what an asleep one's resume command prints under it as it's opened.
+	histories, resumes map[string]string
 	// themes, where set, is the theme panel's source and the keys it opens on,
 	// for the palette the scenario is drawn in; the world's otherwise.
 	themes func(palette theme.Theme) (tui.ThemeSource, theme.RawKeys)
@@ -87,15 +88,18 @@ func ScenarioNamed(name string) (Scenario, error) {
 // deps are the seams the picker plays the scenario over, the world's fixture's
 // but for what the scenario times, elapsed saying how long it has played: its
 // listings either side of the restore, its bootstrap, its scrollback and any
-// theme source of its own. The world's other seams stay as a fixture leaves
-// them, so nothing a scenario does reaches a terminal, a session or a file.
-func (s Scenario) deps(fx *Fixture, elapsed func() time.Duration) tui.Deps {
+// theme source of its own; and for what lets a session be snoozed, opened and
+// started in sessions, the world's as the scenario leaves them. The world's other
+// seams stay as a fixture leaves them, so nothing a scenario does reaches a
+// terminal, a session or a file.
+func (s Scenario) deps(fx *Fixture, sessions *fakeLister, elapsed func() time.Duration) tui.Deps {
 	deps := fx.Deps(s.theme)
-	deps.Lister = timedLister{elapsed: elapsed, restoredAt: s.restoredAt, sessions: fx.Lister.sessions}
-	if deps.PendingReader != nil {
-		deps.PendingReader = timedPendingReader{elapsed: elapsed, restoredAt: s.restoredAt, sessions: fx.pendingSessions}
-	}
-	deps.History = fakeHistory{content: fx.history, histories: s.histories}
+	deps.Lister = timedLister{elapsed: elapsed, restoredAt: s.restoredAt, from: sessions}
+	deps.Snoozer = fakeSnoozer{lister: sessions, working: fx.working}
+	deps.Restorer = playedRestorer{}
+	deps.Creator = playedCreator{sessions}
+	deps.History = playedHistory{sessions: sessions, histories: s.histories}
+	deps.Transcripts = fakeTranscripts{transcripts: s.histories}
 	if len(s.boot) > 0 {
 		deps.ProgressReceiver = (&bootReceiver{elapsed: elapsed, cues: slices.Clone(s.boot)}).receive
 	}

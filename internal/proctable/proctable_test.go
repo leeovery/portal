@@ -71,3 +71,31 @@ func FuzzParseArgs(f *testing.F) {
 		}
 	})
 }
+
+func TestShellTellsAShellByTheNameTheKernelKeeps(t *testing.T) {
+	for command, want := range map[string]bool{"zsh": true, "bash": true, "sh": true, "fish": true, "nu": true, "pwsh": true, "elvish": true, "-zsh": false, "zmx": false, "agent": false, "": false} {
+		if got := (Process{Command: command}).Shell(); got != want {
+			t.Errorf("Shell of %q = %v, want %v", command, got, want)
+		}
+	}
+}
+
+func TestTableHavingTerminal(t *testing.T) {
+	const shell, waits, inner, job, stopped, gone = 100, 101, 102, 103, 104, 105
+	on := func(pid, parent, group int) Process {
+		return Process{PID: pid, PPID: parent, Group: group, Terminal: true, ForegroundGroup: job}
+	}
+	exited := on(gone, stopped, job)
+	exited.Gone = true
+	table := TableOf([]Process{on(shell, 1, shell), on(waits, shell, waits), on(inner, waits, inner), on(job, inner, job), on(stopped, shell, stopped), exited})
+
+	having := table.HavingTerminal(table[shell])
+	for pid, want := range map[int]bool{shell: true, waits: true, inner: true, job: true, stopped: false, gone: false} {
+		if having[pid] != want {
+			t.Errorf("%d has the terminal = %v, want %v: in its foreground, or an ancestor of what is", pid, having[pid], want)
+		}
+	}
+	if off := (Process{PID: job, Group: job, ForegroundGroup: job}); len(table.HavingTerminal(off)) != 0 {
+		t.Error("something has the terminal of a process on none")
+	}
+}

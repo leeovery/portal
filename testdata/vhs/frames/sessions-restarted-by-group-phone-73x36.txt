@@ -1,0 +1,36 @@
+
+  P O R T A L ▌   by state  by group  most recent
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+  ▌ This Mac restarted at 08:12. Everything is asleep until you open
+  ▌ it.
+
+    ▾ harbour                                                     z 14
+  ▌ z 14 asleep                                                      ▸
+
+    ▾ lumen                                                        z 3
+    z 3 asleep                                                       ▸
+
+    ▾ orchard                                                      z 5
+    z 5 asleep                                                       ▸
+
+    ▾ no group                                                    z 18
+    z 18 asleep                                                      ▸
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  → open asleep   s order   g groups   h hide   n new   / find   ? help

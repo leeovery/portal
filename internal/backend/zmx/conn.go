@@ -99,10 +99,10 @@ func (c *conn) header() (header, error) {
 
 // answerVersion reads frames until the daemon's answer to Info, Info or
 // Unsupported, and returns the protocol version its header carries. Frames of
-// other tags are the session's broadcast output, skipped as await skips them,
-// but only in this protocol: the length of a frame in any other cannot be
-// trusted, and in a framing with no version byte, byte 1 of an output frame
-// is no version at all.
+// other tags are broadcast output, skipped as await skips them, but only in
+// this protocol: the length of a frame in any other cannot be trusted, and in
+// a framing with no version byte, byte 1 of an output frame is no version at
+// all.
 func (c *conn) answerVersion() (uint8, error) {
 	for {
 		h, err := c.header()
@@ -123,9 +123,12 @@ func (c *conn) answerVersion() (uint8, error) {
 	}
 }
 
-// await reads frames until one tagged want and returns its payload. The
-// daemon broadcasts the session's output to every connection, so frames of
-// other tags are skipped.
+// await reads frames until one tagged want and returns its payload. Frames of
+// other tags are skipped, since broadcast output can come before the answer:
+// zmx to 1.0.1 sends what the session's program writes to every connection,
+// this one included. From 1.0.2 that goes only to connections that attach,
+// run or tail, but the Output a client sends, as zmx print does, still goes
+// to every one.
 func (c *conn) await(want tag) ([]byte, error) {
 	for {
 		h, err := c.header()
@@ -158,8 +161,7 @@ func (c *conn) hangupAfter(t tag) error {
 	return err
 }
 
-// connect dials the socket of a directory entry. A refusal that takes the
-// process table to judge gets a scan of its own.
+// connect dials the socket of a directory entry.
 func (b *Backend) connect(ctx context.Context, entry string) (*conn, error) {
 	c, err := dial(ctx, b.path(entry))
 	if err == nil {
@@ -167,8 +169,7 @@ func (b *Backend) connect(ctx context.Context, entry string) (*conn, error) {
 	}
 	marked, judged := b.dialFailure(entry, err)
 	if !judged {
-		held, _ := b.holders(ctx, []string{entry})
-		return nil, refused(err, held[entry])
+		return nil, refused(err, b.holding(ctx, entry))
 	}
 	return nil, marked
 }

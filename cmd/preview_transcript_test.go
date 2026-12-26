@@ -142,16 +142,15 @@ func TestPickerTranscripts_ReadsTheStateDir(t *testing.T) {
 	}
 }
 
-// previewedBody is the picker, its state reads wired as runPicker wires them,
-// once its first listing lands and Space has previewed the session it lists.
-func previewedBody(t *testing.T, s backend.Session, history string) string {
+// previewedBody is the picker over b, its state reads wired as runPicker wires
+// them, once its first listing lands and Space has previewed the session it
+// lists.
+func previewedBody(t *testing.T, b *backendtest.Fake) string {
 	t.Helper()
-	b := backendtest.New(s)
-	b.SetHistory(s.Name, []byte(history))
 	deps := testPickerDeps()
 	deps.Lister = pickerLister{ctx: t.Context(), b: b}
 	deps.History = b
-	wireStateReads(&deps)
+	deps.Transcripts = pickerTranscripts()
 	m := update(t, buildTUIModel(deps, pickerLanding{}, nil), tea.WindowSizeMsg{Width: 80, Height: 24})
 	for _, msg := range drainCmd(t, m.Init()) {
 		m = update(t, m, msg)
@@ -167,33 +166,71 @@ func previewedBody(t *testing.T, s backend.Session, history string) string {
 	return ansi.Strip(m.View().Content)
 }
 
-func TestPicker_PreviewsAWaitingSessionsTranscript(t *testing.T) {
+func TestPicker_PreviewsAnAsleepSessionsTranscript(t *testing.T) {
 	const name = "api-x7Kd9a"
-	session := backend.Session{Name: name, Created: transcriptCreated, PID: 4242}
+	running := backendtest.New(backend.Session{Name: name, Created: transcriptCreated, PID: 4242})
+	running.SetHistory(name, []byte("the running screen"))
 	for _, tc := range []struct {
 		desc    string
-		waiting bool
+		b       *backendtest.Fake
 		want    string
 		notWant string
 	}{
-		{"while its resume-pending flag is raised", true, "saved transcript row", "resume panel screen"},
-		{"and its History once the flag is down", false, "resume panel screen", "saved transcript row"},
+		{"while it is asleep", backendtest.New(), "saved transcript row", "the running screen"},
+		{"and its History while it runs", running, "the running screen", "saved transcript row"},
 	} {
 		t.Run(tc.desc, func(t *testing.T) {
 			file := transcriptFile(t, name)
-			dir := seedIndex(t, sessionindex.Entry{Name: name, CreatedAt: transcriptCreated, PID: 4242, ScrollbackFile: file})
+			dir := seedIndex(t, sessionindex.Entry{Name: name, CreatedAt: transcriptCreated, PID: 4242, ScrollbackFile: file, Owed: true})
 			writeTranscript(t, dir, file, "saved transcript row\r\n")
-			if tc.waiting {
-				if err := state.ResumePending.Set(dir, name); err != nil {
-					t.Fatal(err)
-				}
-			}
 
-			view := previewedBody(t, session, "resume panel screen")
+			view := previewedBody(t, tc.b)
 
 			if !strings.Contains(view, tc.want) || strings.Contains(view, tc.notWant) {
 				t.Errorf("preview wants %q and not %q, shows:\n%s", tc.want, tc.notWant, view)
 			}
 		})
 	}
+}
+
+// A save is told from the one before it without either being read.
+func TestIndexTranscripts_StampNamesASave(t *testing.T) {
+	const name = "api-x7Kd9a"
+	file := transcriptFile(t, name)
+	screen, err := state.SessionScreenFile(name, transcriptCreated, 4242)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := seedIndex(t, sessionindex.Entry{Name: name, CreatedAt: transcriptCreated, PID: 4242, ScrollbackFile: file, ScreenFile: screen})
+	saved := indexTranscripts{dir: dir}
+	if stamp, err := saved.Stamp(name); err == nil {
+		t.Errorf("Stamp with nothing saved = %q, want an error", stamp)
+	}
+
+	seen := map[string]string{}
+	stamped := func(save string) {
+		t.Helper()
+		stamp, err := saved.Stamp(name)
+		if err != nil {
+			t.Fatalf("%s: Stamp: %v", save, err)
+		}
+		if again, err := saved.Stamp(name); err != nil || again != stamp {
+			t.Errorf("%s: Stamp = %q, then %q, %v", save, stamp, again, err)
+		}
+		if before, taken := seen[stamp]; taken {
+			t.Errorf("%s has the stamp of %s", save, before)
+		}
+		seen[stamp] = save
+	}
+	writeTranscript(t, dir, file, "$ make")
+	stamped("a transcript")
+	writeTranscript(t, dir, file, "$ make all")
+	stamped("a longer one")
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(filepath.Join(dir, filepath.FromSlash(file)), later, later); err != nil {
+		t.Fatal(err)
+	}
+	stamped("one as long, saved later")
+	writeTranscript(t, dir, screen, "the editor")
+	stamped("one with a screen beside it")
 }

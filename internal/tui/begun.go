@@ -6,22 +6,29 @@ import (
 	"github.com/leeovery/portal/internal/prefs"
 )
 
-// The picker takes keys before it has settled on its opening page, since the
+// The picker takes keys before it has settled on what it opens with, since the
 // projects, or the listing taken after a restore, may still be on their way.
-// Once the user has done anything in it, the page and the cursor are theirs.
+// Once the user has done anything in it, what is up and the cursor are theirs.
 
 // posture is everything a first act in the picker can change without a command
 // to run: any later one follows an act that changed one of these.
 type posture struct {
-	page        page
 	modal       modalState
 	themePanel  bool
 	mode        prefs.SessionListMode
+	rows        int
+	preview     previewPosture
 	multiSelect bool
 	warnings    int
+	untold      bool
 	flash       string
-	sessions    listPosture
-	projects    listPosture
+	failure     string
+	list        listPosture
+}
+
+type previewPosture struct {
+	form previewForm
+	top  int
 }
 
 type listPosture struct {
@@ -32,29 +39,25 @@ type listPosture struct {
 
 func (m Model) posture() posture {
 	return posture{
-		page:        m.activePage,
 		modal:       m.modal,
 		themePanel:  m.themePanel.open,
 		mode:        m.sessionListMode,
+		rows:        len(m.sessionList.VisibleItems()),
+		preview:     previewPosture{m.previewForm(), m.preview.top},
 		multiSelect: m.multiSelectMode,
 		warnings:    len(m.bufferedWarnings),
+		untold:      m.stop.Untold,
 		flash:       m.flashText,
-		sessions:    postureOf(m.sessionList),
-		projects:    postureOf(m.projectList),
+		failure:     m.failures.said(),
+		list:        listPosture{m.sessionList.Index(), m.sessionList.FilterState(), m.sessionList.FilterValue()},
 	}
-}
-
-func postureOf(l list.Model) listPosture {
-	return listPosture{row: l.Index(), state: l.FilterState(), filter: l.FilterValue()}
 }
 
 // begunBy marks the picker begun where msg is the user's and was acted on: it
 // ran a command or changed the picker's posture. A key bound to nothing, or
 // dropped, is no act.
 func begunBy(msg tea.Msg, before posture, model tea.Model, cmd tea.Cmd) tea.Model {
-	switch msg.(type) {
-	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg:
-	default:
+	if !usersOwn(msg) {
 		return model
 	}
 	m := model.(Model)
@@ -62,17 +65,14 @@ func begunBy(msg tea.Msg, before posture, model tea.Model, cmd tea.Cmd) tea.Mode
 	return m
 }
 
-// noteRowSeen notes, ahead of each message, the row the page on screen has under
-// its cursor. Taken before the message that settles the picker, it leaves out a
+// noteRowSeen notes, ahead of each message, whether the list on screen has a row
+// under its cursor. Taken before the message that settles the picker, it leaves out a
 // row that message itself brings, which no one has seen.
 func (m *Model) noteRowSeen() {
-	if m.defaultPageEvaluated || m.modal != modalNone {
+	if m.openingSettled || m.modal != modalNone {
 		return
 	}
-	switch m.activePage {
-	case PageSessions:
+	if m.activePage == PageSessions {
 		m.sessionsSeen = m.sessionsSeen || m.sessionList.SelectedItem() != nil
-	case PageProjects:
-		m.projectsSeen = m.projectsSeen || m.projectList.SelectedItem() != nil
 	}
 }

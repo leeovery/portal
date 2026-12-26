@@ -142,13 +142,13 @@ func (c fixtureCalls) throughLocalArrange(pkg map[string]fixtureCalls) fixtureCa
 // function pairing a state directory with a live session server must isolate that
 // directory and register the teardown guard over it, both before it starts the
 // server. Such a server can host writers into the state dir — a saver daemon's
-// shutdown flush, a hydrate helper, a resume chain — and those outlive the
-// server's own cleanup (a zmxtest directory's daemons killed, or kill-server),
-// so without the guard the TempDir RemoveAll races them and
-// fails the test with "directory not empty" after its assertions have already
-// passed. Without the isolation the fixture is writing somewhere it does not own
-// at all, and with the calls made in the wrong order the guard waits at the
-// wrong moment, which is the same as not having one.
+// shutdown flush, a hydrate helper — and those outlive the server's own cleanup
+// (a zmxtest directory's daemons killed, or kill-server), so without the guard
+// the TempDir RemoveAll races them and fails the test with "directory not
+// empty" after its assertions have already passed. Without the isolation the
+// fixture is writing somewhere it does not own at all, and with the calls made
+// in the wrong order the guard waits at the wrong moment, which is the same as
+// not having one.
 //
 // The state directory is a trigger in its own right, alongside the isolation
 // call, because a trigger keyed only on the helper can fire on files that

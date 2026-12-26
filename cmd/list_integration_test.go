@@ -6,11 +6,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/portaltest"
@@ -76,27 +75,45 @@ func TestPortalListAgainstZmx(t *testing.T) {
 		}
 	})
 
-	t.Run("it adds label, attached state and dir with --long, and marks one that does not answer", func(t *testing.T) {
-		want := "api-x7Kd9a    api-x7Kd9a    detached    " + workDir + "\n" +
-			"web-Qm3pLz    web · checkout    attached    " + workDir + "\n" +
-			"wedged-Lp4s    not answering\n"
-		if got := list("--long"); got != want {
+	t.Run("it adds a line's other columns with --long, and marks one that does not answer", func(t *testing.T) {
+		api, err := b.Session(t.Context(), "api-x7Kd9a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		since := time.Now().Truncate(time.Second)
+		stamp := func(at time.Time) string { return at.UTC().Format(time.RFC3339) }
+
+		got := list("--long")
+
+		// The one with a terminal on it was last used as it was listed.
+		lines := strings.Split(got, "\n")
+		used := lines[1][strings.LastIndex(lines[1], " ")+1:]
+		if at, err := time.Parse(time.RFC3339, used); err != nil || at.Before(since) || at.After(time.Now()) {
+			t.Errorf("web-Qm3pLz was last used %q, want as it was listed", used)
+		}
+		want := "api-x7Kd9a    api-x7Kd9a    detached    " + workDir + "    shell    " + stamp(api.Created) + "    -\n" +
+			"web-Qm3pLz    web · checkout    attached    " + workDir + "    shell    " + stamp(web.Created) + "    " + used + "\n" +
+			"wedged-Lp4s    wedged-Lp4s    -    -    not answering    -    -\n"
+		if got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}
 	})
 }
 
+// lastAsleep reports whether the last session of a long list is asleep.
+func lastAsleep(listed string) bool {
+	lines := strings.Split(strings.TrimSpace(listed), "\n")
+	columns := strings.Split(lines[len(lines)-1], "    ")
+	return len(columns) == 7 && columns[4] == "asleep"
+}
+
 func clients(t *testing.T, b *zmx.Backend, name string) int {
 	t.Helper()
-	sessions, err := b.List(t.Context())
+	attached, err := b.Attached()
 	if err != nil {
-		t.Fatalf("list %s: %v", b.Dir(), err)
+		t.Fatalf("read the terminals attached in %s: %v", b.Dir(), err)
 	}
-	i := slices.IndexFunc(sessions, func(s backend.Session) bool { return s.Name == name })
-	if i < 0 {
-		return 0
-	}
-	return sessions[i].Clients
+	return attached[name]
 }
 
 // realPath resolves dir as zmx reports a session's cwd: macOS's temp dirs sit

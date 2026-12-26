@@ -414,7 +414,7 @@ func TestUpdateThen(t *testing.T) {
 // only the leaves listed here.
 func TestSessionindexPackage_ImportsOnlyLeaves(t *testing.T) {
 	const prefix = "github.com/leeovery/portal/"
-	allowed := []string{prefix + "internal/commitlock", prefix + "internal/fileutil", prefix + "internal/log", prefix + "internal/shellquote"}
+	allowed := []string{prefix + "internal/commitlock", prefix + "internal/fileutil", prefix + "internal/log", prefix + "internal/printable", prefix + "internal/shellquote"}
 	for _, lane := range sourceguardtest.Lanes() {
 		sourceguardtest.AssertDepsWithin(t, prefix+"internal/sessionindex", allowed, lane)
 	}

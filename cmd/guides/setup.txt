@@ -1,0 +1,114 @@
+Setting Portal up
+
+Portal keeps terminal sessions on zmx: they run on with no terminal open, and
+come back after a restart. This guide is for a coding agent setting Portal up on
+the user's machine. Do the steps in order. Look before each one: leave what is
+done already as it is, and tell the user what you change.
+
+
+1. zmx
+
+Portal needs zmx 1.0.1 or later. See what is installed:
+
+    zmx version
+
+If there is none, or it's older:
+
+    brew install neurosnap/tap/zmx
+
+
+2. The shell
+
+One line in the user's shell profile gives them x, which opens Portal, and xctl,
+which runs its other commands. Skip this if the profile has a portal init line. For
+bash, look in both ~/.bash_profile and ~/.bashrc.
+
+    zsh, in ~/.zshrc:                      eval "$(portal init zsh)"
+    bash, in ~/.bash_profile:              eval "$(portal init bash)"
+    fish, in ~/.config/fish/config.fish:   portal init fish | source
+
+In zsh, put it below compinit if the profile runs that, or Tab completes nothing. In
+bash, put it in ~/.bashrc instead if ~/.bash_profile sources that: a terminal on a Mac
+reads only the first there is of ~/.bash_profile, ~/.bash_login and ~/.profile, so if
+the user has one of the others and no ~/.bash_profile, put it there.
+
+If x is taken, --cmd p after the shell's name gives p and pctl instead. The
+functions are there from the next shell the user starts.
+
+
+3. The agent's start hook
+
+An agent's conversation comes back with its session once Portal knows its id,
+which the agent hands to a hook of its own as a conversation starts. Add the hook
+for each agent below that the user has. Keep every setting and hook already there,
+but for one: a script of the user's own that does this same job.
+
+Look for it first. Read what each SessionStart hook in the settings runs, and open the
+script if it's one. It does the same job if it runs portal hook set, or xctl hook set,
+or either with hooks for hook. Beside Portal's own line, each would overwrite the
+other's command, so keep only one:
+
+- If it has --from-hook, it is Portal's line already. Leave it.
+- If not, show the user the hook and what its script does, and ask whether Portal's
+  line may take its place. If they say yes, take that hook out of the settings, add
+  Portal's line, and leave the script's file where it is. If they say no, leave
+  theirs and don't add Portal's.
+
+Claude Code, in ~/.claude/settings.json:
+
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "portal hook set --from-hook --on-resume 'claude --resume {session_id}'"
+          }
+        ]
+      }
+    ]
+  }
+}
+
+Portal fills in {session_id} itself, so write it as it is. The line does nothing
+outside a Portal session, and takes effect from the next conversation. Claude Code
+is the only agent this has been tried with. Don't guess at a line for another.
+
+
+4. The skill
+
+A skill tells the agent, in every session on this machine, that Portal is here.
+Save this file whole.
+
+Claude Code, as ~/.claude/skills/portal/SKILL.md:
+
+---
+name: portal
+description: Portal keeps this machine's terminal sessions. Use when the user asks to list, find, start, open, snooze, resume, label or group sessions, to start or fork a Claude session in the background, or about Portal itself.
+---
+
+Run `portal agent` and follow what it prints before running any other portal command.
+
+
+5. The Option key
+
+Portal's keys in a session are Option with a letter, such as Option+D to leave it.
+On a Mac the terminal must send Option as Alt. In Ghostty that is
+macos-option-as-alt = true, and in Terminal it is "Use Option as Meta key". Ask the
+user before you change it: they can no longer type characters such as ∂ with that key.
+
+
+6. Check it
+
+    portal doctor
+
+It changes nothing, and exits 0 when nothing is wrong. Before the first x, which starts
+Portal's save daemon, two answers are right. With no zmx sessions it says the daemon
+isn't running yet. With some already running it fails the saver checks and says to run
+portal open: that is the first x, and the user's to run.
+
+Then tell the user to start a new shell and type x. How to run Portal for them from
+here on is in:
+
+    portal agent

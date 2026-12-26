@@ -24,7 +24,7 @@ func detectModel(t *testing.T, n theme.Nomination) Model {
 	m := Build(Deps{Lister: fakeLister{}, Theme: n})
 	m.termWidth = 90
 	m.termHeight = 24
-	m.applySessions(sessions, nil)
+	m.applySessions(sessions)
 	return m
 }
 
@@ -33,7 +33,7 @@ func assertBlankFrame(t *testing.T, m Model) {
 	if m.modeResolved() {
 		t.Fatalf("modeResolved = true, want false (model must be unresolved for a blank frame)")
 	}
-	if got := m.View().Content; strings.Contains(got, "Sessions") {
+	if got := m.View().Content; strings.Contains(got, "by state") {
 		t.Errorf("pre-resolution View painted real content (found 'Sessions' title); want a neutral blank frame")
 	}
 }
@@ -49,8 +49,8 @@ func assertPaintedCanvas(t *testing.T, m Model, appearance theme.Member) {
 		t.Errorf("inForceMode() = %v, want %v", m.themeState.inForceMode(), appearance)
 	}
 	view := m.View().Content
-	if !strings.Contains(view, "Sessions") {
-		t.Errorf("resolved View did not paint the real content (no 'Sessions' title)")
+	if !strings.Contains(view, "by state") {
+		t.Errorf("resolved View did not paint the real content (no header)")
 	}
 	if seq := canvasSeq(t, themeForAppearance(t, appearance)); !strings.Contains(view, seq) {
 		t.Errorf("resolved View does not contain the %v canvas background sequence %q", appearance, seq)

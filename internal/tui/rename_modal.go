@@ -1,10 +1,11 @@
 package tui
 
 import (
+	"strings"
+
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -13,9 +14,10 @@ const (
 	renameFieldLabel = "NEW NAME"
 	renameWasPrefix  = "was: "
 
-	// Anchors the panel's body width so the panel size is stable regardless of
-	// value/old-name length.
-	renameInputInnerWidth = 44
+	// The cells a row takes where the screen has room for them, whatever the names'
+	// lengths, and what the input box leaves of a row at its right.
+	renameBodyWidth  = 46
+	renameBoxOutdent = 2
 
 	renameKeyConfirm   = "⏎"
 	renameLabelConfirm = "rename"
@@ -23,31 +25,29 @@ const (
 	renameLabelCancel  = "cancel"
 )
 
-// renameModalLayout is the modal's panel: its title and key hints hold still,
-// and its body scrolls.
-func renameModalLayout(input textinput.Model, oldName string, th theme.Theme, colourless bool) panelLayout {
-	header := []string{renameModalHeaderRow(th, colourless)}
-	body := renameModalBodyRows(input, oldName, th, colourless)
-	footer := []string{renameModalFooterRow(th, colourless)}
+// renameModalLayout is the modal's panel in a region width cells wide: its title and
+// key hints hold still, and its body scrolls.
+func renameModalLayout(input textinput.Model, oldName string, width int, th theme.Theme, colourless bool) panelLayout {
+	room := promptRoom(renameBodyWidth, width)
+	header := []string{renameModalHeaderRow(room, th, colourless)}
+	body := renameModalBodyRows(input, oldName, room, th, colourless)
+	hints := []footerHintGroup{{renameKeyConfirm, renameLabelConfirm}, {renameKeyCancel, renameLabelCancel}}
+	footer := modalFooterRows(hints, room, th, colourless)
 	return panelLayout{compartments: [][]string{header, body, footer}, head: 1, foot: 1}
 }
 
 // Always editing — there is no navigate state — so the badge always shows.
-func renameModalHeaderRow(th theme.Theme, colourless bool) string {
+func renameModalHeaderRow(room int, th theme.Theme, colourless bool) string {
 	title := headerStyle(th.TextPrimary, th, colourless).Bold(true).Render(renameTitle)
-	return renderHeaderWithBadge(title, renamePanelContentWidth(), true, editModeIndicator, th, colourless)
+	badge := headerStyle(th.AccentAttention, th, colourless).Bold(true).Render(editModeIndicator)
+	gap := spaces(max(room-lipgloss.Width(title)-lipgloss.Width(badge), 1))
+	return cutCells(title+headerCanvasBg(th, colourless).Render(gap)+badge, room, "…")
 }
 
-// The input box is the widest body element and anchors the panel width, so the
-// header pinned to this width matches the box edge.
-func renamePanelContentWidth() int {
-	return renameInputInnerWidth + 2
-}
-
-func renameModalBodyRows(input textinput.Model, oldName string, th theme.Theme, colourless bool) []string {
+func renameModalBodyRows(input textinput.Model, oldName string, room int, th theme.Theme, colourless bool) []string {
 	rows := []string{renameModalLabelRow(th, colourless)}
-	rows = append(rows, renameModalInputBoxRows(input, th, colourless)...)
-	rows = append(rows, renameModalWasRow(oldName, th, colourless))
+	rows = append(rows, renameModalInputBoxRows(input, room, th, colourless)...)
+	rows = append(rows, renameModalWasRow(oldName, room, th, colourless))
 	return rows
 }
 
@@ -55,9 +55,12 @@ func renameModalLabelRow(th theme.Theme, colourless bool) string {
 	return headerStyle(th.AccentPrimary, th, colourless).Render(renameFieldLabel)
 }
 
-func renameModalInputBoxRows(input textinput.Model, th theme.Theme, colourless bool) []string {
-	value := renameInputView(input, th, colourless)
-	return renderInputBox(value, inputBoxEditing, true, renameInputInnerWidth, th, colourless)
+func renameModalInputBoxRows(input textinput.Model, room int, th theme.Theme, colourless bool) []string {
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).Padding(0, boxPad).Width(max(room-renameBoxOutdent, boxEdges+1))
+	if !colourless {
+		box = box.BorderForeground(th.AccentAttention.Color())
+	}
+	return strings.Split(box.Render(renameInputView(input, th, colourless)), "\n")
 }
 
 // Mutates only Prompt and Styles on the value copy. Blink is off so a captured
@@ -80,23 +83,22 @@ func renameInputView(input textinput.Model, th theme.Theme, colourless bool) str
 }
 
 // Truncated within the budget left by the prefix so a long name never overflows.
-func renameModalWasRow(oldName string, th theme.Theme, colourless bool) string {
-	nameBudget := max(renameInputInnerWidth-lipgloss.Width(renameWasPrefix), 1)
-	name := ansi.Truncate(oldName, nameBudget, "…")
+func renameModalWasRow(oldName string, room int, th theme.Theme, colourless bool) string {
+	nameBudget := max(room-renameBoxOutdent-lipgloss.Width(renameWasPrefix), 1)
+	name := cutCells(oldName, nameBudget, "…")
 	return headerStyle(th.TextMuted, th, colourless).Render(renameWasPrefix + name)
 }
 
-func renameModalFooterRow(th theme.Theme, colourless bool) string {
-	return renderConfirmCancelFooter(renameKeyConfirm, renameLabelConfirm, renameKeyCancel, renameLabelCancel, th, colourless)
-}
-
 func (m Model) handleRenameKey() (tea.Model, tea.Cmd) {
-	si, ok := m.selectedSessionItem()
+	si, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}
 	if m.sessionLabeller == nil {
 		return m, nil
+	}
+	if a := m.ending(si.Session.Name, renameKey); a != nil {
+		return m.sayEnding(a)
 	}
 	m.modal = modalRename
 	m.renameTarget = si.Session
@@ -115,10 +117,12 @@ func (m Model) updateRenameModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if ok {
 		switch keyMsg.Code {
 		case tea.KeyEnter:
-			name, label := m.renameTarget.Name, m.renameInput.Value()
+			s, label, labeller := m.renameTarget, m.renameInput.Value(), m.sessionLabeller
 			m.modal = modalNone
 			m.renameTarget = Session{}
-			return m, m.actAndRefresh(func() error { return m.sessionLabeller.SetLabel(name, label) })
+			m.uncover()
+			m.forgetPictures()
+			return m.actOn(actOf(s, "renaming", "renamed", stays), func() error { return labeller.SetLabel(s.Name, label) })
 		case tea.KeyEscape:
 			m.modal = modalNone
 			m.renameTarget = Session{}

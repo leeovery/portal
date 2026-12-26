@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -158,12 +159,9 @@ func TestCanvasCellBackground_TitleAndFooterGaps(t *testing.T) {
 		}
 	}
 
-	check(0, "title row")
-	for li, line := range lines {
-		if strings.Contains(ansi.Strip(line), "switch view") ||
-			strings.Contains(ansi.Strip(line), "go to start") ||
-			strings.Contains(ansi.Strip(line), "go to end") {
-			check(li, "footer row")
-		}
+	at := func(text string) int {
+		return slices.IndexFunc(lines, func(line string) bool { return strings.Contains(ansi.Strip(line), text) })
 	}
+	check(at("P O R T A L"), "title row")
+	check(at("? help"), "footer row")
 }

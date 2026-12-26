@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 
 	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backend"
@@ -27,8 +28,8 @@ var restoreLogger = log.For("restore")
 // bootstrapExe is the portal binary the saver and restore run, as an absolute
 // path. It is the path this process was exec'd by, its symlink left
 // unresolved, as darwin leaves it: on a Homebrew install that is
-// /opt/homebrew/bin/portal, which a session restored today, and the resume
-// chain it runs days later, still find after an upgrade and a brew cleanup.
+// /opt/homebrew/bin/portal, which a session made as an upgrade lands still
+// finds after the brew cleanup that removes the version's own directory.
 // cmd's TestMain makes it panic: under go test it is the test binary, which a
 // saver or a restored session would run as the whole suite.
 var bootstrapExe = os.Executable
@@ -56,7 +57,7 @@ func newProductionBootstrap() (*productionBootstrap, error) {
 	if err != nil {
 		return nil, err
 	}
-	host, err := newSaverHost(b, dir)
+	host, err := newSaverHost(unopened(b), dir)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +89,7 @@ func (p *productionBootstrap) runner() (bootstrap.Runner, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find Portal's own executable: %w", err)
 	}
-	restorer, err := restore.New(restore.Config{Backend: p.backend, StateDir: p.dir, Exe: exe, Logger: restoreLogger})
+	restorer, err := restore.New(restore.Config{Backend: p.backend, StateDir: p.dir, Exe: exe, Eager: eagerSessions, Unopened: true, Logger: restoreLogger})
 	if err != nil {
 		return nil, err
 	}
@@ -109,14 +110,22 @@ func (p *productionBootstrap) runner() (bootstrap.Runner, error) {
 			AwaitExit: p.host.AwaitExit,
 			Logger:    bootstrapLogger,
 		},
-		FlagSweeper: &bootstrap.FlagSweepCore{Dir: p.dir, List: p.backend.List, RunsHelper: restorer.RunsHelper, Logger: bootstrapLogger},
-		Saver:       bootSaver{Ensurer: ensurer, host: p.host, saverDaemon: newSaverDaemon(p.dir)},
-		Protocol:    zmx.ProtocolVersion,
-		Restore:     restorer,
-		LogPath:     resolver.AbbreviateHome(resolver.ProcessHome(), state.PortalLog(p.dir)),
-		Logger:      bootstrapLogger,
+		FlagSweeper: &bootstrap.FlagSweepCore{
+			Dir:           p.dir,
+			List:          p.backend.List,
+			RunsHelper:    restorer.RunsHelper,
+			KeepsSaverOff: func(name string) bool { return keepsSaverOff(p.dir, name) },
+			OnPanel:       bootstrap.OnPanel,
+			Stop:          func(ctx context.Context, name string) error { return stopPanel(ctx, p.backend, p.dir, name) },
+			Logger:        bootstrapLogger,
+		},
+		Saver:    bootSaver{Ensurer: ensurer, host: p.host, saverDaemon: newSaverDaemon(p.dir)},
+		Protocol: zmx.ProtocolVersion,
+		Restore:  restorer,
+		LogPath:  resolver.AbbreviateHome(resolver.ProcessHome(), state.PortalLog(p.dir)),
+		Logger:   bootstrapLogger,
 	}
-	return bootstrap.Locked{Lock: bootstrapLock(p.dir), Owed: p.gate.Owed, Bootstrap: steps, Logger: bootstrapLogger}, nil
+	return bootstrap.Locked{LookAhead: restorer.LookAhead, Lock: bootstrapLock(p.dir), Owed: p.gate.Owed, Bootstrap: steps, Logger: bootstrapLogger}, nil
 }
 
 // holdBootstrapLock takes bootstrap.lock in the state directory dir alone, as
@@ -128,12 +137,19 @@ var holdBootstrapLock = func(ctx context.Context, dir string) (release func(), e
 	return bootstrap.Locked{Lock: bootstrapLock(dir), Logger: bootstrapLogger}.Hold(ctx)
 }
 
-// bootstrapLock takes bootstrap.lock in the state directory dir, bounded by
-// the run of a bootstrap restoring every entry sessions.json holds now.
+// bootstrapLock takes bootstrap.lock in the state directory dir, within
+// bootstrapLockWait.
 func bootstrapLock(dir string) func(ctx context.Context) (func(), error) {
 	return func(ctx context.Context) (func(), error) {
-		return state.AcquireBootstrapLock(ctx, dir, bootstrap.LockWait(savedEntries(dir)))
+		return state.AcquireBootstrapLock(ctx, dir, bootstrapLockWait(dir))
 	}
+}
+
+// bootstrapLockWait is the run of a bootstrap restoring every entry dir's
+// sessions.json holds now, and ending every session flagged there as waiting on
+// an older build's resume panel.
+func bootstrapLockWait(dir string) time.Duration {
+	return bootstrap.LockWait(savedEntries(dir), waitingOnPanels(dir))
 }
 
 // savedEntries counts the entries in dir's sessions.json, none when it can't
@@ -144,6 +160,17 @@ func savedEntries(dir string) int {
 		return 0
 	}
 	return idx.Len()
+}
+
+// waitingOnPanels counts the sessions flagged in dir as waiting on an older
+// build's resume panel, none when that can't be read, as the sweep then ends
+// none.
+func waitingOnPanels(dir string) int {
+	names, err := state.ResumePending.List(dir)
+	if err != nil {
+		return 0
+	}
+	return len(names)
 }
 
 // zmxCheck is the bootstrap's first step over the zmx directory dir, and

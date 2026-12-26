@@ -68,7 +68,7 @@ func TestLoadThemeKeys_DecodesAllThree(t *testing.T) {
 		},
 		{
 			name:    "all three alongside the pre-existing keys",
-			content: `{"session_list_mode":"by-tag","appearance":"dark","theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`,
+			content: `{"session_list_mode":"by-group","appearance":"dark","theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`,
 			want:    prefs.ThemeKeys{Theme: "nord", Light: "tokyo-night-day", Dark: "tokyo-night"},
 		},
 	}
@@ -97,7 +97,7 @@ func TestLoadThemeKeys_TolerantDecode(t *testing.T) {
 		{name: "a missing file", missing: true},
 		{name: "an empty file", content: ""},
 		{name: "corrupt unparseable JSON", content: "{invalid json!!!"},
-		{name: "valid JSON carrying none of the three keys", content: `{"session_list_mode":"by-tag"}`},
+		{name: "valid JSON carrying none of the three keys", content: `{"session_list_mode":"by-group"}`},
 		{name: "an empty object", content: `{}`},
 		{name: "the keys present but empty-string", content: `{"theme":"","theme_light":"","theme_dark":""}`},
 	}
@@ -174,11 +174,11 @@ func TestLoadThemeKeys_NoValidationOrNormalisation(t *testing.T) {
 }
 
 func TestSave_PreservesThemeKeys(t *testing.T) {
-	const seeded = `{"session_list_mode":"flat","appearance":"dark","theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`
+	const seeded = `{"session_list_mode":"by-state","appearance":"dark","theme":"nord","theme_light":"tokyo-night-day","theme_dark":"tokyo-night"}`
 	path := writePrefsFile(t, seeded)
 	store := prefs.NewStore(path)
 
-	if err := store.Save(prefs.ModeByTag); err != nil {
+	if err := store.Save(prefs.ModeByGroup); err != nil {
 		t.Fatalf("unexpected Save error: %v", err)
 	}
 
@@ -196,17 +196,17 @@ func TestSave_PreservesThemeKeys(t *testing.T) {
 	assertPrefsValue(t, decoded, "theme_light", "tokyo-night-day")
 	assertPrefsValue(t, decoded, "theme_dark", "tokyo-night")
 	assertPrefsValue(t, decoded, "appearance", "dark")
-	assertPrefsValue(t, decoded, "session_list_mode", "by-tag")
+	assertPrefsValue(t, decoded, "session_list_mode", "by-group")
 }
 
 func TestSave_PreservesRawAppearance(t *testing.T) {
 	t.Run("an appearance pin survives ten successive saves byte-identically", func(t *testing.T) {
-		path := writePrefsFile(t, `{"session_list_mode":"flat","appearance":"dark"}`)
+		path := writePrefsFile(t, `{"session_list_mode":"by-state","appearance":"dark"}`)
 		store := prefs.NewStore(path)
 
 		var first []byte
 		for i := range 10 {
-			if err := store.Save(prefs.ModeByTag); err != nil {
+			if err := store.Save(prefs.ModeByGroup); err != nil {
 				t.Fatalf("unexpected Save error on save %d: %v", i+1, err)
 			}
 			data, err := os.ReadFile(path)
@@ -229,7 +229,7 @@ func TestSave_PreservesRawAppearance(t *testing.T) {
 		path := writePrefsFile(t, `{"appearance":"sepia"}`)
 		store := prefs.NewStore(path)
 
-		if err := store.Save(prefs.ModeByProject); err != nil {
+		if err := store.Save(prefs.ModeMostRecent); err != nil {
 			t.Fatalf("unexpected Save error: %v", err)
 		}
 
@@ -241,7 +241,7 @@ func TestSave_OmitsEmptyThemeKeysAndAppearance(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "prefs.json")
 	store := prefs.NewStore(path)
 
-	if err := store.Save(prefs.ModeByTag); err != nil {
+	if err := store.Save(prefs.ModeByGroup); err != nil {
 		t.Fatalf("unexpected Save error: %v", err)
 	}
 
@@ -251,5 +251,5 @@ func TestSave_OmitsEmptyThemeKeysAndAppearance(t *testing.T) {
 			t.Errorf("written JSON carries %q = %v, want the key absent", key, value)
 		}
 	}
-	assertPrefsValue(t, decoded, "session_list_mode", "by-tag")
+	assertPrefsValue(t, decoded, "session_list_mode", "by-group")
 }

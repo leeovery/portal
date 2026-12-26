@@ -129,6 +129,45 @@ func TestAtomicWrite_Ordered(t *testing.T) {
 	})
 }
 
+func TestAtomicWrite_Unless(t *testing.T) {
+	overtaken := errors.New("another writer got there first")
+
+	t.Run("refused, it leaves the target as it is, returning why as it was given", func(t *testing.T) {
+		dir := t.TempDir()
+		target := filepath.Join(dir, "api.bin")
+		mustWrite(t, target, "the other's")
+
+		err := fileutil.AtomicWrite0600(target, []byte("mine"), fileutil.Unless(func() error { return overtaken }))
+
+		if !errors.Is(err, overtaken) || fileutil.IsWriteFailure(err) {
+			t.Errorf("AtomicWrite0600 = %v, want %v, no failure of the write", err, overtaken)
+		}
+		requireContent(t, target, "the other's")
+		requireNoTempFiles(t, dir)
+	})
+
+	t.Run("asked once the new content is synced, the target still the old one, it lets the write land", func(t *testing.T) {
+		dir := t.TempDir()
+		target := filepath.Join(dir, "api.bin")
+		mustWrite(t, target, "old")
+		var order []string
+		fileutil.AsTempSyncsForTest(t, func(string) { order = append(order, "synced") })
+
+		if err := fileutil.AtomicWrite0600(target, []byte("new"), fileutil.Unless(func() error {
+			order = append(order, "asked")
+			requireContent(t, target, "old")
+			return nil
+		})); err != nil {
+			t.Fatalf("AtomicWrite0600: %v", err)
+		}
+
+		if !slices.Equal(order, []string{"synced", "asked"}) {
+			t.Errorf("order = %v, want it asked last", order)
+		}
+		requireContent(t, target, "new")
+	})
+}
+
 // BenchmarkAtomicWrite measures what ordering costs a write of a
 // sessions.json-sized file, against the same write without its syncs.
 func BenchmarkAtomicWrite(b *testing.B) {

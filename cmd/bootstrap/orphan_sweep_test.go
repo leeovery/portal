@@ -22,6 +22,9 @@ var (
 	errGoneBeforeItsProof = fmt.Errorf("pid: %w", saverhost.ErrGone)
 )
 
+// Every made-up pid here is past macOS's highest, 99999, so none can be this
+// process's own, which the sweep passes over.
+
 // sweepFakes proves, signals and waits for exits for a sweep, recording each
 // in order. A pid with no entry in failed proves; one with no entry in
 // exitErrs finishes exiting once sent SIGKILL.
@@ -87,14 +90,14 @@ func run(t *testing.T, c *OrphanSweepCore) {
 }
 
 func TestSweepOrphanDaemons(t *testing.T) {
-	const saverPID = 1000
+	const saverPID = 101000
 
 	t.Run("it kills each proved orphan, proving each just before its kill and waiting for it to exit after", func(t *testing.T) {
 		f := &sweepFakes{}
 
-		run(t, f.sweep([]int{2001, 2002}, f.saver(saverPID, true, nil), nil))
+		run(t, f.sweep([]int{102001, 102002}, f.saver(saverPID, true, nil), nil))
 
-		if want := []string{"prove 2001", "SIGKILL 2001", "await 2001", "prove 2002", "SIGKILL 2002", "await 2002"}; !slices.Equal(f.events, want) {
+		if want := []string{"prove 102001", "SIGKILL 102001", "await 102001", "prove 102002", "SIGKILL 102002", "await 102002"}; !slices.Equal(f.events, want) {
 			t.Errorf("events = %q, want %q", f.events, want)
 		}
 	})
@@ -102,9 +105,9 @@ func TestSweepOrphanDaemons(t *testing.T) {
 	t.Run("it never kills the saver session's process, nor proves it", func(t *testing.T) {
 		f := &sweepFakes{}
 
-		run(t, f.sweep([]int{saverPID, 2001}, f.saver(saverPID, true, nil), nil))
+		run(t, f.sweep([]int{saverPID, 102001}, f.saver(saverPID, true, nil), nil))
 
-		if want := []string{"prove 2001", "SIGKILL 2001", "await 2001"}; !slices.Equal(f.events, want) {
+		if want := []string{"prove 102001", "SIGKILL 102001", "await 102001"}; !slices.Equal(f.events, want) {
 			t.Errorf("events = %q, want %q: the saver's process passed over", f.events, want)
 		}
 	})
@@ -112,9 +115,9 @@ func TestSweepOrphanDaemons(t *testing.T) {
 	t.Run("it never kills itself, nor proves itself", func(t *testing.T) {
 		f := &sweepFakes{}
 
-		run(t, f.sweep([]int{os.Getpid(), 2001}, f.saver(0, false, nil), nil))
+		run(t, f.sweep([]int{os.Getpid(), 102001}, f.saver(0, false, nil), nil))
 
-		if want := []string{"prove 2001", "SIGKILL 2001", "await 2001"}; !slices.Equal(f.events, want) {
+		if want := []string{"prove 102001", "SIGKILL 102001", "await 102001"}; !slices.Equal(f.events, want) {
 			t.Errorf("events = %q, want %q: this process passed over", f.events, want)
 		}
 	})
@@ -125,12 +128,12 @@ func TestSweepOrphanDaemons(t *testing.T) {
 		"has gone before its proof is read": errGoneBeforeItsProof,
 	} {
 		t.Run("a daemon whose proof "+name+" is never killed", func(t *testing.T) {
-			f := &sweepFakes{failed: map[int]error{2001: err}}
+			f := &sweepFakes{failed: map[int]error{102001: err}}
 
-			run(t, f.sweep([]int{2001, 2002}, f.saver(0, false, nil), nil))
+			run(t, f.sweep([]int{102001, 102002}, f.saver(0, false, nil), nil))
 
-			if got := f.killed(); !slices.Equal(got, []int{2002}) {
-				t.Errorf("killed = %v, want 2002 alone", got)
+			if got := f.killed(); !slices.Equal(got, []int{102002}) {
+				t.Errorf("killed = %v, want 102002 alone", got)
 			}
 		})
 	}
@@ -138,9 +141,9 @@ func TestSweepOrphanDaemons(t *testing.T) {
 	t.Run("with no saver session every proved daemon is an orphan", func(t *testing.T) {
 		f := &sweepFakes{}
 
-		run(t, f.sweep([]int{3001, 3002, 3003}, f.saver(0, false, nil), nil))
+		run(t, f.sweep([]int{103001, 103002, 103003}, f.saver(0, false, nil), nil))
 
-		if got := f.killed(); !slices.Equal(got, []int{3001, 3002, 3003}) {
+		if got := f.killed(); !slices.Equal(got, []int{103001, 103002, 103003}) {
 			t.Errorf("killed = %v, want all three", got)
 		}
 	})
@@ -157,7 +160,7 @@ func TestSweepOrphanDaemons(t *testing.T) {
 			sink := &logtest.Sink{}
 			f := &sweepFakes{}
 
-			run(t, f.sweep([]int{4001, 4002}, f.saver(read.pid, read.present, read.err), slog.New(sink).With("component", "bootstrap")))
+			run(t, f.sweep([]int{104001, 104002}, f.saver(read.pid, read.present, read.err), slog.New(sink).With("component", "bootstrap")))
 
 			if len(f.events) != 0 {
 				t.Errorf("events = %q, want nothing proved or signalled", f.events)
@@ -169,9 +172,9 @@ func TestSweepOrphanDaemons(t *testing.T) {
 	t.Run("it sends SIGKILL and nothing else", func(t *testing.T) {
 		f := &sweepFakes{}
 
-		run(t, f.sweep([]int{5001}, f.saver(0, false, nil), nil))
+		run(t, f.sweep([]int{105001}, f.saver(0, false, nil), nil))
 
-		if want := []string{"prove 5001", "SIGKILL 5001", "await 5001"}; !slices.Equal(f.events, want) {
+		if want := []string{"prove 105001", "SIGKILL 105001", "await 105001"}; !slices.Equal(f.events, want) {
 			t.Errorf("events = %q, want %q", f.events, want)
 		}
 	})
@@ -210,49 +213,49 @@ func TestSweepOrphanDaemons(t *testing.T) {
 
 	t.Run("an unprovable pid warns; one proved no orphan is a DEBUG", func(t *testing.T) {
 		sink := &logtest.Sink{}
-		f := &sweepFakes{failed: map[int]error{6001: errUnprovable, 6002: errNotTheSaversDaemon}}
+		f := &sweepFakes{failed: map[int]error{106001: errUnprovable, 106002: errNotTheSaversDaemon}}
 
-		run(t, f.sweep([]int{6001, 6002}, f.saver(0, false, nil), slog.New(sink).With("component", "bootstrap")))
+		run(t, f.sweep([]int{106001, 106002}, f.saver(0, false, nil), slog.New(sink).With("component", "bootstrap")))
 
 		warn := sink.Records().WithMessage("sweep: pid unprovable, skipping").AtExactLevel(slog.LevelWarn).Only(t, "the unprovable WARN")
-		if pid := warn.IntAttr(t, "target_pid"); pid != 6001 {
-			t.Errorf("unprovable target_pid = %d, want 6001", pid)
+		if pid := warn.IntAttr(t, "target_pid"); pid != 106001 {
+			t.Errorf("unprovable target_pid = %d, want 106001", pid)
 		}
 		debug := sink.Records().WithMessage("sweep: pid not proved an orphaned saver daemon, skipping").AtExactLevel(slog.LevelDebug).
 			Only(t, "the not-proved DEBUG")
-		if pid := debug.IntAttr(t, "target_pid"); pid != 6002 {
-			t.Errorf("not-proved target_pid = %d, want 6002", pid)
+		if pid := debug.IntAttr(t, "target_pid"); pid != 106002 {
+			t.Errorf("not-proved target_pid = %d, want 106002", pid)
 		}
 	})
 
 	t.Run("a kill that fails warns, and the sweep goes on", func(t *testing.T) {
 		sink := &logtest.Sink{}
-		f := &sweepFakes{signalErrs: map[int]error{8001: syscall.EPERM}}
+		f := &sweepFakes{signalErrs: map[int]error{108001: syscall.EPERM}}
 
-		run(t, f.sweep([]int{8001, 8002}, f.saver(0, false, nil), slog.New(sink).With("component", "bootstrap")))
+		run(t, f.sweep([]int{108001, 108002}, f.saver(0, false, nil), slog.New(sink).With("component", "bootstrap")))
 
-		if got := f.killed(); !slices.Equal(got, []int{8001, 8002}) {
+		if got := f.killed(); !slices.Equal(got, []int{108001, 108002}) {
 			t.Errorf("killed = %v, want both tried", got)
 		}
 		warn := sink.Records().WithMessage("sweep: kill failed").AtExactLevel(slog.LevelWarn).Only(t, "the kill WARN")
-		if pid := warn.IntAttr(t, "target_pid"); pid != 8001 {
-			t.Errorf("kill failed target_pid = %d, want 8001", pid)
+		if pid := warn.IntAttr(t, "target_pid"); pid != 108001 {
+			t.Errorf("kill failed target_pid = %d, want 108001", pid)
 		}
 	})
 
 	t.Run("an orphan that doesn't finish exiting warns, and the sweep goes on", func(t *testing.T) {
 		sink := &logtest.Sink{}
-		stillExiting := errors.New("pid 8001 still hadn't finished exiting 2s later")
-		f := &sweepFakes{exitErrs: map[int]error{8001: stillExiting}}
+		stillExiting := errors.New("pid 108001 still hadn't finished exiting 2s later")
+		f := &sweepFakes{exitErrs: map[int]error{108001: stillExiting}}
 
-		run(t, f.sweep([]int{8001, 8002}, f.saver(0, false, nil), slog.New(sink).With("component", "bootstrap")))
+		run(t, f.sweep([]int{108001, 108002}, f.saver(0, false, nil), slog.New(sink).With("component", "bootstrap")))
 
-		if want := []string{"prove 8001", "SIGKILL 8001", "await 8001", "prove 8002", "SIGKILL 8002", "await 8002"}; !slices.Equal(f.events, want) {
+		if want := []string{"prove 108001", "SIGKILL 108001", "await 108001", "prove 108002", "SIGKILL 108002", "await 108002"}; !slices.Equal(f.events, want) {
 			t.Errorf("events = %q, want %q", f.events, want)
 		}
 		warn := sink.Records().WithMessage("sweep: kill failed").AtExactLevel(slog.LevelWarn).Only(t, "the kill WARN")
-		if pid := warn.IntAttr(t, "target_pid"); pid != 8001 {
-			t.Errorf("kill failed target_pid = %d, want 8001", pid)
+		if pid := warn.IntAttr(t, "target_pid"); pid != 108001 {
+			t.Errorf("kill failed target_pid = %d, want 108001", pid)
 		}
 	})
 
@@ -266,7 +269,7 @@ func TestSweepOrphanDaemons(t *testing.T) {
 		t.Run("a sweep with no "+name+" kills nothing", func(t *testing.T) {
 			sink := &logtest.Sink{}
 			f := &sweepFakes{}
-			c := f.sweep([]int{9001}, f.saver(0, false, nil), slog.New(sink).With("component", "bootstrap"))
+			c := f.sweep([]int{109001}, f.saver(0, false, nil), slog.New(sink).With("component", "bootstrap"))
 			unwire(c)
 
 			run(t, c)

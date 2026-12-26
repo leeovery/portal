@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/log"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/project"
@@ -1201,7 +1202,9 @@ type stubProjectStore struct {
 	projects []project.Project
 }
 
-func (s *stubProjectStore) List() ([]project.Project, error) { return s.projects, nil }
+func (s *stubProjectStore) Load() (project.Catalog, error) {
+	return project.Catalog{Projects: s.projects}, nil
+}
 func (s *stubProjectStore) CleanStale() ([]project.Project, error) {
 	return s.projects, nil
 }
@@ -1225,11 +1228,17 @@ type stubProjectEditor struct{}
 
 func (s *stubProjectEditor) Rename(_, _, _ string) error { return nil }
 
-func (s *stubProjectEditor) AddTag(_, _ string) error { return nil }
+func (s *stubProjectEditor) SetExistingGroup(_, _, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
 
-func (s *stubProjectEditor) RemoveTag(_, _ string) error { return nil }
+func (s *stubProjectEditor) SetNewGroup(_, _, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
 
-func (s *stubProjectEditor) ReplaceTag(_, _, _ string) error { return nil }
+func (s *stubProjectEditor) ClearGroup(_, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
 
 type stubAliasEditor struct {
 	aliases map[string]string
@@ -1247,13 +1256,9 @@ func (s *stubAliasEditor) SetAndSave(name, path, _ string) error {
 	s.aliases[name] = path
 	return nil
 }
-func (s *stubAliasEditor) DeleteAndSave(name, _ string) (bool, error) {
-	_, ok := s.aliases[name]
-	if !ok {
-		return false, nil
-	}
+func (s *stubAliasEditor) DeleteNaming(name, _ string, _ func(string) bool) (string, error) {
 	delete(s.aliases, name)
-	return true, nil
+	return "", nil
 }
 
 func testPickerDeps() tui.Deps {
@@ -1279,8 +1284,8 @@ func TestBuildTUIModel(t *testing.T) {
 		if m.InitialFilter() != "" {
 			t.Errorf("InitialFilter() = %q, want empty", m.InitialFilter())
 		}
-		if m.CommandPending() {
-			t.Error("CommandPending() = true, want false")
+		if m.StartingSession() {
+			t.Error("StartingSession() = true, want false")
 		}
 		if m.CurrentSession() != "" {
 			t.Errorf("CurrentSession() = %q, want empty", m.CurrentSession())
@@ -1290,16 +1295,16 @@ func TestBuildTUIModel(t *testing.T) {
 		}
 	})
 
-	t.Run("command creates model in command-pending mode", func(t *testing.T) {
+	t.Run("a command opens it on the new-session card", func(t *testing.T) {
 		deps := testPickerDeps()
 
 		m := buildTUIModel(deps, pickerLanding{}, []string{"claude"})
 
-		if !m.CommandPending() {
-			t.Error("CommandPending() = false, want true")
+		if !m.StartingSession() {
+			t.Error("StartingSession() = false, want true")
 		}
-		if m.ActivePage() != tui.PageProjects {
-			t.Errorf("ActivePage() = %d, want PageProjects (1)", m.ActivePage())
+		if m.ActivePage() != tui.PageSessions {
+			t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 		}
 		wantCmd := []string{"claude"}
 		gotCmd := m.Command()
@@ -1321,24 +1326,25 @@ func TestBuildTUIModel(t *testing.T) {
 		if m.InitialFilter() != "myapp" {
 			t.Errorf("InitialFilter() = %q, want %q", m.InitialFilter(), "myapp")
 		}
-		if m.CommandPending() {
-			t.Error("CommandPending() = true, want false")
+		if m.StartingSession() {
+			t.Error("StartingSession() = true, want false")
 		}
 	})
 
-	t.Run("command and filter combines both", func(t *testing.T) {
+	t.Run("a command and a filter open it on the card with the filter typed", func(t *testing.T) {
 		deps := testPickerDeps()
 
 		m := buildTUIModel(deps, pickerLanding{filter: "myapp"}, []string{"claude"})
 
-		if m.InitialFilter() != "myapp" {
-			t.Errorf("InitialFilter() = %q, want %q", m.InitialFilter(), "myapp")
+		sized, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+		if view := ansi.Strip(sized.View().Content); m.InitialFilter() != "" || !strings.Contains(view, "/ myapp") {
+			t.Errorf("InitialFilter() = %q, want the filter typed in the card:\n%s", m.InitialFilter(), view)
 		}
-		if !m.CommandPending() {
-			t.Error("CommandPending() = false, want true")
+		if !m.StartingSession() {
+			t.Error("StartingSession() = false, want true")
 		}
-		if m.ActivePage() != tui.PageProjects {
-			t.Errorf("ActivePage() = %d, want PageProjects (1)", m.ActivePage())
+		if m.ActivePage() != tui.PageSessions {
+			t.Errorf("ActivePage() = %d, want PageSessions", m.ActivePage())
 		}
 	})
 
@@ -1350,9 +1356,6 @@ func TestBuildTUIModel(t *testing.T) {
 
 		if m.CurrentSession() != "my-session" {
 			t.Errorf("CurrentSession() = %q, want %q", m.CurrentSession(), "my-session")
-		}
-		if m.SessionListTitle() != "Sessions (current: my-session)" {
-			t.Errorf("SessionListTitle() = %q, want %q", m.SessionListTitle(), "Sessions (current: my-session)")
 		}
 	})
 
@@ -1367,7 +1370,7 @@ func TestBuildTUIModel(t *testing.T) {
 		}
 	})
 
-	t.Run("project and alias editors wired enables edit modal", func(t *testing.T) {
+	t.Run("project and alias editors wired enables a project's card", func(t *testing.T) {
 		projects := []project.Project{
 			{Path: "/code/portal", Name: "portal"},
 		}
@@ -1383,15 +1386,15 @@ func TestBuildTUIModel(t *testing.T) {
 		// 11 detection resolves. Deliver the reply as the live program does, or the
 		// asserted content is never painted.
 		model, _ = model.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 0x0b, G: 0x0c, B: 0x14, A: 0xff}})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+		model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{{Name: "portal-a1b2", Dir: "/code/portal"}}})
 		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: projects})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
 
 		view := model.View().Content
-		if !strings.Contains(view, "Edit Project") {
-			t.Errorf("expected edit modal to open when editors are wired, got view:\n%s", view)
+		if !strings.Contains(view, "Edit project") {
+			t.Errorf("e opened no card with the editors wired:\n%s", view)
 		}
 	})
 }
@@ -1411,7 +1414,7 @@ func TestBuildTUIModel_Bootstrapping(t *testing.T) {
 		}
 	})
 
-	t.Run("not bootstrapping starts on sessions page", func(t *testing.T) {
+	t.Run("not bootstrapping starts on the list", func(t *testing.T) {
 		deps := testPickerDeps()
 
 		m := buildTUIModel(deps, pickerLanding{}, nil)
@@ -1421,16 +1424,6 @@ func TestBuildTUIModel_Bootstrapping(t *testing.T) {
 		}
 		if m.Bootstrapping() {
 			t.Error("Bootstrapping() = true, want false")
-		}
-	})
-
-	t.Run("by default starts on sessions page", func(t *testing.T) {
-		deps := testPickerDeps()
-
-		m := buildTUIModel(deps, pickerLanding{}, nil)
-
-		if m.ActivePage() != tui.PageSessions {
-			t.Errorf("ActivePage() = %d, want PageSessions (%d)", m.ActivePage(), tui.PageSessions)
 		}
 	})
 
@@ -1985,7 +1978,7 @@ func TestOpenCommand_NoArgs_NoFilter_LaunchesPicker(t *testing.T) {
 	}
 }
 
-func TestOpenCommand_CommandNoTarget_ExecFlag_OpensProjectsPicker(t *testing.T) {
+func TestOpenCommand_CommandNoTarget_ExecFlag_OpensTheNewSessionCard(t *testing.T) {
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: &nopRunner{}})
 
 	lister := &recordingFilterLister{}
@@ -2025,14 +2018,14 @@ func TestOpenCommand_CommandNoTarget_ExecFlag_OpensProjectsPicker(t *testing.T) 
 	}
 
 	if !tuiCalled {
-		t.Fatal("openTUIFunc must be called for a command with no target (Projects-mode picker)")
+		t.Fatal("openTUIFunc must be called for a command with no target (the picker on its new-session card)")
 	}
 	if got := shapeOfLanding(gotLanding); got != (landingShape{}) {
 		t.Errorf("landing = %+v, want the zero landing", got)
 	}
 	wantCmd := []string{"claude"}
 	if !slices.Equal(gotCommand, wantCmd) {
-		t.Errorf("command = %v, want %v (threaded into Projects mode)", gotCommand, wantCmd)
+		t.Errorf("command = %v, want %v (handed to the picker)", gotCommand, wantCmd)
 	}
 	if sessionCalled || pathCalled {
 		t.Error("no resolution outcome (attach/mint) may fire on the no-target command path — the command-on-attach guard must not run")
@@ -2042,7 +2035,7 @@ func TestOpenCommand_CommandNoTarget_ExecFlag_OpensProjectsPicker(t *testing.T) 
 	}
 }
 
-func TestOpenCommand_CommandNoTarget_DashDash_OpensProjectsPicker(t *testing.T) {
+func TestOpenCommand_CommandNoTarget_DashDash_OpensTheNewSessionCard(t *testing.T) {
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: &nopRunner{}})
 
 	lister := &recordingFilterLister{}
@@ -2082,14 +2075,14 @@ func TestOpenCommand_CommandNoTarget_DashDash_OpensProjectsPicker(t *testing.T) 
 	}
 
 	if !tuiCalled {
-		t.Fatal("openTUIFunc must be called for a -- command with no target (Projects-mode picker)")
+		t.Fatal("openTUIFunc must be called for a -- command with no target (the picker on its new-session card)")
 	}
 	if got := shapeOfLanding(gotLanding); got != (landingShape{}) {
 		t.Errorf("landing = %+v, want the zero landing", got)
 	}
 	wantCmd := []string{"claude"}
 	if !slices.Equal(gotCommand, wantCmd) {
-		t.Errorf("command = %v, want %v (threaded into Projects mode)", gotCommand, wantCmd)
+		t.Errorf("command = %v, want %v (handed to the picker)", gotCommand, wantCmd)
 	}
 	if sessionCalled || pathCalled {
 		t.Error("no resolution outcome (attach/mint) may fire on the no-target command path — the command-on-attach guard must not run")

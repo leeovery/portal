@@ -25,7 +25,16 @@ func rowActionModel(t *testing.T, lister *rowActionLister, killer SessionKiller,
 	m := New(lister, WithKiller(killer), WithLabeller(labeller))
 	updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	updated, _ = updated.Update(SessionsMsg{Sessions: lister.sessions})
-	return updated.(Model)
+	m = updated.(Model)
+	m.moveSessionCursor(lister.sessions[0].Name)
+	return m
+}
+
+// done waits for what m has under way for sessions to be over, its end not taken in.
+func done(m Model) {
+	for _, a := range m.acts {
+		<-a.ended
+	}
 }
 
 // pressKeys sends each key in turn, returning the model and the last key's command.
@@ -55,9 +64,9 @@ func quits(cmd tea.Cmd) bool {
 	return cmd != nil && reflect.ValueOf(cmd).Pointer() == reflect.ValueOf(tea.Quit).Pointer()
 }
 
-// assertFlashedAndOpen holds m to showing want in its flash, still open on the
-// sessions page with rows.
-func assertFlashedAndOpen(t *testing.T, m Model, next tea.Cmd, want string, rows []string) {
+// assertSaidAndOpen holds m to its band saying want, still open on the list with
+// rows.
+func assertSaidAndOpen(t *testing.T, m Model, next tea.Cmd, want string, rows []string) {
 	t.Helper()
 	if quits(next) {
 		t.Error("the picker quit")
@@ -65,8 +74,8 @@ func assertFlashedAndOpen(t *testing.T, m Model, next tea.Cmd, want string, rows
 	if m.modal != modalNone {
 		t.Errorf("modal = %v, want none", m.modal)
 	}
-	if m.flashText != want {
-		t.Errorf("flash = %q, want %q", m.flashText, want)
+	if _, band, _ := m.activeNoticeBand(); band.text != want {
+		t.Errorf("the band says %q, want %q", band.text, want)
 	}
 	if view := ansi.Strip(m.View().Content); !strings.Contains(view, want) {
 		t.Errorf("the frame does not show %q:\n%s", want, view)
@@ -79,10 +88,10 @@ func assertFlashedAndOpen(t *testing.T, m Model, next tea.Cmd, want string, rows
 	}
 }
 
-func TestRowActions_FailuresFlashAndKeepThePickerOpen(t *testing.T) {
+func TestRowActions_FailuresAreSaidAndKeepThePickerOpen(t *testing.T) {
 	sessions := []Session{{Name: "alpha"}, {Name: "bravo"}}
 
-	t.Run("a failed kill flashes its words and still refreshes the rows", func(t *testing.T) {
+	t.Run("a failed kill is said in its words and still refreshes the rows", func(t *testing.T) {
 		lister := &rowActionLister{sessions: sessions}
 		killer := &killerStub{err: errors.New("No session found: alpha")}
 		m := rowActionModel(t, lister, killer, &recordingLabeller{})
@@ -91,10 +100,10 @@ func TestRowActions_FailuresFlashAndKeepThePickerOpen(t *testing.T) {
 		lister.sessions = []Session{{Name: "bravo"}}
 		m, next := land(t, m, cmd)
 
-		assertFlashedAndOpen(t, m, next, "No session found: alpha", []string{"bravo"})
+		assertSaidAndOpen(t, m, next, "No session found: alpha", []string{"bravo"})
 	})
 
-	t.Run("a failed kill whose refresh fails too keeps its own flash and the last rows", func(t *testing.T) {
+	t.Run("a failed kill whose refresh fails too is said alone over the last rows", func(t *testing.T) {
 		lister := &rowActionLister{sessions: sessions}
 		killer := &killerStub{err: errors.New("session alpha is not answering; the kill may still land")}
 		m := rowActionModel(t, lister, killer, &recordingLabeller{})
@@ -103,10 +112,10 @@ func TestRowActions_FailuresFlashAndKeepThePickerOpen(t *testing.T) {
 		lister.err = errors.New("zmx: listing timed out")
 		m, next := land(t, m, cmd)
 
-		assertFlashedAndOpen(t, m, next, "session alpha is not answering; the kill may still land", []string{"alpha", "bravo"})
+		assertSaidAndOpen(t, m, next, "session alpha is not answering; the kill may still land", []string{"alpha", "bravo"})
 	})
 
-	t.Run("a refused label flashes its words over the refreshed rows", func(t *testing.T) {
+	t.Run("a refused label is said in its words over the refreshed rows", func(t *testing.T) {
 		lister := &rowActionLister{sessions: sessions}
 		refusal := errors.New("label refused: it holds a control or formatting character, such as a newline, tab or escape")
 		m := rowActionModel(t, lister, &killerStub{}, &recordingLabeller{err: refusal})
@@ -114,7 +123,7 @@ func TestRowActions_FailuresFlashAndKeepThePickerOpen(t *testing.T) {
 		m, cmd := pressKeys(m, press('r'), press('\u200b'), keyEnter)
 		m, next := land(t, m, cmd)
 
-		assertFlashedAndOpen(t, m, next, refusal.Error(), []string{"alpha", "bravo"})
+		assertSaidAndOpen(t, m, next, refusal.Error(), []string{"alpha", "bravo"})
 	})
 
 	t.Run("a refresh that fails after a kill flashes and keeps the last rows", func(t *testing.T) {
@@ -129,7 +138,7 @@ func TestRowActions_FailuresFlashAndKeepThePickerOpen(t *testing.T) {
 		if killer.killedName != "alpha" {
 			t.Errorf("killed %q, want alpha", killer.killedName)
 		}
-		assertFlashedAndOpen(t, m, next, "zmx: listing timed out", []string{"alpha", "bravo"})
+		assertSaidAndOpen(t, m, next, "zmx: listing timed out", []string{"alpha", "bravo"})
 	})
 
 	t.Run("any later listing that fails flashes and keeps the last rows", func(t *testing.T) {
@@ -139,7 +148,7 @@ func TestRowActions_FailuresFlashAndKeepThePickerOpen(t *testing.T) {
 		lister.err = errors.New("zmx: listing timed out")
 		m, next := land(t, m, m.fetchSessionsCmd())
 
-		assertFlashedAndOpen(t, m, next, "zmx: listing timed out", []string{"alpha", "bravo"})
+		assertSaidAndOpen(t, m, next, "zmx: listing timed out", []string{"alpha", "bravo"})
 		if m.ListError() != nil {
 			t.Errorf("ListError() = %v, want nil once rows were shown", m.ListError())
 		}
@@ -252,10 +261,10 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 
 		m, next := pressKeys(m, keyEnter)
 
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 
-	t.Run("k confirms, tries the kill and flashes the killer's words", func(t *testing.T) {
+	t.Run("k confirms, tries the kill and says the killer's words", func(t *testing.T) {
 		killer := &killerStub{err: errors.New("session wedged-Lp4s is not answering; the kill may still land")}
 		m := rowActionModel(t, &rowActionLister{sessions: sessions}, killer, &recordingLabeller{})
 
@@ -269,31 +278,30 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 		if killer.killedName != "wedged-Lp4s" {
 			t.Errorf("killed %q, want wedged-Lp4s tried", killer.killedName)
 		}
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; the kill may still land", []string{"wedged-Lp4s", "zulu"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; the kill may still land", []string{"zulu", "wedged-Lp4s"})
 	})
 
-	t.Run("r flashes the labeller's refusal", func(t *testing.T) {
+	t.Run("r says the labeller's refusal", func(t *testing.T) {
 		labeller := &recordingLabeller{err: errors.New("session wedged-Lp4s is not answering; its label is unchanged")}
 		m := rowActionModel(t, &rowActionLister{sessions: sessions}, &killerStub{}, labeller)
 
 		m, cmd := pressKeys(m, press('r'), press('x'), keyEnter)
 		m, next := land(t, m, cmd)
 
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; its label is unchanged", []string{"wedged-Lp4s", "zulu"})
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; its label is unchanged", []string{"zulu", "wedged-Lp4s"})
 	})
 
-	t.Run("Enter from its preview flashes on the list and attaches nothing", func(t *testing.T) {
+	t.Run("Enter from its preview flashes and attaches nothing", func(t *testing.T) {
 		m := rowActionModel(t, &rowActionLister{sessions: sessions}, &killerStub{}, &recordingLabeller{})
-		m.activePage = pagePreview
-		m.preview = NewPreviewModel(sessions[0], previewNotAnswering, 120, 40)
-
-		updated, next := m.Update(previewOpenMsg{Session: "wedged-Lp4s"})
-		m = updated.(Model)
-
-		if m.ActivePage() != PageSessions {
-			t.Errorf("page = %v, want the list the refusal is read on", m.ActivePage())
+		m.history = newPreviewHistory(historyFor(t, "hi", sessions))
+		m, _ = pressKeys(m, keySpaceMsg())
+		if !previewing(m) {
+			t.Fatal("fixture: Space did not open the preview")
 		}
-		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
+
+		m, next := pressKeys(m, keyEnter)
+
+		assertSaidAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 
 	t.Run("the one marked session of a multi-select flashes and attaches nothing", func(t *testing.T) {
@@ -303,7 +311,7 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 
 		updated, next := m.handleMultiSelectEnter()
 
-		assertFlashedAndOpen(t, updated.(Model), next, "session wedged-Lp4s is not answering; nothing was opened", []string{"wedged-Lp4s", "zulu"})
+		assertSaidAndOpen(t, updated.(Model), next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 }
 
@@ -312,9 +320,9 @@ func TestRowActions_EveryOpenOfAnAnsweringSessionAttaches(t *testing.T) {
 	opens := map[string]func(Model) (tea.Model, tea.Cmd){
 		"Enter": func(m Model) (tea.Model, tea.Cmd) { return m.Update(keyEnter) },
 		"preview Enter": func(m Model) (tea.Model, tea.Cmd) {
-			m.activePage = pagePreview
-			m.preview = NewPreviewModel(sessions[0], "", 120, 40)
-			return m.Update(previewOpenMsg{Session: "alpha"})
+			m.history = newPreviewHistory(historyFor(t, "hi", sessions))
+			m, _ = pressKeys(m, keySpaceMsg())
+			return m.Update(keyEnter)
 		},
 		"multi-select Enter": func(m Model) (tea.Model, tea.Cmd) {
 			m.multiSelectMode = true

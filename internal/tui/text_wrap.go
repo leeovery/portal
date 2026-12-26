@@ -47,9 +47,9 @@ func joiningGap(before, row wrappedRow, joined string) string {
 // the width, and the cut is marked all the same.
 func cutRow(beyond string, width int, ellipsis string) string {
 	if ansi.StringWidth(beyond) > width {
-		return ansi.Truncate(beyond, width, ellipsis)
+		return cutCells(beyond, width, ellipsis)
 	}
-	return ansi.Truncate(beyond, width-ansi.StringWidth(ellipsis), "") + ellipsis
+	return cutCells(beyond, width-ansi.StringWidth(ellipsis), "") + ellipsis
 }
 
 func wrappedLines(text string, width int) []string {
@@ -81,9 +81,40 @@ func rowTexts(rows []wrappedRow) []string {
 func wrappedRows(text string, width int) []wrappedRow {
 	var rows []wrappedRow
 	for i, line := range strings.Split(text, "\n") {
-		rows = append(rows, lineRows(withoutMarksOnSpace(cellSpaces.Replace(line)), width, i)...)
+		held, given := holdKeycaps(withoutMarksOnSpace(cellSpaces.Replace(line)))
+		for _, row := range lineRows(held, width, i) {
+			row.text = given.Replace(row.text)
+			rows = append(rows, row)
+		}
 	}
 	return rows
+}
+
+// ansi.Wrap, as ansi.Truncate does (cutCells), counts a keycap as one cell and
+// parts its digit from the rest of it. So each is wrapped as a character of two
+// cells the line does not hold, which given hands back.
+func holdKeycaps(line string) (held string, given *strings.Replacer) {
+	const firstWideRune = 0x20000
+	free := rune(firstWideRune)
+	var out strings.Builder
+	var pairs []string
+	standIns := map[string]string{}
+	var state byte
+	for rest := line; rest != ""; {
+		seq, _, n, next := ansi.DecodeSequence(rest, state, nil)
+		if cluster, width := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth); !isEscape(seq) && rest[0] < utf8.RuneSelf && width > 1 {
+			if standIns[cluster] == "" {
+				free = absentRune(line, free)
+				standIns[cluster] = string(free)
+				free++
+				pairs = append(pairs, standIns[cluster], cluster)
+			}
+			seq, n = standIns[cluster], len(cluster)
+		}
+		out.WriteString(seq)
+		rest, state = rest[n:], next
+	}
+	return out.String(), strings.NewReplacer(pairs...)
 }
 
 // A combining mark, joiner or other zero-width character after whitespace sits
@@ -143,7 +174,8 @@ func lineRows(line string, width, index int) []wrappedRow {
 // text must carry no escape sequence, as a hyphen inside one would be swapped
 // too.
 func spaceWrappedRows(text string, width int) []wrappedRow {
-	standIn := string(absentPrivateUseRune(text))
+	const firstPrivateUseRune = 0xe000
+	standIn := string(absentRune(text, firstPrivateUseRune))
 	rows := wrappedRows(strings.ReplaceAll(text, "-", standIn), width)
 	for i := range rows {
 		rows[i].text = strings.ReplaceAll(rows[i].text, standIn, "-")
@@ -151,8 +183,9 @@ func spaceWrappedRows(text string, width int) []wrappedRow {
 	return rows
 }
 
-func absentPrivateUseRune(text string) rune {
-	r := rune(0xe000)
+// absentRune is the first rune from from on that text doesn't hold.
+func absentRune(text string, from rune) rune {
+	r := from
 	for strings.ContainsRune(text, r) {
 		r++
 	}
@@ -291,19 +324,14 @@ func rowAndCarry(line string, width int) (head, carry string, dropped bool) {
 	return splitAtWidth(line, width)
 }
 
-// A grapheme wider than the width fits in no row at all: ansi.Truncate drops it
-// and ansi.TruncateLeft hands it back whole, so it is dropped here rather than
-// left to re-present the same line forever. The escape sequences before it are
-// kept, as a sequence cut in two would show as text. A grapheme the cut falls
-// across is dropped by both, and the marks after it go with it. dropped says
+// A grapheme wider than the width fits in no row at all, so it is dropped here
+// rather than left to re-present the same line forever. The escape sequences
+// before it are kept, as a sequence cut in two would show as text. dropped says
 // whether a grapheme was.
 func splitAtWidth(line string, width int) (head, rest string, dropped bool) {
-	head, rest = ansi.Truncate(line, width, ""), ansi.TruncateLeft(line, width, "")
-	switch lineWidth := ansi.StringWidth(line); {
-	case ansi.StringWidth(rest) == lineWidth:
+	head, rest = cutCells(line, width, ""), dropCells(line, width)
+	if ansi.StringWidth(rest) == ansi.StringWidth(line) {
 		return head, withoutFirstShown(line), true
-	case ansi.StringWidth(head)+ansi.StringWidth(rest) < lineWidth:
-		return head, withoutLeadingMarks(rest, 0), true
 	}
 	return head, rest, false
 }
@@ -336,13 +364,6 @@ func withoutLeadingMarks(line string, state byte) string {
 		line, state = line[n:], next
 	}
 	return kept.String() + line
-}
-
-func clampToWidth(line string, width int) string {
-	if ansi.StringWidth(line) <= width {
-		return line
-	}
-	return ansi.Truncate(line, width, "")
 }
 
 // The whitespace ansi.Wrap breaks a line at and consumes: every space but the

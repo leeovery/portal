@@ -18,14 +18,14 @@ import (
 )
 
 func TestPrintsAFixturesFrameAsTextAtItsSize(t *testing.T) {
-	out := capturing(t, "--fixture", "sessions-flat", "--print")
+	out := capturing(t, "--fixture", "sessions-few", "--print")
 
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 	if len(lines) != 40 {
 		t.Errorf("printed %d lines, want the frame's 40", len(lines))
 	}
 	if !strings.Contains(out, "P O R T A L") || !strings.Contains(out, "orchard-pipeline-codify") {
-		t.Errorf("printed\n%s\nwant the sessions page", out)
+		t.Errorf("printed\n%s\nwant the list", out)
 	}
 	if strings.ContainsRune(out, ansi.ESC) {
 		t.Errorf("printed escape codes:\n%q\nwant text alone", out)
@@ -38,18 +38,18 @@ func TestPrintsAFixturesFrameAsTextAtItsSize(t *testing.T) {
 }
 
 func TestPrintsItsColoursWithAnsi(t *testing.T) {
-	out := capturing(t, "--fixture", "sessions-flat", "--print", "--ansi")
+	out := capturing(t, "--fixture", "sessions-few", "--print", "--ansi")
 
 	if !strings.ContainsRune(out, ansi.ESC) {
 		t.Errorf("printed\n%s\nwant it in colour", out)
 	}
-	if text := capturing(t, "--fixture", "sessions-flat", "--print"); capture.Plain(out) != text {
+	if text := capturing(t, "--fixture", "sessions-few", "--print"); capture.Plain(out) != text {
 		t.Errorf("in colour, the frame reads\n%s\nwant it to read as it does without\n%s", capture.Plain(out), text)
 	}
 }
 
 func TestPrintsAtTheSizeGiven(t *testing.T) {
-	out := capturing(t, "--fixture", "sessions-flat", "--print", "--size", "100x20")
+	out := capturing(t, "--fixture", "sessions-few", "--print", "--size", "100x20")
 
 	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 	if len(lines) != 20 {
@@ -62,13 +62,12 @@ func TestPrintsAtTheSizeGiven(t *testing.T) {
 	}
 }
 
-// A surface pins its size, so the size asked for can't decide which of the
-// card and the degraded stack is printed.
-func TestPrintsAPinnedSurfaceAtItsOwnSize(t *testing.T) {
-	out := capturing(t, "--fixture", "resume-panel-waiting-degraded", "--print", "--size", "120x40")
+// A geometry fixture is its size, so the size asked for doesn't move it.
+func TestPrintsAGeometryFixtureAtItsOwnSize(t *testing.T) {
+	out := capturing(t, "--fixture", "theme-panel-min-height-message", "--print", "--size", "120x40")
 
-	if lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n"); len(lines) != 10 {
-		t.Errorf("printed %d lines, want the surface's pinned 10", len(lines))
+	if lines, want := strings.Split(strings.TrimSuffix(out, "\n"), "\n"), tui.ThemePanelFloorTerminalHeight(); len(lines) != want {
+		t.Errorf("printed %d lines, want the fixture's declared %d", len(lines), want)
 	}
 }
 
@@ -93,19 +92,19 @@ func TestRefusesWhatTheCommandLineCantMean(t *testing.T) {
 		{name: "no fixture printed", args: []string{"--print"}, want: "--fixture is required " + available},
 		{name: "no fixture live", args: []string{}, want: "--fixture is required " + available},
 		{name: "an unknown fixture", args: []string{"--fixture", "sessions-2", "--print"}, want: `unknown fixture "sessions-2" ` + listed},
-		{name: "a size live", args: []string{"--fixture", "sessions-flat", "--size", "80x24"}, want: "--size takes --print: live, the terminal gives the size"},
-		{name: "colours live", args: []string{"--fixture", "sessions-flat", "--ansi"}, want: "--ansi takes --print: live, the frame is drawn in colour"},
-		{name: "an argument", args: []string{"--fixture", "sessions-flat", "--print", "now"}, want: `unexpected argument "now"`},
-		{name: "a malformed size", args: []string{"--fixture", "sessions-flat", "--print", "--size", "120"}, want: `--size "120": give it as WxH, such as 120x40`},
-		{name: "live without a terminal", args: []string{"--fixture", "sessions-flat"}, want: "the live view needs a terminal: --print draws without one"},
-		{name: "frames for no fixture", args: []string{"--frames", t.TempDir(), "sessions-flat", "sessions-2"}, want: `--frames: unknown fixture "sessions-2" ` + listed},
+		{name: "a size live", args: []string{"--fixture", "sessions-few", "--size", "80x24"}, want: "--size takes --print: live, the terminal gives the size"},
+		{name: "colours live", args: []string{"--fixture", "sessions-few", "--ansi"}, want: "--ansi takes --print: live, the frame is drawn in colour"},
+		{name: "an argument", args: []string{"--fixture", "sessions-few", "--print", "now"}, want: `unexpected argument "now"`},
+		{name: "a malformed size", args: []string{"--fixture", "sessions-few", "--print", "--size", "120"}, want: `--size "120": give it as WxH, such as 120x40`},
+		{name: "live without a terminal", args: []string{"--fixture", "sessions-few"}, want: "the live view needs a terminal: --print draws without one"},
+		{name: "frames for no fixture", args: []string{"--frames", t.TempDir(), "sessions-few", "sessions-2"}, want: `--frames: unknown fixture "sessions-2" ` + listed},
 		{name: "frames in another theme", args: []string{"--theme", "nord", "--frames", t.TempDir()}, want: "--frames takes the fixtures' names alone, not --theme"},
-		{name: "frames printed", args: []string{"--frames", t.TempDir(), "--print", "--fixture", "sessions-flat"}, want: "--frames takes the fixtures' names alone, not --fixture, --print"},
-		{name: "a flag after the frames' names", args: []string{"--frames", t.TempDir(), "sessions-flat", "--theme", "nord"}, want: "--frames takes the fixtures' names alone, not --theme"},
-		{name: "frames into no directory", args: []string{"--frames=", "sessions-flat"}, want: "--frames takes the directory to write the frames into"},
-		{name: "a flag there isn't", args: []string{"--fixture", "sessions-flat", "--nope"}, want: "flag provided but not defined: -nope (--help lists the flags)"},
+		{name: "frames printed", args: []string{"--frames", t.TempDir(), "--print", "--fixture", "sessions-few"}, want: "--frames takes the fixtures' names alone, not --fixture, --print"},
+		{name: "a flag after the frames' names", args: []string{"--frames", t.TempDir(), "sessions-few", "--theme", "nord"}, want: "--frames takes the fixtures' names alone, not --theme"},
+		{name: "frames into no directory", args: []string{"--frames=", "sessions-few"}, want: "--frames takes the directory to write the frames into"},
+		{name: "a flag there isn't", args: []string{"--fixture", "sessions-few", "--nope"}, want: "flag provided but not defined: -nope (--help lists the flags)"},
 		{name: "a flag's value missing", args: []string{"--fixture"}, want: "flag needs an argument: -fixture (--help lists the flags)"},
-		{name: "a scenario and a fixture", args: []string{"--scenario", "portal-cold", "--fixture", "sessions-flat"}, want: "--scenario and --fixture: name one"},
+		{name: "a scenario and a fixture", args: []string{"--scenario", "portal-cold", "--fixture", "sessions-few"}, want: "--scenario and --fixture: name one"},
 		{name: "a scenario printed", args: []string{"--scenario", "portal-cold", "--print"}, want: "--print takes a fixture: a scenario plays in time, full screen"},
 		{name: "a scenario at a size", args: []string{"--scenario", "portal-cold", "--size", "80x24"}, want: "--size takes a fixture's --print: a scenario plays at the terminal's size"},
 		{name: "a scenario's colours", args: []string{"--scenario", "portal-cold", "--ansi"}, want: "--ansi takes a fixture's --print: a scenario plays in colour, full screen"},
@@ -142,7 +141,7 @@ func TestRefusesToPrintInAThemeThatDoesntLoad(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			err := run([]string{"--fixture", "sessions-flat", "--print", "--theme", tt.theme}, &stdout, &stderr, noEnv)
+			err := run([]string{"--fixture", "sessions-few", "--print", "--theme", tt.theme}, &stdout, &stderr, noEnv)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("run() error = %v, want one saying %s", err, tt.want)
 			}
@@ -167,7 +166,7 @@ func TestPrintsInTheThemeGiven(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			out := capturing(t, append([]string{"--fixture", "sessions-flat", "--print", "--ansi"}, tt.args...)...)
+			out := capturing(t, append([]string{"--fixture", "sessions-few", "--print", "--ansi"}, tt.args...)...)
 			for i, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
 				if !strings.Contains(line, tt.want) {
 					t.Fatalf("line %d is off the canvas %s: %q", i+1, tt.want, line)
@@ -180,7 +179,7 @@ func TestPrintsInTheThemeGiven(t *testing.T) {
 func TestPrintsWithoutColourUnderNoColour(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	noColour := func(key string) string { return map[string]string{"NO_COLOR": "1"}[key] }
-	if err := run([]string{"--fixture", "sessions-flat", "--print", "--ansi"}, &stdout, &stderr, noColour); err != nil {
+	if err := run([]string{"--fixture", "sessions-few", "--print", "--ansi"}, &stdout, &stderr, noColour); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 
@@ -192,7 +191,7 @@ func TestPrintsWithoutColourUnderNoColour(t *testing.T) {
 func TestPrintWarnsOfAThemeFilesNameOnStderr(t *testing.T) {
 	path := themetest.Write(t, t.TempDir(), "nord.theme", themetest.Lines())
 	var stdout, stderr bytes.Buffer
-	if err := run([]string{"--fixture", "sessions-flat", "--print", "--theme", path}, &stdout, &stderr, noEnv); err != nil {
+	if err := run([]string{"--fixture", "sessions-few", "--print", "--theme", path}, &stdout, &stderr, noEnv); err != nil {
 		t.Fatalf("run: %v", err)
 	}
 	if !strings.Contains(stderr.String(), "reserved name") {
@@ -205,12 +204,12 @@ func TestPrintWarnsOfAThemeFilesNameOnStderr(t *testing.T) {
 
 func TestWritesTheFramesNamedFromTheirFixtures(t *testing.T) {
 	dir := t.TempDir()
-	out := capturing(t, "--frames", dir, "sessions-flat", "resume-panel-waiting-degraded")
+	out := capturing(t, "--frames", dir, "sessions-few", capture.ContrastValidationFixture)
 
-	if want := "wrote sessions-flat-120x40\nwrote resume-panel-waiting-degraded-40x10\n"; out != want {
+	if want := "wrote sessions-few-120x40\nwrote contrast-validation-120x40\n"; out != want {
 		t.Errorf("printed %q, want %q", out, want)
 	}
-	for _, name := range []string{"sessions-flat", "resume-panel-waiting-degraded"} {
+	for _, name := range []string{"sessions-few", capture.ContrastValidationFixture} {
 		heldAsWritten(t, dir, name)
 	}
 	if got, _ := capture.FramesIn(dir); len(got) != 2 {
@@ -237,16 +236,16 @@ func TestWritesFramesInColourUnderNoColour(t *testing.T) {
 	dir := t.TempDir()
 	var stdout, stderr bytes.Buffer
 	noColour := func(key string) string { return map[string]string{"NO_COLOR": "1"}[key] }
-	if err := run([]string{"--frames", dir, "sessions-flat"}, &stdout, &stderr, noColour); err != nil {
+	if err := run([]string{"--frames", dir, "sessions-few"}, &stdout, &stderr, noColour); err != nil {
 		t.Fatalf("run: %v", err)
 	}
-	heldAsWritten(t, dir, "sessions-flat")
+	heldAsWritten(t, dir, "sessions-few")
 }
 
 func TestWritesNoFrameWhereOneNamedHasNoFixture(t *testing.T) {
 	dir := t.TempDir()
 	var stdout, stderr bytes.Buffer
-	if err := run([]string{"--frames", dir, "sessions-flat", "sessions-2"}, &stdout, &stderr, noEnv); err == nil {
+	if err := run([]string{"--frames", dir, "sessions-few", "sessions-2"}, &stdout, &stderr, noEnv); err == nil {
 		t.Fatal("wrote frames where one named has no fixture, want an error")
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) > 0 {
@@ -319,7 +318,7 @@ func TestAScenariosEndRestoresWhatItsPickerOwes(t *testing.T) {
 	if _, ok := unwrapped(m).(tui.Model); !ok {
 		t.Errorf("a scenario's end is %T, want its picker, whose background the end restores", unwrapped(m))
 	}
-	fixture, _, err := liveProgram(options{fixture: "sessions-flat", theme: "nord"}, io.Discard, false)
+	fixture, _, err := liveProgram(options{fixture: "sessions-few", theme: "nord"}, io.Discard, false)
 	if err != nil {
 		t.Fatalf("liveProgram: %v", err)
 	}
@@ -340,7 +339,7 @@ func sameColour(a, b color.Color) bool {
 }
 
 func TestDefaultsToTheShippedDarkTheme(t *testing.T) {
-	o, err := parse([]string{"--fixture", "sessions-flat"}, &bytes.Buffer{})
+	o, err := parse([]string{"--fixture", "sessions-few"}, &bytes.Buffer{})
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}

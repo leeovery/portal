@@ -4,23 +4,25 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/term"
+	"github.com/creack/pty"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"golang.org/x/sys/unix"
 )
 
-// Client is a zmx attach client with no terminal. It stays attached until zmx
-// detaches it or the test ends.
+// Client is a zmx attach client reading a terminal of its own, what it writes
+// thrown away. It stays attached until zmx detaches it or the test ends.
 type Client struct {
-	stdin io.WriteCloser
-	// unread is the read end of the client's stdin, held to ask whether it
-	// has read all that was typed to it.
-	unread *os.File
-	done   chan error
+	// terminal is the test's side of the client's terminal, and tty the
+	// client's, held to ask whether it has read all that was typed to it.
+	terminal, tty *os.File
+	done          chan error
 }
 
 // Attach starts a client on the session running the Backend's AttachCommand.
@@ -38,32 +40,38 @@ func Attach(t *testing.T, b *zmx.Backend, name string) *Client {
 	return Run(t, attach)
 }
 
-// Run starts a client running attach, an attach command, holding its stdin
+// Run starts a client running attach, an attach command, holding its terminal
 // open: zmx detaches a client whose stdin reaches EOF.
 func Run(t *testing.T, attach backend.Command) *Client {
 	t.Helper()
 	cmd := exec.Command(attach.Argv[0], attach.Argv[1:]...)
 	cmd.Env = attach.Env
 	cmd.Stdout = io.Discard
-	unread, stdin, err := os.Pipe()
+	terminal, tty, err := pty.Open()
 	if err != nil {
 		t.Fatalf("%q: %v", attach.Argv, err)
 	}
-	cmd.Stdin = unread
-	if err := cmd.Start(); err != nil {
-		_ = unread.Close()
-		_ = stdin.Close()
+	// As zmx sets it once it is attached, so what is typed before then reaches
+	// it as it was typed.
+	if _, err = term.MakeRaw(tty.Fd()); err == nil {
+		cmd.Stdin = tty
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true}
+		err = cmd.Start()
+	}
+	if err != nil {
+		_ = terminal.Close()
+		_ = tty.Close()
 		t.Fatalf("%q: %v", attach.Argv, err)
 	}
-	c := &Client{stdin: stdin, unread: unread, done: make(chan error, 1)}
+	c := &Client{terminal: terminal, tty: tty, done: make(chan error, 1)}
 	go func() { c.done <- cmd.Wait() }()
 	t.Cleanup(func() {
-		_ = stdin.Close()
+		_ = terminal.Close()
 		if !c.Exited(settle) {
 			_ = cmd.Process.Kill()
-			t.Errorf("%q outlived its stdin", attach.Argv)
+			t.Errorf("%q outlived its terminal", attach.Argv)
 		}
-		_ = unread.Close()
+		_ = tty.Close()
 	})
 	return c
 }
@@ -72,7 +80,7 @@ func Run(t *testing.T, attach backend.Command) *Client {
 // terminal would.
 func (c *Client) Type(t *testing.T, input string) {
 	t.Helper()
-	if _, err := io.WriteString(c.stdin, input); err != nil {
+	if _, err := io.WriteString(c.terminal, input); err != nil {
 		t.Fatalf("type %q: %v", input, err)
 	}
 }
@@ -81,7 +89,7 @@ func (c *Client) Type(t *testing.T, input string) {
 // typed next reaches it in a read of its own.
 func (c *Client) AwaitRead(t *testing.T) {
 	t.Helper()
-	fds := []unix.PollFd{{Fd: int32(c.unread.Fd()), Events: unix.POLLIN}}
+	fds := []unix.PollFd{{Fd: int32(c.tty.Fd()), Events: unix.POLLIN}}
 	if !harnesstest.PollUntil(t, settle, 5*time.Millisecond, func() bool {
 		n, err := unix.Poll(fds, 0)
 		return err == nil && n == 0

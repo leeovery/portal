@@ -190,13 +190,6 @@ func TestRenameModal_Footer(t *testing.T) {
 	}
 }
 
-func TestRenameModal_NoLitralEnterArrow(t *testing.T) {
-	content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", testDarkTheme(t), false)
-	if renameModalContains(content, "↵") {
-		t.Errorf("footer must use ⏎ not the legacy ↵; got:\n%s", content)
-	}
-}
-
 func TestRenameModal_SingleToneJoinedPanel(t *testing.T) {
 	content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", testDarkTheme(t), false)
 
@@ -263,6 +256,22 @@ func TestRenameModal_Colourless(t *testing.T) {
 	for _, tok := range []theme.Token{testDarkTheme(t).AccentAttention, testDarkTheme(t).AccentPrimary, testDarkTheme(t).AccentKey, testDarkTheme(t).TextMuted, testDarkTheme(t).TextPrimary, testDarkTheme(t).Border} {
 		if seq := tokenFgSeq(t, tok); strings.Contains(content, seq) {
 			t.Errorf("colourless rename modal must NOT paint the %s hue %q", tok.Name, seq)
+		}
+	}
+}
+
+func TestRenameModal_FitsTheScreen(t *testing.T) {
+	th := testDarkTheme(t)
+	for width := 16; width <= 60; width++ {
+		view := ansi.Strip(renderRenameModalOnClearedCanvas(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", width, 40, th, true))
+		for row := range strings.SplitSeq(view, "\n") {
+			row = strings.TrimSpace(row)
+			if w := ansi.StringWidth(row); w > width || strings.HasPrefix(row, "╭") != strings.HasSuffix(row, "╮") || strings.HasPrefix(row, "│") != strings.HasSuffix(row, "│") {
+				t.Fatalf("at %d cells a row is %d wide, or isn't whole:\n%s", width, w, view)
+			}
+		}
+		if hint := renameKeyCancel + " " + renameLabelCancel; !strings.Contains(view, hint) {
+			t.Fatalf("at %d cells it doesn't say %q:\n%s", width, hint, view)
 		}
 	}
 }

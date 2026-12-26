@@ -1,10 +1,10 @@
 
-  P O R T A L ▌                      ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+  P O R T A L ▌   by state  by group ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁│ Themes
                                      │ ▌ nord          ● dark
-  Sessions 12                        │ ⚠ couldn't save theme
-                                     │ ⏎   set theme
-  ▌ atelier-web-m4TzpD               │ d   set as dark
-                                     │ l   set as light
-                         ••••••••••••│ esc close
-
+    ASKING  3                        │
+  ▌ ? orchard-pipeline-codify        │ ⚠ couldn't save theme
+    ? lumen-sync-engine              │ ⏎   set theme
+                                     │ d   set as dark
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
+  ⏎ open   ␣ preview   s order   g gr│ esc close

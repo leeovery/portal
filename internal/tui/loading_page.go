@@ -43,7 +43,7 @@ type BootstrapFatalMsg struct {
 // restoreUnlisted reports whether the picker opened on a loading page and the
 // listing taken after its restore is still to come.
 func (m Model) restoreUnlisted() bool {
-	return m.progressReceiver != nil && !m.commandPending && !m.sessionsLoaded
+	return m.progressReceiver != nil && !m.sessionsLoaded
 }
 
 func (m Model) listBeforeRestore() tea.Cmd {
@@ -69,7 +69,7 @@ func (m Model) refetchSessionsAfterRestore() tea.Cmd {
 
 // It deliberately leaves sessionsLoaded false: the loading page runs only
 // behind a bootstrap's receiver, so its listing predates the restore, and
-// deciding the landing page here would latch defaultPageEvaluated against it,
+// settling what it opens with here would latch openingSettled against it,
 // where the post-restore refetch could never re-decide. That refetch's
 // landing opens a pending kill prompt.
 func (m *Model) transitionFromLoading() {
@@ -97,7 +97,7 @@ func (m Model) dismissLoadingGate() (Model, tea.Cmd) {
 func (m Model) completeLoadingDismissal() (Model, tea.Cmd) {
 	m.transitionFromLoading()
 	// The start-up warnings now show in the page's band, which its budget counts.
-	(&m).resyncPageLayouts()
+	(&m).resyncLayout()
 	cmd := tea.Batch(m.refetchSessionsAfterRestore(), m.maybeDispatchDetectionCmd())
 	return m, cmd
 }
@@ -111,18 +111,19 @@ func (m Model) bootstrapInFlight() bool {
 }
 
 // enterFatal parks the model in the error state, which ends the run non-zero
-// with message on the loading page's error frame. A command-pending picker
-// has no loading page to render the frame on, and nothing it can do, so it
-// ends the run at once: the teardown reports the fatal.
+// with message on the loading page's error frame, in place of any card over it, and
+// of the theme panel, which would take its keys.
 func (m Model) enterFatal(step int, message string, err error) (Model, tea.Cmd) {
 	m.fatalActive = true
 	m.fatalStep = step
 	m.fatalMessage = message
 	m.fatalErr = err
-	if m.commandPending {
-		return m, tea.Quit
+	m.closeEveryCard()
+	if !m.themePanel.open {
+		return m, nil
 	}
-	return m, nil
+	cmd := m.closeThemePanel()
+	return m, cmd
 }
 
 func (m Model) viewLoading() string {

@@ -64,10 +64,11 @@ func seedIndex(t *testing.T, dir string, entries ...sessionindex.Entry) {
 
 // sameEntry compares entries field by field, creation times as instants.
 func sameEntry(got, want sessionindex.Entry) bool {
-	if !got.CreatedAt.Equal(want.CreatedAt) {
+	if !got.CreatedAt.Equal(want.CreatedAt) || !got.Asleep.CreatedAt.Equal(want.Asleep.CreatedAt) {
 		return false
 	}
 	got.CreatedAt, want.CreatedAt = time.Time{}, time.Time{}
+	got.Asleep.CreatedAt, want.Asleep.CreatedAt = time.Time{}, time.Time{}
 	return got == want
 }
 
@@ -435,6 +436,9 @@ func TestLookupLive(t *testing.T) {
 			}
 			if idx.Entries()[0].Label != label {
 				t.Errorf("Label = %q, want the file's label untouched", idx.Entries()[0].Label)
+			}
+			if shown := held.ShownLabel(); shown != "" {
+				t.Errorf("ShownLabel = %q, want none of a session not live either", shown)
 			}
 		})
 	}

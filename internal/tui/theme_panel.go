@@ -76,7 +76,7 @@ type themePanel struct {
 	width int
 
 	// The page's notice-band slot in rows, so the page-aligned header travels
-	// with the section header the band displaces. Stamped from the model at
+	// with the list the band pushes down. Stamped from the model at
 	// every size-apply and again on the way into the render, never held across
 	// a frame: a band can be raised or cleared while the panel is open.
 	bandRows int
@@ -286,8 +286,8 @@ func (p themePanel) rowItems() []list.Item {
 // Sized to the real remainder, not themePanelMinBodyRows: `bubbles/list` derives
 // PerPage from the height it is given, so a floor-sized list pins a one-row page.
 func (m *Model) applyThemePanelListStyles() {
-	m.themePanel.bandRows = m.pageBandHeight()
-	width, rows := themePanelListSize(m.themePanel, m.contentHeight())
+	m.themePanel.bandRows = m.sessionBandHeight()
+	width, rows := themePanelListSize(m.themePanel, m.pageHeight())
 	sizeList(&m.themePanel.list, width, rows)
 	m.applyThemePanelCanvasMode()
 }
@@ -310,7 +310,7 @@ func (m Model) updateThemePanel(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch {
 	case keyIsCtrlC(msg):
-		return m, tea.Quit
+		return m.quit()
 	case keyIsCode(msg, tea.KeyEscape):
 		cmd := (&m).closeThemePanel()
 		return m, cmd

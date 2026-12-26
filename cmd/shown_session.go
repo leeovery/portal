@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
@@ -33,58 +34,87 @@ func readShownIndex() (shownIndex, error) {
 
 // show joins a live session with the index: what every surface that names a
 // session shows of it. The entry counts for the session's own creation, and
-// for one a claim would take over; a session recreated under the name, or one
-// that did not answer and so reports no creation, shows its name and no
-// recorded dir.
+// for one a claim would take over; a session recreated under the name shows its
+// name and no recorded dir.
 func (s shownIndex) show(live backend.Session) tui.Session {
+	if !live.Answered {
+		return s.showSilent(live.Name)
+	}
 	entry, _ := s.idx.LookupLive(live.Name, live.Created, live.PID, s.rule)
 	return tui.Session{
-		Name:         live.Name,
-		Label:        entry.Label,
-		Dir:          entry.Dir,
-		Cwd:          live.Dir,
-		Attached:     live.Attached(),
-		NotAnswering: !live.Answered,
+		Name:    live.Name,
+		Label:   entry.Label,
+		Dir:     entry.Dir,
+		Project: entry.Project,
+		Cwd:     live.Dir,
+		Created: live.Created,
+		PID:     live.PID,
 	}
 }
 
-// listShownSessions is the user's sessions as shown. An index that cannot be
-// read costs only what it records: each session still shows, by its name.
+// showSilent is show for a session that did not answer, by the entry under its
+// name. It reports no creation to tell the entry's by, but a name all but never
+// comes back for another session, and one a take has only just left is silent for
+// a moment. A label, a snooze and the picker's own open are still refused for one
+// that stays silent. x /term is not: it attaches the one session it finds by its
+// name alone, as x with that name does.
+func (s shownIndex) showSilent(name string) tui.Session {
+	entry, _ := s.idx.Lookup(name)
+	return tui.Session{
+		Name:         name,
+		Label:        entry.ShownLabel(),
+		Dir:          entry.Dir,
+		Project:      entry.Project,
+		Cwd:          entry.Cwd,
+		NotAnswering: true,
+	}
+}
+
+// recordedSession is the session name by its entry alone, as a message names it.
+func recordedSession(name string) tui.Session {
+	shown, _ := readShownIndex()
+	return shown.showSilent(name)
+}
+
+// all is running and asleep, each session marked with whether a terminal is
+// attached to it: none is, where the terminals can't be told.
+func (s shownIndex) all(ctx context.Context, b backend.Backend, live []backend.Session) []tui.Session {
+	sessions := s.runningAndAsleep(ctx, b, live)
+	attached, _ := b.Attached()
+	for i, shown := range sessions {
+		sessions[i].Attached = !shown.NotAnswering && attached[shown.Name] > 0
+	}
+	return sessions
+}
+
+// runningAndAsleep is the sessions as shown, the live ones first, then those
+// asleep beside them.
+func (s shownIndex) runningAndAsleep(ctx context.Context, b backend.Backend, live []backend.Session) []tui.Session {
+	asleep := restore.Kept(ctx, s.idx.Entries(), live, restore.Keeping{Rule: s.rule, Names: b})
+	out := make([]tui.Session, 0, len(live)+len(asleep))
+	for _, l := range live {
+		out = append(out, s.show(l))
+	}
+	for _, e := range asleep {
+		out = append(out, asleepSession(e))
+	}
+	return out
+}
+
+// asleepSession is the asleep session of the entry e as every surface shows
+// it.
+func asleepSession(e sessionindex.Entry) tui.Session {
+	return tui.Session{Name: e.Name, Label: e.ShownLabel(), Dir: e.Dir, Project: e.Project, Cwd: e.Cwd, Asleep: true}
+}
+
+// listShownSessions is the user's sessions as shown, asleep ones last. An
+// index that cannot be read costs only what it records: each live session
+// still shows, by its name.
 func listShownSessions(ctx context.Context, b backend.Backend) ([]tui.Session, error) {
-	sessions, err := userSessions(ctx, b)
+	live, err := userSessions(ctx, b)
 	if err != nil {
 		return nil, err
 	}
 	shown, _ := readShownIndex()
-	out := make([]tui.Session, 0, len(sessions))
-	for _, s := range sessions {
-		out = append(out, shown.show(s))
-	}
-	return out, nil
-}
-
-// pickerLister serves the picker its rows.
-type pickerLister struct {
-	ctx context.Context
-	b   backend.Backend
-}
-
-func (l pickerLister) ListSessions() ([]tui.Session, error) {
-	return listShownSessions(l.ctx, l.b)
-}
-
-// ReadSession reads the one session name as its row shows it, asking no
-// other. A session an attach of it would find gone, held under no spelling or
-// only another, is not found; any other failure, such as a session not
-// answering, tells neither.
-func (l pickerLister) ReadSession(name string) (tui.Session, bool, error) {
-	live, err := l.b.Session(l.ctx, name)
-	if _, gone := sessionGoneError(name, err); gone {
-		return tui.Session{}, false, nil
-	}
-	if err != nil {
-		return tui.Session{}, false, err
-	}
-	shown, _ := readShownIndex()
-	return shown.show(live), true, nil
+	return shown.runningAndAsleep(ctx, b, live), nil
 }

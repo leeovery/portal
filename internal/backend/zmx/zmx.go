@@ -78,12 +78,22 @@ type Backend struct {
 	environ  func() []string
 	hostname func() (string, error)
 	booted   func() (time.Time, error)
-	limits   ceilings
-	// processes is the process table AttachClients, holders and EndDaemon
-	// read.
+	// now is the clock a session's age is told by.
+	now    func() time.Time
+	limits ceilings
+	// keeps, when set, judges by name each variable of environ that a session
+	// Create makes inherits.
+	keeps func(name string) bool
+	// processes is the process table everything that isn't asked of a session
+	// is read from.
 	processes processTable
+	// refusals is what the process table is to judge, but for a List's.
+	refusals *refusals
 	// stat reads a directory WorkDir compares.
 	stat func(string) (fs.FileInfo, error)
+	// comparisons holds a value for each comparison of two directories under
+	// way.
+	comparisons chan struct{}
 }
 
 var _ backend.Backend = (*Backend)(nil)
@@ -94,14 +104,17 @@ func New(cfg Config) (*Backend, error) {
 		return nil, fmt.Errorf("bind zmx backend: directory %q is not absolute", cfg.Dir)
 	}
 	b := &Backend{
-		binary:    cfg.Binary,
-		dir:       filepath.Clean(cfg.Dir),
-		environ:   cfg.Environ,
-		hostname:  cfg.Hostname,
-		booted:    cfg.BootTime,
-		limits:    defaultCeilings,
-		processes: systemProcesses,
-		stat:      os.Stat,
+		binary:      cfg.Binary,
+		dir:         filepath.Clean(cfg.Dir),
+		environ:     cfg.Environ,
+		hostname:    cfg.Hostname,
+		booted:      cfg.BootTime,
+		now:         time.Now,
+		limits:      defaultCeilings,
+		processes:   systemProcesses,
+		refusals:    &refusals{scanning: make(chan struct{}, 1)},
+		stat:        os.Stat,
+		comparisons: make(chan struct{}, comparisonsAtOnce),
 	}
 	if b.environ == nil {
 		b.environ = os.Environ
@@ -113,6 +126,12 @@ func New(cfg Config) (*Backend, error) {
 		b.booted = bootid.BootTime
 	}
 	return b, nil
+}
+
+func (b *Backend) KeepingEnv(keep func(name string) bool) backend.Backend {
+	c := *b
+	c.keeps = keep
+	return &c
 }
 
 // Dir is the zmx directory the Backend is bound to.
@@ -201,6 +220,25 @@ func (b *Backend) AttachCommand(ctx context.Context, name string) (backend.Comma
 	return cmd, nil
 }
 
+// UnseenAttach is AttachCommand's zmx attach without the caller's ZMX_SESSION,
+// with which zmx would switch the caller's session, so it asks nothing of that
+// session.
+func (b *Backend) UnseenAttach(ctx context.Context, name string) (backend.Command, error) {
+	if err := CheckAttach(name); err != nil {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: %w", name, err)
+	}
+	if name == b.Current() {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: this runs in it", name)
+	}
+	if _, err := b.askWithin(ctx, name); err != nil {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: %w", name, err)
+	}
+	return backend.Command{
+		Argv: []string{b.binary, "attach", name},
+		Env:  b.env(envPrefix, envSession, envNoDetachKey),
+	}, nil
+}
+
 // switches reports whether zmx attach on target, which has just answered, run
 // in this process's environment, would switch the caller's session: one that
 // answers in the zmx directory that environment names, when that is the
@@ -252,7 +290,7 @@ func (b *Backend) Kill(ctx context.Context, name string) error {
 	defer cancel()
 	c, s, err := b.open(ctx, name)
 	if err != nil {
-		return fmt.Errorf("kill session %q: %w", name, err)
+		return fmt.Errorf("kill session %q: %w", name, unsent(err))
 	}
 	defer func() { _ = c.Close() }()
 	if err := c.hangupAfter(tagKill); err != nil {
@@ -262,6 +300,15 @@ func (b *Backend) Kill(ctx context.Context, name string) error {
 		return fmt.Errorf("kill session %q: %w", name, errHungUp)
 	}
 	return nil
+}
+
+// unsent marks err, why a kill's connection couldn't be opened, as a kill never
+// sent, but for a session found gone.
+func unsent(err error) error {
+	if errors.Is(err, backend.ErrNoSuchSession) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", backend.ErrKillUnsent, err)
 }
 
 // Detach waits for the daemon to hang up: DetachAll answers nothing, but
@@ -361,7 +408,7 @@ func SessionMarks(name string, reach []string) ([]string, error) {
 // session name speaks, read from the header of its answer to Info alone. Any
 // version but ProtocolVersion is unsupported. A daemon of a framing with no
 // version byte may give no answer, so ErrTimeout: it can read the request as
-// a frame still awaiting payload, and the output it broadcasts meanwhile is
+// a frame still awaiting payload, and any output it broadcasts meanwhile is
 // no answer. A socket that refuses connections is ErrRefusing.
 func (b *Backend) ProtocolVersion(ctx context.Context, name string) (int, error) {
 	ctx, cancel := b.bound(ctx, b.limits.probe, "")
@@ -427,7 +474,8 @@ func (b *Backend) bound(ctx context.Context, limit time.Duration, note string) (
 // to be inside the caller's tmux: so TMUX and TMUX_PANE go, and, when TMUX is
 // set, the terminal identity tmux gives its panes, TERM_PROGRAM,
 // TERM_PROGRAM_VERSION and a TERM naming tmux or screen. zmx keeps the
-// creator's TERM unless it is unset or dumb, when it sets its own.
+// creator's TERM unless it is unset, dumb or, from 1.0.2, empty, when it sets
+// its own.
 func (b *Backend) env(drop ...string) []string {
 	environ := b.environ()
 	_, inTmux := lookupSet(environ, envTmux)

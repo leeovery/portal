@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"go/ast"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/sourceguardtest"
@@ -56,88 +56,6 @@ func TestCanvasFill_PaintsThePerCellBackgroundInOnePlace(t *testing.T) {
 			if inKernel != 1 {
 				t.Errorf("%s is called %d times in %s (%q), want exactly one — the kernel's single loop", helper, inKernel, canvasFillFile, called)
 			}
-		}
-	})
-}
-
-// The fill as fillCanvas spelled it inline, before both callers were routed
-// through the kernel. Frozen: it is what byte-identity is measured against.
-func preConsolidationFillCanvas(m Model, view string) string {
-	w, h := m.termDims()
-	contentW := m.contentWidth()
-	contentH := m.contentHeight()
-	if m.colourless {
-		content := m.overlayThemePanelOnContent(fillColourless(view, contentW, contentH), contentW, contentH)
-		return insetColourless(content, w, h, contentW, contentH)
-	}
-	canvas := lipgloss.NewStyle().Background(m.themeState.active.Canvas.Color())
-	canvasBg := canvasBgParams(m.themeState.active.Canvas.Color())
-	parser := ansi.NewParser()
-
-	lines := strings.Split(view, "\n")
-	out := make([]string, 0, contentH)
-	for _, line := range lines {
-		if len(out) == contentH {
-			break
-		}
-		line = backfillCanvasBackground(line, canvasBg, parser)
-		out = append(out, padLineToCanvasWidth(line, contentW, canvas))
-	}
-	blank := canvas.Render(strings.Repeat(" ", contentW))
-	for len(out) < contentH {
-		out = append(out, blank)
-	}
-	content := m.overlayThemePanelOnContent(strings.Join(out, "\n"), contentW, contentH)
-	return insetCanvasCanvas(strings.Split(content, "\n"), w, h, contentW, canvas)
-}
-
-func TestFillCanvas_ComposesTheFrameTheInlineFillComposed(t *testing.T) {
-	const w, h = 90, 24
-
-	t.Run("it composes the frame the inline fill composed", func(t *testing.T) {
-		for _, tc := range []struct {
-			name  string
-			model func(t *testing.T) Model
-		}{
-			{"sessions without a band", func(t *testing.T) Model {
-				return newCanvasTestModel(t, w, h, theme.MemberDark)
-			}},
-			{"sessions with a band", func(t *testing.T) Model {
-				m := newCanvasTestModel(t, w, h, theme.MemberDark)
-				m.flashText = "renamed"
-				return m
-			}},
-			{"projects", func(t *testing.T) Model {
-				m := newCanvasTestModel(t, w, h, theme.MemberDark)
-				m.activePage = PageProjects
-				return m
-			}},
-			{"a modal", func(t *testing.T) Model {
-				m := newCanvasTestModel(t, w, h, theme.MemberDark)
-				m.modal = modalHelp
-				return m
-			}},
-			{"the theme panel open", func(t *testing.T) Model {
-				m := themeOpenTestPopulatedModel(t, newOpenThemeSource(themeOpenTestUnion()))
-				m.termWidth, m.termHeight = w, h
-				m = pressPanelKey(t, m, tea.KeyPressMsg{Code: 't', Text: "t"})
-				if !m.themePanel.open {
-					t.Fatal("setup invariant: t did not open the theme panel")
-				}
-				return m
-			}},
-			{"colourless", func(t *testing.T) Model {
-				return colourlessTestModel(t, w, h)
-			}},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				m := tc.model(t)
-				view := m.viewString()
-				if got, want := m.fillCanvas(view), preConsolidationFillCanvas(m, view); got != want {
-					t.Errorf("the composed frame drifted from the inline fill's\n got: %q\nwant: %q",
-						strings.ReplaceAll(got, "\x1b", "\\e"), strings.ReplaceAll(want, "\x1b", "\\e"))
-				}
-			})
 		}
 	})
 }
@@ -227,4 +145,61 @@ func padRowsToHeight(rows []string, h int) []string {
 		padded = append(padded, "")
 	}
 	return padded
+}
+
+// Fatal on the line count, so a size assertion never reads rows that are not there.
+func paneRows(t *testing.T, out string, w, h int) []string {
+	t.Helper()
+	lines := strings.Split(out, "\n")
+	if len(lines) != h {
+		t.Fatalf("the render is %d lines, want %d: %q", len(lines), h, ansi.Strip(out))
+	}
+	rows := make([]string, 0, h)
+	for i, line := range lines {
+		if got := lipgloss.Width(line); got != w {
+			t.Errorf("line %d renders at width %d, want %d: %q", i, got, w, ansi.Strip(line))
+		}
+		rows = append(rows, strings.TrimRight(ansi.Strip(line), " "))
+	}
+	return rows
+}
+
+func assertPaneRows(t *testing.T, got, want []string) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the pane reads\n got: %q\nwant: %q", got, want)
+	}
+}
+
+func assertEveryCellIsCanvas(t *testing.T, out string, w int, canvasParams string) {
+	t.Helper()
+	for li, line := range strings.Split(out, "\n") {
+		cells := scanCellBackgrounds(line)
+		if len(cells) != w {
+			t.Errorf("line %d paints %d cells, want %d: %q", li, len(cells), w, ansi.Strip(line))
+		}
+		for col, c := range cells {
+			if !c.set {
+				t.Fatalf("line %d col %d has no explicit background — the terminal shows through: %q",
+					li, col, strings.ReplaceAll(line, "\x1b", "\\e"))
+			}
+			if c.params != canvasParams {
+				t.Fatalf("line %d col %d carries background %q, want the canvas %q", li, col, c.params, canvasParams)
+			}
+		}
+	}
+}
+
+func assertNoBackgroundPainted(t *testing.T, out string) {
+	t.Helper()
+	if strings.Contains(out, "\x1b") {
+		t.Errorf("the colourless render carries an escape sequence: %q", strings.ReplaceAll(out, "\x1b", "\\e"))
+	}
+	for li, line := range strings.Split(out, "\n") {
+		for col, c := range scanCellBackgrounds(line) {
+			if c.set {
+				t.Errorf("line %d col %d carries background %q, want none", li, col, c.params)
+			}
+		}
+	}
 }

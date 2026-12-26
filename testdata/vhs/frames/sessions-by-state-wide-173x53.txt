@@ -1,0 +1,53 @@
+
+  P O R T A L ▌   by state  by group  most recent                                                                                                    16 running · 24 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ASKING  3
+  ▌ ? duplicate invoices                                              harbour/api                                                                                       4m
+    ? new look for settings                                           personal/atelier                                                                                 12m
+    ? checkout on small screens                                       orchard/shop                                                                                      1h
+
+    FINISHED  4
+    ✓ move secrets out of the cluster                                 harbour/infra                                                                                    22m
+    ✓ cut the start-up time                                           personal/quill                                                                                   35m
+    ✓ compare the two models                                          orchard/data                                                                                      2h
+    ✓ why messages arrive twice                                       orchard/relay                                                                                     3h
+
+    WORKING  4
+    … shape the importer                                              personal/tessera                                                                                  1m
+    … worker shutdown breaks jobs                                     harbour/api                                                                                       3m
+    … sign-in redirects twice                                         harbour/web                                                                                      11m
+    … tidy the shell setup                                            personal/kiln                                                                                    26m
+
+    IDLE  4
+    · upgrade the engine                                              harbour/workflows                                                                                 2h
+    · pick the icons                                                  personal/loom                                                                                     4h
+    · booking calendar                                                lumen/web                                                                                         5h
+    · reading list                                                    personal/marlow                                                                                   6h
+
+    SHELL  1
+    $ dev server                                                      sundial                                                                                           2m
+
+    ASLEEP  24                                                                                                                                                    ▼ 5 more
+    z cost alert overnight                                            harbour/infra                                                                                     1d
+    z fix the feed                                                    personal/pebble                                                                                   1d
+    z resize the node pool                                            harbour/k8s                                                                                       2d
+    z photo uploads                                                   orchard/shop                                                                                      2d
+    z release notes                                                   personal/foxglove                                                                                 2d
+    z sync conflicts                                                  personal/tessera                                                                                  2d
+    z retry failed webhooks                                           harbour/api                                                                                       3d
+    z new billing page                                                harbour/web                                                                                       3d
+    z usage page                                                      orchard/relay                                                                                     3d
+    z on-call runbook                                                 harbour/docs                                                                                      4d
+    z opening hours                                                   lumen/web                                                                                         4d
+    z weather widget                                                  personal/thicket                                                                                  4d
+    z rate limits per key                                             harbour/api                                                                                       5d
+    z search ranking                                                  orchard/lab                                                                                       5d
+    z print styles                                                    personal/quill                                                                                    5d
+    z restore drill                                                   harbour/infra                                                                                     6d
+    z keyboard shortcuts                                              personal/atelier                                                                                  6d
+    z email templates                                                 lumen/api                                                                                         7d
+    z nightly export                                                  harbour/workflows                                                                                 8d
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several                                                                               ? help

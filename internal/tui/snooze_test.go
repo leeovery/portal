@@ -1,0 +1,343 @@
+package tui
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/theme"
+)
+
+// snoozerStub snoozes whatever it is asked to, or fails with err, recording
+// each session as it is asked for. The sessions in working are at work, and nothing
+// can tell of those in untold.
+type snoozerStub struct {
+	err     error
+	working []string
+	untold  []string
+	// ended runs as a snooze ends.
+	ended func(name string)
+
+	mu    sync.Mutex
+	asked []string
+}
+
+// snoozed is each session m has had it snooze, once those are done, by name.
+func (z *snoozerStub) snoozed(m Model) []string {
+	done(m)
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	return slices.Sorted(slices.Values(z.asked))
+}
+
+func (z *snoozerStub) Work(s Session) agents.Work {
+	switch {
+	case slices.Contains(z.untold, s.Name):
+		return agents.WorkUntold
+	case slices.Contains(z.working, s.Name):
+		return agents.AtWork
+	}
+	return agents.NotAtWork
+}
+
+func (z *snoozerStub) Snooze(s Session) error {
+	z.mu.Lock()
+	defer z.mu.Unlock()
+	z.asked = append(z.asked, s.Name)
+	if z.ended != nil {
+		z.ended(s.Name)
+	}
+	return z.err
+}
+
+var (
+	keyZ = tea.KeyPressMsg{Code: 'z', Text: "z"}
+	keyY = tea.KeyPressMsg{Code: 'y', Text: "y"}
+)
+
+const snoozedChecklist = "Snoozed build checklist. Open it to bring it back."
+
+var snoozeRows = []Session{
+	{Name: "alpha-a1b2c3"},
+	{Name: "bravo-d4e5f6", Label: "build checklist"},
+	{Name: "charlie-g7h8i9"},
+}
+
+// snoozePicker is the picker over a listing of rows, snoozing through snoozer,
+// which leaves each asleep in the next listing, its cursor on the row at.
+func snoozePicker(t *testing.T, rows []Session, snoozer *snoozerStub, at string) Model {
+	t.Helper()
+	lister := &rowActionLister{sessions: slices.Clone(rows)}
+	if snoozer.ended == nil && snoozer.err == nil {
+		snoozer.ended = func(name string) {
+			lister.sessions = slices.Clone(lister.sessions)
+			for i := range lister.sessions {
+				lister.sessions[i].Asleep = lister.sessions[i].Asleep || lister.sessions[i].Name == name
+			}
+		}
+	}
+	m := New(lister, WithSessionSnoozer(snoozer), WithSessionRestorer(&restorerStub{}), WithKiller(&killerStub{}))
+	m = resizedTo(t, m, 120, 40)
+	m = deliver(t, m, SessionsMsg{Sessions: rows})
+	m.moveSessionCursor(at)
+	return m
+}
+
+func TestSnooze_Z(t *testing.T) {
+	t.Run("it begins at once, the cursor moving to the next session, and says so once done", func(t *testing.T) {
+		snoozer := &snoozerStub{}
+		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
+
+		m, cmd := pressKeys(m, keyZ)
+		if !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) || m.modal != modalNone {
+			t.Fatalf("asked for %q, modal %v; want the session snoozed as z is pressed, unasked", snoozer.snoozed(m), m.modal)
+		}
+		if got := selectedSessionName(t, m); got != "charlie-g7h8i9" {
+			t.Errorf("cursor on %q, want the next session's row", got)
+		}
+		if m.flashText != "" {
+			t.Errorf("flash = %q before it is done, want none", m.flashText)
+		}
+
+		m, next := land(t, m, cmd)
+		if quits(next) || m.flashText != snoozedChecklist {
+			t.Errorf("flash = %q, want %q", m.flashText, snoozedChecklist)
+		}
+		view := drawn(m)
+		if !strings.Contains(view, "▌ "+snoozedChecklist) || strings.Contains(view, flashWarningGlyph) {
+			t.Errorf("the picker shows\n%s\nwant the band, warning of nothing", view)
+		}
+		if !strings.Contains(view, "asleep") {
+			t.Errorf("the picker shows\n%s\nwant the row asleep", view)
+		}
+		if got := selectedSessionName(t, m); got != "charlie-g7h8i9" {
+			t.Errorf("cursor on %q once the rows are read again, want it kept", got)
+		}
+	})
+
+	t.Run("the band goes on its tick, as any flash does", func(t *testing.T) {
+		m := snoozePicker(t, snoozeRows, &snoozerStub{}, "bravo-d4e5f6")
+		m, cmd := pressKeys(m, keyZ)
+		m, _ = land(t, m, cmd)
+		if m = deliver(t, m, flashTickMsg{Gen: m.flashGen}); m.flashText != "" {
+			t.Errorf("flash = %q after its tick, want it gone", m.flashText)
+		}
+	})
+
+	t.Run("a warning after the band warns", func(t *testing.T) {
+		m := snoozePicker(t, snoozeRows, &snoozerStub{}, "bravo-d4e5f6")
+		m, cmd := pressKeys(m, keyZ)
+		m, _ = land(t, m, cmd)
+		_ = m.setFlash("Couldn't list the sessions")
+		if view := drawn(m); !strings.Contains(view, flashWarningGlyph+" Couldn't list the sessions") {
+			t.Errorf("the picker shows\n%s\nwant a warning band", view)
+		}
+	})
+
+	t.Run("one that failed says why, its row running still", func(t *testing.T) {
+		const why = "Couldn't snooze build checklist: it isn't answering. It's still running."
+		m := snoozePicker(t, snoozeRows, &snoozerStub{err: errors.New(why)}, "bravo-d4e5f6")
+
+		m, cmd := pressKeys(m, keyZ)
+		m, next := land(t, m, cmd)
+
+		assertSaidAndOpen(t, m, next, why, []string{"alpha-a1b2c3", "bravo-d4e5f6", "charlie-g7h8i9"})
+		if view := drawn(m); !strings.Contains(view, flashWarningGlyph) || strings.Contains(view, "Snoozed") {
+			t.Errorf("the picker shows\n%s\nwant a warning", view)
+		}
+	})
+
+	t.Run("an asleep session is left as it is", func(t *testing.T) {
+		snoozer := &snoozerStub{working: []string{"notes-a1b2c3"}}
+		m := snoozePicker(t, asleepRows, snoozer, "notes-a1b2c3")
+
+		m, cmd := pressKeys(m, keyZ)
+
+		if cmd != nil || len(snoozer.snoozed(m)) != 0 || m.modal != modalNone || selectedSessionName(t, m) != "notes-a1b2c3" {
+			t.Errorf("asked for %q, modal %v, cursor on %q; want nothing done", snoozer.snoozed(m), m.modal, selectedSessionName(t, m))
+		}
+	})
+
+	t.Run("a session being snoozed opens once it is done, brought back", func(t *testing.T) {
+		snoozer := &snoozerStub{}
+		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
+		m, first := pressKeys(m, keyZ)
+		m, _ = land(t, m, first)
+		m.moveSessionCursor("bravo-d4e5f6")
+
+		_, cmd := pressKeys(m, keyEnter)
+		if msg, ok := opened(cmd).(broughtBackMsg); !ok || msg.name != "bravo-d4e5f6" {
+			t.Errorf("Enter led to %+v, want the session brought back", msg)
+		}
+	})
+
+	t.Run("picking several, z does nothing", func(t *testing.T) {
+		snoozer := &snoozerStub{}
+		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
+		if m, _ = pressKeys(m, tea.KeyPressMsg{Code: 'm', Text: "m"}, keyZ); !m.MultiSelectActive() || len(snoozer.snoozed(m)) != 0 {
+			t.Errorf("picking %v, asked for %q; want none, still picking", m.MultiSelectActive(), snoozer.snoozed(m))
+		}
+	})
+
+	t.Run("with nothing to snooze through, z does nothing", func(t *testing.T) {
+		m := resizedTo(t, New(&rowActionLister{sessions: snoozeRows}), 120, 40)
+		m = deliver(t, m, SessionsMsg{Sessions: snoozeRows})
+		if _, cmd := pressKeys(m, keyZ); cmd != nil {
+			t.Error("z started something")
+		}
+	})
+}
+
+func TestSnooze_MovesTheCursorToTheNextSession(t *testing.T) {
+	t.Run("from the last row, with none below, it stays", func(t *testing.T) {
+		m := snoozePicker(t, snoozeRows, &snoozerStub{}, "charlie-g7h8i9")
+		m, _ = pressKeys(m, keyZ)
+		if got := selectedSessionName(t, m); got != "charlie-g7h8i9" {
+			t.Errorf("cursor on %q, want it kept rather than sent to the top", got)
+		}
+	})
+
+	t.Run("past a group's heading", func(t *testing.T) {
+		rows := []Session{{Name: "alpha", Dir: "/srv/alpha"}, {Name: "bravo", Dir: "/srv/bravo"}}
+		m := snoozePicker(t, rows, &snoozerStub{}, "alpha")
+		m.sessionListMode = prefs.ModeByGroup
+		m.rebuildSessionList()
+		m.moveSessionCursor("alpha")
+
+		m, _ = pressKeys(m, keyZ)
+
+		if got := selectedSessionName(t, m); got != "bravo" {
+			t.Errorf("cursor on %q, want the next group's session", got)
+		}
+	})
+}
+
+func TestSnooze_AsksFirstWhileTheAgentWorks(t *testing.T) {
+	working := func() *snoozerStub { return &snoozerStub{working: []string{"bravo-d4e5f6"}} }
+
+	t.Run("naming the session and what it stops", func(t *testing.T) {
+		snoozer := working()
+		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
+		m, cmd := pressKeys(m, keyZ)
+		if cmd != nil || len(snoozer.snoozed(m)) != 0 {
+			t.Fatalf("snoozed %q before it was answered", snoozer.snoozed(m))
+		}
+		view := drawn(m)
+		for _, want := range []string{"? Snooze session?", "build checklist", "Its agent is working. Snoozing stops it.", "y snooze", "esc cancel"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("the prompt shows\n%s\nwant %q", view, want)
+			}
+		}
+	})
+
+	t.Run("one nothing can tell of is asked about too, saying so", func(t *testing.T) {
+		snoozer := &snoozerStub{untold: []string{"bravo-d4e5f6"}}
+		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
+		m, cmd := pressKeys(m, keyZ)
+		if cmd != nil || len(snoozer.snoozed(m)) != 0 || m.modal != modalSnooze {
+			t.Fatalf("modal %v, asked for %q; want the question first", m.modal, snoozer.snoozed(m))
+		}
+		if view := strings.Join(strings.Fields(strings.NewReplacer("│", " ").Replace(drawn(m))), " "); !strings.Contains(view, "build checklist "+snoozeUntold) {
+			t.Errorf("the prompt shows\n%s\nwant %q", view, snoozeUntold)
+		}
+		if m, _ = pressKeys(m, keyY); !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) {
+			t.Errorf("asked for %q once told y, want it snoozed", snoozer.snoozed(m))
+		}
+	})
+
+	t.Run("y snoozes it", func(t *testing.T) {
+		snoozer := working()
+		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
+		m, cmd := pressKeys(m, keyZ, keyY)
+		if !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) || m.modal != modalNone || selectedSessionName(t, m) != "charlie-g7h8i9" {
+			t.Fatalf("asked for %q, modal %v, cursor on %q; want it snoozed", snoozer.snoozed(m), m.modal, selectedSessionName(t, m))
+		}
+		if m, _ = land(t, m, cmd); m.flashText != snoozedChecklist {
+			t.Errorf("flash = %q, want %q", m.flashText, snoozedChecklist)
+		}
+	})
+
+	t.Run("Esc keeps it, staying on its row, and any other key is ignored", func(t *testing.T) {
+		snoozer := working()
+		m := snoozePicker(t, snoozeRows, snoozer, "bravo-d4e5f6")
+		m, cmd := pressKeys(m, keyZ, tea.KeyPressMsg{Code: 'n', Text: "n"}, keyEnter, keyZ)
+		if cmd != nil || m.modal != modalSnooze {
+			t.Fatalf("modal %v, want the prompt open still", m.modal)
+		}
+		m, cmd = pressKeys(m, keyEsc)
+		if cmd != nil || m.modal != modalNone || len(snoozer.snoozed(m)) != 0 || m.Selected() != "" || selectedSessionName(t, m) != "bravo-d4e5f6" {
+			t.Errorf("modal %v, asked for %q, selected %q; want the picker, nothing snoozed", m.modal, snoozer.snoozed(m), m.Selected())
+		}
+	})
+}
+
+// snoozeAskPicker is the picker the snooze key's ask opens on asked, sized, its
+// rows not yet listed.
+func snoozeAskPicker(t *testing.T, asked string, snoozer *snoozerStub) Model {
+	t.Helper()
+	return resizedTo(t, Build(Deps{
+		Lister:    &rowActionLister{sessions: snoozeRows},
+		Snoozer:   snoozer,
+		Theme:     theme.ConstantNomination(testDarkTheme(t)),
+		SnoozeAsk: asked,
+	}), 120, 40)
+}
+
+func TestSnoozeAsk(t *testing.T) {
+	t.Run("the session is snoozed as its row is listed, the cursor on the next", func(t *testing.T) {
+		snoozer := &snoozerStub{}
+		m := snoozeAskPicker(t, "bravo-d4e5f6", snoozer)
+		for _, key := range []tea.KeyPressMsg{keyEsc, {Code: 'q', Text: "q"}, keyEnter, keyZ} {
+			var cmd tea.Cmd
+			if m, cmd = pressKeys(m, key); cmd != nil || len(snoozer.snoozed(m)) != 0 || m.Selected() != "" {
+				t.Fatalf("%v: cmd %v, asked for %q, selected %q; want a key typed ahead of the rows dropped", key, cmd != nil, snoozer.snoozed(m), m.Selected())
+			}
+		}
+
+		m = deliver(t, m, SessionsMsg{Sessions: snoozeRows})
+
+		if !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) || selectedSessionName(t, m) != "charlie-g7h8i9" {
+			t.Errorf("asked for %q, cursor on %q; want the session snoozed where z would", snoozer.snoozed(m), selectedSessionName(t, m))
+		}
+		if m = deliver(t, m, SessionsMsg{Sessions: snoozeRows}); len(snoozer.snoozed(m)) != 1 {
+			t.Errorf("asked for %q, want it asked once, however often the rows are read", snoozer.snoozed(m))
+		}
+	})
+
+	t.Run("one whose agent works is asked about, and Esc goes back into it", func(t *testing.T) {
+		snoozer := &snoozerStub{working: []string{"bravo-d4e5f6"}}
+		m := deliver(t, snoozeAskPicker(t, "bravo-d4e5f6", snoozer), SessionsMsg{Sessions: snoozeRows})
+		if m.modal != modalSnooze {
+			t.Fatalf("modal %v, want the question", m.modal)
+		}
+
+		m, cmd := pressKeys(m, keyEsc)
+
+		if m.Selected() != "bravo-d4e5f6" || !quits(cmd) || len(snoozer.snoozed(m)) != 0 {
+			t.Errorf("selected %q, quits %v, asked for %q; want the session attached again", m.Selected(), quits(cmd), snoozer.snoozed(m))
+		}
+	})
+
+	t.Run("one nothing can tell of is asked about", func(t *testing.T) {
+		snoozer := &snoozerStub{untold: []string{"bravo-d4e5f6"}}
+		m := deliver(t, snoozeAskPicker(t, "bravo-d4e5f6", snoozer), SessionsMsg{Sessions: snoozeRows})
+		if m.modal != modalSnooze || len(snoozer.snoozed(m)) != 0 {
+			t.Errorf("modal %v, asked for %q; want the question first", m.modal, snoozer.snoozed(m))
+		}
+	})
+
+	for name, asked := range map[string]string{"a session gone since": "gone-x9y8z7", "none asked for": ""} {
+		t.Run(name+" leaves the plain picker", func(t *testing.T) {
+			snoozer := &snoozerStub{}
+			m := deliver(t, snoozeAskPicker(t, asked, snoozer), SessionsMsg{Sessions: snoozeRows})
+			if len(snoozer.snoozed(m)) != 0 || m.modal != modalNone || m.landingPending() || selectedSessionName(t, m) != "alpha-a1b2c3" {
+				t.Errorf("asked for %q, modal %v, cursor on %q; want nothing done", snoozer.snoozed(m), m.modal, selectedSessionName(t, m))
+			}
+		})
+	}
+}

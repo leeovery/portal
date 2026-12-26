@@ -1,0 +1,284 @@
+package cmd
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/programstatus"
+	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/tui"
+)
+
+func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
+	const pid = 4242
+	made := testBoot.Add(time.Hour)
+	changed := made.Add(10 * time.Minute)
+	stopped := made.Add(time.Hour)
+
+	entry := func(asleep sessionindex.Asleep) sessionindex.Entry {
+		if asleep != (sessionindex.Asleep{}) {
+			asleep.CreatedAt, asleep.PID = made, pid
+		}
+		return sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid, Owed: true, Asleep: asleep}
+	}
+	heard := func(t *testing.T, said programstatus.State) agents.Records {
+		return agents.Records{"dock": heardOf(made, pid, said, changed, thisProcess(t))}
+	}
+	live := []backend.Session{{Name: "dock", Created: made, PID: pid, Dir: "/work"}}
+
+	// left is dock's agent as it was last heard, its program gone since.
+	left := func(said programstatus.State) func(t *testing.T) agents.Records {
+		return func(t *testing.T) agents.Records {
+			records := heard(t, said)
+			dock := records["dock"]
+			dock.Program.Started = dock.Program.Started.Add(-time.Hour)
+			records["dock"] = dock
+			return records
+		}
+	}
+	before, after := changed.Add(-time.Minute), changed.Add(time.Minute)
+
+	for name, tt := range map[string]struct {
+		live   []backend.Session
+		entry  sessionindex.Entry
+		heard  func(t *testing.T) agents.Records
+		asleep bool
+		want   agents.Doing
+		looked time.Time
+	}{
+		"running, its agent gone and nobody there since": {
+			live: live, entry: entry(sessionindex.Asleep{}), heard: left(programstatus.Working), looked: before, want: agents.Doing{Since: changed},
+		},
+		"running, its agent gone and the session left since": {
+			live: live, entry: entry(sessionindex.Asleep{}), heard: left(programstatus.Idle), looked: after, want: agents.Doing{Since: after},
+		},
+		"running, its agent finished, gone, and looked at": {
+			live: live, entry: entry(sessionindex.Asleep{}), heard: left(programstatus.Done), looked: after, want: agents.Doing{Since: after},
+		},
+		"running, no record of an agent, and the session left since": {
+			live: live, entry: entry(sessionindex.Asleep{}), looked: after, want: agents.Doing{Since: after},
+		},
+		"running, last looked at before it was made, under its name": {
+			live: live, entry: entry(sessionindex.Asleep{}), looked: made.Add(-time.Minute), want: agents.Doing{Since: made},
+		},
+		"running, its agent at work": {
+			live, entry(sessionindex.Asleep{}), func(t *testing.T) agents.Records { return heard(t, programstatus.Working) }, false,
+			agents.Doing{Mark: agents.Working, Since: changed}, time.Time{},
+		},
+		"running with no agent, a shell since it was made": {
+			live, entry(sessionindex.Asleep{}), nil, false, agents.Doing{Since: made}, time.Time{},
+		},
+		"snoozed, asleep since": {
+			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepBySnooze}),
+			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Since: stopped}, time.Time{},
+		},
+		"asleep since a stop, which changed nothing of its age": {
+			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}),
+			func(t *testing.T) agents.Records { return heard(t, programstatus.Idle) }, true, agents.Doing{Mark: agents.Idle, Since: changed}, time.Time{},
+		},
+		"asleep since a stop with no agent, counted from when it was made": {
+			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), nil, true, agents.Doing{Since: made}, time.Time{},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := backendtest.New(tt.live...)
+			withBackendDeps(t, BackendDeps{Backend: fake})
+			dir := seedIndex(t, tt.entry)
+			if tt.heard != nil {
+				stageAgents(t, dir, tt.heard(t))
+			}
+			if !tt.looked.IsZero() {
+				lookedAt(t, dir, "dock", tt.looked)
+			}
+			rows, err := pickerLister{ctx: t.Context(), b: fake}.ListSessions()
+			if err != nil || len(rows) != 1 {
+				t.Fatalf("ListSessions = %+v, %v; want one row", rows, err)
+			}
+			if got := rows[0]; got.Asleep != tt.asleep || got.Doing.Mark != tt.want.Mark || !got.Doing.Since.Equal(tt.want.Since) {
+				t.Errorf("asleep %v, doing %+v; want asleep %v, doing %+v", got.Asleep, got.Doing, tt.asleep, tt.want)
+			}
+		})
+	}
+}
+
+// lookedAt records that somebody last looked at the session name at at.
+func lookedAt(t *testing.T, dir, name string, at time.Time) {
+	t.Helper()
+	if err := state.Look(dir, name); err != nil {
+		t.Fatalf("Look: %v", err)
+	}
+	stem, err := state.SessionStem(name)
+	if err != nil {
+		t.Fatalf("SessionStem: %v", err)
+	}
+	if err := os.Chtimes(filepath.Join(dir, "looked", stem), at, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The watcher reads what the agents are doing afresh, and nothing else: it asks
+// no session anything, and what it was given stays as it was.
+func TestPickerWatcher_Doing(t *testing.T) {
+	made := testBoot.Add(time.Hour)
+	dir := isolateStateDir(t)
+	stageAgents(t, dir, agents.Records{
+		"dock": heardOf(made, 7, programstatus.Blocked, made.Add(time.Minute), thisProcess(t)),
+		"gone": heardOf(made, 8, programstatus.Blocked, made.Add(time.Minute), thisProcess(t)),
+		"mute": heardOf(made, 9, programstatus.Blocked, made.Add(time.Minute), thisProcess(t)),
+	})
+	slept := agents.Doing{Since: made.Add(time.Hour)}
+	given := []tui.Session{
+		{Name: "dock", Created: made, PID: 7},
+		{Name: "gone", Asleep: true, Doing: slept},
+		{Name: "mute", NotAnswering: true},
+		{Name: "bare", Created: made, PID: 10},
+	}
+	before := slices.Clone(given)
+
+	got := newPickerWatcher(t.TempDir()).Doing(given)
+
+	want := slices.Clone(given)
+	want[0].Doing = agents.Doing{Mark: agents.Asking, Since: made.Add(time.Minute)}
+	want[3].Doing = agents.Doing{Since: made}
+	if !slices.EqualFunc(got, want, func(a, b tui.Session) bool {
+		return a.Name == b.Name && a.Doing.Mark == b.Doing.Mark && a.Doing.Since.Equal(b.Doing.Since)
+	}) {
+		t.Errorf("Doing =\n%+v\nwant\n%+v", got, want)
+	}
+	if !slices.Equal(given, before) {
+		t.Errorf("the sessions given were changed: %+v", given)
+	}
+}
+
+// A stamp is the same until something the list shows may have changed, and tells
+// the sessions from the projects.
+func TestPickerWatcher_Stamp(t *testing.T) {
+	zmxDir, stateDir := t.TempDir(), isolateStateDir(t)
+	projects := filepath.Join(t.TempDir(), "projects.json")
+	t.Setenv("PORTAL_PROJECTS_FILE", projects)
+	write := func(path, text string) func() {
+		return func() {
+			if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+				t.Fatalf("write %s: %v", path, err)
+			}
+		}
+	}
+	w := newPickerWatcher(zmxDir)
+
+	for _, step := range []struct {
+		name               string
+		change             func()
+		sessions, projects bool
+	}{
+		{"nothing", func() {}, false, false},
+		{"a session begun", write(filepath.Join(zmxDir, "dock"), ""), true, false},
+		{"a session ended", func() { _ = os.Remove(filepath.Join(zmxDir, "dock")) }, true, false},
+		{"the index written", write(sessionindex.Path(stateDir), "{}"), true, false},
+		{"the projects written", write(projects, "{}"), false, true},
+		{"what the agents do, which is read each time", write(agents.Path(stateDir), "{}"), false, false},
+		{"the projects gone", func() { _ = os.Remove(projects) }, false, true},
+	} {
+		before := w.Stamp()
+		if again := w.Stamp(); again != before {
+			t.Fatalf("before %s two stamps differ: %+v, %+v", step.name, before, again)
+		}
+		step.change()
+		after := w.Stamp()
+		if (after.Sessions != before.Sessions) != step.sessions || (after.Projects != before.Projects) != step.projects {
+			t.Errorf("%s: %+v became %+v; want the sessions' to change %v and the projects' %v", step.name, before, after, step.sessions, step.projects)
+		}
+	}
+}
+
+// playedPicker runs a picker's commands as its program would, until its frame
+// shows until or the time is up.
+type playedPicker struct {
+	model   tea.Model
+	said    chan tea.Msg
+	running sync.WaitGroup
+}
+
+// playPicker has the test wait at its end for the picker to stop looking. One left
+// at it forks, and a child holds any lock file open until it execs: for a moment, but
+// all of the wait of a later test in a bubble, whose clock jumps.
+func playPicker(t *testing.T) *playedPicker {
+	t.Helper()
+	p := &playedPicker{said: make(chan tea.Msg, 64)}
+	t.Cleanup(func() {
+		closed := make(chan struct{})
+		go func() { p.running.Wait(); close(closed) }()
+		select {
+		case <-closed:
+		case <-time.After(10 * time.Second):
+			t.Error("the closed picker still looks at its sessions")
+		}
+	})
+	return p
+}
+
+func (p *playedPicker) run(cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	p.running.Go(func() {
+		msg := cmd()
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			for _, each := range batch {
+				p.run(each)
+			}
+			return
+		}
+		p.said <- msg
+	})
+}
+
+func (p *playedPicker) awaitFrame(t *testing.T, until string) {
+	t.Helper()
+	deadline := time.After(20 * time.Second)
+	for !strings.Contains(frameOf(p.model), until) {
+		select {
+		case msg := <-p.said:
+			var cmd tea.Cmd
+			p.model, cmd = p.model.Update(msg)
+			p.run(cmd)
+		case <-deadline:
+			t.Fatalf("the picker never showed %q:\n%s", until, frameOf(p.model))
+		}
+	}
+}
+
+// An open picker comes to show what changes under it, with nobody touching it,
+// and leaves nothing looking once it has closed.
+func TestPicker_KeepsItsListAsItsSessionsAre(t *testing.T) {
+	fake, dir, _ := stageSnoozable(t)
+	stageRealPickers(t, fake)
+	picker := playPicker(t)
+	withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
+		picker.model, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+		picker.run(m.Init())
+		picker.awaitFrame(t, "SHELL  2")
+
+		stageAgents(t, dir, agents.Records{
+			"api-x7Kd9a": heardRecord(programstatus.Blocked, joinCreated.Add(time.Minute), thisProcess(t)),
+		})
+		picker.awaitFrame(t, "ASKING  1")
+
+		saveIndex(t, dir, sessionindex.Entry{Name: "api-x7Kd9a", Label: "renamed elsewhere", CreatedAt: joinCreated, PID: 4242})
+		picker.awaitFrame(t, "renamed elsewhere")
+		return picker.model, nil
+	})
+
+	if _, _, err := runRootCmd(t, "open"); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+}

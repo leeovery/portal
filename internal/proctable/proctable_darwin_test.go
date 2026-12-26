@@ -2,6 +2,7 @@ package proctable
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -119,6 +120,32 @@ func TestRead(t *testing.T) {
 	})
 }
 
+func TestDescribe(t *testing.T) {
+	t.Run("a process is told by its pid and the kernel's name for it, whatever its arguments", func(t *testing.T) {
+		child := exec.Command("/bin/sleep", "30")
+		child.Args[0] = "TOKEN=hunter2"
+		if err := child.Start(); err != nil {
+			t.Fatal(err)
+		}
+		reap(t, child)
+
+		if got, want := Describe(child.Process.Pid), fmt.Sprintf("process %d, a \"sleep\"", child.Process.Pid); got != want {
+			t.Errorf("Describe = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("one the kernel no longer reads is told by its pid alone", func(t *testing.T) {
+		child := exec.Command("/usr/bin/true")
+		if err := child.Run(); err != nil {
+			t.Fatal(err)
+		}
+
+		if got, want := Describe(child.Process.Pid), fmt.Sprintf("process %d", child.Process.Pid); got != want {
+			t.Errorf("Describe = %q, want %q", got, want)
+		}
+	})
+}
+
 func TestReadArgsKeepsAnEmptyArgvZero(t *testing.T) {
 	dir := t.TempDir()
 	// Executable paths of each length modulo the padding, so argv starts at
@@ -197,6 +224,63 @@ func TestGoneFrom(t *testing.T) {
 				t.Errorf("goneFrom = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestStartedIsWhenTheProcessWasMade(t *testing.T) {
+	// The kernel's clock and Go's are read apart, so a little either side.
+	const leeway = 50 * time.Millisecond
+	before := time.Now().Add(-leeway)
+	// An exec in place keeps it: the shell becomes the sleep.
+	child := exec.Command("/bin/sh", "-c", "read -r _; exec /bin/sleep 30")
+	stdin, err := child.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	reap(t, child)
+	after := time.Now().Add(leeway)
+
+	asShell, err := Read(child.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !asShell.Shell() || asShell.Started.Before(before) || asShell.Started.After(after) {
+		t.Errorf("the child reads as %+v, want a shell started between %s and %s", asShell, before, after)
+	}
+	if _, err := stdin.Write([]byte("go\n")); err != nil {
+		t.Fatal(err)
+	}
+	var execd Process
+	for range 400 {
+		if execd, err = Read(child.Process.Pid); err != nil || execd.Command == "sleep" {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if err != nil || execd.Command != "sleep" || !execd.Started.Equal(asShell.Started) {
+		t.Errorf("once exec'd the child reads as %+v, %v; want a sleep started at %s still", execd, err, asShell.Started)
+	}
+}
+
+func TestAScriptRunByItsShebangReadsAsItsShell(t *testing.T) {
+	script := filepath.Join(t.TempDir(), "agent")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep 30\n:\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	child := exec.Command(script)
+	child.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = syscall.Kill(-child.Process.Pid, syscall.SIGKILL)
+		_ = child.Wait()
+	})
+	if got, err := Read(child.Process.Pid); err != nil || !got.Shell() {
+		t.Errorf("a script reads as %+v, %v; want its shell", got, err)
 	}
 }
 

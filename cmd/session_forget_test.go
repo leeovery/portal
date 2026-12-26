@@ -50,15 +50,13 @@ func keptScreen(t *testing.T, name string) string {
 }
 
 // stageKept gives each named session everything Portal keeps beside its index
-// entry in the state directory dir: both flags, and a scrollback and a screen
-// file, which the session's entry, where it has one, records.
+// entry in the state directory dir: its hydrating flag, and a scrollback and a
+// screen file, which the session's entry, where it has one, records.
 func stageKept(t *testing.T, dir string, names ...string) {
 	t.Helper()
 	for _, name := range names {
-		for _, flag := range []state.SessionFlag{state.Hydrating, state.ResumePending} {
-			if err := flag.Set(dir, name); err != nil {
-				t.Fatal(err)
-			}
+		if err := state.Hydrating.Set(dir, name); err != nil {
+			t.Fatal(err)
 		}
 		for _, file := range []string{keptScrollback(t, name), keptScreen(t, name)} {
 			path := filepath.Join(dir, filepath.FromSlash(file))
@@ -96,10 +94,8 @@ func stageHooks(t *testing.T, names ...string) (*hooks.Store, string) {
 func keptFor(t *testing.T, dir string, store *hooks.Store, name string) []string {
 	t.Helper()
 	var kept []string
-	for _, flag := range []state.SessionFlag{state.Hydrating, state.ResumePending} {
-		if raised, err := flag.Exists(dir, name); err != nil || raised {
-			kept = append(kept, string(flag))
-		}
+	if raised, err := state.Hydrating.Exists(dir, name); err != nil || raised {
+		kept = append(kept, "hydrating")
 	}
 	for _, saved := range []struct{ what, file string }{{"scrollback", keptScrollback(t, name)}, {"screen", keptScreen(t, name)}} {
 		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(saved.file))); !errors.Is(err, os.ErrNotExist) {
@@ -116,7 +112,7 @@ func keptFor(t *testing.T, dir string, store *hooks.Store, name string) []string
 	return kept
 }
 
-var everythingKept = []string{"hydrating", "resume-pending", "scrollback", "screen", "hook"}
+var everythingKept = []string{"hydrating", "scrollback", "screen", "hook"}
 
 func assertKept(t *testing.T, dir string, store *hooks.Store, name string, want []string) {
 	t.Helper()

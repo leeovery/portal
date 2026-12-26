@@ -62,7 +62,7 @@ func themePanelLines(block string) []string {
 }
 
 func panelHeaderRowsOf(m Model) int {
-	return themePanelHeaderRows(m.contentHeight(), m.themePanel.bandRows, m.themePanel.union.DirUnusable)
+	return themePanelHeaderRows(m.pageHeight(), m.themePanel.bandRows, m.themePanel.union.DirUnusable)
 }
 
 func themePanelContentPrefix() string {
@@ -574,15 +574,15 @@ func TestThemePanel_OverlayDoesNotRelayoutTheBase(t *testing.T) {
 // how the footer lays ITSELF out, so a covered footer is cut, not re-laid-out.
 func TestThemePanel_OverlayCutsMidLabel(t *testing.T) {
 	th := testDarkTheme(t)
-	// At this content width the panel's left border lands inside `x projects`; a
+	// At this content width the panel's left border lands inside `z snooze`; a
 	// re-authored footer row or a move of the width ladder shifts that.
-	const contentW, contentH = 86, 20
+	const contentW, contentH = 75, 20
 
-	footer := renderSessionsFooter(sessionsKeymap(), contentW, th, false)
+	footer := renderSessionsFooter(sessionsFooterKeys(), contentW, th, false)
 	footerLines := strings.Split(ansi.Strip(footer), "\n")
 	keyRow := footerLines[len(footerLines)-1]
-	if !strings.Contains(keyRow, "? help") || !strings.Contains(keyRow, "x projects") {
-		t.Fatalf("the un-overlaid footer is not the condensed Sessions row: %q", keyRow)
+	if !strings.Contains(keyRow, "? help") || !strings.Contains(keyRow, "z snooze") {
+		t.Fatalf("the un-overlaid footer is not the list's: %q", keyRow)
 	}
 
 	base := themePanelOverlayBase(contentW, contentH)
@@ -607,7 +607,7 @@ func TestThemePanel_OverlayCutsMidLabel(t *testing.T) {
 	if got, want := string(covered[:cut]), string(full[:cut]); got != want {
 		t.Errorf("the covered footer reflowed: got %q, want the unreduced footer's first %d cells %q", got, cut, want)
 	}
-	if want := "x proj"; !strings.HasSuffix(string(covered[:cut]), want) {
+	if want := "n n"; !strings.HasSuffix(string(covered[:cut]), want) {
 		t.Errorf("the cut does not land mid-label: %q does not end in %q", string(covered[:cut]), want)
 	}
 	if strings.Contains(string(covered), "? help") {
@@ -637,7 +637,7 @@ func TestThemePanel_ViewCompositesWhenOpen(t *testing.T) {
 		t.Errorf("the composed frame carries no %q header", themePanelHeaderLabel)
 	}
 
-	contentW, contentH := m.contentWidth(), m.contentHeight()
+	contentW, contentH := m.contentWidth(), m.pageHeight()
 	panel := renderThemePanel(m.themePanel, contentH, m.themeState.active, m.colourless)
 	panelLines := strings.Split(ansi.Strip(panel), "\n")
 	_, _, topPad, _ := gutterPadding(termW, termH, contentW, contentH)

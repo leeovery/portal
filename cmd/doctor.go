@@ -126,7 +126,7 @@ func resolveDoctorDeps() *DoctorDeps {
 	}
 	// Detection and the name rule run through the driver bound on the dir
 	// doctor judges. A dir it refuses to bind leaves the host-terminal check
-	// and the kept sessions out; the dir check reports why.
+	// and the asleep sessions out; the dir check reports why.
 	driver, bindErr := bindZmxAt(zmxProgram, deps.ZmxDir)
 	if bindErr == nil && (deps.Detector == nil || deps.Resolve == nil) {
 		// Read-only: detection asks the runner registry, which otherwise
@@ -230,7 +230,7 @@ var doctorCmd = &cobra.Command{
 // The lines of a --fix that repaired nothing: the state's zmx dir check
 // failed, or the saver saves another state.
 const (
-	fixRefusedLine       = "Skipped every repair: state's zmx dir failed"
+	fixRefusedLine       = "Skipped every repair: " + otherStateStandDownPhrase
 	fixOtherStateDirLine = "Skipped every repair: " + saver.SessionName + " saves the state in %s, not this one"
 )
 
@@ -305,6 +305,10 @@ const (
 	stateDirStandDownPhrase      = "could not resolve the state directory"
 	listStandDownPhrase          = "could not list sessions"
 	indexStandDownPhrase         = "could not read sessions.json"
+	statesStandDownPhrase        = "could not read agents.json"
+	otherStateStandDownPhrase    = "state's zmx dir failed"
+	hooksFileStandDownPhrase     = "stale hooks failed"
+	zmxDirStandDownPhrase        = "could not use the zmx dir"
 	noSessionsStandDownPhrase    = "no sessions listed or saved"
 	lockStandDownPhrase          = "hooks.json is locked"
 	massReapStandDownPhrase      = "half or more of hooks.json's keys name no session listed or saved"
@@ -430,6 +434,7 @@ func runDoctorDiagnosis(ctx context.Context, deps *DoctorDeps) []checkResult {
 
 	stateZmxDir := checkStateZmxDir(dir, dirErr, deps.ZmxDir)
 	saverRead := readSaverPresence(ctx, deps.Saver)
+	stored, storeErr := doctorHooks(deps.HookStore)
 
 	results := []checkResult{
 		checkZmxBinary(ctx, deps.Zmx),
@@ -440,16 +445,15 @@ func runDoctorDiagnosis(ctx context.Context, deps *DoctorDeps) []checkResult {
 		checkStateDirSane(dir, dirErr),
 		stateZmxDir,
 		checkSessionsJSON(dir, dirErr),
-		checkStaleHooks(ctx, deps.HookStore, hooksweep.Sources{List: listed, StateDir: dir}),
+		checkStaleHooks(ctx, stored, storeErr, hooksweep.Sources{List: listed, StateDir: dir}),
 		checkStaleProjects(deps.ProjectStore),
-		checkPendingResumes(dir, dirErr, sessions, listErr),
+		// The sessions were listed in the zmx dir doctor binds, which a failed
+		// check says is not the state dir's, or can't say is.
+		checkAsleep(ctx, dir, dirErr, sessions, listErr, stateZmxDir.status != checkFail, deps.Names, saverRead),
+		checkReportedStates(dir, dirErr, sessions, listErr, stateZmxDir.status != checkFail),
+		checkResumeCommands(stored, storeErr),
+		checkKeyConfig(deps.PrefsStore),
 	}
-	// The sessions were listed in the zmx dir doctor binds, which a failed
-	// check says is not the state dir's, or can't say is.
-	if stateZmxDir.status != checkFail {
-		results = append(results, checkKeptSessions(ctx, dir, sessions, listErr, deps.Names, saverRead)...)
-	}
-	results = append(results, checkKeyConfig(deps.PrefsStore))
 	if deps.Detector != nil && deps.Resolve != nil {
 		results = append(results, checkHostTerminal(deps.Detector, deps.Resolve))
 	}
@@ -627,19 +631,24 @@ func checkHostTerminal(detector TerminalDetector, resolve spawn.AdapterResolver)
 	return checkResult{name: name, status: checkInfo, detail: fmt.Sprintf("%s (supported)", id.Name)}
 }
 
-// checkStaleHooks counts the keys the daemon's sweep would remove, removing
-// none. The store is read first, and strictly: a hooks.json that can't be read
-// or doesn't parse is a defect, so it fails here as itself rather than reading
-// as no hooks or as whatever the other reads make of it. No other check reads
-// the file. Past it, the sweep's own judgement decides, stand-downs included,
-// so the count and the sweep never disagree on what is stale.
-func checkStaleHooks(ctx context.Context, store *hooks.Store, src hooksweep.Sources) checkResult {
-	const name = "stale hooks"
-	// No store to read is, to a user, the file that could not be read.
+// doctorHooks reads hooks.json once for every check that judges it, and
+// strictly, so one that doesn't parse isn't read as no hooks. No store to read
+// is, to a user, the file that could not be read.
+func doctorHooks(store *hooks.Store) (hooks.Snapshot, error) {
 	if store == nil {
-		return checkResult{name: name, status: checkFail, detail: storeReadPhrase}
+		return nil, errors.New("hooks.json could not be located")
 	}
-	persisted, err := store.LoadStrict(hooks.ViaDoctor)
+	return store.LoadStrict(hooks.ViaDoctor)
+}
+
+// checkStaleHooks counts the keys of persisted the daemon's sweep would remove,
+// removing none. A hooks.json that can't be read or doesn't parse, which err
+// says, is a defect, so it fails here as itself rather than reading as no hooks
+// or as whatever the other reads make of it. Past it, the sweep's own judgement
+// decides, stand-downs included, so the count and the sweep never disagree on
+// what is stale.
+func checkStaleHooks(ctx context.Context, persisted hooks.Snapshot, err error, src hooksweep.Sources) checkResult {
+	const name = "stale hooks"
 	if err != nil {
 		return checkResult{name: name, status: checkFail, detail: storeFailurePhrase(err)}
 	}
@@ -655,6 +664,23 @@ func checkStaleHooks(ctx context.Context, store *hooks.Store, src hooksweep.Sour
 	return checkResult{name: name, status: checkPass, detail: "no stale hooks"}
 }
 
+// checkResumeCommands counts the resume commands persisted holds, stale ones
+// among them. What is wrong with a hooks.json that can't be read is the stale
+// hooks check's to say, once.
+func checkResumeCommands(persisted hooks.Snapshot, err error) checkResult {
+	const name = "resume commands"
+	if err != nil {
+		return checkResult{name: name, status: checkNotEvaluable, detail: hooksFileStandDownPhrase}
+	}
+	stored := 0
+	for _, events := range persisted {
+		if _, ok := events[hooks.EventOnResume.String()]; ok {
+			stored++
+		}
+	}
+	return checkResult{name: name, status: checkInfo, detail: fmt.Sprintf("%d stored", stored)}
+}
+
 func staleHooksNotEvaluable(name string, reason hooksweep.Reason) checkResult {
 	return checkResult{name: name, status: checkNotEvaluable, detail: notEvaluableDetails[reason]}
 }
@@ -663,7 +689,7 @@ const projectsReadPhrase = "could not read projects.json"
 
 // projectsFailureDetail gives a projects.json that does not decode its decoder's
 // reason, which names the field, the value or the byte at fault. The picker's
-// Projects page sends the user here for it.
+// new-session card sends the user here for it.
 func projectsFailureDetail(err error) string {
 	if errors.Is(err, project.ErrMalformed) {
 		return err.Error()

@@ -1,8 +1,8 @@
 // Package restore brings back the saved sessions the backend no longer holds:
-// all of them once a bootstrap, and one on demand. Each is made again under
-// its own name, running the hydrate helper, which replays the session's saved
-// transcript and hands the session to its resume hook, its resume panel or
-// its shell.
+// once a bootstrap, each whose resume command is eager, and any other as it is
+// opened, asleep until then. Each is made again under its own name, running
+// the hydrate helper, which replays the session's saved transcript and hands
+// the session to its resume command or its shell.
 package restore
 
 import (
@@ -13,13 +13,14 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/log"
+	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 )
@@ -38,6 +39,13 @@ type Config struct {
 	// running binary is the test binary, which a restored session would run as
 	// the whole suite.
 	Exe string
+	// Eager reads, once a Restore, whose resume command is eager, so whose
+	// session Restore makes. An error, or none given, leaves every session
+	// asleep.
+	Eager func() (func(session string) bool, error)
+	// Unopened says nobody is opening the sessions made, so the login shell
+	// each ends up in starts from a login's environment, not its maker's.
+	Unopened bool
 	// Logger records the run under its caller's component; nil discards.
 	Logger *slog.Logger
 }
@@ -50,6 +58,10 @@ type Result struct {
 	// ListErr is why the backend's sessions couldn't be listed. Nothing was
 	// restored.
 	ListErr error
+	// Unlooked is why a session was left asleep that would have been restored had
+	// a look ahead of bootstrap.lock found where it starts, wrapping ErrUnlooked:
+	// the next bootstrap looks again.
+	Unlooked error
 	// Restored counts the sessions made again. Failed counts those that
 	// couldn't be, retries and all, whose entries stay for the next bootstrap
 	// to retry.
@@ -67,13 +79,24 @@ type Restorer struct {
 	backend  backend.Backend
 	dir      string
 	exe      string
+	eager    func() (func(session string) bool, error)
+	unopened bool
 	logger   *slog.Logger
 	progress func(n, m int)
-	// claimRule, now and wait are state.ClaimRule over the backend's names,
-	// time.Now and a wait on a timer but in tests.
+	// claimRule, bootTime, bootID, now and wait are state.ClaimRule over the
+	// backend's names, state.BootTime, state.BootID, time.Now and a wait on a
+	// timer but in tests.
 	claimRule func(dir string) sessionindex.Rule
+	bootTime  func() time.Time
+	bootID    func() string
 	now       func() time.Time
 	wait      func(ctx context.Context, d time.Duration) error
+	// readFolder and lookWait are readFolder and LookWait but in tests. starts
+	// is what the last look found, and lookErr why it couldn't look.
+	readFolder func(dir string) error
+	lookWait   time.Duration
+	starts     map[folders]startPoint
+	lookErr    error
 }
 
 // exeName is the base name of every portal binary, as the daemon's identity
@@ -115,14 +138,15 @@ func New(cfg Config) (*Restorer, error) {
 		return nil, fmt.Errorf("restore: the hydrate helper's executable %q is not named %s", cfg.Exe, exeName)
 	}
 	return &Restorer{
-		backend: cfg.Backend, dir: cfg.StateDir, exe: cfg.Exe, logger: log.OrDiscard(cfg.Logger),
+		backend: cfg.Backend, dir: cfg.StateDir, exe: cfg.Exe, eager: cfg.Eager, unopened: cfg.Unopened, logger: log.OrDiscard(cfg.Logger),
 		claimRule: func(dir string) sessionindex.Rule { return state.ClaimRule(dir, cfg.Backend.ValidateName) },
-		now:       time.Now, wait: backend.Pause,
+		bootTime:  state.BootTime, bootID: state.BootID, now: time.Now, wait: backend.Pause,
+		readFolder: func(dir string) error { return readFolder(dir, project.VolumeAway) }, lookWait: LookWait,
 	}, nil
 }
 
 // SetProgress has Restore report each session it takes up: the nth of the m
-// it restores.
+// it makes, those it leaves asleep not counted.
 func (r *Restorer) SetProgress(fn func(n, m int)) { r.progress = fn }
 
 // ErrIndexUnread is a MarkOwed that couldn't read sessions.json.
@@ -132,12 +156,16 @@ var ErrIndexUnread = errors.New("the saved sessions can't be read")
 // the backend doesn't list, Portal's own aside. A bootstrap that finds no
 // saver running calls it before any saver can commit: the saver's world ended
 // with those sessions, by a logout, every zmx daemon dying or a crash, so no
-// saver saw them end, and each restore brings them back, this boot's
-// included, until the helper of one restore makes finishes, or a claim finds
-// one live with no restore of it unfinished. It fails, marking nothing, when
-// the index can't be read, wrapping ErrIndexUnread: a saver started over
-// entries it never marked would drop them once the file could be read again.
-// It fails too when the backend can't be listed or the marks can't be written.
+// saver saw them end, and each stays for a restore to bring back, this boot's
+// included, until the helper of one restore makes finishes, or the saver finds
+// one live after all. Each it finds newly ended records one moment, this one,
+// as when it stopped; one asleep already keeps its own. With no session
+// running, the index records the stop that ended them, by which they are told
+// together; with one, only the saver ended, and each that went while none
+// watched is asleep and no more. It fails, marking nothing,
+// when the index can't be read, wrapping ErrIndexUnread: a saver started over
+// entries it never marked would drop them once the file could be read again. It
+// fails too when the backend can't be listed or the marks can't be written.
 func (r *Restorer) MarkOwed(ctx context.Context) error {
 	if _, err := sessionindex.Read(r.dir); err != nil {
 		return fmt.Errorf("%w: %w", ErrIndexUnread, err)
@@ -146,12 +174,18 @@ func (r *Restorer) MarkOwed(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("list sessions: %w", err)
 	}
-	listed := names(live)
+	listed, stopped := names(live), r.now()
+	running := slices.ContainsFunc(live, func(s backend.Session) bool { return !backend.IsPortalOwned(s.Name) })
+	how := ending{boot: r.bootID(), booted: r.bootTime(), seen: state.SaverLastSaw(r.dir, stopped)}
 	_, err = sessionindex.Update(r.dir, via, func(idx *sessionindex.Index) error {
+		marked := false
 		for _, e := range idx.Entries() {
-			if owedWithNoSaver(e, listed) {
-				idx.Owe(e.Name)
+			if owedWithNoSaver(e, listed) && idx.Owe(e.Name, stopped) && !e.LeftAsleep() {
+				marked = true
 			}
+		}
+		if !running {
+			how.recordIn(idx, marked, stopped)
 		}
 		return nil
 	})
@@ -165,21 +199,26 @@ func owedWithNoSaver(e sessionindex.Entry, listed map[string]bool) bool {
 	return !listed[e.Name] && !backend.IsPortalOwned(e.Name)
 }
 
-// Restore makes again, in index order, the session of every saved entry no
-// session the backend lists holds under its name, nor a live one under another
-// spelling of it, Portal's own aside, that is owed a restore or may predate
-// this boot. It skips any other entry from this boot, whose session ended
-// while a saver watched and is the saver's to drop; with no boot time to judge
-// by, every entry may predate the boot. A session it couldn't make for a
-// reason that may pass it tries again, within RetryBudget, once every other
-// has had its first try, with any it made whose helper died before finishing,
-// as a listing after the first pass shows. A listing once the retries end
-// counts restored one it couldn't make that runs its helper all the same, and
-// failed one its retries made whose helper died too. A session it can't make
-// keeps its entry for the next bootstrap. It asks the backend nothing
-// when sessions.json can't be read, makes nothing when the backend can't be
-// listed, and makes no further session once ctx ends or the backend refuses
-// one it made as speaking a protocol Portal doesn't support.
+// Restore makes again, in index order, the session of every saved entry whose
+// resume command is eager, that no session the backend lists holds under its
+// name, nor a live one under another spelling of it, Portal's own aside, and
+// that is owed a restore or may predate this boot. One it would make but for
+// its command not being eager, or for a snooze having put it to sleep, or for
+// its folder being out of reach, as LookAhead found it before the caller took
+// bootstrap.lock, it leaves asleep: its entry, and all Portal keeps beside it,
+// as they are, for BringBack to make as it is opened. One LookAhead never
+// looked at it leaves asleep too, saying so in Unlooked. It skips any other
+// entry from this boot, whose session ended while a saver watched and is the
+// saver's to drop; with no boot time to judge by, every entry may predate the
+// boot. A session it couldn't make for a reason that may pass it tries again,
+// within RetryBudget, once every other has had its first try, with any it made
+// whose helper died before finishing, as a listing after the first pass shows.
+// A listing once the retries end counts restored one it couldn't make that runs
+// its helper all the same, and failed one its retries made whose helper died
+// too. A session it can't make keeps its entry for the next bootstrap. It asks
+// the backend nothing when sessions.json can't be read, makes nothing when the
+// backend can't be listed, and makes no further session once ctx ends or the
+// backend refuses one it made as speaking a protocol Portal doesn't support.
 func (r *Restorer) Restore(ctx context.Context) Result {
 	start := time.Now()
 	pass := &run{Restorer: r, raised: map[string]bool{}}
@@ -193,7 +232,7 @@ type Brought int
 
 const (
 	// BroughtBack is a session made again, its helper replaying its
-	// transcript, as Restore makes one: attach it.
+	// transcript and waiting for the attach: attach it.
 	BroughtBack Brought = iota + 1
 	// AlreadyLive is a session that holds the name by now, as a bootstrap's
 	// restore made while the caller waited for the lock: attach it.
@@ -204,16 +243,20 @@ const (
 )
 
 // BringBack makes again the session of the entry named name, as Restore makes
-// each of the sessions it restores, when the entry is still kept as Kept
-// judges it, the index read and the sessions listed afresh. The caller holds
-// bootstrap.lock, so no bootstrap's restore runs meanwhile. It is one try,
-// with no retry: a failure is returned, the entry left kept, as is a refusal
-// of a session made by a zmx Portal can't talk to, wrapping
+// each of the sessions it restores, when the entry is still kept as Kept judges
+// it, the index read and the sessions listed afresh. Its helper waits for a
+// terminal to hold the session before it starts its command, as the caller is
+// about to attach it. The caller holds bootstrap.lock, so no bootstrap's
+// restore runs meanwhile, and called LookFor before it took it: a session whose
+// folder that found out of reach is left asleep, the error saying why, and one
+// whose folder it never looked at is ErrUnlooked. It is one try, with
+// no retry: a failure is returned, the entry left kept, as is a refusal of a
+// session made by a zmx Portal can't talk to, wrapping
 // backend.ErrUnsupportedProtocol. sessions.json unread, or the sessions
 // unlisted, is a failure too: it can't judge the entry.
 func (r *Restorer) BringBack(ctx context.Context, name string) (Brought, error) {
 	start := time.Now()
-	pass := &run{Restorer: r, raised: map[string]bool{}}
+	pass := &run{Restorer: r, opened: true, raised: map[string]bool{}}
 	brought, err := pass.bringBack(ctx, name)
 	r.logger.Info("restore complete", "session", name, "restored", pass.res.Restored, "failed", pass.res.Failed, "anomalous", pass.anomalous, log.Took(start))
 	return brought, err
@@ -251,11 +294,15 @@ func (r *run) bringBack(ctx context.Context, name string) (Brought, error) {
 	return BroughtBack, nil
 }
 
-// run is one Restore: what it did, how many warnings its sessions drew, the
-// sessions whose hydrating flag it raised, its rule over the sessions it
-// listed, which reads each lookup it makes, and the sessions it made.
+// run is one Restore, or one BringBack: what it did, how many warnings its
+// sessions drew, the sessions whose hydrating flag it raised, its rule over
+// the sessions it listed, which reads each lookup it makes, and the sessions
+// it made.
 type run struct {
 	*Restorer
+	// opened has the run's sessions wait for a terminal before they start
+	// their commands, being brought back as they are opened.
+	opened    bool
 	res       Result
 	anomalous int
 	raised    map[string]bool
@@ -301,7 +348,7 @@ func (r *run) restore(ctx context.Context) {
 		return
 	}
 	r.listing = r.judging(live)
-	due := r.due(ctx, idx.Entries())
+	due := r.awake(r.due(ctx, idx.Entries()))
 	var again []sessionindex.Entry
 	for i, e := range due {
 		if ctx.Err() != nil {
@@ -366,7 +413,7 @@ func (r *run) lastListing(ctx context.Context, left []sessionindex.Entry, remade
 	failed := len(r.died(live, remade, "the sessions restore's retries made are counted restored unchecked", leftOwed))
 	for _, e := range left {
 		if s, ok := live[e.Name]; ok && r.RunsHelper(s) {
-			r.restored(e, s, startDir(e))
+			r.restored(e, s)
 			continue
 		}
 		failed++
@@ -376,11 +423,12 @@ func (r *run) lastListing(ctx context.Context, left []sessionindex.Entry, remade
 
 // died is those of sessions, made by this run, that live no longer holds,
 // whose restores never finished: each entry still owed, recording the
-// creation restore made. A helper that dies before its claim, on a panic or
-// an exec that fails, ends its session at once. Each is warned of, detail
-// saying what follows, counted restored no more, and returned as its entry
-// now reads. With sessions.json unreadable, it warns so, unchecked saying
-// what that leaves, and returns none.
+// creation restore made, with no snooze having ended it. A helper that dies
+// before its claim, on a panic or an exec that fails, ends its session at once.
+// Each is warned of, detail saying what follows, counted restored no more,
+// left asleep as it was before restore made it, and returned as its entry then
+// reads. With sessions.json unreadable, it warns so,
+// unchecked saying what that leaves, and returns none.
 func (r *run) died(live map[string]backend.Session, sessions []made, unchecked, detail string) []sessionindex.Entry {
 	idx, err := sessionindex.Read(r.dir)
 	if err != nil {
@@ -388,16 +436,40 @@ func (r *run) died(live map[string]backend.Session, sessions []made, unchecked, 
 		return nil
 	}
 	var died []sessionindex.Entry
+	var stopped []made
 	for _, m := range sessions {
 		latest, ok := idx.Lookup(m.read.Name)
-		if _, listed := live[m.read.Name]; listed || !ok || !latest.Owed || !m.recordedIn(latest) {
+		if _, listed := live[m.read.Name]; listed || !ok || !latest.Owed || latest.Snoozed() || !m.recordedIn(latest) {
 			continue
 		}
 		r.res.Restored--
 		r.warn("restore session failed", latest.Name, "error", errHelperDied, "detail", detail)
+		if m.read.Asleep.By == sessionindex.AsleepByStop {
+			latest.Asleep = m.read.Asleep
+			stopped = append(stopped, m)
+		}
 		died = append(died, latest)
 	}
+	r.asleepAgain(stopped)
 	return died
+}
+
+// asleepAgain has the entry of each of sessions, which a stop ended and whose
+// restore came to nothing, say so again: it ran until then, and no later.
+func (r *run) asleepAgain(sessions []made) {
+	if len(sessions) == 0 {
+		return
+	}
+	if _, err := sessionindex.Update(r.dir, via, func(idx *sessionindex.Index) error {
+		for _, m := range sessions {
+			if e, ok := idx.Lookup(m.read.Name); ok && e.Owed && m.recordedIn(e) {
+				idx.Owe(e.Name, m.read.Asleep.At)
+			}
+		}
+		return nil
+	}); err != nil {
+		r.logger.Warn("sessions left asleep unrecorded", "error", err)
+	}
 }
 
 // relisted is the sessions the backend lists now, by name, and whether it
@@ -422,7 +494,7 @@ func (r *run) relisted(ctx context.Context, detail string) (map[string]backend.S
 // firstTry restores e, logging a failure, and reports whether it failed for a
 // reason a retry may clear.
 func (r *run) firstTry(ctx context.Context, e sessionindex.Entry) bool {
-	err := r.restoreOne(ctx, e)
+	err := r.makeAgain(ctx, e)
 	switch {
 	case err == nil:
 		return false
@@ -501,10 +573,15 @@ func (r *run) tryAgain(ctx context.Context, e sessionindex.Entry) error {
 	live, err := r.listing.session(ctx, e.Name)
 	if !errors.Is(err, backend.ErrNoSuchSession) || heldAs(err) {
 		if live, err = r.judge(e.Name, live, err, errUnsettled); err == nil {
-			r.restored(e, live, startDir(e))
+			r.restored(e, live)
 		}
 		return err
 	}
+	return r.makeAgain(ctx, e)
+}
+
+// makeAgain makes e's session, whose name is free, while e is still due.
+func (r *run) makeAgain(ctx context.Context, e sessionindex.Entry) error {
 	why, err := r.noLongerDue(e)
 	switch {
 	case err != nil:
@@ -516,9 +593,10 @@ func (r *run) tryAgain(ctx context.Context, e sessionindex.Entry) error {
 	return r.restoreOne(ctx, e)
 }
 
-// noLongerDue says why e, read before restore's first pass, is restore's no
-// more as sessions.json holds it now, and is empty while it is still due and
-// records the creation restore read.
+// noLongerDue says why e, read before the listing that found its name free, is
+// restore's no more as sessions.json holds it now, and is empty while it is
+// still due and records the creation restore read. A snooze that ended its
+// session since shows by now, marking it first.
 func (r *run) noLongerDue(e sessionindex.Entry) (string, error) {
 	idx, err := sessionindex.Read(r.dir)
 	if err != nil {
@@ -530,6 +608,8 @@ func (r *run) noLongerDue(e sessionindex.Entry) (string, error) {
 		return "its entry is gone", nil
 	case !latest.RecordsCreationOf(e):
 		return "its entry records another creation", nil
+	case latest.Snoozed():
+		return snoozed, nil
 	}
 	return skipped(latest, nil, r.claimRule(r.dir)), nil
 }
@@ -538,7 +618,49 @@ func (r *run) cancelled(ctx context.Context, detail string) {
 	r.logger.Warn("restore cancelled", "detail", detail, "error", context.Cause(ctx))
 }
 
-// due is the entries to restore.
+// snoozed is why Restore leaves a session asleep however eager its resume
+// command: nothing but an open undoes a snooze.
+const snoozed = "a snooze put it to sleep"
+
+// awake is those of due whose sessions Restore makes: each whose resume
+// command is eager, that no snooze put to sleep, and that has somewhere to
+// start. The rest it leaves asleep.
+func (r *run) awake(due []sessionindex.Entry) []sessionindex.Entry {
+	if len(due) == 0 {
+		return nil
+	}
+	eager := r.readEager()
+	var awake []sessionindex.Entry
+	for _, e := range due {
+		switch {
+		case e.Snoozed():
+			r.logger.Debug("session skipped", "session", e.Name, "reason", snoozed)
+		case !eager(e.Name):
+			r.logger.Debug("session skipped", "session", e.Name, "reason", "it is asleep until it is opened")
+		case r.startable(e):
+			awake = append(awake, e)
+		}
+	}
+	return awake
+}
+
+// readEager reads whose resume command is eager: no session's when it can't
+// be read, since one left asleep is a keystroke from coming back, and a
+// command run unasked can't be taken back.
+func (r *run) readEager() func(session string) bool {
+	none := func(string) bool { return false }
+	if r.eager == nil {
+		return none
+	}
+	eager, err := r.eager()
+	if err != nil {
+		r.logger.Warn("resume commands unreadable", "detail", "every session is left asleep", "error", err)
+		return none
+	}
+	return eager
+}
+
+// due is the entries a restore may bring back now.
 func (r *run) due(ctx context.Context, entries []sessionindex.Entry) []sessionindex.Entry {
 	var due []sessionindex.Entry
 	for _, e := range entries {
@@ -698,12 +820,12 @@ type Keeping struct {
 	NoSaver bool
 }
 
-// Kept is the entries, in their order, a restore would make again now: a
-// saved session no session in live holds under its name, nor a live one under
-// another spelling of it, not one of Portal's own, owed a restore or one the
-// rule judges may predate this boot, under a name the backend's Create
-// accepts. x <name> brings back such a session on demand, and doctor names
-// them.
+// Kept is the entries, in their order, that are asleep: each a restore could
+// make again now, a saved session no session in live holds under its name, nor
+// a live one under another spelling of it, not one of Portal's own, owed a
+// restore or one the rule judges may predate this boot, under a name the
+// backend's Create accepts. It is the one rule of what is asleep: BringBack
+// brings such a session back as it is opened.
 func Kept(ctx context.Context, entries []sessionindex.Entry, live []backend.Session, k Keeping) []sessionindex.Entry {
 	j := judging{listed: names(live), rule: k.Rule, names: k.Names}
 	var kept []sessionindex.Entry
@@ -719,23 +841,23 @@ func Kept(ctx context.Context, entries []sessionindex.Entry, live []backend.Sess
 	return kept
 }
 
-// restoreOne makes the entry's session again, and says why it couldn't,
-// marked forGood when no retry can help. A name Create refuses is never
-// tried. The session's hydrating flag goes up first, keeping the saver off it
-// until the helper has replayed its transcript, and a session whose flag can't
-// be looked for or raised is not made. Then the resume-pending flag it ended
-// with comes down: no bootstrap's sweep has run since for one brought back on
-// demand, and left up it would keep the saver off a session that never waits.
+// restoreOne makes the entry's session again, and says why it couldn't, marked
+// forGood when no retry can help. A name Create refuses is never tried, nor a
+// session whose folder is out of reach. The session's hydrating flag goes up
+// first, keeping the saver off it until the helper has replayed its transcript,
+// and a session whose flag can't be looked for or raised is not made.
 func (r *run) restoreOne(ctx context.Context, e sessionindex.Entry) error {
 	if err := unmakeable(e, r.backend.ValidateName); err != nil {
 		return err
 	}
+	dir, err := r.startOf(e)
+	if err != nil {
+		return forGood(err)
+	}
 	if err := r.raise(e.Name); err != nil {
 		return fmt.Errorf("raise its hydrating flag: %w", err)
 	}
-	r.lower(state.ResumePending, e.Name)
-	dir, argv := startDir(e), r.command(e)
-	s, err := r.backend.Create(ctx, e.Name, dir, argv)
+	s, err := r.backend.Create(ctx, e.Name, dir, r.command(e))
 	switch {
 	case errors.Is(err, backend.ErrUnsupportedProtocol):
 		return r.unsupported(e.Name, err)
@@ -747,12 +869,12 @@ func (r *run) restoreOne(ctx context.Context, e sessionindex.Entry) error {
 	if err != nil {
 		return err
 	}
-	r.restored(e, s, dir)
+	r.restored(e, s)
 	return nil
 }
 
 // raise raises the session's hydrating flag, remembered as this run's unless
-// it was up already: one raised before the run is another restore's.
+// it was up already: one raised before the run is another's to lower.
 func (r *run) raise(name string) error {
 	up, err := state.Hydrating.Exists(r.dir, name)
 	if err != nil || up {
@@ -799,7 +921,7 @@ func (r *run) judge(name string, live backend.Session, err, cause error) (backen
 		return live, nil
 	case err == nil:
 		r.lowerHydrating(name)
-		return backend.Session{}, forGood(fmt.Errorf("%w; the session holding its name runs %q, not restore's helper", cause, live.Command))
+		return backend.Session{}, forGood(fmt.Errorf("%w; the session holding its name runs %s, not restore's helper", cause, proctable.Describe(live.PID)))
 	case heldAs(err):
 		r.lowerHydrating(name)
 		return backend.Session{}, forGood(fmt.Errorf("%w; %w", cause, err))
@@ -840,8 +962,8 @@ func (r *run) holder(ctx context.Context, name string) (backend.Session, error) 
 }
 
 // forGoodError marks a failure no retry within the bootstrap can clear: a name
-// Create refuses, one another session holds, or a session of a protocol Portal
-// doesn't support.
+// Create refuses, one another session holds, a session of a protocol Portal
+// doesn't support, or one whose folder is out of reach.
 type forGoodError struct{ error }
 
 func (e forGoodError) Unwrap() error { return e.error }
@@ -864,7 +986,7 @@ func heldAs(err error) bool {
 // commit lock every writer of the index holds, still owed a restore until its
 // helper finishes. A session reporting no creation records none: the hydrate
 // helper's claim records it.
-func (r *run) restored(e sessionindex.Entry, s backend.Session, dir string) {
+func (r *run) restored(e sessionindex.Entry, s backend.Session) {
 	r.res.Restored++
 	r.made = append(r.made, made{read: e, live: s})
 	if _, err := sessionindex.Update(r.dir, via, func(idx *sessionindex.Index) error {
@@ -873,14 +995,12 @@ func (r *run) restored(e sessionindex.Entry, s backend.Session, dir string) {
 	}); err != nil {
 		r.warn("record session creation failed", e.Name, "error", err)
 	}
-	r.logger.Debug("session restored", "session", e.Name, "path", dir)
+	r.logger.Debug("session restored", "session", e.Name, "path", r.starts[foldersOf(e)].dir)
 }
 
-func (r *run) lowerHydrating(name string) { r.lower(state.Hydrating, name) }
-
-func (r *run) lower(flag state.SessionFlag, name string) {
-	if _, err := flag.Clear(r.dir, name); err != nil {
-		r.warn("clear "+string(flag)+" flag failed", name, "error", err)
+func (r *run) lowerHydrating(name string) {
+	if _, err := state.Hydrating.Clear(r.dir, name); err != nil {
+		r.warn("clear hydrating flag failed", name, "error", err)
 	}
 }
 
@@ -892,41 +1012,54 @@ func (r *run) warn(msg, name string, attrs ...any) {
 }
 
 // command is the hydrate helper's argv for the entry's session, naming its
-// transcript only when it has one to replay.
+// transcript only when it has one to replay, and saying to wait for a terminal
+// only when one is about to attach.
 func (r *run) command(e sessionindex.Entry) []string {
 	argv := r.helper(e.Name)
+	if r.opened {
+		argv = append(argv, awaitTerminalFlag)
+	}
+	if r.unopened {
+		argv = append(argv, unopenedFlag)
+	}
 	if file, ok := r.transcript(e); ok {
 		argv = append(argv, fileFlag, file)
 	}
 	return argv
 }
 
-// fileFlag names the transcript the hydrate helper replays.
-const fileFlag = "--file"
+// The hydrate helper's flags beside its session: the transcript it replays,
+// that a terminal is about to attach, which it waits for, and that nobody is
+// opening the session.
+const (
+	fileFlag          = "--file"
+	awaitTerminalFlag = "--await-terminal"
+	unopenedFlag      = "--unopened"
+)
 
-// helper is the hydrate helper's argv for the named session, before the
-// transcript it may name.
+// helper is the hydrate helper's argv for the named session, before the flags
+// it may take besides.
 func (r *Restorer) helper(name string) []string {
 	return helperAt(r.exe, name)
 }
 
 // helperAt is the hydrate helper's argv for the named session run by the
-// portal at exe, before the transcript it may name.
+// portal at exe, before the flags it may take besides.
 func helperAt(exe, name string) []string {
 	return []string{exe, "state", "hydrate", "--session", name}
 }
 
 // RunsHelper reports whether s was made running the hydrate helper restore
-// gives every session it restores, for s's own name, followed by its
-// transcript's arguments, or any others, or none: such a session's hydrating
-// flag is its helper's to lower, never restore's or a sweep's. Any binary
-// named portal counts, wherever it is: a session restored by one at another
-// path, a dev build or another install, keeps its flag under this one. The path is read from s's command as
-// reported, as the words before one of its spaces, and counts only when the
-// helper run from it would be reported as s's command is: so the words
-// `env X=1 /x/portal`, which that path's own argument would show quoted, name
-// no portal. zmx reports a session's command as it was made, so a helper that
-// has handed the session to its shell still counts.
+// gives every session it restores, for s's own name, followed by its other
+// flags, or any others, or none: such a session's hydrating flag is its
+// helper's to lower, never restore's or a sweep's. Any binary named portal
+// counts, wherever it is: a session restored by one at another path, a dev
+// build or another install, keeps its flag under this one. The path is read
+// from s's command as reported, as the words before one of its spaces, and
+// counts only when the helper run from it would be reported as s's command is:
+// so the words `env X=1 /x/portal`, which that path's own argument would show
+// quoted, name no portal. zmx reports a session's command as it was made, so a
+// helper that has handed the session to its shell still counts.
 func (r *Restorer) RunsHelper(s backend.Session) bool {
 	for end := 0; end <= len(s.Command); end++ {
 		if end < len(s.Command) && s.Command[end] != ' ' {
@@ -964,30 +1097,4 @@ func (r *run) transcript(e sessionindex.Entry) (string, bool) {
 	}
 	_, err = os.Stat(path)
 	return path, !errors.Is(err, fs.ErrNotExist)
-}
-
-// startDir is where the entry's session starts: its last working directory,
-// else the one Portal made it in, else HOME, each only while it is a directory
-// the session can start in, else the root. Each attach reports the directory
-// a session's work runs in as its cwd, which the saver records, so the last
-// working directory is where its work ran as of the last attach, such as a
-// Claude worktree, not only where it was made.
-func startDir(e sessionindex.Entry) string {
-	home, _ := os.UserHomeDir()
-	for _, dir := range []string{e.Cwd, e.Dir, home} {
-		if enterable(dir) {
-			return dir
-		}
-	}
-	return "/"
-}
-
-// enterable reports whether dir is an absolute path to a directory this
-// process may search.
-func enterable(dir string) bool {
-	if !filepath.IsAbs(dir) {
-		return false
-	}
-	info, err := os.Stat(dir)
-	return err == nil && info.IsDir() && unix.Access(dir, unix.X_OK) == nil
 }

@@ -3,6 +3,7 @@
 package cmd_test
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"net"
@@ -20,6 +21,7 @@ import (
 	"github.com/leeovery/portal/internal/bootid"
 	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/hookstest"
 	"github.com/leeovery/portal/internal/portaltest"
 	"github.com/leeovery/portal/internal/saver"
@@ -49,6 +51,8 @@ type bootWorld struct {
 	binary string
 	dir    portaltest.SaverDir
 	env    []string
+	// hooks is what hooks.json holds, by session name.
+	hooks map[string]any
 }
 
 func newBootWorld(t *testing.T) *bootWorld {
@@ -62,7 +66,29 @@ func newBootWorld(t *testing.T) *bootWorld {
 		saver.PollEveryEnv + "=1500ms",
 		saver.DropAfterEnv + "=1s",
 	})
-	return &bootWorld{binary: buildPortalBinary(t), dir: dir, env: env}
+	return &bootWorld{binary: buildPortalBinary(t), dir: dir, env: env, hooks: map[string]any{}}
+}
+
+// hook gives the session name the resume command given, of the mode given.
+func (w *bootWorld) hook(t *testing.T, name, command, mode string) {
+	t.Helper()
+	w.hooks[name] = map[string]any{hooks.EventOnResume.String(): map[string]string{"command": command, "resume": mode}}
+	seed, err := json.Marshal(w.hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hookstest.StageStore(t, hookstest.Staging{Dir: filepath.Dir(w.hooksFile(t)), Seed: string(seed)})
+}
+
+// eager has a bootstrap bring the session name back.
+func (w *bootWorld) eager(t *testing.T, name string) {
+	t.Helper()
+	w.hook(t, name, "true", "eager")
+}
+
+func (w *bootWorld) hooksFile(t *testing.T) string {
+	t.Helper()
+	return hookstest.ResolveHooksFilePathFromEnv(t, w.env)
 }
 
 // keepEnded has the savers w starts from here on wait a drop's real 2 minutes
@@ -110,11 +136,17 @@ func (w *bootWorld) save(t *testing.T, name string) {
 // stdin's end, and returns its name.
 func (w *bootWorld) open(t *testing.T) string {
 	t.Helper()
-	before := w.userSessions(t)
 	work := filepath.Join(t.TempDir(), "myproj")
 	if err := os.Mkdir(work, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	return w.openIn(t, work)
+}
+
+// openIn is open in the directory work.
+func (w *bootWorld) openIn(t *testing.T, work string) string {
+	t.Helper()
+	before := w.userSessions(t)
 	if out, err := w.command("open", "-p", work).CombinedOutput(); err != nil {
 		t.Fatalf("portal open -p %s: %v\n%s", work, err, out)
 	}
@@ -138,6 +170,15 @@ func (w *bootWorld) userSessions(t *testing.T) []string {
 		names = append(names, s.Name)
 	}
 	return names
+}
+
+// assertRunning checks the user sessions running are those named, in any
+// order: a listing of Portal's own shows an asleep one beside them.
+func (w *bootWorld) assertRunning(t *testing.T, names ...string) {
+	t.Helper()
+	if got, want := w.userSessions(t), slices.Sorted(slices.Values(names)); !slices.Equal(got, want) {
+		t.Errorf("sessions running = %q, want %q", got, want)
+	}
 }
 
 func (w *bootWorld) saverPID(t *testing.T) int {
@@ -252,16 +293,19 @@ func (w *bootWorld) awaitDrawn(t *testing.T, name string) {
 }
 
 // loggedOut is a world whose latch is current and whose saver, then n
-// sessions of this boot, their prompts drawn, ended, as at a logout. It returns the sessions'
-// names, in the order they were made.
+// sessions of this boot, their prompts drawn and their resume commands eager,
+// ended, as at a logout. It returns the sessions' names, in the order they
+// were made.
 func loggedOut(t *testing.T, n int) (*bootWorld, []string) {
 	t.Helper()
 	w := newBootWorld(t)
 	w.portal(t, "list")
 	var made []string
 	for range n {
-		made = append(made, w.open(t))
-		w.awaitDrawn(t, made[len(made)-1])
+		name := w.open(t)
+		w.eager(t, name)
+		w.awaitDrawn(t, name)
+		made = append(made, name)
 	}
 	w.endSaver(t)
 	for _, name := range made {
@@ -417,10 +461,12 @@ func (w *bootWorld) flags(t *testing.T) []string {
 func TestColdBootstrapRestoresAndWarmSkipsAgainstZmx(t *testing.T) {
 	w := newBootWorld(t)
 	w.save(t, "proj-saved")
+	w.eager(t, "proj-saved")
 
 	if got, want := w.portal(t, "list", "--short"), "proj-saved\n"; got != want {
-		t.Fatalf("cold portal list = %q, want %q, the saved session restored", got, want)
+		t.Fatalf("cold portal list = %q, want %q", got, want)
 	}
+	w.assertRunning(t, "proj-saved")
 	w.awaitNoFlags(t)
 
 	t.Run("it writes the latch of this boot and this binary", func(t *testing.T) {
@@ -456,6 +502,7 @@ func TestConcurrentColdBootstrapsRestoreOnceAgainstZmx(t *testing.T) {
 	saved := []string{"api-saved", "web-saved"}
 	for _, name := range saved {
 		w.save(t, name)
+		w.eager(t, name)
 	}
 
 	cmds := []*exec.Cmd{w.command("list", "--short"), w.command("list", "--short")}
@@ -496,8 +543,9 @@ func TestBootstrapAfterTheSaverEndedAgainstZmx(t *testing.T) {
 		made := ended[0]
 
 		if got, want := w.portal(t, "list", "--short"), made+"\n"; got != want {
-			t.Errorf("portal list = %q, want %q, this boot's session back", got, want)
+			t.Errorf("portal list = %q, want %q", got, want)
 		}
+		w.assertRunning(t, made)
 		if n := w.bootstraps(); n != 2 {
 			t.Errorf("bootstraps = %d, want a second once the saver was gone\n--- portal.log ---\n%s", n, w.log())
 		}
@@ -533,6 +581,7 @@ func TestBootstrapAfterTheSaverEndedAgainstZmx(t *testing.T) {
 func TestBootstrapRefusesAnotherZmxDirAgainstZmx(t *testing.T) {
 	w := newBootWorld(t)
 	w.save(t, "proj-saved")
+	w.eager(t, "proj-saved")
 	w.portal(t, "list", "--short")
 	w.awaitNoFlags(t)
 	home := zmx.CanonicalDir(w.dir.Backend.Dir())
@@ -605,9 +654,10 @@ func TestBootstrapKeepsWhatItCouldNotRestoreAgainstZmx(t *testing.T) {
 	}
 
 	stdout, stderr, err := w.start(t, "list", "--short").wait(t)
-	if err != nil || stdout != "" {
-		t.Fatalf("portal list = %q, %v; want nothing listed, the restore failing\n%s", stdout, err, stderr)
+	if err != nil || stdout != made+"\n" {
+		t.Fatalf("portal list = %q, %v; want %s listed, still asleep\n%s", stdout, err, made, stderr)
 	}
+	w.assertGone(t, made)
 	if want := "Portal couldn't restore 1 saved session — kept for the next restore."; !strings.Contains(stderr, want) {
 		t.Errorf("stderr = %q, want %q", stderr, want)
 	}
@@ -625,9 +675,8 @@ func TestBootstrapKeepsWhatItCouldNotRestoreAgainstZmx(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.oweBootstrap(t)
-	if got, want := w.portal(t, "list", "--short"), made+"\n"; got != want {
-		t.Errorf("portal list = %q, want %q, the owed session back", got, want)
-	}
+	w.portal(t, "list", "--short")
+	w.assertRunning(t, made)
 	// Its helper's claim repays it before the helper lowers its flag.
 	w.awaitNoFlags(t)
 	if e, held := w.entry(made); !held || e.Owed {
@@ -651,15 +700,9 @@ func TestRestoreWhoseReplayFailedAgainstZmx(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(transcript, 0o600) })
-	hooksFile := hookstest.ResolveHooksFilePathFromEnv(t, w.env)
-	hookstest.StageStore(t, hookstest.Staging{
-		Dir:  filepath.Dir(hooksFile),
-		Seed: `{"` + made + `": {"on-resume": {"command": "true", "resume": "eager"}}}`,
-	})
 
-	if got, want := w.portal(t, "list", "--short"), made+"\n"; got != want {
-		t.Fatalf("portal list = %q, want %q, the session restored", got, want)
-	}
+	w.portal(t, "list", "--short")
+	w.assertRunning(t, made)
 	if !harnesstest.PollUntil(t, bootSettle, 20*time.Millisecond, func() bool {
 		return strings.Contains(w.log(), "hydrate: scrollback kept for the next restore session="+made+" ")
 	}) {
@@ -680,7 +723,7 @@ func TestRestoreWhoseReplayFailedAgainstZmx(t *testing.T) {
 	if _, err := os.Lstat(transcript); err != nil {
 		t.Errorf("stat %s's transcript = %v, want it kept", made, err)
 	}
-	if body := string(hookstest.HooksFileBytes(t, hooksFile)); !strings.Contains(body, `"`+made+`"`) {
+	if body := string(hookstest.HooksFileBytes(t, w.hooksFile(t))); !strings.Contains(body, `"`+made+`"`) {
 		t.Errorf("hooks.json = %s, want %s's hook kept", body, made)
 	}
 
@@ -688,9 +731,8 @@ func TestRestoreWhoseReplayFailedAgainstZmx(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.oweBootstrap(t)
-	if got, want := w.portal(t, "list", "--short"), made+"\n"; got != want {
-		t.Errorf("portal list = %q, want %q, the session back", got, want)
-	}
+	w.portal(t, "list", "--short")
+	w.assertRunning(t, made)
 	w.awaitNoFlags(t)
 	if e, held := w.entry(made); !held || e.Owed {
 		t.Errorf("entry for %s = %+v, %v once its helper finished; want it held, owed no longer", made, e, held)
@@ -725,9 +767,8 @@ func TestBootstrapOverAnUnreadableIndexAgainstZmx(t *testing.T) {
 	if err := os.Chmod(index, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := w.portal(t, "list", "--short"), made+"\n"; got != want {
-		t.Errorf("portal list = %q, want %q, the session back once the file can be read", got, want)
-	}
+	w.portal(t, "list", "--short")
+	w.assertRunning(t, made)
 	w.awaitNoFlags(t)
 }
 
@@ -768,9 +809,8 @@ func (w *bootWorld) assertRestoring(t *testing.T, want bool) {
 // leaves the latch current and every flag lowered.
 func (w *bootWorld) assertFinishedBy(t *testing.T, made string) {
 	t.Helper()
-	if got, want := w.portal(t, "list", "--short"), made+"\n"; got != want {
-		t.Errorf("portal list = %q, want %q, the session back", got, want)
-	}
+	w.portal(t, "list", "--short")
+	w.assertRunning(t, made)
 	if n := w.bootstraps(); n != 2 {
 		t.Errorf("bootstraps = %d, want the cold run's and the one finishing the interrupted one's\n--- portal.log ---\n%s", n, w.log())
 	}
@@ -928,15 +968,15 @@ func TestBootstrapAfterZmxDaemonsDiedAgainstZmx(t *testing.T) {
 			w := newBootWorld(t)
 			w.portal(t, "list")
 			made := w.open(t)
+			w.eager(t, made)
 
 			w.crashSaver(t, sig)
 			w.crash(t, made, sig)
 			w.assertGone(t, saver.SessionName)
 			w.assertGone(t, made)
 
-			if got, want := w.portal(t, "list", "--short"), made+"\n"; got != want {
-				t.Errorf("portal list = %q, want %q, this boot's session back", got, want)
-			}
+			w.portal(t, "list", "--short")
+			w.assertRunning(t, made)
 			if n := w.bootstraps(); n != 2 {
 				t.Errorf("bootstraps = %d, want a second once the saver was gone\n--- portal.log ---\n%s", n, w.log())
 			}
@@ -960,7 +1000,7 @@ func TestBootstrapAfterZmxDaemonsDiedAgainstZmx(t *testing.T) {
 		}
 	})
 
-	t.Run("most sessions' daemons SIGKILLed at once under a running saver are kept: doctor names them, open brings one back, and an upgrade the rest", func(t *testing.T) {
+	t.Run("most sessions' daemons SIGKILLed at once under a running saver fall asleep: doctor counts them, open brings one back, and an upgrade leaves the rest", func(t *testing.T) {
 		w := newBootWorld(t)
 		w.keepEnded()
 		w.portal(t, "list")
@@ -980,23 +1020,19 @@ func TestBootstrapAfterZmxDaemonsDiedAgainstZmx(t *testing.T) {
 		}
 
 		// Doctor's exit code is its other checks' too.
-		diagnosis, _ := w.command("doctor").Output()
-		kept := strings.Split(string(diagnosis), "\n")
-		kept = slices.DeleteFunc(kept, func(line string) bool { return !strings.Contains(line, "kept sessions") })
-		if len(kept) != 1 || slices.ContainsFunc(died, func(name string) bool { return !strings.Contains(kept[0], name) }) {
-			t.Errorf("doctor's kept sessions = %q, want the one line naming %v\n%s", kept, died, diagnosis)
+		if diagnosis, _ := w.command("doctor").Output(); !strings.Contains(string(diagnosis), "\n    asleep sessions: 3 sessions asleep\n") {
+			t.Errorf("doctor counts no 3 sessions asleep:\n%s", diagnosis)
 		}
 		if out, err := w.command("open", died[0]).CombinedOutput(); err != nil {
 			t.Fatalf("portal open %s: %v\n%s\n--- portal.log ---\n%s", died[0], err, out, w.log())
 		}
-		if got, want := w.userSessions(t), slices.Sorted(slices.Values([]string{died[0], made[3]})); !slices.Equal(got, want) {
-			t.Errorf("sessions = %v, want %v, the one opened back beside the one that never died", got, want)
-		}
+		w.assertRunning(t, died[0], made[3])
 
 		w.oweBootstrap(t)
 		if got, want := sortedNames(w.portal(t, "list", "--short")), slices.Sorted(slices.Values(made)); !slices.Equal(got, want) {
-			t.Errorf("portal list = %v, want %v, every session back", got, want)
+			t.Errorf("portal list = %v, want %v, the asleep ones among them", got, want)
 		}
+		w.assertRunning(t, died[0], made[3])
 		w.awaitNoFlags(t)
 	})
 
@@ -1099,9 +1135,9 @@ func TestBootstrapRefusesAZmxReleaseTooOldAgainstZmx(t *testing.T) {
 		w.assertLatchGone(t)
 	}
 
-	if got, want := w.portal(t, "list", "--short"), "proj-saved\n"; got != want {
-		t.Errorf("portal list on the supported zmx = %q, want %q", got, want)
-	}
+	w.eager(t, "proj-saved")
+	w.portal(t, "list", "--short")
+	w.assertRunning(t, "proj-saved")
 	w.saverPID(t)
 	w.awaitNoFlags(t)
 }

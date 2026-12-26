@@ -79,7 +79,7 @@ func TestDecodeInfo(t *testing.T) {
 			t.Fatalf("decodeInfo: %v", err)
 		}
 		const command = `sh -c 'printf '\''\033]7;file://example-host/srv/demo%%20dir\033\\'\''; sleep 1000'`
-		if i.clients != 0 || i.pid <= 0 || i.cmd != command || i.cwd != "file://example-host/srv/demo%20dir" {
+		if i.pid <= 0 || i.cmd != command || i.cwd != "file://example-host/srv/demo%20dir" {
 			t.Errorf("decodeInfo = %+v", i)
 		}
 		if frozen := time.Date(2026, 10, 16, 0, 0, 0, 0, time.UTC); i.createdAt().Before(frozen) {

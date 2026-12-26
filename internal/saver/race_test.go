@@ -332,7 +332,7 @@ func TestPoll_FlagRaisedDuringTheCaptureLeavesItUnnamed(t *testing.T) {
 	w := newWorld(t)
 	api := w.live("api", 1)
 	w.fake.SetHistory("api", []byte("the screen"))
-	w.race.afterHistory = func(string) { w.raise(state.ResumePending, "api") }
+	w.race.afterHistory = func(string) { w.raise(state.Hydrating, "api") }
 
 	w.poll()
 
@@ -343,7 +343,7 @@ func TestPoll_FlagRaisedDuringTheCaptureLeavesItUnnamed(t *testing.T) {
 		t.Errorf("the capture = %q, want it removed, no entry naming it", got)
 	}
 
-	w.lower(state.ResumePending, "api")
+	w.lower(state.Hydrating, "api")
 	w.after(time.Minute)
 
 	if got, _ := w.read(scrollbackFile(t, api)); got != "the screen" {
@@ -541,8 +541,8 @@ func TestPoll_AShutdownNeverSplitsADropFromItsForgetting(t *testing.T) {
 		if _, ok := w.read(gone.ScrollbackFile); !ok {
 			t.Error("gone's scrollback is gone, want nothing forgotten")
 		}
-		if up, _ := state.ResumePending.Exists(w.dir, "gone"); !up {
-			t.Error("gone's resume-pending flag is lowered, want nothing forgotten")
+		if up, _ := state.Hydrating.Exists(w.dir, "gone"); !up {
+			t.Error("gone's hydrating flag is lowered, want nothing forgotten")
 		}
 	})
 
@@ -569,8 +569,8 @@ func TestPoll_AShutdownNeverSplitsADropFromItsForgetting(t *testing.T) {
 		if _, ok := w.read(gone.ScrollbackFile); ok {
 			t.Error("gone's scrollback is kept, want it forgotten with the drop")
 		}
-		if up, _ := state.ResumePending.Exists(w.dir, "gone"); up {
-			t.Error("gone's resume-pending flag is raised still, want it forgotten with the drop")
+		if up, _ := state.Hydrating.Exists(w.dir, "gone"); up {
+			t.Error("gone's hydrating flag is raised still, want it forgotten with the drop")
 		}
 	})
 }

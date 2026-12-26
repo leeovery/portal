@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -15,8 +16,18 @@ import (
 )
 
 // startingVerbs are the spellings of zmx's commands that fork a session's
-// daemon when its socket is missing or refuses: attach, run and write.
-var startingVerbs = map[string]bool{"attach": true, "a": true, "run": true, "r": true, "write": true, "wr": true}
+// daemon when its socket is missing or refuses: attach, run, write and create.
+// create and new, its other spelling, share attach's parser on zmx's main, and
+// are in no release yet.
+var startingVerbs = map[string]bool{
+	"attach": true, "a": true,
+	"run": true, "r": true,
+	"write": true, "wr": true,
+	"create": true, "new": true,
+}
+
+// createVerbs are the spellings of zmx's create command.
+var createVerbs = map[string]bool{"create": true, "new": true}
 
 // holders is why each of entries, directory entries whose sockets have refused,
 // may be held, one it gives nothing for proved held by no process. It scans the
@@ -52,7 +63,7 @@ func (b *Backend) holders(ctx context.Context, entries []string) (held map[strin
 		}
 		left = slices.DeleteFunc(left, func(entry string) bool {
 			if b.mayHold(s.args, s.session, entry) {
-				held[entry] = s.holding()
+				held[entry] = s.holding(entry)
 			}
 			return held[entry] != nil
 		})
@@ -63,20 +74,79 @@ func (b *Backend) holders(ctx context.Context, entries []string) (held map[strin
 	return held, nil
 }
 
+// refusals shares each scan of the process table between the refusals waiting
+// for one: many sockets refuse at once where a crash took many daemons.
+type refusals struct {
+	mu sync.Mutex
+	// next is the scan yet to begin, nil with nothing for it to judge.
+	next *refusalScan
+	// scanning holds a value while a scan runs.
+	scanning chan struct{}
+}
+
+// refusalScan is one scan, held complete once done is closed.
+type refusalScan struct {
+	entries []string
+	held    map[string]error
+	done    chan struct{}
+}
+
+// holding is why entry, whose socket has just refused, may be held, nil for one
+// proved held by no process. A refusal that comes while a scan runs, which may
+// prove nothing of it, waits for the next.
+func (b *Backend) holding(ctx context.Context, entry string) error {
+	b.refusals.mu.Lock()
+	scan := b.refusals.next
+	if scan == nil {
+		scan = &refusalScan{done: make(chan struct{})}
+		b.refusals.next = scan
+		go b.scanRefusals(scan)
+	}
+	scan.entries = append(scan.entries, entry)
+	b.refusals.mu.Unlock()
+	select {
+	case <-scan.done:
+		return scan.held[entry]
+	case <-ctx.Done():
+		return cutShort(ctx)
+	}
+}
+
+// scanRefusals runs scan once the one before it is done. It runs for whoever
+// waits on it, so by a read's ceiling and none of their contexts.
+func (b *Backend) scanRefusals(scan *refusalScan) {
+	b.refusals.scanning <- struct{}{}
+	defer func() { <-b.refusals.scanning }()
+	b.refusals.mu.Lock()
+	b.refusals.next = nil
+	b.refusals.mu.Unlock()
+	ctx, cancel := b.bound(context.Background(), b.limits.probe, "")
+	defer cancel()
+	scan.held, _ = b.holders(ctx, scan.entries)
+	close(scan.done)
+}
+
+func cutShort(ctx context.Context) error {
+	return fmt.Errorf("the scan for a process that may hold it was cut short: %w", context.Cause(ctx))
+}
+
 // starter is a process exec'd with args, a zmx command that starts a session's
 // daemon when none answers, and the session, before any prefix, it names.
 type starter struct {
-	pid     int
+	proctable.Process
 	args    proctable.Args
 	session string
 }
 
-// holding says that s may hold a session.
-func (s starter) holding() error {
+// holding says that s may hold the session entry. It quotes none of s's
+// arguments: a command given to zmx is the user's own and may hold a secret,
+// and an error reaches the log.
+func (s starter) holding(entry string) error {
+	hidden := ""
 	if len(s.args.Env) == 0 {
-		return fmt.Errorf("process %d, which may hold it, runs %q with no environment the kernel shows", s.pid, s.args.Argv)
+		hidden = " whose environment the kernel doesn't show"
 	}
-	return fmt.Errorf("process %d may hold it: it runs %q", s.pid, s.args.Argv)
+	return fmt.Errorf("process %d, a %q%s, may hold session %q", s.PID, s.Command, hidden, entry)
 }
 
 // starters is every starter one scan of the process table reads, ending with
@@ -95,13 +165,13 @@ func (b *Backend) starters(ctx context.Context) iter.Seq2[starter, error] {
 				return
 			}
 			session, starts := startedName(args.Argv)
-			if read && starts && !yield(starter{pid: p.PID, args: args, session: session}, nil) {
+			if read && starts && !yield(starter{Process: p, args: args, session: session}, nil) {
 				return
 			}
 			// After each read, the last among them: ctx's end cuts a read short,
 			// and leaves the process unread.
 			if ctx.Err() != nil {
-				yield(starter{}, fmt.Errorf("the scan for a process that may hold it was cut short: %w", context.Cause(ctx)))
+				yield(starter{}, cutShort(ctx))
 				return
 			}
 		}
@@ -143,14 +213,15 @@ func (b *Backend) mayHold(args proctable.Args, started, entry string) bool {
 }
 
 // startedName is the session, before any prefix, whose daemon the zmx
-// command argv starts when none answers, read as zmx reads it: attach's as
-// attachTarget reads it, and the first word after run or write, none naming
-// the prefix alone. An argv zmx answers with help starts nothing.
+// command argv starts when none answers, read as zmx reads it: attach's and
+// create's, which zmx parses alike, as attachTarget reads it, and the first
+// word after run or write, none naming the prefix alone. An argv zmx answers
+// with help starts nothing.
 func startedName(argv []string) (string, bool) {
 	if len(argv) < 2 || !startingVerbs[argv[1]] {
 		return "", false
 	}
-	if attachVerbs[argv[1]] {
+	if attachVerbs[argv[1]] || createVerbs[argv[1]] {
 		return attachTarget(argv[2:])
 	}
 	if len(argv) == 2 {

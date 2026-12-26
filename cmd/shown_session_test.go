@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,7 +81,7 @@ var errListBoom = errors.New("read zmx dir: permission denied")
 // whose entry holds a label only a hand edit could write, and one that does
 // not answer.
 var (
-	joinOwn         = backend.Session{Name: "api-x7Kd9a", Dir: "/work/api/internal", Clients: 1, Created: joinCreated}
+	joinOwn         = backend.Session{Name: "api-x7Kd9a", Dir: "/work/api/internal", PID: 4242, Created: joinCreated}
 	joinRecreated   = backend.Session{Name: "web-Qm3pLz", Dir: "/work/web", Created: joinCreated.Add(time.Hour)}
 	joinUnindexed   = backend.Session{Name: "docs-Lp2Hx9", Dir: "/work/docs", Created: joinCreated}
 	joinUnprintable = backend.Session{Name: "lab-Zz9q1w", Dir: "/work/lab", Created: joinCreated}
@@ -92,7 +93,7 @@ func joinEntries() []sessionindex.Entry {
 		{Name: joinOwn.Name, Label: "api work", Dir: "/work/api", CreatedAt: joinCreated},
 		{Name: joinRecreated.Name, Label: "old web", Dir: "/work/old-web", CreatedAt: joinCreated},
 		{Name: joinUnprintable.Name, Label: "lab\nwork", Dir: "/work/lab", CreatedAt: joinCreated},
-		{Name: joinSilent.Name, Label: "quiet", Dir: "/work/quiet", CreatedAt: joinCreated},
+		{Name: joinSilent.Name, Label: "quiet", Dir: "/work/quiet", Project: "/work", Cwd: "/work/quiet/src", CreatedAt: joinCreated},
 	}
 }
 
@@ -101,6 +102,8 @@ func joinEntries() []sessionindex.Entry {
 func stageJoin(t *testing.T) *backendtest.Fake {
 	t.Helper()
 	fake := backendtest.New(joinOwn, joinRecreated, joinUnindexed, joinUnprintable, joinSilent)
+	fake.SetAttached(joinOwn.Name, 1)
+	fake.SetAttached(joinSilent.Name, 1)
 	fake.StopAnswering(joinSilent.Name)
 	withBootstrapDeps(t, BootstrapDeps{})
 	withBackendDeps(t, BackendDeps{Backend: fake})
@@ -110,11 +113,32 @@ func stageJoin(t *testing.T) *backendtest.Fake {
 
 // wantJoined is the join's world as every surface shows it, in name order.
 var wantJoined = []tui.Session{
-	{Name: joinOwn.Name, Label: "api work", Dir: "/work/api", Cwd: "/work/api/internal", Attached: true},
-	{Name: joinUnindexed.Name, Cwd: "/work/docs"},
-	{Name: joinUnprintable.Name, Dir: "/work/lab", Cwd: "/work/lab"},
-	{Name: joinSilent.Name, NotAnswering: true},
-	{Name: joinRecreated.Name, Cwd: "/work/web"},
+	{Name: joinOwn.Name, Label: "api work", Dir: "/work/api", Cwd: "/work/api/internal", Created: joinCreated, PID: 4242, Attached: true},
+	{Name: joinUnindexed.Name, Cwd: "/work/docs", Created: joinCreated},
+	{Name: joinUnprintable.Name, Dir: "/work/lab", Cwd: "/work/lab", Created: joinCreated},
+	{Name: joinSilent.Name, Label: "quiet", Dir: "/work/quiet", Project: "/work", Cwd: "/work/quiet/src", NotAnswering: true},
+	{Name: joinRecreated.Name, Cwd: "/work/web", Created: joinCreated.Add(time.Hour)},
+}
+
+// wantRows is the join's world as the picker's rows have it: a session with no
+// agent, a shell since it was made, and nothing said of its terminals.
+func wantRows() []tui.Session {
+	rows := slices.Clone(wantJoined)
+	for i := range rows {
+		rows[i] = rowOf(rows[i])
+	}
+	return rows
+}
+
+func rowOf(s tui.Session) tui.Session {
+	s.Attached, s.Doing.Since = false, s.Created
+	return s
+}
+
+// detached is s with no terminal attached to it.
+func detached(s tui.Session) tui.Session {
+	s.Attached = false
+	return s
 }
 
 func TestShownSession(t *testing.T) {
@@ -125,11 +149,12 @@ func TestShownSession(t *testing.T) {
 		live backend.Session
 		want tui.Session
 	}{
-		{"its own creation's entry gives its label and dir, beside its cwd", withAnswered(joinOwn), wantJoined[0]},
+		{"its own creation's entry gives its label and dir, beside its cwd", withAnswered(joinOwn), detached(wantJoined[0])},
 		{"an earlier creation's entry of this boot gives nothing", withAnswered(joinRecreated), wantJoined[4]},
 		{"no entry gives nothing", withAnswered(joinUnindexed), wantJoined[1]},
 		{"an unprintable label shows the name", withAnswered(joinUnprintable), wantJoined[2]},
-		{"a session that did not answer shows its name", silent, wantJoined[3]},
+		{"a session that did not answer keeps what its name's entry records", silent, wantJoined[3]},
+		{"one that did not answer, with no entry, shows its name", backend.Session{Name: "mute-Bn4kLs"}, tui.Session{Name: "mute-Bn4kLs", NotAnswering: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := shown.show(tc.live); got != tc.want {
@@ -165,8 +190,8 @@ func TestShownSession(t *testing.T) {
 				rule: claimRule("", nil),
 			}
 
-			if got := recorded.show(withAnswered(joinOwn)); got != wantJoined[0] {
-				t.Errorf("show = %+v, want %+v", got, wantJoined[0])
+			if got, want := recorded.show(withAnswered(joinOwn)), detached(wantJoined[0]); got != want {
+				t.Errorf("show = %+v, want %+v", got, want)
 			}
 		})
 	}
@@ -187,8 +212,11 @@ func TestPickerLister(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ListSessions: %v", err)
 		}
-		if !slices.Equal(got, wantJoined) {
-			t.Errorf("ListSessions =\n%+v\nwant\n%+v", got, wantJoined)
+		if want := wantRows(); !slices.Equal(got, want) {
+			t.Errorf("ListSessions =\n%+v\nwant\n%+v", got, want)
+		}
+		if asked := fake.CallsTo(backendtest.OpAttached); len(asked) != 0 {
+			t.Errorf("it asked who is attached %d times, which no row shows", len(asked))
 		}
 	})
 
@@ -198,7 +226,7 @@ func TestPickerLister(t *testing.T) {
 
 		got, err := pickerLister{ctx: context.Background(), b: fake}.ListSessions()
 
-		want := []tui.Session{{Name: joinOwn.Name, Cwd: joinOwn.Dir, Attached: true}}
+		want := []tui.Session{rowOf(tui.Session{Name: joinOwn.Name, Cwd: joinOwn.Dir, Created: joinCreated, PID: 4242})}
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("ListSessions = %+v, %v; want %+v", got, err, want)
 		}
@@ -225,8 +253,8 @@ func TestPickerLister_ReadSession(t *testing.T) {
 
 		got, found, err := read(fake, joinOwn.Name)
 
-		if err != nil || !found || got != wantJoined[0] {
-			t.Errorf("ReadSession = %+v, %v, %v; want %+v found", got, found, err, wantJoined[0])
+		if want := rowOf(wantJoined[0]); err != nil || !found || got != want {
+			t.Errorf("ReadSession = %+v, %v, %v; want %+v found", got, found, err, want)
 		}
 		if lists := fake.CallsTo(backendtest.OpList); len(lists) > 0 {
 			t.Errorf("the read listed every session: %+v", lists)
@@ -262,11 +290,34 @@ func TestPickerLister_ReadSession(t *testing.T) {
 
 		got, found, err := read(fake, joinOwn.Name)
 
-		want := tui.Session{Name: joinOwn.Name, Cwd: joinOwn.Dir, Attached: true}
+		want := rowOf(tui.Session{Name: joinOwn.Name, Cwd: joinOwn.Dir, Created: joinCreated, PID: 4242})
 		if err != nil || !found || got != want {
 			t.Errorf("ReadSession = %+v, %v, %v; want %+v found", got, found, err, want)
 		}
 	})
+}
+
+// Where the terminals can't be told no session has one attached, the daemon's
+// own listener least of all.
+func TestShownSessions_TerminalsThatCantBeTold(t *testing.T) {
+	fake := stageJoin(t)
+	if _, err := fake.Listen(t.Context(), joinUnindexed.Name); err != nil {
+		t.Fatalf("Listen = %v", err)
+	}
+	fake.Fail(backendtest.OpAttached, backend.ErrUnreadableClient)
+
+	live, err := userSessions(t.Context(), fake)
+	if err != nil {
+		t.Fatalf("userSessions: %v", err)
+	}
+	shown, err := readShownIndex()
+	got := shown.all(t.Context(), fake, live)
+
+	want := slices.Clone(wantJoined)
+	want[0] = detached(want[0])
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("all =\n%+v, %v\nwant\n%+v", got, err, want)
+	}
 }
 
 func TestSearchCandidates_JoinsTheIndex(t *testing.T) {
@@ -274,10 +325,11 @@ func TestSearchCandidates_JoinsTheIndex(t *testing.T) {
 		fake := stageJoin(t)
 		fake.SetCurrent(joinUnindexed.Name)
 
-		got, err := searchCandidates(context.Background(), fake)
+		got, unread, err := searchCandidates(context.Background(), fake)
 
 		want := slices.DeleteFunc(slices.Clone(wantJoined), func(s tui.Session) bool { return s.Name == joinUnindexed.Name })
-		if err != nil || !slices.Equal(got, want) {
+		want[0] = detached(want[0])
+		if err != nil || unread || !slices.Equal(got, want) {
 			t.Errorf("searchCandidates = %+v, %v; want %+v", got, err, want)
 		}
 	})
@@ -294,8 +346,8 @@ func TestSearchCandidates_JoinsTheIndex(t *testing.T) {
 
 			got, err := searchDecision(context.Background(), fake, term)()
 
-			if err != nil || got != want {
-				t.Errorf("searchDecision(%q) = %q, %v; want %q", term, got, err, want)
+			if err != nil || got.Name != want {
+				t.Errorf("searchDecision(%q) = %q, %v; want %q", term, got.Name, err, want)
 			}
 		})
 	}
@@ -304,12 +356,13 @@ func TestSearchCandidates_JoinsTheIndex(t *testing.T) {
 func TestJoin_ListLong(t *testing.T) {
 	stageJoin(t)
 	withListDeps(t, ListDeps{IsTTY: func() bool { return false }})
+	withFuncSeam(t, &listNow, func() time.Time { return listedAt })
 
-	want := "api-x7Kd9a    api work    attached    /work/api\n" +
-		"docs-Lp2Hx9    docs-Lp2Hx9    detached    /work/docs\n" +
-		"lab-Zz9q1w    lab-Zz9q1w    detached    /work/lab\n" +
-		"quiet-Rt5mKe    not answering\n" +
-		"web-Qm3pLz    web-Qm3pLz    detached    /work/web\n"
+	want := "api-x7Kd9a    api work    attached    /work/api" + openNow +
+		"docs-Lp2Hx9    docs-Lp2Hx9    detached    /work/docs" + neverOpened +
+		"lab-Zz9q1w    lab-Zz9q1w    detached    /work/lab" + neverOpened +
+		"quiet-Rt5mKe    quiet    -    /work/quiet    not answering    -    -\n" +
+		"web-Qm3pLz    web-Qm3pLz    detached    /work/web" + strings.Replace(neverOpened, "T09:", "T10:", 1)
 	if got := runList(t, "--long"); got != want {
 		t.Errorf("list --long =\n%s\nwant\n%s", got, want)
 	}
@@ -326,7 +379,7 @@ func TestJoin_HookListLocation(t *testing.T) {
 	want := "api-x7Kd9a\ton-resume\ttrue\tapi work\t\n" +
 		"docs-Lp2Hx9\ton-resume\ttrue\tdocs-Lp2Hx9\t\n" +
 		"lab-Zz9q1w\ton-resume\ttrue\tlab-Zz9q1w\t\n" +
-		"quiet-Rt5mKe\ton-resume\ttrue\tquiet-Rt5mKe\t\n" +
+		"quiet-Rt5mKe\ton-resume\ttrue\tquiet\t\n" +
 		"web-Qm3pLz\ton-resume\ttrue\tweb-Qm3pLz\t\n"
 	if got := runHookList(t); got != want {
 		t.Errorf("hook list =\n%s\nwant\n%s", got, want)

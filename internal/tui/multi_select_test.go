@@ -72,69 +72,54 @@ func TestMultiSelectToggleIdempotent(t *testing.T) {
 	}
 }
 
-func TestMultiSelectByTagIdentity(t *testing.T) {
+func TestMultiSelectInAGroupedListTogglesTheSession(t *testing.T) {
 	dir := t.TempDir()
-	projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work", "infra"}}}
-	sessions := []Session{{Name: "portal-abc", Dir: dir}}
-
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+	projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
+	m := newRebuildTestModel(t, prefs.ModeByGroup, []Session{{Name: "portal-abc", Dir: dir}}, projects)
 	m.rebuildSessionList()
 
 	rows := sessionRowIndices(m.sessionList.Items())
-	if len(rows) != 2 {
-		t.Fatalf("precondition: multi-tag session must span 2 rows; got %d", len(rows))
+	if len(rows) != 1 {
+		t.Fatalf("a session has %d rows by group, want 1", len(rows))
 	}
-
 	m.sessionList.Select(rows[0])
-	m = pressSession(t, m, pressM)
-
-	if !m.IsSessionSelected("portal-abc") {
-		t.Errorf("entering on one By-Tag row must mark the underlying session portal-abc")
+	if m = pressSession(t, m, pressM); !m.IsSessionSelected("portal-abc") {
+		t.Error("m on a session's row must mark it")
 	}
-	if got := m.SelectedSessionCount(); got != 1 {
-		t.Errorf("count after marking one row of a 2-row session = %d, want 1 (identity keyed on Session.Name)", got)
-	}
-
-	m.sessionList.Select(rows[1])
-	m = pressSession(t, m, pressM)
-
-	if m.IsSessionSelected("portal-abc") {
-		t.Errorf("toggling the other row of the same session must unmark portal-abc")
-	}
-	if got := m.SelectedSessionCount(); got != 0 {
-		t.Errorf("count after unmarking via the other row = %d, want 0", got)
+	if m = pressSession(t, m, pressM); m.SelectedSessionCount() != 0 {
+		t.Errorf("%d marked after a second m, want none", m.SelectedSessionCount())
 	}
 }
 
 func TestMultiSelectHeaderRowNoop(t *testing.T) {
 	dir := t.TempDir()
-	projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
+	projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 	sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-	m := newRebuildTestModel(t, prefs.ModeByTag, sessions, projects)
+	m := newRebuildTestModel(t, prefs.ModeByGroup, sessions, projects)
 	m.rebuildSessionList()
 
 	m.sessionList.Select(0)
-	if _, isHeader := m.sessionList.SelectedItem().(HeaderItem); !isHeader {
-		t.Fatalf("precondition: index 0 must be a HeaderItem")
+	if _, isHeader := m.sessionList.SelectedItem().(GroupItem); !isHeader {
+		t.Fatalf("precondition: index 0 must be a GroupItem")
 	}
 
 	m = pressSession(t, m, pressM)
 
 	if !m.MultiSelectActive() {
-		t.Errorf("m on a HeaderItem must still enter multi-select mode")
+		t.Errorf("m on a GroupItem must still enter multi-select mode")
 	}
 	if got := m.SelectedSessionCount(); got != 0 {
-		t.Errorf("entering on a HeaderItem must mark nothing; count = %d, want 0", got)
+		t.Errorf("entering on a GroupItem must mark nothing; count = %d, want 0", got)
 	}
 
 	m = pressSession(t, m, pressM)
 
 	if got := m.SelectedSessionCount(); got != 0 {
-		t.Errorf("m on a HeaderItem must be a no-op; count = %d, want 0", got)
+		t.Errorf("m on a GroupItem must be a no-op; count = %d, want 0", got)
 	}
 	if !m.MultiSelectActive() {
-		t.Errorf("m on a HeaderItem must not leave multi-select mode")
+		t.Errorf("m on a GroupItem must not leave multi-select mode")
 	}
 }
 

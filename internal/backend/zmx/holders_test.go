@@ -72,6 +72,13 @@ func TestRefusingSocket_IsHeldByAProcessThatMayHoldItsSession(t *testing.T) {
 		{"zmx r", zmxProcess([]string{"zmx", "r", "dev", "-d", "make"}, inDir)},
 		{"zmx write", zmxProcess([]string{"zmx", "write", "dev", "notes.txt"}, inDir)},
 		{"zmx wr", zmxProcess([]string{"zmx", "wr", "dev", "notes.txt"}, inDir)},
+		{"zmx create", zmxProcess([]string{"zmx", "create", "dev"}, inDir)},
+		{"zmx new", zmxProcess([]string{"zmx", "new", "dev"}, inDir)},
+		{"zmx create with a command, its flags the command's own", zmxProcess([]string{"zmx", "create", "dev", "make", "--labels", "-h"}, inDir)},
+		{"zmx create past --labels", zmxProcess([]string{"zmx", "create", "--labels", "k=v", "dev"}, inDir)},
+		{"zmx new past --labels=", zmxProcess([]string{"zmx", "new", "--labels=k=v", "dev", "vim"}, inDir)},
+		{"zmx create naming it after a prefix", zmxProcess([]string{"zmx", "create", "v"}, inDir, "ZMX_SESSION_PREFIX=de")},
+		{"zmx new naming the prefix alone", zmxProcess([]string{"zmx", "new"}, inDir, "ZMX_SESSION_PREFIX=dev")},
 		{"zmx attach naming it after a prefix", zmxProcess([]string{"zmx", "attach", "v"}, inDir, "ZMX_SESSION_PREFIX=de")},
 		{"zmx run naming the prefix alone", zmxProcess([]string{"zmx", "run"}, inDir, "ZMX_SESSION_PREFIX=dev")},
 		{"its directory given with a trailing slash", zmxProcess([]string{"zmx", "attach", "dev"}, inDir+"/")},
@@ -97,6 +104,36 @@ func TestRefusingSocket_IsHeldByAProcessThatMayHoldItsSession(t *testing.T) {
 	}
 }
 
+// A command given to zmx after a session's name is the user's own, and may hold a
+// secret, while what an error says reaches the log and stderr.
+func TestRefusingSocket_SaysWhatMayHoldItAndNothingOfItsArguments(t *testing.T) {
+	const secret = "TOKEN=hunter2"
+	dir := socketDir(t)
+	refusing(t, dir, "dev")
+	seen := zmxProcess([]string{"/opt/bin/zmx", "attach", "dev", "--", "deploy", secret}, "ZMX_DIR="+dir)
+	hidden := zmxProcess([]string{"/opt/bin/tart", "run", "dev", secret})
+	hidden.Command = "tart"
+	for name, tt := range map[string]struct {
+		proc zmx.Process
+		want string
+	}{
+		"its environment shown":  {seen, `process 40, a "zmx", may hold session "dev"`},
+		"its environment hidden": {hidden, `process 40, a "tart" whose environment the kernel doesn't show, may hold session "dev"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := existsOver(t, dir, tt.proc)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Exists(dev) = %v, want it to say %s", err, tt.want)
+			}
+			for _, word := range []string{secret, "deploy", "attach", "run"} {
+				if err != nil && strings.Contains(err.Error(), word) {
+					t.Errorf("Exists(dev) = %v, which quotes %q of its command line", err, word)
+				}
+			}
+		})
+	}
+}
+
 func TestRefusingSocket_IsStaleWhenTheTableProvesNoProcessHoldsIt(t *testing.T) {
 	dir := socketDir(t)
 	refusing(t, dir, "dev")
@@ -105,6 +142,11 @@ func TestRefusingSocket_IsStaleWhenTheTableProvesNoProcessHoldsIt(t *testing.T) 
 	exiting.Err = fmt.Errorf("read arguments of process 40: %w", proctable.ErrGone)
 	otherVerb := zmxProcess([]string{"tmux", "new-session", "dev"}, inDir)
 	otherVerb.Command = "tmux"
+	tmuxServer := func(argv ...string) zmx.Process {
+		p := zmxProcess(append([]string{"tmux"}, argv...), inDir)
+		p.Command = "tmux"
+		return p
+	}
 	restrictedOnAnotherName := zmxProcess([]string{"/opt/homebrew/bin/tart", "run", "dev-vm"})
 	restrictedOnAnotherName.Command = "tart"
 	restrictedOnNoName := zmxProcess([]string{"/opt/homebrew/bin/tart", "run"})
@@ -128,8 +170,15 @@ func TestRefusingSocket_IsStaleWhenTheTableProvesNoProcessHoldsIt(t *testing.T) 
 		{"zmx attach on its name in zmx's default directory, another", []zmx.Process{zmxProcess([]string{"zmx", "attach", "dev"}, "TMPDIR=/var/t")}},
 		{"zmx attach answered with help", []zmx.Process{zmxProcess([]string{"zmx", "attach", "-h", "dev"}, inDir)}},
 		{"zmx run answered with help", []zmx.Process{zmxProcess([]string{"zmx", "run", "--help"}, inDir)}},
+		{"zmx create on another name, its command naming it", []zmx.Process{zmxProcess([]string{"zmx", "create", "devx", "dev"}, inDir)}},
+		{"zmx create on its name in another directory", []zmx.Process{zmxProcess([]string{"zmx", "create", "dev"}, "ZMX_DIR=/tmp/zx-other")}},
+		{"zmx create whose --labels takes its name", []zmx.Process{zmxProcess([]string{"zmx", "create", "--labels", "dev"}, inDir)}},
+		{"zmx new answered with help", []zmx.Process{zmxProcess([]string{"zmx", "new", "--help", "dev"}, inDir)}},
 		{"a zmx exiting as it is read", []zmx.Process{exiting}},
 		{"another program naming it after a verb that starts nothing", []zmx.Process{otherVerb}},
+		// A tmux server keeps the argv of the command that started it.
+		{"a tmux server started by tmux new on its name", []zmx.Process{tmuxServer("new", "-s", "dev")}},
+		{"a tmux server started by tmux new-session on its name", []zmx.Process{tmuxServer("new-session", "-s", "dev")}},
 		{"a program of that argv shape on a name it can't end with, whose environment the kernel doesn't show", []zmx.Process{restrictedOnAnotherName}},
 		{"a program of that argv shape naming no session, whose environment the kernel doesn't show", []zmx.Process{restrictedOnNoName}},
 		{"zmx attach on its name, its first ZMX_DIR another directory", []zmx.Process{zmxProcess([]string{"zmx", "attach", "dev"}, "ZMX_DIR=/tmp/zx-other", inDir)}},

@@ -1,0 +1,72 @@
+package tui
+
+import (
+	"cmp"
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// SessionRestorer brings the asleep session s back, making it again under its
+// name. A session found running already is no failure. Its error is the user's
+// to read.
+type SessionRestorer interface {
+	BringBack(s Session) error
+}
+
+// WithSessionRestorer has the picker bring an asleep session back through r as
+// it is opened. Without it, an asleep session opens as a running one does.
+func WithSessionRestorer(r SessionRestorer) Option {
+	return func(m *Model) {
+		m.sessionRestorer = r
+	}
+}
+
+// broughtBackMsg is the end of bringing back the asleep session name, which an
+// open asked for.
+type broughtBackMsg struct {
+	gen  uint64
+	name string
+	err  error
+}
+
+// bringBack makes the asleep session s again, off the update loop, which a
+// restore under way elsewhere would hold.
+func (m Model) bringBack(s Session) (tea.Model, tea.Cmd) {
+	restorer := m.sessionRestorer
+	return m.beginOpen(s.Name, func(gen uint64) tea.Msg {
+		return broughtBackMsg{gen: gen, name: s.Name, err: restorer.BringBack(s)}
+	})
+}
+
+// landBroughtBack attaches the session an open brought back, or has why it
+// couldn't be told, with the rows read again. Once the user has moved on it says
+// nothing: one that comes back runs all the same, and its row shows which it is.
+func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
+	if !m.landOpen(msg.gen) {
+		return m, m.fetchSessionsCmd()
+	}
+	if msg.err != nil {
+		m.failures.add(FailureOf(msg.name, msg.err))
+		return m, m.fetchSessionsCmd()
+	}
+	m.selected = msg.name
+	return m.quit()
+}
+
+// rowOf is the row of the session name as last listed, and the zero Session
+// when it has none.
+func (m Model) rowOf(name string) Session {
+	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == name })
+	if i < 0 {
+		return Session{}
+	}
+	return m.sessions[i]
+}
+
+// calledOnRow is what its row calls the session name, or its name once it has none.
+func (m Model) calledOnRow(name string) string { return cmp.Or(m.rowOf(name).DisplayName(), name) }
+
+func (m Model) asleep(s Session) bool {
+	return s.Asleep && m.sessionRestorer != nil
+}

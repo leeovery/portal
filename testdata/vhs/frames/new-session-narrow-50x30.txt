@@ -1,0 +1,30 @@
+
+
+
+  ╭────────────────────────────────────────────╮
+  │  Start a new session                       │
+  ├────────────────────────────────────────────┤
+  │  / █ type a project, an alias or a path    │
+  ├────────────────────────────────────────────┤
+  │ ▌ tessera               personal    here   │
+  │   sundial                             2m   │
+  │   harbour/api           harbour       3m   │
+  │   harbour/web           harbour      11m   │
+  │   atelier               personal     12m   │
+  │   infra                 harbour      22m   │
+  │   kiln                  personal     26m   │
+  │   quill                 personal     35m   │
+  │   shop                  orchard       1h   │
+  │   data                  orchard       2h   │
+  │   workflows             harbour       2h   │
+  │   relay                 orchard       3h   │
+  │   loom                  personal      4h   │
+  │   marlow                personal      6h   │
+  │                                ▼ 71 more   │
+  ├────────────────────────────────────────────┤
+  │  ⏎ start   ↑↓ move   esc back              │
+  ╰────────────────────────────────────────────╯
+
+
+
+

@@ -35,8 +35,9 @@ const PoisonedDir = "/dev/null/zmx-poison"
 // 103 bytes on macOS, and $TMPDIR there is ~50 bytes on its own.
 const root = "/tmp"
 
-// settle bounds each wait at teardown for processes to exit.
-const settle = 5 * time.Second
+// settle bounds each wait at teardown for processes to exit, which takes a
+// killed zmx 7 s on a machine under heavy load.
+const settle = 20 * time.Second
 
 // passedEnv names the variables of the test's environment a session sees;
 // LANG and LC_* pass too. Nothing else does: HOME is a temp dir, SHELL is
@@ -88,17 +89,23 @@ func New(t *testing.T, opts ...Option) *zmx.Backend {
 	}
 	made.add(dir)
 	env := append(sessionEnv(os.Environ(), t.TempDir()), o.env...)
-	b, err := zmx.New(zmx.Config{
-		Binary:  binary,
-		Dir:     dir,
-		Environ: func() []string { return slices.Clone(env) },
-	})
-	if err != nil {
-		_ = os.RemoveAll(dir)
-		t.Fatal(err)
+	bound := func() *zmx.Backend {
+		b, err := zmx.New(zmx.Config{
+			Binary:  binary,
+			Dir:     dir,
+			Environ: func() []string { return slices.Clone(env) },
+		})
+		if err != nil {
+			_ = os.RemoveAll(dir)
+			t.Fatal(err)
+		}
+		return b
 	}
+	// Teardown has a Backend of its own, since a test may shorten its own's
+	// ceilings to less than a busy machine takes to end a session.
+	b, ender := bound(), bound()
 	t.Cleanup(func() {
-		teardown(context.WithoutCancel(t.Context()), t, b, settle)
+		teardown(context.WithoutCancel(t.Context()), t, ender, settle)
 		if err := os.RemoveAll(dir); err != nil {
 			t.Errorf("remove zmx dir %s: %v", dir, err)
 		}
@@ -197,7 +204,7 @@ func sessionEnv(environ []string, home string) []string {
 // directory's processes to exit: daemons, attach clients and what the
 // sessions run, found by their own environment, so one zmx cannot list or
 // reach is not orphaned. A process still running once that wait has lasted
-// within fails t and is sent SIGKILL, and is waited for as long again.
+// within fails t and is sent SIGKILL, and is waited for again, within settle.
 func teardown(ctx context.Context, t harnesstest.TestingT, b *zmx.Backend, within time.Duration) {
 	t.Helper()
 	killSessions(ctx, t, b)
@@ -209,11 +216,11 @@ func teardown(ctx context.Context, t harnesstest.TestingT, b *zmx.Backend, withi
 	if len(survivors) == 0 {
 		return
 	}
-	t.Errorf("zmxtest teardown: processes %v of %s survived their kill; sending SIGKILL", survivors, b.Dir())
+	t.Errorf("zmxtest teardown: processes %v of %s survived their kill; sending SIGKILL: %s", survivors, b.Dir(), describe(survivors))
 	for _, pid := range survivors {
 		_ = signalOwned(pid, b.Dir(), syscall.SIGKILL)
 	}
-	if survivors, err := awaitExit(t, b.Dir(), within); err != nil || len(survivors) > 0 {
+	if survivors, err := awaitExit(t, b.Dir(), settle); err != nil || len(survivors) > 0 {
 		t.Errorf("zmxtest teardown: processes %v of %s survived SIGKILL: %v", survivors, b.Dir(), err)
 	}
 }

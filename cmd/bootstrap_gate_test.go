@@ -56,6 +56,7 @@ func productionGate(t *testing.T, latched, saverUp bool) (*backendtest.Fake, str
 var everyOp = []backendtest.Op{
 	backendtest.OpList, backendtest.OpSession, backendtest.OpExists, backendtest.OpCreate, backendtest.OpAttachCommand,
 	backendtest.OpKill, backendtest.OpDetach, backendtest.OpHistory, backendtest.OpLeaderEnv, backendtest.OpAttachClients,
+	backendtest.OpAttached, backendtest.OpSockets, backendtest.OpListen, backendtest.OpForeground,
 }
 
 func TestProductionGate_WarmPathReadsTheSaverOnce(t *testing.T) {
@@ -162,6 +163,24 @@ func TestProductionGate_ColdCommandReachesTheBootstrap(t *testing.T) {
 				t.Errorf("portal list panicked with %q; want the bootstrap's exe seam reached", got)
 			}
 		})
+	}
+}
+
+// A restore looks at no folder itself, so a bootstrap that never looked ahead
+// would make no session.
+func TestProductionBootstrap_LooksAtFoldersAheadOfTheLock(t *testing.T) {
+	productionGate(t, false, false)
+	withFuncSeam(t, &bootstrapExe, func() (string, error) { return keptExe, nil })
+	p, err := newProductionBootstrap()
+	if err != nil {
+		t.Fatalf("newProductionBootstrap: %v", err)
+	}
+	runner, err := p.runner()
+	if err != nil {
+		t.Fatalf("runner: %v", err)
+	}
+	if runner.(bootstrap.Locked).LookAhead == nil {
+		t.Error("the bootstrap looks at no folder ahead of bootstrap.lock")
 	}
 }
 

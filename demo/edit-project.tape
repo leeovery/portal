@@ -1,5 +1,5 @@
-# A still: a project's name, aliases and tags, open to edit. capturetool runs
-# the projects-edit fixture (internal/capture/fixtures.go) live; its last frame
+# A still: a project's card, its name, aliases and group. capturetool runs
+# the project-card fixture (internal/capture/fixtures.go) live; its last frame
 # is the art, as testdata/vhs/frames draws the fixture.
 #
 # Record it, and make art/edit-project.webp:
@@ -12,9 +12,9 @@ Set FontFamily "JetBrains Mono"
 Set FontSize 17
 Set LetterSpacing 0
 Set LineHeight 1
-# 120 × 40 cells of 10 × 22 px, and the margins about them.
-Set Width 1260
-Set Height 924
+# 108 × 44 cells of 10 × 22 px, and the margins about them.
+Set Width 1140
+Set Height 1012
 Set Padding 16
 Set CursorBlink false
 Set Framerate 30
@@ -23,11 +23,12 @@ Set WaitTimeout 2m
 
 Hide
 # In UTC, so the art never depends on the recording machine's zone.
-Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture projects-edit"
+Type "TZ=UTC demo/out/capturetool --theme tokyo-night --fixture project-card"
 Enter
 Wait+Screen /P O R T A L/
-# Reached by projects-edit's keys, typed while hidden.
-Type "xe"
+# Reached by project-card's keys, typed while hidden.
+Type "e"
+Tab 2
 Sleep 500ms
 Show
 

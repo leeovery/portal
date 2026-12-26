@@ -130,6 +130,7 @@ func confirming(calls *atomic.Int32, answer error) option {
 func unsure(t *testing.T, opts ...option) *harness {
 	t.Helper()
 	h := attach(t, modeSwitched, opts...)
+	h.unsure = true
 	h.ready(t)
 	h.term.await(t, switchSignature+switchSignature)
 	return h
@@ -159,7 +160,7 @@ func TestRun_Unsure(t *testing.T) {
 		h.term.typeIn(t, keyKill)
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{Action: attachkeys.Kill}) || !out.AsksKill() {
+		if err != nil || out != (runner.Outcome{Action: attachkeys.Kill, Unsure: true}) || !out.AsksKill() {
 			t.Errorf("Run = %+v, %v; want the kill asked", out, err)
 		}
 		if n := calls.Load(); n != 1 {
@@ -199,6 +200,34 @@ func TestRun_Unsure(t *testing.T) {
 		assertDetachedCleanly(t, h, sink)
 	})
 
+	t.Run("the snooze key asks Confirm as it is pressed, and asks for the snooze once it confirms", func(t *testing.T) {
+		calls := new(atomic.Int32)
+		h := unsure(t, confirming(calls, nil))
+
+		h.term.typeIn(t, keySnooze)
+		out, err := h.finish(t)
+
+		if err != nil || !out.AsksSnooze() || calls.Load() != 1 {
+			t.Errorf("Run = %+v, %v, Confirm asked %d times; want the snooze asked, confirmed once", out, err, calls.Load())
+		}
+	})
+
+	t.Run("a snooze Confirm refuses asks for none and ends the attach for the picker, saying why", func(t *testing.T) {
+		sink := logtest.Install(t)
+		h := unsure(t, confirming(new(atomic.Int32), errors.New("another client leads the session")))
+
+		h.term.typeIn(t, keySnooze)
+		out, err := h.finish(t)
+
+		if err != nil || !errors.Is(out.Err, runner.ErrUnconfirmed) || out.AsksSnooze() || !out.Picker() {
+			t.Errorf("Run = %+v, %v; want the snooze refused, unconfirmed, and the picker to show why", out, err)
+		}
+		if got, want := out.Err.Error(), "snooze refused: "+runner.ErrUnconfirmed.Error(); got != want {
+			t.Errorf("the picker shows %q, want %q", got, want)
+		}
+		sink.Records().Matching("attach", "snooze unconfirmed").AtExactLevel(slog.LevelDebug).Only(t, "snooze unconfirmed record")
+	})
+
 	t.Run("with no Confirm, nothing confirms a kill", func(t *testing.T) {
 		h := unsure(t)
 
@@ -222,7 +251,7 @@ func TestRun_Unsure(t *testing.T) {
 		h.term.typeIn(t, keyKill)
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{ExitCode: 128 + int(syscall.SIGTERM)}) {
+		if err != nil || out != (runner.Outcome{ExitCode: 128 + int(syscall.SIGTERM), Unsure: true}) {
 			t.Errorf("Run = %+v, %v; want the SIGTERM's outcome", out, err)
 		}
 	})
@@ -253,7 +282,7 @@ func TestRun_Unsure(t *testing.T) {
 		send(t, requests, runner.Request{Switch: "blog-c3d4"})
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{Switch: "blog-c3d4"}) {
+		if err != nil || out != (runner.Outcome{Switch: "blog-c3d4", Unsure: true}) {
 			t.Errorf("Run = %+v, %v; want the switch", out, err)
 		}
 	})
@@ -266,7 +295,7 @@ func TestRun_Unsure(t *testing.T) {
 		send(t, requests, runner.Request{})
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{Action: attachkeys.Detach}) {
+		if err != nil || out != (runner.Outcome{Action: attachkeys.Detach, Unsure: true}) {
 			t.Errorf("Run = %+v, %v; want the picker's detach", out, err)
 		}
 		if n := calls.Load(); n != 1 {
@@ -293,7 +322,7 @@ func TestRun_Unsure(t *testing.T) {
 		send(t, requests, runner.Request{Take: "fake", By: "Ghostty on this Mac"})
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{Taken: true, By: "Ghostty on this Mac"}) {
+		if err != nil || out != (runner.Outcome{Taken: true, By: "Ghostty on this Mac", Unsure: true}) {
 			t.Errorf("Run = %+v, %v; want the attach taken", out, err)
 		}
 		if n := calls.Load(); n != 1 {
@@ -396,7 +425,7 @@ func TestRun_Unsure(t *testing.T) {
 		_ = syscall.Kill(h.child(), syscall.SIGUSR1)
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{}) {
+		if err != nil || out != (runner.Outcome{Unsure: true}) {
 			t.Errorf("Run = %+v, %v; want an end of the child's own, no drop", out, err)
 		}
 	})
@@ -408,7 +437,7 @@ func TestRun_Unsure(t *testing.T) {
 			h.term.typeIn(t, key)
 			out, err := h.finish(t)
 
-			if err != nil || out != (runner.Outcome{Action: action}) {
+			if err != nil || out != (runner.Outcome{Action: action, Unsure: true}) {
 				t.Errorf("Run = %+v, %v; want %v", out, err, action)
 			}
 		}

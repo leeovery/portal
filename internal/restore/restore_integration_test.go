@@ -43,6 +43,9 @@ const (
 	// helperSettle bounds each wait on the hydrate helper and what it hands
 	// the session to.
 	helperSettle = 15 * time.Second
+	// openedWait is how long the helper waits for a terminal to hold a session
+	// that was opened.
+	openedWait = 10 * time.Second
 	// heldSettle bounds this process's wait for a commit lock the test holds.
 	heldSettle = 30 * time.Second
 )
@@ -56,6 +59,8 @@ type rebootWorld struct {
 	work string
 	// saved is the session's entry as the saver left it.
 	saved sessionindex.Entry
+	// mode is its resume hook's, which its bootstrap restores it by.
+	mode string
 	// booted is the boot time the processes after the reboot judge by, as an
 	// environment entry.
 	booted string
@@ -66,7 +71,7 @@ type rebootWorld struct {
 // the saver to save its transcript.
 func saveSession(t *testing.T, binary, mode string) *rebootWorld {
 	t.Helper()
-	w := &rebootWorld{binary: binary, saver: portaltest.StartSaverDaemon(t, binary), work: t.TempDir()}
+	w := &rebootWorld{binary: binary, saver: portaltest.StartSaverDaemon(t, binary), work: t.TempDir(), mode: mode}
 	b := w.saver.Backend
 	script := `printf '$ make\r\n` + savedLine + `\r\n$ '; exec sleep 600`
 	if _, err := b.Create(t.Context(), restoredSession, w.work, []string{"/bin/sh", "-c", script}); err != nil {
@@ -194,14 +199,16 @@ func (w *rebootWorld) bootEnv() []string {
 
 // restorer is a Restorer over b and the saved state, logging to a sink of its
 // own.
-func (w *rebootWorld) restorer(t *testing.T, b *zmx.Backend) (*restore.Restorer, *logtest.Sink) {
+func (w *rebootWorld) restorer(t *testing.T, b *zmx.Backend) (looking, *logtest.Sink) {
 	t.Helper()
 	logger, sink := logtest.NewCaptureLogger(t)
-	r, err := restore.New(restore.Config{Backend: b, StateDir: w.saver.StateDir, Exe: w.binary, Logger: logger})
+	r, err := restore.New(restore.Config{Backend: b, StateDir: w.saver.StateDir, Exe: w.binary, Logger: logger, Eager: func() (func(string) bool, error) {
+		return func(name string) bool { return name == restoredSession && w.mode == "eager" }, nil
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r, sink
+	return looking{r}, sink
 }
 
 func (w *rebootWorld) restore(t *testing.T, b *zmx.Backend) {
@@ -397,23 +404,6 @@ func (w *rebootWorld) checkNeitherDroppedNorReplaced(t *testing.T) {
 	}
 }
 
-// answerPanel attaches a client to the session and answers its resume panel
-// with Enter, which runs the hook.
-func (w *rebootWorld) answerPanel(t *testing.T, b *zmx.Backend) {
-	t.Helper()
-	c := zmxtest.Attach(t, b, restoredSession)
-	if !harnesstest.PollUntil(t, helperSettle, 20*time.Millisecond, func() bool {
-		s, err := b.Session(t.Context(), restoredSession)
-		return err == nil && s.Clients == 1
-	}) {
-		t.Fatal("the client never attached")
-	}
-	c.Type(t, "\r")
-	if !harnesstest.PollUntil(t, helperSettle, 20*time.Millisecond, w.hookRan) {
-		t.Fatalf("Enter on the panel never ran the resume hook\n--- portal.log ---\n%s", portaltest.ReadPortalLogSafe(w.saver.StateDir))
-	}
-}
-
 func (w *rebootWorld) hookRan() bool {
 	_, err := os.Stat(filepath.Join(w.work, hookMark))
 	return err == nil
@@ -475,26 +465,48 @@ func TestRestoreAgainstZmx(t *testing.T) {
 		w.checkRestored(t, b)
 	})
 
-	t.Run("a lazy hook parks the session on its panel", func(t *testing.T) {
+	t.Run("a lazy hook leaves the session asleep until it is opened, and runs once a terminal holds it", func(t *testing.T) {
 		w := saveSession(t, binary, "lazy")
 		b := w.reboot(t)
+		r, sink := w.restorer(t, b)
+		if res := r.Restore(t.Context()); res != (restore.Result{}) {
+			t.Fatalf("Restore = %+v, want nothing made or failed\n%s", res, sink.Body())
+		}
+		if up, err := b.Exists(t.Context(), restoredSession); err != nil || up {
+			t.Fatalf("the session runs = %v, %v; want it asleep", up, err)
+		}
 
-		w.restore(t, b)
+		if _, err := r.BringBack(t.Context(), restoredSession); err != nil {
+			t.Fatalf("BringBack: %v\n%s", err, sink.Body())
+		}
 
-		w.history(t, b, "its panel", func(shown string) bool { return strings.Contains(shown, hook) })
 		w.awaitHydrated(t)
-		if up, err := state.ResumePending.Exists(w.saver.StateDir, restoredSession); err != nil || !up {
-			t.Errorf("resume-pending raised = %v, %v; want raised while the panel waits", up, err)
-		}
+		w.history(t, b, "its transcript", func(shown string) bool { return strings.Contains(shown, savedLine) })
 		if w.hookRan() {
-			t.Error("the resume hook ran before it was asked to")
+			t.Error("the resume hook ran before a terminal held the session")
+		}
+		zmxtest.Attach(t, b, restoredSession)
+		if !harnesstest.PollUntil(t, helperSettle, 20*time.Millisecond, w.hookRan) {
+			t.Fatalf("the resume hook never ran\n--- portal.log ---\n%s", portaltest.ReadPortalLogSafe(w.saver.StateDir))
+		}
+		w.checkRestored(t, b)
+	})
+
+	t.Run("one no terminal comes to hold runs its hook once the wait ends", func(t *testing.T) {
+		w := saveSession(t, binary, "lazy")
+		b := w.reboot(t)
+		r, sink := w.restorer(t, b)
+		started := time.Now()
+
+		if _, err := r.BringBack(t.Context(), restoredSession); err != nil {
+			t.Fatalf("BringBack: %v\n%s", err, sink.Body())
 		}
 
-		w.answerPanel(t, b)
-
-		w.history(t, b, "its transcript, under the panel", func(shown string) bool { return strings.Contains(shown, savedLine) })
-		if up, err := state.ResumePending.Exists(w.saver.StateDir, restoredSession); err != nil || up {
-			t.Errorf("resume-pending raised = %v, %v; want lowered once the panel is answered", up, err)
+		if !harnesstest.PollUntil(t, helperSettle+openedWait, 20*time.Millisecond, w.hookRan) {
+			t.Fatalf("the resume hook never ran\n--- portal.log ---\n%s", portaltest.ReadPortalLogSafe(w.saver.StateDir))
+		}
+		if waited := time.Since(started); waited < openedWait {
+			t.Errorf("the resume hook ran after %v with no terminal on the session, want %v", waited, openedWait)
 		}
 		w.checkRestored(t, b)
 	})

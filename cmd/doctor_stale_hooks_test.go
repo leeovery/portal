@@ -181,7 +181,8 @@ func TestDoctorStaleHooksCheckFailsOnAStoreItCannotRead(t *testing.T) {
 
 	t.Run("it fails on a store it could not open, as the file it could not read", func(t *testing.T) {
 		install := newStaleHooksInstall(t, hookstest.StaleHookSeed)
-		got := checkStaleHooks(t.Context(), nil, hooksweep.Sources{List: install.deps.ListSessions, StateDir: install.deps.StateDir})
+		stored, err := doctorHooks(nil)
+		got := checkStaleHooks(t.Context(), stored, err, hooksweep.Sources{List: install.deps.ListSessions, StateDir: install.deps.StateDir})
 		assertCheck(t, got, checkFail, storeReadPhrase)
 	})
 }

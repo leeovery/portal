@@ -183,39 +183,82 @@ func TestEveryScenariosBootEndsInItsCompleteAsItsRestoreLands(t *testing.T) {
 	}
 }
 
-func TestTheColdScenarioMatchesTheLoadingFrameAtEightOfTwelve(t *testing.T) {
+func TestTheColdScenarioMatchesTheLoadingFrame(t *testing.T) {
 	want, err := os.ReadFile(filepath.Join(framesDir, "loading-screen-120x40.txt"))
 	if err != nil {
 		t.Fatalf("read the loading frame: %v", err)
 	}
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-cold"), harnessSize)
-		p.until(offset(2))
+		p.until(offset(1.35))
 		if got := p.screen(); got != string(want) {
-			t.Errorf("at 8 of 12, the screen is\n%s\nwant the loading frame\n%s", got, want)
+			t.Errorf("at 2 of 3, the screen is\n%s\nwant the loading frame\n%s", got, want)
 		}
 	})
 }
 
-func TestTheColdScenarioRestoresOntoTheSessionsPage(t *testing.T) {
-	fx := coldWorld()
+// After a restart only the sessions whose resume commands are eager run: the
+// loading page counts them alone, and the list has every other asleep.
+func TestTheColdScenarioBringsBackOnlyTheEagerSessions(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		p := playScenario(t, scenarioNamed(t, "portal-cold"), harnessSize)
 		p.until(offset(coldCompletes) - time.Millisecond)
-		if screen := p.screen(); !strings.Contains(screen, tui.LabelRestoringSessions) || strings.Contains(screen, "Sessions 12") {
+		if screen := p.screen(); !strings.Contains(screen, tui.LabelRestoringSessions) || strings.Contains(screen, "asleep") {
 			t.Errorf("as the restore lands, the screen is\n%s\nwant the loading page still", screen)
 		}
 		p.until(offset(coldCompletes))
-		screen := p.screen()
-		if !strings.Contains(screen, "Sessions 12") {
-			t.Fatalf("restored, the screen is\n%s\nwant the sessions page, its twelve sessions listed", screen)
+		if screen := p.screen(); !strings.Contains(screen, "3 running · 40 asleep") {
+			t.Fatalf("restored, the screen is\n%s\nwant the list, all but three asleep", screen)
 		}
-		for _, s := range fx.Lister.sessions {
-			row := rowNaming(screen, s.Name)
-			waiting := slices.Contains(fx.pendingSessions, s.Name)
-			if row == "" || strings.HasSuffix(row, "●") != waiting {
-				t.Errorf("restored, %s's row reads %q, want it listed, its dot shown iff it waits to resume", s.Name, row)
-			}
+	})
+	eager := map[string]bool{}
+	for _, s := range eagerSessions() {
+		eager[s.Name] = true
+	}
+	for _, s := range coldWorld().Lister.sessions {
+		if s.Asleep == eager[s.Name] {
+			t.Errorf("%s is asleep %t, and eager %t", s.Name, s.Asleep, eager[s.Name])
+		}
+	}
+}
+
+// A session a scenario opens is on the screen until Alt+D goes back to the picker,
+// on that session, which the opening woke, as a snooze puts it to sleep.
+func TestAScenariosSessionsStayAsItLeavesThem(t *testing.T) {
+	const snoozed = "move secrets out of the cluster"
+	altD := tea.KeyPressMsg{Code: 'd', Mod: tea.ModAlt}
+	synctest.Test(t, func(t *testing.T) {
+		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
+		p.press(offset(1), keyDown, keyDown, keyDown, keyRune('z'))
+		p.press(offset(2), finding("secrets")...)
+		if row := rowNaming(p.screen(), snoozed); !strings.Contains(row, "▌ z ") {
+			t.Fatalf("snoozed and found, its row reads %q, want it asleep", row)
+		}
+		p.press(offset(3), keyEnter())
+		if screen := p.screen(); !strings.HasPrefix(screen, "> Move the secrets") || !strings.Contains(screen, "--resume secrets") {
+			t.Fatalf("opened, the screen is\n%s\nwant its scrollback, then its resume command", screen)
+		}
+		p.press(offset(4), keyRune('q'), altD)
+		if row := rowNaming(p.screen(), snoozed); !strings.Contains(row, "▌ · ") {
+			t.Errorf("back in the picker, its row reads %q, want the cursor on it, awake", row)
+		}
+		if p.quit {
+			t.Error("a key typed in the session quit the play")
+		}
+		p.press(offset(5), keyRune('q'))
+		if !p.quit {
+			t.Error("q in the picker it went back to doesn't quit")
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		p := playScenario(t, scenarioNamed(t, "portal-tour"), harnessSize)
+		p.press(offset(1), keyEnter())
+		if screen := p.screen(); !strings.Contains(screen, "Which do you want?") || strings.Contains(screen, "--resume") {
+			t.Errorf("one running opened, the screen is\n%s\nwant it as it is, no resume command run", screen)
+		}
+		p.press(offset(2), tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+		if !p.quit {
+			t.Error("Ctrl+C in a session doesn't end the play")
 		}
 	})
 }
@@ -271,11 +314,11 @@ func TestAScenariosOwnThemeSourceIsThePanels(t *testing.T) {
 		asked = palette
 		return source, theme.RawKeys{Theme: "nord"}
 	}}
-	deps := s.deps(s.world(), func() time.Duration { return 0 })
+	deps := s.deps(s.world(), &fakeLister{}, func() time.Duration { return 0 })
 	if !reflect.DeepEqual(deps.ThemeSource, source) || deps.ThemeKeys != (theme.RawKeys{Theme: "nord"}) || asked != nord {
 		t.Errorf("the panel's source is %#v on %+v, asked for %v, want the scenario's own on its keys, for its palette", deps.ThemeSource, deps.ThemeKeys, asked)
 	}
-	if deps := scenarioNamed(t, "portal-tour").deps(tourWorld(), func() time.Duration { return 0 }); deps.ThemeSource != nil {
+	if deps := scenarioNamed(t, "portal-tour").deps(tourWorld(), &fakeLister{}, func() time.Duration { return 0 }); deps.ThemeSource != nil {
 		t.Errorf("a scenario with no theme source of its own opens the world's, none, not %#v", deps.ThemeSource)
 	}
 }
@@ -333,11 +376,11 @@ func redirected() []string {
 func TestNoScenarioWritesOrReachesTheSystem(t *testing.T) {
 	for _, s := range everyScenario(t) {
 		t.Run(s.Name, func(t *testing.T) {
-			deps := s.deps(s.world(), func() time.Duration { return 0 })
+			deps := s.deps(s.world(), &fakeLister{}, func() time.Duration { return 0 })
 			seams := map[string]any{
 				"Detector": deps.Detector, "Resolve": deps.Resolve, "SpawnExe": deps.SpawnExe, "AckChannel": deps.AckChannel,
 				"SpawnEnv": deps.SpawnEnv, "Presence": deps.Presence, "DirRunner": deps.DirRunner,
-				"ModePersister": deps.ModePersister, "ThemePersister": deps.ThemePersister, "Hydrating": deps.Hydrating,
+				"ModePersister": deps.ModePersister, "ThemePersister": deps.ThemePersister,
 				"CreateFatal": deps.CreateFatal,
 			}
 			for name, seam := range seams {
@@ -368,7 +411,7 @@ var toolNames = []string{"claude", "fable", "brewed", "codex", "cursor", "aider"
 func TestNoScenarioNamesAToolOrAnythingPersonal(t *testing.T) {
 	for _, s := range everyScenario(t) {
 		fx := s.world()
-		said := slices.Collect(maps.Values(s.histories))
+		said := slices.Concat(slices.Collect(maps.Values(s.histories)), slices.Collect(maps.Values(s.resumes)))
 		said = append(said, s.Name)
 		for _, session := range fx.Lister.sessions {
 			said = append(said, session.Name, session.Label)
@@ -378,7 +421,9 @@ func TestNoScenarioNamesAToolOrAnythingPersonal(t *testing.T) {
 		}
 		for _, p := range fx.projectStore.projects {
 			said = append(said, p.Name, p.Path)
-			said = append(said, p.Tags...)
+		}
+		for _, g := range fx.projectStore.groups {
+			said = append(said, g.Name)
 		}
 		for _, text := range said {
 			lower := strings.ToLower(text)
@@ -394,28 +439,21 @@ func TestNoScenarioNamesAToolOrAnythingPersonal(t *testing.T) {
 	}
 }
 
-// Before its restore lands, a scenario lists nothing and nothing waits to
-// resume; from then on, the world's sessions and those of them that wait.
-func TestTheTimedFakesAnswerTheRestoredSessionsFromTheRestore(t *testing.T) {
+// Before its restore lands, a scenario lists nothing; from then on, the
+// world's sessions.
+func TestTheTimedListerListsTheRestoredSessionsFromTheRestore(t *testing.T) {
 	var now time.Duration
 	elapsed := func() time.Duration { return now }
 	sessions := []tui.Session{{Name: "kiln-aws-migration"}, {Name: "loom-p84cXa"}}
-	lister := timedLister{elapsed: elapsed, restoredAt: time.Second, sessions: sessions}
-	pending := timedPendingReader{elapsed: elapsed, restoredAt: time.Second, sessions: []string{"loom-p84cXa"}}
+	lister := timedLister{elapsed: elapsed, restoredAt: time.Second, from: &fakeLister{sessions: sessions}}
 
 	now = time.Second - time.Nanosecond
 	if listed, _ := lister.ListSessions(); len(listed) > 0 {
 		t.Errorf("before the restore, it lists %v, want none", listed)
 	}
-	if waiting, _ := pending.ListPendingResumeSessions(); len(waiting) > 0 {
-		t.Errorf("before the restore, %v wait to resume, want none", waiting)
-	}
 	now = time.Second
 	if listed, _ := lister.ListSessions(); !slices.Equal(listed, sessions) {
 		t.Errorf("restored, it lists %v, want %v", listed, sessions)
-	}
-	if waiting, _ := pending.ListPendingResumeSessions(); len(waiting) != 1 {
-		t.Errorf("restored, %v wait to resume, want loom-p84cXa", waiting)
 	}
 }
 

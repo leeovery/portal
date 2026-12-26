@@ -15,9 +15,9 @@ import (
 
 // wrapAlphabet provokes the over-pack: hyphens and spaces beside words, line
 // breaks with and without a carriage return, a tab, a rune two cells wide, an
-// SGR pair, combining marks (a decomposed é and ä), a zero-width joiner and a
-// zero-width space.
-var wrapAlphabet = []string{"a", "a", "a", "-", " ", "\n", "\r", "\t", "世", "\x1b[1m", "\x1b[0m", "\u0301", "\u0308", "e\u0301", "\u200d", "\u200b"}
+// SGR pair, combining marks (a decomposed é and ä), a zero-width joiner, a
+// zero-width space, and a keycap, an ASCII digit drawn two cells wide.
+var wrapAlphabet = []string{"a", "a", "a", "-", " ", "\n", "\r", "\t", "世", "\x1b[1m", "\x1b[0m", "\u0301", "\u0308", "e\u0301", "\u200d", "\u200b", "1\ufe0f\u20e3"}
 
 const (
 	wrapPropertyCases  = 100_000
@@ -52,6 +52,7 @@ var wrapLeakCases = []struct {
 	{"abc\tdef\tghi", 5},
 	{"abc\rdef", 5},
 	{"aaaa\n\tbbbb cccc", 12},
+	{"\U00020000 1\ufe0f\u20e3 2\ufe0f\u20e3 1\ufe0f\u20e3", 5},
 }
 
 var wrapPaths = map[string]func(string, int) []wrappedRow{
@@ -123,14 +124,14 @@ func TestWrap_LeakCasesReadAsBefore(t *testing.T) {
 	if got, want := wrapCappedAtSpaces("aaaa\n\tbbbb cccc", 12, 1, "…"), []string{"aaaa bbbb c…"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("a line break and the next line's leading whitespace join as one space\n got: %q\nwant: %q", got, want)
 	}
-	if got, want := resumeCommandLines("e\u0301e\u0301e\u0301", 2), []string{"e\u0301e\u0301", "e\u0301"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("a decomposed command's rows read\n got: %q\nwant: %q", got, want)
+	if got, want := spaceWrappedLines("e\u0301e\u0301e\u0301", 2), []string{"e\u0301e\u0301", "e\u0301"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("decomposed text's rows read\n got: %q\nwant: %q", got, want)
 	}
 }
 
 func TestNoticeBand_DrawsATabWithinTheBand(t *testing.T) {
 	th := testDarkTheme(t)
-	band := renderNoticeBand(bandInfo, "abc\tdef\tghi jkl mno pqr stu vwx yz", th.TextOnSelection, 30, th, true)
+	band := renderNoticeBand(bandInfo, notice{text: "abc\tdef\tghi jkl mno pqr stu vwx yz"}, 30, th, true)
 	for i, row := range strings.Split(band, "\n") {
 		if w := lipgloss.Width(row); w > 30 {
 			t.Errorf("row %d is %d cells wide in a 30-cell band: %q", i, w, row)

@@ -77,7 +77,7 @@ func TestLoadPrefsStore_TranslatedPinRendersAsAConstantThisLaunch(t *testing.T) 
 func TestLoadPrefsStore_NoTranslationCases(t *testing.T) {
 	for _, tc := range []struct{ name, content string }{
 		{"auto", `{"appearance":"auto"}`},
-		{"absent", `{"session_list_mode":"by-tag"}`},
+		{"absent", `{"session_list_mode":"by-group"}`},
 		{"empty", `{"appearance":""}`},
 		{"unrecognised", `{"appearance":"sepia"}`},
 	} {
@@ -146,7 +146,7 @@ func TestLoadPrefsStore_HandEditedSlotWinsOnTheTranslatingLaunch(t *testing.T) {
 // prefs.json, so a fresh install gains no file just to record a marker.
 func TestLoadPrefsStore_ComputesWithoutWriting(t *testing.T) {
 	t.Run("a translating launch leaves the file byte-identical", func(t *testing.T) {
-		before := []byte(`{"session_list_mode":"by-tag","appearance":"dark"}`)
+		before := []byte(`{"session_list_mode":"by-group","appearance":"dark"}`)
 		path := setPrefsFile(t, string(before))
 
 		load := migratingLoadForTest(t)

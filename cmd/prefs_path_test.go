@@ -75,7 +75,7 @@ func TestPrefsFilePathMigration(t *testing.T) {
 			t.Fatalf("failed to create old dir: %v", err)
 		}
 		oldPath := filepath.Join(oldDir, "prefs.json")
-		if err := os.WriteFile(oldPath, []byte(`{"session_list_mode":"by-tag"}`), 0o644); err != nil {
+		if err := os.WriteFile(oldPath, []byte(`{"session_list_mode":"by-group"}`), 0o644); err != nil {
 			t.Fatalf("failed to write old file: %v", err)
 		}
 
@@ -97,8 +97,8 @@ func TestPrefsFilePathMigration(t *testing.T) {
 		if err != nil {
 			t.Fatalf("failed to read migrated prefs.json: %v", err)
 		}
-		if string(data) != `{"session_list_mode":"by-tag"}` {
-			t.Errorf("migrated content = %q, want %q", string(data), `{"session_list_mode":"by-tag"}`)
+		if string(data) != `{"session_list_mode":"by-group"}` {
+			t.Errorf("migrated content = %q, want %q", string(data), `{"session_list_mode":"by-group"}`)
 		}
 	})
 

@@ -38,7 +38,7 @@ func pointerSessionsModel(t *testing.T, termH int, sessions []Session) Model {
 	m := NewModelWithSessions(sessions)
 	m.termWidth = pointerTermW
 	m.termHeight = termH
-	m.resyncPageLayouts()
+	m.resyncLayout()
 	openedASettleAgo(&m)
 	return m
 }
@@ -49,15 +49,12 @@ func openedASettleAgo(m *Model) {
 	m.wheel.last = m.wheel.clock().Add(-wheelSettle)
 }
 
-func pointerProjectsModel(t *testing.T, projects []project.Project, creator SessionCreator) Model {
+func groupedPointerModel(t *testing.T, sessions []Session, projects []project.Project) Model {
 	t.Helper()
-	m := pointerSessionsModel(t, pointerTermH, pointerSessions("alpha"))
-	m.sessionCreator = creator
+	m := pointerSessionsModel(t, pointerTermH, sessions)
+	m.sessionListMode = prefs.ModeByGroup
 	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.projectList.Select(0)
-	m.activePage = PageProjects
-	m.resyncPageLayouts()
+	m.rebuildSessionList()
 	return m
 }
 
@@ -128,7 +125,7 @@ func TestMouseReportingIsOnForThePicker(t *testing.T) {
 func TestTapOpensTheSessionUnderIt(t *testing.T) {
 	names := []string{"alpha", "bravo", "charlie", "delta"}
 
-	t.Run("each row of a flat list opens its own session", func(t *testing.T) {
+	t.Run("each session's row opens its own session", func(t *testing.T) {
 		for _, name := range names {
 			m := pointerSessionsModel(t, pointerTermH, pointerSessions(names...))
 			m, cmd := tapAt(t, m, screenRowOf(t, m, name))
@@ -148,17 +145,17 @@ func TestTapOpensTheSessionUnderIt(t *testing.T) {
 		}
 	})
 
-	t.Run("a row on a later page opens the session drawn there", func(t *testing.T) {
+	t.Run("a row of a list that has scrolled opens the session drawn there", func(t *testing.T) {
 		many := make([]string, 0, 40)
 		for i := range 40 {
 			many = append(many, fmt.Sprintf("sess-%02d", i))
 		}
 		m := pointerSessionsModel(t, pointerTermH, pointerSessions(many...))
 		m.sessionList.Select(len(many) - 1)
-		if m.sessionList.Paginator.Page == 0 {
-			t.Fatal("fixture: the list fits one page, so there is no later page to tap")
+		if m.sessionList.offset == 0 {
+			t.Fatal("fixture: the list hasn't scrolled")
 		}
-		target := many[m.sessionList.Paginator.Page*m.sessionList.Paginator.PerPage]
+		const target = "sess-30"
 		m, cmd := tapAt(t, m, screenRowOf(t, m, target))
 		requireOpened(t, m, cmd, target)
 	})
@@ -166,7 +163,7 @@ func TestTapOpensTheSessionUnderIt(t *testing.T) {
 	t.Run("under an applied filter the tap opens the match drawn on that row", func(t *testing.T) {
 		m := pointerSessionsModel(t, pointerTermH, pointerSessions(names...))
 		m.SetSessionListFilter("char")
-		m.resyncPageLayouts()
+		m.resyncLayout()
 		m, cmd := tapAt(t, m, screenRowOf(t, m, "charlie"))
 		requireOpened(t, m, cmd, "charlie")
 	})
@@ -183,14 +180,11 @@ func TestTapOpensTheSessionUnderIt(t *testing.T) {
 
 	t.Run("in a grouped list a heading opens nothing and a session row opens", func(t *testing.T) {
 		dirA, dirB := t.TempDir(), t.TempDir()
-		projects := []project.Project{{Path: dirA, Name: "Orion"}, {Path: dirB, Name: "Vega"}}
+		projects := []project.Project{{Path: dirA, Name: "orion", Group: "Orion"}, {Path: dirB, Name: "vega", Group: "Vega"}}
 		sessions := []Session{{Name: "orion-1", Dir: dirA}, {Name: "vega-1", Dir: dirB}}
-		m := pointerSessionsModel(t, pointerTermH, sessions)
-		m.sessionListMode = prefs.ModeByProject
-		m.sessionList.SetItems(buildByProject(sessions, project.NewIndex(projects), nil))
-		m.ensureSessionRowSelected()
+		m := groupedPointerModel(t, sessions, projects)
 
-		headed, cmd := tapAt(t, m, screenRowOf(t, m, "Vega"))
+		headed, cmd := tapAt(t, m, screenRowOf(t, m, "Vega "))
 		requireNothingOpened(t, headed, cmd)
 
 		m, cmd = tapAt(t, m, screenRowOf(t, m, "vega-1"))
@@ -271,30 +265,6 @@ func TestTapInMultiSelectMarksTheRow(t *testing.T) {
 	}
 }
 
-func TestTapOpensTheProjectUnderIt(t *testing.T) {
-	projects := []project.Project{
-		{Path: "/work/orion", Name: "Orion"},
-		{Path: "/work/vega", Name: "Vega"},
-	}
-	for _, p := range projects {
-		// A project row is two lines tall: its name over its path. Both are the row.
-		for _, line := range []string{p.Name, p.Path} {
-			t.Run(fmt.Sprintf("the %q line", line), func(t *testing.T) {
-				creator := &recordingCreator{}
-				m := pointerProjectsModel(t, projects, creator)
-				_, cmd := tapAt(t, m, screenRowOf(t, m, line))
-				if cmd == nil {
-					t.Fatalf("a tap on %q started no session", line)
-				}
-				cmd()
-				if creator.dir != p.Path {
-					t.Fatalf("a tap on %q created a session in %q, want %q", line, creator.dir, p.Path)
-				}
-			})
-		}
-	}
-}
-
 func TestSwipeMovesTheHighlightWithTheFinger(t *testing.T) {
 	names := []string{"alpha", "bravo", "charlie"}
 
@@ -327,21 +297,17 @@ func TestSwipeMovesTheHighlightWithTheFinger(t *testing.T) {
 		}
 	})
 
-	t.Run("in a grouped list a step down skips the heading, and off the bottom wraps past the first", func(t *testing.T) {
+	t.Run("by group a step down stops on each group's line and session, and off the bottom wraps", func(t *testing.T) {
 		dirA, dirB := t.TempDir(), t.TempDir()
-		projects := []project.Project{{Path: dirA, Name: "Orion"}, {Path: dirB, Name: "Vega"}}
+		projects := []project.Project{{Path: dirA, Name: "orion", Group: "Orion"}, {Path: dirB, Name: "vega", Group: "Vega"}}
 		sessions := []Session{{Name: "orion-1", Dir: dirA}, {Name: "vega-1", Dir: dirB}}
-		m := pointerSessionsModel(t, pointerTermH, sessions)
-		m.sessionList.SetItems(buildByProject(sessions, project.NewIndex(projects), nil))
-		m.ensureSessionRowSelected()
+		m := groupedPointerModel(t, sessions, projects)
 
-		m, _ = pointerUpdate(t, m, fingerDown)
-		if si, ok := m.selectedSessionItem(); !ok || si.Session.Name != "vega-1" {
-			t.Fatalf("a swipe step down did not skip the heading onto vega-1 (selected %+v)", m.sessionList.SelectedItem())
-		}
-		m, _ = pointerUpdate(t, m, fingerDown)
-		if si, ok := m.selectedSessionItem(); !ok || si.Session.Name != "orion-1" {
-			t.Fatalf("a swipe step down off the bottom did not wrap to orion-1 (selected %+v)", m.sessionList.SelectedItem())
+		for _, want := range []lineID{{lineGroup, "vega"}, {lineSession, "vega-1"}, {lineGroup, "orion"}, {lineSession, "orion-1"}} {
+			m, _ = pointerUpdate(t, m, fingerDown)
+			if got := idOf(m.sessionList.SelectedItem()); got != want {
+				t.Fatalf("a swipe step down is on %+v, want %+v", got, want)
+			}
 		}
 	})
 
@@ -357,14 +323,6 @@ func TestSwipeMovesTheHighlightWithTheFinger(t *testing.T) {
 		}
 	})
 
-	t.Run("the projects list steps too", func(t *testing.T) {
-		projects := []project.Project{{Path: "/work/orion", Name: "Orion"}, {Path: "/work/vega", Name: "Vega"}}
-		m := pointerProjectsModel(t, projects, nil)
-		m, _ = pointerUpdate(t, m, fingerDown)
-		if got := m.projectList.Index(); got != 1 {
-			t.Fatalf("a swipe step down on Projects left the selection at %d, want 1", got)
-		}
-	})
 }
 
 func TestSwipeMovesTheThemePanelCursorWithTheFinger(t *testing.T) {
@@ -407,13 +365,13 @@ func TestSwipeScrollsThePreviewWithTheFinger(t *testing.T) {
 	}
 	m := modelWithSeams(t, sessions, historyFor(t, strings.Join(lines, "\n"), sessions))
 	m = openPreviewOn(t, m)
-	if m.activePage != pagePreview {
+	if !previewing(m) {
 		t.Fatal("fixture: Space did not open the preview")
 	}
-	before := m.preview.viewport.YOffset()
+	before := previewTop(m)
 
 	m, _ = pointerUpdate(t, m, fingerDown)
-	if got := m.preview.viewport.YOffset(); got >= before {
+	if got := previewTop(m); got >= before {
 		t.Fatalf("a swipe step down left the preview at offset %d, want older lines above %d", got, before)
 	}
 }

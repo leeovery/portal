@@ -178,7 +178,9 @@ func TestDoctorAllChecksPassExitsZero(t *testing.T) {
 		"  ✓ sessions.json: 1 session indexed\n" +
 		"  ✓ stale hooks: no hooks\n" +
 		"  ✓ stale projects: no stale projects\n" +
-		"    pending resumes: 0 sessions waiting to resume\n" +
+		"    asleep sessions: 0 sessions asleep\n" +
+		"    reported states: 0 of 1 running session\n" +
+		"    resume commands: 0 stored\n" +
 		defaultKeyConfigLine + "\n" +
 		"    host terminal: unsupported (remote session)\n" +
 		"    resume mode: " + installResumeModeOf(nil).String() + "\n" +
@@ -230,7 +232,9 @@ func TestDoctorFreshInstallIsHealthy(t *testing.T) {
 		"✓ state dir: not created yet",
 		"✓ state's zmx dir: not recorded yet",
 		"✓ sessions.json: no sessions indexed yet",
-		"  pending resumes: 0 sessions waiting to resume",
+		"  asleep sessions: 0 sessions asleep",
+		"  reported states: 0 of 0 running sessions",
+		"  resume commands: 0 stored",
 		"9 checks passed",
 	} {
 		if !strings.Contains(out, line) {
@@ -885,7 +889,7 @@ func TestDoctorHostTerminalNeverDrivesExit(t *testing.T) {
 
 func TestDoctorCheckOrder(t *testing.T) {
 	results := diagnose(t, withHealthyRuntime(t, &DoctorDeps{StateDir: t.TempDir()}))
-	want := []string{"zmx", "zmx dir", "sessions", "saver", "daemon", "state dir", "state's zmx dir", "sessions.json", "stale hooks", "stale projects", "pending resumes", "key config", "host terminal", "resume mode"}
+	want := []string{"zmx", "zmx dir", "sessions", "saver", "daemon", "state dir", "state's zmx dir", "sessions.json", "stale hooks", "stale projects", "asleep sessions", "reported states", "resume commands", "key config", "host terminal", "resume mode"}
 	var got []string
 	for _, r := range results {
 		got = append(got, r.name)
@@ -953,6 +957,18 @@ func TestDoctorStaleProjectsCheck(t *testing.T) {
 		assertCheck(t, findCheck(t, diagnose(t, staleDeps(t, projectStore)), "stale projects"), checkFail, "2 stale projects")
 	})
 
+	t.Run("one on a volume that's away is not stale, nor pruned", func(t *testing.T) {
+		const away = "/Volumes/portal-test-not-mounted/api"
+		projectStore, projectsPath := seedProjectsJSON(t, t.TempDir(), away)
+		out, _, err := runDoctorWith(t, staleDeps(t, projectStore), "--fix")
+		if err != nil || strings.Contains(out.String(), "Pruned stale project") {
+			t.Errorf("doctor --fix = %v, want nothing to prune:\n%s", err, out)
+		}
+		if after := string(readFileBytes(t, projectsPath)); !strings.Contains(after, away) {
+			t.Errorf("projects.json = %s, want %s kept", after, away)
+		}
+	})
+
 	t.Run("all live passes", func(t *testing.T) {
 		projectStore, _ := seedProjectsJSON(t, t.TempDir())
 		assertCheck(t, findCheck(t, diagnose(t, staleDeps(t, projectStore)), "stale projects"), checkPass, "no stale projects")
@@ -997,7 +1013,7 @@ func TestDoctorFix(t *testing.T) {
 		if !strings.Contains(out, "\n  10 of 11 checks passed\nPruned stale project: proj1 ("+goneDir+")\nPortal doctor:\n") {
 			t.Errorf("want the failing report, the prune, then the re-diagnosis:\n%s", out)
 		}
-		if !strings.HasSuffix(out, "✓ stale projects: no stale projects\n    pending resumes: 0 sessions waiting to resume\n"+defaultKeyConfigLine+"\n    host terminal: unsupported (remote session)\n    resume mode: "+installResumeModeOf(nil).String()+"\n  11 checks passed\n") {
+		if !strings.HasSuffix(out, "✓ stale projects: no stale projects\n    asleep sessions: 0 sessions asleep\n    reported states: 0 of 1 running session\n    resume commands: 0 stored\n"+defaultKeyConfigLine+"\n    host terminal: unsupported (remote session)\n    resume mode: "+installResumeModeOf(nil).String()+"\n  11 checks passed\n") {
 			t.Errorf("post-repair report not clean:\n%s", out)
 		}
 	})

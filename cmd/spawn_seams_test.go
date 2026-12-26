@@ -103,6 +103,7 @@ func unsetForTest(t *testing.T, name string) {
 }
 
 func TestWindowEnv(t *testing.T) {
+	withFuncSeam(t, &releasedBuild, func() bool { return true })
 	zmxDir := t.TempDir()
 	driver, err := bindZmxAt("/nonexistent/zmx", zmxDir)
 	if err != nil {
@@ -126,6 +127,9 @@ func TestWindowEnv(t *testing.T) {
 		t.Setenv("PORTAL_HOOKS_FILE", "/Users/me/hooks.json")
 		t.Setenv("PORTAL_THEMES_DIR", "")
 		t.Setenv("PORTAL_LOG_LEVEL", "debug")
+		// A build that is no release carries these, and a release never does.
+		t.Setenv("PORTAL_SCRATCH_DIR", "/a/scratch/dir")
+		t.Setenv("TMPDIR", "/a/temporary/dir")
 
 		env, err := windowEnv(driver)()
 		if err != nil {
@@ -158,6 +162,30 @@ func TestWindowEnv(t *testing.T) {
 			return name == "PORTAL_HOOKS_FILE" || name == "PORTAL_STATE_DIR"
 		})
 		if !slices.Equal(env.Unset, want) {
+			t.Errorf("window environment unsets %q, want %q", env.Unset, want)
+		}
+	})
+
+	t.Run("a build that is no release carries what its paths are judged scratch by, and nothing else more", func(t *testing.T) {
+		unsetAll(t)
+		t.Setenv("PORTAL_STATE_DIR", "/a/scratch/dir/state")
+		t.Setenv("PORTAL_SCRATCH_DIR", "/a/scratch/dir")
+		unsetForTest(t, "TMPDIR")
+		released, err := windowEnv(driver)()
+		if err != nil {
+			t.Fatalf("windowEnv: %v", err)
+		}
+
+		withFuncSeam(t, &releasedBuild, func() bool { return false })
+		env, err := windowEnv(driver)()
+		if err != nil {
+			t.Fatalf("windowEnv: %v", err)
+		}
+
+		if want := append(released.Set, "PORTAL_SCRATCH_DIR=/a/scratch/dir"); !slices.Equal(env.Set, want) {
+			t.Errorf("window environment sets %q, want %q", env.Set, want)
+		}
+		if want := append(released.Unset, "TMPDIR"); !slices.Equal(env.Unset, want) {
 			t.Errorf("window environment unsets %q, want %q", env.Unset, want)
 		}
 	})

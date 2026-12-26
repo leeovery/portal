@@ -263,7 +263,7 @@ func TestPanelGeometry_FloorReportsWidthFirst(t *testing.T) {
 // gutter must move the fixtures rather than the band they sit in.
 const (
 	geometryWideW         = 96
-	geometryDegradedW     = 52
+	geometryDegradedW     = 50
 	geometryDegradedPanel = themePanelMinWidth
 	geometryContentH      = 26
 )
@@ -312,7 +312,7 @@ func requireRenderedPanelWidth(t *testing.T, m Model, want int) {
 		t.Fatalf("the panel's width is %d, want %d", got, want)
 	}
 
-	contentW, contentH := m.contentWidth(), m.contentHeight()
+	contentW, contentH := m.contentWidth(), m.pageHeight()
 	panelLines := strings.Split(ansi.Strip(renderThemePanel(m.themePanel, contentH, m.themeState.active, m.colourless)), "\n")
 	if len(panelLines) != contentH {
 		t.Fatalf("the panel rendered %d rows, want the content height %d", len(panelLines), contentH)
@@ -388,7 +388,7 @@ func TestPanelGeometry_OpenAndResizeWidthsAgree(t *testing.T) {
 // stale list pages by the old amount while the drawn page is the new one.
 func requirePanelListMatchesTheRenderCopy(t *testing.T, m Model) {
 	t.Helper()
-	wantW, wantH := themePanelListSize(m.themePanel, m.contentHeight())
+	wantW, wantH := themePanelListSize(m.themePanel, m.pageHeight())
 	gotW, gotH := m.themePanel.list.Width(), m.themePanel.list.Height()
 	if gotW != wantW || gotH != wantH {
 		t.Errorf("the model's panel list is sized %dx%d, want the render copy's %dx%d", gotW, gotH, wantW, wantH)
@@ -401,7 +401,7 @@ func requirePanelListMatchesTheRenderCopy(t *testing.T, m Model) {
 
 func themePanelDrawnPerPage(m Model) int {
 	copied := m.themePanel
-	copied.list.SetSize(themePanelListSize(copied, m.contentHeight()))
+	copied.list.SetSize(themePanelListSize(copied, m.pageHeight()))
 	return copied.list.Paginator.PerPage
 }
 
@@ -447,15 +447,15 @@ func TestPanelGeometry_ResizeDegradesInPlace(t *testing.T) {
 			t.Fatalf("fixture: the drawn page is %d rows at both %d and %d content rows, so the assertion below proves nothing", drawn, shortH, geometryContentH)
 		}
 		requirePanelListMatchesTheRenderCopy(t, m)
-		if got := lipgloss.Height(renderThemePanel(m.themePanel, m.contentHeight(), m.themeState.active, m.colourless)); got != geometryContentH {
-			t.Errorf("the panel rendered %d rows, want the content height %d", got, geometryContentH)
+		if got := lipgloss.Height(renderThemePanel(m.themePanel, m.pageHeight(), m.themeState.active, m.colourless)); got != m.pageHeight() {
+			t.Errorf("the panel rendered %d rows, want the page's %d", got, m.pageHeight())
 		}
 	})
 }
 
 func themePanelBodyRow(t *testing.T, m Model, offset int) string {
 	t.Helper()
-	lines := themePanelLines(renderThemePanel(m.themePanel, m.contentHeight(), m.themeState.active, m.colourless))
+	lines := themePanelLines(renderThemePanel(m.themePanel, m.pageHeight(), m.themeState.active, m.colourless))
 	at := panelHeaderRowsOf(m) + themePanelDirRowHeight(m.themePanel.union.DirUnusable) + offset
 	if at >= len(lines) {
 		t.Fatalf("the panel rendered %d rows, so body row %d does not exist", len(lines), offset)
@@ -492,7 +492,7 @@ func TestPanelGeometry_ResizeRepointsTheDelegate(t *testing.T) {
 	if !strings.HasSuffix(after, themePanelBadgeText(theme.BadgeConstant)) {
 		t.Errorf("the cursor row = %q, want it to end in the %q badge — the badge outranks the label and stays inside the inner edge", after, themePanelBadgeText(theme.BadgeConstant))
 	}
-	for i, line := range themePanelLines(renderThemePanel(m.themePanel, m.contentHeight(), m.themeState.active, m.colourless)) {
+	for i, line := range themePanelLines(renderThemePanel(m.themePanel, m.pageHeight(), m.themeState.active, m.colourless)) {
 		if got := lipgloss.Width(line); got != m.themePanel.width {
 			t.Errorf("panel row %d is %d cells, want the panel's %d: %q", i, got, m.themePanel.width, line)
 		}
@@ -521,7 +521,7 @@ func TestPanelGeometry_ResizeDoesNotReflowTheBase(t *testing.T) {
 	}
 
 	contentW := m.contentWidth()
-	footer := strings.Split(ansi.Strip(renderSessionsFooter(m.sessionsHelpKeymap(), contentW, m.themeState.active, m.colourless)), "\n")
+	footer := strings.Split(ansi.Strip(sessionsFooterOf(m)), "\n")
 	unreduced := []rune(footer[len(footer)-1])
 	cut := contentW - m.themePanel.width
 	if unreduced[cut-1] == ' ' || unreduced[cut] == ' ' {
@@ -530,8 +530,8 @@ func TestPanelGeometry_ResizeDoesNotReflowTheBase(t *testing.T) {
 	}
 
 	frame := strings.Split(ansi.Strip(m.View().Content), "\n")
-	_, _, topPad, _ := gutterPadding(m.termWidth, m.termHeight, contentW, m.contentHeight())
-	covered := []rune(frame[topPad+m.contentHeight()-1])
+	_, _, topPad, _ := gutterPadding(m.termWidth, m.termHeight, contentW, m.pageHeight())
+	covered := []rune(frame[topPad+m.pageHeight()-1])
 	left := (m.termWidth - contentW) / 2
 	if got, want := string(covered[left:left+cut]), string(unreduced[:cut]); got != want {
 		t.Errorf("the covered footer reflowed to the reduced width: got %q, want the unreduced footer's first %d cells %q", got, cut, want)
@@ -782,7 +782,7 @@ func panelPageAlignedAffordance(dirUnusable bool) int {
 }
 
 func panelPageHeaderRows() int {
-	return lipgloss.Height(renderHeaderBlock(0, theme.Theme{}, true)) + sectionHeaderBlockRows()
+	return headerRows + themePanelLabelRows
 }
 
 func TestPanelGeometry_HeaderShapeFollowsTheHeight(t *testing.T) {
@@ -798,8 +798,8 @@ func TestPanelGeometry_HeaderShapeFollowsTheHeight(t *testing.T) {
 	affordance := panelPageAlignedAffordance(false)
 
 	t.Run("at the affordance and above it keeps the page's rhythm", func(t *testing.T) {
-		pageRule := lipgloss.Height(headerBand(0, theme.Theme{}, true))
-		pageLabel := lipgloss.Height(renderHeaderBlock(0, theme.Theme{}, true))
+		pageRule := headerBandRows
+		pageLabel := headerRows
 		for _, height := range []int{affordance, affordance + 1, affordance + 6} {
 			t.Run(fmt.Sprintf("h=%d", height), func(t *testing.T) {
 				lines := themePanelLines(renderThemePanel(p, height, th, false))
@@ -807,7 +807,7 @@ func TestPanelGeometry_HeaderShapeFollowsTheHeight(t *testing.T) {
 					t.Errorf("row %d = %q, want the rule in the page's own rule lane", pageRule, got)
 				}
 				if got := strings.TrimRight(lines[pageLabel], " "); got != wantLabel {
-					t.Errorf("row %d = %q, want the label on the page's section-header row %q", pageLabel, got, wantLabel)
+					t.Errorf("row %d = %q, want the label on the list's first row %q", pageLabel, got, wantLabel)
 				}
 				for i := range panelPageHeaderRows() {
 					if i == pageRule || i == pageLabel {

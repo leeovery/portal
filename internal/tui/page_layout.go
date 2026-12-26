@@ -1,36 +1,15 @@
 package tui
 
-import (
-	"charm.land/bubbles/v2/list"
-	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-)
-
-// Pairs SetSize with the paginator re-centre — the centred PaginationStyle pins
-// an explicit Width, so it must track every resize. Callers use a per-page
-// wrapper, which owns the reserved-height computation.
-func (m *Model) applyListSize(l *list.Model, width, height, reserved int) {
-	sizeList(l, width, height-reserved)
-	if m.colourless {
-		centrePaginationRow(l, lipgloss.NewStyle())
-		return
-	}
-	centrePaginationRow(l, lipgloss.NewStyle().Background(m.themeState.active.Canvas.Color()))
-}
-
-// Both pages, not just the active one: a page can be entered by a message rather
-// than a keypress, and sizing only the set-time page leaves the entered one
-// budgeted for no band, cutting its footer off the bottom.
-func (m *Model) resyncPageLayouts() {
+// resyncLayout gives the list, and the theme panel over it, the room the notice
+// band leaves them now.
+func (m *Model) resyncLayout() {
 	if m.termWidth <= 0 || m.termHeight <= 0 {
 		return
 	}
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	// The band moves the panel's budget too, and a flash can be raised or
-	// cleared by a message arriving while the panel is open — leaving a stale
-	// PerPage behind the pages' fresh ones. Guarded: the styles apply sizes a
-	// zero list.Model has no delegate to measure.
+	// cleared by a message arriving while the panel is open. Guarded: the styles
+	// apply sizes a zero list.Model has no delegate to measure.
 	if m.themePanel.open {
 		m.applyThemePanelListStyles()
 	}
@@ -80,45 +59,46 @@ func (m Model) contentWidth() int {
 	return insetRegion(w, Hinset)
 }
 
-// Rewrites a resize to the inset content-region size so a sub-model that frames
-// its own view sits inside the gutter. Any other message passes through.
-func insetWindowSizeMsg(msg tea.Msg, contentW, contentH int) tea.Msg {
-	wsm, ok := msg.(tea.WindowSizeMsg)
-	if !ok {
-		return msg
-	}
-	wsm.Width = contentW
-	wsm.Height = contentH
-	return wsm
-}
-
 // The vertical inset is subtracted in addition to what the list budget reserves.
 func (m Model) contentHeight() int {
 	_, h := m.termDims()
 	return insetRegion(h, Vinset)
 }
 
-// listFloor is the least height a page's list is worth drawing at: its title
-// and a blank, a group's heading over a session or a project's two lines, and a
-// blank over the pagination dots.
+// pageHeight is the rows of the page on screen: a modal over it is placed in
+// the gutter's bounds, whatever is beneath.
+func (m Model) pageHeight() int {
+	switch {
+	case m.previewCovers():
+		_, h := m.termDims()
+		return h
+	case m.activePage == PageSessions && m.modal == modalNone:
+		return m.sessionsHeight()
+	}
+	return m.contentHeight()
+}
+
+// pageWidth is the columns of the page on screen.
+func (m Model) pageWidth() int {
+	if m.previewCovers() {
+		w, _ := m.termDims()
+		return w
+	}
+	return m.contentWidth()
+}
+
+// listFloor is the least height the list is worth drawing at.
 const listFloor = 6
 
 // stayingBandRows is how many rows a band that stays may take, its own blank
-// among them, so either page keeps its footer, its list's floor, and at least
-// half of the rows the two share.
+// among them, so the page keeps its footer, its list's floor, and at least half of
+// the rows the two share.
 func (m Model) stayingBandRows() int {
-	width := m.contentWidth()
-	footer := max(m.sessionFooterHeight(width), m.projectFooterHeight(width))
-	shared := m.contentHeight() - m.headerHeight(width) - footer
+	shared := m.sharedRows()
 	return min(shared-listFloor, shared/2)
 }
 
-// The band the page beneath the panel composes, in rows. Measured off the same
-// slot renderers the pages' own height budgets use, so panel and page cannot
-// disagree about how far the section header moved.
-func (m Model) pageBandHeight() int {
-	if m.activePage == PageProjects {
-		return m.projectBandHeight()
-	}
-	return (&m).sessionBandHeight()
+// sharedRows is how many rows the notice band and the list have between them.
+func (m Model) sharedRows() int {
+	return m.sessionsHeight() - headerRows - blankOverFooter - footerRows
 }

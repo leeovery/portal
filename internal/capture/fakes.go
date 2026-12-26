@@ -19,6 +19,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/tui"
@@ -50,14 +52,51 @@ func loadingFatalReceiver(events []tui.BootstrapProgressMsg, fatal tui.Bootstrap
 }
 
 type fakeLister struct {
+	// mu guards the sessions, which a snooze under way changes as they are listed.
+	mu       sync.Mutex
 	sessions []tui.Session
 }
 
+func (f *fakeLister) asleep() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var names []string
+	for _, s := range f.sessions {
+		if s.Asleep {
+			names = append(names, s.Name)
+		}
+	}
+	return names
+}
+
 func (f *fakeLister) ListSessions() ([]tui.Session, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	// Copy: a caller mutating the slice must not perturb the fixture across rebuilds.
-	out := make([]tui.Session, len(f.sessions))
-	copy(out, f.sessions)
-	return out, nil
+	return slices.Clone(f.sessions), nil
+}
+
+// change makes of the session name what become does.
+func (f *fakeLister) change(name string, become func(*tui.Session)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.sessions {
+		if f.sessions[i].Name == name {
+			become(&f.sessions[i])
+		}
+	}
+}
+
+func (f *fakeLister) remove(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sessions = slices.DeleteFunc(f.sessions, func(s tui.Session) bool { return s.Name == name })
+}
+
+func (f *fakeLister) add(s tui.Session) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sessions = append(f.sessions, s)
 }
 
 // timedLister lists a scenario's sessions as a cold start's listings read them
@@ -66,29 +105,14 @@ func (f *fakeLister) ListSessions() ([]tui.Session, error) {
 type timedLister struct {
 	elapsed    func() time.Duration
 	restoredAt time.Duration
-	sessions   []tui.Session
+	from       *fakeLister
 }
 
 func (l timedLister) ListSessions() ([]tui.Session, error) {
 	if l.elapsed() < l.restoredAt {
 		return nil, nil
 	}
-	return slices.Clone(l.sessions), nil
-}
-
-// timedPendingReader is the pending-resume set as a scenario's restore leaves
-// it: empty before restoredAt, the sessions waiting to resume from then on.
-type timedPendingReader struct {
-	elapsed    func() time.Duration
-	restoredAt time.Duration
-	sessions   []string
-}
-
-func (r timedPendingReader) ListPendingResumeSessions() (map[string]struct{}, error) {
-	if r.elapsed() < r.restoredAt {
-		return map[string]struct{}{}, nil
-	}
-	return fakePendingReader{sessions: r.sessions}.ListPendingResumeSessions()
+	return l.from.ListSessions()
 }
 
 // bootReceiver is a scenario's bootstrap as the loading page receives it, one
@@ -115,21 +139,44 @@ func (r *bootReceiver) receive() tea.Msg {
 	return next.msg
 }
 
-type fakePendingReader struct {
-	sessions []string
+// fakeSnoozer lists each session it snoozes as asleep from then on.
+type fakeSnoozer struct {
+	lister  *fakeLister
+	working []string
 }
 
-func (f fakePendingReader) ListPendingResumeSessions() (map[string]struct{}, error) {
-	pending := make(map[string]struct{}, len(f.sessions))
-	for _, name := range f.sessions {
-		pending[name] = struct{}{}
+func (f fakeSnoozer) Work(s tui.Session) agents.Work {
+	switch {
+	case s.NotAnswering:
+		return agents.WorkUntold
+	case slices.Contains(f.working, s.Name):
+		return agents.AtWork
 	}
-	return pending, nil
+	return agents.NotAtWork
 }
 
-type fakeKiller struct{}
+func (f fakeSnoozer) Snooze(s tui.Session) error {
+	f.lister.change(s.Name, func(s *tui.Session) {
+		s.Asleep, s.Slept, s.Doing = true, tui.SleptSince, being(agents.Shell, 0)
+	})
+	return nil
+}
 
-func (fakeKiller) KillSession(string) error { return nil }
+// fakeStopKeeper keeps the sessions' last stop, and that it was answered, no
+// longer than the picker it is given to.
+type fakeStopKeeper struct{ stop tui.Stop }
+
+func (f *fakeStopKeeper) LastStop() tui.Stop { return f.stop }
+
+func (f *fakeStopKeeper) TellStop() { f.stop.Untold = false }
+
+// fakeKiller has the list without each session it kills from then on.
+type fakeKiller struct{ lister *fakeLister }
+
+func (f fakeKiller) KillSession(name string) error {
+	f.lister.remove(name)
+	return nil
+}
 
 // fakeLabeller refuses what the index refuses, on an index of its own that
 // nothing reads, and lands every other label nowhere.
@@ -146,16 +193,58 @@ func (fakeCreator) CreateFromDir(string, []string) (string, error) { return "", 
 
 type fakeProjectStore struct {
 	projects []project.Project
+	groups   []project.Group
 	err      error
 }
 
-func (f *fakeProjectStore) List() ([]project.Project, error) {
+func (f *fakeProjectStore) Load() (project.Catalog, error) {
 	if f.err != nil {
-		return nil, f.err
+		return project.Catalog{}, f.err
 	}
-	out := make([]project.Project, len(f.projects))
-	copy(out, f.projects)
-	return out, nil
+	return project.Catalog{Projects: slices.Clone(f.projects), Groups: slices.Clone(f.groups)}, nil
+}
+
+// clone is a store of the picker's own, so a group a drawing hides shows in the
+// next.
+func (f *fakeProjectStore) clone() *fakeProjectStore {
+	return &fakeProjectStore{projects: f.projects, groups: slices.Clone(f.groups), err: f.err}
+}
+
+// change makes a change to the groups, as the catalog has it.
+func (f *fakeProjectStore) change(made func(project.Catalog) project.Catalog) error {
+	c := made(project.Catalog{Projects: f.projects, Groups: f.groups})
+	f.projects, f.groups = c.Projects, c.Groups
+	return nil
+}
+
+func (f *fakeProjectStore) HideGroup(group string, hidden bool, _ string) error {
+	return f.change(func(c project.Catalog) project.Catalog { return c.GroupHidden(group, hidden) })
+}
+
+func (f *fakeProjectStore) ShowEveryGroup(string) error {
+	return f.change(project.Catalog.EveryGroupShown)
+}
+
+func (f *fakeProjectStore) AddGroup(name, _ string) error {
+	return f.change(func(c project.Catalog) project.Catalog { return c.GroupAdded(name) })
+}
+
+func (f *fakeProjectStore) RenameGroup(group, to, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, f.change(func(c project.Catalog) project.Catalog { return c.GroupRenamed(group, to) })
+}
+
+func (f *fakeProjectStore) DeleteGroup(group, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, f.change(func(c project.Catalog) project.Catalog { return c.GroupDeleted(group) })
+}
+
+func (f *fakeProjectStore) ReplaceFolder(was, folder, from, group, _ string) (bool, error) {
+	return true, f.change(func(c project.Catalog) project.Catalog {
+		return c.FolderReplaced(was, folder, from, group, filepath.Clean)
+	})
+}
+
+func (f *fakeProjectStore) MoveFolder(folder, from, to, _ string) (bool, error) {
+	return true, f.change(func(c project.Catalog) project.Catalog { return c.FolderMoved(folder, from, to, filepath.Clean) })
 }
 
 func (f *fakeProjectStore) CleanStale() ([]project.Project, error) { return nil, nil }
@@ -166,11 +255,39 @@ type fakeProjectEditor struct{}
 
 func (fakeProjectEditor) Rename(string, string, string) error { return nil }
 
-func (fakeProjectEditor) AddTag(string, string) error { return nil }
+func (fakeProjectEditor) SetExistingGroup(string, string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
 
-func (fakeProjectEditor) RemoveTag(string, string) error { return nil }
+func (fakeProjectEditor) SetNewGroup(string, string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
 
-func (fakeProjectEditor) ReplaceTag(string, string, string) error { return nil }
+func (fakeProjectEditor) ClearGroup(string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, nil
+}
+
+// fakeFolders has every folder there but those gone, and in each folder those
+// inside names.
+type fakeFolders struct {
+	gone   []string
+	inside map[string][]string
+}
+
+func (f fakeFolders) Look(path string) tui.FolderLook {
+	if slices.Contains(f.gone, path) {
+		return tui.FolderGone
+	}
+	return tui.FolderThere
+}
+
+func (f fakeFolders) Folders(dir string) []string {
+	var folders []string
+	for _, name := range f.inside[dir] {
+		folders = append(folders, filepath.Join(dir, name))
+	}
+	return folders
+}
 
 type fakeAliasEditor struct {
 	aliases map[string]string
@@ -184,20 +301,26 @@ func (f fakeAliasEditor) Load() (map[string]string, error) {
 
 func (fakeAliasEditor) SetAndSave(string, string, string) error { return nil }
 
-func (fakeAliasEditor) DeleteAndSave(string, string) (bool, error) { return true, nil }
+func (fakeAliasEditor) DeleteNaming(string, string, func(string) bool) (string, error) {
+	return "", nil
+}
 
 // fakeHistory answers a session's History with its own content where histories
 // holds some, and otherwise every session's with the same content, or with
 // file's bytes when it names one. Seeded content stays generic terminal output
 // — Portal's preview is tool-agnostic, so no fixture references any specific
-// tool.
+// tool. An asleep session has none.
 type fakeHistory struct {
 	content   string
 	file      string
 	histories map[string]string
+	asleep    []string
 }
 
 func (h fakeHistory) History(_ context.Context, name string, _ int) ([]byte, error) {
+	if slices.Contains(h.asleep, name) {
+		return nil, backend.ErrNoSuchSession
+	}
 	if own, ok := h.histories[name]; ok {
 		return []byte(own), nil
 	}
@@ -222,6 +345,11 @@ func (t fakeTranscripts) Transcript(name string) ([]byte, error) {
 		return nil, fmt.Errorf("no saved transcript for %q", name)
 	}
 	return []byte(vt), nil
+}
+
+func (t fakeTranscripts) Stamp(name string) (string, error) {
+	vt, err := t.Transcript(name)
+	return string(vt), err
 }
 
 // zmxHistoryFile is a History answer zmx itself serialised, recorded by the zmx

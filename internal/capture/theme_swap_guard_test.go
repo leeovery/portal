@@ -158,22 +158,6 @@ func TestThemeSwapGuard_EnumeratesRegistry(t *testing.T) {
 			t.Fatal("the skip set is empty; the assertions below would pass vacuously")
 		}
 		enumerated := capture.FixtureNames()
-		// The hazard the widening exists for: a standalone screen that is
-		// rendered by name but not named here drops out of the skip, and every
-		// enumerating guard fatals on a name it cannot resolve.
-		for _, name := range capture.SurfaceNames() {
-			if !slices.Contains(skip, name) {
-				t.Errorf("surface %s is renderable by name but absent from the skip set %v; each enumerating guard reads through that set and would fatal on it", name, skip)
-			}
-		}
-		for _, name := range skip {
-			if name == capture.ContrastValidationFixture {
-				continue
-			}
-			if _, ok := capture.SurfaceByName(name); !ok {
-				t.Errorf("%s is skipped but resolves to no surface either; a skip names a screen with a guard of its own, and this one is rendered by nothing", name)
-			}
-		}
 		for _, name := range skip {
 			if !slices.Contains(enumerated, name) {
 				t.Errorf("%s is skipped but not enumerated by FixtureNames(); a skip names a screen the guard gives up in exchange for a guard of its own, not a screen nothing reaches", name)
@@ -560,8 +544,8 @@ func TestTokenCoverage_TransientStatesHaveALocus(t *testing.T) {
 		{token: "text.on-attention", fixture: "sessions-inline-flash"},
 		{token: "accent.mode", fixture: "preview-screen"},
 		{token: "state.destructive", fixture: "loading-error"},
-		{token: "text.on-selection", fixture: "sessions-flat"},
-		{token: "text.subtle", fixture: "sessions-by-project"},
+		{token: "text.on-selection", fixture: "sessions-few"},
+		{token: "text.subtle", fixture: "sessions-by-group"},
 		{token: "bg.subtle", fixture: "loading-screen"},
 	} {
 		t.Run(tc.token, func(t *testing.T) {

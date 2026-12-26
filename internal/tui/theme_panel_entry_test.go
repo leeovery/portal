@@ -43,7 +43,6 @@ func newEntryThemeSource(t *testing.T, dirUnusable bool) *fakeThemeSource {
 }
 
 type entryModelOpts struct {
-	page       page
 	colourless bool
 	contentW   int
 	contentH   int
@@ -61,9 +60,9 @@ func newEntryModel(t *testing.T, e ThemeSource, o entryModelOpts) (Model, *fakeT
 		Killer:        keymapParityKiller{},
 		Labeller:      keymapParityLabeller{},
 		Creator:       sessionsGuardCreator{},
-		ProjectStore:  projectsParityStore{},
-		ProjectEditor: stubTagsProjectEditor{},
-		AliasEditor:   stubTagsAliasEditor{},
+		ProjectStore:  noProjects{},
+		ProjectEditor: stubProjectEditor{},
+		AliasEditor:   stubAliasEditor{},
 		History:       keymapParityHistory{},
 		ThemeSource:   e,
 		Theme:         theme.ConstantNomination(rows[0].Theme),
@@ -72,14 +71,11 @@ func newEntryModel(t *testing.T, e ThemeSource, o entryModelOpts) (Model, *fakeT
 	}
 	m := Build(deps)
 	m.termWidth, m.termHeight = geometryTerm(o.contentW, o.contentH)
-	m.applySessions(closePanelSessions(), nil)
+	m.projectsLoaded = true
+	m.applySessions(closePanelSessions())
 	projects := []project.Project{{Path: "/p/one", Name: "one"}, {Path: "/p/two", Name: "two"}}
 	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.projectList.Select(0)
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-	m.activePage = o.page
+	m.applySessionListSize()
 
 	if got := m.contentWidth(); got != o.contentW {
 		t.Fatalf("fixture: the content region is %d columns wide, want %d", got, o.contentW)
@@ -93,21 +89,12 @@ func newEntryModel(t *testing.T, e ThemeSource, o entryModelOpts) (Model, *fakeT
 	return m, rec
 }
 
-func newUnblockedEntryModel(t *testing.T, p page) (Model, *fakeThemeSource) {
+func newUnblockedEntryModel(t *testing.T) (Model, *fakeThemeSource) {
 	t.Helper()
 	return newEntryModel(t, newEntryThemeSource(t, false), entryModelOpts{
-		page:     p,
 		contentW: entryContentW,
 		contentH: entryContentH,
 	})
-}
-
-var entryPages = []struct {
-	name string
-	page page
-}{
-	{name: "sessions", page: PageSessions},
-	{name: "projects", page: PageProjects},
 }
 
 func requireBlocked(t *testing.T, m Model, cmd tea.Cmd, wantFlash string) {
@@ -166,47 +153,35 @@ func armPanelUnderNoColorForTest(t *testing.T, m Model) Model {
 	return m
 }
 
-func TestPanelEntry_OpensOnSessionsAndProjects(t *testing.T) {
-	for _, tc := range entryPages {
-		t.Run(tc.name, func(t *testing.T) {
-			m, rec := newUnblockedEntryModel(t, tc.page)
+func TestPanelEntry_OpensOverTheList(t *testing.T) {
+	m, rec := newUnblockedEntryModel(t)
 
-			m, _ = pressThemeKeyCmd(t, m)
+	m, _ = pressThemeKeyCmd(t, m)
 
-			if !m.themePanel.open {
-				t.Fatalf("t did not open the panel on %s", tc.name)
-			}
-			if rec.opens != 1 {
-				t.Errorf("the keypress ran %d enumerations, want exactly 1", rec.opens)
-			}
-			if got := m.flashText; got != "" {
-				t.Errorf("an unblocked t raised %q, want no flash", got)
-			}
-			if m.activePage != tc.page {
-				t.Errorf("opening the panel moved the active page to %d, want %d", m.activePage, tc.page)
-			}
-		})
+	if !m.themePanel.open {
+		t.Fatal("t did not open the panel")
+	}
+	if rec.opens != 1 {
+		t.Errorf("the keypress ran %d enumerations, want exactly 1", rec.opens)
+	}
+	if got := m.flashText; got != "" {
+		t.Errorf("an unblocked t raised %q, want no flash", got)
 	}
 }
 
 func TestPanelEntry_NoColorBlocked(t *testing.T) {
-	for _, tc := range entryPages {
-		t.Run(tc.name, func(t *testing.T) {
-			m, rec := newEntryModel(t, newEntryThemeSource(t, false), entryModelOpts{
-				page:       tc.page,
-				colourless: true,
-				contentW:   entryContentW,
-				contentH:   entryContentH,
-			})
+	m, rec := newEntryModel(t, newEntryThemeSource(t, false), entryModelOpts{
+		colourless: true,
+		contentW:   entryContentW,
+		contentH:   entryContentH,
+	})
 
-			m, cmd := pressThemeKeyCmd(t, m)
+	m, cmd := pressThemeKeyCmd(t, m)
 
-			requireBlocked(t, m, cmd, wantNoColorEntryFlash)
-			requireFlashBandVisible(t, m, wantNoColorEntryFlash)
-			if rec.opens != 0 {
-				t.Errorf("the blocked t ran %d enumerations, want 0 — the NO_COLOR block is proactive", rec.opens)
-			}
-		})
+	requireBlocked(t, m, cmd, wantNoColorEntryFlash)
+	requireFlashBandVisible(t, m, wantNoColorEntryFlash)
+	if rec.opens != 0 {
+		t.Errorf("the blocked t ran %d enumerations, want 0 — the NO_COLOR block is proactive", rec.opens)
 	}
 }
 
@@ -225,7 +200,6 @@ func TestPanelEntry_FloorBlocked(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, rec := newEntryModel(t, newEntryThemeSource(t, false), entryModelOpts{
-				page:     PageSessions,
 				contentW: tc.contentW,
 				contentH: tc.contentH,
 			})
@@ -250,7 +224,6 @@ func TestPanelEntry_UsableDirectoryOpensAtTheNonDirFloor(t *testing.T) {
 	}
 
 	m, rec := newEntryModel(t, newEntryThemeSource(t, false), entryModelOpts{
-		page:     PageSessions,
 		contentW: entryContentW,
 		contentH: floor,
 	})
@@ -273,7 +246,6 @@ func TestPanelEntry_UnusableDirectoryBlocksOnTheReEvaluation(t *testing.T) {
 
 	t.Run("at the non-directory floor it discards the enumeration and refuses", func(t *testing.T) {
 		m, rec := newEntryModel(t, newEntryThemeSource(t, true), entryModelOpts{
-			page:     PageSessions,
 			contentW: entryContentW,
 			contentH: floor,
 		})
@@ -293,7 +265,6 @@ func TestPanelEntry_UnusableDirectoryBlocksOnTheReEvaluation(t *testing.T) {
 	t.Run("one row higher it opens with a list row beneath the warning", func(t *testing.T) {
 		height := themePanelMinHeight(true)
 		m, _ := newEntryModel(t, newEntryThemeSource(t, true), entryModelOpts{
-			page:     PageSessions,
 			contentW: entryContentW,
 			contentH: height,
 		})
@@ -380,7 +351,6 @@ func wantEntryFlash(dim themePanelDim) string {
 func mustEntryModel(t *testing.T, contentW, contentH int) Model {
 	t.Helper()
 	m, _ := newEntryModel(t, newEntryThemeSource(t, false), entryModelOpts{
-		page:     PageSessions,
 		contentW: contentW,
 		contentH: contentH,
 	})
@@ -388,26 +358,28 @@ func mustEntryModel(t *testing.T, contentW, contentH int) Model {
 }
 
 func TestPanelEntry_SilentOnPreviewAndLoading(t *testing.T) {
-	t.Run("preview", func(t *testing.T) {
-		m, rec := newUnblockedEntryModel(t, PageSessions)
+	t.Run("a preview over the whole screen", func(t *testing.T) {
+		m, rec := newUnblockedEntryModel(t)
 		m = pressPanelKey(t, m, tea.KeyPressMsg{Code: tea.KeySpace})
-		if m.activePage != pagePreview {
-			t.Fatalf("fixture: Space landed page %d, want the preview page", m.activePage)
+		m = asModel(t, dropCmd(m.Update(tea.WindowSizeMsg{Width: besideWidth - 1, Height: 40})))
+		if m.previewForm() != previewWhole {
+			t.Fatalf("fixture: the preview is in form %d, want it over the whole screen", m.previewForm())
 		}
 
 		m, cmd := pressThemeKeyCmd(t, m)
 
-		requireSilentRefusal(t, m, rec, "the preview page")
+		requireSilentRefusal(t, m, rec, "the preview")
 		if cmd != nil {
-			t.Error("t on the preview page returned a command; it is not bound there at all")
+			t.Error("t on the preview returned a command; it is not bound there at all")
 		}
-		if m.activePage != pagePreview {
-			t.Errorf("t moved the preview page to %d", m.activePage)
+		if m.previewForm() != previewWhole {
+			t.Error("t closed the preview")
 		}
 	})
 
 	t.Run("loading", func(t *testing.T) {
-		m, rec := newUnblockedEntryModel(t, PageLoading)
+		m, rec := newUnblockedEntryModel(t)
+		m.activePage = PageLoading
 
 		m, cmd := pressThemeKeyCmd(t, m)
 
@@ -422,7 +394,7 @@ func TestPanelEntry_SilentOnPreviewAndLoading(t *testing.T) {
 }
 
 func TestPanelEntry_SwallowedWhileBurstPending(t *testing.T) {
-	m, rec := newUnblockedEntryModel(t, PageSessions)
+	m, rec := newUnblockedEntryModel(t)
 	m.burstPending = true
 
 	m, cmd := pressThemeKeyCmd(t, m)
@@ -439,16 +411,15 @@ func TestPanelEntry_SwallowedWhileBurstPending(t *testing.T) {
 func TestPanelEntry_ModalKeepsTheKey(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		page  page
 		press tea.KeyPressMsg
 		modal modalState
 	}{
-		{name: "sessions help", page: PageSessions, press: tea.KeyPressMsg{Code: '?', Text: "?"}, modal: modalHelp},
-		{name: "sessions kill", page: PageSessions, press: tea.KeyPressMsg{Code: 'k', Text: "k"}, modal: modalKillConfirm},
-		{name: "projects delete", page: PageProjects, press: tea.KeyPressMsg{Code: 'd', Text: "d"}, modal: modalDeleteProject},
+		{name: "help", press: tea.KeyPressMsg{Code: '?', Text: "?"}, modal: modalHelp},
+		{name: "kill", press: tea.KeyPressMsg{Code: 'k', Text: "k"}, modal: modalKillConfirm},
+		{name: "a new session", press: tea.KeyPressMsg{Code: 'n', Text: "n"}, modal: modalNewSession},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m, rec := newUnblockedEntryModel(t, tc.page)
+			m, rec := newUnblockedEntryModel(t)
 			m = pressPanelKey(t, m, tc.press)
 			if m.modal != tc.modal {
 				t.Fatalf("fixture: %v opened modal %d, want %d", tc.press, m.modal, tc.modal)
@@ -470,40 +441,37 @@ func TestPanelEntry_ModalKeepsTheKey(t *testing.T) {
 // The tick is dispatched as a message; invoking the returned command would
 // sleep for the real auto-clear duration.
 func TestPanelEntry_BlockedFlashLifecycle(t *testing.T) {
-	for _, tc := range entryPages {
-		blocked := func(t *testing.T) Model {
-			t.Helper()
-			m, _ := newEntryModel(t, newEntryThemeSource(t, false), entryModelOpts{
-				page:       tc.page,
-				colourless: true,
-				contentW:   entryContentW,
-				contentH:   entryContentH,
-			})
-			m, cmd := pressThemeKeyCmd(t, m)
-			requireBlocked(t, m, cmd, wantNoColorEntryFlash)
-			return m
-		}
-
-		t.Run(tc.name+"/the tick clears it", func(t *testing.T) {
-			m := blocked(t)
-
-			updated, _ := m.Update(flashTickMsg{Gen: m.flashGen})
-
-			if got := updated.(Model).flashText; got != "" {
-				t.Errorf("the matching tick left the flash %q, want it cleared", got)
-			}
+	blocked := func(t *testing.T) Model {
+		t.Helper()
+		m, _ := newEntryModel(t, newEntryThemeSource(t, false), entryModelOpts{
+			colourless: true,
+			contentW:   entryContentW,
+			contentH:   entryContentH,
 		})
-
-		t.Run(tc.name+"/the next actionable key clears it", func(t *testing.T) {
-			m := blocked(t)
-
-			m = pressPanelKey(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
-
-			if got := m.flashText; got != "" {
-				t.Errorf("the next actionable key left the flash %q, want it cleared", got)
-			}
-		})
+		m, cmd := pressThemeKeyCmd(t, m)
+		requireBlocked(t, m, cmd, wantNoColorEntryFlash)
+		return m
 	}
+
+	t.Run("the tick clears it", func(t *testing.T) {
+		m := blocked(t)
+
+		updated, _ := m.Update(flashTickMsg{Gen: m.flashGen})
+
+		if got := updated.(Model).flashText; got != "" {
+			t.Errorf("the matching tick left the flash %q, want it cleared", got)
+		}
+	})
+
+	t.Run("the next actionable key clears it", func(t *testing.T) {
+		m := blocked(t)
+
+		m = pressPanelKey(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
+
+		if got := m.flashText; got != "" {
+			t.Errorf("the next actionable key left the flash %q, want it cleared", got)
+		}
+	})
 }
 
 func TestPanelEntry_PinnedCopy(t *testing.T) {
@@ -520,9 +488,9 @@ func TestPanelEntry_PinnedCopy(t *testing.T) {
 	}
 }
 
-func openEntryPanel(t *testing.T, p page) Model {
+func openEntryPanel(t *testing.T) Model {
 	t.Helper()
-	m, _ := newUnblockedEntryModel(t, p)
+	m, _ := newUnblockedEntryModel(t)
 	m, _ = pressThemeKeyCmd(t, m)
 	if !m.themePanel.open {
 		t.Fatal("fixture: the panel did not open")
@@ -533,90 +501,67 @@ func openEntryPanel(t *testing.T, p page) Model {
 func TestPanelRouting_KeyExclusive(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		page   page
 		press  tea.KeyPressMsg
 		effect func(Model, tea.Cmd) bool
 		desc   string
 	}{
 		{
 			name:   "k does not kill",
-			page:   PageSessions,
 			press:  tea.KeyPressMsg{Code: 'k', Text: "k"},
 			effect: func(m Model, _ tea.Cmd) bool { return m.modal == modalKillConfirm },
 			desc:   "the kill confirm modal",
 		},
 		{
-			name:   "x does not switch page",
-			page:   PageSessions,
-			press:  tea.KeyPressMsg{Code: 'x', Text: "x"},
-			effect: func(m Model, _ tea.Cmd) bool { return m.activePage == PageProjects },
-			desc:   "the Projects page",
-		},
-		{
 			name:   "m does not enter multi-select",
-			page:   PageSessions,
 			press:  tea.KeyPressMsg{Code: 'm', Text: "m"},
 			effect: func(m Model, _ tea.Cmd) bool { return m.MultiSelectActive() },
 			desc:   "multi-select mode",
 		},
 		{
 			name:   "/ does not filter",
-			page:   PageSessions,
 			press:  tea.KeyPressMsg{Code: '/', Text: "/"},
 			effect: func(m Model, _ tea.Cmd) bool { return m.sessionList.SettingFilter() },
 			desc:   "the filter input",
 		},
 		{
 			name:   "? opens no help",
-			page:   PageSessions,
 			press:  tea.KeyPressMsg{Code: '?', Text: "?"},
 			effect: func(m Model, _ tea.Cmd) bool { return m.modal == modalHelp },
 			desc:   "the help modal",
 		},
 		{
 			name:   "s does not cycle the grouping",
-			page:   PageSessions,
 			press:  tea.KeyPressMsg{Code: 's', Text: "s"},
-			effect: func(m Model, _ tea.Cmd) bool { return m.sessionListMode != prefs.ModeFlat },
+			effect: func(m Model, _ tea.Cmd) bool { return m.sessionListMode != prefs.ModeByState },
 			desc:   "the next grouping mode",
 		},
 		{
-			name:   "e opens no editor",
-			page:   PageProjects,
-			press:  tea.KeyPressMsg{Code: 'e', Text: "e"},
-			effect: func(m Model, _ tea.Cmd) bool { return m.modal == modalEditProject },
-			desc:   "the project edit modal",
-		},
-		{
-			name:   "n mints nothing",
-			page:   PageSessions,
+			name:   "n opens no card",
 			press:  tea.KeyPressMsg{Code: 'n', Text: "n"},
-			effect: func(_ Model, cmd tea.Cmd) bool { return cmd != nil },
-			desc:   "the new-session-in-cwd command",
+			effect: func(m Model, _ tea.Cmd) bool { return m.modal == modalNewSession },
+			desc:   "the new-session card",
 		},
 		{
 			name:   "r opens no rename",
-			page:   PageSessions,
 			press:  tea.KeyPressMsg{Code: 'r', Text: "r"},
 			effect: func(m Model, _ tea.Cmd) bool { return m.modal == modalRename },
 			desc:   "the rename modal",
 		},
 		{
 			name:   "q does not quit",
-			page:   PageSessions,
 			press:  tea.KeyPressMsg{Code: 'q', Text: "q"},
 			effect: func(_ Model, cmd tea.Cmd) bool { return isQuitCmd(cmd) },
 			desc:   "the quit",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			closed, _ := newUnblockedEntryModel(t, tc.page)
+			closed, _ := newUnblockedEntryModel(t)
 			controlModel, controlCmd := closed.Update(tc.press)
 			if !tc.effect(controlModel.(Model), controlCmd) {
 				t.Fatalf("precondition: %v does not reach %s with the panel CLOSED, so a swallow proves nothing", tc.press, tc.desc)
 			}
 
-			updated, cmd := openEntryPanel(t, tc.page).Update(tc.press)
+			updated, cmd := openEntryPanel(t).Update(tc.press)
 			m := updated.(Model)
 
 			if tc.effect(m, cmd) {
@@ -625,79 +570,43 @@ func TestPanelRouting_KeyExclusive(t *testing.T) {
 			if !m.themePanel.open {
 				t.Errorf("%v closed the panel; only Esc closes it", tc.press)
 			}
-			if m.activePage != tc.page {
-				t.Errorf("%v moved the active page to %d, want it left on %d", tc.press, m.activePage, tc.page)
-			}
 		})
 	}
 }
 
 func TestPanelRouting_PanelOwnedKeysNeverReachThePage(t *testing.T) {
-	t.Run("d opens no delete modal on Projects", func(t *testing.T) {
-		press := tea.KeyPressMsg{Code: 'd', Text: "d"}
-
-		closed, _ := newUnblockedEntryModel(t, PageProjects)
-		control, _ := closed.Update(press)
-		if control.(Model).modal != modalDeleteProject {
-			t.Fatal("precondition: `d` opens no delete modal with the panel CLOSED, so the absence below proves nothing")
-		}
-
-		m := pressPanelKey(t, openEntryPanel(t, PageProjects), press)
-
-		if m.modal != modalNone {
-			t.Errorf("`d` opened modal %d while the panel was open; it is the panel's key, not the page's", m.modal)
-		}
-		if m.activePage != PageProjects {
-			t.Errorf("`d` moved the active page to %d", m.activePage)
-		}
-	})
-
 	t.Run("l reaches no page binding", func(t *testing.T) {
 		press := tea.KeyPressMsg{Code: 'l', Text: "l"}
 
-		for _, tc := range entryPages {
-			t.Run(tc.name, func(t *testing.T) {
-				before := openEntryPanel(t, tc.page)
-				updated, cmd := before.Update(press)
-				m := updated.(Model)
+		before := openEntryPanel(t)
+		updated, cmd := before.Update(press)
+		m := updated.(Model)
 
-				if m.modal != modalNone {
-					t.Errorf("`l` opened modal %d on %s", m.modal, tc.name)
-				}
-				if m.activePage != tc.page {
-					t.Errorf("`l` moved the active page to %d on %s", m.activePage, tc.name)
-				}
-				if cmd != nil {
-					t.Errorf("`l` produced a page command on %s", tc.name)
-				}
-				if got, want := m.sessionList.Index(), before.sessionList.Index(); got != want {
-					t.Errorf("`l` moved the sessions cursor %d → %d on %s", want, got, tc.name)
-				}
-				if got, want := m.projectList.Index(), before.projectList.Index(); got != want {
-					t.Errorf("`l` moved the projects cursor %d → %d on %s", want, got, tc.name)
-				}
-				if m.sessionList.SettingFilter() || m.projectList.SettingFilter() {
-					t.Errorf("`l` focused a filter input on %s", tc.name)
-				}
-			})
+		if m.modal != modalNone {
+			t.Errorf("`l` opened modal %d", m.modal)
+		}
+		if cmd != nil {
+			t.Error("`l` produced a page command")
+		}
+		if got, want := m.sessionList.Index(), before.sessionList.Index(); got != want {
+			t.Errorf("`l` moved the sessions cursor %d → %d", want, got)
+		}
+		if m.sessionList.SettingFilter() {
+			t.Error("`l` focused a filter input")
 		}
 	})
 }
 
 func TestPanelRouting_CtrlCQuits(t *testing.T) {
-	for _, tc := range entryPages {
-		t.Run(tc.name, func(t *testing.T) {
-			_, cmd := openEntryPanel(t, tc.page).Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
+	_, cmd := openEntryPanel(t).Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
 
-			if !isQuitCmd(cmd) {
-				t.Errorf("Ctrl-C did not quit from the open panel on %s — it must never be swallowed", tc.name)
-			}
-		})
+	if !isQuitCmd(cmd) {
+		t.Error("Ctrl-C did not quit from the open panel — it must never be swallowed")
 	}
 }
 
 func TestPanelRouting_NestsOverMultiSelect(t *testing.T) {
-	m, _ := newUnblockedEntryModel(t, PageSessions)
+	m, _ := newUnblockedEntryModel(t)
 	m = pressPanelKey(t, m, tea.KeyPressMsg{Code: 'm', Text: "m"})
 	if !m.MultiSelectActive() {
 		t.Fatal("precondition: `m` did not enter multi-select")

@@ -1,0 +1,40 @@
+
+  P O R T A L ▌   by state  by group  most recent                                                 3 running · 1 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ASKING  1                                  ╭─ preview tessera-proxy-Vb3kQw ──────────────────────── z asleep 3m ─╮
+    ? orchard-pipeline-code-based         10m  │ (nothing saved to preview)                                          │
+                                               │                                                                     │
+    FINISHED  1                                │                                                                     │
+    ✓ lumen-sync-engine                    1h  │                                                                     │
+                                               │                                                                     │
+    IDLE  1                                    │                                                                     │
+    · kiln-relayx-explore                 31m  │                                                                     │
+                                               │                                                                     │
+    ASLEEP  1                                  │                                                                     │
+  ▌ z tessera-proxy-Vb3kQw                 3m  │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               ╰─────────────────────────────────────────────────────────────────────╯
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ close preview   s order   g groups   n new   / find   m pick several                               ? help

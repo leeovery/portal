@@ -33,7 +33,7 @@ func TestRenderSizeFilter_SubstitutesADeclaredSize(t *testing.T) {
 		},
 		{
 			name:    "a fixture that declares no size",
-			fixture: "sessions-flat",
+			fixture: "sessions-few",
 			wantW:   termW,
 			wantH:   termH,
 		},

@@ -33,7 +33,7 @@ func themePanelGuardModel(t *testing.T) (Model, *fakeThemePersister) {
 		t.Fatal("the guard seed must not be colourless — that blocks `t`, and every probe would assert a refusal")
 	}
 	m.termWidth, m.termHeight = arrowTermW, arrowPagingTermH
-	m.applySessions(closePanelSessions(), nil)
+	m.applySessions(closePanelSessions())
 
 	m = pressThemeKey(t, m)
 	if !m.themePanel.open {
@@ -202,36 +202,6 @@ func TestThemePanelDispatch_EscClosesThePanel(t *testing.T) {
 	}
 }
 
-func TestThemePanelKeymap_NoRightAlignedEntry(t *testing.T) {
-	for _, e := range themePanelKeymap() {
-		if e.RightAligned {
-			t.Errorf("the theme panel's %q entry is RightAligned; the vertical footer has no right anchor, and the flag would exempt the key from the dispatch guard", e.Key)
-		}
-	}
-
-	for _, page := range []struct {
-		name    string
-		entries []keymapEntry
-	}{
-		{name: "sessions", entries: sessionsKeymap()},
-		{name: "projects", entries: projectsKeymap()},
-	} {
-		if got := countRightAligned(page.entries); got != 1 {
-			t.Errorf("control: the %s descriptor carries %d RightAligned entries, want the single `?` help hint", page.name, got)
-		}
-	}
-}
-
-func countRightAligned(entries []keymapEntry) int {
-	n := 0
-	for _, e := range entries {
-		if e.RightAligned {
-			n++
-		}
-	}
-	return n
-}
-
 func TestThemePanelKeymap_NoHelpEntry(t *testing.T) {
 	t.Run("the panel neither advertises nor probes ?", func(t *testing.T) {
 		for _, e := range themePanelKeymap() {
@@ -277,63 +247,26 @@ func TestThemePanelKeymap_NoHelpEntry(t *testing.T) {
 
 var ctrlCGlyphs = []string{"^c", "^C", "ctrl+c", "ctrl-c", "Ctrl-C"}
 
-func TestKeymapGuard_PageDescriptorsUnchanged(t *testing.T) {
-	for _, tc := range []struct {
-		page string
-		got  []keymapEntry
-		want []string
-	}{
-		{page: "sessions", got: sessionsKeymap(), want: []string{
-			"↑↓ core=false right=false destructive=false",
-			"^↑/↓ core=false right=false destructive=false",
-			"⏎ core=true right=false destructive=false",
-			"/ core=true right=false destructive=false",
-			"␣ core=true right=false destructive=false",
-			"s core=true right=false destructive=false",
-			"n core=false right=false destructive=false",
-			"r core=false right=false destructive=false",
-			"k core=false right=false destructive=true",
-			"q core=false right=false destructive=false",
-			"x core=true right=false destructive=false",
-			"t core=true right=false destructive=false",
-			"m core=true right=false destructive=false",
-			"? core=true right=true destructive=false",
-		}},
-		{page: "projects", got: projectsKeymap(), want: []string{
-			"↑↓ core=false right=false destructive=false",
-			"^↑/↓ core=false right=false destructive=false",
-			"⏎ core=true right=false destructive=false",
-			"x core=true right=false destructive=false",
-			"e core=true right=false destructive=false",
-			"/ core=true right=false destructive=false",
-			"t core=true right=false destructive=false",
-			"d core=false right=false destructive=true",
-			"n core=false right=false destructive=false",
-			"q core=false right=false destructive=false",
-			"esc core=false right=false destructive=false",
-			"? core=true right=true destructive=false",
-		}},
-		{page: "preview", got: previewKeymap(), want: []string{
-			"j/k core=false right=false destructive=false",
-			"^↑/↓ core=false right=false destructive=false",
-			"Home/End core=false right=false destructive=false",
-			"↑↓ core=true right=false destructive=false",
-			"⏎ core=true right=false destructive=false",
-			"␣ core=true right=false destructive=false",
-		}},
-	} {
-		t.Run(tc.page, func(t *testing.T) {
-			if got := descriptorShape(tc.got); !slices.Equal(got, tc.want) {
-				t.Errorf("the %s descriptor's keys/flags changed:\ngot  %v\nwant %v", tc.page, got, tc.want)
-			}
-		})
+func TestKeymapGuard_PreviewDescriptorUnchanged(t *testing.T) {
+	want := []string{
+		"⏎ core=false destructive=false",
+		"↑↓ core=false destructive=false",
+		"z core=false destructive=false",
+		"␣ core=false destructive=false",
+		"⇧↑/↓ core=false destructive=false",
+		"^↑/↓ core=false destructive=false",
+		"Home/End core=false destructive=false",
+		"esc core=false destructive=false",
+	}
+	if got := descriptorShape(Model{}.previewKeymap()); !slices.Equal(got, want) {
+		t.Errorf("the preview descriptor's keys/flags changed:\ngot  %v\nwant %v", got, want)
 	}
 }
 
 func descriptorShape(entries []keymapEntry) []string {
 	shapes := make([]string, 0, len(entries))
 	for _, e := range entries {
-		shapes = append(shapes, fmt.Sprintf("%s core=%t right=%t destructive=%t", e.Key, e.Core, e.RightAligned, e.Destructive))
+		shapes = append(shapes, fmt.Sprintf("%s core=%t destructive=%t", e.Key, e.Core, e.Destructive))
 	}
 	return shapes
 }

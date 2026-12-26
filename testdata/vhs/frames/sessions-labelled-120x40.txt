@@ -1,0 +1,40 @@
+
+  P O R T A L ▌   by state  by group  most recent                                                 8 running · 0 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ASKING  2
+  ▌ ? orchard-pipeline-codify                     orchard-pipeline                                                10m
+    ? notes on the outage                         untracked-scratch                                                4h
+
+    FINISHED  1
+    ✓ spike                                       kiln                                                             1h
+
+    WORKING  2
+    … release checklist                           orchard-pipeline                                                 3m
+    … kiln-aws-migration                          kiln                                                             2h
+
+    IDLE  2
+    · api · user search                           orchard-pipeline                                                31m
+    · scratch-Ue9fLr                              untracked-scratch                                                5h
+
+    SHELL  1
+    $ spike                                       kiln                                                             1h
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several                          ? help

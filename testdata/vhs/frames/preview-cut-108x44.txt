@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   by state  by group  most recent                                   16 running · 24 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ASKING  3                                  ╭─ preview 1️⃣ duplicate invoices, 2️⃣ the … ─ ? asking 4m ─╮
+  ▌ ? 1️⃣ duplicate invoices, 2️⃣ the re…    4m  │漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字 │
+    ? new look for settings               12m  │.漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字│
+    ? checkout on small screens            1h  │..漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢 │
+                                               │...漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢│
+    FINISHED  4                                │....漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字 │
+    ✓ move secrets out of the cluster     22m  │.....漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字│
+    ✓ cut the start-up time               35m  │......漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢 │
+    ✓ compare the two models               2h  │.......漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢│
+    ✓ why messages arrive twice            3h  │........漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字 │
+                                               │.........漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字│
+    WORKING  4                                 │..........漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢 │
+    … shape the importer                   1m  │...........漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢│
+    … worker shutdown breaks jobs          3m  │1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣ │
+    … sign-in redirects twice             11m  │.1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣│
+    … tidy the shell setup                26m  │..1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣ │
+                                               │...1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣│
+    IDLE  4                                    │....1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣ │
+    · upgrade the engine                   2h  │.....1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣#️⃣1️⃣2️⃣│
+    · pick the icons                       4h  │                                                         │
+    · booking calendar                     5h  │                                                         │
+    · reading list                         6h  │                                                         │
+                                               │                                                         │
+    SHELL  1                                   │                                                         │
+    $ dev server                           2m  │                                                         │
+                                               │                                                         │
+    ASLEEP  24                      ▼ 14 more  │                                                         │
+    z cost alert overnight                 1d  │                                                         │
+    z fix the feed                         1d  │                                                         │
+    z resize the node pool                 2d  │                                                         │
+    z photo uploads                        2d  │                                                         │
+    z release notes                        2d  │                                                         │
+    z sync conflicts                       2d  │                                                         │
+    z retry failed webhooks                3d  │                                                         │
+    z new billing page                     3d  │                                                         │
+    z usage page                           3d  │                                                         │
+    z on-call runbook                      4d  ╰─────────────────────────────────────────────────────────╯
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ close preview   s order   g groups   n new   z snooze   / find   m pick several        ? help

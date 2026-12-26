@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
@@ -20,16 +21,15 @@ type page int
 const (
 	PageLoading page = iota
 	PageSessions
-	PageProjects
-	pagePreview
 )
 
 type SessionLister interface {
 	ListSessions() ([]Session, error)
 }
 
+// ProjectStore is projects.json. Load gives the projects the last used first.
 type ProjectStore interface {
-	List() ([]project.Project, error)
+	Load() (project.Catalog, error)
 	CleanStale() ([]project.Project, error)
 	Remove(path, via string) error
 }
@@ -62,13 +62,13 @@ type ThemePersister interface {
 	CommitThemeSlot(slug string, member theme.Member) error
 }
 
-// The tag methods take raw values and delegate canonicalisation and dedup to the
-// store; the modal never re-normalises.
 type ProjectEditor interface {
 	Rename(path, newName, via string) error
-	AddTag(path, rawTag string) error
-	RemoveTag(path, rawTag string) error
-	ReplaceTag(path, rawOld, rawNew string) error
+	// SetExistingGroup puts the project in a group there is, refusing one gone, and
+	// SetNewGroup in one it makes, refusing one there is.
+	SetExistingGroup(path, group, via string) (project.GroupChange, error)
+	SetNewGroup(path, group, via string) (project.GroupChange, error)
+	ClearGroup(path, via string) (project.GroupChange, error)
 }
 
 // Mutations go through the audited combined methods, not raw Set/Delete/Save, so
@@ -76,26 +76,75 @@ type ProjectEditor interface {
 type AliasEditor interface {
 	Load() (map[string]string, error)
 	SetAndSave(name, path, via string) error
-	DeleteAndSave(name, via string) (bool, error)
+	// DeleteNaming deletes the alias name where ours holds of the path it names in
+	// the file as it is now. One naming another is kept, elsewhere being where.
+	DeleteNaming(name, via string, ours func(path string) bool) (elsewhere string, err error)
 }
 
 type Model struct {
-	sessionList list.Model
+	sessionList sessionList
 	sessions    []Session
-	projects    []project.Project
-	// projectIndex is a derived cache: it must be rebuilt whenever projects
-	// changes, so always mutate both via setProjects.
-	projectIndex    project.Index
+	// asOf is when the ages the list shows are told as of. A view tells the
+	// time by it alone, so drawing again changes nothing.
+	asOf time.Time
+	// agesAsOf tells that time, nil for the picker's clock: now, itself nil for
+	// the wall's.
+	agesAsOf func() time.Time
+	now      func() time.Time
+	// storedCatalog is the projects as last read, and catalog as they will be once
+	// what is being saved of them is, which is what everything reads. places says
+	// where the sessions live, by that. Only showCatalog replaces catalog.
+	storedCatalog, catalog project.Catalog
+	places                 places
+	// dirKey reads a folder's key from the disk, off the update loop. dirKeys is
+	// those found, and dirsAsked every folder asked after (session_place.go).
 	dirKey          func(string) string
+	dirKeys         map[string]string
+	dirsAsked       map[string]bool
 	sessionListMode prefs.SessionListMode
 	modePersister   ModePersister
+	// stopKeeper reads the sessions' last stop, stop is as it was last read, and
+	// stopAnswered that the user has answered it here (session_stop.go).
+	stopKeeper    StopKeeper
+	stop          Stop
+	stopAnswered  bool
+	folds         folds
+	foldPersister FoldPersister
+	alone         groupAlone
+	groupEditor   GroupEditor
+	// sessionBandRows is the height of the notice band the list was last sized
+	// under.
+	sessionBandRows int
+	// pictures is the list as it was drawn before each change that was none of
+	// the user's doing, resting until when that has the acting keys do nothing, and
+	// restBegan when that began. unheard is until when a screen that came up by itself
+	// takes no key. lastDrawn is the list as it was before what covers it now, nil with
+	// nothing over it (seen.go).
+	pictures  []picture
+	resting   time.Time
+	restBegan time.Time
+	unheard   time.Time
+	lastDrawn *look
+	// readings numbers every read of the sessions and the projects, sessionsRead
+	// and projectsRead being the last good one of each to land; the stamps are
+	// what the files each reads stood at then.
+	readings                     *readings
+	sessionsRead, projectsRead   uint64
+	sessionsStamp, projectsStamp string
+	// watcher keeps the open list as its sessions are, looking every watchEvery
+	// (session_watch.go). watchGen numbers its watches, and stopWatch ends the
+	// one under way.
+	watcher    SessionWatcher
+	watchEvery time.Duration
+	watchGen   uint64
+	stopWatch  context.CancelFunc
 	// colourless is the NO_COLOR carve-out; canvas-dependent surfaces read it
 	// rather than re-deriving NO_COLOR. No canvas is painted and detection skips.
 	colourless      bool
 	selected        string
 	sessionLister   SessionLister
-	pendingReader   PendingResumeReader
 	sessionKiller   SessionKiller
+	sessionRestorer SessionRestorer
 	sessionLabeller SessionLabeller
 	projectStore    ProjectStore
 	projectEditor   ProjectEditor
@@ -106,10 +155,9 @@ type Model struct {
 	cwd           string
 	home          string
 	activePage    page
-	projectList   list.Model
 	initialFilter string
 	// initialCursor is the capture-only cursor anchor, applied and cleared in
-	// evaluateDefaultPage after items ingest. Empty is a no-op.
+	// settleOpening after items ingest. Empty is a no-op.
 	initialCursor string
 	// searchForm and searchTerm describe the invocation rather than a pending
 	// action, so the landing never clears them.
@@ -117,16 +165,13 @@ type Model struct {
 	searchTerm string
 	// searchDecide is the cold-boot classification the loading gate dispatches
 	// once; nil for every picker no search form supplied one for.
-	searchDecide func() (string, error)
+	searchDecide func() (Session, error)
 	// The gate's own state, not the closure field, is the single-shot guard: a
 	// repeated gate message while the decision is out must neither dispatch it
 	// again nor dismiss the page ahead of its answer.
 	searchDecideInFlight bool
 	searchAttached       bool
 	searchErr            error
-	// searchItems holds the session fields the containment filter ranks its
-	// targets by; nil for every picker a search term did not open.
-	searchItems *searchItemSource
 	// listed is set once a session listing has answered; until then a failed
 	// one ends the picker with listErr, since there are no rows to keep.
 	listed  bool
@@ -141,54 +186,80 @@ type Model struct {
 	// asked for from inside the session, whose Esc attaches it again.
 	killFromInside bool
 	// killAsk is the session the kill key asked to kill, whose prompt opens
-	// as the first listing lands; empty once it has.
-	killAsk string
+	// as the list is first drawn; empty once it has.
+	killAsk        string
+	sessionSnoozer SessionSnoozer
+	// acts are what the user asked of sessions, here or in a picker before this one,
+	// each until its end is taken in.
+	acts []*sessionAct
+	// leaving is that the picker is on its way out.
+	leaving bool
+	// snoozeAsk is the session the snooze key asked to snooze, snoozed as the
+	// list is first drawn; empty once it has.
+	snoozeAsk string
+	// pendingSnooze is the session the snooze prompt asks about, pendingWork what
+	// can be told of its work, and snoozeFromInside set while the snooze key asked,
+	// whose Esc attaches it again.
+	pendingSnooze    Session
+	pendingWork      agents.Work
+	snoozeFromInside bool
 	// takenAsk is the session another terminal took, whose modal opens as the
-	// first listing lands; empty once it has.
+	// list is first drawn; empty once it has.
 	takenAsk Taken
 	// takenSession is the session the taken modal shows, and takenBy where it
 	// went. watchingTaken is set while its preview, opened from the modal, is
-	// up: closing it goes back to the modal. takenEnded is set once the
-	// session has ended, which the modal then says instead.
+	// up: closing it goes back to the modal. watchedOff is set once the user has
+	// stepped off it to another session. takenEnded is set once the session has
+	// ended, which the modal then says instead.
 	takenSession  Session
 	takenBy       string
 	watchingTaken bool
+	watchedOff    bool
 	takenEnded    bool
 	// takenWatch reads the taken session again while its modal is open.
 	takenWatch takenWatch
 	// sessionReader reads one session afresh: the taken watch's reads, and
-	// an open of a session the listing found not answering. openReadGen
-	// numbers those opens, so only the last one asked acts.
+	// an open of a session the listing found not answering.
 	sessionReader SessionReader
-	openReadGen   uint64
+	opening       waitingOpen
 	// initialTakenEnded lands the taken modal ended: a capture seed.
 	initialTakenEnded bool
 	// askedKiller kills on y at the prompt the kill key asked for.
-	askedKiller       SessionKiller
-	renameInput       textinput.Model
-	renameTarget      Session
-	pendingDeletePath string
-	pendingDeleteName string
-	command           []string
-	commandPending    bool
+	askedKiller  SessionKiller
+	renameInput  textinput.Model
+	renameTarget Session
+	// under is what is open beneath modal, the last opened last.
+	under []modalState
+	// newSession and edit are the cards that start a session and edit a project,
+	// groups that of every group, group that of one, link that of a folder to link
+	// to it, and removing what the prompt asks to remove.
+	newSession newSession
+	edit       projectEdit
+	groups     groupsCard
+	group      groupEdit
+	link       folderLink
+	removing   removal
+	// saves are the user's changes to the projects still under way, each begun once
+	// the one before it has ended, and starts the sessions being started. failures
+	// is why any that failed did, until that has been told.
+	saves, starts []*underWay
+	failures      failures
+	// folders reads the disk for the cards that offer folders, and reads is what it
+	// has said since one of them was opened.
+	folders FolderReader
+	reads   folderReads
+	// command is what every session the picker makes runs, nil for a shell.
+	command []string
 
 	minElapsed        bool
 	bootstrapComplete bool
 
 	// Once fatalActive is set the model stays on the loading page and stops gating
-	// on BootstrapCompleteMsg, which will never arrive. A command-pending model
-	// has no loading page: it quits instead, and mints nothing on the way out.
+	// on BootstrapCompleteMsg, which will never arrive.
 	fatalActive  bool
 	fatalStep    int
 	fatalMessage string
 	fatalErr     error
-
-	// A pick taken while the bootstrap was still in flight, minted from the
-	// terminal complete event instead. stagedMint carries the claim so a staged
-	// empty directory — a model whose cwd never resolved — stays distinguishable
-	// from nothing staged.
-	stagedMint    bool
-	stagedMintDir string
 
 	// The bootstrap running behind the picker, nil when none runs: one blocking
 	// receive re-issued per event, which preserves exact event order even under
@@ -212,62 +283,40 @@ type Model struct {
 	originalBg string
 
 	history previewHistory
-	// transcripts reads what was saved for a waiting session, which its preview
+	// transcripts reads what was saved for an asleep session, which its preview
 	// shows; nil leaves it nothing to preview.
 	transcripts TranscriptReader
-	preview     previewModel
-	// previewGen counts preview opens, so a read that lands after its preview
-	// has stepped on or closed is told apart from the one now showing.
-	previewGen uint64
-	// previewOpen lasts as long as the current open, whose reads it bounds,
-	// and endPreviewRead ends it, so a superseded read neither dials nor
-	// draws; nil when no read is under way.
-	previewOpen    context.Context
-	endPreviewRead context.CancelFunc
-	// previewRefresh is how long an open preview shows a body before it reads
-	// its session again; zero reads it once, as it opens.
-	previewRefresh time.Duration
+	// preview is the list's preview, and previewPersister what keeps whether it
+	// is open.
+	preview          previewPane
+	previewPersister PreviewPersister
 
-	// dirRunner resolves the git root grouping falls back to. The derived
-	// directory is never written anywhere — a session's cwd can drift from the
-	// origin dir, and freezing that drift would permanently mis-group the
-	// session. Nil skips the pass.
+	// dirRunner finds the project of a session's cwd, for one with no directory
+	// recorded, by places, and cwdsAsked is every cwd it was asked of. Nil finds
+	// none.
 	dirRunner resolver.CommandRunner
-
-	// derivedDirs is the grouping-only companion to the recorded Session.Dir,
-	// keyed on session name: a guess derived from the session's cwd, canonicalised,
-	// and read by the grouped arms alone. It must never land in Session.Dir —
-	// a regroup would then make a session findable by a path it was not findable
-	// by a moment earlier. Cleared on every session-list refresh.
-	derivedDirs map[string]string
-
-	// pendingSessions is replaced whole on every read, never merged into.
-	pendingSessions map[string]struct{}
-	pendingSettle   pendingSettle
+	cwdsAsked map[string]bool
 
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
 	// stale tick from a replaced flash cannot early-clear the current message.
 	flashText string
-	flashGen  uint64
+	// flashLabel is the part of it that stands out, empty for none, and flashBefore
+	// what comes ahead of that.
+	flashBefore, flashLabel string
+	flashGen                uint64
+	// flashRole is how the flash is drawn: a warning, or what was done.
+	flashRole noticeBandRole
 	// flashOrigin is the precedence tier: reset by setFlash and stamped only by
 	// setThemeFlash, so an unrelated message cannot inherit it.
 	flashOrigin flashOrigin
-	// openingFlashTicks arms the opening flash's clear in Init, where its tick
-	// can first be scheduled.
-	openingFlashTicks bool
-	// byTagSignpost is the "No tags yet" flag: By Tag active with zero tags
-	// anywhere. Derived — recomputed on every rebuild, never set directly.
-	byTagSignpost bool
-
-	// selectedSessions is keyed on Session.Name, so a multi-tag session spanning
-	// several By-Tag rows is marked exactly once. Lazily initialised;
+	// selectedSessions is keyed on Session.Name. Lazily initialised;
 	// exitMultiSelect nils it back out.
 	multiSelectMode  bool
 	selectedSessions map[string]struct{}
 
-	// abortBannerText is a section-header claimant, not a ▌-barred band;
-	// goneFlagged is the transient gone-row set the delegate badges. Both clear on
-	// dismiss or refresh; survivors stay marked.
+	// abortBannerText is why a pre-flight opened nothing, and goneFlagged the
+	// sessions it found gone, whose rows say so. Both clear on the next key;
+	// survivors stay marked.
 	abortBannerText string
 	goneFlagged     map[string]struct{}
 
@@ -312,43 +361,19 @@ type Model struct {
 	// snapshot is stashed — the marked set is re-derived at resolution.
 	pendingBurstEnter bool
 
-	sessionsLoaded       bool
-	projectsLoaded       bool
-	projectsErr          error // why the last load of the projects failed, nil once one succeeds
-	defaultPageEvaluated bool
-	// begun is that the user has done something in the picker, so the page and
-	// the cursor are theirs, and settling moves neither (begun.go).
+	sessionsLoaded bool
+	projectsLoaded bool
+	projectsErr    error // why the last load of the projects failed, nil once one succeeds
+	openingSettled bool
+	// begun is that the user has done something in the picker, so the cursor is
+	// theirs, and settling moves it no more (begun.go).
 	begun bool
-	// Which page's cursor has had a row under it on screen, before settling.
-	sessionsSeen, projectsSeen bool
-
-	// The two-mode (navigate/edit) immediate-persist state machine: no batch
-	// buffer and no dirty state, every element persists on exit-edit.
-	editProject project.Project
-	editMode    editMode
-	editFocus   editField
-	editName    string
-	editAliases []string
-	editTags    []string
-	// editAliasCursor / editTagCursor are the focused-element index within a
-	// chip field: chips occupy [0, len-1] and the trailing + add slot is at
-	// index len. Only the focused field's index is meaningful.
-	editAliasCursor int
-	editTagCursor   int
-	// editChanged records that at least one field persisted, so Esc refreshes the
-	// cached records + grouping index. Not a dirty flag — it is already on disk.
-	editChanged bool
-	// editFault is why the last edit wasn't kept, shown until the next key.
-	editFault string
-
-	// Live-edit buffer (only meaningful while editMode == editModeEdit).
-	editBuffer    string
-	editCursor    int
-	editIsNewChip bool // the live chip is brand-new (vanishes on Esc-discard)
+	// sessionsSeen is that the cursor has had a row under it on screen, before
+	// settling.
+	sessionsSeen bool
 
 	// The row a pointer press landed on, awaiting its release (pointer.go).
-	tapPress   tapTarget
-	tapPressed bool
+	tapPress *tapTarget
 	// The wheel gesture under way and the surface it began on (pointer.go).
 	wheel wheelGesture
 
@@ -364,7 +389,6 @@ func New(lister SessionLister, opts ...Option) Model {
 	m := Model{
 		sessionLister: lister,
 		sessionList:   newSessionList(nil),
-		projectList:   newProjectList(),
 		activePage:    PageSessions,
 		// Seeded before the options apply so a model constructed without Build is
 		// still themed — an empty Theme renders silently colourless. An injected
@@ -372,18 +396,17 @@ func New(lister SessionLister, opts ...Option) Model {
 		themeState: themeState{active: defaultDarkTheme()},
 		// Resolved once, here, and overwritten by WithHome: nothing downstream
 		// reads the environment's home.
-		home:   resolver.ProcessHome(),
-		dirKey: project.CanonicalDirKey,
+		home:     resolver.ProcessHome(),
+		dirKey:   project.CanonicalDirKey,
+		readings: &readings{},
+		preview:  previewPane{settle: previewSettle},
 	}
+	m.preview.open(false)
 	for _, opt := range opts {
 		opt(&m)
 	}
-	// Sessions grouped before projects load match through the index too, so it
-	// is built once the options have given it its key.
-	m.setProjects(nil)
-	// Recompute now that mode / current session are known (newSessionList set the Flat
-	// default), so the first frame paints the correct mode heading.
-	m.setSessionListTitle()
+	m.setCatalog(project.Catalog{})
+	m.rebuildSessionList()
 	// The NO_COLOR carve-out wins over every nomination shape: no canvas to
 	// select, so the gate is colourless and detection is skipped.
 	if m.colourless {
@@ -394,31 +417,28 @@ func New(lister SessionLister, opts ...Option) Model {
 		m.themeState.gate = newNominationGate(m.themeState.nomination)
 	}
 	m.syncResolvedMode()
-	m.installSearchFilter()
 	if m.searchForm && m.searchTerm == "" {
 		// A term-less form opens on the filter's box, whose every key is typed.
-		filterList(&m.sessionList, "", list.Filtering)
+		m.sessionList.filterTo("", list.Filtering)
 	}
 	m.wheel.startLost()
 	return m
 }
 
 func NewModelWithSessions(sessions []Session) Model {
-	items := ToListItems(sessions)
-	l := newSessionList(items)
-	pl := newProjectList()
 	m := Model{
 		sessions:    sessions,
 		listed:      true,
-		sessionList: l,
-		projectList: pl,
+		sessionList: newSessionList(nil),
+		readings:    &readings{},
 		activePage:  PageSessions,
 		// Seeded as New does: a zero Theme renders silently colourless. The
 		// zero-value gate is already resolved, so this model paints immediately.
 		themeState: themeState{active: defaultDarkTheme()},
 	}
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
+	m.asOf = m.agesTime()
+	m.rebuildSessionList()
+	m.applySessionListSize()
 	m.wheel.startLost()
 	return m
 }
@@ -433,24 +453,22 @@ func (m Model) Init() tea.Cmd {
 	// an already-resolved gate, which is harmless in Batch.
 	detectTimeout := m.themeState.gate.timeoutCmd()
 
-	cmds := []tea.Cmd{requestBg, detectTimeout}
-	if m.openingFlashTicks {
-		cmds = append(cmds, flashTickCmd(m.flashGen))
-	}
+	cmds := []tea.Cmd{requestBg, detectTimeout, m.pruneProjects()}
 
-	switch {
-	case m.commandPending:
-		cmds = append(cmds, m.loadProjects())
-	case m.activePage == PageLoading:
+	if m.activePage == PageLoading {
 		loadingPadTick := tea.Tick(LoadingMinDuration, func(time.Time) tea.Msg {
 			return LoadingMinElapsedMsg{}
 		})
 		cmds = append(cmds, m.listBeforeRestore(), loadingPadTick, m.loadProjects())
-	default:
+	} else {
 		cmds = append(cmds, m.fetchSessionsCmd(), m.loadProjects())
 	}
 
-	// Every branch subscribes from here, so a branch added later cannot silently
+	for _, a := range m.acts {
+		cmds = append(cmds, m.awaitAct(a))
+	}
+
+	// Both subscribe from here, so a branch added later cannot silently
 	// drop the bootstrap's warnings and its fatal by omitting the rule. A nil
 	// receiver — a picker with no bootstrap behind it, so no loading page — is
 	// dropped by Batch along with any other nil above it.
@@ -458,18 +476,64 @@ func (m Model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
+// Update takes in msg, then settles the list under what it brought: a preview
+// that follows the cursor, a notice band come or gone, and a list changed under a
+// user who asked for none of it.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.passes(msg) {
+		return m, nil
+	}
+	was, answered := m.look(), m.answersFailure(msg)
+	next, cmd := m.update(msg)
+	next.dropOpenLeft(m, msg)
+	next.placePreview()
+	// A failure coming or going moves the list, so before that is noted.
+	lasting := next.followFailure(answered)
+	next.fitSessionList()
+	reads := next.followPreview()
+	next.noteChange(was, msg)
+	asks := next.settleCard(msg)
+	return next, tea.Batch(cmd, lasting, reads, asks)
+}
+
+func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
+	next, cmd := m.route(msg)
+	return next.(Model), cmd
+}
+
+// usersOwn reports whether msg is the user's doing.
+func usersOwn(msg tea.Msg) bool {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg:
+		return true
+	}
+	return false
+}
+
+func (m Model) clock() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
+}
+
+// agesTime is the time ages are given as of when the list next changes.
+func (m Model) agesTime() time.Time {
+	if m.agesAsOf != nil {
+		return m.agesAsOf()
+	}
+	return m.clock()
+}
+
+func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	m.noteRowSeen()
-	msg = keypadEnterAsReturn(msg)
+	msg = keyAsPressed(msg)
 	if wsm, ok := msg.(tea.WindowSizeMsg); ok {
 		m.termWidth = wsm.Width
 		m.termHeight = wsm.Height
-		// Lists size to the inset content region, not the full terminal, so
-		// the composed view fits inside the global gutter.
-		m.applySessionListSize(m.contentWidth(), m.contentHeight())
-		m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-		// Sequenced after the two page lists: a forced panel close raises a notice
-		// band, which re-syncs the layouts they just set. Its command must neither
+		m.applySessionListSize()
+		// Sequenced after the list: a forced panel close raises a notice band, which
+		// re-syncs the layout just set. Its command must neither
 		// be swallowed nor returned here — the message still has to reach the arms
 		// below — so it is deferred onto whichever return fires.
 		if closed := (&m).resizeThemePanel(); closed != nil {
@@ -497,24 +561,46 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			m.syncResolvedMode()
 		}
 		return m, nil
-	case list.FilterMatchesMsg:
-		// updateList has run this pass already. Coming late, its matches could be
-		// of rows a re-list has since replaced, or of the other list's.
-		return m, nil
 	case SessionsMsg:
 		return m.applySessionsMsg(msg)
+	case watchedMsg:
+		return m.landWatched(msg)
+	case placesFoundMsg:
+		cmd := m.takeInPlaces(msg)
+		return m, cmd
+	case dirKeysMsg:
+		cmd := m.takeInKeys(msg)
+		return m, cmd
 	case openReadMsg:
 		return m.landOpenRead(msg)
+	case folderLooksMsg:
+		return m, m.takeInLooks(msg)
+	case typedLookMsg:
+		m.takeInTypedLook(msg)
+		return m, nil
+	case insideMsg:
+		m.takeInInside(msg)
+		return m, nil
+	case projectSavedMsg:
+		return m.landProjectSaved(msg)
+	case saveLateMsg:
+		msg.save.late = true
+		return m, nil
+	case failureLastedMsg:
+		m.noteFailureLasted(msg)
+		return m, nil
+	case openingLateMsg:
+		m.sayOpening(msg)
+		return m, nil
 	case takenWatchTickMsg:
 		return m, m.readTaken(msg)
 	case takenReadMsg:
 		cmd := m.applyTakenRead(msg)
 		return m, cmd
-	case pendingSettleTickMsg:
-		return m, m.pendingSettleTick()
-	case pendingSettleReadMsg:
-		cmd := m.applyPendingSettleRead(msg)
-		return m, cmd
+	case sessionActedMsg:
+		return m.landSessionActed(msg)
+	case broughtBackMsg:
+		return m.landBroughtBack(msg)
 	case LoadingMinElapsedMsg:
 		m.minElapsed = true
 		// A fatal parks the model in the error state — never dismiss into the
@@ -549,28 +635,13 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		// accumulate dead state on the model.
 		if m.activePage == PageLoading {
 			m.bufferedWarnings = msg.Warnings
-		} else if m.commandPending {
-			// No loading gate to hand these to, and this page's band is the
-			// pending-command banner's, so the teardown write is the route.
-			m.pendingBootstrapWarnings = append(m.pendingBootstrapWarnings, msg.Warnings...)
 		}
-		// Sequenced after the warnings append so what this event carried is staged
-		// for the teardown to write before the mint's connect takes the process.
-		// The fatalActive early return above is what denies a complete arriving
-		// after a fatal.
-		if m.stagedMint {
-			dir := m.stagedMintDir
-			m.stagedMint = false
-			m.stagedMintDir = ""
-			// The wait is over, so the band drops back to the pending-command banner.
-			(&m).resyncPageLayouts()
-			return m, m.mintSession(dir)
-		}
+		staged := m.startStaged()
 		if m.minElapsed && m.activePage == PageLoading {
 			m, cmd = m.dismissLoadingGate()
-			return m, cmd
+			return m, tea.Batch(staged, cmd)
 		}
-		return m, nil
+		return m, staged
 	case BootstrapFatalMsg:
 		// The loading page must stay on PageLoading — never a half-restored picker
 		// — and this is a terminal event, so the receiver is not re-issued.
@@ -578,42 +649,12 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case ProjectsLoadedMsg:
 		return m.applyProjectsLoaded(msg)
 	case SessionCreatedMsg:
-		m.selected = msg.SessionName
-		return m, tea.Quit
+		return m.landCreated(msg)
 	case sessionCreateErrMsg:
-		return m.mintFailed(msg.Err)
-	case previewDismissedMsg:
-		cmd := m.exitPreviewToSessions()
-		return m, cmd
-	case previewStepSessionMsg:
-		// A dismiss can land between the key and this message.
-		if m.activePage != pagePreview {
-			return m, nil
-		}
-		cmd := m.stepPreviewSession(msg.delta)
-		return m, cmd
+		return m.mintFailed(msg)
 	case previewBodyMsg:
-		if m.activePage != pagePreview || msg.gen != m.previewGen {
-			return m, nil
-		}
-		m.preview.land(msg.body, msg.kind)
-		return m, previewTick(msg.gen, m.previewRefresh)
-	case previewTickMsg:
-		if m.activePage != pagePreview || msg.gen != m.previewGen || m.previewOpen == nil {
-			return m, nil
-		}
-		return m, m.previewRead(m.previewOpen, m.preview.session, msg.gen)
-	case previewOpenMsg:
-		// Opening a session from the watch takes it back, so the taken modal
-		// is done with, and a refusal flashes on the list.
-		m = m.closeTaken()
-		if !m.answering(msg.Session) {
-			// The refusal flashes on the list, where it can be read.
-			refresh := m.exitPreviewToSessions()
-			updated, flash := m.openSession(msg.Session)
-			return updated, tea.Batch(refresh, flash)
-		}
-		return m.openSession(msg.Session)
+		cmd := m.landPreview(msg)
+		return m, cmd
 	case flashTickMsg:
 		if msg.Gen == m.flashGen {
 			m.clearFlash()
@@ -643,9 +684,7 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		if m.burstAllConfirmed(msg) && !m.burstCancelled {
 			// Emit before the Quit handoff.
 			m.emitBurstSummary(msg.Batch, msg.Identity, msg.Resolution, msg.Results, true)
-			m.selected = m.burstTrigger
-			(&m).resetBurstState()
-			return m, tea.Quit
+			return m.openBurstTrigger()
 		}
 		return m.handleBurstPartialFailure(msg)
 	case spawnAbortMsg:
@@ -666,12 +705,17 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 // keyboard and the pointer.
 func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Until the first listing opens the kill key's prompt or a taken session's
-	// modal, or finds its session gone, a key would act on rows the user hasn't
-	// seen, Enter on the wrong one: typed ahead of the modal, it is dropped.
+	// modal, or snoozes the snooze key's session, or finds its session gone, a
+	// key would act on rows the user hasn't seen, Enter on the wrong one: typed
+	// ahead, it is dropped.
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.landingPending() {
 		if keyIsCtrlC(keyMsg) {
-			return m, tea.Quit
+			return m.quit()
 		}
+		return m, nil
+	}
+	// One on its way as a screen came up by itself was meant for the last.
+	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && !keyIsCtrlC(keyMsg) && m.clock().Before(m.unheard) {
 		return m, nil
 	}
 
@@ -694,22 +738,17 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case PageLoading:
 		keyMsg, isKey := msg.(tea.KeyPressMsg)
 		if isKey && keyIsCtrlC(keyMsg) {
-			return m, tea.Quit
+			return m.quit()
 		}
 		// Outside the fatal state the loading page stays inert (animation
 		// only) for race containment, so q/Esc quit only once it is active.
 		if m.fatalActive && isKey && (isRuneKey(keyMsg, "q") || keyIsCode(keyMsg, tea.KeyEscape)) {
-			return m, tea.Quit
+			return m.quit()
+		}
+		if m.modal != modalNone {
+			return m.updateModal(msg)
 		}
 		return m, nil
-	case PageProjects:
-		return m.updateProjectsPage(msg)
-	case pagePreview:
-		// A WindowSizeMsg is rewritten to the inset content-region dims so the
-		// preview's chrome sits inside the global gutter.
-		var cmd tea.Cmd
-		m.preview, cmd = m.preview.Update(insetWindowSizeMsg(msg, m.contentWidth(), m.contentHeight()))
-		return m, cmd
 	default:
 		return m.updateSessionList(msg)
 	}
@@ -743,13 +782,12 @@ func (m Model) View() tea.View {
 }
 
 func (m Model) viewString() string {
+	if kind, ok := cardOf(m.modal); ok {
+		return kind.view(m)
+	}
 	switch m.activePage {
 	case PageLoading:
 		return m.viewLoading()
-	case PageProjects:
-		return m.viewProjectList()
-	case pagePreview:
-		return m.preview.View()
 	default:
 		return m.viewSessionList()
 	}

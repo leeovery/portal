@@ -17,30 +17,22 @@ const (
 	helpKeyColumnWidth = 10
 )
 
-const (
-	attachedLegendLabel = "Session attached"
-	pendingLegendLabel  = "Resume pending"
-)
-
 // Deliberately not a keymapEntry: an indicator binds no key.
 type helpLegendEntry struct {
 	indicator string
 	label     string
 }
 
-// Rendered through the session row's own indicator renderer, in the row's
-// packing order, so the legend moves with any change to a glyph, token or the
-// NO_COLOR letter.
-func sessionsIndicatorLegend(th theme.Theme, colourless bool) []helpLegendEntry {
-	d := SessionDelegate{Theme: th, Colourless: colourless}
-	return []helpLegendEntry{
-		{indicator: d.indicatorCluster(rowIndicators{attached: true}, false), label: attachedLegendLabel},
-		{indicator: d.indicatorCluster(rowIndicators{pending: true}, false), label: pendingLegendLabel},
+// sessionsMarkLegend is what each mark on the list says of its session, drawn
+// as the rows draw it.
+func sessionsMarkLegend(th theme.Theme, colourless bool) []helpLegendEntry {
+	legend := make([]helpLegendEntry, stateCount)
+	for state := range stateCount {
+		look := state.look()
+		mark := rowTokenStyle(lipgloss.NewStyle().Bold(look.ink.bold), look.ink.token(th), th, false, colourless)
+		legend[state] = helpLegendEntry{indicator: mark.Render(look.glyph), label: look.meaning}
 	}
-}
-
-func renderHelpModalContent(entries []keymapEntry, th theme.Theme, colourless bool, legend []helpLegendEntry) string {
-	return renderJoinedPanel(helpModalLayout(entries, legend, false, th, colourless).compartments, th.Border, th, colourless)
+	return legend
 }
 
 // helpModalLayout is the help panel: its title holds still, and the keys and
@@ -49,7 +41,7 @@ func helpModalLayout(entries []keymapEntry, legend []helpLegendEntry, scrolls bo
 	bodyRows := helpModalBodyRows(entries, th, colourless)
 	legendRows := helpModalLegendRows(legend, th, colourless)
 
-	// The title must be laid out here rather than inside renderJoinedPanel: its
+	// The title must be laid out here rather than inside framedPanelRows: its
 	// width depends on contentWidth, since `esc close` right-aligns to it.
 	contentWidth := lipgloss.Width(helpModalHeader(0, scrolls, th, colourless))
 	for _, r := range slices.Concat(bodyRows, legendRows) {
@@ -110,11 +102,16 @@ func helpModalHeader(width int, scrolls bool, th theme.Theme, colourless bool) s
 	return lipgloss.JoinHorizontal(lipgloss.Top, left, spacer, dismiss)
 }
 
-// modalTitle is a modal's title as the help modal draws its own: glyph in the
-// accent, then title in bold primary text. Under NO_COLOR the glyph and the
-// bold carry it.
+// modalTitle is a modal's title as the help modal draws its own, its glyph in
+// the accent.
 func modalTitle(glyph, title string, th theme.Theme, colourless bool) string {
-	glyphSeg := headerStyle(th.AccentPrimary, th, colourless).Bold(true).Render(glyph)
+	return modalTitleIn(th.AccentPrimary, glyph, title, th, colourless)
+}
+
+// modalTitleIn is a modal's title, its glyph in accent, then title in bold
+// primary text. Under NO_COLOR the glyph and the bold carry it.
+func modalTitleIn(accent theme.Token, glyph, title string, th theme.Theme, colourless bool) string {
+	glyphSeg := headerStyle(accent, th, colourless).Bold(true).Render(glyph)
 	gap := headerCanvasBg(th, colourless).Render(" ")
 	titleSeg := headerStyle(th.TextPrimary, th, colourless).Bold(true).Render(title)
 	return lipgloss.JoinHorizontal(lipgloss.Top, glyphSeg, gap, titleSeg)
@@ -123,8 +120,8 @@ func modalTitle(glyph, title string, th theme.Theme, colourless bool) string {
 func helpModalBodyRows(entries []keymapEntry, th theme.Theme, colourless bool) []string {
 	rows := make([]string, 0, len(entries))
 	for _, e := range entries {
-		// Skip the `?` self-entry — a help modal does not list its own open key.
-		if e.RightAligned {
+		// A help modal doesn't list the key that opens it.
+		if e.Key == helpKey {
 			continue
 		}
 		rows = append(rows, helpModalRow(e, th, colourless))
@@ -165,8 +162,8 @@ func isDestructiveHelpKey(e keymapEntry) bool {
 	return e.Destructive
 }
 
-// Key-exclusive: Esc must not fall through to the page's clear-filter/quit —
-// help opened over an applied filter dismisses the help only.
+// Key-exclusive: Esc must not fall through to the list's, which clears what is
+// found or quits: over a list being found in it closes the help alone.
 func (m Model) updateHelpModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyPressMsg)
 	if !ok {
@@ -195,10 +192,10 @@ func (m Model) helpScrolledBy(delta int) int {
 // active page: filtered through the same slice the footer renders from, so a
 // blocked key leaves both surfaces in lockstep.
 func (m Model) helpModalEntries() ([]keymapEntry, []helpLegendEntry) {
-	if m.activePage == PageProjects {
-		return m.projectsHelpKeymap(), nil
+	if m.previewForm() == previewWhole {
+		return m.previewKeymap(), nil
 	}
-	return m.sessionsHelpKeymap(), sessionsIndicatorLegend(m.themeState.active, m.colourless)
+	return m.sessionsHelpKeymap(), sessionsMarkLegend(m.themeState.active, m.colourless)
 }
 
 func (m Model) viewHelpModal() string {

@@ -1,120 +1,60 @@
 package tui
 
 import (
-	"cmp"
-	"slices"
+	"strings"
 
-	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/leeovery/portal/internal/prefs"
 )
 
-// Pending is the pending-resume set read with Sessions. Err never carries the
-// pending read's failure, so a failed pending read never quits the picker.
+// SessionsMsg is one read of the picker's rows.
 type SessionsMsg struct {
 	Sessions []Session
-	Pending  map[string]struct{}
 	Err      error
 
 	afterRestore bool
 	// beforeRestore marks the listing the loading page opened with, which
 	// nothing but that page may take.
 	beforeRestore bool
-	// actionErr is the failure of the row action this listing follows.
-	actionErr error
+	// read is when the listing began, among every read the picker has made, and
+	// stamp what the files behind the list stood at then.
+	read  uint64
+	stamp Stamp
+	// Stop is the sessions' last stop, as the listing read it.
+	Stop Stop
 }
 
-const (
-	currentSessionOpen  = " (current: "
-	currentSessionClose = ")"
-)
-
-// sessionListTitleForMode names the mode and the session the picker runs
-// inside. A label is any text, so it is cut as the rows cut theirs to keep the
-// title within width cells, and left out when not one cell of it fits; a
-// width of zero or less bounds nothing.
-func sessionListTitleForMode(mode prefs.SessionListMode, currentSession string, width int) string {
-	var base string
-	switch mode {
-	case prefs.ModeByProject:
-		base = "Sessions — by project"
-	case prefs.ModeByTag:
-		base = "Sessions — by tag"
-	default:
-		base = "Sessions"
-	}
-	if currentSession == "" {
-		return base
-	}
-	shown := currentSession
-	if width > 0 {
-		shown = truncateToCells(currentSession, width-lipgloss.Width(base+currentSessionOpen+currentSessionClose))
-	}
-	if shown == "" {
-		return base
-	}
-	return base + currentSessionOpen + shown + currentSessionClose
-}
-
-func (m *Model) setSessionListTitle() {
-	m.sessionList.Title = sessionListTitleForMode(m.sessionListMode, m.currentSessionShown(), m.sessionList.Width())
-}
-
-// The built-in help renderer is disabled — Portal renders its own footer.
-func newSessionList(items []list.Item) list.Model {
-	l := list.New(items, SessionDelegate{}, 0, 0)
-	l.Title = "Sessions"
-	l.DisableQuitKeybindings()
-	l.SetShowStatusBar(false)
-	l.SetFilteringEnabled(true)
-	l.SetStatusBarItemName("session", "sessions running")
-	l.SetShowHelp(false)
-	l.KeyMap.ShowFullHelp.Unbind()
-	l.KeyMap.CloseFullHelp.Unbind()
-	pinArrowOnlyNav(&l.KeyMap)
-	l.InfiniteScrolling = true
-	return l
-}
-
-func (m *Model) sessionDelegate() SessionDelegate {
-	return SessionDelegate{
-		Theme:       m.themeState.active,
-		Colourless:  m.colourless,
-		MultiSelect: m.multiSelectMode,
-		ShowDir:     m.searchForm,
-		Selected:    m.selectedSessions,
-		GoneFlagged: m.goneFlagged,
-		Pending:     m.pendingSessions,
-		Home:        m.home,
+// sessionRows draws the list's rows as the model has it now.
+func (m Model) sessionRows() sessionRows {
+	return sessionRows{
+		theme: m.themeState.active, colourless: m.colourless, now: m.asOf,
+		picked: m.selectedSessions, gone: m.goneFlagged, stop: m.stop,
 	}
 }
 
-// A marked-set mutation is invisible until the delegate is re-pointed at the
-// live set — call this after mutating it.
-func (m *Model) refreshSessionDelegate() {
-	m.sessionList.SetDelegate(m.sessionDelegate())
+// sessionsHeight is the rows the list has, with its header and its footer. That
+// sits on the terminal's last row, so there is a gutter at the top alone.
+func (m Model) sessionsHeight() int {
+	_, h := m.termDims()
+	return h - (h-m.contentHeight())/2
 }
 
-// Owns the Sessions height budget: header, footer and any active notice band are
-// reserved here as counted rows, so the composed view never overflows termH.
-// Each reserve resolves against the same width as this size-apply.
-func (m *Model) applySessionListSize(width, height int) {
-	reserved := m.sessionBandHeight() + m.headerHeight(width) + m.sessionFooterHeight(width)
-	m.applyListSize(&m.sessionList, width, height, reserved)
-	m.setSessionListTitle()
+// blankOverFooter parts the list from the footer's rule, and blankUnderBand the
+// notice band from the list.
+const blankOverFooter, blankUnderBand = 1, 1
+
+// applySessionListSize gives the list the rows the page's header, notice band
+// and footer leave it, and the width its preview does.
+func (m *Model) applySessionListSize() {
+	m.sessionBandRows = m.sessionBandHeight()
+	reserved := headerRows + m.sessionBandRows + blankOverFooter + footerRows
+	m.sessionList.setSize(m.listWidth(), max(m.sessionsHeight()-reserved, 0))
 }
 
-// Measured against the same entries, width and mode the render uses, so budget
-// and render agree exactly — including in a blocked state.
-func (m Model) sessionFooterHeight(width int) int {
-	return lipgloss.Height(renderSessionsFooter(m.sessionsHelpKeymap(), width, m.themeState.active, m.colourless))
-}
-
-// Measured off renderSessionBandSlot — the same block viewSessionList composes —
-// so the reserved rows are by construction what is inserted.
-func (m *Model) sessionBandHeight() int {
+// sessionBandHeight is measured off the very rows viewSessionList composes, so
+// what is reserved is what is drawn.
+func (m Model) sessionBandHeight() int {
 	slot := m.renderSessionBandSlot()
 	if slot == "" {
 		return 0
@@ -122,92 +62,64 @@ func (m *Model) sessionBandHeight() int {
 	return lipgloss.Height(slot)
 }
 
-// currentSessionShown is what the title names the session the picker runs
-// inside by: its row's text, though the list leaves the row out, or its name
-// until the listing holds it.
-func (m Model) currentSessionShown() string {
-	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == m.currentSession })
-	if i < 0 {
-		return m.currentSession
+// fitSessionList notes the rows of the band over the list, and gives the list its
+// room again once that, or the preview beside it, has come or gone.
+func (m *Model) fitSessionList() {
+	rows := m.sessionBandHeight()
+	if rows == m.sessionBandRows && m.listWidth() == m.sessionList.Width() {
+		return
 	}
-	return m.sessions[i].DisplayName()
+	m.sessionBandRows = rows
+	if m.sessionList.Width() > 0 {
+		m.applySessionListSize()
+	}
 }
 
 func (m Model) filteredSessions() []Session {
 	return PickerSessions(m.sessions, m.currentSession)
 }
 
-func (m *Model) applySessions(sessions []Session, pending map[string]struct{}) tea.Cmd {
-	m.sessions = sessions
-	// A guess derived for the previous list must not outlive it.
-	m.derivedDirs = nil
-	m.applyPendingSessions(pending)
-	// Prune before the rebuild so the refreshed set feeds the delegate's ●.
+func (m *Model) applySessions(sessions []Session) tea.Cmd {
+	m.sessions, m.asOf = sessions, m.agesTime()
 	m.pruneSelectionToLiveSessions()
 	m.rebuildSessionList()
 	return m.reconcileTaken()
 }
 
-// Leaves the items alone, so rows, order, cursor and filter stay put.
-func (m *Model) applyPendingSessions(pending map[string]struct{}) {
-	m.pendingSessions = pending
-	m.refreshSessionDelegate()
-}
+// listReady reports whether the sessions and the projects have both been read, or
+// one has failed: until then the list is left blank, so nothing drawn moves as
+// the other lands.
+func (m Model) listReady() bool { return m.listed && !m.projectsPending() }
 
+func (m Model) projectsPending() bool { return m.projectStore != nil && !m.projectsLoaded }
+
+// rebuildSessionList arranges the sessions again, by whatever has changed of
+// them, their projects, the order or the folds.
 func (m *Model) rebuildSessionList() {
-	filtered := m.filteredSessions()
-
-	// By Tag with no tags degrades to flat plus a signpost, not a silent flatten.
-	m.byTagSignpost = m.sessionListMode == prefs.ModeByTag && !anyTagsExist(m.projects)
-
-	var items []list.Item
-	switch {
-	case m.sessionListMode == prefs.ModeByProject:
-		items = buildByProject(filtered, m.projectIndex, m.resolveDerivedDirs(filtered))
-	case m.sessionListMode == prefs.ModeByTag && !m.byTagSignpost:
-		items = buildByTag(filtered, m.projectIndex, m.resolveDerivedDirs(filtered))
-	default:
-		items = buildFlat(filtered)
+	var sessions []Session
+	if !m.projectsPending() {
+		sessions = m.filteredSessions()
 	}
-	items = withHome(items, m.home)
-
-	// Recorded before the items are handed over, so the filter pass over them can
-	// resolve the targets it is given.
-	if m.searchItems != nil {
-		m.searchItems.set(items)
+	rows := make([]SessionItem, len(sessions))
+	for i, s := range sessions {
+		rows[i] = SessionItem{Session: s, Place: m.places.placeOf(s), Home: m.home}
 	}
-	relist(&m.sessionList, items, m.cursorHeld())
-
-	m.setSessionListTitle()
-
-	// Without this re-apply the list keeps sizing against pre-load defaults
-	// and overflows under the footer once items populate.
-	if m.termWidth > 0 || m.termHeight > 0 {
-		m.applySessionListSize(m.contentWidth(), m.contentHeight())
-	}
-
-	m.ensureSessionRowSelected()
+	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds, m.hiddenGroups(), m.alone), m.cursorHeld())
+	m.applySessionListSize()
 }
 
-// A single step suffices: no two headers are ever adjacent.
-func (m *Model) ensureSessionRowSelected() {
-	if _, isHeader := m.sessionList.SelectedItem().(HeaderItem); isHeader {
-		m.sessionList.CursorDown()
-	}
+// cursorHeld reports whether a re-list keeps the sessions' cursor on its
+// session. Until the picker has settled on what it opens with, a cursor was put on
+// the first row by no one, so it stays there whatever that comes to show, unless
+// the user has begun or a prompt has opened on its session.
+func (m Model) cursorHeld() bool {
+	return m.openingSettled || m.begun || m.modal != modalNone
 }
 
-// Steps once more in the direction the user was moving. At the top row an upward
-// intent flips downward so the selection never falls off the list.
-func (m *Model) skipHeaderRow(msg tea.KeyPressMsg) {
-	if _, isHeader := m.sessionList.SelectedItem().(HeaderItem); !isHeader {
-		return
-	}
-	km := m.sessionList.KeyMap
-	if key.Matches(msg, km.CursorUp, km.PrevPage, km.GoToStart) && m.sessionList.Index() > 0 {
-		m.sessionList.CursorUp()
-		return
-	}
-	m.sessionList.CursorDown()
+// moveSessionCursor puts the cursor on the session name, leaving it where it is
+// when it isn't listed. One folded away has it on the line it folded into.
+func (m *Model) moveSessionCursor(name string) {
+	m.sessionList.moveTo(lineID{lineSession, name})
 }
 
 // A pure read — it never mutates state. Nil when no SessionLister is wired.
@@ -218,25 +130,33 @@ func (m Model) fetchSessionsCmd() tea.Cmd {
 	return func() tea.Msg { return m.readListing() }
 }
 
-// applySessionsMsg takes in a listing. One that fails before any answered ends
-// the picker; once one has, a failed one keeps the rows it gave and settles the
-// page as a success would. A row action's failure flashes over the listing's,
-// being the more useful of the two.
-func (m Model) applySessionsMsg(msg SessionsMsg) (tea.Model, tea.Cmd) {
+// applySessionsMsg takes in a listing. One begun before the last one taken in
+// was, and landing after it, is of the past, and changes no row. One that fails
+// before any answered ends the picker; once one has, a failed one keeps the rows
+// it gave and settles the page as a success would, saying why, but not over a failure
+// of what the user asked for, the more useful of the two.
+func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 	if msg.beforeRestore && m.activePage != PageLoading {
 		return m, nil
 	}
 	if msg.Err != nil && !m.listed {
 		m.listErr = msg.Err
-		return m, tea.Quit
+		if m.cardUp() {
+			// A card needs no list, and closing the last one ends the picker.
+			return m, nil
+		}
+		return m.quit()
 	}
 	var cmd tea.Cmd
-	if msg.Err == nil {
-		m.listed = true
-		cmd = m.applySessions(msg.Sessions, msg.Pending)
+	if msg.Err == nil && !outrun(m.sessionsRead, msg.read) {
+		m.sessionsRead = max(m.sessionsRead, msg.read)
+		m.listed, m.listErr = true, nil
+		m.sessionsStamp = msg.stamp.Sessions
+		m.takeInStop(msg.Stop)
+		cmd = tea.Batch(m.applySessions(msg.Sessions), m.findPlaces())
 	}
-	if failure := cmp.Or(msg.actionErr, msg.Err); failure != nil {
-		cmd = tea.Batch(cmd, m.setFlash(failure.Error()))
+	if msg.Err != nil && m.failures.said() == "" {
+		cmd = tea.Batch(cmd, m.setFlash(msg.Err.Error()))
 	}
 
 	// Behind a loading page only the listing taken after the restore settles the
@@ -246,27 +166,22 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (tea.Model, tea.Cmd) {
 	}
 
 	m.sessionsLoaded = true
-	m.evaluateDefaultPage()
+	m.settleOpening()
 	landingCmd := m.applyLanding()
 	detectCmd := m.maybeDispatchDetectionCmd()
-	var settleCmd tea.Cmd
-	if msg.afterRestore {
-		settleCmd = m.startPendingSettle()
-	}
-	return m, tea.Batch(cmd, landingCmd, detectCmd, settleCmd)
+	return m, tea.Batch(cmd, landingCmd, detectCmd, m.watchSessions())
 }
 
 func (m Model) readListing() SessionsMsg {
-	sessions, pending, err := m.readSessionList()
-	return SessionsMsg{Sessions: sessions, Pending: pending, Err: err}
+	m.readings.noteListing(m.clock())
+	msg := SessionsMsg{read: m.readings.begin(), stamp: m.stamp()}
+	msg.Sessions, msg.Err = m.sessionLister.ListSessions()
+	msg.Stop = m.readStop()
+	return msg
 }
 
-func (m Model) selectedSessionItem() (SessionItem, bool) {
-	item := m.sessionList.SelectedItem()
-	if item == nil {
-		return SessionItem{}, false
-	}
-	si, ok := item.(SessionItem)
+func (m Model) chosenSession() (SessionItem, bool) {
+	si, ok := m.chosenItem().(SessionItem)
 	return si, ok
 }
 
@@ -286,6 +201,13 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if _, said := m.openingClaim(); said && keyIsCode(msg, tea.KeyEscape) {
+			m.dropOpen()
+			return m, nil
+		}
+		if m.previewForm() == previewWhole {
+			return m.updateWholePreview(msg)
+		}
 		// Esc dismisses the banner without falling through to the mode-exit branch,
 		// so a second Esc exits the mode; every other actionable key clears the
 		// banner and continues to its handler.
@@ -296,6 +218,13 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 		}
+		if m.answersAlone(msg) {
+			m.showAlone(groupAlone{})
+			return m, nil
+		}
+		if m.answersStop(msg) {
+			return m.answerStop(), nil
+		}
 		// One key, one intent: clear the flash as a side effect and fall through to
 		// the keystroke's normal handler, but for the Esc that answers the start-up
 		// warnings.
@@ -303,34 +232,28 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if keyIsCtrlC(msg) {
-			return m, tea.Quit
+			return m.quit()
 		}
-		// While filtering, every key is a literal filter character — the rune
-		// cases below all depend on this guard.
-		if m.sessionList.SettingFilter() {
-			break
+		if m.scrollPreview(msg) {
+			return m, nil
 		}
-		// Opening our modal also consumes the key, so bubbles/list never toggles
-		// its own help.
+		// The footer names it while finding too, so there it is no text to find by.
 		if isRuneKey(msg, "?") {
 			m.modal, m.helpScroll = modalHelp, 0
 			return m, nil
 		}
+		// While finding, a letter is text to find by, and the rune cases below all
+		// depend on this guard. Enter opens the match under the cursor, but in a pick,
+		// where it hands the keys back to the list for the matches to be marked.
+		if m.sessionList.SettingFilter() {
+			if keyIsCode(msg, tea.KeyEnter) && !m.multiSelectMode {
+				return m.handleSessionListEnter()
+			}
+			break
+		}
 		// Bound before the rune handlers so it never collides with them.
 		if keyIsCode(msg, tea.KeySpace) {
-			if len(m.sessionList.Items()) == 0 {
-				return m, nil
-			}
-			si, ok := m.selectedSessionItem()
-			if !ok {
-				return m, nil
-			}
-			cmd, ok := m.openSessionPreview(si.Session)
-			if !ok {
-				return m, nil
-			}
-			m.activePage = pagePreview
-			return m, cmd
+			return m.togglePreview()
 		}
 		switch {
 		case keyIsCode(msg, tea.KeyEscape):
@@ -342,18 +265,23 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.sessionList.FilterState() == list.FilterApplied {
 				break
 			}
-			return m, tea.Quit
+			return m.quit()
 		case isRuneKey(msg, "q"):
-			return m, tea.Quit
-		// Multi-select suppresses the row actions k/r/n/x — none compose with a
+			return m.quit()
+		// Multi-select suppresses the row actions k/z/r/n/e — none compose with a
 		// marked set, and n would quit the picker, silently discarding it. The arms
 		// stay present so default-mode dispatch is unchanged.
-		case isRuneKey(msg, "k"):
+		case isRuneKey(msg, killKey):
 			if m.multiSelectMode {
 				return m, nil
 			}
 			return m.handleKillKey()
-		case isRuneKey(msg, "r"):
+		case isRuneKey(msg, snoozeKey):
+			if m.multiSelectMode {
+				return m, nil
+			}
+			return m.handleSnoozeKey()
+		case isRuneKey(msg, renameKey):
 			if m.multiSelectMode {
 				return m, nil
 			}
@@ -362,21 +290,26 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.multiSelectMode {
 				return m, nil
 			}
-			return m.handleNewInCWD()
+			return m.handleNewSessionKey()
+		case isRuneKey(msg, "e"):
+			if m.multiSelectMode {
+				return m, nil
+			}
+			return m.handleEditSessionProjectKey()
 		case isRuneKey(msg, "s"):
-			return m.handleSwitchViewKey()
+			return m.handleOrderKey()
+		case keyIsCode(msg, tea.KeyRight):
+			return m.handleFoldKey()
+		case isRuneKey(msg, hideKey):
+			return m.handleHideKey()
+		case isRuneKey(msg, groupsKey):
+			return m.handleGroupsKey()
 		case isRuneKey(msg, "m"):
 			return m.handleMultiSelectToggle()
 		// Deliberately not suppressed in multi-select: the panel nests over
 		// the mode with the marked set unaffected.
 		case isRuneKey(msg, "t"):
 			return m.handleThemePanelKey()
-		case isRuneKey(msg, "x"):
-			if m.multiSelectMode {
-				return m, nil
-			}
-			m.activePage = PageProjects
-			return m, nil
 		case keyIsCode(msg, tea.KeyEnter):
 			if m.multiSelectMode {
 				return m.handleMultiSelectEnter()
@@ -385,39 +318,37 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	cmd := updateList(&m.sessionList, msg)
-	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
-		m.skipHeaderRow(keyMsg)
+	if by, ok := moveOf(msg); ok {
+		m.step(by)
+		m.sessionList.noteChosen()
+		return m, nil
+	}
+	finding := m.sessionList.SettingFilter()
+	var cmd tea.Cmd
+	m.sessionList, cmd = m.sessionList.Update(msg)
+	if finding && !m.sessionList.SettingFilter() {
+		m.forgetPictures()
 	}
 	return m, cmd
 }
 
-// The cycle is unconditional — it fires regardless of session or tag count.
-// Persistence is best-effort: a write failure must not abort the toggle.
-func (m Model) handleSwitchViewKey() (tea.Model, tea.Cmd) {
-	m.sessionListMode = nextSessionListMode(m.sessionListMode)
-	(&m).rebuildSessionList()
-	// The previous page offset and cursor are meaningless under the new grouping.
-	m.sessionList.ResetSelected()
-	(&m).ensureSessionRowSelected()
+// handleOrderKey steps the list to its next order, the cursor staying on its
+// session. Behind a filter no order shows, so it does nothing. Keeping the
+// order is best-effort: a write that fails must not stop the step.
+func (m Model) handleOrderKey() (tea.Model, tea.Cmd) {
+	if m.sessionList.searching() {
+		return m, nil
+	}
+	m.sessionListMode = nextOrder(m.sessionListMode)
+	m.rebuildSessionList()
 	if m.modePersister != nil {
 		_ = m.modePersister.Save(m.sessionListMode)
 	}
 	return m, nil
 }
 
-// actAndRefresh runs a row action, then re-reads the rows whatever its
-// outcome: a failed kill may still have ended the session, or found it gone.
-func (m Model) actAndRefresh(action func() error) tea.Cmd {
-	return func() tea.Msg {
-		actionErr := action()
-		sessions, pending, err := m.readSessionList()
-		return SessionsMsg{Sessions: sessions, Pending: pending, Err: err, actionErr: actionErr}
-	}
-}
-
 func (m Model) handleSessionListEnter() (tea.Model, tea.Cmd) {
-	si, ok := m.selectedSessionItem()
+	si, ok := m.chosenSession()
 	if !ok {
 		return m, nil
 	}
@@ -427,139 +358,61 @@ func (m Model) handleSessionListEnter() (tea.Model, tea.Cmd) {
 // With a modal open the page chrome is not composed at all: only the centred
 // panel is returned, so no list rows or bands leak into the cleared view.
 func (m Model) viewSessionList() string {
+	width, height, th := m.contentWidth(), m.contentHeight(), m.themeState.active
 	switch m.modal {
 	case modalKillConfirm:
-		return renderKillModalOnClearedCanvas(m.pendingKill.DisplayName(), m.killFromInside, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
+		return renderKillModalOnClearedCanvas(m.pendingKill, m.killFromInside, width, height, th, m.colourless)
 	case modalTaken:
-		return renderTakenModalOnClearedCanvas(m.takenSession.DisplayName(), m.takenBy, m.takenEnded, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
+		return renderTakenModalOnClearedCanvas(m.takenSession.DisplayName(), m.takenBy, m.takenEnded, width, height, th, m.colourless)
+	case modalSnooze:
+		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, m.pendingWork, width, height, th, m.colourless)
 	case modalRename:
-		return renderRenameModalOnClearedCanvas(m.renameInput, m.renameTarget.DisplayName(), m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
+		return renderRenameModalOnClearedCanvas(m.renameInput, m.renameTarget.DisplayName(), width, height, th, m.colourless)
 	case modalHelp:
 		return m.viewHelpModal()
 	}
-	listView := m.sessionList.View()
-	listView = m.applySectionHeader(listView)
-	// The no-matches and empty states are mutually exclusive — one requires
-	// an active query, the other the Unfiltered state — and both replace the
-	// body at its existing height, so the pagination invariant is unaffected.
-	if m.sessionListNoMatches() {
-		listView = m.replaceListBodyWithNoMatches(listView)
+	if m.previewForm() == previewWhole {
+		return m.viewWholePreview()
 	}
-	if m.sessionListEmpty() {
-		listView = m.replaceListBodyWithEmptyState(listView, m.sessionList.Height(), emptySessionsGlyph, emptySessionsMessage, emptySessionsHint)
-	}
-	footer := m.renderSessionsFooterForFilterState()
-	header := m.renderHeader()
-	// The band composes between the header and the list — not inside it — which
-	// lands it above the section header, flush under the title separator.
+	rows := []string{headerBlockUnder(m.sessionsHeader(), width, th, m.colourless)}
 	if slot := m.renderSessionBandSlot(); slot != "" {
-		return lipgloss.JoinVertical(lipgloss.Left, header, slot, listView, footer)
+		rows = append(rows, slot)
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, header, listView, footer)
-}
-
-// Every variant is the same height, so each swap is height-neutral against the
-// reserved budget. The if-order is the precedence — multi-select deliberately
-// yields to the focused filter input as an inner sub-state.
-func (m Model) renderSessionsFooterForFilterState() string {
-	if m.sessionListNoMatches() {
-		return renderNoMatchesFooter(m.contentWidth(), m.themeState.active, m.colourless)
-	}
-	if m.sessionListEmpty() {
-		return renderEmptySessionsFooter(m.contentWidth(), m.themeState.active, m.colourless)
-	}
-	if m.sessionList.FilterState() == list.Filtering {
-		return renderFilteringFooter(m.contentWidth(), m.themeState.active, m.colourless)
-	}
-	if m.multiSelectMode {
-		return renderMultiSelectFooter(m.contentWidth(), m.themeState.active, m.colourless)
-	}
-	switch m.sessionList.FilterState() {
-	case list.FilterApplied:
-		return renderFilterAppliedFooter(m.contentWidth(), m.themeState.active, m.colourless)
-	default:
-		return renderSessionsFooter(m.sessionsHelpKeymap(), m.contentWidth(), m.themeState.active, m.colourless)
-	}
-}
-
-// Named-only: the !IsNull() leg keeps a NULL/remote client from claiming the row,
-// since its banner would carry nothing actionable. Both the header swap and the
-// signpost suppression read this predicate, so they cannot drift.
-func (m Model) unsupportedBannerActive() bool {
-	return m.DetectUnsupported() && !m.multiSelectMode && !m.detectIdentity.IsNull()
-}
-
-// Replacing the title row's content rather than inserting a row keeps the
-// pagination invariant exact. While the filter input is active that line is the
-// input itself, so it is left untouched. The branches below are in precedence order.
-func (m Model) applySectionHeader(listView string) string {
-	if m.sessionList.FilterState() == list.Filtering {
-		return listView
-	}
-	if m.burstPending && m.burstTotal > 0 {
-		return replaceHeaderLine(listView, renderOpeningBand(
-			m.burstDone,
-			m.burstTotal,
-			m.contentWidth(),
-			m.themeState.active,
-			m.colourless,
-		))
-	}
-	// The abort banner owns this row, unlike its spawn-failure siblings, which
-	// route through the notice band and co-render with the multi-select banner.
-	if m.abortBannerText != "" {
-		return replaceHeaderLine(listView, renderPreflightAbortHeader(
-			m.abortBannerText,
-			m.contentWidth(),
-			m.themeState.active,
-			m.colourless,
-		))
-	}
-	// Precedes the FilterApplied branch, so a committed filter while in the
-	// mode shows the mode banner rather than the locked query header.
-	if m.multiSelectMode {
-		return replaceHeaderLine(listView, renderMultiSelectHeader(
-			len(m.selectedSessions),
-			m.contentWidth(),
-			m.themeState.active,
-			m.colourless,
-		))
-	}
-	if m.unsupportedBannerActive() {
-		return replaceHeaderLine(listView, renderUnsupportedHeader(
-			m.detectIdentity.Name,
-			m.detectIdentity.BundleID,
-			m.contentWidth(),
-			m.themeState.active,
-			m.colourless,
-		))
-	}
-	if m.sessionList.FilterState() == list.FilterApplied {
-		return replaceHeaderLine(listView, renderFilterQueryHeader(
-			m.sessionList.FilterValue(),
-			m.contentWidth(),
-			m.themeState.active,
-			m.colourless,
-		))
-	}
-	return replaceHeaderLine(listView, renderSectionHeader(
-		m.sessionListMode,
-		m.currentSessionShown(),
-		m.visibleSessionRowCount(),
-		m.contentWidth(),
-		m.themeState.active,
-		m.colourless,
-	))
-}
-
-// Excludes group headers, so the count tracks the current-session exclusion, an
-// applied filter, and By-Tag's per-tag row repeats alike.
-func (m Model) visibleSessionRowCount() int {
-	count := 0
-	for _, it := range m.sessionList.VisibleItems() {
-		if _, ok := it.(SessionItem); ok {
-			count++
+	if list := m.sessionListBody(); len(list) > 0 {
+		if m.previewForm() == previewBeside {
+			list = m.besideList(list)
 		}
+		rows = append(rows, strings.Join(list, "\n"))
 	}
-	return count
+	for range blankOverFooter {
+		rows = append(rows, blankCanvasRow(width, th, m.colourless))
+	}
+	rows = append(rows, renderSessionsFooter(m.footerEntries(), width, th, m.colourless))
+	return strings.Join(rows, "\n")
+}
+
+// saysInList is text in place of the list's rows, height of them.
+func (m Model) saysInList(text string, height int) []string {
+	row := m.sessionRows().row(m.listWidth(), false)
+	row.to(markColumn)
+	row.putWithin(row.width, plain(textMuted), text)
+	return append([]string{row.String()}, make([]string, height-1)...)
+}
+
+// sessionListBody is the list's rows, or what stands in their place when there
+// are none.
+func (m Model) sessionListBody() []string {
+	height, th := m.sessionList.Height(), m.themeState.active
+	switch {
+	case height <= 0:
+		return nil
+	case m.sessionListNoMatches():
+		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.noMatchesWayOut(), m.listWidth(), height, th, m.colourless)
+		return strings.Split(body, "\n")
+	case m.sessionListEmpty() && m.listReady():
+		return m.saysInList(emptySessionsMessage, height)
+	case m.emptyAlone() != "":
+		return m.saysInList(m.emptyAlone(), height)
+	}
+	return m.sessionRows().draw(m.sessionList)
 }

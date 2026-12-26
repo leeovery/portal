@@ -33,8 +33,8 @@ const attachSettle = 20 * time.Second
 // portalTermRows and portalTermCols size the terminal a portalTerm runs on.
 const portalTermRows, portalTermCols = 40, 120
 
-// pickerMark is on every picker page, and nowhere in a session.
-const pickerMark = "session manager"
+// pickerMark is on the picker's list, and nowhere in a session.
+const pickerMark = "most recent"
 
 // killPrompt titles the picker's kill prompt.
 const killPrompt = "Kill session?"
@@ -100,6 +100,8 @@ type portalTerm struct {
 
 	mu  sync.Mutex
 	out bytes.Buffer
+	// recorded closes once nothing reads tty any more.
+	recorded chan struct{}
 	// exited closes once the process is reaped, with its error in waitErr.
 	exited  chan struct{}
 	waitErr error
@@ -126,7 +128,7 @@ func (w *portalWorld) startSized(t *testing.T, size pty.Winsize, env []string, a
 	if err != nil {
 		t.Fatalf("start %s on a terminal: %v", argv[0], err)
 	}
-	p := &portalTerm{portalWorld: w, cmd: cmd, tty: tty, exited: make(chan struct{})}
+	p := &portalTerm{portalWorld: w, cmd: cmd, tty: tty, recorded: make(chan struct{}), exited: make(chan struct{})}
 	go p.record()
 	go func() {
 		p.waitErr = cmd.Wait()
@@ -186,6 +188,7 @@ func (p *portalTerm) awaitLeading(t *testing.T, session string) {
 }
 
 func (p *portalTerm) record() {
+	defer close(p.recorded)
 	buf := make([]byte, 4096)
 	for {
 		n, err := p.tty.Read(buf)
@@ -252,13 +255,13 @@ func (w *portalWorld) awaitClients(t *testing.T, name string, want int) {
 	awaitClientsOn(t, w.b, name, want)
 }
 
-// awaitClientsOn waits for b's session name to have want clients attached.
+// awaitClientsOn waits for b's session name to have want terminals attached.
 func awaitClientsOn(t *testing.T, b *zmx.Backend, name string, want int) {
 	t.Helper()
 	var got int
 	if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool {
-		s, err := b.Session(t.Context(), name)
-		got = s.Clients
+		attached, err := b.Attached()
+		got = attached[name]
 		return err == nil && got == want
 	}) {
 		t.Fatalf("session %s has %d clients, want %d", name, got, want)
@@ -272,6 +275,20 @@ func (w *portalWorld) alive(t *testing.T, name string) bool {
 		t.Fatalf("Exists %s: %v", name, err)
 	}
 	return alive
+}
+
+// ends waits for the session to end, and reports whether it did. A session
+// ending can hang up on whoever asks, which says neither that it has nor that
+// it hasn't.
+func (w *portalWorld) ends(t *testing.T, name string) bool {
+	t.Helper()
+	return harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool {
+		alive, err := w.b.Exists(t.Context(), name)
+		if err != nil && !errors.Is(err, backend.ErrTimeout) {
+			t.Fatalf("Exists %s: %v", name, err)
+		}
+		return err == nil && !alive
+	})
 }
 
 // exitCode waits for portal to exit and returns its status.
@@ -332,7 +349,7 @@ func TestPortalOpenAttachesThroughTheRunnerAgainstZmx(t *testing.T) {
 		mark = p.mark()
 		p.typeIn(t, "y")
 		p.awaitAfter(t, mark, pickerMark)
-		if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool { return !p.alive(t, name) }) {
+		if !p.ends(t, name) {
 			t.Fatal("the session outlived y")
 		}
 		// Kill ends the session before it removes the entry, so the entry

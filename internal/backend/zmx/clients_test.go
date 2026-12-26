@@ -17,6 +17,8 @@ func client(pid int, argv []string, env ...string) zmx.Process {
 	return zmx.Process{
 		Process: proctable.Process{PID: pid, PPID: 1, Terminal: true, Command: "zmx"},
 		Args:    proctable.Args{Argv: argv, Env: env},
+		// As a person's does.
+		ReadsTerminal: true,
 	}
 }
 
@@ -57,6 +59,8 @@ func TestAttachClients(t *testing.T) {
 		client(28, []string{"zmx", "attach", "-h", "dev"}, inDir),
 		client(29, []string{"zmx", "attach", "--labels", "dev"}, inDir),
 		client(30, []string{"zmx", "attach", "x", "dev"}, inDir),
+		client(32, []string{"zmx", "create", "dev"}, inDir),
+		client(33, []string{"zmx", "new", "dev"}, inDir),
 		otherProgram(31, []string{"zmx", "attach", "dev"}, inDir),
 	}
 
@@ -74,7 +78,7 @@ func TestAttachClients(t *testing.T) {
 	// no terminal and 8 exited as it was read. 20–23 attach elsewhere; 24–28
 	// don't attach, or get zmx's help or an error; 29's --labels takes dev as
 	// its value, naming no session; 30 names x. 31 calls itself zmx, but the
-	// kernel names another program.
+	// kernel names another program. 32 and 33 make dev and attach nothing.
 	pids := make([]int, len(got))
 	for i, c := range got {
 		pids[i] = c.PID

@@ -5,9 +5,12 @@ package zmx_test
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -25,16 +28,38 @@ import (
 // little.
 const contractCeiling = 500 * time.Millisecond
 
+// scanCeiling bounds every call beside a crashed session, whose socket is proved
+// to have no daemon by a read of every process on the machine: a busy one takes
+// longer over that than a zmx over its answer.
+const scanCeiling = 5 * time.Second
+
 // zmxSubject runs the driver over the pinned zmx build. It makes sessions
 // with zmx run, which takes names zmx attach reads as flags; a stopped daemon
 // is silent, and a SIGKILLed one leaves a socket that refuses.
 type zmxSubject struct {
-	t       *testing.T
-	b       *zmx.Backend
+	t *testing.T
+	b *zmx.Backend
+	// crashed is set once a crashed session is held.
+	crashed bool
 	current string
+	now     time.Time
+	// printing is what each session HoldPrinting holds prints and reads.
+	printing map[string]printing
+}
+
+// printing is a session whose program prints what is written to a pipe, and
+// keeps what its terminal sends it in a file.
+type printing struct {
+	pipe *os.File
+	read string
 }
 
 func (s *zmxSubject) Backend() backend.Backend {
+	ceiling := contractCeiling
+	if s.crashed {
+		ceiling = scanCeiling
+	}
+	zmx.ShortenCeilings(s.b, ceiling)
 	if s.current == "" {
 		return s.b
 	}
@@ -45,7 +70,8 @@ func (s *zmxSubject) Backend() backend.Backend {
 			return []string{"PATH=/usr/bin:/bin", "ZMX_DIR=" + s.b.Dir(), "ZMX_SESSION=" + s.current}
 		},
 	})
-	zmx.ShortenCeilings(b, contractCeiling)
+	zmx.ShortenCeilings(b, ceiling)
+	zmx.FakeNow(b, s.now)
 	return b
 }
 
@@ -63,8 +89,11 @@ func (s *zmxSubject) Hold(t *testing.T, name string, state backendtest.State) ba
 		return backend.Session{Name: name}
 	case backendtest.Crashed:
 		crash(t, s.b, name)
+		s.crashed = true
 		return backend.Session{}
 	}
+	// A login shell still starting runs programs of its own, in other directories.
+	s.awaitSleep(t, name)
 	return backend.Session{Name: name, Answered: true, Dir: realDir(t, dir)}
 }
 
@@ -80,6 +109,60 @@ func (s *zmxSubject) run(t *testing.T, name, dir string, command ...string) {
 	}
 }
 
+// HoldPrinting makes a session whose shell, once its terminal sends what it
+// reads as it is and echoes none of it, runs one cat from a pipe to the terminal
+// and one from the terminal to a file.
+func (s *zmxSubject) HoldPrinting(t *testing.T, name string) func(string) {
+	t.Helper()
+	dir := t.TempDir()
+	pipe, read := filepath.Join(dir, "print"), filepath.Join(dir, "read")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Open for reading too, so neither this open nor a write waits for the cat,
+	// and the cat never reads an end.
+	f, err := os.OpenFile(pipe, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	script := "stty raw -echo; cat <print & exec cat >>read"
+	if _, err := s.b.Create(t.Context(), name, dir, []string{"/bin/sh", "-c", script}, "PATH=/usr/bin:/bin"); err != nil {
+		t.Fatalf("Create = %v", err)
+	}
+	if !harnesstest.PollUntil(t, settle, 10*time.Millisecond, func() bool {
+		_, err := os.Stat(read)
+		return err == nil
+	}) {
+		t.Fatalf("session %s's shell never came to read its terminal", name)
+	}
+	s.printing[name] = printing{pipe: f, read: read}
+	return func(printed string) {
+		if _, err := f.WriteString(printed); err != nil {
+			t.Errorf("print in session %s: %v", name, err)
+		}
+	}
+}
+
+// Ask waits a second for the answer, which zmx gives at once.
+func (s *zmxSubject) Ask(t *testing.T, session string) string {
+	t.Helper()
+	p := s.printing[session]
+	if err := os.Truncate(p.read, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.pipe.WriteString("\x1b[c"); err != nil {
+		t.Fatal(err)
+	}
+	var answer []byte
+	harnesstest.PollUntil(t, time.Second, 10*time.Millisecond, func() bool {
+		read, err := os.ReadFile(p.read)
+		answer = bytes.Trim(read, "\x00")
+		return err == nil && bytes.HasSuffix(answer, []byte("c"))
+	})
+	return string(answer)
+}
+
 // HoldWorkingIn makes the session in a directory of its own and types into
 // its shell a sh that moves to dir and execs sleep, and returns once the
 // shell's child runs sleep: the shell, which sends no OSC 7, leaves the
@@ -88,6 +171,13 @@ func (s *zmxSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	t.Helper()
 	made := t.TempDir()
 	s.run(t, name, made, "/bin/sh", "-c", "cd "+shellquote.Single(dir)+" && exec /bin/sleep 1000")
+	s.awaitSleep(t, name)
+	return backend.Session{Name: name, Answered: true, Dir: realDir(t, made)}
+}
+
+// awaitSleep returns once the session's shell runs the sleep typed into it.
+func (s *zmxSubject) awaitSleep(t *testing.T, name string) {
+	t.Helper()
 	session, err := s.b.Session(t.Context(), name)
 	if err != nil {
 		t.Fatalf("Session(%q) = %v", name, err)
@@ -100,10 +190,54 @@ func (s *zmxSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	}) {
 		t.Fatalf("session %s's shell, process %d, never ran sleep", name, session.PID)
 	}
-	return backend.Session{Name: name, Answered: true, Dir: realDir(t, made)}
+}
+
+// HoldRunningTogether types a pipeline of two sleeps into the session's shell.
+func (s *zmxSubject) HoldRunningTogether(t *testing.T, name string) {
+	t.Helper()
+	s.run(t, name, t.TempDir(), "/bin/sh", "-c", "/bin/sleep 1000 | /bin/sleep 1000")
+	session, err := s.b.Session(t.Context(), name)
+	if err != nil {
+		t.Fatalf("Session(%q) = %v", name, err)
+	}
+	if !harnesstest.PollUntil(t, settle, 20*time.Millisecond, func() bool {
+		there, err := s.b.Foreground([]backend.Session{session})
+		return err == nil && len(there[name]) == 2
+	}) {
+		t.Fatalf("session %s never ran two programs together", name)
+	}
+}
+
+// HoldRecordingNone has the session told a path too long for zmx's record.
+func (s *zmxSubject) HoldRecordingNone(t *testing.T, name, dir string) {
+	t.Helper()
+	s.HoldWorkingIn(t, name, dir)
+	if err := s.b.ReportDir(t.Context(), name, "/srv/"+strings.Repeat("deep/", 60)); err != nil {
+		t.Fatalf("ReportDir = %v", err)
+	}
+}
+
+// RunIn runs a sleep in dir, which starts there.
+func (s *zmxSubject) RunIn(t *testing.T, dir string) int {
+	t.Helper()
+	cmd := exec.Command("/bin/sleep", "1000")
+	cmd.Dir = dir
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+	})
+	return cmd.Process.Pid
 }
 
 func (s *zmxSubject) SetCurrent(name string) { s.current = name }
+
+func (s *zmxSubject) SetNow(now time.Time) {
+	s.now = now
+	zmx.FakeNow(s.b, now)
+}
 
 // Lead attaches a client by the Backend's attach command, which Track marks,
 // to the session no client leads, which makes it the leader.
@@ -180,6 +314,6 @@ func TestContractAgainstZmx(t *testing.T) {
 	backendtest.Contract(t, func(t *testing.T) backendtest.Subject {
 		b := zmxtest.New(t)
 		zmx.ShortenCeilings(b, contractCeiling)
-		return &zmxSubject{t: t, b: b}
+		return &zmxSubject{t: t, b: b, now: time.Now(), printing: map[string]printing{}}
 	})
 }

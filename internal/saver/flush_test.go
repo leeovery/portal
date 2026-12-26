@@ -118,54 +118,33 @@ func TestFlush(t *testing.T) {
 	})
 
 	t.Run("it skips a session Portal is restoring", func(t *testing.T) {
-		for _, flag := range []state.SessionFlag{state.Hydrating, state.ResumePending} {
-			t.Run(string(flag), func(t *testing.T) {
-				w := newWorld(t)
-				api := stageCaptured(w, "the saved screen")
-				w.fake.SetHistory("api", []byte("the panel"))
-				w.raise(flag, "api")
-
-				mark := w.mark()
-				got := w.flush(t.Context())
-
-				if asked := historyAsked(w, mark); len(asked) != 0 || !got.Quiet() {
-					t.Errorf("Flush = %+v asking %v, want nothing asked of a flagged session", got, asked)
-				}
-				if content, _ := w.read(scrollbackFile(t, api)); content != "the saved screen" {
-					t.Errorf("api's scrollback = %q, want the saved screen kept", content)
-				}
-			})
-		}
-	})
-
-	t.Run("it skips a session the last poll found flagged, whose panel may still be on the screen", func(t *testing.T) {
 		w := newWorld(t)
-		api := w.live("api", 1)
-		w.fake.SetHistory("api", []byte(panel))
-		w.raise(state.ResumePending, "api")
-		w.poll()
-		w.lower(state.ResumePending, "api")
+		api := stageCaptured(w, "the saved screen")
+		w.fake.SetHistory("api", []byte("half a replay"))
+		w.raise(state.Hydrating, "api")
 
 		mark := w.mark()
 		got := w.flush(t.Context())
 
 		if asked := historyAsked(w, mark); len(asked) != 0 || !got.Quiet() {
-			t.Errorf("Flush = %+v asking %v, want nothing asked", got, asked)
+			t.Errorf("Flush = %+v asking %v, want nothing asked of a flagged session", got, asked)
 		}
-		assertSaved(w, api, "", "")
+		if content, _ := w.read(scrollbackFile(t, api)); content != "the saved screen" {
+			t.Errorf("api's scrollback = %q, want the saved screen kept", content)
+		}
 	})
 
 	t.Run("it names nothing for a session flagged since its capture, so the next writes the same history again", func(t *testing.T) {
 		w := newWorld(t)
 		stageCaptured(w, "first")
 		w.fake.SetHistory("api", []byte("second"))
-		w.race.afterHistory = func(string) { w.raise(state.ResumePending, "api") }
+		w.race.afterHistory = func(string) { w.raise(state.Hydrating, "api") }
 
 		if got := w.flush(t.Context()); !got.Quiet() {
 			t.Errorf("Flush = %+v, want nothing named for a session flagged since its capture", got)
 		}
 
-		w.lower(state.ResumePending, "api")
+		w.lower(state.Hydrating, "api")
 		if got := w.flush(t.Context()); got != (saver.Result{Captured: 1}) {
 			t.Errorf("Flush once the flag went = %+v, want the history never named written and named", got)
 		}

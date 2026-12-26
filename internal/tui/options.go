@@ -9,26 +9,26 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-// The filter is applied to the session list after items load.
+// WithInitialFilter opens the list, once it has loaded, finding filter.
 func (m Model) WithInitialFilter(filter string) Model {
 	m.initialFilter = filter
 	return m
 }
 
-func (m Model) WithCommand(command []string) Model {
+// WithCommand opens the picker on the new-session card, text typed in it. Every
+// session the picker makes runs command, and none it opens does.
+func (m Model) WithCommand(command []string, text string) Model {
 	m.command = command
-	if len(command) > 0 {
-		m.commandPending = true
-		m.activePage = PageProjects
-	}
+	m.openNewSession(text)
+	unseen := m.look()
+	m.cover(unseen, unseen, false)
 	return m
 }
 
 // WithCurrentSession names the session the picker runs inside, which the list
-// leaves out and the title names; empty, outside a session, does neither.
+// leaves out; empty, outside a session, leaves none out.
 func (m Model) WithCurrentSession(currentSession string) Model {
 	m.currentSession = currentSession
-	// Routed through rebuildSessionList so exclusion composes with grouping.
 	(&m).rebuildSessionList()
 	return m
 }
@@ -38,8 +38,14 @@ type Option func(*Model)
 // WithClock replaces the wall clock the model reads.
 func WithClock(now func() time.Time) Option {
 	return func(m *Model) {
-		m.wheel.now = now
+		m.now, m.wheel.now = now, now
 	}
+}
+
+// WithAgesAsOf tells the time the rows' ages are given as of by asOf, in place
+// of the picker's clock.
+func WithAgesAsOf(asOf func() time.Time) Option {
+	return func(m *Model) { m.agesAsOf = asOf }
 }
 
 func WithKiller(k SessionKiller) Option {
@@ -63,8 +69,8 @@ func WithLabeller(l SessionLabeller) Option {
 }
 
 // WithSearchForm declares that a session search opened the picker with term,
-// which lands on the Sessions page as the committed sessions filter — or, for
-// an empty term, as that filter opened focused and empty.
+// which the list lands finding by, the keys the list's — or, for an empty term, the
+// box open and empty.
 func WithSearchForm(term string) Option {
 	return func(m *Model) {
 		m.searchForm = true
@@ -72,8 +78,7 @@ func WithSearchForm(term string) Option {
 	}
 }
 
-// Flat is a valid explicit value, so callers always pass the option. The mode is
-// re-applied on every session ingestion.
+// WithInitialMode opens the list in the order mode.
 func WithInitialMode(mode prefs.SessionListMode) Option {
 	return func(m *Model) {
 		m.sessionListMode = mode
@@ -199,15 +204,15 @@ func WithHistory(r HistoryReader) Option {
 }
 
 // WithPreviewRefresh has an open preview read its session again every on,
-// so it shows the session live.
+// so it shows the session live. Zero reads it once.
 func WithPreviewRefresh(every time.Duration) Option {
 	return func(m *Model) {
-		m.previewRefresh = every
+		m.preview.every = every
 	}
 }
 
-// WithDirRunner resolves the git root of a session's cwd, which grouping falls
-// back to for a session with no recorded directory.
+// WithDirRunner finds the project of a session's cwd, for a session with no
+// recorded directory.
 func WithDirRunner(runner resolver.CommandRunner) Option {
 	return func(m *Model) {
 		m.dirRunner = runner
@@ -249,17 +254,34 @@ func WithTaken(taken Taken) Option {
 	}
 }
 
-// WithOpeningFlash opens the picker on a warning flash, which clears as a
-// raised one does: on its tick, or on the next actionable key.
-func WithOpeningFlash(text string) Option {
+// WithFailures opens the picker with failed to tell, as those of its own are told.
+func WithFailures(failed []error) Option {
 	return func(m *Model) {
-		WithInitialFlash(text)(m)
-		m.openingFlashTicks = text != ""
+		for _, err := range failed {
+			m.failures.add(err)
+		}
 	}
 }
 
-// The names need not resolve to a loaded session yet — the delegate matches on
-// name as rows ingest.
+// WithUnfinished opens the picker on what the one before it was still doing to
+// sessions, as its own from here on: what a session on its way out can't have done to it
+// is refused, more asked of one waits its turn, and its end is told. One that is over is
+// only told of, where it failed.
+func WithUnfinished(u Unfinished) Option {
+	return func(m *Model) {
+		for _, a := range u.acts {
+			switch {
+			case !closed(a.ended):
+				m.acts = append(m.acts, a)
+			case a.err != nil:
+				m.failures.add(a.err)
+			}
+		}
+	}
+}
+
+// The names need not resolve to a loaded session yet: a row is marked by its
+// name.
 func WithInitialMultiSelect(names []string) Option {
 	return func(m *Model) {
 		if len(names) == 0 {
@@ -270,7 +292,6 @@ func WithInitialMultiSelect(names []string) Option {
 		for _, n := range names {
 			m.selectedSessions[n] = struct{}{}
 		}
-		m.refreshSessionDelegate()
 	}
 }
 

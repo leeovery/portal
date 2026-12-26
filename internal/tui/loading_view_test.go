@@ -40,13 +40,16 @@ func TestLoadingScreen_RendersBlockBannerCaretBarAndList(t *testing.T) {
 		}
 	}
 
-	for _, label := range labelOrder {
+	for _, label := range []string{LabelCheckingZmx, LabelStartingTheSaver} {
 		if !strings.Contains(visible, label) {
 			t.Errorf("loading screen missing step-list label %q:\n%s", label, visible)
 		}
 	}
+	if strings.Contains(visible, LabelRestoringSessions) {
+		t.Errorf("loading screen names a restore with no session to restore:\n%s", visible)
+	}
 
-	for _, glyph := range []string{loadingGlyphDone, loadingGlyphActive, loadingGlyphPending} {
+	for _, glyph := range []string{loadingGlyphDone, loadingGlyphActive} {
 		if !strings.Contains(visible, glyph) {
 			t.Errorf("loading screen missing tick glyph %q:\n%s", glyph, visible)
 		}
@@ -547,7 +550,8 @@ func TestLoadingScreen_ShortNoOverflow(t *testing.T) {
 }
 
 func TestLoadingScreen_ColourlessNoCanvasGlyphDistinct(t *testing.T) {
-	view := startingSaverProgress().View()
+	view := LoadingProgress{}.Apply(BootstrapProgressMsg{Index: 1}).View()
+	view.Labels = append(view.Labels, LoadingLabel{Text: LabelRestoringSessions, State: LabelPending})
 	out := renderLoadingScreen(view, 80, 24, testDarkTheme(t), true)
 
 	if strings.Contains(out, tokenBgSeq(t, testDarkTheme(t).Canvas)) {
@@ -584,18 +588,5 @@ func TestLoadingBar_ColourlessShowsProgressInGlyphs(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("colourless bar at %v = %q, want %q", tc.fraction, got, tc.want)
 		}
-	}
-}
-
-func TestWarmPath_NoLoadingScreen(t *testing.T) {
-	m := New(fakeLister{})
-	if m.ActivePage() == PageLoading {
-		t.Fatal("warm path landed on PageLoading; want straight to the picker")
-	}
-	var model tea.Model = m
-	model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	model, _ = model.Update(SessionsMsg{Sessions: []Session{{Name: "a"}}})
-	if model.(Model).ActivePage() == PageLoading {
-		t.Error("warm path transitioned onto PageLoading; want never")
 	}
 }

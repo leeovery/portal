@@ -16,6 +16,11 @@ func ShortenCeilings(b *Backend, d time.Duration) {
 	b.limits.probe, b.limits.kill, b.limits.detach, b.limits.history = d, d, d, d
 }
 
+// RestoreKillCeiling puts the kill's own ceiling back after ShortenCeilings, for
+// a zmx kill that is to finish: it runs a script, which a busy machine can take
+// longer than a shortened ceiling to start.
+func RestoreKillCeiling(b *Backend) { b.limits.kill = defaultCeilings.kill }
+
 // CreateCeiling is Create's own ceiling, which ShortenCeilings leaves as it
 // is.
 var CreateCeiling = defaultCeilings.create
@@ -27,16 +32,26 @@ func ShortenCreateCeiling(b *Backend, d time.Duration) { b.limits.create = d }
 // whose environment has no ZMX_TRACK_ENV.
 const DefaultTracked = defaultTracked
 
+// ComparisonsAtOnce is how many comparisons of two directories a Backend has
+// under way at most.
+const ComparisonsAtOnce = comparisonsAtOnce
+
 // Process is one process of a fake process table: its place in the list,
 // and the arguments it was exec'd with, or the error reading them fails with.
 // Reads, when set, fails its first reads of them. Cwd is the directory it
-// works in; a read of an empty one fails.
+// works in; a read of an empty one fails. ReadsTerminal is whether its input is
+// a terminal, or InputErr the error reading that fails with. Connected is the
+// sockets it is connected to, or ConnectedErr the error reading them fails with.
 type Process struct {
 	proctable.Process
-	Args  proctable.Args
-	Err   error
-	Reads *FailingReads
-	Cwd   string
+	Args          proctable.Args
+	Err           error
+	Reads         *FailingReads
+	Cwd           string
+	ReadsTerminal bool
+	InputErr      error
+	Connected     []string
+	ConnectedErr  error
 }
 
 // FailingReads fails a process's reads of its arguments with each of its
@@ -144,11 +159,28 @@ func FakeProcessesFrom(b *Backend, table func() ([]Process, error)) {
 			}
 			return p.Cwd, nil
 		},
+		readsTerminal: func(pid int) (bool, error) {
+			p, ok := listed(pid)
+			if !ok {
+				return false, gone(pid)
+			}
+			return p.ReadsTerminal, p.InputErr
+		},
+		connections: func(pid int) ([]string, error) {
+			p, ok := listed(pid)
+			if !ok {
+				return nil, gone(pid)
+			}
+			return p.Connected, p.ConnectedErr
+		},
 	}
 }
 
 // FakeStat has WorkDir read the directories it compares with stat.
 func FakeStat(b *Backend, stat func(string) (fs.FileInfo, error)) { b.stat = stat }
+
+// FakeNow has the Backend tell a session's age by now.
+func FakeNow(b *Backend, now time.Time) { b.now = func() time.Time { return now } }
 
 // OSC7 is the OSC 7 ReportDir sends for dir on the machine hostname.
 func OSC7(hostname, dir string) []byte { return osc7(hostname, dir) }

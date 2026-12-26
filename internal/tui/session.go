@@ -2,8 +2,9 @@ package tui
 
 import (
 	"cmp"
+	"time"
 
-	"github.com/leeovery/portal/internal/resolver"
+	"github.com/leeovery/portal/internal/agents"
 )
 
 // Session is one picker row's session, in Portal's terms rather than any
@@ -15,14 +16,43 @@ type Session struct {
 	Label string
 	// Dir is the session's recorded directory, empty when none is recorded.
 	Dir string
-	// Cwd is the session's working directory as its backend reports it, empty
-	// when unknown. It stands in for a missing Dir — grouping derives its git
-	// root, list --long prints it — and is never searched.
-	Cwd      string
+	// Project is the directory of the project the session belongs to, which
+	// grouping goes by: Dir's repository, a worktree's being the one it was
+	// made from. Empty when none is recorded, when Dir stands for it.
+	Project string
+	// Cwd is the session's working directory as its backend reports it, or last
+	// did, empty when unknown. It stands in for a missing Dir — grouping derives its
+	// project, list --long prints it — and is never searched.
+	Cwd string
+	// Created and PID, when it was made and the process it runs, tell the session
+	// from another made since under its name: zero when unknown, as they are of
+	// one asleep.
+	Created time.Time
+	PID     int
+	// Attached is whether a terminal is on the session, which portal list tells
+	// and the picker doesn't.
 	Attached bool
-	// NotAnswering marks a session that is listed but did not answer, so
-	// nothing beyond its name is known.
+	// Doing is what the session's agent is doing, a shell with none, and since
+	// when the session has been in the state its row shows. A snooze puts it in
+	// another, and a restart doesn't.
+	Doing agents.Doing
+	// Asleep marks a saved session that isn't running, which is brought back
+	// as it is opened.
+	Asleep bool
+	// Slept is when one asleep went to sleep, by the sessions' last stop.
+	Slept Slept
+	// NotAnswering marks a session that is listed but did not answer. It shows what
+	// was last recorded under its name, and neither its Created nor its PID is known.
 	NotAnswering bool
+}
+
+// same reports whether o shows as s does, and is the same session.
+func (s Session) same(o Session) bool {
+	if !s.Created.Equal(o.Created) || !s.Doing.Since.Equal(o.Doing.Since) {
+		return false
+	}
+	o.Created, o.Doing.Since = s.Created, s.Doing.Since
+	return s == o
 }
 
 // DisplayName is the text the session's row shows.
@@ -31,11 +61,6 @@ func (s Session) DisplayName() string {
 		return s.Label
 	}
 	return s.Name
-}
-
-// SearchSubject is what a filter or search matches the session by.
-func (s Session) SearchSubject() resolver.SearchSubject {
-	return resolver.SearchSubject{Label: s.Label, Name: s.Name, Dir: s.Dir}
 }
 
 // compareShown orders sessions by the text their rows show, then by name, so

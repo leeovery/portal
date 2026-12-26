@@ -59,6 +59,7 @@ type Rule struct {
 	booted    time.Time
 	restoring func(name string) bool
 	hydrating func(name string) bool
+	snoozing  func(name string) bool
 	names     func(name string) error
 }
 
@@ -78,6 +79,14 @@ func (r Rule) ReadingHydrating(hydrating func(name string) bool) Rule {
 	return r
 }
 
+// ReadingSnoozing is the rule reading, through snoozing, whether a session's
+// snooze is under way, its snoozing flag raised: its kill may land yet, so its
+// entry's mark stands (Wake).
+func (r Rule) ReadingSnoozing(snoozing func(name string) bool) Rule {
+	r.snoozing = snoozing
+	return r
+}
+
 // RefusingNames is the rule refusing, through names, a claim of a name the
 // backend's Create refuses, which restore could never make again.
 func (r Rule) RefusingNames(names func(name string) error) Rule {
@@ -89,6 +98,10 @@ func (r Rule) RefusingNames(names func(name string) error) Rule {
 // unfinished, as the rule reads it. Under a rule reading none, no session's
 // is.
 func (r Rule) restoreUnfinished(name string) bool { return r.hydrating != nil && r.hydrating(name) }
+
+// snoozeUnderWay reports whether the named session's snooze may yet end it, as
+// the rule reads it. Under a rule reading none, no session's may.
+func (r Rule) snoozeUnderWay(name string) bool { return r.snoozing != nil && r.snoozing(name) }
 
 // refusal says why a claim of the session named name, created at created, is
 // refused, nil when it isn't.
@@ -142,17 +155,14 @@ func (r Rule) predating(e Entry) string {
 // the session named name created at created, running pid, or one rule says a
 // claim of it would take over. A live session reporting no creation can be
 // matched to no entry. Any other entry belonged to an earlier session under
-// the name, so the live one has none, and shows its name and no dir. A label
-// only a hand-edited file can hold, one SetLabel would refuse or clear,
-// unprintable or blank, is dropped too, so no surface prints it.
+// the name, so the live one has none, and shows its name and no dir. Its label
+// is the one ShownLabel gives.
 func (idx *Index) LookupLive(name string, created time.Time, pid int, rule Rule) (Entry, bool) {
 	e, ok := idx.Lookup(name)
 	if !ok || created.IsZero() || !e.SameCreation(created, pid) && rule.adoption(e) == "" {
 		return Entry{}, false
 	}
-	if !printable(e.Label) || strings.TrimSpace(e.Label) == "" {
-		e.Label = ""
-	}
+	e.Label = e.ShownLabel()
 	return e, true
 }
 
@@ -173,8 +183,10 @@ func (idx *Index) LookupLive(name string, created time.Time, pid int, rule Rule)
 // An entry kept or taken over is owed no restore any more, its session live,
 // unless rule reads that session's restore as unfinished: then it repays
 // nothing, and an entry it takes over is owed a restore, which only the
-// session's helper repays (Hydrated). It reports whether it changed the
-// session's entry.
+// session's helper repays (Hydrated). Nor does it repay an entry of the same
+// creation recorded as left asleep: that session has ended, or is about to,
+// whatever the claimer last saw of it (Wake). It reports whether it changed
+// the session's entry.
 func (idx *Index) Claim(name, dir string, created time.Time, pid int, rule Rule) (bool, error) {
 	if err := rule.refusal(name, created); err != nil {
 		return false, err
@@ -186,7 +198,7 @@ func (idx *Index) Claim(name, dir string, created time.Time, pid int, rule Rule)
 			return false, nil
 		}
 	case idx.sessions[i].SameCreation(created, pid):
-		repaid := !rule.restoreUnfinished(name) && idx.repay(i, liveAgain)
+		repaid := !idx.sessions[i].LeftAsleep() && !rule.restoreUnfinished(name) && idx.repay(i, liveAgain)
 		if !idx.sessions[i].fillIn(dir, pid) {
 			return repaid, nil
 		}
@@ -244,19 +256,22 @@ func (idx *Index) Restored(read Entry, created time.Time, pid int) bool {
 
 // Hydrated records that the hydrate helper has finished restoring the session
 // created at created, running pid: the entry recording that creation is owed
-// no restore any more. It reports whether that changed the entry. A restore
-// completes here and nowhere else, so the helper's claim is its only caller,
-// which a guard holds to.
+// no restore any more. It reports whether that changed the entry. One left
+// asleep meanwhile stays owed: its session is ending. A restore completes here
+// and nowhere else, so the helper's claim is its only caller, which a guard
+// holds to.
 func (idx *Index) Hydrated(name string, created time.Time, pid int) bool {
 	i := idx.indexOf(name)
-	if i < 0 || !idx.sessions[i].SameCreation(created, pid) {
+	if i < 0 || idx.sessions[i].LeftAsleep() || !idx.sessions[i].SameCreation(created, pid) {
 		return false
 	}
 	return idx.repay(i, restoreFinished)
 }
 
-// Why an entry is owed a restore, or no longer.
+// Why an entry is owed a restore, or left asleep, or no longer.
 const (
+	puttingToSleep    = "it is being put to sleep"
+	madeAgain         = "its session was made again"
 	liveAgain         = "its session is live"
 	restoreMadeIt     = "restore made it"
 	restoreUnfinished = "its restore is unfinished until its helper's claim"
@@ -272,13 +287,14 @@ func (e Entry) RecordsCreationOf(read Entry) bool {
 	return e.SameCreation(read.CreatedAt, read.PID)
 }
 
-// adopt makes the creation created, running pid, the entry at i's own,
-// recording the change as op, why it was adopted in its detail.
+// adopt makes the creation created, running pid, the entry at i's own, asleep
+// no more, recording the change as op, why it was adopted in its detail.
 func (idx *Index) adopt(i int, created time.Time, pid int, op, why string) {
 	e := &idx.sessions[i]
 	detail := fmt.Sprintf("%s; pid %d, in place of %s", why, pid, creationOf(*e))
 	e.CreatedAt, e.PID = created, pid
 	idx.changes = append(idx.changes, change{op: op, session: e.Name, value: created.UTC().Format(time.RFC3339), detail: detail})
+	idx.clearAsleep(i, madeAgain)
 }
 
 func creationOf(e Entry) string {

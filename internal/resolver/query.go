@@ -13,11 +13,11 @@ type SessionLister interface {
 	ListSessionNames() ([]string, error)
 }
 
-// KeptLookup reports whether the saved session of a name no live session
-// holds is kept: one the next restore would bring back. An error is treated
-// as "not kept".
+// KeptLookup judges which saved sessions are kept: not live, and ones a
+// restore could make again. An error is treated as "not kept".
 type KeptLookup interface {
 	IsKept(name string) (bool, error)
+	KeptNames() ([]string, error)
 }
 
 type AliasLookup interface {
@@ -51,8 +51,9 @@ type SessionResult struct {
 
 func (*SessionResult) queryResult() {}
 
-// KeptResult is an exact name whose saved session is kept and not live: the
-// caller brings it back, then attaches it as it does a SessionResult.
+// KeptResult is a name, asked for exactly or matched by a glob, whose saved
+// session is kept and not live: the caller brings it back, then attaches it as
+// it does a SessionResult.
 type KeptResult struct {
 	Name string
 }
@@ -104,8 +105,8 @@ func NewQueryResolver(sessions SessionLister, aliases AliasLookup, zoxide Zoxide
 	}
 }
 
-// WithKept is a copy of qr that resolves an exact name with a kept saved
-// session, as kept judges it, to a *KeptResult; nil keeps none.
+// WithKept is a copy of qr that resolves a name with a kept saved session, as
+// kept judges it, to a *KeptResult; nil keeps none.
 func (qr *QueryResolver) WithKept(kept KeptLookup) *QueryResolver {
 	c := *qr
 	c.kept = kept
@@ -126,6 +127,17 @@ func (qr *QueryResolver) isKept(query string) bool {
 	}
 	kept, err := qr.kept.IsKept(query)
 	return err == nil && kept
+}
+
+func (qr *QueryResolver) keptNames() []string {
+	if qr.kept == nil {
+		return nil
+	}
+	names, err := qr.kept.KeptNames()
+	if err != nil {
+		return nil
+	}
+	return names
 }
 
 // exactName resolves query as an exact name: a live session's, then a kept
@@ -158,7 +170,7 @@ func (qr *QueryResolver) Resolve(query string) (QueryResult, error) {
 	}
 
 	if path, ok := qr.aliases.Get(query); ok {
-		return qr.validatedPath(path, DomainAlias)
+		return qr.validatedPath(ExpandTilde(path), DomainAlias)
 	}
 
 	// A zoxide error (not installed, no match) falls through to the miss tail;
@@ -171,21 +183,36 @@ func (qr *QueryResolver) Resolve(query string) (QueryResult, error) {
 }
 
 // expandSessions resolves pattern, a target holding glob characters, to one
-// result per live session it matches, or a miss. A session's name can hold
-// those characters too, so a pattern that is itself an exact name, live or
-// kept, is that session alone. A glob never expands over kept names.
+// result per session it matches, the live ones first and then the kept, or a
+// miss. A session's name can hold those characters too, so a pattern that is
+// itself an exact name, live or kept, is that session alone.
+//
+// The kept names are read first, so one brought back between the two reads is
+// in both rather than in neither. It is live, and counts once. Live sessions
+// that can't be listed are a miss, never the kept matches alone, which would
+// open some of what was asked for as if it were all.
 func (qr *QueryResolver) expandSessions(pattern string) []QueryResult {
 	if r := qr.exactName(pattern); r != nil {
 		return []QueryResult{r}
 	}
-	names, _ := qr.sessions.ListSessionNames()
-	matches := MatchGlob(pattern, names)
-	if len(matches) == 0 {
+	kept := MatchGlob(pattern, qr.keptNames())
+	names, err := qr.sessions.ListSessionNames()
+	if err != nil {
 		return []QueryResult{&MissResult{Target: pattern}}
 	}
-	results := make([]QueryResult, 0, len(matches))
-	for _, m := range matches {
-		results = append(results, &SessionResult{Name: m, Domain: DomainGlob})
+	live := MatchGlob(pattern, names)
+
+	results := make([]QueryResult, 0, len(live)+len(kept))
+	for _, name := range live {
+		results = append(results, &SessionResult{Name: name, Domain: DomainGlob})
+	}
+	for _, name := range kept {
+		if !slices.Contains(live, name) {
+			results = append(results, &KeptResult{Name: name})
+		}
+	}
+	if len(results) == 0 {
+		return []QueryResult{&MissResult{Target: pattern}}
 	}
 	return results
 }
@@ -273,7 +300,7 @@ func (qr *QueryResolver) ResolveAliasPin(value string) (QueryResult, error) {
 	if !ok {
 		return nil, unknownAliasError(value)
 	}
-	return qr.validatedPath(path, DomainAlias)
+	return qr.validatedPath(ExpandTilde(path), DomainAlias)
 }
 
 // ResolveZoxidePin resolves query in the zoxide domain only. Unlike the bare

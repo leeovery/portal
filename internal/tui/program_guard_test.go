@@ -57,6 +57,31 @@ func runProgramGuard(t harnesstest.TestingT, sources []sourceguardtest.ParsedSou
 	}
 }
 
+// A quit anywhere else would leave the picker acting on what is typed behind it.
+func TestOnlyLeavingQuitsThePicker(t *testing.T) {
+	const leaving = "leaving.go"
+	quits := map[string]int{}
+	for _, source := range sourceguardtest.ParsePackageSources(t, ".", false) {
+		local := bubbleTeaName(source.File)
+		ast.Inspect(source.File, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Quit" && sel.Sel.Name != "QuitMsg" {
+				return true
+			}
+			if pkg, ok := sel.X.(*ast.Ident); !ok || local == "" || pkg.Name != local {
+				return true
+			}
+			if quits[filepath.Base(source.Path)]++; filepath.Base(source.Path) != leaving {
+				t.Errorf("%s quits Bubble Tea itself: use Model.quit, after which no key acts", source.Position(sel.Pos()))
+			}
+			return true
+		})
+	}
+	if quits[leaving] == 0 {
+		t.Errorf("%s doesn't quit Bubble Tea, so this guard proves nothing", leaving)
+	}
+}
+
 // bubbleTeaName is the name file refers to Bubble Tea by, empty when it doesn't
 // import it.
 func bubbleTeaName(file *ast.File) string {

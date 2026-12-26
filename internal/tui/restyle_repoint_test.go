@@ -4,9 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"charm.land/bubbles/v2/list"
-	"charm.land/lipgloss/v2"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/themetest"
 )
@@ -41,54 +38,18 @@ func populateRestyleProbe(t *testing.T, m Model) Model {
 	for i := range 60 {
 		sessions = append(sessions, Session{Name: nameN(i)})
 	}
-	projects := make([]project.Project, 0, 40)
-	for i := range 40 {
-		projects = append(projects, project.Project{
-			Name: nameN(i),
-			Path: "/Users/lucygray/Code/" + nameN(i),
-		})
-	}
-
 	m.termWidth = w
 	m.termHeight = h
-	m.applySessions(sessions, nil)
-	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-
-	if m.sessionList.Paginator.TotalPages < 2 {
-		t.Fatalf("probe setup: want a multi-page session list, got TotalPages=%d", m.sessionList.Paginator.TotalPages)
-	}
-	if m.projectList.Paginator.TotalPages < 2 {
-		t.Fatalf("probe setup: want a multi-page project list, got TotalPages=%d", m.projectList.Paginator.TotalPages)
-	}
-
-	// Render both pages: the caches under test are assigned at construction,
-	// and a model rendered only after the swap would pass trivially.
-	m.activePage = PageSessions
+	m.applySessions(sessions)
+	// Rendered: the caches under test are assigned at construction, and a model
+	// rendered only after the swap would pass trivially.
 	_ = m.viewSessionList()
-	m.activePage = PageProjects
-	_ = m.viewProjectList()
-	m.activePage = PageSessions
 
 	return m
 }
 
 func restyleTo(m *Model, after theme.Theme) {
 	m.ApplyTheme(after)
-}
-
-type probedList struct {
-	name string
-	list *list.Model
-}
-
-// The panel's third list exists only while it is open; restyledSurfaces covers it.
-func probedLists(m *Model) []probedList {
-	return []probedList{
-		{"sessions", &m.sessionList},
-		{"projects", &m.projectList},
-	}
 }
 
 func assertRepointed(t *testing.T, what, rendered, want, stale string) {
@@ -103,87 +64,49 @@ func assertRepointed(t *testing.T, what, rendered, want, stale string) {
 
 func TestRestylePath_RepointsListOwnedStyles(t *testing.T) {
 	before, after := probeThemeBefore(t), probeThemeAfter(t)
-	m := newRestyleProbeModel(t, before)
+	m := newRestylePanelProbeModel(t, before)
 	restyleTo(&m, after)
+	l := &m.themePanel.list
 
-	for _, pl := range probedLists(&m) {
-		t.Run(pl.name, func(t *testing.T) {
-			assertRepointed(t, pl.name+" Styles.HelpStyle",
-				pl.list.Styles.HelpStyle.Render("x"),
-				tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
+	activeDot := l.Styles.ActivePaginationDot.String()
+	assertRepointed(t, "Styles.ActivePaginationDot foreground",
+		activeDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
+	assertRepointed(t, "Styles.ActivePaginationDot background",
+		activeDot, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-			activeDot := pl.list.Styles.ActivePaginationDot.String()
-			assertRepointed(t, pl.name+" Styles.ActivePaginationDot foreground",
-				activeDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
-			assertRepointed(t, pl.name+" Styles.ActivePaginationDot background",
-				activeDot, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
+	inactiveDot := l.Styles.InactivePaginationDot.String()
+	assertRepointed(t, "Styles.InactivePaginationDot foreground",
+		inactiveDot, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
+	assertRepointed(t, "Styles.InactivePaginationDot background",
+		inactiveDot, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-			inactiveDot := pl.list.Styles.InactivePaginationDot.String()
-			assertRepointed(t, pl.name+" Styles.InactivePaginationDot foreground",
-				inactiveDot, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
-			assertRepointed(t, pl.name+" Styles.InactivePaginationDot background",
-				inactiveDot, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
+	// list.New snapshots the dot strings from the styles at construction,
+	// so re-pointing only the styles leaves the old theme's dots forever.
+	assertRepointed(t, "Paginator.ActiveDot",
+		l.Paginator.ActiveDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
+	assertRepointed(t, "Paginator.InactiveDot",
+		l.Paginator.InactiveDot, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
 
-			// list.New snapshots the dot strings from the styles at construction,
-			// so re-pointing only the styles leaves the old theme's dots forever.
-			assertRepointed(t, pl.name+" Paginator.ActiveDot",
-				pl.list.Paginator.ActiveDot, tokenFgSeq(t, after.AccentPrimary), tokenFgSeq(t, before.AccentPrimary))
-			assertRepointed(t, pl.name+" Paginator.InactiveDot",
-				pl.list.Paginator.InactiveDot, tokenFgSeq(t, after.TextFaint), tokenFgSeq(t, before.TextFaint))
+	// The paginator escalates to the arabic form whenever the dot row is
+	// wider than the list, so it must follow the swap like the dots.
+	arabic := l.Styles.ArabicPagination.Render("x")
+	assertRepointed(t, "Styles.ArabicPagination foreground",
+		arabic, tokenFgSeq(t, after.TextMuted), tokenFgSeq(t, before.TextMuted))
+	assertRepointed(t, "Styles.ArabicPagination background",
+		arabic, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-			// The paginator escalates to the arabic form whenever the dot row is
-			// wider than the list, so it must follow the swap like the dots.
-			arabic := pl.list.Styles.ArabicPagination.Render("x")
-			assertRepointed(t, pl.name+" Styles.ArabicPagination foreground",
-				arabic, tokenFgSeq(t, after.TextMuted), tokenFgSeq(t, before.TextMuted))
-			assertRepointed(t, pl.name+" Styles.ArabicPagination background",
-				arabic, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
+	noItems := l.Styles.NoItems.Render("x")
+	assertRepointed(t, "Styles.NoItems foreground",
+		noItems, tokenFgSeq(t, after.TextMuted), tokenFgSeq(t, before.TextMuted))
+	assertRepointed(t, "Styles.NoItems background",
+		noItems, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 
-			noItems := pl.list.Styles.NoItems.Render("x")
-			assertRepointed(t, pl.name+" Styles.NoItems foreground",
-				noItems, tokenFgSeq(t, after.TextMuted), tokenFgSeq(t, before.TextMuted))
-			assertRepointed(t, pl.name+" Styles.NoItems background",
-				noItems, tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
-			assertRepointed(t, pl.name+" Styles.TitleBar",
-				pl.list.Styles.TitleBar.Render("x"),
-				tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
-			assertRepointed(t, pl.name+" Styles.PaginationStyle",
-				pl.list.Styles.PaginationStyle.Render("x"),
-				tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
-
-			if titleRun := pl.list.Styles.Title.Render("x"); strings.ContainsRune(titleRun, '\x1b') {
-				t.Errorf("%s Styles.Title emits colour %q — nothing paints the title box (the section header replaces the row), so it must carry none", pl.name, escSeq(titleRun))
-			}
-		})
-	}
+	assertRepointed(t, "Styles.PaginationStyle",
+		l.Styles.PaginationStyle.Render("x"),
+		tokenBgSeq(t, after.Canvas), tokenBgSeq(t, before.Canvas))
 }
 
-func TestRestylePath_RepointsBothFilterInputs(t *testing.T) {
-	before, after := probeThemeBefore(t), probeThemeAfter(t)
-	m := newRestyleProbeModel(t, before)
-	restyleTo(&m, after)
-
-	wantSeq := tokenFgSeq(t, after.AccentAttention)
-	staleSeq := tokenFgSeq(t, before.AccentAttention)
-
-	for _, pl := range probedLists(&m) {
-		t.Run(pl.name, func(t *testing.T) {
-			styles := pl.list.FilterInput.Styles()
-			assertRepointed(t, pl.name+" FilterInput Focused.Prompt",
-				styles.Focused.Prompt.Render(filterPromptPrefix), wantSeq, staleSeq)
-			assertRepointed(t, pl.name+" FilterInput Focused.Text",
-				styles.Focused.Text.Render("query"), wantSeq, staleSeq)
-			assertRepointed(t, pl.name+" FilterInput Cursor.Color",
-				lipgloss.NewStyle().Foreground(styles.Cursor.Color).Render("x"), wantSeq, staleSeq)
-		})
-	}
-}
-
-// bubbles/list keeps the delegate unexported, so a rendered row is the only
-// available observation.
-func TestRestylePath_RepointsBothDelegates(t *testing.T) {
+func TestRestylePath_RepointsTheSessionRows(t *testing.T) {
 	before, after := probeThemeBefore(t), probeThemeAfter(t)
 	m := newRestyleProbeModel(t, before)
 	restyleTo(&m, after)
@@ -191,26 +114,18 @@ func TestRestylePath_RepointsBothDelegates(t *testing.T) {
 	wantSeq := tokenFgSeq(t, after.TextOnSelection)
 	staleSeq := tokenFgSeq(t, before.TextOnSelection)
 
-	m.activePage = PageSessions
-	assertRepointed(t, "SessionDelegate selected-row name", m.viewSessionList(), wantSeq, staleSeq)
-
-	m.activePage = PageProjects
-	assertRepointed(t, "ProjectDelegate selected-row name", m.viewProjectList(), wantSeq, staleSeq)
+	assertRepointed(t, "the highlighted session's name", m.viewSessionList(), wantSeq, staleSeq)
 }
 
 func TestRestylePath_RepointsPreviewChrome(t *testing.T) {
 	before, after := probeThemeBefore(t), probeThemeAfter(t)
 	m := newRestyleProbeModel(t, before)
 
-	pv := newPreviewModelForHelpers(t, "alpha")
-	pv.th = before
-	m.preview = pv
-
+	m.preview.open(true)
 	restyleTo(&m, after)
 
-	assertRepointed(t, "previewModel chrome (accent.mode marker)",
-		chromeLineForTest(m.preview),
-		tokenFgSeq(t, after.AccentMode), tokenFgSeq(t, before.AccentMode))
+	assertRepointed(t, "the preview's border", m.previewBox(40, 10)[1],
+		tokenFgSeq(t, after.Border), tokenFgSeq(t, before.Border))
 }
 
 // Enough rows to paginate at the probe height: without the dot row on the
@@ -251,15 +166,8 @@ type restyledSurface struct {
 func restyledSurfaces(t *testing.T, m *Model) []restyledSurface {
 	t.Helper()
 
-	m.activePage = PageSessions
-	sessions := m.viewSessionList()
-	m.activePage = PageProjects
-	projects := m.viewProjectList()
-	m.activePage = PageSessions
-
 	return []restyledSurface{
-		{"sessions", sessions},
-		{"projects", projects},
+		{"sessions", m.viewSessionList()},
 		{"theme panel", renderThemePanel(m.themePanel, m.contentHeight(), m.themeState.active, m.colourless)},
 	}
 }

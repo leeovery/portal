@@ -35,35 +35,40 @@ type openReadMsg struct {
 }
 
 // openSession picks the session name to attach once the picker ends. Every
-// open of a listed session comes through here. One the listing found not
-// answering is read again first, since the listing may be long out of date:
-// a picker opened by a take lists its sessions as the taking terminal's take
-// detaches every client of the session, its probe among them. With no reader
-// to ask, it is refused on the listing's word.
+// open of a listed session comes through here. One that is asleep is brought
+// back first. One the listing found not answering is read again first, since
+// the listing may be long out of date: a picker opened by a take lists its
+// sessions as the taking terminal's take detaches every client of the session,
+// its probe among them. With no reader to ask, it is refused on the listing's
+// word. One on its way out is left to go, an open of it finding it gone.
 func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
-	if m.answering(name) {
+	if a := m.ending(name, openKeyGlyph); a != nil {
+		return m.sayEnding(a)
+	}
+	if m.opensAtOnce(name) {
 		m.selected = name
-		return m, tea.Quit
+		return m.quit()
+	}
+	if row := m.rowOf(name); m.asleep(row) {
+		return m.bringBack(row)
 	}
 	if m.sessionReader == nil {
 		return m.refuseNotAnswering(name)
 	}
-	m.openReadGen++
-	reader, gen := m.sessionReader, m.openReadGen
-	return m, func() tea.Msg {
+	reader := m.sessionReader
+	return m.beginOpen(name, func(gen uint64) tea.Msg {
 		s, found, err := reader.ReadSession(name)
 		return openReadMsg{gen: gen, name: name, session: s, found: found, err: err}
-	}
+	})
 }
 
-// landOpenRead acts on the read an open asked for, only if it is the last
-// open asked and the picker is still on its list with nothing over it, so a
-// read landing after the user moved on opens nothing. A session that
+// landOpenRead acts on the read an open asked for while that is still the
+// user's, so a read landing after they moved on opens nothing. A session that
 // answers is opened; so is one found gone, as an open of any row whose
 // session has since ended is, which the attach reports. One that still gives
 // no answer is refused, its row as the listing left it.
 func (m Model) landOpenRead(msg openReadMsg) (tea.Model, tea.Cmd) {
-	if msg.gen != m.openReadGen || m.activePage != PageSessions || m.modal != modalNone {
+	if !m.landOpen(msg.gen) {
 		return m, nil
 	}
 	switch {
@@ -73,31 +78,35 @@ func (m Model) landOpenRead(msg openReadMsg) (tea.Model, tea.Cmd) {
 		return m.refuseNotAnswering(msg.name)
 	}
 	m.selected = msg.name
-	return m, tea.Quit
+	return m.quit()
 }
 
-// refuseNotAnswering flashes why the session name was not opened.
+// refuseNotAnswering has why the session name was not opened told.
 func (m Model) refuseNotAnswering(name string) (tea.Model, tea.Cmd) {
-	return m.flashError(fmt.Errorf("session %s is not answering; nothing was opened", name))
+	m.failures.add(FailureOf(name, fmt.Errorf("session %s is not answering; nothing was opened", m.calledOnRow(name))))
+	return m, nil
 }
 
-// answering reports whether the listed session name answered its listing; one
-// not listed is taken as answering, there being nothing to say otherwise.
-func (m Model) answering(name string) bool {
-	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == name })
-	return i < 0 || !m.sessions[i].NotAnswering
+// opensAtOnce reports whether the session name can be attached as it was
+// listed: running, and answering. One not listed is taken as both, there being
+// nothing to say otherwise.
+func (m Model) opensAtOnce(name string) bool {
+	row := m.rowOf(name)
+	return !row.NotAnswering && !m.asleep(row)
 }
 
 // takeInRead puts a fresh read of one session into its row, so the row shows
 // what the read found rather than what the last listing did. A session the
-// listing doesn't hold gets no row: only a listing adds one.
-func (m *Model) takeInRead(s Session) {
+// listing doesn't hold gets no row: only a listing adds one. It reports whether
+// the row changed.
+func (m *Model) takeInRead(s Session) bool {
 	i := slices.IndexFunc(m.sessions, func(r Session) bool { return r.Name == s.Name })
-	if i < 0 || m.sessions[i] == s {
-		return
+	if i < 0 || m.sessions[i].same(s) {
+		return false
 	}
 	// A copy, since earlier values of the model share the listing's array.
 	m.sessions = slices.Clone(m.sessions)
 	m.sessions[i] = s
 	m.rebuildSessionList()
+	return true
 }

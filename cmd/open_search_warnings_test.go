@@ -3,7 +3,6 @@ package cmd
 import (
 	"bytes"
 	"errors"
-	"image/color"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -29,7 +28,7 @@ func wantWarningOutput(warnings []warning.Warning) string {
 
 // searchTeardownModel drives a picker-routed search to the gate where its
 // decision resolves, carrying the warnings its bootstrap left on the model.
-func searchTeardownModel(t *testing.T, decide func() (string, error), warnings []warning.Warning) tui.Model {
+func searchTeardownModel(t *testing.T, decide func() (tui.Session, error), warnings []warning.Warning) tui.Model {
 	t.Helper()
 
 	receiver := tea.Cmd(func() tea.Msg { return tui.BootstrapProgressMsg{Index: 1} })
@@ -60,7 +59,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 	}
 
 	t.Run("it owes the buffered set when the loading gate quit on a named session", func(t *testing.T) {
-		model := searchTeardownModel(t, func() (string, error) { return "portal-a1b2", nil }, warnings)
+		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }, warnings)
 		if !model.SearchAttached() {
 			t.Fatal("model must record the search attach")
 		}
@@ -70,7 +69,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 
 	t.Run("it owes the buffered set when the loading gate quit on a failed session-list read", func(t *testing.T) {
 		readErr := errors.New("no server running")
-		model := searchTeardownModel(t, func() (string, error) { return "", readErr }, warnings)
+		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{}, readErr }, warnings)
 		if !errors.Is(model.SearchError(), readErr) {
 			t.Fatalf("SearchError() = %v, want %v", model.SearchError(), readErr)
 		}
@@ -79,7 +78,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 	})
 
 	t.Run("it owes what the notice band shows until Esc dismisses it", func(t *testing.T) {
-		model := searchTeardownModel(t, func() (string, error) { return "", nil }, warnings)
+		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{}, nil }, warnings)
 		if model.SearchAttached() || model.SearchError() != nil {
 			t.Fatal("a picker decision records neither an attach nor an error")
 		}
@@ -91,7 +90,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 	})
 
 	t.Run("it owes nothing when no warnings accumulated", func(t *testing.T) {
-		model := searchTeardownModel(t, func() (string, error) { return "portal-a1b2", nil }, nil)
+		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }, nil)
 
 		assertOwed(t, model.WarningsOwedAtTeardown(), nil, "nothing was accumulated to owe")
 	})
@@ -101,7 +100,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 		var model tea.Model = tui.Build(tui.Deps{
 			Lister:           fakePickerLister(),
 			ProgressReceiver: receiver,
-			Search:           &tui.SearchForm{Term: "port", Decide: func() (string, error) { return "portal-a1b2", nil }},
+			Search:           &tui.SearchForm{Term: "port", Decide: func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }},
 		})
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		model, _ = model.Update(tui.BootstrapCompleteMsg{Warnings: warnings})
@@ -123,7 +122,7 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 		var model tea.Model = tui.Build(tui.Deps{
 			Lister:           fakePickerLister(),
 			ProgressReceiver: receiver,
-			Search:           &tui.SearchForm{Term: "port", Decide: func() (string, error) { return "portal-a1b2", nil }},
+			Search:           &tui.SearchForm{Term: "port", Decide: func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }},
 		})
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		model, _ = model.Update(tui.LoadingMinElapsedMsg{})
@@ -148,17 +147,13 @@ func TestWarningsOwedAtTeardown(t *testing.T) {
 func TestFinishTUI(t *testing.T) {
 	t.Run("it writes the owed warnings once, before the connect", func(t *testing.T) {
 		warnings := soakedWarnings()
-		model := searchTeardownModel(t, func() (string, error) { return "portal-a1b2", nil }, warnings)
-		model = withCapturedBackground(t, model)
+		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }, warnings)
 
-		var canvas, stderr bytes.Buffer
-		var canvasAtConnect, warningsAtConnect string
-		connector := &observingConnector{onConnect: func() {
-			canvasAtConnect = canvas.String()
-			warningsAtConnect = stderr.String()
-		}}
+		var stderr bytes.Buffer
+		var warningsAtConnect string
+		connector := &observingConnector{onConnect: func() { warningsAtConnect = stderr.String() }}
 
-		if err := finishTUI(model, connector, &canvas, &stderr); err != nil {
+		if err := finishTUI(model, connector, &stderr); err != nil {
 			t.Fatalf("finishTUI: %v", err)
 		}
 
@@ -169,26 +164,7 @@ func TestFinishTUI(t *testing.T) {
 		if stderr.String() != want {
 			t.Errorf("stderr after teardown = %q, want %q — the owed set is written exactly once", stderr.String(), want)
 		}
-		if canvasAtConnect == "" {
-			t.Error("nothing written to the canvas writer at connect, want the set-back — the attach leaves Portal's colour stuck otherwise")
-		}
 	})
-}
-
-// withCapturedBackground gives the model an original background differing from
-// its canvas, which is what the restore's echo guard needs before it writes.
-func withCapturedBackground(t *testing.T, m tui.Model) tui.Model {
-	t.Helper()
-
-	updated, _ := m.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 0x12, G: 0x34, B: 0x56, A: 0xff}})
-	next, ok := updated.(tui.Model)
-	if !ok {
-		t.Fatalf("model type = %T, want tui.Model", updated)
-	}
-	if next.OriginalBackground() == "" {
-		t.Fatal("model must have captured an original background")
-	}
-	return next
 }
 
 // observingConnector reports what had already been written when the connect
@@ -215,8 +191,8 @@ func TestFinishTUI_UnreadWarnings(t *testing.T) {
 			t.Fatal("both gates are satisfied; the loading page must have dismissed")
 		}
 
-		var canvas, stderr bytes.Buffer
-		if err := finishTUI(updated, &observingConnector{onConnect: func() {}}, &canvas, &stderr); err != nil {
+		var stderr bytes.Buffer
+		if err := finishTUI(updated, &observingConnector{onConnect: func() {}}, &stderr); err != nil {
 			t.Fatalf("finishTUI: %v", err)
 		}
 
@@ -237,8 +213,8 @@ func TestFinishTUI_UnreadWarnings(t *testing.T) {
 			t.Fatalf("ActivePage() = %d, want PageLoading — the pad has not elapsed", updated.ActivePage())
 		}
 
-		var canvas, stderr bytes.Buffer
-		if err := finishTUI(updated, &observingConnector{onConnect: func() {}}, &canvas, &stderr); err != nil {
+		var stderr bytes.Buffer
+		if err := finishTUI(updated, &observingConnector{onConnect: func() {}}, &stderr); err != nil {
 			t.Fatalf("finishTUI: %v", err)
 		}
 

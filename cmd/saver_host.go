@@ -14,7 +14,7 @@ import (
 )
 
 // signalProcess signals a process the saver's lifecycle has proved the saver's
-// daemon. cmd's TestMain makes it panic: the pids a test's backend reports
+// daemon, or Portal itself. cmd's TestMain makes it panic: the pids a test's backend reports
 // are no processes of the test's.
 var signalProcess = syscall.Kill
 

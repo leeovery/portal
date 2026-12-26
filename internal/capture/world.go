@@ -1,0 +1,379 @@
+package capture
+
+import (
+	"slices"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/tui"
+)
+
+// The world the list was designed over: forty sessions of five
+// groups' work, as the picked frames in testdata/picked have them.
+
+// fixtureNow is when every fixture is drawn, so its rows' ages never move.
+var fixtureNow = time.Date(2026, time.December, 24, 12, 0, 0, 0, time.UTC)
+
+func fixtureClock() time.Time { return fixtureNow }
+
+// being is what a session's agent is doing, and for how long it has been.
+func being(mark agents.Mark, age time.Duration) agents.Doing {
+	return agents.Doing{Mark: mark, Since: fixtureNow.Add(-age)}
+}
+
+const day = 24 * time.Hour
+
+// designedSession is a session of the designed world: where it lives, what its
+// label says it's on, and what it's doing or, with no mark, that it sleeps.
+func designedSession(place, label string, state agents.Doing, asleep bool) tui.Session {
+	dir := designedDir(place)
+	return tui.Session{Name: label, Label: label, Project: dir, Dir: dir, Doing: state, Asleep: asleep}
+}
+
+func designedDir(place string) string {
+	if place == "sundial" {
+		return fixtureHome + "/Sites/sundial"
+	}
+	return fixtureHome + "/Code/" + place
+}
+
+// designedSessions are the world's, those of one age in the order given.
+func designedSessions() []tui.Session {
+	sessions := unorderedDesignedSessions()
+	for i := range sessions {
+		sessions[i].Doing.Since = sessions[i].Doing.Since.Add(-time.Duration(i) * time.Second)
+	}
+	return sessions
+}
+
+func unorderedDesignedSessions() []tui.Session {
+	awake := func(place, label string, mark agents.Mark, age time.Duration) tui.Session {
+		return designedSession(place, label, being(mark, age), false)
+	}
+	asleep := func(place, label string, days int) tui.Session {
+		return designedSession(place, label, being(agents.Shell, time.Duration(days)*day), true)
+	}
+	return []tui.Session{
+		awake("harbour/api", "duplicate invoices", agents.Asking, 4*time.Minute),
+		awake("harbour/infra", "move secrets out of the cluster", agents.Finished, 22*time.Minute),
+		awake("harbour/api", "worker shutdown breaks jobs", agents.Working, 3*time.Minute),
+		awake("harbour/web", "sign-in redirects twice", agents.Working, 11*time.Minute),
+		awake("harbour/workflows", "upgrade the engine", agents.Idle, 2*time.Hour),
+		asleep("harbour/infra", "cost alert overnight", 1),
+		asleep("harbour/k8s", "resize the node pool", 2),
+		asleep("harbour/api", "retry failed webhooks", 3),
+		asleep("harbour/web", "new billing page", 3),
+		asleep("harbour/docs", "on-call runbook", 4),
+		asleep("harbour/api", "rate limits per key", 5),
+		asleep("harbour/infra", "restore drill", 6),
+		asleep("harbour/workflows", "nightly export", 8),
+		asleep("harbour/web", "dark mode", 12),
+		awake("orchard/shop", "checkout on small screens", agents.Asking, time.Hour),
+		awake("orchard/data", "compare the two models", agents.Finished, 2*time.Hour),
+		asleep("orchard/shop", "photo uploads", 2),
+		asleep("orchard/lab", "search ranking", 5),
+		asleep("orchard/data", "clean the import", 9),
+		awake("lumen/web", "booking calendar", agents.Idle, 5*time.Hour),
+		asleep("lumen/web", "opening hours", 4),
+		asleep("lumen/api", "email templates", 7),
+		awake("atelier", "new look for settings", agents.Asking, 12*time.Minute),
+		awake("quill", "cut the start-up time", agents.Finished, 35*time.Minute),
+		awake("relay", "why messages arrive twice", agents.Finished, 3*time.Hour),
+		awake("tessera", "shape the importer", agents.Working, time.Minute),
+		awake("kiln", "tidy the shell setup", agents.Working, 26*time.Minute),
+		awake("loom", "pick the icons", agents.Idle, 4*time.Hour),
+		awake("marlow", "reading list", agents.Idle, 6*time.Hour),
+		awake("sundial", "dev server", agents.Shell, 2*time.Minute),
+		asleep("pebble", "fix the feed", 1),
+		asleep("foxglove", "release notes", 2),
+		asleep("tessera", "sync conflicts", 2),
+		asleep("relay", "usage page", 3),
+		asleep("thicket", "weather widget", 4),
+		asleep("quill", "print styles", 5),
+		asleep("atelier", "keyboard shortcuts", 6),
+		asleep("loom", "old exports", 9),
+		asleep("kiln", "new laptop", 11),
+		asleep("marlow", "search", 14),
+	}
+}
+
+// designedProjects are the world's groups by their folders, but for relay,
+// which its own setting puts in orchard, and sundial, under none of them.
+func designedProjects(hidden ...string) *fakeProjectStore {
+	code := fixtureHome + "/Code"
+	groups := []project.Group{
+		{Name: "harbour", Folders: []string{code + "/harbour"}},
+		{Name: "lumen", Folders: []string{code + "/lumen"}},
+		{Name: "orchard", Folders: []string{code + "/orchard"}},
+		{Name: "personal", Folders: []string{code}},
+	}
+	for i := range groups {
+		groups[i].Hidden = slices.Contains(hidden, groups[i].Name)
+	}
+	return &fakeProjectStore{
+		projects: []project.Project{
+			{Path: code + "/harbour/api", Name: "api"},
+			{Path: code + "/relay", Name: "relay", Group: "orchard"},
+			{Path: fixtureHome + "/Sites/sundial", Name: "sundial"},
+		},
+		groups: groups,
+	}
+}
+
+// The terminals the design was drawn at: a tablet's, held upright, and a
+// phone's.
+var (
+	tabletSize = Size{Width: 108, Height: 44}
+	phoneSize  = Size{Width: 73, Height: 36}
+)
+
+func sessionsByStateFixture() *Fixture {
+	return &Fixture{
+		name:          "sessions-by-state",
+		Lister:        &fakeLister{sessions: designedSessions()},
+		projectStore:  designedProjects(),
+		projectEditor: fakeProjectEditor{},
+		aliasEditor:   fakeAliasEditor{aliases: map[string]string{"api": fixtureHome + "/Code/harbour/api"}},
+		initialMode:   prefs.ModeByState,
+		initialCursor: "duplicate invoices",
+		frame:         tabletSize,
+	}
+}
+
+func sessionsByStatePhoneFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.frame = "sessions-by-state-phone", phoneSize
+	return fx
+}
+
+// A list with room for a word on each state, though no heading needs one, and
+// for more of every name.
+func sessionsByStateWideFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.frame = "sessions-by-state-wide", Size{Width: 173, Height: 53}
+	return fx
+}
+
+// The narrowest terminal: no place, and the order in use alone.
+func sessionsByStateNarrowFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.frame = "sessions-by-state-narrow", Size{Width: 40, Height: 30}
+	return fx
+}
+
+// Without colour, each state's mark, the order in use and the chosen row are
+// all still told apart.
+func sessionsByStateColourlessFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.noColor = "sessions-by-state-colourless", true
+	return fx
+}
+
+// The cursor far down the list, which has scrolled with it past the headings.
+func sessionsScrolledFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialCursor = "sessions-scrolled", "keyboard shortcuts"
+	return fx
+}
+
+func sessionsMostRecentFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialMode = "sessions-most-recent", prefs.ModeMostRecent
+	return fx
+}
+
+func sessionsByGroupFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialMode = "sessions-by-group", prefs.ModeByGroup
+	fx.projectStore = designedProjects("lumen")
+	return fx
+}
+
+// One session of a group's that isn't answering, in its place there as ever.
+func sessionsNotAnsweringByGroupFixture() *Fixture {
+	fx := sessionsByGroupFixture()
+	fx.name = "sessions-not-answering-by-group"
+	for i, s := range fx.Lister.sessions {
+		if s.Name == "worker shutdown breaks jobs" {
+			fx.Lister.sessions[i].NotAnswering, fx.Lister.sessions[i].Doing = true, agents.Doing{}
+		}
+	}
+	return fx
+}
+
+// One group folded, and another's asleep sessions opened, the cursor on the
+// line that opened them.
+func sessionsByGroupFoldedFixture() *Fixture {
+	fx := sessionsByGroupFixture()
+	fx.name = "sessions-by-group-folded"
+	fx.folds = prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"orchard"}}
+	fx.initialCursor = "photo uploads"
+	return fx
+}
+
+// The cursor on a line that is no session's: a group's heading, and its asleep ones'.
+// The footer names what works there, → first.
+func sessionsOnAHeadingFixture() *Fixture {
+	fx := sessionsByGroupFixture()
+	fx.name, fx.captureKeys = "sessions-on-a-heading", []tea.KeyPressMsg{{Code: tea.KeyUp}}
+	return fx
+}
+
+func sessionsOnTheAsleepFixture() *Fixture {
+	fx := sessionsByGroupFixture()
+	fx.name, fx.initialCursor = "sessions-on-the-asleep", "upgrade the engine"
+	fx.captureKeys, fx.frame = []tea.KeyPressMsg{arrowDown()}, harnessSize
+	return fx
+}
+
+// After a restart every group is its heading and its asleep sessions' line.
+func sessionsRestartedByGroupPhoneFixture() *Fixture {
+	fx := sessionsRestartedPhoneFixture()
+	fx.name, fx.initialMode = "sessions-restarted-by-group-phone", prefs.ModeByGroup
+	return fx
+}
+
+// One group shown alone, from the groups card, whose cursor opens on it.
+func sessionsOneGroupFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.projectStore = "sessions-one-group", designedProjects("lumen")
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('g'), keyEnter()}
+	return fx
+}
+
+// A group shown alone that no session is in.
+func sessionsOneGroupEmptyFixture() *Fixture {
+	fx := sessionsOneGroupFixture()
+	fx.name = "sessions-one-group-empty"
+	fx.projectStore.groups = slices.Insert(fx.projectStore.groups, 1, project.Group{Name: "quarry"})
+	fx.captureKeys = slices.Insert(fx.captureKeys, 1, arrowDown())
+	return fx
+}
+
+// Two marked, one of them in another group than the one then shown alone.
+func sessionsPickNotShownFixture() *Fixture {
+	fx := sessionsOneGroupFixture()
+	fx.name = "sessions-pick-not-shown"
+	fx.captureKeys = slices.Concat(keysTyping("m"), []tea.KeyPressMsg{arrowDown()}, keysTyping("m"), []tea.KeyPressMsg{{Code: tea.KeyUp}}, fx.captureKeys)
+	return fx
+}
+
+// A session just snoozed: the band saying so and how it comes back, the session
+// at the head of the asleep ones, and the cursor on the next.
+func sessionsSnoozedFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialCursor = "sessions-snoozed", "pick the icons"
+	fx.captureKeys, fx.landsLastKeyRead = keysTyping("z"), true
+	return fx
+}
+
+// The box open over the list and what is typed in it finding a hidden group's
+// sessions, asleep ones among them.
+func sessionsFindingFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.projectStore = "sessions-finding", designedProjects("harbour")
+	fx.captureKeys = finding("harb")
+	return fx
+}
+
+func sessionsFindingPhoneFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.frame = "sessions-finding-phone", phoneSize
+	return fx
+}
+
+func sessionsFindingNothingFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.captureKeys = "sessions-finding-nothing", finding("harbor")
+	return fx
+}
+
+// The box closed on what it found, whose footer names the keys that act on a match.
+func sessionsFoundFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.captureKeys = "sessions-found", append(finding("harb"), tea.KeyPressMsg{Code: tea.KeyTab})
+	return fx
+}
+
+func sessionsFoundPhoneFixture() *Fixture {
+	fx := sessionsFoundFixture()
+	fx.name, fx.frame = "sessions-found-phone", phoneSize
+	return fx
+}
+
+// The one session found killed, the keys still the list's.
+func sessionsFoundLastKilledFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.landsEveryRead = "sessions-found-last-killed", true
+	fx.captureKeys = slices.Concat(finding("duplicate"), []tea.KeyPressMsg{{Code: tea.KeyTab}}, keysTyping("ky"))
+	return fx
+}
+
+// The first look at the list after a restart: every session asleep, those that
+// ran until then first. Its groups are those the picked frame has, drawn before
+// folders of one's own were a group.
+func sessionsRestartedFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name = "sessions-restarted"
+	fx.Lister = &fakeLister{sessions: stoppedSessions(designedSessions())}
+	fx.projectStore.groups = slices.DeleteFunc(fx.projectStore.groups, func(g project.Group) bool { return g.Name == "personal" })
+	fx.projectStore.projects = slices.DeleteFunc(fx.projectStore.projects, func(p project.Project) bool { return p.Name == "relay" })
+	fx.stop = tui.Stop{At: time.Date(2026, time.December, 24, 8, 12, 0, 0, time.UTC), Restarted: true, Untold: true}
+	return fx
+}
+
+func sessionsRestartedPhoneFixture() *Fixture {
+	fx := sessionsRestartedFixture()
+	fx.name, fx.frame = "sessions-restarted-phone", phoneSize
+	return fx
+}
+
+// A restart the day before, with a session whose resume command is eager
+// running since.
+func sessionsRestartedEagerFixture() *Fixture {
+	fx := sessionsRestartedFixture()
+	fx.name = "sessions-restarted-eager"
+	fx.stop.At = fx.stop.At.Add(-day)
+	fx.initialCursor = "new look for settings"
+	eager := &fx.Lister.sessions[0]
+	eager.Asleep, eager.Slept, eager.Doing = false, tui.SleptSince, being(agents.Working, 2*time.Minute)
+	return fx
+}
+
+// A logout or a crash, which no machine's start dates.
+func sessionsStoppedFixture() *Fixture {
+	fx := sessionsRestartedFixture()
+	fx.name, fx.stop.Restarted = "sessions-stopped", false
+	return fx
+}
+
+// stoppedSessions is sessions once a stop has ended each that was running.
+func stoppedSessions(sessions []tui.Session) []tui.Session {
+	for i := range sessions {
+		sessions[i].Slept = tui.SleptAtStop
+		if sessions[i].Asleep {
+			sessions[i].Slept = tui.SleptBefore
+		}
+		sessions[i].Asleep = true
+	}
+	return sessions
+}
+
+// finding is the keys that open the box and type text in it.
+func finding(text string) []tea.KeyPressMsg { return append(keysTyping("/"), keysTyping(text)...) }
+
+// atWork is sessions doing what a few sessions are doing at any moment, each
+// for longer than the last: all but those that say otherwise themselves.
+func atWork(sessions []tui.Session) []tui.Session {
+	marks := []agents.Mark{agents.Working, agents.Asking, agents.Idle, agents.Finished, agents.Shell}
+	out := slices.Clone(sessions)
+	for i := range out {
+		if s := &out[i]; !s.NotAnswering && s.Doing.Since.IsZero() {
+			s.Doing = being(marks[i%len(marks)], time.Duration(3+i*i*7)*time.Minute)
+		}
+	}
+	return out
+}

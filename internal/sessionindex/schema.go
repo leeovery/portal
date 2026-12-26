@@ -46,6 +46,7 @@ type Index struct {
 	SavedAt time.Time
 
 	sessions []Entry
+	stop     Stop
 	// changes are the mutations made through Index's methods since it was
 	// read, logged by Update once its write lands.
 	changes []change
@@ -67,27 +68,32 @@ func (idx *Index) Entries() []Entry { return slices.Clone(idx.sessions) }
 func (idx *Index) Len() int { return len(idx.sessions) }
 
 // Entry is one session. Label is empty while the session shows its name. Dir
-// is where Portal minted the session; Cwd is where the saver last saw it. A
-// creation is CreatedAt, with PID, the process the session runs, zero where
-// none was recorded. ScrollbackFile holds the session's saved scrollback, and
-// ScreenFile the last screen saved of a full-screen program it was running,
-// for its preview alone; each is relative to the state directory. Owed marks an
-// entry whose session ended with no saver to see it end, or in a mass vanish
-// the saver takes for a crash, or whose restore its helper hasn't finished,
-// which every restore brings back and no saver drops until the helper of a
-// restore that made it has finished, or a claim has found it live once no
-// restore of it is unfinished; an index written before the mark reads with
-// none owed.
+// is where Portal minted the session, and Project the project that is in (see
+// RecordProject); Cwd is where the saver last saw it. A creation is CreatedAt,
+// with PID, the process the session runs, zero where none was recorded.
+// ScrollbackFile holds the session's saved scrollback, and ScreenFile the last
+// screen saved of a full-screen program it was running, for its preview alone;
+// each is relative to the state directory. Owed marks an entry whose session
+// ended with no saver to see it end, or in a mass vanish the saver takes for a
+// crash, or in a snooze, or whose restore its helper hasn't finished, which
+// every restore brings back and no saver drops until the helper of a restore
+// that made it has finished, or it has been found live once no restore or
+// snooze of it is unfinished, by the saver where Asleep says it was left so,
+// and by any claim where it doesn't; an index written before the mark reads
+// with none owed. Asleep is when that session was left asleep and by what, zero
+// for one that has been made again since.
 type Entry struct {
 	Name           string    `json:"name"`
 	Label          string    `json:"label,omitempty"`
 	Dir            string    `json:"dir,omitempty"`
+	Project        string    `json:"project,omitempty"`
 	Cwd            string    `json:"cwd,omitempty"`
 	CreatedAt      time.Time `json:"created_at,omitzero"`
 	PID            int       `json:"pid,omitempty"`
 	ScrollbackFile string    `json:"scrollback_file,omitempty"`
 	ScreenFile     string    `json:"screen_file,omitempty"`
 	Owed           bool      `json:"owed,omitempty"`
+	Asleep         Asleep    `json:"asleep,omitzero"`
 
 	// unknown holds the members this version does not model, as a JSON
 	// object, kept as a string so an Entry stays comparable.
@@ -101,6 +107,7 @@ type (
 	indexFields struct {
 		Version  int       `json:"version"`
 		SavedAt  time.Time `json:"saved_at"`
+		Stop     Stop      `json:"stop,omitzero"`
 		Sessions []Entry   `json:"sessions"`
 	}
 	entryFields Entry
@@ -112,7 +119,7 @@ var (
 )
 
 func (idx Index) MarshalJSON() ([]byte, error) {
-	return marshalWithUnknown(indexFields{Version: idx.Version, SavedAt: idx.SavedAt, Sessions: idx.sessions}, idx.unknown)
+	return marshalWithUnknown(indexFields{Version: idx.Version, SavedAt: idx.SavedAt, Stop: idx.stop, Sessions: idx.sessions}, idx.unknown)
 }
 
 func (idx *Index) UnmarshalJSON(data []byte) error {
@@ -121,7 +128,7 @@ func (idx *Index) UnmarshalJSON(data []byte) error {
 	if err != nil {
 		return err
 	}
-	*idx = Index{Version: fields.Version, SavedAt: fields.SavedAt, sessions: fields.Sessions, unknown: unknown}
+	*idx = Index{Version: fields.Version, SavedAt: fields.SavedAt, stop: fields.Stop, sessions: fields.Sessions, unknown: unknown}
 	return nil
 }
 
@@ -262,7 +269,9 @@ func Encode(idx Index) ([]byte, error) {
 // other version may not share), and an entry with an empty or repeated name.
 // Members this version does not model are kept, for Encode to write again,
 // but for one spelling a known key in another case. A known key given twice,
-// on the root or an entry, in one spelling or two, is an error too.
+// on the root or an entry, in one spelling or two, is an error too. An entry
+// recording its session as left asleep is owed, whatever its owed member says,
+// and a record of another creation than the entry's is none.
 func Decode(data []byte) (Index, error) {
 	var head struct {
 		Version *int `json:"version"`
@@ -294,6 +303,8 @@ func Decode(data []byte) (Index, error) {
 	if idx.sessions == nil {
 		idx.sessions = []Entry{}
 	}
+	idx.forgetRemade()
+	idx.oweAsleep()
 	return idx, nil
 }
 

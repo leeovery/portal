@@ -367,6 +367,25 @@ func TestPickerLabeller(t *testing.T) {
 		}
 	})
 
+	t.Run("it names a labelled session that does not answer, or has gone, by its label", func(t *testing.T) {
+		for want, stage := range map[string]func(*backendtest.Fake){
+			"session dotfiles is not answering; its label is unchanged": func(fake *backendtest.Fake) { fake.StopAnswering(currentSessionName) },
+			"No session found: dotfiles":                                func(fake *backendtest.Fake) { fake.Remove(currentSessionName) },
+		} {
+			fake, dir := stageRename(t)
+			labelLive(t, dir, "dotfiles")
+			stage(fake)
+
+			if err := label(fake, "api work"); err == nil || err.Error() != want {
+				t.Errorf("error = %v, want %q", err, want)
+			}
+			if _, _, err := runRootCmd(t, "rename", "api work"); err == nil || err.Error() != want {
+				t.Errorf("portal rename = %v, want %q: it was given no name", err, want)
+			}
+			assertLabel(t, dir, currentSessionName, "dotfiles")
+		}
+	})
+
 	t.Run("it words a session gone since the listing as kill does, writing nothing", func(t *testing.T) {
 		fake, dir := stageRename(t)
 		fake.Remove(currentSessionName)

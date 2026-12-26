@@ -5,11 +5,11 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/leeovery/portal/cmd/bootstrap"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
 )
 
@@ -22,8 +22,7 @@ var killCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		ctx := bootstrap.WithProgressEmitter(cmd.Context(), waitNotice(cmd.ErrOrStderr()))
-		err = killSession(ctx, b, args[0], "cli")
+		err = killSession(noticingWaits(cmd), b, args[0], "cli")
 		if _, ok := errors.AsType[discardedError](err); ok {
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), discardedCopy+"\n", args[0])
 			return nil
@@ -37,9 +36,8 @@ var killCmd = &cobra.Command{
 const discardedCopy = "Discarded %s, which wasn't running: Portal won't bring it back."
 
 // discardedError is killSession's answer for a session not running whose
-// saved entry it removed. portal kill counts that a kill, a saved session
-// discarded; the picker, which lists only live sessions, reports the session
-// gone, as gone carries it.
+// saved entry it removed: a kill, which portal kill words as a session
+// discarded.
 type discardedError struct{ gone error }
 
 func (e discardedError) Error() string { return e.gone.Error() }
@@ -58,8 +56,14 @@ func (e discardedError) Unwrap() error { return e.gone }
 // every listing hides them: killing the saver would mark every saved session
 // not running owed a restore.
 func killSession(ctx context.Context, b backend.Backend, name, via string) error {
+	return killCalled(ctx, b, tui.Session{Name: name}, via)
+}
+
+// killCalled is killSession of s, called in every message by the text its row shows.
+func killCalled(ctx context.Context, b backend.Backend, s tui.Session, via string) error {
+	name, called := s.Name, s.DisplayName()
 	if backend.IsPortalOwned(name) {
-		gone, _ := sessionGoneError(name, backend.ErrNoSuchSession)
+		gone, _ := sessionGoneError(called, backend.ErrNoSuchSession)
 		return gone
 	}
 	killed := b.Kill(ctx, name)
@@ -72,20 +76,20 @@ func killSession(ctx context.Context, b backend.Backend, name, via string) error
 		killed = b.Kill(ctx, name)
 	}
 	if killed != nil && !notRunning(killed) {
-		return killError(name, killed)
+		return killError(called, killed)
 	}
 	removed, err := forgetSession(name, via)
 	switch {
 	case killed == nil && err != nil:
-		return fmt.Errorf("killed %s, but could not remove it from the session index: %w", name, err)
+		return fmt.Errorf("killed %s, but could not remove it from the session index: %w", called, err)
 	case killed == nil:
 		return nil
 	case err != nil:
-		return fmt.Errorf("%w, and its session index entry could not be removed: %w", killError(name, killed), err)
+		return fmt.Errorf("%w, and its session index entry could not be removed: %w", killError(called, killed), err)
 	case !removed:
-		return killError(name, killed)
+		return killError(called, killed)
 	}
-	return discardedError{gone: killError(name, killed)}
+	return discardedError{gone: killError(called, killed)}
 }
 
 // notRunning reports whether err, a kill's, is the backend's refusal of a
@@ -133,29 +137,29 @@ func forgetSession(name, via string) (removed bool, err error) {
 	return removed, err
 }
 
-// killError words the backend's refusals for the user; any other failure is
-// returned as the backend gave it.
-func killError(name string, err error) error {
-	if fault, ok := sessionFault(name, err, "the kill may still land"); ok {
+// killError words the backend's refusals of the session called called for the user;
+// any other failure is returned as the backend gave it.
+func killError(called string, err error) error {
+	if fault, ok := sessionFault(called, err, "the kill may still land"); ok {
 		return fault
 	}
 	return err
 }
 
-// sessionFault words err as a failure of the session name itself, for the
-// user: gone, held under another spelling, refusing connections, or not
+// sessionFault words err as a failure of the session itself, called as the user
+// knows it: gone, held under another spelling, refusing connections, or not
 // answering, where unanswered says what that leaves. It reports whether err
 // was one; any other failure is not the session's.
-func sessionFault(name string, err error, unanswered string) (error, bool) {
-	if gone, ok := sessionGoneError(name, err); ok {
+func sessionFault(called string, err error, unanswered string) (error, bool) {
+	if gone, ok := sessionGoneError(called, err); ok {
 		return gone, true
 	}
 	switch {
 	// ErrRefusing wraps ErrTimeout, so it is asked first.
 	case errors.Is(err, zmx.ErrRefusing):
-		return fmt.Errorf("session %s refuses connections: %s", name, stillHeld), true
+		return fmt.Errorf("session %s refuses connections: %s", called, stillHeld), true
 	case errors.Is(err, backend.ErrTimeout):
-		return fmt.Errorf("session %s is not answering; %s", name, unanswered), true
+		return fmt.Errorf("session %s is not answering; %s", called, unanswered), true
 	}
 	return nil, false
 }
@@ -165,28 +169,33 @@ func sessionFault(name string, err error, unanswered string) (error, bool) {
 // listen backlog full refuses for a moment.
 const stillHeld = "a zmx process may still hold it; try again in a moment"
 
-// sessionGoneError words a refusal of name as one the backend does not hold,
-// naming the spelling it does hold where there is one, and reports whether
-// err was such a refusal.
-func sessionGoneError(name string, err error) (error, bool) {
+// sessionGoneError words a refusal of the session called called as one the
+// backend does not hold, naming the spelling it does hold where there is one,
+// and reports whether err was such a refusal.
+func sessionGoneError(called string, err error) (error, bool) {
 	if held, ok := errors.AsType[*backend.HeldAsError](err); ok {
-		return fmt.Errorf("No session found: %s; did you mean %s?", name, held.Held), true //nolint:staticcheck // user-facing message per spec
+		return fmt.Errorf("No session found: %s; did you mean %s?", called, held.Held), true //nolint:staticcheck // user-facing message per spec
 	}
 	if errors.Is(err, backend.ErrNoSuchSession) {
-		return fmt.Errorf("No session found: %s", name), true //nolint:staticcheck // user-facing message per spec
+		return fmt.Errorf("No session found: %s", called), true //nolint:staticcheck // user-facing message per spec
 	}
 	return nil, false
 }
 
-// pickerKiller kills from the picker as portal kill does, but for a session
-// gone by the kill, which it reports gone: the picker lists live sessions.
+// pickerKiller kills from the picker as portal kill does, one asleep, or that
+// ended since it was listed, discarded without a word: its row goes.
 type pickerKiller struct {
 	ctx context.Context
 	b   backend.Backend
 }
 
 func (k pickerKiller) KillSession(name string) error {
-	return killSession(k.ctx, k.b, name, "tui")
+	// The kill takes the entry, and its label with it.
+	err := killCalled(k.ctx, k.b, recordedSession(name), "tui")
+	if _, ok := errors.AsType[discardedError](err); ok {
+		return nil
+	}
+	return err
 }
 
 // askedKiller kills on y at the prompt the kill key asked for, counting the

@@ -3,6 +3,7 @@
 package zmxtest
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -28,9 +29,9 @@ func mustCreateRunning(t *testing.T, b *zmx.Backend, name string, command ...str
 
 func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
 
-// hiddenSettle is the wait of the case whose daemon was never told to go: it
-// is waited out whole. The case of a daemon that will not die waits settle's.
-const hiddenSettle = time.Second
+// staysFor is the wait of the cases whose daemon won't go until it is sent
+// SIGKILL: it is waited out whole.
+const staysFor = time.Second
 
 // Each case drives teardown directly while the session's daemon is out of
 // zmx's reach; New's own cleanup then finds nothing left.
@@ -45,13 +46,16 @@ func TestTeardown(t *testing.T) {
 		rec := &harnesstest.Recorder{}
 		start := time.Now()
 
-		teardown(t.Context(), rec, b, settle)
+		teardown(t.Context(), rec, b, staysFor)
 
-		if took := time.Since(start); took > 20*time.Second {
+		if took := time.Since(start); took > staysFor+settle+10*time.Second {
 			t.Errorf("teardown took %s", took)
 		}
 		if !rec.Failed() || !strings.Contains(rec.Report(), "survived their kill") {
 			t.Errorf("teardown reported %s, want the surviving daemon", rec.Report())
+		}
+		if waited := fmt.Sprintf("child of %d, is ", daemon); !strings.Contains(rec.Report(), waited) || !strings.Contains(rec.Report(), `running ["sleep" "1000"]`) {
+			t.Errorf("teardown reported %s, want what the daemon would wait for named", rec.Report())
 		}
 		if alive(daemon) {
 			_ = Signal(b, daemon, syscall.SIGKILL)
@@ -69,7 +73,7 @@ func TestTeardown(t *testing.T) {
 		t.Cleanup(func() { _ = os.Chmod(b.Dir(), 0o750) })
 		rec := &harnesstest.Recorder{}
 
-		teardown(t.Context(), rec, b, hiddenSettle)
+		teardown(t.Context(), rec, b, staysFor)
 
 		if !rec.Failed() {
 			t.Error("teardown reported nothing for a directory it could not list")

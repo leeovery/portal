@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 )
 
 // Flag is a file in the state directory whose presence is the fact it
@@ -25,9 +26,12 @@ type SessionFlag string
 
 const (
 	// Hydrating is written before restore creates a session, and removed once
-	// the session's scrollback replay finishes.
+	// the session's scrollback replay finishes. A snooze writes it too, against
+	// another build's saver, which repays no entry whose session is flagged.
 	Hydrating SessionFlag = "hydrating"
-	// ResumePending is present while a session's resume panel waits.
+	// ResumePending is an older build's: raised while a session waited on its
+	// resume panel, which is gone. Nothing raises it now, and only what ends
+	// those sessions at the upgrade reads it.
 	ResumePending SessionFlag = "resume-pending"
 )
 
@@ -43,6 +47,9 @@ func (f Flag) Clear(dir string) (bool, error) { return removeIfPresent(f.Path(di
 // Exists reports whether the flag is raised: whether a regular file stands at
 // its path. A flag that can't be looked for is an error, never a lowered flag.
 func (f Flag) Exists(dir string) (bool, error) { return flagFileExists(f.Path(dir)) }
+
+// String is the flag's name.
+func (f SessionFlag) String() string { return string(f) }
 
 // Path is the session's flag file in dir. A name that is not a single path
 // element is refused with ErrUnsafeName.
@@ -67,6 +74,22 @@ func (f SessionFlag) Set(dir, name string) error {
 		return err
 	}
 	return setFlagFile(f.dir(dir), path)
+}
+
+// stamp raises the session's flag, whether or not it was up, its file's time
+// at.
+func (f SessionFlag) stamp(dir, name string, at time.Time) error {
+	path, err := f.Path(dir, name)
+	if err != nil {
+		return err
+	}
+	if err := f.Set(dir, name); err != nil {
+		return err
+	}
+	if err := os.Chtimes(path, at, at); err != nil {
+		return fmt.Errorf("set flag: %w", err)
+	}
+	return nil
 }
 
 // Clear lowers the session's flag, reporting whether it was raised.

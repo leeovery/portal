@@ -82,17 +82,13 @@ func printableOf(s string) string {
 // by, when that is known. Enter takes it back, Space watches it, and Esc
 // goes to the picker. Once the session has ended, it says so instead.
 func takenModalSpec(name, by string, ended bool, th theme.Theme, colourless bool) destructiveConfirmSpec {
-	lines := wrappedLines(name, destructiveBodyWidth)
-	rows := make([]string, 0, len(lines))
-	for _, line := range lines {
-		rows = append(rows, headerStyle(th.AccentPrimary, th, colourless).Bold(true).Render(line))
-	}
 	if ended {
-		return takenEndedSpec(rows, by, th, colourless)
+		return takenEndedSpec(name, by, th, colourless)
 	}
 	spec := destructiveConfirmSpec{
 		header:       modalTitle(takenTitleGlyph, takenTitle, th, colourless),
-		targetRows:   rows,
+		targetName:   name,
+		harmless:     true,
 		confirmKey:   takenKeyBack,
 		confirmLabel: takenLabelBack,
 		keep:         footerHintGroup{key: takenKeyWatch, label: takenLabelWatch},
@@ -105,13 +101,14 @@ func takenModalSpec(name, by string, ended bool, th theme.Theme, colourless bool
 }
 
 // takenEndedSpec is the taken modal once its session has ended, the session
-// shown as rows: titled so, then that it ended after it was taken by where it
+// shown as name: titled so, then that it ended after it was taken by where it
 // went, which is all Portal can tell of how it ended. Enter or Esc goes to the
 // picker, the hint naming Enter alone, and q quits.
-func takenEndedSpec(rows []string, by string, th theme.Theme, colourless bool) destructiveConfirmSpec {
+func takenEndedSpec(name, by string, th theme.Theme, colourless bool) destructiveConfirmSpec {
 	spec := destructiveConfirmSpec{
 		header:      modalTitle(takenEndedGlyph, takenEndedTitle, th, colourless),
-		targetRows:  rows,
+		targetName:  name,
+		harmless:    true,
 		consequence: takenEndedUnknown,
 		hints:       []footerHintGroup{{takenKeyBack, takenLabelPicker}, {takenKeyQuit, takenLabelQuit}},
 	}
@@ -122,7 +119,7 @@ func takenEndedSpec(rows []string, by string, th theme.Theme, colourless bool) d
 }
 
 func renderTakenModalOnClearedCanvas(name, by string, ended bool, width, height int, th theme.Theme, colourless bool) string {
-	return placeModal(destructiveConfirmLayout(takenModalSpec(name, by, ended, th, colourless), th, colourless), 0, width, height, th, colourless)
+	return placeConfirmation(takenModalSpec(name, by, ended, th, colourless), width, height, th, colourless)
 }
 
 // Enter takes the session back, attaching it here; Space watches it in the
@@ -159,7 +156,7 @@ func (m Model) updateTakenEnded(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m = m.closeTaken()
 		return m, m.fetchSessionsCmd()
 	case isRuneKey(keyMsg, takenKeyQuit):
-		return m, tea.Quit
+		return m.quit()
 	}
 	return m, nil
 }
@@ -167,13 +164,15 @@ func (m Model) updateTakenEnded(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // watchTaken opens the preview on the taken session, which closes back to
 // the modal. With no preview to open, the modal stays.
 func (m Model) watchTaken() (tea.Model, tea.Cmd) {
-	cmd, ok := m.openSessionPreview(m.takenSession)
-	if !ok {
+	if m.history.reader == nil {
 		return m, nil
 	}
 	m.modal, m.watchingTaken = modalNone, true
-	m.activePage = pagePreview
-	return m, cmd
+	m.watchedOff = false
+	m.preview.open(false)
+	m.sawHighlighted(idOf(m.highlighted())) // The prompt names it.
+	m.uncover()
+	return m, nil
 }
 
 // closeTaken closes the taken modal, and the watch of it with the modal.

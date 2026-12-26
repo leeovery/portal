@@ -25,28 +25,15 @@ func filteringTestModel(t *testing.T, th theme.Theme) Model {
 	m := Build(Deps{Lister: fakeLister{}, Theme: theme.ConstantNomination(th)})
 	m.termWidth = filteringReskinWidth
 	m.termHeight = filteringReskinHeight
-	m.applySessions(sessions, nil)
+	m.applySessions(sessions)
 	return m
-}
-
-func drainFilterCmd(model tea.Model, cmd tea.Cmd) tea.Model {
-	if cmd == nil {
-		return model
-	}
-	msg := cmd()
-	if _, ok := msg.(list.FilterMatchesMsg); ok {
-		model, _ = model.Update(msg)
-	}
-	return model
 }
 
 func typeKeys(t *testing.T, m Model, s string) Model {
 	t.Helper()
 	var model tea.Model = m
 	for _, r := range s {
-		var cmd tea.Cmd
-		model, cmd = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
-		model = drainFilterCmd(model, cmd)
+		model, _ = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	return model.(Model)
 }
@@ -73,7 +60,7 @@ func enterListActive(t *testing.T, th theme.Theme) Model {
 	t.Helper()
 	m := enterInputActive(t, th)
 	var model tea.Model = m
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	model, _ = model.Update(keyTab)
 	out := model.(Model)
 	if out.sessionList.FilterState() != list.FilterApplied {
 		t.Fatalf("precondition: filter state = %v, want FilterApplied (list-active)", out.sessionList.FilterState())
@@ -81,14 +68,13 @@ func enterListActive(t *testing.T, th theme.Theme) Model {
 	return out
 }
 
-func TestFiltering_InputActiveQueryOrange(t *testing.T) {
+func TestFiltering_TheHeaderHoldsTheQuery(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
 		m := enterInputActive(t, th)
 		view := m.View().Content
 
-		orange := tokenFgSeq(t, th.AccentAttention)
-		if !strings.Contains(view, orange) {
-			t.Errorf("[%v] input-active view missing accent.attention filter SGR %q:\n%s", themeLabel(th), orange, ansi.Strip(view))
+		if blue := tokenFgSeq(t, th.AccentKey); !strings.Contains(m.sessionsHeader(), blue) {
+			t.Errorf("[%v] input-active header missing accent.key filter SGR %q:\n%s", themeLabel(th), blue, ansi.Strip(view))
 		}
 		vis := ansi.Strip(view)
 		if !strings.Contains(vis, "/") {
@@ -100,61 +86,27 @@ func TestFiltering_InputActiveQueryOrange(t *testing.T) {
 	}
 }
 
-func TestFiltering_InputActiveNoRowSelected(t *testing.T) {
-	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		m := enterInputActive(t, th)
-		view := m.View().Content
-
-		selBg := selectionBgParams(t, th)
-		if strings.Contains(view, selBg) {
-			t.Errorf("[%v] input-active frame must NOT paint a selected row (bg.selection %q present):\n%s", themeLabel(th), selBg, escSeq(view))
-		}
-		for line := range strings.SplitSeq(ansi.Strip(view), "\n") {
-			if strings.Contains(line, "fen") && strings.Contains(line, selectorBar) {
-				t.Errorf("[%v] input-active session row must NOT render the selector bar %q while typing:\n%s", themeLabel(th), selectorBar, line)
-			}
-		}
-	}
-}
-
 func TestFiltering_InputActiveFooter(t *testing.T) {
 	m := enterInputActive(t, testDarkTheme(t))
 	view := ansi.Strip(m.View().Content)
 
-	for _, want := range []string{"type to filter", "browse results", "esc clear"} {
+	for _, want := range []string{"⏎ open", "↑↓ move", "esc clear"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("input-active footer missing %q:\n%s", want, view)
 		}
 	}
-	if strings.Contains(view, "switch view") {
-		t.Errorf("input-active footer must replace the standard footer (found 'switch view'):\n%s", view)
+	if strings.Contains(view, "order") {
+		t.Errorf("input-active footer must replace the standard footer (found 'order'):\n%s", view)
 	}
 }
 
-func TestFiltering_InputActiveFooterColours(t *testing.T) {
-	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		footer := renderFilteringFooter(filteringReskinWidth, th, false)
-
-		if seq := tokenFgSeq(t, th.AccentAttention); !strings.Contains(footer, seq) {
-			t.Errorf("[%v] input-active footer missing accent.attention action-word SGR %q", themeLabel(th), seq)
-		}
-		if seq := tokenFgSeq(t, th.AccentKey); !strings.Contains(footer, seq) {
-			t.Errorf("[%v] input-active footer missing accent.key nav-glyph SGR %q", themeLabel(th), seq)
-		}
-		if seq := tokenFgSeq(t, th.TextMuted); !strings.Contains(footer, seq) {
-			t.Errorf("[%v] input-active footer missing text.muted label SGR %q", themeLabel(th), seq)
-		}
-	}
-}
-
-func TestFiltering_ListActiveLockedQueryOrange(t *testing.T) {
+func TestFiltering_ListActiveLockedQueryInTheHeader(t *testing.T) {
 	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
 		m := enterListActive(t, th)
-		header := renderFilterQueryHeader(m.sessionList.FilterValue(), filteringReskinWidth, th, false)
+		header := m.sessionsHeader()
 
-		orange := tokenFgSeq(t, th.AccentAttention)
-		if !strings.Contains(header, orange) {
-			t.Errorf("[%v] list-active locked query missing accent.attention SGR %q:\n%s", themeLabel(th), orange, ansi.Strip(header))
+		if blue := tokenFgSeq(t, th.AccentKey); !strings.Contains(header, blue) {
+			t.Errorf("[%v] list-active locked query missing accent.key SGR %q:\n%s", themeLabel(th), blue, ansi.Strip(header))
 		}
 		vis := ansi.Strip(header)
 		if !strings.Contains(vis, "/ fen") {
@@ -172,7 +124,7 @@ func TestFiltering_ListActiveSelectedRowNoInputTint(t *testing.T) {
 		if !strings.Contains(view, selBg) {
 			t.Errorf("[%v] list-active frame must paint a selected row (bg.selection %q absent):\n%s", themeLabel(th), selBg, escSeq(view))
 		}
-		header := renderFilterQueryHeader(m.sessionList.FilterValue(), filteringReskinWidth, th, false)
+		header := m.sessionsHeader()
 		if strings.Contains(header, selBg) {
 			t.Errorf("[%v] list-active filter input must have NO bg tint (bg.selection %q present):\n%s", themeLabel(th), selBg, escSeq(header))
 		}
@@ -183,39 +135,10 @@ func TestFiltering_ListActiveFooter(t *testing.T) {
 	m := enterListActive(t, testDarkTheme(t))
 	view := ansi.Strip(m.View().Content)
 
-	for _, want := range []string{"attach", "navigate", "esc clear filter"} {
+	for _, want := range []string{"⏎ open", "␣ preview", "/ type again", "esc clear"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("list-active footer missing %q:\n%s", want, view)
 		}
-	}
-}
-
-func TestFiltering_ListActiveFooterClearIsOrange(t *testing.T) {
-	for _, th := range []theme.Theme{testDarkTheme(t), testLightTheme(t)} {
-		footer := renderFilterAppliedFooter(filteringReskinWidth, th, false)
-		if seq := tokenFgSeq(t, th.AccentAttention); !strings.Contains(footer, seq) {
-			t.Errorf("[%v] list-active footer `esc` clear-filter key missing accent.attention SGR %q", themeLabel(th), seq)
-		}
-	}
-}
-
-func TestFiltering_EnterOrDownCommitsInputToList(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		key  tea.KeyPressMsg
-	}{
-		{"enter", tea.KeyPressMsg{Code: tea.KeyEnter}},
-		{"down", tea.KeyPressMsg{Code: tea.KeyDown}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			m := enterInputActive(t, testDarkTheme(t))
-			var model tea.Model = m
-			model, _ = model.Update(tc.key)
-			out := model.(Model)
-			if out.sessionList.FilterState() != list.FilterApplied {
-				t.Errorf("after %s: filter state = %v, want FilterApplied", tc.name, out.sessionList.FilterState())
-			}
-		})
 	}
 }
 
@@ -242,12 +165,12 @@ func TestFiltering_EscClearsFromEitherMode(t *testing.T) {
 
 func TestFiltering_TypingFlattensGroupedView(t *testing.T) {
 	m := filteringTestModel(t, testDarkTheme(t))
-	m.sessionListMode = prefs.ModeByProject
+	m.sessionListMode = prefs.ModeByGroup
 	(&m).rebuildSessionList()
 
 	preHeaders := 0
 	for _, it := range m.sessionList.VisibleItems() {
-		if _, ok := it.(HeaderItem); ok {
+		if _, ok := it.(GroupItem); ok {
 			preHeaders++
 		}
 	}
@@ -259,7 +182,7 @@ func TestFiltering_TypingFlattensGroupedView(t *testing.T) {
 	m = typeKeys(t, m, "fen")
 
 	for _, it := range m.sessionList.VisibleItems() {
-		if _, ok := it.(HeaderItem); ok {
+		if _, ok := it.(GroupItem); ok {
 			t.Errorf("grouped heading did not vanish on filter: %+v", it)
 		}
 	}
@@ -277,21 +200,4 @@ func TestFiltering_SLiteralWhileInputActive(t *testing.T) {
 	if !strings.Contains(m.sessionList.FilterValue(), "s") {
 		t.Errorf("`s` while filtering did not append to the query; filter value = %q", m.sessionList.FilterValue())
 	}
-}
-
-func TestFiltering_NoMatchCountShown(t *testing.T) {
-	t.Run("input-active", func(t *testing.T) {
-		m := enterInputActive(t, testDarkTheme(t))
-		vis := ansi.Strip(m.View().Content)
-		if strings.Contains(vis, "filtered") || strings.Contains(vis, "matched") {
-			t.Errorf("input-active frame shows a match-count:\n%s", vis)
-		}
-	})
-	t.Run("list-active", func(t *testing.T) {
-		m := enterListActive(t, testDarkTheme(t))
-		vis := ansi.Strip(m.View().Content)
-		if strings.Contains(vis, "filtered") || strings.Contains(vis, "matched") {
-			t.Errorf("list-active frame shows a match-count:\n%s", vis)
-		}
-	})
 }

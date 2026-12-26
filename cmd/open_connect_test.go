@@ -196,10 +196,12 @@ type runnersFake struct {
 	takenSince []time.Time
 	// locked is the session of each take lock held, in turn, and unlocks
 	// counts their releases, which may come from the goroutine awaiting the
-	// attach's lead; lockErr fails each hold.
+	// attach's lead; lockErr fails each hold. onLock, if set, runs as each hold
+	// is waited for.
 	locked  []string
 	unlocks atomic.Int32
 	lockErr error
+	onLock  func(session string)
 	// confirm, if set, is each attach's Confirm.
 	confirm func(context.Context) error
 }
@@ -245,6 +247,9 @@ func (f *runnersFake) TakenBy(_ string, since time.Time) string {
 func (f *runnersFake) LockTake(_ context.Context, session string, _ time.Duration) (func(), error) {
 	if f.lockErr != nil {
 		return nil, f.lockErr
+	}
+	if f.onLock != nil {
+		f.onLock(session)
 	}
 	f.locked = append(f.locked, session)
 	return sync.OnceFunc(func() { f.unlocks.Add(1) }), nil
@@ -469,21 +474,22 @@ func TestOpenPath_MintsThroughTheBackend(t *testing.T) {
 		}
 	})
 
-	t.Run("a command runs in the session's shell", func(t *testing.T) {
+	t.Run("a command runs in the session's shell, once this terminal is attached to hear its question", func(t *testing.T) {
 		fake, _ := stageAttach(t)
 		stageMint(t, fake, at)
+		withFuncSeam(t, &bootstrapExe, func() (string, error) { return keptExe, nil })
 		dir := t.TempDir()
 
 		if err := openPath(contextCommand(), dir, []string{"claude", "--resume"}); err != nil {
 			t.Fatalf("openPath: %v", err)
 		}
-		want := session.ShellCommand([]string{"claude", "--resume"}, "/bin/zsh")
+		want := slices.Concat([]string{keptExe, "state", "await-terminal", "--"}, session.ShellCommand([]string{"claude", "--resume"}, "/bin/zsh"))
 		if creates := fake.CallsTo(backendtest.OpCreate); len(creates) != 1 || !slices.Equal(creates[0].Command, want) {
 			t.Errorf("Create calls = %+v, want command %q", creates, want)
 		}
 	})
 
-	t.Run("a failed index write is warned of once, by the store, and the session still opens", func(t *testing.T) {
+	t.Run("a failed index write is warned of by the store alone, and the session still opens", func(t *testing.T) {
 		sink := logtest.Install(t)
 		fake, rec := stageAttach(t)
 		stateDir := stageMint(t, fake, at)
@@ -506,10 +512,12 @@ func TestOpenPath_MintsThroughTheBackend(t *testing.T) {
 			t.Fatalf("openPath = %v, want nil: the session exists whatever the index holds", err)
 		}
 		rec.onlyRun(t)
-		if n := len(sink.Records().AtOrAboveLevel(slog.LevelWarn)); n != 1 {
-			t.Errorf("WARN records = %d, want the store's one", n)
+		warned := sink.Records().AtOrAboveLevel(slog.LevelWarn)
+		if len(warned) != 2 {
+			t.Errorf("WARN records = %+v, want the store's one for each change lost", warned)
 		}
-		sink.Records().Matching("sessions", "claim").AtExactLevel(slog.LevelWarn).Only(t, "the store's failed-write warning")
+		warned.Matching("sessions", "claim").Only(t, "the store's failed claim")
+		warned.Matching("sessions", "record-project").Only(t, "the store's failed record of its project")
 	})
 
 	t.Run("an index that cannot be locked warns and the session still opens", func(t *testing.T) {
@@ -563,7 +571,7 @@ func TestOpenPath_MintsThroughTheBackend(t *testing.T) {
 		t.Setenv("PORTAL_PROJECTS_FILE", projects)
 		dir := t.TempDir()
 		store := project.NewStore(projects)
-		if err := store.Save([]project.Project{{Path: dir, Name: "Billing"}}); err != nil {
+		if _, err := store.Upsert(dir, "Billing", "cli"); err != nil {
 			t.Fatal(err)
 		}
 
@@ -574,8 +582,8 @@ func TestOpenPath_MintsThroughTheBackend(t *testing.T) {
 			t.Errorf("session = %q, want it named after Billing", name)
 		}
 		saved, err := store.Load()
-		if err != nil || len(saved) != 1 || saved[0].Name != "Billing" || saved[0].LastUsed.IsZero() {
-			t.Errorf("projects = %+v, %v, want Billing alone, its last use bumped", saved, err)
+		if err != nil || len(saved.Projects) != 1 || saved.Projects[0].Name != "Billing" {
+			t.Errorf("projects = %+v, %v, want Billing alone", saved, err)
 		}
 	})
 

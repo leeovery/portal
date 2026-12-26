@@ -2,7 +2,9 @@ package tui_test
 
 import (
 	"fmt"
+	"io"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -91,32 +93,6 @@ func TestView(t *testing.T) {
 			},
 		},
 		{
-			name: "shows attached indicator for attached sessions",
-			sessions: []tui.Session{
-				{Name: "dev", Attached: true},
-				{Name: "work", Attached: false},
-			},
-			checks: func(t *testing.T, view string) {
-				t.Helper()
-				lines := strings.Split(view, "\n")
-				var devLine, workLine string
-				for _, line := range lines {
-					if strings.Contains(line, "dev") {
-						devLine = line
-					}
-					if strings.Contains(line, "work") {
-						workLine = line
-					}
-				}
-				if !strings.Contains(devLine, "●") {
-					t.Errorf("attached session 'dev' line missing the '●' indicator: %q", devLine)
-				}
-				if strings.Contains(workLine, "●") {
-					t.Errorf("detached session 'work' line should not contain the '●' indicator: %q", workLine)
-				}
-			},
-		},
-		{
 			name: "cursor starts at first session",
 			sessions: []tui.Session{
 				{Name: "first", Attached: false},
@@ -146,15 +122,12 @@ func TestView(t *testing.T) {
 		{
 			name: "single session renders correctly",
 			sessions: []tui.Session{
-				{Name: "solo", Attached: true},
+				{Name: "solo"},
 			},
 			checks: func(t *testing.T, view string) {
 				t.Helper()
 				if !strings.Contains(view, "solo") {
 					t.Error("view missing session name 'solo'")
-				}
-				if !strings.Contains(view, "●") {
-					t.Error("view missing the '●' attached indicator")
 				}
 				if !strings.Contains(view, "▌") {
 					t.Error("view missing cursor indicator")
@@ -176,29 +149,6 @@ func TestView(t *testing.T) {
 				}
 				if !strings.Contains(view, "…") {
 					t.Errorf("truncated name should carry the ellipsis glyph:\n%s", view)
-				}
-			},
-		},
-		{
-			name: "sessions displayed in the order the lister returns them",
-			sessions: []tui.Session{
-				{Name: "zebra", Attached: false},
-				{Name: "alpha", Attached: false},
-				{Name: "middle", Attached: false},
-			},
-			checks: func(t *testing.T, view string) {
-				t.Helper()
-				zebraIdx := strings.Index(view, "zebra")
-				alphaIdx := strings.Index(view, "alpha")
-				middleIdx := strings.Index(view, "middle")
-				if zebraIdx == -1 || alphaIdx == -1 || middleIdx == -1 {
-					t.Fatal("not all session names found in view")
-				}
-				if zebraIdx >= alphaIdx {
-					t.Errorf("zebra (idx %d) should appear before alpha (idx %d)", zebraIdx, alphaIdx)
-				}
-				if alphaIdx >= middleIdx {
-					t.Errorf("alpha (idx %d) should appear before middle (idx %d)", alphaIdx, middleIdx)
 				}
 			},
 		},
@@ -438,14 +388,6 @@ func TestQuitHandling(t *testing.T) {
 			name: "up arrow does not trigger quit",
 			key:  tea.KeyPressMsg{Code: tea.KeyUp},
 		},
-		{
-			name: "j key does not trigger quit",
-			key:  tea.KeyPressMsg{Code: 'j', Text: "j"},
-		},
-		{
-			name: "k key does not trigger quit",
-			key:  tea.KeyPressMsg{Code: 'k', Text: "k"},
-		},
 	}
 
 	for _, tt := range noQuitTests {
@@ -567,143 +509,6 @@ func TestEnterSelection(t *testing.T) {
 	})
 }
 
-func TestNKeyCreatesSessionInCWD(t *testing.T) {
-	t.Run("n creates session in cwd and quits", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: false},
-		}
-		creator := &mockSessionCreator{
-			sessionName: "portal-abc123",
-		}
-
-		m := tui.New(
-			&mockSessionLister{sessions: sessions},
-			tui.WithSessionCreator(creator),
-			tui.WithCWD("/home/user/code/portal"),
-		)
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if cmd == nil {
-			t.Fatal("expected command from n key, got nil")
-		}
-
-		msg := cmd()
-		createdMsg, ok := msg.(tui.SessionCreatedMsg)
-		if !ok {
-			t.Fatalf("expected SessionCreatedMsg, got %T", msg)
-		}
-		if createdMsg.SessionName != "portal-abc123" {
-			t.Errorf("expected session name %q, got %q", "portal-abc123", createdMsg.SessionName)
-		}
-		if creator.createdDir != "/home/user/code/portal" {
-			t.Errorf("expected CreateFromDir called with %q, got %q", "/home/user/code/portal", creator.createdDir)
-		}
-		if creator.createdCommand != nil {
-			t.Errorf("expected nil command, got %v", creator.createdCommand)
-		}
-
-		model, cmd = model.Update(createdMsg)
-		if cmd == nil {
-			t.Fatal("expected quit command after SessionCreatedMsg, got nil")
-		}
-		quitMsg := cmd()
-		if _, ok := quitMsg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", quitMsg)
-		}
-		if model.(tui.Model).Selected() != "portal-abc123" {
-			t.Errorf("expected Selected() = %q, got %q", "portal-abc123", model.(tui.Model).Selected())
-		}
-	})
-
-	t.Run("n with no session creator is no-op", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: false},
-		}
-
-		m := tui.New(
-			&mockSessionLister{sessions: sessions},
-			tui.WithCWD("/home/user"),
-		)
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if cmd != nil {
-			t.Errorf("expected nil command when no session creator, got non-nil")
-		}
-	})
-
-	t.Run("session creation error is handled gracefully", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: false},
-		}
-		creator := &mockSessionCreator{
-			err: fmt.Errorf("zmx failed"),
-		}
-
-		m := tui.New(
-			&mockSessionLister{sessions: sessions},
-			tui.WithSessionCreator(creator),
-			tui.WithCWD("/home/user/code"),
-		)
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if cmd == nil {
-			t.Fatal("expected command from n key, got nil")
-		}
-
-		msg := cmd()
-		if _, ok := msg.(tui.SessionCreatedMsg); ok {
-			t.Fatal("expected error msg, got SessionCreatedMsg")
-		}
-
-		model, _ = model.Update(msg)
-		if model.(tui.Model).Selected() != "" {
-			t.Errorf("expected empty Selected() after error, got %q", model.(tui.Model).Selected())
-		}
-
-		view := model.View().Content
-		if !strings.Contains(view, "dev") {
-			t.Errorf("expected session list after error, got:\n%s", view)
-		}
-	})
-
-	t.Run("n from empty session list creates session in cwd", func(t *testing.T) {
-		creator := &mockSessionCreator{
-			sessionName: "code-abc123",
-		}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithSessionCreator(creator),
-			tui.WithCWD("/home/user/code"),
-		)
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{}})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if cmd == nil {
-			t.Fatal("expected command from n key on empty list, got nil")
-		}
-
-		msg := cmd()
-		createdMsg, ok := msg.(tui.SessionCreatedMsg)
-		if !ok {
-			t.Fatalf("expected SessionCreatedMsg, got %T", msg)
-		}
-		if createdMsg.SessionName != "code-abc123" {
-			t.Errorf("expected session name %q, got %q", "code-abc123", createdMsg.SessionName)
-		}
-		if creator.createdDir != "/home/user/code" {
-			t.Errorf("expected CreateFromDir called with %q, got %q", "/home/user/code", creator.createdDir)
-		}
-	})
-}
-
 type mockSessionKiller struct {
 	killedName string
 	err        error
@@ -723,8 +528,8 @@ type mockProjectStore struct {
 	removeErr    error
 }
 
-func (m *mockProjectStore) List() ([]project.Project, error) {
-	return m.projects, m.listErr
+func (m *mockProjectStore) Load() (project.Catalog, error) {
+	return project.Catalog{Projects: m.projects}, m.listErr
 }
 
 func (m *mockProjectStore) CleanStale() ([]project.Project, error) {
@@ -752,125 +557,6 @@ func (m *mockSessionCreator) CreateFromDir(dir string, command []string) (string
 		return "", m.err
 	}
 	return m.sessionName, nil
-}
-
-func TestInitialFilter(t *testing.T) {
-	t.Run("model stores initial filter text", func(t *testing.T) {
-		m := tui.New(&mockSessionLister{sessions: []tui.Session{}})
-		m = m.WithInitialFilter("myquery")
-
-		if m.InitialFilter() != "myquery" {
-			t.Errorf("InitialFilter() = %q, want %q", m.InitialFilter(), "myquery")
-		}
-	})
-
-	t.Run("initial filter defaults to empty", func(t *testing.T) {
-		m := tui.New(&mockSessionLister{sessions: []tui.Session{}})
-
-		if m.InitialFilter() != "" {
-			t.Errorf("InitialFilter() = %q, want empty", m.InitialFilter())
-		}
-	})
-
-	t.Run("evaluateDefaultPage applies initial filter via built-in list filtering", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "myapp-dev", Attached: false},
-			{Name: "other", Attached: false},
-			{Name: "myapp-prod", Attached: false},
-		}
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: sessions},
-			tui.WithProjectStore(store),
-		)
-		m = m.WithInitialFilter("myapp")
-
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: store.projects})
-
-		updatedModel := model.(tui.Model)
-
-		if updatedModel.SessionListFilterState() != list.FilterApplied {
-			t.Errorf("filter state = %v, want FilterApplied", updatedModel.SessionListFilterState())
-		}
-
-		if updatedModel.SessionListFilterValue() != "myapp" {
-			t.Errorf("filter value = %q, want %q", updatedModel.SessionListFilterValue(), "myapp")
-		}
-
-		visible := updatedModel.SessionListVisibleItems()
-		if len(visible) != 2 {
-			t.Fatalf("expected 2 visible items, got %d", len(visible))
-		}
-		for _, item := range visible {
-			si := item.(tui.SessionItem)
-			if si.Session.Name == "other" {
-				t.Error("'other' should be filtered out")
-			}
-		}
-	})
-
-	t.Run("initial filter consumed on first load only", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "myapp-dev", Attached: false},
-			{Name: "other", Attached: false},
-		}
-		m := tui.New(&mockSessionLister{sessions: sessions})
-		m = m.WithInitialFilter("myapp")
-
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		updatedModel := model.(tui.Model)
-		if updatedModel.SessionListFilterState() != list.Unfiltered {
-			t.Errorf("filter state = %v after second load, want Unfiltered", updatedModel.SessionListFilterState())
-		}
-		items := updatedModel.SessionListItems()
-		if len(items) != 2 {
-			t.Fatalf("expected 2 items after filter consumed, got %d", len(items))
-		}
-	})
-
-	t.Run("command-pending mode applies initial filter to project list", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-				{Path: "/code/other", Name: "other"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"}).WithInitialFilter("myapp")
-
-		updatedModel := applyInit(m)
-
-		visible := ansi.Strip(updatedModel.View().Content)
-		if !strings.Contains(visible, "Pick a project to run") {
-			t.Errorf("expected the command-pending banner, got:\n%s", visible)
-		}
-		if !strings.Contains(visible, "claude") {
-			t.Errorf("expected the command in the banner chip, got:\n%s", visible)
-		}
-		if updatedModel.ProjectListFilterState() != list.FilterApplied {
-			t.Errorf("project filter state = %v, want FilterApplied", updatedModel.ProjectListFilterState())
-		}
-		if updatedModel.InitialFilter() != "" {
-			t.Errorf("initialFilter should be consumed, got %q", updatedModel.InitialFilter())
-		}
-	})
 }
 
 func TestEmptyState(t *testing.T) {
@@ -976,7 +662,7 @@ func TestCurrentSessionExclusion(t *testing.T) {
 		}
 	})
 
-	t.Run("an empty current session name excludes nothing and leaves the title plain", func(t *testing.T) {
+	t.Run("an empty current session name excludes nothing", func(t *testing.T) {
 		sessions := []tui.Session{
 			{Name: "alpha"},
 			{Name: "bravo"},
@@ -985,40 +671,6 @@ func TestCurrentSessionExclusion(t *testing.T) {
 
 		if got := len(m.SessionListItems()); got != 2 {
 			t.Errorf("expected all 2 sessions listed outside a session, got %d", got)
-		}
-		if got := m.SessionListTitle(); got != "Sessions" {
-			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions")
-		}
-	})
-
-	t.Run("title shows current session name inside a session", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: false},
-			{Name: "my-project-x7k2m9", Attached: true},
-		}
-		m := tui.NewModelWithSessions(sessions).WithCurrentSession("my-project-x7k2m9")
-
-		title := m.SessionListTitle()
-		want := "Sessions (current: my-project-x7k2m9)"
-		if title != want {
-			t.Errorf("SessionListTitle() = %q, want %q", title, want)
-		}
-		view := m.View().Content
-		if !strings.Contains(view, "current: my-project-x7k2m9") {
-			t.Errorf("expected title with current session name in view, got:\n%s", view)
-		}
-	})
-
-	t.Run("title is Sessions outside a session", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: false},
-			{Name: "work", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-
-		title := m.SessionListTitle()
-		if title != "Sessions" {
-			t.Errorf("SessionListTitle() = %q, want %q", title, "Sessions")
 		}
 	})
 
@@ -1043,11 +695,6 @@ func TestCurrentSessionExclusion(t *testing.T) {
 		}
 		m := tui.NewModelWithSessions(sessions).WithCurrentSession("current-one")
 
-		title := m.SessionListTitle()
-		if !strings.Contains(title, "current-one") {
-			t.Errorf("expected title with current session name, got: %q", title)
-		}
-
 		view := m.View().Content
 		for _, name := range []string{"alpha", "bravo", "charlie"} {
 			if !strings.Contains(view, name) {
@@ -1063,23 +710,6 @@ func TestCurrentSessionExclusion(t *testing.T) {
 		}
 	})
 
-	t.Run("very long current session name is cut to the list's width", func(t *testing.T) {
-		longName := "my-extremely-long-project-name-that-goes-on-and-on-forever-x7k2m9"
-		sessions := []tui.Session{
-			{Name: longName, Attached: true},
-			{Name: "other", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions).WithCurrentSession(longName)
-		width, _ := m.SessionListSize()
-
-		title := m.SessionListTitle()
-		if lipgloss.Width(title) > width {
-			t.Errorf("SessionListTitle() = %q, %d cells, wider than the list's %d", title, lipgloss.Width(title), width)
-		}
-		if !strings.HasPrefix(title, "Sessions (current: my-extremely") || !strings.HasSuffix(title, "…)") {
-			t.Errorf("SessionListTitle() = %q, want the name cut with an ellipsis inside the parentheses", title)
-		}
-	})
 }
 
 func TestKillSession(t *testing.T) {
@@ -1120,47 +750,20 @@ func TestKillSession(t *testing.T) {
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		model, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 
 		if cmd == nil {
 			t.Fatal("expected command from kill confirmation, got nil")
 		}
 
-		msg := cmd()
-		sessionsMsg, ok := msg.(tui.SessionsMsg)
-		if !ok {
-			t.Fatalf("expected SessionsMsg, got %T", msg)
-		}
+		lister.sessions = sessions[1:]
+		model, _ = model.Update(cmd())
 
 		if killer.killedName != "alpha" {
 			t.Errorf("expected kill of %q, got %q", "alpha", killer.killedName)
 		}
-
-		if sessionsMsg.Err != nil {
-			t.Fatalf("unexpected error: %v", sessionsMsg.Err)
-		}
-	})
-
-	t.Run("n in confirmation mode is ignored (no longer cancels)", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "bravo", Attached: false},
-		}
-		killer := &mockSessionKiller{}
-		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister, tui.WithKiller(killer))
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-
-		view := model.View().Content
-		if !strings.Contains(view, "Kill session?") {
-			t.Errorf("n must be ignored — the kill-confirm modal should stay open, got:\n%s", view)
-		}
-		if killer.killedName != "" {
-			t.Errorf("kill should not have been called, but got %q", killer.killedName)
+		if items := model.(tui.Model).SessionListItems(); len(items) != 1 {
+			t.Errorf("expected the list read again without alpha, got %d items", len(items))
 		}
 	})
 
@@ -1284,46 +887,6 @@ func TestKillSession(t *testing.T) {
 		}
 	})
 
-	t.Run("NewWithDeps supports kill", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		killer := &mockSessionKiller{}
-		lister := &mockSessionLister{sessions: sessions}
-		store := &mockProjectStore{projects: []project.Project{}}
-		creator := &mockSessionCreator{}
-
-		m := tui.New(lister, tui.WithKiller(killer), tui.WithProjectStore(store), tui.WithSessionCreator(creator))
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		view := model.View().Content
-		if !strings.Contains(view, "Kill session?") {
-			t.Errorf("expected the kill-confirm modal via NewWithDeps, got:\n%s", view)
-		}
-	})
-
-	t.Run("NewWithAllDeps supports kill", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		killer := &mockSessionKiller{}
-		lister := &mockSessionLister{sessions: sessions}
-		store := &mockProjectStore{projects: []project.Project{}}
-		creator := &mockSessionCreator{}
-
-		m := tui.New(lister, tui.WithKiller(killer), tui.WithProjectStore(store), tui.WithSessionCreator(creator))
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		view := model.View().Content
-		if !strings.Contains(view, "Kill session?") {
-			t.Errorf("expected the kill-confirm modal via NewWithAllDeps, got:\n%s", view)
-		}
-	})
-
 	t.Run("other keys ignored during kill modal", func(t *testing.T) {
 		sessions := []tui.Session{
 			{Name: "alpha", Attached: false},
@@ -1387,7 +950,7 @@ func TestKillSession(t *testing.T) {
 }
 
 func TestSessionListHelpBar(t *testing.T) {
-	t.Run("condensed footer shows the Core keys and omits the help-only keys", func(t *testing.T) {
+	t.Run("the footer shows the keys most reached for and leaves the rest to help", func(t *testing.T) {
 		sessions := []tui.Session{
 			{Name: "alpha", Attached: false},
 			{Name: "bravo", Attached: false},
@@ -1397,14 +960,14 @@ func TestSessionListHelpBar(t *testing.T) {
 
 		view := updated.View().Content
 
-		for _, desc := range []string{"attach", "filter", "preview", "switch view", "projects", "theme", "multi", "help"} {
+		for _, desc := range []string{"open", "preview", "order", "new", "snooze", "find", "pick several", "help"} {
 			if !strings.Contains(view, desc) {
-				t.Errorf("condensed footer should contain Core key %q, got:\n%s", desc, view)
+				t.Errorf("the footer should contain %q, got:\n%s", desc, view)
 			}
 		}
-		for _, desc := range []string{"navigate", "rename", "kill", "new in cwd", "quit"} {
+		for _, desc := range []string{"move", "rename", "kill", "projects", "theme", "quit"} {
 			if strings.Contains(view, desc) {
-				t.Errorf("condensed footer must NOT contain help-only key %q, got:\n%s", desc, view)
+				t.Errorf("the footer must not contain %q, got:\n%s", desc, view)
 			}
 		}
 	})
@@ -1590,648 +1153,7 @@ func TestFilterMode(t *testing.T) {
 	})
 }
 
-func TestCommandPendingMode(t *testing.T) {
-	t.Run("command-pending mode starts in project picker view", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-				{Path: "/code/api", Name: "api"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		initMsgs := flattenInitMsgs(m.Init())
-		projectsMsg, ok := firstMsgOfType[tui.ProjectsLoadedMsg](initMsgs)
-		if !ok {
-			t.Fatalf("expected a ProjectsLoadedMsg in the Init batch")
-		}
-		if _, hasSessions := firstMsgOfType[tui.SessionsMsg](initMsgs); hasSessions {
-			t.Fatalf("command-pending Init must not fetch sessions")
-		}
-		if len(projectsMsg.Projects) != 2 {
-			t.Fatalf("expected 2 projects, got %d", len(projectsMsg.Projects))
-		}
-
-		var model tea.Model = m
-		model, _ = model.Update(projectsMsg)
-
-		view := model.View().Content
-		if !strings.Contains(view, "myapp") {
-			t.Errorf("expected projects page with project items, got:\n%s", view)
-		}
-	})
-
-	t.Run("banner shows command text", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		visible := ansi.Strip(model.View().Content)
-		if !strings.Contains(visible, "Pick a project to run") {
-			t.Errorf("expected the banner text 'Pick a project to run', got:\n%s", visible)
-		}
-		if !strings.Contains(visible, "claude") {
-			t.Errorf("expected the command 'claude' in the banner chip, got:\n%s", visible)
-		}
-		if strings.Contains(visible, "Select project to run") {
-			t.Errorf("legacy plain status line must be gone, got:\n%s", visible)
-		}
-	})
-
-	t.Run("banner shows multi-arg command joined", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude", "--resume", "--model", "opus"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		visible := ansi.Strip(model.View().Content)
-		if !strings.Contains(visible, "claude --resume --model opus") {
-			t.Errorf("expected the joined command in the banner chip, got:\n%s", visible)
-		}
-	})
-
-	t.Run("session list not displayed in command-pending mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{
-				{Name: "existing", Attached: false},
-			}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		view := model.View().Content
-		if strings.Contains(view, "existing") {
-			t.Errorf("session list should not be displayed in command-pending mode, got:\n%s", view)
-		}
-	})
-
-	t.Run("project selection creates session with command", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude", "--resume"})
-
-		var model tea.Model = applyInit(m)
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected command from project selection, got nil")
-		}
-		cmd()
-
-		if creator.createdDir != "/code/myapp" {
-			t.Errorf("expected CreateFromDir with %q, got %q", "/code/myapp", creator.createdDir)
-		}
-		wantCmd := []string{"claude", "--resume"}
-		if len(creator.createdCommand) != len(wantCmd) {
-			t.Fatalf("command = %v, want %v", creator.createdCommand, wantCmd)
-		}
-		for i, arg := range creator.createdCommand {
-			if arg != wantCmd[i] {
-				t.Errorf("command[%d] = %q, want %q", i, arg, wantCmd[i])
-			}
-		}
-	})
-
-	t.Run("esc in command-pending mode quits TUI", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		_, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-		if cmd == nil {
-			t.Fatal("expected quit command from Esc in command-pending mode, got nil")
-		}
-		quitMsg := cmd()
-		if _, ok := quitMsg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", quitMsg)
-		}
-	})
-
-	t.Run("initial filter applied to project list in command-pending mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-				{Path: "/code/other", Name: "other"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"}).WithInitialFilter("myapp")
-
-		updated := applyInit(m)
-
-		items := updated.ProjectListItems()
-		if len(items) != 2 {
-			t.Errorf("expected 2 total projects in list, got %d", len(items))
-		}
-		if updated.ProjectListFilterState() != list.FilterApplied {
-			t.Errorf("expected FilterApplied on project list, got filter state %v", updated.ProjectListFilterState())
-		}
-		if updated.ProjectListFilterValue() != "myapp" {
-			t.Errorf("expected project filter value %q, got %q", "myapp", updated.ProjectListFilterValue())
-		}
-	})
-
-	t.Run("no command starts in session list view", func(t *testing.T) {
-		m := tui.New(&mockSessionLister{
-			sessions: []tui.Session{
-				{Name: "dev", Attached: false},
-			},
-		})
-
-		sessionsMsg, ok := firstMsgOfType[tui.SessionsMsg](flattenInitMsgs(m.Init()))
-		if !ok {
-			t.Fatalf("expected a SessionsMsg in the Init batch")
-		}
-
-		var model tea.Model = m
-		model, _ = model.Update(sessionsMsg)
-
-		view := model.View().Content
-		if !strings.Contains(view, "dev") {
-			t.Errorf("expected session 'dev' in view, got:\n%s", view)
-		}
-		if strings.Contains(view, "Select project to run:") {
-			t.Errorf("should not show status line without pending command, got:\n%s", view)
-		}
-	})
-
-	t.Run("long command text in banner renders without truncation", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		longCmd := "some-very-long-command-name --with-many-flags --verbose --output=/tmp/really-long-path"
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{longCmd})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		visible := ansi.Strip(model.View().Content)
-		if !strings.Contains(visible, longCmd) {
-			t.Errorf("expected full command %q in the banner chip (no truncation), got:\n%s", longCmd, visible)
-		}
-	})
-
-	t.Run("no saved projects shows empty state with browse and command banner", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{},
-		}
-		creator := &mockSessionCreator{sessionName: "code-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		visible := ansi.Strip(model.View().Content)
-		if !strings.Contains(visible, "Pick a project to run") {
-			t.Errorf("expected the banner text in empty state, got:\n%s", visible)
-		}
-		if !strings.Contains(visible, "claude") {
-			t.Errorf("expected the command in the banner chip in empty state, got:\n%s", visible)
-		}
-		if !strings.Contains(visible, "No saved projects") {
-			t.Errorf("expected empty projects message, got:\n%s", visible)
-		}
-	})
-
-	t.Run("pressing s in command-pending mode does nothing", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{
-				{Name: "dev", Attached: false},
-			}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Fatalf("expected projects page, got %v", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 's', Text: "s"})
-
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("pressing s in command-pending mode should stay on projects page, got page %v", updated.ActivePage())
-		}
-	})
-
-	t.Run("pressing x in command-pending mode does nothing", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{
-				{Name: "dev", Attached: false},
-			}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("pressing x in command-pending mode should stay on projects page, got page %v", updated.ActivePage())
-		}
-	})
-
-	t.Run("pressing e in command-pending mode does nothing", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-			tui.WithProjectEditor(editor),
-			tui.WithAliasEditor(aliases),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
-
-		view := model.View().Content
-		if strings.Contains(view, "Edit Project") {
-			t.Errorf("pressing e in command-pending mode should not open edit modal, got:\n%s", view)
-		}
-	})
-
-	t.Run("pressing d in command-pending mode does nothing", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-
-		view := model.View().Content
-		if strings.Contains(view, "Delete") && strings.Contains(view, "y/n") {
-			t.Errorf("pressing d in command-pending mode should not open delete modal, got:\n%s", view)
-		}
-	})
-
-	t.Run("command-pending footer swaps to its own copy", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-
-		visible := ansi.Strip(model.View().Content)
-		for _, want := range []string{"run here", "run in cwd", "cancel", "help"} {
-			if !strings.Contains(visible, want) {
-				t.Errorf("command-pending footer missing entry %q, got:\n%s", want, visible)
-			}
-		}
-		for _, banned := range []string{"new session", "new in cwd", "quit"} {
-			if strings.Contains(visible, banned) {
-				t.Errorf("command-pending footer leaked non-command-pending copy %q, got:\n%s", banned, visible)
-			}
-		}
-	})
-
-	t.Run("condensed footer copy is identical in normal mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		})
-
-		view := model.View().Content
-		for _, want := range []string{"new session", "sessions", "edit", "filter", "help"} {
-			if !strings.Contains(view, want) {
-				t.Errorf("condensed footer missing entry %q in normal mode, got:\n%s", want, view)
-			}
-		}
-	})
-}
-
 func TestSessionListWithBubblesList(t *testing.T) {
-	t.Run("SessionsMsg populates list items", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: true},
-			{Name: "work", Attached: false},
-		}
-		m := tui.New(nil)
-
-		updated, _ := m.Update(tui.SessionsMsg{Sessions: sessions})
-		model := updated.(tui.Model)
-
-		items := model.SessionListItems()
-		if len(items) != 2 {
-			t.Fatalf("expected 2 list items, got %d", len(items))
-		}
-		si0 := items[0].(tui.SessionItem)
-		if si0.Session.Name != "dev" {
-			t.Errorf("items[0].Session.Name = %q, want %q", si0.Session.Name, "dev")
-		}
-		si1 := items[1].(tui.SessionItem)
-		if si1.Session.Name != "work" {
-			t.Errorf("items[1].Session.Name = %q, want %q", si1.Session.Name, "work")
-		}
-	})
-
-	t.Run("SessionsMsg with error triggers quit", func(t *testing.T) {
-		m := tui.New(nil)
-		errMsg := tui.SessionsMsg{Err: fmt.Errorf("zmx not running")}
-
-		_, cmd := m.Update(errMsg)
-		if cmd == nil {
-			t.Fatal("expected quit command, got nil")
-		}
-		msg := cmd()
-		if _, ok := msg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", msg)
-		}
-	})
-
-	t.Run("enter selects session and quits", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: true},
-			{Name: "work", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-
-		updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected quit command, got nil")
-		}
-		msg := cmd()
-		if _, ok := msg.(tea.QuitMsg); !ok {
-			t.Fatalf("expected tea.QuitMsg, got %T", msg)
-		}
-
-		model := updated.(tui.Model)
-		if model.Selected() != "dev" {
-			t.Errorf("Selected() = %q, want %q", model.Selected(), "dev")
-		}
-	})
-
-	t.Run("q key triggers quit", func(t *testing.T) {
-		m := tui.NewModelWithSessions([]tui.Session{
-			{Name: "dev", Attached: false},
-		})
-
-		_, cmd := m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
-		if cmd == nil {
-			t.Fatal("expected quit command, got nil")
-		}
-		msg := cmd()
-		if _, ok := msg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", msg)
-		}
-	})
-
-	t.Run("Ctrl+C triggers quit", func(t *testing.T) {
-		m := tui.NewModelWithSessions([]tui.Session{
-			{Name: "dev", Attached: false},
-		})
-
-		_, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-		if cmd == nil {
-			t.Fatal("expected quit command, got nil")
-		}
-		msg := cmd()
-		if _, ok := msg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", msg)
-		}
-	})
-
-	t.Run("inside a session excludes current session from list", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "current-sess", Attached: true},
-			{Name: "bravo", Attached: false},
-		}
-		m := tui.New(nil)
-		m = m.WithCurrentSession("current-sess")
-
-		updated, _ := m.Update(tui.SessionsMsg{Sessions: sessions})
-		model := updated.(tui.Model)
-
-		items := model.SessionListItems()
-		if len(items) != 2 {
-			t.Fatalf("expected 2 items (excluding current), got %d", len(items))
-		}
-		for _, item := range items {
-			si := item.(tui.SessionItem)
-			if si.Session.Name == "current-sess" {
-				t.Error("current session should be excluded from list items")
-			}
-		}
-	})
-
-	t.Run("inside a session sets title with current session name", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "my-project", Attached: true},
-		}
-		m := tui.New(nil)
-		m = m.WithCurrentSession("my-project")
-
-		updated, _ := m.Update(tui.SessionsMsg{Sessions: sessions})
-		model := updated.(tui.Model)
-
-		title := model.SessionListTitle()
-		want := "Sessions (current: my-project)"
-		if title != want {
-			t.Errorf("SessionListTitle() = %q, want %q", title, want)
-		}
-	})
-
-	t.Run("outside a session sets title to Sessions", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: false},
-		}
-		m := tui.New(nil)
-
-		updated, _ := m.Update(tui.SessionsMsg{Sessions: sessions})
-		model := updated.(tui.Model)
-
-		title := model.SessionListTitle()
-		if title != "Sessions" {
-			t.Errorf("SessionListTitle() = %q, want %q", title, "Sessions")
-		}
-	})
-
-	t.Run("empty session list shows empty state", func(t *testing.T) {
-		m := tui.New(nil)
-		updated, _ := m.Update(tui.SessionsMsg{Sessions: []tui.Session{}})
-
-		items := updated.(tui.Model).SessionListItems()
-		if len(items) != 0 {
-			t.Fatalf("expected 0 items, got %d", len(items))
-		}
-
-		view := updated.View().Content
-		if view == "" {
-			t.Error("view should not be empty even with no items")
-		}
-	})
-
 	t.Run("WindowSizeMsg updates list dimensions", func(t *testing.T) {
 		m := tui.NewModelWithSessions([]tui.Session{
 			{Name: "dev", Attached: false},
@@ -2248,96 +1170,10 @@ func TestSessionListWithBubblesList(t *testing.T) {
 			t.Errorf("list height = %d, want value reduced from 40 for the inset + footer", h)
 		}
 	})
-
-	t.Run("inside a session with only current session shows empty list", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "only-session", Attached: true},
-		}
-		m := tui.New(nil)
-		m = m.WithCurrentSession("only-session")
-
-		updated, _ := m.Update(tui.SessionsMsg{Sessions: sessions})
-		model := updated.(tui.Model)
-
-		items := model.SessionListItems()
-		if len(items) != 0 {
-			t.Fatalf("expected 0 items after filtering, got %d", len(items))
-		}
-	})
-
-	t.Run("sessions page renders using list View", func(t *testing.T) {
-		m := tui.NewModelWithSessions([]tui.Session{
-			{Name: "dev", Attached: true},
-			{Name: "work", Attached: false},
-		})
-		updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-
-		view := updated.View().Content
-		if !strings.Contains(view, "dev") {
-			t.Errorf("view should contain 'dev', got:\n%s", view)
-		}
-		if !strings.Contains(view, "work") {
-			t.Errorf("view should contain 'work', got:\n%s", view)
-		}
-	})
 }
 
 func TestNewWithFunctionalOptions(t *testing.T) {
-	t.Run("New with no options creates model with lister only", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "dev", Attached: false},
-		}
-		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister)
-
-		cmd := m.Init()
-		if cmd == nil {
-			t.Fatal("Init() returned nil command")
-		}
-		sessionsMsg, ok := firstMsgOfType[tui.SessionsMsg](flattenInitMsgs(cmd))
-		if !ok {
-			t.Fatalf("expected a SessionsMsg in the Init batch")
-		}
-		if len(sessionsMsg.Sessions) != 1 {
-			t.Fatalf("expected 1 session, got %d", len(sessionsMsg.Sessions))
-		}
-	})
-
-	t.Run("WithKiller enables kill functionality", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		killer := &mockSessionKiller{}
-		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister, tui.WithKiller(killer))
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		view := model.View().Content
-		if !strings.Contains(view, "Kill session?") {
-			t.Errorf("expected the kill-confirm modal, got:\n%s", view)
-		}
-	})
-
-	t.Run("WithLabeller enables rename functionality", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		labeller := &mockSessionLabeller{}
-		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister, tui.WithLabeller(labeller))
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
-		view := model.View().Content
-		if !strings.Contains(view, "Rename session") {
-			t.Errorf("expected the rename modal, got:\n%s", view)
-		}
-	})
-
-	t.Run("WithProjectStore and WithSessionCreator enable project picker", func(t *testing.T) {
+	t.Run("WithProjectStore and WithSessionCreator have a command open the new-session card over the projects", func(t *testing.T) {
 		store := &mockProjectStore{
 			projects: []project.Project{
 				{Path: "/code/myapp", Name: "myapp"},
@@ -2349,149 +1185,16 @@ func TestNewWithFunctionalOptions(t *testing.T) {
 		m := tui.New(lister,
 			tui.WithProjectStore(store),
 			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"test"})
+		).WithCommand([]string{"test"}, "")
 
 		view := applyInit(m).View().Content
 		if !strings.Contains(view, "myapp") {
-			t.Errorf("expected projects page with project items, got:\n%s", view)
-		}
-	})
-
-	t.Run("all options combined", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		killer := &mockSessionKiller{}
-		labeller := &mockSessionLabeller{}
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-		lister := &mockSessionLister{sessions: sessions}
-
-		m := tui.New(lister,
-			tui.WithKiller(killer),
-			tui.WithLabeller(labeller),
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		)
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		view := model.View().Content
-		if !strings.Contains(view, "Kill session?") {
-			t.Errorf("expected the kill-confirm modal, got:\n%s", view)
+			t.Errorf("the card lists no myapp:\n%s", view)
 		}
 	})
 }
 
 func TestBuiltInFiltering(t *testing.T) {
-	t.Run("initial filter pre-applies filter text after items load", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "myapp-dev", Attached: false},
-			{Name: "other", Attached: false},
-			{Name: "myapp-prod", Attached: false},
-		}
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: sessions},
-			tui.WithProjectStore(store),
-		)
-		m = m.WithInitialFilter("myapp")
-
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: store.projects})
-
-		updatedModel := model.(tui.Model)
-
-		if updatedModel.SessionListFilterState() != list.FilterApplied {
-			t.Errorf("filter state = %v, want FilterApplied", updatedModel.SessionListFilterState())
-		}
-
-		if updatedModel.SessionListFilterValue() != "myapp" {
-			t.Errorf("filter value = %q, want %q", updatedModel.SessionListFilterValue(), "myapp")
-		}
-
-		visible := updatedModel.SessionListVisibleItems()
-		if len(visible) != 2 {
-			t.Fatalf("expected 2 visible items, got %d", len(visible))
-		}
-		for _, item := range visible {
-			si := item.(tui.SessionItem)
-			if si.Session.Name == "other" {
-				t.Error("'other' should be filtered out")
-			}
-		}
-
-		allItems := updatedModel.SessionListItems()
-		if len(allItems) != 3 {
-			t.Errorf("expected 3 total items, got %d", len(allItems))
-		}
-	})
-
-	t.Run("initial filter with no matches shows empty filtered state", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "bravo", Attached: false},
-		}
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: sessions},
-			tui.WithProjectStore(store),
-		)
-		m = m.WithInitialFilter("zzzzz")
-
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: store.projects})
-
-		updatedModel := model.(tui.Model)
-
-		if updatedModel.SessionListFilterState() != list.Filtering {
-			t.Errorf("filter state = %v, want Filtering, the box ready to type in", updatedModel.SessionListFilterState())
-		}
-
-		visible := updatedModel.SessionListVisibleItems()
-		if len(visible) != 0 {
-			t.Errorf("expected 0 visible items for non-matching filter, got %d", len(visible))
-		}
-	})
-
-	t.Run("empty initial filter is no-op", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "bravo", Attached: false},
-		}
-		m := tui.New(&mockSessionLister{sessions: sessions})
-		m = m.WithInitialFilter("")
-
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		updatedModel := model.(tui.Model)
-
-		if updatedModel.SessionListFilterState() != list.Unfiltered {
-			t.Errorf("filter state = %v, want Unfiltered", updatedModel.SessionListFilterState())
-		}
-
-		visible := updatedModel.SessionListVisibleItems()
-		if len(visible) != 2 {
-			t.Errorf("expected 2 visible items, got %d", len(visible))
-		}
-	})
-
 	t.Run("list handles filter activation via slash key", func(t *testing.T) {
 		sessions := []tui.Session{
 			{Name: "alpha", Attached: false},
@@ -2578,11 +1281,9 @@ func TestBuiltInFiltering(t *testing.T) {
 		var model tea.Model = tui.NewModelWithSessions(sessions)
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
-		var cmd tea.Cmd
 		for _, r := range "portal" {
-			model, cmd = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+			model, _ = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		}
-		model = drainFilterMatches(model, cmd)
 
 		if got := model.(tui.Model).SessionListFilterValue(); got != "portal" {
 			t.Fatalf("filter value = %q, want %q", got, "portal")
@@ -2614,938 +1315,6 @@ func TestBuiltInFiltering(t *testing.T) {
 	})
 }
 
-func TestPageSwitching(t *testing.T) {
-	t.Run("p on sessions page no longer switches to projects page", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "bravo", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
-
-		if m.ActivePage() != tui.PageSessions {
-			t.Fatalf("expected initial page to be PageSessions, got %d", m.ActivePage())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Errorf("expected to stay on PageSessions after p (alias dropped), got %d", updated.ActivePage())
-		}
-	})
-
-	t.Run("s on projects page no longer switches to sessions page", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 's', Text: "s"})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected to stay on PageProjects after s (alias dropped), got %d", updated.ActivePage())
-		}
-	})
-
-	t.Run("x toggles from sessions to projects", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected PageProjects after x from sessions, got %d", updated.ActivePage())
-		}
-	})
-
-	t.Run("x toggles from projects to sessions", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Errorf("expected PageSessions after x from projects, got %d", updated.ActivePage())
-		}
-	})
-
-	t.Run("switching to projects and back preserves session list state", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "bravo", Attached: false},
-			{Name: "charlie", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-
-		result, _ := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if result.(tui.Model).Selected() != "bravo" {
-			t.Fatalf("precondition: expected cursor on bravo, got %q", result.(tui.Model).Selected())
-		}
-
-		model = tui.NewModelWithSessions(sessions)
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		result, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected quit command from enter")
-		}
-		if result.(tui.Model).Selected() != "bravo" {
-			t.Errorf("expected cursor still on bravo after page switch round-trip, got %q", result.(tui.Model).Selected())
-		}
-	})
-
-	t.Run("switching to empty stub projects page shows empty message", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		view := model.View().Content
-		if !strings.Contains(view, "No projects yet") {
-			t.Errorf("expected 'No projects yet' on empty projects page, got:\n%s", view)
-		}
-	})
-}
-
-func TestProjectsPage(t *testing.T) {
-	t.Run("ProjectsLoadedMsg populates project list items", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		})
-
-		updated := model.(tui.Model)
-		items := updated.ProjectListItems()
-		if len(items) != 2 {
-			t.Fatalf("expected 2 project list items, got %d", len(items))
-		}
-		pi0 := items[0].(tui.ProjectItem)
-		if pi0.Project.Name != "portal" {
-			t.Errorf("items[0].Project.Name = %q, want %q", pi0.Project.Name, "portal")
-		}
-		pi1 := items[1].(tui.ProjectItem)
-		if pi1.Project.Name != "webapp" {
-			t.Errorf("items[1].Project.Name = %q, want %q", pi1.Project.Name, "webapp")
-		}
-	})
-
-	t.Run("createSession creates session at given path", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "portal-abc123"}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected command from enter on project, got nil")
-		}
-
-		msg := cmd()
-		createdMsg, ok := msg.(tui.SessionCreatedMsg)
-		if !ok {
-			t.Fatalf("expected SessionCreatedMsg, got %T", msg)
-		}
-		if createdMsg.SessionName != "portal-abc123" {
-			t.Errorf("expected session name %q, got %q", "portal-abc123", createdMsg.SessionName)
-		}
-		if creator.createdDir != "/code/portal" {
-			t.Errorf("expected CreateFromDir with %q, got %q", "/code/portal", creator.createdDir)
-		}
-	})
-
-	t.Run("createSessionInCWD delegates to createSession with cwd", func(t *testing.T) {
-		creator := &mockSessionCreator{sessionName: "mydir-abc123"}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithSessionCreator(creator),
-			tui.WithCWD("/home/user/mydir"),
-		)
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{}})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if cmd == nil {
-			t.Fatal("expected command from n key, got nil")
-		}
-
-		msg := cmd()
-		createdMsg, ok := msg.(tui.SessionCreatedMsg)
-		if !ok {
-			t.Fatalf("expected SessionCreatedMsg, got %T", msg)
-		}
-		if createdMsg.SessionName != "mydir-abc123" {
-			t.Errorf("expected session name %q, got %q", "mydir-abc123", createdMsg.SessionName)
-		}
-		if creator.createdDir != "/home/user/mydir" {
-			t.Errorf("expected CreateFromDir with %q, got %q", "/home/user/mydir", creator.createdDir)
-		}
-	})
-
-	t.Run("enter on project creates session and quits", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "webapp-abc123"}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected command from enter on project, got nil")
-		}
-
-		msg := cmd()
-		createdMsg, ok := msg.(tui.SessionCreatedMsg)
-		if !ok {
-			t.Fatalf("expected SessionCreatedMsg, got %T", msg)
-		}
-		if createdMsg.SessionName != "webapp-abc123" {
-			t.Errorf("expected session name %q, got %q", "webapp-abc123", createdMsg.SessionName)
-		}
-		if creator.createdDir != "/code/webapp" {
-			t.Errorf("expected CreateFromDir with %q, got %q", "/code/webapp", creator.createdDir)
-		}
-
-		model, cmd = model.Update(createdMsg)
-		if cmd == nil {
-			t.Fatal("expected quit command after SessionCreatedMsg, got nil")
-		}
-		quitMsg := cmd()
-		if _, ok := quitMsg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", quitMsg)
-		}
-		if model.(tui.Model).Selected() != "webapp-abc123" {
-			t.Errorf("expected Selected() = %q, got %q", "webapp-abc123", model.(tui.Model).Selected())
-		}
-	})
-
-	t.Run("n on projects page creates session in cwd", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "mydir-abc123"}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-			tui.WithCWD("/home/user/mydir"),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if cmd == nil {
-			t.Fatal("expected command from n key on projects page, got nil")
-		}
-
-		msg := cmd()
-		createdMsg, ok := msg.(tui.SessionCreatedMsg)
-		if !ok {
-			t.Fatalf("expected SessionCreatedMsg, got %T", msg)
-		}
-		if createdMsg.SessionName != "mydir-abc123" {
-			t.Errorf("expected session name %q, got %q", "mydir-abc123", createdMsg.SessionName)
-		}
-		if creator.createdDir != "/home/user/mydir" {
-			t.Errorf("expected CreateFromDir with %q, got %q", "/home/user/mydir", creator.createdDir)
-		}
-
-		model, cmd = model.Update(createdMsg)
-		if cmd == nil {
-			t.Fatal("expected quit command after SessionCreatedMsg, got nil")
-		}
-		quitMsg := cmd()
-		if _, ok := quitMsg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", quitMsg)
-		}
-		if model.(tui.Model).Selected() != "mydir-abc123" {
-			t.Errorf("expected Selected() = %q, got %q", "mydir-abc123", model.(tui.Model).Selected())
-		}
-	})
-
-	t.Run("q key quits from projects page", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
-		if cmd == nil {
-			t.Fatal("expected quit command from q on projects page, got nil")
-		}
-		msg := cmd()
-		if _, ok := msg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", msg)
-		}
-	})
-
-	t.Run("Ctrl+C quits from projects page", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
-		if cmd == nil {
-			t.Fatal("expected quit command from Ctrl+C on projects page, got nil")
-		}
-		msg := cmd()
-		if _, ok := msg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", msg)
-		}
-	})
-
-	t.Run("empty project list shows empty message", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		view := model.View().Content
-		if !strings.Contains(view, "No projects yet") {
-			t.Errorf("expected 'No projects yet' on empty projects page, got:\n%s", view)
-		}
-	})
-
-	t.Run("project load error leaves list empty", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Err: fmt.Errorf("failed to load projects"),
-		})
-
-		updated := model.(tui.Model)
-		items := updated.ProjectListItems()
-		if len(items) != 0 {
-			t.Fatalf("expected 0 items after load error, got %d", len(items))
-		}
-
-		view := model.View().Content
-		if view == "" {
-			t.Error("view should not be empty after project load error")
-		}
-	})
-
-	t.Run("session creation error handled gracefully", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		creator := &mockSessionCreator{err: fmt.Errorf("zmx failed")}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected command from enter, got nil")
-		}
-
-		msg := cmd()
-		if _, ok := msg.(tui.SessionCreatedMsg); ok {
-			t.Fatal("expected error msg, got SessionCreatedMsg")
-		}
-
-		model, _ = model.Update(msg)
-		if model.(tui.Model).Selected() != "" {
-			t.Errorf("expected empty Selected() after error, got %q", model.(tui.Model).Selected())
-		}
-
-		view := model.View().Content
-		if view == "" {
-			t.Error("view should not be empty after session creation error")
-		}
-	})
-
-	t.Run("WindowSizeMsg updates project list dimensions", func(t *testing.T) {
-		m := tui.NewModelWithSessions([]tui.Session{
-			{Name: "dev", Attached: false},
-		})
-
-		updated, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-		model := updated.(tui.Model)
-
-		w, h := model.ProjectListSize()
-		if want := 120 - 2*tui.Hinset; w != want {
-			t.Errorf("project list width = %d, want %d (content gutter folded in)", w, want)
-		}
-		if h <= 0 || h >= 40-2*tui.Vinset {
-			t.Errorf("project list height = %d, want value reduced from 40 for the inset + footer", h)
-		}
-	})
-
-	t.Run("projects help bar shows correct keybindings", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(&mockSessionCreator{sessionName: "test"}),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-
-		view := model.View().Content
-		expectedDescs := []string{
-			"new session",
-			"sessions",
-			"edit",
-			"filter",
-			"help",
-		}
-		for _, desc := range expectedDescs {
-			if !strings.Contains(view, desc) {
-				t.Errorf("projects footer should contain entry %q, got:\n%s", desc, view)
-			}
-		}
-		if strings.Contains(view, "new in cwd") {
-			t.Errorf("projects footer should not contain the deferred 'new in cwd' help-only key, got:\n%s", view)
-		}
-	})
-
-	t.Run("Init fires loadProjects command", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{
-				{Name: "dev", Attached: false},
-			}},
-			tui.WithProjectStore(store),
-		)
-
-		cmd := m.Init()
-		if cmd == nil {
-			t.Fatal("Init() returned nil command")
-		}
-
-	})
-
-	t.Run("projects page renders using list View", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		})
-
-		view := model.View().Content
-		if !strings.Contains(view, "portal") {
-			t.Errorf("view should contain 'portal', got:\n%s", view)
-		}
-		if !strings.Contains(view, "webapp") {
-			t.Errorf("view should contain 'webapp', got:\n%s", view)
-		}
-	})
-}
-
-func TestDeleteProject(t *testing.T) {
-	t.Run("d opens delete confirmation modal for selected project", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-
-		view := model.View().Content
-		if !strings.Contains(view, "Delete project?") {
-			t.Errorf("expected '▲ Delete project?' header, got:\n%s", view)
-		}
-		if !strings.Contains(view, "portal") {
-			t.Errorf("expected the project name 'portal' in the delete panel, got:\n%s", view)
-		}
-		if !strings.ContainsAny(view, "─│╭╮╰╯") {
-			t.Errorf("modal overlay should contain border characters, got:\n%s", view)
-		}
-	})
-
-	t.Run("y in delete modal removes project and refreshes list", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-
-		if cmd == nil {
-			t.Fatal("expected command from delete confirmation, got nil")
-		}
-
-		msg := cmd()
-		loadedMsg, ok := msg.(tui.ProjectsLoadedMsg)
-		if !ok {
-			t.Fatalf("expected ProjectsLoadedMsg, got %T", msg)
-		}
-		if loadedMsg.Err != nil {
-			t.Fatalf("unexpected error: %v", loadedMsg.Err)
-		}
-
-		if !store.removeCalled {
-			t.Error("expected store.Remove to be called")
-		}
-		if store.removedPath != "/code/portal" {
-			t.Errorf("expected Remove(%q), got Remove(%q)", "/code/portal", store.removedPath)
-		}
-		if store.removedVia != "cli" {
-			t.Errorf("expected Remove via=cli, got %q", store.removedVia)
-		}
-	})
-
-	t.Run("n in delete modal is ignored (cancel is Esc only)", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-
-		view := model.View().Content
-		if !strings.Contains(view, "Delete project?") {
-			t.Errorf("delete modal should still be open after n (n is ignored), got:\n%s", view)
-		}
-		if store.removeCalled {
-			t.Error("Remove should not have been called after n")
-		}
-	})
-
-	t.Run("Esc in delete modal dismisses without deleting", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-		view := model.View().Content
-		if strings.Contains(view, "? (y/n)") {
-			t.Errorf("confirmation prompt should be cleared after Esc, got:\n%s", view)
-		}
-		if !strings.Contains(view, "portal") {
-			t.Errorf("project 'portal' should still be in list after cancel, got:\n%s", view)
-		}
-		if store.removeCalled {
-			t.Error("Remove should not have been called after Esc")
-		}
-	})
-
-	t.Run("other keys ignored during delete modal", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-
-		ignoredKeys := []tea.KeyPressMsg{
-			{Code: 'q', Text: "q"},
-			{Code: 'd', Text: "d"},
-			{Code: 's', Text: "s"},
-			{Code: 'x', Text: "x"},
-			{Code: tea.KeyDown},
-			{Code: tea.KeyUp},
-			{Code: tea.KeyEnter},
-		}
-		for _, k := range ignoredKeys {
-			var cmd tea.Cmd
-			model, cmd = model.Update(k)
-			if cmd != nil {
-				msg := cmd()
-				if _, ok := msg.(tui.ProjectsLoadedMsg); ok {
-					t.Errorf("key %v should be ignored during delete modal but produced ProjectsLoadedMsg", k)
-				}
-			}
-		}
-
-		view := model.View().Content
-		if !strings.Contains(view, "Delete project?") {
-			t.Errorf("modal should still show after ignored keys, got:\n%s", view)
-		}
-		if store.removeCalled {
-			t.Error("no remove should have occurred")
-		}
-	})
-
-	t.Run("delete last remaining project shows empty state", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-
-		store.projects = []project.Project{}
-
-		model, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-		if cmd == nil {
-			t.Fatal("expected command from delete confirmation, got nil")
-		}
-
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		view := model.View().Content
-		if !strings.Contains(view, "No projects yet") {
-			t.Errorf("expected empty state after deleting last project, got:\n%s", view)
-		}
-	})
-
-	t.Run("d on empty project list is no-op", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-
-		model, cmd := model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-
-		if cmd != nil {
-			t.Errorf("d on empty list should return nil command, got non-nil")
-		}
-		view := model.View().Content
-		if strings.Contains(view, "? (y/n)") {
-			t.Errorf("d on empty list should not show confirmation modal, got:\n%s", view)
-		}
-	})
-
-	t.Run("delete while filter active removes the correct project", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-				{Path: "/code/api", Name: "api"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-
-		var model tea.Model = m
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-				{Path: "/code/api", Name: "api"},
-			},
-		})
-
-		tuiModel := model.(tui.Model)
-		tuiModel.SetProjectListFilter("webapp")
-		if tuiModel.ProjectListFilterState() != list.FilterApplied {
-			t.Fatalf("precondition: expected FilterApplied, got %v", tuiModel.ProjectListFilterState())
-		}
-		model = tuiModel
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'd', Text: "d"})
-
-		view := model.View().Content
-		if !strings.Contains(view, "Delete project?") {
-			t.Errorf("expected '▲ Delete project?' header, got:\n%s", view)
-		}
-		if !strings.Contains(view, "webapp") {
-			t.Errorf("expected the target project 'webapp' in the delete panel, got:\n%s", view)
-		}
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
-		if cmd == nil {
-			t.Fatal("expected command from delete confirmation, got nil")
-		}
-
-		msg := cmd()
-		_, ok := msg.(tui.ProjectsLoadedMsg)
-		if !ok {
-			t.Fatalf("expected ProjectsLoadedMsg, got %T", msg)
-		}
-		if store.removedPath != "/code/webapp" {
-			t.Errorf("expected Remove(%q), got Remove(%q)", "/code/webapp", store.removedPath)
-		}
-	})
-}
-
-func TestSessionsPageEmptyText(t *testing.T) {
-	t.Run("empty sessions page shows the empty-sessions message", func(t *testing.T) {
-		m := tui.NewModelWithSessions(nil)
-		view := m.View().Content
-		if !strings.Contains(view, "No sessions yet") {
-			t.Errorf("expected 'No sessions yet' on empty sessions page, got:\n%s", view)
-		}
-	})
-}
-
-func TestProjectsStubHelpBar(t *testing.T) {
-	t.Run("projects stub help bar includes s for sessions", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-
-		view := model.View().Content
-		if !strings.Contains(view, "sessions") {
-			t.Errorf("projects help bar should contain 'sessions', got:\n%s", view)
-		}
-	})
-}
-
-func TestSessionsPageHelpBarIncludesProjects(t *testing.T) {
-	t.Run("sessions page help bar includes p for projects", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		updated, _ := m.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-
-		view := updated.View().Content
-		if !strings.Contains(view, "projects") {
-			t.Errorf("sessions help bar should contain 'projects', got:\n%s", view)
-		}
-	})
-}
-
 func TestEscProgressiveBack(t *testing.T) {
 	t.Run("Esc with no modal or filter quits TUI", func(t *testing.T) {
 		sessions := []tui.Session{
@@ -3561,126 +1330,6 @@ func TestEscProgressiveBack(t *testing.T) {
 		msg := cmd()
 		if _, ok := msg.(tea.QuitMsg); !ok {
 			t.Errorf("expected tea.QuitMsg, got %T", msg)
-		}
-	})
-
-	t.Run("Esc during kill modal dismisses modal", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "bravo", Attached: false},
-		}
-		killer := &mockSessionKiller{}
-		lister := &mockSessionLister{sessions: sessions}
-		m := tui.New(lister, tui.WithKiller(killer))
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-
-		view := model.View().Content
-		if !strings.Contains(view, "Kill session?") {
-			t.Fatalf("precondition: expected kill modal, got:\n%s", view)
-		}
-
-		model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-		if cmd != nil {
-			msg := cmd()
-			if _, ok := msg.(tea.QuitMsg); ok {
-				t.Fatal("Esc during kill modal should dismiss modal, not quit")
-			}
-		}
-
-		view = model.View().Content
-		if strings.Contains(view, "Kill session?") {
-			t.Errorf("kill modal should be dismissed after Esc, got:\n%s", view)
-		}
-
-		if !strings.Contains(view, "alpha") {
-			t.Errorf("session list should be visible after modal dismiss, got:\n%s", view)
-		}
-	})
-
-	t.Run("Esc during rename modal dismisses modal", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-			{Name: "bravo", Attached: false},
-		}
-		labeller := &mockSessionLabeller{}
-		lister := &mockSessionLister{sessions: sessions}
-		m := newModelWithLabeller(lister, labeller)
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'r', Text: "r"})
-
-		view := model.View().Content
-		if !strings.Contains(view, "Rename session") {
-			t.Fatalf("precondition: expected rename modal, got:\n%s", view)
-		}
-
-		model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-		if cmd != nil {
-			msg := cmd()
-			if _, ok := msg.(tea.QuitMsg); ok {
-				t.Fatal("Esc during rename modal should dismiss modal, not quit")
-			}
-		}
-
-		view = model.View().Content
-		if strings.Contains(view, "Rename session") {
-			t.Errorf("rename modal should be dismissed after Esc, got:\n%s", view)
-		}
-
-		if labeller.calls != 0 {
-			t.Errorf("SetLabel should not have been called, but got %q", labeller.name)
-		}
-	})
-
-	t.Run("Esc with filter active clears filter", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "myapp-dev", Attached: false},
-			{Name: "other", Attached: false},
-			{Name: "myapp-prod", Attached: false},
-		}
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: sessions},
-			tui.WithProjectStore(store),
-		)
-		m = m.WithInitialFilter("myapp")
-
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: store.projects})
-
-		updatedModel := model.(tui.Model)
-		if updatedModel.SessionListFilterState() != list.FilterApplied {
-			t.Fatalf("precondition: expected FilterApplied, got %v", updatedModel.SessionListFilterState())
-		}
-
-		model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-
-		if cmd != nil {
-			msg := cmd()
-			if _, ok := msg.(tea.QuitMsg); ok {
-				t.Fatal("Esc with applied filter should clear filter, not quit")
-			}
-		}
-
-		updatedModel = model.(tui.Model)
-		if updatedModel.SessionListFilterState() != list.Unfiltered {
-			t.Errorf("filter state = %v after Esc, want Unfiltered", updatedModel.SessionListFilterState())
-		}
-
-		visible := updatedModel.SessionListVisibleItems()
-		if len(visible) != 3 {
-			t.Errorf("expected 3 visible items after clearing filter, got %d", len(visible))
 		}
 	})
 
@@ -3877,28 +1526,14 @@ func TestEscProgressiveBack(t *testing.T) {
 		}
 	})
 
-	t.Run("Esc on projects page with no filter quits TUI", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		var model tea.Model = m
+}
 
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		if model.(tui.Model).ActivePage() != tui.PageProjects {
-			t.Fatalf("precondition: expected PageProjects, got %d", model.(tui.Model).ActivePage())
-		}
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-		if cmd == nil {
-			t.Fatal("expected quit command from Esc on projects page, got nil")
-		}
-		msg := cmd()
-		if _, ok := msg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", msg)
-		}
-	})
+// assertSaved waits for the saves m has begun, none of them failing.
+func assertSaved(t *testing.T, m tea.Model) {
+	t.Helper()
+	if failed, _ := m.(tui.Model).SeeThrough(io.Discard); len(failed) != 0 {
+		t.Errorf("saves failed: %v", failed)
+	}
 }
 
 type mockProjectEditor struct {
@@ -3906,18 +1541,6 @@ type mockProjectEditor struct {
 	renamedName string
 	renamedVia  string
 	err         error
-
-	addedTags    []tagCall
-	removedTags  []tagCall
-	replacedTags []tagReplaceCall
-	tagErr       error
-}
-
-type tagReplaceCall struct{ path, rawOld, rawNew string }
-
-type tagCall struct {
-	path   string
-	rawTag string
 }
 
 func (m *mockProjectEditor) Rename(path, newName, via string) error {
@@ -3927,19 +1550,16 @@ func (m *mockProjectEditor) Rename(path, newName, via string) error {
 	return m.err
 }
 
-func (m *mockProjectEditor) AddTag(path, rawTag string) error {
-	m.addedTags = append(m.addedTags, tagCall{path: path, rawTag: rawTag})
-	return m.tagErr
+func (m *mockProjectEditor) SetExistingGroup(string, string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, m.err
 }
 
-func (m *mockProjectEditor) RemoveTag(path, rawTag string) error {
-	m.removedTags = append(m.removedTags, tagCall{path: path, rawTag: rawTag})
-	return m.tagErr
+func (m *mockProjectEditor) SetNewGroup(string, string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, m.err
 }
 
-func (m *mockProjectEditor) ReplaceTag(path, rawOld, rawNew string) error {
-	m.replacedTags = append(m.replacedTags, tagReplaceCall{path: path, rawOld: rawOld, rawNew: rawNew})
-	return m.tagErr
+func (m *mockProjectEditor) ClearGroup(string, string) (project.GroupChange, error) {
+	return project.GroupChange{}, m.err
 }
 
 type mockAliasEditor struct {
@@ -3979,20 +1599,22 @@ func (m *mockAliasEditor) SetAndSave(name, path, via string) error {
 	return nil
 }
 
-func (m *mockAliasEditor) DeleteAndSave(name, via string) (bool, error) {
+func (m *mockAliasEditor) DeleteNaming(name, via string, ours func(string) bool) (string, error) {
+	path, ok := m.aliases[name]
+	if ok && !ours(path) {
+		return path, nil
+	}
 	m.deleted = append(m.deleted, name)
-	_, ok := m.aliases[name]
 	if !ok {
-		return false, nil
+		return "", nil
 	}
 	delete(m.aliases, name)
 	m.saveCalled = true
-	if m.saveErr != nil {
-		return true, m.saveErr
-	}
-	return true, nil
+	return "", m.saveErr
 }
 
+// setupEditModel is a picker over one session to each of the store's projects, so e
+// opens the first one's card.
 func setupEditModel(store *mockProjectStore, editor *mockProjectEditor, aliases *mockAliasEditor) tea.Model {
 	opts := []tui.Option{
 		tui.WithProjectStore(store),
@@ -4003,12 +1625,14 @@ func setupEditModel(store *mockProjectStore, editor *mockProjectEditor, aliases 
 	if aliases != nil {
 		opts = append(opts, tui.WithAliasEditor(aliases))
 	}
-	m := tui.New(&mockSessionLister{sessions: []tui.Session{}}, opts...)
-	var model tea.Model = m
-
-	model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-	model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: store.projects})
+	var sessions []tui.Session
+	for _, p := range store.projects {
+		sessions = append(sessions, tui.Session{Name: p.Name, Dir: p.Path})
+	}
+	model, _ := update(tui.New(&mockSessionLister{sessions: sessions}, opts...),
+		tea.WindowSizeMsg{Width: 80, Height: 24},
+		tui.SessionsMsg{Sessions: sessions},
+		tui.ProjectsLoadedMsg{Projects: store.projects})
 	return model
 }
 
@@ -4049,7 +1673,7 @@ func TestEditProject(t *testing.T) {
 		}
 	})
 
-	t.Run("Tab moves between Name and Aliases in navigate mode", func(t *testing.T) {
+	t.Run("Tab steps from Name to Aliases to Group and round", func(t *testing.T) {
 		store := &mockProjectStore{
 			projects: []project.Project{
 				{Path: "/code/portal", Name: "portal"},
@@ -4071,6 +1695,10 @@ func TestEditProject(t *testing.T) {
 		}
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+		if !editFieldFocused(t, model.View().Content, "GROUP") {
+			t.Errorf("after two Tabs focus should be Group, got:\n%s", model.View().Content)
+		}
+
 		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 		if !editFieldFocused(t, model.View().Content, "NAME") {
 			t.Errorf("after three Tabs focus should wrap to Name, got:\n%s", model.View().Content)
@@ -4092,6 +1720,7 @@ func TestEditProject(t *testing.T) {
 		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'X', Text: "X"})
 		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		assertSaved(t, model)
 
 		if editor.renamedPath != "/code/portal" {
 			t.Errorf("expected Rename path '/code/portal', got %q", editor.renamedPath)
@@ -4099,8 +1728,8 @@ func TestEditProject(t *testing.T) {
 		if editor.renamedName != "portalX" {
 			t.Errorf("expected Rename name 'portalX', got %q", editor.renamedName)
 		}
-		if editor.renamedVia != "cli" {
-			t.Errorf("expected Rename via=cli, got %q", editor.renamedVia)
+		if editor.renamedVia != "tui" {
+			t.Errorf("expected Rename via=tui, got %q", editor.renamedVia)
 		}
 		if !strings.Contains(model.View().Content, "NAME") {
 			t.Errorf("modal should stay open after a Name commit (navigate mode), got:\n%s", model.View().Content)
@@ -4120,19 +1749,17 @@ func TestEditProject(t *testing.T) {
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
 		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'Y', Text: "Y"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		model, saved := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 
-		model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
+		store.projects = []project.Project{{Path: "/code/portal", Name: "portalY"}}
+		model, _ = model.Update(saved().(tea.BatchMsg)[0]())
+		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 
 		if editor.renamedName != "portalY" {
 			t.Errorf("saved name should survive Esc; Rename name = %q", editor.renamedName)
 		}
-		if cmd == nil {
-			t.Fatal("Esc after a live edit should return a refresh command, got nil")
-		}
-		msg := cmd()
-		if _, ok := msg.(tui.ProjectsLoadedMsg); !ok {
-			t.Fatalf("expected ProjectsLoadedMsg, got %T", msg)
+		if view := model.View().Content; !strings.Contains(view, "portalY") {
+			t.Errorf("the list should have the new name after a live edit, got:\n%s", view)
 		}
 		view := model.View().Content
 		if strings.Contains(view, "NAME") {
@@ -4165,64 +1792,6 @@ func TestEditProject(t *testing.T) {
 		}
 	})
 
-	t.Run("empty Name commit reverts to prior without persisting or blocking", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		for range len("portal") {
-			model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
-		}
-		model, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-		if editor.renamedPath != "" {
-			t.Error("empty Name must not call Rename")
-		}
-		if cmd != nil {
-			t.Errorf("empty-Name commit should not produce a command, got non-nil")
-		}
-		view := model.View().Content
-		if strings.Contains(view, "cannot be empty") {
-			t.Errorf("empty Name must NOT pop a blocking error, got:\n%s", view)
-		}
-		if !strings.Contains(view, "portal") {
-			t.Errorf("Name should revert to prior 'portal', got:\n%s", view)
-		}
-	})
-
-	t.Run("cross-project alias collision is a silent revert", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{"w": "/code/webapp"}}
-		model := setupEditModel(store, editor, aliases)
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'w', Text: "w"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-
-		if len(aliases.setCalls) != 0 {
-			t.Errorf("collision must not SetAndSave; setCalls = %+v", aliases.setCalls)
-		}
-		view := model.View().Content
-		if strings.Contains(view, "already exists") {
-			t.Errorf("collision must NOT pop a blocking error (silent revert), got:\n%s", view)
-		}
-	})
-
 	t.Run("x removes a focused alias chip immediately", func(t *testing.T) {
 		store := &mockProjectStore{
 			projects: []project.Project{
@@ -4244,7 +1813,7 @@ func TestEditProject(t *testing.T) {
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
 
 		if len(aliases.deleted) != 1 {
-			t.Fatalf("x should DeleteAndSave immediately, got %d deletes", len(aliases.deleted))
+			t.Fatalf("x should delete immediately, got %d deletes", len(aliases.deleted))
 		}
 		if !aliases.saveCalled {
 			t.Error("expected Save on immediate alias delete")
@@ -4281,8 +1850,8 @@ func TestEditProject(t *testing.T) {
 		if aliases.setCalls[0].path != "/code/portal" {
 			t.Errorf("expected alias path '/code/portal', got %q", aliases.setCalls[0].path)
 		}
-		if aliases.setCalls[0].via != "cli" {
-			t.Errorf("expected SetAndSave via=cli, got %q", aliases.setCalls[0].via)
+		if aliases.setCalls[0].via != "tui" {
+			t.Errorf("expected SetAndSave via=tui, got %q", aliases.setCalls[0].via)
 		}
 		if !strings.Contains(model.View().Content, "NAME") {
 			t.Errorf("modal should stay open after committing a new alias")
@@ -4308,7 +1877,7 @@ func TestEditProject(t *testing.T) {
 		}
 	})
 
-	t.Run("e on empty project list is no-op", func(t *testing.T) {
+	t.Run("with no sessions, e does nothing", func(t *testing.T) {
 		store := &mockProjectStore{
 			projects: []project.Project{},
 		}
@@ -4328,311 +1897,8 @@ func TestEditProject(t *testing.T) {
 	})
 }
 
-func openTagsAddSlot(model tea.Model) tea.Model {
-	model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	return model
-}
-
-func addTagLive(model tea.Model, tag string) tea.Model {
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	for _, r := range tag {
-		model, _ = model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
-	}
-	model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	return model
-}
-
-func TestEditProjectTagPersistence(t *testing.T) {
-	t.Run("persists an added tag via AddTag on commit", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model = openTagsAddSlot(model)
-		model = addTagLive(model, "work")
-
-		if len(editor.addedTags) != 1 {
-			t.Fatalf("expected 1 AddTag call, got %d: %+v", len(editor.addedTags), editor.addedTags)
-		}
-		if editor.addedTags[0].path != "/code/portal" {
-			t.Errorf("expected AddTag path /code/portal, got %q", editor.addedTags[0].path)
-		}
-		if editor.addedTags[0].rawTag != "work" {
-			t.Errorf("expected AddTag tag 'work', got %q", editor.addedTags[0].rawTag)
-		}
-		if len(editor.removedTags) != 0 {
-			t.Errorf("expected no RemoveTag calls, got %+v", editor.removedTags)
-		}
-		if !strings.Contains(model.View().Content, "work") {
-			t.Errorf("committed tag 'work' should be visible in the modal")
-		}
-	})
-
-	t.Run("persists a removed tag via RemoveTag on x", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal", Tags: []string{"work"}},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model = openTagsAddSlot(model)
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyLeft})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		if len(editor.removedTags) != 1 {
-			t.Fatalf("expected 1 RemoveTag call, got %d: %+v", len(editor.removedTags), editor.removedTags)
-		}
-		if editor.removedTags[0].path != "/code/portal" {
-			t.Errorf("expected RemoveTag path /code/portal, got %q", editor.removedTags[0].path)
-		}
-		if editor.removedTags[0].rawTag != "work" {
-			t.Errorf("expected RemoveTag tag 'work', got %q", editor.removedTags[0].rawTag)
-		}
-		if len(editor.addedTags) != 0 {
-			t.Errorf("expected no AddTag calls, got %+v", editor.addedTags)
-		}
-		if !strings.Contains(model.View().Content, "NAME") {
-			t.Errorf("modal should stay open after an immediate tag removal")
-		}
-	})
-
-	t.Run("Esc in navigate after a live tag edit refreshes projects", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model = openTagsAddSlot(model)
-		model = addTagLive(model, "work")
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-		if cmd == nil {
-			t.Fatal("Esc after a live tag add should refresh projects, got nil")
-		}
-		if _, ok := cmd().(tui.ProjectsLoadedMsg); !ok {
-			t.Errorf("expected ProjectsLoadedMsg from the refresh cmd")
-		}
-	})
-
-	t.Run("a duplicate tag commit is a silent no-op", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal", Tags: []string{"work"}},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model = openTagsAddSlot(model)
-		model = addTagLive(model, "work")
-
-		if len(editor.addedTags) != 0 {
-			t.Errorf("duplicate tag must not AddTag, got %+v", editor.addedTags)
-		}
-		if strings.Count(model.View().Content, "work") != 1 {
-			t.Errorf("duplicate commit should leave exactly one 'work' chip, got:\n%s", model.View().Content)
-		}
-	})
-
-	t.Run("passes the raw tag to the store (NormaliseTag in the store)", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-		model := setupEditModel(store, editor, aliases)
-
-		model = openTagsAddSlot(model)
-		model = addTagLive(model, "work")
-
-		if len(editor.addedTags) != 1 {
-			t.Fatalf("expected 1 AddTag call, got %+v", editor.addedTags)
-		}
-		if editor.addedTags[0].rawTag != "work" {
-			t.Errorf("expected raw tag 'work' passed verbatim, got %q", editor.addedTags[0].rawTag)
-		}
-		if !strings.Contains(model.View().Content, "work") {
-			t.Errorf("committed tag should be visible in the modal")
-		}
-	})
-}
-
-func TestPageSwitchingFilterIndependence(t *testing.T) {
-	t.Run("switching pages does not carry filter text", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{
-				{Name: "alpha", Attached: false},
-				{Name: "bravo", Attached: false},
-			}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{
-				{Name: "alpha", Attached: false},
-				{Name: "bravo", Attached: false},
-			},
-		})
-
-		tuiModel := model.(tui.Model)
-		tuiModel.SetSessionListFilter("alpha")
-		model = tuiModel
-
-		if tuiModel.SessionListFilterValue() != "alpha" {
-			t.Fatalf("precondition: expected session filter 'alpha', got %q", tuiModel.SessionListFilterValue())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-				{Path: "/code/webapp", Name: "webapp"},
-			},
-		})
-
-		updated := model.(tui.Model)
-		if updated.ProjectListFilterValue() != "" {
-			t.Errorf("expected empty project filter after switch, got %q", updated.ProjectListFilterValue())
-		}
-		if updated.ProjectListFilterState() != list.Unfiltered {
-			t.Errorf("expected Unfiltered project state, got %v", updated.ProjectListFilterState())
-		}
-	})
-
-	t.Run("filter state preserved when switching back to source page", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{
-				{Name: "alpha", Attached: false},
-				{Name: "bravo", Attached: false},
-			}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{
-				{Name: "alpha", Attached: false},
-				{Name: "bravo", Attached: false},
-			},
-		})
-
-		tuiModel := model.(tui.Model)
-		tuiModel.SetSessionListFilter("alpha")
-		model = tuiModel
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-
-		updated := model.(tui.Model)
-		if updated.SessionListFilterValue() != "alpha" {
-			t.Errorf("expected session filter 'alpha' preserved, got %q", updated.SessionListFilterValue())
-		}
-		if updated.SessionListFilterState() != list.FilterApplied {
-			t.Errorf("expected FilterApplied after round-trip, got %v", updated.SessionListFilterState())
-		}
-	})
-
-	t.Run("projects footer shows the condensed copy (x sessions, edit, filter)", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(&mockSessionCreator{sessionName: "test"}),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-
-		view := model.View().Content
-		expectedDescs := []string{
-			"sessions",
-			"edit",
-			"filter",
-		}
-		for _, desc := range expectedDescs {
-			if !strings.Contains(view, desc) {
-				t.Errorf("projects footer should contain entry %q, got:\n%s", desc, view)
-			}
-		}
-		if strings.Contains(view, "delete") {
-			t.Errorf("projects footer should not contain the deferred 'delete' help-only key, got:\n%s", view)
-		}
-	})
-
-	t.Run("sessions help bar still includes p for projects after projects page replacement", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{
-				{Name: "alpha", Attached: false},
-			}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{
-				{Name: "alpha", Attached: false},
-			},
-		})
-
-		view := model.View().Content
-		if !strings.Contains(view, "projects") {
-			t.Errorf("sessions help bar should contain 'projects', got:\n%s", view)
-		}
-	})
-}
-
-func TestDefaultPageSelection(t *testing.T) {
-	t.Run("defaults to Sessions page when sessions exist", func(t *testing.T) {
+func TestThePickerOpensOnTheList(t *testing.T) {
+	t.Run("with sessions", func(t *testing.T) {
 		store := &mockProjectStore{
 			projects: []project.Project{
 				{Path: "/code/portal", Name: "portal"},
@@ -4662,7 +1928,7 @@ func TestDefaultPageSelection(t *testing.T) {
 		}
 	})
 
-	t.Run("defaults to Projects page when no sessions exist but projects exist", func(t *testing.T) {
+	t.Run("with none, for all the projects", func(t *testing.T) {
 		store := &mockProjectStore{
 			projects: []project.Project{
 				{Path: "/code/portal", Name: "portal"},
@@ -4684,35 +1950,12 @@ func TestDefaultPageSelection(t *testing.T) {
 		})
 
 		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected PageProjects when no sessions, got %d", updated.ActivePage())
+		if updated.ActivePage() != tui.PageSessions || !strings.Contains(visible(model), "No sessions. n starts one.") {
+			t.Errorf("page %d, want the list saying it is empty:\n%s", updated.ActivePage(), visible(model))
 		}
 	})
 
-	t.Run("defaults to Projects page when both pages are empty", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{},
-		})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{},
-		})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected PageProjects when both empty, got %d", updated.ActivePage())
-		}
-	})
-
-	t.Run("defaults to Projects page when all sessions filtered by current-session exclusion", func(t *testing.T) {
+	t.Run("with none but the session it runs in", func(t *testing.T) {
 		store := &mockProjectStore{
 			projects: []project.Project{
 				{Path: "/code/portal", Name: "portal"},
@@ -4736,1045 +1979,15 @@ func TestDefaultPageSelection(t *testing.T) {
 		})
 
 		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected PageProjects when all sessions filtered by current-session exclusion, got %d", updated.ActivePage())
+		if updated.ActivePage() != tui.PageSessions {
+			t.Errorf("page %d, want the list", updated.ActivePage())
 		}
 	})
 
-	t.Run("page switching works after defaulting to Sessions page", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{
-				{Name: "dev", Attached: true},
-			},
-		})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Fatalf("precondition: expected PageSessions, got %d", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected PageProjects after x, got %d", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Errorf("expected PageSessions after x, got %d", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected PageProjects after x, got %d", updated.ActivePage())
-		}
-	})
-
-	t.Run("page switching works after defaulting to Projects page", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{},
-		})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Fatalf("precondition: expected PageProjects, got %d", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Errorf("expected PageSessions after x, got %d", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected PageProjects after x, got %d", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Errorf("expected PageSessions after x from projects, got %d", updated.ActivePage())
-		}
-	})
-
-	t.Run("evaluateDefaultPage only runs once and does not override manual page switch", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithKiller(&mockSessionKiller{}),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{
-				{Name: "dev", Attached: true},
-			},
-		})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Fatalf("precondition: expected PageSessions, got %d", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Fatalf("precondition: expected PageProjects after p, got %d", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{
-				{Name: "dev-renamed", Attached: true},
-			},
-		})
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected PageProjects to persist after refresh, got %d — evaluateDefaultPage ran more than once", updated.ActivePage())
-		}
-	})
-
-	t.Run("default page waits for both data sources before evaluating", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{},
-		})
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Errorf("expected PageSessions before both loaded, got %d", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected PageProjects after both loaded with no sessions, got %d", updated.ActivePage())
-		}
-	})
-
-	t.Run("default page waits for both data sources before evaluating — projects first", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Errorf("expected PageSessions before both loaded, got %d", updated.ActivePage())
-		}
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{},
-		})
-		updated = model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected PageProjects after both loaded with no sessions, got %d", updated.ActivePage())
-		}
-	})
-
-	t.Run("command-pending sets PageProjects even when sessionList has items", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		).WithCommand([]string{"claude"})
-		var model tea.Model = m
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{
-				{Name: "dev", Attached: true},
-				{Name: "work", Attached: false},
-			},
-		})
-
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("command-pending should always set PageProjects, got %d", updated.ActivePage())
-		}
-	})
-
-	t.Run("normal mode still defaults to PageSessions when sessions exist", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{
-				{Name: "dev", Attached: true},
-				{Name: "work", Attached: false},
-			},
-		})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Errorf("normal mode should default to PageSessions when sessions exist, got %d", updated.ActivePage())
-		}
-	})
 }
 
-func TestCommandPendingStatusLine(t *testing.T) {
-	t.Run("status line shows pending command text", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		visible := ansi.Strip(model.View().Content)
-		if !strings.Contains(visible, "Pick a project to run") {
-			t.Errorf("expected the banner text, got:\n%s", visible)
-		}
-		if !strings.Contains(visible, "claude") {
-			t.Errorf("expected the command in the banner chip, got:\n%s", visible)
-		}
-	})
-
-	t.Run("status line absent in normal mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{{Path: "/code/myapp", Name: "myapp"}},
-		})
-
-		view := model.View().Content
-		if strings.Contains(view, "Select project to run:") {
-			t.Errorf("status line should not appear in normal mode, got:\n%s", view)
-		}
-	})
-
-	t.Run("multi-word command shown space-separated", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude", "--resume", "--model", "opus"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		visible := ansi.Strip(model.View().Content)
-		if !strings.Contains(visible, "claude --resume --model opus") {
-			t.Errorf("expected the joined multi-word command in the banner chip, got:\n%s", visible)
-		}
-	})
-
-	t.Run("long command text renders without truncation", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		longCmd := "some-very-long-command-name --with-many-flags --verbose --output=/tmp/really-long-path"
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{longCmd})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		visible := ansi.Strip(model.View().Content)
-		if !strings.Contains(visible, longCmd) {
-			t.Errorf("expected full command %q in the banner chip (no truncation), got:\n%s", longCmd, visible)
-		}
-	})
-
-	t.Run("title stays Projects in command-pending mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		view := model.View().Content
-		if !strings.Contains(view, "Projects") {
-			t.Errorf("expected 'Projects' title in command-pending mode, got:\n%s", view)
-		}
-	})
-
-	t.Run("banner appears under the separator, above the Projects section header", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		visible := ansi.Strip(model.View().Content)
-		bannerIdx := strings.Index(visible, "Pick a project to run")
-		titleIdx := strings.Index(visible, "Projects")
-		if bannerIdx < 0 {
-			t.Fatalf("banner text not found in view:\n%s", visible)
-		}
-		if titleIdx < 0 {
-			t.Fatalf("title 'Projects' not found in view:\n%s", visible)
-		}
-		if bannerIdx > titleIdx {
-			t.Errorf("banner (pos %d) must appear before the Projects section header (pos %d) — it belongs above the header.\nView:\n%s",
-				bannerIdx, titleIdx, visible)
-		}
-	})
-}
-
-func TestCommandPendingEnterCreatesSession(t *testing.T) {
-	t.Run("enter on project in command-pending mode creates session with command", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude", "--resume"})
-
-		var model tea.Model = applyInit(m)
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected command from enter on project, got nil")
-		}
-
-		msg := cmd()
-		createdMsg, ok := msg.(tui.SessionCreatedMsg)
-		if !ok {
-			t.Fatalf("expected SessionCreatedMsg, got %T", msg)
-		}
-		if createdMsg.SessionName != "myapp-abc123" {
-			t.Errorf("expected session name %q, got %q", "myapp-abc123", createdMsg.SessionName)
-		}
-		if creator.createdDir != "/code/myapp" {
-			t.Errorf("expected CreateFromDir called with dir %q, got %q", "/code/myapp", creator.createdDir)
-		}
-		if creator.createdCommand == nil {
-			t.Fatal("expected command to be forwarded, got nil")
-		}
-	})
-
-	t.Run("command slice forwarded exactly to CreateFromDir", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude", "--resume", "--model", "opus"})
-
-		var model tea.Model = applyInit(m)
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected command from enter, got nil")
-		}
-		cmd()
-
-		wantCmd := []string{"claude", "--resume", "--model", "opus"}
-		if len(creator.createdCommand) != len(wantCmd) {
-			t.Fatalf("command length = %d, want %d; got %v", len(creator.createdCommand), len(wantCmd), creator.createdCommand)
-		}
-		for i, arg := range wantCmd {
-			if creator.createdCommand[i] != arg {
-				t.Errorf("command[%d] = %q, want %q", i, creator.createdCommand[i], arg)
-			}
-		}
-	})
-
-	t.Run("selected returns session name after creation", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = applyInit(m)
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected command, got nil")
-		}
-		msg := cmd()
-
-		model, _ = model.Update(msg)
-		updated := model.(tui.Model)
-		if updated.Selected() != "myapp-abc123" {
-			t.Errorf("Selected() = %q, want %q", updated.Selected(), "myapp-abc123")
-		}
-	})
-
-	t.Run("TUI quits after successful session creation", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = applyInit(m)
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected command, got nil")
-		}
-		msg := cmd()
-
-		_, cmd = model.Update(msg)
-		if cmd == nil {
-			t.Fatal("expected quit command after SessionCreatedMsg, got nil")
-		}
-		quitMsg := cmd()
-		if _, ok := quitMsg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", quitMsg)
-		}
-	})
-
-	t.Run("session creation error keeps TUI on Projects page", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{err: fmt.Errorf("zmx failed")}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = applyInit(m)
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected command from enter, got nil")
-		}
-		msg := cmd()
-
-		if _, ok := msg.(tui.SessionCreatedMsg); ok {
-			t.Fatal("expected error msg, got SessionCreatedMsg")
-		}
-
-		model, _ = model.Update(msg)
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Errorf("expected to stay on PageProjects, got page %v", updated.ActivePage())
-		}
-
-		if updated.Selected() != "" {
-			t.Errorf("expected empty Selected() after error, got %q", updated.Selected())
-		}
-
-		view := model.View().Content
-		if view == "" {
-			t.Error("view should not be empty after error")
-		}
-	})
-
-	t.Run("normal mode enter on project passes nil command", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-		if cmd == nil {
-			t.Fatal("expected command from enter, got nil")
-		}
-		cmd()
-
-		if creator.createdCommand != nil {
-			t.Errorf("expected nil command in normal mode, got %v", creator.createdCommand)
-		}
-	})
-}
-
-func TestCommandPendingNKey(t *testing.T) {
-	t.Run("n-key creates session in cwd with command in command-pending mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "cwd-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-			tui.WithCWD("/home/user/mydir"),
-		).WithCommand([]string{"vim", "."})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		_, cmd = model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if cmd == nil {
-			t.Fatal("expected command from n key, got nil")
-		}
-		cmd()
-
-		wantCmd := []string{"vim", "."}
-		if len(creator.createdCommand) != len(wantCmd) {
-			t.Fatalf("command = %v, want %v", creator.createdCommand, wantCmd)
-		}
-		for i, arg := range wantCmd {
-			if creator.createdCommand[i] != arg {
-				t.Errorf("command[%d] = %q, want %q", i, creator.createdCommand[i], arg)
-			}
-		}
-		if creator.createdDir != "/home/user/mydir" {
-			t.Errorf("dir = %q, want %q", creator.createdDir, "/home/user/mydir")
-		}
-	})
-
-	t.Run("n-key creates session in cwd without command in normal mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "cwd-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-			tui.WithCWD("/home/user/mydir"),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: store.projects,
-		})
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if cmd == nil {
-			t.Fatal("expected command from n key, got nil")
-		}
-		cmd()
-
-		if creator.createdCommand != nil {
-			t.Errorf("expected nil command in normal mode, got %v", creator.createdCommand)
-		}
-		if creator.createdDir != "/home/user/mydir" {
-			t.Errorf("dir = %q, want %q", creator.createdDir, "/home/user/mydir")
-		}
-	})
-
-	t.Run("n-key works from Sessions page", func(t *testing.T) {
-		creator := &mockSessionCreator{sessionName: "cwd-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{
-				{Name: "dev", Attached: false},
-			}},
-			tui.WithSessionCreator(creator),
-			tui.WithCWD("/home/user/mydir"),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tui.SessionsMsg{
-			Sessions: []tui.Session{
-				{Name: "dev", Attached: false},
-			},
-		})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions {
-			t.Fatalf("expected PageSessions, got %d", updated.ActivePage())
-		}
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if cmd == nil {
-			t.Fatal("expected command from n key on Sessions page, got nil")
-		}
-
-		msg := cmd()
-		createdMsg, ok := msg.(tui.SessionCreatedMsg)
-		if !ok {
-			t.Fatalf("expected SessionCreatedMsg, got %T", msg)
-		}
-		if createdMsg.SessionName != "cwd-abc123" {
-			t.Errorf("session name = %q, want %q", createdMsg.SessionName, "cwd-abc123")
-		}
-		if creator.createdDir != "/home/user/mydir" {
-			t.Errorf("dir = %q, want %q", creator.createdDir, "/home/user/mydir")
-		}
-	})
-
-	t.Run("n-key works from Projects page", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "cwd-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-			tui.WithCWD("/home/user/mydir"),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: store.projects,
-		})
-
-		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageProjects {
-			t.Fatalf("expected PageProjects, got %d", updated.ActivePage())
-		}
-
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'n', Text: "n"})
-		if cmd == nil {
-			t.Fatal("expected command from n key on Projects page, got nil")
-		}
-
-		msg := cmd()
-		createdMsg, ok := msg.(tui.SessionCreatedMsg)
-		if !ok {
-			t.Fatalf("expected SessionCreatedMsg, got %T", msg)
-		}
-		if createdMsg.SessionName != "cwd-abc123" {
-			t.Errorf("session name = %q, want %q", createdMsg.SessionName, "cwd-abc123")
-		}
-		if creator.createdDir != "/home/user/mydir" {
-			t.Errorf("dir = %q, want %q", creator.createdDir, "/home/user/mydir")
-		}
-	})
-}
-
-func TestCommandPendingEscAndQuit(t *testing.T) {
-	t.Run("Esc with nothing active in command-pending mode exits TUI", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		_, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-		if cmd == nil {
-			t.Fatal("expected quit command from Esc, got nil")
-		}
-		quitMsg := cmd()
-		if _, ok := quitMsg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", quitMsg)
-		}
-	})
-
-	t.Run("Esc with filter active clears filter first in command-pending mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-				{Path: "/code/other", Name: "other"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		updated := model.(tui.Model)
-		updated.SetProjectListFilter("myapp")
-		model = updated
-
-		if model.(tui.Model).ProjectListFilterState() != list.FilterApplied {
-			t.Fatalf("precondition: expected FilterApplied, got %v", model.(tui.Model).ProjectListFilterState())
-		}
-
-		model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-		if cmd != nil {
-			quitMsg := cmd()
-			if _, ok := quitMsg.(tea.QuitMsg); ok {
-				t.Fatal("first Esc should clear filter, not quit")
-			}
-		}
-
-		if model.(tui.Model).ProjectListFilterState() != list.Unfiltered {
-			t.Errorf("filter should be cleared after Esc, got %v", model.(tui.Model).ProjectListFilterState())
-		}
-	})
-
-	t.Run("two Esc presses: clear filter then exit in command-pending mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-				{Path: "/code/other", Name: "other"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		updated := model.(tui.Model)
-		updated.SetProjectListFilter("myapp")
-		model = updated
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-		if model.(tui.Model).ProjectListFilterState() != list.Unfiltered {
-			t.Fatalf("first Esc should clear filter, got %v", model.(tui.Model).ProjectListFilterState())
-		}
-
-		_, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-		if cmd == nil {
-			t.Fatal("expected quit command from second Esc, got nil")
-		}
-		quitMsg := cmd()
-		if _, ok := quitMsg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg from second Esc, got %T", quitMsg)
-		}
-	})
-
-	t.Run("Esc with modal active dismisses modal in command-pending mode", func(t *testing.T) {
-		// e/d are disabled in command-pending mode, so the shared updateProjectsPage
-		// Esc path is exercised in normal mode instead.
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		editor := &mockProjectEditor{}
-		aliases := &mockAliasEditor{aliases: map[string]string{}}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithProjectEditor(editor),
-			tui.WithAliasEditor(aliases),
-		)
-
-		var model tea.Model = m
-		cmd := m.Init()
-		for cmd != nil {
-			msgs := executeBatchCmd(cmd)
-			cmd = nil
-			for _, msg := range msgs {
-				var nextCmd tea.Cmd
-				model, nextCmd = model.Update(msg)
-				if nextCmd != nil {
-					cmd = nextCmd
-				}
-			}
-		}
-
-		if model.(tui.Model).ActivePage() != tui.PageProjects {
-			t.Fatalf("precondition: expected default Projects page with empty sessions, got %d", model.(tui.Model).ActivePage())
-		}
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'e', Text: "e"})
-
-		view := model.(tui.Model).View().Content
-		if !strings.Contains(view, "Edit Project") {
-			t.Fatalf("precondition: expected edit modal open, got:\n%s", view)
-		}
-
-		model, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-		if cmd != nil {
-			quitMsg := cmd()
-			if _, ok := quitMsg.(tea.QuitMsg); ok {
-				t.Fatal("Esc should dismiss modal, not quit")
-			}
-		}
-
-		view = model.(tui.Model).View().Content
-		if strings.Contains(view, "Edit Project") {
-			t.Errorf("modal should be dismissed after Esc, got:\n%s", view)
-		}
-	})
-
-	t.Run("q exits from any state in command-pending mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-				{Path: "/code/other", Name: "other"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msg := cmd()
-		model, _ = model.Update(msg)
-
-		_, cmd = model.Update(tea.KeyPressMsg{Code: 'q', Text: "q"})
-		if cmd == nil {
-			t.Fatal("expected quit command from q, got nil")
-		}
-		quitMsg := cmd()
-		if _, ok := quitMsg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg from q, got %T", quitMsg)
-		}
-	})
-
-	t.Run("Esc on Projects page in normal mode with nothing active exits TUI", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		)
-
-		var model tea.Model = m
-		cmd := m.Init()
-		msgs := executeBatchCmd(cmd)
-		for _, msg := range msgs {
-			model, _ = model.Update(msg)
-		}
-
-		if model.(tui.Model).ActivePage() != tui.PageProjects {
-			t.Fatalf("precondition: expected PageProjects, got %d", model.(tui.Model).ActivePage())
-		}
-
-		_, cmd = model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
-		if cmd == nil {
-			t.Fatal("expected quit command from Esc on projects page, got nil")
-		}
-		quitMsg := cmd()
-		if _, ok := quitMsg.(tea.QuitMsg); !ok {
-			t.Errorf("expected tea.QuitMsg, got %T", quitMsg)
-		}
-	})
-}
-
-func TestInitialFilterAppliedToDefaultPage(t *testing.T) {
-	t.Run("initial filter applied to Sessions page when sessions exist", func(t *testing.T) {
+func TestThePickerOpensFindingTheTextItIsGiven(t *testing.T) {
+	t.Run("the matches of what it is given", func(t *testing.T) {
 		sessions := []tui.Session{
 			{Name: "myapp-dev", Attached: false},
 			{Name: "other", Attached: false},
@@ -5816,98 +2029,6 @@ func TestInitialFilterAppliedToDefaultPage(t *testing.T) {
 		for _, item := range visible {
 			si := item.(tui.SessionItem)
 			if si.Session.Name == "other" {
-				t.Error("'other' should be filtered out")
-			}
-		}
-
-		if updated.InitialFilter() != "" {
-			t.Errorf("initialFilter should be consumed, got %q", updated.InitialFilter())
-		}
-	})
-
-	t.Run("initial filter applied to Projects page when no sessions exist", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-				{Path: "/code/other", Name: "other"},
-				{Path: "/code/myapp-prod", Name: "myapp-prod"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-		).WithInitialFilter("myapp")
-
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: []tui.Session{}})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: store.projects,
-		})
-
-		updated := model.(tui.Model)
-
-		if updated.ActivePage() != tui.PageProjects {
-			t.Fatalf("expected PageProjects, got %d", updated.ActivePage())
-		}
-
-		if updated.ProjectListFilterState() != list.FilterApplied {
-			t.Errorf("project filter state = %v, want FilterApplied", updated.ProjectListFilterState())
-		}
-		if updated.ProjectListFilterValue() != "myapp" {
-			t.Errorf("project filter value = %q, want %q", updated.ProjectListFilterValue(), "myapp")
-		}
-
-		visible := updated.ProjectListVisibleItems()
-		if len(visible) != 2 {
-			t.Fatalf("expected 2 visible items, got %d", len(visible))
-		}
-		for _, item := range visible {
-			pi := item.(tui.ProjectItem)
-			if pi.Project.Name == "other" {
-				t.Error("'other' should be filtered out")
-			}
-		}
-
-		if updated.InitialFilter() != "" {
-			t.Errorf("initialFilter should be consumed, got %q", updated.InitialFilter())
-		}
-	})
-
-	t.Run("initial filter applied to Projects page in command-pending mode", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-				{Path: "/code/other", Name: "other"},
-				{Path: "/code/myapp-prod", Name: "myapp-prod"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"}).WithInitialFilter("myapp")
-
-		updated := applyInit(m)
-
-		if updated.ActivePage() != tui.PageProjects {
-			t.Fatalf("expected PageProjects in command-pending mode, got %d", updated.ActivePage())
-		}
-
-		if updated.ProjectListFilterState() != list.FilterApplied {
-			t.Errorf("project filter state = %v, want FilterApplied", updated.ProjectListFilterState())
-		}
-		if updated.ProjectListFilterValue() != "myapp" {
-			t.Errorf("project filter value = %q, want %q", updated.ProjectListFilterValue(), "myapp")
-		}
-
-		visible := updated.ProjectListVisibleItems()
-		if len(visible) != 2 {
-			t.Fatalf("expected 2 visible items, got %d", len(visible))
-		}
-		for _, item := range visible {
-			pi := item.(tui.ProjectItem)
-			if pi.Project.Name == "other" {
 				t.Error("'other' should be filtered out")
 			}
 		}
@@ -6026,121 +2147,6 @@ func TestInitialFilterAppliedToDefaultPage(t *testing.T) {
 			t.Fatalf("expected 2 items after filter consumed, got %d", len(items))
 		}
 	})
-
-	t.Run("SessionsMsg handler no longer applies initial filter", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "myapp-dev", Attached: false},
-			{Name: "other", Attached: false},
-			{Name: "myapp-prod", Attached: false},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: sessions},
-		).WithInitialFilter("myapp")
-
-		var model tea.Model = m
-		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
-
-		updated := model.(tui.Model)
-
-		if updated.SessionListFilterState() != list.Unfiltered {
-			t.Errorf("filter state = %v, want Unfiltered (filter should not be applied in SessionsMsg handler)", updated.SessionListFilterState())
-		}
-
-		if updated.InitialFilter() == "" {
-			t.Error("initialFilter should still be stored before evaluateDefaultPage runs")
-		}
-	})
-}
-
-func executeBatchCmd(cmd tea.Cmd) []tea.Msg {
-	if cmd == nil {
-		return nil
-	}
-	msg := cmd()
-	if batchMsg, ok := msg.(tea.BatchMsg); ok {
-		var msgs []tea.Msg
-		for _, c := range batchMsg {
-			if c != nil {
-				msgs = append(msgs, c())
-			}
-		}
-		return msgs
-	}
-	return []tea.Msg{msg}
-}
-
-func TestHelpBarQuitBinding(t *testing.T) {
-	t.Run("session footer omits quit (help-only) and shows the ? help hint", func(t *testing.T) {
-		sessions := []tui.Session{
-			{Name: "alpha", Attached: false},
-		}
-		m := tui.NewModelWithSessions(sessions)
-		updated, _ := m.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-
-		view := updated.View().Content
-		if strings.Contains(view, "quit") {
-			t.Errorf("Sessions condensed footer must NOT contain 'quit' (help-only), got:\n%s", view)
-		}
-		if !strings.Contains(view, "help") {
-			t.Errorf("Sessions condensed footer must show the right-aligned '? help' hint, got:\n%s", view)
-		}
-	})
-
-	t.Run("project condensed footer omits quit and shows ? help", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		}
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(&mockSessionCreator{sessionName: "test"}),
-		)
-		var model tea.Model = m
-
-		model, _ = model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-		model, _ = model.Update(tui.ProjectsLoadedMsg{
-			Projects: []project.Project{
-				{Path: "/code/portal", Name: "portal"},
-			},
-		})
-
-		view := model.View().Content
-		if strings.Contains(view, "quit") {
-			t.Errorf("Projects condensed footer must NOT contain 'quit' (help-only, deferred to ? help), got:\n%s", view)
-		}
-		if !strings.Contains(view, "help") {
-			t.Errorf("Projects condensed footer must show the right-aligned '? help' hint, got:\n%s", view)
-		}
-	})
-
-	t.Run("command-pending condensed footer omits quit and shows ? help", func(t *testing.T) {
-		store := &mockProjectStore{
-			projects: []project.Project{
-				{Path: "/code/myapp", Name: "myapp"},
-			},
-		}
-		creator := &mockSessionCreator{sessionName: "myapp-abc123"}
-
-		m := tui.New(
-			&mockSessionLister{sessions: []tui.Session{}},
-			tui.WithProjectStore(store),
-			tui.WithSessionCreator(creator),
-		).WithCommand([]string{"claude"})
-
-		var model tea.Model = applyInit(m)
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 160, Height: 24})
-
-		view := model.View().Content
-		if strings.Contains(view, "quit") {
-			t.Errorf("command-pending condensed footer must NOT contain 'quit' (deferred to ? help), got:\n%s", view)
-		}
-		if !strings.Contains(view, "help") {
-			t.Errorf("command-pending condensed footer must show the right-aligned '? help' hint, got:\n%s", view)
-		}
-	})
 }
 
 func TestLoadingPage(t *testing.T) {
@@ -6166,39 +2172,16 @@ func TestLoadingPage(t *testing.T) {
 		}
 	})
 
-	t.Run("model without WithBootstrapping starts on PageSessions", func(t *testing.T) {
-		lister := &mockSessionLister{sessions: []tui.Session{}}
-		m := tui.New(lister)
-		if m.ActivePage() != tui.PageSessions {
-			t.Errorf("expected PageSessions, got %d", m.ActivePage())
-		}
-	})
-
 	t.Run("loading view shows the honest loading screen (wordmark + step-list)", func(t *testing.T) {
 		lister := &mockSessionLister{sessions: []tui.Session{}}
 		m := tui.New(lister, tui.WithBootstrapping(idleBootstrap))
 		var model tea.Model = m
 		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 		view := ansi.Strip(model.View().Content)
-		if !strings.Contains(view, "Restoring sessions") {
-			t.Errorf("expected the 'Restoring sessions' step label, got:\n%s", view)
-		}
-		if strings.Contains(view, "Restoring sessions…") {
-			t.Errorf("old placeholder 'Restoring sessions…' should be gone, got:\n%s", view)
-		}
-		if !strings.Contains(view, tui.LabelCheckingZmx) {
-			t.Errorf("expected the full step-list (a real list), got:\n%s", view)
-		}
-	})
-
-	t.Run("loading view never names tmux", func(t *testing.T) {
-		lister := &mockSessionLister{sessions: []tui.Session{}}
-		m := tui.New(lister, tui.WithBootstrapping(idleBootstrap))
-		var model tea.Model = m
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		view := model.View().Content
-		if strings.Contains(view, "tmux") {
-			t.Errorf("loading view should not name tmux, got:\n%s", view)
+		for _, label := range []string{tui.LabelCheckingZmx, tui.LabelStartingTheSaver} {
+			if !strings.Contains(view, label) {
+				t.Errorf("expected the %q step label, got:\n%s", label, view)
+			}
 		}
 	})
 
@@ -6213,7 +2196,7 @@ func TestLoadingPage(t *testing.T) {
 		}
 		textLine := -1
 		for i, line := range lines {
-			if strings.Contains(line, "Restoring sessions") {
+			if strings.Contains(line, tui.LabelStartingTheSaver) {
 				textLine = i
 				break
 			}
@@ -6226,22 +2209,11 @@ func TestLoadingPage(t *testing.T) {
 		}
 	})
 
-	t.Run("loading view does not show session list chrome", func(t *testing.T) {
-		lister := &mockSessionLister{sessions: []tui.Session{}}
-		m := tui.New(lister, tui.WithBootstrapping(idleBootstrap))
-		var model tea.Model = m
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-		view := model.View().Content
-		if strings.Contains(view, "Sessions") {
-			t.Error("loading view should not contain session list title 'Sessions'")
-		}
-	})
-
 	t.Run("loading view uses fallback dimensions when no WindowSizeMsg received", func(t *testing.T) {
 		lister := &mockSessionLister{sessions: []tui.Session{}}
 		m := tui.New(lister, tui.WithBootstrapping(idleBootstrap))
 		view := ansi.Strip(m.View().Content)
-		if !strings.Contains(view, "Restoring sessions") {
+		if !strings.Contains(view, tui.LabelStartingTheSaver) {
 			t.Errorf("expected the loading step-list with fallback dimensions, got:\n%s", view)
 		}
 		lines := strings.Split(view, "\n")
@@ -6263,12 +2235,6 @@ func TestLoadingPage(t *testing.T) {
 			t.Errorf("expected tea.QuitMsg, got %T", msg)
 		}
 		_ = model
-	})
-
-	t.Run("LoadingMinDuration is 1.2 seconds", func(t *testing.T) {
-		if tui.LoadingMinDuration != 1200*time.Millisecond {
-			t.Errorf("expected LoadingMinDuration to be 1.2s, got %v", tui.LoadingMinDuration)
-		}
 	})
 
 	t.Run("Init schedules a single LoadingMinElapsedMsg via tea.Tick when on PageLoading", func(t *testing.T) {
@@ -6314,18 +2280,6 @@ func TestLoadingPage(t *testing.T) {
 			if _, ok := msg.(tui.BootstrapCompleteMsg); ok {
 				t.Error("Init on non-loading page emitted BootstrapCompleteMsg")
 			}
-		}
-	})
-
-	t.Run("Init does not poll ListSessions on a loading tick (no DefaultPollInterval)", func(t *testing.T) {
-		lister := &mockSessionLister{sessions: []tui.Session{}}
-		m := tui.New(lister, tui.WithBootstrapping(idleBootstrap))
-		var model tea.Model = m
-		model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
-
-		_, cmd := model.Update(tui.SessionsMsg{Sessions: []tui.Session{}})
-		if cmd != nil {
-			t.Errorf("expected no re-fetch command from SessionsMsg during loading, got %T", cmd)
 		}
 	})
 
@@ -6637,20 +2591,12 @@ func TestWriteWarningsToWriter(t *testing.T) {
 // test that drives the loading page's messages itself.
 func idleBootstrap() tea.Msg { return nil }
 
-// The list computes its matches in a tea.Cmd, batched with whatever else the
-// keypress produced; its FilterMatchesMsg has to be fed back before the visible
-// set reflects the typed query.
-func drainFilterMatches(model tea.Model, cmd tea.Cmd) tea.Model {
-	if cmd == nil {
-		return model
+func TestThePickerReadsTheProjectsAsItOpens(t *testing.T) {
+	m := tui.New(&mockSessionLister{}, tui.WithProjectStore(&mockProjectStore{projects: twoProjects}))
+	if !slices.ContainsFunc(initMessages(t, m), func(msg tea.Msg) bool {
+		read, ok := msg.(tui.ProjectsLoadedMsg)
+		return ok && len(read.Projects) == len(twoProjects)
+	}) {
+		t.Error("Init read no projects")
 	}
-	switch msg := cmd().(type) {
-	case tea.BatchMsg:
-		for _, c := range msg {
-			model = drainFilterMatches(model, c)
-		}
-	case list.FilterMatchesMsg:
-		model, _ = model.Update(msg)
-	}
-	return model
 }

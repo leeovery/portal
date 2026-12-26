@@ -44,7 +44,7 @@ func TestFlashSlotClaim_TierOrder(t *testing.T) {
 		m.setFlash("__ORDINARY__")
 		(&m).setThemeFlash(themePanelNoColorFlash)
 
-		if _, message, ok := m.flashSlotClaim(); !ok || message != themePanelNoColorFlash {
+		if _, message, ok := m.flashSlotClaim(); !ok || message.text != themePanelNoColorFlash {
 			t.Errorf("flashSlotClaim = (%q, %v), want the live theme flash %q", message, ok, themePanelNoColorFlash)
 		}
 		if m.flashOrigin != flashOriginTheme {
@@ -64,7 +64,7 @@ func TestFlashSlotClaim_TierOrder(t *testing.T) {
 	})
 }
 
-func TestFlashSlotClaim_BothArbitersOpenWithIt(t *testing.T) {
+func TestFlashSlotClaim_TheBandOpensWithIt(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		set  func(m *Model)
@@ -73,24 +73,17 @@ func TestFlashSlotClaim_BothArbitersOpenWithIt(t *testing.T) {
 		{"ordinary flash", func(m *Model) { m.setFlash("__ORDINARY__") }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			m := noticeBandModel("alpha-row")
-			m.byTagSignpost = true
-			m.commandPending = true
+			m := byGroupWithoutGroups(t)
 			tc.set(&m)
 
 			wantRole, wantMessage, wantOK := m.flashSlotClaim()
 			if !wantOK {
-				t.Fatal("the shared claim did not take the slot; the fixture is wrong")
+				t.Fatal("the claim did not take the slot; the fixture is wrong")
 			}
 
 			role, message, ok := m.activeNoticeBand()
 			if role != wantRole || message != wantMessage || ok != wantOK {
-				t.Errorf("Sessions band = (%v, %q, %v), want the shared claim's (%v, %q, %v)", role, message, ok, wantRole, wantMessage, wantOK)
-			}
-
-			role, message, ok = m.activeProjectNoticeBand()
-			if role != wantRole || message != wantMessage || ok != wantOK {
-				t.Errorf("Projects band = (%v, %q, %v), want the shared claim's (%v, %q, %v)", role, message, ok, wantRole, wantMessage, wantOK)
+				t.Errorf("the band = (%v, %q, %v), want the claim's (%v, %q, %v)", role, message, ok, wantRole, wantMessage, wantOK)
 			}
 		})
 	}

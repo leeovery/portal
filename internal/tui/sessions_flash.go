@@ -8,7 +8,7 @@ import (
 
 // Carried by the flash so a theme signal's precedence tier is granted at set time
 // rather than inferred from message text, which a copy edit would silently move a
-// signal out of. What the tier does and does not arbitrate is on flashSlotClaim.
+// signal out of. What the tier does and does not arbitrate is on passingClaim.
 type flashOrigin int
 
 const (
@@ -39,13 +39,18 @@ func isActionableKey(msg tea.KeyPressMsg) bool {
 // setFlash raises text as a warning flash and returns the clear that takes it
 // down again, which every caller owes the program. The generation is bumped, for
 // an empty text too, so a clear of the flash before can't take down this one.
-func (m *Model) setFlash(text string) tea.Cmd {
+func (m *Model) setFlash(text string) tea.Cmd { return m.raiseFlash(bandWarning, notice{text: text}) }
+
+// setDoneFlash is setFlash for what warns of nothing: what was done.
+func (m *Model) setDoneFlash(done notice) tea.Cmd { return m.raiseFlash(bandDone, done) }
+
+func (m *Model) raiseFlash(role noticeBandRole, said notice) tea.Cmd {
 	m.flashGen++
-	m.flashText = text
+	m.flashText, m.flashBefore, m.flashLabel, m.flashRole = said.text, said.before, said.label, role
 	// Reset here so an unrelated message raised after a theme flash can't
 	// inherit its tier.
 	m.flashOrigin = flashOriginDefault
-	m.resyncPageLayouts()
+	m.resyncLayout()
 	return flashTickCmd(m.flashGen)
 }
 
@@ -60,12 +65,16 @@ func (m *Model) setThemeFlash(text string) tea.Cmd {
 // Deliberately leaves flashGen untouched so in-flight ticks keep comparing
 // against the same monotonic sequence.
 func (m *Model) clearFlash() {
-	m.flashText = ""
-	m.resyncPageLayouts()
+	m.flashText, m.flashBefore, m.flashLabel = "", "", ""
+	m.resyncLayout()
 }
 
-// flashError flashes err's own words, which are the user's to read.
-func (m Model) flashError(err error) (tea.Model, tea.Cmd) {
-	cmd := m.setFlash(err.Error())
-	return m, cmd
+// sayFailed says why what was asked didn't happen: in the card open, which covers
+// the list and its flash, or else as a flash.
+func (m *Model) sayFailed(err error) tea.Cmd {
+	if note := m.noteCard(); note != nil {
+		*note = cardNote{text: err.Error(), amiss: true}
+		return nil
+	}
+	return m.setFlash(err.Error())
 }

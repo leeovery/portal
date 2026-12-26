@@ -207,9 +207,12 @@ func TestOpenSeveral_ASessionNotAnsweringOpensNothingAgainstZmx(t *testing.T) {
 	picker := w.portal(t, "open")
 	picker.awaitAfter(t, 0, "blog-c3d4")
 	picker.typeIn(t, "m")
+	picker.awaitAfter(t, 0, "1 selected")
+	// The count is all that changes to a 2, its digit painted alone.
+	marked := picker.mark()
 	picker.typeIn(t, "\x1b[B")
 	picker.typeIn(t, "m")
-	picker.awaitAfter(t, 0, "m toggle")
+	picker.awaitAfter(t, marked, "2")
 	zmxtest.StopDaemon(t, w.b, "api-x7Kd9a")
 	picker.typeIn(t, "\r")
 	picker.awaitAfter(t, 0, refusal)

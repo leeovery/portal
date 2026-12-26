@@ -29,7 +29,7 @@ func (m *Model) dismissStartupWarnings() {
 		m.pendingBootstrapWarnings = slices.Concat(m.bufferedWarnings, m.pendingBootstrapWarnings)
 	}
 	m.bufferedWarnings = nil
-	m.resyncPageLayouts()
+	m.resyncLayout()
 }
 
 // WithInitialStartupWarnings seeds what a bootstrap behind the loading page
@@ -38,15 +38,15 @@ func WithInitialStartupWarnings(warnings []BootstrapWarning) Option {
 	return func(m *Model) { m.bufferedWarnings = warnings }
 }
 
-func (m Model) startupWarningsClaim() (role noticeBandRole, message string, ok bool) {
+func (m Model) startupWarningsClaim() (role noticeBandRole, said notice, ok bool) {
 	if _, ok := m.fittedStartupWarnings(); !ok {
-		return bandStartup, "", false
+		return bandStartup, notice{}, false
 	}
 	var texts []string
 	for _, w := range m.bufferedWarnings {
 		texts = append(texts, warningText(w))
 	}
-	return bandStartup, strings.Join(texts, "\n"), true
+	return bandStartup, notice{text: strings.Join(texts, "\n")}, true
 }
 
 func warningText(w BootstrapWarning) string { return strings.Join(w.Lines, "\n") }
@@ -67,7 +67,7 @@ func (m Model) fittedStartupWarnings() (fittedWarnings, bool) {
 	if m.activePage == PageLoading || len(warnings) == 0 {
 		return fittedWarnings{}, false
 	}
-	rows, width := m.stayingBandRows()-1, noticeBandTextWidth(bandStartup, m.contentWidth())
+	rows, width := m.stayingBandRows()-blankUnderBand, noticeBandTextWidth(bandStartup, m.contentWidth())
 	if rows < 1 || width-hintColumn(len(warnings)-1, width) < readableWarning {
 		return fittedWarnings{}, false
 	}
@@ -112,7 +112,7 @@ func wholeWarnings(warnings []BootstrapWarning, width, rows int) (shown [][]stri
 // startupHint names the key that dismisses the warnings, and how many more
 // there are than show, in as few words as a narrow band has room for.
 func startupHint(more, width int) string {
-	dismiss, others := "esc dismiss", " more"
+	dismiss, others := escDismissHint, " more"
 	if width < narrowStartupBand {
 		dismiss, others = "esc", ""
 	}
@@ -134,19 +134,39 @@ func hintColumn(more, width int) int {
 
 // clearNotice takes down what the notice band shows, as key asks: any
 // actionable key clears a flash, and Esc alone the start-up warnings. It
-// reports whether that is all the key does. Esc with warnings up does nothing
-// more, so one Esc never both uncovers or dismisses them and leaves the page.
+// reports whether that is all the key does. The first Esc on a failure does nothing
+// more, nor does one with anything under a flash that is Esc's to answer, so one Esc
+// never both uncovers or dismisses it and leaves the page. Another on a failure still up
+// does as Esc would with no band there, what the failure hides being told elsewhere.
 func (m *Model) clearNotice(key tea.KeyPressMsg) (spent bool) {
 	if !isActionableKey(key) {
 		return false
 	}
-	_, _, warned := m.startupWarningsClaim()
-	spent = warned && keyIsCode(key, tea.KeyEscape)
-	switch {
+	esc := keyIsCode(key, tea.KeyEscape)
+	if m.failureOnScreen() {
+		spent = esc && m.failures.escFirst()
+		m.failures.escaped = m.failures.escaped || esc
+		return spent
+	}
+	spent = esc && (m.failures.escFirst() || m.escAnswersStanding())
+	switch role, _, _ := m.flashSlotClaim(); {
 	case m.flashText != "":
 		m.clearFlash()
-	case spent:
+	case m.saysForName() != "":
+		m.beingNamed().refused = !spent
+	case spent && role == bandStartup:
 		m.dismissStartupWarnings()
 	}
 	return spent
+}
+
+// escAnswersStanding reports whether Esc answers what the band says, or would with
+// nothing that passes over it. One group's band, there while Esc has another use, keeps
+// what is under it from being answered unseen.
+func (m Model) escAnswersStanding() bool {
+	if _, _, alone := m.aloneClaim(); alone {
+		return m.escShowsEvery()
+	}
+	_, _, warned := m.startupWarningsClaim()
+	return warned || m.tellsOfStop() || m.escShowsEvery()
 }

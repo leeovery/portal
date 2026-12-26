@@ -5,8 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/leeovery/portal/internal/proctable"
@@ -112,4 +115,70 @@ func TestSessionDaemon_ProvesNoneWhoseEnvironmentTheKernelDoesntShow(t *testing.
 	if d, err := b.sessionDaemon(t.Context(), "work"); !errors.Is(err, errUnproved) {
 		t.Errorf("sessionDaemon(work) = %+v, %v; want errUnproved", d, err)
 	}
+}
+
+// A crash that takes many daemons has many sockets refuse at once, and each scan
+// reads every process's arguments.
+func TestRefusalsAreJudgedTogether(t *testing.T) {
+	holder := proctable.Args{Argv: []string{"zmx", "attach", "s7"}, Env: []string{"ZMX_DIR=/tmp/zx-refusals"}}
+	// begins is a Backend whose scans take a second, and how many have begun.
+	begins := func() (*Backend, *atomic.Int32) {
+		var begun atomic.Int32
+		return &Backend{
+			dir: "/tmp/zx-refusals", limits: ceilings{probe: time.Minute}, refusals: &refusals{scanning: make(chan struct{}, 1)},
+			processes: processTable{
+				list: func() ([]proctable.Process, error) {
+					begun.Add(1)
+					time.Sleep(time.Second)
+					return []proctable.Process{{PID: 40, Command: program}}, nil
+				},
+				readArgs: func(int) (proctable.Args, error) { return holder, nil },
+			},
+		}, &begun
+	}
+
+	t.Run("those that come while a scan runs, which may prove nothing of them, by one more", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b, begun := begins()
+			var held [40]error
+			var judged sync.WaitGroup
+			for i := range held {
+				judged.Go(func() { held[i] = b.holding(t.Context(), fmt.Sprint("s", i)) })
+				synctest.Wait()
+			}
+			judged.Wait()
+
+			if n := begun.Load(); n != 2 {
+				t.Errorf("%d scans for 40 refusals, want one for the first and one for the rest", n)
+			}
+			for i, err := range held {
+				if (err != nil) != (i == 7) {
+					t.Errorf("s%d is held by %v, want a process for s7 alone", i, err)
+				}
+			}
+			_ = b.holding(t.Context(), "later")
+			if n := begun.Load(); n != 3 {
+				t.Errorf("%d scans once another refusal came later, want one more for it", n)
+			}
+		})
+	})
+
+	t.Run("for one whose context ends, no longer than that, and the rest all the same", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			b, _ := begins()
+			cause := errors.New("caller gave up")
+			ctx, cancel := context.WithCancelCause(t.Context())
+			gaveUp := make(chan error)
+			go func() { gaveUp <- b.holding(ctx, "s1") }()
+			synctest.Wait()
+			cancel(cause)
+
+			if err := <-gaveUp; !errors.Is(err, cause) {
+				t.Errorf("holding = %v, want the caller's cause", err)
+			}
+			if err := b.holding(t.Context(), "s2"); err != nil {
+				t.Errorf("holding = %v, want s2 proved held by no process", err)
+			}
+		})
+	})
 }

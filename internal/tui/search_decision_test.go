@@ -2,6 +2,8 @@ package tui
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,25 +12,25 @@ import (
 // decisionCounter is the closure under test plus the call count every gate
 // assertion in this file is written against.
 type decisionCounter struct {
-	name  string
+	match Session
 	err   error
 	calls int
 }
 
-func (d *decisionCounter) decide() (string, error) {
+func (d *decisionCounter) decide() (Session, error) {
 	d.calls++
-	return d.name, d.err
+	return d.match, d.err
 }
 
-func searchDecisionModel(t *testing.T, d *decisionCounter) tea.Model {
+func searchDecisionModel(t *testing.T, d *decisionCounter, opts ...Option) tea.Model {
 	t.Helper()
 	lister := postloadStubLister{sessions: []Session{{Name: "portal"}}}
 	receiver := func() tea.Msg { return nil }
-	m := New(lister,
+	m := New(lister, append([]Option{
 		WithBootstrapping(receiver),
 		WithSearchForm("port"),
 		WithSearchDecision(d.decide),
-	)
+	}, opts...)...)
 	var model tea.Model = m
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	return model
@@ -59,7 +61,7 @@ func transitionThroughDecision(t *testing.T, model tea.Model, warnings []Bootstr
 }
 
 func TestSearchDecision_AttachesSingleMatchWithoutPainting(t *testing.T) {
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	model, cmd := transitionThroughDecision(t, searchDecisionModel(t, d), nil)
 
 	m := model.(Model)
@@ -78,7 +80,7 @@ func TestSearchDecision_AttachesSingleMatchWithoutPainting(t *testing.T) {
 }
 
 func TestSearchDecision_LeavesBufferedWarningsUnsurfacedOnAttach(t *testing.T) {
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	warnings := []BootstrapWarning{{Lines: []string{"saver is down"}}}
 	model, _ := transitionThroughDecision(t, searchDecisionModel(t, d), warnings)
 
@@ -112,6 +114,51 @@ func TestSearchDecision_OpensPickerWhenNoSession(t *testing.T) {
 	}
 }
 
+func TestSearchDecision_BringsBackAnAsleepMatch(t *testing.T) {
+	asleep := Session{Name: "portal", Label: "Night shift", Asleep: true}
+
+	t.Run("then attaches it, no picker composed", func(t *testing.T) {
+		restorer := &restorerStub{}
+		d := &decisionCounter{match: asleep}
+
+		model, cmd := transitionThroughDecision(t, searchDecisionModel(t, d, WithSessionRestorer(restorer)), nil)
+
+		m := model.(Model)
+		if !slices.Equal(restorer.asked, []Session{asleep}) {
+			t.Errorf("asked for %+v, want the match alone", restorer.asked)
+		}
+		if m.Selected() != "portal" || !m.SearchAttached() || m.ActivePage() != PageLoading || !isQuitCmd(cmd) {
+			t.Errorf("selected %q, attached %v, page %d, quits %v; want it attached from the loading page", m.Selected(), m.SearchAttached(), m.ActivePage(), isQuitCmd(cmd))
+		}
+	})
+
+	t.Run("one that can't be leaves the picker on the list, saying why over the warnings", func(t *testing.T) {
+		const why = "Couldn't bring back Night shift: refused. It's still asleep."
+		d := &decisionCounter{match: asleep}
+		warnings := []BootstrapWarning{{Lines: []string{"saver is down"}}}
+		model := searchDecisionModel(t, d, WithSessionRestorer(&restorerStub{err: errors.New(why)}))
+
+		model, _ = transitionThroughDecision(t, model, warnings)
+
+		m := model.(Model)
+		if m.ActivePage() != PageSessions || m.Selected() != "" || m.SearchAttached() || m.SearchError() != nil {
+			t.Fatalf("page %d, selected %q, attached %v, error %v; want the picker open on the list", m.ActivePage(), m.Selected(), m.SearchAttached(), m.SearchError())
+		}
+		model, _ = model.Update(SessionsMsg{Sessions: []Session{asleep}, afterRestore: true})
+		if view := drawn(model.(Model)); !strings.Contains(view, "still asleep") || !strings.Contains(view, "Night shift") {
+			t.Errorf("the picker shows\n%s\nwant why, over the row it is about", view)
+		}
+		model, _ = model.Update(keyDown)
+		if view := drawn(model.(Model)); !strings.Contains(view, "still asleep") {
+			t.Errorf("a key took why down unread:\n%s", view)
+		}
+		model, _ = model.Update(failureLastedMsg{model.(Model).failures.gen})
+		if role, _, ok := model.(Model).activeNoticeBand(); !ok || role != bandStartup {
+			t.Errorf("band role = %v, %v once why has been read; want the start-up warnings, still unread", role, ok)
+		}
+	})
+}
+
 func TestSearchDecision_RecordsReadFailureWithoutFatal(t *testing.T) {
 	readErr := errors.New("no server running")
 	d := &decisionCounter{err: readErr}
@@ -133,7 +180,7 @@ func TestSearchDecision_RecordsReadFailureWithoutFatal(t *testing.T) {
 }
 
 func TestSearchDecision_HeldUntilMinimumSpanElapses(t *testing.T) {
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	model := searchDecisionModel(t, d)
 
 	model, cmd := model.Update(BootstrapCompleteMsg{})
@@ -151,7 +198,7 @@ func TestSearchDecision_HeldUntilMinimumSpanElapses(t *testing.T) {
 }
 
 func TestSearchDecision_HeldUntilBootstrapCompletes(t *testing.T) {
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	model := searchDecisionModel(t, d)
 
 	model, cmd := model.Update(LoadingMinElapsedMsg{})
@@ -169,7 +216,7 @@ func TestSearchDecision_HeldUntilBootstrapCompletes(t *testing.T) {
 }
 
 func TestSearchDecision_NotIssuedOnProgress(t *testing.T) {
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	model := searchDecisionModel(t, d)
 
 	for _, msg := range []BootstrapProgressMsg{
@@ -190,7 +237,7 @@ func TestSearchDecision_NotIssuedOnProgress(t *testing.T) {
 
 func TestSearchDecision_NotIssuedAfterBootstrapFatal(t *testing.T) {
 	fatalErr := errors.New("step 8 failed")
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	model := searchDecisionModel(t, d)
 
 	model, _ = model.Update(BootstrapFatalMsg{FailedStep: 8, Message: "could not clear marker", Err: fatalErr})
@@ -210,7 +257,7 @@ func TestSearchDecision_NotIssuedAfterBootstrapFatal(t *testing.T) {
 }
 
 func TestSearchDecision_IssuedExactlyOnce(t *testing.T) {
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	model := searchDecisionModel(t, d)
 
 	dispatches := 0
@@ -235,7 +282,7 @@ func TestSearchDecision_IssuedExactlyOnce(t *testing.T) {
 }
 
 func TestSearchDecision_CtrlCBeforeDecisionSelectsNothing(t *testing.T) {
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	model := searchDecisionModel(t, d)
 
 	model, cmd := model.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
@@ -276,7 +323,7 @@ func TestSearchDecision_AbsentClosureLeavesTransitionUnchanged(t *testing.T) {
 }
 
 func TestSearchDecision_HoldsLoadingPageWhileInFlight(t *testing.T) {
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	model, cmd := transitionWithWarnings(searchDecisionModel(t, d), nil)
 
 	m := model.(Model)
@@ -303,7 +350,7 @@ func isDecisionMsg(msg tea.Msg) bool {
 }
 
 func TestSearchDecision_CtrlCWhileInFlightSelectsNothing(t *testing.T) {
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	model, _ := transitionWithWarnings(searchDecisionModel(t, d), nil)
 
 	model, cmd := model.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl})
@@ -322,7 +369,7 @@ func TestSearchDecision_CtrlCWhileInFlightSelectsNothing(t *testing.T) {
 
 func TestSearchDecision_MessageAfterFatalLeavesErrorFrameStanding(t *testing.T) {
 	fatalErr := errors.New("step 8 failed")
-	d := &decisionCounter{name: "portal-abc"}
+	d := &decisionCounter{match: Session{Name: "portal-abc"}}
 	model := searchDecisionModel(t, d)
 
 	model, _ = model.Update(LoadingMinElapsedMsg{})

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -28,6 +29,10 @@ var (
 	saved = time.Date(2000, 1, 1, 9, 0, 0, 0, time.UTC)
 )
 
+// bootID is the id of the boot unit tests run in, and bootBefore's of the one
+// before it.
+const bootID, bootBefore = "this boot", "the boot before"
+
 // world is a restore over a Fake backend, watched by a flagWitness, and a
 // state directory of the test's own, its log captured. Its restorer sleeps not
 // at all, recording each wait, and reads a clock each wait moves on by its
@@ -37,18 +42,46 @@ type world struct {
 	fake    *backendtest.Fake
 	witness *flagWitness
 	sink    *logtest.Sink
-	r       *restore.Restorer
+	r       looking
 	slept   []time.Duration
 	clock   time.Time
 	// asleep, when set, runs in each wait.
 	asleep func()
+	// eager is the restorer's read of whose resume command is eager: every
+	// session's unless a test says otherwise.
+	eager func() (func(session string) bool, error)
+}
+
+func everyOne(string) bool { return true }
+
+// looking is a Restorer whose every caller looks at the sessions' folders before
+// it takes bootstrap.lock, as they all must. The look comes before a test's
+// cancelled context counts, as it does before a cancelled bootstrap's.
+type looking struct{ *restore.Restorer }
+
+func (r looking) Restore(ctx context.Context) restore.Result {
+	r.LookAhead(context.WithoutCancel(ctx))
+	return r.Restorer.Restore(ctx)
+}
+
+func (r looking) BringBack(ctx context.Context, name string) (restore.Brought, error) {
+	r.LookFor(context.WithoutCancel(ctx), name)
+	return r.Restorer.BringBack(ctx, name)
+}
+
+// eagerAlone has the restorer read only names' resume commands as eager.
+func (w *world) eagerAlone(names ...string) {
+	w.eager = func() (func(string) bool, error) {
+		return func(session string) bool { return slices.Contains(names, session) }, nil
+	}
 }
 
 // newWorld is a world whose restorer judges each entry by booted.
 func newWorld(t *testing.T, live ...backend.Session) *world {
 	t.Helper()
 	w := newWorldJudgingByState(t, live...)
-	restore.JudgeByBoot(w.r, booted)
+	restore.JudgeByBoot(w.r.Restorer, booted)
+	restore.InBoot(w.r.Restorer, bootID)
 	return w
 }
 
@@ -58,8 +91,12 @@ func newWorldJudgingByState(t *testing.T, live ...backend.Session) *world {
 	t.Helper()
 	w := &world{dir: t.TempDir(), fake: backendtest.New(live...)}
 	w.witness = &flagWitness{Backend: w.fake, dir: w.dir, raised: map[string]bool{}}
+	w.eager = func() (func(string) bool, error) { return everyOne, nil }
 	logger, sink := logtest.NewCaptureLogger(t)
-	r, err := restore.New(restore.Config{Backend: w.witness, StateDir: w.dir, Exe: exe, Logger: logger})
+	r, err := restore.New(restore.Config{
+		Backend: w.witness, StateDir: w.dir, Exe: exe, Logger: logger,
+		Eager: func() (func(string) bool, error) { return w.eager() },
+	})
 	if err != nil {
 		t.Fatalf("restore.New: %v", err)
 	}
@@ -72,7 +109,7 @@ func newWorldJudgingByState(t *testing.T, live ...backend.Session) *world {
 		}
 	})
 	restore.ClockWith(r, func() time.Time { return w.clock })
-	w.sink, w.r = sink, r
+	w.sink, w.r = sink, looking{r}
 	return w
 }
 

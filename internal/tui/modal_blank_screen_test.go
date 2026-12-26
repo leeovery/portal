@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
-	"github.com/leeovery/portal/internal/project"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -19,7 +19,7 @@ func TestModalBlankScreen_ClearsListRowsBehindModal(t *testing.T) {
 	m := newCanvasTestModel(t, w, h, theme.MemberDark)
 
 	live := m.viewSessionList()
-	for _, row := range []string{"alpha", "bravo", "charlie", "Sessions"} {
+	for _, row := range []string{"alpha", "bravo", "charlie", "by group"} {
 		if !strings.Contains(live, row) {
 			t.Fatalf("pre-modal sanity: live view should contain %q, got:\n%s", row, live)
 		}
@@ -34,7 +34,7 @@ func TestModalBlankScreen_ClearsListRowsBehindModal(t *testing.T) {
 	if !strings.Contains(view, "alpha") {
 		t.Errorf("modal view should contain the kill target name 'alpha', got:\n%s", view)
 	}
-	for _, gone := range []string{"bravo", "charlie", "Sessions"} {
+	for _, gone := range []string{"bravo", "charlie", "by group"} {
 		if strings.Contains(view, gone) {
 			t.Errorf("modal view should NOT contain list/header text %q (page must be cleared), got:\n%s", gone, view)
 		}
@@ -71,6 +71,11 @@ func TestModalBlankScreen_CentresPanelUsingTerminalDims(t *testing.T) {
 	if topBorderRow >= h-1 {
 		t.Errorf("modal top border at row %d is not vertically centred (h=%d)", topBorderRow, h)
 	}
+	border := ansi.Strip(lines[topBorderRow])
+	left, right := strings.Index(border, "╭"), len(border)-strings.Index(border, "╮")-len("╮")
+	if left == 0 || max(left-right, right-left) > 1 {
+		t.Errorf("the modal has %d cells to its left and %d to its right, want it centred", left, right)
+	}
 }
 
 func TestModalBlankScreen_PaintsOwnedCanvasBackdrop(t *testing.T) {
@@ -94,7 +99,7 @@ func TestModalBlankScreen_ColourlessClearsToNativeBg(t *testing.T) {
 	m.applySessions([]Session{
 		{Name: "alpha", Attached: true},
 		{Name: "bravo", Attached: false},
-	}, nil)
+	})
 	openKillModal(&m, "alpha")
 
 	frame := m.View().Content
@@ -148,40 +153,5 @@ func TestModalBlankScreen_NoFlashBandLeaksIntoClearedView(t *testing.T) {
 	view := m.viewSessionList()
 	if strings.Contains(view, flash) {
 		t.Errorf("flash band %q leaked into the cleared modal view:\n%s", flash, view)
-	}
-}
-
-func TestModalBlankScreen_ProjectsDeleteClearsList(t *testing.T) {
-	const w, h = 90, 24
-	m := New(fakeLister{}, WithCanvasMode(theme.MemberDark))
-	m.termWidth = w
-	m.termHeight = h
-	m.activePage = PageProjects
-	projects := []project.Project{
-		{Path: "/home/user/code/keep", Name: "proj-keep"},
-		{Path: "/home/user/code/other", Name: "proj-other"},
-	}
-	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-
-	live := m.viewProjectList()
-	if !strings.Contains(live, "proj-keep") {
-		t.Fatalf("pre-modal sanity: projects view should contain a project row, got:\n%s", live)
-	}
-
-	m.modal = modalDeleteProject
-	m.pendingDeleteName = "proj-keep"
-	m.pendingDeletePath = "/home/user/code/keep"
-	view := m.viewProjectList()
-
-	if !strings.Contains(view, "Delete project?") {
-		t.Errorf("projects delete modal should contain the '▲ Delete project?' header, got:\n%s", view)
-	}
-	if !strings.Contains(view, "proj-keep") {
-		t.Errorf("projects delete modal should contain the target name 'proj-keep', got:\n%s", view)
-	}
-	if strings.Contains(view, "proj-other") {
-		t.Errorf("projects delete modal should NOT contain other project rows (page cleared), got:\n%s", view)
 	}
 }

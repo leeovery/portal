@@ -58,26 +58,6 @@ func TestOuterFill_PaintsEveryCellTheCanvas(t *testing.T) {
 	})
 }
 
-func TestOuterFill_OutsideListHeightBudget(t *testing.T) {
-	const w, h = 90, 24
-	m := newCanvasTestModel(t, w, h, theme.MemberDark)
-
-	innerHeight := lipgloss.Height(m.viewSessionList())
-	wantPerPage := m.sessionList.Paginator.PerPage
-
-	full := m.View().Content
-
-	if got := m.sessionList.Paginator.PerPage; got != wantPerPage {
-		t.Errorf("list PerPage = %d, want %d (fill must not perturb the list budget)", got, wantPerPage)
-	}
-	if innerHeight > h {
-		t.Fatalf("inner view height %d already exceeds termH %d before the fill", innerHeight, h)
-	}
-	if got := lipgloss.Height(full); got != h {
-		t.Errorf("filled frame height = %d, want %d", got, h)
-	}
-}
-
 func TestOuterFill_RePadsToTermHOnVerticalChange(t *testing.T) {
 	const w, h = 90, 24
 	m := newCanvasTestModel(t, w, h, theme.MemberDark)
@@ -96,31 +76,6 @@ func TestOuterFill_RePadsToTermHOnVerticalChange(t *testing.T) {
 	}
 	if !strings.Contains(m.View().Content, flash) {
 		t.Errorf("band text %q not present in the filled frame", flash)
-	}
-}
-
-func TestOuterFill_PaginationInvariantPreserved(t *testing.T) {
-	const w, h = 90, 14
-
-	var sessions []Session
-	for i := range 40 {
-		sessions = append(sessions, Session{Name: nameN(i)})
-	}
-	m := New(fakeLister{}, WithCanvasMode(theme.MemberDark))
-	m.termWidth = w
-	m.termHeight = h
-	m.applySessions(sessions, nil)
-
-	view := m.View().Content
-	if got := lipgloss.Height(view); got != h {
-		t.Errorf("frame height = %d, want exactly %d (no overflow)", got, h)
-	}
-	lines := strings.Split(view, "\n")
-	if len(lines) > h {
-		lines = lines[:h]
-	}
-	if !strings.Contains(strings.Join(lines, "\n"), "Sessions") {
-		t.Errorf("title 'Sessions' not visible in the rendered frame under pagination")
 	}
 }
 
@@ -150,7 +105,7 @@ func newCanvasTestModel(t *testing.T, w, h int, appearance theme.Member) Model {
 	m := New(fakeLister{}, WithThemeNomination(testBuiltinPair(t)), WithCanvasMode(appearance))
 	m.termWidth = w
 	m.termHeight = h
-	m.applySessions(sessions, nil)
+	m.applySessions(sessions)
 	return m
 }
 

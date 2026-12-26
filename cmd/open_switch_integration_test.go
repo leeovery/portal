@@ -53,6 +53,16 @@ func (p *portalTerm) openTyped(t *testing.T, target string) {
 	p.typeIn(t, "PATH="+pinned+":$PATH "+p.binary+" open "+target+"; echo rc-$?\r")
 }
 
+// awaitSwitched waits for p's runner to have moved p's terminal to session, so
+// what is typed next reaches it: what is typed as one attach gives way to the
+// next is dropped with the terminal's late replies. A client on the session
+// doesn't show that, since portal open is one for a moment as it looks the
+// session up, before it asks for the switch.
+func (p *portalTerm) awaitSwitched(t *testing.T, session string) {
+	t.Helper()
+	p.awaitLeading(t, session)
+}
+
 // showsSession proves which session p's terminal is in: an echo of the
 // session's own name, computed in its shell, so the line typed never matches.
 func (p *portalTerm) showsSession(t *testing.T, name string, n int) {
@@ -216,11 +226,11 @@ func TestPortalOpenInsideASessionSwitchesAgainstZmx(t *testing.T) {
 
 		p.openTyped(t, "beta")
 
+		p.awaitSwitched(t, "beta")
 		w.awaitClients(t, "beta", 1)
 		w.awaitClients(t, alpha, 0)
 		p.showsSession(t, "beta", 21)
 		w.awaitExitStatus(t, alpha, 0)
-		p.awaitRunner(t, "beta")
 	})
 
 	t.Run("a raw zmx client typing portal open on a runner's session switches itself, and the runner stays", func(t *testing.T) {
@@ -250,11 +260,11 @@ func TestPortalOpenInsideASessionSwitchesAgainstZmx(t *testing.T) {
 
 		p.openTyped(t, "beta")
 
+		p.awaitSwitched(t, "beta")
 		w.awaitClients(t, "beta", 1)
 		w.awaitClients(t, alpha, 1)
 		p.showsSession(t, "beta", 21)
 		raw.showsSession(t, alpha, 22)
-		p.awaitRunner(t, "beta")
 	})
 
 	t.Run("with no runner, a plain zmx attach, portal open falls back and zmx switches", func(t *testing.T) {
@@ -341,7 +351,7 @@ func TestPortalOpenInsideASessionSwitchesAgainstZmx(t *testing.T) {
 		p.typeIn(t, "y")
 
 		p.awaitAfter(t, mark, pickerMark)
-		if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool { return !w.alive(t, alpha) }) {
+		if !w.ends(t, alpha) {
 			t.Errorf("%s outlived the kill prompt's y", alpha)
 		}
 		if shown := p.shownSince(mark); strings.Contains(shown, "kill refused") {

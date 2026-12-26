@@ -1,12 +1,13 @@
-# The README's lead clip: Portal's first launch after a reboot. capturetool
+# The README's lead clip: Portal's first launch after a restart. capturetool
 # plays the portal-cold scenario (internal/capture/scenarios.go) through the
 # real picker, in real time, with every seam faked; the keys below are timed to
 # its cues.
 #
-# The loading page checks zmx, starts the saver and restores the twelve
-# sessions, 8 of 12 at 1.95s, then lands on them at 2.9s, three waiting to
-# resume. ↓↓ at 4.5s to kiln-relayx-explore, ␣ at 5.5s to preview its replayed
-# scrollback, and ↓ at 8.5s to loom-p84cXa's. It ends in the preview, at 10.5s.
+# The loading page checks zmx, starts the saver and brings back the three
+# sessions whose resume commands are eager, then lands on the list at 1.8s:
+# every other session asleep, those that were running first. ␣ at 4.5s previews
+# what was saved of the first, and ⏎ at 7.5s opens it: its scrollback, and its
+# resume command run. It ends there, at 10.5s.
 #
 # Record it, and make art/portal-cold.webp and art/portal-cold.mp4:
 #   demo/record.sh portal-cold
@@ -34,20 +35,13 @@ Enter
 Wait+Screen /Checking zmx/
 Show
 
-# Restored at 2.9s, the waiting sessions' dots shown.
+# On the list at 1.8s.
 Sleep 4500ms
-Down 2
-Sleep 900ms
-# kiln-relayx-explore's scrollback, at 5.5s.
 Space
 Sleep 2950ms
-# The next session's, loom-p84cXa's, at 8.5s.
-Down
-Sleep 1950ms
+Enter
+Sleep 2950ms
 
 Hide
 Sleep 500ms
-Escape
-# A beat, past the escape timeout, so the q reads as its own key.
-Sleep 200ms
-Type "q"
+Ctrl+C

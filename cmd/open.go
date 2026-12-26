@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"syscall"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/backend"
@@ -18,7 +20,6 @@ import (
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/sessionindex"
-	"github.com/leeovery/portal/internal/shellquote"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/theme"
@@ -36,12 +37,7 @@ var openPathFunc = openPath
 
 var openSessionFunc = openSession
 
-var runProgramFunc = runProgram
-
-// runProgram runs the picker on the terminal until it quits.
-func runProgram(m tui.Model) (tea.Model, error) {
-	return tui.NewProgram(m).Run()
-}
+var runProgramFunc = func(m tui.Model, closed <-chan struct{}) (tea.Model, error) { return runProgram(m, closed) }
 
 var openDeps *OpenDeps
 
@@ -94,16 +90,16 @@ var openCmd = &cobra.Command{
 
 With no arguments, open launches the TUI picker so you can choose a destination.
 
-A bare target is resolved through the precedence chain — exact session name → kept
-saved session → glob → path → alias → zoxide query, first match wins. An exact
-session name attaches that existing session; the name of a saved session that
-isn't running, which the next restore would bring back, brings it back and
-attaches it; a glob attaches the live sessions it matches, several each in a
-window of its own; a path, alias, or zoxide match mints a new session there.
+A bare target is resolved through the precedence chain — exact session name →
+asleep session → glob → path → alias → zoxide query, first match wins. An exact
+session name attaches that existing session; the name of one asleep, saved but
+not running, brings it back and attaches it; a glob attaches the sessions it
+matches, those asleep brought back, several each in a window of its own; a path,
+alias, or zoxide match mints a new session there.
 
 Domain pins skip the precedence chain and force a single domain:
-  -s, --session   attach the named session or session glob (never mints); an
-                  exact name that is a kept saved session is brought back first
+  -s, --session   attach the named session or session glob (never mints); one
+                  that is asleep is brought back first
   -p, --path      mint a new session at the given directory (must exist)
   -a, --alias     mint a new session at the given alias key or key glob
   -z, --zoxide    mint a new session at zoxide's best match
@@ -111,14 +107,15 @@ Domain pins skip the precedence chain and force a single domain:
   -f, --filter    skip resolution and open the picker pre-filtered by <text>
                   (mutually exclusive with a target and every domain pin)
 
-A positional beginning with / and containing no further / searches your live
+A positional beginning with / and containing no further / searches your
 sessions instead of resolving:
-  open /term      search live sessions for "term"
+  open /term      search your sessions for "term"
   open /          open the picker with the filter empty and ready to type
 
-The term is matched case-folded, as a contiguous run, against each live session's
-label, name and directory. Exactly one match attaches that session outright;
-no match or several open the picker pre-filtered by the term — never an error.
+The term is matched case-folded, as a contiguous run, against each session's
+label, name, directory, project and group. Exactly one match attaches that
+session outright; no match or several open the picker pre-filtered by the term
+— never an error.
 A single-segment absolute directory is read as a search, not a path: mint there
 with -p /tmp.
 
@@ -131,6 +128,8 @@ interactive form.
 
 A command to run in a freshly minted session is scoped with -e/--exec or after a
 -- separator; command scoping applies to mint outcomes only, never to an attach.
+With no target, the picker opens on a card asking where to start that session;
+with -f, <text> is typed in it already.
 
 Passing two or more targets (or one glob that expands to several sessions) opens a
 portal to each: this terminal becomes the first surface and the remaining N−1 open
@@ -140,6 +139,11 @@ in host-terminal windows.`,
 		path, _ := cmd.Flags().GetString(cwdFileFlag)
 		left := withLeftDir(cmd, path)
 		defer left.write(cmd.Context())
+		untold := withUntoldFailures(cmd)
+		defer func() {
+			untold.write(cmd.ErrOrStderr())
+			untold.window.release()
+		}()
 		return dispatchOpen(cmd, args)
 	},
 }
@@ -332,7 +336,7 @@ func logExecHandoff(argv []string) {
 	if len(args) > 0 {
 		args = args[1:]
 	}
-	log.For("process").Info("exec", "target", "zmx", "args", shellquote.Readable(args))
+	log.For("process").Info("exec", "target", "zmx", "args", log.Args(args))
 }
 
 func parseCommandArgs(cmd *cobra.Command, args []string) ([]string, string, error) {
@@ -409,6 +413,14 @@ func (r *resolverAdapter) Resolve(dir string) (string, error) {
 	return resolver.ResolveGitRoot(dir, &resolver.RealCommandRunner{})
 }
 
+func (r *resolverAdapter) Project(ctx context.Context, dir string) (string, error) {
+	found, err := resolver.ResolveProject(dir, resolver.NewGitRunner(ctx))
+	if err != nil {
+		indexLogger.Warn("project unresolved", "path", dir, "error", err)
+	}
+	return found, err
+}
+
 // noColorEnabled honours the NO_COLOR convention: the variable must be present
 // and non-empty, so a set-but-empty value does not enable it.
 func noColorEnabled() bool {
@@ -447,23 +459,14 @@ func themeResolution(keys prefs.ThemeKeys, loader theme.Loader) (theme.Resolutio
 	return resolution, raw, nil
 }
 
-// wireStateReads wires the picker's reads of the state dir: the sessions
-// waiting on their resume panel, the settle after a restore, and a waiting
-// session's transcript, which its preview shows.
-func wireStateReads(deps *tui.Deps) {
-	deps.PendingReader, deps.Hydrating = pickerFlagReaders()
-	deps.Transcripts = pickerTranscripts()
-}
-
 // buildTUIModel builds the picker from the seams given, what it lands on and
 // the command it runs, with what every picker of Portal's own takes.
 func buildTUIModel(deps tui.Deps, landing pickerLanding, command []string) tui.Model {
 	deps.CreateFatal = createFatal
-	deps.PendingSettleBound = pendingSettleBound
 	deps.PreviewRefresh = tui.PreviewRefreshEvery
 	deps.TakenRecheck = tui.TakenRecheckEvery
 	deps.Command = command
-	deps.Flash, deps.KillAsk, deps.Taken = landing.flash, landing.kill, landing.taken
+	deps.KillAsk, deps.SnoozeAsk, deps.Taken = landing.kill, landing.snooze, landing.taken
 	if landing.search != nil {
 		deps.Search = landing.search
 	} else {
@@ -494,10 +497,7 @@ func processTUIResult(model tui.Model, connector SessionConnector) error {
 }
 
 // finishTUI runs the teardown tail in its load-bearing order.
-func finishTUI(model tui.Model, connector SessionConnector, canvas, warnings io.Writer) error {
-	// Before the attach handoff, while the screen is still ours: terminals that
-	// ignore Bubble Tea's OSC 111 reset keep the canvas colour after Portal quits.
-	tui.RestoreTerminalBackground(canvas, model)
+func finishTUI(model tui.Model, connector SessionConnector, warnings io.Writer) error {
 	// Before the connect: an attach Portal cannot run itself execs and never
 	// returns.
 	tui.WriteBootstrapWarnings(warnings, model.WarningsOwedAtTeardown())
@@ -532,6 +532,11 @@ type pickerLaunch struct {
 // picker holds and so runs only once the picker has shut down. A picker with
 // a bootstrap to run opens on its loading page while it runs.
 func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, connector SessionConnector) error {
+	untold := untoldFailuresOf(cmd)
+	if launch.landing.failed != nil {
+		untold.add(launch.landing.failed)
+	}
+
 	var pipe *bootstrapProgressPipe
 	if launch.bootstrap != nil {
 		pipe = newBootstrapProgressPipe()
@@ -555,15 +560,19 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	}
 
 	// A prefs path-resolution failure must not block opening the picker: degrade to
-	// a nil persister, zero keys (the shipped pair) and the Flat default.
+	// a nil persister, zero keys (the shipped pair) and the default order.
 	loadedPrefs, err := loadPrefsStore()
 	if err != nil {
 		loadedPrefs = prefsLoad{}
 	}
 	prefsStore := loadedPrefs.Store
-	initialMode := prefs.ModeFlat
+	var initialMode prefs.SessionListMode
+	var folds prefs.Folds
+	var previewOpen bool
 	if prefsStore != nil {
 		initialMode, _ = prefsStore.Load()
+		folds, _ = prefsStore.LoadFolds()
+		previewOpen, _ = prefsStore.LoadPreviewOpen()
 	}
 	themeLoader := buildThemeLoader()
 	resolution, themeKeys, err := themeResolution(loadedPrefs.Keys, themeLoader)
@@ -573,19 +582,29 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 
 	spawnSeams := buildProductionSpawnSeams(cmd.Context(), b, stateRunners{})
 
+	stops := &pickerStops{}
 	lister := pickerLister{ctx: cmd.Context(), b: b}
 	deps := tui.Deps{
 		Lister:        lister,
 		SessionReader: lister,
 		Killer:        pickerKiller{ctx: cmd.Context(), b: b},
+		Restorer:      pickerRestorer{ctx: cmd.Context()},
 		AskedKiller:   askedKiller(cmd.Context(), b),
+		Snoozer:       pickerSnoozer{ctx: cmd.Context(), b: b},
 		Labeller:      pickerLabeller{ctx: cmd.Context(), b: b},
 		ProjectStore:  store,
 		ProjectEditor: store,
+		GroupEditor:   store,
+		StopKeeper:    stops,
+		Watcher:       newPickerWatcher(zmx.DirFor(os.Environ())),
+		WatchEvery:    tui.WatchSessionsEvery,
+		Folds:         folds,
 		AliasEditor:   aliasStore,
+		Folders:       pickerFolders{},
 		Creator:       newIndexingCreator(cmd.Context(), store, b, "tui"),
 		History:       b,
-		DirRunner:     &resolver.RealCommandRunner{},
+		PreviewOpen:   previewOpen,
+		DirRunner:     resolver.NewGitRunner(cmd.Context()),
 		InitialMode:   initialMode,
 		Theme:         resolution.Nomination,
 		ThemeKeys:     themeKeys,
@@ -593,7 +612,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		CWD:           cwd,
 		Detector:      spawnSeams.Detector,
 		Resolve:       spawnSeams.Resolve,
-		Presence:      spawnSeams.Presence,
+		Presence:      openPresence(cmd.Context(), spawnSeams.Presence),
 		AckChannel:    spawnSeams.Ack,
 		SpawnExe:      spawnSeams.Exe,
 		SpawnEnv:      spawnSeams.Env,
@@ -610,30 +629,52 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	// every write. Wire only when the store actually loaded.
 	if prefsStore != nil {
 		deps.ModePersister = prefsStore
+		deps.FoldPersister = prefsStore
+		deps.PreviewPersister = prefsStore
 		deps.ThemePersister = newThemePersister(prefsStore)
 	}
 
 	deps.CurrentSession = b.Current()
-	wireStateReads(&deps)
+	deps.Transcripts = pickerTranscripts()
 
+	deps.Failures, deps.Unfinished = untold.take()
 	m := buildTUIModel(deps, launch.landing, launch.command)
-	finalModel, err := runProgramFunc(m)
-	if err != nil {
+	window := untold.listen()
+	finalModel, err := runProgramFunc(m, window.closed)
+	closed := time.Now()
+	model, ok := finalModel.(tui.Model)
+	// While the screen is still ours, and before any wait, which a ctrl+c may end
+	// Portal in: terminals that ignore Bubble Tea's OSC 111 reset keep the canvas
+	// colour after Portal quits.
+	tui.RestoreTerminalBackground(os.Stdout, model)
+	model.StopWatching()
+	model.StopBurst()
+	// Before the pick is connected, whose attach may exec over this process, and
+	// before Portal exits: either would cut what is under way short, or lose what was
+	// dismissed.
+	failed, rest := model.SeeThrough(cmd.ErrOrStderr())
+	untold.add(failed...)
+	untold.rest = rest
+	stops.finish(closed)
+	if window.hasClosed() || err != nil {
 		return err
 	}
-
-	model, ok := finalModel.(tui.Model)
 	if !ok {
 		return fmt.Errorf("unexpected model type: %T", finalModel)
 	}
 
-	return finishTUI(model, connector, os.Stdout, cmd.ErrOrStderr())
+	return finishTUI(model, connector, cmd.ErrOrStderr())
 }
 
 func buildQueryResolver(cmd *cobra.Command) (*resolver.QueryResolver, error) {
-	sessions := resolverSessions(cmd)
+	return queryResolverOver(resolverSessions(cmd), resolverKept(cmd))
+}
+
+// queryResolverOver is the one resolver a target goes through, over sessions
+// and kept.
+func queryResolverOver(sessions resolver.SessionLister, kept resolver.KeptLookup) (*resolver.QueryResolver, error) {
 	if openDeps != nil {
-		return resolver.NewQueryResolver(sessions, openDeps.AliasLookup, openDeps.Zoxide, openDeps.DirValidator).WithKept(resolverKept(cmd)), nil
+		return resolver.NewQueryResolver(sessions, openDeps.AliasLookup, openDeps.Zoxide, openDeps.DirValidator).WithKept(kept), nil
 	}
 
 	store, err := loadAliasStore()
@@ -644,7 +685,7 @@ func buildQueryResolver(cmd *cobra.Command) (*resolver.QueryResolver, error) {
 	zoxide := resolver.NewZoxideResolver(&resolver.RealCommandRunner{}, exec.LookPath)
 	dirValidator := &resolver.OSDirValidator{}
 
-	return resolver.NewQueryResolver(sessions, store, zoxide, dirValidator).WithKept(resolverKept(cmd)), nil
+	return resolver.NewQueryResolver(sessions, store, zoxide, dirValidator).WithKept(kept), nil
 }
 
 func resolverSessions(cmd *cobra.Command) resolver.SessionLister {
@@ -661,54 +702,70 @@ func resolverKept(cmd *cobra.Command) resolver.KeptLookup {
 	return keptSessions{ctx: cmd.Context()}
 }
 
-// keptSessions judges a saved session kept by restore's own rule. A name
-// zmx's Create refuses, its length aside, is never kept, so it costs nothing.
-// Any other is looked up in sessions.json, read without its lock, and the
-// sessions are listed only for a name the index holds, so a target no session
-// was saved under costs one file read. A read that fails is logged here; the
-// resolver then keeps nothing, as a listing that fails lists no session.
+// keptSessions judges the saved sessions kept by restore's own rule, on
+// sessions.json read without its lock. The sessions are listed only once it
+// holds an entry asked for, so a target no session was saved under costs one
+// file read. A read that fails is logged here; the resolver then keeps
+// nothing, as a listing that fails lists no session.
 type keptSessions struct {
 	ctx context.Context
 }
 
+// IsKept costs nothing for a name zmx's Create refuses, its length aside,
+// which is never kept.
 func (k keptSessions) IsKept(name string) (bool, error) {
 	if zmx.CheckName(name) != nil {
 		return false, nil
 	}
+	names, err := k.keptOf(restoreLogger.With("session", name), func(idx *sessionindex.Index) []sessionindex.Entry {
+		if e, saved := idx.Lookup(name); saved {
+			return []sessionindex.Entry{e}
+		}
+		return nil
+	})
+	return len(names) == 1, err
+}
+
+func (k keptSessions) KeptNames() ([]string, error) {
+	return k.keptOf(restoreLogger, (*sessionindex.Index).Entries)
+}
+
+// keptOf names those of the entries asked takes from the index that are kept.
+func (k keptSessions) keptOf(logger *slog.Logger, asked func(*sessionindex.Index) []sessionindex.Entry) ([]string, error) {
 	b, err := sessionBackend()
 	if err != nil {
-		restoreLogger.Warn("list sessions failed", "session", name, "error", err)
-		return false, err
+		logger.Warn("list sessions failed", "error", err)
+		return nil, err
 	}
-	dir, e, saved, err := savedEntry(name)
+	dir, idx, err := savedIndex()
 	if err != nil {
-		restoreLogger.Warn("sessions.json unreadable", "session", name, "error", err)
-		return false, err
+		logger.Warn("sessions.json unreadable", "error", err)
+		return nil, err
 	}
-	if !saved {
-		return false, nil
+	entries := asked(&idx)
+	if len(entries) == 0 {
+		return nil, nil
 	}
 	live, err := b.List(k.ctx)
 	if err != nil {
-		restoreLogger.Warn("list sessions failed", "session", name, "error", err)
-		return false, err
+		logger.Warn("list sessions failed", "error", err)
+		return nil, err
 	}
-	kept := restore.Kept(k.ctx, []sessionindex.Entry{e}, live, restore.Keeping{Rule: claimRule(dir, b.ValidateName), Names: b})
-	return len(kept) == 1, nil
+	kept := restore.Kept(k.ctx, entries, live, restore.Keeping{Rule: claimRule(dir, b.ValidateName), Names: b})
+	names := make([]string, 0, len(kept))
+	for _, e := range kept {
+		names = append(names, e.Name)
+	}
+	return names, nil
 }
 
-// savedEntry is the state directory and the entry sessions.json there holds
-// for name, and whether it holds one.
-func savedEntry(name string) (dir string, e sessionindex.Entry, saved bool, err error) {
+// savedIndex is the state directory and the index sessions.json there holds.
+func savedIndex() (dir string, idx sessionindex.Index, err error) {
 	if dir, err = state.Dir(); err != nil {
-		return "", sessionindex.Entry{}, false, err
+		return "", sessionindex.Index{}, err
 	}
-	idx, err := sessionindex.Read(dir)
-	if err != nil {
-		return "", sessionindex.Entry{}, false, err
-	}
-	e, saved = idx.Lookup(name)
-	return dir, e, saved, nil
+	idx, err = sessionindex.Read(dir)
+	return dir, idx, err
 }
 
 // backendSessionNames lists the names of the backend's user sessions, the ones
@@ -728,7 +785,7 @@ func (l backendSessionNames) ListSessionNames() ([]string, error) {
 func init() {
 	openCmd.Flags().StringP("exec", "e", "", "command to execute in the new session")
 	openCmd.Flags().StringP("filter", "f", "", "open the picker pre-filtered by <text> (skips resolution)")
-	openCmd.Flags().StringP("session", "s", "", "attach the named session or session glob (session-domain; never mints); an exact name that is a kept saved session is brought back first")
+	openCmd.Flags().StringP("session", "s", "", "attach the named session or session glob (session-domain; never mints); one that is asleep is brought back first")
 	openCmd.Flags().StringP("path", "p", "", "mint a new session at the given directory (path-domain; dir must exist)")
 	openCmd.Flags().StringP("alias", "a", "", "mint a new session at the given alias key or key glob (alias-domain)")
 	openCmd.Flags().StringP("zoxide", "z", "", "mint a new session at zoxide's best match (zoxide-domain; explicit error if zoxide is not installed)")

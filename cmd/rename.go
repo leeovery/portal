@@ -7,6 +7,8 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/state"
+	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
 )
 
@@ -32,7 +34,8 @@ var renameCmd = &cobra.Command{
 // itself, resets the label to the name. via is the surface asking, as
 // the index write records it.
 func setSessionLabel(ctx context.Context, b backend.Backend, name, label, via string) error {
-	live, err := liveSession(ctx, b, name, "its label is unchanged")
+	s, err := b.Session(ctx, name)
+	live, err := claimable(recordedSession(name), s, err, "its label is unchanged")
 	if err != nil {
 		return err
 	}
@@ -52,25 +55,54 @@ func setSessionLabel(ctx context.Context, b backend.Backend, name, label, via st
 // can't read would pass to whatever session next takes the name.
 func liveSession(ctx context.Context, b backend.Backend, name, unchanged string) (claimed, error) {
 	s, err := b.Session(ctx, name)
-	if fault, ok := sessionFault(name, err, unchanged); ok {
+	return claimable(tui.Session{Name: name}, s, err, unchanged)
+}
+
+// claimable is what a claim is for of s, the session of as it was read, or the
+// wording of err, why it wasn't, which calls it by the text of's row shows.
+func claimable(of tui.Session, s backend.Session, err error, unchanged string) (claimed, error) {
+	if fault, ok := sessionFault(of.DisplayName(), err, unchanged); ok {
 		return claimed{}, fault
 	}
 	if err != nil {
 		return claimed{}, err
 	}
 	if s.Created.IsZero() {
-		return claimed{}, fmt.Errorf("session %s did not report when it was created; %s", name, unchanged)
+		return claimed{}, fmt.Errorf("session %s did not report when it was created; %s", of.DisplayName(), unchanged)
 	}
-	return claimed{Name: name, Created: s.Created, PID: s.PID}, nil
+	return claimed{Name: of.Name, Created: s.Created, PID: s.PID}, nil
 }
 
-// pickerLabeller labels from the picker as portal rename does.
+// labelAsleep labels the asleep session name, whose entry is all there is of
+// it. An empty text, or the name itself, resets the label to the name.
+func labelAsleep(name, label, via string) error {
+	called := recordedSession(name).DisplayName()
+	dir, err := state.Dir()
+	if err != nil {
+		return err
+	}
+	return updateSessionIndexLanding(dir, via, func(idx *sessionindex.Index) error {
+		if _, ok := idx.Lookup(name); !ok {
+			gone, _ := sessionGoneError(called, backend.ErrNoSuchSession)
+			return gone
+		}
+		return idx.SetLabel(name, label)
+	}, nil)
+}
+
+// pickerLabeller labels from the picker as portal rename does, and an asleep
+// session too.
 type pickerLabeller struct {
 	ctx context.Context
 	b   backend.Backend
 }
 
 func (l pickerLabeller) SetLabel(name, label string) error {
+	if exists, err := l.b.Exists(l.ctx, name); err == nil && !exists {
+		if asleep, err := (keptSessions{ctx: l.ctx}).IsKept(name); err == nil && asleep {
+			return labelAsleep(name, label, "tui")
+		}
+	}
 	return setSessionLabel(l.ctx, l.b, name, label, "tui")
 }
 

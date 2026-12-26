@@ -32,18 +32,6 @@ const (
 	goldenRenameFooterNoCol = "⏎ rename   esc cancel"
 )
 
-const (
-	goldenPreviewHintDark  = "\x1b[38;2;122;162;247;48;2;11;12;20m↑↓\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20msession\x1b[m"
-	goldenPreviewHintLight = "\x1b[38;2;45;92;202;48;2;225;226;231m↑↓\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231msession\x1b[m"
-	goldenPreviewHintNoCol = "↑↓ session"
-)
-
-const (
-	goldenEditEditDark  = "\x1b[38;2;122;162;247;48;2;11;12;20m⏎/e\x1b[m\x1b[48;2;11;12;20m \x1b[m\x1b[38;2;115;122;162;48;2;11;12;20medit\x1b[m"
-	goldenEditEditLight = "\x1b[38;2;45;92;202;48;2;225;226;231m⏎/e\x1b[m\x1b[48;2;225;226;231m \x1b[m\x1b[38;2;88;96;147;48;2;225;226;231medit\x1b[m"
-	goldenEditEditNoCol = "⏎/e edit"
-)
-
 func TestRenderKeyHint(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -74,38 +62,7 @@ func TestRenderKeyHint(t *testing.T) {
 	}
 }
 
-func TestRenderBlueKeyHint(t *testing.T) {
-	cases := []struct {
-		name       string
-		key, label string
-		th         theme.Theme
-		colourless bool
-		want       string
-	}{
-		{"yKill/dark/colour", "y", "kill", testDarkTheme(t), false, goldenKeyHintYKillDark},
-		{"yKill/light/colour", "y", "kill", testLightTheme(t), false, goldenKeyHintYKillLight},
-		{"yKill/dark/colourless", "y", "kill", testDarkTheme(t), true, goldenKeyHintYKillNoCol},
-		{"yKill/light/colourless", "y", "kill", testLightTheme(t), true, goldenKeyHintYKillNoCol},
-
-		{"empty/dark/colour", "", "empty on save = delete", testDarkTheme(t), false, goldenKeyHintEmptyDark},
-		{"empty/light/colour", "", "empty on save = delete", testLightTheme(t), false, goldenKeyHintEmptyLight},
-		{"empty/dark/colourless", "", "empty on save = delete", testDarkTheme(t), true, goldenKeyHintEmptyNoCol},
-		{"empty/light/colourless", "", "empty on save = delete", testLightTheme(t), true, goldenKeyHintEmptyNoCol},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := renderBlueKeyHint(tc.key, tc.label, tc.th, tc.colourless)
-			if got != tc.want {
-				t.Errorf("renderBlueKeyHint(%q,%q) golden mismatch\n got: %q\nwant: %q", tc.key, tc.label, got, tc.want)
-			}
-			if pinned := renderKeyHint(tc.key, tc.label, tc.th.AccentKey, tc.th, tc.colourless); got != pinned {
-				t.Errorf("renderBlueKeyHint(%q,%q) does not pin AccentBlue\n got: %q\nwant: %q", tc.key, tc.label, got, pinned)
-			}
-		})
-	}
-}
-
-func TestRenderConfirmCancelFooter(t *testing.T) {
+func TestRenderModalFooter(t *testing.T) {
 	cases := []struct {
 		name                                             string
 		confirmKey, confirmLabel, cancelKey, cancelLabel string
@@ -130,86 +87,10 @@ func TestRenderConfirmCancelFooter(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := renderConfirmCancelFooter(tc.confirmKey, tc.confirmLabel, tc.cancelKey, tc.cancelLabel, tc.th, tc.colourless)
+			got := renderModalFooter([]footerHintGroup{{tc.confirmKey, tc.confirmLabel}, {tc.cancelKey, tc.cancelLabel}}, tc.th, tc.colourless)
 			if got != tc.want {
-				t.Errorf("renderConfirmCancelFooter mismatch\n got: %q\nwant: %q", got, tc.want)
+				t.Errorf("renderModalFooter mismatch\n got: %q\nwant: %q", got, tc.want)
 			}
 		})
 	}
-}
-
-func TestFooterHintCallSitesByteIdentical(t *testing.T) {
-	modes := builtinThemeCases(t)
-
-	t.Run("previewFooterHint", func(t *testing.T) {
-		for _, md := range modes {
-			for _, cl := range []bool{false, true} {
-				got := renderBlueKeyHint("↑↓", "session", md.th, cl)
-				exp := goldenPreviewHintDark
-				if md.name == "light" {
-					exp = goldenPreviewHintLight
-				}
-				if cl {
-					exp = goldenPreviewHintNoCol
-				}
-				if got != exp {
-					t.Errorf("preview footer hint %s colourless=%v drift\n got: %q\nwant: %q", md.name, cl, got, exp)
-				}
-			}
-		}
-	})
-
-	t.Run("editFooterGroup/normal", func(t *testing.T) {
-		for _, md := range modes {
-			for _, cl := range []bool{false, true} {
-				got := renderBlueKeyHint("⏎/e", "edit", md.th, cl)
-				exp := goldenEditEditDark
-				if md.name == "light" {
-					exp = goldenEditEditLight
-				}
-				if cl {
-					exp = goldenEditEditNoCol
-				}
-				if got != exp {
-					t.Errorf("edit footer group(normal) %s colourless=%v drift\n got: %q\nwant: %q", md.name, cl, got, exp)
-				}
-			}
-		}
-	})
-
-	t.Run("editFooterGroup/empty", func(t *testing.T) {
-		for _, md := range modes {
-			for _, cl := range []bool{false, true} {
-				got := renderBlueKeyHint("", "empty on save = delete", md.th, cl)
-				exp := goldenKeyHintEmptyDark
-				if md.name == "light" {
-					exp = goldenKeyHintEmptyLight
-				}
-				if cl {
-					exp = goldenKeyHintEmptyNoCol
-				}
-				if got != exp {
-					t.Errorf("edit footer group(empty) %s colourless=%v drift\n got: %q\nwant: %q", md.name, cl, got, exp)
-				}
-			}
-		}
-	})
-
-	t.Run("renameModalFooterRow", func(t *testing.T) {
-		for _, md := range modes {
-			for _, cl := range []bool{false, true} {
-				got := renameModalFooterRow(md.th, cl)
-				exp := goldenRenameFooterDark
-				if md.name == "light" {
-					exp = goldenRenameFooterLight
-				}
-				if cl {
-					exp = goldenRenameFooterNoCol
-				}
-				if got != exp {
-					t.Errorf("renameModalFooterRow %s colourless=%v drift\n got: %q\nwant: %q", md.name, cl, got, exp)
-				}
-			}
-		}
-	})
 }

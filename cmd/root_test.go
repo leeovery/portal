@@ -21,6 +21,7 @@ func resetRootCmd() {
 	buf := new(bytes.Buffer)
 	rootCmd.SetOut(buf)
 	rootCmd.SetErr(buf)
+	rootCmd.SetIn(nil)
 	// Cobra reuses a child's existing ctx when non-nil, so a context a prior
 	// Execute stashed would otherwise leak across tests.
 	rootCmd.SetContext(context.Background())
@@ -73,12 +74,27 @@ func resetRootCmd() {
 	// Execute would slice out of range. Re-Init restores it to -1 without
 	// disturbing the defined flags.
 	openCmd.Flags().Init(openCmd.Name(), pflag.ContinueOnError)
+	startCmd.Flags().Init(startCmd.Name(), pflag.ContinueOnError)
+	for _, c := range []*cobra.Command{startCmd, snoozeCmd} {
+		c.Flags().VisitAll(func(f *pflag.Flag) {
+			if list, ok := f.Value.(pflag.SliceValue); ok {
+				_ = list.Replace(nil)
+			} else {
+				_ = f.Value.Set(f.DefValue)
+			}
+			f.Changed = false
+		})
+	}
 	if f := hooksSetCmd.Flags().Lookup("on-resume"); f != nil {
 		_ = f.Value.Set("")
 		f.Changed = false
 	}
 	if f := hooksSetCmd.Flags().Lookup(resumeModeFlagName); f != nil {
 		_ = f.Value.Set("")
+		f.Changed = false
+	}
+	if f := hooksSetCmd.Flags().Lookup(fromHookFlagName); f != nil {
+		_ = f.Value.Set("false")
 		f.Changed = false
 	}
 	if f := hooksRmCmd.Flags().Lookup("on-resume"); f != nil {
@@ -279,6 +295,7 @@ func TestPersistentPreRunE_RunsAnInjectedOrchestrator(t *testing.T) {
 			{name: "current", argv: []string{"current"}},
 			{name: "completion zsh", argv: []string{"completion", "zsh"}},
 			{name: "rename", argv: []string{"rename", "api work"}},
+			{name: "group list", argv: []string{"group", "list"}},
 		}
 
 		for _, tt := range tests {
@@ -413,6 +430,12 @@ func TestExecute_ALineCobraRefusesIsAUsageError(t *testing.T) {
 		"too few arguments":           {[]string{"kill"}, "accepts 1 arg(s), received 0"},
 		"an argument it doesn't take": {[]string{"current", "extra"}, `unknown command "extra" for "portal current"`},
 		"an argument to list":         {[]string{"list", "foo"}, `unknown command "foo" for "portal list"`},
+		"a group subcommand mistyped": {[]string{"group", "lnk", "work", "/code"}, `unknown command "lnk" for "portal group"`},
+		"an alias one":                {[]string{"alias", "ls"}, `unknown command "ls" for "portal alias"`},
+		"a hook one":                  {[]string{"hooks", "add"}, `unknown command "add" for "portal hook"`},
+		"a theme one":                 {[]string{"theme", "exprt"}, `unknown command "exprt" for "portal theme"`},
+		"a state one":                 {[]string{"state", "demon"}, `unknown command "demon" for "portal state"`},
+		"a shell with no completion":  {[]string{"completion", "tcsh"}, `unknown command "tcsh" for "portal completion"`},
 		"a required flag missing":     {[]string{"hook", "rm"}, `required flag(s) "on-resume" not set`},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -424,6 +447,21 @@ func TestExecute_ALineCobraRefusesIsAUsageError(t *testing.T) {
 
 			if _, ok := errors.AsType[*UsageError](err); !ok || err.Error() != tc.want {
 				t.Errorf("Execute = %T (%v), want the *UsageError %q", err, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestExecute_ACommandThatOnlyHoldsOthersPrintsItsHelp(t *testing.T) {
+	for _, name := range []string{"alias", "completion", "group", "hook", "state", "theme"} {
+		t.Run(name, func(t *testing.T) {
+			withBootstrapDeps(t, BootstrapDeps{Orchestrator: &errRunner{err: errors.New("the bootstrap ran")}})
+			resetRootCmd()
+			var out bytes.Buffer
+			rootCmd.SetOut(&out)
+			rootCmd.SetArgs([]string{name})
+			if err := Execute(); err != nil || !strings.Contains(out.String(), "Usage:\n  portal "+name) {
+				t.Errorf("Execute = %v, printed %q; want its help", err, out.String())
 			}
 		})
 	}
@@ -484,28 +522,6 @@ func TestResetRootCmdClearsStateChildFlags(t *testing.T) {
 		}
 		if reset == 0 {
 			t.Fatal("no state child declares a flag; the reset was asserted over nothing")
-		}
-	})
-
-	t.Run("it refuses a resume-wait naming no command after a sibling set one", func(t *testing.T) {
-		withFuncSeam(t, &resumeWaitRunFunc, func(resumeWaitConfig) error { return nil })
-
-		payload := resumeChainPayload{Command: "make deploy", Session: "proj-a1b2"}
-		resetRootCmd()
-		rootCmd.SetOut(new(bytes.Buffer))
-		errBuf := new(bytes.Buffer)
-		rootCmd.SetErr(errBuf)
-		rootCmd.SetArgs(resumeChainArgv("portal", resumeWaitSubcommand, payload)[1:])
-		if err := rootCmd.Execute(); err != nil {
-			t.Fatalf("executing the composed argv: %v\nstderr: %s", err, errBuf)
-		}
-
-		resetRootCmd()
-		rootCmd.SetOut(new(bytes.Buffer))
-		rootCmd.SetErr(new(bytes.Buffer))
-		rootCmd.SetArgs([]string{"state", resumeWaitSubcommand, "--session", "proj-a1b2"})
-		if err := rootCmd.Execute(); err == nil {
-			t.Error("executing resume-wait with no --command succeeded; the sibling's --command outlived the reset")
 		}
 	})
 }

@@ -127,7 +127,7 @@ func TestSessionsFlashClear_SuccessiveKeystrokesAllLandNormally(t *testing.T) {
 	if !m.sessionList.SettingFilter() {
 		t.Fatalf("sessionList exited filter mode after second key; filter swallowed")
 	}
-	if got := m.sessionList.FilterInput.Value(); got != "a" {
+	if got := m.sessionList.FilterValue(); got != "a" {
 		t.Fatalf("filter input value after typing 'a': want %q, got %q", "a", got)
 	}
 }
@@ -157,7 +157,7 @@ func TestSessionsFlashClear_EscWithActiveFlashClearsFlashAndQuits(t *testing.T) 
 		t.Fatalf("flashText after Esc: want empty, got %q", mm.flashText)
 	}
 	if cmd == nil {
-		t.Fatalf("Esc on Sessions page with no filter applied must return tea.Quit cmd; got nil")
+		t.Fatalf("Esc on the list with no filter applied must return tea.Quit cmd; got nil")
 	}
 }
 

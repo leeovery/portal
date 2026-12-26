@@ -395,3 +395,43 @@ func TestInitFunction_ReadsAndRemovesTheFileUnderErrexit(t *testing.T) {
 		}
 	}
 }
+
+// zsh takes the emitted text as a profile's eval does, with nothing after it but
+// what the shell then holds. compinit is zsh's own, which -D has write no file.
+func TestInitZsh_RegistersCompletionOnlyWhereCompinitHasRun(t *testing.T) {
+	const evalsThenReports = `eval "$(<"$PORTAL_INIT_SCRIPT")"
+print -r -- "FUNCTIONS ${(k)functions[x]} ${(k)functions[xctl]}"
+print -r -- "COMPLETES ${_comps[portal]-} ${_comps[x]-} ${_comps[xctl]-}"
+`
+	for name, tt := range map[string]struct{ profile, completes string }{
+		"before compinit, or with none": {"", ""},
+		"after compinit":                {"autoload -Uz compinit && compinit -D -u\n", "_portal _portal_open _portal"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			zsh, dir := requireShell(t, "zsh"), t.TempDir()
+			initPath, profile := filepath.Join(dir, "init.zsh"), filepath.Join(dir, "profile.zsh")
+			if err := os.WriteFile(initPath, []byte(emitInitScript(t, "zsh")), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			writeExecutable(t, profile, tt.profile+evalsThenReports)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, zsh, "-f", profile)
+			cmd.Env = []string{"HOME=" + dir, "PATH=/usr/bin:/bin", "PORTAL_INIT_SCRIPT=" + initPath}
+			var stderr strings.Builder
+			cmd.Stderr = &stderr
+
+			out, err := cmd.Output()
+
+			if err != nil || stderr.Len() > 0 {
+				t.Errorf("a new shell said %q, %v; want nothing", stderr.String(), err)
+			}
+			if got := readingWithPrefix(string(out), "FUNCTIONS "); got != "x xctl" {
+				t.Errorf("the shell defines %q, want x and xctl", got)
+			}
+			if got := strings.TrimSpace(readingWithPrefix(string(out), "COMPLETES ")); got != tt.completes {
+				t.Errorf("completion is registered as %q, want %q", got, tt.completes)
+			}
+		})
+	}
+}

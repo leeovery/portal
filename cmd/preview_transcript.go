@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -42,6 +43,30 @@ func (t indexTranscripts) Transcript(session string) ([]byte, error) {
 	return transcript, nil
 }
 
+// Stamp tells one save of session from the next by the path, time and size of
+// each file Transcript would look in.
+func (t indexTranscripts) Stamp(session string) (string, error) {
+	idx, err := sessionindex.Read(t.dir)
+	if err != nil {
+		return "", err
+	}
+	e, _ := idx.Lookup(session)
+	var stamp strings.Builder
+	for _, locate := range []func(string, sessionindex.Entry) (string, error){state.ScreenPath, state.ScrollbackPath} {
+		path, err := locate(t.dir, e)
+		if err != nil {
+			continue
+		}
+		if info, err := os.Stat(path); err == nil {
+			fmt.Fprintf(&stamp, "%s %d %d\n", path, info.Size(), info.ModTime().UnixNano())
+		}
+	}
+	if stamp.Len() == 0 {
+		return "", fmt.Errorf("%w: %q has no file", errNoTranscript, session)
+	}
+	return stamp.String(), nil
+}
+
 func (t indexTranscripts) read(e sessionindex.Entry, locate func(string, sessionindex.Entry) (string, error)) ([]byte, error) {
 	path, err := locate(t.dir, e)
 	if err != nil {
@@ -54,9 +79,9 @@ func (t indexTranscripts) read(e sessionindex.Entry, locate func(string, session
 	return vt, err
 }
 
-// pickerTranscripts is the preview's read of what was saved for a waiting
-// session. A state directory that can't be resolved leaves it unwired, and a
-// waiting session has nothing to preview.
+// pickerTranscripts is the preview's read of what was saved for an asleep
+// session. A state directory that can't be resolved leaves it unwired, as it
+// leaves no session listed asleep.
 func pickerTranscripts() tui.TranscriptReader {
 	dir, err := state.Dir()
 	if err != nil {

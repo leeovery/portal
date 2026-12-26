@@ -81,7 +81,7 @@ func TestDoctorResumeMode(t *testing.T) {
 	})
 
 	t.Run("it renders the shipped default when the key is absent", func(t *testing.T) {
-		setPrefsFile(t, `{"session_list_mode":"by-tag"}`)
+		setPrefsFile(t, `{"session_list_mode":"by-group"}`)
 		if got, want := doctorResumeModeLine(t, healthyDoctorDeps(t)), resumeModeLine(defaultDetail); got != want {
 			t.Errorf("resume-mode line = %q; want %q", got, want)
 		}
@@ -123,7 +123,7 @@ func TestDoctorResumeMode(t *testing.T) {
 		// Without the synchronous persist, TestMain's no-op seam would leave the
 		// file byte-identical even under the migrating loader.
 		syncPersistTranslation(t)
-		const body = `{"session_list_mode":"by-tag","appearance":"light","resume_mode":"eager"}`
+		const body = `{"session_list_mode":"by-group","appearance":"light","resume_mode":"eager"}`
 		path := setPrefsFile(t, body)
 
 		if got, want := doctorResumeModeLine(t, healthyDoctorDeps(t)), resumeModeLine("eager"); got != want {

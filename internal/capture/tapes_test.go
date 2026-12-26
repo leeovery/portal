@@ -72,52 +72,52 @@ var held = map[string]holding{
 	"portal-cold": {
 		plays: scenarioIn("portal-cold"),
 		checkpoints: []checkpoint{
-			{at: 0, shows: shows{says: []string{"Checking zmx", "Starting the saver", "Restoring sessions"}, not: []string{"Sessions 12"}}},
-			{at: 3.5, shows: shows{says: []string{"Sessions 12", "▌ atelier-web-m4TzpD"}, not: []string{"Restoring sessions"}}},
-			{at: 5, shows: shows{says: []string{"Sessions 12", "▌ kiln-relayx-explore"}}},
-			{at: 6.5, shows: shows{says: []string{"◉ preview kiln-relayx-explore", "Apply complete! Resources: 4 added, 2 changed, 0 destroyed."}}},
+			{at: 0, shows: shows{says: []string{"Checking zmx", "Starting the saver"}, not: []string{"Restoring sessions", "3 running"}}},
+			{at: 3.5, shows: shows{says: []string{"3 running · 40 asleep", "This Mac restarted at 08:12", "RUNNING BEFORE THE RESTART  16", "▌ z duplicate invoices"}, not: []string{"Restoring sessions"}}},
+			{at: 5.5, shows: shows{says: []string{"─ preview duplicate invoices", "Which do you want?"}, not: []string{"agent --resume"}}},
 		},
-		ends: shows{says: []string{"◉ preview loom-p84cXa", "48 passed in 2.31s"}, not: []string{"kiln-relayx-explore"}},
+		ends: shows{says: []string{"Which do you want?", "$ agent --resume invoices"}, not: []string{"P O R T A L"}},
 	},
 	"portal-tour": {
 		plays: scenarioIn("portal-tour"),
 		checkpoints: []checkpoint{
-			{at: 1, shows: shows{says: []string{"Sessions 8", "▌ atelier-web-m4TzpD"}, not: []string{"— by"}}},
-			{at: 2.5, shows: shows{says: []string{"Sessions 8 — by project", "orchard-pipeline ··· 2"}}},
-			// By tag, its keys faded, as the by-tag fixture draws it.
-			{at: 5.25, shows: shows{frame: "sessions-by-tag"}},
-			{at: 6.5, shows: shows{says: []string{"Sessions 8", "▌ atelier-web-m4TzpD"}, not: []string{"— by"}}},
-			{at: 8.4, shows: shows{says: []string{"/ sync", "lumen-sync-engine"}, not: []string{"kiln-aws-migration"}}},
-			{at: 10, shows: shows{says: []string{"Sessions 8", "▌ atelier-web-m4TzpD"}, not: []string{"/ sync"}}},
-			{at: 11, shows: shows{says: []string{"▌ kiln-relayx-explore"}}},
-			{at: 12.5, shows: shows{says: []string{"◉ preview kiln-relayx-explore", "Apply complete! Resources: 4 added, 2 changed, 0 destroyed."}}},
-			{at: 14.25, shows: shows{says: []string{"◉ preview lumen webhooks and watchers", "Tests: 42 passed, 42 total"}}},
-			{at: 15.5, shows: shows{says: []string{"Sessions 8", "▌ lumen webhooks and watchers"}, not: []string{"◉ preview"}}},
-			{at: 17, shows: shows{says: []string{"Projects 5", "▌ orchard-pipeline"}}},
+			{at: 1, shows: shows{says: []string{"ASKING  3", "FINISHED  4", "▌ ? duplicate invoices", "16 running · 24 asleep"}}},
+			{at: 4, shows: shows{says: []string{"▾ harbour", "▾ lumen", "▾ orchard", "z 9 asleep", "▌ ? duplicate invoices"}, not: []string{"ASKING"}}},
+			{at: 5.75, shows: shows{says: []string{"all groups", "▌ harbour", "⏎ show only this"}}},
+			{at: 8.5, shows: shows{says: []string{"Showing harbour only.", "▌ ? duplicate invoices"}, not: []string{"▾ lumen", "▾ orchard"}}},
+			{at: 10.1, shows: shows{says: []string{"… shape the importer", "▌ ? duplicate invoices"}, not: []string{"ASKING", "▾"}}},
+			{at: 11.5, shows: shows{says: []string{"ASKING  3", "▌ ? duplicate invoices"}}},
+			{at: 14, shows: shows{says: []string{"─ preview duplicate invoices", "Which do you want?"}}},
+			{at: 16.5, shows: shows{says: []string{"─ preview move secrets out of the cluster", "41 passed"}}},
+			{at: 18, shows: shows{says: []string{"▌ ✓ move secrets out of the cluster"}, not: []string{"─ preview"}}},
+			{at: 19.75, shows: shows{says: []string{"Snoozed move secrets out of the cluster. Open it to bring it back.", "▌ ✓ cut the start-up time", "15 running · 25 asleep"}}},
+			{at: 22, shows: shows{says: []string{"/ secrets", "1 of 40", "▌ z move secrets out of the cluster"}}},
+			{at: 23.5, shows: shows{says: []string{"41 passed", "$ agent --resume secrets"}, not: []string{"P O R T A L"}}},
+			{at: 26, shows: shows{says: []string{"▌ · move secrets out of the cluster", "16 running · 24 asleep"}}},
+			{at: 29, shows: shows{says: []string{"Start a new session", "/ web", "▌ web           harbour"}}},
+			{at: 30.4, shows: shows{says: []string{"~/Code/harbour/web $"}, not: []string{"P O R T A L"}}},
 		},
-		ends: shows{says: []string{"Sessions 8", "▌ lumen webhooks and watchers"}, not: []string{"Projects 5"}},
+		ends: shows{says: []string{"▌ $ web-x7Kd9a", "17 running · 24 asleep"}, not: []string{"Start a new session"}},
 	},
 	"themes": {
 		plays: scenarioIn("themes"),
 		checkpoints: []checkpoint{
-			{at: 0.5, shows: shows{says: []string{"Sessions 8"}, not: []string{"Themes"}, theme: "tokyo-night"}},
+			{at: 0.5, shows: shows{says: []string{"16 running"}, not: []string{"Themes"}, theme: "tokyo-night"}},
 			{at: 1.5, shows: shows{says: []string{"│ Themes", "▌ tokyo-night "}, theme: "tokyo-night"}},
 			{at: 2.4, shows: shows{says: []string{"▌ nord-wave"}, theme: "nord-wave"}},
 			{at: 4.8, shows: shows{says: []string{"▌ gitlab-dark-grey"}, theme: "gitlab-dark-grey"}},
 			{at: 9, shows: shows{says: []string{"▌ tokyo-night-day"}, theme: "tokyo-night-day"}},
 		},
-		ends: shows{says: []string{"Sessions 8"}, not: []string{"Themes"}, theme: "tokyo-night"},
+		ends: shows{says: []string{"16 running"}, not: []string{"Themes"}, theme: "tokyo-night"},
 	},
-	"loading":         {plays: scenarioIn("portal-cold"), ends: shows{frame: "loading-screen"}},
-	"sessions-by-tag": {plays: fixtureIn("sessions-by-tag")},
-	"preview":         {plays: fixtureIn("preview-screen")},
-	"help-modal":      {plays: fixtureIn("sessions-help")},
-	"projects":        {plays: fixtureIn("projects")},
-	"edit-project":    {plays: fixtureIn("projects-edit")},
-	"filtering":       {plays: fixtureIn("sessions-filtering")},
-	"kill-confirm":    {plays: fixtureIn("sessions-kill-confirm")},
-	"resume-panel":    {plays: fixtureIn("resume-panel-waiting")},
-	"theme-panel":     {plays: fixtureIn("theme-panel-open")},
+	"loading":           {plays: scenarioIn("portal-cold"), ends: shows{frame: "loading-screen"}},
+	"sessions-by-group": {plays: fixtureIn("sessions-by-group")},
+	"preview":           {plays: fixtureIn("preview-beside-tablet")},
+	"help-modal":        {plays: fixtureIn("sessions-help")},
+	"edit-project":      {plays: fixtureIn("project-card")},
+	"filtering":         {plays: fixtureIn("sessions-finding")},
+	"new-session":       {plays: fixtureIn("new-session")},
+	"theme-panel":       {plays: fixtureIn("theme-panel-open")},
 }
 
 // heldTape is the named tape and what it's held to.
@@ -222,10 +222,6 @@ func startedTape(t *testing.T, tp tape) *player {
 		return playScenario(t, scenarioNamed(t, l.name).InTheme(th), grid)
 	}
 	resize := tea.WindowSizeMsg{Width: grid.Width, Height: grid.Height}
-	if sf, ok := SurfaceByName(l.name); ok {
-		resize = sf.PinRenderSize(resize).(tea.WindowSizeMsg)
-		return playing(t, sf.WithTheme(th, false), Size{Width: resize.Width, Height: resize.Height})
-	}
 	fx, err := FixtureByName(l.name)
 	if err != nil {
 		t.Fatal(err)
@@ -598,7 +594,7 @@ type tightWindow struct {
 // tightCheckpoints are the tapes whose art sits closer than a quarter second
 // to the cues either side of it, by design, each with the window between them.
 var tightCheckpoints = map[string]tightWindow{
-	"loading": {from: 1.95, to: 2.1, why: "8 of 12 restored, as the loading frame draws it, shows from the 8th restore to the 9th"},
+	"loading": {from: 1.2, to: 1.5, why: "2 of 3 brought back, as the loading frame draws it, shows from the 2nd to the 3rd"},
 }
 
 // changesOf are the moments the tape's screen changes but for what its

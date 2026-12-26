@@ -62,17 +62,12 @@ func TestMultiSelectMarksSurvivePaging(t *testing.T) {
 		sessions = append(sessions, Session{Name: fmt.Sprintf("sess-%02d", i)})
 	}
 	m := NewModelWithSessions(sessions)
-	if m.sessionList.Paginator.TotalPages < 2 {
-		t.Fatalf("test setup: want >1 page, got %d", m.sessionList.Paginator.TotalPages)
-	}
 	m = markTwoFlatSessions(t, m, 0, 1)
-	if m.sessionList.Paginator.Page != 0 {
-		t.Fatalf("precondition: expected to start on page 0, got %d", m.sessionList.Paginator.Page)
-	}
+	was := m.sessionList.offset
 
 	m = pressSession(t, m, pageDownKey)
-	if m.sessionList.Paginator.Page == 0 {
-		t.Fatalf("precondition: Ctrl+↓ must advance the page")
+	if m.sessionList.offset == was {
+		t.Fatalf("precondition: Ctrl+↓ must scroll the list")
 	}
 	if !m.IsSessionSelected("sess-00") || !m.IsSessionSelected("sess-01") || m.SelectedSessionCount() != 2 {
 		t.Errorf("paging forward cleared the set: sess-00=%v sess-01=%v count=%d",
@@ -89,8 +84,6 @@ func TestMultiSelectMarksSurvivePaging(t *testing.T) {
 	}
 }
 
-// Build, not a raw struct literal: the latter batches a cursor-blink cmd with
-// the FilterMatchesMsg, which the shared drain does not unwrap.
 func TestMultiSelectFilteredOutSessionStaysMarked(t *testing.T) {
 	m := Build(Deps{Lister: fakeLister{}})
 	m.termWidth = filteringReskinWidth
@@ -98,7 +91,7 @@ func TestMultiSelectFilteredOutSessionStaysMarked(t *testing.T) {
 	m.applySessions([]Session{
 		{Name: "alpha"},
 		{Name: "bravo"},
-	}, nil)
+	})
 	m.sessionList.Select(1)
 	m = enterMultiSelect(t, m)
 	if !m.IsSessionSelected("bravo") {
@@ -107,7 +100,7 @@ func TestMultiSelectFilteredOutSessionStaysMarked(t *testing.T) {
 	if m.IsSessionSelected("alpha") {
 		t.Fatalf("precondition: only bravo must be marked (alpha must stay unmarked)")
 	}
-	if !strings.Contains(ansi.Strip(m.sessionList.View()), multiSelectMarker) {
+	if !strings.Contains(ansi.Strip(listView(m)), pickedGlyph) {
 		t.Fatalf("precondition: marked bravo must render a ● before filtering")
 	}
 
@@ -122,8 +115,8 @@ func TestMultiSelectFilteredOutSessionStaysMarked(t *testing.T) {
 	if !m.IsSessionSelected("bravo") {
 		t.Errorf("a filtered-out row must stay in the selection set; bravo dropped")
 	}
-	if strings.Contains(ansi.Strip(m.sessionList.View()), multiSelectMarker) {
-		t.Errorf("no ● should render while the only marked row is filtered out: %q", ansi.Strip(m.sessionList.View()))
+	if strings.Contains(ansi.Strip(listView(m)), pickedGlyph) {
+		t.Errorf("no ● should render while the only marked row is filtered out: %q", ansi.Strip(listView(m)))
 	}
 
 	m = pressSession(t, m, keyEsc)
@@ -136,8 +129,8 @@ func TestMultiSelectFilteredOutSessionStaysMarked(t *testing.T) {
 	if !m.IsSessionSelected("bravo") {
 		t.Errorf("bravo must still be marked after the filter clears")
 	}
-	if !strings.Contains(ansi.Strip(m.sessionList.View()), multiSelectMarker) {
-		t.Errorf("bravo's ● must reappear when the filter clears: %q", ansi.Strip(m.sessionList.View()))
+	if !strings.Contains(ansi.Strip(listView(m)), pickedGlyph) {
+		t.Errorf("bravo's ● must reappear when the filter clears: %q", ansi.Strip(listView(m)))
 	}
 }
 
@@ -147,15 +140,14 @@ func TestMultiSelectPreviewRoundTripKeepsSelection(t *testing.T) {
 		{Name: "bravo"},
 		{Name: "charlie"},
 	}
-	lister := &stepListerStub{steps: [][]Session{sessions}}
-	m := modelWithSeamsAndLister(t, sessions, historyFor(t, "hi", sessions), lister)
+	m := modelWithSeams(t, sessions, historyFor(t, "hi", sessions))
 
 	m = markTwoFlatSessions(t, m, 0, 2)
 
-	got := pressSpaceThenEscWithRefresh(t, m)
+	got, _ := pressKeys(openPreviewOn(t, m), tea.KeyPressMsg{Code: tea.KeyEscape})
 
-	if got.activePage != PageSessions {
-		t.Errorf("preview round-trip must return to the Sessions page; active page = %d", got.activePage)
+	if previewing(got) {
+		t.Error("Esc must close the preview")
 	}
 	if !got.MultiSelectActive() {
 		t.Errorf("preview round-trip must return in multi-select mode")
@@ -167,8 +159,8 @@ func TestMultiSelectPreviewRoundTripKeepsSelection(t *testing.T) {
 	if c := got.SelectedSessionCount(); c != 2 {
 		t.Errorf("selection count after preview round-trip = %d, want 2", c)
 	}
-	if !strings.Contains(ansi.Strip(got.sessionList.View()), multiSelectMarker) {
-		t.Errorf("markers must be re-rendered after the preview round-trip: %q", ansi.Strip(got.sessionList.View()))
+	if !strings.Contains(ansi.Strip(listView(got)), pickedGlyph) {
+		t.Errorf("markers must be re-rendered after the preview round-trip: %q", ansi.Strip(listView(got)))
 	}
 }
 
@@ -182,18 +174,17 @@ func TestMultiSelectPrunesExternallyKilledSession(t *testing.T) {
 		{Name: "bravo"},
 		{Name: "charlie"},
 	}
-	lister := &stepListerStub{steps: [][]Session{postKill}}
-	m := modelWithSeamsAndLister(t, first, historyFor(t, "hi", first), lister)
+	m := modelWithSeams(t, first, historyFor(t, "hi", first))
 
 	m = markTwoFlatSessions(t, m, 0, 2)
 	if !m.IsSessionSelected("alpha") || !m.IsSessionSelected("charlie") {
 		t.Fatalf("precondition: expected alpha and charlie marked")
 	}
 
-	got := pressSpaceThenEscWithRefresh(t, m)
+	got := deliver(t, m, SessionsMsg{Sessions: postKill})
 
 	if !got.MultiSelectActive() {
-		t.Errorf("the round-trip refresh must stay in multi-select mode")
+		t.Errorf("the refresh must stay in multi-select mode")
 	}
 	if got.IsSessionSelected("alpha") {
 		t.Errorf("the externally-killed alpha must be pruned from the selection")
@@ -204,37 +195,29 @@ func TestMultiSelectPrunesExternallyKilledSession(t *testing.T) {
 	if c := got.SelectedSessionCount(); c != 1 {
 		t.Errorf("selection count after prune = %d, want 1 (killed dropped, survivor kept)", c)
 	}
-	if !strings.Contains(ansi.Strip(got.sessionList.View()), multiSelectMarker) {
-		t.Errorf("survivor's ● must remain after the prune: %q", ansi.Strip(got.sessionList.View()))
+	if !strings.Contains(ansi.Strip(listView(got)), pickedGlyph) {
+		t.Errorf("survivor's ● must remain after the prune: %q", ansi.Strip(listView(got)))
 	}
 }
 
 func TestMultiSelectMarkedSessionSurvivesBucketMove(t *testing.T) {
 	dir := t.TempDir()
-	projects := []project.Project{{Path: dir, Name: "Portal", Tags: []string{"work"}}}
+	projects := []project.Project{{Path: dir, Name: "Portal", Group: "work"}}
 	sessions := []Session{{Name: "portal-abc", Dir: dir}}
 
-	m := newSwitchViewTestModel(t, prefs.ModeByProject, nil, sessions, projects)
-
-	rows := sessionRowIndices(m.sessionList.Items())
-	if len(rows) != 1 {
-		t.Fatalf("precondition: expected 1 session row, got %d", len(rows))
-	}
-	m.sessionList.Select(rows[0])
+	m := newRebuildTestModel(t, prefs.ModeByState, sessions, projects)
+	m.rebuildSessionList()
 	m = enterMultiSelect(t, m)
 	if !m.IsSessionSelected("portal-abc") {
 		t.Fatalf("precondition: portal-abc must be marked")
 	}
-	if h := sessionRows(m.sessionList.Items())[0].GroupHeading; h != "Portal" {
-		t.Fatalf("precondition: By Project heading = %q, want Portal", h)
-	}
 
 	m = pressSession(t, m, keyS)
-	if m.sessionListMode != prefs.ModeByTag {
-		t.Fatalf("precondition: expected ModeByTag after regroup, got %v", m.sessionListMode)
+	if m.sessionListMode != prefs.ModeByGroup {
+		t.Fatalf("precondition: expected ModeByGroup after regroup, got %v", m.sessionListMode)
 	}
-	moved := sessionRows(m.sessionList.Items())
-	if len(moved) != 1 || moved[0].GroupHeading != "work" {
+	moved := sessionsAmong(m.sessionList.Items())
+	if len(moved) != 1 || moved[0].Place.Group != "work" {
 		t.Fatalf("precondition: session must move to the work bucket; rows = %+v", moved)
 	}
 
@@ -244,7 +227,7 @@ func TestMultiSelectMarkedSessionSurvivesBucketMove(t *testing.T) {
 	if !m.MultiSelectActive() {
 		t.Errorf("the bucket move must not exit multi-select mode")
 	}
-	if !strings.Contains(ansi.Strip(m.sessionList.View()), multiSelectMarker) {
-		t.Errorf("the ● must render on the session in its new bucket: %q", ansi.Strip(m.sessionList.View()))
+	if !strings.Contains(ansi.Strip(listView(m)), pickedGlyph) {
+		t.Errorf("the ● must render on the session in its new bucket: %q", ansi.Strip(listView(m)))
 	}
 }

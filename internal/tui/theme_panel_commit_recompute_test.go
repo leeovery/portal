@@ -22,7 +22,7 @@ func newRecomputePanelModel(t *testing.T, dir string, keys theme.RawKeys) (Model
 	persister := &fakeThemePersister{}
 	WithThemePersister(persister)(&m)
 	m.termWidth, m.termHeight = arrowTermW, arrowTermH
-	m.applySessions(closePanelSessions(), nil)
+	m.applySessions(closePanelSessions())
 
 	m = pressThemeKey(t, m)
 	if !m.themePanel.open {
@@ -110,7 +110,7 @@ func TestPanelRecompute_ReSortsThroughTheComparator(t *testing.T) {
 }
 
 func renderRecomputePanel(m Model) string {
-	return renderThemePanel(m.themePanel, m.contentHeight(), m.themeState.active, m.colourless)
+	return renderThemePanel(m.themePanel, m.pageHeight(), m.themeState.active, m.colourless)
 }
 
 // The bare `●` is counted as glyph occurrences minus the slot forms, because
@@ -353,7 +353,7 @@ func newSplitPanelModel(t *testing.T, opened, reassembled []theme.Row, cursorSlu
 	persister := &fakeThemePersister{}
 	deps := stubPanelDeps(enumerator, theme.ConstantNomination(target.Theme), theme.RawKeys{Theme: cursorSlug})
 	deps.ThemePersister = persister
-	return openCommitPanel(t, deps, PageSessions, cursorSlug), enumerator, persister
+	return openCommitPanel(t, deps, cursorSlug), enumerator, persister
 }
 
 // The clamp lands on the first SELECTABLE row, which is why the reassembly

@@ -2,516 +2,240 @@ package cmd
 
 import (
 	"bytes"
-	"errors"
-	"go/ast"
-	"go/token"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
+	"time"
 
-	"github.com/leeovery/portal/internal/log"
+	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/logtest"
-	"github.com/leeovery/portal/internal/sourceguardtest"
+	"github.com/leeovery/portal/internal/restore"
+	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 )
 
-const recoverSession = "proj-a1b2"
-
-// resumeRecoverProbe records what the tail hands to its seams, so a test asserts
-// on the recovery without a flag being read or a process image being replaced.
-type resumeRecoverProbe struct {
+// recoverWorld is a live session of this boot, restored and owed nothing, that
+// an older build's resume panel holds: its resume-pending flag raised, and the
+// panel's last step about to run.
+type recoverWorld struct {
+	*hydrateWorld
+	exec   *stubExecShell
 	stdout bytes.Buffer
-
-	// order names each seam in the sequence it was reached, so a recovery whose
-	// steps ran out of order fails on the sequence rather than on call counts.
-	order []string
-
-	raised    bool
-	readErr   error
-	readCalls int
-
-	clearErr   error
-	clearCalls int
-
-	execProg  string
-	execArgs  []string
-	execCalls int
-
-	// execShellEnv is the $SHELL the exec hands on: it passes this process's
-	// environment.
-	execShellEnv string
-
-	signalsOnCalls   int
-	signalsOnErr     error
-	execsAtSignalsOn int
+	cooked bool
+	sink   *logtest.Sink
 }
 
-// recoverWriter records that the session was written to before it passes the
-// bytes on, so the leave sequence takes its place in the same sequence as the
-// seams.
-type recoverWriter struct {
-	probe *resumeRecoverProbe
-}
-
-func (w recoverWriter) Write(p []byte) (int, error) {
-	w.probe.order = append(w.probe.order, "stdout")
-	return w.probe.stdout.Write(p)
-}
-
-func newResumeRecoverConfig(t *testing.T, p *resumeRecoverProbe) resumeRecoverConfig {
+func newRecoverWorld(t *testing.T) *recoverWorld {
 	t.Helper()
-	cfg := resumeRecoverConfig{
-		Session: recoverSession,
-		Pending: func() (bool, error) {
-			p.order = append(p.order, "read")
-			p.readCalls++
-			return p.raised, p.readErr
-		},
-		ClearPending: func() error {
-			p.order = append(p.order, "clear")
-			p.clearCalls++
-			return p.clearErr
-		},
+	t.Setenv("SHELL", "/bin/zsh")
+	w := &recoverWorld{hydrateWorld: newHydrateWorld(t), exec: &stubExecShell{}}
+	if _, err := state.Hydrating.Clear(w.stateDir, hydrateSession); err != nil {
+		t.Fatal(err)
 	}
-	return withRecoverProbe(cfg, p)
+	e := w.restored()
+	e.Owed = false
+	w.seedIndex(t, e)
+	if err := state.ResumePending.Set(w.stateDir, hydrateSession); err != nil {
+		t.Fatal(err)
+	}
+	return w
 }
 
-// withRecoverProbe hands cfg's writes, its exec and its terminal to probe,
-// leaving its flag as cfg reads and lowers it.
-func withRecoverProbe(cfg resumeRecoverConfig, p *resumeRecoverProbe) resumeRecoverConfig {
-	cfg.Stdout = recoverWriter{probe: p}
-	cfg.Logger = hydrateLogger
-	cfg.EnableTTYSignals = func() error {
-		p.signalsOnCalls++
-		p.execsAtSignalsOn = p.execCalls
-		return p.signalsOnErr
-	}
-	cfg.ExecShell = func(prog string, args []string) {
-		p.order = append(p.order, "exec")
-		p.execProg = prog
-		p.execArgs = args
-		p.execShellEnv = os.Getenv("SHELL")
-		p.execCalls++
-	}
-	return cfg
-}
-
-func TestRunResumeRecover(t *testing.T) {
-	t.Run("it does nothing for a session that was already answered", func(t *testing.T) {
-		var probe resumeRecoverProbe
-
-		if err := runResumeRecover(newResumeRecoverConfig(t, &probe)); err != nil {
-			t.Fatalf("runResumeRecover() error = %v", err)
-		}
-
-		if probe.readCalls != 1 {
-			t.Errorf("Pending called %d times, want exactly 1", probe.readCalls)
-		}
-		assertNotRecovered(t, &probe)
-	})
-
-	t.Run("it recovers a session whose flag is still raised", func(t *testing.T) {
-		probe := resumeRecoverProbe{raised: true}
-		sink := logtest.Install(t)
-
-		if err := runResumeRecover(newResumeRecoverConfig(t, &probe)); err != nil {
-			t.Fatalf("runResumeRecover() error = %v", err)
-		}
-
-		assertRecovered(t, &probe, sink)
-	})
-
-	t.Run("it hands a session whose shell is gone /bin/sh, as its $SHELL too", func(t *testing.T) {
-		t.Setenv("SHELL", filepath.Join(t.TempDir(), "zsh"))
-		probe := resumeRecoverProbe{raised: true}
-
-		if err := runResumeRecover(newResumeRecoverConfig(t, &probe)); err != nil {
-			t.Fatalf("runResumeRecover() error = %v", err)
-		}
-
-		if probe.execProg != "/bin/sh" || !slices.Equal(probe.execArgs, []string{"-sh"}) || probe.execShellEnv != "/bin/sh" {
-			t.Errorf("exec = %q %q with $SHELL %q, want /bin/sh run as -sh with $SHELL /bin/sh", probe.execProg, probe.execArgs, probe.execShellEnv)
-		}
-	})
-
-	t.Run("it treats a flag it can't look for as still raised", func(t *testing.T) {
-		probe := resumeRecoverProbe{readErr: errors.New("permission denied")}
-		sink := logtest.Install(t)
-
-		if err := runResumeRecover(newResumeRecoverConfig(t, &probe)); err != nil {
-			t.Fatalf("runResumeRecover() error = %v", err)
-		}
-
-		assertRecovered(t, &probe, sink)
-	})
-
-	t.Run("it execs the shell even when the clear failed", func(t *testing.T) {
-		probe := resumeRecoverProbe{raised: true, clearErr: errors.New("read-only file system")}
-		sink := logtest.Install(t)
-
-		if err := runResumeRecover(newResumeRecoverConfig(t, &probe)); err != nil {
-			t.Fatalf("runResumeRecover() error = %v", err)
-		}
-
-		assertRecovered(t, &probe, sink)
-	})
-
-	t.Run("it leaves the panel's screen before it drops the protection", func(t *testing.T) {
-		probe := resumeRecoverProbe{raised: true}
-
-		if err := runResumeRecover(newResumeRecoverConfig(t, &probe)); err != nil {
-			t.Fatalf("runResumeRecover() error = %v", err)
-		}
-
-		want := []string{"read", "stdout", "clear", "exec"}
-		if !slices.Equal(probe.order, want) {
-			t.Errorf("recovery order = %v, want %v", probe.order, want)
-		}
-		if got := probe.stdout.String(); got != hydrateResetPreamble {
-			t.Errorf("stdout = %q, want the leave sequence %q", got, hydrateResetPreamble)
-		}
-	})
-
-	t.Run("it reads no store and draws nothing", func(t *testing.T) {
-		probe := resumeRecoverProbe{raised: true}
-
-		if err := runResumeRecover(newResumeRecoverConfig(t, &probe)); err != nil {
-			t.Fatalf("runResumeRecover() error = %v", err)
-		}
-		if got := probe.stdout.String(); got != hydrateResetPreamble {
-			t.Errorf("stdout = %q, want the leave sequence alone", got)
-		}
-
-		source := sourceguardtest.PackageSource(t, ".", "state_resume_recover.go")
-		forbidden := []string{
-			"github.com/leeovery/portal/internal/hooks",
-			"github.com/leeovery/portal/internal/prefs",
-			"github.com/leeovery/portal/internal/theme",
-			"github.com/leeovery/portal/internal/tui",
-		}
-		for _, imp := range source.File.Imports {
-			path := strings.Trim(imp.Path.Value, `"`)
-			if slices.Contains(forbidden, path) {
-				t.Errorf("%s imports %s; the tail makes a session usable and consults no registration", source.Path, path)
-			}
-		}
-		for _, callee := range []string{"loadHookStore", "loadPrefsStore", "loadPrefsStoreNoMigrate", "newThemeLoader"} {
-			assertCalleeAbsent(t, source, callee)
-		}
-	})
-}
-
-func assertCalleeAbsent(t *testing.T, source sourceguardtest.ParsedSource, callee string) {
+func (w *recoverWorld) recover(t *testing.T) {
 	t.Helper()
-	sourceguardtest.ForEachFuncCall(source.File, func(_ string, call *ast.CallExpr) bool {
-		if sourceguardtest.CalleeName(call) == callee {
-			t.Errorf("%s calls %s; the tail reads no store and draws nothing", source.Path, callee)
-		}
-		return true
+	logger, sink := logtest.NewCaptureLogger(t)
+	w.sink = sink
+	runResumeRecover(resumeRecoverConfig{
+		Context: t.Context(), Session: hydrateSession, Stdout: &w.stdout, Logger: logger, ExecShell: w.exec.fn(),
+		CookInput: func() error { w.cooked = true; return nil },
 	})
 }
 
-// assertNotRecovered pins a tail that left an answered session alone: nothing
-// written, nothing cleared, no second shell.
-func assertNotRecovered(t *testing.T, p *resumeRecoverProbe) {
+// asleep reports whether the session has ended and is asleep, by the one rule
+// of it: a session ended that isn't is the saver's to drop.
+func (w *recoverWorld) asleep(t *testing.T) bool {
 	t.Helper()
-	if p.stdout.Len() != 0 {
-		t.Errorf("the tail wrote %q to stdout, want nothing", p.stdout.String())
+	_, running := w.backend.Held(hydrateSession)
+	e, held := w.entry(t)
+	if running || !held {
+		return false
 	}
-	if p.clearCalls != 0 {
-		t.Errorf("ClearPending called %d times, want 0", p.clearCalls)
-	}
-	if p.execCalls != 0 {
-		t.Errorf("ExecShell called %d times, want 0: an answered session already ran its own shell", p.execCalls)
-	}
+	return len(restore.Kept(t.Context(), []sessionindex.Entry{e}, nil, restore.Keeping{Rule: claimRule(w.stateDir, nil), Names: w.backend})) == 1
 }
 
-// assertRecovered pins the whole recovery: the session leaves the panel's
-// screen, its flag is lowered, and it is handed the user's shell whether or not
-// the lowering landed.
-func assertRecovered(t *testing.T, p *resumeRecoverProbe, sink *logtest.Sink) {
-	t.Helper()
-	if got := p.stdout.String(); got != hydrateResetPreamble {
-		t.Errorf("stdout = %q, want the leave sequence %q", got, hydrateResetPreamble)
-	}
-	if p.execCalls != 1 {
-		t.Fatalf("ExecShell called %d times, want exactly 1", p.execCalls)
-	}
-	shell := resolveShell(log.Discard())
-	if p.execProg != shell {
-		t.Errorf("exec target = %q, want %q", p.execProg, shell)
-	}
-	login := wantLoginShell(shell)
-	if !slices.Equal(p.execArgs, login) {
-		t.Errorf("exec argv = %q, want the login shell %q", p.execArgs, login)
-	}
+// An older build's resume panel runs whatever Portal is installed, so across
+// an upgrade its last step is this build's, and the session ends with it
+// unless the step hands it a shell.
+func TestResumeRecover(t *testing.T) {
+	t.Run("a session still waiting is left asleep, stopped rather than snoozed, its transcript the one saved, not the panel", func(t *testing.T) {
+		w := newRecoverWorld(t)
 
-	rec := sink.Records().Matching("hydrate", "exec").Only(t, "the tail's exec marker")
-	if rec.Level != slog.LevelInfo {
-		t.Errorf("exec marker level = %v, want INFO", rec.Level)
-	}
-	if got := rec.AttrOrEmpty("target"); got != shell {
-		t.Errorf("exec marker target = %q, want %q", got, shell)
-	}
-	if got := rec.AttrOrEmpty("args"); got != login[0] {
-		t.Errorf("exec marker args = %q, want %q", got, login[0])
-	}
-	if got := rec.AttrOrEmpty("hook_present"); got != "false" {
-		t.Errorf("exec marker hook_present = %q, want %q", got, "false")
-	}
-}
+		w.recover(t)
 
-func TestRunResumeRecover_FailedClearRecord(t *testing.T) {
-	const message = "clear resume pending flag failed"
-
-	t.Run("it records a failed clear as a WARN naming the session and the error", func(t *testing.T) {
-		probe := resumeRecoverProbe{raised: true, clearErr: errors.New("read-only file system")}
-		sink := logtest.Install(t)
-
-		if err := runResumeRecover(newResumeRecoverConfig(t, &probe)); err != nil {
-			t.Fatalf("runResumeRecover() error = %v", err)
+		if w.exec.called {
+			t.Errorf("handed on to %q, want it left to end", w.exec.target)
 		}
-
-		warned := sink.Records().AtOrAboveLevel(slog.LevelWarn)
-		rec := warned.Only(t, "the failed clear's record")
-		if !rec.Matches("hydrate", message) {
-			t.Fatalf("WARN = (%q, %q), want (%q, %q)", rec.AttrOrEmpty("component"), rec.Msg, "hydrate", message)
+		if e, _ := w.entry(t); e.Asleep.By != sessionindex.AsleepByStop || e.Label != "api work" || !w.asleep(t) {
+			t.Errorf("entry = %+v, want its session ended and asleep, a stop's, keeping its label", e)
 		}
-		if got := rec.AttrOrEmpty("session"); got != recoverSession {
-			t.Errorf("WARN session = %q, want %q", got, recoverSession)
-		}
-		for _, gone := range []string{"pane_key", "hook_key"} {
-			if rec.HasAttr(gone) {
-				t.Errorf("WARN carries %s, a key the chain no longer has", gone)
-			}
-		}
-		if err := rec.ErrorAttr(t, "error"); !errors.Is(err, probe.clearErr) {
-			t.Errorf("WARN error = %v, want %v", err, probe.clearErr)
+		if asked := w.backend.CallsTo(backendtest.OpHistory); len(asked) != 0 {
+			t.Errorf("History asked %d times, want none: the panel is no transcript", len(asked))
 		}
 	})
 
-	t.Run("it words the record apart from every other WARN a session emits", func(t *testing.T) {
-		if occurrences := warnMessages(t)[message]; occurrences != 1 {
-			t.Errorf("%q is emitted by %d WARN sites, want 1: a shared wording stops a grep separating a session that came back eager from one left flagged", message, occurrences)
+	// It has done no work since a restore sent it where it is, which may only be
+	// for want of its own folder. A bootstrap looked at the folders on record
+	// besides, ahead of its lock, so it restores one it stops by no others.
+	t.Run("the directory on record stands, wherever its panel runs", func(t *testing.T) {
+		w := newRecoverWorld(t)
+		e, _ := w.entry(t)
+		e.Cwd = "/work/api"
+		w.seedIndex(t, e)
+		w.backend.SetWorkDir(hydrateSession, "/work/home")
+
+		w.recover(t)
+
+		if e, _ := w.entry(t); e.Cwd != "/work/api" || !w.asleep(t) {
+			t.Errorf("entry = %+v, want it asleep, to come back in /work/api", e)
 		}
 	})
 
-	t.Run("it records nothing when the clear succeeded", func(t *testing.T) {
-		probe := resumeRecoverProbe{raised: true}
-		sink := logtest.Install(t)
-
-		if err := runResumeRecover(newResumeRecoverConfig(t, &probe)); err != nil {
-			t.Fatalf("runResumeRecover() error = %v", err)
-		}
-
-		if warned := sink.Records().AtOrAboveLevel(slog.LevelWarn); len(warned) != 0 {
-			t.Errorf("records at or above WARN = %v, want none", warned)
-		}
-		if recs := sink.Records(); len(recs) != 1 {
-			t.Errorf("records = %v, want the exec marker alone", recs)
-		}
-	})
-}
-
-func TestStateResumeRecoverCommand(t *testing.T) {
-	t.Run("it parses the chain argv the waiter parks it with", func(t *testing.T) {
-		payload := resumeChainPayload{Command: "make deploy", Session: recoverSession}
-
-		var got resumeRecoverConfig
-		withFuncSeam(t, &resumeRecoverRunFunc, func(cfg resumeRecoverConfig) error {
-			got = cfg
-			return nil
-		})
-
-		resetRootCmd()
-		rootCmd.SetOut(new(bytes.Buffer))
-		errBuf := new(bytes.Buffer)
-		rootCmd.SetErr(errBuf)
-		rootCmd.SetArgs(resumeChainArgv("portal", resumeRecoverSubcommand, payload)[1:])
-		if err := rootCmd.Execute(); err != nil {
-			t.Fatalf("executing the composed argv: %v\nstderr: %s", err, errBuf)
-		}
-
-		if got.Session != payload.Session {
-			t.Errorf("session = %q, want %q", got.Session, payload.Session)
-		}
-	})
-}
-
-// The production flag seams run here against a state directory of the test's
-// own: only the session's writes, its exec and its terminal are probed.
-func TestStateResumeRecoverCommand_Flag(t *testing.T) {
-	args := []string{"--session", recoverSession}
-
-	t.Run("it lowers a raised flag and hands the session its shell", func(t *testing.T) {
-		dir := resumeStateDir(t)
-		raiseFlag(t, dir, recoverSession)
-		var probe resumeRecoverProbe
-		sink := logtest.Install(t)
-
-		if _, err := executeResumeRecover(t, args, &probe); err != nil {
-			t.Fatal(err)
-		}
-
-		if flagRaised(t, dir, recoverSession) {
-			t.Error("the flag is still raised after the tail recovered the session")
-		}
-		assertRecovered(t, &probe, sink)
-	})
-
-	t.Run("it leaves a session whose flag is lowered alone", func(t *testing.T) {
-		resumeStateDir(t)
-		var probe resumeRecoverProbe
-
-		if _, err := executeResumeRecover(t, args, &probe); err != nil {
-			t.Fatal(err)
-		}
-
-		assertNotRecovered(t, &probe)
-	})
-
-	t.Run("it recovers a session whose flag it can't look for", func(t *testing.T) {
-		dir := resumeStateDir(t)
-		raiseFlag(t, dir, recoverSession)
-		unsearchable(t, filepath.Join(dir, string(state.ResumePending)))
-		var probe resumeRecoverProbe
-		sink := logtest.Install(t)
-
-		if _, err := executeResumeRecover(t, args, &probe); err != nil {
-			t.Fatal(err)
-		}
-
-		assertRecovered(t, &probe, sink)
-		sink.Records().WithMessage("clear resume pending flag failed").Only(t, "the refused clear's record")
-	})
-
-	t.Run("it recovers a session whose state directory is gone, as the shell's gate does", func(t *testing.T) {
-		dir := resumeStateDir(t)
-		if err := os.Remove(dir); err != nil {
-			t.Fatal(err)
-		}
-		var probe resumeRecoverProbe
-		sink := logtest.Install(t)
-
-		if _, err := executeResumeRecover(t, args, &probe); err != nil {
-			t.Fatal(err)
-		}
-
-		assertRecovered(t, &probe, sink)
-	})
-}
-
-// warnMessages counts the WARN sites in cmd's production sources by the message
-// they emit, so a wording shared with another site is a finding rather than a
-// literal a test restates.
-func warnMessages(t *testing.T) map[string]int {
-	t.Helper()
-	counts := map[string]int{}
-	for _, source := range sourceguardtest.ParsePackageSources(t, ".", false) {
-		sourceguardtest.ForEachFuncCall(source.File, func(_ string, call *ast.CallExpr) bool {
-			if sourceguardtest.CalleeName(call) != "Warn" || len(call.Args) == 0 {
-				return true
-			}
-			if lit, ok := call.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
-				if msg, err := strconv.Unquote(lit.Value); err == nil {
-					counts[msg]++
-				}
-			}
-			return true
-		})
-	}
-	if len(counts) == 0 {
-		t.Fatal("no WARN sites found in cmd's production sources; the scan has stopped looking")
-	}
-	return counts
-}
-
-// executeResumeRecover runs the tail's command line through the real parse,
-// its flag read and lowered by the production seams, and hands back the config
-// the parse produced. Its writes, its exec and its terminal go to probe, so no
-// process image is replaced.
-func executeResumeRecover(t *testing.T, args []string, probe *resumeRecoverProbe) (resumeRecoverConfig, error) {
-	t.Helper()
-	var parsed resumeRecoverConfig
-	withFuncSeam(t, &resumeRecoverRunFunc, func(cfg resumeRecoverConfig) error {
-		parsed = cfg
-		return runResumeRecover(withRecoverProbe(cfg, probe))
-	})
-
-	resetRootCmd()
-	rootCmd.SetOut(new(bytes.Buffer))
-	errBuf := new(bytes.Buffer)
-	rootCmd.SetErr(errBuf)
-	rootCmd.SetArgs(append([]string{"state", resumeRecoverSubcommand}, args...))
-	err := rootCmd.Execute()
-	if err != nil {
-		t.Logf("stderr: %s", errBuf)
-	}
-	return parsed, err
-}
-
-func TestStateResumeRecoverCommand_ForeignArgv(t *testing.T) {
-	full := resumeChainPayload{
-		Command:   "claude --resume abc",
-		Report:    "could not clear the resume-pending flag",
-		Session:   recoverSession,
-		Width:     120,
-		Height:    40,
-		Screen:    resumeScreenDiscard,
-		DropInput: true,
-	}
-	cases := []struct {
-		name string
-		args []string
+	// It ends hours, it may be, before a command replaces the saver of the build
+	// that drew the panel, which reads nothing but the owed mark.
+	for saver, tc := range map[string]struct {
+		version string
+		flagged bool
 	}{
-		{
-			name: "the whole payload an earlier build could have handed it",
-			args: resumeChainArgv("portal", resumeDrawSubcommand, full)[3:],
-		},
-		{
-			name: "a flag a later build added, with its value attached",
-			args: []string{"--session", recoverSession, "--resume-attempt=3"},
-		},
-		{
-			name: "a flag a later build added, with its value separate",
-			args: []string{"--resume-attempt", "3", "--session", recoverSession},
-		},
-		{
-			name: "a switch a later build added, last on the line",
-			args: []string{"--session", recoverSession, "--quiet"},
-		},
-		{
-			name: "a positional word this build takes none of",
-			args: []string{"attempt-3", "--session", recoverSession},
-		},
-		{
-			name: "a shorthand this build does not register",
-			args: []string{"-q", "--session", recoverSession},
-		},
-	}
-	for _, tc := range cases {
-		t.Run("it recovers the session when handed "+tc.name, func(t *testing.T) {
-			dir := resumeStateDir(t)
-			raiseFlag(t, dir, recoverSession)
-			var probe resumeRecoverProbe
-			sink := logtest.Install(t)
-
-			parsed, err := executeResumeRecover(t, tc.args, &probe)
-			if err != nil {
-				t.Fatalf("the tail refused its argv %q: %v", tc.args, err)
+		"the older build's saver": {"1.1.5", true},
+		"this build's own":        {Version(), false},
+	} {
+		t.Run("with "+saver+" in charge, its hydrating flag says whether that saver is to be kept off it", func(t *testing.T) {
+			w := newRecoverWorld(t)
+			if err := state.WriteVersionFile(w.stateDir, tc.version, nil); err != nil {
+				t.Fatal(err)
 			}
 
-			if parsed.Session != recoverSession {
-				t.Errorf("session = %q, want %q", parsed.Session, recoverSession)
+			w.recover(t)
+
+			if e, _ := w.entry(t); !w.asleep(t) || w.hydrating(t) != tc.flagged || e.Asleep.Flagged != tc.flagged {
+				t.Errorf("flag up = %v, entry = %+v; want it asleep, and both saying %v", w.hydrating(t), e, tc.flagged)
 			}
-			assertRecovered(t, &probe, sink)
-			if flagRaised(t, dir, recoverSession) {
-				t.Error("the flag is still raised")
+			if kept := keepsSaverOff(w.stateDir, hydrateSession); kept != tc.flagged {
+				t.Errorf("a bootstrap's sweep keeps the flag = %v, want %v", kept, tc.flagged)
 			}
 		})
+	}
+
+	t.Run("one answered before the upgrade is left as it is", func(t *testing.T) {
+		w := newRecoverWorld(t)
+		if _, err := state.ResumePending.Clear(w.stateDir, hydrateSession); err != nil {
+			t.Fatal(err)
+		}
+
+		w.recover(t)
+
+		_, running := w.backend.Held(hydrateSession)
+		if e, _ := w.entry(t); e.Owed || !running || w.exec.called {
+			t.Errorf("entry = %+v, running = %v, handed on = %v; want nothing done", e, running, w.exec.called)
+		}
+	})
+
+	// Ended unmarked, each of these would read as one the user closed.
+	for name, fail := range map[string]func(t *testing.T, w *recoverWorld){
+		"whose state directory can't be found": func(t *testing.T, _ *recoverWorld) {
+			for _, unset := range []string{"PORTAL_STATE_DIR", "XDG_CONFIG_HOME", "HOME"} {
+				t.Setenv(unset, "")
+			}
+		},
+		"whose flag can't be looked for": func(t *testing.T, w *recoverWorld) {
+			standInTheWay(t, filepath.Join(w.stateDir, string(state.ResumePending)))
+		},
+		"whose snoozing flag can't be raised": func(t *testing.T, w *recoverWorld) {
+			standInTheWay(t, filepath.Join(w.stateDir, state.Snoozing.String()))
+		},
+		"whose session doesn't answer": func(_ *testing.T, w *recoverWorld) { w.backend.StopAnswering(hydrateSession) },
+		"whose entry can't be marked": func(t *testing.T, w *recoverWorld) {
+			commitlock.SetTimeoutForTest(t, 20*time.Millisecond)
+			held := commitlock.HoldForTest(t, w.stateDir)
+			t.Cleanup(func() { _ = held.Close() })
+		},
+		"with no entry to bring it back by": func(t *testing.T, w *recoverWorld) {
+			w.seedIndex(t, sessionindex.Entry{Name: "other", CreatedAt: testBoot})
+		},
+	} {
+		t.Run("one "+name+" is handed its login shell, never ended", func(t *testing.T) {
+			w := newRecoverWorld(t)
+			before, _ := w.entry(t)
+			fail(t, w)
+
+			w.recover(t)
+
+			if w.exec.target != "/bin/zsh" || !slices.Equal(w.exec.args, []string{"-zsh"}) {
+				t.Fatalf("handed on to %q %q, want its login shell", w.exec.target, w.exec.args)
+			}
+			if w.stdout.String() != hydrateResetPreamble || !w.cooked {
+				t.Errorf("wrote %q, terminal cooked = %v; want the panel's screen left and the modes a shell needs", w.stdout.String(), w.cooked)
+			}
+			w.sink.Records().WithMessage("session not put to sleep, so it has its shell").AtExactLevel(slog.LevelWarn).Only(t, "why it runs on")
+			if name == "with no entry to bring it back by" {
+				return
+			}
+			if after, held := w.entry(t); !held || after != before {
+				t.Errorf("entry = %+v, %v; want it as it was, %+v: its session runs on", after, held, before)
+			}
+		})
+	}
+
+	t.Run("one handed its shell waits no longer, so its flags come down", func(t *testing.T) {
+		w := newRecoverWorld(t)
+		w.seedIndex(t)
+
+		w.recover(t)
+
+		if up, err := state.ResumePending.Exists(w.stateDir, hydrateSession); err != nil || up || state.Snoozing.Raised(w.stateDir, hydrateSession) {
+			t.Errorf("resume-pending = %v, %v, snoozing = %v; want both down, or it isn't saved again", up, err, state.Snoozing.Raised(w.stateDir, hydrateSession))
+		}
+	})
+}
+
+// The panel held a session a restart stopped, and the record of it is when
+// Portal ended it, which is no restart. It ran until that restart all the same,
+// and the user has used Portal since, so nothing is told of it.
+func TestStateResumeRecover_LeavesASessionThatRanBeforeTheRestart(t *testing.T) {
+	w := newRecoverWorld(t)
+	w.recover(t)
+	if !w.asleep(t) {
+		t.Fatal("setup: the session isn't asleep")
+	}
+	e, _ := w.entry(t)
+	if stop := lastStop(t, w.stateDir); !stop.Took(e) || !stop.Restarted || !stop.Told {
+		t.Errorf("the last stop is %+v, the entry %+v; want this boot's restart, told of, to have stopped it", stop, e)
+	}
+}
+
+func TestStateResumeRecover_IgnoresWhatItIsNotToldOf(t *testing.T) {
+	var got resumeRecoverConfig
+	withFuncSeam(t, &resumeRecoverRunFunc, func(cfg resumeRecoverConfig) { got = cfg })
+
+	if _, _, err := runRootCmd(t, "state", "resume-recover", "--session", hydrateSession, "--replies-owed", "1@170000", "--unheard-of"); err != nil {
+		t.Fatalf("resume-recover = %v, want another build's flags ignored: a step that refused one would end the session", err)
+	}
+	if got.Session != hydrateSession || got.ExecShell == nil || got.CookInput == nil {
+		t.Errorf("ran with %+v, want session %s and its hand-off", got, hydrateSession)
+	}
+}
+
+// standInTheWay puts a file where the directory path is, so nothing beneath it
+// can be made or looked for.
+func standInTheWay(t *testing.T, path string) {
+	t.Helper()
+	if err := os.RemoveAll(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

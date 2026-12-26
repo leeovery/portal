@@ -1,0 +1,155 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/prefs"
+)
+
+// headerGap parts the wordmark from what stands beside it.
+const headerGap = 2
+
+// orderNames are the orders as the header names them, in the order s steps
+// through them.
+var orderNames = [...]struct {
+	order prefs.SessionListMode
+	name  string
+}{
+	{prefs.ModeByState, "by state"},
+	{prefs.ModeByGroup, "by group"},
+	{prefs.ModeMostRecent, "most recent"},
+}
+
+// nextOrder is the order s steps to from order.
+func nextOrder(order prefs.SessionListMode) prefs.SessionListMode {
+	for i, o := range orderNames {
+		if o.order == order {
+			return orderNames[(i+1)%len(orderNames)].order
+		}
+	}
+	return prefs.ModeByState
+}
+
+// sessionsHeader is the list's header row: the wordmark, then what the
+// list shows, and how many sessions there are where there is room.
+func (m Model) sessionsHeader() string {
+	th, w := m.themeState.active, m.contentWidth()
+	wordmark := headerWordmark(w, headerStyle(th.AccentPrimary, th, m.colourless).Bold(true), th, m.colourless)
+	left := wordmark + headerCanvasBg(th, m.colourless).Render(spaces(headerGap))
+	room, note := w-lipgloss.Width(left), m.sessionsNote()
+	if m.finding() && note != "" {
+		if beside := room - noteGap - ansi.StringWidth(note); beside >= leastFindCells {
+			room = beside
+		} else {
+			note = ""
+		}
+	}
+	left += m.shownInHeader(room)
+	return headerRow(left, headerStyle(th.TextMuted, th, m.colourless).Render(note), w, th, m.colourless)
+}
+
+// shownInHeader says what the list shows, in room cells: how many are picked,
+// what is filtered for, or the order it is in.
+func (m Model) shownInHeader(room int) string {
+	th := m.themeState.active
+	accent := headerStyle(th.AccentPrimary, th, m.colourless).Bold(true)
+	switch {
+	case m.sessionList.SettingFilter():
+		return m.findBox(room)
+	case m.burstPending && m.burstTotal > 0:
+		return cutCells(accent.Render(fmt.Sprintf(" Opening %d of %d…", m.burstDone, m.burstTotal)), room, "…")
+	case m.multiSelectMode:
+		return cutCells(accent.Render(" "+m.pickedNote()), room, "…")
+	case m.finding():
+		return m.foundText(room)
+	}
+	return m.ordersInHeader(room)
+}
+
+// pickedNote is how many sessions are marked, and how many of those the list has no
+// row for, since Enter opens them all the same.
+func (m Model) pickedNote() string {
+	missing := 0
+	for name := range m.selectedSessions {
+		if indexOf(lineID{lineSession, name}, m.sessionList.VisibleItems()) < 0 {
+			missing++
+		}
+	}
+	note := fmt.Sprintf("%d selected", len(m.selectedSessions))
+	if missing > 0 {
+		note += fmt.Sprintf(", %d not shown", missing)
+	}
+	return note
+}
+
+// ordersInHeader is the three orders, the one in use as a chip, which stands
+// alone where the three don't fit.
+func (m Model) ordersInHeader(room int) string {
+	var all, inUse strings.Builder
+	for _, o := range orderNames {
+		drawn := m.orderInHeader(o.name, o.order == m.sessionListMode)
+		all.WriteString(drawn)
+		if o.order == m.sessionListMode {
+			inUse.WriteString(drawn)
+		}
+	}
+	if lipgloss.Width(all.String()) <= room {
+		return all.String()
+	}
+	return cutCells(inUse.String(), room, "")
+}
+
+// Without colour the order in use is told by its brackets, in the cells the
+// chip's own ends take.
+func (m Model) orderInHeader(name string, inUse bool) string {
+	th := m.themeState.active
+	switch {
+	case !inUse:
+		return headerStyle(th.TextMuted, th, m.colourless).Render(" " + name + " ")
+	case m.colourless:
+		return lipgloss.NewStyle().Bold(true).Render("[" + name + "]")
+	}
+	return rowTokenStyle(lipgloss.NewStyle().Bold(true), th.TextOnSelection, th, true, false).Render(" " + name + " ")
+}
+
+// sessionsNote is how many sessions run and how many are asleep, hidden ones
+// included, or of the group shown alone: empty with none, and under the width that
+// has room for it. While finding, it is how many are found.
+func (m Model) sessionsNote() string {
+	if m.sessionList.searching() {
+		return m.sessionList.matchesNote()
+	}
+	running, asleep := 0, 0
+	for _, row := range m.sessionList.all {
+		switch {
+		case m.alone.on && !m.alone.is(row.Place.Group):
+		case row.Session.Asleep:
+			asleep++
+		default:
+			running++
+		}
+	}
+	w, _ := m.termDims()
+	switch {
+	case w < wordWidth, running+asleep == 0:
+		return ""
+	case running == 0:
+		return fmt.Sprintf("%d asleep", asleep)
+	}
+	return fmt.Sprintf("%d running · %d asleep", running, asleep)
+}
+
+func (m Model) filterStyles(styles textinput.Styles) textinput.Styles {
+	th := m.themeState.active
+	styles.Focused.Text = headerStyle(th.TextPrimary, th, m.colourless).Bold(true)
+	styles.Cursor.Blink = false
+	styles.Cursor.Color = lipgloss.NoColor{}
+	if !m.colourless {
+		styles.Cursor.Color = th.AccentPrimary.Color()
+	}
+	return styles
+}

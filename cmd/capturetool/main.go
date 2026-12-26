@@ -8,14 +8,14 @@
 //
 // Usage:
 //
-//	capturetool --fixture sessions-flat                            live, at the terminal's size
-//	capturetool --fixture sessions-flat --theme nord
+//	capturetool --fixture sessions-few                            live, at the terminal's size
+//	capturetool --fixture sessions-few --theme nord
 //	capturetool --fixture contrast-validation --theme ~/themes/mytheme.theme
-//	capturetool --fixture sessions-flat --print                    its frame as text, at its own size
-//	capturetool --fixture sessions-flat --print --ansi --size 100x30
+//	capturetool --fixture sessions-few --print                    its frame as text, at its own size
+//	capturetool --fixture sessions-few --print --ansi --size 100x30
 //	capturetool --scenario portal-cold                             played full screen, in real time
 //	capturetool --frames testdata/vhs/frames                       every frame, written afresh
-//	capturetool --frames testdata/vhs/frames sessions-flat projects
+//	capturetool --frames testdata/vhs/frames sessions-few loading-screen
 //
 // --theme names either a built-in slug or a path to a theme file. Both are an
 // input rather than config discovery: nothing here reads prefs, resolves the
@@ -325,15 +325,10 @@ func resolveScenario(name, themeArg string, warnings io.Writer, colourless bool)
 }
 
 // A live window is the terminal's size rather than the screen's choice, so a
-// fixture or surface that declares a render size has it substituted into the
-// resize on its way to the model. A surface pins both dimensions — which of the
-// card and the degraded stack is captured is the surface's decision, never the
-// window's. The swatch declares none, as does an unresolvable name — which the
-// program never reaches.
+// fixture that declares a render size has it substituted into the resize on its
+// way to the model. The swatch declares none, as does an unresolvable name —
+// which the program never reaches.
 func renderSizeFilter(fixture string) func(tea.Model, tea.Msg) tea.Msg {
-	if sf, ok := capture.SurfaceByName(fixture); ok {
-		return func(_ tea.Model, msg tea.Msg) tea.Msg { return sf.PinRenderSize(msg) }
-	}
 	fx, err := capture.FixtureByName(fixture)
 	if err != nil {
 		return func(_ tea.Model, msg tea.Msg) tea.Msg { return msg }
@@ -352,11 +347,6 @@ func resolveProgram(fixture, themeArg string, warnings io.Writer, colourless boo
 	}
 	if fixture == capture.ContrastValidationFixture {
 		return capture.NewContrastValidationModel(pinned), nil
-	}
-	// Before the fixture lookup: a surface is no *Fixture, and FixtureByName
-	// rejects its name as unknown.
-	if sf, ok := capture.SurfaceByName(fixture); ok {
-		return sf.WithTheme(pinned, colourless), nil
 	}
 	m, err := resolveModel(fixture, pinned, colourless)
 	if err != nil {

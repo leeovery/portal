@@ -2,11 +2,13 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -22,12 +24,12 @@ type opening struct {
 
 var (
 	bothSessions = []Session{{Name: "alpha", Dir: "/code/web"}, {Name: "bravo", Dir: "/code/api"}}
-	bothProjects = []project.Project{{Path: "/code/api", Name: "api"}, {Path: "/code/web", Name: "web"}}
+	bothProjects = []project.Project{{Path: "/code/api", Name: "api", Group: "api"}, {Path: "/code/web", Name: "web", Group: "web"}}
 )
 
 func openedWith(deps Deps, cold bool) *runningPicker {
 	p := &runningPicker{sessions: slices.Clone(bothSessions), projects: slices.Clone(bothProjects)}
-	deps.Lister, deps.Killer, deps.Labeller, deps.ProjectStore = p, p, p, p
+	deps.Lister, deps.Killer, deps.Labeller, deps.ProjectStore, deps.Creator = p, p, p, p, &recordingCreator{}
 	deps.History, deps.DirKey = backendtest.New(), func(dir string) string { return dir }
 	if cold {
 		deps.ProgressReceiver = idleBootstrap
@@ -51,18 +53,9 @@ func notAnswering(sessions ...Session) []Session {
 	return stalled
 }
 
-// openings are the starts whose rows show before the picker settles.
+// openings are the starts whose rows show before the picker settles: a warm one
+// draws none until it has.
 var openings = map[string]opening{
-	"warm, the projects last": {
-		open: func(t *testing.T, deps Deps) *runningPicker {
-			deps.InitialMode = prefs.ModeByProject
-			p := openedWith(deps, false)
-			p.send(SessionsMsg{Sessions: notAnswering(bothSessions...)})
-			return p
-		},
-		settle: func(p *runningPicker) { p.send(ProjectsLoadedMsg{Projects: bothProjects}) },
-		shown:  "alpha",
-	},
 	"cold, the restore's listing last": {
 		open: func(t *testing.T, deps Deps) *runningPicker {
 			p := openedWith(deps, true)
@@ -73,19 +66,6 @@ var openings = map[string]opening{
 		},
 		settle: func(p *runningPicker) { p.send(SessionsMsg{Sessions: bothSessions, afterRestore: true}) },
 		shown:  "bravo",
-	},
-}
-
-// projectsUp are the starts whose projects are in before the listing.
-var projectsUp = map[string]opening{
-	"cold": openings["cold, the restore's listing last"],
-	"warm": {
-		open: func(t *testing.T, deps Deps) *runningPicker {
-			p := openedWith(deps, false)
-			p.send(ProjectsLoadedMsg{Projects: bothProjects})
-			return p
-		},
-		settle: func(p *runningPicker) { p.send(SessionsMsg{Sessions: bothSessions}) },
 	},
 }
 
@@ -110,16 +90,16 @@ func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 		}{
 			"a tap refused, the session not answering": {do: func(t *testing.T, p *runningPicker) {
 				p.Model, _ = tapAt(t, p.Model, screenRowOf(t, p.Model, o.shown))
-				if p.flashText == "" || p.Selected() != "" {
-					t.Fatalf("setup: flash %q, selected %q; want the tap refused", p.flashText, p.Selected())
+				if p.failures.said() == "" || p.Selected() != "" {
+					t.Fatalf("setup: says %q, selected %q; want the tap refused", p.failures.said(), p.Selected())
 				}
 			}},
-			"Enter refused":        {do: pressing(keyEnter)},
-			"help opened and shut": {do: pressing(keyRune('?'), keyEsc)},
-			"a mark":               {do: pressing(keyRune('m'))},
-			"to Projects and back": {do: pressing(keyRune('x'), keyRune('x'))},
-			// From By Tag with no tags, flat already, only the view's name changes.
-			"another view": {deps: Deps{InitialMode: prefs.ModeByTag}, do: pressing(keyRune('s'))},
+			"Enter refused":          {do: pressing(keyEnter)},
+			"help opened and shut":   {do: pressing(keyRune('?'), keyEsc)},
+			"a mark":                 {do: pressing(keyRune('m'))},
+			"a card opened and shut": {do: pressing(keyRune('n'), keyEsc)},
+			// From by group, with no groups to head its list.
+			"another view": {deps: Deps{InitialMode: prefs.ModeByGroup}, do: pressing(keyRune('s'))},
 			"the theme panel opened": {deps: Deps{ThemeSource: newOpenThemeSource(themeOpenTestUnion())}, do: func(t *testing.T, p *runningPicker) {
 				if p.press(keyRune('t')); !p.themePanel.open {
 					t.Fatal("setup: the theme panel didn't open")
@@ -152,44 +132,51 @@ func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 	}
 
 	t.Run("an arrow away and back", func(t *testing.T) {
-		o := openings["warm, the projects last"]
-		p := o.open(t, Deps{})
+		p := openedWith(Deps{}, true)
+		p.send(SessionsMsg{Sessions: bothSessions})
+		p.send(ProjectsLoadedMsg{Projects: bothProjects})
+		p.dismissLoading()
 		p.press(down, up)
-		o.settle(p)
-		if got := p.cursorOn(); got != o.shown {
-			t.Errorf("the cursor is on %q, want it kept on %q", got, o.shown)
+		p.send(SessionsMsg{Sessions: append([]Session{doing("asks", agents.Asking, 0)}, bothSessions...), afterRestore: true})
+		if got := p.cursorOn(); got != "alpha" {
+			t.Errorf("the cursor is on %q, want it kept on alpha", got)
 		}
 	})
 }
 
-func TestSettling_LeavesAPickerTheUserHasTakenToProjectsThere(t *testing.T) {
-	for start, o := range projectsUp {
-		t.Run(start+"/a filter being typed goes on taking the keys", func(t *testing.T) {
+// Nothing the user could aim at moves as the projects land behind the sessions,
+// or the sessions behind them.
+func TestAnOpeningListIsBlankUntilBothAreRead(t *testing.T) {
+	sessions, projects := SessionsMsg{Sessions: bothSessions}, ProjectsLoadedMsg{Projects: bothProjects}
+	for name, tt := range map[string]struct{ first, last tea.Msg }{
+		"the projects last":           {sessions, projects},
+		"the sessions last":           {projects, sessions},
+		"the projects last, and lost": {sessions, ProjectsLoadedMsg{Err: errDisk}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := openedWith(Deps{InitialMode: prefs.ModeByGroup}, false)
+			p.send(tt.first)
+			if got := listText(p.Model); got != "" || strings.Contains(p.View().Content, emptySessionsMessage) {
+				t.Errorf("with one read it lists\n%s\nwant nothing yet", got)
+			}
+			p.send(tt.last)
+			if len(visibleSessionNames(p.Model)) != 2 {
+				t.Errorf("with both read it lists %q, want both sessions", visibleSessionNames(p.Model))
+			}
+		})
+	}
+}
+
+func TestSettling_LeavesACardTheUserHasOpenTakingItsKeys(t *testing.T) {
+	for start, o := range openings {
+		t.Run(start, func(t *testing.T) {
 			p := o.open(t, Deps{})
-			p.press(keyRune('x'), keyRune('/'), keyRune('w'))
+			p.press(keyRune('n'), keyRune('w'))
 			o.settle(p)
 			p.press(keyRune('k'), keyRune('y'))
 			p.settle()
-			if p.activePage != PageProjects || p.projectList.FilterValue() != "wky" || len(p.sessions) != 2 {
-				t.Errorf("on page %v, the filter reads %q, %d sessions left; want wky typed on Projects and no session killed", p.activePage, p.projectList.FilterValue(), len(p.sessions))
-			}
-		})
-
-		t.Run(start+"/the cursor stays on its project", func(t *testing.T) {
-			p := o.open(t, Deps{})
-			p.press(keyRune('x'), tea.KeyPressMsg{Code: tea.KeyDown})
-			o.settle(p)
-			if pi, _ := p.selectedProjectItem(); p.activePage != PageProjects || pi.Project.Name != "web" {
-				t.Errorf("on page %v, the cursor on %q; want web on Projects", p.activePage, pi.Project.Name)
-			}
-		})
-
-		t.Run(start+"/a delete prompt stays up on its page", func(t *testing.T) {
-			p := o.open(t, Deps{})
-			p.press(keyRune('x'), keyRune('d'))
-			o.settle(p)
-			if p.activePage != PageProjects || p.modal != modalDeleteProject {
-				t.Errorf("on page %v with modal %v, want the prompt still up on Projects", p.activePage, p.modal)
+			if got := p.newSession.input.Value(); p.modal != modalNewSession || got != "wky" || len(p.sessions) != 2 {
+				t.Errorf("modal %v holds %q, %d sessions left; want wky typed in the new-session card and no session killed", p.modal, got, len(p.sessions))
 			}
 		})
 	}
@@ -202,8 +189,8 @@ func TestSettling_AKeyThatDoesNothingIsNoBeginning(t *testing.T) {
 	p.dismissLoading()
 	p.press(keyRune('z'), keyRune('k'), keyEnter)
 	p.send(SessionsMsg{afterRestore: true})
-	if p.activePage != PageProjects {
-		t.Errorf("on page %v, want Projects: nothing is running and nothing was done", p.activePage)
+	if p.activePage != PageSessions || p.begun {
+		t.Errorf("on page %v, begun %v; want the list and nothing begun", p.activePage, p.begun)
 	}
 }
 
@@ -244,7 +231,7 @@ func TestSettling_WaitsForTheListingTakenAfterTheRestore(t *testing.T) {
 					p.send(first)
 				} else {
 					p.send(first)
-					if p.defaultPageEvaluated {
+					if p.openingSettled {
 						t.Error("settled on the listing from before the restore")
 					}
 					p.send(restored)
@@ -288,7 +275,7 @@ func TestSettling_ALaunchFilterGivesWayToTheUser(t *testing.T) {
 				p := o.open(t, deps(other))
 				p.press(keyRune('?'), keyEsc)
 				o.settle(p)
-				if got := p.cursorOn(); got != o.shown || p.sessionList.IsFiltered() {
+				if got := p.cursorOn(); got != o.shown || p.sessionList.FilterState() == list.FilterApplied {
 					t.Errorf("the cursor on %q, filter %v; want %q kept, unfiltered", got, p.sessionList.FilterState(), o.shown)
 				}
 			})
@@ -302,17 +289,6 @@ func TestSettling_ALaunchFilterGivesWayToTheUser(t *testing.T) {
 				}
 			})
 		}
-	}
-
-	for start, o := range projectsUp {
-		t.Run(start+"/-f lands on the sessions, not the Projects the user went to", func(t *testing.T) {
-			p := o.open(t, Deps{InitialFilter: "a"})
-			p.press(keyRune('x'))
-			o.settle(p)
-			if p.projectList.FilterState() != list.Unfiltered || p.sessionList.FilterValue() != "a" {
-				t.Errorf("projects filtered by %q, sessions by %q; want the sessions' alone", p.projectList.FilterValue(), p.sessionList.FilterValue())
-			}
-		})
 	}
 }
 
@@ -331,9 +307,9 @@ func TestSettling_ATermlessSearchTypesFromTheStart(t *testing.T) {
 }
 
 // A launch filter leaving out the first row still lands where the user acted
-// before that row, or its page, had shown.
+// before that row had shown.
 func TestSettling_ALaunchFilterLandsOverRowsNoOneSaw(t *testing.T) {
-	acts := map[string][]tea.KeyPressMsg{"help opened and shut": {keyRune('?'), keyEsc}, "to Projects": {keyRune('x')}}
+	acts := map[string][]tea.KeyPressMsg{"help opened and shut": {keyRune('?'), keyEsc}, "a card opened and shut": {keyRune('n'), keyEsc}}
 	for start, cold := range map[string]bool{"warm": false, "cold": true} {
 		open := func(deps Deps) *runningPicker {
 			p := openedWith(deps, cold)
@@ -357,35 +333,17 @@ func TestSettling_ALaunchFilterLandsOverRowsNoOneSaw(t *testing.T) {
 					}
 				})
 			}
-
-			for order, projectsFirst := range map[string]bool{"the projects landing last": false, "the listing last": true} {
-				if projectsFirst && act == "to Projects" {
-					continue // The projects' rows were on screen.
-				}
-				t.Run(start+"/"+act+"/-f on the projects, "+order, func(t *testing.T) {
-					p := open(Deps{InitialFilter: "web"})
-					p.press(keys...)
-					if projectsFirst {
-						p.send(ProjectsLoadedMsg{Projects: bothProjects})
-						list(p, nil)
-					} else {
-						list(p, nil)
-						p.send(ProjectsLoadedMsg{Projects: bothProjects})
-					}
-					if pi, _ := p.selectedProjectItem(); len(p.projectList.VisibleItems()) != 1 || pi.Project.Name != "web" {
-						t.Errorf("%d rows, the cursor on %q; want web alone", len(p.projectList.VisibleItems()), pi.Project.Name)
-					}
-				})
-			}
 		}
 	}
 
 	t.Run("but not over a row shown since, before the picker settled", func(t *testing.T) {
-		p := openedWith(Deps{InitialFilter: "bravo"}, false)
+		p := openedWith(Deps{InitialFilter: "bravo"}, true)
+		p.send(ProjectsLoadedMsg{Projects: bothProjects})
+		p.dismissLoading()
 		p.press(keyRune('?'), keyEsc)
 		p.send(SessionsMsg{Sessions: bothSessions})
-		p.send(ProjectsLoadedMsg{Projects: bothProjects})
-		if got := p.cursorOn(); got != "alpha" || p.sessionList.IsFiltered() {
+		p.send(SessionsMsg{Sessions: bothSessions, afterRestore: true})
+		if got := p.cursorOn(); got != "alpha" || p.sessionList.FilterState() == list.FilterApplied {
 			t.Errorf("the cursor on %q, filter %v; want alpha kept, unfiltered", got, p.sessionList.FilterState())
 		}
 	})

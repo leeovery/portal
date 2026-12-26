@@ -16,6 +16,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/leeovery/portal/internal/attachkeys"
 	"github.com/leeovery/portal/internal/log"
+	"github.com/leeovery/portal/internal/programstatus"
 	"golang.org/x/sys/unix"
 )
 
@@ -54,6 +55,7 @@ type attach struct {
 	caught os.Signal
 
 	stopIn, stopOut *stopper
+	answers         *answers
 	inDone, outDone chan struct{}
 	// exited closes once the child is reaped.
 	exited chan struct{}
@@ -76,6 +78,12 @@ func newAttach(cfg Config) *attach {
 	}
 	if cfg.Ending == nil {
 		cfg.Ending = func() {}
+	}
+	if cfg.Answered == nil {
+		cfg.Answered = func() {}
+	}
+	if cfg.Switched == nil {
+		cfg.Switched = func() {}
 	}
 	if cfg.Confirm == nil {
 		cfg.Confirm = func(context.Context) error { return errNothingConfirms }
@@ -230,6 +238,10 @@ func (a *attach) makeStoppers() error {
 		return err
 	}
 	a.onRelease(a.stopOut.close)
+	if a.answers, err = newAnswers(); err != nil {
+		return err
+	}
+	a.onRelease(a.answers.close)
 	return nil
 }
 
@@ -442,15 +454,23 @@ func (a *attach) panicked(r any) ending {
 
 // copyInput passes the terminal's input to the child until a bound key, which
 // it hands on to end the attach, noting zmx's own detach key as it passes it
-// on. The end of the input is the terminal hanging up.
+// on. The end of the input is the terminal hanging up. It types what the runner
+// answers for the terminal too, at once, and before any input it has read: a
+// program takes whatever comes first, the terminal's answer to its next question
+// say, for a no.
 func (a *attach) copyInput() {
 	buf := make([]byte, bufSize)
 	for {
-		n, err := readReady(a.inFd, buf, a.stopIn.wait)
-		if errors.Is(err, errStopped) {
+		n, err := readReady(a.inFd, buf, a.stopIn.waitOwed(a.answers))
+		switch {
+		case errors.Is(err, errStopped):
 			return
-		}
-		if n == 0 || err != nil {
+		case errors.Is(err, errOwed):
+			if a.typeOwed() != nil {
+				return // as below
+			}
+			continue
+		case n == 0 || err != nil:
 			a.hangUp()
 			return
 		}
@@ -458,7 +478,7 @@ func (a *attach) copyInput() {
 		if attachkeys.HoldsZmxDetach(forward) {
 			a.zmxKeyed.Store(true)
 		}
-		if err := writeAll(a.ptmxFd, forward, a.stopIn.wait); err != nil {
+		if a.typeOwed() != nil || writeAll(a.ptmxFd, forward, a.stopIn.wait) != nil {
 			return // stopped, or the child's side has closed and its exit ends the attach
 		}
 		if found {
@@ -466,6 +486,19 @@ func (a *attach) copyInput() {
 			return
 		}
 	}
+}
+
+// typeOwed types what the session is owed to it.
+func (a *attach) typeOwed() error {
+	owed := a.answers.take()
+	if len(owed) == 0 {
+		return nil
+	}
+	if err := writeAll(a.ptmxFd, owed, a.stopIn.wait); err != nil {
+		return err
+	}
+	a.cfg.Answered()
+	return nil
 }
 
 // hangUp takes the end of the terminal's input as the hang-up a SIGHUP to
@@ -478,34 +511,71 @@ func (a *attach) hangUp() {
 	}
 }
 
+// questionHold is how long output that may be the start of a program's question
+// (programstatus.Questions) waits for the rest of it. A question is written
+// whole, so its two halves come one after the other.
+const questionHold = 50 * time.Millisecond
+
 // copyOutput passes the child's output to the terminal until the child's side
-// closes, watching it for zmx's switch. Output the terminal refuses is
-// dropped, so the child never blocks.
+// closes, watching it for zmx's switch, and answers a program's question of
+// whether its reports are read, which it keeps from the terminal: one that
+// reads them itself would answer too. What answers a question is owed before
+// what follows it is passed on, so the terminal answers nothing asked after it
+// any sooner.
 func (a *attach) copyOutput() {
 	buf := make([]byte, bufSize)
-	refused := false
 	var watch switchWatch
-	for {
-		n, err := readReady(a.ptmxFd, buf, a.stopOut.wait)
-		if err != nil || n == 0 {
+	var questions programstatus.Questions
+	out := terminalOutput{fd: a.outFd, wait: a.stopOut.wait}
+	for !out.stopped {
+		var until time.Time
+		if held := questions.Held(); !held.IsZero() {
+			until = held.Add(questionHold)
+		}
+		n, err := readReady(a.ptmxFd, buf, a.stopOut.waitUntil(until))
+		switch {
+		case errors.Is(err, errTimedOut):
+			out.pass([]byte(questions.Release()))
+			continue
+		case errors.Is(err, errStopped):
+			return
+		case err != nil || n == 0:
+			out.pass([]byte(questions.Release()))
 			// The child's output ends at EOF, or EIO on Linux; any other
 			// error leaves its end unseen.
-			a.drained = !refused && (err == nil || errors.Is(err, unix.EIO))
+			a.drained = !out.refused && !out.stopped && (err == nil || errors.Is(err, unix.EIO))
 			return
 		}
 		if !a.unsure.Load() && watch.scan(buf[:n]) {
 			a.unsure.Store(true)
 			logger.Debug("switch seen", "session", a.cfg.Session)
+			a.cfg.Switched()
 		}
-		if refused {
-			continue
-		}
-		switch err := writeAll(a.outFd, buf[:n], a.stopOut.wait); {
-		case errors.Is(err, errStopped):
-			return
-		case err != nil:
-			refused = true
-		}
+		passed, answers := questions.Take(buf[:n], time.Now())
+		a.answers.owe(answers)
+		out.pass(passed)
+	}
+}
+
+// terminalOutput is what is written to the user's terminal, its fd. Output the
+// terminal refuses is dropped, and all after it, so the child never blocks.
+type terminalOutput struct {
+	fd   int
+	wait waiter
+	// refused is set once the terminal has refused output, and stopped once
+	// wait has stopped a write.
+	refused, stopped bool
+}
+
+func (o *terminalOutput) pass(p []byte) {
+	if o.refused || o.stopped {
+		return
+	}
+	switch err := writeAll(o.fd, p, o.wait); {
+	case errors.Is(err, errStopped):
+		o.stopped = true
+	case err != nil:
+		o.refused = true
 	}
 }
 

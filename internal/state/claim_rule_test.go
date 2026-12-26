@@ -74,24 +74,19 @@ func TestClaimRule(t *testing.T) {
 		})
 	}
 
-	for name, raise := range map[string]func(dir string) error{
-		"the session's hydrating flag is raised":      func(dir string) error { return state.Hydrating.Set(dir, forgotten) },
-		"the session's resume-pending flag is raised": func(dir string) error { return state.ResumePending.Set(dir, forgotten) },
-	} {
-		t.Run("an entry of this boot is adopted while "+name, func(t *testing.T) {
-			state.SetBootTimeForTest(t, bootedAt(ruleBooted))
-			dir := t.TempDir()
-			if err := raise(dir); err != nil {
-				t.Fatal(err)
-			}
+	t.Run("an entry of this boot is adopted while the session's hydrating flag is raised", func(t *testing.T) {
+		state.SetBootTimeForTest(t, bootedAt(ruleBooted))
+		dir := t.TempDir()
+		if err := state.Hydrating.Set(dir, forgotten); err != nil {
+			t.Fatal(err)
+		}
 
-			if !claims(t, dir, labelled(ruleBooted.Add(time.Hour))) {
-				t.Error("the entry was replaced, want it adopted")
-			}
-		})
-	}
+		if !claims(t, dir, labelled(ruleBooted.Add(time.Hour))) {
+			t.Error("the entry was replaced, want it adopted")
+		}
+	})
 
-	t.Run("an entry of this boot is replaced while a bootstrap restores, as only the session's own flags adopt", func(t *testing.T) {
+	t.Run("an entry of this boot is replaced while a bootstrap restores, as only the session's own flag adopts", func(t *testing.T) {
 		state.SetBootTimeForTest(t, bootedAt(ruleBooted))
 		dir := t.TempDir()
 		if err := state.Restoring.Set(dir); err != nil {
@@ -211,7 +206,6 @@ func TestClaimRule_ReadsTheHydratingFlag(t *testing.T) {
 	}{
 		{"a session whose hydrating flag is raised has its restore unfinished", raisedFor(state.Hydrating, forgotten), true},
 		{"a session whose hydrating flag can't be looked for has its restore unfinished", blocked, true},
-		{"a session whose resume-pending flag alone is raised has not", raisedFor(state.ResumePending, forgotten), false},
 		{"a session whose neighbour's hydrating flag alone is raised has not", raisedFor(state.Hydrating, neighbour), false},
 	} {
 		t.Run(tc.name+", which a claim of it reads", func(t *testing.T) {
@@ -232,6 +226,33 @@ func TestClaimRule_ReadsTheHydratingFlag(t *testing.T) {
 						t.Errorf("entry = %+v; want it owed still %v, its restore unfinished", got, tc.unfinished)
 					}
 				})
+			}
+		})
+	}
+}
+
+func TestClaimRule_ReadsTheSnoozingFlag(t *testing.T) {
+	state.SetBootTimeForTest(t, bootedAt(ruleBooted))
+	live := ruleBooted.Add(time.Hour)
+	for name, tc := range map[string]struct {
+		stage func(t *testing.T, dir string)
+		taken bool
+	}{
+		"raised, its snooze may yet end it": {stage: func(t *testing.T, dir string) { raisedAgo(t, dir, forgotten, 0) }},
+		"that can't be looked for": {stage: func(t *testing.T, dir string) {
+			writeFile(t, filepath.Join(dir, state.Snoozing.String()), "")
+		}},
+		"lapsed":                       {stage: func(t *testing.T, dir string) { raisedAgo(t, dir, forgotten, time.Minute) }, taken: true},
+		"raised for a neighbour alone": {stage: func(t *testing.T, dir string) { raisedAgo(t, dir, neighbour, 0) }, taken: true},
+	} {
+		t.Run("a flag "+name, func(t *testing.T) {
+			dir := t.TempDir()
+			tc.stage(t, dir)
+			idx := entryIndexOf(t, sessionindex.Entry{Name: forgotten, CreatedAt: live, PID: 4242})
+			idx.Sleep(forgotten, live, 4242, sessionindex.Asleep{At: live, By: sessionindex.AsleepBySnooze})
+
+			if got := idx.Wake(forgotten, live, 4242, state.ClaimRule(dir, anyName)); got != tc.taken {
+				t.Errorf("Wake = %v, want %v", got, tc.taken)
 			}
 		})
 	}
@@ -274,32 +295,6 @@ func TestClaimRule_RefusesNamesCreateRefuses(t *testing.T) {
 			t.Errorf("Claim = %v, want the name refused", err)
 		}
 	})
-}
-
-func TestFlagged(t *testing.T) {
-	for _, tc := range []struct {
-		name  string
-		stage func(t *testing.T) string
-		want  bool
-	}{
-		{"a session with neither flag is not", func(t *testing.T) string { return t.TempDir() }, false},
-		{"a session whose hydrating flag is raised is", raisedFor(state.Hydrating, forgotten), true},
-		{"a session whose resume-pending flag is raised is", raisedFor(state.ResumePending, forgotten), true},
-		{"a session whose neighbour's flag alone is raised is not", raisedFor(state.Hydrating, neighbour), false},
-		{"a session whose flags can't be looked for is", func(t *testing.T) string {
-			blocker := filepath.Join(t.TempDir(), "file")
-			if err := os.WriteFile(blocker, nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-			return blocker
-		}, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := state.Flagged(tc.stage(t), forgotten); got != tc.want {
-				t.Errorf("Flagged = %v, want %v", got, tc.want)
-			}
-		})
-	}
 }
 
 // raisedFor stages a state directory with flag raised for name.

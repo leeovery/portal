@@ -3,9 +3,11 @@ package cmd
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/tui"
 )
@@ -23,73 +25,45 @@ func (f *fakeModePersister) Save(mode prefs.SessionListMode) error {
 
 var keyS = tea.KeyPressMsg{Code: 's', Text: "s"}
 
+// orderShown is the order m's header has in use, read without colour, where its
+// brackets tell it.
+func orderShown(t *testing.T, deps tui.Deps, keys ...tea.KeyPressMsg) string {
+	t.Helper()
+	deps.NoColor = true
+	var m tea.Model = buildTUIModel(deps, pickerLanding{}, nil)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	for _, key := range keys {
+		m, _ = m.Update(key)
+	}
+	_, after, _ := strings.Cut(ansi.Strip(m.View().Content), "[")
+	order, _, _ := strings.Cut(after, "]")
+	return order
+}
+
 func TestBuildTUIModel_InjectsInitialMode(t *testing.T) {
-	t.Run("Flat initial mode paints the plain Sessions title", func(t *testing.T) {
+	for mode, want := range map[prefs.SessionListMode]string{
+		prefs.ModeByState: "by state", prefs.ModeByGroup: "by group", prefs.ModeMostRecent: "most recent",
+	} {
 		deps := testPickerDeps()
-		deps.InitialMode = prefs.ModeFlat
-
-		m := buildTUIModel(deps, pickerLanding{}, nil)
-
-		if got := m.SessionListTitle(); got != "Sessions" {
-			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions")
+		deps.InitialMode = mode
+		if got := orderShown(t, deps); got != want {
+			t.Errorf("opened %q the header has %q in use, want %q", mode, got, want)
 		}
-	})
-
-	t.Run("By Tag initial mode paints the by-tag title on the first frame", func(t *testing.T) {
-		deps := testPickerDeps()
-		deps.InitialMode = prefs.ModeByTag
-
-		m := buildTUIModel(deps, pickerLanding{}, nil)
-
-		if got := m.SessionListTitle(); got != "Sessions — by tag" {
-			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions — by tag")
-		}
-	})
-
-	t.Run("By Project initial mode paints the by-project title", func(t *testing.T) {
-		deps := testPickerDeps()
-		deps.InitialMode = prefs.ModeByProject
-
-		m := buildTUIModel(deps, pickerLanding{}, nil)
-
-		if got := m.SessionListTitle(); got != "Sessions — by project" {
-			t.Errorf("SessionListTitle() = %q, want %q", got, "Sessions — by project")
-		}
-	})
+	}
 }
 
 func TestBuildTUIModel_InjectsPersister(t *testing.T) {
-	t.Run("pressing s persists the advanced mode through the injected persister", func(t *testing.T) {
-		persister := &fakeModePersister{}
-		deps := testPickerDeps()
-		deps.InitialMode = prefs.ModeFlat
-		deps.ModePersister = persister
+	persister := &fakeModePersister{}
+	deps := testPickerDeps()
+	deps.ModePersister = persister
+	if got := orderShown(t, deps, keyS); got != "by group" || persister.calls != 1 || persister.last != prefs.ModeByGroup {
+		t.Errorf("s shows %q and kept %q in %d writes, want by group kept once", got, persister.last, persister.calls)
+	}
 
-		m := buildTUIModel(deps, pickerLanding{}, nil)
-
-		updated, _ := m.Update(keyS)
-		_ = updated
-		if persister.calls != 1 {
-			t.Fatalf("persister.calls = %d, want 1", persister.calls)
-		}
-		if persister.last != prefs.ModeByProject {
-			t.Errorf("persister.last = %v, want ModeByProject", persister.last)
-		}
-	})
-
-	t.Run("tolerates a nil persister without panicking on s", func(t *testing.T) {
-		deps := testPickerDeps()
-		deps.InitialMode = prefs.ModeFlat
-		deps.ModePersister = nil
-
-		m := buildTUIModel(deps, pickerLanding{}, nil)
-
-		// Must not panic; the toggle still advances in-memory.
-		updated, _ := m.Update(keyS)
-		if got := updated.(tui.Model).SessionListTitle(); got != "Sessions — by project" {
-			t.Errorf("SessionListTitle() = %q, want %q (nil persister must still toggle)", got, "Sessions — by project")
-		}
-	})
+	deps.ModePersister = nil
+	if got := orderShown(t, deps, keyS); got != "by group" {
+		t.Errorf("with nowhere to keep it, s shows %q, want by group", got)
+	}
 }
 
 // An empty content string leaves the file absent, simulating a first-ever
@@ -106,59 +80,47 @@ func setPrefsFile(t *testing.T, content string) string {
 	return path
 }
 
-// Mirrors the tolerant prefs read runPicker performs at construction: any
-// failure collapses to Flat.
+// loadInitialModeForTest is the prefs read runPicker makes as it builds the
+// picker: any failure is the default order.
 func loadInitialModeForTest(t *testing.T) prefs.SessionListMode {
 	t.Helper()
 	load, err := loadPrefsStore()
 	if err != nil || load.Store == nil {
-		return prefs.ModeFlat
+		return prefs.ModeByState
 	}
 	mode, _ := load.Store.Load()
 	return mode
 }
 
 func TestOpenTUI_InitialModeFromPrefs(t *testing.T) {
-	t.Run("opens in Flat for a first-ever launch with no prefs file", func(t *testing.T) {
+	for name, tt := range map[string]struct {
+		file string
+		want prefs.SessionListMode
+	}{
+		"no prefs file":                   {"", prefs.ModeByState},
+		"an order kept":                   {`{"session_list_mode":"most-recent"}`, prefs.ModeMostRecent},
+		"an order Portal no longer has":   {`{"session_list_mode":"by-project"}`, prefs.ModeByState},
+		"a file that doesn't read as one": {"{ this is not json", prefs.ModeByState},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setPrefsFile(t, tt.file)
+			if got := loadInitialModeForTest(t); got != tt.want {
+				t.Errorf("the picker opens %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	t.Run("an order stepped to is the one opened next", func(t *testing.T) {
 		setPrefsFile(t, "")
-
-		if got := loadInitialModeForTest(t); got != prefs.ModeFlat {
-			t.Errorf("initial mode = %v, want ModeFlat", got)
-		}
-	})
-
-	t.Run("opens in By Tag after By Tag was persisted", func(t *testing.T) {
-		setPrefsFile(t, `{"session_list_mode":"by-tag"}`)
-
-		if got := loadInitialModeForTest(t); got != prefs.ModeByTag {
-			t.Errorf("initial mode = %v, want ModeByTag", got)
-		}
-	})
-
-	t.Run("opens in Flat for a corrupt prefs file", func(t *testing.T) {
-		setPrefsFile(t, "{ this is not json")
-
-		if got := loadInitialModeForTest(t); got != prefs.ModeFlat {
-			t.Errorf("initial mode = %v, want ModeFlat (corrupt prefs falls back to Flat)", got)
-		}
-	})
-
-	t.Run("round-trips a persisted toggle back through a fresh read", func(t *testing.T) {
-		setPrefsFile(t, "")
-
 		load, err := loadPrefsStore()
 		if err != nil {
 			t.Fatalf("loadPrefsStore: %v", err)
 		}
 		deps := testPickerDeps()
-		deps.InitialMode = loadInitialModeForTest(t)
-		deps.ModePersister = load.Store
-
-		m := buildTUIModel(deps, pickerLanding{}, nil)
-		m.Update(keyS)
-
-		if got := loadInitialModeForTest(t); got != prefs.ModeByProject {
-			t.Errorf("re-read initial mode = %v, want ModeByProject", got)
+		deps.InitialMode, deps.ModePersister = loadInitialModeForTest(t), load.Store
+		orderShown(t, deps, keyS)
+		if got := loadInitialModeForTest(t); got != prefs.ModeByGroup {
+			t.Errorf("the picker opens %q next, want by group", got)
 		}
 	})
 }

@@ -26,6 +26,10 @@ var ErrLockFailed = errors.New("hooks lock could not be taken")
 // inside the sweep's own cadence.
 var lockTimeout = 2 * time.Second
 
+// LockBound is how long an ordinary read or a mutation waits for the lock, for
+// a caller whose own lock's bound sums it.
+func LockBound() time.Duration { return lockTimeout }
+
 var lockPollInterval = 5 * time.Millisecond
 
 // snapshotLockFraction is the hundredth of lockTimeout the clean's advisory

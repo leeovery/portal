@@ -31,7 +31,7 @@ func (m Model) handleBurstPartialFailure(msg spawnCompleteMsg) (Model, tea.Cmd) 
 
 	(&m).applyBurstSelectionMutation(confirmed)
 	var cmd tea.Cmd
-	if text := burstPartialFailureFlash(msg.Results); text != "" && !m.burstCancelled {
+	if text := m.burstPartialFailureFlash(msg.Results); text != "" && !m.burstCancelled {
 		cmd = m.setFlash(text)
 	}
 	(&m).resetBurstState()
@@ -44,12 +44,11 @@ func (m *Model) applyBurstSelectionMutation(confirmed []string) {
 	for _, name := range confirmed {
 		delete(m.selectedSessions, name)
 	}
-	m.refreshSessionDelegate()
 }
 
 // A permission wall surfaces its Guidance once for the batch — every later
 // window would hit the identical wall. "" means no band.
-func burstPartialFailureFlash(results []spawn.WindowResult) string {
+func (m Model) burstPartialFailureFlash(results []spawn.WindowResult) string {
 	if perm, ok := spawn.FirstPermission(results); ok {
 		return perm.Result.Guidance
 	}
@@ -57,5 +56,5 @@ func burstPartialFailureFlash(results []spawn.WindowResult) string {
 	if len(failed) == 0 {
 		return ""
 	}
-	return spawn.PartialFailureMessage(failed, len(confirmed) > 0)
+	return spawn.PartialFailureMessage(m.calledOnRows(failed), len(confirmed) > 0)
 }

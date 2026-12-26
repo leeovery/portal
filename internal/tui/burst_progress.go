@@ -158,6 +158,20 @@ func (m Model) burstAllConfirmed(msg spawnCompleteMsg) bool {
 	return msg.Err == nil && len(msg.Results) == len(m.burstExternal) && len(failed) == 0
 }
 
+// openBurstTrigger attaches the burst's trigger here, every other window
+// confirmed open. An asleep trigger is brought back first, the others unmarked:
+// should it fail, the picker stays, and Enter tries it alone.
+func (m Model) openBurstTrigger() (tea.Model, tea.Cmd) {
+	trigger, external := m.burstTrigger, m.burstExternal
+	(&m).resetBurstState()
+	if row := m.rowOf(trigger); m.asleep(row) {
+		(&m).applyBurstSelectionMutation(external)
+		return m.bringBack(row)
+	}
+	m.selected = trigger
+	return m.quit()
+}
+
 func (m *Model) resetBurstState() {
 	m.burstPending = false
 	m.burstPipe = nil
@@ -190,12 +204,18 @@ func (m Model) BurstTotal() int { return m.burstTotal }
 // BurstDone advances 0…N-1, never reaching N: the trigger self-attaches silently.
 func (m Model) BurstDone() int { return m.burstDone }
 
-// Deliberately keeps burstPending true: the goroutine still sends its terminal
-// event, so the picker stays input-locked until that lands and never wedges.
-func (m Model) cancelBurst() (tea.Model, tea.Cmd) {
+// StopBurst has a burst under way open no more windows. The picker's caller calls it once
+// the picker has ended, which a hang-up does in the middle of one.
+func (m Model) StopBurst() {
 	if m.burstCancel != nil {
 		m.burstCancel()
 	}
+}
+
+// Deliberately keeps burstPending true: the goroutine still sends its terminal
+// event, so the picker stays input-locked until that lands and never wedges.
+func (m Model) cancelBurst() (tea.Model, tea.Cmd) {
+	m.StopBurst()
 	m.burstCancelled = true
 	// A burst nothing can open for, and a seeded capture frame, are pending
 	// without a pipe.
@@ -205,25 +225,19 @@ func (m Model) cancelBurst() (tea.Model, tea.Cmd) {
 	return m, m.burstPipe.receiver()
 }
 
-// Walks Items(), not VisibleItems, so marks survive an applied filter;
-// de-duped because a multi-tag By-Tag session spans one row per tag.
+// orderedMarkedSessions is the marked sessions in the order the list has them,
+// whatever a filter shows, then those folded away or in a hidden group.
 func (m Model) orderedMarkedSessions() []string {
 	var ordered []string
-	seen := make(map[string]struct{}, len(m.selectedSessions))
-	for _, item := range m.sessionList.Items() {
+	for _, item := range slices.Concat(m.sessionList.Items(), sessionItems(m.sessionList.all)) {
 		si, ok := item.(SessionItem)
 		if !ok {
 			continue
 		}
 		name := si.Session.Name
-		if _, marked := m.selectedSessions[name]; !marked {
-			continue
+		if isSelected(m.selectedSessions, name) && !slices.Contains(ordered, name) {
+			ordered = append(ordered, name)
 		}
-		if _, dup := seen[name]; dup {
-			continue
-		}
-		seen[name] = struct{}{}
-		ordered = append(ordered, name)
 	}
 	return ordered
 }

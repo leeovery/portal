@@ -230,11 +230,6 @@ func TestPoll_ClaimsAnsweringSessions(t *testing.T) {
 			stage: func(w *world) { w.raise(state.Hydrating, "api") },
 			owed:  true,
 		},
-		{
-			name:  "an entry of an earlier creation this boot, its session waiting to resume",
-			held:  func(w *world) sessionindex.Entry { return labelled(w.thisBoot(0), 1717) },
-			stage: func(w *world) { w.raise(state.ResumePending, "api") },
-		},
 	} {
 		t.Run(tc.name+" is adopted, keeping its label, dirs, scrollback and screen", func(t *testing.T) {
 			w := newWorld(t)

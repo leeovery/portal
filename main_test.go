@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/leeovery/portal/cmd"
@@ -121,4 +124,43 @@ func TestRun(t *testing.T) {
 			t.Errorf("code = %d, want 2", code)
 		}
 	})
+}
+
+func TestStart_ARefusedBuildRunsNothing(t *testing.T) {
+	stateDir := filepath.Join(t.TempDir(), "state")
+	t.Setenv("PORTAL_STATE_DIR", stateDir)
+	buf := withSeams(t, func() error {
+		t.Error("the CLI ran")
+		return nil
+	})
+	withBuild(t, false, func() error { return errors.New("no scratch here") })
+
+	if code := start(); code != 2 {
+		t.Errorf("start() = %d, want 2", code)
+	}
+	if got := buf.String(); got != "no scratch here\n" {
+		t.Errorf("stderr = %q, want the refusal on one line", got)
+	}
+	if _, err := os.Stat(stateDir); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("stat the state dir = %v, want nothing made there", err)
+	}
+}
+
+func TestRefusal_AReleaseIsNeverChecked(t *testing.T) {
+	withBuild(t, true, func() error {
+		t.Error("a release was checked for scratch paths")
+		return errors.New("refused")
+	})
+
+	if err := refusal(); err != nil {
+		t.Errorf("refusal() = %v, want a release to run anywhere", err)
+	}
+}
+
+// withBuild has main take this build for a release or not, and check as given.
+func withBuild(t *testing.T, isRelease bool, check func() error) {
+	t.Helper()
+	origReleased, origCheck := released, checkScratch
+	t.Cleanup(func() { released, checkScratch = origReleased, origCheck })
+	released, checkScratch = func() bool { return isRelease }, check
 }

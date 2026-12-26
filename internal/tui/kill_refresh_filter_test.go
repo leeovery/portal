@@ -33,9 +33,8 @@ func TestKillRefreshUnderFilterPreservesFilteredList(t *testing.T) {
 	m := modelWithSeamsAndLister(t, first, historyFor(t, "hi", first), lister)
 	m.sessionKiller = killer
 
-	m.sessionList.SetFilterText("alpha")
-	m.sessionList.SetFilterState(list.FilterApplied)
-	if !m.sessionList.IsFiltered() {
+	m.sessionList.filterTo("alpha", list.FilterApplied)
+	if m.sessionList.FilterState() != list.FilterApplied {
 		t.Fatalf("test setup invariant: expected IsFiltered()=true before kill keystrokes")
 	}
 	m.sessionList.Select(1)
@@ -69,15 +68,15 @@ func TestKillRefreshUnderFilterPreservesFilteredList(t *testing.T) {
 	if killer.killedName != "alphabet" {
 		t.Errorf("expected KillSession(%q), got %q", "alphabet", killer.killedName)
 	}
-	sessionsMsg, ok := msg.(SessionsMsg)
+	acted, ok := msg.(sessionActedMsg)
 	if !ok {
-		t.Fatalf("expected SessionsMsg from killAndRefresh cmd, got %T", msg)
+		t.Fatalf("expected sessionActedMsg from the kill's cmd, got %T", msg)
 	}
-	if sessionsMsg.Err != nil {
-		t.Fatalf("unexpected SessionsMsg error: %v", sessionsMsg.Err)
+	if acted.listing.Err != nil {
+		t.Fatalf("unexpected listing error: %v", acted.listing.Err)
 	}
 
-	updated3, refilterCmd := afterY.Update(sessionsMsg)
+	updated3, refilterCmd := afterY.Update(acted)
 	afterRefresh, ok := updated3.(Model)
 	if !ok {
 		t.Fatalf("expected Model after SessionsMsg, got %T", updated3)
@@ -88,7 +87,7 @@ func TestKillRefreshUnderFilterPreservesFilteredList(t *testing.T) {
 		t.Fatalf("expected Model after refilter drain, got %T", finalAny)
 	}
 
-	if !got.sessionList.IsFiltered() {
+	if got.sessionList.FilterState() != list.FilterApplied {
 		t.Errorf("expected IsFiltered()=true after kill-refresh, got false")
 	}
 	if val := got.sessionList.FilterValue(); val != "alpha" {

@@ -24,9 +24,8 @@ func openPanelForTestWithSessions(t *testing.T, m Model, contentW, contentH int,
 	t.Helper()
 
 	m.termWidth, m.termHeight = geometryTerm(contentW, contentH)
-	m.applySessions(sessions, nil)
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
+	m.applySessions(sessions)
+	m.applySessionListSize()
 
 	if got := m.contentWidth(); got != contentW {
 		t.Fatalf("fixture: the content region is %d columns wide, want %d", got, contentW)
@@ -108,7 +107,8 @@ func requireCommitDoesNoOtherIO(
 		ThemePersister: persister,
 	})
 	m.termWidth, m.termHeight = arrowTermW, arrowTermH
-	m.applySessions(closePanelSessions(), nil)
+	m.projectsLoaded = true
+	m.applySessions(closePanelSessions())
 	m = pressThemeKey(t, m)
 	if !m.themePanel.open {
 		t.Fatal("fixture: the panel did not open")
@@ -371,34 +371,4 @@ func builtinCanvasValue(slug string) string {
 		return ""
 	}
 	return loaded.Theme.Canvas.Value
-}
-
-// Resolves through All() so a role that stops existing fails loudly rather than
-// yielding a zero token.
-func tokenNamed(t *testing.T, th theme.Theme, name string) theme.Token {
-	t.Helper()
-	for _, tok := range th.All() {
-		if tok.Name == name {
-			return tok
-		}
-	}
-	t.Fatalf("theme carries no token named %q", name)
-	return theme.Token{}
-}
-
-func testConstantFor(t *testing.T, appearance theme.Member) theme.Nomination {
-	t.Helper()
-	return theme.ConstantNomination(themeForAppearance(t, appearance))
-}
-
-func appearanceForTheme(t *testing.T, th theme.Theme) theme.Member {
-	t.Helper()
-	switch th.Canvas.Value {
-	case testLightTheme(t).Canvas.Value:
-		return theme.MemberLight
-	case testDarkTheme(t).Canvas.Value:
-		return theme.MemberDark
-	}
-	t.Fatalf("theme with canvas %q is neither built-in", th.Canvas.Value)
-	return theme.MemberDark
 }

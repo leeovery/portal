@@ -20,6 +20,10 @@ func Version() string {
 	return version
 }
 
+// Released reports whether this build is a release, by the version a release
+// build injects or the module version it was built at.
+func Released() bool { return devversion.Released(version) }
+
 var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Show Portal version",

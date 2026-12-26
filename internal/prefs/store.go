@@ -9,62 +9,93 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
+	"sync"
 
 	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/resumemode"
 )
 
+// SessionListMode is the order the picker lists the sessions in.
 type SessionListMode int
 
 const (
-	ModeFlat SessionListMode = iota
-	ModeByProject
-	ModeByTag
+	ModeByState SessionListMode = iota
+	ModeByGroup
+	ModeMostRecent
 )
 
 // Strings rather than ints keep prefs.json human-readable.
 const (
-	modeFlatString      = "flat"
-	modeByProjectString = "by-project"
-	modeByTagString     = "by-tag"
+	modeByStateString    = "by-state"
+	modeByGroupString    = "by-group"
+	modeMostRecentString = "most-recent"
+	// modeByTagString is what a prefs.json from before groups took tags' place
+	// calls by-group.
+	modeByTagString = "by-tag"
 )
 
 // String returns the canonical on-disk string; an out-of-range mode maps to the
-// flat default.
+// default, by state.
 func (m SessionListMode) String() string {
 	switch m {
-	case ModeByProject:
-		return modeByProjectString
-	case ModeByTag:
-		return modeByTagString
+	case ModeByGroup:
+		return modeByGroupString
+	case ModeMostRecent:
+		return modeMostRecentString
 	default:
-		return modeFlatString
+		return modeByStateString
 	}
 }
 
+// parseMode reads any other string as the default, the retired flat and
+// by-project among them.
 func parseMode(s string) SessionListMode {
 	switch s {
-	case modeByProjectString:
-		return ModeByProject
-	case modeByTagString:
-		return ModeByTag
+	case modeByGroupString, modeByTagString:
+		return ModeByGroup
+	case modeMostRecentString:
+		return ModeMostRecent
 	default:
-		return ModeFlat
+		return ModeByState
 	}
 }
 
-// Decodes any JSON value without error: a field-level error would zero the
-// tolerant load's whole record.
-type migrationMarker bool
+// Folds is what the picker remembers of its groups, each by its name,
+// and empty for the sessions in none.
+type Folds struct {
+	// Folded are the groups folded away.
+	Folded []string `json:"folded,omitempty"`
+	// AsleepOpen are the groups whose asleep sessions are shown, which are
+	// folded into one line otherwise.
+	AsleepOpen []string `json:"asleep_open,omitempty"`
+}
 
-func (m *migrationMarker) UnmarshalJSON(data []byte) error {
-	*m = migrationMarker(bytes.Equal(bytes.TrimSpace(data), []byte("true")))
+// foldsValue decodes any JSON value without error: a field-level error would
+// zero the tolerant load's whole record.
+type foldsValue Folds
+
+func (v *foldsValue) UnmarshalJSON(data []byte) error {
+	var f Folds
+	if json.Unmarshal(data, &f) != nil {
+		f = Folds{}
+	}
+	*v = foldsValue(f)
 	return nil
 }
 
-func (m migrationMarker) MarshalJSON() ([]byte, error) {
-	return strconv.AppendBool(nil, bool(m)), nil
+// flag is a true or a false kept. It decodes any JSON value without error: a
+// field-level error would zero the tolerant load's whole record.
+type flag bool
+
+func (f *flag) UnmarshalJSON(data []byte) error {
+	*f = flag(bytes.Equal(bytes.TrimSpace(data), []byte("true")))
+	return nil
+}
+
+func (f flag) MarshalJSON() ([]byte, error) {
+	return strconv.AppendBool(nil, bool(f)), nil
 }
 
 // Decodes any JSON value without error: a field-level error would zero the
@@ -84,6 +115,10 @@ func (v *resumeModeValue) UnmarshalJSON(data []byte) error {
 
 type prefsFile struct {
 	SessionListMode string `json:"session_list_mode,omitempty"`
+	// A pointer, so an install that has folded nothing keeps no key.
+	Folds *foldsValue `json:"folds,omitempty"`
+	// PreviewOpen is kept only while the preview is open beside the list.
+	PreviewOpen flag `json:"preview_open,omitempty"`
 	// Preserved verbatim, never parsed. Do not delete the field: an undeclared
 	// key is dropped on re-encode, erasing a downgraded binary's pin.
 	Appearance string `json:"appearance,omitempty"`
@@ -91,7 +126,7 @@ type prefsFile struct {
 	ThemeLight string `json:"theme_light,omitempty"`
 	ThemeDark  string `json:"theme_dark,omitempty"`
 	// Must stay declared for the same re-encode reason as Appearance.
-	ThemeMigrated migrationMarker `json:"theme_migrated,omitempty"`
+	ThemeMigrated flag `json:"theme_migrated,omitempty"`
 	// Must stay declared for the same re-encode reason as Appearance.
 	ResumeMode resumeModeValue `json:"resume_mode,omitempty"`
 	// Kept raw, never decoded here, so a value the attach runner can't parse
@@ -199,9 +234,15 @@ func (s *Store) readFileStrict() (prefsFile, bool, error) {
 	return f, true, nil
 }
 
+// changing holds each change in this process to its own turn, from its read to its
+// write: the picker makes some off its update loop.
+var changing sync.Mutex
+
 // The strict re-read happens at write time, not load: a stale snapshot would
 // silently revert another instance's commit.
 func (s *Store) mutate(fn func(f *prefsFile, existed bool) bool) error {
+	changing.Lock()
+	defer changing.Unlock()
 	f, existed, err := s.readFileStrict()
 	if err != nil {
 		return err
@@ -213,11 +254,11 @@ func (s *Store) mutate(fn func(f *prefsFile, existed bool) bool) error {
 }
 
 // Load reads the persisted session list mode; every degenerate file yields
-// ModeFlat with no error, and only a non-ErrNotExist read error propagates.
+// ModeByState with no error, and only a non-ErrNotExist read error propagates.
 func (s *Store) Load() (SessionListMode, error) {
 	f, _, err := s.readFile()
 	if err != nil {
-		return ModeFlat, err
+		return ModeByState, err
 	}
 	return parseMode(f.SessionListMode), nil
 }
@@ -275,7 +316,55 @@ func (s *Store) LoadThemeState() (ThemeKeys, MigrationState, error) {
 		nil
 }
 
-// Save persists the grouping mode, leaving every other key untouched; a
+// LoadFolds reads what the picker has folded, under the same tolerant
+// policy as Load.
+func (s *Store) LoadFolds() (Folds, error) {
+	f, _, err := s.readFile()
+	if err != nil || f.Folds == nil {
+		return Folds{}, err
+	}
+	return Folds(*f.Folds), nil
+}
+
+// ChangeFolds changes what the picker has folded, as the file has it now,
+// so what another picker folded stays. Every other key is left untouched, as
+// Save leaves it, and with nothing changed so is the file.
+func (s *Store) ChangeFolds(change func(Folds) Folds) error {
+	return s.mutate(func(f *prefsFile, _ bool) bool {
+		var kept Folds
+		if f.Folds != nil {
+			kept = Folds(*f.Folds)
+		}
+		folds := change(kept)
+		if slices.Equal(folds.Folded, kept.Folded) && slices.Equal(folds.AsleepOpen, kept.AsleepOpen) {
+			return false
+		}
+		f.Folds = nil
+		if len(folds.Folded)+len(folds.AsleepOpen) > 0 {
+			v := foldsValue(folds)
+			f.Folds = &v
+		}
+		return true
+	})
+}
+
+// LoadPreviewOpen reads whether the preview was left open beside the list, under
+// the same tolerant policy as Load.
+func (s *Store) LoadPreviewOpen() (bool, error) {
+	f, _, err := s.readFile()
+	return bool(f.PreviewOpen), err
+}
+
+// SavePreviewOpen keeps whether the preview is open beside the list. Every other
+// key is left untouched, as Save leaves it.
+func (s *Store) SavePreviewOpen(open bool) error {
+	return s.mutate(func(f *prefsFile, _ bool) bool {
+		f.PreviewOpen = flag(open)
+		return true
+	})
+}
+
+// Save persists the sessions' order, leaving every other key untouched; a
 // malformed prefs.json aborts the write rather than overwriting it.
 func (s *Store) Save(mode SessionListMode) error {
 	return s.mutate(func(f *prefsFile, _ bool) bool {

@@ -55,8 +55,9 @@ type LoadingLabel struct {
 	Counter string
 }
 
-// Message is empty on the normal view; when FailedView populates it, one label
-// carries LabelFailed.
+// Labels leaves out LabelRestoringSessions until a session is being restored:
+// most restarts bring none back. Message is empty on the normal view; when
+// FailedView populates it, one label carries LabelFailed.
 type LoadingProgressView struct {
 	BarFraction float64
 	Labels      []LoadingLabel
@@ -134,6 +135,9 @@ func (p LoadingProgress) view(failedStep int, message string) LoadingProgressVie
 		v.Labels = append(v.Labels, LoadingLabel{Text: LabelWaiting, State: p.waitState()})
 	}
 	for _, text := range labelOrder {
+		if text == LabelRestoringSessions && p.restoreM == 0 && text != failedLabel {
+			continue
+		}
 		state := p.labelState(text)
 		if text == failedLabel {
 			state = LabelFailed

@@ -322,51 +322,18 @@ func TestCloseReport_RevertStands(t *testing.T) {
 	requireSlotCommits(t, persister, slotCommit{slug: commitFailureTarget, member: theme.MemberDark})
 }
 
-func TestCloseReport_ProjectsFlashSlot(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		rows := arrowValidRows(t, 4)
-		persister := &fakeThemePersister{err: errThemeCommitFailed}
-		deps := commitPairPanelDeps(t, rows)
-		deps.ThemePersister = persister
-		m := openCommitPanel(t, deps, PageProjects, rows[1].Slug)
-		m = arrowToThemeRow(t, m, rows[2].Slug)
-
-		m, _ = pressSlotKey(t, m, slotDarkPress)
-		if !m.themeState.commitFailed {
-			t.Fatal("fixture: the commit did not fail, so the close reports nothing")
-		}
-
-		m, cmd := closePanelForTest(t, m)
-
-		requireReportRaised(t, m)
-		requireSingleFlashTick(t, m, cmd)
-		if m.activePage != PageProjects {
-			t.Fatalf("the close moved the active page to %d, want it left on Projects", m.activePage)
-		}
-		role, message, ok := m.activeProjectNoticeBand()
-		if !ok || role != bandWarning || message != wantThemeNotSavedFlash {
-			t.Errorf("the Projects band is (role %v, message %q, ok %v), want (bandWarning, %q, true)", role, message, ok, wantThemeNotSavedFlash)
-		}
-		if got := ansi.Strip(m.viewProjectList()); !strings.Contains(got, wantThemeNotSavedFlash) {
-			t.Errorf("the composed Projects frame carries no %q band:\n%s", wantThemeNotSavedFlash, got)
-		}
-	})
-}
-
 func TestCloseReport_ReachesBandUnderAppliedFilter(t *testing.T) {
-	s := sessionsFlashSurface()
 	m, _ := newFailedCommitModel(t)
-	m.applySessionListSize(m.contentWidth(), m.contentHeight())
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
+	m.applySessionListSize()
 	m = closeThemePanelForTest(t, m)
 
-	m = applyThemeFlashFilter(t, m, s.query, true)
-	if got := s.filterState(m); got != list.FilterApplied {
+	m = applyThemeFlashFilter(t, m, themeFlashQuery, true)
+	if got := m.sessionList.FilterState(); got != list.FilterApplied {
 		t.Fatalf("the sessions filter state is %v, want %v", got, list.FilterApplied)
 	}
-	baseline := s.headerRow(m)
-	if !strings.Contains(ansi.Strip(baseline), filterPromptPrefix+s.query) {
-		t.Fatalf("the filter row does not carry %q, so a comparison against it says nothing: %q", filterPromptPrefix+s.query, ansi.Strip(baseline))
+	baseline := m.sessionsHeader()
+	if !strings.Contains(ansi.Strip(baseline), themeFlashFilter) {
+		t.Fatalf("the filter row does not carry %q, so a comparison against it says nothing: %q", themeFlashFilter, ansi.Strip(baseline))
 	}
 
 	m = pressThemeKey(t, m)
@@ -381,18 +348,18 @@ func TestCloseReport_ReachesBandUnderAppliedFilter(t *testing.T) {
 	m, _ = closePanelForTest(t, m)
 
 	requireReportRaised(t, m)
-	requireBandOwnsTheSlot(t, s, m, wantThemeNotSavedFlash)
-	requireFilterRowUnaffected(t, s, m, baseline, s.query)
-	requireBandAboveTheFilterRow(t, s, m, wantThemeNotSavedFlash, s.query)
-	if got := s.filterState(m); got != list.FilterApplied {
+	requireBandOwnsTheSlot(t, m, wantThemeNotSavedFlash)
+	requireFilterRowUnaffected(t, m, baseline)
+	requireBandAboveThePage(t, m, wantThemeNotSavedFlash)
+	if got := m.sessionList.FilterState(); got != list.FilterApplied {
 		t.Errorf("the report moved the filter state to %v, want it left applied", got)
 	}
 }
 
 func TestCloseReport_SingleClosePath(t *testing.T) {
 	t.Run("one close, one report site", func(t *testing.T) {
-		if got, want := themePanelSeamCallers(t, "closeThemePanel"), []string{"resizeThemePanel", "updateThemePanel"}; !slices.Equal(got, want) {
-			t.Errorf("closeThemePanel is called from %v, want exactly %v — the forced close and `Esc` route through the one close", got, want)
+		if got, want := themePanelSeamCallers(t, "closeThemePanel"), []string{"enterFatal", "resizeThemePanel", "updateThemePanel"}; !slices.Equal(got, want) {
+			t.Errorf("closeThemePanel is called from %v, want exactly %v — a fatal, the forced close and `Esc` route through the one close", got, want)
 		}
 		if got, want := themePanelSeamCallers(t, "reportOutstandingCommitFailure"), []string{"closeThemePanel"}; !slices.Equal(got, want) {
 			t.Errorf("the close report is raised from %v, want exactly %v — it is a step of the single close, never a second raise beside it", got, want)

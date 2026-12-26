@@ -11,7 +11,7 @@ import (
 const keyConfigCheckName = "key config"
 
 // defaultKeyConfigLine is the key-config line of an install that sets no keys.
-const defaultKeyConfigLine = "  ✓ key config: detach alt+d; detach_to_shell alt+shift+d; kill alt+q"
+const defaultKeyConfigLine = "  ✓ key config: detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z"
 
 // doctorKeyConfigReport runs doctor over a healthy install whose prefs.json
 // holds content, and returns the rendered key-config line and the summary.
@@ -71,7 +71,7 @@ func TestDoctorKeyConfig(t *testing.T) {
 
 	t.Run("it passes a config whose every binding parses, naming the keys in effect", func(t *testing.T) {
 		line, summary := doctorKeyConfigReport(t, `{"keys":{"detach":["ALT+x","ctrl+o"],"kill":[]}}`)
-		if want := "  ✓ key config: detach alt+x, ctrl+o; detach_to_shell alt+shift+d; kill off"; line != want {
+		if want := "  ✓ key config: detach alt+x, ctrl+o; detach_to_shell alt+shift+d; kill off; snooze alt+z"; line != want {
 			t.Errorf("key-config line = %q; want %q", line, want)
 		}
 		if want := "  11 checks passed"; summary != want {

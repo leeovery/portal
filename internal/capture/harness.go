@@ -24,6 +24,14 @@ func keyEnter() tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: tea.KeyEnter}
 }
 
+func arrowDown() tea.KeyPressMsg { return tea.KeyPressMsg{Code: tea.KeyDown} }
+
+func arrowLeft() tea.KeyPressMsg { return tea.KeyPressMsg{Code: tea.KeyLeft} }
+
+func keyTab() tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: tea.KeyTab}
+}
+
 // ModelAt drives the model to its captured state with no tea program running.
 // BootstrapCompleteMsg and LoadingMinElapsedMsg are deliberately never sent:
 // loading fixtures stay parked precisely because neither arrives.
@@ -54,10 +62,10 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 	model, _ = model.Update(tea.WindowSizeMsg{Width: w, Height: h})
 
 	sessions, err := f.Lister.ListSessions()
-	model, _ = model.Update(tui.SessionsMsg{Sessions: sessions, Pending: pendingSessionsOf(deps.PendingReader), Err: err})
+	model, _ = model.Update(tui.SessionsMsg{Sessions: sessions, Err: err, Stop: f.stop})
 
-	projects, err := f.projectStore.List()
-	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: projects, Err: err})
+	catalog, err := f.projectStore.Load()
+	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups, Err: err})
 
 	for _, event := range f.loadingEvents {
 		model, _ = model.Update(event)
@@ -68,6 +76,9 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 	var cmd tea.Cmd
 	for _, key := range f.captureKeys {
 		model, cmd = model.Update(key)
+		if f.landsEveryRead {
+			model, cmd = landed(model, cmd), nil
+		}
 	}
 	if f.landsLastKeyRead && cmd != nil {
 		model, _ = model.Update(cmd())
@@ -75,17 +86,23 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 	return model.(tui.Model)
 }
 
-// Read through the reader the model was built with, so the rows' pending state
-// comes off the same seam production's session fetch takes.
-func pendingSessionsOf(r tui.PendingResumeReader) map[string]struct{} {
-	if r == nil {
-		return nil
+// landed is the model once everything cmd leads to has come back.
+func landed(model tea.Model, cmd tea.Cmd) tea.Model {
+	for left := []tea.Cmd{cmd}; len(left) > 0; left = left[1:] {
+		if left[0] == nil {
+			continue
+		}
+		switch msg := left[0]().(type) {
+		case nil:
+		case tea.BatchMsg:
+			left = append(left, msg...)
+		default:
+			var next tea.Cmd
+			model, next = model.Update(msg)
+			left = append(left, next)
+		}
 	}
-	pending, err := r.ListPendingResumeSessions()
-	if err != nil {
-		return nil
-	}
-	return pending
+	return model
 }
 
 // renderSize substitutes whichever dimension the fixture declares for the
@@ -95,8 +112,7 @@ func (f *Fixture) renderSize(w, h int) (int, int) {
 	return substituteDeclaredSize(f.width, f.height, w, h)
 }
 
-// The one substitution rule, shared with the standalone surfaces: a declared
-// dimension replaces the caller's, and a zero one takes it.
+// A declared dimension replaces the caller's, and a zero one takes it.
 func substituteDeclaredSize(declaredW, declaredH, w, h int) (int, int) {
 	if declaredW > 0 {
 		w = declaredW

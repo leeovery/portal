@@ -18,6 +18,7 @@ import (
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -282,6 +283,27 @@ func TestMarkOwed(t *testing.T) {
 		for name, want := range map[string]bool{"since": true, "before": true, "live": false, "_portal-saver": false} {
 			if got, _ := w.lookup(t, name); got.Owed != want {
 				t.Errorf("%s owed = %v, want %v", name, got.Owed, want)
+			}
+		}
+	})
+
+	t.Run("those it finds newly ended record one stop, and one asleep already keeps when it was left", func(t *testing.T) {
+		w := newWorld(t)
+		snoozed := snoozedAt(thisBoot(t, "snoozed"), booted.Add(time.Minute))
+		w.save(t, thisBoot(t, "since"), entry(t, "before"), snoozed)
+		w.clock = booted.Add(time.Hour)
+
+		for range 2 {
+			if err := w.r.MarkOwed(t.Context()); err != nil {
+				t.Fatalf("MarkOwed: %v", err)
+			}
+			w.clock = w.clock.Add(time.Hour)
+		}
+
+		stop := sessionindex.Asleep{At: booted.Add(time.Hour).UTC(), By: sessionindex.AsleepByStop}
+		for name, want := range map[string]sessionindex.Asleep{"since": stop, "before": stop, "snoozed": snoozed.Asleep} {
+			if got, _ := w.lookup(t, name); !got.Asleep.At.Equal(want.At) || got.Asleep.By != want.By {
+				t.Errorf("%s asleep = %+v, want %+v, whatever stops it sleeps through since", name, got.Asleep, want)
 			}
 		}
 	})
@@ -681,6 +703,34 @@ func TestRestore_FailedCreate(t *testing.T) {
 	}
 }
 
+// The command a session was made with is the user's own and may hold a secret,
+// and a failure reaches the log.
+func TestRestore_NamesWhatHoldsASessionsNameAndNothingOfItsCommand(t *testing.T) {
+	const secret = "TOKEN=hunter2"
+	self, err := proctable.Read(os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := newWorld(t)
+	w.save(t, entry(t, "work"))
+	w.createWith(func(_ context.Context, name, _ string, _ []string) (backend.Session, error) {
+		w.fake.Add(backend.Session{Name: name, PID: self.PID, Command: "deploy --now " + secret})
+		return backend.Session{}, errRefused
+	})
+
+	w.r.Restore(t.Context())
+
+	said := w.failureLogged(t, "work").ErrorAttr(t, "error").Error()
+	if want := fmt.Sprintf("runs process %d, a %q, not restore's helper", self.PID, self.Command); !strings.Contains(said, want) {
+		t.Errorf("the failure says %q, want it to say %s", said, want)
+	}
+	for _, word := range []string{secret, "deploy", "--now"} {
+		if strings.Contains(said, word) {
+			t.Errorf("the failure says %q, which quotes %q of its command", said, word)
+		}
+	}
+}
+
 func (w *world) assertFailedKeepingEntry(t *testing.T, saved sessionindex.Entry) {
 	t.Helper()
 	w.failureLogged(t, saved.Name)
@@ -793,14 +843,17 @@ func TestRestore_AsksAgainBeforeJudgingNoSession(t *testing.T) {
 			cancel(errors.New("bootstrap abandoned"))
 			return backend.Session{}, errRefused
 		})
-		r, err := restore.New(restore.Config{Backend: w.witness, StateDir: w.dir, Exe: exe})
+		r, err := restore.New(restore.Config{
+			Backend: w.witness, StateDir: w.dir, Exe: exe,
+			Eager: func() (func(string) bool, error) { return everyOne, nil },
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
 		restore.JudgeByBoot(r, booted)
 		start := time.Now()
 
-		r.Restore(ctx)
+		looking{r}.Restore(ctx)
 
 		if took := time.Since(start); took < time.Second {
 			t.Errorf("Restore took %v, want at least the second between the asks", took)

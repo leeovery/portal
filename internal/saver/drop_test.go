@@ -10,13 +10,15 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/hooks"
+	"github.com/leeovery/portal/internal/hookstest"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
 )
 
 // stageGone seeds an index of two live sessions and gone, whose session of
-// this boot has ended, with the flags, scrollback and screen Portal keeps beside it.
+// this boot has ended, with the flag, scrollback and screen Portal keeps beside it.
 func stageGone(w *world) sessionindex.Entry {
 	w.t.Helper()
 	gone := backend.Session{Name: "gone", Created: w.thisBoot(0), PID: 4000}
@@ -25,7 +27,7 @@ func stageGone(w *world) sessionindex.Entry {
 	w.seed(entryOf(w.live("api", 1)), entryOf(w.live("web", 2)), entry)
 	w.write(entry.ScrollbackFile, "gone's transcript")
 	w.write(entry.ScreenFile, "gone's screen")
-	w.raise(state.ResumePending, "gone")
+	w.raise(state.Hydrating, "gone")
 	return entry
 }
 
@@ -55,8 +57,8 @@ func TestPoll_DropsAnEntryMissingFromTwoPollsTwoMinutesApart(t *testing.T) {
 		if _, ok := w.read(gone.ScreenFile); ok {
 			t.Error("gone's screen is kept, want it forgotten")
 		}
-		if up, _ := state.ResumePending.Exists(w.dir, "gone"); up {
-			t.Error("gone's resume-pending flag is raised still, want it forgotten")
+		if up, _ := state.Hydrating.Exists(w.dir, "gone"); up {
+			t.Error("gone's hydrating flag is raised still, want it forgotten")
 		}
 	})
 
@@ -111,6 +113,7 @@ func TestPoll_DropsAnEntryMissingFromTwoPollsTwoMinutesApart(t *testing.T) {
 		w.poll()
 		w.after(time.Minute)
 
+		w.lower(state.Hydrating, "gone")
 		w.mint("gone")
 		w.fake.Remove("gone")
 		w.after(5 * time.Second)
@@ -174,6 +177,72 @@ func TestPoll_NeverDrops(t *testing.T) {
 				t.Errorf("kept = %+v, %v; want %+v untouched", got, ok, kept)
 			}
 		})
+	}
+}
+
+// An asleep session is one no saver drops, however long it sleeps, nor takes a
+// file or a hook of: only a kill does.
+func TestPoll_KeepsAnAsleepSessionWhole(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		saved func(w *world) sessionindex.Entry
+	}{
+		{"owed a restore, as a bootstrap that found no saver leaves it", func(w *world) sessionindex.Entry {
+			e := labelled(w.thisBoot(0), 1717)
+			e.Owed = true
+			return e
+		}},
+		{"saved before this boot", func(w *world) sessionindex.Entry { return labelled(w.beforeBoot(), 1717) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store, _ := hookstest.StageStore(t, hookstest.Staging{Entries: map[string]string{"api": "claude --resume"}})
+			w := newWorld(t).withHooks(store)
+			asleep := tc.saved(w)
+			w.seed(entryOf(w.live("web", 2)), asleep)
+			w.write(asleep.ScrollbackFile, "its transcript")
+			w.write(asleep.ScreenFile, "its screen")
+
+			w.poll()
+			for range 4 {
+				w.after(dropWait)
+				w.after(100 * 24 * time.Hour)
+			}
+
+			if got, ok := w.entry("api"); !ok || !sameEntry(got, asleep) {
+				t.Errorf("api = %+v, %v; want %+v untouched", got, ok, asleep)
+			}
+			for _, file := range []string{asleep.ScrollbackFile, asleep.ScreenFile} {
+				if _, ok := w.read(file); !ok {
+					t.Errorf("%s is gone, want it kept with its entry", file)
+				}
+			}
+			if hook, err := store.LookupOnResume("api", hooks.ViaInternal); err != nil || hook.Command != "claude --resume" {
+				t.Errorf("api's hook = %+v, %v; want it kept", hook, err)
+			}
+		})
+	}
+}
+
+// A session put to sleep as a poll works from a listing that showed it live is
+// owed its restore still, or the next polls would drop it.
+func TestPoll_NeverRepaysASessionEndedSinceItsListing(t *testing.T) {
+	w := newWorld(t)
+	w.seed(entryOf(w.live("api", 1)), entryOf(w.live("web", 2)))
+	w.poll()
+	w.race.afterList = func() {
+		w.update(func(idx *sessionindex.Index) { idx.Owe("api", w.clock.now()) })
+		w.fake.Remove("api")
+	}
+
+	w.after(5 * time.Second)
+
+	if got := w.owed(); !slices.Equal(got, []string{"api"}) {
+		t.Fatalf("owed = %v, want api, which ended before the poll could confirm it", got)
+	}
+	w.after(5 * time.Second)
+	w.after(dropWait)
+	if _, ok := w.entry("api"); !ok {
+		t.Error("api was dropped, want it asleep")
 	}
 }
 

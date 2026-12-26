@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/leeovery/portal/internal/programstatus"
 )
 
 var (
@@ -33,6 +35,11 @@ var (
 	// answer in time, such as a kill of a wedged session, and by any call on a
 	// session that is held but not answering at all.
 	ErrTimeout = errors.New("backend did not answer in time")
+
+	// ErrKillUnsent is returned, wrapped, by a Kill that failed before it sent
+	// the session anything, so it can't land later. A Kill that failed any
+	// other way, but for ErrNoSuchSession, may have sent it.
+	ErrKillUnsent = errors.New("the kill was never sent")
 
 	// ErrHistoryUnavailable is returned, wrapped, by History when the backend
 	// answered without the session's screen. It is never a blank transcript.
@@ -105,9 +112,6 @@ type Session struct {
 	// Dir is the session's working directory, empty when the backend reports
 	// none it can name on this machine.
 	Dir string
-	// Clients counts the other clients connected to the session as it
-	// answered: attached terminals, and any reader that was mid-call.
-	Clients int
 	// PID is the process the session runs: its command or shell, not the
 	// backend's own process hosting it.
 	PID int
@@ -117,9 +121,6 @@ type Session struct {
 	// for the user's shell.
 	Command string
 }
-
-// Attached reports whether any client is attached.
-func (s Session) Attached() bool { return s.Clients > 0 }
 
 // PortalOwned reports whether the session is one of Portal's own. Listings
 // shown to the user hide these.
@@ -146,43 +147,25 @@ func AskAgain(ctx context.Context, b Backend, name string, wait func(context.Con
 }
 
 // Held reports whether a terminal holds name: b answers the environment of a
-// client leading it, or AttachClients shows a client on a terminal attached
-// to it while the session counts a client. Only an attach sends the backend
-// its environment: a reader (the saver's capture, a preview's read, a
-// listing's probe, a command run in the session) sends none, so even one the
-// backend makes the leader answers none, and no reader is an attach on a
-// terminal, so none holds a session. A Portal runner's client always tracks a
-// variable of its own and a raw attach tracks the backend's default list, so
-// each answers one; a raw one started with no variables to track answers
-// none, and holds the session only as AttachClients shows it. The leader
-// counts a client switched onto name from another session, whose process
-// still names the one it left; and that process holds the session it left
-// only while something else is connected there. Either way of holding it is
-// enough; what neither read can tell is an error.
+// client leading it, or Attached counts a terminal on it. Only an attach sends
+// the backend its environment: a reader (the saver's capture, a preview's read,
+// a listing's probe, the daemon's listener, a command run in the session) sends
+// none, so even one the backend makes the leader answers none, and none of them
+// is an attach, so none holds a session. A Portal runner's client always tracks
+// a variable of its own and a raw attach tracks the backend's default list, so
+// each answers one; a raw one started with no variables to track answers none,
+// and holds the session only as Attached counts it. Either way of holding it is
+// enough; what neither read can tell is an error, and no terminal.
 func Held(ctx context.Context, b Backend, name string) (bool, error) {
 	leader, leaderErr := b.LeaderEnv(ctx, name)
 	if len(leader) > 0 {
 		return true, nil
 	}
-	attached, err := attachedTerminal(ctx, b, name)
-	if attached {
+	attached, err := b.Attached()
+	if attached[name] > 0 {
 		return true, nil
 	}
 	return false, errors.Join(leaderErr, err)
-}
-
-// attachedTerminal reports whether AttachClients shows a client on a
-// terminal attached to name while the session counts a client.
-func attachedTerminal(ctx context.Context, b Backend, name string) (bool, error) {
-	terminals, err := b.AttachClients(name)
-	if err != nil || len(terminals) == 0 {
-		return false, err
-	}
-	s, err := b.Session(ctx, name)
-	if err != nil {
-		return false, err
-	}
-	return s.Attached(), nil
 }
 
 // Pause waits d, or until ctx ends, returning its cause then.
@@ -261,6 +244,47 @@ type ClientProcess struct {
 	Env []string
 }
 
+// Process names one process: its pid, and when it started, which tells it from a
+// later one given the same pid. The zero Process names none.
+type Process struct {
+	PID     int       `json:"pid"`
+	Started time.Time `json:"started"`
+}
+
+// Same reports whether p and q name one process.
+func (p Process) Same(q Process) bool { return p.PID == q.PID && p.Started.Equal(q.Started) }
+
+// Work is a session, as List answered it, whose work's directory is asked for.
+type Work struct {
+	Session Session
+	// Program is the process known to do the work, which nothing in the
+	// foreground of the session's terminal need be; 0 when none is known.
+	Program int
+}
+
+// SocketFile is one socket file, == to itself alone: a session made again under
+// a name has another.
+type SocketFile struct {
+	Device, Inode uint64
+	// Made is when it was made, in nanoseconds since the epoch: a filesystem may
+	// give an inode again.
+	Made int64
+}
+
+// Listening is a connection to a session that reads what the session prints.
+type Listening interface {
+	// Hear hands report each program's report of what it is doing that the
+	// session prints from here on, in order, until the connection ends, and
+	// returns why it did, never nil: the context's cause, ErrNoSuchSession once
+	// the session has ended, or anything else for a connection dropped, which
+	// Listen can make again. It reads without a pause but for report, which must
+	// not wait on anything: the backend keeps for the listener, without limit,
+	// whatever the session prints that it is yet to read.
+	Hear(report func(programstatus.Report)) error
+	// Close ends the connection.
+	Close() error
+}
+
 // Backend is the session backend. Every call that reaches the backend takes a
 // context and fails with its cause once it ends; each also has a ceiling of
 // its own, past which it fails with ErrTimeout. List differs on both counts.
@@ -276,6 +300,10 @@ type Backend interface {
 	// spelling is a *HeldAsError; a session that does not answer is
 	// ErrTimeout, never a Session with only its name.
 	Session(ctx context.Context, name string) (Session, error)
+	// Sockets is the socket file of every session the backend may hold, Portal's
+	// own included, by name, asking none of them: so a session that doesn't
+	// answer is among them, and one whose daemon died, leaving its socket.
+	Sockets() (map[string]SocketFile, error)
 	// Exists reports whether the backend holds a live session of exactly this
 	// name. A session it can tell neither live nor gone is ErrTimeout.
 	Exists(ctx context.Context, name string) (bool, error)
@@ -297,10 +325,21 @@ type Backend interface {
 	// same name can win, and this call then briefly attaches to its session
 	// and returns the same refusal.
 	Create(ctx context.Context, name, dir string, command []string, env ...string) (Session, error)
+	// KeepingEnv is this backend, but that each session its Create makes
+	// inherits, of this process's environment, only the variables keep reports
+	// by name. What Create is handed, and what the session is reached by, are
+	// set in it all the same.
+	KeepingEnv(keep func(name string) bool) Backend
 	// AttachCommand is the process that attaches the caller's terminal to the
 	// live session of exactly this name, or, run inside a session, switches
 	// that session's clients to it, as its Switches says.
 	AttachCommand(ctx context.Context, name string) (Command, error)
+	// UnseenAttach is the process that attaches a terminal of Portal's own,
+	// which nobody sees, to the live session of exactly this name. Unlike
+	// AttachCommand's it attaches that terminal wherever this runs, so inside a
+	// session it never moves that session's terminals. It refuses the session it
+	// runs in, whose own output it would feed back into it.
+	UnseenAttach(ctx context.Context, name string) (Command, error)
 	// Track is command, an attach command, with name set to value in its
 	// environment and tracked: LeaderEnv reports it while the client the
 	// command attaches leads the session. The given command is unchanged.
@@ -314,20 +353,56 @@ type Backend interface {
 	// with. A process that might be one and can't be read fails the search
 	// with ErrUnreadableClient.
 	AttachClients(name string) ([]ClientProcess, error)
+	// Attached is how many terminals are attached to each session, those with
+	// none left out, as the processes and the connections each holds show it. It
+	// counts attaches alone, whoever asks, and none that reads no terminal: no
+	// reader's connection, nor the daemon's listener's, whether or not that daemon
+	// still runs, nor what Create attaches to make its session, whatever it is run
+	// from. A terminal a Detach has just dropped may be counted for a moment. Where
+	// one that may be attached can't be read, it fails, with ErrUnreadableClient,
+	// beside what it could tell.
+	Attached() (map[string]int, error)
+	// Listen connects to the live session of exactly this name to hear what it
+	// prints from then on, until ctx ends or the session drops the connection,
+	// as it does every client's at a Detach. The session takes it for no
+	// terminal: the listener never leads it, sizes it or types into it, and what
+	// the backend answers a program for want of a terminal it still answers.
+	// The caller closes the Listening. It fails as Session does, but that a
+	// session which doesn't answer is still listened to.
+	Listen(ctx context.Context, name string) (Listening, error)
+	// Foreground is the programs each of sessions runs in the foreground of its
+	// terminal, by name, in one read of the processes and asking no session: the
+	// first on the way down from its shells that is no shell, whose own children
+	// aren't told. It is one alone, or several that nothing tells apart, as the
+	// programs of a pipeline are, or a script's and a helper it started beside it.
+	// A session with nothing there but its shell is left out. It fails when no
+	// process can be read.
+	Foreground(sessions []Session) (map[string][]Process, error)
 	// ReachEnv is what another process needs in its environment, as NAME=value
 	// entries, to reach the sessions this backend reaches.
 	ReachEnv() []string
-	// WorkDir is the directory the session's work runs in: that of the
-	// process the session runs, or, while that process is a shell with one
-	// live child on the way to the foreground of the session's terminal (in
-	// its foreground group, or an ancestor of a process there, as a shell
-	// nested in another's job is), of the process reached by following each
+	// WorkDir is the directory the session's work runs in. For a session made in
+	// the last few seconds, whose login shell may still be starting, that is its
+	// Dir, with no process read. Otherwise, or when such a session records none,
+	// it is that of the process the session runs, or, while that process is a
+	// shell with one live child on the way to the foreground of the session's
+	// terminal (in its foreground group, or an ancestor of a process there, as a
+	// shell nested in another's job is), of the process reached by following each
 	// such child down, as a command under Portal's wrappers or a shell's
-	// foreground job runs. When that is the session's
-	// Dir under another spelling, it is Dir's spelling. Where no process can
-	// be read it is the session's Dir, "" with no error when the session
-	// records none. It fails as Session does.
+	// foreground job runs. When that is the session's Dir under another spelling,
+	// it is Dir's spelling. Where no process can be read it is the session's Dir,
+	// "" with no error when the session records none. It fails as Session does.
 	WorkDir(ctx context.Context, name string) (string, error)
+	// WorkDirs is the directory each of works runs in, by its session's name:
+	// its Program's own, or else as WorkDir finds the session's, in one read of
+	// the processes for them all, and asking no session. Either is spelled as
+	// WorkDir spells one. A session made in the last few seconds is where its
+	// Dir says, whatever its Program, and one that records none is left out,
+	// where WorkDir looks it up: a caller of WorkDirs keeps the directory it
+	// has for one left out. A directory that can't be read is left out too,
+	// rather than given as the session's Dir. It fails when no process can be
+	// read.
+	WorkDirs(ctx context.Context, works []Work) (map[string]string, error)
 	// ReportDir tells the session that it works in dir, as a shell's prompt
 	// does, so every client attached to it, and every one that attaches
 	// later, is told too, and Session reports dir as its Dir when it fits
@@ -336,7 +411,8 @@ type Backend interface {
 	// told it. It refuses a dir that is not absolute, and otherwise fails as
 	// Session does; on ErrTimeout the report may still land later.
 	ReportDir(ctx context.Context, name, dir string) error
-	// Kill ends the session. On ErrTimeout the kill may still land later.
+	// Kill ends the session. On ErrTimeout the kill may still land later, but
+	// for an error that is ErrKillUnsent too.
 	Kill(ctx context.Context, name string) error
 	// Detach detaches every client of the session. On ErrTimeout the detach
 	// may still land later.

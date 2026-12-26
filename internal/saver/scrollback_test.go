@@ -128,38 +128,23 @@ func TestPoll_CapturesScrollback(t *testing.T) {
 		}
 	})
 
-	for _, flag := range []state.SessionFlag{state.Hydrating, state.ResumePending} {
-		t.Run("a session flagged "+string(flag)+" is not captured until the poll after the one that finds the flag gone", func(t *testing.T) {
-			w := newWorld(t)
-			api := w.live("api", 1)
-			w.fake.SetHistory("api", []byte(panel))
-			w.raise(flag, "api")
+	t.Run("a session Portal is restoring is not captured until its flag is gone", func(t *testing.T) {
+		w := newWorld(t)
+		api := w.live("api", 1)
+		w.fake.SetHistory("api", []byte("half a replay"))
+		w.raise(state.Hydrating, "api")
 
-			w.poll()
-			if calls := w.fake.CallsTo(backendtest.OpHistory); len(calls) != 0 {
-				t.Errorf("History asked %+v of a flagged session, want nothing", calls)
-			}
-			if got, _ := w.entry("api"); got.ScrollbackFile != "" {
-				t.Errorf("ScrollbackFile = %q, want none", got.ScrollbackFile)
-			}
+		w.poll()
+		if calls := w.fake.CallsTo(backendtest.OpHistory); len(calls) != 0 {
+			t.Errorf("History asked %+v of a flagged session, want nothing", calls)
+		}
+		assertSaved(w, api, "", "")
 
-			// The flag goes with the panel still on the screen.
-			w.lower(flag, "api")
-			mark := w.mark()
-			w.after(5 * time.Second)
-			if calls := w.calls(backendtest.OpHistory, mark); len(calls) != 0 {
-				t.Errorf("History asked %+v by the first poll to find the flag gone, want nothing", calls)
-			}
-			assertSaved(w, api, "", "")
-			if _, ok := w.read(screenFile(t, api)); ok {
-				t.Error("the panel was written, want nothing")
-			}
-
-			w.fake.SetHistory("api", []byte("the session's own"))
-			w.after(5 * time.Second)
-			assertSaved(w, api, "the session's own", "")
-		})
-	}
+		w.lower(state.Hydrating, "api")
+		w.fake.SetHistory("api", []byte("the session's own"))
+		w.after(5 * time.Second)
+		assertSaved(w, api, "the session's own", "")
+	})
 
 	for _, tc := range []struct {
 		name  string
@@ -282,9 +267,6 @@ func TestPoll_CapturesScrollback(t *testing.T) {
 // vim set, the alternate screen among them, then that screen alone.
 const inVim = "\x1b[?1h\x1b[?66h\x1b[?1049halt line\r\n\x1b[0m\x1b[38;5;12m~\x1b[0m\x1b[2;1H\x1b[0m"
 
-// panel is a history as zmx gives it for a session on its resume panel.
-const panel = "\x1b[?1049h\x1b[?25lresume panel\x1b[1;1H\x1b[0m"
-
 // undrawn is a history as zmx gives it for a session whose program has yet to
 // draw anything.
 const undrawn = "\x1b[1;1H\x1b[0m\x1b]7;file://example-host/srv/api\x1b\\"
@@ -321,6 +303,27 @@ func assertSaved(w *world, s backend.Session, transcript, screen string) {
 		if got, _ := w.read(saved.file); got != saved.want {
 			w.t.Errorf("%s's %s = %q, want %q", s.Name, saved.what, got, saved.want)
 		}
+	}
+}
+
+// A poll every 5 s does nothing most of the time, and must cost next to
+// nothing: read once for each session, the index of many costs the square of
+// them.
+func TestPoll_WithNothingDueReadsTheIndexNoMoreForMoreSessions(t *testing.T) {
+	quiet := func(sessions int) float64 {
+		w := newWorld(t)
+		for i := range sessions {
+			w.live(fmt.Sprintf("s%02d", i), i)
+			w.fake.SetHistory(fmt.Sprintf("s%02d", i), []byte("the screen"))
+		}
+		w.poll()
+		return testing.AllocsPerRun(10, func() { w.poll() })
+	}
+
+	few, many := quiet(5), quiet(50)
+
+	if many > 20*few {
+		t.Errorf("a quiet poll makes %.0f allocations over 50 sessions and %.0f over 5, want them to grow with the sessions alone", many, few)
 	}
 }
 
@@ -376,7 +379,7 @@ func TestPoll_SavesTheAlternateScreenApart(t *testing.T) {
 		w := newWorld(t)
 		api := w.live("api", 1)
 		w.fake.SetHistory("api", []byte(inVim))
-		w.race.afterHistory = func(string) { w.raise(state.ResumePending, "api") }
+		w.race.afterHistory = func(string) { w.raise(state.Hydrating, "api") }
 
 		w.poll()
 
@@ -446,8 +449,7 @@ func TestPoll_KeepsTheSavedScreenAcrossARestore(t *testing.T) {
 		w.write(saved.ScrollbackFile, "the main screen")
 		w.write(saved.ScreenFile, inVim)
 		api = w.live("api", 1)
-		w.fake.SetHistory("api", []byte(panel))
-		w.raise(state.ResumePending, "api")
+		w.raise(state.Hydrating, "api")
 
 		w.poll()
 		w.after(time.Minute)
@@ -457,10 +459,9 @@ func TestPoll_KeepsTheSavedScreenAcrossARestore(t *testing.T) {
 			t.Fatalf("api = %+v, want the live creation adopted, naming what was saved", got)
 		}
 		if screen, _ := w.read(saved.ScreenFile); screen != inVim {
-			t.Fatalf("the saved screen = %q while the session waits, want it kept", screen)
+			t.Fatalf("the saved screen = %q while the session is restored, want it kept", screen)
 		}
-		w.lower(state.ResumePending, "api")
-		w.after(5 * time.Second)
+		w.lower(state.Hydrating, "api")
 		return w, saved, api
 	}
 	assertGone := func(t *testing.T, w *world, file string) {
@@ -545,7 +546,7 @@ func TestPoll_ClearsTheScreenOfASessionBackOnItsMainScreen(t *testing.T) {
 		w := newWorld(t)
 		api := stageInVim(w)
 		w.fake.SetHistory("api", []byte("the main screen"))
-		w.race.afterHistory = func(string) { w.raise(state.ResumePending, "api") }
+		w.race.afterHistory = func(string) { w.raise(state.Hydrating, "api") }
 
 		w.after(time.Minute)
 
@@ -837,11 +838,11 @@ func TestPoll_RemovesScrollbackNoEntryNames(t *testing.T) {
 			t.Fatalf("api = %+v, want the live creation adopted, naming the saved transcript", got)
 		}
 
-		w.lower(state.Hydrating, "api")
-		w.after(5 * time.Second)
 		if _, ok := w.read(saved.ScrollbackFile); !ok {
 			t.Fatal("the saved transcript went with the entry naming it still")
 		}
+
+		w.lower(state.Hydrating, "api")
 		w.after(5 * time.Second)
 		if got, _ := w.entry("api"); got.ScrollbackFile != scrollbackFile(t, api) {
 			t.Errorf("ScrollbackFile = %q, want the live creation's own", got.ScrollbackFile)
@@ -923,8 +924,8 @@ func TestPoll_KeepsWhatItSavedOnceTheIndexNoLongerNamesIt(t *testing.T) {
 	// of the index can tell its transcript from one replaced.
 	for _, restored := range []struct {
 		name    string
-		waiting bool
-	}{{"waits on its resume panel", true}, {"has been full-screen since", false}} {
+		flagged bool
+	}{{"is being restored", true}, {"has been full-screen since", false}} {
 		for _, then := range []struct {
 			name string
 			come func(w *world)
@@ -945,15 +946,15 @@ func TestPoll_KeepsWhatItSavedOnceTheIndexNoLongerNamesIt(t *testing.T) {
 				w.seed(saved)
 				w.write(saved.ScrollbackFile, "the transcript restore replayed")
 				w.live("api", 1)
-				if restored.waiting {
-					w.raise(state.ResumePending, "api")
+				if restored.flagged {
+					w.raise(state.Hydrating, "api")
 				}
 				w.fake.SetHistory("api", []byte(inVim))
 				w.poll()
 
 				aside(w)
 				w.pollFor(5 * time.Minute)
-				w.lower(state.ResumePending, "api")
+				w.lower(state.Hydrating, "api")
 				then.come(w)
 				w.fake.SetHistory("api", []byte("a fresh prompt"))
 				w.pollFor(5 * time.Minute)
@@ -1028,7 +1029,7 @@ func TestPoll_KeepsWhatItSavedOnceTheIndexNoLongerNamesIt(t *testing.T) {
 		w := newWorld(t)
 		api := stageCaptured(w, "the screen")
 		w.seed(entryOf(api))
-		w.raise(state.ResumePending, "api")
+		w.raise(state.Hydrating, "api")
 
 		w.after(5 * time.Second)
 

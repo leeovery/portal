@@ -148,7 +148,7 @@ func TestConstruction_ConstantWinsOverStaleSlots(t *testing.T) {
 // fixing the theme file would no longer restore the theme, the name having
 // already been overwritten.
 func TestConstruction_UnloadableNominationFallsBackWithoutWriting(t *testing.T) {
-	const content = `{"session_list_mode":"by-tag","theme":"no-such-theme"}`
+	const content = `{"session_list_mode":"by-group","theme":"no-such-theme"}`
 	setPrefsFile(t, content)
 	sink := logtest.Install(t)
 
@@ -304,7 +304,7 @@ func TestConstruction_NoColorLoadsBothSelectsDark(t *testing.T) {
 	m := buildTUIModel(deps, pickerLanding{}, nil)
 
 	assertPaintedCanvas(t, m, nil)
-	if content := m.View().Content; !strings.Contains(content, "Sessions") {
+	if content := m.View().Content; !strings.Contains(content, "by state") {
 		t.Errorf("the first NO_COLOR frame painted no real content; want the gate skipped rather than pending")
 	}
 }
@@ -350,7 +350,7 @@ func TestOpenTUI_FatalBeforeModelConstruction(t *testing.T) {
 	withOpenDeps(t, OpenDeps{ThemeLoader: brokenBuiltinLoader(theme.DefaultDarkSlug)})
 	withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
 
-	withFuncSeam(t, &runProgramFunc, func(tui.Model) (tea.Model, error) {
+	withFuncSeam(t, &runProgramFunc, func(tui.Model, <-chan struct{}) (tea.Model, error) {
 		t.Error("the picker ran; the fatal must stop the launch before a model is made")
 		return nil, nil
 	})

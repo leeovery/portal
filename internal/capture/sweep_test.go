@@ -33,21 +33,28 @@ var ownersSizes = []Size{
 }
 
 // sweptFully are the drawings swept across the whole grid, one for each kind
-// of page the picker draws and one for each resume renderer, by the kind each
-// stands for. Every other drawing is swept at the owner's sizes alone.
+// of page the picker draws, by the kind each stands for. Every other drawing is
+// swept at the owner's sizes alone.
 var sweptFully = map[string]string{
-	"sessions-flat":             "the flat list",
-	"sessions-by-project":       "the list by project",
-	"sessions-by-tag":           "the list by tag",
-	"sessions-paged":            "the paged list",
+	"sessions-by-state":         "the list by state",
+	"sessions-by-group":         "the list by group",
+	"sessions-most-recent":      "the list by most recent",
+	"sessions-one-group":        "one group alone",
+	"sessions-few":              "a list that fits",
 	"sessions-search-results":   "a session search",
+	"sessions-no-matches":       "a filter nothing matches, beside the preview",
+	"sessions-finding":          "the list while finding",
+	"sessions-restarted":        "the list after a restart",
 	"sessions-startup-warnings": "a page under the start-up warnings",
-	"projects":                  "the Projects page",
-	"preview-screen":            "the preview",
+	"new-session":               "the new-session card",
+	"project-card":              "a project's card",
+	"groups":                    "the groups card",
+	"group-card":                "a group's card",
+	"group-delete-long":         "a prompt",
+	"preview-screen":            "the preview of a short screen",
+	"preview-beside":            "the preview of a full one",
 	"loading-screen":            "the loading page",
 	"theme-panel-adaptive-pair": "the theme panel",
-	resumeWaitingSurface:        "the resume panel",
-	resumeDiscardSurface:        "the discard confirmation",
 }
 
 // tallest is the height every shorter draw's chrome and cursor are held to:
@@ -66,23 +73,20 @@ const chromeFloor = 12
 type swept struct {
 	name string
 	// names are what a row may cut: sessions' names and labels, their
-	// directories' last parts, and projects' names, paths' last parts and tags.
+	// directories' last parts, and projects' names, paths' last parts and groups.
 	names []string
 	sizes []Size
 	at    map[Size]reading
-	// picker is a page of the picker, with a header, a footer and a cursor; a
-	// resume surface is a card drawn into a pane, with none of them.
-	picker bool
-	tall   map[int]reading
+	tall  map[int]reading
 	// fresh are, of a drawing sweptFresh names, its draws built at each size
 	// rather than resized to it.
 	fresh map[Size]reading
 }
 
 // sweptFresh are the drawings whose list is filtered as they're built, read
-// built at each size as well as resized to it: a filter's matches are paged
+// built at each size as well as resized to it: a filter's matches are laid out
 // on a path a resize doesn't take.
-var sweptFresh = []string{"sessions-filtering", "sessions-search-results", "sessions-search-home"}
+var sweptFresh = []string{"sessions-filtering", "sessions-no-matches", "sessions-finding", "sessions-found-last-killed", "sessions-search-results", "sessions-search-home"}
 
 // reading is a draw as the rules read it: how it misfits its terminal, ""
 // where it fits; its rows as plain text; and its cursor's row, as cursorOf
@@ -145,7 +149,7 @@ func sweptDrawing(name string, th theme.Theme) (swept, error) {
 				return swept{}, err
 			}
 		}
-		if _, drawn := d.tall[at.Width]; d.picker && !drawn {
+		if _, drawn := d.tall[at.Width]; !drawn {
 			if d.tall[at.Width], err = readingOf(draw, Size{Width: at.Width, Height: tallest}, th, d.names); err != nil {
 				return swept{}, err
 			}
@@ -157,14 +161,11 @@ func sweptDrawing(name string, th theme.Theme) (swept, error) {
 // drawerOf is the drawing's draw at a size, as View's raw content, filling in
 // what its world gives the sweep.
 func drawerOf(d *swept, th theme.Theme) (func(w, h int) string, error) {
-	if s, ok := SurfaceByName(d.name); ok {
-		return func(w, h int) string { return surfaceAt(s, th, w, h) }, nil
-	}
 	f, err := FixtureByName(d.name)
 	if err != nil {
 		return nil, err
 	}
-	d.names, d.picker, d.tall = knownNames(f), true, make(map[int]reading)
+	d.names, d.tall = knownNames(f), make(map[int]reading)
 	return drawnAt(f, th), nil
 }
 
@@ -195,14 +196,6 @@ func builderOf(d *swept, th theme.Theme) (func(w, h int) string, error) {
 	return func(w, h int) string { return f.modelAt(f.Deps(th), w, h).View().Content }, nil
 }
 
-// surfaceAt is the resume surface drawn by its renderer at the size given,
-// its pinned size passed over.
-func surfaceAt(s *Surface, th theme.Theme, w, h int) string {
-	seed := s.WithTheme(th, false).screen
-	seed.Width, seed.Height = w, h
-	return s.draw(seed)
-}
-
 // sweepSizes are the whole grid and the owner's sizes, where a drawing is
 // swept fully; else the owner's sizes alone.
 func sweepSizes(fully bool) []Size {
@@ -228,7 +221,9 @@ func knownNames(f *Fixture) []string {
 	}
 	for _, p := range f.projectStore.projects {
 		names = append(names, p.Name, path.Base(p.Path))
-		names = append(names, p.Tags...)
+	}
+	for _, g := range f.projectStore.groups {
+		names = append(names, g.Name)
 	}
 	names = slices.DeleteFunc(names, func(n string) bool { return n == "" || n == "." || n == "/" })
 	slices.Sort(names)
@@ -270,7 +265,9 @@ func plainRows(content string, height int) []string {
 }
 
 // cursorOf is the text the picker's cursor row shows, as selectedRun reads
-// it, where it shows a name the world gives; "" where no row does.
+// it, or, with no row on the selection's background, as under NO_COLOR, as
+// barRun does, where it shows a name the world gives; "" where no row does. A
+// notice band has a bar of its own.
 func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 	if len(names) == 0 {
 		return "", nil
@@ -280,17 +277,19 @@ func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 		return "", err
 	}
 	selection := colourOf(th.BgSelection.Color())
-	for _, row := range g {
-		if text := selectedRun(row, selection); text != "" && showsAName(text, names) {
-			return text, nil
+	selected := func(row []cell) string { return selectedRun(row, selection) }
+	for _, read := range []func([]cell) string{selected, barRun} {
+		for _, row := range g {
+			if text := read(row); text != "" && showsAName(text, names) {
+				return text, nil
+			}
 		}
 	}
 	return "", nil
 }
 
 // selectedRun is the row's first run of cells on the selection's background,
-// as text, trimmed; or, where none is, as under NO_COLOR, the row from its
-// selector bar on.
+// as text, trimmed.
 func selectedRun(row []cell, selection colour) string {
 	var run strings.Builder
 	for _, c := range row {
@@ -301,14 +300,17 @@ func selectedRun(row []cell, selection colour) string {
 			continue
 		}
 		if c.glyph != continuation {
-			run.WriteRune(c.glyph)
+			run.WriteString(c.glyph)
 		}
 	}
-	if run.Len() > 0 {
-		return strings.TrimSpace(run.String())
-	}
+	return strings.TrimSpace(run.String())
+}
+
+// barRun is the row from its selector bar on.
+func barRun(row []cell) string {
 	if _, bar, ok := strings.Cut(grid{row}.text()[0], "▌"); ok {
-		return strings.TrimSpace("▌" + bar)
+		row, _, _ := strings.Cut(bar, "│")
+		return strings.TrimSpace("▌" + row)
 	}
 	return ""
 }
@@ -372,11 +374,12 @@ func TestEveryDrawingFitsItsTerminalAtEverySweptSize(t *testing.T) {
 // draws on them.
 func TestNoPageDrawsOnItsChromeAtAnySweptHeight(t *testing.T) {
 	sweepRule(t, ruleChrome, func(d swept, at Size) string {
-		if !d.picker || at.Height < chromeFloor {
+		if at.Height < chromeFloor {
 			return ""
 		}
 		rows, tall := d.at[at].rows, d.tall[at.Width].rows
-		header, footer, tallFooter := tui.Vinset, at.Height-1-tui.Vinset, tallest-1-tui.Vinset
+		header, foot := headGutter(tall), footGutter(tall)
+		footer, tallFooter := at.Height-1-foot, tallest-1-foot
 		switch {
 		case rows[header] != tall[header]:
 			return fmt.Sprintf("the header reads %q, want %q", rows[header], tall[header])
@@ -387,15 +390,35 @@ func TestNoPageDrawsOnItsChromeAtAnySweptHeight(t *testing.T) {
 	})
 }
 
-// R6: every page of the picker whose list fits on one page as tall as
-// everything fits draws its pagination dots, at every height it's swept at
-// from chromeFloor up, exactly when its items outgrow the rows its list has
-// there: resized, and for the drawings sweptFresh names built at the size
-// too.
-func TestEveryListPagesExactlyWhenItsItemsOutgrowItsRows(t *testing.T) {
+// coversScreen is whether a page is a preview over the whole screen, whose box
+// begins on the terminal's first row and whose keys are on its last.
+func coversScreen(tall []string) bool { return strings.HasPrefix(tall[0], "╭") }
+
+// headGutter is the rows a page keeps clear over its header, by its tall draw.
+func headGutter(tall []string) int {
+	if coversScreen(tall) {
+		return 0
+	}
+	return tui.Vinset
+}
+
+// footGutter is the rows a page keeps clear under its last, by its tall draw: none
+// where that is the list's keys, on the terminal's last row.
+func footGutter(tall []string) int {
+	if coversScreen(tall) || isFooterRule(pageOf(tall[len(tall)-2])) {
+		return 0
+	}
+	return tui.Vinset
+}
+
+// R6: every page of the picker whose list fits as tall as everything fits says
+// there is more of it, by how many are below, at every height it's swept at from
+// chromeFloor up, exactly when its items outgrow the rows its list has there:
+// resized, and for the drawings sweptFresh names built at the size too.
+func TestEveryListSaysThereIsMoreExactlyWhenItsItemsOutgrowItsRows(t *testing.T) {
 	judged := 0
-	sweepRule(t, rulePaging, func(d swept, at Size) string {
-		if !d.picker || at.Height < chromeFloor {
+	sweepRule(t, ruleMore, func(d swept, at Size) string {
+		if at.Height < chromeFloor {
 			return ""
 		}
 		tall := d.tall[at.Width].rows
@@ -407,7 +430,7 @@ func TestEveryListPagesExactlyWhenItsItemsOutgrowItsRows(t *testing.T) {
 			if !ok {
 				continue
 			}
-			problem, read := pagingMisdrawn(r.rows, tall, at.Height, d.names, d.name == cutsItsBand)
+			problem, read := moreMisdrawn(r.rows, tall, d.names, slices.Contains(cutTheirBand, d.name))
 			if read {
 				judged++
 			}
@@ -422,44 +445,84 @@ func TestEveryListPagesExactlyWhenItsItemsOutgrowItsRows(t *testing.T) {
 	}
 }
 
-// cutsItsBand is the one drawing whose notice band takes fewer rows on a short
+// cutTheirBand are the drawings whose notice band takes fewer rows on a short
 // terminal, by design.
-const cutsItsBand = "sessions-startup-warnings"
+var cutTheirBand = []string{"sessions-startup-warnings", "sessions-restarted", "sessions-one-group"}
 
-// pagingMisdrawn is how a page h rows tall, as rows reads it, draws its
-// pagination dots other than exactly when the items the tall draw shows
-// outgrow the rows its list has: the rows from the items' first to the
-// footer's rule, but the one bubbles/list keeps under them. read is whether
-// the page has a list the rule can read: a footer's rule in both draws, and
-// in the tall one a block of rows over the rule showing a known name, with no
-// dots under it. A notice band takes the rows it takes in the tall draw, unless
-// bandCut allows it fewer, starting the list that much higher.
-func pagingMisdrawn(rows, tall []string, h int, names []string, bandCut bool) (problem string, read bool) {
-	tallRule, rule := tallest-2-tui.Vinset, h-2-tui.Vinset
+// drawnList is where a page draws its list: its first row, and the footer's
+// rule, two under the last.
+type drawnList struct{ from, rule int }
+
+func (l drawnList) room() int { return l.rule - 1 - l.from }
+
+// moreMisdrawn is how a page, as rows reads it, says there is more of its list
+// other than exactly when the items the tall draw shows outgrow the rows it
+// has. read is whether the page has a list the rule can read: a footer's rule in
+// both draws; in the tall one, rows over it showing a known name, with nothing
+// said of more, and more than word that nothing matches; and in both the list at
+// its top, uncovered by the theme panel, since a row's right end says it. A notice
+// band takes the rows it takes in the tall draw, unless bandCut allows it fewer,
+// starting the list that much higher.
+func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, read bool) {
+	tallRule, rule := len(tall)-2, len(rows)-2
 	if !isFooterRule(pageOf(tall[tallRule])) || !isFooterRule(pageOf(rows[rule])) {
 		return "", false
 	}
-	first, last, ok := itemBlock(tall[:tallRule], names)
-	if !ok || slices.ContainsFunc(tall[first:tallRule], isDotsRow) {
+	if slices.ContainsFunc(tall, func(row string) bool { return strings.Contains(row, "No sessions match") }) {
+		return "", false
+	}
+	bottom, ok := lastItem(tall[:tallRule], names)
+	if !ok {
+		return "", false
+	}
+	first, last := tui.Vinset+headerRows+bandRows(tall), lastSession(tall[:bottom+1])
+	if slices.ContainsFunc(tall[first:tallRule], saysMore) || slices.ContainsFunc(tall, saysNoneMatch) {
 		return "", false
 	}
 	band, tallBand := bandRows(rows), bandRows(tall)
 	if band != tallBand && !bandCut {
 		return fmt.Sprintf("its notice band takes %d rows, want %d", band, tallBand), true
 	}
-	start := first - tallBand + band
-	items, room := last-first+1, rule-1-start
-	if dots := slices.ContainsFunc(rows[start:rule], isDotsRow); dots != (items > room) {
-		return fmt.Sprintf("%d rows of items, %d rows for them, draws dots %t", items, room, dots), true
+	list := drawnList{from: first - tallBand + band, rule: rule}
+	if !atItsTop(rows[list.from], tall[first]) {
+		return "", false
+	}
+	items := last - first + 1
+	if more := slices.ContainsFunc(rows[list.from:rule], saysMore); more != (items > list.room()) {
+		return fmt.Sprintf("%d rows of items, %d rows for them, says there is more %t", items, list.room(), more), true
 	}
 	return "", true
 }
 
+// atItsTop reports whether row, a scrolling list's first, is the first of the
+// list, as the tall draw has it, but for what it says of those below; false with
+// the theme panel over its end.
+func atItsTop(row, first string) bool {
+	said, _, _ := strings.Cut(row, "▼")
+	return !strings.Contains(row, "│") && strings.HasPrefix(first, strings.TrimRight(said, " "))
+}
+
+// lastSession is the last row of the list that is a session or stands for some:
+// not the line of groups hidden, which nothing counts as more.
+func lastSession(rows []string) int {
+	last := len(rows) - 1
+	if strings.Contains(rows[last], " hidden: ") {
+		last--
+		for pageOf(rows[last]) == "" {
+			last--
+		}
+	}
+	return last
+}
+
+// headerRows are what every page has between its gutter and its notice band or
+// list: its header, the rule under it and a blank.
+const headerRows = 3
+
 // bandRows is how many rows the page's notice band takes under the header, its
 // blank among them.
 func bandRows(rows []string) int {
-	const header = 3
-	under := rows[tui.Vinset+header:]
+	under := rows[tui.Vinset+headerRows:]
 	band := 0
 	for band < len(under) && strings.HasPrefix(pageOf(under[band]), "▌") {
 		band++
@@ -470,21 +533,21 @@ func bandRows(rows []string) int {
 	return band + 1
 }
 
-// itemBlock is the first and last of the last run of rows that aren't blank,
-// where one of them shows a known name.
-func itemBlock(rows []string, names []string) (first, last int, ok bool) {
+// lastItem is the last of the rows that isn't blank, where the run of them it ends
+// shows a known name.
+func lastItem(rows []string, names []string) (last int, ok bool) {
 	last = len(rows) - 1
 	for last >= 0 && pageOf(rows[last]) == "" {
 		last--
 	}
 	if last < 0 {
-		return 0, 0, false
+		return 0, false
 	}
-	first = last
+	first := last
 	for first > 0 && pageOf(rows[first-1]) != "" {
 		first--
 	}
-	return first, last, slices.ContainsFunc(rows[first:last+1], func(r string) bool { return showsAName(pageOf(r), names) })
+	return last, slices.ContainsFunc(rows[first:last+1], func(r string) bool { return showsAName(pageOf(r), names) })
 }
 
 // pageOf is the row's text the page beneath the theme panel shows, trimmed:
@@ -498,19 +561,18 @@ func isFooterRule(text string) bool {
 	return text != "" && strings.Trim(text, "▔") == ""
 }
 
-// isDotsRow reports whether the row is a list's pagination: dots, or the
-// count bubbles/list draws where they don't fit, as "2/5".
-func isDotsRow(row string) bool {
+// saysNoneMatch reports whether the row is the sign over what says a filter
+// matches nothing, which stands where the list would and is none.
+func saysNoneMatch(row string) bool { return pageOf(row) == "∅" }
+
+// saysMore reports whether the row says how many more of the list are below those
+// drawn.
+func saysMore(row string) bool {
 	text := pageOf(row)
-	if text != "" && strings.Trim(text, "•") == "" {
-		return true
-	}
-	var page, pages int
-	n, err := fmt.Sscanf(text, "%d/%d", &page, &pages)
-	return err == nil && n == 2 && fmt.Sprintf("%d/%d", page, pages) == text
+	return strings.Contains(text, "▼ ") && strings.HasSuffix(text, " more")
 }
 
-// R3: every page of the picker with a session or project under its cursor as
+// R3: every page of the picker with a session under its cursor as
 // tall as everything fits shows that row, as drawn there, at every height
 // it's swept at.
 func TestTheCursorsSessionIsShownAtEverySweptHeight(t *testing.T) {
@@ -527,7 +589,7 @@ func TestTheCursorsSessionIsShownAtEverySweptHeight(t *testing.T) {
 		return ""
 	})
 	if held == 0 {
-		t.Error("no drawing has a cursor on a session or project to hold")
+		t.Error("no drawing has a cursor on a session to hold")
 	}
 }
 
@@ -650,12 +712,12 @@ func lastRune(s string) rune {
 }
 
 // sweptKeys are the keys the panic sweep presses in turn: every key a page of
-// the picker or a surface answers to.
+// the picker answers to.
 var sweptKeys = []tea.KeyPressMsg{
 	{Code: tea.KeyUp}, {Code: tea.KeyDown}, {Code: tea.KeyUp, Mod: tea.ModCtrl}, {Code: tea.KeyDown, Mod: tea.ModCtrl},
 	keyEnter(), keyRune('/'), {Code: tea.KeySpace, Text: " "}, keyRune('s'), keyRune('n'), keyRune('r'), keyRune('k'),
 	keyRune('q'), keyRune('x'), keyRune('t'), keyRune('m'), keyRune('?'), keyRune('e'), keyRune('d'), keyRune('l'),
-	keyRune('y'), {Code: tea.KeyEscape},
+	keyRune('y'), {Code: tea.KeyRight}, keyRune('h'), keyRune('g'), keyRune('z'), {Code: tea.KeyEscape},
 }
 
 // R5: every drawing but the swatch takes each key in turn without panicking.
@@ -693,9 +755,6 @@ func TestNoFixtureKeyOrWidthPanics(t *testing.T) {
 // is kept at.
 func capturedAt(t *testing.T, name string, th theme.Theme) (tea.Model, Size) {
 	t.Helper()
-	if s, ok := SurfaceByName(name); ok {
-		return s.WithTheme(th, false), s.drawing().Size()
-	}
 	f, err := FixtureByName(name)
 	if err != nil {
 		t.Fatalf("FixtureByName(%s): %v", name, err)
@@ -706,7 +765,7 @@ func capturedAt(t *testing.T, name string, th theme.Theme) (tea.Model, Size) {
 
 // takenAt is m once the keys given are taken and the terminal resized to
 // size, drawn, failing the test where taking them, resizing or drawing
-// panics. A surface is drawn by its renderer at the size, past its pin.
+// panics.
 func takenAt(t *testing.T, m tea.Model, size Size, keys ...tea.KeyPressMsg) tea.Model {
 	t.Helper()
 	defer func() {
@@ -718,12 +777,6 @@ func takenAt(t *testing.T, m tea.Model, size Size, keys ...tea.KeyPressMsg) tea.
 		m, _ = m.Update(k)
 	}
 	m, _ = m.Update(tea.WindowSizeMsg{Width: size.Width, Height: size.Height})
-	if s, ok := m.(*Surface); ok {
-		seed := s.screen
-		seed.Width, seed.Height = size.Width, size.Height
-		s.draw(seed)
-		return m
-	}
 	m.View()
 	return m
 }

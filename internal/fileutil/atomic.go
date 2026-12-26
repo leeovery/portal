@@ -89,6 +89,7 @@ type WriteOption func(*writeOptions)
 
 type writeOptions struct {
 	unsynced func(error)
+	unless   func() error
 }
 
 // ReportUnsynced hands report the failure of the directory sync after the
@@ -96,6 +97,14 @@ type writeOptions struct {
 // landed all the same; what is lost is only its order against later writes.
 func ReportUnsynced(report func(err error)) WriteOption {
 	return func(o *writeOptions) { o.unsynced = report }
+}
+
+// Unless asks refused as the last thing before the rename, the new content
+// written and synced: an error it returns leaves path as it is, and is
+// AtomicWrite's own, as refused gave it. It is for a writer another may have
+// overtaken while its write was under way.
+func Unless(refused func() error) WriteOption {
+	return func(o *writeOptions) { o.unless = refused }
 }
 
 // AtomicWrite writes data to path via temp-file-and-rename, creating the parent
@@ -154,6 +163,13 @@ func AtomicWrite(path string, data []byte, opts ...WriteOption) error {
 	if err := tmp.Close(); err != nil {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("%w: failed to close temp file: %w", ErrWriteFsync, err)
+	}
+
+	if o.unless != nil {
+		if err := o.unless(); err != nil {
+			_ = os.Remove(tmpPath)
+			return err
+		}
 	}
 
 	if err := os.Rename(tmpPath, target); err != nil {

@@ -2,11 +2,27 @@ package cmd
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/programstatus"
+	"github.com/leeovery/portal/internal/state"
+)
+
+// listedAt is when a staged list is run.
+var listedAt = time.Date(2026, 11, 2, 18, 30, 0, 0, time.UTC)
+
+// The long form's last columns for a session made at joinCreated that has said
+// nothing: never opened, and with a terminal on it as it's listed.
+const (
+	neverOpened = "    shell    2026-10-30T09:15:00Z    -\n"
+	openNow     = "    shell    2026-10-30T09:15:00Z    2026-11-02T18:30:00Z\n"
 )
 
 // stageList stages fake as the backend and tty as whether stdout is a
@@ -16,6 +32,7 @@ func stageList(t *testing.T, fake *backendtest.Fake, tty bool) string {
 	withBootstrapDeps(t, BootstrapDeps{})
 	withBackendDeps(t, BackendDeps{Backend: fake})
 	withListDeps(t, ListDeps{IsTTY: func() bool { return tty }})
+	withFuncSeam(t, &listNow, func() time.Time { return listedAt })
 	return isolateStateDir(t)
 }
 
@@ -38,10 +55,12 @@ func assertListed(t *testing.T, fake *backendtest.Fake) {
 
 func TestListCommand(t *testing.T) {
 	twoSessions := func() *backendtest.Fake {
-		return backendtest.New(
+		f := backendtest.New(
 			backend.Session{Name: "claude-lab", Dir: "/work/lab", Created: joinCreated},
-			backend.Session{Name: "flint-dev", Dir: "/work/flint", Clients: 2, Created: joinCreated},
+			backend.Session{Name: "flint-dev", Dir: "/work/flint", Created: joinCreated},
 		)
+		f.SetAttached("flint-dev", 2)
+		return f
 	}
 
 	t.Run("it prints names only when piped", func(t *testing.T) {
@@ -60,8 +79,8 @@ func TestListCommand(t *testing.T) {
 		flint, _ := fake.Held("flint-dev")
 		labelSession(t, stateDir, flint, "flint · api work")
 
-		want := "claude-lab    claude-lab    detached    /work/lab\n" +
-			"flint-dev    flint · api work    attached    /work/flint\n"
+		want := "claude-lab    claude-lab    detached    /work/lab" + neverOpened +
+			"flint-dev    flint · api work    attached    /work/flint" + openNow
 		if got := runList(t); got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}
@@ -78,8 +97,8 @@ func TestListCommand(t *testing.T) {
 	t.Run("it prints the long form with --long when piped", func(t *testing.T) {
 		stageList(t, twoSessions(), false)
 
-		want := "claude-lab    claude-lab    detached    /work/lab\n" +
-			"flint-dev    flint-dev    attached    /work/flint\n"
+		want := "claude-lab    claude-lab    detached    /work/lab" + neverOpened +
+			"flint-dev    flint-dev    attached    /work/flint" + openNow
 		if got := runList(t, "--long"); got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}
@@ -98,7 +117,7 @@ func TestListCommand(t *testing.T) {
 		assertListed(t, fake)
 	})
 
-	t.Run("it lists a session that does not answer by its name, marked not answering in the long form", func(t *testing.T) {
+	t.Run("it keeps every column of a session that does not answer in its place, marked not answering in its state", func(t *testing.T) {
 		fake := twoSessions()
 		lab, _ := fake.Held("claude-lab")
 		fake.StopAnswering("claude-lab")
@@ -108,18 +127,18 @@ func TestListCommand(t *testing.T) {
 		if got, want := runList(t, "--short"), "claude-lab\nflint-dev\n"; got != want {
 			t.Errorf("--short output = %q, want %q", got, want)
 		}
-		want := "claude-lab    not answering\nflint-dev    flint-dev    attached    /work/flint\n"
+		want := "claude-lab    lab    -    -    not answering    -    -\nflint-dev    flint-dev    attached    /work/flint" + openNow
 		if got := runList(t, "--long"); got != want {
 			t.Errorf("--long output = %q, want %q", got, want)
 		}
 	})
 
-	t.Run("it drops only the labels on a terminal when the index cannot be read", func(t *testing.T) {
+	t.Run("it drops only what the state dir holds on a terminal when the index cannot be read", func(t *testing.T) {
 		stageList(t, twoSessions(), true)
 		blockStateDir(t)
 
-		want := "claude-lab    claude-lab    detached    /work/lab\n" +
-			"flint-dev    flint-dev    attached    /work/flint\n"
+		want := "claude-lab    claude-lab    detached    /work/lab    -    2026-10-30T09:15:00Z    -\n" +
+			"flint-dev    flint-dev    attached    /work/flint    -    2026-10-30T09:15:00Z    2026-11-02T18:30:00Z\n"
 		if got := runList(t); got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}
@@ -134,11 +153,65 @@ func TestListCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("it leaves the dir column off a session whose dir is unknown", func(t *testing.T) {
+	t.Run("it marks a folder and times it doesn't know, each column keeping its place", func(t *testing.T) {
 		stageList(t, backendtest.New(backend.Session{Name: "remote-x1"}), false)
 
-		if got, want := runList(t, "--long"), "remote-x1    remote-x1    detached\n"; got != want {
+		if got, want := runList(t, "--long"), "remote-x1    remote-x1    detached    -    shell    -    -\n"; got != want {
 			t.Errorf("output = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("it says what each session is doing, and when it was started and last used", func(t *testing.T) {
+		looked := time.Date(2026, 11, 1, 23, 59, 58, 0, time.FixedZone("CET", 3600))
+		fake := twoSessions()
+		stateDir := stageList(t, fake, false)
+		if err := state.Look(stateDir, "claude-lab"); err != nil {
+			t.Fatal(err)
+		}
+		stamped, err := filepath.Glob(filepath.Join(stateDir, "looked", "*"))
+		if err != nil || len(stamped) != 1 {
+			t.Fatalf("looks = %q, %v; want claude-lab's", stamped, err)
+		}
+		if err := os.Chtimes(stamped[0], looked, looked); err != nil {
+			t.Fatal(err)
+		}
+		lab, _ := fake.Held("claude-lab")
+		heard := heardRecord(programstatus.Blocked, joinCreated, thisProcess(t))
+		heard.Created, heard.PID = lab.Created, lab.PID
+		stageAgents(t, stateDir, agents.Records{"claude-lab": heard})
+
+		want := "claude-lab    claude-lab    detached    /work/lab    asking    2026-10-30T09:15:00Z    2026-11-01T22:59:58Z\n" +
+			"flint-dev    flint-dev    attached    /work/flint" + openNow
+		if got := runList(t, "--long"); got != want {
+			t.Errorf("output = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("it says no state when none can be read, rather than call each a shell", func(t *testing.T) {
+		stateDir := stageList(t, backendtest.New(backend.Session{Name: "api", Dir: "/work/api", Created: joinCreated}), false)
+		if err := os.WriteFile(agents.Path(stateDir), []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := runList(t, "--long"), "api    api    detached    /work/api    -    2026-10-30T09:15:00Z    -\n"; got != want {
+			t.Errorf("output = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("no label or folder shifts the columns after it", func(t *testing.T) {
+		fake := backendtest.New(backend.Session{Name: "api", Dir: "/work/a     b\nc\td", Created: joinCreated})
+		stateDir := stageList(t, fake, false)
+		api, _ := fake.Held("api")
+		labelSession(t, stateDir, api, "api         work")
+		if got := strings.Split(strings.TrimSpace(runList(t, "--long")), "    "); len(got) != 7 || got[3] != "/work/a  b c d" {
+			t.Errorf("columns = %q, want 7, the folder fourth", got)
+		}
+	})
+
+	t.Run("nor does anything in one act on the terminal", func(t *testing.T) {
+		fake := backendtest.New(backend.Session{Name: "api", Dir: "/work/\x1b[2Ja\u009bb\u202ec\u2028d", Created: joinCreated})
+		stageList(t, fake, false)
+		if got := strings.Split(strings.TrimSpace(runList(t, "--long")), "    "); len(got) != 7 || got[3] != "/work/ [2Ja b c d" {
+			t.Errorf("columns = %q, want 7, the folder fourth, with nothing in it but what shows", got)
 		}
 	})
 

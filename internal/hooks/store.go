@@ -193,9 +193,9 @@ func warnEach(op string, via Via, keys []string, attrs ...any) {
 
 // Set adds or overwrites the hook for key and event with the whole of
 // registration: nothing the replaced value held survives a rewrite it was not
-// given. Writing a registration the stored one already matches on command and
-// mode is a no-op: the file is left untouched. via records the mutation origin
-// for the audit breadcrumb.
+// given. Writing a registration the stored one already matches on command,
+// mode and owner is a no-op: the file is left untouched. via records the
+// mutation origin for the audit breadcrumb.
 func (s *Store) Set(key string, event Event, registration Registration, via Via) error {
 	// Under the method's own op, not classifySet's verdict: that verdict reads
 	// the loaded file, and a refused acquire or load is what prevented reading it.
@@ -221,7 +221,7 @@ func (s *Store) Set(key string, event Event, registration Registration, via Via)
 	}
 	// Storing the handed value instead reinstates the bytes it was decoded from,
 	// so a caller that loaded, adjusted and handed it back writes what it read.
-	h[key][event.String()] = Registration{Command: registration.Command, Resume: registration.Resume}
+	h[key][event.String()] = registration.projected()
 
 	if err := s.save(h); err != nil {
 		logger.Warn(op, "op", op, "hook_key", key, "value", registration.Command, "via", via.String(),
@@ -242,8 +242,11 @@ func classifySet(h Snapshot, key string, event Event, registration Registration)
 	if !ok {
 		return "set"
 	}
-	if sameRegistration(existing, registration) {
+	switch {
+	case sameRegistration(existing, registration):
 		return "set-noop"
+	case sameCommand(existing, registration):
+		return "set-owner"
 	}
 	return "modify"
 }
@@ -255,94 +258,122 @@ func classifySet(h Snapshot, key string, event Event, registration Registration)
 // The answer comes from the map this call loaded and mutated, never from a
 // separate read.
 func (s *Store) Remove(key string, event Event, via Via) (bool, error) {
-	removed, err := s.removeEntries([]string{key}, event, via, removal{op: "rm"})
+	removed, err := s.changeEntries([]string{key}, event, via, change{op: "rm"})
 	return len(removed) == 1, err
 }
 
-// Discard is the removal route for a caller that judged a command before
-// removing it: the resume panel, and forgetting a dropped session. It removes
-// the entry for key and event only when its command is exactly shown, the
-// command the panel put in front of the user or the forget read; an entry
-// holding any other command, whatever its resume mode, is nothing to remove
-// and answers as an absent one does. Otherwise it
-// keeps Remove's contract, but its breadcrumb is filed under op=discard.
-func (s *Store) Discard(key string, event Event, shown string, via Via) (bool, error) {
-	removed, err := s.DiscardEach(event, map[string]string{key: shown}, via)
-	return len(removed) == 1, err
-}
-
-// DiscardEach is Discard for every key of shown, each removed only while its
-// command is exactly the one shown names for it, under one hold of the lock:
-// a caller holding another lock as it removes them waits on this one once,
-// however many there are. It reports the keys it removed, in order. A refused
-// acquire, a load or a save that fails removes none, and writes each key's
-// WARN.
+// DiscardEach is the removal route for a caller that read each command before
+// removing it, as forgetting a dropped session does. It removes the entry for
+// each key of shown only while its command is exactly the one shown names for
+// it: an entry holding any other command, whatever its resume mode, is nothing
+// to remove and answers as an absent one does. It takes one hold of the lock,
+// so a caller holding another lock as it removes them waits on this one once,
+// however many there are, and files each breadcrumb under op=discard. It
+// reports the keys it removed, in order. A refused acquire, a load or a save
+// that fails removes none, and writes each key's WARN.
 func (s *Store) DiscardEach(event Event, shown map[string]string, via Via) ([]string, error) {
-	return s.removeEntries(slices.Sorted(maps.Keys(shown)), event, via, removal{
+	return s.changeEntries(slices.Sorted(maps.Keys(shown)), event, via, change{
 		op:      "discard",
 		matches: func(key string, r Registration) bool { return r.Command == shown[key] },
 	})
 }
 
-// removal is how one route removes an entry: the op its breadcrumbs carry, and
-// which stored registrations it may remove at all — any, when matches is nil.
-type removal struct {
-	op      string
-	matches func(key string, r Registration) bool
+// RemoveLeft removes the entry for each key of shown whose program has been
+// left, under op=left. As Keep does, it changes an entry only while it is the
+// one shown, its owner included, so a program registered since keeps its
+// command, and takes one hold of the lock however many there are. It reports
+// the keys it removed, in order.
+func (s *Store) RemoveLeft(event Event, shown map[string]Registration, via Via) ([]string, error) {
+	return s.changeEntries(slices.Sorted(maps.Keys(shown)), event, via, change{op: "left", matches: showing(shown)})
 }
 
-// removeEntries removes the entry for event of each of keys that r allows,
-// under one hold, and reports the keys it removed. Each one's breadcrumb
-// carries the command removed as value, so it can be copied back out of the
-// log.
-func (s *Store) removeEntries(keys []string, event Event, via Via, r removal) ([]string, error) {
+// Keep marks the owner of the entry for each key of shown as kept, under
+// op=keep: its program has gone, and its command stays all the same. It reports
+// the keys it marked, in order.
+func (s *Store) Keep(event Event, shown map[string]Registration, via Via) ([]string, error) {
+	return s.changeEntries(slices.Sorted(maps.Keys(shown)), event, via, change{
+		op:      "keep",
+		matches: showing(shown),
+		into:    Registration.kept,
+	})
+}
+
+// showing matches a stored registration that is still the one shown for it.
+func showing(shown map[string]Registration) func(key string, r Registration) bool {
+	return func(key string, r Registration) bool { return sameRegistration(r, shown[key]) }
+}
+
+// change is what one route does to an entry: the op its breadcrumbs carry,
+// which stored registrations it may touch at all — any, when matches is nil —
+// and what it puts in one's place, removing it when into is nil.
+type change struct {
+	op      string
+	matches func(key string, r Registration) bool
+	into    func(Registration) Registration
+}
+
+// changeEntries makes c of the entry for event of each of keys that it allows,
+// under one hold, and reports the keys it changed. Each one's breadcrumb
+// carries the command it held as value, so a removed one can be copied back
+// out of the log.
+func (s *Store) changeEntries(keys []string, event Event, via Via, c change) ([]string, error) {
 	keys = slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return key == "" })
 	if len(keys) == 0 {
 		return nil, nil
 	}
 
-	// A refused acquire or load is a failed operation, not the silent no-removal
+	// A refused acquire or load is a failed operation, not the silent no-change
 	// below: that one changed nothing because there was nothing to change, and
 	// this one could not look.
-	lock, err := s.acquireMutationLockFor(r.op, via, keys...)
+	lock, err := s.acquireMutationLockFor(c.op, via, keys...)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = lock.Close() }()
 
-	h, err := s.loadForMutation(r.op, via, keys...)
+	h, err := s.loadForMutation(c.op, via, keys...)
 	if err != nil {
 		return nil, err
 	}
 
-	var removed []string
+	var changed []string
 	commands := map[string]string{}
 	for _, key := range keys {
-		events := h[key]
-		registration, ok := events[event.String()]
-		if !ok || (r.matches != nil && !r.matches(key, registration)) {
+		registration, ok := h[key][event.String()]
+		if !ok || (c.matches != nil && !c.matches(key, registration)) {
 			continue
 		}
-		delete(events, event.String())
-		if len(events) == 0 {
-			delete(h, key)
-		}
-		removed = append(removed, key)
+		h.replace(key, event, c.into)
+		changed = append(changed, key)
 		commands[key] = registration.Command
 	}
-	if len(removed) == 0 {
+	if len(changed) == 0 {
 		return nil, nil
 	}
 
 	if err := s.save(h); err != nil {
-		warnEach(r.op, via, removed, "error", err, "error_class", fileutil.ClassifyWriteError(err))
+		warnEach(c.op, via, changed, "error", err, "error_class", fileutil.ClassifyWriteError(err))
 		return nil, err
 	}
 
-	for _, key := range removed {
-		logger.Info(r.op, "op", r.op, "hook_key", key, "value", commands[key], "via", via.String())
+	for _, key := range changed {
+		logger.Info(c.op, "op", c.op, "hook_key", key, "value", commands[key], "via", via.String())
 	}
-	return removed, nil
+	return changed, nil
+}
+
+// replace puts what into makes of key's registration for event in its place,
+// or removes it for a nil into, dropping the key with its last event.
+func (h Snapshot) replace(key string, event Event, into func(Registration) Registration) {
+	events := h[key]
+	if into != nil {
+		events[event.String()] = into(events[event.String()]).projected()
+		return
+	}
+	delete(events, event.String())
+	if len(events) == 0 {
+		delete(h, key)
+	}
 }
 
 // List returns the hooks sorted by key then event.

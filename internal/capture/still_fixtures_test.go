@@ -50,33 +50,33 @@ func TestSessionsHelpFixture_DrawsTheKeybindingsModal(t *testing.T) {
 	_, frame := stillFrame(t, "sessions-help")
 
 	assertLineHolds(t, frame, "? Keybindings", "esc close")
-	assertLineHolds(t, frame, "/", "Filter sessions")
-	assertLineHolds(t, frame, "x", "Switch to Projects")
+	assertLineHolds(t, frame, "/", "Find a session")
+	assertLineHolds(t, frame, "n", "Start a new session")
 	if strings.Contains(frame, "orchard-pipeline-code-based") {
-		t.Errorf("the modal draws over the sessions page alone, yet a session row shows:\n%s", frame)
+		t.Errorf("the modal draws over a cleared list, yet a session row shows:\n%s", frame)
 	}
 }
 
-func TestProjectsEditFixture_DrawsTheSeededProjectsChips(t *testing.T) {
-	m, frame := stillFrame(t, "projects-edit")
+func TestProjectCardFixture_DrawsItsProjectsFields(t *testing.T) {
+	m, frame := stillFrame(t, "project-card")
 
-	if m.ActivePage() != tui.PageProjects {
-		t.Errorf("ActivePage() = %d, want the Projects page the modal opens over", m.ActivePage())
+	if m.ActivePage() != tui.PageSessions {
+		t.Errorf("ActivePage() = %d, want the sessions the card opens over", m.ActivePage())
 	}
-	assertLineHolds(t, frame, "Edit Project", "relay-v1-api")
-	assertLineHolds(t, frame, "│ relay-v1-api", "│")
-	assertLineHolds(t, frame, "│ rapi │", "│ v1 │", "+ add")
-	assertLineHolds(t, frame, "│ Loom │", "│ api │", "+ add")
+	assertLineHolds(t, frame, "Edit project relay")
+	assertLineHolds(t, frame, "│ relay", "│")
+	assertLineHolds(t, frame, "│ rl │", "+ add")
+	assertLineHolds(t, frame, "│ harbour │", "┃ orchard ┃", "+ new")
 }
 
 func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {
 	m, frame := stillFrame(t, "sessions-filtering")
 
 	if m.ActivePage() != tui.PageSessions {
-		t.Errorf("ActivePage() = %d, want the Sessions page being filtered", m.ActivePage())
+		t.Errorf("ActivePage() = %d, want the list being filtered", m.ActivePage())
 	}
 	assertLineHolds(t, frame, "/ relay")
-	assertLineHolds(t, frame, "type to filter")
+	assertLineHolds(t, frame, "⏎ open", "⇥ more keys", "esc clear", "↑↓ move")
 	for _, row := range []string{"relay-v1-api-Hq7wNe", "relayx-3RJDWA", "kiln-relayx-explore"} {
 		if !strings.Contains(frame, row) {
 			t.Errorf("the filtered list is missing the matching row %q:\n%s", row, frame)
@@ -90,14 +90,14 @@ func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {
 }
 
 // The README's still of the panel lists the six built-ins and nothing else,
-// the constant tokyo-night marked and under the cursor, over the flat page.
+// the constant tokyo-night marked and under the cursor, over the list.
 func TestThemePanelOpenFixture_DrawsTheBuiltInsWithTheCursorOnTheThemePainted(t *testing.T) {
 	m, frame := stillFrame(t, "theme-panel-open")
 
 	if m.ActivePage() != tui.PageSessions {
-		t.Errorf("ActivePage() = %d, want the Sessions page the panel opens over", m.ActivePage())
+		t.Errorf("ActivePage() = %d, want the list the panel opens over", m.ActivePage())
 	}
-	assertLineHolds(t, frame, "Sessions 12", "│ Themes")
+	assertLineHolds(t, frame, "ASKING  3", "│ Themes")
 	if listed := panelListRows(frame); !slices.Equal(listed, theme.BuiltinSlugs()) {
 		t.Errorf("the panel lists %q, want the built-ins alone, %q:\n%s", listed, theme.BuiltinSlugs(), frame)
 	}

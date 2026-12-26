@@ -5,13 +5,15 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
 
 var (
-	errStopped = errors.New("copy loop stopped")
-	errHungUp  = errors.New("terminal hung up")
+	errStopped  = errors.New("copy loop stopped")
+	errHungUp   = errors.New("terminal hung up")
+	errTimedOut = errors.New("nothing came in time")
 )
 
 // waiter waits for fd to be ready for events.
@@ -49,19 +51,62 @@ func (s *stopper) close() {
 // wait is a waiter that returns errStopped once s is stopped, even with fd
 // ready.
 func (s *stopper) wait(fd int, events int16) error {
-	fds := []unix.PollFd{{Fd: int32(fd), Events: events}, {Fd: int32(s.rfd), Events: unix.POLLIN}}
+	_, err := s.poll(time.Time{}, unix.PollFd{Fd: int32(fd), Events: events})
+	return err
+}
+
+// waitUntil is wait that returns errTimedOut once until has passed, a zero until
+// never.
+func (s *stopper) waitUntil(until time.Time) waiter {
+	return func(fd int, events int16) error {
+		_, err := s.poll(until, unix.PollFd{Fd: int32(fd), Events: events})
+		return err
+	}
+}
+
+// waitOwed is wait that returns errOwed while owed holds an answer.
+func (s *stopper) waitOwed(owed *answers) waiter {
+	return func(fd int, events int16) error {
+		ready, err := s.poll(time.Time{}, unix.PollFd{Fd: int32(fd), Events: events}, unix.PollFd{Fd: int32(owed.rfd), Events: unix.POLLIN})
+		if err == nil && ready[1] {
+			return errOwed
+		}
+		return err
+	}
+}
+
+// poll waits for any of fds to be ready, and returns which are. It returns
+// errStopped once s is stopped, whatever is ready, and errTimedOut once until,
+// unless zero, has passed.
+func (s *stopper) poll(until time.Time, fds ...unix.PollFd) (ready []bool, err error) {
+	fds = append(fds, unix.PollFd{Fd: int32(s.rfd), Events: unix.POLLIN})
 	for {
-		_, err := unix.Poll(fds, -1)
+		n, err := unix.Poll(fds, untilMillis(until))
 		switch {
 		case errors.Is(err, unix.EINTR):
+			continue
 		case err != nil:
-			return err
-		case fds[1].Revents != 0:
-			return errStopped
-		case fds[0].Revents != 0:
-			return nil
+			return nil, err
+		case n == 0:
+			return nil, errTimedOut
+		case fds[len(fds)-1].Revents != 0:
+			return nil, errStopped
 		}
+		for _, fd := range fds[:len(fds)-1] {
+			ready = append(ready, fd.Revents != 0)
+		}
+		return ready, nil
 	}
+}
+
+// untilMillis is the time to until as poll takes it, never less than there is,
+// and without end for a zero until.
+func untilMillis(until time.Time) int {
+	if until.IsZero() {
+		return -1
+	}
+	left := time.Until(until)
+	return int(max((left+time.Millisecond-1)/time.Millisecond, 0))
 }
 
 // untilHangUp is a waiter with no deadline that gives up only once fd hangs

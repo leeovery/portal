@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/resolver"
@@ -56,12 +57,15 @@ func completingPreDashPositional(cmd *cobra.Command, args []string) bool {
 type pickerLanding struct {
 	filter string
 	search *tui.SearchForm
-	// flash is a warning the picker opens on: why the attach that asked for it
-	// failed to do what was asked.
-	flash string
+	// failed is why the attach that asked for it failed to do what was asked, for
+	// the picker to tell.
+	failed error
 	// kill is the session the kill key asked to kill from inside it: the
 	// picker opens on its kill prompt, whose Esc attaches it again.
 	kill string
+	// snooze is the session the snooze key asked to snooze from inside it: the
+	// picker opens and snoozes it.
+	snooze string
 	// taken is the session another terminal took from this one: the picker
 	// opens on the screen saying so, whose Enter takes it back.
 	taken tui.Taken
@@ -149,48 +153,57 @@ func validateCommandScopeAndFilter(cmd *cobra.Command, args []string) error {
 
 // searchCandidates returns the sessions a term is counted over: the user's
 // sessions less the one the caller is in, which the picker omits too, as the
-// picker shows them.
-func searchCandidates(ctx context.Context, b backend.Backend) ([]tui.Session, error) {
-	sessions, err := listShownSessions(ctx, b)
+// picker shows them. unread is that what is recorded of them couldn't be.
+func searchCandidates(ctx context.Context, b backend.Backend) (sessions []tui.Session, unread bool, err error) {
+	live, err := userSessions(ctx, b)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return tui.PickerSessions(sessions, b.Current()), nil
+	shown, indexErr := readShownIndex()
+	return tui.PickerSessions(shown.runningAndAsleep(ctx, b, live), b.Current()), indexErr != nil, nil
 }
 
-// searchMatches returns, in enumeration order, the sessions the term matches,
-// their directories abbreviated against home as the picker shows them.
-func searchMatches(home, term string, sessions []tui.Session) []tui.Session {
-	var matches []tui.Session
-	for _, s := range sessions {
-		if resolver.MatchesSearchTerm(home, term, s.SearchSubject()) {
-			matches = append(matches, s)
-		}
+// searchPlacesWait bounds how long a search asks the disk where the sessions
+// live, which a dead mount would hold for good.
+const searchPlacesWait = 2 * time.Second
+
+// searchFinder finds sessions as the picker does. Projects that can't be read
+// place none, as in the picker, which leaves what it finds in doubt.
+var searchFinder = func(ctx context.Context) tui.Finder {
+	finder := tui.Finder{Home: resolver.ProcessHome(), DirRunner: resolver.NewGitRunner(ctx), Within: searchPlacesWait}
+	store, err := loadProjectStore()
+	if err == nil {
+		finder.Catalog, err = store.Load()
 	}
-	return matches
+	finder.Unread = err != nil
+	return finder
 }
 
-// searchDecision classifies term against the live session list: a single match
-// is the session to attach, any other count is ("", nil) and leaves the picker
-// to it, and a failed enumeration is returned unchanged. It is a closure because
-// the moment it runs differs by route — here, or from inside the picker.
-func searchDecision(ctx context.Context, b backend.Backend, term string) func() (string, error) {
-	return func() (string, error) {
-		sessions, err := searchCandidates(ctx, b)
+// searchDecision classifies term against the session list: a single match is
+// the session to attach; any other count, or one that what is still to be told of
+// the sessions may change, is the zero Session and leaves the picker to it; and a failed
+// enumeration is returned unchanged. It is a closure because the moment it runs
+// differs by route — here, or from inside the picker, each of which brings back
+// a match that is asleep and says in its own place why one can't be.
+func searchDecision(ctx context.Context, b backend.Backend, term string) func() (tui.Session, error) {
+	return func() (tui.Session, error) {
+		sessions, unread, err := searchCandidates(ctx, b)
 		if err != nil {
-			return "", err
+			return tui.Session{}, err
 		}
-		if matches := searchMatches(resolver.ProcessHome(), term, sessions); len(matches) == 1 {
-			return matches[0].Name, nil
+		finder := searchFinder(ctx)
+		finder.Unread = finder.Unread || unread
+		if matches, settled := finder.Find(ctx, term, sessions); settled && len(matches) == 1 {
+			return matches[0], nil
 		}
-		return "", nil
+		return tui.Session{}, nil
 	}
 }
 
-// runSearchForm dispatches a search form by the number of live sessions its term
+// runSearchForm dispatches a search form by the number of sessions its term
 // matches: exactly one attaches directly, any other count opens the picker
 // pre-filtered by the term. A term-less form has nothing to count, so it opens
-// the picker on the whole live list without reading the session set at all.
+// the picker on the whole list without reading the session set at all.
 //
 // An invocation whose bootstrap runs in a goroutine behind the picker's loading
 // page has no settled session list to count against yet — restore has not run — so
@@ -204,20 +217,25 @@ func runSearchForm(cmd *cobra.Command, term string) error {
 	if err != nil {
 		return err
 	}
-	decide := searchDecision(cmd.Context(), b, term)
 	landing := pickerLanding{search: &tui.SearchForm{Term: term}}
 
 	if deferredBootstrapFromContext(cmd) != nil {
-		landing.search.Decide = decide
+		landing.search.Decide = searchDecision(cmd.Context(), b, term)
 		return openTUIFunc(cmd, landing, nil)
 	}
 
-	name, err := decide()
+	ctx := noticingWaits(cmd)
+	match, err := searchDecision(ctx, b, term)()
 	if err != nil {
 		return err
 	}
-	if name != "" {
-		return openSessionFunc(cmd, name)
+	if match.Name == "" {
+		return openTUIFunc(cmd, landing, nil)
 	}
-	return openTUIFunc(cmd, landing, nil)
+	if match.Asleep {
+		if err := bringBackShown(ctx, match); err != nil {
+			return err
+		}
+	}
+	return openSessionFunc(cmd, match.Name)
 }

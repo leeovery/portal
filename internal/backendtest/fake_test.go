@@ -55,11 +55,14 @@ func TestFake(t *testing.T) {
 		if !ok {
 			t.Fatal("work not held after Create")
 		}
-		if !s.Answered || s.Command != "sh -c 'sleep 1'" || !s.Created.Equal(at) || s.Attached() || s.PID == 0 {
+		if !s.Answered || s.Command != "sh -c 'sleep 1'" || !s.Created.Equal(at) || s.PID == 0 {
 			t.Errorf("session = %+v", s)
 		}
 		if exists, err := f.Exists(t.Context(), "work"); err != nil || !exists {
 			t.Errorf("Exists(work) = %v, %v; want true", exists, err)
+		}
+		if attached, err := f.Attached(); err != nil || len(attached) != 0 {
+			t.Errorf("Attached = %v, %v; want none", attached, err)
 		}
 	})
 
@@ -112,13 +115,17 @@ func TestFake(t *testing.T) {
 	})
 
 	t.Run("it detaches every client of a session", func(t *testing.T) {
-		f := backendtest.New(backend.Session{Name: "a", Clients: 2})
+		f := backendtest.New(backend.Session{Name: "a"})
+		f.SetAttached("a", 2)
+		if attached, err := f.Attached(); err != nil || attached["a"] != 2 {
+			t.Fatalf("Attached = %v, %v; want the 2 it was given", attached, err)
+		}
 
 		if err := f.Detach(t.Context(), "a"); err != nil {
 			t.Fatalf("Detach: %v", err)
 		}
-		if s, _ := f.Held("a"); s.Clients != 0 {
-			t.Errorf("Clients after Detach = %d, want 0", s.Clients)
+		if attached, err := f.Attached(); err != nil || len(attached) != 0 {
+			t.Errorf("Attached after Detach = %v, %v; want none", attached, err)
 		}
 	})
 
@@ -171,7 +178,7 @@ func TestFake(t *testing.T) {
 	})
 
 	t.Run("it holds every session it is given as answering until told to stop", func(t *testing.T) {
-		f := backendtest.New(backend.Session{Name: "work", Answered: false, Dir: "/srv", PID: 7, Clients: 1})
+		f := backendtest.New(backend.Session{Name: "work", Answered: false, Dir: "/srv", PID: 7})
 		if exists, err := f.Exists(t.Context(), "work"); err != nil || !exists {
 			t.Errorf("Exists of a session given with Answered false = %v, %v; want it answering", exists, err)
 		}
@@ -222,7 +229,8 @@ func TestFake(t *testing.T) {
 
 	t.Run("it returns an injected failure before changing anything, until cleared", func(t *testing.T) {
 		boom := errors.New("boom")
-		f := backendtest.New(backend.Session{Name: "a", Clients: 1})
+		f := backendtest.New(backend.Session{Name: "a"})
+		f.SetAttached("a", 1)
 		for _, op := range []backendtest.Op{backendtest.OpList, backendtest.OpExists, backendtest.OpCreate, backendtest.OpAttachCommand, backendtest.OpKill, backendtest.OpDetach, backendtest.OpHistory} {
 			f.Fail(op, boom)
 		}
@@ -249,8 +257,8 @@ func TestFake(t *testing.T) {
 		if _, err := f.History(ctx, "a", 0); !errors.Is(err, boom) {
 			t.Errorf("History = %v, want boom", err)
 		}
-		if s, ok := f.Held("a"); !ok || s.Clients != 1 {
-			t.Errorf("a failed call changed the session: %+v, %v", s, ok)
+		if attached, err := f.Attached(); err != nil || attached["a"] != 1 {
+			t.Errorf("after the failed calls Attached = %v, %v; want the session with its terminal", attached, err)
 		}
 		if _, ok := f.Held("b"); ok {
 			t.Error("a failed Create made a session")

@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+
+	"github.com/leeovery/portal/internal/printable"
 )
 
 // ErrLabelUnprintable refuses a label that is not valid UTF-8 or holds a
@@ -47,13 +47,20 @@ func (idx *Index) Lookup(name string) (Entry, bool) {
 // character once trimmed is refused with ErrLabelUnprintable.
 func labelFor(name, label string) (string, error) {
 	label = strings.TrimSpace(label)
-	if !printable(label) {
+	if !printable.Text(label) {
 		return "", ErrLabelUnprintable
 	}
 	if label == name {
 		return "", nil
 	}
 	return label, nil
+}
+
+// CheckLabel refuses a label SetLabel would refuse of any session, for a caller
+// that must know before it makes one.
+func CheckLabel(label string) error {
+	_, err := labelFor("", label)
+	return err
 }
 
 // SetLabel sets the session's label as labelFor gives it, an empty one
@@ -87,15 +94,14 @@ func (idx *Index) SetLabel(name, label string) error {
 	return nil
 }
 
-func printable(label string) bool {
-	return utf8.ValidString(label) && !strings.ContainsFunc(label, unprintable)
-}
-
-// unprintable reports whether r is a character a label may not hold: a
-// control, formatting or line or paragraph separator character. The
-// zero-width joiner is format-class but builds joined emoji, so it passes.
-func unprintable(r rune) bool {
-	return r != '\u200d' && (unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp))
+// ShownLabel is the entry's label as a surface may print it, and empty for one
+// that only a hand-edited file can hold, unprintable or blank, which SetLabel
+// would refuse or clear.
+func (e Entry) ShownLabel() string {
+	if !printable.Text(e.Label) || strings.TrimSpace(e.Label) == "" {
+		return ""
+	}
+	return e.Label
 }
 
 // SetScrollback names the file, relative to the state directory, holding the
@@ -138,15 +144,6 @@ func (idx *Index) setField(name, op, value string, level slog.Level, field func(
 	}
 }
 
-// Owe marks the session's entry owed a restore, reporting whether that
-// changed it. It changes only an entry the session has. Its callers are
-// restore, with no saver running to see a session end, and the saver, with a
-// mass of them going at once, which a guard holds to.
-func (idx *Index) Owe(name string) bool {
-	i := idx.indexOf(name)
-	return i >= 0 && idx.owe(i, "")
-}
-
 // owe marks the entry at i owed a restore, recording why when given, and
 // reports whether that changed it.
 func (idx *Index) owe(i int, why string) bool {
@@ -158,14 +155,15 @@ func (idx *Index) owe(i int, why string) bool {
 	return true
 }
 
-// repay clears the owed mark of the entry at i, recording why, and reports
-// whether it had one.
+// repay clears the owed mark of the entry at i, and when it was left asleep,
+// recording why, and reports whether it had one.
 func (idx *Index) repay(i int, why string) bool {
 	if !idx.sessions[i].Owed {
 		return false
 	}
 	idx.sessions[i].Owed = false
 	idx.changes = append(idx.changes, change{op: "clear-owed", session: idx.sessions[i].Name, detail: why})
+	idx.clearAsleep(i, why)
 	return true
 }
 

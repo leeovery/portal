@@ -14,42 +14,49 @@ import (
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/warning"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 // Bootstrap must not run for these: it would heal doctor's subject, build what
 // uninstall then tears down, run again inside the saver and the helpers its
-// `state` subcommands are, and run on every __complete TAB; the rest only read
-// or label sessions. A match anywhere in the parent chain exempts the
-// invocation, keyed on cobra's canonical Name() so the silent `hooks` alias
-// rides on "hook".
+// `state` subcommands are, and run on every __complete TAB; the rest do no more
+// to a session than read or label it. A match anywhere in the parent chain
+// exempts the invocation, keyed on cobra's canonical Name() so the silent
+// `hooks` alias rides on "hook".
 var bootstrapExempt = map[string]bool{
 	"__complete": true,
+	"agent":      true,
 	"alias":      true,
 	"completion": true,
 	"current":    true,
 	"doctor":     true,
+	"group":      true,
 	"help":       true,
 	"hook":       true,
 	"init":       true,
 	"rename":     true,
+	"setup":      true,
 	"state":      true,
 	"theme":      true,
 	"uninstall":  true,
 	"version":    true,
 }
 
-// The state check spares version, init and completion, which read no state, so
-// a new shell's eval of a script keeps working on a state the check refuses;
+// The state check spares version, init, completion and the two guides, which
+// read no state, so a new shell's eval of a script keeps working on a state the
+// check refuses, and a guide prints before Portal is set up;
 // doctor, which reports an unusable sessions.json itself, and repairs nothing
 // on it; current, which only reads it and shows the name alone when it can't,
 // since footers run it on every refresh; and the hidden state commands, the
 // helpers a restored session runs: a refused helper exits, and the session it
 // runs in ends with it.
 var stateCheckExempt = map[string]bool{
+	"agent":      true,
 	"completion": true,
 	"current":    true,
 	"doctor":     true,
 	"init":       true,
+	"setup":      true,
 	"state":      true,
 	"version":    true,
 }
@@ -66,6 +73,11 @@ var exemptStateWriters = map[string]bool{
 	"hook set": true,
 	"rename":   true,
 }
+
+// These create and attach sessions, so with no zmx binary to run they fail
+// before anything is started or drawn: open's picker would otherwise fail only
+// at the pick.
+var attaches = map[string]bool{"open": true, "start": true}
 
 // refuseOtherZmxDir is the fatal of a state directory that belongs to another
 // zmx directory than this Portal's, or whose record can't be read. One that
@@ -141,9 +153,7 @@ var rootCmd = &cobra.Command{
 		if inChain(cmd, bootstrapExempt) {
 			return nil
 		}
-		// The picker creates and attaches too, so it fails here, before it
-		// draws, rather than at the pick.
-		if cmd.Name() == openCmd.Name() {
+		if attaches[pathBelowRoot(cmd)] {
 			if _, err := attachingBackend(); err != nil {
 				return err
 			}
@@ -244,15 +254,45 @@ func createFatal(err error) error {
 	return nil
 }
 
+// refuseUnknownSubcommands has each command that only holds others refuse a
+// name none of them has, as the root does. Cobra would print the help and
+// succeed, which a script reads as done. One given nothing still prints it.
+func refuseUnknownSubcommands(root *cobra.Command) {
+	root.InitDefaultCompletionCmd()
+	for _, parent := range root.Commands() {
+		if parent.Runnable() || !parent.HasSubCommands() {
+			continue
+		}
+		parent.DisableFlagsInUseLine = true
+		parent.Args = func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return pflag.ErrHelp
+			}
+			return fmt.Errorf("unknown command %q for %q", args[0], cmd.CommandPath())
+		}
+		// Cobra checks the arguments of a command that runs alone. Args never
+		// passes, so this never does.
+		parent.Run = func(*cobra.Command, []string) {}
+	}
+}
+
 // Execute writes a *bootstrap.FatalError's UserMessage to stderr before
 // returning it, and never calls os.Exit — the caller maps the returned error to
 // the process exit code. A command line Cobra refuses is a *UsageError. A
 // create's refusal of a session made by a zmx Portal can't talk to, from any
-// command, is the fatal a bootstrap meeting that zmx gives.
+// command, is the fatal a bootstrap meeting that zmx gives. A hook set run by a
+// program's start hook never fails, nor prints on stdout: the program may show
+// its model what its hook prints there, or refuse to start on its exit code. So
+// why goes to the log, which is stderr where no log can be written.
 func Execute() error {
 	commandLineAccepted = false
-	err := rootCmd.Execute()
+	refuseUnknownSubcommands(rootCmd)
+	ran, err := rootCmd.ExecuteC()
 	if err == nil {
+		return nil
+	}
+	if ranFromHook(ran) {
+		logNotHandedOver(err)
 		return nil
 	}
 	if !commandLineAccepted {

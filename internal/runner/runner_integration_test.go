@@ -86,6 +86,22 @@ func TestRunOverZmx(t *testing.T) {
 		}
 	})
 
+	t.Run("snooze detaches as detach does, asking for the snooze, and the session lives on", func(t *testing.T) {
+		z := attachZmx(t, nil)
+
+		z.h.term.typeIn(t, keySnooze)
+		out, err := z.h.finish(t)
+
+		if err != nil || out != (runner.Outcome{Action: attachkeys.Snooze}) || !out.AsksSnooze() {
+			t.Errorf("Run = %+v, %v; want the snooze asked", out, err)
+		}
+		z.assertEndedByZmx(t)
+		z.awaitClients(t, 0)
+		if alive, err := z.b.Exists(t.Context(), sessionName); err != nil || !alive {
+			t.Errorf("Exists = %v, %v after the snooze key, want the session alive for the picker to snooze", alive, err)
+		}
+	})
+
 	t.Run("the user's own ctrl+\\ detaches to the shell", func(t *testing.T) {
 		z := attachZmx(t, nil)
 
@@ -161,7 +177,7 @@ func TestRunOverZmx(t *testing.T) {
 		z.h.term.typeIn(t, keyKill)
 		out, err := z.h.finish(t)
 
-		if err != nil || out != (runner.Outcome{Action: attachkeys.Kill}) || !out.AsksKill() {
+		if err != nil || out != (runner.Outcome{Action: attachkeys.Kill, Unsure: true}) || !out.AsksKill() {
 			t.Errorf("Run = %+v, %v; want the kill asked", out, err)
 		}
 		z.assertEndedByZmx(t)
@@ -279,15 +295,15 @@ func (z *zmxAttach) awaitClients(t *testing.T, want int) {
 	awaitClients(t, z.b, sessionName, want)
 }
 
-// awaitClients waits for b's session name to have want clients attached.
+// awaitClients waits for b's session name to have want terminals attached.
 func awaitClients(t *testing.T, b *zmx.Backend, name string, want int) {
 	t.Helper()
 	var got int
 	var err error
 	if !harnesstest.PollUntil(t, settle, 20*time.Millisecond, func() bool {
-		var s backend.Session
-		s, err = b.Session(t.Context(), name)
-		got = s.Clients
+		var attached map[string]int
+		attached, err = b.Attached()
+		got = attached[name]
 		return err == nil && got == want
 	}) {
 		t.Fatalf("session %s has %d clients (%v), want %d", name, got, err, want)

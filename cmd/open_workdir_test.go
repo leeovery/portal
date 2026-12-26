@@ -116,6 +116,18 @@ func TestAttach_ReportsTheWorkDir(t *testing.T) {
 }
 
 func TestReportWorkDir(t *testing.T) {
+	t.Run("a session just made is told where it was started, wherever its login shell is as it starts", func(t *testing.T) {
+		fake := backendtest.New(backend.Session{Name: workSession, Dir: "/srv/api", Created: time.Now()})
+		fake.SetWorkDir(workSession, "/private/etc/paths.d")
+
+		if got := reportWorkDir(t.Context(), fake, workSession); got != "/srv/api" {
+			t.Errorf("reportWorkDir = %q, want /srv/api", got)
+		}
+		if got, want := fake.Reported(workSession), []string{"/srv/api"}; !slices.Equal(got, want) {
+			t.Errorf("told %q, want %q", got, want)
+		}
+	})
+
 	t.Run("it returns the directory found, told or not", func(t *testing.T) {
 		fake := backendtest.New(backend.Session{Name: workSession, Dir: "/srv/api"})
 		fake.SetWorkDir(workSession, workDir)

@@ -29,6 +29,7 @@ const (
 	tagEnvGet      tag = 19
 	tagEnvData     tag = 21
 	tagCapture     tag = 22
+	tagTail        tag = 23
 	tagUnsupported tag = 255
 )
 
@@ -108,17 +109,15 @@ func encodeCapture(format uint8, rows uint32) []byte {
 
 // info is the part of an ipc.Info record Portal reads.
 type info struct {
-	clients uint64
 	pid     int32
 	cmd     string
 	cwd     string
 	created uint64
 }
 
-// ipc.Info's field offsets. task_ended_at u64 and task_exit_code u8 sit
-// between created_at and protocol_version, unread.
+// ipc.Info's field offsets. clients_len u64 comes first, and task_ended_at u64
+// and task_exit_code u8 sit between created_at and protocol_version, all unread.
 const (
-	offClients = 0
 	offPID     = 8
 	offCmdLen  = 12
 	offCwdLen  = 14
@@ -141,7 +140,6 @@ func decodeInfo(p []byte) (info, error) {
 	cmdLen := min(int(binary.NativeEndian.Uint16(p[offCmdLen:])), maxCmd)
 	cwdLen := min(int(binary.NativeEndian.Uint16(p[offCwdLen:])), maxCwd)
 	return info{
-		clients: binary.NativeEndian.Uint64(p[offClients:]),
 		pid:     int32(binary.NativeEndian.Uint32(p[offPID:])),
 		cmd:     string(p[offCmd : offCmd+cmdLen]),
 		cwd:     string(p[offCwd : offCwd+cwdLen]),

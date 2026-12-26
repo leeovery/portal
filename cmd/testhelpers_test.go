@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -284,4 +285,11 @@ func driveLoadingGates(t *testing.T, model tea.Model, warnings []warning.Warning
 	}
 	model, _ = model.Update(answer)
 	return model
+}
+
+// runInBubble is t.Run in a bubble, whose clock stands still while anything in it works,
+// so no slow machine has Portal say it is waiting for what a picker left under way.
+func runInBubble(t *testing.T, name string, test func(t *testing.T)) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) { synctest.Test(t, test) })
 }

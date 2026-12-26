@@ -3,27 +3,32 @@ package tui
 import (
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
 
 // Each modal's panel whole, however short the terminal: the picker draws it
 // fitted to its room, through placeModal.
 
-func renderKillModalContent(name string, fromInside bool, th theme.Theme, colourless bool) string {
-	return renderDestructiveConfirm(killModalSpec(name, fromInside), th, colourless)
+func joinedPanel(compartments [][]string, border theme.Token, th theme.Theme, colourless bool) string {
+	rows, _ := framedPanelRows(compartments, border, th, colourless)
+	return lipgloss.JoinVertical(lipgloss.Left, rows...)
 }
 
-func renderDeleteModalContent(name, path string, th theme.Theme, colourless bool) string {
-	return renderDestructiveConfirm(deleteModalSpec(name, path, th, colourless), th, colourless)
+func renderKillModalContent(name string, fromInside bool, th theme.Theme, colourless bool) string {
+	return renderDestructiveConfirm(killModalSpec(Session{Name: name}, fromInside), th, colourless)
+}
+
+func renderDestructiveConfirm(spec destructiveConfirmSpec, th theme.Theme, colourless bool) string {
+	return joinedPanel(destructiveConfirmLayout(spec, 120, th, colourless).compartments, th.Border, th, colourless)
+}
+
+func renderRemoveModalContent(name, path string, th theme.Theme, colourless bool) string {
+	return renderDestructiveConfirm(projectRemoval(project.Project{Name: name}, path).spec(), th, colourless)
 }
 
 func renderRenameModalContent(input textinput.Model, oldName string, th theme.Theme, colourless bool) string {
-	return renderJoinedPanel(renameModalLayout(input, oldName, th, colourless).compartments, th.Border, th, colourless)
-}
-
-func (m Model) renderEditProjectContent() string {
-	th := m.themeState.active
-	return renderJoinedPanel(m.editModalLayout().compartments, th.Border, th, m.colourless)
+	return joinedPanel(renameModalLayout(input, oldName, 120, th, colourless).compartments, th.Border, th, colourless)
 }
 
 func helpModalBody(entries []keymapEntry, th theme.Theme, colourless bool) string {

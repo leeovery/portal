@@ -56,8 +56,7 @@ func (m Model) blankFrame() string {
 // composited on the way out so the fill never paints over a panel cell.
 func (m Model) fillCanvas(view string) string {
 	w, h := m.termDims()
-	contentW := m.contentWidth()
-	contentH := m.contentHeight()
+	contentW, contentH := m.pageWidth(), m.pageHeight()
 	filled := fillPaneCanvas(view, contentW, contentH, m.themeState.active, m.colourless)
 	content := m.overlayThemePanelOnContent(filled, contentW, contentH)
 	// NO_COLOR: keep the layout, but every gutter cell is a plain space with no
@@ -80,7 +79,7 @@ func (m Model) overlayThemePanelOnContent(content string, contentW, contentH int
 	// raised or cleared by a message the panel never sees would otherwise leave
 	// the panel a row out of step with the page under it.
 	p := m.themePanel
-	p.bandRows = m.pageBandHeight()
+	p.bandRows = m.sessionBandHeight()
 	panel := renderThemePanel(p, contentH, m.themeState.active, m.colourless)
 	return overlayThemePanel(content, panel, contentW)
 }
@@ -90,8 +89,9 @@ func gutterPadding(w, h, contentW, contentH int) (leftPad, rightPad, topPad, bot
 	hGutter := w - contentW
 	leftPad = hGutter / 2
 	rightPad = hGutter - leftPad
+	// The list keeps no gutter under its footer, so an odd row goes on top.
 	vGutter := h - contentH
-	topPad = vGutter / 2
+	topPad = (vGutter + 1) / 2
 	botPad = vGutter - topPad
 	return leftPad, rightPad, topPad, botPad
 }

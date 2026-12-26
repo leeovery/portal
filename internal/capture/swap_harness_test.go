@@ -34,61 +34,122 @@ type capturedStateWant struct {
 func capturedStates() []capturedStateWant {
 	sessionRow := "orchard-pipeline-code-based"
 	return []capturedStateWant{
-		{fixture: "sessions-flat", page: tui.PageSessions, present: []string{sessionRow}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-empty", page: tui.PageSessions, present: []string{"No sessions yet"}},
-		{fixture: "sessions-by-project", page: tui.PageSessions, present: []string{sessionRow, "— by project"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-by-project-labelled", page: tui.PageSessions, present: []string{"api · user search", "release checklist", "notes on the outage", "— by project"}, absent: []string{"orchard-pipeline-Hq7wNe", "No sessions yet"}},
-		{fixture: "sessions-by-tag", page: tui.PageSessions, present: []string{sessionRow, "— by tag"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-paged", page: tui.PageSessions, present: []string{"session-00"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-inline-flash", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "closed externally"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-rename-refused-label", page: tui.PageSessions, present: []string{sessionRow, "label refused: it holds a control or formatting character"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-help", page: tui.PageSessions, present: []string{"Keybindings", "Filter sessions"}},
+		{fixture: "sessions-few", page: tui.PageSessions, present: []string{sessionRow}, absent: []string{"No sessions."}},
+		{fixture: "sessions-by-state", page: tui.PageSessions, present: []string{"ASKING  3", "FINISHED  4", "WORKING  4", "more"}, absent: []string{"▾"}},
+		{fixture: "sessions-by-state-phone", page: tui.PageSessions, present: []string{"ASKING  3"}},
+		{fixture: "sessions-by-state-wide", page: tui.PageSessions, present: []string{"ASKING  3", "ASLEEP"}},
+		{fixture: "sessions-by-state-narrow", page: tui.PageSessions, present: []string{"ASKING  3"}},
+		{fixture: "sessions-by-state-colourless", page: tui.PageSessions, present: []string{"[by state]", "ASKING  3"}},
+		{fixture: "sessions-scrolled", page: tui.PageSessions, present: []string{"ASLEEP"}, absent: []string{"ASKING"}},
+		{fixture: "sessions-most-recent", page: tui.PageSessions, present: []string{"working", "asleep"}, absent: []string{"ASKING"}},
+		{fixture: "sessions-by-group", page: tui.PageSessions, present: []string{"▾", "asleep", "1 group hidden: lumen", "g groups"}, absent: []string{"ASKING"}},
+		{fixture: "sessions-by-group-folded", page: tui.PageSessions, present: []string{"▸", "▾"}, absent: []string{"ASKING"}},
+		{fixture: "sessions-on-a-heading", page: tui.PageSessions, present: []string{"▌ ▾ harbour", "→ fold   s order"}, absent: []string{"⏎ open", "␣ preview", "edit project"}},
+		{fixture: "sessions-on-the-asleep", page: tui.PageSessions, present: []string{"▌ z 9 asleep", "→ open asleep   s order"}, absent: []string{"⏎ open", "␣ preview", "edit project"}},
+		{fixture: "sessions-restarted-by-group-phone", page: tui.PageSessions, present: []string{"This Mac restarted", "▌ z 14 asleep", "→ open asleep   s order"}, absent: []string{"⏎ open", "duplicate invoices"}},
+		{fixture: "sessions-one-group", page: tui.PageSessions, present: []string{"Showing harbour only.", "esc show all", "5 running · 9 asleep", "ASLEEP  9"}, absent: []string{"harbour/", "orchard", "hidden"}},
+		{fixture: "sessions-one-group-empty", page: tui.PageSessions, present: []string{"Showing quarry only.", "No session is in quarry."}, absent: []string{"No sessions.", "hidden", "running"}},
+		{fixture: "sessions-pick-not-shown", page: tui.PageSessions, present: []string{"2 selected, 1 not shown", "Showing harbour only."}, absent: []string{"esc show all", "new look for settings"}},
+		{fixture: "sessions-snoozed", page: tui.PageSessions, present: []string{"Snoozed pick the icons. Open it to bring it back."}, absent: []string{"⚠", "Snooze session?"}},
+		{fixture: "sessions-finding", page: tui.PageSessions, present: []string{"/ harb█", "14 of 40", "cost alert overnight", "asleep"}, absent: []string{"pebble", "by state"}},
+		{fixture: "sessions-finding-phone", page: tui.PageSessions, present: []string{"/ harb█", "14 of 40", "cost alert overnight"}, absent: []string{"pebble"}},
+		{fixture: "sessions-finding-nothing", page: tui.PageSessions, present: []string{"/ harbor█", "0 of 40"}, absent: []string{"harbour", "No sessions."}},
+		{fixture: "sessions-found", page: tui.PageSessions, present: []string{"/ harb ", "14 of 40", "z snooze", "/ type again"}, absent: []string{"pebble", "more keys"}},
+		{fixture: "sessions-found-phone", page: tui.PageSessions, present: []string{"/ harb ", "14 of 40", "z snooze", "/ type again"}, absent: []string{"pebble", "more keys"}},
+		{fixture: "sessions-found-last-killed", page: tui.PageSessions, present: []string{"/ duplicate ", "0 of 39", "/ to type again · esc to clear", "/ type again   esc clear"}, absent: []string{"duplicate█", "widen", "invoices"}},
+		{fixture: "sessions-restarted", page: tui.PageSessions, present: []string{"This Mac restarted at 08:12. Everything is asleep until you open it.", "RUNNING BEFORE THE RESTART  16", "was asking", "ASLEEP BEFORE THAT  24"}, absent: []string{"running ·"}},
+		{fixture: "sessions-restarted-phone", page: tui.PageSessions, present: []string{"This Mac restarted at 08:12.", "RUNNING BEFORE THE RESTART  16", "was asking"}},
+		{fixture: "sessions-restarted-eager", page: tui.PageSessions, present: []string{"This Mac restarted yesterday at 08:12. Everything else is asleep until you open it.", "RUNNING BEFORE THE RESTART  15", "WORKING  1", "1 running · 39 asleep"}},
+		{fixture: "sessions-stopped", page: tui.PageSessions, present: []string{"Your sessions stopped at 08:12. Everything is asleep until you open it.", "RUNNING BEFORE THEY STOPPED  16"}, absent: []string{"restarted"}},
+		{fixture: "sessions-labelled", page: tui.PageSessions, present: []string{"api · user search", "release checklist", "notes on the outage"}, absent: []string{"orchard-pipeline-Hq7wNe"}},
+		{fixture: "sessions-empty", page: tui.PageSessions, present: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-inline-flash", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "closed externally"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-rename-refused-label", page: tui.PageSessions, present: []string{sessionRow, "label refused: it holds a control or formatting character"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-help", page: tui.PageSessions, present: []string{"Keybindings", "Find a session"}},
 		{fixture: "sessions-filtering", page: tui.PageSessions, present: []string{"/ relay", "relayx-3RJDWA"}, absent: []string{sessionRow}},
-		{fixture: "sessions-kill-confirm", page: tui.PageSessions, present: []string{"Kill session?", "api · user search", "Ends the session. Can't be undone."}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-kill-ask", page: tui.PageSessions, present: []string{"Kill session?", "api · user search", "Ends the session. Can't be undone.", "d detach"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-taken", page: tui.PageSessions, present: []string{"⇄ Open on another device", "api · user search", "Taken by SSH from 192.0.2.20.", "⏎ take it back", "space watch", "esc picker"}, absent: []string{"Kill session?", "No sessions yet"}},
-		{fixture: "sessions-taken-ended", page: tui.PageSessions, present: []string{"✕ Session ended", "api · user search", "Ended after it was taken by SSH from 192.0.2.20.", "⏎ picker", "q quit"}, absent: []string{"Open on another device", "take it back", "space watch", "No sessions yet"}},
-		{fixture: "sessions-multi-select-active", page: tui.PageSessions, present: []string{sessionRow, "3 selected"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-unsupported-terminal", page: tui.PageSessions, present: []string{sessionRow, "unsupported terminal", "com.apple.Terminal"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-unsupported-null", page: tui.PageSessions, present: []string{sessionRow}, absent: []string{"No sessions yet", "unsupported terminal"}},
-		{fixture: "sessions-multi-select-preflight-abort", page: tui.PageSessions, present: []string{sessionRow, "is gone", "nothing opened"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-burst-opening", page: tui.PageSessions, present: []string{sessionRow, "Opening 2/3"}, absent: []string{"No sessions yet"}},
+		{fixture: "sessions-no-matches", page: tui.PageSessions, present: []string{"/ something nobody", "No sessions match", "─ preview ─", "(no session here)"}, absent: []string{sessionRow}},
+		{fixture: "sessions-kill-confirm", page: tui.PageSessions, present: []string{"Kill session?", "api · user search", "Ends the session. Can't be undone."}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-kill-ask", page: tui.PageSessions, present: []string{"Kill session?", "api · user search", "Ends the session. Can't be undone.", "d detach"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-snooze-ask", page: tui.PageSessions, present: []string{"? Snooze session?", "api · user search", "Its agent is working. Snoozing stops it.", "y snooze", "esc cancel"}, absent: []string{"Kill session?", "No sessions. n starts one."}},
+		{fixture: "sessions-snooze-ask-untold", page: tui.PageSessions, present: []string{"? Snooze session?", "cut the start-up time", "can't tell whether", "y snooze", "esc cancel"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-taken", page: tui.PageSessions, present: []string{"⇄ Open on another device", "api · user search", "Taken by SSH from 192.0.2.20.", "⏎ take it back", "space watch", "esc picker"}, absent: []string{"Kill session?", "No sessions. n starts one."}},
+		{fixture: "sessions-taken-ended", page: tui.PageSessions, present: []string{"✕ Session ended", "api · user search", "Ended after it was taken by SSH from 192.0.2.20.", "⏎ picker", "q quit"}, absent: []string{"Open on another device", "take it back", "space watch", "No sessions. n starts one."}},
+		{fixture: "sessions-multi-select-active", page: tui.PageSessions, present: []string{sessionRow, "3 selected"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-unsupported-terminal", page: tui.PageSessions, present: []string{sessionRow, "unsupported terminal", "com.apple.Terminal"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-unsupported-null", page: tui.PageSessions, present: []string{sessionRow}, absent: []string{"No sessions. n starts one.", "unsupported terminal"}},
+		{fixture: "sessions-multi-select-preflight-abort", page: tui.PageSessions, present: []string{sessionRow, "is gone", "nothing opened"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-opening", page: tui.PageSessions, present: []string{"Opening cost alert overnight…", "esc cancel"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-burst-opening", page: tui.PageSessions, present: []string{sessionRow, "Opening 2 of 3"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-startup-warnings", page: tui.PageSessions, present: []string{sessionRow, "⚠ Portal couldn't replace its save daemon", "esc dismiss", "couldn't restore 2 saved sessions"}, absent: []string{"more"}},
-		{fixture: "sessions-no-tags-signpost", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "No tags yet"}, absent: []string{"No sessions yet"}},
-		{fixture: "theme-panel-adaptive-pair", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● light", "● dark"}, absent: []string{"No sessions yet"}},
-		{fixture: "theme-panel-constant-previewing", page: tui.PageSessions, present: []string{sessionRow, "Themes", "●"}, absent: []string{"No sessions yet", "● light", "● dark"}},
-		{fixture: "theme-panel-open", page: tui.PageSessions, present: []string{sessionRow, "Themes", "gitlab-dark-grey", "tokyo-night-day", "●"}, absent: []string{"No sessions yet", "⚠", "● light", "● dark", "catppuccin-latte"}},
-		{fixture: "theme-panel-invalid-row", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ bad syntax", "My Gorgeous Midnight Pa…", "● dark"}, absent: []string{"No sessions yet", "bad colour"}},
-		{fixture: "theme-panel-dir-unreadable", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ dir unreadable", "solarized-dusk", "● light", "● dark"}, absent: []string{"No sessions yet"}},
-		{fixture: "theme-panel-narrow", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● light", "● dark"}, absent: []string{"No sessions yet"}},
-		{fixture: "theme-panel-paginated", page: tui.PageSessions, present: []string{sessionRow, "Themes", "vivid-01", "● light", "● dark"}, absent: []string{"No sessions yet"}},
-		{fixture: "theme-panel-projects", page: tui.PageProjects, present: []string{"relay-v1-api", "Projects", "Themes", "● light", "● dark"}},
-		{fixture: "theme-panel-commit-failed", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ couldn't save theme", "● light", "● dark", "set as dark"}, absent: []string{"No sessions yet", "confirm", "cancel"}},
+		{fixture: "sessions-no-groups-signpost", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "No groups yet"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "theme-panel-adaptive-pair", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "theme-panel-constant-previewing", page: tui.PageSessions, present: []string{sessionRow, "Themes", "●"}, absent: []string{"No sessions. n starts one.", "● light", "● dark"}},
+		{fixture: "theme-panel-open", page: tui.PageSessions, present: []string{sessionRow, "Themes", "gitlab-dark-grey", "tokyo-night-day", "●"}, absent: []string{"No sessions. n starts one.", "⚠", "● light", "● dark", "catppuccin-latte"}},
+		{fixture: "theme-panel-invalid-row", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ bad syntax", "My Gorgeous Midnight Pa…", "● dark"}, absent: []string{"No sessions. n starts one.", "bad colour"}},
+		{fixture: "theme-panel-dir-unreadable", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ dir unreadable", "solarized-dusk", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "theme-panel-narrow", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "theme-panel-paginated", page: tui.PageSessions, present: []string{sessionRow, "Themes", "vivid-01", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "theme-panel-commit-failed", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ couldn't save theme", "● light", "● dark", "set as dark"}, absent: []string{"No sessions. n starts one.", "confirm", "cancel"}},
 		// The floor's body is one list row, the first by the text rows show, so
 		// the light badge's row is off the frame rather than missing from it.
-		{fixture: "theme-panel-min-height-message", page: tui.PageSessions, present: []string{"atelier-web-m4TzpD", "Themes", "⚠ couldn't save theme", "● dark"}, absent: []string{"No sessions yet", "● light"}},
-		{fixture: "sessions-search-results", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "~/code/portal", "~/code/portal-gateway", "/opt/portal-tools"}, absent: []string{"lumen-sync-engine", "No sessions yet"}},
-		{fixture: "sessions-search-home", page: tui.PageSessions, present: []string{"portal-a1b2 ~/code/portal", "api-work ~/code/portal-gateway", "lumen-sync-engine ~/code/lumen"}, absent: []string{"legacy-port-shim", "portal-notes", "No sessions yet"}},
-		{fixture: "sessions-pending-resume", page: tui.PageSessions, present: []string{"orchard-pipeline-codify", "quill-Ue9fLr"}, absent: []string{"No sessions yet"}},
-		{fixture: "sessions-pending-resume-colourless", page: tui.PageSessions, present: []string{"orchard-pipeline-codify", "quill-Ue9fLr"}, absent: []string{"No sessions yet", "●"}},
-		{fixture: "sessions-not-answering", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "not answering", "orchard-pipeline-codify"}, absent: []string{"No sessions yet"}},
-		{fixture: "projects", page: tui.PageProjects, present: []string{"relay-v1-api", "Projects"}},
-		{fixture: "projects-unreadable", page: tui.PageProjects, present: []string{"Portal can't make sense of projects.json", "portal doctor"}, absent: []string{"No projects yet"}},
-		{fixture: "projects-command-pending", page: tui.PageProjects, present: []string{"relay-v1-api", "Pick a project to run", "npm run dev"}},
-		{fixture: "projects-edit", page: tui.PageProjects, present: []string{"Edit Project", "relay-v1-api", "rapi", "Loom"}},
-		{fixture: "projects-edit-refused", page: tui.PageProjects, present: []string{"Edit Project", "⚠ alias loom already names ~/code/loom"}},
+		{fixture: "theme-panel-min-height-message", page: tui.PageSessions, present: []string{"orchard-pipeline-codify", "Themes", "⚠ couldn't save theme", "● dark"}, absent: []string{"No sessions. n starts one.", "● light"}},
+		{fixture: "sessions-search-results", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "work/portal ", "work/portal-gateway", "tools/portal-tools"}, absent: []string{"lumen-sync-engine", "No sessions. n starts one."}},
+		{fixture: "sessions-search-home", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "lumen-sync-engine"}, absent: []string{"legacy-port-shim", "portal-notes", "No sessions. n starts one."}},
+		{fixture: "sessions-not-answering", page: tui.PageSessions, present: []string{"! kiln-relayx-explore", "! cut the start-up time", "NOT ANSWERING  2", "orchard-pipeline-codify"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-not-answering-by-group", page: tui.PageSessions, present: []string{"▾ harbour", "! worker shutdown breaks jobs"}, absent: []string{"ASKING"}},
+		{fixture: "new-session", page: tui.PageSessions, present: []string{"Start a new session", "you're here", "▼ 71 more"}, absent: []string{"P O R T A L"}},
+		{fixture: "new-session-phone", page: tui.PageSessions, present: []string{"~/Code/harbour/workflows", "▼ 71 more"}},
+		{fixture: "new-session-narrow", page: tui.PageSessions, present: []string{"Start a new session", "▼ 71 more"}},
+		{fixture: "new-session-typing", page: tui.PageSessions, present: []string{"/ harb█", "docs"}, absent: []string{"tessera", " more"}},
+		{fixture: "new-session-path", page: tui.PageSessions, present: []string{"/ ~/Code/harbour/█", "charts", "mobile", "not there"}, absent: []string{"tessera"}},
+		{fixture: "new-session-no-match", page: tui.PageSessions, present: []string{"/ zebra█", "Nothing matches"}, absent: []string{"▌"}},
+		{fixture: "new-session-no-projects", page: tui.PageSessions, present: []string{"tessera", "you're here"}, absent: []string{" more", "⚠"}},
+		{fixture: "new-session-unreadable", page: tui.PageSessions, present: []string{"tessera", "⚠ Portal can't make sense of projects.json", "portal doctor"}},
+		{fixture: "new-session-command", page: tui.PageSessions, present: []string{"Start a new session to run npm run dev", "▼ 71 more"}},
+		{fixture: "new-session-colourless", page: tui.PageSessions, present: []string{"/ harb█", "▌ api"}},
+		{fixture: "project-card", page: tui.PageSessions, present: []string{"Edit project relay", "┃ orchard ┃", "Its folder would make it personal."}, absent: []string{"EDIT MODE"}},
+		{fixture: "project-card-name", page: tui.PageSessions, present: []string{"EDIT MODE", "relay two█", "⏎ save"}},
+		{fixture: "project-card-refused", page: tui.PageSessions, present: []string{"Edit project relay", "⚠ alias hw already names ~/Code/harbour/web"}},
+		{fixture: "project-card-colourless", page: tui.PageSessions, present: []string{"┃ orchard ┃", "│ harbour │"}},
+		{fixture: "project-remove", page: tui.PageSessions, present: []string{"▲ Remove project?", "relay", "y remove"}},
+		{fixture: "groups", page: tui.PageSessions, present: []string{"all groups", "▌ harbour", "~/Code/harbour", "6 projects", "hidden", "h hide"}, absent: []string{"P O R T A L", "asleep"}},
+		{fixture: "groups-phone", page: tui.PageSessions, present: []string{"~/Code/harbour", "6 projects", "✓ 1"}},
+		{fixture: "groups-narrow", page: tui.PageSessions, present: []string{"▌ harbour", "? 1", "hidden"}},
+		{fixture: "groups-colourless", page: tui.PageSessions, present: []string{"▌ harbour", "hidden"}},
+		{fixture: "groups-hidden", page: tui.PageSessions, present: []string{"▌ lumen", "h show"}, absent: []string{"h hide"}},
+		{fixture: "groups-none", page: tui.PageSessions, present: []string{"No groups. n makes one.", "n new"}, absent: []string{"all groups", "e edit"}},
+		{fixture: "groups-many", page: tui.PageSessions, present: []string{"client 07", "+1", "more"}},
+		{fixture: "group-delete-long", page: tui.PageSessions, present: []string{"▲ Delete group?", "harbour and every yard", "old town side", "y delete"}},
+		{fixture: "group-delete", page: tui.PageSessions, present: []string{"▲ Delete group?", "harbour", "your files", "y delete"}},
+		{fixture: "group-card", page: tui.PageSessions, present: []string{"Edit group harbour", "┃ ~/Code/harbour ┃", "+ add", "x unlink"}, absent: []string{"EDIT MODE"}},
+		{fixture: "group-card-colourless", page: tui.PageSessions, present: []string{"┃ ~/Code/harbour ┃"}},
+		{fixture: "group-card-folders", page: tui.PageSessions, present: []string{"~/Sites/harbour/wharf-12", "┃ + add ┃", "in these folders"}},
+		{fixture: "group-new", page: tui.PageSessions, present: []string{"New group", "Orchard█", "⚠ there is a group called orchard already"}, absent: []string{"FOLDERS"}},
+		{fixture: "group-naming", page: tui.PageSessions, present: []string{"Edit group harbour ", "┃ harbour yard ", "Still saving harbour's new name…"}, absent: []string{"EDIT MODE", "⏎", "⚠"}},
+		{fixture: "link-folder", page: tui.PageSessions, present: []string{"Link a folder to harbour", "/ ~/Code/█", "▌ ~/Code ", "linked to orchard", "▼ 4 more"}},
+		{fixture: "link-folder-narrow", page: tui.PageSessions, present: []string{"▌ ~/Code ", "linked to orchard"}},
+		{fixture: "link-folder-elsewhere", page: tui.PageSessions, present: []string{"⚠ ~/Code/orchard is linked to orchard. ⏎ again moves it to harbour."}},
 		{fixture: "preview-screen", present: []string{"tessera-proxy-Vb3kQw", "kubectl rollout"}},
 		// The preview opens at the bottom of the buffer, so the top of it is off the frame.
 		{fixture: "preview-long-scrollback", present: []string{"tessera-proxy-Vb3kQw", "300  build step 300 complete"}, absent: []string{"  1  build step 1 complete"}},
 		// zmx's rows end at its cursor's CUP, so nothing it writes after them,
 		// the pending-wrap reprint or the cwd, is drawn.
 		{fixture: "preview-zmx-history", present: []string{"tessera-proxy-Vb3kQw", "gap     after-tab", "wide 中文 end", "last row 000"}, absent: []string{"(history unavailable)", "example-host"}},
-		// A waiting session previews the transcript it was restored from, never
-		// its History, which holds only the resume panel's screen.
-		{fixture: "preview-waiting-transcript", present: []string{"tessera-proxy-Vb3kQw", "seeding 14 orchards", "ledger balanced at 48,310 entries"}, absent: []string{"resume panel's screen", "kubectl rollout"}},
-		{fixture: "preview-waiting-screen", present: []string{"tessera-proxy-Vb3kQw", "tidewatch", "Saltmarsh Queen"}, absent: []string{"resume panel's screen", "kubectl rollout", "seeding 14 orchards"}},
-		{fixture: "preview-waiting-nothing-saved", present: []string{"tessera-proxy-Vb3kQw", "(nothing saved to preview)"}, absent: []string{"resume panel's screen", "kubectl rollout"}},
-		{fixture: "loading-screen", page: tui.PageLoading, present: []string{"Restoring sessions", "8", "12"}},
+		// An asleep session has no History, so it previews what was saved for it.
+		{fixture: "preview-asleep-transcript", present: []string{"tessera-proxy-Vb3kQw", "seeding 14 orchards", "ledger balanced at 48,310 entries"}, absent: []string{"kubectl rollout"}},
+		{fixture: "preview-asleep-screen", present: []string{"tessera-proxy-Vb3kQw", "tidewatch", "Saltmarsh Queen"}, absent: []string{"kubectl rollout", "seeding 14 orchards"}},
+		{fixture: "preview-asleep-nothing-saved", present: []string{"tessera-proxy-Vb3kQw", "(nothing saved to preview)"}, absent: []string{"kubectl rollout"}},
+		{fixture: "preview-beside", present: []string{"▌ ? duplicate invoices", "preview duplicate invoices ─", "? asking 4m", "● Read app/Billing/InvoiceWriter.php", "␣ close preview"}},
+		// Beside the preview it has no room to say where a session lives.
+		{fixture: "preview-beside-tablet", present: []string{"preview duplicate invoices", "Which do you want?", "▼ 18 more"}, absent: []string{"harbour/api", "what changed in billing"}},
+		{fixture: "preview-phone", present: []string{"preview duplicate invoices", "Which do you want?"}, absent: []string{"All projects"}},
+		{fixture: "preview-picking-phone", present: []string{"2 selected", "Which do you want?"}, absent: []string{"(session gone)"}},
+		{fixture: "preview-narrow", present: []string{"preview duplicate invoices", "↑↓ next session", "␣ back to the list"}, absent: []string{"P O R T A L", "z snooze", "? help"}},
+		{fixture: "preview-of-a-heading", present: []string{"▌ ▾ harbour", "(no session here)"}, absent: []string{"Which do you want?"}},
+		{fixture: "preview-colourless", present: []string{"[by state]", "? asking 4m", "Which do you want?"}},
+		{fixture: "preview-not-answering", present: []string{"! not answering", "(session not answering)"}, absent: []string{"Which do you want?"}},
+		{fixture: "preview-cut", present: []string{"│漢字漢字", "字│", "漢 │"}},
+		{fixture: "loading-screen", page: tui.PageLoading, present: []string{"Restoring sessions  2 / 3"}},
 		{fixture: "loading-error", page: tui.PageLoading, present: []string{"✗", "Portal failed to remove the bootstrapped latch"}},
 	}
 }
@@ -161,9 +222,9 @@ func swapPalettes(t *testing.T) (a, b theme.Theme) {
 
 func TestRenderSwapRender_ARenderPopulatesCachesBeforeSwap(t *testing.T) {
 	a, b := swapPalettes(t)
-	fx, err := capture.FixtureByName("sessions-flat")
+	fx, err := capture.FixtureByName("sessions-few")
 	if err != nil {
-		t.Fatalf("FixtureByName(sessions-flat): %v", err)
+		t.Fatalf("FixtureByName(sessions-few): %v", err)
 	}
 
 	before, after := fx.RenderSwapRender(a, b, harnessWidth, harnessHeight)
@@ -195,9 +256,9 @@ func TestRenderSwapRender_MutatesASingleModel(t *testing.T) {
 	a, b := swapPalettes(t)
 
 	t.Run("state established before the swap survives it", func(t *testing.T) {
-		fx, err := capture.FixtureByName("projects")
+		fx, err := capture.FixtureByName("new-session-typing")
 		if err != nil {
-			t.Fatalf("FixtureByName(projects): %v", err)
+			t.Fatalf("FixtureByName(new-session-typing): %v", err)
 		}
 
 		before, after := fx.RenderSwapRender(a, b, harnessWidth, harnessHeight)
@@ -206,8 +267,8 @@ func TestRenderSwapRender_MutatesASingleModel(t *testing.T) {
 			frame string
 		}{{"before", before}, {"after", after}} {
 			visible := ansi.Strip(tc.frame)
-			if !strings.Contains(visible, "Projects 14") {
-				t.Errorf("the %s-frame is not on the Projects page; the captured state did not survive:\n%s", tc.name, visible)
+			if !strings.Contains(visible, "/ harb█") {
+				t.Errorf("the %s-frame lacks what was typed in the card; the captured state did not survive:\n%s", tc.name, visible)
 			}
 		}
 	})

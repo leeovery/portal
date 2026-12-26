@@ -294,7 +294,27 @@ func TestHistoryFixture(t *testing.T) {
 		if !bytes.Equal(vt, want) {
 			t.Errorf("History = %q, want %q; run with -update if zmx's pin moved", vt, want)
 		}
+
+		// A preview reads the end of it, and draws that in place of the whole.
+		bounded, err := b.History(t.Context(), "fixture", 5)
+		if err != nil {
+			t.Fatalf("History(5): %v", err)
+		}
+		_, rows, led := bytes.Cut(bounded, []byte("\x1b[?2004h"))
+		if !led || len(rows) == 0 || len(bounded) >= len(vt) || !bytes.HasSuffix(vt, rows) {
+			t.Errorf("History(5) = %q, want its modes, then the end of the whole, %q", bounded, vt)
+		}
 	})
+}
+
+// terminals is how many terminals are attached to the session.
+func terminals(t *testing.T, b *zmx.Backend, name string) int {
+	t.Helper()
+	attached, err := b.Attached()
+	if err != nil {
+		t.Fatalf("Attached = %v", err)
+	}
+	return attached[name]
 }
 
 func TestBackendAgainstZmx(t *testing.T) {
@@ -312,8 +332,8 @@ func TestBackendAgainstZmx(t *testing.T) {
 		mustCreate(t, b, "work", dir, "sleep", "1000")
 
 		s := session(t, b, "work")
-		if !s.Answered || s.Clients != 0 || s.Attached() {
-			t.Errorf("session = %+v, want answering with no client", s)
+		if n := terminals(t, b, "work"); !s.Answered || n != 0 {
+			t.Errorf("session = %+v with %d terminals, want it answering with none", s, n)
 		}
 		if s.PID <= 0 {
 			t.Errorf("PID = %d, want the session's process", s.PID)
@@ -391,8 +411,8 @@ func TestBackendAgainstZmx(t *testing.T) {
 		if exists, ok := errors.AsType[*backend.SessionExistsError](err); !ok || exists.Held != "taken" {
 			t.Errorf("Create over a live session = %v, want a SessionExistsError held as taken", err)
 		}
-		if got := session(t, b, "taken"); got.Command != "sleep 1000" || got.Clients != 0 {
-			t.Errorf("session = %+v, want the original sleep 1000 with no client joined", got)
+		if got, n := session(t, b, "taken"), terminals(t, b, "taken"); got.Command != "sleep 1000" || n != 0 {
+			t.Errorf("session = %+v with %d terminals, want the original sleep 1000 with none joined", got, n)
 		}
 	})
 
@@ -543,8 +563,8 @@ func TestBackendAgainstZmx(t *testing.T) {
 		mustCreate(t, b, "other", t.TempDir(), "sleep", "1000")
 		clients := []*zmxtest.Client{zmxtest.Attach(t, b, "watched"), zmxtest.Attach(t, b, "watched")}
 		bystander := zmxtest.Attach(t, b, "other")
-		if !harnesstest.PollUntil(t, settle, 20*time.Millisecond, func() bool { return session(t, b, "watched").Clients == 2 }) {
-			t.Fatalf("clients never attached: %+v", session(t, b, "watched"))
+		if !harnesstest.PollUntil(t, settle, 20*time.Millisecond, func() bool { return terminals(t, b, "watched") == 2 }) {
+			t.Fatalf("%d clients attached, want 2", terminals(t, b, "watched"))
 		}
 
 		if err := b.Detach(t.Context(), "watched"); err != nil {
@@ -559,8 +579,8 @@ func TestBackendAgainstZmx(t *testing.T) {
 		if bystander.Exited(100 * time.Millisecond) {
 			t.Error("Detach detached another session's client")
 		}
-		if got := session(t, b, "watched").Clients; got != 0 {
-			t.Errorf("Clients after Detach = %d, want 0", got)
+		if got := terminals(t, b, "watched"); got != 0 {
+			t.Errorf("%d terminals after Detach, want none", got)
 		}
 	})
 
@@ -692,8 +712,8 @@ func TestBackendAgainstZmx(t *testing.T) {
 		if exists, ok := errors.AsType[*backend.SessionExistsError](err); !ok || exists.Held != "foo" {
 			t.Errorf("Create(FOO) = %v, want a SessionExistsError held as foo", err)
 		}
-		if got := session(t, b, "foo"); !got.Answered || got.Clients != 0 || got.Command != "sleep 1000" {
-			t.Errorf("foo = %+v, want it untouched", got)
+		if got, n := session(t, b, "foo"), terminals(t, b, "foo"); !got.Answered || n != 0 || got.Command != "sleep 1000" {
+			t.Errorf("foo = %+v with %d terminals, want it untouched", got, n)
 		}
 	})
 
@@ -899,22 +919,12 @@ func TestBackendAgainstZmx(t *testing.T) {
 		}
 	})
 
-	t.Run("it counts attached clients, not its own probe", func(t *testing.T) {
-		b := zmxtest.New(t)
-		mustCreate(t, b, "seen", t.TempDir(), "sleep", "1000")
-		zmxtest.Attach(t, b, "seen")
-
-		if !harnesstest.PollUntil(t, settle, 20*time.Millisecond, func() bool { return session(t, b, "seen").Clients == 1 }) {
-			t.Errorf("Clients with one client attached = %d, want 1", session(t, b, "seen").Clients)
-		}
-	})
-
 	t.Run("it probes without side effect on the session", func(t *testing.T) {
 		b := zmxtest.New(t)
 		mustCreate(t, b, "probed", t.TempDir(), "sh", "-c", `trap 'echo WINCH' WINCH; while :; do sleep 0.05; done`)
 		mustCreate(t, b, "watched", t.TempDir(), "sh", "-c", `trap 'echo WINCH' WINCH; while :; do sleep 0.05; done`)
 		zmxtest.Attach(t, b, "watched")
-		if !harnesstest.PollUntil(t, settle, 20*time.Millisecond, func() bool { return session(t, b, "watched").Clients == 1 }) {
+		if !harnesstest.PollUntil(t, settle, 20*time.Millisecond, func() bool { return terminals(t, b, "watched") == 1 }) {
 			t.Fatalf("client never attached: %+v", session(t, b, "watched"))
 		}
 		before := session(t, b, "probed")
@@ -938,11 +948,11 @@ func TestBackendAgainstZmx(t *testing.T) {
 		wg.Wait()
 
 		after := session(t, b, "probed")
-		if after.PID != before.PID || after.Clients != 0 || syscall.Kill(daemon, 0) != nil {
+		if after.PID != before.PID || terminals(t, b, "probed") != 0 || syscall.Kill(daemon, 0) != nil {
 			t.Errorf("after 200 listings, probed = %+v and daemon alive %v; want %+v, alive", after, syscall.Kill(daemon, 0) == nil, before)
 		}
-		if got := session(t, b, "watched").Clients; got != 1 {
-			t.Errorf("after 200 listings, watched has %d clients, want its one", got)
+		if got := terminals(t, b, "watched"); got != 1 {
+			t.Errorf("after 200 listings, watched has %d terminals, want its one", got)
 		}
 		for name, before := range resizes {
 			if got := winches(t, b, name); got != before {

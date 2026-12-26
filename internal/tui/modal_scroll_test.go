@@ -32,7 +32,7 @@ func drawn(m Model) string {
 	return ansi.Strip(m.View().Content)
 }
 
-// helpOpenAt is the Sessions page at w×h with its help modal open.
+// helpOpenAt is the list at w×h with its help modal open.
 func helpOpenAt(t *testing.T, w, h int) Model {
 	t.Helper()
 	m := resizedTo(t, New(fakeLister{}), w, h)
@@ -40,21 +40,18 @@ func helpOpenAt(t *testing.T, w, h int) Model {
 	return pressed(t, m, tea.KeyPressMsg{Code: '?', Text: "?"})
 }
 
-// projectsAt is the Projects page at w×h, listing a project with tags.
-func projectsAt(t *testing.T, w, h int) Model {
+// inProjectAt is the list at w×h, its session in a project.
+func inProjectAt(t *testing.T, w, h int) Model {
 	t.Helper()
-	m := New(fakeLister{})
-	m.projectEditor, m.aliasEditor = stubTagsProjectEditor{}, stubTagsAliasEditor{}
-	updated, _ := m.Update(ProjectsLoadedMsg{Projects: []project.Project{{Path: "/p/one", Name: "one", Tags: []string{"web", "api"}}}})
-	m = resizedTo(t, updated.(Model), w, h)
-	m.activePage = PageProjects
-	return m
+	m := New(fakeLister{}, WithProjectStore(stubProjectStore{}), WithProjectEditor(stubProjectEditor{}), WithAliasEditor(stubAliasEditor{}))
+	one := []project.Project{{Path: "/p/one", Name: "one", Group: "web"}}
+	return ingestLanding(t, resizedTo(t, m, w, h), []Session{{Name: "alpha", Project: "/p/one"}}, one)
 }
 
-// editOpenAt is the Projects page at w×h with the edit modal open.
+// editOpenAt is the list at w×h with its project's card open.
 func editOpenAt(t *testing.T, w, h int) Model {
 	t.Helper()
-	return pressed(t, projectsAt(t, w, h), tea.KeyPressMsg{Code: 'e', Text: "e"})
+	return pressed(t, inProjectAt(t, w, h), tea.KeyPressMsg{Code: 'e', Text: "e"})
 }
 
 func down() tea.KeyPressMsg { return tea.KeyPressMsg{Code: tea.KeyDown} }
@@ -75,17 +72,17 @@ func panelBottom(view string) string {
 // where its last row shows, and no further either way.
 func TestTheHelpModalsArrowsScrollItsKeys(t *testing.T) {
 	top := helpOpenAt(t, shortModalWidth, shortModalHeight)
-	if !strings.Contains(drawn(top), "Move selection") || strings.Contains(drawn(top), "Rename session") {
+	if !strings.Contains(drawn(top), "Move between sessions") || strings.Contains(drawn(top), "Kill the session") {
 		t.Fatalf("the help modal opens other than at the top of its keys:\n%s", drawn(top))
 	}
 
 	once := pressed(t, top, down())
-	if strings.Contains(drawn(once), "Move selection") || !strings.Contains(drawn(once), "Next / prev page") {
+	if strings.Contains(drawn(once), "Move between sessions") || !strings.Contains(drawn(once), "Page the list, or the preview if open") {
 		t.Errorf("↓ doesn't scroll the keys a row:\n%s", drawn(once))
 	}
 
 	bottom := pressed(t, top, slices.Repeat([]tea.KeyPressMsg{down()}, 30)...)
-	if !strings.Contains(drawn(bottom), pendingLegendLabel) {
+	if !strings.Contains(drawn(bottom), stateNotAnswering.look().meaning) {
 		t.Errorf("↓ held doesn't reach the last row:\n%s", drawn(bottom))
 	}
 	if past := pressed(t, bottom, down()); drawn(past) != drawn(bottom) {
@@ -102,15 +99,17 @@ func TestTheHelpModalsArrowsScrollItsKeys(t *testing.T) {
 	}
 }
 
-// Tab carries the edit modal's view to each field it focuses, every row of
+// Tab carries the project card's view to each field it focuses, every row of
 // the field shown, round to the first again.
-func TestTabKeepsTheEditModalsFocusedFieldInView(t *testing.T) {
+func TestTabKeepsTheProjectCardsFocusedFieldInView(t *testing.T) {
 	m := editOpenAt(t, shortModalWidth, shortModalHeight)
 	for i := range 4 {
 		view := drawn(m)
-		for _, row := range m.editModalFields(m.themeState.active, m.colourless)[m.editFocus] {
+		pen := m.cardPen(projectCardWidth)
+		field := []cardField{m.nameField(pen), m.aliasesField(pen), m.groupField(pen)}[m.edit.focus]
+		for _, row := range field.rows {
 			if shown := strings.TrimSpace(ansi.Strip(row)); !strings.Contains(view, shown) {
-				t.Errorf("after %d tabs, focused on field %d, its row %q isn't shown:\n%s", i, m.editFocus, shown, view)
+				t.Errorf("after %d tabs, focused on field %d, its row %q isn't shown:\n%s", i, m.edit.focus, shown, view)
 			}
 		}
 		m = pressed(t, m, tab())
@@ -161,10 +160,7 @@ func TestAModalSignsHiddenRowsOnlyWhileItHidesThem(t *testing.T) {
 // border inside the page, clear of the header's and footer's rows.
 func TestEveryModalDrawsItsBorderWithinThePage(t *testing.T) {
 	modals := map[string]func(w, h int) Model{
-		"help on Sessions": func(w, h int) Model { return helpOpenAt(t, w, h) },
-		"help on Projects": func(w, h int) Model {
-			return pressed(t, projectsAt(t, w, h), tea.KeyPressMsg{Code: '?', Text: "?"})
-		},
+		"help": func(w, h int) Model { return helpOpenAt(t, w, h) },
 		"edit": func(w, h int) Model { return pressed(t, editOpenAt(t, w, h), tab()) },
 		"kill": func(w, h int) Model {
 			m := resizedTo(t, New(fakeLister{}), w, h)
@@ -177,8 +173,8 @@ func TestEveryModalDrawsItsBorderWithinThePage(t *testing.T) {
 			return m
 		},
 		"delete": func(w, h int) Model {
-			m := projectsAt(t, w, h)
-			m.modal, m.pendingDeleteName, m.pendingDeletePath = modalDeleteProject, "one", "/p/one"
+			m := inProjectAt(t, w, h)
+			m.modal, m.removing = modalRemove, projectRemoval(project.Project{Name: "one"}, "/p/one")
 			return m
 		},
 	}
