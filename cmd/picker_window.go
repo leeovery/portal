@@ -33,8 +33,8 @@ var catchHangups = func(c chan<- os.Signal) (stop func()) {
 	return func() { signal.Stop(c) }
 }
 
-// watchWindow listens until it is released. One started under nohup, to outlive its
-// window, hears nothing.
+// watchWindow listens until it is released, or until Portal ends once it has closed.
+// One started under nohup, to outlive its window, hears nothing.
 func watchWindow() pickerWindow {
 	w := pickerWindow{closed: make(chan struct{})}
 	if signal.Ignored(syscall.SIGHUP) {
@@ -71,8 +71,10 @@ func (w pickerWindow) hasClosed() bool {
 	}
 }
 
+// release has a SIGHUP do what it did before, unless one has come: another would then
+// cut short what Portal has still to write as it goes.
 func (w pickerWindow) release() {
-	if w.stop != nil {
+	if w.stop != nil && !w.hasClosed() {
 		w.stop()
 	}
 }
