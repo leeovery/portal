@@ -60,6 +60,20 @@ func (l *cardList) hold(keys []string, ready bool, now time.Time) {
 	l.asked = false
 }
 
+// near puts the highlight on the row now where the one it was on stood, that having
+// gone: beside what the user was at, not back at the first. Enter waits unless it
+// went by their own doing.
+func (l *cardList) near(keys []string, own bool, now time.Time) {
+	stood := slices.Index(l.drawn.lines, lineID{key: l.at})
+	if l.at == "" || stood < 0 || len(keys) == 0 || l.row(keys) >= 0 {
+		return
+	}
+	l.at = keys[min(l.offset+stood, len(keys)-1)]
+	if !own {
+		l.changed, l.resting = now, now.Add(moveSettle)
+	}
+}
+
 // saw notes the rows as they are drawn now, own being that the user's own doing
 // changed them.
 func (l *cardList) saw(drawn picture, own bool, now time.Time) {

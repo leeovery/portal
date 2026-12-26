@@ -28,7 +28,8 @@ func navKeymapEntries() []keymapEntry {
 	}
 }
 
-// groupsKey is the key the list's last line names while a group is hidden.
+// groupsKey opens the groups card. The list's last line names it while a group is
+// hidden.
 const groupsKey = "g"
 
 // Stays a pure static function: the `t`/`m` blocked-key filters are applied at
@@ -43,7 +44,7 @@ func sessionsKeymap() []keymapEntry {
 		{Key: "s", Action: "order", HelpAction: "Order by state, group or most recent"},
 		{Key: "→", Action: "fold", HelpAction: "Fold or open a group, or its asleep"},
 		{Key: "h", Action: "hide", HelpAction: "Hide the group, when by group"},
-		{Key: groupsKey, Action: "show hidden", HelpAction: "Show hidden groups"},
+		{Key: groupsKey, Action: "groups", HelpAction: "Show, hide and edit groups"},
 		{Key: "n", Action: "new", HelpAction: "Start a new session"},
 		{Key: "/", Action: "find", HelpAction: "Find a session"},
 		{Key: "z", Action: "snooze", HelpAction: "Snooze the session"},

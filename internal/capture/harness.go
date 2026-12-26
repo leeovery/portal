@@ -24,6 +24,10 @@ func keyEnter() tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: tea.KeyEnter}
 }
 
+func arrowDown() tea.KeyPressMsg { return tea.KeyPressMsg{Code: tea.KeyDown} }
+
+func arrowLeft() tea.KeyPressMsg { return tea.KeyPressMsg{Code: tea.KeyLeft} }
+
 func keyTab() tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: tea.KeyTab}
 }

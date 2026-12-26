@@ -104,7 +104,7 @@ type Model struct {
 	modePersister   ModePersister
 	folds           folds
 	foldPersister   FoldPersister
-	groupHider      GroupHider
+	groupEditor     GroupEditor
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
@@ -219,9 +219,13 @@ type Model struct {
 	// under is what is open beneath modal, the last opened last.
 	under []modalState
 	// newSession and edit are the cards that start a session and edit a project,
-	// and removing what the prompt asks to remove.
+	// groups that of every group, group that of one, link that of a folder to link
+	// to it, and removing what the prompt asks to remove.
 	newSession newSession
 	edit       projectEdit
+	groups     groupsCard
+	group      groupEdit
+	link       folderLink
 	removing   removal
 	// saves are the user's changes to the projects still under way, each begun once
 	// the one before it has ended, and starts the sessions being started. failures

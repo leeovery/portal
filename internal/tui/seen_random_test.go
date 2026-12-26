@@ -270,7 +270,7 @@ func newWalk(t *testing.T, seed uint64, page page) *walk {
 	w.watchedPicker = watchedList(t, w.sessions...)
 	w.snoozer, w.restorer, w.creator = &snoozerStub{}, &restorerStub{}, &recordingCreator{}
 	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozer, w.restorer, w.creator
-	w.sessionKiller, w.groupHider, w.history = &killerStub{}, &groupHiderStub{}, newPreviewHistory(keymapParityHistory{})
+	w.sessionKiller, w.groupEditor, w.history = &killerStub{}, &groupHiderStub{}, newPreviewHistory(keymapParityHistory{})
 	w.sessionListMode = []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent}[w.IntN(3)]
 	w.activePage = page
 	w.Model = stood(resizedTo(t, asModel(t, dropCmd(w.Update(w.catalogNow()))), 110, 14+w.IntN(26)))
@@ -604,27 +604,36 @@ func (w *walk) snooze() {
 	})
 }
 
-// hides asks for a group to go, or every one back, whose list comes later.
+// hides asks for a group to go, or on the groups card for every one back, whose list
+// comes later.
 func (w *walk) hides() {
-	key, hidden := keyG, []string(nil)
-	if len(w.hidden) == 0 {
-		group := groupOf(w.chosenItem())
-		if w.resting() {
-			group = ""
-		}
-		if key = keyH; group == "" || !w.sessionList.byGroup() {
-			w.say("h, on nothing to hide")
-			w.send(key)
-			return
-		}
-		hidden = []string{group}
-	}
-	if w.sessionList.searching() {
+	var hidden []string
+	switch group := groupOf(w.chosenItem()); {
+	case len(w.hidden) > 0 && w.sessionList.searching():
 		return
+	case len(w.hidden) > 0:
+		was := w.frame()
+		w.behind = was.high
+		w.say("every group shown, on the card over %v", w.behind)
+		w.send(keyG)
+		w.groups.list.at = everyGroupKey
+		w.send(keyH)
+		if !slices.Equal(was.lines, w.frame().lines) {
+			w.forget()
+		}
+		w.uncovers()
+	case w.resting(), group == "", !w.sessionList.byGroup():
+		w.say("h, on nothing to hide")
+		w.send(keyH)
+		return
+	case w.sessionList.searching():
+		return
+	default:
+		hidden = []string{group}
+		w.say("the hidden groups to be %q", hidden)
+		w.send(keyH)
+		w.forget()
 	}
-	w.say("the hidden groups to be %q", hidden)
-	w.send(key)
-	w.forget()
 	w.landing = append(w.landing, func() {
 		w.hidden = hidden
 		w.say("the hidden groups are %q", hidden)

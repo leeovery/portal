@@ -39,6 +39,42 @@ func TestAChangeShownIsWhatIsStored(t *testing.T) {
 			func(c project.Catalog) project.Catalog { return c.GroupHidden("Harbour", true) },
 			func(s *project.Store) error { return s.HideGroup("Harbour", true, "cli") },
 		},
+		"a group made": {
+			func(c project.Catalog) project.Catalog { return c.GroupAdded(" Acme ") },
+			func(s *project.Store) error { return s.AddGroup(" Acme ", "cli") },
+		},
+		"a group renamed, its projects and folders with it": {
+			func(c project.Catalog) project.Catalog { return c.GroupRenamed("harbour", "quay") },
+			func(s *project.Store) error { _, err := s.RenameGroup("harbour", "quay", "cli"); return err },
+		},
+		"a group renamed to another case of its name": {
+			func(c project.Catalog) project.Catalog { return c.GroupRenamed("harbour", "Harbour") },
+			func(s *project.Store) error { _, err := s.RenameGroup("harbour", "Harbour", "cli"); return err },
+		},
+		"a group deleted, its projects left": {
+			func(c project.Catalog) project.Catalog { return c.GroupDeleted("Harbour") },
+			func(s *project.Store) error { _, err := s.DeleteGroup("Harbour", "cli"); return err },
+		},
+		"a folder linked": {
+			func(c project.Catalog) project.Catalog { return c.FolderMoved("/code/web/", "", "lumen", key) },
+			func(s *project.Store) error { _, err := s.MoveFolder("/code/web/", "", "lumen", "cli"); return err },
+		},
+		"a folder moved from another group": {
+			func(c project.Catalog) project.Catalog {
+				return c.FolderMoved("/code/harbour", "harbour", "lumen", key)
+			},
+			func(s *project.Store) error {
+				_, err := s.MoveFolder("/code/harbour", "harbour", "lumen", "cli")
+				return err
+			},
+		},
+		"a folder unlinked": {
+			func(c project.Catalog) project.Catalog { return c.FolderMoved("/code/harbour", "harbour", "", key) },
+			func(s *project.Store) error {
+				_, err := s.MoveFolder("/code/harbour", "harbour", "", "cli")
+				return err
+			},
+		},
 		"every group shown": {
 			func(c project.Catalog) project.Catalog { return c.EveryGroupShown() },
 			func(s *project.Store) error { return s.ShowEveryGroup("cli") },
@@ -62,6 +98,29 @@ func TestAChangeShownIsWhatIsStored(t *testing.T) {
 			}
 		})
 	}
+	t.Run("one the store refuses changes nothing", func(t *testing.T) {
+		store, _ := stageProjects(t, stored)
+		was := mustLoad(t, store)
+		for name, tt := range map[string]struct {
+			shown project.Catalog
+			store func() error
+		}{
+			"a group made under another's name":  {was.GroupAdded("LUMEN"), func() error { return store.AddGroup("LUMEN", "cli") }},
+			"one made with no name":              {was.GroupAdded(" "), func() error { return store.AddGroup(" ", "cli") }},
+			"one renamed as another is":          {was.GroupRenamed("harbour", "lumen"), func() error { _, err := store.RenameGroup("harbour", "lumen", "cli"); return err }},
+			"one deleted that isn't there":       {was.GroupDeleted("quay"), func() error { _, err := store.DeleteGroup("quay", "cli"); return err }},
+			"a folder linked to none there is":   {was.FolderMoved("/code/web", "", "quay", key), func() error { _, err := store.MoveFolder("/code/web", "", "quay", "cli"); return err }},
+			"one linked elsewhere than was said": {was.FolderMoved("/code/harbour", "", "lumen", key), func() error { _, err := store.MoveFolder("/code/harbour", "", "lumen", "cli"); return err }},
+			"one unlinked from another's":        {was.FolderMoved("/code/harbour", "lumen", "", key), func() error { _, err := store.MoveFolder("/code/harbour", "lumen", "", "cli"); return err }},
+		} {
+			if err := tt.store(); err == nil {
+				t.Errorf("%s: the store took it", name)
+			}
+			if got := mustLoad(t, store); !reflect.DeepEqual(tt.shown, was) || !reflect.DeepEqual(got, was) {
+				t.Errorf("%s: shown as\n%+v, stored as\n%+v, want\n%+v", name, tt.shown, got, was)
+			}
+		}
+	})
 	t.Run("one of a project there isn't changes nothing", func(t *testing.T) {
 		store, _ := stageProjects(t, stored)
 		was := mustLoad(t, store)

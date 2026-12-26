@@ -17,6 +17,9 @@ const (
 	modalRename
 	modalNewSession
 	modalEditProject
+	modalGroups
+	modalEditGroup
+	modalLinkFolder
 	modalRemove
 	modalHelp
 )

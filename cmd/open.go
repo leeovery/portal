@@ -589,7 +589,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		Labeller:      pickerLabeller{ctx: cmd.Context(), b: b},
 		ProjectStore:  store,
 		ProjectEditor: store,
-		GroupHider:    store,
+		GroupEditor:   store,
 		Watcher:       newPickerWatcher(zmx.DirFor(os.Environ())),
 		WatchEvery:    tui.WatchSessionsEvery,
 		Folds:         folds,

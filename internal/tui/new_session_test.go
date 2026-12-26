@@ -97,7 +97,7 @@ func newCardStage() cardStage {
 
 func (s cardStage) deps() Deps {
 	return Deps{
-		Lister: fakeLister{}, Creator: s.creator, ProjectStore: s.store, ProjectEditor: s.store, AliasEditor: s.aliases,
+		Lister: fakeLister{}, Creator: s.creator, ProjectStore: s.store, ProjectEditor: s.store, GroupEditor: s.store, AliasEditor: s.aliases,
 		Folders: s.folders, DirKey: func(dir string) string { return dir }, Home: cardHome, CWD: "/home/user/code/tessera",
 	}
 }

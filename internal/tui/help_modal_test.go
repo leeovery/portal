@@ -196,14 +196,14 @@ func TestHelpModalContent(t *testing.T) {
 		}
 	})
 
-	t.Run("it names the key that shows hidden groups only while one is hidden", func(t *testing.T) {
+	t.Run("it names the key of the groups card only while one is hidden", func(t *testing.T) {
 		m := helpModelSessions(t, theme.MemberDark)
 		m.modal = modalHelp
-		if view := m.viewSessionList(); strings.Contains(view, "Show hidden groups") {
-			t.Errorf("with none hidden, help offers to show them:\n%s", view)
+		if view := m.viewSessionList(); strings.Contains(view, "Show, hide and edit groups") {
+			t.Errorf("with none hidden, help offers the card:\n%s", view)
 		}
 		m.setCatalog(orderedCatalog("Lumen"))
-		if view := m.viewSessionList(); !strings.Contains(view, "Show hidden groups") {
+		if view := m.viewSessionList(); !strings.Contains(view, "Show, hide and edit groups") {
 			t.Errorf("with one hidden, help doesn't say what shows it:\n%s", view)
 		}
 	})

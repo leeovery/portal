@@ -225,11 +225,7 @@ func (m Model) newSessionCard(pen cardPen) card {
 	if len(m.command) > 0 {
 		c.title = append(c.title, inkedText{plain(textMuted), " to run "}, inkedText{plain(accentAttention), oneLine(strings.Join(m.command, " "))})
 	}
-	c.note = m.cardSays(s.note)
-	if c.note.text == "" && m.projectsErr != nil {
-		message, hint := projectsFault(m.projectsErr)
-		c.note = cardNote{text: message + ": " + hint, amiss: true}
-	}
+	c.note = m.cardSaysOfProjects(s.note)
 	if len(offered.folders) == 0 {
 		c.rows = 1
 		c.row = func(int) string { return pen.says(inkedText{plain(textMuted), " " + m.nothingToStart()}) }

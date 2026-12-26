@@ -202,7 +202,7 @@ func TestTheHighlightMovedBehindAPrompt(t *testing.T) {
 // moves, and no key reaches one of the group's.
 func TestArrowsAfterHidingAGroup(t *testing.T) {
 	p := watchedList(t, orderedSessions()...)
-	p.sessionListMode, p.groupHider = prefs.ModeByGroup, &groupHiderStub{}
+	p.sessionListMode, p.groupEditor = prefs.ModeByGroup, &groupHiderStub{}
 	p.rebuildSessionList()
 	p.moveSessionCursor("chart")
 	p.Model = stood(p.Model)

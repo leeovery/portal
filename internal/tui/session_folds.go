@@ -15,13 +15,6 @@ type FoldPersister interface {
 	ChangeFolds(change func(prefs.Folds) prefs.Folds) error
 }
 
-// GroupHider takes a group's sessions off the list, and puts every hidden
-// group's back.
-type GroupHider interface {
-	HideGroup(group string, hidden bool, via string) error
-	ShowEveryGroup(via string) error
-}
-
 // folds is what the list has folded, each group by its foldKey, so it follows
 // a group wherever that comes to stand.
 type folds struct {
@@ -100,11 +93,6 @@ func WithFoldPersister(p FoldPersister) Option {
 	return func(m *Model) { m.foldPersister = p }
 }
 
-// WithGroupHider hides groups through h. Without it, none can be.
-func WithGroupHider(h GroupHider) Option {
-	return func(m *Model) { m.groupHider = h }
-}
-
 // handleFoldKey folds or opens what the cursor is on, or in: the group's asleep
 // sessions, on their line or under it, and the group anywhere else. The cursor
 // goes to the line that folded.
@@ -177,32 +165,10 @@ func (m Model) hiddenGroups() []string {
 // group, so there is nothing to hide.
 func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
 	group := groupOf(m.chosenItem())
-	if m.groupHider == nil || !m.sessionList.byGroup() || group == "" {
+	if m.groupEditor == nil || !m.sessionList.byGroup() || group == "" {
 		return m, nil
 	}
-	hider := m.groupHider
-	cmd := m.saveProjects(act{group, "hiding", "hidden"},
-		func(c project.Catalog, _ func(string) string) project.Catalog { return c.GroupHidden(group, true) },
-		func() error { return hider.HideGroup(group, true, "tui") })
-	return m, cmd
-}
-
-const noGroupHidden = "No group is hidden"
-
-// handleGroupsKey puts back every group hidden, until the groups have a card of
-// their own to be shown from.
-func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
-	switch {
-	case m.groupHider == nil, m.sessionList.searching():
-		return m, nil
-	case len(m.hiddenGroups()) == 0:
-		cmd := m.setDoneFlash(notice{text: noGroupHidden})
-		return m, cmd
-	}
-	hider := m.groupHider
-	cmd := m.saveProjects(act{"every group", "showing", "shown"},
-		func(c project.Catalog, _ func(string) string) project.Catalog { return c.EveryGroupShown() },
-		func() error { return hider.ShowEveryGroup("tui") })
+	cmd := m.hideGroup(group, true)
 	return m, cmd
 }
 

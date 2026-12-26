@@ -56,10 +56,10 @@ func TestSessionsFooter_NamesTheKeysOfWhatIsShown(t *testing.T) {
 	}{
 		"by state":       {func(*Model) {}, wantSessionsFooterCluster},
 		"by group":       {func(m *Model) { m.sessionListMode = prefs.ModeByGroup }, "⏎ open   ␣ preview   s order   → fold   h hide   e edit project   n new   / find"},
-		"a group hidden": {func(m *Model) { hideOne(m) }, "⏎ open   ␣ preview   s order   g show hidden   n new   z snooze   / find   m pick several"},
+		"a group hidden": {func(m *Model) { hideOne(m) }, "⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several"},
 		"a group hidden, by group": {
 			func(m *Model) { hideOne(m); m.sessionListMode = prefs.ModeByGroup },
-			"⏎ open   ␣ preview   s order   → fold   g show hidden   h hide   e edit project   n new   / find",
+			"⏎ open   ␣ preview   s order   → fold   g groups   h hide   e edit project   n new   / find",
 		},
 		"nothing":       {func(m *Model) { m.applySessions(nil) }, "n new   t theme   q quit"},
 		"a filter open": {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "⏎ browse   esc clear"},

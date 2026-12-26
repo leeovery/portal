@@ -96,6 +96,13 @@ func TestIndexGroup_ComparesFoldersAsTheDiskDoes(t *testing.T) {
 		}
 	})
 
+	t.Run("only a folder linked itself is LinkedGroup's", func(t *testing.T) {
+		idx := linkedTo("/Volumes/away/harbour")
+		if at, under := idx.LinkedGroup("/Volumes/away/harbour/"), idx.LinkedGroup("/Volumes/away/harbour/api"); at != "harbour" || under != "" {
+			t.Errorf("LinkedGroup = %q, and %q of one under it; want harbour and none", at, under)
+		}
+	})
+
 	t.Run("a linked folder that isn't there still holds its projects", func(t *testing.T) {
 		if got := linkedTo("/Volumes/away/harbour").Group("/Volumes/away/harbour/api"); got != "harbour" {
 			t.Errorf("Group = %q, want harbour", got)

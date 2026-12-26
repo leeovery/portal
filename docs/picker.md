@@ -31,7 +31,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 | `s` | Change the [order](#the-session-list): by state, by group, most recent (sessions list only; not while filtering) |
 | `→` | [By group](#by-group), fold or open the group, or its sleeping sessions (sessions list only) |
 | `h` | By group, hide the group (sessions list only) |
-| `g` | Show hidden groups again, offered while one is hidden (sessions list only) |
+| `g` | Open the [groups card](#the-groups-card): hide, show, make, edit and delete groups (sessions list only; not while filtering) |
 | `m` | Multi-select mode: enter marks the highlighted session, then toggle any row's mark (sessions list only) |
 | `x` | Toggle between Sessions and Projects |
 | `t` | Open the theme picker |
@@ -46,7 +46,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 
 ## Mouse and touch
 
-The picker reads the mouse, so a wheel, a trackpad, or a swipe on a touch terminal moves the highlight through the sessions, projects and theme lists and the folders of the new-session card, and scrolls the preview. A scroll stays with what it began on: momentum still running as you close the preview or a panel doesn't carry into the list behind it.
+The picker reads the mouse, so a wheel, a trackpad, or a swipe on a touch terminal moves the highlight through the sessions, projects and theme lists, and the lists the cards have, and scrolls the preview. A scroll stays with what it began on: momentum still running as you close the preview or a panel doesn't carry into the list behind it.
 
 Tapping a session or project row opens it, as `Enter` would, and tapping a folder in the new-session card starts a session there; in multi-select a tap marks the row instead, as `m` would. Tapping a heading does nothing. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
 
@@ -81,7 +81,7 @@ Opening a session that sleeps brings it back, alone or among those marked with `
 A group's heading counts its sessions in each state. Its sleeping sessions are folded into one line under the others, `z 9 asleep`.
 
 - **`→`** folds the group the highlight is in, or opens it again. On the asleep line it opens the sleeping sessions, and in among them it folds them away.
-- **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, and **`g`** shows them all again.
+- **`h`** hides the group the highlight is in, in every order. While any is hidden, the list's last line names them, and **`g`** opens the [groups card](#the-groups-card), which shows them again.
 - On a heading or an asleep line, `Enter`, `z` and `k` do nothing.
 
 Portal remembers what you fold and hide. With no groups at all, everything is under `no group`, with a hint on making one.
@@ -160,7 +160,7 @@ A group is a name, such as a client's or a team's. A project is in one group at 
 - **Its folder.** Link a folder to a group, and every project under it is in that group, those you open later included. With one linked folder inside another, the nearest wins.
 - **Its own.** Set a project's own group, and it wins over its folder's.
 
-A project's [card](#editing-a-project) sets its own group, and [`xctl group`](commands.md#xctl-group) does both:
+The [groups card](#the-groups-card) links folders, a project's [card](#editing-a-project) sets its own group, and [`xctl group`](commands.md#xctl-group) does both:
 
 ```bash
 xctl group link harbour ~/Code/harbour   # everything under ~/Code/harbour is in harbour
@@ -170,6 +170,26 @@ xctl group add personal blog             # the project blog is in personal, wher
 - A group's name is any printable text, with the spaces around it dropped. Names that differ only in case are one group: `Work` and `work` are the same.
 - A linked folder that isn't there for now, such as one on a disk you've unplugged, keeps its link.
 - Deleting a group deletes no project and no session.
+
+### The groups card
+
+`g` on the sessions list opens a card of every group, on the one the highlight is in. Each has its folders, how many projects are in it, and how many of its sessions are in each state, those asleep left out. A hidden group says `hidden` in their place, even while one of its sessions is asking you something.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Move up / down |
+| `h` | Hide the group, or show it again. On `all groups`, show every hidden one |
+| `n` | Make a group: type its name and press `Enter`, and its own card opens for its folders |
+| `e` | Open the group's own card, for its name and its folders |
+| `d` | Delete the group, after a confirmation |
+| `Esc` | Back to the list |
+
+A group's own card has a **Name** and its **Folders**. `Tab` moves between the two, and `←`/`→` along the folders.
+
+- To link a folder, land on `+ add` and press `Enter`, then type its path. The folder is offered once Portal has found it, with those you could go on to under it, and `Enter` links the highlighted one.
+- A folder is linked to one group. One linked to another says so, and moves only when you press `Enter` again.
+- `Enter` on a folder changes it for another, and `x` unlinks it. Its files are left alone.
+- Each change saves as you make it, as [a project's](#editing-a-project) do. If the group is renamed or deleted elsewhere while its card is open, the card says it has gone and changes nothing.
 
 **Groups took the place of tags.** Each tag you had is a group now, set on the projects that carried it. A project with several tags took the first; the log names the others.
 

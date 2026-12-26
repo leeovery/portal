@@ -1,0 +1,24 @@
+
+
+               ╭────────────────────────────────────────────────────────────────────────────╮
+               │  Groups                                                                    │
+               ├────────────────────────────────────────────────────────────────────────────┤
+               │   orchard      ~/Code/orchard            4 projects             ? 1  ✓ 2   │
+               │   personal     ~/Code                    9 projects   ? 1  ✓ 1  … 2  · 2   │
+               │   lumen        ~/Code/lumen              2 projects               hidden   │
+               │   client 01    …de/clients/client 01 +1  0 projects                        │
+               │   client 02    …de/clients/client 02 +1  0 projects                        │
+               │   client 03    …de/clients/client 03 +1  0 projects                        │
+               │   client 04    …de/clients/client 04 +1  0 projects                        │
+               │   client 05    …de/clients/client 05 +1  0 projects                        │
+               │   client 06    …de/clients/client 06 +1  0 projects                        │
+               │   client 07    …de/clients/client 07 +1  0 projects               hidden   │
+               │   client 08    …de/clients/client 08 +1  0 projects                        │
+               │   client 09    …de/clients/client 09 +1  0 projects                        │
+               │   client 10    …de/clients/client 10 +1  0 projects                        │
+               │ ▌ client 11    …de/clients/client 11 +1  0 projects                        │
+               ├────────────────────────────────────────────────────────────────────────────┤
+               │  ⏎ show only this   h hide   n new   e edit   d delete   esc back          │
+               ╰────────────────────────────────────────────────────────────────── ↑↓ more ─╯
+
+

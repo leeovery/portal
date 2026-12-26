@@ -1,0 +1,30 @@
+
+
+
+
+
+
+  ╭────────────────────────────────────────────╮
+  │  Link a folder to harbour                  │
+  ├────────────────────────────────────────────┤
+  │  / ~/Code/█                                │
+  ├────────────────────────────────────────────┤
+  │ ▌ ~/Code              linked to personal   │
+  │   ~/Code/atelier                           │
+  │   ~/Code/harbour       linked to harbour   │
+  │   ~/Code/kiln                              │
+  │   ~/Code/loom                              │
+  │   ~/Code/lumen           linked to lumen   │
+  │   ~/Code/marlow                            │
+  │   ~/Code/orchard       linked to orchard   │
+  │                                 ▼ 4 more   │
+  ├────────────────────────────────────────────┤
+  │  ⏎ link   ↑↓ move   esc back               │
+  ╰────────────────────────────────────────────╯
+
+
+
+
+
+
+

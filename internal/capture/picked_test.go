@@ -20,7 +20,7 @@ const pickedThemeSlug = "nord-wave"
 // so its frame is held whole.
 var picked = []string{
 	"sessions-by-state", "sessions-by-state-phone", "sessions-by-group", "sessions-most-recent", "sessions-snoozed",
-	"new-session", "new-session-typing", "project-card",
+	"new-session", "new-session-typing", "project-card", "groups", "group-card",
 }
 
 func TestEachScreenIsAsItWasPicked(t *testing.T) {

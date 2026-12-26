@@ -255,6 +255,16 @@ func (r *chipRow) toSlot() { r.at = len(r.values) }
 
 func (r *chipRow) move(delta int) { r.at = clampInt(r.at+delta, 0, len(r.values)) }
 
+// follow has the row hold values, the keys staying for the one they are for, or once
+// that has gone, for the slot.
+func (r *chipRow) follow(values []string) {
+	at := slices.Index(values, r.value())
+	r.values = values
+	if r.at = at; at < 0 {
+		r.toSlot()
+	}
+}
+
 // value is what the box the keys are for opens on, empty for the slot.
 func (r chipRow) value() string {
 	if r.onSlot() {

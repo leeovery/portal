@@ -138,7 +138,7 @@ func hidingList(t *testing.T) (Model, *memoryProjects) {
 	t.Helper()
 	store := &memoryProjects{catalog: orderedCatalog(), held: make(chan struct{})}
 	m := listModel(t, prefs.ModeByGroup, 100, 40, orderedSessions(), store.catalog)
-	m.groupHider, m.projectStore = store, store
+	m.groupEditor, m.projectStore = store, store
 	m.sessionList.moveTo(lineID{lineSession, "chart"})
 	return m, store
 }

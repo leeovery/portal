@@ -39,6 +39,15 @@ type offeredFolders struct {
 	workedOut   bool
 }
 
+// offeredOf is folders as a card offers them.
+func offeredOf(folders []startFolder) offeredFolders {
+	o := offeredFolders{folders: folders, dirs: make([]string, len(folders)), workedOut: true}
+	for i, f := range folders {
+		o.dirs[i] = f.dir
+	}
+	return o
+}
+
 // offers are the folders the card offers, as they were last worked out.
 func (m Model) offers() offeredFolders {
 	if o := m.newSession.offered; o.workedOut {
@@ -49,16 +58,13 @@ func (m Model) offers() offeredFolders {
 
 func (m Model) workOutOffered() offeredFolders {
 	known := m.knownFolders()
-	o := offeredFolders{workedOut: true}
+	name, group := 0, 0
 	for _, f := range known {
-		o.name = max(o.name, ansi.StringWidth(f.name))
-		o.group = max(o.group, ansi.StringWidth(m.projectIndex.Group(f.placed)))
+		name = max(name, ansi.StringWidth(f.name))
+		group = max(group, ansi.StringWidth(m.projectIndex.Group(f.placed)))
 	}
-	o.folders = m.startFolders(known)
-	o.dirs = make([]string, len(o.folders))
-	for i, f := range o.folders {
-		o.dirs[i] = f.dir
-	}
+	o := offeredOf(m.startFolders(known))
+	o.name, o.group = name, group
 	return o
 }
 

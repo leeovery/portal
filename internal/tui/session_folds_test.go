@@ -36,7 +36,7 @@ func byGroupModel(t *testing.T, hidden ...string) (Model, *foldKeeper, *groupHid
 	t.Helper()
 	m := listModel(t, prefs.ModeByGroup, 100, 40, orderedSessions(), orderedCatalog(hidden...))
 	keeper, hider := &foldKeeper{}, &groupHiderStub{}
-	m.foldPersister, m.groupHider, m.projectStore = keeper, hider, stubProjectStore{}
+	m.foldPersister, m.groupEditor, m.projectStore = keeper, hider, stubProjectStore{}
 	return m, keeper, hider
 }
 
@@ -303,23 +303,6 @@ func TestHidingAGroup(t *testing.T) {
 	})
 }
 
-func TestTheGroupsKey(t *testing.T) {
-	m, _, hider := byGroupModel(t, "Lumen")
-	m, _ = pressKeys(m, keyG)
-	if got := itemsOf(m.sessionList.Items()); !strings.Contains(got, "Lumen") {
-		t.Errorf("the list holds %q, want Lumen back", got)
-	}
-	if m.SeeThrough(io.Discard); !slices.Equal(hider.asked, []string{"every"}) {
-		t.Errorf("g asked for %q, want every group back", hider.asked)
-	}
-
-	m, _, hider = byGroupModel(t)
-	m, _ = pressKeys(m, keyG)
-	if len(hider.asked) != 0 || bandText(m) != noGroupHidden {
-		t.Errorf("with none hidden g asked for %q and said %q", hider.asked, bandText(m))
-	}
-}
-
 // A group that can't be changed says why, and the list stays.
 func TestAGroupThatCantBeHiddenSaysWhy(t *testing.T) {
 	m, _, hider := byGroupModel(t)
@@ -368,16 +351,14 @@ func TestFoldsAsSaved(t *testing.T) {
 	}
 }
 
-// Behind a filter, which finds the sessions of hidden groups too, showing them
-// again would change nothing the user can see.
-func TestTheShowHiddenKeyDoesNothingBehindAFilter(t *testing.T) {
-	m, _, hider := byGroupModel(t, "Lumen")
-	if _, cmd := pressKeys(m, keyG); cmd == nil {
-		t.Fatal("g does nothing with a group hidden and no filter, so this proves nothing")
+// Behind a filter no order or group shows, and the footer doesn't name g.
+func TestTheGroupsCardOpensOnlyOverTheWholeList(t *testing.T) {
+	m, _, _ := byGroupModel(t, "Lumen")
+	if over, _ := pressKeys(m, keyG); over.modal != modalGroups {
+		t.Fatalf("g opened modal %v, want the groups card", over.modal)
 	}
 	m, _ = pressKeys(m, keySlash, press('d'), keyEnter)
-	if _, cmd := pressKeys(m, keyG); cmd != nil {
-		cmd()
-		t.Errorf("g ran a command behind the filter, asking %q", hider.asked)
+	if over, _ := pressKeys(m, keyG); over.modal != modalNone {
+		t.Errorf("behind a filter g opened modal %v", over.modal)
 	}
 }

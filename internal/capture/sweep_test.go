@@ -45,6 +45,8 @@ var sweptFully = map[string]string{
 	"projects":                  "the Projects page",
 	"new-session":               "the new-session card",
 	"project-card":              "a project's card",
+	"groups":                    "the groups card",
+	"group-card":                "a group's card",
 	"preview-screen":            "the preview",
 	"loading-screen":            "the loading page",
 	"theme-panel-adaptive-pair": "the theme panel",

@@ -24,7 +24,8 @@ type cardKind struct {
 	// whether a key now goes into a field of it.
 	note   func(*Model) *cardNote
 	typing func(Model) bool
-	// list is what a wheel and a tap go to, and tapped what a tap on its row does.
+	// list is what a wheel and a tap go to, and tapped what a tap on its row does,
+	// nil where it only highlights it.
 	list   func(*Model) *cardList
 	tapped func(Model) (tea.Model, tea.Cmd)
 }
@@ -49,6 +50,29 @@ func cardOf(open modalState) (cardKind, bool) {
 			clear:  func(m *Model) { m.edit = projectEdit{} },
 			note:   func(m *Model) *cardNote { return &m.edit.note },
 			typing: func(m Model) bool { return m.edit.typing.on },
+		}, true
+	case modalGroups:
+		return cardKind{
+			view: Model.viewGroups, update: Model.updateGroups, settle: (*Model).settleGroups,
+			clear: func(m *Model) { m.groups = groupsCard{} },
+			note:  func(m *Model) *cardNote { return &m.groups.note },
+			list:  func(m *Model) *cardList { return &m.groups.list },
+		}, true
+	case modalEditGroup:
+		return cardKind{
+			view: Model.viewGroupCard, update: Model.updateGroupCard, loaded: (*Model).refreshGroupCard,
+			clear:  func(m *Model) { m.group = groupEdit{} },
+			note:   func(m *Model) *cardNote { return &m.group.note },
+			typing: func(m Model) bool { return m.group.typing.on },
+		}, true
+	case modalLinkFolder:
+		return cardKind{
+			view: Model.viewLinkCard, update: Model.updateLinkCard, settle: (*Model).settleLinkCard,
+			clear:  func(m *Model) { m.link, m.reads = folderLink{}, m.reads.cleared() },
+			note:   func(m *Model) *cardNote { return &m.link.note },
+			typing: func(Model) bool { return true },
+			list:   func(m *Model) *cardList { return &m.link.list },
+			tapped: Model.linkChosen,
 		}, true
 	case modalRemove:
 		return cardKind{
@@ -147,6 +171,17 @@ func (m Model) cardSays(own cardNote) cardNote {
 	return cardNote{text: m.stillSaving()}
 }
 
+// cardSaysOfProjects is cardSays, or with nothing to say, why the projects a card
+// lists couldn't be read.
+func (m Model) cardSaysOfProjects(own cardNote) cardNote {
+	note := m.cardSays(own)
+	if note.text == "" && m.projectsErr != nil {
+		message, hint := projectsFault(m.projectsErr)
+		note = cardNote{text: message + ": " + hint, amiss: true}
+	}
+	return note
+}
+
 func (m *Model) settleCard(msg tea.Msg) tea.Cmd {
 	if kind, _ := cardOf(m.modal); kind.settle != nil {
 		return kind.settle(m, msg)
@@ -164,7 +199,7 @@ func (m Model) pointAtCard(kind cardKind, msg tea.MouseMsg) (tea.Model, tea.Cmd)
 	case tea.MouseClickMsg:
 		l.press(msg, m.clock())
 	case tea.MouseReleaseMsg:
-		if l.release(msg, m.clock()) {
+		if l.release(msg, m.clock()) && kind.tapped != nil {
 			return kind.tapped(m)
 		}
 	}

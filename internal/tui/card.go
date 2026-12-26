@@ -26,8 +26,9 @@ type card struct {
 	// gives the card all its rows, as far as the screen has room, and the bottom
 	// border says which way there are more.
 	most int
-	// airy has a blank row close the body, where the screen has room for all of it.
-	airy bool
+	// airy has a blank row close the body, where the screen has room for all of it,
+	// and led one open it too.
+	airy, led bool
 	// offset is the first row of the body in view as it was last left, and from up
 	// to to are those that must be.
 	offset, from, to int
@@ -233,11 +234,16 @@ func (p cardPen) fieldsView(c card, spare int, above, below [][]string) cardView
 	room := min(spare, c.rows)
 	from := c.scrolledTo(room)
 	to := from + room
-	rows := c.drawn(from, to)
+	rows, over := c.drawn(from, to), 0
 	if c.airy && spare > c.rows {
 		rows = append(rows, p.says())
 	}
-	return p.framed(cardView{from: from, to: to}, rows, moreSign(from > 0, to < c.rows), above, below)
+	if c.led && spare > c.rows+1 {
+		rows, over = append([]string{p.says()}, rows...), 1
+	}
+	v := p.framed(cardView{from: from, to: to}, rows, moreSign(from > 0, to < c.rows), above, below)
+	v.bodyAt += over
+	return v
 }
 
 // scrolledTo is the first row of c's body in view where shown of them are: no

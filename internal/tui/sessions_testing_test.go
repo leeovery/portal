@@ -126,6 +126,7 @@ func byGroupWithoutGroups(t *testing.T) Model {
 // groupHiderStub records each change made to the groups: the group hidden, or
 // "every" for them all shown.
 type groupHiderStub struct {
+	GroupEditor
 	asked []string
 	err   error
 }

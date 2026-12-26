@@ -86,15 +86,16 @@ func (m *Model) saveProjects(a act, show func(c project.Catalog, key func(string
 }
 
 // landProjectSaved takes in the end of a save, and of any before it, whose own word
-// may come later.
+// may come later. One that was stored counts as stored from here, not only once the
+// read of it is taken in, so nothing shown goes back on it between the two: a card
+// would take a group renamed for one that has gone.
 func (m Model) landProjectSaved(msg projectSavedMsg) (tea.Model, tea.Cmd) {
 	over := slices.Index(m.saves, msg.save) + 1
 	for _, save := range m.saves[:over] {
 		switch {
 		case save.err != nil:
 			m.failures.add(save.err)
-		case msg.projects.Err != nil:
-			// The read that would have had it failed.
+		case msg.projects.read >= m.projectsRead:
 			m.storedCatalog = save.show(m.storedCatalog, m.keyOf)
 		}
 	}

@@ -91,6 +91,9 @@ func (idx Index) FolderGroup(dirPath string) string {
 	}
 }
 
+// LinkedGroup is the group folder itself is linked to, empty for none.
+func (idx Index) LinkedGroup(folder string) string { return idx.linked[idx.keyOf(folder)] }
+
 func (idx Index) keyOf(dirPath string) string {
 	if idx.key == nil {
 		return CanonicalDirKey(dirPath)

@@ -259,11 +259,17 @@ func (r *rowCells) group(item GroupItem) {
 	r.put(plain(textMuted), glyph+" ")
 	counts := stateCounts(item.Counts)
 	keep := r.at + min(ansi.StringWidth(name), leastGroupCells)
-	for len(counts) > 0 && r.width-edgeCells-cellsOf(counts) < keep {
-		counts = counts[:len(counts)-2]
-	}
+	counts = countsWithin(r.width-edgeCells-keep, counts)
 	r.putWithin(r.width-edgeCells-cellsOf(counts), nameInk, name)
 	r.end(counts...)
+}
+
+// countsWithin is counts, less the last of them where they outgrow room.
+func countsWithin(room int, counts []inkedText) []inkedText {
+	for len(counts) > 0 && cellsOf(counts) > room {
+		counts = counts[:len(counts)-2]
+	}
+	return counts
 }
 
 // stateCounts are the states counts holds any of, each by its mark.
@@ -292,8 +298,8 @@ func (r *rowCells) asleep(item AsleepItem) {
 	r.end(inkedText{text, glyph})
 }
 
-// hiddenGroups says which groups are left off the list, and the key that puts
-// them back.
+// hiddenGroups says which groups are left off the list, and the key of the card
+// that puts them back.
 func (r *rowCells) hiddenGroups(names []string) {
 	what := "1 group hidden: "
 	if len(names) != 1 {

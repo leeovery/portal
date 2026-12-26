@@ -47,6 +47,37 @@ func (c Catalog) GroupHidden(group string, hidden bool) Catalog {
 	return c
 }
 
+// GroupAdded is c with a group called name.
+func (c Catalog) GroupAdded(name string) Catalog {
+	return c.regrouped(func(c *Catalog) error { _, err := c.addGroup(name); return err })
+}
+
+// GroupRenamed is c with the group called group called to.
+func (c Catalog) GroupRenamed(group, to string) Catalog {
+	return c.regrouped(func(c *Catalog) error { _, _, err := c.renameGroup(group, to); return err })
+}
+
+// GroupDeleted is c without the group called group.
+func (c Catalog) GroupDeleted(group string) Catalog {
+	return c.regrouped(func(c *Catalog) error { _, err := c.deleteGroup(group); return err })
+}
+
+// FolderMoved is c with folder, linked to from, linked to to instead, either being
+// empty for no group. key tells which folder linked is it by another spelling.
+func (c Catalog) FolderMoved(folder, from, to string, key func(string) string) Catalog {
+	return c.regrouped(func(c *Catalog) error { _, err := c.moveFolder(key(folder), from, to, key); return err })
+}
+
+// regrouped is c with change made to its groups, c itself where that is refused.
+func (c Catalog) regrouped(change func(*Catalog) error) Catalog {
+	changed := c.clone()
+	if change(&changed) != nil {
+		return c
+	}
+	changed.sort()
+	return changed
+}
+
 // EveryGroupShown is c with no group hidden.
 func (c Catalog) EveryGroupShown() Catalog {
 	c = c.clone()

@@ -9,7 +9,7 @@ import (
 
 const removalConfirmKey = "y"
 
-// removal is what a prompt asks to remove, and how.
+// removal is what a prompt asks to remove, and how. Its name is one line's text.
 type removal struct {
 	title, name, consequence, label string
 	// of is said under its name, telling it from another of that name: a project's
@@ -25,7 +25,7 @@ type removal struct {
 func (r removal) spec(th theme.Theme, colourless bool) destructiveConfirmSpec {
 	spec := destructiveConfirmSpec{
 		title:        r.title,
-		targetName:   oneLine(r.name),
+		targetName:   r.name,
 		consequence:  r.consequence,
 		confirmKey:   removalConfirmKey,
 		confirmLabel: r.label,

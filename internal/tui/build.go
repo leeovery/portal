@@ -51,8 +51,8 @@ type Deps struct {
 	// folded since. Nil keeps it for this picker alone.
 	Folds         prefs.Folds
 	FoldPersister FoldPersister
-	// GroupHider hides groups; without one, none can be.
-	GroupHider GroupHider
+	// GroupEditor changes the groups; without one, none can be.
+	GroupEditor GroupEditor
 	// Watcher keeps the open list as its sessions are, looking every
 	// WatchEvery. Nil, or a zero WatchEvery, leaves it as its last listing.
 	Watcher    SessionWatcher
@@ -180,8 +180,8 @@ func Build(deps Deps) Model {
 	if deps.AgesAsOf != nil {
 		opts = append(opts, WithAgesAsOf(deps.AgesAsOf))
 	}
-	if deps.GroupHider != nil {
-		opts = append(opts, WithGroupHider(deps.GroupHider))
+	if deps.GroupEditor != nil {
+		opts = append(opts, WithGroupEditor(deps.GroupEditor))
 	}
 	if deps.Watcher != nil {
 		opts = append(opts, WithSessionWatcher(deps.Watcher, deps.WatchEvery))

@@ -520,18 +520,45 @@ func TestAnAliasThatNamesAnotherFolderNowIsKept(t *testing.T) {
 	}
 }
 
-func (s *memoryProjects) HideGroup(group string, hidden bool, _ string) error {
-	defer s.lock("hide " + group)()
+// change makes a change to the groups, as the catalog has it.
+func (s *memoryProjects) change(asked string, made func(project.Catalog) project.Catalog) error {
+	defer s.lock(asked)()
 	if s.err == nil {
-		s.catalog = s.catalog.GroupHidden(group, hidden)
+		s.catalog = made(s.catalog)
 	}
 	return s.err
 }
 
-func (s *memoryProjects) ShowEveryGroup(string) error {
-	defer s.lock("show every group")()
-	if s.err == nil {
-		s.catalog = s.catalog.EveryGroupShown()
+func (s *memoryProjects) HideGroup(group string, hidden bool, _ string) error {
+	asked := "show "
+	if hidden {
+		asked = "hide "
 	}
-	return s.err
+	return s.change(asked+group, func(c project.Catalog) project.Catalog { return c.GroupHidden(group, hidden) })
+}
+
+func (s *memoryProjects) ShowEveryGroup(string) error {
+	return s.change("show every group", project.Catalog.EveryGroupShown)
+}
+
+func (s *memoryProjects) AddGroup(name, _ string) error {
+	return s.change("add "+name, func(c project.Catalog) project.Catalog { return c.GroupAdded(name) })
+}
+
+func (s *memoryProjects) RenameGroup(group, to, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, s.change("call "+group+" "+to, func(c project.Catalog) project.Catalog { return c.GroupRenamed(group, to) })
+}
+
+func (s *memoryProjects) DeleteGroup(group, _ string) (project.GroupChange, error) {
+	return project.GroupChange{}, s.change("delete "+group, func(c project.Catalog) project.Catalog { return c.GroupDeleted(group) })
+}
+
+func (s *memoryProjects) MoveFolder(folder, from, to, _ string) (bool, error) {
+	moved := false
+	err := s.change("move "+folder+" from ["+from+"] to ["+to+"]", func(c project.Catalog) project.Catalog {
+		after := c.FolderMoved(folder, from, to, project.SpelledDirKey)
+		moved = !reflect.DeepEqual(after, c)
+		return after
+	})
+	return moved, err
 }
