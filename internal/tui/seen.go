@@ -21,9 +21,8 @@ type look struct {
 	highlighted lineID
 	filter      string
 	typing      bool
-	// home is where the filter's box, emptied, would put the highlight if it opened
-	// now: where it is, or on Projects at the head of the list.
-	home lineID
+	// back is what the filter's box goes back to, taken away.
+	back lineID
 	// read is whether the list has been, and covered whether a prompt, help, a panel
 	// or the preview is over it.
 	read, covered bool
@@ -35,14 +34,11 @@ func (m Model) look() look {
 	case PageSessions:
 		l.picture, l.read = m.sessionList.picture(), m.listReady()
 		l.filter, l.typing = m.sessionList.FilterValue(), m.sessionList.SettingFilter()
-		l.top, l.home = m.firstListRow(), l.highlighted
+		l.top, l.back = m.firstListRow(), m.sessionList.resting
 	case PageProjects:
 		l.picture, l.read = projectPicture(m.projectList), m.projectsLoaded
 		l.filter, l.typing = m.projectList.FilterValue(), m.projectList.SettingFilter()
-		l.top = m.firstProjectRow()
-		if items := m.projectList.Items(); len(items) > 0 {
-			l.home = idOf(items[0])
-		}
+		l.top, l.back = m.firstProjectRow(), m.projectsHead
 	}
 	_, l.height = m.termDims()
 	l.covered = m.modal != modalNone || m.themePanel.open || m.activePage == pagePreview
@@ -60,9 +56,6 @@ func (m Model) listPage() page {
 // noteChange notes what msg changed of the list as was had it.
 func (m *Model) noteChange(was look, msg tea.Msg) {
 	now, own := m.look(), usersOwn(msg)
-	if now.typing && (own && !was.typing || now.read && !was.read) {
-		m.boxOver = now.home
-	}
 	switch {
 	case now.page != was.page:
 		m.forgetPictures()
@@ -85,9 +78,9 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 // noteOwn notes what the user's own key or tap changed. One that gives them another
 // list forgets every picture, and one that moves what is in view leaves no picture's
 // rows to be tapped. Typing that leaves text in the filter's box puts the highlight
-// on a match, which ends a rest. Emptying the box ends none, and begins one where the
-// highlight isn't back where the box opened on. An arrow or a tap has seen to the rest
-// itself, and any other key leaves it.
+// on a match, which ends a rest. Taking the filter away in its box ends none, and
+// begins one where what it goes back to has gone, so the list picked a line. An arrow
+// or a tap has seen to the rest itself, and any other key leaves it.
 func (m *Model) noteOwn(was, now look) {
 	typed := was.filter != now.filter
 	switch {
@@ -99,14 +92,23 @@ func (m *Model) noteOwn(was, now look) {
 			m.pictures[i].scrolled = true
 		}
 	}
-	emptied := now.filter == "" && (typed || was.highlighted != now.highlighted)
+	emptied := now.filter == "" && (typed || !now.typing && was.highlighted != now.highlighted)
 	switch {
 	case !was.typing:
 	case typed && now.filter != "":
 		m.resting = time.Time{}
-	case emptied && now.highlighted != m.boxOver:
+	case emptied && now.highlighted != m.lineOf(was.back):
 		m.restKeys()
 	}
+}
+
+// lineOf is the line of the page on screen that id is on or has folded into, no line
+// for a session that has gone. A project's is its own.
+func (m Model) lineOf(id lineID) lineID {
+	if m.listPage() == PageSessions {
+		return m.sessionList.lineOf(id)
+	}
+	return id
 }
 
 // cover keeps the list as it was last drawn, under what has just covered it. One the

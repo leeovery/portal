@@ -91,6 +91,7 @@ func (m *Model) landProjectFilter(text string) {
 		return
 	}
 	held, row := l.SelectedItem(), l.Index()
+	m.noteProjectsHead()
 	filterList(l, text, list.FilterApplied)
 	switch at := indexOf(idOf(held), l.VisibleItems()); {
 	case !m.begun || !m.projectsSeen || held == nil:

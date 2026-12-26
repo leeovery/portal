@@ -31,9 +31,9 @@ import (
 //     arrow: pressed in a rest, it rests the keys for 300 ms from itself, but never
 //     past 600 ms after that rest began.
 //  6. Taking a filter away chooses no line. In its box, it puts the highlight back
-//     where it was as the box opened, on Projects at the head of the list, and ends
-//     no rest. Where the highlight comes to be on any other line, the keys rest from
-//     then, however long ago that came about.
+//     where it was as the filter began, or on the line that has folded into, and on
+//     Projects at the head of the list. That ends no rest. Where that line has gone,
+//     so the list picks another, the keys rest from then, however long ago it went.
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same a rest begins, if there is none. A snooze steps
@@ -163,9 +163,6 @@ type hand struct {
 	// and unseen whether that covered it before anyone saw it.
 	last   *frame
 	unseen bool
-	// back is where taking away the filter in its box puts the highlight, as the list
-	// stood when that opened.
-	back lineID
 }
 
 func (h *hand) pass(d time.Duration) {
@@ -215,7 +212,9 @@ func (h *hand) replace(was, is frame) {
 }
 
 // chose is a key of the user's, no arrow, that left the list as it is now.
-func (h *hand) chose(was, is frame) {
+// back is where taking away a filter in its box puts the highlight, none for a line
+// that has gone.
+func (h *hand) chose(was, is frame, back lineID) {
 	another := was.filter != is.filter || !slices.Equal(was.lines, is.lines)
 	if another {
 		h.forget()
@@ -223,11 +222,11 @@ func (h *hand) chose(was, is frame) {
 		h.viewed(was, is)
 	}
 	typed, moved := was.filter != is.filter, was.high != is.high
-	switch emptied := was.typing && is.filter == "" && (typed || moved); {
+	switch emptied := was.typing && is.filter == "" && (typed || moved && !is.typing); {
 	case was.typing && typed && is.filter != "":
 		h.put(is.high)
-	case emptied && is.high != h.back:
-		h.older = append(h.older, replacedFrame{at: h.now, aim: h.back})
+	case emptied && is.high != back:
+		h.older = append(h.older, replacedFrame{at: h.now, aim: back})
 		h.rest()
 	case !h.resting() && (another || moved):
 		h.put(is.high)

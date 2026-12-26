@@ -20,7 +20,7 @@ import (
 
 var (
 	seenSeed  = flag.Uint64("seen.seed", 0, "walk TestAListThatMovesUnderTheUser from this seed alone")
-	seenWalks = flag.Int("seen.walks", 4, "the walks TestAListThatMovesUnderTheUser takes on each page, more if they leave out what it must cover")
+	seenWalks = flag.Int("seen.walks", 6, "the walks TestAListThatMovesUnderTheUser takes on each page, more if they leave out what it must cover")
 )
 
 // walk drives one page at random, holding each key and tap to the hand's rules.
@@ -31,7 +31,8 @@ type walk struct {
 	hand
 	seed     uint64
 	foldedIn lineID // the session a line folded, taking its highlight
-	boxOn    lineID // the session, or the line, the filter's box opened on
+	boxOn    lineID // the session, or the line, a filter began on
+	head     lineID // the head of the projects as a filter began
 	page     page
 	sessions []Session
 	projects []project.Project
@@ -49,9 +50,10 @@ func newWalk(t *testing.T, seed uint64, page page) *walk {
 	w := &walk{snoozer: &snoozerStub{}, T: t, Rand: rand.New(rand.NewPCG(seed, 0)), seed: seed, page: page, tally: map[string]int{}}
 	w.projects = orderedCatalog().Projects
 	for range 3 + w.IntN(20) {
-		w.sessions = append(w.sessions, w.newSession())
 		if page == PageProjects {
 			w.projects = append(w.projects, w.newProject())
+		} else {
+			w.sessions = append(w.sessions, w.newSession())
 		}
 	}
 	w.watchedPicker = watchedListOn(t, w.landsOn, w.sessions...)
@@ -66,17 +68,29 @@ func newWalk(t *testing.T, seed uint64, page page) *walk {
 	if w.covered() {
 		w.opensOn(idOf(w.highlighted()))
 	}
+	w.boxOn, w.head = w.sessionList.resting, idOf(w.projectList.Items()[0])
 	return w
 }
 
-// landsOn has the picker of three walks in four open on a prompt, each a kind.
+// landings is how many ways a walk's picker opens: on its list, on a filter that
+// matches or doesn't, or, on the sessions, on each prompt.
+const landings = 6
+
 func (w *walk) landsOn(m *Model) {
+	switch w.seed % landings {
+	case 4:
+		m.initialFilter = "0"
+		w.tally["opened on a filter"]++
+	case 5:
+		m.initialFilter = "zz"
+		w.tally["opened on a filter nothing matches"]++
+	}
 	awake := slices.IndexFunc(w.sessions, func(s Session) bool { return !s.Asleep })
 	if awake < 0 || w.page == PageProjects {
 		return
 	}
 	m.sessionSnoozer, m.askedKiller = w.snoozer, &killerStub{}
-	switch name := w.sessions[awake].Name; w.seed % 4 {
+	switch name := w.sessions[awake].Name; w.seed % landings {
 	case 1:
 		m.killAsk = name
 		w.tally["opened on the kill prompt"]++
@@ -404,18 +418,30 @@ func (w *walk) chooses(name string, key tea.KeyPressMsg) {
 	was := w.frame()
 	w.say("%s", name)
 	if name == "/" {
-		w.boxOn, w.back = cmp.Or(w.foldedIn, was.high), was.high
-		if w.page == PageProjects {
-			w.back = idOf(w.projectList.Items()[0])
-		}
+		w.boxOn = cmp.Or(w.foldedIn, was.high)
+	}
+	if w.page == PageProjects && w.projectList.FilterState() == list.Unfiltered {
+		w.head = idOf(w.projectList.Items()[0])
 	}
 	w.send(key)
 	is := w.frame()
-	w.chose(was, is)
+	w.chose(was, is, w.back(is))
 	if was.filter != "" && is.filter == "" && was.typing {
 		was.high = w.boxOn // An emptied box puts the highlight back.
 	}
 	w.noteFold(was, is)
+}
+
+// back is where the box goes back to on the list as it is, none where that has gone.
+func (w *walk) back(is frame) lineID {
+	if w.page == PageProjects {
+		return w.head
+	}
+	folded := is.high.kind == lineGroup || is.high.kind == lineAsleep
+	if folded && slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == w.boxOn.key }) {
+		return is.high
+	}
+	return w.boxOn
 }
 
 // snooze presses z, which asks first of a session at work, or that nothing can
@@ -508,7 +534,7 @@ func (w *walk) opens() {
 	w.say("%s over the list, on %v", key.String(), is.high)
 	w.send(key)
 	if !w.covered() {
-		w.chose(is, w.frame())
+		w.chose(is, w.frame(), lineID{})
 		return
 	}
 	w.covers(is)
@@ -668,8 +694,9 @@ var mustCover = map[page][]string{
 	PageSessions: {
 		"arrows", "acted", "taps", "covers", "marks", "snoozes", "asked", "renames", "watched",
 		"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
+		"opened on a filter", "opened on a filter nothing matches",
 	},
-	PageProjects: {"arrows", "acted", "taps", "covers"},
+	PageProjects: {"arrows", "acted", "taps", "covers", "opened on a filter", "opened on a filter nothing matches"},
 }
 
 // Changes, keys and taps at random, held to a model of the rules. No key or tap
@@ -688,7 +715,7 @@ func TestAListThatMovesUnderTheUser(t *testing.T) {
 				return !slices.ContainsFunc(mustCover[page], func(what string) bool { return tally[what] == 0 })
 			}
 			for i := 0; i < *seenWalks || !covered() && i < enough; i++ {
-				w := newWalk(t, rand.Uint64()&^3|uint64(i%4), page)
+				w := newWalk(t, rand.Uint64N(1<<60)*landings+uint64(i%landings), page)
 				w.walk()
 				for what, n := range w.tally {
 					tally[what] += n

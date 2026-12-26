@@ -740,6 +740,74 @@ func TestTakingAFilterAwayChoosesNoLine(t *testing.T) {
 	})
 }
 
+// Where the box goes back to is still there, however it came to be open, so the keys
+// are awake on it.
+func TestAFilterTakenAwayGoesBackToALineStillThere(t *testing.T) {
+	sessions := workingSessions(6)
+	backspace := tea.KeyPressMsg{Code: tea.KeyBackspace}
+	requireOpens := func(t *testing.T, m Model, want string) {
+		t.Helper()
+		if m.sessionList.FilterState() != list.Unfiltered {
+			t.Fatal("setup: the filter is still there")
+		}
+		if m, _ = pressKeys(m, keyEnter); m.Selected() != want {
+			t.Errorf("Enter opened %q, want %q", m.Selected(), want)
+		}
+	}
+	for name, keys := range map[string][]tea.KeyPressMsg{
+		"esc": {keyEsc}, "Enter": {keyEnter}, "backspaced empty": {backspace, backspace, keyEsc},
+	} {
+		t.Run("opened on a filter nothing matches, "+name, func(t *testing.T) {
+			p := watchedListOn(t, func(m *Model) { m.initialFilter = "zz" }, sessions...)
+			if !p.sessionList.SettingFilter() {
+				t.Fatal("setup: the box is shut")
+			}
+			m, _ := pressKeys(p.Model, keys...)
+			requireOpens(t, m, "s00")
+		})
+	}
+	t.Run("opened on a filter whose match ended", func(t *testing.T) {
+		p := watchedListOn(t, func(m *Model) { m.initialFilter = "4" }, sessions...)
+		p.Model = listed(t, p.Model, without(sessions, "s04"))
+		*p.now = p.now.Add(time.Minute)
+		m, _ := pressKeys(p.Model, keyEsc)
+		requireOpens(t, m, "s00")
+	})
+	t.Run("a filter of the projects' in between", func(t *testing.T) {
+		p := watchedList(t, sessions...)
+		p.moveSessionCursor("s04")
+		p.Model, _ = pressKeys(p.Model, keySlash, press('1'), keyEnter, press('x'), keySlash, keyEsc, press('x'))
+		p.Model = listed(t, p.Model, without(sessions, "s01"))
+		*p.now = p.now.Add(time.Minute)
+		m, _ := pressKeys(p.Model, keyEsc)
+		requireOpens(t, m, "s04")
+	})
+	t.Run("folded into its group's line", func(t *testing.T) {
+		m, _, _ := byGroupModel(t)
+		m.moveSessionCursor("ledger")
+		m, _ = pressKeys(m, keySlash, press('l'))
+		sessions := orderedSessions()
+		i := slices.IndexFunc(sessions, func(s Session) bool { return s.Name == "ledger" })
+		sessions[i] = in(acmeAPI, asleepFor("ledger", 0))
+		m, _ = pressKeys(stood(listed(t, m, sessions)), keyEsc)
+		requireOn(t, m, lineID{lineAsleep, "acme"})
+		if m.chosenItem() == nil {
+			t.Error("the keys rest")
+		}
+	})
+}
+
+// A tap chooses its line, whatever box is open over the list.
+func TestATapWithTheFiltersBoxOpenBeginsNoRest(t *testing.T) {
+	p := watchedList(t, workingSessions(4)...)
+	p.moveSessionCursor("s01")
+	p.Model, _ = pressKeys(p.Model, keySlash)
+	m, _ := tapAt(t, p.Model, p.firstListRow()+screenRow(t, p.Model, "s02"))
+	if got := idOf(m.chosenItem()).key; got != "s02" {
+		t.Errorf("the keys act on %q, want s02, which was tapped", got)
+	}
+}
+
 // The box on Projects opens at the head of the list, and goes back there.
 func TestTakingAFilterAwayFromTheProjects(t *testing.T) {
 	stored := []project.Project{{Path: "/code/one", Name: "one"}, {Path: "/code/two", Name: "two"}, {Path: "/code/six", Name: "six"}}
@@ -770,6 +838,20 @@ func TestTakingAFilterAwayFromTheProjects(t *testing.T) {
 			}
 		})
 	}
+	t.Run("opened on a filter nothing matches", func(t *testing.T) {
+		p := watchedListOn(t, func(m *Model) { m.initialFilter = "zz" })
+		creator := &recordingCreator{}
+		p.sessionCreator = creator
+		if p.activePage != PageProjects || !p.projectList.SettingFilter() {
+			t.Fatal("setup: the box is shut")
+		}
+		if _, cmd := pressKeys(p.Model, keyEsc, keyEnter); cmd != nil {
+			cmd()
+		}
+		if creator.dir == "" {
+			t.Error("esc⏎ opened nothing, with nothing changed")
+		}
+	})
 }
 
 // The picker opens on a prompt over a list nobody has seen, but the prompt names
