@@ -53,12 +53,13 @@ Saved scrollback goes with its session. Portal keeps what it has lost track of, 
 
 ## Hearing agents
 
-A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, done or idle. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working.
+A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, stopped by an error, done or idle. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working, and [`xctl list --long`](commands.md#xctl-list) says what each is doing.
 
-- **An agent asks first whether anyone reads its reports.** While you are attached Portal answers that itself, so it works in any terminal. The question goes no further, and the reports still reach your terminal.
+- **An agent asks first whether anyone reads its reports.** While you are attached Portal answers that itself, so it works in any terminal. The question goes no further, and the reports still reach your terminal. [`xctl start`](commands.md#xctl-start) answers it for an agent started with nobody there.
 - **Portal keeps only which of those it was, and when.** Whatever an agent says with a report is never kept, shown or logged. An agent can report on parts of its work too, and Portal keeps their names hashed.
-- **A part that is asking shows first**, then what the agent says of itself. With no word from the agent itself, the part that most needs you shows.
-- **An agent that has gone is doing nothing**, whatever it said last. One that finished stays finished until you open its session or leave it; previewing it doesn't count. Each time it says it is done, it has finished again.
+- **An agent stopped by an error shows as asking**, since it can't go on without you, until it says something else.
+- **A part with a question for you shows first**, then what the agent says of itself: a part stopped by an error doesn't show while the agent goes on. With no word from the agent itself, the part that most needs you shows.
+- **An agent that has gone is doing nothing**, unless how it ended is news to you: one that finished stays finished, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count. Each time it says it is done, or stopped by an error, that is news again.
 - **An agent already running when you upgrade** is heard once you start it again.
 - **The daemon is a client of every session**, and a raw `zmx list` counts it. It never leads one, types or resizes, and Portal leaves it out of what it calls attached.
 

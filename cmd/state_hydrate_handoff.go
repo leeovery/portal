@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"github.com/leeovery/portal/internal/hooks"
@@ -16,18 +17,21 @@ import (
 // stay the statement immediately before the exec: the writer behind it is
 // unbuffered, so it reaches the kernel before the image is replaced, and a
 // marker emitted after the exec is never written at all. It records whether
-// the session carried a registered command.
-func execHandOff(logger *slog.Logger, execShell func(prog string, args []string), prog string, args []string, hookPresent bool) {
-	logger.Info("exec", "target", prog, "args", shellquote.Readable(args), "hook_present", hookPresent)
+// the session carried a registered command, and args as shown.
+func execHandOff(logger *slog.Logger, execShell func(prog string, args []string), prog string, args []string, shown string, hookPresent bool) {
+	logger.Info("exec", "target", prog, "args", shown, "hook_present", hookPresent)
 	execShell(prog, args)
 }
 
-// syscall.Exec returns only on failure, and that path must end through
-// log.Close(1, err) + osExit(1), or the just-emitted exec marker stands as a phantom
-// handoff.
-func defaultExecShell(prog string, args []string) {
+func defaultExecShell(prog string, args []string) { execShown(prog, args, shellquote.Readable(args)) }
+
+// execShown becomes prog, its args shown as shown in the record of a failure.
+// syscall.Exec returns only on one, and that path must end through
+// log.Close(1, err) + osExit(1), or the just-emitted exec marker stands as a
+// phantom handoff.
+func execShown(prog string, args []string, shown string) {
 	err := syscall.Exec(prog, args, os.Environ())
-	hydrateLogger.Warn("exec handoff failed", "target", prog, "args", shellquote.Readable(args), "error", err)
+	hydrateLogger.Warn("exec handoff failed", "target", prog, "args", shown, "error", err)
 	log.Close(1, err)
 	osExit(1)
 }
@@ -36,19 +40,23 @@ func defaultExecShell(prog string, args []string) {
 // shell for an empty one, which means it has none. A session handed /bin/sh
 // gets it as its $SHELL too, so one handed it in place of a $SHELL that can't
 // be found, and whatever it starts, inherit a $SHELL that runs: the exec hands
-// on this process's environment.
-func handOffToHookOrShell(logger *slog.Logger, execShell func(prog string, args []string), command string) {
+// on this process's environment. The login shell starts without the variables
+// unset names, whether it is handed the session now or once the command ends.
+func handOffToHookOrShell(logger *slog.Logger, execShell func(prog string, args []string), command string, unset []string) {
 	shell := resolveShell(logger)
 	if shell == fallbackShell {
 		// Setenv fails only for a malformed name.
 		_ = os.Setenv("SHELL", fallbackShell)
 	}
 	if command == "" {
-		execHandOff(logger, execShell, shell, loginShellArgv(shell), false)
+		for _, name := range unset {
+			_ = os.Unsetenv(name)
+		}
+		execHandOff(logger, execShell, shell, loginShellArgv(shell), shellquote.Readable(loginShellArgv(shell)), false)
 		return
 	}
-	prog, args := hookExecArgs(command, shell)
-	execHandOff(logger, execShell, prog, args, true)
+	prog, args := hookExecArgs(command, shell, unset)
+	execHandOff(logger, execShell, prog, args, shellquote.Readable(args), true)
 }
 
 // fallbackShell is the shell a session is handed when $SHELL names none: the
@@ -95,9 +103,19 @@ const hookShellTrap = "trap : TERM; "
 // hookExecArgs composes the argv a session's registered command is run as. The
 // command is spliced into the -c script unquoted, so sh's own parser handles
 // any embedded quotes, and the trailing exec leaves the session on its own
-// login shell, so it closes on the first exit.
-func hookExecArgs(command, shell string) (prog string, args []string) {
-	return "/bin/sh", []string{"sh", "-c", hookShellTrap + command + "; exec " + shellquote.Single(shell) + " " + loginShellFlag}
+// login shell, so it closes on the first exit. env takes the variables away, not
+// sh's own unset, which ends sh, and the session with it, at a name sh keeps for
+// itself.
+func hookExecArgs(command, shell string, unset []string) (prog string, args []string) {
+	login := []string{shellquote.Single(shell), loginShellFlag}
+	if len(unset) > 0 {
+		env := []string{"/usr/bin/env"}
+		for _, name := range unset {
+			env = append(env, "-u", shellquote.Single(name))
+		}
+		login = append(env, login...)
+	}
+	return "/bin/sh", []string{"sh", "-c", hookShellTrap + command + "; exec " + strings.Join(login, " ")}
 }
 
 // resumeCommand is the session's resume command as hooks.json holds it now,

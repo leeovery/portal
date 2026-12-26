@@ -108,6 +108,7 @@ func requireCommitDoesNoOtherIO(
 		ThemePersister: persister,
 	})
 	m.termWidth, m.termHeight = arrowTermW, arrowTermH
+	m.projectsLoaded = true
 	m.applySessions(closePanelSessions())
 	m = pressThemeKey(t, m)
 	if !m.themePanel.open {

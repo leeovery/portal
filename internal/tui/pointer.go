@@ -1,10 +1,8 @@
 package tui
 
 import (
-	"slices"
 	"time"
 
-	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -13,11 +11,12 @@ import (
 // direction the finger moved, so every list scrolls through the navigation its
 // keyboard already drives; a tap on a list row does what Enter on that row does.
 
-// tapTarget is what a press landed on, and the list the user saw it on. The tap
-// completes only when the release lands on the same row of that list, so a drag
+// tapTarget is what a press landed on, and the list as the user saw it there. The
+// tap completes only when the release lands on the same row of that, so a drag
 // that ends elsewhere opens nothing.
 type tapTarget struct {
-	seen drawnList
+	seen picture
+	page page
 	id   lineID
 }
 
@@ -31,18 +30,17 @@ func (m Model) updatePointer(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		// A heading and a line that folds are drawn as rows, but open nothing.
-		seen := m.seen()
-		if id := seen.at(msg.Y); id.kind == lineSession || id.kind == lineProject {
-			m.tapPress = &tapTarget{seen: seen, id: id}
+		if id := m.tapped(msg.Y); id.kind == lineSession || id.kind == lineProject {
+			m.tapPress = &tapTarget{seen: m.seen(), page: m.activePage, id: id}
 		}
 		return m, nil
 	case tea.MouseReleaseMsg:
 		press := m.tapPress
 		m.tapPress = nil
-		if press == nil || !m.takesTaps() || press.seen.page != m.activePage || press.seen.at(msg.Y) != press.id {
+		if press == nil || !m.takesTaps() || press.page != m.activePage || press.seen.on(msg.Y) != press.id {
 			return m, nil
 		}
-		return m.openTapped(*press)
+		return m.openTapped(press.id)
 	}
 	return m, nil
 }
@@ -199,31 +197,19 @@ func (m Model) firstProjectRow() int {
 	return topPad + m.headerHeight(contentW) + m.projectBandHeight() + sectionHeaderBlockRows()
 }
 
-// projectRows is the project each terminal row of the page of l in view shows,
-// none for a row between two.
-func projectRows(l list.Model) []lineID {
-	d := ProjectDelegate{}
-	from, to := l.Paginator.GetSliceBounds(len(l.VisibleItems()))
-	rows := make([]lineID, 0, (to-from)*(d.Height()+d.Spacing()))
-	for _, item := range l.VisibleItems()[from:to] {
-		rows = append(rows, slices.Repeat([]lineID{idOf(item)}, d.Height())...)
-		rows = append(rows, make([]lineID, d.Spacing())...)
-	}
-	return rows
-}
-
 // A tap in multi-select marks the row, as m does: Enter there commits the whole
 // marked set, which a tap on one row must not. The handlers are called directly
 // rather than through a synthesised key, so a tap opens its row even while the
-// filter input holds the keyboard.
-func (m Model) openTapped(tapped tapTarget) (tea.Model, tea.Cmd) {
+// filter input holds the keyboard. One on no line of the list any more is left
+// alone.
+func (m Model) openTapped(tapped lineID) (tea.Model, tea.Cmd) {
+	if !m.highlight(tapped) {
+		return m, nil
+	}
+	m.resting = time.Time{}
 	if m.flashText != "" {
 		m.clearFlash()
 	}
-	// The finger came down on the list as it was then, whatever has replaced it.
-	tapped.seen.until = m.clock()
-	m.replaced = []drawnList{tapped.seen}
-	m.act(func(d *drawnList) tea.Cmd { d.moveTo(tapped.id); return nil })
 	if m.activePage == PageProjects {
 		return m.handleProjectEnter()
 	}

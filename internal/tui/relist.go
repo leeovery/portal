@@ -8,11 +8,11 @@ import (
 // relist gives l its items again, any filter applied to them at once. hold
 // keeps the cursor on the row it was on, wherever that now is, or, with that
 // row gone, on the nearest after it still there, else the last. Without hold,
-// or with the filter still being typed, no one has chosen a row, so the cursor
+// or with a filter still being typed, no one has chosen a row, so the cursor
 // goes to the first.
 func relist(l *list.Model, items []list.Item, hold bool) {
 	var held []list.Item
-	if hold && !l.SettingFilter() {
+	if typing := l.SettingFilter() && l.FilterValue() != ""; hold && !typing {
 		rows := l.VisibleItems()
 		held = rows[min(l.Index(), len(rows)):]
 	}

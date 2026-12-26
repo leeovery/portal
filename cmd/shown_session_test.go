@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -354,12 +355,13 @@ func TestSearchCandidates_JoinsTheIndex(t *testing.T) {
 func TestJoin_ListLong(t *testing.T) {
 	stageJoin(t)
 	withListDeps(t, ListDeps{IsTTY: func() bool { return false }})
+	withFuncSeam(t, &listNow, func() time.Time { return listedAt })
 
-	want := "api-x7Kd9a    api work    attached    /work/api\n" +
-		"docs-Lp2Hx9    docs-Lp2Hx9    detached    /work/docs\n" +
-		"lab-Zz9q1w    lab-Zz9q1w    detached    /work/lab\n" +
+	want := "api-x7Kd9a    api work    attached    /work/api" + openNow +
+		"docs-Lp2Hx9    docs-Lp2Hx9    detached    /work/docs" + neverOpened +
+		"lab-Zz9q1w    lab-Zz9q1w    detached    /work/lab" + neverOpened +
 		"quiet-Rt5mKe    not answering\n" +
-		"web-Qm3pLz    web-Qm3pLz    detached    /work/web\n"
+		"web-Qm3pLz    web-Qm3pLz    detached    /work/web" + strings.Replace(neverOpened, "T09:", "T10:", 1)
 	if got := runList(t, "--long"); got != want {
 		t.Errorf("list --long =\n%s\nwant\n%s", got, want)
 	}

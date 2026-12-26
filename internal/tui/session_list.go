@@ -164,19 +164,6 @@ func (l *sessionList) moveTo(id lineID) bool {
 	return true
 }
 
-// standing is what id stands for, in view or not, nil when it has gone.
-func (l sessionList) standing(id lineID) list.Item {
-	for _, row := range l.all {
-		if row.lineID() == id {
-			return row
-		}
-	}
-	if i := indexOf(id, l.VisibleItems()); i >= 0 {
-		return l.VisibleItems()[i]
-	}
-	return nil
-}
-
 func (l sessionList) find(id lineID) int {
 	items := l.VisibleItems()
 	if i := indexOf(id, items); i >= 0 || !l.byGroup() {
@@ -292,8 +279,8 @@ func (l *sessionList) ResetFilter() {
 	}
 }
 
-// Update takes a key the page has no meaning of its own for: one that moves the
-// cursor, or types in the filter's box.
+// Update takes a key the page has no meaning of its own for: one that opens or
+// clears the filter, or types in its box.
 func (l sessionList) Update(msg tea.Msg) (sessionList, tea.Cmd) {
 	if l.SettingFilter() {
 		return l.updateFilter(msg)
@@ -303,7 +290,6 @@ func (l sessionList) Update(msg tea.Msg) (sessionList, tea.Cmd) {
 		return l, nil
 	}
 	switch {
-	case l.navigate(pressed):
 	case key.Matches(pressed, l.keys.ClearFilter):
 		if l.state == list.FilterApplied {
 			l.ResetFilter()
@@ -313,39 +299,4 @@ func (l sessionList) Update(msg tea.Msg) (sessionList, tea.Cmd) {
 		l.focusFilter()
 	}
 	return l, nil
-}
-
-// navigate moves the cursor as pressed asks, reporting whether it is a key that
-// does.
-func (l *sessionList) navigate(pressed tea.KeyPressMsg) bool {
-	switch {
-	case key.Matches(pressed, l.keys.CursorUp):
-		l.step(-1)
-	case key.Matches(pressed, l.keys.CursorDown):
-		l.step(+1)
-	case key.Matches(pressed, l.keys.PrevPage):
-		l.page(-1)
-	case key.Matches(pressed, l.keys.NextPage):
-		l.page(+1)
-	default:
-		return false
-	}
-	return true
-}
-
-// selectPast moves the cursor to the next session below; with none below, it
-// stays.
-func (l *sessionList) selectPast() {
-	rows := l.VisibleItems()
-	below := min(l.cursor+1, len(rows))
-	if i := slices.IndexFunc(rows[below:], isSessionItem); i >= 0 {
-		l.Select(below + i)
-	}
-}
-
-// step moves the cursor by delta, wrapping past either end.
-func (l *sessionList) step(delta int) {
-	if n := len(l.VisibleItems()); n > 0 {
-		l.Select(((l.cursor+delta)%n + n) % n)
-	}
 }

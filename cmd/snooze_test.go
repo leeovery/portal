@@ -77,7 +77,7 @@ func assertSnoozed(t *testing.T, fake *backendtest.Fake, dir string) {
 	}
 }
 
-func TestPickerSnoozerAsksOnlyOfAnAgentAtWork(t *testing.T) {
+func TestPickerSnoozerTellsWhatIsAtWork(t *testing.T) {
 	program := thisProcess(t)
 	gone := program
 	gone.Started = gone.Started.Add(-time.Hour)
@@ -88,15 +88,20 @@ func TestPickerSnoozerAsksOnlyOfAnAgentAtWork(t *testing.T) {
 		name   string
 		staged agents.Records
 		of     tui.Session
-		want   bool
+		want   agents.Work
 	}{
-		{"at work", heard(programstatus.Working, program), tui.Session{Created: joinCreated, PID: 4242}, true},
-		{"asking", heard(programstatus.Blocked, program), tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"finished", heard(programstatus.Done, program), tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"idle", heard(programstatus.Idle, program), tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"gone, its pid another program's since", heard(programstatus.Working, gone), tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"at work in an earlier session of the name", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(time.Minute), PID: 4243}, false},
-		{"none", nil, tui.Session{Created: joinCreated, PID: 4242}, false},
+		{"at work", heard(programstatus.Working, program), tui.Session{Created: joinCreated, PID: 4242}, agents.AtWork},
+		{"asking, a part of it at work", agents.Records{"api-x7Kd9a": alsoSaying(heardRecord(programstatus.Blocked, joinCreated, program), programstatus.Working)}, tui.Session{Created: joinCreated, PID: 4242}, agents.AtWork},
+		{"finished, a part of it at work", agents.Records{"api-x7Kd9a": alsoSaying(heardRecord(programstatus.Done, joinCreated, program), programstatus.Working)}, tui.Session{Created: joinCreated, PID: 4242}, agents.AtWork},
+		{"at work, by a program yet to be told", agents.Records{"api-x7Kd9a": untraced(heardRecord(programstatus.Working, joinCreated, program))}, tui.Session{Created: joinCreated, PID: 4242}, agents.WorkUntold},
+		{"at work in a session made again since the row was read", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(-time.Minute), PID: 4100}, agents.WorkUntold},
+		{"not answering, so of a creation the row doesn't give", heard(programstatus.Working, program), tui.Session{NotAnswering: true}, agents.WorkUntold},
+		{"asking", heard(programstatus.Blocked, program), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
+		{"finished", heard(programstatus.Done, program), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
+		{"idle", heard(programstatus.Idle, program), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
+		{"gone, its pid another program's since", heard(programstatus.Working, gone), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
+		{"at work in an earlier session of the name", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(time.Minute), PID: 4243}, agents.NotAtWork},
+		{"none", nil, tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stageAgents(t, isolateStateDir(t), tc.staged)
@@ -104,20 +109,32 @@ func TestPickerSnoozerAsksOnlyOfAnAgentAtWork(t *testing.T) {
 			z := &pickerSnoozer{}
 			tc.of.Name = "api-x7Kd9a"
 
-			if got := z.Working(tc.of); got != tc.want {
-				t.Errorf("Working = %v, want %v", got, tc.want)
+			if got := z.Work(tc.of); got != tc.want {
+				t.Errorf("Work = %v, want %v", got, tc.want)
 			}
 		})
 	}
 
-	t.Run("a states file that can't be read asks nothing", func(t *testing.T) {
+	t.Run("with a states file that can't be read, which may say so", func(t *testing.T) {
 		if err := os.WriteFile(agents.Path(isolateStateDir(t)), []byte("{"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if (&pickerSnoozer{}).Working(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}) {
-			t.Error("Working = true, want false")
+		if got := (&pickerSnoozer{}).Work(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}); got != agents.WorkUntold {
+			t.Errorf("Work = %v, want it untold", got)
 		}
 	})
+}
+
+// alsoSaying is r with a part of its program saying state.
+func alsoSaying(r agents.Record, state programstatus.State) agents.Record {
+	r.Said.Apply(programstatus.Report{State: state, ID: "helper"}, r.Created)
+	return r
+}
+
+// untraced is r with none of what it holds traced to a program yet.
+func untraced(r agents.Record) agents.Record {
+	r.Untraced = r.Created
+	return r
 }
 
 // heardRecord is of the session created at joinCreated and running 4242, whose
@@ -402,7 +419,8 @@ func TestPicker_SeesASnoozeThroughAsItCloses(t *testing.T) {
 // A snooze is only known to have failed once the picker that began it has gone,
 // as on z then q.
 func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
-	// One not answering is listed last, under its name, and asked about first.
+	// One not answering is listed last, under its name, and asked about first:
+	// nothing says whether its agent is at work.
 	const why = "Couldn't snooze api-x7Kd9a: it isn't answering. It's still running."
 	stage := func(t *testing.T, scripts ...[]pickerStep) (*attachRecorder, *realPickers) {
 		t.Helper()

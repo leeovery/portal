@@ -499,6 +499,7 @@ func TestRelist_ASessionPreviewedBeforeTheRestoreListsKeepsTheCursor(t *testing.
 		p.Model = New(p, WithBootstrapping(func() tea.Msg { return nil }), WithProjectStore(p), WithHistory(backendtest.New()))
 		p.send(tea.WindowSizeMsg{Width: 80, Height: 24})
 		p.send(SessionsMsg{Sessions: []Session{{Name: "bravo"}}})
+		p.send(ProjectsLoadedMsg{})
 		p.send(LoadingMinElapsedMsg{})
 		p.send(BootstrapCompleteMsg{})
 		p.owed = nil
@@ -510,7 +511,6 @@ func TestRelist_ASessionPreviewedBeforeTheRestoreListsKeepsTheCursor(t *testing.
 	}
 	restored := func(p *runningPicker) {
 		p.send(SessionsMsg{Sessions: p.sessions, afterRestore: true})
-		p.send(ProjectsLoadedMsg{})
 		p.owed = nil
 	}
 

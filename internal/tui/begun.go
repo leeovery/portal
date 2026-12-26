@@ -63,9 +63,7 @@ func postureOf(l filterable) listPosture {
 // ran a command or changed the picker's posture. A key bound to nothing, or
 // dropped, is no act.
 func begunBy(msg tea.Msg, before posture, model tea.Model, cmd tea.Cmd) tea.Model {
-	switch msg.(type) {
-	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg:
-	default:
+	if !usersOwn(msg) {
 		return model
 	}
 	m := model.(Model)

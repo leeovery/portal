@@ -81,11 +81,14 @@ type Backend struct {
 	// now is the clock a session's age is told by.
 	now    func() time.Time
 	limits ceilings
+	// keeps, when set, judges by name each variable of environ that a session
+	// Create makes inherits.
+	keeps func(name string) bool
 	// processes is the process table everything that isn't asked of a session
 	// is read from.
 	processes processTable
 	// refusals is what the process table is to judge, but for a List's.
-	refusals refusals
+	refusals *refusals
 	// stat reads a directory WorkDir compares.
 	stat func(string) (fs.FileInfo, error)
 	// comparisons holds a value for each comparison of two directories under
@@ -109,7 +112,7 @@ func New(cfg Config) (*Backend, error) {
 		now:         time.Now,
 		limits:      defaultCeilings,
 		processes:   systemProcesses,
-		refusals:    refusals{scanning: make(chan struct{}, 1)},
+		refusals:    &refusals{scanning: make(chan struct{}, 1)},
 		stat:        os.Stat,
 		comparisons: make(chan struct{}, comparisonsAtOnce),
 	}
@@ -123,6 +126,12 @@ func New(cfg Config) (*Backend, error) {
 		b.booted = bootid.BootTime
 	}
 	return b, nil
+}
+
+func (b *Backend) KeepingEnv(keep func(name string) bool) backend.Backend {
+	c := *b
+	c.keeps = keep
+	return &c
 }
 
 // Dir is the zmx directory the Backend is bound to.
@@ -209,6 +218,25 @@ func (b *Backend) AttachCommand(ctx context.Context, name string) (backend.Comma
 		cmd.Env = b.env(envPrefix, envSession, envNoDetachKey)
 	}
 	return cmd, nil
+}
+
+// UnseenAttach is AttachCommand's zmx attach without the caller's ZMX_SESSION,
+// with which zmx would switch the caller's session, so it asks nothing of that
+// session.
+func (b *Backend) UnseenAttach(ctx context.Context, name string) (backend.Command, error) {
+	if err := CheckAttach(name); err != nil {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: %w", name, err)
+	}
+	if name == b.Current() {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: this runs in it", name)
+	}
+	if _, err := b.askWithin(ctx, name); err != nil {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: %w", name, err)
+	}
+	return backend.Command{
+		Argv: []string{b.binary, "attach", name},
+		Env:  b.env(envPrefix, envSession, envNoDetachKey),
+	}, nil
 }
 
 // switches reports whether zmx attach on target, which has just answered, run

@@ -3,8 +3,10 @@ package cmd
 import (
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/leeovery/portal/internal/log"
@@ -19,7 +21,7 @@ func TestExecHandOff(t *testing.T) {
 
 		execHandOff(logger, func(string, []string) {
 			atExec = sink.Records().WithMessage("exec")
-		}, "/bin/zsh", []string{"zsh"}, true)
+		}, "/bin/zsh", []string{"zsh"}, "zsh", true)
 
 		if len(atExec) != 1 {
 			t.Fatalf("exec records captured when the hand-off ran = %d, want exactly 1", len(atExec))
@@ -42,7 +44,7 @@ func TestExecHandOff(t *testing.T) {
 	t.Run("it reports a hand-off carrying no registered command", func(t *testing.T) {
 		logger, sink := logtest.NewCaptureLogger(t)
 
-		execHandOff(logger, func(string, []string) {}, "/bin/sh", []string{"sh"}, false)
+		execHandOff(logger, func(string, []string) {}, "/bin/sh", []string{"sh"}, "sh", false)
 
 		rec := sink.Records().WithMessage("exec").Only(t, "the exec marker")
 		if got := rec.AttrString(t, "hook_present"); got != "false" {
@@ -57,6 +59,7 @@ func TestHandOffToHookOrShell(t *testing.T) {
 		shellEnv    string
 		command     string
 		wantProg    string
+		unset       []string
 		wantArgs    []string
 		wantPresent string
 	}{
@@ -88,6 +91,15 @@ func TestHandOffToHookOrShell(t *testing.T) {
 			wantArgs:    []string{"sh", "-c", "trap : TERM; make dev; exec '/bin/sh' -l"},
 			wantPresent: "true",
 		},
+		{
+			name:        "it takes the variables named from the login shell alone, the command having them still",
+			shellEnv:    "/bin/zsh",
+			command:     "make dev",
+			unset:       []string{"GIT_EDITOR", "TOKEN"},
+			wantProg:    "/bin/sh",
+			wantArgs:    []string{"sh", "-c", "trap : TERM; make dev; exec /usr/bin/env -u 'GIT_EDITOR' -u 'TOKEN' '/bin/zsh' -l"},
+			wantPresent: "true",
+		},
 	}
 
 	for _, tt := range tests {
@@ -103,7 +115,7 @@ func TestHandOffToHookOrShell(t *testing.T) {
 				execs++
 				atExec = sink.Records().WithMessage("exec")
 				gotProg, gotArgs = prog, args
-			}, tt.command)
+			}, tt.command, tt.unset)
 
 			if execs != 1 {
 				t.Fatalf("exec called %d times, want exactly 1", execs)
@@ -146,7 +158,7 @@ func TestHandOffToHookOrShell_HandsTheShellItFinds(t *testing.T) {
 		t.Helper()
 		var prog string
 		var args []string
-		handOffToHookOrShell(log.Discard(), func(p string, a []string) { prog, args = p, a }, command)
+		handOffToHookOrShell(log.Discard(), func(p string, a []string) { prog, args = p, a }, command, nil)
 		return prog, args
 	}
 
@@ -200,7 +212,7 @@ func TestHandOffToHookOrShell_FallsBackToShForAShellItCannotFind(t *testing.T) {
 			var prog string
 			var args []string
 
-			handOffToHookOrShell(logger, func(p string, a []string) { prog, args = p, a }, "")
+			handOffToHookOrShell(logger, func(p string, a []string) { prog, args = p, a }, "", nil)
 
 			if prog != "/bin/sh" || !slices.Equal(args, []string{"-sh"}) {
 				t.Errorf("handed %q %q, want /bin/sh run as -sh", prog, args)
@@ -218,7 +230,7 @@ func TestHandOffToHookOrShell_FallsBackToShForAShellItCannotFind(t *testing.T) {
 			t.Setenv("SHELL", shell)
 			var args []string
 
-			handOffToHookOrShell(log.Discard(), func(_ string, a []string) { args = a }, "make dev")
+			handOffToHookOrShell(log.Discard(), func(_ string, a []string) { args = a }, "make dev", nil)
 
 			if want := []string{"sh", "-c", "trap : TERM; make dev; exec '/bin/sh' -l"}; !slices.Equal(args, want) {
 				t.Errorf("handed argv %q, want %q", args, want)
@@ -248,6 +260,49 @@ func TestHandOffToHookOrShell_FallsBackToShForAShellItCannotFind(t *testing.T) {
 func shellEnvAtExec(t *testing.T, logger *slog.Logger, command string) string {
 	t.Helper()
 	var shell string
-	handOffToHookOrShell(logger, func(string, []string) { shell = os.Getenv("SHELL") }, command)
+	handOffToHookOrShell(logger, func(string, []string) { shell = os.Getenv("SHELL") }, command, nil)
 	return shell
+}
+
+func TestHandOff_TheLoginShellStartsWithoutTheVariablesNamed(t *testing.T) {
+	t.Run("with no command, once this process has let them go", func(t *testing.T) {
+		t.Setenv("SHELL", "/bin/zsh")
+		t.Setenv("GIT_EDITOR", "true")
+		t.Setenv("LANG", "C")
+		var editor, lang bool
+
+		handOffToHookOrShell(log.Discard(), func(string, []string) {
+			_, editor = os.LookupEnv("GIT_EDITOR")
+			_, lang = os.LookupEnv("LANG")
+		}, "", []string{"GIT_EDITOR"})
+
+		if editor || !lang {
+			t.Errorf("the shell has GIT_EDITOR = %v, LANG = %v; want LANG alone", editor, lang)
+		}
+	})
+
+	// UID is one sh keeps for itself, and no shell takes the last two as names.
+	t.Run("once the command ends, whatever the names are", func(t *testing.T) {
+		names := []string{"GIT_EDITOR", "UID", "BASH_FUNC_x%%", "it's odd"}
+		shell := filepath.Join(t.TempDir(), "shell")
+		if err := os.WriteFile(shell, []byte("#!/bin/sh\necho \"the shell, $1\"\nexec /usr/bin/env\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		prog, args := hookExecArgs(`echo "the command, $GIT_EDITOR"`, shell, names)
+		run := exec.Command(prog)
+		run.Args, run.Env = args, []string{"KEPT=1"}
+		for _, name := range names {
+			run.Env = append(run.Env, name+"=mine")
+		}
+
+		out, err := run.CombinedOutput()
+
+		lines := strings.Split(string(out), "\n")
+		if err != nil || len(lines) < 2 || lines[0] != "the command, mine" || lines[1] != "the shell, -l" {
+			t.Fatalf("printed %q, %v; want the command, with its variable, then the login shell", out, err)
+		}
+		if !slices.Contains(lines, "KEPT=1") || strings.Contains(strings.Join(lines[2:], "\n"), "=mine") {
+			t.Errorf("the shell's environment is %q, want KEPT and none of %q", lines[2:], names)
+		}
+	})
 }

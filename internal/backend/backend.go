@@ -325,10 +325,21 @@ type Backend interface {
 	// same name can win, and this call then briefly attaches to its session
 	// and returns the same refusal.
 	Create(ctx context.Context, name, dir string, command []string, env ...string) (Session, error)
+	// KeepingEnv is this backend, but that each session its Create makes
+	// inherits, of this process's environment, only the variables keep reports
+	// by name. What Create is handed, and what the session is reached by, are
+	// set in it all the same.
+	KeepingEnv(keep func(name string) bool) Backend
 	// AttachCommand is the process that attaches the caller's terminal to the
 	// live session of exactly this name, or, run inside a session, switches
 	// that session's clients to it, as its Switches says.
 	AttachCommand(ctx context.Context, name string) (Command, error)
+	// UnseenAttach is the process that attaches a terminal of Portal's own,
+	// which nobody sees, to the live session of exactly this name. Unlike
+	// AttachCommand's it attaches that terminal wherever this runs, so inside a
+	// session it never moves that session's terminals. It refuses the session it
+	// runs in, whose own output it would feed back into it.
+	UnseenAttach(ctx context.Context, name string) (Command, error)
 	// Track is command, an attach command, with name set to value in its
 	// environment and tracked: LeaderEnv reports it while the client the
 	// command attaches leads the session. The given command is unchanged.
@@ -344,11 +355,12 @@ type Backend interface {
 	AttachClients(name string) ([]ClientProcess, error)
 	// Attached is how many terminals are attached to each session, those with
 	// none left out, as the processes and the connections each holds show it. It
-	// counts attaches alone, whoever asks, and none without a terminal: no
+	// counts attaches alone, whoever asks, and none that reads no terminal: no
 	// reader's connection, nor the daemon's listener's, whether or not that daemon
-	// still runs. A terminal a Detach has just dropped may be counted for a
-	// moment. Where one that may be attached can't be read, it fails, with
-	// ErrUnreadableClient, beside what it could tell.
+	// still runs, nor what Create attaches to make its session, whatever it is run
+	// from. A terminal a Detach has just dropped may be counted for a moment. Where
+	// one that may be attached can't be read, it fails, with ErrUnreadableClient,
+	// beside what it could tell.
 	Attached() (map[string]int, error)
 	// Listen connects to the live session of exactly this name to hear what it
 	// prints from then on, until ctx ends or the session drops the connection,

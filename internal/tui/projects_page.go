@@ -107,6 +107,7 @@ func (m Model) readProjects(actionErr error) ProjectsLoadedMsg {
 // useful of the two. One that began before the last to land changes nothing.
 func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	failure := msg.actionErr
+	m.projectsLoaded = true
 	outrun := m.readings.outrun(&m.projectsRead, msg.read)
 	if !outrun {
 		m.projectsErr, m.projectsStamp = msg.Err, msg.stamp.Projects
@@ -120,9 +121,6 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 		if m.termWidth > 0 || m.termHeight > 0 {
 			m.applyProjectListSize(m.contentWidth(), m.contentHeight())
 		}
-		// Sessions and projects load together, so sessions that came first were
-		// listed with no project known.
-		m.rebuildSessionList()
 	case failure == nil && len(m.projectList.Items()) > 0:
 		message, _ := projectsFault(msg.Err)
 		failure = errors.New(message)
@@ -131,9 +129,13 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	if failure != nil {
 		cmd = m.setFlash(failure.Error())
 	}
-	m.projectsLoaded = true
+	if !outrun {
+		// The sessions are placed by their projects, and wait for the first read.
+		m.rebuildSessionList()
+	}
 	m.evaluateDefaultPage()
-	return m, tea.Batch(cmd, m.findKeys(), m.watchSessions())
+	landingCmd := m.applyLanding()
+	return m, tea.Batch(cmd, landingCmd, m.findKeys(), m.watchSessions())
 }
 
 func (m Model) chosenProject() (ProjectItem, bool) {
@@ -203,8 +205,11 @@ func (m Model) updateProjectsPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	cmd := m.act(func(d *drawnList) tea.Cmd { return updateList(&d.projects, msg) })
-	return m, cmd
+	if by, ok := moveOf(msg); ok && !m.projectList.SettingFilter() {
+		m.step(by)
+		return m, nil
+	}
+	return m, updateList(&m.projectList, msg)
 }
 
 func (m Model) handleProjectEnter() (tea.Model, tea.Cmd) {

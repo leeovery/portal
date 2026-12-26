@@ -129,17 +129,18 @@ func (l sessionList) view(lines []listLine) view {
 	return v
 }
 
-// rows is what the cursor can rest on of each line in view, nothing for a
-// heading or a blank.
-func (l sessionList) rows() []lineID {
+// picture is the list as it is drawn, but for where on the screen that is.
+func (l sessionList) picture() picture {
 	lines := l.lines()
 	v := l.view(lines)
-	rows := make([]lineID, 0, v.to-v.from)
-	for _, line := range lines[v.from:v.to] {
-		rows = append(rows, line.id)
+	p := picture{lines: make([]lineID, len(lines)), from: v.from, to: v.to, screenful: l.screenful()}
+	for i, line := range lines {
+		p.lines[i] = line.id
 	}
-	return rows
+	return p
 }
+
+func (l sessionList) screenful() int { return max(l.height-1, 1) }
 
 func sessionsIn(lines []listLine) int {
 	n := 0
@@ -213,25 +214,13 @@ func (l sessionList) drift(was []listLine) int {
 	return most
 }
 
-// page moves the cursor a screenful in the direction given, the list with it,
-// stopping at either end.
-func (l *sessionList) page(direction int) {
-	lines := l.lines()
-	at := lineOf(lines, l.cursor)
-	if at < 0 {
-		return
+// page puts the cursor on to, a page from where it was, and scrolls the list as
+// far.
+func (l *sessionList) page(to lineID, by move) {
+	scroll := l.screenful()
+	if by == pageUp {
+		scroll = -scroll
 	}
-	l.away = lineID{}
-	screenful := max(l.height-1, 1)
-	for i := 1; i <= screenful; i++ {
-		to := at + direction*i
-		if to < 0 || to >= len(lines) {
-			break
-		}
-		if lines[to].item >= 0 {
-			l.cursor = lines[to].item
-		}
-	}
-	l.offset += direction * screenful
-	l.scrollToCursor()
+	l.offset += scroll
+	l.Select(max(indexOf(to, l.VisibleItems()), 0))
 }

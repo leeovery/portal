@@ -81,13 +81,20 @@ func openKeptOr(cmd *cobra.Command, name string, command []string, instead func(
 // bringBackNamed brings back the kept session named name, and reports whether
 // it is there to attach: it isn't when it is kept no longer.
 func bringBackNamed(cmd *cobra.Command, name string) (there bool, err error) {
-	brought, err := bringBackFunc(noticingWaits(cmd), name)
+	brought, err := broughtBack(noticingWaits(cmd), name, bringBackFunc)
+	return err == nil && brought != restore.NoLongerKept, err
+}
+
+// broughtBack brings back the kept session named name through bring, and is what
+// became of it, one that can't be worded by the label its entry shows.
+func broughtBack(ctx context.Context, name string, bring func(context.Context, string) (restore.Brought, error)) (restore.Brought, error) {
+	brought, err := bring(ctx, name)
 	if err != nil {
 		_, idx, _ := savedIndex()
 		e, _ := idx.Lookup(name)
-		return false, notBroughtBack(cmp.Or(e.ShownLabel(), name), err)
+		return 0, notBroughtBack(cmp.Or(e.ShownLabel(), name), err)
 	}
-	return brought != restore.NoLongerKept, nil
+	return brought, nil
 }
 
 // noticingWaits is cmd's context, a long wait for bootstrap.lock told on its
@@ -139,11 +146,17 @@ func openPresence(ctx context.Context, live func(string) spawn.Presence) func(st
 // by a run that died, restoring would stand the saver down until the next
 // bootstrap, which a warm command never runs.
 func bringBack(ctx context.Context, name string) (restore.Brought, error) {
+	return bringBackFor(ctx, name, false)
+}
+
+// bringBackFor is bringBack for a session somebody is opening, or, unopened,
+// for one nobody is.
+func bringBackFor(ctx context.Context, name string, unopened bool) (restore.Brought, error) {
 	dir, err := state.Dir()
 	if err != nil {
 		return 0, err
 	}
-	restorer, err := keptRestorer(dir)
+	restorer, err := keptRestorer(dir, unopened)
 	if err != nil {
 		return 0, err
 	}
@@ -158,7 +171,7 @@ func bringBack(ctx context.Context, name string) (restore.Brought, error) {
 // keptRestorer is the restorer over the state directory dir that brings back
 // a kept session in the backend that creates, running bootstrapExe as its
 // helper, as the bootstrap's restore runs it.
-func keptRestorer(dir string) (*restore.Restorer, error) {
+func keptRestorer(dir string, unopened bool) (*restore.Restorer, error) {
 	b, err := attachingBackend()
 	if err != nil {
 		return nil, err
@@ -167,5 +180,5 @@ func keptRestorer(dir string) (*restore.Restorer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("find Portal's own executable: %w", err)
 	}
-	return restore.New(restore.Config{Backend: b, StateDir: dir, Exe: exe, Logger: restoreLogger})
+	return restore.New(restore.Config{Backend: b, StateDir: dir, Exe: exe, Unopened: unopened, Logger: restoreLogger})
 }

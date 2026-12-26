@@ -43,6 +43,9 @@ type Config struct {
 	// session Restore makes. An error, or none given, leaves every session
 	// asleep.
 	Eager func() (func(session string) bool, error)
+	// Unopened says nobody is opening the sessions made, so the login shell
+	// each ends up in starts from a login's environment, not its maker's.
+	Unopened bool
 	// Logger records the run under its caller's component; nil discards.
 	Logger *slog.Logger
 }
@@ -73,6 +76,7 @@ type Restorer struct {
 	dir      string
 	exe      string
 	eager    func() (func(session string) bool, error)
+	unopened bool
 	logger   *slog.Logger
 	progress func(n, m int)
 	// claimRule, bootTime, bootID, now and wait are state.ClaimRule over the
@@ -124,7 +128,7 @@ func New(cfg Config) (*Restorer, error) {
 		return nil, fmt.Errorf("restore: the hydrate helper's executable %q is not named %s", cfg.Exe, exeName)
 	}
 	return &Restorer{
-		backend: cfg.Backend, dir: cfg.StateDir, exe: cfg.Exe, eager: cfg.Eager, logger: log.OrDiscard(cfg.Logger),
+		backend: cfg.Backend, dir: cfg.StateDir, exe: cfg.Exe, eager: cfg.Eager, unopened: cfg.Unopened, logger: log.OrDiscard(cfg.Logger),
 		claimRule: func(dir string) sessionindex.Rule { return state.ClaimRule(dir, cfg.Backend.ValidateName) },
 		bootTime:  state.BootTime, bootID: state.BootID, now: time.Now, wait: backend.Pause,
 	}, nil
@@ -989,11 +993,14 @@ func (r *run) warn(msg, name string, attrs ...any) {
 
 // command is the hydrate helper's argv for the entry's session, naming its
 // transcript only when it has one to replay, and saying to wait for a terminal
-// only when the session is being opened.
+// only when one is about to attach.
 func (r *run) command(e sessionindex.Entry) []string {
 	argv := r.helper(e.Name)
 	if r.opened {
 		argv = append(argv, awaitTerminalFlag)
+	}
+	if r.unopened {
+		argv = append(argv, unopenedFlag)
 	}
 	if file, ok := r.transcript(e); ok {
 		argv = append(argv, fileFlag, file)
@@ -1002,10 +1009,12 @@ func (r *run) command(e sessionindex.Entry) []string {
 }
 
 // The hydrate helper's flags beside its session: the transcript it replays,
-// and that a terminal is about to attach, which it waits for.
+// that a terminal is about to attach, which it waits for, and that nobody is
+// opening the session.
 const (
 	fileFlag          = "--file"
 	awaitTerminalFlag = "--await-terminal"
+	unopenedFlag      = "--unopened"
 )
 
 // helper is the hydrate helper's argv for the named session, before the flags

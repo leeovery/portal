@@ -474,15 +474,16 @@ func TestOpenPath_MintsThroughTheBackend(t *testing.T) {
 		}
 	})
 
-	t.Run("a command runs in the session's shell", func(t *testing.T) {
+	t.Run("a command runs in the session's shell, once this terminal is attached to hear its question", func(t *testing.T) {
 		fake, _ := stageAttach(t)
 		stageMint(t, fake, at)
+		withFuncSeam(t, &bootstrapExe, func() (string, error) { return keptExe, nil })
 		dir := t.TempDir()
 
 		if err := openPath(contextCommand(), dir, []string{"claude", "--resume"}); err != nil {
 			t.Fatalf("openPath: %v", err)
 		}
-		want := session.ShellCommand([]string{"claude", "--resume"}, "/bin/zsh")
+		want := slices.Concat([]string{keptExe, "state", "await-terminal", "--"}, session.ShellCommand([]string{"claude", "--resume"}, "/bin/zsh"))
 		if creates := fake.CallsTo(backendtest.OpCreate); len(creates) != 1 || !slices.Equal(creates[0].Command, want) {
 			t.Errorf("Create calls = %+v, want command %q", creates, want)
 		}

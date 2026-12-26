@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
@@ -107,9 +108,12 @@ type Model struct {
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
-	// replaced is the lists drawn before the one there is now, each until
-	// something other than the user changed it (seen.go).
-	replaced []drawnList
+	// pictures is the list as it was drawn before each change that was none of
+	// the user's doing, resting until when that has the acting keys do nothing, and
+	// coveredOn what was highlighted as a prompt or a panel last opened (seen.go).
+	pictures  []picture
+	resting   time.Time
+	coveredOn *lineID
 	// readings numbers every read of the sessions and the projects, sessionsRead
 	// and projectsRead being the last of each to land; the stamps are what the
 	// files each reads stood at then.
@@ -172,22 +176,23 @@ type Model struct {
 	// asked for from inside the session, whose Esc attaches it again.
 	killFromInside bool
 	// killAsk is the session the kill key asked to kill, whose prompt opens
-	// as the first listing lands; empty once it has.
+	// as the list is first drawn; empty once it has.
 	killAsk string
 	// sessionSnoozer puts sessions to sleep, and snoozing holds the name of
 	// each it is putting to sleep now.
 	sessionSnoozer SessionSnoozer
 	snoozing       map[string]bool
 	// snoozeAsk is the session the snooze key asked to snooze, snoozed as the
-	// first listing lands; empty once it has.
+	// list is first drawn; empty once it has.
 	snoozeAsk string
-	// pendingSnooze is the session the snooze prompt asks about, and
-	// snoozeFromInside set while the snooze key asked, whose Esc attaches it
-	// again.
+	// pendingSnooze is the session the snooze prompt asks about, pendingWork what
+	// can be told of its work, and snoozeFromInside set while the snooze key asked,
+	// whose Esc attaches it again.
 	pendingSnooze    Session
+	pendingWork      agents.Work
 	snoozeFromInside bool
 	// takenAsk is the session another terminal took, whose modal opens as the
-	// first listing lands; empty once it has.
+	// list is first drawn; empty once it has.
 	takenAsk Taken
 	// takenSession is the session the taken modal shows, and takenBy where it
 	// went. watchingTaken is set while its preview, opened from the modal, is
@@ -273,8 +278,10 @@ type Model struct {
 	previewRefresh time.Duration
 
 	// dirRunner finds the project of a session's cwd, for one with no directory
-	// recorded, by places. Nil finds none.
+	// recorded, by places, and cwdsAsked is every cwd it was asked of. Nil finds
+	// none.
 	dirRunner resolver.CommandRunner
+	cwdsAsked map[string]bool
 
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
 	// stale tick from a replaced flash cannot early-clear the current message.
@@ -484,7 +491,7 @@ func (m Model) Init() tea.Cmd {
 // Update takes in msg, then settles the list under what it brought: a notice
 // band come or gone, and a list changed under a user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	was := m.drawn()
+	was := m.look()
 	next, cmd := m.update(msg)
 	next.fitSessionBand()
 	next.noteChange(was, msg)
@@ -499,7 +506,7 @@ func (m Model) update(msg tea.Msg) (Model, tea.Cmd) {
 // usersOwn reports whether msg is the user's doing.
 func usersOwn(msg tea.Msg) bool {
 	switch msg.(type) {
-	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg, tea.WindowSizeMsg:
+	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseMsg:
 		return true
 	}
 	return false

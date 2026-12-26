@@ -196,6 +196,7 @@ func (m Model) answersStop(pressed tea.KeyPressMsg) bool {
 // can't be kept is told again by the next picker.
 func (m Model) answerStop() Model {
 	m.stop.Untold, m.stopAnswered = false, true
+	m.forgetPictures()
 	if m.stopKeeper != nil {
 		m.stopKeeper.TellStop()
 	}

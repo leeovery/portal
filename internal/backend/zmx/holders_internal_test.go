@@ -125,7 +125,7 @@ func TestRefusalsAreJudgedTogether(t *testing.T) {
 	begins := func() (*Backend, *atomic.Int32) {
 		var begun atomic.Int32
 		return &Backend{
-			dir: "/tmp/zx-refusals", limits: ceilings{probe: time.Minute}, refusals: refusals{scanning: make(chan struct{}, 1)},
+			dir: "/tmp/zx-refusals", limits: ceilings{probe: time.Minute}, refusals: &refusals{scanning: make(chan struct{}, 1)},
 			processes: processTable{
 				list: func() ([]proctable.Process, error) {
 					begun.Add(1)

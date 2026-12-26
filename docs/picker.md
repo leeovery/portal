@@ -52,7 +52,7 @@ Tapping a session or project row opens it, as `Enter` would; in multi-select a t
 
 ## The session list
 
-One list, which scrolls. Each row is a session: a mark for what it is doing, its [label](sessions.md#labels), the group and project it lives in, a word for the mark, and how long it has been so. A narrow terminal leaves out the word, then the place. The top right counts what is running and what is asleep.
+One list, which scrolls. Each row is a session: a mark for what it is doing, its [label](sessions.md#labels), the group and project it lives in, a word for the mark, and how long it has been so, which for one with no agent in it is how long since you were last there. A narrow terminal leaves out the word, then the place. The top right counts what is running and what is asleep.
 
 | Mark | The session |
 |---|---|
@@ -72,7 +72,7 @@ Press **`s`** to change the order. Portal keeps the one in use, in [`prefs.json`
 
 When more is below than the screen holds, `▼ 14 more` says how many sessions.
 
-The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on wherever that goes. If a row has just moved as you press a key or tap, you still get the session you were looking at, wherever it has gone. If that one has ended, nothing happens.
+The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on wherever that goes. If a row has just moved as you press a key or tap, you get the session you were looking at, wherever it has gone, or nothing: a key pressed as the highlight's own session ends does nothing, and works again within a third of a second.
 
 Opening a session that sleeps brings it back, alone or among those marked with `m`. If it can't be brought back, the list stays and says why. Opening one that isn't answering asks it again. If it still doesn't answer, nothing opens, and the picker says so.
 
@@ -112,7 +112,7 @@ In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too
 
 ## Snoozing a session
 
-`z` on the sessions list [snoozes](sessions.md#snoozing-a-session) the highlighted session: it ends now and is asleep until you open it. It asks first only when the session's [agent says it is working](how-it-works.md#hearing-agents), which a snooze would stop, or when the session isn't answering, so Portal can't tell: `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. Leave the picker straight after `z` and Portal sees the snooze through first, saying so when it takes a while.
+`z` on the sessions list [snoozes](sessions.md#snoozing-a-session) the highlighted session: it ends now and is asleep until you open it. It asks first when the session's [agent says it is working](how-it-works.md#hearing-agents), or any part of it does, which a snooze would stop, and when Portal can't tell, as of a session that isn't answering: `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. Leave the picker straight after `z` and Portal sees the snooze through first, saying so when it takes a while.
 
 ## Killing a session
 

@@ -72,6 +72,7 @@ func newEntryModel(t *testing.T, e ThemeSource, o entryModelOpts) (Model, *fakeT
 	}
 	m := Build(deps)
 	m.termWidth, m.termHeight = geometryTerm(o.contentW, o.contentH)
+	m.projectsLoaded = true
 	m.applySessions(closePanelSessions())
 	projects := []project.Project{{Path: "/p/one", Name: "one"}, {Path: "/p/two", Name: "two"}}
 	m.setProjects(projects)

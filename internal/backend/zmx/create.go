@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
@@ -26,13 +28,14 @@ func created(name string) string { return `session "` + name + `" created` + "\n
 
 // Create runs zmx attach, which joins a live session of the name, ignoring
 // the command, and replaces a socket that refuses. So a name held under any
-// spelling is refused first, and only zmx's created line counts as success,
-// whatever its exit code: when the command exits before the client connects,
-// zmx reports the session made and then fails. A session made that gives no
-// Info within the read-back is judged once that is over, each step within
-// its own ceiling and past the create's (refuseUnsupported), so a judgement
-// late in the create's ceiling is never cut short. env reaches the session
-// through zmx's environment, which its daemon keeps and its program inherits.
+// spelling is refused first, and only zmx's created line counts as success, or
+// the session there once a signal has ended zmx, whatever its exit code: when
+// the command exits before the client connects, zmx reports the session made and
+// then fails. A session made that gives no Info within the read-back is judged
+// once that is over, each step within its own ceiling and past the create's
+// (refuseUnsupported), so a judgement late in the create's ceiling is never cut
+// short. env reaches the session through zmx's environment, which its daemon
+// keeps and its program inherits.
 func (b *Backend) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
 	if err := b.ValidateName(name); err != nil {
 		return backend.Session{}, err
@@ -43,7 +46,7 @@ func (b *Backend) Create(ctx context.Context, name, dir string, command []string
 		return backend.Session{}, err
 	}
 	stdout, runErr := b.attach(run, name, dir, command, env)
-	if strings.HasPrefix(stdout, created(name)) {
+	if strings.HasPrefix(stdout, created(name)) || b.madeBeforeSignal(run, name, runErr) {
 		s, other := b.made(run, name)
 		if s.Answered {
 			return s, nil
@@ -61,6 +64,21 @@ func (b *Backend) Create(ctx context.Context, name, dir string, command []string
 		return backend.Session{}, fmt.Errorf("create session %q: %w", name, errors.Join(runErr, err))
 	}
 	return backend.Session{}, notCreated(name, runErr, holder)
+}
+
+// madeBeforeSignal reports whether zmx, ended by a signal before it said so, had
+// made the session name: the Ctrl-C that reaches Portal at a terminal reaches it
+// too. Nobody held the name as zmx was run, so what holds it now is what zmx made.
+func (b *Backend) madeBeforeSignal(ctx context.Context, name string, runErr error) bool {
+	exit, ok := errors.AsType[*exec.ExitError](runErr)
+	if !ok || ctx.Err() != nil {
+		return false
+	}
+	if ended, ok := exit.Sys().(syscall.WaitStatus); !ok || !ended.Signaled() {
+		return false
+	}
+	holder, err := b.holder(ctx, name)
+	return err == nil && holder == name
 }
 
 // refuseUnsupported refuses the session name, just made, when its daemon
@@ -180,14 +198,17 @@ func (b *Backend) holder(ctx context.Context, name string) (string, error) {
 }
 
 // attach runs zmx attach in dir with stdin at EOF, so its client detaches as
-// soon as the daemon is up, and returns what it printed on stdout. The run
-// drops ZMX_SESSION, which would turn the attach into a switch of the
-// caller's session, ZMX_SESSION_PREFIX, which zmx would prepend to the name,
-// and tmux's variables (see env). extra's entries are set over the rest: exec
-// keeps the last of a repeated variable.
+// soon as the daemon is up, before it says anything to it, and returns what it
+// printed on stdout. That stdin is also what keeps Attached from taking the
+// client for a terminal while it is there, since it keeps the caller's
+// controlling terminal: zmx sizes the session it makes by that. The run drops
+// ZMX_SESSION, which would turn the attach into a switch of the caller's
+// session, ZMX_SESSION_PREFIX, which zmx would prepend to the name, and tmux's
+// variables (see env). extra's entries are set over the rest: exec keeps the
+// last of a repeated variable.
 func (b *Backend) attach(ctx context.Context, name, dir string, command, extra []string) (string, error) {
 	cmd := exec.CommandContext(ctx, b.binary, append([]string{"attach", name}, command...)...)
-	cmd.Env = append(b.env(envSession, envPrefix), extra...)
+	cmd.Env = append(b.sessionEnv(), extra...)
 	cmd.Dir = dir
 	cmd.WaitDelay = pipeGrace
 	var stdout, stderr bytes.Buffer
@@ -200,4 +221,17 @@ func (b *Backend) attach(ctx context.Context, name, dir string, command, extra [
 		return stdout.String(), fmt.Errorf("zmx attach: %s: %w", msg, err)
 	}
 	return stdout.String(), fmt.Errorf("zmx attach: %w", err)
+}
+
+// sessionEnv is the environment a session is made in, the Backend's directory
+// among it whatever keeps says.
+func (b *Backend) sessionEnv() []string {
+	env := b.env(envSession, envPrefix)
+	if b.keeps == nil {
+		return env
+	}
+	return slices.DeleteFunc(env, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return name != envDir && !b.keeps(name)
+	})
 }

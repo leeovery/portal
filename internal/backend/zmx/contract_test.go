@@ -175,6 +175,8 @@ func attachedTo(pid int, socket, name string) zmx.Process {
 	p := zmx.Process{
 		Process: proctable.Process{PID: pid, PPID: 1, Terminal: true, Command: "zmx"},
 		Args:    proctable.Args{Argv: []string{"/opt/bin/zmx", "attach", name}, Env: []string{"TERM=xterm"}},
+		// As a person's and Portal's runner's do.
+		ReadsTerminal: true,
 	}
 	if socket != "" {
 		p.Connected = []string{socket}

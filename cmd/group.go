@@ -39,12 +39,7 @@ var groupListCmd = &cobra.Command{
 
 func groupLines(c project.Catalog) string {
 	var out strings.Builder
-	line := func(columns ...string) {
-		for i := range columns {
-			columns[i] = listColumn.Replace(columns[i])
-		}
-		out.WriteString(strings.Join(columns, "\t") + "\n")
-	}
+	line := func(columns ...string) { out.WriteString(tabbed(columns...)) }
 	for _, g := range c.Groups {
 		line("group", g.Name)
 		for _, folder := range g.Folders {
@@ -58,8 +53,17 @@ func groupLines(c project.Catalog) string {
 	return out.String()
 }
 
-// listColumn blanks what would break a line of the list or its columns.
-var listColumn = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
+// tabbed is one line for a program to read, its columns tab-separated. What would
+// break the line or its columns is blanked.
+func tabbed(columns ...string) string {
+	blanked := make([]string, len(columns))
+	for i, column := range columns {
+		blanked[i] = tabbedColumn.Replace(column)
+	}
+	return strings.Join(blanked, "\t") + "\n"
+}
+
+var tabbedColumn = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
 
 var groupLinkCmd = &cobra.Command{
 	Use:   "link <group> <folder>",

@@ -91,24 +91,25 @@ func (m *Model) applySessions(sessions []Session) tea.Cmd {
 	return m.reconcileTaken()
 }
 
+// listReady reports whether the sessions and the projects have both been read, or
+// one has failed: until then the list is left blank, so nothing drawn moves as
+// the other lands.
+func (m Model) listReady() bool { return m.listed && !m.projectsPending() }
+
+func (m Model) projectsPending() bool { return m.projectStore != nil && !m.projectsLoaded }
+
 // rebuildSessionList arranges the sessions again, by whatever has changed of
 // them, their projects, the order or the folds.
 func (m *Model) rebuildSessionList() {
-	sessions := m.filteredSessions()
+	var sessions []Session
+	if !m.projectsPending() {
+		sessions = m.filteredSessions()
+	}
 	rows := make([]SessionItem, len(sessions))
 	for i, s := range sessions {
 		rows[i] = SessionItem{Session: s, Place: m.places.placeOf(s), Home: m.home}
 	}
 	m.sessionList.relist(arrange(rows, m.sessionListMode, m.folds, m.hiddenGroups()), m.cursorHeld())
-	m.applySessionListSize()
-}
-
-// rearrange lists the sessions as an order or a fold of the user's now has them.
-func (m *Model) rearrange() {
-	m.act(func(d *drawnList) tea.Cmd {
-		d.sessions.relist(arrange(d.sessions.all, m.sessionListMode, m.folds, m.hiddenGroups()), true)
-		return nil
-	})
 	m.applySessionListSize()
 }
 
@@ -308,10 +309,19 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	cmd := m.act(func(d *drawnList) (cmd tea.Cmd) {
-		d.sessions, cmd = d.sessions.Update(msg)
-		return cmd
-	})
+	finding := m.sessionList.SettingFilter()
+	if by, ok := moveOf(msg); ok {
+		m.step(by)
+		if finding {
+			m.sessionList.resting = m.sessionList.held()
+		}
+		return m, nil
+	}
+	var cmd tea.Cmd
+	m.sessionList, cmd = m.sessionList.Update(msg)
+	if finding && !m.sessionList.SettingFilter() {
+		m.forgetPictures()
+	}
 	return m, cmd
 }
 
@@ -323,7 +333,7 @@ func (m Model) handleOrderKey() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.sessionListMode = nextOrder(m.sessionListMode)
-	m.rearrange()
+	m.rebuildSessionList()
 	if m.modePersister != nil {
 		_ = m.modePersister.Save(m.sessionListMode)
 	}
@@ -359,7 +369,7 @@ func (m Model) viewSessionList() string {
 	case modalTaken:
 		return renderTakenModalOnClearedCanvas(m.takenSession.DisplayName(), m.takenBy, m.takenEnded, width, height, th, m.colourless)
 	case modalSnooze:
-		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, width, height, th, m.colourless)
+		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, m.pendingWork, width, height, th, m.colourless)
 	case modalRename:
 		return renderRenameModalOnClearedCanvas(m.renameInput, m.renameTarget.DisplayName(), width, height, th, m.colourless)
 	case modalEditProject:
@@ -391,7 +401,7 @@ func (m Model) sessionListBody() []string {
 	case m.sessionListNoMatches():
 		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.contentWidth(), height, th, m.colourless)
 		return strings.Split(body, "\n")
-	case m.sessionListEmpty() && m.listed:
+	case m.sessionListEmpty() && m.listReady():
 		row := m.sessionRows().row(m.contentWidth(), false)
 		row.to(markColumn)
 		row.putWithin(row.width, plain(textMuted), emptySessionsMessage)

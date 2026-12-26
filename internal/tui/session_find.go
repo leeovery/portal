@@ -52,8 +52,10 @@ func (f Finder) Find(ctx context.Context, term string, sessions []Session) []Ses
 	ctx, cancel := context.WithTimeout(ctx, f.Within)
 	defer cancel()
 	var at places
-	at.found = answersBy(ctx, at.unplaced(sessions), projectOf(f.DirRunner))
-	keys := answersBy(ctx, at.folders(sessions, f.Catalog), project.CanonicalDirKey)
+	cwds, _ := unasked(at.unplaced(sessions), nil)
+	at.found = asking(cwds, projectOf(f.DirRunner)).until(ctx)
+	dirs, _ := unasked(at.folders(sessions, f.Catalog), nil)
+	keys := asking(dirs, project.CanonicalDirKey).until(ctx)
 	at.index = project.NewIndexBy(f.Catalog, keyedBy(keys))
 	var found []Session
 	for _, s := range sessions {
@@ -64,18 +66,15 @@ func (f Finder) Find(ctx context.Context, term string, sessions []Session) []Ses
 	return found
 }
 
-// updateFilter takes a key while the box is open. The arrows move over the
-// matches, the box keeping the keys, so a letter typed after one is still text;
-// Tab hands them back to the list, and so does Enter where the page has it open
+// updateFilter takes a key while the box is open, but for the arrows, which move
+// over the matches, the box keeping the keys, so a letter typed after one is
+// still text. Tab hands them back to the list, and so does Enter where the page has it open
 // nothing.
 func (l sessionList) updateFilter(msg tea.Msg) (sessionList, tea.Cmd) {
 	if pressed, ok := msg.(tea.KeyPressMsg); ok {
 		switch {
 		case key.Matches(pressed, l.keys.CancelWhileFiltering):
 			l.ResetFilter()
-			return l, nil
-		case l.navigate(pressed):
-			l.resting = l.held()
 			return l, nil
 		case key.Matches(pressed, l.keys.AcceptWhileFiltering):
 			if !l.searching() || len(l.matches) > 0 {
