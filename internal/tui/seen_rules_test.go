@@ -45,9 +45,10 @@ import (
 //     Projects is the head of the list no more.
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
-//     and unless the picture means the same a rest begins, if there is none. A snooze steps
-//     so too, down to the next session, and never round, but only from the session
-//     snoozed: with the highlight moved off it already, it stays.
+//     and unless the picture means the same, which may be nowhere, a rest begins, if
+//     there is none. A snooze steps so too, down to the next session, and never round,
+//     but only from the session snoozed: with the highlight moved off it already, it
+//     stays.
 //  8. A tap means the line drawn on its row in the picture. After the screen has
 //     changed size it acts only where every picture and the list agree, and once
 //     the user's own key or wheel has moved what is in view, no picture there was
@@ -139,6 +140,14 @@ func (f frame) samePlaces(o frame) bool {
 	}
 	return f.from == o.from && f.to == o.to && f.top == o.top && f.edge == o.edge && slices.Equal(f.lines, o.lines) &&
 		f.form == o.form && slices.Equal(f.foot, o.foot)
+}
+
+// head is the first line, none of an empty list.
+func (f frame) head() lineID {
+	if len(f.lines) == 0 {
+		return lineID{}
+	}
+	return f.lines[0]
 }
 
 // stops is each line the highlight can be on, in order.
@@ -334,8 +343,7 @@ func (h *hand) chose(was, is frame, back lineID) {
 	case !h.resting() && (another || moved):
 		h.put(is.high)
 	case moved:
-		h.kept = true
-		h.aimAt(is.high)
+		h.goesTo(is.high)
 	}
 }
 
@@ -362,6 +370,13 @@ func (h *hand) forget() { h.older, h.frames = append(h.older, h.frames...), nil 
 // put is the user's own key or tap putting the highlight on the line id.
 func (h *hand) put(id lineID) {
 	h.rested, h.older, h.mixed = time.Time{}, nil, false
+	h.aimAt(id)
+}
+
+// goesTo is a key of the user's taking the highlight to the line id, which leaves a
+// rest standing.
+func (h *hand) goesTo(id lineID) {
+	h.kept = h.resting()
 	h.aimAt(id)
 }
 
@@ -423,8 +438,7 @@ func (h *hand) stepTo(is frame, from lineID, by move) lineID {
 	}
 	meant, told := h.frames[0].after(from, by)
 	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == pastSnoozed; {
-	case !told && !ok: // Neither list has a line to step from.
-	case told && ok && meant == to:
+	case told == ok && (!ok || meant == to):
 	case told && !paged && moves && is.has(meant):
 		return meant
 	case !h.resting():

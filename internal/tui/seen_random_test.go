@@ -191,8 +191,11 @@ func (w *walk) frame() frame {
 		f.edge = 64
 	case f.form == previewBeside:
 		f.edge = 46
-	case f.form == previewWhole && !w.covered():
-		f.edge, f.high, f.foot = 0, lineID{lineSession, w.preview.session}, w.footOf()
+	case f.form == previewWhole:
+		f.edge, f.foot = 0, w.footOf()
+		if !w.covered() {
+			f.high = lineID{lineSession, w.preview.session}
+		}
 	}
 	return f
 }
@@ -208,7 +211,9 @@ func (w *walk) footOf() []footKey {
 }
 
 func (w *walk) readFoot() []footKey {
-	rows := strings.Split(ansi.Strip(w.View().Content), "\n")
+	bare := w.Model // What covers the preview hides its keys, and moves none.
+	bare.modal, bare.themePanel.open = modalNone, false
+	rows := strings.Split(ansi.Strip(bare.View().Content), "\n")
 	row := strings.TrimRight(rows[len(rows)-1], " ")
 	var foot []footKey
 	for name, drawn := range map[string]string{"open": "⏎ open", "next": "↑↓ next session", "snooze": "z snooze", "back": "␣ back"} {
@@ -313,7 +318,7 @@ func (w *walk) lands(msg tea.Msg) {
 func (w *walk) closedWatch(is frame, seen lineID) {
 	line := w.sessionList.lineOf(lineID{lineSession, w.takenSession.Name})
 	w.opensOn(cmp.Or(line, seen))
-	w.aimAt(w.last.high)
+	w.goesTo(w.last.high)
 	w.watch = lineID{}
 }
 
@@ -734,7 +739,7 @@ func (w *walk) chooses(name string, key tea.KeyPressMsg) {
 	switch {
 	case w.page == PageProjects:
 		if w.projectList.FilterState() == list.Unfiltered {
-			w.boxOn = was.lines[0]
+			w.boxOn = was.head()
 		}
 	case name != "/":
 	case w.sessionList.FilterState() == list.Unfiltered:
@@ -763,7 +768,7 @@ func (w *walk) chooses(name string, key tea.KeyPressMsg) {
 	}
 	to := w.lineOf(is, from)
 	if w.page == PageProjects && was.typing {
-		to = is.lines[0]
+		to = is.head()
 	}
 	if to != (lineID{}) && is.high != to {
 		w.failf("the filter taken away, the highlight went to %v, want %v", is.high, to)
@@ -920,7 +925,7 @@ func (w *walk) closes() {
 		}
 		w.last = nil
 		w.forget()
-		w.aimAt(w.watch)
+		w.goesTo(w.watch)
 		return
 	case w.modal == modalSnooze && (yes || w.snoozeFromInside):
 		w.say("y, on %v", is.high)

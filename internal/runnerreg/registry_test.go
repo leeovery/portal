@@ -5,13 +5,13 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"math"
 	"net"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -190,22 +190,27 @@ func TestRegister_SocketPathLength(t *testing.T) {
 }
 
 // failingListener fails Accept as a process out of descriptors does, as many
-// times as fails says, then takes connections from the listener it wraps.
+// times as fails says for each connection in turn, before it takes that one from
+// the listener it wraps.
 type failingListener struct {
 	net.Listener
-	fails atomic.Int32
+	fails []int
 }
 
 func (l *failingListener) Accept() (net.Conn, error) {
-	if l.fails.Add(-1) >= 0 {
-		return nil, &net.OpError{Op: "accept", Net: "unix", Err: os.NewSyscallError("accept", syscall.EMFILE)}
+	if len(l.fails) > 0 {
+		if l.fails[0] > 0 {
+			l.fails[0]--
+			return nil, &net.OpError{Op: "accept", Net: "unix", Err: os.NewSyscallError("accept", syscall.EMFILE)}
+		}
+		l.fails = l.fails[1:]
 	}
 	return l.Listener.Accept()
 }
 
 // servedThrough serves a registration of tok123 through a listener on its
-// socket that fails fails times before it takes a connection.
-func servedThrough(t *testing.T, fails int32) (*runnerreg.Registration, *failingListener) {
+// socket that fails as many times as fails says before each connection it takes.
+func servedThrough(t *testing.T, fails ...int) *runnerreg.Registration {
 	t.Helper()
 	r := runnerreg.New(stateDir(t))
 	if err := os.MkdirAll(r.Dir(), 0o700); err != nil {
@@ -215,24 +220,21 @@ func servedThrough(t *testing.T, fails int32) (*runnerreg.Registration, *failing
 	if err != nil {
 		t.Fatal(err)
 	}
-	failing := &failingListener{Listener: ln}
-	failing.fails.Store(fails)
-	g := r.ServeThrough("tok123", "api-x7Kd9a", &handler{}, failing)
+	g := r.ServeThrough("tok123", "api-x7Kd9a", &handler{}, &failingListener{Listener: ln, fails: fails})
 	t.Cleanup(func() { _ = g.Close() })
-	return g, failing
+	return g
 }
 
 func TestRegister_ServingThroughAcceptFailures(t *testing.T) {
 	t.Run("a connection the socket fails to take is taken on a retry, with one WARN for each run of failures", func(t *testing.T) {
 		sink := logtest.Install(t)
-		g, failing := servedThrough(t, 3)
+		g := servedThrough(t, 3, 2)
 		request := `{"version":1,"request":"switch","session":"blog-c3d4",` + due() + `}` + "\n"
 
 		for run := range 2 {
 			if got := call(t, g.Socket(), request); !got.OK {
 				t.Fatalf("run %d: answer = %+v, want the switch served once the socket takes the connection", run, got)
 			}
-			failing.fails.Store(2)
 		}
 
 		recs := sink.Records().Matching("attach", "serve failed").AtExactLevel(slog.LevelWarn)
@@ -249,7 +251,7 @@ func TestRegister_ServingThroughAcceptFailures(t *testing.T) {
 
 	t.Run("Close ends the retries of a socket that never takes a connection", func(t *testing.T) {
 		sink := logtest.Install(t)
-		g, _ := servedThrough(t, 1<<30)
+		g := servedThrough(t, math.MaxInt)
 		if !harnesstest.PollUntil(t, 5*time.Second, 5*time.Millisecond, func() bool {
 			return len(sink.Records().Matching("attach", "serve failed")) > 0
 		}) {

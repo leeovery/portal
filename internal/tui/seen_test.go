@@ -431,6 +431,17 @@ func TestATapAfterThePreviewUnderTheStopsBand(t *testing.T) {
 	}
 }
 
+// An arrow with no match to go to means nothing on the list before the screen
+// changed size and nothing on this one, so it rests no key.
+func TestAnArrowOverNoMatchesRestsNothing(t *testing.T) {
+	p := watchedList(t, workingSessions(5)...)
+	p.Model, _ = pressKeys(p.Model, keySlash, press('q'))
+	p.Model = resizedTo(t, p.Model, 90, 30)
+	if m, _ := pressKeys(p.Model, keyDown, keyEsc, keyEnter); m.Selected() != "s00" {
+		t.Errorf("Enter opened %q, want s00, which the filter began on", m.Selected())
+	}
+}
+
 // A space about what is typed finds nothing new, so it chooses no line: the
 // highlight stays on the one an arrow chose, and a rest goes on.
 func TestASpaceTypedInTheFindBoxChoosesNoLine(t *testing.T) {
