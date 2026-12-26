@@ -1,26 +1,21 @@
 # Custom terminals (`terminals.json`)
 
-When you open more than one session at once, Portal opens a window for each but one,
-which takes the window you're in. You do that with several targets, as in
-`x work api db`, or in the picker's
-[multi-select mode](picker.md#multi-select-and-new-windows). A session that is asleep is
-brought back in its window. **Ghostty** works out of the box. For any other terminal, a
-`terminals.json` recipe tells Portal how to open a window.
+Opening several sessions at once opens a window for each but one, which takes the
+window you're in. You do that with several targets, as in `x 'api-*'`, or with
+[`m` in the picker](picker.md#multi-select-and-new-windows). In **Ghostty** it needs no
+setting up. Any other terminal needs a recipe in `terminals.json`: the command that
+opens one of its windows running a command of Portal's.
 
-Opening one session never needs this: it takes the window you're in.
+Opening one session never needs this.
 
 ## When you need it
 
-Every terminal other than Ghostty is "unsupported" until you add a recipe. You'll
-see this two ways:
+Every terminal other than Ghostty is unsupported until you add a recipe. Then:
 
-- The sessions picker shows a banner: `⚠ unsupported terminal — <name> · <bundleID>`.
-- A multi-window burst on that terminal opens nothing.
+- the picker shows a banner: `⚠ unsupported terminal — <name> · <bundleID>`;
+- `x` with several targets opens nothing.
 
-A `terminals.json` recipe is the escape hatch: it tells Portal the exact command
-that opens a new window in your terminal running a given command. Remote/mosh
-sessions have no local window and are always unsupported — no recipe can change
-that.
+Over ssh or mosh there is no window on this machine to open, so no recipe helps there.
 
 ## Finding your terminal's identity key
 
@@ -28,9 +23,9 @@ Each recipe is keyed by your terminal's identity. Two ways to read it:
 
 - **The picker banner.** On an unsupported terminal the sessions picker shows
   `⚠ unsupported terminal — <name> · <bundleID>`. The right-hand value is the raw
-  macOS bundle id (e.g. `dev.warp.Warp-Stable`); the left is a friendly name
-  (e.g. `Warp`).
-- **`portal doctor`.** Its `host terminal` line names the detected terminal, and
+  macOS bundle id, such as `dev.warp.Warp-Stable`; the left is a friendly name,
+  such as `Warp`.
+- **`xctl doctor`.** Its `host terminal` line names the detected terminal, and
   whether Portal can open a window in it, such as `Warp (unsupported)` or
   `ghostty (supported)`. It can also read `unsupported (remote session)`, or
   `unsupported (can't tell which terminal Portal is running in)`.
@@ -60,112 +55,92 @@ this order:
 3. Longer glob (more literal, non-`*` characters wins between two globs)
 4. Bare `*`
 
-A remote/mosh session resolves to unsupported *before* the config is consulted, so
-a `*` catch-all never hijacks it onto the wrong machine.
-
 A recipe that matches Ghostty is used in place of Portal's built-in support for it.
 
 ## Recipe shape
 
-Each entry declares an `open` capability as **exactly one** of two forms — `argv`
-or `script`:
+The file is `~/.config/portal/terminals.json`. Each entry holds one command, `open`, in
+**one** of two forms:
 
-```json
-// ~/.config/portal/terminals.json
-{
-  "<identity key>": {
-    "commands": {
-      "open": { /* argv OR script — never both, never neither */ }
-    }
-  }
-}
-```
+| Form | What it is |
+|---|---|
+| `argv` | The program that opens a window, with its arguments |
+| `script` | A script of yours that opens one |
 
-### `argv` — an argument template
+The file is strict JSON: with a comment in it, or a stray comma, all of it is ignored.
 
-An array of arguments Portal execs directly. **At least one element must contain
-the `{command}` placeholder**; Portal replaces it with the composed command as one
-literal string. The element count never changes — Portal substitutes in place and
-never shell-splits, so a multi-word command stays intact inside its element.
+### `argv`: a program and its arguments
+
+Portal runs the program directly, with no shell. Wherever an argument holds
+`{command}`, it puts in the line the new window is to run. **At least one argument must
+hold it.** The line stays whole inside its argument, so give it to a shell, as here for
+Alacritty:
 
 ```json
 {
-  "dev.warp.Warp-*": {
+  "org.alacritty": {
     "commands": {
       "open": {
-        "argv": ["osascript", "-e", "tell app \"Warp\" to create window with command \"{command}\""]
+        "argv": [
+          "open", "-na", "Alacritty", "--args",
+          "-e", "sh", "-c", "{command}"
+        ]
       }
     }
   }
 }
 ```
 
-### `script` — an executable file
+For another terminal, look in its own documentation for how to open a window that runs
+a command.
 
-A path to a script Portal execs directly, passing the composed command as the
-single positional argument `$1`. There is no `{command}` token in script mode —
-the command arrives structurally as `$1`. The script:
+### `script`: a script of yours
 
-- carries its own shebang and executable bit (Portal runs it directly, never via
-  `sh <path>`), and
-- may start with `~`, which Portal expands.
+Portal runs the script directly, handing it the line the new window is to run as `$1`.
+There is no `{command}` here. The path may start with `~`.
 
 ```json
 {
   "com.example.MyTerm": {
     "commands": {
-      "open": { "script": "~/.config/portal/terminals/myterm.sh" }
+      "open": {
+        "script": "~/.config/portal/myterm.sh"
+      }
     }
   }
 }
 ```
 
 ```sh
-#!/usr/bin/env bash
-# $1 is the command the new window is to run.
-exec myterm --new-window --command "$1"
+#!/bin/sh
+exec myterm --new-window -- sh -c "$1"
 ```
 
-Make it executable:
+The script needs its first line, `#!`, and to be executable:
 
 ```sh
-chmod +x ~/.config/portal/terminals/myterm.sh
+chmod +x ~/.config/portal/myterm.sh
 ```
 
-Declaring both `argv` and `script`, or neither, is a config typo — the entry is
-skipped (see [Troubleshooting](#tolerant-decoding--troubleshooting)).
+## What the new window is given
 
-## `{command}` is self-sufficient
+The line needs nothing added to it. It runs the same Portal as the window that asked, on
+the session or folder to open. It carries your `PATH`, the zmx directory and every
+variable Portal reads, and leaves out those that say you're inside a session. So a recipe
+sets no variables and reads no profile: it opens a window that runs the line.
 
-The command Portal hands your recipe already carries everything the spawned window
-needs to reconnect on its own:
+## When a recipe doesn't work
 
-- It runs the same `portal` binary as the window that asked, by its absolute path,
-  as `portal open` on a pinned target.
-- It carries `PATH`, so the new window finds `zmx`, and `ZMX_DIR`, so it reaches the
-  same sessions.
-- It carries the state directory, and each of Portal's config path and logging
-  variables, set or unset as the opener has them.
-- `ZMX_SESSION`, `TMUX` and `TMUX_PANE` are stripped, so the spawned window attaches
-  in a terminal of its own rather than switching the session its opener runs in.
+A mistake in `terminals.json` never stops the picker. Portal goes on as if the recipe, or
+the whole file, weren't there:
 
-You never need to set environment variables, source a profile, or plumb `PATH` in a
-recipe: open a window that runs the command Portal gives you.
-
-## Tolerant decoding & troubleshooting
-
-`terminals.json` never crashes the picker. Every failure degrades to "no custom
-terminals" and Portal falls back to the built-in (native Ghostty) adapter, or to
-unsupported when no native adapter matches:
-
-| Situation | Behaviour |
+| What is wrong | What Portal does |
 |---|---|
-| File absent | Normal unconfigured state — no warning. |
-| File unreadable | File ignored; one `spawn:` WARN logged. |
-| Malformed JSON, or a value of the wrong type (`"argv": "open"`) | Whole file ignored; one `spawn:` WARN logged. |
-| The entry that matches your terminal is invalid | That entry skipped; one `spawn:` WARN logged. |
-| Another entry is invalid | Nothing: an entry is checked only when it matches the terminal you're in. |
-| JSON `null` | Treated as an empty config. |
+| There is no file | Nothing: you have no recipes |
+| The file can't be read | Ignores it, and logs why |
+| It isn't valid JSON, or a value is of the wrong type (`"argv": "open"`) | Ignores all of it, and logs why |
+| The entry for your terminal is invalid | Skips it, and logs why |
+| Another entry is invalid | Nothing: it checks only the entry for the terminal you're in |
 
 An entry is invalid when:
 
@@ -174,18 +149,15 @@ An entry is invalid when:
 - its `argv` has no `{command}` element;
 - its `script` path doesn't exist or isn't executable.
 
-A skipped entry falls through to the native adapter — never to a less-specific config
-key.
-
-Every rejection is a `spawn:` breadcrumb in the log (see
-[Logging](configuration.md#logging)) naming the entry and the reason:
+With its entry skipped, Ghostty has Portal's own support, and any other terminal is
+unsupported. Portal never tries a less specific entry instead. The log has the reason:
 
 ```sh
-grep -h "spawn:" ~/.config/portal/state/portal.log.*
+grep -h "spawn:" \
+  ~/.config/portal/state/portal.log.*
 ```
 
-`portal doctor`'s `host terminal` line confirms the outcome: once your recipe is
-valid it flips from `<name> (unsupported)` to `<name> (supported)`.
+Once your recipe is valid, the `host terminal` line of `xctl doctor` says `(supported)`.
 
 ## File location
 
@@ -194,5 +166,4 @@ valid it flips from `<name> (unsupported)` to `<name> (supported)`.
 - Override: set `PORTAL_TERMINALS_FILE` to a path. A relative one is read against the
   directory Portal was run from.
 
-The file is user-authored and read-only to Portal — it is loaded once per picker
-session and never written.
+Portal reads the file once as the picker opens, and never writes it.

@@ -54,11 +54,18 @@ func commandsOpenExamples(t *testing.T, section string) []string {
 }
 
 // hasCommentedExample reports whether the block holds an `x <argument>` example
-// carrying a comment — the two halves the section's examples are asserted on.
+// under a comment. A comment stands above the lines it is of, up to the next blank
+// one: beside them it would run past a phone's width.
 func hasCommentedExample(lines []string, argument string) bool {
+	commented := false
 	for _, line := range lines {
 		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[0] == "x" && fields[1] == argument && strings.Contains(line, "#") {
+		switch {
+		case len(fields) == 0:
+			commented = false
+		case strings.HasPrefix(line, "#"):
+			commented = true
+		case commented && len(fields) >= 2 && fields[0] == "x" && fields[1] == argument:
 			return true
 		}
 	}
@@ -82,11 +89,11 @@ func TestCommandsPageDocumentsSearchForm(t *testing.T) {
 
 	examples := commandsOpenExamples(t, section)
 	for description, argument := range map[string]string{
-		"the search-form example": "/port",
+		"the search-form example": "/api",
 		"the term-less example":   "/",
 	} {
 		if !hasCommentedExample(examples, argument) {
-			t.Errorf("docs/commands.md's open example block documents %s: want a commented %q line", description, "x "+argument)
+			t.Errorf("docs/commands.md's open example block documents %s: want a %q line under a comment", description, "x "+argument)
 		}
 	}
 

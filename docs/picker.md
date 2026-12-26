@@ -33,7 +33,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. Press
 | `→` | [By group](#by-group), fold or open the group, or its sleeping sessions |
 | `h` | By group, hide the group |
 | `g` | Open the [groups card](#the-groups-card), to show one group alone or change your groups (not while finding) |
-| `m` | Multi-select mode: enter marks the highlighted session, then toggle any row's mark |
+| `m` | [Pick several](#multi-select-and-new-windows) to open, starting with the highlighted session |
 | `t` | Open the theme picker |
 | `r` | Rename session (sets its [label](sessions.md#labels)) |
 | `z` | [Snooze](sessions.md#snoozing-a-session) the highlighted session |
@@ -55,7 +55,7 @@ A scroll stays with what it began on. Momentum still running as you close the pr
 
 | Tap | What it does |
 |---|---|
-| A session | Opens it, as `Enter` would. In [multi-select](#multi-select-and-new-windows) it marks the row, as `m` would |
+| A session | Opens it, as `Enter` would. In [multi-select](#multi-select-and-new-windows) it picks the row, as `m` would |
 | A folder in the [new-session card](#starting-a-session) | Starts a session there |
 | A group in the [groups card](#the-groups-card) | Highlights it |
 | A folder offered to link to a group | Links it. One linked to another group moves on a second tap |
@@ -81,7 +81,7 @@ A narrow terminal leaves out the word, then the place. The top right counts what
 | `✓` | Its agent has finished, and you haven't looked since |
 | `…` | Its agent is working |
 | `·` | Its agent is idle |
-| `$` | Has no agent in it, as Portal [hears it](how-it-works.md#hearing-agents) |
+| `$` | Has no agent that Portal [hears](how-it-works.md#hearing-agents): it's a shell, or an agent that never says what it is doing |
 | `z` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
 | `!` | Isn't answering Portal |
 
@@ -95,9 +95,9 @@ When more is below than the screen holds, `▼ 14 more` says how many sessions.
 
 The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on, wherever that goes.
 
-If a row has just moved as you press a key or tap, you get the session you were looking at, wherever it has gone, or nothing. A key pressed as the highlight's own session ends does nothing, and works again within a third of a second.
+The list can move just as you press a key or tap. What you press still goes to the session you saw there, or to none at all. If that session has just ended, keys do nothing for a third of a second.
 
-Opening a session that sleeps brings it back, alone or among those marked with `m`.
+Opening a session that sleeps brings it back, alone or among those picked with `m`.
 
 - **One that takes more than a moment** says `Opening <label>…` above the list. Moving to another session, or `Esc` once it says so, drops the open. A session already on its way back still wakes, but the picker stays.
 - **One that can't be brought back** leaves the list up, saying why.
@@ -105,11 +105,11 @@ Opening a session that sleeps brings it back, alone or among those marked with `
 
 ### After a restart
 
-After your Mac restarts, your sessions are [asleep](sessions.md#sleeping-sessions), and a band says when it restarted. The first session you open, in any picker, takes the band down for good. So does `Esc`.
+After your Mac restarts, your sessions are [asleep](sessions.md#sleeping-sessions), but for those whose [resume hook is eager](resume.md#lazy-or-eager), and a band says when it restarted. The first session you open, in any picker, takes the band down for good. So does `Esc`.
 
 By state then leads with **Running before the restart**: the sessions the restart stopped, each saying what it was doing. Those that were asking you something come first. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped.
 
-Another restart begins again: those you hadn't opened by then are among the ones asleep before it. One that found nothing running leaves the list as it was, still saying what the restart before it stopped.
+Restart again, and the heading holds what that restart stopped. Any you still hadn't opened join those asleep before it. A restart that stopped nothing leaves the list as it was.
 
 After a logout or a crash that ended your sessions, the band says when they stopped, and the heading is **Running before they stopped**.
 
@@ -138,13 +138,13 @@ The matches are one list, in the order by state has them, each saying where it l
 | `Esc` | Clear it, back to the list as it was |
 | `?` | Show the keys |
 
-In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too, for the matches to be marked. While nothing matches, the keys go on typing into the box, however you came to it. [`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, the keys the list's.
+In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too, so you can pick among the matches. While nothing matches, the keys go on typing into the box, however you came to it. [`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, the keys the list's.
 
 ## Snoozing a session
 
-`z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session: it ends now and is asleep until you open it. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing.
+`z` on the list [snoozes](sessions.md#snoozing-a-session) the highlighted session. What runs in it ends now, and it is asleep until you open it. It keeps its place in the list, its scrollback and its [resume hook](resume.md). With a hook, its command runs again as you open it; with none, you're at a shell. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing.
 
-It asks first when the session's [agent says it is working](how-it-works.md#hearing-agents), or any part of it does, since a snooze would stop that. It asks too when Portal can't tell, as of a session that isn't answering. `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way.
+It asks first when the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, since a snooze would stop that. It asks too when Portal can't tell, as of a session that isn't answering. `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way.
 
 Leave the picker straight after `z` and Portal sees the snooze through first, saying so when it takes a while.
 
@@ -185,11 +185,9 @@ Type to narrow the list: what you type can be part of a project's name, alias, g
 - `d` removes the project, after a prompt: Portal forgets its name and group. Its sessions, its aliases and your files stay, and so do the folders linked to its group.
 - Every edit saves with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the card.
 
-**An edit that isn't taken** goes back to what it was, and a line above the card's keys says why. That is any edit that can't be saved. It is also an alias that already names another directory, or that [its line can't hold](configuration.md#aliases), such as one with `=` in it. A new group's name stays in its box instead, for you to change.
+**An edit Portal can't save** goes back to what it was, and a line above the card's keys says why. So does an alias that already names another directory, or one that [its line can't hold](configuration.md#aliases), such as a name with `=` in it. A new group's name stays in its box, for you to change.
 
-- For an alias, the line lasts until your next key.
-- For a name or a group, it lasts until it has been up three seconds and you have pressed a key that isn't typed into a field. For a new group's name, it goes too once the name is saved after all.
-- Close the card or quit before then, and it is said over the list, in the next picker, or as Portal exits.
+The line stays until you press another key, and for a name or a group at least three seconds. Close the card before then, and you're told over the list, in the next picker, or as Portal exits.
 
 **Quit while an edit is still saving**, or a session is still starting, and Portal waits for it, for six seconds at most. It says so if it failed or was still going.
 
@@ -211,15 +209,23 @@ A group is a name, such as a client's or a team's. A project is in one group at 
 The [groups card](#the-groups-card) links folders, a project's [card](#editing-a-project) sets its own group, and [`xctl group`](commands.md#xctl-group) does both:
 
 ```bash
-xctl group link harbour ~/Code/harbour   # everything under ~/Code/harbour is in harbour
-xctl group add personal blog             # the project blog is in personal, wherever it is
+# Everything under ~/Code/harbour is in harbour
+xctl group link harbour ~/Code/harbour
+
+# The project blog is in personal, wherever it is
+xctl group add personal blog
 ```
 
 - A group's name is any printable text, with the spaces around it dropped. Names that differ only in case are one group: `Work` and `work` are the same.
 - A linked folder that isn't there for now, such as one on a disk you've unplugged, keeps its link.
 - Deleting a group deletes no project and no session.
 
-**Groups took the place of tags.** Each tag you had is a group now, set on the projects that carried it. A project with several tags took the first; the log names the others.
+**Groups took the place of tags.** Each tag you had in 1.1.5 is a group now, set on the projects that carried it. A project with several took the first. The log names the others, written with the first change to `projects.json` since then:
+
+```bash
+grep -h 'its other tags are' \
+  ~/.config/portal/state/portal.log.*
+```
 
 ### The groups card
 
@@ -236,7 +242,7 @@ xctl group add personal blog             # the project blog is in personal, wher
 | `d` | Delete the group, after a confirmation |
 | `Esc` | Back to the list |
 
-A group's name is its own once it's saved. Until then Portal changes no group, and says it is still saving. A name another program has given a group meanwhile is refused, and stays in its box for you to change.
+A new name counts once it's saved. Until then the card says it is still saving, and nothing else about your groups can be changed. If another program gives that name to a group meanwhile, yours is refused, and stays in its box for you to change.
 
 ### One group alone
 
@@ -264,8 +270,8 @@ It has a **Name** and its **Folders**. `Tab` moves between the two, and `←`/`�
 
 The preview is read-only: it changes nothing about the session, and doesn't count as looking at one that has finished.
 
-- **From 100 columns wide it's a box beside the list**, which works as it does without it. `Space` closes it. Portal keeps whether you left it open, in [`prefs.json`](configuration.md#prefsjson), and the next picker opens the same way.
-- **Narrower than that, it takes the whole screen**, and `Space` goes back to the list. The picker always opens on its list there.
+- **In a terminal 100 columns wide or more,** it opens beside the list, and the list's keys all still work. `Space` closes it. Leave it open, and the next picker opens with it too.
+- **In a narrower one,** it takes the whole screen, and `Space` goes back to the list. The picker always opens on its list there.
 
 | Key | Action |
 |---|---|
@@ -300,43 +306,43 @@ Each stays only until there is something to show. The preview keeps reading, so 
 
 ## Multi-select and new windows
 
-Press **`m`** on the list to enter multi-select mode, which marks the highlighted session as your first selection. Press `m` again on any row to mark or unmark it. You can also sit in the mode with nothing selected: toggle the auto-marked row off, or enter while a filter matches no session.
+Press **`m`** on the list to pick several sessions, starting with the highlighted one. Then `m` on any row picks it or unpicks it, and the top left counts them, as `2 selected`.
 
-Press **`Enter`** to open every marked session at once, each attached in its own host-terminal window. The picker reuses its own window for one of them, so there is never a leftover empty picker window. `Esc` cancels and clears the selection.
+Press **`Enter`** to open all you've picked at once, each in its own window. The picker's own window takes one of them, so no empty picker is left behind. `Esc` unpicks them all and leaves the mode.
 
 | Key | Action |
 |---|---|
-| `m` | Enter mode marking the highlighted session / toggle a row's mark |
-| `↑` / `↓` | Move between sessions (marks persist) |
+| `m` | Pick the highlighted session, or unpick it |
+| `↑` / `↓` | Move between sessions |
 | `Space` | Open or close the preview |
-| `/` | Filter (marks persist underneath) |
-| `Enter` | Open every marked session (one marked → a plain attach in place; none → leave the mode) |
-| `Esc` | Cancel and clear the selection |
+| `/` | [Find](#finding-a-session) |
+| `Enter` | Open every session picked. One alone opens in this window, and with none you leave the mode |
+| `Esc` | Unpick them all, and leave the mode |
 | `z`, `r`, `k`, `n`, `e` | Nothing, until you leave the mode |
 
-Marks last through finding, scrolling, reordering, hiding a group, [showing one alone](#one-group-alone) and opening the preview, and `Enter` opens every one, shown or not. The top left says how many aren't, as `2 selected, 1 not shown`. A session killed elsewhere while you were in the mode drops out of the selection.
+What you've picked stays picked as you find, scroll, reorder, hide a group, [show one alone](#one-group-alone) or open the preview. `Enter` opens every one, shown or not, and the top left says how many aren't, as `2 selected, 1 not shown`. One killed elsewhere meanwhile is unpicked.
 
 While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
 
-Before any window opens, Portal asks each marked session whether it is there. If one has gone or isn't answering, nothing opens, and the line above the list names it. One that has gone loses its mark; one not answering keeps it, so `Enter` asks it again.
+Before any window opens, Portal asks each session picked whether it is there. If one has gone or isn't answering, nothing opens, and the line above the list names it. One that has gone is unpicked; one not answering stays picked, so `Enter` asks it again.
 
-Each window has 8 seconds to start attaching before Portal counts it as failed. If one fails, the windows that did open stay, and so does the picker. Only the sessions that opened lose their marks. The failed ones stay marked, as does the one meant for the picker's own window, so `Enter` again opens what's left.
+Each window has 8 seconds to start attaching before Portal counts it as failed. If one fails, the windows that did open stay, and so does the picker. Only the sessions that opened are unpicked. The failed ones stay picked, as does the one meant for the picker's own window, so `Enter` again opens what's left.
 
 The command line's [several targets](sessions.md#several-sessions-at-once) treat a failure differently.
 
 ### Which terminals
 
-Opening host windows needs a supported terminal. **Ghostty** works out of the box; other terminals are configured through [`terminals.json`](custom-terminals.md).
+Opening windows needs a supported terminal. **Ghostty** works out of the box; other terminals are configured through [`terminals.json`](custom-terminals.md).
 
-macOS must allow windows to be opened in Ghostty, under System Settings → Privacy & Security → Automation. Without that, the burst stops at the first window and Portal says `Ghostty needs permission to open new windows`, and where to grant it.
+macOS must allow windows to be opened in Ghostty, under System Settings → Privacy & Security → Automation. Without that, Portal stops at the first window and says `Ghostty needs permission to open new windows`, and where to grant it.
 
 - On an unsupported terminal, Portal shows a banner naming the detected terminal and its bundle id, the key to copy into `terminals.json`.
 - No banner shows for a remote or mosh client, which has no local window to name. Nor does one for a session when Portal can't tell which terminal it is shown in, as with several raw `zmx attach` windows on it.
 
-On any of these, **`m`** does **not** open multi-select, and drops out of the `?` help. Portal says briefly that it isn't available, rather than let you mark sessions it could never open. It says which: `over a remote connection`, `can't tell which terminal Portal is running in`, or `on this terminal`.
+On any of these, **`m`** opens nothing, and drops out of the `?` help. Portal says briefly that it isn't available, rather than let you pick sessions it could never open. It says which: `over a remote connection`, `can't tell which terminal Portal is running in`, or `on this terminal`.
 
-Opening a single session with `Enter` still works: it attaches in the current window and needs no host-window support. Run `xctl doctor` to see what Portal detects.
+Opening a single session with `Enter` still works, since that takes the window you're in. Run `xctl doctor` to see what Portal detects.
 
 ## Themes
 
-Press `t` for the theme picker. [Theme](configuration.md#theme) covers the built-ins, light and dark, pinning one and `NO_COLOR`; [Themes](theming.md) covers writing your own.
+Press `t` for the theme picker. [Themes](theming.md) has its keys, says how light and dark are chosen, and covers writing your own.

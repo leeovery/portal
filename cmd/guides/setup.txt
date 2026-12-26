@@ -20,11 +20,16 @@ If there is none, or it's older:
 2. The shell
 
 One line in the user's shell profile gives them x, which opens Portal, and xctl,
-which runs its other commands. Skip this if the profile has a portal init line.
+which runs its other commands. Skip this if the profile has a portal init line. For
+bash, look in both ~/.bash_profile and ~/.bashrc.
 
     zsh, in ~/.zshrc:                      eval "$(portal init zsh)"
-    bash, in ~/.bashrc:                    eval "$(portal init bash)"
+    bash, in ~/.bash_profile:              eval "$(portal init bash)"
     fish, in ~/.config/fish/config.fish:   portal init fish | source
+
+In zsh, put it below compinit if the profile runs that, or Tab completes nothing. In
+bash, put it in ~/.bashrc instead if ~/.bash_profile sources that: a terminal on a Mac
+reads ~/.bash_profile alone as it opens.
 
 If x is taken, --cmd p after the shell's name gives p and pctl instead. The
 functions are there from the next shell the user starts.

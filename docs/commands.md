@@ -16,7 +16,7 @@ The examples use the default `x` / `xctl` function names that [`portal init`](#p
 | [Paths](#paths) | [`xctl alias`](#xctl-alias) | Sets, removes and lists path aliases. |
 | [Groups](#groups) | [`xctl group`](#xctl-group) | Puts projects in groups, one at a time or a folder at a time. |
 | [Resume hooks](#resume-hooks) | [`xctl hook`](#xctl-hook) | Registers, removes and lists resume hooks. |
-| [Health](#health) | [`xctl doctor`](#xctl-doctor) | Reports Portal's health. `--fix` makes the low-stakes repairs, and deletes every log from before today. |
+| [Health](#health) | [`xctl doctor`](#xctl-doctor) | Reports Portal's health. `--fix` clears out what is stale, and deletes every log from before today. |
 | | [`xctl version`](#xctl-version) | Prints Portal's version. |
 | [Themes](#themes) | [`xctl theme export`](#xctl-theme-export) | Prints a theme's file. |
 | [Setting up and taking down](#setting-up-and-taking-down) | [`portal init`](#portal-init) | Prints the shell integration. |
@@ -39,28 +39,40 @@ The examples use the default `x` / `xctl` function names that [`portal init`](#p
 
 ### `x` (open)
 
-The single session verb: the picker, opening a target, and multi-window bursts all live here. `x` maps to `portal open`.
+With no target, `x` opens the picker. With one it opens that session or folder, and with several it opens a window for each. It runs `portal open`.
 
 ```bash
-x                   # the picker
-x api               # attach the session named api
-x 'api-*'           # attach each session it matches
-x /port             # search your sessions for port
-x /                 # the picker, ready to find
-x ~/Code/shop       # a new session at a path
-x work              # a new session at an alias
-x ~/Code/shop -e "make dev"  # running a command
-x ~/Code/shop -- npm start   # the same, unquoted
-x work api ~/new    # three, a window each
+# The picker
+x
+
+# Back to a session: by its name, by a glob, which
+# opens a window for each match, or by a search
+x api-Rf4TmZ
+x 'api-*'
+x /api
+
+# The picker, ready to find
+x /
+
+# A new session, at a path or an alias
+x ~/Code/shop
+x work
+
+# The same, running a command: either form
+x ~/Code/shop -e "make dev"
+x ~/Code/shop -- npm start
+
+# Three, a window each
+x work 'api-*' ~/new
 ```
 
-**Resolution.** A bare target runs the precedence chain, and the first match wins: **exact session name → sleeping session → glob → path → alias → zoxide query.**
+**What a target finds.** A target with no flag is tried as each of these in turn, and the first match wins: **exact session name → sleeping session → glob → path → alias → zoxide query.**
 
 - A session name attaches it.
 - A [sleeping session](sessions.md#sleeping-sessions) is brought back and attached.
 - A glob attaches each session it matches, a window each, bringing back those asleep.
-- A path, alias or zoxide match mints a new session there, at the git root when there is one.
-- A target that resolves to nothing fails. There is no fallback to the picker.
+- A path, alias or zoxide match makes a new session there, at the git root when there is one.
+- A target that finds nothing fails, and the picker doesn't open.
 
 [Opening a session](sessions.md#opening-a-session) has each step in full.
 
@@ -74,27 +86,27 @@ x work api ~/new    # three, a window each
 
 `x /` opens the picker with its finding box empty and ready. `x /tmp` is a search too, though `/tmp` is a folder: for a session there, type `x -p /tmp`. A search takes nothing else on its line. See [Searching your sessions](sessions.md#searching-your-sessions).
 
-**Domain pins** skip the chain and force one domain. A pin that finds nothing fails, and never opens the picker. `-f`, `/<term>` and `-e`/`--` are not pins:
+**Flags.** The first four say what a target is, so nothing else is tried. One that finds nothing fails, and never opens the picker:
 
-| Flag / form | Pins to | Behaviour |
+| Flag / form | Looks for | What it does |
 |---|---|---|
-| `-s, --session <name/glob>` | session | attach; never mints |
-| `-p, --path <dir>` | path | mint at the directory's git root (the directory must exist) |
-| `-a, --alias <key/glob>` | alias | mint at the aliased directory's git root |
-| `-z, --zoxide <query>` | zoxide | mint at the git root of zoxide's best match (errors if zoxide isn't installed) |
-| `-f, --filter <text>` | — | always open the picker, [finding](picker.md#finding-a-session) by the text; not with a target or a pin |
-| `/<term>` *(a target, not a flag)* | — | search, as above |
-| `-e, --exec <cmd>` / `-- <cmd>` | — | command to run in a **new** session; refused for a session there already |
+| `-s, --session <name/glob>` | a session | opens it; never makes one |
+| `-p, --path <dir>` | a directory, which must exist | makes a session at its git root |
+| `-a, --alias <key/glob>` | an alias | makes a session at its directory's git root |
+| `-z, --zoxide <query>` | zoxide's best match | makes a session at its git root; fails if zoxide isn't installed |
+| `-f, --filter <text>` | | always opens the picker, [finding](picker.md#finding-a-session) by the text; not with a target, or with the four above |
+| `/<term>` *(a target, not a flag)* | | searches, as above |
+| `-e, --exec <cmd>` / `-- <cmd>` | | the command to run in a **new** session; refused for a session there already |
 
 With no target, `-e` or `--` opens the picker's [new-session card](picker.md#starting-a-session) to ask where. Add `-f` and its text is typed in the card already.
 
 **Where you land.** Leaving Portal puts your shell in the directory the last session you left was working in. If that directory has gone, it is your home directory. If you attached nothing, as when you quit the picker or switched from inside a session, you stay where you were. `x` does the `cd`, since a program can't change its shell's directory, so `portal open` typed directly never moves you.
 
-**Multi-window bursts.** Two or more targets, or one glob expanding to several sessions, open each in its own window, this terminal among them; see [Several sessions at once](sessions.md#several-sessions-at-once).
+**Several windows.** Two or more targets, or a glob that matches several sessions, open in a window each, this terminal among them; see [Several sessions at once](sessions.md#several-sessions-at-once).
 
 **Tab completion.** `x <TAB>` offers your session names, sleeping ones among them. `x /po<TAB>` completes the term after the slash, from every session but the one you're in.
 
-- A shell has this once it has run the current output of `portal init`: start a new shell, or run the `eval` in your profile again.
+- In zsh, completion needs `compinit`, which zsh has only once your profile runs it. Put `portal init` below that line. With no `compinit`, `x` and `xctl` work and complete nothing.
 - `x` completes no file names. That needs zsh, fish, or bash 4 or later with `bash-completion`. The `/bin/bash` macOS ships is 3.2, which completes them all the same.
 
 ## Sessions
@@ -104,9 +116,12 @@ With no target, `-e` or `--` opens the picker's [new-session card](picker.md#sta
 Lists your sessions, running ones first, then those [asleep](sessions.md#sleeping-sessions). Portal's own are hidden.
 
 ```bash
-xctl list          # long in a terminal, else names
-xctl list --long   # every column
-xctl list --short  # names only
+# Long in a terminal, else names
+xctl list
+
+# Every column, then names only
+xctl list --long
+xctl list --short
 ```
 
 | Flag | Description |
@@ -165,7 +180,7 @@ A target is what [`x`](#x-open) takes, found by the same rules, but for a search
 
 Several arguments after `--` reach the program as they were given, and one alone is a line of shell. Your own shell runs it, or `/bin/sh` if Portal can't quote for yours, as for Nushell. The shell you get after it is always your own.
 
-The four pins can be repeated and mixed. Targets with no flag are started first, then those of `-s`, `-p`, `-a` and `-z`, in that order. `start` prints one line for each session, tab-separated, as soon as that session runs:
+The first four can be repeated and mixed. Targets with no flag are started first, then those of `-s`, `-p`, `-a` and `-z`, in that order. `start` prints one line for each session, tab-separated, as soon as that session runs:
 
 | Column | What it holds |
 |---|---|
@@ -194,7 +209,7 @@ xctl snooze "api tests" --force
 | `--force` | Snooze a session even while its agent is working |
 
 - **A session goes by its exact name or its exact label**, never by part of one or by a pattern. A label several sessions share snoozes none of them, and the error names them.
-- **One whose agent is working is left running**, or with any part of it working, since the command can't ask first as the picker does. It looks as it is about to snooze the session, not when you ran it. So is one where Portal can't tell. `--force` snoozes both. One that isn't answering can't be snoozed at all, and is left running.
+- **One whose agent is working is left running**, or with anything it has started at work. The command can't ask first, as the picker does. It looks as it is about to snooze the session, not when you ran it. So is one where Portal can't tell. `--force` snoozes both. One that isn't answering can't be snoozed at all, and is left running.
 - **The session it is run in** sleeps only if you name it, and goes last.
 - It prints one line for each session, tab-separated: the name, then `snoozed` or `already asleep`. Why one wasn't snoozed goes to standard error and stops none of the rest. It exits `0` only if every session you named is asleep.
 
@@ -203,7 +218,8 @@ xctl snooze "api tests" --force
 Kills a session by name.
 
 ```bash
-xctl kill myproject
+# xctl list --long shows a name beside its label
+xctl kill api-Rf4TmZ
 ```
 
 A kill is final: the session's saved state, scrollback and resume hook go, and it never comes back. To end a session you'll want again, [snooze](#xctl-snooze) it. The command doesn't ask first, as the picker does.
@@ -245,9 +261,10 @@ xctl current
 Manages path aliases for quick session access. See [Aliases](sessions.md#aliases).
 
 ```bash
-xctl alias set work ~/Code/work  # make or change it
-xctl alias rm work               # remove it
-xctl alias list                  # list them all
+# Make or change one, remove it, list them all
+xctl alias set work ~/Code/work
+xctl alias rm work
+xctl alias list
 ```
 
 `list` prints one to a line, as `work=/Users/you/Code/work`. `rm` of an alias there isn't exits 1.
@@ -314,7 +331,7 @@ xctl hook list
 |---|---|---|
 | `hook set` | `--on-resume <cmd>` | Required. The command to run as the session comes back |
 | | `--resume-mode <mode>` | `lazy`: run it when the session is opened. `eager`: run it by itself after a restart |
-| | `--from-hook` | For the start hook of a program such as a coding agent: fills each `{name}` in the command from the JSON object on stdin, prints nothing on stdout and always exits 0 |
+| | `--from-hook` | For a coding agent's start hook, or any program's: fills each `{name}` in the command from the JSON object on stdin, prints nothing on stdout and always exits 0 |
 | `hook rm` | `--on-resume` | Required. Remove the on-resume hook |
 | | `--key <key>` | The hook key of the entry to remove, taken verbatim; defaults to the current session's name |
 
@@ -330,16 +347,19 @@ The verb is **`hook`** (singular); **`hooks`** is kept as a permanent silent ali
 
 ### `xctl doctor`
 
-A read-only health report across Portal's resurrection machinery, from zmx and the saver to the state directory, hooks and projects. It starts nothing and signals nothing. [Troubleshooting](troubleshooting.md#doctor) explains each line it prints.
+A read-only report on whether Portal is well: zmx, the save daemon, the state directory, hooks and projects. It starts nothing and signals nothing. [Troubleshooting](troubleshooting.md#doctor) explains each line it prints.
 
 ```bash
-xctl doctor        # health report
-xctl doctor --fix  # repair, then report again
+# Report, changing nothing
+xctl doctor
+
+# Clear out what is stale, then report again
+xctl doctor --fix
 ```
 
 | Flag | Description |
 |---|---|
-| `--fix` | Make the low-stakes repairs, delete every log from before today, then run the diagnosis again; see [`doctor --fix`](troubleshooting.md#doctor---fix) |
+| `--fix` | Clear out stale hooks and projects, delete every log from before today, then run the diagnosis again; see [`doctor --fix`](troubleshooting.md#doctor---fix) |
 
 It exits 0 unless a check fails, and 1 when one does, so a script can use it to tell. Lines that can't be judged, lines that only inform, and theme advisories never change that. With `--fix`, the exit status is of the second report, after the repairs. A `--fix` that refuses every repair exits 1.
 
@@ -371,9 +391,9 @@ xctl theme export nord > mine.theme
 
 ### `portal init`
 
-Prints the shell integration script, for `eval`: the `x` and `xctl` functions and their tab completions. It takes the shell, `zsh`, `bash` or `fish`. You call it through the `portal` binary directly. It reads none of Portal's state, so a new shell always gets `x` and `xctl`. `portal completion <shell>` prints the completions of the `portal` command alone.
+Prints the shell integration script, for `eval`: the `x` and `xctl` functions and their tab completions. It takes the shell, `zsh`, `bash` or `fish`. Your shell profile runs it; see [Shell integration](../README.md#shell-integration) for the file. It reads none of Portal's state, so a new shell always gets `x` and `xctl`. `portal completion <shell>` prints the completions of the `portal` command alone.
 
-A shell keeps the functions it evaluated, so after upgrading Portal, start a new shell, or run the `eval` again, to pick up a changed `x`.
+After upgrading Portal, start a new shell to pick up a changed `x` and its completion.
 
 ```bash
 portal init zsh
@@ -389,15 +409,18 @@ portal init bash --cmd p
 Two guides for a coding agent, as plain text. Neither starts, changes or reads anything of yours.
 
 ```bash
-portal setup   # how to set Portal up here
-portal agent   # how to run it for you
+# How to set Portal up here
+portal setup
+
+# How to run it for you
+portal agent
 ```
 
 Ask your agent to run `portal setup` and follow it. The guide has it:
 
 - check zmx is installed, and new enough;
 - add the shell line that gives you `x`;
-- add the [start hook](resume.md#an-agents-conversations) that keeps its conversations;
+- add the [start hook](resume.md#an-agents-conversations) that keeps its conversations, for Claude Code;
 - save a short skill, which sends it to `portal agent` whenever you ask about your sessions;
 - look at whether your terminal sends Option as Alt, for the [keys in a session](sessions.md#keys-in-a-session).
 
@@ -410,7 +433,7 @@ Snooze everything in harbour that's finished.
 Put every project under ~/Code/harbour in one group.
 ```
 
-`portal agent` has it look at `portal list --long` before it touches a session, and use exact names and folders. It asks you before it snoozes a session it can't tell is idle. It is told to put a mistake right with `snooze`, never `kill`. Claude Code is the agent both have been tried with.
+`portal agent` has it look at `portal list --long` before it touches a session, and use exact names and folders. It asks you before it snoozes a session it can't tell is idle. It is told to put a mistake right with `snooze`, never `kill`. Claude Code is the only agent we have tried them with.
 
 ### `portal uninstall`
 

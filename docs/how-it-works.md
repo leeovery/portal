@@ -11,17 +11,18 @@ This page explains how Portal sits on zmx: how it opens your sessions, saves the
   SAVE    _portal-saver ──▶ save daemon ──▶ state/sessions.json + scrollback/
                             every 5 seconds, whatever changed
 
-  REBOOT  first x ──▶ start the saver ──▶ every session asleep, in the list
-          open one ──▶ made again ──▶ cwd · scrollback · resume hook
+  REBOOT  first x ──▶ save daemon ──▶ eager sessions back, the rest asleep
+          open one ──▶ made again ──▶ directory · scrollback · resume hook
 ```
 
 - [zmx](#zmx)
 - [Opening](#opening)
 - [Saving](#saving)
 - [Hearing agents](#hearing-agents)
-- [Bootstrap and restoration](#bootstrap-and-restoration)
+- [After a restart](#after-a-restart)
 - [What comes back, and what doesn't](#what-comes-back-and-what-doesnt)
 - [The zmx directory](#the-zmx-directory)
+- [Agents Portal loses track of](#agents-portal-loses-track-of)
 
 ## zmx
 
@@ -42,7 +43,7 @@ How `x` decides what to open is in [Opening a session](sessions.md#opening-a-ses
 
 ## Saving
 
-A daemon in a hidden `_portal-saver` session reads zmx's sessions every 5 seconds, and writes what changed under `state/`. It saves which sessions there are and the directory each is working in. It saves their scrollback, colours and all, at most once a minute. What `state/` holds is in [Configuration](configuration.md#state).
+Portal's save daemon runs in a hidden session, `_portal-saver`. It reads zmx's sessions every 5 seconds, and writes what changed under `state/`. It saves which sessions there are and the directory each is working in. It saves their scrollback, colours and all, at most once a minute. What `state/` holds is in [Configuration](configuration.md#state).
 
 A session running a full-screen program, such as an editor, has no scrollback to read while the program is up. The daemon saves the program's last screen instead, beside the scrollback it already has. That screen is only for the picker's [preview](picker.md#scrollback-preview) of the session while it is asleep, and goes once the program is seen closed.
 
@@ -50,14 +51,14 @@ A session whose screen and history come to more than 64 MB is too large to read.
 
 Saved scrollback goes with its session. Portal keeps what it has lost track of, as when a damaged `sessions.json` is moved away, for 30 days.
 
-`_portal-saver` is a session you didn't make. It hosts the daemon, and shows in a raw `zmx list`; the picker and `xctl list` hide it.
+A raw `zmx list` shows `_portal-saver`. The picker and `xctl list` hide it.
 
 ## Hearing agents
 
-A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, stopped by an error, done or idle. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working, and [`xctl list --long`](commands.md#xctl-list) says what each is doing.
+A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, stopped by an error, finished or idle. Claude Code reports. An agent that never does shows `$` for as long as it runs, as a shell does. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working, and [`xctl list --long`](commands.md#xctl-list) says what each is doing.
 
 - **An agent asks first whether anyone reads its reports.** While you are attached Portal answers that itself, so it works in any terminal. The question goes no further, and the reports still reach your terminal. [`xctl start`](commands.md#xctl-start) answers it for an agent started with nobody there.
-- **Portal keeps only which of those five it was, and when.** Whatever an agent says with a report is never kept, shown or logged. An agent can report on parts of its work too, and Portal keeps their names hashed.
+- **Portal keeps only which of those five it was, and when.** Whatever an agent says with a report is never kept, shown or logged. An agent can report on parts of its work too, such as another agent it started. Portal keeps the names of those hashed.
 - **An agent already running when you upgrade** is heard once you start it again.
 - **A report made as the daemon is replaced isn't heard**, as in the moment after an upgrade. The session shows what its agent said before that, until it reports again.
 - **The daemon is a client of every session**, and a raw `zmx list` counts it. It never leads one, types or resizes, and Portal leaves it out of what it calls attached.
@@ -66,31 +67,14 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 
 - **An agent stopped by an error shows as asking**, since it can't go on without you, until it says something else.
 - **A part with a question for you shows first**, then what the agent says of itself. So a part stopped by an error doesn't show while the agent goes on. With no word from the agent itself, the part that most needs you shows.
-- **An agent that has gone is doing nothing**, unless how it ended is news to you. One that finished stays finished, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count. Each time it says it is done, or stopped by an error, that is news again.
+- **An agent that has gone is doing nothing**, unless how it ended is news to you. One that finished stays finished, and one stopped by an error goes on asking, until you open its session or leave it. Previewing it doesn't count. Each time it says it has finished, or been stopped by an error, that is news again.
 
-### More than one program in a session
+## After a restart
 
-**Sharing the terminal.** Portal can't tell an agent from a program that has the terminal with it, as in `agent | tee log`, or a script that starts a helper beside it. What the agent said counts until they have all ended, or run on in the background, so its mark can outlast it. With more than 16 programs at once, only that the agent has finished, or met an error, shows.
+Whenever you run a command that needs your sessions, Portal checks that its save daemon is running, and starts it if it is not. After a reboot, or a logout or crash that ended the daemon too, your sessions are in the list, [asleep](sessions.md#sleeping-sessions), but for those that come back by themselves. The picker says when they stopped, and [which of them were running](picker.md#after-a-restart).
 
-**Suspended with `Ctrl+Z`.** The agent keeps what it said. Run another meanwhile, and the session shows what that one says. The first agent's mark is back once you bring it back with `fg`, or once the second has gone. A finish or an error of the second's that you haven't seen can still show over it.
-
-**In the background, with `bg`.** The agent may be at work whatever it said last, so snoozing its session asks first. What it says there may not show until it has the terminal back and says it again.
-
-### Over ssh or in a container
-
-Portal sees the `ssh`, or the container's command, never the agent itself. So an agent that ends there without saying so can go on showing as asking or working. Opening its session doesn't clear that; leaving ssh or the container does.
-
-Start another agent there, and what it reports of itself replaces what the first said of itself. Two things a part of the first said last until you leave, unless a report clears them:
-
-- a question it was asking still shows;
-- work it was doing still makes a snooze ask first.
-
-## Bootstrap and restoration
-
-Whenever you run a command that needs your sessions, Portal checks that its save daemon is running, and brings it back if it is not. After a reboot, or a logout or crash that ended the daemon too, your sessions are then [asleep](sessions.md#sleeping-sessions). They are in the list, with nothing of them running. The picker says when they stopped, and [which of them were running](picker.md#after-a-restart).
-
-- **Eager ones come back in that same first step,** with nobody opening them: those whose [resume hook is eager](resume.md#lazy-or-eager), unless you [snoozed](sessions.md#snoozing-a-session) them. The picker shows its loading page meanwhile. An agent brought back so isn't heard until you start it again, since nobody is there to answer it as it starts.
-- **Every other comes back as you open it,** under its own name, with its scrollback replayed, colours and all. A full-screen program's saved last screen isn't put back.
+- **Those come back in that same first step,** with nobody opening them: the ones whose [resume hook is eager](resume.md#lazy-or-eager), unless you [snoozed](sessions.md#snoozing-a-session) them. The picker shows its loading page meanwhile. An agent brought back so isn't heard until you start it again, since nobody is there to answer it as it starts.
+- **Every other session comes back as you open it,** under its own name, with its scrollback replayed, colours and all. A full-screen program's saved last screen isn't put back.
 - **It runs its [resume hook](resume.md)** once your terminal is attached. With none, it opens at a login shell.
 - **It starts in its last working directory.** If that has gone, it starts in the one it was made in, or in your home directory if that has gone too.
 - **If the directory is on a disk that isn't connected,** the session [stays asleep](sessions.md#sleeping-sessions) rather than start somewhere else. Portal can tell that only in `/Volumes`, where macOS mounts disks and shares. A disk mounted anywhere else reads as gone while it is away.
@@ -100,7 +84,7 @@ Whenever you run a command that needs your sessions, Portal checks that its save
 | What happens to a session | What becomes of it |
 |---|---|
 | You detach from it | It runs on |
-| You log out, shut down or restart | It is asleep |
+| You log out, shut down or restart | It is asleep, unless its hook is [eager](resume.md#lazy-or-eager) |
 | You [snooze](sessions.md#snoozing-a-session) it | It is asleep, until you open it or [start](commands.md#xctl-start) it |
 | You kill it in Portal, running or asleep | It goes at once, for good, with its scrollback and resume hook |
 | Its shell exits, or you `zmx kill` it | It goes the same way, about two minutes later |
@@ -129,8 +113,29 @@ zmx keeps its sessions in one directory, and Portal uses the same one, the first
 
 **A state directory belongs to one zmx directory.** The first time Portal starts against it, it records the zmx directory in use in `state/zmx-dir`. Run Portal with another `ZMX_DIR` against that state and it stops, naming both, before it saves or restores anything. Run it with the recorded `ZMX_DIR`, or give it a state of its own with `PORTAL_STATE_DIR`.
 
-**A zmx directory has one saver.** If another state directory's `_portal-saver` runs there already, Portal leaves it and its state alone, and stops with:
+**A zmx directory has one save daemon.** If another state directory's runs there already, Portal leaves it and its state alone, and stops with:
 
 ```
 The _portal-saver running in this zmx directory saves Portal's state in <other>, not this Portal's state in <this>. Run it with PORTAL_STATE_DIR=<other>, or give it a zmx directory of its own with ZMX_DIR. If the state in <other> is gone, end its saver with zmx kill _portal-saver.
 ```
+
+## Agents Portal loses track of
+
+An agent that ends while another program has its terminal, or on another machine, may leave its mark behind. These say when, and what clears it.
+
+### More than one program in a session
+
+**Sharing the terminal.** Portal can't tell an agent from a program that has the terminal with it, as in `agent | tee log`, or a script that starts a helper beside it. What the agent said counts until they have all ended, or run on in the background, so its mark can outlast it. With more than 16 programs at once, only that the agent has finished, or met an error, shows.
+
+**Suspended with `Ctrl+Z`.** The agent keeps what it said. Run another meanwhile, and the session shows what that one says. The first agent's mark is back once you bring it back with `fg`, or once the second has gone. A finish or an error of the second's that you haven't seen can still show over it.
+
+**In the background, with `bg`.** The agent may be at work whatever it said last, so snoozing its session asks first. What it says there may not show until it has the terminal back and says it again.
+
+### Over ssh or in a container
+
+Portal sees the `ssh`, or the container's command, never the agent itself. So an agent that ends there without saying so can go on showing as asking or working. Opening its session doesn't clear that; leaving ssh or the container does.
+
+Start another agent there, and what it reports of itself replaces what the first said of itself. Two things a part of the first said last until you leave, unless a report clears them:
+
+- a question it was asking still shows;
+- work it was doing still makes a snooze ask first.

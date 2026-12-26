@@ -181,7 +181,7 @@ func TestSetupGuide_ReplacesAScriptOfTheUsersOnceTheyAgree(t *testing.T) {
 // The shell lines are run by hand by every user, so the guide gives README's.
 func TestSetupGuide_TheShellLines(t *testing.T) {
 	readme := repoFile(t, "README.md")
-	for _, line := range []string{`eval "$(portal init zsh)"`, `eval "$(portal init bash)"`, "portal init fish | source", "brew install neurosnap/tap/zmx"} {
+	for _, line := range []string{`eval "$(portal init zsh)"`, `eval "$(portal init bash)"`, "portal init fish | source", "~/.bash_profile", "~/.bashrc", "brew install neurosnap/tap/zmx"} {
 		if !strings.Contains(setupGuide, line) || !strings.Contains(readme, line) {
 			t.Errorf("%q is in the guide %v, in README %v; want it in both", line, strings.Contains(setupGuide, line), strings.Contains(readme, line))
 		}

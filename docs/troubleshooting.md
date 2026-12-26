@@ -15,7 +15,7 @@ This page shows where to look when Portal doesn't do what you expect. It starts 
 ## Where to start
 
 - **How things stand:** run `xctl doctor`. It reads everything and changes nothing; see [`doctor`](#doctor).
-- **Every session is asleep after a restart:** that is how they wait for you. See [Nothing resumed after a restart](#nothing-resumed-after-a-restart).
+- **Your sessions are asleep after a restart:** that is how they wait for you. See [Nothing resumed after a restart](#nothing-resumed-after-a-restart).
 - **`Couldn't bring back <label>`:** see [A session won't wake](#a-session-wont-wake).
 - **`Couldn't snooze <label>`, or a session `was left running`:** the line says why, and [Snoozing a session](sessions.md#snoozing-a-session) has what each reason means.
 - **A message as Portal starts, a warning or a stop:** see [Messages as Portal starts](#messages-as-portal-starts).
@@ -30,13 +30,13 @@ This page shows where to look when Portal doesn't do what you expect. It starts 
 
 ## Nothing resumed after a restart
 
-Nothing is lost. After a restart every session is [asleep](sessions.md#sleeping-sessions), and nothing of it runs until you open it. Opening one puts back its scrollback and runs its [resume command](resume.md).
+Nothing is lost. After a restart a session is [asleep](sessions.md#sleeping-sessions), and nothing of it runs until you open it, unless its hook is [eager](resume.md#lazy-or-eager). Opening one puts back its scrollback and runs its [resume command](resume.md).
 
 | If you want | Then |
 |---|---|
-| Several back at once | Mark them with `m` in the picker and press `Enter`, or name them: `x api web` |
+| Several back at once | Pick them with `m` in the picker and press `Enter`, or match their names: `x 'api-*'` |
 | One back in the background | `xctl start -s <name>` |
-| One back by itself after every restart | Make its hook [eager](resume.md#lazy-or-eager) |
+| One back by itself after every restart | Set its hook to `eager`, with `--resume-mode` |
 
 If a session with an eager hook is asleep all the same, it is for one of these reasons:
 
@@ -64,7 +64,7 @@ It had no resume command when it woke. `xctl hook list` shows the sessions that 
 
 - **You never set one.** Set it by hand, or have your agent keep its own; see [Resume hooks](resume.md).
 - **You had left the agent.** Its command goes once it has been gone for 2 minutes with the session still running, or as you snooze the session. The log has the command; see [Getting a removed command back](#getting-a-removed-command-back).
-- **The agent's hook stored nothing.** This says why, for every time:
+- **The agent's start hook stored nothing.** This says why, for every time:
 
   ```bash
   grep -h 'op=set-skipped' \
@@ -84,7 +84,7 @@ Portal shows what the agent itself [says it is doing](how-it-works.md#hearing-ag
 - it was running already when you upgraded from 1.1.5;
 - an [eager hook](resume.md#lazy-or-eager) started it, with nobody in the session;
 - it started in a session you opened with a plain `zmx attach`;
-- it never sends these reports, which no restart changes.
+- it never sends these reports, so it shows `$` for as long as it runs.
 
 **`?`, though it has asked nothing.** An error stopped it. It needs you to go on, so it shows as asking.
 
@@ -100,7 +100,7 @@ Portal shows what the agent itself [says it is doing](how-it-works.md#hearing-ag
 
 ## `doctor`
 
-`xctl doctor` is a read-only health report across Portal's resurrection machinery. It starts nothing and signals nothing: a saver that isn't running is reported, not started.
+`xctl doctor` reports whether everything Portal needs is well. It changes nothing and starts nothing: a save daemon that isn't running is reported, not started.
 
 It prints one line per check. Theme advisories (`⚠`) follow, then a last line counting the checks that passed and any advisories.
 
@@ -112,7 +112,7 @@ It prints one line per check. Theme advisories (`⚠`) follow, then a last line 
 | none | Only informs |
 
 - [zmx](#zmx)
-- [The saver and its daemon](#the-saver-and-its-daemon)
+- [The save daemon](#the-save-daemon)
 - [State](#state)
 - [Stale hooks](#stale-hooks)
 - [Stale projects](#stale-projects)
@@ -126,10 +126,10 @@ It prints one line per check. Theme advisories (`⚠`) follow, then a last line 
 - **`zmx dir`:** the directory `ZMX_DIR` names (see [The zmx directory](how-it-works.md#the-zmx-directory)). It passes when it can be read, or reads `not created yet`, since zmx makes it with its first session. It fails when it isn't an absolute path, can't be read or isn't a directory.
 - **`sessions`:** whether every running session answers, `_portal-saver` among them. It shows how many do, or `no sessions`, and fails naming each that doesn't. It says why: `no answer`, `refuses connections`, or that its daemon speaks another protocol than Portal. It reads not evaluable when the sessions can't be listed.
 
-### The saver and its daemon
+### The save daemon
 
-- **`saver`:** `_portal-saver up` when the saver session runs.
-- **`daemon`:** the save daemon in that session. It passes when the process `_portal-saver` runs is Portal's save daemon, of this version, and the one `daemon.pid` names. It fails when `daemon.pid` is missing or names another process, or when the process has exited or isn't the save daemon.
+- **`saver`:** `_portal-saver up` when `_portal-saver`, the hidden session the daemon runs in, is there.
+- **`daemon`:** the save daemon itself. It passes when the process `_portal-saver` runs is Portal's save daemon, of this version, and the one `daemon.pid` names. It fails when `daemon.pid` is missing or names another process, or when the process has exited or isn't the save daemon.
 
 **Neither is running.** Both lines fail while there is anything to save: a running session, or an entry in `sessions.json`. Run `x`, which starts them. With nothing to save yet, as on a new install, both lines say `nothing to save yet` and don't fail.
 
@@ -137,7 +137,7 @@ It prints one line per check. Theme advisories (`⚠`) follow, then a last line 
 
 **It is still starting.** Doctor waits for it, up to 10 seconds, before it judges.
 
-A `_portal-saver` that saves another state directory fails both lines, naming that state directory; see [The zmx directory](how-it-works.md#the-zmx-directory). A saver, `daemon.pid` or daemon process doctor can't read reads not evaluable, and says why.
+A `_portal-saver` that saves another state directory fails both lines, naming that state directory; see [The zmx directory](how-it-works.md#the-zmx-directory). When doctor can't read the session, `daemon.pid` or the process, a line reads not evaluable, and says why.
 
 ### State
 
@@ -185,7 +185,7 @@ These state rather than judge, and none of them fails:
 
 - **`asleep sessions`:** how many of your sessions are [asleep](sessions.md#sleeping-sessions). With no save daemon running, that is every saved session that isn't running. It reads not evaluable, saying why, when the `state's zmx dir` line fails, or when doctor can't list the sessions, read `sessions.json` or use the zmx dir.
 - **`reported states`:** how many of your running sessions have an [agent that says what it is doing](how-it-works.md#hearing-agents), out of all those running. A session with a plain shell isn't counted; see [A mark is wrong or missing](#a-mark-is-wrong-or-missing). It reads not evaluable, saying why, when the `state's zmx dir` line fails, or when doctor can't list the sessions or read `agents.json`.
-- **`resume commands`:** how many [resume hooks](resume.md) are stored, stale ones among them. It reads not evaluable when the `stale hooks` line fails.
+- **`resume commands`:** how many [resume hooks](resume.md) are stored, stale ones among them. It reads not evaluable when `hooks.json` can't be read or doesn't parse.
 - **`host terminal`:** the detected terminal's name and whether Portal supports it, or `unsupported` with why: a remote session, or a terminal Portal can't tell. On an unsupported terminal the picker's banner names its bundle id, the key to copy into [`terminals.json`](custom-terminals.md). It is left out when doctor can't bind the zmx dir.
 - **`resume mode`:** when a resume hook that names no mode of its own runs, `lazy` or `eager`. It is `lazy` unless `prefs.json` says otherwise; see [Lazy or eager](resume.md#lazy-or-eager).
 
@@ -223,13 +223,13 @@ When it can't, it removes nothing and prints `Skipped stale hook prune:` and why
 It repairs nothing at all in two cases. It prints the line below and stops, with no second report:
 
 - when the state directory's `zmx-dir` record names another zmx directory, or can't be read: `Skipped every repair: state's zmx dir failed`;
-- beside another state directory's `_portal-saver`: `Skipped every repair: _portal-saver saves the state in <other>, not this one`.
+- when `_portal-saver` is another state directory's: `Skipped every repair: _portal-saver saves the state in <other>, not this one`.
 
 If doctor can't work out where the state directory is, `--fix` still prunes stale projects. It skips the hooks and the logs.
 
 ## Messages as Portal starts
 
-The first command after a reboot, or any that finds the saver gone, starts the saver. It brings back the sessions whose [resume hook is eager](resume.md#lazy-or-eager), and leaves the rest [asleep](sessions.md#sleeping-sessions). A problem on the way is either a warning, and Portal carries on, or a stop.
+The first command after a reboot, or any that finds the save daemon gone, starts it. It brings back the sessions whose [resume hook is eager](resume.md#lazy-or-eager), and leaves the rest [asleep](sessions.md#sleeping-sessions). A problem on the way is either a warning, and Portal carries on, or a stop.
 
 - **A command** prints both on standard error.
 - **The picker** shows a warning in a band above its list until you press `Esc`. As it closes, it prints on standard error whatever you hadn't seen whole and dismissed. It shows a stop on its loading page.
@@ -249,18 +249,18 @@ Some of the remedies below end in restarting your computer. That ends everything
 
 **Your sessions weren't all brought back.** What was saved is still there.
 
-- **`Portal state file unusable — restoration skipped; it will try again on the next command.`** Portal couldn't read `sessions.json`. Fix the file: doctor's `sessions.json` line says what is wrong with it. Then run `x`. Until you do, nothing is saved, and Portal starts no saver if none is running.
+- **`Portal state file unusable — restoration skipped; it will try again on the next command.`** Portal couldn't read `sessions.json`. Fix the file: doctor's `sessions.json` line says what is wrong with it. Then run `x`. Until you do, nothing is saved, and Portal starts no save daemon if none is running.
 - **`Portal couldn't restore <n> saved sessions — kept for the next restore.`** These are sessions with an eager hook, and they are asleep. The log's `restore:` lines say which and why. Bring one back with `x <name>`.
 - **`Portal couldn't list zmx's sessions — restoration skipped; it will try again on the next command.`** Run `x` again. If it repeats, look at doctor's `zmx dir` and `sessions` lines.
 - **`Portal couldn't check the folders of some sessions — they were left asleep; it will try again on the next command.`** Portal couldn't read `sessions.json` or `hooks.json` as it looked for where your sessions with an eager resume hook start, or one of them changed as it looked. Run `x` again. If it repeats, look at the log's `restore:` lines, which name each session and say why.
-- **`Portal couldn't tell which protocol zmx speaks — restoration skipped; it will try again on the next command.`** The saver gave Portal no answer. If it repeats after you've upgraded zmx, the saver is still running on the old one. Run `zmx kill _portal-saver`, which ends the saver and none of your sessions, then `x`. If that doesn't end it, restart your computer.
+- **`Portal couldn't tell which protocol zmx speaks — restoration skipped; it will try again on the next command.`** `_portal-saver` gave no answer. If it repeats after you've upgraded zmx, it is still running on the old one. Run `zmx kill _portal-saver`, which ends the save daemon and none of your sessions, then `x`. If that doesn't end it, restart your computer.
 - **`Portal couldn't record which sessions to restore — restoration skipped; it will try again on the next command.`** The log's `bootstrap:` line says why: zmx's sessions couldn't be listed, another Portal process held `sessions.json` too long, or Portal couldn't write to its [state directory](configuration.md#state). For the last, check the directory's permissions, and that the disk isn't full.
 
-**The saver isn't right.** Your sessions run on, but may not be saved.
+**The save daemon isn't right.** Your sessions run on, but may not be saved.
 
 - **`Portal save daemon failed to start — sessions won't be captured.`** The next command tries again. If it repeats, look at doctor's `daemon` line and the log's `bootstrap:` and `daemon:` lines. Only `bootstrap:` has the reason when no daemon ran at all.
 - **`Portal couldn't read its save daemon — sessions may not be captured.`** Doctor's `saver` and `daemon` lines say what it can't read.
-- **`Portal couldn't replace its save daemon — the old one is still saving.`** This follows an upgrade of Portal. The next command tries again. If it repeats, run `zmx kill _portal-saver`, which ends the saver and none of your sessions, then `x`. If that doesn't end it, restart your computer.
+- **`Portal couldn't replace its save daemon — the old one is still saving.`** This follows an upgrade of Portal. The next command tries again. If it repeats, run `zmx kill _portal-saver`, which ends the save daemon and none of your sessions, then `x`. If that doesn't end it, restart your computer.
 
 **Portal will start in full again.** Nothing is lost, but each command is slower.
 
@@ -297,7 +297,7 @@ Some of the remedies below end in restarting your computer. That ends everything
 
   Then mend the file, if you can. Moving it away is the last resort. It starts Portal afresh, with what is running now and nothing else. Portal forgets every label and every sleeping session, and within an hour or so can remove the resume hooks they had. A session that has run a full-screen program ever since it came back can lose its earlier scrollback too.
 
-  You have 30 days to go back, counted from when Portal last ran with the old file. That is how long it keeps the scrollback of sessions it has lost. Run `portal uninstall` to stop the saver, put the mended file back in place of the new one, and run `x`. Register again any resume hook that went; your copy's `hooks.json` has them.
+  You have 30 days to go back, counted from when Portal last ran with the old file. That is how long it keeps the scrollback of sessions it has lost. Run `portal uninstall` to stop the save daemon, put the mended file back in place of the new one, and run `x`. Register again any resume hook that went; your copy's `hooks.json` has them.
 
 **Portal can't start.**
 
@@ -307,7 +307,7 @@ Some of the remedies below end in restarting your computer. That ends everything
   lsof ~/.config/portal/state/bootstrap.lock
   ```
 
-  Any Portal still waiting its turn is listed too, so quit those first. End the one left with `kill <pid>`; the next start finishes what it had begun. Leave every other `portal` process alone. A healthy Portal runs many: the saver, and one for each window attached to a session.
+  Any Portal still waiting its turn is listed too, so quit those first. End the one left with `kill <pid>`; the next start finishes what it had begun. Leave every other `portal` process alone. A healthy Portal runs many: the save daemon, and one for each window attached to a session.
 - **Portal couldn't write to its state directory** when it stops with one of these, each saying why. Check the directory's permissions, and that the disk isn't full.
   - `Portal failed to take bootstrap.lock:`
   - `Portal failed to remove the bootstrapped latch:`
@@ -327,15 +327,15 @@ Every line names the part of Portal it is from, so that shows what the daemon di
 
 ### After a reboot
 
-This shows what the saver did to your saved state:
+This shows what the save daemon did to your saved state:
 
 ```bash
 grep -hE 'session dropped|drops-held' \
   ~/.config/portal/state/portal.log.*
 ```
 
-- `session dropped session=<name>` names each session the saver removed because it had ended (a relabel is not a drop).
-- `drops-held` means many sessions went missing within seconds of each other, as in a crash or a zmx upgrade. The saver kept every one of them, [asleep](sessions.md#sleeping-sessions). That takes three or more, and at least half of those running. Any that went missing within seconds of one kept is kept too, on a line of its own if it was found later.
+- `session dropped session=<name>` names each session it removed because it had ended (a relabel is not a drop).
+- `drops-held` means many sessions went missing within seconds of each other, as in a crash or a zmx upgrade. The save daemon kept every one of them, [asleep](sessions.md#sleeping-sessions). That takes three or more, and at least half of those running. Any that went missing within seconds of one kept is kept too, on a line of its own if it was found later.
 
 ### Getting a removed command back
 

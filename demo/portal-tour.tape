@@ -1,16 +1,11 @@
-# The README's tour: the list's three orders, the preview beside it, a session
-# snoozed, found and opened again, and one started from the card. capturetool
-# plays the portal-tour scenario (internal/capture/scenarios.go) through the real
-# picker, in real time, with every seam faked; a session it opens is a screen of
-# the scenario's own.
+# The README's tour: the list's three orders, one group shown alone, the preview
+# beside the list, a session snoozed, found and opened again, and one started from
+# the card. capturetool plays the portal-tour scenario (internal/capture/scenarios.go)
+# through the real picker, in real time, with every seam faked; a session it opens is
+# a screen of the scenario's own.
 #
 # Forty sessions in the groups harbour, lumen, orchard and personal, opened by
-# state. s at 2s, 4.5s and 5.5s: by group, most recent, by state again. ␣ at 7s to
-# preview a session asking something, ↓↓↓ from 9.5s to one finished, ␣ at 12.5s
-# back. z at 13.5s snoozes it. / at 16s finds it, and ⏎ at 17.5s opens it, into its
-# resume command; Alt+D at 20.5s goes back. n at 22s, a new session's card, a
-# project typed in it, ⏎ at 24.5s to start one there, and Alt+D at 26s back to the
-# list, the new one on it, till 28s.
+# state, for 33 seconds. The comments below name each beat as it comes.
 #
 # Record it, and make art/portal-tour.webp and art/portal-tour.mp4:
 #   demo/record.sh portal-tour

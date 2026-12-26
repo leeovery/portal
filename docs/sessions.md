@@ -15,14 +15,14 @@ This page covers getting into a session, by name, by folder or by search, and wh
 
 ## Opening a session
 
-`x` with no arguments opens the [picker](picker.md). Given a target, it runs the precedence chain, and the first match wins:
+`x` with no arguments opens the [picker](picker.md). Given a target, it tries these in turn, and the first match wins:
 
 **exact session name → sleeping session → glob → path → alias → zoxide query.**
 
 - **An exact session name** attaches that existing session.
 - **A sleeping session's name** brings it back and attaches it. See [Sleeping sessions](#sleeping-sessions).
 - **A glob**, a target holding `*`, `?` or `[`, matches the names of your sessions, running and asleep, as the shell matches files. Quote it from the shell: `x 'api-*'`. One match is attached, and several open [one window each](#several-sessions-at-once). One that is asleep is brought back as it opens. A glob that matches nothing never goes on to the steps after it.
-- **A path, alias or zoxide match** mints a brand-new session there. New sessions start at the root of the git repository the directory is in, or in the directory itself outside one.
+- **A path, alias or zoxide match** makes a new session there. New sessions start at the root of the git repository the directory is in, or in the directory itself outside one.
 - **A target is read as a path** when it holds a `/` or starts with `.` or `~`. So `x src` doesn't look for a folder `src` here: type `x ./src`. A [search](#searching-your-sessions), such as `x /port`, is the exception.
 - **Nothing:** a target that resolves to nothing fails, and the error names each that missed. The picker doesn't open. A path that isn't there says `Directory not found`, as does an alias or zoxide match whose directory has gone.
 
@@ -35,19 +35,19 @@ Nothing of a sleeping session runs, so it isn't in `zmx list`. It stays, however
 It is in the picker, dimmed and marked `z`, and in `xctl list` after the running ones. You open it as you open any session. It is made again under its own name, in its last working directory, with its scrollback put back. Its [resume hook](resume.md) runs once your terminal is attached.
 
 - `k` in the picker and `xctl kill` delete one for good.
-- One whose folder is on a disk that isn't connected stays asleep, and the line names the disk: connect it, then open the session again. The same goes for a disk that is there but doesn't answer within 2 seconds. An eager hook leaves such a session asleep too.
+- If its folder is on a disk that isn't connected, it stays asleep, and a line names the disk. Connect the disk, then open the session again. A disk that takes more than 2 seconds to answer counts as not connected. This holds for a session with an eager hook too.
 - One that can't be brought back stays asleep, and one line says why; see [A session won't wake](troubleshooting.md#a-session-wont-wake).
 - While another Portal is starting, bringing a session back waits for it.
 
-### Minting, and pinning a domain
+### New sessions, and the flags
 
-A new session is named after its project, with a short random ending, such as `api-Rf4TmZ`. A project takes its directory's name until you give it another on its [card in the picker](picker.md#editing-a-project).
+A new session is named after its project, with a short random ending, such as `api-Rf4TmZ`. So `x api` isn't the way back to it: `x api-Rf4TmZ`, `x 'api-*'` and `x /api` are. A project takes its directory's name until you give it another on its [card in the picker](picker.md#editing-a-project).
 
-A directory always gets a new session, even one with a session running in it already. To reach the one that's there, use its name, a glob or a [search](#searching-your-sessions).
+A directory always gets a new session, even one with a session running in it already.
 
 To have a session running with no terminal on it, make it or bring it back with [`xctl start`](commands.md#xctl-start).
 
-A domain pin (`-s`, `-p`, `-a`, `-z`) skips the chain and forces one domain. A pin that finds nothing fails, and the picker doesn't open. A command given with `-e` or after `--` runs only in a new session: for one that's there already, it's refused. The table is in [Commands](commands.md#x-open).
+A flag says which kind of target you mean, and nothing else is tried: `-s` a session, `-p` a path, `-a` an alias, `-z` a zoxide query. One that finds nothing fails, and the picker doesn't open. A command given with `-e` or after `--` runs only in a new session: for one that's there already, it's refused. The table is in [Commands](commands.md#x-open).
 
 ## Searching your sessions
 
@@ -67,30 +67,33 @@ It looks for the term, whatever its case, in the label, name, directory, project
 
 **What counts as a search.** A target that starts with `/` and holds no other `/`. Any other target with a slash is a path: `x ./port`, `x ~/port`, `x /tmp/`. So `x /tmp` searches. For a session in that folder, type `x -p /tmp`.
 
-**A search goes alone.** A second target, a command, `-f` or a pin on the same line is refused.
+**A search goes alone.** A second target, a command or any of `x`'s flags on the same line is refused.
 
 **`-f` or `/term`?** `-f` always opens the picker, so use it in a script or a keybinding that must land in the same place every time.
 
 ## Aliases
 
-An alias names a directory, so `x work` mints a session there. Aliases come after paths in the chain, and `-a <key>` pins the alias domain, taking a key or a key glob. A key that itself holds glob characters is that key, not a glob.
+An alias names a directory, so `x work` makes a session there. `x -a <key>` looks among the aliases alone, and takes a glob too. A key that itself holds glob characters is that key, not a glob.
 
 ```bash
-xctl alias set work ~/Code/work # make or change it
-x work                          # a new session there
-xctl alias rm work              # remove it
-xctl alias list                 # list them all
+# Make or change one, then start a session there
+xctl alias set work ~/Code/work
+x work
+
+# Remove it, then list them all
+xctl alias rm work
+xctl alias list
 ```
 
 They are kept in the [`aliases` file](configuration.md#aliases). You can change a project's aliases on its [card in the picker](picker.md#editing-a-project) too.
 
 ## zoxide
 
-The last step of the chain asks [zoxide](https://github.com/ajeetdsouza/zoxide) for its best match, and mints a session there. `-z <query>` pins the zoxide domain, and errors if zoxide isn't installed.
+When nothing else matches, Portal asks [zoxide](https://github.com/ajeetdsouza/zoxide) for the folder you most likely mean, and makes a session there. `x -z <query>` asks zoxide alone, and fails if it isn't installed.
 
 ## Several sessions at once
 
-Give `x` several targets, or a glob that matches several sessions, and each opens in a window of its own. This terminal takes the first, so three targets fill three windows. Pins and bare targets mix, as in `x -s api -p ~/Code/new blog`, and a command runs only in the new sessions. The extra windows need a supported terminal; see [Which terminals](picker.md#which-terminals).
+Give `x` several targets, or a glob that matches several sessions, and each opens in a window of its own. This terminal takes the first, so three targets fill three windows. Targets with a flag and without mix, as in `x 'api-*' -p ~/Code/new`, and a command runs only in the new sessions. The extra windows need a supported terminal; see [Which terminals](picker.md#which-terminals).
 
 If any target resolves to nothing, or is a session that has gone or isn't answering, none opens, and the error names it. If a window fails to open, an error names what failed, and nothing is retried. The windows that did open stay, and this terminal still opens the first target.
 
@@ -110,7 +113,7 @@ It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions)
 
 What runs in the session ends as it does when you close a terminal window. Only the scrollback and the resume hook bring anything of it back.
 
-**When it asks.** If the session's [agent says it is working](how-it-works.md#hearing-agents), or any part of it does, the picker asks first. It asks too when Portal can't tell. `y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z`. The command can't ask, so it leaves the session running and says so, unless you give it `--force`.
+**When it asks.** If the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, the picker asks first. It asks too when Portal can't tell. `y` snoozes it, and `Esc` leaves it running, and goes back into it if you came by `Alt+Z`. The command can't ask, so it leaves the session running and says so, unless you give it `--force`.
 
 **When it can't.** The session runs on, and a line says why:
 

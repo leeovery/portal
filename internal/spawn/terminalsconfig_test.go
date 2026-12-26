@@ -4,10 +4,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"testing"
 
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/sourceguardtest"
 )
 
 func TestTerminalsStoreLoad(t *testing.T) {
@@ -154,5 +156,30 @@ func writeFile(t *testing.T, path, contents string) {
 	t.Helper()
 	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
 		t.Fatalf("writing %s: %v", path, err)
+	}
+}
+
+// A file that doesn't decode is ignored whole, so an example a reader copies has to.
+func TestTheDocsRecipesAreOnesPortalTakes(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join(sourceguardtest.ProjectRoot(t), "docs", "custom-terminals.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	examples := regexp.MustCompile("(?s)```json\n(.*?)```").FindAllStringSubmatch(string(page), -1)
+	if len(examples) == 0 {
+		t.Fatal("docs/custom-terminals.md has no example")
+	}
+	for _, example := range examples {
+		path := filepath.Join(t.TempDir(), "terminals.json")
+		writeFile(t, path, example[1])
+		recipes := NewTerminalsStore(path).Load()
+		if len(recipes) == 0 {
+			t.Errorf("Portal ignores this whole:\n%s", example[1])
+		}
+		for key, entry := range recipes {
+			if _, _, err := openRecipe(entry); err != nil {
+				t.Errorf("Portal skips %s: %v", key, err)
+			}
+		}
 	}
 }

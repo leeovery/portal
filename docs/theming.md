@@ -1,20 +1,211 @@
-# Themes (`.theme` files)
+# Themes
 
-A Portal theme is one palette: 19 named colour roles in a flat `key = value`
-file. Everything Portal draws resolves through those 19 roles. No part of the
-interface carries a colour of its own, so a new palette restyles all of it.
+A theme is the set of colours Portal draws in. This page covers choosing one, then making
+your own. A theme is one `.theme` file: 19 named colours, light or dark by what they are.
+Portal's own six are ordinary `.theme` files, read by the same rules as yours.
 
-The themes Portal ships with are ordinary `.theme` files, read by the same parser
-as one you write yourself. A built-in has no privileges a drop-in lacks: same
-keys, same rules, same result.
+- [Choosing a theme](#choosing-a-theme)
+- [The built-in themes](#the-built-in-themes)
+- [Starting from a built-in](#starting-from-a-built-in)
+- [Naming the file](#naming-the-file)
+- [Where the file goes](#where-the-file-goes)
+- [The 19 roles](#the-19-roles)
+- [Example theme](#example-theme)
+- [The file format](#the-file-format)
+- [Attribution](#attribution)
 
-One file is one palette, and a palette is light or dark by virtue of the colours
-in it. A light theme and a dark theme are two separate files.
+## Choosing a theme
+
+Press `t` in the picker. The theme picker opens beside the list, which shows each theme
+as you reach it.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓` | Move up / down |
+| `Ctrl+↑` / `Ctrl+↓` | Move a page |
+| `Enter` | Use this theme always |
+| `d` | Use it when the terminal is dark |
+| `l` | Use it when the terminal is light |
+| `Esc` | Close, back to the theme you've set |
+
+It saves your choice in [`prefs.json`](configuration.md). You can edit that by hand too,
+and the change counts from the next launch. Under `NO_COLOR` Portal draws in the
+terminal's own colours, and `t` isn't available.
+
+You can have one theme, or a pair.
+
+**One theme**, whatever the terminal looks like:
+
+```json
+{
+  "theme": "nord"
+}
+```
+
+**A pair**, one for a light terminal and one for a dark:
+
+```json
+{
+  "theme_light": "tokyo-night-day",
+  "theme_dark": "nord"
+}
+```
+
+**With nothing set you have a pair**, `tokyo-night-day` for light and `tokyo-night` for
+dark. Nothing checks that a theme set for dark is a dark one.
+
+### Setting half of the pair
+
+The half you don't set stays as Portal ships it:
+
+```json
+{
+  "theme_dark": "nord"
+}
+```
+
+That is `tokyo-night-day` for light, and `nord` for dark.
+
+### One form or the other
+
+`Enter` clears a pair, and `d` or `l` clears a single theme, so the theme picker never
+leaves both. If you write both by hand, `theme` wins. The pair stays in the file unread,
+and counts again once `theme` goes.
+
+### How light and dark is decided
+
+Portal asks **the terminal what colour its background is**, never macOS whether it's in
+dark mode. The two often differ, as with a dark terminal on a light desktop.
+
+It asks once, as it starts, and takes no answer as dark. So change the background while
+the picker is open, and Portal follows at the next launch. With one theme set, none of this applies.
+
+### Going back to the shipped pair
+
+Delete the theme keys from `prefs.json`, since the theme picker can only set one or the
+other. With the keys gone you follow whatever pair Portal ships, now or later.
+
+## The built-in themes
+
+Portal ships six. Each goes by its slug, the name of its file without `.theme`:
+
+| Slug | Palette |
+|---|---|
+| `tokyo-night` | Tokyo Night — dark |
+| `tokyo-night-day` | Tokyo Night Day — light |
+| `nord` | Nord — dark |
+| `nord-wave` | Nord Wave — dark; Nord on a near-black canvas |
+| `gitlab-dark-grey` | GitLab Dark Grey — dark |
+| `horizon` | Horizon — dark |
+
+These six names are taken, so a file of your own needs another. The theme picker doesn't
+say which of its rows are built in.
+
+## Starting from a built-in
+
+`xctl theme export <slug>` prints a theme's file, comments and all, your own themes'
+too.
+
+To start a theme of your own from Nord:
+
+```sh
+mkdir -p ~/.config/portal/themes
+cd ~/.config/portal/themes
+xctl theme export nord > nord-mine.theme
+```
+
+Edit the copy, then open the theme picker (`t`) to see it. The directory is
+re-read each time the theme picker opens, so there is nothing to restart.
+
+An export that fails prints the reason on stderr, writes nothing to stdout, and
+exits 1. The name may be unknown, the file invalid, or the directory unreadable:
+
+```
+$ xctl theme export nord-min
+no theme named nord-min
+```
+
+## Naming the file
+
+A theme whose file has a name Portal won't accept never loads, whatever is in it.
+
+- **The filename is the identity.** The name without `.theme` is the theme's
+  **slug**: what the theme picker lists, what the config names, what
+  `xctl theme export` takes. There is no `name` field inside the file and no
+  separate display label, so renaming a theme is renaming the file.
+- **The slug must match `^[a-z0-9][a-z0-9-]*$`** — lowercase letters, digits and
+  hyphens, starting with a letter or a digit. No spaces, no underscores, no
+  capitals, and no leading hyphen (it would read as a flag everywhere a slug is
+  typed). There is no length limit.
+- **The extension must be exactly lowercase `.theme`.**
+- **[The built-ins'](#the-built-in-themes) six slugs are taken.** A `nord.theme` of your
+  own is rejected as `reserved name`, whatever is in it, since Portal falls back to a
+  built-in when a theme fails. `xctl doctor` names the fix:
+
+  ```
+  ⚠ theme file nord.theme: nord is a built-in — rename it (e.g. nord-mine.theme)
+  ```
+
+Break the slug rule or the extension rule and the file is rejected as
+`bad name`. The theme picker shows it as a row you can't select, and
+`xctl doctor` says which rule the name broke:
+
+```
+⚠ theme file Nord.theme: slug must be lowercase letters, digits and hyphens
+⚠ theme file nord.THEME: extension must be lowercase .theme
+```
+
+**Portal rejects a name; it never repairs one.** `Nord.theme` is not quietly read
+as `nord`, since that would let your file take the place of the built-in Portal
+falls back to when a theme fails to load.
+
+A file with a wrong-cased extension, such as `nord.THEME`, is still **listed**,
+then rejected for its extension, so you can see what went wrong.
+
+## Where the file goes
+
+Portal reads themes from one directory, resolved in this order:
+
+1. `PORTAL_THEMES_DIR`, when it is set to a non-empty value
+2. `$XDG_CONFIG_HOME/portal/themes/`
+3. `~/.config/portal/themes/`
+
+### What Portal sees in it
+
+- **Top level only** — the files in the directory itself. There is no recursion
+  into subdirectories.
+- **Symlinked files are followed**, so you can keep the real ones in a dotfiles
+  repo. The slug comes from the link's name, not its target's.
+- **The themes directory itself may be a symlink**, and is followed too —
+  symlinking `~/.config/portal` wholesale is a normal thing to do.
+- **An entry that resolves to a directory is skipped silently**, whether it is a
+  real subdirectory named `something.theme` or a symlink pointing at one. What
+  the entry resolves to is what decides, not whether a link is involved.
+- **A dangling symlink is listed, then reported `unreadable`.** That reason
+  covers every read failure, not only permissions.
+
+A file whose name does not end in `.theme` — in any casing — is ignored
+completely: no row, no reason, no log line. A file that was never a theme file
+did not fail to be one.
+
+### When the directory is missing, or unreadable
+
+**An absent themes directory is silent.** Having no drop-ins is not a problem to
+report: no doctor line, no log entry, nothing in the picker. Portal never creates
+the directory, so you make it yourself.
+
+A directory that exists but cannot be read is a mistake to put right: its
+permissions are wrong, or it is a file. `xctl doctor` reports it:
+
+```
+⚠ themes directory unreadable: /Users/you/.config/portal/themes
+```
+
+and the theme picker keeps a `⚠ dir unreadable` row above its list.
 
 ## The 19 roles
 
-These names are the contract between your file and Portal. All 19 must be
-present, since Portal has no default for one you leave out.
+Your file sets all 19: Portal has no default for one you leave out.
 
 Roles are named for what they **mean** and how **prominent** they are, never for
 a hue or for one place they are drawn. `state.destructive` stays true in any
@@ -64,7 +255,7 @@ one means knowing what the colour signifies.
 | `accent.key` | The keys named in the footer, the help and the cards. |
 | `accent.mode` | Something under way. A working session, the loading step in progress. |
 | `accent.attention` | The warm one. A session asking you something, a notice's bar, the `⚠` warning glyph. |
-| `state.positive` | Done. A finished session, a loading step ticked off. |
+| `state.positive` | Finished. A session whose agent has finished, a loading step ticked off. |
 | `state.destructive` | Kill and delete, the `▲` marker, a loading step that failed. |
 
 ### Surfaces
@@ -153,7 +344,7 @@ rejected as `bad colour`, naming that key. Notes go on a line of their own above
 | **Every other line must parse** | Anything that is neither blank, nor a comment, nor a well-formed `key = value` pair rejects the file (`bad syntax`): a key with no `=`, a value with no key, a key containing a space. |
 | **Line endings and BOM** | A CRLF file reads the same as an LF one, and a byte-order mark at the very start of the file is stripped. A BOM anywhere else rejects the file (`bad syntax`). |
 
-`portal doctor` names the offending line:
+`xctl doctor` names the offending line:
 
 ```
 ⚠ theme mine: bad syntax — line 30: duplicate key text.primary
@@ -191,231 +382,6 @@ A mistyped key is an unknown key, so it is ignored, and the file fails for the
 role the key was meant to fill. Doctor names that role, so look there for the
 typo.
 
-## Naming the file
-
-Worth reading before you write the file: a name Portal will not accept means a
-theme that never loads, whatever is inside it.
-
-- **The filename is the identity.** The name minus `.theme` is the theme's
-  **slug** — what the theme picker lists, what the config names, what
-  `portal theme export` takes. There is no `name` field inside the file and no
-  separate display label, so renaming a theme is renaming the file.
-- **The slug must match `^[a-z0-9][a-z0-9-]*$`** — lowercase letters, digits and
-  hyphens, starting with a letter or a digit. No spaces, no underscores, no
-  capitals, and no leading hyphen (it would read as a flag everywhere a slug is
-  typed). There is no length limit.
-- **The extension must be exactly lowercase `.theme`.**
-- **Six slugs are already taken** — the built-ins' own, listed under *The
-  built-in themes* below. A `nord.theme` of your own is rejected as
-  `reserved name`, whatever is in it.
-
-Break the slug rule or the extension rule and the file is rejected as
-`bad name`. The theme picker shows it as a row you can't select, and
-`portal doctor` says which rule the name broke:
-
-```
-⚠ theme file Nord.theme: slug must be lowercase letters, digits and hyphens
-⚠ theme file nord.THEME: extension must be lowercase .theme
-```
-
-**Portal rejects a name; it never repairs one.** `Nord.theme` is not quietly read
-as `nord`, since that would let your file take the place of the built-in Portal
-falls back to when a theme fails to load.
-
-A file with a wrong-cased extension, such as `nord.THEME`, is still **listed**,
-then rejected for its extension, so you can see what went wrong.
-
-## Where the file goes
-
-Portal reads themes from one directory, resolved in this order:
-
-1. `PORTAL_THEMES_DIR`, when it is set to a non-empty value
-2. `$XDG_CONFIG_HOME/portal/themes/`
-3. `~/.config/portal/themes/`
-
-The `_DIR` suffix is the mechanical difference from `PORTAL_TERMINALS_FILE` and
-its siblings: this one resolves a **directory**, where the others resolve single
-files.
-
-### What Portal sees in it
-
-- **Top level only** — the files in the directory itself. There is no recursion
-  into subdirectories.
-- **Symlinked files are followed**, so you can keep the real ones in a dotfiles
-  repo. The slug comes from the link's name, not its target's.
-- **The themes directory itself may be a symlink**, and is followed too —
-  symlinking `~/.config/portal` wholesale is a normal thing to do.
-- **An entry that resolves to a directory is skipped silently**, whether it is a
-  real subdirectory named `something.theme` or a symlink pointing at one. What
-  the entry resolves to is what decides, not whether a link is involved.
-- **A dangling symlink is listed, then reported `unreadable`.** That reason
-  covers every read failure, not only permissions.
-
-A file whose name does not end in `.theme` — in any casing — is ignored
-completely: no row, no reason, no log line. A file that was never a theme file
-did not fail to be one.
-
-### When the directory is missing, or unreadable
-
-**An absent themes directory is silent.** Having no drop-ins is not a problem to
-report: no doctor line, no log entry, nothing in the picker. Portal never creates
-the directory and never seeds it, which is why the workflow below opens with
-`mkdir -p`.
-
-A directory that exists but cannot be read is a mistake to put right: its
-permissions are wrong, or it is a file. `portal doctor` reports it:
-
-```
-⚠ themes directory unreadable: /Users/you/.config/portal/themes
-```
-
-and the theme picker pins a `⚠ dir unreadable` row above the list.
-
-## Starting from a built-in
-
-`portal theme export <slug>` writes a theme's file to stdout, comments and all.
-The built-ins live inside the binary, so this is the way to get one onto disk. It
-prints your own themes too, so it also shows you what Portal read.
-
-To start a theme of your own from Nord:
-
-```sh
-mkdir -p ~/.config/portal/themes
-cd ~/.config/portal/themes
-portal theme export nord > nord-mine.theme
-```
-
-The `mkdir -p` is there because Portal never creates the themes directory. The
-copy needs a name of its own, since a built-in's slug is reserved.
-
-Edit the copy, then open the theme picker (`t`) to see it. The directory is
-re-read each time the theme picker opens, so there is nothing to restart.
-
-An export that fails prints the reason on stderr, writes nothing to stdout, and
-exits 1. The name may be unknown, the file invalid, or the directory unreadable:
-
-```
-$ portal theme export nord-min
-no theme named nord-min
-```
-
-## The built-in themes
-
-Portal ships six built-in themes:
-
-| Slug | Palette |
-|---|---|
-| `tokyo-night` | Tokyo Night — dark |
-| `tokyo-night-day` | Tokyo Night Day — light |
-| `nord` | Nord — dark |
-| `nord-wave` | Nord Wave — dark; Nord on a near-black canvas |
-| `gitlab-dark-grey` | GitLab Dark Grey — dark |
-| `horizon` | Horizon — dark |
-
-**All six slugs are reserved.** A file of your own called `nord.theme` is
-rejected as `reserved name`, whatever is in it, since an invalid theme falls back
-to a built-in. Rename it to anything outside the six that keeps to the naming
-rules above. `portal doctor` names both the collision and the fix:
-
-```
-⚠ theme file nord.theme: nord is a built-in — rename it (e.g. nord-mine.theme)
-```
-
-The theme picker doesn't say which rows are built-in, so check a name against the
-list above.
-
-## Choosing a theme
-
-The theme picker (`t`) writes the theme setting for you, to `prefs.json`. That is
-`$XDG_CONFIG_HOME/portal/prefs.json`, or `~/.config/portal/prefs.json`. You can
-edit it by hand too, and the change lands at the next launch.
-
-Under `NO_COLOR` Portal draws in the terminal's native colours and `t` is
-unavailable, so there you set the theme keys by hand.
-
-There are **two states, not three**.
-
-**Constant** — one theme, whatever the terminal looks like:
-
-```json
-{
-  "theme": "nord"
-}
-```
-
-Detection is never consulted. The theme you name is the theme that paints, from
-the first frame.
-
-**Adaptive** — a light theme and a dark theme, with detection choosing between
-them:
-
-```json
-{
-  "theme_light": "tokyo-night-day",
-  "theme_dark": "nord"
-}
-```
-
-**With nothing set, Portal is adaptive.** The pair it ships is
-`theme_light = tokyo-night-day` and `theme_dark = tokyo-night`.
-
-Nothing checks that a slot's theme is actually light or dark — the slot says
-*when* a theme is used, not what is in it.
-
-### Partial pairs do not exist
-
-An unset slot holds the shipped default rather than nothing, so overriding one
-slot leaves the other exactly where it was:
-
-```json
-{
-  "theme_dark": "nord"
-}
-```
-
-That is `theme_light = tokyo-night-day`, `theme_dark = nord`. Light is not
-missing and there is nothing to complete — a partially overridden pair and the
-shipped default are the same mechanism, not two.
-
-### One form or the other
-
-Portal's own writes keep the two forms apart: committing a constant clears both
-slots, and assigning a slot clears the constant. Whichever you set last is what
-the file carries, so **the picker can never leave both present**.
-
-A hand-edited file can, and that is the only way to reach the state, so it has a
-rule of its own: **`theme` wins**. A non-empty `theme` is a constant and the two
-slots are not read at all. They are also not cleared — nothing prunes them — so a
-stale slot becomes live the moment the constant goes.
-
-### How light and dark is decided
-
-Detection asks **the terminal what colour its background is**, over OSC 11. It
-does not read the operating system's light/dark setting. The two routinely
-disagree — a terminal pinned dark on a light desktop is the ordinary case — and
-the terminal is the one Portal lives inside. The picker is on screen for seconds
-at a time, so blending with what surrounds it is the whole point of detecting
-anything.
-
-The query races a short timeout at startup and resolves **once**, so Portal never
-paints one theme and flips to another a moment later. **A terminal that does not
-answer resolves to dark.** Under a constant none of this applies — there is
-nothing to choose, and nothing is waited for.
-
-The one accepted cost: OSC 11 answers when asked and does not announce a later
-change, so Portal is correct *at launch* rather than live-following. Change your
-terminal's background mid-session and Portal notices at the next launch.
-
-### Going back to the shipped pair
-
-Every action in the theme picker *sets* something; nothing clears. So returning
-to the shipped pair after pinning a theme is a hand-edit — delete the theme keys
-from `prefs.json`.
-
-Deleting them is not the same as writing the shipped slugs in by hand. An absent
-key follows whatever Portal ships, now and later, and one you write in stays as
-you wrote it.
-
 ## Attribution
 
 Every palette Portal ships was ported from other people's work, and keeps its own
@@ -445,14 +411,14 @@ clear Portal's contrast floors against it, so both ship corrected:
 
 Both are minimal, perceptually close to Nord's own values, and judged by eye. The
 reasoning sits as a `#` comment beside the value in the file, so
-`portal theme export nord` prints it.
+`xctl theme export nord` prints it.
 
 ### The light built-in ships with seven values corrected
 
 `tokyo-night-day` ships seven values corrected for contrast, most of them measured
 against its own canvas, `#e1e2e7`. Two, `text.tertiary` and `state.positive`, had
 to clear the selected row's tint, `#D0C6F0`. Each has a `#` comment beside it, so
-`portal theme export tokyo-night-day` prints the reasons.
+`xctl theme export tokyo-night-day` prints the reasons.
 
 ### The terminal-scheme ports
 
@@ -471,4 +437,4 @@ built on, or are invented on its hues, and clear the same floors as every built-
   colour taken from the scheme clears its floor as published.
 
 Each invented value carries its derivation as a `#` comment beside it, so
-`portal theme export <slug>` prints it.
+`xctl theme export <slug>` prints it.

@@ -4,8 +4,8 @@
 
 **Interactive session picker for zmx**
 
-Fast, fuzzy session management from a bare shell, with project memory,
-<br>path aliases, reboot-safe restoration, and a keyboard-driven TUI.
+Terminal sessions that run on with no terminal open,
+<br>and come back after a restart.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8.svg)](https://go.dev)
@@ -21,40 +21,41 @@ Fast, fuzzy session management from a bare shell, with project memory,
 
 ---
 
-Portal runs at a bare shell and gives you an interactive TUI for picking, creating, and managing [zmx](https://github.com/neurosnap/zmx) sessions. It remembers your projects, resolves paths via aliases and zoxide, auto-detects git roots, and keeps your sessions through a reboot.
+A session is a shell with no window of its own: close the terminal, and what you were running in it carries on. [zmx](https://github.com/neurosnap/zmx) keeps the sessions. Portal lists them, opens them, starts new ones in the right folder, and makes them again after a restart.
 
-After [shell setup](#shell-integration) you drive it through two functions: **`x`** (the picker and opener) and **`xctl`** (subcommands like `list`, `kill`, `alias`). Both names are configurable with `--cmd`.
+After [shell setup](#shell-integration) there are two commands. **`x`** opens the picker or a session, and **`xctl`** has the rest, such as `list` and `kill`.
 
 ## Why Portal?
 
-zmx keeps sessions alive; getting back into the right one is the chore. Finding it means `zmx list` and a name you half remember. Starting one in the right place means a `cd`, a `zmx attach` and a name to invent. A reboot takes the lot. Bring them back by hand and every command comes back at once, whether you still need it or not.
+zmx keeps your sessions running, and leaves you to find your way back to them. That means `zmx list`, and picking out a name you half remember. Starting one in the right place takes a `cd`, a `zmx attach` and a name to make up. After a restart they have all gone, with everything you had running in them.
 
-Portal folds that into two shell functions and a picker:
+With Portal:
 
-- **One verb to get anywhere.** Open a project by path, alias or zoxide (`x work`). Attach a session by name or glob (`x api`, `x 'api-*'`), or [search](docs/sessions.md#searching-your-sessions) by name, directory or project (`x /api`). New sessions start at the git root, and Portal remembers your projects.
-- **Reboot-safe sessions.** After a reboot your sessions are all still in the list, asleep. Open one and it comes back in its last working directory, with its ANSI scrollback.
-- **Commands come back when you ask.** A session with a [resume hook](docs/resume.md) runs its command again as you open it, so a reboot doesn't start every dev server you ever left open. One you want back at once can be marked eager.
-- **Snooze what can wait.** `z` in the list, or `Alt+Z` inside a session, ends what it runs and keeps the rest. [Open it](docs/sessions.md#snoozing-a-session) next week and it goes straight back into its command.
-- **A keyboard-driven picker.** It paints its own canvas, with every key on `?`. Six themes ship, matched to your terminal's background unless you pin one; drop-in `.theme` files restyle every screen, and `NO_COLOR` is honoured.
-- **What each session is doing.** The list says which agents are asking, finished, working or idle, and for how long. The ones waiting on you come first, and it follows them while it's open.
+- **`x` gets you anywhere.** Give it a path, an alias or a folder [zoxide](https://github.com/ajeetdsouza/zoxide) knows (`x work`) for a new session at the git root. Give it a session's name, a glob or [a search](docs/sessions.md) (`x api-Rf4TmZ`, `x 'api-*'`, `x /api`) to go back to one.
+- **Sessions outlast a restart.** Every one is still in the list afterwards, asleep until you open it. It comes back in the directory you were last in, with its scrollback, colours and all.
+- **Commands come back when you ask.** Give a session a [resume hook](docs/resume.md), the command it runs as it comes back. It runs as you open the session, so a restart doesn't start every dev server you ever left open. Set one to eager and it comes back by itself.
+- **So do your agent's conversations.** With [one line in its settings](docs/resume.md), a coding agent keeps its session's resume hook on the conversation it's in. The session then opens where you left off. Claude Code is the agent we've tried.
+- **Snooze what can wait.** `z` in the list, or `Alt+Z` inside a session, ends what runs in it. The session keeps its place, its scrollback and its resume hook. [Open it](docs/sessions.md) next week, and if it has a hook its command runs again.
+- **A keyboard-driven picker.** It paints its own canvas, with every key on `?`. Six themes ship, matched to your terminal's background unless you choose one; drop-in `.theme` files restyle every screen, and `NO_COLOR` is honoured.
+- **What each session is doing.** For [the agents that report it](docs/how-it-works.md), the list says which are asking, finished, working or idle, and for how long. The ones waiting on you come first, and it follows them while it's open.
 - **Your agent can run it too.** Ask your coding agent to [start, snooze, list or group](docs/commands.md#portal-setup-and-portal-agent) sessions. `portal agent` tells it how, and `portal setup` tells it how to set Portal up.
-- **Groups.** One key orders the list by state, by group or by most recent. Link a folder to a group, and every project under it is in that group, a worktree's sessions with its repository's.
+- **Groups.** `s` orders the list by state, by group or by most recent. Link a folder to a group, and every project under it is in that group. A git worktree's sessions stay with its repository's.
 - **Scrollback preview.** `Space` opens any session's screen and scrollback beside the list, kept live while it's open, without attaching.
-- **Multi-window open.** `x work api db`, or sessions marked with `m` in the picker, open each in its own terminal window, so a post-reboot window layout is back in one command. Ghostty works out of the box, and other terminals through a [`terminals.json` recipe](docs/custom-terminals.md).
-- **One terminal at a time.** Opening a session takes it from any other terminal showing it, so it is drawn for yours from the first frame.
+- **Several windows at once.** `x 'api-*'` opens each session it matches in its own window, as `m` in the list does those you pick. So one command puts back the windows a restart closed. Ghostty works out of the box, and other terminals through a [`terminals.json` recipe](docs/custom-terminals.md).
+- **One terminal at a time.** Open a session here, and any other terminal showing it lets it go, so it's drawn at your terminal's size.
 
 ## Screenshots
 
 <div align="center">
-<img src="art/portal-tour.webp" alt="Portal feature tour: the list by state and by group, one group shown alone, the preview beside the list, a session snoozed, found and opened again, and one started from the card" width="840">
+<img src="art/portal-tour.webp" alt="Portal feature tour: the list by state, by group and by most recent, one group shown alone, the preview beside the list, a session snoozed, found and opened again, and one started from the card" width="840">
 </div>
 
-The full tour: which sessions wait on you, the list by group, one group alone, and a preview beside the list. Then one session is snoozed, found and opened again, and another is started from the card. Each still below opens the page that covers it.
+The tour: which sessions wait on you, the list by group, one group alone, and a session's screen beside the list. Then one session is snoozed, found and opened again, and another is started from the card. Each still below opens the page that covers it.
 
 |  |  |
 |:---:|:---:|
 | <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group, each group counting what its sessions are doing" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="A session asking a question, its screen previewed beside the list" width="430"></a><br>**Preview, beside the list** |
-| <a href="docs/resume.md#lazy-or-eager"><img src="art/loading.webp" alt="The loading screen, bringing back two of three sessions" width="430"></a><br>**After a restart, only what you marked eager** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Every key, on `?`** |
+| <a href="docs/resume.md#lazy-or-eager"><img src="art/loading.webp" alt="The loading screen, bringing back two of three sessions" width="430"></a><br>**After a restart, only what you set to eager** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Every key, on `?`** |
 | <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | <a href="docs/picker.md#editing-a-project"><img src="art/edit-project.webp" alt="A project's card, with its name, aliases and group" width="430"></a><br>**Edit project: name, aliases, group** |
 | <a href="docs/picker.md#finding-a-session"><img src="art/filtering.webp" alt="Finding a session, sleeping ones among them" width="430"></a><br>**Find as you type, asleep or not** | <a href="docs/picker.md#starting-a-session"><img src="art/new-session.webp" alt="The card that starts a session, listing the folder Portal was opened in, then projects by when they were last used" width="430"></a><br>**Start a session, on `n`** |
 
@@ -66,7 +67,7 @@ The six built-in themes: Tokyo Night, Tokyo Night Day, Nord, Nord Wave, GitLab D
 
 ## Install
 
-You need macOS and **[zmx](https://github.com/neurosnap/zmx)** 1.0.1 or later. [zmx](docs/how-it-works.md#zmx) says what Portal refuses, and why. Building from source needs **Go** 1.26+.
+You need macOS and **[zmx](https://github.com/neurosnap/zmx)** 1.0.1 or later. [How it works](docs/how-it-works.md) says what Portal refuses, and why. Building from source needs **Go** 1.26+.
 
 ```bash
 brew install neurosnap/tap/zmx leeovery/tools/portal
@@ -80,19 +81,24 @@ go install github.com/leeovery/portal@latest
 
 `go install` builds Portal alone: install zmx separately, with `brew install neurosnap/tap/zmx` or from [zmx's getting started guide](https://zmx.sh/getting-started).
 
-Or have your coding agent set it up: once Portal is installed, ask it to run `portal setup` and follow it.
+Once Portal is installed, your coding agent can do the rest: ask it to run `portal setup` and follow it.
 
 To take Portal off again, see [Removing Portal](docs/commands.md#removing-portal).
 
 ## Quick start
 
-```bash
-# In ~/.zshrc: defines x and xctl.
-# The bash and fish lines are below.
-eval "$(portal init zsh)"
+Add this to `~/.zshrc`, or [the line for bash or fish](#shell-integration), then start a new shell:
 
-# The picker. Arrows move, / finds, Space previews
-# and Enter opens.
+```bash
+eval "$(portal init zsh)"
+```
+
+Then:
+
+```bash
+# The picker. Its list is empty the first time:
+# press n, then Enter, for a session in this folder.
+# Later, arrows move, / finds and Enter opens.
 x
 
 # A new session at the repository's root
@@ -101,10 +107,10 @@ x ~/Code/api
 # The same, with a command running in it
 x ~/Code/api -e "make dev"
 
-# Later, search your sessions
+# Go back to one: search your sessions
 x /api
 
-# Name a path, then open it by that name
+# Name a path, then start sessions by that name
 xctl alias set work ~/Code/work
 x work
 
@@ -115,28 +121,29 @@ xctl hook set --on-resume "make dev"
 xctl doctor
 ```
 
-Your sessions are saved as you work. After a reboot they are all in the list, asleep, and each comes back as you open it.
+A session is named after its project, with a short random ending, such as `api-Rf4TmZ`. `xctl list --long` shows the name beside its label, which is yours to change. `xctl kill` takes the name.
+
+Your sessions are saved as you work, so there's nothing to do before a restart.
 
 While attached, `Alt+D` detaches back to the picker. On macOS the terminal must send Option as Alt for Portal's keys; see [Keys in a session](docs/sessions.md#keys-in-a-session).
 
 ## Shell integration
 
-`portal init` prints the shell functions. Add one line to your shell profile:
+`portal init` prints the functions `x` and `xctl`. Add one line to your shell profile, then start a new shell:
 
 ```bash
-# zsh
+# zsh, in ~/.zshrc
 eval "$(portal init zsh)"
 
-# bash
+# bash, in ~/.bash_profile, or in ~/.bashrc
+# if ~/.bash_profile sources that
 eval "$(portal init bash)"
 
-# fish
+# fish, in ~/.config/fish/config.fish
 portal init fish | source
 ```
 
-This defines **`x`**, which launches Portal (the picker, or opening a target), and **`xctl`**, which runs Portal's subcommands (`list`, `kill`, `alias` and the rest).
-
-As you leave Portal, `x` puts your shell in the directory the last session you left was working in. If you attached nothing, it stays where it was. [Where you land](docs/commands.md#x-open) has the rest.
+As you leave Portal, `x` puts your shell in the directory the last session you left was working in. If you attached nothing, it stays where it was. [Commands](docs/commands.md) has the rest.
 
 Name the functions something else with `--cmd`:
 
@@ -147,13 +154,11 @@ eval "$(portal init zsh --cmd p)"
 
 ## How it works
 
-Portal runs `zmx attach` itself and stays running while you're attached, watching for its own keys. A daemon in a hidden `_portal-saver` session saves what changes in your sessions, and hears what the agents in them say they're doing.
+Portal runs `zmx attach` itself and stays running while you're attached, watching for its own keys. Its save daemon, in a hidden session named `_portal-saver`, saves what changes in your sessions, and hears what the agents in them say they're doing.
 
-After a reboot, the first command that needs your sessions brings the saver back, and the sessions whose [resume hook is eager](docs/resume.md#lazy-or-eager). Every other session is asleep, with nothing of it running, until you open it. [How it works](docs/how-it-works.md) has the whole of it.
+After a restart, the first command that needs your sessions starts the save daemon again, and brings back the sessions whose [resume hook is eager](docs/resume.md). Every other session is asleep, with nothing of it running, until you open it. [How it works](docs/how-it-works.md) has the whole of it.
 
 ## Commands
-
-The examples use the default `x` / `xctl` names; with `--cmd p`, use `p` and `pctl`. You can also call the `portal` binary directly.
 
 | Command | What it does |
 |---|---|
@@ -167,7 +172,7 @@ The examples use the default `x` / `xctl` names; with `--cmd p`, use `p` and `pc
 | [`xctl alias`](docs/commands.md#xctl-alias) | Sets, removes and lists path aliases |
 | [`xctl group`](docs/commands.md#xctl-group) | Puts projects in groups, one at a time or a folder at a time |
 | [`xctl hook`](docs/commands.md#xctl-hook) | Registers, removes and lists resume hooks |
-| [`xctl doctor`](docs/commands.md#xctl-doctor) | Reports Portal's health; `--fix` makes the low-stakes repairs, and deletes every log from before today |
+| [`xctl doctor`](docs/commands.md#xctl-doctor) | Reports Portal's health; `--fix` clears out what is stale, and deletes every log from before today |
 | [`xctl version`](docs/commands.md#xctl-version) | Prints Portal's version |
 | [`xctl theme export`](docs/commands.md#xctl-theme-export) | Prints a theme's file, to start your own from |
 | [`portal init`](docs/commands.md#portal-init) | Prints the shell integration |
@@ -180,31 +185,48 @@ Every command and flag is in [Commands](docs/commands.md).
 ## Documentation
 
 - [The picker](docs/picker.md): its keys, the session list, finding a session, starting one, editing a project, groups, the scrollback preview, and multi-select
-- [Sessions](docs/sessions.md): opening a session, the search form, aliases and zoxide, keys in a session, and one terminal at a time
-- [Resume hooks](docs/resume.md): bringing commands back after a reboot
-- [How it works](docs/how-it-works.md): zmx and its directory, the saver, and restoration after a reboot
-- [Commands](docs/commands.md): every command and flag
+- [Sessions](docs/sessions.md): opening a session, sleeping and snoozing, searching them, aliases and zoxide, keys in a session, and one terminal at a time
+- [Resume hooks](docs/resume.md): the command a session runs as it comes back, and keeping an agent's conversation
+- [How it works](docs/how-it-works.md): what Portal does with zmx, how it saves your sessions and hears your agents, and what comes back after a restart
+- [Commands](docs/commands.md): every command, flag and exit status, and having your agent run Portal
 - [Configuration](docs/configuration.md): the config files and their paths, `prefs.json`, the attach keys, logging and privacy
-- [Themes](docs/theming.md): the colour roles, the `.theme` format, and the light/dark pair
+- [Themes](docs/theming.md): choosing one, writing your own, and the light and dark pair
 - [Custom terminals](docs/custom-terminals.md): `terminals.json` recipes for opening windows on terminals other than Ghostty
-- [Troubleshooting](docs/troubleshooting.md): `doctor`, `doctor --fix`, the messages Portal gives as it starts, and the logs
+- [Troubleshooting](docs/troubleshooting.md): sessions that don't come back, marks that are wrong, `xctl doctor`, the messages Portal gives as it starts, and the logs
 
 ## Coming from 1.1.5
 
-Your running sessions, labels, aliases, themes and resume hooks all carry on. A terminal with Portal open keeps the old version until you leave it, so press `Alt+Shift+D` in each and run `x` again. What you'll meet:
+Your running sessions, labels, aliases, themes and resume hooks all carry on. A terminal with Portal open keeps the old version until you leave it, so press `Alt+Shift+D` in each and run `x` again. This version changes `projects.json` so that 1.1.5 can't read it: copy it first if you may go back. What you'll meet:
 
-- **Nothing resumes until you open it.** The resume panel has gone. After a restart every session is [asleep](docs/sessions.md#sleeping-sessions), and opening one runs its resume command straight away. A session still waiting on the old panel is put to sleep by the first `x`.
-- **`resume_mode` still takes `lazy` or `eager`,** and so does a hook of its own. [`lazy`](docs/resume.md#lazy-or-eager), the default, now means asleep until you open it. `eager` still brings the session back and runs its command by itself.
-- **Your tags are groups now.** A project is in [one group](docs/picker.md#groups) at most, so one with several tags took its first. The others are groups too, without that project in them. `portal.log` names them, on the lines with `op=migrate`.
-- **A resume script of your own gives way to one line.** If your agent runs a script that hands Portal its conversation, take the script out of the agent's settings and put [Portal's own line](docs/resume.md#an-agents-conversations) there. Leave both in, and whichever runs last wins.
-- **The Projects page has gone.** `n` opens a card to [start a session](docs/picker.md#starting-a-session) in any project, and `e` edits the highlighted session's project. `x` does nothing on the list.
-- **The list has new orders.** `s` steps through by state, by group and most recent. A list you left by tag opens by group, and any other opens by state.
-- **Two keys changed under your fingers.** The [preview](docs/picker.md#scrollback-preview) now opens beside the list, and `Shift+↑` and `Shift+↓` scroll it. `k` no longer does: it asks to kill the session.
-- **`Alt+Z` snoozes the session you're in.** If you had bound it to another action, that action is back on its default key until you [bind `snooze`](docs/configuration.md#rebinding-the-attach-keys) to something else.
+- **Nothing resumes until you open it.** The resume panel has gone. After a restart your sessions are [asleep](docs/sessions.md), and opening one runs its resume command straight away. One still waiting on the old panel is put to sleep by the first `x`.
+- **The panel's discard has gone with it.** To drop a sleeping session's command without running it, use `xctl hook rm --on-resume --key <name>`.
+- **`lazy` now means asleep until you open it.** It is still the default, in `resume_mode` and for a hook of its own, and [`eager`](docs/resume.md) still runs the command by itself.
+- **The list has new orders,** and by project isn't one. `s` steps through by state, by group and most recent. To see one project's sessions, find it by name with `/`.
+- **Finding isn't fuzzy.** What you type has to be there as you typed it, whatever its case. It looks in the project and the group too.
+- **The two dots have gone.** Each row starts with [a mark](docs/picker.md) for what its session is doing. An agent already running shows `$`, as a shell does, until you start it again.
+- **Your tags are groups now.** A project is in one group at most, so one with several tags took its first. The others are groups too, without that project in them. The first change to `projects.json`, such as starting a session, writes them to the log, perhaps some days ago:
+
+  ```bash
+  grep -h 'its other tags are' \
+    ~/.config/portal/state/portal.log.*
+  ```
+
+- **The Projects page has gone.** `n` opens a card to start a session in any project, so a new one in this folder is `n`, then `Enter`. `e` edits the highlighted session's project, and `d` on its card deletes the project. `x` does nothing on the list.
+- **A glob or a search finds sleeping sessions too.** `x 'api-*'` and `x /api` looked only at running ones, and now bring back those asleep.
+- **`Alt+Z` snoozes the session you're in,** so it no longer reaches the program there. If you had bound it to another action, that action is back on its default key until you [bind `snooze`](docs/configuration.md) to something else.
+- **A resume script of your own gives way to one line.** If your agent runs a script that hands Portal its conversation, take the script out of the agent's settings and put [Portal's own line](docs/resume.md) there. Leave both in, and whichever runs last wins.
 - **`xctl list` prints sleeping sessions too,** after the running ones, so check any script that reads it. `--long` has new columns after the old ones.
-- **An agent already running shows `$`,** as a shell does, until you start it again.
 
-1.1.5 can't read `projects.json` once this version has changed it. If you may go back, copy that file first.
+### The preview's keys
+
+`Space` opens the [preview](docs/picker.md) beside the list, whose own keys still work, and closes it.
+
+| Key | In 1.1.5 | Now |
+|---|---|---|
+| `j` / `k` | Scroll the preview | `Shift+↓` / `Shift+↑` do. `j` does nothing, and `k` asks to kill the session |
+| `Esc` | Close the preview | Quit, with nothing else to clear |
+
+In a terminal under 100 columns wide the preview takes the whole screen, as it did. There `Esc` still closes it, and `k` does nothing.
 
 ## Coming from the tmux version
 

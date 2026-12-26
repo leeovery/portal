@@ -19,7 +19,7 @@ Portal resolves its config directory using XDG: `$XDG_CONFIG_HOME/portal/` if se
 | [`projects.json`](#projectsjson) | Remembered project directories | `PORTAL_PROJECTS_FILE` |
 | [`hooks.json`](#hooksjson) | Per-session resume hooks | `PORTAL_HOOKS_FILE` |
 | [`prefs.json`](#prefsjson) | UI preferences, the resume mode and the attach keys | `PORTAL_PREFS_FILE` |
-| [`terminals.json`](#terminalsjson) | Host-terminal window recipes | `PORTAL_TERMINALS_FILE` |
+| [`terminals.json`](#terminalsjson) | How to open a window in your terminal | `PORTAL_TERMINALS_FILE` |
 | [`themes/`](#themes) | Drop-in theme files | `PORTAL_THEMES_DIR` |
 | [`state/`](#state) | Saved sessions and scrollback, and Portal's log | `PORTAL_STATE_DIR` |
 
@@ -63,7 +63,7 @@ Your settings, and what the picker remembers between one opening and the next:
 | `session_list_mode` | the session list's [order](picker.md#the-session-list) last used: `by-state`, `by-group` or `most-recent`. The `by-tag` of 1.1.5 reads as `by-group`, and anything else as `by-state` |
 | `preview_open` | whether you left the [preview](picker.md#scrollback-preview) open beside the list |
 | `folds` | the groups you have [folded](picker.md#by-group), and those whose sleeping sessions you have opened |
-| `theme`, or `theme_light` / `theme_dark` | a pinned theme, or the light/dark pair; see [Theme](#theme) |
+| `theme`, or `theme_light` / `theme_dark` | one theme, or the light and dark pair; see [Theme](#theme) |
 | `resume_mode` | when a resume hook that names no mode of its own runs: `lazy`, as you open its session, or `eager`, by itself after a restart. `lazy` unless you set it; see [Lazy or eager](resume.md#lazy-or-eager) |
 | `keys` | the attach keys; see [Rebinding the attach keys](#rebinding-the-attach-keys) |
 | `appearance`, `theme_migrated` | Portal's own: an older version's theme setting, and whether it has been carried over. Leave them be |
@@ -82,19 +82,19 @@ Saved sessions and their scrollback, which [sleeping sessions](sessions.md#sleep
 
 | Entry | What it is |
 |---|---|
-| `sessions.json` | the session index: each session's label, directories, project and creation, and when a restart or a crash last stopped them |
-| `scrollback/*.bin` | each session's saved scrollback, a file per creation |
-| `scrollback/*.screen` | the last screen of a full-screen program a session was running, for its [preview](picker.md#scrollback-preview), a file per creation |
+| `sessions.json` | the session index: each session's label, directories and project, when it was made, and when a restart or a crash last stopped them |
+| `scrollback/*.bin` | each session's saved scrollback, a new file each time it is made again |
+| `scrollback/*.screen` | the last screen of a full-screen program a session was running, for its [preview](picker.md#scrollback-preview), kept the same way |
 | `agents.json` | what each session's agent, and each part of its work, last [said it was doing](how-it-works.md#hearing-agents), since when, and which process said so |
 | `looked/` | when you last opened or left each session |
-| `daemon.pid`, `daemon.version` | liveness markers |
+| `daemon.pid`, `daemon.version` | which save daemon is running, and its version |
 | `saver-seen` | when the save daemon last saw your sessions running, and the id of the boot it was in |
-| `bootstrapped` | the record that the last bootstrap finished |
+| `bootstrapped` | the record that Portal last started in full, and finished |
 | `zmx-dir` | the zmx directory this state belongs to; see [The zmx directory](how-it-works.md#the-zmx-directory) |
 | `restoring`, `hydrating/`, `snoozing/` | flags raised while sessions are brought back or put to sleep |
 | `*.lock` | lock files |
 | `runners/` | an entry and a control socket for each attached Portal, and in `takes/` who last [took each session](sessions.md#one-terminal-at-a-time) |
-| `spawn-acks/` | each new window's receipt, cleaned once its burst counts it |
+| `spawn-acks/` | each new window's receipt, removed once it's counted |
 | `portal.log`, `portal.log.*` | structured, rotating diagnostics; see [Logging](#logging) |
 
 See [Privacy](#privacy) for what the saved state can hold.
@@ -130,7 +130,7 @@ Every colour Portal draws comes from the active theme, painted onto its own canv
 
 - Six themes ship: `tokyo-night`, `tokyo-night-day`, `nord`, `nord-wave`, `gitlab-dark-grey`, and `horizon`.
 - By default Portal picks a light or dark one by asking your terminal what colour its background is, falling back to dark if the terminal doesn't answer.
-- Press `t` in the picker to choose a theme, or set `"theme": "<slug>"` in `prefs.json` to pin one whatever the terminal looks like.
+- Press `t` in the picker to choose a theme, or set `"theme": "<slug>"` in `prefs.json` to have one whatever the terminal looks like.
 - Your own themes are `.theme` files dropped into the themes directory.
 - Setting `NO_COLOR` to any non-empty value disables the canvas and renders on your terminal's native colours. With no colour to theme, `t` is unavailable there.
 
