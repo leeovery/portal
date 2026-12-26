@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -83,6 +84,8 @@ type SessionCreator struct {
 	backend Backend
 	gen     IDGenerator
 	shell   string
+	// under is the argv every command runs under, its own following it.
+	under []string
 }
 
 // NewSessionCreator resolves the user's shell from $SHELL at construction time.
@@ -96,6 +99,15 @@ func NewSessionCreator(git GitResolver, store ProjectStore, b Backend, gen IDGen
 	}
 }
 
+// Under is a copy of sc that runs each session's command under helper, a program
+// and its arguments, which is handed the command's own argv after them. A
+// session with no command runs its shell with no helper.
+func (sc *SessionCreator) Under(helper ...string) *SessionCreator {
+	c := *sc
+	c.under = helper
+	return &c
+}
+
 // Create makes a detached session at dir's git root, in the project that is in,
 // which is remembered. A non-empty command runs in the session's shell.
 func (sc *SessionCreator) Create(ctx context.Context, dir string, command []string) (Created, error) {
@@ -107,7 +119,11 @@ func (sc *SessionCreator) Create(ctx context.Context, dir string, command []stri
 	if err != nil {
 		found = ""
 	}
-	made, err := sc.mint(ctx, sc.remember(root, found), root, ShellCommand(command, sc.shell))
+	argv := ShellCommand(command, sc.shell)
+	if len(argv) > 0 {
+		argv = slices.Concat(sc.under, argv)
+	}
+	made, err := sc.mint(ctx, sc.remember(root, found), root, argv)
 	if err != nil {
 		return Created{}, err
 	}

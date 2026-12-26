@@ -1,0 +1,103 @@
+Using Portal
+
+Portal keeps terminal sessions on zmx: they run on with no terminal open, and
+come back after a restart. This guide is for a coding agent running Portal for the
+user. If Portal isn't set up yet, follow portal setup.
+
+
+Look first
+
+    portal list --long
+
+Run this before you start, snooze or name any session, every time: the user opens
+and ends sessions too. It prints a line for each, those running first. Its columns
+are four spaces apart:
+
+    1  name         never changes, and no two sessions share one
+    2  label        what the user calls it, or its name if it has none
+    3  terminal     attached if somebody has it open, or detached
+    4  folder
+    5  state        working, asking (it waits on the user), finished, idle,
+                    shell (no agent has said anything), or asleep
+    6  started      when it was made, or last brought back, in UTC
+    7  last used    when somebody last had it open, in UTC
+
+A - is a column that isn't known. A session that doesn't answer has only its name
+and "not answering": leave it alone, and tell the user.
+
+The user says a label, or a rough name. Find its line, and use the exact name from
+its first column. If two lines could be it, ask which. portal current prints the
+label of the session you are in, and $ZMX_SESSION its name.
+
+
+Start one in the background
+
+    portal start -s api-Rf4TmZ
+    portal start -p ~/Code/api
+    portal start -p ~/Code/api --label "api tests" -- npm test
+
+This never opens a window and never moves the user's terminal. Always say which kind
+you mean:
+
+    -s <exact name>    a session that exists: a sleeping one is brought back, and one
+                       already running is left as it is
+    -p <exact folder>  always a new session, at the root of the folder's git repository
+
+Never pass a loose word, such as portal start api. It's looked up as a name, then a
+path, an alias and a place the user has been, so it can start a session you didn't
+mean.
+
+What follows -- is the command a new session runs, each argument passed on as it is.
+Give a new session a --label, so the user can tell what it's for. It prints a line for
+each session, tab-separated: its name, its folder, and new, brought back or already
+running. Tell the user the name and the folder. With a command it can take 10 seconds
+to return.
+
+To start Claude Code on a piece of work:
+
+    portal start -p ~/Code/api --label "fix the login test" -- claude "Fix the login test"
+
+To fork the conversation you are in, if you are Claude Code, from the folder it was
+started in. The fork goes on from here, and yours is left as it is:
+
+    portal start -p . --label "try it with a queue" -- claude --resume "$CLAUDE_CODE_SESSION_ID" --fork-session
+
+
+Put one to sleep
+
+    portal snooze api-Rf4TmZ
+
+This ends what the session runs and keeps the rest: its name, label, scrollback, folder
+and resume command. It comes back when the user opens it, or with portal start -s. It
+takes exact names or labels, several at once.
+
+A session whose agent is working is left running, and the line says so. Ask the user
+before you add --force. The session you are in sleeps only if you name it, and you end
+with it.
+
+
+Put a mistake right
+
+Started the wrong one? Snooze it. Never run portal kill unless the user asks you to
+kill that session: it deletes the session and all Portal saved of it, for good.
+
+
+Names and groups
+
+    portal rename api tests                 labels the session you are in
+    portal group list                       the groups, their folders and projects
+    portal group link harbour ~/Code/harbour
+                                            puts every project under a folder in a group
+    portal group add work api               puts one project in a group
+
+
+Leave to the user
+
+- portal open takes over a terminal: the user runs it, as x. To hand them a session,
+  give them the line: x -s api-Rf4TmZ
+- zmx itself, and sessions whose names start with _, which are Portal's own.
+
+
+If something is wrong
+
+portal doctor says what, and changes nothing. portal <command> --help has every flag.

@@ -8,6 +8,8 @@ The examples use the default `x` / `xctl` function names that [`portal init`](#p
 |---|---|---|
 | [Opening](#opening) | [`x`](#x-open) | Opens the picker, or a session, path, alias or zoxide match; several targets open several windows. |
 | [Sessions](#sessions) | [`xctl list`](#xctl-list) | Lists your sessions, running and asleep. |
+| | [`xctl start`](#xctl-start) | Gets sessions running in the background, leaving your terminal where it is. |
+| | [`xctl snooze`](#xctl-snooze) | Puts sessions to sleep, to come back when they're opened. |
 | | [`xctl kill`](#xctl-kill) | Kills a session, and everything Portal saved for it. |
 | | [`xctl rename`](#xctl-rename) | Sets the current session's label. |
 | | [`xctl current`](#xctl-current) | Prints the current session's label. |
@@ -18,6 +20,8 @@ The examples use the default `x` / `xctl` function names that [`portal init`](#p
 | | [`xctl version`](#xctl-version) | Prints Portal's version. |
 | [Themes](#themes) | [`xctl theme export`](#xctl-theme-export) | Prints a theme's file. |
 | [Setting up and taking down](#setting-up-and-taking-down) | [`portal init`](#portal-init) | Prints the shell integration. |
+| | [`portal setup`](#portal-setup-and-portal-agent) | Prints how to set Portal up, for a coding agent to follow. |
+| | [`portal agent`](#portal-setup-and-portal-agent) | Prints how to use Portal, for a coding agent to follow. |
 | | [`portal uninstall`](#portal-uninstall) | Stops Portal's save daemon, leaving your sessions and config. |
 
 ## Opening
@@ -65,7 +69,7 @@ x work api ~/Code/new                # open three surfaces at once (see below)
 
 ### `xctl list`
 
-Lists your sessions, running ones first, then those [asleep](sessions.md#sleeping-sessions). Portal's own are hidden. In the long form a session that does not answer is marked `not answering`, and one asleep ends in `asleep`.
+Lists your sessions, running ones first, then those [asleep](sessions.md#sleeping-sessions). Portal's own are hidden.
 
 ```bash
 xctl list                            # auto-detect format
@@ -75,10 +79,77 @@ xctl list --short                    # names only
 
 | Flag | Description |
 |---|---|
-| `--long` | Full session details (name, label, attached or detached, directory, and `asleep`) |
+| `--long` | Full session details, in the columns below |
 | `--short` | Session names only, one per line |
 
 With neither flag, the long form goes to a terminal and names alone go to a pipe. `--long` and `--short` can't be given together.
+
+The long form is for scripts and agents to read too. Its columns are four spaces apart, and each keeps its place:
+
+| Column | What it holds |
+|---|---|
+| 1. Name | The session's name, which never changes |
+| 2. Label | Its [label](sessions.md#labels), or its name when it has none |
+| 3. Terminal | `attached` while a terminal has it open, else `detached` |
+| 4. Folder | The directory Portal made it in, or the one its work was last in when Portal didn't make it |
+| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, `finished` or `idle`. `shell` when nothing has said, and `asleep` for a [sleeping session](sessions.md#sleeping-sessions) |
+| 6. Started | When it was made, or last brought back |
+| 7. Last used | When a terminal last opened or left it: the moment of the listing while one has it open |
+
+Times are UTC, as `2026-10-30T09:15:00Z`. A column Portal doesn't know holds `-`. A session that doesn't answer has its name, then `not answering`, and nothing more.
+
+### `xctl start`
+
+Gets a session running in the background. Nothing opens, and the terminal it is typed in stays where it is, inside a session or out.
+
+```bash
+xctl start -s api-Rf4TmZ                                  # bring a sleeping session back
+xctl start -p ~/Code/api                                  # a new session in a folder
+xctl start -p ~/Code/api --label "api tests" -- npm test  # ...labelled, running a command
+xctl start 'api-*'                                        # each session a pattern matches
+xctl start                                                # a new session in this folder
+```
+
+A target is what [`x`](#x-open) takes, found by the same rules, but for a search. A sleeping session is brought back, a path, alias or zoxide match gets a new session, and one already running is left exactly as it is, whoever has it open. Give a script or an agent `-s` or `-p`, never a bare word, which may find something you didn't mean.
+
+| Flag | Description |
+|---|---|
+| `-s, --session <name/glob>` | A session, running or asleep; never makes one |
+| `-p, --path <dir>` | A new session at the directory's git root |
+| `-a, --alias <key/glob>` | A new session at the aliased directory's git root |
+| `-z, --zoxide <query>` | A new session at the git root of zoxide's best match |
+| `--label <text>` | Labels the session it makes; for one new session alone |
+| `-- <command>` | What a new session runs. Several arguments reach the program as they were given; one alone is a line of shell. It can't be given to a session there already |
+
+The four pins can be repeated and mixed. It prints one line for each session, tab-separated, as soon as that session runs:
+
+| Column | What it holds |
+|---|---|
+| 1. Name | The session's exact name |
+| 2. Folder | The folder [`xctl list --long`](#xctl-list) shows for it |
+| 3. What was done | `new`, `brought back` or `already running` |
+
+- **A target that finds nothing starts none of them**, and the error names each one that missed. Nor does a line Portal refuses, such as a label for two sessions.
+- **One that fails as it starts doesn't stop the rest.** Why goes to standard error, and the exit code is non-zero.
+- **A program is heard with nobody watching.** A coding agent asks once, as it starts, whether its terminal reads what it says it's doing. So Portal attaches a terminal of its own that nobody sees, answers, and leaves. That takes until the program asks, and at most 10 seconds, so a command that never asks holds `start` up for all 10. Open the session meanwhile and it is yours at once.
+
+### `xctl snooze`
+
+Puts sessions to sleep; see [Snoozing a session](sessions.md#snoozing-a-session).
+
+```bash
+xctl snooze api-Rf4TmZ web-x2Lq9b
+xctl snooze "api tests" --force
+```
+
+| Flag | Description |
+|---|---|
+| `--force` | Snooze a session even while its agent is working |
+
+- **A session goes by its exact name or its exact label**, never by part of one or by a pattern. A label several sessions share snoozes none of them, and the error names them.
+- **One whose agent is working is left running**, since the command can't ask first as the picker does, and so is one when Portal can't read what its agent is doing. `--force` snoozes both.
+- **The session it is run in** sleeps only if you name it, and goes last.
+- It prints one line for each session, tab-separated: the name, then `snoozed` or `already asleep`. Why one wasn't snoozed goes to standard error and stops none of the rest. It exits `0` only if every session you named is asleep.
 
 ### `xctl kill`
 
@@ -233,6 +304,17 @@ portal init bash --cmd p
 | Flag | Description |
 |---|---|
 | `--cmd <name>` | Name the functions `<name>` and `<name>ctl` rather than `x` and `xctl`; `portal` is refused, since a function of that name would hide the binary |
+
+### `portal setup` and `portal agent`
+
+Two guides for a coding agent, as plain text. Neither starts, changes or reads anything of yours.
+
+```bash
+portal setup             # how to set Portal up on this machine
+portal agent             # how to list, start and snooze sessions for you
+```
+
+Ask your agent to run `portal setup` and follow it. It checks zmx, adds the shell line, adds the [start hook](resume.md#an-agents-conversations) that keeps the agent's conversations, and saves a short skill that sends the agent to `portal agent` whenever you ask it about your sessions. Claude Code is the agent it has been tried with.
 
 ### `portal uninstall`
 

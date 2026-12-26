@@ -93,6 +93,8 @@ It reads not evaluable when `prefs.json` can't be read. It never fails.
 These state rather than judge, and none of them fails:
 
 - **`asleep sessions`:** how many of your sessions are [asleep](sessions.md#sleeping-sessions). With no save daemon running, that is every saved session that isn't running. It reads not evaluable, saying why, when the `state's zmx dir` line fails, when the sessions can't be listed or `sessions.json` read, and when doctor can't use the zmx dir.
+- **`reported states`:** how many of your running sessions have an [agent that says what it is doing](how-it-works.md#hearing-agents), out of all those running. A session with a plain shell, or whose agent has gone, isn't counted. It reads not evaluable, saying why, when the `state's zmx dir` line fails, and when the sessions can't be listed or `agents.json` read.
+- **`resume commands`:** how many [resume hooks](resume.md) are stored, stale ones among them. It reads not evaluable when the `stale hooks` line fails.
 - **`host terminal`:** the detected terminal's name and whether Portal supports it, or `unsupported` with why: a remote session, or a terminal Portal can't tell. On an unsupported terminal the picker's banner names its bundle id, the key to copy into [`terminals.json`](custom-terminals.md). It is left out when doctor can't bind the zmx dir.
 - **`resume mode`:** the install's resume mode, `eager` or `lazy`; the shipped default `lazy` whenever `prefs.json` sets none.
 

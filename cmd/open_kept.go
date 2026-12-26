@@ -81,13 +81,20 @@ func openKeptOr(cmd *cobra.Command, name string, command []string, instead func(
 // bringBackNamed brings back the kept session named name, and reports whether
 // it is there to attach: it isn't when it is kept no longer.
 func bringBackNamed(cmd *cobra.Command, name string) (there bool, err error) {
-	brought, err := bringBackFunc(noticingWaits(cmd), name)
+	brought, err := broughtBack(noticingWaits(cmd), name)
+	return err == nil && brought != restore.NoLongerKept, err
+}
+
+// broughtBack brings back the kept session named name, and is what became of
+// it, one that can't be worded by the label its entry shows.
+func broughtBack(ctx context.Context, name string) (restore.Brought, error) {
+	brought, err := bringBackFunc(ctx, name)
 	if err != nil {
 		_, idx, _ := savedIndex()
 		e, _ := idx.Lookup(name)
-		return false, notBroughtBack(cmp.Or(e.ShownLabel(), name), err)
+		return 0, notBroughtBack(cmp.Or(e.ShownLabel(), name), err)
 	}
-	return brought != restore.NoLongerKept, nil
+	return brought, nil
 }
 
 // noticingWaits is cmd's context, a long wait for bootstrap.lock told on its

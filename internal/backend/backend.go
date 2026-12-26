@@ -320,6 +320,12 @@ type Backend interface {
 	// live session of exactly this name, or, run inside a session, switches
 	// that session's clients to it, as its Switches says.
 	AttachCommand(ctx context.Context, name string) (Command, error)
+	// UnseenAttach is the process that attaches a terminal of Portal's own,
+	// which nobody sees, to the live session of exactly this name. Unlike
+	// AttachCommand's it attaches that terminal wherever this runs, so inside a
+	// session it never moves that session's terminals. It refuses the session it
+	// runs in, whose own output it would feed back into it.
+	UnseenAttach(ctx context.Context, name string) (Command, error)
 	// Track is command, an attach command, with name set to value in its
 	// environment and tracked: LeaderEnv reports it while the client the
 	// command attaches leads the session. The given command is unchanged.

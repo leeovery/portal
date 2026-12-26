@@ -1,0 +1,246 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+
+	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/sessionindex"
+)
+
+// stageSnoozeLine is stageSnoozable with more in it: web runs too, both twin
+// sessions share a label, night sleeps, and Portal's saver runs.
+func stageSnoozeLine(t *testing.T) (fake *backendtest.Fake, dir string) {
+	t.Helper()
+	fake, dir, _ = stageSnoozable(t)
+	entries := []sessionindex.Entry{
+		{Name: "api-x7Kd9a", Label: "api work", CreatedAt: joinCreated, PID: 4242},
+		{Name: "night-Rf4TmZ", Label: "night shift", CreatedAt: savedBeforeBoot},
+	}
+	for i, name := range []string{"web-aaaaaa", "twin-bbbbbb", "twin-cccccc", "_portal-saver"} {
+		s := backend.Session{Name: name, Dir: "/work", Created: joinCreated, PID: 5000 + i}
+		fake.Add(s)
+		label, _, twin := strings.Cut(name, "-")
+		if !twin || label != "twin" {
+			label = ""
+		}
+		entries = append(entries, sessionindex.Entry{Name: name, Label: label, CreatedAt: s.Created, PID: s.PID})
+	}
+	saveIndex(t, dir, entries...)
+	return fake, dir
+}
+
+// killed is each session ended, in turn.
+func killed(fake *backendtest.Fake) []string {
+	var names []string
+	for _, call := range fake.CallsTo(backendtest.OpKill) {
+		names = append(names, call.Name)
+	}
+	return names
+}
+
+func TestSnoozeCommand(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		args   []string
+		prints string
+		ends   []string
+		fails  []string
+	}{
+		{"by its name", []string{"api-x7Kd9a"}, "api-x7Kd9a\tsnoozed\n", []string{"api-x7Kd9a"}, nil},
+		{"by its label", []string{"api work"}, "api-x7Kd9a\tsnoozed\n", []string{"api-x7Kd9a"}, nil},
+		{"several, each once, in turn", []string{"web-aaaaaa", "api work", "web-aaaaaa", "api-x7Kd9a"}, "web-aaaaaa\tsnoozed\napi-x7Kd9a\tsnoozed\n", []string{"web-aaaaaa", "api-x7Kd9a"}, nil},
+		{"one asleep stays so", []string{"night shift"}, "night-Rf4TmZ\talready asleep\n", nil, nil},
+		{"part of a name is none", []string{"api"}, "", nil, []string{"No session found: api.", "portal list --long"}},
+		{"part of a label is none", []string{"work"}, "", nil, []string{"No session found: work."}},
+		{"another case of a name is none", []string{"API-x7Kd9a"}, "", nil, []string{"No session found: API-x7Kd9a."}},
+		{"a pattern is none", []string{"api-*"}, "", nil, []string{"No session found: api-*. A pattern isn't taken"}},
+		{"a label two share picks neither", []string{"twin"}, "", nil, []string{"2 sessions are labelled twin", "twin-bbbbbb or twin-cccccc"}},
+		{"Portal's own is none", []string{"_portal-saver"}, "", nil, []string{"No session found: _portal-saver."}},
+		{"one that fails stops none after it", []string{"nope", "web-aaaaaa", "twin"}, "web-aaaaaa\tsnoozed\n", []string{"web-aaaaaa"}, []string{"No session found: nope", "labelled twin"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake, dir := stageSnoozeLine(t)
+
+			stdout, _, err := runRootCmd(t, append([]string{"snooze"}, tc.args...)...)
+
+			if stdout.String() != tc.prints {
+				t.Errorf("printed %q, want %q", stdout, tc.prints)
+			}
+			if got := killed(fake); !slices.Equal(got, tc.ends) {
+				t.Errorf("ended %q, want %q alone", got, tc.ends)
+			}
+			if (err != nil) != (tc.fails != nil) {
+				t.Errorf("error = %v, want one saying %q", err, tc.fails)
+			}
+			for _, says := range tc.fails {
+				if err != nil && !strings.Contains(err.Error(), says) {
+					t.Errorf("error = %v, want it saying %q", err, says)
+				}
+			}
+			if slices.Contains(tc.ends, "api-x7Kd9a") {
+				assertSnoozed(t, fake, dir)
+			}
+		})
+	}
+
+	t.Run("a name comes before a label spelled the same", func(t *testing.T) {
+		fake, dir := stageSnoozeLine(t)
+		labelSession(t, dir, backend.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}, "web-aaaaaa")
+
+		if _, _, err := runRootCmd(t, "snooze", "web-aaaaaa"); err != nil {
+			t.Fatal(err)
+		}
+		if got := killed(fake); !slices.Equal(got, []string{"web-aaaaaa"}) {
+			t.Errorf("ended %q, want the session of the name", got)
+		}
+	})
+
+	t.Run("a label one that doesn't answer shares picks neither", func(t *testing.T) {
+		fake, _ := stageSnoozeLine(t)
+		fake.StopAnswering("twin-cccccc")
+
+		_, _, err := runRootCmd(t, "snooze", "twin")
+
+		if err == nil || !strings.Contains(err.Error(), "2 sessions are labelled twin") || len(killed(fake)) != 0 {
+			t.Errorf("error = %v, ended %q; want neither", err, killed(fake))
+		}
+	})
+
+	for name, stage := range map[string]func(t *testing.T, fake *backendtest.Fake, dir string){
+		"the sessions can't be listed": func(_ *testing.T, fake *backendtest.Fake, _ string) {
+			fake.Fail(backendtest.OpList, errors.New("unreadable"))
+		},
+		"sessions.json's labels can't be read": func(t *testing.T, _ *backendtest.Fake, _ string) { blockStateDir(t) },
+	} {
+		t.Run("nothing is snoozed when "+name, func(t *testing.T) {
+			fake, dir := stageSnoozeLine(t)
+			stage(t, fake, dir)
+			if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a"); err == nil || len(killed(fake)) != 0 {
+				t.Errorf("error = %v, ended %q; want a failure and nothing ended", err, killed(fake))
+			}
+		})
+	}
+
+	for name, args := range map[string][]string{"nothing named": nil, "an empty name": {"api-x7Kd9a", ""}} {
+		t.Run(name+" is a usage error", func(t *testing.T) {
+			fake, _ := stageSnoozeLine(t)
+			_, _, err := runRootCmd(t, append([]string{"snooze"}, args...)...)
+			if _, ok := errors.AsType[*UsageError](err); !ok || len(killed(fake)) != 0 {
+				t.Errorf("error = %T %v, ended %q; want a usage error alone", err, err, killed(fake))
+			}
+		})
+	}
+}
+
+func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
+	stage := func(t *testing.T, mark agents.Mark) *backendtest.Fake {
+		t.Helper()
+		fake, dir := stageSnoozeLine(t)
+		stageAgents(t, dir, agents.Records{"api-x7Kd9a": {Created: joinCreated, PID: 4242, Mark: mark, Since: joinCreated, Program: thisProcess(t)}})
+		return fake
+	}
+
+	t.Run("is left running and said to be, and the rest snoozed", func(t *testing.T) {
+		fake := stage(t, agents.Working)
+
+		stdout, _, err := runRootCmd(t, "snooze", "api work", "web-aaaaaa")
+
+		if err == nil || !strings.Contains(err.Error(), "api-x7Kd9a was left running: its program is working. --force") {
+			t.Errorf("error = %v, want it left running, and how to snooze it", err)
+		}
+		if stdout.String() != "web-aaaaaa\tsnoozed\n" || !slices.Equal(killed(fake), []string{"web-aaaaaa"}) {
+			t.Errorf("printed %q, ended %q; want web alone", stdout, killed(fake))
+		}
+	})
+
+	t.Run("goes with --force", func(t *testing.T) {
+		fake := stage(t, agents.Working)
+		if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a", "--force"); err != nil || !slices.Equal(killed(fake), []string{"api-x7Kd9a"}) {
+			t.Errorf("error = %v, ended %q; want it snoozed", err, killed(fake))
+		}
+	})
+
+	for _, mark := range []agents.Mark{agents.Asking, agents.Finished, agents.Idle} {
+		t.Run("one "+mark.String()+" is snoozed", func(t *testing.T) {
+			fake := stage(t, mark)
+			if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a"); err != nil || !slices.Equal(killed(fake), []string{"api-x7Kd9a"}) {
+				t.Errorf("error = %v, ended %q; want it snoozed", err, killed(fake))
+			}
+		})
+	}
+
+	t.Run("one nothing can tell of is left running, but for --force", func(t *testing.T) {
+		fake, dir := stageSnoozeLine(t)
+		if err := os.WriteFile(agents.Path(dir), []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a"); err == nil || !strings.Contains(err.Error(), "nothing says whether its program is working") || len(killed(fake)) != 0 {
+			t.Errorf("error = %v, ended %q; want it left", err, killed(fake))
+		}
+		if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a", "--force"); err != nil || len(killed(fake)) != 1 {
+			t.Errorf("with --force: error = %v, ended %q; want it snoozed", err, killed(fake))
+		}
+	})
+}
+
+// hangingUp has a kill of the current session hang this process up, as the end
+// of the session it runs in does.
+type hangingUp struct {
+	envBackend
+}
+
+func (b hangingUp) Kill(ctx context.Context, name string) error {
+	if name == b.Current() {
+		if err := syscall.Kill(os.Getpid(), syscall.SIGHUP); err != nil {
+			return err
+		}
+	}
+	return b.envBackend.Kill(ctx, name)
+}
+
+func TestSnoozeCommand_TheSessionItRunsIn(t *testing.T) {
+	stage := func(t *testing.T) (*backendtest.Fake, string) {
+		t.Helper()
+		fake, dir := stageSnoozeLine(t)
+		withBackendDeps(t, BackendDeps{Backend: hangingUp{envBackend{Fake: fake, env: attachEnv}}})
+		fake.SetCurrent("api-x7Kd9a")
+		return fake, dir
+	}
+
+	t.Run("is left out unless named", func(t *testing.T) {
+		fake, _ := stage(t)
+		if _, _, err := runRootCmd(t, "snooze", "web-aaaaaa"); err != nil || !slices.Equal(killed(fake), []string{"web-aaaaaa"}) {
+			t.Errorf("error = %v, ended %q; want web alone", err, killed(fake))
+		}
+	})
+
+	t.Run("named, it goes last, and is recorded asleep though its end hangs this up", func(t *testing.T) {
+		fake, dir := stage(t)
+
+		stdout, _, err := runRootCmd(t, "snooze", "api-x7Kd9a", "web-aaaaaa")
+
+		if err != nil || stdout.String() != "web-aaaaaa\tsnoozed\napi-x7Kd9a\tsnoozed\n" {
+			t.Errorf("printed %q, %v; want both snoozed, its own last", stdout, err)
+		}
+		if got := killed(fake); !slices.Equal(got, []string{"web-aaaaaa", "api-x7Kd9a"}) {
+			t.Errorf("ended %q, want its own last", got)
+		}
+		assertSnoozed(t, fake, dir)
+	})
+}
+
+func TestSnoozeCommand_Completion(t *testing.T) {
+	stageSnoozeLine(t)
+	stdout, _, err := runRootCmd(t, "__complete", "snooze", "web-aaaaaa", "ap")
+	if err != nil || !strings.HasPrefix(stdout.String(), "api-x7Kd9a") {
+		t.Errorf("completion = %q, %v; want api-x7Kd9a", stdout, err)
+	}
+}

@@ -208,6 +208,25 @@ func (b *Backend) AttachCommand(ctx context.Context, name string) (backend.Comma
 	return cmd, nil
 }
 
+// UnseenAttach is AttachCommand's zmx attach without the caller's ZMX_SESSION,
+// with which zmx would switch the caller's session, so it asks nothing of that
+// session.
+func (b *Backend) UnseenAttach(ctx context.Context, name string) (backend.Command, error) {
+	if err := CheckAttach(name); err != nil {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: %w", name, err)
+	}
+	if name == b.Current() {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: this runs in it", name)
+	}
+	if _, err := b.askWithin(ctx, name); err != nil {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: %w", name, err)
+	}
+	return backend.Command{
+		Argv: []string{b.binary, "attach", name},
+		Env:  b.env(envPrefix, envSession, envNoDetachKey),
+	}, nil
+}
+
 // switches reports whether zmx attach on target, which has just answered, run
 // in this process's environment, would switch the caller's session: one that
 // answers in the zmx directory that environment names, when that is the

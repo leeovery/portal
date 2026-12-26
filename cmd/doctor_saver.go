@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/devversion"
 	"github.com/leeovery/portal/internal/restore"
@@ -270,4 +271,36 @@ func checkAsleep(ctx context.Context, dir string, dirErr error, sessions []backe
 	keeping := restore.Keeping{Rule: silentClaimRule(dir, b.ValidateName), Names: b, NoSaver: saverRead.absent()}
 	asleep := restore.Kept(ctx, idx.Entries(), sessions, keeping)
 	return checkResult{name: name, status: checkInfo, detail: pluralCount(len(asleep), "session asleep", "sessions asleep")}
+}
+
+// checkReportedStates counts the user's running sessions whose program says what
+// it is doing, as the list shows them, in the state directory dir. sameState is
+// checkAsleep's. It states, never judges: a session running no such program is
+// as sound as one that is.
+func checkReportedStates(dir string, dirErr error, sessions []backend.Session, listErr error, sameState bool) checkResult {
+	const name = "reported states"
+	standDown := func(why string) checkResult { return checkResult{name: name, status: checkNotEvaluable, detail: why} }
+	switch {
+	case dirErr != nil:
+		return standDown(stateDirStandDownPhrase)
+	case listErr != nil:
+		return standDown(listStandDownPhrase)
+	case !sameState:
+		return standDown(otherStateStandDownPhrase)
+	}
+	doing, err := agents.In(dir).Read()
+	if err != nil {
+		return standDown(statesStandDownPhrase)
+	}
+	running, reported := 0, 0
+	for _, s := range sessions {
+		if s.PortalOwned() {
+			continue
+		}
+		running++
+		if doing.Doing(s.Name, s.Created, s.PID).Mark != agents.Shell {
+			reported++
+		}
+	}
+	return checkResult{name: name, status: checkInfo, detail: fmt.Sprintf("%d of %s", reported, pluralCount(running, "running session", "running sessions"))}
 }

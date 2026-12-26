@@ -216,6 +216,25 @@ func TestSessionCreator_Create(t *testing.T) {
 		}
 	})
 
+	t.Run("a command runs under the helper given, and a shell under none", func(t *testing.T) {
+		root := filepath.Join(t.TempDir(), "portal")
+		fake := backendtest.New()
+		creator, _ := newCreator(t, root, fake, ids("abc123", "def456"))
+		creator = creator.Under("/opt/portal", "wait", "--")
+
+		for _, command := range [][]string{{"npm", "start"}, nil} {
+			if _, err := creator.Create(ctx, root, command); err != nil {
+				t.Fatalf("Create: %v", err)
+			}
+		}
+
+		calls := fake.CallsTo(backendtest.OpCreate)
+		want := slices.Concat([]string{"/opt/portal", "wait", "--"}, session.ShellCommand([]string{"npm", "start"}, "/bin/zsh"))
+		if len(calls) != 2 || !slices.Equal(calls[0].Command, want) || calls[1].Command != nil {
+			t.Errorf("Create calls = %+v, want %q, then the backend's own shell", calls, want)
+		}
+	})
+
 	t.Run("it registers the project at the git root", func(t *testing.T) {
 		root := filepath.Join(t.TempDir(), "portal")
 		creator, store := newCreator(t, root, backendtest.New(), fixedID("abc123"))

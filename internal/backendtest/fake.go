@@ -25,6 +25,7 @@ const (
 	OpExists        Op = "Exists"
 	OpCreate        Op = "Create"
 	OpAttachCommand Op = "AttachCommand"
+	OpUnseenAttach  Op = "UnseenAttach"
 	OpKill          Op = "Kill"
 	OpDetach        Op = "Detach"
 	OpHistory       Op = "History"
@@ -39,7 +40,8 @@ const (
 	OpReportDir     Op = "ReportDir"
 )
 
-// AttachProgram is Argv[0] of every command AttachCommand returns.
+// AttachProgram is Argv[0] of every command AttachCommand and UnseenAttach
+// return.
 const AttachProgram = "backendtest-attach"
 
 // Call is one recorded Backend call. Dir is set for Create and ReportDir
@@ -381,6 +383,19 @@ func (f *Fake) AttachCommand(ctx context.Context, name string) (backend.Command,
 		return backend.Command{}, fmt.Errorf("attach session %q: session %s, which this runs in, is not answering; nothing was opened", name, f.current)
 	}
 	return backend.Command{Argv: []string{AttachProgram, name}, Switches: held}, nil
+}
+
+// UnseenAttach refuses the current session, as the driver's does.
+func (f *Fake) UnseenAttach(ctx context.Context, name string) (backend.Command, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.beginHeld(ctx, Call{Op: OpUnseenAttach, Name: name}, zmx.CheckAttach); err != nil {
+		return backend.Command{}, err
+	}
+	if name == f.current {
+		return backend.Command{}, fmt.Errorf("attach session %q unseen: this runs in it", name)
+	}
+	return backend.Command{Argv: []string{AttachProgram, name}}, nil
 }
 
 // Session returns the session as List lists it.

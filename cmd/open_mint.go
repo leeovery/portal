@@ -21,6 +21,8 @@ type indexingCreator struct {
 	minter *session.SessionCreator
 	b      backend.Backend
 	via    string
+	// label labels each session made; empty leaves it showing its name.
+	label string
 	// wait is the wait before that second ask: backend.Pause but in tests.
 	wait func(ctx context.Context, d time.Duration) error
 }
@@ -36,9 +38,14 @@ func newIndexingCreator(ctx context.Context, store session.ProjectStore, b backe
 }
 
 func (c indexingCreator) CreateFromDir(dir string, command []string) (string, error) {
+	created, err := c.create(dir, command)
+	return created.Name, err
+}
+
+func (c indexingCreator) create(dir string, command []string) (session.Created, error) {
 	created, err := c.minter.Create(c.ctx, dir, command)
 	if err != nil {
-		return "", err
+		return session.Created{}, err
 	}
 	live := claimed{Name: created.Name, Dir: created.Dir, Created: created.At, PID: created.PID}
 	if live.Created.IsZero() {
@@ -46,7 +53,7 @@ func (c indexingCreator) CreateFromDir(dir string, command []string) (string, er
 	}
 	err = claimSession(c.via, c.b.ValidateName, live, func(idx *sessionindex.Index) error {
 		idx.RecordProject(created.Name, created.Dir, created.Project)
-		return nil
+		return idx.SetLabel(created.Name, c.label)
 	}, nil)
 	// The store warns of a failed write itself; one before it, taking the
 	// lock, reading the index or a claim the rule refuses, is the caller's to
@@ -54,7 +61,7 @@ func (c indexingCreator) CreateFromDir(dir string, command []string) (string, er
 	if err != nil && !fileutil.IsWriteFailure(err) {
 		indexLogger.Warn("unrecorded", "op", "unrecorded", "session", created.Name, "via", c.via, "error", err)
 	}
-	return created.Name, nil
+	return created, nil
 }
 
 // askAgain fills in the creation of the minted session live from a second

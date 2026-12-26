@@ -1,0 +1,576 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/resolver"
+	"github.com/leeovery/portal/internal/restore"
+	"github.com/leeovery/portal/internal/runner"
+	"github.com/leeovery/portal/internal/session"
+	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/state"
+)
+
+// startWorld is portal start over a Fake: api runs, night sleeps, and the alias
+// proj points at the folder proj.
+type startWorld struct {
+	fake *backendtest.Fake
+	rec  *attachRecorder
+	dir  string
+	proj string
+
+	mu     sync.Mutex
+	unseen []runner.Unseen
+	// attend answers each unseen attach.
+	attend func(runner.Unseen) (bool, error)
+}
+
+func newStartWorld(t *testing.T) *startWorld {
+	t.Helper()
+	w := &startWorld{proj: filepath.Join(realTempDir(t), "proj")}
+	w.fake, w.rec = stageAttach(t)
+	w.dir = stageMint(t, w.fake, joinCreated)
+	w.fake.Add(backend.Session{Name: "api-x7Kd9a", Dir: "/work/api", Created: joinCreated, PID: 42})
+	if err := os.Mkdir(w.proj, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	saveIndex(t, w.dir, sessionindex.Entry{Name: "night-Rf4TmZ", Label: "night shift", Dir: w.proj, CreatedAt: savedBeforeBoot, PID: 43})
+	seedHooksFile(t, `{}`)
+	withOpenDeps(t, OpenDeps{
+		AliasLookup:  &testAliasLookup{aliases: map[string]string{"proj": w.proj, "gone": "/work/gone"}},
+		Zoxide:       &testZoxideQuerier{result: w.proj},
+		DirValidator: &testDirValidator{existing: map[string]bool{w.proj: true}},
+		Execer:       w.rec, Runner: w.rec.Run, Runners: &w.rec.runners,
+	})
+	withFuncSeam(t, &bootstrapExe, func() (string, error) { return keptExe, nil })
+	withFuncSeam(t, &attachUnseenFunc, func(_ context.Context, u runner.Unseen) (bool, error) {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.unseen = append(w.unseen, u)
+		if w.attend != nil {
+			return w.attend(u)
+		}
+		return true, nil
+	})
+	return w
+}
+
+func realTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// start runs portal start, checking it never attached, took, looked at or ended
+// anything, and returns its lines' columns.
+func (w *startWorld) start(t *testing.T, args ...string) (lines [][]string, err error) {
+	t.Helper()
+	stdout, _, err := runRootCmd(t, append([]string{"start"}, args...)...)
+	w.rec.assertNone(t)
+	if len(w.rec.runners.takes) != 0 || len(w.rec.runners.switches) != 0 {
+		t.Errorf("takes = %+v, switches = %+v; want none", w.rec.runners.takes, w.rec.runners.switches)
+	}
+	for _, op := range []backendtest.Op{backendtest.OpDetach, backendtest.OpKill, backendtest.OpAttachCommand} {
+		if calls := w.fake.CallsTo(op); len(calls) != 0 {
+			t.Errorf("%s calls = %+v, want none", op, calls)
+		}
+	}
+	for line := range strings.Lines(stdout.String()) {
+		columns := strings.Split(strings.TrimSuffix(line, "\n"), "\t")
+		if len(columns) != 3 {
+			t.Fatalf("line %q has %d columns, want 3", line, len(columns))
+		}
+		if at, _ := state.LookedAt(w.dir, columns[0]); !at.IsZero() {
+			t.Errorf("%s was looked at, want no look recorded: nobody opened it", columns[0])
+		}
+		lines = append(lines, columns)
+	}
+	return lines, err
+}
+
+func (w *startWorld) created() []backendtest.Call { return w.fake.CallsTo(backendtest.OpCreate) }
+
+// attended is each session an unseen terminal was attached to.
+func (w *startWorld) attended() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var names []string
+	for _, u := range w.unseen {
+		names = append(names, u.Session)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// assertStarted checks lines are of these folders and what was done, each naming
+// a session.
+func assertStarted(t *testing.T, lines [][]string, err error, want ...string) {
+	t.Helper()
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	var got []string
+	for _, line := range lines {
+		if line[0] == "" {
+			t.Errorf("line %q names no session", line)
+		}
+		got = append(got, line[1]+" "+line[2])
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("started %q, want %q", got, want)
+	}
+}
+
+func assertUsage(t *testing.T, err error, says string) {
+	t.Helper()
+	if _, ok := errors.AsType[*UsageError](err); !ok || !strings.Contains(err.Error(), says) {
+		t.Errorf("error = %T %v, want a usage error saying %q", err, err, says)
+	}
+}
+
+func TestStart_AFolderGetsANewSession(t *testing.T) {
+	for name, args := range map[string]func(w *startWorld) []string{
+		"a path":            func(w *startWorld) []string { return []string{w.proj} },
+		"a path pin":        func(w *startWorld) []string { return []string{"-p", w.proj} },
+		"an alias":          func(*startWorld) []string { return []string{"proj"} },
+		"an alias pin":      func(*startWorld) []string { return []string{"--alias", "proj"} },
+		"an alias pattern":  func(*startWorld) []string { return []string{"-a", "pr*"} },
+		"a zoxide query":    func(*startWorld) []string { return []string{"-z", "pro"} },
+		"a loose word last": func(*startWorld) []string { return []string{"something"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newStartWorld(t)
+
+			lines, err := w.start(t, args(w)...)
+
+			assertStarted(t, lines, err, w.proj+" new")
+			made := w.created()
+			if len(made) != 1 || made[0].Dir != w.proj || made[0].Name != lines[0][0] || made[0].Command != nil {
+				t.Errorf("Create calls = %+v, want one at %s with a plain shell", made, w.proj)
+			}
+			if got := w.attended(); len(got) != 0 {
+				t.Errorf("unseen terminals on %q, want none for a shell, which asks nothing", got)
+			}
+			idx, _ := sessionindex.Read(w.dir)
+			if e, _ := idx.Lookup(lines[0][0]); e.Dir != w.proj || e.Label != "" {
+				t.Errorf("entry = %+v, want it recorded, with no label", e)
+			}
+		})
+	}
+
+	t.Run("with no target it is this folder", func(t *testing.T) {
+		w := newStartWorld(t)
+		t.Chdir(w.proj)
+
+		lines, err := w.start(t)
+
+		assertStarted(t, lines, err, w.proj+" new")
+	})
+}
+
+func TestStart_ACommand(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		argv []string
+		line string
+	}{
+		{"one argument is a line of shell", []string{"make build && make test"}, "make build && make test"},
+		{"several reach the program as they were given", []string{"printf", "%s\n", "it's a $HOME; rm", "", "--label"}, `printf '%s` + "\n" + `' 'it'\''s a $HOME; rm' '' --label`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newStartWorld(t)
+
+			lines, err := w.start(t, append([]string{"-p", w.proj, "--label", "api work", "--"}, tc.argv...)...)
+
+			assertStarted(t, lines, err, w.proj+" new")
+			want := slices.Concat([]string{keptExe, "state", "await-terminal", "--"}, session.ShellCommand([]string{tc.line}, "/bin/zsh"))
+			if made := w.created(); len(made) != 1 || !slices.Equal(made[0].Command, want) {
+				t.Errorf("Create calls = %+v, want it run under the helper as %q", made, want)
+			}
+			if got := w.attended(); !slices.Equal(got, []string{lines[0][0]}) {
+				t.Errorf("unseen terminals on %q, want one on the new session", got)
+			}
+			idx, _ := sessionindex.Read(w.dir)
+			if e, _ := idx.Lookup(lines[0][0]); e.Label != "api work" {
+				t.Errorf("entry = %+v, want it labelled", e)
+			}
+		})
+	}
+}
+
+func TestStart_ASleepingSessionIsBroughtBack(t *testing.T) {
+	for _, tc := range []struct {
+		name, hooks string
+		attended    []string
+	}{
+		{"its resume command heard as it starts", `{"night-Rf4TmZ":{"on-resume":"npm start"}}`, []string{"night-Rf4TmZ"}},
+		{"with no command to hear", `{}`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newStartWorld(t)
+			seedHooksFile(t, tc.hooks)
+
+			lines, err := w.start(t, "night-Rf4TmZ")
+
+			assertStarted(t, lines, err, w.proj+" brought back")
+			if _, live := w.fake.Held("night-Rf4TmZ"); !live {
+				t.Error("it isn't running")
+			}
+			if got := w.attended(); !slices.Equal(got, tc.attended) {
+				t.Errorf("unseen terminals on %q, want %q", got, tc.attended)
+			}
+		})
+	}
+
+	t.Run("with hooks.json unreadable, which may hold a command", func(t *testing.T) {
+		w := newStartWorld(t)
+		t.Setenv("PORTAL_HOOKS_FILE", t.TempDir())
+
+		lines, err := w.start(t, "night-Rf4TmZ")
+
+		assertStarted(t, lines, err, w.proj+" brought back")
+		if got := w.attended(); !slices.Equal(got, []string{"night-Rf4TmZ"}) {
+			t.Errorf("unseen terminals on %q, want one", got)
+		}
+	})
+
+	t.Run("one gone since it was found is said to be, and no folder's session is made for it", func(t *testing.T) {
+		w := newStartWorld(t)
+		withFuncSeam(t, &bringBackFunc, func(context.Context, string) (restore.Brought, error) { return restore.NoLongerKept, nil })
+
+		lines, err := w.start(t, "-s", "night-Rf4TmZ")
+
+		if err == nil || !strings.Contains(err.Error(), "No session found: night-Rf4TmZ") || len(lines) != 0 || len(w.created()) != 0 {
+			t.Errorf("start = %q, %v; want it not found, and nothing made", lines, err)
+		}
+	})
+}
+
+func TestStart_ARunningSessionIsLeftAsItIs(t *testing.T) {
+	w := newStartWorld(t)
+	w.fake.SetAttached("api-x7Kd9a", 1)
+	seedHooksFile(t, `{"api-x7Kd9a":{"on-resume":"npm start"}}`)
+	before, _ := w.fake.Held("api-x7Kd9a")
+
+	lines, err := w.start(t, "-s", "api-x7Kd9a")
+
+	assertStarted(t, lines, err, "/work/api already running")
+	after, live := w.fake.Held("api-x7Kd9a")
+	if !live || after != before || len(w.created()) != 0 || len(w.attended()) != 0 {
+		t.Errorf("session = %+v, %v, created %+v, attended %q; want it untouched, %+v", after, live, w.created(), w.attended(), before)
+	}
+	if locked := w.rec.runners.locked; len(locked) != 0 {
+		t.Errorf("take locks taken on %q, want none", locked)
+	}
+}
+
+func TestStart_FromInsideASession(t *testing.T) {
+	w := newStartWorld(t)
+	w.fake.SetCurrent("api-x7Kd9a")
+
+	lines, err := w.start(t, "-p", w.proj, "--", "npm", "start")
+
+	assertStarted(t, lines, err, w.proj+" new")
+	if got := w.attended(); !slices.Equal(got, []string{lines[0][0]}) {
+		t.Errorf("unseen terminals on %q, want one on the new session alone", got)
+	}
+}
+
+func TestStart_Several(t *testing.T) {
+	t.Run("a pattern starts each it matches, each session once", func(t *testing.T) {
+		w := newStartWorld(t)
+
+		lines, err := w.start(t, "*-*", "api-x7Kd9a", "-s", "night-Rf4TmZ", "-p", w.proj)
+
+		assertStarted(t, lines, err, "/work/api already running", w.proj+" brought back", w.proj+" new")
+	})
+
+	t.Run("one that fails stops none after it, and fails the line", func(t *testing.T) {
+		w := newStartWorld(t)
+		w.fake.StopAnswering("api-x7Kd9a")
+
+		lines, err := w.start(t, "-s", "api-x7Kd9a", "-p", w.proj)
+
+		if err == nil || !strings.Contains(err.Error(), "api-x7Kd9a is not answering") {
+			t.Errorf("error = %v, want it to say api-x7Kd9a didn't answer", err)
+		}
+		if len(lines) != 1 || lines[0][2] != "new" {
+			t.Errorf("lines = %q, want the other started", lines)
+		}
+	})
+
+	t.Run("a zmx Portal can't use stops the rest, which would fail alike", func(t *testing.T) {
+		w := newStartWorld(t)
+		w.fake.Fail(backendtest.OpCreate, backend.ErrUnsupportedProtocol)
+
+		_, err := w.start(t, "-p", w.proj, "-a", "proj")
+
+		if !errors.Is(err, backend.ErrUnsupportedProtocol) || len(w.created()) != 1 {
+			t.Errorf("error = %v after %d creates, want the one refusal", err, len(w.created()))
+		}
+	})
+}
+
+func TestStart_AMissStartsNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		says string
+	}{
+		{"no session of the name", []string{"-s", "ap"}, "No session found: ap"},
+		{"a session pin never makes one of a folder's name", []string{"-s", "proj"}, "No session found: proj"},
+		{"no session a pattern matches", []string{"-s", "web-*"}, "web-*"},
+		{"no folder", []string{"-p", "/work/gone"}, "/work/gone"},
+		{"no alias", []string{"-a", "nope"}, "nope"},
+		{"an alias whose folder is gone", []string{"-a", "gone"}, "/work/gone"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newStartWorld(t)
+
+			lines, err := w.start(t, append([]string{"-p", w.proj}, tc.args...)...)
+
+			if err == nil || !strings.Contains(err.Error(), tc.says) || !strings.Contains(err.Error(), "Nothing was started. portal list --long") {
+				t.Errorf("error = %v, want it naming %q and what to do instead", err, tc.says)
+			}
+			if len(lines) != 0 || len(w.created()) != 0 {
+				t.Errorf("lines = %q, created %+v; want nothing started", lines, w.created())
+			}
+		})
+	}
+
+	t.Run("each miss is named", func(t *testing.T) {
+		w := newStartWorld(t)
+		_, err := w.start(t, "-s", "one", "-s", "two")
+		if err == nil || !strings.Contains(err.Error(), "one") || !strings.Contains(err.Error(), "two") {
+			t.Errorf("error = %v, want both named", err)
+		}
+	})
+
+	t.Run("a bare word nothing answers to", func(t *testing.T) {
+		w := newStartWorld(t)
+		openDeps.Zoxide = &testZoxideQuerier{err: resolver.ErrNoMatch}
+		if _, err := w.start(t, "nothing"); err == nil || !strings.Contains(err.Error(), "nothing found for nothing") {
+			t.Errorf("error = %v, want the miss", err)
+		}
+	})
+
+	t.Run("sessions that can't be listed are never taken for none", func(t *testing.T) {
+		w := newStartWorld(t)
+		w.fake.Fail(backendtest.OpList, errors.New("zmx dir unreadable"))
+		if _, err := w.start(t, "proj"); err == nil || len(w.created()) != 0 {
+			t.Errorf("error = %v, created %+v; want the listing's failure and nothing made", err, w.created())
+		}
+	})
+}
+
+func TestStart_RefusesAMistakenLine(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		says string
+	}{
+		{"a search", []string{"/api"}, "-p /api"},
+		{"an empty target", []string{""}, "target is empty"},
+		{"an empty pin", []string{"-p", " "}, "target is empty"},
+		{"no command after --", []string{"proj", "--"}, "no command after --"},
+		{"an empty label", []string{"proj", "--label", ""}, "--label is empty"},
+		{"an unprintable label", []string{"proj", "--label", "a\tb"}, sessionindex.ErrLabelUnprintable.Error()},
+		{"a label on a session there already", []string{"api-x7Kd9a", "--label", "x"}, "--label is for a new session, and api-x7Kd9a is there already"},
+		{"a command for one asleep", []string{"night-Rf4TmZ", "--", "npm"}, "a command after -- is for a new session, and night-Rf4TmZ is there already"},
+		{"one label for two", []string{"-p", "PROJ", "-p", "PROJ", "--label", "x"}, "would make 2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := newStartWorld(t)
+			args := slices.Clone(tc.args)
+			for i := range args {
+				args[i] = strings.ReplaceAll(args[i], "PROJ", w.proj)
+			}
+
+			lines, err := w.start(t, args...)
+
+			assertUsage(t, err, tc.says)
+			if len(lines) != 0 || len(w.created()) != 0 {
+				t.Errorf("lines = %q, created %+v; want nothing started", lines, w.created())
+			}
+		})
+	}
+}
+
+func TestStart_TheUnseenTerminal(t *testing.T) {
+	startOne := func(t *testing.T, w *startWorld) (name string) {
+		t.Helper()
+		lines, err := w.start(t, "-p", w.proj, "--", "npm", "start")
+		assertStarted(t, lines, err, w.proj+" new")
+		return lines[0][0]
+	}
+
+	t.Run("it lets the session go to whoever opens it as soon as it holds it", func(t *testing.T) {
+		w := newStartWorld(t)
+		w.attend = func(u runner.Unseen) (bool, error) {
+			if w.rec.runners.unlocks.Load() != 0 {
+				t.Error("the take lock was released before the attach began")
+			}
+			u.Began()
+			w.fake.SetAttached(u.Session, 1)
+			for end := time.Now().Add(5 * time.Second); w.rec.runners.unlocks.Load() == 0; time.Sleep(time.Millisecond) {
+				if time.Now().After(end) {
+					t.Error("the take lock was never released while it was attached")
+					break
+				}
+			}
+			return true, nil
+		}
+
+		name := startOne(t, w)
+
+		if !slices.Equal(w.rec.runners.locked, []string{name}) {
+			t.Errorf("take locks = %q, want the new session's alone", w.rec.runners.locked)
+		}
+		if got := w.unseen[0]; got.Within != terminalWait || !slices.Equal(got.Command.Argv, []string{backendtest.AttachProgram, name}) {
+			t.Errorf("unseen = %+v, want the backend's unseen attach, for as long as the session waits", got)
+		}
+	})
+
+	t.Run("a terminal already there is left to it", func(t *testing.T) {
+		w := newStartWorld(t)
+		w.rec.runners.onLock = func(name string) { w.fake.SetAttached(name, 1) }
+
+		startOne(t, w)
+
+		if got := w.attended(); len(got) != 0 || w.rec.runners.unlocks.Load() != 1 {
+			t.Errorf("attended %q, %d unlocks; want the user's terminal left alone", got, w.rec.runners.unlocks.Load())
+		}
+	})
+
+	for name, stage := range map[string]func(w *startWorld){
+		"another opening it holds its lock": func(w *startWorld) { w.rec.runners.lockErr = errors.New("held") },
+		"the attach is refused":             func(w *startWorld) { w.fake.Fail(backendtest.OpUnseenAttach, backend.ErrTimeout) },
+		"the attach fails": func(w *startWorld) {
+			w.attend = func(runner.Unseen) (bool, error) { return false, errors.New("no pty") }
+		},
+	} {
+		t.Run("when "+name+" the session runs all the same, and the log says so", func(t *testing.T) {
+			w := newStartWorld(t)
+			stage(w)
+			sink := logtest.Install(t)
+
+			startOne(t, w)
+
+			var warned int
+			for _, r := range sink.Records() {
+				if strings.HasPrefix(r.Msg, "unseen attach ") {
+					warned++
+				}
+			}
+			if warned != 1 {
+				t.Errorf("%d records of it, want one", warned)
+			}
+		})
+	}
+}
+
+func TestStart_Completion(t *testing.T) {
+	w := newStartWorld(t)
+	aliases := filepath.Join(t.TempDir(), "aliases")
+	if err := os.WriteFile(aliases, []byte("proj="+w.proj+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PORTAL_ALIASES_FILE", aliases)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"ap"}, "api-x7Kd9a"},
+		{[]string{"-s", "ni"}, "night-Rf4TmZ"},
+		{[]string{"-a", "pr"}, "proj"},
+	} {
+		stdout, _, err := runRootCmd(t, append([]string{"__complete", "start"}, tc.args...)...)
+		if err != nil || !strings.Contains(stdout.String(), tc.want) {
+			t.Errorf("completing %q = %q, %v; want %s", tc.args, stdout, err, tc.want)
+		}
+	}
+	w.rec.assertNone(t)
+}
+
+func TestAwaitThenExec(t *testing.T) {
+	type execed struct {
+		prog string
+		argv []string
+	}
+	stage := func(session string, held func() (bool, error)) (hydrateConfig, *[]string, *execed) {
+		var did []string
+		got := &execed{}
+		cfg := hydrateConfig{
+			Session: session, TerminalWait: 200 * time.Millisecond, Logger: hydrateLogger,
+			Held: func(context.Context, string) (bool, error) { return held() },
+			HoldInput: func() (func() error, error) {
+				did = append(did, "hold")
+				return func() error { did = append(did, "release"); return nil }, nil
+			},
+			ExecShell: func(prog string, argv []string) {
+				did = append(did, "exec")
+				*got = execed{prog, argv}
+			},
+		}
+		return cfg, &did, got
+	}
+
+	t.Run("it becomes the command, found on PATH, once a terminal holds the session", func(t *testing.T) {
+		asked := 0
+		cfg, did, got := stage("work", func() (bool, error) { asked++; return asked == 3, nil })
+
+		awaitThenExec(t.Context(), cfg, []string{"sh", "-c", "true"})
+
+		if want := []string{"hold", "release", "exec"}; !slices.Equal(*did, want) || asked != 3 {
+			t.Errorf("did %q after %d asks, want %q as soon as one had come", *did, asked, want)
+		}
+		if filepath.Base(got.prog) != "sh" || !filepath.IsAbs(got.prog) || !slices.Equal(got.argv, []string{"sh", "-c", "true"}) {
+			t.Errorf("exec = %+v, want sh by its path, its argv untouched", got)
+		}
+	})
+
+	t.Run("with none it starts all the same once the wait is over", func(t *testing.T) {
+		cfg, did, _ := stage("work", func() (bool, error) { return false, nil })
+		start := time.Now()
+		awaitThenExec(t.Context(), cfg, []string{"sh"})
+		if took := time.Since(start); took < cfg.TerminalWait || !slices.Contains(*did, "exec") {
+			t.Errorf("did %q after %s, want it to start once %s had passed", *did, took, cfg.TerminalWait)
+		}
+	})
+
+	t.Run("outside a session it waits for nothing", func(t *testing.T) {
+		cfg, did, _ := stage("", func() (bool, error) { return false, errors.New("asked") })
+		awaitThenExec(t.Context(), cfg, []string{"sh"})
+		if !slices.Equal(*did, []string{"exec"}) {
+			t.Errorf("did %q, want the exec alone", *did)
+		}
+	})
+}
+
+// The line's text names each flag start takes, and only those.
+func TestStart_HelpNamesItsFlags(t *testing.T) {
+	stdout, _, err := runRootCmd(t, "start", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pin := range startPins {
+		if want := fmt.Sprintf("-%s, --%s", pin.short, pin.flag); !strings.Contains(stdout.String(), want) {
+			t.Errorf("--help names no %q", want)
+		}
+	}
+}

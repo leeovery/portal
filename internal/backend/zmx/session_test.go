@@ -50,6 +50,10 @@ var perSession = []struct {
 		_, err := b.AttachCommand(ctx, name)
 		return err
 	}},
+	{"UnseenAttach", func(ctx context.Context, b *zmx.Backend, name string) error {
+		_, err := b.UnseenAttach(ctx, name)
+		return err
+	}},
 	{"ProtocolVersion", func(ctx context.Context, b *zmx.Backend, name string) error {
 		_, err := b.ProtocolVersion(ctx, name)
 		return err
@@ -445,6 +449,34 @@ func envValues(env []string, key string) []string {
 		}
 	}
 	return values
+}
+
+func TestUnseenAttach(t *testing.T) {
+	dir := socketDir(t)
+	serve(t, dir, "work", answering(infoFrame(t)))
+	home := serve(t, dir, "home", answering(infoFrame(t)))
+	b := newBackendRunning(t, "/opt/zmx/bin/zmx", dir, "PATH=/usr/bin:/bin", "ZMX_DIR="+dir, "ZMX_SESSION=home",
+		"ZMX_SESSION_PREFIX=pre-", "TMUX=/tmp/tmux-501/default,1,0", "ZMX_NO_DETACH_KEY=1")
+
+	cmd, err := b.UnseenAttach(t.Context(), "work")
+	if err != nil {
+		t.Fatalf("UnseenAttach: %v", err)
+	}
+
+	if want := []string{"/opt/zmx/bin/zmx", "attach", "work"}; !slices.Equal(cmd.Argv, want) || cmd.Switches {
+		t.Errorf("UnseenAttach = %+v, want %q attaching", cmd, want)
+	}
+	for key, want := range map[string][]string{
+		"ZMX_DIR": {dir}, "PATH": {"/usr/bin:/bin"},
+		"ZMX_SESSION": nil, "ZMX_SESSION_PREFIX": nil, "TMUX": nil, "ZMX_NO_DETACH_KEY": nil,
+	} {
+		if got := envValues(cmd.Env, key); !slices.Equal(got, want) {
+			t.Errorf("Env %s = %q, want %q", key, got, want)
+		}
+	}
+	if reqs := home.received(); len(reqs) != 0 {
+		t.Errorf("the session it ran in received %+v, want nothing", reqs)
+	}
 }
 
 func TestAttachCommand(t *testing.T) {

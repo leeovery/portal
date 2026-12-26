@@ -605,6 +605,15 @@ func TestZmxRuns_LeaveTmuxsTerminalIdentityBehind(t *testing.T) {
 			}
 			return cmd.Env
 		},
+		"UnseenAttach": func(t *testing.T, environ []string) []string {
+			dir := socketDir(t)
+			serve(t, dir, "work", answering(infoFrame(t)))
+			cmd, err := newBackend(t, dir, environ...).UnseenAttach(t.Context(), "work")
+			if err != nil {
+				t.Fatalf("UnseenAttach: %v", err)
+			}
+			return cmd.Env
+		},
 	}
 	tmux := []string{"TMUX=/tmp/tmux-501/default,1,0", "TMUX_PANE=%1"}
 	identity := []string{"TERM_PROGRAM=tmux", "TERM_PROGRAM_VERSION=3.8"}
