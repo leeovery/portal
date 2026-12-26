@@ -1,10 +1,10 @@
 # How it works
 
-This page explains how Portal sits on zmx: how it opens sessions, how it saves them, how it brings them back after a reboot, which sessions it keeps and which it lets go, and how a state directory is tied to one zmx directory.
+This page explains how Portal sits on zmx: how it opens your sessions, saves them, hears the agents in them and brings them back after a reboot. It also says which sessions it keeps, and which it lets go.
 
 ```
   OPEN    x                       ──▶  the picker
-          x /term                 ──▶  search: one sure match attaches, else the picker
+          x /term                 ──▶  the one match, else the picker
           x <session | glob>      ──▶  attach, or switch inside a session
           x <path | alias | zox>  ──▶  new session at the git root
 
@@ -25,23 +25,24 @@ This page explains how Portal sits on zmx: how it opens sessions, how it saves t
 
 ## zmx
 
-[zmx](https://github.com/neurosnap/zmx) keeps the sessions; Portal finds, opens, saves and restores them. It talks to zmx through zmx's socket protocol 1, and needs zmx 1.0.1 or later. 1.0.0 was the first release to speak protocol 1, but its macOS downloads don't resize a session.
+[zmx](https://github.com/neurosnap/zmx) keeps the sessions; Portal finds, opens, saves and restores them. It needs zmx 1.0.1 or later.
 
-- Portal refuses a zmx older than 1.0.0 before it makes anything.
-- It lists a session whose daemon speaks another protocol as not answering.
+- Portal talks to zmx through its socket protocol 1. zmx 1.0.0 was the first release to speak it, and Portal refuses an older one before it makes anything.
+- 1.0.0 runs, but its macOS downloads don't resize a session. That is why you want 1.0.1.
+- A session whose daemon speaks another protocol shows as not answering.
 
 ## Opening
 
 - **Portal runs `zmx attach` itself** and stays running while you're attached, watching for [its own keys](sessions.md#keys-in-a-session).
 - **Inside a session it switches** the terminal you typed in, so sessions never nest.
 - **Opening a session takes it** from any other terminal showing it, so it is drawn for yours from the first frame. See [One terminal at a time](sessions.md#one-terminal-at-a-time).
-- **Leaving lands you where you worked.** As Portal exits it writes the directory of the last session it left, read then, to a file `x` handed it, and `x` changes to it once Portal has gone, as a program can't change its shell's directory itself.
+- **Leaving lands you where you worked.** As Portal exits it writes the directory of the last session you left to a file `x` handed it. `x` then changes to it, since a program can't change its shell's directory itself.
 
 How `x` decides what to open is in [Opening a session](sessions.md#opening-a-session).
 
 ## Saving
 
-A daemon in a hidden `_portal-saver` session reads zmx's sessions every 5 seconds and writes what changed under `state/`: the sessions there are, each one's working directory and, at most once a minute, its ANSI scrollback. What `state/` holds is in [Configuration](configuration.md#state).
+A daemon in a hidden `_portal-saver` session reads zmx's sessions every 5 seconds, and writes what changed under `state/`. It saves which sessions there are and the directory each is working in. It saves their scrollback, colours and all, at most once a minute. What `state/` holds is in [Configuration](configuration.md#state).
 
 A session running a full-screen program, such as an editor, has no scrollback to read while the program is up. The daemon saves the program's last screen instead, beside the scrollback it already has. That screen is only for the picker's [preview](picker.md#scrollback-preview) of the session while it is asleep, and goes once the program is seen closed.
 
@@ -65,38 +66,49 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 
 ## Bootstrap and restoration
 
-Whenever you run a command that needs your sessions, Portal checks that its save daemon is running and brings it back if it is not. Sessions a reboot ended, or a logout or crash that ended the saver with them, are then [asleep](sessions.md#sleeping-sessions): in the list, with nothing of them running, until you open them. The picker says when that was, and [which of them were running](picker.md#after-a-restart).
+Whenever you run a command that needs your sessions, Portal checks that its save daemon is running, and brings it back if it is not. After a reboot, or a logout or crash that ended the daemon too, your sessions are then [asleep](sessions.md#sleeping-sessions). They are in the list, with nothing of them running. The picker says when they stopped, and [which of them were running](picker.md#after-a-restart).
 
-- An opened session comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed. A full-screen program's saved last screen isn't put back in the session. If the last working directory has gone, the session starts in the one it was made in, or failing that your home directory.
-- A directory on a disk that isn't connected hasn't gone, so its session [stays asleep](sessions.md#sleeping-sessions) rather than start somewhere else. Portal can tell that only in `/Volumes`, where macOS mounts disks and shares: one mounted anywhere else reads as gone while it is away.
-- One with a [resume hook](resume.md) then runs its command, once your terminal is attached. Any other opens at a login shell.
-- A session whose hook's mode resolves `eager` is brought back in that same first step, without being opened, unless you [snoozed](sessions.md#snoozing-a-session) it; see [Lazy or eager](resume.md#lazy-or-eager).
-- While that step runs, the picker shows its loading page.
+- **Eager ones come back in that same first step,** with nobody opening them: those whose [resume hook is eager](resume.md#lazy-or-eager), unless you [snoozed](sessions.md#snoozing-a-session) them. The picker shows its loading page meanwhile. An agent brought back so isn't heard until you start it again, since nobody is there to answer it as it starts.
+- **Every other comes back as you open it,** under its own name, with its scrollback replayed, colours and all. A full-screen program's saved last screen isn't put back.
+- **It runs its [resume hook](resume.md)** once your terminal is attached. With none, it opens at a login shell.
+- **It starts in its last working directory.** If that has gone, it starts in the one it was made in, or in your home directory if that has gone too.
+- **If the directory is on a disk that isn't connected,** the session [stays asleep](sessions.md#sleeping-sessions) rather than start somewhere else. Portal can tell that only in `/Volumes`, where macOS mounts disks and shares. A disk mounted anywhere else reads as gone while it is away.
 
 ## What comes back, and what doesn't
 
-A session you [snooze](sessions.md#snoozing-a-session) comes back when you open it or [start](commands.md#xctl-start) it. Portal saves its scrollback and the directory it is working in one last time, and records it as asleep before it ends it, so a snooze cut short at any point loses nothing: the session is still running, or it is asleep.
+| What happens to a session | What becomes of it |
+|---|---|
+| You detach from it | It runs on |
+| You log out, shut down or restart | It is asleep |
+| You [snooze](sessions.md#snoozing-a-session) it | It is asleep, until you open it or [start](commands.md#xctl-start) it |
+| You kill it in Portal, running or asleep | It goes at once, for good, with its scrollback and resume hook |
+| Its shell exits, or you `zmx kill` it | It goes the same way, about two minutes later |
 
-A kill in Portal is final at once. Killing a session with `k` in the picker, `Alt+Q` inside it or `xctl kill` removes its saved state, scrollback and resume hook for good, and killing a sleeping session, with `k` or `xctl kill`, discards it the same way.
+There is nothing to run before you shut down.
 
-A session ended outside Portal, by `zmx kill` or by exiting its program, goes the same way once the save daemon has seen it gone for about two minutes. It waits that long because a shutdown can take a while to end every session, and none of those is one you ended. Six exceptions err towards keeping it:
+A snooze cut short at any point loses nothing. Portal saves the scrollback and the working directory one last time, and records the session as asleep, before it ends it.
 
-- **Ended just before a shutdown.** A session that ends within about two minutes of the save daemon stopping, as at a shutdown, a reboot or a logout, is asleep after it.
+Portal waits the two minutes because a shutdown can take a while to end every session, and none of those is one you ended. Six exceptions err towards keeping it:
+
+- **Ended just before a shutdown.** A session that ends within about two minutes of a shutdown, a restart or a logout is asleep after it.
 - **Three or more sessions ending within seconds of each other,** when they are at least half of those running. The daemon takes that for a crash and keeps them all, with any that ends within seconds of one it kept. They are [asleep](sessions.md#sleeping-sessions) until you open them, and killing one ends it for good.
 - **No save daemon running.** A session that ends then is asleep from the next command on.
-- **Ended as a snooze goes wrong.** When Portal can't tell whether a session it was snoozing ended, as when the session stops answering, one that ends within about a minute is asleep, whatever ended it. After that a session still running is an ordinary one again.
+- **Ended as a snooze goes wrong.** Portal may not be able to tell whether a session it was snoozing ended, as when the session stops answering. If it ends within about a minute, it is asleep, whatever ended it. After that it is an ordinary session again.
 - **Closed as it comes back.** A session closed before Portal has put its scrollback back is asleep again.
-- **Scrollback that can't be replayed.** A session whose saved scrollback Portal couldn't replay as it came back (it says where the file is kept) is asleep again once it ends, for as long as that file can't be replayed.
-
-Detaching, logging out and shutting down or rebooting the machine all leave your sessions restorable, with nothing to run first.
+- **Scrollback that can't be replayed.** If Portal couldn't replay a session's saved scrollback as it came back, it says where the file is kept. The session is asleep again once it ends, for as long as that file can't be replayed.
 
 ## The zmx directory
 
-zmx keeps its sessions in the directory `ZMX_DIR` names (unset, `$XDG_RUNTIME_DIR/zmx`, else `zmx-<uid>` under `$TMPDIR`, or under `/tmp` with that unset too), and Portal uses the same one.
+zmx keeps its sessions in one directory, and Portal uses the same one, the first of these that is set:
 
-A state directory belongs to one zmx directory: the first time Portal starts against it, it records the zmx directory in use in `state/zmx-dir`. A Portal run with another `ZMX_DIR` against that state stops before it records, saves or restores anything, naming both directories: run it with the recorded `ZMX_DIR`, or give it a state of its own with `PORTAL_STATE_DIR`.
+1. `ZMX_DIR`
+2. `$XDG_RUNTIME_DIR/zmx`
+3. `$TMPDIR/zmx-<uid>`
+4. `/tmp/zmx-<uid>`
 
-A state directory whose zmx directory is already served by another state directory's `_portal-saver` is refused too, sending that saver nothing and changing nothing in its state, and Portal stops with:
+**A state directory belongs to one zmx directory.** The first time Portal starts against it, it records the zmx directory in use in `state/zmx-dir`. Run Portal with another `ZMX_DIR` against that state and it stops, naming both, before it saves or restores anything. Run it with the recorded `ZMX_DIR`, or give it a state of its own with `PORTAL_STATE_DIR`.
+
+**A zmx directory has one saver.** If another state directory's `_portal-saver` runs there already, Portal leaves it and its state alone, and stops with:
 
 ```
 The _portal-saver running in this zmx directory saves Portal's state in <other>, not this Portal's state in <this>. Run it with PORTAL_STATE_DIR=<other>, or give it a zmx directory of its own with ZMX_DIR. If the state in <other> is gone, end its saver with zmx kill _portal-saver.
