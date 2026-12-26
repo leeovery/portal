@@ -265,12 +265,14 @@ func TestWork(t *testing.T) {
 		{"one at work, with more yet to be traced", since(at(working, ""), at(blocked, "a")), programRuns(), agents.AtWork},
 
 		{"a report of work yet to be traced", since(at(idle, ""), at(working, "a")), programRuns(), agents.WorkUntold},
-		{"an ask yet to be traced", since(at(cleared, ""), at(blocked, "")), programRuns(), agents.WorkUntold},
-		{"an error yet to be traced", since(at(cleared, ""), at(failed, "")), gone, agents.WorkUntold},
 		{"work said again since its program went, by one yet to be traced", since(at(working, ""), at(working, "")), gone, agents.WorkUntold},
 		{"work by a program that can't be read", record(at(working, "")), unread, agents.WorkUntold},
-		{"anything by one that can't be read", record(at(idle, "")), unread, agents.WorkUntold},
+		{"work beneath an ask, by one that can't be read", record(at(blocked, ""), at(working, "a")), unread, agents.WorkUntold},
 
+		{"an ask yet to be traced", since(at(cleared, ""), at(blocked, "")), programRuns(), agents.NotAtWork},
+		{"an error yet to be traced", since(at(cleared, ""), at(failed, "")), gone, agents.NotAtWork},
+		{"rest by one that can't be read", record(at(idle, "")), unread, agents.NotAtWork},
+		{"an ask by one that can't be read", record(at(blocked, "")), unread, agents.NotAtWork},
 		{"a finish yet to be traced", since(at(cleared, ""), at(done, "")), programRuns(), agents.NotAtWork},
 		{"rest yet to be traced", since(at(cleared, ""), at(idle, "")), programRuns(), agents.NotAtWork},
 		{"one that only asks", record(at(blocked, "")), programRuns(), agents.NotAtWork},
@@ -296,7 +298,8 @@ func TestWork(t *testing.T) {
 			pid     int
 			want    agents.Work
 		}{
-			{"another made since", created.Add(time.Second), sessionPID, agents.NotAtWork},
+			{"one made since what is held", created.Add(time.Second), sessionPID, agents.NotAtWork},
+			{"one made again since, as on a row out of date", created.Add(-time.Second), sessionPID - 1, agents.WorkUntold},
 			{"one that gave no creation", time.Time{}, sessionPID, agents.WorkUntold},
 			{"one that gave no pid", created, 0, agents.WorkUntold},
 		} {

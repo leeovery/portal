@@ -69,8 +69,7 @@ type Work uint8
 const (
 	// WorkUntold is that nothing can say. A caller treats it as it would work.
 	WorkUntold Work = iota
-	// NotAtWork is an agent idle, done, or that can't go on without the user, or
-	// none.
+	// NotAtWork is an agent of which nothing says it works, or none.
 	NotAtWork
 	// AtWork is a program still running that says it works, or that a part of it
 	// does.

@@ -88,9 +88,9 @@ you can't tell what it would end. One that says attached is open in front of som
 snooze it only when the user asks you to.
 
 A session whose agent is working is left running, and so is one Portal can't tell of. The
-line says which. One that says asking or finished can still have a part at work. Ask the
-user before you add --force. The session you are in sleeps only if you name it, and you end
-with it.
+line says which. One that says asking, finished or idle can still have a part at work.
+Ask the user before you add --force. The session you are in sleeps only if you name it,
+and you end with it.
 
 
 Put a mistake right

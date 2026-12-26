@@ -44,17 +44,39 @@ func ShellCommand(command []string, shell string) []string {
 // LoginShellCommand is ShellCommand with each of its shells a login shell, as a
 // new terminal window's is, so the command has all that the user's profile sets.
 // A csh takes -l with no other flag, so there the command runs in a shell that
-// reads .cshrc alone, and only the one after it is a login shell.
+// reads .cshrc alone, and only the one after it is a login shell. A command whose
+// line the user's shell can't be given (LineShell) is run by another, which
+// outlives a Ctrl-C the command dies of, as an interactive shell does.
 func LoginShellCommand(command []string, shell string) []string {
 	argv := ShellCommand(command, shell)
 	if argv == nil {
 		return nil
+	}
+	if by := LineShell(shell); by != shell {
+		return []string{by, "-lc", "trap : INT QUIT TERM\n" + strings.Join(command, " ") + "\nexec " + loginShell(shell)}
 	}
 	flags := "-lic"
 	if name := filepath.Base(shell); name == "csh" || name == "tcsh" {
 		flags = "-ic"
 	}
 	return []string{shell, flags, argv[2] + " -l"}
+}
+
+// LineShell is the shell that reads a LoginShellCommand's line, and so the one
+// its words are to be quoted for: the user's, shell, unless Portal can't quote
+// for it.
+func LineShell(shell string) string {
+	if shellquote.Knows(shell) {
+		return shell
+	}
+	return "/bin/sh"
+}
+
+// loginShell is the words that become shell as the backend starts a session's
+// own, named after a dash, by a program every sh can run: not each can set an
+// argv[0], nor each shell take a flag to be a login one.
+func loginShell(shell string) string {
+	return shellquote.Join([]string{"/bin/bash", "-c", `exec -a "-${0##*/}" "$0"`, shell})
 }
 
 // GitResolver asks git about a directory. Resolve is its git root, a worktree's

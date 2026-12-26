@@ -54,22 +54,48 @@ func Join(argv []string) string {
 // Readable renders argv as one command line for a person to read: a word a
 // shell reads back unchanged is left bare and any other is quoted through
 // Single, so where one argument ends stays plain without every word carrying
-// quotes. A word starting with = is quoted, as zsh expands it to a command's
-// path, and one starting with %, which a fish may expand. An empty argv renders
-// as the empty string.
-func Readable(argv []string) string { return ReadableFor("/bin/sh", argv) }
-
-// ReadableFor is Readable for a line that the shell at the path shell reads,
-// quoting as SingleFor does.
-func ReadableFor(shell string, argv []string) string {
+// quotes. An empty argv renders as the empty string.
+func Readable(argv []string) string {
 	words := make([]string, len(argv))
 	for i, arg := range argv {
 		words[i] = arg
-		if arg == "" || strings.ContainsAny(arg[:1], "=%") || strings.ContainsFunc(arg, needsQuoting) {
+		if !bare(arg) {
+			words[i] = Single(arg)
+		}
+	}
+	return strings.Join(words, " ")
+}
+
+// Knows reports whether SingleFor and Line quote for the shell at the path
+// shell: a POSIX one by its name, a fish or a csh.
+func Knows(shell string) bool {
+	switch filepath.Base(shell) {
+	case "sh", "bash", "zsh", "dash", "ksh", "mksh", "ash", "yash", "fish", "csh", "tcsh":
+		return true
+	}
+	return false
+}
+
+// Line renders argv as one line for the shell at the path shell to run, quoting
+// as SingleFor does. The first word is left bare where it can be, so an alias
+// answers to it, and no other is: a zsh expands a global alias wherever it
+// stands. An empty argv renders as the empty string.
+func Line(shell string, argv []string) string {
+	words := make([]string, len(argv))
+	for i, arg := range argv {
+		words[i] = arg
+		if i > 0 || !bare(arg) {
 			words[i] = SingleFor(shell, arg)
 		}
 	}
 	return strings.Join(words, " ")
+}
+
+// bare reports whether a shell reads arg back unchanged with no quotes. One
+// starting with = is expanded by zsh to a command's path, and one starting with
+// % may be by a fish.
+func bare(arg string) bool {
+	return arg != "" && !strings.ContainsAny(arg[:1], "=%") && !strings.ContainsFunc(arg, needsQuoting)
 }
 
 func needsQuoting(r rune) bool {

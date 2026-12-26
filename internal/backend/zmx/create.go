@@ -29,12 +29,13 @@ func created(name string) string { return `session "` + name + `" created` + "\n
 // Create runs zmx attach, which joins a live session of the name, ignoring
 // the command, and replaces a socket that refuses. So a name held under any
 // spelling is refused first, and only zmx's created line counts as success, or
-// the session there once a signal has ended zmx, whatever its exit code: when the command exits before the client connects,
-// zmx reports the session made and then fails. A session made that gives no
-// Info within the read-back is judged once that is over, each step within
-// its own ceiling and past the create's (refuseUnsupported), so a judgement
-// late in the create's ceiling is never cut short. env reaches the session
-// through zmx's environment, which its daemon keeps and its program inherits.
+// the session there once a signal has ended zmx, whatever its exit code: when
+// the command exits before the client connects, zmx reports the session made and
+// then fails. A session made that gives no Info within the read-back is judged
+// once that is over, each step within its own ceiling and past the create's
+// (refuseUnsupported), so a judgement late in the create's ceiling is never cut
+// short. env reaches the session through zmx's environment, which its daemon
+// keeps and its program inherits.
 func (b *Backend) Create(ctx context.Context, name, dir string, command []string, env ...string) (backend.Session, error) {
 	if err := b.ValidateName(name); err != nil {
 		return backend.Session{}, err

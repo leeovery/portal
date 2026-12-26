@@ -137,9 +137,32 @@ func TestSingleFor(t *testing.T) {
 	}
 }
 
-func TestReadableFor(t *testing.T) {
-	got := shellquote.ReadableFor("/usr/local/bin/fish", []string{"claude", `C:\dir`, "", "%self", "=ls", "a=b"})
-	if want := `claude 'C:\\dir' '' '%self' '=ls' a=b`; got != want {
-		t.Errorf("ReadableFor = %s, want %s", got, want)
+func TestLine(t *testing.T) {
+	for _, tc := range []struct {
+		shell string
+		argv  []string
+		want  string
+	}{
+		{"/bin/zsh", []string{"claude", "L", "a=b", "--label", ""}, `claude 'L' 'a=b' '--label' ''`},
+		{"/bin/zsh", []string{"my tool", "go"}, `'my tool' 'go'`},
+		{"/bin/zsh", []string{"=ls"}, `'=ls'`},
+		{"/usr/local/bin/fish", []string{"claude", `C:\dir`, "%self"}, `claude 'C:\\dir' '%self'`},
+		{"/bin/tcsh", []string{"claude", "go!"}, `claude 'go\!'`},
+		{"/bin/sh", nil, ""},
+	} {
+		if got := shellquote.Line(tc.shell, tc.argv); got != tc.want {
+			t.Errorf("Line(%s, %q) = %s, want %s", tc.shell, tc.argv, got, tc.want)
+		}
+	}
+}
+
+func TestKnows(t *testing.T) {
+	for shell, want := range map[string]bool{
+		"/bin/zsh": true, "/opt/homebrew/bin/bash": true, "/bin/sh": true, "/usr/local/bin/fish": true, "/bin/tcsh": true,
+		"/opt/homebrew/bin/nu": false, "/usr/local/bin/pwsh": false, "/opt/homebrew/bin/elvish": false, "": false,
+	} {
+		if got := shellquote.Knows(shell); got != want {
+			t.Errorf("Knows(%q) = %v, want %v", shell, got, want)
+		}
 	}
 }

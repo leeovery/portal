@@ -41,7 +41,8 @@ Each can be given again. Targets with no flag are started first, in turn, then
 those of -s, of -p, of -a and of -z.
 
 What follows -- is the command a new session runs, its arguments passed on as
-they are. One argument alone is run as a line of shell. A variable for the command
+they are. One argument alone is run as a line of shell. Your own shell reads it, or
+/bin/sh where Portal can't quote for yours, as for nu. A variable for the command
 goes in the command, as in -- env NAME=value program: don't count on the session
 having yours. Never put a secret there, since other programs can read a command's
 line: your profile sets it, or a file the program reads. When the command ends, its
@@ -117,15 +118,14 @@ func startTargets(cmd *cobra.Command, args []string) []Target {
 	return targets
 }
 
-// shellWords has the session's shell read argv back as the arguments it is,
-// whichever shell that is, a word that needs no quotes left bare so an alias
-// still answers to it. A command that is one argument alone is a line of shell,
-// as it is to open.
+// shellWords has the shell that runs a session's command read argv back as the
+// arguments it is. A command that is one argument alone is a line of shell, as
+// it is to open.
 func shellWords(argv []string) []string {
 	if len(argv) == 1 {
 		return argv
 	}
-	return []string{shellquote.ReadableFor(session.ShellFromEnv(), argv)}
+	return []string{shellquote.Line(session.LineShell(session.ShellFromEnv()), argv)}
 }
 
 // validateStartArgs refuses, before anything is bootstrapped, a line that names

@@ -35,11 +35,10 @@ var sessionVariables = []string{"ZMX_SESSION", "ZMX_DIR"}
 const testVariablePrefix = "PORTAL_TEST_"
 
 // keptUnopened reports whether a session nobody is opening inherits this
-// process's variable name: what a login needs, what says which terminal it is, and
-// what Portal resolves by, the
-// backend's own directory aside, which the backend sets. The rest is whoever's
-// ran Portal, which may be an agent, with an editor that answers for its user
-// and tokens of its own.
+// process's variable name: what a login needs, what says which terminal it is,
+// and what Portal resolves by, the backend's own directory aside, which the
+// backend sets. The rest is whoever's ran Portal, which may be an agent, with an
+// editor that answers for its user and tokens of its own.
 func keptUnopened(name string) bool {
 	if slices.Contains(loginVariables, name) || slices.Contains(terminalVariables, name) || strings.HasPrefix(name, "LC_") ||
 		slices.Contains(xdg.Variables(), name) || slices.Contains(log.Variables(), name) {

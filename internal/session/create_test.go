@@ -116,16 +116,56 @@ func TestLoginShellCommand_InRealShells(t *testing.T) {
 	}
 }
 
+// A shell Portal can't quote for is never given the command: sh runs it, and the
+// user's own comes after, named as the backend names a login shell.
+func TestLoginShellCommand_OfAShellItCannotQuoteFor(t *testing.T) {
+	home := t.TempDir()
+	nu := filepath.Join(t.TempDir(), "my shells", "nu")
+	if err := os.Mkdir(filepath.Dir(nu), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Bash by another name still reads a login's files, and says its name.
+	if err := os.Symlink("/bin/bash", nu); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".profile"), []byte("export FROM_PROFILE=yes\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, command := range map[string]string{
+		"once it ends":               `echo "command-$0-$FROM_PROFILE"`,
+		"once a Ctrl-C has ended it": `echo "command-$0-$FROM_PROFILE"; /bin/sh -c 'kill -INT 0'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			argv := session.LoginShellCommand([]string{command}, nu)
+			run := exec.Command(argv[0], argv[1:]...)
+			run.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "TERM=dumb"}
+			run.Stdin = strings.NewReader("echo \"after-$0-$FROM_PROFILE\"\n")
+			run.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+
+			out, err := run.Output()
+
+			if err != nil || string(out) != "command-/bin/sh-yes\nafter--nu-yes\n" {
+				t.Errorf("printed %q, %v; want sh's own, then the user's login shell's", out, err)
+			}
+		})
+	}
+}
+
 // hardArguments are what one shell or another reads as more than itself.
 var hardArguments = []string{
 	"it's", "$HOME", "`id`", "$(id)", "(id)", "a  b", "", "*", "?", "[a]", "{a,b}", "~", "#x", "%self", "=ls", "^a^b",
-	`back\slash`, `two\\of them`, `ends\`, `\'`, "\\\n", "line\nbreak", "a!b", "!!", `\!`, "!$", `"q"`, "a;b&c|d", "tab\tx", "A=b", "--label",
+	`back\slash`, `two\\of them`, `ends\`, `\'`, "\\\n", "line\nbreak", "a!b", "!!", `\!`, "!$", `"q"`, "a;b&c|d", "tab\tx", "A=b", "--label", "L",
 }
 
 // Several arguments reach the program as they were given, whichever shell is
 // the user's. A fish on PATH is tried too.
 func TestLoginShellCommand_PassesArgumentsOnInRealShells(t *testing.T) {
 	shells := []string{"/bin/zsh", "/bin/bash", "/bin/sh", "/bin/ksh", "/bin/dash", "/bin/tcsh", "/bin/csh"}
+	nu := filepath.Join(t.TempDir(), "nu")
+	if err := os.WriteFile(nu, []byte("#!/bin/sh\n[ $# -eq 0 ] || exit 64\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	shells = append(shells, nu)
 	if fish, err := exec.LookPath("fish"); err == nil {
 		shells = append(shells, fish)
 	}
@@ -136,9 +176,14 @@ func TestLoginShellCommand_PassesArgumentsOnInRealShells(t *testing.T) {
 			}
 			out := filepath.Join(t.TempDir(), "arguments")
 			given := append([]string{"/bin/sh", "-c", `printf '%s\0' "$@" > "$0"`, out}, hardArguments...)
-			argv := session.LoginShellCommand([]string{shellquote.ReadableFor(shell, given)}, shell)
+			home := t.TempDir()
+			// zsh expands a global alias wherever it stands.
+			if err := os.WriteFile(filepath.Join(home, ".zshrc"), []byte("alias -g L='| wc -l'\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			argv := session.LoginShellCommand([]string{shellquote.Line(session.LineShell(shell), given)}, shell)
 			run := exec.Command(argv[0], argv[1:]...)
-			run.Env = []string{"HOME=" + t.TempDir(), "PATH=/usr/bin:/bin", "TERM=dumb"}
+			run.Env = []string{"HOME=" + home, "PATH=/usr/bin:/bin", "TERM=dumb"}
 			// An interactive shell in a session of its own can take no terminal
 			// from the test's.
 			run.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

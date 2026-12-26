@@ -202,7 +202,7 @@ func TestStart_ACommand(t *testing.T) {
 		line string
 	}{
 		{"one argument is a line of shell", []string{"make build && make test"}, "make build && make test"},
-		{"several reach the program as they were given", []string{"printf", "%s\n", "it's a $HOME; rm", "", "--label"}, `printf '%s` + "\n" + `' 'it'\''s a $HOME; rm' '' --label`},
+		{"several reach the program as they were given", []string{"printf", "%s\n", "it's a $HOME; rm", "", "--label"}, `printf '%s` + "\n" + `' 'it'\''s a $HOME; rm' '' '--label'`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := newStartWorld(t)
@@ -224,6 +224,19 @@ func TestStart_ACommand(t *testing.T) {
 				t.Errorf("entry = %+v, want it labelled", e)
 			}
 		})
+	}
+}
+
+func TestStart_ACommandWhereTheUsersShellIsOneItCannotQuoteFor(t *testing.T) {
+	w := newStartWorld(t)
+	t.Setenv("SHELL", "/opt/homebrew/bin/nu")
+
+	lines, err := w.start(t, "-p", w.proj, "--", "npm", "it's")
+
+	assertStarted(t, lines, err, w.proj+" new")
+	command := w.created()[0].Command
+	if len(command) != 7 || !slices.Equal(command[4:6], []string{"/bin/sh", "-lc"}) || !strings.Contains(command[6], `npm 'it'\''s'`) {
+		t.Errorf("command = %q, want sh to run it, quoted for sh", command)
 	}
 }
 

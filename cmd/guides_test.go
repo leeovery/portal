@@ -223,6 +223,7 @@ func TestAgentGuide_SendsAMistakeToSnooze(t *testing.T) {
 		"Never put a secret there",
 		"with a command or with a sleeping session that has a resume command",
 		"hasn't been trusted in, Claude Code asks the user first",
+		"One that says asking, finished or idle can still have a part at work",
 		"Ask the user before you add --force",
 	} {
 		if !strings.Contains(flat, rule) {

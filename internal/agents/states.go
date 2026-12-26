@@ -48,10 +48,8 @@ const (
 	// gone is one that has gone, or that nobody can name.
 	gone standing = iota
 	running
-	// unread is one whose process can't be read, so it may be either.
-	unread
-	// untraced is one yet to be looked for.
-	untraced
+	// untold is one yet to be looked for, or whose process can't be read.
+	untold
 )
 
 // of is the standing of the program that said said, program being Program's own.
@@ -64,7 +62,7 @@ func (r Record) of(said programstatus.Record, program standing) standing {
 	case program != gone && !said.Left && (traced || said.Since.Before(r.Untraced)):
 		return program
 	case !traced && !said.At.Before(r.Untraced):
-		return untraced
+		return untold
 	}
 	return gone
 }
@@ -177,30 +175,30 @@ func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 
 // Work reports whether anything is at work in the session name, created at
 // created and running pid: a record that says so, the root's or a part's,
-// whatever else the session's agent is at. A session of no known creation can't
-// be told of, nor can one whose reports may be of work and whose program is yet
-// to be looked for, or can't be read.
+// whatever else the session's agent is at. Nothing can tell of a session of no
+// known creation, of one made again since under its name, or of work said by a
+// program that is yet to be looked for or can't be read.
 func (s Sessions) Work(name string, created time.Time, pid int) Work {
 	if !s.read || created.IsZero() || pid <= 0 {
 		return WorkUntold
 	}
 	held, ok := s.records.Of(name, created, pid)
-	if !ok {
+	switch {
+	case !ok && s.records[name].Created.After(created):
+		return WorkUntold
+	case !ok:
 		return NotAtWork
 	}
 	program := standingOf(s.judge.Process, held.Program)
 	work := NotAtWork
 	for _, said := range held.Said {
+		if said.State != programstatus.Working {
+			continue
+		}
 		switch held.of(said, program) {
 		case running:
-			if said.State == programstatus.Working {
-				return AtWork
-			}
-		case untraced:
-			if said.State != programstatus.Done && said.State != programstatus.Idle {
-				work = WorkUntold
-			}
-		case unread:
+			return AtWork
+		case untold:
 			work = WorkUntold
 		}
 	}
@@ -225,7 +223,7 @@ func standingOf(read func(pid int) (proctable.Process, error), program backend.P
 	case errors.Is(err, proctable.ErrGone):
 		return gone
 	case err != nil:
-		return unread
+		return untold
 	case p.Gone || !program.Same(backend.Process{PID: p.PID, Started: p.Started}) || p.Shell():
 		return gone
 	}

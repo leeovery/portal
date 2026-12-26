@@ -119,7 +119,7 @@ A target is what [`x`](#x-open) takes, found by the same rules, but for a search
 | `-a, --alias <key/glob>` | A new session at the aliased directory's git root |
 | `-z, --zoxide <query>` | A new session at the git root of zoxide's best match |
 | `--label <text>` | Labels the session it makes; for one new session alone |
-| `-- <command>` | What a new session runs. Several arguments reach the program as they were given; one alone is a line of shell. It can't be given to a session there already |
+| `-- <command>` | What a new session runs. Several arguments reach the program as they were given; one alone is a line of shell. Your own shell runs it, or `/bin/sh` where Portal can't quote for yours, as for Nushell; the shell after it is always your own. It can't be given to a session there already |
 
 The four pins can be repeated and mixed. Targets with no flag are started first, in turn, then those of `-s`, of `-p`, of `-a` and of `-z`. `start` prints one line for each session, tab-separated, as soon as that session runs:
 

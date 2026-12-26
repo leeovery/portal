@@ -94,6 +94,7 @@ func TestPickerSnoozerAsksOfAnAgentThatIsOrMayBeAtWork(t *testing.T) {
 		{"asking, a part of it at work", agents.Records{"api-x7Kd9a": alsoSaying(heardRecord(programstatus.Blocked, joinCreated, program), programstatus.Working)}, tui.Session{Created: joinCreated, PID: 4242}, true},
 		{"finished, a part of it at work", agents.Records{"api-x7Kd9a": alsoSaying(heardRecord(programstatus.Done, joinCreated, program), programstatus.Working)}, tui.Session{Created: joinCreated, PID: 4242}, true},
 		{"at work, by a program yet to be told", agents.Records{"api-x7Kd9a": untraced(heardRecord(programstatus.Working, joinCreated, program))}, tui.Session{Created: joinCreated, PID: 4242}, true},
+		{"at work in a session made again since the row was read", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(-time.Minute), PID: 4100}, true},
 		{"of a creation the row doesn't give", heard(programstatus.Working, program), tui.Session{}, true},
 		{"asking", heard(programstatus.Blocked, program), tui.Session{Created: joinCreated, PID: 4242}, false},
 		{"finished", heard(programstatus.Done, program), tui.Session{Created: joinCreated, PID: 4242}, false},
