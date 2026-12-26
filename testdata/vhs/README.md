@@ -139,7 +139,7 @@ there is more, since a filter's matches are laid out on a path a resize doesn't 
 phone upright), 138x30 and 138x15 (a phone on its side), 108x44 and 108x24 (an iPad), 173x53 (a
 desktop) and 109x53 (a MacBook's side screen). One drawing for each kind of page is swept across the
 whole grid as well: the list in each of its three orders, one that fits, one under the start-up
-warnings, a session search, Projects, the preview, the loading page and the theme panel (`sweptFully`). The grid is every pairing of these:
+warnings, a session search, Projects, the preview of a short screen and of a full one, the loading page and the theme panel (`sweptFully`). The grid is every pairing of these:
 
 | | |
 |---|---|
@@ -369,8 +369,9 @@ JetBrains Mono at 17px makes a cell 10 × 22 px. So the picker's 120 × 40 is `W
 ## Determinism
 
 The same tape gives the same PNG, run after run. The fixture data is fixed, built in memory but for
-`preview-zmx-history`, which reads a committed recording of zmx's own
-(`internal/backend/zmx/testdata/history.vt`): the harness reads no real config and reaches no zmx
+two kinds the previews read: a committed recording of zmx's own
+(`internal/backend/zmx/testdata/history.vt`), and the screens the design had a session show
+(`internal/capture/testdata/screens/`). The harness reads no real config and reaches no zmx
 session. `--theme` pins a single palette with no light or dark detection and no first-paint wait, so
 there is no gate to race.
 
@@ -381,6 +382,7 @@ cmd/capturetool/main.go     # the separate harness binary (package main; NOT a p
 internal/capture/           # fakes, fixtures and scenarios (test-only: the portal binary never links it)
   fakes.go                  #   every seam, faked: read seams return canned data; mutators change nothing
   fixtures.go               #   FixtureByName / FixtureNames + the deterministic fixture data
+  previews.go               #   the fixtures of the preview, over the world the sessions page was designed over
   frames.go                 #   Drawing (a fixture or the swatch at its frame size), WriteFrame, Plain
   theme_fake.go             #   the faked theme enumeration a panel fixture declares its rows through
   harness.go                #   builds a fixture's model and replays its captureKeys

@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   by state  by group  most recent                                   16 running · 24 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    IDLE  4                                    ╭─ preview duplicate invoices ────────── ! not answering ─╮
+    · upgrade the engine                   2h  │ (session not answering)                                 │
+    · pick the icons                       4h  │                                                         │
+    · booking calendar                     5h  │                                                         │
+    · reading list                         6h  │                                                         │
+                                               │                                                         │
+    SHELL  1                                   │                                                         │
+    $ dev server                           2m  │                                                         │
+                                               │                                                         │
+    ASLEEP  24                                 │                                                         │
+    z cost alert overnight                 1d  │                                                         │
+    z fix the feed                         1d  │                                                         │
+    z resize the node pool                 2d  │                                                         │
+    z photo uploads                        2d  │                                                         │
+    z release notes                        2d  │                                                         │
+    z sync conflicts                       2d  │                                                         │
+    z retry failed webhooks                3d  │                                                         │
+    z new billing page                     3d  │                                                         │
+    z usage page                           3d  │                                                         │
+    z on-call runbook                      4d  │                                                         │
+    z opening hours                        4d  │                                                         │
+    z weather widget                       4d  │                                                         │
+    z rate limits per key                  5d  │                                                         │
+    z search ranking                       5d  │                                                         │
+    z print styles                         5d  │                                                         │
+    z restore drill                        6d  │                                                         │
+    z keyboard shortcuts                   6d  │                                                         │
+    z email templates                      7d  │                                                         │
+    z nightly export                       8d  │                                                         │
+    z clean the import                     9d  │                                                         │
+    z old exports                          9d  │                                                         │
+    z new laptop                          11d  │                                                         │
+    z dark mode                           12d  │                                                         │
+    z search                              14d  │                                                         │
+                                               │                                                         │
+    NOT ANSWERING  1                           │                                                         │
+  ▌ ! duplicate invoices                       ╰─────────────────────────────────────────────────────────╯
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ close preview   s order   n new   z snooze   / find   m pick several                   ? help

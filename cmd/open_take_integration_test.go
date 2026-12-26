@@ -125,7 +125,7 @@ func TestPortalOpenTakesTheSessionAgainstZmx(t *testing.T) {
 
 		mark = first.mark()
 		first.typeIn(t, " ")
-		first.awaitAfter(t, mark, "◉ preview")
+		first.awaitAfter(t, mark, "─ preview ")
 		if err := pty.Setsize(second.tty, &pty.Winsize{Rows: 25, Cols: 90}); err != nil {
 			t.Fatalf("resize the second terminal: %v", err)
 		}

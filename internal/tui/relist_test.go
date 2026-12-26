@@ -493,7 +493,7 @@ func TestRelist_ASessionPreviewedBeforeTheRestoreListsKeepsTheCursor(t *testing.
 		p.send(LoadingMinElapsedMsg{})
 		p.send(BootstrapCompleteMsg{})
 		p.owed = nil
-		if p.press(spaceKey); p.activePage != pagePreview {
+		if p.press(spaceKey); !previewing(p.Model) {
 			t.Fatal("setup: the preview didn't open")
 		}
 		p.owed = nil
@@ -508,19 +508,19 @@ func TestRelist_ASessionPreviewedBeforeTheRestoreListsKeepsTheCursor(t *testing.
 	t.Run("listed while the preview is open, which stays so", func(t *testing.T) {
 		p := opened(t)
 		restored(p)
-		if p.activePage != pagePreview || p.preview.session != "bravo" {
-			t.Errorf("on page %v previewing %q, want the preview of bravo still open", p.activePage, p.preview.session)
+		if !previewing(p.Model) || p.preview.session != "bravo" {
+			t.Errorf("previewing %q, want the preview of bravo still open", p.preview.session)
 		}
-		p.send(previewDismissedMsg{})
+		p.press(tea.KeyPressMsg{Code: tea.KeyEscape})
 		p.settle()
-		if got := p.cursorOn(); p.activePage != PageSessions || got != "bravo" {
-			t.Errorf("on page %v, the cursor on %q; want it back on bravo", p.activePage, got)
+		if got := p.cursorOn(); previewing(p.Model) || got != "bravo" {
+			t.Errorf("the cursor is on %q, want it kept on bravo and the preview closed", got)
 		}
 	})
 
 	t.Run("listed after the preview closed", func(t *testing.T) {
 		p := opened(t)
-		p.send(previewDismissedMsg{})
+		p.press(tea.KeyPressMsg{Code: tea.KeyEscape})
 		p.owed = nil
 		restored(p)
 		if got := p.cursorOn(); got != "bravo" {

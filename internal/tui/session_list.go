@@ -391,6 +391,19 @@ func (l *sessionList) selectPast() {
 	}
 }
 
+// stepSession moves the cursor to the next session in the direction of delta,
+// wrapping past either end and over the lines that are none.
+func (l *sessionList) stepSession(delta int) {
+	rows := l.VisibleItems()
+	for i := range rows {
+		at := ((l.cursor+delta*(i+1))%len(rows) + len(rows)) % len(rows)
+		if isSessionItem(rows[at]) {
+			l.Select(at)
+			return
+		}
+	}
+}
+
 // step moves the cursor by delta, wrapping past either end.
 func (l *sessionList) step(delta int) {
 	if n := len(l.VisibleItems()); n > 0 {

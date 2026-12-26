@@ -26,7 +26,7 @@ func TestAKeyMeantForWhatWasThereDoesNothing(t *testing.T) {
 			p.sessionSnoozer, p.sessionKiller, p.sessionLabeller = snoozer, &killerStub{}, &recordingLabeller{}
 			p.history, p.projectEditor, p.aliasEditor = newPreviewHistory(keymapParityHistory{}), stubProjectEditor{}, stubAliasEditor{}
 			did := func() bool {
-				return p.Selected() != "" || p.modal != modalNone || p.activePage != PageSessions ||
+				return p.Selected() != "" || p.modal != modalNone || previewing(p.Model) ||
 					len(snoozer.asked) != 0 || len(p.selectedSessions) != 0 || p.flashText != ""
 			}
 

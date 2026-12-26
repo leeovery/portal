@@ -48,7 +48,7 @@ func TestPreviewOfAnAsleepSessionShowsWhatWasSaved(t *testing.T) {
 
 	got := openPreviewOn(t, asleepModel(t, transcripts))
 
-	if body := previewBody(got.preview); !slices.Equal(body, []string{"$ make", "built"}) {
+	if body := previewBody(got); !slices.Equal(body, []string{"$ make", "built"}) {
 		t.Errorf("body = %q, want the transcript drawn as History is", body)
 	}
 	if !slices.Equal(reads, []string{"alpha"}) {
@@ -62,7 +62,7 @@ func TestPreviewOfARunningSessionShowsItsHistory(t *testing.T) {
 	m := modelWithSeams(t, sessions, historyFor(t, "\x1b[?1049h\x1b[?25llive editor\x1b[1;1H\x1b[0m", sessions))
 	m.transcripts = fakeTranscripts{by: map[string]string{"alpha": "saved"}, reads: &reads}
 
-	if body := previewBody(openPreviewOn(t, m).preview); !slices.Equal(body, []string{"live editor"}) {
+	if body := previewBody(openPreviewOn(t, m)); !slices.Equal(body, []string{"live editor"}) {
 		t.Errorf("body = %q, want the program's live screen", body)
 	}
 	if len(reads) != 0 {
@@ -77,7 +77,7 @@ func TestPreviewOfASessionOpenedSinceItWasListedAsleepShowsItsHistory(t *testing
 	m := modelWithSeams(t, sessions, historyFor(t, "running again", sessions))
 	m.transcripts = fakeTranscripts{by: map[string]string{"alpha": "saved"}}
 
-	if body := lastBodyRow(openPreviewOn(t, m).preview); body != "running again" {
+	if body := lastBodyRow(openPreviewOn(t, m)); body != "running again" {
 		t.Errorf("body = %q, want the History of the session running now", body)
 	}
 }
@@ -87,7 +87,7 @@ func TestPreviewOfASessionThatEndedSinceItsListingNeverShowsWhatWasSaved(t *test
 	m := modelWithSeams(t, []Session{{Name: "alpha"}}, backendtest.New())
 	m.transcripts = fakeTranscripts{by: map[string]string{"alpha": "saved"}}
 
-	if body := lastBodyRow(openPreviewOn(t, m).preview); body == "saved" {
+	if body := lastBodyRow(openPreviewOn(t, m)); body == "saved" {
 		t.Errorf("body = %q, want the line saying its history can't be read", body)
 	}
 }
@@ -102,7 +102,7 @@ func TestPreviewOfAnAsleepSessionWithNothingSavedSaysSo(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			got := openPreviewOn(t, asleepModel(t, transcripts))
 
-			if body := previewBody(got.preview); !slices.Equal(body, []string{previewNothingSaved}) {
+			if body := previewBody(got); !slices.Equal(body, []string{previewNothingSaved}) {
 				t.Errorf("body = %q, want %q", body, previewNothingSaved)
 			}
 		})
@@ -113,9 +113,11 @@ func TestPreviewReadFindingNothingSavedKeepsTheBodyShown(t *testing.T) {
 	m := openPreviewOn(t, asleepModel(t, fakeTranscripts{by: map[string]string{"alpha": "saved"}}))
 	m.transcripts = fakeTranscripts{err: errors.New("the index is being replaced")}
 
-	m = landRead(t, m, m.previewRead(t.Context(), "alpha", m.previewGen))
+	if msg := m.watchPreview(0)(); msg != nil {
+		t.Errorf("a read that failed had %#v to show, want nothing", msg)
+	}
 
-	if body := previewBody(m.preview); !slices.Equal(body, []string{"saved"}) {
+	if body := previewBody(m); !slices.Equal(body, []string{"saved"}) {
 		t.Errorf("body = %q, want the body shown before the read that failed", body)
 	}
 }
@@ -133,9 +135,9 @@ func (e endingTranscripts) Transcript(string) ([]byte, error) {
 
 func TestPreviewOfAnAsleepSessionWhoseOpenEndsDuringTheReadDrawsNothing(t *testing.T) {
 	open, end := context.WithCancel(context.Background())
-	m := asleepModel(t, endingTranscripts{end: end})
+	source := previewSource{history: newPreviewHistory(backendtest.New()), saved: endingTranscripts{end: end}}
 
-	if msg := m.previewRead(open, "alpha", 1)(); msg != nil {
+	if msg := (previewWatch{source: source, session: "alpha"}).next(open, 0); msg != nil {
 		t.Errorf("read whose open ended mid-read returned %#v, want no message", msg)
 	}
 }

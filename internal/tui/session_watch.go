@@ -114,7 +114,7 @@ type sessionWatch struct {
 // one before it. There is none until the picker has its sessions: those behind
 // a loading page are still being brought back.
 func (m *Model) watchSessions() tea.Cmd {
-	m.StopWatching()
+	m.stopListWatch()
 	if m.watcher == nil || m.watchEvery <= 0 || !m.sessionsLoaded {
 		return nil
 	}
@@ -128,9 +128,15 @@ func (m *Model) watchSessions() tea.Cmd {
 	return func() tea.Msg { return watch.wait(ctx) }
 }
 
-// StopWatching ends the watch of the list, if one is under way. The picker's
-// caller calls it once the picker has ended, since nothing within one sees that.
+// StopWatching ends the watch of the list, and of the session previewed, where
+// any is under way. The picker's caller calls it once the picker has ended, since
+// nothing within one sees that, and Portal may run on for days under an attach.
 func (m *Model) StopWatching() {
+	m.stopListWatch()
+	m.preview.rest()
+}
+
+func (m *Model) stopListWatch() {
 	if m.stopWatch != nil {
 		m.stopWatch()
 		m.stopWatch = nil

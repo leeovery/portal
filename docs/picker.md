@@ -15,18 +15,19 @@ This page covers the TUI that `x` opens: its keys, the session list and its thre
 - [Multi-select and new windows](#multi-select-and-new-windows)
 - [Themes](#themes)
 
-The TUI has three views: the session list, the Projects page, and the scrollback preview. It paints its own canvas in the colours of the active theme. It opens on the session list, or on Projects when there are no sessions to list. Inside a session, the list leaves out the one you're in.
+The TUI has two pages, the session list and the Projects page, and a scrollback preview that opens beside the list. It paints its own canvas in the colours of the active theme. It opens on the session list, or on Projects when there are no sessions to list. Inside a session, the list leaves out the one you're in.
 
 ## Keys
 
-The lists move with the **arrows only**, with no vim or page-jump aliases; the [preview](#scrollback-preview) scrolls its history with `j` / `k`. Press **`?`** on any page for a help modal listing that page's keys.
+The lists move with the **arrows only**, with no vim or page-jump aliases. Press **`?`** on any page for a help modal listing that page's keys.
 
 | Key | Action |
 |---|---|
 | `↑` / `↓` | Move up / down |
-| `Ctrl+↑` / `Ctrl+↓` | Move a screenful |
+| `Ctrl+↑` / `Ctrl+↓` | Move a screenful, in the preview while it's open |
 | `Enter` | Attach to / open the highlighted session |
-| `Space` | Preview scrollback of highlighted session (sessions list only) |
+| `Space` | Open or close the [preview](#scrollback-preview) of the highlighted session (sessions list only) |
+| `Shift+↑` / `Shift+↓`, `Home` / `End` | Scroll the preview while it's open, or go to its top or foot |
 | `/` | Filter mode (fuzzy search) |
 | `s` | Change the [order](#the-session-list): by state, by group, most recent (sessions list only; not while filtering) |
 | `→` | [By group](#by-group), fold or open the group, or its sleeping sessions (sessions list only) |
@@ -46,9 +47,9 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 
 ## Mouse and touch
 
-The picker reads the mouse, so a wheel, a trackpad, or a swipe on a touch terminal moves the highlight through the sessions, projects and theme lists and scrolls the preview. A scroll stays with what it began on: momentum still running as you close the preview or a panel doesn't carry into the list behind it.
+The picker reads the mouse, so a wheel, a trackpad, or a swipe on a touch terminal moves the highlight through the sessions, projects and theme lists, and scrolls the preview when the pointer is over it. A scroll stays with what it began on: momentum still running as you close the preview or a panel doesn't carry into the list behind it.
 
-Tapping a session or project row opens it, as `Enter` would; in multi-select a tap marks the row instead, as `m` would. Tapping a heading does nothing. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
+Tapping a session or project row opens it, as `Enter` would; in multi-select a tap marks the row instead, as `m` would. Tapping a heading, or the preview beside the list, does nothing. Where the preview has the whole screen, tap a key its last line names to press it, `␣ back to the list` among them. Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
 
 ## The session list
 
@@ -159,16 +160,27 @@ xctl group add personal blog             # the project blog is in personal, wher
 
 ## Scrollback preview
 
-`Space` on the highlighted session opens a Quick Look-style preview of that session's screen and scrollback, read live from the session, so you can tell similarly-named sessions apart without attaching. While it is open it reads the session again about once a second, so it follows the session as it changes, holding the place you scrolled to. The preview is read-only: opening and closing it changes nothing about the session.
+`Space` opens a preview of the highlighted session's screen and scrollback, read live from the session, so you can see where it has got to without attaching. It follows the highlight from session to session, and reads the one it shows again about once a second, holding the place you scrolled to. The preview is read-only: it changes nothing about the session, and doesn't count as looking at one that has finished.
+
+- **From 100 columns wide it's a box beside the list**, which works as it does without it. `Space` closes it. Portal keeps whether you left it open, in [`prefs.json`](configuration.md#prefsjson), and the next picker opens the same way.
+- **Narrower than that, it takes the whole screen**, and `Space` goes back to the list. The picker always opens on its list there.
+
+| Key | Action |
+|---|---|
+| `Shift+↑` / `Shift+↓` | Scroll a line |
+| `Ctrl+↑` / `Ctrl+↓` | Scroll a screenful |
+| `Home` / `End` | Go to the top of the history, or the foot |
+
+Over the whole screen it has these too, and the list's other keys do nothing until you're back on it:
 
 | Key | Action |
 |---|---|
 | `↑` / `↓` | Previous / next session in the list (wraps) |
-| `j` / `k`, `Ctrl+↑` / `Ctrl+↓`, `Home` / `End` | Scroll the history |
-| `Enter` | Attach to this session |
-| `Space` / `Esc` | Return to the sessions list |
+| `Enter` | Open this session |
+| `z` | Snooze this session, and go on to the next |
+| `Space` / `Esc` | Back to the list |
 
-The preview shows the session's screen with up to 10,000 lines of history above it, all that zmx keeps, drawn as the terminal would draw it. The frame shows the session's label and a footer of key hints. It has a colour of its own, so a preview never looks like the session itself.
+It shows the session's screen as its own terminal has it, from its left edge and its foot. A session at work in a wider terminal is cut at the edge of the box, never wrapped or scaled. Above the screen is up to 10,000 lines of history, all that zmx keeps. The box's title is the session's label, what it is doing, and how long it has been so.
 
 A [sleeping session](sessions.md#sleeping-sessions) shows what was saved for it, and previewing it doesn't bring it back. For a full-screen program, such as an editor, that is its last screen: one screen, with no history above it. For anything else it is the saved scrollback.
 
@@ -177,6 +189,7 @@ A [sleeping session](sessions.md#sleeping-sessions) shows what was saved for it,
 - A session that doesn't answer in time renders `(session not answering)`.
 - One whose history can't be read renders `(history unavailable)`.
 - One that has ended renders `(session gone)`.
+- A group's heading, or a line of sleeping sessions, renders `(no session here)`.
 
 Each stays only until there is something to show: the preview keeps reading, so a session that comes back to life shows in it, and a read that fails once the preview shows the session leaves what it shows as it was. Only a session that has ended is replaced, by `(session gone)`.
 
@@ -190,7 +203,7 @@ Press **`Enter`** to open every marked session at once, each attached in its own
 |---|---|
 | `m` | Enter mode marking the highlighted session / toggle a row's mark |
 | `↑` / `↓` | Move between sessions (marks persist) |
-| `Space` | Preview the highlighted session's scrollback |
+| `Space` | Open or close the preview |
 | `/` | Filter (marks persist underneath) |
 | `Enter` | Open every marked session (one marked → a plain attach in place; none → leave the mode) |
 | `Esc` | Cancel and clear the selection |

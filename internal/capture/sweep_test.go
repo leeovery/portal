@@ -43,7 +43,8 @@ var sweptFully = map[string]string{
 	"sessions-search-results":   "a session search",
 	"sessions-startup-warnings": "a page under the start-up warnings",
 	"projects":                  "the Projects page",
-	"preview-screen":            "the preview",
+	"preview-screen":            "the preview of a short screen",
+	"preview-beside":            "the preview of a full one",
 	"loading-screen":            "the loading page",
 	"theme-panel-adaptive-pair": "the theme panel",
 }
@@ -276,7 +277,7 @@ func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 
 // selectedRun is the row's first run of cells on the selection's background,
 // as text, trimmed; or, where none is, as under NO_COLOR, the row from its
-// selector bar on.
+// selector bar on, up to the box of a preview beside it.
 func selectedRun(row []cell, selection colour) string {
 	var run strings.Builder
 	for _, c := range row {
@@ -294,7 +295,8 @@ func selectedRun(row []cell, selection colour) string {
 		return strings.TrimSpace(run.String())
 	}
 	if _, bar, ok := strings.Cut(grid{row}.text()[0], "▌"); ok {
-		return strings.TrimSpace("▌" + bar)
+		row, _, _ := strings.Cut(bar, "│")
+		return strings.TrimSpace("▌" + row)
 	}
 	return ""
 }
@@ -362,7 +364,7 @@ func TestNoPageDrawsOnItsChromeAtAnySweptHeight(t *testing.T) {
 			return ""
 		}
 		rows, tall := d.at[at].rows, d.tall[at.Width].rows
-		header, foot := tui.Vinset, footGutter(tall)
+		header, foot := headGutter(tall), footGutter(tall)
 		footer, tallFooter := at.Height-1-foot, tallest-1-foot
 		switch {
 		case rows[header] != tall[header]:
@@ -374,10 +376,22 @@ func TestNoPageDrawsOnItsChromeAtAnySweptHeight(t *testing.T) {
 	})
 }
 
+// coversScreen is whether a page is a preview over the whole screen, whose box
+// begins on the terminal's first row and whose keys are on its last.
+func coversScreen(tall []string) bool { return strings.HasPrefix(tall[0], "╭") }
+
+// headGutter is the rows a page keeps clear over its header, by its tall draw.
+func headGutter(tall []string) int {
+	if coversScreen(tall) {
+		return 0
+	}
+	return tui.Vinset
+}
+
 // footGutter is the rows a page keeps clear under its footer, by its tall draw:
 // none on the sessions page, whose keys are on the terminal's last row.
 func footGutter(tall []string) int {
-	if isFooterRule(pageOf(tall[len(tall)-2])) {
+	if coversScreen(tall) || isFooterRule(pageOf(tall[len(tall)-2])) {
 		return 0
 	}
 	return tui.Vinset

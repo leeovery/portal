@@ -179,7 +179,7 @@ func (f *Fixture) Name() string { return f.name }
 // names its own fixture, so a builder's name cannot be reachable by one lookup
 // and absent from the other.
 func fixtureBuilders() []func() *Fixture {
-	return []func() *Fixture{
+	return append([]func() *Fixture{
 		sessionsByStateFixture,
 		sessionsByStatePhoneFixture,
 		sessionsByStateWideFixture,
@@ -236,7 +236,7 @@ func fixtureBuilders() []func() *Fixture {
 		previewAsleepNothingSavedFixture,
 		loadingScreenFixture,
 		loadingErrorFixture,
-	}
+	}, previewFixtures()...)
 }
 
 func FixtureByName(name string) (*Fixture, error) {

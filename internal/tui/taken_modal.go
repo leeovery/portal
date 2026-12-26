@@ -174,13 +174,13 @@ func (m Model) updateTakenEnded(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // watchTaken opens the preview on the taken session, which closes back to
 // the modal. With no preview to open, the modal stays.
 func (m Model) watchTaken() (tea.Model, tea.Cmd) {
-	cmd, ok := m.openSessionPreview(m.takenSession)
-	if !ok {
+	if m.history.reader == nil {
 		return m, nil
 	}
 	m.modal, m.watchingTaken = modalNone, true
-	m.activePage = pagePreview
-	return m, cmd
+	m.watchedFrom = idOf(m.sessionList.SelectedItem())
+	m.preview.open(false)
+	return m, nil
 }
 
 // closeTaken closes the taken modal, and the watch of it with the modal.

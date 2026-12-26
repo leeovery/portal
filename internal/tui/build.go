@@ -36,6 +36,11 @@ type Deps struct {
 	// PreviewRefresh is how long an open preview shows a body before it reads
 	// its session again, so it shows the session live; zero reads it once.
 	PreviewRefresh time.Duration
+	// PreviewOpen is whether the preview was left open beside the list, and
+	// PreviewPersister keeps whether it is since. Nil keeps it for this picker
+	// alone.
+	PreviewOpen      bool
+	PreviewPersister PreviewPersister
 	// DirRunner finds the project of a session's cwd, for a session with no
 	// recorded directory.
 	DirRunner resolver.CommandRunner
@@ -200,7 +205,10 @@ func Build(deps Deps) Model {
 		opts = append(opts, WithAliasEditor(deps.AliasEditor))
 	}
 	if deps.History != nil {
-		opts = append(opts, WithHistory(deps.History), WithPreviewRefresh(deps.PreviewRefresh))
+		opts = append(opts, WithHistory(deps.History), WithPreviewRefresh(deps.PreviewRefresh), WithPreviewOpen(deps.PreviewOpen))
+	}
+	if deps.PreviewPersister != nil {
+		opts = append(opts, WithPreviewPersister(deps.PreviewPersister))
 	}
 	if deps.Transcripts != nil {
 		opts = append(opts, WithTranscripts(deps.Transcripts))

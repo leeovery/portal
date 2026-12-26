@@ -1,0 +1,53 @@
+
+  P O R T A L ▌   by state  by group  most recent                                                                                                    16 running · 24 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ASKING  3                                                    ╭─ preview duplicate invoices ───────────────────────────────────────────────────────────── ? asking 4m ─╮
+  ▌ ? duplicate invoices               harbour/api           4m  │ ❯ what changed in billing this week?                    │                                              │
+    ? new look for settings            personal/atelier     12m  │                                                         │   Duplicate invoices  1   All projects 9     │
+    ? checkout on small screens        orchard/shop          1h  │ ● Three things went out:                                │  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔  │
+                                                                 │                                                         │                                              │
+    FINISHED  4                                                  │   - Invoices are numbered per customer                  │  Duplicate invoices · Harbour                │
+    ✓ move secrets out of the cluster  harbour/infra        22m  │   - Failed payments retry after a day                   │  Find why, and stop it                       │
+    ✓ cut the start-up time            personal/quill       35m  │   - The webhook for paid orders moved to a queue        │                                              │
+    ✓ compare the two models           orchard/data          2h  │                                                         │  ASKS ─────────────────────────── 1 waiting  │
+    ✓ why messages arrive twice        orchard/relay         3h  │   The last one is the only change to how an             │  ● Pick how to stop the duplicates       4m  │
+                                                                 │   invoice gets made.                                    │    [ Unique index · recommended ]            │
+    WORKING  4                                                   │                                                         │    [ Lock on the webhook's id ]              │
+    … shape the importer               personal/tessera      1m  │ ✻ Worked for 24s · done 15:14                           │    [ comment ] [ ignore ] [ snooze ]         │
+    … worker shutdown breaks jobs      harbour/api           3m  │                                                         │                                              │
+    … sign-in redirects twice          harbour/web          11m  │ ❯ one order is getting two invoices. can you find       │  STATUS ──────────────────── updated 4m ago  │
+    … tidy the shell setup             personal/kiln        26m  │   out why?                                              │  ● Found it: one webhook, sent twice         │
+                                                                 │                                                         │  ● next: the fix, and a test for it          │
+    IDLE  4                                                      │ ● I'll look at how an invoice gets written.             │                                              │
+    · upgrade the engine               harbour/workflows     2h  │                                                         │  PARKED ───────────────── 2 to come back to  │
+    · pick the icons                   personal/loom         4h  │ ● Read app/Billing/InvoiceWriter.php                    │  ● Merge the 212 old duplicates              │
+    · booking calendar                 lumen/web             5h  │ ● Read tests/Billing/InvoiceWriterTest.php              │  ● Look for the same in refunds              │
+    · reading list                     personal/marlow       6h  │ ● Ran the billing tests                                 │                                              │
+                                                                 │   └ 41 passed                                           │                                              │
+    SHELL  1                                                     │                                                         │                                              │
+    $ dev server                       sundial               2m  │ ● Both invoices come from the same webhook, sent        │                                              │
+                                                                 │   twice. The second arrives before the first is         │                                              │
+    ASLEEP  24                                         ▼ 5 more  │   saved, so the check for one finds nothing.            │                                              │
+    z cost alert overnight             harbour/infra         1d  │                                                         │                                              │
+    z fix the feed                     personal/pebble       1d  │   There are two ways to stop it:                        │                                              │
+    z resize the node pool             harbour/k8s           2d  │                                                         │                                              │
+    z photo uploads                    orchard/shop          2d  │   1. A unique index: the database refuses the           │                                              │
+    z release notes                    personal/foxglove     2d  │      second. 212 duplicates need merging first.         │                                              │
+    z sync conflicts                   personal/tessera      2d  │   2. A lock on the webhook's id: no change to the       │                                              │
+    z retry failed webhooks            harbour/api           3d  │      data, but the old duplicates stay.                 │                                              │
+    z new billing page                 harbour/web           3d  │                                                         │                                              │
+    z usage page                       orchard/relay         3d  │   I'd go with the index. Which do you want?             │                                              │
+    z on-call runbook                  harbour/docs          4d  │                                                         │                                              │
+    z opening hours                    lumen/web             4d  │ ✻ Worked for 1m 12s · done 15:19                        │                                              │
+    z weather widget                   personal/thicket      4d  │                                                         │                                              │
+    z rate limits per key              harbour/api           5d  │──────────────────────────────────────────────────────────────────────────────────── harbour-api-x7Kd ──│
+    z search ranking                   orchard/lab           5d  │ ❯ █                                                                                                    │
+    z print styles                     personal/quill        5d  │────────────────────────────────────────────────────────────────────────────────────────────────────────│
+    z restore drill                    harbour/infra         6d  │  api · fix/duplicate-invoices · 84k/467k                                                               │
+    z keyboard shortcuts               personal/atelier      6d  │  ▸▸ auto mode on (shift+tab to cycle)                                                                  │
+    z email templates                  lumen/api             7d  │                                                                                                        │
+    z nightly export                   harbour/workflows     8d  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ close preview   s order   n new   z snooze   / find   m pick several                                                                                    ? help

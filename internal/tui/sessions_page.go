@@ -30,9 +30,8 @@ type SessionsMsg struct {
 
 // sessionRows draws the list's rows as the model has it now.
 func (m Model) sessionRows() sessionRows {
-	w, _ := m.termDims()
 	return sessionRows{
-		theme: m.themeState.active, colourless: m.colourless, terminal: w, now: m.asOf,
+		theme: m.themeState.active, colourless: m.colourless, now: m.asOf,
 		picked: m.selectedSessions, gone: m.goneFlagged,
 	}
 }
@@ -48,12 +47,12 @@ func (m Model) sessionsHeight() int {
 const blankOverFooter = 1
 
 // applySessionListSize gives the list the rows the page's header, notice band
-// and footer leave it.
+// and footer leave it, and the width its preview does.
 func (m *Model) applySessionListSize() {
 	m.sessionBandRows = m.sessionBandHeight()
 	width := m.contentWidth()
 	reserved := m.headerHeight(width) + m.sessionBandRows + blankOverFooter + m.sessionFooterHeight(width)
-	m.sessionList.setSize(width, max(m.sessionsHeight()-reserved, 0))
+	m.sessionList.setSize(m.listWidth(), max(m.sessionsHeight()-reserved, 0))
 }
 
 func (m Model) sessionFooterHeight(width int) int {
@@ -70,10 +69,10 @@ func (m Model) sessionBandHeight() int {
 	return lipgloss.Height(slot)
 }
 
-// fitSessionBand gives the list its room again once the band over it has come
-// or gone.
-func (m *Model) fitSessionBand() {
-	if m.sessionList.Width() > 0 && m.sessionBandHeight() != m.sessionBandRows {
+// fitSessionList gives the list its room again once the band over it, or the
+// preview beside it, has come or gone.
+func (m *Model) fitSessionList() {
+	if m.sessionList.Width() > 0 && (m.sessionBandHeight() != m.sessionBandRows || m.listWidth() != m.sessionList.Width()) {
 		m.applySessionListSize()
 	}
 }
@@ -186,6 +185,14 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if m.previewForm() == previewWhole {
+			return m.updateWholePreview(msg)
+		}
+		// The list has come out from under a preview over the whole screen, whose
+		// keys mean other things on it: esc leaves the picker.
+		if m.preview.was == previewWhole && m.justReshaped() && !keyIsCtrlC(msg) {
+			return m, nil
+		}
 		// Esc dismisses the banner without falling through to the mode-exit branch,
 		// so a second Esc exits the mode; every other actionable key clears the
 		// banner and continues to its handler.
@@ -205,6 +212,9 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if keyIsCtrlC(msg) {
 			return m, tea.Quit
 		}
+		if m.scrollPreview(msg) {
+			return m, nil
+		}
 		// While filtering, every key is a literal filter character — the rune
 		// cases below all depend on this guard.
 		if m.sessionList.SettingFilter() {
@@ -218,16 +228,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Bound before the rune handlers so it never collides with them.
 		if keyIsCode(msg, tea.KeySpace) {
-			si, ok := m.chosenSession()
-			if !ok {
-				return m, nil
-			}
-			cmd, ok := m.openSessionPreview(si.Session)
-			if !ok {
-				return m, nil
-			}
-			m.activePage = pagePreview
-			return m, cmd
+			return m.togglePreview()
 		}
 		switch {
 		case keyIsCode(msg, tea.KeyEscape):
@@ -357,11 +358,17 @@ func (m Model) viewSessionList() string {
 	case modalHelp:
 		return m.viewHelpModal()
 	}
+	if m.previewForm() == previewWhole {
+		return m.viewWholePreview()
+	}
 	rows := []string{headerBlockUnder(m.sessionsHeader(), width, th, m.colourless)}
 	if slot := m.renderSessionBandSlot(); slot != "" {
 		rows = append(rows, slot)
 	}
 	if list := m.sessionListBody(); len(list) > 0 {
+		if m.previewForm() == previewBeside {
+			list = m.besideList(list)
+		}
 		rows = append(rows, strings.Join(list, "\n"))
 	}
 	for range blankOverFooter {
@@ -379,10 +386,10 @@ func (m Model) sessionListBody() []string {
 	case height <= 0:
 		return nil
 	case m.sessionListNoMatches():
-		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.contentWidth(), height, th, m.colourless)
+		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.listWidth(), height, th, m.colourless)
 		return strings.Split(body, "\n")
 	case m.sessionListEmpty() && m.listed:
-		row := m.sessionRows().row(m.contentWidth(), false)
+		row := m.sessionRows().row(m.listWidth(), false)
 		row.to(markColumn)
 		row.putWithin(row.width, plain(textMuted), emptySessionsMessage)
 		return append([]string{row.String()}, make([]string, height-1)...)

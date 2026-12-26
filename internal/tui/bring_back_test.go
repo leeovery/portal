@@ -129,44 +129,20 @@ func TestOpen_BringsBackAnAsleepSession(t *testing.T) {
 		}
 	})
 
-	t.Run("Enter in its preview brings it back from the list", func(t *testing.T) {
+	t.Run("Enter in its preview brings it back from there", func(t *testing.T) {
 		restorer := &restorerStub{}
 		m, _ := bringBackModel(t, asleepRows, restorer)
 		m, _ = pressKeys(m, keySpaceMsg())
 
-		m, cmd := pressKeys(m, keyEnter)
-		if m.activePage != pagePreview || cmd == nil {
-			t.Fatalf("page %v, command %v; want the preview's ask to attach", m.activePage, cmd != nil)
-		}
-		updated, follow := m.Update(cmd())
-		m = updated.(Model)
+		m, follow := pressKeys(m, keyEnter)
 
-		if m.activePage != PageSessions || m.Selected() != "" {
-			t.Errorf("page %v, selected %q; want the list, nothing picked yet", m.activePage, m.Selected())
+		if !previewing(m) || m.Selected() != "" {
+			t.Errorf("previewing %v, selected %q; want the preview still, nothing picked yet", previewing(m), m.Selected())
 		}
-		back, ok := batchedMsg[broughtBackMsg](follow)
-		if !ok {
-			t.Fatal("the session was never brought back")
-		}
-		updated, next := m.Update(back)
-		if got := updated.(Model).Selected(); got != "notes-a1b2c3" || !quits(next) {
-			t.Errorf("selected %q, quits %v; want it picked", got, quits(next))
+		if m, next := landBringBack(t, m, follow); m.Selected() != "notes-a1b2c3" || !quits(next) {
+			t.Errorf("selected %q, quits %v; want it picked", m.Selected(), quits(next))
 		}
 	})
-}
-
-// batchedMsg is the message of type M that cmd's batch ends in, if one is.
-func batchedMsg[M tea.Msg](cmd tea.Cmd) (msg M, ok bool) {
-	batch, _ := cmd().(tea.BatchMsg)
-	for _, c := range batch {
-		if c == nil {
-			continue
-		}
-		if msg, ok = c().(M); ok {
-			return msg, true
-		}
-	}
-	return msg, false
 }
 
 func TestBurst_AnAsleepTriggerIsBroughtBackOnceTheOthersOpened(t *testing.T) {

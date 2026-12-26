@@ -21,7 +21,6 @@ const (
 	PageLoading page = iota
 	PageSessions
 	PageProjects
-	pagePreview
 )
 
 type SessionLister interface {
@@ -186,11 +185,13 @@ type Model struct {
 	takenAsk Taken
 	// takenSession is the session the taken modal shows, and takenBy where it
 	// went. watchingTaken is set while its preview, opened from the modal, is
-	// up: closing it goes back to the modal. takenEnded is set once the
-	// session has ended, which the modal then says instead.
+	// up: closing it goes back to the modal. watchedFrom is what the cursor was
+	// on as it opened. takenEnded is set once the session has ended, which the
+	// modal then says instead.
 	takenSession  Session
 	takenBy       string
 	watchingTaken bool
+	watchedFrom   lineID
 	takenEnded    bool
 	// takenWatch reads the taken session again while its modal is open.
 	takenWatch takenWatch
@@ -251,21 +252,13 @@ type Model struct {
 	originalBg string
 
 	history previewHistory
-	// transcripts reads what was saved for a waiting session, which its preview
+	// transcripts reads what was saved for an asleep session, which its preview
 	// shows; nil leaves it nothing to preview.
 	transcripts TranscriptReader
-	preview     previewModel
-	// previewGen counts preview opens, so a read that lands after its preview
-	// has stepped on or closed is told apart from the one now showing.
-	previewGen uint64
-	// previewOpen lasts as long as the current open, whose reads it bounds,
-	// and endPreviewRead ends it, so a superseded read neither dials nor
-	// draws; nil when no read is under way.
-	previewOpen    context.Context
-	endPreviewRead context.CancelFunc
-	// previewRefresh is how long an open preview shows a body before it reads
-	// its session again; zero reads it once, as it opens.
-	previewRefresh time.Duration
+	// preview is the list's preview, and previewPersister what keeps whether it
+	// is open.
+	preview          previewPane
+	previewPersister PreviewPersister
 
 	// dirRunner finds the project of a session's cwd, for one with no directory
 	// recorded, and foundDirs is what it found, by cwd. That is a guess, never
@@ -400,7 +393,9 @@ func New(lister SessionLister, opts ...Option) Model {
 		home:     resolver.ProcessHome(),
 		dirKey:   project.CanonicalDirKey,
 		readings: &readings{},
+		preview:  previewPane{settle: previewSettle},
 	}
+	m.preview.open(false)
 	for _, opt := range opts {
 		opt(&m)
 	}
@@ -483,12 +478,17 @@ func (m Model) Init() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// Update takes in msg, then settles the list under what it brought: a notice
-// band come or gone, and a list changed under a user who asked for none of it.
+// Update takes in msg, then settles the list under what it brought: a preview
+// that follows the cursor, a notice band come or gone, and a list changed under a
+// user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	was := m.drawn()
+	was, form, listing := m.drawn(), m.previewForm(), len(m.sessionList.all) > 0
 	next, cmd := m.update(msg)
-	next.fitSessionBand()
+	cmd = tea.Batch(cmd, next.followPreview(msg))
+	next.fitSessionList()
+	if listing {
+		next.noteReshaped(form, msg)
+	}
 	next.noteChange(was, msg)
 	return next, cmd
 }
@@ -653,38 +653,9 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, tea.Quit
 	case sessionCreateErrMsg:
 		return m.mintFailed(msg.Err)
-	case previewDismissedMsg:
-		cmd := m.exitPreviewToSessions()
-		return m, cmd
-	case previewStepSessionMsg:
-		// A dismiss can land between the key and this message.
-		if m.activePage != pagePreview {
-			return m, nil
-		}
-		cmd := m.stepPreviewSession(msg.delta)
-		return m, cmd
 	case previewBodyMsg:
-		if m.activePage != pagePreview || msg.gen != m.previewGen {
-			return m, nil
-		}
-		m.preview.land(msg.body, msg.kind)
-		return m, previewTick(msg.gen, m.previewRefresh)
-	case previewTickMsg:
-		if m.activePage != pagePreview || msg.gen != m.previewGen || m.previewOpen == nil {
-			return m, nil
-		}
-		return m, m.previewRead(m.previewOpen, m.preview.session, msg.gen)
-	case previewOpenMsg:
-		// Opening a session from the watch takes it back, so the taken modal
-		// is done with, and a refusal flashes on the list.
-		m = m.closeTaken()
-		if !m.opensAtOnce(msg.Session) {
-			// Why it can't be opened flashes on the list, where it can be read.
-			refresh := m.exitPreviewToSessions()
-			updated, flash := m.openSession(msg.Session)
-			return updated, tea.Batch(refresh, flash)
-		}
-		return m.openSession(msg.Session)
+		cmd := m.landPreview(msg)
+		return m, cmd
 	case flashTickMsg:
 		if msg.Gen == m.flashGen {
 			m.clearFlash()
@@ -774,12 +745,6 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case PageProjects:
 		return m.updateProjectsPage(msg)
-	case pagePreview:
-		// A WindowSizeMsg is rewritten to the inset content-region dims so the
-		// preview's chrome sits inside the global gutter.
-		var cmd tea.Cmd
-		m.preview, cmd = m.preview.Update(insetWindowSizeMsg(msg, m.contentWidth(), m.contentHeight()))
-		return m, cmd
 	default:
 		return m.updateSessionList(msg)
 	}
@@ -818,8 +783,6 @@ func (m Model) viewString() string {
 		return m.viewLoading()
 	case PageProjects:
 		return m.viewProjectList()
-	case pagePreview:
-		return m.preview.View()
 	default:
 		return m.viewSessionList()
 	}

@@ -2,9 +2,11 @@ package tui_test
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/prefs"
@@ -259,8 +261,8 @@ func TestSearchContainmentSurvivesReRenders(t *testing.T) {
 
 		updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 		previewed := containmentDrain(t, updated, cmd).(tui.Model)
-		if previewed.ActivePage() == m.ActivePage() {
-			t.Fatalf("test setup invariant: Space did not enter the preview page")
+		if !strings.Contains(ansi.Strip(previewed.View().Content), "─ preview ") {
+			t.Fatalf("test setup invariant: Space did not open the preview")
 		}
 
 		updated2, cmd2 := previewed.Update(tea.KeyPressMsg{Code: tea.KeyEsc})

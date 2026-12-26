@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/vtcapture"
 )
@@ -24,27 +23,6 @@ func WithTranscripts(r TranscriptReader) Option {
 	}
 }
 
-// previewRead is the command that reads and draws session's preview body off
-// the update loop, where a 10,000-line history or a wedged session would hold
-// every key. It returns no message once open ends, as the next open or the
-// preview's close ends it.
-func (m Model) previewRead(open context.Context, session string, gen uint64) tea.Cmd {
-	source := previewSource{history: m.history}
-	if m.rowOf(session).Asleep {
-		source.saved = m.transcripts
-	}
-	return func() tea.Msg {
-		if open.Err() != nil {
-			return nil
-		}
-		body := source.body(open, session)
-		if open.Err() != nil {
-			return nil
-		}
-		return previewBodyMsg{gen: gen, previewedBody: body}
-	}
-}
-
 // previewSource is where a preview's body comes from. saved is nil for a
 // session that was listed running.
 type previewSource struct {
@@ -52,27 +30,28 @@ type previewSource struct {
 	saved   TranscriptReader
 }
 
-// body is the preview body for session: its whole history, drawn, what was
-// saved for it while it is asleep, or a line saying why there is neither. An
-// asleep one is asked for its history first, since it may have been opened
-// since it was listed.
-func (s previewSource) body(open context.Context, session string) previewedBody {
-	vt, err := s.history.read(open, session)
+// body is the preview body for session: its screen with up to rows lines of its
+// history, drawn, what was saved for it while it is asleep, or a line saying why
+// there is neither. An asleep one is asked for its history first, since it may
+// have been opened since it was listed. was is the body shown already, which is
+// the answer where nothing has changed since.
+func (s previewSource) body(open context.Context, session string, rows int, was previewedBody) previewedBody {
+	vt, err := s.history.read(open, session, rows)
 	switch {
 	case err == nil:
-		return previewedBody{body: renderHistory(vt), kind: bodyRead}
+		return drawnFrom(vt, rows, was)
 	case s.saved != nil && errors.Is(err, backend.ErrNoSuchSession):
-		return s.savedBody(session)
+		return s.savedBody(session, rows, was)
 	}
 	return noHistory(err)
 }
 
 // savedBody is what was saved for session, drawn, or the line saying nothing
 // was.
-func (s previewSource) savedBody(session string) previewedBody {
+func (s previewSource) savedBody(session string, rows int, was previewedBody) previewedBody {
 	vt, err := s.saved.Transcript(session)
 	if err != nil || vtcapture.Blank(vt) {
-		return previewedBody{body: previewNothingSaved, kind: bodyPassing}
+		return previewedBody{text: previewNothingSaved, kind: bodyPassing}
 	}
-	return previewedBody{body: renderHistory(vt), kind: bodyRead}
+	return drawnFrom(vt, rows, was)
 }

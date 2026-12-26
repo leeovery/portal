@@ -284,17 +284,16 @@ func TestRowActions_ASessionNotAnswering(t *testing.T) {
 		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; its label is unchanged", []string{"zulu", "wedged-Lp4s"})
 	})
 
-	t.Run("Enter from its preview flashes on the list and attaches nothing", func(t *testing.T) {
+	t.Run("Enter from its preview flashes and attaches nothing", func(t *testing.T) {
 		m := rowActionModel(t, &rowActionLister{sessions: sessions}, &killerStub{}, &recordingLabeller{})
-		m.activePage = pagePreview
-		m.preview = NewPreviewModel(sessions[0], previewNotAnswering, 120, 40)
-
-		updated, next := m.Update(previewOpenMsg{Session: "wedged-Lp4s"})
-		m = updated.(Model)
-
-		if m.ActivePage() != PageSessions {
-			t.Errorf("page = %v, want the list the refusal is read on", m.ActivePage())
+		m.history = newPreviewHistory(historyFor(t, "hi", sessions))
+		m, _ = pressKeys(m, keySpaceMsg())
+		if !previewing(m) {
+			t.Fatal("fixture: Space did not open the preview")
 		}
+
+		m, next := pressKeys(m, keyEnter)
+
 		assertFlashedAndOpen(t, m, next, "session wedged-Lp4s is not answering; nothing was opened", []string{"zulu", "wedged-Lp4s"})
 	})
 
@@ -314,9 +313,9 @@ func TestRowActions_EveryOpenOfAnAnsweringSessionAttaches(t *testing.T) {
 	opens := map[string]func(Model) (tea.Model, tea.Cmd){
 		"Enter": func(m Model) (tea.Model, tea.Cmd) { return m.Update(keyEnter) },
 		"preview Enter": func(m Model) (tea.Model, tea.Cmd) {
-			m.activePage = pagePreview
-			m.preview = NewPreviewModel(sessions[0], "", 120, 40)
-			return m.Update(previewOpenMsg{Session: "alpha"})
+			m.history = newPreviewHistory(historyFor(t, "hi", sessions))
+			m, _ = pressKeys(m, keySpaceMsg())
+			return m.Update(keyEnter)
 		},
 		"multi-select Enter": func(m Model) (tea.Model, tea.Cmd) {
 			m.multiSelectMode = true

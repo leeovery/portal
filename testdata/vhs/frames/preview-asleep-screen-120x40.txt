@@ -1,40 +1,40 @@
 
-  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-  │  ◉ preview tessera-proxy-Vb3kQw                                                                                  │
-  ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-  │   tidewatch · harbour north                      auto 5s                                                         │
-  │                                                                                                                  │
-  │    BERTH    VESSEL            DRAUGHT   STATUS                                                                   │
-  │    ├ 01     Morning Lark      4.2 m     moored                                                                   │
-  │    ├ 02     Copper Finch      3.8 m     moored                                                                   │
-  │    ├ 03     —                 —         free                                                                     │
-  │    └ 04     Saltmarsh Queen   6.1 m     due 18:40                                                                │
-  │                                                                                                                  │
-  │    high water 19:12 · 5.4 m    wind SW 14 kn                                                                     │
-  │                                                                                                                  │
-  │   ↑↓ berth   enter details   q quit                                                                              │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-  │  ↑↓ session  ⏎ attach  ␣ back                                                                                    │
-  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  P O R T A L ▌   by state  by group  most recent                                                 3 running · 1 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
+    ASKING  1                                  ╭─ preview tessera-proxy-Vb3kQw ──────────────────────── z asleep 3m ─╮
+    ? orchard-pipeline-code-based         10m  │ tidewatch · harbour north                      auto 5s              │
+                                               │                                                                     │
+    FINISHED  1                                │  BERTH    VESSEL            DRAUGHT   STATUS                        │
+    ✓ lumen-sync-engine                    1h  │  ├ 01     Morning Lark      4.2 m     moored                        │
+                                               │  ├ 02     Copper Finch      3.8 m     moored                        │
+    IDLE  1                                    │  ├ 03     —                 —         free                          │
+    · kiln-relayx-explore                 31m  │  └ 04     Saltmarsh Queen   6.1 m     due 18:40                     │
+                                               │                                                                     │
+    ASLEEP  1                                  │  high water 19:12 · 5.4 m    wind SW 14 kn                          │
+  ▌ z tessera-proxy-Vb3kQw                 3m  │                                                                     │
+                                               │ ↑↓ berth   enter details   q quit                                   │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               ╰─────────────────────────────────────────────────────────────────────╯
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ close preview   s order   n new   z snooze   / find   m pick several                               ? help

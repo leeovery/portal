@@ -297,13 +297,15 @@ func TestKeymapGuard_PageDescriptorsUnchanged(t *testing.T) {
 			"esc core=false right=false destructive=false",
 			"? core=true right=true destructive=false",
 		}},
-		{page: "preview", got: previewKeymap(), want: []string{
-			"j/k core=false right=false destructive=false",
+		{page: "preview", got: Model{}.previewKeymap(), want: []string{
+			"⏎ core=false right=false destructive=false",
+			"↑↓ core=false right=false destructive=false",
+			"z core=false right=false destructive=false",
+			"␣ core=false right=false destructive=false",
+			"⇧↑/↓ core=false right=false destructive=false",
 			"^↑/↓ core=false right=false destructive=false",
 			"Home/End core=false right=false destructive=false",
-			"↑↓ core=true right=false destructive=false",
-			"⏎ core=true right=false destructive=false",
-			"␣ core=true right=false destructive=false",
+			"esc core=false right=false destructive=false",
 		}},
 	} {
 		t.Run(tc.page, func(t *testing.T) {

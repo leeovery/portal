@@ -172,9 +172,11 @@ func TestHelpModalContent(t *testing.T) {
 
 		for _, action := range []string{
 			"Move between sessions",
-			"Move a screenful",
+			"Page the list, or the preview if open",
 			"Open the session",
-			"Preview the session",
+			"Open or close the preview",
+			"Scroll the preview",
+			"Go to the preview's top or foot",
 			"Order by state, group or most recent",
 			"Fold or open a group, or its asleep",
 			"Hide the group, when by group",
@@ -212,7 +214,7 @@ func TestHelpModalContent(t *testing.T) {
 		m := helpModelSessions(t, theme.MemberDark)
 		m.modal = modalHelp
 		view := m.viewSessionList()
-		if !strings.Contains(view, "Preview the session") {
+		if !strings.Contains(view, "Open or close the preview") {
 			t.Errorf("Sessions help must include the footer-core space/preview key; missing in:\n%s", view)
 		}
 		if !strings.Contains(view, "␣") {

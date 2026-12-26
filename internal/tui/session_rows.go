@@ -25,8 +25,8 @@ const (
 	edgeCells = 1
 )
 
-// The least widths of the terminal at which a row says where its session lives,
-// and gives its state a word.
+// The least widths of the list, its margins among them, at which a row says where
+// its session lives, and gives its state a word.
 const (
 	placeWidth = 56
 	wordWidth  = 100
@@ -45,9 +45,6 @@ type sessionRows struct {
 	theme theme.Theme
 	// colourless is the NO_COLOR carve-out: bold and glyphs alone tell anything.
 	colourless bool
-	// terminal is the terminal's width, which decides what a row has room to
-	// say.
-	terminal int
 	// now is when ages are told as of.
 	now time.Time
 	// picked are the sessions marked to open together, and gone those a
@@ -209,12 +206,13 @@ func (r *rowCells) session(item SessionItem, underGroup, worded bool) {
 
 	edge := r.width - edgeCells - max(ageCells, ansi.StringWidth(age.text)) - cellGap
 	wordColumn := r.width * 72 / 100
-	worded = worded && r.terminal >= wordWidth
+	across := r.width + 2*Hinset
+	worded = worded && across >= wordWidth
 	detailEdge := edge
 	if worded {
 		detailEdge = wordColumn - cellGap
 	}
-	if r.terminal < placeWidth {
+	if across < placeWidth {
 		r.putWithin(detailEdge, name, s.DisplayName())
 	} else {
 		placeColumn := nameColumn + max(leastNameCells, r.width*38/100)

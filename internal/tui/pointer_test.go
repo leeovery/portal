@@ -409,13 +409,13 @@ func TestSwipeScrollsThePreviewWithTheFinger(t *testing.T) {
 	}
 	m := modelWithSeams(t, sessions, historyFor(t, strings.Join(lines, "\n"), sessions))
 	m = openPreviewOn(t, m)
-	if m.activePage != pagePreview {
+	if !previewing(m) {
 		t.Fatal("fixture: Space did not open the preview")
 	}
-	before := m.preview.viewport.YOffset()
+	before := previewTop(m)
 
 	m, _ = pointerUpdate(t, m, fingerDown)
-	if got := m.preview.viewport.YOffset(); got >= before {
+	if got := previewTop(m); got >= before {
 		t.Fatalf("a swipe step down left the preview at offset %d, want older lines above %d", got, before)
 	}
 }

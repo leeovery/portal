@@ -19,6 +19,7 @@ const pickedThemeSlug = "nord-wave"
 // drawn before g was offered only while a group is hidden.
 var picked = []string{
 	"sessions-by-state", "sessions-by-state-phone", "sessions-by-group", "sessions-most-recent", "sessions-snoozed",
+	"preview-beside", "preview-beside-tablet", "preview-phone",
 }
 
 func TestTheSessionsPageIsAsItWasPicked(t *testing.T) {
@@ -36,12 +37,10 @@ func TestTheSessionsPageIsAsItWasPicked(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parsing the picked frame: %v", err)
 			}
+			// Only the list's footer names g: the preview's own is held as it is.
 			footer := slices.IndexFunc(frame.text(), func(row string) bool { return strings.HasSuffix(row, "? help") })
-			if footer < 0 {
-				t.Fatal("the picked frame has no footer")
-			}
 			d := drawingNamed(t, name)
-			diffs := slices.DeleteFunc(drawnAgainst(t, d, result.Theme, frame), func(diff difference) bool { return diff.row == footer+1 })
+			diffs := slices.DeleteFunc(drawnAgainst(t, d, result.Theme, frame), func(diff difference) bool { return footer >= 0 && diff.row == footer+1 })
 			if len(diffs) > 0 {
 				t.Error(describe(d.Stem(), diffs))
 			}

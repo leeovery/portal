@@ -59,7 +59,12 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			m = pressSession(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 			return m.sessionList.Index() == start+1
 		}},
-		"^↑/↓": {press: tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModCtrl}, honour: func(t *testing.T) bool {
+		"⇧↑/↓":     previewScrollProbe(shiftDown, shiftUp, previewBeside),
+		"Home/End": previewScrollProbe(keyEnd, keyHome, previewBeside),
+		"^↑/↓": {press: ctrlDown, honour: func(t *testing.T) bool {
+			if !previewScrollProbe(ctrlDown, ctrlUp, previewBeside).honour(t) {
+				return false
+			}
 			m := sessionsGuardModel(t)
 			return len(m.sessionList.keys.NextPage.Keys()) > 0 &&
 				len(m.sessionList.keys.PrevPage.Keys()) > 0
@@ -78,7 +83,7 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			m := sessionsGuardModel(t)
 			m.history = newPreviewHistory(keymapParityHistory{})
 			m = pressSession(t, m, tea.KeyPressMsg{Code: tea.KeySpace})
-			return m.activePage == pagePreview
+			return previewing(m)
 		}},
 		"s": {press: tea.KeyPressMsg{Code: 's', Text: "s"}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
@@ -242,48 +247,68 @@ func TestHelpModalDescriptorDispatchParity(t *testing.T) {
 
 func TestPreviewDescriptorDispatchParity(t *testing.T) {
 	probes := map[string]dispatchProbe{
-		"j/k": {press: tea.KeyPressMsg{Code: 'j', Text: "j"}, honour: func(t *testing.T) bool {
-			return previewKeysScrollApart(t, tea.KeyPressMsg{Code: 'j', Text: "j"}, tea.KeyPressMsg{Code: 'k', Text: "k"})
+		"⇧↑/↓":     previewScrollProbe(shiftDown, shiftUp, previewWhole),
+		"^↑/↓":     previewScrollProbe(ctrlDown, ctrlUp, previewWhole),
+		"Home/End": previewScrollProbe(keyEnd, keyHome, previewWhole),
+		"↑↓": {press: keyDown, honour: func(t *testing.T) bool {
+			m, _ := pressKeys(scrolledUpGuardModel(t, previewWhole), keyDown)
+			stepped := m.preview.session
+			m, _ = pressKeys(m, keyUp)
+			return stepped == "bravo" && m.preview.session == "alpha"
 		}},
-		"^↑/↓": {press: tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModCtrl}, honour: func(t *testing.T) bool {
-			return previewKeysScrollApart(t, tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModCtrl})
+		"⏎": {press: keyEnter, honour: func(t *testing.T) bool {
+			m, cmd := pressKeys(scrolledUpGuardModel(t, previewWhole), keyEnter)
+			return quits(cmd) && m.selected == "alpha"
 		}},
-		"↑↓": {press: tea.KeyPressMsg{Code: tea.KeyDown}, honour: func(t *testing.T) bool {
-			m := previewGuardModel(t)
-			for code, want := range map[rune]int{tea.KeyUp: -1, tea.KeyDown: +1} {
-				handled, _, cmd := m.handlePreviewKey(tea.KeyPressMsg{Code: code})
-				if !handled || cmd == nil {
-					return false
-				}
-				if step, ok := cmd().(previewStepSessionMsg); !ok || step.delta != want {
-					return false
-				}
-			}
-			return true
+		"z": {press: keyRune('z'), honour: func(t *testing.T) bool {
+			m := scrolledUpGuardModel(t, previewWhole)
+			snoozer := &snoozerStub{}
+			m.sessionSnoozer = snoozer
+			pressKeys(m, keyRune('z'))
+			return len(snoozer.asked) == 1
 		}},
-		"Home/End": {press: tea.KeyPressMsg{Code: tea.KeyHome}, honour: func(t *testing.T) bool {
-			m := previewGuardModel(t)
-			homeHandled, _, _ := m.handlePreviewKey(tea.KeyPressMsg{Code: tea.KeyHome})
-			endHandled, _, _ := m.handlePreviewKey(tea.KeyPressMsg{Code: tea.KeyEnd})
-			return homeHandled && endHandled
+		"␣": {press: keySpaceMsg(), honour: func(t *testing.T) bool {
+			m, cmd := pressKeys(scrolledUpGuardModel(t, previewWhole), keySpaceMsg())
+			return !previewing(m) && cmd == nil
 		}},
-		"⏎": {press: tea.KeyPressMsg{Code: tea.KeyEnter}, honour: func(t *testing.T) bool {
-			m := previewGuardModel(t)
-			handled, _, _ := m.handlePreviewKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-			return handled
-		}},
-		"␣": {press: tea.KeyPressMsg{Code: tea.KeySpace}, honour: func(t *testing.T) bool {
-			m := previewGuardModel(t)
-			handled, _, cmd := m.handlePreviewKey(tea.KeyPressMsg{Code: tea.KeySpace})
-			if !handled || cmd == nil {
-				return false
-			}
-			_, ok := cmd().(previewDismissedMsg)
-			return ok
+		"esc": {press: keyEsc, honour: func(t *testing.T) bool {
+			m, cmd := pressKeys(scrolledUpGuardModel(t, previewWhole), keyEsc)
+			return !previewing(m) && cmd == nil
 		}},
 	}
 
-	assertDescriptorDispatchParity(t, "preview", previewKeymap(), probes)
+	assertDescriptorDispatchParity(t, "preview", Model{}.previewKeymap(), probes)
+}
+
+// previewScrollProbe is of a pair of keys that move the preview: down moves its
+// lines up out of view, and up brings them back.
+func previewScrollProbe(down, up tea.KeyPressMsg, form previewForm) dispatchProbe {
+	return dispatchProbe{press: down, honour: func(t *testing.T) bool {
+		m := scrolledUpGuardModel(t, form)
+		from := previewTop(m)
+		m = pressSession(t, m, down)
+		moved := previewTop(m)
+		return moved > from && previewTop(pressSession(t, m, up)) < moved
+	}}
+}
+
+// scrolledUpGuardModel previews alpha, of a long history, in form, scrolled up
+// off its foot.
+func scrolledUpGuardModel(t *testing.T, form previewForm) Model {
+	t.Helper()
+	width := besideWidth - 1
+	if form == previewBeside {
+		width = besideWidth
+	}
+	sessions := stepSessions("alpha", "bravo", "charlie")
+	m := modelWithSeams(t, sessions, historyFor(t, numbered(1, 200), sessions))
+	m = asModel(t, dropCmd(m.Update(tea.WindowSizeMsg{Width: width, Height: 30})))
+	m = openPreviewOn(t, m)
+	if m.previewForm() != form {
+		t.Fatalf("fixture: the preview is in form %d, want %d", m.previewForm(), form)
+	}
+	m, _ = pressKeys(stepPreview(t, m, ctrlUp), ctrlUp, ctrlUp)
+	return m
 }
 
 func sessionsGuardModel(t *testing.T) Model {
@@ -308,23 +333,6 @@ func groupedGuardModel(t *testing.T) Model {
 	m.projectEditor, m.aliasEditor = &stubProjectEditor{}, &stubAliasEditor{}
 	m.sessionList.moveTo(lineID{lineGroup, "work"})
 	return m
-}
-
-func previewGuardModel(t *testing.T) previewModel {
-	t.Helper()
-	return newPreviewHelpModel(t, testDarkTheme(t), false)
-}
-
-// Down moves the scrollback off the top and up brings it back: the pair is
-// honoured only if both halves reach the viewport.
-func previewKeysScrollApart(t *testing.T, down, up tea.KeyPressMsg) bool {
-	t.Helper()
-	m, _ := newPreviewModelWithLines(t, 50)
-	m.viewport.GotoTop()
-	m, _ = m.Update(down)
-	moved := m.viewport.YOffset()
-	m, _ = m.Update(up)
-	return moved > 0 && m.viewport.YOffset() < moved
 }
 
 func themeGuardModel(t *testing.T, m Model) Model {

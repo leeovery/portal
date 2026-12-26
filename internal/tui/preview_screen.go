@@ -11,7 +11,7 @@ import (
 
 // renderHistory lays a session's history, as the backend's History returns
 // it, out as a terminal would draw it, one line per row in SGR alone, so the
-// viewport can clip and scroll it without a cursor move or erase reaching the
+// preview can clip and scroll it without a cursor move or erase reaching the
 // real terminal mid-frame.
 //
 // zmx serialises its screen through ghostty's VT formatter: rows of text and
@@ -123,7 +123,7 @@ func isMark(seq []byte) bool {
 const zeroWidthJoiner = '\u200d'
 
 // join adds mark to the cell at x, measuring the cluster afresh as the
-// viewport will measure the row: a variation selector can widen it.
+// preview will measure the row: a variation selector can widen it.
 func (s *historyScreen) join(x int, mark string) {
 	c := *s.rows[s.y].At(x)
 	c.Content += mark

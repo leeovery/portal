@@ -94,6 +94,15 @@ func capturedStates() []capturedStateWant {
 		{fixture: "preview-asleep-transcript", present: []string{"tessera-proxy-Vb3kQw", "seeding 14 orchards", "ledger balanced at 48,310 entries"}, absent: []string{"kubectl rollout"}},
 		{fixture: "preview-asleep-screen", present: []string{"tessera-proxy-Vb3kQw", "tidewatch", "Saltmarsh Queen"}, absent: []string{"kubectl rollout", "seeding 14 orchards"}},
 		{fixture: "preview-asleep-nothing-saved", present: []string{"tessera-proxy-Vb3kQw", "(nothing saved to preview)"}, absent: []string{"kubectl rollout"}},
+		{fixture: "preview-beside", present: []string{"▌ ? duplicate invoices", "preview duplicate invoices ─", "? asking 4m", "● Read app/Billing/InvoiceWriter.php", "␣ close preview"}},
+		// Beside the preview it has no room to say where a session lives.
+		{fixture: "preview-beside-tablet", present: []string{"preview duplicate invoices", "Which do you want?", "▼ 18 more"}, absent: []string{"harbour/api", "what changed in billing"}},
+		{fixture: "preview-phone", present: []string{"preview duplicate invoices", "Which do you want?"}, absent: []string{"All projects"}},
+		{fixture: "preview-narrow", present: []string{"preview duplicate invoices", "↑↓ next session", "␣ back to the list"}, absent: []string{"P O R T A L", "z snooze", "? help"}},
+		{fixture: "preview-of-a-heading", present: []string{"▌ ▾ harbour", "(no session here)"}, absent: []string{"Which do you want?"}},
+		{fixture: "preview-colourless", present: []string{"[by state]", "? asking 4m", "Which do you want?"}},
+		{fixture: "preview-not-answering", present: []string{"! not answering", "(session not answering)"}, absent: []string{"Which do you want?"}},
+		{fixture: "preview-cut", present: []string{"│漢字漢字", "字│", "漢 │"}},
 		{fixture: "loading-screen", page: tui.PageLoading, present: []string{"Restoring sessions", "8", "12"}},
 		{fixture: "loading-error", page: tui.PageLoading, present: []string{"✗", "Portal failed to remove the bootstrapped latch"}},
 	}
