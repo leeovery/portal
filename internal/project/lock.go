@@ -17,8 +17,9 @@ import (
 var errLockHeld = errors.New("another Portal is changing projects.json; try again")
 
 // lockTimeout bounds a mutation's wait for the others': far above the few
-// milliseconds each holds the lock, so a run of commands at once all land, and
-// short enough that a stuck holder delays a mint rather than hangs it.
+// milliseconds each holds the lock, about 30 on a loaded machine, so a run of
+// commands at once all land, and short enough that a stuck holder delays a mint
+// rather than hangs it.
 var lockTimeout = 5 * time.Second
 
 const lockPoll = 5 * time.Millisecond

@@ -69,7 +69,7 @@ A session that doesn't answer Portal shows `not answering` instead. Opening one 
 
 ## Projects
 
-`x` switches between the sessions list and the Projects page, which lists the directories Portal remembers, most recently used first. Projects are remembered as you create sessions, and a project whose directory is gone is dropped as the picker opens; see [`projects.json`](configuration.md#projectsjson).
+`x` switches between the sessions list and the Projects page, which lists the directories Portal remembers, most recently used first. Projects are remembered as you create sessions, and a project whose directory is gone, rather than on a disk that isn't mounted, is dropped as the picker opens; see [`projects.json`](configuration.md#projectsjson).
 
 | Key | Action |
 |---|---|

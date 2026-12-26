@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,10 @@ const gitBound = 2 * time.Second
 var diskBound = gitBound
 
 var stat = os.Stat
+
+// ErrDirGone reports a directory that isn't on disk. No failure to ask git is
+// one, though a git that can't be run gives fs.ErrNotExist too.
+var ErrDirGone = errors.New("the directory isn't there")
 
 // What git says where a directory is in no repository, and where it is in one
 // but in none of its working trees, as inside a bare repository.
@@ -113,8 +118,8 @@ func gitEnv(env []string) []string {
 // belongs to: the root of dir's repository, a worktree's being the repository
 // it was made from, or dir itself outside one. A bare repository is its own
 // root, but for one kept as .bare inside its project's folder, which is that
-// folder's. A directory gone from disk is an error matching fs.ErrNotExist,
-// and so is any answer git doesn't give, which says nothing about dir.
+// folder's. One not on disk is ErrDirGone. Any other error says nothing of
+// where dir is, git having given no answer.
 func ResolveProject(dir string, runner CommandRunner) (string, error) {
 	if err := lookFor(dir); err != nil {
 		return "", fmt.Errorf("read directory %s: %w", dir, err)
@@ -139,10 +144,14 @@ func ResolveProject(dir string, runner CommandRunner) (string, error) {
 	return repositoryRoot(commonDir, runner)
 }
 
+// lookFor is nil when dir is on disk, and ErrDirGone when it isn't.
 func lookFor(dir string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), diskBound)
 	defer cancel()
 	_, err := within(ctx, func() (os.FileInfo, error) { return stat(dir) })
+	if errors.Is(err, fs.ErrNotExist) {
+		return ErrDirGone
+	}
 	return err
 }
 

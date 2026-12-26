@@ -36,7 +36,7 @@ Path aliases, `key=value`, one per line. `xctl alias` writes it, changing only t
 
 ### `projects.json`
 
-Remembered project directories, with their names, and your [groups](picker.md#groups): each one's name and linked folders, and the projects it is set on. Projects are added automatically when you create new sessions, and those whose directory is gone are pruned hourly by the daemon, as the picker opens, and by `xctl doctor --fix`. A prune leaves groups and their folders alone. [Edit a project](picker.md#editing-a-project) in the picker, and change groups with [`xctl group`](commands.md#xctl-group).
+Remembered project directories, with their names, and your [groups](picker.md#groups): each one's name and linked folders, and the projects it is set on. Projects are added automatically when you create new sessions, and those whose directory is gone are pruned hourly by the daemon, as the picker opens, and by `xctl doctor --fix`. One on a disk under `/Volumes` that isn't mounted now is kept; a disk mounted anywhere else can't be told from a directory that's gone. A prune leaves groups and their folders alone. [Edit a project](picker.md#editing-a-project) in the picker, and change groups with [`xctl group`](commands.md#xctl-group).
 
 A new session in a remembered project is named from the project's name, and never changes it. Portal won't write to a `projects.json` it can't make sense of, whether the JSON is broken or a field isn't what it expects: sessions still open, the Projects page says so, [`xctl doctor`](troubleshooting.md#stale-projects) says why, and nothing is remembered until you mend it.
 

@@ -1,11 +1,11 @@
-package session_test
+package project_test
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
 
-	"github.com/leeovery/portal/internal/session"
+	"github.com/leeovery/portal/internal/project"
 )
 
 func TestMountedUnder(t *testing.T) {
@@ -24,7 +24,7 @@ func TestMountedUnder(t *testing.T) {
 		{"a volume mounted, /dev being one", "/", "/dev/api", true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := session.MountedUnder(tt.root, tt.path); got != tt.want {
+			if got := project.MountedUnder(tt.root, tt.path); got != tt.want {
 				t.Errorf("mountedUnder(%q, %q) = %v, want %v", tt.root, tt.path, got, tt.want)
 			}
 		})

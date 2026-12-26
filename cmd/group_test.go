@@ -152,7 +152,12 @@ func TestGroup_TakesOneFolderSavedUnderTwoSpellingsAsOneProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, named := range []string{"lumen", link, "~/code/lumen"} {
-		mustGroup(t, "add", "work", named)
+		if said := mustGroup(t, "add", "work", named); !strings.HasSuffix(said, " 1 project\n") {
+			t.Errorf("add by %s said %q, want one project counted", named, said)
+		}
+		if listed := mustGroup(t, "list"); strings.Count(listed, "\tlumen\t") != 1 {
+			t.Errorf("list = %q, want lumen on one line", listed)
+		}
 		catalog, err := store.Load()
 		if err != nil {
 			t.Fatal(err)

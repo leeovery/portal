@@ -4,10 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 
 	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/log"
+	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
 
@@ -19,7 +20,8 @@ var logger = log.For("sessions")
 type ProjectRecorder struct {
 	// StateDir is the directory sessions.json is in.
 	StateDir string
-	// Project is the project of a directory, as a mint finds it.
+	// Project is the project of a directory, as a mint finds it: one that has
+	// gone is resolver.ErrDirGone.
 	Project func(dir string) (string, error)
 }
 
@@ -60,15 +62,15 @@ func (r ProjectRecorder) record(ctx context.Context, asked func(sessionindex.Ent
 // itself, there being nothing left to ask, once the volume it is on is there to
 // say so.
 func (r ProjectRecorder) recordOne(e sessionindex.Entry) error {
-	project, err := r.Project(e.Dir)
-	if errors.Is(err, fs.ErrNotExist) && volumeThere(e.Dir) {
-		project, err = e.Dir, nil
+	found, err := r.Project(e.Dir)
+	if errors.Is(err, resolver.ErrDirGone) && project.VolumeThere(e.Dir) {
+		found, err = e.Dir, nil
 	}
 	if err != nil {
 		return fmt.Errorf("find the project of %s: %w", e.Dir, err)
 	}
 	_, err = sessionindex.Update(r.StateDir, "internal", func(idx *sessionindex.Index) error {
-		idx.RecordProject(e.Name, e.Dir, project)
+		idx.RecordProject(e.Name, e.Dir, found)
 		return nil
 	})
 	return err

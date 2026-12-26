@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/session"
 )
 
@@ -24,6 +25,16 @@ func (r *fakeRunner) Run(name string, args ...string) (string, error) {
 	}
 	gitDir := filepath.Join(r.gitRoot, ".git")
 	return strings.Join([]string{r.gitRoot, gitDir, gitDir}, "\n"), nil
+}
+
+// putBrokenGitFirst has PATH find a git whose interpreter isn't there.
+func putBrokenGitFirst(t *testing.T) {
+	t.Helper()
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!"+filepath.Join(bin, "no-interpreter")+"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
 }
 
 func TestGroupingDir(t *testing.T) {
@@ -71,6 +82,17 @@ func TestGroupingDir(t *testing.T) {
 		cwd := t.TempDir()
 
 		dir, ok := session.GroupingDir(cwd, &fakeRunner{err: errors.New("not a git repository")})
+
+		if !ok || dir != project.CanonicalDirKey(cwd) {
+			t.Errorf("GroupingDir = %q, %v; want the canonical cwd %q", dir, ok, project.CanonicalDirKey(cwd))
+		}
+	})
+
+	t.Run("a git that can't be run yields the cwd itself, which is there", func(t *testing.T) {
+		cwd := t.TempDir()
+		putBrokenGitFirst(t)
+
+		dir, ok := session.GroupingDir(cwd, resolver.NewGitRunner(t.Context()))
 
 		if !ok || dir != project.CanonicalDirKey(cwd) {
 			t.Errorf("GroupingDir = %q, %v; want the canonical cwd %q", dir, ok, project.CanonicalDirKey(cwd))

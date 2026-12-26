@@ -191,8 +191,8 @@ func (s *Store) storedName(path string) string {
 	return ""
 }
 
-// StaleEntries returns the records whose directory no longer exists on disk. It
-// is read-only, and a stat error other than ErrNotExist retains the entry.
+// StaleEntries returns the records whose directory has gone from disk, as gone
+// tells it. It is read-only.
 func (s *Store) StaleEntries() ([]Project, error) {
 	c, err := s.Load()
 	if err != nil {
@@ -201,15 +201,15 @@ func (s *Store) StaleEntries() ([]Project, error) {
 	return slices.DeleteFunc(c.Projects, func(p Project) bool { return !gone(p.Path) }), nil
 }
 
-// gone reports whether there is no directory at path. One that can't be read,
-// for want of permission say, is not evidence that there isn't.
+// gone reports whether the directory at path has gone. One that can't be read,
+// for want of permission say, is no evidence that it has, nor is one missing
+// with the whole of its volume, which comes back when that does.
 func gone(path string) bool {
 	_, err := os.Stat(path)
-	return errors.Is(err, os.ErrNotExist)
+	return errors.Is(err, os.ErrNotExist) && VolumeThere(path)
 }
 
-// CleanStale removes and returns the projects whose directories no longer
-// exist. No group goes, nor any folder linked to one, there or not. A clean
+// CleanStale removes and returns the projects StaleEntries does. No group goes, nor any folder linked to one, there or not. A clean
 // that removes nothing takes no lock, writes no file and emits no summary.
 //
 // The directories are looked for before the lock is taken, since a disk that

@@ -59,6 +59,17 @@ func TestSetAndClearGroup_ReachEverySpellingOfTheFolder(t *testing.T) {
 	}
 }
 
+func TestAGroupsCountTakesAFolderSavedTwiceForOneProject(t *testing.T) {
+	store, _, real, _ := spelledTwice(t, "", "")
+
+	if done, err := store.DeleteGroup("clients", "cli"); err != nil || done.Projects != 1 {
+		t.Errorf("DeleteGroup = %+v, %v; want the one project it had", done, err)
+	}
+	if done, err := store.SetGroup(real, "quay", "cli"); err != nil || done.Projects != 1 {
+		t.Errorf("SetGroup = %+v, %v; want one project in it", done, err)
+	}
+}
+
 // Which was used last orders the projects, and must not choose the group.
 func TestIndexGroup_TwoSpellingsAnswerAlikeWhicheverWasUsedLast(t *testing.T) {
 	store, _, real, link := spelledTwice(t, "work", "home")

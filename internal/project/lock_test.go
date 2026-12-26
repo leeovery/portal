@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -213,5 +214,29 @@ func TestCleanStaleKeepsAProjectUsedWhileItWaited(t *testing.T) {
 	}
 	if got, _ := loadProjects(project.NewStore(path)); len(got) != 1 {
 		t.Errorf("projects = %+v, want the one kept", got)
+	}
+}
+
+// Unplugging a disk takes its folders away for now, and a project pruned
+// meanwhile would lose the name and the group set on it.
+func TestCleanStaleKeepsAProjectWhoseVolumeIsAway(t *testing.T) {
+	const away = "/Volumes/portal-test-not-mounted/api"
+	base := t.TempDir()
+	gone, link := filepath.Join(base, "gone"), filepath.Join(base, "current")
+	if err := os.Symlink(away, link); err != nil {
+		t.Fatal(err)
+	}
+	store, _ := stageProjects(t, fmt.Sprintf(`{"version":2,"projects":{
+		%q:{"name":"api","group":"work"},%q:{"name":"linked"},%q:{"name":"gone"}
+	},"groups":[{"name":"work"}]}`, away, link, gone))
+
+	removed, err := store.CleanStale()
+
+	if err != nil || !slices.Equal(pathsOf(removed), []string{gone}) {
+		t.Errorf("CleanStale removed %+v, %v; want the folder that has gone alone", removed, err)
+	}
+	left := mustLoad(t, store)
+	if group := project.NewIndex(left).Group(away); len(left.Projects) != 2 || group != "work" {
+		t.Errorf("projects = %+v, api's group %q; want both on the volume kept, with their group", left.Projects, group)
 	}
 }

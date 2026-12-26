@@ -170,7 +170,7 @@ func movedTo(to, was string) []any {
 func (g GroupChange) counting(c Catalog) GroupChange {
 	idx := NewIndex(c)
 	g.Projects = 0
-	for _, p := range c.Projects {
+	for _, p := range OnePerFolder(c.Projects) {
 		if g.Group != "" && idx.Group(p.Path) == g.Group {
 			g.Projects++
 		}

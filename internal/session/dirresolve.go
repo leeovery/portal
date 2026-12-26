@@ -2,7 +2,6 @@ package session
 
 import (
 	"errors"
-	"io/fs"
 	"strings"
 
 	"github.com/leeovery/portal/internal/project"
@@ -19,7 +18,7 @@ func GroupingDir(cwd string, runner resolver.CommandRunner) (string, bool) {
 		return "", false
 	}
 	dir, err := resolver.ResolveProject(cwd, runner)
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, resolver.ErrDirGone) {
 		return "", false
 	}
 	if err != nil {

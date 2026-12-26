@@ -270,9 +270,10 @@ The rule: a session the user kills never comes back. Detach, reboot, and a logou
 
 ### Projects and groups
 
-- **A session's project is recorded once**, in its `sessions.json` entry as it's made: its repository's root, a worktree's being the repository it came from. An entry with none gets its own from its `dir` when the session is next opened or the daemon next starts, a gone folder standing for itself, unless the volume it is on isn't mounted (`volumeThere`). It is never asked again, so a deleted worktree keeps its project. The session's folder keeps every other job, its name included.
+- **A session's project is recorded once**, in its `sessions.json` entry as it's made: its repository's root, a worktree's being the repository it came from. An entry with none gets its own from its `dir` when the session is next opened or the daemon next starts, a gone folder standing for itself. It is never asked again, so a deleted worktree keeps its project. The session's folder keeps every other job, its name included.
 - **Finding it runs git**, which can hang on a dead mount: every look at the disk is bounded, never under a lock, never in the saver's poll. A failure records nothing, so it is tried again.
-- **Every change to `projects.json` reads it again under `projects.json.lock`**, so writers at once lose nothing. A folder's link survives the folder, and the hourly clean removes projects alone.
+- **Every change to `projects.json` reads it again under `projects.json.lock`**, so writers at once lose nothing. A folder's link survives the folder, and the clean removes projects alone.
+- **A folder missing with its volume hasn't gone** (`project.VolumeThere`): its project is never pruned, nor its session's recorded. Only a volume in `/Volumes` is told apart; one mounted by hand anywhere else reads, while it's away, as folders that have gone.
 - **Tags became groups in the read** (`internal/project/file.go`): a file from before groups converts each time it is read, by the same code its first write stores through, so both give one answer. Version 2 keys `projects` by path, so a Portal from before groups, still running in an old terminal, fails to decode it rather than write it back without its groups.
 
 ### TUI

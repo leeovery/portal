@@ -52,6 +52,20 @@ func realPath(abs string, links int) string {
 	return realPath(filepath.Clean(target), links-1)
 }
 
+// OnePerFolder is projects with one kept for each folder, the first, however
+// many spellings it is stored under.
+func OnePerFolder(projects []Project) []Project {
+	seen := map[string]bool{}
+	var kept []Project
+	for _, p := range projects {
+		if key := CanonicalDirKey(p.Path); !seen[key] {
+			seen[key] = true
+			kept = append(kept, p)
+		}
+	}
+	return kept
+}
+
 // sameFolder is key, a canonical path, and those of stored that are it by
 // another spelling.
 func sameFolder(key string, stored []string) map[string]bool {

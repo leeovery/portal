@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"maps"
 	"os"
@@ -14,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/session"
 	"github.com/leeovery/portal/internal/sessionindex"
 )
@@ -35,7 +35,7 @@ func projectsOf(asked *[]string) func(string) (string, error) {
 		*asked = append(*asked, dir)
 		switch {
 		case dir == "/trees/gone" || strings.HasPrefix(dir, "/Volumes/"):
-			return "", fmt.Errorf("stat %s: %w", dir, fs.ErrNotExist)
+			return "", fmt.Errorf("read directory %s: %w", dir, resolver.ErrDirGone)
 		case dir == "/code/slow":
 			return "", errors.New("git took too long")
 		case strings.HasPrefix(dir, "/code/api"):
@@ -164,5 +164,26 @@ func TestProjectRecorder_LeavesAnEntryMadeAgainElsewhere(t *testing.T) {
 
 	if got := recordedProjects(t, dir)["in-repo"]; got != "" {
 		t.Errorf("project = %q, want none: the answer was for another folder", got)
+	}
+}
+
+// A git that can't be run says a file is missing, which is git's and not the
+// session's folder.
+func TestProjectRecorder_RecordsNothingWhileGitCannotRun(t *testing.T) {
+	logtest.Install(t)
+	dir, folder := t.TempDir(), t.TempDir()
+	saved := fmt.Sprintf(`{"version":2,"sessions":[{"name":"api-fix","dir":%q}]}`, folder)
+	if err := os.WriteFile(sessionindex.Path(dir), []byte(saved), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	putBrokenGitFirst(t)
+	git := resolver.NewGitRunner(t.Context())
+
+	session.ProjectRecorder{StateDir: dir, Project: func(dir string) (string, error) {
+		return resolver.ResolveProject(dir, git)
+	}}.RecordAll(t.Context())
+
+	if got := recordedProjects(t, dir)["api-fix"]; got != "" {
+		t.Errorf("project = %q, want none until git can say", got)
 	}
 }

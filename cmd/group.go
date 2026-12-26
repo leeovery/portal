@@ -52,7 +52,7 @@ func groupLines(c project.Catalog) string {
 		}
 	}
 	idx := project.NewIndex(c)
-	for _, p := range c.Projects {
+	for _, p := range project.OnePerFolder(c.Projects) {
 		line("project", idx.Group(p.Path), p.Name, p.Path)
 	}
 	return out.String()
@@ -235,23 +235,13 @@ func namedProject(store *project.Store, arg string) (project.Project, error) {
 func projectsNamed(c project.Catalog, arg string) []project.Project {
 	path := resolver.NormalisePath(arg)
 	if named := projectsWhere(c, func(p project.Project) bool { return strings.EqualFold(p.Name, arg) }); len(named) > 0 {
-		return onePerFolder(named)
+		return project.OnePerFolder(named)
 	}
 	if at := projectsWhere(c, func(p project.Project) bool { return p.Path == path }); len(at) > 0 {
 		return at
 	}
 	key := project.CanonicalDirKey(path)
-	return onePerFolder(projectsWhere(c, func(p project.Project) bool { return project.CanonicalDirKey(p.Path) == key }))
-}
-
-func onePerFolder(projects []project.Project) []project.Project {
-	seen := map[string]bool{}
-	return slices.DeleteFunc(projects, func(p project.Project) bool {
-		key := project.CanonicalDirKey(p.Path)
-		again := seen[key]
-		seen[key] = true
-		return again
-	})
+	return project.OnePerFolder(projectsWhere(c, func(p project.Project) bool { return project.CanonicalDirKey(p.Path) == key }))
 }
 
 func projectsWhere(c project.Catalog, wanted func(project.Project) bool) []project.Project {

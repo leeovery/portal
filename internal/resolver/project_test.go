@@ -117,8 +117,8 @@ func TestResolveProject_ReportsWhatItCannotAnswer(t *testing.T) {
 		_, err := resolver.ResolveProject(filepath.Join(t.TempDir(), "gone"), &MockCommandRunner{OnRun: func(string, ...string) {
 			t.Error("git was asked about a directory that isn't there")
 		}})
-		if !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("err = %v, want fs.ErrNotExist", err)
+		if !errors.Is(err, resolver.ErrDirGone) {
+			t.Errorf("err = %v, want ErrDirGone", err)
 		}
 	})
 
@@ -127,7 +127,7 @@ func TestResolveProject_ReportsWhatItCannotAnswer(t *testing.T) {
 		t.Cleanup(func() { close(held) })
 		resolver.StubStatForTest(t, 20*time.Millisecond, func(string) (os.FileInfo, error) { <-held; return nil, nil })
 		_, err := resolver.ResolveProject(t.TempDir(), &MockCommandRunner{})
-		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, fs.ErrNotExist) {
+		if !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, resolver.ErrDirGone) {
 			t.Errorf("err = %v, want the bound's, which says nothing of the directory", err)
 		}
 	})
@@ -136,6 +136,18 @@ func TestResolveProject_ReportsWhatItCannotAnswer(t *testing.T) {
 		refused := errors.New("detected dubious ownership")
 		if got, err := resolver.ResolveProject(t.TempDir(), &MockCommandRunner{Err: refused}); !errors.Is(err, refused) {
 			t.Errorf("ResolveProject = %q, %v; want git's error", got, err)
+		}
+	})
+
+	t.Run("a git whose interpreter isn't there", func(t *testing.T) {
+		dir, bin := t.TempDir(), t.TempDir()
+		if err := os.WriteFile(filepath.Join(bin, "git"), []byte("#!"+filepath.Join(bin, "no-interpreter")+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", bin)
+		_, err := resolver.ResolveProject(dir, resolver.NewGitRunner(t.Context()))
+		if !errors.Is(err, fs.ErrNotExist) || errors.Is(err, resolver.ErrDirGone) {
+			t.Errorf("err = %v, want the missing interpreter's, which says nothing of the directory", err)
 		}
 	})
 
