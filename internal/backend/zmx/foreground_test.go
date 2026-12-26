@@ -27,6 +27,9 @@ func TestForeground(t *testing.T) {
 		}, []int{agent}},
 		{"a shell's foreground job", []zmx.Process{leading(pid, agent, "zsh", ""), at(child(agent, pid, agent, "agent", ""))}, []int{agent}},
 		{"the session's own program, with no shell", []zmx.Process{at(leading(pid, pid, "agent", ""))}, []int{pid}},
+		{"a program that waits on a shell of its own, whose job has the terminal", []zmx.Process{
+			leading(pid, agent+1, "zsh", ""), at(child(agent, pid, agent, "vault", "")), child(inner, agent, inner, "zsh", ""), child(agent+1, inner, agent+1, "vim", ""),
+		}, []int{agent}},
 		{"no shell at its prompt", []zmx.Process{leading(pid, pid, "zsh", "")}, nil},
 		{"no job suspended or in the background", []zmx.Process{leading(pid, pid, "zsh", ""), child(agent, pid, agent, "agent", "")}, nil},
 		{"each of a pipeline", []zmx.Process{leading(pid, agent, "zsh", ""), at(child(agent+1, pid, agent, "tee", "")), at(child(agent, pid, agent, "agent", ""))}, []int{agent, agent + 1}},

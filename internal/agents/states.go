@@ -27,6 +27,10 @@ const (
 // it.
 func Path(dir string) string { return filepath.Join(dir, fileName) }
 
+// MaxTogether is how many programs that had the terminal together a Record
+// names. Of more, nothing can tell which of them reports.
+const MaxTogether = 16
+
 // Record is what a session's agent last said it was doing, as the daemon heard
 // it. Only a Judge says what of it still holds.
 type Record struct {
@@ -37,9 +41,12 @@ type Record struct {
 	// Program is the process that reports, zero when none can be told, and Others
 	// those that had the terminal with it, any of which may be the one: the rest
 	// of a pipeline, say, or a script's helper.
-	Program backend.Process       `json:"program,omitzero"`
-	Others  []backend.Process     `json:"others,omitempty"`
-	Said    programstatus.Records `json:"records"`
+	Program backend.Process   `json:"program,omitzero"`
+	Others  []backend.Process `json:"others,omitempty"`
+	// Crowd is, of more than MaxTogether, none of them named, the process group
+	// that had the terminal.
+	Crowd int                   `json:"crowd,omitzero"`
+	Said  programstatus.Records `json:"records"`
 	// Untraced is when the reports whose program is yet to be looked for began,
 	// zero with none. None of them is known to be Program's.
 	Untraced time.Time `json:"untraced,omitzero"`
@@ -65,8 +72,8 @@ const (
 	// gone is one that has gone, or that nobody can name.
 	gone standing = iota
 	running
-	// untold is one yet to be looked for or whose process can't be read, or one
-	// of several without the terminal: which of them runs still can't be told.
+	// untold is one yet to be looked for, one whose process can't be read, and one
+	// of a crowd.
 	untold
 )
 
@@ -134,13 +141,22 @@ func Load(dir string) (Records, error) {
 
 // Judge says what each session's agent is doing in the state directory dir.
 type Judge struct {
-	dir string
-	// Process reads one process, as proctable's Read does.
-	Process func(pid int) (proctable.Process, error)
+	dir       string
+	Processes Processes
 }
 
+// Processes reads the processes running now, as proctable's functions of the
+// same names do.
+type Processes struct {
+	Read func(pid int) (proctable.Process, error)
+	List func() ([]proctable.Process, error)
+}
+
+// Running is the kernel's own Processes.
+func Running() Processes { return Processes{Read: proctable.Read, List: proctable.List} }
+
 // In judges by the state directory dir and the processes running now.
-func In(dir string) Judge { return Judge{dir: dir, Process: proctable.Read} }
+func In(dir string) Judge { return Judge{dir: dir, Processes: Running()} }
 
 // Read reads the states file, to judge each session by. What can't be read
 // shows no agent anywhere.
@@ -228,7 +244,7 @@ func (s Sessions) judged(name string, held Record, stands func(programstatus.Rec
 // program with the terminal or of one suspended, whatever else the session's
 // agent is at. Nothing can tell of a session of no known creation, of one made
 // again since under its name, or of work said by a program that is yet to be
-// looked for, can't be read, or was one of several now without the terminal.
+// looked for, can't be read, or is one of a crowd.
 func (s Sessions) Work(name string, created time.Time, pid int) Work {
 	if !s.read || created.IsZero() || pid <= 0 {
 		return WorkUntold
@@ -269,15 +285,16 @@ type voice struct {
 // the work of one behind it ended went to the one that took its place, so with
 // its program gone there is nothing of it.
 func (j Judge) voices(held Record) []voice {
-	last := voice{Record: held}
-	last.standing, last.foreground = j.standingOf(held)
+	last := voice{Record: held, standing: j.Processes.standingOf(held)}
+	// With none behind it, nothing hangs on where it is.
+	last.foreground = len(held.Behind) > 0 && j.Processes.foreground(held)
 	voices := []voice{last}
 	for _, behind := range held.Behind {
-		v := voice{Record: behind}
-		if v.standing, v.foreground = j.standingOf(behind); v.standing == gone {
+		v := voice{Record: behind, standing: j.Processes.standingOf(behind)}
+		if v.standing == gone {
 			continue
 		}
-		if v.foreground {
+		if v.foreground = j.Processes.foreground(behind); v.foreground {
 			// As the daemon has it once it hears from this one again.
 			v.Said = held.Said.Ending()
 			v.Said.Resume(behind.Said)
@@ -287,38 +304,93 @@ func (j Judge) voices(held Record) []voice {
 	return voices
 }
 
-// standingOf is how the program that reports r stands, and whether it has its
-// session's terminal. One of several stands as long as any of them runs with the
-// terminal: without it, as once a script has ended with its helper running on,
-// the one that reported may have gone.
-func (j Judge) standingOf(r Record) (of standing, foreground bool) {
+// MayRun reports whether the program that reports r may run still.
+func (procs Processes) MayRun(r Record) bool { return procs.standingOf(r) != gone }
+
+// standingOf is how the program that reports r stands. One of several stands
+// while any of them has the terminal, or is stopped, as they are when suspended.
+// Running on without it, they are a job in the background, as a helper is that
+// outlives its script, and the one that reported may well have gone.
+func (procs Processes) standingOf(r Record) standing {
+	switch {
+	case r.Crowd != 0:
+		return procs.crowd(r.Crowd)
+	case len(r.Others) == 0:
+		_, of := procs.read(r.Program)
+		return of
+	}
+	var there []proctable.Process
+	unread := false
 	for _, program := range r.Programs() {
-		p, stands := read(j.Process, program)
-		foreground = foreground || stands == running && p.Terminal && p.Group == p.ForegroundGroup
-		if of == gone || stands == running {
-			of = stands
+		switch p, of := procs.read(program); {
+		case of == running && p.Stopped:
+			return running
+		case of == running:
+			there = append(there, p)
+		case of == untold:
+			unread = true
 		}
 	}
-	if of == running && len(r.Others) > 0 && !foreground {
-		of = untold
+	switch has, err := procs.haveTerminal(there); {
+	case has:
+		return running
+	case unread || err != nil:
+		return untold
 	}
-	return of, foreground
+	return gone
 }
 
-// MayRun reports whether any program that may be the one that reports r still
-// runs, or can't be read, so none can tell.
-func (r Record) MayRun(process func(pid int) (proctable.Process, error)) bool {
-	return slices.ContainsFunc(r.Programs(), func(program backend.Process) bool {
-		_, stands := read(process, program)
-		return stands != gone
-	})
+// crowd is how one of the programs of the process group group stands: untold
+// while any has the terminal or is stopped.
+func (procs Processes) crowd(group int) standing {
+	listed, err := procs.List()
+	if err != nil || slices.ContainsFunc(listed, func(p proctable.Process) bool {
+		return p.Group == group && !p.Gone && !p.Shell() && p.Terminal && (p.Stopped || p.ForegroundGroup == group)
+	}) {
+		return untold
+	}
+	return gone
 }
 
-// read is program as process reads it, and how it stands: running while it
-// hasn't exited, its pid isn't another's since, and it hasn't become a shell, as
-// one that execs the user's shell on its way out does.
-func read(process func(pid int) (proctable.Process, error), program backend.Process) (proctable.Process, standing) {
-	p, err := process(program.PID)
+// foreground reports whether a program that may be the one that reports r has
+// its session's terminal, as far as can be told.
+func (procs Processes) foreground(r Record) bool {
+	var there []proctable.Process
+	for _, program := range r.Programs() {
+		if p, of := procs.read(program); of == running {
+			there = append(there, p)
+		}
+	}
+	has, _ := procs.haveTerminal(there)
+	return has
+}
+
+// haveTerminal reports whether any of programs, each running, has the terminal it
+// is on, by proctable's rule, which takes a listing only where none is in the
+// foreground group itself.
+func (procs Processes) haveTerminal(programs []proctable.Process) (bool, error) {
+	if slices.ContainsFunc(programs, func(p proctable.Process) bool { return p.Terminal && p.Group == p.ForegroundGroup }) {
+		return true, nil
+	}
+	if len(programs) == 0 {
+		return false, nil
+	}
+	listed, err := procs.List()
+	if err != nil {
+		return false, err
+	}
+	table := proctable.TableOf(listed)
+	return slices.ContainsFunc(programs, func(p proctable.Process) bool { return table.HavingTerminal(p)[p.PID] }), nil
+}
+
+// read is program as it reads now, and how it stands: running while it hasn't
+// exited, its pid isn't another's since, and it hasn't become a shell, as one
+// that execs the user's shell on its way out does.
+func (procs Processes) read(program backend.Process) (proctable.Process, standing) {
+	if program.PID <= 0 {
+		return proctable.Process{}, gone
+	}
+	p, err := procs.Read(program.PID)
 	switch {
 	case errors.Is(err, proctable.ErrGone):
 		return p, gone

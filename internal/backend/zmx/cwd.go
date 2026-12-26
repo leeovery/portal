@@ -196,7 +196,7 @@ func (t processTable) workDir(pid int) (string, error) {
 // jobs is one listing of the process table, by pid and by parent.
 type jobs struct {
 	procs    []proctable.Process
-	byPID    map[int]proctable.Process
+	byPID    proctable.Table
 	children map[int][]proctable.Process
 	cwd      func(pid int) (string, error)
 }
@@ -208,12 +208,11 @@ func (t processTable) jobs() (jobs, error) {
 	}
 	j := jobs{
 		procs:    procs,
-		byPID:    make(map[int]proctable.Process, len(procs)),
+		byPID:    proctable.TableOf(procs),
 		children: make(map[int][]proctable.Process, len(procs)),
 		cwd:      t.cwd,
 	}
 	for _, p := range procs {
-		j.byPID[p.PID] = p
 		j.children[p.PPID] = append(j.children[p.PPID], p)
 	}
 	return j, nil
@@ -252,7 +251,7 @@ func (j jobs) foreground(pid int) []backend.Process {
 	if !listed {
 		return nil
 	}
-	onTheWay := j.towardsForeground(program)
+	onTheWay := j.byPID.HavingTerminal(program)
 	var programs []backend.Process
 	for left, looks := []proctable.Process{program}, len(j.procs); len(left) > 0 && looks > 0; looks-- {
 		p := left[0]
@@ -278,7 +277,7 @@ func (j jobs) foreground(pid int) []backend.Process {
 // exiting is not followed. A listing holds no cycle, but the walk takes at most
 // a step per process all the same.
 func (j jobs) walk(pid int) []int {
-	onTheWay := j.towardsForeground(j.byPID[pid])
+	onTheWay := j.byPID.HavingTerminal(j.byPID[pid])
 	walked := []int{pid}
 	for range len(j.procs) {
 		next, ok := foregroundChild(j.byPID[pid], j.children[pid], onTheWay)
@@ -289,25 +288,6 @@ func (j jobs) walk(pid int) []int {
 		walked = append(walked, pid)
 	}
 	return walked
-}
-
-// towardsForeground is every process on the way to the foreground group of
-// program's terminal: each live process in that group, and each of its
-// ancestors. A program on no terminal has no foreground, so none.
-func (j jobs) towardsForeground(program proctable.Process) map[int]bool {
-	onTheWay := map[int]bool{}
-	if !program.Terminal {
-		return onTheWay
-	}
-	for _, p := range j.procs {
-		if p.Group != program.ForegroundGroup || p.Gone {
-			continue
-		}
-		for at := p.PID; at > 0 && !onTheWay[at]; at = j.byPID[at].PPID {
-			onTheWay[at] = true
-		}
-	}
-	return onTheWay
 }
 
 // foregroundChild is the child of p the walk moves to: when p is a shell, its

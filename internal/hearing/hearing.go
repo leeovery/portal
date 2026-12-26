@@ -23,7 +23,6 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/log"
-	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -60,10 +59,9 @@ type Config struct {
 	StateDir string
 	// Entries is the name of each session Portal has saved, running or not: a
 	// session's record goes with its entry.
-	Entries func() ([]string, error)
-	// Process reads one process, as proctable's Read does.
-	Process func(pid int) (proctable.Process, error)
-	Logger  *slog.Logger
+	Entries   func() ([]string, error)
+	Processes agents.Processes
+	Logger    *slog.Logger
 }
 
 // Run hears every session until ctx ends, then writes what it last heard and
@@ -198,11 +196,11 @@ func (k *keeper) prune(now time.Time) {
 	}
 }
 
-// trace finds the program behind each report not yet traced to one: the one in
+// trace finds the program that made each report not yet traced to one: the one in
 // the foreground of its session's terminal, or any of several there, that ran
-// when the report was heard. A report heard while no program was there, as one
-// whose program has gone since, is that of the last to report which may still
-// run, and otherwise nobody's.
+// when the report was heard. A report with none there, as one whose program has
+// gone since, is that of the last to report, while that may run, and otherwise
+// nobody's: never that of one behind it, which said nothing suspended.
 func (k *keeper) trace() {
 	untraced := k.untraced()
 	if len(untraced) == 0 {
@@ -218,13 +216,32 @@ func (k *keeper) trace() {
 		return
 	}
 	for _, u := range untraced {
-		programs := slices.DeleteFunc(found[u.name], func(p backend.Process) bool { return p.Started.After(u.heard) })
-		running := slices.DeleteFunc(u.voices, func(r agents.Record) bool { return !r.MayRun(k.cfg.Process) })
-		if len(programs) == 0 && len(running) > 0 {
-			programs = running[0].Programs()
+		who, err := k.whoReported(u, found[u.name])
+		if err != nil {
+			k.cfg.Logger.Debug("the programs reporting can't be told", "session", u.name, "error", err)
+			continue
 		}
-		k.traced(u, programs, running)
+		running := slices.DeleteFunc(u.voices, func(r agents.Record) bool { return !k.cfg.Processes.MayRun(r) })
+		k.traced(u, who, running)
 	}
+}
+
+// whoReported is who may have reported as u says, there being the programs in the
+// foreground of its session's terminal.
+func (k *keeper) whoReported(u untraced, there []backend.Process) (reporters, error) {
+	who := reporters{programs: slices.DeleteFunc(there, func(p backend.Process) bool { return p.Started.After(u.heard) })}
+	if len(who.programs) == 0 {
+		if last := u.voices[0]; k.cfg.Processes.MayRun(last) {
+			who = reporters{programs: last.Programs(), group: last.Crowd}
+		}
+		return who, nil
+	}
+	if len(who.programs) <= agents.MaxTogether && !slices.ContainsFunc(u.voices, func(r agents.Record) bool { return r.Crowd != 0 }) {
+		return who, nil
+	}
+	shell, err := k.cfg.Processes.Read(u.pid)
+	who.group = shell.ForegroundGroup
+	return who, err
 }
 
 // write writes the states file, when what it holds has changed.

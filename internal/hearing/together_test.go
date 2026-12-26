@@ -60,17 +60,29 @@ func TestHearingProgramsThatHaveTheTerminalTogether(t *testing.T) {
 	hearingTest(t, "or have the terminal no more, as a script's helper left behind it hasn't", func(t *testing.T, w *world) {
 		w.hear()
 		w.runsTogether(work, agent, helper)
-		w.reports(work, "state=blocked")
+		w.reports(work, "state=working")
 		w.exits(work, agent)
 		w.assertShows(agents.Shell, agents.NotAtWork)
+
+		later := w.runs(work, 4343)
+		w.reports(work, "state=idle")
+		w.assertShows(agents.Idle, agents.NotAtWork)
+		if r := w.written()[work]; !r.Program.Same(later) || len(r.Behind) != 0 {
+			t.Errorf("written = %+v, want the later agent's alone", r)
+		}
 	})
 
-	hearingTest(t, "nobody can tell of its work while they are suspended, and it stands once they are back", func(t *testing.T, w *world) {
+	hearingTest(t, "while they are suspended it stands, as one suspended alone does, whichever program speaks meanwhile", func(t *testing.T, w *world) {
 		w.hear()
 		programs := w.runsTogether(work, agent, helper)
 		w.reports(work, "state=working")
 		w.foreground(work)
-		w.assertShows(agents.Shell, agents.WorkUntold)
+		w.assertShows(agents.Working, agents.AtWork)
+		w.runs(work, 4343)
+		w.reports(work, "state=idle")
+		w.assertShows(agents.Idle, agents.AtWork)
+		w.exits(work, 4343)
+		w.assertShows(agents.Working, agents.AtWork)
 		w.foreground(work, programs...)
 		w.assertShows(agents.Working, agents.AtWork)
 	})
@@ -107,6 +119,43 @@ func TestHearingProgramsThatHaveTheTerminalTogether(t *testing.T) {
 		w.exits(work, agent)
 		w.foreground(work, w.program(helper))
 		w.assertShows(agents.Asking, agents.AtWork)
+	})
+
+	hearingTest(t, "of a crowd, nobody can tell, and none is named, till it is back to a few", func(t *testing.T, w *world) {
+		w.hear()
+		pids := make([]int, 300)
+		for i := range pids {
+			pids[i] = 6000 + i
+		}
+		crowd := w.runsTogether(work, pids[:agents.MaxTogether]...)
+		w.reports(work, "state=working")
+		w.assertShows(agents.Working, agents.AtWork)
+		crowd = append(crowd, w.joins(pids[0], pids[agents.MaxTogether:]...)...)
+		w.foreground(work, crowd...)
+		w.reports(work, "state=working")
+		w.assertShows(agents.Shell, agents.WorkUntold)
+		if r := w.written()[work]; len(r.Programs()) != 0 || r.Crowd != pids[0] {
+			t.Errorf("written = %+v, want no program named, and their group", r)
+		}
+		w.restarts()
+
+		w.foreground(work)
+		w.assertShows(agents.Shell, agents.WorkUntold)
+		w.runs(work, 4343)
+		w.reports(work, "state=idle")
+		w.assertShows(agents.Idle, agents.WorkUntold)
+		w.exits(work, 4343)
+		w.foreground(work, crowd[:3]...)
+		w.reports(work, "state=blocked:id=a")
+		w.assertShows(agents.Asking, agents.AtWork)
+
+		w.foreground(work, crowd...)
+		w.reports(work, "state=done")
+		w.assertShows(agents.Finished, agents.NotAtWork)
+		w.reports(work, "state=working")
+		w.assertShows(agents.Shell, agents.WorkUntold)
+		w.exits(work, pids[0])
+		w.assertShows(agents.Shell, agents.NotAtWork)
 	})
 
 	hearingTest(t, "another given one's pid is none of them", func(t *testing.T, w *world) {
@@ -338,18 +387,49 @@ func TestHearingAProgramSuspendedWhileAnotherRuns(t *testing.T) {
 		w.assertShows(agents.Working, agents.AtWork)
 	})
 
-	hearingTest(t, "a report with nothing in the foreground is the one's that ran last", func(t *testing.T, w *world) {
-		w.hear()
-		agent := w.runs(work, first)
-		w.reports(work, "state=blocked")
-		w.runs(work, second)
-		w.reports(work, "state=idle")
-		w.exits(work, second)
-		w.reports(work, "state=working")
+	// A program's last word is often traced once it has gone: the second of two it
+	// says as it ends waits out the rest that follows the first.
+	for _, was := range []struct {
+		says string
+		mark agents.Mark
+		work agents.Work
+	}{{"state=working", agents.Working, agents.AtWork}, {"state=blocked", agents.Asking, agents.NotAtWork}} {
+		for _, last := range []struct {
+			says string
+			// mark is what is news of it at the prompt, Shell for nothing.
+			mark agents.Mark
+		}{{"state=clear", agents.Shell}, {"state=idle", agents.Shell}, {"state=working", agents.Shell}, {"state=blocked", agents.Shell}, {"state=done", agents.Finished}, {"state=error", agents.Asking}} {
+			hearingTest(t, "the other's last word, "+last.says+", is none of its, "+was.says, func(t *testing.T, w *world) {
+				w.hear()
+				agent := w.runs(work, first)
+				w.reports(work, was.says)
+				before := w.assertShows(was.mark, was.work)
+				w.runs(work, second)
+				w.reports(work, "state=idle")
+				w.fake.Print(work, osc("state=idle"))
+				synctest.Wait()
+				w.fake.Print(work, osc(last.says))
+				synctest.Wait()
+				w.exits(work, second)
+				ended := time.Now()
+				settle()
 
-		w.assertShows(agents.Working, agents.AtWork)
-		if r := w.written()[work]; !r.Program.Same(agent) {
-			t.Errorf("written = %+v, want it by %+v", r, agent)
+				want := before
+				if last.mark != agents.Shell {
+					want = agents.Doing{Mark: last.mark, Since: ended.UTC()}
+				}
+				if got := w.assertShows(want.Mark, was.work); got.Mark != want.Mark || !got.Since.Equal(want.Since) {
+					t.Errorf("at the prompt it is %+v, want %+v", got, want)
+				}
+				w.foreground(work, agent)
+				if got := w.assertShows(was.mark, was.work); got != before {
+					t.Errorf("once back it is %+v, want %+v as before", got, before)
+				}
+				w.reports(work, was.says)
+				if got := w.assertShows(was.mark, was.work); got != before {
+					t.Errorf("once it speaks it is %+v, want %+v as before", got, before)
+				}
+			})
 		}
-	})
+	}
 }

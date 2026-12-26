@@ -74,7 +74,7 @@ func read(t *testing.T, dir string, held agents.Record, p process) agents.Sessio
 	t.Helper()
 	write(t, dir, agents.Records{session: held})
 	judge := agents.In(dir)
-	judge.Process = func(pid int) (proctable.Process, error) {
+	judge.Processes.Read = func(pid int) (proctable.Process, error) {
 		if pid != program.PID {
 			return proctable.Process{}, proctable.ErrGone
 		}

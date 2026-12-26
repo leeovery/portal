@@ -46,8 +46,11 @@ type world struct {
 	entries []string
 	unread  error
 	running map[int]proctable.Process
-	// holding are the programs with each session's terminal.
+	// holding are the programs with each session's terminal, stopped those
+	// suspended, and on the session each process is of, its own among them.
 	holding map[string][]backend.Process
+	stopped map[int]bool
+	on      map[int]string
 }
 
 // saved sets the names there are entries for, and why they can't be read.
@@ -61,7 +64,7 @@ func (w *world) saved(unread error, entries ...string) {
 // heard yet.
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, dir: t.TempDir(), fake: backendtest.New(), sink: &logtest.Sink{}, running: map[int]proctable.Process{}, holding: map[string][]backend.Process{}, stop: func() {}}
+	w := &world{t: t, dir: t.TempDir(), fake: backendtest.New(), sink: &logtest.Sink{}, running: map[int]proctable.Process{}, holding: map[string][]backend.Process{}, stopped: map[int]bool{}, on: map[int]string{}, stop: func() {}}
 	w.backend = w.fake
 	w.add(work, 100)
 	return w
@@ -69,6 +72,10 @@ func newWorld(t *testing.T) *world {
 
 // add holds a session created now, running pid.
 func (w *world) add(name string, pid int) {
+	w.mu.Lock()
+	w.running[pid] = proctable.Process{PID: pid, Group: pid, Command: "zsh"}
+	w.on[pid] = name
+	w.mu.Unlock()
 	w.fake.Add(backend.Session{Name: name, PID: pid, Created: time.Now().Truncate(time.Second)})
 }
 
@@ -85,7 +92,7 @@ func (w *world) hear() {
 				defer w.mu.Unlock()
 				return slices.Clone(w.entries), w.unread
 			},
-			Process: w.process,
+			Processes: w.processes(),
 		})
 	}()
 	w.stop = func() { cancel(); <-done }
@@ -100,13 +107,28 @@ func (w *world) process(pid int) (proctable.Process, error) {
 	if !ok {
 		return proctable.Process{}, proctable.ErrGone
 	}
-	p.Terminal, p.ForegroundGroup = true, 1
-	for _, programs := range w.holding {
-		if slices.ContainsFunc(programs, func(held backend.Process) bool { return held.PID == pid }) {
-			p.ForegroundGroup = p.Group
-		}
+	p.Terminal, p.Stopped = true, w.stopped[pid]
+	// With no job there the terminal is the shell's, whose group is no program's.
+	p.ForegroundGroup = 100
+	if holding := w.holding[w.on[pid]]; len(holding) > 0 {
+		p.ForegroundGroup = w.running[holding[0].PID].Group
 	}
 	return p, nil
+}
+
+func (w *world) processes() agents.Processes {
+	return agents.Processes{Read: w.process, List: func() ([]proctable.Process, error) {
+		w.mu.Lock()
+		pids := slices.Collect(maps.Keys(w.running))
+		w.mu.Unlock()
+		var procs []proctable.Process
+		for _, pid := range pids {
+			if p, err := w.process(pid); err == nil {
+				procs = append(procs, p)
+			}
+		}
+		return procs, nil
+	}}
 }
 
 // restarts has the next daemon hear, a minute after the last stopped.
@@ -141,6 +163,16 @@ func (w *world) starts(pid, group int) backend.Process {
 	return backend.Process{PID: p.PID, Started: p.Started}
 }
 
+// joins begins programs now, in the process group given.
+func (w *world) joins(group int, pids ...int) []backend.Process {
+	var programs []backend.Process
+	for _, pid := range pids {
+		programs = append(programs, w.starts(pid, group))
+	}
+	time.Sleep(time.Millisecond)
+	return programs
+}
+
 // program is the one running as pid.
 func (w *world) program(pid int) backend.Process {
 	w.mu.Lock()
@@ -149,20 +181,34 @@ func (w *world) program(pid int) backend.Process {
 }
 
 // foreground gives the session's terminal to programs, or with none to its
-// shell, as a job's being suspended does.
+// shell, suspending those that had it.
 func (w *world) foreground(name string, programs ...backend.Process) {
+	w.mu.Lock()
+	for _, p := range w.holding[name] {
+		w.stopped[p.PID] = true
+	}
+	for _, p := range programs {
+		w.on[p.PID] = name
+		delete(w.stopped, p.PID)
+	}
+	w.mu.Unlock()
+	w.gives(name, programs)
+}
+
+func (w *world) gives(name string, programs []backend.Process) {
 	w.mu.Lock()
 	w.holding[name] = programs
 	w.mu.Unlock()
 	w.fake.SetForeground(name, programs...)
 }
 
-// exits ends the program of pid, leaving the session at its shell.
+// exits ends the program of pid, leaving the session at its shell and what ran
+// beside it running on in the background.
 func (w *world) exits(name string, pid int) {
 	w.mu.Lock()
 	delete(w.running, pid)
 	w.mu.Unlock()
-	w.foreground(name)
+	w.gives(name, nil)
 }
 
 // reports has the session print a report, and waits for it to be written.
@@ -202,7 +248,7 @@ func (w *world) work(name string) agents.Work {
 func (w *world) read() agents.Sessions {
 	w.t.Helper()
 	judge := agents.In(w.dir)
-	judge.Process = w.process
+	judge.Processes = w.processes()
 	sessions, err := judge.Read()
 	if err != nil {
 		w.t.Fatalf("Read = %v", err)

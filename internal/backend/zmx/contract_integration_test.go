@@ -92,6 +92,8 @@ func (s *zmxSubject) Hold(t *testing.T, name string, state backendtest.State) ba
 		s.crashed = true
 		return backend.Session{}
 	}
+	// A login shell still starting runs programs of its own, in other directories.
+	s.awaitSleep(t, name)
 	return backend.Session{Name: name, Answered: true, Dir: realDir(t, dir)}
 }
 
@@ -169,6 +171,13 @@ func (s *zmxSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	t.Helper()
 	made := t.TempDir()
 	s.run(t, name, made, "/bin/sh", "-c", "cd "+shellquote.Single(dir)+" && exec /bin/sleep 1000")
+	s.awaitSleep(t, name)
+	return backend.Session{Name: name, Answered: true, Dir: realDir(t, made)}
+}
+
+// awaitSleep returns once the session's shell runs the sleep typed into it.
+func (s *zmxSubject) awaitSleep(t *testing.T, name string) {
+	t.Helper()
 	session, err := s.b.Session(t.Context(), name)
 	if err != nil {
 		t.Fatalf("Session(%q) = %v", name, err)
@@ -181,7 +190,6 @@ func (s *zmxSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	}) {
 		t.Fatalf("session %s's shell, process %d, never ran sleep", name, session.PID)
 	}
-	return backend.Session{Name: name, Answered: true, Dir: realDir(t, made)}
 }
 
 // HoldRunningTogether types a pipeline of two sleeps into the session's shell.

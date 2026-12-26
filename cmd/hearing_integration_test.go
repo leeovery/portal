@@ -204,6 +204,10 @@ func TestAnAgentBesideAnotherProgramIsHeardAgainstZmx(t *testing.T) {
 			a.ask(t, "crash")
 			w.awaitDoing(t, a.session, agents.Shell)
 			w.assertRunning(t, a.session)
+			// Said to be working as it was killed, with the helper there still.
+			if got := w.portal(t, "snooze", a.session); got != a.session+"\tsnoozed\n" {
+				t.Errorf("portal snooze printed %q, want it snoozed, nothing there at work", got)
+			}
 		})
 	}
 }
@@ -235,7 +239,12 @@ func TestAnAgentSuspendedForAnotherIsWhatItWasOnceBackAgainstZmx(t *testing.T) {
 	w.endSaver(t)
 	w.portal(t, "list")
 	w.staysDoing(t, first.session, agents.Idle)
+	// Its last word waits out the rest after the one before, so it has gone by
+	// the time that is traced.
+	second.ask(t, "report state=blocked")
+	second.ask(t, "report state=clear")
 	second.ask(t, "exit")
+	w.staysDoing(t, first.session, agents.Asking)
 	p.typeIn(t, "fg\r")
 
 	w.awaitDoing(t, first.session, agents.Asking)

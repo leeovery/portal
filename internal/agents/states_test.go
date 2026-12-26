@@ -112,8 +112,9 @@ func TestStatesFile(t *testing.T) {
 	t.Run("it reads back as it was written, for its owner's eyes alone", func(t *testing.T) {
 		dir := t.TempDir()
 		want := agents.Records{
-			session:      record(at(done, ""), at(blocked, "a/b"), at(working, "c")),
-			"web-Qm3pLz": {Created: created, PID: 7, Said: said(at(done, "a"))},
+			session:        record(at(done, ""), at(blocked, "a/b"), at(working, "c")),
+			"web-Qm3pLz":   {Created: created, PID: 7, Said: said(at(done, "a"))},
+			"build-Lk2sWe": {Created: created, PID: 9, Crowd: 77, Said: said(at(working, ""))},
 			"docs-Rf4TmZ": {
 				Created: created, PID: 8, Program: program, Others: []backend.Process{helper}, Said: said(at(idle, "")),
 				Behind: []agents.Record{{Created: created, PID: 8, Program: suspended, Said: said(at(blocked, ""))}},
