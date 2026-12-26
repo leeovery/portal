@@ -312,9 +312,9 @@ func (h *Host) stopHeld(ctx context.Context) (bool, error) {
 // past that it proves it again and sends SIGKILL. A pid a proof finds gone
 // may still be exiting, so that too is waited for. Only once the daemon has
 // exited does it end the session, as killSession does, which zmx ends with its
-// process in any case. A proof that fails or can't be read fails the stop, sending nothing
-// more and killing no session; one that finds another state directory's
-// saver fails it carrying its *OtherStateDirError.
+// process in any case. A proof that fails or can't be read fails the stop,
+// sending nothing more and killing no session; one that finds another state
+// directory's saver fails it carrying its *OtherStateDirError.
 func (h *Host) stop(ctx context.Context, pid int) error {
 	if err := h.stillSaver(ctx, pid); err != nil {
 		return err

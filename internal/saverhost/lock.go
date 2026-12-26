@@ -52,8 +52,9 @@ const JudgeRun = 2*ReadCeiling + 2*KillCeiling + RunGrace
 // still starting (ReadyWait, then the read in flight); the recycle's stop (a
 // read of the session, TermWait, the kill bound, then the session's kill: the
 // wait for the session to go or answer, the kill, and that wait again once it
-// has failed, each with the read in flight); then the create, a run of the binary, its judgement, and
-// the wait for its daemon (ReadyWait, then the read in flight).
+// has failed, each with the read in flight); then the create, a run of the
+// binary, its judgement, and the wait for its daemon (ReadyWait, then the read
+// in flight).
 const holderRun = ReadyWait + ReadCeiling +
 	ReadCeiling + TermWait + killWait + teardownWait + ReadCeiling + KillCeiling + teardownWait + ReadCeiling +
 	CreateCeiling + RunGrace + JudgeRun + ReadyWait + ReadCeiling
