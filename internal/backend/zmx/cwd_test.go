@@ -3,6 +3,8 @@ package zmx
 import (
 	"strings"
 	"testing"
+
+	"github.com/leeovery/portal/internal/printable"
 )
 
 func TestOSC7ReadsBackAsItsDirectory(t *testing.T) {
@@ -12,8 +14,8 @@ func TestOSC7ReadsBackAsItsDirectory(t *testing.T) {
 			if !ok {
 				t.Fatalf("osc7(%q) = %q, want one OSC 7 with no control byte inside", dir, osc7("leos-mac.local", dir))
 			}
-			if got := localDir(uri, "leos-mac.local"); got != dir {
-				t.Errorf("localDir(osc7(%q)) = %q, want it back", dir, got)
+			if got, want := localDir(uri, "leos-mac.local"), shown(dir); got != want {
+				t.Errorf("localDir(osc7(%q)) = %q, want %q", dir, got, want)
 			}
 		})
 	}
@@ -27,10 +29,18 @@ func FuzzOSC7ReadsBackAsItsDirectory(f *testing.F) {
 		if !ok {
 			t.Fatalf("osc7(%q) = %q, want one OSC 7 with no control byte inside", dir, osc7("host", dir))
 		}
-		if got := localDir(uri, "host"); got != dir {
-			t.Errorf("localDir(osc7(%q)) = %q, want it back", dir, got)
+		if got, want := localDir(uri, "host"), shown(dir); got != want {
+			t.Errorf("localDir(osc7(%q)) = %q, want %q", dir, got, want)
 		}
 	})
+}
+
+// shown is dir as localDir gives it: none for one that would act on what shows it.
+func shown(dir string) string {
+	if !printable.Text(dir) {
+		return ""
+	}
+	return dir
 }
 
 // oscURI is the URI an OSC 7 carries, and whether osc is one OSC 7 whose URI
@@ -63,6 +73,12 @@ func TestLocalDir(t *testing.T) {
 		{"a URI with no path", "file://leos-mac.local", ""},
 		{"a relative path", "srv/app", ""},
 		{"nothing", "", ""},
+		{"an encoded escape, which would act on a terminal shown it", "file:///srv/%1B%5B2Japp", ""},
+		{"an encoded newline", "file:///srv/a%0Ab", ""},
+		{"an encoded control past ASCII", "file:///srv/a%C2%9Bb", ""},
+		{"an encoded bidi override, which would disguise it", "file:///srv/a%E2%80%AEb", ""},
+		{"bytes that are no text", "file:///srv/a%FFb", ""},
+		{"a plain path holding an escape", "/srv/a\x1b[2Jb", ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if got := localDir(tt.cwd, host); got != tt.want {

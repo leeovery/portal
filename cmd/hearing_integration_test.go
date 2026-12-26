@@ -5,6 +5,7 @@ package cmd_test
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -57,13 +58,31 @@ func (w *bootWorld) heardAgent(t *testing.T) *standIn {
 	t.Helper()
 	a := w.agent(t)
 	a.conversation(t)
+	w.awaitHeard(t, a)
+	return a
+}
+
+// awaitHeard waits for the daemon to listen to the session a runs in, and leaves
+// a idle.
+func (w *bootWorld) awaitHeard(t *testing.T, a *standIn) {
+	t.Helper()
 	if !harnesstest.PollUntil(t, hearSettle, 100*time.Millisecond, func() bool {
 		a.ask(t, "report state=idle")
 		return w.doing(t, a.session).Mark == agents.Idle
 	}) {
-		t.Fatalf("the agent in %s was never heard\n--- portal.log ---\n%s", a.session, w.log())
+		held, _ := os.ReadFile(agents.Path(w.dir.StateDir))
+		t.Fatalf("the agent in %s was never heard\nagents.json: %s\n--- portal.log ---\n%s", a.session, held, w.log())
 	}
-	return a
+}
+
+// assertAsksToSnooze holds portal snooze to leaving name running, at work as it
+// is.
+func (w *bootWorld) assertAsksToSnooze(t *testing.T, name string) {
+	t.Helper()
+	if out, err := w.command("snooze", name).CombinedOutput(); err == nil || !strings.Contains(string(out), "its program is working") {
+		t.Errorf("portal snooze = %v, %s; want it left, its program working", err, out)
+	}
+	w.assertRunning(t, name)
 }
 
 // staysDoing holds name to what it is doing for a few of the listener's looks,
@@ -140,6 +159,92 @@ func TestDaemonHearsWhatAnAgentIsDoingAgainstZmx(t *testing.T) {
 			t.Errorf("%q, a word of the agent's, was kept", word)
 		}
 	}
+}
+
+// An agent may have the terminal with another program, which nothing tells it
+// from: one its output is piped to, or a helper that a script runs beside it.
+func TestAnAgentBesideAnotherProgramIsHeardAgainstZmx(t *testing.T) {
+	for name, runs := range map[string]func(t *testing.T, a *standIn){
+		"its output piped to one": func(t *testing.T, a *standIn) {
+			a.open(t, "-e", a.line+" | /usr/bin/tee "+filepath.Join(t.TempDir(), "log"))
+		},
+		"a script's helper, which outlives it, though not for long": func(t *testing.T, a *standIn) {
+			script := filepath.Join(t.TempDir(), "run")
+			if err := os.WriteFile(script, []byte("/bin/sleep 60 &\n"+a.line+"\n:\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			a.open(t)
+			// Typed at a prompt, so that the script is a job of its own.
+			a.attach(t).typeIn(t, "/bin/sh "+script+"\r")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newBootWorld(t)
+			w.portal(t, "list")
+			a := w.standIn(t, "")
+			runs(t, a)
+			a.conversation(t)
+			w.awaitHeard(t, a)
+			a.ask(t, "report state=working")
+			w.awaitDoing(t, a.session, agents.Working)
+			w.assertAsksToSnooze(t, a.session)
+			a.ask(t, "report state=blocked:id=part")
+			w.awaitDoing(t, a.session, agents.Asking)
+			asking := w.doing(t, a.session)
+
+			w.endSaver(t)
+			w.portal(t, "list")
+			w.staysDoing(t, a.session, agents.Asking)
+			a.ask(t, "report state=working")
+			w.staysDoing(t, a.session, agents.Asking)
+			if now := w.doing(t, a.session); now != asking {
+				t.Errorf("a daemon started since has it doing %+v, want what it was, %+v", now, asking)
+			}
+
+			a.ask(t, "crash")
+			w.awaitDoing(t, a.session, agents.Shell)
+			w.assertRunning(t, a.session)
+		})
+	}
+}
+
+// Suspended for another, an agent says nothing, and is what it was once it has
+// the terminal again.
+func TestAnAgentSuspendedForAnotherIsWhatItWasOnceBackAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	w.portal(t, "list")
+	first, second := w.standIn(t, ""), w.standIn(t, "")
+	first.open(t)
+	second.session = first.session
+	p := first.attach(t)
+	p.typeIn(t, first.line+"\r")
+	first.conversation(t)
+	w.awaitHeard(t, first)
+	first.ask(t, "report state=working")
+	first.ask(t, "report state=blocked:id=part")
+	w.awaitDoing(t, first.session, agents.Asking)
+	asking := w.doing(t, first.session)
+
+	p.typeIn(t, ctrlZ)
+	p.typeIn(t, second.line+"\r")
+	second.conversation(t)
+	second.ask(t, "report state=clear")
+	second.ask(t, "report state=idle")
+	w.awaitDoing(t, first.session, agents.Idle)
+	w.assertAsksToSnooze(t, first.session)
+	w.endSaver(t)
+	w.portal(t, "list")
+	w.staysDoing(t, first.session, agents.Idle)
+	second.ask(t, "exit")
+	p.typeIn(t, "fg\r")
+
+	w.awaitDoing(t, first.session, agents.Asking)
+	if now := w.doing(t, first.session); now != asking {
+		t.Errorf("back, having said nothing, it is doing %+v, want what it was, %+v", now, asking)
+	}
+	first.ask(t, "report state=clear:id=part")
+	w.awaitDoing(t, first.session, agents.Working)
+	w.assertAsksToSnooze(t, first.session)
 }
 
 // What an agent finished stands after it, though it went with part of it still

@@ -46,6 +46,8 @@ type world struct {
 	entries []string
 	unread  error
 	running map[int]proctable.Process
+	// holding are the programs with each session's terminal.
+	holding map[string][]backend.Process
 }
 
 // saved sets the names there are entries for, and why they can't be read.
@@ -59,7 +61,7 @@ func (w *world) saved(unread error, entries ...string) {
 // heard yet.
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{t: t, dir: t.TempDir(), fake: backendtest.New(), sink: &logtest.Sink{}, running: map[int]proctable.Process{}, stop: func() {}}
+	w := &world{t: t, dir: t.TempDir(), fake: backendtest.New(), sink: &logtest.Sink{}, running: map[int]proctable.Process{}, holding: map[string][]backend.Process{}, stop: func() {}}
 	w.backend = w.fake
 	w.add(work, 100)
 	return w
@@ -94,10 +96,17 @@ func (w *world) hear() {
 func (w *world) process(pid int) (proctable.Process, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if p, ok := w.running[pid]; ok {
-		return p, nil
+	p, ok := w.running[pid]
+	if !ok {
+		return proctable.Process{}, proctable.ErrGone
 	}
-	return proctable.Process{}, proctable.ErrGone
+	p.Terminal, p.ForegroundGroup = true, 1
+	for _, programs := range w.holding {
+		if slices.ContainsFunc(programs, func(held backend.Process) bool { return held.PID == pid }) {
+			p.ForegroundGroup = p.Group
+		}
+	}
+	return p, nil
 }
 
 // restarts has the next daemon hear, a minute after the last stopped.
@@ -109,14 +118,43 @@ func (w *world) restarts() {
 }
 
 // runs has the session run a program in its foreground, started now.
-func (w *world) runs(name string, pid int) backend.Process {
-	p := proctable.Process{PID: pid, Started: time.Now(), Command: "agent"}
-	w.mu.Lock()
-	w.running[pid] = p
-	w.mu.Unlock()
-	w.fake.SetForeground(name, backend.Process{PID: p.PID, Started: p.Started})
+func (w *world) runs(name string, pid int) backend.Process { return w.runsTogether(name, pid)[0] }
+
+// runsTogether has the session run several programs in its foreground, as one job
+// started now.
+func (w *world) runsTogether(name string, pids ...int) []backend.Process {
+	var programs []backend.Process
+	for _, pid := range pids {
+		programs = append(programs, w.starts(pid, pids[0]))
+	}
+	w.foreground(name, programs...)
 	time.Sleep(time.Millisecond)
+	return programs
+}
+
+// starts begins a program now, in the process group given.
+func (w *world) starts(pid, group int) backend.Process {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	p := proctable.Process{PID: pid, Group: group, Started: time.Now(), Command: "agent"}
+	w.running[pid] = p
 	return backend.Process{PID: p.PID, Started: p.Started}
+}
+
+// program is the one running as pid.
+func (w *world) program(pid int) backend.Process {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return backend.Process{PID: pid, Started: w.running[pid].Started}
+}
+
+// foreground gives the session's terminal to programs, or with none to its
+// shell, as a job's being suspended does.
+func (w *world) foreground(name string, programs ...backend.Process) {
+	w.mu.Lock()
+	w.holding[name] = programs
+	w.mu.Unlock()
+	w.fake.SetForeground(name, programs...)
 }
 
 // exits ends the program of pid, leaving the session at its shell.
@@ -124,7 +162,7 @@ func (w *world) exits(name string, pid int) {
 	w.mu.Lock()
 	delete(w.running, pid)
 	w.mu.Unlock()
-	w.fake.SetForeground(name, backend.Process{})
+	w.foreground(name)
 }
 
 // reports has the session print a report, and waits for it to be written.
@@ -150,14 +188,26 @@ func (w *world) written() agents.Records {
 // doing is what every reader judges the session to be doing.
 func (w *world) doing(name string) agents.Doing {
 	w.t.Helper()
+	held, _ := w.fake.Held(name)
+	return w.read().Doing(name, held.Created, held.PID)
+}
+
+// work is whether every reader judges anything in the session to be at work.
+func (w *world) work(name string) agents.Work {
+	w.t.Helper()
+	held, _ := w.fake.Held(name)
+	return w.read().Work(name, held.Created, held.PID)
+}
+
+func (w *world) read() agents.Sessions {
+	w.t.Helper()
 	judge := agents.In(w.dir)
 	judge.Process = w.process
 	sessions, err := judge.Read()
 	if err != nil {
 		w.t.Fatalf("Read = %v", err)
 	}
-	held, _ := w.fake.Held(name)
-	return sessions.Doing(name, held.Created, held.PID)
+	return sessions
 }
 
 // assertMark holds the session to mark, as reported by program.
@@ -360,7 +410,7 @@ func TestHearingTracesEachReportToItsProgram(t *testing.T) {
 		w.runs(work, 4242)
 		during.next = func() {
 			w.exits(work, 4242)
-			w.fake.SetForeground(work, suspended)
+			w.foreground(work, suspended)
 			time.Sleep(time.Millisecond)
 			w.fake.Print(work, osc("state=working"))
 			time.Sleep(time.Millisecond) // While it is heard.
@@ -374,7 +424,7 @@ func TestHearingTracesEachReportToItsProgram(t *testing.T) {
 		w.hear()
 		agent := w.runs(work, 4242)
 		w.reports(work, "state=working")
-		w.fake.SetForeground(work, backend.Process{})
+		w.foreground(work)
 
 		w.reports(work, "state=idle")
 
@@ -414,7 +464,7 @@ type talking struct {
 	n    int
 }
 
-func (f *talking) Foreground(sessions []backend.Session) (map[string]backend.Process, error) {
+func (f *talking) Foreground(sessions []backend.Session) (map[string][]backend.Process, error) {
 	found, err := f.Fake.Foreground(sessions)
 	time.Sleep(time.Millisecond)
 	f.Print(work, osc(f.says[f.n%len(f.says)]))
@@ -608,7 +658,7 @@ type interrupted struct {
 	next func()
 }
 
-func (i *interrupted) Foreground(sessions []backend.Session) (map[string]backend.Process, error) {
+func (i *interrupted) Foreground(sessions []backend.Session) (map[string][]backend.Process, error) {
 	found, err := i.Fake.Foreground(sessions)
 	if next := i.next; next != nil {
 		i.next = nil
@@ -837,9 +887,9 @@ func TestHearingTakesUpWhatTheLastDaemonHeard(t *testing.T) {
 		w.hear()
 		agent := w.runs(work, 4242)
 		another := w.runs(work, 4343)
-		w.fake.SetForeground(work, agent)
+		w.foreground(work, agent)
 		w.reports(work, "state=working")
-		w.fake.SetForeground(work, another)
+		w.foreground(work, another)
 		w.restarts()
 
 		w.assertMark(work, agents.Working, agent)
@@ -1047,7 +1097,7 @@ func TestHearingListensAtASocketFileOnce(t *testing.T) {
 		w.assertMark(work, agents.Working, agent)
 
 		w.add(work, 102)
-		w.fake.SetForeground(work, backend.Process{})
+		w.foreground(work)
 		settle()
 		w.reports(work, "state=done")
 		w.assertMark(work, agents.Finished, backend.Process{})
@@ -1192,7 +1242,7 @@ func TestHearingKeepsAFinishUntilItIsLookedAt(t *testing.T) {
 		w.reports(work, "state=done")
 		w.look(work)
 		w.exits(work, 4343)
-		w.fake.SetForeground(work, suspended)
+		w.foreground(work, suspended)
 		w.reports(work, "state=working:id=a")
 
 		w.assertMark(work, agents.Working, suspended)
@@ -1342,7 +1392,7 @@ func TestHearingCountsNothingOfAProgramThatHasGone(t *testing.T) {
 		w.runs(work, 4343)
 		w.reports(work, "state=blocked:id=a")
 		w.exits(work, 4343)
-		w.fake.SetForeground(work, suspended)
+		w.foreground(work, suspended)
 		w.reports(work, "state=working")
 
 		w.assertMark(work, agents.Working, suspended)

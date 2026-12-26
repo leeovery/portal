@@ -49,7 +49,7 @@ type Backend interface {
 	Sockets() (map[string]backend.SocketFile, error)
 	Session(ctx context.Context, name string) (backend.Session, error)
 	Listen(ctx context.Context, name string) (backend.Listening, error)
-	Foreground(sessions []backend.Session) (map[string]backend.Process, error)
+	Foreground(sessions []backend.Session) (map[string][]backend.Process, error)
 }
 
 // Config is what a Run hears and keeps by.
@@ -198,10 +198,11 @@ func (k *keeper) prune(now time.Time) {
 	}
 }
 
-// trace finds the process behind each report not yet traced to one: the program
-// in the foreground of its session's terminal, if it was there when the report
-// was heard. A report heard while no program was there, as one whose program has
-// gone since, is the earlier program's while that runs, and otherwise nobody's.
+// trace finds the program behind each report not yet traced to one: the one in
+// the foreground of its session's terminal, or any of several there, that ran
+// when the report was heard. A report heard while no program was there, as one
+// whose program has gone since, is that of the last to report which may still
+// run, and otherwise nobody's.
 func (k *keeper) trace() {
 	untraced := k.untraced()
 	if len(untraced) == 0 {
@@ -217,14 +218,12 @@ func (k *keeper) trace() {
 		return
 	}
 	for _, u := range untraced {
-		program, ok := found[u.name]
-		if !ok || program.Started.After(u.heard) {
-			program = backend.Process{}
-			if agents.Runs(k.cfg.Process, u.program) {
-				program = u.program
-			}
+		programs := slices.DeleteFunc(found[u.name], func(p backend.Process) bool { return p.Started.After(u.heard) })
+		running := slices.DeleteFunc(u.voices, func(r agents.Record) bool { return !r.MayRun(k.cfg.Process) })
+		if len(programs) == 0 && len(running) > 0 {
+			programs = running[0].Programs()
 		}
-		k.traced(u, program)
+		k.traced(u, programs, running)
 	}
 }
 

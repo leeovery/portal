@@ -114,6 +114,10 @@ func TestStatesFile(t *testing.T) {
 		want := agents.Records{
 			session:      record(at(done, ""), at(blocked, "a/b"), at(working, "c")),
 			"web-Qm3pLz": {Created: created, PID: 7, Said: said(at(done, "a"))},
+			"docs-Rf4TmZ": {
+				Created: created, PID: 8, Program: program, Others: []backend.Process{helper}, Said: said(at(idle, "")),
+				Behind: []agents.Record{{Created: created, PID: 8, Program: suspended, Said: said(at(blocked, ""))}},
+			},
 		}
 		write(t, dir, want)
 
@@ -175,15 +179,19 @@ func TestStatesFileAsItIsWritten(t *testing.T) {
 	held := record(at(done, ""), at(blocked, "a"), at(blocked, "a"))
 	held.Said.GiveWay(minute(1))
 	held.Untraced = minute(2)
+	held.Others = []backend.Process{helper}
+	held.Behind = []agents.Record{{Created: created, PID: sessionPID, Program: suspended, Said: said(at(idle, ""))}}
 	write(t, dir, agents.Records{session: held})
 
 	got, err := os.ReadFile(agents.Path(dir))
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = `{"version":1,"sessions":{"api-x7Kd9a":{"created":"2026-12-26T09:00:00Z","pid":4100,"program":{"pid":4242,"started":"2026-12-26T09:00:00Z"},"records":[` +
+	const want = `{"version":1,"sessions":{"api-x7Kd9a":{"created":"2026-12-26T09:00:00Z","pid":4100,"program":{"pid":4242,"started":"2026-12-26T09:00:00Z"},"others":[{"pid":4243,"started":"2026-12-26T09:00:00Z"}],"records":[` +
 		`{"id":"","state":"done","since":"2026-12-26T09:00:00Z","at":"2026-12-26T09:00:00Z","left":true},` +
-		`{"id":"ca978112ca1bbdca","state":"blocked","since":"2026-12-26T09:01:00Z","at":"2026-12-26T09:02:00Z"}],"untraced":"2026-12-26T09:02:00Z"}}}`
+		`{"id":"ca978112ca1bbdca","state":"blocked","since":"2026-12-26T09:01:00Z","at":"2026-12-26T09:02:00Z"}],"untraced":"2026-12-26T09:02:00Z",` +
+		`"behind":[{"created":"2026-12-26T09:00:00Z","pid":4100,"program":{"pid":4141,"started":"2026-12-26T09:00:00Z"},"records":[` +
+		`{"id":"","state":"idle","since":"2026-12-26T09:00:00Z","at":"2026-12-26T09:00:00Z"}]}]}}}`
 	if string(got) != want {
 		t.Errorf("the states file = %s\nwant %s", got, want)
 	}

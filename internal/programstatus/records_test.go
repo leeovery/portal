@@ -230,6 +230,39 @@ func TestRecordsGiveWay(t *testing.T) {
 	}
 }
 
+func TestRecordsResume(t *testing.T) {
+	left := recorded(report(programstatus.Done, ""), report(programstatus.Error, "x"), report(programstatus.Working, "y")).Ending()
+	t.Run("what the program had said stands beside what the other finished, but for one of its own id", func(t *testing.T) {
+		r := slices.Clone(left)
+		r.Resume(recorded(report(programstatus.Working, ""), report(programstatus.Blocked, "a")))
+
+		assertHolds(t, r, programstatus.Working, programstatus.Blocked, programstatus.Error)
+		assertRoot(t, r, programstatus.Working, 0)
+		if x := r[2]; !x.Left {
+			t.Errorf("the other's = %+v, want it left", x)
+		}
+	})
+
+	t.Run("with what it has said since", func(t *testing.T) {
+		r := recorded(report(programstatus.Idle, "z"), report(programstatus.Blocked, "a"), report(programstatus.Idle, "b"))
+		r.Resume(recorded(report(programstatus.Working, "a")))
+		assertHolds(t, r, programstatus.Blocked, programstatus.Idle, programstatus.Idle)
+	})
+
+	t.Run("and no more of them than a terminal keeps", func(t *testing.T) {
+		var other, own programstatus.Records
+		for i := range 256 {
+			other.Apply(report(programstatus.Done, fmt.Sprint("other", i)), second(i))
+			own.Apply(report(programstatus.Working, fmt.Sprint("own", i)), second(i))
+		}
+		r := other.Ending()
+		r.Resume(own)
+		if len(r) != 256 || slices.ContainsFunc(r, func(held programstatus.Record) bool { return held.Left }) {
+			t.Errorf("held %d, want the program's own 256 alone", len(r))
+		}
+	})
+}
+
 // Records replayed on a plain map keep in step with what Records holds.
 func FuzzRecords(f *testing.F) {
 	f.Add([]byte{1, 0, 2, 1, 3, 2, 6, 1, 1, 3})

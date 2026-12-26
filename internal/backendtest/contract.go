@@ -35,6 +35,10 @@ type Subject interface {
 	// HoldRecordingNone holds a session as HoldWorkingIn does, but recording
 	// no directory.
 	HoldRecordingNone(t *testing.T, name, dir string)
+	// HoldRunningTogether holds an answering session under name, as Hold does,
+	// whose shell runs two programs as one job, and returns once both have the
+	// terminal.
+	HoldRunningTogether(t *testing.T, name string)
 	// RunIn runs a process outside any session in dir, an existing directory
 	// with its symlinks resolved, and returns its pid once it runs there.
 	RunIn(t *testing.T, dir string) int
@@ -1007,14 +1011,23 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 	})
 
-	t.Run("Foreground is the program a session's work runs in", func(t *testing.T) {
+	t.Run("Foreground is each program a session's work runs in, together when nothing tells them apart", func(t *testing.T) {
 		s := newSubject(t)
 		s.HoldWorkingIn(t, "work", realDir(t, t.TempDir()))
-		working := listed(t, s.Backend(), "work")
+		s.HoldRunningTogether(t, "together")
+		b := s.Backend()
 
-		got, err := s.Backend().Foreground([]backend.Session{working, {Name: "silent"}})
-		if program := got["work"]; err != nil || len(got) != 1 || program.PID <= 0 || program.Started.IsZero() {
-			t.Errorf("Foreground = %+v, %v; want work's program alone, with its pid and its start", got, err)
+		got, err := b.Foreground([]backend.Session{listed(t, b, "work"), listed(t, b, "together"), {Name: "silent"}})
+		if err != nil || len(got) != 2 || len(got["work"]) != 1 || len(got["together"]) != 2 {
+			t.Fatalf("Foreground = %+v, %v; want one program of work, two of together and none of the one asked of in vain", got, err)
+		}
+		for _, p := range slices.Concat(got["work"], got["together"]) {
+			if p.PID <= 0 || p.Started.IsZero() {
+				t.Errorf("Foreground = %+v, want each program's pid and its start", got)
+			}
+		}
+		if one, other := got["together"][0], got["together"][1]; one.PID == other.PID {
+			t.Errorf("Foreground = %+v, want two programs", got["together"])
 		}
 	})
 

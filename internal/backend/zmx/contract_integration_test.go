@@ -184,6 +184,22 @@ func (s *zmxSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	return backend.Session{Name: name, Answered: true, Dir: realDir(t, made)}
 }
 
+// HoldRunningTogether types a pipeline of two sleeps into the session's shell.
+func (s *zmxSubject) HoldRunningTogether(t *testing.T, name string) {
+	t.Helper()
+	s.run(t, name, t.TempDir(), "/bin/sh", "-c", "/bin/sleep 1000 | /bin/sleep 1000")
+	session, err := s.b.Session(t.Context(), name)
+	if err != nil {
+		t.Fatalf("Session(%q) = %v", name, err)
+	}
+	if !harnesstest.PollUntil(t, settle, 20*time.Millisecond, func() bool {
+		there, err := s.b.Foreground([]backend.Session{session})
+		return err == nil && len(there[name]) == 2
+	}) {
+		t.Fatalf("session %s never ran two programs together", name)
+	}
+}
+
 // HoldRecordingNone has the session told a path too long for zmx's record.
 func (s *zmxSubject) HoldRecordingNone(t *testing.T, name, dir string) {
 	t.Helper()

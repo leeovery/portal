@@ -25,6 +25,10 @@ are four spaces apart:
 shell says nothing of what runs there. It may be a plain shell, a build, a deploy or
 an agent Portal can't hear, so never take it for nothing going on.
 
+A session just started in the background can say attached for some seconds with nobody
+there: a terminal of Portal's own has it until its program is up, for 10 seconds at most.
+Look again after that before you take it for somebody.
+
 A - is a column that isn't known. A session that doesn't answer has only its name
 and "not answering": leave it alone, and tell the user.
 

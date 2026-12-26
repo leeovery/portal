@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/leeovery/portal/internal/printable"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/spf13/cobra"
@@ -54,16 +55,14 @@ func groupLines(c project.Catalog) string {
 }
 
 // tabbed is one line for a program to read, its columns tab-separated. What would
-// break the line or its columns is blanked.
+// break the line or its columns, or act on a terminal, is blanked.
 func tabbed(columns ...string) string {
 	blanked := make([]string, len(columns))
 	for i, column := range columns {
-		blanked[i] = tabbedColumn.Replace(column)
+		blanked[i] = printable.Blanked(column)
 	}
 	return strings.Join(blanked, "\t") + "\n"
 }
-
-var tabbedColumn = strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
 
 var groupLinkCmd = &cobra.Command{
 	Use:   "link <group> <folder>",
