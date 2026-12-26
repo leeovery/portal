@@ -371,15 +371,12 @@ func TestAFolderThatNeverAnswersHoldsNoKeyAndIsAskedOnce(t *testing.T) {
 }
 
 func TestReadsOfWhatIsTypedAreFewAtOnce(t *testing.T) {
-	m := newCardStage().open(t)
-	for i := range 40 {
-		m, _ = pressKeys(m, slices.Repeat([]tea.KeyPressMsg{{Code: tea.KeyBackspace}}, 30)...)
-		for _, r := range fmt.Sprintf("/mount%d/x", i) {
-			m, _ = pressKeys(m, press(r))
-		}
+	m := typeInCard(t, newCardStage().open(t), "/")
+	for _, r := range "abcdefghijklmnopqrstuvwxyz" {
+		m, _ = pressKeys(m, press(r), tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
-	if got := len(m.newSession.askingTyped); got > mostAsked+1 {
-		t.Errorf("%d reads are under way at once, want no more than %d", got, mostAsked+1)
+	if got := len(m.newSession.askingTyped); got < 2 || got > mostAsked+1 {
+		t.Errorf("%d reads are under way at once, want some, and no more than %d", got, mostAsked+1)
 	}
 }
 
