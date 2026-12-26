@@ -299,6 +299,42 @@ func TestScriptsBuildSeesNoDaemonButItsOwnAndOpensNoWindowAgainstZmx(t *testing.
 	assertGone(t, dir)
 }
 
+// One go filled in the run's own home would be read-only, and so would keep the
+// directory from being removed.
+func TestScriptsCommandUsesTheCallersGoCachesAgainstZmx(t *testing.T) {
+	caches := []string{"GOMODCACHE", "GOCACHE"}
+	cmd := quick(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; go env `+strings.Join(caches, " "))
+	// The caller's go finds them by its home alone, as most do.
+	cmd.Env = slices.DeleteFunc(cmd.Env, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(caches, name)
+	})
+	config := filepath.Join(xdg.EnvSlice(cmd.Env)("HOME"), "Library", "Application Support", "go")
+	if err := os.MkdirAll(config, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var env strings.Builder
+	want := make([]string, 0, len(caches))
+	for _, name := range caches {
+		want = append(want, os.Getenv(name))
+		_, _ = fmt.Fprintf(&env, "%s=%s\n", name, os.Getenv(name))
+	}
+	if err := os.WriteFile(filepath.Join(config, "env"), []byte(env.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	r := start(t, cmd)
+	dir := ownDir(t, r.lines(t, 1)[0])
+
+	if code := r.code(t); code != 0 {
+		t.Errorf("exit code = %d, want 0\nstderr: %s", code, read(t, r.stderr))
+	}
+	if got := r.lines(t, 3)[1:]; !slices.Equal(got, want) {
+		t.Errorf("a go command in the run has the caches %q, want the caller's, %q", got, want)
+	}
+	assertGone(t, dir)
+}
+
 func TestScriptRunsTheBuildAndEndsItsSessionsAgainstZmx(t *testing.T) {
 	r := start(t, script(t, "/bin/sh", "-c", strings.Join([]string{
 		"set -e",

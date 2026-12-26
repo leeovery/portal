@@ -13,7 +13,8 @@
 # None of the caller's PORTAL_*, ZMX_* or TMUX* variables passes: set one for
 # the run with `scripts/scratch-portal env PORTAL_LOG_LEVEL=debug portal`. The
 # build has the integration tag, whose sandboxes let it see no daemon but its
-# own and open no window in your terminal.
+# own and open no window in your terminal. A go command in the run uses the
+# caller's module and build caches.
 #
 # All of that is cmd/scratchportal's work, which this builds and becomes. It
 # signals nothing: a signal to it alone takes effect as its build ends.

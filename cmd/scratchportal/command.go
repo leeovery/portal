@@ -25,21 +25,38 @@ type command struct {
 	patience time.Duration
 	// signal is unix.Kill but in tests.
 	signal func(pid int, sig syscall.Signal) error
+	// overdue fires once patience has passed, nil until the command is signalled.
+	overdue <-chan time.Time
 	// ended is how the command ended, once it has.
 	ended *syscall.WaitStatus
 }
 
-// run runs the command to its end and returns its exit code, passing on each
-// signal that stops the run but one typed. A command that outlasts patience
-// after the first is killed. One that can't be signalled is left running.
+// run runs the command to its end and returns its exit code, or starts nothing
+// when a signal has already stopped the run.
 func (c *command) run() (int, error) {
-	children := make(chan os.Signal, 1)
-	signal.Notify(children, syscall.SIGCHLD)
-	defer signal.Stop(children)
+	if sig, ok := queued(c.stops); ok {
+		return signalled(sig), nil
+	}
 	if err := c.cmd.Start(); err != nil {
 		return 1, err
 	}
-	var overdue <-chan time.Time
+	return c.await()
+}
+
+// await waits for the command, started, to end and returns its exit code,
+// passing on each signal that stops the run but one typed. A command that
+// outlasts patience after the first is killed. One that can't be signalled is
+// left running.
+func (c *command) await() (int, error) {
+	children := make(chan os.Signal, 1)
+	signal.Notify(children, syscall.SIGCHLD)
+	defer signal.Stop(children)
+	// Typed or not, it came before the command was there to get it.
+	if sig, ok := queued(c.stops); ok {
+		if err := c.pass(sig); err != nil {
+			return 1, err
+		}
+	}
 	for {
 		// The command is reaped here, where it is signalled, and by nothing
 		// beside, so a signal never goes to a pid that has passed to another.
@@ -53,20 +70,24 @@ func (c *command) run() (int, error) {
 		select {
 		case <-children:
 		case sig := <-c.stops:
-			if c.typed && (sig == syscall.SIGINT || sig == syscall.SIGQUIT) {
-				continue
+			if !c.typed || sig != syscall.SIGINT && sig != syscall.SIGQUIT {
+				err = c.pass(sig.(syscall.Signal))
 			}
-			if overdue == nil {
-				overdue = time.After(c.patience)
-			}
-			err = c.send(sig.(syscall.Signal))
-		case <-overdue:
+		case <-c.overdue:
 			err = c.send(syscall.SIGKILL)
 		}
 		if err != nil {
 			return 1, err
 		}
 	}
+}
+
+// pass sends the command a signal that stops the run.
+func (c *command) pass(sig syscall.Signal) error {
+	if c.overdue == nil {
+		c.overdue = time.After(c.patience)
+	}
+	return c.send(sig)
 }
 
 func (c *command) send(sig syscall.Signal) error {

@@ -34,15 +34,18 @@ func TestEnd_KeepsTheDirectoryForACommandThatCantBeSignalled(t *testing.T) {
 			return syscall.EPERM
 		},
 	}
-	r := &scratchRun{dir: scratchDir{path: t.TempDir()}, command: c, leaving: time.Millisecond}
-	r.look = r.stillUsing
+	r := newEnding(t)
+	r.command = c
 
-	_, ran := c.run()
+	if err := c.cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	_, ran := c.await()
 	left := r.end()
 
 	pid := "process " + strconv.Itoa(c.cmd.Process.Pid)
 	if ran == nil || !strings.Contains(ran.Error(), pid) || !strings.Contains(ran.Error(), "left running") {
-		t.Errorf("run() = %v, want it to say %s is left running", ran, pid)
+		t.Errorf("await() = %v, want it to say %s is left running", ran, pid)
 	}
 	if left == nil || !strings.HasSuffix(left.Error(), r.dir.path+", which is left there: "+pid) {
 		t.Errorf("end() = %v, want it to name %s and %s", left, r.dir.path, pid)

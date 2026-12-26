@@ -1,14 +1,17 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/leeovery/portal/internal/backend/zmx"
@@ -21,6 +24,9 @@ const (
 	leaving = 10 * time.Second
 	// looking bounds one lsof, which reads every open file of every process.
 	looking = 30 * time.Second
+	// rereading bounds the tries at reading a process's environment, which the
+	// kernel refuses while the process execs.
+	rereading = time.Second
 	// removing bounds the tries at removing the directory, which a shell may
 	// still write its history to as it goes.
 	removing = 2 * time.Second
@@ -33,16 +39,17 @@ func (r *scratchRun) end() error {
 	var using []int
 	var err error
 	unused := poll(r.leaving, func() bool {
-		r.endSessions()
+		ended := r.endSessions()
 		using, err = r.look()
+		err = cmp.Or(err, ended)
 		return err == nil && len(using) == 0
 	})
 	switch {
 	case unused:
-	case err != nil:
-		return fmt.Errorf("can't tell what still uses %s, so it is left there: %w", r.dir.path, err)
-	default:
+	case len(using) > 0:
 		return fmt.Errorf("still using %s, which is left there: %s", r.dir.path, processes(using))
+	default:
+		return fmt.Errorf("can't tell what still uses %s, so it is left there: %w", r.dir.path, err)
 	}
 	if !poll(removing, func() bool { err = os.RemoveAll(r.dir.path); return err == nil }) {
 		return fmt.Errorf("remove %s: %w", r.dir.path, err)
@@ -71,17 +78,41 @@ func poll(within time.Duration, done func() bool) bool {
 	}
 }
 
-// endSessions asks zmx to end every session in the run's own zmx directory.
-// What it comes to is for look to say: it fails when there is none to end.
-func (r *scratchRun) endSessions() {
-	if r.zmx == "" {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), leaving)
+// errNoAnswer is a program of the run's own that outran its bound.
+var errNoAnswer = errors.New("no answer")
+
+// ask runs a program of the run's own, within a bound, and returns what it
+// printed. The program has a process group of its own: it never reads the
+// terminal, and a key typed there as the run ends would end it.
+func ask(within time.Duration, env []string, program string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), within)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, r.zmx, "kill", "*")
-	cmd.Env = []string{"ZMX_DIR=" + r.dir.zmx(), "HOME=" + r.dir.home(), "PATH=/usr/bin:/bin"}
-	_ = cmd.Run()
+	cmd := exec.CommandContext(ctx, program, args...)
+	cmd.Env = env
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	switch {
+	case ctx.Err() != nil:
+		return nil, fmt.Errorf("%s: %w in %s", filepath.Base(program), errNoAnswer, within)
+	case err != nil:
+		return out, fmt.Errorf("%s: %w", filepath.Base(program), err)
+	}
+	return out, nil
+}
+
+// endSessions asks zmx to end every session in the run's own zmx directory, and
+// fails when zmx never answers. What else it comes to is for look to say: zmx
+// fails when there is none to end.
+func (r *scratchRun) endSessions() error {
+	if r.zmx == "" {
+		return nil
+	}
+	env := []string{"ZMX_DIR=" + r.dir.zmx(), "HOME=" + r.dir.home(), "PATH=/usr/bin:/bin"}
+	if _, err := ask(r.leaving, env, r.zmx, "kill", "*"); errors.Is(err, errNoAnswer) {
+		return err
+	}
+	return nil
 }
 
 // stillUsing is the pids of the processes that use the run's directory: the
@@ -113,18 +144,29 @@ func (r *scratchRun) carrying() ([]int, error) {
 	dir := zmx.CanonicalDir(r.dir.zmx())
 	var pids []int
 	for _, p := range procs {
-		args, err := proctable.ReadArgs(p.PID)
-		if errors.Is(err, proctable.ErrGone) {
-			continue
-		}
+		env, err := environment(p.PID)
 		if err != nil {
 			return nil, err
 		}
-		if named := value(args.Env, "ZMX_DIR"); named != "" && zmx.CanonicalDir(named) == dir {
+		if named := value(env, "ZMX_DIR"); named != "" && zmx.CanonicalDir(named) == dir {
 			pids = append(pids, p.PID)
 		}
 	}
 	return pids, nil
+}
+
+// environment is what the process pid was started with, nothing for one that has
+// gone.
+func environment(pid int) (env []string, err error) {
+	poll(rereading, func() bool {
+		var args proctable.Args
+		if args, err = proctable.ReadArgs(pid); errors.Is(err, proctable.ErrGone) {
+			err = nil
+		}
+		env = args.Env
+		return err == nil
+	})
+	return env, err
 }
 
 // holding is the processes with their working directory or an open file in the
@@ -137,11 +179,10 @@ func (r *scratchRun) holding() ([]int, error) {
 		return nil, err
 	}
 	defer func() { _ = held.Close() }()
-	ctx, cancel := context.WithTimeout(context.Background(), looking)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/sbin/lsof", "-t", "+D", r.dir.path)
-	cmd.WaitDelay = time.Second
-	out, err := cmd.Output()
+	out, err := ask(r.looking, nil, r.lsof, "-t", "+D", r.dir.path)
+	if exit, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || exit.ExitCode() != 1) {
+		return nil, err
+	}
 	var pids []int
 	for line := range strings.FieldsSeq(string(out)) {
 		pid, err := strconv.Atoi(line)
@@ -149,9 +190,6 @@ func (r *scratchRun) holding() ([]int, error) {
 			return nil, fmt.Errorf("lsof printed %q", line)
 		}
 		pids = append(pids, pid)
-	}
-	if exit, ok := errors.AsType[*exec.ExitError](err); err != nil && (!ok || exit.ExitCode() != 1) {
-		return nil, fmt.Errorf("lsof: %w", err)
 	}
 	self := slices.Index(pids, os.Getpid())
 	if self < 0 {

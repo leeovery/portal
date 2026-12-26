@@ -17,6 +17,7 @@ import (
 
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/runner"
+	"github.com/leeovery/portal/internal/zmxtest"
 )
 
 // Each step of a run a build may be in: the program the script becomes, then
@@ -205,5 +206,57 @@ func TestScriptKillsACommandThatIgnoresItsSignalAndNothingItRanAgainstZmx(t *tes
 	// Alive still, with nothing of the run's open, it holds nothing up.
 	r.ended(t, 128+int(syscall.SIGKILL))
 	process(t, "what the command ran", printed[1])
+	assertGone(t, dir)
+}
+
+func TestScriptEndsAsItWouldHaveWhateverSignalsItMeanwhileAgainstZmx(t *testing.T) {
+	for whom, send := range sends {
+		for _, sig := range stops {
+			t.Run(fmt.Sprintf("%s to %s", sig, whom), func(t *testing.T) {
+				ending, sent := newGate(t), newGate(t)
+				log := filepath.Join(t.TempDir(), "log")
+				// Like the real one it fails, for want of a session to end.
+				zmx := filepath.Join(t.TempDir(), "zmx")
+				body := fmt.Sprintf("#!/bin/sh\necho asked >>'%s'; : >'%s'; %s; echo answered >>'%[1]s'; exit 1\n", log, ending.file(), sent.shell())
+				if err := os.WriteFile(zmx, []byte(body), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				cmd := quick(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; exit 7`)
+				cmd.Env = append(cmd.Env, zmxtest.BinaryEnv+"="+zmx)
+				r := start(t, cmd)
+				dir := ownDir(t, r.lines(t, 1)[0])
+				ending.await(t)
+
+				if err := send(r, sig); err != nil {
+					t.Fatal(err)
+				}
+				sent.open(t)
+
+				r.ended(t, 7)
+				assertGone(t, dir)
+				if got := read(t, log); !strings.HasPrefix(got, "asked\nanswered\n") {
+					t.Errorf("zmx was %q, want its first ask left to be answered", got)
+				}
+			})
+		}
+	}
+}
+
+func TestScriptIgnoresAHangupItWasStartedIgnoringAgainstZmx(t *testing.T) {
+	held := newGate(t)
+	cmd := quick(t, "/bin/sh", "-c", `echo "$ZMX_DIR"; `+held.shell()+"; exit 7")
+	// As nohup starts it.
+	cmd.Path, cmd.Args = "/bin/sh", append([]string{"sh", "-c", `trap '' HUP; exec "$@"`, "sh"}, cmd.Args...)
+	r := start(t, cmd)
+	dir := ownDir(t, r.lines(t, 1)[0])
+
+	for whom, send := range sends {
+		if err := send(r, syscall.SIGHUP); err != nil {
+			t.Fatalf("to %s: %v", whom, err)
+		}
+	}
+	held.open(t)
+
+	r.ended(t, 7)
 	assertGone(t, dir)
 }

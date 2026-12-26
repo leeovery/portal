@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/cmd/bootstrap"
+	"github.com/leeovery/portal/internal/portalbintest"
 	"github.com/leeovery/portal/internal/runner"
 	"golang.org/x/sys/unix"
 )
@@ -42,6 +43,12 @@ func run(args []string) int {
 		complain(errors.New("run scripts/scratch-portal, which names the checkout"))
 		return 2
 	}
+	// Go's module cache is read-only, so one a command filled in the run's home
+	// couldn't be removed.
+	if err := portalbintest.PinToolchainCaches(); err != nil {
+		complain(err)
+		return 1
+	}
 	// Caught before there is anything to leave behind, and for good: a signal
 	// that comes while the run is ended changes nothing.
 	stops := catchStops()
@@ -50,8 +57,7 @@ func run(args []string) int {
 		complain(err)
 		return 1
 	}
-	r := &scratchRun{root: args[0], dir: dir, stops: stops, leaving: leaving}
-	r.look = r.stillUsing
+	r := newScratchRun(args[0], dir, stops)
 	code, ran := r.do(args[1:])
 	// Said once all is done: a pager on stderr that has gone ends whoever writes
 	// to it.
@@ -78,6 +84,16 @@ func catchStops() <-chan os.Signal {
 	return stops
 }
 
+// queued is a signal caught and not yet acted on.
+func queued(stops <-chan os.Signal) (sig syscall.Signal, ok bool) {
+	select {
+	case sig := <-stops:
+		return sig.(syscall.Signal), true
+	default:
+		return 0, false
+	}
+}
+
 // scratchRun is one run of the script.
 type scratchRun struct {
 	root  string
@@ -87,10 +103,19 @@ type scratchRun struct {
 	zmx string
 	// command is what the run is for, once it has been started.
 	command *command
-	// leaving bounds end's wait for what look finds to go; look is stillUsing
-	// but in tests.
+	// leaving bounds end's wait for what look finds to go, and each ask of zmx in
+	// it; look is stillUsing but in tests.
 	leaving time.Duration
 	look    func() ([]int, error)
+	// lsof is the lsof to run, and looking bounds each run of it.
+	lsof    string
+	looking time.Duration
+}
+
+func newScratchRun(root string, dir scratchDir, stops <-chan os.Signal) *scratchRun {
+	r := &scratchRun{root: root, dir: dir, stops: stops, leaving: leaving, lsof: "/usr/sbin/lsof", looking: looking}
+	r.look = r.stillUsing
+	return r
 }
 
 // do builds Portal and runs argv, returning the exit code to leave with.
@@ -166,10 +191,8 @@ func (r *scratchRun) build() (int, error) {
 func (r *scratchRun) prepare(cmd *exec.Cmd) (int, error) {
 	cmd.Stderr = os.Stderr
 	err := cmd.Run()
-	select {
-	case sig := <-r.stops:
-		return 128 + int(sig.(syscall.Signal)), nil
-	default:
+	if sig, ok := queued(r.stops); ok {
+		return signalled(sig), nil
 	}
 	// The step has said why it failed.
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
@@ -178,10 +201,13 @@ func (r *scratchRun) prepare(cmd *exec.Cmd) (int, error) {
 	return 0, err
 }
 
+// signalled is the status a shell reports for a process sig ended.
+func signalled(sig syscall.Signal) int { return 128 + int(sig) }
+
 // exitCode is the status a shell reports for a process that ended with status.
 func exitCode(status syscall.WaitStatus) int {
 	if status.Signaled() {
-		return 128 + int(status.Signal())
+		return signalled(status.Signal())
 	}
 	return status.ExitStatus()
 }
