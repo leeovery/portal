@@ -351,7 +351,7 @@ func TestPortalOpenInsideASessionSwitchesAgainstZmx(t *testing.T) {
 		p.typeIn(t, "y")
 
 		p.awaitAfter(t, mark, pickerMark)
-		if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool { return !w.alive(t, alpha) }) {
+		if !w.ends(t, alpha) {
 			t.Errorf("%s outlived the kill prompt's y", alpha)
 		}
 		if shown := p.shownSince(mark); strings.Contains(shown, "kill refused") {

@@ -16,6 +16,11 @@ func ShortenCeilings(b *Backend, d time.Duration) {
 	b.limits.probe, b.limits.kill, b.limits.detach, b.limits.history = d, d, d, d
 }
 
+// RestoreKillCeiling puts the kill's own ceiling back after ShortenCeilings, for
+// a zmx kill that is to finish: it runs a script, which a busy machine can take
+// longer than a shortened ceiling to start.
+func RestoreKillCeiling(b *Backend) { b.limits.kill = defaultCeilings.kill }
+
 // CreateCeiling is Create's own ceiling, which ShortenCeilings leaves as it
 // is.
 var CreateCeiling = defaultCeilings.create
