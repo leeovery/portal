@@ -45,7 +45,7 @@ func (m Model) deleteAndRefreshProjects(path, name string) tea.Cmd {
 }
 
 func (m Model) handleDeleteProjectKey() (tea.Model, tea.Cmd) {
-	pi, ok := m.selectedProjectItem()
+	pi, ok := m.chosenProject()
 	if !ok {
 		return m, nil
 	}

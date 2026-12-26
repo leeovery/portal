@@ -3,6 +3,7 @@ package capture
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,7 +15,8 @@ const pickedThemeSlug = "nord-wave"
 
 // picked are the frames the sessions page was signed off by, each kept as the
 // design drew it. Unlike a golden frame, none is ever drawn again: a screen
-// that comes to differ from one has left the design.
+// that comes to differ from one has left the design, but in the footer's keys,
+// drawn before g was offered only while a group is hidden.
 var picked = []string{
 	"sessions-by-state", "sessions-by-state-phone", "sessions-by-group", "sessions-most-recent", "sessions-snoozed",
 }
@@ -34,7 +36,15 @@ func TestTheSessionsPageIsAsItWasPicked(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parsing the picked frame: %v", err)
 			}
-			heldToItsFrame(t, drawingNamed(t, name), result.Theme, frame)
+			footer := slices.IndexFunc(frame.text(), func(row string) bool { return strings.HasSuffix(row, "? help") })
+			if footer < 0 {
+				t.Fatal("the picked frame has no footer")
+			}
+			d := drawingNamed(t, name)
+			diffs := slices.DeleteFunc(drawnAgainst(t, d, result.Theme, frame), func(diff difference) bool { return diff.row == footer+1 })
+			if len(diffs) > 0 {
+				t.Error(describe(d.Stem(), diffs))
+			}
 		})
 	}
 }

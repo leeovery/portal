@@ -416,7 +416,7 @@ func (m Model) editFooterGroups() []footerHintGroup {
 }
 
 func (m Model) handleEditProjectKey() (tea.Model, tea.Cmd) {
-	pi, ok := m.selectedProjectItem()
+	pi, ok := m.chosenProject()
 	if !ok {
 		return m, nil
 	}

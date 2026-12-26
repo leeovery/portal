@@ -316,10 +316,16 @@ func (s *Store) LoadFolds() (Folds, error) {
 	return Folds(*f.Folds), nil
 }
 
-// SaveFolds persists what the sessions page has folded, leaving every other key
-// untouched, as Save does.
-func (s *Store) SaveFolds(folds Folds) error {
+// ChangeFolds changes what the sessions page has folded, as the file has it now,
+// so what another picker folded stays. Every other key is left untouched, as
+// Save leaves it.
+func (s *Store) ChangeFolds(change func(Folds) Folds) error {
 	return s.mutate(func(f *prefsFile, _ bool) bool {
+		var kept Folds
+		if f.Folds != nil {
+			kept = Folds(*f.Folds)
+		}
+		folds := change(kept)
 		f.Folds = nil
 		if len(folds.Folded)+len(folds.AsleepOpen) > 0 {
 			v := foldsValue(folds)

@@ -183,6 +183,21 @@ func TestTheSessionPortalWasRunInIsLeftOut(t *testing.T) {
 	}
 }
 
+// A mark with no state of its own would show as asking, the first of them.
+func TestEveryMarkShowsAsAStateOfItsOwn(t *testing.T) {
+	seen := map[sessionState]agents.Mark{}
+	for mark := agents.Mark(0); !strings.HasPrefix(mark.String(), "Mark("); mark++ {
+		state, ok := markStates[mark]
+		if other, taken := seen[state]; !ok || taken {
+			t.Errorf("%s shows as %s, given %v, as %s does", mark, state.look().word, ok, other)
+		}
+		seen[state] = mark
+	}
+	if len(seen) != len(markStates) {
+		t.Errorf("%d marks seen, want the %d there are states for", len(seen), len(markStates))
+	}
+}
+
 func TestTheOrderKeyStepsThroughTheThree(t *testing.T) {
 	saver := &fakeModePersister{}
 	m := listModel(t, prefs.ModeByState, 120, 40, orderedSessions(), orderedCatalog())
@@ -203,5 +218,19 @@ func TestTheOrderKeyStepsThroughTheThree(t *testing.T) {
 	m.modePersister = nil
 	if m, _ = pressKeys(m, keyS); m.sessionListMode != prefs.ModeByGroup {
 		t.Error("with nowhere to keep the order, the key still steps it")
+	}
+}
+
+// Behind a filter no order shows, so the key would change what nobody sees.
+func TestTheOrderKeyDoesNothingBehindAFilter(t *testing.T) {
+	m := listModel(t, prefs.ModeByState, 100, 40, orderedSessions(), orderedCatalog())
+	kept := &fakeModePersister{}
+	m.modePersister = kept
+	m, _ = pressKeys(m, keySlash, press('d'), keyEnter)
+	if m.sessionList.FilterState() != list.FilterApplied {
+		t.Fatal("no filter is applied, so this proves nothing")
+	}
+	if m, _ = pressKeys(m, press('s')); m.sessionListMode != prefs.ModeByState || kept.calls != 0 {
+		t.Errorf("the order became %s, kept %d times; want neither", m.sessionListMode, kept.calls)
 	}
 }

@@ -33,4 +33,4 @@
     z fix the feed                     personal/pebble              1d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order   g groups   n new   z snooze     ? help
+  ⏎ open   ␣ preview   s order   n new   z snooze   / find       ? help

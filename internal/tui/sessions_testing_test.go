@@ -65,7 +65,13 @@ func listModel(t *testing.T, order prefs.SessionListMode, w, h int, sessions []S
 	})
 	m = resizedTo(t, m, w, h)
 	m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: sessions})))
-	return asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups})))
+	return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups}))))
+}
+
+// stood is m once its list has stood a moment as it is.
+func stood(m Model) Model {
+	m.replaced = nil
+	return m
 }
 
 // bandText is the text of the band m's sessions page shows, "" with none, its
@@ -172,4 +178,14 @@ func lineHasBgParams(line, params string) bool {
 		}
 	}
 	return false
+}
+
+// sessionsFooterKeys is what the footer names with nothing blocked or hidden.
+func sessionsFooterKeys() []keymapEntry {
+	return keysNamed(dropKeymapKey(sessionsKeymap(), groupsKey), footerKeys)
+}
+
+func (m Model) selectedSessionItem() (SessionItem, bool) {
+	si, ok := m.sessionList.SelectedItem().(SessionItem)
+	return si, ok
 }

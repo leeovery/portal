@@ -24,25 +24,25 @@ func TestFoldsRoundTripBesideEveryOtherKey(t *testing.T) {
 	store := prefs.NewStore(path)
 	want := prefs.Folds{Folded: []string{"harbour"}, AsleepOpen: []string{"", "orchard"}}
 
-	if err := store.SaveFolds(want); err != nil {
-		t.Fatalf("SaveFolds: %v", err)
+	if err := store.ChangeFolds(func(prefs.Folds) prefs.Folds { return want }); err != nil {
+		t.Fatalf("ChangeFolds: %v", err)
 	}
 
 	if got, err := store.LoadFolds(); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("LoadFolds = %+v, %v, want %+v", got, err, want)
 	}
 	if mode, err := store.Load(); err != nil || mode != prefs.ModeByGroup {
-		t.Errorf("Load after SaveFolds = %v, %v, want by group", mode, err)
+		t.Errorf("Load after ChangeFolds = %v, %v, want by group", mode, err)
 	}
 	if keys, err := store.LoadThemeKeys(); err != nil || keys.Theme != "nord" {
-		t.Errorf("LoadThemeKeys after SaveFolds = %+v, %v, want nord", keys, err)
+		t.Errorf("LoadThemeKeys after ChangeFolds = %+v, %v, want nord", keys, err)
 	}
 }
 
 func TestSavingNothingFoldedKeepsNoKey(t *testing.T) {
 	path := writtenPrefs(t, `{"folds":{"folded":["harbour"]}}`)
-	if err := prefs.NewStore(path).SaveFolds(prefs.Folds{}); err != nil {
-		t.Fatalf("SaveFolds: %v", err)
+	if err := prefs.NewStore(path).ChangeFolds(func(prefs.Folds) prefs.Folds { return prefs.Folds{} }); err != nil {
+		t.Fatalf("ChangeFolds: %v", err)
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {

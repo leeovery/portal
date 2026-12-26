@@ -96,21 +96,23 @@ func (m Model) readTaken(msg takenWatchTickMsg) tea.Cmd {
 // its label included, so a row the listing caught not answering (the take
 // that opened the screen detaches every client of the session, the listing's
 // probe among them) answers once the session does; a read that could tell
-// neither changes nothing. Until the session has ended, the watch reads it
-// again.
+// neither, or begun before the last listing, changes nothing. One taken in is a
+// reading as a listing is, so none begun before it puts the row back, nor does
+// the watch of the list, which begins again on the row as it is now. Until the
+// session has ended, it is read again.
 func (m *Model) applyTakenRead(msg takenReadMsg) tea.Cmd {
 	if msg.gen != m.takenWatch.gen || !m.takenLive() {
 		return nil
 	}
 	switch {
-	case msg.err != nil, msg.read != 0 && msg.read < m.sessionsRead:
+	case msg.err != nil, m.readings.outrun(&m.sessionsRead, msg.read):
+		return m.takenTick()
 	case !msg.found:
-		return m.endTaken()
-	default:
-		m.takenSession = msg.session
-		m.takeInRead(msg.session)
+		return tea.Batch(m.endTaken(), m.watchSessions())
 	}
-	return m.takenTick()
+	m.takenSession = msg.session
+	m.takeInRead(msg.session)
+	return tea.Batch(m.takenTick(), m.watchSessions())
 }
 
 // reconcileTaken holds the taken screen to the listing just taken in: a

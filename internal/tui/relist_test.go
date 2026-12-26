@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
@@ -63,6 +64,7 @@ func (p *runningPicker) press(keys ...tea.KeyPressMsg) {
 	}
 }
 
+// settle runs all that is owed, then lets the list stand a moment.
 func (p *runningPicker) settle() {
 	for len(p.owed) > 0 {
 		cmd := p.owed[0]
@@ -78,6 +80,7 @@ func (p *runningPicker) settle() {
 			p.send(msg)
 		}
 	}
+	time.Sleep(moveSettle)
 }
 
 func (p *runningPicker) cursorOn() string {
@@ -140,7 +143,7 @@ var (
 )
 
 func TestRelist_KillingTheLastRowHighlightsTheOneBefore(t *testing.T) {
-	for name, mode := range map[string]prefs.SessionListMode{"flat": prefs.ModeByState, "by group": prefs.ModeByGroup} {
+	for name, mode := range map[string]prefs.SessionListMode{"by state": prefs.ModeByState, "by group": prefs.ModeByGroup} {
 		t.Run(name, func(t *testing.T) {
 			running(t, mode, logins(5), nil, func(t *testing.T, p *runningPicker) {
 				p.moveTo(t, "login-04")
@@ -159,7 +162,7 @@ func TestRelist_DeletingTheLastProjectHighlightsTheOneBefore(t *testing.T) {
 	running(t, prefs.ModeByState, nil, projects, func(t *testing.T, p *runningPicker) {
 		p.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyRune('d'), keyRune('y'))
 		p.settle()
-		if pi, _ := p.selectedProjectItem(); pi.Project.Path != "/code/api" {
+		if pi := projectAt(p.projectList); pi.Project.Path != "/code/api" {
 			t.Errorf("the cursor is on %q, want the project left", pi.Project.Path)
 		}
 	})
@@ -426,7 +429,7 @@ func TestFilter_TypingPutsTheProjectsCursorOnTheFirstMatch(t *testing.T) {
 		p.owed = append(p.owed, p.loadProjects())
 		p.settle()
 		p.press(keyEnter)
-		if pi, _ := p.selectedProjectItem(); pi.Project.Name != "login" {
+		if pi := projectAt(p.projectList); pi.Project.Name != "login" {
 			t.Errorf("the cursor is on %q, want login, the first match", pi.Project.Name)
 		}
 	})
@@ -454,7 +457,7 @@ func TestFilter_EscOnAnAppliedFilterKeepsTheCursorOnItsRow(t *testing.T) {
 		running(t, prefs.ModeByState, nil, projects, func(t *testing.T, p *runningPicker) {
 			p.filter("log")
 			p.press(tea.KeyPressMsg{Code: tea.KeyDown}, keyEsc)
-			if pi, _ := p.selectedProjectItem(); pi.Project.Name != "logout" {
+			if pi := projectAt(p.projectList); pi.Project.Name != "logout" {
 				t.Errorf("the cursor is on %q, want it kept on logout", pi.Project.Name)
 			}
 		})
@@ -524,4 +527,10 @@ func TestRelist_ASessionPreviewedBeforeTheRestoreListsKeepsTheCursor(t *testing.
 			t.Errorf("the cursor is on %q, want it kept on bravo", got)
 		}
 	})
+}
+
+// projectAt is the project under l's cursor, zero for none.
+func projectAt(l list.Model) ProjectItem {
+	pi, _ := l.SelectedItem().(ProjectItem)
+	return pi
 }

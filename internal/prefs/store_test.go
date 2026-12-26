@@ -10,7 +10,7 @@ import (
 )
 
 func TestLoad(t *testing.T) {
-	t.Run("returns Flat for a missing prefs file", func(t *testing.T) {
+	t.Run("opens by state for a missing prefs file", func(t *testing.T) {
 		dir := t.TempDir()
 		store := prefs.NewStore(filepath.Join(dir, "nonexistent", "prefs.json"))
 
@@ -23,7 +23,7 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
-	t.Run("returns Flat for an empty prefs file", func(t *testing.T) {
+	t.Run("opens by state for an empty prefs file", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "prefs.json")
 		if err := os.WriteFile(filePath, []byte(""), 0o644); err != nil {
@@ -40,7 +40,7 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
-	t.Run("returns Flat for corrupt unparseable JSON", func(t *testing.T) {
+	t.Run("opens by state for corrupt unparseable JSON", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "prefs.json")
 		if err := os.WriteFile(filePath, []byte("{invalid json!!!"), 0o644); err != nil {
@@ -57,7 +57,7 @@ func TestLoad(t *testing.T) {
 		}
 	})
 
-	t.Run("returns Flat for an unrecognised mode value", func(t *testing.T) {
+	t.Run("opens by state for an unrecognised mode value", func(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "prefs.json")
 		if err := os.WriteFile(filePath, []byte(`{"session_list_mode":"by-galaxy"}`), 0o644); err != nil {

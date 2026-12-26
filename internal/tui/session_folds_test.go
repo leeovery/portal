@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,12 +15,14 @@ import (
 
 // foldKeeper records what is folded each time it is kept.
 type foldKeeper struct {
+	was  prefs.Folds
 	kept []prefs.Folds
 	err  error
 }
 
-func (k *foldKeeper) SaveFolds(f prefs.Folds) error {
-	k.kept = append(k.kept, f)
+func (k *foldKeeper) ChangeFolds(change func(prefs.Folds) prefs.Folds) error {
+	k.was = change(k.was)
+	k.kept = append(k.kept, k.was)
 	return k.err
 }
 
@@ -80,7 +83,11 @@ func TestTheFoldKey(t *testing.T) {
 			if got := itemsOf(m.sessionList.Items()); got != whole {
 				t.Errorf("pressed again the list holds %q, want it as it was, %q", got, whole)
 			}
-			requireOn(t, m, tt.on)
+			back := tt.on
+			if tt.from.kind == lineSession {
+				back = tt.from
+			}
+			requireOn(t, m, back)
 		})
 	}
 
@@ -122,11 +129,49 @@ func TestTheCursorOfASessionThatFoldsAway(t *testing.T) {
 	requireOn(t, m, lineID{lineAsleep, "acme"})
 }
 
+// The cursor goes back to a session an order folded away once one has it in
+// view, until the user moves off the line it went into.
+func TestTheCursorGoesBackToASessionFoldedAway(t *testing.T) {
+	keyS := press('s')
+	dock, line := lineID{lineSession, "dock"}, lineID{lineAsleep, "acme"}
+
+	m := listModel(t, prefs.ModeByState, 100, 40, orderedSessions(), orderedCatalog())
+	m.moveSessionCursor("dock")
+	m, _ = pressKeys(m, keyS)
+	requireOn(t, m, line)
+	for _, next := range []prefs.SessionListMode{prefs.ModeMostRecent, prefs.ModeByState} {
+		m, _ = pressKeys(m, keyS)
+		if m.sessionListMode != next {
+			t.Fatalf("the order is %s, want %s", m.sessionListMode, next)
+		}
+		requireOn(t, m, dock)
+	}
+
+	t.Run("a listing meanwhile forgets nothing", func(t *testing.T) {
+		m, _ := pressKeys(m, keyS)
+		m = listed(t, m, orderedSessions())
+		m, _ = pressKeys(m, keyS)
+		requireOn(t, m, dock)
+	})
+	t.Run("nor does opening the line", func(t *testing.T) {
+		m, _ := pressKeys(m, keyS, keyRight)
+		requireOn(t, m, dock)
+	})
+	t.Run("once the user has moved, it stays where they went", func(t *testing.T) {
+		m, _ := pressKeys(m, keyS, keyUp, keyDown)
+		requireOn(t, m, line)
+		m, _ = pressKeys(m, keyS)
+		if got := selectedSessionName(t, m); got == "dock" {
+			t.Error("the cursor went back to dock after the user had moved")
+		}
+	})
+}
+
 // What the picker opens folded is what was kept, by the groups' names, whatever
 // else has changed of the groups since.
 func TestFoldsAreRememberedByGroup(t *testing.T) {
 	open := func(folds prefs.Folds, c project.Catalog) (Model, *foldKeeper) {
-		keeper := &foldKeeper{}
+		keeper := &foldKeeper{was: folds}
 		m := Build(Deps{Lister: fakeLister{}, InitialMode: prefs.ModeByGroup, Folds: folds, FoldPersister: keeper})
 		m = resizedTo(t, m, 100, 40)
 		m = listed(t, m, orderedSessions())
@@ -170,6 +215,50 @@ func TestFoldsAreRememberedByGroup(t *testing.T) {
 			t.Errorf("kept %+v, folded %v; want the folds as they were", keeper.kept, m.folds.folded)
 		}
 	})
+}
+
+// Each of two open pickers keeps its own change alone, and one that opens after
+// the other's forgets nothing of it, a group both know of still there.
+func TestTwoPickersKeepEachOthersFolds(t *testing.T) {
+	store := prefs.NewStore(filepath.Join(t.TempDir(), "prefs.json"))
+	open := func(c project.Catalog) Model {
+		folds, _ := store.LoadFolds()
+		m := Build(Deps{Lister: fakeLister{}, InitialMode: prefs.ModeByGroup, Folds: folds, FoldPersister: store})
+		m = listed(t, resizedTo(t, m, 100, 40), orderedSessions())
+		return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups}))))
+	}
+	press := func(m Model, on lineID) Model {
+		m.sessionList.moveTo(on)
+		m, _ = pressKeys(m, keyRight)
+		return m
+	}
+	requireKept := func(want prefs.Folds) {
+		t.Helper()
+		if got, err := store.LoadFolds(); err != nil || !slices.Equal(got.Folded, want.Folded) || !slices.Equal(got.AsleepOpen, want.AsleepOpen) {
+			t.Errorf("kept %+v, %v; want %+v", got, err, want)
+		}
+	}
+
+	one, two := open(orderedCatalog()), open(orderedCatalog())
+	one = press(one, lineID{lineGroup, "acme"})
+	two = press(two, lineID{lineGroup, "lumen"})
+	two = press(two, lineID{lineAsleep, "acme"})
+	requireKept(prefs.Folds{Folded: []string{"acme", "lumen"}, AsleepOpen: []string{"acme"}})
+	one = press(one, lineID{lineGroup, "acme"})
+	requireKept(prefs.Folds{Folded: []string{"lumen"}, AsleepOpen: []string{"acme"}})
+
+	// Read again with acme deleted, the first picker has nothing of it to forget
+	// but what the second kept, which it knows nothing of.
+	c := orderedCatalog()
+	c.Groups = c.Groups[1:]
+	c.Projects[0].Group, c.Projects[1].Group = "", ""
+	one = stood(asModel(t, dropCmd(one.Update(ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups}))))
+	requireKept(prefs.Folds{Folded: []string{"lumen"}, AsleepOpen: []string{"acme"}})
+	// The second, which folded it, forgets it, and that alone.
+	one = press(one, lineID{lineAsleep, "lumen"})
+	press(one, lineID{lineGroup, ""})
+	_ = asModel(t, dropCmd(two.Update(ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups})))
+	requireKept(prefs.Folds{Folded: []string{"", "lumen"}, AsleepOpen: []string{"lumen"}})
 }
 
 func TestHidingAGroup(t *testing.T) {
@@ -274,8 +363,7 @@ func TestFoldsAsSaved(t *testing.T) {
 	if want := (prefs.Folds{Folded: []string{"acme", "lumen"}, AsleepOpen: []string{""}}); !reflect.DeepEqual(f.saved(), want) {
 		t.Errorf("saved as %+v, want %+v", f.saved(), want)
 	}
-	folded := toggled(f.folded, "ACME")
-	if folded["acme"] || !f.folded["acme"] {
-		t.Error("a toggle must open the group in the set it gives, and leave the one it was given")
+	if opened := f.withFolded("ACME", false); opened.folded["acme"] || !f.folded["acme"] {
+		t.Error("opening a group must open it in the folds given back, and leave the ones there were")
 	}
 }

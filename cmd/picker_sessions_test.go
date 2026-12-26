@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -31,30 +33,55 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 	}
 	live := []backend.Session{{Name: "dock", Created: made, PID: pid, Dir: "/work"}}
 
+	// left is dock's agent as it was last heard, its program gone since.
+	left := func(mark agents.Mark) func(t *testing.T) agents.Records {
+		return func(t *testing.T) agents.Records {
+			records := heard(t, mark)
+			dock := records["dock"]
+			dock.Program.Started = dock.Program.Started.Add(-time.Hour)
+			records["dock"] = dock
+			return records
+		}
+	}
+	before, after := changed.Add(-time.Minute), changed.Add(time.Minute)
+
 	for name, tt := range map[string]struct {
 		live   []backend.Session
 		entry  sessionindex.Entry
 		heard  func(t *testing.T) agents.Records
 		asleep bool
 		want   agents.Doing
+		looked time.Time
 	}{
+		"running, its agent gone and nobody there since": {
+			live: live, entry: entry(sessionindex.Asleep{}), heard: left(agents.Working), looked: before, want: agents.Doing{Since: changed},
+		},
+		"running, its agent gone and the session left since": {
+			live: live, entry: entry(sessionindex.Asleep{}), heard: left(agents.Idle), looked: after, want: agents.Doing{Since: after},
+		},
+		"running, its agent finished, gone, and looked at": {
+			live: live, entry: entry(sessionindex.Asleep{}), heard: left(agents.Finished), looked: after, want: agents.Doing{Since: after},
+		},
+		"running, an agent there never was, whoever looked": {
+			live: live, entry: entry(sessionindex.Asleep{}), looked: after, want: agents.Doing{Since: made},
+		},
 		"running, its agent at work": {
 			live, entry(sessionindex.Asleep{}), func(t *testing.T) agents.Records { return heard(t, agents.Working) }, false,
-			agents.Doing{Mark: agents.Working, Since: changed},
+			agents.Doing{Mark: agents.Working, Since: changed}, time.Time{},
 		},
 		"running with no agent, a shell since it was made": {
-			live, entry(sessionindex.Asleep{}), nil, false, agents.Doing{Since: made},
+			live, entry(sessionindex.Asleep{}), nil, false, agents.Doing{Since: made}, time.Time{},
 		},
 		"snoozed, asleep since": {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepBySnooze}),
-			func(t *testing.T) agents.Records { return heard(t, agents.Idle) }, true, agents.Doing{Since: stopped},
+			func(t *testing.T) agents.Records { return heard(t, agents.Idle) }, true, agents.Doing{Since: stopped}, time.Time{},
 		},
 		"asleep since a stop, which changed nothing of its age": {
 			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}),
-			func(t *testing.T) agents.Records { return heard(t, agents.Idle) }, true, agents.Doing{Mark: agents.Idle, Since: changed},
+			func(t *testing.T) agents.Records { return heard(t, agents.Idle) }, true, agents.Doing{Mark: agents.Idle, Since: changed}, time.Time{},
 		},
 		"asleep since a stop with no agent, counted from when it was made": {
-			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), nil, true, agents.Doing{Since: made},
+			nil, entry(sessionindex.Asleep{At: stopped, By: sessionindex.AsleepByStop}), nil, true, agents.Doing{Since: made}, time.Time{},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -64,6 +91,9 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 			if tt.heard != nil {
 				stageAgents(t, dir, tt.heard(t))
 			}
+			if !tt.looked.IsZero() {
+				lookedAt(t, dir, "dock", tt.looked)
+			}
 			rows, err := pickerLister{ctx: t.Context(), b: fake}.ListSessions()
 			if err != nil || len(rows) != 1 {
 				t.Fatalf("ListSessions = %+v, %v; want one row", rows, err)
@@ -72,6 +102,23 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 				t.Errorf("asleep %v, doing %+v; want asleep %v, doing %+v", got.Asleep, got.Doing, tt.asleep, tt.want)
 			}
 		})
+	}
+}
+
+// lookedAt records that somebody last looked at the session name at at.
+func lookedAt(t *testing.T, dir, name string, at time.Time) {
+	t.Helper()
+	if err := state.Look(dir, name); err != nil {
+		t.Fatalf("Look: %v", err)
+	}
+	err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
+		if err == nil && strings.Contains(path, "looked") {
+			err = os.Chtimes(path, at, at)
+		}
+		return err
+	})
+	if got, readErr := state.LookedAt(dir, name); err != nil || readErr != nil || !got.Equal(at) {
+		t.Fatalf("looked at %v, %v, %v; want %v", got, err, readErr, at)
 	}
 }
 

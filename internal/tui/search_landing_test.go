@@ -84,8 +84,8 @@ func TestSearchFormLanding(t *testing.T) {
 		label string
 		mode  prefs.SessionListMode
 	}{
-		{"By Project", prefs.ModeByGroup},
-		{"By Group", prefs.ModeByGroup},
+		{"by state", prefs.ModeByState},
+		{"by group", prefs.ModeByGroup},
 	} {
 		t.Run("it puts the cursor on a session row rather than a group header in "+mode.label, func(t *testing.T) {
 			dirA, dirB := t.TempDir(), t.TempDir()

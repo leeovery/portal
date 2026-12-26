@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	wantSessionsFooterCluster = "⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several"
+	wantSessionsFooterCluster = "⏎ open   ␣ preview   s order   n new   z snooze   / find   m pick several"
 	wantProjectsFooterCluster = "⏎ new session · x sessions · e edit · / filter · t theme"
 	wantFooterHelpAnchor      = "? help"
 )
@@ -37,7 +37,7 @@ func splitFooterRow(row string) (cluster, anchor string) {
 // its list names.
 func sessionsFooterAt(t *testing.T, w int) string {
 	t.Helper()
-	return renderSessionsFooter(keysNamed(sessionsKeymap(), footerKeys), w, testDarkTheme(t), false)
+	return renderSessionsFooter(sessionsFooterKeys(), w, testDarkTheme(t), false)
 }
 
 func TestFooterRevision_SessionsPinnedCopy(t *testing.T) {

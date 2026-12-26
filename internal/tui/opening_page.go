@@ -92,7 +92,7 @@ func (m *Model) landProjectFilter(text string) {
 	}
 	held, row := l.SelectedItem(), l.Index()
 	filterList(l, text, list.FilterApplied)
-	switch at := rowOf(held, l.VisibleItems()); {
+	switch at := indexOf(idOf(held), l.VisibleItems()); {
 	case !m.begun || !m.projectsSeen || held == nil:
 		focusUnmatchedFilter(l)
 	case at >= 0:

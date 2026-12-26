@@ -45,8 +45,8 @@ func TestSearchFormLanding_TermlessForm(t *testing.T) {
 		label string
 		mode  prefs.SessionListMode
 	}{
-		{"By Project", prefs.ModeByGroup},
-		{"By Group", prefs.ModeByGroup},
+		{"by state", prefs.ModeByState},
+		{"by group", prefs.ModeByGroup},
 	} {
 		t.Run("it keeps every session visible in "+mode.label, func(t *testing.T) {
 			grouped, projects := groupedSessions(t)
@@ -71,7 +71,7 @@ func TestSearchFormLanding_TermlessForm(t *testing.T) {
 					headers++
 				}
 			}
-			if headers == 0 {
+			if headers == 0 && mode.mode == prefs.ModeByGroup {
 				t.Fatalf("precondition: the empty query left no group headers in %s", mode.label)
 			}
 			if _, isHeader := m.sessionList.SelectedItem().(GroupItem); isHeader {

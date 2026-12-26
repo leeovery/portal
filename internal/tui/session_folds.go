@@ -9,9 +9,10 @@ import (
 	"github.com/leeovery/portal/internal/project"
 )
 
-// FoldPersister keeps what the sessions page has folded.
+// FoldPersister keeps what the sessions page has folded, changing it as it is
+// kept now, which another picker may have changed since this one opened.
 type FoldPersister interface {
-	SaveFolds(prefs.Folds) error
+	ChangeFolds(change func(prefs.Folds) prefs.Folds) error
 }
 
 // GroupHider takes a group's sessions off the list, and puts every hidden
@@ -43,35 +44,49 @@ func (f folds) saved() prefs.Folds {
 	return prefs.Folds{Folded: slices.Sorted(maps.Keys(f.folded)), AsleepOpen: slices.Sorted(maps.Keys(f.asleepOpen))}
 }
 
-// toggled is set with group in it where it wasn't, and out where it was. The
-// one given stays as it is, since earlier models share it.
-func toggled(set map[string]bool, group string) map[string]bool {
-	key, next := foldKey(group), maps.Clone(set)
+// with is set with group in it, or out of it. The one given stays as it is,
+// since earlier models share it.
+func with(set map[string]bool, group string, in bool) map[string]bool {
+	next := maps.Clone(set)
 	if next == nil {
 		next = map[string]bool{}
 	}
-	if next[key] {
-		delete(next, key)
+	if in {
+		next[foldKey(group)] = true
 	} else {
-		next[key] = true
+		delete(next, foldKey(group))
 	}
 	return next
 }
 
-// among is f less whatever names no group of c, so a group made later under an
-// old one's name opens as any new one does.
-func (f folds) among(c project.Catalog) (kept folds, dropped bool) {
+// withFolded is f with group folded, or open.
+func (f folds) withFolded(group string, folded bool) folds {
+	f.folded = with(f.folded, group, folded)
+	return f
+}
+
+// withAsleepOpen is f with group's asleep sessions listed, or in their line.
+func (f folds) withAsleepOpen(group string, open bool) folds {
+	f.asleepOpen = with(f.asleepOpen, group, open)
+	return f
+}
+
+// notIn is what f remembers of that names no group of c, so a group made later
+// under an old one's name opens as any new one does.
+func (f folds) notIn(c project.Catalog) []string {
 	known := map[string]bool{"": true}
 	for _, g := range c.Groups {
 		known[foldKey(g.Name)] = true
 	}
-	keep := func(set map[string]bool) map[string]bool {
-		next := maps.Clone(set)
-		maps.DeleteFunc(next, func(key string, _ bool) bool { return !known[key] })
-		return next
+	var gone []string
+	for _, set := range []map[string]bool{f.folded, f.asleepOpen} {
+		for group := range set {
+			if !known[group] {
+				gone = append(gone, group)
+			}
+		}
 	}
-	kept = folds{folded: keep(f.folded), asleepOpen: keep(f.asleepOpen)}
-	return kept, len(kept.folded) < len(f.folded) || len(kept.asleepOpen) < len(f.asleepOpen)
+	return gone
 }
 
 // WithFolds opens the list folded as saved has it.
@@ -113,34 +128,38 @@ func (m Model) handleFoldKey() (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) foldGroup(group string) {
-	m.folds.folded = toggled(m.folds.folded, group)
-	m.refold()
+	folded := !m.folds.folded[foldKey(group)]
+	m.changeFolds(func(f folds) folds { return f.withFolded(group, folded) })
+	m.rearrange()
 }
 
 func (m *Model) foldAsleep(group string) {
-	m.folds.asleepOpen = toggled(m.folds.asleepOpen, group)
-	m.refold()
+	open := !m.folds.asleepOpen[foldKey(group)]
+	m.changeFolds(func(f folds) folds { return f.withAsleepOpen(group, open) })
+	m.rearrange()
 }
 
-func (m *Model) refold() {
-	m.rebuildSessionList()
-	m.saveFolds()
-}
-
-// saveFolds is best-effort, as keeping the order is.
-func (m Model) saveFolds() {
+// changeFolds makes one change to the folds, here and as they are kept. Keeping
+// it is best-effort, as keeping the order is.
+func (m *Model) changeFolds(change func(folds) folds) {
+	m.folds = change(m.folds)
 	if m.foldPersister != nil {
-		_ = m.foldPersister.SaveFolds(m.folds.saved())
+		_ = m.foldPersister.ChangeFolds(func(kept prefs.Folds) prefs.Folds { return change(foldsFrom(kept)).saved() })
 	}
 }
 
 // forgetFoldsGone drops the folds of groups the projects no longer name.
 func (m *Model) forgetFoldsGone() {
-	kept, dropped := m.folds.among(m.catalog)
-	m.folds = kept
-	if dropped {
-		m.saveFolds()
+	gone := m.folds.notIn(m.catalog)
+	if len(gone) == 0 {
+		return
 	}
+	m.changeFolds(func(f folds) folds {
+		for _, group := range gone {
+			f = f.withFolded(group, false).withAsleepOpen(group, false)
+		}
+		return f
+	})
 }
 
 // hiddenGroups are the names of the groups left off the list.
@@ -170,7 +189,7 @@ const noGroupHidden = "No group is hidden"
 // their own to be shown from.
 func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 	switch {
-	case m.groupHider == nil:
+	case m.groupHider == nil, m.sessionList.searching():
 		return m, nil
 	case len(m.hiddenGroups()) == 0:
 		cmd := m.setDoneFlash(notice{text: noGroupHidden})

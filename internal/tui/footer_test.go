@@ -21,7 +21,7 @@ func footerVisible(s string) string {
 
 func TestSessionsFooter_TokenColours(t *testing.T) {
 	forEachBuiltinTheme(t, func(t *testing.T, th theme.Theme) {
-		footer := renderSessionsFooter(keysNamed(sessionsKeymap(), footerKeys), referenceFooterWidth, th, false)
+		footer := renderSessionsFooter(sessionsFooterKeys(), referenceFooterWidth, th, false)
 		for _, tok := range []theme.Token{th.AccentKey, th.TextMuted, th.Border} {
 			if seq := tokenFgSeq(t, tok); !strings.Contains(footer, seq) {
 				t.Errorf("footer missing %s %q", tok.Name, seq)
@@ -31,7 +31,7 @@ func TestSessionsFooter_TokenColours(t *testing.T) {
 }
 
 func TestSessionsFooter_ColourlessDropsHueAndCanvas(t *testing.T) {
-	footer := renderSessionsFooter(keysNamed(sessionsKeymap(), footerKeys), referenceFooterWidth, testDarkTheme(t), true)
+	footer := renderSessionsFooter(sessionsFooterKeys(), referenceFooterWidth, testDarkTheme(t), true)
 	if !strings.Contains(footerVisible(footer), wantSessionsFooterCluster) {
 		t.Errorf("colourless footer reads %q, want the same keys", footerVisible(footer))
 	}
@@ -49,12 +49,18 @@ func TestSessionsFooter_NamesTheKeysOfWhatIsShown(t *testing.T) {
 		cluster, _ := splitFooterRow(footerRowVisible(t, sessionsFooterOf(m)))
 		return cluster
 	}
+	hideOne := func(m *Model) { m.setCatalog(orderedCatalog("Lumen")) }
 	for name, tt := range map[string]struct {
 		change func(m *Model)
 		want   string
 	}{
-		"by state":      {func(*Model) {}, wantSessionsFooterCluster},
-		"by group":      {func(m *Model) { m.sessionListMode = prefs.ModeByGroup }, "⏎ open   ␣ preview   s order   → fold   g groups   h hide   e edit project   n new   / find"},
+		"by state":       {func(*Model) {}, wantSessionsFooterCluster},
+		"by group":       {func(m *Model) { m.sessionListMode = prefs.ModeByGroup }, "⏎ open   ␣ preview   s order   → fold   h hide   e edit project   n new   / find"},
+		"a group hidden": {func(m *Model) { hideOne(m) }, "⏎ open   ␣ preview   s order   g show hidden   n new   z snooze   / find   m pick several"},
+		"a group hidden, by group": {
+			func(m *Model) { hideOne(m); m.sessionListMode = prefs.ModeByGroup },
+			"⏎ open   ␣ preview   s order   → fold   g show hidden   h hide   e edit project   n new   / find",
+		},
 		"nothing":       {func(m *Model) { m.applySessions(nil) }, "n new   t theme   q quit"},
 		"a filter open": {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "⏎ browse   esc clear"},
 		"no match":      {func(m *Model) { m.sessionList.filterTo("zz", list.Filtering) }, "esc clear"},

@@ -1289,7 +1289,7 @@ func TestSessionListHelpBar(t *testing.T) {
 
 		view := updated.View().Content
 
-		for _, desc := range []string{"open", "preview", "order", "groups", "new", "snooze", "find", "pick several", "help"} {
+		for _, desc := range []string{"open", "preview", "order", "new", "snooze", "find", "pick several", "help"} {
 			if !strings.Contains(view, desc) {
 				t.Errorf("the footer should contain %q, got:\n%s", desc, view)
 			}

@@ -68,7 +68,7 @@ func (m Model) projectBandHeight() int {
 // Always replace the catalog through this, or the derived index goes stale.
 func (m *Model) setCatalog(c project.Catalog) {
 	m.catalog = c
-	m.projectIndex = project.NewIndexBy(c, m.dirKey)
+	m.projectIndex = project.NewIndexBy(c, m.keyOf)
 }
 
 func (m Model) loadProjects() tea.Cmd {
@@ -78,10 +78,24 @@ func (m Model) loadProjects() tea.Cmd {
 	return func() tea.Msg { return m.readProjects(nil) }
 }
 
+// pruneProjects drops the projects whose folder has gone, and reads them again
+// if any had. It looks at each on the disk, which a dead mount can hold for
+// good, so nothing waits for it.
+func (m Model) pruneProjects() tea.Cmd {
+	if m.projectStore == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		if gone, err := m.projectStore.CleanStale(); err != nil || len(gone) == 0 {
+			return nil
+		}
+		return m.readProjects(nil)
+	}
+}
+
 // readProjects is the projects as stored now, with the failure of the row
 // action the read follows, nil for none.
 func (m Model) readProjects(actionErr error) ProjectsLoadedMsg {
-	_, _ = m.projectStore.CleanStale()
 	read, stamp := m.readings.begin(), m.stamp()
 	c, err := m.projectStore.Load()
 	return ProjectsLoadedMsg{Projects: c.Projects, Groups: c.Groups, Err: err, actionErr: actionErr, read: read, stamp: stamp}
@@ -119,15 +133,11 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	}
 	m.projectsLoaded = true
 	m.evaluateDefaultPage()
-	return m, tea.Batch(cmd, m.watchSessions())
+	return m, tea.Batch(cmd, m.findKeys(), m.watchSessions())
 }
 
-func (m Model) selectedProjectItem() (ProjectItem, bool) {
-	item := m.projectList.SelectedItem()
-	if item == nil {
-		return ProjectItem{}, false
-	}
-	pi, ok := item.(ProjectItem)
+func (m Model) chosenProject() (ProjectItem, bool) {
+	pi, ok := m.chosenItem().(ProjectItem)
 	return pi, ok
 }
 
@@ -193,11 +203,12 @@ func (m Model) updateProjectsPage(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	return m, updateList(&m.projectList, msg)
+	cmd := m.act(func(d *drawnList) tea.Cmd { return updateList(&d.projects, msg) })
+	return m, cmd
 }
 
 func (m Model) handleProjectEnter() (tea.Model, tea.Cmd) {
-	pi, ok := m.selectedProjectItem()
+	pi, ok := m.chosenProject()
 	if !ok {
 		return m, nil
 	}

@@ -16,6 +16,8 @@ const (
 	// left off. The cursor rests on neither, nor on a blank.
 	lineState
 	lineHidden
+	// lineProject is a project's row, on the projects' own list.
+	lineProject
 )
 
 type listLine struct {
@@ -124,6 +126,18 @@ func (l sessionList) view(lines []listLine) view {
 	return v
 }
 
+// rows is what the cursor can rest on of each line in view, nothing for a
+// heading or a blank.
+func (l sessionList) rows() []lineID {
+	lines := l.lines()
+	v := l.view(lines)
+	rows := make([]lineID, 0, v.to-v.from)
+	for _, line := range lines[v.from:v.to] {
+		rows = append(rows, line.id)
+	}
+	return rows
+}
+
 func sessionsIn(lines []listLine) int {
 	n := 0
 	for _, line := range lines {
@@ -204,6 +218,7 @@ func (l *sessionList) page(direction int) {
 	if at < 0 {
 		return
 	}
+	l.away = lineID{}
 	screenful := max(l.height-1, 1)
 	for i := 1; i <= screenful; i++ {
 		to := at + direction*i

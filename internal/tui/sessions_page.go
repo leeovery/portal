@@ -101,6 +101,15 @@ func (m *Model) rebuildSessionList() {
 	m.applySessionListSize()
 }
 
+// rearrange lists the sessions as an order or a fold of the user's now has them.
+func (m *Model) rearrange() {
+	m.act(func(d *drawnList) tea.Cmd {
+		d.sessions.relist(arrange(d.sessions.all, m.sessionListMode, m.folds, m.hiddenGroups()), true)
+		return nil
+	})
+	m.applySessionListSize()
+}
+
 // A pure read — it never mutates state. Nil when no SessionLister is wired.
 func (m Model) fetchSessionsCmd() tea.Cmd {
 	if m.sessionLister == nil {
@@ -127,7 +136,7 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 	if msg.Err == nil && !m.readings.outrun(&m.sessionsRead, msg.read) {
 		m.listed = true
 		m.sessionsStamp = msg.stamp.Sessions
-		cmd = tea.Batch(m.applySessions(msg.Sessions), m.findUnplaced())
+		cmd = tea.Batch(m.applySessions(msg.Sessions), m.findPlaces())
 	}
 	switch failure := cmp.Or(msg.actionErr, msg.Err); {
 	case failure != nil:
@@ -150,24 +159,10 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (Model, tea.Cmd) {
 }
 
 func (m Model) readListing() SessionsMsg {
+	m.readings.noteListing(m.clock())
 	msg := SessionsMsg{read: m.readings.begin(), stamp: m.stamp()}
 	msg.Sessions, msg.Err = m.sessionLister.ListSessions()
 	return msg
-}
-
-func (m Model) selectedSessionItem() (SessionItem, bool) {
-	si, ok := m.sessionList.SelectedItem().(SessionItem)
-	return si, ok
-}
-
-// chosenItem is what a key acts on: what the cursor is on, or nothing while
-// something else was there until a moment ago, which is what the user saw as
-// they pressed it.
-func (m Model) chosenItem() list.Item {
-	if m.underfoot.cursor(m.clock()) {
-		return nil
-	}
-	return m.sessionList.SelectedItem()
 }
 
 func (m Model) chosenSession() (SessionItem, bool) {
@@ -303,17 +298,22 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	var cmd tea.Cmd
-	m.sessionList, cmd = m.sessionList.Update(msg)
+	cmd := m.act(func(d *drawnList) (cmd tea.Cmd) {
+		d.sessions, cmd = d.sessions.Update(msg)
+		return cmd
+	})
 	return m, cmd
 }
 
 // handleOrderKey steps the list to its next order, the cursor staying on its
-// session. Keeping the order is best-effort: a write that fails must not stop
-// the step.
+// session. Behind a filter no order shows, so it does nothing. Keeping the
+// order is best-effort: a write that fails must not stop the step.
 func (m Model) handleOrderKey() (tea.Model, tea.Cmd) {
+	if m.sessionList.searching() {
+		return m, nil
+	}
 	m.sessionListMode = nextOrder(m.sessionListMode)
-	(&m).rebuildSessionList()
+	m.rearrange()
 	if m.modePersister != nil {
 		_ = m.modePersister.Save(m.sessionListMode)
 	}

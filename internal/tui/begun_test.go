@@ -118,7 +118,7 @@ func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 			"help opened and shut": {do: pressing(keyRune('?'), keyEsc)},
 			"a mark":               {do: pressing(keyRune('m'))},
 			"to Projects and back": {do: pressing(keyRune('x'), keyRune('x'))},
-			// From By Group with no groups, flat already, only the view's name changes.
+			// From by group, with no groups to head its list.
 			"another view": {deps: Deps{InitialMode: prefs.ModeByGroup}, do: pressing(keyRune('s'))},
 			"the theme panel opened": {deps: Deps{ThemeSource: newOpenThemeSource(themeOpenTestUnion())}, do: func(t *testing.T, p *runningPicker) {
 				if p.press(keyRune('t')); !p.themePanel.open {
@@ -179,7 +179,7 @@ func TestSettling_LeavesAPickerTheUserHasTakenToProjectsThere(t *testing.T) {
 			p := o.open(t, Deps{})
 			p.press(keyRune('x'), tea.KeyPressMsg{Code: tea.KeyDown})
 			o.settle(p)
-			if pi, _ := p.selectedProjectItem(); p.activePage != PageProjects || pi.Project.Name != "web" {
+			if pi := projectAt(p.projectList); p.activePage != PageProjects || pi.Project.Name != "web" {
 				t.Errorf("on page %v, the cursor on %q; want web on Projects", p.activePage, pi.Project.Name)
 			}
 		})
@@ -372,7 +372,7 @@ func TestSettling_ALaunchFilterLandsOverRowsNoOneSaw(t *testing.T) {
 						list(p, nil)
 						p.send(ProjectsLoadedMsg{Projects: bothProjects})
 					}
-					if pi, _ := p.selectedProjectItem(); len(p.projectList.VisibleItems()) != 1 || pi.Project.Name != "web" {
+					if pi := projectAt(p.projectList); len(p.projectList.VisibleItems()) != 1 || pi.Project.Name != "web" {
 						t.Errorf("%d rows, the cursor on %q; want web alone", len(p.projectList.VisibleItems()), pi.Project.Name)
 					}
 				})

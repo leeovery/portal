@@ -137,7 +137,7 @@ func TestMouseReportingIsOnForThePicker(t *testing.T) {
 func TestTapOpensTheSessionUnderIt(t *testing.T) {
 	names := []string{"alpha", "bravo", "charlie", "delta"}
 
-	t.Run("each row of a flat list opens its own session", func(t *testing.T) {
+	t.Run("each session's row opens its own session", func(t *testing.T) {
 		for _, name := range names {
 			m := pointerSessionsModel(t, pointerTermH, pointerSessions(names...))
 			m, cmd := tapAt(t, m, screenRowOf(t, m, name))

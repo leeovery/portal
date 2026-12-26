@@ -86,7 +86,7 @@ func watchedList(t *testing.T, sessions ...Session) *watchedPicker {
 	m.now = func() time.Time { return *p.now }
 	m = resizedTo(t, m, 120, 40)
 	m = asModel(t, dropCmd(m.Update(m.readListing())))
-	p.Model = asModel(t, dropCmd(m.Update(m.readProjects(nil))))
+	p.Model = stood(asModel(t, dropCmd(m.Update(m.readProjects(nil)))))
 	t.Cleanup(func() { p.StopWatching() })
 	p.watcher.looks, p.lister.asked, p.projects.loads = 0, 0, 0
 	return p
@@ -103,7 +103,7 @@ func (p *watchedPicker) watch() sessionWatch {
 // takeIn lands what the watch under way found.
 func (p *watchedPicker) takeIn(t *testing.T, found tea.Msg) tea.Cmd {
 	t.Helper()
-	updated, cmd := p.Update(watchedMsg{gen: p.watchGen, found: found})
+	updated, cmd := p.Update(watchedMsg{gen: p.watchGen, found: found, listed: p.watcher.stamp.Sessions})
 	p.Model = updated.(Model)
 	return cmd
 }
@@ -123,6 +123,125 @@ func TestAListNothingHappensToCostsALook(t *testing.T) {
 			p.watcher.looks, p.lister.asked, p.projects.loads)
 	}
 }
+
+// Nothing behind the list changes as a session stops answering, or starts to, or
+// its daemon is killed outright, so the sessions are listed again every so often
+// all the same: soon, while one isn't answering.
+func TestAWatchListsAgainEverySoOften(t *testing.T) {
+	mute := []Session{doing("s00", agents.Working, time.Minute), {Name: "mute", NotAnswering: true}}
+	for name, tt := range map[string]struct {
+		was, is []Session
+		within  time.Duration
+		want    string
+	}{
+		"one not answering answers":       {mute, []Session{mute[0], doing("mute", agents.Idle, time.Minute)}, 5 * time.Second, "s00 mute"},
+		"one stops answering":             {workingSessions(2), []Session{workingSessions(1)[0], {Name: "s01", NotAnswering: true}}, 30 * time.Second, "s00 s01"},
+		"one's daemon is killed outright": {workingSessions(2), workingSessions(1), 30 * time.Second, "s00"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedList(t, tt.was...)
+			w := p.watch()
+			*p.now = p.now.Add(tt.within - time.Second)
+			if _, changed := w.look(); p.lister.asked != 0 {
+				t.Fatalf("listed %d times before its time, changed %v", p.lister.asked, changed)
+			}
+			*p.now = p.now.Add(time.Second)
+			// Nothing has changed, so nothing is said, and it waits its time out again.
+			w.ages = time.Time{}
+			for range 3 {
+				if found, changed := w.look(); changed {
+					t.Fatalf("with nothing changed a look found %T", found)
+				}
+			}
+			if p.lister.asked != 1 {
+				t.Fatalf("listed %d times, want once", p.lister.asked)
+			}
+			p.lister.sessions = tt.is
+			*p.now = p.now.Add(tt.within)
+			found, changed := w.look()
+			if !changed {
+				t.Fatal("the change was never seen")
+			}
+			p.takeIn(t, found)
+			if got := itemsOf(p.sessionList.Items()); got != tt.want {
+				t.Errorf("the list holds %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// A watch that ends with something else found has still listed when it did, so
+// the next lists no sooner.
+func TestTheNextWatchKnowsWhenTheSessionsWereListed(t *testing.T) {
+	p := watchedList(t, doing("s00", agents.Working, time.Minute))
+	*p.now = p.now.Add(30 * time.Second)
+	p.watcher.stamp.Sessions = "s2"
+	p.watcher.doing = map[string]agents.Doing{"s00": {Mark: agents.Asking, Since: testNow}}
+	w := p.watch()
+	found, _ := w.look()
+	if p.lister.asked != 1 {
+		t.Fatalf("listed %d times, want once", p.lister.asked)
+	}
+	p.takeIn(t, found)
+	w = p.watch()
+	if w.look(); p.lister.asked != 1 {
+		t.Errorf("the next watch listed them again at once")
+	}
+}
+
+// The taken screen's read of its session corrects its row for good: a watch
+// begun before it knows only the row as it was.
+func TestATakenSessionsReadIsAReading(t *testing.T) {
+	sessions := []Session{{Name: "mute", NotAnswering: true}, doing("s00", agents.Working, time.Minute)}
+	answering := doing("mute", agents.Idle, time.Minute)
+	taken := func(t *testing.T) *watchedPicker {
+		p := watchedList(t, sessions...)
+		p.sessionReader = readerFunc(func(string) (Session, bool, error) { return answering, true, nil })
+		p.takenWatch.every = time.Millisecond
+		p.modal, p.takenSession = modalTaken, sessions[0]
+		return p
+	}
+	read := func(t *testing.T, p *watchedPicker) {
+		p.Model = listedAs(t, p.Model, p.readTaken(takenWatchTickMsg{gen: p.takenWatch.gen})())
+	}
+	requireAnswering := func(t *testing.T, p *watchedPicker) {
+		t.Helper()
+		if p.rowOf("mute").NotAnswering {
+			t.Error("its row says it isn't answering again")
+		}
+	}
+
+	t.Run("an agent's change, seen by the watch it was read under", func(t *testing.T) {
+		p := taken(t)
+		w, gen := p.watch(), p.watchGen
+		read(t, p)
+		p.watcher.doing = map[string]agents.Doing{"s00": {Mark: agents.Asking, Since: testNow}}
+		seen, _ := w.look()
+		p.Model = listedAs(t, p.Model, watchedMsg{gen: gen, found: seen})
+		requireAnswering(t, p)
+		w = p.watch()
+		seen, changed := w.look()
+		if !changed {
+			t.Fatal("the watch after it sees nothing of the agent's change")
+		}
+		p.takeIn(t, seen)
+		requireAnswering(t, p)
+		if p.rowOf("s00").Doing.Mark != agents.Asking {
+			t.Error("the agent's change was lost")
+		}
+	})
+	t.Run("a listing begun before it", func(t *testing.T) {
+		p := taken(t)
+		older := p.readListing()
+		read(t, p)
+		p.Model = listedAs(t, p.Model, older)
+		requireAnswering(t, p)
+	})
+}
+
+type readerFunc func(string) (Session, bool, error)
+
+func (f readerFunc) ReadSession(name string) (Session, bool, error) { return f(name) }
 
 func TestAWatchSaysWhatChanged(t *testing.T) {
 	asking := agents.Doing{Mark: agents.Asking, Since: testNow}

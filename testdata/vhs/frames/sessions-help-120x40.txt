@@ -2,6 +2,7 @@
 
 
 
+
                                 ╭─────────────────────────────────────────────────────╮
                                 │  ? Keybindings                           esc close  │
                                 ├─────────────────────────────────────────────────────┤
@@ -12,7 +13,6 @@
                                 │  s            Order by state, group or most recent  │
                                 │  →            Fold or open a group, or its asleep   │
                                 │  h            Hide the group, when by group         │
-                                │  g            Show every hidden group               │
                                 │  n            New session in this folder            │
                                 │  /            Find a session                        │
                                 │  z            Snooze the session                    │

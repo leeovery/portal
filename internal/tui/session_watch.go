@@ -19,6 +19,14 @@ type Stamp struct {
 	Sessions, Projects string
 }
 
+// How long the sessions go before they are listed again though no file says
+// anything has changed, which none does when a session stops answering, or its
+// daemon is killed outright. One that isn't answering is asked again sooner.
+const (
+	relistEvery      = 30 * time.Second
+	relistUnanswered = 5 * time.Second
+)
+
 // SessionWatcher tells an open list what may have changed under it, at so
 // little cost that it can be asked every second. It asks no session anything.
 type SessionWatcher interface {
@@ -39,7 +47,11 @@ func WithSessionWatcher(w SessionWatcher, every time.Duration) Option {
 // readings numbers the picker's reads in the order they begin, so one that
 // lands late is told from the newer one it would undo. It is shared by every
 // copy of the model, and by the commands that read.
-type readings struct{ last atomic.Uint64 }
+type readings struct {
+	last atomic.Uint64
+	// listed is when the sessions were last listed, in Unix nanoseconds.
+	listed atomic.Int64
+}
 
 func (r *readings) begin() uint64 {
 	if r == nil {
@@ -59,6 +71,19 @@ func (*readings) outrun(landed *uint64, read uint64) bool {
 	return false
 }
 
+func (r *readings) noteListing(at time.Time) {
+	if r != nil {
+		r.listed.Store(at.UnixNano())
+	}
+}
+
+func (r *readings) sinceListing(now time.Time) time.Duration {
+	if r == nil {
+		return 0
+	}
+	return time.Duration(now.UnixNano() - r.listed.Load())
+}
+
 func (m Model) stamp() Stamp {
 	if m.watcher == nil {
 		return Stamp{}
@@ -67,10 +92,12 @@ func (m Model) stamp() Stamp {
 }
 
 // watchedMsg is what a watch saw change. A nil found is an age, which the
-// clock alone tells.
+// clock alone tells. listed is what the sessions' files stood at as they were
+// last found to be as the list has them.
 type watchedMsg struct {
-	gen   uint64
-	found tea.Msg
+	gen    uint64
+	found  tea.Msg
+	listed string
 }
 
 // sessionWatch is one watch of the list, begun as a listing lands. It ends with
@@ -122,7 +149,7 @@ func (w sessionWatch) wait(ctx context.Context) tea.Msg {
 			return nil
 		case <-ticker.C:
 			if found, changed := w.look(); changed {
-				return watchedMsg{gen: w.model.watchGen, found: found}
+				return watchedMsg{gen: w.model.watchGen, found: found, listed: w.stamp.Sessions}
 			}
 		}
 	}
@@ -133,7 +160,7 @@ func (w sessionWatch) wait(ctx context.Context) tea.Msg {
 // ages.
 func (w *sessionWatch) look() (found tea.Msg, changed bool) {
 	stamp := w.model.watcher.Stamp()
-	if stamp.Sessions != w.stamp.Sessions {
+	if stamp.Sessions != w.stamp.Sessions || w.listingDue() {
 		listing := w.model.readListing()
 		if listing.Err == nil {
 			w.stamp.Sessions = listing.stamp.Sessions
@@ -153,6 +180,15 @@ func (w *sessionWatch) look() (found tea.Msg, changed bool) {
 	return nil, !w.ages.IsZero() && !w.model.agesTime().Before(w.ages)
 }
 
+// listingDue reports whether the sessions have gone too long unlisted.
+func (w sessionWatch) listingDue() bool {
+	every := relistEvery
+	if slices.ContainsFunc(w.sessions, func(s Session) bool { return s.NotAnswering }) {
+		every = relistUnanswered
+	}
+	return w.model.readings.sinceListing(w.model.clock()) >= every
+}
+
 // landWatched takes in what a watch saw, unless a listing has landed since that
 // watch began: that one began the next. Whatever this one saw, another goes on
 // from it.
@@ -160,6 +196,7 @@ func (m Model) landWatched(msg watchedMsg) (Model, tea.Cmd) {
 	if msg.gen != m.watchGen {
 		return m, nil
 	}
+	m.sessionsStamp = msg.listed
 	if msg.found == nil {
 		m.asOf = m.agesTime()
 		return m, m.watchSessions()

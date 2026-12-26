@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
@@ -74,9 +75,26 @@ func (s shownIndex) doing(heard agents.Sessions, sessions []tui.Session) []tui.S
 func runningDoing(heard agents.Sessions, s tui.Session) agents.Doing {
 	doing := heard.Doing(s.Name, s.Created, s.PID)
 	if doing.Since.IsZero() {
-		doing.Since = s.Created
+		doing.Since = cmp.Or(leftAt(heard, s), s.Created)
 	}
 	return doing
+}
+
+// leftAt is when the agent that was in s was last there, as near as can be told:
+// as it last changed or, where that is later, as somebody last looked, since one
+// who quits an agent is in its session, and leaves it after. Zero where there
+// never was one.
+func leftAt(heard agents.Sessions, s tui.Session) time.Time {
+	last := heard.Last(s.Name, s.Created, s.PID).Since
+	if last.IsZero() {
+		return last
+	}
+	if dir, err := state.Dir(); err == nil {
+		if looked, err := state.LookedAt(dir, s.Name); err == nil && looked.After(last) {
+			return looked
+		}
+	}
+	return last
 }
 
 // asleepDoing is since when an asleep session has been as it is. A snooze put it

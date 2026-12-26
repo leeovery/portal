@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"slices"
-
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 )
@@ -70,26 +68,11 @@ func rowToHold(held, rows []list.Item) int {
 		return -1
 	}
 	for _, row := range held {
-		if i := rowOf(row, rows); i >= 0 {
+		if i := indexOf(idOf(row), rows); i >= 0 {
 			return i
 		}
 	}
 	return len(rows) - 1
-}
-
-// rowOf is where row is among rows, -1 where it isn't.
-func rowOf(row list.Item, rows []list.Item) int {
-	id, ok := rowIDOf(row)
-	if !ok {
-		return -1
-	}
-	return slices.IndexFunc(rows, func(r list.Item) bool { rid, _ := rowIDOf(r); return rid == id })
-}
-
-// rowIDOf is what row stands for across re-lists: a project, by path.
-func rowIDOf(row list.Item) (string, bool) {
-	project, ok := row.(ProjectItem)
-	return project.Project.Path, ok
 }
 
 // cursorHeld reports whether a re-list keeps the sessions' cursor on its

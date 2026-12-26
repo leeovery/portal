@@ -378,8 +378,8 @@ func sessionsFilteringFixture() *Fixture {
 	return fx
 }
 
-// Matches the three relay sessions, one of them mid-name, and nothing else in
-// the flat world.
+// Matches the three relay sessions, one of them mid-name, and nothing else of
+// the fixture's.
 const sessionsFilteringTerm = "relay"
 
 func keysTyping(s string) []tea.KeyPressMsg {

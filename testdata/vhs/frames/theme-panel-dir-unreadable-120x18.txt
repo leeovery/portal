@@ -15,4 +15,4 @@
     … orchard-pipeline-code-based                 orchard-pipeline                      │ ⏎   set theme
                                                                                         │ d   set as dark
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔│ l   set as light
-  ⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several  │ esc close
+  ⏎ open   ␣ preview   s order   n new   z snooze   / find   m pick several             │ esc close

@@ -26,6 +26,9 @@ type sessionList struct {
 	// goes back to if nothing comes of it.
 	resting lineID
 	cursor  int
+	// away is the session the cursor is on the line of only because it is folded
+	// into it, which it goes back to once that is in view, until the user moves.
+	away lineID
 	// offset is the first line in view.
 	offset        int
 	width, height int
@@ -95,6 +98,9 @@ type lineID struct {
 
 type lineIDer interface{ lineID() lineID }
 
+// lineID is a project by its path, on the projects' own list.
+func (i ProjectItem) lineID() lineID { return lineID{lineProject, i.Project.Path} }
+
 func (i SessionItem) lineID() lineID { return lineID{lineSession, i.Session.Name} }
 func (i GroupItem) lineID() lineID   { return lineID{lineGroup, foldKey(i.Group)} }
 func (i AsleepItem) lineID() lineID  { return lineID{lineAsleep, foldKey(i.Group)} }
@@ -104,6 +110,11 @@ func idOf(item list.Item) lineID {
 		return item.lineID()
 	}
 	return lineID{}
+}
+
+// indexOf is where what id stands for is among items, -1 where it isn't.
+func indexOf(id lineID, items []list.Item) int {
+	return slices.IndexFunc(items, func(item list.Item) bool { return idOf(item) == id })
 }
 
 func (l sessionList) Items() []list.Item { return l.items }
@@ -138,8 +149,17 @@ func (l sessionList) SelectedItem() list.Item {
 	return items[l.cursor]
 }
 
+// held is what the cursor stays with as the list moves.
+func (l sessionList) held() lineID {
+	if l.away != (lineID{}) {
+		return l.away
+	}
+	return idOf(l.SelectedItem())
+}
+
 // Select puts the cursor on the item at i, in view.
 func (l *sessionList) Select(i int) {
+	l.away = lineID{}
 	l.cursor = max(min(i, len(l.VisibleItems())-1), 0)
 	l.scrollToCursor()
 }
@@ -168,15 +188,28 @@ func (l *sessionList) moveTo(id lineID) bool {
 		return false
 	}
 	l.Select(i)
+	if idOf(l.SelectedItem()) != id {
+		l.away = id
+	}
 	return true
+}
+
+// standing is what id stands for, in view or not, nil when it has gone.
+func (l sessionList) standing(id lineID) list.Item {
+	for _, row := range l.all {
+		if row.lineID() == id {
+			return row
+		}
+	}
+	if i := indexOf(id, l.VisibleItems()); i >= 0 {
+		return l.VisibleItems()[i]
+	}
+	return nil
 }
 
 func (l sessionList) find(id lineID) int {
 	items := l.VisibleItems()
-	at := func(id lineID) int {
-		return slices.IndexFunc(items, func(item list.Item) bool { return idOf(item) == id })
-	}
-	if i := at(id); i >= 0 || !l.byGroup() {
+	if i := indexOf(id, items); i >= 0 || !l.byGroup() {
 		return i
 	}
 	row := slices.IndexFunc(l.all, func(row SessionItem) bool { return row.lineID() == id })
@@ -184,10 +217,10 @@ func (l sessionList) find(id lineID) int {
 		return -1
 	}
 	group := foldKey(l.all[row].Place.Group)
-	if i := at(lineID{lineAsleep, group}); i >= 0 && l.all[row].Session.state() == stateAsleep {
+	if i := indexOf(lineID{lineAsleep, group}, items); i >= 0 && l.all[row].Session.state() == stateAsleep {
 		return i
 	}
-	return at(lineID{lineGroup, group})
+	return indexOf(lineID{lineGroup, group}, items)
 }
 
 // relist gives the list its sessions arranged again. Rows that were in view stay
@@ -210,28 +243,22 @@ func (l *sessionList) relist(next arrangement, hold bool) {
 	} else {
 		l.offset += l.drift(was)
 	}
-	l.Select(l.firstStanding(held))
+	if !slices.ContainsFunc(held, l.moveTo) {
+		l.Select(len(l.VisibleItems()) - 1)
+	}
 }
 
-// fromCursor is what the cursor is on and what comes after it.
+// fromCursor is what the cursor stays with and what comes after it.
 func (l sessionList) fromCursor() []lineID {
 	items := l.VisibleItems()
-	ids := make([]lineID, 0, len(items))
+	ids := make([]lineID, 0, len(items)+1)
+	if l.away != (lineID{}) {
+		ids = append(ids, l.away)
+	}
 	for _, item := range items[min(l.cursor, len(items)):] {
 		ids = append(ids, idOf(item))
 	}
 	return ids
-}
-
-// firstStanding is where the first of ids still in the list is, else its last
-// item.
-func (l sessionList) firstStanding(ids []lineID) int {
-	for _, id := range ids {
-		if i := l.find(id); i >= 0 {
-			return i
-		}
-	}
-	return len(l.VisibleItems()) - 1
 }
 
 func (l *sessionList) runFilter() {
@@ -257,7 +284,7 @@ func (l *sessionList) focusFilter() {
 
 // filterTo filters the list to text, in the state given.
 func (l *sessionList) filterTo(text string, state list.FilterState) {
-	l.resting = idOf(l.SelectedItem())
+	l.resting = l.held()
 	l.input.SetValue(text)
 	if state == list.Filtering {
 		l.focusFilter()
@@ -318,7 +345,7 @@ func (l sessionList) Update(msg tea.Msg) (sessionList, tea.Cmd) {
 	case key.Matches(pressed, l.keys.NextPage):
 		l.page(+1)
 	case key.Matches(pressed, l.keys.Filter):
-		l.resting = idOf(l.SelectedItem())
+		l.resting = l.held()
 		l.focusFilter()
 	}
 	return l, nil
@@ -352,6 +379,16 @@ func (l sessionList) updateFilter(msg tea.Msg) (sessionList, tea.Cmd) {
 		l.selectFirst()
 	}
 	return l, cmd
+}
+
+// selectPast moves the cursor to the next session below; with none below, it
+// stays.
+func (l *sessionList) selectPast() {
+	rows := l.VisibleItems()
+	below := min(l.cursor+1, len(rows))
+	if i := slices.IndexFunc(rows[below:], isSessionItem); i >= 0 {
+		l.Select(below + i)
+	}
 }
 
 // step moves the cursor by delta, wrapping past either end.

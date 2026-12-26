@@ -576,9 +576,9 @@ func TestThemePanel_OverlayCutsMidLabel(t *testing.T) {
 	th := testDarkTheme(t)
 	// At this content width the panel's left border lands inside `z snooze`; a
 	// re-authored footer row or a move of the width ladder shifts that.
-	const contentW, contentH = 86, 20
+	const contentW, contentH = 75, 20
 
-	footer := renderSessionsFooter(keysNamed(sessionsKeymap(), footerKeys), contentW, th, false)
+	footer := renderSessionsFooter(sessionsFooterKeys(), contentW, th, false)
 	footerLines := strings.Split(ansi.Strip(footer), "\n")
 	keyRow := footerLines[len(footerLines)-1]
 	if !strings.Contains(keyRow, "? help") || !strings.Contains(keyRow, "z snooze") {

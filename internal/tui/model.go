@@ -88,8 +88,12 @@ type Model struct {
 	catalog  project.Catalog
 	// projectIndex is a derived cache: it must be rebuilt whenever catalog
 	// changes, so always replace both via setCatalog.
-	projectIndex    project.Index
+	projectIndex project.Index
+	// dirKey reads a folder's key from the disk, off the update loop. dirKeys is
+	// those found, and dirsAsked every folder asked after (session_place.go).
 	dirKey          func(string) string
+	dirKeys         map[string]string
+	dirsAsked       map[string]bool
 	sessionListMode prefs.SessionListMode
 	modePersister   ModePersister
 	folds           folds
@@ -98,8 +102,9 @@ type Model struct {
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
-	// underfoot is what the list has just moved under the user (underfoot.go).
-	underfoot underfoot
+	// replaced is the lists drawn before the one there is now, each until
+	// something other than the user changed it (seen.go).
+	replaced []drawnList
 	// readings numbers every read of the sessions and the projects, sessionsRead
 	// and projectsRead being the last of each to land; the stamps are what the
 	// files each reads stood at then.
@@ -368,8 +373,7 @@ type Model struct {
 	editIsNewChip bool // the live chip is brand-new (vanishes on Esc-discard)
 
 	// The row a pointer press landed on, awaiting its release (pointer.go).
-	tapPress   tapTarget
-	tapPressed bool
+	tapPress *tapTarget
 	// The wheel gesture under way and the surface it began on (pointer.go).
 	wheel wheelGesture
 
@@ -400,9 +404,7 @@ func New(lister SessionLister, opts ...Option) Model {
 	for _, opt := range opts {
 		opt(&m)
 	}
-	// Sessions listed before the projects load are placed through the index too,
-	// so it is built once the options have given it its key.
-	m.dirKey = keptDirKey(m.dirKey)
+	// Sessions listed before the projects load are placed through the index too.
 	m.setCatalog(project.Catalog{})
 	m.rebuildSessionList()
 	// The NO_COLOR carve-out wins over every nomination shape: no canvas to
@@ -456,7 +458,7 @@ func (m Model) Init() tea.Cmd {
 	// an already-resolved gate, which is harmless in Batch.
 	detectTimeout := m.themeState.gate.timeoutCmd()
 
-	cmds := []tea.Cmd{requestBg, detectTimeout}
+	cmds := []tea.Cmd{requestBg, detectTimeout, m.pruneProjects()}
 	if m.openingFlashTicks {
 		cmds = append(cmds, flashTickCmd(m.flashGen))
 	}
@@ -482,18 +484,12 @@ func (m Model) Init() tea.Cmd {
 }
 
 // Update takes in msg, then settles the list under what it brought: a notice
-// band come or gone, and what the message has moved under a user who asked for
-// none of it.
+// band come or gone, and a list changed under a user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	was := m.sessionsDrawn()
+	was := m.drawn()
 	next, cmd := m.update(msg)
 	next.fitSessionBand()
-	switch {
-	case !usersOwn(msg):
-		next.noteMoves(was)
-	case !next.sessionsDrawn().same(was):
-		next.underfoot = underfoot{}
-	}
+	next.noteChange(was, msg)
 	return next, cmd
 }
 
@@ -574,8 +570,11 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case watchedMsg:
 		return m.landWatched(msg)
 	case placesFoundMsg:
-		m.takeInPlaces(msg)
-		return m, nil
+		cmd := m.takeInPlaces(msg)
+		return m, cmd
+	case dirKeysMsg:
+		cmd := m.takeInKeys(msg)
+		return m, cmd
 	case openReadMsg:
 		return m.landOpenRead(msg)
 	case takenWatchTickMsg:

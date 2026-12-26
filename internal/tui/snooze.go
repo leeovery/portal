@@ -88,7 +88,7 @@ func (m Model) snooze(s Session) (Model, tea.Cmd) {
 		m.snoozing = map[string]bool{}
 	}
 	m.snoozing[s.Name] = true
-	m.moveCursorPast()
+	m.act(func(d *drawnList) tea.Cmd { d.sessions.selectPast(); return nil })
 	result := m.sessionSnoozer.Snooze(s)
 	return m, func() tea.Msg {
 		err := result()
@@ -107,18 +107,6 @@ func (m Model) landSnoozed(msg snoozedMsg) (Model, tea.Cmd) {
 // Snoozing is each session whose snooze hasn't been seen to end: with the picker
 // closed, those whose outcome it never said.
 func (m Model) Snoozing() []string { return slices.Sorted(maps.Keys(m.snoozing)) }
-
-// moveCursorPast moves the cursor to the next session below; with none below,
-// it stays.
-func (m *Model) moveCursorPast() {
-	rows := m.sessionList.VisibleItems()
-	for i := m.sessionList.Index() + 1; i < len(rows); i++ {
-		if _, ok := rows[i].(SessionItem); ok {
-			m.sessionList.Select(i)
-			return
-		}
-	}
-}
 
 // applySnoozeAsk snoozes the session the snooze key asked to as the first
 // listing lands, its row taking the cursor first. A session no longer listed is

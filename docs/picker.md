@@ -28,10 +28,10 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 | `Enter` | Attach to / open the highlighted session |
 | `Space` | Preview scrollback of highlighted session (sessions list only) |
 | `/` | Filter mode (fuzzy search) |
-| `s` | Change the [order](#the-session-list): by state, by group, most recent (sessions list only) |
+| `s` | Change the [order](#the-session-list): by state, by group, most recent (sessions list only; not while filtering) |
 | `→` | [By group](#by-group), fold or open the group, or its sleeping sessions (sessions list only) |
 | `h` | By group, hide the group (sessions list only) |
-| `g` | Show every hidden group again (sessions list only) |
+| `g` | Show hidden groups again, offered while one is hidden (sessions list only) |
 | `m` | Multi-select mode: enter marks the highlighted session, then toggle any row's mark (sessions list only) |
 | `x` | Toggle between Sessions and Projects |
 | `t` | Open the theme picker |
@@ -72,7 +72,7 @@ Press **`s`** to change the order. Portal keeps the one in use, in [`prefs.json`
 
 When more is below than the screen holds, `▼ 14 more` says how many sessions.
 
-The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on wherever that goes. If a row is about to move under your finger, a key you press in that moment does nothing, so nothing opens, sleeps or dies that you weren't looking at.
+The list follows your sessions while it is open: a row changes its mark, and moves, as its session does. The highlight stays on the session it was on wherever that goes. If a row has just moved as you press a key or tap, you still get the session you were looking at, wherever it has gone. If that one has ended, nothing happens.
 
 Opening a session that sleeps brings it back, alone or among those marked with `m`. If it can't be brought back, the list stays and says why. Opening one that isn't answering asks it again. If it still doesn't answer, nothing opens, and the picker says so.
 

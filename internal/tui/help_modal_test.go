@@ -178,7 +178,6 @@ func TestHelpModalContent(t *testing.T) {
 			"Order by state, group or most recent",
 			"Fold or open a group, or its asleep",
 			"Hide the group, when by group",
-			"Show every hidden group",
 			"New session in this folder",
 			"Find a session",
 			"Snooze the session",
@@ -194,6 +193,18 @@ func TestHelpModalContent(t *testing.T) {
 			if !strings.Contains(view, action) {
 				t.Errorf("Sessions help must list %q (complete keymap from descriptor), missing in:\n%s", action, view)
 			}
+		}
+	})
+
+	t.Run("it names the key that shows hidden groups only while one is hidden", func(t *testing.T) {
+		m := helpModelSessions(t, theme.MemberDark)
+		m.modal = modalHelp
+		if view := m.viewSessionList(); strings.Contains(view, "Show hidden groups") {
+			t.Errorf("with none hidden, help offers to show them:\n%s", view)
+		}
+		m.setCatalog(orderedCatalog("Lumen"))
+		if view := m.viewSessionList(); !strings.Contains(view, "Show hidden groups") {
+			t.Errorf("with one hidden, help doesn't say what shows it:\n%s", view)
 		}
 	})
 
