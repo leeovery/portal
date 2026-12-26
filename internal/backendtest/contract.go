@@ -29,9 +29,12 @@ type Subject interface {
 	Hold(t *testing.T, name string, state State) backend.Session
 	// HoldWorkingIn holds an answering session under name, as Hold does,
 	// whose work runs in dir, an existing directory with its symlinks
-	// resolved, while the session records another or none, and returns, once
-	// the work runs there, the session as List should report it.
+	// resolved, while the session records another, and returns, once the work
+	// runs there, the session as List should report it.
 	HoldWorkingIn(t *testing.T, name, dir string) backend.Session
+	// HoldRecordingNone holds a session as HoldWorkingIn does, but recording
+	// no directory.
+	HoldRecordingNone(t *testing.T, name, dir string)
 	// RunIn runs a process outside any session in dir, an existing directory
 	// with its symlinks resolved, and returns its pid once it runs there.
 	RunIn(t *testing.T, dir string) int
@@ -920,6 +923,27 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 
 		if got, err := s.Backend().WorkDir(t.Context(), "work"); err != nil || got != want.Dir {
 			t.Errorf("WorkDir = %q, %v; want %q", got, err, want.Dir)
+		}
+	})
+
+	t.Run("a session just made that records no directory is looked up by WorkDir, and left out of WorkDirs", func(t *testing.T) {
+		s := newSubject(t)
+		dir := realDir(t, t.TempDir())
+		s.HoldRecordingNone(t, "work", dir)
+		session := agedTo(t, s, "work", 0)
+		if session.Dir != "" {
+			t.Fatalf("the session records %q, so the case shows nothing", session.Dir)
+		}
+		pid := s.RunIn(t, dir)
+		b, ctx := s.Backend(), t.Context()
+
+		if got, err := b.WorkDir(ctx, "work"); err != nil || got != dir {
+			t.Errorf("WorkDir = %q, %v; want %q", got, err, dir)
+		}
+		for _, program := range []int{0, pid} {
+			if got, err := b.WorkDirs(ctx, []backend.Work{{Session: session, Program: program}}); err != nil || len(got) != 0 {
+				t.Errorf("WorkDirs with program %d = %v, %v; want it left out", program, got, err)
+			}
 		}
 	})
 

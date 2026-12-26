@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -103,6 +104,15 @@ func (s *zmxSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 		t.Fatalf("session %s's shell, process %d, never ran sleep", name, session.PID)
 	}
 	return backend.Session{Name: name, Answered: true, Dir: realDir(t, made)}
+}
+
+// HoldRecordingNone has the session told a path too long for zmx's record.
+func (s *zmxSubject) HoldRecordingNone(t *testing.T, name, dir string) {
+	t.Helper()
+	s.HoldWorkingIn(t, name, dir)
+	if err := s.b.ReportDir(t.Context(), name, "/srv/"+strings.Repeat("deep/", 60)); err != nil {
+		t.Fatalf("ReportDir = %v", err)
+	}
 }
 
 // RunIn runs a sleep in dir, which starts there.

@@ -311,10 +311,13 @@ func TestWorkDir_ASessionJustMade(t *testing.T) {
 		}
 	})
 
-	t.Run("is none when it records none", func(t *testing.T) {
-		b, _ := made(t, infoFrame(t))
-		if got, err := b.WorkDir(t.Context(), "work"); err != nil || got != "" {
-			t.Errorf("WorkDir = %q, %v; want none", got, err)
+	t.Run("is looked up when it records none, and left out of WorkDirs", func(t *testing.T) {
+		b, lists := made(t, infoFrame(t))
+		if got, err := b.WorkDir(t.Context(), "work"); err != nil || got != helperDir {
+			t.Errorf("WorkDir = %q, %v; want %q, where its shell is", got, err, helperDir)
+		}
+		if n := lists.Load(); n != 1 {
+			t.Errorf("the table was read %d times, want once", n)
 		}
 		session, err := b.Session(t.Context(), "work")
 		if err != nil {
@@ -324,13 +327,6 @@ func TestWorkDir_ASessionJustMade(t *testing.T) {
 			t.Errorf("WorkDirs = %v, %v; want it left out", got, err)
 		}
 	})
-}
-
-func TestJustMade_ACreationNotKnownIsNot(t *testing.T) {
-	var unknown time.Time
-	if zmx.JustMade(backend.Session{Name: "work", Dir: recordedDir, Created: unknown}, unknown.Add(time.Second)) {
-		t.Error("JustMade = true of a session whose creation isn't known, want false")
-	}
 }
 
 func TestWorkDirs(t *testing.T) {

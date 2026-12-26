@@ -426,10 +426,10 @@ func (f *Fake) AttachClients(name string) ([]backend.ClientProcess, error) {
 	return slices.Clone(f.clients[name]), nil
 }
 
-// WorkDir returns the Dir of a session just made, as the driver judges one
-// (zmx.JustMade), and of any other what SetWorkDir gave it, as its Dir spells it
-// when that is the same directory, as the driver does (zmx.PreferRecorded);
-// its Dir when SetWorkDir gave nothing.
+// WorkDir returns the Dir of a session just made that has one, as the driver
+// judges one (zmx.JustMade). Of any other it returns what SetWorkDir gave it,
+// as its Dir spells it when that is the same directory, as the driver does
+// (zmx.PreferRecorded); its Dir when SetWorkDir gave nothing.
 func (f *Fake) WorkDir(ctx context.Context, name string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -439,10 +439,13 @@ func (f *Fake) WorkDir(ctx context.Context, name string) (string, error) {
 	return f.workDir(ctx, f.sessions[name]), nil
 }
 
-// WorkDirs returns, of each of works, the Dir of a session just made, as
-// WorkDir does, or what SetProgramDir gave its Program, spelled as WorkDir spells one, or, naming none, what WorkDir would of a
-// session the Fake holds, answering; it leaves out one with no directory. It
-// records one call, naming no session.
+// WorkDirs returns a directory for each of works, leaving out one with none:
+//   - the Dir of a session just made;
+//   - of any other whose Program is known, what SetProgramDir gave that, as
+//     the session's Dir spells it when that is the same directory;
+//   - of any other the Fake holds, answering, what WorkDir returns.
+//
+// It records one call, naming no session.
 func (f *Fake) WorkDirs(ctx context.Context, works []backend.Work) (map[string]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -473,10 +476,11 @@ func (f *Fake) WorkDirs(ctx context.Context, works []backend.Work) (map[string]s
 // workDir is the directory the work of the session held runs in. The caller
 // holds mu.
 func (f *Fake) workDir(ctx context.Context, held backend.Session) string {
-	if dir, ok := f.workDirs[held.Name]; ok && !zmx.JustMade(held, f.now()) {
-		return zmx.PreferRecorded(ctx, held.Dir, dir)
+	dir, set := f.workDirs[held.Name]
+	if !set || held.Dir != "" && zmx.JustMade(held, f.now()) {
+		return held.Dir
 	}
-	return held.Dir
+	return zmx.PreferRecorded(ctx, held.Dir, dir)
 }
 
 // ReportDir records dir as the session's Dir, as zmx records the directory

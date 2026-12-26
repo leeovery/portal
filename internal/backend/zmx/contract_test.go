@@ -78,13 +78,21 @@ func (s *daemonSubject) Hold(t *testing.T, name string, state backendtest.State)
 }
 
 // HoldWorkingIn has the process the fixture's Info names run in dir, a
-// process of the fake process table.
+// process of the fake process table, and its Info record another directory.
 func (s *daemonSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Session {
+	s.HoldRecordingNone(t, name, dir)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cwds[name] = recordedDir
+	return fixtureListing(withCwd(s.info, recordedDir), name)
+}
+
+// HoldRecordingNone leaves the session the fixture's cwd, on another host.
+func (s *daemonSubject) HoldRecordingNone(t *testing.T, name, dir string) {
 	held := s.Hold(t, name, backendtest.Answering)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.working = append(s.working, zmx.Process{Process: proctable.Process{PID: held.PID, PPID: 1, Command: "sleep"}, Cwd: dir})
-	return held
 }
 
 // RunIn has a process of the fake process table run in dir.
@@ -173,15 +181,21 @@ func (s *daemonSubject) RunConnected(t *testing.T, session string) {
 }
 
 // fixtureListing is how List reports a session answering Info with the
-// fixture frame: its cwd is on another host, so it has no Dir.
+// fixture frame, its cwd replaced by a plain path or not: the fixture's own is
+// on another host, so gives no Dir.
 func fixtureListing(frame []byte, name string) backend.Session {
 	record := frame[8:]
+	cwd := string(record[272 : 272+binary.NativeEndian.Uint16(record[14:])])
+	if !filepath.IsAbs(cwd) {
+		cwd = ""
+	}
 	return backend.Session{
 		Name:     name,
 		Answered: true,
 		Clients:  int(binary.NativeEndian.Uint64(record[0:])),
 		PID:      int(int32(binary.NativeEndian.Uint32(record[8:]))),
 		Created:  time.Unix(int64(binary.NativeEndian.Uint64(record[528:])), 0),
+		Dir:      cwd,
 		Command:  fixtureCommand,
 	}
 }
