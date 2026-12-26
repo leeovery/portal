@@ -1,4 +1,4 @@
-package cmd
+package portalbintest
 
 import (
 	"os"
@@ -11,8 +11,8 @@ func TestPinToolchainCaches(t *testing.T) {
 		t.Setenv("GOCACHE", "/pinned/build")
 		t.Setenv("PATH", t.TempDir())
 
-		if err := pinToolchainCaches(); err != nil {
-			t.Fatalf("pinToolchainCaches = %v, want nil with no go on PATH to run", err)
+		if err := PinToolchainCaches(); err != nil {
+			t.Fatalf("PinToolchainCaches = %v, want nil with no go on PATH to run", err)
 		}
 		if got := os.Getenv("GOMODCACHE"); got != "/pinned/mod" {
 			t.Errorf("GOMODCACHE = %q, want the inherited pin", got)
@@ -30,8 +30,8 @@ func TestPinToolchainCaches(t *testing.T) {
 				t.Setenv(unpinned, "relative/cache")
 				t.Setenv("PATH", t.TempDir())
 
-				if err := pinToolchainCaches(); err == nil {
-					t.Fatal("pinToolchainCaches = nil with no go on PATH, want the go env failure that shows it asked")
+				if err := PinToolchainCaches(); err == nil {
+					t.Fatal("PinToolchainCaches = nil with no go on PATH, want the go env failure that shows it asked")
 				}
 			})
 		}
