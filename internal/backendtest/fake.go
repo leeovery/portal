@@ -30,6 +30,10 @@ const (
 	OpHistory       Op = "History"
 	OpLeaderEnv     Op = "LeaderEnv"
 	OpAttachClients Op = "AttachClients"
+	OpAttached      Op = "Attached"
+	OpSockets       Op = "Sockets"
+	OpListen        Op = "Listen"
+	OpForeground    Op = "Foreground"
 	OpWorkDir       Op = "WorkDir"
 	OpWorkDirs      Op = "WorkDirs"
 	OpReportDir     Op = "ReportDir"
@@ -68,10 +72,19 @@ type Fake struct {
 
 	mu       sync.Mutex
 	sessions map[string]backend.Session
-	history  map[string][]byte
-	leaders  map[string]backend.ClientEnv
-	clients  map[string][]backend.ClientProcess
-	workDirs map[string]string
+	// files is each session's socket file, and that of one whose daemon died,
+	// and made how many there have been.
+	files   map[string]backend.SocketFile
+	made    uint64
+	history map[string][]byte
+	leaders map[string]backend.ClientEnv
+	clients map[string][]backend.ClientProcess
+	// attached is how many terminals are attached to each session.
+	attached map[string]int
+	programs map[string]backend.Process
+	// listening is each session's listeners, still connected.
+	listening map[string][]*listening
+	workDirs  map[string]string
 	// programDirs is the directory of each process WorkDirs may be asked of,
 	// by pid.
 	programDirs map[int]string
@@ -93,9 +106,13 @@ var _ backend.Backend = (*Fake)(nil)
 func New(sessions ...backend.Session) *Fake {
 	f := &Fake{
 		sessions:    map[string]backend.Session{},
+		files:       map[string]backend.SocketFile{},
 		history:     map[string][]byte{},
 		leaders:     map[string]backend.ClientEnv{},
 		clients:     map[string][]backend.ClientProcess{},
+		attached:    map[string]int{},
+		programs:    map[string]backend.Process{},
+		listening:   map[string][]*listening{},
 		workDirs:    map[string]string{},
 		programDirs: map[int]string{},
 		reported:    map[string][]string{},
@@ -110,8 +127,10 @@ func New(sessions ...backend.Session) *Fake {
 }
 
 // Add puts s in the Fake as a session that answers, whatever its Answered
-// says, replacing any session of the same name. It panics on a name no zmx
-// session can have, which the driver could never report.
+// says, replacing any session of the same name: one of another creation as zmx
+// does when a socket is taken from a daemon that lives on, whose listeners stay
+// connected to it and hear nothing more. It panics on a name no zmx session can
+// have, which the driver could never report.
 func (f *Fake) Add(s backend.Session) {
 	if err := zmx.CheckLookup(s.Name); err != nil {
 		panic(fmt.Sprintf("backendtest: Add(%q): %v", s.Name, err))
@@ -119,8 +138,18 @@ func (f *Fake) Add(s backend.Session) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	s.Answered = true
+	if held, ok := f.sessions[s.Name]; !ok || held.PID != s.PID || !held.Created.Equal(s.Created) {
+		f.bind(s.Name)
+		delete(f.listening, s.Name)
+	}
 	f.sessions[s.Name] = s
 	delete(f.refusing, s.Name)
+}
+
+// bind gives name a socket file of its own. The caller holds mu.
+func (f *Fake) bind(name string) {
+	f.made++
+	f.files[name] = backend.SocketFile{Device: 1, Inode: f.made}
 }
 
 // StopAnswering makes a held session stop answering, as a stopped, wedged,
@@ -156,6 +185,20 @@ func (f *Fake) SpeakOtherProtocol() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.unsupported = true
+}
+
+// Crash drops a held session as its daemon's death does, leaving its socket
+// file, which no session is behind. It panics on a name the Fake does not hold.
+func (f *Fake) Crash(name string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.sessions[name]; !ok {
+		panic(fmt.Sprintf("backendtest: Crash(%q): no such session", name))
+	}
+	left := f.files[name]
+	f.hangUp(name, errDropped)
+	f.forget(name)
+	f.files[name] = left
 }
 
 // Remove drops a session as if it ended outside Portal.
@@ -207,8 +250,24 @@ func (f *Fake) SetLeaderEnv(name string, env backend.ClientEnv) {
 	f.leaders[name] = slices.Clone(env)
 }
 
+// SetAttached sets how many terminals are attached to a session, as Attached
+// counts them. A session SetLeaderEnv gave a leader has one at least.
+func (f *Fake) SetAttached(name string, terminals int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.attached[name] = terminals
+}
+
+// SetForeground sets the program a session runs in the foreground of its
+// terminal, the zero Program for none but its shell.
+func (f *Fake) SetForeground(name string, program backend.Process) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.programs[name] = program
+}
+
 // SetAttachClients sets what AttachClients returns for a session: the
-// processes attached to it as its clients.
+// processes started as its clients, whether still attached or not.
 func (f *Fake) SetAttachClients(name string, clients []backend.ClientProcess) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -337,6 +396,7 @@ func (f *Fake) Create(ctx context.Context, name, dir string, command []string, e
 		Command:  zmx.DisplayCommand(command),
 	}
 	f.sessions[name] = s
+	f.bind(name)
 	return s, nil
 }
 
@@ -380,19 +440,18 @@ func (f *Fake) Kill(ctx context.Context, name string) error {
 	return nil
 }
 
-// Detach leaves the session with no client, and so none leading it. The
-// processes SetAttachClients gave it stay, as a zmx attach takes a moment to
-// exit once detached.
+// Detach leaves the session with no client, a listener's connection included,
+// and so none leading it. The processes SetAttachClients gave it stay, as a zmx
+// attach takes a moment to exit once detached.
 func (f *Fake) Detach(ctx context.Context, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.beginHeld(ctx, Call{Op: OpDetach, Name: name}, zmx.CheckLookup); err != nil {
 		return err
 	}
-	s := f.sessions[name]
-	s.Clients = 0
-	f.sessions[name] = s
+	delete(f.attached, name)
 	delete(f.leaders, name)
+	f.hangUp(name, errDropped)
 	return nil
 }
 
@@ -442,6 +501,55 @@ func (f *Fake) AttachClients(name string) ([]backend.ClientProcess, error) {
 		return nil, err
 	}
 	return slices.Clone(f.clients[name]), nil
+}
+
+// Attached returns what SetAttached gave the sessions the Fake holds, one for a
+// session SetLeaderEnv alone gave a client. It asks no session, as the driver's
+// search of the processes asks none.
+func (f *Fake) Attached() (map[string]int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record(Call{Op: OpAttached}); err != nil {
+		return nil, err
+	}
+	attached := map[string]int{}
+	for name := range f.sessions {
+		terminals := f.attached[name]
+		if len(f.leaders[name]) > 0 {
+			terminals = max(terminals, 1)
+		}
+		if terminals > 0 {
+			attached[name] = terminals
+		}
+	}
+	return attached, nil
+}
+
+// Sockets is the file of every session the Fake holds, and of each that Crash
+// dropped.
+func (f *Fake) Sockets() (map[string]backend.SocketFile, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record(Call{Op: OpSockets}); err != nil {
+		return nil, err
+	}
+	return maps.Clone(f.files), nil
+}
+
+// Foreground returns what SetForeground gave each session.
+func (f *Fake) Foreground(sessions []backend.Session) (map[string]backend.Process, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record(Call{Op: OpForeground}); err != nil {
+		return nil, err
+	}
+	programs := map[string]backend.Process{}
+	for _, s := range sessions {
+		if p := f.programs[s.Name]; p != (backend.Process{}) {
+			programs[s.Name] = p
+		}
+	}
+	return programs, nil
 }
 
 // WorkDir returns the Dir of a session just made that has one, as the driver
@@ -551,12 +659,16 @@ func (f *Fake) CommandBegins(shown string, start []string) bool {
 // holds mu.
 func (f *Fake) forget(name string) {
 	delete(f.sessions, name)
+	delete(f.files, name)
 	delete(f.history, name)
 	delete(f.leaders, name)
 	delete(f.clients, name)
+	delete(f.attached, name)
+	delete(f.programs, name)
 	delete(f.workDirs, name)
 	delete(f.reported, name)
 	delete(f.refusing, name)
+	f.hangUp(name, backend.ErrNoSuchSession)
 }
 
 // record records the call and returns the failure injected for its op. The

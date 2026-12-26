@@ -1,8 +1,8 @@
 // Package proctable reads this user's processes from the kernel: which are
 // running and which have exited, their parents, when each started, whether it
 // has a controlling terminal, the argv and environment each was exec'd with,
-// and the directory each works in. It reads them on darwin alone; elsewhere
-// every read fails with ErrUnsupported.
+// the directory each works in, and the Unix sockets each is connected to. It
+// reads them on darwin alone; elsewhere every read fails with ErrUnsupported.
 package proctable
 
 import (

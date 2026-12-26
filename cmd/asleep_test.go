@@ -59,7 +59,7 @@ func TestAsleepSessionsAreListedAfterTheRunningOnes(t *testing.T) {
 		got, err := pickerLister{ctx: t.Context(), b: fake}.ListSessions()
 
 		want := []tui.Session{
-			{Name: "api", Cwd: "/work/api"},
+			{Name: "api", Cwd: "/work/api", Created: joinCreated},
 			{Name: "notes", Dir: "/work/notes", Cwd: "/work/notes/drafts", Asleep: true},
 			{Name: "figures", Label: "Quarterly figures", Cwd: "/work/figures", Asleep: true},
 		}

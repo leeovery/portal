@@ -56,6 +56,7 @@ func productionGate(t *testing.T, latched, saverUp bool) (*backendtest.Fake, str
 var everyOp = []backendtest.Op{
 	backendtest.OpList, backendtest.OpSession, backendtest.OpExists, backendtest.OpCreate, backendtest.OpAttachCommand,
 	backendtest.OpKill, backendtest.OpDetach, backendtest.OpHistory, backendtest.OpLeaderEnv, backendtest.OpAttachClients,
+	backendtest.OpAttached, backendtest.OpSockets, backendtest.OpListen, backendtest.OpForeground,
 }
 
 func TestProductionGate_WarmPathReadsTheSaverOnce(t *testing.T) {

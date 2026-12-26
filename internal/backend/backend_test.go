@@ -9,14 +9,6 @@ import (
 )
 
 func TestSession(t *testing.T) {
-	t.Run("it is attached only while a client is attached", func(t *testing.T) {
-		for clients, want := range map[int]bool{0: false, 1: true, 3: true} {
-			if got := (backend.Session{Clients: clients}).Attached(); got != want {
-				t.Errorf("Attached() with %d clients = %v, want %v", clients, got, want)
-			}
-		}
-	})
-
 	t.Run("it claims no answer from the backend at its zero value", func(t *testing.T) {
 		if (backend.Session{Name: "a"}).Answered {
 			t.Error("a Session built with only a Name reads as answered")

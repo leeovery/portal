@@ -2,7 +2,6 @@ package state
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"time"
@@ -33,20 +32,7 @@ func (f LapsingFlag) Path(dir, name string) (string, error) { return f.flag.Path
 
 // Set raises the session's flag, its life beginning afresh, whether or not it
 // was up.
-func (f LapsingFlag) Set(dir, name string) error {
-	path, err := f.Path(dir, name)
-	if err != nil {
-		return err
-	}
-	if err := f.flag.Set(dir, name); err != nil {
-		return err
-	}
-	now := time.Now()
-	if err := os.Chtimes(path, now, now); err != nil {
-		return fmt.Errorf("set flag: %w", err)
-	}
-	return nil
-}
+func (f LapsingFlag) Set(dir, name string) error { return f.flag.stamp(dir, name, time.Now()) }
 
 // Clear lowers the session's flag, reporting whether its file was there.
 func (f LapsingFlag) Clear(dir, name string) (bool, error) { return f.flag.Clear(dir, name) }

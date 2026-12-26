@@ -161,8 +161,7 @@ func (c *conn) hangupAfter(t tag) error {
 	return err
 }
 
-// connect dials the socket of a directory entry. A refusal that takes the
-// process table to judge gets a scan of its own.
+// connect dials the socket of a directory entry.
 func (b *Backend) connect(ctx context.Context, entry string) (*conn, error) {
 	c, err := dial(ctx, b.path(entry))
 	if err == nil {
@@ -170,8 +169,7 @@ func (b *Backend) connect(ctx context.Context, entry string) (*conn, error) {
 	}
 	marked, judged := b.dialFailure(entry, err)
 	if !judged {
-		held, _ := b.holders(ctx, []string{entry})
-		return nil, refused(err, held[entry])
+		return nil, refused(err, b.holding(ctx, entry))
 	}
 	return nil, marked
 }

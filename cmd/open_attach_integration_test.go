@@ -252,13 +252,13 @@ func (w *portalWorld) awaitClients(t *testing.T, name string, want int) {
 	awaitClientsOn(t, w.b, name, want)
 }
 
-// awaitClientsOn waits for b's session name to have want clients attached.
+// awaitClientsOn waits for b's session name to have want terminals attached.
 func awaitClientsOn(t *testing.T, b *zmx.Backend, name string, want int) {
 	t.Helper()
 	var got int
 	if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool {
-		s, err := b.Session(t.Context(), name)
-		got = s.Clients
+		attached, err := b.Attached()
+		got = attached[name]
 		return err == nil && got == want
 	}) {
 		t.Fatalf("session %s has %d clients, want %d", name, got, want)

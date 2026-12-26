@@ -4,17 +4,19 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/creack/pty"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"golang.org/x/sys/unix"
 )
 
-// Client is a zmx attach client with no terminal. It stays attached until zmx
-// detaches it or the test ends.
+// Client is a zmx attach client on a terminal of its own, though it reads and
+// writes pipes. It stays attached until zmx detaches it or the test ends.
 type Client struct {
 	stdin io.WriteCloser
 	// unread is the read end of the client's stdin, held to ask whether it
@@ -50,7 +52,17 @@ func Run(t *testing.T, attach backend.Command) *Client {
 		t.Fatalf("%q: %v", attach.Argv, err)
 	}
 	cmd.Stdin = unread
-	if err := cmd.Start(); err != nil {
+	terminal, tty, err := pty.Open()
+	if err != nil {
+		t.Fatalf("%q: %v", attach.Argv, err)
+	}
+	// The first of ExtraFiles is the child's descriptor 3.
+	cmd.ExtraFiles = []*os.File{tty}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 3}
+	err = cmd.Start()
+	_ = tty.Close()
+	if err != nil {
+		_ = terminal.Close()
 		_ = unread.Close()
 		_ = stdin.Close()
 		t.Fatalf("%q: %v", attach.Argv, err)
@@ -63,6 +75,7 @@ func Run(t *testing.T, attach backend.Command) *Client {
 			_ = cmd.Process.Kill()
 			t.Errorf("%q outlived its stdin", attach.Argv)
 		}
+		_ = terminal.Close()
 		_ = unread.Close()
 	})
 	return c

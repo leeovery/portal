@@ -44,6 +44,13 @@ type Subject interface {
 	// SetNow makes the backend take now for the time as it tells how long ago
 	// a session was made.
 	SetNow(now time.Time)
+	// HoldPrinting holds an answering session under name, as Hold does, and
+	// returns what has its program print what it is given, and nothing else.
+	HoldPrinting(t *testing.T, name string) func(printed string)
+	// Ask has the program of a session HoldPrinting holds ask its terminal for
+	// its device attributes, and returns the answer it reads, "" for none.
+	// Contract asks it only of a subject that can show TerminalAnswers.
+	Ask(t *testing.T, session string) string
 	// Lead makes a client attached by an attach command that Track marked
 	// with variable=value lead the held session, answering, and returns once
 	// it does.
@@ -116,6 +123,9 @@ const (
 	// OtherProtocols is a Create that brings its session up speaking a
 	// protocol the backend doesn't.
 	OtherProtocols
+	// TerminalAnswers is answering what a program asks its terminal, while none
+	// is attached.
+	TerminalAnswers
 )
 
 // perSession is each call but Exists that acts on one held session, Kill last
@@ -165,6 +175,8 @@ func Contract(t *testing.T, newSubject func(t *testing.T) Subject) {
 	t.Run("an attach from inside a session", func(t *testing.T) { switchContract(t, newSubject) })
 	t.Run("the client leading a session", func(t *testing.T) { leaderContract(t, newSubject) })
 	t.Run("a session's directory", func(t *testing.T) { dirContract(t, newSubject) })
+	t.Run("the terminals attached to a session", func(t *testing.T) { attachedContract(t, newSubject) })
+	t.Run("a listener", func(t *testing.T) { listenContract(t, newSubject) })
 }
 
 func answeringContract(t *testing.T, newSubject func(t *testing.T) Subject) {
@@ -459,7 +471,7 @@ func creatingContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 
 		got := listed(t, b, "made")
 		assertListing(t, got, backend.Session{Name: "made", Answered: true, Dir: realDir(t, dir), Command: "sleep 1000"})
-		if made.Clients, got.Clients = 0, 0; made != got {
+		if made != got {
 			t.Errorf("Create returned %+v, want the session as List reports it, %+v", made, got)
 		}
 		if exists, err := b.Exists(ctx, "made"); err != nil || !exists {
@@ -947,6 +959,17 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 			if got, err := b.WorkDirs(ctx, []backend.Work{{Session: session, Program: program}}); err != nil || len(got) != 0 {
 				t.Errorf("WorkDirs with program %d = %v, %v; want it left out", program, got, err)
 			}
+		}
+	})
+
+	t.Run("Foreground is the program a session's work runs in", func(t *testing.T) {
+		s := newSubject(t)
+		s.HoldWorkingIn(t, "work", realDir(t, t.TempDir()))
+		working := listed(t, s.Backend(), "work")
+
+		got, err := s.Backend().Foreground([]backend.Session{working, {Name: "silent"}})
+		if program := got["work"]; err != nil || len(got) != 1 || program.PID <= 0 || program.Started.IsZero() {
+			t.Errorf("Foreground = %+v, %v; want work's program alone, with its pid and its start", got, err)
 		}
 	})
 

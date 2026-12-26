@@ -35,14 +35,24 @@ var aTerminal = []backend.ClientProcess{{PID: 4242, Env: []string{"ZMX_DIR=/tmp/
 // raw zmx attach on zmx's default list answers.
 var aLeader = backend.ClientEnv{{Name: "SSH_CONNECTION", Unset: true}}
 
-// terminalOn is a Fake holding name with a terminal attached: the process
-// table shows its zmx attach, and the session counts it among its clients.
-// A detach leaves the process listed a moment, as zmx attach takes a moment
-// to exit, while the session counts it no more.
+// terminalOn is a Fake holding name with a terminal attached. A detach leaves
+// its process listed a moment, as zmx attach takes a moment to exit, though it
+// is attached no more.
 func terminalOn(name string) *backendtest.Fake {
-	f := backendtest.New(backend.Session{Name: name, Clients: 1})
+	f := backendtest.New(backend.Session{Name: name})
 	f.SetAttachClients(name, aTerminal)
+	f.SetAttached(name, 1)
 	return f
+}
+
+// terminalsOn is how many terminals are attached to the session.
+func terminalsOn(t *testing.T, b backend.Backend, name string) int {
+	t.Helper()
+	attached, err := b.Attached()
+	if err != nil {
+		t.Fatalf("Attached = %v", err)
+	}
+	return attached[name]
 }
 
 // reconnecting is a Fake whose terminal connects again after each of its
@@ -62,7 +72,7 @@ func (b *reconnecting) Detach(ctx context.Context, name string) error {
 	}
 	if b.forever || b.again > 0 {
 		b.again--
-		b.Add(backend.Session{Name: name, Clients: 1})
+		b.SetAttached(name, 1)
 	}
 	return nil
 }
@@ -95,7 +105,7 @@ func TestTake(t *testing.T) {
 		pinWhere(t)
 		fake := terminalOn(takenSession)
 		runners := &runnersFake{onTake: func(session string) (int, error) {
-			fake.Add(backend.Session{Name: session})
+			fake.SetAttached(session, 0)
 			return 1, nil
 		}}
 
@@ -141,8 +151,12 @@ func TestTake(t *testing.T) {
 		fake func() *backendtest.Fake
 	}{
 		{"a session with nothing attached", func() *backendtest.Fake { return backendtest.New(backend.Session{Name: takenSession}) }},
-		{"a session only readers are connected to", func() *backendtest.Fake {
-			return backendtest.New(backend.Session{Name: takenSession, Clients: 2})
+		{"a session the daemon's listener alone is connected to", func() *backendtest.Fake {
+			f := backendtest.New(backend.Session{Name: takenSession})
+			if _, err := f.Listen(context.Background(), takenSession); err != nil {
+				t.Fatalf("Listen = %v", err)
+			}
+			return f
 		}},
 		{"a session a zmx attach zmx switched elsewhere still names", func() *backendtest.Fake {
 			f := backendtest.New(backend.Session{Name: takenSession})
@@ -165,7 +179,7 @@ func TestTake(t *testing.T) {
 	t.Run("a client zmx switched onto the session holds the one it leads, and not the one its process still names", func(t *testing.T) {
 		pinWhere(t)
 		const left = "blog-c3d4"
-		fake := backendtest.New(backend.Session{Name: left}, backend.Session{Name: takenSession, Clients: 1})
+		fake := backendtest.New(backend.Session{Name: left}, backend.Session{Name: takenSession})
 		fake.SetAttachClients(left, aTerminal)
 		fake.SetLeaderEnv(takenSession, aLeader)
 		runners := &runnersFake{}
@@ -195,7 +209,7 @@ func TestTake(t *testing.T) {
 
 	t.Run("a leader it can't read, and no terminal the table shows, detaches nothing, saying so", func(t *testing.T) {
 		sink := logtest.Install(t)
-		fake := backendtest.New(backend.Session{Name: takenSession, Clients: 1})
+		fake := backendtest.New(backend.Session{Name: takenSession})
 		fake.Fail(backendtest.OpLeaderEnv, backend.ErrTimeout)
 
 		takeThenAttach(t, takingConnector(fake, &runnersFake{}, takeWait), takenSession)
@@ -228,8 +242,8 @@ func TestTake(t *testing.T) {
 		if n := detaches(b.Fake); n != 2 {
 			t.Errorf("detached %d times, want again for the terminal that came back", n)
 		}
-		if s, _ := b.Session(context.Background(), takenSession); s.Attached() {
-			t.Error("the take returned with a terminal still on the session")
+		if n := terminalsOn(t, b, takenSession); n != 0 {
+			t.Errorf("the take returned with %d terminals still on the session", n)
 		}
 	})
 
@@ -258,9 +272,8 @@ func TestTake(t *testing.T) {
 		fail         func(*backendtest.Fake, *runnersFake)
 	}{
 		{"terminals it can't read", "read", func(f *backendtest.Fake, _ *runnersFake) {
-			f.Fail(backendtest.OpAttachClients, backend.ErrUnreadableClient)
+			f.Fail(backendtest.OpAttached, backend.ErrUnreadableClient)
 		}},
-		{"a session it can't read", "read", func(f *backendtest.Fake, _ *runnersFake) { f.Fail(backendtest.OpSession, backend.ErrTimeout) }},
 		{"a record it can't write", "record", func(_ *backendtest.Fake, r *runnersFake) { r.recordErr = errors.New("disk full") }},
 		{"a detach that fails", "detach", func(f *backendtest.Fake, _ *runnersFake) { f.Fail(backendtest.OpDetach, backend.ErrTimeout) }},
 		{"a take lock it can't have", "lock", func(_ *backendtest.Fake, r *runnersFake) { r.lockErr = errors.New("lock held past the bound") }},
@@ -282,7 +295,7 @@ func TestTake(t *testing.T) {
 
 	t.Run("terminals it can't read detach nothing", func(t *testing.T) {
 		fake := terminalOn(takenSession)
-		fake.Fail(backendtest.OpAttachClients, backend.ErrUnreadableClient)
+		fake.Fail(backendtest.OpAttached, backend.ErrUnreadableClient)
 		runners := &runnersFake{}
 
 		takeThenAttach(t, takingConnector(fake, runners, takeWait), takenSession)
@@ -294,7 +307,7 @@ func TestTake(t *testing.T) {
 
 	t.Run("a take that fails still attaches", func(t *testing.T) {
 		fake, rec := stageAttach(t, takenSession)
-		fake.Fail(backendtest.OpAttachClients, backend.ErrUnreadableClient)
+		fake.Fail(backendtest.OpAttached, backend.ErrUnreadableClient)
 		rec.runners.lockErr = errors.New("lock held past the bound")
 
 		if err := openSession(contextCommand(), takenSession); err != nil {
@@ -372,8 +385,8 @@ func TestTake_BeforeEveryAttach(t *testing.T) {
 		rec := &attachRecorder{}
 		withOpenDeps(t, OpenDeps{Execer: rec, Runner: rec.Run, Runners: &rec.runners})
 		rec.answer(runResult{ended: func() {
-			if s, _ := fake.Session(context.Background(), takenSession); len(rec.runners.takes) != 1 || detaches(fake) != 2 || s.Attached() {
-				t.Errorf("at the attach: takes %v, %d detaches, attached %v; want the take done", rec.runners.takes, detaches(fake), s.Attached())
+			if n := terminalsOn(t, fake, takenSession); len(rec.runners.takes) != 1 || detaches(fake) != 2 || n != 0 {
+				t.Errorf("at the attach: takes %v, %d detaches, %d terminals; want the take done", rec.runners.takes, detaches(fake), n)
 			}
 		}})
 
@@ -462,9 +475,9 @@ func TestTake_Lock(t *testing.T) {
 	})
 
 	t.Run("its wait outlasts another take's longest hold", func(t *testing.T) {
-		hold := runnerreg.AskBound() + 2*saverhost.ReadCeiling + saverhost.DetachCeiling + 2*takeWait
+		hold := runnerreg.AskBound() + saverhost.ReadCeiling + saverhost.DetachCeiling + 2*takeWait
 		if got := takeLockWait(); got <= hold {
-			t.Errorf("takeLockWait() = %s, want past the %s a take holds its lock for at most: its asks, its first reads, its detach, and its two waits", got, hold)
+			t.Errorf("takeLockWait() = %s, want past the %s a take holds its lock for at most: its asks, its first read, its detach, and its two waits", got, hold)
 		}
 	})
 
@@ -540,8 +553,7 @@ func TestTake_Landing(t *testing.T) {
 		after func(*backendtest.Fake)
 	}{
 		{"another terminal holds the session", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: takenSession, Clients: 1})
-			f.SetAttachClients(takenSession, aTerminal)
+			f.SetAttached(takenSession, 1)
 		}},
 		{"a client zmx switched onto the session from another leads it", func(f *backendtest.Fake) {
 			f.SetLeaderEnv(takenSession, aLeader)
@@ -573,7 +585,7 @@ func TestTake_Landing(t *testing.T) {
 		{"with the session gone, its end", dropEnded, func(f *backendtest.Fake) { f.Remove(takenSession) }},
 		{"the backend can't judge", dropUnjudged, func(f *backendtest.Fake) { f.Fail(backendtest.OpExists, backend.ErrTimeout) }},
 		{"whose terminals can't be read", dropUnjudged, func(f *backendtest.Fake) {
-			f.Fail(backendtest.OpAttachClients, backend.ErrUnreadableClient)
+			f.Fail(backendtest.OpAttached, backend.ErrUnreadableClient)
 		}},
 	} {
 		t.Run("a drop "+tc.name+" exits 0 to the shell", func(t *testing.T) {

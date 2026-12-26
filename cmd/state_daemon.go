@@ -64,6 +64,9 @@ type daemonDeps struct {
 	Projects *project.Store
 	// Hooks is the store the idle sweep prunes; nil prunes nothing.
 	Hooks *hooks.Store
+	// Hear hears what the sessions' agents are doing until its context ends, in
+	// a goroutine of its own; nil hears nothing.
+	Hear func(context.Context)
 	// RecordProjects records the project of each saved session that has none,
 	// until ctx is done; nil records none.
 	RecordProjects func(ctx context.Context)
@@ -155,10 +158,11 @@ func defaultDaemonRun(ctx context.Context, deps *daemonDeps) error {
 // then have ShutdownBound; past it the daemon ends without them, which their
 // atomic writes and the lock's release at exit make safe. A second signal ends
 // nothing: every shutdown sends one, zmx hanging its session up on the SIGTERM
-// the system sends them both.
+// the system sends them both. The daemon hears its sessions beside all of it.
 func (d *daemonDeps) runLoop(ctx context.Context, loop func(context.Context, *daemonDeps) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	heard := d.startHearing(ctx)
 	// Beside the loop, which asking git about each session would hold up. The
 	// daemon's end may cut it short: each record is one atomic write.
 	if d.RecordProjects != nil {
@@ -178,6 +182,7 @@ func (d *daemonDeps) runLoop(ctx context.Context, loop func(context.Context, *da
 	defer bound.Stop()
 	select {
 	case err := <-done:
+		awaitHearing(heard, bound.C)
 		return err
 	case <-bound.C:
 		d.logShutdown(false)
@@ -385,10 +390,11 @@ func newDaemonDeps(dir string, b backend.Backend, ticks <-chan time.Time, signal
 		Saver:    saver.New(saver.Config{Backend: b, StateDir: dir, Hooks: hookStore, Owners: commandOwner(), Now: time.Now}),
 		Projects: projectStore,
 		Hooks:    hookStore,
-		Ticks:    ticks,
+		Hear:     hearSessions(dir, b),
 		RecordProjects: func(ctx context.Context) {
 			projectRecorder(ctx, dir).RecordAll(ctx)
 		},
+		Ticks:         ticks,
 		PollEvery:     state.SandboxDuration(saver.PollEveryEnv, saver.PollEvery),
 		Signals:       signals,
 		ShutdownBound: shutdownBound,

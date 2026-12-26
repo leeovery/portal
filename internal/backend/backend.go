@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/leeovery/portal/internal/programstatus"
 )
 
 var (
@@ -110,9 +112,6 @@ type Session struct {
 	// Dir is the session's working directory, empty when the backend reports
 	// none it can name on this machine.
 	Dir string
-	// Clients counts the other clients connected to the session as it
-	// answered: attached terminals, and any reader that was mid-call.
-	Clients int
 	// PID is the process the session runs: its command or shell, not the
 	// backend's own process hosting it.
 	PID int
@@ -122,9 +121,6 @@ type Session struct {
 	// for the user's shell.
 	Command string
 }
-
-// Attached reports whether any client is attached.
-func (s Session) Attached() bool { return s.Clients > 0 }
 
 // PortalOwned reports whether the session is one of Portal's own. Listings
 // shown to the user hide these.
@@ -151,43 +147,25 @@ func AskAgain(ctx context.Context, b Backend, name string, wait func(context.Con
 }
 
 // Held reports whether a terminal holds name: b answers the environment of a
-// client leading it, or AttachClients shows a client on a terminal attached
-// to it while the session counts a client. Only an attach sends the backend
-// its environment: a reader (the saver's capture, a preview's read, a
-// listing's probe, a command run in the session) sends none, so even one the
-// backend makes the leader answers none, and no reader is an attach on a
-// terminal, so none holds a session. A Portal runner's client always tracks a
-// variable of its own and a raw attach tracks the backend's default list, so
-// each answers one; a raw one started with no variables to track answers
-// none, and holds the session only as AttachClients shows it. The leader
-// counts a client switched onto name from another session, whose process
-// still names the one it left; and that process holds the session it left
-// only while something else is connected there. Either way of holding it is
-// enough; what neither read can tell is an error.
+// client leading it, or Attached counts a terminal on it. Only an attach sends
+// the backend its environment: a reader (the saver's capture, a preview's read,
+// a listing's probe, the daemon's listener, a command run in the session) sends
+// none, so even one the backend makes the leader answers none, and none of them
+// is an attach, so none holds a session. A Portal runner's client always tracks
+// a variable of its own and a raw attach tracks the backend's default list, so
+// each answers one; a raw one started with no variables to track answers none,
+// and holds the session only as Attached counts it. Either way of holding it is
+// enough; what neither read can tell is an error, and no terminal.
 func Held(ctx context.Context, b Backend, name string) (bool, error) {
 	leader, leaderErr := b.LeaderEnv(ctx, name)
 	if len(leader) > 0 {
 		return true, nil
 	}
-	attached, err := attachedTerminal(ctx, b, name)
-	if attached {
+	attached, err := b.Attached()
+	if attached[name] > 0 {
 		return true, nil
 	}
 	return false, errors.Join(leaderErr, err)
-}
-
-// attachedTerminal reports whether AttachClients shows a client on a
-// terminal attached to name while the session counts a client.
-func attachedTerminal(ctx context.Context, b Backend, name string) (bool, error) {
-	terminals, err := b.AttachClients(name)
-	if err != nil || len(terminals) == 0 {
-		return false, err
-	}
-	s, err := b.Session(ctx, name)
-	if err != nil {
-		return false, err
-	}
-	return s.Attached(), nil
 }
 
 // Pause waits d, or until ctx ends, returning its cause then.
@@ -266,12 +244,45 @@ type ClientProcess struct {
 	Env []string
 }
 
+// Process names one process: its pid, and when it started, which tells it from a
+// later one given the same pid. The zero Process names none.
+type Process struct {
+	PID     int       `json:"pid"`
+	Started time.Time `json:"started"`
+}
+
+// Same reports whether p and q name one process.
+func (p Process) Same(q Process) bool { return p.PID == q.PID && p.Started.Equal(q.Started) }
+
 // Work is a session, as List answered it, whose work's directory is asked for.
 type Work struct {
 	Session Session
 	// Program is the process known to do the work, which nothing in the
 	// foreground of the session's terminal need be; 0 when none is known.
 	Program int
+}
+
+// SocketFile is one socket file, == to itself alone: a session made again under
+// a name has another.
+type SocketFile struct {
+	Device, Inode uint64
+	// Made is when it was made, in nanoseconds since the epoch: a filesystem may
+	// give an inode again.
+	Made int64
+}
+
+// Listening is a connection to a session that reads what the session prints.
+type Listening interface {
+	// Hear hands report each program's report of what it is doing that the
+	// session prints from here on, in order, until the connection ends, and
+	// returns why it did, never nil: the context's cause, ErrNoSuchSession once
+	// the session has ended, or anything else for a connection dropped, which
+	// Listen can make again. It reads without a pause but for report, which must
+	// not wait on anything: the backend keeps for the listener, without limit,
+	// whatever the session prints that it is yet to read.
+	Hear(report func(programstatus.Report)) error
+	// Close ends the connection.
+	Close() error
 }
 
 // Backend is the session backend. Every call that reaches the backend takes a
@@ -289,6 +300,10 @@ type Backend interface {
 	// spelling is a *HeldAsError; a session that does not answer is
 	// ErrTimeout, never a Session with only its name.
 	Session(ctx context.Context, name string) (Session, error)
+	// Sockets is the socket file of every session the backend may hold, Portal's
+	// own included, by name, asking none of them: so a session that doesn't
+	// answer is among them, and one whose daemon died, leaving its socket.
+	Sockets() (map[string]SocketFile, error)
 	// Exists reports whether the backend holds a live session of exactly this
 	// name. A session it can tell neither live nor gone is ErrTimeout.
 	Exists(ctx context.Context, name string) (bool, error)
@@ -327,6 +342,28 @@ type Backend interface {
 	// with. A process that might be one and can't be read fails the search
 	// with ErrUnreadableClient.
 	AttachClients(name string) ([]ClientProcess, error)
+	// Attached is how many terminals are attached to each session, those with
+	// none left out, as the processes and the connections each holds show it. It
+	// counts attaches alone, whoever asks, and none without a terminal: no
+	// reader's connection, nor the daemon's listener's, whether or not that daemon
+	// still runs. A terminal a Detach has just dropped may be counted for a
+	// moment. Where one that may be attached can't be read, it fails, with
+	// ErrUnreadableClient, beside what it could tell.
+	Attached() (map[string]int, error)
+	// Listen connects to the live session of exactly this name to hear what it
+	// prints from then on, until ctx ends or the session drops the connection,
+	// as it does every client's at a Detach. The session takes it for no
+	// terminal: the listener never leads it, sizes it or types into it, and what
+	// the backend answers a program for want of a terminal it still answers.
+	// The caller closes the Listening. It fails as Session does, but that a
+	// session which doesn't answer is still listened to.
+	Listen(ctx context.Context, name string) (Listening, error)
+	// Foreground is the program each of sessions runs in the foreground of its
+	// terminal, by name, in one read of the processes and asking no session: the
+	// process WorkDir reads the directory of. One at its shell is left out,
+	// since a shell is no program, and so is one with several in the foreground,
+	// as a pipeline has. It fails when no process can be read.
+	Foreground(sessions []Session) (map[string]Process, error)
 	// ReachEnv is what another process needs in its environment, as NAME=value
 	// entries, to reach the sessions this backend reaches.
 	ReachEnv() []string

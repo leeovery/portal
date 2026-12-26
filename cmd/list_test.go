@@ -38,10 +38,12 @@ func assertListed(t *testing.T, fake *backendtest.Fake) {
 
 func TestListCommand(t *testing.T) {
 	twoSessions := func() *backendtest.Fake {
-		return backendtest.New(
+		f := backendtest.New(
 			backend.Session{Name: "claude-lab", Dir: "/work/lab", Created: joinCreated},
-			backend.Session{Name: "flint-dev", Dir: "/work/flint", Clients: 2, Created: joinCreated},
+			backend.Session{Name: "flint-dev", Dir: "/work/flint", Created: joinCreated},
 		)
+		f.SetAttached("flint-dev", 2)
+		return f
 	}
 
 	t.Run("it prints names only when piped", func(t *testing.T) {

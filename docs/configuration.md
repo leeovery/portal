@@ -81,6 +81,8 @@ Saved sessions and scrollback for automatic restoration on reboot. It holds:
 | `sessions.json` | the session index: each session's label, directories, project and creation |
 | `scrollback/*.bin` | each session's saved scrollback, a file per creation |
 | `scrollback/*.screen` | the last screen of a full-screen program a session was running, for its [preview](picker.md#scrollback-preview), a file per creation |
+| `agents.json` | what each session's agent, and each part of its work, last [said it was doing](how-it-works.md#hearing-agents), since when, and which process said so |
+| `looked/` | when you last opened or left each session |
 | `daemon.pid`, `daemon.version` | liveness markers |
 | `bootstrapped` | the record that the last bootstrap finished |
 | `zmx-dir` | the zmx directory this state belongs to; see [The zmx directory](how-it-works.md#the-zmx-directory) |
@@ -157,4 +159,5 @@ Portal persists session scrollback to `~/.config/portal/state/` (override with `
   - each Portal command you run, with all its arguments, but for the few logged only [when they fail](#logging);
   - each resume command you register, and each one removed: by you, gone with its session, left with its agent, or swept as stale;
   - alias values and project paths.
+- **None of an agent's own words are recorded.** Of what an agent reports, Portal keeps [what it is doing](how-it-works.md#hearing-agents) and since when.
 - There is no per-session opt-out: a session's scrollback, or its full-screen program's screen, is saved whenever it changes, at most once a minute.

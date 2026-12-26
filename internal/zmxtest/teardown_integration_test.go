@@ -3,6 +3,7 @@
 package zmxtest
 
 import (
+	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -52,6 +53,9 @@ func TestTeardown(t *testing.T) {
 		}
 		if !rec.Failed() || !strings.Contains(rec.Report(), "survived their kill") {
 			t.Errorf("teardown reported %s, want the surviving daemon", rec.Report())
+		}
+		if waited := fmt.Sprintf("child of %d, is ", daemon); !strings.Contains(rec.Report(), waited) || !strings.Contains(rec.Report(), `running ["sleep" "1000"]`) {
+			t.Errorf("teardown reported %s, want what the daemon would wait for named", rec.Report())
 		}
 		if alive(daemon) {
 			_ = Signal(b, daemon, syscall.SIGKILL)

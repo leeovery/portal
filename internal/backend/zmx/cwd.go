@@ -100,6 +100,21 @@ func (b *Backend) WorkDirs(ctx context.Context, works []backend.Work) (map[strin
 	return dirs, nil
 }
 
+// Foreground reads the process table once for all of sessions.
+func (b *Backend) Foreground(sessions []backend.Session) (map[string]backend.Process, error) {
+	jobs, err := b.processes.jobs()
+	if err != nil {
+		return nil, fmt.Errorf("find the programs the sessions run: %w", err)
+	}
+	programs := map[string]backend.Process{}
+	for _, s := range sessions {
+		if p, ok := jobs.foreground(s.PID); ok {
+			programs[s.Name] = p
+		}
+	}
+	return programs, nil
+}
+
 // dirOf is w's directory, "" for none: the one its session records when that
 // was just made, its Program known or not, or else the one jobs finds. One
 // just made that records none has none here, though WorkDir looks it up: the
@@ -211,20 +226,42 @@ func (j jobs) dirOf(w backend.Work) (string, error) {
 	return j.workDir(w.Session.PID)
 }
 
-// workDir walks from pid, the session's program, down each shell's foreground
-// job, and reads the directory of the process it stops at: a shell with no
-// child on the way to the foreground group of the program's terminal, or
-// several, as a pipeline has, or any process that is not a shell. A child on
-// the way is one in that group, or the ancestor of one, as a shell nested in
-// another's job is; so a job in a group of its own, stopped or in the
-// background, a zombie or a process exiting is not followed. When the
-// directory of the process it stops at can't be read, it is the deepest one on
-// the way that can. A listing holds no cycle, but the walk takes at most a step
-// per process all the same.
+// workDir is the directory of the process walk stops at from pid, the session's
+// program. When that can't be read, it is the deepest one on the way that can.
 func (j jobs) workDir(pid int) (string, error) {
 	if pid <= 0 {
 		return "", errNoProgram
 	}
+	var dir string
+	var err error
+	for _, pid := range slices.Backward(j.walk(pid)) {
+		if dir, err = j.cwd(pid); err == nil && dir != "" {
+			return dir, nil
+		}
+	}
+	return "", err
+}
+
+// foreground is the program in the foreground of the terminal of pid, the
+// session's own: the process walk stops at, unless that is a shell or has gone.
+func (j jobs) foreground(pid int) (backend.Process, bool) {
+	walked := j.walk(pid)
+	p, listed := j.byPID[walked[len(walked)-1]]
+	if !listed || p.Gone || p.Shell() {
+		return backend.Process{}, false
+	}
+	return backend.Process{PID: p.PID, Started: p.Started}, true
+}
+
+// walk goes from pid, the session's program, down each shell's foreground job,
+// and is each process on the way. It stops at a shell with no child on the way
+// to the foreground group of the program's terminal, or several, as a pipeline
+// has, or at any process that is not a shell. A child on the way is one in that
+// group, or the ancestor of one, as a shell nested in another's job is; so a job
+// in a group of its own, stopped or in the background, a zombie or a process
+// exiting is not followed. A listing holds no cycle, but the walk takes at most
+// a step per process all the same.
+func (j jobs) walk(pid int) []int {
 	onTheWay := j.towardsForeground(j.byPID[pid])
 	walked := []int{pid}
 	for range len(j.procs) {
@@ -235,14 +272,7 @@ func (j jobs) workDir(pid int) (string, error) {
 		pid = next.PID
 		walked = append(walked, pid)
 	}
-	var dir string
-	var err error
-	for _, pid := range slices.Backward(walked) {
-		if dir, err = j.cwd(pid); err == nil && dir != "" {
-			return dir, nil
-		}
-	}
-	return "", err
+	return walked
 }
 
 // towardsForeground is every process on the way to the foreground group of

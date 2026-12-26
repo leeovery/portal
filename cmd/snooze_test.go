@@ -14,12 +14,14 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/attachkeys"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/runnerreg"
@@ -75,6 +77,74 @@ func assertSnoozed(t *testing.T, fake *backendtest.Fake, dir string) {
 	}
 }
 
+func TestPickerSnoozerAsksOnlyOfAnAgentAtWork(t *testing.T) {
+	program := thisProcess(t)
+	gone := program
+	gone.Started = gone.Started.Add(-time.Hour)
+	heard := func(state programstatus.State, program backend.Process) agents.Records {
+		return agents.Records{"api-x7Kd9a": heardRecord(state, joinCreated, program)}
+	}
+	for _, tc := range []struct {
+		name   string
+		staged agents.Records
+		of     tui.Session
+		want   bool
+	}{
+		{"at work", heard(programstatus.Working, program), tui.Session{Created: joinCreated, PID: 4242}, true},
+		{"asking", heard(programstatus.Blocked, program), tui.Session{Created: joinCreated, PID: 4242}, false},
+		{"finished", heard(programstatus.Done, program), tui.Session{Created: joinCreated, PID: 4242}, false},
+		{"idle", heard(programstatus.Idle, program), tui.Session{Created: joinCreated, PID: 4242}, false},
+		{"gone, its pid another program's since", heard(programstatus.Working, gone), tui.Session{Created: joinCreated, PID: 4242}, false},
+		{"at work in an earlier session of the name", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(time.Minute), PID: 4243}, false},
+		{"none", nil, tui.Session{Created: joinCreated, PID: 4242}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stageAgents(t, isolateStateDir(t), tc.staged)
+			// It asks no backend: the picker asks as the key is pressed.
+			z := &pickerSnoozer{}
+			tc.of.Name = "api-x7Kd9a"
+
+			if got := z.Working(tc.of); got != tc.want {
+				t.Errorf("Working = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("a states file that can't be read asks nothing", func(t *testing.T) {
+		if err := os.WriteFile(agents.Path(isolateStateDir(t)), []byte("{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if (&pickerSnoozer{}).Working(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}) {
+			t.Error("Working = true, want false")
+		}
+	})
+}
+
+// heardRecord is of the session created at joinCreated and running 4242, whose
+// program reported state at at.
+func heardRecord(state programstatus.State, at time.Time, program backend.Process) agents.Record {
+	r := agents.Record{Created: joinCreated, PID: 4242, Program: program}
+	r.Said.Apply(programstatus.Report{State: state}, at)
+	return r
+}
+
+// thisProcess stands in for a running agent.
+func thisProcess(t *testing.T) backend.Process {
+	t.Helper()
+	p, err := proctable.Read(os.Getpid())
+	if err != nil {
+		t.Fatalf("read the test's own process: %v", err)
+	}
+	return backend.Process{PID: p.PID, Started: p.Started}
+}
+
+func stageAgents(t *testing.T, dir string, records agents.Records) {
+	t.Helper()
+	if err := agents.Write(dir, records); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPickerSnoozer(t *testing.T) {
 	t.Run("it puts the session to sleep", func(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
@@ -83,13 +153,6 @@ func TestPickerSnoozer(t *testing.T) {
 			t.Fatalf("Snooze: %v", err)
 		}
 		assertSnoozed(t, fake, dir)
-	})
-
-	t.Run("no agent is known to be working, so none is asked about", func(t *testing.T) {
-		z, s := snoozable(backendtest.New())
-		if z.Working(s) {
-			t.Error("Working = true, want false until something hears the agents")
-		}
 	})
 
 	t.Run("one that fails is told by its label, and logged", func(t *testing.T) {

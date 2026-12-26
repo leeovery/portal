@@ -3,6 +3,8 @@
 package cmd_test
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,9 +13,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/shellquote"
 )
@@ -78,6 +82,23 @@ func runStandInAgent(dir string) error {
 			}
 		case "nest":
 			err = nestStandInAgent(dir)
+		case "report":
+			if err = reportDoing(with); err == nil {
+				err = say(dir, "report "+with)
+			}
+		case "flood":
+			if err = flood(with); err == nil {
+				err = say(dir, "flood")
+			}
+		case "support":
+			var answered []byte
+			if answered, err = askSupport(); err == nil {
+				err = say(dir, fmt.Sprintf("support %q", answered))
+			}
+		case "crash":
+			if err = say(dir, "crash"); err == nil {
+				err = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+			}
 		default:
 			err = fmt.Errorf("asked to %q", data)
 		}
@@ -140,6 +161,60 @@ func nestStandInAgent(dir string) error {
 		return err
 	}
 	return say(dir, "nest "+strings.Join(strings.Fields(string(said)), " "))
+}
+
+// reportDoing prints the report of what the agent is doing, body its words.
+func reportDoing(body string) error {
+	_, err := os.Stdout.WriteString("\x1b]7501;" + body + "\x1b\\")
+	return err
+}
+
+// flood prints without pause for as long as took says, a report between each
+// screenful, and last that the agent is done.
+func flood(took string) error {
+	lasts, err := time.ParseDuration(took)
+	if err != nil {
+		return err
+	}
+	screenful := strings.Repeat(strings.Repeat("flood ", 13)+"\r\n", 24)
+	for i, end := 0, time.Now().Add(lasts); time.Now().Before(end); i++ {
+		if err := reportDoing([]string{"state=working", "state=idle"}[i%2] + ":message=" + base64.StdEncoding.EncodeToString([]byte(screenful))); err != nil {
+			return err
+		}
+		if _, err := os.Stdout.WriteString(screenful); err != nil {
+			return err
+		}
+	}
+	return reportDoing("state=done")
+}
+
+// The two questions askSupport asks. An answer to the second runs from \x1b[? to
+// a c.
+const (
+	asksSupport  = "\x1b]7501;?\x1b\\"
+	asksTerminal = "\x1b[c"
+)
+
+// askSupport asks whether what the agent reports is read, then the question
+// every terminal answers, as an agent does as it starts, and returns all that
+// answered.
+func askSupport() ([]byte, error) {
+	was, err := term.MakeRaw(os.Stdin.Fd())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = term.Restore(os.Stdin.Fd(), was) }()
+	if _, err := os.Stdout.WriteString(asksSupport + asksTerminal); err != nil {
+		return nil, err
+	}
+	var answered []byte
+	for buf := make([]byte, 1); !bytes.Contains(answered, []byte("\x1b[?")) || !bytes.HasSuffix(answered, []byte("c")); {
+		if _, err := os.Stdin.Read(buf); err != nil {
+			return nil, err
+		}
+		answered = append(answered, buf...)
+	}
+	return answered, nil
 }
 
 func standInLine(dir, exe string) string {
@@ -219,6 +294,13 @@ func (a *standIn) open(t *testing.T, args ...string) {
 // ask has the agent do what, and returns what it said once it had.
 func (a *standIn) ask(t *testing.T, what string) string {
 	t.Helper()
+	a.tell(t, what)
+	return a.hear(t)
+}
+
+// tell has the agent do what, which hear waits for.
+func (a *standIn) tell(t *testing.T, what string) {
+	t.Helper()
 	do := filepath.Join(a.dir, standInDo)
 	if err := os.WriteFile(do+".new", []byte(what), 0o600); err != nil {
 		t.Fatal(err)
@@ -226,7 +308,6 @@ func (a *standIn) ask(t *testing.T, what string) string {
 	if err := os.Rename(do+".new", do); err != nil {
 		t.Fatal(err)
 	}
-	return a.hear(t)
 }
 
 // hear waits for the next line the agent says.
