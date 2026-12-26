@@ -91,8 +91,8 @@ Alacritty:
 }
 ```
 
-For another terminal, look in its own documentation for how to open a window that runs
-a command.
+We took this from Alacritty's own options and haven't run it. For another terminal, look
+in its own documentation for how to open a window that runs a command.
 
 ### `script`: a script of yours
 

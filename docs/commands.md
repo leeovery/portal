@@ -81,7 +81,7 @@ x work 'api-*' ~/new
 | It finds | What `x` does |
 |---|---|
 | One match | Opens it, bringing it back first if it's asleep |
-| One match, but a session's folder hasn't answered in 2 seconds | Opens the picker finding by the term, since that folder could change what matches |
+| One match, when Portal can't tell that no other matches | Opens the picker finding by the term |
 | Several, or none | Opens the picker finding by the term |
 
 `x /` opens the picker with its finding box empty and ready. `x /tmp` is a search too, though `/tmp` is a folder: for a session there, type `x -p /tmp`. A search takes nothing else on its line. See [Searching your sessions](sessions.md#searching-your-sessions).
@@ -137,13 +137,13 @@ The long form is for scripts and agents to read too. Its columns are four spaces
 |---|---|
 | 1. Name | The session's name, which never changes |
 | 2. Label | Its [label](sessions.md#labels), or its name when it has none |
-| 3. Terminal | `attached` while a terminal has it open, else `detached` |
+| 3. Terminal | `attached` while a terminal has it open, else `detached`. `-` for a session that isn't answering |
 | 4. Folder | The directory Portal made it in, or the one its work was last in when Portal didn't make it |
-| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, `finished` or `idle`. `shell` when nothing has said, whatever runs there: a build, or an agent Portal can't hear. `asleep` for a [sleeping session](sessions.md#sleeping-sessions) |
-| 6. Started | When it was made, or last brought back |
+| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, `finished` or `idle`. `shell` when nothing has said, whatever runs there: a build, or an agent Portal can't hear. `asleep` for a [sleeping session](sessions.md#sleeping-sessions), and `not answering` for one that doesn't answer Portal |
+| 6. Started | When it was made, or last brought back. `-` for one not answering |
 | 7. Last used | When a terminal last opened or left it: the moment of the listing while one has it open |
 
-Times are UTC, as `2026-10-30T09:15:00Z`. A column Portal doesn't know holds `-`. A session that doesn't answer has its name, then `not answering`, and nothing more. A label or folder never shifts the columns after it: a newline, a tab, or a run of four spaces in one is shown as fewer spaces.
+Times are UTC, as `2026-10-30T09:15:00Z`. A column Portal doesn't know holds `-`. A label or folder never shifts the columns after it: a newline, a tab, or a run of four spaces in one is shown as fewer spaces.
 
 ### `xctl start`
 

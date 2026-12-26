@@ -29,7 +29,8 @@ bash, look in both ~/.bash_profile and ~/.bashrc.
 
 In zsh, put it below compinit if the profile runs that, or Tab completes nothing. In
 bash, put it in ~/.bashrc instead if ~/.bash_profile sources that: a terminal on a Mac
-reads ~/.bash_profile alone as it opens.
+reads only the first there is of ~/.bash_profile, ~/.bash_login and ~/.profile, so if
+the user has one of the others and no ~/.bash_profile, put it there.
 
 If x is taken, --cmd p after the shell's name gives p and pctl instead. The
 functions are there from the next shell the user starts.

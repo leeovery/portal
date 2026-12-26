@@ -20,7 +20,7 @@ This page shows where to look when Portal doesn't do what you expect. It starts 
 - **`Couldn't snooze <label>`, or a session `was left running`:** the line says why, and [Snoozing a session](sessions.md#snoozing-a-session) has what each reason means.
 - **A message as Portal starts, a warning or a stop:** see [Messages as Portal starts](#messages-as-portal-starts).
 - **Sessions missing after a reboot:** search the logs; see [After a reboot](#after-a-reboot). [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt) has the rules.
-- **`x /term` opens the picker though one session matches:** a folder of one of your sessions didn't answer within 2 seconds. See [Searching your sessions](sessions.md#searching-your-sessions).
+- **`x /term` opens the picker though one session matches:** Portal couldn't tell that no other does. See [Searching your sessions](sessions.md#searching-your-sessions).
 - **A resume command gone:** the log holds it; see [Getting a removed command back](#getting-a-removed-command-back).
 - **Stale hooks or projects:** run `xctl doctor --fix`; see [`doctor --fix`](#doctor---fix). It deletes every log from before today, so search the logs for anything you've lost first.
 - **Portal stops, naming two directories:** a state directory belongs to one zmx directory. See [The zmx directory](how-it-works.md#the-zmx-directory).

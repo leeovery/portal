@@ -19,7 +19,7 @@ The TUI is one page: the list of your sessions. A scrollback preview opens besid
 
 ## Keys
 
-The lists move with the **arrows only**, with no vim or page-jump aliases. Press **`?`** on the list, or on a preview that has the whole screen, for a help modal listing its keys. A card names its own along its foot.
+The lists move with the **arrows only**, with no vim or page-jump aliases. The bottom line names the keys that work on the line you're on. Press **`?`** on the list, or on a preview that has the whole screen, for a help modal listing its keys. A card names its own along its foot.
 
 | Key | Action |
 |---|---|
@@ -42,7 +42,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. Press
 | `n` | [Start a session](#starting-a-session) |
 | `?` | Show the keys |
 | `q` | Quit |
-| `Esc` | Clear what you're finding by, show every group again after [one alone](#one-group-alone), or clear a [restart's band](#after-a-restart); with none of those, quit |
+| `Esc` | Clear what you're finding by, show every group again after [one alone](#one-group-alone), or clear a [restart's band](#after-a-restart) or a line saying what failed; with none of those, quit |
 
 ## Mouse and touch
 
@@ -83,7 +83,7 @@ A narrow terminal leaves out the word, then the place. The top right counts what
 | `·` | Its agent is idle |
 | `$` | Has no agent that Portal [hears](how-it-works.md#hearing-agents): it's a shell, or an agent that never says what it is doing |
 | `z` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
-| `!` | Isn't answering Portal |
+| `!` | Isn't answering Portal. It keeps its label and its place |
 
 Press **`s`** to change the order. Portal keeps the one in use, in [`prefs.json`](configuration.md#prefsjson):
 
@@ -99,9 +99,9 @@ The list can move just as you press a key or tap. What you press still goes to t
 
 Opening a session that sleeps brings it back, alone or among those picked with `m`.
 
-- **One that takes more than a moment** says `Opening <label>…` above the list. Moving to another session, or `Esc` once it says so, drops the open. A session already on its way back still wakes, but the picker stays.
-- **One that can't be brought back** leaves the list up, saying why.
-- **One that isn't answering** is asked again. If it still doesn't answer, nothing opens, and the picker says so.
+- **One that takes more than a moment** says `Opening <label>…` above the list. Moving to another session, pressing `m`, or `Esc` once it says so, drops the open. A session already on its way back still wakes, but the picker stays.
+- **One that isn't answering** is asked again before it is opened.
+- **One that can't be brought back, or still doesn't answer,** leaves the list up. The reason stays until you've had time to read it and pressed a key. An `Esc` then only answers it: the next one quits.
 
 ### After a restart
 
@@ -122,7 +122,7 @@ A group's heading counts its sessions in each state. Its sleeping sessions are f
 - **`g`** opens the [groups card](#the-groups-card), which shows them again.
 - On a heading or an asleep line, `Enter`, `z` and `k` do nothing.
 
-Portal remembers what you fold and hide. With no groups at all, everything is under `no group`, with a hint on making one.
+Portal remembers what you fold and hide. With no groups at all, everything is under `no group`, and a line says to press `g`, then `n`, to make one.
 
 ## Finding a session
 
@@ -134,7 +134,7 @@ The matches are one list, in the order by state has them, each saying where it l
 |---|---|
 | `↑` / `↓`, `Ctrl+↑` / `Ctrl+↓` | Move over the matches, while the letters go on typing |
 | `Enter` | Open the highlighted match |
-| `Tab` | Hand the keys back to the list, so `Space`, `z`, `k` and the rest work on the matches; `/` goes back to the box |
+| `Tab` | Hand the keys back to the list, so `Space`, `z`, `k` and the rest work on the matches. The bottom line then names them, and `/` goes back to the box |
 | `Esc` | Clear it, back to the list as it was |
 | `?` | Show the keys |
 
@@ -146,11 +146,13 @@ In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too
 
 It asks first when the session's [agent says it is working](how-it-works.md#hearing-agents), or anything it has started does, since a snooze would stop that. It asks too when Portal can't tell, as of a session that isn't answering. `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way.
 
-Leave the picker straight after `z` and Portal sees the snooze through first, saying so when it takes a while.
+Until the session is asleep, opening it or pressing `z` again only says that it is being snoozed. Quit straight after `z`, and Portal sees it through first, as it does [a kill](#killing-a-session).
 
 ## Killing a session
 
-`k` on the list asks to confirm before it kills the highlighted session: `y` kills it, and `Esc` keeps it. On a sleeping session it asks the same way before it deletes what was saved. A kill is final, as [`xctl kill`](commands.md#xctl-kill) is: see [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt).
+`k` on the list asks to confirm before it kills the highlighted session: `y` kills it, and `Esc` keeps it. On a sleeping session it asks the same way before it deletes what was saved. The highlight then moves to the next session at once. Until the one killed has gone, a key on it only says that it is being killed. A kill is final, as [`xctl kill`](commands.md#xctl-kill) is: see [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt).
+
+**Quit straight after a kill, a snooze or a rename,** and Portal sees it through, for six seconds at most in all. After a second it says what it is waiting for, and it says if anything failed or it gave up. Open another session instead, and it goes on beside that: if it fails, the next picker says so, or Portal as it exits.
 
 `Alt+Q` inside a session asks too, on a prompt with keys of its own; see [Keys in a session](sessions.md#keys-in-a-session).
 
@@ -181,8 +183,9 @@ Type to narrow the list: what you type can be part of a project's name, alias, g
 - Press `x` on an alias to remove it. One you have since pointed at another directory is kept, and the card says so.
 - A group chosen is set on this project alone, and saved as you leave the field. `Ctrl+C` before then drops it, as does an error that ends Portal.
 - `+ new` makes a group, or picks the one there is by the name you type.
+- A group another program has just renamed or deleted isn't made again: the card says it has gone.
 - `f` goes back to its folder's group, and the line under the groups says which that is.
-- `d` removes the project, after a prompt: Portal forgets its name and group. Its sessions, its aliases and your files stay, and so do the folders linked to its group.
+- `d` on the **Name** removes the project, after a prompt: Portal forgets its name and group. Its sessions, its aliases and your files stay, and so do the folders linked to its group.
 - Every edit saves with no separate confirm step, and `Esc` never discards saved work: it backs out the current edit or closes the card.
 
 **An edit Portal can't save** goes back to what it was, and a line above the card's keys says why. So does an alias that already names another directory, or one that [its line can't hold](configuration.md#aliases), such as a name with `=` in it. A new group's name stays in its box, for you to change.
@@ -284,8 +287,8 @@ Over the whole screen it has these too, and the list's other keys do nothing unt
 | Key | Action |
 |---|---|
 | `↑` / `↓` | Previous / next session in the list (wraps) |
-| `Enter` | Open this session |
-| `z` | Snooze this session, and go on to the next |
+| `Enter` | Open this session, or in [multi-select](#multi-select-and-new-windows) every one you've picked |
+| `z` | Snooze this session, and go on to the next. Not in multi-select |
 | `Space` / `Esc` | Back to the list |
 
 It shows the session's screen as its own terminal has it, from its left edge and its foot. A session at work in a wider terminal is cut at the edge of the box, never wrapped or scaled. Above the screen is up to 10,000 lines of history, all that zmx keeps. The box's title is the session's label, what it is doing, and how long it has been so.
@@ -324,7 +327,7 @@ What you've picked stays picked as you find, scroll, reorder, hide a group, [sho
 
 While the windows are opening, `Esc` or `Ctrl+C` stops the rest.
 
-Before any window opens, Portal asks each session picked whether it is there. If one has gone or isn't answering, nothing opens, and the line above the list names it. One that has gone is unpicked; one not answering stays picked, so `Enter` asks it again.
+Before any window opens, Portal asks each session picked whether it is there. If one has gone or isn't answering, nothing opens, and the line above the list names it, by its label. One that has gone is unpicked; one not answering stays picked, so `Enter` asks it again.
 
 Each window has 8 seconds to start attaching before Portal counts it as failed. If one fails, the windows that did open stay, and so does the picker. Only the sessions that opened are unpicked. The failed ones stay picked, as does the one meant for the picker's own window, so `Enter` again opens what's left.
 

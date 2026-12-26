@@ -61,7 +61,11 @@ A flag says which kind of target you mean, and nothing else is tried: `-s` a ses
 
 It looks for the term, whatever its case, in the label, name, directory, project and group of every session but the one you're in, running or asleep. That is what the picker's [finding box](picker.md#finding-a-session) looks in. The directory is the one Portal made the session in, with your home written `~`, so a session made outside Portal has none.
 
-**One match can still open the picker.** A folder of one of your sessions may not answer within 2 seconds, such as one on a drive that has gone. Its answer could change what matches, so Portal lets you choose.
+**One match can still open the picker,** for you to choose, when Portal can't tell that nothing else matches:
+
+- a folder of one of your sessions didn't answer within 2 seconds, such as one on a drive that has gone;
+- a session isn't answering, and nothing is recorded of where it lives;
+- Portal can't read your labels or your projects.
 
 **`x /`**, with no term, opens the picker with its finding box empty and ready.
 
@@ -127,8 +131,8 @@ One that was told to end and hasn't may still go to sleep, and one that stops an
 
 - If you had already left the [agent](resume.md#an-agents-conversations) its resume hook was for, the hook goes. The session comes back at a shell, in the directory you were in.
 - A session open in another terminal is snoozed all the same, and the Portal attached there exits to the shell.
-- If you leave the picker straight after `z`, Portal sees the snooze through first. If it failed, Portal says so as it exits, or in the picker when you're next in it.
-- If you open a session as it is being snoozed, Portal waits for it to end, then brings it back.
+- If you quit the picker straight after `z`, Portal sees the snooze through first, for six seconds at most. It says so if the snooze failed, or if it gave up waiting. Open another session instead, and the snooze goes on beside it: if it fails, the next picker says so, or Portal as it exits.
+- If you open a session by name as it is being snoozed, Portal waits for it to end, then brings it back.
 
 To end a session for good, [kill it](commands.md#xctl-kill).
 
