@@ -357,6 +357,8 @@ type harness struct {
 	// pid is the fake child's, once it is ready. Run's goroutine reads it
 	// too, in a fake Confirm.
 	pid atomic.Int64
+	// unsure is set for a child whose output shows a switch.
+	unsure bool
 }
 
 // option changes an attach's config. It is handed the attach's harness, made
@@ -460,7 +462,7 @@ func (h *harness) child() int { return int(h.pid.Load()) }
 func (h *harness) detach(t *testing.T) {
 	t.Helper()
 	h.term.typeIn(t, keyDetach)
-	if out, err := h.finish(t); err != nil || out != (runner.Outcome{Action: attachkeys.Detach}) {
+	if out, err := h.finish(t); err != nil || out != (runner.Outcome{Action: attachkeys.Detach, Unsure: h.unsure}) {
 		t.Errorf("Run = %+v, %v; want a detach", out, err)
 	}
 }

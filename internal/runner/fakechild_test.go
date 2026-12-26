@@ -1,10 +1,12 @@
 package runner_test
 
 import (
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -62,6 +64,18 @@ const (
 	// switchLag, zmx's switch, then acts as modeZmx: the runner reads the
 	// switch apart from the output before it.
 	modeSpillThenSwitch = "spillswitch"
+	// modePrinting waits for input, then writes what printsEnv holds, and keeps
+	// each byte it reads from then on in the file readsEnv names, saying nothing
+	// on its terminal. It detaches as modeZmx does.
+	modePrinting = "printing"
+)
+
+const (
+	// printsEnv is what modePrinting writes, in hex, each piece after a comma in
+	// a write of its own, printsGapEnv apart.
+	printsEnv    = "PORTAL_RUNNER_TEST_PRINTS"
+	printsGapEnv = "PORTAL_RUNNER_TEST_PRINTS_GAP"
+	readsEnv     = "PORTAL_RUNNER_TEST_READS"
 )
 
 // switchLag separates modeSpillThenSwitch's two writes.
@@ -146,6 +160,8 @@ func fakeChild(mode string) int {
 		write([]byte(switchSignature))
 	case modeSwitched:
 		writeSwitchTwice()
+	case modePrinting:
+		return printThenKeep()
 	}
 	go reportSizes(winch)
 	return readInput(mode != modeDeaf && mode != modeStubborn && mode != modeHungUpClean)
@@ -158,6 +174,38 @@ func writeSwitchTwice() {
 		write([]byte(switchSignature[:10]))
 		time.Sleep(readDelay)
 		write([]byte(switchSignature[10:]))
+	}
+}
+
+// printThenKeep is modePrinting, once ready.
+func printThenKeep() int {
+	await(0, unix.POLLIN)
+	_, _ = unix.Read(0, make([]byte, 4096))
+	gap, _ := time.ParseDuration(os.Getenv(printsGapEnv))
+	for i, piece := range strings.Split(os.Getenv(printsEnv), ",") {
+		if i > 0 {
+			time.Sleep(gap)
+		}
+		out, _ := hex.DecodeString(piece)
+		write(out)
+	}
+	kept, err := os.OpenFile(os.Getenv(readsEnv), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return 102
+	}
+	buf := make([]byte, 4096)
+	for {
+		await(0, unix.POLLIN)
+		n, err := unix.Read(0, buf)
+		if err != nil || n == 0 {
+			return 101
+		}
+		if buf[0] == ctrlBackslash {
+			return 0
+		}
+		if _, err := kept.Write(buf[:n]); err != nil {
+			return 102
+		}
 	}
 }
 

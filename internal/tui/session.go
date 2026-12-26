@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"time"
 
 	"github.com/leeovery/portal/internal/resolver"
 )
@@ -18,7 +19,12 @@ type Session struct {
 	// Cwd is the session's working directory as its backend reports it, empty
 	// when unknown. It stands in for a missing Dir — grouping derives its git
 	// root, list --long prints it — and is never searched.
-	Cwd      string
+	Cwd string
+	// Created and PID, when it was made and the process it runs, tell the session
+	// from another made since under its name: zero when unknown, as they are of
+	// one asleep.
+	Created  time.Time
+	PID      int
 	Attached bool
 	// Asleep marks a saved session that isn't running, which is brought back
 	// as it is opened.

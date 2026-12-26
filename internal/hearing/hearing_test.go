@@ -1,0 +1,645 @@
+package hearing_test
+
+import (
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/backendtest"
+	"github.com/leeovery/portal/internal/hearing"
+	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/state"
+)
+
+const work = "api-x7Kd9a"
+
+// world is a Fake heard by a Run, on the test's own clock, over processes the
+// test runs.
+type world struct {
+	t    *testing.T
+	dir  string
+	fake *backendtest.Fake
+	sink *logtest.Sink
+	// backend is what the Run asks, fake unless a test puts another before it.
+	backend hearing.Backend
+	stop    func()
+
+	// mu guards what the Run reads as a test changes it.
+	mu sync.Mutex
+	// entries are the names saved, and unread why they can't be told.
+	entries []string
+	unread  error
+	running map[int]proctable.Process
+}
+
+// saved sets the names there are entries for, and why they can't be read.
+func (w *world) saved(unread error, entries ...string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.entries, w.unread = entries, unread
+}
+
+// newWorld holds the session work, running pid 100 and created now, with nothing
+// heard yet.
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	w := &world{t: t, dir: t.TempDir(), fake: backendtest.New(), sink: &logtest.Sink{}, running: map[int]proctable.Process{}, stop: func() {}}
+	w.backend = w.fake
+	w.add(work, 100)
+	return w
+}
+
+// add holds a session created now, running pid.
+func (w *world) add(name string, pid int) {
+	w.fake.Add(backend.Session{Name: name, PID: pid, Created: time.Now().Truncate(time.Second)})
+}
+
+// hear begins a Run, which stop ends.
+func (w *world) hear() {
+	ctx, cancel := context.WithCancel(w.t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		hearing.Run(ctx, hearing.Config{
+			Backend: w.backend, StateDir: w.dir, Logger: slog.New(w.sink),
+			Entries: func() ([]string, error) {
+				w.mu.Lock()
+				defer w.mu.Unlock()
+				return slices.Clone(w.entries), w.unread
+			},
+			Process: func(pid int) (proctable.Process, error) {
+				w.mu.Lock()
+				defer w.mu.Unlock()
+				if p, ok := w.running[pid]; ok {
+					return p, nil
+				}
+				return proctable.Process{}, proctable.ErrGone
+			},
+		})
+	}()
+	w.stop = func() { cancel(); <-done }
+	synctest.Wait()
+}
+
+// runs has the session run a program in its foreground, started now.
+func (w *world) runs(name string, pid int) backend.Process {
+	p := proctable.Process{PID: pid, Started: time.Now(), Command: "agent"}
+	w.mu.Lock()
+	w.running[pid] = p
+	w.mu.Unlock()
+	w.fake.SetForeground(name, backend.Process{PID: p.PID, Started: p.Started})
+	time.Sleep(time.Millisecond)
+	return backend.Process{PID: p.PID, Started: p.Started}
+}
+
+// exits ends the program of pid, leaving the session at its shell.
+func (w *world) exits(name string, pid int) {
+	w.mu.Lock()
+	delete(w.running, pid)
+	w.mu.Unlock()
+	w.fake.SetForeground(name, backend.Process{})
+}
+
+// reports has the session print a report, and waits for it to be written.
+func (w *world) reports(name, body string) {
+	w.fake.Print(name, osc(body))
+	settle()
+}
+
+func osc(body string) string { return "\x1b]7501;" + body + "\x1b\\" }
+
+// settle waits past every wait there is before what was heard is written.
+func settle() { time.Sleep(2 * time.Second); synctest.Wait() }
+
+func (w *world) written() agents.Records {
+	w.t.Helper()
+	records, err := agents.Load(w.dir)
+	if err != nil {
+		w.t.Fatalf("Load = %v", err)
+	}
+	return records
+}
+
+// assertMark holds what is written of the session to mark, reported by program.
+func (w *world) assertMark(name string, mark agents.Mark, program backend.Process) agents.Record {
+	w.t.Helper()
+	held, _ := w.fake.Held(name)
+	r, ok := w.written().Of(name, held.Created, held.PID)
+	if r.Mark != mark || ok != (mark != agents.Shell) || !r.Program.Same(program) {
+		w.t.Errorf("%s is written as %+v, %v; want %s by %+v", name, r, ok, mark, program)
+	}
+	return r
+}
+
+// hearingTest runs a test on a clock of its own.
+func hearingTest(t *testing.T, name string, test func(t *testing.T, w *world)) {
+	t.Run(name, func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			w := newWorld(t)
+			defer func() { w.stop() }()
+			test(t, w)
+		})
+	})
+}
+
+func TestHearing(t *testing.T) {
+	hearingTest(t, "what a session's program reports is written, by its creation, with the program and when it began", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		before := time.Now()
+		w.reports(work, "state=working")
+
+		r := w.assertMark(work, agents.Working, agent)
+		if !r.Since.Equal(before) {
+			t.Errorf("since %v, want %v, when it was reported", r.Since, before)
+		}
+		w.reports(work, "state=done")
+		w.assertMark(work, agents.Finished, agent)
+		w.reports(work, "state=clear")
+		w.assertMark(work, agents.Shell, backend.Process{})
+	})
+
+	hearingTest(t, "a state reported again keeps when it began, and one come back to begins again", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=done")
+		first := w.assertMark(work, agents.Finished, agent)
+
+		w.reports(work, "state=done")
+		if again := w.assertMark(work, agents.Finished, agent); !again.Since.Equal(first.Since) {
+			t.Errorf("done reported again counts from %v, want %v as before", again.Since, first.Since)
+		}
+		w.fake.Print(work, osc("state=working")+osc("state=done"))
+		settle()
+		if again := w.assertMark(work, agents.Finished, agent); !again.Since.After(first.Since) {
+			t.Errorf("done after more work counts from %v, want later than %v", again.Since, first.Since)
+		}
+	})
+
+	hearingTest(t, "Portal's own sessions have no listener, nor one asleep", func(t *testing.T, w *world) {
+		w.add("_portal-saver", 9)
+		w.saved(nil, work, "asleep")
+		w.hear()
+		settle()
+
+		for _, c := range w.fake.CallsTo(backendtest.OpListen) {
+			if c.Name != work {
+				t.Errorf("it listened to %q, want %q alone", c.Name, work)
+			}
+		}
+	})
+
+	hearingTest(t, "a session made while it runs is heard within a second, one that doesn't answer included", func(t *testing.T, w *world) {
+		w.hear()
+		w.add("web-Qm3pLz", 200)
+		w.fake.StopAnswering("web-Qm3pLz")
+		time.Sleep(time.Second)
+		synctest.Wait()
+
+		if n := w.fake.Listeners("web-Qm3pLz"); n != 1 {
+			t.Errorf("%d listeners a second after it was made, want 1", n)
+		}
+	})
+
+	hearingTest(t, "a session's end ends its listening, as a snooze's does, and keeps its record while its entry stands", func(t *testing.T, w *world) {
+		w.saved(nil, work)
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=done")
+		want := w.assertMark(work, agents.Finished, agent)
+		w.fake.Remove(work)
+		time.Sleep(time.Minute)
+		tries := len(w.fake.CallsTo(backendtest.OpListen))
+		time.Sleep(time.Minute)
+
+		if n := len(w.fake.CallsTo(backendtest.OpListen)); n != tries {
+			t.Errorf("it tried %d times more to hear a session long gone, want none", n-tries)
+		}
+		if got := w.written()[work]; !got.Created.Equal(want.Created) || got.Mark != want.Mark {
+			t.Errorf("its record = %+v, want it kept, %+v", got, want)
+		}
+
+		w.saved(errors.New("permission denied"))
+		settleFor(10 * time.Second)
+		if _, ok := w.written()[work]; !ok {
+			t.Error("its record went while the entries couldn't be read, want it kept")
+		}
+		w.saved(nil)
+		settleFor(10 * time.Second)
+		if got, ok := w.written()[work]; ok {
+			t.Errorf("its record = %+v once its entry has gone, want it gone too", got)
+		}
+	})
+}
+
+func settleFor(d time.Duration) { time.Sleep(d); synctest.Wait() }
+
+func TestHearingTracesEachReportToItsProgram(t *testing.T) {
+	hearingTest(t, "a program that takes another's place takes none of its records", func(t *testing.T, w *world) {
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=blocked:id=a")
+		w.exits(work, 4242)
+		second := w.runs(work, 4343)
+
+		w.reports(work, "state=idle")
+
+		w.assertMark(work, agents.Idle, second)
+	})
+
+	hearingTest(t, "a program given an earlier one's pid is another", func(t *testing.T, w *world) {
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=blocked:id=a")
+		w.exits(work, 4242)
+		second := w.runs(work, 4242)
+
+		w.reports(work, "state=idle")
+
+		w.assertMark(work, agents.Idle, second)
+	})
+
+	hearingTest(t, "a report whose program has gone by the time it is traced is no later one's", func(t *testing.T, w *world) {
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=idle")
+		// The rest after one report leaves the next for the loop's next look.
+		w.fake.Print(work, osc("state=idle"))
+		synctest.Wait()
+		w.fake.Print(work, osc("state=working"))
+		synctest.Wait()
+		time.Sleep(time.Millisecond)
+		w.exits(work, 4242)
+		w.runs(work, 4343)
+		settle()
+
+		w.assertMark(work, agents.Working, backend.Process{})
+	})
+
+	hearingTest(t, "a report heard while its program is behind the shell is still its own", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=working")
+		w.fake.SetForeground(work, backend.Process{})
+
+		w.reports(work, "state=idle")
+
+		w.assertMark(work, agents.Idle, agent)
+	})
+
+	hearingTest(t, "a report nothing can be found behind is nobody's", func(t *testing.T, w *world) {
+		w.hear()
+		w.reports(work, "state=done")
+		w.assertMark(work, agents.Finished, backend.Process{})
+	})
+
+	hearingTest(t, "the processes unread leave a report to be traced once they can be", func(t *testing.T, w *world) {
+		w.fake.Fail(backendtest.OpForeground, errors.New("sysctl failed"))
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=working")
+		w.assertMark(work, agents.Working, backend.Process{})
+
+		w.fake.Fail(backendtest.OpForeground, nil)
+		settle()
+		w.assertMark(work, agents.Working, agent)
+	})
+}
+
+func TestHearingConnectsAgain(t *testing.T) {
+	hearingTest(t, "at once when an open's take drops it, keeping what it heard", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=working")
+		before := time.Now()
+
+		if err := w.fake.Detach(t.Context(), work); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+
+		if n, took := w.fake.Listeners(work), time.Since(before); n != 1 || took != 0 {
+			t.Errorf("%d listeners %v after the drop, want 1 at once", n, took)
+		}
+		if held, err := backend.Held(t.Context(), w.fake, work); err != nil || held {
+			t.Errorf("Held after the drop = %v, %v; want the take to find no terminal", held, err)
+		}
+		w.assertMark(work, agents.Working, agent)
+		w.reports(work, "state=blocked")
+		w.assertMark(work, agents.Asking, agent)
+	})
+
+	hearingTest(t, "waiting longer each time a session goes on dropping it, and at once again after one that lasts", func(t *testing.T, w *world) {
+		w.backend = &dropping{Fake: w.fake}
+		dropping := w.backend.(*dropping)
+		dropping.drops.Store(true)
+		w.hear()
+		settleFor(20 * time.Second)
+		tries := len(w.fake.CallsTo(backendtest.OpListen))
+		if tries < 8 || tries > 20 {
+			t.Errorf("%d tries in 20 seconds of drops, want several, ever further apart", tries)
+		}
+		settleFor(time.Minute)
+		if more := len(w.fake.CallsTo(backendtest.OpListen)) - tries; more != 12 {
+			t.Errorf("%d tries in the next minute, want one each 5 seconds", more)
+		}
+
+		dropping.drops.Store(false)
+		settleFor(10 * time.Second)
+		if err := w.fake.Detach(t.Context(), work); err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if n := w.fake.Listeners(work); n != 1 {
+			t.Errorf("%d listeners at once after a drop from one that lasted, want 1", n)
+		}
+	})
+
+	hearingTest(t, "to another session made under the name, whose agent is its own", func(t *testing.T, w *world) {
+		w.saved(nil, work)
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=blocked:id=a")
+		w.fake.Remove(work)
+		w.exits(work, 4242)
+		w.add(work, 101)
+		settle()
+
+		w.assertMark(work, agents.Shell, backend.Process{})
+		agent := w.runs(work, 4343)
+		w.reports(work, "state=idle")
+		w.assertMark(work, agents.Idle, agent)
+	})
+}
+
+func TestHearingASessionThatSaysWhichItIsLate(t *testing.T) {
+	hearingTest(t, "what it heard till then is written once it does, and none of an earlier session's with it", func(t *testing.T, w *world) {
+		w.saved(nil, work)
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=blocked:id=a")
+		w.exits(work, 4242)
+		w.fake.Remove(work)
+		time.Sleep(time.Second)
+		w.add(work, 101)
+		made, _ := w.fake.Held(work)
+		w.fake.StopAnswering(work)
+		settle()
+		agent := w.runs(work, 4343)
+		w.reports(work, "state=working")
+		w.assertMark(work, agents.Shell, backend.Process{})
+
+		w.fake.Add(made)
+		settleFor(10 * time.Second)
+		w.assertMark(work, agents.Working, agent)
+	})
+}
+
+// dropping is a Fake whose sessions, while drops is set, drop each listener as
+// it begins to hear.
+type dropping struct {
+	*backendtest.Fake
+	drops atomic.Bool
+}
+
+func (d *dropping) Listen(ctx context.Context, name string) (backend.Listening, error) {
+	l, err := d.Fake.Listen(ctx, name)
+	if d.drops.Load() {
+		_ = d.Detach(ctx, name)
+	}
+	return l, err
+}
+
+func TestHearingWritesSparingly(t *testing.T) {
+	hearingTest(t, "nothing while nothing changes", func(t *testing.T, w *world) {
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=working")
+		before := w.stat()
+		for range 30 {
+			w.reports(work, "state=working")
+		}
+		if after := w.stat(); !os.SameFile(before, after) {
+			t.Error("the file was written again with nothing changed")
+		}
+	})
+
+	hearingTest(t, "about once a second at most, the last of what was heard always", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=idle")
+		writes, last := 0, w.stat()
+		for i := range 1000 {
+			w.fake.Print(work, osc([]string{"state=working", "state=blocked"}[i%2]))
+			time.Sleep(10 * time.Millisecond)
+			synctest.Wait()
+			if info := w.stat(); !os.SameFile(last, info) {
+				writes, last = writes+1, info
+			}
+		}
+		if writes < 5 || writes > 11 {
+			t.Errorf("%d writes in 10 seconds of changes, want about one a second", writes)
+		}
+		settle()
+		w.assertMark(work, agents.Asking, agent)
+	})
+
+	hearingTest(t, "as it stops, whatever was heard since", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=working")
+		w.fake.Print(work, osc("state=blocked"))
+		synctest.Wait()
+		w.fake.Print(work, osc("state=done"))
+		synctest.Wait()
+
+		w.stop()
+		w.assertMark(work, agents.Finished, agent)
+	})
+
+	hearingTest(t, "again once a write that failed can be made, warning once", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		if err := os.Chmod(w.dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		w.fake.Print(work, osc("state=working"))
+		settleFor(10 * time.Second)
+		w.sink.Records().WithMessage("what the agents are doing can't be written").Only(t, "one warning")
+
+		if err := os.Chmod(w.dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		settle()
+		w.assertMark(work, agents.Working, agent)
+	})
+}
+
+func (w *world) stat() os.FileInfo {
+	w.t.Helper()
+	info, err := os.Stat(agents.Path(w.dir))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return info
+}
+
+func TestHearingTakesUpWhatTheLastDaemonHeard(t *testing.T) {
+	again := func(w *world) {
+		w.stop()
+		time.Sleep(time.Minute)
+		w.hear()
+		settle()
+	}
+
+	hearingTest(t, "of the same creation, as it was, until a program says otherwise", func(t *testing.T, w *world) {
+		w.hear()
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=working")
+		w.reports(work, "state=blocked:id=a")
+		want := w.assertMark(work, agents.Asking, agent)
+
+		again(w)
+		if got := w.assertMark(work, agents.Asking, agent); !got.Since.Equal(want.Since) {
+			t.Errorf("since %v after a restart, want %v as before", got.Since, want.Since)
+		}
+		w.reports(work, "state=clear:id=a")
+		w.assertMark(work, agents.Asking, agent)
+		w.reports(work, "state=working")
+		w.assertMark(work, agents.Working, agent)
+	})
+
+	hearingTest(t, "of another creation, not at all", func(t *testing.T, w *world) {
+		w.hear()
+		w.runs(work, 4242)
+		w.reports(work, "state=done")
+		w.stop()
+		w.fake.Remove(work)
+		time.Sleep(time.Minute)
+		w.add(work, 100)
+		w.hear()
+		settle()
+
+		if got := w.written(); len(got) != 0 {
+			t.Errorf("written = %+v, want nothing of the session that has gone", got)
+		}
+	})
+
+	hearingTest(t, "from a file it can't read, nothing, saying so and writing it afresh", func(t *testing.T, w *world) {
+		if err := os.WriteFile(agents.Path(w.dir), []byte(`{"version":9}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		w.hear()
+		w.sink.Records().WithMessage("what the agents were doing is lost").Only(t, "a warning")
+		agent := w.runs(work, 4242)
+		w.reports(work, "state=idle")
+		w.assertMark(work, agents.Idle, agent)
+	})
+
+	hearingTest(t, "with nothing heard ever, it makes no file", func(t *testing.T, w *world) {
+		w.hear()
+		settle()
+		w.stop()
+		if _, err := os.Stat(agents.Path(w.dir)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("stat = %v, want no file", err)
+		}
+	})
+}
+
+func TestHearingForgetsALookWithItsSession(t *testing.T) {
+	hearingTest(t, "of one with no entry that doesn't run, and no other", func(t *testing.T, w *world) {
+		w.saved(nil, "asleep")
+		for _, name := range []string{work, "asleep", "gone"} {
+			if err := state.Look(w.dir, name); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w.hear()
+		settleFor(10 * time.Second)
+
+		for name, kept := range map[string]bool{work: true, "asleep": true, "gone": false} {
+			if at, err := state.LookedAt(w.dir, name); err != nil || at.IsZero() == kept {
+				t.Errorf("LookedAt(%s) = %v, %v; want it kept %v", name, at, err, kept)
+			}
+		}
+	})
+}
+
+// secret is what no file and no line of the log may hold of a report.
+const secret = "deploy-the-thing"
+
+func TestHearingKeepsNoWordOfAReport(t *testing.T) {
+	hearingTest(t, "in the file or the log, however it is sent", func(t *testing.T, w *world) {
+		w.hear()
+		w.runs(work, 4242)
+		encoded := base64.StdEncoding.EncodeToString([]byte(secret))
+		for _, body := range []string{
+			"state=working:app=" + secret + ":title=" + encoded + ":msg=" + encoded + ":id=" + secret,
+			"state=" + secret, "state=blocked:id=" + secret + "/" + secret, "state=done:msg=" + secret + "!", secret,
+		} {
+			w.reports(work, body)
+		}
+		w.stop()
+
+		data, err := os.ReadFile(agents.Path(w.dir))
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept := string(data)
+		for _, r := range w.sink.Records() {
+			kept += "\n" + fmt.Sprint(r)
+		}
+		for _, word := range []string{secret, encoded} {
+			if strings.Contains(kept, word) {
+				t.Errorf("what is kept holds %q: %s", word, kept)
+			}
+		}
+	})
+}
+
+// Forty sessions, one of them printing without end, are each heard and written
+// as they would be alone.
+func TestHearingManySessions(t *testing.T) {
+	hearingTest(t, "each is heard, one printing without end among them", func(t *testing.T, w *world) {
+		want := map[string]agents.Mark{}
+		for i := range 40 {
+			name := fmt.Sprint("s", i)
+			w.add(name, 1000+i)
+			want[name] = []agents.Mark{agents.Idle, agents.Working, agents.Finished, agents.Asking}[i%4]
+		}
+		w.hear()
+		for i := range 40 {
+			w.runs(fmt.Sprint("s", i), 5000+i)
+		}
+		flood := strings.Repeat("output "+osc("state=working:id=x")+osc("state=napping"), 1000)
+		for i := range 40 {
+			w.fake.Print(work, flood)
+			w.fake.Print(fmt.Sprint("s", i), osc([]string{"state=idle", "state=working", "state=done", "state=error"}[i%4]))
+		}
+		settle()
+
+		got := map[string]agents.Mark{}
+		for name, r := range w.written() {
+			if name != work {
+				got[name] = r.Mark
+			}
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("written = %v, want %v", got, want)
+		}
+	})
+}

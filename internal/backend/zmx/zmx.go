@@ -81,8 +81,8 @@ type Backend struct {
 	// now is the clock a session's age is told by.
 	now    func() time.Time
 	limits ceilings
-	// processes is the process table AttachClients, holders and EndDaemon
-	// read.
+	// processes is the process table everything that isn't asked of a session
+	// is read from.
 	processes processTable
 	// stat reads a directory WorkDir compares.
 	stat func(string) (fs.FileInfo, error)

@@ -60,7 +60,7 @@ func send(t *testing.T, requests chan<- runner.Request, req runner.Request) {
 func goesOn(t *testing.T, h *harness, requests chan<- runner.Request) {
 	t.Helper()
 	send(t, requests, runner.Request{Switch: "blog-c3d4"})
-	if out, err := h.finish(t); err != nil || out != (runner.Outcome{Switch: "blog-c3d4"}) {
+	if out, err := h.finish(t); err != nil || out != (runner.Outcome{Switch: "blog-c3d4", Unsure: h.unsure}) {
 		t.Errorf("Run = %+v, %v; want the attach still under way, ended by the switch sent after", out, err)
 	}
 }

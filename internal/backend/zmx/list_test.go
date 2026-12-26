@@ -39,7 +39,7 @@ func TestList(t *testing.T) {
 			t.Fatalf("List = %+v, want one session", got)
 		}
 		s := got[0]
-		if s.Name != "work" || !s.Answered || s.Clients != 0 || s.PID <= 0 || s.Created.IsZero() || s.Command != fixtureCommand {
+		if s.Name != "work" || !s.Answered || s.PID <= 0 || s.Created.IsZero() || s.Command != fixtureCommand {
 			t.Errorf("session = %+v", s)
 		}
 		if s.Dir != "" {

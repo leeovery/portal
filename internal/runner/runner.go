@@ -145,6 +145,9 @@ type Outcome struct {
 	// detaches it. An unsure Run reports none, since the session the child
 	// was dropped from need not be cfg.Session.
 	Dropped bool
+	// Unsure reports that the child's output showed a switch, so the terminal
+	// may have left cfg.Session for another before the attach ended.
+	Unsure bool
 }
 
 // Picker reports whether the picker follows, which only Portal's own action
@@ -216,6 +219,7 @@ func (a *attach) run(ctx context.Context) (out Outcome, err error) {
 			panic(end.panicked)
 		}
 		out, err = end.out, end.err
+		out.Unsure = a.unsure.Load()
 	}()
 	a.cfg.Began()
 	end := a.await(ctx)

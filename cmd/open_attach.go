@@ -163,9 +163,10 @@ func (c attachConnector) attach(name string, listing runnerListing) (runner.Outc
 // attachRunning runs one attach, once the session has been told the directory
 // its work runs in and the take has left no other terminal on it, holding the
 // session's take lock until the attach leads it, and records the session left
-// once an attach that began ends. A session the take finds gone is not
-// attached. An exec returns only if it fails, so beside its error the outcome is
-// the zero one.
+// once an attach that began ends. Opening it and leaving it are each a look at
+// it, but for a leaving when zmx may have moved the terminal on before. A session
+// the take finds gone is not attached. An exec returns only if it fails, so
+// beside its error the outcome is the zero one.
 func (c attachConnector) attachRunning(name string, listing runnerListing) (runner.Outcome, error) {
 	ctx := c.cmd.Context()
 	command, err := c.backend.AttachCommand(ctx, name)
@@ -203,16 +204,20 @@ func (c attachConnector) attachRunning(name string, listing runnerListing) (runn
 			listed()
 		}
 		c.acked()
+		look(name)
 		go c.awaitLead(attached, name, cfg.Confirm, release)
 	}
 	began := time.Now()
 	out, err := c.run(ctx, cfg)
 	if errors.Is(err, runner.ErrNoTerminal) {
 		release()
-		return runner.Outcome{}, c.exec(command)
+		return runner.Outcome{}, c.exec(name, command)
 	}
 	if begun {
 		c.left.leave(c.backend, name, found)
+		if !out.Unsure {
+			look(name)
+		}
 	}
 	return c.takenAway(name, out, began), err
 }
@@ -229,7 +234,8 @@ func (c attachConnector) switchTo(name string, command backend.Command) error {
 	if err := c.runners.Switch(ctx, c.leader(ctx, current), current, name); err == nil {
 		return nil
 	}
-	return c.exec(command)
+	look(current)
+	return c.exec(name, command)
 }
 
 // leader is the registry token the client leading session carries: empty for
@@ -246,9 +252,10 @@ func (c attachConnector) leader(ctx context.Context, session string) string {
 // no deferred write of the cwd file, nor of the snoozes that failed: both are
 // written first. Within one run an attach's terminal and whether it switches
 // don't change, so a session left before an exec is rare; the cwd file's write
-// is a cheap guard for it.
-func (c attachConnector) exec(command backend.Command) error {
+// is a cheap guard for it. The command opens name, which nothing says the end of.
+func (c attachConnector) exec(name string, command backend.Command) error {
 	c.acked()
+	look(name)
 	c.left.write(c.cmd.Context())
 	untoldSnoozesOf(c.cmd).write(c.cmd.ErrOrStderr())
 	logExecHandoff(command.Argv)

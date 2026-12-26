@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/runnerreg"
@@ -148,8 +149,16 @@ func (s *begunSnooze) over() bool {
 }
 
 // Working reports whether the session's agent is working, which a snooze would
-// cut short. Nothing hears a session's agent yet, so none is.
-func (*pickerSnoozer) Working(tui.Session) bool { return false }
+// cut short. One nothing can be told of isn't: the question is a courtesy, and
+// must never keep a session from being snoozed.
+func (*pickerSnoozer) Working(s tui.Session) bool {
+	dir, err := state.Dir()
+	if err != nil {
+		return false
+	}
+	doing, _ := agents.In(dir).Read()
+	return doing.Doing(s.Name, s.Created, s.PID).Mark == agents.Working
+}
 
 func (p *pickerSnoozer) Snooze(s tui.Session) (result func() error) {
 	begun := &begunSnooze{session: s, ended: make(chan struct{})}

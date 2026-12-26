@@ -44,19 +44,30 @@ func (s shownIndex) show(live backend.Session) tui.Session {
 		Label:        entry.Label,
 		Dir:          entry.Dir,
 		Cwd:          live.Dir,
-		Attached:     live.Attached(),
+		Created:      live.Created,
+		PID:          live.PID,
 		NotAnswering: !live.Answered,
 	}
+}
+
+// showAttached is show of each of live, marked with whether a terminal is
+// attached to it. Where the terminals can't be told, none is.
+func (s shownIndex) showAttached(b backend.Backend, live ...backend.Session) []tui.Session {
+	attached, _ := b.Attached()
+	out := make([]tui.Session, 0, len(live))
+	for _, l := range live {
+		shown := s.show(l)
+		shown.Attached = l.Answered && attached[l.Name] > 0
+		out = append(out, shown)
+	}
+	return out
 }
 
 // all is the sessions as shown, the live ones first, then those asleep beside
 // them.
 func (s shownIndex) all(ctx context.Context, b backend.Backend, live []backend.Session) []tui.Session {
 	asleep := restore.Kept(ctx, s.idx.Entries(), live, restore.Keeping{Rule: s.rule, Names: b})
-	out := make([]tui.Session, 0, len(live)+len(asleep))
-	for _, l := range live {
-		out = append(out, s.show(l))
-	}
+	out := s.showAttached(b, live...)
 	for _, e := range asleep {
 		out = append(out, asleepSession(e))
 	}
@@ -104,5 +115,5 @@ func (l pickerLister) ReadSession(name string) (tui.Session, bool, error) {
 		return tui.Session{}, false, err
 	}
 	shown, _ := readShownIndex()
-	return shown.show(live), true, nil
+	return shown.showAttached(l.b, live)[0], true, nil
 }

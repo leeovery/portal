@@ -14,13 +14,16 @@ import (
 
 // processTable is the part of internal/proctable the Backend reads.
 type processTable struct {
-	list     func() ([]proctable.Process, error)
-	read     func(pid int) (proctable.Process, error)
-	readArgs func(pid int) (proctable.Args, error)
-	cwd      func(pid int) (string, error)
+	list        func() ([]proctable.Process, error)
+	read        func(pid int) (proctable.Process, error)
+	readArgs    func(pid int) (proctable.Args, error)
+	cwd         func(pid int) (string, error)
+	connections func(pid int) ([]string, error)
 }
 
-var systemProcesses = processTable{list: proctable.List, read: proctable.Read, readArgs: proctable.ReadArgs, cwd: proctable.Cwd}
+var systemProcesses = processTable{
+	list: proctable.List, read: proctable.Read, readArgs: proctable.ReadArgs, cwd: proctable.Cwd, connections: proctable.Connections,
+}
 
 // settleEvery and settleWithin space and bound the reads of a process's
 // arguments that fail while it runs.
@@ -66,10 +69,10 @@ const labelsFlag = "--labels"
 // and its environment must resolve to the Backend's directory. zmx's daemon
 // keeps the argv of the attach it forked from, but has no terminal, so it is
 // never one. A client zmx switched to another session in the same process
-// still names the one it attached. A process that exits as it is read is
-// skipped; one still unreadable once args gives up on it, or a zmx attach
-// whose environment the kernel doesn't show, fails the search with
-// backend.ErrUnreadableClient, since it might be one.
+// still names the one it attached: Attached tells the one it is on now. A
+// process that exits as it is read is skipped; one still unreadable once args
+// gives up on it, or a zmx attach whose environment the kernel doesn't show,
+// fails the search with backend.ErrUnreadableClient, since it might be one.
 func (b *Backend) AttachClients(name string) ([]backend.ClientProcess, error) {
 	procs, err := b.processes.list()
 	if err != nil {

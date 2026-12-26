@@ -18,6 +18,7 @@ This page explains how Portal sits on zmx: how it opens sessions, how it saves t
 - [zmx](#zmx)
 - [Opening](#opening)
 - [Saving](#saving)
+- [Hearing agents](#hearing-agents)
 - [Bootstrap and restoration](#bootstrap-and-restoration)
 - [What comes back, and what doesn't](#what-comes-back-and-what-doesnt)
 - [The zmx directory](#the-zmx-directory)
@@ -49,6 +50,16 @@ A session whose screen and history come to more than 64 MB is too large to read.
 Saved scrollback goes with its session. Portal keeps what it has lost track of, as when a damaged `sessions.json` is moved away, for 30 days.
 
 `_portal-saver` is a session you didn't make. It hosts the daemon, and shows in a raw `zmx list`; the picker and `xctl list` hide it.
+
+## Hearing agents
+
+A coding agent can report what it is doing to its terminal, in the escape sequence OSC 7501: working, asking you something, done or idle. The daemon listens to each session's output for these reports, whether or not you are attached, and keeps the latest in `state/agents.json`. [Snoozing](sessions.md#snoozing-a-session) a session asks first while its agent is working.
+
+- **An agent asks first whether anyone reads its reports.** While you are attached Portal answers that itself, so it works in any terminal. The question goes no further, and the reports still reach your terminal.
+- **Portal keeps only which of those it was, and when.** Whatever an agent says with a report is never kept, shown or logged.
+- **An agent that has gone is doing nothing**, whatever it said last. One that finished stays finished until you open its session or leave it; previewing it doesn't count.
+- **An agent already running when you upgrade** is heard once you start it again.
+- **The daemon is a client of every session**, and a raw `zmx list` counts it. It never leads one, types or resizes, and Portal leaves it out of what it calls attached.
 
 ## Bootstrap and restoration
 

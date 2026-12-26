@@ -203,14 +203,9 @@ func TestAttach(t *testing.T) {
 
 func clients(t *testing.T, b *zmx.Backend, name string) int {
 	t.Helper()
-	sessions, err := b.List(t.Context())
+	attached, err := b.Attached()
 	if err != nil {
-		t.Fatalf("List: %v", err)
+		t.Fatalf("Attached: %v", err)
 	}
-	for _, s := range sessions {
-		if s.Name == name {
-			return s.Clients
-		}
-	}
-	return -1
+	return attached[name]
 }

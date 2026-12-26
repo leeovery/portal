@@ -130,6 +130,7 @@ func confirming(calls *atomic.Int32, answer error) option {
 func unsure(t *testing.T, opts ...option) *harness {
 	t.Helper()
 	h := attach(t, modeSwitched, opts...)
+	h.unsure = true
 	h.ready(t)
 	h.term.await(t, switchSignature+switchSignature)
 	return h
@@ -159,7 +160,7 @@ func TestRun_Unsure(t *testing.T) {
 		h.term.typeIn(t, keyKill)
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{Action: attachkeys.Kill}) || !out.AsksKill() {
+		if err != nil || out != (runner.Outcome{Action: attachkeys.Kill, Unsure: true}) || !out.AsksKill() {
 			t.Errorf("Run = %+v, %v; want the kill asked", out, err)
 		}
 		if n := calls.Load(); n != 1 {
@@ -250,7 +251,7 @@ func TestRun_Unsure(t *testing.T) {
 		h.term.typeIn(t, keyKill)
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{ExitCode: 128 + int(syscall.SIGTERM)}) {
+		if err != nil || out != (runner.Outcome{ExitCode: 128 + int(syscall.SIGTERM), Unsure: true}) {
 			t.Errorf("Run = %+v, %v; want the SIGTERM's outcome", out, err)
 		}
 	})
@@ -281,7 +282,7 @@ func TestRun_Unsure(t *testing.T) {
 		send(t, requests, runner.Request{Switch: "blog-c3d4"})
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{Switch: "blog-c3d4"}) {
+		if err != nil || out != (runner.Outcome{Switch: "blog-c3d4", Unsure: true}) {
 			t.Errorf("Run = %+v, %v; want the switch", out, err)
 		}
 	})
@@ -294,7 +295,7 @@ func TestRun_Unsure(t *testing.T) {
 		send(t, requests, runner.Request{})
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{Action: attachkeys.Detach}) {
+		if err != nil || out != (runner.Outcome{Action: attachkeys.Detach, Unsure: true}) {
 			t.Errorf("Run = %+v, %v; want the picker's detach", out, err)
 		}
 		if n := calls.Load(); n != 1 {
@@ -321,7 +322,7 @@ func TestRun_Unsure(t *testing.T) {
 		send(t, requests, runner.Request{Take: "fake", By: "Ghostty on this Mac"})
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{Taken: true, By: "Ghostty on this Mac"}) {
+		if err != nil || out != (runner.Outcome{Taken: true, By: "Ghostty on this Mac", Unsure: true}) {
 			t.Errorf("Run = %+v, %v; want the attach taken", out, err)
 		}
 		if n := calls.Load(); n != 1 {
@@ -424,7 +425,7 @@ func TestRun_Unsure(t *testing.T) {
 		_ = syscall.Kill(h.child(), syscall.SIGUSR1)
 		out, err := h.finish(t)
 
-		if err != nil || out != (runner.Outcome{}) {
+		if err != nil || out != (runner.Outcome{Unsure: true}) {
 			t.Errorf("Run = %+v, %v; want an end of the child's own, no drop", out, err)
 		}
 	})
@@ -436,7 +437,7 @@ func TestRun_Unsure(t *testing.T) {
 			h.term.typeIn(t, key)
 			out, err := h.finish(t)
 
-			if err != nil || out != (runner.Outcome{Action: action}) {
+			if err != nil || out != (runner.Outcome{Action: action, Unsure: true}) {
 				t.Errorf("Run = %+v, %v; want %v", out, err, action)
 			}
 		}

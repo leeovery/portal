@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 )
 
 // Flag is a file in the state directory whose presence is the fact it
@@ -72,6 +73,22 @@ func (f SessionFlag) Set(dir, name string) error {
 		return err
 	}
 	return setFlagFile(f.dir(dir), path)
+}
+
+// stamp raises the session's flag, whether or not it was up, its file's time
+// at.
+func (f SessionFlag) stamp(dir, name string, at time.Time) error {
+	path, err := f.Path(dir, name)
+	if err != nil {
+		return err
+	}
+	if err := f.Set(dir, name); err != nil {
+		return err
+	}
+	if err := os.Chtimes(path, at, at); err != nil {
+		return fmt.Errorf("set flag: %w", err)
+	}
+	return nil
 }
 
 // Clear lowers the session's flag, reporting whether it was raised.

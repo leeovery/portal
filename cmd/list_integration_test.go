@@ -6,11 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
-	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backend/zmx"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/portaltest"
@@ -88,15 +86,11 @@ func TestPortalListAgainstZmx(t *testing.T) {
 
 func clients(t *testing.T, b *zmx.Backend, name string) int {
 	t.Helper()
-	sessions, err := b.List(t.Context())
+	attached, err := b.Attached()
 	if err != nil {
-		t.Fatalf("list %s: %v", b.Dir(), err)
+		t.Fatalf("read the terminals attached in %s: %v", b.Dir(), err)
 	}
-	i := slices.IndexFunc(sessions, func(s backend.Session) bool { return s.Name == name })
-	if i < 0 {
-		return 0
-	}
-	return sessions[i].Clients
+	return attached[name]
 }
 
 // realPath resolves dir as zmx reports a session's cwd: macOS's temp dirs sit

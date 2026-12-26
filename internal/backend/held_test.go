@@ -1,6 +1,7 @@
 package backend_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -14,9 +15,6 @@ const heldSession = "proj-a1b2"
 // session: a variable it tracks that the client's environment lacks.
 var aLeader = backend.ClientEnv{{Name: "SSH_CONNECTION", Unset: true}}
 
-// aTerminal is a client attached on a terminal, as AttachClients shows one.
-var aTerminal = []backend.ClientProcess{{PID: 4242, Env: []string{"ZMX_DIR=/tmp/zx-held-test"}}}
-
 func TestHeld(t *testing.T) {
 	errRefused := errors.New("connection refused")
 	cases := []struct {
@@ -26,50 +24,42 @@ func TestHeld(t *testing.T) {
 		wantErr bool
 	}{
 		{"a client leading it holds it", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: heldSession, Clients: 1})
 			f.SetLeaderEnv(heldSession, aLeader)
 		}, true, false},
 		{"a terminal attached to it holds it, with no leader answered", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: heldSession, Clients: 1})
-			f.SetAttachClients(heldSession, aTerminal)
+			f.SetAttached(heldSession, 1)
 		}, true, false},
-		{"a reader alone holds nothing, though the session counts it", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: heldSession, Clients: 1})
+		{"a terminal attached to another session holds nothing here", func(f *backendtest.Fake) {
+			f.Add(backend.Session{Name: "other-c3d4"})
+			f.SetAttached("other-c3d4", 1)
 		}, false, false},
-		{"a terminal's attach the session no longer counts holds nothing", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: heldSession})
-			f.SetAttachClients(heldSession, aTerminal)
+		{"a listener alone holds nothing", func(f *backendtest.Fake) {
+			if _, err := f.Listen(context.Background(), heldSession); err != nil {
+				panic(err)
+			}
 		}, false, false},
-		{"no client at all holds nothing", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: heldSession})
-		}, false, false},
-		{"a leader is enough when the process table can't be read", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: heldSession, Clients: 1})
+		{"no client at all holds nothing", func(*backendtest.Fake) {}, false, false},
+		{"a leader is enough when the processes can't be read", func(f *backendtest.Fake) {
 			f.SetLeaderEnv(heldSession, aLeader)
-			f.Fail(backendtest.OpAttachClients, backend.ErrUnreadableClient)
+			f.Fail(backendtest.OpAttached, backend.ErrUnreadableClient)
 		}, true, false},
 		{"a terminal is enough when the leader can't be read", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: heldSession, Clients: 1})
-			f.SetAttachClients(heldSession, aTerminal)
+			f.SetAttached(heldSession, 1)
 			f.Fail(backendtest.OpLeaderEnv, errRefused)
 		}, true, false},
 		{"an unread leader and no terminal can't be told", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: heldSession, Clients: 1})
 			f.Fail(backendtest.OpLeaderEnv, errRefused)
 		}, false, true},
-		{"no leader and an unread process table can't be told", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: heldSession, Clients: 1})
-			f.Fail(backendtest.OpAttachClients, backend.ErrUnreadableClient)
+		{"no leader and unread processes can't be told", func(f *backendtest.Fake) {
+			f.Fail(backendtest.OpAttached, backend.ErrUnreadableClient)
 		}, false, true},
-		{"a terminal on a session that doesn't answer can't be told", func(f *backendtest.Fake) {
-			f.Add(backend.Session{Name: heldSession, Clients: 1})
-			f.SetAttachClients(heldSession, aTerminal)
+		{"a session that doesn't answer, with no terminal, can't be told", func(f *backendtest.Fake) {
 			f.StopAnswering(heldSession)
 		}, false, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			fake := backendtest.New()
+			fake := backendtest.New(backend.Session{Name: heldSession})
 			tc.stage(fake)
 
 			held, err := backend.Held(t.Context(), fake, heldSession)

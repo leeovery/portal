@@ -2,6 +2,7 @@ package zmx_test
 
 import (
 	"encoding/binary"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,23 +25,27 @@ type daemonSubject struct {
 	info    []byte
 	current string
 	now     time.Time
+	// broadcasts has the daemons send output as zmx to 1.0.1 does.
+	broadcasts bool
 
 	mu       sync.Mutex
 	leaders  map[string][]byte
 	cwds     map[string]string
 	refusing []zmx.Process
 	working  []zmx.Process
+	attached map[string]zmx.Process
 }
 
 // Backend reads a process table in which a daemon holds the socket of each
-// session held refusing so far, and none holds a crashed one's, and in which
-// each session held working runs a process of its own.
+// session held refusing so far, and none holds a crashed one's, in which each
+// session held working runs a process of its own, and in which a zmx attach is
+// connected to each session led.
 func (s *daemonSubject) Backend() backend.Backend {
 	b := newBackend(s.t, s.dir, "PATH=/usr/bin:/bin", "ZMX_DIR="+s.dir, "ZMX_SESSION="+s.current)
 	zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return slices.Concat(s.refusing, s.working), nil
+		return slices.Concat(s.refusing, s.working, slices.Collect(maps.Values(s.attached))), nil
 	})
 	zmx.FakeNow(b, s.now)
 	return b
@@ -49,13 +54,7 @@ func (s *daemonSubject) Backend() backend.Backend {
 func (s *daemonSubject) Hold(t *testing.T, name string, state backendtest.State) backend.Session {
 	switch state {
 	case backendtest.Answering:
-		serve(t, s.dir, name, fakeSession{
-			info:     func() []byte { return s.infoOf(name) },
-			screen:   []byte("screen"),
-			leader:   func() []byte { return s.leader(name) },
-			detached: func() { s.unlead(name) },
-			output:   func(p []byte) { s.output(name, p) },
-		}.answer)
+		s.HoldPrinting(t, name)
 	case backendtest.Historyless:
 		serve(t, s.dir, name, anyRequest(s.info, nil))
 	case backendtest.Silent:
@@ -77,6 +76,25 @@ func (s *daemonSubject) Hold(t *testing.T, name string, state backendtest.State)
 	return fixtureListing(s.info, name)
 }
 
+func (s *daemonSubject) HoldPrinting(t *testing.T, name string) func(string) {
+	told := &clients{broadcasts: s.broadcasts}
+	serve(t, s.dir, name, fakeSession{
+		info:     func() []byte { return s.infoOf(name) },
+		screen:   []byte("screen"),
+		leader:   func() []byte { return s.leader(name) },
+		detached: func() { s.unlead(name) },
+		output:   func(p []byte) { s.output(name, p) },
+		clients:  told,
+	}.answer)
+	return told.print
+}
+
+// Ask is never asked: a fake daemon's session runs no program.
+func (s *daemonSubject) Ask(t *testing.T, session string) string {
+	t.Fatalf("Ask(%s) asked of a subject with no program", session)
+	return ""
+}
+
 // HoldWorkingIn has the process the fixture's Info names run in dir, a
 // process of the fake process table, and its Info record another directory.
 func (s *daemonSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Session {
@@ -92,7 +110,7 @@ func (s *daemonSubject) HoldRecordingNone(t *testing.T, name, dir string) {
 	held := s.Hold(t, name, backendtest.Answering)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.working = append(s.working, zmx.Process{Process: proctable.Process{PID: held.PID, PPID: 1, Command: "sleep"}, Cwd: dir})
+	s.working = append(s.working, zmx.Process{Process: proctable.Process{PID: held.PID, PPID: 1, Started: held.Created, Command: "sleep"}, Cwd: dir})
 }
 
 // RunIn has a process of the fake process table run in dir.
@@ -131,19 +149,35 @@ func (s *daemonSubject) output(session string, p []byte) {
 }
 
 // Lead has the session's daemon answer EnvGet as zmx does for a client that
-// tracks the variable alongside one its environment lacks.
+// tracks the variable alongside one its environment lacks, and that client's
+// zmx attach connected to it.
 func (s *daemonSubject) Lead(_ *testing.T, session, variable, value string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.leaders[session] = []byte("-DISPLAY\n" + variable + "=" + value + "\n")
+	s.attached[session] = attachedTo(6000+len(s.attached), filepath.Join(s.dir, session), session)
 }
 
 // unlead has the session's daemon answer EnvGet as zmx does once its
-// clients are detached: with no environment.
+// clients are detached: with no environment. None is connected to it either.
 func (s *daemonSubject) unlead(session string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.leaders, session)
+	delete(s.attached, session)
+}
+
+// attachedTo is a zmx attach on a terminal, started on the session name and
+// connected to socket now, "" for none.
+func attachedTo(pid int, socket, name string) zmx.Process {
+	p := zmx.Process{
+		Process: proctable.Process{PID: pid, PPID: 1, Terminal: true, Command: "zmx"},
+		Args:    proctable.Args{Argv: []string{"/opt/bin/zmx", "attach", name}, Env: []string{"TERM=xterm"}},
+	}
+	if socket != "" {
+		p.Connected = []string{socket}
+	}
+	return p
 }
 
 func (s *daemonSubject) leader(session string) []byte {
@@ -171,6 +205,8 @@ func (s *daemonSubject) Lacks(b backendtest.Behaviour) string {
 		return "the daemon run has no zmx to create a session with"
 	case backendtest.RunClients:
 		return "the daemon run has no zmx to run a command with"
+	case backendtest.TerminalAnswers:
+		return "the daemon run has no program to ask its terminal anything"
 	}
 	return lacks(s.t, s.dir, b)
 }
@@ -192,7 +228,6 @@ func fixtureListing(frame []byte, name string) backend.Session {
 	return backend.Session{
 		Name:     name,
 		Answered: true,
-		Clients:  int(binary.NativeEndian.Uint64(record[0:])),
 		PID:      int(int32(binary.NativeEndian.Uint32(record[8:]))),
 		Created:  time.Unix(int64(binary.NativeEndian.Uint64(record[528:])), 0),
 		Dir:      cwd,
@@ -232,7 +267,20 @@ func folds(t *testing.T, dir, made, other, why string) string {
 }
 
 func TestContract(t *testing.T) {
-	backendtest.Contract(t, func(t *testing.T) backendtest.Subject {
-		return &daemonSubject{t: t, dir: socketDir(t), info: infoFrame(t), leaders: map[string][]byte{}, cwds: map[string]string{}, now: time.Now()}
-	})
+	for _, zmxes := range []struct {
+		name       string
+		broadcasts bool
+	}{
+		{"zmx from 1.0.2, which sends output to the clients that ask", false},
+		{"zmx to 1.0.1, which knows no Tail and sends output to every client", true},
+	} {
+		t.Run(zmxes.name, func(t *testing.T) {
+			backendtest.Contract(t, func(t *testing.T) backendtest.Subject {
+				return &daemonSubject{
+					t: t, dir: socketDir(t), info: infoFrame(t), broadcasts: zmxes.broadcasts,
+					leaders: map[string][]byte{}, cwds: map[string]string{}, attached: map[string]zmx.Process{}, now: time.Now(),
+				}
+			})
+		})
+	}
 }

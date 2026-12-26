@@ -99,6 +99,7 @@ The picker's [multi-select](picker.md#multi-select-and-new-windows) opens severa
 Snooze a session to end it now and come back to it later. `z` in the picker snoozes the highlighted session, and `Alt+Z` the one you're in, landing you in the picker. It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions) until you open it: under its own name and label, in the directory it was working in, with its scrollback and its [resume hook](resume.md). Nothing else wakes it, a restart included, even when its resume hook is [eager](resume.md#lazy-or-eager).
 
 - In the picker the highlight moves to the next session, and a line says it is done: `Snoozed api-x7Kd9a. Open it to bring it back.`
+- If the session's [agent says it is working](how-it-works.md#hearing-agents), the picker asks first: `y` snoozes it, and `Esc` leaves it running, going back into it if you came by `Alt+Z`.
 - What runs in the session ends as it does when a terminal window is closed, by a hangup. Only its scrollback and its resume hook bring anything of it back.
 - If you had already left the [agent](resume.md#an-agents-conversations) its resume hook was for, the hook goes, and the session comes back as a shell in the directory you were in.
 - A session open in another terminal is snoozed all the same, and the Portal attached there exits to the shell, as when any session ends.

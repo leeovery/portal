@@ -5,10 +5,12 @@ package zmx_test
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -34,6 +36,15 @@ type zmxSubject struct {
 	b       *zmx.Backend
 	current string
 	now     time.Time
+	// printing is what each session HoldPrinting holds prints and reads.
+	printing map[string]printing
+}
+
+// printing is a session whose program prints what is written to a pipe, and
+// keeps what its terminal sends it in a file.
+type printing struct {
+	pipe *os.File
+	read string
 }
 
 func (s *zmxSubject) Backend() backend.Backend {
@@ -81,6 +92,60 @@ func (s *zmxSubject) run(t *testing.T, name, dir string, command ...string) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("zmx run %q = %q, %v", name, out, err)
 	}
+}
+
+// HoldPrinting makes a session whose shell, once its terminal sends what it
+// reads as it is and echoes none of it, runs one cat from a pipe to the terminal
+// and one from the terminal to a file.
+func (s *zmxSubject) HoldPrinting(t *testing.T, name string) func(string) {
+	t.Helper()
+	dir := t.TempDir()
+	pipe, read := filepath.Join(dir, "print"), filepath.Join(dir, "read")
+	if err := syscall.Mkfifo(pipe, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Open for reading too, so neither this open nor a write waits for the cat,
+	// and the cat never reads an end.
+	f, err := os.OpenFile(pipe, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close() })
+	script := "stty raw -echo; cat <print & exec cat >>read"
+	if _, err := s.b.Create(t.Context(), name, dir, []string{"/bin/sh", "-c", script}, "PATH=/usr/bin:/bin"); err != nil {
+		t.Fatalf("Create = %v", err)
+	}
+	if !harnesstest.PollUntil(t, settle, 10*time.Millisecond, func() bool {
+		_, err := os.Stat(read)
+		return err == nil
+	}) {
+		t.Fatalf("session %s's shell never came to read its terminal", name)
+	}
+	s.printing[name] = printing{pipe: f, read: read}
+	return func(printed string) {
+		if _, err := f.WriteString(printed); err != nil {
+			t.Errorf("print in session %s: %v", name, err)
+		}
+	}
+}
+
+// Ask waits a second for the answer, which zmx gives at once.
+func (s *zmxSubject) Ask(t *testing.T, session string) string {
+	t.Helper()
+	p := s.printing[session]
+	if err := os.Truncate(p.read, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.pipe.WriteString("\x1b[c"); err != nil {
+		t.Fatal(err)
+	}
+	var answer []byte
+	harnesstest.PollUntil(t, time.Second, 10*time.Millisecond, func() bool {
+		read, err := os.ReadFile(p.read)
+		answer = bytes.Trim(read, "\x00")
+		return err == nil && bytes.HasSuffix(answer, []byte("c"))
+	})
+	return string(answer)
 }
 
 // HoldWorkingIn makes the session in a directory of its own and types into
@@ -212,6 +277,6 @@ func TestContractAgainstZmx(t *testing.T) {
 	backendtest.Contract(t, func(t *testing.T) backendtest.Subject {
 		b := zmxtest.New(t)
 		zmx.ShortenCeilings(b, contractCeiling)
-		return &zmxSubject{t: t, b: b, now: time.Now()}
+		return &zmxSubject{t: t, b: b, now: time.Now(), printing: map[string]printing{}}
 	})
 }

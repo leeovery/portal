@@ -40,8 +40,8 @@ func TestIsolatedHomeAfterAnInteractiveShellAgainstZmx(t *testing.T) {
 	}
 	c := zmxtest.Attach(t, b, name)
 	if !harnesstest.PollUntil(t, shellSettle, 20*time.Millisecond, func() bool {
-		s, err := b.Session(t.Context(), name)
-		return err == nil && s.Clients == 1
+		attached, err := b.Attached()
+		return err == nil && attached[name] == 1
 	}) {
 		t.Fatal("the client never attached")
 	}

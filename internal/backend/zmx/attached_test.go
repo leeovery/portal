@@ -1,0 +1,98 @@
+package zmx_test
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/backend/zmx"
+	"github.com/leeovery/portal/internal/proctable"
+)
+
+func TestAttached(t *testing.T) {
+	dir, other := socketDir(t), socketDir(t)
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	at := func(name string) string { return filepath.Join(dir, name) }
+	zmxRun := client(20, []string{"zmx", "run", "dev", "true"})
+	zmxRun.Connected = []string{at("dev")}
+	daemon := attachedTo(21, "", "dev")
+	daemon.Terminal = false
+	portal := otherProgram(22, []string{"portal", "state", "daemon"})
+	portal.Connected = []string{at("dev"), at("api")}
+	named := otherProgram(25, []string{"zmx", "attach", "dev"})
+	named.Connected = []string{at("dev")}
+	exited := attachedTo(23, at("dev"), "dev")
+	exited.ConnectedErr = fmt.Errorf("read the connections of process 23: %w", proctable.ErrGone)
+	exitedSince := attachedTo(24, at("dev"), "dev")
+	exitedSince.Err = fmt.Errorf("read arguments of process 24: %w", proctable.ErrGone)
+	piped := attachedTo(12, at("api"), "api")
+	piped.Terminal = false
+
+	b := newBackend(t, dir)
+	zmx.FakeProcesses(b, []zmx.Process{
+		attachedTo(10, at("dev"), "dev"),
+		attachedTo(11, filepath.Join(link, "dev"), "dev"),
+		piped,
+		attachedTo(13, at("moved-to"), "left"),
+		attachedTo(14, "", "dropped"),
+		attachedTo(15, filepath.Join(other, "dev"), "dev"),
+		zmxRun, daemon, portal, named, exited, exitedSince,
+	}, nil)
+
+	// 10 and 11 are on dev, its directory spelt either way, 12 on api with no
+	// terminal of its own, and 13 where zmx moved it. 14's session dropped it,
+	// and 15 is in another directory. No run, daemon, process of another program,
+	// whatever it calls itself, or one that exited as it was read is a terminal.
+	want := map[string]int{"dev": 2, "api": 1, "moved-to": 1}
+	if got, err := b.Attached(); err != nil || !maps.Equal(got, want) {
+		t.Errorf("Attached = %v, %v; want %v", got, err, want)
+	}
+}
+
+func TestAttachedSaysWhatItCouldNotRead(t *testing.T) {
+	const dir = "/tmp/zx-attached"
+	refused := errors.New("operation not permitted")
+	known := attachedTo(10, dir+"/dev", "dev")
+	unreadArgs := attachedTo(11, dir+"/api", "api")
+	unreadArgs.Err = refused
+	unreadConnections := attachedTo(12, dir+"/web", "web")
+	unreadConnections.ConnectedErr = refused
+
+	for name, unread := range map[string]zmx.Process{"its arguments": unreadArgs, "its connections": unreadConnections} {
+		t.Run(name, func(t *testing.T) {
+			b := newBackend(t, dir)
+			zmx.FakeProcesses(b, []zmx.Process{unread, known}, nil)
+
+			got, err := b.Attached()
+			if !errors.Is(err, backend.ErrUnreadableClient) || !errors.Is(err, refused) || !maps.Equal(got, map[string]int{"dev": 1}) {
+				t.Errorf("Attached = %v, %v; want dev's terminal, and ErrUnreadableClient for the other", got, err)
+			}
+		})
+	}
+
+	t.Run("the listing", func(t *testing.T) {
+		b := newBackend(t, dir)
+		zmx.FakeProcesses(b, nil, refused)
+		if got, err := b.Attached(); !errors.Is(err, refused) || got != nil {
+			t.Errorf("Attached = %v, %v; want the listing's failure", got, err)
+		}
+	})
+}
+
+// A client caught as it forks or execs fails a read it answers a moment later.
+func TestAttachedReadsAgainATerminalWhoseReadsFailAWhile(t *testing.T) {
+	const dir = "/tmp/zx-attached"
+	b := newBackend(t, dir)
+	zmx.FakeProcesses(b, []zmx.Process{settling(attachedTo(10, dir+"/dev", "dev"))}, nil)
+
+	if got, err := b.Attached(); err != nil || got["dev"] != 1 {
+		t.Errorf("Attached = %v, %v; want dev's terminal", got, err)
+	}
+}

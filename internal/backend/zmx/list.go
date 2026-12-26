@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"math"
 	"os"
 	"sync"
 
@@ -57,6 +56,16 @@ func (b *Backend) List(ctx context.Context) ([]backend.Session, error) {
 		}
 	}
 	return sessions, nil
+}
+
+// Names is the directory's sockets, a stale one's included, since only its
+// daemon or the process table can tell it from another.
+func (b *Backend) Names() ([]string, error) {
+	names, err := b.sockets()
+	if err != nil {
+		return nil, fmt.Errorf("name zmx sessions: %w", err)
+	}
+	return names, nil
 }
 
 // sockets names the directory's sessions as zmx finds them: every entry whose
@@ -111,7 +120,7 @@ type probed struct {
 
 // probe asks the daemon behind name's socket for its Info record, keeping a
 // session that fails to answer, for any reason but a missing or stale socket,
-// with only its name known. The daemon counts clients without the asker.
+// with only its name known.
 func (l *listing) probe(name string) probed {
 	dialled := sync.OnceFunc(l.dials.Done)
 	defer dialled()
@@ -164,7 +173,6 @@ func sessionOf(name string, i info, hostname string) backend.Session {
 	s := backend.Session{
 		Name:     name,
 		Answered: true,
-		Clients:  int(min(i.clients, math.MaxInt)),
 		PID:      int(i.pid),
 		Created:  i.createdAt(),
 		Command:  i.cmd,
@@ -181,8 +189,7 @@ func unanswered(caller context.Context, name string, err error) probed {
 	return probed{session: backend.Session{Name: name}, cut: callerEnded(caller, err)}
 }
 
-// readInfo asks the daemon behind name's socket for its Info record. The
-// daemon counts clients without the asker.
+// readInfo asks the daemon behind name's socket for its Info record.
 func (b *Backend) readInfo(ctx context.Context, name string) (info, error) {
 	c, err := b.connect(ctx, name)
 	if err != nil {

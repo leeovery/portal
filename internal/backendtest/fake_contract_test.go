@@ -43,11 +43,12 @@ func (s fakeSubject) Hold(_ *testing.T, name string, state backendtest.State) ba
 	return held
 }
 
-// HoldWorkingIn has the Fake report dir for the session's work: it runs no
-// process to work there.
+// HoldWorkingIn has the Fake report dir for the session's work, and a program
+// in its foreground: it runs no process to work there.
 func (s fakeSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Session {
 	held := s.Hold(t, name, backendtest.Answering)
 	s.f.SetWorkDir(name, dir)
+	s.f.SetForeground(name, backend.Process{PID: 5001, Started: held.Created})
 	return held
 }
 
@@ -68,6 +69,17 @@ func (s fakeSubject) RunIn(_ *testing.T, dir string) int {
 func (s fakeSubject) SetCurrent(name string) { s.f.SetCurrent(name) }
 
 func (s fakeSubject) SetNow(now time.Time) { s.f.Now = func() time.Time { return now } }
+
+func (s fakeSubject) HoldPrinting(t *testing.T, name string) func(string) {
+	s.Hold(t, name, backendtest.Answering)
+	return func(printed string) { s.f.Print(name, printed) }
+}
+
+// Ask is never asked: the Fake runs no program.
+func (s fakeSubject) Ask(t *testing.T, session string) string {
+	t.Fatalf("Ask(%s) asked of a Fake, which runs no program", session)
+	return ""
+}
 
 // Lead has the Fake report the variable for the session's leader: it runs no
 // client to mark.
@@ -104,6 +116,8 @@ func (s fakeSubject) Lacks(b backendtest.Behaviour) string {
 		return "the Fake's attach command runs no zmx, so carries no environment"
 	case backendtest.RunClients:
 		return "the Fake runs no zmx, so no zmx run"
+	case backendtest.TerminalAnswers:
+		return "the Fake runs no program to ask its terminal anything"
 	}
 	return ""
 }

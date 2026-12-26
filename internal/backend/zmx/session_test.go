@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -140,16 +141,20 @@ func anyRequest(info, screen []byte) func(*daemon, net.Conn) {
 // (none when leader is nil), Kill by unlinking its socket and hanging up,
 // DetachAll by calling detached, which leaves no client to lead it, and
 // hanging up, and Output by passing it to output and broadcasting it back, as
-// zmx does once its terminal has taken it. detached and output may be nil.
+// zmx does once its terminal has taken it. detached and output may be nil. With
+// clients set, those it says hear what the session prints, and a DetachAll or a
+// Kill hangs up on every one of them.
 type fakeSession struct {
 	info     func() []byte
 	screen   []byte
 	leader   func() []byte
 	detached func()
 	output   func(payload []byte)
+	clients  *clients
 }
 
 func (s fakeSession) answer(d *daemon, c net.Conn) {
+	s.clients.connected(c)
 	r, err := d.read(c)
 	if err != nil {
 		return
@@ -170,18 +175,81 @@ func (s fakeSession) answer(d *daemon, c net.Conn) {
 			env = s.leader()
 		}
 		_, _ = c.Write(frame(21, 1, env))
+	case 23:
+		s.clients.tail(c)
 	case 5:
 		_ = os.Remove(d.path)
+		s.clients.hangUp()
 		return
 	case 4:
 		if s.detached != nil {
 			s.detached()
 		}
+		s.clients.hangUp()
 		return
 	default:
 		return
 	}
 	_, _ = io.Copy(io.Discard, c)
+}
+
+// clients is who a fake daemon sends what its session prints. A nil one sends
+// nobody anything.
+type clients struct {
+	// broadcasts has the daemon do as zmx to 1.0.1 does: it sends every client
+	// what the session prints, and answers a Tail, which it knows nothing of,
+	// Unsupported. A later zmx sends a client that only after its Tail.
+	broadcasts bool
+
+	mu    sync.Mutex
+	conns []net.Conn
+	told  []net.Conn
+}
+
+func (cs *clients) connected(c net.Conn) {
+	if cs == nil {
+		return
+	}
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	cs.conns = append(cs.conns, c)
+	if cs.broadcasts {
+		cs.told = append(cs.told, c)
+	}
+}
+
+func (cs *clients) tail(c net.Conn) {
+	if cs == nil {
+		return
+	}
+	if cs.broadcasts {
+		_, _ = c.Write(frame(255, 1, nil))
+		return
+	}
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	cs.told = append(cs.told, c)
+}
+
+// print sends what the session prints to those told of it.
+func (cs *clients) print(printed string) {
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	for _, c := range cs.told {
+		_, _ = c.Write(frame(1, 1, []byte(printed)))
+	}
+}
+
+func (cs *clients) hangUp() {
+	if cs == nil {
+		return
+	}
+	cs.mu.Lock()
+	defer cs.mu.Unlock()
+	for _, c := range cs.conns {
+		_ = c.Close()
+	}
+	cs.conns, cs.told = nil, nil
 }
 
 func TestAttachFlags(t *testing.T) {

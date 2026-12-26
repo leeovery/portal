@@ -30,6 +30,10 @@ const (
 	OpHistory       Op = "History"
 	OpLeaderEnv     Op = "LeaderEnv"
 	OpAttachClients Op = "AttachClients"
+	OpAttached      Op = "Attached"
+	OpNames         Op = "Names"
+	OpListen        Op = "Listen"
+	OpForeground    Op = "Foreground"
 	OpWorkDir       Op = "WorkDir"
 	OpWorkDirs      Op = "WorkDirs"
 	OpReportDir     Op = "ReportDir"
@@ -71,7 +75,12 @@ type Fake struct {
 	history  map[string][]byte
 	leaders  map[string]backend.ClientEnv
 	clients  map[string][]backend.ClientProcess
-	workDirs map[string]string
+	// attached is how many terminals are attached to each session.
+	attached map[string]int
+	programs map[string]backend.Process
+	// listening is each session's listeners, still connected.
+	listening map[string][]*listening
+	workDirs  map[string]string
 	// programDirs is the directory of each process WorkDirs may be asked of,
 	// by pid.
 	programDirs map[int]string
@@ -96,6 +105,9 @@ func New(sessions ...backend.Session) *Fake {
 		history:     map[string][]byte{},
 		leaders:     map[string]backend.ClientEnv{},
 		clients:     map[string][]backend.ClientProcess{},
+		attached:    map[string]int{},
+		programs:    map[string]backend.Process{},
+		listening:   map[string][]*listening{},
 		workDirs:    map[string]string{},
 		programDirs: map[int]string{},
 		reported:    map[string][]string{},
@@ -207,8 +219,24 @@ func (f *Fake) SetLeaderEnv(name string, env backend.ClientEnv) {
 	f.leaders[name] = slices.Clone(env)
 }
 
+// SetAttached sets how many terminals are attached to a session, as Attached
+// counts them. A session SetLeaderEnv gave a leader has one at least.
+func (f *Fake) SetAttached(name string, terminals int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.attached[name] = terminals
+}
+
+// SetForeground sets the program a session runs in the foreground of its
+// terminal, the zero Program for none but its shell.
+func (f *Fake) SetForeground(name string, program backend.Process) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.programs[name] = program
+}
+
 // SetAttachClients sets what AttachClients returns for a session: the
-// processes attached to it as its clients.
+// processes started as its clients, whether still attached or not.
 func (f *Fake) SetAttachClients(name string, clients []backend.ClientProcess) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -380,19 +408,18 @@ func (f *Fake) Kill(ctx context.Context, name string) error {
 	return nil
 }
 
-// Detach leaves the session with no client, and so none leading it. The
-// processes SetAttachClients gave it stay, as a zmx attach takes a moment to
-// exit once detached.
+// Detach leaves the session with no client, a listener's connection included,
+// and so none leading it. The processes SetAttachClients gave it stay, as a zmx
+// attach takes a moment to exit once detached.
 func (f *Fake) Detach(ctx context.Context, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.beginHeld(ctx, Call{Op: OpDetach, Name: name}, zmx.CheckLookup); err != nil {
 		return err
 	}
-	s := f.sessions[name]
-	s.Clients = 0
-	f.sessions[name] = s
+	delete(f.attached, name)
 	delete(f.leaders, name)
+	f.hangUp(name, errDropped)
 	return nil
 }
 
@@ -442,6 +469,54 @@ func (f *Fake) AttachClients(name string) ([]backend.ClientProcess, error) {
 		return nil, err
 	}
 	return slices.Clone(f.clients[name]), nil
+}
+
+// Attached returns what SetAttached gave the sessions the Fake holds, one for a
+// session SetLeaderEnv alone gave a client. It asks no session, as the driver's
+// search of the processes asks none.
+func (f *Fake) Attached() (map[string]int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record(Call{Op: OpAttached}); err != nil {
+		return nil, err
+	}
+	attached := map[string]int{}
+	for name := range f.sessions {
+		terminals := f.attached[name]
+		if len(f.leaders[name]) > 0 {
+			terminals = max(terminals, 1)
+		}
+		if terminals > 0 {
+			attached[name] = terminals
+		}
+	}
+	return attached, nil
+}
+
+// Names names every session the Fake holds.
+func (f *Fake) Names() ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record(Call{Op: OpNames}); err != nil {
+		return nil, err
+	}
+	return slices.Sorted(maps.Keys(f.sessions)), nil
+}
+
+// Foreground returns what SetForeground gave each session.
+func (f *Fake) Foreground(sessions []backend.Session) (map[string]backend.Process, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.record(Call{Op: OpForeground}); err != nil {
+		return nil, err
+	}
+	programs := map[string]backend.Process{}
+	for _, s := range sessions {
+		if p := f.programs[s.Name]; p != (backend.Process{}) {
+			programs[s.Name] = p
+		}
+	}
+	return programs, nil
 }
 
 // WorkDir returns the Dir of a session just made that has one, as the driver
@@ -554,9 +629,12 @@ func (f *Fake) forget(name string) {
 	delete(f.history, name)
 	delete(f.leaders, name)
 	delete(f.clients, name)
+	delete(f.attached, name)
+	delete(f.programs, name)
 	delete(f.workDirs, name)
 	delete(f.reported, name)
 	delete(f.refusing, name)
+	f.hangUp(name, backend.ErrNoSuchSession)
 }
 
 // record records the call and returns the failure injected for its op. The
