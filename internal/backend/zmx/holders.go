@@ -15,8 +15,18 @@ import (
 )
 
 // startingVerbs are the spellings of zmx's commands that fork a session's
-// daemon when its socket is missing or refuses: attach, run and write.
-var startingVerbs = map[string]bool{"attach": true, "a": true, "run": true, "r": true, "write": true, "wr": true}
+// daemon when its socket is missing or refuses: attach, run, write and create.
+// create and new, its other spelling, share attach's parser on zmx's main, and
+// are in no release yet.
+var startingVerbs = map[string]bool{
+	"attach": true, "a": true,
+	"run": true, "r": true,
+	"write": true, "wr": true,
+	"create": true, "new": true,
+}
+
+// createVerbs are the spellings of zmx's create command.
+var createVerbs = map[string]bool{"create": true, "new": true}
 
 // holders is why each of entries, directory entries whose sockets have refused,
 // may be held, one it gives nothing for proved held by no process. It scans the
@@ -143,14 +153,15 @@ func (b *Backend) mayHold(args proctable.Args, started, entry string) bool {
 }
 
 // startedName is the session, before any prefix, whose daemon the zmx
-// command argv starts when none answers, read as zmx reads it: attach's as
-// attachTarget reads it, and the first word after run or write, none naming
-// the prefix alone. An argv zmx answers with help starts nothing.
+// command argv starts when none answers, read as zmx reads it: attach's and
+// create's, which zmx parses alike, as attachTarget reads it, and the first
+// word after run or write, none naming the prefix alone. An argv zmx answers
+// with help starts nothing.
 func startedName(argv []string) (string, bool) {
 	if len(argv) < 2 || !startingVerbs[argv[1]] {
 		return "", false
 	}
-	if attachVerbs[argv[1]] {
+	if attachVerbs[argv[1]] || createVerbs[argv[1]] {
 		return attachTarget(argv[2:])
 	}
 	if len(argv) == 2 {

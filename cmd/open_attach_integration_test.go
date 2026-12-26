@@ -274,6 +274,20 @@ func (w *portalWorld) alive(t *testing.T, name string) bool {
 	return alive
 }
 
+// ends waits for the session to end, and reports whether it did. A session
+// ending can hang up on whoever asks, which says neither that it has nor that
+// it hasn't.
+func (w *portalWorld) ends(t *testing.T, name string) bool {
+	t.Helper()
+	return harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool {
+		alive, err := w.b.Exists(t.Context(), name)
+		if err != nil && !errors.Is(err, backend.ErrTimeout) {
+			t.Fatalf("Exists %s: %v", name, err)
+		}
+		return err == nil && !alive
+	})
+}
+
 // exitCode waits for portal to exit and returns its status.
 func (p *portalTerm) exitCode(t *testing.T) int {
 	t.Helper()
@@ -332,7 +346,7 @@ func TestPortalOpenAttachesThroughTheRunnerAgainstZmx(t *testing.T) {
 		mark = p.mark()
 		p.typeIn(t, "y")
 		p.awaitAfter(t, mark, pickerMark)
-		if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool { return !p.alive(t, name) }) {
+		if !p.ends(t, name) {
 			t.Fatal("the session outlived y")
 		}
 		// Kill ends the session before it removes the entry, so the entry

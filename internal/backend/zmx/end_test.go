@@ -117,6 +117,24 @@ func TestEndDaemon_EndsADaemonWhosePidIsReusedOnceItExits(t *testing.T) {
 	}
 }
 
+func TestEndDaemon_EndsADaemonZmxCreateMade(t *testing.T) {
+	for _, verb := range []string{"create", "new"} {
+		t.Run(verb, func(t *testing.T) {
+			w := newEndingWorld(t)
+			d := daemonOf(100, w.dir, "work")
+			d.Args.Argv = []string{"/opt/bin/zmx", verb, "--labels", "k=v", "work", "/bin/sh"}
+			w.table(d)
+
+			if err := w.b.EndDaemon(t.Context(), "work", w.signalled(func() { w.unlink(t); w.table() })); err != nil {
+				t.Errorf("EndDaemon(work) = %v", err)
+			}
+			if got := w.signals(); len(got) != 1 || got[0] != syscall.SIGTERM {
+				t.Errorf("signals sent = %v, want one SIGTERM", got)
+			}
+		})
+	}
+}
+
 func TestEndDaemon_SignalsNothingWithoutTheProof(t *testing.T) {
 	probe := socketDir(t)
 	inDir := func(dir string) string { return "ZMX_DIR=" + dir }

@@ -273,6 +273,7 @@ func (c creation) run(t *testing.T, dir, name string, up func()) createResult {
 		Hostname: func() (string, error) { return hostname, nil },
 	})
 	zmx.ShortenCeilings(b, c.probe)
+	zmx.RestoreKillCeiling(b)
 	if c.create != 0 {
 		zmx.ShortenCreateCeiling(b, c.create)
 	}
@@ -447,13 +448,13 @@ func TestCreateRefusesASessionOfAnotherProtocol(t *testing.T) {
 		}
 	})
 
-	// A daemon broadcasts its session's output to every connection, the
-	// read-back's and the ask past it included, so a prompt can come before
-	// the answer. A daemon of protocol 1 never writes a frame whose header
-	// names another version, nor an Info record that does, so either proves
-	// it speaks another protocol, whichever order it writes them in. What
-	// the read-back read is proof enough: a daemon that answers it alone,
-	// silent to every later ask, is refused all the same.
+	// A daemon may broadcast its session's output to every connection, as
+	// zmx to 1.0.1 does, the read-back's and the ask past it included, so a
+	// prompt can come before the answer. A daemon of protocol 1 never writes a
+	// frame whose header names another version, nor an Info record that does,
+	// so either proves it speaks another protocol, whichever order it writes
+	// them in. What the read-back read is proof enough: a daemon that answers
+	// it alone, silent to every later ask, is refused all the same.
 	t.Run("it refuses one whose frames or record name another version, in any order", func(t *testing.T) {
 		prompt := frame(1, 2, []byte("prompt$ "))
 		record := slices.Clone(infoFrame(t)[8:])
