@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -212,8 +213,12 @@ func TestAFilterThatLosesItsLastMatchKeepsTheListsKeys(t *testing.T) {
 				}
 
 				m, _ := pressKeys(p.Model, keyEsc)
-				if got := selectedSessionName(t, m); m.finding() || got != "bravo" {
-					t.Errorf("Esc leaves it finding %v, on %q; want the list, on bravo, which it began on", m.finding(), got)
+				back := "bravo" // Which it began on.
+				if name == "a rename" {
+					back = "notes-a1"
+				}
+				if got := selectedSessionName(t, m); m.finding() || got != back {
+					t.Errorf("Esc leaves it finding %v, on %q; want the list, on %s", m.finding(), got, back)
 				}
 				if m, _ = pressKeys(p.Model, keyRune('/'), keyRune('q')); m.sessionList.FilterValue() != "ledgerq" {
 					t.Errorf("/ then q has the filter read %q, want the q after what was typed", m.sessionList.FilterValue())
@@ -281,5 +286,71 @@ func TestAPickWhoseFilterLostItsLastMatch(t *testing.T) {
 	}
 	if m, _ := pressKeys(p.Model, keyEsc); m.multiSelectMode || !m.finding() {
 		t.Errorf("Esc leaves it picking %v, finding %v; want the filter alone", m.multiSelectMode, m.finding())
+	}
+}
+
+// Taking away a filter that has lost its last match goes back to the match the user left
+// the highlight on, wherever they put it there from, if that is on the list still.
+func TestAFilterThatLostItsLastMatchGoesBackToTheMatchTheUserLeft(t *testing.T) {
+	arrowedInTheBox := []tea.KeyPressMsg{keyDown, keyTab}
+	arrowedAfterTab := []tea.KeyPressMsg{keyTab, keyDown}
+	unlabelled := func(names ...string) func([]Session) []Session {
+		return func(sessions []Session) []Session {
+			sessions = slices.Clone(sessions)
+			for i := range sessions {
+				if slices.Contains(names, sessions[i].Name) {
+					sessions[i].Label = ""
+				}
+			}
+			return sessions
+		}
+	}
+	ended := func(names ...string) func([]Session) []Session {
+		return func(sessions []Session) []Session {
+			return slices.DeleteFunc(slices.Clone(sessions), func(s Session) bool { return slices.Contains(names, s.Name) })
+		}
+	}
+	all := []string{"s01", "s02", "s03"}
+	for name, tt := range map[string]struct {
+		keys  []tea.KeyPressMsg
+		lose  []func([]Session) []Session
+		then  []tea.KeyPressMsg
+		to    string
+		rests bool
+	}{
+		"arrowed in the box":                     {arrowedInTheBox, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
+		"arrowed after tab":                      {arrowedAfterTab, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
+		"taken there by a snooze":                {[]tea.KeyPressMsg{keyTab, press('z')}, []func([]Session) []Session{unlabelled(all...)}, nil, "s02", false},
+		"arrowed nowhere, where tab left it":     {[]tea.KeyPressMsg{keyTab}, []func([]Session) []Session{unlabelled(all...)}, nil, "s01", false},
+		"its box opened again":                   {arrowedAfterTab, []func([]Session) []Session{unlabelled(all...)}, []tea.KeyPressMsg{keySlash}, "s02", false},
+		"the one arrowed to losing it first":     {arrowedAfterTab, []func([]Session) []Session{unlabelled("s02"), unlabelled(all...)}, nil, "s02", false},
+		"the one arrowed to ended":               {arrowedAfterTab, []func([]Session) []Session{ended("s02"), unlabelled(all...)}, nil, "s04", true},
+		"every one ended, arrowed to in the box": {arrowedInTheBox, []func([]Session) []Session{ended(all...)}, nil, "s04", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sessions := workingSessions(6)
+			for i := range sessions[1:4] {
+				sessions[i+1].Label = "ledger " + sessions[i+1].Name
+			}
+			p := watchedList(t, sessions...)
+			p.sessionSnoozer = &snoozerStub{}
+			p.moveSessionCursor("s04")
+			p.Model, _ = pressKeys(p.Model, slices.Concat([]tea.KeyPressMsg{keySlash, press('l'), press('e'), press('d')}, tt.keys)...)
+			for _, lose := range tt.lose {
+				sessions = lose(sessions)
+				p.Model = listed(t, p.Model, sessions)
+			}
+			if !p.sessionListNoMatches() {
+				t.Fatal("setup: something matches")
+			}
+			*p.now = p.now.Add(time.Minute)
+			m, _ := pressKeys(p.Model, append(tt.then, keyEsc)...)
+			if got := selectedSessionName(t, m); got != tt.to {
+				t.Errorf("esc went back to %s, want %s", got, tt.to)
+			}
+			if m.keysRest() != tt.rests {
+				t.Errorf("the keys rest: %v, want %v", m.keysRest(), tt.rests)
+			}
+		})
 	}
 }

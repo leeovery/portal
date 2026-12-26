@@ -41,9 +41,10 @@ import (
 //     began.
 //  6. Taking a filter away chooses no line, and ends no rest. The highlight goes back
 //     to the match the user left it on: the one it is on once the box has closed or,
-//     in the box, the last an arrow stepped to. Where that isn't on the list, being in
+//     in the box, the last an arrow stepped to. With no match left that is the last they
+//     put it on, or had it on as the box closed. Where that isn't on the list, being in
 //     a hidden group or gone, or an arrow chose none, it goes to the line the filter
-//     began on, as it does once the filter has no match left. Either may have folded into its group's line, which is then where it
+//     began on. Either may have folded into its group's line, which is then where it
 //     goes. The keys rest from then where the highlight isn't on the match the user
 //     left it on or, with none chosen, where the line the filter began on has gone, so
 //     the list picks.

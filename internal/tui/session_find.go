@@ -92,6 +92,7 @@ func (l sessionList) updateFilter(msg tea.Msg) (sessionList, tea.Cmd) {
 		case key.Matches(pressed, l.keys.AcceptWhileFiltering):
 			if !l.searching() || len(l.matches) > 0 {
 				l.applyFilter()
+				l.noteChosen()
 			}
 			return l, nil
 		}

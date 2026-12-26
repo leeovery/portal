@@ -53,7 +53,7 @@ type walk struct {
 type sitting struct {
 	foldedIn lineID // the session a line folded, taking its highlight
 	boxOn    lineID // what a filter began on
-	chosen   lineID // the last match an arrow in its box stepped to, none for none
+	chosen   lineID // the match the user last left the highlight on, none for none
 	// saved counts the saves whose end is on its way or has landed.
 	saved map[*underWay]bool
 	// failure is the last failure on screen that is to last, by its gen, and escaped
@@ -120,7 +120,7 @@ const landings = 9
 func (w *walk) landsOn(m *Model) {
 	switch w.seed % landings {
 	case 4:
-		m.initialFilter = "0"
+		m.initialFilter = []string{"0", "r"}[w.IntN(2)]
 		w.tally["opened on a filter"]++
 	case 5:
 		m.initialFilter = "zz"
@@ -162,6 +162,9 @@ func (w *walk) makes() Session {
 	s := Session{Name: fmt.Sprintf("s%02d", w.made)}
 	s.Project = w.dirs[w.IntN(len(w.dirs))]
 	w.remark(&s)
+	if w.IntN(3) == 0 {
+		s.Label = "renamed " + s.Name
+	}
 	switch w.IntN(5) {
 	case 0:
 		w.snoozer.working = append(w.snoozer.working, s.Name)
@@ -393,7 +396,7 @@ func (w *walk) change() {
 		w.projectsChange()
 		return
 	}
-	if w.IntN(4) == 0 && w.matchesEnd() {
+	if (w.filtered() || w.IntN(4) == 0) && w.IntN(2) == 0 && w.matchesGo() {
 		return
 	}
 	w.sessions = slices.Clone(w.sessions)
@@ -419,17 +422,22 @@ func (w *walk) change() {
 	w.lands(w.listing())
 }
 
-// matchesEnd ends every session a filter has found, reporting whether there was any, and
-// any other to leave.
-func (w *walk) matchesEnd() bool {
+// matchesGo ends every session a filter has found, or renames each, reporting whether
+// there was any, and any other to leave.
+func (w *walk) matchesGo() bool {
 	left := slices.DeleteFunc(slices.Clone(w.sessions), func(s Session) bool {
 		return indexOf(lineID{lineSession, s.Name}, w.sessionList.matches) >= 0
 	})
 	if len(left) == 0 || len(left) == len(w.sessions) {
 		return false
 	}
+	if w.IntN(2) == 0 {
+		w.say("every match ends")
+	} else {
+		left = w.unlabelled()
+		w.say("every match is renamed")
+	}
 	w.sessions = left
-	w.say("every match ends")
 	w.lands(w.listing())
 	return true
 }
@@ -514,11 +522,19 @@ func (w *walk) arrow() {
 		w.failf("the arrow went to %v, want %v", got, want)
 	}
 	w.stepped(is)
+	w.leftIt()
 	if is.typing {
-		w.chosen = cmp.Or(want, w.chosen)
 		w.tally["arrows in the box"]++
 	}
 	w.tally["arrows"]++
+}
+
+// leftIt notes the highlight as left by the user on the match it is on, if a filter
+// stands.
+func (w *walk) leftIt() {
+	if w.finding() {
+		w.chosen = cmp.Or(w.frame().cursor, w.chosen)
+	}
 }
 
 // stepped notes an arrow, or a tap for one, on the list is.
@@ -585,6 +601,42 @@ func (w *walk) probe() {
 	}
 	w.probeKeys(is)
 	w.probeTap(is)
+	w.probeRenamed()
+}
+
+// probeRenamed holds esc, every match renamed so that none is left, to going back to the
+// one the user left the highlight on.
+func (w *walk) probeRenamed() {
+	if !w.filtered() || w.whole() {
+		return
+	}
+	m := asModel(w.T, dropCmd(w.Update(SessionsMsg{Sessions: w.unlabelled(), Stop: w.stop})))
+	if !m.sessionListNoMatches() {
+		return
+	}
+	m, _ = pressKeys(m, keyEsc)
+	if m.finding() {
+		return // Something said over the list had it.
+	}
+	l := m.sessionList
+	want := cmp.Or(l.lineOf(w.chosen), l.lineOf(w.boxOn))
+	if got := idOf(l.SelectedItem()); want != (lineID{}) && got != want {
+		w.failf("every match renamed, esc went back to %v, want %v", got, want)
+	}
+	if want == w.chosen && want != w.boxOn {
+		w.tally["back to a match renamed"]++
+	}
+}
+
+// unlabelled is the sessions, those a filter has found by their label alone found no more.
+func (w *walk) unlabelled() []Session {
+	sessions := slices.Clone(w.sessions)
+	for i, s := range sessions {
+		if indexOf(lineID{lineSession, s.Name}, w.sessionList.matches) >= 0 {
+			sessions[i].Label = ""
+		}
+	}
+	return sessions
 }
 
 // opensMarked holds Enter in a pick, or a tap on it, to have led to the opening of
@@ -768,6 +820,7 @@ func (w *walk) finger() {
 		}
 		if w.whole() && going && meant.key != "" && meant.id == is.high {
 			w.requireLeft(w.Model, says)
+			w.leftIt()
 			w.put(meant.id) // Chosen, though one on its way out is neither opened nor snoozed.
 		}
 		return
@@ -787,8 +840,10 @@ func (w *walk) finger() {
 			w.failf("the tap went on to %v, want %v", got, want)
 		}
 		w.stepped(is)
+		w.leftIt()
 	case "snooze":
 		w.put(meant.id)
+		w.leftIt()
 		w.asksSnooze(is, meant.id, up)
 	}
 }
@@ -860,6 +915,7 @@ func (w *walk) mark() {
 	}
 	w.viewed(is, w.frame())
 	w.put(id)
+	w.leftIt()
 	w.foldedIn = lineID{}
 	w.tally["marks"]++
 }
@@ -898,12 +954,13 @@ func (w *walk) chooses(name string, key tea.KeyPressMsg) {
 	case w.sessionList.FilterState() == list.Unfiltered:
 		w.boxOn, w.chosen = cmp.Or(w.foldedIn, was.high), lineID{}
 	default:
-		w.chosen = was.high
+		w.chosen = cmp.Or(was.high, w.chosen)
 	}
 	w.send(key)
 	is := w.frame()
 	if was.typing && !is.typing {
 		w.forget()
+		w.leftIt()
 	}
 	if !takenAway(was, is) {
 		w.chose(was, is, is.high)
@@ -912,7 +969,7 @@ func (w *walk) chooses(name string, key tea.KeyPressMsg) {
 	}
 	left := w.chosen
 	if !was.typing {
-		left = was.high
+		left = cmp.Or(was.high, w.chosen)
 		w.tally["filters cleared"]++
 	}
 	from := left
@@ -1174,7 +1231,7 @@ func (w *walk) filtered() bool {
 }
 
 func (w *walk) types() {
-	switch key := []tea.KeyPressMsg{press('0'), press('1'), press('2'), press(' '), press('?'), keyBackspace, keyTab, keyEsc, keyDown, keyDown}[w.IntN(10)]; key {
+	switch key := []tea.KeyPressMsg{press('0'), press('1'), press('2'), press('r'), press('r'), press(' '), press('?'), keyBackspace, keyTab, keyEsc, keyDown, keyDown}[w.IntN(12)]; key {
 	case press('?'):
 		is := w.frame()
 		w.say("help over the box")
@@ -1204,7 +1261,7 @@ var mustCover = []string{
 	"opened on a filter", "opened on a filter nothing matches",
 	"opened on the card", "opened on the card typed in",
 	"arrows in the box", "opened from the box", "help over the box", "bands",
-	"filters cleared", "left the match", "last matches gone",
+	"filters cleared", "left the match", "last matches gone", "back to a match renamed",
 	"cards", "cards over cards", "folders started in", "folders tapped", "folders rested", "folders typed for", "arrows over the folders",
 	"groups shown alone", "alone, every line the same", "every group shown", "failures answered", "alone, gone elsewhere", "alone, hidden",
 	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",

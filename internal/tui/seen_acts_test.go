@@ -108,6 +108,7 @@ func (w *walk) goesOn(is frame, gone lineID) {
 	if to == gone {
 		to = w.step(is, is.high, onward)
 		w.foldedIn = lineID{}
+		w.leftIt()
 	}
 	if w.frame().high != to {
 		w.failf("%v on its way out, the highlight went on to %v, want %v", gone, w.frame().high, to)

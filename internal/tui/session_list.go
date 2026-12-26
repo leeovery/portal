@@ -22,9 +22,9 @@ type sessionList struct {
 	input   textinput.Model
 	state   list.FilterState
 	// began is what the cursor was on as the filter began, and chosen the match the
-	// user last left it on, by an arrow in the filter's box or as that opened again,
-	// none for none. The cursor goes back to chosen, else to began, once the filter is
-	// taken away.
+	// user last left it on, none for none: in the filter's box only an arrow leaves it
+	// anywhere, and a change of the list's never does. The cursor goes back to chosen,
+	// else to began, once the filter is taken away.
 	began, chosen lineID
 	cursor        int
 	// away is the session the cursor is on the line of only because it is folded
@@ -157,11 +157,15 @@ func (l sessionList) held() lineID {
 	return idOf(l.SelectedItem())
 }
 
-// Select puts the cursor on the item at i, in view.
+// Select puts the cursor on the item at i, in view, for the user: relist keeps chosen
+// as it was.
 func (l *sessionList) Select(i int) {
 	l.away = lineID{}
 	l.cursor = max(min(i, len(l.VisibleItems())-1), 0)
 	l.scrollToCursor()
+	if l.state == list.FilterApplied {
+		l.noteChosen()
+	}
 }
 
 // selectFirst puts the cursor on the first session, the list at its top.
@@ -225,7 +229,8 @@ func (l sessionList) find(id lineID) int {
 // else the last. Without hold, or from an empty list, no one has chosen a row,
 // so the cursor goes to the first.
 func (l *sessionList) relist(next arrangement, hold bool) {
-	was, held := l.lines(), l.fromCursor()
+	was, held, chosen := l.lines(), l.fromCursor(), l.chosen
+	defer func() { l.chosen = chosen }()
 	reordered := next.order != l.order
 	l.arrangement = next
 	l.runFilter()
@@ -274,7 +279,7 @@ func (l *sessionList) focusFilter() {
 
 // filterTo filters the list to text, in the state given.
 func (l *sessionList) filterTo(text string, state list.FilterState) {
-	l.began, l.chosen = l.held(), lineID{}
+	l.began = l.held()
 	l.input.SetValue(text)
 	if state == list.Filtering {
 		l.focusFilter()
@@ -283,6 +288,7 @@ func (l *sessionList) filterTo(text string, state list.FilterState) {
 	}
 	l.runFilter()
 	l.selectFirst()
+	l.chosen = lineID{} // The first match is nobody's choice.
 }
 
 // applyFilter hands the keys back to the list, filtered to the query; with
@@ -306,10 +312,11 @@ func (l *sessionList) ResetFilter() {
 	l.goBack()
 }
 
-// leftOn is the match the user left the cursor on, none where they have only typed.
+// leftOn is the match the user left the cursor on, none where they have only typed:
+// with the keys the list's, the one it is on, as long as there is any.
 func (l sessionList) leftOn() lineID {
-	if l.state == list.FilterApplied {
-		return idOf(l.SelectedItem())
+	if item := l.SelectedItem(); l.state == list.FilterApplied && item != nil {
+		return idOf(item)
 	}
 	return l.chosen
 }
@@ -321,9 +328,9 @@ func (l *sessionList) goBack() {
 	}
 }
 
-// noteChosen notes what an arrow has just stepped to in the box, if it is open.
+// noteChosen notes the match the cursor is on as the one the user left it on.
 func (l *sessionList) noteChosen() {
-	if l.SettingFilter() && l.SelectedItem() != nil {
+	if l.state != list.Unfiltered && l.SelectedItem() != nil {
 		l.chosen = l.held()
 	}
 }
