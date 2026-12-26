@@ -219,6 +219,8 @@ xctl group add personal blog             # the project blog is in personal, wher
 - A linked folder that isn't there for now, such as one on a disk you've unplugged, keeps its link.
 - Deleting a group deletes no project and no session.
 
+**Groups took the place of tags.** Each tag you had is a group now, set on the projects that carried it. A project with several tags took the first; the log names the others.
+
 ### The groups card
 
 `g` on the list opens a card of every group, on the one the highlight is in, or the one shown alone. Each says its folders, how many projects are in it, and how many of its sessions are in each state, leaving out those asleep. A hidden group says `hidden` in place of those, even while one of its sessions is asking you something.
@@ -255,8 +257,6 @@ It has a **Name** and its **Folders**. `Tab` moves between the two, and `‚Üê`/`‚
 - `Enter` on a folder changes it for another, and `x` unlinks it. Its files are left alone.
 - Each change saves as you make it, as [a project's](#editing-a-project) do.
 - If the group is renamed or deleted elsewhere while its card is open, the card says it has gone and changes nothing.
-
-**Groups took the place of tags.** Each tag you had is a group now, set on the projects that carried it. A project with several tags took the first; the log names the others.
 
 ## Scrollback preview
 
