@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/leeovery/portal/internal/portalbintest"
+	"github.com/leeovery/portal/internal/portaltest"
 )
 
 func TestBuild(t *testing.T) {
@@ -31,7 +32,9 @@ func TestBuild(t *testing.T) {
 	if !os.SameFile(a, b) {
 		t.Error("the second Build compiled a binary of its own, want the first's linked")
 	}
-	if out, err := exec.Command(second, "version").CombinedOutput(); err != nil {
+	version := exec.Command(second, "version")
+	version.Env, _ = portaltest.IsolateStateForTest(t)
+	if out, err := version.CombinedOutput(); err != nil {
 		t.Errorf("portal version = %v\n%s", err, out)
 	}
 }

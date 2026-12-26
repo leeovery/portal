@@ -136,11 +136,17 @@ func (w *bootWorld) save(t *testing.T, name string) {
 // stdin's end, and returns its name.
 func (w *bootWorld) open(t *testing.T) string {
 	t.Helper()
-	before := w.userSessions(t)
 	work := filepath.Join(t.TempDir(), "myproj")
 	if err := os.Mkdir(work, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	return w.openIn(t, work)
+}
+
+// openIn is open in the directory work.
+func (w *bootWorld) openIn(t *testing.T, work string) string {
+	t.Helper()
+	before := w.userSessions(t)
 	if out, err := w.command("open", "-p", work).CombinedOutput(); err != nil {
 		t.Fatalf("portal open -p %s: %v\n%s", work, err, out)
 	}

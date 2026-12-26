@@ -8,7 +8,6 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/sessionindex"
-	"github.com/leeovery/portal/internal/state"
 )
 
 // dropAfter is how far apart two listings missing an entry's name must be,
@@ -19,45 +18,28 @@ import (
 const dropAfter = 2 * time.Minute
 
 // DropAfterEnv names the wait, as state.SandboxDuration reads it, that an
-// integration build's saver drops an entry after in place of dropAfter, so a
-// test of a drop by a real saver need not wait it out. Nothing in a production
-// build reads it.
+// integration build's saver drops an entry after, or removes the command of a
+// program left, in place of dropAfter, so a test of either by a real saver need
+// not wait it out. Nothing in a production build reads it.
 const DropAfterEnv = "PORTAL_TEST_DROP_AFTER"
 
 // drops judges when the entry of a session missing from the listings is
 // dropped, and when it is owed a restore instead.
-type drops struct {
-	// after is dropAfter but in a test.
-	after time.Duration
-	// sightings is what the listings last said of each name.
-	sightings map[string]sighting
-	// lastJudged is when the last listing judged ended, zero for none yet. One
-	// whose verdict couldn't be written is judged again.
-	lastJudged time.Time
-}
+type drops struct{ watch[string] }
 
-// verdict names the entries one poll drops, and those of a mass vanish, which
-// it marks owed a restore.
-type verdict struct {
-	due, vanished []string
-}
-
-func newDrops() *drops {
-	return &drops{after: state.SandboxDuration(DropAfterEnv, dropAfter), sightings: map[string]sighting{}}
-}
+func newDrops() *drops { return &drops{newWatch[string]()} }
 
 // seen records what the listing says of each name, even when the poll goes no
 // further: a name listed is not missing, and one no longer listed went between
 // the two listings, whenever its entry is judged.
 func (d *drops) seen(l listing) {
-	for name, s := range d.sightings {
-		if !l.names[name] && s.gone.IsZero() {
-			s.gone = l.ended
-			d.sightings[name] = s
+	for name := range d.sightings {
+		if !l.names[name] {
+			d.lacks(name, l.ended)
 		}
 	}
 	for name := range l.names {
-		d.sightings[name] = sighting{shown: l.at}
+		d.shows(name, l.at)
 	}
 }
 
@@ -65,28 +47,17 @@ func (d *drops) seen(l listing) {
 // are the entries whose names have stayed missing since a listing at least
 // d.after before this one, but for a mass vanish's. It judges only the entries
 // a drop may remove.
-func (d *drops) judge(idx *sessionindex.Index, l listing, rule sessionindex.Rule) verdict {
+func (d *drops) judge(idx *sessionindex.Index, l listing, rule sessionindex.Rule) verdict[string] {
 	d.forget(idx)
 	judged := droppable(idx, l, rule)
-	missing := d.absences(judged, l)
-	vanished := d.vanished(missing, len(judged))
-	var v verdict
-	for _, a := range missing {
-		switch {
-		case vanished[a.entry.Name]:
-			v.vanished = append(v.vanished, a.entry.Name)
-		case l.at.Sub(a.gone) >= d.after:
-			v.due = append(v.due, a.entry.Name)
-		}
-	}
-	return v
+	return d.watch.judge(d.absences(judged, l), len(judged), l.at)
 }
 
 // absences is each of judged that l doesn't show. One whose creation no
 // listing has shown went since the last listing judged, when the index held no
 // entry for it.
-func (d *drops) absences(judged []sessionindex.Entry, l listing) []absence {
-	var missing []absence
+func (d *drops) absences(judged []sessionindex.Entry, l listing) []absence[string] {
+	var missing []absence[string]
 	for _, e := range judged {
 		if l.names[e.Name] {
 			continue
@@ -96,7 +67,7 @@ func (d *drops) absences(judged []sessionindex.Entry, l listing) []absence {
 			s = sighting{shown: d.lastJudged, gone: l.ended}
 			d.sightings[e.Name] = s
 		}
-		missing = append(missing, absence{entry: e, sighting: s})
+		missing = append(missing, absence[string]{key: e.Name, sighting: s})
 	}
 	return missing
 }
@@ -126,16 +97,11 @@ func droppable(idx *sessionindex.Index, l listing, rule sessionindex.Rule) []ses
 
 // landed records that v, the verdict on l, was written, having removed
 // removed, and logs what it did.
-func (d *drops) landed(v verdict, removed []sessionindex.Entry, l listing) {
-	d.lastJudged = l.ended
-	for _, name := range v.vanished {
-		s := d.sightings[name]
-		s.vanished = true
-		d.sightings[name] = s
-	}
+func (d *drops) landed(v verdict[string], removed []sessionindex.Entry, l listing) {
+	d.watch.landed(v, l.ended)
 	if len(v.vanished) > 0 {
 		logger.Warn("drops-held", "op", "drops-held", "sessions", len(v.vanished),
-			"detail", fmt.Sprintf("they went missing within %s of each other, or of one kept so before, so each is owed a restore rather than dropped", vanishWithin),
+			"detail", vanishedDetail+", so each is owed a restore rather than dropped",
 			"via", via)
 	}
 	for _, e := range removed {
@@ -150,11 +116,12 @@ func drop(idx *sessionindex.Index, names []string) {
 	}
 }
 
-// owe marks each of names, a mass vanish's, owed a restore, as a bootstrap
-// marks the sessions that ended with their saver: Portal lists it as kept, any
-// restore brings it back, and no saver drops it, this one or a later.
-func owe(idx *sessionindex.Index, names []string) {
+// owe marks each of names, a mass vanish's, owed a restore and stopped at at,
+// as a bootstrap marks the sessions that ended with their saver: Portal lists
+// it as kept, any restore brings it back, and no saver drops it, this one or a
+// later.
+func owe(idx *sessionindex.Index, names []string, at time.Time) {
 	for _, name := range names {
-		idx.Owe(name)
+		idx.Owe(name, at)
 	}
 }

@@ -42,6 +42,7 @@ const (
 	keyDetach        = "\x1bd"
 	keyDetachToShell = "\x1bD"
 	keyKill          = "\x1bq"
+	keySnooze        = "\x1bz"
 )
 
 // keys is a fake Scanner binding the keys above.
@@ -49,6 +50,7 @@ var keys = scanner{
 	keyDetach:        attachkeys.Detach,
 	keyDetachToShell: attachkeys.DetachToShell,
 	keyKill:          attachkeys.Kill,
+	keySnooze:        attachkeys.Snooze,
 }
 
 type scanner map[string]attachkeys.Action

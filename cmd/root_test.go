@@ -21,6 +21,7 @@ func resetRootCmd() {
 	buf := new(bytes.Buffer)
 	rootCmd.SetOut(buf)
 	rootCmd.SetErr(buf)
+	rootCmd.SetIn(nil)
 	// Cobra reuses a child's existing ctx when non-nil, so a context a prior
 	// Execute stashed would otherwise leak across tests.
 	rootCmd.SetContext(context.Background())
@@ -79,6 +80,10 @@ func resetRootCmd() {
 	}
 	if f := hooksSetCmd.Flags().Lookup(resumeModeFlagName); f != nil {
 		_ = f.Value.Set("")
+		f.Changed = false
+	}
+	if f := hooksSetCmd.Flags().Lookup(fromHookFlagName); f != nil {
+		_ = f.Value.Set("false")
 		f.Changed = false
 	}
 	if f := hooksRmCmd.Flags().Lookup("on-resume"); f != nil {

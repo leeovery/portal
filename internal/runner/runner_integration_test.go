@@ -86,6 +86,22 @@ func TestRunOverZmx(t *testing.T) {
 		}
 	})
 
+	t.Run("snooze detaches as detach does, asking for the snooze, and the session lives on", func(t *testing.T) {
+		z := attachZmx(t, nil)
+
+		z.h.term.typeIn(t, keySnooze)
+		out, err := z.h.finish(t)
+
+		if err != nil || out != (runner.Outcome{Action: attachkeys.Snooze}) || !out.AsksSnooze() {
+			t.Errorf("Run = %+v, %v; want the snooze asked", out, err)
+		}
+		z.assertEndedByZmx(t)
+		z.awaitClients(t, 0)
+		if alive, err := z.b.Exists(t.Context(), sessionName); err != nil || !alive {
+			t.Errorf("Exists = %v, %v after the snooze key, want the session alive for the picker to snooze", alive, err)
+		}
+	})
+
 	t.Run("the user's own ctrl+\\ detaches to the shell", func(t *testing.T) {
 		z := attachZmx(t, nil)
 

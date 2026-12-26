@@ -84,7 +84,7 @@ Saved sessions and scrollback for automatic restoration on reboot. It holds:
 | `daemon.pid`, `daemon.version` | liveness markers |
 | `bootstrapped` | the record that the last bootstrap finished |
 | `zmx-dir` | the zmx directory this state belongs to; see [The zmx directory](how-it-works.md#the-zmx-directory) |
-| `restoring`, `hydrating/` | flags |
+| `restoring`, `hydrating/`, `snoozing/` | flags |
 | `*.lock` | lock files |
 | `runners/` | an entry and a control socket per attached Portal, for switching and new windows, and `takes/`, each session's last take's record and the lock its takes hold; see [One terminal at a time](sessions.md#one-terminal-at-a-time) |
 | `spawn-acks/` | each new window's receipt, cleaned once its burst counts it |
@@ -100,7 +100,8 @@ Set `keys` in `prefs.json` to rebind the keys Portal watches while you're attach
 "keys": {
   "detach": ["alt+d", "ctrl+o"],
   "detach_to_shell": "alt+shift+d",
-  "kill": []
+  "kill": [],
+  "snooze": "alt+s"
 }
 ```
 
@@ -154,6 +155,6 @@ Portal persists session scrollback to `~/.config/portal/state/` (override with `
 - **No encryption at rest.** If a session displays secrets (tokens, credentials, diffs of sensitive files), they will be captured.
 - **The log records commands and config changes verbatim.** It holds no session scrollback, but redact it before you share it in a bug report. It holds:
   - each Portal command you run, with all its arguments, but for the few logged only [when they fail](#logging);
-  - each resume command you register, and each one removed: by you, gone with its session, or swept as stale;
+  - each resume command you register, and each one removed: by you, gone with its session, left with its agent, or swept as stale;
   - alias values and project paths.
 - There is no per-session opt-out: a session's scrollback, or its full-screen program's screen, is saved whenever it changes, at most once a minute.

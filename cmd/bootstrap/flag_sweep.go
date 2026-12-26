@@ -18,7 +18,8 @@ import (
 // helper, as a bootstrap that died before its Create leaves for whoever makes
 // the session next. Left up, either keeps the saver off that session for good.
 // It also clears away what an older build's resume panel left: its
-// resume-pending flags, and the sessions still waiting on it. Every field must
+// resume-pending flags, and the sessions still waiting on it, and the snoozing
+// flags of snoozes cut short, which have lapsed already. Every field must
 // be supplied; a sweep missing one lowers nothing.
 type FlagSweepCore struct {
 	Dir string
@@ -28,9 +29,10 @@ type FlagSweepCore struct {
 	// for its own name, which lowers its hydrating flag itself.
 	RunsHelper func(backend.Session) bool
 	// OnPanel reports whether a live session that answers still waits on an
-	// older build's resume panel, and Sleep ends one, leaving it asleep.
+	// older build's resume panel, and Stop ends one, leaving it asleep as the
+	// restart that stopped its work did.
 	OnPanel func(backend.Session) (bool, error)
-	Sleep   func(ctx context.Context, name string) error
+	Stop    func(ctx context.Context, name string) error
 	Logger  *slog.Logger
 }
 
@@ -42,7 +44,7 @@ var _ FlagSweeper = (*FlagSweepCore)(nil)
 // lower, and counts each flag it couldn't, with a WARN.
 func (c *FlagSweepCore) SweepStaleFlags(ctx context.Context) error {
 	logger := log.OrDiscard(c.Logger)
-	if c.Dir == "" || c.List == nil || c.RunsHelper == nil || c.OnPanel == nil || c.Sleep == nil {
+	if c.Dir == "" || c.List == nil || c.RunsHelper == nil || c.OnPanel == nil || c.Stop == nil {
 		return errors.New("flag sweep: not wired, nothing lowered")
 	}
 	start := time.Now()
@@ -54,7 +56,7 @@ func (c *FlagSweepCore) SweepStaleFlags(ctx context.Context) error {
 	for _, s := range sessions {
 		live[s.Name] = s
 	}
-	lowered := c.sweepHydrating(logger, live) + c.sweepPanels(ctx, logger, live)
+	lowered := c.sweepHydrating(logger, live) + c.sweepPanels(ctx, logger, live) + c.sweepSnoozing(logger)
 	cleanLogger.Info("stale-flag sweep complete", "unset", lowered, log.Took(start))
 	return nil
 }
@@ -75,6 +77,23 @@ func (c *FlagSweepCore) sweepHydrating(logger *slog.Logger, live map[string]back
 	return lowered
 }
 
+// sweepSnoozing removes every snoozing flag that has lapsed, and returns how
+// many. One that hasn't is a snooze under way.
+func (c *FlagSweepCore) sweepSnoozing(logger *slog.Logger) int {
+	names, err := state.Snoozing.Lapsed(c.Dir)
+	if err != nil {
+		logger.Warn("flag sweep: flags unreadable, skipping", "error", err)
+		return 0
+	}
+	lowered := 0
+	for _, name := range names {
+		if c.lower(logger, state.Snoozing, name, "it has lapsed") {
+			lowered++
+		}
+	}
+	return lowered
+}
+
 // stale says why the named session's hydrating flag is stale, and is empty
 // when it isn't.
 func (c *FlagSweepCore) stale(live map[string]backend.Session, name string) string {
@@ -88,12 +107,18 @@ func (c *FlagSweepCore) stale(live map[string]backend.Session, name string) stri
 	return ""
 }
 
+// sessionFlag is one of the state directory's flags a session has of its own.
+type sessionFlag interface {
+	fmt.Stringer
+	Clear(dir, name string) (bool, error)
+}
+
 // lower lowers the named session's flag, and reports whether it did.
-func (c *FlagSweepCore) lower(logger *slog.Logger, flag state.SessionFlag, name, why string) bool {
+func (c *FlagSweepCore) lower(logger *slog.Logger, flag sessionFlag, name, why string) bool {
 	if _, err := flag.Clear(c.Dir, name); err != nil {
-		logger.Warn("flag sweep: lower failed", "session", name, "detail", string(flag), "error", err)
+		logger.Warn("flag sweep: lower failed", "session", name, "detail", flag.String(), "error", err)
 		return false
 	}
-	cleanLogger.Debug("stale flag lowered", "session", name, "detail", string(flag)+": "+why)
+	cleanLogger.Debug("stale flag lowered", "session", name, "detail", flag.String()+": "+why)
 	return true
 }

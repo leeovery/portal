@@ -272,12 +272,19 @@ func refuseUnknownSubcommands(root *cobra.Command) {
 // returning it, and never calls os.Exit — the caller maps the returned error to
 // the process exit code. A command line Cobra refuses is a *UsageError. A
 // create's refusal of a session made by a zmx Portal can't talk to, from any
-// command, is the fatal a bootstrap meeting that zmx gives.
+// command, is the fatal a bootstrap meeting that zmx gives. A hook set run by a
+// program's start hook never fails, nor prints on stdout: the program may show
+// its model what its hook prints there, or refuse to start on its exit code. So
+// why goes to the log, which is stderr where no log can be written.
 func Execute() error {
 	commandLineAccepted = false
 	refuseUnknownSubcommands(rootCmd)
-	err := rootCmd.Execute()
+	ran, err := rootCmd.ExecuteC()
 	if err == nil {
+		return nil
+	}
+	if ranFromHook(ran) {
+		logNotHandedOver(err)
 		return nil
 	}
 	if !commandLineAccepted {

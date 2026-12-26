@@ -286,6 +286,28 @@ func TestMarkOwed(t *testing.T) {
 		}
 	})
 
+	t.Run("those it finds newly ended record one stop, and one asleep already keeps when it was left", func(t *testing.T) {
+		w := newWorld(t)
+		snoozed := thisBoot(t, "snoozed")
+		snoozed.Owed, snoozed.Asleep = true, sessionindex.Asleep{At: booted.Add(time.Minute), By: sessionindex.AsleepBySnooze}
+		w.save(t, thisBoot(t, "since"), entry(t, "before"), snoozed)
+		w.clock = booted.Add(time.Hour)
+
+		for range 2 {
+			if err := w.r.MarkOwed(t.Context()); err != nil {
+				t.Fatalf("MarkOwed: %v", err)
+			}
+			w.clock = w.clock.Add(time.Hour)
+		}
+
+		stop := sessionindex.Asleep{At: booted.Add(time.Hour).UTC(), By: sessionindex.AsleepByStop}
+		for name, want := range map[string]sessionindex.Asleep{"since": stop, "before": stop, "snoozed": snoozed.Asleep} {
+			if got, _ := w.lookup(t, name); !got.Asleep.At.Equal(want.At) || got.Asleep.By != want.By {
+				t.Errorf("%s asleep = %+v, want %+v, whatever stops it sleeps through since", name, got.Asleep, want)
+			}
+		}
+	})
+
 	t.Run("it marks nothing, and fails, when the sessions can't be listed", func(t *testing.T) {
 		w := newWorld(t)
 		listing := errors.New("read zmx dir: permission denied")

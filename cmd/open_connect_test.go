@@ -196,10 +196,12 @@ type runnersFake struct {
 	takenSince []time.Time
 	// locked is the session of each take lock held, in turn, and unlocks
 	// counts their releases, which may come from the goroutine awaiting the
-	// attach's lead; lockErr fails each hold.
+	// attach's lead; lockErr fails each hold. onLock, if set, runs as each hold
+	// is waited for.
 	locked  []string
 	unlocks atomic.Int32
 	lockErr error
+	onLock  func(session string)
 	// confirm, if set, is each attach's Confirm.
 	confirm func(context.Context) error
 }
@@ -245,6 +247,9 @@ func (f *runnersFake) TakenBy(_ string, since time.Time) string {
 func (f *runnersFake) LockTake(_ context.Context, session string, _ time.Duration) (func(), error) {
 	if f.lockErr != nil {
 		return nil, f.lockErr
+	}
+	if f.onLock != nil {
+		f.onLock(session)
 	}
 	f.locked = append(f.locked, session)
 	return sync.OnceFunc(func() { f.unlocks.Add(1) }), nil

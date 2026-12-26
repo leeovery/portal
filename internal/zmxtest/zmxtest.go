@@ -35,8 +35,9 @@ const PoisonedDir = "/dev/null/zmx-poison"
 // 103 bytes on macOS, and $TMPDIR there is ~50 bytes on its own.
 const root = "/tmp"
 
-// settle bounds each wait at teardown for processes to exit.
-const settle = 5 * time.Second
+// settle bounds each wait at teardown for processes to exit, which takes a
+// killed zmx 7 s on a machine under heavy load.
+const settle = 20 * time.Second
 
 // passedEnv names the variables of the test's environment a session sees;
 // LANG and LC_* pass too. Nothing else does: HOME is a temp dir, SHELL is
@@ -197,7 +198,7 @@ func sessionEnv(environ []string, home string) []string {
 // directory's processes to exit: daemons, attach clients and what the
 // sessions run, found by their own environment, so one zmx cannot list or
 // reach is not orphaned. A process still running once that wait has lasted
-// within fails t and is sent SIGKILL, and is waited for as long again.
+// within fails t and is sent SIGKILL, and is waited for again, within settle.
 func teardown(ctx context.Context, t harnesstest.TestingT, b *zmx.Backend, within time.Duration) {
 	t.Helper()
 	killSessions(ctx, t, b)
@@ -213,7 +214,7 @@ func teardown(ctx context.Context, t harnesstest.TestingT, b *zmx.Backend, withi
 	for _, pid := range survivors {
 		_ = signalOwned(pid, b.Dir(), syscall.SIGKILL)
 	}
-	if survivors, err := awaitExit(t, b.Dir(), within); err != nil || len(survivors) > 0 {
+	if survivors, err := awaitExit(t, b.Dir(), settle); err != nil || len(survivors) > 0 {
 		t.Errorf("zmxtest teardown: processes %v of %s survived SIGKILL: %v", survivors, b.Dir(), err)
 	}
 }

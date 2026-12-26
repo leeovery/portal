@@ -20,14 +20,14 @@ var confirmBudget = 500 * time.Millisecond
 // claim claims each answering session's entry by the one claim rule, with no
 // dir, since the saver knows none Portal minted a session in, and records
 // where the session works. A claimed entry records the listed creation, so
-// the directory recorded is its own; a session reporting none leaves the one
-// recorded. It returns how many entries the claims changed.
+// the directory recorded is its own; one whose directory wasn't read leaves the
+// one recorded. It returns how many entries the claims changed.
 func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, rule sessionindex.Rule) int {
 	ctx, cancel := context.WithTimeoutCause(ctx, confirmBudget, fmt.Errorf("the poll's %s to confirm claims ran out: %w", confirmBudget, backend.ErrTimeout))
 	defer cancel()
 	claimed := 0
 	for _, live := range l.answered {
-		if !s.claimable(ctx, idx, live) {
+		if !s.settleAsleep(ctx, idx, live, rule) || !s.claimable(ctx, idx, live) {
 			continue
 		}
 		changed, err := idx.Claim(live.Name, "", live.Created, live.PID, rule)
@@ -38,11 +38,33 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 		if changed {
 			claimed++
 		}
-		if live.Dir != "" {
-			idx.RecordCwd(live.Name, live.Dir)
+		if dir := l.dirs[live.Name]; dir != "" {
+			idx.RecordCwd(live.Name, dir)
 		}
 	}
 	return claimed
+}
+
+// settleAsleep reports whether nothing that leaves a session asleep keeps the
+// poll off the listed session's entry. A snooze under way does: its session is
+// about to end, and what the snooze records of it is the later. With its flag
+// down, an entry recorded as left asleep is of a session that has ended, the
+// listing being stale, or of one that hasn't: its snooze was cut short, or the
+// kill never landed, or a listing missed it. One that still answers as listed
+// is such a one, so its mark goes, and it is any other session again.
+func (s *Saver) settleAsleep(ctx context.Context, idx *sessionindex.Index, live backend.Session, rule sessionindex.Rule) bool {
+	if state.Snoozing.Raised(s.dir, live.Name) {
+		claimSkipped(live.Name, "it is being snoozed", nil)
+		return false
+	}
+	if e, held := idx.Lookup(live.Name); !held || !e.LeftAsleep() || !e.SameCreation(live.Created, live.PID) {
+		return true
+	}
+	if !s.confirmed(ctx, live) {
+		return false
+	}
+	idx.Wake(live.Name, live.Created, live.PID, rule)
+	return true
 }
 
 // claimable reports whether the listed session's entry is claimed. An entry
@@ -54,9 +76,7 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 // adopts one, or repays one, on the word of a listing taken outside the lock,
 // so it waits on the session confirming that it still answers as listed: a
 // kill ends the session before it removes the entry, and a claim made between
-// the two would bring the session back; and a session put to sleep since the
-// listing is owed its restore, which a claim repaying it would leave for a
-// drop.
+// the two would bring the session back.
 func (s *Saver) claimable(ctx context.Context, idx *sessionindex.Index, live backend.Session) bool {
 	e, held := idx.Lookup(live.Name)
 	switch {

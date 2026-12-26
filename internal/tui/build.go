@@ -66,6 +66,12 @@ type Deps struct {
 	// AskedKiller kills on y at the prompt KillAsk opens; without one, no
 	// prompt opens.
 	AskedKiller SessionKiller
+	// Snoozer puts sessions to sleep; without one, none can be.
+	Snoozer SessionSnoozer
+	// SnoozeAsk is the session the snooze key asked to snooze from inside it:
+	// the picker snoozes it, as z does, once its row is listed. Keys typed
+	// before then are dropped.
+	SnoozeAsk string
 	// Taken is the session another terminal took from this one: the picker
 	// opens on its modal once its row is listed, whose Enter takes it back.
 	// Keys typed before then are dropped.
@@ -148,6 +154,7 @@ func Build(deps Deps) Model {
 		WithKiller(deps.Killer),
 		WithSessionRestorer(deps.Restorer),
 		WithAskedKiller(deps.AskedKiller),
+		WithSessionSnoozer(deps.Snoozer),
 		WithLabeller(deps.Labeller),
 		WithProjectStore(deps.ProjectStore),
 		WithSessionCreator(deps.Creator),
@@ -204,6 +211,7 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithSpawnLogger(deps.SpawnLogger))
 	opts = append(opts, WithOpeningFlash(deps.Flash))
 	opts = append(opts, WithKillAsk(deps.KillAsk))
+	opts = append(opts, WithSnoozeAsk(deps.SnoozeAsk))
 	opts = append(opts, WithTaken(deps.Taken))
 	opts = append(opts, WithSessionReader(deps.SessionReader))
 	opts = append(opts, WithTakenWatch(deps.TakenRecheck))

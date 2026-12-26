@@ -1,0 +1,40 @@
+#!/bin/sh
+# Usage: scripts/scratch-portal [command [argument...]]
+#
+# Builds this checkout and runs it, or the command given, with everything
+# Portal uses in one temporary directory: the only way to run a build that
+# isn't a release. With no command it opens the picker. The build comes first
+# on PATH, so `scripts/scratch-portal portal doctor` and
+# `scripts/scratch-portal zsh` both reach it, and the pinned zmx, or the one
+# PORTAL_TEST_ZMX_BINARY names, after it. As it exits it ends the zmx sessions
+# in its directory and removes the directory, unless something still uses it:
+# then it keeps the directory, names both and fails.
+#
+# None of the caller's PORTAL_*, ZMX_* or TMUX* variables passes: set one for
+# the run with `scripts/scratch-portal env PORTAL_LOG_LEVEL=debug portal`. The
+# build has the integration tag, whose sandboxes let it see no daemon but its
+# own and open no window in your terminal. A go command in the run uses the
+# caller's module and build caches.
+#
+# All of that is cmd/scratchportal's work, which this builds and becomes. It
+# signals nothing: a signal to it alone takes effect as its build ends.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+cache="$root/.cache/scratch-portal"
+fresh=
+trap '[ -z "$fresh" ] || rm -rf "$fresh"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 131' QUIT
+trap 'exit 143' TERM
+
+# Built aside and moved into place, so runs at once never write over a program
+# one of them is running.
+mkdir -p "$cache"
+fresh=$(mktemp -d "$cache/build.XXXXXX")
+GOTMPDIR="$fresh" go build -C "$root" -o "$fresh/scratchportal" ./cmd/scratchportal
+mv -f "$fresh/scratchportal" "$cache/scratchportal"
+rm -rf "$fresh"
+
+exec "$cache/scratchportal" "$root" "$@"

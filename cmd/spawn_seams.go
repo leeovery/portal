@@ -8,12 +8,16 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/log"
+	"github.com/leeovery/portal/internal/scratch"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/xdg"
 )
 
 var spawnLogger = log.For("spawn")
+
+// releasedBuild is Released, but in tests.
+var releasedBuild = Released
 
 type TerminalDetector interface {
 	Detect() spawn.Identity
@@ -66,7 +70,9 @@ func sessionPresence(ctx context.Context, b backend.Backend) func(string) spawn.
 // shell sets: this process's PATH, the state directory as resolved here, what
 // b needs to reach its sessions, and each of Portal's path and logging
 // variables as this process has it — a path made xdg.Absolute, since the
-// window starts in another directory, and one this process lacks unset.
+// window starts in another directory, and one this process lacks unset. A build
+// that is no release carries what its paths are judged scratch by as well, or
+// its windows would refuse to start on them.
 func windowEnv(b backend.Backend) spawn.WindowEnv {
 	return func() (spawn.WindowEnvironment, error) {
 		var env spawn.WindowEnvironment
@@ -83,7 +89,11 @@ func windowEnv(b backend.Backend) spawn.WindowEnv {
 				return env, err
 			}
 		}
-		for _, name := range log.Variables() {
+		asGiven := log.Variables()
+		if !releasedBuild() {
+			asGiven = append(asGiven, scratch.Variables()...)
+		}
+		for _, name := range asGiven {
 			if err := carry(&env, name, verbatim); err != nil {
 				return env, err
 			}

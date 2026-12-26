@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -279,6 +280,117 @@ func TestWorkDir(t *testing.T) {
 		}
 		if n := lists.Load(); n != 0 {
 			t.Errorf("the table was read %d times, want none", n)
+		}
+	})
+}
+
+func TestWorkDir_ASessionJustMade(t *testing.T) {
+	// helperDir is where macOS's path_helper has a login shell still starting.
+	const helperDir = "/private/etc/paths.d"
+	made := func(t *testing.T, info []byte) (b *zmx.Backend, lists *atomic.Int32) {
+		t.Helper()
+		dir := socketDir(t)
+		serve(t, dir, "work", anyRequest(info, []byte("screen")))
+		b, lists = newBackend(t, dir), &atomic.Int32{}
+		pid := fixtureListing(info, "work").PID
+		zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+			lists.Add(1)
+			return []zmx.Process{leading(pid, pid, "zsh", helperDir)}, nil
+		})
+		zmx.FakeNow(b, fixtureListing(info, "work").Created)
+		return b, lists
+	}
+
+	t.Run("is the directory it records, the table unread", func(t *testing.T) {
+		b, lists := made(t, withCwd(infoFrame(t), recordedDir))
+		if got, err := b.WorkDir(t.Context(), "work"); err != nil || got != recordedDir {
+			t.Errorf("WorkDir = %q, %v; want %q", got, err, recordedDir)
+		}
+		if n := lists.Load(); n != 0 {
+			t.Errorf("the table was read %d times, want none", n)
+		}
+	})
+
+	t.Run("is looked up when it records none, and left out of WorkDirs", func(t *testing.T) {
+		b, lists := made(t, infoFrame(t))
+		if got, err := b.WorkDir(t.Context(), "work"); err != nil || got != helperDir {
+			t.Errorf("WorkDir = %q, %v; want %q, where its shell is", got, err, helperDir)
+		}
+		if n := lists.Load(); n != 1 {
+			t.Errorf("the table was read %d times, want once", n)
+		}
+		session, err := b.Session(t.Context(), "work")
+		if err != nil {
+			t.Fatalf("Session = %v", err)
+		}
+		if got, err := b.WorkDirs(t.Context(), []backend.Work{{Session: session}}); err != nil || len(got) != 0 {
+			t.Errorf("WorkDirs = %v, %v; want it left out", got, err)
+		}
+	})
+}
+
+func TestWorkDirs(t *testing.T) {
+	// session is one a listing answered, its program pid, recording dir.
+	session := func(name string, pid int, dir string) backend.Work {
+		return backend.Work{Session: backend.Session{Name: name, Answered: true, PID: pid, Dir: dir}}
+	}
+
+	t.Run("one listing of the table answers them all, and one that can't be read is left out", func(t *testing.T) {
+		b := newBackend(t, socketDir(t))
+		var lists atomic.Int32
+		zmx.FakeProcessesFrom(b, func() ([]zmx.Process, error) {
+			lists.Add(1)
+			return []zmx.Process{
+				leading(10, 10, "sh", "/srv/api"),
+				child(11, 10, 10, "agent", "/srv/api/worktree"),
+				leading(20, 20, "zsh", "/srv/web"),
+				leading(30, 30, "zsh", ""),
+			}, nil
+		})
+
+		got, err := b.WorkDirs(t.Context(), []backend.Work{
+			session("api", 10, "/srv/api"), session("web", 20, "/srv/web"),
+			session("unread", 30, "/srv/unread"), session("gone", 40, "/srv/gone"), session("silent", 0, ""),
+		})
+
+		if want := map[string]string{"api": "/srv/api/worktree", "web": "/srv/web"}; err != nil || !maps.Equal(got, want) {
+			t.Errorf("WorkDirs = %v, %v; want %v", got, err, want)
+		}
+		if n := lists.Load(); n != 1 {
+			t.Errorf("the table was listed %d times, want once", n)
+		}
+	})
+
+	t.Run("a table that can't be read is an error, not the directories recorded", func(t *testing.T) {
+		b, refused := newBackend(t, socketDir(t)), errors.New("sysctl refused")
+		zmx.FakeProcesses(b, nil, refused)
+		if got, err := b.WorkDirs(t.Context(), []backend.Work{session("api", 10, "/srv/api")}); !errors.Is(err, refused) || len(got) != 0 {
+			t.Errorf("WorkDirs = %v, %v; want the failure to list", got, err)
+		}
+	})
+
+	// The saver asks every few seconds for days, and each comparison on a hung
+	// mount holds a thread until the mount answers.
+	t.Run("comparisons that never answer are held to a few, however often it is asked", func(t *testing.T) {
+		b := newBackend(t, socketDir(t))
+		zmx.FakeProcesses(b, []zmx.Process{leading(10, 10, "zsh", "/srv/found")}, nil)
+		hung := make(chan struct{})
+		t.Cleanup(func() { close(hung) })
+		var waiting atomic.Int32
+		zmx.FakeStat(b, func(string) (fs.FileInfo, error) {
+			waiting.Add(1)
+			<-hung
+			return nil, fs.ErrNotExist
+		})
+
+		for range 3 * zmx.ComparisonsAtOnce {
+			if got, err := b.WorkDirs(t.Context(), []backend.Work{session("api", 10, "/net/hung")}); err != nil || got["api"] != "/srv/found" {
+				t.Fatalf("WorkDirs = %v, %v; want /srv/found", got, err)
+			}
+		}
+
+		if n := waiting.Load(); n != zmx.ComparisonsAtOnce {
+			t.Errorf("%d comparisons are waiting on the disk, want %d", n, zmx.ComparisonsAtOnce)
 		}
 	})
 }

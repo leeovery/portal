@@ -17,6 +17,7 @@ import (
 	"github.com/leeovery/portal/internal/runner"
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/saverhost"
+	"github.com/leeovery/portal/internal/snooze"
 	"github.com/leeovery/portal/internal/tui"
 )
 
@@ -464,6 +465,14 @@ func TestTake_Lock(t *testing.T) {
 		hold := runnerreg.AskBound() + 2*saverhost.ReadCeiling + saverhost.DetachCeiling + 2*takeWait
 		if got := takeLockWait(); got <= hold {
 			t.Errorf("takeLockWait() = %s, want past the %s a take holds its lock for at most: its asks, its first reads, its detach, and its two waits", got, hold)
+		}
+	})
+
+	// An attach that went on while a snooze held the lock could reach the
+	// session as it ended, and zmx would make a new one of its name.
+	t.Run("its wait outlasts a snooze's longest hold", func(t *testing.T) {
+		if got := takeLockWait(); got <= snooze.Hold() {
+			t.Errorf("takeLockWait() = %s, want past the %s a snooze holds its lock for at most", got, snooze.Hold())
 		}
 	})
 

@@ -3,6 +3,7 @@
 This page covers bringing a session's command back after a reboot: registering a resume hook, when it fires, lazy and eager modes, and how hooks are kept and cleaned up. The flags are in [Commands](commands.md#xctl-hook).
 
 - [What a resume hook is](#what-a-resume-hook-is)
+- [An agent's conversations](#an-agents-conversations)
 - [When hooks fire](#when-hooks-fire)
 - [Lazy or eager](#lazy-or-eager)
 - [Hooks and sessions](#hooks-and-sessions)
@@ -18,6 +19,44 @@ xctl hook rm --on-resume                         # remove the current session's 
 ```
 
 The command runs as you open the session, once its scrollback is back and your terminal is attached. Until then the session is [asleep](sessions.md#sleeping-sessions) and nothing of it runs, so a reboot doesn't start every command you ever left open. A hook whose mode resolves [eager](#lazy-or-eager) has its session brought back, and its command run, by the first command after the reboot.
+
+## An agent's conversations
+
+A coding agent resumes a conversation by its id, which only the agent knows and which changes when you clear it. Agents run a hook of your own as a conversation starts and hand it that id, so one line in the agent's settings keeps the session's resume command up to date. For Claude Code, in `~/.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "portal hook set --from-hook --on-resume 'claude --resume {session_id}'"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`--from-hook` reads the JSON object the agent hands its hook, and fills each `{name}` in the command with that member's text. Portal quotes it for the shell, so write `{name}` with no quotes of your own. A `{name}` in backticks, or in a `$( )` inside double quotes, is refused, since the shell would run what the agent handed over. Another agent's line joins this page once it has been tried.
+
+Have the hook run Portal directly, as this line does. Portal knows the agent by the program that ran the hook, so one that runs it through a script of its own, in Python say, that ends each time hides which agent it was.
+
+The line prints nothing on standard output and always exits 0, and does nothing outside a session. If it stores nothing, `portal.log` says why (on standard error, where the log can't be written):
+
+```bash
+grep -h 'op=set-skipped' ~/.config/portal/state/portal.log.*
+```
+
+- **A session keeps one agent's conversation, the first's, for as long as that agent runs.** So an agent your agent starts is ignored, and so is one you start beside an agent suspended with ctrl-Z: once the first has ended, the second is kept from when it next starts or clears.
+- **The first is the first Portal hears from.** If the session holds no command yet, Portal can't tell an agent your agent started from one run by a wrapper such as `npx`, and keeps it while it runs. The next time your own agent starts or clears after that, its conversation takes over.
+- **Leaving the agent removes its command.** Once the agent has been gone for 2 minutes and its session is still running, or as soon as you [snooze](sessions.md#snoozing-a-session) the session, it goes back to opening at a shell. An agent that ends along with its session, as in a reboot, keeps its command, and so do three or more that end within seconds of each other, when they are at least half of those running.
+- **It comes back where it last worked.** Portal reads the folder from the agent itself, so one that has moved, into a worktree say, comes back there.
+
+A command you set by hand, with no `--from-hook`, belongs to no program and stays until you remove or replace it, or its session goes. An agent that starts in the same session replaces it, but only when no other program stands between that agent and the session's shell: otherwise Portal can't tell which of them the command is for, and keeps it, unless the agent hands over that very command. To let an agent under a wrapper replace it, remove it first with `xctl hook rm --on-resume`.
 
 ## When hooks fire
 

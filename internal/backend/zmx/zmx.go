@@ -78,12 +78,17 @@ type Backend struct {
 	environ  func() []string
 	hostname func() (string, error)
 	booted   func() (time.Time, error)
-	limits   ceilings
+	// now is the clock a session's age is told by.
+	now    func() time.Time
+	limits ceilings
 	// processes is the process table AttachClients, holders and EndDaemon
 	// read.
 	processes processTable
 	// stat reads a directory WorkDir compares.
 	stat func(string) (fs.FileInfo, error)
+	// comparisons holds a value for each comparison of two directories under
+	// way.
+	comparisons chan struct{}
 }
 
 var _ backend.Backend = (*Backend)(nil)
@@ -94,14 +99,16 @@ func New(cfg Config) (*Backend, error) {
 		return nil, fmt.Errorf("bind zmx backend: directory %q is not absolute", cfg.Dir)
 	}
 	b := &Backend{
-		binary:    cfg.Binary,
-		dir:       filepath.Clean(cfg.Dir),
-		environ:   cfg.Environ,
-		hostname:  cfg.Hostname,
-		booted:    cfg.BootTime,
-		limits:    defaultCeilings,
-		processes: systemProcesses,
-		stat:      os.Stat,
+		binary:      cfg.Binary,
+		dir:         filepath.Clean(cfg.Dir),
+		environ:     cfg.Environ,
+		hostname:    cfg.Hostname,
+		booted:      cfg.BootTime,
+		now:         time.Now,
+		limits:      defaultCeilings,
+		processes:   systemProcesses,
+		stat:        os.Stat,
+		comparisons: make(chan struct{}, comparisonsAtOnce),
 	}
 	if b.environ == nil {
 		b.environ = os.Environ
@@ -252,7 +259,7 @@ func (b *Backend) Kill(ctx context.Context, name string) error {
 	defer cancel()
 	c, s, err := b.open(ctx, name)
 	if err != nil {
-		return fmt.Errorf("kill session %q: %w", name, err)
+		return fmt.Errorf("kill session %q: %w", name, unsent(err))
 	}
 	defer func() { _ = c.Close() }()
 	if err := c.hangupAfter(tagKill); err != nil {
@@ -262,6 +269,15 @@ func (b *Backend) Kill(ctx context.Context, name string) error {
 		return fmt.Errorf("kill session %q: %w", name, errHungUp)
 	}
 	return nil
+}
+
+// unsent marks err, why a kill's connection couldn't be opened, as a kill never
+// sent, but for a session found gone.
+func unsent(err error) error {
+	if errors.Is(err, backend.ErrNoSuchSession) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", backend.ErrKillUnsent, err)
 }
 
 // Detach waits for the daemon to hang up: DetachAll answers nothing, but

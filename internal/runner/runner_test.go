@@ -88,12 +88,14 @@ func TestRun_BoundKey(t *testing.T) {
 		key        string
 		want       attachkeys.Action
 		wantPicker bool
-		wantAsk    bool
+		wantKill   bool
+		wantSnooze bool
 		reason     string
 	}{
-		{"detach goes to the picker", keyDetach, attachkeys.Detach, true, false, "detach"},
-		{"detach to shell goes to the shell", keyDetachToShell, attachkeys.DetachToShell, false, false, "detach_to_shell"},
-		{"kill detaches to the picker, asking for the kill", keyKill, attachkeys.Kill, true, true, "kill"},
+		{"detach goes to the picker", keyDetach, attachkeys.Detach, true, false, false, "detach"},
+		{"detach to shell goes to the shell", keyDetachToShell, attachkeys.DetachToShell, false, false, false, "detach_to_shell"},
+		{"kill detaches to the picker, asking for the kill", keyKill, attachkeys.Kill, true, true, false, "kill"},
+		{"snooze detaches to the picker, asking for the snooze", keySnooze, attachkeys.Snooze, true, false, true, "snooze"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sink := logtest.Install(t)
@@ -112,8 +114,8 @@ func TestRun_BoundKey(t *testing.T) {
 			if out.Picker() != tc.wantPicker {
 				t.Errorf("Picker() = %v, want %v", out.Picker(), tc.wantPicker)
 			}
-			if out.AsksKill() != tc.wantAsk {
-				t.Errorf("AsksKill() = %v, want %v", out.AsksKill(), tc.wantAsk)
+			if out.AsksKill() != tc.wantKill || out.AsksSnooze() != tc.wantSnooze {
+				t.Errorf("AsksKill() = %v, AsksSnooze() = %v; want %v, %v", out.AsksKill(), out.AsksSnooze(), tc.wantKill, tc.wantSnooze)
 			}
 			// ctrl+\ in a read of its own, as zmx detaches only on that.
 			if got, want := h.term.reads(t), []string{"abc", "\x1c"}; !slices.Equal(got, want) {

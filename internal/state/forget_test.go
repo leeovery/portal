@@ -61,11 +61,14 @@ func stageForgettable(t *testing.T) (dir string, entry sessionindex.Entry, store
 	return dir, entry, store, hooksPath
 }
 
-// stageKept raises name's hydrating flag and writes the scrollback and the
-// screen of its creation at apiCreated.
+// stageKept raises name's hydrating and snoozing flags and writes the
+// scrollback and the screen of its creation at apiCreated.
 func stageKept(t *testing.T, dir, name string) {
 	t.Helper()
 	if err := state.Hydrating.Set(dir, name); err != nil {
+		t.Fatal(err)
+	}
+	if err := state.Snoozing.Set(dir, name); err != nil {
 		t.Fatal(err)
 	}
 	for _, file := range []string{scrollbackFile(t, name, apiCreated, 4242), screenFile(t, name, apiCreated, 4242)} {
@@ -140,13 +143,13 @@ func assertTree(t *testing.T, dir string, want map[string]string) {
 }
 
 func TestForget(t *testing.T) {
-	t.Run("it removes the session's hydrating flag, the scrollback and the screen its entry names, and its hook, and nothing else", func(t *testing.T) {
+	t.Run("it removes the session's hydrating and snoozing flags, the scrollback and the screen its entry names, and its hook, and nothing else", func(t *testing.T) {
 		dir, entry, store, _ := stageForgettable(t)
 		before := tree(t, dir)
 
 		state.Forget(dir, store, "cli", entry)
 
-		assertTree(t, dir, without(t, before, "hydrating/"+apiStem, filepath.FromSlash(entry.ScrollbackFile), filepath.FromSlash(entry.ScreenFile)))
+		assertTree(t, dir, without(t, before, "hydrating/"+apiStem, "snoozing/"+apiStem, filepath.FromSlash(entry.ScrollbackFile), filepath.FromSlash(entry.ScreenFile)))
 		if got := hookKeys(t, store); !slices.Equal(got, []string{neighbour}) {
 			t.Errorf("hooks = %v, want %s's alone", got, neighbour)
 		}
@@ -163,7 +166,7 @@ func TestForget(t *testing.T) {
 		if got := rec.AttrString(t, "session"); got != forgotten {
 			t.Errorf("session = %q, want %q", got, forgotten)
 		}
-		if got, want := rec.AttrString(t, "detail"), "removed its hydrating flag, scrollback, screen, resume hook"; got != want {
+		if got, want := rec.AttrString(t, "detail"), "removed its hydrating flag, snoozing flag, scrollback, screen, resume hook"; got != want {
 			t.Errorf("detail = %q, want %q", got, want)
 		}
 		discard := sink.Records().Matching("hooks", "discard").Only(t, "the hooks store's own removal record")
@@ -218,7 +221,7 @@ func TestForget(t *testing.T) {
 
 		state.Forget(dir, store, "cli", entry)
 
-		assertTree(t, dir, without(t, before, "hydrating/"+apiStem))
+		assertTree(t, dir, without(t, before, "hydrating/"+apiStem, "snoozing/"+apiStem))
 		if got := hookKeys(t, store); !slices.Equal(got, []string{neighbour}) {
 			t.Errorf("hooks = %v, want %s's alone", got, neighbour)
 		}
@@ -247,7 +250,7 @@ func TestForget(t *testing.T) {
 
 			state.Forget(dir, store, "cli", entry)
 
-			assertTree(t, dir, without(t, before, "hydrating/"+apiStem, filepath.FromSlash(own)))
+			assertTree(t, dir, without(t, before, "hydrating/"+apiStem, "snoozing/"+apiStem, filepath.FromSlash(own)))
 			rec := sink.Records().Matching("sessions", "forget").AtExactLevel(slog.LevelWarn).Only(t, "the kept file's warning")
 			if got := rec.AttrString(t, "detail"); got != "kept its "+tc.what {
 				t.Errorf("detail = %q, want it to name the %s", got, tc.what)

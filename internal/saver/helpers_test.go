@@ -13,6 +13,7 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/bootid"
+	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/saver"
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -30,6 +31,7 @@ type world struct {
 	clock *clock
 	boot  time.Time
 	hooks *hooks.Store
+	judge hookowner.Judge
 	saver *saver.Saver
 }
 
@@ -57,7 +59,7 @@ func (w *world) withHooks(store *hooks.Store) *world {
 // restart replaces the saver with a fresh one, remembering nothing, as a
 // daemon restarted is.
 func (w *world) restart() {
-	w.saver = saver.New(saver.Config{Backend: w.race, StateDir: w.dir, Hooks: w.hooks, Now: w.clock.now})
+	w.saver = saver.New(saver.Config{Backend: w.race, StateDir: w.dir, Hooks: w.hooks, Owners: w.judge, Now: w.clock.now})
 }
 
 // thisBoot is a creation n minutes into the hour after this boot began: past

@@ -241,13 +241,14 @@ grep -hE 'session dropped|drops-held' \
 Whenever a resume command is removed, Portal writes it to the log. Search for it before you run `doctor --fix`, which deletes every log from before today:
 
 ```bash
-grep -hE 'op=(rm|discard|clean-stale) hook_key=' \
+grep -hE 'op=(rm|discard|left|clean-stale) hook_key=' \
   ~/.config/portal/state/portal.log.*
 ```
 
 On each line, `hook_key` is the session's name and `value` the command.
 
 - `op=discard` is a command removed because its session was killed or ended.
+- `op=left` is an agent's, removed because you left the agent and its session ran on, or was snoozed; see [An agent's conversations](resume.md#an-agents-conversations).
 - `op=rm` is one you removed with `xctl hook rm`.
 - `op=clean-stale` is a stale hook the hourly sweep or `doctor --fix` removed.
 

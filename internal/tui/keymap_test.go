@@ -15,6 +15,7 @@ func TestSessionsKeymap(t *testing.T) {
 			{Key: "s", Action: "switch view", HelpAction: "Switch view — flat / project / group", Core: true},
 			{Key: "n", Action: "new in cwd", HelpAction: "New session in cwd"},
 			{Key: "r", Action: "rename", HelpAction: "Rename session"},
+			{Key: "z", Action: "snooze", HelpAction: "Snooze session"},
 			{Key: "k", Action: "kill", HelpAction: "Kill session", Destructive: true},
 			{Key: "q", Action: "quit", HelpAction: "Quit"},
 			{Key: "x", Action: "projects", HelpAction: "Switch to Projects", Core: true},
@@ -43,7 +44,7 @@ func TestSessionsKeymap(t *testing.T) {
 				t.Errorf("key %q should be Core (footer), got Core=false", k)
 			}
 		}
-		wantHelpOnly := []string{"↑↓", "n", "r", "k", "q", "^↑/↓"}
+		wantHelpOnly := []string{"↑↓", "n", "r", "z", "k", "q", "^↑/↓"}
 		for _, k := range wantHelpOnly {
 			if core[k] {
 				t.Errorf("key %q should be help-only (Core=false), got Core=true", k)

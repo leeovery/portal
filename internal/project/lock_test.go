@@ -18,6 +18,8 @@ import (
 // descriptor of its own, as another process would.
 func TestWritersAtOnceLoseNothing(t *testing.T) {
 	const writers = 40
+	// More writers than a machine sees at once: the bound is not what's tested.
+	project.SetLockTimeoutForTest(t, 2*time.Minute)
 	path := filepath.Join(t.TempDir(), "projects.json")
 	gone := filepath.Join(t.TempDir(), "gone")
 	seed := project.NewStore(path)

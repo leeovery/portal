@@ -27,6 +27,10 @@ func ShortenCreateCeiling(b *Backend, d time.Duration) { b.limits.create = d }
 // whose environment has no ZMX_TRACK_ENV.
 const DefaultTracked = defaultTracked
 
+// ComparisonsAtOnce is how many comparisons of two directories a Backend has
+// under way at most.
+const ComparisonsAtOnce = comparisonsAtOnce
+
 // Process is one process of a fake process table: its place in the list,
 // and the arguments it was exec'd with, or the error reading them fails with.
 // Reads, when set, fails its first reads of them. Cwd is the directory it
@@ -149,6 +153,9 @@ func FakeProcessesFrom(b *Backend, table func() ([]Process, error)) {
 
 // FakeStat has WorkDir read the directories it compares with stat.
 func FakeStat(b *Backend, stat func(string) (fs.FileInfo, error)) { b.stat = stat }
+
+// FakeNow has the Backend tell a session's age by now.
+func FakeNow(b *Backend, now time.Time) { b.now = func() time.Time { return now } }
 
 // OSC7 is the OSC 7 ReportDir sends for dir on the machine hostname.
 func OSC7(hostname, dir string) []byte { return osc7(hostname, dir) }

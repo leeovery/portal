@@ -1,9 +1,11 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/sessionindex"
+	"github.com/leeovery/portal/internal/tui"
 )
 
 // repoWithWorktree is a git repository, api, and a worktree of it, api-fix,
@@ -116,5 +119,53 @@ func TestDaemonRecordsTheProjectsOfSessionsSavedWithout(t *testing.T) {
 	stop <- os.Interrupt
 	if err := loop.awaitReturn(t, 10*time.Second); err != nil {
 		t.Errorf("runLoop = %v", err)
+	}
+}
+
+// Git on a dead mount answers nothing, and the daemon saves and ends as it does
+// with nothing to record.
+func TestDaemonPollsAndEndsWhileAProjectIsLookedFor(t *testing.T) {
+	s := &fakeSaver{}
+	deps, _ := newTestDaemon(t, s)
+	looking, held := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(held) })
+	deps.RecordProjects = func(context.Context) { close(looking); <-held }
+	ticks, signals := make(chan time.Time), make(chan os.Signal, 1)
+	deps.Ticks, deps.Signals = ticks, signals
+	loop := startLoop(t, deps)
+	<-looking
+
+	for n := range 6 {
+		ticks <- second(n)
+	}
+	signals <- os.Interrupt
+
+	if err := loop.awaitReturn(t, 10*time.Second); err != nil {
+		t.Errorf("runLoop = %v", err)
+	}
+	if polls, flushes := s.counts(); polls != 2 || flushes != 1 {
+		t.Errorf("polls %d, flushes %d; want polls at 0 s and 5 s, then the final flush", polls, flushes)
+	}
+}
+
+// Asleep, a session is listed under the project it was made in, and so in the
+// project's group.
+func TestSnoozedSessionIsListedWithItsProject(t *testing.T) {
+	fake, dir, _ := stageSnoozable(t)
+	saveIndex(t, dir, sessionindex.Entry{Name: "api-x7Kd9a", Dir: "/trees/api-fix", Project: "/code/harbour/api", CreatedAt: joinCreated, PID: 4242})
+	z, s := snoozable(fake)
+	if err := z.Snooze(s)(); err != nil {
+		t.Fatalf("Snooze: %v", err)
+	}
+
+	listed, err := pickerLister{ctx: t.Context(), b: fake}.ListSessions()
+
+	i := slices.IndexFunc(listed, func(s tui.Session) bool { return s.Name == "api-x7Kd9a" })
+	if err != nil || i < 0 || !listed[i].Asleep || listed[i].Project != "/code/harbour/api" {
+		t.Fatalf("listed %+v, %v; want api asleep, of /code/harbour/api", listed, err)
+	}
+	idx := project.NewIndex(project.Catalog{Groups: []project.Group{{Name: "harbour", Folders: []string{"/code/harbour"}}}})
+	if group := idx.Group(listed[i].Project); group != "harbour" {
+		t.Errorf("its group = %q, want harbour", group)
 	}
 }

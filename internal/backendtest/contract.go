@@ -3,6 +3,7 @@ package backendtest
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,7 +18,8 @@ import (
 // Subject is one backend under Contract, with the means to put sessions in
 // each state the contract covers. Contract makes a fresh one for every case.
 type Subject interface {
-	// Backend is the backend under test, as the latest SetCurrent left it.
+	// Backend is the backend under test, as the latest SetCurrent and SetNow
+	// left it.
 	Backend() backend.Backend
 	// Hold holds a session in state under name, which may be any name a
 	// session can have, whatever Create would make of it, and returns the
@@ -27,12 +29,21 @@ type Subject interface {
 	Hold(t *testing.T, name string, state State) backend.Session
 	// HoldWorkingIn holds an answering session under name, as Hold does,
 	// whose work runs in dir, an existing directory with its symlinks
-	// resolved, while the session records another or none, and returns, once
-	// the work runs there, the session as List should report it.
+	// resolved, while the session records another, and returns, once the work
+	// runs there, the session as List should report it.
 	HoldWorkingIn(t *testing.T, name, dir string) backend.Session
+	// HoldRecordingNone holds a session as HoldWorkingIn does, but recording
+	// no directory.
+	HoldRecordingNone(t *testing.T, name, dir string)
+	// RunIn runs a process outside any session in dir, an existing directory
+	// with its symlinks resolved, and returns its pid once it runs there.
+	RunIn(t *testing.T, dir string) int
 	// SetCurrent makes the backend run inside the named session, "" outside
 	// any.
 	SetCurrent(name string)
+	// SetNow makes the backend take now for the time as it tells how long ago
+	// a session was made.
+	SetNow(now time.Time)
 	// Lead makes a client attached by an attach command that Track marked
 	// with variable=value lead the held session, answering, and returns once
 	// it does.
@@ -240,6 +251,9 @@ func notAnsweringContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 				if err := op.call(ctx, b, "wedged"); !errors.Is(err, backend.ErrTimeout) || errors.Is(err, backend.ErrNoSuchSession) {
 					t.Errorf("%s = %v, want ErrTimeout and not ErrNoSuchSession", op.name, err)
 				}
+			}
+			if err, unsent := b.Kill(ctx, "wedged"), state.state == Refusing; errors.Is(err, backend.ErrKillUnsent) != unsent {
+				t.Errorf("Kill = %v, want ErrKillUnsent = %v: only a session that turns the call away can't be ended by it later", err, unsent)
 			}
 			_, err := b.Create(ctx, "wedged", t.TempDir(), nil)
 			assertExists(t, err, "wedged")
@@ -782,9 +796,9 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		s := newSubject(t)
 		dir := realDir(t, t.TempDir())
 		want := s.HoldWorkingIn(t, "work", dir)
+		got := agedTo(t, s, "work", longSince)
 		b := s.Backend()
 
-		got := listed(t, b, "work")
 		if got.Dir == dir {
 			t.Fatalf("the session records %q, the directory its work runs in, so the case shows nothing", dir)
 		}
@@ -802,6 +816,7 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 			t.Fatal(err)
 		}
 		s.HoldWorkingIn(t, "work", dir)
+		agedTo(t, s, "work", longSince)
 		b := s.Backend()
 		if err := b.ReportDir(t.Context(), "work", link); err != nil {
 			t.Fatalf("ReportDir(%q) = %v", link, err)
@@ -815,9 +830,123 @@ func dirContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 	t.Run("WorkDir of a session whose work runs where it was made is the directory it records, with no error when it records none", func(t *testing.T) {
 		s := newSubject(t)
 		want := s.Hold(t, "work", Answering)
+		agedTo(t, s, "work", longSince)
 
 		if got, err := s.Backend().WorkDir(t.Context(), "work"); err != nil || got != want.Dir {
 			t.Errorf("WorkDir = %q, %v; want %q", got, err, want.Dir)
+		}
+	})
+
+	t.Run("WorkDirs is WorkDir of each session listed that answers", func(t *testing.T) {
+		s := newSubject(t)
+		dir := realDir(t, t.TempDir())
+		s.HoldWorkingIn(t, "moved", dir)
+		s.Hold(t, "stayed", Answering)
+		agedTo(t, s, "stayed", longSince)
+		b, ctx := s.Backend(), t.Context()
+		sessions, err := b.List(ctx)
+		if err != nil {
+			t.Fatalf("List = %v", err)
+		}
+
+		works := []backend.Work{{Session: backend.Session{Name: "silent"}}}
+		for _, listed := range sessions {
+			works = append(works, backend.Work{Session: listed})
+		}
+
+		got, err := b.WorkDirs(ctx, works)
+
+		want := map[string]string{"moved": dir}
+		if stayed, err := b.WorkDir(ctx, "stayed"); err != nil {
+			t.Fatalf("WorkDir(stayed) = %v", err)
+		} else if stayed != "" {
+			want["stayed"] = stayed
+		}
+		if err != nil || !maps.Equal(got, want) {
+			t.Errorf("WorkDirs = %v, %v; want %v", got, err, want)
+		}
+	})
+
+	t.Run("WorkDirs of a session whose program is known is that program's own, and none when it has gone", func(t *testing.T) {
+		s := newSubject(t)
+		foreground, own := realDir(t, t.TempDir()), realDir(t, t.TempDir())
+		s.HoldWorkingIn(t, "work", foreground)
+		session := agedTo(t, s, "work", longSince)
+		pid := s.RunIn(t, own)
+
+		got, err := s.Backend().WorkDirs(t.Context(), []backend.Work{{Session: session, Program: pid}})
+		if want := map[string]string{"work": own}; err != nil || !maps.Equal(got, want) {
+			t.Errorf("WorkDirs = %v, %v; want %v, not the %q in the foreground", got, err, want, foreground)
+		}
+
+		const noProcess = 1 << 30
+		if got, err := s.Backend().WorkDirs(t.Context(), []backend.Work{{Session: session, Program: noProcess}}); err != nil || len(got) != 0 {
+			t.Errorf("WorkDirs of a program gone = %v, %v; want none", got, err)
+		}
+	})
+
+	for _, tt := range []struct {
+		name string
+		age  time.Duration
+	}{
+		{"made this moment", 0},
+		{"made just under 5 seconds ago", 5*time.Second - time.Millisecond},
+	} {
+		t.Run("WorkDir and WorkDirs of a session "+tt.name+" are the directory it records, its program known or not", func(t *testing.T) {
+			s := newSubject(t)
+			at := holdMoved(t, s)
+			session := agedTo(t, s, "work", tt.age)
+
+			assertWorkDirs(t, s.Backend(), session, 0, at.recorded)
+			assertWorkDirs(t, s.Backend(), session, at.pid, at.recorded)
+		})
+	}
+
+	for _, tt := range []struct {
+		name string
+		age  time.Duration
+	}{
+		{"made 5 seconds ago", 5 * time.Second},
+		{"made after now, the clock set back since", -time.Millisecond},
+	} {
+		t.Run("WorkDir and WorkDirs of a session "+tt.name+" are where its work runs", func(t *testing.T) {
+			s := newSubject(t)
+			at := holdMoved(t, s)
+			session := agedTo(t, s, "work", tt.age)
+
+			assertWorkDirs(t, s.Backend(), session, 0, at.working)
+			assertWorkDirs(t, s.Backend(), session, at.pid, at.program)
+		})
+	}
+
+	t.Run("WorkDir of a session just made that nothing has told a directory is the one it was made in", func(t *testing.T) {
+		s := newSubject(t)
+		want := s.HoldWorkingIn(t, "work", realDir(t, t.TempDir()))
+		agedTo(t, s, "work", 0)
+
+		if got, err := s.Backend().WorkDir(t.Context(), "work"); err != nil || got != want.Dir {
+			t.Errorf("WorkDir = %q, %v; want %q", got, err, want.Dir)
+		}
+	})
+
+	t.Run("a session just made that records no directory is looked up by WorkDir, and left out of WorkDirs", func(t *testing.T) {
+		s := newSubject(t)
+		dir := realDir(t, t.TempDir())
+		s.HoldRecordingNone(t, "work", dir)
+		session := agedTo(t, s, "work", 0)
+		if session.Dir != "" {
+			t.Fatalf("the session records %q, so the case shows nothing", session.Dir)
+		}
+		pid := s.RunIn(t, dir)
+		b, ctx := s.Backend(), t.Context()
+
+		if got, err := b.WorkDir(ctx, "work"); err != nil || got != dir {
+			t.Errorf("WorkDir = %q, %v; want %q", got, err, dir)
+		}
+		for _, program := range []int{0, pid} {
+			if got, err := b.WorkDirs(ctx, []backend.Work{{Session: session, Program: program}}); err != nil || len(got) != 0 {
+				t.Errorf("WorkDirs with program %d = %v, %v; want it left out", program, got, err)
+			}
 		}
 	})
 
@@ -860,6 +989,53 @@ func realDir(t *testing.T, dir string) string {
 		t.Fatal(err)
 	}
 	return real
+}
+
+// moved is where a session is in each sense: the directory it records, the
+// one the foreground of its terminal works in, and that of its program, pid.
+type moved struct {
+	recorded, working, program string
+	pid                        int
+}
+
+// holdMoved holds the session work, told a directory its work isn't in, and a
+// program of its own in a third.
+func holdMoved(t *testing.T, s Subject) moved {
+	t.Helper()
+	at := moved{recorded: realDir(t, t.TempDir()), working: realDir(t, t.TempDir()), program: realDir(t, t.TempDir())}
+	s.HoldWorkingIn(t, "work", at.working)
+	at.pid = s.RunIn(t, at.program)
+	if err := s.Backend().ReportDir(t.Context(), "work", at.recorded); err != nil {
+		t.Fatalf("ReportDir(%q) = %v", at.recorded, err)
+	}
+	return at
+}
+
+// assertWorkDirs holds WorkDirs of session, its program known as program, to
+// want, and WorkDir too when none is known.
+func assertWorkDirs(t *testing.T, b backend.Backend, session backend.Session, program int, want string) {
+	t.Helper()
+	if program == 0 {
+		if got, err := b.WorkDir(t.Context(), session.Name); err != nil || got != want {
+			t.Errorf("WorkDir(%s) = %q, %v; want %q", session.Name, got, err, want)
+		}
+	}
+	got, err := b.WorkDirs(t.Context(), []backend.Work{{Session: session, Program: program}})
+	if wantDirs := map[string]string{session.Name: want}; err != nil || !maps.Equal(got, wantDirs) {
+		t.Errorf("WorkDirs with program %d = %v, %v; want %v", program, got, err, wantDirs)
+	}
+}
+
+// longSince is the age of a session whose login shell has long been up.
+const longSince = time.Minute
+
+// agedTo sets the backend's clock to age after the held session was made, and
+// returns the session as listed.
+func agedTo(t *testing.T, s Subject, name string, age time.Duration) backend.Session {
+	t.Helper()
+	session := listed(t, s.Backend(), name)
+	s.SetNow(session.Created.Add(age))
+	return session
 }
 
 func listed(t *testing.T, b backend.Backend, name string) backend.Session {

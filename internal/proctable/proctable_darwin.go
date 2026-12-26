@@ -3,6 +3,7 @@ package proctable
 import (
 	"fmt"
 	"os"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -49,6 +50,7 @@ func processOf(p unix.KinfoProc) Process {
 	return Process{
 		PID:             int(p.Proc.P_pid),
 		PPID:            int(p.Eproc.Ppid),
+		Started:         time.Unix(p.Proc.P_starttime.Unix()),
 		Group:           int(p.Eproc.Pgid),
 		Terminal:        p.Eproc.Tdev != noDevice,
 		ForegroundGroup: int(p.Eproc.Tpgid),

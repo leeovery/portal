@@ -46,6 +46,8 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-filtering", page: tui.PageSessions, present: []string{"/ relay", "relayx-3RJDWA"}, absent: []string{sessionRow}},
 		{fixture: "sessions-kill-confirm", page: tui.PageSessions, present: []string{"Kill session?", "api · user search", "Ends the session. Can't be undone."}, absent: []string{"No sessions yet"}},
 		{fixture: "sessions-kill-ask", page: tui.PageSessions, present: []string{"Kill session?", "api · user search", "Ends the session. Can't be undone.", "d detach"}, absent: []string{"No sessions yet"}},
+		{fixture: "sessions-snooze-ask", page: tui.PageSessions, present: []string{"? Snooze session?", "api · user search", "Its agent is working. Snoozing stops it.", "y snooze", "esc cancel"}, absent: []string{"Kill session?", "No sessions yet"}},
+		{fixture: "sessions-snoozed", page: tui.PageSessions, present: []string{"Snoozed api · user search. Open it to bring it back.", "asleep"}, absent: []string{"⚠", "Snooze session?"}},
 		{fixture: "sessions-taken", page: tui.PageSessions, present: []string{"⇄ Open on another device", "api · user search", "Taken by SSH from 192.0.2.20.", "⏎ take it back", "space watch", "esc picker"}, absent: []string{"Kill session?", "No sessions yet"}},
 		{fixture: "sessions-taken-ended", page: tui.PageSessions, present: []string{"✕ Session ended", "api · user search", "Ended after it was taken by SSH from 192.0.2.20.", "⏎ picker", "q quit"}, absent: []string{"Open on another device", "take it back", "space watch", "No sessions yet"}},
 		{fixture: "sessions-multi-select-active", page: tui.PageSessions, present: []string{sessionRow, "3 selected"}, absent: []string{"No sessions yet"}},

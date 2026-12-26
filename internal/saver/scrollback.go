@@ -58,9 +58,12 @@ var captureLogger = log.For("capture")
 // full-screen program's last screen to files of its own in the state directory
 // dir.
 type scrollback struct {
-	backend backend.Backend
+	backend historian
 	dir     string
 	now     func() time.Time
+	// forSnooze is a snooze's own capture of the session it is ending, which
+	// neither its flag nor its mark withholds.
+	forSnooze bool
 	// creations is what the saver last did with each creation's history, by
 	// the creation's scrollback file.
 	creations map[string]creation
@@ -71,6 +74,36 @@ type scrollback struct {
 	// tooLarge holds the name of each session whose history was too large to
 	// read, once the saver has warned of it. A flush's asks share it.
 	tooLarge sync.Map
+}
+
+// historian is what the scrollback asks of the backend.
+type historian interface {
+	Session(ctx context.Context, name string) (backend.Session, error)
+	History(ctx context.Context, name string, rows int) ([]byte, error)
+}
+
+// withheld reports whether the session, whose entry is e, zero for none, is one
+// to leave alone, neither captured nor a capture of it named: one Portal is
+// restoring, whose screen may show a replay half done, and one being snoozed,
+// or left asleep already, whose snooze takes its last capture itself, into the
+// same files.
+func (sb *scrollback) withheld(session string, e sessionindex.Entry) bool {
+	return state.Hydrating.Raised(sb.dir, session) || !sb.forSnooze && (e.LeftAsleep() || state.Snoozing.Raised(sb.dir, session))
+}
+
+// overtaken is why a capture of the session isn't to land, asked as the last
+// thing before it would, and nil when it is: the session has come to be
+// withheld since it was asked for its history. A snooze raises its flag before
+// it captures, so it is the later of the two, and the two land on one file. An
+// index that can't be read shows no snooze: no poll or flush can name a file in
+// it.
+func (sb *scrollback) overtaken(session string) error {
+	idx, _ := sessionindex.Read(sb.dir)
+	e, _ := idx.Lookup(session)
+	if sb.withheld(session, e) {
+		return errWithheld
+	}
+	return nil
 }
 
 type creation struct {
@@ -140,14 +173,15 @@ type capture struct {
 // answering that is due a capture: at most once every captureEvery per
 // creation. A session the poll's captureBudget runs out before is not asked,
 // so stays due. It returns every capture that landed, one unchanged among them,
-// as each says which screen its session is on.
-func (sb *scrollback) capture(ctx context.Context, l listing) []capture {
+// as each says which screen its session is on. entries is the index's, by
+// session, as the captures begin.
+func (sb *scrollback) capture(ctx context.Context, l listing, entries map[string]sessionindex.Entry) []capture {
 	until := sb.now().Add(captureBudget)
 	due := func(memo creation) bool { return sb.now().Before(until) && memo.due(l.at) }
 	remembered := map[string]creation{}
 	var captures []capture
 	for _, live := range l.answered {
-		t, ok := sb.take(ctx, live, l.at, due)
+		t, ok := sb.take(ctx, live, entries[live.Name], l.at, due)
 		if !ok {
 			continue
 		}
@@ -208,7 +242,7 @@ func (sb *scrollback) ask(ctx context.Context, e sessionindex.Entry, at time.Tim
 		captureLogger.Debug("capture skipped", "session", e.Name, "error", err)
 		return taken{}, false
 	}
-	return sb.take(ctx, live, at, func(creation) bool { return true })
+	return sb.take(ctx, live, e, at, func(creation) bool { return true })
 }
 
 // taken is one look at a session: what the saver is to remember of its
@@ -221,19 +255,19 @@ type taken struct {
 	landed   bool
 }
 
-// take saves the history of a session that answers when ask takes its
-// creation, by what the saver last did with it, outside the commit lock, as
-// History can take seconds: never once ctx ends, never while Portal is
-// restoring the session, and writing only a history that differs from the one
+// take saves the history of live, a session that answers, whose entry is e,
+// when ask takes its creation, by what the saver last did with it, outside the
+// commit lock, as History can take seconds: never once ctx ends, never while
+// the session is withheld, and writing only a history that differs from the one
 // the index last named. It reports false for a session whose creation names no
 // file. It only reads what the saver remembers, so a flush's asks run at once.
-func (sb *scrollback) take(ctx context.Context, live backend.Session, at time.Time, ask func(creation) bool) (taken, bool) {
+func (sb *scrollback) take(ctx context.Context, live backend.Session, e sessionindex.Entry, at time.Time, ask func(creation) bool) (taken, bool) {
 	own, err := filesOf(live)
 	if err != nil {
 		return taken{}, false
 	}
 	t := taken{creation: own.transcript, memo: sb.creations[own.transcript]}
-	if ctx.Err() != nil || state.Hydrating.Raised(sb.dir, live.Name) || !ask(t.memo) {
+	if ctx.Err() != nil || !ask(t.memo) || sb.withheld(live.Name, e) {
 		return t, true
 	}
 	t.memo.asked = at
@@ -251,7 +285,7 @@ func (sb *scrollback) take(ctx context.Context, live backend.Session, at time.Ti
 // creation's screen file, never over a saved transcript. A blank one, as a
 // program that has yet to draw gives, is no capture at all: it would replace
 // what was saved with nothing, and says nothing of which screen the session is
-// on.
+// on. Nor is one a snooze or a restore overtook.
 func (sb *scrollback) save(ctx context.Context, live backend.Session, own files, memo creation) (capture, bool) {
 	vt, err := sb.backend.History(ctx, live.Name, 0)
 	if err == nil && vtcapture.Blank(vt) {
@@ -270,14 +304,21 @@ func (sb *scrollback) save(ctx context.Context, live backend.Session, own files,
 	}
 	c.file = own.of(c.screen)
 	target := sb.path(c.file)
-	if err := sb.write(target, vt, live.Name); err != nil {
+	switch err := sb.write(target, vt, live.Name); {
+	case errors.Is(err, errWithheld):
+		sb.skipped(live.Name, err)
+		return capture{}, false
+	case err != nil:
 		captureLogger.Warn("write failed", "session", live.Name, "path", target, "error", err, "error_class", fileutil.ClassifyWriteError(err))
 		return capture{}, false
 	}
 	return c, true
 }
 
-var errBlank = errors.New("its screen is blank")
+var (
+	errBlank    = errors.New("its screen is blank")
+	errWithheld = errors.New("it is being restored or snoozed")
+)
 
 // skipped logs a history the saver didn't save: at DEBUG when the session had
 // no screen to give or a blank one, didn't answer in time or has ended, as the
@@ -292,7 +333,7 @@ func (sb *scrollback) skipped(session string, err error) {
 			return
 		}
 	}
-	for _, skip := range []error{backend.ErrHistoryUnavailable, backend.ErrHistoryTooLarge, backend.ErrTimeout, backend.ErrNoSuchSession, errBlank} {
+	for _, skip := range []error{backend.ErrHistoryUnavailable, backend.ErrHistoryTooLarge, backend.ErrTimeout, backend.ErrNoSuchSession, errBlank, errWithheld} {
 		if errors.Is(err, skip) {
 			captureLogger.Debug("capture skipped", "session", session, "error", err)
 			return
@@ -301,14 +342,16 @@ func (sb *scrollback) skipped(session string, err error) {
 	captureLogger.Warn("capture failed", "session", session, "error", err)
 }
 
-// write replaces the file target with vt, making the scrollback directory
-// 0700 first. A directory sync that fails once the file has landed is a
-// warning, the file written all the same.
+// write replaces the file target with vt, a capture of session, unless it has
+// been overtaken, making the scrollback directory 0700 first. A directory sync
+// that fails once the file has landed is a warning, the file written all the
+// same.
 func (sb *scrollback) write(target string, vt []byte, session string) error {
 	if err := os.MkdirAll(state.ScrollbackDir(sb.dir), 0o700); err != nil {
 		return fmt.Errorf("%w: make the scrollback directory: %w", fileutil.ErrWriteTempCreate, err)
 	}
-	return fileutil.AtomicWrite0600(target, vt, fileutil.ReportUnsynced(func(err error) {
+	overtaken := fileutil.Unless(func() error { return sb.overtaken(session) })
+	return fileutil.AtomicWrite0600(target, vt, overtaken, fileutil.ReportUnsynced(func(err error) {
 		captureLogger.Warn("unsynced", "session", session, "path", target, "error", err, "error_class", fileutil.ClassifyWriteError(err))
 	}))
 }
@@ -407,10 +450,10 @@ func (sb *scrollback) clearScreens(idx *sessionindex.Index, captures []capture) 
 }
 
 // current reports whether the entry of idx for live, a session as the saver last
-// saw it, still records its creation, with Portal still not restoring it.
+// saw it, still records its creation, with the session still not withheld.
 func (sb *scrollback) current(idx *sessionindex.Index, live backend.Session) bool {
 	e, ok := idx.Lookup(live.Name)
-	return ok && e.SameCreation(live.Created, live.PID) && !state.Hydrating.Raised(sb.dir, live.Name)
+	return ok && e.SameCreation(live.Created, live.PID) && !sb.withheld(live.Name, e)
 }
 
 // saved remembers what the index now names each named capture's file with, so
@@ -470,7 +513,8 @@ func (sb *scrollback) discard(n naming, captures []capture) int {
 // or the entry there was as the captures began has since gone, or records
 // another creation, as a kill or a mint leaves it. With no entry there to go,
 // the index had lost it, or the session is one the poll couldn't confirm in
-// time, and the next poll names the file.
+// time, and the next poll names the file. One being snoozed makes nothing stale:
+// its snooze names the same file.
 func (sb *scrollback) stale(n naming, session string) bool {
 	if state.Hydrating.Raised(sb.dir, session) {
 		return true

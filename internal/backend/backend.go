@@ -34,6 +34,11 @@ var (
 	// session that is held but not answering at all.
 	ErrTimeout = errors.New("backend did not answer in time")
 
+	// ErrKillUnsent is returned, wrapped, by a Kill that failed before it sent
+	// the session anything, so it can't land later. A Kill that failed any
+	// other way, but for ErrNoSuchSession, may have sent it.
+	ErrKillUnsent = errors.New("the kill was never sent")
+
 	// ErrHistoryUnavailable is returned, wrapped, by History when the backend
 	// answered without the session's screen. It is never a blank transcript.
 	ErrHistoryUnavailable = errors.New("session history unavailable")
@@ -261,6 +266,14 @@ type ClientProcess struct {
 	Env []string
 }
 
+// Work is a session, as List answered it, whose work's directory is asked for.
+type Work struct {
+	Session Session
+	// Program is the process known to do the work, which nothing in the
+	// foreground of the session's terminal need be; 0 when none is known.
+	Program int
+}
+
 // Backend is the session backend. Every call that reaches the backend takes a
 // context and fails with its cause once it ends; each also has a ceiling of
 // its own, past which it fails with ErrTimeout. List differs on both counts.
@@ -317,17 +330,28 @@ type Backend interface {
 	// ReachEnv is what another process needs in its environment, as NAME=value
 	// entries, to reach the sessions this backend reaches.
 	ReachEnv() []string
-	// WorkDir is the directory the session's work runs in: that of the
-	// process the session runs, or, while that process is a shell with one
-	// live child on the way to the foreground of the session's terminal (in
-	// its foreground group, or an ancestor of a process there, as a shell
-	// nested in another's job is), of the process reached by following each
+	// WorkDir is the directory the session's work runs in. For a session made in
+	// the last few seconds, whose login shell may still be starting, that is its
+	// Dir, with no process read. Otherwise, or when such a session records none,
+	// it is that of the process the session runs, or, while that process is a
+	// shell with one live child on the way to the foreground of the session's
+	// terminal (in its foreground group, or an ancestor of a process there, as a
+	// shell nested in another's job is), of the process reached by following each
 	// such child down, as a command under Portal's wrappers or a shell's
-	// foreground job runs. When that is the session's
-	// Dir under another spelling, it is Dir's spelling. Where no process can
-	// be read it is the session's Dir, "" with no error when the session
-	// records none. It fails as Session does.
+	// foreground job runs. When that is the session's Dir under another spelling,
+	// it is Dir's spelling. Where no process can be read it is the session's Dir,
+	// "" with no error when the session records none. It fails as Session does.
 	WorkDir(ctx context.Context, name string) (string, error)
+	// WorkDirs is the directory each of works runs in, by its session's name:
+	// its Program's own, or else as WorkDir finds the session's, in one read of
+	// the processes for them all, and asking no session. Either is spelled as
+	// WorkDir spells one. A session made in the last few seconds is where its
+	// Dir says, whatever its Program, and one that records none is left out,
+	// where WorkDir looks it up: a caller of WorkDirs keeps the directory it
+	// has for one left out. A directory that can't be read is left out too,
+	// rather than given as the session's Dir. It fails when no process can be
+	// read.
+	WorkDirs(ctx context.Context, works []Work) (map[string]string, error)
 	// ReportDir tells the session that it works in dir, as a shell's prompt
 	// does, so every client attached to it, and every one that attaches
 	// later, is told too, and Session reports dir as its Dir when it fits
@@ -336,7 +360,8 @@ type Backend interface {
 	// told it. It refuses a dir that is not absolute, and otherwise fails as
 	// Session does; on ErrTimeout the report may still land later.
 	ReportDir(ctx context.Context, name, dir string) error
-	// Kill ends the session. On ErrTimeout the kill may still land later.
+	// Kill ends the session. On ErrTimeout the kill may still land later, but
+	// for an error that is ErrKillUnsent too.
 	Kill(ctx context.Context, name string) error
 	// Detach detaches every client of the session. On ErrTimeout the detach
 	// may still land later.

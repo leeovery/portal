@@ -11,7 +11,7 @@ import (
 
 // fakeSubject puts the Fake's sessions in each state the contract covers. The
 // Fake has no daemon to stay silent, refuse, hang up or die: one that died left
-// nothing, and each other is StopAnswering.
+// nothing, one that refuses is TurnAway, and each other StopAnswering.
 type fakeSubject struct{ f *backendtest.Fake }
 
 func (s fakeSubject) Backend() backend.Backend { return s.f }
@@ -33,6 +33,9 @@ func (s fakeSubject) Hold(_ *testing.T, name string, state backendtest.State) ba
 	case backendtest.Answering:
 		s.f.SetHistory(name, []byte("screen"))
 	case backendtest.Historyless:
+	case backendtest.Refusing:
+		s.f.TurnAway(name)
+		return backend.Session{Name: name}
 	default:
 		s.f.StopAnswering(name)
 		return backend.Session{Name: name}
@@ -48,7 +51,23 @@ func (s fakeSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	return held
 }
 
+// HoldRecordingNone replaces the session held with one of no Dir.
+func (s fakeSubject) HoldRecordingNone(t *testing.T, name, dir string) {
+	held := s.HoldWorkingIn(t, name, dir)
+	held.Dir = ""
+	s.f.Add(held)
+}
+
+// RunIn has the Fake read dir for a pid of its own: it runs no process.
+func (s fakeSubject) RunIn(_ *testing.T, dir string) int {
+	const pid = 5000
+	s.f.SetProgramDir(pid, dir)
+	return pid
+}
+
 func (s fakeSubject) SetCurrent(name string) { s.f.SetCurrent(name) }
+
+func (s fakeSubject) SetNow(now time.Time) { s.f.Now = func() time.Time { return now } }
 
 // Lead has the Fake report the variable for the session's leader: it runs no
 // client to mark.
