@@ -158,6 +158,21 @@ func TestResumeRecover(t *testing.T) {
 	})
 }
 
+// The panel held a session a restart stopped, and the record of it is when
+// Portal ended it, which is no restart. It ran until that restart all the same,
+// and the user has used Portal since, so nothing is told of it.
+func TestStateResumeRecover_LeavesASessionThatRanBeforeTheRestart(t *testing.T) {
+	w := newRecoverWorld(t)
+	w.recover(t)
+	if !w.asleep(t) {
+		t.Fatal("setup: the session isn't asleep")
+	}
+	e, _ := w.entry(t)
+	if stop := lastStop(t, w.stateDir); !stop.Took(e) || !stop.Restarted || !stop.Told {
+		t.Errorf("the last stop is %+v, the entry %+v; want this boot's restart, told of, to have stopped it", stop, e)
+	}
+}
+
 func TestStateResumeRecover_IgnoresWhatItIsNotToldOf(t *testing.T) {
 	var got resumeRecoverConfig
 	withFuncSeam(t, &resumeRecoverRunFunc, func(cfg resumeRecoverConfig) { got = cfg })

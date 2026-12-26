@@ -79,7 +79,7 @@ func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case m.modal != modalNone || m.burstPending:
 		return m, nil
-	case m.filterFocused():
+	case m.activePage == PageProjects && m.projectList.SettingFilter():
 		// The filter input owns the keyboard as a modal does: bubbles/list takes
 		// an arrow there as accepting the filter, which would hand the letters
 		// typed next to the page's commands.

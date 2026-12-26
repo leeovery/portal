@@ -19,6 +19,7 @@ const pickedThemeSlug = "nord-wave"
 // drawn before g was offered only while a group is hidden.
 var picked = []string{
 	"sessions-by-state", "sessions-by-state-phone", "sessions-by-group", "sessions-most-recent", "sessions-snoozed",
+	"sessions-finding", "sessions-finding-phone", "sessions-restarted",
 }
 
 func TestTheSessionsPageIsAsItWasPicked(t *testing.T) {

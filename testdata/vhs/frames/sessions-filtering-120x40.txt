@@ -1,8 +1,8 @@
 
-  P O R T A L ▌  / relay                                                                         12 running · 0 asleep
+  P O R T A L ▌   / relay█                                                                                     3 of 12
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-    ✓ relay-v1-api-Hq7wNe                         relay                              finished                      7h
+  ▌ ✓ relay-v1-api-Hq7wNe                         relay                              finished                      7h
     · kiln-relayx-explore                         kiln                               idle                         31m
     $ relayx-3RJDWA                               relayx                             shell                         9h
 
@@ -37,4 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ browse   esc clear                                                                                          ? help
+  ⏎ open   ↑↓ move   esc clear                                                                                  ? help

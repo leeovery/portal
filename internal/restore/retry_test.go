@@ -584,6 +584,36 @@ func TestRestore_CountsWhatTheListingsShow(t *testing.T) {
 		}
 	})
 
+	// Made again, a session was asleep no more. Its helper having died, it sleeps
+	// as the stop left it.
+	for name, die := range map[string]func(w *world, listing int){
+		"then no retry could make it": func(w *world, listing int) {
+			if listing == 2 {
+				w.fake.Remove("work")
+				w.fake.Fail(backendtest.OpCreate, errRefused)
+			}
+		},
+		"and died in the retry too": func(w *world, listing int) {
+			if listing > 1 {
+				w.fake.Remove("work")
+			}
+		},
+	} {
+		t.Run("a session whose helper died "+name+" ran until the stop that ended it", func(t *testing.T) {
+			w := newWorld(t)
+			saved := stoppedAt(entry(t, "work"), booted.Add(time.Minute))
+			w.save(t, saved)
+			w.witness.listing = func(n int) { die(w, n) }
+
+			if res, want := w.r.Restore(t.Context()), (restore.Result{Failed: 1}); res != want {
+				t.Errorf("Restore = %+v, want %+v", res, want)
+			}
+			if got, _ := w.lookup(t, "work"); got.Asleep != saved.Asleep || !got.Owed {
+				t.Errorf("entry = %+v, want it owed, and asleep as %+v", got, saved.Asleep)
+			}
+		})
+	}
+
 	t.Run("a session gone whose entry records another creation is no restore's to judge", func(t *testing.T) {
 		w := newWorld(t)
 		saved := entry(t, "work")

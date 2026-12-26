@@ -114,7 +114,7 @@ func TestSpaceAtStartOfFilterInputPassesThroughAsLiteralSpace(t *testing.T) {
 	}
 }
 
-func TestSpaceAfterEnterCommitOpensPreviewOnHighlightedMatch(t *testing.T) {
+func TestSpaceAfterTabOpensPreviewOnHighlightedMatch(t *testing.T) {
 	sessions := []Session{
 		{Name: "parrot-fly", Attached: false},
 		{Name: "alpha", Attached: false},
@@ -125,18 +125,18 @@ func TestSpaceAfterEnterCommitOpensPreviewOnHighlightedMatch(t *testing.T) {
 	m = startFiltering(t, m)
 	m = typeFilter(t, m, "parrot")
 
-	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	got, ok := updated.(Model)
 	if !ok {
 		t.Fatalf("expected Model, got %T", updated)
 	}
 	if got.sessionList.SettingFilter() {
-		t.Fatalf("test setup invariant: expected SettingFilter()==false after Enter, got true")
+		t.Fatalf("test setup invariant: expected SettingFilter()==false after Tab, got true")
 	}
 
 	si, ok := got.selectedSessionItem()
 	if !ok {
-		t.Fatalf("expected a highlighted item after committed filter")
+		t.Fatalf("expected a highlighted item of the matches")
 	}
 	if si.Session.Name != "parrot-fly" {
 		t.Fatalf("expected highlighted match to be %q, got %q", "parrot-fly", si.Session.Name)
@@ -145,10 +145,10 @@ func TestSpaceAfterEnterCommitOpensPreviewOnHighlightedMatch(t *testing.T) {
 	updated, read := got.Update(keySpaceRune())
 	got2 := landRead(t, asModel(t, updated), read)
 	if got2.activePage != pagePreview {
-		t.Errorf("expected activePage=pagePreview after Enter-commit + Space, got %v", got2.activePage)
+		t.Errorf("expected activePage=pagePreview after Tab + Space, got %v", got2.activePage)
 	}
 	if len(historyCalls(history)) != 1 {
-		t.Errorf("expected one History read after Enter-commit + Space, got %d", len(historyCalls(history)))
+		t.Errorf("expected one History read after Tab + Space, got %d", len(historyCalls(history)))
 	}
 	if historyCalls(history)[0] != "parrot-fly" {
 		t.Errorf("expected History read for highlighted match %q, got %q", "parrot-fly", historyCalls(history)[0])

@@ -16,8 +16,29 @@ func TestMatchesSearchTerm(t *testing.T) {
 		label       string
 		session     string
 		recordedDir string
+		place       string
 		want        bool
 	}{
+		{
+			name:    "it matches a term contained in the group and project the row shows",
+			term:    "acme/A",
+			session: "x7Kd9a",
+			place:   "Acme/api",
+			want:    true,
+		},
+		{
+			name:    "the spaces about a term are no part of it",
+			term:    " port ",
+			session: "portal-a1b2",
+			want:    true,
+		},
+		{
+			name:    "spaces alone match nothing",
+			term:    "  ",
+			label:   "two  spaces",
+			session: "portal-a1b2",
+			want:    false,
+		},
 		{
 			name:    "it matches a term contained in the label",
 			term:    "user search",
@@ -148,7 +169,7 @@ func TestMatchesSearchTerm(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := resolver.MatchesSearchTerm(home, tt.term, resolver.SearchSubject{Label: tt.label, Name: tt.session, Dir: tt.recordedDir})
+			got := resolver.MatchesSearchTerm(home, tt.term, resolver.SearchSubject{Label: tt.label, Name: tt.session, Dir: tt.recordedDir, Place: tt.place})
 			if got != tt.want {
 				t.Errorf("MatchesSearchTerm(%q, %q, %q/%q/%q) = %v, want %v", home, tt.term, tt.label, tt.session, tt.recordedDir, got, tt.want)
 			}

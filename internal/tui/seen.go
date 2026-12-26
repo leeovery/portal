@@ -33,7 +33,7 @@ func (m Model) look() look {
 	switch l.page {
 	case PageSessions:
 		l.picture, l.read = m.sessionList.picture(), m.listReady()
-		l.filter, l.typing = m.sessionList.FilterValue(), m.sessionList.SettingFilter()
+		l.filter, l.typing = m.sessionList.query(), m.sessionList.SettingFilter()
 		l.top, l.back = m.firstListRow(), m.sessionList.resting
 	case PageProjects:
 		l.picture, l.read = projectPicture(m.projectList), m.projectsLoaded

@@ -65,7 +65,7 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 
 ## Bootstrap and restoration
 
-Whenever you run a command that needs your sessions, Portal checks that its save daemon is running and brings it back if it is not. Sessions a reboot ended, or a logout or crash that ended the saver with them, are then [asleep](sessions.md#sleeping-sessions): in the list, with nothing of them running, until you open them.
+Whenever you run a command that needs your sessions, Portal checks that its save daemon is running and brings it back if it is not. Sessions a reboot ended, or a logout or crash that ended the saver with them, are then [asleep](sessions.md#sleeping-sessions): in the list, with nothing of them running, until you open them. The picker says when that was, and [which of them were running](picker.md#after-a-restart).
 
 - An opened session comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed. A full-screen program's saved last screen isn't put back in the session. If the last working directory has gone, the session starts in the one it was made in, or failing that your home directory.
 - One with a [resume hook](resume.md) then runs its command, once your terminal is attached. Any other opens at a login shell.

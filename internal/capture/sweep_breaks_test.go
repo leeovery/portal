@@ -88,15 +88,14 @@ func designedBreaks() []knownBreak {
 
 // extremeBreaks are the breaks that fall only at extreme sizes.
 func extremeBreaks() []knownBreak {
-	const noRoom = "20 cells wide, a state's heading leaves no room for how many are below"
 	return []knownBreak{
-		{fixture: "sessions-by-state", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:11]...)},
-		{fixture: "sessions-few", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:6]...)},
-		{fixture: "sessions-startup-warnings", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:6]...)},
-		{fixture: "theme-panel-adaptive-pair", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:7]...)},
 		{
 			fixture: "theme-panel-adaptive-pair", rule: ruleCursor, class: extreme, sizes: append(sizesOf(slices.DeleteFunc(slices.Clone(sweptWidths), func(w int) bool { return w == 40 }), 8), "20x10", "20x12"),
 			why: "the notice band that closes the panel, too short or too narrow, takes every row the list had, the cursor's among them",
+		},
+		{
+			fixture: "theme-panel-adaptive-pair", rule: ruleMore, class: extreme, sizes: []string{"20x12"},
+			why: "the same band leaves the list no row to say anything on",
 		},
 	}
 }

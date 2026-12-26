@@ -27,9 +27,9 @@ func IsSearchSigil(arg string) bool {
 }
 
 // SearchTerm returns the text a search-form argument carries after its leading
-// slash, empty for a bare slash.
+// slash, less any spaces about it, empty for a bare slash.
 func SearchTerm(arg string) string {
-	return strings.TrimPrefix(arg, "/")
+	return strings.TrimSpace(strings.TrimPrefix(arg, "/"))
 }
 
 // ResolvePath expands a tilde and returns the absolute path, erroring unless it

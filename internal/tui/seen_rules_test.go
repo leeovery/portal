@@ -21,19 +21,24 @@ import (
 //     covers a list nobody has seen, so it leaves no picture, only the line that was
 //     highlighted as it opened.
 //  3. A key of the user's that gives them another list, a filter, an order, a
-//     fold, a group hidden or shown, or a rename, forgets every picture there is.
-//  4. The keys that act on the highlight act on its line. They rest for 300 ms once
-//     anything but the user has moved it: a change, or one behind a cover, from
-//     when that closes.
+//     fold, a group hidden or shown, or a rename, forgets every picture there is. So
+//     does Tab or Esc closing the sessions' find box, and Esc taking down the band
+//     that tells of a stop.
+//  4. The keys that act on the highlight act on its line, Enter in the sessions'
+//     find box among them. They rest for 300 ms once anything but the user has moved
+//     it: a change, or one behind a cover, from when that closes.
 //  5. A rest ends when its time is up, or when the user's own key or tap itself puts
-//     the highlight on a line: a tap, or typing that leaves text in the filter's box. A
-//     key that leaves the highlight where a change put it ends nothing. Nor does an
-//     arrow: pressed in a rest, it rests the keys for 300 ms from itself, but never
-//     past 600 ms after that rest began.
+//     the highlight on a line: a tap, or typing that leaves text in the filter's box.
+//     In the sessions' box a space before or after the text is none of it. A key that
+//     leaves the highlight where a change put it, Tab and the band's Esc among them,
+//     ends nothing. Nor does an arrow, in the box or out of it: pressed in a rest, it
+//     rests the keys for 300 ms from itself, but never past 600 ms after that rest
+//     began.
 //  6. Taking a filter away chooses no line. In its box, it puts the highlight back
-//     where it was as the filter began, or on the line that has folded into, and on
-//     Projects at the head of the list. That ends no rest. Where that line has gone,
-//     so the list picks another, the keys rest from then, however long ago it went.
+//     where it was as the filter began or, on the sessions, where the last arrow in
+//     the box stepped to, or on the line that has folded into, and on Projects at the
+//     head of the list. That ends no rest. Where that line has gone, so the list picks
+//     another, the keys rest from then, however long ago it went.
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same a rest begins, if there is none. A snooze steps

@@ -319,7 +319,7 @@ func TestAKeyAsThePickerOpens(t *testing.T) {
 	})
 }
 
-// The first Enter applies the filter, and the second was typed at no match.
+// Each Enter was typed at no match, though one has come since.
 func TestAFilterWhoseFirstMatchHasJustCome(t *testing.T) {
 	p := watchedList(t, workingSessions(3)...)
 	p.Model, _ = pressKeys(p.Model, keySlash, press('n'), press('e'), press('w'))
@@ -332,6 +332,108 @@ func TestAFilterWhoseFirstMatchHasJustCome(t *testing.T) {
 	if m, _ := pressKeys(p.Model, keyEnter); m.Selected() != "new" {
 		t.Errorf("Enter a moment later opened %q, want new", m.Selected())
 	}
+}
+
+// What closes the box or takes the band down gives the user the list as it now
+// is, so an arrow after it goes by that. Typing does too, but a match that moves
+// by itself is a change like any other, and an arrow goes by what was there.
+func TestTheUsersOwnKeysForgetTheListBefore(t *testing.T) {
+	sessions := workingSessions(5)
+	between := at(sessions, "s04", agents.Working, 150*time.Second)
+	for name, tt := range map[string]struct {
+		before, after []tea.KeyPressMsg
+		to            string
+	}{
+		"nothing pressed since":       {[]tea.KeyPressMsg{keySlash, press('s')}, nil, "s02"},
+		"another letter":              {[]tea.KeyPressMsg{keySlash, press('s')}, []tea.KeyPressMsg{press('0')}, "s01"},
+		"tab":                         {[]tea.KeyPressMsg{keySlash, press('s')}, []tea.KeyPressMsg{keyTab}, "s04"},
+		"esc out of an empty box":     {[]tea.KeyPressMsg{keySlash}, []tea.KeyPressMsg{keyEsc}, "s04"},
+		"the band's esc":              {nil, []tea.KeyPressMsg{keyEsc}, "s04"},
+		"the band standing, no press": {nil, nil, "s02"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := watchedList(t, sessions...)
+			stop := restartedAt(testNow.Add(-time.Hour))
+			with := func(rows []Session) SessionsMsg {
+				return SessionsMsg{Sessions: append(slices.Clone(rows), ran("zed", agents.Idle, time.Hour)), Stop: stop}
+			}
+			p.Model = stood(asModel(t, dropCmd(p.Update(with(sessions)))))
+			if bandText(p.Model) == "" {
+				t.Fatal("no band stands, want the stop's")
+			}
+			p.moveSessionCursor("s01")
+			p.Model, _ = pressKeys(p.Model, tt.before...)
+			p.moveSessionCursor("s01")
+			p.Model = asModel(t, dropCmd(p.Update(with(between))))
+			p.Model, _ = pressKeys(p.Model, tt.after...)
+			first := selectedSessionName(t, p.Model)
+			if p.Model, _ = pressKeys(p.Model, keyDown); selectedSessionName(t, p.Model) != tt.to {
+				t.Errorf("from %s the arrow went to %s, want %s", first, selectedSessionName(t, p.Model), tt.to)
+			}
+		})
+	}
+}
+
+// The stop told of in another picker, its sessions opened there, moves rows as
+// any change does: a key in that moment means the session it was pressed on.
+func TestAStopToldOfElsewhereIsAChange(t *testing.T) {
+	rows := []Session{ran("ledger", agents.Asking, time.Hour), ran("mast", agents.Idle, time.Hour), doing("dock", agents.Working, time.Hour)}
+	p := watchedList(t, rows...)
+	stop := restartedAt(testNow.Add(-time.Hour))
+	p.Model = stood(asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: rows, Stop: stop}))))
+	p.moveSessionCursor("ledger")
+	row := p.firstListRow() + screenRow(t, p.Model, "mast")
+
+	stop.Untold = false
+	opened := []Session{doing("ledger", agents.Shell, 0), rows[1], rows[2]}
+	p.Model = asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: opened, Stop: stop})))
+	if m, _ := pressKeys(p.Model, keyDown); selectedSessionName(t, m) != "mast" {
+		t.Errorf("the arrow went to %s, want mast, which was below as it was pressed", selectedSessionName(t, m))
+	}
+	p.sessionRestorer = &restorerStub{}
+	m, cmd := tapAt(t, p.Model, row)
+	if cmd == nil {
+		t.Fatalf("the tap on mast's row did nothing, the picker's pick %q", m.Selected())
+	}
+	if msg, ok := cmd().(broughtBackMsg); !ok || msg.name != "mast" {
+		t.Errorf("the tap brought back %+v, want mast, drawn there as the finger came down", msg)
+	}
+}
+
+// The band that tells of the stop stands under the preview too, so opening that
+// moves no row, and a tap goes on meaning the line drawn there a moment ago.
+func TestATapAfterThePreviewUnderTheStopsBand(t *testing.T) {
+	sessions := append(workingSessions(5), ran("zed", agents.Idle, time.Hour))
+	stop := restartedAt(testNow.Add(-time.Hour))
+	p := watchedList(t, sessions...)
+	p.history = newPreviewHistory(keymapParityHistory{})
+	p.Model = stood(asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: sessions, Stop: stop}))))
+	if bandText(p.Model) == "" {
+		t.Fatal("no band stands, want the stop's")
+	}
+	p.moveSessionCursor("s00")
+	row := p.firstListRow() + screenRow(t, p.Model, "s02")
+	p.Model = asModel(t, dropCmd(p.Update(SessionsMsg{Sessions: at(sessions, "s04", agents.Working, 150*time.Second), Stop: stop})))
+	m, _ := pressKeys(p.Model, keySpace)
+	if m.activePage != pagePreview {
+		t.Fatal("setup: space opened no preview")
+	}
+	m = asModel(t, dropCmd(m.Update(previewDismissedMsg{})))
+	if m, _ = tapAt(t, m, row); m.Selected() != "s02" {
+		t.Errorf("the tap opened %q, want s02, drawn there as the finger came down", m.Selected())
+	}
+}
+
+// A space about what is typed finds nothing new, so it chooses no line: the
+// highlight stays on the one an arrow chose, and a rest goes on.
+func TestASpaceTypedInTheFindBoxChoosesNoLine(t *testing.T) {
+	sessions := workingSessions(5)
+	p := watchedList(t, sessions...)
+	p.Model, _ = pressKeys(p.Model, keySlash, press('s'), keyDown, keyDown, press(' '))
+	requireCursorRow(t, p.Model, "s02")
+	p.Model = listed(t, stood(p.Model), without(sessions, "s02"))
+	m, _ := pressKeys(p.Model, press(' '))
+	requireKeysRest(t, m)
 }
 
 // An arrow held down goes round the list as it is, not on at one that has gone.
@@ -558,7 +660,7 @@ func TestClearingAFilterEndsNoRest(t *testing.T) {
 		p := watchedList(t, sessions...)
 		snoozer := &snoozerStub{}
 		p.sessionSnoozer = snoozer
-		p.Model, _ = pressKeys(p.Model, keySlash, press('s'), keyEnter)
+		p.Model, _ = pressKeys(p.Model, keySlash, press('s'), keyTab)
 		p.moveSessionCursor("s01")
 		p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
 		m, _ := pressKeys(p.Model, keyEsc)
@@ -694,7 +796,7 @@ func TestTakingAFilterAwayChoosesNoLine(t *testing.T) {
 	t.Run("the box reopened by itself as its one match ended", func(t *testing.T) {
 		p := watchedList(t, sessions...)
 		p.moveSessionCursor("s04")
-		p.Model, _ = pressKeys(p.Model, keySlash, press('1'), keyEnter)
+		p.Model, _ = pressKeys(p.Model, keySlash, press('1'), keyTab)
 		p.Model = listed(t, stood(p.Model), without(sessions, "s01"))
 		if !p.sessionList.SettingFilter() {
 			t.Fatal("setup: the box stayed shut")
@@ -704,9 +806,9 @@ func TestTakingAFilterAwayChoosesNoLine(t *testing.T) {
 		requireKeysRest(t, m)
 	})
 	for name, taken := range map[string][]tea.KeyPressMsg{
-		"esc in the box":           {keySlash, press('0'), press('0'), keyEsc},
-		"backspaced empty":         {keySlash, press('0'), backspace, keyEsc},
-		"Enter with nothing found": {keySlash, press('9'), keyEnter},
+		"esc in the box":                    {keySlash, press('0'), press('0'), keyEsc},
+		"backspaced empty":                  {keySlash, press('0'), backspace, keyEsc},
+		"backspaced empty, its keys handed": {keySlash, press('0'), backspace, keyTab},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := watchedList(t, sessions...)
@@ -734,7 +836,7 @@ func TestTakingAFilterAwayChoosesNoLine(t *testing.T) {
 		p := watchedList(t, sessions...)
 		p.moveSessionCursor("s02")
 		p.Model = listed(t, stood(p.Model), without(sessions, "s02"))
-		if m, _ := pressKeys(p.Model, keySlash, press('0'), press('4'), keyEnter, keyEnter); m.Selected() != "s04" {
+		if m, _ := pressKeys(p.Model, keySlash, press('0'), press('4'), keyEnter); m.Selected() != "s04" {
 			t.Errorf("Enter opened %q, want s04, which the user typed", m.Selected())
 		}
 	})
@@ -755,7 +857,7 @@ func TestAFilterTakenAwayGoesBackToALineStillThere(t *testing.T) {
 		}
 	}
 	for name, keys := range map[string][]tea.KeyPressMsg{
-		"esc": {keyEsc}, "Enter": {keyEnter}, "backspaced empty": {backspace, backspace, keyEsc},
+		"esc": {keyEsc}, "backspaced empty": {backspace, backspace, keyEsc},
 	} {
 		t.Run("opened on a filter nothing matches, "+name, func(t *testing.T) {
 			p := watchedListOn(t, func(m *Model) { m.initialFilter = "zz" }, sessions...)
@@ -776,7 +878,7 @@ func TestAFilterTakenAwayGoesBackToALineStillThere(t *testing.T) {
 	t.Run("a filter of the projects' in between", func(t *testing.T) {
 		p := watchedList(t, sessions...)
 		p.moveSessionCursor("s04")
-		p.Model, _ = pressKeys(p.Model, keySlash, press('1'), keyEnter, press('x'), keySlash, keyEsc, press('x'))
+		p.Model, _ = pressKeys(p.Model, keySlash, press('1'), keyTab, press('x'), keySlash, keyEsc, press('x'))
 		p.Model = listed(t, p.Model, without(sessions, "s01"))
 		*p.now = p.now.Add(time.Minute)
 		m, _ := pressKeys(p.Model, keyEsc)
@@ -949,7 +1051,7 @@ func TestAnArrowPressedInARestWithNoPicture(t *testing.T) {
 			func(*Model) {}, []tea.KeyPressMsg{keySlash, press('0')}, []tea.KeyPressMsg{keyEsc}, time.Minute,
 		},
 		"an applied filter cleared, its line gone": {
-			func(*Model) {}, []tea.KeyPressMsg{keySlash, press('s'), keyEnter, keyDown, keyDown, keyDown}, []tea.KeyPressMsg{keyEsc}, 0,
+			func(*Model) {}, []tea.KeyPressMsg{keySlash, press('s'), keyTab, keyDown, keyDown, keyDown}, []tea.KeyPressMsg{keyEsc}, 0,
 		},
 		"the prompt the picker opened on, its session gone": {
 			func(m *Model) { m.killAsk, m.askedKiller = "s03", &killerStub{} }, nil, []tea.KeyPressMsg{press('d')}, 0,
