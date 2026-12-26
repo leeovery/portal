@@ -106,10 +106,12 @@ type Model struct {
 	// pictures is the list as it was drawn before each change that was none of
 	// the user's doing, resting until when that has the acting keys do nothing, and
 	// lastDrawn the list as it was before what covers it now, nil with nothing over
-	// it (seen.go).
+	// it. boxOver is where emptying the filter's box would have put the highlight as
+	// it opened (seen.go).
 	pictures  []picture
 	resting   time.Time
 	lastDrawn *look
+	boxOver   lineID
 	// readings numbers every read of the sessions and the projects, sessionsRead
 	// and projectsRead being the last of each to land; the stamps are what the
 	// files each reads stood at then.

@@ -17,22 +17,29 @@ import (
 //  2. What covers the list, a prompt, help, a panel or the preview, hides changes,
 //     not what was last seen. As it closes, the list as it was last drawn is the
 //     picture replaced at that moment, if it differs from the list now. That is
-//     judged before the closing key does anything more.
+//     judged before the closing key does anything more. What the picker opens on
+//     covers a list nobody has seen, so it leaves no picture, only the line that was
+//     highlighted as it opened.
 //  3. A key of the user's that gives them another list, a filter, an order, a
 //     fold, a group hidden or shown, or a rename, forgets every picture there is.
 //  4. The keys that act on the highlight act on its line. They rest for 300 ms once
 //     anything but the user has moved it: a change, or one behind a cover, from
 //     when that closes.
 //  5. A rest ends when its time is up, or when the user's own key or tap itself puts
-//     the highlight on a line: a tap, the filter's box, or an arrow with no picture
-//     remembered. A key that leaves the highlight where a change put it ends
-//     nothing, and nor does the step of a snooze answered at its prompt, where what
-//     moved behind it began the rest.
-//  6. An arrow steps to the neighbour of the highlighted line in the picture, if
+//     the highlight on a line: a tap, typing that leaves text in the filter's box, or
+//     an arrow with no picture remembered. A key that leaves the highlight where a
+//     change put it ends nothing. An arrow pressed in a rest with a picture remembered
+//     rests the keys from that arrow.
+//  6. Taking a filter away chooses no line. In its box, it puts the highlight back
+//     where it was as the box opened, on Projects at the head of the list, and ends
+//     no rest. Where the highlight comes to be on any other line, the keys rest from
+//     then, however long ago that came about.
+//  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same the keys rest from then. A snooze steps
-//     so too, down to the next session, and never round.
-//  7. A tap means the line drawn on its row in the picture. After the screen has
+//     so too, down to the next session, and never round, but only from the session
+//     snoozed: with the highlight moved off it already, it stays.
+//  8. A tap means the line drawn on its row in the picture. After the screen has
 //     changed size it acts only where every picture and the list agree, and once
 //     the user's own key or wheel has moved what is in view, no picture there was
 //     says anything of a row.
@@ -151,12 +158,13 @@ type hand struct {
 	// before it, in the same moment, was read from another.
 	read, arrowed time.Time
 	mixed         bool
-	// strayed is whether an arrow was pressed while the keys rested, stepping from a
-	// line a change put the highlight on. The rest is counted from the change, not the
-	// arrow, so a key pressed just after that arrow can come once it is over.
-	strayed bool
-	// last is the list as it was last drawn, under what covers it, nil for nothing.
-	last *frame
+	// last is the list as it was last drawn, under what covers it, nil for nothing,
+	// and unseen whether that covered it before anyone saw it.
+	last   *frame
+	unseen bool
+	// back is where taking away the filter in its box puts the highlight, as the list
+	// stood when that opened.
+	back lineID
 }
 
 func (h *hand) pass(d time.Duration) {
@@ -165,7 +173,6 @@ func (h *hand) pass(d time.Duration) {
 		h.older, h.frames = append(h.older, h.frames[0]), h.frames[1:]
 	}
 	h.older = slices.DeleteFunc(h.older, func(f replacedFrame) bool { return !f.meant(h.now) })
-	h.strayed = h.strayed && len(h.older)+len(h.frames) > 0
 }
 
 func (h *hand) rest()         { h.rested, h.kept = h.now.Add(moveSettle), false }
@@ -178,12 +185,18 @@ func (h *hand) changed(was, is frame) {
 	}
 }
 
-func (h *hand) covers(was frame) { h.last = &was }
+func (h *hand) covers(was frame) { h.last, h.unseen = &was, false }
+
+// opensOn is a prompt the picker opens on, the highlight on the line it asks of.
+func (h *hand) opensOn(id lineID) { h.last, h.unseen = &frame{high: id}, true }
 
 // uncovers is the list drawn again, as is before the closing key does any more.
 func (h *hand) uncovers(is frame) {
 	last := *h.last
 	h.last = nil
+	if h.unseen {
+		last.from, last.to, last.top, last.lines = is.from, is.to, is.top, is.lines
+	}
 	h.replace(last, is)
 }
 
@@ -208,13 +221,18 @@ func (h *hand) chose(was, is frame) {
 	} else {
 		h.viewed(was, is)
 	}
-	switch inBox := was.typing || is.typing; {
-	case inBox && (was.filter != is.filter || was.high != is.high):
+	typed, moved := was.filter != is.filter, was.high != is.high
+	switch emptied := was.typing && is.filter == "" && (typed || moved); {
+	case was.typing && typed && is.filter != "":
 		h.put(is.high)
-	case another && !h.resting():
-		h.older = nil
-	case was.high != is.high:
-		h.kept = h.resting()
+	case emptied && is.high != h.back:
+		h.older = append(h.older, replacedFrame{at: h.now, aim: h.back})
+		h.rest()
+	case !h.resting() && (another || moved):
+		h.put(is.high)
+	case moved:
+		h.kept = true
+		h.aimAt(is.high)
 	}
 }
 
@@ -233,17 +251,25 @@ func (h *hand) forget() { h.older, h.frames = append(h.older, h.frames...), nil 
 
 // put is the user's own key or tap putting the highlight on the line id.
 func (h *hand) put(id lineID) {
-	h.rested, h.older, h.mixed, h.strayed = time.Time{}, nil, false, false
-	for i := range h.frames {
-		h.frames[i].aim = id
+	h.rested, h.older, h.mixed = time.Time{}, nil, false
+	h.aimAt(id)
+}
+
+// aimAt is a key of the user's that takes the highlight to the line id in any list.
+func (h *hand) aimAt(id lineID) {
+	for _, frames := range [][]replacedFrame{h.older, h.frames} {
+		for i := range frames {
+			frames[i].aim = id
+		}
 	}
 }
 
 // step is where by takes the highlight from the line from.
 func (h *hand) step(is frame, from lineID, by move) lineID {
-	h.strayed = h.strayed || h.resting()
-	if by != pastSnoozed && len(h.frames) == 0 {
+	if len(h.frames) == 0 {
 		h.rested = time.Time{}
+	} else if h.resting() {
+		h.rest()
 	}
 	h.follow()
 	to := h.stepTo(is, from, by)

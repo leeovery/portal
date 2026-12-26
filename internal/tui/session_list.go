@@ -230,8 +230,11 @@ func (l *sessionList) relist(next arrangement, hold bool) {
 	} else {
 		l.offset += l.drift(was)
 	}
-	if !slices.ContainsFunc(held, l.moveTo) {
+	switch at := slices.IndexFunc(held, l.moveTo); {
+	case at < 0:
 		l.Select(len(l.VisibleItems()) - 1)
+	case at > 0: // Only its neighbour's line, so not to follow that off it.
+		l.away = lineID{}
 	}
 }
 

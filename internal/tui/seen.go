@@ -21,6 +21,9 @@ type look struct {
 	highlighted lineID
 	filter      string
 	typing      bool
+	// home is where the filter's box, emptied, would put the highlight if it opened
+	// now: where it is, or on Projects at the head of the list.
+	home lineID
 	// read is whether the list has been, and covered whether a prompt, help, a panel
 	// or the preview is over it.
 	read, covered bool
@@ -32,11 +35,14 @@ func (m Model) look() look {
 	case PageSessions:
 		l.picture, l.read = m.sessionList.picture(), m.listReady()
 		l.filter, l.typing = m.sessionList.FilterValue(), m.sessionList.SettingFilter()
-		l.top = m.firstListRow()
+		l.top, l.home = m.firstListRow(), l.highlighted
 	case PageProjects:
 		l.picture, l.read = projectPicture(m.projectList), m.projectsLoaded
 		l.filter, l.typing = m.projectList.FilterValue(), m.projectList.SettingFilter()
 		l.top = m.firstProjectRow()
+		if items := m.projectList.Items(); len(items) > 0 {
+			l.home = idOf(items[0])
+		}
 	}
 	_, l.height = m.termDims()
 	l.covered = m.modal != modalNone || m.themePanel.open || m.activePage == pagePreview
@@ -54,6 +60,9 @@ func (m Model) listPage() page {
 // noteChange notes what msg changed of the list as was had it.
 func (m *Model) noteChange(was look, msg tea.Msg) {
 	now, own := m.look(), usersOwn(msg)
+	if now.typing && (own && !was.typing || now.read && !was.read) {
+		m.boxOver = now.home
+	}
 	switch {
 	case now.page != was.page:
 		m.forgetPictures()
@@ -67,16 +76,18 @@ func (m *Model) noteChange(was look, msg tea.Msg) {
 	case was.read && !was.covered && !now.covered:
 		m.replace(was, now)
 	}
-	if now.covered && !was.covered && was.read {
-		m.lastDrawn = &was
+	if now.covered && !was.covered {
+		m.cover(was, now)
 	}
 	m.uncover()
 }
 
 // noteOwn notes what the user's own key or tap changed. One that gives them another
 // list forgets every picture, and one that moves what is in view leaves no picture's
-// rows to be tapped. In the filter's box it puts the highlight on a line, which ends
-// a rest. An arrow or a tap has seen to the rest itself, and any other key ends none.
+// rows to be tapped. Typing that leaves text in the filter's box puts the highlight
+// on a match, which ends a rest. Emptying the box ends none, and begins one where the
+// highlight isn't back where the box opened on. An arrow or a tap has seen to the rest
+// itself, and any other key leaves it.
 func (m *Model) noteOwn(was, now look) {
 	typed := was.filter != now.filter
 	switch {
@@ -88,9 +99,26 @@ func (m *Model) noteOwn(was, now look) {
 			m.pictures[i].scrolled = true
 		}
 	}
-	if inBox := was.typing || now.typing; inBox && (typed || was.highlighted != now.highlighted) {
+	emptied := now.filter == "" && (typed || was.highlighted != now.highlighted)
+	switch {
+	case !was.typing:
+	case typed && now.filter != "":
 		m.resting = time.Time{}
+	case emptied && now.highlighted != m.boxOver:
+		m.restKeys()
 	}
+}
+
+// cover keeps the list as it was last drawn, under what has just covered it. One the
+// picker opens on covers a list no one has seen: only its highlight says anything,
+// since what covers it names that.
+func (m *Model) cover(was, now look) {
+	if !was.read || was.page != now.page {
+		was = now
+		was.read = false
+	}
+	was.highlighted = now.highlighted
+	m.lastDrawn = &was
 }
 
 // uncover has the list as it was last drawn, before something covered it, replaced
@@ -122,10 +150,10 @@ func (m *Model) sawHighlighted(id lineID) {
 	m.lastDrawn = &last
 }
 
-// replace leaves a picture of the list as last had it, and rests the keys where
-// the highlight isn't on the line it was on there.
+// replace leaves a picture of the list as last had it, if it was seen, and rests the
+// keys where the highlight isn't on the line it was on there.
 func (m *Model) replace(last, now look) {
-	if !last.same(now.picture) {
+	if last.read && !last.same(now.picture) {
 		replaced := last.picture
 		replaced.at = m.clock()
 		m.pictures = append(m.lately(), replaced)
@@ -226,13 +254,15 @@ func (m Model) tapped(y int) (lineID, picture) {
 
 // step moves the highlight to where by goes on the list as the user saw it. Where
 // that is on no line now, and for a page, it goes by the list as it is now, and
-// unless both agree the keys rest, being on their way to something else. An arrow
-// ends a rest only where nothing has changed lately. A snooze ends none: it began
-// with the keys awake, so one there is now is of what moved behind its prompt.
+// unless both agree the keys rest, being on their way to something else. A rest ends
+// where nothing has changed lately, and otherwise begins again. No snooze steps in one:
+// z is dead then, and a prompt closed on a highlight that moved steps nowhere.
 func (m *Model) step(by move) {
 	m.uncover()
-	if by != pastSnoozed && len(m.lately()) == 0 {
+	if len(m.lately()) == 0 {
 		m.resting = time.Time{}
+	} else if m.clock().Before(m.resting) {
+		m.restKeys()
 	}
 	seen, now := m.seen(), m.look()
 	from := now.highlighted

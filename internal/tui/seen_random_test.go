@@ -20,7 +20,7 @@ import (
 
 var (
 	seenSeed  = flag.Uint64("seen.seed", 0, "walk TestAListThatMovesUnderTheUser from this seed alone")
-	seenWalks = flag.Int("seen.walks", 3, "the walks TestAListThatMovesUnderTheUser takes on each page, more if they leave out what it must cover")
+	seenWalks = flag.Int("seen.walks", 4, "the walks TestAListThatMovesUnderTheUser takes on each page, more if they leave out what it must cover")
 )
 
 // walk drives one page at random, holding each key and tap to the hand's rules.
@@ -31,7 +31,7 @@ type walk struct {
 	hand
 	seed     uint64
 	foldedIn lineID // the session a line folded, taking its highlight
-	boxOn    lineID // what was highlighted as the filter's box opened
+	boxOn    lineID // the session, or the line, the filter's box opened on
 	page     page
 	sessions []Session
 	projects []project.Project
@@ -54,7 +54,7 @@ func newWalk(t *testing.T, seed uint64, page page) *walk {
 			w.projects = append(w.projects, w.newProject())
 		}
 	}
-	w.watchedPicker = watchedList(t, w.sessions...)
+	w.watchedPicker = watchedListOn(t, w.landsOn, w.sessions...)
 	w.restorer, w.creator = &restorerStub{}, &recordingCreator{}
 	w.sessionLabeller, w.themeState.source = &recordingLabeller{}, newOpenThemeSource(themeOpenTestUnion())
 	w.sessionSnoozer, w.sessionRestorer, w.sessionCreator = w.snoozer, w.restorer, w.creator
@@ -63,7 +63,31 @@ func newWalk(t *testing.T, seed uint64, page page) *walk {
 	w.activePage = page
 	w.Model = stood(resizedTo(t, asModel(t, dropCmd(w.Update(w.catalogNow()))), 110, 14+w.IntN(26)))
 	w.hand.now = *w.watchedPicker.now
+	if w.covered() {
+		w.opensOn(idOf(w.highlighted()))
+	}
 	return w
+}
+
+// landsOn has the picker of three walks in four open on a prompt, each a kind.
+func (w *walk) landsOn(m *Model) {
+	awake := slices.IndexFunc(w.sessions, func(s Session) bool { return !s.Asleep })
+	if awake < 0 || w.page == PageProjects {
+		return
+	}
+	m.sessionSnoozer, m.askedKiller = w.snoozer, &killerStub{}
+	switch name := w.sessions[awake].Name; w.seed % 4 {
+	case 1:
+		m.killAsk = name
+		w.tally["opened on the kill prompt"]++
+	case 2:
+		w.snoozer.working = append(w.snoozer.working, name)
+		m.snoozeAsk = name
+		w.tally["opened on the snooze prompt"]++
+	case 3:
+		m.takenAsk = Taken{Session: name}
+		w.tally["opened on the taken screen"]++
+	}
 }
 
 func (w *walk) newSession() Session {
@@ -168,6 +192,14 @@ func (w *walk) lands(msg tea.Msg) {
 	w.requireKept(was, is)
 	w.noteFold(was, is)
 	w.changed(was, is)
+	w.noteTaken()
+}
+
+// noteTaken notes the taken screen up, its own session the one it covered.
+func (w *walk) noteTaken() {
+	if w.modal == modalTaken {
+		w.last.high = lineID{lineSession, w.takenSession.Name}
+	}
 }
 
 // requireKept holds a change to leaving the highlight on its line, wherever that
@@ -300,8 +332,6 @@ func (w *walk) probe() {
 			case w.aimedAt(is):
 			case w.mixed:
 				w.tally["between two pictures"]++
-			case w.strayed:
-				w.tally["just after a rest an arrow was pressed in"]++
 			default:
 				w.failf("Enter acts on %v, highlighted in no list the user may have seen", want)
 			}
@@ -373,12 +403,15 @@ func (w *walk) mark() {
 func (w *walk) chooses(name string, key tea.KeyPressMsg) {
 	was := w.frame()
 	w.say("%s", name)
+	if name == "/" {
+		w.boxOn, w.back = cmp.Or(w.foldedIn, was.high), was.high
+		if w.page == PageProjects {
+			w.back = idOf(w.projectList.Items()[0])
+		}
+	}
 	w.send(key)
 	is := w.frame()
 	w.chose(was, is)
-	if name == "/" {
-		w.boxOn = cmp.Or(w.foldedIn, was.high)
-	}
 	if was.filter != "" && is.filter == "" && was.typing {
 		was.high = w.boxOn // An emptied box puts the highlight back.
 	}
@@ -420,7 +453,11 @@ func (w *walk) snoozed(is frame, want lineID) {
 	if want == (lineID{}) {
 		return
 	}
-	if to := w.step(is, is.high, pastSnoozed); w.frame().high != to {
+	to := is.high
+	if to == want {
+		to = w.step(is, is.high, pastSnoozed)
+	}
+	if w.frame().high != to {
 		w.failf("the snooze went on to %v, want %v", w.frame().high, to)
 	}
 	w.viewed(is, w.frame())
@@ -478,10 +515,16 @@ func (w *walk) opens() {
 	w.tally["covers"]++
 }
 
-// closes answers what is over the list, or leaves it, or steps the preview on.
+// closes answers what is over the list, or leaves it, or steps the preview on. The
+// esc of a prompt the picker opened on leaves for the session, so another key does.
 func (w *walk) closes() {
 	is, yes := w.frame(), w.IntN(2) == 0
 	switch {
+	case w.modal == modalTaken && !w.takenEnded && w.IntN(4) > 0:
+		w.send(keySpace)
+		w.say("the taken session watched")
+		w.tally["watched"]++
+		return
 	case w.activePage == pagePreview && yes:
 		w.send(previewStepSessionMsg{delta: 1 - 2*w.IntN(2)})
 		w.last.high = lineID{lineSession, w.preview.session}
@@ -490,9 +533,13 @@ func (w *walk) closes() {
 		return
 	case w.activePage == pagePreview:
 		w.send(previewDismissedMsg{})
+		if w.covered() {
+			w.noteTaken()
+			return
+		}
 		w.noteFold(*w.last, w.frame())
 		is = w.frame()
-	case w.modal == modalSnooze && yes:
+	case w.modal == modalSnooze && (yes || w.snoozeFromInside):
 		w.say("y, on %v", is.high)
 		w.snoozer.asked = nil
 		pending := lineID{lineSession, w.pendingSnooze.Name}
@@ -502,10 +549,15 @@ func (w *walk) closes() {
 		return
 	case w.modal == modalRename && yes:
 		w.confirmRename()
+		w.uncovers(is)
+		w.forget()
+		return
 	case w.modal == modalKillConfirm && yes:
 		w.confirmKill()
 	case w.modal == modalDeleteProject && yes:
 		w.confirmDelete()
+	case w.killFromInside:
+		w.send(press('d'))
 	default:
 		w.send(keyEsc)
 	}
@@ -516,7 +568,6 @@ func (w *walk) closes() {
 func (w *walk) confirmRename() {
 	name := w.renameTarget.Name
 	w.send(keyEnter)
-	w.forget()
 	w.tally["renames"]++
 	w.landing = append(w.landing, func() {
 		w.sessions = slices.Clone(w.sessions)
@@ -614,7 +665,10 @@ func (w *walk) types() {
 // mustCover is what the walks on each page must have done, or the rules went
 // untried.
 var mustCover = map[page][]string{
-	PageSessions: {"arrows", "acted", "taps", "covers", "marks", "snoozes", "asked", "renames"},
+	PageSessions: {
+		"arrows", "acted", "taps", "covers", "marks", "snoozes", "asked", "renames", "watched",
+		"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
+	},
 	PageProjects: {"arrows", "acted", "taps", "covers"},
 }
 
@@ -622,7 +676,7 @@ var mustCover = map[page][]string{
 // ever acts on what the user can't have meant, and none does nothing where the
 // lists they may have been looking at agree on what it means.
 func TestAListThatMovesUnderTheUser(t *testing.T) {
-	const enough = 40
+	const enough = 200
 	for name, page := range map[string]page{"sessions": PageSessions, "projects": PageProjects} {
 		t.Run(name, func(t *testing.T) {
 			if *seenSeed != 0 {
@@ -634,7 +688,7 @@ func TestAListThatMovesUnderTheUser(t *testing.T) {
 				return !slices.ContainsFunc(mustCover[page], func(what string) bool { return tally[what] == 0 })
 			}
 			for i := 0; i < *seenWalks || !covered() && i < enough; i++ {
-				w := newWalk(t, rand.Uint64(), page)
+				w := newWalk(t, rand.Uint64()&^3|uint64(i%4), page)
 				w.walk()
 				for what, n := range w.tally {
 					tally[what] += n
