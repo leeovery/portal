@@ -91,7 +91,7 @@ func (m Model) placedPreviewKeys() []placedKey {
 	}
 	at := Hinset
 	var placed []placedKey
-	for _, k := range snoozeLast(append(fitting, back)) {
+	for _, k := range append(fitting, back) {
 		placed = append(placed, placedKey{k, at, at + k.cells()})
 		at += k.cells() + footerKeyGap
 	}

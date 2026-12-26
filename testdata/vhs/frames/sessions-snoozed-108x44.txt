@@ -41,4 +41,4 @@
     z new billing page                       harbour/web                                               3d
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order   g groups   n new   / find   m pick several   z snooze              ? help
+  ⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several              ? help

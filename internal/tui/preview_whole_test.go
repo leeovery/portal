@@ -24,8 +24,8 @@ func footerOf(m Model) string {
 // rest go from the right as the screen narrows.
 func TestWholePreview_TheFooterAlwaysNamesTheWayBack(t *testing.T) {
 	for width, want := range map[int]string{
-		99: "  ⏎ open   ↑↓ next session   ␣ back to the list   z snooze",
-		60: "  ⏎ open   ↑↓ next session   ␣ back to the list   z snooze",
+		99: "  ⏎ open   ↑↓ next session   z snooze   ␣ back to the list",
+		60: "  ⏎ open   ↑↓ next session   z snooze   ␣ back to the list",
 		59: "  ⏎ open   ↑↓ next session   ␣ back to the list",
 		50: "  ⏎ open   ↑↓ next session   ␣ back to the list",
 		48: "  ⏎ open   ␣ back to the list",
@@ -168,6 +168,54 @@ func oneByte(r rune) rune {
 		return '*'
 	}
 	return r
+}
+
+// The way back moves along as its session falls asleep and z goes. A tap on its way
+// there still means it, by what the user saw as they reached for it.
+func TestWholePreview_ATapOnTheWayBackMeansItThoughItMovedAlong(t *testing.T) {
+	const w = 73
+	for name, tt := range map[string]struct {
+		press, lift time.Duration
+		back        bool
+	}{
+		"tapped at once":                    {press: 100 * time.Millisecond, lift: 100 * time.Millisecond, back: true},
+		"down before, and lifted long on":   {press: -time.Millisecond, lift: time.Second, back: true},
+		"tapped once that had been a while": {press: moveSettle, lift: moveSettle},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _, now := previewedList(t, w, 36, false)
+			m = openPreviewOn(t, m)
+			*now = now.Add(time.Second)
+			foot := []rune(footerOf(m))
+			// The last cell of it, past where it is once it has moved along.
+			tap := tea.Mouse{X: len(foot) - 1, Y: 35, Button: tea.MouseLeft}
+			began := *now
+			at := func(d time.Duration, change func()) {
+				*now = began.Add(d)
+				change()
+			}
+			down := func() { m, _ = pointerUpdate(t, m, tea.MouseClickMsg(tap)) }
+			if tt.press < 0 {
+				at(tt.press, down)
+			}
+			at(0, func() {
+				asleep := slices.Clone(m.sessions)
+				asleep[0].Asleep = true
+				m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: asleep})))
+			})
+			if moved := []rune(footerOf(m)); !previewing(m) || len(moved) != len(foot)-len("   z snooze") {
+				t.Fatalf("with its session asleep the footer reads %q, after %q", string(moved), string(foot))
+			}
+			if tt.press >= 0 {
+				at(tt.press, down)
+			}
+			at(tt.lift, func() { m, _ = pointerUpdate(t, m, tea.MouseReleaseMsg(tap)) })
+
+			if back := !previewing(m); back != tt.back {
+				t.Errorf("the tap went back %v, want %v", back, tt.back)
+			}
+		})
+	}
 }
 
 // The list's other keys act on a row no one can see from here.

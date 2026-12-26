@@ -17,8 +17,6 @@ type keymapEntry struct {
 	Destructive bool
 }
 
-func (e keymapEntry) named() string { return e.Key }
-
 // groupsKey opens the groups card. The list's last line names it too while a group is
 // hidden.
 const groupsKey = "g"

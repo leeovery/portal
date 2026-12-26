@@ -9,8 +9,8 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-// The keys the list's footer names, most wanted first, since the last go where they
-// don't all fit. Each is worded by the page's keymap.
+// The keys the list's footer names, most wanted first, since they go from the
+// right where they don't fit. Each is worded by the page's keymap.
 var (
 	footerKeys        = []string{"⏎", previewKeyGlyph, "s", groupsKey, "n", "z", "/", "m"}
 	groupedFooterKeys = []string{"⏎", previewKeyGlyph, "s", foldKeyGlyph, groupsKey, hideKey, "e", "n", "/"}
@@ -111,17 +111,6 @@ func (m Model) worksHere(e keymapEntry) bool {
 	return !e.OfSession || onSession
 }
 
-// snoozeLast has z drawn after the rest of a footer's keys, however much sooner it is
-// wanted: it alone comes and goes from one session to the next, and so the rest keep
-// their places.
-func snoozeLast[K interface{ named() string }](keys []K) []K {
-	i := slices.IndexFunc(keys, func(k K) bool { return k.named() == snoozeKey })
-	if i < 0 {
-		return keys
-	}
-	return append(slices.Delete(slices.Clone(keys), i, i+1), keys[i])
-}
-
 // keysForNoRow are those of the ones keysForNow would name that do anything where the
 // one group shown has no session.
 func (m Model) keysForNoRow() []keymapEntry {
@@ -155,12 +144,12 @@ const (
 )
 
 // renderSessionsFooter is the footer's rule and its row of keys, what each does
-// beside it. Those that don't fit w go, the least wanted first, the help key staying.
+// beside it. Those that don't fit w go from the right, the help key staying.
 func renderSessionsFooter(entries []keymapEntry, w int, th theme.Theme, colourless bool) string {
 	help := boldKeyHint(keymapEntry{Key: "?", Action: "help"}, th, colourless)
 	helpWidth := lipgloss.Width(help)
 	var hints []string
-	for _, e := range snoozeLast(footerFitting(entries, w-helpWidth-footerHelpGap)) {
+	for _, e := range footerFitting(entries, w-helpWidth-footerHelpGap) {
 		hints = append(hints, boldKeyHint(e, th, colourless))
 	}
 	row := strings.Join(hints, headerCanvasBg(th, colourless).Render(spaces(footerKeyGap)))

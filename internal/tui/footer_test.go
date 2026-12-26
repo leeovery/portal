@@ -60,7 +60,7 @@ func TestSessionsFooter_NamesTheKeysOfWhatIsShown(t *testing.T) {
 		"a filter open":            {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
 		"a pick's filter open":     {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("a", list.Filtering) }, "⏎ browse   ↑↓ move   esc clear"},
 		"no match":                 {func(m *Model) { m.sessionList.filterTo("zz", list.Filtering) }, "esc clear"},
-		"a filter kept":            {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ␣ preview   / type again   esc clear   r rename   k kill   m pick several   z snooze"},
+		"a filter kept":            {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ␣ preview   z snooze   / type again   esc clear   r rename   k kill   m pick several"},
 		"picking":                  {func(m *Model) { m.multiSelectMode = true }, "⏎ open   m pick   ␣ preview   ↑↓ move   esc cancel"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -194,7 +194,7 @@ func TestSessionsFooter_OnAFoldedLine(t *testing.T) {
 }
 
 // z does nothing to a session asleep, or going there, so no footer names it on one.
-// The keys that both rows have keep their places as the cursor crosses between.
+// What follows it closes up.
 func TestSessionsFooter_NamesSnoozeOnlyWhereItSnoozes(t *testing.T) {
 	const awake, resting, going = "alpha", "bravo", "spare"
 	for name, tt := range map[string]struct {
@@ -232,7 +232,7 @@ func TestSessionsFooter_NamesSnoozeOnlyWhereItSnoozes(t *testing.T) {
 					t.Errorf("on %s the footer reads %q, and z snoozed %q", session, footer, snoozer.asked)
 				}
 			}
-			without := strings.TrimRight(strings.TrimSuffix(footers[awake], "z snooze"), " ")
+			without := strings.Replace(footers[awake], "   z snooze", "", 1)
 			for _, session := range []string{resting, going} {
 				if got := footers[session]; without == footers[awake] || !strings.HasPrefix(got, without) || tt.wide && got != without {
 					t.Errorf("crossing to %s the footer goes from %q to %q", session, footers[awake], got)
@@ -278,7 +278,7 @@ func TestSessionsFooter_FindingOnAPhoneKeepsWhatMattersMost(t *testing.T) {
 	}{
 		{73, list.Filtering, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
 		{50, list.Filtering, "⏎ open   ⇥ more keys   esc clear"},
-		{73, list.FilterApplied, "⏎ open   ␣ preview   / type again   esc clear   z snooze"},
+		{73, list.FilterApplied, "⏎ open   ␣ preview   z snooze   / type again   esc clear"},
 		{50, list.FilterApplied, "⏎ open   ␣ preview   z snooze"},
 	} {
 		m := listModel(t, prefs.ModeByState, tt.width, 30, pointerSessions("alpha", "bravo"), project.Catalog{})
