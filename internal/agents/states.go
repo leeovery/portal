@@ -41,9 +41,32 @@ type Record struct {
 	Untraced time.Time `json:"untraced,omitzero"`
 }
 
-// by reports whether said is known to be Program's own word.
-func (r Record) by(said programstatus.Record) bool {
-	return !said.Left && (r.Untraced.IsZero() || said.Since.Before(r.Untraced))
+// standing is what is known of the program that said one thing.
+type standing uint8
+
+const (
+	// gone is one that has gone, or that nobody can name.
+	gone standing = iota
+	running
+	// unread is one whose process can't be read, so it may be either.
+	unread
+	// untraced is one yet to be looked for.
+	untraced
+)
+
+// of is the standing of the program that said said, program being Program's own.
+// It is the one judgement of which records count, for Doing and Work alike. What
+// Program said and a report not yet traced has said since is Program's while it
+// may run.
+func (r Record) of(said programstatus.Record, program standing) standing {
+	traced := r.Untraced.IsZero()
+	switch {
+	case program != gone && !said.Left && (traced || said.Since.Before(r.Untraced)):
+		return program
+	case !traced && !said.At.Before(r.Untraced):
+		return untraced
+	}
+	return gone
 }
 
 // Records is each session's Record, by name.
@@ -107,14 +130,15 @@ func In(dir string) Judge { return Judge{dir: dir, Process: proctable.Read} }
 // shows no agent anywhere.
 func (j Judge) Read() (Sessions, error) {
 	records, err := Load(j.dir)
-	return Sessions{judge: j, records: records}, err
+	return Sessions{judge: j, records: records, read: err == nil}, err
 }
 
-// Sessions is the states file as it was read. The zero Sessions shows no agent
-// anywhere.
+// Sessions is the states file as it was read. The zero Sessions, as one that
+// couldn't be read, shows no agent anywhere, and can tell of no work.
 type Sessions struct {
 	judge   Judge
 	records Records
+	read    bool
 }
 
 // Doing judges the session name, created at created and running pid, as it
@@ -129,7 +153,7 @@ func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 	if !ok {
 		return Doing{}
 	}
-	runs := Runs(s.judge.Process, held.Program)
+	program := standingOf(s.judge.Process, held.Program)
 	// A look that can't be read is none.
 	looked, _ := state.LookedAt(s.judge.dir, name)
 	var blocked, root, parts Doing
@@ -139,7 +163,7 @@ func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 			doing = Doing{Mark: Idle, Since: looked}
 		}
 		switch {
-		case doing.Mark != Finished && (!runs || !held.by(said)):
+		case doing.Mark != Finished && held.of(said, program) != running:
 		case said.State == programstatus.Blocked:
 			blocked = blocked.or(doing)
 		case said.ID == "" && !said.Left:
@@ -151,14 +175,59 @@ func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 	return cmp.Or(blocked, root, parts)
 }
 
-// Runs reports whether the program that reported still runs, as read reads its
-// process: not exited, its pid not another's since, and not become a shell, as
-// one that execs the user's shell on its way out does. One that can't be read
-// can't be told from one that has gone.
+// Work reports whether anything is at work in the session name, created at
+// created and running pid: a record that says so, the root's or a part's,
+// whatever else the session's agent is at. A session of no known creation can't
+// be told of, nor can one whose reports may be of work and whose program is yet
+// to be looked for, or can't be read.
+func (s Sessions) Work(name string, created time.Time, pid int) Work {
+	if !s.read || created.IsZero() || pid <= 0 {
+		return WorkUntold
+	}
+	held, ok := s.records.Of(name, created, pid)
+	if !ok {
+		return NotAtWork
+	}
+	program := standingOf(s.judge.Process, held.Program)
+	work := NotAtWork
+	for _, said := range held.Said {
+		switch held.of(said, program) {
+		case running:
+			if said.State == programstatus.Working {
+				return AtWork
+			}
+		case untraced:
+			if said.State != programstatus.Done && said.State != programstatus.Idle {
+				work = WorkUntold
+			}
+		case unread:
+			work = WorkUntold
+		}
+	}
+	return work
+}
+
+// Runs reports whether the program that reported still runs. One that can't be
+// read can't be told from one that has gone.
 func Runs(read func(pid int) (proctable.Process, error), program backend.Process) bool {
+	return standingOf(read, program) == running
+}
+
+// standingOf is the standing of program, as read reads its process: running
+// while it hasn't exited, its pid isn't another's since, and it hasn't become a
+// shell, as one that execs the user's shell on its way out does.
+func standingOf(read func(pid int) (proctable.Process, error), program backend.Process) standing {
 	if program.PID <= 0 {
-		return false
+		return gone
 	}
 	p, err := read(program.PID)
-	return err == nil && !p.Gone && program.Same(backend.Process{PID: p.PID, Started: p.Started}) && !p.Shell()
+	switch {
+	case errors.Is(err, proctable.ErrGone):
+		return gone
+	case err != nil:
+		return unread
+	case p.Gone || !program.Same(backend.Process{PID: p.PID, Started: p.Started}) || p.Shell():
+		return gone
+	}
+	return running
 }

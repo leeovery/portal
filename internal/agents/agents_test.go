@@ -57,10 +57,17 @@ func programGone() []process {
 func doing(t *testing.T, held agents.Record, lookedAt time.Time, p process) agents.Doing {
 	t.Helper()
 	dir := t.TempDir()
-	write(t, dir, agents.Records{session: held})
 	if !lookedAt.IsZero() {
 		lookAt(t, dir, lookedAt)
 	}
+	return read(t, dir, held, p).Doing(session, created, sessionPID)
+}
+
+// read is the states file in dir once held is the session's, with its program
+// read as p.
+func read(t *testing.T, dir string, held agents.Record, p process) agents.Sessions {
+	t.Helper()
+	write(t, dir, agents.Records{session: held})
 	judge := agents.In(dir)
 	judge.Process = func(pid int) (proctable.Process, error) {
 		if pid != program.PID {
@@ -72,7 +79,7 @@ func doing(t *testing.T, held agents.Record, lookedAt time.Time, p process) agen
 	if err != nil {
 		t.Fatalf("Read = %v", err)
 	}
-	return sessions.Doing(session, created, sessionPID)
+	return sessions
 }
 
 func assertDoing(t *testing.T, got agents.Doing, mark agents.Mark, since time.Time) {
@@ -228,5 +235,77 @@ func TestDoingOfWhatIsDoneAmongSeveral(t *testing.T) {
 	})
 	t.Run("and goes at the later one's own word", func(t *testing.T) {
 		assertDoing(t, doing(t, left(at(idle, "")), time.Time{}, programRuns()), agents.Idle, minute(1))
+	})
+}
+
+func TestWork(t *testing.T) {
+	gone, unread := programGone()[0], programGone()[4]
+	// since is reports with those from the second on yet to be traced.
+	since := func(reports ...programstatus.Report) agents.Record {
+		held := record(reports...)
+		held.Untraced = minute(1)
+		return held
+	}
+	left := record(at(done, ""), at(idle, ""))
+	left.Said[0].State, left.Said[0].Left = done, true
+	nobodys := record(at(working, ""))
+	nobodys.Program = backend.Process{}
+
+	for _, tt := range []struct {
+		name string
+		held agents.Record
+		of   process
+		want agents.Work
+	}{
+		{"one that works", record(at(working, "")), programRuns(), agents.AtWork},
+		{"one that asks, a part at work", record(at(blocked, ""), at(working, "a")), programRuns(), agents.AtWork},
+		{"one at work, a part asking", record(at(working, ""), at(blocked, "a")), programRuns(), agents.AtWork},
+		{"one that has finished, a part at work", record(at(done, ""), at(working, "a")), programRuns(), agents.AtWork},
+		{"one stopped by an error, a part at work", record(at(failed, ""), at(working, "a/b")), programRuns(), agents.AtWork},
+		{"one at work, with more yet to be traced", since(at(working, ""), at(blocked, "a")), programRuns(), agents.AtWork},
+
+		{"a report of work yet to be traced", since(at(idle, ""), at(working, "a")), programRuns(), agents.WorkUntold},
+		{"an ask yet to be traced", since(at(cleared, ""), at(blocked, "")), programRuns(), agents.WorkUntold},
+		{"an error yet to be traced", since(at(cleared, ""), at(failed, "")), gone, agents.WorkUntold},
+		{"work said again since its program went, by one yet to be traced", since(at(working, ""), at(working, "")), gone, agents.WorkUntold},
+		{"work by a program that can't be read", record(at(working, "")), unread, agents.WorkUntold},
+		{"anything by one that can't be read", record(at(idle, "")), unread, agents.WorkUntold},
+
+		{"a finish yet to be traced", since(at(cleared, ""), at(done, "")), programRuns(), agents.NotAtWork},
+		{"rest yet to be traced", since(at(cleared, ""), at(idle, "")), programRuns(), agents.NotAtWork},
+		{"one that only asks", record(at(blocked, "")), programRuns(), agents.NotAtWork},
+		{"one stopped by an error", record(at(failed, "")), programRuns(), agents.NotAtWork},
+		{"one idle", record(at(idle, "")), programRuns(), agents.NotAtWork},
+		{"one that has finished", record(at(done, "")), programRuns(), agents.NotAtWork},
+		{"one that worked and has gone", record(at(working, "")), gone, agents.NotAtWork},
+		{"work that is nobody's", nobodys, programRuns(), agents.NotAtWork},
+		{"what an earlier program left, beside an idle one", left, programRuns(), agents.NotAtWork},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := read(t, t.TempDir(), tt.held, tt.of).Work(session, created, sessionPID); got != tt.want {
+				t.Errorf("Work = %d, want %d", got, tt.want)
+			}
+		})
+	}
+
+	t.Run("it is of the session's own creation", func(t *testing.T) {
+		sessions := read(t, t.TempDir(), record(at(working, "")), programRuns())
+		for _, tt := range []struct {
+			name    string
+			created time.Time
+			pid     int
+			want    agents.Work
+		}{
+			{"another made since", created.Add(time.Second), sessionPID, agents.NotAtWork},
+			{"one that gave no creation", time.Time{}, sessionPID, agents.WorkUntold},
+			{"one that gave no pid", created, 0, agents.WorkUntold},
+		} {
+			if got := sessions.Work(session, tt.created, tt.pid); got != tt.want {
+				t.Errorf("Work of %s = %d, want %d", tt.name, got, tt.want)
+			}
+		}
+		if got := sessions.Work("web-Qm3pLz", created, 7); got != agents.NotAtWork {
+			t.Errorf("Work of a session with nothing said = %d, want none", got)
+		}
 	})
 }

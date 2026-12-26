@@ -77,7 +77,7 @@ func assertSnoozed(t *testing.T, fake *backendtest.Fake, dir string) {
 	}
 }
 
-func TestPickerSnoozerAsksOnlyOfAnAgentAtWork(t *testing.T) {
+func TestPickerSnoozerAsksOfAnAgentThatIsOrMayBeAtWork(t *testing.T) {
 	program := thisProcess(t)
 	gone := program
 	gone.Started = gone.Started.Add(-time.Hour)
@@ -91,6 +91,10 @@ func TestPickerSnoozerAsksOnlyOfAnAgentAtWork(t *testing.T) {
 		want   bool
 	}{
 		{"at work", heard(programstatus.Working, program), tui.Session{Created: joinCreated, PID: 4242}, true},
+		{"asking, a part of it at work", agents.Records{"api-x7Kd9a": alsoSaying(heardRecord(programstatus.Blocked, joinCreated, program), programstatus.Working)}, tui.Session{Created: joinCreated, PID: 4242}, true},
+		{"finished, a part of it at work", agents.Records{"api-x7Kd9a": alsoSaying(heardRecord(programstatus.Done, joinCreated, program), programstatus.Working)}, tui.Session{Created: joinCreated, PID: 4242}, true},
+		{"at work, by a program yet to be told", agents.Records{"api-x7Kd9a": untraced(heardRecord(programstatus.Working, joinCreated, program))}, tui.Session{Created: joinCreated, PID: 4242}, true},
+		{"of a creation the row doesn't give", heard(programstatus.Working, program), tui.Session{}, true},
 		{"asking", heard(programstatus.Blocked, program), tui.Session{Created: joinCreated, PID: 4242}, false},
 		{"finished", heard(programstatus.Done, program), tui.Session{Created: joinCreated, PID: 4242}, false},
 		{"idle", heard(programstatus.Idle, program), tui.Session{Created: joinCreated, PID: 4242}, false},
@@ -110,14 +114,26 @@ func TestPickerSnoozerAsksOnlyOfAnAgentAtWork(t *testing.T) {
 		})
 	}
 
-	t.Run("a states file that can't be read asks nothing", func(t *testing.T) {
+	t.Run("with a states file that can't be read, which may say so", func(t *testing.T) {
 		if err := os.WriteFile(agents.Path(isolateStateDir(t)), []byte("{"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if (&pickerSnoozer{}).Working(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}) {
-			t.Error("Working = true, want false")
+		if !(&pickerSnoozer{}).Working(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}) {
+			t.Error("Working = false, want true")
 		}
 	})
+}
+
+// alsoSaying is r with a part of its program saying state.
+func alsoSaying(r agents.Record, state programstatus.State) agents.Record {
+	r.Said.Apply(programstatus.Report{State: state, ID: "helper"}, r.Created)
+	return r
+}
+
+// untraced is r with none of what it holds traced to a program yet.
+func untraced(r agents.Record) agents.Record {
+	r.Untraced = r.Created
+	return r
 }
 
 // heardRecord is of the session created at joinCreated and running 4242, whose
@@ -397,7 +413,8 @@ func TestPicker_SeesASnoozeThroughAsItCloses(t *testing.T) {
 // A snooze is only known to have failed once the picker that began it has gone,
 // as on z then q.
 func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
-	// One not answering is listed under its name.
+	// One not answering is listed under its name, and asked about first: nothing
+	// says whether its agent is at work.
 	const why = "Couldn't snooze api-x7Kd9a: it isn't answering. It's still running."
 	stage := func(t *testing.T, scripts ...[]pickerStep) (*attachRecorder, *realPickers) {
 		t.Helper()
@@ -415,14 +432,14 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	}
 
 	t.Run("the picker quit, Portal says so as it exits", func(t *testing.T) {
-		stage(t, []pickerStep{typed('z'), typed('q')})
+		stage(t, []pickerStep{typed('z'), typed('y'), typed('q')})
 		if got := open(t); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
 		}
 	})
 
 	t.Run("another session opened, the next picker opens saying so, and nothing says it again", func(t *testing.T) {
-		rec, pickers := stage(t, []pickerStep{typed('z'), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
+		rec, pickers := stage(t, []pickerStep{typed('z'), typed('y'), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
 		rec.answer(outcome(attachkeys.Detach))
 
 		stderr := open(t)
@@ -436,7 +453,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 
 	t.Run("another session opened, and left for the shell, Portal says so as it exits", func(t *testing.T) {
-		rec, _ := stage(t, []pickerStep{typed('z'), typedCode(tea.KeyEnter)})
+		rec, _ := stage(t, []pickerStep{typed('z'), typed('y'), typedCode(tea.KeyEnter)})
 		rec.answer(outcome(attachkeys.DetachToShell))
 		if got := open(t); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
@@ -444,7 +461,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 
 	t.Run("another session opened by an exec, which runs nothing after it, Portal says so first", func(t *testing.T) {
-		rec, _ := stage(t, []pickerStep{typed('z'), typedCode(tea.KeyEnter)})
+		rec, _ := stage(t, []pickerStep{typed('z'), typed('y'), typedCode(tea.KeyEnter)})
 		rec.answer(runResult{err: runner.ErrNoTerminal})
 		var said string
 		rec.onExec = func() { said = rootCmd.ErrOrStderr().(fmt.Stringer).String() }
@@ -456,16 +473,16 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	t.Run("begun by the snooze key, Portal says so as it exits", func(t *testing.T) {
 		fake, _, rec := stageSnoozable(t)
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Snooze}, ended: func() { fake.StopAnswering("api-x7Kd9a") }})
-		stageRealPickers(t, fake, []pickerStep{typed('q')})
+		stageRealPickers(t, fake, []pickerStep{typed('y'), typed('q')})
 		if got := open(t, "api-x7Kd9a"); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
 		}
 	})
 
 	t.Run("a failure the picker showed isn't said again", func(t *testing.T) {
-		_, pickers := stage(t, []pickerStep{typedAndLanded('z'), typed('q')})
-		if got := open(t); got != "" || !strings.Contains(pickers.shown[0][0], why) {
-			t.Errorf("stderr = %q, the picker showing\n%s\nwant it said there alone", got, pickers.shown[0][0])
+		_, pickers := stage(t, []pickerStep{typed('z'), typedAndLanded('y'), typed('q')})
+		if got := open(t); got != "" || !strings.Contains(pickers.shown[0][1], why) {
+			t.Errorf("stderr = %q, the picker showing\n%s\nwant it said there alone", got, pickers.shown[0][1])
 		}
 	})
 }

@@ -164,6 +164,32 @@ func TestSnoozeCommand_AProgramAtWork(t *testing.T) {
 		}
 	})
 
+	for name, tc := range map[string]struct {
+		heard func(r agents.Record) agents.Record
+		why   string
+	}{
+		"while a part of it asks": {func(r agents.Record) agents.Record { return alsoSaying(r, programstatus.Blocked) }, "its program is working"},
+		"in a part, the rest finished": {func(r agents.Record) agents.Record {
+			r.Said.Apply(programstatus.Report{State: programstatus.Done}, joinCreated)
+			return alsoSaying(r, programstatus.Working)
+		}, "its program is working"},
+		"by a program yet to be told": {untraced, "nothing says whether its program is working"},
+	} {
+		t.Run("at work "+name+", it is left running but for --force", func(t *testing.T) {
+			fake, dir := stageSnoozeLine(t)
+			stageAgents(t, dir, agents.Records{"api-x7Kd9a": tc.heard(heardRecord(programstatus.Working, joinCreated, thisProcess(t)))})
+
+			_, _, err := runRootCmd(t, "snooze", "api-x7Kd9a")
+			if err == nil || !strings.Contains(err.Error(), "api-x7Kd9a was left running: "+tc.why) || len(killed(fake)) != 0 {
+				t.Errorf("error = %v, ended %q; want it left, since %s", err, killed(fake), tc.why)
+			}
+
+			if _, _, err := runRootCmd(t, "snooze", "api-x7Kd9a", "--force"); err != nil || len(killed(fake)) != 1 {
+				t.Errorf("with --force: error = %v, ended %q; want it snoozed", err, killed(fake))
+			}
+		})
+	}
+
 	for name, missed := range map[string]func(*backend.Session){
 		"missed the listing's probe":         func(s *backend.Session) { *s = backend.Session{Name: s.Name} },
 		"answered it with no creation in it": func(s *backend.Session) { s.Created, s.PID = time.Time{}, 0 },

@@ -159,23 +159,22 @@ func (s *begunSnooze) over() bool {
 	}
 }
 
-// Working reports whether the session's agent is working, which a snooze would
-// cut short. One nothing can be told of isn't: the question is a courtesy, and
-// must never keep a session from being snoozed.
+// Working reports whether the picker is to ask before it snoozes s: its agent is
+// at work, which a snooze would cut short, or nothing can tell whether it is.
 func (*pickerSnoozer) Working(s tui.Session) bool {
-	working, _ := programWorking(s)
-	return working
+	work, _ := agentWork(s.Name, s.Created, s.PID)
+	return work != agents.NotAtWork
 }
 
-// programWorking reports whether the program in s says it is working. With an
-// error nothing can be told, and it is false.
-func programWorking(s tui.Session) (bool, error) {
+// agentWork is whether the agent in the session name, created at created and
+// running pid, is at work. An error is why nothing can tell.
+func agentWork(name string, created time.Time, pid int) (agents.Work, error) {
 	dir, err := state.Dir()
 	if err != nil {
-		return false, err
+		return agents.WorkUntold, err
 	}
-	doing, err := agents.In(dir).Read()
-	return doing.Doing(s.Name, s.Created, s.PID).Mark == agents.Working, err
+	sessions, err := agents.In(dir).Read()
+	return sessions.Work(name, created, pid), err
 }
 
 func (p *pickerSnoozer) Snooze(s tui.Session) (result func() error) {

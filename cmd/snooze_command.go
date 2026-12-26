@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/tui"
@@ -28,8 +29,9 @@ pattern. A label that several sessions share snoozes none of them. The session
 this is run in sleeps only if you name it, and goes last.
 
 A sleeping session keeps its name, label, scrollback, folder and resume command,
-and nothing of it runs. One whose program is working is left running, unless
---force is given: the command can't ask first, as the picker does.
+and nothing of it runs. One whose program is working, or any part of it, is left
+running unless --force is given, and so is one Portal can't tell of: the command
+can't ask first, as the picker does.
 
 It prints a line for each session, tab-separated: its name, and snoozed or
 already asleep. Why one wasn't snoozed goes to standard error, and doesn't stop
@@ -141,47 +143,45 @@ func sessionNamed(sessions []tui.Session, name string) (tui.Session, error) {
 	return tui.Session{}, fmt.Errorf("No session found: %s. It takes a session's exact name or label, as portal list --long shows them", name) //nolint:staticcheck // user-facing message
 }
 
-// snoozeNamed snoozes s and says what it did, unless its program is working, or
+// snoozeNamed snoozes s and says what it did, unless its program is at work, or
 // nothing can tell whether it is, and force isn't given.
 func snoozeNamed(ctx context.Context, b backend.Backend, s tui.Session, force bool) (did string, err error) {
 	if s.Asleep {
 		return "already asleep", nil
 	}
 	if !force {
-		working, err := workingNow(ctx, b, s.Name)
-		if cause, ok := errors.AsType[unread](err); ok {
-			return "", notSnoozed(s, cause.error)
-		}
-		switch {
-		case err != nil:
-			return "", fmt.Errorf("%s was left running: nothing says whether its program is working (%w). --force snoozes it all the same", s.Name, err)
-		case working:
-			return "", fmt.Errorf("%s was left running: its program is working. --force snoozes it all the same, cutting that short", s.Name)
+		if err := leftAtWork(ctx, b, s); err != nil {
+			return "", err
 		}
 	}
 	return "snoozed", snoozeShown(ctx, b, s, "cli")
 }
 
-// unread is why a session couldn't be read whole.
-type unread struct{ error }
-
-// workingNow reports whether the program in the session name says it is working,
-// by a read of the session of its own: one the listing couldn't read in time
-// shows no creation, so what its program says would pass for an earlier
-// session's. An error says that nothing can be told, an unread one that no snooze
-// could end the session either. One that has ended works no more, and is the
-// snooze's to word.
-func workingNow(ctx context.Context, b backend.Backend, name string) (bool, error) {
-	live, err := b.Session(ctx, name)
+// leftAtWork is why s is to be left running, nil when it isn't, by a read of the
+// session of its own: one the listing couldn't read in time shows no creation,
+// so nothing its program says could be told for its own. One that can't be read
+// whole can't be snoozed either, so --force isn't offered for it. One that has
+// ended is the snooze's to word.
+func leftAtWork(ctx context.Context, b backend.Backend, s tui.Session) error {
+	live, err := b.Session(ctx, s.Name)
 	switch {
 	case errors.Is(err, backend.ErrNoSuchSession):
-		return false, nil
+		return nil
 	case err != nil:
-		return false, unread{err}
+		return notSnoozed(s, err)
 	case !live.Answered || live.Created.IsZero() || live.PID <= 0:
-		return false, unread{errors.New("it doesn't say when it was made")}
+		return notSnoozed(s, errors.New("it doesn't say when it was made"))
 	}
-	return programWorking(tui.Session{Name: live.Name, Created: live.Created, PID: live.PID})
+	work, err := agentWork(live.Name, live.Created, live.PID)
+	switch {
+	case work == agents.AtWork:
+		return fmt.Errorf("%s was left running: its program is working. --force snoozes it all the same, cutting that short", s.Name)
+	case err != nil:
+		return fmt.Errorf("%s was left running: nothing says whether its program is working (%w). --force snoozes it all the same", s.Name, err)
+	case work == agents.WorkUntold:
+		return fmt.Errorf("%s was left running: nothing says whether its program is working. --force snoozes it all the same", s.Name)
+	}
+	return nil
 }
 
 func init() {
