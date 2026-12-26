@@ -14,8 +14,12 @@ type cardKind struct {
 	// settle is for after every message while the card is on top, returning what it
 	// has to ask.
 	settle func(*Model, tea.Msg) tea.Cmd
-	// back is for as the card is shown again, what was open over it having closed.
-	back func(*Model)
+	// loaded is for each time the projects are read, or are shown otherwise, whatever
+	// is open over the card.
+	loaded func(*Model)
+	// back is for as the card is shown again, what was open over it having closed,
+	// and clear leaves nothing of it as it closes itself.
+	back, clear func(*Model)
 	// note is where the card says why what was asked of it didn't happen, and typing
 	// whether a key now goes into a field of it.
 	note   func(*Model) *cardNote
@@ -33,6 +37,7 @@ func cardOf(open modalState) (cardKind, bool) {
 		return cardKind{
 			view: Model.viewNewSession, update: Model.updateNewSession, settle: (*Model).settleNewSession,
 			back:   (*Model).readAliases,
+			clear:  func(m *Model) { m.newSession = m.newSession.cleared() },
 			note:   func(m *Model) *cardNote { return &m.newSession.note },
 			typing: func(m Model) bool { return m.newSession.start.dir == "" },
 			list:   func(m *Model) *cardList { return &m.newSession.list },
@@ -40,12 +45,16 @@ func cardOf(open modalState) (cardKind, bool) {
 		}, true
 	case modalEditProject:
 		return cardKind{
-			view: Model.viewProjectCard, update: Model.updateProjectCard,
+			view: Model.viewProjectCard, update: Model.updateProjectCard, loaded: (*Model).refreshProjectCard,
+			clear:  func(m *Model) { m.edit = projectEdit{} },
 			note:   func(m *Model) *cardNote { return &m.edit.note },
 			typing: func(m Model) bool { return m.edit.typing.on },
 		}, true
 	case modalRemove:
-		return cardKind{view: Model.viewRemoval, update: Model.updateRemoval}, true
+		return cardKind{
+			view: Model.viewRemoval, update: Model.updateRemoval,
+			clear: func(m *Model) { m.removing = removal{} },
+		}, true
 	}
 	return cardKind{}, false
 }
@@ -62,6 +71,7 @@ func (m *Model) openCard(open modalState) {
 // closeCard goes back to what the card on top was opened over. A listing that
 // failed with a card up, and none before it, leaves no list to go back to.
 func (m *Model) closeCard() tea.Cmd {
+	m.clearCard(m.modal)
 	m.modal = modalNone
 	if last := len(m.under) - 1; last >= 0 {
 		m.modal, m.under = m.under[last], m.under[:last]
@@ -77,8 +87,25 @@ func (m *Model) closeCard() tea.Cmd {
 
 // closeEveryCard leaves nothing open.
 func (m *Model) closeEveryCard() {
+	for _, open := range m.opened() {
+		m.clearCard(open)
+	}
 	m.modal, m.under = modalNone, nil
-	m.newSession, m.edit, m.removing = m.newSession.cleared(), projectEdit{}, removal{}
+}
+
+func (m *Model) clearCard(open modalState) {
+	if kind, _ := cardOf(open); kind.clear != nil {
+		kind.clear(m)
+	}
+}
+
+// tellCards has each card open follow the projects.
+func (m *Model) tellCards() {
+	for _, open := range m.opened() {
+		if kind, _ := cardOf(open); kind.loaded != nil {
+			kind.loaded(m)
+		}
+	}
 }
 
 // cardUp reports whether a card is open.

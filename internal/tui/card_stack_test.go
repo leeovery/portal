@@ -58,3 +58,22 @@ func TestRemovingAProjectFromItsCardClosesBoth(t *testing.T) {
 		t.Errorf("modal %v over %v with projects %v; want the list, api gone", m.modal, m.under, m.catalog.Projects)
 	}
 }
+
+func TestARemovalWithNothingUnderItsNameHasNoRowForIt(t *testing.T) {
+	th := testDarkTheme(t)
+	r := removal{title: "Delete group?", name: "harbour", consequence: "Its projects stay.", label: "delete"}
+	without := len(r.spec(th, true).extraBodyRows)
+	r.of = "~/code/harbour"
+	if with := len(r.spec(th, true).extraBodyRows); without != 0 || with != 1 {
+		t.Errorf("%d rows under the name with nothing to say and %d with something, want 0 and 1", without, with)
+	}
+}
+
+func TestAFatalLeavesNothingOfTheCardsOpen(t *testing.T) {
+	m := cardOn(t, &memoryProjects{catalog: groupedCatalog()}, "api")
+	m, _ = pressKeys(m, keyTab, press('d'))
+	m, _ = m.enterFatal(0, "no zmx", errors.New("no zmx"))
+	if m.modal != modalNone || len(m.under) != 0 || m.edit.project.Path != "" || m.removing.name != "" {
+		t.Errorf("modal %v over %v, the card of %q and the prompt for %q; want none", m.modal, m.under, m.edit.project.Path, m.removing.name)
+	}
+}

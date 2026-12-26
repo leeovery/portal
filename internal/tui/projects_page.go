@@ -77,7 +77,7 @@ func (m *Model) showCatalog() {
 		m.catalog = save.show(m.catalog, m.keyOf)
 	}
 	m.projectIndex = project.NewIndexBy(m.catalog, m.keyOf)
-	m.refreshProjectCard()
+	m.tellCards()
 }
 
 // showProjects is showCatalog, both pages' rows following.

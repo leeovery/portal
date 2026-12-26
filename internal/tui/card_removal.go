@@ -13,7 +13,7 @@ const removalConfirmKey = "y"
 type removal struct {
 	title, name, consequence, label string
 	// of is said under its name, telling it from another of that name: a project's
-	// folder.
+	// folder. Empty, it has no row.
 	of string
 	// show takes it off a catalog, and remove away, its error the user's to read.
 	show   func(c project.Catalog, key func(string) string) project.Catalog
@@ -23,14 +23,17 @@ type removal struct {
 }
 
 func (r removal) spec(th theme.Theme, colourless bool) destructiveConfirmSpec {
-	return destructiveConfirmSpec{
-		title:         r.title,
-		targetName:    oneLine(r.name),
-		extraBodyRows: []string{removalOfRow(r.of, th, colourless)},
-		consequence:   r.consequence,
-		confirmKey:    removalConfirmKey,
-		confirmLabel:  r.label,
+	spec := destructiveConfirmSpec{
+		title:        r.title,
+		targetName:   oneLine(r.name),
+		consequence:  r.consequence,
+		confirmKey:   removalConfirmKey,
+		confirmLabel: r.label,
 	}
+	if r.of != "" {
+		spec.extraBodyRows = []string{removalOfRow(r.of, th, colourless)}
+	}
+	return spec
 }
 
 func removalOfRow(of string, th theme.Theme, colourless bool) string {
@@ -58,7 +61,6 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 	asked := m.removing
 	switch {
 	case isRuneKey(pressed, removalConfirmKey):
-		m.removing = removal{}
 		cmd := m.closeCard()
 		if asked.ownCard {
 			cmd = tea.Batch(cmd, m.closeCard())
@@ -66,8 +68,8 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 		saved := m.saveProjects(act{asked.name, "removing", "removed"}, asked.show, asked.remove)
 		return m, tea.Batch(cmd, saved)
 	case keyIsCode(pressed, tea.KeyEscape):
-		m.removing = removal{}
-		return m, m.closeCard()
+		cmd := m.closeCard()
+		return m, cmd
 	}
 	return m, nil
 }

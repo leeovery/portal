@@ -107,8 +107,8 @@ func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 	pressed, isKey := msg.(tea.KeyPressMsg)
 	if isKey {
 		if keyIsCode(pressed, tea.KeyEscape) {
-			m.newSession = m.newSession.cleared()
-			return m, m.closeCard()
+			cmd := m.closeCard()
+			return m, cmd
 		}
 		if m.newSession.start.dir != "" {
 			return m, nil

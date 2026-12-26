@@ -229,6 +229,75 @@ func (p cardPen) lineBox(text string, wanted int, focused bool, t typing) []stri
 	return p.box(content, width, lipgloss.RoundedBorder(), state)
 }
 
+// chipRow is a field of values, each in a box, with a slot past the last where
+// another is added.
+type chipRow struct {
+	values []string
+	// at is the value the keys are for, one past the last being the slot.
+	at int
+}
+
+func (r chipRow) onSlot() bool { return r.at == len(r.values) }
+
+func (r *chipRow) toSlot() { r.at = len(r.values) }
+
+func (r *chipRow) move(delta int) { r.at = clampInt(r.at+delta, 0, len(r.values)) }
+
+// value is what the box the keys are for opens on, empty for the slot.
+func (r chipRow) value() string {
+	if r.onSlot() {
+		return ""
+	}
+	return r.values[r.at]
+}
+
+// keep has the box the keys are for hold value. An empty one goes, and so does one
+// that repeats another. store and remove make each change where the values are
+// kept, reporting whether they could, and the row has what they left there: the old
+// value goes only once the new one is stored, so a failure between leaves both.
+func (r *chipRow) keep(value string, store, remove func(value string) bool) {
+	was := r.value()
+	switch {
+	case value == was:
+	case value == "" || slices.Contains(r.values, value):
+		if was == "" || r.drop(remove) {
+			r.toSlot()
+		}
+	case store(value):
+		r.values = slices.Insert(slices.Clone(r.values), r.at, value)
+		if was == "" {
+			r.toSlot()
+			return
+		}
+		r.dropAt(r.at+1, remove)
+	}
+}
+
+// drop takes out the value the keys are for, reporting whether remove could.
+func (r *chipRow) drop(remove func(value string) bool) bool { return r.dropAt(r.at, remove) }
+
+func (r *chipRow) dropAt(i int, remove func(value string) bool) bool {
+	if !remove(r.values[i]) {
+		return false
+	}
+	r.values = slices.Delete(slices.Clone(r.values), i, i+1)
+	return true
+}
+
+// chipRow is r's rows, slot its slot's text, and those that must be in view.
+func (p cardPen) chipRow(r chipRow, slot string, focused bool, t typing) (rows []string, from, to int) {
+	chips := make([]chip, 0, len(r.values)+1)
+	for i, value := range r.values {
+		state := boxAtRest
+		if focused && i == r.at {
+			state = boxFocused
+		}
+		chips = append(chips, p.chip(value, state, t))
+	}
+	chips = append(chips, p.slot(slot, focused && r.onSlot(), t))
+	return p.flow(chips, r.at)
+}
+
 // flow sets chips side by side, on another row where they outgrow the card, and
 // gives the rows that the one at is on.
 func (p cardPen) flow(chips []chip, at int) (rows []string, from, to int) {

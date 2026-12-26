@@ -104,7 +104,7 @@ func TestAnEditTheProjectCardDidntKeepSaysWhy(t *testing.T) {
 			m.activePage, m.home = PageProjects, "/home/user"
 			m.termWidth, m.termHeight = 100, 40
 			m.edit.focus = tt.field
-			m.edit.aliasAt = tt.cursor
+			m.edit.aliases.at = tt.cursor
 
 			m, cmd := pressKeys(m, tt.keys...)
 			m = settledAll(t, m, cmd)
@@ -113,8 +113,8 @@ func TestAnEditTheProjectCardDidntKeepSaysWhy(t *testing.T) {
 			if !strings.Contains(view, flashWarningGlyph+" "+tt.want) {
 				t.Errorf("the modal lacks %q:\n%s", tt.want, ansi.Strip(m.viewProjectCard()))
 			}
-			if !slices.Equal(m.edit.aliases, tt.wantAliases) || m.edit.project.Name != "proj" {
-				t.Errorf("name %q, aliases %q; want proj, %q", m.edit.project.Name, m.edit.aliases, tt.wantAliases)
+			if !slices.Equal(m.edit.aliases.values, tt.wantAliases) || m.edit.project.Name != "proj" {
+				t.Errorf("name %q, aliases %q; want proj, %q", m.edit.project.Name, m.edit.aliases.values, tt.wantAliases)
 			}
 			if m.edit.typing.on {
 				t.Error("still editing, want the field gone back")

@@ -15,10 +15,7 @@ import (
 type projectEdit struct {
 	project project.Project
 	focus   editField
-	aliases []string
-	// aliasAt is the alias the keys are for, one past the last being the + add
-	// slot.
-	aliasAt int
+	aliases chipRow
 	// group is the one chosen in the card, where chose is that one has been.
 	group groupChoice
 	chose bool
@@ -83,7 +80,7 @@ func (m Model) editProjectOf(p project.Project) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	maps.DeleteFunc(all, func(_, path string) bool { return !m.namesFolder(path, p.Path) })
-	m.edit.aliases = slices.Sorted(maps.Keys(all))
+	m.edit.aliases.values = slices.Sorted(maps.Keys(all))
 	return m, nil
 }
 
@@ -94,8 +91,8 @@ func (m Model) closeProjectCard() (tea.Model, tea.Cmd) {
 	if m.edit.changed {
 		cmds = append(cmds, m.loadProjects())
 	}
-	m.edit = projectEdit{}
-	return m, tea.Batch(append(cmds, m.closeCard())...)
+	closed := m.closeCard()
+	return m, tea.Batch(append(cmds, closed)...)
 }
 
 func (m Model) updateProjectCard(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -130,7 +127,7 @@ func (m Model) moveInProjectCard(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		isRuneKey(pressed, "+") && m.focusedOnSlot():
 		m.typeInElement()
 	case isRuneKey(pressed, "x") && m.focusedOnChip():
-		m.removeAlias(m.edit.aliasAt)
+		m.edit.aliases.drop(m.removeAlias)
 	case isRuneKey(pressed, "f") && m.edit.focus == editFieldGroup:
 		cmd := m.useFolderGroup()
 		return m, cmd
@@ -154,7 +151,7 @@ func (m Model) typeInProjectCard(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) focusField(field editField) (tea.Model, tea.Cmd) {
 	save := m.saveGroupChosen()
 	m.edit.focus, m.edit.onNewGroup = field, false
-	m.edit.aliasAt = len(m.edit.aliases)
+	m.edit.aliases.toSlot()
 	if field == editFieldGroup {
 		m.edit.onNewGroup = len(m.groupsToChoose()) == 0
 	}
@@ -164,14 +161,14 @@ func (m Model) focusField(field editField) (tea.Model, tea.Cmd) {
 func (m *Model) moveElement(delta int) {
 	switch m.edit.focus {
 	case editFieldAliases:
-		m.edit.aliasAt = clampInt(m.edit.aliasAt+delta, 0, len(m.edit.aliases))
+		m.edit.aliases.move(delta)
 	case editFieldGroup:
 		m.moveGroup(delta)
 	}
 }
 
 func (m Model) focusedOnChip() bool {
-	return m.edit.focus == editFieldAliases && m.edit.aliasAt < len(m.edit.aliases)
+	return m.edit.focus == editFieldAliases && !m.edit.aliases.onSlot()
 }
 
 // focusedOnSlot reports whether the keys are for the + add or the + new slot.
@@ -192,11 +189,11 @@ func (m Model) actOnElement() (tea.Model, tea.Cmd) {
 
 func (m *Model) typeInElement() {
 	value := ""
-	switch {
-	case m.edit.focus == editFieldName:
+	switch m.edit.focus {
+	case editFieldName:
 		value = m.edit.project.Name
-	case m.focusedOnChip():
-		value = m.edit.aliases[m.edit.aliasAt]
+	case editFieldAliases:
+		value = m.edit.aliases.value()
 	}
 	m.edit.typing.start(value)
 }
@@ -210,7 +207,7 @@ func (m Model) commitEdit() (tea.Model, tea.Cmd) {
 		cmd := m.commitName(value)
 		return m, cmd
 	case editFieldAliases:
-		m.commitAlias(value)
+		m.edit.aliases.keep(value, m.addAlias, m.removeAlias)
 	case editFieldGroup:
 		cmd := m.nameGroup(value)
 		return m, cmd
@@ -265,33 +262,14 @@ func (m *Model) refreshProjectCard() {
 	}
 }
 
-// Empty deletes the chip, and a duplicate dedupes silently: an edited chip goes,
-// the one it repeats staying.
-func (m *Model) commitAlias(value string) {
-	idx := m.edit.aliasAt
-	switch at := slices.Index(m.edit.aliases, value); {
-	case value == "" || at >= 0 && at != idx:
-		m.dropAlias(idx)
-	case at < 0:
-		m.saveAlias(idx, value)
-	}
-}
-
-// saveAlias stores value for the chip at idx, or for a new one past the last.
-// The old alias goes only once the new one is stored, so a failure between the
-// two leaves both, as the card then shows.
-func (m *Model) saveAlias(idx int, value string) {
-	if err := m.storeAlias(value); err != nil {
+// addAlias stores name as an alias of the project, reporting whether it could be.
+func (m *Model) addAlias(name string) bool {
+	if err := m.storeAlias(name); err != nil {
 		m.edit.note = cardNote{text: err.Error(), amiss: true}
-		return
+		return false
 	}
 	m.edit.changed = true
-	m.edit.aliases = slices.Insert(slices.Clone(m.edit.aliases), idx, value)
-	if idx+1 < len(m.edit.aliases) {
-		m.removeAlias(idx + 1)
-		return
-	}
-	m.edit.aliasAt = len(m.edit.aliases)
+	return true
 }
 
 // storeAlias points the alias name at the project, unless it already names
@@ -310,19 +288,10 @@ func (m *Model) storeAlias(name string) error {
 	return nil
 }
 
-// dropAlias takes the chip at idx away, a new one past the last having nothing
-// to take, and moves on to the + add slot.
-func (m *Model) dropAlias(idx int) {
-	if idx == len(m.edit.aliases) || m.removeAlias(idx) {
-		m.edit.aliasAt = len(m.edit.aliases)
-	}
-}
-
-// removeAlias deletes the alias at idx from the store and the card. One the store
-// can't delete keeps its chip. One that has come to name another folder loses it
-// alone, since it is no longer the project's.
-func (m *Model) removeAlias(idx int) bool {
-	name, folder := m.edit.aliases[idx], m.edit.project.Path
+// removeAlias deletes the alias called name, reporting whether it is the project's
+// no longer: one that has come to name another folder is kept, and isn't.
+func (m *Model) removeAlias(name string) bool {
+	folder := m.edit.project.Path
 	elsewhere, err := m.aliasEditor.DeleteNaming(name, "cli", func(path string) bool { return m.namesFolder(path, folder) })
 	if err != nil {
 		m.faultEdit("couldn't remove alias "+name, err)
@@ -331,7 +300,6 @@ func (m *Model) removeAlias(idx int) bool {
 	if elsewhere != "" {
 		m.edit.note = cardNote{text: fmt.Sprintf("alias %s names %s now, so it was kept", name, m.shortDir(elsewhere)), amiss: true}
 	}
-	m.edit.aliases = slices.Delete(slices.Clone(m.edit.aliases), idx, idx+1)
 	m.edit.changed = true
 	return true
 }

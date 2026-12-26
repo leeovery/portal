@@ -76,18 +76,9 @@ func (m Model) nameField(pen cardPen) cardField {
 }
 
 func (m Model) aliasesField(pen cardPen) cardField {
-	chips := make([]chip, 0, len(m.edit.aliases)+1)
-	for i, alias := range m.edit.aliases {
-		state := boxAtRest
-		if m.focusedOnChip() && i == m.edit.aliasAt {
-			state = boxFocused
-		}
-		chips = append(chips, pen.chip(alias, state, m.edit.typing))
-	}
-	onAdd := m.edit.focus == editFieldAliases && !m.focusedOnChip()
-	chips = append(chips, pen.slot(editAddSlot, onAdd, m.edit.typing))
-	rows, from, to := pen.flow(chips, m.edit.aliasAt)
-	return pen.field(editLabelAliases, m.edit.focus == editFieldAliases, rows, from, to)
+	focused := m.edit.focus == editFieldAliases
+	rows, from, to := pen.chipRow(m.edit.aliases, editAddSlot, focused, m.edit.typing)
+	return pen.field(editLabelAliases, focused, rows, from, to)
 }
 
 func (m Model) groupField(pen cardPen) cardField {

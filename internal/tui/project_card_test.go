@@ -506,8 +506,8 @@ func TestRenamingAProjectNoLongerStoredSaysSoAndKeepsItsName(t *testing.T) {
 func TestAnAliasThatNamesAnotherFolderNowIsKept(t *testing.T) {
 	aliases := &smAliasEditor{aliases: map[string]string{"a": "/code/harbour/api", "b": "~/harbour/api", "c": "/code/loom"}}
 	m := cardOn(t, &memoryProjects{catalog: groupedCatalog()}, "api", WithAliasEditor(aliases), WithHome("/code"))
-	if !slices.Equal(m.edit.aliases, []string{"a", "b"}) {
-		t.Fatalf("the aliases are %q, want a, and b, written by hand from home", m.edit.aliases)
+	if !slices.Equal(m.edit.aliases.values, []string{"a", "b"}) {
+		t.Fatalf("the aliases are %q, want a, and b, written by hand from home", m.edit.aliases.values)
 	}
 	aliases.aliases["a"] = "/code/loom"
 	m, _ = pressKeys(m, keyTab, keyLeft, keyLeft, press('x'))
@@ -515,8 +515,8 @@ func TestAnAliasThatNamesAnotherFolderNowIsKept(t *testing.T) {
 		t.Errorf("a names %q:\n%s", aliases.aliases["a"], view)
 	}
 	m, _ = pressKeys(m, press('x'))
-	if _, there := aliases.aliases["b"]; there || len(m.edit.aliases) != 0 {
-		t.Errorf("the aliases are %v and the card has %q, want b gone", aliases.aliases, m.edit.aliases)
+	if _, there := aliases.aliases["b"]; there || len(m.edit.aliases.values) != 0 {
+		t.Errorf("the aliases are %v and the card has %q, want b gone", aliases.aliases, m.edit.aliases.values)
 	}
 }
 
