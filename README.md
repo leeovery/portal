@@ -170,12 +170,13 @@ Coming from the tmux version? This version is incompatible with its saved state:
 [`CLAUDE.md`](CLAUDE.md) has the house rules: how to build and test, and the invariants the code keeps.
 
 ```bash
-go build -o portal .                                 # build
+scripts/scratch-portal                               # build and run
 go test ./...                                        # unit lane
 scripts/integration-lane                             # integration lane: real zmx and built binaries
 golangci-lint run                                    # lint
 ```
 
+- **A build runs through `scripts/scratch-portal`,** which gives it a temporary directory for everything. Run any other way, a build that isn't a release refuses to start on your real sessions and files.
 - **Tests never touch the real system:** not your files outside their temp directories, your zmx sessions, or any process they didn't start. `CLAUDE.md` says how each boundary is held.
 - **The pictures here are recorded** from the picker with every seam faked, never the real binary. [demo/README.md](demo/README.md) says how to record them again.
 

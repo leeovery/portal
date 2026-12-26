@@ -36,6 +36,43 @@ func Dirs() []ConfigDirID {
 	return []ConfigDirID{StateDir, ThemesDir}
 }
 
+// Place is one of the paths Portal resolves, and the variable that names it.
+type Place struct {
+	Variable string
+	Path     string
+	// Named reports that Variable itself gives Path. Otherwise Path is where
+	// Portal looks with Variable unset.
+	Named bool
+}
+
+// Places is where the lookup's environment puts each of Variables, in the same
+// order. It resolves and nothing more.
+func Places(lookup Lookup) ([]Place, error) {
+	base, err := ConfigBaseFrom(lookup)
+	if err != nil {
+		return nil, err
+	}
+	places := []Place{{Variable: configBaseVar, Path: base}}
+	for _, id := range Files() {
+		file, err := ConfigFilePath(lookup, id)
+		if err != nil {
+			return nil, err
+		}
+		places = append(places, Place{Variable: id.EnvVar, Path: file.Path})
+	}
+	for _, id := range Dirs() {
+		dir, err := ConfigDirPath(lookup, id)
+		if err != nil {
+			return nil, err
+		}
+		places = append(places, Place{Variable: id.EnvVar, Path: dir})
+	}
+	for i := range places {
+		places[i].Named = lookup(places[i].Variable) != ""
+	}
+	return places, nil
+}
+
 // OSEnv is the Lookup over the process's own environment — what production
 // resolution reads.
 func OSEnv(name string) string { return os.Getenv(name) }

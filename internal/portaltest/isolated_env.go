@@ -1,20 +1,21 @@
 package portaltest
 
 import (
+	"cmp"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/leeovery/portal/internal/scratch"
 	"github.com/leeovery/portal/internal/state"
 	"github.com/leeovery/portal/internal/xdg"
-	"github.com/leeovery/portal/internal/zmxtest"
 )
 
 // IsolateStateForTest returns an env slice and a stateDir scoped to a per-test
 // t.TempDir(); assign env to exec.Cmd.Env, then append your own ZMX_DIR=<test
-// dir> (see zmxtest.PoisonedDir). stateDir exists on return, and both the
+// dir> (see poisonedZmxDir). stateDir exists on return, and both the
 // calling process's PORTAL_STATE_DIR and the returned slice's name it — the same
 // directory the sandbox registry is given. Every other Portal file and directory
 // variable names its place in the same scratch config, in the process and the
@@ -123,6 +124,9 @@ func isolate(t *testing.T) (isolation []string, stateDir string) {
 	}
 
 	isolation = append([]string{
+		// Named, since a process run with the isolation alone gets no TMPDIR,
+		// and t.TempDir makes its directories in GOTMPDIR when that is set.
+		scratch.RootVar + "=" + cmp.Or(os.Getenv("GOTMPDIR"), os.TempDir()),
 		"HOME=" + homeDir,
 		"XDG_CONFIG_HOME=" + configDir,
 		"HISTFILE=" + os.DevNull,
@@ -131,9 +135,22 @@ func isolate(t *testing.T) (isolation []string, stateDir string) {
 		// A subprocess that needs sessions appends its own ZMX_DIR after this
 		// slice (exec.Cmd env dedupe is last-wins), and one that forgets fails
 		// loudly.
-		"ZMX_DIR=" + zmxtest.PoisonedDir,
+		"ZMX_DIR=" + poisonedZmxDir(t, tempDir),
 	}, paths...)
 	return isolation, stateDir
+}
+
+// poisonedZmxDir is a zmx directory in dir that no read can pass for an empty
+// one: it is under a file, so each fails with ENOTDIR. It does for a
+// subprocess what zmxtest.PoisonedDir does for the tests, and a portal, which
+// refuses to start on a zmx directory that isn't scratch, starts on it.
+func poisonedZmxDir(t *testing.T, dir string) string {
+	t.Helper()
+	blocker := filepath.Join(dir, "zmx-poison")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatalf("portaltest: poison ZMX_DIR: %v", err)
+	}
+	return filepath.Join(blocker, "zmx")
 }
 
 // configPaths names each Portal file and directory where the default resolve

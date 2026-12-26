@@ -60,6 +60,10 @@ type Runner interface {
 	Run(ctx context.Context) ([]Warning, error)
 }
 
+// UnwindWait bounds the wait of a caller that ends Run's context, as a picker
+// does once it has quit, for Run to return.
+const UnwindWait = 2 * time.Second
+
 // ZmxChecker checks that the zmx binary is on PATH, runs, and is no release
 // older than the first that speaks Portal's protocol. Its error is worded for
 // the user, who reads it as the bootstrap's fatal.
