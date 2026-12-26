@@ -64,8 +64,9 @@ type ThemePersister interface {
 
 type ProjectEditor interface {
 	Rename(path, newName, via string) error
-	SetGroup(path, group, via string) (project.GroupChange, error)
-	// SetNewGroup is SetGroup for a group it makes, refusing one there is.
+	// SetExistingGroup puts the project in a group there is, refusing one gone, and
+	// SetNewGroup in one it makes, refusing one there is.
+	SetExistingGroup(path, group, via string) (project.GroupChange, error)
 	SetNewGroup(path, group, via string) (project.GroupChange, error)
 	ClearGroup(path, via string) (project.GroupChange, error)
 }

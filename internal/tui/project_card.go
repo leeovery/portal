@@ -130,7 +130,7 @@ func (m Model) moveInProjectCard(pressed tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case isRuneKey(pressed, "f") && m.edit.focus == editFieldGroup:
 		cmd := m.useFolderGroup()
 		return m, cmd
-	case isRuneKey(pressed, "d"):
+	case isRuneKey(pressed, "d") && m.edit.focus == editFieldName:
 		return m.askRemoveProject(m.edit.project)
 	}
 	return m, nil
@@ -234,7 +234,7 @@ func (m *Model) commitName(value string) tea.Cmd {
 	return m.saveProjects(saving(was.Name+"'s new name"),
 		func(c project.Catalog, _ func(string) string) project.Catalog { return c.Renamed(was.Path, value) },
 		func() error {
-			if err := editor.Rename(was.Path, value, "cli"); err != nil {
+			if err := editor.Rename(was.Path, value, "tui"); err != nil {
 				return fmt.Errorf("couldn't rename %s: %w", was.Name, err)
 			}
 			return nil
@@ -268,7 +268,7 @@ func (m *Model) refreshProjectCard() {
 	}
 	if _, there := groupIn(m.catalog, m.edit.group.name); m.edit.chose && m.edit.group.own && !there {
 		m.edit.chose = false
-		m.failures.add(groupUnsaved(m.edit.project, fmt.Errorf(groupGoneAlready, m.edit.group.name)))
+		m.failures.add(groupUnsaved(m.edit.project, project.GroupGone(m.edit.group.name)))
 	}
 }
 
@@ -292,7 +292,7 @@ func (m *Model) storeAlias(name string) error {
 	if path, held := all[name]; held && !m.namesFolder(path, m.edit.project.Path) {
 		return fmt.Errorf("alias %s already names %s", name, m.shortDir(path))
 	}
-	if err := m.aliasEditor.SetAndSave(name, m.edit.project.Path, "cli"); err != nil {
+	if err := m.aliasEditor.SetAndSave(name, m.edit.project.Path, "tui"); err != nil {
 		return fmt.Errorf("couldn't save alias %s: %w", name, err)
 	}
 	return nil
@@ -302,7 +302,7 @@ func (m *Model) storeAlias(name string) error {
 // no longer: one that has come to name another folder is kept, and isn't.
 func (m *Model) removeAlias(name string) bool {
 	folder := m.edit.project.Path
-	elsewhere, err := m.aliasEditor.DeleteNaming(name, "cli", func(path string) bool { return m.namesFolder(path, folder) })
+	elsewhere, err := m.aliasEditor.DeleteNaming(name, "tui", func(path string) bool { return m.namesFolder(path, folder) })
 	if err != nil {
 		m.faultEdit("couldn't remove alias "+name, err)
 		return false

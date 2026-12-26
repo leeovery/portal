@@ -2,7 +2,7 @@
   P O R T A L ▌   by state  by group  most recent                                                 4 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  ▌ No groups yet — link a folder to one: portal group link <group> <folder>
+  ▌ No groups yet. Press g, then n, to make one.
 
     ▾ no group                                                                                     ? 1  ✓ 1  … 1  · 1
   ▌ ? orchard-pipeline-codify                     orchard-pipeline                   asking                       10m
@@ -37,4 +37,4 @@
 
 
   ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
-  ⏎ open   ␣ preview   s order   → fold   g groups   h hide   e edit project   n new   / find                   ? help
+  ⏎ open   ␣ preview   s order   → fold   g groups   e edit project   n new   / find                            ? help

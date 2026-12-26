@@ -34,21 +34,44 @@ func readShownIndex() (shownIndex, error) {
 
 // show joins a live session with the index: what every surface that names a
 // session shows of it. The entry counts for the session's own creation, and
-// for one a claim would take over; a session recreated under the name, or one
-// that did not answer and so reports no creation, shows its name and no
-// recorded dir.
+// for one a claim would take over; a session recreated under the name shows its
+// name and no recorded dir.
 func (s shownIndex) show(live backend.Session) tui.Session {
+	if !live.Answered {
+		return s.showSilent(live.Name)
+	}
 	entry, _ := s.idx.LookupLive(live.Name, live.Created, live.PID, s.rule)
 	return tui.Session{
-		Name:         live.Name,
-		Label:        entry.Label,
+		Name:    live.Name,
+		Label:   entry.Label,
+		Dir:     entry.Dir,
+		Project: entry.Project,
+		Cwd:     live.Dir,
+		Created: live.Created,
+		PID:     live.PID,
+	}
+}
+
+// showSilent is show for a session that did not answer, by the entry under its
+// name. It reports no creation to tell the entry's by, but a name all but never
+// comes back for another session, and one a take has only just left is silent for
+// a moment. What acts on it proves it first all the same.
+func (s shownIndex) showSilent(name string) tui.Session {
+	entry, _ := s.idx.Lookup(name)
+	return tui.Session{
+		Name:         name,
+		Label:        entry.ShownLabel(),
 		Dir:          entry.Dir,
 		Project:      entry.Project,
-		Cwd:          live.Dir,
-		Created:      live.Created,
-		PID:          live.PID,
-		NotAnswering: !live.Answered,
+		Cwd:          entry.Cwd,
+		NotAnswering: true,
 	}
+}
+
+// recordedSession is the session name by its entry alone, as a message names it.
+func recordedSession(name string) tui.Session {
+	shown, _ := readShownIndex()
+	return shown.showSilent(name)
 }
 
 // all is running and asleep, each session marked with whether a terminal is

@@ -310,7 +310,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleOrderKey()
 		case keyIsCode(msg, tea.KeyRight):
 			return m.handleFoldKey()
-		case isRuneKey(msg, "h"):
+		case isRuneKey(msg, hideKey):
 			return m.handleHideKey()
 		case isRuneKey(msg, groupsKey):
 			return m.handleGroupsKey()

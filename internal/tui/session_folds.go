@@ -4,6 +4,7 @@ import (
 	"maps"
 	"slices"
 
+	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -108,37 +109,64 @@ func WithFoldPersister(p FoldPersister) Option {
 	return func(m *Model) { m.foldPersister = p }
 }
 
-// handleFoldKey folds or opens what the cursor is on, or in: the group's asleep
-// sessions, on their line or under it, and the group anywhere else. The cursor
-// goes to the line that folded.
+// fold is one fold made, or one opened: a group's, or its asleep sessions'.
+type fold struct {
+	group         string
+	asleep, opens bool
+}
+
+// foldOf is what the fold key does on item: to the group's asleep sessions, on their
+// line or under it, and to the group anywhere else. It does nothing on no item, nor in
+// a list that doesn't go by group.
+func (m Model) foldOf(item list.Item) (f fold, ok bool) {
+	switch item := item.(type) {
+	case GroupItem:
+		f.group = item.Group
+	case AsleepItem:
+		f.group, f.asleep = item.Group, true
+	case SessionItem:
+		f.group, f.asleep = item.Place.Group, item.Session.state() == stateAsleep
+	default:
+		return fold{}, false
+	}
+	f.opens = m.folds.folded[foldKey(f.group)]
+	if f.asleep {
+		f.opens = !m.folds.asleepOpen[foldKey(f.group)]
+	}
+	return f, m.sessionList.byGroup()
+}
+
+// word is what the footer calls making f.
+func (f fold) word() string {
+	switch {
+	case f.asleep && f.opens:
+		return "open asleep"
+	case f.asleep:
+		return "fold asleep"
+	case f.opens:
+		return "open group"
+	}
+	return "fold"
+}
+
+// handleFoldKey folds or opens what the cursor is on, or in. The cursor goes to the
+// line that folded.
 func (m Model) handleFoldKey() (tea.Model, tea.Cmd) {
-	if !m.sessionList.byGroup() {
+	f, ok := m.foldOf(m.chosenItem())
+	if !ok {
 		return m, nil
 	}
-	switch item := m.chosenItem().(type) {
-	case GroupItem:
-		m.foldGroup(item.Group)
-	case AsleepItem:
-		m.foldAsleep(item.Group)
-	case SessionItem:
-		if item.Session.state() == stateAsleep {
-			m.foldAsleep(item.Place.Group)
-		} else {
-			m.foldGroup(item.Place.Group)
-		}
-	}
+	m.makeFold(f)
 	return m, nil
 }
 
-func (m *Model) foldGroup(group string) {
-	folded := !m.folds.folded[foldKey(group)]
-	m.changeFolds(func(f folds) folds { return f.withFolded(group, folded) })
-	m.rebuildSessionList()
-}
-
-func (m *Model) foldAsleep(group string) {
-	open := !m.folds.asleepOpen[foldKey(group)]
-	m.changeFolds(func(f folds) folds { return f.withAsleepOpen(group, open) })
+func (m *Model) makeFold(f fold) {
+	m.changeFolds(func(all folds) folds {
+		if f.asleep {
+			return all.withAsleepOpen(f.group, f.opens)
+		}
+		return all.withFolded(f.group, !f.opens)
+	})
 	m.rebuildSessionList()
 }
 
@@ -182,11 +210,18 @@ func (m Model) hiddenGroups() []string {
 	return hidden
 }
 
-// handleHideKey hides the group the cursor is in. The sessions in none are no
-// group, so there is nothing to hide.
+// hides is the group the hide key hides on item, empty for none. The sessions in none
+// are no group, so there is nothing to hide.
+func (m Model) hides(item list.Item) string {
+	if m.groupEditor == nil || !m.sessionList.byGroup() {
+		return ""
+	}
+	return groupOf(item)
+}
+
 func (m Model) handleHideKey() (tea.Model, tea.Cmd) {
-	group := groupOf(m.chosenItem())
-	if m.groupEditor == nil || !m.sessionList.byGroup() || group == "" {
+	group := m.hides(m.chosenItem())
+	if group == "" {
 		return m, nil
 	}
 	cmd := m.hideGroup(group, true)

@@ -462,9 +462,9 @@ func TestPicker_SeesASnoozeThroughAsItCloses(t *testing.T) {
 // A snooze is only known to have failed once the picker that began it has gone,
 // as on z then q.
 func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
-	// One not answering is listed last, under its name, and asked about first:
-	// nothing says whether its agent is at work.
-	const why = "Couldn't snooze api-x7Kd9a: it isn't answering. It's still running."
+	// One not answering is listed last, and asked about first: nothing says whether
+	// its agent is at work.
+	const why = "Couldn't snooze api work: it isn't answering. It's still running."
 	stage := func(t *testing.T, scripts ...[]pickerStep) (*attachRecorder, *realPickers) {
 		t.Helper()
 		fake, _, rec := stageSnoozable(t)

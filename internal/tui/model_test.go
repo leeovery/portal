@@ -2184,7 +2184,7 @@ func (m *mockProjectEditor) Rename(path, newName, via string) error {
 	return m.err
 }
 
-func (m *mockProjectEditor) SetGroup(string, string, string) (project.GroupChange, error) {
+func (m *mockProjectEditor) SetExistingGroup(string, string, string) (project.GroupChange, error) {
 	return project.GroupChange{}, m.err
 }
 
@@ -2362,8 +2362,8 @@ func TestEditProject(t *testing.T) {
 		if editor.renamedName != "portalX" {
 			t.Errorf("expected Rename name 'portalX', got %q", editor.renamedName)
 		}
-		if editor.renamedVia != "cli" {
-			t.Errorf("expected Rename via=cli, got %q", editor.renamedVia)
+		if editor.renamedVia != "tui" {
+			t.Errorf("expected Rename via=tui, got %q", editor.renamedVia)
 		}
 		if !strings.Contains(model.View().Content, "NAME") {
 			t.Errorf("modal should stay open after a Name commit (navigate mode), got:\n%s", model.View().Content)
@@ -2542,8 +2542,8 @@ func TestEditProject(t *testing.T) {
 		if aliases.setCalls[0].path != "/code/portal" {
 			t.Errorf("expected alias path '/code/portal', got %q", aliases.setCalls[0].path)
 		}
-		if aliases.setCalls[0].via != "cli" {
-			t.Errorf("expected SetAndSave via=cli, got %q", aliases.setCalls[0].via)
+		if aliases.setCalls[0].via != "tui" {
+			t.Errorf("expected SetAndSave via=tui, got %q", aliases.setCalls[0].via)
 		}
 		if !strings.Contains(model.View().Content, "NAME") {
 			t.Errorf("modal should stay open after committing a new alias")

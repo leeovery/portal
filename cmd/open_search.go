@@ -153,13 +153,14 @@ func validateCommandScopeAndFilter(cmd *cobra.Command, args []string) error {
 
 // searchCandidates returns the sessions a term is counted over: the user's
 // sessions less the one the caller is in, which the picker omits too, as the
-// picker shows them.
-func searchCandidates(ctx context.Context, b backend.Backend) ([]tui.Session, error) {
-	sessions, err := listShownSessions(ctx, b)
+// picker shows them. unread is that what is recorded of them couldn't be.
+func searchCandidates(ctx context.Context, b backend.Backend) (sessions []tui.Session, unread bool, err error) {
+	live, err := userSessions(ctx, b)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return tui.PickerSessions(sessions, b.Current()), nil
+	shown, indexErr := readShownIndex()
+	return tui.PickerSessions(shown.runningAndAsleep(ctx, b, live), b.Current()), indexErr != nil, nil
 }
 
 // searchPlacesWait bounds how long a search asks the disk where the sessions
@@ -167,28 +168,32 @@ func searchCandidates(ctx context.Context, b backend.Backend) ([]tui.Session, er
 const searchPlacesWait = 2 * time.Second
 
 // searchFinder finds sessions as the picker does. Projects that can't be read
-// place none, as in the picker.
+// place none, as in the picker, which leaves what it finds in doubt.
 var searchFinder = func(ctx context.Context) tui.Finder {
 	finder := tui.Finder{Home: resolver.ProcessHome(), DirRunner: resolver.NewGitRunner(ctx), Within: searchPlacesWait}
-	if store, err := loadProjectStore(); err == nil {
-		finder.Catalog, _ = store.Load()
+	store, err := loadProjectStore()
+	if err == nil {
+		finder.Catalog, err = store.Load()
 	}
+	finder.Unread = err != nil
 	return finder
 }
 
 // searchDecision classifies term against the session list: a single match is
-// the session to attach; any other count, or one a folder still to answer may
-// change, is the zero Session and leaves the picker to it; and a failed
+// the session to attach; any other count, or one that what is still to be told of
+// the sessions may change, is the zero Session and leaves the picker to it; and a failed
 // enumeration is returned unchanged. It is a closure because the moment it runs
 // differs by route — here, or from inside the picker, each of which brings back
 // a match that is asleep and says in its own place why one can't be.
 func searchDecision(ctx context.Context, b backend.Backend, term string) func() (tui.Session, error) {
 	return func() (tui.Session, error) {
-		sessions, err := searchCandidates(ctx, b)
+		sessions, unread, err := searchCandidates(ctx, b)
 		if err != nil {
 			return tui.Session{}, err
 		}
-		if matches, settled := searchFinder(ctx).Find(ctx, term, sessions); settled && len(matches) == 1 {
+		finder := searchFinder(ctx)
+		finder.Unread = finder.Unread || unread
+		if matches, settled := finder.Find(ctx, term, sessions); settled && len(matches) == 1 {
 			return matches[0], nil
 		}
 		return tui.Session{}, nil

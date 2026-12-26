@@ -303,7 +303,7 @@ func (w *walk) inProjectCard() {
 		closes = 1
 	}
 	w.keyed(key, closes)
-	if key == press('d') && !typing {
+	if key == press('d') && !typing && w.edit.focus == editFieldName {
 		w.opensCard(modalRemove)
 	}
 	w.requireStack()

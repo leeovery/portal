@@ -117,7 +117,7 @@ func TestListCommand(t *testing.T) {
 		assertListed(t, fake)
 	})
 
-	t.Run("it lists a session that does not answer by its name, marked not answering in the long form", func(t *testing.T) {
+	t.Run("it keeps every column of a session that does not answer in its place, marked not answering in its state", func(t *testing.T) {
 		fake := twoSessions()
 		lab, _ := fake.Held("claude-lab")
 		fake.StopAnswering("claude-lab")
@@ -127,7 +127,7 @@ func TestListCommand(t *testing.T) {
 		if got, want := runList(t, "--short"), "claude-lab\nflint-dev\n"; got != want {
 			t.Errorf("--short output = %q, want %q", got, want)
 		}
-		want := "claude-lab    not answering\nflint-dev    flint-dev    attached    /work/flint" + openNow
+		want := "claude-lab    lab    -    -    not answering    -    -\nflint-dev    flint-dev    attached    /work/flint" + openNow
 		if got := runList(t, "--long"); got != want {
 			t.Errorf("--long output = %q, want %q", got, want)
 		}

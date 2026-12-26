@@ -227,7 +227,7 @@ type fakeProjectEditor struct{}
 
 func (fakeProjectEditor) Rename(string, string, string) error { return nil }
 
-func (fakeProjectEditor) SetGroup(string, string, string) (project.GroupChange, error) {
+func (fakeProjectEditor) SetExistingGroup(string, string, string) (project.GroupChange, error) {
 	return project.GroupChange{}, nil
 }
 

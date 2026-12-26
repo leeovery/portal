@@ -18,7 +18,7 @@ are four spaces apart:
     3  terminal     attached if somebody has it open, or detached
     4  folder
     5  state        working, asking (it waits on the user), finished, idle,
-                    shell, or asleep
+                    shell, asleep, or not answering
     6  started      when it was made, or last brought back, in UTC
     7  last used    when somebody last had it open, in UTC
 
@@ -29,8 +29,8 @@ A session just started in the background can say attached for some seconds with 
 there: a terminal of Portal's own has it until its program is up, for 10 seconds at most.
 Look again after that before you take it for somebody.
 
-A - is a column that isn't known. A session that doesn't answer has only its name
-and "not answering": leave it alone, and tell the user.
+A - is a column that isn't known. Leave a session that says not answering alone, and
+tell the user.
 
 The user says a label, or a rough name. Find its line, and use the exact name from
 its first column. If two lines could be it, ask which. portal current prints the

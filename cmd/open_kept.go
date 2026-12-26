@@ -111,7 +111,7 @@ func bringBackShown(ctx context.Context, s tui.Session) error {
 	case err != nil:
 		return notBroughtBack(s.DisplayName(), err)
 	case brought == restore.NoLongerKept:
-		gone, _ := sessionGoneError(s.Name, backend.ErrNoSuchSession)
+		gone, _ := sessionGoneError(s.DisplayName(), backend.ErrNoSuchSession)
 		return gone
 	}
 	return nil

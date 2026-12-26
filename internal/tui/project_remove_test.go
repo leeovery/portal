@@ -1,10 +1,15 @@
 package tui
 
 import (
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/leeovery/portal/internal/logtest"
+	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -157,5 +162,73 @@ func TestRemoveProjectPrompt_LongPathTruncates(t *testing.T) {
 		if frameWidth > 0 && w > frameWidth {
 			t.Errorf("no row may exceed the frame width %d; got width %d for %q", frameWidth, w, ansi.Strip(raw))
 		}
+	}
+}
+
+// d is the Name field's, so an alias or a group begun without opening its box first
+// removes nothing.
+func TestProjectCard_OnlyItsNameFieldRemovesTheProject(t *testing.T) {
+	for name, tt := range map[string]struct {
+		to   []tea.KeyPressMsg
+		want modalState
+	}{
+		"on the name":              {nil, modalRemove},
+		"on the aliases' + slot":   {[]tea.KeyPressMsg{keyTab}, modalEditProject},
+		"on an alias":              {[]tea.KeyPressMsg{keyTab, keyLeft}, modalEditProject},
+		"on the group":             {[]tea.KeyPressMsg{keyTab, keyTab}, modalEditProject},
+		"on the group's + slot":    {[]tea.KeyPressMsg{keyTab, keyTab, keyRight, keyRight, keyRight, keyRight}, modalEditProject},
+		"back on the name by a ⇧⇥": {[]tea.KeyPressMsg{keyTab, keyShiftTab}, modalRemove},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &memoryProjects{catalog: groupedCatalog()}
+			m := cardOn(t, store, "api", WithAliasEditor(&smAliasEditor{aliases: map[string]string{"a": "/code/harbour/api"}}))
+			m, _ = pressKeys(m, tt.to...)
+			if m, _ = pressKeys(m, press('d')); m.modal != tt.want {
+				t.Errorf("d opened modal %v, want %v", m.modal, tt.want)
+			}
+			if tt.want != modalEditProject {
+				return
+			}
+			m, cmd := pressKeys(m, press('y'))
+			if m = settledAll(t, m, cmd); len(store.changes()) != 0 || len(m.catalog.Projects) != 3 {
+				t.Errorf("dy asked for %q, leaving %d projects; want nothing done", store.changes(), len(m.catalog.Projects))
+			}
+		})
+	}
+}
+
+// The log says a change made in the picker was made there.
+func TestProjectCard_ItsChangesAreLoggedAsThePickers(t *testing.T) {
+	folder := t.TempDir()
+	store := project.NewStore(filepath.Join(t.TempDir(), "projects.json"))
+	if _, err := store.Upsert(folder, "loom", "cli"); err != nil {
+		t.Fatal(err)
+	}
+	aliases := &smAliasEditor{}
+	m := New(fakeLister{}, WithProjectStore(store), WithProjectEditor(store), WithAliasEditor(aliases), WithDirKey(func(dir string) string { return dir }))
+	m = resizedTo(t, m, 108, 44)
+	m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: []Session{{Name: "s1", Dir: folder}}})))
+	m = asModel(t, dropCmd(m.Update(m.readProjects())))
+	sink := logtest.Install(t)
+	does := func(keys ...tea.KeyPressMsg) {
+		t.Helper()
+		for _, key := range keys {
+			var cmd tea.Cmd
+			m, cmd = pressKeys(m, key)
+			m = settledAll(t, m, cmd)
+		}
+	}
+
+	does(press('e'), keyEnter, press('2'), keyEnter)
+	does(keyTab, keyEnter, press('l'), keyEnter, keyLeft, press('x'))
+	does(keyShiftTab, press('d'), press('y'))
+
+	for _, op := range []string{"modify", "rm"} {
+		if got := sink.Records().Matching("projects", op).Only(t, op).AttrString(t, "via"); got != "tui" {
+			t.Errorf("%s was logged as via=%s, want tui", op, got)
+		}
+	}
+	if want := []smAliasSet{{"l", folder, "tui"}}; !slices.Equal(aliases.setCalls, want) || !slices.Equal(aliases.deletedVia, []string{"tui"}) {
+		t.Errorf("aliases set %v and deleted via %q, want %v and via tui", aliases.setCalls, aliases.deletedVia, want)
 	}
 }

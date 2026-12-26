@@ -22,7 +22,7 @@ func (m Model) askRemoveProject(p project.Project) (tea.Model, tea.Cmd) {
 	r := projectRemoval(p, m.shortDir(p.Path))
 	r.show = func(c project.Catalog, _ func(string) string) project.Catalog { return c.Removed(p.Path) }
 	r.remove = func() error {
-		if err := m.projectStore.Remove(p.Path, "cli"); err != nil {
+		if err := m.projectStore.Remove(p.Path, "tui"); err != nil {
 			return fmt.Errorf("couldn't remove project %s: %w", p.Name, err)
 		}
 		return nil

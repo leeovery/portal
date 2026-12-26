@@ -163,6 +163,22 @@ func TestNoticeSlot_PersistentReturnsAfterFlashClear(t *testing.T) {
 	}
 }
 
+// The band says how to make a group, and those keys do.
+func TestNoGroupsBand_SaysTheKeysThatMakeOne(t *testing.T) {
+	s := newCardStage()
+	s.store.catalog = project.Catalog{Projects: s.store.catalog.Projects[:1]}
+	m := asModel(t, dropCmd(s.model(t, s.deps()).Update(SessionsMsg{Sessions: []Session{{Name: "s1"}}})))
+	m = asModel(t, dropCmd(m.Update(m.readProjects())))
+	m.sessionListMode = prefs.ModeByGroup
+	m.rebuildSessionList()
+	if view := drawn(m); !strings.Contains(view, "No groups yet. Press g, then n, to make one.") {
+		t.Fatalf("by group with none, it says:\n%s", view)
+	}
+	if m, _ = pressKeys(m, press('g'), press('n')); m.modal != modalEditGroup || !strings.Contains(drawn(m), "New group") {
+		t.Errorf("g then n opened modal %v:\n%s", m.modal, drawn(m))
+	}
+}
+
 func TestNoticeSlot_NeverBothBandsSimultaneously(t *testing.T) {
 	dir := t.TempDir()
 	projects := []project.Project{{Path: dir, Name: "Portal"}}

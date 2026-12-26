@@ -20,8 +20,8 @@ type Session struct {
 	// grouping goes by: Dir's repository, a worktree's being the one it was
 	// made from. Empty when none is recorded, when Dir stands for it.
 	Project string
-	// Cwd is the session's working directory as its backend reports it, empty
-	// when unknown. It stands in for a missing Dir — grouping derives its
+	// Cwd is the session's working directory as its backend reports it, or last
+	// did, empty when unknown. It stands in for a missing Dir — grouping derives its
 	// project, list --long prints it — and is never searched.
 	Cwd string
 	// Created and PID, when it was made and the process it runs, tell the session
@@ -41,8 +41,8 @@ type Session struct {
 	Asleep bool
 	// Slept is when one asleep went to sleep, by the sessions' last stop.
 	Slept Slept
-	// NotAnswering marks a session that is listed but did not answer, so
-	// nothing beyond its name is known.
+	// NotAnswering marks a session that is listed but did not answer. It shows what
+	// was last recorded under its name, and neither its Created nor its PID is known.
 	NotAnswering bool
 }
 

@@ -616,6 +616,66 @@ func TestOpenCommand_SearchForm_OpensPickerWhileACountIsInDoubt(t *testing.T) {
 	}
 }
 
+// A session a take has only just left answers no listing for a moment. It counts by
+// what is recorded of it, and with nothing recorded it may be another match.
+func TestOpenCommand_SearchForm_CountsASessionThatIsNotAnswering(t *testing.T) {
+	const docs, quiet = "api-a1b2", "web-c3d4"
+	labelled := func(name, label string) sessionindex.Entry {
+		return sessionindex.Entry{Name: name, Label: label, Dir: "/srv/" + name, CreatedAt: joinCreated}
+	}
+	for name, tt := range map[string]struct {
+		term     string
+		recorded []sessionindex.Entry
+		attached string
+	}{
+		"its label matches too":              {"/payments", []sessionindex.Entry{labelled(docs, "payments docs"), labelled(quiet, "payments site")}, ""},
+		"nothing recorded of it matches":     {"/payments", []sessionindex.Entry{labelled(docs, "payments docs"), labelled(quiet, "blog")}, docs},
+		"nothing is recorded of it":          {"/payments", []sessionindex.Entry{labelled(docs, "payments docs")}, ""},
+		"nothing says where it lives":        {"/payments", []sessionindex.Entry{labelled(docs, "payments docs"), {Name: quiet, Label: "blog", CreatedAt: joinCreated}}, ""},
+		"it alone matches, by its label":     {"/site", []sessionindex.Entry{labelled(docs, "payments docs"), labelled(quiet, "payments site")}, quiet},
+		"it alone matches, by its bare name": {"/web-c3", []sessionindex.Entry{labelled(docs, "payments docs")}, quiet},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sc := installSearchFormSeams(t)
+			sc.live(docs, quiet)
+			sc.fake.StopAnswering(quiet)
+			seedIndex(t, tt.recorded...)
+
+			executeOpen(t, tt.term)
+
+			if sc.attached != tt.attached || sc.tuiCalled != (tt.attached == "") {
+				t.Errorf("attached %q, the picker opened %v; want %q attached, or the picker for none", sc.attached, sc.tuiCalled, tt.attached)
+			}
+		})
+	}
+}
+
+// With the labels or the groups unread, any session may be one of them.
+func TestOpenCommand_SearchForm_OpensPickerWithTheLabelsOrGroupsUnread(t *testing.T) {
+	for name, block := range map[string]func(*testing.T){
+		"sessions.json can't be read": blockStateDir,
+		"projects.json can't be read": func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "projects.json")
+			if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PORTAL_PROJECTS_FILE", path)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := backendtest.New(backend.Session{Name: "portal-a1b2", Created: joinCreated}, backend.Session{Name: "blog-c3d4", Created: joinCreated})
+			isolateStateDir(t)
+			block(t)
+
+			match, err := searchDecision(t.Context(), fake, "port")()
+
+			if err != nil || match.Name != "" {
+				t.Errorf("searchDecision = %q, %v; want it left to the picker", match.Name, err)
+			}
+		})
+	}
+}
+
 func TestOpenCommand_SearchForm_OpensPickerWhenNothingMatches(t *testing.T) {
 	sc := installSearchFormSeams(t)
 	sc.live("blog-c3d4", "api-e5f6")

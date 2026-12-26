@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -78,6 +79,11 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			m := sessionsGuardModel(t)
 			m = pressSession(t, m, tea.KeyPressMsg{Code: '/', Text: "/"})
 			return m.sessionList.SettingFilter()
+		}},
+		"⇥": {press: keyTab, honour: func(t *testing.T) bool {
+			m := sessionsGuardModel(t)
+			m.sessionList.filterTo("a", list.Filtering)
+			return pressSession(t, m, keyTab).sessionList.FilterState() == list.FilterApplied
 		}},
 		"␣": {press: tea.KeyPressMsg{Code: tea.KeySpace}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)

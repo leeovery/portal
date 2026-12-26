@@ -1,13 +1,18 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/spawn"
+	"github.com/leeovery/portal/internal/spawntest"
 )
 
 func footerOf(m Model) string {
@@ -31,6 +36,81 @@ func TestWholePreview_TheFooterAlwaysNamesTheWayBack(t *testing.T) {
 			m, _, _ := previewedList(t, width, 30, false)
 			if got := footerOf(openPreviewOn(t, m)); got != want {
 				t.Errorf("the footer reads %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// pickedOver previews bravo over the whole screen, w cells wide, in a pick of those
+// marked. Each session answers a burst, in a terminal that opens windows.
+func pickedOver(t *testing.T, w int, marked ...string) (Model, *spawntest.FakeAdapter) {
+	t.Helper()
+	m, _, _ := previewedList(t, w, 36, false)
+	ack := &spawntest.FakeAckChannel{}
+	adapter := &spawntest.FakeAdapter{Ack: ack}
+	wireBurstSeams(&m, adapter, spawn.ResolutionNative, allPresent, ack)
+	m = resolveDetection(t, m, ghosttyIdentity())
+	m = enterMultiSelectEmpty(t, m)
+	for _, name := range marked {
+		m.moveSessionCursor(name)
+		m, _ = pressKeys(m, pressM)
+	}
+	m.moveSessionCursor("bravo")
+	return openPreviewOn(t, m), adapter
+}
+
+// Enter in a pick opens what is marked, whichever way the preview is drawn, and
+// never the session previewed with the marks let go.
+func TestPreview_EnterInAPickOpensWhatIsMarked(t *testing.T) {
+	for _, form := range []struct {
+		name string
+		w    int
+	}{{"beside the list", 120}, {"over the whole screen", 73}} {
+		t.Run(form.name, func(t *testing.T) {
+			m, _ := pickedOver(t, form.w, "alpha", "charlie")
+			after, cmd := pressKeys(m, keyEnter)
+			if after.Selected() != "" || quits(cmd) || !after.BurstPending() {
+				t.Fatalf("Enter picked %q, a burst pending %v; want alpha and charlie opening", after.Selected(), after.BurstPending())
+			}
+			if got := append(after.BurstExternal(), after.BurstTrigger()); !slices.Equal(slices.Sorted(slices.Values(got)), []string{"alpha", "charlie"}) {
+				t.Errorf("it opens %q, want alpha and charlie", got)
+			}
+
+			one, _ := pickedOver(t, form.w, "alpha")
+			if after, _ := pressKeys(one, keyEnter); after.Selected() != "alpha" {
+				t.Errorf("Enter picked %q, want alpha, the one marked", after.Selected())
+			}
+			none, _ := pickedOver(t, form.w)
+			if after, cmd := pressKeys(none, keyEnter); after.Selected() != "" || quits(cmd) || after.MultiSelectActive() {
+				t.Errorf("Enter with none marked picked %q, still picking %v; want the pick over", after.Selected(), after.MultiSelectActive())
+			}
+		})
+	}
+}
+
+func TestWholePreview_InAPickTheFooterSaysWhatEnterOpens(t *testing.T) {
+	for _, tt := range []struct {
+		width  int
+		marked []string
+		want   string
+	}{
+		{73, []string{"alpha", "charlie"}, "  ⏎ open 2 selected   ↑↓ next session   ␣ back to the list"},
+		{50, []string{"alpha", "charlie"}, "  ⏎ open 2 selected   ␣ back to the list"},
+		{73, []string{"alpha"}, "  ⏎ open 1 selected   ↑↓ next session   ␣ back to the list"},
+		{73, nil, "  ⏎ stop picking   ↑↓ next session   ␣ back to the list"},
+	} {
+		t.Run(fmt.Sprintf("%d marked, at %d cells", len(tt.marked), tt.width), func(t *testing.T) {
+			m, _ := pickedOver(t, tt.width, tt.marked...)
+			if got := footerOf(m); got != tt.want {
+				t.Errorf("the footer reads %q, want %q", got, tt.want)
+			}
+			if len(tt.marked) != 1 {
+				return
+			}
+			x := strings.Index(strings.Map(oneByte, footerOf(m)), "open")
+			m, _ = pointerUpdate(t, m, tea.MouseClickMsg{X: x, Y: 35, Button: tea.MouseLeft})
+			if m, _ = pointerUpdate(t, m, tea.MouseReleaseMsg{X: x, Y: 35, Button: tea.MouseLeft}); m.Selected() != "alpha" {
+				t.Errorf("a tap on it picked %q, want alpha", m.Selected())
 			}
 		})
 	}
@@ -171,6 +251,50 @@ func TestWholePreview_SnoozeGoesOnToTheNextSession(t *testing.T) {
 	if len(snoozer.asked) != 1 || m.preview.session != "bravo" || !previewing(m) {
 		t.Errorf("snoozed %v, now previewing %q; want alpha snoozed and bravo shown", snoozer.asked, m.preview.session)
 	}
+}
+
+// A snooze that fails says why where the one looking at the preview reads it, and
+// counts as told as one said over the list does.
+func TestWholePreview_SaysWhyASnoozeFailed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const why = "Couldn't snooze alpha: it isn't answering. It's still running."
+		m, _, _ := previewedList(t, 73, 36, false)
+		m.sessionSnoozer, m.sessionLister = &snoozerStub{err: errors.New(why)}, &stepListerStub{steps: [][]Session{m.sessions}}
+		p := ticked(t, openPreviewOn(t, m))
+
+		p.press(keyRune('z'))
+
+		if rows := screen(p.Model); !strings.Contains(rows[0], why) || len(rows) != 36 || !previewing(p.Model) {
+			t.Fatalf("of %d rows the first is %q, want why, over the preview still", len(rows), rows[0])
+		}
+		if p.press(keyDown); p.owed() != 1 || !p.says(why) {
+			t.Errorf("answered at once, %d are owed, want it said until it has been read", p.owed())
+		}
+		if p.after(3 * time.Second); p.owed() != 0 || p.says(why) {
+			t.Errorf("read and answered, %d are owed and it draws:\n%s", p.owed(), drawn(p.Model))
+		}
+	})
+}
+
+// What stands over the list doesn't stand over the preview, so a failure said there is
+// told there, whatever the list would say in its place.
+func TestWholePreview_CountsAFailureAsToldThoughTheListWouldSayAnother(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, _, _ := previewedList(t, 73, 36, false)
+		m.saves = []*underWay{{act: saving("harbour's new name"), naming: naming{was: "harbour", now: "quay"}, refused: true}}
+		if m.failures.add(errDisk); !strings.Contains(drawn(m), "Still saving harbour's new name…") {
+			t.Fatalf("the list says something else:\n%s", drawn(m))
+		}
+		p := ticked(t, m)
+		p.press(keySpaceMsg(), keyDown)
+		if !p.says(errDisk.Error()) {
+			t.Fatalf("it doesn't say why:\n%s", drawn(p.Model))
+		}
+		p.after(3 * time.Second)
+		if p.press(keyDown); p.failures.said() != "" || p.says(errDisk.Error()) {
+			t.Errorf("read and answered, %q is still to be told and it draws:\n%s", p.failures.said(), drawn(p.Model))
+		}
+	})
 }
 
 // With its session gone and none left to show, the list is back, and says so.

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,20 +54,196 @@ func TestSessionsFooter_NamesTheKeysOfWhatIsShown(t *testing.T) {
 		change func(m *Model)
 		want   string
 	}{
-		"by state":             {func(*Model) {}, wantSessionsFooterCluster},
-		"by group":             {func(m *Model) { m.sessionListMode = prefs.ModeByGroup }, "⏎ open   ␣ preview   s order   → fold   g groups   h hide   e edit project   n new   / find"},
-		"nothing":              {func(m *Model) { m.applySessions(nil) }, "n new   g groups   t theme   q quit"},
-		"a filter open":        {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "⏎ open   ↑↓ move   esc clear"},
-		"a pick's filter open": {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("a", list.Filtering) }, "⏎ browse   ↑↓ move   esc clear"},
-		"no match":             {func(m *Model) { m.sessionList.filterTo("zz", list.Filtering) }, "esc clear"},
-		"a filter kept":        {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ↑↓ move   esc clear"},
-		"picking":              {func(m *Model) { m.multiSelectMode = true }, "⏎ open   m pick   ␣ preview   ↑↓ move   esc cancel"},
+		"by state":                 {func(*Model) {}, wantSessionsFooterCluster},
+		"by group, on one in none": {func(m *Model) { m.sessionListMode = prefs.ModeByGroup }, "⏎ open   ␣ preview   s order   → fold   g groups   e edit project   n new   / find"},
+		"nothing":                  {func(m *Model) { m.applySessions(nil) }, "n new   g groups   t theme   q quit"},
+		"a filter open":            {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
+		"a pick's filter open":     {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("a", list.Filtering) }, "⏎ browse   ↑↓ move   esc clear"},
+		"no match":                 {func(m *Model) { m.sessionList.filterTo("zz", list.Filtering) }, "esc clear"},
+		"a filter kept":            {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ␣ preview   z snooze   / type again   esc clear   r rename   k kill   m pick several"},
+		"picking":                  {func(m *Model) { m.multiSelectMode = true }, "⏎ open   m pick   ␣ preview   ↑↓ move   esc cancel"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := at(t, tt.change); got != tt.want {
 				t.Errorf("the footer names %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+// foldedList is by group: acme, with alpha awake and bravo asleep, and loose, in no
+// group. Every key has all it needs to act.
+func foldedList(t *testing.T, w int) Model {
+	t.Helper()
+	const folder = "/code/acme"
+	m := listModel(t, prefs.ModeByGroup, w, 30, []Session{{Name: "alpha", Project: folder}, {Name: "bravo", Project: folder, Asleep: true}, {Name: "loose"}}, project.Catalog{
+		Projects: []project.Project{{Path: folder, Name: "api", Group: "acme"}},
+		Groups:   []project.Group{{Name: "acme"}},
+	})
+	m.groupEditor, m.projectStore = &groupHiderStub{}, stubProjectStore{}
+	m.projectEditor, m.aliasEditor = &stubProjectEditor{}, &stubAliasEditor{}
+	m.sessionSnoozer, m.sessionKiller, m.sessionLabeller, m.sessionCreator = &snoozerStub{}, &killerStub{}, &recordingLabeller{}, quietCreator{}
+	m.history = newPreviewHistory(keymapParityHistory{})
+	return m
+}
+
+// acts reports whether key does anything of use to m: more than a box that says there
+// is no session here.
+func acts(m Model, key tea.KeyPressMsg) bool {
+	was := drawn(m)
+	after, cmd := pressKeys(m, key)
+	is := drawn(after)
+	_, whatever := pressKeys(m, press('x')) // An open preview is read again after any key.
+	empty := m.previewForm() == previewNowhere && strings.Contains(is, previewNoSession)
+	return cmd != nil && whatever == nil || after.Selected() != "" || is != was && !empty
+}
+
+// By group the footer names the keys that work on the line the cursor is on, as the
+// keys themselves have it, and says what → would do there.
+func TestSessionsFooter_ByGroupNamesWhatWorksOnTheLine(t *testing.T) {
+	pressOf := func(key string) tea.KeyPressMsg {
+		switch key {
+		case "⏎":
+			return keyEnter
+		case "→":
+			return keyRight
+		case previewKeyGlyph:
+			return keySpaceMsg()
+		}
+		return press([]rune(key)[0])
+	}
+	acme, asleep := lineID{lineGroup, "acme"}, lineID{lineAsleep, "acme"}
+	for name, tt := range map[string]struct {
+		line         lineID
+		folded, open bool
+		fold         string
+	}{
+		"a group's heading":              {line: acme, fold: "fold"},
+		"a folded group's":               {line: acme, folded: true, fold: "open group"},
+		"the heading over those in none": {line: lineID{lineGroup, ""}, fold: "fold"},
+		"a group's asleep sessions":      {line: asleep, fold: "open asleep"},
+		"those, listed":                  {line: asleep, open: true, fold: "fold asleep"},
+		"a session":                      {line: lineID{lineSession, "alpha"}, fold: "fold"},
+		"an asleep session":              {line: lineID{lineSession, "bravo"}, open: true, fold: "fold"},
+		"a session in no group":          {line: lineID{lineSession, "loose"}, fold: "fold"},
+	} {
+		for shown, opens := range map[string]bool{"": false, ", the preview open": true} {
+			t.Run(name+shown, func(t *testing.T) {
+				m := foldedList(t, 173)
+				m.changeFolds(func(f folds) folds { return f.withFolded("acme", tt.folded).withAsleepOpen("acme", tt.open) })
+				m.rebuildSessionList()
+				if opens {
+					m.preview.open(true)
+				}
+				if !m.highlight(tt.line) {
+					t.Fatalf("there is no such line:\n%s", drawn(m))
+				}
+				m, _ = pressKeys(m, press('x')) // Its preview, open, is read.
+
+				var named []string
+				for _, e := range m.footerEntries() {
+					named = append(named, e.Key)
+					if !acts(m, pressOf(e.Key)) {
+						t.Errorf("it names %s %s, which does nothing there", e.Key, e.Action)
+					}
+					if e.Key == "→" && e.Action != tt.fold {
+						t.Errorf("→ is called %q, want %q", e.Action, tt.fold)
+					}
+				}
+				for _, key := range groupedFooterKeys {
+					if acts(m, pressOf(key)) && !slices.Contains(named, key) {
+						t.Errorf("it names %q, and not %s, which works there", named, key)
+					}
+				}
+				if first := map[bool]string{true: "⏎", false: "→"}[tt.line.kind == lineSession]; named[0] != first {
+					t.Errorf("it leads with %s, want %s", named[0], first)
+				}
+				opened, _ := pressKeys(m, keyRight)
+				if more := len(opened.sessionList.VisibleItems()) > len(m.sessionList.VisibleItems()); more != strings.HasPrefix(tt.fold, "open") {
+					t.Errorf("→, called %q, listed more: %v", tt.fold, more)
+				}
+			})
+		}
+	}
+}
+
+func TestSessionsFooter_OnAFoldedLine(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		width  int
+		line   lineID
+		change func(*Model)
+		want   string
+	}{
+		{"a heading", 108, lineID{lineGroup, "acme"}, func(*Model) {}, "→ fold   s order   g groups   h hide   n new   / find"},
+		{"a heading, on a phone", 73, lineID{lineGroup, "acme"}, func(*Model) {}, "→ fold   s order   g groups   h hide   n new   / find"},
+		{"no group's heading", 108, lineID{lineGroup, ""}, func(*Model) {}, "→ fold   s order   g groups   n new   / find"},
+		{"those asleep", 73, lineID{lineAsleep, "acme"}, func(*Model) {}, "→ open asleep   s order   g groups   h hide   n new   / find"},
+		{"the preview open", 108, lineID{lineAsleep, "acme"}, func(m *Model) { m.preview.open(true) }, "→ open asleep   ␣ close preview   s order   g groups   h hide   n new   / find"},
+		{"in a pick", 108, lineID{lineGroup, "acme"}, func(m *Model) { m.multiSelectMode = true }, "→ fold   ⏎ open   ↑↓ move   esc cancel"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := foldedList(t, tt.width)
+			tt.change(&m)
+			m.highlight(tt.line)
+			if got, _ := splitFooterRow(footerRowVisible(t, sessionsFooterOf(m))); got != tt.want {
+				t.Errorf("the footer names %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// On a phone the box still names the way out of it to the keys, and the matches it
+// is left for what is most wanted of one.
+func TestSessionsFooter_FindingOnAPhoneKeepsWhatMattersMost(t *testing.T) {
+	for _, tt := range []struct {
+		width int
+		state list.FilterState
+		want  string
+	}{
+		{73, list.Filtering, "⏎ open   ⇥ more keys   esc clear   ↑↓ move"},
+		{50, list.Filtering, "⏎ open   ⇥ more keys   esc clear"},
+		{73, list.FilterApplied, "⏎ open   ␣ preview   z snooze   / type again   esc clear"},
+		{50, list.FilterApplied, "⏎ open   ␣ preview   z snooze"},
+	} {
+		m := listModel(t, prefs.ModeByState, tt.width, 30, pointerSessions("alpha", "bravo"), project.Catalog{})
+		m.sessionList.filterTo("a", tt.state)
+		if got, _ := splitFooterRow(footerRowVisible(t, sessionsFooterOf(m))); got != tt.want {
+			t.Errorf("%d cells wide, %v, the footer names %q, want %q", tt.width, tt.state, got, tt.want)
+		}
+	}
+}
+
+// What the box's footer says of ⇥ and what the footer it leads to says of the rest
+// is what they do.
+func TestFinding_TheKeysItsFootersNameWork(t *testing.T) {
+	m := listModel(t, prefs.ModeByState, 73, 36, stepSessions("alpha", "bravo", "charlie"), project.Catalog{})
+	snoozer := &snoozerStub{}
+	m.sessionSnoozer, m.sessionKiller, m.sessionLabeller = snoozer, &killerStub{}, &recordingLabeller{}
+	m.history = newPreviewHistory(keymapParityHistory{})
+	m, _ = pressKeys(m, keySlash, press('b'), press('r'), press('z'), keyBackspace)
+	if len(snoozer.asked) != 0 || m.sessionList.query() != "br" {
+		t.Fatalf("typed in the box, z snoozed %q, the box holding %q", snoozer.asked, m.sessionList.query())
+	}
+
+	m, _ = pressKeys(m, keyTab)
+
+	if again, _ := pressKeys(m, keySlash, press('a')); again.sessionList.query() != "bra" || !again.sessionList.SettingFilter() {
+		t.Errorf("/ then a has the box hold %q, open %v; want bra typed on", again.sessionList.query(), again.sessionList.SettingFilter())
+	}
+	if shown, _ := pressKeys(m, keySpaceMsg()); shown.preview.session != "bravo" || !previewing(shown) {
+		t.Errorf("␣ previews %q, want bravo", shown.preview.session)
+	}
+	for key, want := range map[rune]modalState{'r': modalRename, 'k': modalKillConfirm} {
+		if asked, _ := pressKeys(m, press(key)); asked.modal != want {
+			t.Errorf("%c opened modal %v, want %v", key, asked.modal, want)
+		}
+	}
+	if cleared, cmd := pressKeys(m, keyEsc); cleared.finding() || quits(cmd) {
+		t.Error("esc left the matches up, or the picker")
+	}
+	if pressKeys(m, press('z')); !slices.Equal(snoozer.asked, []string{"bravo"}) {
+		t.Errorf("z snoozed %q, want bravo", snoozer.asked)
 	}
 }
 

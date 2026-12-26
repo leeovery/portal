@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -42,6 +43,17 @@ var (
 	}
 )
 
+// openMarked is Enter's key in a pick, where it is for those marked, as it is beside
+// the list, and not for the session previewed. It says how many it opens.
+func (m Model) openMarked() previewKey {
+	key := openPreviewed
+	key.Action, key.HelpAction = "stop picking", "Stop picking"
+	if n := len(m.selectedSessions); n > 0 {
+		key.Action, key.HelpAction = fmt.Sprintf("open %d selected", n), "Open those selected"
+	}
+	return key
+}
+
 // wholePreviewKeys are the keys the footer names, most wanted first, but for the
 // last, the way back.
 func (m Model) wholePreviewKeys() []previewKey {
@@ -49,7 +61,7 @@ func (m Model) wholePreviewKeys() []previewKey {
 	case m.watchingTaken:
 		return []previewKey{openPreviewed, stepPreviewed, leaveWatch}
 	case m.multiSelectMode:
-		return []previewKey{openPreviewed, stepPreviewed, leavePreview}
+		return []previewKey{m.openMarked(), stepPreviewed, leavePreview}
 	}
 	return []previewKey{openPreviewed, stepPreviewed, snoozePreviewed, leavePreview}
 }
@@ -80,13 +92,21 @@ func (m Model) placedPreviewKeys() []placedKey {
 
 func (k previewKey) cells() int { return ansi.StringWidth(k.Key + " " + k.Action) }
 
-// wholeBand is the notice over the whole-screen preview: what a key pressed there
-// led to, and nothing that only stands over the list.
-func (m Model) wholeBand() []string {
-	role, said, ok := m.flashClaim()
+// wholeClaim is what is said over the whole-screen preview: what the user's keys
+// led to, or didn't, and nothing that only stands over the list.
+func (m Model) wholeClaim() (role noticeBandRole, said notice, ok bool) {
 	if opening, live := m.openingClaim(); live {
-		role, said, ok = bandInfo, opening, true
+		return bandInfo, opening, true
 	}
+	if role, said, live := m.flashClaim(); live {
+		return role, said, true
+	}
+	return m.failureClaim()
+}
+
+// wholeBand is the notice over the whole-screen preview.
+func (m Model) wholeBand() []string {
+	role, said, ok := m.wholeClaim()
 	if !ok {
 		return nil
 	}
@@ -139,6 +159,8 @@ func (m Model) updateWholePreview(key tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case keyIsCode(key, tea.KeyDown):
 		m.step(sessionBelow)
 		return m, nil
+	case keyIsCode(key, tea.KeyEnter) && m.multiSelectMode:
+		return m.handleMultiSelectEnter()
 	case keyIsCode(key, tea.KeyEnter):
 		return m.openPreviewed()
 	case isRuneKey(key, "z") && !m.watchingTaken && !m.multiSelectMode:
