@@ -62,7 +62,7 @@ func (f *Fixture) modelAt(deps tui.Deps, w, h int) tui.Model {
 	model, _ = model.Update(tea.WindowSizeMsg{Width: w, Height: h})
 
 	sessions, err := f.Lister.ListSessions()
-	model, _ = model.Update(tui.SessionsMsg{Sessions: sessions, Err: err})
+	model, _ = model.Update(tui.SessionsMsg{Sessions: sessions, Err: err, Stop: f.stop})
 
 	catalog, err := f.projectStore.Load()
 	model, _ = model.Update(tui.ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups, Err: err})

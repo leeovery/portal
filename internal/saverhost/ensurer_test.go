@@ -229,12 +229,16 @@ func newEnsurer(t *testing.T, b backend.Backend, p *procs, dir, version string) 
 	return ensurerOf(t, hostOf(t, config(b, p, dir)), version)
 }
 
+// patience is the ReadyWait of a patientEnsurer.
+const patience = lockWait
+
 // patientEnsurer is newEnsurer at this release, waiting on its daemon's
-// readiness long enough for a test to hold it there.
+// readiness long enough for a test to hold it there, for a daemon that records
+// itself late to do so on a busy machine, and to tell that nothing was waited for.
 func patientEnsurer(t *testing.T, b backend.Backend, p *procs, dir string) *saverhost.Ensurer {
 	t.Helper()
 	cfg := config(b, p, dir)
-	cfg.ReadyWait = lockWait
+	cfg.ReadyWait = patience
 	return ensurerOf(t, hostOf(t, cfg), release)
 }
 
@@ -257,11 +261,11 @@ func TestEnsureSaver(t *testing.T) {
 		p := newProcs(nil)
 		start := time.Now()
 
-		if err := newEnsurer(t, &startingDaemon{fake, dir, release}, p, dir, release).EnsureSaver(t.Context(), nil); err != nil {
+		if err := patientEnsurer(t, &startingDaemon{fake, dir, release}, p, dir).EnsureSaver(t.Context(), nil); err != nil {
 			t.Fatalf("EnsureSaver: %v", err)
 		}
 
-		if took := time.Since(start); took >= readyWait {
+		if took := time.Since(start); took >= patience {
 			t.Errorf("EnsureSaver took %s, want no wait on a saver there isn't", took)
 		}
 		creates := fake.CallsTo(backendtest.OpCreate)
@@ -397,7 +401,7 @@ func TestEnsureSaver(t *testing.T) {
 		p := newProcs(map[int]*proc{daemonPID: daemon(exitsOn(syscall.SIGTERM))})
 		recordsLater(t, dir, daemonPID, release)
 
-		if err := newEnsurer(t, fake, p, dir, release).EnsureSaver(t.Context(), nil); err != nil {
+		if err := patientEnsurer(t, fake, p, dir).EnsureSaver(t.Context(), nil); err != nil {
 			t.Fatalf("EnsureSaver: %v", err)
 		}
 
@@ -414,7 +418,7 @@ func TestEnsureSaver(t *testing.T) {
 		p := newProcs(map[int]*proc{daemonPID: daemon(exitsOn(syscall.SIGTERM))})
 		recordsLater(t, dir, daemonPID, older)
 
-		if err := newEnsurer(t, &startingDaemon{fake, dir, release}, p, dir, release).EnsureSaver(t.Context(), nil); err != nil {
+		if err := patientEnsurer(t, &startingDaemon{fake, dir, release}, p, dir).EnsureSaver(t.Context(), nil); err != nil {
 			t.Fatalf("EnsureSaver: %v", err)
 		}
 
@@ -441,6 +445,25 @@ func TestEnsureSaver(t *testing.T) {
 		}
 		if took := time.Since(start); took < readyWait {
 			t.Errorf("EnsureSaver recycled after %s, want ReadyWait (%s) waited first", took, readyWait)
+		}
+	})
+
+	t.Run("a recycle waits for zmx to finish tearing the old saver's session down, then creates the new one", func(t *testing.T) {
+		dir := t.TempDir()
+		writeDaemon(t, dir, daemonPID, older)
+		fake := withSaver(daemonPID)
+		// EnsureSaver's own read comes in place of the stop's first.
+		b := &changingSaver{Backend: &startingDaemon{fake, dir, release}, changes: map[int]func(){
+			beforeKillRead + 3: func() { fake.Remove(saver.SessionName) },
+		}}
+		p := newProcs(map[int]*proc{daemonPID: goingWithItsDaemon(fake)})
+
+		if err := newEnsurer(t, b, p, dir, release).EnsureSaver(t.Context(), nil); err != nil {
+			t.Fatalf("EnsureSaver: %v", err)
+		}
+
+		if want := []string{string(backendtest.OpCreate) + " " + saver.SessionName}; !slices.Equal(ops(fake), want) {
+			t.Errorf("ops = %q, want %q", ops(fake), want)
 		}
 	})
 
@@ -503,7 +526,7 @@ func TestEnsureSaver(t *testing.T) {
 		judged := 0
 		start := time.Now()
 
-		err := newEnsurer(t, fake, newProcs(nil), dir, release).EnsureSaver(t.Context(), func(context.Context) error {
+		err := patientEnsurer(t, fake, newProcs(nil), dir).EnsureSaver(t.Context(), func(context.Context) error {
 			judged++
 			if _, held := fake.Held(saver.SessionName); !held {
 				t.Error("the judge ran before the saver was created")
@@ -514,7 +537,7 @@ func TestEnsureSaver(t *testing.T) {
 		if !errors.Is(err, refused) || judged != 1 {
 			t.Errorf("EnsureSaver = %v after %d judgements, want the judge's error after one", err, judged)
 		}
-		if took := time.Since(start); took >= readyWait {
+		if took := time.Since(start); took >= patience {
 			t.Errorf("EnsureSaver took %s, want no wait for a daemon the judge refused", took)
 		}
 	})
@@ -585,7 +608,7 @@ func TestEnsureSaver(t *testing.T) {
 	t.Run("it waits for its daemon to record its version as well as hold the lock", func(t *testing.T) {
 		dir := t.TempDir()
 
-		if err := newEnsurer(t, &slowToRecord{backendtest.New(), t, dir, release}, newProcs(nil), dir, release).EnsureSaver(t.Context(), nil); err != nil {
+		if err := patientEnsurer(t, &slowToRecord{backendtest.New(), t, dir, release}, newProcs(nil), dir).EnsureSaver(t.Context(), nil); err != nil {
 			t.Fatalf("EnsureSaver: %v", err)
 		}
 
@@ -635,12 +658,12 @@ func TestEnsureSaver(t *testing.T) {
 		dir := t.TempDir()
 		start := time.Now()
 
-		err := newEnsurer(t, &refusingDaemon{backendtest.New()}, newProcs(nil), dir, release).EnsureSaver(t.Context(), nil)
+		err := patientEnsurer(t, &refusingDaemon{backendtest.New()}, newProcs(nil), dir).EnsureSaver(t.Context(), nil)
 
 		if !errors.Is(err, saverhost.ErrNotReady) {
 			t.Errorf("EnsureSaver = %v, want ErrNotReady", err)
 		}
-		if took := time.Since(start); took >= readyWait {
+		if took := time.Since(start); took >= patience {
 			t.Errorf("EnsureSaver took %s, want no wait for a session already gone", took)
 		}
 	})
@@ -661,12 +684,12 @@ func TestEnsureSaver(t *testing.T) {
 		p := newProcs(map[int]*proc{daemonPID: daemon(exitsOn(syscall.SIGTERM))})
 		start := time.Now()
 
-		err := newEnsurer(t, fake, p, t.TempDir(), release).EnsureSaver(t.Context(), nil)
+		err := patientEnsurer(t, fake, p, t.TempDir()).EnsureSaver(t.Context(), nil)
 
 		if !errors.Is(err, backend.ErrTimeout) || !errors.Is(err, saverhost.ErrUnread) {
 			t.Errorf("EnsureSaver = %v, want ErrUnread wrapping ErrTimeout", err)
 		}
-		if took := time.Since(start); took >= readyWait {
+		if took := time.Since(start); took >= patience {
 			t.Errorf("EnsureSaver took %s, want it failing at the read, not waiting", took)
 		}
 		if got := ops(fake); len(got) != 0 || len(p.events) != 0 {

@@ -142,10 +142,5 @@ func (m *Model) ApplyTheme(th theme.Theme) {
 // frame; anything caching a colour needs a line here or it silently keeps the
 // previous theme's. Deliberately excluded: startupCanvasHex (see ApplyTheme).
 func (m *Model) applyCanvasMode() {
-	m.styleFilterInput()
-	// The preview caches a whole palette at open; re-point it or its chrome
-	// keeps the theme that happened to be live when it was opened.
-	m.preview.th = m.themeState.active
-	m.applyProjectCanvasMode()
 	m.applyThemePanelCanvasMode()
 }

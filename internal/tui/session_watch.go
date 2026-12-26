@@ -60,16 +60,9 @@ func (r *readings) begin() uint64 {
 	return r.last.Add(1)
 }
 
-// outrun reports whether one begun after read has landed already, and notes
-// read as the last to land where none has. A read with no number is taken as it
-// comes.
-func (*readings) outrun(landed *uint64, read uint64) bool {
-	if read != 0 && read < *landed {
-		return true
-	}
-	*landed = max(*landed, read)
-	return false
-}
+// outrun reports whether read began before landed, the last that landed and didn't
+// fail. A read with no number is taken as it comes.
+func outrun(landed, read uint64) bool { return read != 0 && read < landed }
 
 func (r *readings) noteListing(at time.Time) {
 	if r != nil {
@@ -91,8 +84,8 @@ func (m Model) stamp() Stamp {
 	return m.watcher.Stamp()
 }
 
-// watchedMsg is what a watch saw change. A nil found is an age, which the
-// clock alone tells. listed is what the sessions' files stood at as they were
+// watchedMsg is what a watch saw change. A nil found is an age, or the day the
+// stop's band tells, which the clock alone changes. listed is what the sessions' files stood at as they were
 // last found to be as the list has them.
 type watchedMsg struct {
 	gen    uint64
@@ -106,31 +99,58 @@ type sessionWatch struct {
 	model    Model
 	sessions []Session
 	stamp    Stamp
-	// ages is when the first of the ages drawn reads otherwise.
-	ages time.Time
+	stop     Stop
+	// reads is when the first of the times drawn reads otherwise.
+	reads time.Time
 }
 
 // watchSessions begins a watch of the sessions as last listed, in place of the
 // one before it. There is none until the picker has its sessions: those behind
 // a loading page are still being brought back.
 func (m *Model) watchSessions() tea.Cmd {
-	m.StopWatching()
+	m.stopListWatch()
 	if m.watcher == nil || m.watchEvery <= 0 || !m.sessionsLoaded {
 		return nil
 	}
 	m.watchGen++
 	ctx, stop := context.WithCancel(context.Background())
 	m.stopWatch = stop
-	watch := sessionWatch{
-		model: *m, sessions: m.sessions, ages: nextAge(m.sessions, m.asOf),
-		stamp: Stamp{Sessions: m.sessionsStamp, Projects: m.projectsStamp},
-	}
+	watch := m.sessionWatch()
 	return func() tea.Msg { return watch.wait(ctx) }
 }
 
-// StopWatching ends the watch of the list, if one is under way. The picker's
-// caller calls it once the picker has ended, since nothing within one sees that.
+// sessionWatch is a watch of the sessions as last listed, nothing seen yet.
+func (m Model) sessionWatch() sessionWatch {
+	return sessionWatch{
+		model: m, sessions: m.sessions, stop: m.stop, reads: m.nextReading(),
+		stamp: Stamp{Sessions: m.sessionsStamp, Projects: m.projectsStamp},
+	}
+}
+
+// nextReading is when the first of the times drawn next reads otherwise, zero
+// where none will: the sessions' ages, and, with a stop to tell of, the day it
+// was, by the calendar.
+func (m Model) nextReading() time.Time {
+	next := nextAge(m.sessions, m.asOf)
+	if !m.stop.Untold || m.stop.At.IsZero() {
+		return next
+	}
+	year, month, day := m.asOf.Date()
+	if midnight := time.Date(year, month, day+1, 0, 0, 0, 0, m.asOf.Location()); next.IsZero() || midnight.Before(next) {
+		return midnight
+	}
+	return next
+}
+
+// StopWatching ends the watch of the list, and of the session previewed, where
+// any is under way. The picker's caller calls it once the picker has ended, since
+// nothing within one sees that, and Portal may run on for days under an attach.
 func (m *Model) StopWatching() {
+	m.stopListWatch()
+	m.preview.rest()
+}
+
+func (m *Model) stopListWatch() {
 	if m.stopWatch != nil {
 		m.stopWatch()
 		m.stopWatch = nil
@@ -156,15 +176,15 @@ func (w sessionWatch) wait(ctx context.Context) tea.Msg {
 }
 
 // look is what has changed since the watch began, the sessions first: whether
-// there are others, what their agents are doing, their projects, then their
-// ages.
+// there are others, what their agents are doing, their projects, then the times
+// drawn.
 func (w *sessionWatch) look() (found tea.Msg, changed bool) {
 	stamp := w.model.watcher.Stamp()
 	if stamp.Sessions != w.stamp.Sessions || w.listingDue() {
 		listing := w.model.readListing()
 		if listing.Err == nil {
 			w.stamp.Sessions = listing.stamp.Sessions
-			if !slices.EqualFunc(listing.Sessions, w.sessions, Session.same) {
+			if listing.Stop != w.stop || !slices.EqualFunc(listing.Sessions, w.sessions, Session.same) {
 				return listing, true
 			}
 		}
@@ -172,12 +192,12 @@ func (w *sessionWatch) look() (found tea.Msg, changed bool) {
 	if doing := w.model.watcher.Doing(w.sessions); !slices.EqualFunc(doing, w.sessions, Session.same) {
 		// Which sessions there are is still the last listing's word, so any listing
 		// begun since then outruns this, a kill's under way among them.
-		return SessionsMsg{Sessions: doing, read: w.model.sessionsRead, stamp: w.stamp}, true
+		return SessionsMsg{Sessions: doing, read: w.model.sessionsRead, stamp: w.stamp, Stop: w.stop}, true
 	}
 	if stamp.Projects != w.stamp.Projects && w.model.projectStore != nil {
 		return w.model.readProjects(), true
 	}
-	return nil, !w.ages.IsZero() && !w.model.agesTime().Before(w.ages)
+	return nil, !w.reads.IsZero() && !w.model.agesTime().Before(w.reads)
 }
 
 // listingDue reports whether the sessions have gone too long unlisted.

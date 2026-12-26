@@ -2,37 +2,37 @@
 
 
 
-
-                                ╭─────────────────────────────────────────────────────╮
-                                │  ? Keybindings                           esc close  │
-                                ├─────────────────────────────────────────────────────┤
-                                │  ↑/↓          Move between sessions                 │
-                                │  ^↑/↓         Move a screenful                      │
-                                │  ⏎            Open the session                      │
-                                │  ␣            Preview the session                   │
-                                │  s            Order by state, group or most recent  │
-                                │  →            Fold or open a group, or its asleep   │
-                                │  h            Hide the group, when by group         │
-                                │  n            Start a new session                   │
-                                │  /            Find a session                        │
-                                │  z            Snooze the session                    │
-                                │  r            Rename the session                    │
-                                │  k            Kill the session                      │
-                                │  e            Edit the session's project            │
-                                │  m            Pick several to open                  │
-                                │  x            Switch to Projects                    │
-                                │  t            Theme picker                          │
-                                │  q            Quit                                  │
-                                │  esc          Clear, cancel or quit                 │
-                                ├─────────────────────────────────────────────────────┤
-                                │  ?            Asking: it waits for you              │
-                                │  ✓            Finished, and not looked at since     │
-                                │  …            Working                               │
-                                │  ·            Idle                                  │
-                                │  $            No agent in it                        │
-                                │  z            Asleep: opening it brings it back     │
-                                │  !            Not answering                         │
-                                ╰─────────────────────────────────────────────────────╯
+                                ╭──────────────────────────────────────────────────────╮
+                                │  ? Keybindings                            esc close  │
+                                ├──────────────────────────────────────────────────────┤
+                                │  ↑/↓          Move between sessions                  │
+                                │  ^↑/↓         Page the list, or the preview if open  │
+                                │  ⏎            Open the session                       │
+                                │  ␣            Open or close the preview              │
+                                │  ⇧↑/↓         Scroll the preview                     │
+                                │  Home/End     Go to the preview's top or foot        │
+                                │  s            Order by state, group or most recent   │
+                                │  →            Fold or open a group, or its asleep    │
+                                │  h            Hide the group, when by group          │
+                                │  n            Start a new session                    │
+                                │  /            Find a session                         │
+                                │  z            Snooze the session                     │
+                                │  r            Rename the session                     │
+                                │  k            Kill the session                       │
+                                │  e            Edit the session's project             │
+                                │  m            Pick several to open                   │
+                                │  t            Theme picker                           │
+                                │  q            Quit                                   │
+                                │  esc          Clear, cancel or quit                  │
+                                ├──────────────────────────────────────────────────────┤
+                                │  ?            Asking: it waits for you               │
+                                │  ✓            Finished, and not looked at since      │
+                                │  …            Working                                │
+                                │  ·            Idle                                   │
+                                │  $            No agent in it                         │
+                                │  z            Asleep: opening it brings it back      │
+                                │  !            Not answering                          │
+                                ╰──────────────────────────────────────────────────────╯
 
 
 

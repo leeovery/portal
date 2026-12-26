@@ -1,0 +1,174 @@
+package tui
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/prefs"
+)
+
+// slowRestorer brings back what it is asked to only after a while.
+type slowRestorer struct {
+	takes time.Duration
+	err   error
+	done  []string
+}
+
+func (r *slowRestorer) BringBack(s Session) error {
+	time.Sleep(r.takes)
+	r.done = append(r.done, s.Name)
+	return r.err
+}
+
+// opensSlowly runs test on a picker over three sessions, alpha asleep and under
+// the cursor, that takes a second to come back.
+func opensSlowly(t *testing.T, w int, err error, test func(p *livePicker, restorer *slowRestorer)) {
+	sessions := stepSessions("alpha", "bravo", "charlie")
+	sessions[0].Label, sessions[0].Asleep = "reading notes", true
+	live(t, w, sessions, func(p *livePicker) {
+		restorer := &slowRestorer{takes: time.Second, err: err}
+		p.sessionRestorer = restorer
+		p.moveSessionCursor("alpha")
+		test(p, restorer)
+	})
+}
+
+const openingAlpha = "Opening reading notes…"
+
+func (p *livePicker) says(text string) bool {
+	return strings.Contains(strings.Join(screen(p.Model), "\n"), text)
+}
+
+func TestOpening_SaysSoOnceItHasTakenAWhile(t *testing.T) {
+	for name, width := range map[string]int{"on the list": 120, "over the whole screen": 73} {
+		t.Run(name, func(t *testing.T) {
+			opensSlowly(t, width, nil, func(p *livePicker, _ *slowRestorer) {
+				if width < besideWidth {
+					p.press(keySpaceMsg())
+				}
+				p.press(keyEnter)
+				p.wait(openingSaidAfter - 2*time.Millisecond)
+				if p.says(openingAlpha) {
+					t.Error("it says so at once")
+				}
+				p.wait(2 * time.Millisecond)
+				if !p.says(openingAlpha) || !p.says("esc cancel") {
+					t.Errorf("after %s it doesn't say so, and what drops it:\n%s", openingSaidAfter, strings.Join(screen(p.Model), "\n"))
+				}
+				if rows := screen(p.Model); len(rows) != 30 {
+					t.Errorf("the page is %d rows, want its 30", len(rows))
+				}
+				p.wait(time.Second)
+				if p.Selected() != "alpha" {
+					t.Errorf("once back, it opened %q, want alpha", p.Selected())
+				}
+			})
+		})
+	}
+}
+
+// By the time a session is back its user may be on another: they asked for the
+// open of the one they were on.
+func TestOpening_IsDroppedOnceTheUserMovesOn(t *testing.T) {
+	for name, tt := range map[string]struct {
+		width int
+		keys  []tea.KeyPressMsg
+	}{
+		"to another row":                    {120, []tea.KeyPressMsg{keyDown}},
+		"to another and back":               {120, []tea.KeyPressMsg{keyDown, keyUp}},
+		"to another previewed":              {73, []tea.KeyPressMsg{keyDown}},
+		"to the list, out of the preview":   {73, []tea.KeyPressMsg{keySpaceMsg()}},
+		"to the help, and back":             {120, []tea.KeyPressMsg{keyRune('?'), keyEsc}},
+		"to a card, and back":               {120, []tea.KeyPressMsg{keyRune('n'), keyEsc}},
+		"to a filter that keeps the cursor": {120, []tea.KeyPressMsg{keySlash, keyRune('r')}},
+	} {
+		for _, failing := range []error{nil, errors.New("Couldn't bring back reading notes")} {
+			t.Run(name, func(t *testing.T) {
+				opensSlowly(t, tt.width, failing, func(p *livePicker, restorer *slowRestorer) {
+					if tt.width < besideWidth {
+						p.press(keySpaceMsg())
+					}
+					p.press(keyEnter)
+					p.press(tt.keys...)
+					p.wait(2 * time.Second)
+
+					if p.Selected() != "" {
+						t.Errorf("it opened %q, want nothing", p.Selected())
+					}
+					if !slices.Equal(restorer.done, []string{"alpha"}) {
+						t.Errorf("brought back %v, want alpha left to come back", restorer.done)
+					}
+					if p.flashText != "" || p.says("Opening") {
+						t.Errorf("it says %q of it, want nothing:\n%s", p.flashText, strings.Join(screen(p.Model), "\n"))
+					}
+				})
+			})
+		}
+	}
+}
+
+func TestOpening_EscDropsItOnceItIsSaid(t *testing.T) {
+	for name, width := range map[string]int{"on the list": 120, "over the whole screen": 73} {
+		t.Run(name, func(t *testing.T) {
+			opensSlowly(t, width, nil, func(p *livePicker, _ *slowRestorer) {
+				if width < besideWidth {
+					p.press(keySpaceMsg())
+				}
+				p.press(keyEnter)
+				p.wait(openingSaidAfter)
+				form := p.previewForm()
+
+				p.press(keyEsc)
+
+				if p.says("Opening") || p.previewForm() != form {
+					t.Errorf("esc left it said, or did more:\n%s", strings.Join(screen(p.Model), "\n"))
+				}
+				p.wait(2 * time.Second)
+				if p.Selected() != "" {
+					t.Errorf("it opened %q after esc", p.Selected())
+				}
+			})
+		})
+	}
+}
+
+// What the user does that takes them nowhere leaves it be.
+func TestOpening_StandsWhileTheUserStaysOnItsSession(t *testing.T) {
+	opensSlowly(t, 120, nil, func(p *livePicker, _ *slowRestorer) {
+		p.press(keySpaceMsg(), keyEnter)
+		p.press(shiftUp, keySpaceMsg())
+		p.send(tea.WindowSizeMsg{Width: 90, Height: 24})
+		p.wait(time.Second)
+		if p.Selected() != "alpha" {
+			t.Errorf("it opened %q, want alpha", p.Selected())
+		}
+	})
+}
+
+// The list moving its row, or another's news, is none of the user's doing.
+func TestOpening_StandsAsTheListChanges(t *testing.T) {
+	opensSlowly(t, 120, nil, func(p *livePicker, _ *slowRestorer) {
+		p.press(keyEnter)
+		p.send(SessionsMsg{Sessions: append(stepSessions("zulu"), p.sessions...)})
+		p.wait(time.Second)
+		if p.Selected() != "alpha" {
+			t.Errorf("it opened %q, want alpha", p.Selected())
+		}
+	})
+}
+
+func TestOpening_AReadOfASessionNotAnsweringIsDroppedToo(t *testing.T) {
+	sessions := []Session{{Name: "alpha", NotAnswering: true}, {Name: "bravo"}}
+	m := listModel(t, prefs.ModeMostRecent, 120, 30, sessions, orderedCatalog())
+	m.sessionReader = &takenReader{found: true}
+	m.moveSessionCursor("alpha")
+	m, cmd := pressKeys(m, keyEnter)
+	m, _ = pressKeys(m, keyUp)
+	if m, next := landReread(t, m, cmd); m.Selected() != "" || quits(next) {
+		t.Errorf("it opened %q, want nothing", m.Selected())
+	}
+}

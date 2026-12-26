@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,7 +11,7 @@ import (
 // keyboard's disambiguation it always asks for and in application keypad mode.
 var keypadEnter = tea.KeyPressMsg{Code: tea.KeyKpEnter}
 
-func TestKeypadEnterAsReturn(t *testing.T) {
+func TestKeyAsPressed(t *testing.T) {
 	cases := []struct {
 		name string
 		in   tea.Msg
@@ -20,13 +21,14 @@ func TestKeypadEnterAsReturn(t *testing.T) {
 		{"a lock's state is dropped", tea.KeyPressMsg{Code: tea.KeyKpEnter, Mod: tea.ModNumLock | tea.ModCapsLock | tea.ModScrollLock}, tea.KeyPressMsg{Code: tea.KeyEnter}},
 		{"a modifier held is kept", tea.KeyPressMsg{Code: tea.KeyKpEnter, Mod: tea.ModShift | tea.ModNumLock}, tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift}},
 		{"Return is left as it is", tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEnter}},
-		{"another keypad key is left as it is", tea.KeyPressMsg{Code: tea.KeyKp1, Text: "1", Mod: tea.ModNumLock}, tea.KeyPressMsg{Code: tea.KeyKp1, Text: "1", Mod: tea.ModNumLock}},
+		{"another keypad key is left as it is", tea.KeyPressMsg{Code: tea.KeyKp1, Text: "1"}, tea.KeyPressMsg{Code: tea.KeyKp1, Text: "1"}},
+		{"so is a lock's on any other key", tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModCtrl | tea.ModCapsLock | tea.ModNumLock}, tea.KeyPressMsg{Code: tea.KeyUp, Mod: tea.ModCtrl}},
 		{"the keypad Enter's release is left as it is", tea.KeyReleaseMsg{Code: tea.KeyKpEnter}, tea.KeyReleaseMsg{Code: tea.KeyKpEnter}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := keypadEnterAsReturn(tc.in); got != tc.want {
-				t.Errorf("keypadEnterAsReturn(%#v) = %#v, want %#v", tc.in, got, tc.want)
+			if got := keyAsPressed(tc.in); got != tc.want {
+				t.Errorf("keyAsPressed(%#v) = %#v, want %#v", tc.in, got, tc.want)
 			}
 		})
 	}
@@ -92,4 +94,28 @@ func TestKeypadEnter_ActsAsReturn(t *testing.T) {
 			t.Errorf("modal %v, selected %q, cmd %v, killed %q; want the key ignored", m.modal, m.Selected(), cmd != nil, killers.asked.killedName)
 		}
 	})
+}
+
+// A terminal reports the locks with a key it sends as an escape sequence, and
+// nobody pressing one means anything by them.
+func TestALockThatIsOnChangesNoKey(t *testing.T) {
+	for name, lock := range map[string]tea.KeyMod{"caps lock": tea.ModCapsLock, "num lock": tea.ModNumLock, "both": tea.ModCapsLock | tea.ModNumLock} {
+		t.Run(name, func(t *testing.T) {
+			locked := func(key tea.KeyPressMsg) tea.KeyPressMsg {
+				key.Mod |= lock
+				return key
+			}
+			for _, width := range []int{120, 73} {
+				m, _, _ := previewedList(t, width, 30, false)
+				m = openPreviewOn(t, m)
+				for _, key := range []tea.KeyPressMsg{shiftUp, ctrlUp, keyHome, keyDown} {
+					plain, _ := pressKeys(m, key)
+					got, _ := pressKeys(m, locked(key))
+					if want := strings.Join(screen(plain), "\n"); strings.Join(screen(got), "\n") != want {
+						t.Errorf("at %d cells %s with the lock on shows\n%s\nwant\n%s", width, key, strings.Join(screen(got), "\n"), want)
+					}
+				}
+			}
+		})
+	}
 }

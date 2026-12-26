@@ -61,11 +61,12 @@ func TestSessionsFooter_NamesTheKeysOfWhatIsShown(t *testing.T) {
 			func(m *Model) { hideOne(m); m.sessionListMode = prefs.ModeByGroup },
 			"⏎ open   ␣ preview   s order   → fold   g groups   h hide   e edit project   n new   / find",
 		},
-		"nothing":       {func(m *Model) { m.applySessions(nil) }, "n new   t theme   q quit"},
-		"a filter open": {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "⏎ browse   esc clear"},
-		"no match":      {func(m *Model) { m.sessionList.filterTo("zz", list.Filtering) }, "esc clear"},
-		"a filter kept": {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ↑↓ move   esc clear"},
-		"picking":       {func(m *Model) { m.multiSelectMode = true }, "⏎ open   m pick   ␣ preview   ↑↓ move   esc cancel"},
+		"nothing":              {func(m *Model) { m.applySessions(nil) }, "n new   t theme   q quit"},
+		"a filter open":        {func(m *Model) { m.sessionList.filterTo("a", list.Filtering) }, "⏎ open   ↑↓ move   esc clear"},
+		"a pick's filter open": {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("a", list.Filtering) }, "⏎ browse   ↑↓ move   esc clear"},
+		"no match":             {func(m *Model) { m.sessionList.filterTo("zz", list.Filtering) }, "esc clear"},
+		"a filter kept":        {func(m *Model) { m.sessionList.filterTo("a", list.FilterApplied) }, "⏎ open   ↑↓ move   esc clear"},
+		"picking":              {func(m *Model) { m.multiSelectMode = true }, "⏎ open   m pick   ␣ preview   ↑↓ move   esc cancel"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := at(t, tt.change); got != tt.want {
@@ -96,9 +97,8 @@ func TestSessionsFooterHeight_SubtractedFromListBudget(t *testing.T) {
 	m.termHeight = h
 	m.applySessions(sessions)
 
-	footerH := m.sessionFooterHeight(m.contentWidth())
-	if footerH != 2 {
-		t.Errorf("condensed footer height = %d, want 2 (1px rule + single key row)", footerH)
+	if got := lipgloss.Height(renderSessionsFooter(nil, w, testDarkTheme(t), false)); footerRows != 2 || got != footerRows {
+		t.Errorf("the footer is %d rows and %d are reserved, want 2 (its rule and one row of keys)", got, footerRows)
 	}
 
 	if got := lipgloss.Height(m.viewSessionList()); got > h {

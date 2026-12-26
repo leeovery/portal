@@ -25,8 +25,10 @@ type newSession struct {
 	offered offeredFolders
 	list    cardList
 
-	start startAsked
-	note  cardNote
+	// starts numbers the sessions asked for, the last being start.
+	starts uint64
+	start  startAsked
+	note   cardNote
 }
 
 // startAsked is a session asked for: the folder, and gen, which tells it from
@@ -68,10 +70,17 @@ func (m *Model) openNewSession(text string) {
 	input := stillInput()
 	input.Focus()
 	input.SetValue(text)
-	m.newSession, m.reads = newSession{input: input, asOf: m.agesTime()}, m.reads.cleared()
+	m.newSession, m.reads = m.newSession.cleared(), m.reads.cleared()
+	m.newSession.input, m.newSession.asOf = input, m.agesTime()
 	m.newSession.list.ask()
 	m.readAliases()
 	m.openCard(modalNewSession)
+}
+
+// uncoverNewSession is the card shown again as one open over it closes.
+func (m *Model) uncoverNewSession() {
+	m.newSession.list.uncovered = true
+	m.readAliases()
 }
 
 func (m *Model) readAliases() {
@@ -89,6 +98,9 @@ func (m *Model) readAliases() {
 		}
 	}
 }
+
+// cleared is the card with nothing on it but how many sessions it has asked for.
+func (s newSession) cleared() newSession { return newSession{starts: s.starts} }
 
 func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 	pressed, isKey := msg.(tea.KeyPressMsg)
@@ -123,7 +135,7 @@ func (m Model) typeInNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
 	was := s.input.Value()
 	var cmd tea.Cmd
 	s.input, cmd = s.input.Update(msg)
-	if s.input.Value() != was {
+	if strings.TrimSpace(s.input.Value()) != strings.TrimSpace(was) {
 		s.list.ask()
 	}
 	return m, cmd
@@ -135,9 +147,9 @@ func (m Model) startChosen() (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	m.openGen++
+	m.newSession.starts++
 	s := &m.newSession
-	s.start = startAsked{dir: f.dir, gen: m.openGen, staged: m.bootstrapInFlight()}
+	s.start = startAsked{dir: f.dir, gen: m.newSession.starts, staged: m.bootstrapInFlight()}
 	if s.start.staged {
 		s.note = cardNote{text: startStagedNote}
 		return m, nil

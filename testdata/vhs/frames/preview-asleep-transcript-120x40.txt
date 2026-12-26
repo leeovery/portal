@@ -1,40 +1,40 @@
 
-  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-  │  ◉ preview tessera-proxy-Vb3kQw                                                                                  │
-  ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-  │  $ ./scripts/seed-fixtures --region north                                                                        │
-  │  seeding 14 orchards · 212 rows                                                                                  │
-  │  rows written: 212 · skipped: 0                                                                                  │
-  │  $ ./scripts/verify-ledger                                                                                       │
-  │  ledger balanced at 48,310 entries                                                                               │
-  │  $                                                                                                               │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  │                                                                                                                  │
-  ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-  │  ↑↓ session  ⏎ attach  ␣ back                                                                                    │
-  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  P O R T A L ▌   by state  by group  most recent                                                 3 running · 1 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
+    ASKING  1                                  ╭─ preview tessera-proxy-Vb3kQw ──────────────────────── z asleep 3m ─╮
+    ? orchard-pipeline-code-based         10m  │$ ./scripts/seed-fixtures --region north                             │
+                                               │seeding 14 orchards · 212 rows                                       │
+    FINISHED  1                                │rows written: 212 · skipped: 0                                       │
+    ✓ lumen-sync-engine                    1h  │$ ./scripts/verify-ledger                                            │
+                                               │ledger balanced at 48,310 entries                                    │
+    IDLE  1                                    │$                                                                    │
+    · kiln-relayx-explore                 31m  │                                                                     │
+                                               │                                                                     │
+    ASLEEP  1                                  │                                                                     │
+  ▌ z tessera-proxy-Vb3kQw                 3m  │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               │                                                                     │
+                                               ╰─────────────────────────────────────────────────────────────────────╯
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ close preview   s order   n new   z snooze   / find   m pick several                               ? help

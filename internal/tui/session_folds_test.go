@@ -171,6 +171,26 @@ func TestTheCursorGoesBackToASessionFoldedAway(t *testing.T) {
 	})
 }
 
+// With the cursor's session gone, the one after it is only where the cursor went:
+// folded away as it went, it doesn't take the cursor with it when it is back.
+func TestTheCursorIsNotANeighboursThatFoldedAway(t *testing.T) {
+	m, _, _ := byGroupModel(t)
+	m.moveSessionCursor("ledger")
+	above := idOf(m.sessionList.VisibleItems()[m.sessionList.Index()-1])
+	if above.kind != lineSession {
+		t.Fatalf("setup: %v is above ledger, want a session", above)
+	}
+	m.moveSessionCursor(above.key)
+	awake := without(orderedSessions(), above.key)
+	asleep := slices.Clone(awake)
+	i := slices.IndexFunc(asleep, func(s Session) bool { return s.Name == "ledger" })
+	asleep[i] = in(acmeAPI, asleepFor("ledger", 0))
+	m = listed(t, m, asleep)
+	requireOn(t, m, lineID{lineAsleep, "acme"})
+	m = listed(t, m, awake)
+	requireOn(t, m, lineID{lineAsleep, "acme"})
+}
+
 // What the picker opens folded is what was kept, by the groups' names, whatever
 // else has changed of the groups since.
 func TestFoldsAreRememberedByGroup(t *testing.T) {

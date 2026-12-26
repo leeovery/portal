@@ -32,7 +32,7 @@ func flashModelWithSessions(names ...string) Model {
 
 func TestSessionsView_NoFlashRow_WhenFlashTextEmpty(t *testing.T) {
 	m := flashModelWithSessions("alpha-row")
-	if got := bandSlotRowCount(m.View().Content); got != 0 {
+	if got := noticeSlotBandRows(m); got != 0 {
 		t.Errorf("%d band rows with no flash raised, want none", got)
 	}
 }
@@ -129,18 +129,6 @@ func TestSessionsView_OnlyOneFlashRowAdded(t *testing.T) {
 	}
 	if count != 1 {
 		t.Errorf("flash text occurrences: want 1, got %d", count)
-	}
-}
-
-func TestProjectsPage_FlashRendered(t *testing.T) {
-	m := flashModelWithSessions("alpha-row")
-	const flash = "__PROJECTS_PAGE_FLASH__"
-	m.setFlash(flash)
-	m.activePage = PageProjects
-
-	out := m.View().Content
-	if !strings.Contains(out, flash) {
-		t.Errorf("a flash raised on the Projects page must render there:\n%s", out)
 	}
 }
 

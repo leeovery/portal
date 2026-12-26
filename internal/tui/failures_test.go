@@ -30,9 +30,14 @@ type tickedPicker struct {
 
 func tickedCard(t *testing.T, store *memoryProjects) *tickedPicker {
 	t.Helper()
+	return ticked(t, cardOn(t, store, "api"))
+}
+
+func ticked(t *testing.T, m Model) *tickedPicker {
+	t.Helper()
 	// What still ticks ends before the bubble does.
 	t.Cleanup(func() { time.Sleep(time.Minute) })
-	return &tickedPicker{t: t, Model: cardOn(t, store, "api"), msgs: make(chan tea.Msg, 100)}
+	return &tickedPicker{t: t, Model: m, msgs: make(chan tea.Msg, 100)}
 }
 
 func (p *tickedPicker) send(msg tea.Msg) {
@@ -165,21 +170,50 @@ func TestFailuresAreSaidOneAfterTheOther(t *testing.T) {
 	})
 }
 
-// A preview has nowhere to say it, so it waits for the list.
+// The preview over the whole screen has nowhere to say it, so it waits for the list.
 func TestAFailureBehindAPreviewIsSaidOnceTheListIsBack(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &memoryProjects{catalog: groupedCatalog(), err: errDisk, held: make(chan struct{})}
 		p := tickedCard(t, store)
 		p.history = newPreviewHistory(keymapParityHistory{})
+		p.Model = resizedTo(t, p.Model, 73, 44)
 		p.press(keyEnter, press('2'), keyEnter, keyEsc, tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
-		if p.activePage != pagePreview {
-			t.Fatalf("on page %v, want the preview", p.activePage)
+		if !p.previewCovers() {
+			t.Fatalf("the preview doesn't have the screen:\n%s", drawn(p.Model))
 		}
 		close(store.held)
 		p.after(10 * time.Second)
 		p.press(keyEsc)
-		if p.activePage != PageSessions || !p.says("couldn't rename api") || p.owed() != 1 {
-			t.Errorf("back on page %v %d are owed, and it draws:\n%s", p.activePage, p.owed(), drawn(p.Model))
+		if p.previewCovers() || !p.says("couldn't rename api") || p.owed() != 1 {
+			t.Errorf("back on the list %d are owed, and it draws:\n%s", p.owed(), drawn(p.Model))
+		}
+	})
+}
+
+// The band over the list goes by itself, and a tap may be on its way.
+func TestATapAsAToldFailureGoesOpensWhatTheUserSaw(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, store := hidingList(t)
+		store.err = errDisk
+		close(store.held)
+		p := ticked(t, m)
+		p.press(keyH)
+		if !p.says(errDisk.Error()) {
+			t.Fatalf("the list doesn't say why Lumen is still there:\n%s", drawn(p.Model))
+		}
+		row := func() int { return p.firstListRow() + screenRow(t, p.Model, "schema") }
+		was := row()
+		p.press(down())
+		p.after(3 * time.Second)
+		if p.says(errDisk.Error()) || row() == was {
+			t.Fatalf("the band is up still, or gone with the list where it was:\n%s", drawn(p.Model))
+		}
+		if m, _ := tapAt(t, p.Model, was); m.Selected() != "schema" {
+			t.Errorf("the tap opened %q, want schema, which was there", m.Selected())
+		}
+		p.after(moveSettle)
+		if m, _ := tapAt(t, p.Model, was); m.Selected() == "schema" {
+			t.Error("a tap once the list had stood a moment opened schema, which has moved")
 		}
 	})
 }

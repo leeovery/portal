@@ -17,7 +17,7 @@ func coldTUIModel(t *testing.T, sessions []Session) tea.Model {
 	t.Helper()
 	lister := postloadStubLister{sessions: sessions}
 	receiver := func() tea.Msg { return nil }
-	m := New(lister, WithBootstrapping(receiver))
+	m := New(lister, WithBootstrapping(receiver), WithSessionCreator(&recordingCreator{}))
 	var model tea.Model = m
 	model, _ = model.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	return model
@@ -124,7 +124,7 @@ func TestColdTUIWarnings_StayUntilEsc(t *testing.T) {
 
 	t.Run("no other key, and no clear, takes them down", func(t *testing.T) {
 		m := warned(t)
-		for _, key := range []tea.KeyPressMsg{{Code: tea.KeyDown}, keyRune('s'), keyRune('x'), keyRune('x')} {
+		for _, key := range []tea.KeyPressMsg{{Code: tea.KeyDown}, keyRune('s'), keyRune('n'), keyEsc} {
 			m, _ = pressKeys(m, key)
 			assertBand(t, m, "saver is down")
 		}
@@ -135,25 +135,20 @@ func TestColdTUIWarnings_StayUntilEsc(t *testing.T) {
 		}
 	})
 
-	for _, page := range []string{"sessions", "projects"} {
-		t.Run("Esc dismisses them and does nothing more, on the "+page+" page", func(t *testing.T) {
-			m := warned(t)
-			if page == "projects" {
-				m, _ = pressKeys(m, keyRune('x'))
-			}
-			m, cmd := pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEscape})
-			assertBand(t, m, "")
-			if cmd != nil {
-				t.Errorf("the Esc that dismissed them ran %T too", cmd())
-			}
-			if got := m.WarningsOwedAtTeardown(); len(got) != 0 {
-				t.Errorf("owed at teardown %+v, want nothing once dismissed", got)
-			}
-			if _, cmd = pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEscape}); !isQuitCmd(cmd) {
-				t.Error("a second Esc must quit, as with no warning")
-			}
-		})
-	}
+	t.Run("Esc dismisses them and does nothing more", func(t *testing.T) {
+		m := warned(t)
+		m, cmd := pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEscape})
+		assertBand(t, m, "")
+		if cmd != nil {
+			t.Errorf("the Esc that dismissed them ran %T too", cmd())
+		}
+		if got := m.WarningsOwedAtTeardown(); len(got) != 0 {
+			t.Errorf("owed at teardown %+v, want nothing once dismissed", got)
+		}
+		if _, cmd = pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEscape}); !isQuitCmd(cmd) {
+			t.Error("a second Esc must quit, as with no warning")
+		}
+	})
 
 	t.Run("a flash shows over them, and they show again once it goes", func(t *testing.T) {
 		for name, clear := range map[string]tea.Msg{"its clear": nil, "Esc": tea.KeyPressMsg{Code: tea.KeyEscape}} {
@@ -172,14 +167,10 @@ func TestColdTUIWarnings_StayUntilEsc(t *testing.T) {
 	})
 }
 
-// assertBand checks what the page on show has in its notice band, "" for none.
+// assertBand checks what the notice band says, "" for none.
 func assertBand(t *testing.T, m Model, want string) {
 	t.Helper()
-	band := m.activeNoticeBand
-	if m.activePage == PageProjects {
-		band = m.activeProjectNoticeBand
-	}
-	if _, message, _ := band(); message.text != want {
+	if _, message, _ := m.activeNoticeBand(); message.text != want {
 		t.Errorf("the notice band says %q, want %q", message, want)
 	}
 }
@@ -241,25 +232,17 @@ func warnedAt(t *testing.T, w, h int) Model {
 }
 
 func TestColdTUIWarnings_FitThePageAndSayHowToDismissThem(t *testing.T) {
-	for _, page := range []string{"sessions", "projects"} {
-		t.Run("cut on a short "+page+" page, saying how many more there are", func(t *testing.T) {
-			m := warnedAt(t, 138, 15)
-			rows, footer := []string{"alpha", "bravo"}, "open"
-			if page == "projects" {
-				m, _ = pressKeys(m, keyRune('x'))
-				rows, footer = []string{"api"}, "new session"
+	t.Run("cut on a short page, saying how many more there are", func(t *testing.T) {
+		view := ansi.Strip(warnedAt(t, 138, 15).View().Content)
+		for _, want := range []string{"alpha", "bravo", "open", "the saver is down", "+1 more · esc dismiss"} {
+			if !strings.Contains(view, want) {
+				t.Errorf("the page lacks %q:\n%s", want, view)
 			}
-			view := ansi.Strip(m.View().Content)
-			for _, want := range append(rows, footer, "the saver is down", "+1 more · esc dismiss") {
-				if !strings.Contains(view, want) {
-					t.Errorf("the page lacks %q:\n%s", want, view)
-				}
-			}
-			if got := strings.Count(view, "\n") + 1; got != 15 {
-				t.Errorf("the page draws %d rows, want 15", got)
-			}
-		})
-	}
+		}
+		if got := strings.Count(view, "\n") + 1; got != 15 {
+			t.Errorf("the page draws %d rows, want 15", got)
+		}
+	})
 
 	t.Run("whole where there is room", func(t *testing.T) {
 		view := ansi.Strip(warnedAt(t, 100, 30).View().Content)

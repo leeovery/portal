@@ -79,24 +79,19 @@ func designedBreaks() []knownBreak {
 			fixture: "loading-screen", rule: ruleChrome, class: byDesign, sizes: slices.Concat(sizesOf(sweptWidths, 12), sizesOf(sweptWidths[2:], 15)),
 			why: "the loading page has no header: it centres its block, which reaches the header's row once the terminal is shorter than it",
 		},
-		{
-			fixture: "projects", rule: ruleChrome, class: byDesign, sizes: sizesOf(sweptWidths, 12),
-			why: "below 13 rows the Projects page can't hold one two-line project row, its pagination dots and its footer; a project row is two lines by design",
-		},
 	}
 }
 
 // extremeBreaks are the breaks that fall only at extreme sizes.
 func extremeBreaks() []knownBreak {
-	const noRoom = "20 cells wide, a state's heading leaves no room for how many are below"
 	return []knownBreak{
-		{fixture: "sessions-by-state", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:11]...)},
-		{fixture: "sessions-few", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:6]...)},
-		{fixture: "sessions-startup-warnings", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:6]...)},
-		{fixture: "theme-panel-adaptive-pair", rule: ruleMore, class: extreme, why: noRoom, sizes: sizesOf([]int{20}, sweptHeights[2:7]...)},
 		{
 			fixture: "theme-panel-adaptive-pair", rule: ruleCursor, class: extreme, sizes: append(sizesOf(slices.DeleteFunc(slices.Clone(sweptWidths), func(w int) bool { return w == 40 }), 8), "20x10", "20x12"),
 			why: "the notice band that closes the panel, too short or too narrow, takes every row the list had, the cursor's among them",
+		},
+		{
+			fixture: "theme-panel-adaptive-pair", rule: ruleMore, class: extreme, sizes: []string{"20x12"},
+			why: "the same band leaves the list no row to say anything on",
 		},
 	}
 }
@@ -287,7 +282,7 @@ func TestAKnownBreakPassesWhereItBreaksAndFailsWhereItsCleared(t *testing.T) {
 	known := []knownBreak{
 		{fixture: "sessions-few", rule: ruleFits, class: extreme, sizes: []string{"20x8"}},
 		{fixture: "sessions-few", rule: ruleChrome, class: owedAFix, sizes: []string{"73x61"}},
-		{fixture: "projects", rule: ruleCursor, class: owedAFix, sizes: []string{"73x61"}},
+		{fixture: "sessions-by-group", rule: ruleCursor, class: owedAFix, sizes: []string{"73x61"}},
 	}
 	fits, chrome, cursor := sweepBreak{rule: ruleFits}, sweepBreak{rule: ruleChrome}, sweepBreak{rule: ruleCursor}
 	for _, tt := range []struct {
@@ -300,7 +295,7 @@ func TestAKnownBreakPassesWhereItBreaksAndFailsWhereItsCleared(t *testing.T) {
 		{name: "breaking what's known and more", fixture: "sessions-few", at: "73x61", found: []sweepBreak{chrome, cursor}, unknown: []sweepBreak{cursor}},
 		{name: "breaking what's known elsewhere", fixture: "sessions-few", at: "108x24", found: []sweepBreak{fits}, unknown: []sweepBreak{fits}},
 		{name: "breaking what another drawing is known for", fixture: "sessions-few", at: "73x61", found: []sweepBreak{chrome, cursor}, unknown: []sweepBreak{cursor}},
-		{name: "breaking another rule than what's known", fixture: "projects", at: "73x61", found: []sweepBreak{fits}, unknown: []sweepBreak{fits}, cleared: []sweepRuleName{ruleCursor}},
+		{name: "breaking another rule than what's known", fixture: "sessions-by-group", at: "73x61", found: []sweepBreak{fits}, unknown: []sweepBreak{fits}, cleared: []sweepRuleName{ruleCursor}},
 		{name: "no longer breaking what's known", fixture: "sessions-few", at: "20x8", cleared: []sweepRuleName{ruleFits}},
 		{name: "breaking nothing, with nothing known", fixture: "sessions-few", at: "108x24"},
 	} {

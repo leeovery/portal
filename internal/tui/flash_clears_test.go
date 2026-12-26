@@ -29,9 +29,6 @@ func TestEveryFlashClearsAfterThreeSeconds(t *testing.T) {
 	failed := []spawn.WindowResult{{Session: "alpha", Ack: spawn.AckFailed, Result: spawn.SpawnFailed("boom")}}
 
 	for name, raise := range map[string]func(t *testing.T) (tea.Model, tea.Cmd){
-		"a mint that failed": func(t *testing.T) (tea.Model, tea.Cmd) {
-			return opened(t).Update(sessionCreateErrMsg{Err: errors.New("boom")})
-		},
 		"a burst that never started": func(t *testing.T) (tea.Model, tea.Cmd) {
 			return marked(t).Update(spawnCompleteMsg{Err: errors.New("boom")})
 		},

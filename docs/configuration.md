@@ -38,7 +38,7 @@ Path aliases, `key=value`, one per line. `xctl alias` writes it, changing only t
 
 Remembered project directories, with their names, and your [groups](picker.md#groups): each one's name and linked folders, and the projects it is set on. Projects are added automatically when you create new sessions, and those whose directory is gone are pruned hourly by the daemon, as the picker opens, and by `xctl doctor --fix`. One on a disk under `/Volumes` that isn't mounted now is kept; a disk mounted anywhere else can't be told from a directory that's gone. A prune leaves groups and their folders alone. [Edit a project](picker.md#editing-a-project) in the picker, and change groups with [`xctl group`](commands.md#xctl-group).
 
-A new session in a remembered project is named from the project's name, and never changes it. Portal won't write to a `projects.json` it can't make sense of, whether the JSON is broken or a field isn't what it expects: sessions still open, the picker's Projects page and new-session card say so, [`xctl doctor`](troubleshooting.md#stale-projects) says why, and nothing is remembered until you mend it.
+A new session in a remembered project is named from the project's name, and never changes it. Portal won't write to a `projects.json` it can't make sense of, whether the JSON is broken or a field isn't what it expects: sessions still open, the picker's new-session card says so, [`xctl doctor`](troubleshooting.md#stale-projects) says why, and nothing is remembered until you mend it.
 
 Portal creates an empty `projects.json.lock` beside it on the first change, which it locks to keep concurrent writers from overwriting each other, and never removes.
 
@@ -59,6 +59,7 @@ UI preferences:
 | Key | What it holds |
 |---|---|
 | `session_list_mode` | the session list's [order](picker.md#the-session-list) last used: `by-state`, `by-group` or `most-recent` |
+| `preview_open` | whether you left the [preview](picker.md#scrollback-preview) open beside the list |
 | `folds` | the groups you have [folded](picker.md#by-group), and those whose sleeping sessions you have opened |
 | `theme`, or `theme_light` / `theme_dark` | a pinned theme, or the light/dark pair; see [Theme](#theme) |
 | `resume_mode` | `eager` or `lazy`: the install-wide default a resume hook that names no mode of its own inherits; see [Lazy or eager](resume.md#lazy-or-eager) |
@@ -79,12 +80,13 @@ Saved sessions and scrollback for automatic restoration on reboot. It holds:
 
 | Entry | What it is |
 |---|---|
-| `sessions.json` | the session index: each session's label, directories, project and creation |
+| `sessions.json` | the session index: each session's label, directories, project and creation, and when a restart or a crash last stopped them |
 | `scrollback/*.bin` | each session's saved scrollback, a file per creation |
 | `scrollback/*.screen` | the last screen of a full-screen program a session was running, for its [preview](picker.md#scrollback-preview), a file per creation |
 | `agents.json` | what each session's agent, and each part of its work, last [said it was doing](how-it-works.md#hearing-agents), since when, and which process said so |
 | `looked/` | when you last opened or left each session |
 | `daemon.pid`, `daemon.version` | liveness markers |
+| `saver-seen` | when the save daemon last saw your sessions running, and the id of the boot it was in |
 | `bootstrapped` | the record that the last bootstrap finished |
 | `zmx-dir` | the zmx directory this state belongs to; see [The zmx directory](how-it-works.md#the-zmx-directory) |
 | `restoring`, `hydrating/`, `snoozing/` | flags |

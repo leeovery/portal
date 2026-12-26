@@ -61,7 +61,7 @@ func (m Model) workOutOffered() offeredFolders {
 	name, group := 0, 0
 	for _, f := range known {
 		name = max(name, ansi.StringWidth(f.name))
-		group = max(group, ansi.StringWidth(m.projectIndex.Group(f.placed)))
+		group = max(group, ansi.StringWidth(m.places.index.Group(f.placed)))
 	}
 	o := offeredOf(m.startFolders(known))
 	o.name, o.group = name, group
@@ -84,7 +84,7 @@ func (m Model) startFolders(known []startFolder) []startFolder {
 	if text == "" {
 		hidden := m.hiddenGroups()
 		return slices.DeleteFunc(known, func(f startFolder) bool {
-			return f.named || !f.here && slices.Contains(hidden, m.projectIndex.Group(f.placed))
+			return f.named || !f.here && slices.Contains(hidden, m.places.index.Group(f.placed))
 		})
 	}
 	var exact, matched []startFolder
@@ -104,7 +104,7 @@ func (m Model) startFolders(known []startFolder) []startFolder {
 func (m Model) knownFolders() []startFolder {
 	var known []startFolder
 	if m.cwd != "" {
-		f := m.folderIn(m.cwd, cmp.Or(m.foundDirs[m.cwd], m.cwd))
+		f := m.folderIn(m.cwd, cmp.Or(m.places.found[m.cwd], m.cwd))
 		f.here = true
 		known = append(known, f)
 	}
@@ -131,7 +131,7 @@ func (m Model) told(f startFolder) startFolder {
 
 // folderIn is the folder dir, in the project at projectDir.
 func (m Model) folderIn(dir, projectDir string) startFolder {
-	stored, _, _ := m.projectIndex.Match(projectDir)
+	stored, _, _ := m.places.index.Match(projectDir)
 	return startFolder{dir: dir, name: cmp.Or(stored.Name, project.DefaultName(projectDir)), key: m.keyOf(dir), placed: projectDir, used: stored.LastUsed}
 }
 
@@ -157,7 +157,7 @@ func (m Model) aliasesByFolder() map[string][]string {
 // or any of its names.
 func (m Model) matches(f startFolder, names []string, want string) bool {
 	has := func(s string) bool { return strings.Contains(strings.ToLower(s), want) }
-	return slices.ContainsFunc(names, has) || has(f.dir) || has(m.shortDir(f.dir)) || has(m.projectIndex.Group(f.placed))
+	return slices.ContainsFunc(names, has) || has(f.dir) || has(m.shortDir(f.dir)) || has(m.places.index.Group(f.placed))
 }
 
 func (m Model) shortDir(dir string) string { return resolver.AbbreviateHome(m.home, dir) }
@@ -273,11 +273,11 @@ func (m Model) drawStart(row *rowCells, f startFolder, at startColumns) {
 	row.putWithin(before(at.group), name, oneLine(label))
 	if at.group > 0 && at.group < edge {
 		row.to(at.group)
-		row.putWithin(before(at.folder), group, m.projectIndex.Group(f.placed))
+		row.putWithin(before(at.folder), group, m.places.index.Group(f.placed))
 	}
 	if at.folder > 0 && at.folder < edge {
 		row.to(at.folder)
-		row.put(folder, cutAtStart(oneLine(m.shortDir(f.dir)), edge-row.at))
+		row.put(folder, endOf(oneLine(m.shortDir(f.dir)), edge-row.at))
 	}
 	row.endBy(last, end)
 }
@@ -303,17 +303,4 @@ func (m Model) nameShared(f startFolder) bool {
 	return slices.ContainsFunc(m.catalog.Projects, func(p project.Project) bool {
 		return p.Name == f.name && m.keyOf(p.Path) != m.keyOf(f.dir)
 	})
-}
-
-// cutAtStart is text in no more than room cells, its end kept: that is what tells
-// a folder from those beside it.
-func cutAtStart(text string, room int) string {
-	over := ansi.StringWidth(text) - room
-	if over <= 0 {
-		return text
-	}
-	if room <= 0 {
-		return ""
-	}
-	return ansi.TruncateLeft(text, over+1, "…")
 }

@@ -79,9 +79,7 @@ func TestPreviewHeaderShowsTheLabel(t *testing.T) {
 		t.Errorf("history read for %v, want the session's name", got)
 	}
 
-	updated, step := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	updated, read := asModel(t, updated).Update(step())
-	m = landRead(t, asModel(t, updated), read)
+	m = stepPreview(t, m, tea.KeyPressMsg{Code: tea.KeyDown})
 	if header := previewHeaderLine(t, m); !strings.Contains(header, "landing page") {
 		t.Errorf("stepped preview header = %q, want the next session's label", header)
 	}
@@ -93,7 +91,7 @@ func TestPreviewHeaderShowsTheLabel(t *testing.T) {
 func previewHeaderLine(t *testing.T, m Model) string {
 	t.Helper()
 	for line := range strings.SplitSeq(ansi.Strip(m.View().Content), "\n") {
-		if strings.Contains(line, previewMarker) {
+		if strings.Contains(line, strings.TrimSpace(previewTitle)) {
 			return line
 		}
 	}

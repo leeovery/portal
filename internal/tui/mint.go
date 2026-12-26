@@ -8,7 +8,7 @@ import (
 )
 
 // SessionCreatedMsg is a session made. start is the card's own number for the one
-// it asked for, zero for one asked for elsewhere.
+// it asked for.
 type SessionCreatedMsg struct {
 	SessionName string
 	start       uint64
@@ -25,7 +25,7 @@ type sessionCreateErrMsg struct {
 // runs all the same, and is listed.
 func (m Model) landCreated(msg SessionCreatedMsg) (Model, tea.Cmd) {
 	m.startEnded(msg.begun)
-	if msg.start != 0 && !m.startWanted(msg.start) {
+	if !m.startWanted(msg.start) {
 		return m, m.fetchSessionsCmd()
 	}
 	m.selected, m.listErr = msg.SessionName, nil
@@ -48,7 +48,7 @@ func (m Model) mintFailed(msg sessionCreateErrMsg) (Model, tea.Cmd) {
 		}
 	}
 	err := notStarted(msg.Err)
-	if msg.start != 0 && !m.startWanted(msg.start) {
+	if !m.startWanted(msg.start) {
 		m.failures.add(err)
 		return m, nil
 	}

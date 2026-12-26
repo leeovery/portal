@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   by state  by group  most recent                                                40 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+  ▌ Your sessions stopped at 08:12. Everything is asleep until you open it.
+
+    RUNNING BEFORE THEY STOPPED  16
+  ▌ z duplicate invoices                     harbour/api                    was asking                 4m
+    z new look for settings                  atelier                        was asking                12m
+    z checkout on small screens              orchard/shop                   was asking                 1h
+    z move secrets out of the cluster        harbour/infra                  was finished              22m
+    z cut the start-up time                  quill                          was finished              35m
+    z compare the two models                 orchard/data                   was finished               2h
+    z why messages arrive twice              relay                          was finished               3h
+    z shape the importer                     tessera                        was working                1m
+    z worker shutdown breaks jobs            harbour/api                    was working                3m
+    z sign-in redirects twice                harbour/web                    was working               11m
+    z tidy the shell setup                   kiln                           was working               26m
+    z upgrade the engine                     harbour/workflows              was idle                   2h
+    z pick the icons                         loom                           was idle                   4h
+    z booking calendar                       lumen/web                      was idle                   5h
+    z reading list                           marlow                         was idle                   6h
+    z dev server                             sundial                        was a shell                2m
+
+    ASLEEP BEFORE THAT  24                                                                       ▼ 8 more
+    z cost alert overnight                   harbour/infra                                             1d
+    z fix the feed                           pebble                                                    1d
+    z resize the node pool                   harbour/k8s                                               2d
+    z photo uploads                          orchard/shop                                              2d
+    z release notes                          foxglove                                                  2d
+    z sync conflicts                         tessera                                                   2d
+    z retry failed webhooks                  harbour/api                                               3d
+    z new billing page                       harbour/web                                               3d
+    z usage page                             relay                                                     3d
+    z on-call runbook                        harbour/docs                                              4d
+    z opening hours                          lumen/web                                                 4d
+    z weather widget                         thicket                                                   4d
+    z rate limits per key                    harbour/api                                               5d
+    z search ranking                         orchard/lab                                               5d
+    z print styles                           quill                                                     5d
+    z restore drill                          harbour/infra                                             6d
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ preview   s order   n new   z snooze   / find   m pick several                         ? help

@@ -69,7 +69,7 @@ func (m Model) refetchSessionsAfterRestore() tea.Cmd {
 
 // It deliberately leaves sessionsLoaded false: the loading page runs only
 // behind a bootstrap's receiver, so its listing predates the restore, and
-// deciding the landing page here would latch defaultPageEvaluated against it,
+// settling what it opens with here would latch openingSettled against it,
 // where the post-restore refetch could never re-decide. That refetch's
 // landing opens a pending kill prompt.
 func (m *Model) transitionFromLoading() {
@@ -97,7 +97,7 @@ func (m Model) dismissLoadingGate() (Model, tea.Cmd) {
 func (m Model) completeLoadingDismissal() (Model, tea.Cmd) {
 	m.transitionFromLoading()
 	// The start-up warnings now show in the page's band, which its budget counts.
-	(&m).resyncPageLayouts()
+	(&m).resyncLayout()
 	cmd := tea.Batch(m.refetchSessionsAfterRestore(), m.maybeDispatchDetectionCmd())
 	return m, cmd
 }

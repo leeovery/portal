@@ -39,6 +39,9 @@ type Fixture struct {
 	cwd         string
 	initialMode prefs.SessionListMode
 	folds       prefs.Folds
+	// stop is the sessions' last stop, which the list tells of until it's
+	// answered.
+	stop tui.Stop
 	// search non-nil opens the picker as a session search did, with the term
 	// committed as the list's filter.
 	search *tui.SearchForm
@@ -73,7 +76,9 @@ type Fixture struct {
 	initialGoneFlagged       []string
 	// The in-burst Opening band as (done, total).
 	initialBurstOpening [2]int
-	initialFlash        string
+	// initialOpening is the session whose open is taking long.
+	initialOpening string
+	initialFlash   string
 	// startupWarnings are what a bootstrap behind the loading page left.
 	startupWarnings []tui.BootstrapWarning
 	command         []string
@@ -81,7 +86,9 @@ type Fixture struct {
 	historyFile     string
 	// transcripts are what was saved for a session, by its name, which an
 	// asleep session's preview shows, there being no History of it.
-	transcripts   map[string]string
+	transcripts map[string]string
+	// previewOpen has the preview left open beside the list by a picker before.
+	previewOpen   bool
 	loadingEvents []tui.BootstrapProgressMsg
 	fatalEvent    tui.BootstrapFatalMsg
 	// Tapes are scaffolding and do not live in the repository, so the post-load
@@ -116,6 +123,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		Creator:       fakeCreator{},
 		ProjectStore:  store,
 		GroupEditor:   store,
+		StopKeeper:    &fakeStopKeeper{stop: f.stop},
 		AgesAsOf:      fixtureClock,
 		Folds:         f.folds,
 		ProjectEditor: f.projectEditor,
@@ -123,6 +131,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		Folders:       f.folders,
 		History:       fakeHistory{content: f.history, file: f.historyFile, asleep: f.Lister.asleep()},
 		Transcripts:   f.transcriptReader(),
+		PreviewOpen:   f.previewOpen,
 		// DirRunner stays nil, so the git fallback resolves nothing and a
 		// fixture session carrying no recorded directory groups into the
 		// sessions in no group; ModePersister and FoldPersister stay nil, so an order or
@@ -146,6 +155,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 			Detection:         f.initialDetection,
 			GoneFlagged:       f.initialGoneFlagged,
 			BurstOpening:      f.initialBurstOpening,
+			Opening:           f.initialOpening,
 			Flash:             f.initialFlash,
 			TakenEnded:        f.initialTakenEnded,
 			StartupWarnings:   f.startupWarnings,
@@ -187,7 +197,7 @@ func (f *Fixture) Name() string { return f.name }
 // names its own fixture, so a builder's name cannot be reachable by one lookup
 // and absent from the other.
 func fixtureBuilders() []func() *Fixture {
-	return []func() *Fixture{
+	return append([]func() *Fixture{
 		sessionsByStateFixture,
 		sessionsByStatePhoneFixture,
 		sessionsByStateWideFixture,
@@ -205,6 +215,14 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsRenameRefusedLabelFixture,
 		sessionsHelpFixture,
 		sessionsFilteringFixture,
+		sessionsNoMatchesFixture,
+		sessionsFindingFixture,
+		sessionsFindingPhoneFixture,
+		sessionsFindingNothingFixture,
+		sessionsRestartedFixture,
+		sessionsRestartedPhoneFixture,
+		sessionsRestartedEagerFixture,
+		sessionsStoppedFixture,
 		sessionsKillConfirmFixture,
 		sessionsKillAskFixture,
 		sessionsSnoozeAskFixture,
@@ -217,12 +235,11 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsUnsupportedNullFixture,
 		sessionsMultiSelectPreflightAbortFixture,
 		sessionsBurstOpeningFixture,
+		sessionsOpeningFixture,
 		sessionsNoGroupsSignpostFixture,
 		sessionsSearchResultsFixture,
 		sessionsSearchHomeFixture,
 		sessionsNotAnsweringFixture,
-		projectsFixture,
-		projectsUnreadableFixture,
 		newSessionFixture,
 		newSessionPhoneFixture,
 		newSessionNarrowFixture,
@@ -262,7 +279,6 @@ func fixtureBuilders() []func() *Fixture {
 		themePanelDirUnreadableFixture,
 		themePanelNarrowFixture,
 		themePanelPaginatedFixture,
-		themePanelProjectsFixture,
 		themePanelCommitFailedFixture,
 		themePanelMinHeightMessageFixture,
 		previewScreenFixture,
@@ -273,7 +289,7 @@ func fixtureBuilders() []func() *Fixture {
 		previewAsleepNothingSavedFixture,
 		loadingScreenFixture,
 		loadingErrorFixture,
-	}
+	}, previewFixtures()...)
 }
 
 func FixtureByName(name string) (*Fixture, error) {
@@ -401,20 +417,26 @@ func sessionsHelpFixture() *Fixture {
 }
 
 // The term is typed, not committed: the frame is the filter input still taking
-// keys, with the rows it has narrowed to beneath. The list narrows on the
-// command a keystroke returns, so without the last key's read landing every row
-// still shows.
+// keys, with the rows it has narrowed to beneath.
 func sessionsFilteringFixture() *Fixture {
 	fx := sessionsFewFixture()
 	fx.name = "sessions-filtering"
-	fx.captureKeys = slices.Concat([]tea.KeyPressMsg{keyRune('/')}, keysTyping(sessionsFilteringTerm))
-	fx.landsLastKeyRead = true
+	fx.captureKeys = finding(sessionsFilteringTerm)
 	return fx
 }
 
 // Matches the three relay sessions, one of them mid-name, and nothing else of
 // the fixture's.
 const sessionsFilteringTerm = "relay"
+
+// A filter nothing matches, too long for the list beside an open preview, whose
+// width all that stands in for the rows keeps to.
+func sessionsNoMatchesFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.frame, fx.previewOpen = "sessions-no-matches", tabletSize, true
+	fx.captureKeys = slices.Concat([]tea.KeyPressMsg{keyRune('/')}, keysTyping("something nobody has called anything yet, long as this one gets"))
+	return fx
+}
 
 func keysTyping(s string) []tea.KeyPressMsg {
 	keys := make([]tea.KeyPressMsg, 0, len(s))
@@ -522,6 +544,14 @@ func sessionsMultiSelectPreflightAbortFixture() *Fixture {
 	}
 	fx.initialCursor = "kiln-relayx-explore"
 	fx.initialGoneFlagged = []string{"kiln-relayx-explore"}
+	return fx
+}
+
+// An asleep session that is taking a while to come back.
+func sessionsOpeningFixture() *Fixture {
+	const slow = "cost alert overnight"
+	fx := sessionsByStateFixture()
+	fx.name, fx.initialCursor, fx.initialOpening = "sessions-opening", slow, slow
 	return fx
 }
 
@@ -869,75 +899,6 @@ func themePanelPaginatedEntries() []theme.Entry {
 		entries = append(entries, themePanelDirEntry(slug+theme.FileExtension, slug))
 	}
 	return entries
-}
-
-// The overlay cuts the Projects page mid-label deliberately: the page beneath
-// is composed at the unreduced content width and not re-laid-out. Capture with
-// `--theme nord`, the row the open anchors the cursor to.
-func themePanelProjectsFixture() *Fixture {
-	fx := projectsFixture()
-	fx.name = "theme-panel-projects"
-	pair := themePanelAdaptivePairFixture()
-	fx.themeKeys = pair.themeKeys
-	fx.themeEnumeration = pair.themeEnumeration
-	fx.themeUnion = themePanelUnionFrom(fx.themeEnumeration, fx.themeKeys)
-	fx.themeSlots = pair.themeSlots
-	fx.initialThemeCursor = pair.initialThemeCursor
-	fx.captureKeys = []tea.KeyPressMsg{keyRune('x'), keyRune('t')}
-	return fx
-}
-
-// Opens on Sessions (the production no-arg default); `x` reaches the Projects
-// page the capture is of.
-func projectsFixture() *Fixture {
-	sessions := []tui.Session{
-		{Name: "orchard-pipeline-code-based", Dir: "/home/user/code/orchard-pipeline"},
-		{Name: "portal", Dir: "/home/user/code/portal"},
-		{Name: "relayx-3RJDWA", Dir: "/home/user/code/loom/relayx"},
-	}
-
-	relayPath := "/home/user/code/loom/relayv1/relay-v1-api"
-	projects := []project.Project{
-		{Name: "relay-v1-api", Path: relayPath, Group: "Loom"},
-		{Name: "portal", Path: "/home/user/code/portal"},
-		{Name: "sorrel", Path: "/home/user/code/sorrel"},
-		{Name: "bramble", Path: "/home/user/code/bramble"},
-		{Name: "orchard-pipeline", Path: "/home/user/code/orchard-pipeline"},
-		{Name: "user", Path: "/home/user"},
-		{Name: "relayx", Path: "/home/user/code/loom/relayx"},
-		{Name: "atelier-web", Path: "/home/user/code/atelier/atelier-web"},
-		{Name: "lumen", Path: "/home/user/code/lumen"},
-		{Name: "tessera-proxy", Path: "/home/user/code/tessera"},
-		{Name: "kiln-aws-migration", Path: "/home/user/code/kiln"},
-		{Name: "quill", Path: "/home/user/code/quill"},
-		{Name: "loom", Path: "/home/user/code/loom"},
-		{Name: "lumen-sync-engine", Path: "/home/user/code/lumen-sync"},
-	}
-
-	return &Fixture{
-		name:          "projects",
-		Lister:        &fakeLister{sessions: atWork(sessions)},
-		projectStore:  &fakeProjectStore{projects: projects},
-		projectEditor: fakeProjectEditor{},
-		aliasEditor: fakeAliasEditor{aliases: map[string]string{
-			"rapi": relayPath,
-			"v1":   relayPath,
-			"loom": "/home/user/code/loom",
-		}},
-		initialMode: prefs.ModeByState,
-		captureKeys: []tea.KeyPressMsg{keyRune('x')},
-	}
-}
-
-// With zero sessions the default-page rule lands on Projects by itself.
-func projectsUnreadableFixture() *Fixture {
-	return &Fixture{
-		name:         "projects-unreadable",
-		Lister:       &fakeLister{sessions: nil},
-		projectStore: &fakeProjectStore{err: project.ErrMalformed},
-		initialMode:  prefs.ModeByState,
-		captureKeys:  []tea.KeyPressMsg{keyRune('x')},
-	}
 }
 
 // The history stays generic terminal output: no fixture may reference a

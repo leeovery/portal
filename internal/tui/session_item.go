@@ -2,10 +2,8 @@ package tui
 
 import (
 	"cmp"
-	"strings"
 
 	"github.com/leeovery/portal/internal/project"
-	"github.com/leeovery/portal/internal/resolver"
 )
 
 // The sessions list's items: what its cursor can rest on. A session's row is
@@ -21,12 +19,9 @@ type SessionItem struct {
 	Home string
 }
 
-// FilterValue is the session's search fields flattened for the picker's own
-// fuzzy rule, which narrows on one string. The name leads, so a query typed
-// against a row reads left to right as the row does.
-func (i SessionItem) FilterValue() string {
-	return strings.Join(resolver.SearchFields(i.Home, i.Session.SearchSubject()), " ")
-}
+// FilterValue is empty, as every item's is: the list finds by its own rule
+// (session_find.go).
+func (SessionItem) FilterValue() string { return "" }
 
 // GroupItem is a group's heading when the list goes by group.
 type GroupItem struct {

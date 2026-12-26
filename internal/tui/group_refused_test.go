@@ -678,14 +678,14 @@ func TestAGroupBeingMadeIsNoneYet(t *testing.T) {
 	})
 }
 
-func TestARefusedKeyIsSaidWithinTheProjectsPage(t *testing.T) {
+func TestARefusedKeyIsSaidWithinTheList(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := contest(t)
-		c.loomHere()
-		c.activePage = PageProjects
-		c.putLoomInNew("acme")
-		c.press(keyEnter, keyEsc)
-		if again := resizedTo(c.T, c.Model, 108, 44); !strings.Contains(drawn(c.Model), "Still saving loom's group…") || drawn(again) != drawn(c.Model) {
+		c.renameToQuay()
+		c.press(keyEsc, keyEsc)
+		c.byGroup("harbour", strings.Fields(strings.Repeat("harbour/api ", 60))...)
+		c.press(press('h'))
+		if again := resizedTo(c.T, c.Model, 108, 44); !strings.Contains(drawn(c.Model), "Still saving harbour's new name…") || drawn(again) != drawn(c.Model) {
 			c.Errorf("the page is\n%s\nwant\n%s", drawn(c.Model), drawn(again))
 		}
 		c.release()

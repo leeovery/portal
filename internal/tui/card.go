@@ -95,7 +95,7 @@ func (p cardPen) listed(chosen bool, draw func(*rowCells)) string {
 	row := p.row(max(p.width-2*cardListInset, 1), chosen)
 	draw(row)
 	side := headerCanvasBg(p.theme, p.colourless).Render(spaces(cardListInset))
-	return ansi.Truncate(side+row.String()+side, p.width, "")
+	return cutCells(side+row.String()+side, p.width, "")
 }
 
 func (p cardPen) titleRow(c card) string {
@@ -125,7 +125,7 @@ func (p cardPen) noteRows(n cardNote) []string {
 	}
 	indent := lipgloss.Width(lead)
 	var rows []string
-	for _, line := range wrapCappedAtSpaces(n.text, max(p.room()-indent, 1), cardNoteRows, footerEllipsis) {
+	for _, line := range wrapCappedAtSpaces(n.text, max(p.room()-indent, 1), cardNoteRows, "…") {
 		rows = append(rows, p.says(inkedText{i, lead + line}))
 		lead = spaces(indent)
 	}

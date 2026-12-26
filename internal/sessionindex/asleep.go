@@ -10,7 +10,11 @@ import (
 type Asleep struct {
 	At time.Time `json:"at"`
 	By AsleepBy  `json:"by"`
+
+	kept kept
 }
+
+func (a Asleep) none() bool { return a.At.IsZero() && a.By == "" }
 
 // AsleepBy is what left a session asleep.
 type AsleepBy string
@@ -24,8 +28,8 @@ const (
 )
 
 // LeftAsleep reports whether the entry records its session as left asleep, by
-// whatever left it so, or as about to be.
-func (e Entry) LeftAsleep() bool { return e.Asleep != (Asleep{}) }
+// whatever left it so, or as about to be. One it can't read records nothing.
+func (e Entry) LeftAsleep() bool { return !e.Asleep.none() }
 
 // Snoozed reports whether it was a snooze that left it asleep, or is about to
 // end it.
@@ -35,8 +39,8 @@ func (e Entry) Snoozed() bool { return e.Asleep.By == AsleepBySnooze }
 // and reports whether that changed it. It changes only an entry the session
 // has. One asleep already stays as it was left, however many stops it sleeps
 // through. Its callers are restore, with no saver running to see a session
-// end, and the saver, with a mass of them going at once, which a guard holds
-// to.
+// end, or for one it made again that ended before its restore finished, and
+// the saver, with a mass of them going at once, which a guard holds to.
 func (idx *Index) Owe(name string, at time.Time) bool {
 	i := idx.indexOf(name)
 	if i < 0 {
@@ -92,10 +96,11 @@ func (idx *Index) setAsleep(i int, at time.Time, by AsleepBy) {
 	idx.changes = append(idx.changes, change{op: "set-asleep", session: e.Name, value: e.Asleep.At.Format(time.RFC3339), detail: string(by)})
 }
 
-// clearAsleep forgets when the entry at i was left asleep, its session live.
+// clearAsleep forgets when the entry at i was left asleep, its session live, and
+// with it a record that can't be read, kept only while the session slept.
 func (idx *Index) clearAsleep(i int, why string) {
 	e := &idx.sessions[i]
-	if !e.LeftAsleep() {
+	if e.Asleep == (Asleep{}) {
 		return
 	}
 	e.Asleep = Asleep{}

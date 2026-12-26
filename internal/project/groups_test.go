@@ -256,7 +256,7 @@ func TestGroupChangesRefused(t *testing.T) {
 		{"unlinking a folder no group has", func(s *project.Store) error { _, err := s.UnlinkFolder("/work", "cli"); return err }, nil, "/work is linked to no group: the folders linked are /work/harbour"},
 		{"grouping a project there isn't", func(s *project.Store) error { _, err := s.SetGroup("/work/none", "quay", "cli"); return err }, project.ErrProjectNotFound, "project not found"},
 		{"ungrouping a project there isn't", func(s *project.Store) error { _, err := s.ClearGroup("/work/none", "cli"); return err }, project.ErrProjectNotFound, "project not found"},
-		{"ungrouping a project whose group is its folder's", func(s *project.Store) error { _, err := s.ClearGroup("/work/harbour/api", "cli"); return err }, nil, "api has no group of its own"},
+		{"ungrouping a project whose group is its folder's", func(s *project.Store) error { _, err := s.ClearGroup("/work/harbour/api", "cli"); return err }, project.ErrNoOwnGroup, "api has no group of its own"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

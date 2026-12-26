@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -78,9 +79,12 @@ type Restorer struct {
 	unopened bool
 	logger   *slog.Logger
 	progress func(n, m int)
-	// claimRule, now and wait are state.ClaimRule over the backend's names,
-	// time.Now and a wait on a timer but in tests.
+	// claimRule, bootTime, bootID, now and wait are state.ClaimRule over the
+	// backend's names, state.BootTime, state.BootID, time.Now and a wait on a
+	// timer but in tests.
 	claimRule func(dir string) sessionindex.Rule
+	bootTime  func() time.Time
+	bootID    func() string
 	now       func() time.Time
 	wait      func(ctx context.Context, d time.Duration) error
 }
@@ -126,7 +130,7 @@ func New(cfg Config) (*Restorer, error) {
 	return &Restorer{
 		backend: cfg.Backend, dir: cfg.StateDir, exe: cfg.Exe, eager: cfg.Eager, unopened: cfg.Unopened, logger: log.OrDiscard(cfg.Logger),
 		claimRule: func(dir string) sessionindex.Rule { return state.ClaimRule(dir, cfg.Backend.ValidateName) },
-		now:       time.Now, wait: backend.Pause,
+		bootTime:  state.BootTime, bootID: state.BootID, now: time.Now, wait: backend.Pause,
 	}, nil
 }
 
@@ -144,11 +148,13 @@ var ErrIndexUnread = errors.New("the saved sessions can't be read")
 // saver saw them end, and each stays for a restore to bring back, this boot's
 // included, until the helper of one restore makes finishes, or the saver finds
 // one live after all. Each it finds newly ended records one moment, this one,
-// as when it stopped, so those one stop ended can be told together; one asleep
-// already keeps its own. It fails, marking nothing, when the index can't be
-// read, wrapping ErrIndexUnread: a saver started over entries it never marked
-// would drop them once the file could be read again. It fails too when the
-// backend can't be listed or the marks can't be written.
+// as when it stopped; one asleep already keeps its own. With no session
+// running, the index records the stop that ended them, by which they are told
+// together; with one, only the saver ended, and each that went while none
+// watched is asleep and no more. It fails, marking nothing,
+// when the index can't be read, wrapping ErrIndexUnread: a saver started over
+// entries it never marked would drop them once the file could be read again. It
+// fails too when the backend can't be listed or the marks can't be written.
 func (r *Restorer) MarkOwed(ctx context.Context) error {
 	if _, err := sessionindex.Read(r.dir); err != nil {
 		return fmt.Errorf("%w: %w", ErrIndexUnread, err)
@@ -158,11 +164,17 @@ func (r *Restorer) MarkOwed(ctx context.Context) error {
 		return fmt.Errorf("list sessions: %w", err)
 	}
 	listed, stopped := names(live), r.now()
+	running := slices.ContainsFunc(live, func(s backend.Session) bool { return !backend.IsPortalOwned(s.Name) })
+	how := ending{boot: r.bootID(), booted: r.bootTime(), seen: state.SaverLastSaw(r.dir, stopped)}
 	_, err = sessionindex.Update(r.dir, via, func(idx *sessionindex.Index) error {
+		marked := false
 		for _, e := range idx.Entries() {
-			if owedWithNoSaver(e, listed) {
-				idx.Owe(e.Name, stopped)
+			if owedWithNoSaver(e, listed) && idx.Owe(e.Name, stopped) && !e.LeftAsleep() {
+				marked = true
 			}
+		}
+		if !running {
+			how.recordIn(idx, marked, stopped)
 		}
 		return nil
 	})
@@ -397,8 +409,9 @@ func (r *run) lastListing(ctx context.Context, left []sessionindex.Entry, remade
 // whose restores never finished: each entry still owed, recording the
 // creation restore made, with no snooze having ended it. A helper that dies
 // before its claim, on a panic or an exec that fails, ends its session at once.
-// Each is warned of, detail saying what follows, counted restored no more, and
-// returned as its entry now reads. With sessions.json unreadable, it warns so,
+// Each is warned of, detail saying what follows, counted restored no more,
+// left asleep as it was before restore made it, and returned as its entry then
+// reads. With sessions.json unreadable, it warns so,
 // unchecked saying what that leaves, and returns none.
 func (r *run) died(live map[string]backend.Session, sessions []made, unchecked, detail string) []sessionindex.Entry {
 	idx, err := sessionindex.Read(r.dir)
@@ -407,6 +420,7 @@ func (r *run) died(live map[string]backend.Session, sessions []made, unchecked, 
 		return nil
 	}
 	var died []sessionindex.Entry
+	var stopped []made
 	for _, m := range sessions {
 		latest, ok := idx.Lookup(m.read.Name)
 		if _, listed := live[m.read.Name]; listed || !ok || !latest.Owed || latest.Snoozed() || !m.recordedIn(latest) {
@@ -414,9 +428,32 @@ func (r *run) died(live map[string]backend.Session, sessions []made, unchecked, 
 		}
 		r.res.Restored--
 		r.warn("restore session failed", latest.Name, "error", errHelperDied, "detail", detail)
+		if m.read.Asleep.By == sessionindex.AsleepByStop {
+			latest.Asleep = m.read.Asleep
+			stopped = append(stopped, m)
+		}
 		died = append(died, latest)
 	}
+	r.asleepAgain(stopped)
 	return died
+}
+
+// asleepAgain has the entry of each of sessions, which a stop ended and whose
+// restore came to nothing, say so again: it ran until then, and no later.
+func (r *run) asleepAgain(sessions []made) {
+	if len(sessions) == 0 {
+		return
+	}
+	if _, err := sessionindex.Update(r.dir, via, func(idx *sessionindex.Index) error {
+		for _, m := range sessions {
+			if e, ok := idx.Lookup(m.read.Name); ok && e.Owed && m.recordedIn(e) {
+				idx.Owe(e.Name, m.read.Asleep.At)
+			}
+		}
+		return nil
+	}); err != nil {
+		r.logger.Warn("sessions left asleep unrecorded", "error", err)
+	}
 }
 
 // relisted is the sessions the backend lists now, by name, and whether it

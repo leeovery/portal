@@ -110,7 +110,7 @@ func (m Model) linkChosen() (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	group, linked, now := m.group.name, m.projectIndex.LinkedGroup(f.dir), m.clock()
+	group, linked, now := m.group.name, m.places.index.LinkedGroup(f.dir), m.clock()
 	switch {
 	case linked == group:
 		m.link.note = cardNote{text: fmt.Sprintf(linkedAlready, oneLine(m.shortDir(f.dir)), group), amiss: true}
@@ -220,14 +220,14 @@ func (m Model) drawLink(row *rowCells, dir string) {
 		folder, linked = bold(textPrimary), plain(textTertiary)
 	}
 	last, end := row.width-cardListEdge, ""
-	if group := m.projectIndex.LinkedGroup(dir); group != "" {
-		end = ansi.Truncate("linked to "+group, row.width/2, "…")
+	if group := m.places.index.LinkedGroup(dir); group != "" {
+		end = cutCells("linked to "+group, row.width/2, "…")
 	}
 	row.to(groupNameColumn)
 	edge := last
 	if end != "" {
 		edge -= ansi.StringWidth(end) + cellGap
 	}
-	row.put(folder, cutAtStart(oneLine(m.shortDir(dir)), edge-row.at))
+	row.put(folder, endOf(oneLine(m.shortDir(dir)), edge-row.at))
 	row.endBy(last, inkedText{linked, end})
 }

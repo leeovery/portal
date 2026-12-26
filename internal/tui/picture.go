@@ -9,7 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// picture is a page's list as it was drawn. It is only ever read: nothing is
+// picture is a list as it was drawn. It is only ever read: nothing is
 // acted on through it but by what a line stood for, looked up on the list as it
 // is now.
 type picture struct {
@@ -18,42 +18,54 @@ type picture struct {
 	// the first of them on the row top.
 	lines         []lineID
 	from, to, top int
-	// screenful is how many lines a page is on the sessions' list, which scrolls,
-	// and perPage how many projects one is on theirs, which has pages.
-	screenful, perPage int
-	// at is when it was replaced, and resized whether by the screen's change of
-	// size, after which its places say nothing.
-	at      time.Time
-	resized bool
+	// edge is the column the list ended at, and form how the preview stood by it.
+	edge int
+	form previewForm
+	// shown is the session a preview over the whole screen showed in the list's
+	// place, and foot the keys it named on the screen's last row, all a tap can reach
+	// of it.
+	shown lineID
+	foot  []placedKey
+	// screenful is how many lines a page of it is.
+	screenful int
+	// width and height are the screen's, and at when the list was replaced.
+	width, height int
+	at            time.Time
+	// scrolled is whether the user has moved what is in view since, after which its
+	// rows say nothing.
+	scrolled bool
 }
 
 func (p picture) same(o picture) bool {
-	return p.from == o.from && p.to == o.to && p.top == o.top && slices.Equal(p.lines, o.lines)
+	return p.from == o.from && p.to == o.to && p.top == o.top && p.edge == o.edge && slices.Equal(p.lines, o.lines) &&
+		p.form == o.form && p.shown == o.shown && slices.Equal(p.foot, o.foot) && (p.form != previewWhole || p.height == o.height)
 }
 
-// on is what the row y of the screen stood for.
-func (p picture) on(y int) lineID {
-	if i := p.from + y - p.top; i >= p.from && i < p.to {
-		return p.lines[i]
+// place is what a place on the screen stood for: a line of the list, or a key the
+// whole-screen preview named beside the session it showed.
+type place struct {
+	id    lineID
+	press tea.KeyPressMsg
+}
+
+// on is what x, y stood for. A key of the footer's is reached from beside it and
+// from the border over it too, a finger being no finer than that.
+func (p picture) on(x, y int) place {
+	if p.form == previewWhole {
+		for _, k := range p.foot {
+			if x >= k.from-1 && x <= k.to && y >= p.height-2 && y < p.height {
+				return place{p.shown, k.press}
+			}
+		}
+		return place{}
 	}
-	return lineID{}
+	if i := p.from + y - p.top; x < p.edge && i >= p.from && i < p.to {
+		return place{id: p.lines[i]}
+	}
+	return place{}
 }
 
 func (p picture) holds(id lineID) bool { return id != lineID{} && slices.Contains(p.lines, id) }
-
-// projectPicture is the projects' list as it is drawn, but for where on the
-// screen that is.
-func projectPicture(l list.Model) picture {
-	d := ProjectDelegate{}
-	rows := d.Height() + d.Spacing()
-	from, to := l.Paginator.GetSliceBounds(len(l.VisibleItems()))
-	p := picture{from: from * rows, to: to * rows, perPage: l.Paginator.PerPage}
-	for _, item := range l.VisibleItems() {
-		p.lines = append(p.lines, slices.Repeat([]lineID{idOf(item)}, d.Height())...)
-		p.lines = append(p.lines, make([]lineID, d.Spacing())...)
-	}
-	return p
-}
 
 // move is a way the user moves the highlight.
 type move int
@@ -63,6 +75,10 @@ const (
 	lineDown
 	pageUp
 	pageDown
+	// sessionAbove and sessionBelow are the preview's over the whole screen, over
+	// the lines that are none.
+	sessionAbove
+	sessionBelow
 	// pastSnoozed is the move a snooze makes, to the next session below.
 	pastSnoozed
 )
@@ -102,6 +118,10 @@ func (p picture) after(from lineID, by move) lineID {
 		return stops[(at+len(stops)-1)%len(stops)]
 	case lineDown:
 		return stops[(at+1)%len(stops)]
+	case sessionAbove:
+		return nextSession(stops, at, -1)
+	case sessionBelow:
+		return nextSession(stops, at, +1)
 	case pageUp:
 		return p.paged(stops, at, -1)
 	case pageDown:
@@ -114,22 +134,25 @@ func (p picture) after(from lineID, by move) lineID {
 	return from
 }
 
-// stops is what the highlight can rest on, once each, a project taking two lines.
-func (p picture) stops() []lineID {
-	stops := slices.DeleteFunc(slices.Clone(p.lines), func(id lineID) bool { return id == lineID{} })
-	return slices.Compact(stops)
+// nextSession is the session next to the stop at at in the direction of delta,
+// past either end, that stop itself where there is no other.
+func nextSession(stops []lineID, at, delta int) lineID {
+	for i := range stops {
+		if next := stops[((at+delta*(i+1))%len(stops)+len(stops))%len(stops)]; next.kind == lineSession {
+			return next
+		}
+	}
+	return stops[at]
 }
 
-// paged is the stop a page up or down from the one at at: on a list of pages, as
-// far down the next, where there is one; on one that scrolls, the furthest within
-// a screenful.
+// stops is what the highlight can rest on.
+func (p picture) stops() []lineID {
+	return slices.DeleteFunc(slices.Clone(p.lines), func(id lineID) bool { return id == lineID{} })
+}
+
+// paged is the stop a page up or down from the one at at: the furthest within a
+// screenful.
 func (p picture) paged(stops []lineID, at, delta int) lineID {
-	if p.perPage > 0 {
-		if page := at/p.perPage + delta; page < 0 || page*p.perPage >= len(stops) {
-			return stops[at]
-		}
-		return stops[min(at+delta*p.perPage, len(stops)-1)]
-	}
 	line, to := slices.Index(p.lines, stops[at]), stops[at]
 	for i := 1; i <= p.screenful; i++ {
 		if next := line + delta*i; next >= 0 && next < len(p.lines) && p.lines[next] != (lineID{}) {

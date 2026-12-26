@@ -84,14 +84,17 @@ func (m Model) askSnooze(s Session, fromInside bool) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// snooze begins snoozing s, the cursor moving on to the next session at once,
-// and reads the rows again once it ends, whatever its outcome.
+// snooze begins snoozing s, the cursor moving on from it to the next session at
+// once, and reads the rows again once it ends, whatever its outcome. A cursor that
+// left s already, as s went from behind the prompt, stays where it is.
 func (m Model) snooze(s Session) (Model, tea.Cmd) {
 	if m.snoozing == nil {
 		m.snoozing = map[string]bool{}
 	}
 	m.snoozing[s.Name] = true
-	m.step(pastSnoozed)
+	if idOf(m.highlighted()) == (lineID{lineSession, s.Name}) {
+		m.step(pastSnoozed)
+	}
 	result := m.sessionSnoozer.Snooze(s)
 	return m, func() tea.Msg {
 		err := result()

@@ -105,7 +105,7 @@ func (m *Model) applyTakenRead(msg takenReadMsg) tea.Cmd {
 		return nil
 	}
 	switch {
-	case msg.err != nil, msg.read != 0 && msg.read < m.sessionsRead:
+	case msg.err != nil, outrun(m.sessionsRead, msg.read):
 		return m.takenTick()
 	case !msg.found:
 		return m.endTaken()
@@ -140,5 +140,6 @@ func (m *Model) endTaken() tea.Cmd {
 	if !m.watchingTaken {
 		return nil
 	}
-	return m.exitPreviewToSessions()
+	m.closeWatch()
+	return m.fetchSessionsCmd()
 }

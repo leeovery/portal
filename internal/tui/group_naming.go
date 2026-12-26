@@ -46,7 +46,6 @@ func (m *Model) refusedForName() bool {
 		return false
 	}
 	save.refused = true
-	m.resyncPageLayouts()
 	return true
 }
 
@@ -82,9 +81,9 @@ func (m *Model) follow(n naming) {
 	}
 	if n.was != "" {
 		m.sessionList.renameGroup(n)
-		if on := m.coveredOn; on != nil {
-			renamed := on.renamed(n)
-			m.coveredOn = &renamed
+		if last := m.lastDrawn; last != nil {
+			renamed := last.renamed(n)
+			m.lastDrawn = &renamed
 		}
 	}
 	for _, open := range m.opened() {

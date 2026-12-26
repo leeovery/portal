@@ -36,6 +36,11 @@ type Deps struct {
 	// PreviewRefresh is how long an open preview shows a body before it reads
 	// its session again, so it shows the session live; zero reads it once.
 	PreviewRefresh time.Duration
+	// PreviewOpen is whether the preview was left open beside the list, and
+	// PreviewPersister keeps whether it is since. Nil keeps it for this picker
+	// alone.
+	PreviewOpen      bool
+	PreviewPersister PreviewPersister
 	// DirRunner finds the project of a session's cwd, for a session with no
 	// recorded directory.
 	DirRunner resolver.CommandRunner
@@ -53,6 +58,9 @@ type Deps struct {
 	FoldPersister FoldPersister
 	// GroupEditor changes the groups; without one, none can be.
 	GroupEditor GroupEditor
+	// StopKeeper tells what ran until the sessions last stopped. Nil tells of no
+	// stop.
+	StopKeeper StopKeeper
 	// Watcher keeps the open list as its sessions are, looking every
 	// WatchEvery. Nil, or a zero WatchEvery, leaves it as its last listing.
 	Watcher    SessionWatcher
@@ -130,8 +138,7 @@ type Deps struct {
 }
 
 // SearchForm is the term a session search opened the picker with. It declares
-// the session domain, so its landing is the Sessions page whatever the term
-// matches.
+// the session domain, so it lands on the list whatever the term matches.
 type SearchForm struct {
 	Term string
 	// Decide classifies the search against the session list at the point that
@@ -158,6 +165,8 @@ type CaptureSeeds struct {
 	GoneFlagged       []string
 	// BurstOpening is (done, total).
 	BurstOpening [2]int
+	// Opening is the session whose open is taking long.
+	Opening string
 	// TakenEnded lands the taken modal as it shows once its session has
 	// ended.
 	TakenEnded bool
@@ -183,6 +192,9 @@ func Build(deps Deps) Model {
 	if deps.GroupEditor != nil {
 		opts = append(opts, WithGroupEditor(deps.GroupEditor))
 	}
+	if deps.StopKeeper != nil {
+		opts = append(opts, WithStopKeeper(deps.StopKeeper))
+	}
 	if deps.Watcher != nil {
 		opts = append(opts, WithSessionWatcher(deps.Watcher, deps.WatchEvery))
 	}
@@ -203,7 +215,10 @@ func Build(deps Deps) Model {
 		opts = append(opts, WithAliasEditor(deps.AliasEditor))
 	}
 	if deps.History != nil {
-		opts = append(opts, WithHistory(deps.History), WithPreviewRefresh(deps.PreviewRefresh))
+		opts = append(opts, WithHistory(deps.History), WithPreviewRefresh(deps.PreviewRefresh), WithPreviewOpen(deps.PreviewOpen))
+	}
+	if deps.PreviewPersister != nil {
+		opts = append(opts, WithPreviewPersister(deps.PreviewPersister))
 	}
 	if deps.Transcripts != nil {
 		opts = append(opts, WithTranscripts(deps.Transcripts))
@@ -259,6 +274,7 @@ func Build(deps Deps) Model {
 
 	opts = append(opts, WithInitialDetection(deps.Capture.Detection))
 	opts = append(opts, WithInitialGoneFlagged(deps.Capture.GoneFlagged))
+	opts = append(opts, WithInitialOpening(deps.Capture.Opening))
 	opts = append(opts, WithInitialBurstOpening(deps.Capture.BurstOpening[0], deps.Capture.BurstOpening[1]))
 	opts = append(opts, WithInitialTakenEnded(deps.Capture.TakenEnded))
 	opts = append(opts, WithInitialStartupWarnings(deps.Capture.StartupWarnings))

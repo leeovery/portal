@@ -12,8 +12,8 @@ const (
 	groupLabelFolder = "FOLDERS"
 
 	groupGoneNote = "%s has gone, so nothing here can be changed."
-	// hintRows is the most rows the line under the folders takes.
-	hintRows = 3
+	// folderHintRows is the most rows the line under the folders takes.
+	folderHintRows = 3
 )
 
 // The keys a group's card names, by what they are for.
@@ -88,11 +88,11 @@ func (m Model) foldersField(pen cardPen) cardField {
 	focused, shown := m.group.focus == groupFieldFolders, m.group.folders
 	shown.values = make([]string, len(m.group.folders.values))
 	for i, folder := range m.group.folders.values {
-		shown.values[i] = cutAtStart(oneLine(m.shortDir(folder)), pen.room()-boxEdges)
+		shown.values[i] = endOf(oneLine(m.shortDir(folder)), pen.room()-boxEdges)
 	}
 	rows, from, to := pen.chipRow(shown, editAddSlot, focused, typing{})
 	f := pen.field(groupLabelFolder, focused, rows, from, to)
-	for _, line := range wrapCappedAtSpaces(m.foldersHint(), pen.room(), hintRows, footerEllipsis) {
+	for _, line := range wrapCappedAtSpaces(m.foldersHint(), pen.room(), folderHintRows, "…") {
 		f.rows = append(f.rows, pen.says(inkedText{plain(textMuted), line}))
 	}
 	if to == len(rows) {

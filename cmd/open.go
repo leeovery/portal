@@ -117,8 +117,9 @@ sessions instead of resolving:
   open /          open the picker with the filter empty and ready to type
 
 The term is matched case-folded, as a contiguous run, against each session's
-label, name and directory. Exactly one match attaches that session outright;
-no match or several open the picker pre-filtered by the term — never an error.
+label, name, directory, project and group. Exactly one match attaches that
+session outright; no match or several open the picker pre-filtered by the term
+— never an error.
 A single-segment absolute directory is read as a search, not a path: mint there
 with -p /tmp.
 
@@ -565,9 +566,11 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	prefsStore := loadedPrefs.Store
 	var initialMode prefs.SessionListMode
 	var folds prefs.Folds
+	var previewOpen bool
 	if prefsStore != nil {
 		initialMode, _ = prefsStore.Load()
 		folds, _ = prefsStore.LoadFolds()
+		previewOpen, _ = prefsStore.LoadPreviewOpen()
 	}
 	themeLoader := buildThemeLoader()
 	resolution, themeKeys, err := themeResolution(loadedPrefs.Keys, themeLoader)
@@ -578,6 +581,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	spawnSeams := buildProductionSpawnSeams(cmd.Context(), b, stateRunners{})
 
 	snoozer := &pickerSnoozer{ctx: cmd.Context(), b: b}
+	stops := &pickerStops{}
 	lister := pickerLister{ctx: cmd.Context(), b: b}
 	deps := tui.Deps{
 		Lister:        lister,
@@ -590,6 +594,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		ProjectStore:  store,
 		ProjectEditor: store,
 		GroupEditor:   store,
+		StopKeeper:    stops,
 		Watcher:       newPickerWatcher(zmx.DirFor(os.Environ())),
 		WatchEvery:    tui.WatchSessionsEvery,
 		Folds:         folds,
@@ -597,6 +602,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 		Folders:       pickerFolders{},
 		Creator:       newIndexingCreator(cmd.Context(), store, b, "tui"),
 		History:       b,
+		PreviewOpen:   previewOpen,
 		DirRunner:     resolver.NewGitRunner(cmd.Context()),
 		InitialMode:   initialMode,
 		Theme:         resolution.Nomination,
@@ -623,6 +629,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	if prefsStore != nil {
 		deps.ModePersister = prefsStore
 		deps.FoldPersister = prefsStore
+		deps.PreviewPersister = prefsStore
 		deps.ThemePersister = newThemePersister(prefsStore)
 	}
 
@@ -637,9 +644,11 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	model, ok := finalModel.(tui.Model)
 	model.StopWatching()
 	// Before the pick is connected, whose attach may exec over this process, and
-	// before Portal exits: either would cut a save or a snooze under way short.
+	// before Portal exits: either would cut a save or a snooze under way short, or
+	// lose what was dismissed.
 	untold.add(model.SeeThrough(cmd.ErrOrStderr()))
 	untold.add(snoozer.finish(model.Snoozing(), cmd.ErrOrStderr()))
+	stops.finish()
 	if err != nil {
 		return err
 	}

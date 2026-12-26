@@ -29,7 +29,7 @@ var (
 
 func openedWith(deps Deps, cold bool) *runningPicker {
 	p := &runningPicker{sessions: slices.Clone(bothSessions), projects: slices.Clone(bothProjects)}
-	deps.Lister, deps.Killer, deps.Labeller, deps.ProjectStore = p, p, p, p
+	deps.Lister, deps.Killer, deps.Labeller, deps.ProjectStore, deps.Creator = p, p, p, p, &recordingCreator{}
 	deps.History, deps.DirKey = backendtest.New(), func(dir string) string { return dir }
 	if cold {
 		deps.ProgressReceiver = idleBootstrap
@@ -69,19 +69,6 @@ var openings = map[string]opening{
 	},
 }
 
-// projectsUp are the starts whose projects are in before the listing.
-var projectsUp = map[string]opening{
-	"cold": openings["cold, the restore's listing last"],
-	"warm": {
-		open: func(t *testing.T, deps Deps) *runningPicker {
-			p := openedWith(deps, false)
-			p.send(ProjectsLoadedMsg{Projects: bothProjects})
-			return p
-		},
-		settle: func(p *runningPicker) { p.send(SessionsMsg{Sessions: bothSessions}) },
-	},
-}
-
 func pressing(keys ...tea.KeyPressMsg) func(*testing.T, *runningPicker) {
 	return func(_ *testing.T, p *runningPicker) { p.press(keys...) }
 }
@@ -107,10 +94,10 @@ func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 					t.Fatalf("setup: flash %q, selected %q; want the tap refused", p.flashText, p.Selected())
 				}
 			}},
-			"Enter refused":        {do: pressing(keyEnter)},
-			"help opened and shut": {do: pressing(keyRune('?'), keyEsc)},
-			"a mark":               {do: pressing(keyRune('m'))},
-			"to Projects and back": {do: pressing(keyRune('x'), keyRune('x'))},
+			"Enter refused":          {do: pressing(keyEnter)},
+			"help opened and shut":   {do: pressing(keyRune('?'), keyEsc)},
+			"a mark":                 {do: pressing(keyRune('m'))},
+			"a card opened and shut": {do: pressing(keyRune('n'), keyEsc)},
 			// From by group, with no groups to head its list.
 			"another view": {deps: Deps{InitialMode: prefs.ModeByGroup}, do: pressing(keyRune('s'))},
 			"the theme panel opened": {deps: Deps{ThemeSource: newOpenThemeSource(themeOpenTestUnion())}, do: func(t *testing.T, p *runningPicker) {
@@ -180,34 +167,16 @@ func TestAnOpeningListIsBlankUntilBothAreRead(t *testing.T) {
 	}
 }
 
-func TestSettling_LeavesAPickerTheUserHasTakenToProjectsThere(t *testing.T) {
-	for start, o := range projectsUp {
-		t.Run(start+"/a filter being typed goes on taking the keys", func(t *testing.T) {
+func TestSettling_LeavesACardTheUserHasOpenTakingItsKeys(t *testing.T) {
+	for start, o := range openings {
+		t.Run(start, func(t *testing.T) {
 			p := o.open(t, Deps{})
-			p.press(keyRune('x'), keyRune('/'), keyRune('w'))
+			p.press(keyRune('n'), keyRune('w'))
 			o.settle(p)
 			p.press(keyRune('k'), keyRune('y'))
 			p.settle()
-			if p.activePage != PageProjects || p.projectList.FilterValue() != "wky" || len(p.sessions) != 2 {
-				t.Errorf("on page %v, the filter reads %q, %d sessions left; want wky typed on Projects and no session killed", p.activePage, p.projectList.FilterValue(), len(p.sessions))
-			}
-		})
-
-		t.Run(start+"/the cursor stays on its project", func(t *testing.T) {
-			p := o.open(t, Deps{})
-			p.press(keyRune('x'), tea.KeyPressMsg{Code: tea.KeyDown})
-			o.settle(p)
-			if pi := projectAt(p.projectList); p.activePage != PageProjects || pi.Project.Name != "web" {
-				t.Errorf("on page %v, the cursor on %q; want web on Projects", p.activePage, pi.Project.Name)
-			}
-		})
-
-		t.Run(start+"/a delete prompt stays up on its page", func(t *testing.T) {
-			p := o.open(t, Deps{})
-			p.press(keyRune('x'), keyRune('d'))
-			o.settle(p)
-			if p.activePage != PageProjects || p.modal != modalRemove {
-				t.Errorf("on page %v with modal %v, want the prompt still up on Projects", p.activePage, p.modal)
+			if got := p.newSession.input.Value(); p.modal != modalNewSession || got != "wky" || len(p.sessions) != 2 {
+				t.Errorf("modal %v holds %q, %d sessions left; want wky typed in the new-session card and no session killed", p.modal, got, len(p.sessions))
 			}
 		})
 	}
@@ -262,7 +231,7 @@ func TestSettling_WaitsForTheListingTakenAfterTheRestore(t *testing.T) {
 					p.send(first)
 				} else {
 					p.send(first)
-					if p.defaultPageEvaluated {
+					if p.openingSettled {
 						t.Error("settled on the listing from before the restore")
 					}
 					p.send(restored)
@@ -321,17 +290,6 @@ func TestSettling_ALaunchFilterGivesWayToTheUser(t *testing.T) {
 			})
 		}
 	}
-
-	for start, o := range projectsUp {
-		t.Run(start+"/-f lands on the sessions, not the Projects the user went to", func(t *testing.T) {
-			p := o.open(t, Deps{InitialFilter: "a"})
-			p.press(keyRune('x'))
-			o.settle(p)
-			if p.projectList.FilterState() != list.Unfiltered || p.sessionList.FilterValue() != "a" {
-				t.Errorf("projects filtered by %q, sessions by %q; want the sessions' alone", p.projectList.FilterValue(), p.sessionList.FilterValue())
-			}
-		})
-	}
 }
 
 func TestSettling_ATermlessSearchTypesFromTheStart(t *testing.T) {
@@ -349,9 +307,9 @@ func TestSettling_ATermlessSearchTypesFromTheStart(t *testing.T) {
 }
 
 // A launch filter leaving out the first row still lands where the user acted
-// before that row, or its page, had shown.
+// before that row had shown.
 func TestSettling_ALaunchFilterLandsOverRowsNoOneSaw(t *testing.T) {
-	acts := map[string][]tea.KeyPressMsg{"help opened and shut": {keyRune('?'), keyEsc}, "to Projects": {keyRune('x')}}
+	acts := map[string][]tea.KeyPressMsg{"help opened and shut": {keyRune('?'), keyEsc}, "a card opened and shut": {keyRune('n'), keyEsc}}
 	for start, cold := range map[string]bool{"warm": false, "cold": true} {
 		open := func(deps Deps) *runningPicker {
 			p := openedWith(deps, cold)

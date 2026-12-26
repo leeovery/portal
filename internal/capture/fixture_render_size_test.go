@@ -16,6 +16,7 @@ import (
 var geometryFixtureBases = map[string]string{
 	panelFixtureNamePrefix + "narrow":             panelFixtureNamePrefix + "adaptive-pair",
 	panelFixtureNamePrefix + "min-height-message": panelFixtureNamePrefix + "commit-failed",
+	"preview-narrow":                              "preview-beside",
 }
 
 func frameDims(t *testing.T, fixture string, palette theme.Theme, w, h int) (int, int) {

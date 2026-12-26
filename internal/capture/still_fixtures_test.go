@@ -51,7 +51,7 @@ func TestSessionsHelpFixture_DrawsTheKeybindingsModal(t *testing.T) {
 
 	assertLineHolds(t, frame, "? Keybindings", "esc close")
 	assertLineHolds(t, frame, "/", "Find a session")
-	assertLineHolds(t, frame, "x", "Switch to Projects")
+	assertLineHolds(t, frame, "n", "Start a new session")
 	if strings.Contains(frame, "orchard-pipeline-code-based") {
 		t.Errorf("the modal draws over the sessions page alone, yet a session row shows:\n%s", frame)
 	}
@@ -76,7 +76,7 @@ func TestSessionsFilteringFixture_DrawsTheTypedTermAndItsMatches(t *testing.T) {
 		t.Errorf("ActivePage() = %d, want the Sessions page being filtered", m.ActivePage())
 	}
 	assertLineHolds(t, frame, "/ relay")
-	assertLineHolds(t, frame, "⏎ browse", "esc clear")
+	assertLineHolds(t, frame, "⏎ open", "↑↓ move", "esc clear")
 	for _, row := range []string{"relay-v1-api-Hq7wNe", "relayx-3RJDWA", "kiln-relayx-explore"} {
 		if !strings.Contains(frame, row) {
 			t.Errorf("the filtered list is missing the matching row %q:\n%s", row, frame)

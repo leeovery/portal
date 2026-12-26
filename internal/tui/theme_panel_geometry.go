@@ -1,10 +1,5 @@
 package tui
 
-import (
-	"charm.land/lipgloss/v2"
-	"github.com/leeovery/portal/internal/theme"
-)
-
 const (
 	// Fixed rather than content-driven, so the panel does not resize as the
 	// theme library changes.
@@ -40,23 +35,24 @@ func (s themePanelHeaderShape) borderFrom() int {
 
 const themePanelCompactHeaderRows = 2
 
+// themePanelLabelRows is the panel's label and the blank under it.
+const themePanelLabelRows = 2
+
 func themePanelCompactHeaderShape() themePanelHeaderShape {
 	return themePanelHeaderShape{ruleRow: 0, labelRow: 1, rows: themePanelCompactHeaderRows}
 }
 
-// Measured off the page's renderers, never literals, so the panel tracks page
-// chrome changes. Zero-width colourless measurement is safe: row counts are
-// functions of content only. bandRows is the page's notice-band slot, which
-// composes between the header block and the list: it pushes the section-header
-// row — and every list row under it — down by its own height, and the label and
-// body must travel with them or the two columns run different rhythms. The rule
-// is unaffected: the band sits below it.
+// Measured off the page's own rows, never literals, so the panel tracks page
+// chrome changes. bandRows is the page's notice-band slot, which composes between
+// the header block and the list: it pushes the list down by its own height, and the
+// label and body must travel with it or the two columns run different rhythms. The
+// rule is unaffected: the band sits below it.
 func themePanelPageAlignedHeaderShape(bandRows int) themePanelHeaderShape {
-	label := lipgloss.Height(renderHeaderBlock(0, theme.Theme{}, true)) + bandRows
+	label := headerRows + bandRows
 	return themePanelHeaderShape{
-		ruleRow:  lipgloss.Height(headerBand(0, theme.Theme{}, true)),
+		ruleRow:  headerBandRows,
 		labelRow: label,
-		rows:     label + sectionHeaderBlockRows(),
+		rows:     label + themePanelLabelRows,
 	}
 }
 
@@ -114,14 +110,14 @@ func themePanelMinHeight(dirUnusable bool) int {
 	return themePanelFloorFor(themePanelCompactHeaderRows, dirUnusable)
 }
 
-func themePanelFloorFor(headerRows int, dirUnusable bool) int {
-	return themePanelChromeRows(headerRows, dirUnusable, themePanelFloorMessageRows) + themePanelMinBodyRows
+func themePanelFloorFor(panelHeader int, dirUnusable bool) int {
+	return themePanelChromeRows(panelHeader, dirUnusable, themePanelFloorMessageRows) + themePanelMinBodyRows
 }
 
 // The floor and the body budget share this chrome set, so a new component cannot
 // reach one arithmetic and miss the other.
-func themePanelChromeRows(headerRows int, dirUnusable bool, messageRows int) int {
-	return headerRows +
+func themePanelChromeRows(panelHeader int, dirUnusable bool, messageRows int) int {
+	return panelHeader +
 		themePanelDirRowHeight(dirUnusable) +
 		messageRows +
 		themePanelFooterHeight(themePanelKeymap())

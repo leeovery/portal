@@ -137,7 +137,7 @@ func (m Model) foldersLabel(folders []string, room int) string {
 	if n := len(folders) - 1; n > 0 {
 		more = fmt.Sprintf(" +%d", n)
 	}
-	return cutAtStart(oneLine(m.shortDir(folders[0])), room-ansi.StringWidth(more)) + more
+	return endOf(oneLine(m.shortDir(folders[0])), room-ansi.StringWidth(more)) + more
 }
 
 func (m Model) drawGroupRow(row *rowCells, r groupRow, at groupColumns) {

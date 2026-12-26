@@ -9,7 +9,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/logtest"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/themetest"
 )
@@ -64,8 +63,6 @@ func themeOpenTestPopulatedModel(t *testing.T, enumerator ThemeSource) Model {
 	t.Helper()
 	m := NewModelWithSessions([]Session{{Name: "alpha"}, {Name: "bravo"}})
 	m.sessionKiller = keymapParityKiller{}
-	m.projectList.SetItems(ProjectsToListItems([]project.Project{{Path: "/p/one", Name: "one"}}))
-	m.projectList.Select(0)
 	WithThemeSource(enumerator)(&m)
 	return m
 }
@@ -121,90 +118,54 @@ func themePanelRowLabels(m Model) []string {
 	return labels
 }
 
-func TestThemePanelOpen_BoundOnBothPages(t *testing.T) {
-	for _, tc := range []struct {
-		name string
-		page page
-	}{
-		{name: "sessions", page: PageSessions},
-		{name: "projects", page: PageProjects},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			union := themeOpenTestUnion()
-			enumerator := newOpenThemeSource(union)
-			m := themeOpenTestModel(t, enumerator, theme.RawKeys{Theme: "nord"})
-			m.activePage = tc.page
+func TestThemePanelOpen_BoundToItsKey(t *testing.T) {
 
-			m = pressThemeKey(t, m)
+	union := themeOpenTestUnion()
+	enumerator := newOpenThemeSource(union)
+	m := themeOpenTestModel(t, enumerator, theme.RawKeys{Theme: "nord"})
 
-			if !m.themePanel.open {
-				t.Fatalf("t on %s did not open the panel", tc.name)
-			}
-			if enumerator.opens != 1 {
-				t.Errorf("the keypress ran %d enumerations, want exactly 1", enumerator.opens)
-			}
-			if got, want := len(m.themePanel.list.Items()), len(union.Rows); got != want {
-				t.Errorf("panel list holds %d items, want %d — one per union row", got, want)
-			}
-			if m.themePanel.union.Count != union.Count {
-				t.Errorf("panel union count = %d, want the enumerator's %d", m.themePanel.union.Count, union.Count)
-			}
-			if got := m.themePanel.enumeration.DirPath; got != fixtureThemesDir {
-				t.Errorf("panel enumeration DirPath = %q, want the enumerator's %q — the open retains BOTH returned values", got, fixtureThemesDir)
-			}
-			if m.themePanel.width != themePanelPreferredWidth {
-				t.Errorf("panel width = %d, want the preferred %d", m.themePanel.width, themePanelPreferredWidth)
-			}
-			if m.activePage != tc.page {
-				t.Errorf("opening the panel changed the active page to %d", m.activePage)
-			}
-		})
+	m = pressThemeKey(t, m)
+
+	if !m.themePanel.open {
+		t.Fatal("t did not open the panel")
+	}
+	if enumerator.opens != 1 {
+		t.Errorf("the keypress ran %d enumerations, want exactly 1", enumerator.opens)
+	}
+	if got, want := len(m.themePanel.list.Items()), len(union.Rows); got != want {
+		t.Errorf("panel list holds %d items, want %d — one per union row", got, want)
+	}
+	if m.themePanel.union.Count != union.Count {
+		t.Errorf("panel union count = %d, want the enumerator's %d", m.themePanel.union.Count, union.Count)
+	}
+	if got := m.themePanel.enumeration.DirPath; got != fixtureThemesDir {
+		t.Errorf("panel enumeration DirPath = %q, want the enumerator's %q — the open retains BOTH returned values", got, fixtureThemesDir)
+	}
+	if m.themePanel.width != themePanelPreferredWidth {
+		t.Errorf("panel width = %d, want the preferred %d", m.themePanel.width, themePanelPreferredWidth)
 	}
 }
 
 func TestThemePanelOpen_FilterCarveOut(t *testing.T) {
-	t.Run("sessions", func(t *testing.T) {
-		enumerator := newOpenThemeSource(themeOpenTestUnion())
-		m := themeOpenTestPopulatedModel(t, enumerator)
+	enumerator := newOpenThemeSource(themeOpenTestUnion())
+	m := themeOpenTestPopulatedModel(t, enumerator)
 
-		m = pressPanelKey(t, m, tea.KeyPressMsg{Code: '/', Text: "/"})
-		if !m.sessionList.SettingFilter() {
-			t.Fatal("precondition: the sessions filter input is not focused after /")
-		}
-		m = pressThemeKey(t, m)
+	m = pressPanelKey(t, m, tea.KeyPressMsg{Code: '/', Text: "/"})
+	if !m.sessionList.SettingFilter() {
+		t.Fatal("precondition: the sessions filter input is not focused after /")
+	}
+	m = pressThemeKey(t, m)
 
-		if m.themePanel.open {
-			t.Error("t opened the panel while the / filter was focused")
-		}
-		if enumerator.opens != 0 {
-			t.Errorf("a literal filter character ran %d enumerations, want 0", enumerator.opens)
-		}
-		if got := m.sessionList.FilterValue(); got != "t" {
-			t.Errorf("sessions filter query = %q, want %q — t must reach the input as text", got, "t")
-		}
-	})
+	if m.themePanel.open {
+		t.Error("t opened the panel while the / filter was focused")
+	}
+	if enumerator.opens != 0 {
+		t.Errorf("a literal filter character ran %d enumerations, want 0", enumerator.opens)
+	}
+	if got := m.sessionList.FilterValue(); got != "t" {
+		t.Errorf("sessions filter query = %q, want %q — t must reach the input as text", got, "t")
+	}
 
-	t.Run("projects", func(t *testing.T) {
-		enumerator := newOpenThemeSource(themeOpenTestUnion())
-		m := themeOpenTestPopulatedModel(t, enumerator)
-		m.activePage = PageProjects
-
-		m = pressPanelKey(t, m, tea.KeyPressMsg{Code: '/', Text: "/"})
-		if !m.projectList.SettingFilter() {
-			t.Fatal("precondition: the projects filter input is not focused after /")
-		}
-		m = pressThemeKey(t, m)
-
-		if m.themePanel.open {
-			t.Error("t opened the panel while the / filter was focused")
-		}
-		if enumerator.opens != 0 {
-			t.Errorf("a literal filter character ran %d enumerations, want 0", enumerator.opens)
-		}
-		if got := m.projectList.FilterValue(); got != "t" {
-			t.Errorf("projects filter query = %q, want %q — t must reach the input as text", got, "t")
-		}
-	})
 }
 
 // The directory is populated, so a construction-time sweep would be visible as
@@ -483,12 +444,6 @@ func TestThemePanelOpen_SwallowsPageKeys(t *testing.T) {
 			press:   tea.KeyPressMsg{Code: 'k', Text: "k"},
 			effect:  func(m Model) bool { return m.modal == modalKillConfirm },
 			effectS: "the kill confirm modal",
-		},
-		{
-			name:    "x does not switch page",
-			press:   tea.KeyPressMsg{Code: 'x', Text: "x"},
-			effect:  func(m Model) bool { return m.activePage == PageProjects },
-			effectS: "the Projects page",
 		},
 		{
 			name:    "m does not enter multi-select",

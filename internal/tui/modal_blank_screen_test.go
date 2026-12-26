@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
-	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -148,39 +147,5 @@ func TestModalBlankScreen_NoFlashBandLeaksIntoClearedView(t *testing.T) {
 	view := m.viewSessionList()
 	if strings.Contains(view, flash) {
 		t.Errorf("flash band %q leaked into the cleared modal view:\n%s", flash, view)
-	}
-}
-
-func TestModalBlankScreen_ProjectsDeleteClearsList(t *testing.T) {
-	const w, h = 90, 24
-	m := New(fakeLister{}, WithCanvasMode(theme.MemberDark))
-	m.termWidth = w
-	m.termHeight = h
-	m.activePage = PageProjects
-	projects := []project.Project{
-		{Path: "/home/user/code/keep", Name: "proj-keep"},
-		{Path: "/home/user/code/other", Name: "proj-other"},
-	}
-	m.setProjects(projects)
-	m.projectList.SetItems(ProjectsToListItems(projects))
-	m.applyProjectListSize(m.contentWidth(), m.contentHeight())
-
-	live := m.viewProjectList()
-	if !strings.Contains(live, "proj-keep") {
-		t.Fatalf("pre-modal sanity: projects view should contain a project row, got:\n%s", live)
-	}
-
-	m.modal = modalRemove
-	m.removing = projectRemoval(project.Project{Name: "proj-keep"}, "/home/user/code/keep")
-	view := m.viewString()
-
-	if !strings.Contains(view, "Remove project?") {
-		t.Errorf("projects delete modal should contain the '▲ Remove project?' header, got:\n%s", view)
-	}
-	if !strings.Contains(view, "proj-keep") {
-		t.Errorf("projects delete modal should contain the target name 'proj-keep', got:\n%s", view)
-	}
-	if strings.Contains(view, "proj-other") {
-		t.Errorf("projects delete modal should NOT contain other project rows (page cleared), got:\n%s", view)
 	}
 }

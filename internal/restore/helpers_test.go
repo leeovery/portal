@@ -29,6 +29,10 @@ var (
 	saved = time.Date(2000, 1, 1, 9, 0, 0, 0, time.UTC)
 )
 
+// bootID is the id of the boot unit tests run in, and bootBefore's of the one
+// before it.
+const bootID, bootBefore = "this boot", "the boot before"
+
 // world is a restore over a Fake backend, watched by a flagWitness, and a
 // state directory of the test's own, its log captured. Its restorer sleeps not
 // at all, recording each wait, and reads a clock each wait moves on by its
@@ -62,6 +66,7 @@ func newWorld(t *testing.T, live ...backend.Session) *world {
 	t.Helper()
 	w := newWorldJudgingByState(t, live...)
 	restore.JudgeByBoot(w.r, booted)
+	restore.InBoot(w.r, bootID)
 	return w
 }
 

@@ -1,0 +1,44 @@
+
+  P O R T A L ▌   by state  by group  most recent                                   16 running · 24 asleep
+  ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
+
+    ASKING  3                                  ╭─ preview duplicate invoices ────────────── ? asking 4m ─╮
+  ▌ ? duplicate invoices                   4m  │   invoice gets made.                                    │
+    ? new look for settings               12m  │                                                         │
+    ? checkout on small screens            1h  │ ✻ Worked for 24s · done 15:14                           │
+                                               │                                                         │
+    FINISHED  4                                │ ❯ one order is getting two invoices. can you find       │
+    ✓ move secrets out of the cluster     22m  │   out why?                                              │
+    ✓ cut the start-up time               35m  │                                                         │
+    ✓ compare the two models               2h  │ ● I'll look at how an invoice gets written.             │
+    ✓ why messages arrive twice            3h  │                                                         │
+                                               │ ● Read app/Billing/InvoiceWriter.php                    │
+    WORKING  4                                 │ ● Read tests/Billing/InvoiceWriterTest.php              │
+    … shape the importer                   1m  │ ● Ran the billing tests                                 │
+    … worker shutdown breaks jobs          3m  │   └ 41 passed                                           │
+    … sign-in redirects twice             11m  │                                                         │
+    … tidy the shell setup                26m  │ ● Both invoices come from the same webhook, sent        │
+                                               │   twice. The second arrives before the first is         │
+    IDLE  4                                    │   saved, so the check for one finds nothing.            │
+    · upgrade the engine                   2h  │                                                         │
+    · pick the icons                       4h  │   There are two ways to stop it:                        │
+    · booking calendar                     5h  │                                                         │
+    · reading list                         6h  │   1. A unique index: the database refuses the           │
+                                               │      second. 212 duplicates need merging first.         │
+    SHELL  1                                   │   2. A lock on the webhook's id: no change to the       │
+    $ dev server                           2m  │      data, but the old duplicates stay.                 │
+                                               │                                                         │
+    ASLEEP  24                      ▼ 14 more  │   I'd go with the index. Which do you want?             │
+    z cost alert overnight                 1d  │                                                         │
+    z fix the feed                         1d  │ ✻ Worked for 1m 12s · done 15:19                        │
+    z resize the node pool                 2d  │                                                         │
+    z photo uploads                        2d  │─────────────────────────────────────────────────────────│
+    z release notes                        2d  │ ❯ █                                                     │
+    z sync conflicts                       2d  │─────────────────────────────────────────────────────────│
+    z retry failed webhooks                3d  │  api · fix/duplicate-invoices · 84k/467k                │
+    z new billing page                     3d  │  ▸▸ auto mode on (shift+tab to cycle)                   │
+    z usage page                           3d  │                                                         │
+    z on-call runbook                      4d  ╰─────────────────────────────────────────────────────────╯
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  ⏎ open   ␣ close preview   s order   n new   z snooze   / find   m pick several                   ? help

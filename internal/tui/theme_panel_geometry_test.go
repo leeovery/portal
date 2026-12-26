@@ -782,7 +782,7 @@ func panelPageAlignedAffordance(dirUnusable bool) int {
 }
 
 func panelPageHeaderRows() int {
-	return lipgloss.Height(renderHeaderBlock(0, theme.Theme{}, true)) + sectionHeaderBlockRows()
+	return headerRows + themePanelLabelRows
 }
 
 func TestPanelGeometry_HeaderShapeFollowsTheHeight(t *testing.T) {
@@ -798,8 +798,8 @@ func TestPanelGeometry_HeaderShapeFollowsTheHeight(t *testing.T) {
 	affordance := panelPageAlignedAffordance(false)
 
 	t.Run("at the affordance and above it keeps the page's rhythm", func(t *testing.T) {
-		pageRule := lipgloss.Height(headerBand(0, theme.Theme{}, true))
-		pageLabel := lipgloss.Height(renderHeaderBlock(0, theme.Theme{}, true))
+		pageRule := headerBandRows
+		pageLabel := headerRows
 		for _, height := range []int{affordance, affordance + 1, affordance + 6} {
 			t.Run(fmt.Sprintf("h=%d", height), func(t *testing.T) {
 				lines := themePanelLines(renderThemePanel(p, height, th, false))
@@ -807,7 +807,7 @@ func TestPanelGeometry_HeaderShapeFollowsTheHeight(t *testing.T) {
 					t.Errorf("row %d = %q, want the rule in the page's own rule lane", pageRule, got)
 				}
 				if got := strings.TrimRight(lines[pageLabel], " "); got != wantLabel {
-					t.Errorf("row %d = %q, want the label on the page's section-header row %q", pageLabel, got, wantLabel)
+					t.Errorf("row %d = %q, want the label on the list's first row %q", pageLabel, got, wantLabel)
 				}
 				for i := range panelPageHeaderRows() {
 					if i == pageRule || i == pageLabel {

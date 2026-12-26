@@ -51,19 +51,19 @@ A domain pin (`-s`, `-p`, `-a`, `-z`) skips the chain and forces one domain, and
 
 A positional beginning with `/` and containing no further `/` is a search across your sessions rather than a target to resolve: `x /port`. The rule tests the shape of the argument alone and never asks the filesystem anything, so the same command line means the same thing on every machine. Any other argument holding a slash resolves as a target: `x ./port`, `x ~/port`, `x /Users/me/Code/portal` and `x /tmp/` are paths (in the last, the trailing slash is the second one).
 
-The term is matched **case-folded, as a contiguous run**, against the label, name and directory of each session, running or asleep, but the one you're in. The directory is the one Portal recorded when it made the session, so a session made outside Portal has none. It is matched home-abbreviated, as `~/Code/portal`. What happens depends on how many sessions match:
+The term is matched **case-folded, as a contiguous run**, against the label, name, directory, project and group of each session, running or asleep, but the one you're in: what the picker's [finding box](picker.md#finding-a-session) finds by, so a term opens a session outright only where the picker would show that one alone. The directory is the one Portal recorded when it made the session, so a session made outside Portal has none. It is matched home-abbreviated, as `~/Code/portal`. What happens depends on how many sessions match:
 
 | Matches | Outcome |
 |---|---|
 | exactly one | that session is attached outright, brought back first if it is asleep, no picker |
 | several | the picker opens pre-filtered by the term, cursor on the first match |
-| none | the picker opens on the term with nothing surviving it, the filter still yours to edit: a filter result, not an error, so `Esc` shows your sessions |
+| none | the picker opens on the term with nothing surviving it, the text still yours to edit: a filter result, not an error, so `Esc` shows your sessions |
 
-In a picker a search opened, each row shows its recorded directory beside its label, so a row that matched on its directory says why it is there. A narrow terminal cuts the directory from its start, or leaves it out. The column stays for that picker's life, however you edit the filter afterwards. A session list zmx can't give is not a zero match: the search reports the error and exits non-zero rather than opening an empty picker that would suggest your sessions are gone.
+One match opens the picker too when a folder of one of your sessions, such as one on a drive that has gone, hasn't answered within 2 seconds, since its answer could change what matches.
 
-`x /`, the slash with no term, opens the picker with the filter empty, focused and ready to type. It is not an error, and it does not mean "mint at root".
+A session list zmx can't give is not a zero match: the search reports the error and exits non-zero rather than opening an empty picker that would suggest your sessions are gone.
 
-**Stricter than the picker's filter.** The picker's own hand-typed `/` filter is fuzzy: scattered letters anywhere. The search form is deliberately stricter, because it can attach a lone match without ever showing it to you: a fuzzy `/port` could land you in `~/Projects/rust-tools` sight unseen.
+`x /`, the slash with no term, opens the picker with its [finding box](picker.md#finding-a-session) open, empty and ready to type. It is not an error, and it does not mean "mint at root".
 
 **The cost.** A single-segment absolute directory typed without a trailing slash, such as `x /tmp` or `x /opt`, searches rather than minting. Mint there with the pin that exists for it: `x -p /tmp`.
 
@@ -194,6 +194,8 @@ The last line of the message reads `SSH from <address>` when the session was tak
 | `Enter` | Take the session back |
 | `Space` | Watch it in the [preview](picker.md#scrollback-preview), live and read-only; `Esc` comes back to this screen |
 | `Esc` | Go to the picker, its cursor on the session |
+
+It takes no key for a moment after it appears, so an `Enter` you were typing into the session doesn't take it back.
 
 A detach from anywhere else lands on the same screen, without the line saying where, only while another terminal has the session. One that leaves no terminal on it, such as `zmx detach` typed in the session, exits to the shell.
 

@@ -69,9 +69,9 @@ one means knowing what the colour signifies.
 |---|---|
 | `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the order in use, group headings, the mark of a session picked, the active dot, the `?` key, a focused field label, the loading bar. |
 | `accent.key` | Key-hint glyphs — the keys named in the footer and in modal hints. |
-| `accent.mode` | Something under way, or a distinct mode. A working session, preview chrome, the tick of the step in progress. |
-| `accent.attention` | The warm one. A session asking you something, the Projects page's `/` filter query, edit mode, the `⚠` warning glyph. |
-| `state.positive` | Done. A finished session, a loading step ticked off, the Projects label. |
+| `accent.mode` | Something under way, or a distinct mode. A working session, the tick of the step in progress. |
+| `accent.attention` | The warm one. A session asking you something, a notice's bar, edit mode, the `⚠` warning glyph. |
+| `state.positive` | Done. A finished session, a loading step ticked off. |
 | `state.destructive` | Kill and delete emphasis, and the `▲` marker. |
 
 ### Surfaces
@@ -84,7 +84,7 @@ Backgrounds, the one border role, and the text that sits on a tint.
 | `bg.selection` | The tint behind the selected row. |
 | `bg.attention` | The band behind a warning flash. |
 | `bg.subtle` | A low neutral fill — the unfilled part of the loading bar. Nothing is drawn on top of it. |
-| `border` | One role for every rule and frame: the title rule, the footer rule, modal panel frames, and edit-modal chips. |
+| `border` | One role for every rule and frame: the title rule, the footer rule, the preview's box, modal panel frames, and edit-modal chips. |
 | `text.on-attention` | The message inside a warning flash. Choose it to read against `bg.attention`, the tint it sits on. |
 
 ## Example theme

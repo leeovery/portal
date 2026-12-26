@@ -75,7 +75,7 @@ func destructiveConfirmCompartments(spec destructiveConfirmSpec, wrapWidth int, 
 	}
 	body := destructiveBodyRows(spec, wrapWidth, th, colourless)
 	footer := modalFooterRows(destructiveHints(spec), wrapWidth, th, colourless)
-	return [][]string{{ansi.Truncate(header, wrapWidth, "…")}, body, footer}
+	return [][]string{{cutCells(header, wrapWidth, "…")}, body, footer}
 }
 
 // Glyph + bold carry the destructive signal under NO_COLOR, where the hue drops.
@@ -97,7 +97,7 @@ func destructiveBodyRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Th
 		rows = append(rows, headerStyle(ink, th, colourless).Bold(true).Render(row))
 	}
 	if spec.under != "" {
-		rows = append(rows, headerStyle(th.TextMuted, th, colourless).Render(cutAtStart(spec.under, wrapWidth)))
+		rows = append(rows, headerStyle(th.TextMuted, th, colourless).Render(endOf(spec.under, wrapWidth)))
 	}
 	if spec.consequence != "" {
 		rows = append(rows, headerCanvasBg(th, colourless).Render(""))
@@ -110,10 +110,13 @@ func destructiveBodyRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Th
 // spaces were before it but the one it broke at, since they may be all that tells
 // the name from another.
 func nameRows(name string, width int) []string {
+	width = max(width, 2) // The widest a character is.
 	var rows []string
 	for _, row := range wrappedRows(name, width) {
 		_, broke := utf8.DecodeRuneInString(row.gap)
-		rows = append(rows, strings.Split(ansi.Hardwrap(row.gap[broke:]+row.text, width, true), "\n")...)
+		for left := row.gap[broke:] + row.text; left != ""; left = dropCells(left, width) {
+			rows = append(rows, cutCells(left, width, ""))
+		}
 	}
 	return rows
 }

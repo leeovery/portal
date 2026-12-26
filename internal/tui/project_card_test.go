@@ -76,7 +76,7 @@ func (s *memoryProjects) at(path string) int {
 func (s *memoryProjects) Remove(path, _ string) error {
 	defer s.lock("remove " + path)()
 	if s.err == nil {
-		s.catalog.Projects = slices.Delete(slices.Clone(s.catalog.Projects), s.at(path), s.at(path)+1)
+		s.catalog = s.catalog.Removed(path)
 	}
 	return s.err
 }
@@ -120,6 +120,9 @@ func (s *memoryProjects) setGroup(path, group string) (project.GroupChange, erro
 
 func (s *memoryProjects) ClearGroup(path, _ string) (project.GroupChange, error) {
 	defer s.lock("clear " + path)()
+	if s.catalog.Projects[s.at(path)].Group == "" {
+		return project.GroupChange{}, project.ErrNoOwnGroup
+	}
 	if s.err == nil {
 		s.catalog.Projects = slices.Clone(s.catalog.Projects)
 		s.catalog.Projects[s.at(path)].Group = ""

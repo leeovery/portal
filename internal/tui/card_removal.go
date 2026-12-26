@@ -21,15 +21,13 @@ type removal struct {
 	// show takes it off a catalog, and remove away, its error the user's to read.
 	show   func(c project.Catalog, key func(string) string) project.Catalog
 	remove func() error
-	// group is the group it is, empty for anything else.
+	// group is the group it is, empty for a project, whose own card it is asked from.
 	group string
 	// folds is underWay's.
 	folds func(folds) folds
 	// gone is that the group has gone since. Another may come to have its name, and
 	// the prompt asks of none of that one.
 	gone bool
-	// ownCard is that the card asked from is its own, which goes with it.
-	ownCard bool
 }
 
 func (r removal) spec() destructiveConfirmSpec {
@@ -43,7 +41,7 @@ func (r removal) spec() destructiveConfirmSpec {
 	}
 }
 
-// askRemoval asks before what r names goes, over whatever is open, which Esc goes
+// askRemoval asks before what r names goes, over the card of it, which Esc goes
 // back to.
 func (m Model) askRemoval(r removal) (tea.Model, tea.Cmd) {
 	if r.group != "" && m.refusedForName() {
@@ -75,7 +73,7 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch {
 	case isRuneKey(pressed, removalConfirmKey):
 		cmd := m.closeCard()
-		if asked.ownCard {
+		if asked.group == "" {
 			cmd = tea.Batch(cmd, m.closeCard())
 		}
 		if asked.gone {

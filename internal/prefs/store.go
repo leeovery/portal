@@ -85,17 +85,17 @@ func (v *foldsValue) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Decodes any JSON value without error: a field-level error would zero the
-// tolerant load's whole record.
-type migrationMarker bool
+// flag is a true or a false kept. It decodes any JSON value without error: a
+// field-level error would zero the tolerant load's whole record.
+type flag bool
 
-func (m *migrationMarker) UnmarshalJSON(data []byte) error {
-	*m = migrationMarker(bytes.Equal(bytes.TrimSpace(data), []byte("true")))
+func (f *flag) UnmarshalJSON(data []byte) error {
+	*f = flag(bytes.Equal(bytes.TrimSpace(data), []byte("true")))
 	return nil
 }
 
-func (m migrationMarker) MarshalJSON() ([]byte, error) {
-	return strconv.AppendBool(nil, bool(m)), nil
+func (f flag) MarshalJSON() ([]byte, error) {
+	return strconv.AppendBool(nil, bool(f)), nil
 }
 
 // Decodes any JSON value without error: a field-level error would zero the
@@ -117,6 +117,8 @@ type prefsFile struct {
 	SessionListMode string `json:"session_list_mode,omitempty"`
 	// A pointer, so an install that has folded nothing keeps no key.
 	Folds *foldsValue `json:"folds,omitempty"`
+	// PreviewOpen is kept only while the preview is open beside the list.
+	PreviewOpen flag `json:"preview_open,omitempty"`
 	// Preserved verbatim, never parsed. Do not delete the field: an undeclared
 	// key is dropped on re-encode, erasing a downgraded binary's pin.
 	Appearance string `json:"appearance,omitempty"`
@@ -124,7 +126,7 @@ type prefsFile struct {
 	ThemeLight string `json:"theme_light,omitempty"`
 	ThemeDark  string `json:"theme_dark,omitempty"`
 	// Must stay declared for the same re-encode reason as Appearance.
-	ThemeMigrated migrationMarker `json:"theme_migrated,omitempty"`
+	ThemeMigrated flag `json:"theme_migrated,omitempty"`
 	// Must stay declared for the same re-encode reason as Appearance.
 	ResumeMode resumeModeValue `json:"resume_mode,omitempty"`
 	// Kept raw, never decoded here, so a value the attach runner can't parse
@@ -342,6 +344,22 @@ func (s *Store) ChangeFolds(change func(Folds) Folds) error {
 			v := foldsValue(folds)
 			f.Folds = &v
 		}
+		return true
+	})
+}
+
+// LoadPreviewOpen reads whether the preview was left open beside the list, under
+// the same tolerant policy as Load.
+func (s *Store) LoadPreviewOpen() (bool, error) {
+	f, _, err := s.readFile()
+	return bool(f.PreviewOpen), err
+}
+
+// SavePreviewOpen keeps whether the preview is open beside the list. Every other
+// key is left untouched, as Save leaves it.
+func (s *Store) SavePreviewOpen(open bool) error {
+	return s.mutate(func(f *prefsFile, _ bool) bool {
+		f.PreviewOpen = flag(open)
 		return true
 	})
 }

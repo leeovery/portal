@@ -39,22 +39,13 @@ func pressSession(t *testing.T, m Model, msg tea.KeyPressMsg) Model {
 }
 
 func TestSessionsKeymapRevision(t *testing.T) {
-	t.Run("it no longer dispatches p to the Projects page", func(t *testing.T) {
-		m := sessionsDispatchModel(t)
-		if m.activePage != PageSessions {
-			t.Fatalf("precondition: want PageSessions, got %d", m.activePage)
-		}
-		m = pressSession(t, m, tea.KeyPressMsg{Code: 'p', Text: "p"})
-		if m.activePage != PageSessions {
-			t.Errorf("p must NOT navigate to Projects (the p alias is dropped); active page = %d", m.activePage)
-		}
-	})
-
-	t.Run("it dispatches x to the Projects page (sole Sessions↔Projects toggle)", func(t *testing.T) {
-		m := sessionsDispatchModel(t)
-		m = pressSession(t, m, tea.KeyPressMsg{Code: 'x', Text: "x"})
-		if m.activePage != PageProjects {
-			t.Errorf("x must toggle to Projects; active page = %d", m.activePage)
+	t.Run("x and p do nothing", func(t *testing.T) {
+		was := sessionsDispatchModel(t)
+		for _, key := range []tea.KeyPressMsg{keyRune('x'), keyRune('p')} {
+			updated, cmd := was.updateSessionList(key)
+			if m := updated.(Model); cmd != nil || m.posture() != was.posture() {
+				t.Errorf("%s ran a command (%t) or changed the picker from %+v to %+v", key, cmd != nil, was.posture(), m.posture())
+			}
 		}
 	})
 
@@ -173,8 +164,8 @@ func TestSessionsRetainedActionParity(t *testing.T) {
 		m := NewModelWithSessions([]Session{{Name: "alpha"}})
 		m.history = newPreviewHistory(keymapParityHistory{})
 		m = pressSession(t, m, tea.KeyPressMsg{Code: tea.KeySpace})
-		if m.activePage != pagePreview {
-			t.Errorf("space must open the preview page; active page = %d", m.activePage)
+		if !previewing(m) {
+			t.Error("space must open the preview")
 		}
 	})
 

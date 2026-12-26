@@ -31,31 +31,30 @@ zmx keeps sessions alive; getting back into the right one is the chore. Finding 
 
 Portal folds that into two shell functions and a picker:
 
-- **One verb to get anywhere.** Open a project by path, alias or zoxide (`x work`), attach a session by name or glob (`x api`, `x 'api-*'`), or search your sessions by name or directory (`x /api`). New sessions start at the git root, and Portal remembers your projects.
+- **One verb to get anywhere.** Open a project by path, alias or zoxide (`x work`), attach a session by name or glob (`x api`, `x 'api-*'`), or search your sessions by name, directory or project (`x /api`). New sessions start at the git root, and Portal remembers your projects.
 - **Reboot-safe sessions.** After a reboot your sessions are all still in the list, asleep. Open one and it comes back in its last working directory, with its ANSI scrollback.
 - **Commands come back when you ask.** A session with a resume hook runs its command again as you open it, so a reboot doesn't start every dev server you ever left open. One you want back at once can be marked eager.
-- **A keyboard-driven picker.** It paints its own canvas, with a `?` keymap on every page. Six themes ship, matched to your terminal's background unless you pin one; drop-in `.theme` files restyle every screen, and `NO_COLOR` is honoured.
+- **A keyboard-driven picker.** It paints its own canvas, with every key on `?`. Six themes ship, matched to your terminal's background unless you pin one; drop-in `.theme` files restyle every screen, and `NO_COLOR` is honoured.
 - **What each session is doing.** The list says which agents are asking, finished, working or idle, and for how long, the ones waiting on you first, and follows them while it is open.
 - **Groups.** One key orders the list by state, by group or by most recent. Link a folder to a group, and every project under it is in that group, a worktree's sessions with its repository's.
-- **Scrollback preview.** `Space` peeks at any session's screen and scrollback, kept live while it's open, without attaching.
+- **Scrollback preview.** `Space` opens any session's screen and scrollback beside the list, kept live while it's open, without attaching.
 - **Multi-window open.** `x work api db`, or sessions marked with `m` in the picker, open each in its own terminal window, so a post-reboot window layout is back in one command. Ghostty works out of the box; other terminals through a `terminals.json` recipe.
 - **One terminal at a time.** Opening a session takes it from any other terminal showing it, so it is drawn for yours from the first frame.
 
 ## Screenshots
 
 <div align="center">
-<img src="art/portal-tour.webp" alt="Portal feature tour: grouping, fuzzy filter, scrollback preview, projects" width="840">
+<img src="art/portal-tour.webp" alt="Portal feature tour: grouping, finding a session, scrollback preview, starting one" width="840">
 </div>
 
-The full tour: grouping, fuzzy filter, scrollback preview, projects. Stills below; each opens the page that covers it.
+The full tour: grouping, finding a session, scrollback preview, starting one. Stills below; each opens the page that covers it.
 
 |  |  |
 |:---:|:---:|
-| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="Scrollback preview" width="430"></a><br>**Peek-mode scrollback preview** |
-| <a href="docs/how-it-works.md#bootstrap-and-restoration"><img src="art/loading.webp" alt="Honest loading screen" width="430"></a><br>**Concurrent cold-boot loading** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Per-page `?` keymap** |
-| <a href="docs/picker.md#projects"><img src="art/projects.webp" alt="Projects page" width="430"></a><br>**Projects** | <a href="docs/picker.md#editing-a-project"><img src="art/edit-project.webp" alt="A project's card" width="430"></a><br>**Edit project: name, aliases, group** |
-| <a href="docs/picker.md#filtering"><img src="art/filtering.webp" alt="Live filter" width="430"></a><br>**Live fuzzy filter** | <a href="docs/picker.md#killing-a-session"><img src="art/kill-confirm.webp" alt="Kill confirmation modal" width="430"></a><br>**Destructive confirm** |
-| <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | |
+| <a href="docs/picker.md#groups"><img src="art/sessions-by-group.webp" alt="Sessions by group" width="430"></a><br>**By group** | <a href="docs/picker.md#scrollback-preview"><img src="art/preview.webp" alt="Scrollback preview" width="430"></a><br>**Scrollback preview, beside the list** |
+| <a href="docs/how-it-works.md#bootstrap-and-restoration"><img src="art/loading.webp" alt="Honest loading screen" width="430"></a><br>**Concurrent cold-boot loading** | <a href="docs/picker.md#keys"><img src="art/help-modal.webp" alt="Keybindings help modal" width="430"></a><br>**Every key, on `?`** |
+| <a href="docs/theming.md"><img src="art/theme-panel.webp" alt="Theme picker over the sessions" width="430"></a><br>**Theme picker** | <a href="docs/picker.md#editing-a-project"><img src="art/edit-project.webp" alt="A project's card" width="430"></a><br>**Edit project: name, aliases, group** |
+| <a href="docs/picker.md#finding-a-session"><img src="art/filtering.webp" alt="Finding a session" width="430"></a><br>**Find as you type** | <a href="docs/picker.md#killing-a-session"><img src="art/kill-confirm.webp" alt="Kill confirmation modal" width="430"></a><br>**Destructive confirm** |
 
 <div align="center">
 <img src="art/themes.webp" alt="The theme picker previewing each built-in theme over the sessions" width="840">
@@ -88,10 +87,10 @@ To take Portal off again, see [Removing Portal](docs/commands.md#removing-portal
 ```bash
 eval "$(portal init zsh)"              # in ~/.zshrc — defines x and xctl (bash and fish below)
 
-x                                      # the picker: ↑/↓ move, / filter, Space preview, Enter attach
+x                                      # the picker: ↑/↓ move, / find, Space preview, Enter attach
 x ~/Code/api                           # new session at the repo's git root
 x ~/Code/api -e "make dev"             # ...with a command running in it
-x /api                                 # later: search your sessions by name or directory
+x /api                                 # later: search your sessions by name, directory or project
 xctl alias set work ~/Code/work        # alias a path...
 x work                                 # ...then open it by name
 xctl hook set --on-resume "make dev"   # in a session: bring its command back after a reboot
@@ -159,7 +158,7 @@ Every command and flag is in [Commands](docs/commands.md).
 
 ## Documentation
 
-- [The picker](docs/picker.md): its keys, the session list, filtering, the Projects page, groups, the scrollback preview, and multi-select
+- [The picker](docs/picker.md): its keys, the session list, finding a session, starting one, editing a project, groups, the scrollback preview, and multi-select
 - [Sessions](docs/sessions.md): opening a session, the search form, aliases and zoxide, keys in a session, and one terminal at a time
 - [Resume hooks](docs/resume.md): bringing commands back after a reboot
 - [How it works](docs/how-it-works.md): zmx and its directory, the saver, and restoration after a reboot

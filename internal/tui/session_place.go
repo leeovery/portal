@@ -2,40 +2,92 @@ package tui
 
 import (
 	"cmp"
+	"context"
 	"maps"
 	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
+	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/session"
 )
 
+// places is what is known of where sessions live. index is the saved projects
+// and their groups: it is derived from the catalog, so setCatalog alone
+// replaces it. found is the project found for a cwd, for a session with no
+// directory recorded. That is a guess, never written anywhere and never put in
+// Session.Dir, since a cwd drifts from where the session was made.
+type places struct {
+	index project.Index
+	found map[string]string
+}
+
 // projectDir is the directory of the project s is in: the one recorded, else
-// the one it was made in, else what was found for its cwd, which is a guess and
-// is kept by the picker alone.
-func (m Model) projectDir(s Session) string {
-	return cmp.Or(s.Project, s.Dir, m.foundDirs[s.Cwd])
+// the one it was made in, else what was found for its cwd.
+func (p places) projectDir(s Session) string {
+	return cmp.Or(s.Project, s.Dir, p.found[s.Cwd])
 }
 
 // placeOf is where s lives. A project that isn't remembered, one the user
 // removed say, goes by the name it would be remembered under.
-func (m Model) placeOf(s Session) Place {
-	dir := m.projectDir(s)
+func (p places) placeOf(s Session) Place {
+	dir := p.projectDir(s)
 	if dir == "" {
 		return Place{}
 	}
-	stored, _, _ := m.projectIndex.Match(dir)
-	return Place{Group: m.projectIndex.Group(dir), Project: cmp.Or(stored.Name, project.DefaultName(dir))}
+	stored, _, _ := p.index.Match(dir)
+	return Place{Group: p.index.Group(dir), Project: cmp.Or(stored.Name, project.DefaultName(dir))}
 }
 
-// keyOf is dir's key as far as it is known: until the disk has answered, dir as
-// it is spelled, which places it right unless a symlink or a case parts the two.
-func (m Model) keyOf(dir string) string {
-	if key, known := m.dirKeys[dir]; known {
-		return key
+// unplaced is the cwd of each of sessions that nothing else says the project
+// of.
+func (p places) unplaced(sessions []Session) []string {
+	var cwds []string
+	for _, s := range sessions {
+		if p.projectDir(s) == "" {
+			cwds = append(cwds, s.Cwd)
+		}
 	}
-	return project.SpelledDirKey(dir)
+	return cwds
+}
+
+// folders is the folders there are to place sessions by.
+func (p places) folders(sessions []Session, c project.Catalog) []string {
+	var dirs []string
+	for _, s := range sessions {
+		dirs = append(dirs, p.projectDir(s))
+	}
+	for _, saved := range c.Projects {
+		dirs = append(dirs, saved.Path)
+	}
+	for _, g := range c.Groups {
+		dirs = append(dirs, g.Folders...)
+	}
+	return dirs
+}
+
+// keyedBy is each folder's key as far as keys tells: until the disk has
+// answered, the folder as it is spelled, which places it right unless a symlink
+// or a case parts the two.
+func keyedBy(keys map[string]string) func(dir string) string {
+	return func(dir string) string {
+		if key, known := keys[dir]; known {
+			return key
+		}
+		return project.SpelledDirKey(dir)
+	}
+}
+
+func (m Model) keyOf(dir string) string { return keyedBy(m.dirKeys)(dir) }
+
+// projectOf finds, by runner, the project a cwd is in, empty where there is
+// none to find.
+func projectOf(runner resolver.CommandRunner) func(cwd string) string {
+	return func(cwd string) string {
+		dir, _ := session.GroupingDir(cwd, runner)
+		return dir
+	}
 }
 
 // findPlaces asks the disk, off the update loop, for what is still to be known
@@ -59,11 +111,37 @@ type answer struct{ dir, said string }
 // askEach asks of each of dirs beside the others, since a dead mount can hold
 // one for good, and those that answer wait for none that doesn't.
 func askEach(dirs []string, ask func(dir string) string) answers {
+	return asking(dirs, ask).next()
+}
+
+// asking has none of the answers yet.
+func asking(dirs []string, ask func(dir string) string) answers {
 	come := make(chan answer, len(dirs))
 	for _, dir := range dirs {
 		go func() { come <- answer{dir, ask(dir)} }()
 	}
-	return answers{rest: come, left: len(dirs)}.next()
+	return answers{rest: come, left: len(dirs)}
+}
+
+// until waits for those still to answer until ctx ends, and takes every one that
+// has by then.
+func (a answers) until(ctx context.Context) answers {
+	got := answers{said: map[string]string{}, rest: a.rest, left: a.left}
+	for got.left > 0 {
+		var come answer
+		select {
+		case come = <-got.rest:
+		default:
+			select {
+			case come = <-got.rest:
+			case <-ctx.Done():
+				return got
+			}
+		}
+		got.said[come.dir] = come.said
+		got.left--
+	}
+	return got
 }
 
 // next waits for the first of those still to answer, and takes those that
@@ -128,17 +206,7 @@ type dirKeysMsg struct{ answers }
 // findKeys asks the disk for the key of each folder there is to place a session
 // by.
 func (m *Model) findKeys() tea.Cmd {
-	var dirs []string
-	for _, s := range m.sessions {
-		dirs = append(dirs, m.projectDir(s))
-	}
-	for _, p := range m.catalog.Projects {
-		dirs = append(dirs, p.Path)
-	}
-	for _, g := range m.catalog.Groups {
-		dirs = append(dirs, g.Folders...)
-	}
-	return m.askKeys(dirs)
+	return m.askKeys(m.places.folders(m.sessions, m.catalog))
 }
 
 // askKeys asks the disk for the key of each of dirs, once each.
@@ -182,13 +250,8 @@ func (m *Model) findUnplaced() tea.Cmd {
 	if m.dirRunner == nil {
 		return nil
 	}
-	var cwds []string
-	for _, s := range m.sessions {
-		if m.projectDir(s) == "" {
-			cwds = append(cwds, s.Cwd)
-		}
-	}
-	cwds, m.cwdsAsked = unasked(cwds, m.cwdsAsked)
+	cwds, asked := unasked(m.places.unplaced(m.sessions), m.cwdsAsked)
+	m.cwdsAsked = asked
 	if len(cwds) == 0 {
 		return nil
 	}
@@ -196,19 +259,14 @@ func (m *Model) findUnplaced() tea.Cmd {
 }
 
 func (m Model) findDirs(cwds []string) tea.Cmd {
-	runner := m.dirRunner
-	return func() tea.Msg {
-		return placesFoundMsg{askEach(cwds, func(cwd string) string {
-			dir, _ := session.GroupingDir(cwd, runner)
-			return dir
-		})}
-	}
+	find := projectOf(m.dirRunner)
+	return func() tea.Msg { return placesFoundMsg{askEach(cwds, find)} }
 }
 
 // takeInPlaces places the sessions by the repositories found, and waits for the
 // rest.
 func (m *Model) takeInPlaces(msg placesFoundMsg) tea.Cmd {
-	m.foundDirs = joined(m.foundDirs, msg.said)
+	m.places.found = joined(m.places.found, msg.said)
 	m.rebuildSessionList()
 	if msg.left == 0 {
 		return m.findKeys()

@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -149,9 +150,13 @@ func (s *Store) setGroup(path, group, via string, allowed func(c Catalog, name s
 	return done.counting(after, key), err
 }
 
+// ErrNoOwnGroup refuses to clear the group of a project with none of its own, its
+// name before it.
+var ErrNoOwnGroup = errors.New("has no group of its own")
+
 // ClearGroup clears the own group of the project stored at path, under every
 // spelling it is stored by, leaving it in its folder's, if any. One with none
-// of its own is refused.
+// of its own is refused with ErrNoOwnGroup.
 func (s *Store) ClearGroup(path, via string) (GroupChange, error) {
 	key := s.keys(path)
 	var done GroupChange
@@ -162,7 +167,7 @@ func (s *Store) ClearGroup(path, via string) (GroupChange, error) {
 		}
 		was := ownGroup(entries)
 		if was == "" {
-			return nil, fmt.Errorf("%s has no group of its own", entries[0].Name)
+			return nil, fmt.Errorf("%s %w", entries[0].Name, ErrNoOwnGroup)
 		}
 		done = GroupChange{Group: was, Was: was, Changed: regroup(entries, "")}
 		return &change{op: "clear-group", path: path, attrs: []any{"project", entries[0].Name, "value", was}}, nil

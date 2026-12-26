@@ -5,16 +5,20 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
 )
 
-// A removal is asked for as the picker closes, on y then q.
+// A project is removed from its card, opened over the new-session card, as the
+// picker closes.
 func TestOpen_SeesTheProjectsSavesThroughAsItsPickerCloses(t *testing.T) {
 	stage := func(t *testing.T) *realPickers {
 		t.Helper()
 		fake, _ := stageAttach(t, "blog-c3d4")
 		isolateStateDir(t)
-		pickers := stageRealPickers(t, fake, []pickerStep{typed('x'), typed('d'), typed('y'), typed('q')})
+		pickers := stageRealPickers(t, fake, []pickerStep{
+			typed('n'), typedCode(tea.KeyDown), typedCode(tea.KeyTab), typed('d'), typed('y'), typedCode(tea.KeyEsc), typed('q'),
+		})
 		if _, err := project.NewStore(os.Getenv("PORTAL_PROJECTS_FILE")).Upsert("/code/api", "api", "cli"); err != nil {
 			t.Fatal(err)
 		}

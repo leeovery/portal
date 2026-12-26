@@ -33,7 +33,9 @@ const (
 	termWait  = 40 * time.Millisecond
 	killWait  = 40 * time.Millisecond
 	readyWait = 150 * time.Millisecond
-	poll      = 2 * time.Millisecond
+	// teardownWait is long, since a run that outlasts it fails.
+	teardownWait = 5 * time.Second
+	poll         = 2 * time.Millisecond
 )
 
 // proc is a process as the fakes read it, and as it answers a signal.
@@ -201,18 +203,19 @@ func (p *procs) signals() []string {
 func config(b backend.Backend, p *procs, dir string) saverhost.Config {
 	p.stateDir = dir
 	return saverhost.Config{
-		Backend:   b,
-		StateDir:  dir,
-		Marks:     marks,
-		Signal:    p.signal,
-		Identify:  p.identify,
-		Args:      p.args,
-		Running:   p.running,
-		LockWait:  lockWait,
-		TermWait:  termWait,
-		KillWait:  killWait,
-		ReadyWait: readyWait,
-		Poll:      poll,
+		Backend:      b,
+		StateDir:     dir,
+		Marks:        marks,
+		Signal:       p.signal,
+		Identify:     p.identify,
+		Args:         p.args,
+		Running:      p.running,
+		LockWait:     lockWait,
+		TermWait:     termWait,
+		KillWait:     killWait,
+		ReadyWait:    readyWait,
+		TeardownWait: teardownWait,
+		Poll:         poll,
 	}
 }
 

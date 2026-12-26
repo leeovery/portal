@@ -68,9 +68,9 @@ func listModel(t *testing.T, order prefs.SessionListMode, w, h int, sessions []S
 	return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups}))))
 }
 
-// stood is m once its list has stood a moment as it is.
+// stood is m once its list, or the prompt over it, has stood a moment as it is.
 func stood(m Model) Model {
-	m.pictures, m.resting = nil, time.Time{}
+	m.pictures, m.resting, m.unheard = nil, time.Time{}, time.Time{}
 	return m
 }
 
@@ -100,9 +100,8 @@ func newRebuildTestModel(t *testing.T, mode prefs.SessionListMode, sessions []Se
 		themeState:      themeState{active: testDarkTheme(t)},
 		sessions:        sessions,
 		catalog:         project.Catalog{Projects: projects},
-		projectIndex:    project.NewIndex(project.Catalog{Projects: projects}),
+		places:          places{index: project.NewIndex(project.Catalog{Projects: projects})},
 		sessionList:     newSessionList(nil),
-		projectList:     newProjectList(),
 		activePage:      PageSessions,
 		sessionListMode: mode,
 		projectsLoaded:  true,
@@ -161,24 +160,9 @@ var (
 
 func escSeq(s string) string { return strings.ReplaceAll(s, "\x1b", "\\e") }
 
-// leadingPrintableCol is the column line's first mark is in.
-func leadingPrintableCol(line string) int {
-	stripped := ansi.Strip(line)
-	return len(stripped) - len(strings.TrimLeft(stripped, " "))
-}
-
 func selectionBgParams(t *testing.T, th theme.Theme) string {
 	t.Helper()
 	return sgrParams(t, lipgloss.NewStyle().Background(th.BgSelection.Color()))
-}
-
-func lineHasBgParams(line, params string) bool {
-	for _, c := range scanCellBackgrounds(line) {
-		if c.set && c.params == params {
-			return true
-		}
-	}
-	return false
 }
 
 // sessionsFooterKeys is what the footer names with nothing blocked or hidden.

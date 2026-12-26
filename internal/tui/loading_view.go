@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/theme"
 )
 
@@ -272,7 +271,7 @@ func clampRow(row string, w int) string {
 	if w <= 0 || lipgloss.Width(row) <= w {
 		return row
 	}
-	return ansi.Truncate(row, w, "…")
+	return cutCells(row, w, "…")
 }
 
 func renderTickRow(l LoadingLabel, th theme.Theme, colourless bool) string {

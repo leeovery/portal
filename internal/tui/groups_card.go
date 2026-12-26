@@ -90,7 +90,7 @@ func (m Model) groupRows() []groupRow {
 	rows = append(rows, groupRow{})
 	for _, p := range project.OnePerFolder(m.catalog.Projects, m.keyOf) {
 		rows[0].projects++
-		rows[at[foldKey(m.projectIndex.Group(p.Path))]].projects++
+		rows[at[foldKey(m.places.index.Group(p.Path))]].projects++
 	}
 	for _, item := range m.sessionList.all {
 		row, there := at[foldKey(item.Place.Group)]

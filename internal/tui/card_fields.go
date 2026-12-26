@@ -43,7 +43,7 @@ func (p cardPen) box(content string, width int, at lipgloss.Border, state boxSta
 		at, outline = lipgloss.ThickBorder(), bold(accentAttention)
 	}
 	inner := max(width-2, 0)
-	content = ansi.Truncate(content, max(inner-2*boxPad, 0), "…")
+	content = cutCells(content, max(inner-2*boxPad, 0), "…")
 	blank := headerCanvasBg(p.theme, p.colourless)
 	pad, rest := blank.Render(spaces(boxPad)), blank.Render(spaces(inner-lipgloss.Width(content)-boxPad))
 	return []string{
@@ -108,16 +108,18 @@ func (t *typing) start(value string) {
 	t.opened = t.value()
 }
 
+const promptMark = "/ "
+
 // promptBox is a card's one line typed into, over the list it narrows, placeholder
 // standing in it while it is empty.
 func (p cardPen) promptBox(input textinput.Model, placeholder string) string {
 	row := p.row(p.room(), false)
-	row.put(bold(accentKey), filterPromptPrefix)
+	row.put(bold(accentKey), promptMark)
 	row.cells.WriteString(p.typed(input.Value(), input.Position(), p.room()-row.at, bold(accentPrimary)))
 	if input.Value() == "" {
 		row.put(plain(textSubtle), " "+placeholder)
 	}
-	return p.holds(ansi.Truncate(row.cells.String(), p.room(), ""))
+	return p.holds(cutCells(row.cells.String(), p.room(), ""))
 }
 
 // typingStep is what a message did to what is typed.
@@ -249,7 +251,7 @@ func (p cardPen) chip(text string, state boxState, t typing) chip {
 	if state == boxFocused {
 		text = t.atRest(text)
 	}
-	return p.boxedChip(p.inked(i, ansi.Truncate(text, p.room()-boxEdges, "…")), state)
+	return p.boxedChip(p.inked(i, cutCells(text, p.room()-boxEdges, "…")), state)
 }
 
 // slot is where another is added. It has a box only while the keys are for it.

@@ -45,12 +45,20 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-by-group", page: tui.PageSessions, present: []string{"▾", "asleep", "1 group hidden: lumen", "g groups"}, absent: []string{"ASKING"}},
 		{fixture: "sessions-by-group-folded", page: tui.PageSessions, present: []string{"▸", "▾"}, absent: []string{"ASKING"}},
 		{fixture: "sessions-snoozed", page: tui.PageSessions, present: []string{"Snoozed pick the icons. Open it to bring it back."}, absent: []string{"⚠", "Snooze session?"}},
+		{fixture: "sessions-finding", page: tui.PageSessions, present: []string{"/ harb█", "14 of 40", "cost alert overnight", "asleep"}, absent: []string{"pebble", "by state"}},
+		{fixture: "sessions-finding-phone", page: tui.PageSessions, present: []string{"/ harb█", "14 of 40", "cost alert overnight"}, absent: []string{"pebble"}},
+		{fixture: "sessions-finding-nothing", page: tui.PageSessions, present: []string{"/ harbor█", "0 of 40"}, absent: []string{"harbour", "No sessions."}},
+		{fixture: "sessions-restarted", page: tui.PageSessions, present: []string{"This Mac restarted at 08:12. Everything is asleep until you open it.", "RUNNING BEFORE THE RESTART  16", "was asking", "ASLEEP BEFORE THAT  24"}, absent: []string{"running ·"}},
+		{fixture: "sessions-restarted-phone", page: tui.PageSessions, present: []string{"This Mac restarted at 08:12.", "RUNNING BEFORE THE RESTART  16", "was asking"}},
+		{fixture: "sessions-restarted-eager", page: tui.PageSessions, present: []string{"This Mac restarted yesterday at 08:12. Everything else is asleep until you open it.", "RUNNING BEFORE THE RESTART  15", "WORKING  1", "1 running · 39 asleep"}},
+		{fixture: "sessions-stopped", page: tui.PageSessions, present: []string{"Your sessions stopped at 08:12. Everything is asleep until you open it.", "RUNNING BEFORE THEY STOPPED  16"}, absent: []string{"restarted"}},
 		{fixture: "sessions-labelled", page: tui.PageSessions, present: []string{"api · user search", "release checklist", "notes on the outage"}, absent: []string{"orchard-pipeline-Hq7wNe"}},
 		{fixture: "sessions-empty", page: tui.PageSessions, present: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-inline-flash", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "closed externally"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-rename-refused-label", page: tui.PageSessions, present: []string{sessionRow, "label refused: it holds a control or formatting character"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-help", page: tui.PageSessions, present: []string{"Keybindings", "Find a session"}},
 		{fixture: "sessions-filtering", page: tui.PageSessions, present: []string{"/ relay", "relayx-3RJDWA"}, absent: []string{sessionRow}},
+		{fixture: "sessions-no-matches", page: tui.PageSessions, present: []string{"/ something nobody", "No sessions match", "─ preview ─", "(no session here)"}, absent: []string{sessionRow}},
 		{fixture: "sessions-kill-confirm", page: tui.PageSessions, present: []string{"Kill session?", "api · user search", "Ends the session. Can't be undone."}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-kill-ask", page: tui.PageSessions, present: []string{"Kill session?", "api · user search", "Ends the session. Can't be undone.", "d detach"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-snooze-ask", page: tui.PageSessions, present: []string{"? Snooze session?", "api · user search", "Its agent is working. Snoozing stops it.", "y snooze", "esc cancel"}, absent: []string{"Kill session?", "No sessions. n starts one."}},
@@ -61,6 +69,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-unsupported-terminal", page: tui.PageSessions, present: []string{sessionRow, "unsupported terminal", "com.apple.Terminal"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-unsupported-null", page: tui.PageSessions, present: []string{sessionRow}, absent: []string{"No sessions. n starts one.", "unsupported terminal"}},
 		{fixture: "sessions-multi-select-preflight-abort", page: tui.PageSessions, present: []string{sessionRow, "is gone", "nothing opened"}, absent: []string{"No sessions. n starts one."}},
+		{fixture: "sessions-opening", page: tui.PageSessions, present: []string{"Opening cost alert overnight…", "esc cancel"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-burst-opening", page: tui.PageSessions, present: []string{sessionRow, "Opening 2 of 3"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "sessions-startup-warnings", page: tui.PageSessions, present: []string{sessionRow, "⚠ Portal couldn't replace its save daemon", "esc dismiss", "couldn't restore 2 saved sessions"}, absent: []string{"more"}},
 		{fixture: "sessions-no-groups-signpost", page: tui.PageSessions, present: []string{"kiln-relayx-explore", "No groups yet"}, absent: []string{"No sessions. n starts one."}},
@@ -71,7 +80,6 @@ func capturedStates() []capturedStateWant {
 		{fixture: "theme-panel-dir-unreadable", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ dir unreadable", "solarized-dusk", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "theme-panel-narrow", page: tui.PageSessions, present: []string{sessionRow, "Themes", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
 		{fixture: "theme-panel-paginated", page: tui.PageSessions, present: []string{sessionRow, "Themes", "vivid-01", "● light", "● dark"}, absent: []string{"No sessions. n starts one."}},
-		{fixture: "theme-panel-projects", page: tui.PageProjects, present: []string{"relay-v1-api", "Projects", "Themes", "● light", "● dark"}},
 		{fixture: "theme-panel-commit-failed", page: tui.PageSessions, present: []string{sessionRow, "Themes", "⚠ couldn't save theme", "● light", "● dark", "set as dark"}, absent: []string{"No sessions. n starts one.", "confirm", "cancel"}},
 		// The floor's body is one list row, the first by the text rows show, so
 		// the light badge's row is off the frame rather than missing from it.
@@ -79,8 +87,6 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-search-results", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "work/portal ", "work/portal-gateway", "tools/portal-tools"}, absent: []string{"lumen-sync-engine", "No sessions. n starts one."}},
 		{fixture: "sessions-search-home", page: tui.PageSessions, present: []string{"portal-a1b2", "api-work", "lumen-sync-engine"}, absent: []string{"legacy-port-shim", "portal-notes", "No sessions. n starts one."}},
 		{fixture: "sessions-not-answering", page: tui.PageSessions, present: []string{"! kiln-relayx-explore", "NOT ANSWERING  2", "orchard-pipeline-codify"}, absent: []string{"No sessions. n starts one."}},
-		{fixture: "projects", page: tui.PageProjects, present: []string{"relay-v1-api", "Projects"}},
-		{fixture: "projects-unreadable", page: tui.PageProjects, present: []string{"Portal can't make sense of projects.json", "portal doctor"}, absent: []string{"No projects yet"}},
 		{fixture: "new-session", page: tui.PageSessions, present: []string{"Start a new session", "you're here", "▼ 71 more"}, absent: []string{"P O R T A L"}},
 		{fixture: "new-session-phone", page: tui.PageSessions, present: []string{"~/Code/harbour/workflows", "▼ 71 more"}},
 		{fixture: "new-session-narrow", page: tui.PageSessions, present: []string{"Start a new session", "▼ 71 more"}},
@@ -123,6 +129,15 @@ func capturedStates() []capturedStateWant {
 		{fixture: "preview-asleep-transcript", present: []string{"tessera-proxy-Vb3kQw", "seeding 14 orchards", "ledger balanced at 48,310 entries"}, absent: []string{"kubectl rollout"}},
 		{fixture: "preview-asleep-screen", present: []string{"tessera-proxy-Vb3kQw", "tidewatch", "Saltmarsh Queen"}, absent: []string{"kubectl rollout", "seeding 14 orchards"}},
 		{fixture: "preview-asleep-nothing-saved", present: []string{"tessera-proxy-Vb3kQw", "(nothing saved to preview)"}, absent: []string{"kubectl rollout"}},
+		{fixture: "preview-beside", present: []string{"▌ ? duplicate invoices", "preview duplicate invoices ─", "? asking 4m", "● Read app/Billing/InvoiceWriter.php", "␣ close preview"}},
+		// Beside the preview it has no room to say where a session lives.
+		{fixture: "preview-beside-tablet", present: []string{"preview duplicate invoices", "Which do you want?", "▼ 18 more"}, absent: []string{"harbour/api", "what changed in billing"}},
+		{fixture: "preview-phone", present: []string{"preview duplicate invoices", "Which do you want?"}, absent: []string{"All projects"}},
+		{fixture: "preview-narrow", present: []string{"preview duplicate invoices", "↑↓ next session", "␣ back to the list"}, absent: []string{"P O R T A L", "z snooze", "? help"}},
+		{fixture: "preview-of-a-heading", present: []string{"▌ ▾ harbour", "(no session here)"}, absent: []string{"Which do you want?"}},
+		{fixture: "preview-colourless", present: []string{"[by state]", "? asking 4m", "Which do you want?"}},
+		{fixture: "preview-not-answering", present: []string{"! not answering", "(session not answering)"}, absent: []string{"Which do you want?"}},
+		{fixture: "preview-cut", present: []string{"│漢字漢字", "字│", "漢 │"}},
 		{fixture: "loading-screen", page: tui.PageLoading, present: []string{"Restoring sessions", "8", "12"}},
 		{fixture: "loading-error", page: tui.PageLoading, present: []string{"✗", "Portal failed to remove the bootstrapped latch"}},
 	}
@@ -230,9 +245,9 @@ func TestRenderSwapRender_MutatesASingleModel(t *testing.T) {
 	a, b := swapPalettes(t)
 
 	t.Run("state established before the swap survives it", func(t *testing.T) {
-		fx, err := capture.FixtureByName("projects")
+		fx, err := capture.FixtureByName("new-session-typing")
 		if err != nil {
-			t.Fatalf("FixtureByName(projects): %v", err)
+			t.Fatalf("FixtureByName(new-session-typing): %v", err)
 		}
 
 		before, after := fx.RenderSwapRender(a, b, harnessWidth, harnessHeight)
@@ -241,8 +256,8 @@ func TestRenderSwapRender_MutatesASingleModel(t *testing.T) {
 			frame string
 		}{{"before", before}, {"after", after}} {
 			visible := ansi.Strip(tc.frame)
-			if !strings.Contains(visible, "Projects 14") {
-				t.Errorf("the %s-frame is not on the Projects page; the captured state did not survive:\n%s", tc.name, visible)
+			if !strings.Contains(visible, "/ harb█") {
+				t.Errorf("the %s-frame lacks what was typed in the card; the captured state did not survive:\n%s", tc.name, visible)
 			}
 		}
 	})
