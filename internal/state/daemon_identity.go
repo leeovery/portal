@@ -64,7 +64,8 @@ func defaultIdentifyPS(pid int) (string, error) {
 }
 
 // IdentifyDaemon's non-nil error means the check itself failed and the result is
-// meaningless — callers decide their own policy for an unidentifiable pid.
+// meaningless — callers decide their own policy for an unidentifiable pid. It
+// quotes nothing ps printed, a process's arguments being somebody's own command.
 func IdentifyDaemon(pid int) (IdentifyResult, error) {
 	if pid <= 0 {
 		return IdentifyDead, nil
@@ -79,7 +80,7 @@ func IdentifyDaemon(pid int) (IdentifyResult, error) {
 		if _, exited := errors.AsType[*exec.ExitError](execErr); exited && trimmed == "" {
 			return IdentifyDead, nil
 		}
-		return 0, fmt.Errorf("identify pid %d: ps failed with stdout %q: %w", pid, trimmed, execErr)
+		return 0, fmt.Errorf("identify pid %d: ps failed: %w", pid, execErr)
 	}
 
 	if trimmed == "" {
@@ -88,7 +89,7 @@ func IdentifyDaemon(pid int) (IdentifyResult, error) {
 
 	comm, argv, ok := splitCommAndArgv(trimmed)
 	if !ok {
-		return 0, fmt.Errorf("identify pid %d: malformed ps output %q", pid, trimmed)
+		return 0, fmt.Errorf("identify pid %d: malformed ps output", pid)
 	}
 
 	if comm == "portal" && daemonArgvPattern.MatchString(argv) {

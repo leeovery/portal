@@ -141,6 +141,10 @@ func TestWarnings_returnExactCopy(t *testing.T) {
 		got  Warning
 		want []string
 	}{
+		"folders never looked at": {UnlookedWarning(testLogPath), []string{
+			"Portal couldn't check the folders of some sessions — they were left asleep; it will try again on the next command.",
+			"Check `portal doctor` or " + testLogPath + ".",
+		}},
 		"the saver unread": {SaverUnreadWarning(), []string{
 			"Portal couldn't read its save daemon — sessions may not be captured.",
 			"Run `portal doctor` for details.",

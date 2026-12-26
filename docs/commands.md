@@ -194,7 +194,7 @@ xctl snooze "api tests" --force
 | `--force` | Snooze a session even while its agent is working |
 
 - **A session goes by its exact name or its exact label**, never by part of one or by a pattern. A label several sessions share snoozes none of them, and the error names them.
-- **One whose agent is working is left running**, or with any part of it working, since the command can't ask first as the picker does. So is one where Portal can't tell. `--force` snoozes both. One that isn't answering can't be snoozed at all, and is left running.
+- **One whose agent is working is left running**, or with any part of it working, since the command can't ask first as the picker does. It looks as it is about to snooze the session, not when you ran it. So is one where Portal can't tell. `--force` snoozes both. One that isn't answering can't be snoozed at all, and is left running.
 - **The session it is run in** sleeps only if you name it, and goes last.
 - It prints one line for each session, tab-separated: the name, then `snoozed` or `already asleep`. Why one wasn't snoozed goes to standard error and stops none of the rest. It exits `0` only if every session you named is asleep.
 

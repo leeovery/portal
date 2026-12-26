@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/logtest"
@@ -32,10 +33,10 @@ type stepRecorder struct {
 	LowerErrs []error
 	// Raised is the restoring flag, as a pass cut short may leave it.
 	Raised bool
-	// SaverUp is a saver found present, until End ends it; Recycles has
-	// EnsureSaver make a new one in its place, as one that is absent always
-	// is.
-	SaverUp, Recycles bool
+	// SaverUp is a saver found present, until End ends it, or, Going, until the
+	// pass waits to ask it again; Recycles has EnsureSaver make a new one in its
+	// place, as one that is absent always is.
+	SaverUp, Going, Recycles bool
 	// CreateErr fails EnsureSaver's create, so it makes no saver; EnsureErr
 	// fails it after. EndErr fails End, and EndMadeErr EndMade. StateDirErr
 	// fails CheckStateDir, as a saver proved another state directory's does.
@@ -50,6 +51,7 @@ type stepRecorder struct {
 	DuringRestore func()
 
 	protocolReads int
+	paused        time.Duration
 	lowers        int
 	progress      func(n, m int)
 }
@@ -110,9 +112,20 @@ func (r *stepRecorder) SweepStaleFlags(context.Context) error {
 	return r.FlagsErr
 }
 
+func (r *stepRecorder) LowerShields() { r.record("LowerShields") }
+
 func (r *stepRecorder) Present(context.Context) (bool, error) {
 	r.record("Present")
 	return r.SaverUp, r.PresentErr
+}
+
+func (r *stepRecorder) Pause(_ context.Context, d time.Duration) error {
+	r.record("Pause")
+	r.paused += d
+	if r.Going {
+		r.SaverUp = false
+	}
+	return nil
 }
 
 func (r *stepRecorder) CheckStateDir(context.Context) error {
@@ -193,6 +206,7 @@ func newOrchestrator(r *stepRecorder, logger *slog.Logger) *Orchestrator {
 		Restore:       r,
 		LogPath:       testLogPath,
 		Logger:        logger,
+		Pause:         r.Pause,
 	}
 }
 
@@ -200,7 +214,7 @@ func newOrchestrator(r *stepRecorder, logger *slog.Logger) *Orchestrator {
 // makes, in the order Run makes them.
 var wantAllCalls = []string{
 	"CheckZmx", "CheckStateDir", "ClaimZmxDir", "RemoveLatch", "Lower", "SweepOrphanDaemons", "SweepStaleFlags",
-	"Present", "Protocol", "EnsureSaver", "Raise", "Restore", "Lower", "WriteLatch",
+	"Present", "Protocol", "EnsureSaver", "LowerShields", "Raise", "Restore", "Lower", "WriteLatch",
 }
 
 // stepNames is the six steps, in order.
@@ -253,7 +267,7 @@ func TestOrchestratorRun_RunsTheSixStepsInOrder(t *testing.T) {
 
 		want := []string{
 			"CheckZmx", "CheckStateDir", "ClaimZmxDir", "RemoveLatch", "Lower", "SweepOrphanDaemons", "SweepStaleFlags",
-			"Present", "MarkOwed", "EnsureSaver", "Create", "Protocol", "Raise", "Restore", "Lower", "WriteLatch",
+			"Present", "MarkOwed", "EnsureSaver", "Create", "Protocol", "LowerShields", "Raise", "Restore", "Lower", "WriteLatch",
 		}
 		if !slices.Equal(r.calls, want) {
 			t.Errorf("calls = %v, want %v", r.calls, want)
@@ -430,14 +444,14 @@ func TestOrchestratorRun_FatalSteps(t *testing.T) {
 			stage:   func(r *stepRecorder) { r.RaiseErr = errBoom },
 			step:    indexRestore,
 			message: "Portal failed to raise the restoring flag: boom",
-			calls:   wantAllCalls[:11],
+			calls:   wantAllCalls[:12],
 		},
 		{
 			name:    "lowering the restoring flag after restore",
 			stage:   func(r *stepRecorder) { r.LowerErrs = []error{nil, errBoom} },
 			step:    indexRestore,
 			message: "Portal failed to lower the restoring flag: boom",
-			calls:   wantAllCalls[:13],
+			calls:   wantAllCalls[:14],
 		},
 	} {
 		t.Run(tc.name+" is fatal, and nothing runs after it, the latch least of all", func(t *testing.T) {
@@ -497,7 +511,7 @@ func TestOrchestratorRun_EndsASaverFoundThatPortalCantUse(t *testing.T) {
 
 		want := []string{
 			"CheckZmx", "CheckStateDir", "ClaimZmxDir", "RemoveLatch", "Lower", "SweepOrphanDaemons", "SweepStaleFlags",
-			"Present", "Protocol", "End", "MarkOwed", "EnsureSaver", "Create", "Protocol", "Raise", "Restore", "Lower", "WriteLatch",
+			"Present", "Protocol", "End", "MarkOwed", "EnsureSaver", "Create", "Protocol", "LowerShields", "Raise", "Restore", "Lower", "WriteLatch",
 		}
 		if !slices.Equal(r.calls, want) {
 			t.Errorf("calls = %v, want %v", r.calls, want)
@@ -697,23 +711,63 @@ func TestOrchestratorRun_LeavesASaverItCantJudgeBe(t *testing.T) {
 			if r.called("End") || r.called("EndMade") {
 				t.Errorf("calls = %v, want a saver Portal can't judge left be", r.calls)
 			}
+			if asked := map[bool]int{true: 2, false: 1}[found]; r.count("Protocol") != asked {
+				t.Errorf("calls = %v, want its protocol asked for %d times", r.calls, asked)
+			}
 			if found && r.called("EnsureSaver") {
 				t.Errorf("calls = %v, want nothing ensured over a saver it can't judge", r.calls)
 			}
 		})
 	}
 
-	t.Run("a saver found gone by its judgement is kept as one that may have watched sessions end", func(t *testing.T) {
+}
+
+// zmx closes a session's socket a moment before the session goes, so a saver met
+// as it closes turns away whoever asks. Leaving the pass unfinished would only
+// have the next command find no saver.
+func TestOrchestratorRun_ASaverFoundAsItGoesIsNone(t *testing.T) {
+	asNoneRan := []string{"MarkOwed", "EnsureSaver", "Create", "Protocol", "LowerShields", "Raise", "Restore", "Lower", "WriteLatch"}
+	for name, tc := range map[string]struct {
+		stage func(r *stepRecorder)
+		asked []string
+	}{
+		"turning the judgement away, then gone": {
+			stage: func(r *stepRecorder) { r.Going, r.Answers = true, []answer{neither, portals} },
+			asked: []string{"Present", "Protocol", "Pause", "Present"},
+		},
+		"gone by the judgement": {
+			stage: func(r *stepRecorder) {
+				r.Answers = []answer{{err: fmt.Errorf("%w: no such session", ErrSaverGone)}, portals}
+				r.Recycles = true
+			},
+			asked: []string{"Present", "Protocol"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRecorder()
+			tc.stage(r)
+
+			if warnings := runPass(t, r, &logtest.Sink{}); len(warnings) != 0 {
+				t.Errorf("warnings = %v, want none", warnings)
+			}
+
+			from := slices.Index(r.calls, "Present")
+			if want := slices.Concat(tc.asked, asNoneRan); !slices.Equal(r.calls[from:], want) {
+				t.Errorf("calls = %v, want %v", r.calls[from:], want)
+			}
+		})
+	}
+
+	t.Run("one that answers by the second ask, a second on, is kept", func(t *testing.T) {
 		r := newRecorder()
-		r.Answers = []answer{{err: fmt.Errorf("%w: no such session", ErrSaverGone)}}
-		sink := &logtest.Sink{}
+		r.Answers = []answer{neither, portals}
 
-		warnings := runPass(t, r, sink)
-
-		if !equalWarnings(warnings, []Warning{UnjudgedWarning()}) || r.called("MarkOwed") {
-			t.Errorf("warnings = %v, calls %v; want the can't-judge warning alone, and no session marked owed", warnings, r.calls)
+		if warnings := runPass(t, r, &logtest.Sink{}); len(warnings) != 0 || r.called("MarkOwed") || r.called("Create") || !r.called("WriteLatch") {
+			t.Errorf("warnings = %v, calls = %v; want it kept, none owed, and the pass finished", warnings, r.calls)
 		}
-		assertUnfinished(t, r, sink)
+		if r.paused != backend.RecheckAfter {
+			t.Errorf("waited %s, want %s", r.paused, backend.RecheckAfter)
+		}
 	})
 }
 
@@ -752,6 +806,9 @@ func TestOrchestratorRun_LeavesAnUnfinishedRestoreForTheNextCommand(t *testing.T
 		{"a listing restore can't read", func(r *stepRecorder, _ context.CancelFunc) {
 			r.Result = restore.Result{ListErr: errBoom}
 		}, []Warning{SessionsUnlistedWarning()}, true},
+		{"sessions left asleep, their folders never looked at", func(r *stepRecorder, _ context.CancelFunc) {
+			r.Result = restore.Result{Restored: 1, Unlooked: errBoom}
+		}, []Warning{UnlookedWarning(testLogPath)}, true},
 		{"its context ending while restore runs", func(r *stepRecorder, cancel context.CancelFunc) { r.DuringRestore = cancel }, nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

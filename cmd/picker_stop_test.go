@@ -37,7 +37,8 @@ func lastStop(t *testing.T, dir string) sessionindex.Stop {
 
 func TestPickerRowsSayWhenTheirSessionsWentToSleep(t *testing.T) {
 	asleep := func(name string, by sessionindex.AsleepBy, at time.Time) sessionindex.Entry {
-		return sessionindex.Entry{Name: name, CreatedAt: testBoot.Add(-time.Hour), PID: 7, Owed: true, Asleep: sessionindex.Asleep{At: at, By: by}}
+		made := testBoot.Add(-time.Hour)
+		return sessionindex.Entry{Name: name, CreatedAt: made, PID: 7, Owed: true, Asleep: sessionindex.Asleep{At: at, By: by, CreatedAt: made, PID: 7}}
 	}
 	entries := []sessionindex.Entry{
 		asleep("ran", sessionindex.AsleepByStop, restarted.To),
@@ -108,7 +109,7 @@ func TestPicker_KeepsWhatWasDismissedAsItCloses(t *testing.T) {
 		stageRealPickers(t, fake)
 		dir = seedIndex(t, sessionindex.Entry{
 			Name: "dock", CreatedAt: testBoot.Add(-time.Hour), PID: 7, Owed: true,
-			Asleep: sessionindex.Asleep{At: restarted.To, By: sessionindex.AsleepByStop},
+			Asleep: sessionindex.Asleep{At: restarted.To, By: sessionindex.AsleepByStop, CreatedAt: testBoot.Add(-time.Hour), PID: 7},
 		})
 		recordStop(t, dir, restarted)
 		picker := &playedPicker{said: make(chan tea.Msg, 64)}

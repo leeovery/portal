@@ -86,6 +86,49 @@ func TestResumeRecover(t *testing.T) {
 		}
 	})
 
+	// It has done no work since a restore sent it where it is, which may only be
+	// for want of its own folder. A bootstrap looked at the folders on record
+	// besides, ahead of its lock, so it restores one it stops by no others.
+	t.Run("the directory on record stands, wherever its panel runs", func(t *testing.T) {
+		w := newRecoverWorld(t)
+		e, _ := w.entry(t)
+		e.Cwd = "/work/api"
+		w.seedIndex(t, e)
+		w.backend.SetWorkDir(hydrateSession, "/work/home")
+
+		w.recover(t)
+
+		if e, _ := w.entry(t); e.Cwd != "/work/api" || !w.asleep(t) {
+			t.Errorf("entry = %+v, want it asleep, to come back in /work/api", e)
+		}
+	})
+
+	// It ends hours, it may be, before a command replaces the saver of the build
+	// that drew the panel, which reads nothing but the owed mark.
+	for saver, tc := range map[string]struct {
+		version string
+		flagged bool
+	}{
+		"the older build's saver": {"1.1.5", true},
+		"this build's own":        {Version(), false},
+	} {
+		t.Run("with "+saver+" in charge, its hydrating flag says whether that saver is to be kept off it", func(t *testing.T) {
+			w := newRecoverWorld(t)
+			if err := state.WriteVersionFile(w.stateDir, tc.version, nil); err != nil {
+				t.Fatal(err)
+			}
+
+			w.recover(t)
+
+			if e, _ := w.entry(t); !w.asleep(t) || w.hydrating(t) != tc.flagged || e.Asleep.Flagged != tc.flagged {
+				t.Errorf("flag up = %v, entry = %+v; want it asleep, and both saying %v", w.hydrating(t), e, tc.flagged)
+			}
+			if kept := keepsSaverOff(w.stateDir, hydrateSession); kept != tc.flagged {
+				t.Errorf("a bootstrap's sweep keeps the flag = %v, want %v", kept, tc.flagged)
+			}
+		})
+	}
+
 	t.Run("one answered before the upgrade is left as it is", func(t *testing.T) {
 		w := newRecoverWorld(t)
 		if _, err := state.ResumePending.Clear(w.stateDir, hydrateSession); err != nil {

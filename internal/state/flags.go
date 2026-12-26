@@ -26,7 +26,8 @@ type SessionFlag string
 
 const (
 	// Hydrating is written before restore creates a session, and removed once
-	// the session's scrollback replay finishes.
+	// the session's scrollback replay finishes. A snooze writes it too, against
+	// another build's saver, which repays no entry whose session is flagged.
 	Hydrating SessionFlag = "hydrating"
 	// ResumePending is an older build's: raised while a session waited on its
 	// resume panel, which is gone. Nothing raises it now, and only what ends

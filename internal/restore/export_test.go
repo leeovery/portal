@@ -30,6 +30,15 @@ func SleepWith(r *Restorer, sleep func(time.Duration)) {
 	}
 }
 
+// ReadFoldersWith has r read each folder through read, in place of the disk,
+// and give a look at them wait.
+func ReadFoldersWith(r *Restorer, wait time.Duration, read func(dir string) error) {
+	r.readFolder, r.lookWait = read, wait
+}
+
+// ReadFolder is the look's own reading of the disk.
+var ReadFolder = readFolder
+
 // ClockWith has r read the time from now, which its retries' budget is
 // measured on.
 func ClockWith(r *Restorer, now func() time.Time) { r.now = now }

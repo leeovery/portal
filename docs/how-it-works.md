@@ -68,13 +68,14 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 Whenever you run a command that needs your sessions, Portal checks that its save daemon is running and brings it back if it is not. Sessions a reboot ended, or a logout or crash that ended the saver with them, are then [asleep](sessions.md#sleeping-sessions): in the list, with nothing of them running, until you open them. The picker says when that was, and [which of them were running](picker.md#after-a-restart).
 
 - An opened session comes back under its own name, in its last working directory, with its scrollback (including ANSI colour) replayed. A full-screen program's saved last screen isn't put back in the session. If the last working directory has gone, the session starts in the one it was made in, or failing that your home directory.
+- A directory on a disk that isn't connected hasn't gone, so its session [stays asleep](sessions.md#sleeping-sessions) rather than start somewhere else. Portal can tell that only in `/Volumes`, where macOS mounts disks and shares: one mounted anywhere else reads as gone while it is away.
 - One with a [resume hook](resume.md) then runs its command, once your terminal is attached. Any other opens at a login shell.
 - A session whose hook's mode resolves `eager` is brought back in that same first step, without being opened, unless you [snoozed](sessions.md#snoozing-a-session) it; see [Lazy or eager](resume.md#lazy-or-eager).
 - While that step runs, the picker shows its loading page.
 
 ## What comes back, and what doesn't
 
-A session you [snooze](sessions.md#snoozing-a-session) comes back when you open it. Portal saves its scrollback and the directory it is working in one last time, and records it as asleep before it ends it, so a snooze cut short at any point loses nothing: the session is still running, or it is asleep.
+A session you [snooze](sessions.md#snoozing-a-session) comes back when you open it or [start](commands.md#xctl-start) it. Portal saves its scrollback and the directory it is working in one last time, and records it as asleep before it ends it, so a snooze cut short at any point loses nothing: the session is still running, or it is asleep.
 
 A kill in Portal is final at once. Killing a session with `k` in the picker, `Alt+Q` inside it or `xctl kill` removes its saved state, scrollback and resume hook for good, and killing a sleeping session, with `k` or `xctl kill`, discards it the same way.
 

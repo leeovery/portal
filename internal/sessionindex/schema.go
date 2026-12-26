@@ -269,7 +269,9 @@ func Encode(idx Index) ([]byte, error) {
 // other version may not share), and an entry with an empty or repeated name.
 // Members this version does not model are kept, for Encode to write again,
 // but for one spelling a known key in another case. A known key given twice,
-// on the root or an entry, in one spelling or two, is an error too.
+// on the root or an entry, in one spelling or two, is an error too. An entry
+// recording its session as left asleep is owed, whatever its owed member says,
+// and a record of another creation than the entry's is none.
 func Decode(data []byte) (Index, error) {
 	var head struct {
 		Version *int `json:"version"`
@@ -301,6 +303,8 @@ func Decode(data []byte) (Index, error) {
 	if idx.sessions == nil {
 		idx.sessions = []Entry{}
 	}
+	idx.forgetRemade()
+	idx.oweAsleep()
 	return idx, nil
 }
 
