@@ -54,13 +54,14 @@ func (m *Model) dropOpen() { m.opening.name = "" }
 
 // landOpen takes in that the open numbered gen is done, reporting whether it is
 // still the user's: the last asked for and not dropped, with the picker on its
-// list and nothing over it.
+// list and nothing over it, and its session not on its way out.
 func (m *Model) landOpen(gen uint64) bool {
-	awaited := gen == m.opening.gen && m.opening.name != ""
+	name := m.opening.name
+	awaited := gen == m.opening.gen && name != ""
 	if awaited {
 		m.dropOpen()
 	}
-	return awaited && m.activePage == PageSessions && m.modal == modalNone
+	return awaited && m.activePage == PageSessions && m.modal == modalNone && m.ending(name, openKeyGlyph) == nil
 }
 
 func (m *Model) sayOpening(late openingLateMsg) {
@@ -72,13 +73,13 @@ func (m Model) openingClaim() (notice, bool) {
 	if !m.opening.said || m.opening.name == "" {
 		return notice{}, false
 	}
-	said := noticeOf("Opening ", m.rowOf(m.opening.name).DisplayName(), "…")
+	said := noticeOf("Opening ", m.calledOnRow(m.opening.name), "…")
 	said.hint = openingCancelHint
 	return said, true
 }
 
 // attention is what the user has in front of them: what is over the list, the row
-// under their cursor, and what they filter for.
+// under their cursor, what they filter for, and what they pick.
 type attention struct {
 	modal      modalState
 	themePanel bool
@@ -86,12 +87,15 @@ type attention struct {
 	on         lineID
 	state      list.FilterState
 	filter     string
+	picking    bool
+	picked     int
 }
 
 func (m Model) attention() attention {
 	return attention{
 		modal: m.modal, themePanel: m.themePanel.open, whole: m.previewForm() == previewWhole,
 		on: idOf(m.highlighted()), state: m.sessionList.FilterState(), filter: m.sessionList.FilterValue(),
+		picking: m.multiSelectMode, picked: len(m.selectedSessions),
 	}
 }
 

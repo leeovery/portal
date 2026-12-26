@@ -20,7 +20,7 @@ func TestPickerQuitFromItsLoadingPage_UnwindsTheBootstrap(t *testing.T) {
 	setPrefsFile(t, `{"theme":"nord"}`)
 	withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
 	runner := &unwindingRunner{}
-	withFuncSeam(t, &runProgramFunc, func(m tui.Model) (tea.Model, error) {
+	withFuncSeam(t, &runProgramFunc, func(m tui.Model, _ <-chan struct{}) (tea.Model, error) {
 		if !m.Bootstrapping() {
 			t.Error("the picker opened past its loading page")
 		}

@@ -24,6 +24,14 @@ func (r *slowRestorer) BringBack(s Session) error {
 	return r.err
 }
 
+// slowReader finds each session answering, after a while.
+type slowReader struct{ takes time.Duration }
+
+func (r *slowReader) ReadSession(name string) (Session, bool, error) {
+	time.Sleep(r.takes)
+	return Session{Name: name}, true, nil
+}
+
 // opensSlowly runs test on a picker over three sessions, alpha asleep and under
 // the cursor, that takes a second to come back.
 func opensSlowly(t *testing.T, w int, err error, test func(p *livePicker, restorer *slowRestorer)) {
@@ -71,6 +79,56 @@ func TestOpening_SaysSoOnceItHasTakenAWhile(t *testing.T) {
 	}
 }
 
+// The last row has none below for a snooze to go on to, so the highlight, and with it
+// the user, stays.
+func TestOpening_IsDroppedAsItsSessionIsSnoozed(t *testing.T) {
+	silent := []Session{{Name: "alpha", NotAnswering: true}}
+	stage := func(t *testing.T, test func(p *livePicker)) {
+		t.Helper()
+		live(t, 120, silent, func(p *livePicker) {
+			acts := &slowActs{takes: map[string]time.Duration{"snooze alpha": 3 * time.Second}}
+			p.sessionLister, p.sessionSnoozer = &rowActionLister{sessions: silent}, &slowSnoozer{acts: acts}
+			p.sessionReader = &slowReader{takes: time.Second}
+			test(p)
+			p.wait(10 * time.Second)
+		})
+	}
+	t.Run("on the only row", func(t *testing.T) {
+		stage(t, func(p *livePicker) {
+			p.press(keyEnter)
+			p.wait(openingSaidAfter)
+			if p.press(press('z')); p.says("Opening") {
+				t.Errorf("it is said to be opening still:\n%s", strings.Join(screen(p.Model), "\n"))
+			}
+			if p.wait(2 * time.Second); p.Selected() != "" {
+				t.Errorf("read to answer, %q was opened as it is snoozed", p.Selected())
+			}
+		})
+	})
+	t.Run("asked again as it lands", func(t *testing.T) {
+		stage(t, func(p *livePicker) {
+			p.press(press('z'))
+			opening, _ := p.beginOpen("alpha", nil)
+			p.Model = opening.(Model)
+			if p.send(openReadMsg{gen: p.opening.gen, name: "alpha", session: Session{Name: "alpha"}, found: true}); p.Selected() != "" {
+				t.Errorf("%q was opened, on its way asleep", p.Selected())
+			}
+		})
+	})
+}
+
+func TestOpening_NamesASessionThatHasNoRowAnyMore(t *testing.T) {
+	opensSlowly(t, 120, nil, func(p *livePicker, _ *slowRestorer) {
+		p.press(keyEnter)
+		p.wait(openingSaidAfter)
+		p.send(SessionsMsg{Sessions: without(p.sessions, "alpha")})
+		if !p.says("Opening alpha…") {
+			t.Errorf("its row gone, it is opened as:\n%s", strings.Join(screen(p.Model), "\n"))
+		}
+		p.wait(5 * time.Second) // It is back, and nothing ticks.
+	})
+}
+
 // By the time a session is back its user may be on another: they asked for the
 // open of the one they were on.
 func TestOpening_IsDroppedOnceTheUserMovesOn(t *testing.T) {
@@ -85,6 +143,8 @@ func TestOpening_IsDroppedOnceTheUserMovesOn(t *testing.T) {
 		"to the help, and back":             {120, []tea.KeyPressMsg{keyRune('?'), keyEsc}},
 		"to a card, and back":               {120, []tea.KeyPressMsg{keyRune('n'), keyEsc}},
 		"to a filter that keeps the cursor": {120, []tea.KeyPressMsg{keySlash, keyRune('r')}},
+		"to a pick":                         {120, []tea.KeyPressMsg{keyRune('m')}},
+		"to a pick, and back":               {120, []tea.KeyPressMsg{keyRune('m'), keyEsc}},
 	} {
 		for _, failing := range []error{nil, errors.New("Couldn't bring back reading notes")} {
 			t.Run(name, func(t *testing.T) {
@@ -109,6 +169,18 @@ func TestOpening_IsDroppedOnceTheUserMovesOn(t *testing.T) {
 			})
 		}
 	}
+}
+
+// One marked is opened as any session is, and marking another goes on with the pick.
+func TestOpening_InAPickIsDroppedOnceAnotherIsMarked(t *testing.T) {
+	opensSlowly(t, 120, nil, func(p *livePicker, _ *slowRestorer) {
+		p.press(keyRune('m'), keyEnter)
+		p.press(keyRune('m'))
+		p.wait(2 * time.Second)
+		if p.Selected() != "" || !p.MultiSelectActive() {
+			t.Errorf("it opened %q, picking %v; want nothing, the pick going on", p.Selected(), p.MultiSelectActive())
+		}
+	})
 }
 
 func TestOpening_EscDropsItOnceItIsSaid(t *testing.T) {

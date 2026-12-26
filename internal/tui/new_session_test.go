@@ -509,6 +509,23 @@ func TestATapInTheNewSessionCardStartsASessionThere(t *testing.T) {
 	}
 }
 
+func TestATapOnAFolderGoneAsTheFingerLiftsDoesNothing(t *testing.T) {
+	s := newCardStage()
+	m := s.open(t)
+	was := m.newSession.list.at
+	y := slices.IndexFunc(strings.Split(drawn(m), "\n"), func(row string) bool { return strings.Contains(row, "harbour/web") })
+	pressed, _ := m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 40, Y: y})
+	loaded := pressed.(Model).readProjects()
+	loaded.Projects = slices.DeleteFunc(loaded.Projects, func(p project.Project) bool { return strings.HasSuffix(p.Path, "/web") })
+	m = deliver(t, pressed.(Model), loaded)
+	if slices.Contains(m.newSession.list.drawn.lines, lineID{key: "/home/user/code/harbour/web"}) {
+		t.Fatal("web is offered still")
+	}
+	if m = deliver(t, m, tea.MouseReleaseMsg{Button: tea.MouseLeft, X: 40, Y: y}); m.newSession.list.at != was || m.newSession.start.dir != "" {
+		t.Errorf("the tap highlighted %q and started in %q, want %q left as it was", m.newSession.list.at, m.newSession.start.dir, was)
+	}
+}
+
 func TestTheWheelMovesTheNewSessionCardsHighlight(t *testing.T) {
 	s := newCardStage()
 	m := s.open(t)

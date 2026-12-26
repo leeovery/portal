@@ -68,15 +68,15 @@ func TestKillRefreshUnderFilterPreservesFilteredList(t *testing.T) {
 	if killer.killedName != "alphabet" {
 		t.Errorf("expected KillSession(%q), got %q", "alphabet", killer.killedName)
 	}
-	sessionsMsg, ok := msg.(SessionsMsg)
+	acted, ok := msg.(sessionActedMsg)
 	if !ok {
-		t.Fatalf("expected SessionsMsg from killAndRefresh cmd, got %T", msg)
+		t.Fatalf("expected sessionActedMsg from the kill's cmd, got %T", msg)
 	}
-	if sessionsMsg.Err != nil {
-		t.Fatalf("unexpected SessionsMsg error: %v", sessionsMsg.Err)
+	if acted.listing.Err != nil {
+		t.Fatalf("unexpected listing error: %v", acted.listing.Err)
 	}
 
-	updated3, refilterCmd := afterY.Update(sessionsMsg)
+	updated3, refilterCmd := afterY.Update(acted)
 	afterRefresh, ok := updated3.(Model)
 	if !ok {
 		t.Fatalf("expected Model after SessionsMsg, got %T", updated3)

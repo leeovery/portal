@@ -58,13 +58,17 @@ var currentCmd = &cobra.Command{
 
 // currentShown is what the session this process runs in shows. Footers and
 // Claude's --name read it, so a session that cannot be read, or an index that
-// cannot, costs only the label: the name still names the session.
+// cannot, costs only the label: the name still names the session. One that
+// isn't answering keeps its label, as its row does.
 func currentShown(ctx context.Context, b backend.Backend, name string) string {
 	live, err := b.Session(ctx, name)
-	if err != nil {
+	shown, _ := readShownIndex()
+	switch {
+	case errors.Is(err, backend.ErrTimeout):
+		return shown.showSilent(name).DisplayName()
+	case err != nil:
 		return name
 	}
-	shown, _ := readShownIndex()
 	return shown.show(live).DisplayName()
 }
 

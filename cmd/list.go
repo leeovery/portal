@@ -67,15 +67,13 @@ func newLongLister(shown shownIndex) longLister {
 }
 
 // format is name, label, attached state, folder, what the session is doing, and
-// when it was started and last used. A session that did not answer is known only
-// by its name, so it says so rather than leave its other columns to read as
-// missing.
+// when it was started and last used.
 func (l longLister) format(s tui.Session) string {
-	if s.NotAnswering {
-		return s.Name + listColumnGap + listNotAnswering
-	}
 	status := "detached"
-	if s.Attached {
+	switch {
+	case s.NotAnswering:
+		status = listNone
+	case s.Attached:
 		status = "attached"
 	}
 	return strings.Join([]string{
@@ -94,10 +92,12 @@ func listColumn(text string) string {
 	return text
 }
 
-// state is the session's state in a word: asleep, or what its program says it is
-// doing, shell for one that has said nothing.
+// state is the session's state in a word: asleep, not answering, or what its
+// program says it is doing, shell for one that has said nothing.
 func (l longLister) state(s tui.Session) string {
 	switch {
+	case s.NotAnswering:
+		return listNotAnswering
 	case s.Asleep:
 		return listAsleep
 	case l.doingUnread:

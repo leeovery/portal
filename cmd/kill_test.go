@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -402,17 +403,32 @@ func TestPickerKiller(t *testing.T) {
 		}
 	})
 
-	t.Run("it words a refusal as portal kill does, keeping the entry", func(t *testing.T) {
+	t.Run("it words a refusal as portal kill does, by the session's label, keeping the entry", func(t *testing.T) {
 		fake := backendtest.New(backend.Session{Name: "wedged-Lp4s"})
 		fake.StopAnswering("wedged-Lp4s")
 		dir := stageKill(t, fake, "wedged-Lp4s")
 
 		err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("wedged-Lp4s")
 
-		want := "session wedged-Lp4s is not answering; the kill may still land"
+		want := "session wedged-Lp4s · work is not answering; the kill may still land"
 		if err == nil || err.Error() != want {
 			t.Errorf("error = %v, want %q", err, want)
 		}
 		assertIndexed(t, dir, "wedged-Lp4s", true)
+	})
+
+	t.Run("one killed whose entry can't be removed is named by its label too", func(t *testing.T) {
+		fake := backendtest.New(backend.Session{Name: "api-x7Kd9a"})
+		dir := stageKill(t, fake, "api-x7Kd9a")
+		if err := os.Chmod(dir, 0o500); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+
+		err := (pickerKiller{ctx: context.Background(), b: fake}).KillSession("api-x7Kd9a")
+
+		if err == nil || !strings.HasPrefix(err.Error(), "killed api-x7Kd9a · work, but could not remove it") {
+			t.Errorf("error = %v, want it to name api-x7Kd9a · work", err)
+		}
 	})
 }

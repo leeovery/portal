@@ -29,7 +29,7 @@ func (m Model) landCreated(msg SessionCreatedMsg) (Model, tea.Cmd) {
 		return m, m.fetchSessionsCmd()
 	}
 	m.selected, m.listErr = msg.SessionName, nil
-	return m, tea.Quit
+	return m.quit()
 }
 
 // mintFailed answers a mint that failed. A failure that is a fatal, a session
@@ -47,13 +47,12 @@ func (m Model) mintFailed(msg sessionCreateErrMsg) (Model, tea.Cmd) {
 			return m.enterFatal(0, fatal.Error(), fatal)
 		}
 	}
-	err := notStarted(msg.Err)
 	if !m.startWanted(msg.start) {
-		m.failures.add(err)
+		m.failures.add(msg.begun.err)
 		return m, nil
 	}
 	m.newSession.start = startAsked{}
-	cmd := m.sayFailed(err)
+	cmd := m.sayFailed(notStarted(msg.Err))
 	return m, cmd
 }
 
@@ -70,7 +69,7 @@ func notStarted(err error) error {
 func (m *Model) mintSession(dir string, start uint64) tea.Cmd {
 	creator, command := m.sessionCreator, m.command
 	var name string
-	begun := &underWay{act: act{"a session in " + oneLine(m.shortDir(dir)), "starting", "started"}}
+	begun := &underWay{act: act{what: "a session in " + oneLine(m.shortDir(dir)), doing: "starting", done: "started", of: dir}}
 	var failure error
 	begun.begin(nil, func() error {
 		if name, failure = creator.CreateFromDir(dir, command); failure != nil {

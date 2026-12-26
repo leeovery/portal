@@ -750,24 +750,20 @@ func TestKillSession(t *testing.T) {
 		model, _ = model.Update(tui.SessionsMsg{Sessions: sessions})
 
 		model, _ = model.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-		_, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
+		model, cmd := model.Update(tea.KeyPressMsg{Code: 'y', Text: "y"})
 
 		if cmd == nil {
 			t.Fatal("expected command from kill confirmation, got nil")
 		}
 
-		msg := cmd()
-		sessionsMsg, ok := msg.(tui.SessionsMsg)
-		if !ok {
-			t.Fatalf("expected SessionsMsg, got %T", msg)
-		}
+		lister.sessions = sessions[1:]
+		model, _ = model.Update(cmd())
 
 		if killer.killedName != "alpha" {
 			t.Errorf("expected kill of %q, got %q", "alpha", killer.killedName)
 		}
-
-		if sessionsMsg.Err != nil {
-			t.Fatalf("unexpected error: %v", sessionsMsg.Err)
+		if items := model.(tui.Model).SessionListItems(); len(items) != 1 {
+			t.Errorf("expected the list read again without alpha, got %d items", len(items))
 		}
 	})
 
@@ -1535,7 +1531,7 @@ func TestEscProgressiveBack(t *testing.T) {
 // assertSaved waits for the saves m has begun, none of them failing.
 func assertSaved(t *testing.T, m tea.Model) {
 	t.Helper()
-	if failed := m.(tui.Model).SeeThrough(io.Discard); len(failed) != 0 {
+	if failed, _ := m.(tui.Model).SeeThrough(io.Discard); len(failed) != 0 {
 		t.Errorf("saves failed: %v", failed)
 	}
 }
@@ -1554,7 +1550,7 @@ func (m *mockProjectEditor) Rename(path, newName, via string) error {
 	return m.err
 }
 
-func (m *mockProjectEditor) SetGroup(string, string, string) (project.GroupChange, error) {
+func (m *mockProjectEditor) SetExistingGroup(string, string, string) (project.GroupChange, error) {
 	return project.GroupChange{}, m.err
 }
 
@@ -1732,8 +1728,8 @@ func TestEditProject(t *testing.T) {
 		if editor.renamedName != "portalX" {
 			t.Errorf("expected Rename name 'portalX', got %q", editor.renamedName)
 		}
-		if editor.renamedVia != "cli" {
-			t.Errorf("expected Rename via=cli, got %q", editor.renamedVia)
+		if editor.renamedVia != "tui" {
+			t.Errorf("expected Rename via=tui, got %q", editor.renamedVia)
 		}
 		if !strings.Contains(model.View().Content, "NAME") {
 			t.Errorf("modal should stay open after a Name commit (navigate mode), got:\n%s", model.View().Content)
@@ -1854,8 +1850,8 @@ func TestEditProject(t *testing.T) {
 		if aliases.setCalls[0].path != "/code/portal" {
 			t.Errorf("expected alias path '/code/portal', got %q", aliases.setCalls[0].path)
 		}
-		if aliases.setCalls[0].via != "cli" {
-			t.Errorf("expected SetAndSave via=cli, got %q", aliases.setCalls[0].via)
+		if aliases.setCalls[0].via != "tui" {
+			t.Errorf("expected SetAndSave via=tui, got %q", aliases.setCalls[0].via)
 		}
 		if !strings.Contains(model.View().Content, "NAME") {
 			t.Errorf("modal should stay open after committing a new alias")

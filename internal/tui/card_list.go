@@ -26,8 +26,10 @@ type cardList struct {
 	drawn                       picture
 	replaced                    []picture
 	changed, restBegan, resting time.Time
-	// pressed is the key of the row a press landed on, awaiting its release.
-	pressed string
+	// pressed is the key of the row a press landed on, awaiting its release, and
+	// pressedOn the rows as they were drawn there.
+	pressed   string
+	pressedOn picture
 	// uncovered is that what was open over the card has just closed, so its rows may
 	// have changed unseen.
 	uncovered bool
@@ -139,16 +141,17 @@ func (l *cardList) step(keys []string, by move, now time.Time) {
 func (l *cardList) press(msg tea.MouseClickMsg, now time.Time) {
 	l.pressed = ""
 	if msg.Button == tea.MouseLeft {
-		l.pressed = l.on(msg.X, msg.Y, now)
+		l.pressed, l.pressedOn = l.on(msg.X, msg.Y, now), l.drawn
 	}
 }
 
 // release ends a press, reporting whether it was a tap, on the row now
-// highlighted.
-func (l *cardList) release(msg tea.MouseReleaseMsg, now time.Time) bool {
+// highlighted. The press may itself have moved the rows, answering what the card says
+// over them.
+func (l *cardList) release(msg tea.MouseReleaseMsg) bool {
 	pressed := l.pressed
 	l.pressed = ""
-	if pressed == "" || l.on(msg.X, msg.Y, now) != pressed {
+	if pressed == "" || l.pressedOn.on(msg.X, msg.Y).id.key != pressed || !slices.Contains(l.drawn.lines, lineID{key: pressed}) {
 		return false
 	}
 	l.at, l.asked, l.resting = pressed, false, time.Time{}

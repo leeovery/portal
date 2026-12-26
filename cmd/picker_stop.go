@@ -42,10 +42,10 @@ func (p *pickerStops) TellStop() {
 // has gone away. One not kept is only told again.
 const tellEndWait = time.Second
 
-// finish waits for every dismissal begun to be kept, the picker having closed,
-// up to tellEndWait.
-func (p *pickerStops) finish() {
-	late := time.After(tellEndWait)
+// finish waits for every dismissal begun to be kept, up to tellEndWait from when the
+// picker closed.
+func (p *pickerStops) finish(closed time.Time) {
+	late := time.After(time.Until(closed.Add(tellEndWait)))
 	for _, told := range p.telling {
 		select {
 		case <-told:

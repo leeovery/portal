@@ -93,7 +93,7 @@ func joinEntries() []sessionindex.Entry {
 		{Name: joinOwn.Name, Label: "api work", Dir: "/work/api", CreatedAt: joinCreated},
 		{Name: joinRecreated.Name, Label: "old web", Dir: "/work/old-web", CreatedAt: joinCreated},
 		{Name: joinUnprintable.Name, Label: "lab\nwork", Dir: "/work/lab", CreatedAt: joinCreated},
-		{Name: joinSilent.Name, Label: "quiet", Dir: "/work/quiet", CreatedAt: joinCreated},
+		{Name: joinSilent.Name, Label: "quiet", Dir: "/work/quiet", Project: "/work", Cwd: "/work/quiet/src", CreatedAt: joinCreated},
 	}
 }
 
@@ -116,7 +116,7 @@ var wantJoined = []tui.Session{
 	{Name: joinOwn.Name, Label: "api work", Dir: "/work/api", Cwd: "/work/api/internal", Created: joinCreated, PID: 4242, Attached: true},
 	{Name: joinUnindexed.Name, Cwd: "/work/docs", Created: joinCreated},
 	{Name: joinUnprintable.Name, Dir: "/work/lab", Cwd: "/work/lab", Created: joinCreated},
-	{Name: joinSilent.Name, NotAnswering: true},
+	{Name: joinSilent.Name, Label: "quiet", Dir: "/work/quiet", Project: "/work", Cwd: "/work/quiet/src", NotAnswering: true},
 	{Name: joinRecreated.Name, Cwd: "/work/web", Created: joinCreated.Add(time.Hour)},
 }
 
@@ -153,7 +153,8 @@ func TestShownSession(t *testing.T) {
 		{"an earlier creation's entry of this boot gives nothing", withAnswered(joinRecreated), wantJoined[4]},
 		{"no entry gives nothing", withAnswered(joinUnindexed), wantJoined[1]},
 		{"an unprintable label shows the name", withAnswered(joinUnprintable), wantJoined[2]},
-		{"a session that did not answer shows its name", silent, wantJoined[3]},
+		{"a session that did not answer keeps what its name's entry records", silent, wantJoined[3]},
+		{"one that did not answer, with no entry, shows its name", backend.Session{Name: "mute-Bn4kLs"}, tui.Session{Name: "mute-Bn4kLs", NotAnswering: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := shown.show(tc.live); got != tc.want {
@@ -324,11 +325,11 @@ func TestSearchCandidates_JoinsTheIndex(t *testing.T) {
 		fake := stageJoin(t)
 		fake.SetCurrent(joinUnindexed.Name)
 
-		got, err := searchCandidates(context.Background(), fake)
+		got, unread, err := searchCandidates(context.Background(), fake)
 
 		want := slices.DeleteFunc(slices.Clone(wantJoined), func(s tui.Session) bool { return s.Name == joinUnindexed.Name })
 		want[0] = detached(want[0])
-		if err != nil || !slices.Equal(got, want) {
+		if err != nil || unread || !slices.Equal(got, want) {
 			t.Errorf("searchCandidates = %+v, %v; want %+v", got, err, want)
 		}
 	})
@@ -360,7 +361,7 @@ func TestJoin_ListLong(t *testing.T) {
 	want := "api-x7Kd9a    api work    attached    /work/api" + openNow +
 		"docs-Lp2Hx9    docs-Lp2Hx9    detached    /work/docs" + neverOpened +
 		"lab-Zz9q1w    lab-Zz9q1w    detached    /work/lab" + neverOpened +
-		"quiet-Rt5mKe    not answering\n" +
+		"quiet-Rt5mKe    quiet    -    /work/quiet    not answering    -    -\n" +
 		"web-Qm3pLz    web-Qm3pLz    detached    /work/web" + strings.Replace(neverOpened, "T09:", "T10:", 1)
 	if got := runList(t, "--long"); got != want {
 		t.Errorf("list --long =\n%s\nwant\n%s", got, want)
@@ -378,7 +379,7 @@ func TestJoin_HookListLocation(t *testing.T) {
 	want := "api-x7Kd9a\ton-resume\ttrue\tapi work\t\n" +
 		"docs-Lp2Hx9\ton-resume\ttrue\tdocs-Lp2Hx9\t\n" +
 		"lab-Zz9q1w\ton-resume\ttrue\tlab-Zz9q1w\t\n" +
-		"quiet-Rt5mKe\ton-resume\ttrue\tquiet-Rt5mKe\t\n" +
+		"quiet-Rt5mKe\ton-resume\ttrue\tquiet\t\n" +
 		"web-Qm3pLz\ton-resume\ttrue\tweb-Qm3pLz\t\n"
 	if got := runHookList(t); got != want {
 		t.Errorf("hook list =\n%s\nwant\n%s", got, want)

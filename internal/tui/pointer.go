@@ -63,14 +63,16 @@ func (m Model) tapAt(x, y int) *tapTarget {
 
 // keyTapped does what a key of the whole-screen preview's footer does, to the
 // session that showed as the finger came down, and nothing once another does. The
-// way back is of no session. A tap on a key that acts on the session chooses it, as
-// one on its row would.
+// way back is of no session, and in a pick opening is of those marked. A tap on a key
+// that acts on the session chooses it, as one on its row would.
 func (m Model) keyTapped(tapped place) (tea.Model, tea.Cmd) {
-	back := tapped.press == leavePreview.press
-	if !m.previewCovers() || !back && idOf(m.highlighted()) != tapped.id {
+	switch {
+	case !m.previewCovers():
 		return m, nil
-	}
-	if !back && tapped.press != stepPreviewed.press {
+	case tapped.press == leavePreview.press, tapped.press == openPreviewed.press && m.multiSelectMode:
+	case idOf(m.highlighted()) != tapped.id:
+		return m, nil
+	case tapped.press != stepPreviewed.press:
 		m.resting = time.Time{}
 	}
 	return m.dispatchInput(tapped.press)

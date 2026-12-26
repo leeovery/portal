@@ -310,7 +310,7 @@ func (m Model) updateThemePanel(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch {
 	case keyIsCtrlC(msg):
-		return m, tea.Quit
+		return m.quit()
 	case keyIsCode(msg, tea.KeyEscape):
 		cmd := (&m).closeThemePanel()
 		return m, cmd

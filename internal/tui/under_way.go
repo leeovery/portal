@@ -12,10 +12,11 @@ import (
 )
 
 // underWay is something the user asked for that is seen through whatever the picker
-// does next, quitting included: a change to the projects, or a session to start.
+// does next, quitting included: a change to the projects, a session to start, or
+// what is done to one.
 type underWay struct {
 	act
-	// show makes the change to what is shown before it is stored. A session has none.
+	// show makes a save's change to what is shown before it is stored.
 	show shownChange
 	// taken is set by whichever comes first, it beginning or Portal giving up on it,
 	// and the other then doesn't happen.
@@ -37,10 +38,15 @@ type underWay struct {
 type shownChange func(c project.Catalog, key func(string) string) project.Catalog
 
 // act is how something under way is told of, as in "api's group", "saving" and
-// "saved".
-type act struct{ what, doing, done string }
+// "saved". of names what it is of for certain, where another may be called the same.
+type act struct{ what, doing, done, of string }
 
-func saving(what string) act { return act{what, "saving", "saved"} }
+func saving(what string) act { return act{what: what, doing: "saving", done: "saved"} }
+
+// savingOf is saving for what is the project p's.
+func savingOf(p project.Project, what string) act {
+	return act{what: p.Name + "'s " + what, doing: "saving", done: "saved", of: p.Path}
+}
 
 // begin has do run at once, or once before has ended, where that isn't nil.
 func (u *underWay) begin(before *underWay, do func() error) {
@@ -51,7 +57,7 @@ func (u *underWay) begin(before *underWay, do func() error) {
 			<-before.ended
 		}
 		if u.taken.CompareAndSwap(false, true) {
-			u.err = do()
+			u.err = FailureOf(u.of, do())
 		}
 	}()
 }
@@ -154,17 +160,35 @@ func (m Model) stillSaving() string {
 	return ""
 }
 
+// SeeThroughWait is how long a picker that has closed is waited for, in all: as long
+// as a save may wait for the projects' lock, and a second over.
+const SeeThroughWait = project.LockWait + time.Second
+
 // SeeThrough waits, the picker having closed, for what is still under way, and
-// returns every failure the picker hasn't told of, and what it gave up on. Each has
-// as long as a save may wait for the projects' lock, and a second over. One that
-// takes a while is named on w, the terminal showing nothing meanwhile.
-func (m Model) SeeThrough(w io.Writer) []error {
+// returns every failure the picker hasn't told of, and what it gave up on. One that
+// takes a while is named on w, the terminal showing nothing meanwhile. Portal lives on
+// beside the attach of a session picked, and so does what is being done to others:
+// that isn't waited for, and is rest.
+func (m Model) SeeThrough(w io.Writer) (failed []error, rest Unfinished) {
+	m.failures.dropAloneGone()
+	failed, begun := slices.Clone(m.failures.untold), slices.Concat(m.saves, m.starts)
+	if m.selected == "" {
+		begun = append(begun, underWayOf(m.acts)...)
+		return AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...), Unfinished{}
+	}
+	from := time.Now()
+	failed = AddFailures(failed, seeThrough(w, SeeThroughWait, begun)...)
+	return failed, Unfinished{acts: m.acts, left: SeeThroughWait - time.Since(from)}
+}
+
+// seeThrough waits for each of begun, for wait in all, and returns why each that
+// failed did, and which it gave up on.
+func seeThrough(w io.Writer, wait time.Duration, begun []*underWay) []error {
 	late, over := make(chan struct{}), make(chan struct{})
 	defer time.AfterFunc(lateNotice, func() { close(late) }).Stop()
-	defer time.AfterFunc(project.LockWait+time.Second, func() { close(over) }).Stop()
-	m.failures.dropAloneGone()
-	failed := slices.Clone(m.failures.untold)
-	for _, u := range slices.Concat(m.saves, m.starts) {
+	defer time.AfterFunc(wait, func() { close(over) }).Stop()
+	var failed []error
+	for _, u := range begun {
 		if err := u.seenThrough(w, late, over); err != nil {
 			failed = append(failed, err)
 		}
@@ -175,6 +199,7 @@ func (m Model) SeeThrough(w io.Writer) []error {
 func (u *underWay) seenThrough(w io.Writer, late, over <-chan struct{}) error {
 	select {
 	case <-u.ended:
+	case <-over:
 	case <-late:
 		if !closed(u.ended) && !closed(over) {
 			_, _ = fmt.Fprintf(w, "Waiting for %s to be %s…\n", u.what, u.done)
@@ -188,9 +213,9 @@ func (u *underWay) seenThrough(w io.Writer, late, over <-chan struct{}) error {
 	case closed(u.ended):
 		return u.err
 	case u.taken.CompareAndSwap(false, true):
-		return fmt.Errorf("Portal stopped waiting before it could begin on %s, so it won't be %s.", u.what, u.done) //nolint:staticcheck // user-facing message
+		return FailureOf(u.of, fmt.Errorf("Portal stopped waiting before it could begin on %s, so it won't be %s.", u.what, u.done)) //nolint:staticcheck // user-facing message
 	}
-	return fmt.Errorf("Portal stopped waiting for %s to be %s, and doesn't know whether it was.", u.what, u.done) //nolint:staticcheck // user-facing message
+	return FailureOf(u.of, fmt.Errorf("Portal stopped waiting for %s to be %s, and doesn't know whether it was.", u.what, u.done)) //nolint:staticcheck // user-facing message
 }
 
 func closed(c <-chan struct{}) bool {

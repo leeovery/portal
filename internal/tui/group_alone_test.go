@@ -594,7 +594,7 @@ func TestWhyEveryGroupIsBackIsToldOnlyWhileItIsSo(t *testing.T) {
 	m := s.alone(t, "queue", "harbour")
 	s.removes("harbour")
 	m = s.read(t, m)
-	if failed := m.SeeThrough(&strings.Builder{}); len(failed) != 0 {
+	if failed, _ := m.SeeThrough(&strings.Builder{}); len(failed) != 0 {
 		t.Errorf("closing, the picker leaves %q to tell", failed)
 	}
 	m.failures.add(errDisk)

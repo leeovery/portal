@@ -16,7 +16,7 @@
                                  ╭───────────────────────────────────────────────────╮
                                  │  ? Snooze session?                                │
                                  ├───────────────────────────────────────────────────┤
-                                 │  quill-Ue9fLr                                     │
+                                 │  cut the start-up time                            │
                                  │                                                   │
                                  │  Portal can't tell whether its agent is working.  │
                                  │  Snoozing stops it.                               │

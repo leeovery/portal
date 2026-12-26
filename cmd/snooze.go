@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"slices"
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
@@ -130,10 +128,11 @@ func keepsSaverOff(dir, name string) bool {
 // notSnoozed words err, which kept the session s from being snoozed, for the
 // user.
 func notSnoozed(s tui.Session, err error) error {
-	if gone, ok := sessionGoneError(s.Name, err); ok {
+	label := s.DisplayName()
+	if gone, ok := sessionGoneError(label, err); ok {
 		return gone
 	}
-	switch label := s.DisplayName(); {
+	switch {
 	case errors.Is(err, snooze.ErrKilled):
 		return fmt.Errorf("Couldn't snooze %s: %w.", label, snooze.ErrKilled) //nolint:staticcheck // user-facing message
 	case errors.Is(err, snooze.ErrUnconfirmed):
@@ -162,41 +161,15 @@ func whyNotSnoozed(err error) error {
 
 var errNotAnswering = errors.New("it isn't answering")
 
-// pickerSnoozer snoozes from the picker, each snooze begun at once and seen
-// through though the picker is quit or attaches another session meanwhile.
+// pickerSnoozer snoozes from the picker.
 type pickerSnoozer struct {
 	ctx context.Context
 	b   backend.Backend
-	// begun is the last snooze of each session, in the order they began. The
-	// picker begins no second one of a session before the first has ended.
-	begun []*begunSnooze
-}
-
-// begunSnooze is a snooze under way, or, once ended is closed, over, with why
-// it failed.
-type begunSnooze struct {
-	session tui.Session
-	ended   chan struct{}
-	err     error
-}
-
-func (s *begunSnooze) wait() error {
-	<-s.ended
-	return s.err
-}
-
-func (s *begunSnooze) over() bool {
-	select {
-	case <-s.ended:
-		return true
-	default:
-		return false
-	}
 }
 
 // Work is whether anything in s is at work, told of the row the picker shows.
 // One that isn't answering gives no creation, so nothing can tell of it.
-func (*pickerSnoozer) Work(s tui.Session) agents.Work {
+func (pickerSnoozer) Work(s tui.Session) agents.Work {
 	work, _ := agentWork(s.Name, s.Created, s.PID)
 	return work
 }
@@ -212,41 +185,6 @@ func agentWork(name string, created time.Time, pid int) (agents.Work, error) {
 	return sessions.Work(name, created, pid), err
 }
 
-func (p *pickerSnoozer) Snooze(s tui.Session) (result func() error) {
-	begun := &begunSnooze{session: s, ended: make(chan struct{})}
-	p.begun = append(slices.DeleteFunc(p.begun, func(b *begunSnooze) bool { return b.session.Name == s.Name }), begun)
-	go func() {
-		defer close(begun.ended)
-		begun.err = snoozeShown(p.ctx, p.b, s, "tui", nil)
-	}()
-	return begun.wait
-}
-
-// snoozeNotice is how long a picker that has closed waits for its snoozes
-// before it says so: one ends in a fraction of a second, unless its session
-// isn't answering or a lock is held.
-const snoozeNotice = time.Second
-
-// finish waits for every snooze begun to end, the picker having closed, and
-// returns why each of the sessions named untold wasn't snoozed, which the
-// picker closed too soon to say. Each ends within the snooze's own bounds. One
-// that takes a while is named on w, the terminal showing nothing meanwhile.
-func (p *pickerSnoozer) finish(untold []string, w io.Writer) []error {
-	late := make(chan struct{})
-	notice := time.AfterFunc(snoozeNotice, func() { close(late) })
-	defer notice.Stop()
-	var failed []error
-	for _, s := range p.begun {
-		select {
-		case <-s.ended:
-		case <-late:
-		}
-		if !s.over() {
-			_, _ = fmt.Fprintf(w, "Waiting for %s to go to sleep…\n", s.session.DisplayName())
-		}
-		if err := s.wait(); err != nil && slices.Contains(untold, s.session.Name) {
-			failed = append(failed, err)
-		}
-	}
-	return failed
+func (p pickerSnoozer) Snooze(s tui.Session) error {
+	return snoozeShown(p.ctx, p.b, s, "tui", nil)
 }

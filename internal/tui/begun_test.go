@@ -90,8 +90,8 @@ func TestSettling_LeavesAPickerTheUserHasBegunOnItsSession(t *testing.T) {
 		}{
 			"a tap refused, the session not answering": {do: func(t *testing.T, p *runningPicker) {
 				p.Model, _ = tapAt(t, p.Model, screenRowOf(t, p.Model, o.shown))
-				if p.flashText == "" || p.Selected() != "" {
-					t.Fatalf("setup: flash %q, selected %q; want the tap refused", p.flashText, p.Selected())
+				if p.failures.said() == "" || p.Selected() != "" {
+					t.Fatalf("setup: says %q, selected %q; want the tap refused", p.failures.said(), p.Selected())
 				}
 			}},
 			"Enter refused":          {do: pressing(keyEnter)},

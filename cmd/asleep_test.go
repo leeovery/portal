@@ -185,8 +185,8 @@ func TestPickerRestorer(t *testing.T) {
 	})
 
 	t.Run("one deleted meanwhile is no session, never still asleep", func(t *testing.T) {
-		if err := bring(t, restore.NoLongerKept, nil); err == nil || err.Error() != "No session found: figures" {
-			t.Errorf("BringBack = %v, want No session found: figures", err)
+		if err := bring(t, restore.NoLongerKept, nil); err == nil || err.Error() != "No session found: Quarterly figures" {
+			t.Errorf("BringBack = %v, want No session found: Quarterly figures", err)
 		}
 	})
 }

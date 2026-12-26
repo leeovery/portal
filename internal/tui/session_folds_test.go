@@ -348,9 +348,9 @@ func TestALineThatFoldsIsNoSession(t *testing.T) {
 			m.history, m.projectEditor, m.aliasEditor = newPreviewHistory(keymapParityHistory{}), stubProjectEditor{}, stubAliasEditor{}
 			m.sessionList.moveTo(on)
 			m, cmd := pressKeys(m, press)
-			if cmd != nil || m.Selected() != "" || m.modal != modalNone || m.activePage != PageSessions || len(snoozer.asked)+len(m.selectedSessions) != 0 {
+			if cmd != nil || m.Selected() != "" || m.modal != modalNone || m.activePage != PageSessions || len(snoozer.snoozed(m))+len(m.selectedSessions) != 0 {
 				t.Errorf("%s on %+v did something: command %v, selected %q, modal %v, page %v, %d snoozed, %d picked",
-					press, on, cmd != nil, m.Selected(), m.modal, m.activePage, len(snoozer.asked), len(m.selectedSessions))
+					press, on, cmd != nil, m.Selected(), m.modal, m.activePage, len(snoozer.snoozed(m)), len(m.selectedSessions))
 			}
 			requireOn(t, m, on)
 		}

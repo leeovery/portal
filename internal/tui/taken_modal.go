@@ -156,7 +156,7 @@ func (m Model) updateTakenEnded(keyMsg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m = m.closeTaken()
 		return m, m.fetchSessionsCmd()
 	case isRuneKey(keyMsg, takenKeyQuit):
-		return m, tea.Quit
+		return m.quit()
 	}
 	return m, nil
 }

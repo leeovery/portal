@@ -9,6 +9,9 @@ type keymapEntry struct {
 	Action  string
 	// HelpAction is the help-modal label; empty falls back to Action.
 	HelpAction string
+	// OfSession is that the key is for the session under the cursor, so on any other
+	// line it is of no use.
+	OfSession bool
 	// Core has the theme panel's footer name the key.
 	Core        bool
 	Destructive bool
@@ -24,6 +27,19 @@ const helpKey = "?"
 // previewKeyGlyph is the key that opens the preview, and closes it.
 const previewKeyGlyph = "␣"
 
+const (
+	// openKeyGlyph opens the session under the cursor.
+	openKeyGlyph = "⏎"
+	// foldKeyGlyph folds what the cursor is on, or opens it.
+	foldKeyGlyph = "→"
+	// hideKey hides the group the cursor is in.
+	hideKey = "h"
+	// snoozeKey, renameKey and killKey are for the session under the cursor.
+	snoozeKey = "z"
+	renameKey = "r"
+	killKey   = "k"
+)
+
 // Stays a pure static function: the `t`/`m` blocked-key filters are applied at
 // the call site, so the descriptor stays a complete statement of the bindings.
 // The footer names some of these, in an order of its own (sessions_footer.go).
@@ -31,21 +47,22 @@ func sessionsKeymap() []keymapEntry {
 	return []keymapEntry{
 		{Key: "↑↓", HelpKey: "↑/↓", Action: "move", HelpAction: "Move between sessions"},
 		{Key: "^↑/↓", Action: "page", HelpAction: "Page the list, or the preview if open"},
-		{Key: "⏎", Action: "open", HelpAction: "Open the session"},
-		{Key: previewKeyGlyph, Action: "preview", HelpAction: "Open or close the preview"},
+		{Key: openKeyGlyph, Action: "open", HelpAction: "Open the session", OfSession: true},
+		{Key: previewKeyGlyph, Action: "preview", HelpAction: "Open or close the preview", OfSession: true},
 		{Key: "⇧↑/↓", Action: "scroll", HelpAction: "Scroll the preview"},
 		{Key: "Home/End", Action: "top/foot", HelpAction: "Go to the preview's top or foot"},
 		{Key: "s", Action: "order", HelpAction: "Order by state, group or most recent"},
-		{Key: "→", Action: "fold", HelpAction: "Fold or open a group, or its asleep"},
-		{Key: "h", Action: "hide", HelpAction: "Hide the group, when by group"},
+		{Key: foldKeyGlyph, Action: "fold", HelpAction: "Fold or open a group, or its asleep"},
+		{Key: hideKey, Action: "hide", HelpAction: "Hide the group, when by group"},
 		{Key: groupsKey, Action: "groups", HelpAction: "Show one group, hide or edit them"},
 		{Key: "n", Action: "new", HelpAction: "Start a new session"},
 		{Key: "/", Action: "find", HelpAction: "Find a session"},
-		{Key: "z", Action: "snooze", HelpAction: "Snooze the session"},
-		{Key: "r", Action: "rename", HelpAction: "Rename the session"},
-		{Key: "k", Action: "kill", HelpAction: "Kill the session", Destructive: true},
-		{Key: "e", Action: "edit project", HelpAction: "Edit the session's project"},
-		{Key: "m", Action: "pick several", HelpAction: "Pick several to open"},
+		{Key: "⇥", Action: "more keys", HelpAction: "Act on a match, when finding"},
+		{Key: snoozeKey, Action: "snooze", HelpAction: "Snooze the session", OfSession: true},
+		{Key: renameKey, Action: "rename", HelpAction: "Rename the session", OfSession: true},
+		{Key: killKey, Action: "kill", HelpAction: "Kill the session", OfSession: true, Destructive: true},
+		{Key: "e", Action: "edit project", HelpAction: "Edit the session's project", OfSession: true},
+		{Key: "m", Action: "pick several", HelpAction: "Pick several to open", OfSession: true},
 		{Key: "t", Action: "theme", HelpAction: "Theme picker"},
 		{Key: "q", Action: "quit", HelpAction: "Quit"},
 		{Key: "esc", Action: "back", HelpAction: "Clear, cancel or quit"},

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -29,7 +30,47 @@ type failures struct {
 // to read.
 type failureLastedMsg struct{ gen uint64 }
 
-func (f *failures) add(err error) { f.untold = append(slices.Clip(f.untold), err) }
+// failureOf is an error about of alone, whatever else is called the same.
+type failureOf struct {
+	of string
+	error
+}
+
+func (e failureOf) Unwrap() error { return e.error }
+
+// FailureOf is err as a failure of what of names for certain: a session by its name, a
+// project by its folder. It is nil where err is.
+func FailureOf(of string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return failureOf{of, err}
+}
+
+// sameFailure reports whether a and b are the one thing failing alike.
+func sameFailure(a, b error) bool {
+	aOf, _ := errors.AsType[failureOf](a)
+	bOf, _ := errors.AsType[failureOf](b)
+	return aOf.of == bOf.of && a.Error() == b.Error()
+}
+
+// AddFailures is failed with each of more to tell too. One takes the place of the same
+// failure before it, so what fails, is asked for again and fails again is told once,
+// afresh.
+func AddFailures(failed []error, more ...error) []error {
+	failed = slices.Clone(failed)
+	for _, err := range more {
+		failed = append(slices.DeleteFunc(failed, func(was error) bool { return sameFailure(was, err) }), err)
+	}
+	return failed
+}
+
+func (f *failures) add(err error) {
+	if i := slices.IndexFunc(f.untold, func(was error) bool { return sameFailure(was, err) }); i >= 0 {
+		f.drop(f.untold[i])
+	}
+	f.untold = AddFailures(f.untold, err)
+}
 
 // drop lets go of err, where it is still to be told.
 func (f *failures) drop(err error) {
@@ -64,7 +105,7 @@ func (f *failures) settle() bool {
 func (f failures) escFirst() bool { return len(f.untold) > 0 && !f.escaped }
 
 // failureOnScreen reports whether a failure is where the user can read it: in the
-// card open, or in the band over the page.
+// card open, or in the band over the list or the whole-screen preview.
 func (m Model) failureOnScreen() bool {
 	said := m.failures.said()
 	if said == "" {
@@ -73,11 +114,15 @@ func (m Model) failureOnScreen() bool {
 	if kind, ok := cardOf(m.modal); ok {
 		return kind.note != nil && m.cardSays(*kind.note(&m)).text == said
 	}
-	if m.modal != modalNone || m.themePanel.open || m.previewCovers() {
+	if m.modal != modalNone || m.themePanel.open || m.activePage != PageSessions {
 		return false
 	}
-	_, band, _ := m.activeNoticeBand()
-	return m.activePage == PageSessions && band.text == said
+	claim := m.activeNoticeBand
+	if m.previewCovers() {
+		claim = m.wholeClaim
+	}
+	_, band, _ := claim()
+	return band.text == said
 }
 
 // answersFailure reports whether msg is the user's answer to a failure on screen:

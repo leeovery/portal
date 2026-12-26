@@ -3,6 +3,7 @@ package capture
 import (
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -42,6 +43,13 @@ func previewBesideTabletFixture() *Fixture {
 // On a phone, a screen too narrow for the two side by side is all the preview's.
 func previewPhoneFixture() *Fixture {
 	return previewed(sessionsByStateFixture(), "preview-phone", "phone", phoneSize)
+}
+
+// Two marked in a pick, the preview over them: its footer says enter opens those.
+func previewPickingPhoneFixture() *Fixture {
+	fx := previewed(sessionsByStateFixture(), "preview-picking-phone", "phone", phoneSize)
+	fx.captureKeys = slices.Concat(keysTyping("m"), []tea.KeyPressMsg{arrowDown()}, keysTyping("m"), fx.captureKeys)
+	return fx
 }
 
 // Too narrow for every key the footer has, so the way back is kept before others.
@@ -98,6 +106,7 @@ func previewFixtures() []func() *Fixture {
 		previewBesideFixture,
 		previewBesideTabletFixture,
 		previewPhoneFixture,
+		previewPickingPhoneFixture,
 		previewNarrowFixture,
 		previewOfAHeadingFixture,
 		previewColourlessFixture,

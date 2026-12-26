@@ -22,6 +22,7 @@ type posture struct {
 	warnings    int
 	untold      bool
 	flash       string
+	failure     string
 	list        listPosture
 }
 
@@ -47,6 +48,7 @@ func (m Model) posture() posture {
 		warnings:    len(m.bufferedWarnings),
 		untold:      m.stop.Untold,
 		flash:       m.flashText,
+		failure:     m.failures.said(),
 		list:        listPosture{m.sessionList.Index(), m.sessionList.FilterState(), m.sessionList.FilterValue()},
 	}
 }

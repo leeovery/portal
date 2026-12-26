@@ -256,15 +256,27 @@ func WithTaken(taken Taken) Option {
 
 // WithFailures opens the picker with failed to tell, as those of its own are told.
 func WithFailures(failed []error) Option {
-	return func(m *Model) { m.failures.untold = failed }
+	return func(m *Model) {
+		for _, err := range failed {
+			m.failures.add(err)
+		}
+	}
 }
 
-// WithOpeningFlash opens the picker on a warning flash, which clears as a
-// raised one does: on its tick, or on the next actionable key.
-func WithOpeningFlash(text string) Option {
+// WithUnfinished opens the picker on what the one before it was still doing to
+// sessions, as its own from here on: what a session on its way out can't have done to it
+// is refused, more asked of one waits its turn, and its end is told. One that is over is
+// only told of, where it failed.
+func WithUnfinished(u Unfinished) Option {
 	return func(m *Model) {
-		WithInitialFlash(text)(m)
-		m.openingFlashTicks = text != ""
+		for _, a := range u.acts {
+			switch {
+			case !closed(a.ended):
+				m.acts = append(m.acts, a)
+			case a.err != nil:
+				m.failures.add(a.err)
+			}
+		}
 	}
 }
 

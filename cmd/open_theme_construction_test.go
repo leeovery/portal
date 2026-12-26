@@ -350,7 +350,7 @@ func TestOpenTUI_FatalBeforeModelConstruction(t *testing.T) {
 	withOpenDeps(t, OpenDeps{ThemeLoader: brokenBuiltinLoader(theme.DefaultDarkSlug)})
 	withBackendDeps(t, BackendDeps{Backend: backendtest.New()})
 
-	withFuncSeam(t, &runProgramFunc, func(tui.Model) (tea.Model, error) {
+	withFuncSeam(t, &runProgramFunc, func(tui.Model, <-chan struct{}) (tea.Model, error) {
 		t.Error("the picker ran; the fatal must stop the launch before a model is made")
 		return nil, nil
 	})

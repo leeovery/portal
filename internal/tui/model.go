@@ -64,8 +64,9 @@ type ThemePersister interface {
 
 type ProjectEditor interface {
 	Rename(path, newName, via string) error
-	SetGroup(path, group, via string) (project.GroupChange, error)
-	// SetNewGroup is SetGroup for a group it makes, refusing one there is.
+	// SetExistingGroup puts the project in a group there is, refusing one gone, and
+	// SetNewGroup in one it makes, refusing one there is.
+	SetExistingGroup(path, group, via string) (project.GroupChange, error)
 	SetNewGroup(path, group, via string) (project.GroupChange, error)
 	ClearGroup(path, via string) (project.GroupChange, error)
 }
@@ -186,11 +187,13 @@ type Model struct {
 	killFromInside bool
 	// killAsk is the session the kill key asked to kill, whose prompt opens
 	// as the list is first drawn; empty once it has.
-	killAsk string
-	// sessionSnoozer puts sessions to sleep, and snoozing holds the name of
-	// each it is putting to sleep now.
+	killAsk        string
 	sessionSnoozer SessionSnoozer
-	snoozing       map[string]bool
+	// acts are what the user asked of sessions, here or in a picker before this one,
+	// each until its end is taken in.
+	acts []*sessionAct
+	// leaving is that the picker is on its way out.
+	leaving bool
 	// snoozeAsk is the session the snooze key asked to snooze, snoozed as the
 	// list is first drawn; empty once it has.
 	snoozeAsk string
@@ -306,9 +309,6 @@ type Model struct {
 	// flashOrigin is the precedence tier: reset by setFlash and stamped only by
 	// setThemeFlash, so an unrelated message cannot inherit it.
 	flashOrigin flashOrigin
-	// openingFlashTicks arms the opening flash's clear in Init, where its tick
-	// can first be scheduled.
-	openingFlashTicks bool
 	// selectedSessions is keyed on Session.Name. Lazily initialised;
 	// exitMultiSelect nils it back out.
 	multiSelectMode  bool
@@ -454,9 +454,6 @@ func (m Model) Init() tea.Cmd {
 	detectTimeout := m.themeState.gate.timeoutCmd()
 
 	cmds := []tea.Cmd{requestBg, detectTimeout, m.pruneProjects()}
-	if m.openingFlashTicks {
-		cmds = append(cmds, flashTickCmd(m.flashGen))
-	}
 
 	if m.activePage == PageLoading {
 		loadingPadTick := tea.Tick(LoadingMinDuration, func(time.Time) tea.Msg {
@@ -465,6 +462,10 @@ func (m Model) Init() tea.Cmd {
 		cmds = append(cmds, m.listBeforeRestore(), loadingPadTick, m.loadProjects())
 	} else {
 		cmds = append(cmds, m.fetchSessionsCmd(), m.loadProjects())
+	}
+
+	for _, a := range m.acts {
+		cmds = append(cmds, m.awaitAct(a))
 	}
 
 	// Both subscribe from here, so a branch added later cannot silently
@@ -479,6 +480,9 @@ func (m Model) Init() tea.Cmd {
 // that follows the cursor, a notice band come or gone, and a list changed under a
 // user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.passes(msg) {
+		return m, nil
+	}
 	was, answered := m.look(), m.answersFailure(msg)
 	next, cmd := m.update(msg)
 	next.dropOpenLeft(m, msg)
@@ -593,8 +597,8 @@ func (m Model) route(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case takenReadMsg:
 		cmd := m.applyTakenRead(msg)
 		return m, cmd
-	case snoozedMsg:
-		return m.landSnoozed(msg)
+	case sessionActedMsg:
+		return m.landSessionActed(msg)
 	case broughtBackMsg:
 		return m.landBroughtBack(msg)
 	case LoadingMinElapsedMsg:
@@ -706,7 +710,7 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// ahead, it is dropped.
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.landingPending() {
 		if keyIsCtrlC(keyMsg) {
-			return m, tea.Quit
+			return m.quit()
 		}
 		return m, nil
 	}
@@ -734,12 +738,12 @@ func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case PageLoading:
 		keyMsg, isKey := msg.(tea.KeyPressMsg)
 		if isKey && keyIsCtrlC(keyMsg) {
-			return m, tea.Quit
+			return m.quit()
 		}
 		// Outside the fatal state the loading page stays inert (animation
 		// only) for race containment, so q/Esc quit only once it is active.
 		if m.fatalActive && isKey && (isRuneKey(keyMsg, "q") || keyIsCode(keyMsg, tea.KeyEscape)) {
-			return m, tea.Quit
+			return m.quit()
 		}
 		if m.modal != modalNone {
 			return m.updateModal(msg)

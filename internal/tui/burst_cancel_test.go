@@ -292,7 +292,7 @@ func TestBurstCancel_CtrlCLiveWhileInputLockedCancelsNotQuits(t *testing.T) {
 }
 
 func TestBurstPartialFailureFlash_DegenerateEmptyFailedNoFlash(t *testing.T) {
-	got := burstPartialFailureFlash(
+	got := Model{}.burstPartialFailureFlash(
 		[]spawn.WindowResult{{Session: "alpha", Ack: spawn.AckConfirmed, Result: spawn.Success("")}},
 	)
 	if got != "" {

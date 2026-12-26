@@ -57,7 +57,7 @@ func (m *Model) showAlone(g groupAlone) {
 // hidden.
 func (m Model) showChosenGroup(row groupRow) (tea.Model, tea.Cmd) {
 	if !row.every && m.folds.folded[foldKey(row.name)] {
-		m.foldGroup(row.name)
+		m.makeFold(fold{group: row.name, opens: true})
 	}
 	m.showAlone(groupAlone{on: !row.every, name: row.name})
 	cmd := m.closeCard()

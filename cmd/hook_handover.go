@@ -17,6 +17,7 @@ import (
 	"github.com/leeovery/portal/internal/hooks"
 	"github.com/leeovery/portal/internal/log"
 	"github.com/leeovery/portal/internal/proctable"
+	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
 )
 
@@ -147,5 +148,5 @@ func liveSessionAskedTwice(ctx context.Context, b backend.Backend, name string) 
 		_ = backend.Pause(ctx, backend.RecheckAfter)
 		s, err = b.Session(ctx, name)
 	}
-	return claimable(name, s, err, noHookSet)
+	return claimable(tui.Session{Name: name}, s, err, noHookSet)
 }

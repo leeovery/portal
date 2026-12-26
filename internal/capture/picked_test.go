@@ -3,6 +3,7 @@ package capture
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,6 +23,10 @@ var picked = []string{
 	"sessions-finding", "sessions-finding-phone", "sessions-restarted",
 }
 
+// refooted are those whose footer has since come to name other keys, ⇥ in the find
+// box and no z on an asleep session, so that row is held by their golden frames alone.
+var refooted = []string{"sessions-finding", "sessions-finding-phone", "sessions-restarted"}
+
 func TestEachScreenIsAsItWasPicked(t *testing.T) {
 	result, rejection, found := theme.NewSilentLoader().LoadBuiltin(pickedThemeSlug)
 	if !found || rejection != nil {
@@ -38,7 +43,12 @@ func TestEachScreenIsAsItWasPicked(t *testing.T) {
 				t.Fatalf("parsing the picked frame: %v", err)
 			}
 			d := drawingNamed(t, name)
-			if diffs := drawnAgainst(t, d, result.Theme, frame); len(diffs) > 0 {
+			diffs := drawnAgainst(t, d, result.Theme, frame)
+			if slices.Contains(refooted, name) {
+				footer := len(frame.text())
+				diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return diff.row == footer })
+			}
+			if len(diffs) > 0 {
 				t.Error(describe(d.Stem(), diffs))
 			}
 		})

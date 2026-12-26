@@ -1,9 +1,6 @@
 package tui
 
 import (
-	"maps"
-	"slices"
-
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/theme"
@@ -15,10 +12,9 @@ type SessionSnoozer interface {
 	// Work is whether anything in s is at work, which a snooze stops, so the
 	// picker asks first, as it does where nothing can tell.
 	Work(s Session) agents.Work
-	// Snooze begins snoozing s as it is called, so a picker that quits or
-	// attaches meanwhile leaves none undone, and returns at once: result waits
-	// for its end. Its error is the user's to read.
-	Snooze(s Session) (result func() error)
+	// Snooze returns once s sleeps, or with why it doesn't, which is the user's to
+	// read.
+	Snooze(s Session) error
 }
 
 const (
@@ -50,13 +46,6 @@ func WithSnoozeAsk(name string) Option {
 	}
 }
 
-// snoozedMsg is the end of snoozing the session name, and the listing taken
-// after it.
-type snoozedMsg struct {
-	name    string
-	listing SessionsMsg
-}
-
 func (m Model) handleSnoozeKey() (tea.Model, tea.Cmd) {
 	si, ok := m.chosenSession()
 	if !ok {
@@ -66,12 +55,17 @@ func (m Model) handleSnoozeKey() (tea.Model, tea.Cmd) {
 }
 
 // askSnooze snoozes s, asking first while anything in it is at work, or where
-// nothing can tell, as of one that isn't answering. One asleep, or already being
-// snoozed, is left as it is. fromInside is the snooze key's ask,
-// from inside the session, whose cancel goes back into it.
+// nothing can tell, as of one that isn't answering. One asleep is left as it is, and
+// so is one on its way out, which is said. fromInside is the snooze key's ask, from
+// inside the session, whose cancel goes back into it.
 func (m Model) askSnooze(s Session, fromInside bool) (Model, tea.Cmd) {
-	switch {
-	case m.sessionSnoozer == nil, s.Asleep, m.snoozing[s.Name]:
+	if m.sessionSnoozer == nil {
+		return m, nil
+	}
+	if a := m.ending(s.Name, snoozeKey); a != nil {
+		return m.sayEnding(a)
+	}
+	if s.Asleep {
 		return m, nil
 	}
 	work := m.sessionSnoozer.Work(s)
@@ -83,35 +77,12 @@ func (m Model) askSnooze(s Session, fromInside bool) (Model, tea.Cmd) {
 	return m, nil
 }
 
-// snooze begins snoozing s, the cursor moving on from it to the next session at
-// once, and reads the rows again once it ends, whatever its outcome. A cursor that
-// left s already, as s went from behind the prompt, stays where it is.
 func (m Model) snooze(s Session) (Model, tea.Cmd) {
-	if m.snoozing == nil {
-		m.snoozing = map[string]bool{}
-	}
-	m.snoozing[s.Name] = true
-	if idOf(m.highlighted()) == (lineID{lineSession, s.Name}) {
-		m.step(pastSnoozed)
-	}
-	result := m.sessionSnoozer.Snooze(s)
-	return m, func() tea.Msg {
-		err := result()
-		listing := m.readListing()
-		listing.actionErr = err
-		listing.actionDone = snoozedNotice(s)
-		return snoozedMsg{name: s.Name, listing: listing}
-	}
+	snoozer := m.sessionSnoozer
+	a := actOf(s, "snoozing", "snoozed", sleeps)
+	a.said = snoozedNotice(s)
+	return m.actOn(a, func() error { return snoozer.Snooze(s) })
 }
-
-func (m Model) landSnoozed(msg snoozedMsg) (Model, tea.Cmd) {
-	delete(m.snoozing, msg.name)
-	return m.applySessionsMsg(msg.listing)
-}
-
-// Snoozing is each session whose snooze hasn't been seen to end: with the picker
-// closed, those whose outcome it never said.
-func (m Model) Snoozing() []string { return slices.Sorted(maps.Keys(m.snoozing)) }
 
 // applySnoozeAsk snoozes the session the snooze key asked to as the list
 // is first drawn, its row taking the cursor first. A session no longer listed is

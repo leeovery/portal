@@ -3,7 +3,6 @@ package cmd
 import (
 	"bytes"
 	"errors"
-	"image/color"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -149,16 +148,12 @@ func TestFinishTUI(t *testing.T) {
 	t.Run("it writes the owed warnings once, before the connect", func(t *testing.T) {
 		warnings := soakedWarnings()
 		model := searchTeardownModel(t, func() (tui.Session, error) { return tui.Session{Name: "portal-a1b2"}, nil }, warnings)
-		model = withCapturedBackground(t, model)
 
-		var canvas, stderr bytes.Buffer
-		var canvasAtConnect, warningsAtConnect string
-		connector := &observingConnector{onConnect: func() {
-			canvasAtConnect = canvas.String()
-			warningsAtConnect = stderr.String()
-		}}
+		var stderr bytes.Buffer
+		var warningsAtConnect string
+		connector := &observingConnector{onConnect: func() { warningsAtConnect = stderr.String() }}
 
-		if err := finishTUI(model, connector, &canvas, &stderr); err != nil {
+		if err := finishTUI(model, connector, &stderr); err != nil {
 			t.Fatalf("finishTUI: %v", err)
 		}
 
@@ -169,26 +164,7 @@ func TestFinishTUI(t *testing.T) {
 		if stderr.String() != want {
 			t.Errorf("stderr after teardown = %q, want %q — the owed set is written exactly once", stderr.String(), want)
 		}
-		if canvasAtConnect == "" {
-			t.Error("nothing written to the canvas writer at connect, want the set-back — the attach leaves Portal's colour stuck otherwise")
-		}
 	})
-}
-
-// withCapturedBackground gives the model an original background differing from
-// its canvas, which is what the restore's echo guard needs before it writes.
-func withCapturedBackground(t *testing.T, m tui.Model) tui.Model {
-	t.Helper()
-
-	updated, _ := m.Update(tea.BackgroundColorMsg{Color: color.RGBA{R: 0x12, G: 0x34, B: 0x56, A: 0xff}})
-	next, ok := updated.(tui.Model)
-	if !ok {
-		t.Fatalf("model type = %T, want tui.Model", updated)
-	}
-	if next.OriginalBackground() == "" {
-		t.Fatal("model must have captured an original background")
-	}
-	return next
 }
 
 // observingConnector reports what had already been written when the connect
@@ -215,8 +191,8 @@ func TestFinishTUI_UnreadWarnings(t *testing.T) {
 			t.Fatal("both gates are satisfied; the loading page must have dismissed")
 		}
 
-		var canvas, stderr bytes.Buffer
-		if err := finishTUI(updated, &observingConnector{onConnect: func() {}}, &canvas, &stderr); err != nil {
+		var stderr bytes.Buffer
+		if err := finishTUI(updated, &observingConnector{onConnect: func() {}}, &stderr); err != nil {
 			t.Fatalf("finishTUI: %v", err)
 		}
 
@@ -237,8 +213,8 @@ func TestFinishTUI_UnreadWarnings(t *testing.T) {
 			t.Fatalf("ActivePage() = %d, want PageLoading — the pad has not elapsed", updated.ActivePage())
 		}
 
-		var canvas, stderr bytes.Buffer
-		if err := finishTUI(updated, &observingConnector{onConnect: func() {}}, &canvas, &stderr); err != nil {
+		var stderr bytes.Buffer
+		if err := finishTUI(updated, &observingConnector{onConnect: func() {}}, &stderr); err != nil {
 			t.Fatalf("finishTUI: %v", err)
 		}
 

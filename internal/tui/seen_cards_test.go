@@ -59,7 +59,9 @@ func (w *walk) projectsChange() {
 	case i < 0:
 		w.say("%s is now a project", dir)
 		c.Projects = append(c.Projects, project.Project{Path: dir, Name: path.Base(dir), LastUsed: w.hand.now})
-	case w.IntN(3) == 0 && dir != w.edit.project.Path && len(c.Projects) > 2:
+	// One gone as a group is being named is shown until that lands, and its card opens
+	// still, on a project it can keep nothing of.
+	case w.IntN(3) == 0 && dir != w.edit.project.Path && w.beingNamed() == nil && len(c.Projects) > 2:
 		w.say("%s is no project now", dir)
 		c.Projects = slices.Delete(c.Projects, i, i+1)
 	case w.IntN(2) == 0:
@@ -165,13 +167,12 @@ func (w *walk) inCard() {
 // reaches nothing under them, but that what it does to the projects changes the list,
 // as the user's own doing.
 func (w *walk) keyed(key tea.KeyPressMsg, closes int) {
-	was, top := w.frame(), w.modal
-	w.snoozer.asked = nil
+	was, top, before := w.frame(), w.modal, len(w.acts)
 	w.say("%q in modal %v", key.String(), top)
 	w.send(key)
 	is := w.frame()
-	if w.Selected() != "" || len(w.snoozer.asked) > 0 {
-		w.failf("typed in a card, it selected %q and snoozed %q", w.Selected(), w.snoozer.asked)
+	if w.Selected() != "" || len(w.acts) != before {
+		w.failf("typed in a card, it selected %q and began %d things on sessions", w.Selected(), len(w.acts)-before)
 	}
 	w.requireKept(was, is)
 	w.noteFold(was, is)
@@ -303,7 +304,7 @@ func (w *walk) inProjectCard() {
 		closes = 1
 	}
 	w.keyed(key, closes)
-	if key == press('d') && !typing {
+	if key == press('d') && !typing && w.edit.focus == editFieldName {
 		w.opensCard(modalRemove)
 	}
 	w.requireStack()

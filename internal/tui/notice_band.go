@@ -38,7 +38,7 @@ const (
 // escDismissHint names the key that takes down a band that stays till then.
 const escDismissHint = "esc dismiss"
 
-const noGroupsSignpostText = "No groups yet — link a folder to one: portal group link <group> <folder>"
+const noGroupsSignpostText = "No groups yet. Press g, then n, to make one."
 
 func (r noticeBandRole) barToken(th theme.Theme) theme.Token {
 	switch r {
@@ -328,10 +328,13 @@ func (m Model) passingClaim() (role noticeBandRole, said notice, ok bool) {
 	if said := m.saysForName(); said != "" {
 		return bandInfo, notice{text: said}, true
 	}
-	if said := m.failures.said(); said != "" {
-		return bandWarning, notice{text: said}, true
-	}
-	return bandWarning, notice{}, false
+	return m.failureClaim()
+}
+
+// failureClaim is the failure to be said, until it counts as told.
+func (m Model) failureClaim() (role noticeBandRole, said notice, ok bool) {
+	why := m.failures.said()
+	return bandWarning, notice{text: why}, why != ""
 }
 
 // flashSlotClaim is what passes, or else what stays under it until Esc: that one

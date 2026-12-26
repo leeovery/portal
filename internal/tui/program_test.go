@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"runtime/metrics"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -77,20 +78,51 @@ func TestKeysTypedAsAPickQuitsReachTheSession(t *testing.T) {
 	sessions := []Session{{Name: "alpha"}, {Name: "bravo"}}
 	picker := Build(Deps{Lister: stubLister{sessions: sessions}, Theme: testBuiltinPair(t)})
 	picker.applySessions(sessions)
-	tty, sent := typeAheadTerminal(t, "alpha", typed)
+	tty, sent := typeAheadTerminal(t, "alpha", "\r", typed)
 
-	final, err := NewProgram(picker, tea.WithInput(tty), tea.WithOutput(tty),
-		tea.WithEnvironment([]string{"TERM=xterm-256color"}), tea.WithoutSignalHandler()).Run()
-	if err != nil {
-		t.Fatalf("the picker ended with %v", err)
-	}
-	if picked := final.(Model).Selected(); picked != "alpha" {
+	if picked := runOn(t, tty, picker).Selected(); picked != "alpha" {
 		t.Fatalf("the pick was %q, want alpha", picked)
 	}
 
 	want := <-sent
 	if got := readTyped(t, tty, len(want)); got != want {
 		t.Errorf("the session was typed %q, want %q: every key, then the replies still in flight as the picker quit", got, want)
+	}
+}
+
+func runOn(t *testing.T, tty *os.File, m Model) Model {
+	t.Helper()
+	final, err := NewProgram(m, tea.WithInput(tty), tea.WithOutput(tty),
+		tea.WithEnvironment([]string{"TERM=xterm-256color"}), tea.WithoutSignalHandler()).Run()
+	if err != nil {
+		t.Fatalf("the picker ended with %v", err)
+	}
+	return final.(Model)
+}
+
+// What comes in the one read with the key that leaves, typed ahead or sent together
+// from far away, was meant for what follows the picker.
+func TestKeysBehindTheOneThatLeavesDoNothing(t *testing.T) {
+	for keys, picks := range map[string]string{
+		"\rz": "alpha", "\rky": "alpha", "\rr!\r": "alpha",
+		"qz": "", "qky": "", "q\r": "", "\x03\r": "",
+	} {
+		t.Run(strconv.Quote(keys), func(t *testing.T) {
+			for range 5 { // The program may be quick enough to quit before it reads the next.
+				sessions := []Session{{Name: "alpha"}, {Name: "bravo"}}
+				acts := &slowActs{takes: map[string]time.Duration{}}
+				picker := Build(Deps{Lister: stubLister{sessions: sessions}, Theme: testBuiltinPair(t), Killer: acts, Labeller: acts, Snoozer: &slowSnoozer{acts: acts}})
+				picker.applySessions(sessions)
+				tty, sent := typeAheadTerminal(t, "alpha", keys, "")
+
+				left := runOn(t, tty, picker)
+				<-sent
+
+				if left.Selected() != picks || len(left.acts) != 0 || left.modal != modalNone {
+					t.Fatalf("it picked %q, with %d things begun and modal %v up; want %q picked, and no more done", left.Selected(), len(left.acts), left.modal, picks)
+				}
+			}
+		})
 	}
 }
 
@@ -118,12 +150,12 @@ var terminalAnswers = map[string]string{
 }
 
 // typeAheadTerminal is a terminal so far away that no answer of its reaches the
-// picker while it's open, and its user, who presses Enter once row is drawn. As
+// picker while it's open, and its user, who types first in one go once row is drawn. As
 // the picker leaves the screen, the user types keys, and the answers owed
 // arrive behind them: sent gives the whole, what the terminal's next reader is
-// due. A query sent once Enter is pressed fails the test: its answer would be
+// due. A query sent once first is typed fails the test: its answer would be
 // typed into the session, or waited for by something reading the user's keys.
-func typeAheadTerminal(t *testing.T, row, keys string) (tty *os.File, sent <-chan string) {
+func typeAheadTerminal(t *testing.T, row, first, keys string) (tty *os.File, sent <-chan string) {
 	t.Helper()
 	user, tty, err := pty.Open()
 	if err != nil {
@@ -161,7 +193,7 @@ func typeAheadTerminal(t *testing.T, row, keys string) (tty *os.File, sent <-cha
 				answer, known := terminalAnswers[seen]
 				switch {
 				case entered:
-					t.Errorf("the picker asked the terminal %q after Enter", seen)
+					t.Errorf("the picker asked the terminal %q after %q", seen, first)
 				case !known:
 					t.Errorf("the picker asked the terminal %q as it opened, which terminalAnswers doesn't hold", seen)
 				}
@@ -169,7 +201,7 @@ func typeAheadTerminal(t *testing.T, row, keys string) (tty *os.File, sent <-cha
 			}
 			if drawn && !entered {
 				entered = true
-				_, _ = io.WriteString(user, "\r")
+				_, _ = io.WriteString(user, first)
 			}
 		}
 	}()

@@ -40,14 +40,14 @@ type openReadMsg struct {
 // the listing may be long out of date: a picker opened by a take lists its
 // sessions as the taking terminal's take detaches every client of the session,
 // its probe among them. With no reader to ask, it is refused on the listing's
-// word. One being snoozed is left to end: an open would find it gone.
+// word. One on its way out is left to go, an open of it finding it gone.
 func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
-	if m.snoozing[name] {
-		return m, nil
+	if a := m.ending(name, openKeyGlyph); a != nil {
+		return m.sayEnding(a)
 	}
 	if m.opensAtOnce(name) {
 		m.selected = name
-		return m, tea.Quit
+		return m.quit()
 	}
 	if row := m.rowOf(name); m.asleep(row) {
 		return m.bringBack(row)
@@ -78,12 +78,13 @@ func (m Model) landOpenRead(msg openReadMsg) (tea.Model, tea.Cmd) {
 		return m.refuseNotAnswering(msg.name)
 	}
 	m.selected = msg.name
-	return m, tea.Quit
+	return m.quit()
 }
 
-// refuseNotAnswering flashes why the session name was not opened.
+// refuseNotAnswering has why the session name was not opened told.
 func (m Model) refuseNotAnswering(name string) (tea.Model, tea.Cmd) {
-	return m.flashError(fmt.Errorf("session %s is not answering; nothing was opened", name))
+	m.failures.add(FailureOf(name, fmt.Errorf("session %s is not answering; nothing was opened", m.calledOnRow(name))))
+	return m, nil
 }
 
 // opensAtOnce reports whether the session name can be attached as it was

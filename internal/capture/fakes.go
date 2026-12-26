@@ -52,6 +52,7 @@ func loadingFatalReceiver(events []tui.BootstrapProgressMsg, fatal tui.Bootstrap
 }
 
 type fakeLister struct {
+	// mu guards the sessions, which a snooze under way changes as they are listed.
 	mu       sync.Mutex
 	sessions []tui.Session
 }
@@ -148,11 +149,11 @@ func (f fakeSnoozer) Work(s tui.Session) agents.Work {
 	return agents.NotAtWork
 }
 
-func (f fakeSnoozer) Snooze(s tui.Session) (result func() error) {
+func (f fakeSnoozer) Snooze(s tui.Session) error {
 	f.lister.change(s.Name, func(s *tui.Session) {
 		s.Asleep, s.Slept, s.Doing = true, tui.SleptSince, being(agents.Shell, 0)
 	})
-	return func() error { return nil }
+	return nil
 }
 
 // fakeStopKeeper keeps the sessions' last stop, and that it was answered, no
@@ -244,7 +245,7 @@ type fakeProjectEditor struct{}
 
 func (fakeProjectEditor) Rename(string, string, string) error { return nil }
 
-func (fakeProjectEditor) SetGroup(string, string, string) (project.GroupChange, error) {
+func (fakeProjectEditor) SetExistingGroup(string, string, string) (project.GroupChange, error) {
 	return project.GroupChange{}, nil
 }
 

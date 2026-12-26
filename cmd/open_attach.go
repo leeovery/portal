@@ -101,16 +101,18 @@ func (c attachConnector) connect(name string, first func(string, runnerListing) 
 
 // attachOrPicker attaches a session chosen from inside Portal: a pick, or the
 // session a switch named. One that can't be attached for a fault of its own,
-// as kill words them, or brought back, ends as a detach does, the picker
-// following to show why. Any other failure is returned, as a first attach's
-// is.
+// as kill words them but by the text its row shows, or brought back, ends as a
+// detach does, the picker following to show why. Any other failure is returned,
+// as a first attach's is.
 func (c attachConnector) attachOrPicker(name string, listing runnerListing) (runner.Outcome, error) {
+	called := recordedSession(name).DisplayName() // What ends the session may take its entry.
 	out, err := c.attach(name, listing)
+	fault, ok := sessionFault(called, err, "nothing was opened")
 	if isStillAsleep(err) {
-		return runner.Outcome{Action: attachkeys.Detach, Err: err}, nil
+		fault, ok = err, true
 	}
-	if fault, ok := sessionFault(name, err, "nothing was opened"); ok {
-		return runner.Outcome{Action: attachkeys.Detach, Err: fault}, nil
+	if ok {
+		return runner.Outcome{Action: attachkeys.Detach, Err: tui.FailureOf(name, fault)}, nil
 	}
 	return out, err
 }
@@ -126,7 +128,7 @@ func (c attachConnector) next(name string, out runner.Outcome, listing runnerLis
 	if !out.Picker() {
 		return "", exitStatus(out.ExitCode)
 	}
-	landing := pickerLanding{flash: flashOf(out.Err)}
+	landing := pickerLanding{failed: out.Err}
 	if out.AsksKill() {
 		landing.kill = name
 	}
@@ -255,7 +257,7 @@ func (c attachConnector) leader(ctx context.Context, session string) string {
 }
 
 // exec hands the terminal to command, replacing this process, which so runs
-// no deferred write of the cwd file, nor of the snoozes that failed: both are
+// no deferred write of the cwd file, nor of what the picker left untold: both are
 // written first. Within one run an attach's terminal and whether it switches
 // don't change, so a session left before an exec is rare; the cwd file's write
 // is a cheap guard for it. The command opens name, which nothing says the end of.
@@ -267,13 +269,6 @@ func (c attachConnector) exec(name string, command backend.Command) error {
 	untoldFailuresOf(c.cmd).write(c.cmd.ErrOrStderr())
 	logExecHandoff(command.Argv)
 	return c.execer.Exec(command.Argv[0], command.Argv, command.Env)
-}
-
-func flashOf(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
 }
 
 // exitStatus ends Portal with code, silently; zero ends it with no error.

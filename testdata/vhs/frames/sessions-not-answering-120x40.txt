@@ -12,8 +12,8 @@
     $ loom-p84cXa                                 loom                                                             1h
 
     NOT ANSWERING  2
+    ! cut the start-up time                       quill
     ! kiln-relayx-explore
-    ! quill-Ue9fLr
 
 
 

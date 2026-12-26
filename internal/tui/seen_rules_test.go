@@ -23,8 +23,10 @@ import (
 //  3. A key of the user's that gives them another list, a filter, an order, a
 //     fold, a group hidden, shown or shown alone, or a rename, forgets every picture
 //     there is. So does closing the find box, by Tab, by Esc or by Enter in a pick, and
-//     Esc taking down the band that tells of a stop. The first Esc on a failure
-//     still being told does none of what it is for otherwise, and any after it does.
+//     Esc taking down the band that tells of a stop. The first Esc over the list
+//     on a failure still being told does none of what it is for otherwise, and any
+//     after it does. Over the whole-screen preview Esc is only ever the way back, as the
+//     list goes on telling of it.
 //  4. The keys that act on the highlight act on its line, Enter in the find
 //     box among them. They rest for 300 ms once anything but the user has moved
 //     it: a change, or one behind a cover, from when that closes.
@@ -46,9 +48,9 @@ import (
 //  7. An arrow steps to the neighbour of the highlighted line in the picture, if
 //     that is a line now. Otherwise, and for a page, it goes by the list as it is,
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
-//     there is none. A snooze steps so too, down to the next session, and never round,
-//     but only from the session snoozed: with the highlight moved off it already, it
-//     stays.
+//     there is none. A snooze or a kill steps so too, down to the next session, and never
+//     round, but only from the session it is of: with the highlight moved off it already,
+//     it stays.
 //  8. A tap means the line drawn on its row in the picture. After the screen has
 //     changed size it acts only where every picture and the list agree, and once
 //     the user's own key or wheel has moved what is in view, no picture there was
@@ -59,8 +61,10 @@ import (
 //     that is no session's, and stay where there is no other.
 //  10. A tap on that preview means the key its footer drew there, on the session that
 //     showed: with another showing as the finger lifts, however long that takes, it does
-//     nothing. The way back is of no session, and always works. A tap on open or
-//     snooze puts the highlight on the session, as one on its row does; one on the
+//     nothing. The way back is of no session, and always works. In a pick Enter
+//     there, and a tap on it, is for those marked, as it is on the list, and neither for
+//     the session that shows nor rested with it. A tap on open otherwise, or on
+//     snooze, puts the highlight on the session, as one on its row does; one on the
 //     arrows is an arrow.
 //  11. The watch of a taken session shows that session, whether or not the list has its
 //     line, until an arrow goes to another, and again once one comes back. Where it has
@@ -200,7 +204,7 @@ func (f frame) after(from lineID, by move) (lineID, bool) {
 		return stops[(at+n-1)%n], true
 	case lineDown:
 		return stops[(at+1)%n], true
-	case pastSnoozed:
+	case onward:
 		for _, id := range stops[at+1:] {
 			if id.kind == lineSession {
 				return id, true
@@ -286,6 +290,13 @@ func (h *hand) pass(d time.Duration) {
 
 func (h *hand) rest()         { h.began, h.rested, h.kept = h.now, h.now.Add(moveSettle), false }
 func (h *hand) resting() bool { return h.now.Before(h.rested) }
+
+// spent is whether an arrow just pressed rests the keys no more, the rest it came in
+// having lasted all it may. One that finds the list changed again begins no other (rules
+// 5 and 7), so the keys may then act on a line of no picture's.
+func (h *hand) spent() bool {
+	return h.rested.Equal(h.began.Add(2*moveSettle)) && h.now.Sub(h.arrowed) < moveSettle
+}
 
 func (h *hand) cameUp()     { h.deaf = h.now.Add(moveSettle) }
 func (h *hand) heard() bool { return !h.now.Before(h.deaf) }
@@ -462,7 +473,7 @@ func (h *hand) stepTo(is frame, from lineID, by move) lineID {
 		return to
 	}
 	meant, told := h.frames[0].after(from, by)
-	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == pastSnoozed; {
+	switch paged, moves := by == pageUp || by == pageDown, meant != from || by == onward; {
 	case told == ok && (!ok || meant == to):
 	case told && !paged && moves && is.has(meant):
 		return meant

@@ -40,6 +40,10 @@ func TestMutationsRefuseAFileThatDoesNotParse(t *testing.T) {
 		{"LinkFolder", "link", func(s *project.Store) error { _, err := s.LinkFolder("harbour", "/code", "cli"); return err }},
 		{"UnlinkFolder", "unlink", func(s *project.Store) error { _, err := s.UnlinkFolder("/code", "cli"); return err }},
 		{"SetGroup", "set-group", func(s *project.Store) error { _, err := s.SetGroup("/code/portal", "harbour", "cli"); return err }},
+		{"SetExistingGroup", "set-group", func(s *project.Store) error {
+			_, err := s.SetExistingGroup("/code/portal", "harbour", "tui")
+			return err
+		}},
 		{"SetNewGroup", "set-group", func(s *project.Store) error {
 			_, err := s.SetNewGroup("/code/portal", "harbour", "tui")
 			return err

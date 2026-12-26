@@ -148,9 +148,13 @@ func TestSearchDecision_BringsBackAnAsleepMatch(t *testing.T) {
 		if view := drawn(model.(Model)); !strings.Contains(view, "still asleep") || !strings.Contains(view, "Night shift") {
 			t.Errorf("the picker shows\n%s\nwant why, over the row it is about", view)
 		}
-		model, _ = model.Update(flashTickMsg{Gen: model.(Model).flashGen})
+		model, _ = model.Update(keyDown)
+		if view := drawn(model.(Model)); !strings.Contains(view, "still asleep") {
+			t.Errorf("a key took why down unread:\n%s", view)
+		}
+		model, _ = model.Update(failureLastedMsg{model.(Model).failures.gen})
 		if role, _, ok := model.(Model).activeNoticeBand(); !ok || role != bandStartup {
-			t.Errorf("band role = %v, %v once the flash has gone; want the start-up warnings, still unread", role, ok)
+			t.Errorf("band role = %v, %v once why has been read; want the start-up warnings, still unread", role, ok)
 		}
 	})
 }

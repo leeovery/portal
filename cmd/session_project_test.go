@@ -154,7 +154,7 @@ func TestSnoozedSessionIsListedWithItsProject(t *testing.T) {
 	fake, dir, _ := stageSnoozable(t)
 	saveIndex(t, dir, sessionindex.Entry{Name: "api-x7Kd9a", Dir: "/trees/api-fix", Project: "/code/harbour/api", CreatedAt: joinCreated, PID: 4242})
 	z, s := snoozable(fake)
-	if err := z.Snooze(s)(); err != nil {
+	if err := z.Snooze(s); err != nil {
 		t.Fatalf("Snooze: %v", err)
 	}
 

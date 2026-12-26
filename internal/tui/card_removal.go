@@ -1,16 +1,11 @@
 package tui
 
 import (
-	"fmt"
-
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/project"
 )
 
-const (
-	removalConfirmKey = "y"
-	groupGoneAlready  = "%s has gone already"
-)
+const removalConfirmKey = "y"
 
 // removal is what a prompt asks to remove, and how. Its name is one line's text.
 type removal struct {
@@ -77,12 +72,12 @@ func (m Model) updateRemoval(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd = tea.Batch(cmd, m.closeCard())
 		}
 		if asked.gone {
-			return m, tea.Batch(cmd, m.sayFailed(fmt.Errorf(groupGoneAlready, asked.name)))
+			return m, tea.Batch(cmd, m.sayFailed(project.GroupGone(asked.name)))
 		}
 		if asked.group != "" && m.refusedForName() {
 			return m, cmd
 		}
-		save := &underWay{act: act{asked.name, "removing", "removed"}, show: asked.show, folds: asked.folds}
+		save := &underWay{act: act{what: asked.name, doing: "removing", done: "removed", of: asked.of}, show: asked.show, folds: asked.folds}
 		return m, tea.Batch(cmd, m.save(save, asked.remove))
 	case keyIsCode(pressed, tea.KeyEscape):
 		cmd := m.closeCard()
