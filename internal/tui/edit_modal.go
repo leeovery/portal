@@ -434,8 +434,8 @@ func (m Model) handleEditSessionProjectKey() (tea.Model, tea.Cmd) {
 	if !ok || m.projectEditor == nil || m.aliasEditor == nil {
 		return m, nil
 	}
-	if dir := m.projectDir(si.Session); dir != "" {
-		if stored, _, known := m.projectIndex.Match(dir); known {
+	if dir := m.places.projectDir(si.Session); dir != "" {
+		if stored, _, known := m.places.index.Match(dir); known {
 			return m.editProjectOf(stored)
 		}
 	}

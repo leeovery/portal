@@ -1,5 +1,5 @@
 
-  P O R T A L ▌  / something nobody has called anything yet, long as this one gets  16 running · 24 asleep
+  P O R T A L ▌   / something nobody has called anything yet, long as this one gets█               0 of 40
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
                                                ╭─ preview ───────────────────────────────────────────────╮
@@ -17,12 +17,12 @@
                                                │                                                         │
                                                │                                                         │
                                                │                                                         │
+                                               │                                                         │
                        ∅                       │                                                         │
                                                │                                                         │
     No sessions match "something nobody has    │                                                         │
   called anything yet, long as this one gets"  │                                                         │
-             ⌫ to widen the search             │                                                         │
-            esc to clear the filter            │                                                         │
+      ⌫ to widen the search · esc to clear     │                                                         │
                                                │                                                         │
                                                │                                                         │
                                                │                                                         │

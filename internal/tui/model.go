@@ -86,9 +86,9 @@ type Model struct {
 	agesAsOf func() time.Time
 	now      func() time.Time
 	catalog  project.Catalog
-	// projectIndex is a derived cache: it must be rebuilt whenever catalog
-	// changes, so always replace both via setCatalog.
-	projectIndex project.Index
+	// places says where the sessions live, by catalog: always replace both via
+	// setCatalog.
+	places places
 	// dirKey reads a folder's key from the disk, off the update loop. dirKeys is
 	// those found, and dirsAsked every folder asked after (session_place.go).
 	dirKey          func(string) string
@@ -96,9 +96,16 @@ type Model struct {
 	dirsAsked       map[string]bool
 	sessionListMode prefs.SessionListMode
 	modePersister   ModePersister
-	folds           folds
-	foldPersister   FoldPersister
-	groupHider      GroupHider
+	// stopKeeper reads the sessions' last stop, stop is as it was last read, and
+	// stopAnswered that the user has answered it here (session_stop.go).
+	stopKeeper    StopKeeper
+	stop          Stop
+	stopAnswered  bool
+	folds         folds
+	foldPersister FoldPersister
+	groupHider    GroupHider
+	// chrome is the rows of what stands about the lists, worked out once an update.
+	chrome chromeRows
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.
 	sessionBandRows int
@@ -270,12 +277,9 @@ type Model struct {
 	previewPersister PreviewPersister
 
 	// dirRunner finds the project of a session's cwd, for one with no directory
-	// recorded, and foundDirs is what it found, by cwd. That is a guess, never
-	// written anywhere and never put in Session.Dir: a cwd drifts from where the
-	// session was made, and a search must not come to find a session by a path
-	// it wasn't found by a moment earlier. Nil finds none.
+	// recorded, by places, and cwdsAsked is every cwd it was asked of. Nil finds
+	// none.
 	dirRunner resolver.CommandRunner
-	foundDirs map[string]string
 	cwdsAsked map[string]bool
 
 	// flashText empty means no flash. flashGen is bumped on every setFlash so a
@@ -421,9 +425,6 @@ func New(lister SessionLister, opts ...Option) Model {
 		m.themeState.gate = newNominationGate(m.themeState.nomination)
 	}
 	m.syncResolvedMode()
-	if m.searchForm && m.searchTerm != "" {
-		m.sessionList.filter = containing(m.searchTerm)
-	}
 	if m.searchForm && m.searchTerm == "" {
 		// A term-less form opens on the filter's box, whose every key is typed.
 		m.sessionList.filterTo("", list.Filtering)
@@ -491,6 +492,7 @@ func (m Model) Init() tea.Cmd {
 // that follows the cursor, a notice band come or gone, and a list changed under a
 // user who asked for none of it.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	m.chrome = m.measureChrome(m.contentWidth())
 	was := m.look()
 	next, cmd := m.update(msg)
 	next.dropOpenLeft(m, msg)

@@ -31,12 +31,14 @@ type walk struct {
 	hand
 	seed     uint64
 	foldedIn lineID // the session a line folded, taking its highlight
-	boxOn    lineID // the session, or the line, a filter began on
-	head     lineID // the head of the projects as a filter began
+	boxOn    lineID // what a filter began on
+	chosen   lineID // the last match an arrow in its box stepped to, none for none
 	page     page
 	sessions []Session
 	projects []project.Project
 	hidden   []string
+	// stop is the sessions' last stop, as anything read now has it.
+	stop     Stop
 	landing  []func()
 	made     int
 	snoozer  *snoozerStub
@@ -58,6 +60,7 @@ func newWalk(t *testing.T, seed uint64, page page) *walk {
 			w.sessions = append(w.sessions, w.newSession())
 		}
 	}
+	w.stop = restartedAt(testNow.Add(-time.Hour))
 	w.watchedPicker = watchedListOn(t, w.landsOn, w.sessions...)
 	w.restorer, w.creator = &restorerStub{}, &recordingCreator{}
 	w.sessionLabeller, w.themeState.source = &recordingLabeller{}, newOpenThemeSource(themeOpenTestUnion())
@@ -65,12 +68,18 @@ func newWalk(t *testing.T, seed uint64, page page) *walk {
 	w.sessionKiller, w.groupHider, w.history = &killerStub{}, &groupHiderStub{}, newPreviewHistory(keymapParityHistory{})
 	w.sessionListMode = []prefs.SessionListMode{prefs.ModeByState, prefs.ModeByGroup, prefs.ModeMostRecent}[w.IntN(3)]
 	w.activePage = page
+	was := w.frame()
+	w.Model = asModel(t, dropCmd(w.Update(w.listing())))
 	w.Model = stood(resizedTo(t, asModel(t, dropCmd(w.Update(w.catalogNow()))), w.width(), 14+w.IntN(26)))
 	w.hand.now = *w.watchedPicker.now
+	w.noteFold(was, w.frame())
 	if w.covered() {
 		w.opensOn(idOf(w.highlighted()))
 	}
-	w.boxOn, w.head = w.sessionList.resting, idOf(w.projectList.Items()[0])
+	w.boxOn = w.sessionList.began
+	if page == PageProjects {
+		w.boxOn = idOf(w.projectList.Items()[0])
+	}
 	return w
 }
 
@@ -128,7 +137,14 @@ func (w *walk) newSession() Session {
 func (w *walk) remark(s *Session) {
 	marks := []agents.Mark{agents.Asking, agents.Finished, agents.Working, agents.Idle, agents.Shell}
 	s.Doing = agents.Doing{Mark: marks[w.IntN(len(marks))], Since: testNow.Add(-time.Duration(w.IntN(600)) * time.Minute)}
-	s.Asleep = w.IntN(5) == 0
+	s.Asleep, s.Slept = w.IntN(4) == 0, SleptSince
+	if s.Asleep {
+		s.Slept = []Slept{SleptAtStop, SleptBefore, SleptSince}[w.IntN(3)]
+	}
+}
+
+func (w *walk) listing() SessionsMsg {
+	return SessionsMsg{Sessions: slices.Clone(w.sessions), Stop: w.stop}
 }
 
 func (w *walk) newProject() project.Project {
@@ -162,7 +178,7 @@ func (w *walk) frame() frame {
 	l := w.sessionList
 	lines := l.lines()
 	v := l.view(lines)
-	f := frame{from: v.from, to: v.to, height: w.termHeight, width: w.termWidth, edge: w.termWidth, top: w.firstListRow(), screenful: max(l.Height()-1, 1), filter: l.FilterValue(), typing: w.typing(), cursor: idOf(l.SelectedItem()), form: w.previewForm()}
+	f := frame{from: v.from, to: v.to, height: w.termHeight, width: w.termWidth, edge: w.termWidth, top: w.firstListRow(), screenful: max(l.Height()-1, 1), filter: l.query(), typing: w.typing(), cursor: idOf(l.SelectedItem()), form: w.previewForm()}
 	f.high = f.cursor
 	for _, line := range lines {
 		f.lines = append(f.lines, line.id)
@@ -290,10 +306,10 @@ func (w *walk) closedWatch(is frame, seen lineID) {
 }
 
 // requireKept holds a change to leaving the highlight on its line, wherever that
-// now is.
+// now is, but on the first match of a project still being typed.
 func (w *walk) requireKept(was, is frame) {
 	w.Helper()
-	if was.high == is.high || w.typing() && is.filter != "" {
+	if was.high == is.high || w.page == PageProjects && w.typing() && is.filter != "" {
 		return
 	}
 	if is.has(was.high) && is.high != w.foldedIn {
@@ -304,17 +320,20 @@ func (w *walk) requireKept(was, is frame) {
 // noteFold notes a session whose line folded away, taking the highlight to the
 // one it folded into: it goes back with the session.
 func (w *walk) noteFold(was, is frame) {
-	if was.high == is.high {
-		return
-	}
-	listed := slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == was.high.key })
-	folds := func(id lineID) bool { return id.kind == lineGroup || id.kind == lineAsleep }
 	switch {
-	case !folds(is.high):
+	case w.foldedInto(was.cursor, is.cursor):
+		w.foldedIn = was.cursor
+	case !w.foldedInto(w.foldedIn, is.cursor):
 		w.foldedIn = lineID{}
-	case was.high.kind == lineSession && listed: // One that has gone left only a neighbour.
-		w.foldedIn = was.high
 	}
+}
+
+// foldedInto is whether the session id is one of those line stands for.
+func (w *walk) foldedInto(id, line lineID) bool {
+	folds := line.kind == lineGroup || line.kind == lineAsleep
+	return folds && slices.ContainsFunc(w.sessionList.all, func(row SessionItem) bool {
+		return row.lineID() == id && foldKey(row.Place.Group) == line.key
+	})
 }
 
 // change is something elsewhere: up to three things at once.
@@ -337,19 +356,44 @@ func (w *walk) change() {
 	}
 	for range 1 + w.IntN(3) {
 		i := w.IntN(len(w.sessions))
-		switch w.IntN(4) {
+		switch w.IntN(5) {
 		case 0:
 			w.sessions = append(w.sessions, w.newSession())
 		case 1:
 			if len(w.sessions) > 1 {
 				w.sessions = slices.Delete(w.sessions, i, i+1)
 			}
+		case 2:
+			w.stops()
 		default:
 			w.remark(&w.sessions[i])
 		}
 	}
 	w.say("the sessions change, to %d", len(w.sessions))
-	w.lands(SessionsMsg{Sessions: slices.Clone(w.sessions)})
+	w.lands(w.listing())
+}
+
+// stops is the last stop told of elsewhere, or, once it has been, another.
+func (w *walk) stops() {
+	if w.stop.Untold {
+		w.stop.Untold = false
+	} else {
+		w.stop = restartedAt(w.stop.At.Add(time.Minute))
+	}
+	w.say("the stop is now %+v", w.stop)
+}
+
+// answers is Esc on the band that tells of the stop.
+func (w *walk) answers() {
+	is := w.frame()
+	w.say("esc, the band answered")
+	w.send(keyEsc)
+	if now := w.frame(); w.tellsOfStop() || now.high != is.high {
+		w.failf("the band shows %v, the highlight on %v, want it down and still on %v", w.tellsOfStop(), now.high, is.high)
+	}
+	w.stop.Untold = false
+	w.forget()
+	w.tally["bands"]++
 }
 
 // ends is the taken session ending while its watch is up, and maybe a neighbour.
@@ -359,7 +403,7 @@ func (w *walk) ends() {
 		w.sessions = without(w.sessions, w.frame().cursor.key)
 	}
 	w.say("the taken session ends, leaving %d", len(w.sessions))
-	w.lands(SessionsMsg{Sessions: slices.Clone(w.sessions)})
+	w.lands(w.listing())
 }
 
 var walkKeys = map[move]tea.KeyPressMsg{
@@ -384,6 +428,10 @@ func (w *walk) arrow() {
 		w.failf("the arrow went to %v, want %v", got, want)
 	}
 	w.stepped(is)
+	if is.typing {
+		w.chosen = cmp.Or(want, w.chosen)
+		w.tally["arrows in the box"]++
+	}
 	w.tally["arrows"]++
 }
 
@@ -440,7 +488,7 @@ func (w *walk) probe() {
 		return
 	case w.multiSelectMode && !w.whole() || w.covered() || w.snoozing[is.high.key]:
 		return // One going to sleep is not opened.
-	case !w.typing():
+	case !w.typing() || w.page == PageSessions:
 		w.probeKeys(is)
 	}
 	w.probeTap(is)
@@ -462,13 +510,10 @@ func (w *walk) probeKeys(is frame) {
 	if m, cmd := pressKeys(w.Model, keyEnter); w.opened(m, cmd) != want {
 		w.failf("Enter opened %v, want %v", w.opened(m, cmd), want)
 	}
-	asks := want.key
-	if is.form == previewWhole {
-		asks = "" // It has no such key.
-	}
-	ends, _ := pressKeys(w.Model, press(map[page]rune{PageSessions: 'k', PageProjects: 'd'}[w.page]))
-	if asked := ends.pendingKill.Name + ends.pendingDeletePath; asked != asks {
-		w.failf("the kill key asked of %q, want %q", asked, asks)
+	if !is.typing {
+		w.probeKill(is, want)
+	} else if want != (lineID{}) {
+		w.tally["opened from the box"]++
 	}
 	w.tally["keys"]++
 	switch {
@@ -494,6 +539,16 @@ func (w *walk) probeKeys(is frame) {
 		w.tally["rested on the line meant"]++
 	default:
 		w.failf("Enter did nothing, though every list has %v highlighted", is.high)
+	}
+}
+
+func (w *walk) probeKill(is frame, want lineID) {
+	if is.form == previewWhole {
+		want = lineID{} // It has no such key.
+	}
+	ends, _ := pressKeys(w.Model, press(map[page]rune{PageSessions: 'k', PageProjects: 'd'}[w.page]))
+	if asked := ends.pendingKill.Name + ends.pendingDeletePath; asked != want.key {
+		w.failf("the kill key asked of %q, want %q", asked, want.key)
 	}
 }
 
@@ -663,31 +718,68 @@ func (w *walk) mark() {
 func (w *walk) chooses(name string, key tea.KeyPressMsg) {
 	was := w.frame()
 	w.say("%s", name)
-	if name == "/" {
-		w.boxOn = cmp.Or(w.foldedIn, was.high)
-	}
-	if w.page == PageProjects && w.projectList.FilterState() == list.Unfiltered {
-		w.head = idOf(w.projectList.Items()[0])
+	switch {
+	case w.page == PageProjects:
+		if w.projectList.FilterState() == list.Unfiltered {
+			w.boxOn = was.lines[0]
+		}
+	case name != "/":
+	case w.sessionList.FilterState() == list.Unfiltered:
+		w.boxOn, w.chosen = cmp.Or(w.foldedIn, was.high), lineID{}
+	default:
+		w.chosen = was.high
 	}
 	w.send(key)
 	is := w.frame()
-	w.chose(was, is, w.back(is))
-	if was.filter != "" && is.filter == "" && was.typing {
-		was.high = w.boxOn // An emptied box puts the highlight back.
+	if w.page == PageSessions && was.typing && !is.typing {
+		w.forget()
 	}
+	if !takenAway(was, is) {
+		w.chose(was, is, is.high)
+		w.noteFold(was, is)
+		return
+	}
+	left := w.chosen
+	if !was.typing {
+		left = was.high
+		w.tally["filters cleared"]++
+	}
+	from := left
+	if w.lineOf(is, left) == (lineID{}) {
+		from = w.boxOn
+	}
+	to := w.lineOf(is, from)
+	if w.page == PageProjects && was.typing {
+		to = is.lines[0]
+	}
+	if to != (lineID{}) && is.high != to {
+		w.failf("the filter taken away, the highlight went to %v, want %v", is.high, to)
+	}
+	awake := cmp.Or(left, w.lineOf(is, w.boxOn), w.boxOn)
+	if left != (lineID{}) && is.high != left {
+		w.tally["left the match"]++
+	}
+	w.chose(was, is, awake)
+	was.cursor = from
 	w.noteFold(was, is)
 }
 
-// back is where the box goes back to on the list as it is, none where that has gone.
-func (w *walk) back(is frame) lineID {
-	if w.page == PageProjects {
-		return w.head
+// lineOf is the line of is that id is on or has folded into, none where it has gone
+// or is in a hidden group.
+func (w *walk) lineOf(is frame, id lineID) lineID {
+	if is.has(id) {
+		return id
 	}
-	folded := is.high.kind == lineGroup || is.high.kind == lineAsleep
-	if folded && slices.ContainsFunc(w.sessions, func(s Session) bool { return s.Name == w.boxOn.key }) {
-		return is.high
+	if i := slices.IndexFunc(w.sessionList.all, func(row SessionItem) bool { return row.lineID() == id }); i >= 0 {
+		row := w.sessionList.all[i]
+		for _, kind := range []lineKind{lineAsleep, lineGroup} {
+			into := lineID{kind, foldKey(row.Place.Group)}
+			if is.has(into) && (kind == lineGroup || row.Session.Asleep) {
+				return into
+			}
+		}
 	}
-	return w.boxOn
+	return lineID{}
 }
 
 // snooze presses z, which asks first of a session at work, or that nothing can
@@ -744,10 +836,12 @@ func (w *walk) snoozed(is frame, want lineID) {
 	w.landing = append(w.landing, func() {
 		w.sessions = slices.Clone(w.sessions)
 		for i := range w.sessions {
-			w.sessions[i].Asleep = w.sessions[i].Asleep || w.sessions[i].Name == want.key
+			if w.sessions[i].Name == want.key {
+				w.sessions[i].Asleep, w.sessions[i].Slept = true, SleptSince
+			}
 		}
 		w.say("%s is asleep", want.key)
-		w.lands(snoozedMsg{name: want.key, listing: SessionsMsg{Sessions: slices.Clone(w.sessions)}})
+		w.lands(snoozedMsg{name: want.key, listing: w.listing()})
 	})
 }
 
@@ -854,7 +948,7 @@ func (w *walk) confirmRename() {
 			}
 		}
 		w.say("%s is renamed", name)
-		w.lands(SessionsMsg{Sessions: slices.Clone(w.sessions)})
+		w.lands(w.listing())
 	})
 }
 
@@ -864,7 +958,7 @@ func (w *walk) confirmKill() {
 	w.landing = append(w.landing, func() {
 		w.sessions = without(w.sessions, name)
 		w.say("%s is killed", name)
-		w.lands(SessionsMsg{Sessions: slices.Clone(w.sessions)})
+		w.lands(w.listing())
 	})
 }
 
@@ -913,6 +1007,8 @@ func (w *walk) act() {
 		}
 	case w.typing():
 		w.types()
+	case w.tellsOfStop() && n < 45:
+		w.answers()
 	case n < 62:
 		w.arrow()
 	case n < 66:
@@ -953,8 +1049,30 @@ func (w *walk) filtered() bool {
 }
 
 func (w *walk) types() {
-	key := []tea.KeyPressMsg{press('0'), press('1'), press('2'), {Code: tea.KeyBackspace}, keyEnter, keyEnter, keyEsc}[w.IntN(7)]
-	w.chooses("typed "+key.String(), key)
+	if w.page == PageProjects {
+		key := []tea.KeyPressMsg{press('0'), press('1'), press('2'), keyBackspace, keyEnter, keyEnter, keyEsc}[w.IntN(7)]
+		w.chooses("typed "+key.String(), key)
+		return
+	}
+	switch key := []tea.KeyPressMsg{press('0'), press('1'), press('2'), press(' '), press('?'), keyBackspace, keyTab, keyEsc, keyDown, keyDown}[w.IntN(10)]; key {
+	case press('?'):
+		is := w.frame()
+		w.say("help over the box")
+		w.send(key)
+		w.covers(is)
+		w.tally["help over the box"]++
+	case keyDown:
+		w.arrow()
+	case keyTab:
+		is := w.frame()
+		hands := is.filter == "" || len(is.lines) > 0
+		w.chooses("tab", key)
+		if handed := !w.typing(); handed != hands {
+			w.failf("tab handed the keys back %v, want %v", handed, hands)
+		}
+	default:
+		w.chooses("typed "+key.String(), key)
+	}
 }
 
 // mustCover is what the walks on each page must have done, or the rules went
@@ -965,6 +1083,8 @@ var mustCover = map[page][]string{
 		"previews", "acted over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
 		"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
 		"opened on a filter", "opened on a filter nothing matches",
+		"arrows in the box", "opened from the box", "help over the box", "bands",
+		"filters cleared", "left the match",
 	},
 	PageProjects: {"arrows", "acted", "taps", "covers", "opened on a filter", "opened on a filter nothing matches"},
 }

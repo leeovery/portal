@@ -35,6 +35,9 @@ type Fixture struct {
 	aliasEditor   tui.AliasEditor
 	initialMode   prefs.SessionListMode
 	folds         prefs.Folds
+	// stop is the sessions' last stop, which the list tells of until it's
+	// answered.
+	stop tui.Stop
 	// search non-nil opens the picker as a session search did, with the term
 	// committed as the list's filter.
 	search *tui.SearchForm
@@ -113,6 +116,7 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		Creator:       fakeCreator{},
 		ProjectStore:  store,
 		GroupHider:    store,
+		StopKeeper:    &fakeStopKeeper{stop: f.stop},
 		AgesAsOf:      fixtureClock,
 		Folds:         f.folds,
 		ProjectEditor: f.projectEditor,
@@ -204,6 +208,13 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsHelpFixture,
 		sessionsFilteringFixture,
 		sessionsNoMatchesFixture,
+		sessionsFindingFixture,
+		sessionsFindingPhoneFixture,
+		sessionsFindingNothingFixture,
+		sessionsRestartedFixture,
+		sessionsRestartedPhoneFixture,
+		sessionsRestartedEagerFixture,
+		sessionsStoppedFixture,
 		sessionsKillConfirmFixture,
 		sessionsKillAskFixture,
 		sessionsSnoozeAskFixture,
@@ -375,14 +386,11 @@ func sessionsHelpFixture() *Fixture {
 }
 
 // The term is typed, not committed: the frame is the filter input still taking
-// keys, with the rows it has narrowed to beneath. The list narrows on the
-// command a keystroke returns, so without the last key's read landing every row
-// still shows.
+// keys, with the rows it has narrowed to beneath.
 func sessionsFilteringFixture() *Fixture {
 	fx := sessionsFewFixture()
 	fx.name = "sessions-filtering"
-	fx.captureKeys = slices.Concat([]tea.KeyPressMsg{keyRune('/')}, keysTyping(sessionsFilteringTerm))
-	fx.landsLastKeyRead = true
+	fx.captureKeys = finding(sessionsFilteringTerm)
 	return fx
 }
 

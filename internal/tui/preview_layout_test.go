@@ -383,7 +383,7 @@ func TestPreview_AFilterNothingMatchesKeepsToTheList(t *testing.T) {
 					t.Errorf("at %d cells, filtering for %q, row %d is %d cells", width, query, i, w)
 				}
 			}
-			if text := strings.Join(screen(m), "\n"); !strings.Contains(text, "esc to clear the filter") {
+			if text := strings.Join(screen(m), "\n"); !strings.Contains(text, "esc to clear") {
 				t.Errorf("at %d cells the way out isn't said:\n%s", width, text)
 			}
 		}

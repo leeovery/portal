@@ -51,9 +51,9 @@ func TestPickerActsOnAnAsleepSessionAgainstZmx(t *testing.T) {
 		p.typeIn(t, "\r")
 
 		p.awaitAfter(t, at, "Couldn't bring back ")
-		if shown := p.shownSince(at); !strings.Contains(shown, "It's still asleep.") {
-			t.Errorf("the picker shows %q, want it to say the session is still asleep", shown)
-		}
+		// Its full stop can go unwritten: the band before it, moved down a row, may
+		// hold one in the same cell.
+		p.awaitAfter(t, at, "It's still asleep")
 		if err := os.Remove(blocker); err != nil {
 			t.Fatal(err)
 		}

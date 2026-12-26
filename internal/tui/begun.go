@@ -21,6 +21,7 @@ type posture struct {
 	preview     previewPosture
 	multiSelect bool
 	warnings    int
+	untold      bool
 	flash       string
 	sessions    listPosture
 	projects    listPosture
@@ -47,6 +48,7 @@ func (m Model) posture() posture {
 		preview:     previewPosture{m.previewForm(), m.preview.top},
 		multiSelect: m.multiSelectMode,
 		warnings:    len(m.bufferedWarnings),
+		untold:      m.stop.Untold,
 		flash:       m.flashText,
 		sessions:    postureOf(m.sessionList),
 		projects:    postureOf(m.projectList),

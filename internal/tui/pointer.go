@@ -120,7 +120,7 @@ func (m Model) updateWheel(msg tea.MouseWheelMsg) (tea.Model, tea.Cmd) {
 		}
 		m.preview.scrollBy(lines, m.previewRoom())
 		return m, nil
-	case m.filterFocused():
+	case m.activePage == PageProjects && m.projectList.SettingFilter():
 		// The filter input owns the keyboard as a modal does: bubbles/list takes
 		// an arrow there as accepting the filter, which would hand the letters
 		// typed next to the page's commands.
@@ -225,7 +225,7 @@ func (m Model) takesTaps() bool {
 func (m Model) firstListRow() int {
 	_, h := m.termDims()
 	top := h - m.sessionsHeight()
-	return top + m.headerHeight(m.contentWidth()) + m.sessionBandHeight()
+	return top + m.headerHeight(m.contentWidth()) + m.sessionBandRows
 }
 
 // firstProjectRow is the terminal row the projects are drawn from. It walks the

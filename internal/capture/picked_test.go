@@ -20,6 +20,7 @@ const pickedThemeSlug = "nord-wave"
 var picked = []string{
 	"sessions-by-state", "sessions-by-state-phone", "sessions-by-group", "sessions-most-recent", "sessions-snoozed",
 	"preview-beside", "preview-beside-tablet", "preview-phone",
+	"sessions-finding", "sessions-finding-phone", "sessions-restarted",
 }
 
 func TestTheSessionsPageIsAsItWasPicked(t *testing.T) {

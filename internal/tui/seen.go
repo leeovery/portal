@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"slices"
 	"time"
 
@@ -23,8 +24,9 @@ type look struct {
 	highlighted, cursor lineID
 	filter              string
 	typing              bool
-	// back is what the filter's box goes back to, taken away.
-	back lineID
+	// leftOn is the match the user left the highlight on, none for none, and began
+	// what a filter began on.
+	leftOn, began lineID
 	// read is whether the list has been, and covered whether a prompt, help or a panel
 	// is over it, prompt being which.
 	read, covered bool
@@ -36,8 +38,8 @@ func (m Model) look() look {
 	switch l.page {
 	case PageSessions:
 		l.picture, l.read = m.sessionList.picture(), m.listReady()
-		l.filter, l.typing = m.sessionList.FilterValue(), m.sessionList.SettingFilter()
-		l.top, l.back = m.firstListRow(), m.sessionList.resting
+		l.filter, l.typing = m.sessionList.query(), m.sessionList.SettingFilter()
+		l.top, l.leftOn, l.began = m.firstListRow(), m.sessionList.leftOn(), m.sessionList.began
 		l.cursor, l.form = idOf(m.sessionList.SelectedItem()), m.previewForm()
 		if l.form == previewWhole {
 			l.shown, l.foot = l.highlighted, m.placedPreviewKeys()
@@ -45,7 +47,10 @@ func (m Model) look() look {
 	case PageProjects:
 		l.picture, l.read = projectPicture(m.projectList), m.projectsLoaded
 		l.filter, l.typing = m.projectList.FilterValue(), m.projectList.SettingFilter()
-		l.top, l.back = m.firstProjectRow(), m.projectsHead
+		l.top, l.began = m.firstProjectRow(), m.projectsHead
+		if !l.typing {
+			l.leftOn = l.highlighted
+		}
 	}
 	l.width, l.height = m.termDims()
 	l.edge = m.listEdge()
@@ -99,9 +104,9 @@ func (l look) cameUp(was look) bool {
 // list, or opens or closes the preview, forgets every picture, and one that moves what
 // is in view leaves no picture's rows to be tapped. Typing that leaves text in the
 // filter's box puts the highlight on a match, which ends a rest. Taking the filter away
-// in its box ends none, and begins one where what it goes back to has gone, so the list
-// picked a line. An arrow or a tap has seen to the rest itself, and any other key leaves
-// it.
+// ends none, and begins one where the highlight isn't on the match the user left it on
+// or, that being none, on what the filter began on. An arrow or a tap has seen to the
+// rest itself, and any other key leaves it.
 func (m *Model) noteOwn(was, now look) {
 	typed := was.filter != now.filter
 	switch {
@@ -113,12 +118,11 @@ func (m *Model) noteOwn(was, now look) {
 			m.pictures[i].scrolled = true
 		}
 	}
-	emptied := now.filter == "" && (typed || !now.typing && was.highlighted != now.highlighted)
+	emptied := now.filter == "" && (typed || was.typing && !now.typing && was.highlighted != now.highlighted)
 	switch {
-	case !was.typing:
-	case typed && now.filter != "":
+	case was.typing && typed && now.filter != "":
 		m.resting = time.Time{}
-	case emptied && now.highlighted != m.lineOf(was.back):
+	case emptied && now.highlighted != cmp.Or(was.leftOn, m.lineOf(was.began)):
 		m.restKeys()
 	}
 }

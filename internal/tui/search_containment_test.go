@@ -71,8 +71,8 @@ func assertVisible(t *testing.T, m tui.Model, want []string, context string) {
 	}
 }
 
-// scatteredSessions holds a session the fuzzy subsequence rule returns for the
-// term "port" (p·o·r·t across "Projects/rust-tools") but containment does not.
+// scatteredSessions holds a session with the letters of "port" in order, across
+// "Projects/rust-tools", but never the term whole.
 func scatteredSessions(t *testing.T) []tui.Session {
 	t.Helper()
 	home := t.TempDir()
@@ -96,20 +96,19 @@ func TestSearchContainmentNarrowsTheList(t *testing.T) {
 		assertVisible(t, m, []string{"portal-a1b2"}, "search-opened picker")
 	})
 
-	t.Run("it returns that same session under -f, where the fuzzy rule applies", func(t *testing.T) {
+	t.Run("it finds the same under -f", func(t *testing.T) {
 		sessions := scatteredSessions(t)
 
-		fuzzy := containmentPicker(t, tui.Deps{
+		m := containmentPicker(t, tui.Deps{
 			InitialMode:   prefs.ModeByState,
 			InitialFilter: "port",
 		}, sessions, nil)
 
-		assertVisible(t, fuzzy, []string{"portal-a1b2", "rust-tools"}, "-f picker")
+		assertVisible(t, m, []string{"portal-a1b2"}, "-f picker")
 	})
 }
 
-// Every filter keeps the list's own order: fuzzy ranking would put
-// "portal-a1b2" above "app-port", and only the search form's needs the term
+// Every way of finding keeps the list's own order, and needs what is typed
 // whole.
 func TestSearchContainmentPreservesListOrder(t *testing.T) {
 	sessions := []tui.Session{{Name: "app-port"}, {Name: "portal-a1b2"}, {Name: "pro-tools"}}
@@ -122,14 +121,16 @@ func TestSearchContainmentPreservesListOrder(t *testing.T) {
 	})
 
 	t.Run("-f's", func(t *testing.T) {
-		m := containmentPicker(t, tui.Deps{InitialFilter: "prt"}, sessions, nil)
-		assertVisible(t, m, []string{"app-port", "portal-a1b2", "pro-tools"}, "-f picker")
+		m := containmentPicker(t, tui.Deps{InitialFilter: "port"}, sessions, nil)
+		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "-f picker")
 	})
 
 	t.Run("one typed in the picker", func(t *testing.T) {
 		m := containmentPicker(t, tui.Deps{}, sessions, nil)
+		m.SetSessionListFilter("port")
+		assertVisible(t, m, []string{"app-port", "portal-a1b2"}, "unfiltered picker")
 		m.SetSessionListFilter("prt")
-		assertVisible(t, m, []string{"app-port", "portal-a1b2", "pro-tools"}, "unfiltered picker")
+		assertVisible(t, m, nil, "scattered letters")
 	})
 }
 
@@ -304,12 +305,12 @@ func TestSearchContainmentHoldsOnTheFilterText(t *testing.T) {
 		}, sessions, nil)
 	}
 
-	t.Run("it returns to the fuzzy rule when the filter text is edited", func(t *testing.T) {
+	t.Run("the text edited is what it finds by", func(t *testing.T) {
 		m := searched(t)
 
-		m.SetSessionListFilter("prt")
+		m.SetSessionListFilter("PRO")
 
-		assertVisible(t, m, []string{"app-port", "portal-a1b2", "pro-tools"}, "edited filter text")
+		assertVisible(t, m, []string{"pro-tools"}, "edited filter text")
 	})
 
 	t.Run("it restores containment when the text is edited back to the supplied term", func(t *testing.T) {
@@ -330,7 +331,7 @@ func TestSearchContainmentHoldsOnTheFilterText(t *testing.T) {
 	})
 }
 
-func TestSearchContainmentIsNotInstalledForATermLessForm(t *testing.T) {
+func TestATermLessFormFindsWhatIsTyped(t *testing.T) {
 	sessions := []tui.Session{
 		{Name: "app-port"},
 		{Name: "pro-tools"},
@@ -342,13 +343,12 @@ func TestSearchContainmentIsNotInstalledForATermLessForm(t *testing.T) {
 	}, sessions, nil)
 
 	var model tea.Model = m
-	for _, r := range "prt" {
+	for _, r := range "port" {
 		updated, cmd := model.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 		model = containmentDrain(t, updated, cmd)
 	}
 
-	// "pro-tools" is a fuzzy-only survivor: no run of "prt" appears in it.
-	assertVisible(t, model.(tui.Model), []string{"app-port", "pro-tools"}, "term-less form")
+	assertVisible(t, model.(tui.Model), []string{"app-port"}, "term-less form")
 }
 
 // The term matches only through the abbreviation against Deps.Home, never the

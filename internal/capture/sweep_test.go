@@ -42,6 +42,8 @@ var sweptFully = map[string]string{
 	"sessions-few":              "a list that fits",
 	"sessions-search-results":   "a session search",
 	"sessions-no-matches":       "a filter nothing matches, beside the preview",
+	"sessions-finding":          "the list while finding",
+	"sessions-restarted":        "the list after a restart",
 	"sessions-startup-warnings": "a page under the start-up warnings",
 	"projects":                  "the Projects page",
 	"preview-screen":            "the preview of a short screen",
@@ -79,7 +81,7 @@ type swept struct {
 // sweptFresh are the drawings whose list is filtered as they're built, read
 // built at each size as well as resized to it: a filter's matches are laid out
 // on a path a resize doesn't take.
-var sweptFresh = []string{"sessions-filtering", "sessions-no-matches", "sessions-search-results", "sessions-search-home"}
+var sweptFresh = []string{"sessions-filtering", "sessions-no-matches", "sessions-finding", "sessions-search-results", "sessions-search-home"}
 
 // reading is a draw as the rules read it: how it misfits its terminal, ""
 // where it fits; its rows as plain text; and its cursor's row, as cursorOf
@@ -258,7 +260,9 @@ func plainRows(content string, height int) []string {
 }
 
 // cursorOf is the text the picker's cursor row shows, as selectedRun reads
-// it, where it shows a name the world gives; "" where no row does.
+// it, or, with no row on the selection's background, as under NO_COLOR, as
+// barRun does, where it shows a name the world gives; "" where no row does. A
+// notice band has a bar of its own.
 func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 	if len(names) == 0 {
 		return "", nil
@@ -268,17 +272,19 @@ func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 		return "", err
 	}
 	selection := colourOf(th.BgSelection.Color())
-	for _, row := range g {
-		if text := selectedRun(row, selection); text != "" && showsAName(text, names) {
-			return text, nil
+	selected := func(row []cell) string { return selectedRun(row, selection) }
+	for _, read := range []func([]cell) string{selected, barRun} {
+		for _, row := range g {
+			if text := read(row); text != "" && showsAName(text, names) {
+				return text, nil
+			}
 		}
 	}
 	return "", nil
 }
 
 // selectedRun is the row's first run of cells on the selection's background,
-// as text, trimmed; or, where none is, as under NO_COLOR, the row from its
-// selector bar on, up to the box of a preview beside it.
+// as text, trimmed.
 func selectedRun(row []cell, selection colour) string {
 	var run strings.Builder
 	for _, c := range row {
@@ -292,9 +298,11 @@ func selectedRun(row []cell, selection colour) string {
 			run.WriteString(c.glyph)
 		}
 	}
-	if run.Len() > 0 {
-		return strings.TrimSpace(run.String())
-	}
+	return strings.TrimSpace(run.String())
+}
+
+// barRun is the row from its selector bar on.
+func barRun(row []cell) string {
 	if _, bar, ok := strings.Cut(grid{row}.text()[0], "▌"); ok {
 		row, _, _ := strings.Cut(bar, "│")
 		return strings.TrimSpace("▌" + row)
@@ -418,7 +426,7 @@ func TestEveryListSaysThereIsMoreExactlyWhenItsItemsOutgrowItsRows(t *testing.T)
 			if !ok {
 				continue
 			}
-			problem, read := moreMisdrawn(r.rows, tall, d.names, d.name == cutsItsBand)
+			problem, read := moreMisdrawn(r.rows, tall, d.names, slices.Contains(cutTheirBand, d.name))
 			if read {
 				judged++
 			}
@@ -433,9 +441,9 @@ func TestEveryListSaysThereIsMoreExactlyWhenItsItemsOutgrowItsRows(t *testing.T)
 	}
 }
 
-// cutsItsBand is the one drawing whose notice band takes fewer rows on a short
+// cutTheirBand are the drawings whose notice band takes fewer rows on a short
 // terminal, by design.
-const cutsItsBand = "sessions-startup-warnings"
+var cutTheirBand = []string{"sessions-startup-warnings", "sessions-restarted"}
 
 // drawnList is where a page draws its list: its first row, and the footer's
 // rule, two under the last.
@@ -447,13 +455,16 @@ func (l drawnList) room() int { return l.rule - 1 - l.from }
 // other than exactly when the items the tall draw shows outgrow the rows it
 // has. read is whether the page has a list the rule can read: a footer's rule in
 // both draws; in the tall one, rows over it showing a known name, with nothing
-// said of more nor that none match; and in both the list at its top, uncovered by the theme panel
+// said of more, and more than word that nothing matches; and in both the list at its top, uncovered by the theme panel
 // where a row's right end says it. A notice band takes the rows it takes in the
 // tall draw, unless bandCut allows it fewer, starting the list that much higher.
 func moreMisdrawn(rows, tall, names []string, bandCut bool) (problem string, read bool) {
 	foot := footGutter(tall)
 	tallRule, rule := len(tall)-2-foot, len(rows)-2-foot
 	if !isFooterRule(pageOf(tall[tallRule])) || !isFooterRule(pageOf(rows[rule])) {
+		return "", false
+	}
+	if slices.ContainsFunc(tall, func(row string) bool { return strings.Contains(row, "No sessions match") }) {
 		return "", false
 	}
 	first, last, ok := itemBlock(tall[:tallRule], names)

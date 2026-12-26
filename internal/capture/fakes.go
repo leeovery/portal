@@ -138,6 +138,14 @@ func (f fakeSnoozer) Snooze(s tui.Session) (result func() error) {
 	return func() error { return nil }
 }
 
+// fakeStopKeeper keeps the sessions' last stop, and that it was answered, no
+// longer than the picker it is given to.
+type fakeStopKeeper struct{ stop tui.Stop }
+
+func (f *fakeStopKeeper) LastStop() tui.Stop { return f.stop }
+
+func (f *fakeStopKeeper) TellStop() { f.stop.Untold = false }
+
 type fakeKiller struct{}
 
 func (fakeKiller) KillSession(string) error { return nil }
