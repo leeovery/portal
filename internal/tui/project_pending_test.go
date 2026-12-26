@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/prefs"
+	"github.com/leeovery/portal/internal/project"
 )
 
 // heldCard is the card of the project called name, over a store whose writes wait
@@ -107,6 +108,30 @@ func TestABoxLeftAsItOpenedChangesNothing(t *testing.T) {
 			t.Errorf("set %v, deleted %v, saying %q; want nothing", aliases.setCalls, aliases.deleted, m.edit.note.text)
 		}
 	})
+}
+
+// One folder stored under two spellings is two projects to the file, and the card
+// is of the one highlighted.
+func TestTheCardOpenedIsOfTheVeryRowHighlighted(t *testing.T) {
+	s := newCardStage()
+	s.store.catalog.Projects = append(s.store.catalog.Projects, project.Project{Path: "/disk/loom", Name: "loom-too"})
+	deps := s.deps()
+	deps.DirKey = func(dir string) string { return strings.Replace(dir, "/disk/", "/home/user/code/", 1) }
+	m := s.model(t, deps)
+	m = ingestLanding(t, m, nil, nil)
+	updated, cmd := m.Update(m.readProjects())
+	m = settledAll(t, updated.(Model), cmd)
+	m, cmd = pressKeys(m, press('n'))
+	m = typeInCard(t, settledAll(t, m, cmd), "loom")
+	m, _ = pressKeys(m, keyTab)
+	if m.edit.project.Path != "/home/user/code/loom" {
+		t.Fatalf("⇥ on ~/code/loom opened the card of %s", m.edit.project.Path)
+	}
+	m, save := pressKeys(m, keyEnter, press('2'), keyEnter)
+	m = settledAll(t, m, save)
+	if want := []string{"rename /home/user/code/loom loom2"}; !slices.Equal(s.store.asked, want) || m.edit.project.Path != "/home/user/code/loom" {
+		t.Errorf("stored %q, the card then of %s; want %q, of the same", s.store.asked, m.edit.project.Path, want)
+	}
 }
 
 func hidingList(t *testing.T) (Model, *memoryProjects) {

@@ -187,7 +187,7 @@ func (m Model) editChosenStart() (tea.Model, tea.Cmd) {
 	if !ok || m.projectEditor == nil || m.aliasEditor == nil {
 		return m, nil
 	}
-	p, _, stored := m.projectIndex.Match(f.placed)
+	p, stored := m.projectAt(f.placed)
 	if !stored {
 		m.newSession.note = cardNote{text: fmt.Sprintf(notAProject, oneLine(f.name)), amiss: true}
 		return m, nil

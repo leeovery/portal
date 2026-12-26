@@ -493,7 +493,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 }
 
-func TestUntoldSnoozes_FlashAfterWhatThePickerOpensSaying(t *testing.T) {
+func TestUntoldFailures_FlashAfterWhatThePickerOpensSaying(t *testing.T) {
 	untold := &untoldFailures{}
 	untold.add([]error{errors.New("One."), errors.New("Two.")})
 	if got, want := untold.flashAfter("kill refused"), "kill refused One. Two."; got != want {

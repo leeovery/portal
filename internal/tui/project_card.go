@@ -60,7 +60,7 @@ func (m Model) handleEditSessionProjectKey() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if dir := m.projectDir(si.Session); dir != "" {
-		if stored, _, known := m.projectIndex.Match(dir); known {
+		if stored, known := m.projectAt(dir); known {
 			return m.editProjectOf(stored)
 		}
 	}
@@ -237,6 +237,16 @@ func (m *Model) commitName(value string) tea.Cmd {
 			}
 			return nil
 		})
+}
+
+// projectAt is the project stored at dir: by that very path, or else by its key,
+// since a folder may be stored under more spellings than one.
+func (m Model) projectAt(dir string) (project.Project, bool) {
+	if p, ok := m.projectSpelled(dir); ok {
+		return p, true
+	}
+	p, _, ok := m.projectIndex.Match(dir)
+	return p, ok
 }
 
 func (m Model) projectSpelled(path string) (project.Project, bool) {

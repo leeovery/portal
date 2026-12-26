@@ -13,9 +13,10 @@ import (
 // context, so every picker the run opens shares it.
 const untoldFailuresKey contextKey = "untoldFailures"
 
-// untoldFailures is why each snooze, and each save of a project, that failed once
-// its picker had closed did, worded for the user, until something says so: the next picker the run opens,
-// or Portal as it exits.
+// untoldFailures is why each thing a picker began and closed without telling the
+// end of failed, worded for the user: a snooze, a change to the projects or a
+// session started. Each is kept until something says it: the next picker the run
+// opens, or Portal as it exits.
 type untoldFailures struct{ failed []error }
 
 // withUntoldFailures hands cmd's context, for this run, the untoldFailures it
