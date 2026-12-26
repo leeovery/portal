@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/prefs"
@@ -132,6 +133,25 @@ func TestFindingLooksPastTheGroupShownAlone(t *testing.T) {
 	}
 	if found := does(t, left, before(letters("queue"), keySlash)...); !strings.Contains(drawn(found), "harbour/web") {
 		t.Errorf("found, it doesn't say which group it is in:\n%s", drawn(found))
+	}
+}
+
+// The line finding began on gone, the keys rest as the box closes, though the one group
+// shown has no other to be on.
+func TestTheKeysRestAsFindingEndsOnAGroupLeftEmpty(t *testing.T) {
+	m := groupsStage().alone(t, "shuttle", "no group")
+	now := testNow
+	m.now = func() time.Time { return now }
+	m, _ = pressKeys(m, keySlash, press('i'))
+	updated, _ := m.Update(SessionsMsg{Sessions: sessionsInGroups()[:5]})
+	now = now.Add(time.Second)
+	m, _ = pressKeys(updated.(Model), keyEsc, keyEsc)
+	if entered, _ := pressKeys(m, keyEnter); entered.Selected() != "" {
+		t.Errorf("Enter opened %q before anyone could have seen it highlighted", entered.Selected())
+	}
+	now = now.Add(moveSettle)
+	if entered, _ := pressKeys(m, keyEnter); entered.Selected() != "invoices" {
+		t.Errorf("a moment later Enter opened %q, want invoices", entered.Selected())
 	}
 }
 

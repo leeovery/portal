@@ -119,7 +119,7 @@ func (m *Model) noteOwn(was, now look) {
 	switch {
 	case was.typing && typed && now.filter != "":
 		m.resting = time.Time{}
-	case emptied && now.highlighted != cmp.Or(was.leftOn, m.sessionList.lineOf(was.began)):
+	case emptied && now.highlighted != cmp.Or(was.leftOn, m.sessionList.lineOf(was.began), was.began):
 		m.restKeys()
 	}
 }
