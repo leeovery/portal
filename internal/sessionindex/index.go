@@ -148,15 +148,6 @@ func (idx *Index) setField(name, op, value string, level slog.Level, field func(
 	}
 }
 
-// Owe marks the session's entry owed a restore, reporting whether that
-// changed it. It changes only an entry the session has. Its callers are
-// restore, with no saver running to see a session end, and the saver, with a
-// mass of them going at once, which a guard holds to.
-func (idx *Index) Owe(name string) bool {
-	i := idx.indexOf(name)
-	return i >= 0 && idx.owe(i, "")
-}
-
 // owe marks the entry at i owed a restore, recording why when given, and
 // reports whether that changed it.
 func (idx *Index) owe(i int, why string) bool {
@@ -168,14 +159,15 @@ func (idx *Index) owe(i int, why string) bool {
 	return true
 }
 
-// repay clears the owed mark of the entry at i, recording why, and reports
-// whether it had one.
+// repay clears the owed mark of the entry at i, and when it was left asleep,
+// recording why, and reports whether it had one.
 func (idx *Index) repay(i int, why string) bool {
 	if !idx.sessions[i].Owed {
 		return false
 	}
 	idx.sessions[i].Owed = false
 	idx.changes = append(idx.changes, change{op: "clear-owed", session: idx.sessions[i].Name, detail: why})
+	idx.clearAsleep(i, why)
 	return true
 }
 

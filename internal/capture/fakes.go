@@ -111,6 +111,23 @@ func (r *bootReceiver) receive() tea.Msg {
 	return next.msg
 }
 
+// fakeSnoozer lists each session it snoozes as asleep from then on.
+type fakeSnoozer struct {
+	lister  *fakeLister
+	working []string
+}
+
+func (f fakeSnoozer) Working(s tui.Session) bool { return slices.Contains(f.working, s.Name) }
+
+func (f fakeSnoozer) Snooze(s tui.Session) (result func() error) {
+	for i := range f.lister.sessions {
+		if f.lister.sessions[i].Name == s.Name {
+			f.lister.sessions[i].Asleep = true
+		}
+	}
+	return func() error { return nil }
+}
+
 type fakeKiller struct{}
 
 func (fakeKiller) KillSession(string) error { return nil }

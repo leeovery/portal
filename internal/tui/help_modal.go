@@ -106,11 +106,16 @@ func helpModalHeader(width int, scrolls bool, th theme.Theme, colourless bool) s
 	return lipgloss.JoinHorizontal(lipgloss.Top, left, spacer, dismiss)
 }
 
-// modalTitle is a modal's title as the help modal draws its own: glyph in the
-// accent, then title in bold primary text. Under NO_COLOR the glyph and the
-// bold carry it.
+// modalTitle is a modal's title as the help modal draws its own, its glyph in
+// the accent.
 func modalTitle(glyph, title string, th theme.Theme, colourless bool) string {
-	glyphSeg := headerStyle(th.AccentPrimary, th, colourless).Bold(true).Render(glyph)
+	return modalTitleIn(th.AccentPrimary, glyph, title, th, colourless)
+}
+
+// modalTitleIn is a modal's title, its glyph in accent, then title in bold
+// primary text. Under NO_COLOR the glyph and the bold carry it.
+func modalTitleIn(accent theme.Token, glyph, title string, th theme.Theme, colourless bool) string {
+	glyphSeg := headerStyle(accent, th, colourless).Bold(true).Render(glyph)
 	gap := headerCanvasBg(th, colourless).Render(" ")
 	titleSeg := headerStyle(th.TextPrimary, th, colourless).Bold(true).Render(title)
 	return lipgloss.JoinHorizontal(lipgloss.Top, glyphSeg, gap, titleSeg)

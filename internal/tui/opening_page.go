@@ -93,16 +93,18 @@ func (m *Model) applyInitialCursor() {
 	m.initialCursor = ""
 }
 
-// applyLanding opens the modal the picker was opened on, as the first listing
-// lands: the kill key's prompt, or a taken session's, whose watch it returns.
+// applyLanding does what the picker was opened to, as the first listing lands,
+// returning what it starts: the kill key's prompt; the snooze key's snooze; or a
+// taken session's modal, and its watch.
 func (m *Model) applyLanding() tea.Cmd {
 	m.applyKillAsk()
-	return m.applyTakenAsk()
+	return tea.Batch(m.applySnoozeAsk(), m.applyTakenAsk())
 }
 
-// landingPending reports whether a modal waits for the first listing to open.
+// landingPending reports whether what the picker was opened to do waits for the
+// first listing.
 func (m Model) landingPending() bool {
-	return m.killAsk != "" || m.takenAsk.Session != ""
+	return m.killAsk != "" || m.snoozeAsk != "" || m.takenAsk.Session != ""
 }
 
 // Runs as the first listing lands, not once the page is decided, so no key
@@ -136,9 +138,9 @@ func (m *Model) applyTakenAsk() tea.Cmd {
 	return m.startTakenWatch()
 }
 
-// landingRow is the listed session name, whose row takes the cursor, for a
-// modal opening on it as the first listing lands: none for a session no
-// longer listed, or off the sessions page.
+// landingRow is the listed session name, whose row takes the cursor, for what
+// the picker was opened to do to it as the first listing lands: none for a
+// session no longer listed, or off the sessions page.
 func (m *Model) landingRow(name string) (Session, bool) {
 	i := slices.IndexFunc(m.sessions, func(s Session) bool { return s.Name == name })
 	if i < 0 || m.activePage != PageSessions {

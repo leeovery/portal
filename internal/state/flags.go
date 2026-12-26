@@ -46,6 +46,9 @@ func (f Flag) Clear(dir string) (bool, error) { return removeIfPresent(f.Path(di
 // its path. A flag that can't be looked for is an error, never a lowered flag.
 func (f Flag) Exists(dir string) (bool, error) { return flagFileExists(f.Path(dir)) }
 
+// String is the flag's name.
+func (f SessionFlag) String() string { return string(f) }
+
 // Path is the session's flag file in dir. A name that is not a single path
 // element is refused with ErrUnsafeName.
 func (f SessionFlag) Path(dir, name string) (string, error) {

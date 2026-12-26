@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -176,6 +177,15 @@ func (w *bootWorld) agent(t *testing.T) *standIn { return w.agentUnder(t, "") }
 // another to run.
 func (w *bootWorld) agentUnder(t *testing.T, wrapper string) *standIn {
 	t.Helper()
+	a := w.standIn(t, wrapper)
+	a.open(t, "-e", a.line)
+	return a
+}
+
+// standIn readies a stand-in agent, its command run by wrapper when one is
+// given, for a session of its own to start.
+func (w *bootWorld) standIn(t *testing.T, wrapper string) *standIn {
+	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -189,16 +199,21 @@ func (w *bootWorld) agentUnder(t *testing.T, wrapper string) *standIn {
 	if err := os.Mkdir(a.work, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	before := w.userSessions(t)
-	if out, err := w.command("open", "-p", a.work, "-e", a.line).CombinedOutput(); err != nil {
+	return a
+}
+
+// open makes the agent's session with portal open, args following its project.
+func (a *standIn) open(t *testing.T, args ...string) {
+	t.Helper()
+	before := a.w.userSessions(t)
+	if out, err := a.w.command(append([]string{"open", "-p", a.work}, args...)...).CombinedOutput(); err != nil {
 		t.Fatalf("portal open: %v\n%s", err, out)
 	}
-	for _, name := range w.userSessions(t) {
-		if !strings.Contains(strings.Join(before, "\n")+"\n", name+"\n") {
+	for _, name := range a.w.userSessions(t) {
+		if !slices.Contains(before, name) {
 			a.session = name
 		}
 	}
-	return a
 }
 
 // ask has the agent do what, and returns what it said once it had.

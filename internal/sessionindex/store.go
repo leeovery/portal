@@ -39,6 +39,18 @@ func Read(dir string) (Index, error) {
 	return Decode(data)
 }
 
+// In is the index in one state directory, for a caller handed the index and not
+// where it is.
+type In string
+
+// Read is Read of the directory's index.
+func (dir In) Read() (Index, error) { return Read(string(dir)) }
+
+// UpdateThen is UpdateThen of the directory's index.
+func (dir In) UpdateThen(via string, fn func(*Index) error, landed func(Outcome) error) (Outcome, error) {
+	return UpdateThen(string(dir), via, fn, landed)
+}
+
 // Outcome is what a written Update dropped, each entry as Update read it: those
 // fn removed, and those it replaced with an entry made afresh, in the order
 // they were read. What Portal keeps beside an entry goes with it, so a caller

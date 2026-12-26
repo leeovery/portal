@@ -9,11 +9,8 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/backend"
-	"github.com/leeovery/portal/internal/backendtest"
-	"github.com/leeovery/portal/internal/commitlock"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/sessionindex"
-	"github.com/leeovery/portal/internal/state"
 )
 
 // entries is the world's index as it stands.
@@ -152,21 +149,6 @@ func TestRestore_MakesOnlyEagerSessions(t *testing.T) {
 		}
 	})
 
-	t.Run("a hydrating flag left up on an asleep session is lowered, so it can be opened and repaid", func(t *testing.T) {
-		w := newWorld(t)
-		w.save(t, owing(thisBoot(t, "work")))
-		if err := state.Hydrating.Set(w.dir, "work"); err != nil {
-			t.Fatal(err)
-		}
-		w.eagerAlone()
-
-		w.r.Restore(t.Context())
-
-		if w.hydrating(t, "work") {
-			t.Error("work's hydrating flag is raised still, want it lowered")
-		}
-	})
-
 	t.Run("an eager session's command waits for no terminal", func(t *testing.T) {
 		w := newWorld(t)
 		w.save(t, entry(t, "agent"))
@@ -179,131 +161,97 @@ func TestRestore_MakesOnlyEagerSessions(t *testing.T) {
 	})
 }
 
-// liveEntry is the entry of a session of this boot, held live by the world.
-func (w *world) liveEntry(t *testing.T, name string) (backend.Session, sessionindex.Entry) {
+// snooze ends the live session name as a snooze does: marked, then ended.
+func (w *world) snooze(t *testing.T, name string) {
 	t.Helper()
-	e := thisBoot(t, name)
-	s := backend.Session{Name: name, Answered: true, Dir: e.Dir, PID: e.PID, Created: e.CreatedAt}
-	w.fake.Add(s)
-	return s, e
+	live, held := w.fake.Held(name)
+	if !held {
+		t.Fatalf("no session %s to snooze", name)
+	}
+	if _, err := sessionindex.Update(w.dir, "tui", func(idx *sessionindex.Index) error {
+		if !idx.Sleep(name, live.Created, live.PID, w.clock, sessionindex.AsleepBySnooze) {
+			t.Errorf("no entry of %s to snooze", name)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w.fake.Remove(name)
 }
 
-func TestSleep(t *testing.T) {
-	t.Run("it ends the session and leaves it asleep, its entry and transcript kept", func(t *testing.T) {
+// An upgrade, or a saver that died, owes a bootstrap with no restart, so one
+// comes at any time.
+func TestRestore_NothingButAnOpenUndoesASnooze(t *testing.T) {
+	assertAsleep := func(t *testing.T, w *world) {
+		t.Helper()
+		if got := w.keptNames(t); !slices.Equal(got, []string{"agent"}) || !w.entryNamed(t, "agent").Snoozed() {
+			t.Errorf("asleep = %v, entry = %+v; want agent, snoozed still", got, w.entryNamed(t, "agent"))
+		}
+		if warnings := w.warnings(); len(warnings) > 0 {
+			t.Errorf("logged %v, want no warning", warnings)
+		}
+	}
+
+	t.Run("one whose resume command is eager stays asleep, beside one a stop ended, which comes back", func(t *testing.T) {
 		w := newWorld(t)
-		_, live := w.liveEntry(t, "work")
-		live, transcript := w.saveTranscript(t, live)
-		w.save(t, live)
+		snoozed, stopped := owing(thisBoot(t, "agent")), owing(thisBoot(t, "watch"))
+		snoozed.Asleep = sessionindex.Asleep{At: booted, By: sessionindex.AsleepBySnooze}
+		stopped.Asleep = sessionindex.Asleep{At: booted, By: sessionindex.AsleepByStop}
+		w.save(t, snoozed, stopped)
+		var seen [][2]int
+		w.r.SetProgress(func(n, m int) { seen = append(seen, [2]int{n, m}) })
 
-		if err := w.r.Sleep(t.Context(), "work"); err != nil {
-			t.Fatalf("Sleep: %v", err)
+		if res, want := w.r.Restore(t.Context()), (restore.Result{Restored: 1}); res != want {
+			t.Errorf("Restore = %+v, want %+v", res, want)
 		}
+		if want := [][2]int{{1, 1}}; !slices.Equal(seen, want) {
+			t.Errorf("progress = %v, want %v: the snoozed one is none it makes", seen, want)
+		}
+		if got := w.created(); !slices.Equal(got, []string{"watch"}) {
+			t.Errorf("created %q, want watch alone", got)
+		}
+		assertAsleep(t, w)
 
-		if _, held := w.fake.Held("work"); held {
-			t.Error("the session runs still, want it ended")
+		if brought, err := w.r.BringBack(t.Context(), "agent"); brought != restore.BroughtBack || err != nil {
+			t.Errorf("BringBack = %v, %v; want an open to bring it back", brought, err)
 		}
-		if got := w.keptNames(t); !slices.Equal(got, []string{"work"}) {
-			t.Errorf("asleep = %v, want work", got)
-		}
-		if got := w.entryNamed(t, "work"); got.Label != live.Label || got.Dir != live.Dir || got.ScrollbackFile != live.ScrollbackFile {
-			t.Errorf("work = %+v, want what %+v recorded", got, live)
-		}
-		if _, err := os.Stat(transcript); err != nil {
-			t.Errorf("its transcript: %v", err)
-		}
-		if !w.hydrating(t, "work") {
-			t.Error("its hydrating flag is down, want it up until restore lowers it, or a poll listing it live would repay its mark")
+		if e := w.entryNamed(t, "agent"); e.Asleep != (sessionindex.Asleep{}) {
+			t.Errorf("entry = %+v, want it asleep no more", e)
 		}
 	})
 
-	t.Run("it is owed its restore, and flagged, before it ends", func(t *testing.T) {
-		w := newWorld(t)
-		_, live := w.liveEntry(t, "work")
-		w.save(t, live)
-		w.witness.killing = func(name string) {
-			if !w.entryNamed(t, name).Owed || !w.hydrating(t, name) {
-				t.Errorf("ended while owed = %v, flagged = %v; want both first", w.entryNamed(t, name).Owed, w.hydrating(t, name))
+	t.Run("one snoozed as the bootstrap lists the sessions stays asleep", func(t *testing.T) {
+		// Owed while it runs, as one whose restore never finished is.
+		e := owing(thisBoot(t, "agent"))
+		w := newWorld(t, backend.Session{Name: e.Name, Answered: true, Created: e.CreatedAt, PID: e.PID})
+		w.save(t, e)
+		w.witness.listing = func(n int) {
+			if n == 1 {
+				w.snooze(t, "agent")
 			}
 		}
 
-		if err := w.r.Sleep(t.Context(), "work"); err != nil {
-			t.Fatalf("Sleep: %v", err)
+		if res := w.r.Restore(t.Context()); res != (restore.Result{}) || len(w.created()) != 0 {
+			t.Errorf("Restore = %+v, created %q; want nothing made", res, w.created())
 		}
-		if len(w.fake.CallsTo(backendtest.OpKill)) != 1 {
-			t.Fatal("the session was never ended")
-		}
+		assertAsleep(t, w)
 	})
 
-	t.Run("one gone already is asleep", func(t *testing.T) {
+	t.Run("one the bootstrap made, snoozed before it is done, is not made again", func(t *testing.T) {
 		w := newWorld(t)
-		w.save(t, thisBoot(t, "work"))
-
-		if err := w.r.Sleep(t.Context(), "work"); err != nil {
-			t.Errorf("Sleep = %v, want a session gone by then no failure", err)
-		}
-		if got := w.keptNames(t); !slices.Equal(got, []string{"work"}) {
-			t.Errorf("asleep = %v, want work", got)
-		}
-	})
-
-	t.Run("one with no entry is left running, its flag down", func(t *testing.T) {
-		w := newWorld(t)
-		w.liveEntry(t, "work")
-		w.save(t)
-
-		if err := w.r.Sleep(t.Context(), "work"); err == nil {
-			t.Error("Sleep = nil, want a refusal: nothing would bring it back")
-		}
-		if _, held := w.fake.Held("work"); !held || w.hydrating(t, "work") {
-			t.Errorf("running = %v, flagged = %v; want it left as it was", held, w.hydrating(t, "work"))
-		}
-	})
-
-	// A kill nobody answered in time may still land, whatever the session does
-	// meanwhile.
-	t.Run("one whose kill failed stays owed and flagged, so one that lands late still leaves it asleep", func(t *testing.T) {
-		w := newWorld(t)
-		listed, live := w.liveEntry(t, "work")
-		w.save(t, live)
-		w.fake.Fail(backendtest.OpKill, backend.ErrTimeout)
-
-		if err := w.r.Sleep(t.Context(), "work"); !errors.Is(err, backend.ErrTimeout) {
-			t.Errorf("Sleep = %v, want the kill's failure", err)
+		w.save(t, entry(t, "agent"))
+		w.witness.listing = func(n int) {
+			if n == 2 { // the listing after the first pass
+				w.snooze(t, "agent")
+			}
 		}
 
-		if !w.hydrating(t, "work") {
-			t.Error("its hydrating flag is down, want it left up for a bootstrap's sweep to judge")
+		if res, want := w.r.Restore(t.Context()), (restore.Result{Restored: 1}); res != want {
+			t.Errorf("Restore = %+v, want %+v", res, want)
 		}
-		// An older saver claims what it listed asking the session nothing.
-		if _, err := sessionindex.Update(w.dir, "internal", func(idx *sessionindex.Index) error {
-			_, err := idx.Claim("work", "", listed.Created, listed.PID, state.ClaimRule(w.dir, w.fake.ValidateName))
-			return err
-		}); err != nil {
-			t.Fatalf("Claim: %v", err)
+		if got := w.created(); !slices.Equal(got, []string{"agent"}) {
+			t.Errorf("created %q, want agent made once", got)
 		}
-		w.fake.Remove("work")
-		if got := w.keptNames(t); !slices.Equal(got, []string{"work"}) {
-			t.Errorf("asleep once the kill landed = %v, want work: a poll's claim before it repaid the mark", got)
-		}
-	})
-
-	t.Run("one that can't be marked keeps a flag up already, left by a kill that may still land", func(t *testing.T) {
-		w := newWorld(t)
-		_, live := w.liveEntry(t, "work")
-		w.save(t, live)
-		w.fake.Fail(backendtest.OpKill, backend.ErrTimeout)
-		if err := w.r.Sleep(t.Context(), "work"); !errors.Is(err, backend.ErrTimeout) {
-			t.Fatalf("Sleep = %v, want the kill's failure", err)
-		}
-		commitlock.HoldForTest(t, w.dir)
-		commitlock.SetTimeoutForTest(t, 20*time.Millisecond)
-
-		if err := w.r.Sleep(t.Context(), "work"); !errors.Is(err, commitlock.ErrHeld) {
-			t.Fatalf("Sleep = %v, want the mark's failure", err)
-		}
-
-		if !w.hydrating(t, "work") {
-			t.Error("its hydrating flag is down, want it left as it was found, or a poll would repay the first mark")
-		}
+		assertAsleep(t, w)
 	})
 }

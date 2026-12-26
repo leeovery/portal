@@ -11,7 +11,7 @@ import (
 
 // fakeSubject puts the Fake's sessions in each state the contract covers. The
 // Fake has no daemon to stay silent, refuse, hang up or die: one that died left
-// nothing, and each other is StopAnswering.
+// nothing, one that refuses is TurnAway, and each other StopAnswering.
 type fakeSubject struct{ f *backendtest.Fake }
 
 func (s fakeSubject) Backend() backend.Backend { return s.f }
@@ -33,6 +33,9 @@ func (s fakeSubject) Hold(_ *testing.T, name string, state backendtest.State) ba
 	case backendtest.Answering:
 		s.f.SetHistory(name, []byte("screen"))
 	case backendtest.Historyless:
+	case backendtest.Refusing:
+		s.f.TurnAway(name)
+		return backend.Session{Name: name}
 	default:
 		s.f.StopAnswering(name)
 		return backend.Session{Name: name}

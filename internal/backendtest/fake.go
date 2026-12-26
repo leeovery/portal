@@ -78,6 +78,7 @@ type Fake struct {
 	reported    map[string][]string
 	reach       []string
 	current     string
+	refusing    map[string]bool
 	failures    map[Op]error
 	calls       []Call
 	lastPID     int
@@ -98,6 +99,7 @@ func New(sessions ...backend.Session) *Fake {
 		workDirs:    map[string]string{},
 		programDirs: map[int]string{},
 		reported:    map[string][]string{},
+		refusing:    map[string]bool{},
 		failures:    map[Op]error{},
 		lastPID:     1000,
 	}
@@ -118,6 +120,7 @@ func (f *Fake) Add(s backend.Session) {
 	defer f.mu.Unlock()
 	s.Answered = true
 	f.sessions[s.Name] = s
+	delete(f.refusing, s.Name)
 }
 
 // StopAnswering makes a held session stop answering, as a stopped, wedged,
@@ -133,6 +136,16 @@ func (f *Fake) StopAnswering(name string) {
 	}
 	s.Answered = false
 	f.sessions[name] = s
+}
+
+// TurnAway makes a held session stop answering, as StopAnswering does, by
+// turning every connection away, as a daemon with a full listen backlog does:
+// a Kill of it is never sent.
+func (f *Fake) TurnAway(name string) {
+	f.StopAnswering(name)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.refusing[name] = true
 }
 
 // SpeakOtherProtocol makes every later Create make its session speaking a
@@ -352,10 +365,15 @@ func (f *Fake) Session(ctx context.Context, name string) (backend.Session, error
 	return f.sessions[name], nil
 }
 
+// Kill never sends itself to a session that turns connections away, nor once
+// its context has ended.
 func (f *Fake) Kill(ctx context.Context, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.beginHeld(ctx, Call{Op: OpKill, Name: name}, zmx.CheckLookup); err != nil {
+		if _, held := f.sessions[name]; held && (f.refusing[name] || ctx.Err() != nil) {
+			return fmt.Errorf("%w: %w", backend.ErrKillUnsent, err)
+		}
 		return err
 	}
 	f.forget(name)
@@ -538,6 +556,7 @@ func (f *Fake) forget(name string) {
 	delete(f.clients, name)
 	delete(f.workDirs, name)
 	delete(f.reported, name)
+	delete(f.refusing, name)
 }
 
 // record records the call and returns the failure injected for its op. The

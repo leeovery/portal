@@ -236,7 +236,7 @@ func TestHookSetFromHookAgain(t *testing.T) {
 		w := newHandoverWorld(t)
 		w.hand(t, strings.NewReader(handoverInput))
 		if _, err := sessionindex.Update(os.Getenv("PORTAL_STATE_DIR"), "cli", func(idx *sessionindex.Index) error {
-			idx.Owe(hookSessionA)
+			idx.Owe(hookSessionA, hookSessionCreated.Add(time.Hour))
 			return nil
 		}); err != nil {
 			t.Fatal(err)

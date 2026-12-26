@@ -23,16 +23,19 @@ const (
 // fn is empty.
 type unruledCaller struct{ pkg, fn string }
 
-// Remove, Restored, Owe and Hydrated change an entry with no claim rule
-// consulted: Remove drops one, Restored adopts whatever creation an entry
-// records, Owe keeps one from every drop, and Hydrated ends the restore that
-// kept it. Anywhere else, the first two would stand for a replace the rule
-// never judged, Owe would bring back a session the saver saw end, and
-// Hydrated would let a session whose helper never finished its replay be
-// dropped as a kill. Remove's callers are kill and the saver's drop of a
+// Remove, Restored, Owe, Hydrated, Sleep and Wake change an entry with no claim
+// rule consulted: Remove drops one, Restored adopts whatever creation an entry
+// records, Owe and Sleep keep one from every drop, Hydrated ends the restore
+// that kept it, and Wake takes back that it was left asleep. Anywhere else, the
+// first two would stand for a replace the rule never judged, Owe and Sleep
+// would bring back a session the saver saw end, Hydrated would let a session
+// whose helper never finished its replay be dropped as a kill, and Wake one
+// that a snooze has ended. Remove's callers are kill and the saver's drop of a
 // session that ended. Restored's is restore. Owe's are restore and the saver's
 // marking of a mass vanish, which it takes for a crash. Hydrated's is the
-// hydrate helper's claim.
+// hydrate helper's claim. Sleep's is the snooze, before it ends the session.
+// Wake's are that snooze and the saver's poll, each of which has asked the
+// session.
 var unruledCallers = map[string][]unruledCaller{
 	"Remove": {
 		{pkg: modulePath + "/cmd", fn: "forgetSession"},
@@ -44,6 +47,11 @@ var unruledCallers = map[string][]unruledCaller{
 		{pkg: modulePath + "/internal/saver", fn: "owe"},
 	},
 	"Hydrated": {{pkg: modulePath + "/cmd", fn: "claimCreation"}},
+	"Sleep":    {{pkg: modulePath + "/internal/snooze"}},
+	"Wake": {
+		{pkg: modulePath + "/internal/snooze"},
+		{pkg: modulePath + "/internal/saver", fn: "(*Saver).settleAsleep"},
+	},
 }
 
 // guardLane is a build the guard scans.
@@ -164,12 +172,27 @@ import "github.com/leeovery/portal/internal/sessionindex"
 
 func owe(idx *sessionindex.Index, names []string) {
 	for _, name := range names {
-		idx.Owe(name)
+		idx.Owe(name, at)
 	}
 }
 
 func mark(idx *sessionindex.Index) {
-	idx.Owe("a")
+	idx.Owe("a", at)
+}
+`
+	const sleeps = `package fixture
+
+import "github.com/leeovery/portal/internal/sessionindex"
+
+type Saver struct{}
+
+func (s *Saver) settleAsleep(idx *sessionindex.Index) {
+	idx.Wake("a", at, 0, sessionindex.Rule{})
+}
+
+func elsewhere(idx *sessionindex.Index) {
+	idx.Sleep("a", at, 0, at, sessionindex.AsleepBySnooze)
+	idx.Wake("a", at, 0, sessionindex.Rule{})
 }
 `
 	const hydrates = `package fixture
@@ -285,6 +308,24 @@ func elsewhere(s store, r remover) {
 			name: "it reports Hydrated from a package not named, restore's and the saver's among them",
 			pkg:  modulePath + "/internal/restore", src: hydrates,
 			want: []string{"fixture.go:6: Hydrated in claimCreation", "fixture.go:10: Hydrated in elsewhere"},
+		},
+		{
+			name: "it allows Sleep and Wake anywhere in internal/snooze",
+			pkg:  modulePath + "/internal/snooze", src: sleeps,
+		},
+		{
+			name: "it allows Wake from the poll's settleAsleep alone in internal/saver, and Sleep nowhere there",
+			pkg:  modulePath + "/internal/saver", src: sleeps,
+			want: []string{"fixture.go:12: Sleep in elsewhere", "fixture.go:13: Wake in elsewhere"},
+		},
+		{
+			name: "it reports Sleep and Wake from a package not named",
+			pkg:  modulePath + "/cmd", src: sleeps,
+			want: []string{
+				"fixture.go:8: Wake in (*Saver).settleAsleep",
+				"fixture.go:12: Sleep in elsewhere",
+				"fixture.go:13: Wake in elsewhere",
+			},
 		},
 		{
 			name: "it reports a Remove promoted through an embedded index",

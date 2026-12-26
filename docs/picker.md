@@ -1,10 +1,11 @@
 # The picker
 
-This page covers the TUI that `x` opens: its keys, filtering, killing a session, the session rows, the Projects page, grouping and tags, the scrollback preview, and multi-select with its new windows.
+This page covers the TUI that `x` opens: its keys, filtering, snoozing and killing a session, the session rows, the Projects page, grouping and tags, the scrollback preview, and multi-select with its new windows.
 
 - [Keys](#keys)
 - [Mouse and touch](#mouse-and-touch)
 - [Filtering](#filtering)
+- [Snoozing a session](#snoozing-a-session)
 - [Killing a session](#killing-a-session)
 - [Session rows](#session-rows)
 - [Projects](#projects)
@@ -31,6 +32,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 | `x` | Toggle between Sessions and Projects |
 | `t` | Open the theme picker |
 | `r` | Rename session (sets its [label](sessions.md#labels)) (sessions list only) |
+| `z` | [Snooze](sessions.md#snoozing-a-session) the highlighted session (sessions list only) |
 | `k` | Kill session, after a confirmation (sessions list only) |
 | `e` | Edit the highlighted project: name, aliases, tags (Projects only) |
 | `d` | Delete the highlighted project, after a confirmation (Projects only) |
@@ -47,6 +49,10 @@ Tapping a session or project row opens it, as `Enter` would; in multi-select a t
 ## Filtering
 
 `/` opens the filter on the sessions list or the Projects page. It is fuzzy: the letters you type can match scattered, and the list narrows as you type. A session matches on its label, its name and its recorded directory, though its row shows only the label. A project matches on its name, not its path. `Esc` clears an active filter before it quits. While nothing matches, the keys go on typing into the filter, however you came to it. In a grouped view the list flattens while the filter is active; see [Grouping and tags](#grouping-and-tags). [`x /term`](sessions.md#searching-your-sessions) is the stricter search from the command line.
+
+## Snoozing a session
+
+`z` on the sessions list [snoozes](sessions.md#snoozing-a-session) the highlighted session: it ends now and is asleep until you open it. There is no question first, since nothing saved is lost. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. Leave the picker straight after `z` and Portal sees the snooze through first, saying so when it takes a while.
 
 ## Killing a session
 

@@ -17,6 +17,7 @@ func TestCeilingsWithinWhatTheLocksAllow(t *testing.T) {
 		"a create":      {defaultCeilings.create, saverhost.CreateCeiling},
 		"a kill":        {defaultCeilings.kill, saverhost.KillCeiling},
 		"a detach":      {defaultCeilings.detach, saverhost.DetachCeiling},
+		"a history":     {defaultCeilings.history, saverhost.HistoryCeiling},
 		"a run's grace": {pipeGrace, saverhost.RunGrace},
 	} {
 		if c.ceiling > c.allowed {

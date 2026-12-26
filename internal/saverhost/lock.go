@@ -34,6 +34,10 @@ const (
 // zmx's ceilings from one place.
 const DetachCeiling = 5 * time.Second
 
+// HistoryCeiling is the ceiling a snooze's hold of that lock allows the
+// backend's read of a session's scrollback.
+const HistoryCeiling = 10 * time.Second
+
 // JudgeRun bounds what runs past the create's ceiling to judge the saver it
 // makes: the create's own read of a session that gave no answer within the
 // read-back; then a read of the saver's protocol, and the end of one judged

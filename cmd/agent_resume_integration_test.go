@@ -12,7 +12,6 @@ import (
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
-	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -163,10 +162,9 @@ func TestAgentComesBackWhereItMovedToAgainstZmx(t *testing.T) {
 	slept := madeDir(t, "slept")
 	a.ask(t, "move "+slept)
 	w.awaitCwd(t, a.session, slept)
-	if err := restore.MarkAsleep(w.dir.StateDir, a.session); err != nil {
-		t.Fatal(err)
+	if err := w.snoozer(t, w.dir.Backend, func() {}).Snooze(t.Context(), a.session); err != nil {
+		t.Fatalf("Snooze: %v", err)
 	}
-	w.end(t, a.session)
 	comesBackIn(t, slept)
 
 	restarted := madeDir(t, "restarted")

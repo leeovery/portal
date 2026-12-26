@@ -108,8 +108,8 @@ func TestUpgradePutsASessionOnItsResumePanelToSleepAgainstZmx(t *testing.T) {
 	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "waiting ") || !strings.HasSuffix(last, " asleep") {
 		t.Errorf("portal list --long =\n%s\nwant waiting last, asleep", listed)
 	}
-	if e, held := w.entry("waiting"); !held || !e.Owed || e.ScrollbackFile == "" {
-		t.Errorf("waiting's entry = %+v, %v; want it owed a restore, its transcript named", e, held)
+	if e, held := w.entry("waiting"); !held || !e.Owed || e.Asleep.By != sessionindex.AsleepByStop || e.ScrollbackFile == "" {
+		t.Errorf("waiting's entry = %+v, %v; want it owed a restore, a stop's, its transcript named", e, held)
 	}
 	if saved, err := os.ReadFile(transcript); err != nil || !strings.Contains(string(saved), keptLine) {
 		t.Errorf("waiting's transcript = %q, %v; want it as it was saved", saved, err)
@@ -130,6 +130,25 @@ func TestUpgradePutsASessionOnItsResumePanelToSleepAgainstZmx(t *testing.T) {
 	})
 }
 
+// Nobody snoozed a session a restart left waiting on the panel, so one whose
+// resume command has been set eager since comes back as after any restart.
+func TestUpgradeBringsBackAnEagerSessionOnItsResumePanelAgainstZmx(t *testing.T) {
+	w := newBootWorld(t)
+	mark := filepath.Join(t.TempDir(), "hook-ran")
+	w.stagePanel(t, "waiting")
+	w.saveTranscript(t, "waiting")
+	w.hook(t, "waiting", "touch "+mark, "eager")
+
+	w.portal(t, "list")
+
+	w.awaitFile(t, mark, "waiting's resume command")
+	w.awaitNoFlags(t)
+	w.assertRunning(t, "waiting")
+	if e, held := w.entry("waiting"); !held || e.Owed || e.LeftAsleep() {
+		t.Errorf("waiting's entry = %+v, %v; want it awake", e, held)
+	}
+}
+
 // An older build's panel runs whatever Portal is installed, so the last step
 // of its chain may be this build's before any command has bootstrapped it.
 func TestThePanelsLastStepLeavesItsSessionAsleepAgainstZmx(t *testing.T) {
@@ -144,13 +163,13 @@ func TestThePanelsLastStepLeavesItsSessionAsleepAgainstZmx(t *testing.T) {
 	if out, err := w.command("state", "resume-recover", "--session", name).CombinedOutput(); err != nil {
 		t.Fatalf("state resume-recover: %v\n%s", err, out)
 	}
-	w.end(t, name)
+	w.assertGone(t, name)
 
 	watched := w.open(t)
 	w.end(t, watched)
 	w.awaitDropped(t, watched)
-	if e, held := w.entry(name); !held || !e.Owed {
-		t.Errorf("entry for %s = %+v, %v; want it kept, owed\n--- portal.log ---\n%s", name, e, held, w.log())
+	if e, held := w.entry(name); !held || !e.Owed || e.Asleep.By != sessionindex.AsleepByStop {
+		t.Errorf("entry for %s = %+v, %v; want it kept, owed, a stop's\n--- portal.log ---\n%s", name, e, held, w.log())
 	}
 	if listed := w.portal(t, "list", "--long"); !strings.HasPrefix(listed, name+" ") || !strings.HasSuffix(listed, " asleep\n") {
 		t.Errorf("portal list --long = %q, want %s asleep", listed, name)

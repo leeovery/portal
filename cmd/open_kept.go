@@ -3,6 +3,7 @@ package cmd
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/leeovery/portal/cmd/bootstrap"
@@ -15,11 +16,22 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// stillAsleepError is a session that couldn't be brought back, worded for the
+// user. It wraps why, which is no fault of a session that runs.
+type stillAsleepError struct{ error }
+
+func (e stillAsleepError) Unwrap() error { return e.error }
+
+func isStillAsleep(err error) bool {
+	_, ok := errors.AsType[stillAsleepError](err)
+	return ok
+}
+
 // notBroughtBack words err, which kept the session shown as label from being
 // brought back, on the command line and in the picker alike. Its entry stays
 // kept, for another try.
 func notBroughtBack(label string, err error) error {
-	return fmt.Errorf("Couldn't bring back %s: %w. It's still asleep.", label, err) //nolint:staticcheck // user-facing message per spec
+	return stillAsleepError{fmt.Errorf("Couldn't bring back %s: %w. It's still asleep.", label, err)} //nolint:staticcheck // user-facing message per spec
 }
 
 var bringBackFunc = bringBack
@@ -56,16 +68,26 @@ func openKeptOr(cmd *cobra.Command, name string, command []string, instead func(
 	if len(command) > 0 {
 		return NewUsageError(commandAttachOnlyMessage)
 	}
-	brought, err := bringBackFunc(noticingWaits(cmd), name)
+	there, err := bringBackNamed(cmd, name)
 	switch {
 	case err != nil:
-		_, idx, _ := savedIndex()
-		e, _ := idx.Lookup(name)
-		return notBroughtBack(cmp.Or(e.ShownLabel(), name), err)
-	case brought == restore.NoLongerKept:
+		return err
+	case !there:
 		return instead()
 	}
 	return openSessionFunc(cmd, name)
+}
+
+// bringBackNamed brings back the kept session named name, and reports whether
+// it is there to attach: it isn't when it is kept no longer.
+func bringBackNamed(cmd *cobra.Command, name string) (there bool, err error) {
+	brought, err := bringBackFunc(noticingWaits(cmd), name)
+	if err != nil {
+		_, idx, _ := savedIndex()
+		e, _ := idx.Lookup(name)
+		return false, notBroughtBack(cmp.Or(e.ShownLabel(), name), err)
+	}
+	return brought != restore.NoLongerKept, nil
 }
 
 // noticingWaits is cmd's context, a long wait for bootstrap.lock told on its

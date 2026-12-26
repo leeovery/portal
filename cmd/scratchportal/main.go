@@ -30,7 +30,9 @@ import (
 
 // patience is how long a signalled command is given to go before it is killed.
 // It outlasts Portal's own longest teardown: an attach's, or a picker's wait
-// for the bootstrap behind it.
+// for the bootstrap behind it. A picker that has closed may wait longer for a
+// snooze whose session isn't answering, and is killed: what the snooze would
+// save is removed next with the run's directory.
 const patience = runner.TearDownWait + bootstrap.UnwindWait
 
 func main() { os.Exit(run(os.Args[1:])) }

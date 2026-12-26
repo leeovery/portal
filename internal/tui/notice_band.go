@@ -253,7 +253,7 @@ func (m Model) flashClaim() (role noticeBandRole, message string, ok bool) {
 	if m.flashText == "" {
 		return bandWarning, "", false
 	}
-	return bandWarning, m.flashText, true
+	return m.flashRole, m.flashText, true
 }
 
 // Reads the origin the flash carries and never the message text: precedence

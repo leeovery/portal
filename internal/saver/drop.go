@@ -116,11 +116,12 @@ func drop(idx *sessionindex.Index, names []string) {
 	}
 }
 
-// owe marks each of names, a mass vanish's, owed a restore, as a bootstrap
-// marks the sessions that ended with their saver: Portal lists it as kept, any
-// restore brings it back, and no saver drops it, this one or a later.
-func owe(idx *sessionindex.Index, names []string) {
+// owe marks each of names, a mass vanish's, owed a restore and stopped at at,
+// as a bootstrap marks the sessions that ended with their saver: Portal lists
+// it as kept, any restore brings it back, and no saver drops it, this one or a
+// later.
+func owe(idx *sessionindex.Index, names []string, at time.Time) {
 	for _, name := range names {
-		idx.Owe(name)
+		idx.Owe(name, at)
 	}
 }
