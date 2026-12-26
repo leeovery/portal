@@ -169,7 +169,7 @@ func selectionBgParams(t *testing.T, th theme.Theme) string {
 
 // sessionsFooterKeys is what the footer names with nothing blocked or hidden.
 func sessionsFooterKeys() []keymapEntry {
-	return keysNamed(dropKeymapKey(sessionsKeymap(), groupsKey), footerKeys)
+	return keysNamed(sessionsKeymap(), footerKeys)
 }
 
 func (m Model) selectedSessionItem() (SessionItem, bool) {

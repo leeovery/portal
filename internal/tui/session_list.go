@@ -131,6 +131,9 @@ func (l sessionList) searching() bool { return l.state != list.Unfiltered && l.q
 
 func (l sessionList) byGroup() bool { return l.order == prefs.ModeByGroup && !l.searching() }
 
+// groupSaid is whether something over a session says its group already.
+func (l sessionList) groupSaid() bool { return l.byGroup() || l.alone.on && !l.searching() }
+
 func (l sessionList) Index() int                    { return l.cursor }
 func (l sessionList) Width() int                    { return l.width }
 func (l sessionList) Height() int                   { return l.height }

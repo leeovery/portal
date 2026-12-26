@@ -14,6 +14,20 @@ type quietCreator struct{}
 
 func (quietCreator) CreateFromDir(string, []string) (string, error) { return "made", nil }
 
+// awaitFailure has word on its way that the failure now on screen has been there long
+// enough.
+func (w *walk) awaitFailure() {
+	f := w.failures
+	if !f.shown || f.lasted || f.gen == w.failure {
+		return
+	}
+	w.failure = f.gen
+	w.landing = append(w.landing, func() {
+		w.say("the failure has been read: %q", f.said())
+		w.lands(failureLastedMsg{f.gen})
+	})
+}
+
 // awaitSaves waits for each change a key made to the projects to be stored, and has
 // word of it on its way.
 func (w *walk) awaitSaves() {
@@ -32,14 +46,16 @@ func (w *walk) awaitSaves() {
 	}
 }
 
-// projectsChange is a project's group, its last use, or whether it is stored at all,
-// changed elsewhere.
+// projectsChange is a project's group, its last use, or whether it is stored at all, or
+// whether a group is, changed elsewhere.
 func (w *walk) projectsChange() {
 	dirs := []string{acmeAPI, acmeSite, lumenApp, notes, "/acme/one", "/acme/two", "/acme/three", "/acme/four"}
 	dir := dirs[w.IntN(len(dirs))]
 	c := &w.stored.catalog
 	c.Projects = slices.Clone(c.Projects)
 	switch i := w.stored.at(dir); {
+	case w.IntN(4) == 0, w.asked != "":
+		w.groupsChange()
 	case i < 0:
 		w.say("%s is now a project", dir)
 		c.Projects = append(c.Projects, project.Project{Path: dir, Name: path.Base(dir), LastUsed: w.hand.now})
@@ -47,8 +63,9 @@ func (w *walk) projectsChange() {
 		w.say("%s is no project now", dir)
 		c.Projects = slices.Delete(c.Projects, i, i+1)
 	case w.IntN(2) == 0:
-		c.Projects[i].Group = []string{"", "acme", "Lumen"}[w.IntN(3)]
-		w.say("%s is now in %q", dir, c.Projects[i].Group)
+		group := []string{"", "acme", "Lumen"}[w.IntN(3)]
+		w.say("%s is now in %q", dir, group)
+		*c = c.Grouped(dir, group, project.SpelledDirKey)
 	default:
 		w.say("%s is used", dir)
 		c.Projects[i].LastUsed = w.hand.now
@@ -133,7 +150,13 @@ func (w *walk) inCard() {
 		w.inNewSession()
 	case modalEditProject:
 		w.inProjectCard()
+	case modalGroups:
+		w.inGroups()
 	case modalRemove:
+		if w.asked != "" {
+			w.inGroupRemoval()
+			return
+		}
 		w.inRemoval()
 	}
 }
@@ -163,24 +186,38 @@ func (w *walk) keyed(key tea.KeyPressMsg, closes int) {
 	case len(w.stack) == 0:
 		w.uncovers(is)
 		w.say("the cards are closed, on %v", is.high)
-	case w.modal == modalNewSession:
+	case listsRows(w.modal):
 		w.cards.uncovers(w.foldersShown(), w.hand.now)
 		w.requireFolder()
 	}
 }
 
+// listsRows is whether open is a card with a list of its own.
+func listsRows(open modalState) bool { return open == modalNewSession || open == modalGroups }
+
+// foldersShown is the list of the card on top, a group's told by its row's key.
 func (w *walk) foldersShown() folders {
-	if w.modal != modalNewSession {
+	var v cardView
+	var dirs []string
+	switch w.modal {
+	case modalNewSession:
+		v, dirs = w.newSessionView(), w.offers().dirs
+	case modalGroups:
+		v, dirs = w.groupsView(), groupRowKeys(w.groupRows())
+	default:
 		return folders{}
 	}
-	v, dirs := w.newSessionView(), w.offers().dirs
 	return folders{dirs: dirs, from: min(v.from, len(dirs)), to: min(v.to, len(dirs)), top: w.cardTop(v), width: w.termWidth}
 }
 
 func (w *walk) requireFolder() {
 	w.Helper()
-	if got := w.newSession.list.at; got != w.cards.at {
-		w.failf("the card has %q highlighted, want %q, of %q", got, w.cards.at, w.offers().dirs)
+	got := w.newSession.list.at
+	if w.modal == modalGroups {
+		got = w.groups.list.at
+	}
+	if got != w.cards.at {
+		w.failf("the card has %q highlighted, want %q, of %q", got, w.cards.at, w.foldersShown().dirs)
 	}
 }
 
@@ -303,6 +340,9 @@ func (w *walk) inRemoval() {
 func (w *walk) probeCard() {
 	x, y := w.IntN(w.termWidth), w.IntN(w.termHeight)
 	tapped, cmd := w.tap(x, y)
+	if w.modal == modalGroups && w.cards.resting(w.hand.now) {
+		w.tally["groups rested"]++
+	}
 	if w.modal != modalNewSession || w.newSession.start.dir != "" {
 		if tapped.modal != w.modal || tapped.Selected() != "" || cmd != nil || tapped.newSession.start != w.newSession.start {
 			w.failf("the tap at %d, %d did something, over modal %v", x, y, w.modal)

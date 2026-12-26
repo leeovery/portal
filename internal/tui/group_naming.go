@@ -80,6 +80,7 @@ func (m *Model) follow(n naming) {
 		m.failures.drop(card.naming(m).refusal)
 	}
 	if n.was != "" {
+		m.alone = m.alone.renamed(n)
 		m.sessionList.renameGroup(n)
 		if last := m.lastDrawn; last != nil {
 			renamed := last.renamed(n)

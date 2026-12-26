@@ -67,7 +67,7 @@ func (m Model) fittedStartupWarnings() (fittedWarnings, bool) {
 	if m.activePage == PageLoading || len(warnings) == 0 {
 		return fittedWarnings{}, false
 	}
-	rows, width := m.stayingBandRows()-1, noticeBandTextWidth(bandStartup, m.contentWidth())
+	rows, width := m.stayingBandRows()-blankUnderBand, noticeBandTextWidth(bandStartup, m.contentWidth())
 	if rows < 1 || width-hintColumn(len(warnings)-1, width) < readableWarning {
 		return fittedWarnings{}, false
 	}
@@ -134,19 +134,21 @@ func hintColumn(more, width int) int {
 
 // clearNotice takes down what the notice band shows, as key asks: any
 // actionable key clears a flash, and Esc alone the start-up warnings. It
-// reports whether that is all the key does. Esc with warnings up, or a stop to
-// tell of, does nothing more, so one Esc never both uncovers or dismisses them
-// and leaves the page.
+// reports whether that is all the key does. Esc with warnings up, a stop to tell
+// of, or one group shown alone, does nothing more, so one Esc never both uncovers or
+// dismisses them and leaves the page.
 func (m *Model) clearNotice(key tea.KeyPressMsg) (spent bool) {
 	if !isActionableKey(key) {
 		return false
 	}
 	_, _, warned := m.startupWarningsClaim()
-	spent = (warned || m.tellsOfStop()) && keyIsCode(key, tea.KeyEscape)
+	spent = (warned || m.tellsOfStop() || m.escShowsEvery()) && keyIsCode(key, tea.KeyEscape)
 	switch {
 	case m.flashText != "":
 		m.clearFlash()
 	case m.failureOnScreen():
+	case m.saysForName() != "":
+		m.beingNamed().refused = !spent
 	case spent:
 		m.dismissStartupWarnings()
 	}

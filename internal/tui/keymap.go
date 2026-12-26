@@ -14,7 +14,7 @@ type keymapEntry struct {
 	Destructive bool
 }
 
-// groupsKey opens the groups card. The list's last line names it while a group is
+// groupsKey opens the groups card. The list's last line names it too while a group is
 // hidden.
 const groupsKey = "g"
 
@@ -104,9 +104,6 @@ func (m Model) sessionsHelpKeymap() []keymapEntry {
 	}
 	if m.themeKeyBlocked() {
 		entries = dropKeymapKey(entries, "t")
-	}
-	if len(m.hiddenGroups()) == 0 {
-		entries = dropKeymapKey(entries, groupsKey)
 	}
 	return entries
 }

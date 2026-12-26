@@ -79,7 +79,7 @@ func (r sessionRows) draw(l sessionList) []string {
 		case lineSession:
 			item := items[line.item].(SessionItem)
 			byState := l.order == prefs.ModeByState && !l.searching()
-			row.session(item, l.byGroup(), rowLookOf(item.Session, !byState, byState && item.Session.stopped()))
+			row.session(item, l.groupSaid(), rowLookOf(item.Session, !byState, byState && item.Session.stopped()))
 		case lineGroup:
 			row.group(items[line.item].(GroupItem))
 		case lineAsleep:
@@ -221,9 +221,8 @@ func (l rowLook) chosen() rowLook {
 	return l
 }
 
-// session draws a session's row as look has it. underGroup leaves out the group
-// its heading names.
-func (r *rowCells) session(item SessionItem, underGroup bool, look rowLook) {
+// session draws a session's row as look has it, without its group where groupSaid.
+func (r *rowCells) session(item SessionItem, groupSaid bool, look rowLook) {
 	s := item.Session
 	if r.chosen {
 		look = look.chosen()
@@ -247,7 +246,7 @@ func (r *rowCells) session(item SessionItem, underGroup bool, look rowLook) {
 	r.putWithin(at.nameEnd, name, s.DisplayName())
 	if at.place > 0 {
 		place := item.Place
-		if underGroup {
+		if groupSaid {
 			place.Group = ""
 		}
 		r.to(at.place)

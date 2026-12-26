@@ -207,6 +207,8 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsMostRecentFixture,
 		sessionsByGroupFixture,
 		sessionsByGroupFoldedFixture,
+		sessionsOneGroupFixture,
+		sessionsOneGroupEmptyFixture,
 		sessionsFewFixture,
 		sessionsLabelledFixture,
 		sessionsEmptyFixture,

@@ -21,7 +21,8 @@ import (
 //     covers a list nobody has seen, so it leaves no picture, only the line that was
 //     highlighted as it opened.
 //  3. A key of the user's that gives them another list, a filter, an order, a
-//     fold, a group hidden or shown, or a rename, forgets every picture there is. So
+//     fold, a group hidden, shown or shown alone, or a rename, forgets every picture
+//     there is. So
 //     does closing the find box, by Tab, by Esc or by Enter in a pick, and Esc taking down
 //     the band that tells of a stop.
 //  4. The keys that act on the highlight act on its line, Enter in the find
@@ -92,6 +93,20 @@ import (
 //     there in the last 300 ms, unless the user's own key has scrolled them since.
 //  16. A card over that one hides what changes, as in 2: as it closes, the folders as
 //     they were last drawn are replaced at that moment, whatever changed them.
+//  17. The groups card has such a list too. It opens on the group shown alone, or else
+//     on the one the highlighted line is of. Where the one highlighted has gone, the one
+//     now in its place is, or the last. Enter, h and d are the keys that act on it. A tap
+//     only puts the highlight on the one drawn there, which ends a rest.
+//  18. Enter there shows one group alone, hidden or not, or every one but those hidden.
+//     So does Esc on the list, with nothing said over the band that tells of it. Each
+//     gives the user another list: the highlight stays on its line where that is shown,
+//     and is on the first session where it isn't. Every line is then of that group.
+//     Finding is among every group's still, and 6 goes back to a list of the one, which
+//     has no line for a match of another.
+//  19. A group shown alone is so no more once it is hidden or deleted, the user's own
+//     doing as in 13, or once it goes elsewhere, which is none of it. The prompt that
+//     asks before one is deleted is of that very group: one that has come since by its
+//     name is another.
 
 // frame is the list as it stands: what each of its lines is, those from
 // from up to to being on screen, the first on the row top of a screen height rows
@@ -509,10 +524,13 @@ type replacedFolders struct {
 	at time.Time
 }
 
-// cardHand is what the user may be aiming at in the new-session card: the folder at
-// highlighted, what was on screen before, and until when Enter and Tab rest.
+// cardHand is what the user may be aiming at in a card's list, the new-session card's
+// folders or the groups: the one at highlighted, what was on screen before, and until
+// when the keys that act on it rest.
 type cardHand struct {
-	at                     string
+	at string
+	// near is that the one in its place is highlighted once that has gone, not the first.
+	near                   bool
 	before                 []replacedFolders
 	changed, began, rested time.Time
 	// under is the folders as they were last drawn, under another card, nil for none.
@@ -535,7 +553,7 @@ func (c *cardHand) asked(is folders) { *c = cardHand{at: is.first()} }
 // other is a change of none of the user's doing.
 func (c *cardHand) other(was, is folders, now time.Time) {
 	if !slices.Contains(is.dirs, c.at) {
-		if c.at = is.first(); c.at != "" {
+		if c.at = c.inPlace(was, is); c.at != "" {
 			c.changed, c.began, c.rested = now, now, now.Add(moveSettle)
 		}
 	}
@@ -545,6 +563,15 @@ func (c *cardHand) other(was, is folders, now time.Time) {
 	if len(was.shown()) > 0 && (was.top != is.top || was.width != is.width || !slices.Equal(was.shown(), is.shown())) {
 		c.before = append(c.before, replacedFolders{was, now})
 	}
+}
+
+// inPlace is what is highlighted once what was in was has gone from is.
+func (c *cardHand) inPlace(was, is folders) string {
+	stood := slices.Index(was.shown(), c.at)
+	if !c.near || stood < 0 || len(is.dirs) == 0 {
+		return is.first()
+	}
+	return is.dirs[min(was.from+stood, len(is.dirs)-1)]
 }
 
 // own is a key of the user's that asks for nothing else.

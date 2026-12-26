@@ -36,6 +36,8 @@ type walk struct {
 	stored   *memoryProjects
 	// saved counts the saves whose end is on its way or has landed.
 	saved map[*underWay]bool
+	// failure is the last failure on screen that is to last, by its gen.
+	failure uint64
 	// stop is the sessions' last stop, as anything read now has it.
 	stop     Stop
 	landing  []func()
@@ -43,6 +45,9 @@ type walk struct {
 	snoozer  *snoozerStub
 	restorer *restorerStub
 	cards    cardHand
+	only     *string      // the group shown alone, nil for none
+	asked    string       // the group a prompt asks to delete
+	gone     bool         // whether that has gone since
 	stack    []modalState // the cards open, the last on top
 	watch    lineID       // the taken session, for as long as the watch shows it
 	foots    map[string][]footKey
@@ -251,6 +256,7 @@ func (w *walk) send(msg tea.Msg) tea.Cmd {
 	updated, cmd := w.Update(msg)
 	w.Model = asModel(w.T, updated)
 	w.awaitSaves()
+	w.awaitFailure()
 	return cmd
 }
 
@@ -274,7 +280,8 @@ func (w *walk) lands(msg tea.Msg) {
 	was, prompt, before := w.frame(), w.modal, w.foldersShown()
 	w.send(msg)
 	is := w.frame()
-	if prompt == modalNewSession {
+	w.followGroups()
+	if listsRows(prompt) {
 		w.cards.other(before, w.foldersShown(), w.hand.now)
 		w.requireFolder()
 	}
@@ -338,7 +345,7 @@ func (w *walk) foldedInto(id, line lineID) bool {
 
 // change is something elsewhere: up to three things at once.
 func (w *walk) change() {
-	if w.IntN(5) == 0 {
+	if w.IntN(5) == 0 || w.asked != "" && w.IntN(2) == 0 {
 		w.projectsChange()
 		return
 	}
@@ -375,12 +382,17 @@ func (w *walk) stops() {
 	w.say("the stop is now %+v", w.stop)
 }
 
-// answers is Esc on the band that tells of the stop, or on a flash over it, which it
-// takes down alone.
+// saidOver is whether anything that passes is said in the band's place.
+func (w *walk) saidOver() bool {
+	return w.flashText != "" || w.saysForName() != "" || w.failures.said() != ""
+}
+
+// answers is Esc on the band that tells of the stop, or on what is said over it, which
+// is all it then answers.
 func (w *walk) answers() {
 	is := w.frame()
-	if w.flashText != "" {
-		w.say("esc, the flash cleared")
+	if w.saidOver() {
+		w.say("esc, on what is over the band")
 		if w.send(keyEsc); w.flashText != "" || !w.tellsOfStop() {
 			w.failf("the flash reads %q, the band under it shows %v, want the band alone", w.flashText, w.tellsOfStop())
 		}
@@ -845,7 +857,7 @@ func (w *walk) snoozed(is frame, want lineID) {
 // at once.
 func (w *walk) hides() {
 	if len(w.hiddenGroups()) > 0 {
-		w.showsGroups()
+		w.showsHidden()
 		return
 	}
 	group := groupOf(w.highlighted())
@@ -856,30 +868,21 @@ func (w *walk) hides() {
 		w.viewed(is, w.frame())
 		return
 	}
+	w.hidesOne(group)
 	w.chooses(group+" hidden", keyH)
-}
-
-func (w *walk) showsGroups() {
-	if w.sessionList.searching() {
-		return
-	}
-	is := w.frame()
-	w.send(keyG)
-	w.goesUnder(is)
-	w.opensCard(modalGroups)
-	w.groups.list.at = everyGroupKey
-	w.keyed(keyH, 0)
-	w.keyed(keyEsc, 1)
 }
 
 // opens puts a card, a prompt, help or the theme panel over the list.
 func (w *walk) opens() {
-	switch w.IntN(5) {
+	switch w.IntN(8) {
 	case 0, 1:
 		w.startsCard()
 		return
 	case 2:
 		w.editsCard()
+		return
+	case 3, 4, 5:
+		w.opensGroups()
 		return
 	}
 	key := []tea.KeyPressMsg{press('?'), press('t'), press('k'), press('r'), press('r')}[w.IntN(5)]
@@ -1004,7 +1007,9 @@ func (w *walk) act() {
 		}
 	case w.typing():
 		w.types()
-	case w.tellsOfStop() && n < 45:
+	case w.only != nil && !w.multiSelectMode && !w.filtered() && n < 48:
+		w.showsEvery()
+	case w.only == nil && w.tellsOfStop() && n < 45:
 		w.answers()
 	case n < 62:
 		w.arrow()
@@ -1073,6 +1078,8 @@ var mustCover = []string{
 	"arrows in the box", "opened from the box", "help over the box", "bands",
 	"filters cleared", "left the match",
 	"cards", "cards over cards", "folders started in", "folders tapped", "folders rested", "folders typed for", "arrows over the folders",
+	"groups shown alone", "every group shown", "alone, gone elsewhere", "alone, hidden",
+	"groups tapped", "groups rested", "groups deleted", "prompts of a group gone",
 	"projects edited", "groups chosen", "projects renamed", "projects removed", "projects changed elsewhere",
 }
 
@@ -1105,6 +1112,7 @@ func TestAListThatMovesUnderTheUser(t *testing.T) {
 func (w *walk) walk() {
 	for i := range 200 {
 		w.act()
+		w.requireOnly()
 		if i%25 == 0 && !w.covered() {
 			w.requireDrawn(w.frame())
 		}

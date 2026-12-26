@@ -109,6 +109,7 @@ type Model struct {
 	stopAnswered  bool
 	folds         folds
 	foldPersister FoldPersister
+	alone         groupAlone
 	groupEditor   GroupEditor
 	// sessionBandRows is the height of the notice band the list was last sized
 	// under.

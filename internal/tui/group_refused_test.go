@@ -202,7 +202,9 @@ func renamingTo(name string) []tea.KeyPressMsg {
 // renameToQuay asks for harbour to be called quay, on its card.
 func (c *contested) renameToQuay() {
 	c.Helper()
-	c.press(keyG, keyDown, press('e'))
+	c.press(keyG)
+	c.Model.groups.list.at = groupKey("harbour")
+	c.press(press('e'))
 	c.press(renamingTo("quay")...)
 }
 

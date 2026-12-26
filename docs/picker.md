@@ -32,7 +32,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. Press
 | `s` | Change the [order](#the-session-list): by state, by group, most recent (not while finding) |
 | `→` | [By group](#by-group), fold or open the group, or its sleeping sessions |
 | `h` | By group, hide the group |
-| `g` | Open the [groups card](#the-groups-card): hide, show, make, edit and delete groups (not while finding) |
+| `g` | Open the [groups card](#the-groups-card): show one group alone, or hide, show, make, edit and delete them (not while finding) |
 | `m` | Multi-select mode: enter marks the highlighted session, then toggle any row's mark |
 | `t` | Open the theme picker |
 | `r` | Rename session (sets its [label](sessions.md#labels)) |
@@ -41,7 +41,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases. Press
 | `e` | Edit the highlighted session's project: [name, aliases, group](#editing-a-project) |
 | `n` | [Start a session](#starting-a-session) |
 | `?` | Show the keys |
-| `q` / `Esc` | Quit (`Esc` first clears what you're finding by, or a [restart's band](#after-a-restart)) |
+| `q` / `Esc` | Quit (`Esc` first clears what you're finding by, shows every group again after [one alone](#the-groups-card), or clears a [restart's band](#after-a-restart)) |
 
 ## Mouse and touch
 
@@ -173,16 +173,19 @@ xctl group add personal blog             # the project blog is in personal, wher
 
 ### The groups card
 
-`g` on the sessions list opens a card of every group, on the one the highlight is in. Each has its folders, how many projects are in it, and how many of its sessions are in each state, those asleep left out. A hidden group says `hidden` in their place, even while one of its sessions is asking you something.
+`g` on the list opens a card of every group, on the one the highlight is in, or the one shown alone. Each has its folders, how many projects are in it, and how many of its sessions are in each state, those asleep left out. A hidden group says `hidden` in their place, even while one of its sessions is asking you something.
 
 | Key | Action |
 |---|---|
 | `↑` / `↓` | Move up / down |
+| `Enter` | Show only this group, or on `all groups`, every one but those hidden |
 | `h` | Hide the group, or show it again. On `all groups`, show every hidden one |
 | `n` | Make a group: type its name and press `Enter`, and its own card opens for its folders |
 | `e` | Open the group's own card, for its name and its folders |
 | `d` | Delete the group, after a confirmation |
 | `Esc` | Back to the list |
+
+**One group alone.** The list shows only that group's sessions, in any order, even where the group is hidden, and the top right counts those alone. A band says `Showing harbour only.` until `Esc` shows every group again. `no group` can be shown alone too. It lasts until you close the picker. [Finding](#finding-a-session) still looks in every group, and goes back to the one shown. Hide that group, and it goes off the list with the others back. Delete it, or have another program rename or delete it, and every group is shown.
 
 A group's name is its own once it's saved. Until then Portal changes no group, and says it is still saving. A name another program has given a group meanwhile is refused, and stays in its box for you to change.
 

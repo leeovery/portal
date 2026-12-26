@@ -101,27 +101,30 @@ func (m Model) orderInHeader(name string, inUse bool) string {
 }
 
 // sessionsNote is how many sessions run and how many are asleep, hidden ones
-// included: empty with none, and under the width that has room for it. While
-// finding, it is how many are found.
+// included, or of the group shown alone: empty with none, and under the width that
+// has room for it. While finding, it is how many are found.
 func (m Model) sessionsNote() string {
 	if m.sessionList.searching() {
 		return m.sessionList.matchesNote()
 	}
-	w, _ := m.termDims()
-	rows := m.filteredSessions()
-	if w < wordWidth || len(rows) == 0 {
-		return ""
-	}
-	asleep := 0
-	for _, s := range rows {
-		if s.Asleep {
+	running, asleep := 0, 0
+	for _, row := range m.sessionList.all {
+		switch {
+		case m.alone.on && !m.alone.is(row.Place.Group):
+		case row.Session.Asleep:
 			asleep++
+		default:
+			running++
 		}
 	}
-	if asleep == len(rows) {
+	w, _ := m.termDims()
+	switch {
+	case w < wordWidth, running+asleep == 0:
+		return ""
+	case running == 0:
 		return fmt.Sprintf("%d asleep", asleep)
 	}
-	return fmt.Sprintf("%d running · %d asleep", len(rows)-asleep, asleep)
+	return fmt.Sprintf("%d running · %d asleep", running, asleep)
 }
 
 func (m Model) filterStyles(styles textinput.Styles) textinput.Styles {

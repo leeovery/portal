@@ -14,7 +14,7 @@ import (
 var (
 	footerKeys        = []string{"⏎", previewKeyGlyph, "s", groupsKey, "n", "z", "/", "m"}
 	groupedFooterKeys = []string{"⏎", previewKeyGlyph, "s", "→", groupsKey, "h", "e", "n", "/"}
-	emptyListKeys     = []string{"n", "t", "q"}
+	emptyListKeys     = []string{"n", groupsKey, "t", "q"}
 )
 
 // Within a filter or a pick, a key does what these say, whatever it does on the

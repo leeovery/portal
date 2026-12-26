@@ -64,7 +64,7 @@ func (l sessionList) lines() []listLine {
 		}
 		lines = append(lines, line)
 	}
-	if len(l.hidden) > 0 && !l.searching() {
+	if len(l.hidden) > 0 && !l.alone.on && !l.searching() {
 		lines = append(appendBlank(lines), listLine{lineKind: lineHidden, item: -1})
 	}
 	return lines

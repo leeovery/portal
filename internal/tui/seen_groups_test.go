@@ -1,0 +1,272 @@
+package tui
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/project"
+)
+
+// groupsChange is a group come or gone elsewhere: any, or the one a prompt is of.
+func (w *walk) groupsChange() {
+	c := &w.stored.catalog
+	name := cmp.Or(w.asked, []string{"acme", "Lumen", "spare"}[w.IntN(3)])
+	if _, there := groupIn(*c, name); there {
+		w.say("there is no %s now", name)
+		*c = c.GroupDeleted(name)
+		return
+	}
+	w.say("there is a group %s now", name)
+	*c = c.GroupAdded(name)
+	if n := len(c.Projects); n > 0 && name != "spare" {
+		*c = c.Grouped(c.Projects[w.IntN(n)].Path, name, project.SpelledDirKey)
+	}
+}
+
+// followGroups notes which groups have gone by none of the user's doing.
+func (w *walk) followGroups() {
+	there := func(name string) bool { _, there := groupIn(w.catalog, name); return there }
+	if w.only != nil && !there(*w.only) && (*w.only != "" || len(w.catalog.Groups) == 0) {
+		w.only = nil
+		w.tally["alone, gone elsewhere"]++
+	}
+	w.gone = w.gone || w.asked != "" && !there(w.asked)
+}
+
+// requireOnly holds the list to the group shown alone: nothing but its sessions, and
+// each of those on a line or folded into one.
+func (w *walk) requireOnly() {
+	w.Helper()
+	if w.alone.on != (w.only != nil) || w.only != nil && !w.alone.is(*w.only) {
+		w.failf("alone is %+v, want one %v", w.alone, w.only != nil)
+	}
+	if w.only == nil || w.sessionList.searching() {
+		return
+	}
+	f := w.frame()
+	for _, row := range w.sessionList.all {
+		in := project.SameGroup(row.Place.Group, *w.only)
+		if shown := f.has(row.lineID()); shown && !in || in && w.lineOf(f, row.lineID()) == (lineID{}) {
+			w.failf("%s, of %q, is on the list %v, with %q alone", row.Session.Name, row.Place.Group, shown, *w.only)
+		}
+	}
+	if !w.covered() && f.form != previewWhole && !w.saidOver() && !strings.Contains(bandText(w.Model), "Showing ") {
+		w.failf("nothing says that only %q is shown: the band is %q", *w.only, bandText(w.Model))
+	}
+}
+
+func (w *walk) isAlone(group string) bool { return w.only != nil && project.SameGroup(*w.only, group) }
+
+// hidesOne notes the user's hiding of group, which is refused while one is being named.
+func (w *walk) hidesOne(group string) {
+	if w.isAlone(group) && w.beingNamed() == nil {
+		w.only = nil
+		w.tally["alone, hidden"]++
+	}
+}
+
+// goesOver holds the highlight, the user having had other groups shown, to its line held
+// where that is on the list is, and to the first session where it isn't.
+func (w *walk) goesOver(held lineID, is frame) {
+	w.Helper()
+	want, stops := w.lineOf(is, held), is.stops()
+	if want == (lineID{}) && len(stops) > 0 {
+		want = stops[max(slices.IndexFunc(stops, func(id lineID) bool { return id.kind == lineSession }), 0)]
+	}
+	if is.cursor != want {
+		w.failf("from %v, with other groups shown, the highlight went to %v, want %v", held, is.cursor, want)
+	}
+}
+
+// showsEvery is Esc with one group alone, or on what is said over its band, which it
+// takes down alone.
+func (w *walk) showsEvery() {
+	is := w.frame()
+	held, over := cmp.Or(w.foldedIn, is.cursor), w.saidOver()
+	w.say("esc, with %q alone, something said over it %v", *w.only, over)
+	w.send(keyEsc)
+	now := w.frame()
+	if !over {
+		w.only = nil
+		w.goesOver(held, now)
+		w.tally["every group shown"]++
+	}
+	w.chose(is, now, lineID{})
+	w.noteFold(is, now)
+}
+
+// opensGroups opens the groups card, for which finding leaves no key.
+func (w *walk) opensGroups() {
+	is, on := w.frame(), ""
+	switch {
+	case w.only != nil:
+		on = groupKey(*w.only)
+	case w.highlighted() != nil:
+		on = groupKey(groupOf(w.highlighted()))
+	}
+	w.say("g")
+	w.send(keyG)
+	if w.sessionList.searching() {
+		w.requireStack()
+		w.viewed(is, w.frame())
+		return
+	}
+	w.goesUnder(is)
+	w.opensCard(modalGroups)
+	rows := w.foldersShown()
+	w.cards.asked(rows)
+	if w.cards.near = true; slices.Contains(rows.dirs, on) {
+		w.cards.at = on
+	}
+	w.requireFolder()
+}
+
+// showsHidden has every hidden group shown again, on the card.
+func (w *walk) showsHidden() {
+	if w.opensGroups(); w.modal != modalGroups {
+		return
+	}
+	w.groups.list.at, w.cards.at = everyGroupKey, everyGroupKey
+	w.keyed(keyH, 0)
+	w.keyed(keyEsc, 1)
+}
+
+func (w *walk) inGroups() {
+	was := w.foldersShown()
+	switch n := w.IntN(20); {
+	case n < 2:
+		w.keyed(keyEsc, 1)
+		return
+	case n < 8:
+		by := []move{lineUp, lineDown, lineDown, pageUp, pageDown}[w.IntN(5)]
+		w.cards.step(was, by, w.hand.now)
+		w.keyed(walkKeys[by], 0)
+	case n < 11:
+		w.tapsGroup(was)
+	case n < 13:
+		w.hidesOnCard()
+	case n < 15:
+		if w.asksToDelete(was) {
+			return
+		}
+	default:
+		if w.showsAlone() {
+			return
+		}
+	}
+	w.requireStack()
+	w.cards.own(was, w.foldersShown())
+	w.requireFolder()
+}
+
+// acted is the row the card's keys act on, false for none.
+func (w *walk) acted() (groupRow, bool) {
+	rows := w.groupRows()
+	i := slices.Index(groupRowKeys(rows), w.cards.acts(w.hand.now))
+	if i < 0 {
+		return groupRow{}, false
+	}
+	return rows[i], true
+}
+
+// showsAlone is Enter on the card, reporting whether that closed it.
+func (w *walk) showsAlone() bool {
+	row, ok := w.acted()
+	if !ok {
+		w.keyed(keyEnter, 0)
+		return false
+	}
+	held := cmp.Or(w.foldedIn, w.frame().cursor)
+	if w.only = &row.name; row.every {
+		w.only = nil
+	}
+	w.keyed(keyEnter, 1)
+	w.goesOver(held, w.frame())
+	w.tally["groups shown alone"]++
+	return true
+}
+
+func (w *walk) tapsGroup(is folders) {
+	x, y := w.IntN(w.termWidth), w.IntN(w.termHeight)
+	want := w.cards.tapped(is, x, y, w.hand.now)
+	w.say("a tap at %d, %d on the groups, for %q", x, y, want)
+	w.send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+	w.send(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft})
+	if want != "" {
+		w.cards.at, w.cards.rested = want, time.Time{}
+		w.tally["groups tapped"]++
+	}
+}
+
+// asks holds what press does to having asked the store for want, or for nothing while a
+// group is being named.
+func (w *walk) asks(want string, press func()) {
+	w.Helper()
+	if w.beingNamed() != nil {
+		want = ""
+	}
+	before := len(w.stored.changes())
+	press()
+	if got := strings.Join(w.stored.changes()[before:], ", "); got != want {
+		w.failf("the store was asked %q, want %q", got, want)
+	}
+}
+
+func (w *walk) hidesOnCard() {
+	want := ""
+	switch row, ok := w.acted(); {
+	case !ok:
+	case row.every && len(w.hiddenGroups()) > 0:
+		want = "show every group"
+	case row.aGroup() && row.hidden:
+		want = "show " + row.name
+	case row.aGroup():
+		want = "hide " + row.name
+		w.hidesOne(row.name)
+	}
+	w.asks(want, func() { w.keyed(keyH, 0) })
+}
+
+// asksToDelete is d on the card, reporting whether it asks first.
+func (w *walk) asksToDelete(was folders) bool {
+	row, ok := w.acted()
+	if !ok || !row.aGroup() || w.beingNamed() != nil {
+		w.keyed(press('d'), 0)
+		return false
+	}
+	w.cards.under = &was
+	w.keyed(press('d'), 0)
+	w.opensCard(modalRemove)
+	w.asked, w.gone = row.name, false
+	return true
+}
+
+func (w *walk) inGroupRemoval() {
+	asked := w.asked
+	switch w.IntN(5) {
+	case 0:
+		w.keyed([]tea.KeyPressMsg{press('k'), press('d'), keyEnter, keyTab}[w.IntN(4)], 0)
+	case 1:
+		w.asked = ""
+		w.keyed(keyEsc, 1)
+	default:
+		w.asked = ""
+		want := "delete " + asked
+		switch {
+		case w.gone:
+			want = ""
+			w.tally["prompts of a group gone"]++
+		case w.isAlone(asked) && w.beingNamed() == nil:
+			w.only = nil
+		}
+		w.asks(want, func() { w.keyed(press('y'), 1) })
+		if len(w.catalog.Groups) == 0 {
+			w.only = nil // With no group at all, those in none are every session.
+		}
+		w.tally["groups deleted"]++
+	}
+	w.requireStack()
+}

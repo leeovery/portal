@@ -109,14 +109,18 @@ func groupRowKeys(rows []groupRow) []string {
 	return keys
 }
 
-// handleGroupsKey opens the groups card on the group the cursor is in. Behind a
+// handleGroupsKey opens the groups card on the group shown alone, or that the cursor
+// is in. Behind a
 // filter no group shows, so it does nothing.
 func (m Model) handleGroupsKey() (tea.Model, tea.Cmd) {
 	if m.groupEditor == nil || m.sessionList.searching() {
 		return m, nil
 	}
 	m.groups.list.ask()
-	if item := m.highlighted(); item != nil {
+	switch item := m.highlighted(); {
+	case m.alone.on:
+		m.groups.list.at = groupKey(m.alone.name)
+	case item != nil:
 		m.groups.list.at = groupKey(groupOf(item))
 	}
 	m.openCard(modalGroups)
@@ -157,6 +161,8 @@ func (m Model) updateGroups(msg tea.Msg) (tea.Model, tea.Cmd) {
 	row, ok := m.chosenGroupRow()
 	switch {
 	case !ok:
+	case keyIsCode(pressed, tea.KeyEnter):
+		return m.showChosenGroup(row)
 	case isRuneKey(pressed, "h"):
 		cmd := m.hideOrShow(row)
 		return m, cmd
@@ -197,7 +203,12 @@ func (m *Model) hideOrShow(row groupRow) tea.Cmd {
 	return nil
 }
 
+// hideGroup hides group, or shows it. One shown alone is no more once hidden, or
+// hiding it would take nothing off the list.
 func (m *Model) hideGroup(group string, hidden bool) tea.Cmd {
+	if hidden && m.alone.is(group) && m.beingNamed() == nil {
+		m.showAlone(groupAlone{})
+	}
 	editor, what, verb := m.groupEditor, act{group, "showing", "shown"}, "show"
 	if hidden {
 		what, verb = act{group, "hiding", "hidden"}, "hide"

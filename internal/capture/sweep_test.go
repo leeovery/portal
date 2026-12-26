@@ -39,6 +39,7 @@ var sweptFully = map[string]string{
 	"sessions-by-state":         "the list by state",
 	"sessions-by-group":         "the list by group",
 	"sessions-most-recent":      "the list by most recent",
+	"sessions-one-group":        "one group alone",
 	"sessions-few":              "a list that fits",
 	"sessions-search-results":   "a session search",
 	"sessions-no-matches":       "a filter nothing matches, beside the preview",
@@ -446,7 +447,7 @@ func TestEveryListSaysThereIsMoreExactlyWhenItsItemsOutgrowItsRows(t *testing.T)
 
 // cutTheirBand are the drawings whose notice band takes fewer rows on a short
 // terminal, by design.
-var cutTheirBand = []string{"sessions-startup-warnings", "sessions-restarted"}
+var cutTheirBand = []string{"sessions-startup-warnings", "sessions-restarted", "sessions-one-group"}
 
 // drawnList is where a page draws its list: its first row, and the footer's
 // rule, two under the last.

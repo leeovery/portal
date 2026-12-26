@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	wantSessionsFooterCluster = "⏎ open   ␣ preview   s order   n new   z snooze   / find   m pick several"
+	wantSessionsFooterCluster = "⏎ open   ␣ preview   s order   g groups   n new   z snooze   / find   m pick several"
 	wantFooterHelpAnchor      = "? help"
 )
 

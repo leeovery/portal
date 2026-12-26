@@ -34,7 +34,7 @@ func (m *Model) showCatalog() {
 			m.catalog = save.show(m.catalog, m.keyOf)
 		}
 	}
-	m.places.index = project.NewIndexBy(m.catalog, m.keyOf)
+	m.places.index, m.alone = project.NewIndexBy(m.catalog, m.keyOf), m.alone.within(m.catalog)
 	m.tellCards()
 }
 
@@ -88,9 +88,11 @@ func (m Model) applyProjectsLoaded(msg ProjectsLoadedMsg) (Model, tea.Cmd) {
 	switch {
 	case late:
 	case msg.Err == nil:
+		alone := m.alone
 		m.projectsRead = max(m.projectsRead, msg.read)
 		m.setCatalog(project.Catalog{Projects: msg.Projects, Groups: msg.Groups})
 		m.forgetFoldsGone()
+		cmd = m.sayAloneGone(alone)
 	case m.failures.said() == "" && len(m.catalog.Projects) > 0:
 		message, _ := projectsFault(msg.Err)
 		cmd = m.sayFailed(errors.New(message))
