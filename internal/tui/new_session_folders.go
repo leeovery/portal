@@ -90,7 +90,7 @@ func (m Model) startFolders(known []startFolder) []startFolder {
 			matched = append(matched, f)
 		}
 	}
-	return m.withBesideTyped(onePerFolder(slices.Concat(m.typedFolder(), exact, matched)))
+	return m.withBesideTyped(text, onePerFolder(slices.Concat(m.typedFolder(text), exact, matched)))
 }
 
 // knownFolders are the folders the card has of its own: the one Portal was run
@@ -106,7 +106,7 @@ func (m Model) knownFolders() []startFolder {
 		known = append(known, startFolder{dir: p.Path, name: p.Name, key: m.keyOf(p.Path), placed: p.Path, used: p.LastUsed})
 	}
 	for _, name := range slices.Sorted(maps.Keys(m.newSession.aliases)) {
-		if dir := m.newSession.aliases[name]; m.newSession.looks[dir] == FolderThere {
+		if dir := m.newSession.aliases[name]; m.reads.looks[dir] == FolderThere {
 			f := m.folderIn(dir, dir)
 			f.named = true
 			known = append(known, f)
@@ -168,106 +168,6 @@ func (m Model) startAt(folders []startFolder, dir string) int {
 	return slices.IndexFunc(folders, func(f startFolder) bool { return f.key == key })
 }
 
-// typedPath is the path typed, false where what is typed is none.
-func (m Model) typedPath() (string, bool) {
-	text := strings.TrimSpace(m.newSession.input.Value())
-	if text == "" || !strings.HasPrefix(text, ".") && !strings.Contains(text, "/") && text != "~" {
-		return "", false
-	}
-	return m.fullPath(text)
-}
-
-// fullPath is path from the root, false where nothing says where it is from. One
-// from no root is from where Portal was run, as portal open takes it.
-func (m Model) fullPath(path string) (string, bool) {
-	underHome := path == "~" || strings.HasPrefix(path, "~/")
-	switch {
-	case underHome && m.home != "":
-		return filepath.Join(m.home, path[1:]), true
-	case underHome, path == "":
-		return "", false
-	case filepath.IsAbs(path):
-		return filepath.Clean(path), true
-	case m.cwd != "":
-		return filepath.Join(m.cwd, path), true
-	}
-	return "", false
-}
-
-// typedPathUntold reports whether a path is typed that the disk has yet to say
-// anything of. Nothing else is highlighted meanwhile: Enter would start a session
-// elsewhere than what was typed.
-func (m Model) typedPathUntold() bool {
-	path, ok := m.typedPath()
-	return ok && m.newSession.looks[path] == ""
-}
-
-// typedFolder is the folder at the path typed, once it is known to be one.
-func (m Model) typedFolder() []startFolder {
-	path, ok := m.typedPath()
-	if !ok || m.newSession.looks[path] != FolderThere {
-		return nil
-	}
-	f := m.folderIn(path, path)
-	f.typed = true
-	return []startFolder{f}
-}
-
-// beside is the folder whose own folders a path being typed may go on to, and
-// what the name of one must begin with.
-func (m Model) beside() (dir, prefix string, ok bool) {
-	path, ok := m.typedPath()
-	if !ok {
-		return "", "", false
-	}
-	text := strings.TrimSpace(m.newSession.input.Value())
-	if last := text[strings.LastIndex(text, "/")+1:]; last != "" && last != "~" && last != "." && last != ".." {
-		return filepath.Dir(path), last, true
-	}
-	return path, "", true
-}
-
-// withBesideTyped is folders and those that what is typed may go on to be the path
-// of. Those whose name begins with a dot wait for it to be typed.
-func (m Model) withBesideTyped(folders []startFolder) []startFolder {
-	dir, prefix, ok := m.beside()
-	if !ok {
-		return folders
-	}
-	has := make(map[string]bool, len(folders))
-	for _, f := range folders {
-		has[f.key] = true
-	}
-	inside := m.newSession.inside[dir]
-	folders = slices.Grow(folders, len(inside))
-	for _, folder := range inside {
-		name := folder[strings.LastIndex(folder, "/")+1:]
-		if len(name) < len(prefix) || !strings.EqualFold(name[:len(prefix)], prefix) || prefix == "" && strings.HasPrefix(name, ".") {
-			continue
-		}
-		if key := m.keyOf(folder); !has[key] {
-			folders = append(folders, startFolder{dir: folder, key: key, placed: folder})
-		}
-	}
-	return folders
-}
-
-// mostAsked is how many reads of what is typed may be under way at once, since a
-// mount that has gone holds each of its own for good.
-const mostAsked = 8
-
-type (
-	folderLooksMsg struct{ answers }
-	typedLookMsg   struct {
-		path string
-		look FolderLook
-	}
-	insideMsg struct {
-		dir     string
-		folders []string
-	}
-)
-
 // askFolders asks the disk what is still to be known of what the card shows:
 // whether each project's folder is there, which project Portal was run from, and
 // what is at the path typed and beside it.
@@ -275,7 +175,7 @@ func (m *Model) askFolders() tea.Cmd {
 	if m.folders == nil {
 		return m.askPlaceHere()
 	}
-	return tea.Batch(m.askPlaceHere(), m.askStored(), m.askTyped())
+	return tea.Batch(m.askPlaceHere(), m.askStored(), m.askTyped(m.newSession.input.Value()))
 }
 
 func (m *Model) askStored() tea.Cmd {
@@ -283,55 +183,14 @@ func (m *Model) askStored() tea.Cmd {
 	for _, p := range m.catalog.Projects {
 		dirs = append(dirs, p.Path)
 	}
-	dirs = slices.DeleteFunc(dirs, func(dir string) bool { return m.newSession.looks[dir] != "" })
-	dirs, m.newSession.asking = unasked(dirs, m.newSession.asking)
+	dirs = slices.DeleteFunc(dirs, func(dir string) bool { return m.reads.looks[dir] != "" })
+	dirs, m.reads.asking = unasked(dirs, m.reads.asking)
 	if len(dirs) == 0 {
 		return nil
 	}
 	folders := m.folders
 	return func() tea.Msg {
 		return folderLooksMsg{askEach(dirs, func(dir string) string { return string(folders.Look(dir)) })}
-	}
-}
-
-// askTyped asks what is at the path typed, and for the folders beside it, but
-// nothing at or under a path that has yet to answer: a mount that has gone would
-// hold every letter's.
-func (m *Model) askTyped() tea.Cmd {
-	s := &m.newSession
-	path, ok := m.typedPath()
-	if !ok || len(s.askingTyped) >= mostAsked || m.unanswered(path) {
-		return nil
-	}
-	folders := m.folders
-	var look, list tea.Cmd
-	if s.looks[path] == "" {
-		_, s.askingTyped = unasked([]string{path}, s.askingTyped)
-		look = func() tea.Msg { return typedLookMsg{path, folders.Look(path)} }
-	}
-	dir, _, _ := m.beside()
-	if _, read := s.inside[dir]; !read {
-		_, s.askingTyped = unasked([]string{listing(dir)}, s.askingTyped)
-		list = func() tea.Msg { return insideMsg{dir, folders.Folders(dir)} }
-	}
-	return tea.Batch(look, list)
-}
-
-// listing is what the read of dir's own folders is asked after as, apart from
-// the look at dir itself.
-func listing(dir string) string { return strings.TrimSuffix(dir, "/") + "/" }
-
-// unanswered reports whether a read of path, or of any folder over it, has yet to
-// answer.
-func (m Model) unanswered(path string) bool {
-	s := m.newSession
-	for ; ; path = filepath.Dir(path) {
-		if s.asking[path] || s.askingTyped[path] || s.askingTyped[listing(path)] {
-			return true
-		}
-		if path == filepath.Dir(path) {
-			return false
-		}
 	}
 }
 
@@ -345,37 +204,6 @@ func (m *Model) askPlaceHere() tea.Cmd {
 		return nil
 	}
 	return m.findDirs(here)
-}
-
-// takeInLooks takes in what the disk said of the stored folders, and waits for
-// the rest.
-func (m *Model) takeInLooks(msg folderLooksMsg) tea.Cmd {
-	looks, asking := maps.Clone(m.newSession.looks), maps.Clone(m.newSession.asking)
-	if looks == nil {
-		looks = make(map[string]FolderLook, len(msg.said))
-	}
-	for dir, look := range msg.said {
-		looks[dir] = FolderLook(look)
-		delete(asking, dir)
-	}
-	m.newSession.looks, m.newSession.asking = looks, asking
-	if msg.left == 0 {
-		return nil
-	}
-	return func() tea.Msg { return folderLooksMsg{msg.next()} }
-}
-
-func (m *Model) takeInTypedLook(msg typedLookMsg) {
-	m.newSession.looks = withKey(m.newSession.looks, msg.path, msg.look)
-	m.newSession.askingTyped = withoutKey(m.newSession.askingTyped, msg.path)
-}
-
-func (m *Model) takeInInside(msg insideMsg) {
-	folders := slices.SortedFunc(slices.Values(msg.folders), func(a, b string) int {
-		return cmp.Or(cmp.Compare(strings.ToLower(a), strings.ToLower(b)), cmp.Compare(a, b))
-	})
-	m.newSession.inside = withKey(m.newSession.inside, msg.dir, folders)
-	m.newSession.askingTyped = withoutKey(m.newSession.askingTyped, listing(msg.dir))
 }
 
 // startColumns is where each of a row's parts begins, and those it has no room
@@ -416,7 +244,7 @@ func (m Model) drawStart(row *rowCells, f startFolder, at startColumns) {
 	name, group, folder, end := plain(textTertiary), plain(textMuted), plain(textSubtle), m.startEnd(f, at.folder == 0)
 	if row.chosen {
 		name, group, folder = bold(textPrimary), plain(textTertiary), plain(textTertiary)
-		if m.newSession.looks[f.dir] != FolderGone {
+		if m.reads.looks[f.dir] != FolderGone {
 			end.ink = plain(textTertiary)
 		}
 	}
@@ -456,7 +284,7 @@ func (m Model) startEnd(f startFolder, short bool) inkedText {
 		here, gone = hereShort, goneShort
 	}
 	switch {
-	case m.newSession.looks[f.dir] == FolderGone:
+	case m.reads.looks[f.dir] == FolderGone:
 		return inkedText{plain(stateDestructive), gone}
 	case f.here:
 		return inkedText{plain(textMuted), here}

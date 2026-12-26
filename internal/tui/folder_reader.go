@@ -1,6 +1,6 @@
 package tui
 
-// FolderReader reads the disk for the new-session card, always off the update
+// FolderReader reads the disk for the cards that offer folders, always off the update
 // loop: a mount that has gone can hold either read for good.
 type FolderReader interface {
 	// Look is what is at path.
@@ -21,8 +21,8 @@ const (
 	FolderUntold FolderLook = "untold"
 )
 
-// WithFolderReader reads the disk through r. Without it, the card offers only the
-// folders Portal knows of, and says of none that it has gone.
+// WithFolderReader reads the disk through r. Without it, the new-session card offers only
+// the folders Portal knows of, and says of none that it has gone.
 func WithFolderReader(r FolderReader) Option {
 	return func(m *Model) { m.folders = r }
 }

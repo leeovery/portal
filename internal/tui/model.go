@@ -228,8 +228,10 @@ type Model struct {
 	// is why any that failed did, until that has been told.
 	saves, starts []*underWay
 	failures      failures
-	// folders reads the disk for the new-session card.
+	// folders reads the disk for the cards that offer folders, and reads is what it
+	// has said since one of them was opened.
 	folders FolderReader
+	reads   folderReads
 	// command is what every session the picker makes runs, nil for a shell.
 	command []string
 

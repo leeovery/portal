@@ -73,6 +73,18 @@ func (t *typing) start(value string) {
 	t.opened = t.value()
 }
 
+// promptBox is a card's one line typed into, over the list it narrows, placeholder
+// standing in it while it is empty.
+func (p cardPen) promptBox(input textinput.Model, placeholder string) string {
+	row := p.row(p.room(), false)
+	row.put(bold(accentKey), filterPromptPrefix)
+	row.cells.WriteString(p.typed(input.Value(), input.Position(), p.room()-row.at, bold(accentPrimary)))
+	if input.Value() == "" {
+		row.put(plain(textSubtle), " "+placeholder)
+	}
+	return p.holds(ansi.Truncate(row.cells.String(), p.room(), ""))
+}
+
 // typingStep is what a message did to what is typed.
 type typingStep int
 

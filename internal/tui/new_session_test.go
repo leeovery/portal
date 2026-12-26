@@ -376,7 +376,7 @@ func TestReadsOfWhatIsTypedAreFewAtOnce(t *testing.T) {
 	for _, r := range "abcdefghijklmnopqrstuvwxyz" {
 		m, _ = pressKeys(m, press(r), tea.KeyPressMsg{Code: tea.KeyBackspace})
 	}
-	if got := len(m.newSession.askingTyped); got < 2 || got > mostAsked+1 {
+	if got := len(m.reads.askingTyped); got < 2 || got > mostAsked+1 {
 		t.Errorf("%d reads are under way at once, want some, and no more than %d", got, mostAsked+1)
 	}
 }

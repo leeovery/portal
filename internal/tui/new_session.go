@@ -11,8 +11,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// newSession is the card that starts a session: what is typed in it, what the
-// disk has said of the folders it offers, and the session it is starting.
+// newSession is the card that starts a session: what is typed in it, and the
+// session it is starting.
 type newSession struct {
 	input textinput.Model
 	// aliases are the folders the aliases name, each by the alias.
@@ -24,13 +24,6 @@ type newSession struct {
 	// which of them is highlighted, each told by its path.
 	offered offeredFolders
 	list    cardList
-
-	// looks is what is at each path asked after, and inside the folders in each
-	// folder read. asking and askingTyped are the reads that have yet to answer, of
-	// what is stored and of what is typed.
-	looks               map[string]FolderLook
-	inside              map[string][]string
-	asking, askingTyped map[string]bool
 
 	start startAsked
 	note  cardNote
@@ -75,8 +68,7 @@ func (m *Model) openNewSession(text string) {
 	input := stillInput()
 	input.Focus()
 	input.SetValue(text)
-	m.newSession = m.newSession.cleared()
-	m.newSession.input, m.newSession.asOf = input, m.agesTime()
+	m.newSession, m.reads = newSession{input: input, asOf: m.agesTime()}, m.reads.cleared()
 	m.newSession.list.ask()
 	m.readAliases()
 	m.openCard(modalNewSession)
@@ -96,11 +88,6 @@ func (m *Model) readAliases() {
 			m.newSession.aliases[name] = dir
 		}
 	}
-}
-
-// cleared is the card with nothing on it but the reads still to answer.
-func (s newSession) cleared() newSession {
-	return newSession{asking: s.asking, askingTyped: s.askingTyped}
 }
 
 func (m Model) updateNewSession(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -217,7 +204,7 @@ func (m *Model) settleNewSession(msg tea.Msg) tea.Cmd {
 	if i := m.startAt(offered.folders, l.at); i >= 0 {
 		l.at = offered.dirs[i]
 	}
-	m.settleList(l, offered.dirs, !m.typedPathUntold() && !m.projectsToCome(), m.newSessionView, msg)
+	m.settleList(l, offered.dirs, !m.typedPathUntold(m.newSession.input.Value()) && !m.projectsToCome(), m.newSessionView, msg)
 	return m.askFolders()
 }
 
@@ -232,7 +219,7 @@ func (m Model) newSessionView() cardView {
 func (m Model) newSessionCard(pen cardPen) card {
 	s, offered := m.newSession, m.offers()
 	c := card{
-		title: []inkedText{{bold(textPrimary), newSessionTitle}}, head: []string{m.newSessionBox(pen)},
+		title: []inkedText{{bold(textPrimary), newSessionTitle}}, head: []string{pen.promptBox(s.input, newSessionPlaceholder)},
 		most: mostStarts, keys: newSessionKeys,
 	}
 	if len(m.command) > 0 {
@@ -267,29 +254,11 @@ func oneLine(text string) string {
 	return strings.Join(strings.Fields(printed), " ")
 }
 
-func (m Model) newSessionBox(pen cardPen) string {
-	input := m.newSession.input
-	row := pen.row(pen.room(), false)
-	row.put(bold(accentKey), filterPromptPrefix)
-	row.cells.WriteString(pen.typed(input.Value(), input.Position(), pen.room()-row.at, bold(accentPrimary)))
-	if input.Value() == "" {
-		row.put(plain(textSubtle), " "+newSessionPlaceholder)
-	}
-	return pen.holds(ansi.Truncate(row.cells.String(), pen.room(), ""))
-}
-
 // nothingToStart says why the card offers no folder.
 func (m Model) nothingToStart() string {
-	path, isPath := m.typedPath()
-	switch look := m.newSession.looks[path]; {
-	case isPath && look == "":
-		return "Looking for that folder"
-	case isPath && look == FolderUntold:
-		return "Portal can't read that folder"
-	case isPath:
-		return "No folder there"
-	case m.newSession.input.Value() == "":
-		return ""
+	text := m.newSession.input.Value()
+	if why, isPath := m.nothingAtPath(text); isPath || text == "" {
+		return why
 	}
 	return "Nothing matches"
 }
