@@ -244,16 +244,20 @@ func (w *walk) requireKept(was, is frame) {
 // noteFold notes a session whose line folded away, taking the highlight to the
 // one it folded into: it goes back with the session.
 func (w *walk) noteFold(was, is frame) {
-	if was.high == is.high {
-		return
-	}
-	folds := func(id lineID) bool { return id.kind == lineGroup || id.kind == lineAsleep }
 	switch {
-	case !folds(is.high):
-		w.foldedIn = lineID{}
-	case was.high.kind == lineSession:
+	case w.foldedInto(was.high, is.high):
 		w.foldedIn = was.high
+	case !w.foldedInto(w.foldedIn, is.high):
+		w.foldedIn = lineID{}
 	}
+}
+
+// foldedInto is whether the session id is one of those line stands for.
+func (w *walk) foldedInto(id, line lineID) bool {
+	folds := line.kind == lineGroup || line.kind == lineAsleep
+	return folds && slices.ContainsFunc(w.sessionList.all, func(row SessionItem) bool {
+		return row.lineID() == id && foldKey(row.Place.Group) == line.key
+	})
 }
 
 // change is something elsewhere: up to three things at once.
@@ -487,9 +491,7 @@ func (w *walk) back(is frame) lineID {
 	if w.page == PageProjects {
 		return w.head
 	}
-	folded := is.high.kind == lineGroup || is.high.kind == lineAsleep
-	into := func(row SessionItem) bool { return row.lineID() == w.boxOn && foldKey(row.Place.Group) == is.high.key }
-	if folded && slices.ContainsFunc(w.sessionList.all, into) {
+	if w.foldedInto(w.boxOn, is.high) {
 		return is.high
 	}
 	return w.boxOn
@@ -608,6 +610,7 @@ func (w *walk) closes() {
 		w.send(previewStepSessionMsg{delta: 1 - 2*w.IntN(2)})
 		w.last.high = lineID{lineSession, w.preview.session}
 		w.put(w.last.high)
+		w.noteFold(*w.last, w.frame())
 		w.say("the preview goes on to %v", w.last.high)
 		return
 	case w.activePage == pagePreview:
