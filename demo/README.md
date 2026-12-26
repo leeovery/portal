@@ -28,7 +28,7 @@ demo/record.sh portal-cold loading    # the tapes named
 | `help-modal` | fixture `sessions-help` | 120 × 40 | `art/help-modal.webp`, a still: the keys, over the sessions |
 | `edit-project` | fixture `project-card` | 108 × 44 | `art/edit-project.webp`, a still: a project's card, its name, aliases and group |
 | `filtering` | fixture `sessions-finding` | 108 × 44 | `art/filtering.webp`, a still: the sessions found as a term is typed, those asleep among them |
-| `kill-confirm` | fixture `sessions-kill-confirm` | 120 × 40 | `art/kill-confirm.webp`, a still: a kill, asked to confirm |
+| `new-session` | fixture `new-session` | 108 × 44 | `art/new-session.webp`, a still: the card that starts a session, listing the folder it was opened from and then the projects |
 | `theme-panel` | fixture `theme-panel-open` | 120 × 40 | `art/theme-panel.webp`, a still: the theme panel over the sessions, its cursor on tokyo-night |
 
 A tape's art is named after it. `record.sh`'s `stills` list says which tapes are stills: every

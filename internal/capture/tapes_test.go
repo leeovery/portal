@@ -114,7 +114,7 @@ var held = map[string]holding{
 	"help-modal":        {plays: fixtureIn("sessions-help")},
 	"edit-project":      {plays: fixtureIn("project-card")},
 	"filtering":         {plays: fixtureIn("sessions-finding")},
-	"kill-confirm":      {plays: fixtureIn("sessions-kill-confirm")},
+	"new-session":       {plays: fixtureIn("new-session")},
 	"theme-panel":       {plays: fixtureIn("theme-panel-open")},
 }
 
