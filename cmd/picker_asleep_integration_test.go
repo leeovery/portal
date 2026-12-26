@@ -96,8 +96,9 @@ func TestPickerDiscardsAnAsleepSessionAgainstZmx(t *testing.T) {
 	if got := w.portal(t, "list", "--short"); got != "" {
 		t.Errorf("portal list = %q, want nothing left", got)
 	}
-	if body := hooksBody(t, w); strings.Contains(body, name) {
-		t.Errorf("hooks.json = %s, want %s's hook gone with it", body, name)
+	// The hook goes just after the entry.
+	if !harnesstest.PollUntil(t, attachSettle, 20*time.Millisecond, func() bool { return !strings.Contains(hooksBody(t, w), name) }) {
+		t.Errorf("hooks.json = %s, want %s's hook gone with it", hooksBody(t, w), name)
 	}
 	if _, err := os.Stat(mark); err == nil {
 		t.Error("the resume command of a discarded session ran")
