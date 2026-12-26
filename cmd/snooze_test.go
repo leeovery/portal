@@ -77,7 +77,7 @@ func assertSnoozed(t *testing.T, fake *backendtest.Fake, dir string) {
 	}
 }
 
-func TestPickerSnoozerAsksOfAnAgentThatIsOrMayBeAtWork(t *testing.T) {
+func TestPickerSnoozerTellsWhatIsAtWork(t *testing.T) {
 	program := thisProcess(t)
 	gone := program
 	gone.Started = gone.Started.Add(-time.Hour)
@@ -88,20 +88,20 @@ func TestPickerSnoozerAsksOfAnAgentThatIsOrMayBeAtWork(t *testing.T) {
 		name   string
 		staged agents.Records
 		of     tui.Session
-		want   bool
+		want   agents.Work
 	}{
-		{"at work", heard(programstatus.Working, program), tui.Session{Created: joinCreated, PID: 4242}, true},
-		{"asking, a part of it at work", agents.Records{"api-x7Kd9a": alsoSaying(heardRecord(programstatus.Blocked, joinCreated, program), programstatus.Working)}, tui.Session{Created: joinCreated, PID: 4242}, true},
-		{"finished, a part of it at work", agents.Records{"api-x7Kd9a": alsoSaying(heardRecord(programstatus.Done, joinCreated, program), programstatus.Working)}, tui.Session{Created: joinCreated, PID: 4242}, true},
-		{"at work, by a program yet to be told", agents.Records{"api-x7Kd9a": untraced(heardRecord(programstatus.Working, joinCreated, program))}, tui.Session{Created: joinCreated, PID: 4242}, true},
-		{"at work in a session made again since the row was read", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(-time.Minute), PID: 4100}, true},
-		{"of a creation the row doesn't give", heard(programstatus.Working, program), tui.Session{}, true},
-		{"asking", heard(programstatus.Blocked, program), tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"finished", heard(programstatus.Done, program), tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"idle", heard(programstatus.Idle, program), tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"gone, its pid another program's since", heard(programstatus.Working, gone), tui.Session{Created: joinCreated, PID: 4242}, false},
-		{"at work in an earlier session of the name", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(time.Minute), PID: 4243}, false},
-		{"none", nil, tui.Session{Created: joinCreated, PID: 4242}, false},
+		{"at work", heard(programstatus.Working, program), tui.Session{Created: joinCreated, PID: 4242}, agents.AtWork},
+		{"asking, a part of it at work", agents.Records{"api-x7Kd9a": alsoSaying(heardRecord(programstatus.Blocked, joinCreated, program), programstatus.Working)}, tui.Session{Created: joinCreated, PID: 4242}, agents.AtWork},
+		{"finished, a part of it at work", agents.Records{"api-x7Kd9a": alsoSaying(heardRecord(programstatus.Done, joinCreated, program), programstatus.Working)}, tui.Session{Created: joinCreated, PID: 4242}, agents.AtWork},
+		{"at work, by a program yet to be told", agents.Records{"api-x7Kd9a": untraced(heardRecord(programstatus.Working, joinCreated, program))}, tui.Session{Created: joinCreated, PID: 4242}, agents.WorkUntold},
+		{"at work in a session made again since the row was read", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(-time.Minute), PID: 4100}, agents.WorkUntold},
+		{"not answering, so of a creation the row doesn't give", heard(programstatus.Working, program), tui.Session{NotAnswering: true}, agents.WorkUntold},
+		{"asking", heard(programstatus.Blocked, program), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
+		{"finished", heard(programstatus.Done, program), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
+		{"idle", heard(programstatus.Idle, program), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
+		{"gone, its pid another program's since", heard(programstatus.Working, gone), tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
+		{"at work in an earlier session of the name", heard(programstatus.Working, program), tui.Session{Created: joinCreated.Add(time.Minute), PID: 4243}, agents.NotAtWork},
+		{"none", nil, tui.Session{Created: joinCreated, PID: 4242}, agents.NotAtWork},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			stageAgents(t, isolateStateDir(t), tc.staged)
@@ -109,8 +109,8 @@ func TestPickerSnoozerAsksOfAnAgentThatIsOrMayBeAtWork(t *testing.T) {
 			z := &pickerSnoozer{}
 			tc.of.Name = "api-x7Kd9a"
 
-			if got := z.Working(tc.of); got != tc.want {
-				t.Errorf("Working = %v, want %v", got, tc.want)
+			if got := z.Work(tc.of); got != tc.want {
+				t.Errorf("Work = %v, want %v", got, tc.want)
 			}
 		})
 	}
@@ -119,8 +119,8 @@ func TestPickerSnoozerAsksOfAnAgentThatIsOrMayBeAtWork(t *testing.T) {
 		if err := os.WriteFile(agents.Path(isolateStateDir(t)), []byte("{"), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if !(&pickerSnoozer{}).Working(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}) {
-			t.Error("Working = false, want true")
+		if got := (&pickerSnoozer{}).Work(tui.Session{Name: "api-x7Kd9a", Created: joinCreated, PID: 4242}); got != agents.WorkUntold {
+			t.Errorf("Work = %v, want it untold", got)
 		}
 	})
 }

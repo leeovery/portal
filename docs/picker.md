@@ -92,7 +92,7 @@ Portal remembers what you fold and hide. With no groups at all, everything is un
 
 ## Snoozing a session
 
-`z` on the sessions list [snoozes](sessions.md#snoozing-a-session) the highlighted session: it ends now and is asleep until you open it. It asks first only when the session's [agent says it is working](how-it-works.md#hearing-agents), which a snooze would stop, or when the session isn't answering, so Portal can't tell: `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. Leave the picker straight after `z` and Portal sees the snooze through first, saying so when it takes a while.
+`z` on the sessions list [snoozes](sessions.md#snoozing-a-session) the highlighted session: it ends now and is asleep until you open it. It asks first when the session's [agent says it is working](how-it-works.md#hearing-agents), or any part of it does, which a snooze would stop, and when Portal can't tell, as of a session that isn't answering: `y` snoozes it, and `Esc` leaves it running. Nothing saved is lost either way. The highlight moves to the next session, so pressing `z` again snoozes that one too. On a sleeping session `z` does nothing. Leave the picker straight after `z` and Portal sees the snooze through first, saying so when it takes a while.
 
 ## Killing a session
 

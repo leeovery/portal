@@ -352,7 +352,7 @@ func (m Model) viewSessionList() string {
 	case modalTaken:
 		return renderTakenModalOnClearedCanvas(m.takenSession.DisplayName(), m.takenBy, m.takenEnded, width, height, th, m.colourless)
 	case modalSnooze:
-		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, width, height, th, m.colourless)
+		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, m.pendingWork, width, height, th, m.colourless)
 	case modalRename:
 		return renderRenameModalOnClearedCanvas(m.renameInput, m.renameTarget.DisplayName(), width, height, th, m.colourless)
 	case modalEditProject:

@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/resolver"
@@ -170,22 +171,23 @@ type Model struct {
 	// asked for from inside the session, whose Esc attaches it again.
 	killFromInside bool
 	// killAsk is the session the kill key asked to kill, whose prompt opens
-	// as the first listing lands; empty once it has.
+	// as the list is first drawn; empty once it has.
 	killAsk string
 	// sessionSnoozer puts sessions to sleep, and snoozing holds the name of
 	// each it is putting to sleep now.
 	sessionSnoozer SessionSnoozer
 	snoozing       map[string]bool
 	// snoozeAsk is the session the snooze key asked to snooze, snoozed as the
-	// first listing lands; empty once it has.
+	// list is first drawn; empty once it has.
 	snoozeAsk string
-	// pendingSnooze is the session the snooze prompt asks about, and
-	// snoozeFromInside set while the snooze key asked, whose Esc attaches it
-	// again.
+	// pendingSnooze is the session the snooze prompt asks about, pendingWork what
+	// can be told of its work, and snoozeFromInside set while the snooze key asked,
+	// whose Esc attaches it again.
 	pendingSnooze    Session
+	pendingWork      agents.Work
 	snoozeFromInside bool
 	// takenAsk is the session another terminal took, whose modal opens as the
-	// first listing lands; empty once it has.
+	// list is first drawn; empty once it has.
 	takenAsk Taken
 	// takenSession is the session the taken modal shows, and takenBy where it
 	// went. watchingTaken is set while its preview, opened from the modal, is

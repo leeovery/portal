@@ -159,11 +159,11 @@ func (s *begunSnooze) over() bool {
 	}
 }
 
-// Working reports whether the picker is to ask before it snoozes s: its agent is
-// at work, which a snooze would cut short, or nothing can tell whether it is.
-func (*pickerSnoozer) Working(s tui.Session) bool {
+// Work is whether anything in s is at work, told of the row the picker shows.
+// One that isn't answering gives no creation, so nothing can tell of it.
+func (*pickerSnoozer) Work(s tui.Session) agents.Work {
 	work, _ := agentWork(s.Name, s.Created, s.PID)
-	return work != agents.NotAtWork
+	return work
 }
 
 // agentWork is whether the agent in the session name, created at created and

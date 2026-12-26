@@ -118,7 +118,15 @@ type fakeSnoozer struct {
 	working []string
 }
 
-func (f fakeSnoozer) Working(s tui.Session) bool { return slices.Contains(f.working, s.Name) }
+func (f fakeSnoozer) Work(s tui.Session) agents.Work {
+	switch {
+	case s.NotAnswering:
+		return agents.WorkUntold
+	case slices.Contains(f.working, s.Name):
+		return agents.AtWork
+	}
+	return agents.NotAtWork
+}
 
 func (f fakeSnoozer) Snooze(s tui.Session) (result func() error) {
 	for i := range f.lister.sessions {
