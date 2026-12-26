@@ -13,6 +13,7 @@ import (
 	"github.com/leeovery/portal/internal/log"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/saverhost"
+	"github.com/leeovery/portal/internal/snooze"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -24,7 +25,8 @@ const (
 	// its grace.
 	checkRun = saverhost.CreateCeiling + saverhost.RunGrace
 	// sweepRun is the sweep's reads of the saver session and of the listing
-	// the flags are judged by.
+	// the flags are judged by. A session it finds on an older build's resume
+	// panel it ends besides.
 	sweepRun = 2 * saverhost.ReadCeiling
 	// saverRun is the read of whether a saver runs; the judgement of one
 	// found, and the end of one Portal can't use; the listing of the sessions
@@ -51,31 +53,30 @@ const (
 	// commit.lock besides.
 	restoreSessionRun = saverhost.CreateCeiling + saverhost.RunGrace + saverhost.ReadCeiling +
 		max(saverhost.KillCeiling+saverhost.RunGrace, 2*lookup+backend.RecheckAfter)
-	// panelRun is the sweep's end of a session left waiting on an older
-	// build's resume panel. Its mark waits on commit.lock besides.
-	panelRun = saverhost.KillCeiling
 	// lockSlack covers what no bound does: pgrep and the proofs' ps calls,
 	// and the flag, latch and index files.
 	lockSlack = 15 * time.Second
 )
 
 // LockWait bounds the wait for bootstrap.lock while another bootstrap holds
-// it, given the entries sessions.json holds: the holder's longest run, which
-// ends at most that many sessions left waiting on a resume panel, looks each
-// up and restores at most that many, then retries those it couldn't make, with
-// lockSlack over. Each entry may wait on commit.lock twice besides its
-// session's restore: as the sweep marks it, and as the last listing records a
-// session it finds made after all, which the first pass recorded too when it
-// made that session first, its helper since dead. The retries are one term
-// however many there are: no try starts once restore.RetryBudget has run
-// out, so the last starts within it and runs past it: the retry's lookup,
-// then a session's restore. A holder still running past it all is stuck, and
-// the wait gives up rather than queue behind it.
-func LockWait(entries int) time.Duration {
+// it, given the entries sessions.json holds, and the sessions flagged as
+// waiting on an older build's resume panel: the holder's longest run, which
+// ends at most that many waiting, looks each entry up and restores at most
+// that many, then retries those it couldn't make, with lockSlack over. Each
+// entry may wait on commit.lock once besides its session's restore: as the last
+// listing records a session it finds made after all, which the first pass
+// recorded too when it made that session first, its helper since dead. The
+// retries are one term however many there are: no try starts once
+// restore.RetryBudget has run out, so the last starts within it and runs past
+// it: the retry's lookup, then a session's restore. A holder still running past
+// it all is stuck, and the wait gives up rather than queue behind it.
+func LockWait(entries, waiting int) time.Duration {
 	each := restoreSessionRun + commitlock.Bound()
 	retries := restore.RetryBudget + lookup + each
-	perEntry := panelRun + commitlock.Bound() + lookup + each + commitlock.Bound()
-	return checkRun + sweepRun + saverRun + commitlock.Bound() + restoreRun + hooks.LockBound() + time.Duration(entries)*perEntry + retries + lockSlack
+	perEntry := lookup + each + commitlock.Bound()
+	perWaiting := snooze.LockWait + snooze.HoldUnsaved()
+	return checkRun + sweepRun + saverRun + commitlock.Bound() + restoreRun + hooks.LockBound() +
+		time.Duration(entries)*perEntry + time.Duration(waiting)*perWaiting + retries + lockSlack
 }
 
 // LockNotice is how long a wait for bootstrap.lock goes unremarked.

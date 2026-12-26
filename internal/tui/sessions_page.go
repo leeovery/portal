@@ -20,8 +20,10 @@ type SessionsMsg struct {
 	// beforeRestore marks the listing the loading page opened with, which
 	// nothing but that page may take.
 	beforeRestore bool
-	// actionErr is the failure of the row action this listing follows.
-	actionErr error
+	// actionErr is the failure of the row action this listing follows, and
+	// actionDone what to say of one that didn't fail, if anything.
+	actionErr  error
+	actionDone string
 }
 
 const (
@@ -211,7 +213,7 @@ func (m Model) fetchSessionsCmd() tea.Cmd {
 // applySessionsMsg takes in a listing. One that fails before any answered ends
 // the picker; once one has, a failed one keeps the rows it gave and settles the
 // page as a success would. A row action's failure flashes over the listing's,
-// being the more useful of the two.
+// being the more useful of the two, and either over the action's own words.
 func (m Model) applySessionsMsg(msg SessionsMsg) (tea.Model, tea.Cmd) {
 	if msg.beforeRestore && m.activePage != PageLoading {
 		return m, nil
@@ -225,8 +227,11 @@ func (m Model) applySessionsMsg(msg SessionsMsg) (tea.Model, tea.Cmd) {
 		m.listed = true
 		cmd = m.applySessions(msg.Sessions)
 	}
-	if failure := cmp.Or(msg.actionErr, msg.Err); failure != nil {
+	switch failure := cmp.Or(msg.actionErr, msg.Err); {
+	case failure != nil:
 		cmd = tea.Batch(cmd, m.setFlash(failure.Error()))
+	case msg.actionDone != "":
+		cmd = tea.Batch(cmd, m.setInfoFlash(msg.actionDone))
 	}
 
 	// Behind a loading page only the listing taken after the restore settles the
@@ -331,7 +336,7 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		case isRuneKey(msg, "q"):
 			return m, tea.Quit
-		// Multi-select suppresses the row actions k/r/n/x — none compose with a
+		// Multi-select suppresses the row actions k/z/r/n/x — none compose with a
 		// marked set, and n would quit the picker, silently discarding it. The arms
 		// stay present so default-mode dispatch is unchanged.
 		case isRuneKey(msg, "k"):
@@ -339,6 +344,11 @@ func (m Model) updateSessionList(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			return m.handleKillKey()
+		case isRuneKey(msg, "z"):
+			if m.multiSelectMode {
+				return m, nil
+			}
+			return m.handleSnoozeKey()
 		case isRuneKey(msg, "r"):
 			if m.multiSelectMode {
 				return m, nil
@@ -419,6 +429,8 @@ func (m Model) viewSessionList() string {
 		return renderKillModalOnClearedCanvas(m.pendingKill, m.killFromInside, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
 	case modalTaken:
 		return renderTakenModalOnClearedCanvas(m.takenSession.DisplayName(), m.takenBy, m.takenEnded, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
+	case modalSnooze:
+		return renderSnoozeModalOnClearedCanvas(m.pendingSnooze, m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
 	case modalRename:
 		return renderRenameModalOnClearedCanvas(m.renameInput, m.renameTarget.DisplayName(), m.contentWidth(), m.contentHeight(), m.themeState.active, m.colourless)
 	case modalHelp:

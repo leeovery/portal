@@ -7,6 +7,7 @@ This page covers getting into a session: how `x` resolves what you type, the sea
 - [Aliases](#aliases)
 - [zoxide](#zoxide)
 - [Several sessions at once](#several-sessions-at-once)
+- [Snoozing a session](#snoozing-a-session)
 - [Inside a session](#inside-a-session)
 - [Labels](#labels)
 - [Keys in a session](#keys-in-a-session)
@@ -27,7 +28,7 @@ This page covers getting into a session: how `x` resolves what you type, the sea
 
 ### Sleeping sessions
 
-A session Portal has saved that isn't running is asleep. After a reboot, or a logout or crash that ended your sessions, that is all of them, but for those whose [resume hook is eager](resume.md#lazy-or-eager). A sleeping session stays, however long it sleeps and however often you reboot, until you open it or kill it. Nothing of it runs, so it isn't in `zmx list`.
+A session Portal has saved that isn't running is asleep. After a reboot, or a logout or crash that ended your sessions, that is all of them, but for those whose [resume hook is eager](resume.md#lazy-or-eager), which come back by themselves. One you [snooze](#snoozing-a-session) is asleep too. A sleeping session stays, however long it sleeps and however often you reboot, until you open it or kill it. Nothing of it runs, so it isn't in `zmx list`.
 
 It is in the picker, dimmed and marked `asleep`, and in `xctl list` after the running ones. `x <name>`, `-s <name>`, a glob, a [search](#searching-your-sessions) and the picker open it as they open any session. It is made again under its own name, in its last working directory, its scrollback is put back, and its [resume hook](resume.md) runs once your terminal is attached.
 
@@ -93,6 +94,22 @@ If any target resolves to nothing, or is a session that has gone or isn't answer
 
 The picker's [multi-select](picker.md#multi-select-and-new-windows) opens several from the list. When a window fails there, the picker stays open for you to try again.
 
+## Snoozing a session
+
+Snooze a session to end it now and come back to it later. `z` in the picker snoozes the highlighted session, and `Alt+Z` the one you're in, landing you in the picker. It ends there and then, freeing what it ran, and is [asleep](#sleeping-sessions) until you open it: under its own name and label, in the directory it was working in, with its scrollback and its [resume hook](resume.md). Nothing else wakes it, a restart included, even when its resume hook is [eager](resume.md#lazy-or-eager).
+
+- In the picker the highlight moves to the next session, and a line says it is done: `Snoozed api-x7Kd9a. Open it to bring it back.`
+- What runs in the session ends as it does when a terminal window is closed, by a hangup. Only its scrollback and its resume hook bring anything of it back.
+- If you had already left the [agent](resume.md#an-agents-conversations) its resume hook was for, the hook goes, and the session comes back as a shell in the directory you were in.
+- A session open in another terminal is snoozed all the same, and the Portal attached there exits to the shell, as when any session ends.
+- One that can't be snoozed runs on, and a line says why: it isn't answering, another terminal is opening it at that moment, or it is so new that Portal hasn't saved it yet.
+- One that was told to end and hasn't may still go to sleep, and the line says that instead.
+- One that stops answering before Portal has told it to end may have ended by itself, and the line says Portal couldn't tell.
+- Leave the picker straight after `z`, and Portal sees the snooze through before it goes on. One that failed by then is said as Portal exits, or in the picker when you're next back in it.
+- Opening a session as it is being snoozed waits for it to end, then brings it back.
+
+To end a session for good, kill it.
+
 ## Inside a session
 
 Portal runs `zmx attach` itself and stays running while you're attached, watching for [its own keys](#keys-in-a-session). Inside a session, Portal switches the terminal you typed in rather than attaching within it, so sessions never nest. When the session itself ends, Portal exits to the shell as plain `zmx attach` would.
@@ -105,15 +122,16 @@ A label takes any printable text, less any space around it. Only a label holding
 
 ## Keys in a session
 
-Portal stays running while you're attached, watching for three keys of its own. Everything else reaches the session untouched.
+Portal stays running while you're attached, watching for four keys of its own. Everything else reaches the session untouched.
 
 | Key | Action |
 |---|---|
 | `Alt+D` | Detach, back to the picker |
 | `Alt+Shift+D` | Detach, straight to the shell |
 | `Alt+Q` | Ask to kill the session: the picker opens on its kill prompt |
+| `Alt+Z` | [Snooze](#snoozing-a-session) the session, and go to the picker |
 
-On that prompt `y` kills the session and stays in the picker, `d` keeps it and stays in the picker, and `Esc` keeps it and goes back into it, so a stray `Alt+Q` costs a key, never a session. When Portal can't be sure the terminal still shows the session (a `zmx attach` typed inside it switched it), the picker opens without the prompt and says why.
+On that prompt `y` kills the session and stays in the picker, `d` keeps it and stays in the picker, and `Esc` keeps it and goes back into it, so a stray `Alt+Q` costs a key, never a session. When Portal can't be sure the terminal still shows the session (a `zmx attach` typed inside it switched it), the picker opens without the prompt, or without snoozing anything for `Alt+Z`, and says why.
 
 zmx's own `Ctrl+\` detaches too, and always to the shell. Portal detaches zmx through that key, so under Portal it can't be turned off: `ZMX_NO_DETACH_KEY` isn't honoured.
 
@@ -135,12 +153,12 @@ The terminal must send Option as Alt, or `Option+D` types `∂`:
 
 On terminals that send keys the older way, without the newer keyboard encoding:
 
-- With Caps Lock on, `Alt+D` arrives as `Alt+Shift+D` and detaches to the shell, and `Alt+Q` arrives as `Alt+Shift+Q` and reaches the session.
-- `Alt+<key>` is sent as Escape then the key. Over a slow link, an Escape typed just before a bound letter can arrive the same way and count as the Alt key: Escape then `q` opens the kill prompt.
+- With Caps Lock on, `Alt+D` arrives as `Alt+Shift+D` and detaches to the shell, and `Alt+Q` and `Alt+Z` arrive as `Alt+Shift+Q` and `Alt+Shift+Z` and reach the session.
+- `Alt+<key>` is sent as Escape then the key. Over a slow link, an Escape typed just before a bound letter can arrive the same way and count as the Alt key: Escape then `q` opens the kill prompt, and Escape then `z` snoozes the session. If that catches you in an editor, [bind snooze to another key](configuration.md#rebinding-the-attach-keys).
 
 ### Portal over ssh from a Portal session
 
-These keys act on the local session: the Portal you attached through catches them before ssh sees them, so a Portal on the remote machine gets none. Nothing is lost, since a detach only detaches and `Alt+Q` only asks. To drive the remote Portal's keys, bind other ones in the remote machine's `prefs.json`; the local Portal passes them through.
+These keys act on the local session: the Portal you attached through catches them before ssh sees them, so a Portal on the remote machine gets none. Nothing is lost, since a detach only detaches, `Alt+Q` only asks, and a session snoozed comes back as you open it. To drive the remote Portal's keys, bind other ones in the remote machine's `prefs.json`; the local Portal passes them through.
 
 ## One terminal at a time
 

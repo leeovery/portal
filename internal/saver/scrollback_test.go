@@ -306,6 +306,27 @@ func assertSaved(w *world, s backend.Session, transcript, screen string) {
 	}
 }
 
+// A poll every 5 s does nothing most of the time, and must cost next to
+// nothing: read once for each session, the index of many costs the square of
+// them.
+func TestPoll_WithNothingDueReadsTheIndexNoMoreForMoreSessions(t *testing.T) {
+	quiet := func(sessions int) float64 {
+		w := newWorld(t)
+		for i := range sessions {
+			w.live(fmt.Sprintf("s%02d", i), i)
+			w.fake.SetHistory(fmt.Sprintf("s%02d", i), []byte("the screen"))
+		}
+		w.poll()
+		return testing.AllocsPerRun(10, func() { w.poll() })
+	}
+
+	few, many := quiet(5), quiet(50)
+
+	if many > 20*few {
+		t.Errorf("a quiet poll makes %.0f allocations over 50 sessions and %.0f over 5, want them to grow with the sessions alone", many, few)
+	}
+}
+
 func TestPoll_SavesTheAlternateScreenApart(t *testing.T) {
 	t.Run("it goes to the creation's screen file, 0600, the transcript untouched", func(t *testing.T) {
 		w := newWorld(t)

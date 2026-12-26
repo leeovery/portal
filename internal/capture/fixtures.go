@@ -40,6 +40,9 @@ type Fixture struct {
 	// killAsk opens the picker as the kill key does from inside the session it
 	// names: on that session's kill prompt.
 	killAsk string
+	// working names the sessions whose agents are working, which a snooze asks
+	// about first.
+	working []string
 	// taken opens the picker as an attach another terminal took does: on the
 	// screen saying so.
 	taken tui.Taken
@@ -90,12 +93,15 @@ type Fixture struct {
 // and the faked ThemeSource — or the panel's open repaints the frame off
 // `--theme`.
 func (f *Fixture) Deps(th theme.Theme) tui.Deps {
+	// The picker's own, so a session a drawing snoozes is awake in the next.
+	lister := &fakeLister{sessions: slices.Clone(f.Lister.sessions)}
 	return tui.Deps{
 		Theme:         theme.ConstantNomination(th),
 		ThemeKeys:     f.themeKeys,
 		ThemeSource:   f.themeSource(th),
-		Lister:        f.Lister,
+		Lister:        lister,
 		Killer:        fakeKiller{},
+		Snoozer:       fakeSnoozer{lister: lister, working: f.working},
 		AskedKiller:   fakeKiller{},
 		Labeller:      fakeLabeller{},
 		Creator:       fakeCreator{},
@@ -181,6 +187,8 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsFilteringFixture,
 		sessionsKillConfirmFixture,
 		sessionsKillAskFixture,
+		sessionsSnoozeAskFixture,
+		sessionsSnoozedFixture,
 		sessionsTakenFixture,
 		sessionsTakenEndedFixture,
 		sessionsMultiSelectActiveFixture,
@@ -476,6 +484,28 @@ func sessionsKillAskFixture() *Fixture {
 	fx := sessionsByProjectLabelledFixture()
 	fx.name = "sessions-kill-ask"
 	fx.killAsk = "orchard-pipeline-Hq7wNe"
+	return fx
+}
+
+// The question z asks before it stops an agent at work, over a labelled row, so
+// the frame shows which of the session's names it asks about.
+func sessionsSnoozeAskFixture() *Fixture {
+	fx := sessionsByProjectLabelledFixture()
+	fx.name = "sessions-snooze-ask"
+	fx.initialCursor = "orchard-pipeline-Hq7wNe"
+	fx.working = []string{"orchard-pipeline-Hq7wNe"}
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
+	return fx
+}
+
+// A session just snoozed: the band saying so and how it comes back, its row
+// asleep, and the cursor on the next.
+func sessionsSnoozedFixture() *Fixture {
+	fx := sessionsByProjectLabelledFixture()
+	fx.name = "sessions-snoozed"
+	fx.initialCursor = "orchard-pipeline-Hq7wNe"
+	fx.captureKeys = []tea.KeyPressMsg{keyRune('z')}
+	fx.landsLastKeyRead = true
 	return fx
 }
 

@@ -40,6 +40,9 @@ var warnedNoBootTime atomic.Bool
 //   - A session whose hydrating flag is raised, or can't be looked for, has a
 //     restore its helper hasn't finished: no claim repays its entry, and a
 //     claim taking it over leaves it owed.
+//   - A session whose snoozing flag is raised, or can't be looked for, has a
+//     snooze under way: its kill may yet land, so nothing takes the snooze's
+//     mark back.
 //   - A name names refuses is refused. names is the backend's Create rule, so
 //     no entry is kept that restore could never make again. A nil names
 //     refuses every name: a caller that claims gives the backend's, and one
@@ -65,6 +68,7 @@ func claimRule(dir string, names func(name string) error, noBootTime func(error)
 	hydrating := func(name string) bool { return Hydrating.Raised(dir, name) }
 	return judgedByBoot(hydrating, noBootTime).
 		ReadingHydrating(hydrating).
+		ReadingSnoozing(func(name string) bool { return Snoozing.Raised(dir, name) }).
 		RefusingNames(names)
 }
 

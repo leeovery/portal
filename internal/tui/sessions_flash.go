@@ -39,9 +39,14 @@ func isActionableKey(msg tea.KeyPressMsg) bool {
 // setFlash raises text as a warning flash and returns the clear that takes it
 // down again, which every caller owes the program. The generation is bumped, for
 // an empty text too, so a clear of the flash before can't take down this one.
-func (m *Model) setFlash(text string) tea.Cmd {
+func (m *Model) setFlash(text string) tea.Cmd { return m.raiseFlash(bandWarning, text) }
+
+// setInfoFlash is setFlash for text that warns of nothing: what was done.
+func (m *Model) setInfoFlash(text string) tea.Cmd { return m.raiseFlash(bandInfo, text) }
+
+func (m *Model) raiseFlash(role noticeBandRole, text string) tea.Cmd {
 	m.flashGen++
-	m.flashText = text
+	m.flashText, m.flashRole = text, role
 	// Reset here so an unrelated message raised after a theme flash can't
 	// inherit its tier.
 	m.flashOrigin = flashOriginDefault

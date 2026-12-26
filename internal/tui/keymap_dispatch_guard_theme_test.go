@@ -292,6 +292,7 @@ func TestKeymapGuard_PageDescriptorsUnchanged(t *testing.T) {
 			"s core=true right=false destructive=false",
 			"n core=false right=false destructive=false",
 			"r core=false right=false destructive=false",
+			"z core=false right=false destructive=false",
 			"k core=false right=false destructive=true",
 			"q core=false right=false destructive=false",
 			"x core=true right=false destructive=false",

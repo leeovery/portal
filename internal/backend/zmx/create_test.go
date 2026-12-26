@@ -273,6 +273,7 @@ func (c creation) run(t *testing.T, dir, name string, up func()) createResult {
 		Hostname: func() (string, error) { return hostname, nil },
 	})
 	zmx.ShortenCeilings(b, c.probe)
+	zmx.RestoreKillCeiling(b)
 	if c.create != 0 {
 		zmx.ShortenCreateCeiling(b, c.create)
 	}

@@ -259,7 +259,7 @@ func (b *Backend) Kill(ctx context.Context, name string) error {
 	defer cancel()
 	c, s, err := b.open(ctx, name)
 	if err != nil {
-		return fmt.Errorf("kill session %q: %w", name, err)
+		return fmt.Errorf("kill session %q: %w", name, unsent(err))
 	}
 	defer func() { _ = c.Close() }()
 	if err := c.hangupAfter(tagKill); err != nil {
@@ -269,6 +269,15 @@ func (b *Backend) Kill(ctx context.Context, name string) error {
 		return fmt.Errorf("kill session %q: %w", name, errHungUp)
 	}
 	return nil
+}
+
+// unsent marks err, why a kill's connection couldn't be opened, as a kill never
+// sent, but for a session found gone.
+func unsent(err error) error {
+	if errors.Is(err, backend.ErrNoSuchSession) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", backend.ErrKillUnsent, err)
 }
 
 // Detach waits for the daemon to hang up: DetachAll answers nothing, but

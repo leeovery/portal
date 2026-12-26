@@ -143,6 +143,18 @@ type Model struct {
 	// killAsk is the session the kill key asked to kill, whose prompt opens
 	// as the first listing lands; empty once it has.
 	killAsk string
+	// sessionSnoozer puts sessions to sleep, and snoozing holds the name of
+	// each it is putting to sleep now.
+	sessionSnoozer SessionSnoozer
+	snoozing       map[string]bool
+	// snoozeAsk is the session the snooze key asked to snooze, snoozed as the
+	// first listing lands; empty once it has.
+	snoozeAsk string
+	// pendingSnooze is the session the snooze prompt asks about, and
+	// snoozeFromInside set while the snooze key asked, whose Esc attaches it
+	// again.
+	pendingSnooze    Session
+	snoozeFromInside bool
 	// takenAsk is the session another terminal took, whose modal opens as the
 	// first listing lands; empty once it has.
 	takenAsk Taken
@@ -246,6 +258,8 @@ type Model struct {
 	// stale tick from a replaced flash cannot early-clear the current message.
 	flashText string
 	flashGen  uint64
+	// flashRole is how the flash is drawn: a warning, or what was done.
+	flashRole noticeBandRole
 	// flashOrigin is the precedence tier: reset by setFlash and stamped only by
 	// setThemeFlash, so an unrelated message cannot inherit it.
 	flashOrigin flashOrigin
@@ -507,6 +521,8 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case takenReadMsg:
 		cmd := m.applyTakenRead(msg)
 		return m, cmd
+	case snoozedMsg:
+		return m.landSnoozed(msg)
 	case broughtBackMsg:
 		return m.landBroughtBack(msg)
 	case LoadingMinElapsedMsg:
@@ -658,8 +674,9 @@ func (m Model) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 // keyboard and the pointer.
 func (m Model) dispatchInput(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Until the first listing opens the kill key's prompt or a taken session's
-	// modal, or finds its session gone, a key would act on rows the user hasn't
-	// seen, Enter on the wrong one: typed ahead of the modal, it is dropped.
+	// modal, or snoozes the snooze key's session, or finds its session gone, a
+	// key would act on rows the user hasn't seen, Enter on the wrong one: typed
+	// ahead, it is dropped.
 	if keyMsg, isKey := msg.(tea.KeyPressMsg); isKey && m.landingPending() {
 		if keyIsCtrlC(keyMsg) {
 			return m, tea.Quit

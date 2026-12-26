@@ -63,7 +63,7 @@ func TestUpdate_Logging(t *testing.T) {
 			idx.SetScreen("e", "scrollback/e.screen")
 			idx.ClearScreen("g")
 			idx.RecordCwd("e", "/work/e")
-			idx.Owe("g")
+			idx.Owe("g", liveCreation)
 			return nil
 		})
 		if err != nil {
@@ -84,6 +84,7 @@ func TestUpdate_Logging(t *testing.T) {
 			{"clear-screen", "g", "", slog.LevelInfo},
 			{"record-cwd", "e", "/work/e", slog.LevelDebug},
 			{"set-owed", "g", "", slog.LevelInfo},
+			{"set-asleep", "g", "2026-11-04T10:00:00Z", slog.LevelInfo},
 		} {
 			rec := ofSession(t, sink.Records().Matching("sessions", want.op), want.session).Only(t, want.op)
 			logtest.AssertRecord(t, rec, logtest.RecordWant{Level: want.level, Msg: want.op, Component: "sessions", Op: want.op, Via: "tui"})

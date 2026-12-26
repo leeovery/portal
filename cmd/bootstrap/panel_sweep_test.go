@@ -28,8 +28,8 @@ func TestSweepStaleFlags_EndsWaitingSessions(t *testing.T) {
 			t.Fatalf("SweepStaleFlags: %v", err)
 		}
 
-		if !slices.Equal(w.slept, []string{"waiting"}) {
-			t.Errorf("put to sleep %v, want waiting alone: a session with no flag waits on nothing", w.slept)
+		if !slices.Equal(w.stopped, []string{"waiting"}) {
+			t.Errorf("stopped %v, want waiting alone: a session with no flag waits on nothing", w.stopped)
 		}
 		if got := w.raised(t, state.ResumePending); len(got) != 0 {
 			t.Errorf("resume-pending flags = %v, want none", got)
@@ -48,8 +48,8 @@ func TestSweepStaleFlags_EndsWaitingSessions(t *testing.T) {
 			t.Fatalf("SweepStaleFlags: %v", err)
 		}
 
-		if len(w.slept) != 0 {
-			t.Errorf("put to sleep %v, want none: its command is running", w.slept)
+		if len(w.stopped) != 0 {
+			t.Errorf("stopped %v, want none: its command is running", w.stopped)
 		}
 		if got := w.raised(t, state.ResumePending); len(got) != 0 {
 			t.Errorf("resume-pending flags = %v, want none", got)
@@ -66,7 +66,7 @@ func TestSweepStaleFlags_EndsWaitingSessions(t *testing.T) {
 			c.OnPanel = func(backend.Session) (bool, error) { return false, errBoom }
 		}},
 		{"one that can't be ended", answering("s"), func(c *FlagSweepCore) {
-			c.Sleep = func(context.Context, string) error { return errBoom }
+			c.Stop = func(context.Context, string) error { return errBoom }
 		}},
 	} {
 		t.Run(tc.name+" keeps its flag for the next bootstrap, warned of", func(t *testing.T) {
@@ -82,8 +82,8 @@ func TestSweepStaleFlags_EndsWaitingSessions(t *testing.T) {
 				t.Fatalf("SweepStaleFlags: %v", err)
 			}
 
-			if got := w.raised(t, state.ResumePending); !slices.Equal(got, []string{"s"}) || len(w.slept) != 0 {
-				t.Errorf("flags = %v, slept = %v; want the flag kept and nothing ended", got, w.slept)
+			if got := w.raised(t, state.ResumePending); !slices.Equal(got, []string{"s"}) || len(w.stopped) != 0 {
+				t.Errorf("flags = %v, stopped = %v; want the flag kept and nothing ended", got, w.stopped)
 			}
 			sink.Records().WithMessage("flag sweep: session left on its resume panel").AtExactLevel(slog.LevelWarn).Only(t, "the session left")
 		})

@@ -40,8 +40,11 @@ type openReadMsg struct {
 // the listing may be long out of date: a picker opened by a take lists its
 // sessions as the taking terminal's take detaches every client of the session,
 // its probe among them. With no reader to ask, it is refused on the listing's
-// word.
+// word. One being snoozed is left to end: an open would find it gone.
 func (m Model) openSession(name string) (tea.Model, tea.Cmd) {
+	if m.snoozing[name] {
+		return m, nil
+	}
 	if m.opensAtOnce(name) {
 		m.selected = name
 		return m, tea.Quit

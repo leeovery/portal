@@ -34,6 +34,11 @@ var (
 	// session that is held but not answering at all.
 	ErrTimeout = errors.New("backend did not answer in time")
 
+	// ErrKillUnsent is returned, wrapped, by a Kill that failed before it sent
+	// the session anything, so it can't land later. A Kill that failed any
+	// other way, but for ErrNoSuchSession, may have sent it.
+	ErrKillUnsent = errors.New("the kill was never sent")
+
 	// ErrHistoryUnavailable is returned, wrapped, by History when the backend
 	// answered without the session's screen. It is never a blank transcript.
 	ErrHistoryUnavailable = errors.New("session history unavailable")
@@ -355,7 +360,8 @@ type Backend interface {
 	// told it. It refuses a dir that is not absolute, and otherwise fails as
 	// Session does; on ErrTimeout the report may still land later.
 	ReportDir(ctx context.Context, name, dir string) error
-	// Kill ends the session. On ErrTimeout the kill may still land later.
+	// Kill ends the session. On ErrTimeout the kill may still land later, but
+	// for an error that is ErrKillUnsent too.
 	Kill(ctx context.Context, name string) error
 	// Detach detaches every client of the session. On ErrTimeout the detach
 	// may still land later.

@@ -230,7 +230,7 @@ func TestPoll_NeverRepaysASessionEndedSinceItsListing(t *testing.T) {
 	w.seed(entryOf(w.live("api", 1)), entryOf(w.live("web", 2)))
 	w.poll()
 	w.race.afterList = func() {
-		w.update(func(idx *sessionindex.Index) { idx.Owe("api") })
+		w.update(func(idx *sessionindex.Index) { idx.Owe("api", w.clock.now()) })
 		w.fake.Remove("api")
 	}
 

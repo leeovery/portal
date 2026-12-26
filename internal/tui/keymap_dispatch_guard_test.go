@@ -101,6 +101,13 @@ func TestSessionsDescriptorDispatchParity(t *testing.T) {
 			m = pressSession(t, m, tea.KeyPressMsg{Code: 'r', Text: "r"})
 			return m.modal == modalRename
 		}},
+		"z": {press: tea.KeyPressMsg{Code: 'z', Text: "z"}, honour: func(t *testing.T) bool {
+			m := sessionsGuardModel(t)
+			snoozer := &snoozerStub{}
+			m.sessionSnoozer = snoozer
+			m = pressSession(t, m, tea.KeyPressMsg{Code: 'z', Text: "z"})
+			return m.activePage == PageSessions && len(snoozer.asked) == 1
+		}},
 		"k": {press: tea.KeyPressMsg{Code: 'k', Text: "k"}, honour: func(t *testing.T) bool {
 			m := sessionsGuardModel(t)
 			m.sessionKiller = keymapParityKiller{}

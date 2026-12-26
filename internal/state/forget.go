@@ -15,10 +15,11 @@ var sessionsLogger = log.For("sessions")
 
 // Forget removes what Portal keeps beside each of entries, index entries as
 // they were before a write dropped them, in the state directory dir: its
-// session's hydrating flag, the scrollback and screen files the entry names,
-// and the session's resume hook. Run it under the commit lock the write that
-// removed the entries, or replaced them with another creation's, held, so no
-// claim, and so no hook set, lands between the write and the forgetting.
+// session's hydrating and snoozing flags, the scrollback and screen files the
+// entry names, and the session's resume hook. Run it under the commit lock the
+// write that removed the entries, or replaced them with another creation's,
+// held, so no claim, and so no hook set, lands between the write and the
+// forgetting.
 //
 // It takes the hooks lock but never commit.lock, so the order is commit.lock,
 // then the hooks lock. However many the entries, it waits on the hooks lock
@@ -41,22 +42,23 @@ func Forget(dir string, hookStore *hooks.Store, via string, entries ...sessionin
 			f.kept("files", err)
 		} else {
 			f.file("hydrating flag", Hydrating.path(dir, entry.Name))
+			f.file("snoozing flag", Snoozing.flag.path(dir, entry.Name))
 			f.named("scrollback", entry.ScrollbackFile, dir, entry, ScrollbackPath)
 			f.named("screen", entry.ScreenFile, dir, entry, ScreenPath)
 		}
 		forgets = append(forgets, f)
 	}
 	if hookStore != nil {
-		forgetHooks(hookStore, hookVia(via), forgets)
+		forgetHooks(hookStore, HookVia(via), forgets)
 	}
 	for _, f := range forgets {
 		f.log()
 	}
 }
 
-// hookVia is the hooks store's name for an index write's surface, its zero
+// HookVia is the hooks store's name for an index write's surface, its zero
 // Via, logged as absent, for a surface it has none for.
-func hookVia(via string) hooks.Via {
+func HookVia(via string) hooks.Via {
 	switch via {
 	case "cli":
 		return hooks.ViaCLI

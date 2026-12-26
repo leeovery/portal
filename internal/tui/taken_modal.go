@@ -82,11 +82,7 @@ func printableOf(s string) string {
 // by, when that is known. Enter takes it back, Space watches it, and Esc
 // goes to the picker. Once the session has ended, it says so instead.
 func takenModalSpec(name, by string, ended bool, th theme.Theme, colourless bool) destructiveConfirmSpec {
-	lines := wrappedLines(name, destructiveBodyWidth)
-	rows := make([]string, 0, len(lines))
-	for _, line := range lines {
-		rows = append(rows, headerStyle(th.AccentPrimary, th, colourless).Bold(true).Render(line))
-	}
+	rows := accentNameRows(name, th, colourless)
 	if ended {
 		return takenEndedSpec(rows, by, th, colourless)
 	}
@@ -102,6 +98,17 @@ func takenModalSpec(name, by string, ended bool, th theme.Theme, colourless bool
 		spec.consequence = takenByLead + by + takenByEnd
 	}
 	return spec
+}
+
+// accentNameRows is the session's name in a modal that destroys nothing: in the
+// accent, wrapped to the modal's width.
+func accentNameRows(name string, th theme.Theme, colourless bool) []string {
+	lines := wrappedLines(name, destructiveBodyWidth)
+	rows := make([]string, 0, len(lines))
+	for _, line := range lines {
+		rows = append(rows, headerStyle(th.AccentPrimary, th, colourless).Bold(true).Render(line))
+	}
+	return rows
 }
 
 // takenEndedSpec is the taken modal once its session has ended, the session
