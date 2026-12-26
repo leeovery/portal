@@ -200,6 +200,8 @@ func (c attachConnector) attachRunning(name string, listing runnerListing) (runn
 	listed, begun := cfg.Began, false
 	recorded := func() {}
 	defer func() { recorded() }()
+	var beside sync.WaitGroup
+	defer beside.Wait()
 	cfg.Began = func() {
 		begun = true
 		recorded = recordOpenedProject(attached, name)
@@ -208,6 +210,7 @@ func (c attachConnector) attachRunning(name string, listing runnerListing) (runn
 		}
 		c.acked()
 		look(name)
+		beside.Go(func() { openedSince(name) })
 		go c.awaitLead(attached, name, cfg.Confirm, release)
 	}
 	began := time.Now()
@@ -259,6 +262,7 @@ func (c attachConnector) leader(ctx context.Context, session string) string {
 func (c attachConnector) exec(name string, command backend.Command) error {
 	c.acked()
 	look(name)
+	openedSince(name)
 	c.left.write(c.cmd.Context())
 	untoldSnoozesOf(c.cmd).write(c.cmd.ErrOrStderr())
 	logExecHandoff(command.Argv)

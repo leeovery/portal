@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -205,6 +206,80 @@ func sessionsSnoozedFixture() *Fixture {
 	fx.captureKeys, fx.landsLastKeyRead = keysTyping("z"), true
 	return fx
 }
+
+// The box open over the list and what is typed in it finding a hidden group's
+// sessions, asleep ones among them.
+func sessionsFindingFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name, fx.projectStore = "sessions-finding", designedProjects("harbour")
+	fx.captureKeys = finding("harb")
+	return fx
+}
+
+func sessionsFindingPhoneFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.frame = "sessions-finding-phone", phoneSize
+	return fx
+}
+
+func sessionsFindingNothingFixture() *Fixture {
+	fx := sessionsFindingFixture()
+	fx.name, fx.captureKeys = "sessions-finding-nothing", finding("harbor")
+	return fx
+}
+
+// The first look at the list after a restart: every session asleep, those that
+// ran until then first. Its groups are those the picked frame has, drawn before
+// folders of one's own were a group.
+func sessionsRestartedFixture() *Fixture {
+	fx := sessionsByStateFixture()
+	fx.name = "sessions-restarted"
+	fx.Lister = &fakeLister{sessions: stoppedSessions(designedSessions())}
+	fx.projectStore.groups = slices.DeleteFunc(fx.projectStore.groups, func(g project.Group) bool { return g.Name == "personal" })
+	fx.projectStore.projects = slices.DeleteFunc(fx.projectStore.projects, func(p project.Project) bool { return p.Name == "relay" })
+	fx.stop = tui.Stop{At: time.Date(2026, time.December, 24, 8, 12, 0, 0, time.UTC), Restarted: true, Untold: true}
+	return fx
+}
+
+func sessionsRestartedPhoneFixture() *Fixture {
+	fx := sessionsRestartedFixture()
+	fx.name, fx.frame = "sessions-restarted-phone", phoneSize
+	return fx
+}
+
+// A restart the day before, with a session whose resume command is eager
+// running since.
+func sessionsRestartedEagerFixture() *Fixture {
+	fx := sessionsRestartedFixture()
+	fx.name = "sessions-restarted-eager"
+	fx.stop.At = fx.stop.At.Add(-day)
+	fx.initialCursor = "new look for settings"
+	eager := &fx.Lister.sessions[0]
+	eager.Asleep, eager.Slept, eager.Doing = false, tui.SleptSince, being(agents.Working, 2*time.Minute)
+	return fx
+}
+
+// A logout or a crash, which no machine's start dates.
+func sessionsStoppedFixture() *Fixture {
+	fx := sessionsRestartedFixture()
+	fx.name, fx.stop.Restarted = "sessions-stopped", false
+	return fx
+}
+
+// stoppedSessions is sessions once a stop has ended each that was running.
+func stoppedSessions(sessions []tui.Session) []tui.Session {
+	for i := range sessions {
+		sessions[i].Slept = tui.SleptAtStop
+		if sessions[i].Asleep {
+			sessions[i].Slept = tui.SleptBefore
+		}
+		sessions[i].Asleep = true
+	}
+	return sessions
+}
+
+// finding is the keys that open the box and type text in it.
+func finding(text string) []tea.KeyPressMsg { return append(keysTyping("/"), keysTyping(text)...) }
 
 // atWork is sessions doing what a few sessions are doing at any moment, each
 // for longer than the last: all but those that say otherwise themselves.

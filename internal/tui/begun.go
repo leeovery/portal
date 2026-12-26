@@ -20,6 +20,7 @@ type posture struct {
 	rows        int
 	multiSelect bool
 	warnings    int
+	untold      bool
 	flash       string
 	sessions    listPosture
 	projects    listPosture
@@ -40,6 +41,7 @@ func (m Model) posture() posture {
 		rows:        len(m.sessionList.VisibleItems()),
 		multiSelect: m.multiSelectMode,
 		warnings:    len(m.bufferedWarnings),
+		untold:      m.stop.Untold,
 		flash:       m.flashText,
 		sessions:    postureOf(m.sessionList),
 		projects:    postureOf(m.projectList),

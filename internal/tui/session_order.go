@@ -19,6 +19,9 @@ type arrangement struct {
 	all []SessionItem
 	// hidden are the groups left off the list, by name.
 	hidden []string
+	// sinceStop is whether any session listed ran until the sessions' last stop
+	// and has slept since.
+	sinceStop bool
 }
 
 // arrange puts rows in the order given, folded as folds has it, less the groups
@@ -35,6 +38,9 @@ func arrange(rows []SessionItem, order prefs.SessionListMode, folds folds, hidde
 		slices.SortStableFunc(shown, byRecency)
 		a.items = sessionItems(shown)
 	default:
+		if a.sinceStop = anyStopped(shown); a.sinceStop {
+			slices.SortStableFunc(shown, bySection)
+		}
 		a.items = sessionItems(shown)
 	}
 	return a

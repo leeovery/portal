@@ -49,11 +49,7 @@ func (m *Model) applyProjectListSize(width, height int) {
 	m.applyListSize(&m.projectList, width, height, reserved)
 }
 
-// Measured against the same entries, width and mode the render uses, so budget
-// and render agree exactly — blocked state included.
-func (m Model) projectFooterHeight(width int) int {
-	return lipgloss.Height(renderProjectsFooter(m.projectsHelpKeymap(), width, m.themeState.active, m.colourless))
-}
+func (m Model) projectFooterHeight(width int) int { return m.chromeAt(width).projectFooter }
 
 // Measured off renderProjectBandSlot — the same block viewProjectList composes —
 // so the reserved rows are by construction what is inserted.
@@ -68,7 +64,7 @@ func (m Model) projectBandHeight() int {
 // Always replace the catalog through this, or the derived index goes stale.
 func (m *Model) setCatalog(c project.Catalog) {
 	m.catalog = c
-	m.projectIndex = project.NewIndexBy(c, m.keyOf)
+	m.places.index = project.NewIndexBy(c, keyedBy(m.dirKeys))
 }
 
 func (m Model) loadProjects() tea.Cmd {

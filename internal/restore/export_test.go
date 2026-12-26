@@ -11,7 +11,12 @@ import (
 // state's claim rule reads from the kernel, so a unit test holds on any host.
 func JudgeByBoot(r *Restorer, booted time.Time) {
 	r.claimRule = func(string) sessionindex.Rule { return sessionindex.NewRule(booted, nil) }
+	r.bootTime = func() time.Time { return booted }
 }
+
+// InBoot has r take id for the current boot's, empty for a kernel that keeps
+// none.
+func InBoot(r *Restorer, id string) { r.bootID = func() string { return id } }
 
 // SleepWith has r wait through sleep in place of a timer, a wait whose
 // context has ended returning its cause once sleep returns.

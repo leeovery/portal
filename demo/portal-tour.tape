@@ -42,7 +42,7 @@ Type "s"
 Sleep 1950ms
 Type "s"
 Sleep 1450ms
-# The filter, a fuzzy term typed, then cleared.
+# Finding: a term typed, then cleared.
 Type "/"
 Sleep 200ms
 Type "sync"

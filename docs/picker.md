@@ -1,11 +1,11 @@
 # The picker
 
-This page covers the TUI that `x` opens: its keys, the session list and its three orders, filtering, snoozing and killing a session, the Projects page, groups, the scrollback preview, and multi-select with its new windows.
+This page covers the TUI that `x` opens: its keys, the session list and its three orders, finding a session, snoozing and killing a session, the Projects page, groups, the scrollback preview, and multi-select with its new windows.
 
 - [Keys](#keys)
 - [Mouse and touch](#mouse-and-touch)
 - [The session list](#the-session-list)
-- [Filtering](#filtering)
+- [Finding a session](#finding-a-session)
 - [Snoozing a session](#snoozing-a-session)
 - [Killing a session](#killing-a-session)
 - [Projects](#projects)
@@ -27,8 +27,8 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 | `Ctrl+↑` / `Ctrl+↓` | Move a screenful |
 | `Enter` | Attach to / open the highlighted session |
 | `Space` | Preview scrollback of highlighted session (sessions list only) |
-| `/` | Filter mode (fuzzy search) |
-| `s` | Change the [order](#the-session-list): by state, by group, most recent (sessions list only; not while filtering) |
+| `/` | [Find a session](#finding-a-session), or filter the projects |
+| `s` | Change the [order](#the-session-list): by state, by group, most recent (sessions list only; not while finding) |
 | `→` | [By group](#by-group), fold or open the group, or its sleeping sessions (sessions list only) |
 | `h` | By group, hide the group (sessions list only) |
 | `g` | Show hidden groups again, offered while one is hidden (sessions list only) |
@@ -42,7 +42,7 @@ The lists move with the **arrows only**, with no vim or page-jump aliases; the [
 | `d` | Delete the highlighted project, after a confirmation (Projects only) |
 | `n` | New session at the current directory's git root |
 | `?` | Show the current page's keys |
-| `q` / `Esc` | Quit (`Esc` clears an active filter first) |
+| `q` / `Esc` | Quit (`Esc` first clears what you're finding by, or a [restart's band](#after-a-restart)) |
 
 ## Mouse and touch
 
@@ -76,6 +76,14 @@ The list follows your sessions while it is open: a row changes its mark, and mov
 
 Opening a session that sleeps brings it back, alone or among those marked with `m`. If it can't be brought back, the list stays and says why. Opening one that isn't answering asks it again. If it still doesn't answer, nothing opens, and the picker says so.
 
+### After a restart
+
+After your Mac restarts, your sessions are [asleep](sessions.md#sleeping-sessions), and a band says when it restarted. The first session you open, in any picker, takes the band down for good. So does `Esc`.
+
+By state then leads with **Running before the restart**: the sessions the restart stopped, those that were asking you something first, each saying what it was doing. Those asleep already are under **Asleep before that**. The headings go once you have opened, or killed, every session the restart stopped. Another restart begins again: those you hadn't opened by then are among the ones asleep before it. One that found nothing running leaves the list as it was, still saying what the restart before it stopped.
+
+After a logout or a crash that ended your sessions, the band says when they stopped, and the heading is **Running before they stopped**.
+
 ### By group
 
 A group's heading counts its sessions in each state. Its sleeping sessions are folded into one line under the others, `z 9 asleep`.
@@ -86,9 +94,21 @@ A group's heading counts its sessions in each state. Its sleeping sessions are f
 
 Portal remembers what you fold and hide. With no groups at all, everything is under `no group`, with a hint on making one.
 
-## Filtering
+## Finding a session
 
-`/` opens the filter on the sessions list or the Projects page. It is fuzzy: the letters you type can match scattered, and the list narrows as you type. A session matches on its label, its name and its recorded directory, though its row shows only the label and where it lives. A project matches on its name, not its path. `Esc` clears an active filter before it quits. While nothing matches, the keys go on typing into the filter, however you came to it. The headings step aside while the filter is active, and return when it clears. [`x /term`](sessions.md#searching-your-sessions) is the stricter search from the command line.
+`/` on the sessions list opens a box where the orders were, and the list narrows to the sessions that hold what you type, whatever its case, in their label, name, directory, project or group. The matches are one list in the order of by state, sleeping sessions and hidden groups' among them, each saying where it lives. The top right counts them, as `14 of 40`.
+
+| Key | Action |
+|---|---|
+| `↑` / `↓`, `Ctrl+↑` / `Ctrl+↓` | Move over the matches, while the letters go on typing |
+| `Enter` | Open the highlighted match |
+| `Tab` | Hand the keys back to the list, so `Space`, `z`, `k` and the rest work on the matches; `/` goes back to the box |
+| `Esc` | Clear it, back to the list as it was |
+| `?` | Show the page's keys |
+
+In [multi-select](#multi-select-and-new-windows) `Enter` hands the keys back too, for the matches to be marked. While nothing matches, the keys go on typing into the box, however you came to it. [`x /term`](sessions.md#searching-your-sessions) and `x -f <text>` open the picker finding by that text, the keys the list's.
+
+`/` on the Projects page filters the projects by name instead, as you type. It is fuzzy: the letters can match scattered. `Enter` keeps the filter, and `Esc` clears it.
 
 ## Snoozing a session
 

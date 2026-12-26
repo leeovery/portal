@@ -2,13 +2,13 @@ package tui
 
 import (
 	"slices"
+	"strings"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/list"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/prefs"
-	"github.com/leeovery/portal/internal/resolver"
 )
 
 // sessionList is the sessions page's list: the sessions as arranged, a cursor
@@ -19,13 +19,14 @@ type sessionList struct {
 	arrangement
 	// matches is what a filter found, in place of the items while it has text.
 	matches []list.Item
-	filter  sessionFilter
 	input   textinput.Model
 	state   list.FilterState
-	// resting is what the cursor was on as the filter's box opened, which it
-	// goes back to if nothing comes of it.
-	resting lineID
-	cursor  int
+	// began is what the cursor was on as the filter began, and chosen the match the
+	// user last left it on, by an arrow in the filter's box or as that opened again,
+	// none for none. The cursor goes back to chosen, else to began, once the filter is
+	// taken away.
+	began, chosen lineID
+	cursor        int
 	// away is the session the cursor is on the line of only because it is folded
 	// into it, which it goes back to once that is in view, until the user moves.
 	away lineID
@@ -35,11 +36,8 @@ type sessionList struct {
 	keys          list.KeyMap
 }
 
-// sessionFilter is those of rows that query finds, in the order they are in.
-type sessionFilter func(query string, rows []SessionItem) []SessionItem
-
 func newSessionList(items []list.Item) sessionList {
-	l := sessionList{filter: fuzzyFilter, input: stillInput(), keys: list.DefaultKeyMap()}
+	l := sessionList{input: stillInput(), keys: list.DefaultKeyMap()}
 	pinArrowOnlyNav(&l.keys)
 	for _, item := range items {
 		if row, ok := item.(SessionItem); ok {
@@ -58,35 +56,6 @@ func stillInput() textinput.Model {
 	styles.Cursor.Blink = false
 	input.SetStyles(styles)
 	return input
-}
-
-func fuzzyFilter(query string, rows []SessionItem) []SessionItem {
-	targets := make([]string, len(rows))
-	for i, row := range rows {
-		targets[i] = row.FilterValue()
-	}
-	var found []SessionItem
-	for _, rank := range list.UnsortedFilter(query, targets) {
-		found = append(found, rows[rank.Index])
-	}
-	return found
-}
-
-// containing finds the sessions whose label, name or recorded directory holds
-// term, for as long as the query is still term. Any other is fuzzyFilter's.
-func containing(term string) sessionFilter {
-	return func(query string, rows []SessionItem) []SessionItem {
-		if query != term {
-			return fuzzyFilter(query, rows)
-		}
-		var found []SessionItem
-		for _, row := range rows {
-			if resolver.MatchesSearchTerm(row.Home, term, row.Session.SearchSubject()) {
-				found = append(found, row)
-			}
-		}
-		return found
-	}
 }
 
 // lineID is what a line of the list stands for however the list moves: a
@@ -128,9 +97,12 @@ func (l sessionList) VisibleItems() []list.Item {
 	return l.items
 }
 
-// searching is whether the filter has text, so its matches show in place of
+// query is what the filter finds by: its text, the spaces about it no part.
+func (l sessionList) query() string { return strings.TrimSpace(l.input.Value()) }
+
+// searching is whether the filter has a query, so its matches show in place of
 // the list.
-func (l sessionList) searching() bool { return l.state != list.Unfiltered && l.input.Value() != "" }
+func (l sessionList) searching() bool { return l.state != list.Unfiltered && l.query() != "" }
 
 func (l sessionList) byGroup() bool { return l.order == prefs.ModeByGroup && !l.searching() }
 
@@ -222,15 +194,15 @@ func (l sessionList) find(id lineID) int {
 // relist gives the list its sessions arranged again. Rows that were in view stay
 // where they were on screen, as far as they can, and hold keeps the cursor on
 // what it was on, or, once that has gone, on the nearest after it still there,
-// else the last. Without hold, from an empty list, or with a filter still being
-// typed, no one has chosen a row, so the cursor goes to the first.
+// else the last. Without hold, or from an empty list, no one has chosen a row,
+// so the cursor goes to the first.
 func (l *sessionList) relist(next arrangement, hold bool) {
 	was, held := l.lines(), l.fromCursor()
 	reordered := next.order != l.order
 	l.arrangement = next
 	l.runFilter()
 	l.focusUnmatched()
-	if !hold || len(held) == 0 || l.SettingFilter() && l.searching() {
+	if !hold || len(held) == 0 {
 		l.selectFirst()
 		return
 	}
@@ -263,7 +235,7 @@ func (l sessionList) fromCursor() []lineID {
 func (l *sessionList) runFilter() {
 	l.matches = nil
 	if l.searching() {
-		l.matches = sessionItems(l.filter(l.input.Value(), l.all))
+		l.matches = sessionItems(findIn(l.all, l.query()))
 	}
 }
 
@@ -283,7 +255,7 @@ func (l *sessionList) focusFilter() {
 
 // filterTo filters the list to text, in the state given.
 func (l *sessionList) filterTo(text string, state list.FilterState) {
-	l.resting = l.held()
+	l.began, l.chosen = l.held(), lineID{}
 	l.input.SetValue(text)
 	if state == list.Filtering {
 		l.focusFilter()
@@ -294,29 +266,46 @@ func (l *sessionList) filterTo(text string, state list.FilterState) {
 	l.selectFirst()
 }
 
-// applyFilter hands the keys back to the list, filtered to the box's text; to
-// no text, it is not filtered at all.
+// applyFilter hands the keys back to the list, filtered to the query; with
+// none, it is not filtered at all.
 func (l *sessionList) applyFilter() {
 	l.input.Blur()
 	l.state = list.FilterApplied
-	if l.input.Value() == "" {
+	if l.query() == "" {
+		l.input.Reset()
 		l.state = list.Unfiltered
 	}
 }
 
-// ResetFilter shows the whole list again, the cursor on the match it was on, or
-// where it was before the box opened when none had been chosen.
+// ResetFilter shows the whole list again.
 func (l *sessionList) ResetFilter() {
-	back := l.resting
-	if l.state == list.FilterApplied {
-		back = idOf(l.SelectedItem())
-	}
+	l.chosen = l.leftOn()
 	l.input.Reset()
 	l.input.Blur()
-	l.state, l.matches, l.resting = list.Unfiltered, nil, lineID{}
+	l.state, l.matches = list.Unfiltered, nil
 	l.offset = 0
-	if !l.moveTo(back) {
+	l.goBack()
+}
+
+// leftOn is the match the user left the cursor on, none where they have only typed.
+func (l sessionList) leftOn() lineID {
+	if l.state == list.FilterApplied {
+		return idOf(l.SelectedItem())
+	}
+	return l.chosen
+}
+
+// goBack puts the cursor, the filter taken away, where the user last had it.
+func (l *sessionList) goBack() {
+	if !l.moveTo(l.chosen) && !l.moveTo(l.began) {
 		l.selectFirst()
+	}
+}
+
+// noteChosen notes what an arrow has just stepped to in the box, if it is open.
+func (l *sessionList) noteChosen() {
+	if l.SettingFilter() && l.SelectedItem() != nil {
+		l.chosen = l.held()
 	}
 }
 
@@ -336,38 +325,11 @@ func (l sessionList) Update(msg tea.Msg) (sessionList, tea.Cmd) {
 			l.ResetFilter()
 		}
 	case key.Matches(pressed, l.keys.Filter):
-		l.resting = l.held()
+		l.chosen = l.leftOn()
+		if l.state == list.Unfiltered {
+			l.began, l.chosen = l.held(), lineID{}
+		}
 		l.focusFilter()
 	}
 	return l, nil
-}
-
-func (l sessionList) updateFilter(msg tea.Msg) (sessionList, tea.Cmd) {
-	if pressed, ok := msg.(tea.KeyPressMsg); ok {
-		switch {
-		case key.Matches(pressed, l.keys.CancelWhileFiltering):
-			l.ResetFilter()
-			return l, nil
-		case key.Matches(pressed, l.keys.AcceptWhileFiltering) && l.input.Value() != "":
-			if len(l.matches) == 0 {
-				l.ResetFilter()
-			} else {
-				l.applyFilter()
-			}
-			return l, nil
-		}
-	}
-	was := l.input.Value()
-	var cmd tea.Cmd
-	l.input, cmd = l.input.Update(msg)
-	if l.input.Value() == was {
-		return l, cmd
-	}
-	l.runFilter()
-	if l.searching() {
-		l.selectFirst()
-	} else if !l.moveTo(l.resting) {
-		l.selectFirst()
-	}
-	return l, cmd
 }

@@ -255,7 +255,7 @@ func TestAFilterFindsWhatIsFoldedOrHidden(t *testing.T) {
 	m.sessionList.moveTo(lineID{lineGroup, "acme"})
 	m, _ = pressKeys(m, keyRight)
 	m.SetSessionListFilter("a")
-	if got, want := itemsOf(m.sessionList.VisibleItems()), "banner draft schema chart scratch mast"; got != want {
+	if got, want := itemsOf(m.sessionList.VisibleItems()), "banner draft schema chart ledger hero scratch mast dock"; got != want {
 		t.Errorf("the filter finds %q, want %q", got, want)
 	}
 	if row := rowWith(t, m, "chart"); !strings.Contains(row, "Lumen/app") || !strings.Contains(row, "working") {
