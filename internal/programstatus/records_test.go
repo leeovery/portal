@@ -169,9 +169,10 @@ func TestRecordsKeepWhenEachStateBegan(t *testing.T) {
 	assertRoot(t, r, programstatus.Working, 120)
 }
 
-func TestRecordsTakeEachDoneForANewFinish(t *testing.T) {
-	r := recorded(report(programstatus.Done, ""), report(programstatus.Done, ""))
-	assertRoot(t, r, programstatus.Done, 1)
+func TestRecordsTakeEachEndForANewOne(t *testing.T) {
+	for _, ended := range []programstatus.State{programstatus.Done, programstatus.Error} {
+		assertRoot(t, recorded(report(ended, ""), report(ended, "")), ended, 1)
+	}
 }
 
 // What says nothing new is worth no write.
@@ -184,7 +185,8 @@ func TestRecordsTellWhatIsNew(t *testing.T) {
 	}{
 		{"a state said again", report(programstatus.Working, ""), false},
 		{"done said again", report(programstatus.Done, "a"), true},
-		{"another state", report(programstatus.Blocked, "a"), true},
+		{"another state", report(programstatus.Error, "a"), true},
+		{"an error said again", report(programstatus.Error, "a"), true},
 		{"another record", report(programstatus.Working, "b"), true},
 		{"a clear of one held", report(programstatus.Clear, "b"), true},
 		{"a clear of one not held", report(programstatus.Clear, "b"), false},
@@ -198,16 +200,16 @@ func TestRecordsTellWhatIsNew(t *testing.T) {
 }
 
 func TestRecordsGiveWay(t *testing.T) {
-	t.Run("the first program takes what it hadn't finished", func(t *testing.T) {
-		r := recorded(report(programstatus.Working, "a"), report(programstatus.Blocked, "b"), report(programstatus.Done, "c"), report(programstatus.Idle, "d"))
-		r.GiveWay(second(3))
+	t.Run("the first program takes all but what it finished and what stopped it", func(t *testing.T) {
+		r := recorded(report(programstatus.Working, "a"), report(programstatus.Blocked, "b"), report(programstatus.Done, "c"), report(programstatus.Error, "d"), report(programstatus.Idle, "e"))
+		r.GiveWay(second(4))
 
-		assertHolds(t, r, programstatus.Done, programstatus.Idle)
-		if !r[0].Left || r[1].Left {
-			t.Errorf("held %+v, want what was done alone left by the program before", r)
+		assertHolds(t, r, programstatus.Done, programstatus.Error, programstatus.Idle)
+		if len(r) != 3 || !r[0].Left || !r[1].Left || r[2].Left {
+			t.Fatalf("held %+v, want what was done and what failed alone left by the program before", r)
 		}
-		if finished := r[0].Since; !finished.Equal(second(2)) {
-			t.Errorf("it finished at %v, want %v as before", finished, second(2))
+		if finished, failed := r[0].Since, r[1].Since; !finished.Equal(second(2)) || !failed.Equal(second(3)) {
+			t.Errorf("it finished at %v and failed at %v, want %v and %v as before", finished, failed, second(2), second(3))
 		}
 	})
 
@@ -217,13 +219,15 @@ func TestRecordsGiveWay(t *testing.T) {
 		assertRoot(t, r, programstatus.Working, 1)
 	})
 
-	t.Run("what the second finished is its own, though the first had finished it too", func(t *testing.T) {
-		r := recorded(report(programstatus.Done, ""), report(programstatus.Done, ""))
-		r.GiveWay(second(1))
-		if root := root(r); root.Left || !root.Since.Equal(second(1)) {
-			t.Errorf("the root record = %+v, want it finished by the second at %v", root, second(1))
-		}
-	})
+	for _, ended := range []programstatus.State{programstatus.Done, programstatus.Error} {
+		t.Run("how the second's work ended is its own, though the first's ended so too, in "+ended.String(), func(t *testing.T) {
+			r := recorded(report(ended, ""), report(ended, ""))
+			r.GiveWay(second(1))
+			if root := root(r); root.Left || !root.Since.Equal(second(1)) {
+				t.Errorf("the root record = %+v, want the second's own, of %v", root, second(1))
+			}
+		})
+	}
 }
 
 // Records replayed on a plain map keep in step with what Records holds.

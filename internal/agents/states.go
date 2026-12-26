@@ -140,12 +140,12 @@ type Sessions struct {
 }
 
 // Doing judges the session name, created at created and running pid, as it
-// stands now. What its agent finished counts until somebody looks at the
-// session, and is idle from then. Anything else counts only while the program
-// known to have reported it runs, since one that is killed says nothing more. Of
-// what counts, one blocked anywhere asks, since it waits on the user whatever
-// goes on around it; then the root record, the program's own, speaks for its
-// parts; and with none, what presses the most.
+// stands now. What is said counts while the program known to have reported it
+// runs, since one that is killed says nothing more, and how work ended, done or
+// in an error, until somebody looks at the session as well. A finish is idle
+// from the look. Of what counts, one blocked anywhere asks, since it waits on
+// the user whatever goes on around it; then the root record, the program's own,
+// speaks for its parts; and with none, what presses the most.
 func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 	held, ok := s.records.Of(name, created, pid)
 	if !ok {
@@ -174,11 +174,12 @@ func (s Sessions) judged(name string, held Record, stands func(programstatus.Rec
 	var blocked, root, parts Doing
 	for _, said := range held.Said {
 		doing := Doing{Mark: marks[said.State], Since: said.Since}
-		if doing.Mark == Finished && !looked.Before(said.Since) {
+		seen := !looked.Before(said.Since)
+		if doing.Mark == Finished && seen {
 			doing = Doing{Mark: Idle, Since: looked}
 		}
 		switch {
-		case doing.Mark != Finished && !stands(said):
+		case !stands(said) && (seen || !said.State.Ended()):
 		case said.State == programstatus.Blocked:
 			blocked = blocked.or(doing)
 		case said.ID == "" && !said.Left:
