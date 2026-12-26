@@ -93,6 +93,7 @@ func newWorld(t *testing.T) *world {
 	}
 	other := backend.Session{Name: "web-Qm3pLz", Answered: true, Dir: "/srv/web", PID: 5151, Created: created}
 	w.fake = backendtest.New(w.live, other)
+	w.fake.Now = func() time.Time { return w.clock }
 	w.fake.SetHistory(work, []byte(earlier))
 	w.hooks, _ = hookstest.StageStore(t, hookstest.Staging{Entries: map[string]string{work: resume, other.Name: "vim"}})
 	w.points = &points{Fake: w.fake, on: map[step]func(){}}

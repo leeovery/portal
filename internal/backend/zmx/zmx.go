@@ -78,7 +78,9 @@ type Backend struct {
 	environ  func() []string
 	hostname func() (string, error)
 	booted   func() (time.Time, error)
-	limits   ceilings
+	// now is the clock a session's age is told by.
+	now    func() time.Time
+	limits ceilings
 	// processes is the process table AttachClients, holders and EndDaemon
 	// read.
 	processes processTable
@@ -102,6 +104,7 @@ func New(cfg Config) (*Backend, error) {
 		environ:     cfg.Environ,
 		hostname:    cfg.Hostname,
 		booted:      cfg.BootTime,
+		now:         time.Now,
 		limits:      defaultCeilings,
 		processes:   systemProcesses,
 		stat:        os.Stat,

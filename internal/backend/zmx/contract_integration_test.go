@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,6 +33,7 @@ type zmxSubject struct {
 	t       *testing.T
 	b       *zmx.Backend
 	current string
+	now     time.Time
 }
 
 func (s *zmxSubject) Backend() backend.Backend {
@@ -46,6 +48,7 @@ func (s *zmxSubject) Backend() backend.Backend {
 		},
 	})
 	zmx.ShortenCeilings(b, contractCeiling)
+	zmx.FakeNow(b, s.now)
 	return b
 }
 
@@ -103,6 +106,15 @@ func (s *zmxSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	return backend.Session{Name: name, Answered: true, Dir: realDir(t, made)}
 }
 
+// HoldRecordingNone has the session told a path too long for zmx's record.
+func (s *zmxSubject) HoldRecordingNone(t *testing.T, name, dir string) {
+	t.Helper()
+	s.HoldWorkingIn(t, name, dir)
+	if err := s.b.ReportDir(t.Context(), name, "/srv/"+strings.Repeat("deep/", 60)); err != nil {
+		t.Fatalf("ReportDir = %v", err)
+	}
+}
+
 // RunIn runs a sleep in dir, which starts there.
 func (s *zmxSubject) RunIn(t *testing.T, dir string) int {
 	t.Helper()
@@ -119,6 +131,11 @@ func (s *zmxSubject) RunIn(t *testing.T, dir string) int {
 }
 
 func (s *zmxSubject) SetCurrent(name string) { s.current = name }
+
+func (s *zmxSubject) SetNow(now time.Time) {
+	s.now = now
+	zmx.FakeNow(s.b, now)
+}
 
 // Lead attaches a client by the Backend's attach command, which Track marks,
 // to the session no client leads, which makes it the leader.
@@ -195,6 +212,6 @@ func TestContractAgainstZmx(t *testing.T) {
 	backendtest.Contract(t, func(t *testing.T) backendtest.Subject {
 		b := zmxtest.New(t)
 		zmx.ShortenCeilings(b, contractCeiling)
-		return &zmxSubject{t: t, b: b}
+		return &zmxSubject{t: t, b: b, now: time.Now()}
 	})
 }

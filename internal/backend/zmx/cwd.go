@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/proctable"
@@ -24,8 +25,33 @@ var errNoProgram = errors.New("the session names no process it runs")
 // a thread, and the saver, which runs for days, asks every few seconds.
 const comparisonsAtOnce = 4
 
-// WorkDir reads the session as Session does, then the directory of the
-// process its work runs in, as workDir finds it: Claude under Portal's sh -c
+// startingFor is how long a session's login shell is taken to be starting,
+// counted from its creation, which zmx records to the whole second.
+const startingFor = 5 * time.Second
+
+// JustMade reports whether s was made less than startingFor before now, so
+// its work is where it was started: the directory it records. Its processes
+// aren't to be asked: macOS's path_helper, which a login shell runs as it
+// starts, works in /etc/paths.d.
+//
+// A session whose creation comes after now, as once the clock is set back, is
+// not taken for one. As that clock passes its creation again, it is, for up to
+// startingFor, however old it is, and is given the directory it records.
+//
+// Someone who makes a session, moves and leaves within startingFor is given
+// where it started, unless their shell reports its directory: accepted, since
+// nothing tells that move from a shell starting.
+func JustMade(s backend.Session, now time.Time) bool {
+	age := now.Sub(s.Created)
+	return age >= 0 && age < startingFor
+}
+
+// WorkDir reads the session as Session does, and gives the directory one just
+// made records (JustMade). One that records none is looked up all the same: a
+// path too long for zmx's record is never in it, while a shell still starting
+// is found in the wrong place only now and then, and an attach has nothing
+// else to tell its session. For it, and any other, it reads the directory of
+// the process its work runs in, as workDir finds it: Claude under Portal's sh -c
 // wrappers, which draw no prompt and report no directory, a shell at its
 // prompt, or the program a shell runs in the foreground. When that is the
 // directory the session records, under another spelling, as a symlinked path
@@ -43,12 +69,15 @@ func (b *Backend) WorkDir(ctx context.Context, name string) (string, error) {
 		return "", fmt.Errorf("read the work directory of session %q: %w", name, err)
 	}
 	hostname, _ := b.hostname()
-	recorded := sessionOf(name, i, hostname).Dir
-	found, err := b.processes.workDir(int(i.pid))
-	if err != nil || found == "" {
-		return recorded, nil
+	s := sessionOf(name, i, hostname)
+	if s.Dir != "" && JustMade(s, b.now()) {
+		return s.Dir, nil
 	}
-	return b.preferRecorded(ctx, recorded, found), nil
+	found, err := b.processes.workDir(s.PID)
+	if err != nil || found == "" {
+		return s.Dir, nil
+	}
+	return b.preferRecorded(ctx, s.Dir, found), nil
 }
 
 // WorkDirs reads the process table once for all of works, and finds each
@@ -57,17 +86,34 @@ func (b *Backend) WorkDir(ctx context.Context, name string) (string, error) {
 func (b *Backend) WorkDirs(ctx context.Context, works []backend.Work) (map[string]string, error) {
 	ctx, cancel := b.bound(ctx, b.limits.probe, "")
 	defer cancel()
+	now := b.now()
 	jobs, err := b.processes.jobs()
 	if err != nil {
 		return nil, fmt.Errorf("read the work directories of the sessions: %w", err)
 	}
 	dirs := map[string]string{}
 	for _, w := range works {
-		if found, err := jobs.dirOf(w); err == nil && found != "" {
-			dirs[w.Session.Name] = b.preferRecorded(ctx, w.Session.Dir, found)
+		if dir := b.dirOf(ctx, jobs, w, now); dir != "" {
+			dirs[w.Session.Name] = dir
 		}
 	}
 	return dirs, nil
+}
+
+// dirOf is w's directory, "" for none: the one its session records when that
+// was just made, its Program known or not, or else the one jobs finds. One
+// just made that records none has none here, though WorkDir looks it up: the
+// saver keeps the directory it has saved for a session left out, which is
+// better than one that may be wrong.
+func (b *Backend) dirOf(ctx context.Context, jobs jobs, w backend.Work, now time.Time) string {
+	if JustMade(w.Session, now) {
+		return w.Session.Dir
+	}
+	found, err := jobs.dirOf(w)
+	if err != nil || found == "" {
+		return ""
+	}
+	return b.preferRecorded(ctx, w.Session.Dir, found)
 }
 
 // PreferRecorded is found, the directory a session's work was found in, as

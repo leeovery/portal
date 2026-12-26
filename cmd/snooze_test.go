@@ -146,7 +146,7 @@ func TestPickerSnoozer(t *testing.T) {
 func TestPickerSnoozer_AnAgentsResumeCommand(t *testing.T) {
 	const agent, command = 7120, "agent --resume 'first-1'"
 	started := joinCreated.Add(time.Minute)
-	stage := func(t *testing.T) (snoozed func() (sessionindex.Entry, string), procs map[int]proctable.Process) {
+	stage := func(t *testing.T) (fake *backendtest.Fake, snoozed func() (sessionindex.Entry, string), procs map[int]proctable.Process) {
 		fake, dir, _ := stageSnoozable(t)
 		fake.SetWorkDir("api-x7Kd9a", "/work/shell")
 		fake.SetProgramDir(agent, "/work/agent")
@@ -165,7 +165,7 @@ func TestPickerSnoozer_AnAgentsResumeCommand(t *testing.T) {
 		if err := store.Set("api-x7Kd9a", hooks.EventOnResume, hooks.Registration{Command: command, Owner: &hooks.Owner{Nearest: process, Outermost: process}}, hooks.ViaCLI); err != nil {
 			t.Fatal(err)
 		}
-		return func() (sessionindex.Entry, string) {
+		return fake, func() (sessionindex.Entry, string) {
 			t.Helper()
 			z, s := snoozable(fake)
 			if err := z.Snooze(s)(); err != nil {
@@ -185,14 +185,14 @@ func TestPickerSnoozer_AnAgentsResumeCommand(t *testing.T) {
 	}
 
 	t.Run("running, it is kept, to run where the agent works", func(t *testing.T) {
-		snoozed, _ := stage(t)
+		_, snoozed, _ := stage(t)
 		if e, kept := snoozed(); kept != command || e.Cwd != "/work/agent" {
 			t.Errorf("resume command = %q, in %q; want %q, in /work/agent", kept, e.Cwd, command)
 		}
 	})
 
 	t.Run("left, it is removed, and the session comes back where its shell is", func(t *testing.T) {
-		snoozed, procs := stage(t)
+		_, snoozed, procs := stage(t)
 		delete(procs, agent)
 		if e, kept := snoozed(); kept != "" || e.Cwd != "/work/shell" {
 			t.Errorf("resume command = %q, in %q; want none, in /work/shell", kept, e.Cwd)
@@ -200,7 +200,7 @@ func TestPickerSnoozer_AnAgentsResumeCommand(t *testing.T) {
 	})
 
 	t.Run("left, but not to be removed, it is kept to run where the agent worked", func(t *testing.T) {
-		snoozed, procs := stage(t)
+		_, snoozed, procs := stage(t)
 		if _, err := sessionindex.Update(os.Getenv("PORTAL_STATE_DIR"), "internal", func(idx *sessionindex.Index) error {
 			idx.RecordCwd("api-x7Kd9a", "/work/agent")
 			return nil
@@ -218,6 +218,20 @@ func TestPickerSnoozer_AnAgentsResumeCommand(t *testing.T) {
 			t.Errorf("resume command = %q, in %q; want %q, in /work/agent", kept, e.Cwd, command)
 		}
 	})
+
+	// Its login shell may still be starting, which works elsewhere for a moment.
+	for name, kept := range map[string]string{"running": command, "left": ""} {
+		t.Run(name+" in a session just made, the session comes back where that was started", func(t *testing.T) {
+			fake, snoozed, procs := stage(t)
+			fake.Now = func() time.Time { return joinCreated.Add(4 * time.Second) }
+			if kept == "" {
+				delete(procs, agent)
+			}
+			if e, got := snoozed(); got != kept || e.Cwd != "/work/api" {
+				t.Errorf("resume command = %q, in %q; want %q, in /work/api", got, e.Cwd, kept)
+			}
+		})
+	}
 }
 
 func TestNotSnoozed_Words(t *testing.T) {

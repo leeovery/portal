@@ -57,7 +57,8 @@ type Call struct {
 // anything, and a call with an ended context fails with its cause.
 type Fake struct {
 	// Now stamps Created on the sessions Create makes, to the whole second as
-	// zmx records it; nil is time.Now.
+	// zmx records it, and tells how long ago a session was made; nil is
+	// time.Now.
 	Now func() time.Time
 	// Validate replaces Create's name rule, zmx's own without the length
 	// limit, which depends on a directory the Fake has none of. Per-session
@@ -443,9 +444,10 @@ func (f *Fake) AttachClients(name string) ([]backend.ClientProcess, error) {
 	return slices.Clone(f.clients[name]), nil
 }
 
-// WorkDir returns what SetWorkDir gave the session, as its Dir spells it
-// when that is the same directory, as the driver does (zmx.PreferRecorded);
-// its Dir when SetWorkDir gave nothing.
+// WorkDir returns the Dir of a session just made that has one, as the driver
+// judges one (zmx.JustMade). Of any other it returns what SetWorkDir gave it,
+// as its Dir spells it when that is the same directory, as the driver does
+// (zmx.PreferRecorded); its Dir when SetWorkDir gave nothing.
 func (f *Fake) WorkDir(ctx context.Context, name string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -455,10 +457,13 @@ func (f *Fake) WorkDir(ctx context.Context, name string) (string, error) {
 	return f.workDir(ctx, f.sessions[name]), nil
 }
 
-// WorkDirs returns, of each of works, what SetProgramDir gave its Program,
-// spelled as WorkDir spells one, or, naming none, what WorkDir would of a
-// session the Fake holds, answering; it leaves out one with no directory. It
-// records one call, naming no session.
+// WorkDirs returns a directory for each of works, leaving out one with none:
+//   - the Dir of a session just made;
+//   - of any other whose Program is known, what SetProgramDir gave that, as
+//     the session's Dir spells it when that is the same directory;
+//   - of any other the Fake holds, answering, what WorkDir returns.
+//
+// It records one call, naming no session.
 func (f *Fake) WorkDirs(ctx context.Context, works []backend.Work) (map[string]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -470,6 +475,8 @@ func (f *Fake) WorkDirs(ctx context.Context, works []backend.Work) (map[string]s
 		var dir string
 		held, ok := f.sessions[w.Session.Name]
 		switch {
+		case zmx.JustMade(w.Session, f.now()):
+			dir = w.Session.Dir
 		case w.Program > 0:
 			if own := f.programDirs[w.Program]; own != "" {
 				dir = zmx.PreferRecorded(ctx, w.Session.Dir, own)
@@ -487,10 +494,11 @@ func (f *Fake) WorkDirs(ctx context.Context, works []backend.Work) (map[string]s
 // workDir is the directory the work of the session held runs in. The caller
 // holds mu.
 func (f *Fake) workDir(ctx context.Context, held backend.Session) string {
-	if dir, ok := f.workDirs[held.Name]; ok {
-		return zmx.PreferRecorded(ctx, held.Dir, dir)
+	dir, set := f.workDirs[held.Name]
+	if !set || held.Dir != "" && zmx.JustMade(held, f.now()) {
+		return held.Dir
 	}
-	return held.Dir
+	return zmx.PreferRecorded(ctx, held.Dir, dir)
 }
 
 // ReportDir records dir as the session's Dir, as zmx records the directory

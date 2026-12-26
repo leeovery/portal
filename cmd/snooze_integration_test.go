@@ -46,13 +46,17 @@ func workingWorld(t *testing.T) (w *bootWorld, name, workDir, mark string) {
 		t.Fatal(err)
 	}
 	client := zmxtest.Attach(t, w.dir.Backend, name)
+	// A session just made is where it was started, whatever its shell does, so
+	// one recorded elsewhere is old enough for a snooze to look.
+	first := filepath.Dir(workDir)
+	client.Type(t, "cd "+first+"\r")
+	w.awaitCwd(t, name, first)
 	client.Type(t, "cd "+workDir+"\r")
 	// The line typed never holds the words it prints.
 	client.Type(t, "printf 'kept while it %s\\n' slept\r")
 	awaitSessionHistory(t, w.dir.Backend, name, "the work's output", func(h string) bool {
 		return strings.Contains(ansi.Strip(h), keptLine)
 	})
-	w.awaitSaved(t, name)
 	if _, err := sessionindex.Update(w.dir.StateDir, "cli", func(idx *sessionindex.Index) error {
 		return idx.SetLabel(name, "night shift")
 	}); err != nil {
@@ -61,17 +65,6 @@ func workingWorld(t *testing.T) (w *bootWorld, name, workDir, mark string) {
 	mark = filepath.Join(t.TempDir(), "hook-ran")
 	w.hook(t, name, "touch "+mark, "lazy")
 	return w, name, workDir, mark
-}
-
-// awaitSaved waits for the running saver to claim name.
-func (w *bootWorld) awaitSaved(t *testing.T, name string) {
-	t.Helper()
-	if !harnesstest.PollUntil(t, bootSettle, 20*time.Millisecond, func() bool {
-		_, held := w.entry(name)
-		return held
-	}) {
-		t.Fatalf("the saver never saved %s\n--- portal.log ---\n%s", name, w.log())
-	}
 }
 
 // assertAsleep checks name has ended and is asleep by a snooze, with its label,

@@ -125,7 +125,11 @@ func TestSnoozeOfASuspendedAgentComesBackWhereItWorkedAgainstZmx(t *testing.T) {
 	p := a.attach(t)
 	p.typeIn(t, a.line+"\r")
 	id, _ := a.conversation(t)
-	moved := madeDir(t, "moved")
+	// Until it is recorded elsewhere, its session may be so new that it is
+	// where it was started, whatever the agent does.
+	first, moved := madeDir(t, "first"), madeDir(t, "moved")
+	a.ask(t, "move "+first)
+	w.awaitCwd(t, a.session, first)
 	a.ask(t, "move "+moved)
 
 	p.typeIn(t, ctrlZ)
