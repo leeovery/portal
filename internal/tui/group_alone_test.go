@@ -385,6 +385,70 @@ func TestEscOnAFailureLeavesTheWarningsUnderIt(t *testing.T) {
 	}
 }
 
+// An Esc is spent on a failure once. The next does its own job, though the failure is up
+// still, and what that hides goes unanswered.
+func TestASecondEscOnAFailureDoesItsOwnJob(t *testing.T) {
+	failing := func(m Model) Model {
+		m.failures.add(errDisk)
+		m, _ = pressKeys(m, keyDown) // A key that answers it is no Esc.
+		return m
+	}
+	esc := func(t *testing.T, m Model) (Model, bool) {
+		t.Helper()
+		first, cmd := pressKeys(m, keyEsc)
+		if quits(cmd) || first.alone.on != m.alone.on || first.finding() != m.finding() || first.multiSelectMode != m.multiSelectMode {
+			t.Fatalf("the first esc did more than answer:\n%s", drawn(first))
+		}
+		second, cmd := pressKeys(first, keyEsc)
+		if second.failures.said() != errDisk.Error() {
+			t.Errorf("unread, %q is all there is to tell", second.failures.said())
+		}
+		return second, quits(cmd)
+	}
+	list := func(t *testing.T) Model {
+		m, _ := pressKeys(groupsStage().openGroups(t, "queue"), keyEsc)
+		return m
+	}
+	t.Run("one group alone", func(t *testing.T) {
+		if m, quit := esc(t, failing(groupsStage().alone(t, "queue", "harbour"))); m.alone.on || quit {
+			t.Errorf("harbour is alone still %v, or it quit %v", m.alone.on, quit)
+		}
+	})
+	t.Run("the find box", func(t *testing.T) {
+		m, _ := pressKeys(list(t), keySlash)
+		if m, quit := esc(t, failing(m)); m.finding() || quit {
+			t.Errorf("it is finding still %v, or it quit %v", m.finding(), quit)
+		}
+	})
+	t.Run("a pick", func(t *testing.T) {
+		m, _ := pressKeys(list(t), press('m'))
+		if m, quit := esc(t, failing(m)); m.multiSelectMode || quit {
+			t.Errorf("it is picking still %v, or it quit %v", m.multiSelectMode, quit)
+		}
+	})
+	t.Run("the list, over what is untold", func(t *testing.T) {
+		m := list(t)
+		m.bufferedWarnings = []BootstrapWarning{{Lines: []string{"the restore is unfinished"}}}
+		m.stop, m.sessions[3].Slept = restartedAt(testNow), SleptAtStop
+		m.rebuildSessionList()
+		m, quit := esc(t, failing(m))
+		if !quit || len(m.bufferedWarnings) != 1 || !m.stop.Untold {
+			t.Errorf("it quit %v, with %d warnings and the stop untold %v", quit, len(m.bufferedWarnings), m.stop.Untold)
+		}
+	})
+	t.Run("a flash come over it", func(t *testing.T) {
+		m := failing(list(t))
+		m.setFlash("nothing to kill")
+		m, cmd := pressKeys(m, keyEsc)
+		if quits(cmd) || bandSays(m) != "⚠ "+errDisk.Error() {
+			t.Fatalf("esc on the flash quit %v, the band saying %q", quits(cmd), bandSays(m))
+		}
+		if _, quit := esc(t, m); !quit {
+			t.Error("two more don't quit")
+		}
+	})
+}
+
 // tapsOn is what a tap on the row that names session opens, as the screen has it now.
 func tapsOn(t *testing.T, m Model, session string) string {
 	t.Helper()

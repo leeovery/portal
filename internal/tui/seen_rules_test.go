@@ -23,8 +23,8 @@ import (
 //  3. A key of the user's that gives them another list, a filter, an order, a
 //     fold, a group hidden, shown or shown alone, or a rename, forgets every picture
 //     there is. So does closing the find box, by Tab, by Esc or by Enter in a pick, and
-//     Esc taking down the band that tells of a stop. Esc on a failure still being told
-//     does none of what it is for otherwise.
+//     Esc taking down the band that tells of a stop. The first Esc on a failure
+//     still being told does none of what it is for otherwise, and any after it does.
 //  4. The keys that act on the highlight act on its line, Enter in the find
 //     box among them. They rest for 300 ms once anything but the user has moved
 //     it: a change, or one behind a cover, from when that closes.

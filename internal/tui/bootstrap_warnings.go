@@ -134,14 +134,21 @@ func hintColumn(more, width int) int {
 
 // clearNotice takes down what the notice band shows, as key asks: any
 // actionable key clears a flash, and Esc alone the start-up warnings. It
-// reports whether that is all the key does. Esc on a failure still to be told, or
-// with anything under what passes that is Esc's to answer, does nothing more, so one
-// Esc never both uncovers or dismisses it and leaves the page.
+// reports whether that is all the key does. The first Esc on a failure does nothing
+// more, nor does one with anything under a flash that is Esc's to answer, so one Esc
+// never both uncovers or dismisses it and leaves the page. Another on a failure still up
+// does as Esc would with no band there, what the failure hides being told elsewhere.
 func (m *Model) clearNotice(key tea.KeyPressMsg) (spent bool) {
 	if !isActionableKey(key) {
 		return false
 	}
-	spent = keyIsCode(key, tea.KeyEscape) && (m.failures.said() != "" || m.escAnswersStanding())
+	esc := keyIsCode(key, tea.KeyEscape)
+	if m.failureOnScreen() {
+		spent = esc && m.failures.escFirst()
+		m.failures.escaped = m.failures.escaped || esc
+		return spent
+	}
+	spent = esc && (m.failures.escFirst() || m.escAnswersStanding())
 	switch role, _, _ := m.flashSlotClaim(); {
 	case m.flashText != "":
 		m.clearFlash()

@@ -37,8 +37,10 @@ type walk struct {
 	stored   *memoryProjects
 	// saved counts the saves whose end is on its way or has landed.
 	saved map[*underWay]bool
-	// failure is the last failure on screen that is to last, by its gen.
+	// failure is the last failure on screen that is to last, by its gen, and escaped
+	// what the one that has had its Esc says.
 	failure uint64
+	escaped string
 	// stop is the sessions' last stop, as anything read now has it.
 	stop     Stop
 	landing  []func()
@@ -262,6 +264,9 @@ func (w *walk) send(msg tea.Msg) tea.Cmd {
 	w.Model = asModel(w.T, updated)
 	w.awaitSaves()
 	w.awaitFailure()
+	if w.escaped != w.failures.said() {
+		w.escaped = ""
+	}
 	return cmd
 }
 
@@ -388,8 +393,16 @@ func (w *walk) stops() {
 }
 
 // saidOver is whether anything that passes is said in the band's place.
-func (w *walk) saidOver() bool {
-	return w.flashText != "" || w.saysForName() != "" || w.failures.said() != ""
+func (w *walk) saidOver() bool { return w.failing() || w.flashText != "" || w.saysForName() != "" }
+
+func (w *walk) failing() bool { return w.failures.said() != "" }
+
+// escs presses Esc on the list, noting which failure has it, if one is what is said.
+func (w *walk) escs() tea.Cmd {
+	if w.flashText == "" && w.saysForName() == "" {
+		w.escaped = w.failures.said()
+	}
+	return w.send(keyEsc)
 }
 
 // answers is Esc on the band that tells of the stop, or on what is said over it, which
@@ -398,7 +411,7 @@ func (w *walk) answers() {
 	is := w.frame()
 	if w.saidOver() {
 		w.say("esc, on what is over the band")
-		if w.send(keyEsc); w.flashText != "" || !w.tellsOfStop() {
+		if w.escs(); w.flashText != "" || !w.tellsOfStop() {
 			w.failf("the flash reads %q, the band under it shows %v, want the band alone", w.flashText, w.tellsOfStop())
 		}
 		w.chose(is, w.frame(), lineID{})
@@ -734,15 +747,20 @@ func (w *walk) mark() {
 	w.tally["marks"]++
 }
 
-// clears is Esc on a failure still being told, whatever else Esc is for there,
-// reporting whether there is one.
+// clears is Esc with a failure to tell that has had none, whatever else Esc is for
+// there, reporting whether there is one.
 func (w *walk) clears() bool {
-	if w.flashText != "" || w.saysForName() != "" || w.failures.said() == "" {
+	if !w.failing() || w.escaped != "" {
 		return false
 	}
 	is, picking := w.frame(), w.multiSelectMode
 	w.say("esc, on %q", w.failures.said())
-	w.send(keyEsc)
+	w.escs()
+	if w.escaped != "" && w.only == nil && !w.finding() && !picking {
+		if _, cmd := pressKeys(w.Model, keyEsc); !quits(cmd) {
+			w.failf("a second esc on a failure doesn't quit")
+		}
+	}
 	if now := w.frame(); now.high != is.high || now.filter != is.filter || now.typing != is.typing || w.multiSelectMode != picking || !slices.Equal(now.lines, is.lines) {
 		w.failf("esc on a failure did more, from %v to %v", is.high, now.high)
 	}
@@ -1032,10 +1050,10 @@ func (w *walk) act() {
 		}
 	case w.typing():
 		w.types()
-	case w.failures.said() != "" && n < 60 && w.clears():
+	case w.failing() && n < 60 && w.clears():
 	case w.only != nil && !w.multiSelectMode && !w.filtered() && n < 46:
 		w.showsEvery()
-	case w.only == nil && w.tellsOfStop() && n < 45:
+	case w.only == nil && w.escaped == "" && w.tellsOfStop() && n < 45:
 		w.answers()
 	case n < 62:
 		w.arrow()

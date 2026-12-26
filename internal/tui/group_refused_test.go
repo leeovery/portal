@@ -868,9 +868,7 @@ func TestARefusedRenameLeavesTheListAsItWas(t *testing.T) {
 				c.elsewhere(addQuay(c.home))
 				c.release()
 				if meanwhile != nil { // One esc for why, and one for the box.
-					c.press(keyEsc)
-					c.Model = asModel(t, dropCmd(c.Update(failureLastedMsg{c.failures.gen})))
-					c.press(keyEsc)
+					c.press(keyEsc, keyEsc)
 				}
 				c.wantHeading("harbour")
 				c.press(keyH)

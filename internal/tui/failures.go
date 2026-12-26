@@ -20,6 +20,9 @@ type failures struct {
 	// lasted is that it has been on screen long enough to read, and answered that
 	// the user has done something since it was.
 	lasted, answered bool
+	// escaped is that an Esc has been spent on answering it, so the next is for
+	// whatever else Esc is.
+	escaped bool
 }
 
 // failureLastedMsg is that the failure shown as gen has been on screen long enough
@@ -35,7 +38,7 @@ func (f *failures) drop(err error) {
 		return
 	}
 	if i == 0 {
-		f.shown, f.lasted, f.answered = false, false, false
+		f.shown, f.lasted, f.answered, f.escaped = false, false, false, false
 	}
 	f.untold = slices.Delete(slices.Clone(f.untold), i, i+1)
 }
@@ -56,6 +59,9 @@ func (f *failures) settle() bool {
 	}
 	return told
 }
+
+// escFirst reports whether an Esc would be the first on the failure to be said.
+func (f failures) escFirst() bool { return len(f.untold) > 0 && !f.escaped }
 
 // failureOnScreen reports whether a failure is where the user can read it: in the
 // card open, or in the band over the page.

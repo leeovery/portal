@@ -104,9 +104,9 @@ func (w *walk) goesOver(held lineID, is frame) {
 // takes down alone.
 func (w *walk) showsEvery() {
 	is := w.frame()
-	held, over := cmp.Or(w.foldedIn, is.cursor), w.saidOver()
+	held, over := cmp.Or(w.foldedIn, is.cursor), w.saidOver() && w.escaped == ""
 	w.say("esc, with %q alone, something said over it %v", *w.only, over)
-	w.send(keyEsc)
+	w.escs()
 	now := w.frame()
 	if !over {
 		w.only = nil

@@ -96,10 +96,12 @@ func (m *Model) tellAloneGone(was groupAlone) {
 // group again. Finding, and a pick, have their own use for it.
 func (m Model) escShowsEvery() bool { return m.alone.on && !m.finding() && !m.multiSelectMode }
 
-// answersAlone reports whether pressed does.
+// answersAlone reports whether pressed does, or would but for a failure over the band
+// that has had its Esc.
 func (m Model) answersAlone(pressed tea.KeyPressMsg) bool {
 	_, _, covered := m.passingClaim()
-	return keyIsCode(pressed, tea.KeyEscape) && !covered && m.escShowsEvery()
+	past := m.failureOnScreen() && !m.failures.escFirst()
+	return keyIsCode(pressed, tea.KeyEscape) && (!covered || past) && m.escShowsEvery()
 }
 
 const (
