@@ -65,7 +65,7 @@ func (b *Backend) Create(ctx context.Context, name, dir string, command []string
 
 // refuseUnsupported refuses the session name, just made, when its daemon
 // writes a frame or an Info record that names another protocol version,
-// which a daemon of ProtocolVersion never writes, its output broadcast before
+// which a daemon of ProtocolVersion never writes, any output broadcast before
 // the answer included: the zmx that made it speaks a protocol Portal
 // doesn't, so every session it made would be one Portal can't talk to. other
 // is the read-back's error for what it read of another version; with none,
