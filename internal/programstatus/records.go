@@ -1,7 +1,9 @@
 package programstatus
 
 import (
-	"iter"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -11,111 +13,98 @@ import (
 // one more takes the place of the one reported on longest ago.
 const maxRecords = 256
 
+// Record is what a program last reported under one id.
+type Record struct {
+	// ID is the report's with each segment hashed: it stands beneath the records
+	// it did, and holds no word of the program's. Empty is the root record.
+	ID    string `json:"id"`
+	State State  `json:"state"`
+	// Since is when it came to be in State, and At when it was last reported. They
+	// are alike for Done, each report of which is a new finish.
+	Since time.Time `json:"since"`
+	At    time.Time `json:"at"`
+	// Left is set on what a program finished once another reports.
+	Left bool `json:"left,omitzero"`
+}
+
 // Records is what the reports heard so far leave a terminal holding: the last
-// state reported under each id. The zero value holds none. No call does more
-// than pass over the records once, so a program printing reports without end
-// can't make a reader of them fall behind.
-type Records struct {
-	// records is in id order, so the records beneath one stand together.
-	records []record
-}
-
-type record struct {
-	id    string
-	state State
-	// since is when it came to be in state, and at when it was last reported, in
-	// nanoseconds since the epoch.
-	since, at int64
-}
-
-// Held is a record as Records holds it, without its id.
-type Held struct {
-	State State
-	// Since is when it came to be in State: reported in it again, it keeps it.
-	Since time.Time
-}
-
-func (r record) held() Held { return Held{State: r.state, Since: time.Unix(0, r.since).UTC()} }
-
-func compareID(r record, id string) int { return strings.Compare(r.id, id) }
+// under each id. No call does more than pass over them once or twice, so a
+// program printing reports without end can't make a reader of them fall behind.
+type Records []Record
 
 // Apply takes a report: it replaces the record the report names, or clears it
-// and every one beneath it.
-func (r *Records) Apply(report Report, heard time.Time) {
-	at := heard.UnixNano()
+// and every one beneath it. It is false when that changes no more than an At.
+func (r *Records) Apply(report Report, heard time.Time) bool {
+	id, heard := hashed(report.ID), heard.Round(0).UTC()
 	if report.State == Clear {
-		r.clear(report.ID)
-		return
+		before := len(*r)
+		// Segments hash to one length, so an id begins itself and those beneath it
+		// alone, and the root's begins them all.
+		*r = slices.DeleteFunc(*r, func(held Record) bool { return strings.HasPrefix(held.ID, id) })
+		return len(*r) < before
 	}
-	i, held := slices.BinarySearchFunc(r.records, report.ID, compareID)
-	if held {
-		if r.records[i].at = at; r.records[i].state != report.State {
-			r.records[i].state, r.records[i].since = report.State, at
-		}
-		return
+	said := Record{ID: id, State: report.State, Since: heard, At: heard}
+	i := slices.IndexFunc(*r, func(held Record) bool { return held.ID == id })
+	again := i >= 0 && (*r)[i].State == said.State && said.State != Done
+	if again {
+		said.Since = (*r)[i].Since
 	}
-	if len(r.records) == maxRecords {
-		oldest := r.oldest()
-		r.records = slices.Delete(r.records, oldest, oldest+1)
-		if oldest < i {
-			i--
-		}
+	switch {
+	case i >= 0:
+		(*r)[i] = said
+	case len(*r) == maxRecords:
+		(*r)[r.oldest()] = said
+	default:
+		*r = append(*r, said)
 	}
-	r.records = slices.Insert(r.records, i, record{id: report.ID, state: report.State, since: at, at: at})
-}
-
-func (r *Records) clear(id string) {
-	if id == "" {
-		*r = Records{}
-		return
-	}
-	// The slash that begins what is beneath id is followed, in order, by 0.
-	from, _ := slices.BinarySearchFunc(r.records, id+"/", compareID)
-	to, _ := slices.BinarySearchFunc(r.records, id+"0", compareID)
-	r.records = slices.Delete(r.records, from, to)
-	if i, held := slices.BinarySearchFunc(r.records, id, compareID); held {
-		r.records = slices.Delete(r.records, i, i+1)
-	}
+	return !again
 }
 
 func (r *Records) oldest() int {
-	oldest, at := 0, r.records[0].at
-	for i := range r.records {
-		if r.records[i].at < at {
-			oldest, at = i, r.records[i].at
+	oldest := 0
+	for i, held := range *r {
+		if held.At.Before((*r)[oldest].At) {
+			oldest = i
 		}
 	}
 	return oldest
 }
 
-// ForgetBefore leaves the records as the reports from at on would have: it
-// drops each last reported before then, and one reported since in a state it was
-// in already came to be so with that report.
-func (r *Records) ForgetBefore(at time.Time) {
-	from := at.UnixNano()
-	r.records = slices.DeleteFunc(r.records, func(held record) bool { return held.at < from })
-	for i := range r.records {
-		if held := &r.records[i]; held.since < from {
-			held.since = held.at
+// GiveWay hands the terminal to a program whose reports are those from at on.
+// The one before it takes all it said but what it finished, and what the two
+// have both said began with the second.
+func (r *Records) GiveWay(at time.Time) {
+	at = at.Round(0).UTC()
+	*r = slices.DeleteFunc(*r, func(held Record) bool { return held.State != Done && held.At.Before(at) })
+	for i := range *r {
+		switch held := &(*r)[i]; {
+		case held.At.Before(at):
+			held.Left = true
+		case held.Since.Before(at):
+			held.Since = at
 		}
 	}
 }
 
-// Root is the root record, the program's own, false with none.
-func (r *Records) Root() (Held, bool) {
-	if len(r.records) == 0 || r.records[0].id != "" {
-		return Held{}, false
+// hashed is id with each segment hashed.
+func hashed(id string) string {
+	if id == "" {
+		return ""
 	}
-	return r.records[0].held(), true
+	segments := strings.Split(id, "/")
+	for i, segment := range segments {
+		sum := sha256.Sum256([]byte(segment))
+		segments[i] = hex.EncodeToString(sum[:8])
+	}
+	return strings.Join(segments, "/")
 }
 
-// All is every record, the root's among them.
-func (r *Records) All() iter.Seq[Held] {
-	return func(yield func(Held) bool) {
-		for _, held := range r.records {
-			if !yield(held.held()) {
-				return
-			}
-		}
+func (s State) MarshalText() ([]byte, error) { return []byte(s.String()), nil }
+
+// UnmarshalText refuses a state unknown here.
+func (s *State) UnmarshalText(text []byte) error {
+	if *s = stateOf(text); *s == 0 {
+		return fmt.Errorf("%q is no state of a program", text)
 	}
+	return nil
 }

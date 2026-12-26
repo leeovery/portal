@@ -14,7 +14,6 @@
 package hearing
 
 import (
-	"bytes"
 	"context"
 	"log/slog"
 	"slices"
@@ -88,9 +87,8 @@ type keeper struct {
 	listening sync.WaitGroup
 	// heard holds one wake while there is a report the loop is yet to take up.
 	heard chan struct{}
-	// written is what the states file holds, as far as it is known, and
-	// unwritten that the last write of it failed.
-	written   []byte
+	// unwritten is set once a write of the states file has failed, until one is
+	// made.
 	unwritten bool
 	wroteAt   time.Time
 	prunedAt  time.Time
@@ -100,7 +98,8 @@ type keeper struct {
 	mu sync.Mutex
 	// sessions is what is known of each session, by name.
 	sessions map[string]*session
-	// changed is set while that may differ from what records last gave.
+	// changed is set while that differs from what records last gave by more than
+	// when a state was last reported.
 	changed bool
 }
 
@@ -112,9 +111,8 @@ func (k *keeper) recall() {
 		return
 	}
 	for name, r := range records {
-		k.sessions[name] = recalled(r)
+		k.sessions[name] = &session{Record: r}
 	}
-	k.written, _ = agents.Encode(k.records())
 }
 
 // keep is the loop, until ctx ends.
@@ -225,21 +223,10 @@ func (k *keeper) write(now time.Time) {
 	if !k.unwritten && !k.isChanged() {
 		return
 	}
-	data, err := agents.Encode(k.records())
-	if err == nil {
-		if bytes.Equal(data, k.written) {
-			k.unwritten = false
-			return
-		}
-		err = agents.Write(k.cfg.StateDir, data)
-	}
 	k.wroteAt = now
-	if err != nil {
-		if !k.unwritten {
-			k.cfg.Logger.Warn("what the agents are doing can't be written", "error", err)
-		}
-		k.unwritten = true
-		return
+	err := agents.Write(k.cfg.StateDir, k.records())
+	if err != nil && !k.unwritten {
+		k.cfg.Logger.Warn("what the agents are doing can't be written", "error", err)
 	}
-	k.written, k.unwritten = data, false
+	k.unwritten = err != nil
 }

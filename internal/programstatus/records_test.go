@@ -1,6 +1,7 @@
 package programstatus_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -15,34 +16,45 @@ var start = time.Date(2026, 12, 26, 9, 0, 0, 0, time.UTC)
 
 // recorded applies reports, one a second from start, to a terminal that holds
 // none.
-func recorded(reports ...programstatus.Report) *programstatus.Records {
+func recorded(reports ...programstatus.Report) programstatus.Records {
 	var r programstatus.Records
 	for i, report := range reports {
-		r.Apply(report, start.Add(time.Duration(i)*time.Second))
+		r.Apply(report, second(i))
 	}
-	return &r
+	return r
 }
 
-// assertHolds holds r to records in each of want and in no other state.
-func assertHolds(t *testing.T, r *programstatus.Records, want ...programstatus.State) {
-	t.Helper()
-	held := map[programstatus.State]bool{}
-	for record := range r.All() {
-		held[record.State] = true
-	}
-	for state := programstatus.Idle; state <= programstatus.Clear; state++ {
-		if held[state] != slices.Contains(want, state) {
-			t.Errorf("a record in %s is held: %v, want %v", state, held[state], !held[state])
+func second(n int) time.Time { return start.Add(time.Duration(n) * time.Second) }
+
+// root is r's root record, zero with none.
+func root(r programstatus.Records) programstatus.Record {
+	for _, held := range r {
+		if held.ID == "" {
+			return held
 		}
+	}
+	return programstatus.Record{}
+}
+
+// assertHolds holds r to one record in each of want, and no other.
+func assertHolds(t *testing.T, r programstatus.Records, want ...programstatus.State) {
+	t.Helper()
+	var got []programstatus.State
+	for _, held := range r {
+		got = append(got, held.State)
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("records in %v are held, want %v", got, want)
 	}
 }
 
 // assertRoot holds r to a root record in state since the second it was reported.
-func assertRoot(t *testing.T, r *programstatus.Records, state programstatus.State, second int) {
+func assertRoot(t *testing.T, r programstatus.Records, state programstatus.State, since int) {
 	t.Helper()
-	want := programstatus.Held{State: state, Since: start.Add(time.Duration(second) * time.Second)}
-	if root, ok := r.Root(); !ok || root != want {
-		t.Errorf("Root = %v, %v; want %v", root, ok, want)
+	if root := root(r); root.State != state || !root.Since.Equal(second(since)) {
+		t.Errorf("the root record = %+v, want %s since %v", root, state, second(since))
 	}
 }
 
@@ -51,8 +63,21 @@ func TestRecordsHoldTheLastStateOfEach(t *testing.T) {
 
 	assertHolds(t, r, programstatus.Done, programstatus.Blocked)
 	assertRoot(t, r, programstatus.Done, 2)
-	if root, ok := recorded(report(programstatus.Blocked, "a")).Root(); ok {
-		t.Errorf("Root of a terminal with a child alone = %v, want none", root)
+	if root := root(recorded(report(programstatus.Blocked, "a"))); root != (programstatus.Record{}) {
+		t.Errorf("the root record of a terminal with a child alone = %+v, want none", root)
+	}
+}
+
+// What is written of a record holds no word of its id, and still tells what it
+// stands beneath.
+func TestRecordsHashEachSegmentOfAnID(t *testing.T) {
+	r := recorded(report(programstatus.Working, "deploy"), report(programstatus.Working, "deploy/api/deploy"))
+	parent, child := r[0].ID, strings.Split(r[1].ID, "/")
+	if len(child) != 3 || child[0] != parent || child[2] != parent || child[1] == parent {
+		t.Errorf("the ids are held as %q and %q, want each segment hashed alone, alike for the same word", parent, child)
+	}
+	if held, err := json.Marshal(r); err != nil || strings.Contains(string(held), "deploy") || strings.Contains(string(held), "api") {
+		t.Errorf("Marshal = %s, %v; want no word of an id in it", held, err)
 	}
 }
 
@@ -78,6 +103,25 @@ func TestRecordsClear(t *testing.T) {
 	}
 }
 
+// Records are read back as they were, so what they held goes on as it would have.
+func TestRecordsReadBackFromJSON(t *testing.T) {
+	want := recorded(report(programstatus.Done, ""), report(programstatus.Working, "a/b"), report(programstatus.Blocked, "ab"), report(programstatus.Idle, "c"))
+	want.GiveWay(second(3))
+	data, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got programstatus.Records
+	if err := json.Unmarshal(data, &got); err != nil || !slices.Equal(got, want) {
+		t.Errorf("Unmarshal(%s) = %+v, %v; want %+v", data, got, err, want)
+	}
+	for _, unknown := range []string{"", "napping", "State(9)"} {
+		if err := json.Unmarshal(fmt.Appendf(nil, `[{"state":%q}]`, unknown), &got); err == nil {
+			t.Errorf("a record in the state %q was read, want an error", unknown)
+		}
+	}
+}
+
 // A terminal keeps 256 records, so what stands beyond them shows only in which
 // are gone.
 func TestRecordsGrowNoLargerThanATerminalHolds(t *testing.T) {
@@ -87,47 +131,88 @@ func TestRecordsGrowNoLargerThanATerminalHolds(t *testing.T) {
 			r.Apply(report(programstatus.Idle, fmt.Sprint(prefix, i)), start.Add(time.Hour))
 		}
 	}
+	assert := func(want ...programstatus.State) {
+		t.Helper()
+		assertHolds(t, r, append(want, slices.Repeat([]programstatus.State{programstatus.Idle}, 256-len(want))...)...)
+	}
 	more(253, "n")
-	assertHolds(t, r, programstatus.Blocked, programstatus.Working, programstatus.Error, programstatus.Idle)
+	assert(programstatus.Blocked, programstatus.Working, programstatus.Error)
 
 	r.Apply(report(programstatus.Blocked, "first"), start.Add(time.Minute))
 	more(1, "one-more")
-	assertHolds(t, r, programstatus.Blocked, programstatus.Error, programstatus.Idle)
+	assert(programstatus.Blocked, programstatus.Error)
 
 	more(5000, "flood")
-	assertHolds(t, r, programstatus.Idle)
+	assert()
 }
 
 func TestRecordsKeepWhenEachStateBegan(t *testing.T) {
-	r := recorded(report(programstatus.Done, ""), report(programstatus.Working, "a"), report(programstatus.Done, ""))
-	assertRoot(t, r, programstatus.Done, 0)
-
-	r.Apply(report(programstatus.Working, ""), start.Add(time.Minute))
-	r.Apply(report(programstatus.Done, ""), start.Add(2*time.Minute))
-	assertRoot(t, r, programstatus.Done, 120)
-}
-
-// What a state began before is another's, so one said again since is new.
-func TestRecordsForgetWhenAStateBegan(t *testing.T) {
-	r := recorded(report(programstatus.Done, ""), report(programstatus.Working, "a"), report(programstatus.Done, ""), report(programstatus.Done, ""))
-	r.ForgetBefore(start.Add(2 * time.Second))
-	assertRoot(t, r, programstatus.Done, 3)
-
-	r = recorded(report(programstatus.Done, ""), report(programstatus.Done, ""))
-	r.ForgetBefore(start)
-	assertRoot(t, r, programstatus.Done, 0)
-}
-
-func TestRecordsForgetBefore(t *testing.T) {
-	r := recorded(report(programstatus.Working, "a"), report(programstatus.Blocked, "b"), report(programstatus.Done, ""), report(programstatus.Idle, "a"))
-	r.ForgetBefore(start.Add(2 * time.Second))
-
-	assertHolds(t, r, programstatus.Done, programstatus.Idle)
-	r.ForgetBefore(start.Add(time.Hour))
-	assertHolds(t, r)
-	if root, ok := r.Root(); ok {
-		t.Errorf("Root = %v once every record is forgotten, want none", root)
+	r := recorded(report(programstatus.Working, ""), report(programstatus.Working, "a"), report(programstatus.Working, ""))
+	assertRoot(t, r, programstatus.Working, 0)
+	if at := root(r).At; !at.Equal(second(2)) {
+		t.Errorf("it was last reported at %v, want %v", at, second(2))
 	}
+
+	r.Apply(report(programstatus.Idle, ""), second(60))
+	r.Apply(report(programstatus.Working, ""), second(120))
+	assertRoot(t, r, programstatus.Working, 120)
+}
+
+func TestRecordsTakeEachDoneForANewFinish(t *testing.T) {
+	r := recorded(report(programstatus.Done, ""), report(programstatus.Done, ""))
+	assertRoot(t, r, programstatus.Done, 1)
+}
+
+// What says nothing new is worth no write.
+func TestRecordsTellWhatIsNew(t *testing.T) {
+	r := recorded(report(programstatus.Working, ""), report(programstatus.Done, "a"))
+	for _, tt := range []struct {
+		name string
+		programstatus.Report
+		want bool
+	}{
+		{"a state said again", report(programstatus.Working, ""), false},
+		{"done said again", report(programstatus.Done, "a"), true},
+		{"another state", report(programstatus.Blocked, "a"), true},
+		{"another record", report(programstatus.Working, "b"), true},
+		{"a clear of one held", report(programstatus.Clear, "b"), true},
+		{"a clear of one not held", report(programstatus.Clear, "b"), false},
+		{"a clear of all", report(programstatus.Clear, ""), true},
+		{"a clear of none", report(programstatus.Clear, ""), false},
+	} {
+		if got := r.Apply(tt.Report, second(60)); got != tt.want {
+			t.Errorf("Apply of %s = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestRecordsGiveWay(t *testing.T) {
+	t.Run("the first program takes what it hadn't finished", func(t *testing.T) {
+		r := recorded(report(programstatus.Working, "a"), report(programstatus.Blocked, "b"), report(programstatus.Done, "c"), report(programstatus.Idle, "d"))
+		r.GiveWay(second(3))
+
+		assertHolds(t, r, programstatus.Done, programstatus.Idle)
+		if !r[0].Left || r[1].Left {
+			t.Errorf("held %+v, want what was done alone left by the program before", r)
+		}
+		if finished := r[0].Since; !finished.Equal(second(2)) {
+			t.Errorf("it finished at %v, want %v as before", finished, second(2))
+		}
+	})
+
+	t.Run("what both said began with the second, however often that says it", func(t *testing.T) {
+		r := recorded(report(programstatus.Working, ""), report(programstatus.Working, ""), report(programstatus.Working, ""))
+		r.GiveWay(second(1))
+		assertRoot(t, r, programstatus.Working, 1)
+	})
+
+	t.Run("what the second finished is its own, though the first had finished it too", func(t *testing.T) {
+		r := recorded(report(programstatus.Done, ""), report(programstatus.Done, ""))
+		r.GiveWay(second(1))
+		if root := root(r); root.Left || !root.Since.Equal(second(1)) {
+			t.Errorf("the root record = %+v, want it finished by the second at %v", root, second(1))
+		}
+	})
 }
 
 // Records replayed on a plain map keep in step with what Records holds.
@@ -150,9 +235,9 @@ func FuzzRecords(f *testing.F) {
 				}
 			}
 		}
-		assertHolds(t, &r, slices.Collect(maps.Values(want))...)
-		if root, ok := r.Root(); root.State != want[""] || ok != (want[""] != 0) {
-			t.Errorf("Root = %v, %v; want %v", root, ok, want[""])
+		assertHolds(t, r, slices.Collect(maps.Values(want))...)
+		if root := root(r); root.State != want[""] {
+			t.Errorf("the root record = %+v, want its state %v", root, want[""])
 		}
 	})
 }

@@ -1,153 +1,195 @@
 package agents_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/leeovery/portal/internal/agents"
+	"github.com/leeovery/portal/internal/backend"
+	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/programstatus"
 )
 
-const idle, working, done, blocked, failed = programstatus.Idle, programstatus.Working, programstatus.Done, programstatus.Blocked, programstatus.Error
+const idle, working, done, blocked, failed, cleared = programstatus.Idle, programstatus.Working, programstatus.Done, programstatus.Blocked, programstatus.Error, programstatus.Clear
 
-// told is what reports, each an id and a state, one a minute from created, tell.
-func told(reports ...programstatus.Report) agents.Told {
+// said is what reports leave, one a minute from created.
+func said(reports ...programstatus.Report) programstatus.Records {
 	var r programstatus.Records
 	for i, report := range reports {
 		r.Apply(report, minute(i))
 	}
-	return agents.Tell(agents.Told{}, &r)
+	return r
+}
+
+func at(state programstatus.State, id string) programstatus.Report {
+	return programstatus.Report{State: state, ID: id}
 }
 
 func minute(n int) time.Time { return created.Add(time.Duration(n) * time.Minute) }
 
-func TestTell(t *testing.T) {
+// process is how the program reads when it is looked for.
+type process struct {
+	name string
+	proctable.Process
+	err error
+}
+
+func programRuns() process {
+	return process{"while its program runs", proctable.Process{PID: program.PID, Started: program.Started, Command: "agent"}, nil}
+}
+
+// programGone is each way the program can no longer be there.
+func programGone() []process {
+	another, shell, exiting := programRuns(), programRuns(), programRuns()
+	another.name, another.Started = "once its program's pid is another's", program.Started.Add(time.Second)
+	shell.name, shell.Command = "once its program has become the user's shell", "zsh"
+	exiting.name, exiting.Gone = "once its program is exiting", true
+	return []process{
+		another, shell, exiting,
+		{"once its program has exited", proctable.Process{}, proctable.ErrGone},
+		{"while its program can't be read", proctable.Process{}, errors.New("operation not permitted")},
+	}
+}
+
+// doing is what a reader finds the session doing by held, looked at last at
+// lookedAt, zero for never, with its program read as p.
+func doing(t *testing.T, held agents.Record, lookedAt time.Time, p process) agents.Doing {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, dir, agents.Records{session: held})
+	if !lookedAt.IsZero() {
+		lookAt(t, dir, lookedAt)
+	}
+	judge := agents.In(dir)
+	judge.Process = func(pid int) (proctable.Process, error) {
+		if pid != program.PID {
+			return proctable.Process{}, proctable.ErrGone
+		}
+		return p.Process, p.err
+	}
+	sessions, err := judge.Read()
+	if err != nil {
+		t.Fatalf("Read = %v", err)
+	}
+	return sessions.Doing(session, created, sessionPID)
+}
+
+func assertDoing(t *testing.T, got agents.Doing, mark agents.Mark, since time.Time) {
+	t.Helper()
+	if got.Mark != mark || !got.Since.Equal(since) {
+		t.Errorf("Doing = %s since %v, want %s since %v", got.Mark, got.Since, mark, since)
+	}
+}
+
+func TestDoingOfEachReport(t *testing.T) {
 	for _, tt := range []struct {
-		name string
-		// reported is each record's state, by its id.
-		reported map[string]programstatus.State
-		// want is the mark the session has, and beneath what stands after it.
-		want, beneath agents.Mark
+		state programstatus.State
+		want  agents.Mark
+	}{{idle, agents.Idle}, {working, agents.Working}, {blocked, agents.Asking}, {failed, agents.Asking}} {
+		held := record(at(tt.state, ""))
+		t.Run(tt.state.String()+" stands while its program runs, looked at or not", func(t *testing.T) {
+			assertDoing(t, doing(t, held, time.Time{}, programRuns()), tt.want, minute(0))
+			assertDoing(t, doing(t, held, minute(1), programRuns()), tt.want, minute(0))
+		})
+		for _, p := range programGone() {
+			t.Run(tt.state.String()+" goes "+p.name, func(t *testing.T) {
+				assertDoing(t, doing(t, held, time.Time{}, p), agents.Shell, time.Time{})
+			})
+		}
+		t.Run(tt.state.String()+" by no program known never stands", func(t *testing.T) {
+			held.Program = backend.Process{}
+			assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Shell, time.Time{})
+		})
+	}
+
+	held := record(at(done, ""))
+	for _, p := range append(programGone(), programRuns()) {
+		t.Run("done is finished until somebody looks "+p.name, func(t *testing.T) {
+			assertDoing(t, doing(t, held, time.Time{}, p), agents.Finished, minute(0))
+			assertDoing(t, doing(t, held, minute(-1), p), agents.Finished, minute(0))
+		})
+	}
+	t.Run("done is idle from the look while its program runs", func(t *testing.T) {
+		assertDoing(t, doing(t, held, minute(1), programRuns()), agents.Idle, minute(1))
+	})
+	for _, p := range programGone() {
+		t.Run("done and looked at goes "+p.name, func(t *testing.T) {
+			assertDoing(t, doing(t, held, minute(1), p), agents.Shell, time.Time{})
+		})
+	}
+	t.Run("done again after a look is finished again", func(t *testing.T) {
+		held := record(at(done, ""), at(working, "a"), at(done, ""))
+		assertDoing(t, doing(t, held, minute(1), programRuns()), agents.Finished, minute(2))
+	})
+}
+
+func TestDoingOfSeveralRecords(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		reports []programstatus.Report
+		want    agents.Mark
+		since   time.Time
 	}{
-		{"no report is a shell", nil, agents.Shell, agents.Shell},
-		{"idle", map[string]programstatus.State{"": idle}, agents.Idle, agents.Shell},
-		{"working", map[string]programstatus.State{"": working}, agents.Working, agents.Shell},
-		{"done", map[string]programstatus.State{"": done}, agents.Finished, agents.Shell},
-		{"blocked", map[string]programstatus.State{"": blocked}, agents.Asking, agents.Shell},
-		{"an error asks", map[string]programstatus.State{"": failed}, agents.Asking, agents.Shell},
-		{"a record blocked anywhere asks, whatever its root says", map[string]programstatus.State{"": working, "a/b": blocked, "c": done}, agents.Asking, agents.Shell},
-		{"and a root done has finished all the same", map[string]programstatus.State{"": done, "a": blocked}, agents.Asking, agents.Finished},
-		{"the root speaks for what is beneath it", map[string]programstatus.State{"": idle, "a": working, "b": done}, agents.Idle, agents.Shell},
-		{"a root at work speaks for a failure beneath it", map[string]programstatus.State{"": working, "a": failed}, agents.Working, agents.Shell},
-		{"a root done speaks for one at work beneath it", map[string]programstatus.State{"": done, "a": working}, agents.Finished, agents.Shell},
-		{"with no root, a failure presses most", map[string]programstatus.State{"a": done, "b": failed, "c": working}, agents.Asking, agents.Finished},
-		{"then one done", map[string]programstatus.State{"a": working, "b": done, "c": idle}, agents.Finished, agents.Working},
-		{"then one at work", map[string]programstatus.State{"a": working, "b": idle}, agents.Working, agents.Shell},
-		{"then one idle, as one done is once it is looked at", map[string]programstatus.State{"a": idle, "b": done}, agents.Finished, agents.Shell},
+		{"one blocked anywhere asks, whatever the root says", []programstatus.Report{at(working, ""), at(blocked, "a/b"), at(done, "c")}, agents.Asking, minute(1)},
+		{"and with the root done", []programstatus.Report{at(blocked, "a"), at(done, "")}, agents.Asking, minute(0)},
+		{"the root speaks for what is beneath it", []programstatus.Report{at(working, "a"), at(done, "b"), at(idle, "")}, agents.Idle, minute(2)},
+		{"one at work for a failure beneath it", []programstatus.Report{at(failed, "a"), at(working, "")}, agents.Working, minute(1)},
+		{"one done for what goes on beneath it", []programstatus.Report{at(done, ""), at(working, "a"), at(idle, "b"), at(cleared, "a")}, agents.Finished, minute(0)},
+		{"one that goes on is no longer done", []programstatus.Report{at(done, ""), at(working, "")}, agents.Working, minute(1)},
+		{"nor a part that goes on", []programstatus.Report{at(done, "a"), at(working, "a")}, agents.Working, minute(1)},
+		{"nor one that is cleared", []programstatus.Report{at(done, "a"), at(cleared, "a")}, agents.Shell, time.Time{}},
+		{"with no root, a failure presses most", []programstatus.Report{at(done, "a"), at(failed, "b"), at(working, "c")}, agents.Asking, minute(1)},
+		{"then one done", []programstatus.Report{at(working, "a"), at(done, "b"), at(idle, "c")}, agents.Finished, minute(1)},
+		{"then one at work", []programstatus.Report{at(idle, "a"), at(working, "b"), at(idle, "c")}, agents.Working, minute(1)},
+		{"then one idle", []programstatus.Report{at(idle, "a")}, agents.Idle, minute(0)},
+		{"it asks from the first that asks", []programstatus.Report{at(working, ""), at(blocked, "a"), at(blocked, "b"), at(blocked, "a")}, agents.Asking, minute(1)},
+		{"it works from the first at work", []programstatus.Report{at(working, "a"), at(working, "b"), at(working, "a")}, agents.Working, minute(0)},
+		{"it has finished with the last that has", []programstatus.Report{at(done, "a"), at(done, "b"), at(idle, "c")}, agents.Finished, minute(1)},
+		{"it is at rest from the last that came to be", []programstatus.Report{at(working, "b"), at(idle, "a"), at(idle, "b")}, agents.Idle, minute(2)},
+		{"a clear of them all is a shell", []programstatus.Report{at(done, ""), at(blocked, "a"), at(cleared, "")}, agents.Shell, time.Time{}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			var r programstatus.Records
-			for id, state := range tt.reported {
-				r.Apply(programstatus.Report{State: state, ID: id}, time.Now())
-			}
-			got, ok := agents.Tell(agents.Told{}, &r).Record()
-			if got.Mark != tt.want || got.Beneath.Mark != tt.beneath || ok != (tt.want != agents.Shell) {
-				t.Errorf("%v is %s over %s, %v; want %s over %s", tt.reported, got.Mark, got.Beneath.Mark, ok, tt.want, tt.beneath)
-			}
+			assertDoing(t, doing(t, record(tt.reports...), time.Time{}, programRuns()), tt.want, tt.since)
 		})
 	}
 }
 
-func TestTellSinceWhen(t *testing.T) {
-	assert := func(t *testing.T, got agents.Told, mark agents.Mark, since, finished time.Time) {
-		t.Helper()
-		if want := (agents.Told{Doing: agents.Doing{Mark: mark, Since: since}, Finished: finished, Root: got.Root}); got != want {
-			t.Errorf("Tell = %+v, want %+v", got, want)
-		}
-	}
-	at := func(state programstatus.State, id string) programstatus.Report {
-		return programstatus.Report{State: state, ID: id}
-	}
+// What an agent finished stands for itself: beside what else it is at, and once
+// the rest has gone with its program.
+func TestDoingOfWhatIsDoneAmongSeveral(t *testing.T) {
+	gone := programGone()[0]
 
-	t.Run("it asks from the first of what asks, for as long as that does", func(t *testing.T) {
-		asking := []programstatus.Report{at(blocked, "a"), at(blocked, "b"), at(blocked, "a")}
-		assert(t, told(asking...), agents.Asking, minute(0), time.Time{})
-		assert(t, told(append(asking, at(programstatus.Clear, "a"))...), agents.Asking, minute(1), time.Time{})
+	t.Run("finished shows again once the program that asks has gone", func(t *testing.T) {
+		held := record(at(done, ""), at(blocked, "a"))
+		assertDoing(t, doing(t, held, time.Time{}, gone), agents.Finished, minute(0))
+		assertDoing(t, doing(t, held, minute(2), gone), agents.Shell, time.Time{})
+	})
+	t.Run("a part's shows once the root that spoke for it has gone", func(t *testing.T) {
+		assertDoing(t, doing(t, record(at(done, "a"), at(working, "")), time.Time{}, gone), agents.Finished, minute(0))
+	})
+	t.Run("a part's, looked at, shows what the others are at", func(t *testing.T) {
+		held := record(at(working, "a"), at(done, "b"))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Finished, minute(1))
+		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Working, minute(0))
+	})
+	t.Run("a look at one part's hides none finished since", func(t *testing.T) {
+		held := record(at(done, "a"), at(done, "b"))
+		assertDoing(t, doing(t, held, minute(0), programRuns()), agents.Finished, minute(1))
 	})
 
-	t.Run("it finished with the last of what is done, for as long as that is", func(t *testing.T) {
-		finished := []programstatus.Report{at(done, "a"), at(working, "b"), at(done, "b"), at(done, "a")}
-		assert(t, told(finished...), agents.Shell, time.Time{}, minute(2))
-		assert(t, told(append(finished, at(programstatus.Clear, "b"))...), agents.Shell, time.Time{}, minute(0))
+	// left is what an earlier program had finished as the one running reported.
+	left := func(reports ...programstatus.Report) agents.Record {
+		held := record(append([]programstatus.Report{at(done, "")}, reports...)...)
+		held.Said.GiveWay(minute(1))
+		return held
+	}
+	t.Run("an earlier program's stands over the parts of a later one until it is looked at, and is then nothing to it", func(t *testing.T) {
+		held := left(at(working, "a"))
+		assertDoing(t, doing(t, held, time.Time{}, programRuns()), agents.Finished, minute(0))
+		assertDoing(t, doing(t, held, minute(2), programRuns()), agents.Working, minute(1))
 	})
-
-	t.Run("with a root, that alone says so", func(t *testing.T) {
-		assert(t, told(at(done, "a"), at(done, ""), at(done, "b"), at(working, "c"), at(blocked, "d")), agents.Asking, minute(4), minute(1))
-		assert(t, told(at(working, "a"), at(working, ""), at(done, "b")), agents.Working, minute(1), time.Time{})
+	t.Run("and goes at the later one's own word", func(t *testing.T) {
+		assertDoing(t, doing(t, left(at(idle, "")), time.Time{}, programRuns()), agents.Idle, minute(1))
 	})
-}
-
-// The records behind what is recalled are lost, but for whether the program spoke
-// for itself, which is what says how much its parts count for.
-func TestTellBesideWhatIsRecalled(t *testing.T) {
-	recalled := func(mark agents.Mark, finished time.Time, root bool) agents.Told {
-		told := agents.Told{Finished: finished, Root: root}
-		if mark != agents.Shell {
-			told.Doing = agents.Doing{Mark: mark, Since: minute(0)}
-		}
-		return told
-	}
-	for _, tt := range []struct {
-		name     string
-		recalled agents.Told
-		part     programstatus.State
-		want     agents.Mark
-	}{
-		{"a program at work, one of its parts done", recalled(agents.Working, time.Time{}, true), done, agents.Working},
-		{"one idle, a part at work", recalled(agents.Idle, time.Time{}, true), working, agents.Idle},
-		{"one done, a part failed", recalled(agents.Shell, minute(0), true), failed, agents.Finished},
-		{"one at work, a part that asks", recalled(agents.Working, time.Time{}, true), blocked, agents.Asking},
-		{"a part at work, another done", recalled(agents.Working, time.Time{}, false), done, agents.Finished},
-		{"a part idle, another at work", recalled(agents.Idle, time.Time{}, false), working, agents.Working},
-		{"a part that asks, another at work", recalled(agents.Asking, time.Time{}, false), working, agents.Asking},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			var r programstatus.Records
-			r.Apply(programstatus.Report{State: tt.part, ID: "a"}, minute(1))
-			told := agents.Tell(tt.recalled, &r)
-			if got, _ := told.Record(); got.Mark != tt.want || told.Root != tt.recalled.Root {
-				t.Errorf("Tell = %+v, want %s, the program's own word %v as before", told, tt.want, tt.recalled.Root)
-			}
-		})
-	}
-}
-
-func TestToldSince(t *testing.T) {
-	asking := told(programstatus.Report{State: done}, programstatus.Report{State: blocked, ID: "a"})
-	for state, want := range map[programstatus.State]time.Time{
-		done: minute(0), blocked: minute(1), failed: minute(1), working: {}, idle: {}, programstatus.Clear: {},
-	} {
-		if got := asking.Since(state); !got.Equal(want) {
-			t.Errorf("Since(%s) = %v of one asking since %v that finished at %v, want %v", state, got, minute(1), minute(0), want)
-		}
-	}
-}
-
-// A daemon takes up what the one before it wrote.
-func TestRecordKeepsWhatItWasTold(t *testing.T) {
-	for _, mark := range []agents.Mark{agents.Shell, agents.Idle, agents.Working, agents.Asking} {
-		for _, finished := range []time.Time{{}, minute(1)} {
-			told := agents.Told{Finished: finished, Root: finished.IsZero()}
-			if mark != agents.Shell {
-				told.Doing = agents.Doing{Mark: mark, Since: minute(2)}
-			}
-			want := told
-			if mark == agents.Idle && !finished.IsZero() {
-				want.Doing = agents.Doing{}
-			}
-			if r, _ := told.Record(); r.Told() != want {
-				t.Errorf("Told of the record of %+v = %+v, want %+v", told, r.Told(), want)
-			}
-		}
-	}
 }

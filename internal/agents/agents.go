@@ -29,7 +29,7 @@ const (
 	Asking
 )
 
-// names is each mark as the states file spells it.
+// names is each mark as a reader is told it.
 var names = [...]string{Shell: "shell", Idle: "idle", Working: "working", Finished: "finished", Asking: "asking"}
 
 func (m Mark) String() string {
@@ -39,87 +39,24 @@ func (m Mark) String() string {
 	return fmt.Sprintf("Mark(%d)", uint8(m))
 }
 
-func (m Mark) MarshalText() ([]byte, error) { return []byte(m.String()), nil }
-
-// UnmarshalText refuses a mark this Portal doesn't know.
-func (m *Mark) UnmarshalText(text []byte) error {
-	for known, name := range names {
-		if string(text) == name {
-			*m = Mark(known)
-			return nil
-		}
-	}
-	return fmt.Errorf("%q is no state of an agent", text)
+// marks is the mark each reported state gives, a done one until it is looked at.
+var marks = [...]Mark{
+	programstatus.Idle: Idle, programstatus.Working: Working, programstatus.Done: Finished,
+	programstatus.Blocked: Asking, programstatus.Error: Asking, programstatus.Clear: Shell,
 }
 
 // Doing is what a session's agent is doing, and since when, zero with no agent.
 type Doing struct {
-	Mark  Mark      `json:"state"`
-	Since time.Time `json:"since"`
+	Mark  Mark
+	Since time.Time
 }
 
-// Told is what a session's reports tell of its agent, in the two parts that end
-// apart: what its program is doing, which goes with the program, and that it
-// finished, which stays until somebody looks. The zero Told is no agent.
-type Told struct {
-	// Doing is Asking, Working or Idle, zero for none of them.
-	Doing Doing
-	// Finished is when the last of what it finished was done, zero with nothing.
-	Finished time.Time
-	// Root is set when the program has reported for itself, not its parts alone.
-	Root bool
-}
-
-// marks is the mark each reported state gives, but for Done, which is no part of
-// what a program is doing.
-var marks = [...]Mark{
-	programstatus.Idle: Idle, programstatus.Working: Working,
-	programstatus.Blocked: Asking, programstatus.Error: Asking, programstatus.Clear: Shell,
-}
-
-// Tell is what a session's reports tell, whoever has reported in it: one blocked
-// anywhere asks, since it waits on the user whatever goes on around it; then the
-// root record, the program's own, speaks for it; and with none, the record that
-// presses the most. Recalled is what was told of the same program before any of
-// them, by reports that are lost, zero for nothing.
-func Tell(recalled Told, reported *programstatus.Records) Told {
-	told := recalled
-	root, speaks := reported.Root()
-	told.Root = recalled.Root || speaks
-	for held := range reported.All() {
-		if !told.Root || held == root || held.State == programstatus.Blocked {
-			told = told.with(tell(held))
-		}
+// or is what d and other come to: what presses the most, begun with the first of
+// it while it goes on, and with the last once it is over.
+func (d Doing) or(other Doing) Doing {
+	over := d.Mark == Finished || d.Mark == Idle
+	if other.Mark > d.Mark || other.Mark == d.Mark && other.Since.After(d.Since) == over {
+		return other
 	}
-	return told
-}
-
-func tell(held programstatus.Held) Told {
-	if held.State == programstatus.Done {
-		return Told{Finished: held.Since}
-	}
-	return Told{Doing: Doing{Mark: marks[held.State], Since: held.Since}}
-}
-
-// with is t with what u tells of too: what presses the most, for as long as
-// either has said it, and the last finish of the two.
-func (t Told) with(u Told) Told {
-	if u.Doing.Mark > t.Doing.Mark || u.Doing.Mark == t.Doing.Mark && u.Doing.Since.Before(t.Doing.Since) {
-		t.Doing = u.Doing
-	}
-	if u.Finished.After(t.Finished) {
-		t.Finished = u.Finished
-	}
-	return t
-}
-
-// Since is when what t tells of came to be in state, zero when it isn't in it.
-func (t Told) Since(state programstatus.State) time.Time {
-	switch {
-	case state == programstatus.Done:
-		return t.Finished
-	case marks[state] == t.Doing.Mark:
-		return t.Doing.Since
-	}
-	return time.Time{}
+	return d
 }

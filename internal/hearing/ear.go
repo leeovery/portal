@@ -62,7 +62,10 @@ func (k *keeper) hearOnce(ctx context.Context, name string) (lasted time.Duratio
 		return 0, err
 	}
 	defer func() { _ = l.Close() }()
-	c := k.connected(name)
+	c, err := k.connected(ctx, name)
+	if err != nil {
+		return 0, err
+	}
 	ctx, stop := context.WithCancel(ctx)
 	asked := make(chan struct{})
 	go func() {
