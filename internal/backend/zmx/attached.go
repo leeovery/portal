@@ -16,11 +16,10 @@ import (
 // every reader mid-call. It needs nothing of whoever keeps that listener, so it
 // holds whoever asks and whether a daemon listens or not. A process that has
 // begun an attach and isn't connected yet, one whose session has dropped it and
-// that is yet to exit, and one with no terminal, as Create's own where Portal
-// has none, are attached to nothing. Run from a terminal, Create's counts for
-// the moment it lasts: zmx sizes the session it makes by that terminal. One
-// connected that can't be told from a zmx run or tail is left out, and is the
-// error.
+// that is yet to exit, and one that reads no terminal, as Create's own reads
+// none even where Portal runs on one, are attached to nothing. One connected
+// that can't be told from those, or from a zmx run or tail, is left out, and is
+// the error.
 func (b *Backend) Attached() (map[string]int, error) {
 	procs, err := b.processes.list()
 	if err != nil {
@@ -39,7 +38,7 @@ func (b *Backend) Attached() (map[string]int, error) {
 		}
 		if err == nil {
 			var attach bool
-			if attach, err = b.runsAttach(p.PID); attach {
+			if attach, err = b.attachesTerminal(p.PID); attach {
 				attached[session]++
 			}
 		}
@@ -65,8 +64,12 @@ func (b *Backend) connectedTo(pid int, home string) (string, error) {
 	return "", nil
 }
 
-// runsAttach reports whether pid was exec'd as zmx attach.
-func (b *Backend) runsAttach(pid int) (bool, error) {
+// attachesTerminal reports whether pid was exec'd as zmx attach and reads a
+// terminal.
+func (b *Backend) attachesTerminal(pid int) (bool, error) {
+	if reads, err := b.processes.readsTerminal(pid); err != nil || !reads {
+		return false, err
+	}
 	args, err := b.processes.args(context.Background(), pid)
 	if err != nil {
 		return false, err

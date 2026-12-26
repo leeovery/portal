@@ -344,11 +344,12 @@ type Backend interface {
 	AttachClients(name string) ([]ClientProcess, error)
 	// Attached is how many terminals are attached to each session, those with
 	// none left out, as the processes and the connections each holds show it. It
-	// counts attaches alone, whoever asks, and none without a terminal: no
+	// counts attaches alone, whoever asks, and none that reads no terminal: no
 	// reader's connection, nor the daemon's listener's, whether or not that daemon
-	// still runs. A terminal a Detach has just dropped may be counted for a
-	// moment. Where one that may be attached can't be read, it fails, with
-	// ErrUnreadableClient, beside what it could tell.
+	// still runs, nor what Create attaches to make its session, whatever it is run
+	// from. A terminal a Detach has just dropped may be counted for a moment. Where
+	// one that may be attached can't be read, it fails, with ErrUnreadableClient,
+	// beside what it could tell.
 	Attached() (map[string]int, error)
 	// Listen connects to the live session of exactly this name to hear what it
 	// prints from then on, until ctx ends or the session drops the connection,
