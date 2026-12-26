@@ -14,17 +14,13 @@ in it. A light theme and a dark theme are two separate files.
 ## The 19 roles
 
 These names are the contract between your file and Portal. All 19 must be
-present: a role is what Portal asks for at the moment it draws something, so
-there is no sensible default for one you leave out.
+present, since Portal has no default for one you leave out.
 
 Roles are named for what they **mean** and how **prominent** they are, never for
-a hue or for one place they happen to be drawn. `state.destructive` stays
-truthful in any palette, whereas a name like `accent.violet` would not survive
-the first port to a palette with no violet in it — and Portal deliberately reuses
-one token across several surfaces, so naming it after any one of them would go
-stale. Two roles are named after another token — `text.on-selection` and
-`text.on-attention` — because their whole job is to stay legible on a specific
-tint.
+a hue or for one place they are drawn. `state.destructive` stays true in any
+palette, and Portal uses each role in several places. Two are named after another
+token, `text.on-selection` and `text.on-attention`, because their job is to stay
+legible on that tint.
 
 The use-sites below illustrate each role. They are not an inventory of every
 place it appears.
@@ -37,28 +33,25 @@ Six of the seven roles in this section form a single ramp, ordered here from
 `text.primary` → `text.secondary` → `text.tertiary` → `text.muted` →
 `text.subtle` → `text.faint`
 
-Each step should recede a little further than the one before it. That ordering is
-a property of the roles themselves — how prominent each one is meant to be — and
-not of the order you happen to write the keys in.
+Each step should recede a little further than the one before it. The order you
+write the keys in doesn't matter.
 
-The seventh, `text.on-selection`, is not a step on the ramp: it is chosen to read
-against the selection tint rather than for a weight of its own.
+The seventh, `text.on-selection`, is not a step on the ramp. Choose it to read
+against the selection tint.
 
 | Token | Role |
 |---|---|
-| `text.primary` | The brightest text. Session and project names, the `PORTAL` wordmark, active labels, modal titles, chip text. |
-| `text.secondary` | One step down. The meta line on the selected row, help-modal actions. |
-| `text.tertiary` | Mid-ramp. Completed loading steps, the path on the selected row. |
-| `text.muted` | Supporting detail, read at a glance rather than studied. Paths, counts, ages, footer labels, subtitles, a sleeping session's name. |
-| `text.subtle` | De-emphasised but still readable. The asleep heading and line, `▼ 14 more`, loading steps not yet reached. |
-| `text.faint` | Decorative only. Inactive dots, the `+ add` slot. Never carries content a user must read. |
-| `text.on-selection` | The name on the selected row, and the copy of the banners drawn on the same tint. Choose it to read against `bg.selection`, the tint it sits on. |
+| `text.primary` | The brightest text. Session names, the selected one's among them, the `PORTAL` wordmark, card titles. |
+| `text.secondary` | One step down. What each key does, in the help. |
+| `text.tertiary` | Mid-ramp. The names of idle and shell sessions, the place and age on the selected row, a card's values while you're elsewhere in it, completed loading steps. |
+| `text.muted` | Supporting detail, read at a glance. Paths, counts, ages, footer labels, a sleeping session's name. |
+| `text.subtle` | De-emphasised but still readable. The asleep heading and line, `▼ 14 more`, `+ add`, loading steps not yet reached. |
+| `text.faint` | Decorative only. Inactive page dots, a loading step's glyph before its turn. |
+| `text.on-selection` | The order in use, the highlighted name in the theme picker, and the notices drawn on the same tint. Choose it to read against `bg.selection`. |
 
-`text.faint` is the floor of the ramp and is **decorative only** — it never
-carries content a user must read. Pick something visible but plainly receding:
-Portal's own themes keep it deliberately *below* the legibility threshold every
-other text role has to clear, because anything a user actually needs to read
-belongs a step further up.
+`text.faint` never carries anything you must read, so pick something visible but
+plainly receding. Portal's own themes keep it *below* the legibility threshold
+every other text role has to clear.
 
 ### Accents and states
 
@@ -67,12 +60,12 @@ one means knowing what the colour signifies.
 
 | Token | Role |
 |---|---|
-| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the order in use, group headings, the mark of a session picked, the active dot, the `?` key, a focused field label, the loading bar. |
-| `accent.key` | Key-hint glyphs — the keys named in the footer and in modal hints. |
-| `accent.mode` | Something under way, or a distinct mode. A working session, the tick of the step in progress. |
-| `accent.attention` | The warm one. A session asking you something, a notice's bar, edit mode, the `⚠` warning glyph. |
+| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, group headings, the mark of a session picked, a focused field's label, the active page dot, the loading bar. |
+| `accent.key` | The keys named in the footer, the help and the cards. |
+| `accent.mode` | Something under way. A working session, the loading step in progress. |
+| `accent.attention` | The warm one. A session asking you something, a notice's bar, the `⚠` warning glyph. |
 | `state.positive` | Done. A finished session, a loading step ticked off. |
-| `state.destructive` | Kill and delete emphasis, and the `▲` marker. |
+| `state.destructive` | Kill and delete, the `▲` marker, a loading step that failed. |
 
 ### Surfaces
 
@@ -81,7 +74,7 @@ Backgrounds, the one border role, and the text that sits on a tint.
 | Token | Role |
 |---|---|
 | `canvas` | The backdrop Portal paints on every cell, window gutter included. This is the value that makes a theme light or dark, and every other role is chosen to read against it. |
-| `bg.selection` | The tint behind the selected row. |
+| `bg.selection` | The tint behind the selected row, the order in use, and some notices. |
 | `bg.attention` | The band behind a warning flash. |
 | `bg.subtle` | A low neutral fill — the unfilled part of the loading bar. Nothing is drawn on top of it. |
 | `border` | One role for every rule and frame: the title rule, the footer rule, the preview's box, modal panel frames, and edit-modal chips. |
@@ -142,13 +135,12 @@ colour.
 # A whole-line comment.
   # Indented, still a comment.
 
-text.primary = #C0CAF5 # slightly warmer than the built-in
+text.primary = #C0CAF5 # slightly warmer
 ```
 
 That last line is not a colour with a note attached. The value is everything
-after the first `=`, so it reads `#C0CAF5 # slightly warmer than the built-in`,
-which is not a colour — and the file is rejected as `bad colour`, naming that key.
-Notes go on a line of their own above.
+after the first `=`, the note included, which is not a colour. So the file is
+rejected as `bad colour`, naming that key. Notes go on a line of their own above.
 
 ### The rest of the rules
 
@@ -173,18 +165,10 @@ Every value is a six-digit hex colour — `#RRGGBB`, upper or lower case, and
 nothing else. There is no `#RGB` shorthand, no ANSI colour number (`212`), and no
 colour name (`blue`). Anything else is `bad colour`, and the message names each
 key alongside the value you wrote. A key with nothing after the `=` is a `bad
-colour` too, not a syntax error — the line is a well-formed pair whose value
-is not a colour.
+colour` too.
 
-Portal validates the value itself rather than trusting the terminal colour
-library, whose accepted range is far wider and stranger — there `212` is a valid
-ANSI-256 index, `-5` quietly becomes `5`, and a failure is a silent nothing
-rather than an error. Hex-only is a decision on top of that. Portal paints its
-own exact hues instead of inheriting the terminal's sixteen ANSI colours, because
-a palette that looks like itself on every machine is the whole point of having
-one; and an ANSI index has no fixed RGB — `212` is whatever that terminal decided
-it is — so it could never be measured against anything, including the contrast
-floors Portal holds its own themes to.
+Hex alone means a theme looks the same on every machine. An ANSI number such as
+`212` is whatever that terminal says it is.
 
 ### Unknown keys are ignored, a missing key rejects the theme
 
@@ -200,13 +184,12 @@ Two rules pulling in opposite directions, deliberately:
   ```
 
 So there is **no merge, no `inherits` / `parent` / `base` key, and no partial
-files**. Every theme declares all 19 roles, which is why starting from a copy of
-a built-in is the short route to a valid file — the copy already has them.
+files**. The short route to a valid file is to start from a copy of a built-in,
+which has all 19 roles already.
 
-The pair also explains the one rejection that reads oddly. A mistyped or
-wrong-cased key is an unknown key, so it is ignored, and the file then fails for
-the role that key was meant to fill. Doctor names that role, which is what makes
-the typo findable.
+A mistyped key is an unknown key, so it is ignored, and the file fails for the
+role the key was meant to fill. Doctor names that role, so look there for the
+typo.
 
 ## Naming the file
 
@@ -223,13 +206,12 @@ theme that never loads, whatever is inside it.
   typed). There is no length limit.
 - **The extension must be exactly lowercase `.theme`.**
 - **Six slugs are already taken** — the built-ins' own, listed under *The
-  built-in themes* below. `nord.theme` is rejected as `reserved name` however
-  good the palette inside it is, and the copy in the workflow below is named
-  `nord-lee` for exactly that reason.
+  built-in themes* below. A `nord.theme` of your own is rejected as
+  `reserved name`, whatever is in it.
 
 Break the slug rule or the extension rule and the file is rejected as
-`bad name` — an unselectable row in the theme picker, and a line in
-`portal doctor` saying which rule the name broke:
+`bad name`. The theme picker shows it as a row you can't select, and
+`portal doctor` says which rule the name broke:
 
 ```
 ⚠ theme file Nord.theme: slug must be lowercase letters, digits and hyphens
@@ -237,15 +219,11 @@ Break the slug rule or the extension rule and the file is rejected as
 ```
 
 **Portal rejects a name; it never repairs one.** `Nord.theme` is not quietly read
-as `nord`. Lowercasing it would let a user file take a built-in's slug — and a
-built-in is exactly what Portal falls back to when a theme fails to load, so a
-broken file could otherwise break the thing meant to catch it.
+as `nord`, since that would let your file take the place of the built-in Portal
+falls back to when a theme fails to load.
 
-A wrong-cased extension gets one deliberate difference: `nord.THEME` is still
-**listed**, and then rejected for its extension. A file that vanished silently
-would leave you with nothing to go on — and you are most likely to type it that
-way on macOS, where the filesystem does not distinguish the two names, so nothing
-else would tell you either.
+A file with a wrong-cased extension, such as `nord.THEME`, is still **listed**,
+then rejected for its extension, so you can see what went wrong.
 
 ## Where the file goes
 
@@ -263,9 +241,8 @@ files.
 
 - **Top level only** — the files in the directory itself. There is no recursion
   into subdirectories.
-- **Symlinked files are followed**, and the slug comes from the link's name
-  rather than its target's, so keeping the real files in a dotfiles repo and
-  linking them in works as you would expect.
+- **Symlinked files are followed**, so you can keep the real ones in a dotfiles
+  repo. The slug comes from the link's name, not its target's.
 - **The themes directory itself may be a symlink**, and is followed too —
   symlinking `~/.config/portal` wholesale is a normal thing to do.
 - **An entry that resolves to a directory is skipped silently**, whether it is a
@@ -285,9 +262,8 @@ report: no doctor line, no log entry, nothing in the picker. Portal never create
 the directory and never seeds it, which is why the workflow below opens with
 `mkdir -p`.
 
-A directory that exists but cannot be read — wrong permissions, or a regular file
-sitting where the directory belongs — is a genuine misconfiguration and says so.
-`portal doctor` reports it:
+A directory that exists but cannot be read is a mistake to put right: its
+permissions are wrong, or it is a file. `portal doctor` reports it:
 
 ```
 ⚠ themes directory unreadable: /Users/you/.config/portal/themes
@@ -298,32 +274,29 @@ and the theme picker pins a `⚠ dir unreadable` row above the list.
 ## Starting from a built-in
 
 `portal theme export <slug>` writes a theme's file to stdout, comments and all.
-The built-ins live inside the binary, so this is the way to get one onto disk —
-and since it resolves your own themes too, it doubles as a way to ask what Portal
-actually read.
+The built-ins live inside the binary, so this is the way to get one onto disk. It
+prints your own themes too, so it also shows you what Portal read.
 
-The whole drop-in workflow is two lines:
+To start a theme of your own from Nord:
 
 ```sh
 mkdir -p ~/.config/portal/themes
-portal theme export nord > ~/.config/portal/themes/nord-lee.theme
+cd ~/.config/portal/themes
+portal theme export nord > nord-mine.theme
 ```
 
-**The `mkdir -p` is part of that workflow, not an omission.** Portal never
-creates the themes directory, and a shell redirect will not create it either —
-without that line the first thing you meet is a redirect error.
+The `mkdir -p` is there because Portal never creates the themes directory. The
+copy needs a name of its own, since a built-in's slug is reserved.
 
-The copy is named `nord-lee` rather than `nord` because a built-in's slug is
-reserved: a drop-in needs a name of its own. Edit the copy, then open the theme
-picker (`t`) to see it — the directory is re-read every time the picker opens, so
-the edit-and-look loop needs no restart.
+Edit the copy, then open the theme picker (`t`) to see it. The directory is
+re-read each time the theme picker opens, so there is nothing to restart.
 
-An export that cannot answer — an unknown name, an invalid file, a directory it
-cannot read — prints the reason on stderr, writes nothing to stdout, and exits 1:
+An export that fails prints the reason on stderr, writes nothing to stdout, and
+exits 1. The name may be unknown, the file invalid, or the directory unreadable:
 
 ```
-$ portal theme export nord-le
-no theme named nord-le
+$ portal theme export nord-min
+no theme named nord-min
 ```
 
 ## The built-in themes
@@ -340,44 +313,25 @@ Portal ships six built-in themes:
 | `horizon` | Horizon — dark |
 
 **All six slugs are reserved.** A file of your own called `nord.theme` is
-rejected as `reserved name`: the answer comes from the slug alone, before the
-file is opened, so nothing you write inside it changes the outcome.
-
-The reason is the one given under *Naming the file*: an invalid theme falls back
-to a built-in, so a file you supply must never be able to take the name of the
-built-in that *is* the fallback.
-
-The fix is a rename, and it is the line the drop-in workflow already uses:
-
-```sh
-portal theme export nord > ~/.config/portal/themes/nord-lee.theme
-```
-
-Any name outside the six works, provided it keeps to the naming rules above —
-`nord-lee` is a convention, not a rule. `portal doctor` names both the collision
-and the fix:
+rejected as `reserved name`, whatever is in it, since an invalid theme falls back
+to a built-in. Rename it to anything outside the six that keeps to the naming
+rules above. `portal doctor` names both the collision and the fix:
 
 ```
 ⚠ theme file nord.theme: nord is a built-in — rename it (e.g. nord-mine.theme)
 ```
 
-**The theme picker will not tell you which rows are built-in.** A built-in is an
-ordinary theme file — same keys, same parser, same rules — and it is listed
-exactly like a drop-in, deliberately. So this list and `portal theme export` are
-where the reserved names are discoverable; the alternative is meeting one when
-your file is rejected.
+The theme picker doesn't say which rows are built-in, so check a name against the
+list above.
 
 ## Choosing a theme
 
-The theme setting lives in `prefs.json`, alongside Portal's other UI preferences
-— `$XDG_CONFIG_HOME/portal/prefs.json`, or `~/.config/portal/prefs.json`. The
-theme picker writes it for you, and **the file is hand-editable**: it is plain
-JSON, and editing it is a supported route rather than a workaround. A hand-edited
-change lands at the next launch.
+The theme picker (`t`) writes the theme setting for you, to `prefs.json`. That is
+`$XDG_CONFIG_HOME/portal/prefs.json`, or `~/.config/portal/prefs.json`. You can
+edit it by hand too, and the change lands at the next launch.
 
-Under `NO_COLOR` Portal renders on the terminal's native colours and `t` is
-unavailable — there is nothing to preview — so the three theme keys (`theme`, or
-`theme_light` / `theme_dark`) are set by hand there.
+Under `NO_COLOR` Portal draws in the terminal's native colours and `t` is
+unavailable, so there you set the theme keys by hand.
 
 There are **two states, not three**.
 
@@ -402,10 +356,8 @@ them:
 }
 ```
 
-**"Nothing set" and "a pair nominated" are the same state.** What Portal ships
-*is* a pair — `theme_light = tokyo-night-day`, `theme_dark = tokyo-night` — so a
-file with no theme keys in it is an adaptive setting whose two slots hold their
-defaults. There is no third, unconfigured state to be in.
+**With nothing set, Portal is adaptive.** The pair it ships is
+`theme_light = tokyo-night-day` and `theme_dark = tokyo-night`.
 
 Nothing checks that a slot's theme is actually light or dark — the slot says
 *when* a theme is used, not what is in it.
@@ -460,15 +412,14 @@ Every action in the theme picker *sets* something; nothing clears. So returning
 to the shipped pair after pinning a theme is a hand-edit — delete the theme keys
 from `prefs.json`.
 
-Deleting them is not the same as writing the shipped slugs back in by hand:
-`"theme_dark": "tokyo-night"` turns an inherited default into a pin, and a later
-change to what Portal ships would no longer reach you. An absent key follows the
-default; a present one is your choice.
+Deleting them is not the same as writing the shipped slugs in by hand. An absent
+key follows whatever Portal ships, now and later, and one you write in stays as
+you wrote it.
 
 ## Attribution
 
-Every palette Portal ships was ported from someone else's work, and each keeps
-its own name:
+Every palette Portal ships was ported from other people's work, and keeps its own
+name:
 
 | Theme | Source |
 |---|---|
@@ -484,15 +435,13 @@ there is no credits screen and nothing in the theme picker.
 
 ### Nord ships with two values corrected
 
-Nord's canvas is `#2E3440`, a mid-dark rather than a near-black, and two of the
-palette's own colours do not clear Portal's contrast floors against it. Both ship
-corrected, under Nord's own name:
+Nord's canvas is `#2E3440`, a mid-dark. Two of the palette's own colours do not
+clear Portal's contrast floors against it, so both ship corrected:
 
 - **`state.destructive`** — Nord's red is not legible enough on that canvas for
   text Portal expects you to read.
-- **`state.positive`** — one green serves both the canvas and the selected row,
-  so it has to clear the selection tint as well; Nord's green clears the canvas
-  and not the tint.
+- **`state.positive`** — one green serves both the canvas and the selected row.
+  Nord's green clears the canvas, but not the selection tint.
 
 Both are minimal, perceptually close to Nord's own values, and judged by eye. The
 reasoning sits as a `#` comment beside the value in the file, so
@@ -500,25 +449,22 @@ reasoning sits as a `#` comment beside the value in the file, so
 
 ### The light built-in ships with seven values corrected
 
-`tokyo-night-day` also ships contrast corrections — seven of them, each measured
-against that file's own canvas `#e1e2e7` except where the note beside it names
-the band it was measured against, and two (`text.tertiary` and `state.positive`)
-driven by the selected-row band `#D0C6F0` rather than by the canvas — with the
-same kind of `#` comment beside each value, so
-`portal theme export tokyo-night-day` prints them.
+`tokyo-night-day` ships seven values corrected for contrast, most of them measured
+against its own canvas, `#e1e2e7`. Two, `text.tertiary` and `state.positive`, had
+to clear the selected row's tint, `#D0C6F0`. Each has a `#` comment beside it, so
+`portal theme export tokyo-night-day` prints the reasons.
 
 ### The terminal-scheme ports
 
 `nord-wave`, `gitlab-dark-grey` and `horizon` come from sixteen-colour terminal
 schemes: a foreground, a background and sixteen ANSI colours. Their accents carry
-over as published, but a terminal scheme has no selected-row tint, no warning band,
-and too few greys for Portal's text ramp. Those values are taken from the palette
-the scheme is built on, or invented on the scheme's own hues, and measured against the
-same floors as every other built-in.
+over as published. A terminal scheme has no selected-row tint, no warning band, and
+too few greys for the text ramp. Those values come from the palette the scheme is
+built on, or are invented on its hues, and clear the same floors as every built-in.
 
 - **`nord-wave`** is Nord on the scheme's `#212121` canvas. The darker canvas
-  moves the surfaces one step down Nord's own dark greys, and leaves Nord's
-  green legible on the selected row, so it ships as published. Nord's red still
+  moves the surfaces one step down Nord's own dark greys. Nord's green is legible
+  on the selected row there, so it ships as published. Nord's red still
   falls short on this canvas and ships corrected, by a smaller margin than the
   `nord` built-in needs.
 - **`gitlab-dark-grey`** and **`horizon`** ship with no value corrected: every

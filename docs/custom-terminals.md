@@ -1,14 +1,13 @@
 # Custom terminals (`terminals.json`)
 
-When you open more than one session at once, Portal opens a host-terminal window for
-each but one, which takes the window you're in. That is the multi-target `x` burst
-(`x work api db`) and the picker's
-[multi-select mode](picker.md#multi-select-and-new-windows). It drives **Ghostty** out of
-the box. For any other terminal you teach Portal how to open a window with a
-`terminals.json` recipe.
+When you open more than one session at once, Portal opens a window for each but one,
+which takes the window you're in. You do that with several targets, as in
+`x work api db`, or in the picker's
+[multi-select mode](picker.md#multi-select-and-new-windows). A session that is asleep is
+brought back in its window. **Ghostty** works out of the box. For any other terminal, a
+`terminals.json` recipe tells Portal how to open a window.
 
-Single-target `portal open` (attach or switch in place) never needs this — only
-the multi-window burst spawns host windows.
+Opening one session never needs this: it takes the window you're in.
 
 ## When you need it
 
@@ -31,11 +30,9 @@ Each recipe is keyed by your terminal's identity. Two ways to read it:
   `⚠ unsupported terminal — <name> · <bundleID>`. The right-hand value is the raw
   macOS bundle id (e.g. `dev.warp.Warp-Stable`); the left is a friendly name
   (e.g. `Warp`).
-- **`portal doctor`.** The report includes a `host terminal` line — after the
-  health checks, ahead of the `resume mode` line — naming the detected terminal and
-  whether Portal can drive it
-  — e.g. `Warp (unsupported)`, `ghostty (supported)`,
-  `unsupported (remote session)`, or
+- **`portal doctor`.** Its `host terminal` line names the detected terminal, and
+  whether Portal can open a window in it, such as `Warp (unsupported)` or
+  `ghostty (supported)`. It can also read `unsupported (remote session)`, or
   `unsupported (can't tell which terminal Portal is running in)`.
 
 You can key a recipe by any of three forms:
@@ -125,7 +122,7 @@ the command arrives structurally as `$1`. The script:
 
 ```sh
 #!/usr/bin/env bash
-# $1 is the full command Portal wants the new window to run.
+# $1 is the command the new window is to run.
 exec myterm --new-window --command "$1"
 ```
 
@@ -145,10 +142,10 @@ needs to reconnect on its own:
 
 - It runs the same `portal` binary as the window that asked, by its absolute path,
   as `portal open` on a pinned target.
-- It carries Portal's own environment: `PATH`, so the new window finds `zmx` even in
-  a bare host environment; `ZMX_DIR`, so it reaches the same sessions; the state
-  directory; and each of Portal's config path and logging variables, set as the
-  opener has them or unset where the opener has none.
+- It carries `PATH`, so the new window finds `zmx`, and `ZMX_DIR`, so it reaches the
+  same sessions.
+- It carries the state directory, and each of Portal's config path and logging
+  variables, set or unset as the opener has them.
 - `ZMX_SESSION`, `TMUX` and `TMUX_PANE` are stripped, so the spawned window attaches
   in a terminal of its own rather than switching the session its opener runs in.
 
@@ -170,10 +167,15 @@ unsupported when no native adapter matches:
 | Another entry is invalid | Nothing: an entry is checked only when it matches the terminal you're in. |
 | JSON `null` | Treated as an empty config. |
 
-An entry is invalid when it has no `open`, when its `open` declares both `argv` and
-`script` or neither, when its `argv` has no `{command}` element, or when its `script`
-path doesn't exist or isn't executable. A skipped entry falls through to the native
-adapter — never to a less-specific config key.
+An entry is invalid when:
+
+- it has no `open`;
+- its `open` declares both `argv` and `script`, or neither;
+- its `argv` has no `{command}` element;
+- its `script` path doesn't exist or isn't executable.
+
+A skipped entry falls through to the native adapter — never to a less-specific config
+key.
 
 Every rejection is a `spawn:` breadcrumb in the log (see
 [Logging](configuration.md#logging)) naming the entry and the reason:
