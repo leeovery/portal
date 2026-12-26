@@ -1,12 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
@@ -14,6 +16,7 @@ import (
 	"github.com/leeovery/portal/internal/resolver"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/spawn"
+	"github.com/leeovery/portal/internal/tui"
 	"github.com/spf13/cobra"
 )
 
@@ -581,6 +584,35 @@ func TestOpenCommand_SearchForm_CountsWhatThePickerWouldFind(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// One match so far may not be the only one while a folder is still to answer, so
+// the picker, which goes on asking, takes the search.
+func TestOpenCommand_SearchForm_OpensPickerWhileACountIsInDoubt(t *testing.T) {
+	for name, inDoubt := range map[string]bool{"every folder answered": false, "one never answers": true} {
+		t.Run(name, func(t *testing.T) {
+			sc := installSearchFormSeams(t)
+			sc.live("portal-a1b2", "blog-c3d4")
+			seedIndex(t, sessionindex.Entry{Name: "blog-c3d4", Dir: "/srv/blog", CreatedAt: joinCreated})
+			withFuncSeam(t, &searchFinder, func(context.Context) tui.Finder {
+				return tui.Finder{Within: 50 * time.Millisecond, DirKey: func(dir string) string {
+					if inDoubt {
+						<-t.Context().Done()
+					}
+					return dir
+				}}
+			})
+
+			executeOpen(t, "/port")
+
+			if sc.tuiCalled != inDoubt || (sc.attached == "") != inDoubt {
+				t.Fatalf("attached %q, the picker opened %v; want the picker %v", sc.attached, sc.tuiCalled, inDoubt)
+			}
+			if inDoubt && sc.landing.search.Term != "port" {
+				t.Errorf("the picker opened on %q, want port", sc.landing.search.Term)
+			}
+		})
 	}
 }
 

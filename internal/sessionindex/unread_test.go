@@ -3,6 +3,7 @@ package sessionindex_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/leeovery/portal/internal/sessionindex"
 )
@@ -113,5 +114,33 @@ func TestARecordKeepsTheMembersThisVersionDoesNotModel(t *testing.T) {
 	change(t, dir, func(idx *sessionindex.Index) { idx.RecordStop(restartedAt(thisBoot)) })
 	if stop, _ := recordsOf(t, dir); members(t, stop)["why"] != nil {
 		t.Errorf("another stop reads %s, want nothing of the one before", stop)
+	}
+}
+
+// One that can't be read is worth its bytes while its session sleeps, and none
+// once that has been made again.
+func TestAnUnreadableAsleepRecordGoesOnceItsSessionIsMadeAgain(t *testing.T) {
+	const held = `{"version":2,"sessions":[{"name":"a","owed":true,"created_at":"2026-11-03T06:00:00Z","pid":7,"asleep":"yesterday"}]}`
+	for name, again := range map[string]func(*testing.T, *sessionindex.Index){
+		"by a restore": func(t *testing.T, idx *sessionindex.Index) {
+			if !idx.Restored(idx.Entries()[0], liveCreation, 4242) {
+				t.Error("Restored recorded nothing")
+			}
+		},
+		"its helper having finished": func(t *testing.T, idx *sessionindex.Index) {
+			if !idx.Hydrated("a", time.Date(2026, 11, 3, 6, 0, 0, 0, time.UTC), 7) {
+				t.Error("Hydrated changed nothing")
+			}
+		},
+		"by a claim that adopts it": func(t *testing.T, idx *sessionindex.Index) { claimFor(t, idx, "a", "", liveCreation, 4242) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeIndex(t, dir, held)
+			change(t, dir, func(idx *sessionindex.Index) { again(t, idx) })
+			if _, asleep := recordsOf(t, dir); asleep != nil {
+				t.Errorf("the entry still says it is asleep, as %s", asleep)
+			}
+		})
 	}
 }

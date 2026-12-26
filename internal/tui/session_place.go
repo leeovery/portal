@@ -121,18 +121,25 @@ func asking(dirs []string, ask func(dir string) string) answers {
 	return answers{rest: come, left: len(dirs)}
 }
 
-// until is what has been said by the time ctx ends, or all of it.
-func (a answers) until(ctx context.Context) map[string]string {
-	said := map[string]string{}
-	for range a.left {
+// until waits for those still to answer until ctx ends, and takes every one that
+// has by then.
+func (a answers) until(ctx context.Context) answers {
+	got := answers{said: map[string]string{}, rest: a.rest, left: a.left}
+	for got.left > 0 {
+		var come answer
 		select {
-		case come := <-a.rest:
-			said[come.dir] = come.said
-		case <-ctx.Done():
-			return said
+		case come = <-got.rest:
+		default:
+			select {
+			case come = <-got.rest:
+			case <-ctx.Done():
+				return got
+			}
 		}
+		got.said[come.dir] = come.said
+		got.left--
 	}
-	return said
+	return got
 }
 
 // next waits for the first of those still to answer, and takes those that

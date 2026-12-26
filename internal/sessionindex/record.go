@@ -1,6 +1,10 @@
 package sessionindex
 
-import "reflect"
+import (
+	"reflect"
+	"slices"
+	"time"
+)
 
 // kept is what a record inside the index holds beyond what this version reads
 // of it, for a rewrite to write again: the members it does not model, as a JSON
@@ -18,21 +22,35 @@ func (k kept) marshal(fields any) ([]byte, error) {
 	return marshalWithUnknown(fields, k.unknown)
 }
 
-// readRecord decodes data into a T, whose json tags are the members this
-// version models, none of it where it can't be read.
-func readRecord[T any](data []byte) (T, kept) {
-	var fields, none T
-	unknown, err := unmarshalWithUnknown(data, &fields, jsonKeys(reflect.TypeFor[T]()))
-	if err != nil {
-		return none, kept{unread: string(data)}
-	}
-	return fields, kept{unknown: unknown}
-}
+// fields is a record's members as this version models them. times are those that
+// are written back in UTC.
+type fields interface{ times() []time.Time }
 
 type (
 	stopFields   Stop
 	asleepFields Asleep
 )
+
+func (s stopFields) times() []time.Time   { return []time.Time{s.At, s.After, s.To} }
+func (a asleepFields) times() []time.Time { return []time.Time{a.At} }
+
+// readRecord decodes data into a T, whose json tags are the members this
+// version models, none of it where it can't be read, or holds a time that UTC
+// takes out of the years a record can hold: written back, that would fail the
+// whole index.
+func readRecord[T fields](data []byte) (T, kept) {
+	var read, none T
+	unknown, err := unmarshalWithUnknown(data, &read, jsonKeys(reflect.TypeFor[T]()))
+	if err != nil || slices.ContainsFunc(read.times(), unwritable) {
+		return none, kept{unread: string(data)}
+	}
+	return read, kept{unknown: unknown}
+}
+
+func unwritable(at time.Time) bool {
+	_, err := at.UTC().MarshalJSON()
+	return err != nil
+}
 
 func (s Stop) MarshalJSON() ([]byte, error) { return s.kept.marshal(stopFields(s)) }
 

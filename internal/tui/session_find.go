@@ -36,40 +36,46 @@ func (i SessionItem) holds(term string) bool {
 }
 
 // Finder finds sessions as the picker's box does, for a caller with no picker
-// open. Home, Catalog and DirRunner are what Deps' Home, ProjectStore and
-// DirRunner give the picker, and Within how long it asks the disk where the
-// sessions live. A folder that hasn't answered by then stands as the picker has
-// it until it does.
+// open. Home, Catalog, DirRunner and DirKey are what Deps' Home, ProjectStore,
+// DirRunner and DirKey give the picker, and Within how long it asks the disk
+// where the sessions live.
 type Finder struct {
 	Home      string
 	Catalog   project.Catalog
 	DirRunner resolver.CommandRunner
+	DirKey    func(string) string
 	Within    time.Duration
 }
 
-// Find is those of sessions that term finds, in the order they are in.
-func (f Finder) Find(ctx context.Context, term string, sessions []Session) []Session {
+// Find is those of sessions that term finds, in the order they are in. settled is
+// false while a folder is still to answer, which stands as the picker has it until
+// then: its answer may add a session, or take one of these away.
+func (f Finder) Find(ctx context.Context, term string, sessions []Session) (found []Session, settled bool) {
 	ctx, cancel := context.WithTimeout(ctx, f.Within)
 	defer cancel()
+	key := f.DirKey
+	if key == nil {
+		key = project.CanonicalDirKey
+	}
 	var at places
 	cwds, _ := unasked(at.unplaced(sessions), nil)
-	at.found = asking(cwds, projectOf(f.DirRunner)).until(ctx)
-	dirs, _ := unasked(at.folders(sessions, f.Catalog), nil)
-	keys := asking(dirs, project.CanonicalDirKey).until(ctx)
-	at.index = project.NewIndexBy(f.Catalog, keyedBy(keys))
-	var found []Session
+	folders, _ := unasked(at.folders(sessions, f.Catalog), nil)
+	projects, keys := asking(cwds, projectOf(f.DirRunner)), asking(folders, key)
+	projects, keys = projects.until(ctx), keys.until(ctx)
+	// A project found for a cwd is its own key.
+	at.found, at.index = projects.said, project.NewIndexBy(f.Catalog, keyedBy(keys.said))
 	for _, s := range sessions {
 		if (SessionItem{Session: s, Place: at.placeOf(s), Home: f.Home}).holds(term) {
 			found = append(found, s)
 		}
 	}
-	return found
+	return found, projects.left+keys.left == 0
 }
 
 // updateFilter takes a key while the box is open, but for the arrows, which move
 // over the matches, the box keeping the keys, so a letter typed after one is
-// still text. Tab hands them back to the list, and so does Enter where the page has it open
-// nothing.
+// still text. Tab hands them back to the list, and so does Enter where the page
+// has it open nothing.
 func (l sessionList) updateFilter(msg tea.Msg) (sessionList, tea.Cmd) {
 	if pressed, ok := msg.(tea.KeyPressMsg); ok {
 		switch {

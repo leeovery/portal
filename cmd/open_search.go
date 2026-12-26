@@ -166,20 +166,19 @@ func searchCandidates(ctx context.Context, b backend.Backend) ([]tui.Session, er
 // live, which a dead mount would hold for good.
 const searchPlacesWait = 2 * time.Second
 
-// searchMatches is the sessions term finds, in enumeration order: those the
-// picker would show opened on it. Projects that can't be read place none, as in
-// the picker.
-func searchMatches(ctx context.Context, term string, sessions []tui.Session) []tui.Session {
+// searchFinder finds sessions as the picker does. Projects that can't be read
+// place none, as in the picker.
+var searchFinder = func(ctx context.Context) tui.Finder {
 	finder := tui.Finder{Home: resolver.ProcessHome(), DirRunner: resolver.NewGitRunner(ctx), Within: searchPlacesWait}
 	if store, err := loadProjectStore(); err == nil {
 		finder.Catalog, _ = store.Load()
 	}
-	return finder.Find(ctx, term, sessions)
+	return finder
 }
 
 // searchDecision classifies term against the session list: a single match is
-// the session to attach, any other count is the zero Session and leaves the
-// picker to it, and a failed enumeration is returned unchanged. It is a closure
+// the session to attach; any other count, or one a folder still to answer may
+// change, is the zero Session and leaves the picker to it; and a failed enumeration is returned unchanged. It is a closure
 // because the moment it runs differs by route — here, or from inside the
 // picker, each of which brings back a match that is asleep and says in its own
 // place why one can't be.
@@ -189,7 +188,7 @@ func searchDecision(ctx context.Context, b backend.Backend, term string) func() 
 		if err != nil {
 			return tui.Session{}, err
 		}
-		if matches := searchMatches(ctx, term, sessions); len(matches) == 1 {
+		if matches, settled := searchFinder(ctx).Find(ctx, term, sessions); settled && len(matches) == 1 {
 			return matches[0], nil
 		}
 		return tui.Session{}, nil

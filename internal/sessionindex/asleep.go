@@ -96,10 +96,11 @@ func (idx *Index) setAsleep(i int, at time.Time, by AsleepBy) {
 	idx.changes = append(idx.changes, change{op: "set-asleep", session: e.Name, value: e.Asleep.At.Format(time.RFC3339), detail: string(by)})
 }
 
-// clearAsleep forgets when the entry at i was left asleep, its session live.
+// clearAsleep forgets when the entry at i was left asleep, its session live, and
+// with it a record that can't be read, kept only while the session slept.
 func (idx *Index) clearAsleep(i int, why string) {
 	e := &idx.sessions[i]
-	if !e.LeftAsleep() {
+	if e.Asleep == (Asleep{}) {
 		return
 	}
 	e.Asleep = Asleep{}

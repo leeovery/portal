@@ -59,14 +59,14 @@ func TestFinder_FindsWhatThePickerDoes(t *testing.T) {
 		"harbour": {"docs", "ebb", "tide"}, "coast": {"ebb", "tide"}, "Coast/harb": {"ebb", "tide"},
 		"gull": {"nest"}, " quiet ": {"quiet"}, "zzz": nil, "  ": nil,
 	} {
-		var found, shown []string
-		for _, s := range finder.Find(t.Context(), term, sessions) {
-			found = append(found, s.Name)
+		var shown []string
+		found, settled := foundNames(t, finder, term, sessions)
+		if !settled {
+			t.Errorf("%q is left in doubt, though every folder answered", term)
 		}
 		for _, row := range findIn(m.sessionList.all, term) {
 			shown = append(shown, row.Session.Name)
 		}
-		slices.Sort(found)
 		slices.Sort(shown)
 		if !slices.Equal(found, want) || !slices.Equal(shown, want) {
 			t.Errorf("%q finds %q, and %q in the picker, want %q", term, found, shown, want)
@@ -82,10 +82,57 @@ func (g slowGit) Run(string, ...string) (string, error) {
 	return "", errors.New("the test ended")
 }
 
+// foundNames is the names of the sessions finder finds by term, in order.
+func foundNames(t *testing.T, finder Finder, term string, sessions []Session) ([]string, bool) {
+	t.Helper()
+	found, settled := finder.Find(t.Context(), term, sessions)
+	var names []string
+	for _, s := range found {
+		names = append(names, s.Name)
+	}
+	slices.Sort(names)
+	return names, settled
+}
+
+// A folder on a disk that has gone away never answers. Each is asked on its own,
+// so it costs the others nothing, and while one is still to answer the count is in
+// doubt.
 func TestFinder_WaitsNoLongerThanItIsGiven(t *testing.T) {
-	sessions := []Session{{Name: "nest", Cwd: t.TempDir()}, {Name: "docs", Dir: "/srv/docs"}}
-	finder := Finder{DirRunner: slowGit{t.Context().Done()}, Within: 20 * time.Millisecond}
-	if got := finder.Find(t.Context(), "docs", sessions); len(got) != 1 || got[0].Name != "docs" {
-		t.Errorf("it finds %+v, want docs, by what is known without the disk", got)
+	const boats, link, away = "/srv/boats", "/srv/link", "/mnt/away"
+	sessions := []Session{{Name: "tide", Dir: link}, {Name: "docs", Dir: "/srv/harbour-docs"}}
+	catalog := project.Catalog{
+		Projects: []project.Project{{Path: boats, Name: "harbour"}},
+		Groups:   []project.Group{{Name: "Coast", Folders: []string{boats}}},
+	}
+	key := func(dir string) string {
+		switch dir {
+		case link:
+			return boats
+		case away:
+			<-t.Context().Done()
+		}
+		return dir
+	}
+	for name, stuck := range map[string]Session{
+		"a cwd git never answers of":    {Name: "nest", Cwd: t.TempDir()},
+		"a folder that never answers":   {Name: "nest", Dir: away},
+		"a project's that never does":   {Name: "nest", Project: away, Dir: "/srv/nest"},
+		"with every folder answered of": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			listed := sessions
+			if stuck.Name != "" {
+				listed = append(slices.Clone(sessions), stuck)
+			}
+			finder := Finder{Catalog: catalog, DirRunner: slowGit{t.Context().Done()}, DirKey: key, Within: 100 * time.Millisecond}
+			for term, want := range map[string][]string{
+				"docs": {"docs"}, "harbour": {"docs", "tide"}, "coast": {"tide"}, "srv/link": {"tide"},
+			} {
+				found, settled := foundNames(t, finder, term, listed)
+				if !slices.Equal(found, want) || settled != (stuck.Name == "") {
+					t.Errorf("%q finds %q, settled %v; want %q, and in doubt only while a folder is to answer", term, found, settled, want)
+				}
+			}
+		})
 	}
 }

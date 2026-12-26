@@ -331,6 +331,37 @@ func TestMarkOwed_TakesInWhatTheSaverMarkedAsTheMachineWentDown(t *testing.T) {
 	w.assertStop(t, booted, true, "early", "last")
 }
 
+// A time can read and not be written back, its zone taking it out of the years a
+// record can hold. A bootstrap that failed over one would leave no saver.
+func TestMarkOwed_GoesOnPastATimeThatCannotBeWritten(t *testing.T) {
+	const good = `"2026-11-04T08:10:00Z"`
+	stop := func(at, after, to string) string {
+		return `"stop":{"at":` + at + `,"boot":"` + bootID + `","after":` + after + `,"to":` + to + `},`
+	}
+	for _, bad := range []string{`"0000-01-01T00:00:00+01:00"`, `"9999-12-31T23:59:59-01:00"`} {
+		for member, tt := range map[string]struct{ stop, asleep string }{
+			"a stop's at":        {stop(bad, good, good), ""},
+			"a stop's after":     {stop(good, bad, good), ""},
+			"a stop's to":        {stop(good, good, bad), ""},
+			"an asleep record's": {"", `,"owed":true,"asleep":{"at":` + bad + `,"by":"stop"}`},
+		} {
+			t.Run(member+" of "+bad, func(t *testing.T) {
+				w := newWorld(t)
+				index := `{"version":2,` + tt.stop + `"sessions":[{"name":"work","created_at":` + good + `,"pid":42` + tt.asleep + `}]}`
+				if err := os.WriteFile(sessionindex.Path(w.dir), []byte(index), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				w.markOwed(t)
+				w.assertStop(t, time.Time{}, false, "work")
+				w.update(t, func(idx *sessionindex.Index) { run(t, idx, "work") })
+				w.clock = w.clock.Add(time.Minute)
+				w.markOwed(t)
+				w.assertStop(t, time.Time{}, false, "work")
+			})
+		}
+	}
+}
+
 // A session an older build's panel held records the moment Portal ended it,
 // not the restart that stopped its work, and still ran until that restart.
 func TestLeftOnPanel(t *testing.T) {
