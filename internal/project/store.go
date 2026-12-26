@@ -209,8 +209,9 @@ func gone(path string) bool {
 	return errors.Is(err, os.ErrNotExist) && VolumeThere(path)
 }
 
-// CleanStale removes and returns the projects StaleEntries does. No group goes, nor any folder linked to one, there or not. A clean
-// that removes nothing takes no lock, writes no file and emits no summary.
+// CleanStale removes and returns the projects StaleEntries does. No group
+// goes, nor any folder linked to one, there or not. A clean that removes
+// nothing takes no lock, writes no file and emits no summary.
 //
 // The directories are looked for before the lock is taken, since a disk that
 // has gone away can hold the look without limit, so a project used since is
