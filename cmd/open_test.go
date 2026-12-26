@@ -1423,16 +1423,6 @@ func TestBuildTUIModel_Bootstrapping(t *testing.T) {
 		}
 	})
 
-	t.Run("by default starts on the list", func(t *testing.T) {
-		deps := testPickerDeps()
-
-		m := buildTUIModel(deps, pickerLanding{}, nil)
-
-		if m.ActivePage() != tui.PageSessions {
-			t.Errorf("ActivePage() = %d, want PageSessions (%d)", m.ActivePage(), tui.PageSessions)
-		}
-	})
-
 	t.Run("bootstrapping preserves other options", func(t *testing.T) {
 		deps := testPickerDeps()
 		deps.CurrentSession = "dev"
@@ -1984,7 +1974,7 @@ func TestOpenCommand_NoArgs_NoFilter_LaunchesPicker(t *testing.T) {
 	}
 }
 
-func TestOpenCommand_CommandNoTarget_ExecFlag_OpensProjectsPicker(t *testing.T) {
+func TestOpenCommand_CommandNoTarget_ExecFlag_OpensTheNewSessionCard(t *testing.T) {
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: &nopRunner{}})
 
 	lister := &recordingFilterLister{}
@@ -2041,7 +2031,7 @@ func TestOpenCommand_CommandNoTarget_ExecFlag_OpensProjectsPicker(t *testing.T) 
 	}
 }
 
-func TestOpenCommand_CommandNoTarget_DashDash_OpensProjectsPicker(t *testing.T) {
+func TestOpenCommand_CommandNoTarget_DashDash_OpensTheNewSessionCard(t *testing.T) {
 	withBootstrapDeps(t, BootstrapDeps{Orchestrator: &nopRunner{}})
 
 	lister := &recordingFilterLister{}

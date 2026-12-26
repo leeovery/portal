@@ -23,16 +23,11 @@ const (
 	panelFrameTeeRight    = "┤"
 )
 
-// Each compartment is a slice of already-styled rows at their natural width;
-// dividers are drawn between adjacent compartments. Spacing is flush — a caller
-// wanting a blank row passes an empty content row, which is inset and bordered.
-func renderJoinedPanel(compartments [][]string, borderToken theme.Token, th theme.Theme, colourless bool) string {
-	rows, _ := framedPanelRows(compartments, borderToken, th, colourless)
-	return lipgloss.JoinVertical(lipgloss.Left, rows...)
-}
-
 // framedPanelRows are the joined panel's rows, its borders and dividers among
-// them, and the width inside its side borders.
+// them, and the width inside its side borders. Each compartment is a slice of
+// already-styled rows at their natural width; dividers are drawn between
+// adjacent compartments. Spacing is flush: a caller wanting a blank row passes
+// an empty content row, which is inset and bordered.
 func framedPanelRows(compartments [][]string, borderToken theme.Token, th theme.Theme, colourless bool) ([]string, int) {
 	contentWidth := 0
 	totalRows := 0

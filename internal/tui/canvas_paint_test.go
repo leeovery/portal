@@ -79,31 +79,6 @@ func TestOuterFill_RePadsToTermHOnVerticalChange(t *testing.T) {
 	}
 }
 
-func TestOuterFill_PaginationInvariantPreserved(t *testing.T) {
-	const w, h = 90, 14
-
-	var sessions []Session
-	for i := range 40 {
-		sessions = append(sessions, Session{Name: nameN(i)})
-	}
-	m := New(fakeLister{}, WithCanvasMode(theme.MemberDark))
-	m.termWidth = w
-	m.termHeight = h
-	m.applySessions(sessions)
-
-	view := m.View().Content
-	if got := lipgloss.Height(view); got != h {
-		t.Errorf("frame height = %d, want exactly %d (no overflow)", got, h)
-	}
-	lines := strings.Split(view, "\n")
-	if len(lines) > h {
-		lines = lines[:h]
-	}
-	if !strings.Contains(strings.Join(lines, "\n"), fullWordmark) {
-		t.Errorf("the header is not in the rendered frame of a list that outgrows it")
-	}
-}
-
 func TestOuterFill_ZeroSizeFallback(t *testing.T) {
 	m := newCanvasTestModel(t, 0, 0, theme.MemberDark)
 

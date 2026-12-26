@@ -24,6 +24,8 @@ func TestAnEditTheProjectCardDidntKeepSaysWhy(t *testing.T) {
 		want    string
 		// wantAliases are the chips after.
 		wantAliases []string
+		// unsaved is an edit refused before anything is asked to save it.
+		unsaved bool
 	}
 	for name, tt := range map[string]edit{
 		"a rename": {
@@ -32,7 +34,7 @@ func TestAnEditTheProjectCardDidntKeepSaysWhy(t *testing.T) {
 		},
 		"an alias naming another directory": {
 			aliases: smAliasEditor{aliases: map[string]string{"b": "/home/user/code/web"}}, field: editFieldAliases, cursor: 1, keys: []tea.KeyPressMsg{enter, press('b'), enter},
-			want: "alias b already names ~/code/web", wantAliases: []string{"a"},
+			want: "alias b already names ~/code/web", wantAliases: []string{"a"}, unsaved: true,
 		},
 		"an alias its line can't hold": {
 			aliases: smAliasEditor{setErr: alias.ErrUnstorable}, field: editFieldAliases, cursor: 1, keys: []tea.KeyPressMsg{enter, press('='), enter},
@@ -71,6 +73,9 @@ func TestAnEditTheProjectCardDidntKeepSaysWhy(t *testing.T) {
 			}
 			if !slices.Equal(m.edit.aliases.values, tt.wantAliases) || m.edit.project.Name != "proj" {
 				t.Errorf("name %q, aliases %q; want proj, %q", m.edit.project.Name, m.edit.aliases.values, tt.wantAliases)
+			}
+			if tt.unsaved && len(tt.aliases.setCalls) != 0 {
+				t.Errorf("it saved %+v, want nothing", tt.aliases.setCalls)
 			}
 			if m.edit.typing.on {
 				t.Error("still editing, want the field gone back")

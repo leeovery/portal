@@ -22,10 +22,6 @@ func renderKeyHint(key, label string, keyTok theme.Token, th theme.Theme, colour
 	return lipgloss.JoinHorizontal(lipgloss.Top, keySeg, gap, labelSeg)
 }
 
-func renderBlueKeyHint(key, label string, th theme.Theme, colourless bool) string {
-	return renderKeyHint(key, label, th.AccentKey, th, colourless)
-}
-
 // A glyph at or past columnWidth takes no pad segment: a canvas style renders the
 // empty string as a styled empty run, so padding unconditionally would leave a
 // stray escape pair on every full-width row.

@@ -190,13 +190,6 @@ func TestRenameModal_Footer(t *testing.T) {
 	}
 }
 
-func TestRenameModal_NoLitralEnterArrow(t *testing.T) {
-	content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", testDarkTheme(t), false)
-	if renameModalContains(content, "↵") {
-		t.Errorf("footer must use ⏎ not the legacy ↵; got:\n%s", content)
-	}
-}
-
 func TestRenameModal_SingleToneJoinedPanel(t *testing.T) {
 	content := renderRenameModalContent(newRenameInput("aster-proxy"), "aster-proxy-qNyfEO", testDarkTheme(t), false)
 

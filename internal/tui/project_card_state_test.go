@@ -461,27 +461,6 @@ func TestSM_CommitNewAliasPersistsViaSetAndSave(t *testing.T) {
 	}
 }
 
-func TestSM_NewAliasCollisionWithAnotherProjectIsSilentRevert(t *testing.T) {
-	al := &smAliasEditor{aliases: map[string]string{"w": "/p/other"}}
-	m := smModel(t, &smProjectEditor{}, al, nil)
-	m.edit.focus = editFieldAliases
-	m.edit.aliases.at = 0
-	m = smKey(t, m, keyEnter)
-	m = typeRunes(t, m, "w")
-
-	m = smKey(t, m, keyEnter)
-
-	if len(al.setCalls) != 0 {
-		t.Errorf("SetAndSave calls = %v, want none (collision pre-check rejects)", al.setCalls)
-	}
-	if len(m.edit.aliases.values) != 0 {
-		t.Errorf("editAliases = %v, want empty (collision chip dropped silently)", m.edit.aliases.values)
-	}
-	if m.edit.typing.on {
-		t.Errorf("typing %v, want it not (no blocking modal)", m.edit.typing.on)
-	}
-}
-
 func TestSM_EditExistingAliasCommitsViaDeleteThenSet(t *testing.T) {
 	al := &smAliasEditor{aliases: map[string]string{"a": "/p/one"}}
 	m := smModel(t, &smProjectEditor{}, al, []string{"a"})
