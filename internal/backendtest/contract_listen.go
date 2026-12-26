@@ -45,6 +45,37 @@ func attachedContract(t *testing.T, newSubject func(t *testing.T) Subject) {
 		assertHeld(t, b, "work", false)
 	})
 
+	t.Run("none holds one as Create makes it", func(t *testing.T) {
+		s := newSubject(t)
+		if why := s.Lacks(Creating); why != "" {
+			t.Skip(why)
+		}
+		b, dir := s.Backend(), t.TempDir()
+		for i := range 5 {
+			name := fmt.Sprint("made", i)
+			made := make(chan error, 1)
+			go func() {
+				_, err := b.Create(t.Context(), name, dir, []string{"sleep", "1000"})
+				made <- err
+			}()
+			for done := false; !done; {
+				select {
+				case err := <-made:
+					if done = true; err != nil {
+						t.Fatalf("Create(%q) = %v", name, err)
+					}
+				default:
+				}
+				// Until it is made, whether anything holds it can't always be told.
+				if held, _ := backend.Held(t.Context(), b, name); held {
+					t.Errorf("Held(%q) = true as it is made, want nobody there", name)
+				}
+			}
+			assertHeld(t, b, name, false)
+		}
+		assertAttached(t, b, map[string]int{})
+	})
+
 	t.Run("a zmx run connected to it is none", func(t *testing.T) {
 		s := newSubject(t)
 		if why := s.Lacks(RunClients); why != "" {

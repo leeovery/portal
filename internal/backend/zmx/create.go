@@ -180,11 +180,14 @@ func (b *Backend) holder(ctx context.Context, name string) (string, error) {
 }
 
 // attach runs zmx attach in dir with stdin at EOF, so its client detaches as
-// soon as the daemon is up, and returns what it printed on stdout. The run
-// drops ZMX_SESSION, which would turn the attach into a switch of the
-// caller's session, ZMX_SESSION_PREFIX, which zmx would prepend to the name,
-// and tmux's variables (see env). extra's entries are set over the rest: exec
-// keeps the last of a repeated variable.
+// soon as the daemon is up, before it says anything to it, and returns what it
+// printed on stdout. That stdin is also what keeps Attached from taking the
+// client for a terminal while it is there, since it keeps the caller's
+// controlling terminal: zmx sizes the session it makes by that. The run drops
+// ZMX_SESSION, which would turn the attach into a switch of the caller's
+// session, ZMX_SESSION_PREFIX, which zmx would prepend to the name, and tmux's
+// variables (see env). extra's entries are set over the rest: exec keeps the
+// last of a repeated variable.
 func (b *Backend) attach(ctx context.Context, name, dir string, command, extra []string) (string, error) {
 	cmd := exec.CommandContext(ctx, b.binary, append([]string{"attach", name}, command...)...)
 	cmd.Env = append(b.env(envSession, envPrefix), extra...)
