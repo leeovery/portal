@@ -204,12 +204,18 @@ func (m Model) BurstTotal() int { return m.burstTotal }
 // BurstDone advances 0…N-1, never reaching N: the trigger self-attaches silently.
 func (m Model) BurstDone() int { return m.burstDone }
 
-// Deliberately keeps burstPending true: the goroutine still sends its terminal
-// event, so the picker stays input-locked until that lands and never wedges.
-func (m Model) cancelBurst() (tea.Model, tea.Cmd) {
+// StopBurst has a burst under way open no more windows. The picker's caller calls it once
+// the picker has ended, which a hang-up does in the middle of one.
+func (m Model) StopBurst() {
 	if m.burstCancel != nil {
 		m.burstCancel()
 	}
+}
+
+// Deliberately keeps burstPending true: the goroutine still sends its terminal
+// event, so the picker stays input-locked until that lands and never wedges.
+func (m Model) cancelBurst() (tea.Model, tea.Cmd) {
+	m.StopBurst()
 	m.burstCancelled = true
 	// A burst nothing can open for, and a seeded capture frame, are pending
 	// without a pipe.

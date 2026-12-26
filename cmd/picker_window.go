@@ -10,17 +10,20 @@ import (
 	"github.com/leeovery/portal/internal/tui"
 )
 
-// pickerWindow is the window a picker is up in, whose closing sends Portal a SIGHUP.
+// pickerWindow is the window a run of open is in, whose closing sends Portal a SIGHUP.
 // Left to it, that could end a kill between the session and its entry, which would
-// bring it back. So the picker quits instead, and what it was doing is seen through. No
-// Portal outlives its window by more than that may take, though: the signal is then let
-// do what it would have at once, whatever Portal is held up by.
+// bring it back. So a picker up in it quits instead, nothing more is attached, and what
+// was being done is seen through. No Portal outlives its window by more than that may
+// take, though: the signal is then let do what it would have at once, whatever Portal
+// is held up by. The zero value is one nothing listens for.
+//
+// It is heard from the run's first picker until Portal goes, since what a picker leaves
+// under way outlasts it, and the shell and the system may each send a signal. An attach
+// meanwhile hears each one too, and ends by it as it always has.
 type pickerWindow struct {
 	// closed closes once the window has.
 	closed chan struct{}
-	// release has a SIGHUP do what it did before, unless one has come. The attach that
-	// follows a pick has its own use for it.
-	release func()
+	stop   func()
 }
 
 // catchHangups sends c each SIGHUP until stop is called. It is a function var so that a
@@ -33,26 +36,21 @@ var catchHangups = func(c chan<- os.Signal) (stop func()) {
 // watchWindow listens until it is released. One started under nohup, to outlive its
 // window, hears nothing.
 func watchWindow() pickerWindow {
-	w := pickerWindow{closed: make(chan struct{}), release: func() {}}
+	w := pickerWindow{closed: make(chan struct{})}
 	if signal.Ignored(syscall.SIGHUP) {
 		return w
 	}
-	hangups, heard := make(chan os.Signal, 1), make(chan struct{})
+	hangups := make(chan os.Signal, 1)
 	stop := catchHangups(hangups)
+	w.stop = func() {
+		stop()
+		close(hangups)
+	}
 	go func() {
-		defer close(heard)
 		if _, hungUp := <-hangups; hungUp {
 			w.closes()
 		}
 	}()
-	w.release = func() {
-		if w.isClosed() {
-			return // The shell and the system may each send one.
-		}
-		stop()
-		close(hangups)
-		<-heard
-	}
 	return w
 }
 
@@ -64,7 +62,7 @@ func (w pickerWindow) closes() {
 	close(w.closed)
 }
 
-func (w pickerWindow) isClosed() bool {
+func (w pickerWindow) hasClosed() bool {
 	select {
 	case <-w.closed:
 		return true
@@ -73,10 +71,10 @@ func (w pickerWindow) isClosed() bool {
 	}
 }
 
-// hasClosed releases the window, and reports whether it closed first.
-func (w pickerWindow) hasClosed() bool {
-	w.release()
-	return w.isClosed()
+func (w pickerWindow) release() {
+	if w.stop != nil {
+		w.stop()
+	}
 }
 
 // runProgram runs the picker on the terminal until it quits, or closed closes.
@@ -87,7 +85,7 @@ func runProgram(m tui.Model, closed <-chan struct{}, opts ...tea.ProgramOption) 
 	go func() {
 		select {
 		case <-closed:
-			p.Quit()
+			p.Send(tea.QuitMsg{}) // Unlike Quit, it waits for one still starting.
 		case <-over:
 		}
 	}()

@@ -139,7 +139,11 @@ in host-terminal windows.`,
 		path, _ := cmd.Flags().GetString(cwdFileFlag)
 		left := withLeftDir(cmd, path)
 		defer left.write(cmd.Context())
-		defer withUntoldFailures(cmd).write(cmd.ErrOrStderr())
+		untold := withUntoldFailures(cmd)
+		defer func() {
+			untold.write(cmd.ErrOrStderr())
+			untold.window.release()
+		}()
 		return dispatchOpen(cmd, args)
 	},
 }
@@ -635,7 +639,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 
 	deps.Failures, deps.Unfinished = untold.take()
 	m := buildTUIModel(deps, launch.landing, launch.command)
-	window := watchWindow()
+	window := untold.listen()
 	finalModel, err := runProgramFunc(m, window.closed)
 	closed := time.Now()
 	model, ok := finalModel.(tui.Model)
@@ -644,6 +648,7 @@ func runPicker(cmd *cobra.Command, b backend.Backend, launch pickerLaunch, conne
 	// colour after Portal quits.
 	tui.RestoreTerminalBackground(os.Stdout, model)
 	model.StopWatching()
+	model.StopBurst()
 	// Before the pick is connected, whose attach may exec over this process, and
 	// before Portal exits: either would cut what is under way short, or lose what was
 	// dismissed.

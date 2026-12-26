@@ -16,8 +16,8 @@ import (
 )
 
 // closeWindow has nothing hold p's terminal any more, as closing its window does, so
-// the kernel sends a SIGHUP. A read of it waiting keeps it open, so a key has the
-// picker draw, which that read then returns with.
+// the kernel sends a SIGHUP. A read of it waiting keeps it open, so key has what is on
+// it draw, which that read then returns with.
 func (p *portalTerm) closeWindow(t *testing.T, key string) {
 	t.Helper()
 	last, err := unix.Dup(int(p.tty.Fd()))
@@ -32,14 +32,31 @@ func (p *portalTerm) closeWindow(t *testing.T, key string) {
 	select {
 	case <-p.recorded:
 	case <-time.After(attachSettle):
-		t.Fatalf("the picker drew nothing for %q", key)
+		t.Fatalf("nothing was drawn for %q", key)
+	}
+}
+
+// outlives has Portal still at its kill of name a while after its window closed.
+func (p *portalTerm) outlives(t *testing.T, name string) {
+	t.Helper()
+	select {
+	case <-p.exited:
+		t.Errorf("Portal ended at once, by %v, with %s to forget", p.waitErr, name)
+	case <-time.After(500 * time.Millisecond):
+	}
+}
+
+func (w *bootWorld) requireForgotten(t *testing.T, name string) {
+	t.Helper()
+	if e, held := w.entry(name); held {
+		t.Errorf("%s is saved still: %+v\n--- portal.log ---\n%s", name, e, w.log())
 	}
 }
 
 // A window closed as the picker kills a session never leaves that between the session
 // and its entry, which would bring it back, nor leaves Portal running.
 func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
-	const help = "?"
+	const help, asleep, up, down = "?", "kept-saved", "\x1b[A", "\x1b[B"
 	w := newBootWorld(t)
 	w.keepEnded() // So that no saver takes an entry away.
 	w.portal(t, "list")
@@ -55,32 +72,53 @@ func TestClosingThePickersWindowInAKillAgainstZmx(t *testing.T) {
 		}
 
 		p.closeWindow(t, help)
-		select {
-		case <-p.exited:
-			t.Errorf("Portal ended at once, by %v, with %s to forget", p.waitErr, name)
-		case <-time.After(500 * time.Millisecond):
-		}
+		p.outlives(t, name)
 		_ = lock.Close()
 
 		if code := p.exitCode(t); code != 0 {
 			t.Errorf("Portal exited %d", code)
 		}
-		if e, held := w.entry(name); held {
-			t.Errorf("it is saved still: %+v\n--- portal.log ---\n%s", e, w.log())
-		}
+		w.requireForgotten(t, name)
 	})
 
-	t.Run("and waits no longer than it may take", func(t *testing.T) {
-		const asleep = "kept-saved"
+	// killAsleep has a picker kill a session asleep, listed below any that runs, which
+	// waits for what it returns.
+	killAsleep := func(t *testing.T, then string) (p *portalTerm, release func()) {
+		t.Helper()
 		w.save(t, asleep)
-		p := w.terminal(t, "open")
+		p = w.terminal(t, "open")
 		p.awaitAfter(t, 0, asleep)
 		release, err := state.AcquireBootstrapLock(t.Context(), w.dir.StateDir, attachSettle)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer release()
-		p.typeIn(t, "ky")
+		t.Cleanup(release)
+		p.typeIn(t, down+"ky"+then)
+		return p, release
+	}
+
+	t.Run("sees one through that an attach since has run beside", func(t *testing.T) {
+		name := w.open(t)
+		p, release := killAsleep(t, up+"\r")
+		p.awaitClients(t, name, 1)
+
+		p.closeWindow(t, "x")
+		p.awaitClients(t, name, 0)
+		// The shell Portal was run from sends one too.
+		if err := p.cmd.Process.Signal(syscall.SIGHUP); err != nil {
+			t.Fatalf("hang Portal up again: %v", err)
+		}
+		p.outlives(t, asleep)
+		release()
+
+		if code := p.exitCode(t); code != 128+int(syscall.SIGHUP) {
+			t.Errorf("Portal exited %d, want as its attach was hung up on", code)
+		}
+		w.requireForgotten(t, asleep)
+	})
+
+	t.Run("and waits no longer than it may take", func(t *testing.T) {
+		p, _ := killAsleep(t, "")
 
 		p.closeWindow(t, help)
 		closed := time.Now()
