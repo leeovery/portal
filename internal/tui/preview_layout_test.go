@@ -203,6 +203,24 @@ func TestPreview_GivesWayToTheListAUserIsBusyWith(t *testing.T) {
 		}
 	})
 
+	for name, busy := range map[string]func(*Model){
+		"marked sessions opening": func(m *Model) { WithInitialBurstOpening(1, 3)(m) },
+		"the banner of a refusal": func(m *Model) { WithInitialGoneFlagged([]string{"bravo"})(m) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _, _ := previewedList(t, 120, 30, false)
+			m, _ = pressKeys(m, keySpaceMsg())
+			m.multiSelectMode = true
+			busy(&m)
+			if m = resizedTo(t, m, 73, 36); previewing(m) {
+				t.Error("it hides what is under way")
+			}
+			if m = resizedTo(t, m, 120, 30); !previewing(m) {
+				t.Error("with room again, it stays shut")
+			}
+		})
+	}
+
 	t.Run("a group's heading", func(t *testing.T) {
 		m, _, _ := byGroupModel(t)
 		m.history = newPreviewHistory(keymapParityHistory{})

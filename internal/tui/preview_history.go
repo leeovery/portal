@@ -49,7 +49,9 @@ type previewedBody struct {
 	// rows how much scrollback was asked for with it, 0 for all there is.
 	vt   []byte
 	rows int
-	// stamp names the save an asleep session's was read from.
+	// saved is whether it is of what was saved for an asleep session, and stamp names
+	// that save.
+	saved bool
 	stamp string
 }
 
@@ -69,12 +71,13 @@ const (
 )
 
 // news reports whether b is anything to show in place of was. A session's own
-// screen outlasts a read that fails for a moment.
+// screen outlasts a read that fails for a moment, and what it saved only a read of
+// that: any other says the session runs.
 func (b previewedBody) news(was previewedBody) bool {
-	if b.kind == bodyPassing && was.kind == bodyRead {
+	if b.kind == bodyPassing && was.kind == bodyRead && (b.saved || !was.saved) {
 		return false
 	}
-	return b.kind != was.kind || b.text != was.text || b.rows != was.rows
+	return b.kind != was.kind || b.text != was.text || b.rows != was.rows || b.saved != was.saved
 }
 
 // read reads session's screen with up to rows lines of its history, all of it
@@ -90,6 +93,7 @@ func (h previewHistory) read(open context.Context, session string, rows int) ([]
 // a screen nothing has changed on, as most are most of the time, is drawn once.
 func drawnFrom(vt []byte, rows int, was previewedBody) previewedBody {
 	if was.kind == bodyRead && was.rows == rows && bytes.Equal(vt, was.vt) {
+		was.saved, was.stamp = false, ""
 		return was
 	}
 	return previewedBody{text: renderHistory(vt), kind: bodyRead, vt: vt, rows: rows}

@@ -155,6 +155,14 @@ func (p *previewPane) scrollBy(lines, room int) {
 	p.scrolled, p.toTop = p.top < foot, false
 }
 
+// followFoot has the view follow the session again once its foot is in view, however
+// that came to be.
+func (p *previewPane) followFoot(room int) {
+	if p.top >= max(len(p.lines)-room, 0) {
+		p.scrolled, p.toTop = false, false
+	}
+}
+
 // scrollToTop shows the start of the history, once that has been read.
 func (p *previewPane) scrollToTop(room int) {
 	p.scrollBy(-len(p.lines), room)
@@ -277,11 +285,10 @@ func (p previewPane) wantedRows() int {
 	return previewTail
 }
 
-// followPreview has the preview show what is under the cursor now, wherever msg
-// left that, and reads it for as long as it is on screen. An arrow held down
-// reads no session it only passes.
-func (m *Model) followPreview(msg tea.Msg) tea.Cmd {
-	m.placePreview()
+// followPreview has the preview show what is under the cursor now, and reads it for
+// as long as it is on screen. An arrow held down reads no session it only passes.
+// What a session saved is shown no more once it is listed running.
+func (m *Model) followPreview() tea.Cmd {
 	p := &m.preview
 	if m.previewForm() == previewNowhere || m.activePage != PageSessions || m.modal != modalNone {
 		p.rest()
@@ -289,8 +296,8 @@ func (m *Model) followPreview(msg tea.Msg) tea.Cmd {
 	}
 	s, _ := m.previewed()
 	var after time.Duration
-	if s.Name != p.session {
-		if !p.fresh {
+	if turned := s.Name != p.session; turned || p.body.saved && !s.Asleep {
+		if turned && !p.fresh {
 			after = p.settle
 		}
 		p.show(s)
@@ -299,6 +306,7 @@ func (m *Model) followPreview(msg tea.Msg) tea.Cmd {
 			after = max(p.every, p.settle)
 		}
 	}
+	p.followFoot(m.previewRoom())
 	switch {
 	case s.Name == "", p.stop != nil && p.asleep == s.Asleep && p.watched == p.wantedRows():
 		return nil

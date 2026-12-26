@@ -96,11 +96,12 @@ func (l look) cameUp(was look) bool {
 }
 
 // noteOwn notes what the user's own key or tap changed. One that gives them another
-// list, or opens or closes the preview, forgets every picture, and one that moves what is in view leaves no picture's
-// rows to be tapped. Typing that leaves text in the filter's box puts the highlight
-// on a match, which ends a rest. Taking the filter away in its box ends none, and
-// begins one where what it goes back to has gone, so the list picked a line. An arrow
-// or a tap has seen to the rest itself, and any other key leaves it.
+// list, or opens or closes the preview, forgets every picture, and one that moves what
+// is in view leaves no picture's rows to be tapped. Typing that leaves text in the
+// filter's box puts the highlight on a match, which ends a rest. Taking the filter away
+// in its box ends none, and begins one where what it goes back to has gone, so the list
+// picked a line. An arrow or a tap has seen to the rest itself, and any other key leaves
+// it.
 func (m *Model) noteOwn(was, now look) {
 	typed := was.filter != now.filter
 	switch {

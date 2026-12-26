@@ -8,7 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/vtcapture"
 )
@@ -215,5 +217,70 @@ func TestPreview_ASaveThatDrawsTheSameIsReadOnce(t *testing.T) {
 		if len(reads) != 2 {
 			t.Errorf("two saves were read %d times, want once each", len(reads))
 		}
+	})
+}
+
+// A save says nothing of a session that runs again: woken elsewhere, it is its own
+// screen that shows, or why there is none.
+func TestPreview_ASaveIsNotShownUnderASessionThatRuns(t *testing.T) {
+	for name, tt := range map[string]struct {
+		fails error
+		says  string
+	}{
+		"not answering":       {backend.ErrTimeout, previewNotAnswering},
+		"its history refused": {errors.New("refused"), previewHistoryUnavailable},
+	} {
+		asleep := []Session{{Name: "alpha", Asleep: true}}
+		saved := func(p *livePicker) {
+			p.t.Helper()
+			p.history.Remove("alpha")
+			p.transcripts = fakeTranscripts{by: map[string]string{"alpha": "saved"}}
+			p.press(keySpaceMsg())
+			p.shows("saved")
+			p.history.Add(backend.Session{Name: "alpha"})
+			p.history.Fail(backendtest.OpHistory, tt.fails)
+		}
+		t.Run(name+", before it is listed running", func(t *testing.T) {
+			live(t, 120, asleep, func(p *livePicker) {
+				saved(p)
+				p.wait(PreviewRefreshEvery)
+				p.shows(tt.says)
+			})
+		})
+		t.Run(name+", once it is listed running", func(t *testing.T) {
+			live(t, 120, asleep, func(p *livePicker) {
+				saved(p)
+				p.send(SessionsMsg{Sessions: []Session{{Name: "alpha"}}})
+				if body := lastBodyRow(p.Model); body == "saved" {
+					t.Error("listed running, what it saved is shown still")
+				}
+				p.wait(time.Millisecond)
+				p.shows(tt.says)
+			})
+		})
+	}
+	t.Run("listed not answering", func(t *testing.T) {
+		live(t, 120, []Session{{Name: "alpha", Asleep: true}}, func(p *livePicker) {
+			p.history.Remove("alpha")
+			p.transcripts = fakeTranscripts{by: map[string]string{"alpha": "saved"}}
+			p.press(keySpaceMsg())
+			p.send(SessionsMsg{Sessions: []Session{{Name: "alpha", NotAnswering: true}}})
+			p.shows(previewNotAnswering)
+		})
+	})
+	t.Run("its own screen, the same as the save, outlasts a read that fails", func(t *testing.T) {
+		live(t, 120, []Session{{Name: "alpha", Asleep: true}}, func(p *livePicker) {
+			p.history.Remove("alpha")
+			p.transcripts = fakeTranscripts{by: map[string]string{"alpha": "the same"}}
+			p.press(keySpaceMsg())
+			p.history.Add(backend.Session{Name: "alpha"})
+			p.history.SetHistory("alpha", []byte("the same"))
+			p.wait(PreviewRefreshEvery)
+			p.history.Fail(backendtest.OpHistory, backend.ErrTimeout)
+			p.wait(PreviewRefreshEvery)
+			p.shows("the same")
+			p.send(SessionsMsg{Sessions: []Session{{Name: "alpha"}}})
+			p.shows("the same")
+		})
 	})
 }

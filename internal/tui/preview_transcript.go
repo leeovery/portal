@@ -66,6 +66,6 @@ func (s previewSource) savedBody(session string, rows int, was previewedBody) pr
 	if err == nil && !vtcapture.Blank(vt) {
 		body = drawnFrom(vtcapture.Tail(vt, rows), rows, was)
 	}
-	body.stamp = stamp
+	body.saved, body.stamp = true, stamp
 	return body
 }

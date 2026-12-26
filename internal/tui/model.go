@@ -196,9 +196,9 @@ type Model struct {
 	takenAsk Taken
 	// takenSession is the session the taken modal shows, and takenBy where it
 	// went. watchingTaken is set while its preview, opened from the modal, is
-	// up: closing it goes back to the modal. watchedOff is
-	// set once the user has stepped off it to another session. takenEnded is set once the session has ended, which the
-	// modal then says instead.
+	// up: closing it goes back to the modal. watchedOff is set once the user has
+	// stepped off it to another session. takenEnded is set once the session has
+	// ended, which the modal then says instead.
 	takenSession  Session
 	takenBy       string
 	watchingTaken bool
@@ -494,8 +494,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	was := m.look()
 	next, cmd := m.update(msg)
 	next.dropOpenLeft(m, msg)
-	cmd = tea.Batch(cmd, next.followPreview(msg))
+	next.placePreview()
 	next.fitSessionList()
+	cmd = tea.Batch(cmd, next.followPreview())
 	next.noteChange(was, msg)
 	return next, cmd
 }

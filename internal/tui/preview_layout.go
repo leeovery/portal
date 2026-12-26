@@ -96,9 +96,15 @@ func (m *Model) placePreview() {
 		m.closeWatch()
 	case p.kept && !p.shown && m.roomBeside():
 		p.open(true)
-	case p.shown && !m.roomBeside() && (!onSession || m.sessionList.SettingFilter() || m.themePanel.open):
+	case p.shown && !m.roomBeside() && (!onSession || m.listBusy()):
 		p.open(false)
 	}
+}
+
+// listBusy is whether anything is under way on the list, or said over it until it is
+// answered.
+func (m Model) listBusy() bool {
+	return m.sessionList.SettingFilter() || m.themePanel.open || m.burstPending || m.abortBannerText != ""
 }
 
 // togglePreview opens the preview on what is under the cursor, or closes it.

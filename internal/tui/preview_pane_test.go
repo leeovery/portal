@@ -392,6 +392,36 @@ func TestPreview_HoldsThePlaceTheUserScrolledTo(t *testing.T) {
 	})
 }
 
+// Back at the foot by no key of the user's, it follows it again, and reads no more than
+// the foot takes.
+func TestPreview_FollowsTheFootOnceItIsInViewAgain(t *testing.T) {
+	for name, reached := range map[string]func(*livePicker){
+		"as the screen gains rows":       func(p *livePicker) { p.send(tea.WindowSizeMsg{Width: p.termWidth, Height: 40}) },
+		"as its session clears a little": func(p *livePicker) { p.history.SetHistory("alpha", []byte(numbered(1, 190))) },
+	} {
+		for form, width := range map[string]int{"beside the list": 120, "over the whole screen": 73} {
+			t.Run(name+", "+form, func(t *testing.T) {
+				live(t, width, stepSessions("alpha"), func(p *livePicker) {
+					p.history.SetHistory("alpha", []byte(numbered(1, 200)))
+					p.press(keySpaceMsg(), shiftUp, shiftUp, shiftUp)
+					reached(p)
+					p.wait(2*PreviewRefreshEvery + time.Millisecond) // Clear of a read at the same instant.
+
+					calls := p.history.CallsTo(backendtest.OpHistory)
+					if got := calls[len(calls)-1].Rows; got != previewTail {
+						t.Errorf("it asks for %d rows of history, want %d, as at its foot", got, previewTail)
+					}
+					p.history.SetHistory("alpha", []byte(numbered(1, 220)))
+					p.wait(PreviewRefreshEvery)
+					if got := lastBodyRow(p.Model); got != "line 220" {
+						t.Errorf("the last line is %q, want the session's own last", got)
+					}
+				})
+			})
+		}
+	}
+}
+
 func TestAnchoredLine(t *testing.T) {
 	for name, tt := range map[string]struct {
 		prev, next      []string

@@ -191,7 +191,7 @@ A [sleeping session](sessions.md#sleeping-sessions) shows what was saved for it,
 - One that has ended renders `(session gone)`.
 - A group's heading, or a line of sleeping sessions, renders `(no session here)`.
 
-Each stays only until there is something to show: the preview keeps reading, so a session that comes back to life shows in it, and a read that fails once the preview shows the session leaves what it shows as it was. Only a session that has ended is replaced, by `(session gone)`.
+Each stays only until there is something to show: the preview keeps reading, so a session that comes back to life shows in it, and a read that fails once the preview shows the session leaves what it shows as it was. A session that has ended is replaced, by `(session gone)`, and so is what was saved for a sleeping one as soon as it runs again, by its own screen or the line saying why there is none.
 
 ## Multi-select and new windows
 
