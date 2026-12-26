@@ -5,6 +5,64 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-26
+
+One list of all your sessions, running or asleep, shows what each is doing and lets you snooze them until you need them.
+
+💥 Breaking
+
+- After a restart only sessions with an eager resume command come back by themselves, and the rest stay asleep until opened, which now runs their command straight away — the resume panel is gone, so drop a command without running it with `xctl hook rm --on-resume --key <name>`.
+- The Projects page and its `x` key are gone — `n` now asks where to start a session instead of starting one straight away in the current folder (press `n` then `Enter` for the current folder), and `e` edits the highlighted session's project.
+- Tags are now groups and a project can be in only one, so a project with several tags keeps its first, and the others become groups without it (noted in Portal's log).
+- The list's flat, by-project and by-tag views are gone and `s` now switches between state, group and most recent — to see one project's sessions, find it by name with `/`.
+- Finding with `/` is no longer fuzzy — type a run of characters exactly as it appears (case aside) in a session's label, name, folder, project or group.
+- The preview now opens beside the list, or over the whole screen in terminals under 100 columns — `Space` opens and closes it, `Shift+↑/↓` scrolls it instead of `j`/`k` (`k` asks to kill), and `Esc` quits when it's beside the list.
+- `Alt+Z` now snoozes the session you're in instead of reaching the program there — bind `snooze` to another key if you need `Alt+Z`.
+- `xctl list` now includes sleeping sessions after running ones and its long form has new columns, so check any script that reads it.
+- `projects.json` is rewritten in a format version 1.1.5 can't read — copy it first if you may go back.
+- Builds that aren't releases now refuse to run against your real Portal data — use a release, or run a source checkout with `scripts/scratch-portal`.
+
+✨ Added
+
+- The list marks each session as asking, finished, working, idle, shell or asleep, with how long it has been so, puts those waiting on you first and keeps itself up to date while open.
+- Snooze sessions with `z` in the list or `xctl snooze` — what's running ends, while the session keeps its place, scrollback and resume command until you open it, and the list asks you to confirm if its agent is working or Portal can't tell.
+- After a restart, logout or crash, the list tells you when your sessions stopped, which were running beforehand and what they were doing.
+- Link folders to groups, make, edit and delete groups, and hide one or show it alone, from `g` in the list or with `xctl group`.
+- `xctl start` gets sessions running in the background, optionally with a command and label, without moving your terminal.
+- `xctl hook set --from-hook` lets a coding agent's start hook keep the session's resume command on its current conversation.
+- `portal setup` and `portal agent` print guides a coding agent can follow to set Portal up and run it for you.
+- Type a folder path when choosing where to work, with matching folders offered as you go.
+- Fold parts of the list with `→`.
+- The header shows how many sessions are running and how many are asleep.
+
+🔧 Changed
+
+- Globs and searches such as `x 'api-*'` and `x /api` now include sleeping sessions and bring them back.
+- Press `Enter` while still typing a filter to open the highlighted match.
+- Sessions started in a git worktree now belong to the repository's project instead of becoming a project of their own.
+- Quitting while something is still being saved or started now waits for it and reports any failure.
+- `xctl doctor` now reports asleep sessions, the states running sessions report and the number of stored resume commands.
+
+🐛 Fixed
+
+- A session now comes back in the directory you were last working in, even if you moved there after last opening it.
+- A session whose folder is on a disconnected disk stays asleep instead of starting somewhere else.
+- Projects on a disconnected disk are no longer removed as stale.
+- Picker keys now work with Caps Lock or Num Lock on.
+- Changes to your projects made at the same moment no longer overwrite each other.
+- The zsh shell integration no longer fails when loaded without `compinit`.
+- Printing a shell completion script no longer starts Portal up or restores sessions first.
+- `xctl list` with a stray argument, or an unknown subcommand such as a mistyped `xctl alias` one, now reports an error instead of succeeding.
+- An alias path beginning with `~` now opens correctly.
+- Replacing the save daemon no longer fails just because its old session is still shutting down.
+- The quit hint on the startup error screen is now readable on every built-in theme.
+- Names and text containing keycap emoji such as 1️⃣ are now cut and wrapped correctly.
+
+🔒 Security
+
+- Portal's logs no longer record the arguments of commands you pass after `--`.
+- A program in a session can no longer slip terminal control characters into the folder Portal shows for it.
+
 ## [1.1.5] - 2026-12-23
 
 🔧 Changed
