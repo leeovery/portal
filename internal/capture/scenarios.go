@@ -62,15 +62,16 @@ func eagerSessions() []tui.Session {
 }
 
 // tourWorld is the designed world with every project of the cards', opened by
-// state, no group hidden. demo/portal-tour.tape presses s at 2, 4.5 and 5.5, by
-// group, most recent and by state again; ␣ at 7 to preview duplicate invoices, and
-// ↓↓↓ from 9.5 to move secrets out of the cluster's, ␣ at 12.5 back; z at 13.5 to
-// snooze that one; / at 16 to find it, ⏎ at 17.5 to open it, and Alt+D at 20.5 back;
-// n at 22 for a new session's card, a project typed in it, ⏎ at 24.5 to start it, and
-// Alt+D at 26 back; and hides at 28. Over the same world, demo/themes.tape presses t
-// to open the theme panel, arrows through the six built-ins, each previewed as
-// the cursor reaches it, and closes it with esc: Enter would commit, through no
-// persister.
+// state, no group hidden. demo/portal-tour.tape presses s at 2, by group; g at 4.5 for
+// the groups card, ⏎ at 6.5 to show harbour alone, and esc at 9 to show every group;
+// s at 9.5 and 10.5, most recent and by state again; ␣ at 12 to preview duplicate
+// invoices, and ↓↓↓ from 14.5 to move secrets out of the cluster's, ␣ at 17.5 back; z
+// at 18.5 to snooze that one; / at 21 to find it, ⏎ at 22.5 to open it, and Alt+D at
+// 25.5 back; n at 27 for a new session's card, a project typed in it, ⏎ at 29.5 to
+// start it, and Alt+D at 31 back; and hides at 33. Over the same world,
+// demo/themes.tape presses t to open the theme panel, arrows through the six
+// built-ins, each previewed as the cursor reaches it, and closes it with esc: Enter
+// would commit, through no persister.
 func tourWorld() *Fixture {
 	fx := overDesignedWorld("tour")
 	fx.projectStore.groups = designedProjects().groups

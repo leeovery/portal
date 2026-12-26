@@ -46,10 +46,10 @@ Portal folds that into two shell functions and a picker:
 ## Screenshots
 
 <div align="center">
-<img src="art/portal-tour.webp" alt="Portal feature tour: the list by state and by group, the preview beside it, a session snoozed, found and opened again, and one started from the card" width="840">
+<img src="art/portal-tour.webp" alt="Portal feature tour: the list by state and by group, one group shown alone, the preview beside the list, a session snoozed, found and opened again, and one started from the card" width="840">
 </div>
 
-The full tour: which sessions wait on you, the list by group, and a preview beside it. Then one session is snoozed, found and opened again, and another is started from the card. Each still below opens the page that covers it.
+The full tour: which sessions wait on you, the list by group, one group alone, and a preview beside the list. Then one session is snoozed, found and opened again, and another is started from the card. Each still below opens the page that covers it.
 
 |  |  |
 |:---:|:---:|

@@ -38,10 +38,17 @@ Enter
 Wait+Screen /P O R T A L/
 Show
 
-# By group, most recent, then by state again.
+# By group, then one group alone, and every one again.
 Sleep 2s
 Type "s"
 Sleep 2450ms
+Type "g"
+Sleep 1950ms
+Enter
+Sleep 2450ms
+Escape
+Sleep 450ms
+# Most recent, then by state again.
 Type "s"
 Sleep 950ms
 Type "s"

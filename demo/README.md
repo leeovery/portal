@@ -20,7 +20,7 @@ demo/record.sh portal-cold loading    # the tapes named
 | Tape | Scenario or fixture | Size | Art |
 |---|---|---|---|
 | `portal-cold` | `portal-cold` | 120 × 40 | `art/portal-cold.webp`, `.mp4`: the README's lead: the first launch after a restart, the loading page bringing back the three eager sessions, the picker landing on the list with every other asleep, and one of those previewed, then opened into its resume command |
-| `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list by state, by group and by most recent, the preview beside it, a session snoozed, found and opened again, and one started from the card |
+| `portal-tour` | `portal-tour` | 120 × 40 | `art/portal-tour.webp`, `.mp4`: the tour: the list by state and by group, one group shown alone, then by most recent, the preview beside it, a session snoozed, found and opened again, and one started from the card |
 | `themes` | `themes` | 120 × 40 | `art/themes.webp`, `.mp4`: the theme panel, previewing each built-in over the sessions, from tokyo-night and back |
 | `loading` | `portal-cold` | 120 × 40 | `art/loading.webp`, a still: the loading page, 2 of 3 eager sessions brought back |
 | `sessions-by-group` | fixture `sessions-by-group` | 108 × 44 | `art/sessions-by-group.webp`, a still: the sessions by group |
