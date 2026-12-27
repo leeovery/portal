@@ -366,7 +366,7 @@ Hex alone means a theme looks the same on every machine. An ANSI number such as
 Two rules pulling in opposite directions, deliberately:
 
 - **An unknown key is ignored** — key and value alike, so its value is not even
-  checked. A line left over from an older Portal costs nothing.
+  checked. An unknown line costs nothing.
 - **A missing key rejects the whole theme.** It is not selectable, Portal renders
   a built-in in its place, and the message names what is missing:
 

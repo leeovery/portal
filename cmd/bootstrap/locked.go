@@ -61,13 +61,14 @@ const (
 // LockWait bounds the wait for bootstrap.lock while another bootstrap holds
 // it, given the entries sessions.json holds: the holder's longest run, which
 // looks each entry up and restores at most that many, then retries those it
-// couldn't make, with lockSlack over. Each entry may wait on commit.lock once besides its session's restore: as the last
-// listing records a session it finds made after all, which the first pass
-// recorded too when it made that session first, its helper since dead. The
-// retries are one term however many there are: no try starts once
-// restore.RetryBudget has run out, so the last starts within it and runs past
-// it: the retry's lookup, then a session's restore. A holder still running past
-// it all is stuck, and the wait gives up rather than queue behind it.
+// couldn't make, with lockSlack over. Each entry may wait on commit.lock once
+// besides its session's restore: as the last listing records a session it finds
+// made after all, which the first pass recorded too when it made that session
+// first, its helper since dead. The retries are one term however many there
+// are: no try starts once restore.RetryBudget has run out, so the last starts
+// within it and runs past it: the retry's lookup, then a session's restore. A
+// holder still running past it all is stuck, and the wait gives up rather than
+// queue behind it.
 func LockWait(entries int) time.Duration {
 	each := restoreSessionRun + commitlock.Bound()
 	retries := restore.RetryBudget + lookup + each

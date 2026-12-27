@@ -79,7 +79,7 @@ Saved sessions and their scrollback, which [sleeping sessions](sessions.md#sleep
 
 | Entry | What it is |
 |---|---|
-| `sessions.json` | the session index: each session's label, directories and project, when it was made, and when a restart or a crash last stopped them |
+| `sessions.json` | the session index: each session's label, directories and project, the program it runs, when it was made, and when a restart or a crash last stopped them |
 | `scrollback/*.bin` | each session's saved scrollback, a new file each time it is made again |
 | `scrollback/*.screen` | the last screen of a full-screen program a session was running, for its [preview](picker.md#scrollback-preview), kept the same way |
 | `agents.json` | what each session's agent, and each part of its work, last [said it was doing](how-it-works.md#hearing-agents), since when, and which process said so |

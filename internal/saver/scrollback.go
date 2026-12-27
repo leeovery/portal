@@ -593,7 +593,7 @@ func abandoned(name string, age time.Duration) bool {
 
 // expired reports whether the file name in the scrollback directory, age old,
 // is one Portal names for a creation of a session, lostAfter old. Anything else
-// there, a legacy <name>.bin among it, is not Portal's to remove.
+// there, a bare <name>.bin among it, is not Portal's to remove.
 func expired(name string, age time.Duration) bool {
 	return state.IsSessionCaptureFile(name) && age >= lostAfter
 }

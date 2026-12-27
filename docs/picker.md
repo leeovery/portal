@@ -73,7 +73,7 @@ One list, which scrolls. Each row is a session:
 - a mark for what it is doing;
 - its [label](sessions.md#labels);
 - the group and project it lives in;
-- a word for the mark, or the program's name for `›`, and how long it has been so. For one with no agent heard in it, that is how long since you were last there;
+- a word for the mark, or the program's name for `›`, and how long it has been so. For one with no agent heard in it, that is how long since you were last there. One you snoozed counts from the snooze, and one a restart or a crash ended counts as it did while it ran;
 - a green `●` at the far right while the session is open in a terminal, `A` without colour. It comes and goes within a couple of seconds, or within half a minute for a terminal on zmx itself.
 
 A narrow terminal leaves out the word, then the place. A session that isn't answering says so in words at any width.

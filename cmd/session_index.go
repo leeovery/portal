@@ -118,9 +118,9 @@ func refuseUnusableState() error {
 }
 
 // refuseUnusableIndexIn refuses the index in the state directory dir when this
-// version must not touch it: one that is corrupt or another version's. A missing one passes. So does one that cannot be
-// read, which shows nothing to protect; a command that needs it fails on its
-// own.
+// version must not touch it: one that is corrupt or another version's. A
+// missing one passes. So does one that cannot be read, which shows nothing to
+// protect; a command that needs it fails on its own.
 func refuseUnusableIndexIn(dir string) error {
 	_, err := readSessionIndexIn(dir)
 	if _, unreadable := errors.AsType[*fs.PathError](err); unreadable {

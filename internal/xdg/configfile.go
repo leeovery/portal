@@ -30,9 +30,8 @@ func EnvSlice(env []string) Lookup {
 // ConfigFileID identifies one of Portal's config files: the environment
 // variable that overrides its location and the filename it takes under the
 // config base. The two are declared together so that renaming either is one edit
-// for every reader — the
-// production route and the test seeders that must resolve the same file the
-// binary under test reads.
+// for every reader — the production route and the test seeders that must
+// resolve the same file the binary under test reads.
 type ConfigFileID struct {
 	EnvVar   string
 	Filename string
@@ -54,8 +53,8 @@ var (
 // caller resolving against a subprocess's env slice resolves by the same rule
 // as the subprocess itself — a layer added here reaches both by construction.
 //
-// It resolves a path and nothing more: it creates nothing and stats nothing. Only the home fallback reads outside the lookup, through
-// os.UserHomeDir.
+// It resolves a path and nothing more: it creates nothing and stats nothing.
+// Only the home fallback reads outside the lookup, through os.UserHomeDir.
 func ConfigFilePath(lookup Lookup, id ConfigFileID) (string, error) {
 	switch path, err := fromEnv(lookup, id.EnvVar); {
 	case err != nil:

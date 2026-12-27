@@ -68,10 +68,9 @@ func (idx *Index) Len() int { return len(idx.sessions) }
 // every restore brings back and no saver drops until the helper of a restore
 // that made it has finished, or it has been found live once no restore or
 // snooze of it is unfinished, by the saver where Asleep says it was left so,
-// and by any claim where it doesn't; an index written before the mark reads
-// with none owed. Asleep is when that session was left asleep and by what, zero
-// for one that has been made again since. Foreground is what was last found with
-// its terminal.
+// and by any claim where it doesn't. Asleep is when that session was left
+// asleep and by what, zero for one that has been made again since. Foreground
+// is what was last found with its terminal.
 type Entry struct {
 	Name           string     `json:"name"`
 	Label          string     `json:"label,omitempty"`

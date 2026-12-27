@@ -15,8 +15,8 @@ import (
 var logger = log.For("sessions")
 
 // ProjectRecorder records, in sessions.json, the project of each saved session
-// that has none: one an older Portal made, or one git gave no answer for as it
-// was made. It asks git before it takes the commit lock, never under it.
+// that has none, as where git gave no answer when it was made. It asks git
+// before it takes the commit lock, never under it.
 type ProjectRecorder struct {
 	// StateDir is the directory sessions.json is in.
 	StateDir string

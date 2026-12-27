@@ -493,7 +493,7 @@ func TestStateHydrateCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got.Unset != nil {
-			t.Errorf("unset %q, want nothing: an older portal's argv says nothing of it", got.Unset)
+			t.Errorf("unset %q, want nothing: the argv doesn't say nobody is opening it", got.Unset)
 		}
 		if _, _, err := runRootCmd(t, "state", "hydrate", "--session", hydrateSession, "--unopened"); err != nil {
 			t.Fatal(err)
