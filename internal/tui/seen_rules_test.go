@@ -32,6 +32,8 @@ import (
 //     it: a change, or one behind a cover, from when that closes. Once a filter's box
 //     has closed they stay the list's until the user opens it again, though its last match
 //     goes: there is then no line for them to act on, until a change brings one.
+//     They rest too as the first list is drawn of a picker that opens on the session
+//     just left, whose highlight the picker put there, unless it opens on a prompt that names it.
 //  5. A rest ends when its time is up, or when the user's own key or tap itself puts
 //     the highlight on a line: a tap, or typing that leaves text in the filter's box.
 //     A space before or after the text is none of it. A key that
@@ -53,7 +55,8 @@ import (
 //     and unless the picture means the same, which may be nowhere, a rest begins, if
 //     there is none. A snooze or a kill steps so too, down to the next session, and never
 //     round, but only from the session it is of: with the highlight moved off it already,
-//     it stays.
+//     it stays, as it does on a session snoozed from inside it. It then goes with that
+//     session, and once that is folded away, with the line it folded into.
 //  8. A tap means the line drawn on its row in the picture. After the screen has
 //     changed size it acts only where every picture and the list agree, and once
 //     the user's own key or wheel has moved what is in view, no picture there was

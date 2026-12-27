@@ -85,6 +85,9 @@ type Deps struct {
 	Failures []error
 	// Unfinished is what the picker before this one was still doing to sessions.
 	Unfinished Unfinished
+	// Left is the session this terminal has just left: the picker opens with the
+	// highlight on it, where the list has it.
+	Left string
 	// KillAsk is the session the kill key asked to kill from inside it: the
 	// picker opens on its kill prompt once its row is listed, whose Esc
 	// attaches it again. Keys typed before then are dropped.
@@ -258,6 +261,7 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithSpawnEnv(deps.SpawnEnv))
 	opts = append(opts, WithSpawnLogger(deps.SpawnLogger))
 	opts = append(opts, WithFailures(deps.Failures))
+	opts = append(opts, WithLeft(deps.Left))
 	opts = append(opts, WithUnfinished(deps.Unfinished))
 	opts = append(opts, WithKillAsk(deps.KillAsk))
 	opts = append(opts, WithSnoozeAsk(deps.SnoozeAsk))

@@ -159,6 +159,9 @@ type Model struct {
 	// initialCursor is the capture-only cursor anchor, applied and cleared in
 	// settleOpening after items ingest. Empty is a no-op.
 	initialCursor string
+	// left is the session this terminal has just left, whose row takes the highlight
+	// as the picker settles.
+	left string
 	// searchForm and searchTerm describe the invocation rather than a pending
 	// action, so the landing never clears them.
 	searchForm bool

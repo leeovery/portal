@@ -22,7 +22,8 @@ func (a *standIn) attach(t *testing.T) *portalTerm {
 	return p
 }
 
-// snoozeFrom has p, attached to the agent's session, snooze it.
+// snoozeFrom has p, attached to the agent's session, snooze it, and waits for the
+// picker's keys to act on it.
 func (a *standIn) snoozeFrom(t *testing.T, p *portalTerm) {
 	t.Helper()
 	at := p.mark()
@@ -32,6 +33,7 @@ func (a *standIn) snoozeFrom(t *testing.T, p *portalTerm) {
 	if e, held := a.w.entry(a.session); !held || !e.Snoozed() {
 		t.Fatalf("entry for %s = %+v, %v; want it snoozed\n--- portal.log ---\n%s", a.session, e, held, a.w.log())
 	}
+	time.Sleep(pickerRest)
 }
 
 // cd has the shell p is attached to work in dir.

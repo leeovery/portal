@@ -156,10 +156,10 @@ Portal stays running while you're attached, watching for five keys of its own. E
 
 | Key | Action |
 |---|---|
-| `Alt+D` | Detach, back to the picker |
+| `Alt+D` | Detach, back to the picker, with the session highlighted |
 | `Alt+Shift+D` | Detach, straight to the shell |
 | `Alt+Q` | Ask to kill the session: the picker opens on its kill prompt |
-| `Alt+Z` | [Snooze](#snoozing-a-session) the session, and go to the picker |
+| `Alt+Z` | [Snooze](#snoozing-a-session) the session, and go to the picker, with the session highlighted |
 | `Alt+Shift+Z` | Snooze the session, and go to the shell. The picker opens only if it [has to ask first](#snoozing-a-session) |
 
 On the kill prompt, a stray `Alt+Q` costs a key, never a session:

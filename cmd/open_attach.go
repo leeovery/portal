@@ -26,9 +26,9 @@ var attachLogger = log.For("attach")
 // attachConnector attaches the terminal to a session through the attach
 // runner, listed in the runner registry while it is attached, taking the
 // session from every other terminal first. Each time the attach ends asking
-// for the picker, it opens the plain picker, on the kill prompt for the
-// session when the kill key asked, snoozing it when the snooze key did, or on
-// the signpost saying where it went, and attaches its pick; each time
+// for the picker, it opens the plain picker with the highlight on the session, on its kill
+// prompt when the kill key asked, snoozing it when the snooze key did, or on the
+// signpost saying where it went, and attaches its pick; each time
 // a switch ends it, it attaches the session switched to; until the picker is
 // quit or an attach ends any other way. Inside a session it switches instead:
 // through the registry when a runner's terminal leads the session.
@@ -117,9 +117,9 @@ func (c attachConnector) attachOrPicker(name string, listing runnerListing) (att
 }
 
 // next is the session to attach after the attach of name ended with out
-// other than by a switch: the picker's pick, the picker opening on the kill
-// prompt for name when the kill key asked, snoozing name when a snooze key
-// did, and on name's signpost when it left this terminal. It is
+// other than by a switch: the picker's pick, the picker opening with the
+// highlight on name, on its kill prompt when the kill key asked, snoozing it when
+// a snooze key did, and on name's signpost when it left this terminal. It is
 // empty when Portal exits instead, with the error to exit with: as after the
 // snooze key that goes to the shell, unless the picker has to ask first. The runner
 // is unlisted meanwhile.
@@ -132,7 +132,7 @@ func (c attachConnector) next(name string, out attachEnd, listing runnerListing)
 	if toShell && out.AsksSnooze() && c.snoozesUnasked(name) {
 		return "", nil
 	}
-	landing := pickerLanding{failed: out.Err}
+	landing := pickerLanding{left: name, failed: out.Err}
 	if out.AsksKill() {
 		landing.kill = name
 	}

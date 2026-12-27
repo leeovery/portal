@@ -126,6 +126,7 @@ Commands reach zmx through `cmd/backend.go` (`withBackendDeps` in tests; `userSe
 - **Inside a session** Portal nests nothing: it asks the leading client's runner to switch, or execs `zmx attach`, which zmx routes to the leader. If the session it was typed in doesn't answer, the open fails rather than nest.
 - **An exec runs no defers.** What an attach owes on its way out (the ack, the cwd file, the log's hand-off line) is written just before one.
 - **A reopened picker never bootstraps** (`reopenPicker`).
+- **A reopened picker opens on the session just left** (`pickerLanding.left`, `tui.Model.applyLeft`), whatever ended the attach, or on the line it has folded into. One snoozed from inside keeps the highlight as it falls asleep, where `z` on the list moves on to the next. The keys that act on a session rest for the picker's first 300 ms, so an Enter already on its way doesn't go back in.
 
 ### Packages
 

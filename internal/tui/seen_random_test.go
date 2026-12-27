@@ -116,7 +116,7 @@ func (w *walk) sits(landsOn func(*Model)) {
 // matches or doesn't, on the card a command opens, with nothing typed in it or
 // something, or on each prompt, the taken one twice, since nothing else leads to a
 // watch.
-const landings = 9
+const landings = 10
 
 func (w *walk) landsOn(m *Model) {
 	switch w.seed % landings {
@@ -146,6 +146,9 @@ func (w *walk) landsOn(m *Model) {
 		w.snoozer.working = append(w.snoozer.working, name)
 		m.snoozeAsk = SnoozeAsk{Session: name}
 		w.tally["opened on the snooze prompt"]++
+	case 9:
+		m.left = name
+		w.tally["opened on the session left"]++
 	case 3, 6:
 		m.signpostAsk = Signpost{Session: name}
 		w.tally["opened on the taken screen"]++
@@ -1275,10 +1278,17 @@ func (w *walk) closes() {
 		return
 	case w.modal == modalSnooze && (yes || w.pendingAsk.Session != ""):
 		w.say("y, on %v", is.high)
-		before, pending := len(w.acts), w.pendingSnooze
+		before, pending, fromInside := len(w.acts), w.pendingSnooze, w.pendingAsk.Session != ""
 		w.send(press('y'))
 		w.uncovers(is)
-		w.snoozed(is, lineID{lineSession, pending.Name}, before, pending.DisplayName())
+		if want := (lineID{lineSession, pending.Name}); fromInside {
+			w.began(before, "snooze", want.key, pending.DisplayName())
+			if w.frame().high != is.high {
+				w.failf("%v snoozed from inside, the highlight went on to %v", want, w.frame().high)
+			}
+		} else {
+			w.snoozed(is, want, before, pending.DisplayName())
+		}
 		return
 	case w.modal == modalRename && yes:
 		w.confirmRename(is)
@@ -1407,7 +1417,7 @@ var mustCover = []string{
 	"arrows", "acted", "taps", "orders tapped", "orders chosen", "order s", "order tab", "order shift+tab", "order keys behind a filter", "covers", "marks", "snoozes", "asked", "renames",
 	"kills", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
 	"previews", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
-	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen", "signposts turned",
+	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen", "opened on the session left", "signposts turned",
 	"opened on a filter", "opened on a filter nothing matches",
 	"opened on the card", "opened on the card typed in",
 	"arrows in the box", "opened from the box", "help over the box", "bands",

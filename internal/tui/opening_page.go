@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"time"
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
@@ -21,6 +22,7 @@ func (m *Model) settleOpening() {
 	m.applyInitialFilter()
 	m.applySearchLanding()
 	m.applyInitialCursor()
+	m.applyLeft()
 }
 
 // Build wires no initial filter alongside a search form, so exactly one of the
@@ -72,14 +74,33 @@ func (m *Model) applyInitialCursor() {
 	m.initialCursor = ""
 }
 
+// applyLeft puts the highlight on the session this terminal has just left, unless the
+// user has moved over rows, or begun to filter. It is nobody's choice, found or not,
+// so the keys rest: an Enter typed as the picker came up was meant for the session it
+// took the place of.
+func (m *Model) applyLeft() {
+	name := m.left
+	m.left = ""
+	filtering := m.sessionList.FilterState() != list.Unfiltered
+	if name == "" || m.begun && (m.sessionsSeen || filtering) {
+		return
+	}
+	m.moveSessionCursor(name)
+	m.restKeys()
+}
+
 // applyLanding does what the picker was opened to, as its list is first drawn,
 // returning what it starts: the kill key's prompt; the snooze key's snooze; or a
 // signpost.
 func (m *Model) applyLanding() tea.Cmd {
-	if !m.sessionsLoaded || !m.listReady() {
+	if !m.landingPending() || !m.sessionsLoaded || !m.listReady() {
 		return nil
 	}
-	return tea.Batch(m.applyKillAsk(), m.applySnoozeAsk(), m.applySignpostAsk())
+	cmd := tea.Batch(m.applyKillAsk(), m.applySnoozeAsk(), m.applySignpostAsk())
+	if m.modal != modalNone {
+		m.resting = time.Time{} // What is up names its session, and answers for it.
+	}
+	return cmd
 }
 
 // landingPending reports whether what the picker was opened to do is still to

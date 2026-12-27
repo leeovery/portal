@@ -17,6 +17,9 @@ type sessionAct struct {
 	fate    fate
 	// said is what is said of it once it is done, if anything.
 	said notice
+	// keeps is that the highlight stays on its session, which the user was in as they
+	// asked, for Enter to go back in.
+	keeps bool
 }
 
 // actOf is an act on s, told of as doing and done.
@@ -42,15 +45,15 @@ type sessionActedMsg struct {
 // actOn has do make a happen, off the update loop, and reads the rows again once it
 // is over, whatever its outcome: a kill that failed may still have ended the session,
 // or found it gone. A highlight on a session that is to end moves on to the next at
-// once. One that left it already, as it went from behind a prompt, stays where it is.
-// An open of the session under way is dropped, or it would wake one just snoozed.
+// once, unless a keeps it. One that left it already, as it went from behind a prompt,
+// stays where it is. An open of the session under way is dropped, or it would wake one just snoozed.
 func (m Model) actOn(a *sessionAct, do func() error) (Model, tea.Cmd) {
 	a.begin(lastOn(m.acts, a.session.Name), do)
 	m.acts = append(slices.Clone(m.acts), a)
 	if m.opening.name == a.session.Name {
 		m.dropOpen()
 	}
-	if a.fate != stays && idOf(m.highlighted()) == (lineID{lineSession, a.session.Name}) {
+	if a.fate != stays && !a.keeps && idOf(m.highlighted()) == (lineID{lineSession, a.session.Name}) {
 		m.step(onward)
 	}
 	return m, m.awaitAct(a)

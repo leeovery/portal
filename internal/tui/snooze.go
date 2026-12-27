@@ -79,16 +79,17 @@ func (m Model) askSnooze(s Session, by SnoozeAsk) (Model, tea.Cmd) {
 	}
 	work := m.sessionSnoozer.Work(s)
 	if work == agents.NotAtWork {
-		return m.snooze(s)
+		return m.snooze(s, by)
 	}
 	m.modal = modalSnooze
 	m.pendingSnooze, m.pendingWork, m.pendingAsk = s, work, by
 	return m, nil
 }
 
-func (m Model) snooze(s Session) (Model, tea.Cmd) {
-	snoozer := m.sessionSnoozer
-	return m.actOn(snoozeOf(s), func() error { return snoozer.Snooze(s) })
+func (m Model) snooze(s Session, by SnoozeAsk) (Model, tea.Cmd) {
+	snoozer, a := m.sessionSnoozer, snoozeOf(s)
+	a.keeps = by.Session != ""
+	return m.actOn(a, func() error { return snoozer.Snooze(s) })
 }
 
 func snoozeOf(s Session) *sessionAct {
@@ -165,7 +166,7 @@ func (m Model) updateSnoozeModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	s, by := m.pendingSnooze, m.pendingAsk
 	switch {
 	case isRuneKey(keyMsg, snoozeKeyConfirm):
-		m, cmd := m.closeSnooze().snooze(s)
+		m, cmd := m.closeSnooze().snooze(s, by)
 		return m.after(by, cmd)
 	case keyIsCode(keyMsg, tea.KeyEscape) && by.Session != "":
 		// Cancel puts the user back where they were: in the session.

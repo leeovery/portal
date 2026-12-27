@@ -147,7 +147,7 @@ A session is named after its project, with a short random ending, such as `api-R
 
 Your sessions are saved as you work, so there's nothing to do before a restart.
 
-While attached, `Alt+D` detaches back to the picker. On macOS the terminal must send Option as Alt for Portal's keys; see [Keys in a session](docs/sessions.md#keys-in-a-session).
+While attached, `Alt+D` detaches back to the picker, with the session highlighted, so `Enter` goes back in. On macOS the terminal must send Option as Alt for Portal's keys; see [Keys in a session](docs/sessions.md#keys-in-a-session).
 
 ## Shell integration
 

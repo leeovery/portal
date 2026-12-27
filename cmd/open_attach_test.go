@@ -35,6 +35,7 @@ type pickerScript struct {
 	failed  []string
 	kills   []string
 	snoozes []tui.SnoozeAsk
+	left    []string
 	// signposts are the signposts opened on, but for since when each session was
 	// shown, which since holds.
 	signposts []tui.Signpost
@@ -57,6 +58,7 @@ func stagePicker(t *testing.T, picks ...string) *pickerScript {
 	withFuncSeam(t, &reopenPickerFunc, func(_ *cobra.Command, _ backend.Backend, landing pickerLanding) (string, error) {
 		p.failed = append(p.failed, whyOf(landing.failed))
 		p.kills = append(p.kills, landing.kill)
+		p.left = append(p.left, landing.left)
 		p.snoozes = append(p.snoozes, landing.snooze)
 		p.since = append(p.since, landing.signpost.Since)
 		landing.signpost.Since = time.Time{}
@@ -84,6 +86,44 @@ func ranSessions(rec *attachRecorder) []string {
 		names = append(names, cfg.Session)
 	}
 	return names
+}
+
+func TestAttach_ThePickerOpensOnTheSessionJustLeft(t *testing.T) {
+	const left, other = "zebra-x7Kd9a", "api-c3d4"
+	for name, tc := range map[string]runResult{
+		"by a detach":                     outcome(attachkeys.Detach),
+		"by the snooze key":               outcome(attachkeys.Snooze),
+		"by the kill key":                 outcome(attachkeys.Kill),
+		"by one that failed as it began":  {err: backend.ErrNoSuchSession},
+		"by a key refused, being unsure":  {out: runner.Outcome{Action: attachkeys.Snooze, Err: runner.ErrUnconfirmed}},
+		"to another terminal that has it": {out: runner.Outcome{Taken: true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, rec := stageAttach(t, other, left)
+			// The first to end is another, so it is the last left that counts.
+			rec.answer(outcome(attachkeys.Detach), tc)
+			picker := stagePicker(t, left)
+
+			if err := openSession(contextCommand(), other); err != nil {
+				t.Fatalf("openSession: %v", err)
+			}
+			if want := []string{other, left}; !slices.Equal(picker.left, want) {
+				t.Errorf("the pickers opened on %q, want %q", picker.left, want)
+			}
+		})
+	}
+
+	t.Run("and Enter goes straight back in", func(t *testing.T) {
+		fake, rec := stageAttach(t, other, left)
+		rec.answer(outcome(attachkeys.Detach))
+		stageRealPickers(t, fake, []pickerStep{rested, typedCode(tea.KeyEnter)})
+		if err := openSession(contextCommand(), left); err != nil {
+			t.Fatalf("openSession: %v", err)
+		}
+		if want := []string{left, left}; !slices.Equal(ranSessions(rec), want) {
+			t.Errorf("attached %q, want %q", ranSessions(rec), want)
+		}
+	})
 }
 
 func TestAttach_AnEndThatExitsToTheShell(t *testing.T) {
@@ -371,6 +411,12 @@ type realPickers struct {
 	landed func()
 }
 
+// pickerRest is how long the keys that act on a session rest as a picker opens on the
+// one just left, and rested the user waiting for that.
+const pickerRest = 300 * time.Millisecond
+
+var rested = pickerStep{}
+
 func stageRealPickers(t *testing.T, b backend.Backend, scripts ...[]pickerStep) *realPickers {
 	t.Helper()
 	t.Setenv("PORTAL_PROJECTS_FILE", filepath.Join(t.TempDir(), "projects.json"))
@@ -402,6 +448,10 @@ func stageRealPickers(t *testing.T, b backend.Backend, scripts ...[]pickerStep) 
 			p.landed()
 		}
 		for _, step := range p.scripts[n] {
+			if step.key.Code == 0 {
+				time.Sleep(pickerRest)
+				continue
+			}
 			var cmd tea.Cmd
 			model, cmd = model.Update(step.key)
 			if step.lands {

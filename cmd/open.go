@@ -466,6 +466,7 @@ func buildTUIModel(deps tui.Deps, landing pickerLanding, command []string) tui.M
 	deps.PreviewRefresh = tui.PreviewRefreshEvery
 	deps.SignpostEvery = tui.SignpostEvery
 	deps.Command = command
+	deps.Left = landing.left
 	deps.KillAsk, deps.SnoozeAsk, deps.Signpost = landing.kill, landing.snooze, landing.signpost
 	if landing.search != nil {
 		deps.Search = landing.search

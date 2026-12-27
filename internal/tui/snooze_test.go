@@ -291,7 +291,7 @@ func snoozeAskPicker(t *testing.T, asked SnoozeAsk, snoozer *snoozerStub) Model 
 }
 
 func TestSnoozeAsk(t *testing.T) {
-	t.Run("the session is snoozed as its row is listed, the cursor on the next", func(t *testing.T) {
+	t.Run("the session is snoozed as its row is listed, the highlight staying on it", func(t *testing.T) {
 		snoozer := &snoozerStub{}
 		m := snoozeAskPicker(t, SnoozeAsk{Session: "bravo-d4e5f6"}, snoozer)
 		for _, key := range []tea.KeyPressMsg{keyEsc, {Code: 'q', Text: "q"}, keyEnter, keyZ} {
@@ -303,8 +303,8 @@ func TestSnoozeAsk(t *testing.T) {
 
 		m = deliver(t, m, SessionsMsg{Sessions: snoozeRows})
 
-		if !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) || selectedSessionName(t, m) != "charlie-g7h8i9" {
-			t.Errorf("asked for %q, cursor on %q; want the session snoozed where z would", snoozer.snoozed(m), selectedSessionName(t, m))
+		if !slices.Equal(snoozer.snoozed(m), []string{"bravo-d4e5f6"}) || selectedSessionName(t, m) != "bravo-d4e5f6" {
+			t.Errorf("asked for %q, cursor on %q; want the session snoozed, the highlight on it", snoozer.snoozed(m), selectedSessionName(t, m))
 		}
 		if m = deliver(t, m, SessionsMsg{Sessions: snoozeRows}); len(snoozer.snoozed(m)) != 1 {
 			t.Errorf("asked for %q, want it asked once, however often the rows are read", snoozer.snoozed(m))

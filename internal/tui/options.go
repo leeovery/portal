@@ -295,6 +295,10 @@ func WithInitialMultiSelect(names []string) Option {
 	}
 }
 
+// WithLeft has the picker open with the highlight on the session called name, which
+// this terminal has just left. Empty is a no-op.
+func WithLeft(name string) Option { return func(m *Model) { m.left = name } }
+
 // Only stores the name — positioning happens after items ingest, so it survives
 // the SetItems that would otherwise reset the cursor to index 0.
 func WithInitialCursor(name string) Option {
