@@ -238,7 +238,11 @@ func (w *walk) comesBack() bool {
 	w.sits(func(m *Model) {
 		WithFailures(failed)(m)
 		WithUnfinished(rest)(m)
+		WithLeft(left.Selected())(m)
 	})
+	if on := w.sessionList.lineOf(lineID{lineSession, left.Selected()}); on != (lineID{}) && idOf(w.highlighted()) != on {
+		w.failf("back from %s the highlight is on %v, want %v", left.Selected(), idOf(w.highlighted()), on)
+	}
 	slices.Sort(want)
 	if got := sortedWords(w.failures.untold); len(w.acts) != len(w.doing) || !slices.Equal(got, want) {
 		w.failf("the picker has %d things under way for sessions and tells of %q, want %d and %q", len(w.acts), got, len(w.doing), want)

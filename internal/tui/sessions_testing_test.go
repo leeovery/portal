@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"charm.land/bubbles/v2/list"
@@ -73,6 +74,12 @@ func listModel(t *testing.T, order prefs.SessionListMode, w, h int, sessions []S
 	m = resizedTo(t, m, w, h)
 	m = asModel(t, dropCmd(m.Update(SessionsMsg{Sessions: sessions})))
 	return stood(asModel(t, dropCmd(m.Update(ProjectsLoadedMsg{Projects: catalog.Projects, Groups: catalog.Groups}))))
+}
+
+// runInBubble runs test in a bubble of its own.
+func runInBubble(t *testing.T, name string, test func(t *testing.T)) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) { synctest.Test(t, test) })
 }
 
 // stood is m once its list, or the prompt or card over it, has stood a moment as it is.

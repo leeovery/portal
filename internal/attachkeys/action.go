@@ -19,10 +19,13 @@ const (
 	// Snooze detaches from the session and returns to the picker, which
 	// snoozes it.
 	Snooze
+	// SnoozeToShell detaches from the session and exits to the shell, the session
+	// snoozed: through the picker only where that asks first.
+	SnoozeToShell
 )
 
 // actions is in the order warnings and summaries name them.
-var actions = []Action{Detach, DetachToShell, Kill, Snooze}
+var actions = []Action{Detach, DetachToShell, Kill, Snooze, SnoozeToShell}
 
 // String is the action's name: its key in prefs.json's keys object, and its
 // name in the logs.
@@ -36,6 +39,8 @@ func (a Action) String() string {
 		return "kill"
 	case Snooze:
 		return "snooze"
+	case SnoozeToShell:
+		return "snooze_to_shell"
 	}
 	return "Action(" + strconv.Itoa(int(a)) + ")"
 }

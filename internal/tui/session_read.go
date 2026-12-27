@@ -15,8 +15,7 @@ type SessionReader interface {
 }
 
 // WithSessionReader has the picker read one session afresh through reader:
-// the taken screen's watch does, and so does an open of a session its
-// listing found not answering, since a listing is read once and a session it
+// an open of a session its listing found not answering does, since a listing is read once and a session it
 // caught not answering may answer a moment later.
 func WithSessionReader(reader SessionReader) Option {
 	return func(m *Model) {
@@ -83,7 +82,7 @@ func (m Model) landOpenRead(msg openReadMsg) (tea.Model, tea.Cmd) {
 
 // refuseNotAnswering has why the session name was not opened told.
 func (m Model) refuseNotAnswering(name string) (tea.Model, tea.Cmd) {
-	m.failures.add(FailureOf(name, fmt.Errorf("session %s is not answering; nothing was opened", m.calledOnRow(name))))
+	m.failedToOpen(name, fmt.Errorf("session %s is not answering; nothing was opened", m.calledOnRow(name)))
 	return m, nil
 }
 

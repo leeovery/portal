@@ -29,9 +29,9 @@ const (
 // takeLockPoll spaces the tries a wait for a take's lock makes.
 const takeLockPoll = 10 * time.Millisecond
 
-// takeLife is how long a take's files are kept: a record is read only by
-// the drop its take made, at once, and a lock's file outlives its take only
-// when the take died holding it.
+// takeLife is how long a take's files are kept: a record is read by the drop
+// its take made, at once, and by a signpost within seconds, which then knows; and a
+// lock's file outlives its take only when the take died holding it.
 const takeLife = time.Hour
 
 // selfPID is this process's pid, whose own runner a take never asks: a
@@ -146,7 +146,8 @@ func removeHeld(f *os.File, path string) {
 
 // RecordTake records that session is being taken, now, to by: for the
 // runners a take ends only through the backend's detach, which says nothing
-// of where the session went. Each take of a session replaces its last one's
+// of where the session went, and for the signposts of terminals that have left
+// it. Each take of a session replaces its last one's
 // record. A read-only registry refuses, recording nothing.
 func (r Registry) RecordTake(session, by string) error {
 	if r.readOnly {

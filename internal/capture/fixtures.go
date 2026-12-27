@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/leeovery/portal/internal/agents"
@@ -53,12 +54,9 @@ type Fixture struct {
 	// snoozeEnds is what a snooze of each session it names would cut short, which it
 	// asks about first.
 	snoozeEnds map[string]agents.Work
-	// taken opens the picker as an attach another terminal took does: on the
-	// screen saying so.
-	taken tui.Taken
-	// initialTakenEnded lands the taken screen as it shows once its session
-	// has ended.
-	initialTakenEnded  bool
+	// signpost opens the picker as an attach whose session went elsewhere does: on
+	// the screen saying where.
+	signpost           tui.Signpost
 	initialMultiSelect []string
 	initialCursor      string
 	// Independent of the `--theme` palette: the union is what the panel lists —
@@ -81,6 +79,8 @@ type Fixture struct {
 	// initialOpening is the session whose open is taking long.
 	initialOpening string
 	initialFlash   string
+	// failures are why what was asked of a picker before didn't happen.
+	failures []error
 	// startupWarnings are what a bootstrap behind the loading page left.
 	startupWarnings []tui.BootstrapWarning
 	command         []string
@@ -144,7 +144,8 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 		InitialMode: f.initialMode,
 		Search:      f.search,
 		KillAsk:     f.killAsk,
-		Taken:       f.taken,
+		Signpost:    f.signpost,
+		Failures:    f.failures,
 		Command:     f.command,
 		CWD:         cmp.Or(f.cwd, fixtureHome),
 		Home:        fixtureHome,
@@ -159,7 +160,6 @@ func (f *Fixture) Deps(th theme.Theme) tui.Deps {
 			BurstOpening:      f.initialBurstOpening,
 			Opening:           f.initialOpening,
 			Flash:             f.initialFlash,
-			TakenEnded:        f.initialTakenEnded,
 			StartupWarnings:   f.startupWarnings,
 		},
 		ProgressReceiver: loadingReceiverOrNil(f.loadingEvents, f.fatalEvent),
@@ -247,6 +247,10 @@ func fixtureBuilders() []func() *Fixture {
 		sessionsSnoozedFixture,
 		sessionsTakenFixture,
 		sessionsTakenEndedFixture,
+		sessionsSnoozedElsewhereFixture,
+		sessionsSnoozedElsewhereOpeningFixture,
+		sessionsSnoozedElsewhereStillAsleepFixture,
+		sessionsInBackgroundFixture,
 		sessionsMultiSelectActiveFixture,
 		sessionsUnsupportedTerminalFixture,
 		sessionsUnsupportedNullFixture,
@@ -537,7 +541,7 @@ func snoozeAskOfShell(name string, ends agents.Work) *Fixture {
 func sessionsTakenFixture() *Fixture {
 	fx := sessionsLabelledFixture()
 	fx.name = "sessions-taken"
-	fx.taken = tui.Taken{Session: "orchard-pipeline-Hq7wNe", By: "SSH from 192.0.2.20"}
+	fx.signpost = tui.Signpost{Session: "orchard-pipeline-Hq7wNe", By: "SSH from 192.0.2.20"}
 	return fx
 }
 
@@ -546,7 +550,46 @@ func sessionsTakenFixture() *Fixture {
 func sessionsTakenEndedFixture() *Fixture {
 	fx := sessionsTakenFixture()
 	fx.name = "sessions-taken-ended"
-	fx.initialTakenEnded = true
+	fx.signpost.Where = tui.Ended
+	return fx
+}
+
+// The screen an attach lands on whose session was snoozed from somewhere else,
+// saying how long ago.
+func sessionsSnoozedElsewhereFixture() *Fixture {
+	fx := sessionsLabelledFixture()
+	fx.name = "sessions-snoozed-elsewhere"
+	for i, s := range fx.Lister.sessions {
+		if s.Name == "orchard-pipeline-Hq7wNe" {
+			fx.Lister.sessions[i].Asleep, fx.Lister.sessions[i].Snoozed = true, true
+			fx.Lister.sessions[i].Doing = being(agents.Shell, 14*time.Hour)
+		}
+	}
+	fx.signpost = tui.Signpost{Session: "orchard-pipeline-Hq7wNe", Where: tui.Snoozed}
+	return fx
+}
+
+// The same screen once the session runs again with no terminal on it.
+func sessionsInBackgroundFixture() *Fixture {
+	fx := sessionsTakenFixture()
+	fx.name = "sessions-in-background"
+	fx.signpost.By, fx.signpost.Where = "", tui.InBackground
+	return fx
+}
+
+// The snoozed screen as an open asked for there takes a while.
+func sessionsSnoozedElsewhereOpeningFixture() *Fixture {
+	fx := sessionsSnoozedElsewhereFixture()
+	fx.name = "sessions-snoozed-elsewhere-opening"
+	fx.initialOpening = "orchard-pipeline-Hq7wNe"
+	return fx
+}
+
+// The snoozed screen, its session not brought back.
+func sessionsSnoozedElsewhereStillAsleepFixture() *Fixture {
+	fx := sessionsSnoozedElsewhereFixture()
+	fx.name = "sessions-snoozed-elsewhere-still-asleep"
+	fx.failures = []error{errors.New("Couldn't bring back api · user search: /Volumes/Orchard isn't there. It's still asleep.")} //nolint:staticcheck // user-facing message
 	return fx
 }
 

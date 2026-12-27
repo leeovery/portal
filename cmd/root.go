@@ -142,6 +142,9 @@ var rootCmd = &cobra.Command{
 			return err
 		}
 		commandLineAccepted = true
+		if ranFromHook(cmd) && currentName() == "" {
+			return errNotInSession
+		}
 		if !inChain(cmd, stateCheckExempt) {
 			if err := refuseUnusableState(); err != nil {
 				return err

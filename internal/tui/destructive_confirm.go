@@ -36,9 +36,9 @@ type destructiveConfirmSpec struct {
 	// consequence follows the rows above after a blank one; empty, neither is
 	// drawn.
 	consequence string
-	// The row a confirmation carries only when its own act could not be carried
-	// out; it closes the body, immediately above the key hints.
-	reportRows   []string
+	// note closes the body after a blank row: why its own act couldn't be carried out,
+	// or what that waits on. Saying nothing, neither is drawn.
+	note         cardNote
 	confirmKey   string
 	confirmLabel string
 	// keep is a choice beside the cancel that also keeps the target, its hint
@@ -103,7 +103,13 @@ func destructiveBodyRows(spec destructiveConfirmSpec, wrapWidth int, th theme.Th
 		rows = append(rows, headerCanvasBg(th, colourless).Render(""))
 		rows = append(rows, destructiveConsequenceRows(spec.consequence, wrapWidth, th, colourless)...)
 	}
-	return append(rows, spec.reportRows...)
+	if lines := spec.note.lines(wrapWidth); len(lines) > 0 {
+		rows = append(rows, headerCanvasBg(th, colourless).Render(""))
+		for _, line := range lines {
+			rows = append(rows, headerStyle(line.ink.token(th), th, colourless).Render(line.text))
+		}
+	}
+	return rows
 }
 
 // nameRows is name whole, in rows no wider than width. A row begins with whatever

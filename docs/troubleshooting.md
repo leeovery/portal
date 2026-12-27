@@ -174,6 +174,7 @@ It reads not evaluable when doctor can't work out where `projects.json` is.
 **`key config`** reads the bindings of the [attach keys](configuration.md#rebinding-the-attach-keys) as an attach reads them. It passes, marked `✓`, when every binding holds. It only informs, saying which and why, when:
 
 - a binding falls back to its default;
+- an action has no key, since you set its default for another;
 - `keys` names an action Portal doesn't have, which it ignores;
 - `keys` isn't an object, or `prefs.json` isn't valid JSON or a JSON object, so every key keeps its default.
 

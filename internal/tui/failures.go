@@ -47,6 +47,17 @@ func FailureOf(of string, err error) error {
 	return failureOf{of, err}
 }
 
+// notOpened is why a session wasn't opened, which holds for as long as it is where it
+// was.
+type notOpened struct{ error }
+
+func (e notOpened) Unwrap() error { return e.error }
+
+// failedToOpen has err told, why the session name was not opened.
+func (m *Model) failedToOpen(name string, err error) {
+	m.failures.add(FailureOf(name, notOpened{err}))
+}
+
 // sameFailure reports whether a and b are the one thing failing alike.
 func sameFailure(a, b error) bool {
 	aOf, _ := errors.AsType[failureOf](a)
@@ -84,6 +95,21 @@ func (f *failures) drop(err error) {
 	f.untold = slices.Delete(slices.Clone(f.untold), i, i+1)
 }
 
+// dropNotOpened lets go of why the session name was not opened, reporting whether
+// there was anything to.
+func (f *failures) dropNotOpened(name string) bool {
+	i := slices.IndexFunc(f.untold, func(err error) bool {
+		of, _ := errors.AsType[failureOf](err)
+		_, opening := errors.AsType[notOpened](err)
+		return opening && of.of == name
+	})
+	if i < 0 {
+		return false
+	}
+	f.drop(f.untold[i])
+	return true
+}
+
 // said is the one to say, empty for none.
 func (f failures) said() string {
 	if len(f.untold) == 0 {
@@ -105,7 +131,7 @@ func (f *failures) settle() bool {
 func (f failures) escFirst() bool { return len(f.untold) > 0 && !f.escaped }
 
 // failureOnScreen reports whether a failure is where the user can read it: in the
-// card open, or in the band over the list or the whole-screen preview.
+// card open, on a signpost, or in the band over the list or the whole-screen preview.
 func (m Model) failureOnScreen() bool {
 	said := m.failures.said()
 	if said == "" {
@@ -113,6 +139,9 @@ func (m Model) failureOnScreen() bool {
 	}
 	if kind, ok := cardOf(m.modal); ok {
 		return kind.note != nil && m.cardSays(*kind.note(&m)).text == said
+	}
+	if m.modal == modalSignpost {
+		return m.signpostNote().text == said
 	}
 	if m.modal != modalNone || m.themePanel.open || m.activePage != PageSessions {
 		return false

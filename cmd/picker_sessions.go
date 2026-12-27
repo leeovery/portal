@@ -43,7 +43,12 @@ func (l pickerLister) ReadSession(name string) (tui.Session, bool, error) {
 		return tui.Session{}, false, err
 	}
 	shown, _ := readShownIndex()
-	return shown.doing(readAgents(), []tui.Session{shown.show(live)})[0], true, nil
+	return shown.withDoing(shown.show(live)), true, nil
+}
+
+// withDoing is row, with what its agent is doing and since when.
+func (s shownIndex) withDoing(row tui.Session) tui.Session {
+	return s.doing(readAgents(), []tui.Session{row})[0]
 }
 
 // readAgents is what the sessions' agents are doing. What can't be read shows

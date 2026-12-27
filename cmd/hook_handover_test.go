@@ -322,6 +322,16 @@ func TestHookSetFromHookStoringNothing(t *testing.T) {
 			want:  is(errNotInSession),
 		},
 		{
+			name: "outside a session, on a state directory of another zmx directory and an index this Portal can't use",
+			stage: func(t *testing.T, w *handoverWorld) {
+				w.fake.SetCurrent("")
+				ofAnotherZmxDir(t)
+				unusableIndex(t)
+			},
+			level: slog.LevelInfo,
+			want:  is(errNotInSession),
+		},
+		{
 			name:  "handed over nothing the command can be filled in from",
 			input: `{"conversation":"first-1"}`,
 			level: slog.LevelWarn,
@@ -360,23 +370,14 @@ func TestHookSetFromHookStoringNothing(t *testing.T) {
 			want:  is(commitlock.ErrHeld),
 		},
 		{
-			name: "on an index this Portal can't use",
-			stage: func(t *testing.T, _ *handoverWorld) {
-				if err := os.WriteFile(sessionindex.Path(os.Getenv("PORTAL_STATE_DIR")), []byte(`{"version":1}`), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			},
+			name:  "on an index this Portal can't use",
+			stage: func(t *testing.T, _ *handoverWorld) { unusableIndex(t) },
 			level: slog.LevelWarn,
 			want:  is(sessionindex.ErrLegacyIndex),
 		},
 		{
-			name: "on a state directory of another zmx directory",
-			stage: func(t *testing.T, _ *handoverWorld) {
-				t.Setenv("ZMX_DIR", t.TempDir())
-				if err := state.RecordZmxDir(os.Getenv("PORTAL_STATE_DIR"), zmxtest.PoisonedDir); err != nil {
-					t.Fatal(err)
-				}
-			},
+			name:  "on a state directory of another zmx directory",
+			stage: func(t *testing.T, _ *handoverWorld) { ofAnotherZmxDir(t) },
 			level: slog.LevelWarn,
 			want:  func(err error) bool { return err != nil },
 		},
@@ -442,6 +443,21 @@ func TestHookSetFromHookStoringNothing(t *testing.T) {
 				t.Errorf("set-skipped error = %v", err)
 			}
 		})
+	}
+}
+
+func unusableIndex(t *testing.T) {
+	t.Helper()
+	if err := os.WriteFile(sessionindex.Path(os.Getenv("PORTAL_STATE_DIR")), []byte(`{"version":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func ofAnotherZmxDir(t *testing.T) {
+	t.Helper()
+	t.Setenv("ZMX_DIR", t.TempDir())
+	if err := state.RecordZmxDir(os.Getenv("PORTAL_STATE_DIR"), zmxtest.PoisonedDir); err != nil {
+		t.Fatal(err)
 	}
 }
 

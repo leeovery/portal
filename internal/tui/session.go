@@ -43,6 +43,8 @@ type Session struct {
 	// Asleep marks a saved session that isn't running, which is brought back
 	// as it is opened.
 	Asleep bool
+	// Snoozed is whether a snooze put one asleep to sleep.
+	Snoozed bool
 	// Slept is when one asleep went to sleep, by the sessions' last stop.
 	Slept Slept
 	// NotAnswering marks a session that is listed but did not answer. It shows what

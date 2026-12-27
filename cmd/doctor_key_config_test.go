@@ -11,7 +11,7 @@ import (
 const keyConfigCheckName = "key config"
 
 // defaultKeyConfigLine is the key-config line of an install that sets no keys.
-const defaultKeyConfigLine = "  ✓ key config: detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z"
+const defaultKeyConfigLine = "  ✓ key config: detach alt+d; detach_to_shell alt+shift+d; kill alt+q; snooze alt+z; snooze_to_shell alt+shift+z"
 
 // doctorKeyConfigReport runs doctor over a healthy install whose prefs.json
 // holds content, and returns the rendered key-config line and the summary.
@@ -71,7 +71,7 @@ func TestDoctorKeyConfig(t *testing.T) {
 
 	t.Run("it passes a config whose every binding parses, naming the keys in effect", func(t *testing.T) {
 		line, summary := doctorKeyConfigReport(t, `{"keys":{"detach":["ALT+x","ctrl+o"],"kill":[]}}`)
-		if want := "  ✓ key config: detach alt+x, ctrl+o; detach_to_shell alt+shift+d; kill off; snooze alt+z"; line != want {
+		if want := "  ✓ key config: detach alt+x, ctrl+o; detach_to_shell alt+shift+d; kill off; snooze alt+z; snooze_to_shell alt+shift+z"; line != want {
 			t.Errorf("key-config line = %q; want %q", line, want)
 		}
 		if want := "  11 checks passed"; summary != want {
@@ -80,15 +80,25 @@ func TestDoctorKeyConfig(t *testing.T) {
 	})
 
 	t.Run("it warns, naming each fallback and why, without failing doctor", func(t *testing.T) {
-		line, summary := doctorKeyConfigReport(t, `{"keys":{"detach":"ctrl+i","kill":"alt+d"}}`)
+		line, summary := doctorKeyConfigReport(t, `{"keys":{"detach":"ctrl+i","kill":"alt+x","snooze":["alt+x"]}}`)
 		want := "  " + checkMarker(checkInfo) + " key config: " +
 			`detach falls back to alt+d: "ctrl+i" sends the same bytes as tab; ` +
-			`kill falls back to alt+q: "alt+d" is also bound to detach`
+			`kill falls back to alt+q: "alt+x" is also bound to snooze; ` +
+			`snooze falls back to alt+z: "alt+x" is also bound to kill`
 		if line != want {
 			t.Errorf("key-config line = %q; want %q", line, want)
 		}
 		if want := "  10 checks passed"; summary != want {
 			t.Errorf("summary = %q; want %q, a warning counted as neither a pass nor a failure", summary, want)
+		}
+	})
+
+	t.Run("it names an action left with no key, and the one that has it", func(t *testing.T) {
+		line, _ := doctorKeyConfigReport(t, `{"keys":{"detach":["alt+z","alt+shift+z"]}}`)
+		want := "  " + checkMarker(checkInfo) + " key config: snooze has no key: its default, alt+z, is bound to detach; " +
+			"snooze_to_shell has no key: its default, alt+shift+z, is bound to detach"
+		if line != want {
+			t.Errorf("key-config line = %q; want %q", line, want)
 		}
 	})
 

@@ -60,15 +60,18 @@ type pickerLanding struct {
 	// failed is why the attach that asked for it failed to do what was asked, for
 	// the picker to tell.
 	failed error
+	// left is the session an attach that asked for the picker was of: the picker
+	// opens with the highlight on it.
+	left string
 	// kill is the session the kill key asked to kill from inside it: the
 	// picker opens on its kill prompt, whose Esc attaches it again.
 	kill string
-	// snooze is the session the snooze key asked to snooze from inside it: the
-	// picker opens and snoozes it.
-	snooze string
-	// taken is the session another terminal took from this one: the picker
-	// opens on the screen saying so, whose Enter takes it back.
-	taken tui.Taken
+	// snooze is what a snooze key asked for from inside a session: the picker
+	// opens and does it.
+	snooze tui.SnoozeAsk
+	// signpost is the session that left this terminal: the picker opens on the
+	// screen saying where it is, whose Enter opens it here.
+	signpost tui.Signpost
 }
 
 // validateOpenArgs refuses a search form beside anything else, a command scoped

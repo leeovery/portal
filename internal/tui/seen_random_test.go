@@ -116,7 +116,7 @@ func (w *walk) sits(landsOn func(*Model)) {
 // matches or doesn't, on the card a command opens, with nothing typed in it or
 // something, or on each prompt, the taken one twice, since nothing else leads to a
 // watch.
-const landings = 9
+const landings = 10
 
 func (w *walk) landsOn(m *Model) {
 	switch w.seed % landings {
@@ -144,10 +144,13 @@ func (w *walk) landsOn(m *Model) {
 		w.tally["opened on the kill prompt"]++
 	case 2:
 		w.snoozer.working = append(w.snoozer.working, name)
-		m.snoozeAsk = name
+		m.snoozeAsk = SnoozeAsk{Session: name}
 		w.tally["opened on the snooze prompt"]++
+	case 9:
+		m.left = name
+		w.tally["opened on the session left"]++
 	case 3, 6:
-		m.takenAsk = Taken{Session: name}
+		m.signpostAsk = Signpost{Session: name}
 		w.tally["opened on the taken screen"]++
 	}
 }
@@ -179,6 +182,7 @@ func (w *walk) remark(s *Session) {
 	marks := []agents.Mark{agents.Asking, agents.Finished, agents.Working, agents.Idle, agents.Unheard, agents.Shell}
 	s.Doing = agents.Doing{Mark: marks[w.IntN(len(marks))], Since: testNow.Add(-time.Duration(w.IntN(600)) * time.Minute)}
 	s.Asleep, s.Slept = w.IntN(4) == 0, SleptSince
+	s.Snoozed = s.Asleep && w.IntN(2) == 0
 	if s.Asleep {
 		s.Slept = []Slept{SleptAtStop, SleptBefore, SleptSince}[w.IntN(3)]
 	}
@@ -261,7 +265,7 @@ func (w *walk) readHeader() header {
 func (w *walk) footOf() []footKey {
 	shown := idOf(w.highlighted()).key
 	asleep := slices.ContainsFunc(w.Model.sessions, func(s Session) bool { return s.Name == shown && s.Asleep })
-	row := fmt.Sprint(w.termWidth, w.multiSelectMode, w.watchingTaken, len(w.selectedSessions), asleep, w.ending(shown, openKeyGlyph) != nil)
+	row := fmt.Sprint(w.termWidth, w.multiSelectMode, w.signpost.watching, len(w.selectedSessions), asleep, w.ending(shown, openKeyGlyph) != nil)
 	if _, read := w.foots[row]; !read {
 		w.foots[row] = w.readFoot()
 	}
@@ -356,6 +360,7 @@ func (w *walk) typing() bool { return w.sessionList.SettingFilter() }
 // lands is msg changing the list, as none of the user's doing.
 func (w *walk) lands(msg tea.Msg) {
 	was, prompt, before := w.frame(), w.modal, w.foldersShown()
+	signposted, where := prompt == modalSignpost || w.watchesSignposted(), w.signpost.Where
 	w.send(msg)
 	is := w.frame()
 	w.followGroups()
@@ -363,7 +368,11 @@ func (w *walk) lands(msg tea.Msg) {
 		w.cards.other(before, w.foldersShown(), w.hand.now)
 		w.requireFolder()
 	}
-	if w.modal == modalTaken && prompt != modalTaken {
+	if signposted && w.signpost.Where != where {
+		w.cameUp()
+		w.tally["signposts turned"]++
+	}
+	if w.modal == modalSignpost && prompt != modalSignpost {
 		w.noteFold(was, is)
 		seen := was.cursor
 		if w.last != nil {
@@ -386,7 +395,7 @@ func (w *walk) lands(msg tea.Msg) {
 // closedWatch notes the prompt of the session taken up in the place of its watch:
 // what was highlighted is that session's line, or seen where it has none.
 func (w *walk) closedWatch(is frame, seen lineID) {
-	line := w.sessionList.lineOf(lineID{lineSession, w.takenSession.Name})
+	line := w.sessionList.lineOf(lineID{lineSession, w.signpost.session.Name})
 	w.opensOn(cmp.Or(line, seen))
 	w.goesTo(w.last.high)
 	w.taken = lineID{}
@@ -529,7 +538,7 @@ func (w *walk) answers() {
 
 // takenEnds is the taken session ending while its watch is up, and maybe a neighbour.
 func (w *walk) takenEnds() {
-	w.sessions = without(w.sessions, w.takenSession.Name)
+	w.sessions = without(w.sessions, w.signpost.session.Name)
 	if len(w.sessions) > 2 && w.IntN(2) == 0 {
 		w.sessions = without(w.sessions, w.frame().cursor.key)
 	}
@@ -578,11 +587,11 @@ func (w *walk) leftIt() {
 func (w *walk) stepped(is frame) {
 	now := w.frame()
 	w.viewed(is, now)
-	if !w.watchingTaken {
+	if !w.signpost.watching {
 		return
 	}
 	w.taken = lineID{}
-	if taken := w.takenSession.Name; now.high.key == taken {
+	if taken := w.signpost.session.Name; now.high.key == taken {
 		w.taken = now.high
 	} else {
 		w.tally["steps off a watch"]++
@@ -991,7 +1000,7 @@ func (w *walk) finger() {
 // shuts is a key or a tap that closes the preview over the whole screen: to the
 // list, or to the prompt its watch was opened from.
 func (w *walk) shuts(by tea.Msg) {
-	was, watched := w.frame(), w.watchingTaken
+	was, watched := w.frame(), w.signpost.watching
 	w.send(by)
 	is := w.frame()
 	w.say("the preview shut, on %v", is.high)
@@ -1256,8 +1265,8 @@ func (w *walk) puts(key tea.KeyPressMsg) {
 func (w *walk) closes() {
 	is, yes := w.frame(), w.IntN(2) == 0
 	switch {
-	case w.modal == modalTaken && !w.takenEnded && (yes || w.tally["watched"] < 2):
-		w.taken = lineID{lineSession, w.takenSession.Name}
+	case w.modal == modalSignpost && w.signpost.Where != Ended && (yes || w.tally["watched"] < 2):
+		w.taken = lineID{lineSession, w.signpost.session.Name}
 		w.send(keySpace)
 		w.say("the taken session watched")
 		w.tally["watched"]++
@@ -1268,12 +1277,19 @@ func (w *walk) closes() {
 		w.forget()
 		w.goesTo(w.taken)
 		return
-	case w.modal == modalSnooze && (yes || w.snoozeFromInside):
+	case w.modal == modalSnooze && (yes || w.pendingAsk.Session != ""):
 		w.say("y, on %v", is.high)
-		before, pending := len(w.acts), w.pendingSnooze
+		before, pending, fromInside := len(w.acts), w.pendingSnooze, w.pendingAsk.Session != ""
 		w.send(press('y'))
 		w.uncovers(is)
-		w.snoozed(is, lineID{lineSession, pending.Name}, before, pending.DisplayName())
+		if want := (lineID{lineSession, pending.Name}); fromInside {
+			w.began(before, "snooze", want.key, pending.DisplayName())
+			if w.frame().high != is.high {
+				w.failf("%v snoozed from inside, the highlight went on to %v", want, w.frame().high)
+			}
+		} else {
+			w.snoozed(is, want, before, pending.DisplayName())
+		}
 		return
 	case w.modal == modalRename && yes:
 		w.confirmRename(is)
@@ -1318,7 +1334,7 @@ func (w *walk) act() {
 			w.arrow()
 		case n < 74:
 			w.finger()
-		case n < 86 && w.watchingTaken:
+		case n < 86 && w.signpost.watching:
 			w.takenEnds()
 		case n < 86 && !w.multiSelectMode:
 			w.snooze()
@@ -1402,7 +1418,7 @@ var mustCover = []string{
 	"arrows", "acted", "taps", "orders tapped", "orders chosen", "order s", "order tab", "order shift+tab", "order keys behind a filter", "covers", "marks", "snoozes", "asked", "renames",
 	"kills", "asked for on its way out", "acts failed", "quit with sessions acted on", leftWithActs, "came back to sessions acted on",
 	"previews", "acted over the whole screen", "opened those marked", "opened those marked, over the whole screen", "fingers", "watched", "steps off a watch", "watches closed by the list", "deaf",
-	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen",
+	"opened on the kill prompt", "opened on the snooze prompt", "opened on the taken screen", "opened on the session left", "signposts turned",
 	"opened on a filter", "opened on a filter nothing matches",
 	"opened on the card", "opened on the card typed in",
 	"arrows in the box", "opened from the box", "help over the box", "bands",

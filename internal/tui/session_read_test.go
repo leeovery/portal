@@ -50,7 +50,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 	sessions := []Session{{Name: "wedged-Lp4s", NotAnswering: true}, {Name: "zulu"}}
 
 	t.Run("Enter reads it again, attaching nothing until the read lands", func(t *testing.T) {
-		reader := &takenReader{found: true}
+		reader := &sessionReaderStub{found: true}
 		m := rereadModel(t, sessions, reader)
 
 		m, cmd := pressKeys(m, keyEnter)
@@ -68,7 +68,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 	})
 
 	t.Run("a session that answers now is attached", func(t *testing.T) {
-		m := rereadModel(t, sessions, &takenReader{found: true})
+		m := rereadModel(t, sessions, &sessionReaderStub{found: true})
 
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landReread(t, m, cmd)
@@ -79,7 +79,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 	})
 
 	t.Run("a session that still gives no answer flashes why and attaches nothing", func(t *testing.T) {
-		m := rereadModel(t, sessions, &takenReader{err: errors.New("session wedged-Lp4s is not answering")})
+		m := rereadModel(t, sessions, &sessionReaderStub{err: errors.New("session wedged-Lp4s is not answering")})
 
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landReread(t, m, cmd)
@@ -88,7 +88,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 	})
 
 	t.Run("one whose row has gone by then is told of by its name", func(t *testing.T) {
-		m := rereadModel(t, sessions, &takenReader{err: errors.New("session wedged-Lp4s is not answering")})
+		m := rereadModel(t, sessions, &sessionReaderStub{err: errors.New("session wedged-Lp4s is not answering")})
 
 		m, cmd := pressKeys(m, keyEnter)
 		m = deliver(t, m, SessionsMsg{Sessions: stepSessions("zulu")})
@@ -98,7 +98,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 	})
 
 	t.Run("a read found not answering flashes why and attaches nothing", func(t *testing.T) {
-		m := rereadModel(t, sessions, &takenReader{session: Session{Name: "wedged-Lp4s", NotAnswering: true}, found: true})
+		m := rereadModel(t, sessions, &sessionReaderStub{session: Session{Name: "wedged-Lp4s", NotAnswering: true}, found: true})
 
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landReread(t, m, cmd)
@@ -107,7 +107,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 	})
 
 	t.Run("a session read gone is opened, for the attach to say so as it does of any ended row", func(t *testing.T) {
-		m := rereadModel(t, sessions, &takenReader{})
+		m := rereadModel(t, sessions, &sessionReaderStub{})
 
 		m, cmd := pressKeys(m, keyEnter)
 		m, next := landReread(t, m, cmd)
@@ -118,7 +118,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 	})
 
 	t.Run("only the last open asked acts", func(t *testing.T) {
-		m := rereadModel(t, sessions, &takenReader{found: true})
+		m := rereadModel(t, sessions, &sessionReaderStub{found: true})
 
 		m, first := pressKeys(m, keyEnter)
 		m, second := pressKeys(m, keyEnter)
@@ -134,7 +134,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 	})
 
 	t.Run("a read landing once the user has moved on opens nothing", func(t *testing.T) {
-		m := rereadModel(t, sessions, &takenReader{found: true})
+		m := rereadModel(t, sessions, &sessionReaderStub{found: true})
 
 		m, cmd := pressKeys(m, keyEnter)
 		m, _ = pressKeys(m, press('k'))
@@ -146,7 +146,7 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 	})
 
 	t.Run("a session listed as answering is attached without a read", func(t *testing.T) {
-		reader := &takenReader{found: true}
+		reader := &sessionReaderStub{found: true}
 		m := rereadModel(t, sessions, reader)
 
 		m, cmd := pressKeys(m, keyUp, keyEnter)
@@ -160,43 +160,34 @@ func TestOpen_RereadsASessionListedNotAnswering(t *testing.T) {
 // A picker a take opened lists its sessions as the taking terminal's take
 // detaches every client of the session, so the listing can find the taken
 // session not answering. Taking it back must not trust that listing.
-func TestTaken_TakesBackASessionListedNotAnswering(t *testing.T) {
-	listed := []Session{{Name: "alpha-a1b2c3"}, {Name: "bravo-d4e5f6", NotAnswering: true}, {Name: "charlie-g7h8i9"}}
-	answering := Session{Name: "bravo-d4e5f6", Label: "release checklist"}
+func TestSignpost_TakesBackASessionListedNotAnswering(t *testing.T) {
+	mute, answering := Session{Name: checklist, Label: "release checklist", NotAnswering: true}, Session{Name: checklist, Label: "release checklist"}
 
-	t.Run("Enter on the modal reads it again and takes it back once it answers", func(t *testing.T) {
-		lister := &rowActionLister{sessions: listed}
-		m := watchedTakenModel(t, takenOverSSHAsk, lister, &takenReader{session: answering, found: true})
+	runInBubble(t, "Enter reads it again and takes it back once it answers", func(t *testing.T) {
+		p := follow(t, takenOverSSHAsk, mute)
+		p.sessionReader = &sessionReaderStub{session: answering, found: true}
 
-		m, cmd := pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-		m, next := landReread(t, m, cmd)
+		p.press(keyEnter)
 
-		if m.Selected() != "bravo-d4e5f6" || !quits(next) {
-			t.Errorf("selected %q, quits %v; want the taken session picked", m.Selected(), quits(next))
+		if p.Selected() != checklist || !p.leaving {
+			t.Errorf("selected %q, quits %v; want the taken session picked", p.Selected(), p.leaving)
 		}
 	})
 
-	t.Run("the watch's read puts the answering session into its row, the cursor kept on it", func(t *testing.T) {
-		lister := &rowActionLister{sessions: listed}
-		m := watchedTakenModel(t, takenOverSSHAsk, lister, &takenReader{session: answering, found: true})
+	runInBubble(t, "the watch's read puts the answering session into its row, the cursor kept on it", func(t *testing.T) {
+		p := follow(t, takenOverSSHAsk, mute, &Sighting{By: takenOverSSHAsk.By, Session: answering})
 
-		m, _ = recheckTaken(t, m)
+		p.after(SignpostEvery)
 
-		var row Session
-		for _, it := range m.sessionList.Items() {
-			if si, ok := it.(SessionItem); ok && si.Session.Name == "bravo-d4e5f6" {
-				row = si.Session
-			}
-		}
-		if row != answering {
+		if row := p.rowOf(checklist); row != answering {
 			t.Errorf("the row shows %+v, want the session as read, %+v", row, answering)
 		}
-		if got := selectedSessionName(t, m); got != "bravo-d4e5f6" {
+		if got := selectedSessionName(t, p.Model); got != checklist {
 			t.Errorf("cursor on %q, want it kept on the taken session's row", got)
 		}
 
-		m, cmd := pressKeys(m, tea.KeyPressMsg{Code: tea.KeyEscape}, keyEnter)
-		if m.Selected() != "bravo-d4e5f6" || !quits(cmd) {
+		m, cmd := pressKeys(p.Model, keyEsc, keyEnter)
+		if m.Selected() != checklist || !quits(cmd) {
 			t.Errorf("selected %q, quits %v; want Enter on the row to pick it unread", m.Selected(), quits(cmd))
 		}
 	})

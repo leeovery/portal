@@ -472,12 +472,6 @@ func TestPickerSnoozer_OneWaitingOnAnotherSaysSo(t *testing.T) {
 	})
 }
 
-// aMomentLater is step typed once a prompt has stood long enough to take a key.
-func aMomentLater(step pickerStep) pickerStep {
-	step.after = time.Second
-	return step
-}
-
 // A snooze is only known to have failed once the picker that began it has gone,
 // as on z then q.
 func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
@@ -500,14 +494,14 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	}
 
 	runInBubble(t, "the picker quit, Portal says so as it exits", func(t *testing.T) {
-		stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), aMomentLater(typed('y')), typed('q')})
+		stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), rested, typed('y'), typed('q')})
 		if got := open(t); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
 		}
 	})
 
 	runInBubble(t, "another session opened, the next picker opens saying so, and Portal again where that is quit unread", func(t *testing.T) {
-		rec, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), aMomentLater(typed('y')), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
+		rec, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), rested, typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)}, []pickerStep{typed('q')})
 		// The snooze has failed by the time blog is left.
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Detach}, ended: synctest.Wait})
 
@@ -522,7 +516,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 
 	runInBubble(t, "another session opened, and left for the shell, Portal says so as it exits", func(t *testing.T) {
-		rec, _ := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), aMomentLater(typed('y')), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)})
+		rec, _ := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), rested, typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)})
 		rec.answer(outcome(attachkeys.DetachToShell))
 		if got := open(t); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
@@ -530,7 +524,7 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	})
 
 	runInBubble(t, "another session opened by an exec, which runs nothing after it, Portal says so first", func(t *testing.T) {
-		rec, _ := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), aMomentLater(typed('y')), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)})
+		rec, _ := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), rested, typed('y'), typedCode(tea.KeyUp), typedCode(tea.KeyEnter)})
 		rec.answer(runResult{err: runner.ErrNoTerminal})
 		var said string
 		rec.onExec = func() { said = rootCmd.ErrOrStderr().(fmt.Stringer).String() }
@@ -542,14 +536,14 @@ func TestOpen_TellsOfASnoozeThatFailedOnceItsPickerHadClosed(t *testing.T) {
 	runInBubble(t, "begun by the snooze key, Portal says so as it exits", func(t *testing.T) {
 		fake, _, rec := stageSnoozable(t)
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Snooze}, ended: func() { fake.StopAnswering("api-x7Kd9a") }})
-		stageRealPickers(t, fake, []pickerStep{aMomentLater(typed('y')), typed('q')})
+		stageRealPickers(t, fake, []pickerStep{rested, typed('y'), typed('q')})
 		if got := open(t, "api-x7Kd9a"); got != why+"\n" {
 			t.Errorf("stderr = %q, want %q", got, why)
 		}
 	})
 
 	runInBubble(t, "one the picker showed, and was quit at once, Portal says as it exits", func(t *testing.T) {
-		_, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), aMomentLater(typedAndLanded('y')), typed('q')})
+		_, pickers := stage(t, []pickerStep{typedCode(tea.KeyDown), typed('z'), rested, typedAndLanded('y'), typed('q')})
 		if got := open(t); got != why+"\n" || !strings.Contains(pickers.shown[0][2], why) {
 			t.Errorf("stderr = %q, the picker showing\n%s\nwant %q in both", got, pickers.shown[0][2], why)
 		}
@@ -577,8 +571,8 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if !slices.Equal(picker.snoozes, []string{"blog-c3d4"}) || !slices.Equal(picker.kills, []string{""}) || !slices.Equal(picker.failed, []string{""}) {
-			t.Errorf("the picker opened to snooze %q, kill %q, telling %q; want one snooze of the session switched to", picker.snoozes, picker.kills, picker.failed)
+		if !slices.Equal(picker.snoozes, []tui.SnoozeAsk{{Session: "blog-c3d4"}}) || !slices.Equal(picker.kills, []string{""}) || !slices.Equal(picker.failed, []string{""}) {
+			t.Errorf("the picker opened to snooze %v, kill %q, telling %q; want one snooze of the session switched to", picker.snoozes, picker.kills, picker.failed)
 		}
 		if kills := fake.CallsTo(backendtest.OpKill); len(kills) != 0 {
 			t.Errorf("Kill calls = %+v, want none before the picker's", kills)
@@ -594,8 +588,22 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
 			t.Fatalf("openSession: %v", err)
 		}
-		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.snoozes, []string{""}) {
-			t.Errorf("the picker opened to tell %q, to snooze %q; want why alone", picker.failed, picker.snoozes)
+		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.snoozes, []tui.SnoozeAsk{{}}) {
+			t.Errorf("the picker opened to tell %q, to snooze %v; want why alone", picker.failed, picker.snoozes)
+		}
+	})
+
+	runInBubble(t, "quitting the picker after leaves the shell where the snooze found its work, not where the attach did", func(t *testing.T) {
+		fake, _, rec := stageSnoozable(t)
+		moved, cwdFile := t.TempDir(), filepath.Join(t.TempDir(), "cwd")
+		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Snooze}, ended: func() { fake.SetWorkDir("api-x7Kd9a", moved) }})
+		stageRealPickers(t, fake, []pickerStep{typed('q')})
+
+		if _, _, err := runRootCmd(t, "open", "--cwd-file", cwdFile, "api-x7Kd9a"); err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		if left, err := os.ReadFile(cwdFile); err != nil || string(left) != moved {
+			t.Errorf("the shell is left in %q, %v; want %q", left, err, moved)
 		}
 	})
 
@@ -603,7 +611,7 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
 		pickers := stageRealPickers(t, fake, []pickerStep{typed('q')})
 
-		if _, err := reopenPicker(contextCommand(), fake, pickerLanding{snooze: "api-x7Kd9a"}); err != nil {
+		if _, err := reopenPicker(contextCommand(), fake, pickerLanding{snooze: tui.SnoozeAsk{Session: "api-x7Kd9a"}}); err != nil {
 			t.Fatalf("reopenPicker: %v", err)
 		}
 
@@ -611,6 +619,132 @@ func TestAttach_SnoozeKey(t *testing.T) {
 		if strings.Contains(pickers.opened[0], "Snooze session?") {
 			t.Errorf("the picker asked first:\n%s", pickers.opened[0])
 		}
+	})
+}
+
+func TestAttach_SnoozeToShellKey(t *testing.T) {
+	const name = "api-x7Kd9a"
+	stage := func(t *testing.T) (*backendtest.Fake, string, *attachRecorder) {
+		t.Helper()
+		fake, dir, rec := stageSnoozable(t)
+		rec.answer(outcome(attachkeys.SnoozeToShell))
+		return fake, dir, rec
+	}
+	atWork := func(t *testing.T, dir string) {
+		t.Helper()
+		stageAgents(t, dir, agents.Records{name: heardRecord(programstatus.Working, joinCreated, suspendedProgram(t))})
+	}
+	// open is the line's stderr.
+	open := func(t *testing.T, args ...string) string {
+		t.Helper()
+		_, stderr, err := runRootCmd(t, append([]string{"open"}, args...)...)
+		if err != nil {
+			t.Errorf("open = %v, want nil", err)
+		}
+		return stderr.String()
+	}
+
+	runInBubble(t, "the session is snoozed and Portal exits in its directory, no picker drawn", func(t *testing.T) {
+		fake, dir, rec := stage(t)
+		stageRealPickers(t, fake)
+		cwdFile, moved := filepath.Join(t.TempDir(), "cwd"), t.TempDir()
+		rec.results[0].ended = func() { fake.SetWorkDir(name, moved) }
+
+		said := open(t, "--cwd-file", cwdFile, name)
+
+		if _, running := fake.Held(name); running || said != "" {
+			t.Errorf("running %v, saying %q; want it snoozed, nothing said", running, said)
+		}
+		idx, err := sessionindex.Read(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e, _ := idx.Lookup(name); !e.Snoozed() {
+			t.Errorf("entry = %+v, want it snoozed", e)
+		}
+		if left, err := os.ReadFile(cwdFile); err != nil || string(left) != moved {
+			t.Errorf("the shell is left in %q, %v; want where its work had moved to, %q", left, err, moved)
+		}
+	})
+
+	runInBubble(t, "one that fails says why as Portal exits", func(t *testing.T) {
+		fake, _, _ := stage(t)
+		stageRealPickers(t, fake)
+		fake.Fail(backendtest.OpKill, backend.ErrTimeout)
+		if said := open(t, name); !strings.Contains(said, "api work") || strings.Count(said, "\n") != 1 {
+			t.Errorf("stderr = %q, want why once", said)
+		}
+	})
+
+	// In no bubble, whose time stands still while the program at work runs.
+	t.Run("one at work is asked about, and y snoozes it and goes to the shell", func(t *testing.T) {
+		fake, dir, rec := stage(t)
+		atWork(t, dir)
+		pickers := stageRealPickers(t, fake, []pickerStep{rested, typed('y')})
+
+		said := open(t, name)
+
+		if assertSnoozed(t, fake, dir); said != "" || len(rec.runs) != 1 || !strings.Contains(pickers.opened[0], "Snooze session?") {
+			t.Errorf("saying %q after %d attaches, the picker\n%s\nwant the question, then the shell", said, len(rec.runs), pickers.opened[0])
+		}
+	})
+
+	t.Run("and Esc goes back into it", func(t *testing.T) {
+		fake, dir, rec := stage(t)
+		atWork(t, dir)
+		stageRealPickers(t, fake, []pickerStep{rested, typedCode(tea.KeyEscape)})
+
+		open(t, name)
+
+		if _, running := fake.Held(name); !running || len(rec.runs) != 2 || rec.runs[1].Session != name {
+			t.Errorf("running %v after %d attaches; want it left running and attached again", running, len(rec.runs))
+		}
+	})
+
+	runInBubble(t, "one that isn't answering is asked about, since nothing can tell", func(t *testing.T) {
+		fake, _, rec := stage(t)
+		rec.results[0].ended = func() { fake.StopAnswering(name) }
+		pickers := stageRealPickers(t, fake, []pickerStep{rested, typedCode(tea.KeyEscape), typed('q')})
+		open(t, name)
+		if !strings.Contains(pickers.opened[0], "Snooze session?") {
+			t.Errorf("the picker shows\n%s\nwant the question", pickers.opened[0])
+		}
+	})
+
+	runInBubble(t, "one gone already leaves nothing to do but go to the shell", func(t *testing.T) {
+		fake, _, rec := stage(t)
+		rec.results[0].ended = func() { fake.Remove(name) }
+		stageRealPickers(t, fake)
+		if said := open(t, name); said != "" {
+			t.Errorf("stderr = %q, want nothing", said)
+		}
+	})
+
+	t.Run("one the runner refused, unsure of the session, opens the picker on why, snoozing nothing", func(t *testing.T) {
+		_, rec := stageAttach(t, name)
+		refused := fmt.Errorf("snooze refused: %w", runner.ErrUnconfirmed)
+		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.SnoozeToShell, Err: refused}})
+		picker := stagePicker(t)
+
+		if err := openSession(contextCommand(), name); err != nil {
+			t.Fatalf("openSession: %v", err)
+		}
+		if !slices.Equal(picker.failed, []string{refused.Error()}) || !slices.Equal(picker.snoozes, []tui.SnoozeAsk{{}}) {
+			t.Errorf("the picker opened to tell %q, to snooze %v; want why alone", picker.failed, picker.snoozes)
+		}
+	})
+
+	runInBubble(t, "its window closing as it snoozes, no picker having been up, cuts nothing short", func(t *testing.T) {
+		fake, dir, _ := stage(t)
+		stageRealPickers(t, fake)
+		stageSlow(t, fake, 3*time.Second)
+		w := stageSignalledWindow(t)
+		time.AfterFunc(time.Second, w.hangUp)
+		open(t, name)
+		if assertSnoozed(t, fake, dir); w.ends != 0 {
+			t.Error("the hangup ended Portal with its session half snoozed")
+		}
+		time.Sleep(time.Minute)
 	})
 }
 
