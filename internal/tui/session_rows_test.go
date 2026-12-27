@@ -57,6 +57,32 @@ func orderIndex(t *testing.T, order prefs.SessionListMode) int {
 	return 0
 }
 
+// A row of a hundred days or more moves nothing, on it or any other: its age takes a cell
+// of the gap before it.
+func TestAnAgeOfAHundredDaysMovesNothing(t *testing.T) {
+	const day = 24 * time.Hour
+	for _, order := range []prefs.SessionListMode{prefs.ModeAll, prefs.ModeByState} {
+		for width := 30; width <= 173; width++ {
+			rowOf := func(age time.Duration) string {
+				s := in(acmeAPI, doing(strings.Repeat("long-name-", 8), agents.Working, age))
+				s.Attached = true
+				m := listModel(t, order, width, 30, []Session{s}, orderedCatalog())
+				for row := range strings.SplitSeq(ansi.Strip(listView(m)), "\n") {
+					if strings.Contains(row, "long-") {
+						return row
+					}
+				}
+				t.Fatalf("%s at %d cells: no row names it", order, width)
+				return ""
+			}
+			older, newer := rowOf(123*day), rowOf(99*day)
+			if strings.Replace(older, " 123d", "  99d", 1) != newer || !strings.Contains(older, " 123d ●") {
+				t.Fatalf("%s at %d cells: the rows are\n%q\n%q\nwant them alike but for the age", order, width, older, newer)
+			}
+		}
+	}
+}
+
 func TestARowSaysMoreTheWiderTheTerminal(t *testing.T) {
 	sessions := []Session{in(acmeAPI, doing("schema", agents.Working, 9*time.Minute))}
 	for _, tt := range []struct {

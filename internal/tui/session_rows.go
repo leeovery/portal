@@ -239,8 +239,18 @@ func (r *rowCells) String() string {
 }
 
 // ageCells is the room every row keeps for its age, so a short one and a long one leave
-// the cells before them the same, but for one of a hundred days or more.
+// the cells before them the same.
 const ageCells = 3
+
+// ageRoom is the room of what a row ends in, and the gap before it, which one of a hundred
+// days or more takes a cell of: it moves nothing else, on its row or any other.
+func ageRoom(text string) int {
+	cells := ansi.StringWidth(text)
+	if cells == ageCells+1 {
+		return ageCells + cellGap
+	}
+	return max(ageCells, cells) + cellGap
+}
 
 // dotCells is the room every row keeps at its far right for the dot of a session open in
 // a terminal, and the cell before it.
@@ -276,16 +286,14 @@ func rowLookOf(s Session, byState bool) rowLook {
 // highlightedName is the name's on the row under the cursor, in the list and the cards'.
 func highlightedName() ink { return bold(textOnSelection) }
 
-// chosen is the look on the row under the cursor, whose tint is too near the accents for
-// a word to be read in every one of them, and too near the quiet colours for a mark.
+// chosen is the look on the row under the cursor, whose tint is too near the quiet colours
+// for a mark or a word to be read in them.
 func (l rowLook) chosen() rowLook {
 	l.name, l.detail = highlightedName(), plain(textTertiary)
 	if !l.mark.ink.bold {
 		l.mark.ink = l.detail
 	}
-	if l.word.ink.bold {
-		l.word.ink = bold(textPrimary)
-	} else {
+	if !l.word.ink.bold {
 		l.word.ink = l.detail
 	}
 	return l
@@ -301,12 +309,8 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	age, ageEnd := inkedText{detail, ageLabel(s, r.now)}, r.width-dotCells
 	if isSelected(r.gone, s.Name) {
 		ageEnd = r.width - edgeCells
-		mark, said := bold(stateDestructive), plain(stateDestructive)
-		if r.chosen {
-			mark, said = bold(accentAttention), plain(textPrimary)
-		}
-		look.mark = inkedText{mark, flashWarningGlyph}
-		age, look.word, look.saysWord = inkedText{said, goneBadge}, inkedText{}, false
+		look.mark = inkedText{bold(stateDestructive), flashWarningGlyph}
+		age, look.word, look.saysWord = inkedText{plain(stateDestructive), goneBadge}, inkedText{}, false
 	}
 
 	if isSelected(r.picked, s.Name) {
@@ -317,7 +321,7 @@ func (r *rowCells) session(item SessionItem, places placeKind, look rowLook) {
 	r.put(look.mark.ink, look.mark.text)
 	r.to(nameColumn)
 
-	at := r.columnsFor(look, ageEnd-max(ageCells, ansi.StringWidth(age.text))-cellGap)
+	at := r.columnsFor(look, ageEnd-ageRoom(age.text))
 	inName, inPlace := r.sought.marked(item)
 	unsaid := places != folderMade && len(inPlace.at) > 0 && inPlace.cell == noCell
 	switch {

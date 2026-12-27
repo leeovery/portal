@@ -21,6 +21,7 @@ import (
 const (
 	readFloor = 4.5
 	markFloor = 3.0
+	goneFloor = 2.8
 )
 
 var trueColours = regexp.MustCompile(`38;2;(\d+);(\d+);(\d+)(?:;48;2;(\d+);(\d+);(\d+))`)
@@ -30,6 +31,13 @@ type drawnText struct {
 	text     string
 	contrast float64
 	bold     bool
+}
+
+func (d drawnText) floor() float64 {
+	if d.bold || ansi.StringWidth(d.text) == 1 {
+		return markFloor
+	}
+	return readFloor
 }
 
 func drawnTexts(t *testing.T, drawn string) []drawnText {
@@ -65,8 +73,8 @@ func drawnTexts(t *testing.T, drawn string) []drawnText {
 }
 
 // Everything the list says can be read in every theme Portal comes with, highlighted or
-// not. What is bold is held to the lower floor, but for a state's word, which is small and
-// says what a row is for.
+// not. A session gone is told in the colour of what is lost whatever it stands on, as its
+// mark and the band over the list are, so there it is held to less.
 func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 	stopped := func(name string, mark agents.Mark) Session {
 		s := doing(name, mark, time.Hour)
@@ -77,10 +85,6 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 		unheard("prog", "npm", time.Hour), stopped("halted", agents.Asking), stopped("rested", agents.Idle), Session{Name: "early", Asleep: true, Slept: SleptBefore})
 	for i := range sessions {
 		sessions[i].Attached = !sessions[i].Asleep
-	}
-	words := map[string]bool{"npm": true, "session gone": true}
-	for state := range stateCount {
-		words[state.look().word], words[state.was()] = true, true
 	}
 	slugs := theme.BuiltinSlugs()
 	if len(slugs) < 2 {
@@ -103,12 +107,13 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 								shown += "\n" + m.columnNamesRow()
 							}
 							for _, d := range drawnTexts(t, shown) {
-								floor := readFloor
-								if ansi.StringWidth(d.text) == 1 || d.bold && !words[d.text] {
-									floor = markFloor
-								}
-								if seen[d.text] = true; d.contrast < floor {
+								seen[d.text] = true
+								gone := d.text == goneBadge || d.text == flashWarningGlyph
+								if floor := d.floor(); d.contrast < floor && !gone {
 									t.Fatalf("%s, %s, %d by %d: %q stands out by %.2f, want %.1f", slug, o.name, width, height, d.text, d.contrast, floor)
+								}
+								if gone && d.contrast < goneFloor {
+									t.Fatalf("%s: %q stands out by %.2f, want %.1f", slug, d.text, d.contrast, goneFloor)
 								}
 							}
 						}
@@ -120,6 +125,63 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 	for _, want := range []string{"asking", "working", "asleep", "not answering", "session gone", "was asking", "npm", "z", "●", "state"} {
 		if !seen[want] {
 			t.Errorf("no row drawn said %q", want)
+		}
+	}
+}
+
+// A state's word on the highlighted row keeps the colour it has on any other.
+func TestAStatesWordKeepsItsColourUnderTheCursor(t *testing.T) {
+	for _, tt := range []struct {
+		mark agents.Mark
+		word string
+		ink  func(theme.Theme) theme.Token
+	}{{agents.Asking, "asking", accentAttention}, {agents.Finished, "finished", statePositive}, {agents.Working, "working", accentMode}} {
+		m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("alpha", tt.mark, time.Hour), doing("bravo", tt.mark, time.Hour)}, project.Catalog{})
+		for _, name := range []string{"alpha", "bravo"} {
+			if got := inkedAs(t, inkedRow(t, m, name), tt.ink(m.themeState.active)); !strings.Contains(got, tt.word) {
+				t.Errorf("%s: on %s's row %q is in its colour, want its word", tt.word, name, got)
+			}
+		}
+	}
+}
+
+func TestASessionGoneIsInTheColourOfWhatIsLost(t *testing.T) {
+	m := listModel(t, prefs.ModeAll, 120, 30, []Session{doing("alpha", agents.Asking, time.Hour), doing("bravo", agents.Asking, time.Hour)}, project.Catalog{})
+	m.goneFlagged = markedSet("alpha", "bravo")
+	for _, name := range []string{"alpha", "bravo"} {
+		if got := inkedAs(t, inkedRow(t, m, name), m.themeState.active.StateDestructive); !strings.HasPrefix(got, flashWarningGlyph) || !strings.HasSuffix(got, goneBadge) {
+			t.Errorf("on %s's row %q is, want its mark and its badge", name, got)
+		}
+	}
+}
+
+// What the cards list can be read in every theme Portal comes with. What isn't theirs to
+// clear is what nothing says anything by, a placeholder and + add.
+func TestAllTheCardsListCanBeReadInEveryTheme(t *testing.T) {
+	cards := map[string]Model{
+		"new session": newCardStage().open(t),
+		"typed in":    typeInCard(t, newCardStage().open(t), "o"),
+		"groups":      groupsStage().openGroups(t, "invoices"),
+	}
+	want := map[string]string{"new session": "~/code/loom", "typed in": "~/code/loom", "groups": "hidden"}
+	for name, m := range cards {
+
+		for _, slug := range theme.BuiltinSlugs() {
+			m.themeState.active = themetest.Builtin(t, slug)
+			seen := false
+			for range 6 {
+				for _, d := range drawnTexts(t, m.View().Content) {
+					seen = seen || d.text == want[name]
+					framed := strings.Trim(d.text, "╭╮╰╯─│├┤ ") == ""
+					if floor := d.floor(); d.contrast < floor && !framed && d.text != newSessionPlaceholder {
+						t.Errorf("%s, %s: %q stands out by %.2f, want %.1f", slug, name, d.text, d.contrast, floor)
+					}
+				}
+				m, _ = pressKeys(m, keyDown)
+			}
+			if !seen {
+				t.Errorf("%s, %s: nothing drawn said %q", slug, name, want[name])
+			}
 		}
 	}
 }

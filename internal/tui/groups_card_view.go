@@ -142,18 +142,21 @@ func (m Model) foldersLabel(folders []string, room int) string {
 
 func (m Model) drawGroupRow(row *rowCells, r groupRow, at groupColumns) {
 	name, detail := plain(textTertiary), plain(textMuted)
-	if r.hidden {
-		name, detail = plain(textSubtle), plain(textSubtle)
-	} else if !r.every && !r.aGroup() {
+	if r.hidden || !r.every && !r.aGroup() {
 		name = plain(textMuted)
+	}
+	last := row.width - cardListEdge
+	end := stateCounts(r.counts, detail)
+	if r.hidden {
+		end = []inkedText{{detail, hiddenLabel}}
 	}
 	if row.chosen {
 		name, detail = highlightedName(), plain(textTertiary)
-	}
-	last := row.width - cardListEdge
-	end := stateCounts(r.counts, plain(textMuted))
-	if r.hidden {
-		end = []inkedText{{plain(textMuted), hiddenLabel}}
+		for i := range end {
+			if !end[i].ink.bold {
+				end[i].ink = detail
+			}
+		}
 	}
 	// before is where what comes before column ends, one there is no room for
 	// leaving the row to the marks.

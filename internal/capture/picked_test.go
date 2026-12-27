@@ -55,7 +55,7 @@ func ofTheNewFrame(diff difference, title int, mode colour) bool {
 }
 
 // ofANewColour is whether diff is only of a colour since changed: text that was too faint to
-// read, a highlighted name, and a highlighted row's mark and word, each to the token its
+// read, a highlighted name, and a highlighted row's mark, each to the token its
 // row's golden frame holds it to.
 func ofANewColour(diff difference, th theme.Theme) bool {
 	became := func(was, is theme.Token) bool {
@@ -64,7 +64,7 @@ func ofANewColour(diff difference, th theme.Theme) bool {
 	was := diff.frame
 	was.fg = diff.drawn.fg
 	return was == diff.drawn && (became(th.TextSubtle, th.TextMuted) || became(th.TextPrimary, th.TextOnSelection) ||
-		became(th.TextMuted, th.TextTertiary) || became(th.AccentAttention, th.TextPrimary))
+		became(th.TextMuted, th.TextTertiary))
 }
 
 // ages is the column each list's ages end in, from 1. They have since moved a cell to the
