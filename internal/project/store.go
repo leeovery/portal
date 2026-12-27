@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/leeovery/portal/internal/fileutil"
@@ -19,7 +18,7 @@ import (
 var logger = log.For("projects")
 
 // ErrMalformed reports a projects.json that exists but does not decode: broken
-// JSON, JSON of another shape, or a newer Portal's. It wraps the reason. Every
+// JSON, JSON of another shape, or another version's. It wraps the reason. Every
 // read reports it, so no write replaces a file Portal couldn't read.
 var ErrMalformed = errors.New("can't make sense of projects.json")
 
@@ -41,17 +40,12 @@ func NewStore(path string) *Store {
 // Load reads the catalog, an empty one when the file is missing, and
 // ErrMalformed when it does not decode.
 func (s *Store) Load() (Catalog, error) {
-	c, _, err := s.read()
-	return c, err
-}
-
-func (s *Store) read() (Catalog, []retiredTags, error) {
 	data, err := os.ReadFile(s.path)
 	if errors.Is(err, os.ErrNotExist) {
-		return Catalog{}, nil, nil
+		return Catalog{}, nil
 	}
 	if err != nil {
-		return Catalog{}, nil, err
+		return Catalog{}, err
 	}
 	return decode(data)
 }
@@ -80,7 +74,7 @@ func (s *Store) update(fn func(*Catalog) (bool, error)) (before, after Catalog, 
 	}
 	defer func() { _ = lock.Close() }()
 
-	before, retired, err := s.read()
+	before, err = s.Load()
 	if err != nil {
 		return Catalog{}, Catalog{}, fmt.Errorf("failed to load projects: %w", err)
 	}
@@ -92,7 +86,6 @@ func (s *Store) update(fn func(*Catalog) (bool, error)) (before, after Catalog, 
 	if err := s.write(after); err != nil {
 		return before, after, err
 	}
-	logRetiredTags(retired)
 	return before, after, nil
 }
 
@@ -140,24 +133,11 @@ func (c change) warn(via string, failure ...any) {
 	logger.Warn(c.op, append(c.record(via), failure...)...)
 }
 
-// logRetiredTags records, once the write that dropped them has landed, each
-// project's tags beyond the one that became its group.
-func logRetiredTags(retired []retiredTags) {
-	for _, r := range retired {
-		attrs := []any{"op", "migrate", "project", r.Project.Name, "path", r.Project.Path, "value", r.Project.Group}
-		if len(r.Others) > 0 {
-			attrs = append(attrs, "detail", "its other tags are groups it isn't in: "+strings.Join(r.Others, ", "))
-		}
-		logger.Info("migrate", append(attrs, "via", "migrate")...)
-	}
-}
-
 // Upsert adds the project at path under name, or, for one stored already, bumps
 // its LastUsed and leaves its name as it is. Load orders on that timestamp, so
 // the bump must not be skipped. It returns the name the project goes by, which
 // holds even when err is not nil: name itself when the store could not say.
-// via records the mutation origin for the audit breadcrumb: cli, internal or
-// migrate.
+// via records the mutation origin for the audit breadcrumb: cli or internal.
 func (s *Store) Upsert(path, name, via string) (string, error) {
 	goesBy := name
 	_, _, err := s.mutate(change{op: "set", path: path}, via, func(c *Catalog) (*change, error) {

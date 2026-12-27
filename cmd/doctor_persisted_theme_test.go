@@ -12,7 +12,6 @@ import (
 
 	"github.com/leeovery/portal/internal/log"
 	"github.com/leeovery/portal/internal/logtest"
-	"github.com/leeovery/portal/internal/sourceguardtest"
 	"github.com/leeovery/portal/internal/theme"
 	"github.com/leeovery/portal/internal/themetest"
 )
@@ -32,9 +31,9 @@ func persistedThemeDeps(t *testing.T, content, themesDir string) *DoctorDeps {
 	t.Helper()
 
 	setPrefsFile(t, content)
-	store, err := loadPrefsStoreNoMigrate()
+	store, err := loadPrefsStore()
 	if err != nil {
-		t.Fatalf("loadPrefsStoreNoMigrate: %v", err)
+		t.Fatalf("loadPrefsStore: %v", err)
 	}
 	return &DoctorDeps{PrefsStore: store, ThemesDir: themesDir}
 }
@@ -171,7 +170,6 @@ func TestPersistedThemeAdvisory_VirginInstallIsSilent(t *testing.T) {
 		{name: "an absent prefs.json", content: ""},
 		{name: "an empty object", content: `{}`},
 		{name: "no theme keys at all", content: `{"session_list_mode":"by-group"}`},
-		{name: "a retained appearance and nothing else", content: `{"appearance":"dark"}`},
 	}
 
 	for _, tc := range cases {
@@ -491,38 +489,10 @@ func TestPersistedThemeAdvisory_TolerantOnDegeneratePrefs(t *testing.T) {
 	})
 }
 
-func TestPersistedThemeAdvisory_UsesNonMigratingRead(t *testing.T) {
-	t.Run("a pending appearance translation is left pending", func(t *testing.T) {
-		const seeded = `{"appearance":"dark"}`
-		path := setPrefsFile(t, seeded)
-
-		load, err := loadPrefsStore()
-		if err != nil {
-			t.Fatalf("loadPrefsStore: %v", err)
-		}
-		if !load.TranslationPending || load.TranslatedSlug == "" {
-			t.Fatalf("the migrating read computes pending=%t slug=%q over this fixture; it would translate nothing, so the assertions below would be vacuous", load.TranslationPending, load.TranslatedSlug)
-		}
-
-		if _, _, err := runDoctorWith(t, healthyDoctorDeps(t)); err != nil {
-			t.Fatalf("Execute err = %v; want nil over a healthy catalog", err)
-		}
-
-		after, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatalf("read back prefs.json: %v", err)
-		}
-		if string(after) != seeded {
-			t.Errorf("prefs.json = %s; want it byte-identical: %s", after, seeded)
-		}
-		if strings.Contains(string(after), "theme_migrated") {
-			t.Errorf("prefs.json = %s; the migration marker must still be absent after a diagnosis", after)
-		}
-	})
-
+func TestPersistedThemeAdvisory_LeavesThePrefsAsTheyWere(t *testing.T) {
 	t.Run("the persisted theme is still reported", func(t *testing.T) {
 		requireDropInSlug(t, "nord-lee")
-		const seeded = `{"appearance":"dark","theme":"nord-lee"}`
+		const seeded = `{"theme":"nord-lee"}`
 		path := setPrefsFile(t, seeded)
 
 		outBuf, _, err := runDoctorWith(t, healthyDoctorDeps(t))
@@ -544,35 +514,6 @@ func TestPersistedThemeAdvisory_UsesNonMigratingRead(t *testing.T) {
 		}
 		if string(after) != seeded {
 			t.Errorf("prefs.json = %s; want it byte-identical: %s", after, seeded)
-		}
-	})
-
-	t.Run("doctor's sources call only the non-migrating read", func(t *testing.T) {
-		var migrating, nonMigrating []string
-		for name, file := range parsePackageFilesByName(t) {
-			if !strings.HasPrefix(name, "doctor") {
-				continue
-			}
-			sourceguardtest.ForEachFuncCall(file, func(funcName string, call *ast.CallExpr) bool {
-				ident, ok := call.Fun.(*ast.Ident)
-				if !ok {
-					return true
-				}
-				switch ident.Name {
-				case "loadPrefsStore":
-					migrating = append(migrating, name+":"+funcName)
-				case "loadPrefsStoreNoMigrate":
-					nonMigrating = append(nonMigrating, name+":"+funcName)
-				}
-				return true
-			})
-		}
-
-		if len(migrating) != 0 {
-			t.Errorf("doctor calls the MIGRATING loadPrefsStore from %v; a diagnosis must never trigger the one-shot appearance translation", migrating)
-		}
-		if want := []string{"doctor.go:resolveDoctorDeps"}; !slices.Equal(nonMigrating, want) {
-			t.Errorf("loadPrefsStoreNoMigrate is called from %v; want %v", nonMigrating, want)
 		}
 	})
 }

@@ -242,13 +242,6 @@ xctl group add personal blog
 - A linked folder that isn't there for now, such as one on a disk you've unplugged, keeps its link.
 - Deleting a group deletes no project and no session.
 
-**Groups took the place of tags.** Each tag you had in 1.1.5 is a group now, set on the projects that carried it. A project with several took the first. The log names the others, written with the first change to `projects.json` since then:
-
-```bash
-grep -h 'its other tags are' \
-  ~/.config/portal/state/portal.log.*
-```
-
 ### The groups card
 
 `g` on the list opens a card of every group, on the one the highlight is in, or the one shown alone. Each says its folders, how many projects are in it, and how many of its sessions are in each state, leaving out those asleep. A hidden group says `hidden` in place of those, even while one of its sessions is asking you something.

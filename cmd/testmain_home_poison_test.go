@@ -15,14 +15,13 @@ import (
 var ambientHomeAtInit = os.Getenv("HOME")
 
 // requirePoisonedHome refuses to hand back a home the package-wide poison did
-// not replace, because resolving a default config path runs the Application
-// Support migration against whatever HOME names.
+// not replace, under which a default config path is the developer's own.
 func requirePoisonedHome(t *testing.T) string {
 	t.Helper()
 
 	home := os.Getenv("HOME")
 	if home == "" || home == ambientHomeAtInit {
-		t.Fatalf("HOME = %q is not poisoned package-wide; resolving a default config path would move the developer's real config files", home)
+		t.Fatalf("HOME = %q is not poisoned package-wide; a default config path is one of the developer's real config files", home)
 	}
 
 	info, err := os.Stat(home)
@@ -40,50 +39,14 @@ func TestPackageWideHomePoison(t *testing.T) {
 	t.Run("it resolves a default config path under the package-wide poisoned HOME when a subtest pins none", func(t *testing.T) {
 		home := requirePoisonedHome(t)
 
-		got, err := configFilePath(xdg.ConfigFileID{EnvVar: "TEST_HOME_POISON_UNSET", Filename: "projects.json"})
+		got, err := xdg.ConfigFilePath(xdg.OSEnv, xdg.ConfigFileID{EnvVar: "TEST_HOME_POISON_UNSET", Filename: "projects.json"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
 		want := filepath.Join(home, ".config", "portal", "projects.json")
 		if got != want {
-			t.Errorf("configFilePath() = %q, want %q", got, want)
-		}
-	})
-
-	t.Run("it runs the Application Support migration against the poisoned home rather than the developer's", func(t *testing.T) {
-		home := requirePoisonedHome(t)
-		t.Setenv("XDG_CONFIG_HOME", "")
-
-		const filename = "home-poison-migration.json"
-		oldDir := filepath.Join(home, "Library", "Application Support", "portal")
-		if err := os.MkdirAll(oldDir, 0o755); err != nil {
-			t.Fatalf("staging old config dir: %v", err)
-		}
-		oldPath := filepath.Join(oldDir, filename)
-		body := []byte(`{"migrated":true}`)
-		if err := os.WriteFile(oldPath, body, 0o644); err != nil {
-			t.Fatalf("staging old config file: %v", err)
-		}
-
-		got, err := configFilePath(xdg.ConfigFileID{EnvVar: "TEST_HOME_POISON_MIGRATE", Filename: filename})
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
-		}
-
-		want := filepath.Join(home, ".config", "portal", filename)
-		if got != want {
-			t.Fatalf("configFilePath() = %q, want %q", got, want)
-		}
-		migrated, err := os.ReadFile(want)
-		if err != nil {
-			t.Fatalf("reading migrated file: %v", err)
-		}
-		if string(migrated) != string(body) {
-			t.Errorf("migrated body = %q, want %q", migrated, body)
-		}
-		if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
-			t.Errorf("old path %q still present after migration (stat error: %v)", oldPath, err)
+			t.Errorf("ConfigFilePath() = %q, want %q", got, want)
 		}
 	})
 
@@ -115,17 +78,17 @@ func TestPackageWideHomePoison(t *testing.T) {
 		t.Setenv("HOME", homeDir)
 		t.Setenv("XDG_CONFIG_HOME", "")
 
-		got, err := configFilePath(xdg.ConfigFileID{EnvVar: "TEST_HOME_POISON_PINNED", Filename: "projects.json"})
+		got, err := xdg.ConfigFilePath(xdg.OSEnv, xdg.ConfigFileID{EnvVar: "TEST_HOME_POISON_PINNED", Filename: "projects.json"})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 
 		want := filepath.Join(homeDir, ".config", "portal", "projects.json")
 		if got != want {
-			t.Errorf("configFilePath() = %q, want %q", got, want)
+			t.Errorf("ConfigFilePath() = %q, want %q", got, want)
 		}
 		if got == filepath.Join(poisoned, ".config", "portal", "projects.json") {
-			t.Errorf("configFilePath() resolved under the poisoned home %q despite the subtest's own pin", poisoned)
+			t.Errorf("ConfigFilePath() resolved under the poisoned home %q despite the subtest's own pin", poisoned)
 		}
 	})
 }

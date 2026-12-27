@@ -11,12 +11,9 @@ import (
 	"github.com/leeovery/portal/internal/theme"
 )
 
-// Non-migrating deliberately: the migrating loader would dispatch a write of its
-// own, and TestMain neutralises that dispatch silently — so a negative assertion
-// over it could pass for a reason unrelated to this seam.
 func prefsStoreForTest(t *testing.T) *prefs.Store {
 	t.Helper()
-	store, err := loadPrefsStoreNoMigrate()
+	store, err := loadPrefsStore()
 	if err != nil {
 		t.Fatalf("resolve the prefs store: %v", err)
 	}
@@ -24,7 +21,7 @@ func prefsStoreForTest(t *testing.T) *prefs.Store {
 }
 
 func TestThemePersister_CommitTheme(t *testing.T) {
-	path := setPrefsFile(t, `{"session_list_mode":"by-group","appearance":"dark","theme_light":"`+theme.DefaultLightSlug+`","theme_dark":"`+theme.DefaultDarkSlug+`"}`)
+	path := setPrefsFile(t, `{"session_list_mode":"by-group","theme_light":"`+theme.DefaultLightSlug+`","theme_dark":"`+theme.DefaultDarkSlug+`"}`)
 	persister := newThemePersister(prefsStoreForTest(t))
 
 	if err := persister.CommitTheme(nordSlug); err != nil {
@@ -33,7 +30,6 @@ func TestThemePersister_CommitTheme(t *testing.T) {
 
 	assertPrefsOnDisk(t, path, prefsOnDisk{
 		SessionListMode: "by-group",
-		Appearance:      "dark",
 		Theme:           nordSlug,
 	})
 }
@@ -44,11 +40,11 @@ func TestThemePersister_CommitThemeSlot(t *testing.T) {
 		member theme.Member
 		want   prefsOnDisk
 	}{
-		{"dark", theme.MemberDark, prefsOnDisk{Appearance: "light", ThemeLight: theme.DefaultLightSlug, ThemeDark: nordSlug}},
-		{"light", theme.MemberLight, prefsOnDisk{Appearance: "light", ThemeLight: nordSlug, ThemeDark: theme.DefaultDarkSlug}},
+		{"dark", theme.MemberDark, prefsOnDisk{ThemeLight: theme.DefaultLightSlug, ThemeDark: nordSlug}},
+		{"light", theme.MemberLight, prefsOnDisk{ThemeLight: nordSlug, ThemeDark: theme.DefaultDarkSlug}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			seeded := `{"appearance":"light","theme":"` + theme.DefaultDarkSlug + `","theme_light":"` + theme.DefaultLightSlug + `","theme_dark":"` + theme.DefaultDarkSlug + `"}`
+			seeded := `{"theme":"` + theme.DefaultDarkSlug + `","theme_light":"` + theme.DefaultLightSlug + `","theme_dark":"` + theme.DefaultDarkSlug + `"}`
 			path := setPrefsFile(t, seeded)
 			persister := newThemePersister(prefsStoreForTest(t))
 
@@ -128,7 +124,7 @@ func TestThemePersister_CommitFailedAttrs(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			setPrefsFile(t, `{"appearance":"dark",`)
+			setPrefsFile(t, `{"theme":"nord",`)
 			persister := newThemePersister(prefsStoreForTest(t))
 			sink := logtest.Install(t)
 
@@ -203,14 +199,14 @@ func TestThemePersister_SuccessIsSilent(t *testing.T) {
 }
 
 func TestThemePersister_PerInstanceLastWriteWins(t *testing.T) {
-	path := setPrefsFile(t, `{"session_list_mode":"by-group","appearance":"dark"}`)
+	path := setPrefsFile(t, `{"session_list_mode":"by-group"}`)
 	first := newThemePersister(prefsStoreForTest(t))
 	second := newThemePersister(prefsStoreForTest(t))
 
 	if err := first.CommitTheme(nordSlug); err != nil {
 		t.Fatalf("first instance CommitTheme: %v", err)
 	}
-	assertPrefsOnDisk(t, path, prefsOnDisk{SessionListMode: "by-group", Appearance: "dark", Theme: nordSlug})
+	assertPrefsOnDisk(t, path, prefsOnDisk{SessionListMode: "by-group", Theme: nordSlug})
 
 	if err := second.CommitThemeSlot(theme.DefaultLightSlug, theme.MemberLight); err != nil {
 		t.Fatalf("second instance CommitThemeSlot: %v", err)
@@ -218,7 +214,6 @@ func TestThemePersister_PerInstanceLastWriteWins(t *testing.T) {
 
 	assertPrefsOnDisk(t, path, prefsOnDisk{
 		SessionListMode: "by-group",
-		Appearance:      "dark",
 		ThemeLight:      theme.DefaultLightSlug,
 	})
 }

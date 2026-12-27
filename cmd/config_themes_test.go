@@ -125,17 +125,11 @@ func assertAbsent(t *testing.T, path string) {
 }
 
 func TestThemesDirPath_IsNotAConfigFileMember(t *testing.T) {
-	t.Run("it resolves the themes dir with no migration", func(t *testing.T) {
+	t.Run("it resolves the themes dir by the one rule, making and logging nothing", func(t *testing.T) {
 		tmpDir := t.TempDir()
 		t.Setenv("PORTAL_THEMES_DIR", "")
 		t.Setenv("XDG_CONFIG_HOME", filepath.Join(tmpDir, "xdg"))
 		t.Setenv("HOME", tmpDir)
-
-		// Seeded so a config-file-shaped implementation would visibly migrate it.
-		oldThemes := filepath.Join(tmpDir, "Library", "Application Support", "portal", "themes")
-		if err := os.MkdirAll(oldThemes, 0o755); err != nil {
-			t.Fatalf("failed to seed old macOS themes dir: %v", err)
-		}
 
 		sink := logtest.Install(t)
 
@@ -154,9 +148,6 @@ func TestThemesDirPath_IsNotAConfigFileMember(t *testing.T) {
 
 		if recs := sink.Records(); len(recs) != 0 {
 			t.Errorf("expected no log records from themesDirPath, got %d: %+v", len(recs), recs)
-		}
-		if _, err := os.Stat(oldThemes); err != nil {
-			t.Errorf("old macOS themes dir must be left untouched: %v", err)
 		}
 		assertAbsent(t, got)
 	})

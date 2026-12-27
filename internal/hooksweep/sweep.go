@@ -87,7 +87,7 @@ func listedNames(ctx context.Context, list func(context.Context) ([]backend.Sess
 
 // indexedNames is every name sessions.json holds an entry for: a saved
 // session awaiting its restore keeps its hook. An index this version must not
-// read — version 1, corrupt or newer — or can't read at all protects nothing
+// read — corrupt or another version's — or can't read at all protects nothing
 // it can name, so the judgement stands down on it.
 func indexedNames(dir string) ([]string, StandDown) {
 	idx, err := sessionindex.Read(dir)

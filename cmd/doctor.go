@@ -163,10 +163,7 @@ func resolveDoctorDeps() *DoctorDeps {
 		}
 	}
 	if deps.PrefsStore == nil {
-		// Never the migrating loadPrefsStore: doctor heals nothing on the
-		// read-only path, and that one dispatches the one-shot appearance
-		// translation.
-		if prefsStore, err := loadPrefsStoreNoMigrate(); err == nil {
+		if prefsStore, err := loadPrefsStore(); err == nil {
 			deps.PrefsStore = prefsStore
 		}
 	}
@@ -806,11 +803,8 @@ func checkSessionsJSON(dir string, dirErr error) checkResult {
 }
 
 func unusableIndexDetail(err error) string {
-	if errors.Is(err, sessionindex.ErrLegacyIndex) {
-		return `from the tmux version of Portal, which this version can't use; see "Coming from the tmux version" in Portal's README`
-	}
-	if versionErr, ok := errors.AsType[*sessionindex.VersionError](err); ok && versionErr.Found > sessionindex.SchemaVersion {
-		return fmt.Sprintf("version %d, from a newer Portal; this one reads version %d", versionErr.Found, sessionindex.SchemaVersion)
+	if versionErr, ok := errors.AsType[*sessionindex.VersionError](err); ok {
+		return fmt.Sprintf("version %d, from another version of Portal; this one reads version %d", versionErr.Found, sessionindex.SchemaVersion)
 	}
 	if _, ok := errors.AsType[*fs.PathError](err); ok {
 		return "unreadable"

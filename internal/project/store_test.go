@@ -31,7 +31,7 @@ func TestLoad(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 
 		lastUsed := time.Date(2026, 1, 22, 10, 30, 0, 0, time.UTC)
-		content := `{"projects":[{"path":"/Users/leo/Code/myapp","name":"myapp","last_used":"2026-01-22T10:30:00Z"}]}`
+		content := `{"version":2,"projects":{"/Users/leo/Code/myapp":{"name":"myapp","last_used":"2026-01-22T10:30:00Z"}}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -159,11 +159,11 @@ func TestLoadOrder(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "projects.json")
 
-		content := `{"projects":[
-			{"path":"/a","name":"oldest","last_used":"2026-01-01T00:00:00Z"},
-			{"path":"/c","name":"newest","last_used":"2026-03-01T00:00:00Z"},
-			{"path":"/b","name":"middle","last_used":"2026-02-01T00:00:00Z"}
-		]}`
+		content := `{"version":2,"projects":{
+			"/a":{"name":"oldest","last_used":"2026-01-01T00:00:00Z"},
+			"/c":{"name":"newest","last_used":"2026-03-01T00:00:00Z"},
+			"/b":{"name":"middle","last_used":"2026-02-01T00:00:00Z"}
+		}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -192,10 +192,10 @@ func TestRemove(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "projects.json")
 
-		content := `{"projects":[
-			{"path":"/a","name":"first","last_used":"2026-01-01T00:00:00Z"},
-			{"path":"/b","name":"second","last_used":"2026-02-01T00:00:00Z"}
-		]}`
+		content := `{"version":2,"projects":{
+			"/a":{"name":"first","last_used":"2026-01-01T00:00:00Z"},
+			"/b":{"name":"second","last_used":"2026-02-01T00:00:00Z"}
+		}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -224,7 +224,7 @@ func TestRemove(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "projects.json")
 
-		content := `{"projects":[{"path":"/a","name":"first","last_used":"2026-01-01T00:00:00Z"}]}`
+		content := `{"version":2,"projects":{"/a":{"name":"first","last_used":"2026-01-01T00:00:00Z"}}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -252,7 +252,7 @@ func TestRename(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 
 		lastUsed := time.Date(2026, 1, 22, 10, 30, 0, 0, time.UTC)
-		content := `{"projects":[{"path":"/Users/leo/Code/myapp","name":"myapp","last_used":"2026-01-22T10:30:00Z"}]}`
+		content := `{"version":2,"projects":{"/Users/leo/Code/myapp":{"name":"myapp","last_used":"2026-01-22T10:30:00Z"}}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -284,7 +284,7 @@ func TestRename(t *testing.T) {
 		dir := t.TempDir()
 		filePath := filepath.Join(dir, "projects.json")
 
-		content := `{"projects":[{"path":"/a","name":"first","last_used":"2026-01-01T00:00:00Z"}]}`
+		content := `{"version":2,"projects":{"/a":{"name":"first","last_used":"2026-01-01T00:00:00Z"}}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -330,11 +330,11 @@ func TestStaleEntries(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(parentDir, 0o755) })
 
-		content := `{"projects":[
-			{"path":"` + liveDir + `","name":"live","last_used":"2026-01-01T00:00:00Z"},
-			{"path":"` + goneDir + `","name":"stale","last_used":"2026-02-01T00:00:00Z"},
-			{"path":"` + deniedDir + `","name":"denied","last_used":"2026-03-01T00:00:00Z"}
-		]}`
+		content := `{"version":2,"projects":{
+			"` + liveDir + `":{"name":"live","last_used":"2026-01-01T00:00:00Z"},
+			"` + goneDir + `":{"name":"stale","last_used":"2026-02-01T00:00:00Z"},
+			"` + deniedDir + `":{"name":"denied","last_used":"2026-03-01T00:00:00Z"}
+		}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -358,7 +358,7 @@ func TestStaleEntries(t *testing.T) {
 		filePath := filepath.Join(dir, "projects.json")
 		liveDir := t.TempDir()
 
-		content := `{"projects":[{"path":"` + liveDir + `","name":"live","last_used":"2026-01-01T00:00:00Z"}]}`
+		content := `{"version":2,"projects":{"` + liveDir + `":{"name":"live","last_used":"2026-01-01T00:00:00Z"}}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -382,11 +382,11 @@ func TestCleanStaleRemovesExactlyStaleEntries(t *testing.T) {
 	goneA := filepath.Join(dir, "gone-a")
 	goneB := filepath.Join(dir, "gone-b")
 
-	content := `{"projects":[
-		{"path":"` + liveDir + `","name":"live","last_used":"2026-01-01T00:00:00Z"},
-		{"path":"` + goneA + `","name":"staleA","last_used":"2026-02-01T00:00:00Z"},
-		{"path":"` + goneB + `","name":"staleB","last_used":"2026-03-01T00:00:00Z"}
-	]}`
+	content := `{"version":2,"projects":{
+		"` + liveDir + `":{"name":"live","last_used":"2026-01-01T00:00:00Z"},
+		"` + goneA + `":{"name":"staleA","last_used":"2026-02-01T00:00:00Z"},
+		"` + goneB + `":{"name":"staleB","last_used":"2026-03-01T00:00:00Z"}
+	}}`
 	if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 		t.Fatalf("failed to write test file: %v", err)
 	}
@@ -431,10 +431,10 @@ func TestCleanStale(t *testing.T) {
 		existingDir := t.TempDir()
 		staleDir := filepath.Join(dir, "gone")
 
-		content := `{"projects":[
-			{"path":"` + existingDir + `","name":"exists","last_used":"2026-01-01T00:00:00Z"},
-			{"path":"` + staleDir + `","name":"stale","last_used":"2026-02-01T00:00:00Z"}
-		]}`
+		content := `{"version":2,"projects":{
+			"` + existingDir + `":{"name":"exists","last_used":"2026-01-01T00:00:00Z"},
+			"` + staleDir + `":{"name":"stale","last_used":"2026-02-01T00:00:00Z"}
+		}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -473,9 +473,9 @@ func TestCleanStale(t *testing.T) {
 
 		existingDir := t.TempDir()
 
-		content := `{"projects":[
-			{"path":"` + existingDir + `","name":"exists","last_used":"2026-01-01T00:00:00Z"}
-		]}`
+		content := `{"version":2,"projects":{
+			"` + existingDir + `":{"name":"exists","last_used":"2026-01-01T00:00:00Z"}
+		}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -522,9 +522,9 @@ func TestCleanStale(t *testing.T) {
 			_ = os.Chmod(parentDir, 0o755)
 		})
 
-		content := `{"projects":[
-			{"path":"` + childDir + `","name":"restricted","last_used":"2026-01-01T00:00:00Z"}
-		]}`
+		content := `{"version":2,"projects":{
+			"` + childDir + `":{"name":"restricted","last_used":"2026-01-01T00:00:00Z"}
+		}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}
@@ -577,11 +577,11 @@ func TestCleanStale(t *testing.T) {
 		staleDir1 := filepath.Join(dir, "gone1")
 		staleDir2 := filepath.Join(dir, "gone2")
 
-		content := `{"projects":[
-			{"path":"` + existingDir + `","name":"exists","last_used":"2026-01-01T00:00:00Z"},
-			{"path":"` + staleDir1 + `","name":"stale1","last_used":"2026-02-01T00:00:00Z"},
-			{"path":"` + staleDir2 + `","name":"stale2","last_used":"2026-03-01T00:00:00Z"}
-		]}`
+		content := `{"version":2,"projects":{
+			"` + existingDir + `":{"name":"exists","last_used":"2026-01-01T00:00:00Z"},
+			"` + staleDir1 + `":{"name":"stale1","last_used":"2026-02-01T00:00:00Z"},
+			"` + staleDir2 + `":{"name":"stale2","last_used":"2026-03-01T00:00:00Z"}
+		}}`
 		if err := os.WriteFile(filePath, []byte(content), 0o644); err != nil {
 			t.Fatalf("failed to write test file: %v", err)
 		}

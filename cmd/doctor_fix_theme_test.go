@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"encoding/json"
 	"go/ast"
 	"maps"
 	"os"
@@ -150,15 +149,9 @@ func TestDoctorFix_AdvisoryOnlyExitsZero(t *testing.T) {
 		"  11 checks passed · 3 advisories")
 }
 
-// The `appearance` key makes this a file the migrating loader would genuinely
-// rewrite. Do not drop syncPersistTranslation as redundant: TestMain no-ops
-// persistTranslation package-wide and the migrating loader writes entirely
-// inside that seam, so without it even a doctor rewired to the migrating read
-// would leave this fixture byte-identical.
 func fixThemeFixture(t *testing.T) (root, prefsPath string) {
 	t.Helper()
 
-	syncPersistTranslation(t)
 	requireBuiltinSlug(t, "nord")
 	root = t.TempDir()
 	themesDir := themesDirIn(t, root, map[string][]byte{
@@ -172,7 +165,7 @@ func fixThemeFixture(t *testing.T) (root, prefsPath string) {
 	t.Setenv("PORTAL_THEMES_DIR", themesDir)
 
 	prefsPath = filepath.Join(root, "prefs.json")
-	if err := os.WriteFile(prefsPath, []byte(`{"session_list_mode":"by-group","appearance":"light"}`), 0o600); err != nil {
+	if err := os.WriteFile(prefsPath, []byte(`{"session_list_mode":"by-group"}`), 0o600); err != nil {
 		t.Fatalf("seed prefs.json: %v", err)
 	}
 	t.Setenv("PORTAL_PREFS_FILE", prefsPath)
@@ -207,21 +200,6 @@ func TestDoctorFix_ThemeStateUntouched(t *testing.T) {
 	if !bytes.Equal(prefsBefore, prefsAfter) {
 		t.Errorf("--fix rewrote prefs.json\nbefore: %s\nafter:  %s", prefsBefore, prefsAfter)
 	}
-
-	t.Run("it writes no theme_migrated marker", func(t *testing.T) {
-		// The byte-compare above covers this only incidentally: an idempotent
-		// prefs write would satisfy it while still recording the marker.
-		if translateAppearance("light") == "" {
-			t.Fatal("the fixture's appearance value translates to nothing, so a --fix that ran the migration would write no marker anyway and this assertion would be vacuous")
-		}
-		var decoded map[string]any
-		if err := json.Unmarshal(prefsAfter, &decoded); err != nil {
-			t.Fatalf("decode prefs.json: %v", err)
-		}
-		if got, ok := decoded["theme_migrated"]; ok {
-			t.Errorf("prefs.json carries theme_migrated = %#v after --fix; doctor reads prefs through the NON-migrating variant on every path", got)
-		}
-	})
 
 	t.Run("it creates no themes directory when there is none", func(t *testing.T) {
 		absent := filepath.Join(t.TempDir(), "themes")

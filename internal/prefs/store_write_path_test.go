@@ -80,26 +80,6 @@ func assertUntouched(t *testing.T, path string, before []byte) {
 	assertNoTempFiles(t, filepath.Dir(path))
 }
 
-func assertNothingCreated(t *testing.T, dir, path string) {
-	t.Helper()
-
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("os.Stat(%s) error = %v, want the file still absent", path, err)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatalf("failed to read temp dir: %v", err)
-	}
-	if len(entries) != 0 {
-		names := make([]string, 0, len(entries))
-		for _, e := range entries {
-			names = append(names, e.Name())
-		}
-		t.Errorf("temp dir %s contains %v, want none — the save must create nothing", dir, names)
-	}
-	assertNoTempFiles(t, dir)
-}
-
 type undecodableErrClass int
 
 const (
@@ -228,8 +208,6 @@ func TestSave_AbortsOnReadError(t *testing.T) {
 	assertUntouched(t, path, before)
 }
 
-// theme_migrated never reaches the carve-out — its own total decode absorbs a
-// wrong type one layer earlier — so string fields exercise it instead.
 func TestSave_WrongTypedFieldDoesNotAbort(t *testing.T) {
 	t.Run("a wrong-typed session_list_mode still preserves theme", func(t *testing.T) {
 		path := seedPrefsFile(t, `{"session_list_mode":5,"theme":"nord"}`)
@@ -245,7 +223,7 @@ func TestSave_WrongTypedFieldDoesNotAbort(t *testing.T) {
 	})
 
 	t.Run("the offending field is normalised to its zero value, siblings survive", func(t *testing.T) {
-		path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":5,"theme_dark":"nord","appearance":"dark"}`)
+		path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":5,"theme_dark":"nord"}`)
 		store := NewStore(path)
 
 		if err := store.Save(ModeMostRecent); err != nil {
@@ -255,7 +233,6 @@ func TestSave_WrongTypedFieldDoesNotAbort(t *testing.T) {
 		decoded := decodeWritten(t, path)
 		assertWrittenValue(t, decoded, "session_list_mode", "most-recent")
 		assertWrittenValue(t, decoded, "theme_dark", "nord")
-		assertWrittenValue(t, decoded, "appearance", "dark")
 		if value, ok := decoded["theme"]; ok {
 			t.Errorf("written JSON carries theme = %v, want the wrong-typed value normalised away", value)
 		}
@@ -268,7 +245,6 @@ func TestSave_UnrecognisedValueIsNotUnusable(t *testing.T) {
 		content string
 	}{
 		{name: "an unrecognised session_list_mode", content: `{"session_list_mode":"sideways"}`},
-		{name: "an unrecognised appearance", content: `{"appearance":"sepia"}`},
 		{name: "an unrecognised theme slug", content: `{"theme":"../evil"}`},
 		{name: "a key the struct does not declare", content: `{"session_list_mode":"by-state","made_up_key":"whatever"}`},
 	}
@@ -310,7 +286,7 @@ func TestWrite_OmitsAnUnsetSessionListMode(t *testing.T) {
 }
 
 func TestMutate_DecliningMutatorWritesNothing(t *testing.T) {
-	decline := func(*prefsFile, bool) bool { return false }
+	decline := func(*prefsFile) bool { return false }
 
 	t.Run("a present file is left byte-identical", func(t *testing.T) {
 		path := seedPrefsFile(t, `{"session_list_mode":"by-state","theme":"nord"}`)
@@ -340,42 +316,17 @@ func TestMutate_DecliningMutatorWritesNothing(t *testing.T) {
 	})
 }
 
-func TestMutate_ReportsFileExistence(t *testing.T) {
-	t.Run("true for a present file", func(t *testing.T) {
-		store := NewStore(seedPrefsFile(t, `{"session_list_mode":"by-state"}`))
+// writerCase is a change some writer makes, none of which may lose another key.
+type writerCase struct {
+	name  string
+	write func(store *Store) error
+}
 
-		var got, called = false, false
-		if err := store.mutate(func(_ *prefsFile, existed bool) bool {
-			got, called = existed, true
-			return false
-		}); err != nil {
-			t.Fatalf("unexpected mutate error: %v", err)
-		}
-
-		if !called {
-			t.Fatalf("mutate never invoked fn")
-		}
-		if !got {
-			t.Errorf("existed = false, want true for a present file")
-		}
-	})
-
-	t.Run("false for an absent file", func(t *testing.T) {
-		store := NewStore(filepath.Join(t.TempDir(), "prefs.json"))
-
-		var got, called = true, false
-		if err := store.mutate(func(_ *prefsFile, existed bool) bool {
-			got, called = existed, true
-			return false
-		}); err != nil {
-			t.Fatalf("unexpected mutate error: %v", err)
-		}
-
-		if !called {
-			t.Fatalf("mutate never invoked fn")
-		}
-		if got {
-			t.Errorf("existed = true, want false for an absent file")
-		}
-	})
+func writerCases() []writerCase {
+	return []writerCase{
+		{name: "Save", write: func(s *Store) error { return s.Save(ModeMostRecent) }},
+		{name: "SaveTheme", write: func(s *Store) error { return s.SaveTheme("nord") }},
+		{name: "SaveThemeSlot light", write: func(s *Store) error { return s.SaveThemeSlot("nord", SlotLight) }},
+		{name: "SaveThemeSlot dark", write: func(s *Store) error { return s.SaveThemeSlot("nord", SlotDark) }},
+	}
 }

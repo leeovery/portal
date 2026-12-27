@@ -187,7 +187,7 @@ func loadHookStore() (*hooks.Store, error) {
 }
 
 func hooksFilePath() (string, error) {
-	return configFilePath(xdg.HooksFile)
+	return xdg.ConfigFilePath(xdg.OSEnv, xdg.HooksFile)
 }
 
 var hooksRmCmd = &cobra.Command{

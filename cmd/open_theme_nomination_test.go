@@ -119,7 +119,7 @@ func TestThemeComponent_BoundOnceInCmd(t *testing.T) {
 func assertConstant(t *testing.T, n theme.Nomination, want theme.Theme) {
 	t.Helper()
 	if !n.IsConstant() {
-		t.Fatalf("nomination is not constant; a pinned appearance must become a pinned THEME, with detection still off")
+		t.Fatalf("nomination is not constant; a theme set alone must be a constant, with detection off")
 	}
 	if got := n.Constant(); got != want {
 		t.Errorf("constant = %s, want %s", canvasOf(got), canvasOf(want))

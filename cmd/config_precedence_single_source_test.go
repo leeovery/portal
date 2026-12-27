@@ -21,7 +21,7 @@ func TestConfigPrecedenceIsSingleSourced(t *testing.T) {
 		file string
 		fn   string
 	}{
-		{file: "config.go", fn: "configFilePath"},
+		{file: "hooks.go", fn: "hooksFilePath"},
 		{file: "../internal/hookstest/hooks.go", fn: "ResolveHooksFilePathFromEnv"},
 	}
 

@@ -14,17 +14,15 @@ import (
 )
 
 // fileIdentity is one expected config-file identity: the name it is declared
-// under in internal/xdg beside the three values that declaration must carry.
+// under in internal/xdg beside the two values that declaration must carry.
 type fileIdentity struct {
-	name         string
-	id           xdg.ConfigFileID
-	envVar       string
-	filename     string
-	logComponent string
+	name     string
+	id       xdg.ConfigFileID
+	envVar   string
+	filename string
 }
 
-// dirIdentity is one expected config-directory identity. A directory carries no
-// log component — nothing about it is migrated or announced.
+// dirIdentity is one expected config-directory identity.
 type dirIdentity struct {
 	name    string
 	id      xdg.ConfigDirID
@@ -33,16 +31,16 @@ type dirIdentity struct {
 }
 
 // wantFileIdentities pins every config file Portal reads: the variable the user
-// points at it with, the name it takes under the config base, and the log
-// component that speaks for it. A typo in any of these ships a store that reads
-// a file nothing writes — one that simply appears empty to its owner.
+// points at it with, and the name it takes under the config base. A typo in
+// either ships a store that reads a file nothing writes, which appears empty to
+// its owner.
 func wantFileIdentities() []fileIdentity {
 	return []fileIdentity{
-		{name: "ProjectsFile", id: xdg.ProjectsFile, envVar: "PORTAL_PROJECTS_FILE", filename: "projects.json", logComponent: "projects"},
-		{name: "AliasesFile", id: xdg.AliasesFile, envVar: "PORTAL_ALIASES_FILE", filename: "aliases", logComponent: "aliases"},
-		{name: "HooksFile", id: xdg.HooksFile, envVar: "PORTAL_HOOKS_FILE", filename: "hooks.json", logComponent: "hooks"},
-		{name: "PrefsFile", id: xdg.PrefsFile, envVar: "PORTAL_PREFS_FILE", filename: "prefs.json", logComponent: ""},
-		{name: "TerminalsFile", id: xdg.TerminalsFile, envVar: "PORTAL_TERMINALS_FILE", filename: "terminals.json", logComponent: ""},
+		{name: "ProjectsFile", id: xdg.ProjectsFile, envVar: "PORTAL_PROJECTS_FILE", filename: "projects.json"},
+		{name: "AliasesFile", id: xdg.AliasesFile, envVar: "PORTAL_ALIASES_FILE", filename: "aliases"},
+		{name: "HooksFile", id: xdg.HooksFile, envVar: "PORTAL_HOOKS_FILE", filename: "hooks.json"},
+		{name: "PrefsFile", id: xdg.PrefsFile, envVar: "PORTAL_PREFS_FILE", filename: "prefs.json"},
+		{name: "TerminalsFile", id: xdg.TerminalsFile, envVar: "PORTAL_TERMINALS_FILE", filename: "terminals.json"},
 	}
 }
 
@@ -83,7 +81,7 @@ func TestConfigFileIdentity(t *testing.T) {
 			route string
 			path  string
 		}{
-			{"the shared identity", shared.Path},
+			{"the shared identity", shared},
 			{"the production route", production},
 			{"the seeder", seeder},
 		} {
@@ -93,7 +91,7 @@ func TestConfigFileIdentity(t *testing.T) {
 		}
 	})
 
-	t.Run("it pins every config file identity's env var, filename and log component", func(t *testing.T) {
+	t.Run("it pins every config file identity's env var and filename", func(t *testing.T) {
 		for _, want := range wantFileIdentities() {
 			t.Run(want.name, func(t *testing.T) {
 				if got := want.id.EnvVar; got != want.envVar {
@@ -102,25 +100,7 @@ func TestConfigFileIdentity(t *testing.T) {
 				if got := want.id.Filename; got != want.filename {
 					t.Errorf("%s.Filename = %q, want %q", want.name, got, want.filename)
 				}
-				if got := want.id.LogComponent; got != want.logComponent {
-					t.Errorf("%s.LogComponent = %q, want %q", want.name, got, want.logComponent)
-				}
 			})
-		}
-	})
-
-	t.Run("it pins the deliberately empty log components rather than skipping them", func(t *testing.T) {
-		var empty []string
-		for _, want := range wantFileIdentities() {
-			if want.id.LogComponent == "" {
-				empty = append(empty, want.name)
-			}
-		}
-		slices.Sort(empty)
-
-		wantEmpty := []string{"PrefsFile", "TerminalsFile"}
-		if !slices.Equal(empty, wantEmpty) {
-			t.Errorf("identities with the empty log component = %v, want %v — a file outside the closed log vocabulary is a deliberate choice, so gaining or losing one is a visible edit", empty, wantEmpty)
 		}
 	})
 }

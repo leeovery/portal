@@ -84,11 +84,11 @@ func setPrefsFile(t *testing.T, content string) string {
 // picker: any failure is the default order.
 func loadInitialModeForTest(t *testing.T) prefs.SessionListMode {
 	t.Helper()
-	load, err := loadPrefsStore()
-	if err != nil || load.Store == nil {
+	store, err := loadPrefsStore()
+	if err != nil {
 		return prefs.ModeAll
 	}
-	mode, _ := load.Store.Load()
+	mode, _ := store.Load()
 	return mode
 }
 
@@ -99,7 +99,7 @@ func TestOpenTUI_InitialModeFromPrefs(t *testing.T) {
 	}{
 		"no prefs file":                   {"", prefs.ModeAll},
 		"an order kept":                   {`{"session_list_mode":"most-recent"}`, prefs.ModeMostRecent},
-		"an order Portal no longer has":   {`{"session_list_mode":"by-project"}`, prefs.ModeAll},
+		"an order Portal doesn't have":    {`{"session_list_mode":"by-galaxy"}`, prefs.ModeAll},
 		"a file that doesn't read as one": {"{ this is not json", prefs.ModeAll},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -112,12 +112,12 @@ func TestOpenTUI_InitialModeFromPrefs(t *testing.T) {
 
 	t.Run("an order stepped to is the one opened next", func(t *testing.T) {
 		setPrefsFile(t, "")
-		load, err := loadPrefsStore()
+		store, err := loadPrefsStore()
 		if err != nil {
 			t.Fatalf("loadPrefsStore: %v", err)
 		}
 		deps := testPickerDeps()
-		deps.InitialMode, deps.ModePersister = loadInitialModeForTest(t), load.Store
+		deps.InitialMode, deps.ModePersister = loadInitialModeForTest(t), store
 		orderShown(t, deps, keyS)
 		if got := loadInitialModeForTest(t); got != prefs.ModeByState {
 			t.Errorf("the picker opens %q next, want by state", got)

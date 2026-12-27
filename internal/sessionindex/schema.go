@@ -17,25 +17,14 @@ import (
 // SchemaVersion is bumped on any schema-breaking change.
 const SchemaVersion = 2
 
-// ErrLegacyIndex marks a sessions.json written by the tmux version of Portal,
-// which this version neither reads nor overwrites.
-var ErrLegacyIndex = errors.New("sessions.json is a version 1 index")
-
-// VersionError is a sessions.json whose version is not SchemaVersion. A
-// version 1 file unwraps to ErrLegacyIndex.
+// VersionError is a sessions.json whose version is not SchemaVersion, which this
+// version neither reads nor overwrites.
 type VersionError struct {
 	Found int
 }
 
 func (e *VersionError) Error() string {
 	return fmt.Sprintf("unsupported sessions.json version: %d (current: %d)", e.Found, SchemaVersion)
-}
-
-func (e *VersionError) Unwrap() error {
-	if e.Found == 1 {
-		return ErrLegacyIndex
-	}
-	return nil
 }
 
 // Index is the root document persisted to sessions.json. Its entries change

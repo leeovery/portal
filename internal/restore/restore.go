@@ -53,7 +53,7 @@ type Config struct {
 // Result is what a restore did, for its caller to warn of.
 type Result struct {
 	// IndexErr is why sessions.json couldn't be read: it is unreadable,
-	// malformed, a version 1 index or a newer one. Nothing was restored.
+	// malformed or another version's. Nothing was restored.
 	IndexErr error
 	// ListErr is why the backend's sessions couldn't be listed. Nothing was
 	// restored.

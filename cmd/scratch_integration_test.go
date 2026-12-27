@@ -71,15 +71,15 @@ func TestPortalBinaryRefusesATestsOwnEnvironment(t *testing.T) {
 	runRefused(t, exec.Command(buildPortalBinary(t), "version"))
 }
 
-// aliases would move the old config file, make the new one's directory and
-// open the log, each in the home directory.
+// alias would make the state directory and open the log, each in the home
+// directory.
 func TestPortalBinaryRefusedLeavesTheHomeDirectoryAsItWas(t *testing.T) {
 	binary := buildPortalBinary(t)
 	env, _ := portaltest.IsolateStateForTest(t)
 	home := t.TempDir()
 	for path, data := range map[string]string{
-		"Library/Application Support/portal/aliases": "api=/srv/api\n",
-		".config/portal/prefs.json":                  "{}\n",
+		".config/portal/aliases":    "api=/srv/api\n",
+		".config/portal/prefs.json": "{}\n",
 	} {
 		path = filepath.Join(home, path)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

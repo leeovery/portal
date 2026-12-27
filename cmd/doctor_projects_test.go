@@ -57,9 +57,10 @@ func TestStaleProjectsCheckWithNoStoreIsNotEvaluable(t *testing.T) {
 // both and leaves the fault to the decoder's reason.
 func TestStaleProjectsCheckSaysWhyAFileDoesNotDecode(t *testing.T) {
 	for name, tc := range map[string]struct{ content, reason string }{
-		"broken JSON":     {`{"projects":[],}`, "(at byte 16)"},
-		"a string tags":   {`{"projects":[{"path":"/code/api","tags":"work"}]}`, "tags"},
-		"a date-only use": {`{"projects":[{"path":"/code/api","last_used":"2026-01-22"}]}`, "2026-01-22"},
+		"broken JSON":     {`{"projects":{},}`, "(at byte 16)"},
+		"no version":      {`{"projects":[]}`, "it has no version"},
+		"a list group":    {`{"version":2,"projects":{"/code/api":{"group":["work"]}}}`, "group"},
+		"a date-only use": {`{"version":2,"projects":{"/code/api":{"last_used":"2026-01-22"}}}`, "2026-01-22"},
 		"a list on top":   {"[\n]\n", "array"},
 	} {
 		t.Run(name, func(t *testing.T) {

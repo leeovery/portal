@@ -109,7 +109,7 @@ func (s *Store) Get(name string) (string, bool) {
 // and a new alias goes at the end. Re-setting an alias to the path it already has
 // is a no-op: the file is left untouched. An alias that can't be stored is
 // ErrUnstorable, with nothing read or written. via records the mutation origin:
-// cli, internal or migrate.
+// cli or internal.
 func (s *Store) SetAndSave(name, path, via string) error {
 	line, err := formatLine(Alias{Name: name, Path: path})
 	if err != nil {

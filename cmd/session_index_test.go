@@ -54,9 +54,9 @@ func dropCompletionCommand() {
 	}
 }
 
-const legacyIndexBody = `{"version": 1, "saved_at": "2026-10-01T00:00:00Z", "sessions": []}`
+const olderIndexBody = `{"version": 1, "saved_at": "2026-10-01T00:00:00Z", "sessions": []}`
 
-func TestLegacyIndexStop(t *testing.T) {
+func TestOlderIndexStop(t *testing.T) {
 	// Bootstrap-exempt commands are covered too: every row from alias on.
 	for _, args := range [][]string{
 		{"list"},
@@ -66,8 +66,8 @@ func TestLegacyIndexStop(t *testing.T) {
 		{"hook", "list"},
 		{"uninstall"},
 	} {
-		t.Run("it stops "+strings.Join(args, " ")+" with one line pointing at the README", func(t *testing.T) {
-			dir := seedSessionsJSON(t, legacyIndexBody)
+		t.Run("it stops "+strings.Join(args, " ")+" with one line saying why", func(t *testing.T) {
+			dir := seedSessionsJSON(t, olderIndexBody)
 			fake := backendtest.New()
 			withBackendDeps(t, BackendDeps{Backend: fake})
 			t.Setenv("PORTAL_ALIASES_FILE", t.TempDir()+"/aliases")
@@ -77,9 +77,9 @@ func TestLegacyIndexStop(t *testing.T) {
 			if err == nil {
 				t.Fatal("the command ran on a version 1 sessions.json")
 			}
-			want := sessionindex.Path(dir) + ` holds the tmux version of Portal's saved sessions, which this version can't use; see "Coming from the tmux version" in Portal's README`
-			if err.Error() != want || !errors.Is(err, sessionindex.ErrLegacyIndex) {
-				t.Errorf("error = %q, want %q wrapping ErrLegacyIndex", err, want)
+			want := "state directory " + dir + ": unsupported sessions.json version: 1 (current: 2)"
+			if err.Error() != want {
+				t.Errorf("error = %q, want %q", err, want)
 			}
 			if stdout.Len() != 0 || *reached || len(fake.Calls()) != 0 {
 				t.Errorf("stdout = %q, picker reached = %v, backend calls = %+v; want nothing run", stdout, *reached, fake.Calls())
@@ -88,7 +88,7 @@ func TestLegacyIndexStop(t *testing.T) {
 	}
 
 	t.Run("it lets version run", func(t *testing.T) {
-		seedSessionsJSON(t, legacyIndexBody)
+		seedSessionsJSON(t, olderIndexBody)
 
 		if _, _, err := runRootCmd(t, "version"); err != nil {
 			t.Errorf("version on a version 1 sessions.json: %v", err)
@@ -96,7 +96,7 @@ func TestLegacyIndexStop(t *testing.T) {
 	})
 
 	t.Run("it lets init print its script on it", func(t *testing.T) {
-		seedSessionsJSON(t, legacyIndexBody)
+		seedSessionsJSON(t, olderIndexBody)
 		withBootstrapDeps(t, BootstrapDeps{Owed: func(context.Context) bool {
 			t.Error("the gate was asked: init ran the bootstrap's path")
 			return false
@@ -109,7 +109,7 @@ func TestLegacyIndexStop(t *testing.T) {
 	})
 
 	t.Run("it lets completion print its script on it", func(t *testing.T) {
-		seedSessionsJSON(t, legacyIndexBody)
+		seedSessionsJSON(t, olderIndexBody)
 		dropCompletionCommand()
 
 		stdout, _, err := runRootCmd(t, "completion", "zsh")
@@ -243,25 +243,25 @@ func TestUpdateSessionIndexLanding(t *testing.T) {
 		}
 	})
 
-	t.Run("it refuses a version 1 index with the line pointing at the README and writes nothing", func(t *testing.T) {
+	t.Run("it refuses an index of another version and writes nothing", func(t *testing.T) {
 		dir := isolateStateDir(t)
 		path := sessionindex.Path(dir)
-		if err := os.WriteFile(path, []byte(legacyIndexBody), 0o600); err != nil {
-			t.Fatalf("seed legacy index: %v", err)
+		if err := os.WriteFile(path, []byte(olderIndexBody), 0o600); err != nil {
+			t.Fatalf("seed older index: %v", err)
 		}
 
 		err := updateSessionIndexLanding(dir, "cli", func(idx *sessionindex.Index) error {
 			return idx.SetLabel("api-x7Kd9a", "api")
 		}, landedNothing)
-		if !errors.Is(err, sessionindex.ErrLegacyIndex) || !strings.Contains(err.Error(), `"Coming from the tmux version"`) {
-			t.Fatalf("err = %v, want the legacy-index refusal pointing at the README", err)
+		if _, ok := errors.AsType[*sessionindex.VersionError](err); !ok {
+			t.Fatalf("err = %v, want the version refused", err)
 		}
 		data, readErr := os.ReadFile(path)
 		if readErr != nil {
-			t.Fatalf("read legacy index: %v", readErr)
+			t.Fatalf("read older index: %v", readErr)
 		}
-		if string(data) != legacyIndexBody {
-			t.Errorf("legacy index rewritten to %s", data)
+		if string(data) != olderIndexBody {
+			t.Errorf("older index rewritten to %s", data)
 		}
 	})
 }

@@ -504,10 +504,9 @@ func TestRestore_ListingFails(t *testing.T) {
 func TestRestore_IndexUnusable(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
-		is         error
 	}{
 		{name: "corrupt", body: `{"version": 2, "sessions": [`},
-		{name: "version 1", body: `{"version": 1, "sessions": []}`, is: sessionindex.ErrLegacyIndex},
+		{name: "version 1", body: `{"version": 1, "sessions": []}`},
 		{name: "newer", body: `{"version": 3, "sessions": [{"name": "work"}]}`},
 	} {
 		t.Run("a "+tc.name+" index restores nothing", func(t *testing.T) {
@@ -518,9 +517,6 @@ func TestRestore_IndexUnusable(t *testing.T) {
 
 			if res.IndexErr == nil || res.Restored != 0 || res.Failed != 0 {
 				t.Errorf("Restore = %+v, want the index's error and nothing else", res)
-			}
-			if tc.is != nil && !errors.Is(res.IndexErr, tc.is) {
-				t.Errorf("IndexErr = %v, want %v", res.IndexErr, tc.is)
 			}
 			if calls := w.fake.Calls(); len(calls) > 0 {
 				t.Errorf("backend calls %+v, want none", calls)

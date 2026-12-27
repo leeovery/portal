@@ -165,7 +165,7 @@ func configPaths(t *testing.T, configDir string) []string {
 		if err != nil {
 			t.Fatalf("portaltest: resolve %s: %v", id.Filename, err)
 		}
-		paths = append(paths, id.EnvVar+"="+file.Path)
+		paths = append(paths, id.EnvVar+"="+file)
 	}
 	for _, id := range xdg.Dirs() {
 		dir, err := xdg.ConfigDirPath(base, id)

@@ -358,7 +358,7 @@ func attachBindings(session string) attachkeys.Bindings {
 }
 
 func loadAttachKeys() (json.RawMessage, error) {
-	store, err := loadPrefsStoreNoMigrate()
+	store, err := loadPrefsStore()
 	if err != nil {
 		return nil, err
 	}

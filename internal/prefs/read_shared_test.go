@@ -70,14 +70,11 @@ func TestDecodePaths_ShareTheReadAndSplitOnTheDecode(t *testing.T) {
 	t.Run("an absent file is absent to both", func(t *testing.T) {
 		store := NewStore(filepath.Join(t.TempDir(), "nested", "prefs.json"))
 
-		tolerant, tolerantOK, tolerantErr := store.readFile()
-		strict, strictOK, strictErr := store.readFileStrict()
+		tolerant, tolerantErr := store.readFile()
+		strict, strictErr := store.readFileStrict()
 
 		if tolerantErr != nil || strictErr != nil {
 			t.Fatalf("absent-file errors: tolerant = %v, strict = %v, want nil from both", tolerantErr, strictErr)
-		}
-		if tolerantOK || strictOK {
-			t.Errorf("absent-file presence: tolerant = %v, strict = %v, want false from both", tolerantOK, strictOK)
 		}
 		if !isZeroRecord(tolerant) || !isZeroRecord(strict) {
 			t.Errorf("absent-file records: tolerant = %+v, strict = %+v, want the zero record from both", tolerant, strict)
@@ -89,14 +86,11 @@ func TestDecodePaths_ShareTheReadAndSplitOnTheDecode(t *testing.T) {
 		_ = themetest.DenyRead(t, path)
 		store := NewStore(path)
 
-		tolerant, tolerantOK, tolerantErr := store.readFile()
-		strict, strictOK, strictErr := store.readFileStrict()
+		tolerant, tolerantErr := store.readFile()
+		strict, strictErr := store.readFileStrict()
 
 		if !errors.Is(tolerantErr, os.ErrPermission) || !errors.Is(strictErr, os.ErrPermission) {
 			t.Fatalf("unreadable-file errors: tolerant = %v, strict = %v, want the OS permission error from both", tolerantErr, strictErr)
-		}
-		if tolerantOK || strictOK {
-			t.Errorf("unreadable-file presence: tolerant = %v, strict = %v, want false from both", tolerantOK, strictOK)
 		}
 		if !isZeroRecord(tolerant) || !isZeroRecord(strict) {
 			t.Errorf("unreadable-file records: tolerant = %+v, strict = %+v, want the zero record from both", tolerant, strict)
@@ -106,20 +100,17 @@ func TestDecodePaths_ShareTheReadAndSplitOnTheDecode(t *testing.T) {
 	t.Run("a corrupt file separates them", func(t *testing.T) {
 		store := NewStore(seedPrefsFile(t, `{"session_list_mode":"by-state",}`))
 
-		tolerant, tolerantOK, tolerantErr := store.readFile()
+		tolerant, tolerantErr := store.readFile()
 		if tolerantErr != nil {
 			t.Errorf("the tolerant decode returned %v for a corrupt file, want it absorbed", tolerantErr)
 		}
-		if tolerantOK || !isZeroRecord(tolerant) {
-			t.Errorf("the tolerant decode returned (%+v, %v), want the zero record reported as not cleanly decoded", tolerant, tolerantOK)
+		if !isZeroRecord(tolerant) {
+			t.Errorf("the tolerant decode returned %+v, want the zero record", tolerant)
 		}
 
-		_, strictOK, strictErr := store.readFileStrict()
+		_, strictErr := store.readFileStrict()
 		if _, ok := errors.AsType[*json.SyntaxError](strictErr); !ok {
 			t.Errorf("the strict decode returned %v (%T) for a corrupt file, want the decoder's *json.SyntaxError — a writer must abort rather than merge", strictErr, strictErr)
-		}
-		if strictOK {
-			t.Error("the strict decode reported a corrupt file as decoded")
 		}
 	})
 }

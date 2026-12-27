@@ -201,7 +201,7 @@ func TestRenameLogging(t *testing.T) {
 		// The seed write must succeed before the directory is locked.
 		dir := t.TempDir()
 		seeded := filepath.Join(dir, "projects.json")
-		if err := os.WriteFile(seeded, []byte(`{"projects":[{"path":"/code/portal","name":"portal","last_used":"2026-01-01T00:00:00Z"}]}`), 0o644); err != nil {
+		if err := os.WriteFile(seeded, []byte(`{"version":2,"projects":{"/code/portal":{"name":"portal","last_used":"2026-01-01T00:00:00Z"}}}`), 0o644); err != nil {
 			t.Fatalf("seed: %v", err)
 		}
 		closeDir(t, seeded)

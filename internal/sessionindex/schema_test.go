@@ -287,21 +287,17 @@ func TestDecode_Refusals(t *testing.T) {
 	for _, tc := range []struct {
 		name, data string
 		found      int
-		legacy     bool
 	}{
-		{"version 1", `{"version":1,"saved_at":"2026-01-01T00:00:00Z","sessions":[{"name":"a","windows":[]}]}`, 1, true},
-		{"version 1 with a body that does not fit version 2", `{"version":1,"saved_at":7,"sessions":{"a":{}}}`, 1, true},
-		{"version 3", `{"version":3,"sessions":[]}`, 3, false},
-		{"version 3 with a body that does not fit version 2", `{"version":3,"sessions":[{"name":"a","created_at":1793000000}]}`, 3, false},
+		{"version 1", `{"version":1,"saved_at":"2026-01-01T00:00:00Z","sessions":[{"name":"a","windows":[]}]}`, 1},
+		{"version 1 with a body that does not fit version 2", `{"version":1,"saved_at":7,"sessions":{"a":{}}}`, 1},
+		{"version 3", `{"version":3,"sessions":[]}`, 3},
+		{"version 3 with a body that does not fit version 2", `{"version":3,"sessions":[{"name":"a","created_at":1793000000}]}`, 3},
 	} {
 		t.Run(tc.name+" is a VersionError carrying the version found", func(t *testing.T) {
 			_, err := sessionindex.Decode([]byte(tc.data))
 			var verr *sessionindex.VersionError
 			if !errors.As(err, &verr) || verr.Found != tc.found {
 				t.Fatalf("error = %#v, want a VersionError with Found %d", err, tc.found)
-			}
-			if got := errors.Is(err, sessionindex.ErrLegacyIndex); got != tc.legacy {
-				t.Errorf("errors.Is(ErrLegacyIndex) = %v, want %v", got, tc.legacy)
 			}
 		})
 	}

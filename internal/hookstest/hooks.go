@@ -28,18 +28,18 @@ const xdgConfigHome = "XDG_CONFIG_HOME"
 // rather than a path. That tripwire is this helper's own, not the precedence's
 // — production reading the same slice would legitimately fall back to home.
 //
-// It resolves and nothing more, so no migration runs and nothing is created.
+// It resolves and nothing more, so nothing is created.
 func ResolveHooksFilePathFromEnv(t *testing.T, env []string) string {
 	t.Helper()
 	lookup := xdg.EnvSlice(env)
 	if lookup(xdg.HooksFile.EnvVar) == "" && lookup(xdgConfigHome) == "" {
 		t.Fatalf("hookstest.ResolveHooksFilePathFromEnv: env slice contains neither %s nor %s — IsolateStateForTest isolation regression", xdg.HooksFile.EnvVar, xdgConfigHome)
 	}
-	resolved, err := xdg.ConfigFilePath(lookup, xdg.HooksFile)
+	path, err := xdg.ConfigFilePath(lookup, xdg.HooksFile)
 	if err != nil {
 		t.Fatalf("hookstest.ResolveHooksFilePathFromEnv: resolve %s: %v", xdg.HooksFile.Filename, err)
 	}
-	return resolved.Path
+	return path
 }
 
 // SeedHooksJSON writes a hooks.json of {hookKey: onResumeCommand} entries via

@@ -61,14 +61,6 @@ func TestRead(t *testing.T) {
 			t.Errorf("Label(a) = %q, want Alpha", got)
 		}
 	})
-
-	t.Run("a version 1 file is ErrLegacyIndex", func(t *testing.T) {
-		dir := t.TempDir()
-		writeIndex(t, dir, `{"version":1,"sessions":[]}`)
-		if _, err := sessionindex.Read(dir); !errors.Is(err, sessionindex.ErrLegacyIndex) {
-			t.Errorf("Read = %v, want ErrLegacyIndex", err)
-		}
-	})
 }
 
 func TestUpdate(t *testing.T) {
@@ -148,8 +140,8 @@ func TestUpdate(t *testing.T) {
 		ran := false
 
 		_, err := sessionindex.Update(dir, "cli", func(*sessionindex.Index) error { ran = true; return nil })
-		if !errors.Is(err, sessionindex.ErrLegacyIndex) {
-			t.Errorf("Update = %v, want ErrLegacyIndex", err)
+		if _, ok := errors.AsType[*sessionindex.VersionError](err); !ok {
+			t.Errorf("Update = %v, want a VersionError", err)
 		}
 		if ran {
 			t.Errorf("fn ran over an unreadable index")
@@ -166,7 +158,7 @@ func TestUpdate(t *testing.T) {
 		ran := false
 
 		_, err := sessionindex.Update(dir, "cli", func(*sessionindex.Index) error { ran = true; return nil })
-		if err == nil || errors.Is(err, sessionindex.ErrLegacyIndex) {
+		if _, ok := errors.AsType[*sessionindex.VersionError](err); err == nil || ok {
 			t.Errorf("Update = %v, want the index refused as corrupt", err)
 		}
 		if ran {

@@ -64,20 +64,18 @@ func seedRoundTripThemes(t *testing.T) {
 	writeThemeFile(t, dir, roundTripChosenSlug, roundTripChosenCanvas)
 }
 
-// The persister is wired only where the store actually loaded: a typed-nil
-// *prefs.Store wrapped in a persister boxes into a non-nil seam whose every
-// write panics, so the slot is left empty instead.
 func themeRoundTripDeps(t *testing.T) tui.Deps {
 	t.Helper()
 
 	logtest.Install(t)
 
-	load, err := loadPrefsStore()
+	store := prefsStoreForTest(t)
+	saved, err := store.LoadThemeKeys()
 	if err != nil {
-		t.Fatalf("load the prefs store: %v", err)
+		t.Fatalf("read the theme keys: %v", err)
 	}
 	loader := newThemeLoader()
-	resolution, keys, err := themeResolution(load.Keys, loader)
+	resolution, keys, err := themeResolution(saved, loader)
 	if err != nil {
 		t.Fatalf("resolve the persisted theme setting: %v", err)
 	}
@@ -86,9 +84,7 @@ func themeRoundTripDeps(t *testing.T) tui.Deps {
 	deps.Theme = resolution.Nomination
 	deps.ThemeKeys = keys
 	deps.ThemeSource = newThemeSource(loader)
-	if load.Store != nil {
-		deps.ThemePersister = newThemePersister(load.Store)
-	}
+	deps.ThemePersister = newThemePersister(store)
 	return deps
 }
 
@@ -155,11 +151,7 @@ func assertBadgesMatchPersistedKeys(t *testing.T, m tui.Model) {
 func badgesForPersistedKeys(t *testing.T) map[string]string {
 	t.Helper()
 
-	store, err := loadPrefsStoreNoMigrate()
-	if err != nil {
-		t.Fatalf("resolve the prefs store: %v", err)
-	}
-	keys, err := store.LoadThemeKeys()
+	keys, err := prefsStoreForTest(t).LoadThemeKeys()
 	if err != nil {
 		t.Fatalf("read the theme keys back off disk: %v", err)
 	}

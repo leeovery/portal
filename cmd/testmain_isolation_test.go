@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/leeovery/portal/internal/portalbintest"
-	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/spawn"
 	"github.com/leeovery/portal/internal/state"
@@ -96,9 +95,6 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 	}
-	// Neutralised package-wide: production dispatches this on its own goroutine, so
-	// a test reaching loadPrefsStore would leave a write racing its own teardown.
-	persistTranslation = func(*prefs.Store, string) {}
 	// Fixed package-wide, so what a fixture's dates make of an entry is the
 	// same on every machine, whenever it booted. It reads the flags and the
 	// names as state.ClaimRule does; that rule's own suite pins the adoption by

@@ -32,11 +32,8 @@ const nordSlug = "nord"
 func themeNominationForTest(t *testing.T) theme.Nomination {
 	t.Helper()
 
-	load, err := loadPrefsStore()
-	if err != nil {
-		t.Fatalf("load prefs store: %v", err)
-	}
-	resolution, _, err := themeResolution(load.Keys, newThemeLoader())
+	keys, _ := prefsStoreForTest(t).LoadThemeKeys()
+	resolution, _, err := themeResolution(keys, newThemeLoader())
 	if err != nil {
 		t.Fatalf("resolve the persisted theme setting: %v", err)
 	}
@@ -249,8 +246,7 @@ func TestConstruction_PathFailuresDegradeNotBlock(t *testing.T) {
 	shippedDark := themetest.Builtin(t, theme.DefaultDarkSlug)
 
 	t.Run("a prefs store that could not be built opens on the shipped pair", func(t *testing.T) {
-		// Zero keys are openTUI's own degradation: a prefs path-resolution
-		// failure leaves a zero prefsLoad — no store, no keys.
+		// Zero keys are the picker's own degradation, no store to read any from.
 		resolution, _, err := themeResolution(prefs.ThemeKeys{}, newThemeLoader())
 		if err != nil {
 			t.Fatalf("a prefs load that failed must not fail construction: %v", err)

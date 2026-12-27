@@ -218,22 +218,23 @@ Every command and flag is in [Commands](docs/commands.md).
 
 ## Coming from 1.1.5
 
-Your running sessions, labels, aliases, themes and resume hooks all carry on. A terminal with Portal open keeps the old version until you leave it, so press `Alt+Shift+D` in each and run `x` again. This version changes `projects.json` so that 1.1.5 can't read it: copy it first if you may go back. What you'll meet:
+Your running sessions, labels, aliases, themes and resume hooks all carry on. A terminal with Portal open keeps the old version until you leave it, so press `Alt+Shift+D` in each and run `x` again. This version can't read 1.1.5's `projects.json`. Once you've upgraded, move it aside, and Portal starts a new one:
+
+```bash
+mv ~/.config/portal/projects.json \
+  ~/.config/portal/projects.json.1.1.5
+```
+
+What you'll meet:
 
 - **Nothing resumes until you open it.** The resume panel has gone. After a restart your sessions are [asleep](docs/sessions.md), and opening one runs its resume command straight away. Answer any session still waiting on the old panel before you upgrade. This version doesn't know the panel, so one left waiting can end as you open it, and not come back.
 - **The panel's discard has gone with it.** To drop a sleeping session's command without running it, use `xctl hook rm --on-resume --key <name>`.
 - **`lazy` now means asleep until you open it.** It is still the default, in `resume_mode` and for a hook of its own, and [`eager`](docs/resume.md) still runs the command by itself.
-- **The list has new orders,** and by project isn't one. `s` steps through every session by name, as before, then by state, by group and most recent, and `Tab` does too. By state and by group, the sessions under each heading are by name. To see one project's sessions, find it by name with `/`.
+- **The list has new orders,** and by project and by tag aren't among them. `s` steps through every session by name, as before, then by state, by group and most recent, and `Tab` does too. By state and by group, the sessions under each heading are by name. To see one project's sessions, find it by name with `/`.
 - **The highlight stops on headings,** which it used to pass over. `Enter` or a tap on one folds its sessions away, and opens them again.
 - **Finding looks in more.** It is fuzzy as before, and still looks in the label, the name and the directory. Now it looks in the project and the group too, and in sleeping sessions. What you typed whole comes first, in name order, and the letters that matched stand out.
 - **Each row starts with [a mark](docs/picker.md)** for what its session is doing. The green dot still says that a session is open in a terminal. The other one, for a session waiting on the resume panel, went with the panel. An agent already running may show `›` and its name, as any other program does, until you start it again.
-- **Your tags are groups now.** A project is in one group at most, so one with several tags took its first. The others are groups too, without that project in them. The first change to `projects.json`, such as starting a session, writes them to the log, perhaps some days ago:
-
-  ```bash
-  grep -h 'its other tags are' \
-    ~/.config/portal/state/portal.log.*
-  ```
-
+- **Groups take the place of tags.** Your projects' names and tags stay behind in the old `projects.json`. A project is remembered again as you start a session in it, and you make your [groups](docs/picker.md#groups) afresh.
 - **The Projects page has gone.** `n` opens a card to start a session in any project, so a new one in this folder is `n`, then `Enter`. `e` edits the highlighted session's project, and `d` on its card deletes the project. `x` does nothing on the list. With no sessions, Portal opens on the empty list.
 - **A glob or a search finds sleeping sessions too.** `x 'api-*'` and `x /api` looked only at running ones, and now bring back those asleep.
 - **Leave a session, and the picker opens on it.** The highlight used to start on the first row. It still does where the session's group is hidden, as the list leaves it out.

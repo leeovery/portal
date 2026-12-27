@@ -36,7 +36,7 @@ type Staging struct {
 	// created for — and because a fixture that degrades without asking to
 	// leaves a breadcrumb in its sink it never meant to assert on. The absence
 	// is a state an install can hold: nothing creates a sidecar until the first
-	// mutation, and the config-directory migration moves hooks.json without it.
+	// mutation.
 	// A fixture whose subject is that state, or the degraded read it produces,
 	// asks for the absence here.
 	SidecarAbsent bool

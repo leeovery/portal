@@ -268,8 +268,8 @@ func TestHydrate_ARecordThatFailsNeverHoldsTheHandOff(t *testing.T) {
 			withBackendDeps(t, BackendDeps{Backend: stalledBackend{w.backend}})
 			cfg.SessionBound = 20 * time.Millisecond
 		}},
-		{name: "the index is a version 1 index", cause: "this version can't use", stage: func(t *testing.T, w *hydrateWorld, _ *hydrateConfig) {
-			if err := os.WriteFile(sessionindex.Path(w.stateDir), []byte(legacyIndexBody), 0o600); err != nil {
+		{name: "the index is another version's", cause: "unsupported sessions.json version", stage: func(t *testing.T, w *hydrateWorld, _ *hydrateConfig) {
+			if err := os.WriteFile(sessionindex.Path(w.stateDir), []byte(olderIndexBody), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}},
@@ -504,7 +504,7 @@ func TestStateHydrateCommand(t *testing.T) {
 	})
 
 	t.Run("it runs on a version 1 sessions.json, as a helper a restored session runs must", func(t *testing.T) {
-		seedSessionsJSON(t, legacyIndexBody)
+		seedSessionsJSON(t, olderIndexBody)
 		ran := false
 		withFuncSeam(t, &hydrateRunFunc, func(context.Context, hydrateConfig) { ran = true })
 

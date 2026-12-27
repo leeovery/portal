@@ -13,25 +13,10 @@ import (
 
 var indexLogger = log.For("sessions")
 
-// legacyIndexError is a version 1 sessions.json: the tmux version of
-// Portal's, which this version can neither read nor overwrite.
-type legacyIndexError struct {
-	path string
-}
-
-func (e legacyIndexError) Error() string {
-	return e.path + ` holds the tmux version of Portal's saved sessions, which this version can't use; see "Coming from the tmux version" in Portal's README`
-}
-
-func (legacyIndexError) Unwrap() error { return sessionindex.ErrLegacyIndex }
-
 // readSessionIndexIn reads sessions.json from the state directory dir; a
 // missing file is an empty index.
 func readSessionIndexIn(dir string) (sessionindex.Index, error) {
 	idx, err := sessionindex.Read(dir)
-	if errors.Is(err, sessionindex.ErrLegacyIndex) {
-		return sessionindex.Index{}, legacyIndexError{path: sessionindex.Path(dir)}
-	}
 	if err != nil {
 		return sessionindex.Index{}, fmt.Errorf("state directory %s: %w", dir, err)
 	}
@@ -46,9 +31,6 @@ func readSessionIndexIn(dir string) (sessionindex.Index, error) {
 // same. via is cli, tui or internal.
 func updateSessionIndexLanding(dir, via string, fn func(*sessionindex.Index) error, landed func(sessionindex.Outcome) error) error {
 	_, err := sessionindex.UpdateThen(dir, via, fn, landed)
-	if errors.Is(err, sessionindex.ErrLegacyIndex) {
-		return legacyIndexError{path: sessionindex.Path(dir)}
-	}
 	return err
 }
 
@@ -136,8 +118,7 @@ func refuseUnusableState() error {
 }
 
 // refuseUnusableIndexIn refuses the index in the state directory dir when this
-// version must not touch it: a version 1 sessions.json, or one that is corrupt
-// or from a newer version. A missing one passes. So does one that cannot be
+// version must not touch it: one that is corrupt or another version's. A missing one passes. So does one that cannot be
 // read, which shows nothing to protect; a command that needs it fails on its
 // own.
 func refuseUnusableIndexIn(dir string) error {

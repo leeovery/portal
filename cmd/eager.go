@@ -30,7 +30,7 @@ func eagerSessions() (func(session string) bool, error) {
 // session comes back in a keystroke, while a command the user did not want run
 // cannot be taken back.
 func installResumeMode() resumemode.Mode {
-	store, err := loadPrefsStoreNoMigrate()
+	store, err := loadPrefsStore()
 	if err != nil {
 		return installResumeModeOf(nil)
 	}
