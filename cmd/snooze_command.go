@@ -144,20 +144,24 @@ func snoozeNamed(ctx context.Context, b backend.Backend, s tui.Session, force bo
 	if s.Asleep {
 		return "already asleep", nil
 	}
-	refuse := func(live backend.Session) error { return leftAtWork(ctx, b, live) }
+	refuse := func(live backend.Session) error {
+		return leftAtWork(ctx, b, live, func(why, cost string) error {
+			return fmt.Errorf("%s was left running: %s. --force snoozes it all the same%s", s.Name, why, cost)
+		})
+	}
 	if force {
 		refuse = nil
 	}
 	return "snoozed", snoozeShown(ctx, b, s, "cli", refuse)
 }
 
-// leftAtWork is why live, a session of b, is to be left running, nil when it
-// isn't. It is judged under the session's take lock, which a snooze may wait for
+// leftAtWork is why live, a session of b, is to be left running, in say's words of why
+// and of what a snooze costs it, nil when it isn't. It is judged under the session's take lock, which a snooze may wait for
 // while its program is given work, and by the session as read then: one the listing
 // couldn't read in time shows no creation, so nothing its program says could be told
 // for its own. One that can't be read whole can't be snoozed either, so --force isn't
 // offered for it.
-func leftAtWork(ctx context.Context, b backend.Backend, live backend.Session) error {
+func leftAtWork(ctx context.Context, b backend.Backend, live backend.Session, say func(why, cost string) error) error {
 	if live.Created.IsZero() || live.PID <= 0 {
 		return errors.New("it doesn't say when it was made")
 	}
@@ -169,7 +173,7 @@ func leftAtWork(ctx context.Context, b backend.Backend, live backend.Session) er
 	if err != nil {
 		why = fmt.Sprintf("%s (%v)", why, err)
 	}
-	return leftRunningError{fmt.Errorf("%s was left running: %s. --force snoozes it all the same%s", live.Name, why, cost)}
+	return leftRunningError{say(why, cost)}
 }
 
 // whyLeftRunning is what of work leaves a session running, and what a snooze costs

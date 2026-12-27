@@ -196,7 +196,7 @@ func lookForWork(ctx context.Context, b backend.Backend, s backend.Session) (age
 		return agents.WorkUntold, err
 	}
 	heard, err := agents.In(dir).Read()
-	if err != nil || s.Created.IsZero() || s.PID <= 0 {
+	if err != nil {
 		return agents.WorkUntold, err
 	}
 	runs, err := b.Jobs(ctx, s)
@@ -206,6 +206,14 @@ func lookForWork(ctx context.Context, b backend.Backend, s backend.Session) (age
 	return heard.Work(s.Name, s.Created, s.PID, runs), err
 }
 
-func (p pickerSnoozer) Snooze(s tui.Session) error {
-	return snoozeShown(p.ctx, p.b, s, "tui", nil)
+func (p pickerSnoozer) Snooze(s tui.Session, asked bool) error {
+	refuse := func(live backend.Session) error {
+		return leftAtWork(p.ctx, p.b, live, func(why, _ string) error {
+			return fmt.Errorf("%s was left running: %s.", s.DisplayName(), why) //nolint:staticcheck // user-facing message
+		})
+	}
+	if asked {
+		refuse = nil
+	}
+	return snoozeShown(p.ctx, p.b, s, "tui", refuse)
 }

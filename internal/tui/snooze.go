@@ -16,8 +16,9 @@ type SessionSnoozer interface {
 	// wait their turn meanwhile, so it answers within a second, whatever it reads.
 	Work(s Session) agents.Work
 	// Snooze returns once s sleeps, or with why it doesn't, which is the user's to
-	// read.
-	Snooze(s Session) error
+	// read. asked is that the user was asked about what it cuts short: unasked, one
+	// that has begun something since is left running, and that is why.
+	Snooze(s Session, asked bool) error
 }
 
 const (
@@ -81,17 +82,17 @@ func (m Model) askSnooze(s Session, by SnoozeAsk) (Model, tea.Cmd) {
 	}
 	work := m.sessionSnoozer.Work(s)
 	if work == agents.NotAtWork {
-		return m.snooze(s, by)
+		return m.snooze(s, by, false)
 	}
 	m.modal = modalSnooze
 	m.pendingSnooze, m.pendingWork, m.pendingAsk = s, work, by
 	return m, nil
 }
 
-func (m Model) snooze(s Session, by SnoozeAsk) (Model, tea.Cmd) {
+func (m Model) snooze(s Session, by SnoozeAsk, asked bool) (Model, tea.Cmd) {
 	snoozer, a := m.sessionSnoozer, snoozeOf(s)
 	a.keeps = by.Session != ""
-	return m.actOn(a, func() error { return snoozer.Snooze(s) })
+	return m.actOn(a, func() error { return snoozer.Snooze(s, asked) })
 }
 
 func snoozeOf(s Session) *sessionAct {
@@ -107,7 +108,7 @@ func (u Unfinished) Snooze(z SessionSnoozer, s Session) (Unfinished, bool) {
 		return u, false
 	}
 	a := snoozeOf(s)
-	a.begin(lastOn(u.acts, s.Name), func() error { return z.Snooze(s) })
+	a.begin(lastOn(u.acts, s.Name), func() error { return z.Snooze(s, false) })
 	return Unfinished{acts: append(slices.Clone(u.acts), a), left: SeeThroughWait}, true
 }
 
@@ -186,7 +187,7 @@ func (m Model) updateSnoozeModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	s, by := m.pendingSnooze, m.pendingAsk
 	switch {
 	case isRuneKey(keyMsg, snoozeKeyConfirm):
-		m, cmd := m.closeSnooze().snooze(s, by)
+		m, cmd := m.closeSnooze().snooze(s, by, true)
 		return m.after(by, cmd)
 	case keyIsCode(keyMsg, tea.KeyEscape) && by.Session != "":
 		// Cancel puts the user back where they were: in the session.

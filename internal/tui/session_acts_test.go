@@ -66,7 +66,7 @@ type slowSnoozer struct {
 	acts *slowActs
 }
 
-func (z *slowSnoozer) Snooze(s Session) error { return z.acts.do("snooze " + s.Name) }
+func (z *slowSnoozer) Snooze(s Session, _ bool) error { return z.acts.do("snooze " + s.Name) }
 
 // ListSessions is alpha, bravo and charlie, but for those killed.
 func (a *slowActs) ListSessions() ([]Session, error) {

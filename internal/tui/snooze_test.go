@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -32,7 +33,8 @@ type snoozerStub struct {
 	asked []string
 }
 
-// snoozed is each session m has had it snooze, once those are done, by name.
+// snoozed is each session m has had it snooze, once those are done, by name, and by
+// more where it was told the user was asked and they weren't, or the other way.
 func (z *snoozerStub) snoozed(m Model) []string {
 	done(m)
 	z.mu.Lock()
@@ -52,10 +54,14 @@ func (z *snoozerStub) Work(s Session) agents.Work {
 	return agents.NotAtWork
 }
 
-func (z *snoozerStub) Snooze(s Session) error {
+func (z *snoozerStub) Snooze(s Session, asked bool) error {
 	z.mu.Lock()
 	defer z.mu.Unlock()
-	z.asked = append(z.asked, s.Name)
+	name := s.Name
+	if asked != (z.Work(s) != agents.NotAtWork) {
+		name += fmt.Sprintf(" with asked %v", asked)
+	}
+	z.asked = append(z.asked, name)
 	if z.ended != nil {
 		z.ended(s.Name)
 	}
@@ -472,7 +478,7 @@ func TestUnfinishedSnooze(t *testing.T) {
 		u, begun := (Unfinished{acts: []*sessionAct{renamed}}).Snooze(snoozer, snoozeRows[1])
 		failed := u.SeeThrough(io.Discard)
 
-		if !begun || !over || len(failed) != 1 || failed[0].Error() != snoozer.err.Error() {
+		if !begun || !over || !slices.Equal(snoozer.asked, []string{snoozeRows[1].Name}) || len(failed) != 1 || failed[0].Error() != snoozer.err.Error() {
 			t.Errorf("begun %v, the rename over %v, failed %v; want the snooze after it, and why it failed", begun, over, failed)
 		}
 	})

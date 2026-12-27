@@ -193,7 +193,7 @@ func (l *look) read(ctx context.Context, p proctable.Process) (what, error) {
 func (l *look) under(p proctable.Process, atPrompt bool) ([]proctable.Process, error) {
 	var under []proctable.Process
 	for _, c := range l.children[p.PID] {
-		if c.Gone || !l.having[c.PID] && !(c.Stopped && c.Terminal) {
+		if c.Gone || !l.having[c.PID] && (!c.Stopped || !c.Terminal) {
 			continue
 		}
 		if atPrompt && c.Group == p.Group {

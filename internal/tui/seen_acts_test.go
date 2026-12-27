@@ -32,7 +32,7 @@ type heldSnoozer struct {
 	acts heldActs
 }
 
-func (z heldSnoozer) Snooze(s Session) error { return z.acts.do("snooze " + s.Name) }
+func (z heldSnoozer) Snooze(s Session, _ bool) error { return z.acts.do("snooze " + s.Name) }
 
 const leftWithActs = "left for a session with sessions acted on"
 

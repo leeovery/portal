@@ -258,7 +258,7 @@ func TestPickerSnoozer(t *testing.T) {
 	t.Run("it puts the session to sleep", func(t *testing.T) {
 		fake, dir, _ := stageSnoozable(t)
 		z, s := snoozable(fake)
-		if err := z.Snooze(s); err != nil {
+		if err := z.Snooze(s, false); err != nil {
 			t.Fatalf("Snooze: %v", err)
 		}
 		assertSnoozed(t, fake, dir)
@@ -270,7 +270,7 @@ func TestPickerSnoozer(t *testing.T) {
 		fake.StopAnswering("api-x7Kd9a")
 		z, s := snoozable(fake)
 
-		err := z.Snooze(s)
+		err := z.Snooze(s, false)
 
 		if want := "Couldn't snooze api work: it isn't answering. It's still running."; err == nil || err.Error() != want {
 			t.Errorf("Snooze = %v, want %q", err, want)
@@ -283,7 +283,7 @@ func TestPickerSnoozer(t *testing.T) {
 		_, s := snoozable(fake)
 		z := pickerSnoozer{ctx: context.Background(), b: endingBy{Fake: fake, before: func() { fake.TurnAway(s.Name) }}}
 
-		err := z.Snooze(s)
+		err := z.Snooze(s, false)
 
 		if want := "Couldn't snooze api work: it isn't answering. Portal couldn't tell whether it's still running."; err == nil || err.Error() != want {
 			t.Errorf("Snooze = %v, want %q", err, want)
@@ -299,7 +299,7 @@ func TestPickerSnoozer(t *testing.T) {
 		}
 		z, s := snoozable(fake)
 		ended := make(chan error, 1)
-		go func() { ended <- z.Snooze(s) }()
+		go func() { ended <- z.Snooze(s, false) }()
 
 		time.Sleep(50 * time.Millisecond)
 		if _, running := fake.Held("api-x7Kd9a"); !running {
@@ -341,7 +341,7 @@ func TestPickerSnoozer_AnAgentsResumeCommand(t *testing.T) {
 		return fake, func() (sessionindex.Entry, string) {
 			t.Helper()
 			z, s := snoozable(fake)
-			if err := z.Snooze(s); err != nil {
+			if err := z.Snooze(s, false); err != nil {
 				t.Fatalf("Snooze: %v", err)
 			}
 			idx, err := sessionindex.Read(dir)
@@ -456,11 +456,11 @@ func TestPickerSnoozer_OneWaitingOnAnotherSaysSo(t *testing.T) {
 		first := pickerSnoozer{ctx: context.Background(), b: endingBy{Fake: fake, before: func() { time.Sleep(2 * snooze.LockWait) }}}
 		_, s := snoozable(fake)
 		firstEnd := make(chan error, 1)
-		go func() { firstEnd <- first.Snooze(s) }()
+		go func() { firstEnd <- first.Snooze(s, false) }()
 		synctest.Wait()
 		second, _ := snoozable(fake)
 
-		err := second.Snooze(s)
+		err := second.Snooze(s, false)
 
 		if want := "api work is being snoozed already."; err == nil || err.Error() != want {
 			t.Errorf("the second = %v, want %q", err, want)
@@ -753,7 +753,7 @@ func TestAttach_SnoozeToShellKey(t *testing.T) {
 func TestSnoozedSessionIsListedAsleep(t *testing.T) {
 	fake, _, _ := stageSnoozable(t)
 	z, s := snoozable(fake)
-	if err := z.Snooze(s); err != nil {
+	if err := z.Snooze(s, false); err != nil {
 		t.Fatalf("Snooze: %v", err)
 	}
 
