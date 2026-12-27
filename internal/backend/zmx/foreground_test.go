@@ -89,6 +89,8 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 	}
 	spaced := run(child(inner, pid, inner, "my_tool", ""), 1, "/opt/My Tools/my_tool")
 	spaced.Args.Path = "/opt/My Tools/my_tool"
+	unreadAfter := run(child(agent, pid, inner, "tee", ""), 2)
+	unreadAfter.Err = errors.New("EINVAL")
 	noArgs := leading(pid, pid, "zsh", "")
 	noArgs.Err = errors.New("EINVAL")
 	for _, tt := range []struct {
@@ -120,6 +122,13 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 		{name: "the first of a script and what its output is piped to", want: named("deploy.sh", inner, 1), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash", "deploy.sh"), run(child(agent, inner, inner, "vim", ""), 2, "vim"),
 			run(child(agent+1, pid, inner, "tee", ""), 3, "tee"),
+		}},
+		{name: "a script at a command of a shell's own, whatever it is piped to", want: named("deploy.sh", inner, 1), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash", "deploy.sh"), run(child(agent, inner, inner, "bash", ""), 2, "sh", "-c", "read answer"),
+			run(child(agent+1, pid, inner, "tee", ""), 3, "tee"),
+		}},
+		{name: "the first of a pipeline, the rest of which can't be read", want: named("make", inner, 1), procs: []zmx.Process{
+			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "make", ""), 1, "make"), unreadAfter,
 		}},
 		{name: "the program under a shell given a command", want: named("agent", inner, 1), procs: []zmx.Process{
 			run(leading(pid, pid, "bash", ""), 0, "sh", "-c", "agent --key hunter2; exec zsh"), run(child(inner, pid, pid, "agent", ""), 1, "agent"),
