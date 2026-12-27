@@ -280,11 +280,45 @@ func TestAFilterFindsWhatIsFoldedOrHidden(t *testing.T) {
 	requireCursorRow(t, m, "ACME")
 }
 
-func TestNoSessions(t *testing.T) {
-	m := listModel(t, prefs.ModeByGroup, 80, 24, nil, project.Catalog{})
-	m.activePage = PageSessions
-	if got := strings.TrimRight(ansi.Strip(m.sessionListBody()[0]), " "); got != "  No sessions. n starts one." {
-		t.Errorf("with no sessions the list reads %q", got)
+// With no session the middle of the list says so, under its bars, and names no key: that is
+// for the bottom line.
+func TestAnEmptyListSaysSoInItsMiddle(t *testing.T) {
+	for current, message := range map[string]string{"": "No sessions yet", "here": "No other sessions"} {
+		for _, width := range []int{40, 80, 121} {
+			m := listModel(t, prefs.ModeByGroup, width, 24, nil, project.Catalog{})
+			if m.currentSession = current; current != "" {
+				m.applySessions([]Session{{Name: current}})
+			}
+			rows := m.sessionListBody()
+			var said []string
+			for i, row := range rows {
+				text := strings.TrimSpace(ansi.Strip(row))
+				if text == "" {
+					continue
+				}
+				said = append(said, text)
+				plain := []rune(ansi.Strip(row))
+				before := len(plain) - len([]rune(strings.TrimLeft(string(plain), " ")))
+				after := len(plain) - len([]rune(strings.TrimRight(string(plain), " ")))
+				if off := before - after; off < -1 || off > 1 {
+					t.Errorf("%d cells: %q has %d cells before it and %d after", width, text, before, after)
+				}
+				if middle := len(rows) / 2; i < middle-2 || i > middle+2 {
+					t.Errorf("%d cells: %q is on row %d of %d", width, text, i, len(rows))
+				}
+			}
+			if want := []string{"▌ ▌ ▌", message}; !slices.Equal(said, want) {
+				t.Errorf("%d cells: the list says %q, want %q", width, said, want)
+			}
+			th := m.themeState.active
+			body := strings.Join(rows, "\n")
+			if got := inkedAs(t, body, th.TextPrimary); got != message {
+				t.Errorf("%q is in the brightest text, want the message", got)
+			}
+			if got := inkedAs(t, body, th.TextFaint); got != "▌ ▌ ▌" {
+				t.Errorf("%q is in the faintest, want the bars", got)
+			}
+		}
 	}
 }
 

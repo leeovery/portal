@@ -10,7 +10,8 @@ import (
 )
 
 const (
-	emptySessionsMessage   = "No sessions. n starts one."
+	emptySessionsGlyph     = "▌ ▌ ▌"
+	emptySessionsMessage   = "No sessions yet"
 	noOtherSessionsMessage = "No other sessions"
 )
 
@@ -41,9 +42,12 @@ func renderEmptyStateBody(glyph, message, hint string, width, height int, th the
 	)
 }
 
-// hintRows is hint on one row where it fits, and otherwise a row for each of the
+// hintRows is hint, none where it is empty, on one row where it fits, and otherwise a row for each of the
 // parts a dot sets apart.
 func hintRows(hint string, width int) []string {
+	if hint == "" {
+		return nil
+	}
 	if ansi.StringWidth(hint) <= width {
 		return []string{hint}
 	}

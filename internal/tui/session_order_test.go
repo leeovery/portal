@@ -8,7 +8,6 @@ import (
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -238,15 +237,6 @@ func TestTheHeaderNamesTheSessionPortalWasRunIn(t *testing.T) {
 	}
 	if got := headerText(listModel(t, prefs.ModeByState, 120, 40, orderedSessions(), orderedCatalog())); strings.Contains(got, "current") {
 		t.Errorf("outside a session the header is %q", got)
-	}
-}
-
-func TestOneInTheOnlySessionIsToldThereIsNoOther(t *testing.T) {
-	m := listModel(t, prefs.ModeAll, 80, 24, nil, project.Catalog{})
-	m.currentSession = "here"
-	m.applySessions([]Session{{Name: "here", Label: "tidy up"}})
-	if got := strings.TrimSpace(ansi.Strip(strings.Join(m.sessionListBody(), "\n"))); got != "No other sessions" {
-		t.Errorf("the list reads %q", got)
 	}
 }
 

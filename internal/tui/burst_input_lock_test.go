@@ -133,8 +133,8 @@ func TestBurstInputLock_AdvancesOpeningCounter(t *testing.T) {
 	if got := m.BurstDone(); got != 1 {
 		t.Errorf("BurstDone() = %d after the first progress msg, want 1", got)
 	}
-	if first := ansi.Strip(m.sessionsHeader()); !strings.Contains(first, "Opening 1 of 3…") {
-		t.Errorf("the header = %q, want it to contain %q", first, "Opening 1 of 3…")
+	if first := ansi.Strip(m.sessionsHeader()); !strings.Contains(first, "Opening 1/3…") {
+		t.Errorf("the header = %q, want it to contain %q", first, "Opening 1/3…")
 	}
 
 	updated, _ = m.Update(spawnProgressMsg{Done: 2, Total: 2})
@@ -142,8 +142,8 @@ func TestBurstInputLock_AdvancesOpeningCounter(t *testing.T) {
 	if got := m.BurstDone(); got != 2 {
 		t.Errorf("BurstDone() = %d after the second progress msg, want 2", got)
 	}
-	if first := ansi.Strip(m.sessionsHeader()); !strings.Contains(first, "Opening 2 of 3…") {
-		t.Errorf("the header = %q, want it to contain %q", first, "Opening 2 of 3…")
+	if first := ansi.Strip(m.sessionsHeader()); !strings.Contains(first, "Opening 2/3…") {
+		t.Errorf("the header = %q, want it to contain %q", first, "Opening 2/3…")
 	}
 }
 
@@ -192,7 +192,7 @@ func TestBurstInputLock_OpeningBandPrecedence(t *testing.T) {
 		m.selectedSessions = markedSet("alpha", "bravo", "charlie")
 
 		first := ansi.Strip(m.sessionsHeader())
-		if !strings.Contains(first, "Opening 1 of 3…") {
+		if !strings.Contains(first, "Opening 1/3…") {
 			t.Errorf("burst-pending row = %q, want the Opening band", first)
 		}
 		if strings.Contains(first, "selected") {

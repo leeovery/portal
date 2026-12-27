@@ -147,7 +147,7 @@ func (m Model) shownInHeader(room int) string {
 	case m.sessionList.SettingFilter():
 		return m.findBox(room)
 	case m.opensWindows():
-		return cutCells(accent.Render(fmt.Sprintf(" Opening %d of %d…", m.burstDone, m.burstTotal)), room, "…")
+		return cutCells(accent.Render(fmt.Sprintf(" Opening %d/%d…", m.burstDone, m.burstTotal)), room, "…")
 	case m.multiSelectMode:
 		return cutCells(accent.Render(" "+m.pickedNote()), room, "…")
 	}

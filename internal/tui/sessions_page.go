@@ -450,10 +450,12 @@ func (m Model) sessionListBody() []string {
 		body := renderNoMatchesBody(m.sessionList.FilterValue(), m.listWidth(), height, th, m.colourless)
 		return strings.Split(body, "\n")
 	case m.sessionListEmpty() && m.listReady():
+		message := emptySessionsMessage
 		if m.currentSession != "" {
-			return m.saysInList(noOtherSessionsMessage, height)
+			message = noOtherSessionsMessage
 		}
-		return m.saysInList(emptySessionsMessage, height)
+		body := renderEmptyStateBody(emptySessionsGlyph, message, "", m.listWidth(), height, th, m.colourless)
+		return strings.Split(body, "\n")
 	case m.emptyAlone() != "":
 		return m.saysInList(m.emptyAlone(), height)
 	}

@@ -54,7 +54,7 @@ func TestTheHeaderSaysWhatTheListShows(t *testing.T) {
 		"a filter applied":        {func(m *Model) { m.sessionList.filterTo("led", list.FilterApplied) }, "/ led"},
 		"a pick":                  {func(m *Model) { m.multiSelectMode, m.selectedSessions = true, markedSet("draft", "hero") }, "2 selected"},
 		"a pick's filter in hand": {func(m *Model) { m.multiSelectMode = true; m.sessionList.filterTo("led", list.Filtering) }, "/ led"},
-		"windows opening":         {func(m *Model) { m.burstPending, m.burstDone, m.burstTotal = true, 1, 3 }, "Opening 1 of 3…"},
+		"windows opening":         {func(m *Model) { m.burstPending, m.burstDone, m.burstTotal = true, 1, 3 }, "Opening 1/3…"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := listModel(t, prefs.ModeByState, 120, 30, orderedSessions(), orderedCatalog())

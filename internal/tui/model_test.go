@@ -1950,7 +1950,7 @@ func TestThePickerOpensOnTheList(t *testing.T) {
 		})
 
 		updated := model.(tui.Model)
-		if updated.ActivePage() != tui.PageSessions || !strings.Contains(visible(model), "No sessions. n starts one.") {
+		if updated.ActivePage() != tui.PageSessions || !strings.Contains(visible(model), "No sessions yet") {
 			t.Errorf("page %d, want the list saying it is empty:\n%s", updated.ActivePage(), visible(model))
 		}
 	})
