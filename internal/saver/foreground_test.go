@@ -29,13 +29,9 @@ func (w *world) assertForeground(name string, last, settled foreground.State) {
 func TestPoll_RecordsWhatHasASessionsTerminal(t *testing.T) {
 	agent, npm, git := foreground.State{Program: "agent"}, foreground.State{Program: "npm"}, foreground.State{Program: "git"}
 	none, prompt := foreground.State{}, foreground.AtPrompt()
-	// finds polls once with has at web's terminal, a prompt being that of a shell
-	// started in the session.
+	// finds polls once with has at web's terminal.
 	finds := func(w *world, has foreground.State) {
 		w.fake.SetHasTerminal("web", has)
-		if has.Prompt {
-			w.fake.SetNestedPrompt("web")
-		}
 		w.after(5 * time.Second)
 	}
 	// running is a session npm has settled in.
@@ -53,7 +49,7 @@ func TestPoll_RecordsWhatHasASessionsTerminal(t *testing.T) {
 		w.poll()
 		w.assertForeground("web", none, none)
 		for _, look := range []struct{ has, settled foreground.State }{
-			{prompt, prompt}, {none, prompt}, {prompt, prompt}, {npm, prompt}, {npm, npm}, {agent, npm}, {npm, npm}, {agent, npm}, {agent, agent}, {none, agent}, {none, none}, {prompt, prompt},
+			{prompt, prompt}, {none, none}, {prompt, prompt}, {npm, prompt}, {npm, npm}, {agent, npm}, {npm, npm}, {agent, npm}, {agent, agent}, {none, agent}, {prompt, agent},
 		} {
 			finds(w, look.has)
 			w.assertForeground("web", look.has, look.settled)
@@ -113,37 +109,54 @@ func TestPoll_RecordsWhatHasASessionsTerminal(t *testing.T) {
 		w.assertForeground("web", npm, npm)
 	})
 
-	t.Run("a prompt settled once every poll has found it there for as long as a drop waits", func(t *testing.T) {
+	t.Run("a prompt settled once the program there has been missing for as long as a drop waits", func(t *testing.T) {
 		w := running(t)
-		w.fake.SetNestedPrompt("web")
+		w.fake.SetHasTerminal("web", prompt)
 		w.pollFor(dropWait)
 		w.assertForeground("web", prompt, npm)
 		w.after(5 * time.Second)
 		w.assertForeground("web", prompt, prompt)
 	})
 
-	t.Run("a prompt of the session's own shell, which a row's reader asks after, only then", func(t *testing.T) {
+	t.Run("so too with helpers found there now and then", func(t *testing.T) {
+		w := running(t)
+		for range int(dropWait/(5*time.Second)) / 2 {
+			finds(w, prompt)
+			finds(w, git)
+		}
+		w.assertForeground("web", git, npm)
+		finds(w, prompt)
+		w.assertForeground("web", prompt, prompt)
+	})
+
+	t.Run("a helper found there as it gives way, for no longer than that", func(t *testing.T) {
 		w := running(t)
 		w.fake.SetHasTerminal("web", prompt)
 		w.pollFor(dropWait)
-		w.assertForeground("web", npm, npm)
-		w.after(5 * time.Second)
+		finds(w, git)
+		w.assertForeground("web", git, git)
+		finds(w, prompt)
 		w.assertForeground("web", prompt, prompt)
 	})
 
-	t.Run("a prompt after a program one look alone found, which was never settled", func(t *testing.T) {
-		w := newWorld(t)
-		w.live("web", 1)
+	t.Run("a program there again, by its name, missing no more", func(t *testing.T) {
+		w := running(t)
+		w.fake.SetHasTerminal("web", prompt)
+		w.pollFor(dropWait / 2)
 		finds(w, npm)
-		w.fake.SetNestedPrompt("web")
+		w.fake.SetHasTerminal("web", prompt)
 		w.pollFor(dropWait)
-		w.assertForeground("web", prompt, none)
-		w.after(5 * time.Second)
-		w.assertForeground("web", prompt, prompt)
+		w.assertForeground("web", prompt, npm)
+	})
+
+	t.Run("a program is found the moment it takes another's place", func(t *testing.T) {
+		w := running(t)
+		finds(w, prompt)
+		finds(w, agent)
+		w.assertForeground("web", agent, npm)
 	})
 
 	for name, between := range map[string]func(w *world){
-		"found a program there": func(w *world) { finds(w, git) },
 		"couldn't read it": func(w *world) {
 			w.fake.Fail(backendtest.OpFindWork, errors.New("sysctl refused"))
 			w.after(5 * time.Second)
@@ -153,10 +166,10 @@ func TestPoll_RecordsWhatHasASessionsTerminal(t *testing.T) {
 	} {
 		t.Run("a prompt, waited for afresh where a poll between "+name, func(t *testing.T) {
 			w := running(t)
-			w.fake.SetNestedPrompt("web")
+			w.fake.SetHasTerminal("web", prompt)
 			w.pollFor(dropWait)
 			between(w)
-			w.fake.SetNestedPrompt("web")
+			w.fake.SetHasTerminal("web", prompt)
 			w.pollFor(dropWait)
 			w.assertForeground("web", prompt, npm)
 			w.after(5 * time.Second)
@@ -184,47 +197,33 @@ func TestPoll_RecordsWhatHasASessionsTerminal(t *testing.T) {
 	})
 }
 
-// The agent a script runs is beside it, so a stop finds the agent's word standing
-// for as long as the script ran it.
-func TestPoll_RecordsTheProgramThatReportsBesideAScript(t *testing.T) {
-	agent, tee := backend.Process{PID: 102, Started: started(102)}, backend.Process{PID: 103, Started: started(103)}
+// A script starts before the agent it runs, so a stop finds the agent's word
+// standing, and a program opened since it left takes its place.
+func TestPoll_AnAgentsWordStandsBesideItsScript(t *testing.T) {
 	script := foreground.State{Program: "work.sh", PID: 101, Started: started(101)}
-	reported := script
-	reported.Reporter = foreground.ProcessOf(agent.PID, agent.Started)
+	vim := foreground.State{Program: "vim", PID: 103, Started: started(103)}
 	w := newWorld(t)
 	live := w.live("web", 1)
-	heard := agents.Record{Created: live.Created, PID: live.PID, Program: agent}
-	heard.Said.Apply(programstatus.Report{State: programstatus.Blocked}, live.Created.Add(time.Minute))
+	heard := agents.Record{Created: live.Created, PID: live.PID, Program: backend.Process{PID: 102, Started: started(102)}}
+	heard.Said.Apply(programstatus.Report{State: programstatus.Blocked}, started(102).Add(time.Millisecond))
 	if err := agents.Write(w.dir, agents.Records{"web": heard}); err != nil {
 		t.Fatal(err)
 	}
-	showed := func() agents.Mark {
-		t.Helper()
+	for _, tt := range []struct {
+		has  foreground.State
+		want agents.Mark
+	}{{script, agents.Asking}, {vim, agents.Unheard}} {
+		w.fake.SetHasTerminal("web", tt.has)
+		w.after(5 * time.Second)
+		w.after(5 * time.Second)
 		sessions, err := agents.In(w.dir).Read()
 		if err != nil {
 			t.Fatal(err)
 		}
 		e, _ := w.entry("web")
-		return sessions.Showed(e.Name, e.CreatedAt, e.PID, e.Foreground.Settled).Mark
-	}
-
-	w.fake.SetHasTerminal("web", script)
-	w.fake.SetForeground("web", agent, tee)
-	w.after(5 * time.Second)
-	w.after(5 * time.Second)
-	w.assertForeground("web", reported, reported)
-	if got := showed(); got != agents.Asking {
-		t.Errorf("with its agent there, it showed as %v, want asking", got)
-	}
-
-	// A shutdown ends the agent, and the script goes on to its next line.
-	w.fake.SetForeground("web", tee)
-	w.pollFor(dropWait)
-	w.assertForeground("web", script, reported)
-	w.after(5 * time.Second)
-	w.assertForeground("web", script, script)
-	if got := showed(); got != agents.Unheard {
-		t.Errorf("with its agent long gone, it showed as %v, want the script running", got)
+		if got := sessions.Showed(e.Name, e.CreatedAt, e.PID, e.Foreground.Settled).Mark; got != tt.want {
+			t.Errorf("with %s there it showed as %v, want %v", tt.has.Program, got, tt.want)
+		}
 	}
 }
 
@@ -247,18 +246,13 @@ func TestPoll_WritesNothingForALoopsNextCommand(t *testing.T) {
 		return string(data)
 	}
 	finds(at(101))
-	was := finds(at(102))
-	w.assertForeground("web", at(102), at(102))
-	for pid := 103; pid < 110; pid++ {
+	was := finds(at(101))
+	for pid := 102; pid < 110; pid++ {
 		if finds(at(pid)) != was {
 			t.Fatalf("the index was written for process %d", pid)
 		}
 	}
-	finds(at(109))
-	w.assertForeground("web", at(109), at(109))
-	// One started again is no loop's.
-	finds(at(110))
-	w.assertForeground("web", at(110), at(110))
+	w.assertForeground("web", at(101), at(101))
 }
 
 // A row reads what a poll recorded, a second after a poll and the next: what a
@@ -351,21 +345,9 @@ func TestARowKeepsItsPlaceAsCommandsComeAndGo(t *testing.T) {
 					}
 				}
 				w.fake.SetHasTerminal("web", m.found)
-				if m.late {
-					w.fake.SetNestedPrompt("web")
-				}
 				w.after(5 * time.Second)
 				if got := reads(m); got.Mark != m.reads || got.Program != m.called {
 					t.Errorf("at moment %d the row reads %+v, want %v %q", i, got, m.reads, m.called)
-				}
-				if m.group == own || m.group == inner || slices.Contains(m.run, inner) {
-					continue
-				}
-				// Caught between a loop's commands, a poll finds its shell there.
-				w.fake.SetHasTerminal("web", foreground.AtPrompt())
-				w.after(5 * time.Second)
-				if got := reads(m); got.Mark != m.reads || got.Program != m.called {
-					t.Errorf("at moment %d, after a poll between commands, the row reads %+v, want %v %q", i, got, m.reads, m.called)
 				}
 			}
 		})

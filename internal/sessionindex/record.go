@@ -35,7 +35,7 @@ type (
 func (s stopFields) times() []time.Time   { return []time.Time{s.At, s.After, s.To} }
 func (a asleepFields) times() []time.Time { return []time.Time{a.At} }
 func (f foregroundFields) times() []time.Time {
-	return []time.Time{f.Started, f.Reporter.Started, f.Settled.Started, f.Settled.Reporter.Started, f.CreatedAt}
+	return []time.Time{f.Started, f.Settled.Started, f.CreatedAt}
 }
 
 // readRecord decodes data into a T, whose json tags are the members this

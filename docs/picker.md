@@ -84,7 +84,7 @@ A narrow terminal leaves out the word, then the place. The top right counts what
 | `…` | Its agent is working |
 | `·` | Its agent is idle |
 | `›` | Runs a program that Portal [hears nothing from](how-it-works.md#programs-portal-cant-hear), such as `npm`, `vim`, or an agent that never says what it is doing |
-| `$` | Is at its prompt, or runs something Portal can't name, as under `sudo` |
+| `$` | Is at its prompt, or runs something Portal can't name, as under `sudo` or `top` |
 | `z` | Is [asleep](sessions.md#sleeping-sessions): opening it brings it back |
 | `!` | Isn't answering Portal. It keeps its label and its place |
 

@@ -31,7 +31,7 @@ func TestRecordForeground(t *testing.T) {
 	})
 
 	t.Run("what the last look found, beside what has settled, whichever isn't known", func(t *testing.T) {
-		agent := foreground.State{Program: "agent", PID: 7, Started: liveCreation, Reporter: foreground.ProcessOf(8, liveCreation)}
+		agent := foreground.State{Program: "agent", PID: 7, Started: liveCreation}
 		for _, two := range [][2]foreground.State{{foreground.AtPrompt(), agent}, {npm, {}}, {{}, npm}} {
 			idx := sessionindex.IndexOf([]sessionindex.Entry{keeping(liveCreation, 4242)})
 			idx.RecordForeground("a", two[0], two[1])

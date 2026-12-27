@@ -77,11 +77,11 @@ Most programs report nothing. A session running one shows `›` and the program'
 - **Some go by another name.** An agent or tool that runs in Node or Python can show as `node` or `python3`.
 - **What the shell does itself is no program.** A loop shows the command it is on, and shows as a shell between commands, as does a `read` you typed.
 - **Only the name is kept, never the arguments**, which may hold a secret. The name of a shell's script is the one it reads.
-- **A program Portal can't name shows `$`**, as one run by `sudo` does, and so does any session Portal has yet to look at.
+- **A program Portal can't name shows `$`**, as one that runs as root does, such as `top` on macOS or anything under `sudo`, and so does any session Portal has yet to look at.
 - **[Snoozing](sessions.md#snoozing-a-session) it asks first**, by a look of its own as you press the key.
 - **An agent's own reports always win.** Once Portal has heard from it, its session shows what it says.
 
-After a restart a session says `was running` or `was a shell` by the same record. That comes before what its agent last said, unless the agent still ran there, on its own or in a script, or how its work ended is news to you. A program counts once it has been there for a few seconds, and until its session has been at its prompt for two minutes, since a shutdown ends programs before their sessions. So one you left suspended longer than that says `was a shell`. A session saved before Portal kept the record says neither.
+After a restart a session says `was running` or `was a shell` by the same record. That comes before what its agent last said, unless what ran there had started before that, as the agent or its script had, or how its work ended is news to you. A program counts once it has been there for a few seconds, and until it has been gone for two minutes, since a shutdown ends programs before their sessions. So one you left suspended longer than that says `was a shell`. A session saved before Portal kept the record says neither.
 
 ## After a restart
 

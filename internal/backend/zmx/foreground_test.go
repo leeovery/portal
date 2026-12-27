@@ -94,10 +94,9 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 	for _, tt := range []struct {
 		name  string
 		procs []zmx.Process
-		// left is that the session is left out, and nested that a prompt there isn't
-		// its own process's.
-		left, nested bool
-		want         foreground.State
+		// left is that the session is left out.
+		left bool
+		want foreground.State
 	}{
 		{name: "a program by its argv, not the kernel's name for it", want: named("agent", inner, 1), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "2.1.0", ""), 1, "/opt/bin/agent", "--key", "hunter2"),
@@ -135,10 +134,10 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 		{name: "a program beside a shell given a command, whichever began first", want: named("tee", agent, 2), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "sh", "-c", "read answer"), run(child(agent, pid, inner, "tee", ""), 2, "tee"),
 		}},
-		{name: "a shell started in the session, at its prompt", nested: true, want: foreground.AtPrompt(), procs: []zmx.Process{
+		{name: "a shell started in the session, at its prompt", want: foreground.AtPrompt(), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash", "-i"),
 		}},
-		{name: "a shell at its prompt under one given a command", nested: true, want: foreground.AtPrompt(), procs: []zmx.Process{
+		{name: "a shell at its prompt under one given a command", want: foreground.AtPrompt(), procs: []zmx.Process{
 			run(leading(pid, inner, "bash", ""), 0, "sh", "-c", "zsh; echo left"), run(child(inner, pid, inner, "zsh", ""), 1, "zsh"),
 		}},
 		{name: "a program in a shell started in the session", want: named("vim", agent, 2), procs: []zmx.Process{
@@ -185,9 +184,6 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 			if err != nil || !maps.Equal(got.Foregrounds, want) {
 				t.Errorf("FindWork found %+v, %v with the terminal; want %+v", got.Foregrounds, err, want)
 			}
-			if own := tt.want.Prompt && !tt.nested; got.OwnPrompts["work"] != own {
-				t.Errorf("FindWork says the prompt is the session's own: %v, want %v", !own, own)
-			}
 		})
 	}
 }
@@ -201,7 +197,7 @@ func TestFindWork_LeavesOutWhatASessionJustMadeRuns(t *testing.T) {
 	for age, want := range map[time.Duration]int{time.Second: 0, time.Minute: 1} {
 		zmx.FakeNow(b, made.Add(age))
 		got, err := b.FindWork(t.Context(), []backend.Work{{Session: backend.Session{Name: "work", PID: 100, Created: made}}})
-		if err != nil || len(got.Foregrounds) != want || len(got.Programs) != want {
+		if err != nil || len(got.Foregrounds) != want {
 			t.Errorf("FindWork %s on found %+v, %v; want %d with the terminal", age, got, err, want)
 		}
 	}

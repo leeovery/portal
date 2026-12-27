@@ -96,7 +96,7 @@ func (b *Backend) FindWork(ctx context.Context, works []backend.Work) (backend.F
 	if err != nil {
 		return backend.Found{}, fmt.Errorf("read what the sessions run: %w", err)
 	}
-	found := backend.Found{Dirs: map[string]string{}, Foregrounds: map[string]foreground.State{}, OwnPrompts: map[string]bool{}, Programs: map[string][]backend.Process{}}
+	found := backend.Found{Dirs: map[string]string{}, Foregrounds: map[string]foreground.State{}}
 	for _, w := range works {
 		if dir := b.dirOf(ctx, jobs, w, now); dir != "" {
 			found.Dirs[w.Session.Name] = dir
@@ -106,12 +106,6 @@ func (b *Backend) FindWork(ctx context.Context, works []backend.Work) (backend.F
 		}
 		if has, ok := jobs.hasTerminal(ctx, w.Session.PID); ok {
 			found.Foregrounds[w.Session.Name] = has
-			if has.Prompt && jobs.alone(w.Session.PID) {
-				found.OwnPrompts[w.Session.Name] = true
-			}
-		}
-		if programs := jobs.foreground(w.Session.PID); len(programs) > 0 {
-			found.Programs[w.Session.Name] = programs
 		}
 	}
 	return found, nil
@@ -299,12 +293,6 @@ func (j jobs) hasTerminal(ctx context.Context, pid int) (foreground.State, bool)
 		return p.Gone && p.Group == program.ForegroundGroup
 	})
 	return wrapper, !ending
-}
-
-// alone reports whether pid, a session's own shell, runs nothing in the
-// foreground of its terminal, so that a prompt there is its own.
-func (j jobs) alone(pid int) bool {
-	return len(childrenOnTheWay(j.children[pid], j.byPID.HavingTerminal(j.byPID[pid]))) == 0
 }
 
 // foreground is programs, by pid.

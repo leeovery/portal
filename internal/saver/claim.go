@@ -44,7 +44,7 @@ func (s *Saver) claim(ctx context.Context, idx *sessionindex.Index, l listing, r
 		}
 		if has, read := l.found.Foregrounds[live.Name]; read {
 			e, _ := idx.Lookup(live.Name)
-			last, settled := s.looks.settle(live.Name, e.Foreground.State, e.Foreground.Settled, has, l.found.OwnPrompts[live.Name], now)
+			last, settled := s.looks.settle(live.Name, e.Foreground.State, e.Foreground.Settled, has, now)
 			idx.RecordForeground(live.Name, last, settled)
 		}
 	}

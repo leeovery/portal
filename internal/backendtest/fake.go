@@ -95,8 +95,6 @@ type Fake struct {
 	foregrounds map[string]foreground.State
 	// jobs is what each session told of runs.
 	jobs map[string]foreground.Jobs
-	// nested are the sessions whose prompt is that of a shell started in one.
-	nested map[string]bool
 	// programDirs is the directory of each process FindWork may be asked of,
 	// by pid.
 	programDirs map[int]string
@@ -128,7 +126,6 @@ func New(sessions ...backend.Session) *Fake {
 		workDirs:    map[string]string{},
 		foregrounds: map[string]foreground.State{},
 		jobs:        map[string]foreground.Jobs{},
-		nested:      map[string]bool{},
 		programDirs: map[int]string{},
 		reported:    map[string][]string{},
 		refusing:    map[string]bool{},
@@ -305,21 +302,11 @@ func (f *Fake) SetProgramDir(pid int, dir string) {
 	f.programDirs[pid] = dir
 }
 
-// SetHasTerminal sets what FindWork finds with the session's terminal, a prompt
-// being its own shell's.
+// SetHasTerminal sets what FindWork finds with the session's terminal.
 func (f *Fake) SetHasTerminal(name string, has foreground.State) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.foregrounds[name] = has
-	delete(f.nested, name)
-}
-
-// SetNestedPrompt has FindWork find the session's terminal at the prompt of a
-// shell started in it.
-func (f *Fake) SetNestedPrompt(name string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.foregrounds[name], f.nested[name] = foreground.AtPrompt(), true
 }
 
 // SetJobs sets what a session runs that ending it would end, nothing until then.
@@ -649,8 +636,8 @@ func (f *Fake) WorkDir(ctx context.Context, name string) (string, error) {
 	return f.workDir(ctx, f.sessions[name]), nil
 }
 
-// FindWork returns what SetHasTerminal and SetForeground gave each of works, but
-// for a session just made, and a directory for each, leaving out one with none:
+// FindWork returns what SetHasTerminal gave each of works, but for a session just
+// made, and a directory for each, leaving out one with none:
 //   - the Dir of a session just made;
 //   - of any other whose Program is known, what SetProgramDir gave that, as
 //     the session's Dir spells it when that is the same directory;
@@ -663,7 +650,7 @@ func (f *Fake) FindWork(ctx context.Context, works []backend.Work) (backend.Foun
 	if err := f.record(Call{Op: OpFindWork}); err != nil {
 		return backend.Found{}, err
 	}
-	found := backend.Found{Dirs: map[string]string{}, Foregrounds: map[string]foreground.State{}, OwnPrompts: map[string]bool{}, Programs: map[string][]backend.Process{}}
+	found := backend.Found{Dirs: map[string]string{}, Foregrounds: map[string]foreground.State{}}
 	for _, w := range works {
 		var dir string
 		held, ok := f.sessions[w.Session.Name]
@@ -680,17 +667,8 @@ func (f *Fake) FindWork(ctx context.Context, works []backend.Work) (backend.Foun
 		if dir != "" {
 			found.Dirs[w.Session.Name] = dir
 		}
-		if zmx.JustMade(w.Session, f.now()) {
-			continue
-		}
-		if has, told := f.foregrounds[w.Session.Name]; told {
+		if has, told := f.foregrounds[w.Session.Name]; told && !zmx.JustMade(w.Session, f.now()) {
 			found.Foregrounds[w.Session.Name] = has
-			if has.Prompt && !f.nested[w.Session.Name] {
-				found.OwnPrompts[w.Session.Name] = true
-			}
-		}
-		if programs := f.programs[w.Session.Name]; len(programs) > 0 {
-			found.Programs[w.Session.Name] = slices.Clone(programs)
 		}
 	}
 	return found, nil

@@ -13,7 +13,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/hookowner"
 	"github.com/leeovery/portal/internal/hooks"
@@ -78,9 +77,9 @@ type Config struct {
 }
 
 // Saver runs the saver's polls. Between them it remembers, for its own run
-// alone, when each entry went missing, what the last poll found with each
-// session's terminal, and what each session's scrollback held
-// when last saved. It is not safe for concurrent use.
+// alone, when each entry went missing, since when each session has been
+// without the program it ran, and what each session's scrollback held when last
+// saved. It is not safe for concurrent use.
 type Saver struct {
 	backend    backend.Backend
 	dir        string
@@ -281,29 +280,12 @@ func (s *Saver) lookAt(ctx context.Context, l listing) backend.Found {
 	if err != nil {
 		logger.Debug("dirs-skipped", "op", "dirs-skipped", "detail", "what the sessions run can't be read", "error", err, "via", via)
 	}
-	s.nameReporters(l.answered, found)
 	if unread != nil {
 		logger.Debug("left-skipped", "op", "left-skipped", "detail", "the resume commands can't be read", "error", unread, "via", via)
-		found.Dirs = nil
-		return found
+		return backend.Found{Foregrounds: found.Foregrounds}
 	}
 	s.leavers.look(l, held, s.now)
 	return found
-}
-
-// nameReporters gives what found has with each session's terminal the program
-// there that reports what it is doing. With what they report unread, none does.
-func (s *Saver) nameReporters(sessions []backend.Session, found backend.Found) {
-	records, err := agents.Load(s.dir)
-	if err != nil {
-		logger.Debug("reporters-skipped", "op", "reporters-skipped", "error", err, "via", via)
-	}
-	for _, live := range sessions {
-		if has := found.Foregrounds[live.Name]; has.Program != "" {
-			has.Reporter = records.Reporter(live.Name, live.Created, live.PID, found.Programs[live.Name])
-			found.Foregrounds[live.Name] = has
-		}
-	}
 }
 
 // commit makes every decision on the index as read under the commit lock: the
