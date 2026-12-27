@@ -11,7 +11,6 @@ import (
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
-	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -194,7 +193,7 @@ func TestListCommand(t *testing.T) {
 		stateDir := stageList(t, fake, false)
 		lab, _ := fake.Held("claude-lab")
 		flint, _ := fake.Held("flint-dev")
-		npm := foreground.State{Program: "npm"}
+		npm := npmAs(thisProcess(t))
 		saveIndex(t, stateDir,
 			sessionindex.Entry{Name: "claude-lab", CreatedAt: lab.Created, PID: lab.PID, Foreground: npm},
 			sessionindex.Entry{Name: "flint-dev", CreatedAt: flint.Created, PID: flint.PID, Foreground: npm},
@@ -206,6 +205,26 @@ func TestListCommand(t *testing.T) {
 		want := "claude-lab    claude-lab    detached    /work/lab    running    2026-10-30T09:15:00Z    -    npm\n" +
 			"flint-dev    flint-dev    attached    /work/flint    working    2026-10-30T09:15:00Z    2026-11-02T18:30:00Z    npm\n" +
 			"old    old    detached    /work/old    asleep    2026-10-30T09:15:00Z    -    -\n"
+		if got := runList(t, "--long"); got != want {
+			t.Errorf("output = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("it names no program that has gone, heard or not, though the last look found it", func(t *testing.T) {
+		fake := twoSessions()
+		stateDir := stageList(t, fake, false)
+		lab, _ := fake.Held("claude-lab")
+		flint, _ := fake.Held("flint-dev")
+		gone := npmAs(endedProgram(t))
+		saveIndex(t, stateDir,
+			sessionindex.Entry{Name: "claude-lab", CreatedAt: lab.Created, PID: lab.PID, Foreground: gone},
+			sessionindex.Entry{Name: "flint-dev", CreatedAt: flint.Created, PID: flint.PID, Foreground: gone})
+		heard := heardRecord(programstatus.Working, joinCreated, backend.Process{PID: gone.PID, Started: gone.Started})
+		heard.Created, heard.PID = flint.Created, flint.PID
+		stageAgents(t, stateDir, agents.Records{"flint-dev": heard})
+
+		want := "claude-lab    claude-lab    detached    /work/lab" + neverOpened +
+			"flint-dev    flint-dev    attached    /work/flint" + openNow
 		if got := runList(t, "--long"); got != want {
 			t.Errorf("output = %q, want %q", got, want)
 		}

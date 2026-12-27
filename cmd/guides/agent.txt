@@ -21,7 +21,7 @@ are four spaces apart:
                     running, shell, asleep, or not answering
     6  started      when it was made, or last brought back, in UTC
     7  last used    when somebody last had it open, in UTC
-    8  program      the program in it, by name, a few seconds old at most
+    8  program      the program in it, by name, some seconds after it starts
 
 A program that reports nothing says running, and column 8 names it. It may be a build, a
 deploy, or an agent Portal can't hear, at work or waiting, so never take it for nothing

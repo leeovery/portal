@@ -265,7 +265,7 @@ func (j jobs) hasTerminal(ctx context.Context, pid int) (foreground.State, bool)
 		if err != nil {
 			return foreground.State{}, false
 		}
-		return foreground.Running(args.Argv), true
+		return foreground.Running(args.Argv, there[0].PID, there[0].Started), true
 	}
 	if j.byPID.HavingTerminal(program)[pid] {
 		return foreground.AtPrompt(), true

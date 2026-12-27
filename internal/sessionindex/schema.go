@@ -96,8 +96,9 @@ type Entry struct {
 	ScreenFile     string    `json:"screen_file,omitempty"`
 	Owed           bool      `json:"owed,omitempty"`
 	Asleep         Asleep    `json:"asleep,omitzero"`
-	// Foreground is what the saver last found with the terminal of the session
-	// of this creation, zero where it isn't known.
+	// Foreground is what the saver last found with the terminal of the session of
+	// this creation, zero where that isn't known. A program there may have gone
+	// since.
 	Foreground foreground.State `json:"foreground,omitzero"`
 
 	// unknown holds the members this version does not model, as a JSON

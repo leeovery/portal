@@ -52,7 +52,7 @@ func TestPoll_RecordsWhatHasASessionsTerminal(t *testing.T) {
 		w.assertForeground("web", npm)
 	})
 
-	// Then the flush, and the sessions with it, and a saver that finds it asleep.
+	// The flush follows, then the session's own end, and a saver that finds it asleep.
 	t.Run("a shutdown, which ends the program first, leaves the program", func(t *testing.T) {
 		p := newPrograms(t, "api")
 		p.fake.SetHasTerminal("api", agent)
@@ -100,6 +100,7 @@ func TestPoll_RecordsWhatHasASessionsTerminal(t *testing.T) {
 		p.assertForeground("api", foreground.AtPrompt())
 	})
 
+	// Nothing run there since would ever be named, were what is there not recorded.
 	t.Run("nor those that went at once, whose commands stand for good", func(t *testing.T) {
 		p := newPrograms(t, "api", "blog", "web")
 		p.fake.SetHasTerminal("api", agent)
@@ -109,5 +110,8 @@ func TestPoll_RecordsWhatHasASessionsTerminal(t *testing.T) {
 		p.pollFor(2 * dropWait)
 		p.assertCommands("api", "blog", "web")
 		p.assertForeground("api", foreground.AtPrompt())
+		p.fake.SetHasTerminal("api", npm)
+		p.after(5 * time.Second)
+		p.assertForeground("api", npm)
 	})
 }

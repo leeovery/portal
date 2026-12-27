@@ -133,8 +133,8 @@ func (idx *Index) RecordCwd(name, cwd string) {
 }
 
 // RecordForeground records what has the session's terminal. It changes only an
-// entry the session has, and logs at DEBUG, without the program's name, which is
-// its own to write.
+// entry the session has, and logs at DEBUG. The program's name isn't logged: a
+// program may write what it likes there.
 func (idx *Index) RecordForeground(name string, has foreground.State) {
 	i := idx.indexOf(name)
 	if i < 0 || idx.sessions[i].Foreground == has {

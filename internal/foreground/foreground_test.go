@@ -3,12 +3,21 @@ package foreground_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/sourceguardtest"
 )
 
 func TestRunning(t *testing.T) {
+	started := time.Date(2026, 12, 27, 9, 0, 0, 123456000, time.FixedZone("CET", 3600))
+	// wantOf is the process named name, and nothing of one with no name.
+	wantOf := func(name string) foreground.State {
+		if name == "" {
+			return foreground.State{}
+		}
+		return foreground.State{Program: name, PID: 77, Started: started.UTC()}
+	}
 	for _, tt := range []struct {
 		name string
 		argv []string
@@ -34,8 +43,8 @@ func TestRunning(t *testing.T) {
 		{"Portal's own helper", []string{"/opt/homebrew/bin/portal", "state", "hydrate"}, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			if got, want := foreground.Running(tt.argv), (foreground.State{Program: tt.want}); got != want {
-				t.Errorf("Running(%q) = %+v, want %+v", tt.argv, got, want)
+			if got := foreground.Running(tt.argv, 77, started); got != wantOf(tt.want) {
+				t.Errorf("Running(%q) = %+v, want %+v", tt.argv, got, wantOf(tt.want))
 			}
 		})
 	}

@@ -33,10 +33,9 @@ func readShownIndex() (shownIndex, error) {
 }
 
 // show joins a live session with the index: what every surface that names a
-// session shows of it. The entry counts for the session's own creation, and
-// for one a claim would take over, though that says nothing of what has the
-// session's terminal; a session recreated under the name shows its
-// name and no recorded dir.
+// session shows of it. The entry counts for the session's own creation, and for
+// one a claim would take over, though what had that one's terminal says nothing
+// of this. A session recreated under the name shows its name and no recorded dir.
 func (s shownIndex) show(live backend.Session) tui.Session {
 	if !live.Answered {
 		return s.showSilent(live.Name)

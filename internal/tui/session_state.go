@@ -85,7 +85,7 @@ func (s Session) state() sessionState {
 	return markStates[s.Doing.Mark]
 }
 
-// titleProgramCells is the room a program's name has in the title of the preview.
+// titleProgramCells is the most of a program's name the preview's title shows.
 const titleProgramCells = 20
 
 // word is the session's state in a word: the name of the program it runs, where

@@ -7,21 +7,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/harnesstest"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/zmxtest"
 )
 
-// awaitForeground waits for the saver to record want as what has name's terminal.
-func (w *bootWorld) awaitForeground(t *testing.T, name string, want foreground.State) {
+// awaitForeground waits for the saver to record program, or with none a shell at
+// its prompt, as what has name's terminal.
+func (w *bootWorld) awaitForeground(t *testing.T, name, program string) {
 	t.Helper()
 	var got sessionindex.Entry
 	if !harnesstest.PollUntil(t, dropSettle, 50*time.Millisecond, func() bool {
 		got, _ = w.entry(name)
-		return got.Foreground == want
+		return got.Foreground.Program == program && got.Foreground.Prompt == (program == "")
 	}) {
-		t.Fatalf("%s's foreground = %+v, want %+v\n--- portal.log ---\n%s", name, got.Foreground, want, w.log())
+		t.Fatalf("%s's foreground = %+v, want %q there\n--- portal.log ---\n%s", name, got.Foreground, program, w.log())
 	}
 }
 
@@ -37,15 +37,15 @@ func TestTheProgramASessionRunsIsNamedAgainstZmx(t *testing.T) {
 		return strings.Split(strings.TrimSpace(w.portal(t, "list", "--long")), "    ")
 	}
 
-	w.awaitForeground(t, name, foreground.AtPrompt())
+	w.awaitForeground(t, name, "")
 	client.Type(t, "/bin/sleep 1000\r")
-	w.awaitForeground(t, name, foreground.State{Program: "sleep"})
+	w.awaitForeground(t, name, "sleep")
 	if got := columns(); len(got) != 8 || got[4] != "running" || got[7] != "sleep" {
 		t.Errorf("portal list --long = %q, want it running sleep", got)
 	}
 
 	client.Type(t, "\x03")
-	w.awaitForeground(t, name, foreground.AtPrompt())
+	w.awaitForeground(t, name, "")
 	if got := columns(); len(got) != 8 || got[4] != "shell" || got[7] != "-" {
 		t.Errorf("portal list --long = %q, want it a shell", got)
 	}

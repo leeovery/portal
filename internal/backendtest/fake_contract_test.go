@@ -50,7 +50,7 @@ func (s fakeSubject) HoldWorkingIn(t *testing.T, name, dir string) backend.Sessi
 	held := s.Hold(t, name, backendtest.Answering)
 	s.f.SetWorkDir(name, dir)
 	s.f.SetForeground(name, backend.Process{PID: 5001, Started: held.Created})
-	s.f.SetHasTerminal(name, foreground.State{Program: "sleep"})
+	s.f.SetHasTerminal(name, foreground.State{Program: "sleep", PID: 5001, Started: held.Created})
 	return held
 }
 

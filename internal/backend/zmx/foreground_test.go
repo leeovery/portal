@@ -83,7 +83,10 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 	}
 	unread := run(leading(pid, pid, "2.1.0", ""), 0, "agent")
 	unread.Err = errors.New("EINVAL")
-	named := func(name string) foreground.State { return foreground.State{Program: name} }
+	// named is the program name, the process pid, seconds after the session.
+	named := func(name string, pid, seconds int) foreground.State {
+		return foreground.State{Program: name, PID: pid, Started: began.Add(time.Duration(seconds) * time.Second)}
+	}
 	for _, tt := range []struct {
 		name  string
 		procs []zmx.Process
@@ -91,24 +94,24 @@ func TestFindWork_WhatHasTheTerminal(t *testing.T) {
 		left bool
 		want foreground.State
 	}{
-		{name: "a program by its argv, not the kernel's name for it", want: named("agent"), procs: []zmx.Process{
+		{name: "a program by its argv, not the kernel's name for it", want: named("agent", inner, 1), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "2.1.0", ""), 1, "/opt/bin/agent", "--key", "hunter2"),
 		}},
-		{name: "one that wrote its whole command over argv[0]", want: named("npm"), procs: []zmx.Process{
+		{name: "one that wrote its whole command over argv[0]", want: named("npm", inner, 1), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "node", ""), 1, "npm run dev --token=hunter2", ""),
 		}},
 		{name: "a login shell at its prompt", want: foreground.AtPrompt(), procs: []zmx.Process{run(leading(pid, pid, "zsh", ""), 0, "-zsh")}},
-		{name: "the first of a pipeline, whatever its pid", want: named("make"), procs: []zmx.Process{
+		{name: "the first of a pipeline, whatever its pid", want: named("make", agent, 1), procs: []zmx.Process{
 			leading(pid, agent, "zsh", ""), run(child(inner, pid, agent, "tee", ""), 2, "tee", "log"), run(child(agent, pid, agent, "make", ""), 1, "make"),
 		}},
-		{name: "a script's program, not the script", want: named("vim"), procs: []zmx.Process{
+		{name: "a script's program, not the script", want: named("vim", agent, 2), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "/bin/bash", "./edit"), run(child(agent, inner, inner, "vim", ""), 2, "vim"),
 		}},
-		{name: "the outermost of a script's program and what its output is piped to", want: named("tee"), procs: []zmx.Process{
+		{name: "the outermost of a script's program and what its output is piped to", want: named("tee", agent+1, 3), procs: []zmx.Process{
 			leading(pid, inner, "zsh", ""), run(child(inner, pid, inner, "bash", ""), 1, "bash"), run(child(agent, inner, inner, "vim", ""), 2, "vim"),
 			run(child(agent+1, pid, inner, "tee", ""), 3, "tee"),
 		}},
-		{name: "a program, not the one it runs", want: named("npm"), procs: []zmx.Process{
+		{name: "a program, not the one it runs", want: named("npm", pid, 0), procs: []zmx.Process{
 			run(leading(pid, pid, "node", ""), 0, "npm"), run(child(inner, pid, pid, "node", ""), 1, "vite"),
 		}},
 		{name: "the shell a program is suspended under", want: foreground.AtPrompt(), procs: []zmx.Process{

@@ -1,11 +1,13 @@
 package cmd
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -14,6 +16,8 @@ import (
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/backendtest"
 	"github.com/leeovery/portal/internal/foreground"
+	"github.com/leeovery/portal/internal/harnesstest"
+	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/sessionindex"
 	"github.com/leeovery/portal/internal/state"
@@ -112,13 +116,36 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 	}
 }
 
+// npmAs is npm found with a session's terminal, the process p.
+func npmAs(p backend.Process) foreground.State {
+	return foreground.Running([]string{"npm"}, p.PID, p.Started)
+}
+
+// endedProgram is a program that ran and has gone.
+func endedProgram(t *testing.T) backend.Process {
+	t.Helper()
+	held, program := startProgram(t)
+	if err := held.Signal(held.PID(), syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	if !harnesstest.PollUntil(t, 10*time.Second, time.Millisecond, func() bool {
+		_, err := proctable.Read(program.PID)
+		return errors.Is(err, proctable.ErrGone)
+	}) {
+		t.Fatalf("process %d never ended", program.PID)
+	}
+	return program
+}
+
 // With no agent heard, a row says what the saver last found with its session's
-// terminal: of the session's own creation while it runs, and as it was left
-// after a stop.
+// terminal. While the session runs, that is only of its own creation and a
+// program that runs still. Once a stop has ended it, the program found stands.
 func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 	const pid = 4242
 	made := testBoot.Add(time.Hour)
-	npm := foreground.State{Program: "npm"}
+	here, gone := npmAs(thisProcess(t)), npmAs(endedProgram(t))
+	reused := here
+	reused.Started = reused.Started.Add(-time.Hour)
 	live := []backend.Session{{Name: "dock", Created: made, PID: pid, Dir: "/work"}}
 	entry := func(has foreground.State, by sessionindex.AsleepBy) sessionindex.Entry {
 		e := sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid, Foreground: has}
@@ -127,27 +154,36 @@ func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 		}
 		return e
 	}
-	another := entry(npm, "")
+	another := entry(here, "")
 	another.CreatedAt, another.Owed = made.Add(-time.Minute), true
 	running, shell, untold := agents.Doing{Mark: agents.Unheard, Program: "npm"}, agents.Doing{}, agents.Doing{Untold: true}
 
 	for name, tt := range map[string]struct {
 		live  []backend.Session
 		entry sessionindex.Entry
+		// heard is that the program found reported that it works.
+		heard bool
 		want  agents.Doing
 	}{
-		"running a program":                         {live, entry(npm, ""), running},
-		"at its prompt":                             {live, entry(foreground.AtPrompt(), ""), shell},
-		"running, never looked at":                  {live, entry(foreground.State{}, ""), untold},
-		"running, its entry an earlier creation's":  {live, another, untold},
-		"stopped running a program":                 {nil, entry(npm, sessionindex.AsleepByStop), running},
-		"stopped at its prompt":                     {nil, entry(foreground.AtPrompt(), sessionindex.AsleepByStop), shell},
-		"stopped, saved before Portal looked at it": {nil, entry(foreground.State{}, sessionindex.AsleepByStop), untold},
+		"running a program":                            {live: live, entry: entry(here, ""), want: running},
+		"its program gone since it was found":          {live: live, entry: entry(gone, ""), want: shell},
+		"its program heard, and gone":                  {live: live, entry: entry(gone, ""), heard: true, want: shell},
+		"its program's pid another's since":            {live: live, entry: entry(reused, ""), want: shell},
+		"at its prompt":                                {live: live, entry: entry(foreground.AtPrompt(), ""), want: shell},
+		"running, never looked at":                     {live: live, entry: entry(foreground.State{}, ""), want: untold},
+		"running, its entry an earlier creation's":     {live: live, entry: another, want: untold},
+		"stopped running a program, which ended first": {entry: entry(gone, sessionindex.AsleepByStop), want: running},
+		"stopped at its prompt":                        {entry: entry(foreground.AtPrompt(), sessionindex.AsleepByStop), want: shell},
+		"stopped, saved before Portal looked at it":    {entry: entry(foreground.State{}, sessionindex.AsleepByStop), want: untold},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fake := backendtest.New(tt.live...)
 			withBackendDeps(t, BackendDeps{Backend: fake})
-			seedIndex(t, tt.entry)
+			dir := seedIndex(t, tt.entry)
+			if tt.heard {
+				found := backend.Process{PID: tt.entry.Foreground.PID, Started: tt.entry.Foreground.Started}
+				stageAgents(t, dir, agents.Records{"dock": heardOf(made, pid, programstatus.Working, made, found)})
+			}
 			rows, err := pickerLister{ctx: t.Context(), b: fake}.ListSessions()
 			if err != nil || len(rows) != 1 {
 				t.Fatalf("ListSessions = %+v, %v; want one row", rows, err)

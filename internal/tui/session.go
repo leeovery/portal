@@ -37,8 +37,8 @@ type Session struct {
 	// terminal, and since when the session has been in the state its row shows. A
 	// snooze puts it in another, and a restart doesn't.
 	Doing agents.Doing
-	// Foreground is what was last found with the terminal of one that runs, which
-	// Doing goes by where no agent is heard: not known where nothing has looked.
+	// Foreground is what was last found with the terminal of a session that runs,
+	// not known where nothing has looked. Doing goes by it where no agent is heard.
 	Foreground foreground.State
 	// Asleep marks a saved session that isn't running, which is brought back
 	// as it is opened.

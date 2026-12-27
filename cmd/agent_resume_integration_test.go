@@ -195,6 +195,9 @@ func TestAgentEndedByAShutdownComesBackAgainstZmx(t *testing.T) {
 
 	a.ask(t, "exit")
 	w.awaitPolls(t, 3)
+	if got := strings.Split(strings.TrimSpace(w.portal(t, "list", "--long")), "    "); len(got) != 8 || got[4] != "shell" || got[7] != "-" {
+		t.Errorf("portal list --long = %q, want a shell once the agent has gone", got)
+	}
 	w.endSaver(t)
 	if e, _ := w.entry(a.session); e.Foreground.Program == "" || e.Foreground != ran.Foreground {
 		t.Errorf("the session is said to have run %+v, want the agent, %+v", e.Foreground, ran.Foreground)
@@ -204,6 +207,9 @@ func TestAgentEndedByAShutdownComesBackAgainstZmx(t *testing.T) {
 	w.assertStored(t, a.session, a.resumes(id))
 	w.portal(t, "list")
 	w.assertRunning(t)
+	picker := w.terminal(t, "open")
+	picker.awaitAfter(t, 0, "was running")
+	picker.typeIn(t, "q")
 	w.terminal(t, "open", a.session)
 	if got, in := a.conversation(t); got != id || in != moved {
 		t.Errorf("the agent came back in conversation %s in %q, want %s in %q", got, in, id, moved)

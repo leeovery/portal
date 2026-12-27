@@ -93,17 +93,21 @@ func TestDoingReadsTheProcessesRunning(t *testing.T) {
 	held := record(at(working, ""))
 	held.Program = backend.Process{PID: p.PID, Started: p.Started}
 	write(t, dir, agents.Records{session: held})
-	sessions, err := agents.In(dir).Read()
-	if err != nil {
-		t.Fatalf("Read = %v", err)
+	doing := func() agents.Doing {
+		t.Helper()
+		sessions, err := agents.In(dir).Read()
+		if err != nil {
+			t.Fatalf("Read = %v", err)
+		}
+		return sessions.Doing(session, created, sessionPID)
 	}
 
-	if got := sessions.Doing(session, created, sessionPID); got.Mark != agents.Working {
+	if got := doing(); got.Mark != agents.Working {
 		t.Errorf("Doing with its program running = %s, want working", got.Mark)
 	}
 	_ = child.Process.Kill()
 	_ = child.Wait()
-	if got := sessions.Doing(session, created, sessionPID); got != (agents.Doing{}) {
+	if got := doing(); got != (agents.Doing{}) {
 		t.Errorf("Doing with its program killed = %+v, want no agent", got)
 	}
 }

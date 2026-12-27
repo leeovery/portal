@@ -51,8 +51,8 @@ var marks = [...]Mark{
 	programstatus.Blocked: Asking, programstatus.Error: Asking, programstatus.Clear: Shell,
 }
 
-// Doing is what a session's agent is doing, and since when, zero with no agent,
-// or with Over what the session shows as.
+// Doing is what a session's agent is doing, and since when, zero with no agent.
+// Of Shows and Showed, it is what the session shows as.
 type Doing struct {
 	Mark  Mark
 	Since time.Time
@@ -62,10 +62,9 @@ type Doing struct {
 	Untold bool
 }
 
-// Over is what a session shows as, of which d is what its agent says and has what
-// was last found with its terminal: the agent's word wherever there is one. It
-// is the one rule of it, for every surface.
-func (d Doing) Over(has foreground.State) Doing {
+// over is what a session shows as: d, what its agent says, wherever there is
+// that, and otherwise has, what has its terminal.
+func (d Doing) over(has foreground.State) Doing {
 	switch {
 	case d.Mark != Shell:
 	case has.Program != "":

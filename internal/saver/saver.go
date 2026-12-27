@@ -116,10 +116,9 @@ func New(cfg Config) *Saver {
 // Otherwise it removes the resume command of each program that was left, and
 // saves the listed sessions' scrollback, outside the commit lock, then under it
 // claims each session that answers, records where it works and what has its
-// terminal, drops the entries
-// of sessions that ended, marking owed a restore those of a mass vanish
-// instead, names what was saved, and names no screen for a session found back
-// on its main one.
+// terminal, drops the entries of sessions that ended, marking owed a restore
+// those of a mass vanish instead, names what was saved, and names no screen for a
+// session found back on its main one.
 // What a drop or a replace dropped is forgotten before the lock goes. It
 // returns what it did, nothing when it fails. One ctx's end cuts short names
 // what it had saved, removes what that leaves unnamed and does nothing more,
@@ -233,8 +232,8 @@ type listing struct {
 	at, ended time.Time
 	names     map[string]bool
 	answered  []backend.Session
-	// found is the directory to record for each of answered, and what has its
-	// terminal: none for one whose recorded one stands.
+	// found is where each of answered works and what has its terminal, to record:
+	// none of either where what is recorded stands.
 	found backend.Found
 }
 

@@ -14,6 +14,7 @@ import (
 
 	"github.com/leeovery/portal/internal/backend"
 	"github.com/leeovery/portal/internal/fileutil"
+	"github.com/leeovery/portal/internal/foreground"
 	"github.com/leeovery/portal/internal/proctable"
 	"github.com/leeovery/portal/internal/programstatus"
 	"github.com/leeovery/portal/internal/state"
@@ -160,8 +161,9 @@ func Running() Processes { return Processes{Read: proctable.Read, List: proctabl
 func In(dir string) Judge { return Judge{dir: dir, Processes: Running()} }
 
 // Reading is the processes as one reading of the sessions, or one trace of what
-// they reported, judges by them. They are listed once at most, and only where a
-// process read alone can't say.
+// they reported, judges by them. Each is read once at most, and they are listed
+// once at most, only where a process read alone can't say. It is not safe for
+// concurrent use.
 type Reading struct {
 	read  func(pid int) (proctable.Process, error)
 	table func() (proctable.Table, error)
@@ -169,10 +171,27 @@ type Reading struct {
 
 // Reading begins one.
 func (procs Processes) Reading() *Reading {
-	return &Reading{read: procs.Read, table: sync.OnceValues(func() (proctable.Table, error) {
+	return &Reading{read: onceEach(procs.Read), table: sync.OnceValues(func() (proctable.Table, error) {
 		listed, err := procs.List()
 		return proctable.TableOf(listed), err
 	})}
+}
+
+// onceEach is read, asking for each pid the first time alone.
+func onceEach(read func(pid int) (proctable.Process, error)) func(pid int) (proctable.Process, error) {
+	type answer struct {
+		process proctable.Process
+		err     error
+	}
+	answers := map[int]answer{}
+	return func(pid int) (proctable.Process, error) {
+		a, asked := answers[pid]
+		if !asked {
+			a.process, a.err = read(pid)
+			answers[pid] = a
+		}
+		return a.process, a.err
+	}
 }
 
 // Read reads the states file, to judge each session by. What can't be read
@@ -230,6 +249,37 @@ func (s Sessions) Last(name string, created time.Time, pid int) Doing {
 		last = cmp.Or(last, s.judged(name, r, func(programstatus.Record) bool { return true }))
 	}
 	return last
+}
+
+// Shows is what a live session shows as: Doing, or with no agent heard what has
+// its terminal, has being what was last found there. With Showed it is the one
+// rule of that, for every surface.
+func (s Sessions) Shows(name string, created time.Time, pid int, has foreground.State) Doing {
+	doing := s.Doing(name, created, pid)
+	if doing.Mark != Shell {
+		return doing
+	}
+	return doing.over(s.Still(has))
+}
+
+// Showed is what a session showed as until it ended, by Last and what was last
+// found with its terminal, the program there having ended with it.
+func (s Sessions) Showed(name string, created time.Time, pid int, has foreground.State) Doing {
+	return s.Last(name, created, pid).over(has)
+}
+
+// Still is has, what was last found with a live session's terminal, as it holds
+// now: a shell once the program there has gone. One that can't be read stands.
+// It reads that process alone, so whether one that runs has the terminal yet is
+// left for the next look at the session to say.
+func (s Sessions) Still(has foreground.State) foreground.State {
+	if s.now == nil || has.Program == "" {
+		return has
+	}
+	if _, of := s.now.program(backend.Process{PID: has.PID, Started: has.Started}); of == gone {
+		return foreground.AtPrompt()
+	}
+	return has
 }
 
 // judged is what held says the agent of the session name does, stands telling

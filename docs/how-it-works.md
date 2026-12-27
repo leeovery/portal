@@ -71,13 +71,12 @@ A coding agent can report what it is doing to its terminal, in the escape sequen
 
 ### Programs Portal can't hear
 
-Most programs report nothing. A session running one shows `›` and the program's name, such as `npm` or `vim`. The daemon reads the name from the session's processes every few seconds, and keeps it in `state/sessions.json`, so a list can be that far behind.
+Most programs report nothing. A session running one shows `›` and the program's name, such as `npm` or `vim`. The daemon reads the name from the session's processes every few seconds, and keeps it in `state/sessions.json`, so a list can be that long in naming a new one. One that has ended goes from the list at once.
 
 - **It is the outermost program in the session's foreground**, the one a script or a pipeline started first, whatever that runs in turn. A shell counts for none: with nothing else there, the session is at its prompt and shows `$`.
 - **Only the name is kept, never the arguments**, which may hold a secret.
 - **A program Portal can't name shows `$`**, as one run by `sudo` does, and so does any session Portal has yet to look at.
 - **An agent's own reports always win.** Once Portal has heard from it, its session shows what it says.
-- **After you leave an agent with a [resume hook](resume.md)**, its session goes on showing its name until the hook goes, about 2 minutes. A shutdown ends an agent before its session, so Portal waits to see which it was.
 
 After a restart a session says `was running` or `was a shell` by the same record. One saved before Portal kept it says neither.
 

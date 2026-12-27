@@ -7,15 +7,19 @@ package foreground
 import (
 	"path"
 	"strings"
+	"time"
 
 	"github.com/leeovery/portal/internal/printable"
 )
 
 // State is what has a session's terminal. The zero State is not known, and no
-// State has both members.
+// State has both a Program and a Prompt.
 type State struct {
-	// Program is the name of the program there.
-	Program string `json:"program,omitempty"`
+	// Program is the name of the program there, and PID and Started its process,
+	// which tell whether it runs still.
+	Program string    `json:"program,omitempty"`
+	PID     int       `json:"pid,omitempty"`
+	Started time.Time `json:"started,omitzero"`
 	// Prompt is a shell there, running nothing.
 	Prompt bool `json:"prompt,omitempty"`
 }
@@ -23,12 +27,18 @@ type State struct {
 // AtPrompt is a shell at its prompt.
 func AtPrompt() State { return State{Prompt: true} }
 
-// Running is the program exec'd with argv, not known for one that names nothing.
-func Running(argv []string) State {
+// Running is the program exec'd with argv, the process pid started at started:
+// not known for one that names nothing. Started is kept in UTC, so a State read
+// back from a file is == to the one written.
+func Running(argv []string, pid int, started time.Time) State {
 	if len(argv) == 0 {
 		return State{}
 	}
-	return State{Program: nameIn(argv[0])}
+	name := nameIn(argv[0])
+	if name == "" {
+		return State{}
+	}
+	return State{Program: name, PID: pid, Started: started.UTC().Round(0)}
 }
 
 const (
