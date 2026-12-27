@@ -22,6 +22,7 @@ This page shows where to look when Portal doesn't do what you expect. It starts 
 - **Sessions missing after a reboot:** search the logs; see [After a reboot](#after-a-reboot). [What comes back, and what doesn't](how-it-works.md#what-comes-back-and-what-doesnt) has the rules.
 - **`x /term` opens the picker though one session matches:** only its project or its group does, or Portal couldn't read your labels. See [Searching your sessions](sessions.md#searching-your-sessions).
 - **A resume command gone:** the log holds it; see [Getting a removed command back](#getting-a-removed-command-back).
+- **Claude Code's prompt scrolls away as you scroll:** it has left full screen; see [Claude Code leaves full screen](#claude-code-leaves-full-screen).
 - **Stale hooks or projects:** run `xctl doctor --fix`; see [`doctor --fix`](#doctor---fix). It deletes every log from before today, so search the logs for anything you've lost first.
 - **Portal stops, naming two directories:** a state directory belongs to one zmx directory. See [The zmx directory](how-it-works.md#the-zmx-directory).
 - **`Alt+D` types `∂` on macOS:** the terminal must send Option as Alt; see [macOS](sessions.md#macos).
@@ -74,6 +75,13 @@ It had no resume command when it woke. `xctl hook list` shows the sessions that 
   `not inside a Portal session` is for an agent started outside one, and needs nothing. For the rest, see [An agent's conversations](resume.md#an-agents-conversations).
 
 If the command ran and ended at once, the session is at a shell too, with what the command said above it.
+
+## Claude Code leaves full screen
+
+Its prompt stays at the foot in full screen, and scrolls away with the rest in its classic renderer. It starts in the classic one after a start it takes for a crash. A session snoozed or killed within 10 seconds of Claude Code first drawing its screen counts as one, and after two in a row it stays in the classic renderer on this computer. [Its docs](https://code.claude.com/docs/en/fullscreen) say how it counts.
+
+- **To get full screen back,** type `/tui fullscreen` in the session. Claude Code restarts and resumes the conversation.
+- **To keep it,** set `CLAUDE_CODE_NO_FLICKER=1` in your shell's profile. Claude Code then always starts in full screen, in sessions you open from a new shell. If full screen itself ever fails, `/tui default` leaves it.
 
 ## A mark is wrong or missing
 
