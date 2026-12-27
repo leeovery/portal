@@ -107,24 +107,6 @@ func (r Records) Of(name string, created time.Time, pid int) (Record, bool) {
 	return held, true
 }
 
-// Reporter is the program that reports for the session name, created at created
-// and running pid, where it is among there, those with the session's terminal:
-// the last to report that is, and zero with none.
-func (r Records) Reporter(name string, created time.Time, pid int, there []backend.Process) foreground.Process {
-	held, ok := r.Of(name, created, pid)
-	if !ok {
-		return foreground.Process{}
-	}
-	for _, reported := range append([]Record{held}, held.Behind...) {
-		for _, program := range reported.Programs() {
-			if slices.ContainsFunc(there, program.Same) {
-				return foreground.ProcessOf(program.PID, program.Started)
-			}
-		}
-	}
-	return foreground.Process{}
-}
-
 type states struct {
 	Version  int     `json:"version"`
 	Sessions Records `json:"sessions"`
@@ -294,15 +276,13 @@ func (s Sessions) Shows(name string, created time.Time, pid int, has foreground.
 
 // Showed is what a session showed as until it ended: what its agent was last
 // known to be doing, as Last has it, or with none has, what had settled at its
-// terminal, the program there having ended with it. A prompt there, or a program
-// that neither reported nor had the one that did beside it, is later than what
-// the agent said, all but how its work ended.
+// terminal, the program there having ended with it. A prompt there is later than
+// what the agent said, and so is a program that started after the agent last
+// spoke, all but how its work ended. One that started before is the agent, or
+// what runs it, as a script does.
 func (s Sessions) Showed(name string, created time.Time, pid int, has foreground.State) Doing {
 	return s.last(name, created, pid, func(r Record) bool {
-		return has == foreground.State{} || slices.ContainsFunc(r.Programs(), func(p backend.Process) bool {
-			reported := foreground.ProcessOf(p.PID, p.Started)
-			return reported == has.Process() || reported == has.Reporter
-		})
+		return !has.Prompt && slices.ContainsFunc(r.Said, func(said programstatus.Record) bool { return !has.Started.After(said.At) })
 	}).over(has)
 }
 
@@ -317,7 +297,7 @@ func (s Sessions) Still(pid int, has foreground.State) foreground.State {
 	if s.now == nil || has.Program == "" {
 		return has
 	}
-	named, of := s.now.process(backend.Process(has.Process()))
+	named, of := s.now.process(backend.Process{PID: has.PID, Started: has.Started})
 	switch {
 	case of == untold:
 		return has

@@ -139,7 +139,7 @@ The long form is for scripts and agents to read too. Its columns are four spaces
 | 2. Label | Its [label](sessions.md#labels), or its name when it has none |
 | 3. Terminal | `attached` while a terminal has it open, else `detached`. `-` for a session that isn't answering |
 | 4. Folder | The directory Portal made it in, or the one its work was last in when Portal didn't make it |
-| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, `finished` or `idle`. `running` for a program that says nothing, such as a build or an agent Portal can't hear. `shell` at its prompt, or where Portal can't tell what it runs, as under `sudo` or before its first look: no proof that nothing is going on. `asleep` for a [sleeping session](sessions.md#sleeping-sessions), and `not answering` for one that doesn't answer Portal |
+| 5. State | What its [agent says it is doing](how-it-works.md#hearing-agents): `working`, `asking`, `finished` or `idle`. `running` for a program that says nothing, such as a build or an agent Portal can't hear. `shell` at its prompt, or where Portal can't tell what it runs, as with `top` or anything under `sudo`, or before its first look: no proof that nothing is going on. `asleep` for a [sleeping session](sessions.md#sleeping-sessions), and `not answering` for one that doesn't answer Portal |
 | 6. Started | When it was made, or last brought back. `-` for one not answering |
 | 7. Last used | When a terminal last opened or left it: the moment of the listing while one has it open |
 | 8. Program | The name of the [program in it](how-it-works.md#programs-portal-cant-hear), such as `npm`, whatever its state. `-` at a prompt, where Portal can't tell, and for a session that is asleep |
