@@ -42,7 +42,7 @@ func isActionableKey(msg tea.KeyPressMsg) bool {
 func (m *Model) setFlash(text string) tea.Cmd { return m.raiseFlash(bandWarning, notice{text: text}) }
 
 // setDoneFlash is setFlash for what warns of nothing: what was done.
-func (m *Model) setDoneFlash(done notice) tea.Cmd { return m.raiseFlash(bandDone, done) }
+func (m *Model) setDoneFlash(done notice) tea.Cmd { return m.raiseFlash(bandInfo, done) }
 
 func (m *Model) raiseFlash(role noticeBandRole, said notice) tea.Cmd {
 	m.flashGen++

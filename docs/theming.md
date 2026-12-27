@@ -251,12 +251,12 @@ one means knowing what the colour signifies.
 
 | Token | Role |
 |---|---|
-| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the `?` key, group headings, the mark of a session picked, a focused field's label, the active page dot, the loading bar. |
+| `accent.primary` | The primary accent, and the most used. The cursor, the selector bar, the `?` key, group headings, the mark of a session picked, a focused field's label and box, the bar of a notice that warns of nothing, the active page dot, the loading bar. |
 | `accent.key` | The keys named in the footer, the help and the cards, but for `?`. |
 | `accent.mode` | The preview's frame and its `◉ preview`, and something under way: a working session, the loading step in progress. |
-| `accent.attention` | The warm one. A session asking you something, what you type to filter by and what matched, how many sessions are hidden, a notice's bar, the `⚠` warning glyph. What matched is drawn on the selected row too, so tune this value against `bg.selection` as well as `canvas`. |
+| `accent.attention` | The warm one. A session asking you something, what you type to filter by and what matched, how many sessions are hidden, a warning's bar, the `⚠` warning glyph, a box being typed in. What matched is drawn on the selected row too, so tune this value against `bg.selection` as well as `canvas`. |
 | `state.positive` | Live and finished. The `●` of a session open in a terminal, a session whose agent has finished, a loading step ticked off. |
-| `state.destructive` | Kill and delete, the `▲` marker, a loading step that failed. |
+| `state.destructive` | Kill and delete, the `▲` marker, a loading step that failed, why the sessions you picked didn't open. |
 
 ### Surfaces
 
@@ -265,7 +265,7 @@ Backgrounds, the one border role, and the text that sits on a tint.
 | Token | Role |
 |---|---|
 | `canvas` | The backdrop Portal paints on every cell, window gutter included. This is the value that makes a theme light or dark, and every other role is chosen to read against it. |
-| `bg.selection` | The tint behind the selected row, the order in use, and some notices. |
+| `bg.selection` | The tint behind the selected row, the order in use, and a notice that warns of nothing. |
 | `bg.attention` | The band behind a warning flash. |
 | `bg.subtle` | A low neutral fill — the unfilled part of the loading bar. Nothing is drawn on top of it. |
 | `border` | One role for every rule and frame: the title rule, the footer rule, modal panel frames, and edit-modal chips. |

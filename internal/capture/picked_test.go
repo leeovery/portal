@@ -76,6 +76,26 @@ var ages = map[string]int{
 
 func ofTheAge(diff difference, ends int) bool { return diff.col > ends-4 && diff.col <= ends+1 }
 
+// rebanded are those with a band that warns of nothing, whose colours have since gone back
+// to 1.1.5's, by the row it is on, from 1. Its text stays as it was, and its golden frame
+// alone holds its colours.
+var rebanded = map[string]int{"sessions-one-group": 5, "sessions-snoozed": 5, "sessions-restarted": 5}
+
+func ofTheNewBand(diff difference, band int) bool {
+	return diff.row == band && diff.drawn.glyph == diff.frame.glyph
+}
+
+// reboxed are the cards whose boxes have since gone back to 1.1.5's, the outline of each
+// light however it stands, and its text and the title in the tokens they had. What they
+// say stays as it was, and their golden frames alone hold their colours.
+var reboxed = []string{"project-card", "group-card"}
+
+var light = strings.NewReplacer("┏", "┌", "┓", "┐", "┗", "└", "┛", "┘", "━", "─", "┃", "│")
+
+func ofTheNewBoxes(diff difference) bool {
+	return diff.drawn.glyph == light.Replace(diff.frame.glyph) && diff.drawn.bg == diff.frame.bg
+}
+
 func TestEachScreenIsAsItWasPicked(t *testing.T) {
 	result, rejection, found := theme.NewSilentLoader().LoadBuiltin(pickedThemeSlug)
 	if !found || rejection != nil {
@@ -101,6 +121,12 @@ func TestEachScreenIsAsItWasPicked(t *testing.T) {
 			if title, ok := reframed[name]; ok {
 				mode := colourOf(result.Theme.AccentMode.Color())
 				diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofTheNewFrame(diff, title, mode) })
+			}
+			if band, ok := rebanded[name]; ok {
+				diffs = slices.DeleteFunc(diffs, func(diff difference) bool { return ofTheNewBand(diff, band) })
+			}
+			if slices.Contains(reboxed, name) {
+				diffs = slices.DeleteFunc(diffs, ofTheNewBoxes)
 			}
 			if len(diffs) > 0 {
 				t.Error(describe(d.Stem(), diffs))

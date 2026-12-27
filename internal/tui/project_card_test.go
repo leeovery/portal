@@ -10,7 +10,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/project"
 	"github.com/leeovery/portal/internal/theme"
@@ -208,60 +207,154 @@ func labelSegment(t *testing.T, content, label string) string {
 	return ""
 }
 
+// Its colour alone says how a box stands, as 1.1.5's did: grey at rest, the primary
+// accent for the one the keys are for, the attention one while it is typed in. The group
+// chosen is told from the others while the keys are elsewhere.
 func TestTheProjectCardMarksWhatTheKeysAreForByItsOutlineNeverAFill(t *testing.T) {
-	heavy := string(lipgloss.ThickBorder().TopLeft[0:]) // ┏
+	type boxes map[string]func(theme.Theme) theme.Token
 	for name, tt := range map[string]struct {
 		keys []tea.KeyPressMsg
-		// boxes are what stands in a heavy box, in order.
-		boxes []string
+		// told are the boxes not at rest, by what is in them.
+		told  boxes
 		label string
 	}{
-		"the name":             {boxes: []string{"relay", "orchard"}, label: editLabelName},
-		"an alias":             {keys: []tea.KeyPressMsg{keyTab, keyLeft}, boxes: []string{"rl", "orchard"}, label: editLabelAliases},
-		"the slot for another": {keys: []tea.KeyPressMsg{keyTab}, boxes: []string{editAddSlot, "orchard"}, label: editLabelAliases},
-		"the group":            {keys: []tea.KeyPressMsg{keyTab, keyTab}, boxes: []string{"orchard"}, label: editLabelGroup},
-		"a name typed":         {keys: []tea.KeyPressMsg{keyEnter}, boxes: []string{"relay" + cursorBlock, "orchard"}, label: editLabelName},
+		"the name":             {told: boxes{"relay": accentPrimary, "orchard": textMuted}, label: editLabelName},
+		"an alias":             {keys: []tea.KeyPressMsg{keyTab, keyLeft}, told: boxes{"rl": accentPrimary, "orchard": textMuted}, label: editLabelAliases},
+		"the slot for another": {keys: []tea.KeyPressMsg{keyTab}, told: boxes{editAddSlot: accentPrimary, "orchard": textMuted}, label: editLabelAliases},
+		"the group":            {keys: []tea.KeyPressMsg{keyTab, keyTab}, told: boxes{"orchard": accentPrimary}, label: editLabelGroup},
+		"a name typed":         {keys: []tea.KeyPressMsg{keyEnter}, told: boxes{"relay" + cursorBlock: accentAttention, "orchard": textMuted}, label: editLabelName},
 	} {
 		t.Run(name, func(t *testing.T) {
-			for _, colourless := range []bool{false, true} {
-				aliases := &smAliasEditor{aliases: map[string]string{"rl": "/code/harbour/relay"}}
-				m := cardOn(t, &memoryProjects{catalog: groupedCatalog()}, "relay", WithAliasEditor(aliases), WithColourless(colourless))
-				m, _ = pressKeys(m, tt.keys...)
-				view := m.viewProjectCard()
+			aliases := &smAliasEditor{aliases: map[string]string{"rl": "/code/harbour/relay"}}
+			m := cardOn(t, &memoryProjects{catalog: groupedCatalog()}, "relay", WithAliasEditor(aliases))
+			m, _ = pressKeys(m, tt.keys...)
+			view, th := m.viewProjectCard(), m.themeState.active
 
-				if got := heavyBoxes(ansi.Strip(view)); !slices.Equal(got, tt.boxes) {
-					t.Errorf("colourless %v: heavy boxes round %q, want %q:\n%s", colourless, got, tt.boxes, ansi.Strip(view))
+			drawn := boxesIn(t, view)
+			if len(drawn) < len(tt.told)+1 {
+				t.Fatalf("found %d boxes in:\n%s", len(drawn), ansi.Strip(view))
+			}
+			told := map[string]bool{}
+			for _, box := range drawn {
+				want := tt.told[box.text]
+				told[box.text] = want != nil
+				if want == nil {
+					want = borderInk
 				}
-				if colourless {
-					continue
+				if !strings.Contains(box.edge, tokenFgSeq(t, want(th))) {
+					t.Errorf("the outline of %q isn't in %s:\n%q", box.text, want(th).Value, box.edge)
 				}
-				th := m.themeState.active
-				for _, fill := range []theme.Token{th.BgSelection, th.BgSubtle, th.BgAttention} {
-					if strings.Contains(view, tokenBgSeq(t, fill)) {
-						t.Errorf("the card is filled, want outlines alone (%s)", heavy)
-					}
+			}
+			for text := range tt.told {
+				if !told[text] {
+					t.Errorf("no box holds %q:\n%s", text, ansi.Strip(view))
 				}
-				for _, label := range []string{editLabelName, editLabelAliases, editLabelGroup} {
-					accented := strings.Contains(labelSegment(t, view, label), tokenFgSeq(t, th.AccentPrimary))
-					if want := label == tt.label; accented != want {
-						t.Errorf("%s accented: %v, want %v", label, accented, want)
-					}
+			}
+			if strings.ContainsAny(ansi.Strip(view), "┏┃") {
+				t.Errorf("a box is drawn heavy:\n%s", ansi.Strip(view))
+			}
+			for _, fill := range []theme.Token{th.BgSelection, th.BgSubtle, th.BgAttention} {
+				if strings.Contains(view, tokenBgSeq(t, fill)) {
+					t.Error("the card is filled, want outlines alone")
+				}
+			}
+			for _, label := range []string{editLabelName, editLabelAliases, editLabelGroup} {
+				accented := strings.Contains(labelSegment(t, view, label), tokenFgSeq(t, th.AccentPrimary))
+				if want := label == tt.label; accented != want {
+					t.Errorf("%s accented: %v, want %v", label, accented, want)
 				}
 			}
 		})
 	}
 }
 
-// heavyBoxes is the text in each box drawn heavy.
-func heavyBoxes(view string) []string {
-	var found []string
+// Without colour a mark in the box says what its outline does with it, and the cursor
+// marks one typed in, no box coming to a different size.
+func TestABoxIsToldFromOneAtRestWithoutColour(t *testing.T) {
+	for name, tt := range map[string]struct {
+		keys []tea.KeyPressMsg
+		says []string
+	}{
+		"the name":             {says: []string{"│▌relay ", "│ rl │", "│●orchard │", "│ harbour │"}},
+		"an alias":             {keys: []tea.KeyPressMsg{keyTab, keyLeft}, says: []string{"│ relay ", "│▌rl │", "│●orchard │"}},
+		"the slot for another": {keys: []tea.KeyPressMsg{keyTab}, says: []string{"│ rl │ │▌+ add │", "│●orchard │"}},
+		"the group":            {keys: []tea.KeyPressMsg{keyTab, keyTab}, says: []string{"│ relay ", "│▌orchard │", "│ harbour │"}},
+		"a name typed":         {keys: []tea.KeyPressMsg{keyEnter}, says: []string{"│ relay█ ", "│●orchard │"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			aliases := &smAliasEditor{aliases: map[string]string{"rl": "/code/harbour/relay"}}
+			m := cardOn(t, &memoryProjects{catalog: groupedCatalog()}, "relay", WithAliasEditor(aliases))
+			m, _ = pressKeys(m, tt.keys...)
+			coloured := ansi.Strip(m.viewProjectCard())
+			m.colourless = true
+			view := ansi.Strip(m.viewProjectCard())
+			for _, want := range tt.says {
+				if !strings.Contains(view, want) {
+					t.Errorf("without colour the card doesn't show %q:\n%s", want, view)
+				}
+			}
+			if unmarked := strings.NewReplacer("│▌", "│ ", "│●", "│ ").Replace(view); unmarked != coloured {
+				t.Errorf("without colour the card is:\n%s\nwant but for its marks:\n%s", view, coloured)
+			}
+		})
+	}
+}
+
+// 1.1.5's tokens: what is in a box is plain text.primary however it stands, and a title
+// is text.primary in bold, what it is of in text.muted.
+func TestTheProjectCardsTextIsInTheTokensItHad(t *testing.T) {
+	aliases := &smAliasEditor{aliases: map[string]string{"rl": "/code/harbour/relay"}}
+	m := cardOn(t, &memoryProjects{catalog: groupedCatalog()}, "relay", WithAliasEditor(aliases))
+	th, view := m.themeState.active, m.viewProjectCard()
+	for _, want := range []string{
+		headerStyle(th.TextPrimary, th, false).Render("relay"),
+		headerStyle(th.TextPrimary, th, false).Render("rl"),
+		headerStyle(th.TextPrimary, th, false).Render("harbour"),
+		headerStyle(th.TextPrimary, th, false).Render("orchard"),
+		headerStyle(th.TextPrimary, th, false).Bold(true).Render(projectCardTitle) + headerStyle(th.TextMuted, th, false).Render("relay"),
+	} {
+		if !strings.Contains(view, want) {
+			t.Errorf("the card doesn't hold %q:\n%s", want, ansi.Strip(view))
+		}
+	}
+	if m, _ = pressKeys(m, keyEnter); !strings.Contains(m.viewProjectCard(), headerStyle(th.TextPrimary, th, false).Render("relay")+headerStyle(th.AccentAttention, th, false).Bold(true).Render(cursorBlock)) {
+		t.Errorf("its name typed is not plain text.primary:\n%q", m.viewProjectCard())
+	}
+}
+
+// drawnBox is a box in a card: what it holds, and the escape its left edge is drawn under.
+type drawnBox struct{ text, edge string }
+
+// boxesIn are the boxes in view, a card, whose own edges aren't among them.
+func boxesIn(t *testing.T, view string) []drawnBox {
+	t.Helper()
+	var found []drawnBox
 	for line := range strings.SplitSeq(view, "\n") {
-		parts := strings.Split(line, "┃")
-		for i := 1; i < len(parts); i += 2 {
-			found = append(found, strings.TrimSpace(parts[i]))
+		parts := strings.Split(line, "│")
+		for i := 1; i+2 < len(parts)-1; i += 2 {
+			at := strings.LastIndex(parts[i], "\x1b[")
+			found = append(found, drawnBox{text: strings.TrimSpace(ansi.Strip(parts[i+1])), edge: parts[i][at:]})
 		}
 	}
 	return found
+}
+
+// toldBoxes is the text in each box of m's card that isn't at rest, in order.
+func toldBoxes(m Model) []string {
+	m.colourless = true
+	var told []string
+	for line := range strings.SplitSeq(drawn(m), "\n") {
+		for part := range strings.SplitSeq(line, "│") {
+			text, marked := strings.CutPrefix(part, boxFocusedMark)
+			if chosen, is := strings.CutPrefix(text, boxChosenMark); is {
+				text, marked = chosen, true
+			}
+			if marked || strings.Contains(part, cursorBlock) {
+				told = append(told, strings.TrimSpace(text))
+			}
+		}
+	}
+	return told
 }
 
 func TestTheProjectCardSaysItIsBeingTypedInOnlyWhileItIs(t *testing.T) {

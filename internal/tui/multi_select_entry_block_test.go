@@ -1,10 +1,13 @@
 package tui
 
 import (
+	"cmp"
+	"errors"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/spawn"
 )
 
@@ -99,21 +102,61 @@ func TestMultiSelectEntryBlock_FlashClearsOnNextActionableKey(t *testing.T) {
 	}
 }
 
-func TestMultiSelectEntryBlock_FlashStandsOverTheTerminalsBand(t *testing.T) {
-	m := unsupportedResolvedModel(t, appleTerminalIdentity())
+// The flash doesn't name the terminal, so the band that does stands under it, as 1.1.5
+// had them on two rows, each its own warning.
+func TestMultiSelectEntryBlock_NamedTwoRowCoRender(t *testing.T) {
+	m := resizedTo(t, unsupportedResolvedModel(t, appleTerminalIdentity()), 120, 40)
 	standing := bandText(m)
 	if !strings.Contains(standing, "unsupported terminal — Apple Terminal · com.apple.Terminal") || !strings.Contains(standing, "see docs") {
 		t.Fatalf("the band reads %q, want the terminal named beside where to read of it", standing)
 	}
 
 	m = pressSession(t, m, pressM)
-	if got := bandText(m); !strings.Contains(got, "multi-select isn't available on this terminal") || strings.Contains(got, "Apple Terminal") {
-		t.Errorf("the band reads %q, want the flash in its place", got)
+	rows := strings.Split(ansi.Strip(m.renderSessionBandSlot()), "\n")
+	if len(rows) != 4 || !strings.Contains(rows[0], "⚠ multi-select isn't available on this terminal") || strings.Contains(rows[0], "Apple Terminal") ||
+		strings.TrimSpace(rows[1]) != "" || flattenNoticeBand(rows[2]) != standing || strings.TrimSpace(rows[3]) != "" {
+		t.Errorf("m has the bands\n%s\nwant the flash, then %q, a blank under each", strings.Join(rows, "\n"), standing)
 	}
 
 	m.clearFlash()
-	if got := bandText(m); got != standing {
-		t.Errorf("the band reads %q once the flash has gone, want %q back", got, standing)
+	if got := flattenNoticeBand(m.renderSessionBandSlot()); got != standing {
+		t.Errorf("the bands read %q once the flash has gone, want %q alone", got, standing)
+	}
+}
+
+// The terminal's band stands under what passes only where it would stand itself, and
+// where the two leave the list its room.
+func TestTheTerminalsBandUnderWhatPasses(t *testing.T) {
+	unsupported := func(m *Model) {
+		m.detectIdentity, m.detectResolution, m.detectResolved = appleTerminalIdentity(), spawn.ResolutionUnsupported, true
+	}
+	flash := func(m *Model) { m.setFlash("a flash") }
+	for name, tt := range map[string]struct {
+		has    []func(*Model)
+		height int
+		both   bool
+	}{
+		"a flash":                        {has: []func(*Model){flash}, both: true},
+		"a failure":                      {has: []func(*Model){func(m *Model) { m.failures.add(errors.New("a failure")) }}, both: true},
+		"picking":                        {has: []func(*Model){flash, func(m *Model) { m.multiSelectMode = true }}},
+		"start-up warnings":              {has: []func(*Model){flash, func(m *Model) { m.bufferedWarnings = []BootstrapWarning{{Lines: []string{"a warning"}}} }}},
+		"one opening":                    {has: []func(*Model){flash, func(m *Model) { m.opening.name, m.opening.said = "portal-abc", true }}},
+		"the least screen that has both": {has: []func(*Model){flash}, height: 17, both: true},
+		"a screen too short for both":    {has: []func(*Model){flash}, height: 16},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := resizedTo(t, byGroupWithoutGroups(t), 120, cmp.Or(tt.height, 40))
+			unsupported(&m)
+			for _, has := range tt.has {
+				has(&m)
+			}
+			if got := strings.Contains(flattenNoticeBand(m.renderSessionBandSlot()), "Apple Terminal"); got != tt.both {
+				t.Errorf("the terminal is named %v, want %v:\n%s", got, tt.both, ansi.Strip(m.renderSessionBandSlot()))
+			}
+			if shared, bands := m.sharedRows(), m.sessionBandHeight(); tt.both && shared-bands < listFloor {
+				t.Errorf("%d rows of bands leave the list %d", bands, shared-bands)
+			}
+		})
 	}
 }
 

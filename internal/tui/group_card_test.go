@@ -61,7 +61,7 @@ func TestAGroupIsNamedThenItsCardOpensForItsFolders(t *testing.T) {
 		t.Errorf("being made, the card is:\n%s", drawn(m))
 	}
 	m = settledAll(t, m, make)
-	if got := heavyBoxes(drawn(m)); !strings.Contains(says(m), "Edit group Acme & Co") || !slices.Equal(got, []string{editAddSlot}) {
+	if got := toldBoxes(m); !strings.Contains(says(m), "Edit group Acme & Co") || !slices.Equal(got, []string{editAddSlot}) {
 		t.Errorf("made, the keys are for %q in:\n%s", got, drawn(m))
 	}
 	if want := []string{"add Acme & Co"}; !slices.Equal(s.store.changes(), want) {
@@ -120,7 +120,7 @@ func TestAGroupIsRenamed(t *testing.T) {
 	s := groupsStage()
 	m := emptied(t, does(t, s.openHarbour(t), keyEnter))
 	m, rename := pressKeys(m, entering("Harbour")...)
-	if view := says(m); !strings.Contains(view, "Edit group harbour ") || !strings.Contains(view, "┃ Harbour ") || strings.Contains(view, "⏎") {
+	if view := says(m); !strings.Contains(view, "Edit group harbour ") || !strings.Contains(view, "│ Harbour ") || strings.Contains(view, "⏎") {
 		t.Errorf("before it is stored the card is:\n%s", drawn(m))
 	}
 	m = settledAll(t, m, rename)
@@ -232,11 +232,11 @@ func harbourWith(folders ...string) cardStage {
 func TestAFolderIsUnlinkedAndTheKeysGoToTheNext(t *testing.T) {
 	s := harbourWith("a", "b", "c")
 	m := does(t, s.openHarbour(t), keyTab, keyLeft, keyLeft)
-	if got := heavyBoxes(drawn(m)); !slices.Equal(got, []string{"~/code/b"}) {
+	if got := toldBoxes(m); !slices.Equal(got, []string{"~/code/b"}) {
 		t.Fatalf("the keys are for %q, want b", got)
 	}
 	m, unlink := pressKeys(m, press('x'))
-	if got := heavyBoxes(drawn(m)); !slices.Equal(got, []string{"~/code/c"}) || strings.Contains(drawn(m), "~/code/b") {
+	if got := toldBoxes(m); !slices.Equal(got, []string{"~/code/c"}) || strings.Contains(drawn(m), "~/code/b") {
 		t.Errorf("unlinked, the keys are for %q, want c, and b gone:\n%s", got, drawn(m))
 	}
 	settledAll(t, m, unlink)
@@ -251,8 +251,8 @@ func TestAFolderUnlinkedElsewhereLeavesTheKeysForNoOther(t *testing.T) {
 	m := does(t, s.openHarbour(t), keyTab, keyLeft, keyLeft)
 	s.store.catalog = s.store.catalog.FolderMoved(cardHome+"/code/b", "harbour", "", project.SpelledDirKey)
 	m = s.read(t, m)
-	if m = does(t, m, press('x')); len(s.store.changes()) != 0 || !slices.Equal(heavyBoxes(drawn(m)), []string{editAddSlot}) {
-		t.Errorf("x stored %q, the keys now for %q", s.store.changes(), heavyBoxes(drawn(m)))
+	if m = does(t, m, press('x')); len(s.store.changes()) != 0 || !slices.Equal(toldBoxes(m), []string{editAddSlot}) {
+		t.Errorf("x stored %q, the keys now for %q", s.store.changes(), toldBoxes(m))
 	}
 }
 
@@ -276,7 +276,7 @@ func TestTheGroupCardScrollsToTheFolderTheKeysAreFor(t *testing.T) {
 	m := does(t, resizedTo(t, harbourWith(folders...).openHarbour(t), 73, 20), keyTab)
 	for i, folder := range slices.Backward(folders) {
 		m, _ = pressKeys(m, keyLeft)
-		if got := heavyBoxes(drawn(m)); !slices.Equal(got, []string{"~/code/" + folder}) {
+		if got := toldBoxes(m); !slices.Equal(got, []string{"~/code/" + folder}) {
 			t.Fatalf("%d along, the keys are for %q out of view of:\n%s", i, got, drawn(m))
 		}
 		if problem := borderProblem(drawn(m), 20); problem != "" {

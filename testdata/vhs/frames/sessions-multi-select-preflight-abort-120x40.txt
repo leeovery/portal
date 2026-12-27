@@ -2,7 +2,7 @@
   P O R T A L ▌   3 selected                                                                     12 running · 0 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
 
-  ▌ ⚠ 'kiln-relayx-explore' is gone — nothing opened                                                       esc dismiss
+  ⚠ 'kiln-relayx-explore' is gone — nothing opened                                                         esc dismiss
 
     ▼ ASKING  3
    ●? orchard-pipeline-codify                     orchard-pipeline                                               10m

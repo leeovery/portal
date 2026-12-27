@@ -193,7 +193,7 @@ Type to narrow the list. A project's name and aliases are matched as [finding a 
 | `Tab` | Open the project's card; see [Editing a project](#editing-a-project) |
 | `Esc` | Back to the list. While the card says it is starting a session, that session still starts, and shows in the list, but isn't opened |
 
-`x -e "make dev"` or `x -- make dev`, with no target, opens the picker on this card, and the session you start runs the command. Add `-f api` to have `api` typed in it already. `Esc` goes back to the list, and `n` there opens the card again with the command still to run. A session you attach to instead never runs it.
+`x -e "make dev"` or `x -- make dev`, with no target, opens the picker on this card, and the session you start runs the command. Add `-f api` to have `api` typed in it already. `Esc` on that card leaves Portal, with no session started.
 
 ## Editing a project
 
@@ -363,7 +363,7 @@ Opening windows needs a supported terminal. **Ghostty** works out of the box; ot
 
 macOS must allow windows to be opened in Ghostty, under System Settings → Privacy & Security → Automation. Without that, Portal stops at the first window and says `Ghostty needs permission to open new windows`, and where to grant it.
 
-- On an unsupported terminal, Portal shows a banner naming the detected terminal and its bundle id, the key to copy into `terminals.json`.
+- On an unsupported terminal, Portal shows a banner naming the detected terminal and its bundle id, the key to copy into `terminals.json`. It stays up as `m` says it isn't available.
 - No banner shows for a remote or mosh client, which has no local window to name. Nor does one for a session when Portal can't tell which terminal it is shown in, as with several raw `zmx attach` windows on it.
 
 On any of these, **`m`** opens nothing, and drops out of the `?` help. Portal says briefly that it isn't available, rather than let you pick sessions it could never open. It says which: `over a remote connection`, `can't tell which terminal Portal is running in`, or `on this terminal`.

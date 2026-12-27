@@ -267,8 +267,7 @@ func plainRows(content string, height int) []string {
 
 // cursorOf is the text the picker's cursor row shows, as selectedRun reads
 // it, or, with no row on the selection's background, as under NO_COLOR, as
-// barRun does, where it shows a name the world gives; "" where no row does. A
-// notice band has a bar of its own.
+// barRun does, where it shows a name the world gives; "" where no row does.
 func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 	if len(names) == 0 {
 		return "", nil
@@ -281,12 +280,19 @@ func cursorOf(content string, th theme.Theme, names []string) (string, error) {
 	selected := func(row []cell) string { return selectedRun(row, selection) }
 	for _, read := range []func([]cell) string{selected, barRun} {
 		for _, row := range g {
-			if text := read(row); text != "" && showsAName(text, names) {
+			if text := read(row); text != "" && !ofABand(row) && showsAName(text, names) {
 				return text, nil
 			}
 		}
 	}
 	return "", nil
+}
+
+// ofABand reports whether the row is a notice band's, whose bar, unlike the cursor's, is
+// not bold: one that informs is in the cursor's own colours.
+func ofABand(row []cell) bool {
+	i := slices.IndexFunc(row, func(c cell) bool { return c.glyph == "▌" })
+	return i >= 0 && !row[i].bold
 }
 
 // selectedRun is the row's first run of cells on the selection's background,
