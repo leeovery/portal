@@ -71,19 +71,3 @@ func (e ending) restartedSince(last sessionindex.Stop) bool {
 	ran := cmp.Or(e.seen.Boot, last.Boot)
 	return ran != "" && e.boot != "" && ran != e.boot
 }
-
-// LeftOnPanel records in idx the stop that left a session waiting on an older
-// build's resume panel, once that session was put to sleep at at: that build
-// brought the session back after the stop, and kept no record of it. The stop
-// is taken for a restart into this boot, which is what brings every session
-// back at once, and for one the user was told of, having used Portal since.
-func LeftOnPanel(idx *sessionindex.Index, at time.Time) {
-	last, boot := idx.Stop(), state.BootID()
-	if last.None() || last.Boot != boot {
-		last = sessionindex.Stop{Boot: boot, At: state.BootTime(), Restarted: true, Told: true}
-	}
-	if at.After(last.To) {
-		last.To = at
-	}
-	idx.RecordStop(last)
-}

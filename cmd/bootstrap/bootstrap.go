@@ -93,9 +93,6 @@ type RestoringFlag interface {
 // its error is logged, never surfaced.
 type FlagSweeper interface {
 	SweepStaleFlags(ctx context.Context) error
-	// LowerShields lowers the hydrating flags that kept another build's saver
-	// off an entry, once this build's is in charge.
-	LowerShields()
 }
 
 // Saver is the saver's lifecycle as the bootstrap asks for it.
@@ -335,8 +332,7 @@ func (p *pass) sweep(ctx context.Context) *FatalError {
 // judging one it makes before waiting for its daemon; the ensure refuses a
 // saver proved another state directory's. Restore runs only once a saver is
 // judged to speak Portal's protocol: Portal creates no session on a zmx it
-// hasn't proved it speaks. The flags that kept an older build's saver off the
-// entries come down once it is replaced, before restore raises its own.
+// hasn't proved it speaks.
 func (p *pass) ensureSaver(ctx context.Context) *FatalError {
 	kept, fatal := p.keepFound(ctx)
 	switch {
@@ -368,9 +364,7 @@ func (p *pass) ensureSaver(ctx context.Context) *FatalError {
 	}
 	if !p.judged {
 		p.leaveUnfinished(stepEnsureSaver, UnjudgedWarning(), errors.New("no saver came up to judge zmx's protocol by"))
-		return nil
 	}
-	p.FlagSweeper.LowerShields()
 	return nil
 }
 

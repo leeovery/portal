@@ -154,92 +154,91 @@ func TestSessionFlag_Raised(t *testing.T) {
 }
 
 func TestSessionFlag(t *testing.T) {
-	for _, flag := range []state.SessionFlag{state.Hydrating, state.ResumePending} {
-		t.Run(string(flag)+" round-trips: set, exists, list, clear", func(t *testing.T) {
-			dir := t.TempDir()
+	const flag = state.Hydrating
+	t.Run("it round-trips: set, exists, list, clear", func(t *testing.T) {
+		dir := t.TempDir()
 
-			for _, name := range []string{"web-Qm3pLz", "api-x7Kd9a", "api-x7Kd9a"} {
-				if err := flag.Set(dir, name); err != nil {
-					t.Fatalf("Set(%s): %v", name, err)
-				}
+		for _, name := range []string{"web-Qm3pLz", "api-x7Kd9a", "api-x7Kd9a"} {
+			if err := flag.Set(dir, name); err != nil {
+				t.Fatalf("Set(%s): %v", name, err)
 			}
-			for name, want := range map[string]bool{"api-x7Kd9a": true, "web-Qm3pLz": true, "api": false} {
-				if got, err := flag.Exists(dir, name); err != nil || got != want {
-					t.Errorf("Exists(%s) = %v, %v; want %v", name, got, err, want)
-				}
+		}
+		for name, want := range map[string]bool{"api-x7Kd9a": true, "web-Qm3pLz": true, "api": false} {
+			if got, err := flag.Exists(dir, name); err != nil || got != want {
+				t.Errorf("Exists(%s) = %v, %v; want %v", name, got, err, want)
 			}
-			if got, err := flag.List(dir); err != nil || !slices.Equal(got, []string{"api-x7Kd9a", "web-Qm3pLz"}) {
-				t.Errorf("List = %v, %v; want both, in name order", got, err)
-			}
-			if removed, err := flag.Clear(dir, "api-x7Kd9a"); err != nil || !removed {
-				t.Errorf("Clear = %v, %v; want it removed", removed, err)
-			}
-			if removed, err := flag.Clear(dir, "api-x7Kd9a"); err != nil || removed {
-				t.Errorf("Clear of a lowered flag = %v, %v; want nothing removed, no error", removed, err)
-			}
-			if got, err := flag.List(dir); err != nil || !slices.Equal(got, []string{"web-Qm3pLz"}) {
-				t.Errorf("List after Clear = %v, %v; want web-Qm3pLz alone", got, err)
-			}
-		})
+		}
+		if got, err := flag.List(dir); err != nil || !slices.Equal(got, []string{"api-x7Kd9a", "web-Qm3pLz"}) {
+			t.Errorf("List = %v, %v; want both, in name order", got, err)
+		}
+		if removed, err := flag.Clear(dir, "api-x7Kd9a"); err != nil || !removed {
+			t.Errorf("Clear = %v, %v; want it removed", removed, err)
+		}
+		if removed, err := flag.Clear(dir, "api-x7Kd9a"); err != nil || removed {
+			t.Errorf("Clear of a lowered flag = %v, %v; want nothing removed, no error", removed, err)
+		}
+		if got, err := flag.List(dir); err != nil || !slices.Equal(got, []string{"web-Qm3pLz"}) {
+			t.Errorf("List after Clear = %v, %v; want web-Qm3pLz alone", got, err)
+		}
+	})
 
-		t.Run(string(flag)+" is a file named by the session's name and its hash, made 0600 in a directory made 0700", func(t *testing.T) {
-			withUmask(t, 0)
-			dir := filepath.Join(t.TempDir(), "state")
+	t.Run(string(flag)+" is a file named by the session's name and its hash, made 0600 in a directory made 0700", func(t *testing.T) {
+		withUmask(t, 0)
+		dir := filepath.Join(t.TempDir(), "state")
 
-			if err := flag.Set(dir, "api-x7Kd9a"); err != nil {
-				t.Fatalf("Set: %v", err)
-			}
+		if err := flag.Set(dir, "api-x7Kd9a"); err != nil {
+			t.Fatalf("Set: %v", err)
+		}
 
-			path, err := flag.Path(dir, "api-x7Kd9a")
-			if want := filepath.Join(dir, string(flag), apiStem); err != nil || path != want {
-				t.Errorf("Path = %q, %v; want %q", path, err, want)
-			}
-			assertMode(t, dir, 0o700)
-			assertMode(t, filepath.Join(dir, string(flag)), 0o700)
-			assertMode(t, path, 0o600)
-		})
+		path, err := flag.Path(dir, "api-x7Kd9a")
+		if want := filepath.Join(dir, string(flag), apiStem); err != nil || path != want {
+			t.Errorf("Path = %q, %v; want %q", path, err, want)
+		}
+		assertMode(t, dir, 0o700)
+		assertMode(t, filepath.Join(dir, string(flag)), 0o700)
+		assertMode(t, path, 0o600)
+	})
 
-		t.Run(string(flag)+" lists none before its directory is made, and once it is only regular files named by a session's stem", func(t *testing.T) {
-			dir := t.TempDir()
-			if got, err := flag.List(dir); err != nil || len(got) != 0 {
-				t.Errorf("List of no directory = %v, %v; want none", got, err)
-			}
+	t.Run(string(flag)+" lists none before its directory is made, and once it is only regular files named by a session's stem", func(t *testing.T) {
+		dir := t.TempDir()
+		if got, err := flag.List(dir); err != nil || len(got) != 0 {
+			t.Errorf("List of no directory = %v, %v; want none", got, err)
+		}
 
-			if err := flag.Set(dir, "api-x7Kd9a"); err != nil {
-				t.Fatal(err)
-			}
-			flagDir := filepath.Join(dir, string(flag))
-			if err := os.Mkdir(filepath.Join(flagDir, webStem), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			for _, stray := range []string{".DS_Store", "api-x7Kd9a", "api-x7Kd9a-000000000000", "-" + emptyNameHash, ".-" + dotNameHash} {
-				writeFile(t, filepath.Join(flagDir, stray), "")
-			}
-			if err := os.Symlink(filepath.Join(flagDir, apiStem), filepath.Join(flagDir, "Foo-"+fooUpperHash)); err != nil {
-				t.Fatal(err)
-			}
-			if got, err := flag.List(dir); err != nil || !slices.Equal(got, []string{"api-x7Kd9a"}) {
-				t.Errorf("List = %v, %v; want api-x7Kd9a alone", got, err)
-			}
-		})
+		if err := flag.Set(dir, "api-x7Kd9a"); err != nil {
+			t.Fatal(err)
+		}
+		flagDir := filepath.Join(dir, string(flag))
+		if err := os.Mkdir(filepath.Join(flagDir, webStem), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for _, stray := range []string{".DS_Store", "api-x7Kd9a", "api-x7Kd9a-000000000000", "-" + emptyNameHash, ".-" + dotNameHash} {
+			writeFile(t, filepath.Join(flagDir, stray), "")
+		}
+		if err := os.Symlink(filepath.Join(flagDir, apiStem), filepath.Join(flagDir, "Foo-"+fooUpperHash)); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := flag.List(dir); err != nil || !slices.Equal(got, []string{"api-x7Kd9a"}) {
+			t.Errorf("List = %v, %v; want api-x7Kd9a alone", got, err)
+		}
+	})
 
-		t.Run(string(flag)+" counts only a regular file as raised", func(t *testing.T) {
-			dir := t.TempDir()
-			if err := os.MkdirAll(filepath.Join(dir, string(flag), apiStem), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(filepath.Join(dir, "elsewhere"), filepath.Join(dir, string(flag), webStem)); err != nil {
-				t.Fatal(err)
-			}
-			writeFile(t, filepath.Join(dir, "elsewhere"), "")
+	t.Run(string(flag)+" counts only a regular file as raised", func(t *testing.T) {
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, string(flag), apiStem), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(dir, "elsewhere"), filepath.Join(dir, string(flag), webStem)); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(dir, "elsewhere"), "")
 
-			for _, name := range []string{"api-x7Kd9a", "web-Qm3pLz"} {
-				if got, err := flag.Exists(dir, name); err != nil || got {
-					t.Errorf("Exists(%s) = %v, %v; want false", name, got, err)
-				}
+		for _, name := range []string{"api-x7Kd9a", "web-Qm3pLz"} {
+			if got, err := flag.Exists(dir, name); err != nil || got {
+				t.Errorf("Exists(%s) = %v, %v; want false", name, got, err)
 			}
-		})
-	}
+		}
+	})
 
 	t.Run("names one filesystem may fold together keep a flag each", func(t *testing.T) {
 		dir := t.TempDir()
@@ -263,17 +262,6 @@ func TestSessionFlag(t *testing.T) {
 		}
 		if !foldsCase(t, dir) {
 			t.Log("this filesystem keeps case, so only the paths' comparison tested the rule")
-		}
-	})
-
-	t.Run("the two flags of one session are separate files", func(t *testing.T) {
-		dir := t.TempDir()
-		if err := state.Hydrating.Set(dir, "api-x7Kd9a"); err != nil {
-			t.Fatal(err)
-		}
-
-		if got, err := state.ResumePending.Exists(dir, "api-x7Kd9a"); err != nil || got {
-			t.Errorf("ResumePending.Exists = %v, %v; want false", got, err)
 		}
 	})
 

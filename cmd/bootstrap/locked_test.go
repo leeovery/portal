@@ -16,7 +16,6 @@ import (
 	"github.com/leeovery/portal/internal/logtest"
 	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/saverhost"
-	"github.com/leeovery/portal/internal/snooze"
 	"github.com/leeovery/portal/internal/state"
 )
 
@@ -250,8 +249,8 @@ func TestLocked_Hold(t *testing.T) {
 
 func TestLockWait(t *testing.T) {
 	t.Run("it outlasts the saver step's own wait and run", func(t *testing.T) {
-		if bound, saver := LockWait(0, 0), 2*saverhost.LockWait; bound <= saver {
-			t.Errorf("LockWait(0, 0) = %s, want past the saver step's %s", bound, saver)
+		if bound, saver := LockWait(0), 2*saverhost.LockWait; bound <= saver {
+			t.Errorf("LockWait(0) = %s, want past the saver step's %s", bound, saver)
 		}
 	})
 
@@ -279,15 +278,8 @@ func TestLockWait(t *testing.T) {
 	// first pass waited on too when it made that session first, its helper
 	// since dead.
 	t.Run("it grows by a lookup, its longest restore and a second record for each saved entry", func(t *testing.T) {
-		if got, per := LockWait(20, 0)-LockWait(0, 0), lookup+each+commitlock.Bound(); got != 20*per {
-			t.Errorf("LockWait(20, 0) - LockWait(0, 0) = %s, want 20 × %s", got, per)
-		}
-	})
-
-	// The sweep's end of one saves nothing of its screen, which is the panel's.
-	t.Run("it grows by a snooze that saves nothing for each session on an older build's panel", func(t *testing.T) {
-		if got, per := LockWait(20, 3)-LockWait(20, 0), snooze.LockWait+snooze.HoldUnsaved(); got != 3*per {
-			t.Errorf("LockWait(20, 3) - LockWait(20, 0) = %s, want 3 × %s", got, per)
+		if got, per := LockWait(20)-LockWait(0), lookup+each+commitlock.Bound(); got != 20*per {
+			t.Errorf("LockWait(20) - LockWait(0) = %s, want 20 × %s", got, per)
 		}
 	})
 
@@ -295,8 +287,8 @@ func TestLockWait(t *testing.T) {
 	t.Run("it holds restore's retries, and the lookup and try that start as their budget ends, as one term", func(t *testing.T) {
 		listings := restore.Listings * saverhost.ReadCeiling
 		rest := checkRun + sweepRun + saverRun + commitlock.Bound() + listings + hooks.LockBound() + lockSlack
-		if got, want := LockWait(0, 0)-rest, restore.RetryBudget+lookup+each; got != want {
-			t.Errorf("LockWait(0, 0) less the steps before restore's sessions = %s, want %s", got, want)
+		if got, want := LockWait(0)-rest, restore.RetryBudget+lookup+each; got != want {
+			t.Errorf("LockWait(0) less the steps before restore's sessions = %s, want %s", got, want)
 		}
 	})
 }

@@ -220,7 +220,7 @@ Every command and flag is in [Commands](docs/commands.md).
 
 Your running sessions, labels, aliases, themes and resume hooks all carry on. A terminal with Portal open keeps the old version until you leave it, so press `Alt+Shift+D` in each and run `x` again. This version changes `projects.json` so that 1.1.5 can't read it: copy it first if you may go back. What you'll meet:
 
-- **Nothing resumes until you open it.** The resume panel has gone. After a restart your sessions are [asleep](docs/sessions.md), and opening one runs its resume command straight away. One still waiting on the old panel is put to sleep by the first `x`.
+- **Nothing resumes until you open it.** The resume panel has gone. After a restart your sessions are [asleep](docs/sessions.md), and opening one runs its resume command straight away. Answer any session still waiting on the old panel before you upgrade. This version doesn't know the panel, so one left waiting can end as you open it, and not come back.
 - **The panel's discard has gone with it.** To drop a sleeping session's command without running it, use `xctl hook rm --on-resume --key <name>`.
 - **`lazy` now means asleep until you open it.** It is still the default, in `resume_mode` and for a hook of its own, and [`eager`](docs/resume.md) still runs the command by itself.
 - **The list has new orders,** and by project isn't one. `s` steps through every session by name, as before, then by state, by group and most recent, and `Tab` does too. By state and by group, the sessions under each heading are by name. To see one project's sessions, find it by name with `/`.

@@ -91,6 +91,11 @@ func (w *bootWorld) hooksFile(t *testing.T) string {
 	return hookstest.ResolveHooksFilePathFromEnv(t, w.env)
 }
 
+func hooksBody(t *testing.T, w *bootWorld) string {
+	t.Helper()
+	return string(hookstest.HooksFileBytes(t, w.hooksFile(t)))
+}
+
 // keepEnded has the savers w starts from here on wait a drop's real 2 minutes
 // out, for a test of what comes before one.
 func (w *bootWorld) keepEnded() {
@@ -446,14 +451,12 @@ func (w *bootWorld) flags(t *testing.T) []string {
 	if up, err := state.Restoring.Exists(w.dir.StateDir); err != nil || up {
 		raised = append(raised, "restoring")
 	}
-	for _, flag := range []state.SessionFlag{state.Hydrating, state.ResumePending} {
-		names, err := flag.List(w.dir.StateDir)
-		if err != nil {
-			t.Fatalf("list %s: %v", flag, err)
-		}
-		for _, name := range names {
-			raised = append(raised, string(flag)+"/"+name)
-		}
+	names, err := state.Hydrating.List(w.dir.StateDir)
+	if err != nil {
+		t.Fatalf("list %s: %v", state.Hydrating, err)
+	}
+	for _, name := range names {
+		raised = append(raised, string(state.Hydrating)+"/"+name)
 	}
 	return raised
 }

@@ -136,7 +136,7 @@ func TestARowKeepsItsPlaceAsCommandsComeAndGo(t *testing.T) {
 	left := moment{group: own, found: foreground.AtPrompt(), reads: agents.Shell}
 	// nested is a shell under the session's own, at its prompt.
 	nested := moment{inner, []int{inner}, foreground.AtPrompt(), agents.Shell, "", true}
-	const typed, wrapped = "a program left in a shell typed inside the session", "a program left in a session 1.1.5 made, under its wrapper"
+	const typed, wrapped = "a program left in a shell typed inside the session", "a program left in a shell the session was made to run, under its wrapper"
 	for name, moments := range map[string][]moment{
 		"a script, one command after another": {
 			{inner, []int{inner, first}, at(inner), agents.Unheard, "deploy.sh", false},
@@ -163,7 +163,7 @@ func TestARowKeepsItsPlaceAsCommandsComeAndGo(t *testing.T) {
 		case typed:
 			argv[inner] = proctable.Args{Argv: []string{"bash"}}
 		case wrapped:
-			argv[own] = proctable.Args{Argv: []string{"sh", "-c", "trap : INT; agent; exec zsh -l"}}
+			argv[own] = proctable.Args{Argv: []string{"sh", "-c", "trap : INT; zsh -l; exec zsh -l"}}
 			argv[inner] = proctable.Args{Argv: []string{"zsh", "-l"}}
 		}
 		t.Run(name, func(t *testing.T) {

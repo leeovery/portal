@@ -189,7 +189,7 @@ func (w *world) snooze(t *testing.T, name string) {
 		t.Fatalf("no session %s to snooze", name)
 	}
 	if _, err := sessionindex.Update(w.dir, "tui", func(idx *sessionindex.Index) error {
-		if !idx.Sleep(name, live.Created, live.PID, sessionindex.Asleep{At: w.clock, By: sessionindex.AsleepBySnooze}) {
+		if !idx.Sleep(name, live.Created, live.PID, w.clock) {
 			t.Errorf("no entry of %s to snooze", name)
 		}
 		return nil
@@ -271,39 +271,5 @@ func TestRestore_NothingButAnOpenUndoesASnooze(t *testing.T) {
 			t.Errorf("created %q, want agent made once", got)
 		}
 		assertAsleep(t, w)
-	})
-}
-
-// repaid is e, of this boot, as an older build's saver leaves the entry of a
-// session put to sleep since it listed it: asleep, and owed nothing.
-func repaid(e sessionindex.Entry, by sessionindex.AsleepBy) sessionindex.Entry {
-	e = asleepBy(e, by, booted.Add(2*time.Hour))
-	e.Owed = false
-	return e
-}
-
-func TestAnEntryLeftAsleepThatIsOwedNothingComesBack(t *testing.T) {
-	t.Run("it is kept, and an open brings it back", func(t *testing.T) {
-		for _, by := range []sessionindex.AsleepBy{sessionindex.AsleepByStop, sessionindex.AsleepBySnooze} {
-			w := newWorld(t)
-			e, _ := w.saveTranscript(t, repaid(thisBoot(t, "work"), by))
-			w.save(t, e)
-
-			if got := w.keptNames(t); !slices.Equal(got, []string{"work"}) {
-				t.Errorf("asleep by a %s, kept = %q, want work", by, got)
-			}
-			if brought, err := w.r.BringBack(t.Context(), "work"); brought != restore.BroughtBack || err != nil {
-				t.Errorf("asleep by a %s, BringBack = %v, %v; want it brought back", by, brought, err)
-			}
-		}
-	})
-
-	t.Run("a bootstrap brings back one a stop ended, its command eager", func(t *testing.T) {
-		w := newWorld(t)
-		w.save(t, repaid(thisBoot(t, "agent"), sessionindex.AsleepByStop))
-
-		if res := w.r.Restore(t.Context()); res.Restored != 1 {
-			t.Errorf("Restore = %+v, want agent made again", res)
-		}
 	})
 }

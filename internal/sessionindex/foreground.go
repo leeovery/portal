@@ -54,8 +54,9 @@ func (idx *Index) RecordForeground(name string, has foreground.State) {
 	idx.changes = append(idx.changes, change{op: "record-foreground", session: name, detail: detail, level: slog.LevelDebug})
 }
 
-// forgetForeground is forgetRemade for what had a session's terminal, which an
-// older Portal carries along too.
+// forgetForeground forgets what is recorded of another creation than its entry's. A
+// Portal of 2.0 or 2.1, still running in a terminal, makes a session again and
+// carries that along as a member it doesn't know.
 func (idx *Index) forgetForeground() {
 	for i, e := range idx.sessions {
 		found := e.Foreground

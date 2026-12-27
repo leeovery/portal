@@ -80,15 +80,13 @@ type Config struct {
 	StateDir string
 	Index    Index
 	Hooks    Hooks
-	// Save saves what live shows, a last time, as the saver does. Nil saves
-	// nothing, for a session whose screen isn't its own.
+	// Save saves what live shows, a last time, as the saver does.
 	Save func(ctx context.Context, live backend.Session) Capture
 	// Left reports whether the program the session's resume command belongs to
 	// has gone, which takes the command with it. Nil is one still there.
 	Left func(ctx context.Context, session string) (bool, error)
 	// WorkDir is the directory to reopen the session in while its resume
-	// command stays, empty to keep the one recorded. Nil keeps it whether the
-	// command stays or not, for a session that has done no work where it is.
+	// command stays, empty to keep the one recorded.
 	WorkDir func(ctx context.Context, session string) (string, error)
 	// Lock takes the lock every take of the session holds, so nothing attaches
 	// the session as it ends: zmx's attach would make a new one of its name.
@@ -97,18 +95,7 @@ type Config struct {
 	// when it isn't: Snooze's error, as it stands. It takes no longer than
 	// RefuseWait. Nil refuses none.
 	Refuse func(live backend.Session) error
-	// OtherSaver reports whether the saver in charge may be another build's. One
-	// from before sessions slept repays the entry of a session it listed, marked
-	// asleep since or not, and drops it once repaid, but for a session whose
-	// hydrating flag is up. Nil is one that isn't.
-	OtherSaver func() bool
-	// By is what the entry records as having left the session asleep: a snooze,
-	// or a stop where nobody asked for one.
-	By sessionindex.AsleepBy
-	// Marked is told of the index as the session is marked asleep in it, at at.
-	// Nil hears nothing.
-	Marked func(idx *sessionindex.Index, at time.Time)
-	// Via is the surface the snooze came from: cli, tui or internal.
+	// Via is the surface the snooze came from: cli or tui.
 	Via string
 	Now func() time.Time
 }
@@ -116,8 +103,7 @@ type Config struct {
 // Snoozer snoozes sessions, one or several at once.
 type Snoozer struct{ cfg Config }
 
-// New is a Snoozer working on cfg, of which only Save, Left, WorkDir, Refuse,
-// OtherSaver, Marked and Now may be nil.
+// New is a Snoozer working on cfg, of which only Left, Refuse and Now may be nil.
 func New(cfg Config) Snoozer {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
@@ -157,11 +143,7 @@ func (s Snoozer) Snooze(ctx context.Context, name string) error {
 	if err := sn.run(ctx); err != nil {
 		return err
 	}
-	op := "snoozed"
-	if s.cfg.By == sessionindex.AsleepByStop {
-		op = "stopped"
-	}
-	logger.Info(op, "op", op, "session", name, "via", s.cfg.Via)
+	logger.Info("snoozed", "op", "snoozed", "session", name, "via", s.cfg.Via)
 	return nil
 }
 
@@ -183,24 +165,16 @@ type snooze struct {
 	// never confirmed, less than its flag's life ago: that kill may land yet,
 	// whatever becomes of this one's.
 	another bool
-	// marked is the entry marked asleep, the write landed.
-	marked bool
-	// flagged is a hydrating flag that is a snooze's, this one's or an earlier
-	// one's, and unraised one this snooze has yet to raise.
-	flagged, unraised bool
 }
 
 func (s *snooze) run(ctx context.Context) error {
 	if err := s.raise(); err != nil {
 		return err
 	}
-	last := s.save(ctx)
+	last := s.Save(ctx, s.live)
 	if err := s.mark(ctx, last); err != nil {
 		if !s.another {
 			s.lower()
-		}
-		if s.marked {
-			s.unmark()
 		}
 		return err
 	}
@@ -220,54 +194,6 @@ func (s *snooze) lower() {
 	}
 }
 
-// planShield settles whether the session's hydrating flag is a snooze's, and
-// whether this one is to raise it: it does where another build's saver may be in
-// charge, unless the flag is up already.
-func (s *snooze) planShield(idx *sessionindex.Index) error {
-	e, _ := idx.Lookup(s.live.Name)
-	s.flagged = e.Asleep.Flagged
-	if s.OtherSaver == nil || !s.OtherSaver() {
-		return nil
-	}
-	up, err := state.Hydrating.Exists(s.StateDir, s.live.Name)
-	s.unraised = err == nil && !up
-	s.flagged = s.flagged || s.unraised
-	return err
-}
-
-// shield raises the flag planShield settled on, the mark having landed and the
-// commit lock held still. That saver reads the flag under the lock, so no poll of
-// its finds the mark without it, and a snooze that dies between the two leaves a
-// live session marked, which any saver that knows of sleep takes back, never one
-// flagged that nothing says a snooze flagged. The flag outlives the snooze, since
-// a poll that listed the session may be some way from its commit, and is for the
-// helper that brings the session back to lower, as any restore's is.
-func (s *snooze) shield() error {
-	if !s.unraised {
-		return nil
-	}
-	return state.Hydrating.Set(s.StateDir, s.live.Name)
-}
-
-func (s *snooze) lowerHydrating() {
-	if _, err := state.Hydrating.Clear(s.StateDir, s.live.Name); err != nil {
-		s.warn("its hydrating flag stays up, so it isn't saved until it ends", err)
-	}
-}
-
-func (s *snooze) save(ctx context.Context) Capture {
-	if s.Save == nil {
-		return unsaved{}
-	}
-	return s.Save(ctx, s.live)
-}
-
-// unsaved is the capture of a session whose screen isn't its own.
-type unsaved struct{}
-
-func (unsaved) Name(*sessionindex.Index) {}
-func (unsaved) Landed()                  {}
-
 // mark records the session as asleep, before it is ended, with its last
 // scrollback and the directory to reopen it in. A resume command whose program
 // has gone is removed ahead of that, since the directory follows whether it
@@ -286,9 +212,6 @@ func (s *snooze) mark(ctx context.Context, last Capture) error {
 			return err
 		}
 		last.Name(idx)
-		if err := s.planShield(idx); err != nil {
-			return err
-		}
 		marked = s.markIn(idx)
 		if marked && dir != "" {
 			idx.RecordCwd(s.live.Name, dir)
@@ -296,11 +219,7 @@ func (s *snooze) mark(ctx context.Context, last Capture) error {
 		return nil
 	}, func(sessionindex.Outcome) error {
 		last.Landed()
-		s.marked = marked
-		if !marked {
-			return nil
-		}
-		return s.shield()
+		return nil
 	})
 	if err != nil || marked {
 		return err
@@ -323,12 +242,7 @@ func (s *snooze) unheld(ctx context.Context) error {
 }
 
 func (s *snooze) markIn(idx *sessionindex.Index) bool {
-	at := s.Now()
-	marked := idx.Sleep(s.live.Name, s.live.Created, s.live.PID, sessionindex.Asleep{At: at, By: s.By, Flagged: s.flagged})
-	if marked && s.Marked != nil {
-		s.Marked(idx, at)
-	}
-	return marked
+	return idx.Sleep(s.live.Name, s.live.Created, s.live.PID, s.Now())
 }
 
 // workDir is the directory to reopen the session in, empty to keep the one
@@ -336,9 +250,6 @@ func (s *snooze) markIn(idx *sessionindex.Index) bool {
 // its program works, or worked last. With the one of a program left removed, it
 // is where the session's work runs now, whoever left it having moved since.
 func (s *snooze) workDir(ctx context.Context, removed bool) string {
-	if s.WorkDir == nil {
-		return ""
-	}
 	read := s.WorkDir
 	if removed {
 		read = s.Backend.WorkDir
@@ -406,9 +317,6 @@ func (s *snooze) settle(ctx context.Context, killed error) error {
 		return untold{killed}
 	}
 	s.lower()
-	if s.flagged {
-		s.lowerHydrating()
-	}
 	s.unmark()
 	return killed
 }

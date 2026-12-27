@@ -7,10 +7,8 @@ import (
 
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/backend"
-	"github.com/leeovery/portal/internal/devversion"
 	"github.com/leeovery/portal/internal/fileutil"
 	"github.com/leeovery/portal/internal/foreground"
-	"github.com/leeovery/portal/internal/restore"
 	"github.com/leeovery/portal/internal/runnerreg"
 	"github.com/leeovery/portal/internal/saver"
 	"github.com/leeovery/portal/internal/sessionindex"
@@ -38,10 +36,7 @@ func snoozeSession(ctx context.Context, b backend.Backend, name, via string, ref
 	if err != nil {
 		return err
 	}
-	cfg.By, cfg.Via, cfg.Refuse = sessionindex.AsleepBySnooze, via, refuse
-	cfg.Save = func(ctx context.Context, live backend.Session) snooze.Capture {
-		return saver.CaptureLast(ctx, b, dir, live)
-	}
+	cfg.Via, cfg.Refuse = via, refuse
 	return snooze.New(cfg).Snooze(ctx, name)
 }
 
@@ -65,20 +60,6 @@ func snoozeShown(ctx context.Context, b backend.Backend, s tui.Session, via stri
 	return notSnoozed(s, err)
 }
 
-// stopPanel ends a session an older build's resume panel holds, in the state
-// directory dir, and leaves it asleep as the restart that stopped its work did:
-// nobody snoozed it, so an eager resume command brings it back. It saves
-// nothing of its screen, which is the panel's, nor of the directory it is in: it
-// has done no work since a restore sent it there, for want of its own it may be.
-func stopPanel(ctx context.Context, b backend.Backend, dir, name string) error {
-	cfg, err := snoozeConfig(b, dir)
-	if err != nil {
-		return err
-	}
-	cfg.By, cfg.Marked, cfg.Via, cfg.WorkDir = sessionindex.AsleepByStop, restore.LeftOnPanel, "internal", nil
-	return snooze.New(cfg).Snooze(ctx, name)
-}
-
 // snoozeConfig is what every snooze of b's sessions works on, over the state
 // directory dir.
 func snoozeConfig(b backend.Backend, dir string) (snooze.Config, error) {
@@ -89,8 +70,10 @@ func snoozeConfig(b backend.Backend, dir string) (snooze.Config, error) {
 	takes, owners := runnerreg.New(dir), commandOwner()
 	return snooze.Config{
 		Backend: b, StateDir: dir, Index: sessionindex.In(dir), Hooks: store,
+		Save: func(ctx context.Context, live backend.Session) snooze.Capture {
+			return saver.CaptureLast(ctx, b, dir, live)
+		},
 		Left: owners.LeftIn(b, store), WorkDir: owners.WorkDirIn(b, store),
-		OtherSaver: func() bool { return otherSaver(dir) },
 		Lock: func(ctx context.Context, session string) (func(), error) {
 			release, err := takes.LockTake(ctx, session, snooze.LockWait)
 			switch {
@@ -102,27 +85,6 @@ func snoozeConfig(b backend.Backend, dir string) (snooze.Config, error) {
 			return nil, fmt.Errorf("%w: %w", errBeingOpened, err)
 		},
 	}, nil
-}
-
-// otherSaver reports whether the saver in charge of the state directory dir may
-// be another build's, as one an upgrade has yet to replace is, by the version it
-// recorded as it started. No poll of that saver's is under way once another has
-// recorded its own, since it holds the daemon's lock until it exits.
-func otherSaver(dir string) bool {
-	recorded, err := state.ReadVersionFile(dir)
-	return err != nil || recorded != Version() || recorded == devversion.Unidentified
-}
-
-// keepsSaverOff reports whether the hydrating flag of the session name, in the
-// state directory dir, was raised as it was left asleep and keeps another
-// build's saver off its entry still. Unread, the entry may say so.
-func keepsSaverOff(dir, name string) bool {
-	if !otherSaver(dir) {
-		return false
-	}
-	idx, err := sessionindex.Read(dir)
-	e, _ := idx.Lookup(name)
-	return err != nil || e.Asleep.Flagged
 }
 
 // notSnoozed words err, which kept the session s from being snoozed, for the

@@ -114,6 +114,10 @@ func TestMain(m *testing.M) {
 	signalProcess = func(pid int, sig syscall.Signal) error {
 		panic(fmt.Sprintf("cmd tests: signalProcess(%d, %v) reached without withFuncSeam", pid, sig))
 	}
+	// A picker's window is let go only as Portal goes, which a test that stops short
+	// of it never does: left to listen, it would take a SIGHUP another test sends the
+	// test binary for its own window closing.
+	catchHangups = func(chan<- os.Signal) (stop func()) { return func() {} }
 	// The saver and restore run what this resolves, and the test binary is
 	// no portal: a test reaching the real bootstrap panics here.
 	bootstrapExe = func() (string, error) {

@@ -1246,7 +1246,7 @@ func TestRunsHelper(t *testing.T) {
 		{"the helper for another name", []string{exe, "state", "hydrate", "--session", "work-2"}},
 		{"a binary not named portal", []string{"/usr/local/bin/portal-dev", "state", "hydrate", "--session", "work"}},
 		{"another program, given the helper's arguments", []string{"/bin/echo", "state", "hydrate", "--session", "work"}},
-		{"another of portal's commands", []string{exe, "state", "resume-wait", "--session", "work"}},
+		{"another of portal's commands", []string{exe, "state", "await-terminal", "--session", "work"}},
 		{"another program, running a portal it names", []string{"env", "X=1", "/x/portal", "state", "hydrate", "--session", "work"}},
 		{"another program, reading as the helper cut short, then going on", []string{portalPathOf(237), "state", "hydrate...", "x"}},
 		{"another program", []string{"vim", "notes.md"}},
@@ -1286,7 +1286,7 @@ func TestRunsHelper(t *testing.T) {
 		{"the helper for another name, its transcript's flag cut", slices.Concat(helperAt(portalPathOf(221), "work-2"), transcript), false},
 		{"the helper for a name its session's begins, cut within that name", slices.Concat(helperAt(portalPathOf(226), "work-2"), transcript), false},
 		{"a binary not named portal, cut", slices.Concat(helperAt(portalPathOf(237)+"-dev", "work"), transcript), false},
-		{"another of portal's commands, cut", []string{portalPathOf(237), "state", "resume-wait", "--session", "work"}, false},
+		{"another of portal's commands, cut", []string{portalPathOf(237), "state", "await-terminal", "--session", "work"}, false},
 	} {
 		t.Run(fmt.Sprintf("it counts %s: %v", tc.name, tc.counted), func(t *testing.T) {
 			w := newWorld(t)

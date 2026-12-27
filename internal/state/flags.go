@@ -24,16 +24,9 @@ const Restoring Flag = "restoring"
 // per session, named by the session's file stem.
 type SessionFlag string
 
-const (
-	// Hydrating is written before restore creates a session, and removed once
-	// the session's scrollback replay finishes. A snooze writes it too, against
-	// another build's saver, which repays no entry whose session is flagged.
-	Hydrating SessionFlag = "hydrating"
-	// ResumePending is an older build's: raised while a session waited on its
-	// resume panel, which is gone. Nothing raises it now, and only what ends
-	// those sessions at the upgrade reads it.
-	ResumePending SessionFlag = "resume-pending"
-)
+// Hydrating is written before restore creates a session, and removed once the
+// session's scrollback replay finishes.
+const Hydrating SessionFlag = "hydrating"
 
 func (f Flag) Path(dir string) string { return filepath.Join(dir, string(f)) }
 
