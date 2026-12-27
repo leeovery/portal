@@ -390,3 +390,14 @@ func TestScan_NoBindingsForwardsEverything(t *testing.T) {
 	}
 	assertScans(t, m, reads, want)
 }
+
+// The key is the action's that configured it, in either encoding, and nothing finds the
+// ones left with none.
+func TestScan_AKeyTakenFromADefaultIsTheActionsThatTookIt(t *testing.T) {
+	b, _ := attachkeys.Parse(json.RawMessage(`{"detach":["alt+z","alt+shift+z"]}`))
+	runReadsCases(t, b, []readsCase{
+		{"alt+z", []string{"\x1bz", "\x1b[122;3u"}, []scanned{found(detach), found(detach)}},
+		{"alt+shift+z", []string{"\x1bZ", "\x1b[122;4u"}, []scanned{found(detach), found(detach)}},
+		{"detach's own default, no longer its key", []string{"\x1bd"}, []scanned{passes("\x1bd")}},
+	})
+}

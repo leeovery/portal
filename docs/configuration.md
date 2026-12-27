@@ -123,7 +123,9 @@ A key is one or more of `ctrl`, `alt` and `shift`, then a letter, a digit, a pun
 - the few letters whose `ctrl` is another key (`ctrl+h`, `ctrl+i`, `ctrl+j` and `ctrl+m` are Backspace, Tab, Linefeed and Enter);
 - the few keys that begin an escape sequence, such as `alt+[`.
 
-A key Portal refuses or can't read puts its whole action back to the default, any other keys in its list included. So does a key bound to two actions. That counts the default of an action you haven't set, so to use `alt+z` for something else, bind `snooze` to another key too, and `snooze_to_shell` for `alt+shift+z`. The log and `xctl doctor` say why. Changes apply from the next attach.
+A key Portal refuses or can't read puts its whole action back to the default, any other keys in its list included. So does a key you set for two actions.
+
+A key you set beats another action's default. Set `detach` to `alt+z`, and `alt+z` detaches, while `snooze` has no key until you give it one. The log and `xctl doctor` name what fell back or lost its key, and why. Changes apply from the next attach.
 
 ## Theme
 

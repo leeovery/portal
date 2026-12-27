@@ -761,6 +761,23 @@ func TestAttach_KeyConfig(t *testing.T) {
 		}
 	})
 
+	t.Run("a key configured for one action is no other's, whose default it was, and that is logged", func(t *testing.T) {
+		sink := logtest.Install(t)
+		setPrefsFile(t, `{"keys":{"detach":"alt+z"}}`)
+		_, rec := stageAttach(t, "api-x7Kd9a")
+
+		if err := openSession(contextCommand(), "api-x7Kd9a"); err != nil {
+			t.Fatalf("openSession: %v", err)
+		}
+		if action, found := scans(t, rec.onlyRun(t), "\x1bz"); !found || action != attachkeys.Detach {
+			t.Errorf("alt+z scans as %v, %v; want detach", action, found)
+		}
+		r := sink.Records().Matching("attach", "key config").AtExactLevel(slog.LevelWarn).Only(t, "key config record")
+		if got, want := r.AttrString(t, "detail"), "snooze has no key: its default, alt+z, is bound to detach"; got != want {
+			t.Errorf("detail = %q, want %q", got, want)
+		}
+	})
+
 	t.Run("unreadable prefs keep the defaults, with a WARN", func(t *testing.T) {
 		sink := logtest.Install(t)
 		setPrefsFile(t, `{"keys":`)
