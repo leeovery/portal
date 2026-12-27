@@ -1,7 +1,7 @@
 
   P O R T A L ▌   all  by state  by group  most recent         3 hidden
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-      session                          group/project              for
+
   ▌ ? checkout on small screens        orchard/shop                1h
     z clean the import                 orchard/data                9d
     ✓ compare the two models           orchard/data                2h

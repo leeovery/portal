@@ -37,7 +37,7 @@ func capturedStates() []capturedStateWant {
 		{fixture: "sessions-few", page: tui.PageSessions, present: []string{sessionRow}, absent: []string{"No sessions.", "current:"}},
 		{fixture: "sessions-inside", page: tui.PageSessions, present: []string{sessionRow, "current: quill-Ue9fLr  11 running"}, absent: []string{"· quill-Ue9fLr", "$ quill-Ue9fLr"}},
 		{fixture: "sessions-by-state", page: tui.PageSessions, present: []string{"ASKING  3", "FINISHED  4", "WORKING  4", "more"}},
-		{fixture: "sessions-all", page: tui.PageSessions, present: []string{"session ", "group/project", "▌ · booking calendar", " more"}, absent: []string{"ASKING", "ASLEEP"}},
+		{fixture: "sessions-all", page: tui.PageSessions, present: []string{"▌ · booking calendar", "lumen/web", " more"}, absent: []string{"group/project", "ASKING", "ASLEEP"}},
 		{fixture: "sessions-all-phone", page: tui.PageSessions, present: []string{"all  by state  by group  most recent", "3 hidden"}, absent: []string{"lumen/"}},
 		{fixture: "sessions-by-state-folded", page: tui.PageSessions, present: []string{"▌ ► FINISHED  4", "► ASLEEP  24", "▼ IDLE  4", "⏎ unfold · / filter"}, absent: []string{"cost alert"}},
 		{fixture: "sessions-by-state-phone", page: tui.PageSessions, present: []string{"ASKING  3"}},

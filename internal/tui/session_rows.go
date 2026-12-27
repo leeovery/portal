@@ -405,25 +405,6 @@ func (r *rowCells) putFolder(column int, i ink, folder string, f foundIn) {
 	}
 }
 
-// columnNames draws what each column of the sessions' rows is, those a row this wide has
-// none of left out.
-func (r *rowCells) columnNames(places placeKind) {
-	ink := plain(textMuted)
-	at := r.columnsFor(rowLook{word: inkedText{ink, "state"}}, r.width-dotCells-ageCells-cellGap)
-	r.to(nameColumn)
-	r.putWithin(at.nameEnd, ink, "session")
-	for _, column := range []struct {
-		at, end int
-		name    string
-	}{{at.place, at.placeEnd, places.String()}, {at.word, at.end, "state"}} {
-		if column.at > 0 {
-			r.to(column.at)
-			r.putWithin(column.end, ink, column.name)
-		}
-	}
-	r.endBy(r.width-dotCells, inkedText{ink, "for"})
-}
-
 // rowColumns are where a row's cells start and end, zero for one it leaves out.
 type rowColumns struct {
 	nameEnd, place, placeEnd, word, end int

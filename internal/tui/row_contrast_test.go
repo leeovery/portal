@@ -102,11 +102,7 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 					for _, m := range []Model{m, finding(m, "e"), found} {
 						for i := range m.sessionList.VisibleItems() {
 							m.sessionList.Select(i)
-							shown := listView(m)
-							if m.namesColumns() {
-								shown += "\n" + m.columnNamesRow()
-							}
-							for _, d := range drawnTexts(t, shown) {
+							for _, d := range drawnTexts(t, listView(m)) {
 								seen[d.text] = true
 								gone := d.text == goneBadge || d.text == flashWarningGlyph
 								if floor := d.floor(); d.contrast < floor && !gone {
@@ -122,7 +118,7 @@ func TestAllTheListSaysCanBeReadInEveryTheme(t *testing.T) {
 			}
 		}
 	}
-	for _, want := range []string{"asking", "working", "asleep", "not answering", "session gone", "was asking", "npm", "z", "●", "state"} {
+	for _, want := range []string{"asking", "working", "asleep", "not answering", "session gone", "was asking", "npm", "z", "●"} {
 		if !seen[want] {
 			t.Errorf("no row drawn said %q", want)
 		}

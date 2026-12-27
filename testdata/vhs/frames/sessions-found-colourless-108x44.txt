@@ -1,7 +1,7 @@
 
   P O R T A L ▌   / harb                                                                          15 of 40
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-      session                                group/project                  state                    for
+
   ▌ z dark mode                              harbour/web                    asleep                   12d
     z restore drill                          harbour/infra                  asleep                    6d
     z new billing page                       harbour/web                    asleep                    3d

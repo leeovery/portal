@@ -61,7 +61,7 @@ A scroll stays with what it began on. Momentum still running as you close the pr
 | A folder offered to link to a group | Links it. One linked to another group moves on a second tap |
 | An order's name, at the top | Puts the list in that order |
 | A heading in the list | [Folds or opens](#headings) it, as `Enter` would |
-| The names of the columns, or the preview beside the list | Nothing |
+| The preview beside the list | Nothing |
 | A key named on the last line of a preview that has the whole screen | Presses it, `␣ back` among them |
 
 Selecting text while the picker is open takes your terminal's mouse-override modifier, such as `Shift`-drag in Ghostty.
@@ -76,7 +76,7 @@ One list, which scrolls. Each row is a session:
 - a word for the mark, or the program's name for `›`, and how long it has been so. For one with no agent heard in it, that is how long since you were last there;
 - a green `●` at the far right while the session is open in a terminal, `A` without colour. It comes and goes within a couple of seconds, or within half a minute for a terminal on zmx itself.
 
-A narrow terminal leaves out the word, then the place. A session that isn't answering says so in words at any width. Where no heading stands over the rows, a dim line names their columns: `session`, `group/project`, `state` and `for`.
+A narrow terminal leaves out the word, then the place. A session that isn't answering says so in words at any width.
 
 The top right counts what is running and what is asleep. While a [group is hidden](#by-group), it says how many sessions that leaves out too, as `16 running · 24 asleep · 9 hidden`. In a terminal under 100 columns it says only `9 hidden`. Inside a session, the counts are the first thing to make room for that session's name.
 

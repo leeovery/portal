@@ -1,7 +1,7 @@
 
   P O R T A L ▌   all  by state  by group  most recent                              16 running · 24 asleep
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-      session                                group/project                  state                    for
+
   ▌ · booking calendar                       lumen/web                      idle                      5h
     ? checkout on small screens              orchard/shop                   asking                    1h
     z clean the import                       orchard/data                   asleep                    9d

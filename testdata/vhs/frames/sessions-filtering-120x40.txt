@@ -1,7 +1,7 @@
 
   P O R T A L ▌   / relay█                                                                                     3 of 12
   ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁
-      session                                     group/project                      state                       for
+
     $ relayx-3RJDWA                               relayx                             shell                        9h
     ✓ relay-v1-api-Hq7wNe                         relay                              finished                     7h
     · kiln-relayx-explore                         kiln                               idle                        31m

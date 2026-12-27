@@ -398,10 +398,6 @@ func (m Model) viewSessionList() string {
 		rows = append(rows, slot)
 	}
 	if list := m.sessionListBody(); len(list) > 0 {
-		if m.namesColumns() {
-			last := len(rows) - 1
-			rows[last] = overLastRow(rows[last], m.columnNamesRow())
-		}
 		if m.previewForm() == previewBeside {
 			list = m.besideList(list)
 		}
@@ -412,24 +408,6 @@ func (m Model) viewSessionList() string {
 	}
 	rows = append(rows, m.sessionsFooter())
 	return strings.Join(rows, "\n")
-}
-
-// namesColumns is whether the list's columns are named over its rows: where it has some,
-// and no heading stands over them.
-func (m Model) namesColumns() bool {
-	return m.listReady() && !m.sessionList.headed() && len(m.sessionList.VisibleItems()) > 0
-}
-
-func (m Model) columnNamesRow() string {
-	row := m.sessionRows().row(m.listWidth(), false)
-	row.columnNames(m.sessionList.places())
-	beside := m.contentWidth() - row.width
-	return row.String() + blankCanvasRow(max(beside, 0), m.themeState.active, m.colourless)
-}
-
-// overLastRow is block with row in place of its last, a blank.
-func overLastRow(block, row string) string {
-	return block[:strings.LastIndex(block, "\n")+1] + row
 }
 
 // saysInList is text in place of the list's rows, height of them.

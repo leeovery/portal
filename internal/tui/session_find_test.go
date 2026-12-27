@@ -8,7 +8,6 @@ import (
 
 	"charm.land/bubbles/v2/list"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/leeovery/portal/internal/agents"
 	"github.com/leeovery/portal/internal/prefs"
 	"github.com/leeovery/portal/internal/project"
@@ -331,9 +330,6 @@ func TestASearchsRowsSayTheirFolders(t *testing.T) {
 		if row := rowWith(t, m, "Ledger"); !strings.Contains(row, "  ~/work/portal ") {
 			t.Errorf("%s: the row reads %q, want its folder under ~", o.name, row)
 		}
-		if got := ansi.Strip(m.columnNamesRow()); !strings.Contains(got, "  folder ") {
-			t.Errorf("%s: the columns are named %q", o.name, got)
-		}
 		edited, _ := pressKeys(m, keySlash, keyBackspace)
 		cleared, _ := pressKeys(m, keyEsc)
 		if cleared.finding() {
@@ -349,9 +345,6 @@ func TestASearchsRowsSayTheirFolders(t *testing.T) {
 			if got, want := matchesOf(finding(cleared, text)), matchesOf(finding(plain, text)); got != want {
 				t.Errorf("%s: %q finds %q in that order, want %q as in any other picker", o.name, text, got, want)
 			}
-		}
-		if got := ansi.Strip(edited.columnNamesRow()); !strings.Contains(got, "  folder ") {
-			t.Errorf("%s: with the term edited the columns are named %q", o.name, got)
 		}
 		if row := rowWith(t, open(173, o.order, nil), "Ledger"); strings.Contains(row, "~/work") {
 			t.Errorf("%s: opened by no search the row reads %q", o.name, row)
