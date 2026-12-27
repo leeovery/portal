@@ -50,10 +50,15 @@ type Session struct {
 	NotAnswering bool
 }
 
-// same reports whether o shows as s does, and is the same session.
+// same reports whether o shows as s does, and is the same session. A program
+// there under the same name is the same, whatever its process: a script's or a
+// loop's commands come and go, and a reader asks after either as well.
 func (s Session) same(o Session) bool {
 	if !s.Created.Equal(o.Created) || !s.Doing.Since.Equal(o.Doing.Since) {
 		return false
+	}
+	if s.Foreground.Program != "" && s.Foreground.Program == o.Foreground.Program {
+		o.Foreground = s.Foreground
 	}
 	o.Created, o.Doing.Since = s.Created, s.Doing.Since
 	return s == o

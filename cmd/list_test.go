@@ -55,14 +55,15 @@ func assertListed(t *testing.T, fake *backendtest.Fake) {
 }
 
 func TestListCommand(t *testing.T) {
-	twoSessions := func() *backendtest.Fake {
+	twoSessionsRunning := func(pid int) *backendtest.Fake {
 		f := backendtest.New(
-			backend.Session{Name: "claude-lab", Dir: "/work/lab", Created: joinCreated},
-			backend.Session{Name: "flint-dev", Dir: "/work/flint", Created: joinCreated},
+			backend.Session{Name: "claude-lab", Dir: "/work/lab", Created: joinCreated, PID: pid},
+			backend.Session{Name: "flint-dev", Dir: "/work/flint", Created: joinCreated, PID: pid},
 		)
 		f.SetAttached("flint-dev", 2)
 		return f
 	}
+	twoSessions := func() *backendtest.Fake { return twoSessionsRunning(0) }
 
 	t.Run("it prints names only when piped", func(t *testing.T) {
 		fake := twoSessions()
@@ -189,15 +190,16 @@ func TestListCommand(t *testing.T) {
 	})
 
 	t.Run("it names the program with a session's terminal, running where no agent is heard, and nothing of one asleep", func(t *testing.T) {
-		fake := twoSessions()
+		// A process that has gone, never whatever runs here.
+		fake := twoSessionsRunning(endedProgram(t).PID)
 		stateDir := stageList(t, fake, false)
 		lab, _ := fake.Held("claude-lab")
 		flint, _ := fake.Held("flint-dev")
 		npm := npmAs(thisProcess(t))
 		saveIndex(t, stateDir,
-			sessionindex.Entry{Name: "claude-lab", CreatedAt: lab.Created, PID: lab.PID, Foreground: npm},
-			sessionindex.Entry{Name: "flint-dev", CreatedAt: flint.Created, PID: flint.PID, Foreground: npm},
-			sessionindex.Entry{Name: "old", Dir: "/work/old", CreatedAt: joinCreated, PID: 7, Owed: true, Foreground: npm})
+			sessionindex.Entry{Name: "claude-lab", CreatedAt: lab.Created, PID: lab.PID}.Having(npm),
+			sessionindex.Entry{Name: "flint-dev", CreatedAt: flint.Created, PID: flint.PID}.Having(npm),
+			sessionindex.Entry{Name: "old", Dir: "/work/old", CreatedAt: joinCreated, PID: 7, Owed: true}.Having(npm))
 		heard := heardRecord(programstatus.Working, joinCreated, thisProcess(t))
 		heard.Created, heard.PID = flint.Created, flint.PID
 		stageAgents(t, stateDir, agents.Records{"flint-dev": heard})
@@ -211,14 +213,15 @@ func TestListCommand(t *testing.T) {
 	})
 
 	t.Run("it names no program that has gone, heard or not, though the last look found it", func(t *testing.T) {
-		fake := twoSessions()
+		ended := endedProgram(t)
+		fake := twoSessionsRunning(ended.PID)
 		stateDir := stageList(t, fake, false)
 		lab, _ := fake.Held("claude-lab")
 		flint, _ := fake.Held("flint-dev")
-		gone := npmAs(endedProgram(t))
+		gone := npmAs(ended)
 		saveIndex(t, stateDir,
-			sessionindex.Entry{Name: "claude-lab", CreatedAt: lab.Created, PID: lab.PID, Foreground: gone},
-			sessionindex.Entry{Name: "flint-dev", CreatedAt: flint.Created, PID: flint.PID, Foreground: gone})
+			sessionindex.Entry{Name: "claude-lab", CreatedAt: lab.Created, PID: lab.PID}.Having(gone),
+			sessionindex.Entry{Name: "flint-dev", CreatedAt: flint.Created, PID: flint.PID}.Having(gone))
 		heard := heardRecord(programstatus.Working, joinCreated, backend.Process{PID: gone.PID, Started: gone.Started})
 		heard.Created, heard.PID = flint.Created, flint.PID
 		stageAgents(t, stateDir, agents.Records{"flint-dev": heard})

@@ -79,7 +79,7 @@ func (l longLister) format(s tui.Session) string {
 	return strings.Join([]string{
 		s.Name, listColumn(s.DisplayName()), status, cmp.Or(listColumn(shownFolder(s)), listNone),
 		l.state(s), listTime(l.started(s)), listTime(l.lastUsed(s)),
-		cmp.Or(listColumn(l.doing.Still(s.Foreground).Program), listNone),
+		cmp.Or(listColumn(l.doing.Still(s.PID, s.Foreground).Program), listNone),
 	}, listColumnGap)
 }
 

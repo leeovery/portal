@@ -410,12 +410,13 @@ type Backend interface {
 	// directory it has for one left out. A directory that can't be read is left
 	// out too, rather than given as the session's Dir.
 	//
-	// What has the terminal is the outermost program there that is no shell,
-	// whatever the work's Program, the first started of several beside each other.
-	// With none it is the shell, at its prompt. It is not known where the program
-	// names nothing, or isn't this user's to read. A session made in the last few
-	// seconds is left out, whose login shell may still be starting, and so is one
-	// whose processes are ending or can't be read.
+	// What has the terminal is the outermost program there, whatever the work's
+	// Program, the first started of several beside each other. A shell running a
+	// script is one, by its file's name; one given a command is what that runs, and
+	// itself where that is nothing. With no program it is a shell at its prompt. It
+	// is not known where the program names nothing, or isn't this user's to read. A
+	// session made in the last few seconds is left out, whose login shell may still
+	// be starting, and so is one whose processes are ending or can't be read.
 	//
 	// It fails when no process can be read.
 	FindWork(ctx context.Context, works []Work) (Found, error)

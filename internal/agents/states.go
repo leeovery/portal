@@ -150,12 +150,15 @@ type Judge struct {
 // Processes reads the processes running now, as proctable's functions of the
 // same names do.
 type Processes struct {
-	Read func(pid int) (proctable.Process, error)
-	List func() ([]proctable.Process, error)
+	Read     func(pid int) (proctable.Process, error)
+	ReadArgs func(pid int) (proctable.Args, error)
+	List     func() ([]proctable.Process, error)
 }
 
 // Running is the kernel's own Processes.
-func Running() Processes { return Processes{Read: proctable.Read, List: proctable.List} }
+func Running() Processes {
+	return Processes{Read: proctable.Read, ReadArgs: proctable.ReadArgs, List: proctable.List}
+}
 
 // In judges by the state directory dir and the processes running now.
 func In(dir string) Judge { return Judge{dir: dir, Processes: Running()} }
@@ -166,31 +169,32 @@ func In(dir string) Judge { return Judge{dir: dir, Processes: Running()} }
 // concurrent use.
 type Reading struct {
 	read  func(pid int) (proctable.Process, error)
+	args  func(pid int) (proctable.Args, error)
 	table func() (proctable.Table, error)
 }
 
 // Reading begins one.
 func (procs Processes) Reading() *Reading {
-	return &Reading{read: onceEach(procs.Read), table: sync.OnceValues(func() (proctable.Table, error) {
+	return &Reading{read: onceEach(procs.Read), args: onceEach(procs.ReadArgs), table: sync.OnceValues(func() (proctable.Table, error) {
 		listed, err := procs.List()
 		return proctable.TableOf(listed), err
 	})}
 }
 
 // onceEach is read, asking for each pid the first time alone.
-func onceEach(read func(pid int) (proctable.Process, error)) func(pid int) (proctable.Process, error) {
+func onceEach[T any](read func(pid int) (T, error)) func(pid int) (T, error) {
 	type answer struct {
-		process proctable.Process
-		err     error
+		value T
+		err   error
 	}
 	answers := map[int]answer{}
-	return func(pid int) (proctable.Process, error) {
+	return func(pid int) (T, error) {
 		a, asked := answers[pid]
 		if !asked {
-			a.process, a.err = read(pid)
+			a.value, a.err = read(pid)
 			answers[pid] = a
 		}
-		return a.process, a.err
+		return a.value, a.err
 	}
 }
 
@@ -240,13 +244,21 @@ func (s Sessions) Doing(name string, created time.Time, pid int) Doing {
 // was last known to be doing, all that can be said once it has gone or its
 // session has ended.
 func (s Sessions) Last(name string, created time.Time, pid int) Doing {
+	return s.last(name, created, pid, func(Record) bool { return true })
+}
+
+// last is Last with only the programs whose Record stands taken as running.
+func (s Sessions) last(name string, created time.Time, pid int, stands func(Record) bool) Doing {
 	held, ok := s.records.Of(name, created, pid)
 	if !ok {
 		return Doing{}
 	}
-	var last Doing
-	for _, r := range append([]Record{held}, held.Behind...) {
-		last = cmp.Or(last, s.judged(name, r, func(programstatus.Record) bool { return true }))
+	last := s.judged(name, held, func(programstatus.Record) bool { return stands(held) })
+	for _, behind := range held.Behind {
+		// How its work ended went to the one that took its place.
+		if stands(behind) {
+			last = cmp.Or(last, s.judged(name, behind, func(programstatus.Record) bool { return true }))
+		}
 	}
 	return last
 }
@@ -259,28 +271,66 @@ func (s Sessions) Shows(name string, created time.Time, pid int, has foreground.
 	if doing.Mark != Shell {
 		return doing
 	}
-	return doing.over(s.Still(has))
+	return doing.over(s.Still(pid, has))
 }
 
-// Showed is what a session showed as until it ended, by Last and what was last
-// found with its terminal, the program there having ended with it.
+// Showed is what a session showed as until it ended: what its agent was last
+// known to be doing, as Last has it, or with none has, what was last found with
+// its terminal, the program there having ended with it. A prompt found there, or
+// a program that isn't the one that reported, is later than what the agent said,
+// all but how its work ended.
 func (s Sessions) Showed(name string, created time.Time, pid int, has foreground.State) Doing {
-	return s.Last(name, created, pid).over(has)
+	return s.last(name, created, pid, func(r Record) bool {
+		return has == foreground.State{} || slices.ContainsFunc(r.Programs(), processOf(has).Same)
+	}).over(has)
 }
 
-// Still is has, what was last found with a live session's terminal, as it holds
-// now: a shell once the program there has gone. One that can't be read stands.
-// It reads that process alone, so whether one that runs has the terminal yet is
-// left for the next look at the session to say.
-func (s Sessions) Still(has foreground.State) foreground.State {
+func processOf(has foreground.State) backend.Process {
+	return backend.Process{PID: has.PID, Started: has.Started}
+}
+
+// Still is has, what was last found with the terminal of a live session running
+// pid, as it holds now: a shell once the program there has gone, or runs on
+// without the terminal, and the session's own shell has it back at its prompt.
+// Until then something else runs there, as a script's or a loop's next command
+// does, which the next look at the session is to name. It reads those two
+// processes at most, and what can't be read changes nothing.
+func (s Sessions) Still(pid int, has foreground.State) foreground.State {
 	if s.now == nil || has.Program == "" {
 		return has
 	}
-	if _, of := s.now.program(backend.Process{PID: has.PID, Started: has.Started}); of == gone {
+	named, of := s.now.process(processOf(has))
+	switch {
+	case of == untold:
+		return has
+	case of == running && atTerminal(named):
+		return s.now.promptOr(named, has)
+	}
+	own, err := s.now.read(pid)
+	switch {
+	case err == nil && !own.Gone && atTerminal(own):
+		return s.now.promptOr(own, has)
+	case of == gone && (own.Gone || errors.Is(err, proctable.ErrGone)):
 		return foreground.AtPrompt()
 	}
 	return has
 }
+
+// promptOr is a prompt where p, which has the terminal, is a shell at one, and
+// has where it is anything else, a script or a shell given a command among them.
+func (now *Reading) promptOr(p proctable.Process, has foreground.State) foreground.State {
+	if !p.Shell() {
+		return has
+	}
+	args, err := now.args(p.PID)
+	if role, _ := foreground.Shell(p.Command, args.Argv); err != nil || role != foreground.Prompt {
+		return has
+	}
+	return foreground.AtPrompt()
+}
+
+// atTerminal reports whether p is itself in the foreground of its terminal.
+func atTerminal(p proctable.Process) bool { return p.Terminal && p.Group == p.ForegroundGroup }
 
 // judged is what held says the agent of the session name does, stands telling
 // whether the program that reported a record is there still.
@@ -464,7 +514,7 @@ func (now *Reading) running(r Record) []proctable.Process {
 // not. Any other may be an ancestor of what is there, which is proctable's rule
 // to say, by the listing's own word of where the terminal is.
 func (now *Reading) haveTerminal(programs []proctable.Process) (bool, error) {
-	if slices.ContainsFunc(programs, func(p proctable.Process) bool { return p.Terminal && p.Group == p.ForegroundGroup }) {
+	if slices.ContainsFunc(programs, atTerminal) {
 		return true, nil
 	}
 	runOn := slices.DeleteFunc(slices.Clone(programs), func(p proctable.Process) bool { return p.Stopped })
@@ -478,20 +528,29 @@ func (now *Reading) haveTerminal(programs []proctable.Process) (bool, error) {
 	}), err
 }
 
-// program is a program as it reads now, and how it stands: running while it
-// hasn't exited, its pid isn't another's since, and it hasn't become a shell, as
-// one that execs the user's shell on its way out does.
+// program is a program as it reads now, and how it stands: gone too once it has
+// become a shell, as one that execs the user's shell on its way out does.
 func (now *Reading) program(program backend.Process) (proctable.Process, standing) {
-	if program.PID <= 0 {
+	p, of := now.process(program)
+	if of == running && p.Shell() {
+		return p, gone
+	}
+	return p, of
+}
+
+// process is a process as it reads now, and how it stands: running while it
+// hasn't exited, and its pid isn't another's since.
+func (now *Reading) process(process backend.Process) (proctable.Process, standing) {
+	if process.PID <= 0 {
 		return proctable.Process{}, gone
 	}
-	p, err := now.read(program.PID)
+	p, err := now.read(process.PID)
 	switch {
 	case errors.Is(err, proctable.ErrGone):
 		return p, gone
 	case err != nil:
 		return p, untold
-	case p.Gone || !program.Same(backend.Process{PID: p.PID, Started: p.Started}) || p.Shell():
+	case p.Gone || !process.Same(backend.Process{PID: p.PID, Started: p.Started}):
 		return p, gone
 	}
 	return p, running

@@ -118,7 +118,7 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 
 // npmAs is npm found with a session's terminal, the process p.
 func npmAs(p backend.Process) foreground.State {
-	return foreground.Running([]string{"npm"}, p.PID, p.Started)
+	return foreground.Running("npm", p.PID, p.Started)
 }
 
 // endedProgram is a program that ran and has gone.
@@ -141,14 +141,16 @@ func endedProgram(t *testing.T) backend.Process {
 // terminal. While the session runs, that is only of its own creation and a
 // program that runs still. Once a stop has ended it, the program found stands.
 func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
-	const pid = 4242
 	made := testBoot.Add(time.Hour)
-	here, gone := npmAs(thisProcess(t)), npmAs(endedProgram(t))
+	ended := endedProgram(t)
+	here, gone := npmAs(thisProcess(t)), npmAs(ended)
+	// The sessions' own process is one that has gone, never whatever runs here.
+	pid := ended.PID
 	reused := here
 	reused.Started = reused.Started.Add(-time.Hour)
 	live := []backend.Session{{Name: "dock", Created: made, PID: pid, Dir: "/work"}}
 	entry := func(has foreground.State, by sessionindex.AsleepBy) sessionindex.Entry {
-		e := sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid, Foreground: has}
+		e := sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid}.Having(has)
 		if by != "" {
 			e.Owed, e.Asleep = true, sessionindex.Asleep{At: made.Add(time.Hour), By: by, CreatedAt: made, PID: pid}
 		}
@@ -156,6 +158,7 @@ func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 	}
 	another := entry(here, "")
 	another.CreatedAt, another.Owed = made.Add(-time.Minute), true
+	another = another.Having(foreground.State{}).Having(here)
 	running, shell, untold := agents.Doing{Mark: agents.Unheard, Program: "npm"}, agents.Doing{}, agents.Doing{Untold: true}
 
 	for name, tt := range map[string]struct {

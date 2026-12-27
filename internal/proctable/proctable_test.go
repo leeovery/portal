@@ -30,14 +30,14 @@ func TestParseArgs(t *testing.T) {
 		}
 	})
 
-	t.Run("it reads an empty argv[0], whatever the executable path's length", func(t *testing.T) {
+	t.Run("it reads the executable path and an empty argv[0], whatever the executable path's length", func(t *testing.T) {
 		for _, path := range []string{"/opt/zmx", "/opt/zmx1", "/opt/zm"} {
 			argv := []string{"", "attach", "dev"}
 
 			got, err := parseArgs(procArgsOf(path, argv, nil))
 
-			if err != nil || !slices.Equal(got.Argv, argv) {
-				t.Errorf("parseArgs(path %q) = %+v, %v; want argv %q", path, got, err, argv)
+			if err != nil || got.Path != path || !slices.Equal(got.Argv, argv) {
+				t.Errorf("parseArgs(path %q) = %+v, %v; want the path, and argv %q", path, got, err, argv)
 			}
 		}
 	})

@@ -51,7 +51,7 @@ func (s shownIndex) show(live backend.Session) tui.Session {
 		PID:     live.PID,
 	}
 	if entry.SameCreation(live.Created, live.PID) {
-		shown.Foreground = entry.Foreground
+		shown.Foreground = entry.Foreground.State
 	}
 	return shown
 }
