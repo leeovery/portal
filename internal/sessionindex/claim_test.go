@@ -64,11 +64,10 @@ func seedIndex(t *testing.T, dir string, entries ...sessionindex.Entry) {
 
 // sameEntry compares entries field by field, creation times as instants.
 func sameEntry(got, want sessionindex.Entry) bool {
-	if !got.CreatedAt.Equal(want.CreatedAt) || !got.Asleep.CreatedAt.Equal(want.Asleep.CreatedAt) || !got.Foreground.CreatedAt.Equal(want.Foreground.CreatedAt) {
+	if !got.CreatedAt.Equal(want.CreatedAt) {
 		return false
 	}
 	got.CreatedAt, want.CreatedAt = time.Time{}, time.Time{}
-	got.Asleep.CreatedAt, want.Asleep.CreatedAt = time.Time{}, time.Time{}
 	return got == want
 }
 

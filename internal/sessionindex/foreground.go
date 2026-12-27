@@ -2,7 +2,6 @@ package sessionindex
 
 import (
 	"log/slog"
-	"time"
 
 	"github.com/leeovery/portal/internal/foreground"
 )
@@ -12,11 +11,6 @@ import (
 // since, and the session's own shell be at its prompt.
 type Foreground struct {
 	foreground.State
-	// CreatedAt and SessionPID are the creation it was found in, the entry's own
-	// then. The index sets them.
-	CreatedAt  time.Time `json:"created_at,omitzero"`
-	SessionPID int       `json:"session_pid,omitempty"`
-
 	kept kept
 }
 
@@ -28,7 +22,7 @@ func (e Entry) Having(has foreground.State) Entry {
 	case foreground.State{}:
 		e.Foreground = Foreground{}
 	default:
-		e.Foreground = Foreground{State: has, CreatedAt: e.CreatedAt, SessionPID: e.PID}
+		e.Foreground = Foreground{State: has}
 	}
 	return e
 }
@@ -52,16 +46,4 @@ func (idx *Index) RecordForeground(name string, has foreground.State) {
 		detail = "a program has its terminal"
 	}
 	idx.changes = append(idx.changes, change{op: "record-foreground", session: name, detail: detail, level: slog.LevelDebug})
-}
-
-// forgetForeground forgets what is recorded of another creation than its entry's. A
-// Portal of 2.0 or 2.1, still running in a terminal, makes a session again and
-// carries that along as a member it doesn't know.
-func (idx *Index) forgetForeground() {
-	for i, e := range idx.sessions {
-		found := e.Foreground
-		if found.State != (foreground.State{}) && !e.RecordsCreationOf(Entry{CreatedAt: found.CreatedAt, PID: found.SessionPID}) {
-			idx.sessions[i].Foreground = Foreground{}
-		}
-	}
 }

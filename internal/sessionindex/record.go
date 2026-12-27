@@ -34,7 +34,7 @@ type (
 
 func (s stopFields) times() []time.Time       { return []time.Time{s.At, s.To} }
 func (a asleepFields) times() []time.Time     { return []time.Time{a.At} }
-func (f foregroundFields) times() []time.Time { return []time.Time{f.Started, f.CreatedAt} }
+func (f foregroundFields) times() []time.Time { return []time.Time{f.Started} }
 
 // readRecord decodes data into a T, whose json tags are the members this
 // version models, none of it where it can't be read, or holds a time that UTC

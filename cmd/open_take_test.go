@@ -628,7 +628,7 @@ func TestSnoozedElsewhere_Landing(t *testing.T) {
 	asleep := func(by sessionindex.AsleepBy, at time.Time) sessionindex.Entry {
 		return sessionindex.Entry{
 			Name: takenSession, Label: "api work", CreatedAt: created, PID: 4242, Owed: true,
-			Asleep: sessionindex.Asleep{At: at, By: by, CreatedAt: created, PID: 4242},
+			Asleep: sessionindex.Asleep{At: at, By: by},
 		}
 	}
 	stage := func(t *testing.T) (*backendtest.Fake, *attachRecorder, *pickerScript, string) {
@@ -652,7 +652,6 @@ func TestSnoozedElsewhere_Landing(t *testing.T) {
 		{"a snooze of an earlier session of the name", func() sessionindex.Entry {
 			e := asleep(sessionindex.AsleepBySnooze, time.Now())
 			e.CreatedAt, e.PID = created.Add(-time.Hour), 4100
-			e.Asleep.CreatedAt, e.Asleep.PID = e.CreatedAt, e.PID
 			return e
 		}, "shell", dropEnded},
 		{"a stop", func() sessionindex.Entry { return asleep(sessionindex.AsleepByStop, time.Now()) }, "shell", dropEnded},

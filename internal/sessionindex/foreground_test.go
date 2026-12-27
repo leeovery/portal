@@ -14,7 +14,7 @@ import (
 
 func TestRecordForeground(t *testing.T) {
 	npm := foreground.State{Program: "npm"}
-	t.Run("each of the three it can be is read back as it was, with the creation it was found in", func(t *testing.T) {
+	t.Run("each of the three it can be is read back as it was", func(t *testing.T) {
 		for _, want := range []foreground.State{npm, foreground.AtPrompt(), {}} {
 			before := keeping(liveCreation, 4242)
 			idx := sessionindex.IndexOf([]sessionindex.Entry{before.Having(foreground.State{Program: "vim"})})
@@ -23,9 +23,6 @@ func TestRecordForeground(t *testing.T) {
 			got, _ := read.Lookup("a")
 			if !sameEntry(got, before.Having(want)) || got.Foreground.State != want {
 				t.Errorf("entry = %+v, want %+v recorded and nothing else changed", got, want)
-			}
-			if known := want != (foreground.State{}); known != (got.Foreground.CreatedAt.Equal(liveCreation) && got.Foreground.SessionPID == 4242) {
-				t.Errorf("foreground = %+v, want it to hold its session's creation where it says anything", got.Foreground)
 			}
 		}
 	})
@@ -72,9 +69,9 @@ func TestRecordForeground(t *testing.T) {
 	})
 }
 
-// An entry saved before Portal looked at what a session runs says nothing of it,
-// through a rewrite by either version.
-func TestAnEntryOfAnOlderVersionSaysNothingOfItsForeground(t *testing.T) {
+// An entry of a session nobody has looked at yet says nothing of what it runs,
+// through every rewrite.
+func TestAnEntryWithNoForegroundSaysNothingOfIt(t *testing.T) {
 	idx, err := sessionindex.Decode([]byte(`{"version":2,"sessions":[{"name":"a","cwd":"/srv/a","since_added":7}]}`))
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +143,7 @@ func TestAForegroundAnotherVersionWrote(t *testing.T) {
 		})
 	}
 
-	const own = `"prompt":true,"created_at":"2026-12-26T09:00:00Z","session_pid":7`
+	const own = `"prompt":true`
 	t.Run("members inside it this version doesn't know are kept with it", func(t *testing.T) {
 		idx := decode(t, `{`+own+`,"since_added":7}`)
 		holds(t, idx, `"since_added":7`, true)
@@ -156,19 +153,6 @@ func TestAForegroundAnotherVersionWrote(t *testing.T) {
 		holds(t, idx, `"since_added":7`, false)
 	})
 
-	for name, member := range map[string]string{
-		"another creation":                     `{"prompt":true,"created_at":"2026-12-26T09:00:00Z","session_pid":6}`,
-		"an earlier one of the same process":   `{"prompt":true,"created_at":"2026-12-25T09:00:00Z","session_pid":7}`,
-		"none, as nothing says which it is of": `{"prompt":true}`,
-	} {
-		t.Run("one of "+name+" says nothing", func(t *testing.T) {
-			idx := decode(t, member)
-			if got, _ := idx.Lookup("a"); got.Foreground != (sessionindex.Foreground{}) {
-				t.Errorf("foreground = %+v, want nothing of this session's", got.Foreground)
-			}
-			holds(t, idx, `"foreground"`, false)
-		})
-	}
 }
 
 // What was found of one creation says nothing of the next.

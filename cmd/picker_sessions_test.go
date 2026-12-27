@@ -32,9 +32,6 @@ func TestPickerRowsSayWhatTheirSessionsDo(t *testing.T) {
 	stopped := made.Add(time.Hour)
 
 	entry := func(asleep sessionindex.Asleep) sessionindex.Entry {
-		if asleep != (sessionindex.Asleep{}) {
-			asleep.CreatedAt, asleep.PID = made, pid
-		}
 		return sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid, Owed: true, Asleep: asleep}
 	}
 	heard := func(t *testing.T, said programstatus.State) agents.Records {
@@ -161,7 +158,7 @@ func TestPickerRowsSayWhatTheirSessionsRun(t *testing.T) {
 		return sessionindex.Entry{Name: "dock", CreatedAt: made, PID: pid}.Having(has)
 	}
 	stopped := entry(here)
-	stopped.Owed, stopped.Asleep = true, sessionindex.Asleep{At: made.Add(time.Hour), By: sessionindex.AsleepByStop, CreatedAt: made, PID: pid}
+	stopped.Owed, stopped.Asleep = true, sessionindex.Asleep{At: made.Add(time.Hour), By: sessionindex.AsleepByStop}
 	another := entry(here)
 	another.CreatedAt, another.Owed = made.Add(-time.Minute), true
 	another = another.Having(foreground.State{}).Having(here)

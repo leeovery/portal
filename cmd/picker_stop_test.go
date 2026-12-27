@@ -79,7 +79,7 @@ func TestPicker_KeepsWhatWasDismissedAsItCloses(t *testing.T) {
 		stageRealPickers(t, fake)
 		dir = seedIndex(t, sessionindex.Entry{
 			Name: "dock", CreatedAt: testBoot.Add(-time.Hour), PID: 7, Owed: true,
-			Asleep: sessionindex.Asleep{At: restarted.To, By: sessionindex.AsleepByStop, CreatedAt: testBoot.Add(-time.Hour), PID: 7},
+			Asleep: sessionindex.Asleep{At: restarted.To, By: sessionindex.AsleepByStop},
 		})
 		recordStop(t, dir, restarted)
 		picker := playPicker(t)

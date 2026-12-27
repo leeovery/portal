@@ -17,7 +17,7 @@ var (
 // asleepBy is e owed a restore, its session left asleep at at by by.
 func asleepBy(e sessionindex.Entry, by sessionindex.AsleepBy, at time.Time) sessionindex.Entry {
 	e = owed(e)
-	e.Asleep = sessionindex.Asleep{At: at, By: by, CreatedAt: e.CreatedAt, PID: e.PID}
+	e.Asleep = sessionindex.Asleep{At: at, By: by}
 	return e
 }
 
@@ -183,7 +183,7 @@ func TestAsleepIsStoredWithTheEntry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`{"at":"2026-11-04T12:00:00Z","by":"snooze","created_at":"2026-11-04T10:00:00Z","pid":4242}`, `{"at":"2026-11-04T11:00:00Z","by":"stop"}`} {
+	for _, want := range []string{`{"at":"2026-11-04T12:00:00Z","by":"snooze"}`, `{"at":"2026-11-04T11:00:00Z","by":"stop"}`} {
 		if !strings.Contains(strings.Join(strings.Fields(string(data)), ""), want) {
 			t.Errorf("sessions.json = %s, want it to hold %s", data, want)
 		}

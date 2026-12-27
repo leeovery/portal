@@ -71,7 +71,7 @@ func (w *world) assertStop(t *testing.T, at time.Time, restarted bool) {
 
 // asleepBy is e owed a restore, its session left asleep at at by by.
 func asleepBy(e sessionindex.Entry, by sessionindex.AsleepBy, at time.Time) sessionindex.Entry {
-	e.Owed, e.Asleep = true, sessionindex.Asleep{At: at, By: by, CreatedAt: e.CreatedAt, PID: e.PID}
+	e.Owed, e.Asleep = true, sessionindex.Asleep{At: at, By: by}
 	return e
 }
 

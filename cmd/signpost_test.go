@@ -20,7 +20,7 @@ func TestSignpostReader(t *testing.T) {
 	saved := sessionindex.Entry{Name: takenSession, Label: "api work", CreatedAt: created, PID: 4242}
 	asleep := func(by sessionindex.AsleepBy) sessionindex.Entry {
 		e := saved
-		e.Owed, e.Asleep = true, sessionindex.Asleep{At: snoozedAt, By: by, CreatedAt: created, PID: 4242}
+		e.Owed, e.Asleep = true, sessionindex.Asleep{At: snoozedAt, By: by}
 		return e
 	}
 	running := tui.Session{Name: takenSession, Label: "api work", Cwd: "/work/api", Created: created, PID: 4242, Doing: agents.Doing{Mark: agents.Shell, Since: created}}

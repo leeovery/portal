@@ -10,12 +10,6 @@ import (
 type Asleep struct {
 	At time.Time `json:"at"`
 	By AsleepBy  `json:"by"`
-	// CreatedAt and PID are the creation it was left asleep as, the entry's own
-	// then. The index sets them. They are for a Portal of 2.0 or 2.1 still
-	// running in a terminal: one without them is of no creation it knows, so it
-	// would forget who put the session to sleep.
-	CreatedAt time.Time `json:"created_at,omitzero"`
-	PID       int       `json:"pid,omitempty"`
 
 	kept kept
 }
@@ -97,7 +91,7 @@ func (idx *Index) Wake(name string, created time.Time, pid int, rule Rule) bool 
 
 func (idx *Index) setAsleep(i int, at time.Time, by AsleepBy) {
 	e := &idx.sessions[i]
-	e.Asleep = Asleep{At: at.UTC().Round(0), By: by, CreatedAt: e.CreatedAt, PID: e.PID}
+	e.Asleep = Asleep{At: at.UTC().Round(0), By: by}
 	idx.changes = append(idx.changes, change{op: "set-asleep", session: e.Name, value: e.Asleep.At.Format(time.RFC3339), detail: string(by)})
 }
 

@@ -136,7 +136,7 @@ What each holds, and what a caller must know. The mechanics are in each package'
 |---|---|
 | `backend` | The session backend interface in Portal's terms, and its errors. `Backend` holds every capability a caller needs, so none reaches the driver by type assertion. `Held` is the one rule of whether a terminal holds a session, and `Attached` counts the terminals on each: zmx's own client count has the daemon's listener in it, so nothing reads that (see Hearing agents); `AskAgain` is the second ask of a session whose Create read back no creation. A Kill that never left Portal is `ErrKillUnsent`, and can't land later; any other that failed still may. |
 | `backend/zmx` | The zmx driver: zmx's socket protocol for everything but creating and attaching, which run the binary, against the build pinned in `scripts/zmx-commit`. A session is ended by `Kill` over the socket; `KillByCLI`, zmx's own kill, and `EndDaemon`, a signal to the one process proved its daemon, are for daemons of another protocol. A Create whose session speaks another protocol ends it by `KillByCLI` alone, never a signal, which could reach a session Portal didn't make. Compare zmx dirs with `CanonicalDir`, never as strings. An error never quotes the arguments of a process it found, which are somebody's own command and may hold a secret. A folder a session reports that holds a control or formatting character is none (`localDir`), since any program in it can print one. A conn sends one frame, never two: a daemon of another framing could read a second as keystrokes into the session's shell. |
-| `agents` | What each session's agent is doing (`Judge.Read`, then `Doing`): the one package that reads and judges `agents.json`, for every caller. `Shows`, and `Showed` of one that has ended, are the one rule of what a session shows as, from that and what has its terminal. |
+| `agents` | What each session's agent is doing (`Judge.Read`, then `Doing`): the one package that reads and judges `agents.json`, for every caller. `Shows` is the one rule of what a session shows as, from that and what has its terminal. |
 | `hearing` | The daemon's listener, which alone writes `agents.json`. See Hearing agents. |
 | `programstatus` | OSC 7501: a scanner for a program's reports, the records they leave, and the question of whether they are read with its answer. Stdlib-only (guarded). |
 | `state` | The state dir's paths; the daemon's lock, pid and identity (`IdentifyDaemon`, `PgrepPortalDaemons`); the flags (`restoring`; per-session `hydrating`; and `snoozing`, which lapses a minute after it was last raised); the `bootstrapped` latch; the `zmx-dir` record; `bootstrap.lock`; the one claim rule (`ClaimRule`); and `Forget`, which removes what a dropped entry owned. |
@@ -238,6 +238,8 @@ The saver and every restored session run `bootstrapExe`, the absolute path of Po
 ## Invariants
 
 These encode incidents and data-loss traps. Most have a source guard.
+
+**Nothing for an earlier version's state.** Before you change anything Portal stores: write no code that converts, sweeps up or guards against what an earlier version left, unless Lee has talked it over first. Nobody controls when people upgrade, so what ships can never be taken out.
 
 ### Session names and labels
 
