@@ -15,6 +15,7 @@ var defaultKeys = map[Action]Key{
 	DetachToShell: {mods: modAlt | modShift, char: 'd'},
 	Kill:          {mods: modAlt, char: 'q'},
 	Snooze:        {mods: modAlt, char: 'z'},
+	SnoozeToShell: {mods: modAlt | modShift, char: 'z'},
 }
 
 // Bindings holds the keys bound to each action. An action bound to none is
@@ -49,21 +50,25 @@ func (b Bindings) String() string {
 
 // Warning names something in the keys config the runner can't use, and why.
 type Warning struct {
-	// Action fell back to its default; zero for a warning about no one
-	// action.
-	Action Action
-	// Value is what the warning is about: a key or an entry's name quoted,
-	// any other value as JSON.
+	// Action fell back to its default or, with TakenBy, lost it to that, which
+	// configured the key, and has none; zero for a warning about no one action.
+	Action, TakenBy Action
+	// Value is what the warning is about: the default lost, a key or an entry's
+	// name quoted, any other value as JSON.
 	Value string
 	// Reason completes a sentence whose subject is Value. For a warning about
-	// no one action, it also says what the runner does instead.
+	// no one action, it also says what the runner does instead. A default lost has
+	// none.
 	Reason string
 }
 
-// String says what fell back to what, and why.
+// String says what became of what, and why.
 func (w Warning) String() string {
-	if w.Action == 0 {
+	switch {
+	case w.Action == 0:
 		return fmt.Sprintf("keys: %s %s", w.Value, w.Reason)
+	case w.TakenBy != 0:
+		return fmt.Sprintf("%s has no key: its default, %s, is bound to %s", w.Action, w.Value, w.TakenBy)
 	}
 	return fmt.Sprintf("%s falls back to %s: %s %s", w.Action, defaultKeys[w.Action], w.Value, w.Reason)
 }
@@ -71,8 +76,9 @@ func (w Warning) String() string {
 // Parse reads prefs.json's keys object. A missing entry keeps its action's
 // default, and an unknown one is ignored. An entry that doesn't parse, or
 // binds a key the runner refuses, falls back to its action's default; so does
-// each configured action with a key that sends another action's bytes. Every
-// fallback and every unknown entry returns a warning.
+// each of two actions configured with one key. A key configured for one action
+// is no other's: one that has it only by default is left with none. Every
+// fallback, default lost and unknown entry returns a warning.
 func Parse(raw json.RawMessage) (Bindings, []Warning) {
 	b := Defaults()
 	if len(raw) == 0 {
@@ -96,12 +102,10 @@ func Parse(raw json.RawMessage) (Bindings, []Warning) {
 			warnings = append(warnings, *w)
 			continue
 		}
-		b[a] = keys
-		// An entry naming just its default holds it against a clash, as a
-		// missing entry does.
-		configured[a] = !slices.Equal(keys, []Key{defaultKeys[a]})
+		b[a], configured[a] = keys, true
 	}
 	warnings = append(warnings, settleClashes(b, configured)...)
+	warnings = append(warnings, giveUpDefaults(b, configured)...)
 	return b, append(warnings, unknownEntries(entries)...)
 }
 
@@ -166,19 +170,19 @@ func bindable(text string) (Key, error) {
 	return k, refusal(k)
 }
 
-// settleClashes falls back each configured action bound to a key another
-// action is bound to as well, until no two actions share one. The defaults
-// share none, so each round settles at least one action for good.
+// settleClashes falls back each of two actions configured with one key, but for one
+// configured with its own default alone, which holds it, until no two share one. Each
+// round leaves at least one fewer configured, since no two actions have one default.
 func settleClashes(b Bindings, configured map[Action]bool) []Warning {
 	var warnings []Warning
 	for {
-		k, first, second, ok := findClash(b)
+		k, first, second, ok := findClash(b, configured)
 		if !ok {
 			return warnings
 		}
 		for _, pair := range [][2]Action{{first, second}, {second, first}} {
 			mine, theirs := pair[0], pair[1]
-			if !configured[mine] {
+			if holdsDefault(b, mine) {
 				continue
 			}
 			warnings = append(warnings, Warning{
@@ -192,12 +196,33 @@ func settleClashes(b Bindings, configured map[Action]bool) []Warning {
 	}
 }
 
-// findClash finds a key two actions are bound to. Two bindable keys never
+func holdsDefault(b Bindings, a Action) bool { return slices.Equal(b[a], []Key{defaultKeys[a]}) }
+
+// giveUpDefaults leaves each action that isn't configured with no key where another is
+// configured with its default.
+func giveUpDefaults(b Bindings, configured map[Action]bool) []Warning {
+	var warnings []Warning
+	for _, a := range actions {
+		key := defaultKeys[a]
+		taker := slices.IndexFunc(actions, func(other Action) bool { return configured[other] && slices.Contains(b[other], key) })
+		if configured[a] || taker < 0 {
+			continue
+		}
+		warnings = append(warnings, Warning{Action: a, Value: key.String(), TakenBy: actions[taker]})
+		b[a] = nil
+	}
+	return warnings
+}
+
+// findClash finds a key two actions are configured with. Two bindable keys never
 // send the same bytes, as refusal sees to and a test pins, so a key is the
 // whole of what the matcher tells apart.
-func findClash(b Bindings) (Key, Action, Action, bool) {
+func findClash(b Bindings, configured map[Action]bool) (Key, Action, Action, bool) {
 	owners := map[Key]Action{}
 	for _, a := range actions {
+		if !configured[a] {
+			continue
+		}
 		for _, k := range b[a] {
 			if owner, ok := owners[k]; ok && owner != a {
 				return k, owner, a, true

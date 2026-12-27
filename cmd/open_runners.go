@@ -23,8 +23,7 @@ type runnerRegistry interface {
 	// Take asks every runner on session but this process's own to let it go
 	// to by, returning how many did.
 	Take(ctx context.Context, session, by string) (int, error)
-	// RecordTake records that session is being taken to by, for the clients
-	// only the backend's detach ends.
+	// RecordTake records that session is being taken to by.
 	RecordTake(session, by string) error
 	// TakenBy is where the last take of session recorded no earlier than
 	// since says it went: empty when there is none.
@@ -50,6 +49,14 @@ func inStateDir[T any](open func(stateDir string) T) (T, error) {
 		return none, err
 	}
 	return open(dir), nil
+}
+
+// openRunners is the registry open and its pickers use.
+func openRunners() runnerRegistry {
+	if openDeps != nil && openDeps.Runners != nil {
+		return openDeps.Runners
+	}
+	return stateRunners{}
 }
 
 // stateRunners is the registry under Portal's state directory.

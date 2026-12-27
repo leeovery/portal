@@ -12,6 +12,7 @@ func TestActionString(t *testing.T) {
 		attachkeys.DetachToShell: "detach_to_shell",
 		attachkeys.Kill:          "kill",
 		attachkeys.Snooze:        "snooze",
+		attachkeys.SnoozeToShell: "snooze_to_shell",
 		0:                        "Action(0)",
 	} {
 		if got := action.String(); got != want {

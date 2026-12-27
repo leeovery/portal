@@ -192,20 +192,19 @@ func TestTheNextWatchKnowsWhenTheSessionsWereListed(t *testing.T) {
 	}
 }
 
-// The taken screen's read of its session corrects its row for good: a watch
+// A signpost's read of its session corrects its row for good: a watch
 // begun before it knows only the row as it was.
-func TestATakenSessionsReadIsAReading(t *testing.T) {
+func TestASignpostsReadIsAReading(t *testing.T) {
 	sessions := []Session{{Name: "mute", NotAnswering: true}, doing("s00", agents.Working, time.Minute)}
 	answering := doing("mute", agents.Idle, time.Minute)
 	taken := func(t *testing.T) *watchedPicker {
 		p := watchedList(t, sessions...)
-		p.sessionReader = readerFunc(func(string) (Session, bool, error) { return answering, true, nil })
-		p.takenWatch.every = time.Millisecond
-		p.modal, p.takenSession = modalTaken, sessions[0]
+		p.history = newPreviewHistory(keymapParityHistory{})
+		p.signpost = signpost{session: sessions[0], watching: true}
 		return p
 	}
 	read := func(t *testing.T, p *watchedPicker) {
-		p.Model = listedAs(t, p.Model, p.readTaken(takenWatchTickMsg{gen: p.takenWatch.gen})())
+		p.Model = listedAs(t, p.Model, signpostSeenMsg{gen: p.signpostWatch.gen, seen: &Sighting{Session: answering}, read: p.readings.begin()})
 	}
 	requireAnswering := func(t *testing.T, p *watchedPicker) {
 		t.Helper()
@@ -249,10 +248,6 @@ func TestATakenSessionsReadIsAReading(t *testing.T) {
 		requireAnswering(t, p)
 	})
 }
-
-type readerFunc func(string) (Session, bool, error)
-
-func (f readerFunc) ReadSession(name string) (Session, bool, error) { return f(name) }
 
 func TestAWatchSaysWhatChanged(t *testing.T) {
 	asking := agents.Doing{Mark: agents.Asking, Since: testNow}

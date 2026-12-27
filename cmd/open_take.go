@@ -61,14 +61,14 @@ var (
 // take takes name from every other terminal holding it, before this one
 // attaches it, so this one is its only terminal and leads it from its first
 // frame, and returns the release of name's take lock, which the caller hands
-// to awaitLead once the attach has begun. Under the lock, every other Portal
-// runner on the session is asked to let it go, saying where it went; then,
-// while a terminal still holds it (a raw zmx client, a runner that didn't let
-// go or whose client lingers, or a client zmx switched onto it from another
-// session, which no runner's entry names), where it went is recorded for
-// them and every client is detached through the backend, again on each read
-// of the wait that finds one still there, until none holds it, within
-// takeWait. It never kills and sends the session's program nothing. Portal's
+// to awaitLead once the attach has begun. Under the lock, where it goes is
+// recorded, for a terminal the backend detaches and a signpost up for it
+// anywhere; every other Portal runner on the session is asked to let it go,
+// saying where it went; then, while a terminal still holds it (a raw zmx
+// client, a runner that didn't let go or whose client lingers, or a client zmx
+// switched onto it from another session, which no runner's entry names), every
+// client is detached through the backend, again on each read of the wait that
+// finds one still there, until none holds it, within takeWait. It never kills and sends the session's program nothing. Portal's
 // own sessions are never taken. A take that fails is logged and the attach
 // goes ahead, drawn for another terminal at worst, but for one that finds the
 // session gone, which fails with an error wrapping backend.ErrNoSuchSession,
@@ -84,10 +84,13 @@ func (c attachConnector) take(ctx context.Context, name string) (release func(),
 		return release, nil
 	}
 	by := tui.WhereFrom(os.LookupEnv)
+	if err := c.runners.RecordTake(name, by); err != nil {
+		attachLogger.Warn("take failed", "session", name, "detail", "record", "error", err)
+	}
 	// The registry logs each runner's answer; one that didn't let go is left
 	// to the backend's detach.
 	_, _ = c.runners.Take(ctx, name, by)
-	if err := c.detachOthers(ctx, name, by); err != nil {
+	if err := c.detachOthers(ctx, name); err != nil {
 		release()
 		return nil, err
 	}
@@ -95,18 +98,15 @@ func (c attachConnector) take(ctx context.Context, name string) (release func(),
 }
 
 // detachOthers detaches every client from the session while a terminal holds
-// it, recording that it went to by, until none does. It logs what fails, and
-// returns only the error that found the session gone.
-func (c attachConnector) detachOthers(ctx context.Context, name, by string) error {
+// it, until none does. It logs what fails, and returns only the error that found
+// the session gone.
+func (c attachConnector) detachOthers(ctx context.Context, name string) error {
 	held, err := backend.Held(ctx, c.backend, name)
 	if err != nil {
 		return takeFailed(name, "read", err)
 	}
 	if !held {
 		return nil
-	}
-	if err := c.runners.RecordTake(name, by); err != nil {
-		attachLogger.Warn("take failed", "session", name, "detail", "record", "error", err)
 	}
 	if err := c.backend.Detach(ctx, name); err == nil {
 		attachLogger.Info("clients detached", "session", name)
@@ -183,30 +183,48 @@ func (c attachConnector) awaitLead(ctx context.Context, name string, leads func(
 	}
 }
 
-// takenAway is out, the end of an attach of name that began at began, as
-// taken when zmx dropped the attach's client while the session lives on and
-// another terminal has it: where it went when a take recorded since the
-// attach began says so, and otherwise only while another terminal holds the
-// session. Any other drop exits to the shell, as one with the session gone,
-// which ended the attach itself, does: a detach typed in the session leaves
-// no terminal on it. Each drop's judgement is logged, so a landing that
-// surprises can be told.
-func (c attachConnector) takenAway(name string, out runner.Outcome, began time.Time) runner.Outcome {
-	if !out.Dropped {
-		return out
+// attachEnd is how an attach ended.
+type attachEnd struct {
+	runner.Outcome
+	// lost is its session, where that left this terminal with nobody here asking it
+	// to: another terminal took it, or it was snoozed from somewhere else. It names
+	// none where neither did.
+	lost tui.Signpost
+}
+
+// Picker reports whether the picker follows the attach.
+func (e attachEnd) Picker() bool { return e.Outcome.Picker() || e.lost.Session != "" }
+
+// judged is out, the end of an attach that began at began, to the creation of its
+// session attached reports, with where the session went where it was lost to this
+// terminal. A drop is judged: zmx dropped the attach's client with nothing here
+// asking for it. One that is neither another terminal's take nor a snooze's exits to
+// the shell: the session ended, or a detach typed in it left no terminal on it. Each
+// drop's judgement is logged, so a landing that surprises can be told.
+func (c attachConnector) judged(attached backend.Session, out runner.Outcome, began time.Time) attachEnd {
+	lost := tui.Signpost{Session: attached.Name, By: out.By, Since: began}
+	switch {
+	case out.Taken:
+		return attachEnd{out, lost}
+	case !out.Dropped:
+		return attachEnd{Outcome: out}
 	}
-	by, why, err := c.judgeDrop(c.cmd.Context(), name, began)
+	by, why, err := c.judgeDrop(c.cmd.Context(), attached, began)
 	result := "shell"
-	if why.taken() {
-		result = "taken"
-		out = runner.Outcome{Taken: true, By: by}
+	switch why {
+	case dropRecorded, dropHeld:
+		result, lost.By = "taken", by
+	case dropSnoozed:
+		result, lost.Where = "snoozed", tui.Snoozed
+	default:
+		lost = tui.Signpost{}
 	}
-	attrs := []any{"session", name, "result", result, "detail", string(why)}
+	attrs := []any{"session", attached.Name, "result", result, "detail", string(why)}
 	if err != nil {
 		attrs = append(attrs, "error", err)
 	}
 	attachLogger.Info("drop judged", attrs...)
-	return out
+	return attachEnd{out, lost}
 }
 
 // dropWhy is what a drop's judgement found.
@@ -215,22 +233,25 @@ type dropWhy string
 const (
 	dropRecorded dropWhy = "a take since the attach began recorded where the session went"
 	dropHeld     dropWhy = "another terminal holds the session"
+	dropSnoozed  dropWhy = "a snooze since the attach began put the session to sleep"
 	dropEnded    dropWhy = "the session ended"
 	dropUnheld   dropWhy = "no terminal holds the session"
 	dropUnjudged dropWhy = "the session could not be judged"
 )
 
-// taken reports whether the drop lands on the taken screen.
-func (w dropWhy) taken() bool { return w == dropRecorded || w == dropHeld }
-
-// judgeDrop judges the drop of name's attach that began at began: taken,
-// with where it went when the take's record says, or why not.
-func (c attachConnector) judgeDrop(ctx context.Context, name string, began time.Time) (by string, why dropWhy, err error) {
+// judgeDrop judges the drop of the attach to attached that began at began: taken,
+// with where it went when the take's record says, snoozed, or why neither.
+func (c attachConnector) judgeDrop(ctx context.Context, attached backend.Session, began time.Time) (by string, why dropWhy, err error) {
+	name := attached.Name
 	live, err := c.backend.Exists(ctx, name)
-	switch {
-	case err != nil:
-		return "", dropUnjudged, err
-	case !live:
+	if !live {
+		// One that ended a moment ago may give no answer yet.
+		switch snoozed, unread := c.snoozedSince(ctx, attached, began); {
+		case snoozed:
+			return "", dropSnoozed, nil
+		case err != nil || unread != nil:
+			return "", dropUnjudged, errors.Join(err, unread)
+		}
 		return "", dropEnded, nil
 	}
 	if by = c.runners.TakenBy(name, began); by != "" {
@@ -244,4 +265,17 @@ func (c attachConnector) judgeDrop(ctx context.Context, name string, began time.
 		return "", dropUnheld, nil
 	}
 	return "", dropHeld, nil
+}
+
+// snoozedSince reports whether a snooze of attached, which has ended, put it to sleep
+// since began. With its creation unread, as by an attach that ended at once, the time
+// alone tells: a client held it from then until it ended.
+func (c attachConnector) snoozedSince(ctx context.Context, attached backend.Session, began time.Time) (bool, error) {
+	shown, err := settledIndex(ctx, c.runners, attached.Name)
+	if err != nil {
+		return false, err
+	}
+	e, _ := shown.idx.Lookup(attached.Name)
+	same := attached.Created.IsZero() || e.SameCreation(attached.Created, attached.PID)
+	return e.Snoozed() && same && !e.Asleep.At.Before(began), nil
 }

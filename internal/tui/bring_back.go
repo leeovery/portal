@@ -47,7 +47,7 @@ func (m Model) landBroughtBack(msg broughtBackMsg) (tea.Model, tea.Cmd) {
 		return m, m.fetchSessionsCmd()
 	}
 	if msg.err != nil {
-		m.failures.add(FailureOf(msg.name, msg.err))
+		m.failedToOpen(msg.name, msg.err)
 		return m, m.fetchSessionsCmd()
 	}
 	m.selected = msg.name

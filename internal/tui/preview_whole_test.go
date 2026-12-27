@@ -372,11 +372,11 @@ func TestWholePreview_ClosesOnceThereIsNoSessionToShow(t *testing.T) {
 
 // The taken session is watched over the whole screen, whatever the terminal's
 // width, whatever hides its row.
-func TestTaken_WatchesTheSessionWhateverHidesItsRow(t *testing.T) {
+func TestSignpost_WatchesTheSessionWhateverHidesItsRow(t *testing.T) {
 	m, _, _ := byGroupModel(t, "Lumen")
 	m.history = newPreviewHistory(keymapParityHistory{})
 	m = resizedTo(t, m, 160, 40)
-	m.takenSession, m.modal = m.rowOf("chart"), modalTaken
+	m.signpost.session, m.modal = m.rowOf("chart"), modalSignpost
 	at := idOf(m.sessionList.SelectedItem())
 
 	m, _ = pressKeys(m, keySpaceMsg())
@@ -387,7 +387,25 @@ func TestTaken_WatchesTheSessionWhateverHidesItsRow(t *testing.T) {
 		t.Errorf("Enter opened %q, want the session watched", opened.Selected())
 	}
 	m, _ = pressKeys(m, keyEsc)
-	if m.modal != modalTaken || m.takenSession.Name != "chart" || idOf(m.sessionList.SelectedItem()) != at {
-		t.Errorf("esc led to modal %v on %q, the cursor on %+v; want the taken modal again", m.modal, m.takenSession.Name, idOf(m.sessionList.SelectedItem()))
+	if m.modal != modalSignpost || m.signpost.session.Name != "chart" || idOf(m.sessionList.SelectedItem()) != at {
+		t.Errorf("esc led to modal %v on %q, the cursor on %+v; want the taken modal again", m.modal, m.signpost.session.Name, idOf(m.sessionList.SelectedItem()))
+	}
+}
+
+// A watch whose session something becomes of hears no key for a moment. A tap is of what
+// the footer drew, so it acts all the same.
+func TestSignpost_ATapActsAsItsWatchTurns(t *testing.T) {
+	m, _, _ := byGroupModel(t, "Lumen")
+	m.history = newPreviewHistory(keymapParityHistory{})
+	m = resizedTo(t, m, 73, 40)
+	m.signpost.session, m.modal = m.rowOf("chart"), modalSignpost
+	m, _ = pressKeys(m, keySpaceMsg())
+	m.unheard = m.clock().Add(moveSettle)
+
+	if stepped, _ := pressKeys(m, keyDown); idOf(stepped.highlighted()).key != "chart" {
+		t.Fatalf("the arrow stepped to %v, want it unheard", idOf(stepped.highlighted()))
+	}
+	if stepped := asModel(t, dropCmd(m.keyTapped(place{id: idOf(m.highlighted()), press: stepPreviewed.press}))); idOf(stepped.highlighted()).key == "chart" {
+		t.Error("the tap on next did nothing")
 	}
 }

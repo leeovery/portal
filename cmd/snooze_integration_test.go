@@ -150,6 +150,9 @@ func TestSnoozeKeyAgainstZmx(t *testing.T) {
 	p.typeIn(t, "/bin/sh -c "+shellSingleQuoted(agent)+"\r")
 	p.awaitAfter(t, 0, "agent ready")
 
+	// A row above it, asleep or not, so the highlight on it was put there.
+	other := w.open(t)
+
 	at := p.mark()
 	p.typeIn(t, altZ)
 	p.awaitAfter(t, at, pickerMark)
@@ -158,9 +161,10 @@ func TestSnoozeKeyAgainstZmx(t *testing.T) {
 	w.assertAsleep(t, name, workDir)
 	w.awaitFile(t, told, "the agent's end hook, told by SIGHUP")
 
+	time.Sleep(pickerRest)
 	p.typeIn(t, "\r")
 	w.awaitFile(t, mark, name+"'s resume command")
-	w.assertRunning(t, name)
+	w.assertRunning(t, name, other)
 }
 
 // An upgrade owes a bootstrap with no restart. One brings back the sessions a

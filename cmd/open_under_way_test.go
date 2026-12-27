@@ -265,11 +265,11 @@ func TestOpen_WhatItDoesToASessionGoesOnBesideAnAttach(t *testing.T) {
 }
 
 func TestOpen_TellsWhyEachOfTwoThatLookAlikeWasNotAttached(t *testing.T) {
-	down, enter := typedCode(tea.KeyDown), typedCode(tea.KeyEnter)
+	up, down, enter := typedCode(tea.KeyUp), typedCode(tea.KeyDown), typedCode(tea.KeyEnter)
 	for name, tt := range map[string]struct {
 		then []pickerStep
 		says int
-	}{"one after the other": {[]pickerStep{enter}, 2}, "one of them twice": {[]pickerStep{down, enter}, 1}} {
+	}{"one after the other": {[]pickerStep{rested, up, enter}, 2}, "one of them twice": {[]pickerStep{rested, enter}, 1}} {
 		t.Run(name, func(t *testing.T) {
 			fake, dir, rec := stageSnoozable(t)
 			blog, _ := fake.Held("blog-c3d4")
@@ -399,7 +399,7 @@ func TestOpen_TheNextPickerHasWhatTheLastLeftUnderWay(t *testing.T) {
 		rec.answer(runResult{out: runner.Outcome{Action: attachkeys.Detach}, ended: func() { time.Sleep(time.Second) }})
 		opened, drawn := stageTypedPickers(t,
 			[]typing{{time.Second, "k"}, {time.Second, "y"}, {time.Second, "\r"}},
-			[]typing{{10 * time.Second, "\r"}, {time.Minute, "q"}})
+			[]typing{{10 * time.Second, "\x1b[A"}, {time.Second, "\r"}, {time.Minute, "q"}})
 
 		_, stderr, err := runRootCmd(t, "open")
 
@@ -450,8 +450,8 @@ func TestOpen_TellsEachFailureOnce(t *testing.T) {
 		then []pickerStep
 		want string
 	}{
-		"the same session, killed again":         {"blog", killKeys, why},
-		"another labelled the same, killed next": {"api work", thenKeys([]pickerStep{typedCode(tea.KeyDown)}, killKeys), why + why},
+		"the same session, killed again":         {"blog", thenKeys([]pickerStep{rested, typedCode(tea.KeyUp)}, killKeys), why},
+		"another labelled the same, killed next": {"api work", thenKeys([]pickerStep{rested}, killKeys), why + why},
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {

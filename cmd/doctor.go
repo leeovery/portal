@@ -586,7 +586,8 @@ func checkResumeMode(store *prefs.Store) checkResult {
 const prefsReadStandDownPhrase = "could not read prefs.json"
 
 // checkKeyConfig reads the attach runner's keys as an attach does. A fallback
-// is reported, never failed: the runner still binds the action, to its default.
+// or a default lost to another action's key is reported, never failed: the runner
+// binds what is left.
 func checkKeyConfig(store *prefs.Store) checkResult {
 	const name = "key config"
 	if store == nil {
@@ -605,11 +606,11 @@ func checkKeyConfig(store *prefs.Store) checkResult {
 	if len(warnings) == 0 {
 		return checkResult{name: name, status: checkPass, detail: bindings.String()}
 	}
-	fallbacks := make([]string, 0, len(warnings))
+	said := make([]string, 0, len(warnings))
 	for _, w := range warnings {
-		fallbacks = append(fallbacks, w.String())
+		said = append(said, w.String())
 	}
-	return checkResult{name: name, status: checkInfo, detail: strings.Join(fallbacks, "; ")}
+	return checkResult{name: name, status: checkInfo, detail: strings.Join(said, "; ")}
 }
 
 // An unsupported, remote or unsettled host is an environmental state, not a

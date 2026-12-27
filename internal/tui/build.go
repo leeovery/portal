@@ -85,6 +85,9 @@ type Deps struct {
 	Failures []error
 	// Unfinished is what the picker before this one was still doing to sessions.
 	Unfinished Unfinished
+	// Left is the session this terminal has just left: the picker opens with the
+	// highlight on it, where the list has it.
+	Left string
 	// KillAsk is the session the kill key asked to kill from inside it: the
 	// picker opens on its kill prompt once its row is listed, whose Esc
 	// attaches it again. Keys typed before then are dropped.
@@ -94,22 +97,22 @@ type Deps struct {
 	AskedKiller SessionKiller
 	// Snoozer puts sessions to sleep; without one, none can be.
 	Snoozer SessionSnoozer
-	// SnoozeAsk is the session the snooze key asked to snooze from inside it:
-	// the picker snoozes it, as z does, once its row is listed. Keys typed
-	// before then are dropped.
-	SnoozeAsk string
-	// Taken is the session another terminal took from this one: the picker
-	// opens on its modal once its row is listed, whose Enter takes it back.
-	// Keys typed before then are dropped.
-	Taken Taken
-	// SessionReader reads one session as the picker shows it: the taken
-	// modal reads its session through it every TakenRecheck while open, so it
-	// says so once the session ends, and an open of a session the listing
-	// found not answering reads it again before refusing it. Nil, or a zero
-	// TakenRecheck, has the modal read none, and nil refuses such an open on
-	// the listing's word.
+	// SnoozeAsk is what a snooze key asked for from inside a session: the picker
+	// snoozes it, as z does, once its row is listed. Keys typed before then are
+	// dropped.
+	SnoozeAsk SnoozeAsk
+	// Signpost is the session that left this terminal with nobody here asking it to:
+	// the picker opens on the screen that says where it is once its row is listed,
+	// whose Enter opens it here. Keys typed before then are dropped.
+	Signpost Signpost
+	// SignpostReader reads what becomes of that session, every SignpostEvery while
+	// the screen is up. Nil, or a zero SignpostEvery, reads nothing.
+	SignpostReader SignpostReader
+	SignpostEvery  time.Duration
+	// SessionReader reads one session as the picker shows it: an open of a session
+	// the listing found not answering reads it again before refusing it. Nil refuses
+	// such an open on the listing's word.
 	SessionReader SessionReader
-	TakenRecheck  time.Duration
 
 	CWD string
 	// Home is the home directory session directories are abbreviated against.
@@ -171,9 +174,6 @@ type CaptureSeeds struct {
 	BurstOpening [2]int
 	// Opening is the session whose open is taking long.
 	Opening string
-	// TakenEnded lands the taken modal as it shows once its session has
-	// ended.
-	TakenEnded bool
 	// StartupWarnings are those a bootstrap behind the loading page left.
 	StartupWarnings []BootstrapWarning
 }
@@ -261,12 +261,13 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithSpawnEnv(deps.SpawnEnv))
 	opts = append(opts, WithSpawnLogger(deps.SpawnLogger))
 	opts = append(opts, WithFailures(deps.Failures))
+	opts = append(opts, WithLeft(deps.Left))
 	opts = append(opts, WithUnfinished(deps.Unfinished))
 	opts = append(opts, WithKillAsk(deps.KillAsk))
 	opts = append(opts, WithSnoozeAsk(deps.SnoozeAsk))
-	opts = append(opts, WithTaken(deps.Taken))
+	opts = append(opts, WithSignpost(deps.Signpost))
 	opts = append(opts, WithSessionReader(deps.SessionReader))
-	opts = append(opts, WithTakenWatch(deps.TakenRecheck))
+	opts = append(opts, WithSignpostWatch(deps.SignpostReader, deps.SignpostEvery))
 
 	// Capture seeds must apply as Options — before armAppearanceDetection and
 	// the first WindowSizeMsg resync reserve the band row.
@@ -281,7 +282,6 @@ func Build(deps Deps) Model {
 	opts = append(opts, WithInitialGoneFlagged(deps.Capture.GoneFlagged))
 	opts = append(opts, WithInitialOpening(deps.Capture.Opening))
 	opts = append(opts, WithInitialBurstOpening(deps.Capture.BurstOpening[0], deps.Capture.BurstOpening[1]))
-	opts = append(opts, WithInitialTakenEnded(deps.Capture.TakenEnded))
 	opts = append(opts, WithInitialStartupWarnings(deps.Capture.StartupWarnings))
 
 	m := New(deps.Lister, opts...)

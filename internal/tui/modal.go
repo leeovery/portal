@@ -12,7 +12,7 @@ type modalState int
 const (
 	modalNone modalState = iota
 	modalKillConfirm
-	modalTaken
+	modalSignpost
 	modalSnooze
 	modalRename
 	modalNewSession
@@ -71,8 +71,8 @@ func (m Model) updateModal(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m.modal {
 	case modalKillConfirm:
 		return m.updateKillConfirmModal(msg)
-	case modalTaken:
-		return m.updateTakenModal(msg)
+	case modalSignpost:
+		return m.updateSignpost(msg)
 	case modalSnooze:
 		return m.updateSnoozeModal(msg)
 	case modalRename:
